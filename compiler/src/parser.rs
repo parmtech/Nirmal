@@ -44,7 +44,7 @@ pub fn parse(source:&str)->Result<Vec<Function>,String>{let mut p=Parser{t:lex(s
 mod tests{
 use super::*;
 #[test]fn addition(){let f=parse("ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ32) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }").unwrap();assert_eq!(f[0].params.len(),2);}
-#[test]fn precedence(){let f=parse("ਕੰਮ f(){ ਵਾਪਸ 2 + 3 * 4; }").unwrap();assert_eq!(f[0].body[0],Stmt::Return(Some(Expr::Binary("+".into(),Box::new(Expr::Int(2)),Box::new(Expr::Binary("*".into(),Box::new(Expr::Int(3)),Box::new(Expr::Int(4))))))));}
+#[test]fn precedence(){let f=parse("ਕੰਮ f(){ ਵਾਪਸ 2 + 3 * 4; }").unwrap();let product=Expr::Binary("*".into(),Box::new(Expr::Int(3)),Box::new(Expr::Int(4)));let sum=Expr::Binary("+".into(),Box::new(Expr::Int(2)),Box::new(product));assert_eq!(f[0].body[0],Stmt::Return(Some(sum)));}
 #[test]fn loops(){assert!(parse("ਕੰਮ f(){ ਬਦਲ ਗਿਣਤੀ = 1; ਜਦਤੱਕ ਗਿਣਤੀ < 5 { ਗਿਣਤੀ = ਗਿਣਤੀ + 1; } }").is_ok());}
 #[test]fn conditions(){assert!(parse("ਕੰਮ f(){ ਜੇ ਸੱਚ { ਵਾਪਸ; } ਨਹੀਂਤਾਂ { ਵਾਪਸ; } }").is_ok());}
 #[test]fn calls(){assert!(parse("ਕੰਮ f(){ ਰੱਖ x = g(20, 22); }").is_ok());}
