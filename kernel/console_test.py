@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from volume_init import initialize
+from terminal import qemu_command
 
 out = Path("kernel/build")
 prompt = "ਨਿਰਮਲ> "
@@ -16,7 +17,6 @@ bye = "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ\n"
 ok = "ਠੀਕ\n"
 empty = "ਖਾਲੀ\n"
 bad = "ਗਲਤ ਹੁਕਮ | ਮਦਦ\n"
-missing = "ਨਹੀਂ ਮਿਲਿਆ\n"
 path = 'ਕੰਮ/ਮੇਰਾ ਨਾਂ'
 old = "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ"
 new = "ਪੰਜਾਬੀ ੧੨੩"
@@ -25,16 +25,7 @@ listing = "ਕੰਮ/\n" + path + "\n"
 
 def boot(opt, label, disk, commands, changes, apps):
     name = f"shell-{label}-{opt}"
-    mode = "disk" if disk else "ram"
-    command = [
-        "qemu-system-x86_64", "-machine", "pc,accel=tcg", "-cpu", "qemu64",
-        "-m", "96M", "-smp", "1", "-display", "none", "-monitor", "none",
-        "-no-reboot", "-nic", "none", "-serial", "stdio",
-        "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04",
-        "-kernel", str(out / f"console-{mode}-{opt}.elf"),
-    ]
-    if disk:
-        command.extend(["-drive", f"file={disk},format=raw,if=ide,index=0"])
+    command = qemu_command(opt, disk)
     data = bytearray()
     expected = (out / f"memory-{opt}-96.serial").read_bytes()
     deadline = time.monotonic() + 15
@@ -60,7 +51,11 @@ def boot(opt, label, disk, commands, changes, apps):
                     while len(data) < len(expected) and receive():
                         pass
                     if data != expected:
-                        raise ValueError(f"{name} before command {i+1}, expected {expected[-180:]!r}")
+                        # A failed guest may still be writing the diagnostic.
+                        while not data.endswith(prompt.encode()) and receive():
+                            pass
+                        tail = expected[-120:].decode(errors="replace")
+                        raise ValueError(f"{name} before command {i+1}, expected {tail!r}")
                     wire = line.encode() if isinstance(line, str) else line
                     proc.stdin.write(wire + b"\n")
                     proc.stdin.flush()
@@ -142,13 +137,19 @@ def test(opt):
         ], 2, 0)
         if disk.read_bytes() == broken:
             raise ValueError("recovery did not commit the changes")
+        boot(opt, "verify", disk, [
+            ("ls", empty), (f'ਪੜ੍ਹੋ "{path}"', "ਨਹੀਂ ਮਿਲਿਆ\n"),
+            ('new "cycle"', ok),
+            *[(f'write "cycle" "{i}"', ok) for i in range(12)],
+            ('cat "cycle"', "11\n"), ('rm "cycle"', ok), ("exit", bye)
+        ], 14, 0)
         unmarked = bytes(1024 * 1024)
         disk.write_bytes(unmarked)
         boot(opt, "refuse", disk, None, 0, 0)
         if disk.read_bytes() != unmarked:
             raise ValueError("unmarked image was modified")
     if os.getenv("GITHUB_ACTIONS"):
-        print(f"::notice title=shell-{opt}::5 boots passed, UTF-8 serial commands, "
+        print(f"::notice title=shell-{opt}::6 boots passed, UTF-8 serial commands, "
               "ring 3 calculator, disk reload, damaged bank recovery and unmarked disk refusal")
 
 

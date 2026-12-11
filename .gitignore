@@ -1,2 +1,5 @@
 /compiler/target/
 /kernel/build/
+
+/kernel/__pycache__/
+/*.img

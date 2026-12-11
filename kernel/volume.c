@@ -5,6 +5,14 @@
 #include "volume.h"
 #include "files.h"
 
+// Retain the failing operation without exposing user data in diagnostics.
+unsigned volume_error,volume_command,volume_sector,volume_status;
+static int failed(unsigned line) {
+    volume_error=line;
+    return 0;
+}
+#define REJECT() return failed(__LINE__)
+
 enum { SECTOR=512, SECTORS=2048, SIZE=4096, LAST=18,
        IDENTIFY=0xec, READ=0x20, WRITE=0x30, FLUSH=0xe7 };
 
@@ -26,21 +34,27 @@ static inline uint8_t get8(uint16_t port) {
 
 static int wait_status(unsigned data) {
     for (unsigned i=0; i<4; ++i) (void)get8(ALT);
-    for (unsigned i=0; i<500000; ++i) {
+    // Let the emulator's I/O worker complete a pending write or flush.
+    // Bound the poll and never replay an operation with uncertain outcome.
+    for (unsigned i=0; i<2000000; ++i) {
         uint8_t status=get8(PORT+7);
-        if (status==0 || status==0xff) return 0;
-        if (status & BSY) continue;
-        if (status & (DF|ERR)) return 0;
-        if ((status & (READY|DRQ))==(READY|data)) return 1;
-        __asm__ volatile("pause");
+        volume_status=status;
+        if (status==0 || status==0xff) REJECT();
+        if (!(status & BSY)) {
+            if (status & (DF|ERR)) REJECT();
+            if ((status & (READY|DRQ))==(READY|data)) return 1;
+        }
+        if ((i & 15)==15) __asm__ volatile("pause");
     }
-    return 0;
+    REJECT();
 }
 
 static int transfer(unsigned command, unsigned lba, uint8_t *bytes) {
+    volume_command=command;
+    volume_sector=lba;
     uintptr_t flags;
     __asm__ volatile("pushfq; popq %0" : "=r"(flags) :: "memory");
-    if ((flags & 512) || lba>LAST || (command==WRITE && !lba)) return 0;
+    if ((flags & 512) || lba>LAST || (command==WRITE && !lba)) REJECT();
     put8(ALT,2);                   // Poll with IDE interrupts masked.
     put8(PORT+6,0xe0);             // Primary master, LBA28, high bits zero.
     if (!wait_status(0)) return 0;
@@ -150,14 +164,16 @@ int volume_mount(void) {
 }
 
 int volume_commit(void) {
-    if (!enabled) return 0;
+    volume_error=0;
+    if (!enabled) REJECT();
     enabled=0;
-    if (mounted[active].generation==UINT64_MAX || !eligible()) return 0;
+    if (mounted[active].generation==UINT64_MAX) REJECT();
+    if (!eligible()) { if (!volume_error) volume_error=__LINE__; return 0; }
     // Refuse to replace banks changed since this session mounted them.
     for (unsigned b=0; b<2; ++b) {
         struct version now;
-        if (!read_bank(b,&now,data[b]) || now.generation!=mounted[b].generation ||
-            now.digest!=mounted[b].digest) return 0;
+        if (!read_bank(b,&now,data[b])) return 0;
+        if (now.generation!=mounted[b].generation || now.digest!=mounted[b].digest) REJECT();
     }
 
     unsigned b=active^1;
@@ -171,8 +187,9 @@ int volume_commit(void) {
         !transfer(FLUSH,0,0)) return 0;
 
     struct version check;
-    if (!read_bank(b,&check,data[active]) || check.generation!=next.generation ||
-        check.digest!=next.digest || !equal(data[b],data[active],SIZE)) return 0;
+    if (!read_bank(b,&check,data[active])) return 0;
+    if (check.generation!=next.generation || check.digest!=next.digest) REJECT();
+    if (!equal(data[b],data[active],SIZE)) REJECT();
     mounted[b]=next;
     active=b;
     enabled=1;

@@ -70,7 +70,13 @@ static int file_request(uint64_t address,uint64_t length) {
         // A failed commit stops the session before reporting success or
         // accepting further changes. Only a remount can resolve that case.
 #ifdef DISK
-        CHECK(volume_commit());
+        if (!volume_commit()) {
+            say("VOLUME_FAIL line="); decimal(volume_error);
+            say(" operation="); decimal(volume_command);
+            say(" sector="); decimal(volume_sector);
+            say(" status="); decimal(volume_status); say("\n");
+            CHECK(0);
+        }
 #endif
         ++changes;
     }

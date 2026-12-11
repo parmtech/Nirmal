@@ -142,6 +142,10 @@ static void test_recovery(void) {
     disk[10*SECTOR+16]^=2;
     disk[11*SECTOR+199]^=1; // Corrupt data with a valid header.
     restore(2);
+    // Reuse the damaged bank after falling back, then mount it again.
+    commit(4,10);
+    restore(4);
+    disk[11*SECTOR+199]^=1;
     disk[2*SECTOR]^=1;
     refuse(); // Neither copy can be trusted. Never silently reformat.
     memcpy(disk,steady,sizeof disk);

@@ -69,7 +69,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
-      - name: Verify the Punjabi shell, storage, isolation and scheduling across 42 QEMU boots
+      - name: Verify the Punjabi shell, storage, isolation and scheduling across 44 QEMU boots
         run: bash kernel/smoke.sh
       - name: Check executable loading and the host queue model under sanitizers
         run: |
@@ -122,4 +122,6 @@ jobs:
           path: |
             results/
             kernel/build/
+            kernel/terminal.py
+            kernel/volume_init.py
           retention-days: 14
