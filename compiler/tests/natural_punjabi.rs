@@ -5,7 +5,11 @@ pub enum Intent { Open, OwnershipClaim, ProhibitDelete }
 #[derive(Debug, PartialEq, Eq)]
 pub enum Outcome { Resolved(Intent, String), Clarify, Unsupported }
 #[derive(Default)]
-pub struct Context { pub files: Vec<String>, pub objects: Vec<String> }
+pub struct Context { pub files: Vec<String>, pub objects: Vec<String>, pub focused_file: Option<String>, pub previous_file: Option<String> }
+fn referenced_file(c: &Context, reference: Option<&str>) -> Outcome {
+    let selected = match reference { Some("previous") => &c.previous_file, Some("focus") => &c.focused_file, _ => return resolve(Intent::Open, &c.files) };
+    match selected { Some(id) if c.files.iter().filter(|x| *x == id).count() == 1 => Outcome::Resolved(Intent::Open, id.clone()), Some(_) => Outcome::Clarify, None if reference == Some("focus") => resolve(Intent::Open, &c.files), None => Outcome::Clarify }
+}
 fn normalize(s: &str) -> String {
     s.trim().trim_end_matches(['.', '।', '۔', '!']).split_whitespace()
         .collect::<Vec<_>>().join(" ").to_lowercase()
@@ -35,14 +39,18 @@ pub fn interpret(input: &str, context: &Context) -> Outcome {
             resolve(Intent::OwnershipClaim, &context.objects),
         "ਫਾਇਲ ਡਿਲੀਟ ਨਾ ਕਰੀਂ" | "delete ਨਾ ਕਰੀਂ" | "ਇਹ ਨਾ ਮਿਟਾਈਂ" =>
             resolve(Intent::ProhibitDelete, &context.files),
-        _ if open_phrase(&tokens) => resolve(Intent::Open, &context.files),
+        "ਪਿਛਲੀ ਵਾਲੀ ਖੋਲ੍ਹ ਦੇ" | "ਪਿਛਲੀ ਵਾਲੀ ਵਿਖਾ" | "ਪਿਛਲੀ ਫਾਈਲ ਖੋਲ੍ਹੋ" | "previous wali khol de" => referenced_file(context, Some("previous")),
+        _ if open_phrase(&tokens) => {
+            let reference = if tokens.iter().any(|t| matches!(*t, "ਇਹਨੂੰ" | "ਇਸਨੂੰ" | "ehnu" | "ایہنوں")) { Some("focus") } else { None };
+            referenced_file(context, reference)
+        },
         _ => Outcome::Unsupported
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn context() -> Context { Context { files: vec!["file-1".into()], objects: vec!["cup-1".into()] } }
+    fn context() -> Context { Context { files: vec!["file-1".into()], objects: vec!["cup-1".into()], ..Context::default() } }
     #[test] fn compositional_paraphrases() {
         for subject in ["ਇਹਨੂੰ", "ਇਸਨੂੰ", "ਉਹਨੂੰ", "ਓਹਨੂੰ"] {
             for verb in ["ਖੋਲ੍ਹ", "ਖੋਲ"] {
@@ -68,6 +76,16 @@ mod tests {
         assert_eq!(interpret("ਮੇਰਾ ਏ", &Context::default()), Outcome::Clarify);
         let mut c = context(); c.files.push("file-2".into());
         assert_eq!(interpret("ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ", &c), Outcome::Clarify);
+    }
+    #[test] fn focused_and_previous_references() {
+        let mut c = Context { files: vec!["a".into(), "b".into()], focused_file: Some("b".into()), previous_file: Some("a".into()), ..Context::default() };
+        assert_eq!(interpret("ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ", &c), Outcome::Resolved(Intent::Open, "b".into()));
+        assert_eq!(interpret("ਪਿਛਲੀ ਵਾਲੀ ਵਿਖਾ", &c), Outcome::Resolved(Intent::Open, "a".into()));
+        assert_eq!(interpret("ਓਹਨੂੰ ਖੋਲ੍ਹ ਦੇ", &c), Outcome::Clarify);
+        c.files.remove(1);
+        assert_eq!(interpret("ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ", &c), Outcome::Clarify);
+        c.previous_file = None;
+        assert_eq!(interpret("ਪਿਛਲੀ ਵਾਲੀ ਵਿਖਾ", &c), Outcome::Clarify);
     }
     #[test] fn prohibition() {
         assert_eq!(interpret("delete ਨਾ ਕਰੀਂ", &context()), Outcome::Resolved(Intent::ProhibitDelete, "file-1".into()));
