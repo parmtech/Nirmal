@@ -1,54 +1,117 @@
-# Freestanding x86-64 boot and trap probes
+# Nirmal on the x86-64 QEMU PC
 
-Run from the repository root on Linux with the Rust compiler, Clang 18,
-GNU binutils, GNU coreutils and `qemu-system-x86_64` installed.
+[frames.nirmal](frames.nirmal) allocates physical frames. [timer.nirmal](timer.nirmal)
+counts timer callbacks. A small C and assembly layer reads the loader's memory
+map, installs page translations and handles CPU exceptions and interrupts.
+The current target is a single emulated CPU with a known boot protocol.
+
+## Run the probes
+
+Use a Linux x86-64 shell from the repository root with Rust, Clang 18, GCC,
+GNU binutils, GNU coreutils, QEMU system x86 and SeaBIOS.
 
 ```sh
-cargo build --release --offline --manifest-path compiler/Cargo.toml
-NIRMAL_CLANG=clang-18 NIRMALC="$PWD/compiler/target/release/nirmal" bash kernel/smoke.sh
+export NIRMAL_CLANG=clang-18
+cargo build --release --offline --locked --manifest-path compiler/Cargo.toml
+bash kernel/smoke.sh
+(cd kernel/build && sha256sum -c SHA256SUMS)
 ```
+
+Use the `--build-only` option when the emulator is unavailable. This runs
+the hosted models, builds the images and explicitly reports the skipped boots.
+The full command fails on a missing emulator, timeout or unexpected guest exit.
 
 ## Boot contract
 
-QEMU's Multiboot v1 loader enters `_start` in 32-bit protected mode. The
-wrapper in `start.s` checks the magic in EAX, clears BSS and identity maps
-the low 2 MiB with one writable large page. It installs a GDT, enables
-long mode and aligns the 32 KiB stack to 16 bytes before each SysV AMD64
-call. The linker places the image at 1 MiB and enforces the mapping limit.
-The final ELF32 container lets the loader find the 32-bit entry. All
-relocations, including those for the 64-bit Nirmal code, are resolved
-before conversion.
+The [Multiboot v1 specification](https://courses.cs.washington.edu/courses/cse451/25wi/documentation/multiboot.pdf)
+defines the loader handoff. The QEMU PC target enters `_start` in 32-bit
+protected mode. [start.s](start.s) checks the magic in EAX and preserves the
+physical information pointer from EBX for K2. The linker puts the image at
+1 MiB and rejects images extending outside the first 2 MiB. The loader-facing
+ELF32 header describes a 32-bit entry. All relocations, including those for
+the 64-bit code, are resolved before conversion.
 
-The smoke test uses one emulated CPU, 64 MiB RAM and the PC machine under
-TCG. Interrupts stay masked. This experiment assumes a known CPU and
-memory map. It does not consume a firmware memory map, enable page
-protections, implement UEFI or provide a deployable OS.
+K2 fills BSS with a nonzero pattern before explicitly clearing it. Startup
+sets up long mode, a GDT, a 32 KiB stack, a supervisor identity mapping and
+CR0.WP. A second read-only mapping aliases the low 2 MiB for boot reads.
+A separate 4 KiB page table serves two test slots at virtual addresses
+`0x400000` and `0x401000`. The bootstrap identity mapping remains writable.
+Page protections in this experiment apply to the test slots.
 
-## Test oracle
+## How a frame reaches Nirmal
 
-The harness compiles both probes at `-O0` and `-O2`. At each optimization
-level it boots the serial probe twice and the overflow probe once. The
-six runs use the following checks.
+1. [map.c](map.c) bounds-checks the header and variable-length records
+   against the 2 MiB alias. The decoder requires the map flag. It rejects
+   unsupported flags, nonempty loader modules, out-of-range boot strings,
+   malformed lengths, overflowing ranges and more than 256 records. An error
+   in the map cannot expose a partially validated set of frames.
+2. The decoder clips ranges to [2 MiB, 128 MiB), merges adjacent and
+   overlapping RAM spans and vetoes every frame that touches a non-RAM
+   range. The first 2 MiB are reserved for startup, metadata, page tables
+   and the kernel. Only fully usable, aligned 4096-byte frames are offered.
+3. Nirmal keeps an indexed free list in zero-initialized storage. Each entry
+   holds 0 for never offered, -1 for allocated or one plus the next free
+   frame number. The head uses 0 as its end marker. Allocation and release
+   each take a fixed number of list operations. The first allocation seals
+   the offer phase, even if the list was empty.
+4. [memory.c](memory.c) drains every frame through an independent bitset,
+   checks uniqueness and exhaustion, and restores the set. Its two-slot
+   mapping layer clears each page before handing it out. It checks a
+   generation number, slot and frame on every protection or release request.
+   Release revokes the translation and invalidates the local TLB entry before
+   the physical frame is recycled. A stale mapping cannot release or protect
+   its replacement. Raw frame numbers remain a trusted internal interface.
 
-- In `boot.nirmal`, `ਮੁੱਖ` sums 1 through 5 and checks the final byte.
-  The exported `nirmal_entry()` returns the byte count in EAX. The shim
-  passes each index in EDI to `nirmal_export_boot_byte(i32) -> i32`,
-  generated by `--export ਸੁਨੇਹਾ=boot_byte`. The byte function is second in
-  the source. The harness checks its named export on both the object and
-  boot image. COM1 transmits the low byte of each validated result.
-  Two independent boots must each return status 33 and produce exactly
-  `NIRMAL_BOOT_OK` followed by LF.
-- In `trap.nirmal`, signed addition overflows. Only this image installs
-  an invalid-opcode gate. The handler verifies that the faulting RIP is
-  in generated code and the instruction is UD2. It terminates with
-  status 35 and no serial output. A normal return is a failure.
-- QEMU's ISA debug-exit device maps a 32-bit write of `v` to process
-  status `2*v+1`. Explicit guest failure returns 65. Each boot has a
-  15-second timeout. A timeout, reset or missing emulator fails the run.
+| Nirmal function | Native interface | Result |
+| --- | --- | --- |
+| ਪੇਸ਼ | `nirmal_export_offer(frame)` | 1 for a new eligible frame, 0 on rejection |
+| ਮੁੱਖ | `nirmal_entry()` | Frame number, or -1 when exhausted |
+| ਛੱਡ | `nirmal_export_release(frame)` | 1 on release, 0 on invalid or repeated release |
+| ਗਿਣਤੀ | `nirmal_export_count(0)` | Current number of free frames |
+| ਧੜਕਣ | `nirmal_export_tick(previous)` | Next counter value for the five-tick IRQ probe |
 
-`kernel/build/` contains the ELF images, SHA-256 checksums, symbol and
-section reports, generated object disassembly, serial logs, stderr and
-status log. Image names include the optimization level, for example
-`boot-O0.elf` and `trap-O2.elf`. Each marker pass in `status.log` records
-a successful byte comparison against the expected serial line. Run `(cd kernel/build && sha256sum -c SHA256SUMS)` to
-verify the images against the recorded hashes.
+An offer callback failure terminates startup. The decoder cannot roll back a
+prefix already accepted by a failing allocator. The allocator assumes calls
+are serialized with IRQs masked. The IRQ handler owns separate storage.
+
+## Exception and timer checks
+
+[window.s](window.s) installs a page-fault gate. A write to a protected page
+must fault with error code 3. A read after unmapping must fault with code 0.
+The handler checks the fault address, saved instruction address and error
+code before redirecting execution to the probe's recovery point. Other
+faults fail the boot. The test also checks data isolation, reuse of the same
+physical frame, zeroing across all 4096 bytes and rejection of stale handles.
+
+[timer.s](timer.s) enables only the timer IRQ and uses the legacy PC timer
+and interrupt controller. Five separate wait cycles must wake through vector
+32, advance the Nirmal counter by one and return with the stack and register
+sentinels intact. The handler verifies IRQ0 is in service, sends an end-of-
+interrupt acknowledgement and restores saved state. The probe leaves
+interrupts masked. Timer accuracy is outside the scope of this check.
+
+## Test evidence
+
+The host map test compares 1,024 generated overlap cases with a byte-level
+model and exercises truncated records, holes and unsupported metadata.
+CI also runs the parser with address and undefined-behavior sanitizers.
+The hosted frame test links the same object as the kernel. Empty, sparse
+and full pools exercise rejection, exhaustion and recovery. Each nonempty
+pool receives 100,000 deterministic operations per optimization level.
+
+The runner uses TCG, one CPU, no networking and a 15-second timeout per boot.
+Each row runs at both `-O0` and `-O2`.
+
+| Guest probe | Boots total | Required evidence |
+| --- | ---: | --- |
+| Memory and IRQ | 6 | 32, 96 and 192 MiB. Matching frame counts across optimization levels, page faults, zeroed reuse, stale mapping rejection and five timer ticks. Exit 37. |
+| Invalid header | 2 | A header crossing the alias boundary yields `NIRMAL_BAD_MAP_REJECTED` with no allocation. Exit 37. |
+| Serial | 4 | Nirmal computes the length and every byte of `NIRMAL_BOOT_OK` followed by LF. Two boots at each level. Exit 33. |
+| Signed overflow | 2 | The invalid-opcode handler must find UD2 at a generated-code address. Empty serial output. Exit 35. |
+
+`kernel/build/` contains ELF images, SHA-256 checksums, symbol reports,
+object disassembly, serial captures, stderr and `status.log`. The 192 MiB
+guest tests the 128 MiB management cap. The current implementation has no
+general page-table allocator, user spaces, task switching, SMP, UEFI or
+physical-machine qualification. The IRQ test uses baseline x86-64 saved
+state and assumes guest code without AVX.

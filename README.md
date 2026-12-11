@@ -12,7 +12,7 @@
 }
 ```
 
-Nirmal is an experimental Gurmukhi-first compiler for x86-64 Linux. Rust checks a single source file and emits LLVM IR. Clang generates native code. Running the result requires no AI service, compiler, interpreter or network access. Hosted executables use the Linux system toolchain. The small [kernel experiment](kernel/README.md) links freestanding objects with an assembly startup shim.
+Nirmal is an experimental Gurmukhi-first compiler for x86-64 Linux. Rust checks a single source file and emits LLVM IR. Clang generates native code. Running the result requires no AI service, compiler, interpreter or network access. Hosted executables use the Linux system toolchain. The [kernel experiment](kernel/README.md) uses a Nirmal physical frame allocator and timer callback with C and assembly for the boot interface and hardware operations.
 
 ## Run the example
 
@@ -43,6 +43,19 @@ echo "$status"
 
 A named entry must take zero arguments and return `ਪੂਰਨ੩੨`. The shell observes its low eight bits. Clang defaults to `clang` on PATH. Set `NIRMAL_CLANG` to a different executable if needed.
 
+## Kernel development
+
+[The frame allocator](kernel/frames.nirmal) uses zeroed, fixed-length storage. Its declarations require the explicit `--single-core` option. This option is available for all four commands. Callers must serialize access. Repeat `--export NAME=ALIAS` for separate callbacks with distinct names.
+
+```sh
+"$N" check kernel/frames.nirmal --single-core
+"$N" emit-obj kernel/frames.nirmal --single-core --entry ਮੁੱਖ \
+  --export ਪੇਸ਼=offer --export ਛੱਡ=release --export ਗਿਣਤੀ=count -O2 -o frames.o
+nm -g frames.o
+```
+
+ਪਹਿਲੇ ੨ MiB ਬੂਟ ਅਤੇ ਕਰਨਲ ਲਈ ਰਾਖਵੇਂ ਹਨ। ਕੰਮ ਲਈ ਮੈਮਰੀ ੪ KiB ਦੇ ਪੰਨਿਆਂ ਵਿੱਚ ਮਿਲਦੀ ਹੈ। ਜਦੋਂ ਪੰਨਾ ਵਾਪਸ ਮਿਲਦਾ ਹੈ, ਕਰਨਲ ਉਸ ਨੂੰ ਅਗਲੀ ਵਾਰ ਦੇਣ ਤੋਂ ਪਹਿਲਾਂ ਸਾਫ਼ ਕਰਦਾ ਹੈ।
+
 ## Reproduce the tests
 
 ```sh
@@ -52,7 +65,7 @@ cargo test --manifest-path compiler/Cargo.toml --offline --locked --release
 bash kernel/smoke.sh
 ```
 
-[GitHub Actions](https://github.com/parmtech/Nirmal/actions/workflows/compiler.yml) runs both Rust profiles, builds programs with and without optimization, checks exit codes and expected exceptions, and boots the kernel probes. The workflow artifact includes logs, hashes, disassembly and the Linux compiler. After extracting the artifact, restore executable permissions with `chmod +x results/nirmal`.
+[GitHub Actions](https://github.com/parmtech/Nirmal/actions/workflows/compiler.yml) runs both Rust profiles, builds programs with and without optimization, checks exit codes and expected exceptions, and runs 14 QEMU boots including memory and timer checks. The workflow artifact includes logs, hashes, disassembly and the Linux compiler. After extracting the artifact, restore executable permissions with `chmod +x results/nirmal`.
 
 ## Project guide
 
@@ -61,6 +74,6 @@ bash kernel/smoke.sh
 - [Kernel boot protocol, trap test and limitations](kernel/README.md)
 - [Design roadmap](docs/PROTOTYPE-ROADMAP-v0.8.md) and [longer-term design](docs/CORE-SPEC.md)
 
-The older RFCs describe goals. Full ownership checking, modules, device APIs, virtual memory management, scheduling and user processes are still future work. No performance comparison or production readiness claim has been established.
+The older RFCs describe goals. Full ownership checking, a module system, device APIs, general-purpose virtual memory management, scheduling and user processes are still future work. No performance comparison or production readiness claim has been established.
 
 [Apache License 2.0](LICENSE)
