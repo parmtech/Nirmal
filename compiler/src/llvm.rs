@@ -1,0 +1,393 @@
+// SPDX-License-Identifier: Apache-2.0
+//! LLVM lowering for the checked scalar subset. Symbol names are derived
+//! from source order, so source identifiers never become LLVM syntax.
+use crate::check::{check, entry_index};
+use crate::parser::{Expr, Function, Stmt, Ty};
+use std::collections::HashMap;
+use std::fmt::{self, Write};
+
+const PRELUDE: &str = r#"target triple = "x86_64-unknown-linux-gnu"
+
+declare void @llvm.trap()
+declare { i32, i1 } @llvm.sadd.with.overflow.i32(i32, i32)
+declare { i32, i1 } @llvm.ssub.with.overflow.i32(i32, i32)
+declare { i32, i1 } @llvm.smul.with.overflow.i32(i32, i32)
+"#;
+
+/// Emit a freestanding module with an optional exported i32 entry point.
+pub fn emit(functions: &[Function], entry: Option<&str>) -> Result<String, String> {
+    check(functions)?;
+    let entry = entry.map(|name| entry_index(functions, name)).transpose()?;
+    let signatures = functions
+        .iter()
+        .enumerate()
+        .map(|(i, f)| (f.name.as_str(), (i, f.result)))
+        .collect();
+    let mut ir = PRELUDE.to_owned();
+    for (id, f) in functions.iter().enumerate() {
+        Lowering::new(&signatures).function(id, f, &mut ir);
+    }
+    if let Some(id) = entry {
+        writeln!(ir, "\ndefine i32 @nirmal_entry() noredzone nounwind {{").unwrap();
+        writeln!(
+            ir,
+            "  %result = call i32 @nirmal_fn_{id}()\n  ret i32 %result\n}}"
+        )
+        .unwrap();
+    }
+    Ok(ir)
+}
+
+fn ty(t: Ty) -> &'static str {
+    match t {
+        Ty::I32 => "i32",
+        Ty::Bool => "i1",
+        Ty::Unit => "void",
+    }
+}
+
+struct Value(Ty, String);
+
+impl fmt::Display for Value {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} {}", ty(self.0), self.1)
+    }
+}
+
+type Signatures<'a> = HashMap<&'a str, (usize, Ty)>;
+type LoopTargets = Option<(usize, usize)>; // condition, exit
+
+struct Lowering<'a> {
+    signatures: &'a Signatures<'a>,
+    locals: HashMap<&'a str, (Ty, usize)>,
+    allocas: String,
+    body: String,
+    next: usize,
+    current: usize,
+    needs_trap: bool,
+}
+
+impl<'a> Lowering<'a> {
+    fn new(signatures: &'a Signatures<'a>) -> Self {
+        Self {
+            signatures,
+            locals: HashMap::new(),
+            allocas: String::new(),
+            body: String::new(),
+            next: 1,
+            current: 0,
+            needs_trap: false,
+        }
+    }
+
+    fn id(&mut self) -> usize {
+        let n = self.next;
+        self.next += 1;
+        n
+    }
+
+    fn label(&mut self, id: usize) {
+        self.current = id;
+        writeln!(self.body, "bb{id}:").unwrap();
+    }
+
+    fn line(&mut self, s: impl fmt::Display) {
+        writeln!(self.body, "  {s}").unwrap();
+    }
+
+    fn temp(&mut self, instruction: String) -> String {
+        let name = format!("%v{}", self.id());
+        self.line(format!("{name} = {instruction}"));
+        name
+    }
+
+    fn function(mut self, id: usize, f: &'a Function, ir: &mut String) {
+        let mut args = Vec::new();
+        for (i, (name, kind)) in f.params.iter().enumerate() {
+            let arg = Value(*kind, format!("%arg{i}"));
+            args.push(arg.to_string());
+            self.bind(name, arg);
+        }
+        writeln!(
+            ir,
+            "\ndefine {} @nirmal_fn_{id}({}) noredzone nounwind {{\nbb0:",
+            ty(f.result),
+            args.join(", ")
+        )
+        .unwrap();
+        if self.block(&f.body, None) {
+            debug_assert_eq!(f.result, Ty::Unit);
+            self.line("ret void");
+        }
+        if self.needs_trap {
+            self.body
+                .push_str("trap:\n  call void @llvm.trap()\n  unreachable\n");
+        }
+        ir.push_str(&self.allocas);
+        ir.push_str(&self.body);
+        ir.push_str("}\n");
+    }
+
+    fn bind(&mut self, name: &'a str, value: Value) {
+        // Reserve every slot once on entry, even for declarations inside loops.
+        // The initializer still runs at the source declaration on every pass.
+        let id = self.id();
+        self.locals.insert(name, (value.0, id));
+        writeln!(self.allocas, "  %slot{id} = alloca {}", ty(value.0)).unwrap();
+        self.line(format!("store {value}, ptr %slot{id}"));
+    }
+
+    /// True iff control can continue into the next statement.
+    fn block(&mut self, stmts: &'a [Stmt], targets: LoopTargets) -> bool {
+        let mut falls_through = true;
+        let mut declared = Vec::new();
+        for stmt in stmts {
+            match stmt {
+                Stmt::Bind(_, name, _, expr) => {
+                    let value = self.expr(expr);
+                    self.bind(name, value);
+                    declared.push(name.as_str());
+                }
+                Stmt::Assign(name, expr) => {
+                    let value = self.expr(expr);
+                    let (_, id) = self.locals[name.as_str()];
+                    self.line(format!("store {value}, ptr %slot{id}"));
+                }
+                Stmt::Eval(expr) => {
+                    self.expr(expr);
+                }
+                Stmt::Return(value) => {
+                    if let Some(expr) = value {
+                        let value = self.expr(expr);
+                        self.line(format!("ret {value}"));
+                    } else {
+                        self.line("ret void");
+                    }
+                    falls_through = false;
+                }
+                Stmt::If(cond, then_body, else_body) => {
+                    let value = self.expr(cond);
+                    let (yes, no, end) = (self.id(), self.id(), self.id());
+                    self.line(format!("br {value}, label %bb{yes}, label %bb{no}"));
+                    self.label(yes);
+                    let then_open = self.block(then_body, targets);
+                    if then_open {
+                        self.line(format!("br label %bb{end}"));
+                    }
+                    self.label(no);
+                    let else_open = self.block(else_body, targets);
+                    if else_open {
+                        self.line(format!("br label %bb{end}"));
+                    }
+                    falls_through = then_open || else_open;
+                    if falls_through {
+                        self.label(end);
+                    }
+                }
+                Stmt::While(cond, body) => {
+                    let (head, run, exit) = (self.id(), self.id(), self.id());
+                    self.line(format!("br label %bb{head}"));
+                    self.label(head);
+                    let value = self.expr(cond);
+                    self.line(format!("br {value}, label %bb{run}, label %bb{exit}"));
+                    self.label(run);
+                    if self.block(body, Some((head, exit))) {
+                        self.line(format!("br label %bb{head}"));
+                    }
+                    self.label(exit);
+                }
+                Stmt::Break | Stmt::Continue => {
+                    let (head, exit) = targets.expect("checked loop control");
+                    let dest = if matches!(stmt, Stmt::Break) {
+                        exit
+                    } else {
+                        head
+                    };
+                    self.line(format!("br label %bb{dest}"));
+                    falls_through = false;
+                }
+            }
+            if !falls_through {
+                break;
+            }
+        }
+        for name in declared {
+            self.locals.remove(name);
+        }
+        falls_through
+    }
+
+    fn expr(&mut self, expr: &Expr) -> Value {
+        match expr {
+            Expr::Bool(b) => Value(Ty::Bool, b.to_string()),
+            Expr::Int(n) => Value(Ty::I32, n.to_string()),
+            Expr::Name(name) => {
+                let (kind, id) = self.locals[name.as_str()];
+                Value(kind, self.temp(format!("load {}, ptr %slot{id}", ty(kind))))
+            }
+            Expr::Call(name, args) => {
+                let (index, result) = self.signatures[name.as_str()];
+                let params: Vec<_> = args.iter().map(|arg| self.expr(arg).to_string()).collect();
+                let call = format!(
+                    "call {} @nirmal_fn_{index}({})",
+                    ty(result),
+                    params.join(", ")
+                );
+                if result == Ty::Unit {
+                    self.line(call);
+                    Value(Ty::Unit, String::new())
+                } else {
+                    Value(result, self.temp(call))
+                }
+            }
+            Expr::Unary(op, inner) => {
+                // The positive magnitude is outside i32 for the minimum literal.
+                if op == "-" && matches!(inner.as_ref(), Expr::Int(2147483648)) {
+                    return Value(Ty::I32, i32::MIN.to_string());
+                }
+                let value = self.expr(inner);
+                match op.as_str() {
+                    "!" => Value(Ty::Bool, self.temp(format!("xor {value}, true"))),
+                    "-" => self.checked("ssub", Value(Ty::I32, "0".into()), value),
+                    _ => unreachable!("checked unary operator"),
+                }
+            }
+            Expr::Binary(op, left, right) => {
+                let lhs = self.expr(left);
+                if op == "&&" || op == "||" {
+                    return self.logical(op == "&&", lhs, right);
+                }
+                let rhs = self.expr(right);
+                match op.as_str() {
+                    "+" => self.checked("sadd", lhs, rhs),
+                    "-" => self.checked("ssub", lhs, rhs),
+                    "*" => self.checked("smul", lhs, rhs),
+                    "/" | "%" => self.divide(op == "%", lhs, rhs),
+                    op => {
+                        let pred = match op {
+                            "==" => "eq",
+                            "!=" => "ne",
+                            "<" => "slt",
+                            "<=" => "sle",
+                            ">" => "sgt",
+                            ">=" => "sge",
+                            _ => unreachable!("checked binary operator"),
+                        };
+                        Value(Ty::Bool, self.temp(format!("icmp {pred} {lhs}, {}", rhs.1)))
+                    }
+                }
+            }
+        }
+    }
+
+    fn logical(&mut self, and: bool, left: Value, right: &Expr) -> Value {
+        let (lhs_block, rhs_start, end) = (self.current, self.id(), self.id());
+        let (yes, no) = if and {
+            (rhs_start, end)
+        } else {
+            (end, rhs_start)
+        };
+        self.line(format!("br {left}, label %bb{yes}, label %bb{no}"));
+        self.label(rhs_start);
+        let rhs = self.expr(right);
+        // Nested branches and checked operations can change the predecessor.
+        let rhs_end = self.current;
+        self.line(format!("br label %bb{end}"));
+        self.label(end);
+        Value(
+            Ty::Bool,
+            self.temp(format!(
+                "phi i1 [ {}, %bb{lhs_block} ], [ {}, %bb{rhs_end} ]",
+                !and, rhs.1
+            )),
+        )
+    }
+
+    fn trap_if(&mut self, condition: String) {
+        self.needs_trap = true;
+        let safe = self.id();
+        self.line(format!("br i1 {condition}, label %trap, label %bb{safe}"));
+        self.label(safe);
+    }
+
+    fn checked(&mut self, op: &str, lhs: Value, rhs: Value) -> Value {
+        let pair = self.temp(format!(
+            "call {{ i32, i1 }} @llvm.{op}.with.overflow.i32({lhs}, {rhs})"
+        ));
+        let overflow = self.temp(format!("extractvalue {{ i32, i1 }} {pair}, 1"));
+        self.trap_if(overflow);
+        Value(
+            Ty::I32,
+            self.temp(format!("extractvalue {{ i32, i1 }} {pair}, 0")),
+        )
+    }
+
+    fn divide(&mut self, remainder: bool, lhs: Value, rhs: Value) -> Value {
+        // Branch before sdiv/srem so neither operation can execute on invalid input.
+        let zero = self.temp(format!("icmp eq {rhs}, 0"));
+        let min = self.temp(format!("icmp eq {lhs}, -2147483648"));
+        let neg_one = self.temp(format!("icmp eq {rhs}, -1"));
+        let overflow = self.temp(format!("and i1 {min}, {neg_one}"));
+        let invalid = self.temp(format!("or i1 {zero}, {overflow}"));
+        self.trap_if(invalid);
+        let op = if remainder { "srem" } else { "sdiv" };
+        Value(Ty::I32, self.temp(format!("{op} {lhs}, {}", rhs.1)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::parser::parse;
+
+    #[test]
+    fn checked_before_lowering() {
+        let invalid = parse("ਕੰਮ f() { ਰੱਖ x = 42; x = 0; }").unwrap();
+        assert!(emit(&invalid, None).is_err());
+        let unit = parse("ਕੰਮ f() {}").unwrap();
+        assert!(emit(&unit, Some("f")).is_err());
+        assert!(emit(&unit, Some("other")).is_err());
+    }
+
+    #[test]
+    fn deterministic_symbols_and_optional_entry() {
+        let fs = parse(
+            "ਕੰਮ ਜੋੜ(x: ਪੂਰਨ32) -> ਪੂਰਨ32 { ਵਾਪਸ x + 1; }
+                        ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ32 { ਵਾਪਸ ਜੋੜ(41); }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert_eq!(ir, emit(&fs, None).unwrap());
+        assert!(ir.is_ascii());
+        assert!(!ir.contains("@nirmal_entry"));
+        assert!(!ir.contains("@main"));
+        let hosted = emit(&fs, Some("ਮੁੱਖ")).unwrap();
+        assert!(hosted.contains("define i32 @nirmal_entry() noredzone nounwind"));
+        assert!(hosted.contains("call i32 @nirmal_fn_1()"));
+    }
+
+    #[test]
+    fn loop_storage_is_reserved_once() {
+        let fs = parse("ਕੰਮ f(x: ਤਰਕ) { ਜਦਤੱਕ x { ਰੱਖ y = x; ਜੇ y { ਰੋਕ; } ਜਾਰੀ; } }").unwrap();
+        let ir = emit(&fs, None).unwrap();
+        let (entry, rest) = ir.split_once("br label").unwrap();
+        assert_eq!(entry.matches("alloca").count(), 2);
+        assert!(!rest.contains("alloca"));
+        assert_eq!(rest.matches("ret void").count(), 1);
+    }
+
+    #[test]
+    fn nested_short_circuit_keeps_checked_rhs_in_its_own_block() {
+        let fs = parse(
+            "ਕੰਮ f(x: ਪੂਰਨ32) -> ਤਰਕ {
+            ਵਾਪਸ x == 0 || (x != 1 && -2147483648 % x < x * 2);
+        }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert_eq!(ir.matches("phi i1").count(), 2);
+        assert!(ir.find("label %trap").unwrap() < ir.find("srem i32").unwrap());
+        assert!(ir.contains("call { i32, i1 } @llvm.smul.with.overflow.i32"));
+        assert!(ir.contains("call void @llvm.trap()"));
+    }
+}

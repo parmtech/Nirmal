@@ -1,18 +1,96 @@
 name: Nirmal compiler tests
 on:
   push:
-    paths: ['compiler/**', '.github/workflows/compiler.yml']
+    paths: ['compiler/**', 'kernel/**', '.github/workflows/compiler.yml']
   pull_request:
-    paths: ['compiler/**', '.github/workflows/compiler.yml']
+    paths: ['compiler/**', 'kernel/**', '.github/workflows/compiler.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NIRMAL_CLANG: clang-18
+      RUSTUP_TOOLCHAIN: 1.88.0
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - run: rustc --version && cargo --version
-      - run: cargo test --manifest-path compiler/Cargo.toml --offline
-      - run: cargo test --manifest-path compiler/Cargo.toml --offline --release
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Record toolchain
+        run: |
+          mkdir -p results
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          {
+            echo "$GITHUB_SHA"
+            rustc -Vv
+            cargo -V
+            "$NIRMAL_CLANG" --version
+            ld --version
+          } | tee results/versions.txt
+      - name: Debug compiler and native fixtures at O0 and O2
+        run: |
+          ulimit -c 0
+          cargo test --manifest-path compiler/Cargo.toml --offline --locked -- --nocapture 2>&1 | tee results/debug.log
+      - name: Release compiler and native fixtures at O0 and O2
+        run: |
+          ulimit -c 0
+          cargo test --manifest-path compiler/Cargo.toml --offline --locked --release -- --nocapture 2>&1 | tee results/release.log
+      - name: Check native status 42 and 15 and inspect x86-64 code
+        run: |
+          cargo build --manifest-path compiler/Cargo.toml --offline --locked --release
+          cp compiler/target/release/nirmal results/
+          inspect() {
+            local src=compiler/tests/fixtures/$1.nirmal
+            local stem=results/$1 status=0
+            results/nirmal emit-ir "$src" --entry "$2" -o "$stem.ll"
+            results/nirmal emit-obj "$src" --entry "$2" -O2 -o "$stem.o"
+            readelf -hlsW "$stem.o" > "$stem.elf.txt"
+            objdump -dr "$stem.o" | tee "$stem.asm"
+            results/nirmal build "$src" --entry "$2" -O2 -o "$stem"
+            "$stem" || status=$?
+            echo "$1 returned $status" | tee -a results/native.log
+            test "$status" -eq "$3"
+          }
+          inspect sum42 ਪਰਖ 42
+          inspect loop15 ਜੋੜਤੋੜ 15
+          (cd results && sha256sum nirmal sum42 loop15 *.o > SHA256SUMS)
+      - name: Prepare emulator
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
+      - name: Boot twice and verify the overflow exception in QEMU
+        run: bash kernel/smoke.sh
+      - name: Summarize results and surface failure details
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import os, pathlib
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
+              for f in ("results/versions.txt", "results/debug.log", "results/release.log",
+                        "results/native.log", "kernel/build/status.log", "kernel/build/SHA256SUMS"):
+                  p = pathlib.Path(f)
+                  if not p.exists():
+                      continue
+                  data = p.read_text(errors="replace")
+                  print("###", f, file=out)
+                  print("```text", data[-5500:], "```", sep="\n", file=out)
+                  if os.environ["STATUS"] == "failure" and f.endswith(".log"):
+                      msg = data[-1800:].replace("%", "%25").replace("\n", "%0A").replace("\r", "%0D")
+                      print(f"::error title={p.name}::{msg}")
+          PY
+        env:
+          STATUS: ${{ job.status }}
+      - name: Save Linux binaries, disassembly, hashes and boot evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: nirmal-x86_64-${{ github.sha }}
+          path: |
+            results/
+            kernel/build/
+          retention-days: 14

@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Checked addition must trap even under optimization.
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ 2147483647 + 1;
+}
