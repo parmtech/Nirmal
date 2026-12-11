@@ -15,6 +15,10 @@ memory_images() {
     "$compiler" emit-obj kernel/frames.nirmal --single-core --entry ਮੁੱਖ \
         --export ਪੇਸ਼=offer --export ਛੱਡ=release --export ਗਿਣਤੀ=count \
         "-$opt" -o "$out/frames-$opt.o"
+    "$compiler" emit-obj kernel/timer.nirmal --single-core --export ਧੜਕਣ=tick "-$opt" -o "$out/timer-$opt.o"
+    nm -u "$out/timer-$opt.o" > "$out/timer-$opt.undefined"
+    test ! -s "$out/timer-$opt.undefined"
+    objdump -dr "$out/timer-$opt.o" > "$out/timer-$opt.disasm"
     nm -u "$out/frames-$opt.o" > "$out/frames-$opt.undefined"
     test ! -s "$out/frames-$opt.undefined"
     nm -g --defined-only "$out/frames-$opt.o" > "$out/frames-$opt.symbols"
@@ -35,7 +39,7 @@ memory_images() {
         if [[ "$image" == badmap ]]; then defs+=(--defsym K2_BADMAP=1); fi
         as --64 "${defs[@]}" kernel/start.s -o "$base-start.o"
         ld -m elf_x86_64 -nostdlib -z noexecstack --build-id=none -T kernel/layout.ld \
-            -o "$base.elf64" "$base-start.o" "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o"
+            -o "$base.elf64" "$base-start.o" "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
         objcopy -O elf32-i386 "$base.elf64" "$base.elf"
         for unit in "$base.elf64" "$base.elf"; do
             nm -u "$unit" > "$unit.undefined"
@@ -52,7 +56,7 @@ memory_images() {
 
 memory_boots() {
     local opt=$1 mib run serial frames limit
-    local pattern='^NIRMAL_MEMORY_OK frames=([1-9][0-9]{0,4}) readonly=1 unmapped=1 recycled=1$'
+    local pattern='^NIRMAL_MEMORY_OK frames=([1-9][0-9]{0,4}) readonly=1 unmapped=1 recycled=1 stale_rejected=1 ticks=5$'
     for mib in 32 96 192; do
         run="memory-$opt-$mib"
         serial="$out/$run.serial"
@@ -60,7 +64,7 @@ memory_boots() {
         cat "$serial" | tee -a "$out/status.log"
         [[ $(<"$serial") =~ $pattern ]]
         frames=${BASH_REMATCH[1]}
-        printf 'NIRMAL_MEMORY_OK frames=%d readonly=1 unmapped=1 recycled=1\n' "$frames" | cmp - "$serial"
+        printf 'NIRMAL_MEMORY_OK frames=%d readonly=1 unmapped=1 recycled=1 stale_rejected=1 ticks=5\n' "$frames" | cmp - "$serial"
         # Within 1 MiB of the ceiling on this fixed PC layout. Above 128 MiB
         # the entirety of the managed range must be usable on this fixture.
         limit=$(( (mib - 2) * 256 ))

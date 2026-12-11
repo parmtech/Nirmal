@@ -7,6 +7,7 @@ extern int32_t nirmal_export_release(int32_t);
 extern int32_t nirmal_export_count(int32_t);
 extern int32_t nirmal_export_offer(int32_t);
 extern volatile uint64_t window_pt[512];
+extern int timer_probe(void);
 extern int try_read(volatile uint64_t *);
 extern int try_write(volatile uint64_t *);
 
@@ -48,22 +49,44 @@ static void update(unsigned slot, uint64_t pte) {
     __asm__ volatile("invlpg (%0)" :: "r"(page(slot)) : "memory");
 }
 
-// The only two public operations on the probe's window own their frames.
-// Revoke the mapping and invalidate the translation before recycling a frame.
-static int32_t acquire(unsigned slot) {
-    if (slot >= 2 || window_pt[slot]) return -1;
+// Slot numbers and frame numbers are reusable. A fresh generation keeps
+// an old mapping from revoking the next owner's translation.
+struct mapping {
+    uint64_t generation;
+    unsigned slot;
+    int32_t frame;
+};
+static uint64_t current[2];
+static uint64_t generation;
+
+static struct mapping acquire(unsigned slot) {
+    const struct mapping none = {0, 0, -1};
+    if (slot >= 2 || window_pt[slot] || generation == UINT64_MAX) return none;
     int32_t frame = nirmal_entry();
-    if (frame < BOOT_RESERVED_BYTES / FRAME_BYTES || frame >= FRAME_LIMIT) return -1;
+    if (frame < BOOT_RESERVED_BYTES / FRAME_BYTES || frame >= FRAME_LIMIT) return none;
     update(slot, (uint64_t)frame * FRAME_BYTES | 3);
     for (unsigned i = 0; i < FRAME_BYTES / sizeof(uint64_t); ++i)
         page(slot)[i] = 0;
-    return frame;
+    current[slot] = ++generation;
+    return (struct mapping){generation, slot, frame};
 }
-static int release(unsigned slot) {
-    if (slot >= 2 || !(window_pt[slot] & 1)) return 0;
-    int32_t frame = (int32_t)(window_pt[slot] >> 12);
-    update(slot, 0);
-    return nirmal_export_release(frame);
+
+static int owns(struct mapping m) {
+    return m.slot < 2 && m.generation && current[m.slot] == m.generation &&
+           (window_pt[m.slot] & 1) && (int32_t)(window_pt[m.slot] >> 12) == m.frame;
+}
+
+static int protect(struct mapping m) {
+    if (!owns(m)) return 0;
+    update(m.slot, window_pt[m.slot] & ~UINT64_C(2));
+    return 1;
+}
+
+static int release(struct mapping m) {
+    if (!owns(m)) return 0;
+    update(m.slot, 0);
+    current[m.slot] = 0;
+    return nirmal_export_release(m.frame);
 }
 
 int bad_map_probe(uint32_t info) {
@@ -97,33 +120,37 @@ int memory_probe(uint32_t info) {
     int32_t count = seed_memory(low, info);
     if (count < 2) {
         print("K2_MAP_ERROR code=");
-        number((uint32_t)-count);
+        number(count < 0 ? (uint32_t)-count : 0);
         put('\n');
         return 1;
     }
     REQUIRE(nirmal_export_count(0) == count);
     REQUIRE(!nirmal_export_release(0) && !nirmal_export_release(511));
     REQUIRE(!drain(count));
-    int32_t a = acquire(0);
-    int32_t b = acquire(1);
-    REQUIRE(a >= 512 && b >= 512 && a != b);
-    REQUIRE(acquire(0) == -1 && acquire(2) == -1);
-    REQUIRE(nirmal_export_count(0) == count - 2 && !nirmal_export_offer(a));
+    struct mapping a = acquire(0);
+    struct mapping b = acquire(1);
+    REQUIRE(owns(a) && owns(b) && a.frame != b.frame);
+    REQUIRE(!acquire(0).generation && !acquire(2).generation);
+    REQUIRE(nirmal_export_count(0) == count - 2 && !nirmal_export_offer(a.frame));
     volatile uint64_t *p = page(0), *q = page(1);
     p[0] = 0x1122334455667788ULL;
     p[511] = 0xabbacafe;
     q[0] = 0xdecafbad;
     REQUIRE(p[0] == 0x1122334455667788ULL && p[511] == 0xabbacafe && q[0] == 0xdecafbad);
 
-    update(0, window_pt[0] & ~UINT64_C(2));
+    REQUIRE(protect(a));
     REQUIRE(try_write(p) == 1 && p[0] == 0x1122334455667788ULL);
-    REQUIRE(release(0) && !release(0) && !nirmal_export_release(a));
+    REQUIRE(release(a) && !release(a) && !nirmal_export_release(a.frame));
     REQUIRE(try_read(p) == 1 && q[0] == 0xdecafbad);
-    REQUIRE(acquire(0) == a);
+    struct mapping replacement = acquire(0);
+    REQUIRE(owns(replacement) && replacement.frame == a.frame);
+    REQUIRE(!release(a) && !protect(a) && owns(replacement));
     for (unsigned i = 0; i < 512; ++i) REQUIRE(p[i] == 0);
-    REQUIRE(release(0) && release(1) && nirmal_export_count(0) == count);
+    REQUIRE(release(replacement) && release(b) && nirmal_export_count(0) == count);
+    REQUIRE(timer_probe() == 1);
+    REQUIRE(nirmal_export_count(0) == count);
     print("NIRMAL_MEMORY_OK frames=");
     number((uint32_t)count);
-    print(" readonly=1 unmapped=1 recycled=1\n");
+    print(" readonly=1 unmapped=1 recycled=1 stale_rejected=1 ticks=5\n");
     return 0;
 }

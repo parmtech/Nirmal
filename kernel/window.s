@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Included from start.s in 64-bit mode with serial and paging enabled.
-# Install only vector 14. Never resume an unrelated fault.
+# Install vector 14 now. The timer probe later installs vector 32.
     leaq page_fault(%rip), %rax
     movw %ax, gate14(%rip)
     movw $8, gate14+2(%rip)
@@ -59,9 +59,11 @@ resume:
     addq $8, %rsp
     iretq
 
+.include "kernel/timer.s"
+
 .pushsection .rodata
 window_idtr:
-    .word 15*16-1
+    .word 33*16-1
     .quad window_idt
 .popsection
 .pushsection .bss
@@ -70,4 +72,6 @@ window_idtr:
 window_pt: .skip 4096
 window_idt: .skip 14*16
 gate14: .skip 16
+.skip 17*16
+gate32: .skip 16
 .popsection

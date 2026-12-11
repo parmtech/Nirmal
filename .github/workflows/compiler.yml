@@ -68,7 +68,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
-      - name: Check host models and boot 14 memory, serial and trap probes in QEMU
+      - name: Check host models and boot 14 memory, timer, serial and trap probes in QEMU
         run: bash kernel/smoke.sh
       - name: Summarize results and surface failure details
         if: always()
