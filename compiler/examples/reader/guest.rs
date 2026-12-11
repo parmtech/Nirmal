@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Linux x86-64 transport for the K5 reader. Only L, Rnn, Snn, H, Z and Q cross COM1.
+//! Linux x86-64 transport for the K5 reader and snapshot editor.
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::fd::OwnedFd;
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -31,16 +31,20 @@ fn remaining(deadline: Instant) -> io::Result<Duration> {
 struct Snapshot(PathBuf);
 
 impl Snapshot {
-    fn private_dir() -> io::Result<Self> {
+    fn private_dir(parent: &Path) -> io::Result<Self> {
         let mut random = [0u8; 16];
         File::open("/dev/urandom")?.read_exact(&mut random)?;
         let name = format!("nirmal-reader-{:032x}", u128::from_ne_bytes(random));
-        let dir = std::env::temp_dir().join(name);
+        let dir = parent.join(name);
         DirBuilder::new().mode(0o700).create(&dir)?;
         Ok(Self(dir))
     }
 
     fn copy_from(path: &Path) -> io::Result<Self> {
+        Self::copy_into(path, &std::env::temp_dir())
+    }
+
+    fn copy_into(path: &Path, parent: &Path) -> io::Result<Self> {
         let invalid = || {
             io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -64,7 +68,7 @@ impl Snapshot {
         {
             return Err(invalid());
         }
-        let dir = Self::private_dir()?;
+        let dir = Self::private_dir(parent)?;
         let mut copy = OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -75,6 +79,19 @@ impl Snapshot {
         }
         Ok(dir)
     }
+
+    fn publish(&self, output: &Path) -> io::Result<()> {
+        let parent = output.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        // Stage on the output filesystem, even when TMPDIR is on a different
+        // mount. link(2) publishes the complete file or fails if the name
+        // already exists, including a dangling symlink. Drop removes staging.
+        let staged = Self::copy_into(&self.0.join("disk.img"), parent)?;
+        let image = staged.0.join("disk.img");
+        let file = File::open(&image)?;
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        file.sync_all()?;
+        fs::hard_link(image, output)
+    }
 }
 
 impl Drop for Snapshot {
@@ -82,6 +99,43 @@ impl Drop for Snapshot {
         let _ = fs::remove_file(self.0.join("disk.img"));
         let _ = fs::remove_dir(&self.0);
     }
+}
+
+fn single_line(s: &str) -> bool {
+    !s.chars().any(|c| {
+        c.is_control()
+            || matches!(
+                c,
+                '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+            )
+    })
+}
+
+fn valid_path(path: &str) -> bool {
+    (1..=MAX_PATH).contains(&path.len())
+        && single_line(path)
+        && !path.contains('"')
+        && path
+            .split('/')
+            .all(|part| !matches!(part, "" | "." | "..") && part.trim_matches(' ') == part)
+}
+
+fn edit_command(opcode: u8, first: &str, second: &str) -> io::Result<String> {
+    let valid_second = match opcode {
+        b'N' | b'D' => second.is_empty(),
+        b'C' | b'M' => valid_path(second),
+        b'W' => second.len() <= MAX_TEXT && single_line(second),
+        _ => false,
+    };
+    if !valid_second || !valid_path(first) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    // The path length is a byte count. No quoting, shell or escape syntax.
+    Ok(format!(
+        "{}{:02}{first}{second}\n",
+        char::from(opcode),
+        first.len()
+    ))
 }
 
 fn decode(hex: &str, limit: usize) -> io::Result<String> {
@@ -96,11 +150,7 @@ fn decode(hex: &str, limit: usize) -> io::Result<String> {
         bytes.push(u8::from_str_radix(&hex[i..i + 2], 16).map_err(|_| malformed())?);
     }
     let s = String::from_utf8(bytes).map_err(|_| malformed())?;
-    if s.chars().any(|c| {
-        c.is_control()
-            || matches!(c,
-        '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-    }) {
+    if !single_line(&s) {
         return Err(malformed());
     }
     Ok(s)
@@ -119,12 +169,7 @@ fn catalog(mut line: impl FnMut() -> io::Result<String>) -> io::Result<Vec<(Stri
             return Err(malformed());
         }
         let path = decode(hex, MAX_PATH)?;
-        if path.contains('"')
-            || path
-                .split('/')
-                .any(|part| matches!(part, "" | "." | "..") || part.trim_matches(' ') != part)
-            || entries.iter().any(|(p, _)| p == &path)
-        {
+        if !valid_path(&path) || entries.iter().any(|(p, _)| p == &path) {
             return Err(malformed());
         }
         entries.push((path, tag.starts_with('D')));
@@ -198,11 +243,21 @@ pub struct Guest {
     child: Child,
     serial: Serial,
     lines: u32,
-    _disk: Snapshot,
+    disk: Snapshot,
+    editor: bool,
+    changes: u32,
 }
 
 impl Guest {
     pub fn boot(kernel: &Path, disk: &Path) -> io::Result<Self> {
+        Self::start(kernel, disk, false)
+    }
+
+    pub fn boot_editor(kernel: &Path, disk: &Path) -> io::Result<Self> {
+        Self::start(kernel, disk, true)
+    }
+
+    fn start(kernel: &Path, disk: &Path, editor: bool) -> io::Result<Self> {
         let snapshot = Snapshot::copy_from(disk)?;
         // A socket pair gives stdio bounded reads and writes without a
         // background thread or an unbounded queue.
@@ -242,7 +297,9 @@ impl Guest {
             child,
             serial: Serial(BufReader::new(host)),
             lines: 0,
-            _disk: snapshot,
+            disk: snapshot,
+            editor,
+            changes: 0,
         };
         let deadline = Instant::now() + TIMEOUT;
         let banner = session.serial.line(deadline)?;
@@ -259,7 +316,8 @@ impl Guest {
             return Err(malformed());
         }
         match session.serial.line(deadline)?.as_str() {
-            "NIRMAL_READER_V3" => Ok(session),
+            "NIRMAL_READER_V3" if !editor => Ok(session),
+            "NIRMAL_EDITOR_V3" if editor => Ok(session),
             "NIRMAL_VOLUME_REJECTED" => {
                 session.expect_exit(65, deadline)?;
                 Err(io::Error::new(
@@ -327,6 +385,24 @@ impl Guest {
         })
     }
 
+    pub fn edit(&mut self, opcode: u8, first: &str, second: &str) -> io::Result<bool> {
+        if !self.editor {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        let cmd = edit_command(opcode, first, second)?;
+        let changed = self.request(cmd.as_bytes(), |s, deadline| {
+            match s.line(deadline)?.as_str() {
+                "OK" => Ok(true),
+                "ERR" => Ok(false),
+                _ => Err(malformed()),
+            }
+        })?;
+        // Bounded by the checked request count. A refused edit counts as
+        // a line but does not count as a successful volume change.
+        self.changes += u32::from(changed);
+        Ok(changed)
+    }
+
     fn expect_exit(&mut self, status: i32, deadline: Instant) -> io::Result<()> {
         if !self.serial.fill(deadline)?.is_empty() {
             return Err(malformed());
@@ -344,10 +420,25 @@ impl Guest {
     }
 
     pub fn finish(mut self) -> io::Result<()> {
+        self.shutdown()
+    }
+
+    pub fn save_as(mut self, output: &Path) -> io::Result<()> {
+        if !self.editor {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        self.shutdown()?;
+        self.disk.publish(output)
+    }
+
+    fn shutdown(&mut self) -> io::Result<()> {
         let lines = u64::from(self.lines) + 1;
+        let changes = self.changes;
         let deadline = self.request(b"Q\n", |s, deadline| {
             if s.line(deadline)?
-                != format!("NIRMAL_SHELL_OK lines={lines} changes=0 apps=0 frames_restored=1")
+                != format!(
+                    "NIRMAL_SHELL_OK lines={lines} changes={changes} apps=0 frames_restored=1"
+                )
             {
                 return Err(malformed());
             }
@@ -371,11 +462,91 @@ impl Drop for Guest {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::{symlink, PermissionsExt};
+    use std::os::unix::fs::symlink;
 
     fn listing(input: &str) -> io::Result<Vec<(String, bool)>> {
         let mut lines = input.lines();
         catalog(|| lines.next().map(str::to_owned).ok_or_else(malformed))
+    }
+
+    #[test]
+    fn edits_use_byte_lengths_and_keep_data_literal() {
+        assert_eq!(edit_command(b'N', "ਕ", "").unwrap(), "N03ਕ\n");
+        assert_eq!(edit_command(b'D', "a b", "").unwrap(), "D03a b\n");
+        assert_eq!(edit_command(b'C', "a/b", "c").unwrap(), "C03a/bc\n");
+        assert_eq!(edit_command(b'M', "a", "b/c").unwrap(), "M01ab/c\n");
+        assert_eq!(edit_command(b'W', "a", "").unwrap(), "W01a\n");
+        let data = " Q / \"a\" \\ $() ";
+        assert_eq!(
+            edit_command(b'W', "a", data).unwrap(),
+            format!("W01a{data}\n")
+        );
+        let path = "a".repeat(MAX_PATH);
+        let text = "ਕ".repeat(42) + "ab";
+        assert_eq!(
+            edit_command(b'W', &path, &text).unwrap(),
+            format!("W64{path}{text}\n")
+        );
+        assert!(edit_command(b'W', &path, &(text + "x")).is_err());
+        assert!(edit_command(b'N', &(path + "x"), "").is_err());
+    }
+
+    #[test]
+    fn edits_reject_bad_operands_before_sending() {
+        for op in [b'Q', b'R', b'Z', b'n', 0, 255] {
+            assert!(edit_command(op, "a", "").is_err());
+        }
+        for &op in b"ND" {
+            assert!(edit_command(op, "a", "x").is_err());
+        }
+        for bad in [
+            "", "/a", "a/", "a//b", ".", "..", "a/../b", "a/ b", "a /b", "a\"b",
+        ] {
+            assert!(edit_command(b'N', bad, "").is_err());
+            assert!(edit_command(b'C', "a", bad).is_err());
+            assert!(edit_command(b'M', bad, "a").is_err());
+        }
+        for bad in [
+            "a\nQ", "a\rb", "\x00", "\x1b", "\u{0085}", "\u{2028}", "\u{202e}", "\u{2066}",
+        ] {
+            assert!(edit_command(b'W', "a", bad).is_err());
+            assert!(edit_command(b'W', bad, "a").is_err());
+            assert!(edit_command(b'M', "a", bad).is_err());
+        }
+    }
+
+    #[test]
+    fn publication_never_replaces_a_file_or_symlink_and_cleans_staging() {
+        let fixture = Snapshot::private_dir(&std::env::temp_dir()).unwrap();
+        let source = fixture.0.join("disk.img");
+        fs::write(&source, vec![1; IMAGE_BYTES as usize]).unwrap();
+        let snapshot = Snapshot::copy_from(&source).unwrap();
+        let image = snapshot.0.join("disk.img");
+        let output = fixture.0.join("new.img");
+        fs::write(&image, b"truncated").unwrap();
+        assert!(snapshot.publish(&output).is_err());
+        assert!(!output.exists());
+        fs::write(&image, vec![2; IMAGE_BYTES as usize]).unwrap();
+        symlink(fixture.0.join("missing"), &output).unwrap();
+        assert_eq!(
+            snapshot.publish(&output).unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert!(output.is_symlink());
+        fs::remove_file(&output).unwrap();
+        assert_eq!(
+            snapshot.publish(&source).unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        snapshot.publish(&output).unwrap();
+        assert_eq!(
+            output.metadata().unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(fs::read(&output).unwrap(), vec![2; IMAGE_BYTES as usize]);
+        assert_eq!(fs::read(&source).unwrap(), vec![1; IMAGE_BYTES as usize]);
+        fs::remove_file(output).unwrap();
+        assert_eq!(fs::read_dir(&fixture.0).unwrap().count(), 1);
     }
 
     #[test]
@@ -473,7 +644,7 @@ mod tests {
 
     #[test]
     fn isolated_copy_rejects_non_regular_and_wrong_sizes_and_cleans_up() {
-        let fixture = Snapshot::private_dir().unwrap();
+        let fixture = Snapshot::private_dir(&std::env::temp_dir()).unwrap();
         let source = fixture.0.join("disk.img");
         let file = File::create(&source).unwrap();
         for size in [0, IMAGE_BYTES - 1, IMAGE_BYTES + 1] {

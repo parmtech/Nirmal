@@ -47,9 +47,54 @@ enum Pending {
 pub struct ReadSession {
     entries: Vec<(String, bool)>,
     catalog: Vec<usize>,
+    focus: Option<usize>,
     recent: Vec<usize>,
     matches: Vec<usize>,
     pending: Option<Pending>,
+}
+
+pub(super) fn answer(line: &str) -> Option<bool> {
+    match line.to_ascii_lowercase().as_str() {
+        "ਹਾਂ" | "ਹਾਂ ਜੀ" | "हाँ" | "हाँ जी" | "हां" | "हां जी" | "ਹਾਂਜੀ" | "haan" | "han" | "haan ji"
+        | "ہاں" | "ہاں جی" | "yes" => Some(true),
+        "ਨਹੀਂ"
+        | "ਨਹੀਂ ਜੀ"
+        | "नहीं"
+        | "नहीं जी"
+        | "ਨਾ"
+        | "ਰਹਿਣ ਦਿਓ"
+        | "ਰਹਿਣ ਦੇ"
+        | "nahi"
+        | "nahin"
+        | "نہیں"
+        | "no" => Some(false),
+        _ => None,
+    }
+}
+
+pub(super) fn unsafe_text(s: &str) -> bool {
+    s.chars().any(|c| c.is_control() || matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
+}
+
+pub(super) fn path_ok(path: &str) -> bool {
+    valid(path)
+        && path.len() <= 64
+        && !path.contains('"')
+        && !unsafe_text(path)
+        && path
+            .split('/')
+            .all(|s| !matches!(s, "" | "." | "..") && s.trim_matches(' ') == s)
+}
+
+pub(super) fn clean(line: &str) -> Option<&str> {
+    if line.len() > MAX_INPUT || unsafe_text(line) {
+        return None;
+    }
+    Some(
+        line.trim()
+            .trim_end_matches(['.', '।', '۔', '!'])
+            .trim_end(),
+    )
 }
 
 fn active_view(pending: Option<Pending>) -> View {
@@ -70,12 +115,7 @@ impl ReadSession {
             ));
         }
         for (i, (path, directory)) in entries.iter().enumerate() {
-            if !valid(path)
-                || path.len() > 64
-                || path.contains(['"', '\u{2028}', '\u{2029}'])
-                || path
-                    .split('/')
-                    .any(|s| matches!(s, "" | "." | "..") || s.trim_matches(' ') != s)
+            if !path_ok(path)
                 || entries[..i].iter().any(|(p, _)| p == path)
                 || path
                     .rsplit_once('/')
@@ -93,6 +133,7 @@ impl ReadSession {
         Ok(Self {
             entries,
             catalog,
+            focus: None,
             recent: Vec::with_capacity(16),
             matches: Vec::new(),
             pending: None,
@@ -101,6 +142,26 @@ impl ReadSession {
 
     pub fn entries(&self) -> &[(String, bool)] {
         &self.entries
+    }
+
+    // An edit may refer to the most recently confirmed file or a specific
+    // file just offered for reading. A list alone never selects a target.
+    pub(super) fn edit_focus(&self) -> Option<&str> {
+        let index = match self.pending {
+            Some(Pending::Confirm { slot, .. }) => slot,
+            Some(Pending::Select(_)) => return None,
+            None => self.focus?,
+        };
+        Some(&self.entries[index].0)
+    }
+
+    pub(super) fn clear_question(&mut self) {
+        self.pending = None;
+    }
+
+    pub(super) fn mark_edited(&mut self, path: &str) {
+        self.focus = self.index(path);
+        self.matches.clear();
     }
 
     fn index(&self, path: &str) -> Option<usize> {
@@ -122,22 +183,31 @@ impl ReadSession {
         line: &str,
         mut scan: impl FnMut(usize) -> io::Result<String>,
     ) -> io::Result<Option<ReadReply>> {
-        let Some(query) = search::query(line) else { return Ok(None); };
+        let Some(query) = search::query(line) else {
+            return Ok(None);
+        };
         self.pending = None;
+        // A search never chooses a file for writing, even with one match.
+        // Keep the visit history separate from the next edit target.
+        self.focus = None;
         self.matches.clear();
         let mut matches = Vec::new();
         for &slot in &self.catalog {
             let text = scan(slot)?;
-            if text.len() > 128 || text.chars().any(|c| c.is_control() ||
-                matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' |
-                    '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')) {
-                return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid search text"));
+            if text.len() > 128 || unsafe_text(&text) {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "invalid search text",
+                ));
             }
             if text.contains(query) {
                 matches.push(slot);
             }
         }
-        let names = matches.iter().map(|&slot| self.entries[slot].0.clone()).collect();
+        let names = matches
+            .iter()
+            .map(|&slot| self.entries[slot].0.clone())
+            .collect();
         self.matches = matches;
         if !self.matches.is_empty() {
             self.pending = Some(Pending::Select(View::Search));
@@ -220,12 +290,13 @@ impl ReadSession {
         read: impl FnOnce(usize) -> io::Result<String>,
     ) -> io::Result<ReadReply> {
         let text = read(i)?;
-        if text.len() > 128 || text.chars().any(char::is_control) {
+        if text.len() > 128 || unsafe_text(&text) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "invalid file text",
             ));
         }
+        self.focus = Some(i);
         let path = self.entries[i].0.clone();
         if self.recent.first() != Some(&i) {
             self.recent.truncate(15);
@@ -243,19 +314,10 @@ impl ReadSession {
     ) -> io::Result<ReadReply> {
         use ReadReply::*;
         let pending = self.pending.take();
-        if line.len() > MAX_INPUT
-            || line
-                .chars()
-                .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
-        {
+        let Some(line) = clean(line) else {
             return Ok(Unsupported);
-        }
-        let line = line
-            .trim()
-            .trim_end_matches(['.', '।', '۔', '!'])
-            .trim_end();
-        let answer = line.to_ascii_lowercase();
-        match answer.as_str() {
+        };
+        match line.to_ascii_lowercase().as_str() {
             "ਸੰਦਰਭ ਭੁੱਲ ਜਾਓ"
             | "ਸਭ ਭੁੱਲ ਜਾ"
             | "ਸਾਰਾ ਕੁਝ ਭੁੱਲ ਜਾਓ"
@@ -264,33 +326,19 @@ impl ReadSession {
             | "सब भुल जा"
             | "ਪਿਛਲੀ ਗੱਲ ਭੁੱਲ ਜਾ"
             | "/reset" => {
+                self.focus = None;
                 self.recent.clear();
                 self.matches.clear();
                 return Ok(Reset);
             }
-            "ਹਾਂ" | "ਹਾਂ ਜੀ" | "हाँ" | "हाँ जी" | "हां" | "हां जी" | "ਹਾਂਜੀ" | "haan" | "han"
-            | "haan ji" | "ہاں" | "ہاں جی" | "yes" => {
-                return match pending {
-                    Some(Pending::Confirm { slot, .. }) => self.fetch(slot, read),
-                    _ => Ok(Unsupported),
-                };
-            }
-            "ਨਹੀਂ"
-            | "ਨਹੀਂ ਜੀ"
-            | "नहीं"
-            | "नहीं जी"
-            | "ਨਾ"
-            | "ਰਹਿਣ ਦਿਓ"
-            | "ਰਹਿਣ ਦੇ"
-            | "nahi"
-            | "nahin"
-            | "نہیں"
-            | "no"
-                if pending.is_some() =>
-            {
-                return Ok(Cancelled)
-            }
             _ => {}
+        }
+        if let Some(yes) = answer(line) {
+            return match (pending, yes) {
+                (Some(Pending::Confirm { slot, .. }), true) => self.fetch(slot, read),
+                (Some(_), false) => Ok(Cancelled),
+                _ => Ok(Unsupported),
+            };
         }
         if files::list_request(line) {
             if !self.catalog.is_empty() {
@@ -329,6 +377,11 @@ impl ReadSession {
                 Some(i) => Ok(self.confirm(i, View::Catalog, None)),
                 None => Ok(NotFound),
             },
+            FileRef::Current
+                if self.focus.is_some() && self.focus != self.recent.first().copied() =>
+            {
+                Ok(self.confirm(self.focus.unwrap(), View::Catalog, None))
+            }
             FileRef::Current if !self.recent.is_empty() => {
                 Ok(self.confirm(self.recent[0], active_view(pending), Some(0)))
             }

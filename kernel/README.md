@@ -15,6 +15,8 @@ The file store supports nested moves and copies in RAM or on a dedicated QEMU im
 
 The [Punjabi reader](../docs/PUNJABI-READER.md) connects an offline text session to a separate guest that can list and read from a copy of a K5.1 disk.
 
+The [Punjabi editor](../docs/PUNJABI-EDITOR.md) uses a separate guest for confirmed edits on an isolated copy. A saved image can be reopened with the reader.
+
 ## Run the probes
 
 Use a Linux x86-64 shell from the repository root with Rust, Clang 18, GCC,
@@ -109,7 +111,7 @@ The hosted frame test links the same object as the kernel. Empty, sparse
 and full pools exercise rejection, exhaustion and recovery. Each nonempty
 pool receives 100,000 deterministic operations per optimization level.
 
-The runner uses TCG without networking. The reader has a 15-second request deadline and a 30-second integration test timeout. Other probes allow 15 seconds per boot.
+The runner uses TCG without networking. The reader and editor use a 15-second request deadline and a 30-second dialogue test timeout. Other probes allow 15 seconds per boot.
 Job distribution and task migration use two CPUs. The other probes use one.
 Each row runs with Nirmal code at both `-O0` and `-O2`. The shell and I/O
 C adapters use `-Os` in both cases to fit the one-page executable contract.
@@ -126,6 +128,7 @@ C adapters use `-Os` in both cases to fit the one-page executable contract.
 | User processes | 4 | Both PID orders. Each boot requires 10 expected faults, 10 invalid write rejections, two unknown call rejections, exact UTF-8 output and eight reclaimed frames. Exit 43. |
 | Console and storage | 16 | RAM, interactive I/O, saves, restart, fallback, writes after recovery, nested transfers, restart after copying and refusal of an unmarked image. Exit 45 for clean shutdown or 65 for required refusal. |
 | Punjabi reader | 8 | K5.1 fixture creation, V3 serial protocol with history rollover, read-only content scans and reset, a 90-turn dialogue, and unmarked volume refusal at both optimization levels. |
+| Punjabi editor | 8 | V3 frames, search and six confirmed changes in 53 turns, a read-only reboot on the exported copy and refusal of an unmarked volume. Both builds must produce identical disks. |
 
 `kernel/build/` contains ELF images, SHA-256 checksums, symbol reports,
 object disassembly, serial captures, stderr and `status.log`. The 192 MiB

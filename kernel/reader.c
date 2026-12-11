@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// CPL 3 serial reader. Keep paths and file data opaque to the command
-// decoder. Only validated visible ordinals can select a file.
+// CPL 3 serial reader and editor. The editor's extra decoder sees only
+// the three-byte frame header, never a path or the contents of a file.
 #include "files.h"
 #include "shell.h"
 #include "../compiler/src/utf8.h"
@@ -9,6 +9,10 @@ extern int32_t nirmal_export_decode(int32_t);
 extern int32_t nirmal_export_remember(int32_t);
 extern int32_t nirmal_export_recent(int32_t);
 extern int32_t nirmal_export_forget(int32_t);
+#ifdef EDITOR
+extern int32_t nirmal_export_edit(int32_t);
+extern int32_t nirmal_export_pathlen(int32_t);
+#endif
 #ifdef HOST_READER
 extern long service(long,void *,unsigned);
 #else
@@ -111,12 +115,44 @@ static void history(void) {
     service(PRINT,reply,n);
 }
 
+#ifdef EDITOR
+static int edit(const uint8_t *input,unsigned length) {
+    int op=nirmal_export_edit(input[0]);
+    if (op<0) return 0;
+    unsigned path=nirmal_export_pathlen(input[1]*256+input[2]);
+    if (!path || path>FILES_PATH || path+3>length) return 0;
+    unsigned tail=length-3-path;
+    if (op==FILES_COPY || op==FILES_MOVE) {
+        if (!tail || tail>FILES_PATH) return 0;
+    } else if (tail>(op==FILES_WRITE ? FILES_TEXT : 0)) return 0;
+
+    // The supervisor validates both UTF-8 fields separately, checks that
+    // transfers have a regular source, and commits before returning success.
+    struct request req={.op=op,.plen=path,.tlen=tail};
+    for (unsigned i=0;i<path;++i) req.path[i]=input[3+i];
+    for (unsigned i=0;i<tail;++i) req.text[i]=input[3+path+i];
+    if (service(FILE_OP,&req,sizeof req)!=0) return 0;
+    if (op!=FILES_WRITE) nirmal_export_forget(0);
+    return 1;
+}
+#endif
+
 void shell_main(void) {
     uint8_t input[255];
     nirmal_export_forget(0);
+#ifdef EDITOR
+    PRINT_LITERAL("NIRMAL_EDITOR_V3\n");
+#else
     PRINT_LITERAL("NIRMAL_READER_V3\n");
+#endif
     for (;;) {
         long length=service(LINE,input,sizeof input);
+#ifdef EDITOR
+        if (length>3 && length<=(long)sizeof input && edit(input,length)) {
+            PRINT_LITERAL("OK\n");
+            continue;
+        }
+#endif
         if (length>0 && length<=3) {
             int32_t word=1;
             for (long i=0;i<length;++i) word=word*256+input[i];

@@ -134,7 +134,7 @@ def protocol(opt, disk):
     count = "".join(f"{'D' if i == 0 else 'F'}{i:02}:{name.encode().hex()}\n"
                     for i, name in enumerate(names)) + "END\n"
     text = "T:" + old.encode().hex() + "\n"
-    malformed = ["", "H ", "Z0", "H0", "ZZ", "R", "R0", "R00", "R05", "R16", "R-1", "R001", "R01 ", "Qx", "L ",
+    malformed = ["", "N01x", "D01d", "W04A  Bx", "C04A  Bz", "M04A  Bz", "H ", "Z0", "H0", "ZZ", "R", "R0", "R00", "R05", "R16", "R-1", "R001", "R01 ", "Qx", "L ",
                  "R01" + " "*256, b"R01\0", b"R0X\x081", b"R01\x7f", b"R01\xff",
                  'rm "ਨੋਟ"', 'write "ਨੋਟ" "x"', 'run "greet"']
     # The first two distinct indices are 01, 03. Repeating 03 does not

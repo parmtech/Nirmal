@@ -67,6 +67,10 @@ The offline research example tracks short typed conversations in memory. It can 
 
 Try `ਮੈਂ ਪਹਿਲਾਂ ਕਿਹੜੀਆਂ ਫ਼ਾਈਲਾਂ ਪੜ੍ਹੀਆਂ ਸੀ?` for the 16 most recent visits, newest first. After a list, try `ਦੂਜੀ ਵਾਲੀ`, then `ਨਹੀਂ, ਉਹ ਨਹੀਂ, ਪਹਿਲੀ ਵਾਲੀ`. Check the file name before answering `ਹਾਂ`. The [native reader](kernel/reader.nirmal) tracks the visit order in private memory. Run `/reset` to forget the session history. Try `ਲਿਖਤ ਵਿੱਚ "ਪੰਜਾਬੀ" ਲੱਭੋ` to find files by exact content; the result list does not change visit history.
 
+## Write a file in Punjabi
+
+[ਫ਼ਾਈਲ ਬਣਾਓ ਤੇ ਲਿਖੋ](docs/PUNJABI-EDITOR.md) · From the same artifact run `./results/nirmal-reader --edit --save-as my-nirmal.img`. Try `"ਡਾਇਰੀ" ਨਾਂ ਦੀ ਫ਼ਾਈਲ ਬਣਾ ਦੇ`, then `ਹਾਂ`. Try `ਇਹਦੇ ਵਿੱਚ "ਕੱਲ੍ਹ ਮਿਲਾਂਗੇ" ਲਿਖ ਦੇ`. Check the preview before confirming a full replacement. Exit with `/quit` and reopen with `./results/nirmal-reader --disk my-nirmal.img`. The original test image stays intact. Without `--save-as`, edits are temporary.
+
 ## What works
 
 | Command | Result |
@@ -122,7 +126,7 @@ cargo test --manifest-path compiler/Cargo.toml --offline --locked --release
 bash kernel/smoke.sh
 ```
 
-[GitHub Actions](https://github.com/parmtech/Nirmal/actions/workflows/compiler.yml) runs both Rust profiles, builds programs with and without optimization, checks exit codes and expected exceptions, and runs 56 QEMU boots including context switches, two-CPU job distribution, [live task migration](kernel/SCHEDULER.md#k31-live-task-migration), user-process isolation, the Punjabi shell, read-only dialogue and disk recovery. The workflow artifact includes logs, hashes, disassembly and the Linux compiler. After extracting the artifact, restore executable permissions with `chmod +x results/nirmal results/greet`. Run `./results/greet` to try the greeting directly on Linux.
+[GitHub Actions](https://github.com/parmtech/Nirmal/actions/workflows/compiler.yml) runs both Rust profiles, builds programs with and without optimization, checks exit codes and expected exceptions, and runs 64 QEMU boots including context switches, two-CPU job distribution, [live task migration](kernel/SCHEDULER.md#k31-live-task-migration), user-process isolation, the Punjabi shell, read-only dialogue, confirmed edits and disk recovery. The workflow artifact includes logs, hashes, disassembly and the Linux compiler. After extracting the artifact, restore executable permissions with `chmod +x results/nirmal results/greet`. Run `./results/greet` to try the greeting directly on Linux.
 
 ## Project guide
 

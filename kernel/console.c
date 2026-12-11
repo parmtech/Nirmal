@@ -8,18 +8,26 @@
 #include "volume.h"
 #endif
 
+#if defined(READER) && defined(EDITOR)
+#error Reader and editor are separate guests
+#endif
+#if defined(READER) || defined(EDITOR)
+#define WIRE
+#ifndef DISK
+#error The serial protocol requires a mounted disk
+#endif
+#endif
+
 extern const uint8_t shell_elf[],shell_end[];
 static struct process shell;
-#ifndef READER
+#ifndef WIRE
 extern const uint8_t calc_elf[],calc_end[],greet_elf[],greet_end[];
 static struct process child;
-#elif !defined(DISK)
-#error READER requires a mounted disk
 #endif
 static unsigned lines,changes,launches;
 static int last_cr;
 
-#ifndef READER
+#ifndef WIRE
 static void emit(uint8_t byte) {
     while (!(in(0x3fd)&0x20)) {}
     out(0x3f8,byte);
@@ -42,10 +50,13 @@ static int get_line(const struct process *caller,uint64_t address,uint64_t lengt
         last_cr=c=='\r';
         if (last_cr || c=='\n') break;
         if (bad) continue;
-#ifdef READER
+#ifdef WIRE
         // The wire protocol has no terminal editing. Never echo commands
         // or let backspace/DEL turn malformed input into a valid request.
-        if (c<32 || c>126 || n==sizeof bytes) bad=1;
+#ifdef READER
+        if (c>127) { bad=1; continue; }
+#endif
+        if (c<32 || c==127 || n==sizeof bytes) bad=1;
         else bytes[n++]=c;
 #else
         if (c==8 || c==127) {
@@ -62,7 +73,7 @@ static int get_line(const struct process *caller,uint64_t address,uint64_t lengt
         }
 #endif
     }
-#ifndef READER
+#ifndef WIRE
     emit('\n');
 #endif
     ++lines;
@@ -77,12 +88,23 @@ static int file_request(uint64_t address,uint64_t length) {
     struct request r;
     volatile uint8_t *user=(volatile uint8_t *)(uintptr_t)address;
     for (unsigned i=0;i<sizeof r;++i) ((uint8_t *)&r)[i]=user[i];
-#ifdef READER
+    uint8_t result[FILES_TEXT];
     // Enforce capabilities before touching the store, even for a guest
     // that bypasses the command decoder and issues its own FILE_OP.
+#ifdef READER
     if (r.op!=FILES_LIST && r.op!=FILES_READ) return -13;
+#elif defined(EDITOR)
+    switch (r.op) {
+    case FILES_LIST: case FILES_READ: case FILES_CREATE: case FILES_MKDIR: case FILES_WRITE:
+        break;
+    case FILES_COPY: case FILES_MOVE:
+        // Reject subtree transfers. A regular file is readable even if
+        // empty. No guest code or other writer can run between these calls.
+        if (files_apply(shell.pid,FILES_READ,r.path,r.plen,NULL,0,0,result)<0) return -13;
+        break;
+    default: return -13;
+    }
 #endif
-    uint8_t result[FILES_TEXT];
     int rc=files_apply(shell.pid,r.op,r.path,r.plen,r.text,r.tlen,r.ordinal,result);
     if (rc<0) return rc;
     CHECK(rc<=FILES_TEXT);
@@ -108,7 +130,7 @@ static int file_request(uint64_t address,uint64_t length) {
     return rc;
 }
 
-#ifndef READER
+#ifndef WIRE
 // Only the two linked programs may run. Keep the shell suspended until
 // the child has exited, including while a greeting waits for user input.
 static int launch(int greeting) {
@@ -148,7 +170,7 @@ static void dispatch(struct user_frame *f) {
     case PRINT: result=guest_print(&shell,f->rdi,f->rsi); break;
     case LINE: result=get_line(&shell,f->rdi,f->rsi); break;
     case FILE_OP: result=file_request(f->rdi,f->rsi); break;
-#ifndef READER
+#ifndef WIRE
     case CALCULATE: result=launch(0); break;
     case GREET: result=launch(1); break;
     case INFO:

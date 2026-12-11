@@ -2,10 +2,12 @@
 //! Small offline Punjabi dialogue interpreter. Hosts supply the entity IDs.
 //! Dialogue is descriptive. ReadSession gates a caller-supplied read callback.
 mod claims;
+mod editor;
 mod files;
 mod reader;
 mod session;
 
+pub use editor::{Edit, EditBackend, EditError, EditReply, EditSession};
 pub use reader::{ReadReply, ReadSession};
 pub use session::{Clarification, Dialogue};
 pub const MAX_INPUT: usize = 4096;

@@ -84,7 +84,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
-      - name: Verify the Punjabi shell, storage, isolation and scheduling across 56 QEMU boots
+      - name: Verify the Punjabi shell, storage, isolation and scheduling across 64 QEMU boots
         run: bash kernel/smoke.sh
       - name: Check executable loading and the host queue model under sanitizers
         run: |
@@ -109,6 +109,8 @@ jobs:
             results/shell-sanitized | tee -a results/shell.log
             cc "${flags[@]}" -DHOST_READER kernel/reader_test.c kernel/reader.c kernel/files.c kernel/build/decode-$opt.o -o results/reader-sanitized
             results/reader-sanitized | tee -a results/reader.log
+            cc "${flags[@]}" -DHOST_READER -DEDITOR -ffunction-sections -Wl,--gc-sections kernel/editor_test.c kernel/reader.c kernel/files.c kernel/build/decode-$opt.o kernel/build/edit-$opt.o -o results/editor-sanitized
+            results/editor-sanitized | tee -a results/editor.log
           done
       - name: Summarize results and surface failure details
         if: always()
@@ -118,7 +120,7 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               for f in ("results/versions.txt", "results/debug.log", "results/release.log",
                         "results/native.log", "results/greet.txt", "results/dialogue.log", "results/queue-check.log", "results/loader-check.log", "kernel/build/status.log", "kernel/build/scheduler-timing.txt",
-                        "results/files.log", "results/reader.log", "kernel/build/dialogue-O2.txt", "results/shell.log", "results/volume.log",
+                        "results/files.log", "results/reader.log", "results/editor.log", "kernel/build/editor-dialogue-O2.txt", "kernel/build/dialogue-O2.txt", "results/shell.log", "results/volume.log",
                         "kernel/build/shell-ram-O2.serial", "kernel/build/shell-recover-O2.serial", "kernel/build/shell-tree-reload-O2.serial",
                         "kernel/build/scheduler.csv", "kernel/build/SHA256SUMS"):
                   p = pathlib.Path(f)
@@ -134,6 +136,8 @@ jobs:
                   for opt in ("O0", "O2"):
                       reader = pathlib.Path(f"kernel/build/reader-{opt}.log").read_text().strip()
                       print(f"::notice title=Punjabi reader {opt}::{reader}")
+                      editor = pathlib.Path(f"kernel/build/editor-{opt}.log").read_text().strip()
+                      print(f"::notice title=Punjabi editor {opt}::{editor}")
                   console = pathlib.Path("kernel/build/shell-recover-O2.serial")
                   lines = console.read_text(encoding="utf-8").splitlines()
                   print(f"::notice title=K5 shell recovery::{lines[2]} | {lines[3]} | {lines[-1]}")
@@ -152,9 +156,11 @@ jobs:
             kernel/build/
             kernel/greet.nirmal
             kernel/reader.nirmal
+            kernel/editor.nirmal
             kernel/terminal.py
             docs/PUNJABI-DIALOGUE.md
             docs/PUNJABI-READER.md
+            docs/PUNJABI-EDITOR.md
             compiler/tests/fixtures/dialogue.tsv
             kernel/CONSOLE.md
             kernel/volume_init.py

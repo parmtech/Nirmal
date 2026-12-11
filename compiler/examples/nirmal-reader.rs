@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Standalone read-only Punjabi front end for the dedicated K5 guest.
+//! Punjabi front end. Default to the separate read-only guest.
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #[path = "reader/guest.rs"]
 mod guest;
 #[path = "common/input.rs"]
 mod input;
 
-use nirmal::punjabi::{ReadReply, ReadSession};
+use nirmal::punjabi::{
+    Edit, EditBackend, EditError, EditReply, EditSession, ReadReply, ReadSession,
+};
 use std::io::{self, IsTerminal, Write};
 
-const HELP: &str = r#"nirmal-reader [--disk IMAGE] [--opt O0|O2]
+const HELP: &str = r#"nirmal-reader [--disk IMAGE] [--opt O0|O2] [--edit [--save-as NEW_IMAGE]]
 ਫ਼ਾਈਲਾਂ ਦੀ ਸੂਚੀ ਲਈ ‘ਫ਼ਾਈਲਾਂ ਵਿਖਾਓ’ ਲਿਖੋ।
 ਫ਼ਾਈਲ ਪੜ੍ਹਨ ਲਈ ‘ਫਾਈਲ "ਨੋਟ" ਪੜ੍ਹੋ’ ਲਿਖੋ।
 ਚੋਣ ਬਦਲਣ ਲਈ ‘ਨਹੀਂ, ਉਹ ਨਹੀਂ, ਪਹਿਲੀ ਵਾਲੀ’ ਲਿਖੋ। ਨਾਂ ਵੇਖ ਕੇ ‘ਹਾਂ’ ਜਾਂ ‘ਨਹੀਂ’ ਲਿਖੋ।
 ‘ਪਹਿਲਾਂ ਕਿਹੜੀਆਂ ਫ਼ਾਈਲਾਂ ਪੜ੍ਹੀਆਂ ਸੀ?’ ਨਾਲ ਪਿਛਲੀਆਂ ੧੬ ਵਾਰੀਆਂ ਦੀ ਸੂਚੀ ਵੇਖੋ।
 ‘ਲਿਖਤ ਵਿੱਚ "ਪੰਜਾਬੀ" ਲੱਭੋ’ ਨਾਲ ਲਿਖਤ ਵਾਲੀਆਂ ਫ਼ਾਈਲਾਂ ਲੱਭੋ।
-‘ਸੰਦਰਭ ਭੁੱਲ ਜਾਓ’ ਨਾਲ ਮੁੜ ਸ਼ੁਰੂ ਕਰੋ। ਬਾਹਰ ਜਾਣ ਲਈ /quit ਲਿਖੋ।"#;
+‘ਸੰਦਰਭ ਭੁੱਲ ਜਾਓ’ ਨਾਲ ਪਿਛਲੇ ਹਵਾਲੇ ਭੁੱਲ ਜਾਣਗੇ। ਬਾਹਰ ਜਾਣ ਲਈ /quit ਲਿਖੋ।
+ਸੋਧ ਲਈ --edit ਵਰਤੋ। ਨਵੀਂ ਡਿਸਕ ਸੰਭਾਲਣ ਲਈ --save-as ਨਾਲ ਨਵਾਂ ਨਾਂ ਦਿਓ।"#;
 
 fn render(session: &ReadSession, reply: ReadReply) -> String {
     use ReadReply::*;
@@ -89,10 +92,124 @@ fn verify_history(session: &ReadSession, native: &[usize]) -> io::Result<()> {
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+impl EditBackend for guest::Guest {
+    fn list(&mut self) -> io::Result<Vec<(String, bool)>> {
+        self.list()
+    }
+    fn read(&mut self, index: usize) -> io::Result<String> {
+        self.read(index)
+    }
+    fn scan(&mut self, index: usize) -> io::Result<String> {
+        self.scan(index)
+    }
+    fn apply(&mut self, edit: &Edit) -> io::Result<bool> {
+        match edit {
+            Edit::Create { path } => self.edit(b'N', path, ""),
+            Edit::Folder { path } => self.edit(b'D', path, ""),
+            Edit::Write { path, text } => self.edit(b'W', path, text),
+            Edit::Copy { path, to } => self.edit(b'C', path, to),
+            Edit::Move { path, to } => self.edit(b'M', path, to),
+        }
+    }
+}
+
+fn edit_text(session: &ReadSession, reply: EditReply) -> String {
+    match reply {
+        EditReply::Read(ReadReply::Unsupported) => {
+            "ਗੱਲ ਸਾਫ਼ ਨਹੀਂ ਹੋਈ। ਫ਼ਾਈਲ ਦਾ ਨਾਂ ਤੇ ਕੰਮ ਸਾਫ਼ ਦੱਸੋ ਜੀ।".into()
+        }
+        EditReply::Read(read) => render(session, read),
+        EditReply::Preview(edit) => {
+            let question = match edit {
+                Edit::Create { path } => format!("ਖਾਲੀ ਫ਼ਾਈਲ \"{path}\" ਬਣਾਵਾਂ?"),
+                Edit::Folder { path } => format!("ਫੋਲਡਰ \"{path}\" ਬਣਾਵਾਂ?"),
+                Edit::Write { path, text } if text.is_empty() => {
+                    format!("\"{path}\" ਦੀ ਸਾਰੀ ਲਿਖਤ ਹਟਾਵਾਂ?")
+                }
+                Edit::Write { path, text } => {
+                    format!("\"{path}\" ਦੀ ਸਾਰੀ ਲਿਖਤ ਦੀ ਥਾਂ \"{text}\" ਲਿਖਾਂ?")
+                }
+                Edit::Copy { path, to } => format!("\"{path}\" ਦੀ ਕਾਪੀ \"{to}\" ਬਣਾਵਾਂ?"),
+                Edit::Move { path, to } => format!("\"{path}\" ਦਾ ਨਵਾਂ ਨਾਂ \"{to}\" ਰੱਖਾਂ?"),
+            };
+            format!("{question} ਹਾਂ ਜਾਂ ਨਹੀਂ।")
+        }
+        EditReply::Applied(edit) => match edit {
+            Edit::Create { path } => format!("ਫ਼ਾਈਲ \"{path}\" ਬਣਾ ਦਿੱਤੀ।"),
+            Edit::Folder { path } => format!("ਫੋਲਡਰ \"{path}\" ਬਣਾ ਦਿੱਤਾ।"),
+            Edit::Write { path, text } if text.is_empty() => format!("\"{path}\" ਖਾਲੀ ਕਰ ਦਿੱਤੀ।"),
+            Edit::Write { path, .. } => format!("\"{path}\" ਵਿੱਚ ਲਿਖ ਦਿੱਤਾ।"),
+            Edit::Copy { to, .. } => format!("ਕਾਪੀ \"{to}\" ਬਣਾ ਦਿੱਤੀ।"),
+            Edit::Move { to, .. } => format!("ਨਵਾਂ ਨਾਂ \"{to}\" ਰੱਖ ਦਿੱਤਾ।"),
+        },
+        EditReply::Cancelled => "ਠੀਕ ਏ, ਕੋਈ ਤਬਦੀਲੀ ਨਹੀਂ ਕੀਤੀ।".into(),
+        EditReply::Rejected(reason) => match reason {
+            EditError::AlreadyExists => "ਇਹ ਨਾਂ ਪਹਿਲਾਂ ਹੀ ਵਰਤਿਆ ਹੋਇਆ ਏ।",
+            EditError::MissingFile => "ਇਸ ਨਾਂ ਦੀ ਫ਼ਾਈਲ ਨਹੀਂ ਮਿਲੀ।",
+            EditError::MissingParent => "ਪਹਿਲਾਂ ਇਸ ਦਾ ਫੋਲਡਰ ਬਣਾਓ।",
+            EditError::Full => "ਡਿਸਕ ਦੀ ਸੂਚੀ ਭਰੀ ਹੋਈ ਏ।",
+            EditError::BadPath => "ਨਾਂ ਜਾਂ ਰਾਹ ਠੀਕ ਨਹੀਂ। ਵੱਧ ਤੋਂ ਵੱਧ 64 ਬਾਈਟ ਲਿਖੋ।",
+            EditError::BadText => "ਇੱਕੋ ਲਾਈਨ ਵਿੱਚ ਵੱਧ ਤੋਂ ਵੱਧ 128 ਬਾਈਟ ਲਿਖੋ।",
+            EditError::NeedName => "ਕਿਹੜੀ ਫ਼ਾਈਲ? ਪੂਰੇ ਹੁਕਮ ਵਿੱਚ ਨਾਂ ਵੀ ਲਿਖੋ।",
+            EditError::Refused => "ਸਿਸਟਮ ਨੇ ਤਬਦੀਲੀ ਮਨਜ਼ੂਰ ਨਹੀਂ ਕੀਤੀ।",
+        }
+        .into(),
+    }
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+enum Session {
+    Read(ReadSession),
+    Edit(EditSession),
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+impl Session {
+    fn reader(&self) -> &ReadSession {
+        match self {
+            Self::Read(s) => s,
+            Self::Edit(s) => s.reader(),
+        }
+    }
+
+    fn turn(&mut self, line: &str, vm: &mut guest::Guest) -> io::Result<String> {
+        let reply = match self {
+            Self::Read(s) => EditReply::Read(match s.search(line, |i| vm.scan(i))? {
+                Some(reply) => reply,
+                None => s.turn(line, |i| vm.read(i))?,
+            }),
+            Self::Edit(s) => s.turn(line, vm)?,
+        };
+        if matches!(reply, EditReply::Read(ReadReply::Reset)) {
+            vm.reset()?;
+        }
+        if matches!(
+            reply,
+            EditReply::Applied(_)
+                | EditReply::Read(
+                    ReadReply::Content { .. }
+                        | ReadReply::History
+                        | ReadReply::Reset
+                        | ReadReply::SearchResults(_)
+                )
+        ) {
+            verify_history(self.reader(), &vm.history()?)?;
+        }
+        Ok(match (self, reply) {
+            (Self::Read(s), EditReply::Read(read)) => render(s, read),
+            (Self::Edit(s), reply) => edit_text(s.reader(), reply),
+            _ => unreachable!(),
+        })
+    }
+}
+
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
 fn main() -> io::Result<()> {
     use std::{env, path::PathBuf};
     let mut disk = None;
     let mut opt = None;
+    let mut edit = false;
+    let mut output = None;
     let mut args = env::args_os().skip(1);
     let usage = || io::Error::new(io::ErrorKind::InvalidInput, HELP);
     while let Some(arg) = args.next() {
@@ -103,6 +220,10 @@ fn main() -> io::Result<()> {
             }
             Some("--disk") if disk.is_none() => {
                 disk = Some(PathBuf::from(args.next().ok_or_else(usage)?))
+            }
+            Some("--edit") if !edit => edit = true,
+            Some("--save-as") if output.is_none() => {
+                output = Some(PathBuf::from(args.next().ok_or_else(usage)?))
             }
             Some("--opt") if opt.is_none() => {
                 opt = Some(
@@ -116,6 +237,30 @@ fn main() -> io::Result<()> {
             _ => return Err(usage()),
         }
     }
+    if let Some(path) = &output {
+        if !edit || path.file_name().is_none() {
+            return Err(usage());
+        }
+        // Fail early for convenience. The final atomic link is authoritative.
+        match path.symlink_metadata() {
+            Ok(_) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "choose a new image name",
+                ))
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+            if !parent.is_dir() {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "missing image output directory",
+                ));
+            }
+        }
+    }
     // CI artifacts keep results/ and kernel/ together. Source builds are
     // launched from the checkout root. Never use the input disk's directory.
     let exe = env::current_exe()?;
@@ -125,32 +270,40 @@ fn main() -> io::Result<()> {
     };
     let build = root.join("kernel/build");
     let disk = disk.unwrap_or_else(|| build.join("reader-demo.img"));
-    let kernel = build.join(format!("console-reader-{}.elf", opt.unwrap_or("O2")));
-    let mut vm = guest::Guest::boot(&kernel, &disk)?;
-    let mut session = ReadSession::new(vm.list()?)?;
-    verify_history(&session, &vm.history()?)?;
+    let mode = if edit { "editor" } else { "reader" };
+    let kernel = build.join(format!("console-{mode}-{}.elf", opt.unwrap_or("O2")));
+    let (mut vm, mut session) = if edit {
+        let mut vm = guest::Guest::boot_editor(&kernel, &disk)?;
+        let session = Session::Edit(EditSession::new(vm.list()?)?);
+        (vm, session)
+    } else {
+        let mut vm = guest::Guest::boot(&kernel, &disk)?;
+        let session = Session::Read(ReadSession::new(vm.list()?)?);
+        (vm, session)
+    };
+    verify_history(session.reader(), &vm.history()?)?;
     if io::stdin().is_terminal() {
         println!("{HELP}");
+        if edit {
+            println!("ਸੋਧ ਲਈ ਮਿਸਾਲ ‘ਫ਼ਾਈਲ \"ਡਾਇਰੀ\" ਬਣਾਓ’। ਹਰ ਸੋਧ ਪਹਿਲਾਂ ਵਿਖਾਵਾਂਗੀ।");
+            if output.is_none() {
+                println!("ਆਰਜ਼ੀ ਕਾਪੀ ਉੱਤੇ ਕੰਮ ਹੋ ਰਿਹਾ ਏ। ਬਾਹਰ ਜਾਣ ਮਗਰੋਂ ਸੋਧਾਂ ਨਹੀਂ ਰਹਿਣਗੀਆਂ।");
+            } else {
+                println!("ਬਾਹਰ ਜਾਣ ਵੇਲੇ ਇੱਕ ਨਵੀਂ ਡਿਸਕ ਸੰਭਾਲੀ ਜਾਵੇਗੀ।");
+            }
+        }
     }
     let mut out = io::stdout().lock();
     input::lines(io::stdin().lock(), |line| {
-        let reply = match session.search(line, |i| vm.scan(i))? {
-            Some(reply) => reply,
-            None => session.turn(line, |i| vm.read(i))?,
-        };
-        if reply == ReadReply::Reset {
-            vm.reset()?;
-        }
-        if matches!(
-            reply,
-            ReadReply::Content { .. } | ReadReply::History | ReadReply::Reset | ReadReply::SearchResults(_)
-        ) {
-            verify_history(&session, &vm.history()?)?;
-        }
-        writeln!(out, "{}", render(&session, reply))?;
+        writeln!(out, "{}", session.turn(line, &mut vm)?)?;
         out.flush()
     })?;
-    vm.finish()
+    if let Some(path) = output {
+        vm.save_as(&path)?;
+        writeln!(out, "ਡਿਸਕ ਦੀ ਨਵੀਂ ਕਾਪੀ ਸੰਭਾਲ ਲਈ।")
+    } else {
+        vm.finish()
+    }
 }
 
 #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
