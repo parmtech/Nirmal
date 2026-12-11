@@ -14,6 +14,7 @@ const HELP: &str = r#"nirmal-reader [--disk IMAGE] [--opt O0|O2]
 ਫ਼ਾਈਲ ਪੜ੍ਹਨ ਲਈ ‘ਫਾਈਲ "ਨੋਟ" ਪੜ੍ਹੋ’ ਲਿਖੋ।
 ਚੋਣ ਬਦਲਣ ਲਈ ‘ਨਹੀਂ, ਉਹ ਨਹੀਂ, ਪਹਿਲੀ ਵਾਲੀ’ ਲਿਖੋ। ਨਾਂ ਵੇਖ ਕੇ ‘ਹਾਂ’ ਜਾਂ ‘ਨਹੀਂ’ ਲਿਖੋ।
 ‘ਪਹਿਲਾਂ ਕਿਹੜੀਆਂ ਫ਼ਾਈਲਾਂ ਪੜ੍ਹੀਆਂ ਸੀ?’ ਨਾਲ ਪਿਛਲੀਆਂ ੧੬ ਵਾਰੀਆਂ ਦੀ ਸੂਚੀ ਵੇਖੋ।
+‘ਲਿਖਤ ਵਿੱਚ "ਪੰਜਾਬੀ" ਲੱਭੋ’ ਨਾਲ ਲਿਖਤ ਵਾਲੀਆਂ ਫ਼ਾਈਲਾਂ ਲੱਭੋ।
 ‘ਸੰਦਰਭ ਭੁੱਲ ਜਾਓ’ ਨਾਲ ਮੁੜ ਸ਼ੁਰੂ ਕਰੋ। ਬਾਹਰ ਜਾਣ ਲਈ /quit ਲਿਖੋ।"#;
 
 fn render(session: &ReadSession, reply: ReadReply) -> String {
@@ -49,6 +50,17 @@ fn render(session: &ReadSession, reply: ReadReply) -> String {
                 names.push(format!("{}  \"{}\"", n + 1, session.entries()[index].0));
             }
             names.join("\n")
+        }
+        SearchResults(names) => {
+            if names.is_empty() {
+                "ਇਸ ਲਿਖਤ ਵਾਲੀ ਕੋਈ ਫ਼ਾਈਲ ਨਹੀਂ ਮਿਲੀ।".into()
+            } else {
+                let mut rows = vec!["ਲਿਖਤ ਮਿਲੀ (ਫ਼ਾਈਲਾਂ):".to_owned()];
+                for (i, name) in names.iter().enumerate() {
+                    rows.push(format!("{}  \"{name}\"", i + 1));
+                }
+                rows.join("\n")
+            }
         }
         NoEarlier => "ਇਸ ਤੋਂ ਪਹਿਲਾਂ ਦੀ ਕੋਈ ਫ਼ਾਈਲ ਯਾਦ ਨਹੀਂ।".into(),
         Content { path, text } => {
@@ -122,13 +134,16 @@ fn main() -> io::Result<()> {
     }
     let mut out = io::stdout().lock();
     input::lines(io::stdin().lock(), |line| {
-        let reply = session.turn(line, |i| vm.read(i))?;
+        let reply = match session.search(line, |i| vm.scan(i))? {
+            Some(reply) => reply,
+            None => session.turn(line, |i| vm.read(i))?,
+        };
         if reply == ReadReply::Reset {
             vm.reset()?;
         }
         if matches!(
             reply,
-            ReadReply::Content { .. } | ReadReply::History | ReadReply::Reset
+            ReadReply::Content { .. } | ReadReply::History | ReadReply::Reset | ReadReply::SearchResults(_)
         ) {
             verify_history(&session, &vm.history()?)?;
         }

@@ -52,6 +52,22 @@ chmod +x results/nirmal-reader
 
 `ਫੇਰ ਵਿਖਾ` ਜਾਂ `ਓਹੀ ਫੇਰ ਵਿਖਾ` ਆਖ਼ਰੀ ਪੜ੍ਹੀ ਫ਼ਾਈਲ ਬਾਰੇ ਪੁੱਛਦਾ ਏ। `ਪਿਛਲੀ ਤੋਂ ਪਿਛਲੀ ਵਾਲੀ ਵਿਖਾ` ਦੋ ਵਾਰੀਆਂ ਪਿੱਛੇ ਜਾਂਦਾ ਏ। ਲਗਾਤਾਰ ਇੱਕੋ ਫ਼ਾਈਲ ਪੜ੍ਹੀਏ ਤਾਂ ਇੱਕ ਵਾਰੀ ਗਿਣੀ ਜਾਂਦੀ ਏ। ਜੇ ਵਿਚਾਲੇ ਹੋਰ ਫ਼ਾਈਲ ਪੜ੍ਹੀਏ, ਤਾਂ ਇੱਕੋ ਨਾਂ ਦੀਆਂ ਦੋਵੇਂ ਵਾਰੀਆਂ ਸੂਚੀ ਵਿੱਚ ਆ ਸਕਦੀਆਂ ਨੇ।
 
+## ਲਿਖਤ ਤੋਂ ਫ਼ਾਈਲ ਲੱਭੋ (V3)
+
+ਜੇ ਨਾਂ ਯਾਦ ਨਹੀਂ ਪਰ ਅੰਦਰਲੀ ਲਿਖਤ ਯਾਦ ਏ, ਇਹਨਾਂ ਵਿੱਚੋਂ ਕੋਈ ਇੱਕ ਹੁਕਮ ਲਿਖੋ:
+
+~~~text
+ਲਿਖਤ ਵਿੱਚ "ਪੰਜਾਬੀ" ਲੱਭੋ
+ਜ਼ਰਾ ਫ਼ਾਈਲਾਂ ਚ "ਪੰਜਾਬੀ" ਲੱਭ ਦੇ ਜੀ
+find "ਪੰਜਾਬੀ" in files
+فائلاں وچ "ਪੰਜਾਬੀ" لبھ دے
+फाइलां विच "ਪੰਜਾਬੀ" लब्भ दे
+~~~
+
+ਨਿਰਮਲ ਸਿਰਫ਼ ਮਿਲੀਆਂ ਫ਼ਾਈਲਾਂ ਦੇ ਨਾਂ ਅਤੇ ਨੰਬਰ ਵਿਖਾਉਂਦੀ ਏ। ਉਸ ਸੂਚੀ ਵਿੱਚੋਂ ਪਹਿਲੀ ਵਾਲੀ ਜਾਂ ਨੰਬਰ ਲਿਖੋ, ਫਿਰ ਨਾਂ ਵੇਖ ਕੇ ਹਾਂ ਕਹੋ। ਖੋਜ ਆਪਣੇ ਆਪ ਕੋਈ ਫ਼ਾਈਲ ਖੋਲ੍ਹਣ ਦੀ ਵਾਰੀ ਨਹੀਂ ਬਣਾਉਂਦੀ। ਅਣਮਿਲੀ ਖੋਜ ਤੋਂ ਬਾਅਦ ਪੁਰਾਣੀ ਚੋਣ ਮਨਜ਼ੂਰ ਨਹੀਂ ਹੋ ਸਕਦੀ।
+
+V3 uses exact, case-sensitive UTF-8 substring search, not semantic similarity, word stemming or transliteration of the quoted data. The query must be nonblank and at most 128 bytes. The whole request must match a reviewed grammar. The separate Snn operation reads content from a visible file without changing the guest visit ring; the host examines that text and retains matching slot indices only. Search is limited to the immutable catalogue and does not execute or display matching file bodies until an explicit read. A scan failure aborts without partial results or a pending approval. No writes or host file paths are introduced.
+
 ## Build and replay
 
 Use the Linux x86-64 toolchain in [the kernel guide](../kernel/README.md#run-the-probes). From the repository root run the full suite to create the demo volume with the existing K5.1 shell.
@@ -75,8 +91,8 @@ cmp replay.txt kernel/build/dialogue-O2.expected
 1. The Linux program opens the volume for reading and starts a dedicated QEMU guest on a disposable private copy. QEMU runs without a network adapter. One LIST at startup builds a fixed catalogue of entries visible to PID 1. The store mounts its snapshot in memory. A listing does not issue a file-content READ.
 2. The Rust parser checks the whole typed line, with selected Gurmukhi, Roman, Shahmukhi, Devanagari and mixed phrases. It preserves quoted names exactly. A direct imperative with an explicit name may read immediately. Questions about contents and all inferred references require confirmation, including a single available candidate. Unsupported, negated and multi-action requests cannot cause a read.
 3. “ਇਹ” refers to the file currently being offered for confirmation or, otherwise, the most recent successful read. A demonstrative never confirms an action. “ਪਿਛਲੀ” in a full command refers to the preceding distinct read. “ਉਹ” needs a choice if multiple files exist. An ordinal or quoted answer proposes a file. Only the next response may confirm it. An unrelated utterance, refusal, invalid line or reset consumes the pending question. Start a fresh process for another speaker or disk. The program does not authenticate speakers.
-4. The host and guest require the same `NIRMAL_READER_V2` handshake. Only `L` (catalogue), `R00` through `R15` (read), `H` (visit indices), `Z` (forget) and `Q` (quit) cross the serial link. The wire index counts folders. The displayed file number skips them. The compiled [Nirmal code](../kernel/reader.nirmal) in ring 3 decodes commands and manages the history. The C adapter resolves visible slots through the guest file service. The supervisor permits only listing and reading through that service. The reader image omits the app launcher and volume commit code.
-5. The native guest keeps 16 visit indices and one cursor in 68 bytes of private memory. It remembers successful reads only. Consecutive repeats share a position. Reading A, B, A records three visits. The oldest visit drops off when the ring fills. The host checks the native ordering against an independent list at startup and after each read, history request and reset. A mismatch stops the session before the reply appears. `/reset` clears both histories and pending choices. The catalogue, disk, terminal scrollback and any externally saved transcripts remain.
+4. The host and guest require the same `NIRMAL_READER_V3` handshake. Only `L` (catalogue), `R00` through `R15` (read), `S00` through `S15` (scan without recording a visit), `H` (visit indices), `Z` (forget) and `Q` (quit) cross the serial link. The wire index counts folders. The displayed file number skips them. The compiled [Nirmal code](../kernel/reader.nirmal) in ring 3 decodes commands and manages the history. The C adapter resolves visible slots through the guest file service. The supervisor permits only listing and reading through that service. The reader image omits the app launcher and volume commit code.
+5. The native guest keeps 16 visit indices and one cursor in 68 bytes of private memory. It remembers successful reads only. Consecutive repeats share a position. Reading A, B, A records three visits. The oldest visit drops off when the ring fills. The host checks the native ordering against an independent list at startup and after each read, search, history request and reset. A mismatch stops the session before the reply appears. `/reset` clears both histories and pending choices. The catalogue, disk, terminal scrollback and any externally saved transcripts remain.
 6. The guest returns hex-encoded UTF-8. The host validates lengths and rejects control characters, line separators and directional formatting marks. Text is printed as data, including a sample containing `ਮਿਟਾ ਦੇ`. Normal shutdown checks the command count, zero changes, zero launched apps, restored frames and status 45. An unmarked volume must be refused with guest status 65.
 
 ## Scope and evidence
@@ -85,4 +101,4 @@ This is a typed, rule-based research interface. It has no microphone input, gene
 
 K5.1 permits 16 entries including directories, 64-byte relative paths and 128-byte single-line text. The host caps one input line at 4,096 bytes and drains longer lines. The command parser never passes a user path to the host filesystem. Use trusted local builds and test volumes.
 
-The native history model and Rust session each have a 4,096-step comparison test. The emulator suite runs four reader-related boots per optimization level. It seeds the sample, probes malformed commands and directory reads, checks the 72-turn dialogue, then tries an unmarked volume. Compare `kernel/build/dialogue-O2.txt` and `dialogue-O2.expected`. The raw protocol checks rejection, rollover and reset. Its transcript is `kernel/build/shell-reader-wire-O2.serial`. The suite compares both optimization levels and checks that the input volumes are byte-identical after each reader test.
+The native history model and Rust session each have a 4,096-step comparison test. The emulator suite runs four reader-related boots per optimization level. It seeds the sample, probes malformed commands and directory reads, checks the 90-turn dialogue, then tries an unmarked volume. Compare `kernel/build/dialogue-O2.txt` and `dialogue-O2.expected`. The raw protocol checks rejection, rollover and reset. Its transcript is `kernel/build/shell-reader-wire-O2.serial`. The suite compares both optimization levels and checks that the input volumes are byte-identical after each reader test.

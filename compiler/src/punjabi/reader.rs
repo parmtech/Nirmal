@@ -4,6 +4,7 @@ use super::{files, valid, FileRef, Intent, MAX_INPUT};
 use std::io;
 mod choice;
 mod recall;
+mod search;
 use choice::Choice;
 use recall::Recall;
 
@@ -11,6 +12,7 @@ use recall::Recall;
 pub enum ReadReply {
     Listed,
     History,
+    SearchResults(Vec<String>),
     NoEarlier,
     Content { path: String, text: String },
     Which,
@@ -26,6 +28,7 @@ pub enum ReadReply {
 enum View {
     Catalog,
     Recent,
+    Search,
 }
 
 #[derive(Clone, Copy)]
@@ -45,6 +48,7 @@ pub struct ReadSession {
     entries: Vec<(String, bool)>,
     catalog: Vec<usize>,
     recent: Vec<usize>,
+    matches: Vec<usize>,
     pending: Option<Pending>,
 }
 
@@ -90,6 +94,7 @@ impl ReadSession {
             entries,
             catalog,
             recent: Vec::with_capacity(16),
+            matches: Vec::new(),
             pending: None,
         })
     }
@@ -108,6 +113,38 @@ impl ReadSession {
         &self.recent
     }
 
+    /// Recognize one explicit content-search request, scanning only the
+    /// immutable visible file catalogue. The caller must provide a scan
+    /// operation that does not update native read history. No file bodies
+    /// are retained or returned. None means pass the line to turn().
+    pub fn search(
+        &mut self,
+        line: &str,
+        mut scan: impl FnMut(usize) -> io::Result<String>,
+    ) -> io::Result<Option<ReadReply>> {
+        let Some(query) = search::query(line) else { return Ok(None); };
+        self.pending = None;
+        self.matches.clear();
+        let mut matches = Vec::new();
+        for &slot in &self.catalog {
+            let text = scan(slot)?;
+            if text.len() > 128 || text.chars().any(|c| c.is_control() ||
+                matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' |
+                    '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}')) {
+                return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid search text"));
+            }
+            if text.contains(query) {
+                matches.push(slot);
+            }
+        }
+        let names = matches.iter().map(|&slot| self.entries[slot].0.clone()).collect();
+        self.matches = matches;
+        if !self.matches.is_empty() {
+            self.pending = Some(Pending::Select(View::Search));
+        }
+        Ok(Some(ReadReply::SearchResults(names)))
+    }
+
     fn confirm(&mut self, slot: usize, view: View, visit: Option<usize>) -> ReadReply {
         self.pending = Some(Pending::Confirm { slot, view, visit });
         ReadReply::Confirm(self.entries[slot].0.clone())
@@ -118,6 +155,7 @@ impl ReadSession {
         let items = match view {
             View::Catalog => &self.catalog,
             View::Recent => &self.recent,
+            View::Search => &self.matches,
         };
         let named = matches!(choice.target, Choice::Named(_));
         let pos = match choice.target {
@@ -227,6 +265,7 @@ impl ReadSession {
             | "ਪਿਛਲੀ ਗੱਲ ਭੁੱਲ ਜਾ"
             | "/reset" => {
                 self.recent.clear();
+                self.matches.clear();
                 return Ok(Reset);
             }
             "ਹਾਂ" | "ਹਾਂ ਜੀ" | "हाँ" | "हाँ जी" | "हां" | "हां जी" | "ਹਾਂਜੀ" | "haan" | "han"

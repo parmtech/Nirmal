@@ -506,3 +506,65 @@ fn this_during_confirmation_points_to_the_proposed_file_without_accepting() {
     assert_eq!(no_read(&mut s, "ਨਹੀਂ ਉਸ ਤੋਂ ਪਹਿਲਾਂ ਵਾਲੀ ਖੋਲ੍ਹ ਦੇ"), Unsupported);
     assert_eq!(no_read(&mut s, "ਹਾਂ"), Unsupported);
 }
+
+
+#[test]
+fn content_search_is_exact_bounded_and_does_not_change_visit_history() {
+    let mut s = visited(&["ਨੋਟ"]);
+    let mut scanned = Vec::new();
+    let result = s.search("ਫ਼ਾਈਲਾਂ ਵਿੱਚ \"ਪੰਜਾਬੀ\" ਲੱਭੋ", |slot| {
+        scanned.push(slot);
+        Ok(match slot { 0 => "ਪੰਜਾਬੀ ੧੨੩", 2 => "ਪੰਜਾਬੀ", 3 => "ਹੋਰ", _ => panic!("folder scan") }.into())
+    }).unwrap();
+    assert_eq!(result, Some(SearchResults(vec!["A  B".into(), "ਕੰਮ/ਚਿੱਠੀ".into()])));
+    assert_eq!(scanned, [0, 2, 3]);
+    assert_eq!(s.history(), [3]);
+    assert_eq!(no_read(&mut s, "ਦੂਜੀ ਵਾਲੀ"), Confirm("ਕੰਮ/ਚਿੱਠੀ".into()));
+    assert_eq!(no_read(&mut s, "ਨਹੀਂ, ਪਹਿਲੀ ਵਾਲੀ"), Confirm("A  B".into()));
+    expect(&mut s, "ਹਾਂ", 0, "A  B", "ਪੰਜਾਬੀ ੧੨੩");
+    assert_eq!(s.history(), [0, 3]);
+}
+
+#[test]
+fn search_never_executes_its_data_or_reuses_an_old_confirmation() {
+    let mut s = reader();
+    assert_eq!(no_read(&mut s, "ਦੂਜੀ ਵਾਲੀ ਖੋਲ੍ਹ ਦੇ"), Confirm("ਕੰਮ/ਚਿੱਠੀ".into()));
+    assert_eq!(s.search("find \"ਮਿਟਾ ਦੇ\" in files", |_| Ok("not here".into())).unwrap(), Some(SearchResults(vec![])));
+    assert_eq!(no_read(&mut s, "ਹਾਂ"), Unsupported);
+    assert_eq!(no_read(&mut s, "੨"), Unsupported);
+    for phrase in ["find \"x\" in files?", "find \"x\" in files ਤੇ ਮਿਟਾ ਦੇ", "ਲਿਖਤ ਵਿੱਚ \"x\" ਨਾ ਲੱਭੋ"] {
+        assert_eq!(s.search(phrase, |_| panic!("invalid scan")).unwrap(), None);
+        assert_eq!(no_read(&mut s, phrase), Unsupported);
+    }
+    assert!(s.history().is_empty());
+}
+
+#[test]
+fn search_errors_leave_no_partial_results_or_pending_selection() {
+    let mut s = visited(&["ਨੋਟ"]);
+    let found = s.search("find \"x\" in files", |_| Ok("x".into())).unwrap();
+    assert!(matches!(found, Some(SearchResults(_))));
+    assert!(s.search("find \"x\" in files", |slot| {
+        if slot == 2 { Err(io::ErrorKind::UnexpectedEof.into()) } else { Ok("x".into()) }
+    }).is_err());
+    assert_eq!(no_read(&mut s, "੨"), Unsupported);
+    assert_eq!(no_read(&mut s, "ਹਾਂ"), Unsupported);
+    assert_eq!(s.history(), [3]);
+    for data in ["x\n", "x\u{202e}", &"x".repeat(129)] {
+        assert!(s.search("find \"x\" in files", |_| Ok(data.into())).is_err());
+    }
+}
+
+#[test]
+fn search_results_are_case_and_space_sensitive_and_resettable() {
+    let mut s = reader();
+    for phrase in ["FIND \"A  B\" IN FILES", "فائلاں وچ \"A  B\" لبھ دے", "फाइलां विच \"A  B\" लब्भ दे"] {
+        assert_eq!(s.search(phrase, |i| Ok(match i {0 => "A  B", 2 => "a  b", 3 => "A B", _ => panic!()}.into())).unwrap(),
+            Some(SearchResults(vec!["A  B".into()])));
+    }
+    assert_eq!(no_read(&mut s, "/reset"), Reset);
+    assert_eq!(no_read(&mut s, "੧"), Unsupported);
+    assert_eq!(no_read(&mut s, "ਹਾਂ"), Unsupported);
+    let mut empty = ReadSession::new(vec![]).unwrap();
+    assert_eq!(empty.search("find \"x\" in files", |_| panic!()).unwrap(), Some(SearchResults(vec![])));
+}

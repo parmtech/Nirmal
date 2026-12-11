@@ -85,14 +85,14 @@ static int list(void) {
     return 1;
 }
 
-static int read_file(unsigned ordinal) {
+static int read_file(unsigned ordinal,int remember) {
     struct entry e;
     if (lookup(ordinal,&e)!=1 || e.directory) return 0;
     struct request req={.op=FILES_READ,.plen=e.length};
     for (unsigned i=0;i<e.length;++i) req.path[i]=e.path[i];
     long n=service(FILE_OP,&req,sizeof req);
     if (n<0 || n>FILES_TEXT) return 0;
-    nirmal_export_remember(ordinal);
+    if (remember) nirmal_export_remember(ordinal);
     PRINT_LITERAL("T:");
     hex_line(req.text,n);
     return 1;
@@ -114,7 +114,7 @@ static void history(void) {
 void shell_main(void) {
     uint8_t input[255];
     nirmal_export_forget(0);
-    PRINT_LITERAL("NIRMAL_READER_V2\n");
+    PRINT_LITERAL("NIRMAL_READER_V3\n");
     for (;;) {
         long length=service(LINE,input,sizeof input);
         if (length>0 && length<=3) {
@@ -135,7 +135,8 @@ void shell_main(void) {
                 continue;
             }
             if (cmd==LIST && list()) continue;
-            if (cmd>=0 && cmd<FILES_SLOTS && read_file(cmd)) continue;
+            if (cmd>=0 && cmd<FILES_SLOTS && read_file(cmd,1)) continue;
+            if (cmd>=32 && cmd<32+FILES_SLOTS && read_file(cmd-32,0)) continue;
         }
         PRINT_LITERAL("ERR\n");
     }

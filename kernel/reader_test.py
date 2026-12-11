@@ -107,6 +107,26 @@ turns = [
     ("ਹਾਂ", unknown),
     ("میں کیہڑیاں فائلاں پڑھیاں سی؟", history(1)),
     ("/reset", reset),
+    # Explicit text searches scan all visible files, not folders. Only the
+    # confirmed result becomes a visit. Quoted search data is never a command.
+    ('ਲਿਖਤ ਵਿੱਚ "ਪੰਜਾਬੀ" ਲੱਭੋ', 'ਲਿਖਤ ਮਿਲੀ (ਫ਼ਾਈਲਾਂ):\n1  "ਕੰਮ/ਚਿੱਠੀ"'),
+    ("ਹਿਸਟਰੀ ਵਿਖਾਓ", empty_memory),
+    ('find "ਸਤਿ" in files', 'ਲਿਖਤ ਮਿਲੀ (ਫ਼ਾਈਲਾਂ):\n1  "ਨੋਟ"'),
+    ("ਪਹਿਲੀ ਵਾਲੀ", ask_note),
+    ("ਹਾਂ", note),
+    ('فائلاں وچ "ਮਿਟਾ ਦੇ" لبھ دے', 'ਲਿਖਤ ਮਿਲੀ (ਫ਼ਾਈਲਾਂ):\n1  "A  B"'),
+    ("1", ask_spaces),
+    ("ਨਹੀਂ", cancelled),
+    ("ਹਾਂ", unknown),
+    ('फाइलां विच "ਪੰਜਾਬੀ" लब्भ दे', 'ਲਿਖਤ ਮਿਲੀ (ਫ਼ਾਈਲਾਂ):\n1  "ਕੰਮ/ਚਿੱਠੀ"'),
+    ("1", ask_letter),
+    ("ਹਾਂ", letter),
+    ("ਹਿਸਟਰੀ ਵਿਖਾਓ", history(2, 1)),
+    ('find "unmatched" in files', "ਇਸ ਲਿਖਤ ਵਾਲੀ ਕੋਈ ਫ਼ਾਈਲ ਨਹੀਂ ਮਿਲੀ।"),
+    ("1", unknown),
+    ('find "ਪੰਜਾਬੀ" in files ਤੇ ਮਿਟਾ ਦੇ', unknown),
+    ("ਹਾਂ", unknown),
+    ("/reset", reset),
 ]
 
 
@@ -120,7 +140,7 @@ def protocol(opt, disk):
     # The first two distinct indices are 01, 03. Repeating 03 does not
     # advance the ring. Invalid requests must leave both entries intact.
     commands = [
-        ("H", "H:\n"), ("L", count), ("R01", text), ("R03", "T:\n"), ("R03", "T:\n"),
+        ("H", "H:\n"), ("L", count), ("S01", text), ("S03", "T:\n"), ("S00", "ERR\n"), ("S16", "ERR\n"), ("H", "H:\n"), ("R01", text), ("R03", "T:\n"), ("R03", "T:\n"),
         ("H", "H:0301\n"), *((line, "ERR\n") for line in malformed),
         ("L", count), ("H", "H:0301\n"), ("R01", text), ("H", "H:010301\n"),
         ("Z", "OK\n"), ("H", "H:\n"),
@@ -181,8 +201,8 @@ def test(opt):
         launch(opt, disk, refused=True)
         if disk.read_bytes() != bytes(1 << 20):
             raise ValueError("unmarked disk changed")
-    evidence = (f"{opt} reader V2 passed 4 boots and {len(turns)} dialogue turns, "
-                "16-entry guest history, corrections and reset verified, "
+    evidence = (f"{opt} reader V3 passed 4 boots and {len(turns)} dialogue turns, "
+                "16-entry guest history, search without visits, corrections and reset verified, "
                 "unmarked disk refused, volumes byte-identical")
     (out / f"reader-{opt}.log").write_text(evidence + "\n", encoding="utf-8")
     print(evidence, flush=True)

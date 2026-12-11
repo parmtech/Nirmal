@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Linux x86-64 transport for the K5 reader. Only L, Rnn, H, Z and Q cross COM1.
+//! Linux x86-64 transport for the K5 reader. Only L, Rnn, Snn, H, Z and Q cross COM1.
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::fd::OwnedFd;
@@ -259,7 +259,7 @@ impl Guest {
             return Err(malformed());
         }
         match session.serial.line(deadline)?.as_str() {
-            "NIRMAL_READER_V2" => Ok(session),
+            "NIRMAL_READER_V3" => Ok(session),
             "NIRMAL_VOLUME_REJECTED" => {
                 session.expect_exit(65, deadline)?;
                 Err(io::Error::new(
@@ -299,6 +299,16 @@ impl Guest {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         self.request(format!("R{index:02}\n").as_bytes(), |s, deadline| {
+            let line = s.line(deadline)?;
+            decode(line.strip_prefix("T:").ok_or_else(malformed)?, MAX_TEXT)
+        })
+    }
+
+    pub fn scan(&mut self, index: usize) -> io::Result<String> {
+        if index >= SLOTS {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        self.request(format!("S{index:02}\n").as_bytes(), |s, deadline| {
             let line = s.line(deadline)?;
             decode(line.strip_prefix("T:").ok_or_else(malformed)?, MAX_TEXT)
         })

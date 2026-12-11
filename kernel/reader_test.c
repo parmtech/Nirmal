@@ -24,7 +24,7 @@ static uint8_t before[FILES_SIZE],after[FILES_SIZE];
 static int fault;
 
 static void check(void) {
-    const char *want=line ? script[line-1].expected : "NIRMAL_READER_V2\n";
+    const char *want=line ? script[line-1].expected : "NIRMAL_READER_V3\n";
     assert(used==strlen(want) && !memcmp(reply,want,used));
     assert(calls==(line ? script[line-1].calls : 0));
     files_save(after);
@@ -136,6 +136,7 @@ int main(void) {
             if (a=='0' && b>='0' && b<='9') want=b-'0';
             if (a=='1' && b>='0' && b<='5') want=b-'0'+10;
             assert(nirmal_export_decode(((256+'R')*256+a)*256+b)==want);
+            assert(nirmal_export_decode(((256+'S')*256+a)*256+b)==(want<0 ? -1 : 32+want));
         }
     }
     static const struct step invalid[]={
@@ -144,7 +145,8 @@ int main(void) {
         BAD("R-1"), BAD("R:0"), BAD("R1/"), BAD("R੦੦"), BAD("R0\b"),
         BAD("rm"), BAD("info"), BAD("new \"a\""), BAD(NAME NAME NAME NAME),
         BAD("HH"), BAD("H00"), BAD("h"), BAD("z"), BAD(" Z"), BAD("Z00"),
-        {"L","END\n",1}, {"R00","ERR\n",1}, HISTORY(""), RESET, HISTORY(""), QUIT_STEP
+        BAD("S"), BAD("S0"), BAD("S16"), BAD("S99"), BAD("s01"),
+        {"L","END\n",1}, {"R00","ERR\n",1}, {"S00","ERR\n",1}, HISTORY(""), RESET, HISTORY(""), QUIT_STEP
     };
     RUN(invalid);
     put(2,FILES_CREATE,"hidden","");
@@ -157,14 +159,14 @@ int main(void) {
         {"L","D00:e0a89ae0a8bee0a8b9\n"
              "F01:e0a89ae0a8bee0a8b92fe0a8aee0a987e0a8b0e0a98020e0a886\n"
              "F02:656d707479\nEND\n",4},
-        {"R00","ERR\n",1}, HISTORY("01"), EMPTY_FILE("02"), {"R03","ERR\n",1},
+        {"R00","ERR\n",1}, {"S00","ERR\n",1}, {"S02","T:\n",2}, HISTORY("01"), EMPTY_FILE("02"), {"R03","ERR\n",1}, {"S03","ERR\n",1},
         BAD("Z "), HISTORY("0201"), EMPTY_FILE("02"), HISTORY("0201"), QUIT_STEP
     };
     RUN(visible);
     static const struct step bad_list[]={
         HISTORY(""), EMPTY_FILE("02"), {"L","ERR\n",2}, {"R01","ERR\n",1}, HISTORY("02"), QUIT_STEP
     };
-    static const struct step bad_read[]={{"R01","ERR\n",2},HISTORY(""),QUIT_STEP};
+    static const struct step bad_read[]={{"R01","ERR\n",2},{"S01","ERR\n",2},HISTORY(""),QUIT_STEP};
     for (fault=1;fault<=8;++fault) RUN(bad_list);
     for (fault=9;fault<=10;++fault) RUN(bad_read);
     fault=0;
@@ -181,7 +183,7 @@ int main(void) {
         {"L","F00:61\nF01:62\nF02:63\nF03:64\nF04:65\nF05:66\nF06:67\nF07:68\n"
              "F08:69\nF09:6a\nF10:6b\nF11:6c\nF12:6d\nF13:6e\nF14:6f\n"
              "F15:" HEX HEX "\nEND\n",16},
-        HISTORY(""), EMPTY_FILE("03"), EMPTY_FILE("01"), EMPTY_FILE("02"),
+        HISTORY(""), {"S15","T:" HEX HEX HEX HEX "\n",2}, HISTORY(""), EMPTY_FILE("03"), EMPTY_FILE("01"), EMPTY_FILE("02"),
         HISTORY("020103"), HISTORY("020103"), EMPTY_FILE("01"), HISTORY("01020103"),
         RESET, HISTORY(""), EMPTY_FILE("00"), EMPTY_FILE("00"), HISTORY("00"),
         EMPTY_FILE("01"), EMPTY_FILE("02"), EMPTY_FILE("03"), EMPTY_FILE("04"),
