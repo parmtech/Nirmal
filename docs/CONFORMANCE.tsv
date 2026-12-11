@@ -101,11 +101,11 @@ v0.7-09	spec/KERNEL-OS-v0.7.md	Exception entry/return preserves required state.	
 v0.7-10	spec/KERNEL-OS-v0.7.md	Timer interrupt delivered and acknowledged.	covered	kernel/timer.s and timer.nirmal verify five IRQ0 acknowledgements and callbacks per memory boot
 v0.7-11	spec/KERNEL-OS-v0.7.md	Two tasks switch without register corruption.	covered	kernel/switch.s and tasks.c verify three distinct live contexts, restored GPR and XMM values and local stack data. kernel/migrate.c checks live transfers in both directions.
 v0.7-12	spec/KERNEL-OS-v0.7.md	Lock/interrupt context restrictions enforced or tested.	partial	Adapters check IF, PIC and local APIC state. Task transfers use atomic ownership, idle-stack handoff and per-CPU queue instances. General locks remain open.
-v0.7-13	spec/KERNEL-OS-v0.7.md	User-mode privileged instruction faults.	deferred	-
-v0.7-14	spec/KERNEL-OS-v0.7.md	Invalid user pointer rejected at syscall boundary.	deferred	-
-v0.7-15	spec/KERNEL-OS-v0.7.md	Process cannot access another process's private memory.	deferred	-
-v0.7-16	spec/KERNEL-OS-v0.7.md	Process exit reclaims owned resources.	partial	Single-CPU workers return 12 frames. Dual-CPU workers return 24 after both CPUs invalidate their mappings. No user-mode processes yet.
-v0.7-17	spec/KERNEL-OS-v0.7.md	Minimal executable launches in user mode.	deferred	-
-v0.7-18	spec/KERNEL-OS-v0.7.md	Shell can perform a basic syscall and display output.	deferred	-
+v0.7-13	spec/KERNEL-OS-v0.7.md	User-mode privileged instruction faults.	covered	kernel/user.s in ring 3 executes CLI. kernel/process.c checks #GP(0), user CS and the exact faulting address.
+v0.7-14	spec/KERNEL-OS-v0.7.md	Invalid user pointer rejected at syscall boundary.	covered	kernel/process.c rejects five bad write ranges per PID. kernel/loader_test.c checks length, page and owner boundaries.
+v0.7-15	spec/KERNEL-OS-v0.7.md	Process cannot access another process's private memory.	covered	K4 switches CR3 between two processes. Both peer reads must fault. Both processes keep distinct stack and data values at identical virtual addresses.
+v0.7-16	spec/KERNEL-OS-v0.7.md	Process exit reclaims owned resources.	covered	Both K4 processes exit, revoke mappings, clear and return all eight user frames. Page tables and descriptors use fixed storage.
+v0.7-17	spec/KERNEL-OS-v0.7.md	Minimal executable launches in user mode.	covered	kernel/loader.c loads one RX ELF64 segment. Two processes enter ring 3, yield, write Gurmukhi and exit in both PID orders.
+v0.7-18	spec/KERNEL-OS-v0.7.md	Shell can perform a basic syscall and display output.	partial	Both processes use the write syscall to display their messages. There is no interactive shell yet.
 v0.7-19	spec/KERNEL-OS-v0.7.md	Filesystem access respects permissions once implemented.	deferred	-
 v0.7-20	spec/KERNEL-OS-v0.7.md	Same defined kernel behavior in debug/release under emulator.	partial	O0 and O2 objects built using release compiler

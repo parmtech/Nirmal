@@ -18,6 +18,9 @@ struct process {
     int32_t frames[4];
 };
 static struct process proc[2];
+// Let the CPU supply RF on faults. Disallow single-step, interrupts,
+// direction reversal, elevated IOPL, nested task and virtual-8086 mode.
+enum { FORBIDDEN_FLAGS=0x100 | 0x200 | 0x400 | 0x3000 | 0x4000 | 0x20000 };
 static uintptr_t boot_root;
 static unsigned current;
 
@@ -189,7 +192,7 @@ static void run(struct process *p) {
     if (p->yields) check_cookies(p);
     for (;;) {
         struct user_frame *f=&p->regs;
-        CHECK(f->cs==0x1b && f->ss==0x23 && !(f->flags & 0x27700));
+        CHECK(f->cs==0x1b && f->ss==0x23 && !(f->flags & FORBIDDEN_FLAGS));
         CHECK(f->rip>=CODE && f->rip<CODE+FRAME_BYTES);
         CHECK(f->rsp>=STACK && f->rsp<=STACK+FRAME_BYTES);
         user_enter(f);
@@ -213,7 +216,8 @@ int process_probe(void) {
     CHECK(rings_init());
     prepare(&proc[0],1);
     prepare(&proc[1],2);
-    CHECK(nirmal_export_count(0)==before-8);
+    int allocated=nirmal_export_count(0);
+    CHECK(allocated==before-8);
     for (int i=0; i<8; ++i)
         for (int j=0; j<i; ++j)
             CHECK(proc[i/4].frames[i%4]!=proc[j/4].frames[j%4]);
@@ -225,8 +229,15 @@ int process_probe(void) {
             if (p->exited) destroy(p);
         }
     }
-    CHECK(nirmal_export_count(0)==before && !window_pt[SCRATCH]);
+    int after=nirmal_export_count(0);
+    CHECK(after==before && !window_pt[SCRATCH]);
     say("NIRMAL_USER_OK first="); decimal(FIRST_PID);
-    say(" ring=3 processes=2 faults=10 rejected=10 unknown=2 yields=2 writes=2 reclaimed=8\n");
+    say(" ring=3 processes="); decimal(proc[0].exited+proc[1].exited);
+    say(" faults="); decimal(proc[0].faults+proc[1].faults);
+    say(" rejected="); decimal(proc[0].rejected+proc[1].rejected);
+    say(" unknown="); decimal(proc[0].unknown+proc[1].unknown);
+    say(" yields="); decimal(proc[0].yields+proc[1].yields);
+    say(" writes="); decimal(proc[0].writes+proc[1].writes);
+    say(" reclaimed="); decimal(after-allocated); say("\n");
     return 0;
 }

@@ -164,8 +164,9 @@ host checks exit status 41 and the complete serial transcript. The
 
 This is a fixed two-CPU test with synchronized balancing points. It does
 not combine the earlier weighted sleep and wake policy with migration.
-Asynchronous load balancing, general locks, processor discovery and
-user-mode isolation remain open. Stack overflow is fatal in these probes.
+Asynchronous load balancing, general locks and processor discovery remain
+open. [User-mode isolation](USERSPACE.md) has its own single-CPU test.
+Stack overflow is fatal in these scheduling probes.
 
 ## Host checks and timing
 

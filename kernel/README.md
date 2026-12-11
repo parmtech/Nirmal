@@ -7,6 +7,8 @@ map, installs page translations and handles CPU exceptions and interrupts.
 A separate image distributes independent Nirmal jobs across two CPUs.
 [K3.1](SCHEDULER.md#k31-live-task-migration) resumes interrupted workers on a
 second CPU and checks transfers in both directions.
+[K4](USERSPACE.md) runs two isolated instances of an embedded Nirmal
+executable in ring 3. Both issue system calls to display Gurmukhi text.
 
 ## Run the probes
 
@@ -115,10 +117,11 @@ Each row runs at both `-O0` and `-O2`.
 | Task switching | 4 | Three workers, 28 switches, sleep and early wake, return of 12 stack frames. Equal and weighted round-robin. Exit 39. |
 | Two CPUs | 2 | Both processors execute Nirmal jobs. Every one of 4,096 jobs has one owner and the expected result. Exit 41. |
 | Live migration | 8 | Two starting CPUs, two repeats and both optimization levels. Each 96 MiB boot checks 21 local timer interrupts, four transfers, six exits and 24 reclaimed frames. Exit 41. |
+| User processes | 4 | Both PID orders. Each boot requires 10 expected faults, 10 invalid write rejections, two unknown call rejections, exact UTF-8 output and eight reclaimed frames. Exit 43. |
 
 `kernel/build/` contains ELF images, SHA-256 checksums, symbol reports,
 object disassembly, serial captures, stderr and `status.log`. The 192 MiB
 guest tests the 128 MiB management cap. The current implementation has no
-general page-table allocator, user spaces, general SMP scheduler, UEFI or
+general page-table allocator, preemptible user tasks, general SMP scheduler, UEFI or
 physical-machine qualification. The IRQ test uses baseline x86-64 saved
 state and assumes guest code without AVX.

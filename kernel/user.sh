@@ -67,7 +67,7 @@ user_boots() {
         } | cmp - "$out/$name.serial"
         if [[ "$opt" == O2 ]]; then cmp "$out/process$first-O0.serial" "$out/$name.serial"; fi
         if [[ "$opt" == O2 && -n "${GITHUB_ACTIONS:-}" ]]; then
-            echo "::notice title=$name::$expected"
+            echo "::notice title=$name::$(tail -n 3 "$out/$name.serial" | paste -sd '|' -)"
         fi
     done
 }
