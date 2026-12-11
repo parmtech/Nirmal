@@ -3,12 +3,35 @@
 #[derive(Debug, PartialEq, Eq)]
 pub enum Intent { Open, OwnershipClaim, ProhibitDelete }
 #[derive(Debug, PartialEq, Eq)]
-pub enum Outcome { Resolved(Intent, String), Clarify, Unsupported }
+pub enum Claimant { Speaker(String), Group(String), Other(String) }
+#[derive(Debug, PartialEq, Eq)]
+pub enum Outcome { Resolved(Intent, String), Clarify, Unsupported, Claim { object: String, claimant: Claimant } }
 #[derive(Default)]
-pub struct Context { pub files: Vec<String>, pub objects: Vec<String>, pub focused_file: Option<String>, pub previous_file: Option<String> }
+pub struct Context { pub files: Vec<String>, pub objects: Vec<String>, pub focused_file: Option<String>, pub previous_file: Option<String>, pub speaker: Option<String>, pub group: Option<String>, pub das_is_self: bool, pub other_das: Option<String>, pub focused_object: Option<String>, pub own_refers_to_group: Option<bool> }
 fn referenced_file(c: &Context, reference: Option<&str>) -> Outcome {
     let selected = match reference { Some("previous") => &c.previous_file, Some("focus") => &c.focused_file, _ => return resolve(Intent::Open, &c.files) };
     match selected { Some(id) if c.files.iter().filter(|x| *x == id).count() == 1 => Outcome::Resolved(Intent::Open, id.clone()), Some(_) => Outcome::Clarify, None if reference == Some("focus") => resolve(Intent::Open, &c.files), None => Outcome::Clarify }
+}
+fn ownership(c: &Context, who: &str) -> Outcome {
+    let object = match &c.focused_object {
+        Some(id) if c.objects.iter().filter(|x| *x == id).count() == 1 => id,
+        Some(_) => return Outcome::Clarify,
+        None => match c.objects.as_slice() { [id] => id, _ => return Outcome::Clarify }
+    };
+    let personal = || c.speaker.as_ref().filter(|id| !id.is_empty()).map(|id| Claimant::Speaker(id.clone()));
+    let collective = || c.group.as_ref().filter(|id| !id.is_empty()).map(|id| Claimant::Group(id.clone()));
+    let claimant = match who {
+        "personal" => personal(),
+        "group" => collective(),
+        "own" => match c.own_refers_to_group { Some(true) => collective(), Some(false) => personal(), None => None },
+        "das" => match (c.das_is_self, &c.other_das) {
+            (true, None) => personal(),
+            (false, Some(id)) if !id.is_empty() => Some(Claimant::Other(id.clone())),
+            _ => None
+        },
+        _ => None
+    };
+    match claimant { Some(claimant) => Outcome::Claim { object: object.clone(), claimant }, None => Outcome::Clarify }
 }
 fn normalize(s: &str) -> String {
     s.trim().trim_end_matches(['.', '।', '۔', '!']).split_whitespace()
@@ -36,7 +59,10 @@ pub fn interpret(input: &str, context: &Context) -> Outcome {
     match text.as_str() {
         "ਮੇਰਾ ਏ" | "ਮੇਰਾ ਹੈ" | "ਇਹ ਮੇਰਾ ਹੈ" | "ਇਹ ਮੇਰਾ ਏ" |
         "ਮੇਰੀ ਆ" | "ਮੇਰੀ ਏ" | "ਮੇਰਾ ਆ" | "mera ae" | "میرا اے" =>
-            resolve(Intent::OwnershipClaim, &context.objects),
+            ownership(context, "personal"),
+        "ਸਾਡਾ ਏ" | "ਸਾਡੀ ਆ" | "ਇਹ ਸਾਡਾ ਹੈ" | "ਮਹਾਰਾਜ, ਇਹ ਸਾਡਾ ਹੈ" | "sada ae" | "ساڈا اے" => ownership(context, "group"),
+        "ਇਹ ਆਪਣੀ ਆ" | "ਆਪਣਾ ਹੀ ਆ" | "ਇਹ ਆਪਣਾ ਹੈ" => ownership(context, "own"),
+        "ਇਹ ਦਾਸ ਦਾ ਹੈ" | "ਦਾਸ ਦਾ ਏ" => ownership(context, "das"),
         "ਫਾਇਲ ਡਿਲੀਟ ਨਾ ਕਰੀਂ" | "delete ਨਾ ਕਰੀਂ" | "ਇਹ ਨਾ ਮਿਟਾਈਂ" =>
             resolve(Intent::ProhibitDelete, &context.files),
         "ਪਿਛਲੀ ਵਾਲੀ ਖੋਲ੍ਹ ਦੇ" | "ਪਿਛਲੀ ਵਾਲੀ ਵਿਖਾ" | "ਪਿਛਲੀ ਫਾਈਲ ਖੋਲ੍ਹੋ" | "previous wali khol de" => referenced_file(context, Some("previous")),
@@ -50,7 +76,7 @@ pub fn interpret(input: &str, context: &Context) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn context() -> Context { Context { files: vec!["file-1".into()], objects: vec!["cup-1".into()], ..Context::default() } }
+    fn context() -> Context { Context { files: vec!["file-1".into()], objects: vec!["cup-1".into()], speaker: Some("speaker-1".into()), ..Context::default() } }
     #[test] fn compositional_paraphrases() {
         for subject in ["ਇਹਨੂੰ", "ਇਸਨੂੰ", "ਉਹਨੂੰ", "ਓਹਨੂੰ"] {
             for verb in ["ਖੋਲ੍ਹ", "ਖੋਲ"] {
@@ -69,7 +95,7 @@ mod tests {
     }
     #[test] fn ownership_is_only_a_claim() {
         for phrase in ["ਮੇਰਾ ਏ", "ਇਹ ਮੇਰਾ ਹੈ", "mera ae", "میرا اے", "ਮੇਰੀ ਆ"] {
-            assert_eq!(interpret(phrase, &context()), Outcome::Resolved(Intent::OwnershipClaim, "cup-1".into()));
+            assert_eq!(interpret(phrase, &context()), Outcome::Claim { object: "cup-1".into(), claimant: Claimant::Speaker("speaker-1".into()) });
         }
     }
     #[test] fn unresolved_references() {
@@ -87,11 +113,34 @@ mod tests {
         c.previous_file = None;
         assert_eq!(interpret("ਪਿਛਲੀ ਵਾਲੀ ਵਿਖਾ", &c), Outcome::Clarify);
     }
+    #[test] fn speaker_and_group_claims() {
+        let mut c = context();
+        assert_eq!(interpret("ਇਹ ਆਪਣੀ ਆ", &c), Outcome::Clarify);
+        assert_eq!(interpret("ਇਹ ਦਾਸ ਦਾ ਹੈ", &c), Outcome::Clarify);
+        assert_eq!(interpret("ਸਾਡਾ ਏ", &c), Outcome::Clarify);
+        c.group = Some("group-1".into());
+        c.own_refers_to_group = Some(true);
+        for phrase in ["ਸਾਡਾ ਏ", "ਇਹ ਆਪਣੀ ਆ", "ਮਹਾਰਾਜ, ਇਹ ਸਾਡਾ ਹੈ"] {
+            assert_eq!(interpret(phrase, &c), Outcome::Claim { object: "cup-1".into(), claimant: Claimant::Group("group-1".into()) });
+        }
+        c.das_is_self = true;
+        assert_eq!(interpret("ਇਹ ਦਾਸ ਦਾ ਹੈ", &c), Outcome::Claim { object: "cup-1".into(), claimant: Claimant::Speaker("speaker-1".into()) });
+        c.other_das = Some("person-2".into());
+        assert_eq!(interpret("ਇਹ ਦਾਸ ਦਾ ਹੈ", &c), Outcome::Clarify);
+        c.das_is_self = false;
+        assert_eq!(interpret("ਇਹ ਦਾਸ ਦਾ ਹੈ", &c), Outcome::Claim { object: "cup-1".into(), claimant: Claimant::Other("person-2".into()) });
+        c.objects.push("tea-1".into());
+        assert_eq!(interpret("ਮੇਰਾ ਏ", &c), Outcome::Clarify);
+        c.focused_object = Some("tea-1".into());
+        assert_eq!(interpret("ਮੇਰਾ ਏ", &c), Outcome::Claim { object: "tea-1".into(), claimant: Claimant::Speaker("speaker-1".into()) });
+        c.objects.pop();
+        assert_eq!(interpret("ਮੇਰਾ ਏ", &c), Outcome::Clarify);
+    }
     #[test] fn prohibition() {
         assert_eq!(interpret("delete ਨਾ ਕਰੀਂ", &context()), Outcome::Resolved(Intent::ProhibitDelete, "file-1".into()));
     }
     #[test] fn unsupported_is_not_execution() {
-        for s in ["ਮੇਰਾ ਏ?", "ਉਹ ਕਹਿੰਦਾ ਮੇਰਾ ਏ", "ਇਹ ਮੇਰਾ ਨਹੀਂ", "ਇਹ ਆਪਣੀ ਆ", "ਇਹ ਦਾਸ ਦਾ ਹੈ", "ਮਿਟਾ ਦੇ", "ਉਹ ਕਹਿੰਦਾ ਸੀ ਮਿਟਾ ਦੇ", "ਚੱਲ ਇਹਦਾ ਭੋਗ ਪਾ ਦੇ", "ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ ਤੇ ਮਿਟਾ ਦੇ", "ਇਹਨੂੰ ਨਾ ਖੋਲ੍ਹ ਦੇ", "ਖੋਲ੍ਹ ਦੇ?", "ਉਹ ਕਹਿੰਦਾ ਖੋਲ੍ਹ ਦੇ", ""] {
+        for s in ["ਮੇਰਾ ਏ?", "ਉਹ ਕਹਿੰਦਾ ਮੇਰਾ ਏ", "ਇਹ ਮੇਰਾ ਨਹੀਂ", "ਮਿਟਾ ਦੇ", "ਉਹ ਕਹਿੰਦਾ ਸੀ ਮਿਟਾ ਦੇ", "ਚੱਲ ਇਹਦਾ ਭੋਗ ਪਾ ਦੇ", "ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ ਤੇ ਮਿਟਾ ਦੇ", "ਇਹਨੂੰ ਨਾ ਖੋਲ੍ਹ ਦੇ", "ਖੋਲ੍ਹ ਦੇ?", "ਉਹ ਕਹਿੰਦਾ ਖੋਲ੍ਹ ਦੇ", ""] {
             assert_eq!(interpret(s, &context()), Outcome::Unsupported);
         }
     }
