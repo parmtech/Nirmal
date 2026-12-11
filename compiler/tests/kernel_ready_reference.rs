@@ -70,10 +70,10 @@ int main(void) {
         let result = Command::new(env!("CARGO_BIN_EXE_nirmal"))
             .args(["emit-obj"])
             .arg(&source)
-            .args(["--single-core", "--entry", "ਮੁੱਖ"])
+            .args(["--single-core", "--entry", "ਪਹਿਲਾ"])
             .args(["--export", "ਜਗਾਓ=nirmal_wake"])
             .args(["--export", "ਰੋਕੋ=nirmal_block"])
-            .args(["--export", "ਪਹਿਲਾ=nirmal_first"])
+            .args(["--export", "ਚੁਣੋ=nirmal_first"])
             .arg(opt).arg("-o").arg(&object)
             .output().expect("compiler process");
         assert!(result.status.success(), "Nirmal {opt}: {}", String::from_utf8_lossy(&result.stderr));
