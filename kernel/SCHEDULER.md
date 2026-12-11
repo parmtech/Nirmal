@@ -96,11 +96,76 @@ A duplicate claim fails. CPU 0 checks each owner, each result against an
 independent 64-bit calculation and the final totals after the secondary
 signals completion. The host expects exit status 41.
 
-This establishes two-CPU startup and shared work distribution. The mutable
-scheduler module still runs on a single CPU. Preemptive scheduling across
-CPUs, migration, processor-local interrupt timers, user-mode isolation and
-general lock APIs remain open. The stack guards are unmapped. A stack
-overflow is fatal in this probe.
+## K3.1 live task migration
+
+ਛੇ ਕੰਮ ਇੱਕੋ CPU ਉੱਤੇ ਸ਼ੁਰੂ ਹੁੰਦੇ ਹਨ। ਪਹਿਲੀ ਵਾਰੀ ਮਿਲਣ ਮਗਰੋਂ ਤਿੰਨ ਕੰਮ
+ਦੂਜੇ CPU ਉੱਤੇ ਉਸੇ ਥਾਂ ਤੋਂ ਅੱਗੇ ਚੱਲਦੇ ਹਨ ਜਿੱਥੇ ਟਾਈਮਰ ਨੇ ਉਨ੍ਹਾਂ ਨੂੰ ਰੋਕਿਆ
+ਸੀ। ਜਦੋਂ ਤਿੰਨ ਛੋਟੇ ਕੰਮ ਮੁੱਕ ਜਾਂਦੇ ਹਨ ਤਾਂ ਪਹਿਲਾ CPU ਵਿਹਲਾ ਹੋ ਜਾਂਦਾ ਹੈ।
+ਇੱਕ ਲੰਮਾ ਕੰਮ ਉਸ ਕੋਲ ਵਾਪਸ ਆ ਜਾਂਦਾ ਹੈ।
+
+The [migration probe](migrate.c) loads the same interrupt table on both
+CPUs. It leaves the legacy PIC masked. Each
+CPU arms its own [xAPIC one-shot timer](ap.c) at vector 64 before resuming
+a worker with time left. The handler must observe the vector in service
+and see it clear after acknowledgement. Vector 48 switches from the idle
+stack to a worker or retires a finished worker. Vector 255 handles spurious
+interrupts. Timer counts are fixed test inputs with no wall-time calibration.
+
+### Queue and ownership rules
+
+The build compiles [queues.nirmal](queues.nirmal) twice. Each copy owns a
+private eight-slot FIFO and a membership table. The CPU number is appended
+to each export suffix. For example, CPU 1 calls `nirmal_export_push1`.
+All functions take and return one signed 32-bit integer.
+
+| Function | Suffix | Contract |
+| --- | --- | --- |
+| ਪਾਓ | `push` | Append a unique ID from 1 to 8 and return 1. Reject a full queue or duplicate. |
+| ਕੱਢੋ | `pop` | Argument 0 takes the oldest ID, or returns 0 for an empty queue. |
+| ਗਿਣੋ | `count` | Argument 0 reads the size. |
+| ਵੰਡੋ | `share` | Given the other size from 0 to 8, offer half the positive size difference, rounded down. |
+
+Rejections return −1 without changing the queue. Each CPU calls only its
+own copy with interrupts masked, preserving the `--single-core` contract.
+The adapter checks ownership separately because an individual queue cannot
+detect an ID in its peer. Every change from ready to running, in transit
+or exited must match the previous state and owner.
+
+On preemption, [switch.s](switch.s) saves the worker on its own stack.
+The handler returns the original CPU's idle frame. Only after `iretq`
+restores the idle stack can the adapter enqueue that worker again. At two
+scheduled balancing points, each CPU publishes its queue size, computes
+its offer in Nirmal and removes the offered IDs. A second release/acquire
+exchange publishes the batch with its saved contexts. The receiver claims
+those IDs and enqueues them locally. No CPU writes the other CPU's FIFO.
+
+### Acceptance trace
+
+Workers 1–3 have five timer slices each. Workers 4–6 have two. The
+[runner](migrate.sh) boots twice with each CPU as the initial owner at
+both optimization levels. The table lists the CPU seen at every timer
+interrupt for each worker, in order.
+
+| Worker | CPU 0 starts | CPU 1 starts | Transfers per worker |
+| --- | --- | --- | ---: |
+| 1 | 0, 1, 1, 0, 0 | 1, 0, 0, 1, 1 | 2 |
+| 2 and 3 | 0, 1, 1, 1, 1 | 1, 0, 0, 0, 0 | 1 |
+| 4, 5 and 6 | 0, 0 | 1, 1 | 0 |
+
+Each guest checks the actual CPU sequence, instruction range, task and
+stack identity, integer and SSE canaries, loop count and final ownership.
+The first CPU must handle 11 timer interrupts and the peer 10. After all
+six exits, CPU 0 clears the 24 mappings and invalidates its translations.
+CPU 1 invalidates the same virtual addresses and acknowledges completion
+before CPU 0 returns the frames to Nirmal. The free count must recover.
+Reentering the worker function after its first tick fails the boot. The
+host checks exit status 41 and the complete serial transcript. The
+`task1` field records the measured round trip as `01100` or `10011`.
+
+This is a fixed two-CPU test with synchronized balancing points. It does
+not combine the earlier weighted sleep and wake policy with migration.
+Asynchronous load balancing, general locks, processor discovery and
+user-mode isolation remain open. Stack overflow is fatal in these probes.
 
 ## Host checks and timing
 
@@ -113,6 +178,11 @@ comparison in CI. Shell artifacts are written under `kernel/build/`.
   8,192 operations per optimization level, as well as fixed traces, invalid
   requests, idle accounting and weight changes between tasks. Each
   scenario starts in a fresh process.
+- [queues_test.c](queues_test.c) links both queue objects used in the
+  guest. A flat list models each FIFO independently of ring arithmetic.
+  It checks wraparound, rejection, all 81 combinations of queue sizes
+  per CPU and 131,072 randomized steps per optimization level. Draining
+  both queues must account for every worker exactly once.
 - [bench.c](bench.c) times an eight-runnable-task workload with weights
   1, 2, 3, 4 repeated twice. Every batch has 200,000 tick decisions. Two
   warmups precede nine measured pairs with alternating order. Both

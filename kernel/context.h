@@ -12,7 +12,6 @@ extern void k3_irq(void), k3_request(void);
 extern const char k3_loop_start[], k3_loop_end[];
 extern uint64_t k3_busy(uint32_t tag, const volatile int *stop);
 
-
 enum { PAGES = 4, FIRST_GUARD = 16, VECTOR = 48 };
 
 struct context {

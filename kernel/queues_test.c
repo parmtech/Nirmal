@@ -6,15 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-typedef int32_t op(int32_t);
-extern op nirmal_export_push0, nirmal_export_pop0, nirmal_export_count0, nirmal_export_share0;
-extern op nirmal_export_push1, nirmal_export_pop1, nirmal_export_count1, nirmal_export_share1;
-static const struct {
-    op *push, *pop, *count, *share;
-} queue[] = {
-    {nirmal_export_push0, nirmal_export_pop0, nirmal_export_count0, nirmal_export_share0},
-    {nirmal_export_push1, nirmal_export_pop1, nirmal_export_count1, nirmal_export_share1}
-};
+#include "queues.h"
 
 enum { LIMIT = 8, TRIALS = 16, STEPS = 8192 };
 static int trial, step;
@@ -31,20 +23,20 @@ static struct {
 } while (0)
 
 static void sizes(void) {
-    for (int q = 0; q < 2; ++q) CHECK(queue[q].count(0) == model[q].size);
+    for (int q = 0; q < 2; ++q) CHECK(queues[q].count(0) == model[q].size);
 }
 
 static void push(int q, int id) {
     int n = model[q].size;
     CHECK(n < LIMIT && id >= 1 && id <= LIMIT);
-    CHECK(queue[q].push(id) == 1);
+    CHECK(queues[q].push(id) == 1);
     model[q].ids[n] = id;
     ++model[q].size;
     sizes();
 }
 
 static int pop(int q) {
-    int id = queue[q].pop(0);
+    int id = queues[q].pop(0);
     int *ids = model[q].ids;
     CHECK(id == (model[q].size ? ids[0] : 0));
     if (id) {
@@ -58,7 +50,7 @@ static int pop(int q) {
 static int share(int q, int peer) {
     int local = model[q].size, moves = 0;
     while (local - moves > peer + moves + 1) ++moves;
-    CHECK(queue[q].share(peer) == moves);
+    CHECK(queues[q].share(peer) == moves);
     return moves;
 }
 
@@ -72,18 +64,18 @@ static void boundaries(void) {
             if (n) push(q, n);
             for (int peer = 0; peer <= LIMIT; ++peer) share(q, peer);
             for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i) {
-                CHECK(queue[q].push(bad[i]) == -1);
-                CHECK(queue[q].share(bad[i]) == -1);
-                CHECK(queue[q].count(bad[i]) == -1);
-                CHECK(queue[q].pop(bad[i]) == -1);
+                CHECK(queues[q].push(bad[i]) == -1);
+                CHECK(queues[q].share(bad[i]) == -1);
+                CHECK(queues[q].count(bad[i]) == -1);
+                CHECK(queues[q].pop(bad[i]) == -1);
             }
-            CHECK(queue[q].push(0) == -1);
-            CHECK(queue[q].count(1) == -1 && queue[q].pop(1) == -1);
+            CHECK(queues[q].push(0) == -1);
+            CHECK(queues[q].count(1) == -1 && queues[q].pop(1) == -1);
             sizes();
             // Advance the head more than twice around the ring at each size.
             if (!n) continue;
             for (int i = 0; i < 2 * LIMIT + 1; ++i) {
-                CHECK(queue[q].push(model[q].ids[i % n]) == -1);
+                CHECK(queues[q].push(model[q].ids[i % n]) == -1);
                 push(q, pop(q));
             }
         }
@@ -123,7 +115,7 @@ static void transfers(void) {
         case 3:
             if (model[q].size) {
                 int index = random_word() % model[q].size;
-                CHECK(queue[q].push(model[q].ids[index]) == -1);
+                CHECK(queues[q].push(model[q].ids[index]) == -1);
             }
             break;
         }

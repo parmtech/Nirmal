@@ -39,17 +39,25 @@ migration_images() {
 }
 
 migration_boots() {
-    local opt=$1 cpu name run attempt expected ticks
+    local opt=$1 cpu name run attempt expected ticks trace
     for cpu in 0 1; do
         name="migrate$cpu-$opt"
-        if [[ $cpu == 0 ]]; then ticks=11,10; else ticks=10,11; fi
-        expected="NIRMAL_MIGRATE_OK first=$cpu ticks=$ticks moves=4 exits=6 reclaimed=24"
+        if [[ $cpu == 0 ]]; then
+            ticks=11,10
+            trace=01100
+        else
+            ticks=10,11
+            trace=10011
+        fi
+        expected="NIRMAL_MIGRATE_OK first=$cpu ticks=$ticks task1=$trace moves=4 exits=6 reclaimed=24"
         for attempt in 1 2; do
             run="$name-$attempt"
             boot_image "$name" "$run" 41 96 2
             cat "$out/$run.serial" | tee -a "$out/status.log"
             { cat "$out/memory-$opt-96.serial"; printf '%s\n' "$expected"; } | cmp - "$out/$run.serial"
-            cmp "$out/migrate$cpu-O0-1.serial" "$out/$run.serial"
+            if [[ "$opt" != O0 || "$attempt" != 1 ]]; then
+                cmp "$out/migrate$cpu-O0-1.serial" "$out/$run.serial"
+            fi
         done
         if [[ "$opt" == O2 && -n "${GITHUB_ACTIONS:-}" ]]; then
             echo "::notice title=$name::$expected"

@@ -5,6 +5,8 @@ counts timer callbacks. A small C and assembly layer reads the loader's memory
 map, installs page translations and handles CPU exceptions and interrupts.
 [The K3 scheduler](SCHEDULER.md) switches kernel tasks on one CPU.
 A separate image distributes independent Nirmal jobs across two CPUs.
+[K3.1](SCHEDULER.md#k31-live-task-migration) resumes interrupted workers on a
+second CPU and checks transfers in both directions.
 
 ## Run the probes
 
@@ -101,7 +103,7 @@ and full pools exercise rejection, exhaustion and recovery. Each nonempty
 pool receives 100,000 deterministic operations per optimization level.
 
 The runner uses TCG, no networking and a 15-second timeout per boot.
-Only the work distribution images use two CPUs. All other probes use one.
+Job distribution and task migration use two CPUs. The other probes use one.
 Each row runs at both `-O0` and `-O2`.
 
 | Guest probe | Boots total | Required evidence |
@@ -112,10 +114,11 @@ Each row runs at both `-O0` and `-O2`.
 | Signed overflow | 2 | The invalid-opcode handler must find UD2 at a generated-code address. Empty serial output. Exit 35. |
 | Task switching | 4 | Three workers, 28 switches, sleep and early wake, return of 12 stack frames. Equal and weighted round-robin. Exit 39. |
 | Two CPUs | 2 | Both processors execute Nirmal jobs. Every one of 4,096 jobs has one owner and the expected result. Exit 41. |
+| Live migration | 8 | Two starting CPUs, two repeats and both optimization levels. Each 96 MiB boot checks 21 local timer interrupts, four transfers, six exits and 24 reclaimed frames. Exit 41. |
 
 `kernel/build/` contains ELF images, SHA-256 checksums, symbol reports,
 object disassembly, serial captures, stderr and `status.log`. The 192 MiB
 guest tests the 128 MiB management cap. The current implementation has no
-general page-table allocator, user spaces, cross-core scheduler, UEFI or
+general page-table allocator, user spaces, general SMP scheduler, UEFI or
 physical-machine qualification. The IRQ test uses baseline x86-64 saved
 state and assumes guest code without AVX.

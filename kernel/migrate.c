@@ -4,17 +4,9 @@
 #include <stdatomic.h>
 #include "context.h"
 #include "lapic.h"
+#include "queues.h"
 
 extern void k3_spurious(void);
-typedef int32_t operation(int32_t);
-extern operation nirmal_export_push0, nirmal_export_pop0, nirmal_export_count0, nirmal_export_share0;
-extern operation nirmal_export_push1, nirmal_export_pop1, nirmal_export_count1, nirmal_export_share1;
-struct queue { operation *push, *pop, *count, *share; };
-static const struct queue queues[2] = {
-    {nirmal_export_push0, nirmal_export_pop0, nirmal_export_count0, nirmal_export_share0},
-    {nirmal_export_push1, nirmal_export_pop1, nirmal_export_count1, nirmal_export_share1}
-};
-
 enum { TASKS=6, READY=2, RUNNING=4, TRANSIT=6, EXITED=8 };
 _Static_assert(FIRST_CPU==0 || FIRST_CPU==1, "choose one starting CPU");
 _Static_assert(ATOMIC_INT_LOCK_FREE==2, "ownership must not call a runtime helper");
@@ -65,6 +57,8 @@ static _Noreturn void worker(int id) {
     volatile uint64_t cookie=UINT64_C(0x1234abcd00000000)+(unsigned)id;
     CHECK(id>=1 && id<=TASKS && lapic_cpu()==FIRST_CPU);
     struct task *t=&tasks[id];
+    // Even a return to the starting CPU must resume the saved instruction.
+    CHECK(t->ticks==0 && t->progress==0 && !t->stop);
     uint64_t count=k3_busy(tag(id),&t->stop);
     // This is still the original call, possibly returning on another CPU.
     unsigned here=lapic_cpu();
@@ -267,6 +261,8 @@ int smp_probe(void) {
     __asm__ volatile("lidt %0" :: "m"(previous) : "memory");
     say("NIRMAL_MIGRATE_OK first="); decimal(FIRST_CPU);
     say(" ticks="); decimal(cpu[0].ticks); say(","); decimal(cpu[1].ticks);
+    say(" task1=");
+    for (unsigned i=tasks[1].ticks; i>0; --i) decimal((tasks[1].path>>(i-1))&1u);
     say(" moves="); decimal(moves);
     say(" exits="); decimal(cpu[0].exits+cpu[1].exits);
     say(" reclaimed="); decimal(TASKS*PAGES); say("\n");
