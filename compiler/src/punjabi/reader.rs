@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! One speaker, one immutable directory listing. No ambient filesystem access.
-use super::{files, valid, Context, FileRef, Intent, MAX_INPUT};
+use super::{files, valid, FileRef, Intent, MAX_INPUT};
 use std::io;
+mod choice;
+mod recall;
+use choice::Choice;
+use recall::Recall;
 
 #[derive(Debug, Eq, PartialEq)]
 pub enum ReadReply {
     Listed,
+    History,
+    NoEarlier,
     Content { path: String, text: String },
     Which,
     Confirm(String),
@@ -16,46 +22,43 @@ pub enum ReadReply {
     Reset,
 }
 
+#[derive(Clone, Copy)]
+enum View {
+    Catalog,
+    Recent,
+}
+
+#[derive(Clone, Copy)]
 enum Pending {
-    Select,
-    Confirm(usize),
+    Select(View),
+    Confirm {
+        slot: usize,
+        view: View,
+        // A particular visit, not just its name. A, B, A has two visits to A.
+        visit: Option<usize>,
+    },
 }
 
 /// The caller supplies an immutable snapshot. Replace the whole session if
 /// either the speaker or volume changes. Ordinals never refer to host paths.
 pub struct ReadSession {
     entries: Vec<(String, bool)>,
-    context: Context,
+    catalog: Vec<usize>,
+    recent: Vec<usize>,
     pending: Option<Pending>,
 }
 
-// Number the files only, starting at 1, in their displayed order.
-fn ordinal(answer: &str) -> Option<usize> {
-    let number = match answer {
-        "ਪਹਿਲੀ" | "ਪਹਿਲੀ ਵਾਲੀ" | "pehli wali" | "پہلی والی" => {
-            1
-        }
-        "ਦੂਜੀ" | "ਦੂਜੀ ਵਾਲੀ" | "duji wali" | "دوجی والی" => 2,
-        "ਤੀਜੀ" | "ਤੀਜੀ ਵਾਲੀ" | "teeji wali" | "تیجی والی" => 3,
-        _ => {
-            let digits = ["0123456789", "੦੧੨੩੪੫੬੭੮੯", "۰۱۲۳۴۵۶۷۸۹"]
-                .into_iter()
-                .find(|d| answer.chars().all(|c| d.contains(c)))?;
-            if answer.starts_with(digits.chars().next()?) || answer.chars().count() > 2 {
-                return None;
-            }
-            answer.chars().try_fold(0, |n, c| {
-                Some(10 * n + digits.chars().position(|x| x == c)?)
-            })?
-        }
-    };
-    number.checked_sub(1)
+fn active_view(pending: Option<Pending>) -> View {
+    match pending {
+        Some(Pending::Select(view) | Pending::Confirm { view, .. }) => view,
+        None => View::Catalog,
+    }
 }
 
 impl ReadSession {
     /// Each item is a path and a directory flag, in guest LIST order.
     pub fn new(entries: Vec<(String, bool)>) -> io::Result<Self> {
-        let mut context = Context::default();
+        let mut catalog = Vec::new();
         if entries.len() > 16 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -80,12 +83,13 @@ impl ReadSession {
                 ));
             }
             if !directory {
-                context.files.push(path.clone());
+                catalog.push(i);
             }
         }
         Ok(Self {
             entries,
-            context,
+            catalog,
+            recent: Vec::with_capacity(16),
             pending: None,
         })
     }
@@ -98,9 +102,78 @@ impl ReadSession {
         self.entries.iter().position(|(p, d)| !d && p == path)
     }
 
-    fn confirm(&mut self, i: usize) -> ReadReply {
-        self.pending = Some(Pending::Confirm(i));
-        ReadReply::Confirm(self.entries[i].0.clone())
+    /// Most recent first. These are zero-based LIST slots, including the
+    /// gaps for folders. No file text is retained in dialogue memory.
+    pub fn history(&self) -> &[usize] {
+        &self.recent
+    }
+
+    fn confirm(&mut self, slot: usize, view: View, visit: Option<usize>) -> ReadReply {
+        self.pending = Some(Pending::Confirm { slot, view, visit });
+        ReadReply::Confirm(self.entries[slot].0.clone())
+    }
+
+    fn choose(&mut self, choice: choice::Selection, pending: Option<Pending>) -> ReadReply {
+        let view = active_view(pending);
+        let items = match view {
+            View::Catalog => &self.catalog,
+            View::Recent => &self.recent,
+        };
+        let named = matches!(choice.target, Choice::Named(_));
+        let pos = match choice.target {
+            Choice::Number(n) => Some(n),
+            Choice::Last => items.len().checked_sub(1),
+            Choice::Named(name) => self
+                .index(&name)
+                .and_then(|i| items.iter().position(|&s| s == i)),
+        };
+        let Some((pos, &slot)) = pos.and_then(|n| items.get(n).map(|s| (n, s))) else {
+            return ReadReply::NotFound;
+        };
+        // Two different positions can refer to the very same file. A
+        // correction cannot silently offer the rejected file again.
+        if choice.corrected
+            && (matches!(pending, Some(Pending::Confirm {slot: old, ..}) if old==slot)
+                || choice
+                    .excluded_number
+                    .is_some_and(|n| items.get(n).is_none_or(|&s| s == slot)))
+        {
+            return ReadReply::Unsupported;
+        }
+        let unique_visit = !named || !items[pos + 1..].contains(&slot);
+        let visit = (matches!(view, View::Recent) && unique_visit).then_some(pos);
+        self.confirm(slot, view, visit)
+    }
+
+    fn recall(&mut self, request: Recall, pending: Option<Pending>) -> ReadReply {
+        let visit = match request {
+            Recall::List => {
+                if !self.recent.is_empty() {
+                    self.pending = Some(Pending::Select(View::Recent));
+                }
+                return ReadReply::History;
+            }
+            Recall::Again => 0,
+            Recall::TwoBack => 2,
+            Recall::Before => match pending {
+                Some(Pending::Confirm { visit: Some(n), .. }) => n + 1,
+                // A catalogue proposal has no unique point in time.
+                Some(Pending::Confirm { visit: None, .. }) => return self.ask(),
+                _ => 1,
+            },
+        };
+        match self.recent.get(visit) {
+            Some(&slot) => self.confirm(slot, active_view(pending), Some(visit)),
+            None => ReadReply::NoEarlier,
+        }
+    }
+
+    fn ask(&mut self) -> ReadReply {
+        if self.catalog.is_empty() {
+            return ReadReply::NotFound;
+        }
+        self.pending = Some(Pending::Select(View::Catalog));
+        ReadReply::Which
     }
 
     fn fetch(
@@ -116,8 +189,9 @@ impl ReadSession {
             ));
         }
         let path = self.entries[i].0.clone();
-        if self.context.focused_file.as_ref() != Some(&path) {
-            self.context.previous_file = self.context.focused_file.replace(path.clone());
+        if self.recent.first() != Some(&i) {
+            self.recent.truncate(15);
+            self.recent.insert(0, i);
         }
         Ok(ReadReply::Content { path, text })
     }
@@ -144,46 +218,53 @@ impl ReadSession {
             .trim_end();
         let answer = line.to_ascii_lowercase();
         match answer.as_str() {
-            "ਸੰਦਰਭ ਭੁੱਲ ਜਾਓ" | "ਪਿਛਲੀ ਗੱਲ ਭੁੱਲ ਜਾ" | "/reset" =>
-            {
-                self.context.focused_file = None;
-                self.context.previous_file = None;
+            "ਸੰਦਰਭ ਭੁੱਲ ਜਾਓ"
+            | "ਸਭ ਭੁੱਲ ਜਾ"
+            | "ਸਾਰਾ ਕੁਝ ਭੁੱਲ ਜਾਓ"
+            | "sab bhull ja"
+            | "سب بھل جا"
+            | "सब भुल जा"
+            | "ਪਿਛਲੀ ਗੱਲ ਭੁੱਲ ਜਾ"
+            | "/reset" => {
+                self.recent.clear();
                 return Ok(Reset);
             }
-            "ਹਾਂ" | "ਹਾਂ ਜੀ" | "ਹਾਂਜੀ" | "haan" | "han" | "haan ji" | "ہاں" | "ہاں جی" | "yes" =>
-            {
+            "ਹਾਂ" | "ਹਾਂ ਜੀ" | "हाँ" | "हाँ जी" | "हां" | "हां जी" | "ਹਾਂਜੀ" | "haan" | "han"
+            | "haan ji" | "ہاں" | "ہاں جی" | "yes" => {
                 return match pending {
-                    Some(Pending::Confirm(i)) => self.fetch(i, read),
+                    Some(Pending::Confirm { slot, .. }) => self.fetch(slot, read),
                     _ => Ok(Unsupported),
                 };
             }
-            "ਨਹੀਂ" | "ਨਹੀਂ ਜੀ" | "ਨਾ" | "ਰਹਿਣ ਦਿਓ" | "ਰਹਿਣ ਦੇ" | "nahi" | "nahin" | "نہیں" | "no"
+            "ਨਹੀਂ"
+            | "ਨਹੀਂ ਜੀ"
+            | "नहीं"
+            | "नहीं जी"
+            | "ਨਾ"
+            | "ਰਹਿਣ ਦਿਓ"
+            | "ਰਹਿਣ ਦੇ"
+            | "nahi"
+            | "nahin"
+            | "نہیں"
+            | "no"
                 if pending.is_some() =>
             {
                 return Ok(Cancelled)
             }
             _ => {}
         }
-        if let Some(Pending::Select) = pending {
-            let key = line
-                .strip_prefix('"')
-                .and_then(|s| s.strip_suffix('"'))
-                .filter(|s| !s.contains('"'))
-                .or_else(|| {
-                    self.context
-                        .files
-                        .get(ordinal(&answer)?)
-                        .map(String::as_str)
-                });
-            if let Some(path) = key {
-                return Ok(match self.index(path) {
-                    Some(i) => self.confirm(i),
-                    None => NotFound,
-                });
-            }
-        }
         if files::list_request(line) {
+            if !self.catalog.is_empty() {
+                self.pending = Some(Pending::Select(View::Catalog));
+            }
             return Ok(Listed);
+        }
+        if let Some(request) = recall::parse(line, matches!(pending, Some(Pending::Confirm { .. })))
+        {
+            return Ok(self.recall(request, pending));
+        }
+        if let Some(choice) = choice::parse(line, pending.is_some()) {
+            return Ok(self.choose(choice, pending));
         }
         let without_mark = line.strip_suffix(['?', '؟']);
         let clause = without_mark.unwrap_or(line).trim_end();
@@ -196,15 +277,29 @@ impl ReadSession {
         if intent == Intent::ProhibitDelete {
             return Ok(Prohibited);
         }
-        let named = matches!(reference, FileRef::Named(_));
-        match self.context.file(&reference).and_then(|p| self.index(&p)) {
-            Some(i) if named && !indirect => self.fetch(i, read),
-            Some(i) => Ok(self.confirm(i)),
-            None if named || self.context.files.is_empty() => Ok(NotFound),
-            None => {
-                self.pending = Some(Pending::Select);
-                Ok(Which)
+        // "This one" can point to the path just displayed for approval.
+        // Re-ask about it. A demonstrative is never itself consent.
+        if let (FileRef::Current, Some(Pending::Confirm { slot, view, visit })) =
+            (&reference, pending)
+        {
+            return Ok(self.confirm(slot, view, visit));
+        }
+        match reference {
+            FileRef::Named(name) => match self.index(&name) {
+                Some(i) if !indirect => self.fetch(i, read),
+                Some(i) => Ok(self.confirm(i, View::Catalog, None)),
+                None => Ok(NotFound),
+            },
+            FileRef::Current if !self.recent.is_empty() => {
+                Ok(self.confirm(self.recent[0], active_view(pending), Some(0)))
             }
+            FileRef::Previous if self.recent.len() >= 2 => {
+                Ok(self.confirm(self.recent[1], active_view(pending), Some(1)))
+            }
+            FileRef::Unspecified | FileRef::Current if self.catalog.len() == 1 => {
+                Ok(self.confirm(self.catalog[0], View::Catalog, None))
+            }
+            _ => Ok(self.ask()),
         }
     }
 }

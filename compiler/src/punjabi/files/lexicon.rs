@@ -6,6 +6,9 @@ pub(super) fn file(word: &str) -> bool {
     matches!(
         word,
         "ਫਾਈਲ"
+            | "फाइल"
+            | "फ़ाइल"
+            | "फाईल"
             | "ਫ਼ਾਈਲ"
             | "ਫ਼ਾਈਲ"
             | "ਫਾਇਲ"
@@ -20,6 +23,10 @@ pub(super) fn plural(word: &str) -> bool {
     matches!(
         word,
         "ਫਾਈਲਾਂ"
+            | "फाइलां"
+            | "फ़ाइलां"
+            | "फाईलां"
+            | "फाइलाँ"
             | "ਫ਼ਾਈਲਾਂ"
             | "ਫ਼ਾਈਲਾਂ"
             | "ਫਾਇਲਾਂ"
@@ -41,9 +48,13 @@ pub(super) enum Verb {
 
 fn stem(word: &str) -> Option<Verb> {
     match word {
-        "ਖੋਲ੍ਹ" | "ਖੋਲ" | "khol" | "کھول" => Some(Verb::Open),
-        "ਪੜ੍ਹ" | "ਪੜ" | "parh" | "padh" | "پڑھ" => Some(Verb::Read),
-        "ਵਿਖਾ" | "ਦਿਖਾ" | "vikha" | "dikha" | "وکھا" | "دکھا" => {
+        "ਖੋਲ੍ਹ" | "खोल" | "खोल्ह" | "ਖੋਲ" | "khol" | "کھول" => {
+            Some(Verb::Open)
+        }
+        "ਪੜ੍ਹ" | "पढ़" | "पड़" | "ਪੜ" | "parh" | "padh" | "پڑھ" => {
+            Some(Verb::Read)
+        }
+        "ਵਿਖਾ" | "विखा" | "दिखा" | "ਦਿਖਾ" | "vikha" | "dikha" | "وکھا" | "دکھا" => {
             Some(Verb::Show)
         }
         _ => None,
@@ -53,6 +64,9 @@ fn stem(word: &str) -> Option<Verb> {
 fn imperative(word: &str) -> Option<Verb> {
     match word {
         "ਖੋਲ੍ਹੋ"
+        | "खोलो"
+        | "खोल्हो"
+        | "खोलीं"
         | "ਖੋਲੋ"
         | "ਖੋਲ੍ਹੀਂ"
         | "ਖੋਲੀਂ"
@@ -63,11 +77,13 @@ fn imperative(word: &str) -> Option<Verb> {
         | "kholiyo"
         | "کھولو"
         | "کھولیں" => Some(Verb::Open),
-        "ਪੜ੍ਹੋ" | "ਪੜ੍ਹੀਂ" | "ਪੜ੍ਹਿਓ" | "parho" | "padho" | "پڑھو" => {
+        "ਪੜ੍ਹੋ" | "पढ़ो" | "पढ़ीं" | "ਪੜ੍ਹੀਂ" | "ਪੜ੍ਹਿਓ" | "parho" | "padho" | "پڑھو" => {
             Some(Verb::Read)
         }
-        "ਵਿਖਾਓ" | "ਦਿਖਾਓ" | "ਵਿਖਾਈਂ" | "ਦਿਖਾਈਂ" | "ਵਿਖਾਇਓ" | "ਦਿਖਾਇਓ" | "vikhao" | "dikhao"
-        | "vikhain" | "dikhain" | "وکھاؤ" | "دکھاؤ" => Some(Verb::Show),
+        "ਵਿਖਾਓ" | "विखाओ" | "दिखाओ" | "विखाईं" | "ਦਿਖਾਓ" | "ਵਿਖਾਈਂ" | "ਦਿਖਾਈਂ" | "ਵਿਖਾਇਓ"
+        | "ਦਿਖਾਇਓ" | "vikhao" | "dikhao" | "vikhain" | "dikhain" | "وکھاؤ" | "دکھاؤ" => {
+            Some(Verb::Show)
+        }
         _ => stem(word),
     }
 }
@@ -75,7 +91,11 @@ fn imperative(word: &str) -> Option<Verb> {
 fn ending(word: &str) -> bool {
     matches!(
         word,
-        "ਦੇ" | "ਦਿਓ"
+        "ਦੇ" | "दे"
+            | "दियो"
+            | "दिओ"
+            | "देओ"
+            | "ਦਿਓ"
             | "ਦਿਉ"
             | "ਦੇਵੋ"
             | "ਦੇਈਂ"
@@ -93,30 +113,30 @@ pub(super) fn request(words: &[&str]) -> Option<Verb> {
     let loan = match words {
         [word] => return imperative(word),
         [root, end] if ending(end) => return stem(root),
-        [word, "ਕਰ" | "ਕਰੋ" | "ਕਰੀਂ" | "kar" | "karo" | "کر" | "کرو"] => {
+        [word, "ਕਰ" | "कर" | "ਕਰੋ" | "करो" | "ਕਰੀਂ" | "kar" | "karo" | "کر" | "کرو"] => {
             word
         }
-        [word, "ਕਰ" | "kar" | "کر", end] if ending(end) => word,
+        [word, "ਕਰ" | "कर" | "kar" | "کر", end] if ending(end) => word,
         _ => return None,
     };
     match *loan {
-        "ਓਪਨ" | "open" | "اوپن" => Some(Verb::Open),
-        "ਰੀਡ" | "read" | "ریڈ" => Some(Verb::Read),
-        "ਸ਼ੋ" | "ਸ਼ੋ" | "show" | "شو" => Some(Verb::Show),
+        "ਓਪਨ" | "ओपन" | "open" | "اوپن" => Some(Verb::Open),
+        "ਰੀਡ" | "रीड" | "read" | "ریڈ" => Some(Verb::Read),
+        "ਸ਼ੋ" | "शो" | "ਸ਼ੋ" | "show" | "شو" => Some(Verb::Show),
         _ => None,
     }
 }
 
 pub(super) fn compound(words: &[&str]) -> bool {
     match words {
-        [root, "ਕੇ" | "ke" | "کے", tail @ ..] => match stem(root) {
+        [root, "ਕੇ" | "के" | "ke" | "کے", tail @ ..] => match stem(root) {
             Some(Verb::Read) if matches!(tail, ["ਸੁਣਾ" | "ਸੁਣਾਓ" | "suna" | "sunao" | "سناؤ"]) => {
                 true
             }
             Some(Verb::Read | Verb::Open) => request(tail) == Some(Verb::Show),
             _ => false,
         },
-        [show, root, "ਕੇ" | "ke" | "کے"] => {
+        [show, root, "ਕੇ" | "के" | "ke" | "کے"] => {
             imperative(show) == Some(Verb::Show) && stem(root) == Some(Verb::Open)
         }
         _ => false,

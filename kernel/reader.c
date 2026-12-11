@@ -6,6 +6,9 @@
 #include "../compiler/src/utf8.h"
 
 extern int32_t nirmal_export_decode(int32_t);
+extern int32_t nirmal_export_remember(int32_t);
+extern int32_t nirmal_export_recent(int32_t);
+extern int32_t nirmal_export_forget(int32_t);
 #ifdef HOST_READER
 extern long service(long,void *,unsigned);
 #else
@@ -15,7 +18,7 @@ static long service(long nr,void *addr,unsigned length) {
 }
 #endif
 
-enum { LIST=16, EXIT=17 };
+enum { LIST=16, EXIT=17, HISTORY=18, CLEAR=19 };
 _Static_assert(FILES_SLOTS==16, "reader.nirmal uses indices 00..15");
 struct entry {
     uint8_t path[FILES_PATH], length, directory;
@@ -89,14 +92,29 @@ static int read_file(unsigned ordinal) {
     for (unsigned i=0;i<e.length;++i) req.path[i]=e.path[i];
     long n=service(FILE_OP,&req,sizeof req);
     if (n<0 || n>FILES_TEXT) return 0;
+    nirmal_export_remember(ordinal);
     PRINT_LITERAL("T:");
     hex_line(req.text,n);
     return 1;
 }
 
+static void history(void) {
+    char reply[2+2*FILES_SLOTS+1]={'H',':'};
+    unsigned n=2;
+    for (int i=0;i<FILES_SLOTS;++i) {
+        int ordinal=nirmal_export_recent(i);
+        if (ordinal<0) break;
+        reply[n++]='0'+ordinal/10;
+        reply[n++]='0'+ordinal%10;
+    }
+    reply[n++]='\n';
+    service(PRINT,reply,n);
+}
+
 void shell_main(void) {
     uint8_t input[255];
-    PRINT_LITERAL("NIRMAL_READER_V1\n");
+    nirmal_export_forget(0);
+    PRINT_LITERAL("NIRMAL_READER_V2\n");
     for (;;) {
         long length=service(LINE,input,sizeof input);
         if (length>0 && length<=3) {
@@ -106,6 +124,15 @@ void shell_main(void) {
             if (cmd==EXIT) {
                 service(QUIT,0,0);
                 return;
+            }
+            if (cmd==HISTORY) {
+                history();
+                continue;
+            }
+            if (cmd==CLEAR) {
+                nirmal_export_forget(0);
+                PRINT_LITERAL("OK\n");
+                continue;
             }
             if (cmd==LIST && list()) continue;
             if (cmd>=0 && cmd<FILES_SLOTS && read_file(cmd)) continue;

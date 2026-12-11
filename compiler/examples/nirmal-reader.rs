@@ -12,7 +12,8 @@ use std::io::{self, IsTerminal, Write};
 const HELP: &str = r#"nirmal-reader [--disk IMAGE] [--opt O0|O2]
 ਫ਼ਾਈਲਾਂ ਦੀ ਸੂਚੀ ਲਈ ‘ਫ਼ਾਈਲਾਂ ਵਿਖਾਓ’ ਲਿਖੋ।
 ਫ਼ਾਈਲ ਪੜ੍ਹਨ ਲਈ ‘ਫਾਈਲ "ਨੋਟ" ਪੜ੍ਹੋ’ ਲਿਖੋ।
-‘ਪਿਛਲੀ ਵਾਲੀ ਵਿਖਾ’ ਲਈ ਪਹਿਲਾਂ ਤੁਹਾਡੀ ਹਾਂ ਪੁੱਛਾਂਗੀ।
+ਚੋਣ ਬਦਲਣ ਲਈ ‘ਨਹੀਂ, ਉਹ ਨਹੀਂ, ਪਹਿਲੀ ਵਾਲੀ’ ਲਿਖੋ। ਨਾਂ ਵੇਖ ਕੇ ‘ਹਾਂ’ ਜਾਂ ‘ਨਹੀਂ’ ਲਿਖੋ।
+‘ਪਹਿਲਾਂ ਕਿਹੜੀਆਂ ਫ਼ਾਈਲਾਂ ਪੜ੍ਹੀਆਂ ਸੀ?’ ਨਾਲ ਪਿਛਲੀਆਂ ੧੬ ਵਾਰੀਆਂ ਦੀ ਸੂਚੀ ਵੇਖੋ।
 ‘ਸੰਦਰਭ ਭੁੱਲ ਜਾਓ’ ਨਾਲ ਮੁੜ ਸ਼ੁਰੂ ਕਰੋ। ਬਾਹਰ ਜਾਣ ਲਈ /quit ਲਿਖੋ।"#;
 
 fn render(session: &ReadSession, reply: ReadReply) -> String {
@@ -41,6 +42,15 @@ fn render(session: &ReadSession, reply: ReadReply) -> String {
                 lines.join("\n")
             }
         }
+        History if session.history().is_empty() => "ਮੈਨੂੰ ਕੋਈ ਪੜ੍ਹੀ ਹੋਈ ਫ਼ਾਈਲ ਯਾਦ ਨਹੀਂ।".into(),
+        History => {
+            let mut names = vec!["ਪੜ੍ਹੀਆਂ ਫ਼ਾਈਲਾਂ (ਆਖ਼ਰੀ ਵਾਰ ਪੜ੍ਹੀ ਫ਼ਾਈਲ ਸਭ ਤੋਂ ਉੱਪਰ)".to_owned()];
+            for (n, &index) in session.history().iter().enumerate() {
+                names.push(format!("{}  \"{}\"", n + 1, session.entries()[index].0));
+            }
+            names.join("\n")
+        }
+        NoEarlier => "ਇਸ ਤੋਂ ਪਹਿਲਾਂ ਦੀ ਕੋਈ ਫ਼ਾਈਲ ਯਾਦ ਨਹੀਂ।".into(),
         Content { path, text } => {
             let data = text.replace('\\', "\\\\").replace('"', "\\\"");
             format!("\"{path}\" → \"{data}\"")
@@ -52,6 +62,18 @@ fn render(session: &ReadSession, reply: ReadReply) -> String {
         Unsupported => "ਗੱਲ ਸਾਫ਼ ਨਹੀਂ ਹੋਈ। ਫ਼ਾਈਲਾਂ ਵਿਖਾਉਣ ਜਾਂ ਪੜ੍ਹਨ ਲਈ ਕਹੋ।".into(),
         Reset => "ਪਿਛਲੀ ਗੱਲ ਭੁੱਲ ਗਈ ਹਾਂ।".into(),
     }
+}
+
+// The native guest maintains an independent sequence of successful reads.
+// Never display a reply based on a different order than the one it observed.
+fn verify_history(session: &ReadSession, native: &[usize]) -> io::Result<()> {
+    if session.history() != native {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "reader history mismatch",
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
@@ -94,12 +116,22 @@ fn main() -> io::Result<()> {
     let kernel = build.join(format!("console-reader-{}.elf", opt.unwrap_or("O2")));
     let mut vm = guest::Guest::boot(&kernel, &disk)?;
     let mut session = ReadSession::new(vm.list()?)?;
+    verify_history(&session, &vm.history()?)?;
     if io::stdin().is_terminal() {
         println!("{HELP}");
     }
     let mut out = io::stdout().lock();
     input::lines(io::stdin().lock(), |line| {
         let reply = session.turn(line, |i| vm.read(i))?;
+        if reply == ReadReply::Reset {
+            vm.reset()?;
+        }
+        if matches!(
+            reply,
+            ReadReply::Content { .. } | ReadReply::History | ReadReply::Reset
+        ) {
+            verify_history(&session, &vm.history()?)?;
+        }
         writeln!(out, "{}", render(&session, reply))?;
         out.flush()
     })?;
@@ -141,6 +173,21 @@ mod tests {
                 Unsupported
             ]
         );
+    }
+
+    #[test]
+    fn refuse_out_of_sync_guest_before_displaying_a_reply() {
+        let mut s = ReadSession::new(vec![("A".into(), false), ("B".into(), false)]).unwrap();
+        for line in ["\"A\" ਪੜ੍ਹੋ", "\"B\" ਪੜ੍ਹੋ", "\"B\" ਪੜ੍ਹੋ"] {
+            s.turn(line, |_| Ok("contents".into())).unwrap();
+        }
+        verify_history(&s, &[1, 0]).unwrap();
+        for wrong in [vec![], vec![0, 1], vec![1, 0, 1], vec![1, 1, 0]] {
+            assert!(verify_history(&s, &wrong).is_err());
+        }
+        s.turn("/reset", |_| panic!()).unwrap();
+        assert!(verify_history(&s, &[1, 0]).is_err());
+        verify_history(&s, &[]).unwrap();
     }
 
     #[test]

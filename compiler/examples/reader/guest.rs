@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Linux x86-64 transport for the K5 reader. Only L, Rnn and Q cross COM1.
+//! Linux x86-64 transport for the K5 reader. Only L, Rnn, H, Z and Q cross COM1.
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::fd::OwnedFd;
@@ -140,6 +140,24 @@ fn catalog(mut line: impl FnMut() -> io::Result<String>) -> io::Result<Vec<(Stri
     Ok(entries)
 }
 
+fn parse_history(line: &str) -> io::Result<Vec<usize>> {
+    let digits = line.strip_prefix("H:").ok_or_else(malformed)?;
+    let (pairs, tail) = digits.as_bytes().as_chunks::<2>();
+    if pairs.len() > SLOTS || !tail.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(malformed());
+    }
+    let mut indices = Vec::with_capacity(pairs.len());
+    for &[tens, ones] in pairs {
+        let index = usize::from(10 * (tens - b'0') + (ones - b'0'));
+        // Revisiting a file after another read is meaningful.
+        if index >= SLOTS || indices.last() == Some(&index) {
+            return Err(malformed());
+        }
+        indices.push(index);
+    }
+    Ok(indices)
+}
+
 // Each refill shares the request deadline, even if bytes arrive one at a
 // time. Cap a whole line at the largest legal response, including its LF.
 struct Serial(BufReader<UnixStream>);
@@ -241,7 +259,7 @@ impl Guest {
             return Err(malformed());
         }
         match session.serial.line(deadline)?.as_str() {
-            "NIRMAL_READER_V1" => Ok(session),
+            "NIRMAL_READER_V2" => Ok(session),
             "NIRMAL_VOLUME_REJECTED" => {
                 session.expect_exit(65, deadline)?;
                 Err(io::Error::new(
@@ -283,6 +301,19 @@ impl Guest {
         self.request(format!("R{index:02}\n").as_bytes(), |s, deadline| {
             let line = s.line(deadline)?;
             decode(line.strip_prefix("T:").ok_or_else(malformed)?, MAX_TEXT)
+        })
+    }
+
+    pub fn history(&mut self) -> io::Result<Vec<usize>> {
+        self.request(b"H\n", |s, deadline| parse_history(&s.line(deadline)?))
+    }
+
+    pub fn reset(&mut self) -> io::Result<()> {
+        self.request(b"Z\n", |s, deadline| {
+            if s.line(deadline)? != "OK" {
+                return Err(malformed());
+            }
+            Ok(())
         })
     }
 
@@ -374,6 +405,22 @@ mod tests {
         }
         assert!(listing(&format!("F00:{}\nEND", "61".repeat(MAX_PATH))).is_ok());
         assert!(listing(&format!("F00:{}\nEND", "61".repeat(MAX_PATH + 1))).is_err());
+    }
+
+    #[test]
+    fn history_preserves_order_and_revisits_within_the_limit() {
+        assert_eq!(parse_history("H:").unwrap(), vec![]);
+        assert_eq!(parse_history("H:020103").unwrap(), vec![2, 1, 3]);
+        assert_eq!(parse_history("H:150015").unwrap(), vec![15, 0, 15]);
+        let full = "H:00010203040506070809101112131415";
+        assert_eq!(parse_history(full).unwrap(), (0..16).collect::<Vec<_>>());
+        assert!(parse_history(&format!("{full}00")).is_err());
+        for bad in [
+            "", "ERR", "H", "h:01", "H:0", "H:011", "H:+1", "H:01 02", "H:01\r", "H:੧੨", "H:0a",
+            "H:16", "H:99", "H:0000", "H:010202",
+        ] {
+            assert!(parse_history(bad).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

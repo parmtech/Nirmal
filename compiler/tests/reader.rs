@@ -250,3 +250,259 @@ fn reject_inconsistent_catalogues_and_handle_full_sixteen() {
     assert_eq!(no_read(&mut s, "੧੬"), Confirm("16".into()));
     expect(&mut s, "yes", 15, "16", "OK");
 }
+
+fn visited(names: &[&str]) -> ReadSession {
+    let mut s = reader();
+    for &name in names {
+        let slot = s.entries().iter().position(|(p, _)| p == name).unwrap();
+        expect(&mut s, &format!("\"{name}\" ਪੜ੍ਹੋ"), slot, name, "contents");
+    }
+    s
+}
+
+#[test]
+fn repair_a_proposal_instead_of_replaying_the_original_read() {
+    let mut s = reader();
+    assert_eq!(no_read(&mut s, "ਫ਼ਾਈਲਾਂ ਵਿਖਾਓ"), Listed);
+    assert_eq!(no_read(&mut s, "ਦੂਜੀ ਵਾਲੀ"), Confirm("ਕੰਮ/ਚਿੱਠੀ".into()));
+    assert_eq!(
+        no_read(&mut s, "ਨਹੀਂ, ਉਹ ਨਹੀਂ, ਪਹਿਲੀ ਵਾਲੀ"),
+        Confirm("A  B".into())
+    );
+    assert!(s.history().is_empty());
+    expect(&mut s, "ਹਾਂ ਜੀ", 0, "A  B", "contents");
+    assert_eq!(no_read(&mut s, "ਹਾਂ ਜੀ"), Unsupported);
+    assert_eq!(s.history(), [0]);
+    assert_eq!(no_read(&mut s, "ਦੂਜੀ ਵਾਲੀ ਖੋਲ੍ਹ ਦੇ"), Confirm("ਕੰਮ/ਚਿੱਠੀ".into()));
+    assert_eq!(no_read(&mut s, "ਦੂਜੀ ਨਹੀਂ, ਤੀਜੀ ਵਾਲੀ"), Confirm("ਨੋਟ".into()));
+    assert_eq!(no_read(&mut s, "ਨਹੀਂ \"A  B\""), Confirm("A  B".into()));
+    assert_eq!(no_read(&mut s, "ਨਹੀਂ"), Cancelled);
+    assert_eq!(no_read(&mut s, "ਹਾਂ"), Unsupported);
+    assert_eq!(s.history(), [0]);
+}
+
+#[test]
+fn history_choice_uses_its_own_numbering_and_expires() {
+    let mut s = visited(&["ਕੰਮ/ਚਿੱਠੀ", "A  B", "ਨੋਟ"]);
+    assert_eq!(s.history(), [3, 0, 2]);
+    assert_eq!(no_read(&mut s, "ਪਹਿਲਾਂ ਕਿਹੜੀਆਂ ਫ਼ਾਈਲਾਂ ਪੜ੍ਹੀਆਂ ਸੀ?"), History);
+    assert_eq!(no_read(&mut s, "ਦੂਜੀ ਵਾਲੀ"), Confirm("A  B".into()));
+    assert_eq!(no_read(&mut s, "ਨਾ ਜੀ, ਪਹਿਲੀ ਵਾਲੀ"), Confirm("ਨੋਟ".into()));
+    assert_eq!(no_read(&mut s, "ਫਾਈਲਾਂ ਵਿਖਾਓ"), Listed);
+    assert_eq!(no_read(&mut s, "੨"), Confirm("ਕੰਮ/ਚਿੱਠੀ".into()));
+    assert_eq!(no_read(&mut s, "history vikha"), History);
+    assert_eq!(no_read(&mut s, "ਆਖ਼ਰੀ ਵਾਲੀ"), Confirm("ਕੰਮ/ਚਿੱਠੀ".into()));
+    assert_eq!(no_read(&mut s, "ਠੀਕ ਹੈ, ਪਰ ਰੁਕੋ"), Unsupported);
+    assert_eq!(no_read(&mut s, "੨"), Unsupported);
+    assert_eq!(no_read(&mut s, "ਹਾਂ"), Unsupported);
+    assert_eq!(s.history(), [3, 0, 2]);
+}
+
+#[test]
+fn follow_a_particular_visit_back_through_repeated_paths() {
+    let mut s = visited(&["ਨੋਟ", "A  B", "ਕੰਮ/ਚਿੱਠੀ", "A  B", "A  B"]);
+    assert_eq!(s.history(), [0, 2, 0, 3]);
+    assert_eq!(
+        no_read(&mut s, "ਜਿਹੜੀ ਹੁਣੇ ਪੜ੍ਹੀ ਸੀ, ਉਹ ਫੇਰ ਵਿਖਾ"),
+        Confirm("A  B".into())
+    );
+    assert_eq!(
+        no_read(&mut s, "ਓਹਦੇ ਤੋਂ ਪਹਿਲਾਂ ਵਾਲੀ"),
+        Confirm("ਕੰਮ/ਚਿੱਠੀ".into())
+    );
+    assert_eq!(
+        no_read(&mut s, "ਨਹੀਂ, ਉਸ ਤੋਂ ਵੀ ਪਹਿਲਾਂ ਵਾਲੀ"),
+        Confirm("A  B".into())
+    );
+    assert_eq!(
+        no_read(&mut s, "ohde ton vi pehlan wali"),
+        Confirm("ਨੋਟ".into())
+    );
+    assert_eq!(no_read(&mut s, "ਉਸ ਤੋਂ ਵੀ ਪਹਿਲਾਂ ਵਾਲੀ"), NoEarlier);
+    assert_eq!(no_read(&mut s, "ਹਾਂ"), Unsupported);
+    assert_eq!(s.history(), [0, 2, 0, 3]);
+    assert_eq!(
+        no_read(&mut s, "ਪਿਛਲੀ ਤੋਂ ਪਿਛਲੀ ਵਾਲੀ ਵਿਖਾ"),
+        Confirm("A  B".into())
+    );
+    assert_eq!(
+        no_read(&mut s, "ਉਸ ਤੋਂ ਪਹਿਲਾਂ ਵਾਲੀ ਖੋਲ੍ਹ ਦੇ"),
+        Confirm("ਨੋਟ".into())
+    );
+    expect(&mut s, "ਹਾਂ", 3, "ਨੋਟ", "contents");
+    assert_eq!(s.history(), [3, 0, 2, 0, 3]);
+}
+
+#[test]
+fn an_ordinal_on_its_own_has_no_temporal_meaning() {
+    let mut s = visited(&["ਨੋਟ", "A  B", "ਕੰਮ/ਚਿੱਠੀ"]);
+    assert_eq!(no_read(&mut s, "ਪਹਿਲੀ ਵਾਲੀ ਵਿਖਾ"), Confirm("A  B".into()));
+    assert_eq!(no_read(&mut s, "ਓਹਦੇ ਤੋਂ ਪਹਿਲਾਂ ਵਾਲੀ"), Which);
+    assert_eq!(no_read(&mut s, "ਹਾਂ"), Unsupported);
+    assert_eq!(
+        no_read(&mut s, "ਦੋ ਫ਼ਾਈਲਾਂ ਪਹਿਲਾਂ ਵਾਲੀ ਖੋਲ੍ਹ ਦੇ"),
+        Confirm("ਨੋਟ".into())
+    );
+    assert_eq!(no_read(&mut s, "ਸਭ ਭੁੱਲ ਜਾ"), Reset);
+    assert_eq!(no_read(&mut s, "ਹਾਂ"), Unsupported);
+    assert_eq!(no_read(&mut s, "ਫੇਰ ਵਿਖਾ"), NoEarlier);
+    assert_eq!(
+        no_read(&mut s, "ਪਹਿਲਾਂ ਮੈਂ ਕਿਹੜੀਆਂ ਕਿਹੜੀਆਂ ਫ਼ਾਈਲਾਂ ਪੜ੍ਹੀਆਂ ਸੀ?"),
+        History
+    );
+    assert_eq!(no_read(&mut s, "ਦੂਜੀ ਵਾਲੀ"), Unsupported);
+    assert!(s.history().is_empty());
+}
+
+#[test]
+fn recall_and_repairs_across_scripts() {
+    let mut s = visited(&["ਨੋਟ", "ਕੰਮ/ਚਿੱਠੀ", "A  B"]);
+    for line in [
+        "پچھلی توں پچھلی والی وکھا",
+        "pichli ton pichli wali dikha",
+        "पिछली तों पिछली वाली विखा",
+        "ਪਿਛਲੀ ਤੋਂ pichli ਵਾਲੀ ਦਿਖਾ",
+    ] {
+        assert_eq!(no_read(&mut s, line), Confirm("ਨੋਟ".into()), "{line}");
+    }
+    for line in ["फेर विखा", "ਫਿਰ ਵਿਖਾ ਜੀ", "ik vaar fer vikha", "دوبارہ وکھا"]
+    {
+        assert_eq!(no_read(&mut s, line), Confirm("A  B".into()), "{line}");
+    }
+    assert_eq!(no_read(&mut s, "मैनूं सारियां फाइलां विखा दे"), Listed);
+    assert_eq!(no_read(&mut s, "२"), Confirm("ਕੰਮ/ਚਿੱਠੀ".into()));
+    assert_eq!(no_read(&mut s, "नहीं, पहली वाली"), Confirm("A  B".into()));
+    expect(&mut s, "हाँ जी", 0, "A  B", "contents");
+    expect(&mut s, "फाइल \"ਨੋਟ\" पढ़ो", 3, "ਨੋਟ", "contents");
+    for line in [
+        "میں کیہڑیاں فائلاں پڑھیاں سی؟",
+        "मैं केहड़ियां फाइलां पढ़ियां सी?",
+        "main kehriyan files parhiyan si?",
+        "ਮੈਂ ਕਿਹੜੀਆਂ ਫ਼ਾਈਲਾਂ ਪੜ੍ਹੀਆਂ ਸੀ?",
+    ] {
+        assert_eq!(no_read(&mut s, line), History, "{line}");
+    }
+    assert_eq!(no_read(&mut s, "۳"), Confirm("ਕੰਮ/ਚਿੱਠੀ".into()));
+    assert_eq!(no_read(&mut s, "نہیں، پہلی والی"), Confirm("ਨੋਟ".into()));
+    expect(&mut s, "ہاں", 3, "ਨੋਟ", "contents");
+}
+
+#[test]
+fn no_history_leaks_across_sessions_and_no_fallback_for_missing_visits() {
+    let mut a = visited(&["ਨੋਟ", "A  B"]);
+    let mut b = reader();
+    assert_eq!(no_read(&mut a, "ਪਿਛਲੀ ਵਾਲੀ ਵਿਖਾ"), Confirm("ਨੋਟ".into()));
+    assert_eq!(no_read(&mut b, "ਹਾਂ"), Unsupported);
+    assert_eq!(no_read(&mut b, "ਫੇਰ ਵਿਖਾ"), NoEarlier);
+    assert_eq!(no_read(&mut b, "ਹਿਸਟਰੀ ਵਿਖਾਓ"), History);
+    assert!(b.history().is_empty());
+    assert_eq!(no_read(&mut a, "ਉਸ ਤੋਂ ਵੀ ਪਹਿਲਾਂ ਵਾਲੀ"), NoEarlier);
+    assert_eq!(no_read(&mut a, "ਹਾਂ"), Unsupported);
+    assert_eq!(a.history(), [0, 3]);
+}
+
+#[test]
+fn malformed_correction_never_approves_an_old_candidate() {
+    let mut s = visited(&["ਨੋਟ", "ਕੰਮ/ਚਿੱਠੀ", "A  B"]);
+    for line in [
+        "ਨਹੀਂ, ਦੂਜੀ ਵਾਲੀ ਤੇ ਤੀਜੀ ਵਾਲੀ",
+        "ਨਹੀਂ, ਉਹ ਨਹੀਂ, ਪਹਿਲੀ ਵਾਲੀ ਹਾਂ",
+        "ਨਹੀਂ, ਉਹ ਨਹੀਂ, ਪਹਿਲੀ ਵਾਲੀ ਮਿਟਾਓ",
+        "ਨਹੀਂ, ਉਹ ਨਹੀਂ, ਪਹਿਲੀ ਵਾਲੀ?",
+        "ਹਾਂ ਜੀ, ਪਹਿਲੀ ਵਾਲੀ",
+        "ਨਹੀਂ ਫੇਰ ਵਿਖਾ",
+        "ਨਹੀਂ ਉਸ ਤੋਂ ਪਹਿਲਾਂ ਵਾਲੀ ਖੋਲ੍ਹ ਦੇ",
+        "ਪਿਛਲੀ ਤੋਂ ਪਿਛਲੀ ਵਾਲੀ ਨਾ ਖੋਲ੍ਹੀਂ",
+        "ਫੇਰ ਵਿਖਾ ਅਤੇ ਮਿਟਾ ਦੇ",
+        "ਪਿਛਲੀ ਤੋਂ ਪਿਛਲੀ ਵਾਲੀ ਖੋਲ੍ਹ ਦੇ?",
+        "ਫੇਰ ਖੋਲ੍ਹਣਾ ਹੈ",
+        "ਉਹ ਕਹਿੰਦਾ ਹਿਸਟਰੀ ਵਿਖਾ",
+        "H",
+        "Z",
+        "੨੩",
+        "ਪਹਿਲਾਂ ਕਿਹੜੀਆਂ ਫ਼ਾਈਲਾਂ ਪੜ੍ਹੀਆਂ ਸੀ? ਫੇਰ ਖੋਲ੍ਹ ਦੇ",
+        "ਨਹੀਂ, 1੨",
+        "ਨਹੀਂ, \"A  B\" ਤੇ \"ਨੋਟ\"",
+    ] {
+        assert_eq!(no_read(&mut s, "ਫੇਰ ਵਿਖਾ"), Confirm("A  B".into()));
+        assert_eq!(no_read(&mut s, line), Unsupported, "{line}");
+        assert_eq!(no_read(&mut s, "ਹਾਂ"), Unsupported, "{line}");
+    }
+    assert_eq!(s.history(), [0, 2, 3]);
+}
+
+#[test]
+fn last_sixteen_visits_match_a_chronological_reference() {
+    let mut s = reader();
+    let mut visits = Vec::new();
+    let mut state = 7u32;
+    for _ in 0..4096 {
+        state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+        let i = [0, 2, 3][((state >> 16) % 3) as usize];
+        let name = s.entries()[i].0.clone();
+        expect(&mut s, &format!("\"{name}\" ਖੋਲ੍ਹੋ"), i, &name, "contents");
+        if visits.last() != Some(&i) {
+            visits.push(i);
+        }
+        assert!(s
+            .history()
+            .iter()
+            .copied()
+            .eq(visits.iter().copied().rev().take(16)));
+    }
+    assert_eq!(no_read(&mut s, "ਹਿਸਟਰੀ ਵਿਖਾ"), History);
+    assert_eq!(
+        no_read(&mut s, "ਸੋਲ੍ਹਵੀਂ"),
+        Confirm(s.entries()[visits[visits.len() - 16]].0.clone())
+    );
+    assert_eq!(no_read(&mut s, "ਉਸ ਤੋਂ ਵੀ ਪਹਿਲਾਂ ਵਾਲੀ"), NoEarlier);
+    assert_eq!(no_read(&mut s, "ਹਾਂ"), Unsupported);
+}
+
+#[test]
+fn a_correction_cannot_reselect_a_rejected_file_by_its_other_visit() {
+    let mut s = visited(&["ਨੋਟ", "A  B", "ਨੋਟ"]);
+    for phrase in [
+        "ਨਹੀਂ, ਉਹ ਨਹੀਂ, ਪਹਿਲੀ ਵਾਲੀ",
+        "ਪਹਿਲੀ ਨਹੀਂ, ਤੀਜੀ ਵਾਲੀ",
+        "ਨਹੀਂ, ਆਖ਼ਰੀ ਵਾਲੀ",
+        "ਨਹੀਂ \"ਨੋਟ\"",
+    ] {
+        assert_eq!(no_read(&mut s, "ਮੈਂ ਪਹਿਲਾਂ ਕਿਹੜੀਆਂ ਫ਼ਾਈਲਾਂ ਪੜ੍ਹੀਆਂ ਸੀ?"), History);
+        assert_eq!(no_read(&mut s, "੧"), Confirm("ਨੋਟ".into()));
+        assert_eq!(no_read(&mut s, phrase), Unsupported);
+        assert_eq!(no_read(&mut s, "ਹਾਂ"), Unsupported);
+    }
+    assert_eq!(no_read(&mut s, "ਆਪਾਂ ਹੁਣੇ ਕਿਹੜੀਆਂ ਫ਼ਾਇਲਾਂ ਖੋਲ੍ਹੀਆਂ ਨੇ?"), History);
+    assert_eq!(no_read(&mut s, "\"ਨੋਟ\""), Confirm("ਨੋਟ".into()));
+    assert_eq!(no_read(&mut s, "ਉਸਤੋਂ ਪਹਿਲਾਂ ਵਾਲੀ"), Which);
+    assert_eq!(no_read(&mut s, "ਹਾਂ"), Unsupported);
+}
+
+#[test]
+fn everyday_repeat_phrases_refer_to_the_last_successful_read() {
+    let mut s = visited(&["ਨੋਟ", "A  B"]);
+    for phrase in [
+        "ਓਹੀ ਫੇਰ ਵਿਖਾ",
+        "ਉਹੀ ਦੁਬਾਰਾ ਵਿਖਾਓ",
+        "ਇੱਕ ਵਾਰੀ ਹੋਰ ਵਿਖਾ",
+        "ਫੇਰ ਪੜ੍ਹ ਕੇ ਵਿਖਾ",
+    ] {
+        assert_eq!(no_read(&mut s, phrase), Confirm("A  B".into()));
+        assert_eq!(no_read(&mut s, "ਨਹੀਂ, ਪਿਛਲੀ ਵਾਲੀ"), Confirm("ਨੋਟ".into()));
+    }
+    assert_eq!(no_read(&mut s, "ਪਿਛਲੀ ਵਾਲੀ"), NoEarlier);
+}
+
+#[test]
+fn this_during_confirmation_points_to_the_proposed_file_without_accepting() {
+    let mut s = visited(&["ਨੋਟ", "A  B"]);
+    assert_eq!(no_read(&mut s, "ਦੂਜੀ ਵਾਲੀ ਖੋਲ੍ਹ ਦੇ"), Confirm("ਕੰਮ/ਚਿੱਠੀ".into()));
+    assert_eq!(no_read(&mut s, "ਇਹਦੇ ਅੰਦਰ ਕੀ ਆ?"), Confirm("ਕੰਮ/ਚਿੱਠੀ".into()));
+    assert_eq!(no_read(&mut s, "ਇਹਨੂੰ ਪੜ੍ਹ ਕੇ ਵਿਖਾ"), Confirm("ਕੰਮ/ਚਿੱਠੀ".into()));
+    assert_eq!(s.history(), [0, 3]);
+    assert_eq!(no_read(&mut s, "ਨਹੀਂ"), Cancelled);
+    assert_eq!(no_read(&mut s, "ਇਹਨੂੰ ਪੜ੍ਹ ਕੇ ਵਿਖਾ"), Confirm("A  B".into()));
+    assert_eq!(no_read(&mut s, "ਨਹੀਂ ਉਸ ਤੋਂ ਪਹਿਲਾਂ ਵਾਲੀ ਖੋਲ੍ਹ ਦੇ"), Unsupported);
+    assert_eq!(no_read(&mut s, "ਹਾਂ"), Unsupported);
+}

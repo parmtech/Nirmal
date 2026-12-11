@@ -131,6 +131,9 @@ jobs:
                       msg = data[-1800:].replace("%", "%25").replace("\n", "%0A").replace("\r", "%0D")
                       print(f"::error title={p.name}::{msg}")
               if os.environ["STATUS"] == "success":
+                  for opt in ("O0", "O2"):
+                      reader = pathlib.Path(f"kernel/build/reader-{opt}.log").read_text().strip()
+                      print(f"::notice title=Punjabi reader {opt}::{reader}")
                   console = pathlib.Path("kernel/build/shell-recover-O2.serial")
                   lines = console.read_text(encoding="utf-8").splitlines()
                   print(f"::notice title=K5 shell recovery::{lines[2]} | {lines[3]} | {lines[-1]}")
@@ -148,6 +151,7 @@ jobs:
             results/
             kernel/build/
             kernel/greet.nirmal
+            kernel/reader.nirmal
             kernel/terminal.py
             docs/PUNJABI-DIALOGUE.md
             docs/PUNJABI-READER.md

@@ -8,6 +8,9 @@
 
 extern void shell_main(void);
 extern int32_t nirmal_export_decode(int32_t);
+extern int32_t nirmal_export_remember(int32_t);
+extern int32_t nirmal_export_recent(int32_t);
+extern int32_t nirmal_export_forget(int32_t);
 
 struct step {
     const char *command, *expected;
@@ -21,7 +24,7 @@ static uint8_t before[FILES_SIZE],after[FILES_SIZE];
 static int fault;
 
 static void check(void) {
-    const char *want=line ? script[line-1].expected : "NIRMAL_READER_V1\n";
+    const char *want=line ? script[line-1].expected : "NIRMAL_READER_V2\n";
     assert(used==strlen(want) && !memcmp(reply,want,used));
     assert(calls==(line ? script[line-1].calls : 0));
     files_save(after);
@@ -86,6 +89,9 @@ static void run(const struct step *s,unsigned total) {
 }
 #define RUN(a) run(a,sizeof(a)/sizeof(*(a)))
 #define BAD(x) {x,"ERR\n",0}
+#define HISTORY(x) {"H","H:" x "\n",0}
+#define RESET {"Z","OK\n",0}
+#define EMPTY_FILE(x) {"R" x,"T:\n",2}
 #define QUIT_STEP {"Q","",0}
 #define PATH "ਚਾਹ/ਮੇਰੀ ਆ"
 #define NAME "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -96,11 +102,35 @@ static void put(unsigned pid,unsigned op,const char *name,const char *text) {
                         (const uint8_t *)text,strlen(text),0,NULL));
 }
 
+// Compare the compiled ring with a shifting array over many complete laps.
+static void check_history(void) {
+    int expected[FILES_SLOTS];
+    for (int i=0;i<FILES_SLOTS;++i) expected[i]=-1;
+    assert(!nirmal_export_forget(0));
+    uint32_t seed=1;
+    for (unsigned step=0;step<4096;++step) {
+        seed=1664525u*seed+1013904223u;
+        int ordinal=seed>>28;
+        int push=expected[0]!=ordinal;
+        assert(nirmal_export_remember(ordinal)==push);
+        if (push) {
+            for (int i=FILES_SLOTS-1;i>0;--i) expected[i]=expected[i-1];
+            expected[0]=ordinal;
+        }
+        assert(nirmal_export_forget(1)==-1);
+        assert(nirmal_export_remember(-1)==-1 && nirmal_export_remember(16)==-1);
+        assert(nirmal_export_recent(-1)==-1 && nirmal_export_recent(16)==-1);
+        for (int i=0;i<FILES_SLOTS;++i) assert(nirmal_export_recent(i)==expected[i]);
+    }
+}
+
 int main(void) {
+    check_history();
     // Every possible pair of bytes following R, including embedded zeros,
     // and all one-byte commands. Only ASCII decimal digits are accepted.
     for (int a=0;a<256;++a) {
-        assert(nirmal_export_decode(256+a)==(a=='L' ? 16 : a=='Q' ? 17 : -1));
+        int command=a=='L' ? 16 : a=='Q' ? 17 : a=='H' ? 18 : a=='Z' ? 19 : -1;
+        assert(nirmal_export_decode(256+a)==command);
         for (int b=0;b<256;++b) {
             int want=-1;
             if (a=='0' && b>='0' && b<='9') want=b-'0';
@@ -113,7 +143,8 @@ int main(void) {
         BAD("L00"), BAD("R"), BAD("R0"), BAD("R16"), BAD("R99"), BAD("R000"),
         BAD("R-1"), BAD("R:0"), BAD("R1/"), BAD("R੦੦"), BAD("R0\b"),
         BAD("rm"), BAD("info"), BAD("new \"a\""), BAD(NAME NAME NAME NAME),
-        {"L","END\n",1}, {"R00","ERR\n",1}, QUIT_STEP
+        BAD("HH"), BAD("H00"), BAD("h"), BAD("z"), BAD(" Z"), BAD("Z00"),
+        {"L","END\n",1}, {"R00","ERR\n",1}, HISTORY(""), RESET, HISTORY(""), QUIT_STEP
     };
     RUN(invalid);
     put(2,FILES_CREATE,"hidden","");
@@ -126,11 +157,14 @@ int main(void) {
         {"L","D00:e0a89ae0a8bee0a8b9\n"
              "F01:e0a89ae0a8bee0a8b92fe0a8aee0a987e0a8b0e0a98020e0a886\n"
              "F02:656d707479\nEND\n",4},
-        {"R00","ERR\n",1}, {"R02","T:\n",2}, {"R03","ERR\n",1}, QUIT_STEP
+        {"R00","ERR\n",1}, HISTORY("01"), EMPTY_FILE("02"), {"R03","ERR\n",1},
+        BAD("Z "), HISTORY("0201"), EMPTY_FILE("02"), HISTORY("0201"), QUIT_STEP
     };
     RUN(visible);
-    static const struct step bad_list[]={{"L","ERR\n",2},{"R01","ERR\n",1},QUIT_STEP};
-    static const struct step bad_read[]={{"R01","ERR\n",2},QUIT_STEP};
+    static const struct step bad_list[]={
+        HISTORY(""), EMPTY_FILE("02"), {"L","ERR\n",2}, {"R01","ERR\n",1}, HISTORY("02"), QUIT_STEP
+    };
+    static const struct step bad_read[]={{"R01","ERR\n",2},HISTORY(""),QUIT_STEP};
     for (fault=1;fault<=8;++fault) RUN(bad_list);
     for (fault=9;fault<=10;++fault) RUN(bad_read);
     fault=0;
@@ -147,9 +181,18 @@ int main(void) {
         {"L","F00:61\nF01:62\nF02:63\nF03:64\nF04:65\nF05:66\nF06:67\nF07:68\n"
              "F08:69\nF09:6a\nF10:6b\nF11:6c\nF12:6d\nF13:6e\nF14:6f\n"
              "F15:" HEX HEX "\nEND\n",16},
-        {"R15","T:" HEX HEX HEX HEX "\n",2}, QUIT_STEP
+        HISTORY(""), EMPTY_FILE("03"), EMPTY_FILE("01"), EMPTY_FILE("02"),
+        HISTORY("020103"), HISTORY("020103"), EMPTY_FILE("01"), HISTORY("01020103"),
+        RESET, HISTORY(""), EMPTY_FILE("00"), EMPTY_FILE("00"), HISTORY("00"),
+        EMPTY_FILE("01"), EMPTY_FILE("02"), EMPTY_FILE("03"), EMPTY_FILE("04"),
+        EMPTY_FILE("05"), EMPTY_FILE("06"), EMPTY_FILE("07"), EMPTY_FILE("08"),
+        EMPTY_FILE("09"), EMPTY_FILE("10"), EMPTY_FILE("11"), EMPTY_FILE("12"),
+        EMPTY_FILE("13"), EMPTY_FILE("14"), {"R15","T:" HEX HEX HEX HEX "\n",2},
+        HISTORY("15141312111009080706050403020100"), EMPTY_FILE("03"),
+        HISTORY("03151413121110090807060504030201"), RESET, HISTORY(""),
+        EMPTY_FILE("03"), HISTORY("03"), QUIT_STEP
     };
     RUN(full);
-    puts("reader PASS (decoder, visible ordinals, UTF-8 hex, malformed replies, limits, unchanged store)");
+    puts("reader PASS (decoder, visible ordinals, UTF-8 hex, malformed replies, history, limits, unchanged store)");
     return 0;
 }

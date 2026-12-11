@@ -13,15 +13,18 @@ fn single_line(input: &str) -> bool {
 
 fn polite<'a>(words: &'a [&'a str]) -> &'a [&'a str] {
     match words {
-        ["ਜ਼ਰਾ" | "ਜ਼ਰਾ" | "ਜਰਾ" | "ਰਤਾ" | "zara" | "ذرا" | "please" | "ਪਲੀਜ਼", rest @ ..]
-        | ["ਕਿਰਪਾ", "ਕਰਕੇ", rest @ ..] => rest,
+        ["ਜ਼ਰਾ" | "ਜ਼ਰਾ" | "ਜਰਾ" | "ਰਤਾ" | "zara" | "ذرا" | "please" | "ਪਲੀਜ਼" | "ज़रा" | "जरा"
+        | "प्लीज़", rest @ ..]
+        | ["ਕਿਰਪਾ" | "किरपा", "ਕਰਕੇ" | "करके", rest @ ..] => {
+            rest
+        }
         _ => words,
     }
 }
 
 fn closing<'a>(words: &'a [&'a str]) -> &'a [&'a str] {
     match words {
-        [rest @ .., "ਜੀ" | "ji" | "جی" | "please"] => rest,
+        [rest @ .., "ਜੀ" | "जी" | "ji" | "جی" | "please"] => rest,
         _ => words,
     }
 }
@@ -33,13 +36,21 @@ pub(super) fn list_request(input: &str) -> bool {
     let text = input.to_ascii_lowercase();
     let words: Vec<_> = text.split_whitespace().collect();
     let words = match polite(closing(&words)) {
-        ["ਮੈਨੂੰ" | "ਮੈਨੂ" | "mainu" | "menu" | "مینوں", rest @ ..] => rest,
+        ["ਮੈਨੂੰ" | "मैनूं" | "मेनूं" | "मैनू" | "ਮੈਨੂ" | "mainu" | "menu" | "مینوں", rest @ ..] => {
+            rest
+        }
         rest => rest,
     };
     let words = match words {
-        ["ਸਾਰੀਆਂ" | "ਸਾਰੀਆ" | "saariyan" | "sariyan" | "saarian" | "ساریاں" | "all", rest @ ..] => {
-            rest
-        }
+        ["ਸਾਰੀਆਂ"
+        | "सारियां"
+        | "सारियाँ"
+        | "ਸਾਰੀਆ"
+        | "saariyan"
+        | "sariyan"
+        | "saarian"
+        | "ساریاں"
+        | "all", rest @ ..] => rest,
         rest => rest,
     };
     matches!(words, [noun, tail @ ..] if lexicon::plural(noun) && request(polite(tail)) == Some(Verb::Show))
@@ -47,7 +58,7 @@ pub(super) fn list_request(input: &str) -> bool {
 
 fn postposition<'a>(words: &'a [&'a str]) -> &'a [&'a str] {
     match words {
-        ["ਨੂੰ" | "nu" | "نوں", rest @ ..] => rest,
+        ["ਨੂੰ" | "नूं" | "नू" | "nu" | "نوں", rest @ ..] => rest,
         _ => words,
     }
 }
@@ -56,7 +67,16 @@ fn inside(words: &[&str]) -> bool {
     matches!(
         words,
         [
-            "ਅੰਦਰ" | "ਵਿੱਚ" | "ਵਿਚ" | "ਚ" | "andar" | "vich" | "اندر" | "وچ",
+            "ਅੰਦਰ"
+                | "अंदर"
+                | "विच"
+                | "ਵਿੱਚ"
+                | "ਵਿਚ"
+                | "ਚ"
+                | "andar"
+                | "vich"
+                | "اندر"
+                | "وچ",
             ..
         ]
     )
@@ -64,37 +84,42 @@ fn inside(words: &[&str]) -> bool {
 
 fn subject<'a>(words: &'a [&'a str]) -> (FileRef, &'a [&'a str]) {
     let (reference, rest) = match words {
-        ["ਇਹਦੇ" | "ਏਹਦੇ" | "ਇਸਦੇ" | "ehde" | "ihde" | "ایہدے", rest @ ..] if inside(rest) => {
+        ["ਇਹਦੇ" | "एहदे" | "इहदे" | "ਏਹਦੇ" | "ਇਸਦੇ" | "ehde" | "ihde" | "ایہدے", rest @ ..]
+            if inside(rest) =>
+        {
             return (FileRef::Current, rest)
         }
-        ["ਉਹਦੇ" | "ਓਹਦੇ" | "ਉਸਦੇ" | "ohde" | "uhde" | "اوہدے", rest @ ..] if inside(rest) => {
+        ["ਉਹਦੇ" | "ओहदे" | "उहदे" | "ਓਹਦੇ" | "ਉਸਦੇ" | "ohde" | "uhde" | "اوہدے", rest @ ..]
+            if inside(rest) =>
+        {
             return (FileRef::Unspecified, rest)
         }
-        ["ਪਿਛਲੀ" | "ਪਿੱਛਲੀ" | "pichli" | "pichhli" | "previous" | "پچھلی", "ਵਾਲੀ" | "wali" | "والی", rest @ ..] => {
+        ["ਪਿਛਲੀ" | "पिछली" | "पिछ्ली" | "ਪਿੱਛਲੀ" | "pichli" | "pichhli" | "previous" | "پچھلی", "ਵਾਲੀ" | "वाली" | "wali" | "والی", rest @ ..] => {
             (FileRef::Previous, rest)
         }
-        ["ਪਿਛਲੀ" | "ਪਿੱਛਲੀ" | "pichli" | "pichhli" | "previous" | "پچھلی", f, rest @ ..]
+        ["ਪਿਛਲੀ" | "पिछली" | "पिछ्ली" | "ਪਿੱਛਲੀ" | "pichli" | "pichhli" | "previous" | "پچھلی", f, rest @ ..]
             if file(f) =>
         {
             return (FileRef::Previous, postposition(rest))
         }
-        ["ਇਹਨੂੰ" | "ਇਸਨੂੰ" | "ਏਹਨੂੰ" | "ਐਹਨੂੰ" | "ਐਨੂੰ" | "ehnu" | "ehnuu" | "ihnu" | "isnu" | "ایہنوں", rest @ ..] => {
-            return (FileRef::Current, rest)
-        }
-        ["ਉਹਨੂੰ" | "ਓਹਨੂੰ" | "ਉਸਨੂੰ" | "ohnu" | "usnu" | "اوہنوں", rest @ ..] => {
+        ["ਇਹਨੂੰ" | "एहनूं" | "एहनू" | "इहनूं" | "ਇਸਨੂੰ" | "ਏਹਨੂੰ" | "ਐਹਨੂੰ" | "ਐਨੂੰ" | "ehnu" | "ehnuu"
+        | "ihnu" | "isnu" | "ایہنوں", rest @ ..] => return (FileRef::Current, rest),
+        ["ਉਹਨੂੰ" | "ओहनूं" | "ओहनू" | "ਓਹਨੂੰ" | "ਉਸਨੂੰ" | "ohnu" | "usnu" | "اوہنوں", rest @ ..] => {
             return (FileRef::Unspecified, rest)
         }
-        ["ਇਹ" | "ਏਹ" | "ਇਸ" | "eh" | "is" | "ایہ" | "ایس", rest @ ..] => {
+        ["ਇਹ" | "एह" | "इह" | "ਏਹ" | "ਇਸ" | "eh" | "is" | "ایہ" | "ایس", rest @ ..] => {
             (FileRef::Current, rest)
         }
-        ["ਓਹ" | "ਉਹ" | "ਉਸ" | "oh" | "اوہ", rest @ ..] => {
+        ["ਓਹ" | "ओह" | "उह" | "ਉਹ" | "ਉਸ" | "oh" | "اوہ", rest @ ..] => {
             (FileRef::Unspecified, rest)
         }
         [f, rest @ ..] if file(f) => return (FileRef::Unspecified, postposition(rest)),
         _ => return (FileRef::Unspecified, words),
     };
     let rest = match rest {
-        ["ਵਾਲੀ" | "wali" | "والی", tail @ ..] if reference != FileRef::Previous => tail,
+        ["ਵਾਲੀ" | "वाली" | "wali" | "والی", tail @ ..] if reference != FileRef::Previous => {
+            tail
+        }
         _ => rest,
     };
     let rest = match rest {
@@ -113,22 +138,26 @@ enum Action {
 
 fn contents(words: &[&str]) -> bool {
     let words = match words {
-        ["ਦੇ" | "de" | "دے", rest @ ..] => rest,
+        ["ਦੇ" | "दे" | "de" | "دے", rest @ ..] => rest,
         _ => words,
     };
     if !inside(words) {
         return false;
     }
     let rest = match words {
-        [_, "ਕੀ" | "ki" | "کی", rest @ ..] => rest,
+        [_, "ਕੀ" | "की" | "ki" | "کی", rest @ ..] => rest,
         _ => return false,
     };
     let rest = match rest {
-        ["ਲਿਖਿਆ" | "likhia" | "likheya" | "لکھیا", rest @ ..] => rest,
+        ["ਲਿਖਿਆ" | "लिखिया" | "लिख्या" | "likhia" | "likheya" | "لکھیا", rest @ ..] => {
+            rest
+        }
         _ => rest,
     };
     match rest {
-        ["ਆ" | "ਏ" | "ਐ" | "ਹੈ" | "aa" | "ae" | "hai" | "اے"] => true,
+        ["ਆ" | "आ" | "ऐ" | "ए" | "ਏ" | "ਐ" | "ਹੈ" | "aa" | "ae" | "hai" | "اے"] => {
+            true
+        }
         ["ਆ," | "ਏ," | "ਹੈ,", tail @ ..] => request(tail) == Some(Verb::Show),
         _ => false,
     }
@@ -142,12 +171,25 @@ fn action(words: &[&str]) -> Option<Action> {
         _ if request(words).is_some() || lexicon::compound(words) => {
             Some(Action::Direct(Intent::Open))
         }
-        ["ਨਾ" | "na" | "نہ", "ਮਿਟਾਈਂ" | "ਮਿਟਾਓ" | "ਮਿਟਾ" | "mitayin" | "مٹائیں"]
-        | ["ਡਿਲੀਟ" | "ਡਲੀਟ" | "delete" | "ڈیلیٹ", "ਨਾ" | "na" | "نہ", "ਕਰੀਂ" | "ਕਰੋ" | "ਕਰ" | "karin" | "kar" | "کریں" | "کر"] => {
+        ["ਨਾ" | "ना" | "na" | "نہ", "ਮਿਟਾਈਂ" | "मिटाईं" | "मिटाओ" | "ਮਿਟਾਓ" | "ਮਿਟਾ" | "mitayin" | "مٹائیں"]
+        | ["ਡਿਲੀਟ" | "ਡਲੀਟ" | "delete" | "ڈیلیٹ", "ਨਾ" | "ना" | "na" | "نہ", "ਕਰੀਂ" | "ਕਰੋ" | "ਕਰ" | "karin" | "kar" | "کریں" | "کر"] => {
             Some(Action::Direct(Intent::ProhibitDelete))
         }
         _ => None,
     }
+}
+
+pub(super) fn plural_noun(word: &str) -> bool {
+    lexicon::plural(word)
+}
+
+pub(super) fn file_noun(word: &str) -> bool {
+    file(word)
+}
+
+// Reuse the same imperative grammar for ordinals and recall.
+pub(super) fn imperative(words: &[&str]) -> bool {
+    matches!(action(words), Some(Action::Direct(Intent::Open)))
 }
 
 fn classify(input: &str) -> Option<(Action, FileRef)> {

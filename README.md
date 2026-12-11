@@ -65,6 +65,8 @@ The offline research example tracks short typed conversations in memory. It can 
 
 [ਫ਼ਾਈਲਾਂ ਪੜ੍ਹ ਕੇ ਵੇਖੋ](docs/PUNJABI-READER.md) · In a complete Linux x86-64 artifact with QEMU and SeaBIOS, run `chmod +x results/nirmal-reader` and `./results/nirmal-reader`. Try `ਫ਼ਾਈਲਾਂ ਵਿਖਾਓ`, then `ਫਾਈਲ "ਨੋਟ" ਪੜ੍ਹੋ`. An indirect request like `ਇਹਦੇ ਅੰਦਰ ਕੀ ਲਿਖਿਆ ਏ?` asks for confirmation. The separate reader guest operates on a private copy of a K5 test volume.
 
+Try `ਮੈਂ ਪਹਿਲਾਂ ਕਿਹੜੀਆਂ ਫ਼ਾਈਲਾਂ ਪੜ੍ਹੀਆਂ ਸੀ?` for the 16 most recent visits, newest first. After a list, try `ਦੂਜੀ ਵਾਲੀ`, then `ਨਹੀਂ, ਉਹ ਨਹੀਂ, ਪਹਿਲੀ ਵਾਲੀ`. Check the file name before answering `ਹਾਂ`. The [native reader](kernel/reader.nirmal) tracks the visit order in private memory. Run `/reset` to forget the session history.
+
 ## What works
 
 | Command | Result |

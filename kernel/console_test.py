@@ -50,7 +50,7 @@ def boot(opt, label, disk, commands, changes, apps, *, reader=False):
             if commands is None:
                 expected += b"NIRMAL_VOLUME_REJECTED\n"
             else:
-                expected += (b"NIRMAL_READER_V1\n" if reader else
+                expected += (b"NIRMAL_READER_V2\n" if reader else
                              ("ਨਿਰਮਲ K5.1 | ਮਦਦ | help\n" + prompt).encode())
                 for i, (line, reply) in enumerate(commands):
                     while len(data) < len(expected) and receive():

@@ -8,7 +8,8 @@ console_images() {
     local -a ldflags=(-m elf_x86_64 -nostdlib -z noexecstack -z max-page-size=4096 --build-id=none)
     local -a defs=() disk=() extra=()
     "$compiler" emit-obj kernel/shell.nirmal --single-core --export ਸਮਝੋ=op "-$opt" -o "$out/words-$opt.o"
-    "$compiler" emit-obj kernel/reader.nirmal --export ਸਮਝੋ=decode "-$opt" -o "$out/decode-$opt.o"
+    "$compiler" emit-obj kernel/reader.nirmal --single-core --export ਸਮਝੋ=decode \
+        --export ਯਾਦ=remember --export ਵੇਖੋ=recent --export ਭੁੱਲੋ=forget "-$opt" -o "$out/decode-$opt.o"
     "$compiler" emit-obj kernel/calc.nirmal --entry ਮੁੱਖ "-$opt" -o "$out/sum-$opt.o"
     "$compiler" emit-obj kernel/greet.nirmal --entry ਮੁੱਖ "-$opt" -o "$out/greeting-$opt.o"
     cc "${ccflags[@]}" "${bare[@]}" -Os -c kernel/app_io.c -o "$out/app-io.o"
@@ -33,7 +34,9 @@ console_images() {
         objdump -dr "$base.elf64" > "$base.disasm"
         "$out/loader-$opt-test" "$base.elf64" | tee -a "$out/status.log"
     done
-    grep -Eq 'FUNC +GLOBAL.* nirmal_export_decode$' "$out/reader-$opt.txt"
+    for unit in decode remember recent forget; do
+        grep -Eq "FUNC +GLOBAL.* nirmal_export_${unit}$" "$out/reader-$opt.txt"
+    done
     as --64 -o "$out/apps-$opt.o" - <<ASM
 .section .rodata, "a"
 .global shell_elf, shell_end, calc_elf, calc_end, greet_elf, greet_end
@@ -102,7 +105,7 @@ ASM
             test ! -s "$image.undefined"
             readelf -hlsW "$image" > "$image.txt"
             grep -Eq 'GLOBAL.* console_probe$' "$image.txt"
-            if grep -Eq 'GLOBAL.* (nirmal_export_op|nirmal_export_decode|shell_main)$' "$image.txt"; then return 1; fi
+            if grep -Eq 'GLOBAL.* (nirmal_export_(op|decode|remember|recent|forget)|shell_main)$' "$image.txt"; then return 1; fi
             if [[ $mode == reader ]]; then
                 grep -Eq 'GLOBAL.* volume_mount$' "$image.txt"
                 if grep -Eq ' (calc_elf|greet_elf|launch|volume_commit|files_save)$' "$image.txt"; then return 1; fi
