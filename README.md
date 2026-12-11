@@ -51,6 +51,16 @@ The compiler supports [immutable text](docs/PROTOTYPE.md#utf-8-text),
 function arguments and results, byte counts and byte access, equality,
 line input and output. The guest supplies its own I/O hooks.
 
+## Try a Punjabi conversation
+
+[ਗੱਲਬਾਤ ਦੀ ਪਰਖ](docs/PUNJABI-DIALOGUE.md) ਵਿੱਚ ਪਹਿਲਾਂ `ਮੇਰਾ ਏ` ਲਿਖੋ। ਜਦੋਂ ਨਿਰਮਲ ਪੁੱਛੇ ਕਿ ਕਿਹੜੀ ਚੀਜ਼, ਤਾਂ `ਕੱਪ` ਲਿਖੋ। ਹੁਣ `ਨਹੀਂ, ਚਾਹ` ਲਿਖੋ ਤੇ ਪੁੱਛੋ `ਕੱਪ ਕਿਹਦਾ ਏ?`
+
+~~~sh
+cargo run --offline --locked --release --manifest-path compiler/Cargo.toml --example nirmal-punjabi
+~~~
+
+The offline research example tracks short typed conversations in memory. It can interpret references to two sample file names without opening anything. It runs separately from the native compiler and guest console.
+
 ## What works
 
 | Command | Result |

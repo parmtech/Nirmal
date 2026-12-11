@@ -64,6 +64,18 @@ jobs:
           printf 'ਟੋਂਗ\n' | results/greet > results/greet.txt
           printf 'ਤੁਹਾਡਾ ਨਾਂ? ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ਟੋਂਗ!\n' | cmp - results/greet.txt
           (cd results && sha256sum nirmal sum42 loop15 greet *.o > SHA256SUMS)
+      - name: Test the offline Punjabi dialogue example and check its transcript
+        run: |
+          for flags in "" "--release"; do
+            cargo test --manifest-path compiler/Cargo.toml --offline --locked $flags --example nirmal-punjabi
+          done
+          cargo build --manifest-path compiler/Cargo.toml --offline --locked --release --example nirmal-punjabi
+          cp compiler/target/release/examples/nirmal-punjabi results/
+          printf '%s\n' 'ਮੇਰਾ ਏ' 'ਕੱਪ' 'ਨਹੀਂ, ਚਾਹ' 'ਕੱਪ ਕਿਹਦਾ ਏ?' 'ਚਾਹ ਕਿਹਦੀ ਆ?' | results/nirmal-punjabi | tee results/dialogue.log
+          printf '%s\n' 'ਕਿਹੜੀ ਚੀਜ਼ ਦੀ ਗੱਲ ਕਰ ਰਹੇ ਓ, ਕੱਪ ਜਾਂ ਚਾਹ?' 'ਤੁਹਾਡੇ ਮੁਤਾਬਕ ਕੱਪ ਤੁਹਾਡਾ ਏ।' 'ਤੁਹਾਡੇ ਮੁਤਾਬਕ ਚਾਹ ਤੁਹਾਡੀ ਏ।' 'ਇਸ ਬਾਰੇ ਮੈਨੂੰ ਕੋਈ ਪਿਛਲੀ ਗੱਲ ਯਾਦ ਨਹੀਂ।' 'ਤੁਸੀਂ ਕਿਹਾ ਸੀ ਕਿ ਚਾਹ ਤੁਹਾਡੀ ਏ।' | cmp - results/dialogue.log
+          grep -F 'Punjabi dialogues passed:' results/{debug,release}.log
+          (cd results && sha256sum nirmal-punjabi >> SHA256SUMS)
+          echo "::notice title=Punjabi dialogue::$(grep -F 'Punjabi dialogues passed:' results/release.log) / $(tail -1 results/dialogue.log)"
       - name: Check Multiboot map parsing with address and undefined behavior sanitizers
         run: |
           cc -std=c11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie kernel/map.c kernel/map_test.c -o results/map-sanitized
@@ -103,7 +115,7 @@ jobs:
           import os, pathlib
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               for f in ("results/versions.txt", "results/debug.log", "results/release.log",
-                        "results/native.log", "results/greet.txt", "results/queue-check.log", "results/loader-check.log", "kernel/build/status.log", "kernel/build/scheduler-timing.txt",
+                        "results/native.log", "results/greet.txt", "results/dialogue.log", "results/queue-check.log", "results/loader-check.log", "kernel/build/status.log", "kernel/build/scheduler-timing.txt",
                         "results/files.log", "results/shell.log", "results/volume.log",
                         "kernel/build/shell-ram-O2.serial", "kernel/build/shell-recover-O2.serial", "kernel/build/shell-tree-reload-O2.serial",
                         "kernel/build/scheduler.csv", "kernel/build/SHA256SUMS"):
@@ -135,6 +147,8 @@ jobs:
             kernel/build/
             kernel/greet.nirmal
             kernel/terminal.py
+            docs/PUNJABI-DIALOGUE.md
+            compiler/tests/fixtures/dialogue.tsv
             kernel/CONSOLE.md
             kernel/volume_init.py
           retention-days: 14

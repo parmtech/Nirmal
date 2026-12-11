@@ -337,3 +337,4 @@ mod tests {
 pub mod check;
 pub mod llvm;
 pub mod parser;
+pub mod punjabi;

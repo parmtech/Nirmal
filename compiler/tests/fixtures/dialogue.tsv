@@ -1,0 +1,64 @@
+scene	utterance	result
+cup-and-tea	ਇਹ ਚਾਹ ਦਾ ਕੱਪ ਮੇਰਾ ਹੈ।	claim:cup
+cup-and-tea	ਮੇਰਾ ਏ	claim:cup
+cup-and-tea	ਇਹ ਚਾਹ ਮੇਰੀ ਆ।	claim:tea
+cup-and-tea	ਮੇਰੀ ਆ	claim:tea
+cup-and-tea	ਇਹ ਕੱਪ ਕਿਸ ਦਾ ਹੈ?	ask:cup
+cup-and-tea	ਇਹ ਮੇਰੀ ਏ	claim:tea
+which-object	ਮੇਰਾ ਏ	clarify
+which-object	ਕੱਪ	claim:cup
+which-object	ਕੀ ਇਹ ਮੇਰਾ ਏ?	ask:cup
+which-object	ਇਹ ਮੇਰਾ ਨਹੀਂ	deny:cup
+which-object	ਇਹ ਕਿਹਦਾ ਏ?	ask:cup
+which-drink	ਮੇਰੀ ਆ	clarify
+which-drink	ਚਾਹ	claim:tea
+which-drink	ਇਹ ਮੇਰੀ ਨਹੀਂ।	deny:tea
+which-drink	ਕੱਪ ਮੇਰਾ ਹੈ	claim:cup
+which-drink	ਚਾਹ ਕਿਹਦੀ ਆ?	ask:tea
+which-drink	ਮੇਰਾ ਏ?	ask:cup
+ask-first	ਇਹ ਕੱਪ ਕਿਸ ਦਾ ਹੈ?	ask:cup
+ask-first	ਮੇਰਾ ਏ	claim:cup
+ask-first	ਕੀ ਇਹ ਮੇਰਾ ਏ?	ask:cup
+ask-first	ਚਾਹ ਮੇਰੀ ਨਹੀਂ	deny:tea
+ask-first	ਕੀ ਇਹ ਮੇਰੀ ਆ?	ask:tea
+speaker	ਇਹ ਕੱਪ ਮੇਰਾ ਏ	claim:cup
+speaker	ਇਹ ਦਾਸ ਦਾ ਹੈ	clarify
+speaker	ਮਹਾਰਾਜ, ਇਹ ਸਾਡਾ ਹੈ	clarify
+speaker	ਆਪਣਾ ਹੀ ਆ	clarify
+speaker	ਇਹ ਆਪਣੀ ਆ	clarify
+speaker	ਮੇਰਾ ਹੈ	claim:cup
+scripts	ਕੱਪ ਮੇਰਾ ਏ	claim:cup
+scripts	EH MERA AE	claim:cup
+scripts	میرا اے۔	claim:cup
+scripts	ਇਹ ਚਾਹ ਮੇਰੀ ਆ	claim:tea
+scripts	meri aa	claim:tea
+quoted	ਚਾਹ ਮੇਰੀ ਆ	claim:tea
+quoted	ਉਹ ਕਹਿੰਦਾ ਇਹ ਕੱਪ ਮੇਰਾ ਏ	unsupported
+quoted	“ਇਹ ਕੱਪ ਮੇਰਾ ਏ”	unsupported
+quoted	ਕੱਪ ਮੇਰਾ ਹੈ ਤੇ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ	unsupported
+quoted	ਮੇਰੀ ਏ	claim:tea
+restart	ਇਹ ਚਾਹ ਦਾ ਕੱਪ ਮੇਰਾ ਹੈ	claim:cup
+restart	ਸੰਦਰਭ ਭੁੱਲ ਜਾਓ	reset
+restart	ਮੇਰਾ ਏ	clarify
+restart	ਕੱਪ	claim:cup
+previous	ਪਿਛਲੀ ਵਾਲੀ ਵਿਖਾ	clarify
+previous	ਫਾਈਲ "ਨੋਟ" ਖੋਲ੍ਹ ਦੇ	open:ਨੋਟ
+previous	ਇਹਨੂੰ ਓਪਨ ਕਰ ਦੇ	open:ਨੋਟ
+previous	ਫਾਈਲ "ਚਿੱਠੀ" ਖੋਲ੍ਹ ਦੇ	open:ਚਿੱਠੀ
+previous	ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ	open:ਚਿੱਠੀ
+previous	ਪਿਛਲੀ ਵਾਲੀ ਦਿਖਾ	open:ਨੋਟ
+previous	ਇਹ ਨਾ ਮਿਟਾਈਂ	prohibit:ਨੋਟ
+previous	ਪਿਛਲੀ ਵਾਲੀ ਖੋਲ੍ਹ ਦੇ	open:ਚਿੱਠੀ
+file-scripts	ਓਹਨੂੰ ਖੋਲ੍ਹ ਦੇ	clarify
+file-scripts	ਫਾਈਲ "ਚਿੱਠੀ" ਖੋਲ੍ਹ ਦੇ	open:ਚਿੱਠੀ
+file-scripts	Ehnu khol de!	open:ਚਿੱਠੀ
+file-scripts	ایہنوں کھول دے۔	open:ਚਿੱਠੀ
+file-scripts	ਸੰਦਰਭ ਭੁੱਲ ਜਾਓ	reset
+file-scripts	ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ	clarify
+no-action	ਫਾਈਲ "ਨੋਟ" ਖੋਲ੍ਹ ਦੇ	open:ਨੋਟ
+no-action	ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ?	unsupported
+no-action	ਉਹ ਕਹਿੰਦਾ ਸੀ ਮਿਟਾ ਦੇ	unsupported
+no-action	ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ ਤੇ ਮਿਟਾ ਦੇ	unsupported
+no-action	ਚੱਲ ਇਹਦਾ ਵੀ ਭੋਗ ਪਾ ਦੇ	unsupported
+no-action	ਅੱਜ ਮੌਸਮ ਕਿਹੋ ਜਿਹਾ ਏ?	unsupported
+no-action	ਇਸਨੂੰ ਖੋਲ੍ਹ ਦਿਓ	open:ਨੋਟ
