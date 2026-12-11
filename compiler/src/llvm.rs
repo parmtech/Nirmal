@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! LLVM lowering for the checked scalar subset. Symbol names are derived
 //! from source order, so source identifiers never become LLVM syntax.
-use crate::check::{check, entry_index};
-use crate::parser::{Expr, Function, Stmt, Ty};
-use std::collections::HashMap;
+use crate::check::{check_module, entry_index};
+use crate::parser::{Expr, Function, Stmt, Storage, Ty};
+use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write};
 
 const PRELUDE: &str = r#"target triple = "x86_64-unknown-linux-gnu"
@@ -26,8 +26,30 @@ pub fn emit_with_export(
     entry: Option<&str>,
     export: Option<(&str, &str)>,
 ) -> Result<String, String> {
-    check(functions)?;
-    let callback = if let Some((name, alias)) = export {
+    emit_module(functions, &[], entry, export.as_slice())
+}
+
+/// Storage is module-private and zeroed once. The embedding system must
+/// serialize every call, including callbacks entered from native code.
+pub fn emit_module(
+    functions: &[Function],
+    storage: &[Storage],
+    entry: Option<&str>,
+    exports: &[(&str, &str)],
+) -> Result<String, String> {
+    check_module(functions, storage)?;
+    let signatures: Signatures = functions
+        .iter()
+        .enumerate()
+        .map(|(i, f)| (f.name.as_str(), (i, f.result)))
+        .collect();
+    let mut aliases = HashSet::new();
+    let mut exposed = HashSet::new();
+    let mut callbacks = Vec::new();
+    for &(name, alias) in exports {
+        if !aliases.insert(alias) || !exposed.insert(name) {
+            return Err("duplicate export function or alias".into());
+        }
         if alias.is_empty()
             || !alias
                 .bytes()
@@ -36,29 +58,36 @@ pub fn emit_with_export(
         {
             return Err("export alias must match [A-Za-z_][A-Za-z_0-9]*".into());
         }
-        let (index, f) = functions
-            .iter()
-            .enumerate()
-            .find(|(_, f)| f.name == name)
+        let &(index, _) = signatures
+            .get(name)
             .ok_or_else(|| format!("unknown export function '{name}'"))?;
+        let f = &functions[index];
         if f.result != Ty::I32 || !matches!(f.params.as_slice(), [(_, Ty::I32)]) {
             return Err(format!(
                 "export '{name}' requires one ਪੂਰਨ੩੨ parameter and a ਪੂਰਨ੩੨ result"
             ));
         }
-        Some((index, alias))
-    } else {
-        None
-    };
+        callbacks.push((index, alias));
+    }
     let entry = entry.map(|name| entry_index(functions, name)).transpose()?;
-    let signatures = functions
-        .iter()
-        .enumerate()
-        .map(|(i, f)| (f.name.as_str(), (i, f.result)))
-        .collect();
     let mut ir = PRELUDE.to_owned();
+    let mut arrays = Arrays::new();
+    for (id, item) in storage.iter().enumerate() {
+        let len = item.len;
+        arrays.insert(item.name.as_str(), (id, len));
+        writeln!(
+            ir,
+            "@state_{id} = internal global [{len} x i32] zeroinitializer, align 4"
+        )
+        .unwrap();
+    }
     for (id, f) in functions.iter().enumerate() {
-        Lowering::new(&signatures).function(id, f, &mut ir, callback.is_some() || entry.is_some());
+        Lowering::new(&signatures, &arrays).function(
+            id,
+            f,
+            &mut ir,
+            !callbacks.is_empty() || entry.is_some(),
+        );
     }
     if let Some(id) = entry {
         writeln!(ir, "\ndefine i32 @nirmal_entry() noredzone nounwind {{").unwrap();
@@ -68,7 +97,7 @@ pub fn emit_with_export(
         )
         .unwrap();
     }
-    if let Some((id, alias)) = callback {
+    for (id, alias) in callbacks {
         writeln!(
             ir,
             "\ndefine i32 @nirmal_export_{alias}(i32 %arg) noredzone nounwind {{"
@@ -100,10 +129,12 @@ impl fmt::Display for Value {
 }
 
 type Signatures<'a> = HashMap<&'a str, (usize, Ty)>;
+type Arrays<'a> = HashMap<&'a str, (usize, usize)>; // symbol index, size in i32 cells
 type LoopTargets = Option<(usize, usize)>; // condition, exit
 
 struct Lowering<'a> {
     signatures: &'a Signatures<'a>,
+    arrays: &'a Arrays<'a>,
     locals: HashMap<&'a str, (Ty, usize)>,
     allocas: String,
     body: String,
@@ -113,9 +144,10 @@ struct Lowering<'a> {
 }
 
 impl<'a> Lowering<'a> {
-    fn new(signatures: &'a Signatures<'a>) -> Self {
+    fn new(signatures: &'a Signatures<'a>, arrays: &'a Arrays<'a>) -> Self {
         Self {
             signatures,
+            arrays,
             locals: HashMap::new(),
             allocas: String::new(),
             body: String::new(),
@@ -194,6 +226,12 @@ impl<'a> Lowering<'a> {
                     self.bind(name, value);
                     declared.push(name.as_str());
                 }
+                Stmt::Store(name, index, rhs) => {
+                    // Index first and exactly once, even for effectful calls.
+                    let address = self.address(name, index);
+                    let value = self.expr(rhs);
+                    self.line(format!("store {value}, ptr {address}, align 4"));
+                }
                 Stmt::Assign(name, expr) => {
                     let value = self.expr(expr);
                     let (_, id) = self.locals[name.as_str()];
@@ -263,10 +301,29 @@ impl<'a> Lowering<'a> {
         falls_through
     }
 
+    fn address(&mut self, name: &str, index: &Expr) -> String {
+        let (id, len) = self.arrays[name];
+        let value = self.expr(index);
+        // One unsigned test catches both negative and oversized i32 indices.
+        // Only form the inbounds pointer in the validated successor block.
+        let invalid = self.temp(format!("icmp uge {value}, {len}"));
+        self.trap_if(invalid);
+        self.temp(format!(
+            "getelementptr inbounds [{len} x i32], ptr @state_{id}, i32 0, {value}"
+        ))
+    }
+
     fn expr(&mut self, expr: &Expr) -> Value {
         match expr {
             Expr::Bool(b) => Value(Ty::Bool, b.to_string()),
             Expr::Int(n) => Value(Ty::I32, n.to_string()),
+            Expr::Index(name, index) => {
+                let address = self.address(name, index);
+                Value(
+                    Ty::I32,
+                    self.temp(format!("load i32, ptr {address}, align 4")),
+                )
+            }
             Expr::Name(name) => {
                 let (kind, id) = self.locals[name.as_str()];
                 Value(kind, self.temp(format!("load {}, ptr %slot{id}", ty(kind))))

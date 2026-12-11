@@ -1,12 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Static checks for the single-module i32, bool and unit subset.
-use crate::parser::{Expr, Function, Stmt, Ty};
-use std::collections::HashMap;
+use crate::parser::{valid_storage_name, Expr, Function, Stmt, Storage, Ty};
+use std::collections::{HashMap, HashSet};
+
+/// Bound the total data reserved for zeroed arrays to 256 KiB per module.
+pub const MAX_STORAGE_CELLS: usize = 65_536;
 
 /// Collect signatures before checking bodies so forward and recursive calls work.
 pub fn check(functions: &[Function]) -> Result<(), String> {
+    check_module(functions, &[])
+}
+
+/// Check explicit single-core storage and the functions that can use it.
+pub fn check_module(functions: &[Function], storage: &[Storage]) -> Result<(), String> {
+    let mut arrays = HashSet::new();
+    let mut remaining = MAX_STORAGE_CELLS;
+    for array in storage {
+        if !valid_storage_name(&array.name) {
+            return Err(format!("invalid storage name '{}'", array.name));
+        }
+        if !arrays.insert(array.name.as_str()) {
+            return Err(format!("duplicate storage '{}'", array.name));
+        }
+        if array.len == 0 || array.len > remaining {
+            return Err(format!(
+                "invalid storage length for '{}': expected 1..={MAX_STORAGE_CELLS} cells, {remaining} remaining",
+                array.name
+            ));
+        }
+        remaining -= array.len;
+    }
     let mut signatures = HashMap::new();
     for f in functions {
+        if arrays.contains(f.name.as_str()) {
+            return Err(format!("function '{}' conflicts with storage", f.name));
+        }
         if signatures.insert(f.name.as_str(), f).is_some() {
             return Err(format!("duplicate function '{}'", f.name));
         }
@@ -14,6 +42,7 @@ pub fn check(functions: &[Function]) -> Result<(), String> {
     for f in functions {
         let mut body = Body {
             signatures: &signatures,
+            arrays: &arrays,
             locals: HashMap::new(),
             result: f.result,
         };
@@ -43,6 +72,7 @@ struct Binding {
 
 struct Body<'a> {
     signatures: &'a HashMap<&'a str, &'a Function>,
+    arrays: &'a HashSet<&'a str>,
     locals: HashMap<&'a str, Binding>,
     result: Ty,
 }
@@ -82,6 +112,9 @@ impl<'a> Body<'a> {
     }
 
     fn declare(&mut self, name: &'a str, ty: Ty, mutable: bool) -> Result<(), String> {
+        if self.arrays.contains(name) {
+            return Err(format!("local '{name}' shadows storage"));
+        }
         if ty == Ty::Unit {
             return Err(format!("'{name}' cannot have unit type ਖਾਲੀ"));
         }
@@ -92,9 +125,20 @@ impl<'a> Body<'a> {
     }
 
     fn lookup(&self, name: &str) -> Result<&Binding, String> {
+        if self.arrays.contains(name) {
+            return Err(format!("storage '{name}' requires an index"));
+        }
         self.locals
             .get(name)
             .ok_or_else(|| format!("unknown local '{name}'"))
+    }
+
+    fn index(&self, name: &str, index: &Expr) -> Result<(), String> {
+        if !self.arrays.contains(name) {
+            return Err(format!("unknown storage '{name}'"));
+        }
+        // Even constant indices use the same runtime bounds guard as variables.
+        expect("storage index", Ty::I32, self.expr(index)?)
     }
 
     // True if execution cannot fall through to the next statement.
@@ -122,6 +166,10 @@ impl<'a> Body<'a> {
                         ));
                     }
                     expect(name, target.ty, self.expr(value)?)?;
+                }
+                Stmt::Store(name, index, value) => {
+                    self.index(name, index)?;
+                    expect(name, Ty::I32, self.expr(value)?)?;
                 }
                 Stmt::Return(value) => {
                     if let Some(expr) = value {
@@ -182,6 +230,10 @@ impl<'a> Body<'a> {
                 .map_err(|_| format!("integer literal {n} out of range for ਪੂਰਨ੩੨")),
             Expr::Bool(_) => Ok(Ty::Bool),
             Expr::Name(name) => Ok(self.lookup(name)?.ty),
+            Expr::Index(name, index) => {
+                self.index(name, index)?;
+                Ok(Ty::I32)
+            }
             Expr::Call(name, args) => {
                 let f = self
                     .signatures
@@ -234,7 +286,78 @@ impl<'a> Body<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parser::parse;
+    use crate::parser::{parse, parse_module};
+
+    fn check_source(source: &str) -> Result<(), String> {
+        let module = parse_module(source)?;
+        check_module(&module.functions, &module.storage)
+    }
+
+    #[test]
+    fn storage_visibility_and_budget() {
+        check_source(
+            "ਕੰਮ f(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+            a[i + 1] = b[a[i]]; ਵਾਪਸ a[i + 1];
+        }
+        ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 65535];
+        ਅਸੁਰੱਖਿਅਤ ਬਦਲ b: [ਪੂਰਨ32; 1];",
+        )
+        .unwrap();
+        check_source("ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 65536];").unwrap();
+        for source in [
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 0];",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 65537];",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 65536]; ਅਸੁਰੱਖਿਅਤ ਬਦਲ b: [ਪੂਰਨ੩੨; 1];",
+        ] {
+            assert!(
+                check_source(source).unwrap_err().contains("storage length"),
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn storage_names_do_not_alias_other_declarations() {
+        let source = "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ਼: [ਪੂਰਨ32; 4];";
+        for conflict in [
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ਼: [ਪੂਰਨ੩੨; 1];",
+            "ਕੰਮ ਖ਼() {}",
+            "ਕੰਮ f(ਖ਼: ਪੂਰਨ੩੨) {}",
+            "ਕੰਮ f() { ਜੇ ਸੱਚ { ਰੱਖ ਖ਼ = 0; } }",
+        ] {
+            let err = check_source(&format!("{source} {conflict}")).unwrap_err();
+            assert!(err.contains("storage"), "{conflict}: {err}");
+        }
+    }
+
+    #[test]
+    fn storage_index_and_value_types() {
+        for (stmt, error) in [
+            ("a[ਸੱਚ];", "storage index"),
+            ("a[ਝੂਠ] = 2;", "storage index"),
+            ("a[0] = ਸੱਚ;", "type"),
+            ("a[0] = f();", "type"),
+            ("a = 0;", "requires an index"),
+            ("ਰੱਖ x = a;", "requires an index"),
+            ("ਬਦਲ x = 3; x[0];", "unknown storage"),
+            ("b[0] = 3;", "unknown storage"),
+        ] {
+            let source = format!("ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ32; 1]; ਕੰਮ f() {{ {stmt} }}");
+            let err = check_source(&source).unwrap_err();
+            assert!(err.contains(error), "{stmt}: {err}");
+        }
+    }
+
+    #[test]
+    fn direct_storage_ast_obeys_identifier_and_capacity_rules() {
+        for (name, len) in [("", 1), ("ਜੇ", 1), ("a b", 1), ("x//", 1), ("a", usize::MAX)] {
+            let array = Storage {
+                name: name.into(),
+                len,
+            };
+            assert!(check_module(&[], &[array]).is_err());
+        }
+    }
 
     fn valid(source: &str) {
         check(&parse(source).unwrap()).unwrap();

@@ -12,6 +12,15 @@ _start:
     cld
     cmpl $0x2badb002, %eax
     jne failed
+.ifdef K2_MEMORY
+    movl %ebx, %ebp              # save the physical Multiboot information address
+    # Make the smoke test independent of any zeroing by the loader.
+    movl $bss_start, %edi
+    movl $bss_end, %ecx
+    subl %edi, %ecx
+    movb $0xa5, %al
+    rep stosb
+.endif
     movl $bss_start, %edi
     movl $bss_end, %ecx
     subl %edi, %ecx
@@ -22,6 +31,11 @@ _start:
     movl $(pdpt + 3), pml4
     movl $(pd + 3), pdpt
     movl $0x83, pd
+.ifdef K2_MEMORY
+    # Read-only alias for the boot data, plus a separate 4 KiB page table.
+    movl $0x81, pd+8
+    movl $(window_pt + 3), pd+16
+.endif
     movl %cr4, %eax
     orl $0x620, %eax             # PAE, OSFXSR, OSXMMEXCPT
     movl %eax, %cr4
@@ -34,7 +48,7 @@ _start:
     lgdt gdtr
     movl %cr0, %eax
     andl $0xfffffff3, %eax       # clear EM and TS
-    orl $0x80000003, %eax        # PG, MP, PE
+    orl $0x80010003, %eax        # PG, WP, MP, PE
     movl %eax, %cr0
     ljmp $0x08, $long_mode
 
@@ -86,6 +100,9 @@ invalid_opcode:
     movb $3, %al
     outb %al, %dx
 
+.ifdef K2_MEMORY
+    .include "kernel/window.s"
+.else
     call nirmal_entry
     cmpl $1, %eax
     jl failed
@@ -112,6 +129,7 @@ wait_ready:
     jb next_byte
     movl $0x10, %eax
     jmp exit_qemu
+.endif
 .endif
 
 # These instructions use identical encodings in 32-bit and 64-bit mode.

@@ -30,6 +30,7 @@ jobs:
             rustc -Vv
             cargo -V
             "$NIRMAL_CLANG" --version
+            cc --version
             ld --version
           } | tee results/versions.txt
       - name: Debug compiler and native fixtures at O0 and O2
@@ -59,11 +60,15 @@ jobs:
           inspect sum42 ਪਰਖ 42
           inspect loop15 ਜੋੜਤੋੜ 15
           (cd results && sha256sum nirmal sum42 loop15 *.o > SHA256SUMS)
+      - name: Check Multiboot map parsing with address and undefined behavior sanitizers
+        run: |
+          cc -std=c11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie kernel/map.c kernel/map_test.c -o results/map-sanitized
+          results/map-sanitized | tee results/map-check.log
       - name: Prepare emulator
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
-      - name: Verify four serial boots and two overflow exceptions in QEMU
+      - name: Check host models and boot 14 memory, serial and trap probes in QEMU
         run: bash kernel/smoke.sh
       - name: Summarize results and surface failure details
         if: always()

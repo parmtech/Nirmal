@@ -9,10 +9,11 @@ use std::process::{self, Command, ExitCode, Stdio};
 
 const USAGE: &str = "Nirmal • ਨਿਰਮਲ
   nirmal check INPUT
-  nirmal emit-ir INPUT [--entry NAME] [--export NAME=ALIAS] [-o FILE]
-  nirmal emit-obj INPUT [--entry NAME] [--export NAME=ALIAS] [-O0|-O2] -o FILE
+  nirmal emit-ir INPUT [--entry NAME] [--export NAME=ALIAS]... [-o FILE]
+  nirmal emit-obj INPUT [--entry NAME] [--export NAME=ALIAS]... [-O0|-O2] -o FILE
   nirmal build INPUT [--entry NAME] [-O0|-O2] -o FILE
 
+Add --single-core to permit explicit shared storage in a serialized program.
 build defaults to ਮੁੱਖ. Native builds use clang or NIRMAL_CLANG.
 emit-ir writes unoptimized LLVM IR to stdout unless given -o.";
 const MAIN: &str = "
@@ -35,7 +36,8 @@ struct Options {
     input: PathBuf,
     output: Option<PathBuf>,
     entry: Option<String>,
-    export: Option<(String, String)>,
+    exports: Vec<(String, String)>,
+    single_core: bool,
     optimization: &'static str,
 }
 
@@ -60,7 +62,8 @@ fn options() -> Result<Option<Options>, String> {
     let native = matches!(action, Action::Object | Action::Build);
     let mut output = None;
     let mut entry = None;
-    let mut export = None;
+    let mut exports = Vec::new();
+    let mut single_core = false;
     let mut opt = None;
     while let Some(arg) = args.next() {
         match arg.to_str() {
@@ -73,16 +76,15 @@ fn options() -> Result<Option<Options>, String> {
                     name.to_str().ok_or("expected UTF-8 entry name")?,
                 ));
             }
-            Some("--export")
-                if export.is_none() && matches!(action, Action::Object | Action::Ir) =>
-            {
+            Some("--export") if matches!(action, Action::Object | Action::Ir) => {
                 let arg = args.next().ok_or("missing NAME=ALIAS")?;
                 let (name, alias) = arg
                     .to_str()
                     .and_then(|s| s.split_once('='))
                     .ok_or("expected --export NAME=ALIAS")?;
-                export = Some((normalize_name(name), alias.to_owned()));
+                exports.push((normalize_name(name), alias.to_owned()));
             }
+            Some("--single-core") if !single_core => single_core = true,
             Some("-O0") if opt.is_none() && native => opt = Some("-O0"),
             Some("-O2") if opt.is_none() && native => opt = Some("-O2"),
             _ => return Err(format!("unexpected or repeated option {arg:?}\n{USAGE}")),
@@ -99,7 +101,8 @@ fn options() -> Result<Option<Options>, String> {
         input,
         output,
         entry,
-        export,
+        exports,
+        single_core,
         optimization: opt.unwrap_or("-O0"),
     }))
 }
@@ -196,15 +199,24 @@ fn compile(opts: &Options) -> Result<(), String> {
     let bytes = fs::read(&opts.input).map_err(|e| e.to_string())?;
     let source = std::str::from_utf8(&bytes)
         .map_err(|e| format!("invalid UTF-8 at byte {}", e.valid_up_to()))?;
-    let functions = parser::parse(source)?;
-    if opts.action == Action::Check {
-        return check::check(&functions);
+    let module = parser::parse_module(source)?;
+    if !module.storage.is_empty() && !opts.single_core {
+        return Err("shared storage requires --single-core and serialized calls".into());
     }
-    let export = opts
-        .export
-        .as_ref()
-        .map(|(name, alias)| (name.as_str(), alias.as_str()));
-    let mut ir = llvm::emit_with_export(&functions, opts.entry.as_deref(), export)?;
+    if opts.action == Action::Check {
+        return check::check_module(&module.functions, &module.storage);
+    }
+    let exports: Vec<_> = opts
+        .exports
+        .iter()
+        .map(|(name, alias)| (name.as_str(), alias.as_str()))
+        .collect();
+    let mut ir = llvm::emit_module(
+        &module.functions,
+        &module.storage,
+        opts.entry.as_deref(),
+        &exports,
+    )?;
     if opts.action == Action::Build {
         ir.push_str(MAIN);
     }

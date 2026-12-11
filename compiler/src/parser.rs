@@ -12,6 +12,7 @@ pub enum Expr {
     Int(i64),
     Bool(bool),
     Name(String),
+    Index(String, Box<Expr>),
     Call(String, Vec<Expr>),
     Unary(String, Box<Expr>),
     Binary(String, Box<Expr>, Box<Expr>),
@@ -20,6 +21,7 @@ pub enum Expr {
 pub enum Stmt {
     Bind(bool, String, Option<Ty>, Expr),
     Assign(String, Expr),
+    Store(String, Expr, Expr),
     Return(Option<Expr>),
     If(Expr, Vec<Stmt>, Vec<Stmt>),
     While(Expr, Vec<Stmt>),
@@ -34,6 +36,48 @@ pub struct Function {
     pub result: Ty,
     pub body: Vec<Stmt>,
 }
+/// Explicit zero-initialized, fixed-length i32 storage shared by one module.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Storage {
+    pub name: String,
+    pub len: usize,
+}
+#[derive(Debug, PartialEq, Eq)]
+pub struct Module {
+    pub storage: Vec<Storage>,
+    pub functions: Vec<Function>,
+}
+
+fn reserved(word: &str) -> bool {
+    matches!(
+        word,
+        "ਕੰਮ" | "ਰੱਖ"
+            | "ਬਦਲ"
+            | "ਅਸੁਰੱਖਿਅਤ"
+            | "ਜੇ"
+            | "ਨਹੀਂਤਾਂ"
+            | "ਜਦਤੱਕ"
+            | "ਵਾਪਸ"
+            | "ਰੋਕ"
+            | "ਜਾਰੀ"
+            | "ਸੱਚ"
+            | "ਝੂਠ"
+            | "ਪੂਰਨ੩੨"
+            | "ਪੂਰਨ32"
+            | "ਤਰਕ"
+            | "ਖਾਲੀ"
+    )
+}
+
+// Module storage can also be supplied to the checker as an AST. Require
+// the same single, canonical identifier that source parsing would produce.
+pub(crate) fn valid_storage_name(name: &str) -> bool {
+    !reserved(name)
+        && lex(name).is_ok_and(
+            |tokens| matches!(tokens.as_slice(), [Token { kind: Kind::Word(w), .. }] if w == name),
+        )
+}
+
 struct Parser {
     t: Vec<Token>,
     pos: usize,
@@ -70,25 +114,7 @@ impl Parser {
     }
     fn name(&mut self) -> Result<String, String> {
         match self.peek() {
-            Some(Kind::Word(w))
-                if !matches!(
-                    w.as_str(),
-                    "ਕੰਮ" | "ਰੱਖ"
-                        | "ਬਦਲ"
-                        | "ਜੇ"
-                        | "ਨਹੀਂਤਾਂ"
-                        | "ਜਦਤੱਕ"
-                        | "ਵਾਪਸ"
-                        | "ਰੋਕ"
-                        | "ਜਾਰੀ"
-                        | "ਸੱਚ"
-                        | "ਝੂਠ"
-                        | "ਪੂਰਨ੩੨"
-                        | "ਪੂਰਨ32"
-                        | "ਤਰਕ"
-                        | "ਖਾਲੀ"
-                ) =>
-            {
+            Some(Kind::Word(w)) if !reserved(w) => {
                 let w = w.clone();
                 self.pos += 1;
                 Ok(w)
@@ -106,6 +132,25 @@ impl Parser {
         } else {
             Err(self.err("unsupported type"))
         }
+    }
+    fn storage(&mut self) -> Result<Storage, String> {
+        self.need("ਅਸੁਰੱਖਿਅਤ")?;
+        self.need("ਬਦਲ")?;
+        let name = self.name()?;
+        self.need(":")?;
+        self.need("[")?;
+        if !self.eat("ਪੂਰਨ੩੨") && !self.eat("ਪੂਰਨ32") {
+            return Err(self.err("storage requires ਪੂਰਨ੩੨ elements"));
+        }
+        self.need(";")?;
+        let Some(Kind::Number(n)) = self.peek() else {
+            return Err(self.err("expected a literal storage length"));
+        };
+        let len = usize::try_from(*n).map_err(|_| self.err("storage length out of range"))?;
+        self.pos += 1;
+        self.need("]")?;
+        self.need(";")?;
+        Ok(Storage { name, len })
     }
     fn function(&mut self) -> Result<Function, String> {
         self.need("ਕੰਮ")?;
@@ -191,18 +236,20 @@ impl Parser {
             self.need(";")?;
             return Ok(Stmt::Continue);
         }
-        if matches!(self.peek(), Some(Kind::Word(_)))
-            && matches!(self.t.get(self.pos+1).map(|t|&t.kind),Some(Kind::Symbol(s)) if s=="=")
-        {
-            let n = self.name()?;
-            self.need("=")?;
-            let e = self.expr(0, 0)?;
-            self.need(";")?;
-            return Ok(Stmt::Assign(n, e));
-        }
+        // Parse the target once, including any nested index expressions.
+        let bare = matches!(self.peek(), Some(Kind::Word(_)));
         let e = self.expr(0, 0)?;
+        let stmt = if bare && self.eat("=") {
+            match e {
+                Expr::Name(name) => Stmt::Assign(name, self.expr(0, 0)?),
+                Expr::Index(name, index) => Stmt::Store(name, *index, self.expr(0, 0)?),
+                _ => return Err(self.err("invalid assignment target")),
+            }
+        } else {
+            Stmt::Eval(e)
+        };
         self.need(";")?;
-        Ok(Stmt::Eval(e))
+        Ok(stmt)
     }
     fn expr(&mut self, min: u8, d: usize) -> Result<Expr, String> {
         self.expression(min, d).map(|(expr, _)| expr)
@@ -251,6 +298,11 @@ impl Parser {
                 }
                 self.need(")")?;
                 Expr::Call(n, a)
+            } else if self.eat("[") {
+                let (index, h) = self.expression(0, d + 1)?;
+                height = h + 1;
+                self.need("]")?;
+                Expr::Index(n, Box::new(index))
             } else {
                 Expr::Name(n)
             }
@@ -291,20 +343,81 @@ impl Parser {
     }
 }
 pub fn parse(source: &str) -> Result<Vec<Function>, String> {
+    let module = parse_module(source)?;
+    if !module.storage.is_empty() {
+        return Err("module storage requires explicit single-core mode".into());
+    }
+    Ok(module.functions)
+}
+pub fn parse_module(source: &str) -> Result<Module, String> {
     let mut p = Parser {
         t: lex(source)?,
         pos: 0,
         end: source.len(),
     };
-    let mut f = Vec::new();
+    let mut storage = Vec::new();
+    let mut functions = Vec::new();
     while p.peek().is_some() {
-        f.push(p.function()?)
+        if p.at("ਅਸੁਰੱਖਿਅਤ") {
+            storage.push(p.storage()?);
+        } else {
+            functions.push(p.function()?);
+        }
     }
-    Ok(f)
+    Ok(Module { storage, functions })
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn explicit_storage_and_indexed_statement_shapes() {
+        let source = "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਹਾਲਤ: [ਪੂਰਨ੩੨; ੩੨_੭੬੮];
+           ਕੰਮ f() { ਹਾਲਤ[1] = ਹਾਲਤ[0]; ਹਾਲਤ[1] == 7; }";
+        assert!(parse(source).unwrap_err().contains("single-core"));
+        let module = parse_module(source).unwrap();
+        assert_eq!(
+            module.storage,
+            [Storage {
+                name: "ਹਾਲਤ".into(),
+                len: 32768
+            }]
+        );
+        assert_eq!(
+            module.functions[0].body[0],
+            Stmt::Store(
+                "ਹਾਲਤ".into(),
+                Expr::Int(1),
+                Expr::Index("ਹਾਲਤ".into(), Box::new(Expr::Int(0)))
+            )
+        );
+        assert!(matches!(
+            module.functions[0].body[1],
+            Stmt::Eval(Expr::Binary(..))
+        ));
+    }
+    #[test]
+    fn reject_implicit_or_malformed_storage() {
+        for source in [
+            "ਬਦਲ a: [ਪੂਰਨ32; 1];",
+            "ਅਸੁਰੱਖਿਅਤ ਰੱਖ a: [ਪੂਰਨ32; 1];",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਤਰਕ; 1];",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ32; -1];",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ32; x];",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ32; 1 + 2];",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ32; 1] = 0;",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ32; 1]",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੰਮ: [ਪੂਰਨ32; 1];",
+            "ਕੰਮ ਅਸੁਰੱਖਿਅਤ() {}",
+            "ਕੰਮ f() { ਬਦਲ a: [ਪੂਰਨ32; 1]; }",
+            "ਕੰਮ f() { a[]; }",
+            "ਕੰਮ f() { a[1] = ; }",
+            "ਕੰਮ f() { a[0] + 1 = 2; }",
+            "ਕੰਮ f() { (a[0]) = 2; }",
+            "ਕੰਮ f() { a[1][2]; }",
+        ] {
+            assert!(parse_module(source).is_err(), "{source}");
+        }
+    }
     #[test]
     fn depth_limits() {
         let chain = " + 1".repeat(40);
@@ -312,6 +425,7 @@ mod tests {
             format!("(1{chain}){chain}"),
             format!("{}1{}", "(".repeat(65), ")".repeat(65)),
             format!("{}1", "-".repeat(65)),
+            format!("{}1{}", "a[".repeat(65), "]".repeat(65)),
         ] {
             assert!(parse(&format!("ਕੰਮ f() {{ {e}; }}"))
                 .unwrap_err()

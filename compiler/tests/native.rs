@@ -101,6 +101,49 @@ fn explicit_entry_must_be_a_no_argument_i32_function() {
 }
 
 #[test]
+fn storage_requires_opt_in_and_distinct_export_aliases() {
+    let dir = TempDir::new();
+    let out = dir.0.join("unexpected");
+    for action in ["check", "emit-ir", "emit-obj", "build"] {
+        let mut cmd = compiler(action, "storage.nirmal");
+        if action != "check" {
+            cmd.args(["--entry", "ਪਰਖ"]);
+        }
+        if matches!(action, "emit-obj" | "build") {
+            cmd.arg("-o").arg(&out);
+        }
+        let result = cmd.output().unwrap();
+        assert_eq!(result.status.code(), Some(1), "{action}");
+        assert!(String::from_utf8(result.stderr)
+            .unwrap()
+            .contains("--single-core"));
+        assert!(result.stdout.is_empty() && !out.exists());
+    }
+    success(compiler("check", "storage.nirmal").arg("--single-core"));
+    let emit = |second: &str| {
+        let mut cmd = compiler("emit-ir", "storage.nirmal");
+        cmd.args([
+            "--single-core",
+            "--entry",
+            "ਪਰਖ",
+            "--export",
+            "ਪੜ੍ਹ=read",
+            "--export",
+            second,
+        ]);
+        cmd
+    };
+    let ir = success(&mut emit("ਲਿਖ=write"));
+    assert!(ir.contains("@nirmal_export_read(") && ir.contains("@nirmal_export_write("));
+    let result = emit("ਲਿਖ=read").output().unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.is_empty());
+    assert!(String::from_utf8(result.stderr)
+        .unwrap()
+        .contains("duplicate export"));
+}
+
+#[test]
 fn failed_compilation_preserves_the_previous_output() {
     let dir = TempDir::new();
     let out = dir.0.join("previous");
@@ -202,6 +245,34 @@ mod linux {
     #[test]
     fn native_optimized() {
         exercise("-O2");
+    }
+
+    #[test]
+    fn storage_effects_and_bounds_in_both_build_modes() {
+        let dir = TempDir::new();
+        for opt in ["-O0", "-O2"] {
+            for entry in [
+                "ਪਰਖ",
+                "read_negative",
+                "read_length",
+                "write_negative",
+                "write_length",
+            ] {
+                let program = dir.0.join(entry);
+                success(
+                    compiler("build", "storage.nirmal")
+                        .args(["--single-core", "--entry", entry, opt, "-o"])
+                        .arg(&program),
+                );
+                let status = run(&program);
+                eprintln!("storage.nirmal {entry} {opt} => {status}");
+                if entry == "ਪਰਖ" {
+                    assert_eq!(status.code(), Some(42), "{entry} {opt}");
+                } else {
+                    assert_eq!(status.signal(), Some(4), "{entry} {opt} expected SIGILL");
+                }
+            }
+        }
     }
 
     #[test]

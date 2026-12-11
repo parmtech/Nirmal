@@ -6,6 +6,11 @@ cd "$(dirname "$0")/.."
 compiler=${NIRMALC:-compiler/target/release/nirmal}
 out=kernel/build
 mkdir -p "$out"
+source kernel/memory.sh
+if [[ $# -gt 1 || ( $# -eq 1 && $1 != --build-only ) ]]; then
+    echo "usage: bash kernel/smoke.sh [--build-only]" >&2
+    exit 2
+fi
 : > "$out/status.log"
 
 build_image() {
@@ -47,11 +52,11 @@ build_image() {
 }
 
 boot_image() {
-    local name=$1 run=$2 expected=$3 status=0
+    local name=$1 run=$2 expected=$3 mib=${4:-64} status=0
     local serial="$out/$run.serial"
     : > "$serial"
     timeout -k 2s 15s qemu-system-x86_64 \
-        -machine pc,accel=tcg -cpu qemu64 -m 64M -smp 1 \
+        -machine pc,accel=tcg -cpu qemu64 -m "${mib}M" -smp 1 \
         -display none -monitor none -no-reboot -nic none \
         -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
         -serial "file:$serial" -kernel "$out/$name.elf" \
@@ -59,19 +64,27 @@ boot_image() {
     echo "$run QEMU status $status (expected $expected)" | tee -a "$out/status.log"
     if [[ "$status" != "$expected" ]]; then
         cat "$out/$run.stderr" >&2
+        cat "$serial" | tee -a "$out/status.log" >&2
         return 1
     fi
 }
 
+host_map
 for opt in O0 O2; do
+    memory_images "$opt"
     build_image boot "$opt"
     build_image trap "$opt"
 done
-(cd "$out" && sha256sum {boot,trap}-{O0,O2}.{elf,elf64} > SHA256SUMS)
+(cd "$out" && sha256sum {boot,trap,memory,badmap}-{O0,O2}.{elf,elf64} > SHA256SUMS)
 cat "$out/SHA256SUMS"
+if [[ ${1:-} == --build-only ]]; then
+    echo "QEMU boots skipped by --build-only" | tee -a "$out/status.log"
+    exit 0
+fi
 qemu-system-x86_64 --version | tee -a "$out/status.log"
 printf 'NIRMAL_BOOT_OK\n' > "$out/expected.txt"
 for opt in O0 O2; do
+    memory_boots "$opt"
     for attempt in 1 2; do
         run="boot-$opt-$attempt"
         boot_image "boot-$opt" "$run" 33
@@ -83,4 +96,4 @@ for opt in O0 O2; do
     echo "trap-$opt PASS checked-overflow #UD with empty serial output" | tee -a "$out/status.log"
 done
 (cd "$out" && sha256sum -c SHA256SUMS)
-echo "Four serial boots and two overflow probes passed" | tee -a "$out/status.log"
+echo "14 boots passed (six memory configurations, two invalid maps, four serial markers, two overflow traps)" | tee -a "$out/status.log"
