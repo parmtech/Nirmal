@@ -324,6 +324,8 @@ mod tests {
     fn addition() {
         let f = parse("ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ32) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }").unwrap();
         assert_eq!(f[0].params.len(), 2);
+        assert!(f[0].params.iter().all(|(_, t)| *t == Ty::I32));
+        assert_eq!(f[0].result, Ty::I32);
     }
     #[test]
     fn precedence() {

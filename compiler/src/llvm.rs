@@ -16,7 +16,40 @@ declare { i32, i1 } @llvm.smul.with.overflow.i32(i32, i32)
 
 /// Emit a freestanding module with an optional exported i32 entry point.
 pub fn emit(functions: &[Function], entry: Option<&str>) -> Result<String, String> {
+    emit_with_export(functions, entry, None)
+}
+
+/// Optional restricted C ABI for one i32 -> i32 callback. Only a validated
+/// ASCII suffix reaches LLVM syntax. Source identifiers never enter the IR.
+pub fn emit_with_export(
+    functions: &[Function],
+    entry: Option<&str>,
+    export: Option<(&str, &str)>,
+) -> Result<String, String> {
     check(functions)?;
+    let callback = if let Some((name, alias)) = export {
+        if alias.is_empty()
+            || !alias
+                .bytes()
+                .enumerate()
+                .all(|(i, b)| b == b'_' || b.is_ascii_alphabetic() || (i > 0 && b.is_ascii_digit()))
+        {
+            return Err("export alias must match [A-Za-z_][A-Za-z_0-9]*".into());
+        }
+        let (index, f) = functions
+            .iter()
+            .enumerate()
+            .find(|(_, f)| f.name == name)
+            .ok_or_else(|| format!("unknown export function '{name}'"))?;
+        if f.result != Ty::I32 || !matches!(f.params.as_slice(), [(_, Ty::I32)]) {
+            return Err(format!(
+                "export '{name}' requires one ਪੂਰਨ੩੨ parameter and a ਪੂਰਨ੩੨ result"
+            ));
+        }
+        Some((index, alias))
+    } else {
+        None
+    };
     let entry = entry.map(|name| entry_index(functions, name)).transpose()?;
     let signatures = functions
         .iter()
@@ -25,13 +58,25 @@ pub fn emit(functions: &[Function], entry: Option<&str>) -> Result<String, Strin
         .collect();
     let mut ir = PRELUDE.to_owned();
     for (id, f) in functions.iter().enumerate() {
-        Lowering::new(&signatures).function(id, f, &mut ir);
+        Lowering::new(&signatures).function(id, f, &mut ir, callback.is_some() || entry.is_some());
     }
     if let Some(id) = entry {
         writeln!(ir, "\ndefine i32 @nirmal_entry() noredzone nounwind {{").unwrap();
         writeln!(
             ir,
             "  %result = call i32 @nirmal_fn_{id}()\n  ret i32 %result\n}}"
+        )
+        .unwrap();
+    }
+    if let Some((id, alias)) = callback {
+        writeln!(
+            ir,
+            "\ndefine i32 @nirmal_export_{alias}(i32 %arg) noredzone nounwind {{"
+        )
+        .unwrap();
+        writeln!(
+            ir,
+            "  %result = call i32 @nirmal_fn_{id}(i32 %arg)\n  ret i32 %result\n}}"
         )
         .unwrap();
     }
@@ -101,7 +146,8 @@ impl<'a> Lowering<'a> {
         name
     }
 
-    fn function(mut self, id: usize, f: &'a Function, ir: &mut String) {
+    fn function(mut self, id: usize, f: &'a Function, ir: &mut String, internal: bool) {
+        let linkage = if internal { "internal " } else { "" };
         let mut args = Vec::new();
         for (i, (name, kind)) in f.params.iter().enumerate() {
             let arg = Value(*kind, format!("%arg{i}"));
@@ -110,7 +156,7 @@ impl<'a> Lowering<'a> {
         }
         writeln!(
             ir,
-            "\ndefine {} @nirmal_fn_{id}({}) noredzone nounwind {{\nbb0:",
+            "\ndefine {linkage}{} @nirmal_fn_{id}({}) noredzone nounwind {{\nbb0:",
             ty(f.result),
             args.join(", ")
         )

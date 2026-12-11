@@ -1,2 +1,66 @@
-# Tong-Sutra
-Research and development of a Gurmukhi-first native programming language, compiler and Tong-OS integration.
+# Nirmal • ਨਿਰਮਲ
+
+ਪੰਜਾਬੀ ਵਿੱਚ ਆਪਣਾ ਪਹਿਲਾ ਪ੍ਰੋਗਰਾਮ ਲਿਖੋ। ਹੇਠਾਂ `ਜੋੜ` ਦੋ ਅੰਕ ਜੋੜਦਾ ਹੈ ਤੇ `ਪਰਖ` ਜਵਾਬ ਵਾਪਸ ਕਰਦਾ ਹੈ।
+
+```text
+ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਅ + ਬ;
+}
+ਕੰਮ ਪਰਖ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ ਨਤੀਜਾ = ਜੋੜ(20, 22);
+    ਵਾਪਸ ਨਤੀਜਾ;
+}
+```
+
+Nirmal is an experimental Gurmukhi-first compiler for x86-64 Linux. Rust checks a single source file and emits LLVM IR. Clang generates native code. Running the result requires no AI service, compiler, interpreter or network access. Hosted executables use the Linux system toolchain. The small [kernel experiment](kernel/README.md) links freestanding objects with an assembly startup shim.
+
+## Run the example
+
+Use x86-64 Linux with Rust and Cargo (CI uses 1.88.0), Clang 18, the system C development tools and GNU binutils. From the repository root run the following in Bash.
+
+```sh
+export NIRMAL_CLANG=clang-18
+cargo build --manifest-path compiler/Cargo.toml --release --offline --locked
+N=compiler/target/release/nirmal
+source_file=compiler/tests/fixtures/sum42.nirmal
+"$N" check "$source_file"
+"$N" build "$source_file" --entry ਪਰਖ -O2 -o ./sum42
+status=0
+./sum42 || status=$?
+echo "$status"
+```
+
+**ਜਵਾਬ 42 ਆਵੇਗਾ।** ਪ੍ਰੋਗਰਾਮ ਜਵਾਬ ਨੂੰ exit status ਵਜੋਂ ਮੋੜਦਾ ਹੈ। ਉੱਪਰਲੀ ਆਖ਼ਰੀ ਲਾਈਨ ਉਸ ਨੂੰ ਸਕਰੀਨ ਉੱਤੇ ਵਿਖਾਉਂਦੀ ਹੈ।
+
+## What works
+
+| Command | Result |
+| --- | --- |
+| `check INPUT` | Parse and type-check locally. No Clang required. |
+| `emit-ir INPUT [--entry NAME] [--export NAME=ALIAS] [-o FILE]` | Write unoptimized LLVM IR to stdout or a file. |
+| `emit-obj INPUT [--entry NAME] [--export NAME=ALIAS] [-O0\|-O2] -o FILE` | Generate a relocatable ELF object with no hosted wrapper. |
+| `build INPUT [--entry NAME] [-O0\|-O2] -o FILE` | Link a Linux program. The default entry is `ਮੁੱਖ`. |
+
+A named entry must take zero arguments and return `ਪੂਰਨ੩੨`. The shell observes its low eight bits. Clang defaults to `clang` on PATH. Set `NIRMAL_CLANG` to a different executable if needed.
+
+## Reproduce the tests
+
+```sh
+cargo test --manifest-path compiler/Cargo.toml --offline --locked
+cargo test --manifest-path compiler/Cargo.toml --offline --locked --release
+# The boot tests additionally require qemu-system-x86 and SeaBIOS.
+bash kernel/smoke.sh
+```
+
+[GitHub Actions](https://github.com/parmtech/Nirmal/actions/workflows/compiler.yml) runs both Rust profiles, builds programs with and without optimization, checks exit codes and expected exceptions, and boots the kernel probes. The workflow artifact includes logs, hashes, disassembly and the Linux compiler. After extracting the artifact, restore executable permissions with `chmod +x results/nirmal`.
+
+## Project guide
+
+- [Implemented language reference](docs/PROTOTYPE.md) and [executable cases](compiler/tests/fixtures/manifest.tsv)
+- [Conformance matrix](docs/CONFORMANCE.tsv) for the earlier RFCs
+- [Kernel boot protocol, trap test and limitations](kernel/README.md)
+- [Design roadmap](docs/PROTOTYPE-ROADMAP-v0.8.md) and [longer-term design](docs/CORE-SPEC.md)
+
+The older RFCs describe goals. Full ownership checking, modules, device APIs, virtual memory management, scheduling and user processes are still future work. No performance comparison or production readiness claim has been established.
+
+[Apache License 2.0](LICENSE)

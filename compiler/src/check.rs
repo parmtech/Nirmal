@@ -58,7 +58,7 @@ fn spelling(ty: Ty) -> &'static str {
 fn expect(what: &str, expected: Ty, actual: Ty) -> Result<(), String> {
     if expected != actual {
         return Err(format!(
-            "type mismatch for {what}: expected {}, found {}",
+            "type mismatch for {what}: expected {}, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
             spelling(expected),
             spelling(actual)
         ));
@@ -73,7 +73,10 @@ impl<'a> Body<'a> {
         }
         let stops = self.block(&f.body, false)?;
         if !stops && self.result != Ty::Unit {
-            return Err(format!("missing return of type {}", spelling(self.result)));
+            return Err(format!(
+                "missing return of type {}। ਹਰ ਰਾਹ ਉੱਤੇ ਵਾਪਸ ਨਾਲ ਜਵਾਬ ਦਿਓ।",
+                spelling(self.result)
+            ));
         }
         Ok(())
     }
@@ -114,7 +117,9 @@ impl<'a> Body<'a> {
                 Stmt::Assign(name, value) => {
                     let target = self.lookup(name)?;
                     if !target.mutable {
-                        return Err(format!("cannot assign to immutable '{name}'"));
+                        return Err(format!(
+                            "cannot assign to immutable '{name}'। ਮੁੱਲ ਬਦਲਣ ਲਈ ਬਦਲ ਨਾਲ ਨਵਾਂ ਨਾਂ ਰੱਖੋ।"
+                        ));
                     }
                     expect(name, target.ty, self.expr(value)?)?;
                 }
@@ -149,7 +154,9 @@ impl<'a> Body<'a> {
                         } else {
                             "ਜਾਰੀ"
                         };
-                        return Err(format!("{keyword} outside loop"));
+                        return Err(format!(
+                            "{keyword} outside loop। {keyword} ਸਿਰਫ਼ ਜਦਤੱਕ ਦੇ ਅੰਦਰ ਵਰਤੋ।"
+                        ));
                     }
                     stops = true;
                 }

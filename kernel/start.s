@@ -95,7 +95,7 @@ invalid_opcode:
     xorl %ebx, %ebx
 next_byte:
     movl %ebx, %edi
-    call nirmal_fn_0
+    call nirmal_export_boot_byte
     cmpl $255, %eax
     ja failed
     movb %al, %cl

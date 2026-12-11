@@ -203,6 +203,137 @@ mod linux {
     fn native_optimized() {
         exercise("-O2");
     }
+
+    #[test]
+    fn c_export_preserves_signed_values_and_source_order_independence() {
+        let dir = TempDir::new();
+        let input = dir.0.join("api.nirmal");
+        let caller = dir.0.join("caller.c");
+        fs::write(
+            &caller,
+            r#"
+#include <stdint.h>
+extern int32_t nirmal_export_boot_byte(int32_t);
+int main(void) {
+    const int32_t values[] = {INT32_MIN, -70000, -1, 0, 1, 70000, INT32_MAX};
+    for (unsigned i = 0; i < sizeof values / sizeof *values; ++i) {
+        if (nirmal_export_boot_byte(values[i]) != -1 - values[i]) return i + 1;
+    }
+    return 0;
+}
+"#,
+        )
+        .unwrap();
+
+        // The decoy has the same signature, so picking by position would link but fail at runtime.
+        let api = "ਕੰਮ ਸੁਨੇਹਾ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ -1 - ਅ; }";
+        let decoy = "ਕੰਮ ਹੋਰ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ; }";
+        for (id, pair) in [[api, decoy], [decoy, api]].iter().enumerate() {
+            fs::write(&input, pair.join("\n")).unwrap();
+            let object = dir.0.join(format!("api-{id}.o"));
+            let program = dir.0.join(format!("caller-{id}"));
+            success(
+                Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                    .arg("emit-obj")
+                    .arg(&input)
+                    .args(["--export", "ਸੁਨੇਹਾ=boot_byte", "-o"])
+                    .arg(&object)
+                    .arg("-O2"),
+            );
+            let undefined = success(Command::new("nm").arg("-u").arg(&object));
+            assert!(undefined.trim().is_empty(), "{undefined}");
+            let symbols = success(
+                Command::new("nm")
+                    .args(["-g", "--defined-only"])
+                    .arg(&object),
+            );
+            let names: Vec<_> = symbols
+                .lines()
+                .filter_map(|line| line.split_whitespace().last())
+                .collect();
+            assert_eq!(
+                names,
+                ["nirmal_export_boot_byte"],
+                "unexpected hosted or internal symbols"
+            );
+            success(
+                Command::new("cc")
+                    .arg(&caller)
+                    .arg(&object)
+                    .arg("-o")
+                    .arg(&program),
+            );
+            assert_eq!(run(&program).code(), Some(0), "source order {id}");
+        }
+    }
+}
+
+#[test]
+fn export_validates_signatures_labels_and_flags_before_emission() {
+    let dir = TempDir::new();
+    let out = dir.0.join("unexpected");
+    let source = dir.0.join("exports.nirmal");
+    fs::write(
+        &source,
+        "
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }
+ਕੰਮ ਸੁਨੇਹਾ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ; }
+ਕੰਮ pair(x: ਪੂਰਨ32, y: ਪੂਰਨ32) -> ਪੂਰਨ32 { ਵਾਪਸ x + y; }
+ਕੰਮ flag(x: ਤਰਕ) -> ਪੂਰਨ32 { ਵਾਪਸ 1; }
+ਕੰਮ result(x: ਪੂਰਨ32) -> ਤਰਕ { ਵਾਪਸ ਸੱਚ; }
+ਕੰਮ unit(x: ਪੂਰਨ32) {}
+",
+    )
+    .unwrap();
+    let compile = |action: &str| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_nirmal"));
+        cmd.arg(action).arg(&source);
+        if matches!(action, "emit-obj" | "build") {
+            cmd.arg("-o").arg(&out);
+        }
+        cmd
+    };
+    let ir = success(compile("emit-ir").args(["--export", "ਸੁਨੇਹਾ=_Ok2", "--entry", "ਮੁੱਖ"]));
+    assert!(ir.contains("@nirmal_export__Ok2(i32") && ir.contains("@nirmal_entry()"));
+    let reject = |action: &str, args: &[&str]| {
+        let result = compile(action).args(args).output().unwrap();
+        assert!(
+            matches!(result.status.code(), Some(n) if n != 0)
+                && !result.stderr.is_empty()
+                && result.stdout.is_empty()
+                && !out.exists(),
+            "{action} {args:?}: {result:?}"
+        );
+    };
+    for spec in [
+        "missing=x",
+        "ਮੁੱਖ=x",
+        "pair=x",
+        "flag=x",
+        "result=x",
+        "unit=x",
+        "ਸੁਨੇਹਾ",
+        "=x",
+        "ਸੁਨੇਹਾ=",
+        "ਸੁਨੇਹਾ=x=y",
+        "ਸੁਨੇਹਾ=0start",
+        "ਸੁਨੇਹਾ=ਕ",
+        "ਸੁਨੇਹਾ=x-y",
+        "ਸੁਨੇਹਾ=a b",
+        "ਸੁਨੇਹਾ=x\t",
+        "ਸੁਨੇਹਾ=x\n",
+        "ਸੁਨੇਹਾ=x(i32)\ndeclare i32 @injected",
+    ] {
+        reject("emit-ir", &["--export", spec]);
+    }
+    for action in ["emit-ir", "emit-obj"] {
+        reject(action, &["--export"]);
+        reject(action, &["--export", "ਸੁਨੇਹਾ=x", "--export", "ਸੁਨੇਹਾ=y"]);
+        reject(action, &["--export", "ਸੁਨੇਹਾ=x", "--unknown"]);
+    }
+    for action in ["check", "build"] {
+        reject(action, &["--export", "ਸੁਨੇਹਾ=x"]);
+    }
 }
 
 #[test]

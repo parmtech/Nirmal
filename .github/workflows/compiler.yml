@@ -63,7 +63,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
-      - name: Boot twice and verify the overflow exception in QEMU
+      - name: Verify four serial boots and two overflow exceptions in QEMU
         run: bash kernel/smoke.sh
       - name: Summarize results and surface failure details
         if: always()

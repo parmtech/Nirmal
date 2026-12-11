@@ -9,11 +9,16 @@ mkdir -p "$out"
 : > "$out/status.log"
 
 build_image() {
-    local name=$1
-    shift
-    local base="$out/$name"
-    "$compiler" emit-obj "kernel/$name.nirmal" --entry ਮੁੱਖ -O2 -o "$base.o"
-    as --64 "$@" kernel/start.s -o "$base-start.o"
+    local name=$1 opt=$2
+    local base="$out/$name-$opt"
+    local -a exports=() asm_options=()
+    if [[ "$name" == boot ]]; then
+        exports=(--export ਸੁਨੇਹਾ=boot_byte)
+    else
+        asm_options=(--defsym VERIFY_TRAP=1)
+    fi
+    "$compiler" emit-obj "kernel/$name.nirmal" --entry ਮੁੱਖ "${exports[@]}" "-$opt" -o "$base.o"
+    as --64 "${asm_options[@]}" kernel/start.s -o "$base-start.o"
     ld -m elf_x86_64 -nostdlib -z noexecstack --build-id=none -T kernel/layout.ld \
         -o "$base.elf64" "$base-start.o" "$base.o"
     # Only the loader-facing ELF metadata changes. All relocations have already
@@ -32,9 +37,13 @@ build_image() {
     grep -Eq 'Machine:.*Intel 80386' "$base.elf.txt"
     grep -Eq 'Class:.*ELF32' "$base.elf.txt"
     grep -Eq 'GLOBAL.* nirmal_entry$' "$base.o.txt"
+    if [[ "$name" == boot ]]; then
+        grep -Eq 'FUNC +GLOBAL.* nirmal_export_boot_byte$' "$base.o.txt"
+        grep -Eq 'FUNC +GLOBAL.* nirmal_export_boot_byte$' "$base.elf.txt"
+    fi
     grep -Eq 'GLOBAL.* _start$' "$base.elf.txt"
     objdump -dr "$base.o" > "$base.disasm"
-    echo "$name linked, all symbols resolved" | tee -a "$out/status.log"
+    echo "$name-$opt linked, all symbols resolved" | tee -a "$out/status.log"
 }
 
 boot_image() {
@@ -54,18 +63,24 @@ boot_image() {
     fi
 }
 
-build_image boot
-build_image trap --defsym VERIFY_TRAP=1
-(cd "$out" && sha256sum boot.elf trap.elf boot.elf64 trap.elf64 > SHA256SUMS)
+for opt in O0 O2; do
+    build_image boot "$opt"
+    build_image trap "$opt"
+done
+(cd "$out" && sha256sum {boot,trap}-{O0,O2}.{elf,elf64} > SHA256SUMS)
 cat "$out/SHA256SUMS"
 qemu-system-x86_64 --version | tee -a "$out/status.log"
 printf 'NIRMAL_BOOT_OK\n' > "$out/expected.txt"
-for run in boot-1 boot-2; do
-    boot_image boot "$run" 33
-    cmp "$out/expected.txt" "$out/$run.serial"
-    cat "$out/$run.serial"
+for opt in O0 O2; do
+    for attempt in 1 2; do
+        run="boot-$opt-$attempt"
+        boot_image "boot-$opt" "$run" 33
+        cmp "$out/expected.txt" "$out/$run.serial"
+        echo "$run PASS exact serial match NIRMAL_BOOT_OK + LF" | tee -a "$out/status.log"
+    done
+    boot_image "trap-$opt" "trap-$opt" 35
+    [[ ! -s "$out/trap-$opt.serial" ]]
+    echo "trap-$opt PASS checked-overflow #UD with empty serial output" | tee -a "$out/status.log"
 done
-boot_image trap trap 35
-[[ ! -s "$out/trap.serial" ]]
 (cd "$out" && sha256sum -c SHA256SUMS)
-echo "Both serial boots and checked-overflow #UD passed" | tee -a "$out/status.log"
+echo "Four serial boots and two overflow probes passed" | tee -a "$out/status.log"

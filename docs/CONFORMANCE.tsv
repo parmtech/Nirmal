@@ -1,0 +1,111 @@
+id	draft	case	coverage	evidence_or_limit
+v0.2-01	examples/EXAMPLES-AND-RULES-v0.2.md	Example 1	covered	sum42.nirmal ਪਰਖ
+v0.2-02	examples/EXAMPLES-AND-RULES-v0.2.md	Reassign ਰੱਖ binding	covered	immutable.nirmal -
+v0.2-03	examples/EXAMPLES-AND-RULES-v0.2.md	Example 2	covered	loop15.nirmal ਜੋੜਤੋੜ
+v0.2-04	examples/EXAMPLES-AND-RULES-v0.2.md	Numeric value as condition	covered	condition.nirmal -
+v0.2-05	examples/EXAMPLES-AND-RULES-v0.2.md	Example 3 (10,0)	covered	short-circuit.nirmal ਜ਼ੀਰੋ
+v0.2-06	examples/EXAMPLES-AND-RULES-v0.2.md	Evaluated 10/0	covered	traps.nirmal divide_zero
+v0.2-07	examples/EXAMPLES-AND-RULES-v0.2.md	2147483647 + 1 as signed 32-bit	covered	traps.nirmal add
+v0.2-08	examples/EXAMPLES-AND-RULES-v0.2.md	Missing return in non-unit function	covered	missing-return.nirmal -
+v0.2-09	examples/EXAMPLES-AND-RULES-v0.2.md	Gurmukhi and ASCII digits in one literal	covered	mixed-digits.nirmal -
+v0.2-10	examples/EXAMPLES-AND-RULES-v0.2.md	ਰੋਕ outside a loop	covered	stray-break.nirmal -
+v0.3-01	spec/DATA-TYPES-v0.3.md	Signed 8-bit literal 127 accepted.	deferred	-
+v0.3-02	spec/DATA-TYPES-v0.3.md	Signed 8-bit literal 128 rejected.	deferred	-
+v0.3-03	spec/DATA-TYPES-v0.3.md	Signed 8-bit literal -128 accepted.	deferred	-
+v0.3-04	spec/DATA-TYPES-v0.3.md	Unsigned 8-bit literal -1 rejected.	deferred	-
+v0.3-05	spec/DATA-TYPES-v0.3.md	Signed 32-bit minimum literal accepted.	covered	functions.nirmal ਹੱਦਾਂ
+v0.3-06	spec/DATA-TYPES-v0.3.md	Mixed signed and unsigned addition rejected without explicit conversion.	deferred	-
+v0.3-07	spec/DATA-TYPES-v0.3.md	Integer condition rejected.	covered	condition.nirmal -
+v0.3-08	spec/DATA-TYPES-v0.3.md	Safe signed overflow traps.	covered	traps.nirmal add
+v0.3-09	spec/DATA-TYPES-v0.3.md	Divide by zero traps.	covered	traps.nirmal divide_zero
+v0.3-10	spec/DATA-TYPES-v0.3.md	Signed minimum / -1 traps.	covered	traps.nirmal divide_min
+v0.3-11	spec/DATA-TYPES-v0.3.md	Short-circuit skips invalid division.	covered	short-circuit.nirmal ਜ਼ੀਰੋ
+v0.3-12	spec/DATA-TYPES-v0.3.md	Array index equal to length traps.	deferred	-
+v0.3-13	spec/DATA-TYPES-v0.3.md	Invalid UTF-8 rejected by checked text construction.	deferred	-
+v0.3-14	spec/DATA-TYPES-v0.3.md	Surrogate rejected as Unicode scalar.	deferred	-
+v0.3-15	spec/DATA-TYPES-v0.3.md	NaN checked conversion to integer fails.	deferred	-
+v0.3-16	spec/DATA-TYPES-v0.3.md	Float NaN equality false.	deferred	-
+v0.3-17	spec/DATA-TYPES-v0.3.md	Gurmukhi and ASCII width spellings resolve to same primitive.	covered	parser::tests::addition
+v0.3-18	spec/DATA-TYPES-v0.3.md	Pointer-width integer matches target pointer width.	deferred	-
+v0.3-19	spec/DATA-TYPES-v0.3.md	C-layout fixture matches target ABI.	deferred	-
+v0.3-20	spec/DATA-TYPES-v0.3.md	Freestanding primitive-only program has no heap dependency.	covered	object_has_machine_code_and_no_host_dependencies
+v0.4-01	spec/MEMORY-OWNERSHIP-v0.4.md	Read after move rejected.	deferred	-
+v0.4-02	spec/MEMORY-OWNERSHIP-v0.4.md	Reinitialization after move accepted.	deferred	-
+v0.4-03	spec/MEMORY-OWNERSHIP-v0.4.md	Copy scalar retains original.	partial	Scalar reads in loop15.nirmal, no move system
+v0.4-04	spec/MEMORY-OWNERSHIP-v0.4.md	Move-only resource cannot be implicitly copied.	deferred	-
+v0.4-05	spec/MEMORY-OWNERSHIP-v0.4.md	Shared borrows coexist.	deferred	-
+v0.4-06	spec/MEMORY-OWNERSHIP-v0.4.md	Shared and overlapping exclusive borrow conflict.	deferred	-
+v0.4-07	spec/MEMORY-OWNERSHIP-v0.4.md	Two overlapping exclusive borrows conflict.	deferred	-
+v0.4-08	spec/MEMORY-OWNERSHIP-v0.4.md	Mutation through shared reference rejected.	deferred	-
+v0.4-09	spec/MEMORY-OWNERSHIP-v0.4.md	Returning local reference rejected.	deferred	-
+v0.4-10	spec/MEMORY-OWNERSHIP-v0.4.md	Owner destruction during active borrow rejected.	deferred	-
+v0.4-11	spec/MEMORY-OWNERSHIP-v0.4.md	Null safe reference rejected.	deferred	-
+v0.4-12	spec/MEMORY-OWNERSHIP-v0.4.md	Raw pointer dereference outside unsafe rejected.	deferred	-
+v0.4-13	spec/MEMORY-OWNERSHIP-v0.4.md	Valid unsafe pointer operation allowed when obligations satisfied.	deferred	-
+v0.4-14	spec/MEMORY-OWNERSHIP-v0.4.md	Uninitialized read rejected.	covered	duplicate_names_and_scope (self-reference in initializer)
+v0.4-15	spec/MEMORY-OWNERSHIP-v0.4.md	Safe out-of-bounds access traps.	deferred	-
+v0.4-16	spec/MEMORY-OWNERSHIP-v0.4.md	Normal early return destroys live owners once.	deferred	-
+v0.4-17	spec/MEMORY-OWNERSHIP-v0.4.md	Allocation failure handled explicitly.	deferred	-
+v0.4-18	spec/MEMORY-OWNERSHIP-v0.4.md	Freestanding primitive-only program has no allocator dependency.	covered	object_has_machine_code_and_no_host_dependencies
+v0.4-19	spec/MEMORY-OWNERSHIP-v0.4.md	Conflicting unsynchronized access prohibited in safe code.	deferred	-
+v0.4-20	spec/MEMORY-OWNERSHIP-v0.4.md	Misaligned reference construction rejected or requires unsafe contract.	deferred	-
+v0.5-01	spec/FUNCTIONS-MODULES-v0.5.md	Valid function call returns expected value.	covered	sum42.nirmal ਪਰਖ
+v0.5-02	spec/FUNCTIONS-MODULES-v0.5.md	Wrong argument count rejected.	covered	signatures_and_unit
+v0.5-03	spec/FUNCTIONS-MODULES-v0.5.md	Wrong argument type rejected.	covered	signatures_and_unit
+v0.5-04	spec/FUNCTIONS-MODULES-v0.5.md	Left-to-right argument evaluation preserved.	partial	Left to right lowering, no observable effect fixture
+v0.5-05	spec/FUNCTIONS-MODULES-v0.5.md	Missing non-unit return rejected.	covered	missing-return.nirmal -
+v0.5-06	spec/FUNCTIONS-MODULES-v0.5.md	Use after move across call rejected.	deferred	-
+v0.5-07	spec/FUNCTIONS-MODULES-v0.5.md	Conflicting borrowed arguments rejected.	deferred	-
+v0.5-08	spec/FUNCTIONS-MODULES-v0.5.md	Recursion with a base case accepted.	covered	functions.nirmal ਮੁੱਖ
+v0.5-09	spec/FUNCTIONS-MODULES-v0.5.md	Duplicate declaration rejected.	covered	duplicate_names_and_scope
+v0.5-10	spec/FUNCTIONS-MODULES-v0.5.md	Local scope escape rejected.	covered	duplicate_names_and_scope
+v0.5-11	spec/FUNCTIONS-MODULES-v0.5.md	Public module export accessible.	deferred	-
+v0.5-12	spec/FUNCTIONS-MODULES-v0.5.md	Private item access rejected.	deferred	-
+v0.5-13	spec/FUNCTIONS-MODULES-v0.5.md	Missing import diagnosed.	deferred	-
+v0.5-14	spec/FUNCTIONS-MODULES-v0.5.md	Duplicate normalized module name rejected.	deferred	-
+v0.5-15	spec/FUNCTIONS-MODULES-v0.5.md	Cyclic imports diagnosed in initial subset.	deferred	-
+v0.5-16	spec/FUNCTIONS-MODULES-v0.5.md	Invalid function pointer signature rejected.	deferred	-
+v0.5-17	spec/FUNCTIONS-MODULES-v0.5.md	Recoverable error represented by active tagged variant.	deferred	-
+v0.5-18	spec/FUNCTIONS-MODULES-v0.5.md	Non-exhaustive result handling rejected once match is specified.	deferred	-
+v0.5-19	spec/FUNCTIONS-MODULES-v0.5.md	Freestanding ordinary calls introduce no mandatory allocator dependency.	covered	object_has_machine_code_and_no_host_dependencies
+v0.5-20	spec/FUNCTIONS-MODULES-v0.5.md	Separate compilation matches whole-program observable behavior.	deferred	-
+v0.6-01	spec/HARDWARE-ABI-v0.6.md	Hosted primitive program needs no privileged instructions.	covered	sum42.nirmal ਪਰਖ
+v0.6-02	spec/HARDWARE-ABI-v0.6.md	Freestanding arithmetic object has no implicit hosted runtime dependency.	covered	object_has_machine_code_and_no_host_dependencies
+v0.6-03	spec/HARDWARE-ABI-v0.6.md	Unsupported target feature diagnosed.	deferred	-
+v0.6-04	spec/HARDWARE-ABI-v0.6.md	Invalid register operand diagnosed where statically known.	deferred	-
+v0.6-05	spec/HARDWARE-ABI-v0.6.md	Privileged intrinsic requires unsafe boundary.	deferred	-
+v0.6-06	spec/HARDWARE-ABI-v0.6.md	Raw MMIO dereference in safe code rejected.	deferred	-
+v0.6-07	spec/HARDWARE-ABI-v0.6.md	Required volatile reads not removed.	deferred	-
+v0.6-08	spec/HARDWARE-ABI-v0.6.md	Required volatile writes not merged.	deferred	-
+v0.6-09	spec/HARDWARE-ABI-v0.6.md	Invalid atomic load order rejected.	deferred	-
+v0.6-10	spec/HARDWARE-ABI-v0.6.md	Invalid atomic store order rejected.	deferred	-
+v0.6-11	spec/HARDWARE-ABI-v0.6.md	Unsupported atomic width explicitly diagnosed or handled by opted-in fallback.	deferred	-
+v0.6-12	spec/HARDWARE-ABI-v0.6.md	C ABI scalar call agrees with reference C fixture.	covered	c_export_preserves_signed_values_and_source_order_independence
+v0.6-13	spec/HARDWARE-ABI-v0.6.md	C ABI aggregate layout matches target fixture.	deferred	-
+v0.6-14	spec/HARDWARE-ABI-v0.6.md	Stack alignment preserved at ABI boundary.	partial	Startup aligns stack before calls, no independent stack probe
+v0.6-15	spec/HARDWARE-ABI-v0.6.md	Interrupt handler cannot use ordinary call ABI accidentally.	deferred	-
+v0.6-16	spec/HARDWARE-ABI-v0.6.md	Emulator interrupt entry and return preserve required context.	deferred	-
+v0.6-17	spec/HARDWARE-ABI-v0.6.md	Startup zeroes designated BSS storage.	partial	BSS clear in start.s, no poisoned BSS check
+v0.6-18	spec/HARDWARE-ABI-v0.6.md	Linker section placement matches declared layout.	covered	kernel/layout.ld and kernel/smoke.sh
+v0.6-19	spec/HARDWARE-ABI-v0.6.md	DMA buffer cannot be safely reused while transferred to device, once abstraction implemented.	deferred	-
+v0.6-20	spec/HARDWARE-ABI-v0.6.md	Debug/release preserve defined synchronization and observable device effects.	deferred	-
+v0.7-01	spec/KERNEL-OS-v0.7.md	Freestanding arithmetic object has no hosted runtime dependency.	covered	object_has_machine_code_and_no_host_dependencies
+v0.7-02	spec/KERNEL-OS-v0.7.md	Kernel links with explicit entry and section layout.	covered	kernel/layout.ld and kernel/smoke.sh
+v0.7-03	spec/KERNEL-OS-v0.7.md	Emulator boots and prints known serial marker.	covered	kernel/smoke.sh serial comparisons at O0 and O2
+v0.7-04	spec/KERNEL-OS-v0.7.md	Invalid boot info rejected safely.	partial	Magic check only, no boot information parser
+v0.7-05	spec/KERNEL-OS-v0.7.md	Reserved physical frames never allocated.	deferred	-
+v0.7-06	spec/KERNEL-OS-v0.7.md	Frame allocation/free preserves ownership.	deferred	-
+v0.7-07	spec/KERNEL-OS-v0.7.md	Invalid page mappings rejected.	deferred	-
+v0.7-08	spec/KERNEL-OS-v0.7.md	Write to read-only page faults appropriately.	deferred	-
+v0.7-09	spec/KERNEL-OS-v0.7.md	Exception entry/return preserves required state.	partial	UD2 handler checks fault address and exits, no resume
+v0.7-10	spec/KERNEL-OS-v0.7.md	Timer interrupt delivered and acknowledged.	deferred	-
+v0.7-11	spec/KERNEL-OS-v0.7.md	Two tasks switch without register corruption.	deferred	-
+v0.7-12	spec/KERNEL-OS-v0.7.md	Lock/interrupt context restrictions enforced or tested.	deferred	-
+v0.7-13	spec/KERNEL-OS-v0.7.md	User-mode privileged instruction faults.	deferred	-
+v0.7-14	spec/KERNEL-OS-v0.7.md	Invalid user pointer rejected at syscall boundary.	deferred	-
+v0.7-15	spec/KERNEL-OS-v0.7.md	Process cannot access another process's private memory.	deferred	-
+v0.7-16	spec/KERNEL-OS-v0.7.md	Process exit reclaims owned resources.	deferred	-
+v0.7-17	spec/KERNEL-OS-v0.7.md	Minimal executable launches in user mode.	deferred	-
+v0.7-18	spec/KERNEL-OS-v0.7.md	Shell can perform a basic syscall and display output.	deferred	-
+v0.7-19	spec/KERNEL-OS-v0.7.md	Filesystem access respects permissions once implemented.	deferred	-
+v0.7-20	spec/KERNEL-OS-v0.7.md	Same defined kernel behavior in debug/release under emulator.	partial	O0 and O2 objects built using release compiler

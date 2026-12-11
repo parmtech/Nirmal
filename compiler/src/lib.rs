@@ -83,7 +83,9 @@ fn number(raw: &str, start: usize) -> Result<i64, String> {
         }
         let d = match digit(c) {
             Some((_, script)) if script != local => {
-                return Err(format!("mixed numeral scripts at byte {position}"));
+                return Err(format!(
+                    "mixed numeral scripts at byte {position}। ਇੱਕੋ ਗਿਣਤੀ ਵਿੱਚ 0–9 ਤੇ ੦–੯ ਨਾ ਰਲਾਓ।"
+                ));
             }
             Some((d, _)) if d < radix => d,
             _ if radix == 16 && c.is_ascii_hexdigit() => c.to_digit(16).unwrap(),

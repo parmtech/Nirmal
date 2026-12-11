@@ -1,6 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Nirmal supplies every byte. The assembly shim only writes bytes to COM1.
-// This function must stay first until source-level exports are available.
+// Sum 1 through 5 for the marker length, then verify the final byte.
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ ਗਿਣਤੀ = ੧;
+    ਬਦਲ ਕੁੱਲ = ੦;
+    ਜਦਤੱਕ ਗਿਣਤੀ <= ੫ {
+        ਕੁੱਲ = ਕੁੱਲ + ਗਿਣਤੀ;
+        ਗਿਣਤੀ = ਗਿਣਤੀ + ੧;
+    }
+    ਜੇ ਸੁਨੇਹਾ(ਕੁੱਲ - ੧) != ੧੦ { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਕੁੱਲ;
+}
+
+// Explicitly exported as nirmal_export_boot_byte by the build script.
 ਕੰਮ ਸੁਨੇਹਾ(ਥਾਂ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ ਥਾਂ == 0 { ਵਾਪਸ 78; }    // N
     ਜੇ ਥਾਂ == 1 { ਵਾਪਸ 73; }    // I
@@ -18,16 +30,4 @@
     ਜੇ ਥਾਂ == 13 { ਵਾਪਸ 75; }   // K
     ਜੇ ਥਾਂ == 14 { ਵਾਪਸ 10; }   // LF
     ਵਾਪਸ -1;
-}
-
-// Sum 1 through 5 for the marker length, then verify the final byte.
-ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
-    ਬਦਲ ਗਿਣਤੀ = ੧;
-    ਬਦਲ ਕੁੱਲ = ੦;
-    ਜਦਤੱਕ ਗਿਣਤੀ <= ੫ {
-        ਕੁੱਲ = ਕੁੱਲ + ਗਿਣਤੀ;
-        ਗਿਣਤੀ = ਗਿਣਤੀ + ੧;
-    }
-    ਜੇ ਸੁਨੇਹਾ(ਕੁੱਲ - ੧) != ੧੦ { ਵਾਪਸ -1; }
-    ਵਾਪਸ ਕੁੱਲ;
 }

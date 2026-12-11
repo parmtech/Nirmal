@@ -9,8 +9,8 @@ use std::process::{self, Command, ExitCode, Stdio};
 
 const USAGE: &str = "Nirmal • ਨਿਰਮਲ
   nirmal check INPUT
-  nirmal emit-ir INPUT [--entry NAME] [-o FILE]
-  nirmal emit-obj INPUT [--entry NAME] [-O0|-O2] -o FILE
+  nirmal emit-ir INPUT [--entry NAME] [--export NAME=ALIAS] [-o FILE]
+  nirmal emit-obj INPUT [--entry NAME] [--export NAME=ALIAS] [-O0|-O2] -o FILE
   nirmal build INPUT [--entry NAME] [-O0|-O2] -o FILE
 
 build defaults to ਮੁੱਖ. Native builds use clang or NIRMAL_CLANG.
@@ -35,6 +35,7 @@ struct Options {
     input: PathBuf,
     output: Option<PathBuf>,
     entry: Option<String>,
+    export: Option<(String, String)>,
     optimization: &'static str,
 }
 
@@ -59,6 +60,7 @@ fn options() -> Result<Option<Options>, String> {
     let native = matches!(action, Action::Object | Action::Build);
     let mut output = None;
     let mut entry = None;
+    let mut export = None;
     let mut opt = None;
     while let Some(arg) = args.next() {
         match arg.to_str() {
@@ -70,6 +72,16 @@ fn options() -> Result<Option<Options>, String> {
                 entry = Some(normalize_name(
                     name.to_str().ok_or("expected UTF-8 entry name")?,
                 ));
+            }
+            Some("--export")
+                if export.is_none() && matches!(action, Action::Object | Action::Ir) =>
+            {
+                let arg = args.next().ok_or("missing NAME=ALIAS")?;
+                let (name, alias) = arg
+                    .to_str()
+                    .and_then(|s| s.split_once('='))
+                    .ok_or("expected --export NAME=ALIAS")?;
+                export = Some((normalize_name(name), alias.to_owned()));
             }
             Some("-O0") if opt.is_none() && native => opt = Some("-O0"),
             Some("-O2") if opt.is_none() && native => opt = Some("-O2"),
@@ -87,6 +99,7 @@ fn options() -> Result<Option<Options>, String> {
         input,
         output,
         entry,
+        export,
         optimization: opt.unwrap_or("-O0"),
     }))
 }
@@ -187,7 +200,11 @@ fn compile(opts: &Options) -> Result<(), String> {
     if opts.action == Action::Check {
         return check::check(&functions);
     }
-    let mut ir = llvm::emit(&functions, opts.entry.as_deref())?;
+    let export = opts
+        .export
+        .as_ref()
+        .map(|(name, alias)| (name.as_str(), alias.as_str()));
+    let mut ir = llvm::emit_with_export(&functions, opts.entry.as_deref(), export)?;
     if opts.action == Action::Build {
         ir.push_str(MAIN);
     }
