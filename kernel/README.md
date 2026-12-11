@@ -10,8 +10,8 @@ second CPU and checks transfers in both directions.
 [K4](USERSPACE.md) runs two isolated instances of an embedded Nirmal
 executable in ring 3. Both issue system calls to display Gurmukhi text.
 
-[K5](CONSOLE.md) runs an interactive Punjabi shell, a separate sum program
-and a small file store in RAM or on a dedicated QEMU image.
+[K5.1](CONSOLE.md) runs a Punjabi shell, calculator and interactive greeting.
+The file store supports nested moves and copies in RAM or on a dedicated QEMU image.
 
 ## Run the probes
 
@@ -109,8 +109,8 @@ pool receives 100,000 deterministic operations per optimization level.
 
 The runner uses TCG, no networking and a 15-second timeout per boot.
 Job distribution and task migration use two CPUs. The other probes use one.
-Each row runs with Nirmal code at both `-O0` and `-O2`. The small shell
-C adapter uses `-Os` in both cases to fit the one-page executable contract.
+Each row runs with Nirmal code at both `-O0` and `-O2`. The shell and I/O
+C adapters use `-Os` in both cases to fit the one-page executable contract.
 
 | Guest probe | Boots total | Required evidence |
 | --- | ---: | --- |
@@ -122,7 +122,7 @@ C adapter uses `-Os` in both cases to fit the one-page executable contract.
 | Two CPUs | 2 | Both processors execute Nirmal jobs. Every one of 4,096 jobs has one owner and the expected result. Exit 41. |
 | Live migration | 8 | Two starting CPUs, two repeats and both optimization levels. Each 96 MiB boot checks 21 local timer interrupts, four transfers, six exits and 24 reclaimed frames. Exit 41. |
 | User processes | 4 | Both PID orders. Each boot requires 10 expected faults, 10 invalid write rejections, two unknown call rejections, exact UTF-8 output and eight reclaimed frames. Exit 43. |
-| Console and storage | 12 | RAM, saves, restart, fallback, writes after recovery and refusal of an unmarked image. Exit 45 for clean shutdown or 65 for required refusal. |
+| Console and storage | 16 | RAM, interactive I/O, saves, restart, fallback, writes after recovery, nested transfers, restart after copying and refusal of an unmarked image. Exit 45 for clean shutdown or 65 for required refusal. |
 
 `kernel/build/` contains ELF images, SHA-256 checksums, symbol reports,
 object disassembly, serial captures, stderr and `status.log`. The 192 MiB

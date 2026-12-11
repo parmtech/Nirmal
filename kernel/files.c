@@ -3,6 +3,7 @@
 // 256-byte slot contains four 1-byte fields, 64 path bytes, 128 text bytes
 // and a 60-byte reserved tail. No native padding, pointers or endianness.
 #include "files.h"
+#include "../compiler/src/utf8.h"
 
 enum {
     SLOT = FILES_SIZE / FILES_SLOTS, OWNER = 0, KIND, PLEN, TLEN,
@@ -26,24 +27,14 @@ static int equal(const uint8_t *a, const uint8_t *b, unsigned size) {
     return 1;
 }
 
-// Reject overlong forms, truncated sequences, surrogate code points and
-// values above U+10FFFF. Never interpret a path component as a C string.
+// Add the single-line file format constraints to the language validator.
+// U+0080 through U+009F encode as C2 80 through C2 9F in valid UTF-8.
 static int utf8(const uint8_t *s, unsigned n, int path) {
-    unsigned i = 0;
-    while (i < n) {
-        unsigned c = s[i++];
-        if (c < 128) {
-            if (c < 32 || c == 127 || (path && c == '"')) return 0;
-            continue;
-        }
-        if (c < 0xc2 || c > 0xf4) return 0;
-        unsigned trailing = c < 0xe0 ? 1 : c < 0xf0 ? 2 : 3;
-        if (n - i < trailing) return 0;
-        unsigned first = s[i];
-        if ((c == 0xe0 && first < 0xa0) || (c == 0xed && first >= 0xa0) ||
-            (c == 0xf0 && first < 0x90) || (c == 0xf4 && first >= 0x90) ||
-            (c == 0xc2 && first < 0xa0)) return 0;
-        while (trailing--) if ((s[i++] & 0xc0) != 0x80) return 0;
+    if (!nirmal_utf8(s, n)) return 0;
+    for (unsigned i = 0; i < n; ++i) {
+        unsigned c = s[i];
+        if (c < 32 || c == 127 || (path && c == '"')) return 0;
+        if (c == 0xc2 && s[i+1] < 0xa0) return 0;
     }
     return 1;
 }

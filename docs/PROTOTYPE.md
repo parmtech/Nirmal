@@ -15,6 +15,7 @@ This document describes the executable subset of the v0.8 roadmap. Earlier RFCs 
 | `ਵਾਪਸ` | Return from the current function. |
 | `ਪੂਰਨ੩੨` or `ਪੂਰਨ32` | Signed 32-bit integer from −2147483648 through 2147483647. |
 | `ਤਰਕ` | Boolean with values `ਸੱਚ` and `ਝੂਠ`. |
+| `ਲਿਖਤ` | Immutable UTF-8 text. |
 | `ਖਾਲੀ` | Unit result. Omitting a function result selects this type. |
 
 ```text
@@ -38,7 +39,7 @@ This document describes the executable subset of the v0.8 roadmap. Earlier RFCs 
 - Names start with an underscore, ASCII letter or supported Gurmukhi letter. The exact letter and combining-mark ranges live in [the lexer](../compiler/src/lib.rs). Decimal digits of either script can continue names. Latin letters and Gurmukhi letters or marks cannot occur together in one name. Invisible formatting controls are rejected in code. Comments are skipped.
 - Names are case-sensitive. The lexer applies canonical decomposition of the six composition-excluded Gurmukhi letters and orders nukta before virama in a combining run. For example `ਖ਼` and `ਖ਼` have the same identity. This rule covers the restricted alphabet. General Unicode identifiers, confusable detection and spelling correction remain open.
 - Decimal literals use either ASCII or Gurmukhi digits. Binary and hexadecimal use ASCII `0b` and `0x` prefixes with ASCII digits and hexadecimal letters where applicable. One underscore can separate adjacent digits. Signs are unary operators.
-- The [v0.1 expression and statement grammar](LANGUAGE-RULES.md#4-grammar-sketch-ebnf-initial-subset) applies with three value types, boolean and integer literals, and the UTF-8 byte lookup below. A file contains zero or more functions and optional module storage declarations in the single-core profile. Assignment is a statement. Braces delimit blocks. Simple statements end in a semicolon. Parentheses are required for calls. Comma lists omit trailing commas. Keywords and implemented type names are reserved.
+- The [v0.1 expression and statement grammar](LANGUAGE-RULES.md#4-grammar-sketch-ebnf-initial-subset) applies with four types and boolean, integer and UTF-8 text literals. A file contains zero or more functions and optional module storage declarations in the single-core profile. Assignment is a statement. Braces delimit blocks. Simple statements end in a semicolon. Parentheses are required for calls. Comma lists omit trailing commas. Keywords and implemented type names are reserved.
 - Highest to lowest binding order is primary expressions, unary `!` and `-`, multiplicative `* / %`, additive `+ -`, ordering `< <= > >=`, equality `== !=`, logical AND `&&`, logical OR `||`. Binary operators associate left. Chained ordering comparisons are rejected. The parser limits recursive expression depth, expression tree height and nested block depth to 64 each.
 
 ## Static checks
@@ -49,29 +50,71 @@ Only functions can have a unit result. A unit function may fall through or use a
 
 Arithmetic and ordering require integers. Equality requires two values of the same non-unit type. Conditions and logical operators require booleans. There is no implicit conversion. The accepted minimum integer is written with unary minus. A positive literal of 2147483648 alone is rejected.
 
-## UTF-8 literal bytes
+## UTF-8 text
 
 ~~~text
-ਕੰਮ ਪੜ੍ਹ(ਥਾਂ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਵਾਪਸ ਬਾਈਟ("ਨਿਰਮਲ ੧\n", ਥਾਂ);
+ਕੰਮ ਸਲਾਮ(ਨਾਂ: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਜੇ ਲੰਬਾਈ(ਨਾਂ) == 0 { ਵਾਪਸ "ਦੋਸਤ"; }
+    ਵਾਪਸ ਨਾਂ;
+}
+
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ ਨਾਂ = ਸਲਾਮ(ਪੜ੍ਹੋ());
+    ਲਿਖੋ("ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ");
+    ਲਿਖੋ(ਨਾਂ);
+    ਲਿਖੋ("!\n");
+    ਵਾਪਸ 0;
 }
 ~~~
 
-`ਬਾਈਟ` takes a double-quoted literal followed by a signed 32-bit index.
-The result is a signed 32-bit value from 0 through 255 for a valid byte
-and −1 otherwise. Indexing starts at zero. For the example, indices 0–2
-give 224, 168, 168 for `ਨ`. Index 19 returns LF and index 20 returns −1.
-The index expression runs once even for an empty literal.
+A `ਲਿਖਤ` value is an immutable view of UTF-8 bytes. Locals may infer
+the type, and functions can take or return it. A `ਬਦਲ` binding can receive
+another view. Existing views retain their bytes. Equality and inequality
+compare content. For example, `"ਖ਼" != "ਖ਼"` because the encodings differ.
+There is no normalization of text, implicit conversion, concatenation,
+ordering, character indexing or writable text array.
 
-Text preserves its UTF-8 bytes, including distinct spellings of equivalent
-characters. The allowed escapes are `\\`, `\"`, `\n`, `\r` and `\t`.
-Unescaped control characters and unrecognized escapes are errors. The
-compiler pools identical literals in private read-only data. Quoted
-text is accepted only as the first argument of this form. Ordinary
-numeric calls to a user function named `ਬਾਈਟ` still work. General string
-variables, concatenation and character indexing remain outside the subset.
-See the [native fixture](../compiler/tests/fixtures/text.nirmal) and the
-[shell's Gurmukhi vocabulary](../kernel/shell.nirmal).
+| Operation | Contract |
+| --- | --- |
+| `ਲੰਬਾਈ(s)` | Return the number of bytes as `ਪੂਰਨ੩੨`. For example, `ਲੰਬਾਈ("ਅ")` is 3. |
+| `ਬਾਈਟ(s, i)` | Evaluate each argument once. Return 0–255 at a zero-based byte index or −1 for a negative or out-of-range index. |
+| `ਲਿਖੋ(s)` | Write the bytes without adding a newline. Return the byte count or −1 on an output error. A prefix may already have been written. |
+| `ਪੜ੍ਹੋ()` | Return one validated line as `ਲਿਖਤ`. An empty line gives `""`. Invalid input ends the program with status 65. |
+
+Double-quoted literals allow `\\`, `\"`, `\n`, `\r` and `\t` escapes. Raw
+control characters and unrecognized escapes are errors. The compiler
+pools identical literals in private read-only data. User functions with
+these names take precedence, except that a two-argument `ਬਾਈਟ` call
+whose first argument is text always uses the built-in. Existing numeric
+calls to a function named `ਬਾਈਟ` continue to work.
+
+### Input limits and linkage
+
+The hosted Linux [runtime](../compiler/src/host_io.c) accepts LF, CRLF
+or a nonempty final line ending at EOF. Embedded NUL is data. Reading
+past EOF, an I/O error, invalid UTF-8, more than 4,096 bytes in one
+line or more than 65,536 total payload bytes ends the program with
+a diagnostic and status 65. These limits exclude line endings. The
+single-threaded runtime retains all input bytes until the program exits.
+The [serial guest](../kernel/CONSOLE.md) has smaller limits and echoes
+input. Both runtimes validate UTF-8 with [the same code](../compiler/src/utf8.h).
+
+LLVM represents a view internally as `{ ptr, i32 }`. An empty view
+may have a null pointer. Pure text operations require no external I/O
+symbols. The `build` command embeds the hosted adapter at link time if
+the program needs it. With `emit-obj`, the caller supplies the used hooks.
+
+~~~c
+int32_t nirmal_write(const uint8_t *data, int32_t len);
+const uint8_t *nirmal_read(int32_t *byte_len);
+~~~
+
+A successful read must initialize the nonnegative length and keep
+the corresponding immutable bytes alive. A failed read must not return.
+The public entry and callback signatures remain integer-only.
+See the [hosted tests](../compiler/tests/text_values.rs), [literal byte
+fixture](../compiler/tests/fixtures/text.nirmal) and [dual-target
+example](../kernel/greet.nirmal).
 
 ## Explicit single-core storage
 
@@ -118,4 +161,4 @@ int32_t nirmal_export_boot_byte(int32_t index);
 
 The [conformance matrix](CONFORMANCE.tsv) preserves the 110 proposed checks across six drafts. Its rows describe coverage, never independent pass totals. Several rows use the same fixture. `covered` points to a direct executable check, `partial` marks narrower evidence and `deferred` marks outstanding work. The scalar manifest lists distinct source and entry pairs. Separate integration tests run the storage fixture and native callbacks. Each executable pair is tested at O0 and O2 in both Cargo profiles on x86-64 Linux. A signal case succeeds only when the expected trap occurs.
 
-The [scheduler experiment](../kernel/SCHEDULER.md) applies this profile to task selection, accounting and interrupt-driven execution. One two-CPU probe calls an ordinary stateless Nirmal function concurrently. [K3.1](../kernel/SCHEDULER.md#k31-live-task-migration) compiles the same queue source twice with private storage and distinct exports. Each CPU alone calls its own instance with interrupts masked. The native adapter coordinates task transfers with atomic operations. [K4](../kernel/USERSPACE.md) runs a separately linked Nirmal user executable in two fixed address spaces. Its assembly adapter invokes the kernel write, yield and exit services. [K5](../kernel/CONSOLE.md) uses the literal form for command recognition in ring 3, and launches a second compiled Nirmal program on demand. The current kernel experiment uses a Multiboot startup shim. See [the boot contract](../kernel/README.md) for exact assumptions. General FFI, source-level raw pointers, ownership checking, a general interrupt framework, general SMP scheduling, arbitrary application loading, a production bootloader and a full operating system remain outside this prototype.
+The [scheduler experiment](../kernel/SCHEDULER.md) applies this profile to task selection, accounting and interrupt-driven execution. One two-CPU probe calls an ordinary stateless Nirmal function concurrently. [K3.1](../kernel/SCHEDULER.md#k31-live-task-migration) compiles the same queue source twice with private storage and distinct exports. Each CPU alone calls its own instance with interrupts masked. The native adapter coordinates task transfers with atomic operations. [K4](../kernel/USERSPACE.md) runs a separately linked Nirmal user executable in two fixed address spaces. Its assembly adapter invokes the kernel write, yield and exit services. [K5.1](../kernel/CONSOLE.md) matches commands in ring 3 and launches the calculator or interactive greeting in a separate address space. The current kernel experiment uses a Multiboot startup shim. See [the boot contract](../kernel/README.md) for exact assumptions. General FFI, source-level raw pointers, ownership checking, a general interrupt framework, general SMP scheduling, arbitrary application loading, a production bootloader and a full operating system remain outside this prototype.

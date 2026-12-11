@@ -1,4 +1,4 @@
-# ਨਿਰਮਲ K5 • Punjabi serial console
+# ਨਿਰਮਲ K5.1 • Punjabi serial console
 
 ਪਹਿਲਾਂ `ਮਦਦ` ਲਿਖੋ ਤੇ Enter ਦਬਾਓ। ਫਿਰ ਹੇਠਾਂ ਦਿੱਤੇ ਹੁਕਮ ਇੱਕ-ਇੱਕ ਕਰਕੇ
 ਚਲਾਓ। ਜੇ ਤੁਸੀਂ RAM ਵਾਲਾ ਟਰਮੀਨਲ ਬੰਦ ਕਰ ਦਿੰਦੇ ਹੋ ਤਾਂ ਉਸ ਦੀਆਂ ਫਾਈਲਾਂ
@@ -21,9 +21,9 @@ with `bash kernel/smoke.sh --build-only`.
 python3 -B kernel/terminal.py
 ~~~
 
-This default session runs in RAM. Try these lines in order. The program
-named `ਹਿਸਾਬ` is a second Nirmal executable. It adds the integers from
-1 through 100 and returns `5050` to the shell.
+This default session runs in RAM. Try these lines in order. When `ਸਲਾਮ` asks
+`ਤੁਹਾਡਾ ਨਾਂ?`, type your name or press Enter for `ਦੋਸਤ`. The next
+program, `ਹਿਸਾਬ`, adds 1 through 100 and returns `5050` to the shell.
 
 ~~~text
 ਜਾਣਕਾਰੀ
@@ -32,6 +32,8 @@ named `ਹਿਸਾਬ` is a second Nirmal executable. It adds the integers from
 ਲਿਖੋ "ਕੰਮ/ਮੇਰਾ ਨਾਂ" "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ"
 ਫਾਈਲਾਂ ਵਿਖਾਓ
 ਫਾਈਲ ਖੋਲ੍ਹੋ "ਕੰਮ/ਮੇਰਾ ਨਾਂ"
+ਚਲਾਓ "ਸਲਾਮ"
+ਟੋਂਗ
 ਪ੍ਰੋਗਰਾਮ ਚਲਾਓ "ਹਿਸਾਬ"
 ਬੰਦ ਕਰੋ
 ~~~
@@ -51,11 +53,19 @@ python3 -B kernel/terminal.py --disk nirmal.img
 ~~~
 
 ~~~text
-ਪੜ੍ਹੋ "ਕੰਮ/ਮੇਰਾ ਨਾਂ"
-ਮਿਟਾਓ "ਕੰਮ/ਮੇਰਾ ਨਾਂ"
-ਮਿਟਾਓ "ਕੰਮ"
+ਨਾਂ ਬਦਲੋ "ਕੰਮ/ਮੇਰਾ ਨਾਂ" "ਕੰਮ/ਨੋਟ"
+ਕਾਪੀ ਕਰੋ "ਕੰਮ" "ਨਕਲ"
+ਲਿਜਾਓ "ਨਕਲ/ਨੋਟ" "ਘਰ"
+ਲਿਖੋ "ਕੰਮ/ਨੋਟ" "ਨਵੀਂ ਲਿਖਤ"
+ਪੜ੍ਹੋ "ਘਰ"
+ਪੜ੍ਹੋ "ਕੰਮ/ਨੋਟ"
+ਮਿਟਾਓ "ਨਕਲ"
 ਬਾਹਰ
 ~~~
+
+ਹੁਣ `ਘਰ` ਵਿੱਚ ਪਹਿਲੀ ਲਿਖਤ ‘ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ’ ਤੇ `ਕੰਮ/ਨੋਟ` ਵਿੱਚ ‘ਨਵੀਂ ਲਿਖਤ’
+ਮਿਲੇਗੀ। ਦੂਜੇ ਨਾਂ ਵਿੱਚ ਪੂਰਾ ਰਾਹ ਲਿਖੋ। ਜੇ ਉਹ ਨਾਂ ਪਹਿਲਾਂ ਹੀ ਵਰਤਿਆ ਹੋਇਆ ਹੈ
+ਤਾਂ ਕੋਈ ਫਾਈਲ ਨਹੀਂ ਬਦਲੇਗੀ।
 
 Use a dedicated test image. Only one running guest should own it.
 The guest can recover the previous valid copy after a damaged write.
@@ -73,8 +83,12 @@ erasure or authentication. Keep personal data out of test images.
 | Create an empty file | `ਫਾਈਲ ਬਣਾਓ "ਕੰਮ/ਨੋਟ"` | `new "d/a"` |
 | Replace its text | `ਲਿਖੋ "ਕੰਮ/ਨੋਟ" "ਚਾਹ"` | `write "d/a" "tea"` |
 | Read | `ਫਾਈਲ ਖੋਲ੍ਹੋ "ਕੰਮ/ਨੋਟ"` | `cat "d/a"` |
+| Rename | `ਨਾਂ ਬਦਲੋ "ਕੰਮ/ਨੋਟ" "ਕੰਮ/ਅੱਜ"` | `rename "d/a" "d/b"` |
+| Move | `ਲਿਜਾਓ "ਕੰਮ/ਅੱਜ" "ਅੱਜ"` | `mv "d/b" "b"` |
+| Copy a file or directory | `ਕਾਪੀ ਕਰੋ "ਕੰਮ" "ਨਕਲ"` | `cp "d" "e"` |
 | Delete a file or empty directory | `ਮਿਟਾਓ "ਕੰਮ/ਨੋਟ"` | `rm "d/a"` |
 | Run the built-in sum program | `ਚਲਾਓ "ਹਿਸਾਬ"` | `run "calc"` |
+| Ask for a name | `ਚਲਾਓ "ਸਲਾਮ"` | `run "greet"` |
 | End the session | `ਬੰਦ ਕਰੋ` | `exit` |
 
 - [shell.nirmal](shell.nirmal) matches a fixed vocabulary with explicit
@@ -92,6 +106,14 @@ erasure or authentication. Keep personal data out of test images.
   quotes and spaces at either edge of a component are rejected. Each file
   stores up to 128 UTF-8 bytes of single-line text. Empty text clears a file.
   The limits count bytes. One Gurmukhi letter can require multiple bytes.
+- Rename and move are the same operation. `ਨਾਮ ਬਦਲੋ`, `ਹਿਲਾਓ` and `mv`
+  also work. Use `ਨਕਲ ਕਰੋ` or `cp` for a copy. Give two complete paths.
+  The destination parent must exist and the new path must be unused.
+  A directory includes all descendants. A destination inside the source
+  directory is invalid. Every resulting path must fit. Moving reuses
+  the existing slots. Copying requires one free slot per copied entry.
+  The store checks the entire request before changing any slot. A disk
+  session commits the whole transfer in one new snapshot.
 - The fixed owners are PID 1 and PID 2. Listing filters by owner and
   access checks include ancestors. This is a small test of ownership.
   It does not implement user accounts, groups or a general permissions model.
@@ -101,9 +123,21 @@ erasure or authentication. Keep personal data out of test images.
 The [loader](loader.c) enters the shell in ring 3 using the same
 [process boundary](USERSPACE.md) as K4. The shell has its own zeroed
 data page for Nirmal storage. The [supervisor](console.c) keeps the
-shell frame while it runs [calc.nirmal](calc.nirmal) under another CR3.
-The child can only return its result via exit. It releases all four
-frames before the shell resumes. Only the two embedded images can run.
+shell frame while [calc.nirmal](calc.nirmal) or [greet.nirmal](greet.nirmal)
+runs under another CR3. The calculator can only exit. The greeting
+may also print and read lines. Neither child can submit file requests
+or launch another program. The kernel reclaims and clears all four
+child frames before resuming the shell. Only these embedded images run.
+
+The [guest I/O adapter](app_io.c) implements `ਲਿਖੋ` with writes of up
+to 128 bytes. It gives each `ਪੜ੍ਹੋ` call one of eight private slots per
+launch. The serial line editor accepts up to 255 bytes, echoes input,
+handles backspace and removes CR, LF or CRLF. It rejects other C0 controls.
+Invalid UTF-8, a rejected line or exhausted slots end the child with
+status 65. The shell reports `ਨਾਂ ਪੜ੍ਹਿਆ ਨਹੀਂ ਗਿਆ` and accepts another
+command. A blank name is valid.
+The same source uses the [Linux text adapter](../docs/PROTOTYPE.md#input-limits-and-linkage)
+when compiled with `nirmal build`.
 
 The guest ABI uses `int $0x80` with RAX as the service number. The kernel
 checks the complete buffer against a single owned page with the required
@@ -117,6 +151,7 @@ access before dereferencing it. All user mappings stay fixed during a copy.
 | 5 | Submit a 196-byte [file request](shell.h) in a writable page. Return the number of result bytes or a negative status. Each list call requests one ordinal. |
 | 6 | Start the sum program with fresh pages and return its integer result. |
 | 7 | Report architecture, privilege level, backing store and capacity. |
+| 8 | Start the greeting with fresh pages and return its exit status. |
 
 ## Disk layout and recovery tests
 
@@ -133,10 +168,11 @@ and flushes it before committing the new header, flushing again and reading
 back the result. On failure it stops the session. Reopen to determine
 which complete generation is available. It never reformats on mount.
 
-[console_test.py](console_test.py) launches six fresh QEMU guests per
+[console_test.py](console_test.py) launches eight fresh QEMU guests per
 optimization level. It compares exact serial bytes and exit codes. The
-sessions cover RAM commands, persistent saves, a read-only restart, a
-damaged newest copy, a restart after deletion with repeated writes, and
-refusal of an unmarked image. It corrupts only its own temporary image.
+sessions cover interactive input and output in RAM, persistent saves,
+a read-only restart, a damaged newest copy, repeated writes after deletion,
+nested directory transfers, a restart with distinct original and copied
+content, and refusal of an unmarked image. It corrupts only its own temporary image.
 The other test programs cover [command parsing](shell_test.c),
 [file operations](files_test.c) and [interrupted I/O](volume_test.c).

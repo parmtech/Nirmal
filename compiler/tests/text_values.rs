@@ -36,6 +36,17 @@ const HOSTED: &str = r#"
 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
     ਬਦਲ current: ਲਿਖਤ = line();
     ਰੱਖ old = current;
+    ਜੇ ਲੰਬਾਈ(old) == 4096 && ਬਾਈਟ(old, 0) == 65 {
+        // Exercise one repeated read site up to the arena boundary.
+        ਬਦਲ i = 1;
+        ਜਦਤੱਕ i < 16 {
+            current = line();
+            ਜੇ ਲੰਬਾਈ(current) != 4096 { ਵਾਪਸ 8; }
+            i = i + 1;
+        }
+        ਜੇ line() != "" || ਬਾਈਟ(old, 0) != 65 { ਵਾਪਸ 9; }
+        ਵਾਪਸ 0;
+    }
     current = line();
     ਰੱਖ n = ਲੰਬਾਈ(current);
     ਜੇ (current == "") != (n == 0) { ਵਾਪਸ 1; }
@@ -95,6 +106,13 @@ fn hosted_text_and_input_boundaries() {
         let max = "😀".repeat(1024);
         accept(&format!("{max}\r\n{max}\n"), &format!("{max}={max}"));
 
+        let full = format!(
+            "{}\n{}",
+            "A".repeat(4096),
+            ("B".repeat(4096) + "\n").repeat(15)
+        );
+        accept(&format!("{full}\n"), "");
+
         let reject = |input: &[u8], reason: &str| {
             let out = run(input);
             assert_eq!(out.status.code(), Some(65), "{opt}: {out:?}");
@@ -102,6 +120,7 @@ fn hosted_text_and_input_boundaries() {
             let message = String::from_utf8(out.stderr).unwrap();
             assert!(message.contains(reason), "{opt}: {message:?}");
         };
+        reject(format!("{full}x\n").as_bytes(), "storage exhausted");
         reject(b"", "end of input");
         reject(b"one\n", "end of input");
         reject(b"one\n\xc0\x80\n", "invalid UTF-8");

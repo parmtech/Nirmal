@@ -32,6 +32,25 @@ echo "$status"
 
 **ਜਵਾਬ 42 ਆਵੇਗਾ।** ਪ੍ਰੋਗਰਾਮ ਜਵਾਬ ਨੂੰ exit status ਵਜੋਂ ਮੋੜਦਾ ਹੈ। ਉੱਪਰਲੀ ਆਖ਼ਰੀ ਲਾਈਨ ਉਸ ਨੂੰ ਸਕਰੀਨ ਉੱਤੇ ਵਿਖਾਉਂਦੀ ਹੈ।
 
+## Ask for a name in Punjabi
+
+[ਸਲਾਮ](kernel/greet.nirmal) ਪੰਜਾਬੀ ਵਿੱਚ ਨਾਂ ਪੁੱਛਦਾ ਹੈ। ਨਾਂ ਲਿਖ ਕੇ Enter ਦਬਾਓ। ਜੇ ਸਿਰਫ਼ Enter ਦਬਾਓਗੇ ਤਾਂ ਇਹ ਤੁਹਾਨੂੰ ‘ਦੋਸਤ’ ਆਖੇਗਾ।
+
+~~~sh
+"$N" build kernel/greet.nirmal -O2 -o ./greet
+./greet
+~~~
+
+~~~text
+ਤੁਹਾਡਾ ਨਾਂ? ਟੋਂਗ
+ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ਟੋਂਗ!
+~~~
+
+The same source runs as a Linux executable and inside the serial guest.
+The compiler supports [immutable text](docs/PROTOTYPE.md#utf-8-text),
+function arguments and results, byte counts and byte access, equality,
+line input and output. The guest supplies its own I/O hooks.
+
 ## What works
 
 | Command | Result |
@@ -66,14 +85,17 @@ with the following commands.
 ~~~text
 ਫਾਈਲ ਬਣਾਓ "ਮੇਰਾ ਕੰਮ"
 ਲਿਖੋ "ਮੇਰਾ ਕੰਮ" "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ"
-ਪੜ੍ਹੋ "ਮੇਰਾ ਕੰਮ"
+ਨਾਂ ਬਦਲੋ "ਮੇਰਾ ਕੰਮ" "ਨੋਟ"
+ਕਾਪੀ ਕਰੋ "ਨੋਟ" "ਨਕਲ"
+ਪੜ੍ਹੋ "ਨਕਲ"
+ਚਲਾਓ "ਸਲਾਮ"
+ਟੋਂਗ
 ਪ੍ਰੋਗਰਾਮ ਚਲਾਓ "ਹਿਸਾਬ"
 ਬੰਦ ਕਰੋ
 ~~~
 
-See the [K5 console guide](kernel/CONSOLE.md) for persistent images,
-aliases and limits. The compiler now reads UTF-8 literals directly via
-[ਬਾਈਟ](docs/PROTOTYPE.md#utf-8-literal-bytes).
+Enter `ਟੋਂਗ` at the name prompt. See the [K5.1 console guide](kernel/CONSOLE.md)
+for persistent images, folder transfers, aliases and limits.
 
 ## Reproduce the tests
 
@@ -84,7 +106,7 @@ cargo test --manifest-path compiler/Cargo.toml --offline --locked --release
 bash kernel/smoke.sh
 ```
 
-[GitHub Actions](https://github.com/parmtech/Nirmal/actions/workflows/compiler.yml) runs both Rust profiles, builds programs with and without optimization, checks exit codes and expected exceptions, and runs 44 QEMU boots including context switches, two-CPU job distribution, [live task migration](kernel/SCHEDULER.md#k31-live-task-migration) user-process isolation, the Punjabi shell and disk recovery. The workflow artifact includes logs, hashes, disassembly and the Linux compiler. After extracting the artifact, restore executable permissions with `chmod +x results/nirmal`.
+[GitHub Actions](https://github.com/parmtech/Nirmal/actions/workflows/compiler.yml) runs both Rust profiles, builds programs with and without optimization, checks exit codes and expected exceptions, and runs 48 QEMU boots including context switches, two-CPU job distribution, [live task migration](kernel/SCHEDULER.md#k31-live-task-migration), user-process isolation, the Punjabi shell and disk recovery. The workflow artifact includes logs, hashes, disassembly and the Linux compiler. After extracting the artifact, restore executable permissions with `chmod +x results/nirmal results/greet`. Run `./results/greet` to try the greeting directly on Linux.
 
 ## Project guide
 

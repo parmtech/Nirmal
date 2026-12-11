@@ -78,8 +78,14 @@ static int execute(unsigned char *s) {
     if (op==8) return 1;
     if (op==9) return service(INFO,0,0);
     if (op==0) {
-        if (equal(req.path,req.plen,"ਸਲਾਮ") || equal(req.path,req.plen,"greet"))
-            return service(GREET,0,0)==0 ? 0 : -22;
+        if (equal(req.path,req.plen,"ਸਲਾਮ") || equal(req.path,req.plen,"greet")) {
+            long status=service(GREET,0,0);
+            if (status==65) {
+                print("ਨਾਂ ਪੜ੍ਹਿਆ ਨਹੀਂ ਗਿਆ | UTF-8, 255 bytes\n");
+                return 0;
+            }
+            return status==0 ? 0 : -22;
+        }
         if (!equal(req.path,req.plen,"ਹਿਸਾਬ") && !equal(req.path,req.plen,"calc")) return -2;
         long result=service(CALCULATE,0,0);
         if (result<0) return (int)result;

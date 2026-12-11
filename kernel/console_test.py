@@ -14,6 +14,7 @@ from terminal import qemu_command
 out = Path("kernel/build")
 prompt = "ਨਿਰਮਲ> "
 ask = "ਤੁਹਾਡਾ ਨਾਂ? "
+invalid_name = "ਨਾਂ ਪੜ੍ਹਿਆ ਨਹੀਂ ਗਿਆ | UTF-8, 255 bytes\n"
 bye = "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ\n"
 ok = "ਠੀਕ\n"
 empty = "ਖਾਲੀ\n"
@@ -104,8 +105,8 @@ def test(opt):
         ('ਚਲਾਓ "ਸਲਾਮ"', ask), ("ਟੋਂਗ", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ਟੋਂਗ!\n"),
         ('run "greet"', ask), ("", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ਦੋਸਤ!\n"),
         ('run "greet"', ask), (long_name, f"ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, {long_name}!\n"),
-        ('run "greet"', ask), (b"\xff", bad),
-        ('run "greet"', ask), ("x"*256, bad),
+        ('run "greet"', ask), (b"\xff", invalid_name),
+        ('run "greet"', ask), ("x"*256, invalid_name),
         ('ਪੜ੍ਹੋ "ਮੇਰਾ ਕੰਮ"', new + "\n"),
         ('ਮਿਟਾਓ "ਮੇਰਾ ਕੰਮ"', ok),
         ("ls", empty), ("ਬੰਦ ਕਰੋ", bye)

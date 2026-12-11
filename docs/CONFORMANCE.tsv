@@ -21,7 +21,7 @@ v0.3-09	spec/DATA-TYPES-v0.3.md	Divide by zero traps.	covered	traps.nirmal divid
 v0.3-10	spec/DATA-TYPES-v0.3.md	Signed minimum / -1 traps.	covered	traps.nirmal divide_min
 v0.3-11	spec/DATA-TYPES-v0.3.md	Short-circuit skips invalid division.	covered	short-circuit.nirmal ਜ਼ੀਰੋ
 v0.3-12	spec/DATA-TYPES-v0.3.md	Array index equal to length traps.	covered	storage_effects_and_bounds_in_both_build_modes (read_length and write_length)
-v0.3-13	spec/DATA-TYPES-v0.3.md	Invalid UTF-8 rejected by checked text construction.	partial	K5 validates file paths and text as UTF-8. Literal byte access has compiler tests. A general text constructor remains open.
+v0.3-13	spec/DATA-TYPES-v0.3.md	Invalid UTF-8 rejected by checked text construction.	covered	compiler/tests/text_values.rs rejects malformed UTF-8 on input. kernel/console_test.py checks the same validation in ring 3. Text can originate from literals or checked line input.
 v0.3-14	spec/DATA-TYPES-v0.3.md	Surrogate rejected as Unicode scalar.	deferred	-
 v0.3-15	spec/DATA-TYPES-v0.3.md	NaN checked conversion to integer fails.	deferred	-
 v0.3-16	spec/DATA-TYPES-v0.3.md	Float NaN equality false.	deferred	-
@@ -106,6 +106,6 @@ v0.7-14	spec/KERNEL-OS-v0.7.md	Invalid user pointer rejected at syscall boundary
 v0.7-15	spec/KERNEL-OS-v0.7.md	Process cannot access another process's private memory.	covered	K4 switches CR3 between two processes. Both peer reads must fault. Both processes keep distinct stack and data values at identical virtual addresses.
 v0.7-16	spec/KERNEL-OS-v0.7.md	Process exit reclaims owned resources.	covered	Both K4 processes exit, revoke mappings, clear and return all eight user frames. Page tables and descriptors use fixed storage.
 v0.7-17	spec/KERNEL-OS-v0.7.md	Minimal executable launches in user mode.	covered	kernel/loader.c loads one RX ELF64 segment. Two processes enter ring 3, yield, write Gurmukhi and exit in both PID orders.
-v0.7-18	spec/KERNEL-OS-v0.7.md	Shell can perform a basic syscall and display output.	covered	kernel/console_test.py drives the ring 3 shell over COM1 and checks exact UTF-8 replies, commands and calculator results.
-v0.7-19	spec/KERNEL-OS-v0.7.md	Filesystem access respects permissions once implemented.	covered	kernel/files_test.c and shell_test.c check PID ownership, parent access, listing and refusal of unauthorized operations for K5 fixed owners.
+v0.7-18	spec/KERNEL-OS-v0.7.md	Shell can perform a basic syscall and display output.	covered	kernel/console_test.py drives the ring 3 shell over COM1 and checks exact UTF-8 replies, commands, file transfers, calculator results and interactive text I/O.
+v0.7-19	spec/KERNEL-OS-v0.7.md	Filesystem access respects permissions once implemented.	covered	kernel/files_test.c and shell_test.c check PID ownership, parent access, listing and refusal of unauthorized operations including tree transfers for K5.1 fixed owners.
 v0.7-20	spec/KERNEL-OS-v0.7.md	Same defined kernel behavior in debug/release under emulator.	partial	O0 and O2 objects built using release compiler
