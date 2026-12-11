@@ -9,7 +9,7 @@ fn digit(c: char) -> Option<(u32,bool)> {
     else if ('੦'..='੯').contains(&c) { Some((c as u32 - 0xA66,true)) }
     else { None }
 }
-fn start(c:char)->bool { c=='_' || c.is_ascii_alphabetic() || (('ਅ'..='ਹ').contains(&c) && c.is_alphabetic()) }
+fn start(c:char)->bool { c=='_' || c.is_ascii_alphabetic() || (('\u{0a05}'..='\u{0a39}').contains(&c) || ('\u{0a59}'..='\u{0a5e}').contains(&c) || c=='ੳ' || c=='ੲ' && c.is_alphabetic()) }
 fn cont(c:char)->bool { start(c) || digit(c).is_some() || matches!(c,'\u{0a3c}'|'\u{0a3e}'..='\u{0a42}'|'\u{0a47}'..='\u{0a48}'|'\u{0a4b}'..='\u{0a4d}'|'\u{0a70}'..='\u{0a71}') }
 pub fn lex(s:&str)->Result<Vec<Token>,String> {
     let mut it=s.char_indices().peekable(); let mut out=Vec::new();
