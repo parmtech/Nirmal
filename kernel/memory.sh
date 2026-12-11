@@ -74,7 +74,7 @@ memory_boots() {
             (( frames <= limit && frames > limit - 256 ))
         fi
         if [[ "$opt" == O2 ]]; then cmp "$out/memory-O0-$mib.serial" "$serial"; fi
-        if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+        if [[ "$opt" == O2 && -n "${GITHUB_ACTIONS:-}" ]]; then
             echo "::notice title=$run::$(<"$serial")"
         fi
     done

@@ -155,6 +155,9 @@ idtr:
 
 .section .bss
 .balign 4096
+.ifdef K3_SMP
+.global pml4
+.endif
 pml4: .skip 4096
 pdpt: .skip 4096
 pd: .skip 4096

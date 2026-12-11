@@ -32,7 +32,7 @@ static const int32_t expected[PERIOD] = {
 // even though the fixed workload keeps all eight tasks runnable.
 struct policy {
     int32_t state[TASKS + 1], weight[TASKS + 1], delay[TASKS + 1], used[TASKS + 1];
-    int32_t count, current, last, budget, clock;
+    int32_t count, current, last, budget, clock, sleeping;
 } reference;
 
 __attribute__((noinline))
@@ -44,10 +44,15 @@ int32_t c_step(int32_t event) {
     ++p->clock;
     int32_t *used = &p->used[p->current];
     if (__builtin_add_overflow(*used, 1, used)) __builtin_trap();
-    for (int32_t i = 1; i <= p->count; ++i) {
-        if (p->state[i] != 2) continue;
-        if (__builtin_sub_overflow(p->delay[i], 1, &p->delay[i])) __builtin_trap();
-        if (p->delay[i] == 0) p->state[i] = 1;
+    if (p->sleeping > 0) {
+        for (int32_t i = 1; i <= p->count; ++i) {
+            if (p->state[i] != 2) continue;
+            if (__builtin_sub_overflow(p->delay[i], 1, &p->delay[i])) __builtin_trap();
+            if (p->delay[i] == 0) {
+                p->state[i] = 1;
+                if (__builtin_sub_overflow(p->sleeping, 1, &p->sleeping)) __builtin_trap();
+            }
+        }
     }
     if (p->budget > 1) {
         --p->budget;

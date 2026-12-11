@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+// No mutable storage. Both CPUs may enter this function concurrently.
+// The queue issues exactly the job numbers 0 through 4095.
+ਕੰਮ ਨਤੀਜਾ(ਨੰਬਰ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਨੰਬਰ < 0 || ਨੰਬਰ >= ੪੦੯੬ { ਵਾਪਸ -1; }
+    ਬਦਲ ਮੁੱਲ = ਨੰਬਰ + 1;
+    ਬਦਲ ਗੇੜ = 0;
+    ਜਦਤੱਕ ਗੇੜ < 16 {
+        ਮੁੱਲ = (ਮੁੱਲ * 73 + ਨੰਬਰ + ਗੇੜ) % 65521;
+        ਗੇੜ = ਗੇੜ + 1;
+    }
+    ਵਾਪਸ ਮੁੱਲ;
+}

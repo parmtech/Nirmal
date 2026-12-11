@@ -69,3 +69,41 @@ scheduler_boots() {
         fi
     done
 }
+
+smp_image() {
+    local opt=$1 unit base="$out/smp-$1"
+    local -a flags=(-std=c11 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector
+                   -fno-pie -fno-builtin -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
+    "$compiler" emit-obj kernel/job.nirmal --export ਨਤੀਜਾ=job "-$opt" -o "$out/job-$opt.o"
+    nm -u "$out/job-$opt.o" > "$out/job-$opt.undefined"
+    test ! -s "$out/job-$opt.undefined"
+    for unit in ap smp; do
+        cc "${flags[@]}" "-$opt" -c "kernel/$unit.c" -o "$out/$unit-$opt.o"
+    done
+    as --64 --defsym K2_MEMORY=1 --defsym K3_SMP=1 kernel/start.s -o "$base-start.o"
+    as --64 kernel/ap.s -o "$base-trampoline.o"
+    ld -m elf_x86_64 -nostdlib -z noexecstack --build-id=none -T kernel/layout.ld \
+        -o "$base.elf64" "$base-start.o" "$base-trampoline.o" "$base.o" \
+        "$out/ap-$opt.o" "$out/job-$opt.o" "$out/frames-$opt.o" \
+        "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
+    objcopy -O elf32-i386 "$base.elf64" "$base.elf"
+    for unit in "$base.elf64" "$base.elf"; do
+        nm -u "$unit" > "$unit.undefined"
+        test ! -s "$unit.undefined"
+        readelf -hlsW "$unit" > "$unit.txt"
+        grep -Eq 'GLOBAL.* nirmal_export_job$' "$unit.txt"
+        grep -Eq 'GLOBAL.* ap_worker$' "$unit.txt"
+    done
+    echo "smp-$opt linked, all symbols resolved" | tee -a "$out/status.log"
+}
+
+smp_boot() {
+    local opt=$1 run="smp-$1"
+    local expected="NIRMAL_SMP_OK cpus=2 jobs=4096 rounds=32 duplicates=0"
+    boot_image "$run" "$run" 41 96 2
+    cat "$out/$run.serial" | tee -a "$out/status.log"
+    { cat "$out/memory-$opt-96.serial"; printf 'K3_AP_START\n%s\n' "$expected"; } | cmp - "$out/$run.serial"
+    if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+        echo "::notice title=$run::$expected"
+    fi
+}
