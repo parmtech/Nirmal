@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Offline research baseline. Interpretation only, never executes commands.
+//! Offline research baseline; interpretation only, never executes commands.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Intent { Open, OwnershipClaim, ProhibitDelete }
 #[derive(Debug, PartialEq, Eq)]
@@ -13,20 +13,29 @@ fn normalize(s: &str) -> String {
 fn resolve(intent: Intent, candidates: &[String]) -> Outcome {
     match candidates { [one] => Outcome::Resolved(intent, one.clone()), _ => Outcome::Clarify }
 }
+fn open_phrase(tokens: &[&str]) -> bool {
+    // Consume a complete bounded grammar, not a keyword search.
+    let mut t = tokens;
+    if matches!(t.first(), Some(&"ਜ਼ਰਾ" | &"ਜਰਾ" | &"zara" | &"ذرا")) { t = &t[1..]; }
+    if matches!(t.first(), Some(&"ਇਹਨੂੰ" | &"ਇਸਨੂੰ" | &"ਉਹਨੂੰ" | &"ਓਹਨੂੰ" | &"ehnu" | &"ohnu" | &"ایہنوں" | &"اوہنوں")) { t = &t[1..]; }
+    else if matches!(t, ["ਓਹ" | "ਉਹ" | "ਇਹ", "ਵਾਲੀ", "ਫਾਇਲ" | "ਫਾਈਲ" | "ਫ਼ਾਈਲ", ..]) { t = &t[3..]; }
+    matches!(t,
+        ["ਖੋਲ੍ਹ" | "ਖੋਲ" | "khol" | "کھول", "ਦੇ" | "ਦਿਓ" | "ਦਿਉ" | "de" | "deo" | "دے"] |
+        ["ਓਪਨ" | "open", "ਕਰ" | "kar" | "کر", "ਦੇ" | "ਦਿਓ" | "de" | "دے"] |
+        ["ਖੋਲ੍ਹੋ" | "ਖੋਲੋ" | "ਵਿਖਾ" | "ਦਿਖਾ" | "ਵਿਖਾਓ" | "ਦਿਖਾਓ"] |
+        ["ਖੋਲ੍ਹੀਂ", "ਭਲਾ"] | ["ਵਿਖਾਈਂ", "ਖੋਲ੍ਹ", "ਕੇ"])
+}
 pub fn interpret(input: &str, context: &Context) -> Outcome {
+    if input.len() > 4096 { return Outcome::Unsupported; }
     let text = normalize(input);
-    // Exact reviewed phrases only. Unknown language must abstain.
-    // Questions, quotations, reported speech and embedded commands are not stripped.
+    let tokens: Vec<_> = text.split_whitespace().collect();
     match text.as_str() {
-        "ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ" | "ਇਹਨੂੰ ਓਪਨ ਕਰ ਦੇ" | "ਇਹਨੂੰ ਖੋਲ੍ਹੋ" |
-        "ਉਹਨੂੰ ਖੋਲ੍ਹ ਦੇ" | "ਖੋਲ੍ਹੀਂ ਭਲਾ" | "ਜ਼ਰਾ ਵਿਖਾਈਂ ਖੋਲ੍ਹ ਕੇ" |
-        "ਓਹ ਵਾਲੀ ਫਾਇਲ ਵਿਖਾ" | "ਓਹ ਵਾਲੀ ਫ਼ਾਈਲ ਵਿਖਾ" |
-        "ehnu khol de" | "ehnu open kar de" | "ایہنوں کھول دے" =>
-            resolve(Intent::Open, &context.files),
         "ਮੇਰਾ ਏ" | "ਮੇਰਾ ਹੈ" | "ਇਹ ਮੇਰਾ ਹੈ" | "ਇਹ ਮੇਰਾ ਏ" |
-        "mera ae" | "میرا اے" => resolve(Intent::OwnershipClaim, &context.objects),
+        "ਮੇਰੀ ਆ" | "ਮੇਰੀ ਏ" | "ਮੇਰਾ ਆ" | "mera ae" | "میرا اے" =>
+            resolve(Intent::OwnershipClaim, &context.objects),
         "ਫਾਇਲ ਡਿਲੀਟ ਨਾ ਕਰੀਂ" | "delete ਨਾ ਕਰੀਂ" | "ਇਹ ਨਾ ਮਿਟਾਈਂ" =>
             resolve(Intent::ProhibitDelete, &context.files),
+        _ if open_phrase(&tokens) => resolve(Intent::Open, &context.files),
         _ => Outcome::Unsupported
     }
 }
@@ -34,13 +43,24 @@ pub fn interpret(input: &str, context: &Context) -> Outcome {
 mod tests {
     use super::*;
     fn context() -> Context { Context { files: vec!["file-1".into()], objects: vec!["cup-1".into()] } }
+    #[test] fn compositional_paraphrases() {
+        for subject in ["ਇਹਨੂੰ", "ਇਸਨੂੰ", "ਉਹਨੂੰ", "ਓਹਨੂੰ"] {
+            for verb in ["ਖੋਲ੍ਹ", "ਖੋਲ"] {
+                for ending in ["ਦੇ", "ਦਿਓ", "ਦਿਉ"] {
+                    for prefix in ["", "ਜ਼ਰਾ "] {
+                        assert_eq!(interpret(&format!("{prefix}{subject} {verb} {ending}"), &context()), Outcome::Resolved(Intent::Open, "file-1".into()));
+                    }
+                }
+            }
+        }
+    }
     #[test] fn scripts_and_mixed_language() {
-        for phrase in ["ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ", "ਇਹਨੂੰ ਓਪਨ ਕਰ ਦੇ", "EHNU  KHOL DE", "ایہنوں کھول دے۔", "ਖੋਲ੍ਹੀਂ ਭਲਾ"] {
+        for phrase in ["ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ", "ਇਹਨੂੰ ਓਪਨ ਕਰ ਦੇ", "EHNU  KHOL DE", "ایہنوں کھول دے۔", "ਖੋਲ੍ਹੀਂ ਭਲਾ", "zara ohnu open kar de", "ਓਹ ਵਾਲੀ ਫ਼ਾਈਲ ਵਿਖਾ"] {
             assert_eq!(interpret(phrase, &context()), Outcome::Resolved(Intent::Open, "file-1".into()));
         }
     }
     #[test] fn ownership_is_only_a_claim() {
-        for phrase in ["ਮੇਰਾ ਏ", "ਇਹ ਮੇਰਾ ਹੈ", "mera ae", "میرا اے"] {
+        for phrase in ["ਮੇਰਾ ਏ", "ਇਹ ਮੇਰਾ ਹੈ", "mera ae", "میرا اے", "ਮੇਰੀ ਆ"] {
             assert_eq!(interpret(phrase, &context()), Outcome::Resolved(Intent::OwnershipClaim, "cup-1".into()));
         }
     }
@@ -53,7 +73,7 @@ mod tests {
         assert_eq!(interpret("delete ਨਾ ਕਰੀਂ", &context()), Outcome::Resolved(Intent::ProhibitDelete, "file-1".into()));
     }
     #[test] fn unsupported_is_not_execution() {
-        for s in ["ਮੇਰਾ ਏ?", "ਉਹ ਕਹਿੰਦਾ ਮੇਰਾ ਏ", "ਇਹ ਮੇਰਾ ਨਹੀਂ", "ਇਹ ਆਪਣੀ ਆ", "ਇਹ ਦਾਸ ਦਾ ਹੈ", "ਮਿਟਾ ਦੇ", "ਉਹ ਕਹਿੰਦਾ ਸੀ ਮਿਟਾ ਦੇ", "ਚੱਲ ਇਹਦਾ ਭੋਗ ਪਾ ਦੇ", "ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ ਤੇ ਮਿਟਾ ਦੇ", ""] {
+        for s in ["ਮੇਰਾ ਏ?", "ਉਹ ਕਹਿੰਦਾ ਮੇਰਾ ਏ", "ਇਹ ਮੇਰਾ ਨਹੀਂ", "ਇਹ ਆਪਣੀ ਆ", "ਇਹ ਦਾਸ ਦਾ ਹੈ", "ਮਿਟਾ ਦੇ", "ਉਹ ਕਹਿੰਦਾ ਸੀ ਮਿਟਾ ਦੇ", "ਚੱਲ ਇਹਦਾ ਭੋਗ ਪਾ ਦੇ", "ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ ਤੇ ਮਿਟਾ ਦੇ", "ਇਹਨੂੰ ਨਾ ਖੋਲ੍ਹ ਦੇ", "ਖੋਲ੍ਹ ਦੇ?", "ਉਹ ਕਹਿੰਦਾ ਖੋਲ੍ਹ ਦੇ", ""] {
             assert_eq!(interpret(s, &context()), Outcome::Unsupported);
         }
     }
