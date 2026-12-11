@@ -54,7 +54,11 @@ static int transfer(unsigned command, unsigned lba, uint8_t *bytes) {
     volume_sector=lba;
     uintptr_t flags;
     __asm__ volatile("pushfq; popq %0" : "=r"(flags) :: "memory");
+#ifdef READER
+    if ((flags & 512) || lba>LAST || (command!=IDENTIFY && command!=READ)) REJECT();
+#else
     if ((flags & 512) || lba>LAST || (command==WRITE && !lba)) REJECT();
+#endif
     put8(ALT,2);                   // Poll with IDE interrupts masked.
     put8(PORT+6,0xe0);             // Primary master, LBA28, high bits zero.
     if (!wait_status(0)) return 0;
@@ -67,14 +71,16 @@ static int transfer(unsigned command, unsigned lba, uint8_t *bytes) {
     if (!wait_status(DRQ)) return 0;
     for (unsigned i=0; i<SECTOR; i+=2) {
         uint16_t word;
+#ifndef READER
         if (command==WRITE) {
             word=bytes[i] | (uint16_t)bytes[i+1]<<8;
             __asm__ volatile("outw %0,%1" :: "a"(word),"d"((uint16_t)PORT) : "memory");
-        } else {
-            __asm__ volatile("inw %1,%0" : "=a"(word) : "d"((uint16_t)PORT) : "memory");
-            bytes[i]=(uint8_t)word;
-            bytes[i+1]=(uint8_t)(word>>8);
+            continue;
         }
+#endif
+        __asm__ volatile("inw %1,%0" : "=a"(word) : "d"((uint16_t)PORT) : "memory");
+        bytes[i]=(uint8_t)word;
+        bytes[i+1]=(uint8_t)(word>>8);
     }
     return wait_status(0);
 }
@@ -163,6 +169,7 @@ int volume_mount(void) {
     return 0;
 }
 
+#ifndef READER
 int volume_commit(void) {
     volume_error=0;
     if (!enabled) REJECT();
@@ -195,3 +202,4 @@ int volume_commit(void) {
     enabled=1;
     return 1;
 }
+#endif

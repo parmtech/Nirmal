@@ -25,9 +25,11 @@ new = "ਪੰਜਾਬੀ ੧੨੩"
 listing = "ਕੰਮ/\n" + path + "\n"
 
 
-def boot(opt, label, disk, commands, changes, apps):
+def boot(opt, label, disk, commands, changes, apps, *, reader=False):
     name = f"shell-{label}-{opt}"
     command = qemu_command(opt, disk)
+    if reader:
+        command[command.index("-kernel") + 1] = str(out / f"console-reader-{opt}.elf")
     data = bytearray()
     expected = (out / f"memory-{opt}-96.serial").read_bytes()
     deadline = time.monotonic() + 15
@@ -48,19 +50,23 @@ def boot(opt, label, disk, commands, changes, apps):
             if commands is None:
                 expected += b"NIRMAL_VOLUME_REJECTED\n"
             else:
-                expected += ("ਨਿਰਮਲ K5.1 | ਮਦਦ | help\n" + prompt).encode()
+                expected += (b"NIRMAL_READER_V1\n" if reader else
+                             ("ਨਿਰਮਲ K5.1 | ਮਦਦ | help\n" + prompt).encode())
                 for i, (line, reply) in enumerate(commands):
                     while len(data) < len(expected) and receive():
                         pass
                     if data != expected:
                         # A failed guest may still be writing the diagnostic.
-                        while not data.endswith(prompt.encode()) and receive():
+                        while not reader and not data.endswith(prompt.encode()) and receive():
                             pass
                         tail = expected[-120:].decode(errors="replace")
                         raise ValueError(f"{name} before command {i+1}, expected {tail!r}")
                     wire = line.encode() if isinstance(line, str) else line
                     proc.stdin.write(wire + b"\n")
                     proc.stdin.flush()
+                    if reader:
+                        expected += reply.encode()
+                        continue
                     # The invalid NUL and overflow tests discard the rest of the line.
                     expected += wire.split(b"\0", 1)[0][:255] + b"\n" + reply.encode()
                     if i+1 != len(commands) and reply != ask:

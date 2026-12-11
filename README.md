@@ -61,6 +61,10 @@ cargo run --offline --locked --release --manifest-path compiler/Cargo.toml --exa
 
 The offline research example tracks short typed conversations in memory. It can interpret references to two sample file names without opening anything. It runs separately from the native compiler and guest console.
 
+## Read a file through the guest OS
+
+[ਫ਼ਾਈਲਾਂ ਪੜ੍ਹ ਕੇ ਵੇਖੋ](docs/PUNJABI-READER.md) · In a complete Linux x86-64 artifact with QEMU and SeaBIOS, run `chmod +x results/nirmal-reader` and `./results/nirmal-reader`. Try `ਫ਼ਾਈਲਾਂ ਵਿਖਾਓ`, then `ਫਾਈਲ "ਨੋਟ" ਪੜ੍ਹੋ`. An indirect request like `ਇਹਦੇ ਅੰਦਰ ਕੀ ਲਿਖਿਆ ਏ?` asks for confirmation. The separate reader guest operates on a private copy of a K5 test volume.
+
 ## What works
 
 | Command | Result |
@@ -116,7 +120,7 @@ cargo test --manifest-path compiler/Cargo.toml --offline --locked --release
 bash kernel/smoke.sh
 ```
 
-[GitHub Actions](https://github.com/parmtech/Nirmal/actions/workflows/compiler.yml) runs both Rust profiles, builds programs with and without optimization, checks exit codes and expected exceptions, and runs 48 QEMU boots including context switches, two-CPU job distribution, [live task migration](kernel/SCHEDULER.md#k31-live-task-migration), user-process isolation, the Punjabi shell and disk recovery. The workflow artifact includes logs, hashes, disassembly and the Linux compiler. After extracting the artifact, restore executable permissions with `chmod +x results/nirmal results/greet`. Run `./results/greet` to try the greeting directly on Linux.
+[GitHub Actions](https://github.com/parmtech/Nirmal/actions/workflows/compiler.yml) runs both Rust profiles, builds programs with and without optimization, checks exit codes and expected exceptions, and runs 56 QEMU boots including context switches, two-CPU job distribution, [live task migration](kernel/SCHEDULER.md#k31-live-task-migration), user-process isolation, the Punjabi shell, read-only dialogue and disk recovery. The workflow artifact includes logs, hashes, disassembly and the Linux compiler. After extracting the artifact, restore executable permissions with `chmod +x results/nirmal results/greet`. Run `./results/greet` to try the greeting directly on Linux.
 
 ## Project guide
 

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Offline text demo with two objects and two imaginary file names.
-use nirmal::punjabi::{Claimant, Clarification, Context, Dialogue, Intent, Outcome, MAX_INPUT};
-use std::io::{self, BufRead, IsTerminal, Read, Write};
+#[path = "common/input.rs"]
+mod input;
+use nirmal::punjabi::{Claimant, Clarification, Context, Dialogue, Intent, Outcome};
+use std::io::{self, BufRead, IsTerminal, Write};
 
 const HELP: &str = r#"ਨਿਰਮਲ • ਪੰਜਾਬੀ ਗੱਲਬਾਤ
 ਇੱਕ ਵਾਰੀ ਇੱਕ ਵਾਕ ਲਿਖੋ। ਮਿਸਾਲ ਲਈ ‘ਇਹ ਚਾਹ ਦਾ ਕੱਪ ਮੇਰਾ ਹੈ’ ਤੇ ਫਿਰ ‘ਇਹ ਕਿਹਦਾ ਏ?’
@@ -68,33 +70,11 @@ fn reply(session: &mut Dialogue, line: &str) -> String {
     }
 }
 
-// Bound input before allocating for a whole line. Drain rejected data
-// through its delimiter so no suffix can become a new utterance.
-fn run(mut input: impl BufRead, mut out: impl Write, session: &mut Dialogue) -> io::Result<()> {
-    let mut buf = Vec::new();
-    loop {
-        buf.clear();
-        let n = (&mut input)
-            .take((MAX_INPUT + 2) as u64)
-            .read_until(b'\n', &mut buf)?;
-        if n == 0 {
-            return Ok(());
-        }
-        if buf.last() == Some(&b'\n') {
-            buf.pop();
-            if buf.last() == Some(&b'\r') {
-                buf.pop();
-            }
-        } else if n == MAX_INPUT + 2 {
-            input.skip_until(b'\n')?;
-        }
-        let line = std::str::from_utf8(&buf).unwrap_or("");
-        if line == "/quit" {
-            return Ok(());
-        }
+fn run(input: impl BufRead, mut out: impl Write, session: &mut Dialogue) -> io::Result<()> {
+    input::lines(input, |line| {
         writeln!(out, "{}", reply(session, line))?;
-        out.flush()?;
-    }
+        out.flush()
+    })
 }
 
 fn main() -> io::Result<()> {
@@ -119,6 +99,7 @@ fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nirmal::punjabi::MAX_INPUT;
     #[test]
     fn remember_correct_and_ask_again() {
         let mut out = Vec::new();

@@ -8,15 +8,23 @@
 #include "volume.h"
 #endif
 
-extern const uint8_t shell_elf[],shell_end[],calc_elf[],calc_end[],greet_elf[],greet_end[];
-static struct process shell,child;
+extern const uint8_t shell_elf[],shell_end[];
+static struct process shell;
+#ifndef READER
+extern const uint8_t calc_elf[],calc_end[],greet_elf[],greet_end[];
+static struct process child;
+#elif !defined(DISK)
+#error READER requires a mounted disk
+#endif
 static unsigned lines,changes,launches;
 static int last_cr;
 
+#ifndef READER
 static void emit(uint8_t byte) {
     while (!(in(0x3fd)&0x20)) {}
     out(0x3f8,byte);
 }
+#endif
 
 // Drain a malformed or oversized line to its delimiter. In particular,
 // an embedded NUL cannot turn an invalid command into a shorter valid one.
@@ -34,6 +42,12 @@ static int get_line(const struct process *caller,uint64_t address,uint64_t lengt
         last_cr=c=='\r';
         if (last_cr || c=='\n') break;
         if (bad) continue;
+#ifdef READER
+        // The wire protocol has no terminal editing. Never echo commands
+        // or let backspace/DEL turn malformed input into a valid request.
+        if (c<32 || c>126 || n==sizeof bytes) bad=1;
+        else bytes[n++]=c;
+#else
         if (c==8 || c==127) {
             if (n) {
                 do { --n; } while (n && (bytes[n]&0xc0)==0x80);
@@ -46,8 +60,11 @@ static int get_line(const struct process *caller,uint64_t address,uint64_t lengt
             bytes[n++]=c;
             emit(c);
         }
+#endif
     }
+#ifndef READER
     emit('\n');
+#endif
     ++lines;
     if (bad) return -22;
     volatile uint8_t *dst=(volatile uint8_t *)(uintptr_t)address;
@@ -60,13 +77,20 @@ static int file_request(uint64_t address,uint64_t length) {
     struct request r;
     volatile uint8_t *user=(volatile uint8_t *)(uintptr_t)address;
     for (unsigned i=0;i<sizeof r;++i) ((uint8_t *)&r)[i]=user[i];
+#ifdef READER
+    // Enforce capabilities before touching the store, even for a guest
+    // that bypasses the command decoder and issues its own FILE_OP.
+    if (r.op!=FILES_LIST && r.op!=FILES_READ) return -13;
+#endif
     uint8_t result[FILES_TEXT];
     int rc=files_apply(shell.pid,r.op,r.path,r.plen,r.text,r.tlen,r.ordinal,result);
     if (rc<0) return rc;
     CHECK(rc<=FILES_TEXT);
     if (r.op==FILES_READ || r.op==FILES_LIST) {
         for (int i=0;i<rc;++i) user[offsetof(struct request,text)+i]=result[i];
-    } else {
+    }
+#ifndef READER
+    else {
         // A failed commit stops the session before reporting success or
         // accepting further changes. Only a remount can resolve that case.
 #ifdef DISK
@@ -80,9 +104,11 @@ static int file_request(uint64_t address,uint64_t length) {
 #endif
         ++changes;
     }
+#endif
     return rc;
 }
 
+#ifndef READER
 // Only the two linked programs may run. Keep the shell suspended until
 // the child has exited, including while a greeting waits for user input.
 static int launch(int greeting) {
@@ -114,6 +140,7 @@ static int launch(int greeting) {
     guest_activate(&shell);
     return result;
 }
+#endif
 
 static void dispatch(struct user_frame *f) {
     int result=-38;
@@ -121,6 +148,7 @@ static void dispatch(struct user_frame *f) {
     case PRINT: result=guest_print(&shell,f->rdi,f->rsi); break;
     case LINE: result=get_line(&shell,f->rdi,f->rsi); break;
     case FILE_OP: result=file_request(f->rdi,f->rsi); break;
+#ifndef READER
     case CALCULATE: result=launch(0); break;
     case GREET: result=launch(1); break;
     case INFO:
@@ -131,6 +159,7 @@ static void dispatch(struct user_frame *f) {
 #endif
         result=0;
         break;
+#endif
     case QUIT:
         CHECK(!f->rdi);
         shell.exited=1;

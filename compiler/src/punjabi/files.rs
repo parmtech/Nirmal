@@ -2,18 +2,13 @@
 //! Recognize one complete request. A name is an opaque catalogue key.
 use super::{FileRef, Intent};
 
-fn file(word: &str) -> bool {
-    matches!(
-        word,
-        "ਫਾਈਲ"
-            | "ਫ਼ਾਈਲ"
-            | "ਫ਼ਾਈਲ"
-            | "ਫਾਇਲ"
-            | "ਫ਼ਾਇਲ"
-            | "ਫ਼ਾਇਲ"
-            | "file"
-            | "فائل"
-    )
+mod lexicon;
+use lexicon::{file, request, Verb};
+
+fn single_line(input: &str) -> bool {
+    !input
+        .chars()
+        .any(|c| (c.is_control() && c != '\t') || matches!(c, '\u{2028}' | '\u{2029}'))
 }
 
 fn polite<'a>(words: &'a [&'a str]) -> &'a [&'a str] {
@@ -24,6 +19,32 @@ fn polite<'a>(words: &'a [&'a str]) -> &'a [&'a str] {
     }
 }
 
+fn closing<'a>(words: &'a [&'a str]) -> &'a [&'a str] {
+    match words {
+        [rest @ .., "ਜੀ" | "ji" | "جی" | "please"] => rest,
+        _ => words,
+    }
+}
+
+pub(super) fn list_request(input: &str) -> bool {
+    if !single_line(input) || input.contains('"') {
+        return false;
+    }
+    let text = input.to_ascii_lowercase();
+    let words: Vec<_> = text.split_whitespace().collect();
+    let words = match polite(closing(&words)) {
+        ["ਮੈਨੂੰ" | "ਮੈਨੂ" | "mainu" | "menu" | "مینوں", rest @ ..] => rest,
+        rest => rest,
+    };
+    let words = match words {
+        ["ਸਾਰੀਆਂ" | "ਸਾਰੀਆ" | "saariyan" | "sariyan" | "saarian" | "ساریاں" | "all", rest @ ..] => {
+            rest
+        }
+        rest => rest,
+    };
+    matches!(words, [noun, tail @ ..] if lexicon::plural(noun) && request(polite(tail)) == Some(Verb::Show))
+}
+
 fn postposition<'a>(words: &'a [&'a str]) -> &'a [&'a str] {
     match words {
         ["ਨੂੰ" | "nu" | "نوں", rest @ ..] => rest,
@@ -31,8 +52,24 @@ fn postposition<'a>(words: &'a [&'a str]) -> &'a [&'a str] {
     }
 }
 
+fn inside(words: &[&str]) -> bool {
+    matches!(
+        words,
+        [
+            "ਅੰਦਰ" | "ਵਿੱਚ" | "ਵਿਚ" | "ਚ" | "andar" | "vich" | "اندر" | "وچ",
+            ..
+        ]
+    )
+}
+
 fn subject<'a>(words: &'a [&'a str]) -> (FileRef, &'a [&'a str]) {
     let (reference, rest) = match words {
+        ["ਇਹਦੇ" | "ਏਹਦੇ" | "ਇਸਦੇ" | "ehde" | "ihde" | "ایہدے", rest @ ..] if inside(rest) => {
+            return (FileRef::Current, rest)
+        }
+        ["ਉਹਦੇ" | "ਓਹਦੇ" | "ਉਸਦੇ" | "ohde" | "uhde" | "اوہدے", rest @ ..] if inside(rest) => {
+            return (FileRef::Unspecified, rest)
+        }
         ["ਪਿਛਲੀ" | "ਪਿੱਛਲੀ" | "pichli" | "pichhli" | "previous" | "پچھلی", "ਵਾਲੀ" | "wali" | "والی", rest @ ..] => {
             (FileRef::Previous, rest)
         }
@@ -67,35 +104,56 @@ fn subject<'a>(words: &'a [&'a str]) -> (FileRef, &'a [&'a str]) {
     (reference, postposition(rest))
 }
 
-fn action(words: &[&str]) -> Option<Intent> {
+// Keep indirectness in the parse result. Quoted names may themselves
+// contain these words and must never affect confirmation policy.
+enum Action {
+    Direct(Intent),
+    Contents,
+}
+
+fn contents(words: &[&str]) -> bool {
     let words = match words {
-        [rest @ .., "ਜੀ" | "ji" | "جی" | "please"] => rest,
+        ["ਦੇ" | "de" | "دے", rest @ ..] => rest,
         _ => words,
     };
-    match polite(words) {
-        ["ਖੋਲ੍ਹ" | "ਖੋਲ" | "khol" | "کھول" | "ਪੜ੍ਹ" | "parh" | "ਪੜ" | "پڑھ", "ਦੇ" | "ਦਿਓ" | "ਦਿਉ" | "ਦੇਵੋ" | "ਦੇਈਂ" | "de" | "deo" | "diyo" | "دے" | "دیو"]
-        | ["ਓਪਨ" | "open" | "اوپن" | "ਰੀਡ" | "read", "ਕਰ" | "kar" | "کر", "ਦੇ" | "ਦਿਓ" | "ਦਿਉ" | "de" | "deo" | "دے" | "دیو"]
-        | ["ਖੋਲ੍ਹੋ" | "ਖੋਲੋ" | "ਵਿਖਾ" | "ਵਿਖਾਓ" | "ਦਿਖਾ" | "ਦਿਖਾਓ" | "ਵਿਖਾਈਂ" | "ਦਿਖਾਈਂ" | "ਪੜ੍ਹੋ"
-        | "kholo" | "vikha" | "dikha" | "وکھا" | "کھولو"]
-        | ["ਖੋਲ੍ਹੀਂ", "ਭਲਾ"]
-        | ["ਵਿਖਾਈਂ" | "ਦਿਖਾਈਂ" | "ਵਿਖਾ", "ਖੋਲ੍ਹ" | "ਖੋਲ", "ਕੇ"]
-        | ["ਖੋਲ੍ਹ" | "ਖੋਲ", "ਕੇ", "ਵਿਖਾਈਂ" | "ਦਿਖਾਈਂ" | "ਵਿਖਾ" | "ਦਿਖਾ" | "ਵਿਖਾਓ"]
-        | ["ਪੜ੍ਹ", "ਕੇ", "ਸੁਣਾ" | "ਸੁਣਾਓ"]
-        | ["ਅੰਦਰ", "ਕੀ", "ਆ," | "ਏ," | "ਹੈ,", "ਵਿਖਾਈਂ" | "ਵਿਖਾ" | "ਦਿਖਾਈਂ"] => {
-            Some(Intent::Open)
+    if !inside(words) {
+        return false;
+    }
+    let rest = match words {
+        [_, "ਕੀ" | "ki" | "کی", rest @ ..] => rest,
+        _ => return false,
+    };
+    let rest = match rest {
+        ["ਲਿਖਿਆ" | "likhia" | "likheya" | "لکھیا", rest @ ..] => rest,
+        _ => rest,
+    };
+    match rest {
+        ["ਆ" | "ਏ" | "ਐ" | "ਹੈ" | "aa" | "ae" | "hai" | "اے"] => true,
+        ["ਆ," | "ਏ," | "ਹੈ,", tail @ ..] => request(tail) == Some(Verb::Show),
+        _ => false,
+    }
+}
+
+fn action(words: &[&str]) -> Option<Action> {
+    let words = polite(closing(words));
+    match words {
+        _ if contents(words) => Some(Action::Contents),
+        ["ਖੋਲ੍ਹੀਂ", "ਭਲਾ"] => Some(Action::Direct(Intent::Open)),
+        _ if request(words).is_some() || lexicon::compound(words) => {
+            Some(Action::Direct(Intent::Open))
         }
         ["ਨਾ" | "na" | "نہ", "ਮਿਟਾਈਂ" | "ਮਿਟਾਓ" | "ਮਿਟਾ" | "mitayin" | "مٹائیں"]
         | ["ਡਿਲੀਟ" | "ਡਲੀਟ" | "delete" | "ڈیلیٹ", "ਨਾ" | "na" | "نہ", "ਕਰੀਂ" | "ਕਰੋ" | "ਕਰ" | "karin" | "kar" | "کریں" | "کر"] => {
-            Some(Intent::ProhibitDelete)
+            Some(Action::Direct(Intent::ProhibitDelete))
         }
         _ => None,
     }
 }
 
-pub(super) fn parse(input: &str) -> Option<(Intent, FileRef)> {
+fn classify(input: &str) -> Option<(Action, FileRef)> {
     // Split off the quoted slot *before* case folding or whitespace changes.
     // A quotation around a whole request cannot act as the verb.
-    if input.contains(['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}']) {
+    if !single_line(input) {
         return None;
     }
     let mut parts = input.split('"');
@@ -115,11 +173,24 @@ pub(super) fn parse(input: &str) -> Option<(Intent, FileRef)> {
         }
         let after = tail.to_ascii_lowercase();
         let suffix: Vec<_> = after.split_whitespace().collect();
-        let intent = action(postposition(&suffix))?;
-        return Some((intent, FileRef::Named(name.to_owned())));
+        let action = action(postposition(&suffix))?;
+        return Some((action, FileRef::Named(name.to_owned())));
     }
     let (reference, words) = subject(prefix);
     Some((action(words)?, reference))
+}
+
+/// The final flag is true for an indirect contents request, even with a name.
+pub(super) fn reader_request(input: &str) -> Option<(Intent, FileRef, bool)> {
+    let (action, reference) = classify(input)?;
+    Some(match action {
+        Action::Contents => (Intent::Open, reference, true),
+        Action::Direct(intent) => (intent, reference, false),
+    })
+}
+
+pub(super) fn parse(input: &str) -> Option<(Intent, FileRef)> {
+    reader_request(input).map(|(intent, reference, _)| (intent, reference))
 }
 
 #[cfg(test)]
@@ -204,6 +275,130 @@ mod tests {
             "ਜ਼ਰਾ ਪਹਿਲਾਂ ਮਿਟਾ ਦੇ ਫਿਰ ਖੋਲ੍ਹ ਦੇ",
         ] {
             assert_eq!(parse(request), None, "{request}");
+        }
+    }
+
+    #[test]
+    fn listing_requires_a_plural_and_a_complete_show_request() {
+        for phrase in [
+            "ਫਾਈਲਾਂ ਵਿਖਾਓ",
+            "ਫ਼ਾਈਲਾਂ ਦਿਖਾਓ",
+            "ਮੈਨੂੰ ਸਾਰੀਆਂ ਫ਼ਾਈਲਾਂ ਵਿਖਾ ਦੇ",
+            "ਫਾਇਲਾਂ ਵਿਖਾ",
+            "files dikhao",
+            "saariyan files vikha de",
+            "مینوں ساریاں فائلاں وکھا دیو",
+            "ਕਿਰਪਾ ਕਰਕੇ FILES ਦਿਖਾ ਦਿਓ ਜੀ",
+            "ਸਾਰੀਆਂ files show ਕਰ ਦੇ",
+        ] {
+            assert!(list_request(phrase), "{phrase}");
+            assert_eq!(parse(phrase), None, "{phrase}");
+        }
+        for phrase in [
+            "ਫਾਈਲ ਵਿਖਾ",
+            "ਫਾਈਲਾਂ ਨਾ ਵਿਖਾਓ",
+            "ਸਾਰੀਆਂ ਫਾਈਲਾਂ ਖੋਲ੍ਹ ਦੇ",
+            "files dikhao?",
+            "files dikhao ਤੇ ਮਿਟਾ ਦੇ",
+            "ਮੈਨੂੰ ਫਾਈਲਾਂ ਵਿਖਾਈਆਂ",
+            "ਉਹ ਕਹਿੰਦਾ files dikhao",
+            "\"files\" dikhao",
+            "\"files dikhao\"",
+            "ਫਾਈਲਾਂ\nਵਿਖਾ ਦੇ",
+            "files\u{2028}dikhao",
+            "فائلاں وکھاؤ؟",
+        ] {
+            assert!(!list_request(phrase), "{phrase}");
+        }
+    }
+
+    #[test]
+    fn imperative_forms_compose_and_preserve_the_exact_name() {
+        for phrase in [
+            "ਖੋਲ੍ਹੀਂ",
+            "ਖੋਲ੍ਹੀਂ ਭਲਾ",
+            "ਖੋਲ੍ਹਿਓ",
+            "ਪੜ੍ਹ ਦਿਓ",
+            "ਪੜ੍ਹ ਕੇ ਵਿਖਾ",
+            "ਵਿਖਾਈਂ",
+            "ਪੜ੍ਹ ਕੇ ਦਿਖਾ ਦਿਓ",
+            "kholo",
+            "پڑھ کے وکھاؤ",
+            "open ਕਰ ਦਿਓ",
+            "padh ਕੇ vikha",
+        ] {
+            let line = format!("ਫਾਈਲ \"A  ਅੰਦਰ ਕੀ ਆ\" {phrase}");
+            assert_eq!(
+                parse(&line),
+                Some((Intent::Open, FileRef::Named("A  ਅੰਦਰ ਕੀ ਆ".into()))),
+                "{line}"
+            );
+            assert!(
+                matches!(reader_request(&line), Some((_, _, false))),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn reader_keeps_direct_reference_kinds_distinct() {
+        for (phrase, reference) in [
+            ("ਫਾਈਲ \"ਨੋਟ\" ਪੜ੍ਹੋ", FileRef::Named("ਨੋਟ".into())),
+            ("ਪਿਛਲੀ ਵਾਲੀ ਵਿਖਾ", FileRef::Previous),
+            ("ਏਹਨੂੰ ਖੋਲ੍ਹ ਦੇ", FileRef::Current),
+        ] {
+            assert_eq!(
+                reader_request(phrase),
+                Some((Intent::Open, reference, false)),
+                "{phrase}"
+            );
+        }
+    }
+
+    #[test]
+    fn contents_phrases_stay_indirect_even_when_named() {
+        for (phrase, reference) in [
+            ("ਉਹਦੇ ਅੰਦਰ ਕੀ ਲਿਖਿਆ ਏ", FileRef::Unspecified),
+            ("ਜ਼ਰਾ ਅੰਦਰ ਕੀ ਆ", FileRef::Unspecified),
+            ("ਇਹਦੇ ਵਿੱਚ ਕੀ ਲਿਖਿਆ ਹੈ", FileRef::Current),
+            ("ਪਿਛਲੀ ਵਾਲੀ ਦੇ ਅੰਦਰ ਕੀ ਆ", FileRef::Previous),
+            ("ohde andar ki likheya ae", FileRef::Unspecified),
+            ("اوہدے اندر کی لکھیا اے", FileRef::Unspecified),
+            ("ਫਾਈਲ \"ਨੋਟ\" ਦੇ ਅੰਦਰ ਕੀ ਲਿਖਿਆ ਏ", FileRef::Named("ਨੋਟ".into())),
+            ("\"A\" ਅੰਦਰ ਕੀ ਆ, ਵਿਖਾਈਂ", FileRef::Named("A".into())),
+        ] {
+            assert_eq!(
+                reader_request(phrase),
+                Some((Intent::Open, reference, true)),
+                "{phrase}"
+            );
+        }
+    }
+
+    #[test]
+    fn no_stem_or_substring_can_turn_a_statement_into_a_request() {
+        for phrase in [
+            "ਖੋਲ੍ਹਣਾ ਹੈ",
+            "ਫਾਈਲ \"ਨੋਟ\" ਖੋਲ੍ਹੀ",
+            "ਫਾਈਲ ਪੜ੍ਹ ਲਈ",
+            "ਇਹਨੂੰ ਖੋਲ੍ਹ ਦਿੱਤਾ",
+            "ਇਹਨੂੰ ਖੋਲ੍ਹ ਦਿਓਗੇ",
+            "ਫਾਈਲ ਖੋਲ੍ਹਣੀ ਆ",
+            "ਫਾਈਲ ਵਿਖਾਉਣੀ ਚਾਹੁੰਦਾ ਹਾਂ",
+            "ਇਹਨੂੰ ਖੋਲ੍ਹੀਂ?",
+            "ਉਹਦੇ ਅੰਦਰ ਕੀ ਲਿਖਿਆ ਏ?",
+            "ਜ਼ਰਾ ਅੰਦਰ ਕੀ ਆ ਤੇ ਖੋਲ੍ਹ ਦੇ",
+            "ਪੜ੍ਹ ਕੇ ਨਾ ਵਿਖਾ",
+            "ਪੜ੍ਹ ਕੇ ਵਿਖਾ ਨਾ",
+            "ਉਹ ਕਹਿੰਦਾ ਪੜ੍ਹ ਕੇ ਵਿਖਾ",
+            "ਇਹਨੂੰ ਖੋਲ੍ਹਿਆ",
+            "ਖੋਲ੍ਹਦਿਆਂ",
+            "ਖੋਲ੍ਹਦੈ",
+            "ਪੜ੍ਹਦੀ ਏ",
+            "ਪੜ੍ਹ ਕੇ ਵਿਖਾਇਆ",
+        ] {
+            assert_eq!(parse(phrase), None, "{phrase}");
+            assert_eq!(reader_request(phrase), None, "{phrase}");
         }
     }
 }

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Small offline Punjabi dialogue interpreter. Hosts supply the entity IDs.
-//! Results describe utterances. No file, permission or device access occurs.
+//! Dialogue is descriptive. ReadSession gates a caller-supplied read callback.
 mod claims;
 mod files;
+mod reader;
 mod session;
 
+pub use reader::{ReadReply, ReadSession};
 pub use session::{Clarification, Dialogue};
 pub const MAX_INPUT: usize = 4096;
 

@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: Apache-2.0
+// CPL 3 serial reader. Keep paths and file data opaque to the command
+// decoder. Only validated visible ordinals can select a file.
+#include "files.h"
+#include "shell.h"
+#include "../compiler/src/utf8.h"
+
+extern int32_t nirmal_export_decode(int32_t);
+#ifdef HOST_READER
+extern long service(long,void *,unsigned);
+#else
+static long service(long nr,void *addr,unsigned length) {
+    __asm__ volatile("int $0x80" : "+a"(nr) : "D"(addr),"S"((uint64_t)length) : "memory","cc");
+    return nr;
+}
+#endif
+
+enum { LIST=16, EXIT=17 };
+_Static_assert(FILES_SLOTS==16, "reader.nirmal uses indices 00..15");
+struct entry {
+    uint8_t path[FILES_PATH], length, directory;
+};
+
+#define PRINT_LITERAL(s) service(PRINT,(void *)(s),sizeof(s)-1)
+
+// Guest PRINT accepts at most 128 bytes. A full text slot needs two calls.
+static void hex_line(const uint8_t *data,unsigned length) {
+    static const char digits[]="0123456789abcdef";
+    char chunk[128];
+    while (length) {
+        unsigned n=length>64 ? 64 : length;
+        for (unsigned i=0;i<n;++i) {
+            chunk[2*i]=digits[data[i]>>4];
+            chunk[2*i+1]=digits[data[i]&15];
+        }
+        service(PRINT,chunk,2*n);
+        data+=n;
+        length-=n;
+    }
+    PRINT_LITERAL("\n");
+}
+
+// LIST appends LF and marks directories with a slash. Neither marker
+// belongs to the path returned to the host or passed back to READ.
+static int lookup(unsigned ordinal,struct entry *e) {
+    struct request req={.op=FILES_LIST,.ordinal=ordinal};
+    long n=service(FILE_OP,&req,sizeof req);
+    if (!n) return 0;
+    if (n<2 || n>FILES_PATH+2 || req.text[n-1]!='\n') return -1;
+    --n;
+    e->directory=req.text[n-1]=='/';
+    n-=e->directory;
+    if (!n || n>FILES_PATH || req.text[n-1]=='/' || !nirmal_utf8(req.text,n)) return -1;
+    for (long i=0;i<n;++i) {
+        uint8_t c=req.text[i];
+        if (c<32 || c==127 || c=='"' || (c==0xc2 && req.text[i+1]<0xa0)) return -1;
+        if (c=='/' && (!i || req.text[i-1]=='/')) return -1;
+        e->path[i]=c;
+    }
+    e->length=n;
+    return 1;
+}
+
+static int list(void) {
+    // Stage the bounded listing on the private data page. A malformed
+    // later reply must result in ERR alone, with no partial listing.
+    static struct entry entries[FILES_SLOTS];
+    unsigned count=0;
+    while (count<FILES_SLOTS) {
+        int result=lookup(count,&entries[count]);
+        if (result<0) return 0;
+        if (!result) break;
+        ++count;
+    }
+    for (unsigned i=0;i<count;++i) {
+        const struct entry *e=&entries[i];
+        char prefix[]={e->directory?'D':'F','0'+i/10,'0'+i%10,':'};
+        service(PRINT,prefix,sizeof prefix);
+        hex_line(e->path,e->length);
+    }
+    PRINT_LITERAL("END\n");
+    return 1;
+}
+
+static int read_file(unsigned ordinal) {
+    struct entry e;
+    if (lookup(ordinal,&e)!=1 || e.directory) return 0;
+    struct request req={.op=FILES_READ,.plen=e.length};
+    for (unsigned i=0;i<e.length;++i) req.path[i]=e.path[i];
+    long n=service(FILE_OP,&req,sizeof req);
+    if (n<0 || n>FILES_TEXT) return 0;
+    PRINT_LITERAL("T:");
+    hex_line(req.text,n);
+    return 1;
+}
+
+void shell_main(void) {
+    uint8_t input[255];
+    PRINT_LITERAL("NIRMAL_READER_V1\n");
+    for (;;) {
+        long length=service(LINE,input,sizeof input);
+        if (length>0 && length<=3) {
+            int32_t word=1;
+            for (long i=0;i<length;++i) word=word*256+input[i];
+            int32_t cmd=nirmal_export_decode(word);
+            if (cmd==EXIT) {
+                service(QUIT,0,0);
+                return;
+            }
+            if (cmd==LIST && list()) continue;
+            if (cmd>=0 && cmd<FILES_SLOTS && read_file(cmd)) continue;
+        }
+        PRINT_LITERAL("ERR\n");
+    }
+}

@@ -84,12 +84,13 @@ for opt in O0 O2; do
     build_image boot "$opt"
     build_image trap "$opt"
 done
-(cd "$out" && sha256sum {boot,trap,memory,badmap,rr,weighted,smp,migrate0,migrate1,process1,process2,console-ram,console-disk}-{O0,O2}.{elf,elf64} {user,shell,calc,greet}-{O0,O2}.elf64 > SHA256SUMS)
+(cd "$out" && sha256sum {boot,trap,memory,badmap,rr,weighted,smp,migrate0,migrate1,process1,process2,console-ram,console-disk,console-reader}-{O0,O2}.{elf,elf64} {user,shell,calc,greet,reader}-{O0,O2}.elf64 > SHA256SUMS)
 cat "$out/SHA256SUMS"
 if [[ ${1:-} == --build-only ]]; then
     echo "QEMU boots skipped by --build-only" | tee -a "$out/status.log"
     exit 0
 fi
+cargo build --manifest-path compiler/Cargo.toml --offline --locked --release --example nirmal-reader
 qemu-system-x86_64 --version | tee -a "$out/status.log"
 printf 'NIRMAL_BOOT_OK\n' > "$out/expected.txt"
 for opt in O0 O2; do
@@ -99,6 +100,7 @@ for opt in O0 O2; do
     migration_boots "$opt"
     user_boots "$opt"
     python3 -B kernel/console_test.py "$opt" 2>&1 | tee -a "$out/status.log"
+    python3 -B kernel/reader_test.py "$opt" 2>&1 | tee -a "$out/status.log"
     for attempt in 1 2; do
         run="boot-$opt-$attempt"
         boot_image "boot-$opt" "$run" 33
@@ -109,5 +111,5 @@ for opt in O0 O2; do
     [[ ! -s "$out/trap-$opt.serial" ]]
     echo "trap-$opt PASS checked-overflow #UD with empty serial output" | tee -a "$out/status.log"
 done
-(cd "$out" && sha256sum -c SHA256SUMS)
-echo "48 boots passed (sixteen console and storage boots, four user-mode boots, eight task migration boots, two SMP job boots, four scheduler runs, six memory configurations, two invalid maps, four serial markers, two overflow traps)" | tee -a "$out/status.log"
+(cd "$out" && sha256sum reader-demo.img >> SHA256SUMS && sha256sum -c SHA256SUMS)
+echo "56 boots passed (eight Punjabi reader checks, sixteen console and storage boots, four user-mode boots, eight task migration boots, two SMP job boots, four scheduler runs, six memory configurations, two invalid maps, four serial markers, two overflow traps)" | tee -a "$out/status.log"
