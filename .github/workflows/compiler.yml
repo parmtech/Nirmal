@@ -13,6 +13,7 @@ jobs:
     timeout-minutes: 15
     env:
       NIRMAL_CLANG: clang-18
+      BENCH_CC: clang-18
       RUSTUP_TOOLCHAIN: 1.88.0
     defaults:
       run:
@@ -68,7 +69,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
-      - name: Check host models and boot 14 memory, timer, serial and trap probes in QEMU
+      - name: Verify scheduling, memory, interrupts and traps across 18 QEMU boots
         run: bash kernel/smoke.sh
       - name: Summarize results and surface failure details
         if: always()
@@ -77,7 +78,8 @@ jobs:
           import os, pathlib
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               for f in ("results/versions.txt", "results/debug.log", "results/release.log",
-                        "results/native.log", "kernel/build/status.log", "kernel/build/SHA256SUMS"):
+                        "results/native.log", "kernel/build/status.log", "kernel/build/scheduler-timing.txt",
+                        "kernel/build/scheduler.csv", "kernel/build/SHA256SUMS"):
                   p = pathlib.Path(f)
                   if not p.exists():
                       continue

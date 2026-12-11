@@ -7,6 +7,7 @@ compiler=${NIRMALC:-compiler/target/release/nirmal}
 out=kernel/build
 mkdir -p "$out"
 source kernel/memory.sh
+source kernel/scheduler.sh
 if [[ $# -gt 1 || ( $# -eq 1 && $1 != --build-only ) ]]; then
     echo "usage: bash kernel/smoke.sh [--build-only]" >&2
     exit 2
@@ -72,10 +73,11 @@ boot_image() {
 host_map
 for opt in O0 O2; do
     memory_images "$opt"
+    scheduler_images "$opt"
     build_image boot "$opt"
     build_image trap "$opt"
 done
-(cd "$out" && sha256sum {boot,trap,memory,badmap}-{O0,O2}.{elf,elf64} > SHA256SUMS)
+(cd "$out" && sha256sum {boot,trap,memory,badmap,rr,weighted}-{O0,O2}.{elf,elf64} > SHA256SUMS)
 cat "$out/SHA256SUMS"
 if [[ ${1:-} == --build-only ]]; then
     echo "QEMU boots skipped by --build-only" | tee -a "$out/status.log"
@@ -85,6 +87,7 @@ qemu-system-x86_64 --version | tee -a "$out/status.log"
 printf 'NIRMAL_BOOT_OK\n' > "$out/expected.txt"
 for opt in O0 O2; do
     memory_boots "$opt"
+    scheduler_boots "$opt"
     for attempt in 1 2; do
         run="boot-$opt-$attempt"
         boot_image "boot-$opt" "$run" 33
@@ -96,4 +99,4 @@ for opt in O0 O2; do
     echo "trap-$opt PASS checked-overflow #UD with empty serial output" | tee -a "$out/status.log"
 done
 (cd "$out" && sha256sum -c SHA256SUMS)
-echo "14 boots passed (six memory configurations, two invalid maps, four serial markers, two overflow traps)" | tee -a "$out/status.log"
+echo "18 boots passed (four scheduler runs, six memory configurations, two invalid maps, four serial markers, two overflow traps)" | tee -a "$out/status.log"

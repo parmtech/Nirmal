@@ -18,7 +18,14 @@
 .endif
     testl %eax, %eax
     jnz failed
+.ifdef K3_SCHED
+    call tasks_probe
+    testl %eax, %eax
+    jnz failed
+    movl $0x13, %eax
+.else
     movl $0x12, %eax
+.endif
     jmp exit_qemu
 
 # The test operations return zero when they erroneously complete normally.

@@ -107,6 +107,31 @@ fn options() -> Result<Option<Options>, String> {
     }))
 }
 
+// A PID can be reused or shared across namespaces. Only a successful
+// atomic mkdir grants ownership. Never clean up a colliding path.
+const STAGE_ATTEMPTS: usize = 128;
+
+fn create_stage(parent: &Path, output: &Path) -> Result<PathBuf, String> {
+    let mut builder = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    for sequence in 0..STAGE_ATTEMPTS {
+        let dir = parent.join(format!(".nirmal-{}-{sequence}", process::id()));
+        if dir.file_name() == output.file_name() {
+            continue;
+        }
+        match builder.create(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("{dir:?}: {e}")),
+        }
+    }
+    Err(format!("no free staging directory in {parent:?}"))
+}
+
 // Stage in the destination's filesystem and rename only after success.
 // A failing compiler or linker must never truncate an earlier build.
 fn publish(
@@ -139,18 +164,14 @@ fn publish(
     let parent = parent
         .canonicalize()
         .map_err(|e| format!("{parent:?}: {e}"))?;
-    let dir = parent.join(format!(".nirmal-{}", process::id()));
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    builder.create(&dir).map_err(|e| format!("{dir:?}: {e}"))?;
+    let dir = create_stage(&parent, path)?;
     let tmp = dir.join("output");
     let result =
         write(&tmp).and_then(|()| fs::rename(&tmp, path).map_err(|e| format!("{path:?}: {e}")));
-    let _ = fs::remove_dir_all(&dir);
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    let _ = fs::remove_dir(&dir);
     result
 }
 
@@ -246,4 +267,110 @@ fn main() -> ExitCode {
         Err(e) => eprintln!("nirmal: {e}"),
     }
     ExitCode::FAILURE
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn with_source(test: impl FnOnce(&Path, &Path)) {
+        let root = create_stage(&env::temp_dir(), Path::new("input")).unwrap();
+        let input = root.join("input");
+        fs::write(&input, "source").unwrap();
+        test(&root, &input);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn occupied_stage_files_and_directories_are_untouched() {
+        with_source(|root, input| {
+            let file = root.join(format!(".nirmal-{}-0", process::id()));
+            let dir = root.join(format!(".nirmal-{}-1", process::id()));
+            fs::write(&file, "keep").unwrap();
+            fs::create_dir(&dir).unwrap();
+            fs::write(dir.join("output"), "also keep").unwrap();
+            let out = root.join("program");
+            publish(input, &out, |tmp| {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let mode = fs::metadata(tmp.parent().unwrap())
+                        .unwrap()
+                        .permissions()
+                        .mode();
+                    assert_eq!(mode & 0o077, 0);
+                }
+                fs::write(tmp, "new").map_err(|e| e.to_string())
+            })
+            .unwrap();
+            assert_eq!(fs::read_to_string(out).unwrap(), "new");
+            assert_eq!(fs::read_to_string(file).unwrap(), "keep");
+            assert_eq!(fs::read_to_string(dir.join("output")).unwrap(), "also keep");
+            assert_eq!(fs::read_dir(root).unwrap().count(), 4);
+        });
+    }
+
+    #[test]
+    fn concurrent_publishers_use_distinct_private_directories() {
+        with_source(|root, input| {
+            let a = root.join("a");
+            let b = root.join("b");
+            publish(input, &a, |first| {
+                fs::write(first, "first").unwrap();
+                // Keep both staged outputs alive at once without timing assumptions.
+                std::thread::scope(|scope| {
+                    scope
+                        .spawn(|| {
+                            publish(input, &b, |second| {
+                                assert_ne!(first.parent(), second.parent());
+                                fs::write(second, "second").map_err(|e| e.to_string())
+                            })
+                        })
+                        .join()
+                        .unwrap()
+                        .unwrap();
+                });
+                assert!(!a.exists());
+                assert_eq!(fs::read_to_string(&b).unwrap(), "second");
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(fs::read_to_string(a).unwrap(), "first");
+            assert_eq!(fs::read_dir(root).unwrap().count(), 3);
+        });
+    }
+
+    #[test]
+    fn failed_publish_preserves_source_and_prior_output() {
+        with_source(|root, input| {
+            let out = root.join("program");
+            fs::write(&out, "old").unwrap();
+            assert!(publish(input, input, |_| panic!("source overwrite")).is_err());
+            assert!(publish(input, &out, |tmp| {
+                fs::write(tmp, "incomplete").unwrap();
+                Err("failed write".into())
+            })
+            .is_err());
+            assert_eq!(fs::read_to_string(input).unwrap(), "source");
+            assert_eq!(fs::read_to_string(out).unwrap(), "old");
+            assert_eq!(fs::read_dir(root).unwrap().count(), 2);
+        });
+    }
+
+    #[test]
+    fn stage_exhaustion_does_not_delete_foreign_files() {
+        with_source(|root, input| {
+            for seq in 0..STAGE_ATTEMPTS {
+                fs::write(
+                    root.join(format!(".nirmal-{}-{seq}", process::id())),
+                    "keep",
+                )
+                .unwrap();
+            }
+            let out = root.join("program");
+            let err = publish(input, &out, |_| panic!("no free directory")).unwrap_err();
+            assert!(err.contains("no free staging directory"));
+            assert_eq!(fs::read_dir(root).unwrap().count(), 1 + STAGE_ATTEMPTS);
+        });
+    }
 }
