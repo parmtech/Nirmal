@@ -56,3 +56,5 @@ mod tests {
     #[test] fn spans(){let t=lex("ਕੰਮ 42").unwrap();assert_eq!(&"ਕੰਮ 42"[t[0].start..t[0].end],"ਕੰਮ");}
     #[test] fn comments(){assert_eq!(lex("// ignored\n42").unwrap().len(),1);}
 }
+
+pub mod parser;
