@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Independent single-core Nirmal reference; linear scan (not yet bitmap).
-// Serialize calls; initialized BSS is required before first use.
+// Independent single-core Nirmal oracle; linear scan, not bitmap/SMP.
+// Serialized calls, BSS zeroed once. Caller must not use this as a kernel scheduler.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਤਿਆਰ: [ਪੂਰਨ੩੨; 4096];
 
 ਕੰਮ ਜਗਾਓ(ਨੰਬਰ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
@@ -13,7 +13,7 @@
     ਤਿਆਰ[ਨੰਬਰ] = 0;
     ਵਾਪਸ 0;
 }
-ਕੰਮ ਪਹਿਲਾ(ਰਾਖਵਾਂ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+ਕੰਮ ਚੁਣੋ(ਰਾਖਵਾਂ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ ਰਾਖਵਾਂ != 0 { ਵਾਪਸ -1; }
     ਬਦਲ ਨੰਬਰ: ਪੂਰਨ੩੨ = 0;
     ਜਦਤੱਕ ਨੰਬਰ < 4096 {
@@ -22,6 +22,6 @@
     }
     ਵਾਪਸ 4096;
 }
-ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
-    ਵਾਪਸ ਪਹਿਲਾ(0);
+ਕੰਮ ਪਹਿਲਾ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਚੁਣੋ(0);
 }
