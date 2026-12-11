@@ -82,7 +82,7 @@ v0.6-10	spec/HARDWARE-ABI-v0.6.md	Invalid atomic store order rejected.	deferred	
 v0.6-11	spec/HARDWARE-ABI-v0.6.md	Unsupported atomic width explicitly diagnosed or handled by opted-in fallback.	deferred	-
 v0.6-12	spec/HARDWARE-ABI-v0.6.md	C ABI scalar call agrees with reference C fixture.	covered	c_export_preserves_signed_values_and_source_order_independence
 v0.6-13	spec/HARDWARE-ABI-v0.6.md	C ABI aggregate layout matches target fixture.	deferred	-
-v0.6-14	spec/HARDWARE-ABI-v0.6.md	Stack alignment preserved at ABI boundary.	partial	Startup aligns stack before calls, no independent stack probe
+v0.6-14	spec/HARDWARE-ABI-v0.6.md	Stack alignment preserved at ABI boundary.	covered	kernel/tasks.c checks each saved stack frame for 16-byte alignment before changing stacks
 v0.6-15	spec/HARDWARE-ABI-v0.6.md	Interrupt handler cannot use ordinary call ABI accidentally.	deferred	-
 v0.6-16	spec/HARDWARE-ABI-v0.6.md	Emulator interrupt entry and return preserve required context.	covered	kernel/timer.s checks IRQ0, saved RIP and IF, stack, GPR and XMM0 restoration
 v0.6-17	spec/HARDWARE-ABI-v0.6.md	Startup zeroes designated BSS storage.	covered	kernel/start.s poisons then clears BSS before consuming the page tables and allocator
@@ -99,12 +99,12 @@ v0.7-07	spec/KERNEL-OS-v0.7.md	Invalid page mappings rejected.	covered	kernel/me
 v0.7-08	spec/KERNEL-OS-v0.7.md	Write to read-only page faults appropriately.	covered	kernel/window.s checks supervisor write fault and memory.c checks unchanged contents
 v0.7-09	spec/KERNEL-OS-v0.7.md	Exception entry/return preserves required state.	covered	kernel/window.s checks CR2, page-fault code and RIP and resumes via IRETQ
 v0.7-10	spec/KERNEL-OS-v0.7.md	Timer interrupt delivered and acknowledged.	covered	kernel/timer.s and timer.nirmal verify five IRQ0 acknowledgements and callbacks per memory boot
-v0.7-11	spec/KERNEL-OS-v0.7.md	Two tasks switch without register corruption.	deferred	-
-v0.7-12	spec/KERNEL-OS-v0.7.md	Lock/interrupt context restrictions enforced or tested.	partial	IRQs masked during memory operations, IRQ0 uses separate storage, no lock system
+v0.7-11	spec/KERNEL-OS-v0.7.md	Two tasks switch without register corruption.	covered	kernel/switch.s and tasks.c verify three distinct live contexts, restored GPR and XMM values and local stack data
+v0.7-12	spec/KERNEL-OS-v0.7.md	Lock/interrupt context restrictions enforced or tested.	partial	Scheduler adapter checks IF, IRQ0 state and idle handoff. Shared jobs use atomics. General locks remain open.
 v0.7-13	spec/KERNEL-OS-v0.7.md	User-mode privileged instruction faults.	deferred	-
 v0.7-14	spec/KERNEL-OS-v0.7.md	Invalid user pointer rejected at syscall boundary.	deferred	-
 v0.7-15	spec/KERNEL-OS-v0.7.md	Process cannot access another process's private memory.	deferred	-
-v0.7-16	spec/KERNEL-OS-v0.7.md	Process exit reclaims owned resources.	deferred	-
+v0.7-16	spec/KERNEL-OS-v0.7.md	Process exit reclaims owned resources.	partial	Three kernel workers return all 12 stack frames. No user-mode processes yet.
 v0.7-17	spec/KERNEL-OS-v0.7.md	Minimal executable launches in user mode.	deferred	-
 v0.7-18	spec/KERNEL-OS-v0.7.md	Shell can perform a basic syscall and display output.	deferred	-
 v0.7-19	spec/KERNEL-OS-v0.7.md	Filesystem access respects permissions once implemented.	deferred	-

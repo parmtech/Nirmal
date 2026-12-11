@@ -12,7 +12,7 @@
 }
 ```
 
-Nirmal is an experimental Gurmukhi-first compiler for x86-64 Linux. Rust checks a single source file and emits LLVM IR. Clang generates native code. Running the result requires no AI service, compiler, interpreter or network access. Hosted executables use the Linux system toolchain. The [kernel experiment](kernel/README.md) uses a Nirmal physical frame allocator and timer callback with C and assembly for the boot interface and hardware operations.
+Nirmal is an experimental Gurmukhi-first compiler for x86-64 Linux. Rust checks a single source file and emits LLVM IR. Clang generates native code. Running the result requires no AI service, compiler, interpreter or network access. Hosted executables use the Linux system toolchain. The [kernel experiment](kernel/README.md) runs the Nirmal physical frame allocator, timer callback and [round-robin scheduler](kernel/SCHEDULER.md). C and assembly handle CPU state and the boot interface.
 
 ## Run the example
 
@@ -65,15 +65,16 @@ cargo test --manifest-path compiler/Cargo.toml --offline --locked --release
 bash kernel/smoke.sh
 ```
 
-[GitHub Actions](https://github.com/parmtech/Nirmal/actions/workflows/compiler.yml) runs both Rust profiles, builds programs with and without optimization, checks exit codes and expected exceptions, and runs 14 QEMU boots including memory and timer checks. The workflow artifact includes logs, hashes, disassembly and the Linux compiler. After extracting the artifact, restore executable permissions with `chmod +x results/nirmal`.
+[GitHub Actions](https://github.com/parmtech/Nirmal/actions/workflows/compiler.yml) runs both Rust profiles, builds programs with and without optimization, checks exit codes and expected exceptions, and runs 20 QEMU boots including context switches and two-CPU work distribution. The workflow artifact includes logs, hashes, disassembly and the Linux compiler. After extracting the artifact, restore executable permissions with `chmod +x results/nirmal`.
 
 ## Project guide
 
 - [Implemented language reference](docs/PROTOTYPE.md) and [executable cases](compiler/tests/fixtures/manifest.tsv)
 - [Conformance matrix](docs/CONFORMANCE.tsv) for the earlier RFCs
 - [Kernel boot protocol, trap test and limitations](kernel/README.md)
+- [Task switching, two-CPU jobs and benchmark method](kernel/SCHEDULER.md)
 - [Design roadmap](docs/PROTOTYPE-ROADMAP-v0.8.md) and [longer-term design](docs/CORE-SPEC.md)
 
-The older RFCs describe goals. Full ownership checking, a module system, device APIs, general-purpose virtual memory management, scheduling and user processes are still future work. No performance comparison or production readiness claim has been established.
+The older RFCs describe goals. Full ownership checking, a module system, device APIs, general-purpose virtual memory management, cross-CPU task migration and user processes are still future work. The hosted comparison in `kernel/build/scheduler.csv` measures one scheduling workload. The kernel remains experimental.
 
 [Apache License 2.0](LICENSE)

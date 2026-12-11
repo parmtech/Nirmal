@@ -161,6 +161,8 @@ static _Noreturn void worker(int id) {
 }
 
 struct gate { uint16_t low, cs, attr, mid; uint32_t upper, reserved; };
+struct __attribute__((packed)) idtr { uint16_t limit; uintptr_t base; };
+_Static_assert(sizeof(struct gate) == 16 && sizeof(struct idtr) == 10, "IDT layout");
 static struct gate idt[VECTOR+1] __attribute__((aligned(16)));
 static void install(unsigned vector, void (*target)(void)) {
     uintptr_t addr=(uintptr_t)target;
@@ -211,10 +213,15 @@ int tasks_probe(void) {
     CHECK(before >= TASKS*PAGES && !(flags() & 512));
     for (int id=1; id<=TASKS; ++id) prepare(id);
     CHECK(nirmal_export_count(0)==before-TASKS*PAGES);
+    // Keep K2's fault gate active and restore its original IDT on return.
+    struct idtr previous;
+    __asm__ volatile("sidt %0" : "=m"(previous));
+    CHECK(previous.limit >= 15 * sizeof(struct gate) - 1);
+    idt[14] = ((const struct gate *)previous.base)[14];
+    CHECK(idt[14].attr == 0x8e00);
     install(32,k3_irq);
     install(VECTOR,k3_request);
-    const struct __attribute__((packed)) { uint16_t limit; uintptr_t base; }
-        descriptor={sizeof(idt)-1,(uintptr_t)idt};
+    const struct idtr descriptor={sizeof(idt)-1,(uintptr_t)idt};
     __asm__ volatile("lidt %0" :: "m"(descriptor) : "memory");
     // K2 initialized the PIT and PIC and left IRQ0 masked.
     out(0x21,0xfe);
@@ -232,6 +239,11 @@ int tasks_probe(void) {
         reclaim(id);
     }
     CHECK(nirmal_export_count(0)==before && switches==LAPS*TASKS+10);
+    CHECK(!(flags() & 512) && in(0x21)==0xff);
+    __asm__ volatile("lidt %0" :: "m"(previous) : "memory");
+    struct idtr restored;
+    __asm__ volatile("sidt %0" : "=m"(restored));
+    CHECK(restored.base==previous.base && restored.limit==previous.limit);
     say("NIRMAL_SCHED_OK ticks=");
     decimal(BURST+2);
     say(" shares=");

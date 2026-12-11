@@ -3,7 +3,8 @@
 [frames.nirmal](frames.nirmal) allocates physical frames. [timer.nirmal](timer.nirmal)
 counts timer callbacks. A small C and assembly layer reads the loader's memory
 map, installs page translations and handles CPU exceptions and interrupts.
-The current target is a single emulated CPU with a known boot protocol.
+[The K3 scheduler](SCHEDULER.md) switches kernel tasks on one CPU.
+A separate image distributes independent Nirmal jobs across two CPUs.
 
 ## Run the probes
 
@@ -99,7 +100,8 @@ The hosted frame test links the same object as the kernel. Empty, sparse
 and full pools exercise rejection, exhaustion and recovery. Each nonempty
 pool receives 100,000 deterministic operations per optimization level.
 
-The runner uses TCG, one CPU, no networking and a 15-second timeout per boot.
+The runner uses TCG, no networking and a 15-second timeout per boot.
+Only the work distribution images use two CPUs. All other probes use one.
 Each row runs at both `-O0` and `-O2`.
 
 | Guest probe | Boots total | Required evidence |
@@ -108,10 +110,12 @@ Each row runs at both `-O0` and `-O2`.
 | Invalid header | 2 | A header crossing the alias boundary yields `NIRMAL_BAD_MAP_REJECTED` with no allocation. Exit 37. |
 | Serial | 4 | Nirmal computes the length and every byte of `NIRMAL_BOOT_OK` followed by LF. Two boots at each level. Exit 33. |
 | Signed overflow | 2 | The invalid-opcode handler must find UD2 at a generated-code address. Empty serial output. Exit 35. |
+| Task switching | 4 | Three workers, 28 switches, sleep and early wake, return of 12 stack frames. Equal and weighted round-robin. Exit 39. |
+| Two CPUs | 2 | Both processors execute Nirmal jobs. Every one of 4,096 jobs has one owner and the expected result. Exit 41. |
 
 `kernel/build/` contains ELF images, SHA-256 checksums, symbol reports,
 object disassembly, serial captures, stderr and `status.log`. The 192 MiB
 guest tests the 128 MiB management cap. The current implementation has no
-general page-table allocator, user spaces, task switching, SMP, UEFI or
+general page-table allocator, user spaces, cross-core scheduler, UEFI or
 physical-machine qualification. The IRQ test uses baseline x86-64 saved
 state and assumes guest code without AVX.
