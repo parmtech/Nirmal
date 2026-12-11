@@ -64,7 +64,7 @@ scheduler_boots() {
         # K3 must first pass the same memory and IRQ probes as standalone K2.
         { cat "$out/memory-$opt-96.serial"; printf '%s\n' "$expected"; } | cmp - "$serial"
         if [[ "$opt" == O2 ]]; then cmp "$out/$variant-O0.serial" "$serial"; fi
-        if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+        if [[ "$opt" == O2 && -n "${GITHUB_ACTIONS:-}" ]]; then
             echo "::notice title=$run::$expected"
         fi
     done
@@ -103,7 +103,7 @@ smp_boot() {
     boot_image "$run" "$run" 41 96 2
     cat "$out/$run.serial" | tee -a "$out/status.log"
     { cat "$out/memory-$opt-96.serial"; printf 'K3_AP_START\n%s\n' "$expected"; } | cmp - "$out/$run.serial"
-    if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+    if [[ "$opt" == O2 && -n "${GITHUB_ACTIONS:-}" ]]; then
         echo "::notice title=$run::$expected"
     fi
 }

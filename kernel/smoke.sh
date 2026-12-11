@@ -9,6 +9,7 @@ mkdir -p "$out"
 source kernel/memory.sh
 source kernel/scheduler.sh
 source kernel/migrate.sh
+source kernel/user.sh
 if [[ $# -gt 1 || ( $# -eq 1 && $1 != --build-only ) ]]; then
     echo "usage: bash kernel/smoke.sh [--build-only]" >&2
     exit 2
@@ -77,10 +78,11 @@ for opt in O0 O2; do
     scheduler_images "$opt"
     smp_image "$opt"
     migration_images "$opt"
+    user_images "$opt"
     build_image boot "$opt"
     build_image trap "$opt"
 done
-(cd "$out" && sha256sum {boot,trap,memory,badmap,rr,weighted,smp,migrate0,migrate1}-{O0,O2}.{elf,elf64} > SHA256SUMS)
+(cd "$out" && sha256sum {boot,trap,memory,badmap,rr,weighted,smp,migrate0,migrate1,process1,process2}-{O0,O2}.{elf,elf64} user-{O0,O2}.elf64 > SHA256SUMS)
 cat "$out/SHA256SUMS"
 if [[ ${1:-} == --build-only ]]; then
     echo "QEMU boots skipped by --build-only" | tee -a "$out/status.log"
@@ -93,6 +95,7 @@ for opt in O0 O2; do
     scheduler_boots "$opt"
     smp_boot "$opt"
     migration_boots "$opt"
+    user_boots "$opt"
     for attempt in 1 2; do
         run="boot-$opt-$attempt"
         boot_image "boot-$opt" "$run" 33
@@ -104,4 +107,4 @@ for opt in O0 O2; do
     echo "trap-$opt PASS checked-overflow #UD with empty serial output" | tee -a "$out/status.log"
 done
 (cd "$out" && sha256sum -c SHA256SUMS)
-echo "28 boots passed (eight task migration boots, two SMP job boots, four scheduler runs, six memory configurations, two invalid maps, four serial markers, two overflow traps)" | tee -a "$out/status.log"
+echo "32 boots passed (four user-mode boots, eight task migration boots, two SMP job boots, four scheduler runs, six memory configurations, two invalid maps, four serial markers, two overflow traps)" | tee -a "$out/status.log"

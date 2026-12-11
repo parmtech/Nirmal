@@ -68,7 +68,7 @@ static inline void map_page(unsigned slot, uint64_t entry) {
 }
 // Both scheduling probes use the same initial frames and guard pages.
 // A setup error aborts the boot before the task can be published.
-static struct context *new_stack(int id, void (*worker)(int), uintptr_t *top) {
+static inline struct context *new_stack(int id, void (*worker)(int), uintptr_t *top) {
     unsigned start = guard(id);
     if (window_pt[start] || window_pt[start + PAGES + 1]) return NULL;
     for (unsigned i=1; i<=PAGES; ++i) {

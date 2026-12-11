@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+// PID × 100 + byte index. Emit ਨਿਰਮਲ, a space, the Gurmukhi PID and LF.
+// Both processes execute the same code without static writable storage.
+ਕੰਮ ਅੱਖਰ(ਕੋਡ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ ਪਛਾਣ = ਕੋਡ / 100;
+    ਜੇ ਪਛਾਣ < 1 || ਪਛਾਣ > 2 { ਵਾਪਸ -1; }
+    ਰੱਖ ਥਾਂ = ਕੋਡ % 100;
+    ਜੇ ਥਾਂ >= 20 { ਵਾਪਸ -1; }
+    ਜੇ ਥਾਂ == 19 { ਵਾਪਸ 10; }
+    ਜੇ ਥਾਂ == 18 { ਵਾਪਸ 0xa6 + ਪਛਾਣ; }
+    ਜੇ ਥਾਂ == 17 { ਵਾਪਸ 0xa9; }
+    ਜੇ ਥਾਂ == 16 { ਵਾਪਸ 0xe0; }
+    ਜੇ ਥਾਂ == 15 { ਵਾਪਸ 32; }
+
+    // ਨ, ਿ, ਰ, ਮ, ਲ share the first two UTF-8 bytes.
+    ਜੇ ਥਾਂ % 3 == 0 { ਵਾਪਸ 0xe0; }
+    ਜੇ ਥਾਂ % 3 == 1 { ਵਾਪਸ 0xa8; }
+    ਜੇ ਥਾਂ == 2 { ਵਾਪਸ 0xa8; }
+    ਜੇ ਥਾਂ == 5 { ਵਾਪਸ 0xbf; }
+    ਜੇ ਥਾਂ == 8 { ਵਾਪਸ 0xb0; }
+    ਜੇ ਥਾਂ == 11 { ਵਾਪਸ 0xae; }
+    ਵਾਪਸ 0xb2;
+}
