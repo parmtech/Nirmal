@@ -120,4 +120,5 @@ behavior sanitizers.
 This is a controlled guest test with interrupts masked. The script checks
 a fixed call and fault sequence. Unexpected operations fail the entire
 test image. Preemptible user processes, general exception recovery,
-external application loading, a filesystem and a shell remain open.
+and external application loading remain open. The separate [K5 shell](CONSOLE.md)
+uses a small file store and the shared [guest adapter](guest.c).

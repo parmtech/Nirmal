@@ -56,16 +56,35 @@ nm -g frames.o
 
 ਪਹਿਲੇ ੨ MiB ਬੂਟ ਅਤੇ ਕਰਨਲ ਲਈ ਰਾਖਵੇਂ ਹਨ। ਕੰਮ ਲਈ ਮੈਮਰੀ ੪ KiB ਦੇ ਪੰਨਿਆਂ ਵਿੱਚ ਮਿਲਦੀ ਹੈ। ਜਦੋਂ ਪੰਨਾ ਵਾਪਸ ਮਿਲਦਾ ਹੈ, ਕਰਨਲ ਉਸ ਨੂੰ ਅਗਲੀ ਵਾਰ ਦੇਣ ਤੋਂ ਪਹਿਲਾਂ ਸਾਫ਼ ਕਰਦਾ ਹੈ।
 
+## Try the Punjabi console
+
+From a complete CI artifact on Linux with Python 3 and QEMU installed,
+run `python3 -B kernel/terminal.py`. For a source build, first use the
+[build instructions](kernel/README.md#run-the-probes). Try a RAM session
+with the following commands.
+
+~~~text
+ਫਾਈਲ ਬਣਾਓ "ਮੇਰਾ ਕੰਮ"
+ਲਿਖੋ "ਮੇਰਾ ਕੰਮ" "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ"
+ਪੜ੍ਹੋ "ਮੇਰਾ ਕੰਮ"
+ਪ੍ਰੋਗਰਾਮ ਚਲਾਓ "ਹਿਸਾਬ"
+ਬੰਦ ਕਰੋ
+~~~
+
+See the [K5 console guide](kernel/CONSOLE.md) for persistent images,
+aliases and limits. The compiler now reads UTF-8 literals directly via
+[ਬਾਈਟ](docs/PROTOTYPE.md#utf-8-literal-bytes).
+
 ## Reproduce the tests
 
 ```sh
 cargo test --manifest-path compiler/Cargo.toml --offline --locked
 cargo test --manifest-path compiler/Cargo.toml --offline --locked --release
-# The boot tests additionally require qemu-system-x86 and SeaBIOS.
+# The boot tests additionally require Python 3, qemu-system-x86 and SeaBIOS.
 bash kernel/smoke.sh
 ```
 
-[GitHub Actions](https://github.com/parmtech/Nirmal/actions/workflows/compiler.yml) runs both Rust profiles, builds programs with and without optimization, checks exit codes and expected exceptions, and runs 32 QEMU boots including context switches, two-CPU job distribution, [live task migration](kernel/SCHEDULER.md#k31-live-task-migration) and user-process isolation. The workflow artifact includes logs, hashes, disassembly and the Linux compiler. After extracting the artifact, restore executable permissions with `chmod +x results/nirmal`.
+[GitHub Actions](https://github.com/parmtech/Nirmal/actions/workflows/compiler.yml) runs both Rust profiles, builds programs with and without optimization, checks exit codes and expected exceptions, and runs 44 QEMU boots including context switches, two-CPU job distribution, [live task migration](kernel/SCHEDULER.md#k31-live-task-migration) user-process isolation, the Punjabi shell and disk recovery. The workflow artifact includes logs, hashes, disassembly and the Linux compiler. After extracting the artifact, restore executable permissions with `chmod +x results/nirmal`.
 
 ## Project guide
 

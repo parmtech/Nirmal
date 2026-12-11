@@ -101,6 +101,8 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               for f in ("results/versions.txt", "results/debug.log", "results/release.log",
                         "results/native.log", "results/queue-check.log", "results/loader-check.log", "kernel/build/status.log", "kernel/build/scheduler-timing.txt",
+                        "results/files.log", "results/shell.log", "results/volume.log",
+                        "kernel/build/shell-ram-O2.serial", "kernel/build/shell-recover-O2.serial",
                         "kernel/build/scheduler.csv", "kernel/build/SHA256SUMS"):
                   p = pathlib.Path(f)
                   if not p.exists():
@@ -111,6 +113,10 @@ jobs:
                   if os.environ["STATUS"] == "failure" and f.endswith(".log"):
                       msg = data[-1800:].replace("%", "%25").replace("\n", "%0A").replace("\r", "%0D")
                       print(f"::error title={p.name}::{msg}")
+              if os.environ["STATUS"] == "success":
+                  console = pathlib.Path("kernel/build/shell-recover-O2.serial")
+                  lines = console.read_text(encoding="utf-8").splitlines()
+                  print(f"::notice title=K5 shell recovery::{lines[2]} | {lines[3]} | {lines[-1]}")
           PY
         env:
           STATUS: ${{ job.status }}
@@ -123,5 +129,6 @@ jobs:
             results/
             kernel/build/
             kernel/terminal.py
+            kernel/CONSOLE.md
             kernel/volume_init.py
           retention-days: 14
