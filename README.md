@@ -1,4 +1,4 @@
-# Nirmal • ਨਿਰਮਲ
+# <img src="assets/brand/nirmal-icon.svg" width="44" height="44" align="middle" alt=""> Nirmal • ਨਿਰਮਲ
 
 ਪੰਜਾਬੀ ਵਿੱਚ ਆਪਣਾ ਪਹਿਲਾ ਪ੍ਰੋਗਰਾਮ ਲਿਖੋ। ਹੇਠਾਂ `ਜੋੜ` ਦੋ ਅੰਕ ਜੋੜਦਾ ਹੈ ਤੇ `ਪਰਖ` ਜਵਾਬ ਵਾਪਸ ਕਰਦਾ ਹੈ।
 
@@ -118,5 +118,9 @@ bash kernel/smoke.sh
 - [Design roadmap](docs/PROTOTYPE-ROADMAP-v0.8.md) and [longer-term design](docs/CORE-SPEC.md)
 
 The older RFCs describe goals. Full ownership checking, a module system, device APIs, general-purpose virtual memory management, general SMP scheduling and preemptible user applications are still future work. The hosted comparison in `kernel/build/scheduler.csv` measures one scheduling workload. The kernel remains experimental.
+
+<p align="center">
+  <a href="assets/brand/"><img src="assets/brand/nirmal-wordmark.svg" width="144" alt="ਨਿਰਮਲ"></a>
+</p>
 
 [Apache License 2.0](LICENSE)

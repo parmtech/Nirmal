@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="116 91 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">ਨਿ — Nirmal</title>
+  <style>
+    .ink { fill: #210158 }
+    .teal { fill: #00a489 }
+    @media (prefers-color-scheme: dark) {
+      .ink { fill: #f1edff }
+      .teal { fill: #43dac0 }
+    }
+  </style>
+  <path class="ink" d="M210 475 267 397H1017L1047 437 1004 507H730V612H760
+    C842 612 907 677 907 759V924Q907 999 834 1073H718V949H736
+    Q778 949 778 906V771Q778 729 736 729H610Q568 729 568 771V906
+    Q568 949 610 949H627V1073H514Q440 998 440 924V759
+    C440 677 505 612 588 612H616V507H410V1073H282L285 507H210Z"/>
+  <path class="teal" d="M285 511V338C285 220 374 133 492 133H553
+    C631 133 686 189 686 267Q686 329 641 359H509V325
+    Q509 301 533 301H543Q566 301 566 274Q566 247 540 247H483
+    Q409 247 409 324V397H400Z"/>
+</svg>
