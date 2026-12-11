@@ -21,7 +21,7 @@ fn ready_queue_reference_matches_c_on_20000_updates() {
 #include <stdio.h>
 extern int32_t nirmal_wake(int32_t);
 extern int32_t nirmal_block(int32_t);
-extern int32_t nirmal_first(void);
+extern int32_t nirmal_first(int32_t);
 static uint8_t reference[4096];
 static uint32_t seed = 20261212u;
 static uint32_t next(void) {
@@ -34,7 +34,7 @@ static int expected(void) {
     for (int i=0;i<4096;i++) if (reference[i]) return i;
     return 4096;
 }
-static int check(void) { return nirmal_first() == expected(); }
+static int check(void) { return nirmal_first(0) == expected(); }
 static int change(int i, int ready) {
     if (ready) {
         if (nirmal_wake(i) != 0) return 0;
@@ -70,7 +70,7 @@ int main(void) {
         let result = Command::new(env!("CARGO_BIN_EXE_nirmal"))
             .args(["emit-obj"])
             .arg(&source)
-            .args(["--single-core", "--entry", "ਪਹਿਲਾ"])
+            .args(["--single-core", "--entry", "ਮੁੱਖ"])
             .args(["--export", "ਜਗਾਓ=nirmal_wake"])
             .args(["--export", "ਰੋਕੋ=nirmal_block"])
             .args(["--export", "ਪਹਿਲਾ=nirmal_first"])
