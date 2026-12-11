@@ -126,7 +126,7 @@ static void check_history(void) {
 
 int main(void) {
     check_history();
-    // Every possible pair of bytes following R, including embedded zeros,
+    // Every possible pair of bytes following R and S, including embedded zeros,
     // and all one-byte commands. Only ASCII decimal digits are accepted.
     for (int a=0;a<256;++a) {
         int command=a=='L' ? 16 : a=='Q' ? 17 : a=='H' ? 18 : a=='Z' ? 19 : -1;
@@ -138,6 +138,13 @@ int main(void) {
             assert(nirmal_export_decode(((256+'R')*256+a)*256+b)==want);
             assert(nirmal_export_decode(((256+'S')*256+a)*256+b)==(want<0 ? -1 : 32+want));
         }
+    }
+    assert(nirmal_export_decode(INT32_MIN)==-1);
+    assert(nirmal_export_decode(INT32_MAX)==-1);
+    for (int c=0;c<256;++c) {
+        if (c=='R' || c=='S') continue;
+        assert(nirmal_export_decode(((256+c)*256+'0')*256+'0')==-1);
+        assert(nirmal_export_decode(((256+c)*256+'1')*256+'5')==-1);
     }
     static const struct step invalid[]={
         BAD(""), BAD(NULL), BAD(" L"), BAD("L "), BAD("l"), BAD("Q!"), BAD("LL"),

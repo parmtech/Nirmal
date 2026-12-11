@@ -85,7 +85,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
       - name: Verify the Punjabi shell, storage, isolation and scheduling across 64 QEMU boots
-        run: bash kernel/smoke.sh
+        run: bash kernel/smoke.sh 2>&1 | tee results/boot.log
       - name: Check executable loading and the host queue model under sanitizers
         run: |
           cc -std=c11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
@@ -119,7 +119,7 @@ jobs:
           import os, pathlib
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               for f in ("results/versions.txt", "results/debug.log", "results/release.log",
-                        "results/native.log", "results/greet.txt", "results/dialogue.log", "results/queue-check.log", "results/loader-check.log", "kernel/build/status.log", "kernel/build/scheduler-timing.txt",
+                        "results/native.log", "results/greet.txt", "results/dialogue.log", "results/queue-check.log", "results/loader-check.log", "results/boot.log", "kernel/build/status.log", "kernel/build/scheduler-timing.txt",
                         "results/files.log", "results/reader.log", "results/editor.log", "kernel/build/editor-dialogue-O2.txt", "kernel/build/dialogue-O2.txt", "results/shell.log", "results/volume.log",
                         "kernel/build/shell-ram-O2.serial", "kernel/build/shell-recover-O2.serial", "kernel/build/shell-tree-reload-O2.serial",
                         "kernel/build/scheduler.csv", "kernel/build/SHA256SUMS"):
