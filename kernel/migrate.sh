@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+# Use the same K2 boot objects and K3 register switch as the earlier probes.
+migration_images() {
+    local opt=$1 cpu base unit
+    local -a flags=(-std=c11 -Wall -Wextra -Werror)
+    local -a bare=(-ffreestanding -fno-stack-protector -fno-pie -fno-builtin
+                   -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
+    local -a objects=()
+    for cpu in 0 1; do
+        base="$out/queue$cpu-$opt"
+        "$compiler" emit-obj kernel/queues.nirmal --single-core \
+            --export "ਪਾਓ=push$cpu" --export "ਕੱਢੋ=pop$cpu" \
+            --export "ਗਿਣੋ=count$cpu" --export "ਵੰਡੋ=share$cpu" "-$opt" -o "$base.o"
+        nm -u "$base.o" > "$base.undefined"
+        test ! -s "$base.undefined"
+        objdump -dr "$base.o" > "$base.disasm"
+        objects+=("$base.o")
+    done
+    cc "${flags[@]}" -O2 -no-pie kernel/queues_test.c "${objects[@]}" -o "$out/queues-$opt-test"
+    "$out/queues-$opt-test" | tee -a "$out/status.log"
+    for cpu in 0 1; do
+        base="$out/migrate$cpu-$opt"
+        cc "${flags[@]}" "${bare[@]}" "-DFIRST_CPU=$cpu" "-$opt" -c kernel/migrate.c -o "$base.o"
+        ld -m elf_x86_64 -nostdlib -z noexecstack --build-id=none -T kernel/layout.ld \
+            -o "$base.elf64" "$out/smp-$opt-start.o" "$out/smp-$opt-trampoline.o" \
+            "$out/switch.o" "$base.o" "${objects[@]}" "$out/ap-$opt.o" \
+            "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
+        objcopy -O elf32-i386 "$base.elf64" "$base.elf"
+        for unit in "$base.elf64" "$base.elf"; do
+            nm -u "$unit" > "$unit.undefined"
+            test ! -s "$unit.undefined"
+            readelf -hlsW "$unit" > "$unit.txt"
+            grep -Eq 'GLOBAL.* nirmal_export_share0$' "$unit.txt"
+            grep -Eq 'GLOBAL.* nirmal_export_share1$' "$unit.txt"
+            grep -Eq 'GLOBAL.* k3_dispatch$' "$unit.txt"
+        done
+        echo "migrate$cpu-$opt linked, all symbols resolved" | tee -a "$out/status.log"
+    done
+}
+
+migration_boots() {
+    local opt=$1 cpu name run attempt expected ticks
+    for cpu in 0 1; do
+        name="migrate$cpu-$opt"
+        if [[ $cpu == 0 ]]; then ticks=11,10; else ticks=10,11; fi
+        expected="NIRMAL_MIGRATE_OK first=$cpu ticks=$ticks moves=4 exits=6 reclaimed=24"
+        for attempt in 1 2; do
+            run="$name-$attempt"
+            boot_image "$name" "$run" 41 96 2
+            cat "$out/$run.serial" | tee -a "$out/status.log"
+            { cat "$out/memory-$opt-96.serial"; printf '%s\n' "$expected"; } | cmp - "$out/$run.serial"
+            cmp "$out/migrate$cpu-O0-1.serial" "$out/$run.serial"
+        done
+        if [[ "$opt" == O2 && -n "${GITHUB_ACTIONS:-}" ]]; then
+            echo "::notice title=$name::$expected"
+        fi
+    done
+}

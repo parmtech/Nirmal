@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# x86-64 SysV kernel. No error codes on vector 32 or the software gate.
+# x86-64 SysV kernel. No error codes on timer vectors or the software gate.
 # With the hardware's five words, 15 pushed GPRs maintain 16-byte alignment.
 .section .text, "ax"
 .code64
@@ -56,7 +56,8 @@ save_context:
     iretq
 
 # A CPU-bound worker. No yield, call, halt or software interrupt in this
-# loop. Only hardware IRQ0 can let a different worker make progress.
+# loop. Only a hardware timer can let another worker make progress.
+# RSI points to the caller-selected stop flag, EDI supplies the tag.
 .type k3_busy, @function
 k3_busy:
     movl %edi, %r10d
@@ -65,7 +66,7 @@ k3_busy:
     sti
 k3_loop_start:
     incq %r11
-    cmpl $0, k3_done(%rip)
+    cmpl $0, (%rsi)
     je k3_loop_start
 k3_loop_end:
     cli
@@ -80,4 +81,8 @@ bad_restore:
     xorl %eax, %eax
     ret
 .size k3_busy, .-k3_busy
+# Spurious xAPIC interrupts require no EOI.
+.global k3_spurious
+k3_spurious:
+    iretq
 .section .note.GNU-stack,"",@progbits
