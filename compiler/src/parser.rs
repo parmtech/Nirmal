@@ -5,15 +5,16 @@ use crate::{lex, Kind, Token};
 pub enum Ty {
     I32,
     Bool,
+    Text,
     Unit,
 }
 #[derive(Debug, PartialEq, Eq)]
 pub enum Expr {
     Int(i64),
     Bool(bool),
+    Text(String),
     Name(String),
     Index(String, Box<Expr>),
-    TextByte(String, Box<Expr>),
     Call(String, Vec<Expr>),
     Unary(String, Box<Expr>),
     Binary(String, Box<Expr>, Box<Expr>),
@@ -66,6 +67,7 @@ fn reserved(word: &str) -> bool {
             | "ਪੂਰਨ੩੨"
             | "ਪੂਰਨ32"
             | "ਤਰਕ"
+            | "ਲਿਖਤ"
             | "ਖਾਲੀ"
     )
 }
@@ -128,6 +130,8 @@ impl Parser {
             Ok(Ty::I32)
         } else if self.eat("ਤਰਕ") {
             Ok(Ty::Bool)
+        } else if self.eat("ਲਿਖਤ") {
+            Ok(Ty::Text)
         } else if self.eat("ਖਾਲੀ") {
             Ok(Ty::Unit)
         } else {
@@ -283,34 +287,26 @@ impl Parser {
             let n = *n;
             self.pos += 1;
             Expr::Int(n)
+        } else if let Some(Kind::Text(text)) = self.peek() {
+            let text = text.clone();
+            self.pos += 1;
+            Expr::Text(text)
         } else {
             let n = self.name()?;
             if self.eat("(") {
-                // Contextual syntax leaves ordinary calls to a function
-                // named ਬਾਈਟ working with their existing numeric arguments.
-                if let ("ਬਾਈਟ", Some(Kind::Text(text))) = (n.as_str(), self.peek()) {
-                    let text = text.clone();
-                    self.pos += 1;
-                    self.need(",")?;
-                    let (index, h) = self.expression(0, d + 1)?;
-                    height = h + 1;
-                    self.need(")")?;
-                    Expr::TextByte(text, Box::new(index))
-                } else {
-                    let mut a = Vec::new();
-                    if !self.at(")") {
-                        loop {
-                            let (arg, h) = self.expression(0, d + 1)?;
-                            height = height.max(h + 1);
-                            a.push(arg);
-                            if !self.eat(",") {
-                                break;
-                            }
+                let mut a = Vec::new();
+                if !self.at(")") {
+                    loop {
+                        let (arg, h) = self.expression(0, d + 1)?;
+                        height = height.max(h + 1);
+                        a.push(arg);
+                        if !self.eat(",") {
+                            break;
                         }
                     }
-                    self.need(")")?;
-                    Expr::Call(n, a)
                 }
+                self.need(")")?;
+                Expr::Call(n, a)
             } else if self.eat("[") {
                 let (index, h) = self.expression(0, d + 1)?;
                 height = h + 1;
@@ -383,14 +379,38 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
 mod tests {
     use super::*;
     #[test]
-    fn literal_text_is_limited_to_byte_lookup() {
+    fn text_is_an_expression_and_byte_lookup_is_an_ordinary_call() {
+        let f = parse(
+            r#"ਕੰਮ f(x: ਲਿਖਤ) -> ਲਿਖਤ {
+                ਬਾਈਟ(("ਖ਼\n"), ੦);
+                ਵਾਪਸ g("ਖ਼", x);
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(f[0].params, [("x".into(), Ty::Text)]);
+        assert_eq!(f[0].result, Ty::Text);
+        assert_eq!(
+            f[0].body,
+            [
+                Stmt::Eval(Expr::Call(
+                    "ਬਾਈਟ".into(),
+                    vec![Expr::Text("ਖ਼\n".into()), Expr::Int(0)],
+                )),
+                Stmt::Return(Some(Expr::Call(
+                    "g".into(),
+                    vec![Expr::Text("ਖ਼".into()), Expr::Name("x".into())],
+                ))),
+            ],
+        );
+    }
+
+    #[test]
+    fn reject_malformed_text_expressions_and_assignment_targets() {
         for expression in [
-            r#""ਅ""#,
-            r#"f("ਅ", 0)"#,
-            r#"ਬਾਈਟ("ਅ")"#,
+            r#""ਅ" "ਬ""#,
+            r#""ਅ" = "ਬ""#,
+            r#""ਅ"[0] = 1"#,
             r#"ਬਾਈਟ("ਅ",)"#,
-            r#"ਬਾਈਟ("ਅ", 0, 1)"#,
-            r#"ਬਾਈਟ("ਅ", "0")"#,
             r#"ਬਾਈਟ("ਅ", 0) = 1"#,
         ] {
             assert!(
@@ -432,6 +452,7 @@ mod tests {
             "ਬਦਲ a: [ਪੂਰਨ32; 1];",
             "ਅਸੁਰੱਖਿਅਤ ਰੱਖ a: [ਪੂਰਨ32; 1];",
             "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਤਰਕ; 1];",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਲਿਖਤ; 1];",
             "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ32; -1];",
             "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ32; x];",
             "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ32; 1 + 2];",
@@ -452,12 +473,16 @@ mod tests {
     #[test]
     fn depth_limits() {
         let chain = " + 1".repeat(40);
+        let nested_text = |n| format!("{}\"ਅ\"{}", "f(".repeat(n), ")".repeat(n));
+        parse(&format!("ਕੰਮ f() {{ {}; }}", nested_text(64))).unwrap();
         for e in [
             format!("(1{chain}){chain}"),
             format!("{}1{}", "(".repeat(65), ")".repeat(65)),
             format!("{}1", "-".repeat(65)),
             format!("{}1{}", "a[".repeat(65), "]".repeat(65)),
             format!("{}1{}", "ਬਾਈਟ(\"a\", ".repeat(65), ")".repeat(65)),
+            nested_text(65),
+            format!("{} == \"ਅ\"", nested_text(64)),
         ] {
             assert!(parse(&format!("ਕੰਮ f() {{ {e}; }}"))
                 .unwrap_err()
@@ -511,5 +536,6 @@ mod tests {
     #[test]
     fn reserved() {
         assert!(parse("ਕੰਮ ਜੇ(){}").is_err());
+        assert!(parse("ਕੰਮ ਲਿਖਤ(){}").is_err());
     }
 }

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Build two ring-3 programs, then embed their ELF files in the K5 images.
+# Build three ring-3 programs, then embed their ELF files in the K5 images.
 console_images() {
     local opt=$1 unit base mode volume image
     local -a ccflags=(-std=c11 -Wall -Wextra -Werror)
@@ -9,6 +9,8 @@ console_images() {
     local -a defs=() disk=()
     "$compiler" emit-obj kernel/shell.nirmal --single-core --export ਸਮਝੋ=op "-$opt" -o "$out/words-$opt.o"
     "$compiler" emit-obj kernel/calc.nirmal --entry ਮੁੱਖ "-$opt" -o "$out/sum-$opt.o"
+    "$compiler" emit-obj kernel/greet.nirmal --entry ਮੁੱਖ "-$opt" -o "$out/greeting-$opt.o"
+    cc "${ccflags[@]}" "${bare[@]}" -Os -c kernel/app_io.c -o "$out/app-io.o"
     cc "${ccflags[@]}" "${bare[@]}" -Os -c kernel/shell.c -o "$out/adapter.o"
     for unit in shell calc; do
         as --64 "kernel/$unit.s" -o "$out/$unit-entry.o"
@@ -17,7 +19,9 @@ console_images() {
         "$out/shell-entry.o" "$out/adapter.o" "$out/words-$opt.o"
     ld "${ldflags[@]}" -T kernel/user.ld -o "$out/calc-$opt.elf64" \
         "$out/calc-entry.o" "$out/sum-$opt.o"
-    for unit in shell calc; do
+    ld "${ldflags[@]}" -T kernel/shell.ld -o "$out/greet-$opt.elf64" \
+        "$out/calc-entry.o" "$out/greeting-$opt.o" "$out/app-io.o"
+    for unit in shell calc greet; do
         base="$out/$unit-$opt"
         nm -u "$base.elf64" > "$base.undefined"
         test ! -s "$base.undefined"
@@ -27,13 +31,16 @@ console_images() {
     done
     as --64 -o "$out/apps-$opt.o" - <<ASM
 .section .rodata, "a"
-.global shell_elf, shell_end, calc_elf, calc_end
+.global shell_elf, shell_end, calc_elf, calc_end, greet_elf, greet_end
 shell_elf:
 .incbin "$out/shell-$opt.elf64"
 shell_end:
 calc_elf:
 .incbin "$out/calc-$opt.elf64"
 calc_end:
+greet_elf:
+.incbin "$out/greet-$opt.elf64"
+greet_end:
 .section .note.GNU-stack,"",@progbits
 ASM
     for unit in files volume; do

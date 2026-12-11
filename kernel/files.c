@@ -81,6 +81,59 @@ static int parents(const uint8_t *image, unsigned pid, const uint8_t *path, unsi
     return 0;
 }
 
+static int below(const uint8_t *name, unsigned n, const uint8_t *root, unsigned len) {
+    return n > len && name[len] == '/' && equal(name, root, len);
+}
+
+// Capture source and free slot indices before any changes. A child can
+// precede its parent in the slot array. A full store still allows moves.
+static int transfer(unsigned pid, unsigned op, unsigned source,
+                    const uint8_t *dest, unsigned len) {
+    const uint8_t *root = store + source;
+    unsigned old = root[PLEN];
+    if (root[KIND] == DIRECTORY && below(dest, len, root + PATH, old)) return -22;
+    int err = parents(store, pid, dest, len);
+    if (err) return err;
+    int existing = find(store, dest, len);
+    if (existing >= 0) return store[existing + OWNER] == pid ? -17 : -13;
+
+    // Every stored path has all its ancestors, so an absent destination
+    // also rules out collisions anywhere below it. Keep each suffix intact.
+    uint8_t sources[FILES_SLOTS], vacant[FILES_SLOTS];
+    unsigned count = 0, room = 0;
+    for (unsigned index = 0; index < FILES_SLOTS; ++index) {
+        const uint8_t *p = store + index * SLOT;
+        if (!p[OWNER]) {
+            vacant[room++] = (uint8_t)index;
+            continue;
+        }
+        if (p != root && !below(p + PATH, p[PLEN], root + PATH, old)) continue;
+        if (p[OWNER] != pid) return -13;
+        if (len + p[PLEN] - old > FILES_PATH) return -22;
+        sources[count++] = (uint8_t)index;
+    }
+    if (op == FILES_COPY && count > room) return -28;
+
+    // No failures or callbacks after preflight. Use a temporary path for
+    // in-place renames, including a shorter name with a stale byte tail.
+    uint8_t name[FILES_PATH];
+    copy(name, dest, len);
+    for (unsigned i = 0; i < count; ++i) {
+        uint8_t *src = store + sources[i] * SLOT;
+        unsigned suffix = src[PLEN] - old;
+        copy(name + len, src + PATH + old, suffix);
+        uint8_t *dst = src;
+        if (op == FILES_COPY) {
+            dst = store + vacant[i] * SLOT;
+            copy(dst, src, SLOT);
+        }
+        dst[PLEN] = (uint8_t)(len + suffix);
+        copy(dst + PATH, name, dst[PLEN]);
+        clear(dst + PATH + dst[PLEN], FILES_PATH - dst[PLEN]);
+    }
+    return 0;
+}
+
 static int list(unsigned pid, unsigned ordinal, uint8_t *out) {
     for (unsigned i = 0; i < FILES_SIZE; i += SLOT) {
         const uint8_t *p = store + i;
@@ -101,11 +154,15 @@ static int list(unsigned pid, unsigned ordinal, uint8_t *out) {
 int files_apply(unsigned pid, unsigned op, const uint8_t *path, unsigned plen,
                 const uint8_t *text, unsigned tlen, unsigned ordinal,
                 uint8_t out[FILES_TEXT]) {
-    if ((pid != 1 && pid != 2) || op < FILES_LIST || op > FILES_MKDIR) return -22;
+    int two_paths = op == FILES_MOVE || op == FILES_COPY;
+    if (pid != 1 && pid != 2) return -22;
+    if (!two_paths && (op < FILES_LIST || op > FILES_MKDIR)) return -22;
     if (op == FILES_LIST) return plen || tlen || !out ? -22 : list(pid, ordinal, out);
+    if (plen > FILES_PATH || tlen > (two_paths ? FILES_PATH : FILES_TEXT)) return -22;
     if (ordinal || !valid_path(path, plen) || (op == FILES_READ && !out)) return -22;
-    if (tlen && (op != FILES_WRITE || !text || tlen > FILES_TEXT ||
-                 !utf8(text, tlen, 0))) return -22;
+    if (two_paths) {
+        if (!valid_path(text, tlen)) return -22;
+    } else if (tlen && (op != FILES_WRITE || !text || !utf8(text, tlen, 0))) return -22;
     int err = parents(store, pid, path, plen);
     if (err) return err;
     int offset = find(store, path, plen);
@@ -124,13 +181,13 @@ int files_apply(unsigned pid, unsigned op, const uint8_t *path, unsigned plen,
         return -28;
     }
     if (offset < 0) return -2;
+    if (two_paths) return transfer(pid, op, (unsigned)offset, text, tlen);
     uint8_t *p = store + offset;
     if (op == FILES_DELETE) {
         if (p[KIND] == DIRECTORY) {
             for (unsigned i = 0; i < FILES_SIZE; i += SLOT) {
                 const uint8_t *child = store + i;
-                if (child[PLEN] > plen && child[PATH + plen] == '/' &&
-                    equal(path, child + PATH, plen)) return -39;
+                if (below(child + PATH, child[PLEN], path, plen)) return -39;
             }
         }
         clear(p, SLOT);

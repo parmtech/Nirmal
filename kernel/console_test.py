@@ -13,6 +13,7 @@ from terminal import qemu_command
 
 out = Path("kernel/build")
 prompt = "ਨਿਰਮਲ> "
+ask = "ਤੁਹਾਡਾ ਨਾਂ? "
 bye = "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ\n"
 ok = "ਠੀਕ\n"
 empty = "ਖਾਲੀ\n"
@@ -46,7 +47,7 @@ def boot(opt, label, disk, commands, changes, apps):
             if commands is None:
                 expected += b"NIRMAL_VOLUME_REJECTED\n"
             else:
-                expected += ("ਨਿਰਮਲ K5 | ਮਦਦ | help\n" + prompt).encode()
+                expected += ("ਨਿਰਮਲ K5.1 | ਮਦਦ | help\n" + prompt).encode()
                 for i, (line, reply) in enumerate(commands):
                     while len(data) < len(expected) and receive():
                         pass
@@ -61,7 +62,7 @@ def boot(opt, label, disk, commands, changes, apps):
                     proc.stdin.flush()
                     # The invalid NUL and overflow tests discard the rest of the line.
                     expected += wire.split(b"\0", 1)[0][:255] + b"\n" + reply.encode()
-                    if i+1 != len(commands):
+                    if i+1 != len(commands) and reply != ask:
                         expected += prompt.encode()
                 summary = (f"NIRMAL_SHELL_OK lines={len(commands)} changes={changes} "
                            f"apps={apps} frames_restored=1")
@@ -87,8 +88,9 @@ def boot(opt, label, disk, commands, changes, apps):
 
 
 def test(opt):
+    long_name = "ਕ" * 85  # 255 bytes, spans two PRINT calls
     boot(opt, "ram", None, [
-        ("ਜਾਣਕਾਰੀ", "Nirmal K5 | x86_64 | ring 3 | RAM | 16\n"),
+        ("ਜਾਣਕਾਰੀ", "Nirmal K5.1 | x86_64 | ring 3 | RAM | 16\n"),
         ("ਫਾਈਲਾਂ ਵਿਖਾਓ", empty),
         ('ਫਾਈਲ ਬਣਾਓ "ਮੇਰਾ ਕੰਮ"', ok),
         ('ਫ਼ਾਈਲ ਬਣਾਓ "ਮੇਰਾ ਕੰਮ"', "ਪਹਿਲਾਂ ਹੀ ਹੈ\n"),
@@ -99,14 +101,20 @@ def test(opt):
         ('ਪੜ੍ਹੋ "ਮੇਰਾ ਕੰਮ"', new + "\n"),
         ('ਪ੍ਰੋਗਰਾਮ ਚਲਾਓ "ਹਿਸਾਬ"', "5050\n"),
         ('run "calc"', "5050\n"),
+        ('ਚਲਾਓ "ਸਲਾਮ"', ask), ("ਟੋਂਗ", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ਟੋਂਗ!\n"),
+        ('run "greet"', ask), ("", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ਦੋਸਤ!\n"),
+        ('run "greet"', ask), (long_name, f"ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, {long_name}!\n"),
+        ('run "greet"', ask), (b"\xff", bad),
+        ('run "greet"', ask), ("x"*256, bad),
+        ('ਪੜ੍ਹੋ "ਮੇਰਾ ਕੰਮ"', new + "\n"),
         ('ਮਿਟਾਓ "ਮੇਰਾ ਕੰਮ"', ok),
         ("ls", empty), ("ਬੰਦ ਕਰੋ", bye)
-    ], 3, 2)
+    ], 3, 7)
     with tempfile.TemporaryDirectory() as tmp:
         disk = Path(tmp) / "test.img"
         initialize(disk)
         boot(opt, "save", disk, [
-            ("info", "Nirmal K5 | x86_64 | ring 3 | IDE | 16\n"),
+            ("info", "Nirmal K5.1 | x86_64 | ring 3 | IDE | 16\n"),
             ('ਫੋਲਡਰ ਬਣਾਓ "ਕੰਮ"', ok),
             (f'ਫ਼ਾਈਲ ਬਣਾਓ "{path}"', ok),
             (f'ਲਿਖੋ "{path}" "{old}"', ok),
@@ -143,14 +151,38 @@ def test(opt):
             *[(f'write "cycle" "{i}"', ok) for i in range(12)],
             ('cat "cycle"', "11\n"), ('rm "cycle"', ok), ("exit", bye)
         ], 14, 0)
+        boot(opt, "tree-save", disk, [
+            ('ਫੋਲਡਰ ਬਣਾਓ "ਕੰਮ"', ok),
+            ('ਫੋਲਡਰ ਬਣਾਓ "ਕੰਮ/a"', ok),
+            ('ਬਣਾਓ "x"', ok), (f'ਲਿਖੋ "x" "{old}"', ok),
+            ('ਨਾਂ ਬਦਲੋ "x" "ਨੋਟ"', ok),
+            ('ਲਿਜਾਓ "ਨੋਟ" "ਕੰਮ/a/ਨੋਟ"', ok),
+            ('ਕਾਪੀ ਕਰੋ "ਕੰਮ" "ਨਕਲ"', ok),
+            (f'ਲਿਖੋ "ਕੰਮ/a/ਨੋਟ" "{new}"', ok),
+            ('mv "ਕੰਮ" "ਨਕਲ"', "ਪਹਿਲਾਂ ਹੀ ਹੈ\n"),
+            ('cp "ਕੰਮ" "ਕੰਮ/b"', bad),
+            ('cat "ਨਕਲ/a/ਨੋਟ"', old + "\n"), ("exit", bye)
+        ], 8, 0)
+        boot(opt, "tree-reload", disk, [
+            ('ਪੜ੍ਹੋ "ਨਕਲ/a/ਨੋਟ"', old + "\n"),
+            ('ਪੜ੍ਹੋ "ਕੰਮ/a/ਨੋਟ"', new + "\n"),
+            ('cat "ਨੋਟ"', "ਨਹੀਂ ਮਿਲਿਆ\n"),
+            ('mv "ਕੰਮ" "d"', ok),
+            ('cp "d/a/ਨੋਟ" "file"', ok),
+            ('cat "file"', new + "\n"),
+            ('cat "ਕੰਮ/a/ਨੋਟ"', "ਨਹੀਂ ਮਿਲਿਆ\n"),
+            ('ਨਕਲ ਕਰੋ "ਨਕਲ" "d/a"', "ਪਹਿਲਾਂ ਹੀ ਹੈ\n"),
+            ('ਚਲਾਓ "ਸਲਾਮ"', ask), ("ਟੋਂਗ", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ਟੋਂਗ!\n"),
+            ("ਬੰਦ ਕਰੋ", bye)
+        ], 2, 1)
         unmarked = bytes(1024 * 1024)
         disk.write_bytes(unmarked)
         boot(opt, "refuse", disk, None, 0, 0)
         if disk.read_bytes() != unmarked:
             raise ValueError("unmarked image was modified")
     if os.getenv("GITHUB_ACTIONS"):
-        print(f"::notice title=shell-{opt}::6 boots passed, UTF-8 serial commands, "
-              "ring 3 calculator, disk reload, damaged bank recovery and unmarked disk refusal")
+        print(f"::notice title=shell-{opt}::8 boots passed, UTF-8 serial commands, "
+              "ring 3 calculator and text I/O, tree reload, damaged bank recovery and unmarked disk refusal")
 
 
 if __name__ == "__main__":

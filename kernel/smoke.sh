@@ -84,7 +84,7 @@ for opt in O0 O2; do
     build_image boot "$opt"
     build_image trap "$opt"
 done
-(cd "$out" && sha256sum {boot,trap,memory,badmap,rr,weighted,smp,migrate0,migrate1,process1,process2,console-ram,console-disk}-{O0,O2}.{elf,elf64} {user,shell,calc}-{O0,O2}.elf64 > SHA256SUMS)
+(cd "$out" && sha256sum {boot,trap,memory,badmap,rr,weighted,smp,migrate0,migrate1,process1,process2,console-ram,console-disk}-{O0,O2}.{elf,elf64} {user,shell,calc,greet}-{O0,O2}.elf64 > SHA256SUMS)
 cat "$out/SHA256SUMS"
 if [[ ${1:-} == --build-only ]]; then
     echo "QEMU boots skipped by --build-only" | tee -a "$out/status.log"
@@ -110,4 +110,4 @@ for opt in O0 O2; do
     echo "trap-$opt PASS checked-overflow #UD with empty serial output" | tee -a "$out/status.log"
 done
 (cd "$out" && sha256sum -c SHA256SUMS)
-echo "44 boots passed (twelve console and storage boots, four user-mode boots, eight task migration boots, two SMP job boots, four scheduler runs, six memory configurations, two invalid maps, four serial markers, two overflow traps)" | tee -a "$out/status.log"
+echo "48 boots passed (sixteen console and storage boots, four user-mode boots, eight task migration boots, two SMP job boots, four scheduler runs, six memory configurations, two invalid maps, four serial markers, two overflow traps)" | tee -a "$out/status.log"

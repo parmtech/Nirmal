@@ -54,26 +54,32 @@ static int execute(unsigned char *s) {
     }
     int op=nirmal_export_op(0);
     if (op<0) return -22;
-    if (op==0 || (op>=2 && op<=6)) {
+    int two_paths=op==10 || op==11;
+    if (op==0 || (op>=2 && op<=6) || two_paths) {
         if (!separated) return -22;
         s=quoted(s,req.path,&req.plen,sizeof req.path);
         if (!s || !req.plen) return -22;
-        if (op==3) {
+        if (op==3 || two_paths) {
             if (*s!=' ') return -22;
-            s=quoted(spaces(s),req.text,&req.tlen,sizeof req.text);
-            if (!s) return -22;
+            unsigned limit=two_paths ? sizeof req.path : sizeof req.text;
+            s=quoted(spaces(s),req.text,&req.tlen,limit);
+            if (!s || (two_paths && !req.tlen)) return -22;
         }
     }
     if (*spaces(s)) return -22;
     if (op==7) {
         print("ਫਾਈਲਾਂ ਵਿਖਾਓ | ਫੋਲਡਰ ਬਣਾਓ | ਫਾਈਲ ਬਣਾਓ | ਲਿਖੋ\n");
         print("ਪੜ੍ਹੋ | ਮਿਟਾਓ | ਚਲਾਓ | ਜਾਣਕਾਰੀ | ਬੰਦ ਕਰੋ\n");
-        print("new \"a\"   write \"a\" \"text\"   cat \"a\"   ls   mkdir \"d\"   rm \"a\"   run \"calc\"   info   exit\n");
+        print("ਨਾਂ ਬਦਲੋ | ਲਿਜਾਓ | ਕਾਪੀ ਕਰੋ | ਚਲਾਓ \"ਸਲਾਮ\"\n");
+        print("new \"a\"   write \"a\" \"text\"   cat \"a\"   ls   mkdir \"d\"   rm \"a\"\n");
+        print("mv \"a\" \"b\"   cp \"b\" \"d/b\"   run \"calc\"   run \"greet\"   info   exit\n");
         return 0;
     }
     if (op==8) return 1;
     if (op==9) return service(INFO,0,0);
     if (op==0) {
+        if (equal(req.path,req.plen,"ਸਲਾਮ") || equal(req.path,req.plen,"greet"))
+            return service(GREET,0,0)==0 ? 0 : -22;
         if (!equal(req.path,req.plen,"ਹਿਸਾਬ") && !equal(req.path,req.plen,"calc")) return -2;
         long result=service(CALCULATE,0,0);
         if (result<0) return (int)result;
@@ -103,7 +109,7 @@ static int execute(unsigned char *s) {
 
 void shell_main(void) {
     unsigned char input[256];
-    print("ਨਿਰਮਲ K5 | ਮਦਦ | help\n");
+    print("ਨਿਰਮਲ K5.1 | ਮਦਦ | help\n");
     for (;;) {
         print("ਨਿਰਮਲ> ");
         long n=service(LINE,input,sizeof input-1);

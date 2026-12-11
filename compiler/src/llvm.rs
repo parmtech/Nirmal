@@ -1,18 +1,61 @@
 // SPDX-License-Identifier: Apache-2.0
-//! LLVM lowering for the checked scalar subset. Symbol names are derived
+//! LLVM lowering for the checked Nirmal subset. Symbol names are derived
 //! from source order, so source identifiers never become LLVM syntax.
-use crate::check::{check_module, entry_index};
+use crate::check::{builtin, check_module, entry_index, Builtin};
 use crate::parser::{Expr, Function, Stmt, Storage, Ty};
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write};
 
 const PRELUDE: &str = r#"target triple = "x86_64-unknown-linux-gnu"
 
+%text = type { ptr, i32 }
+
 declare void @llvm.trap()
 declare { i32, i1 } @llvm.sadd.with.overflow.i32(i32, i32)
 declare { i32, i1 } @llvm.ssub.with.overflow.i32(i32, i32)
 declare { i32, i1 } @llvm.smul.with.overflow.i32(i32, i32)
 "#;
+
+// Compare bytes, not pointer identity. A zero-length view may have a
+// null address. Never form an element pointer for an empty view.
+const TEXT_EQ: &str = r#"
+define internal i1 @text_equal(%text %a, %text %b) noredzone nounwind {
+entry:
+  %an = extractvalue %text %a, 1
+  %bn = extractvalue %text %b, 1
+  %same = icmp eq i32 %an, %bn
+  br i1 %same, label %prepare, label %different
+prepare:
+  %ap = extractvalue %text %a, 0
+  %bp = extractvalue %text %b, 0
+  %len = zext i32 %an to i64
+  br label %test
+test:
+  %i = phi i64 [ 0, %prepare ], [ %next, %compare ]
+  %end = icmp eq i64 %i, %len
+  br i1 %end, label %equal, label %compare
+compare:
+  %ax = getelementptr inbounds i8, ptr %ap, i64 %i
+  %bx = getelementptr inbounds i8, ptr %bp, i64 %i
+  %av = load i8, ptr %ax, align 1
+  %bv = load i8, ptr %bx, align 1
+  %match = icmp eq i8 %av, %bv
+  %next = add nuw i64 %i, 1
+  br i1 %match, label %test, label %different
+equal:
+  ret i1 true
+different:
+  ret i1 false
+}
+"#;
+
+#[derive(Default)]
+struct TextSupport<'a> {
+    literals: HashMap<&'a str, usize>,
+    compare: bool,
+    write: bool,
+    read: bool,
+}
 
 /// Emit a freestanding module with an optional exported i32 entry point.
 pub fn emit(functions: &[Function], entry: Option<&str>) -> Result<String, String> {
@@ -81,7 +124,7 @@ pub fn emit_module(
         )
         .unwrap();
     }
-    let mut texts = HashMap::new();
+    let mut texts = TextSupport::default();
     for (id, f) in functions.iter().enumerate() {
         Lowering::new(&signatures, &arrays, &mut texts).function(
             id,
@@ -90,9 +133,19 @@ pub fn emit_module(
             !callbacks.is_empty() || entry.is_some(),
         );
     }
+    // Freestanding images opt in to each I/O hook simply by using it.
+    if texts.write {
+        ir.push_str("declare i32 @nirmal_write(ptr, i32)\n");
+    }
+    if texts.read {
+        ir.push_str("declare ptr @nirmal_read(ptr)\n");
+    }
+    if texts.compare {
+        ir.push_str(TEXT_EQ);
+    }
     // Keep first-use order deterministic, even for repeated text across
     // functions. Hex encoding keeps literal content out of LLVM syntax.
-    let mut literals: Vec<_> = texts.into_iter().collect();
+    let mut literals: Vec<_> = texts.literals.into_iter().collect();
     literals.sort_unstable_by_key(|(_, id)| *id);
     for (text, id) in literals {
         write!(
@@ -134,6 +187,7 @@ fn ty(t: Ty) -> &'static str {
         Ty::I32 => "i32",
         Ty::Bool => "i1",
         Ty::Unit => "void",
+        Ty::Text => "%text",
     }
 }
 
@@ -152,7 +206,7 @@ type LoopTargets = Option<(usize, usize)>; // condition, exit
 struct Lowering<'a, 'pool> {
     signatures: &'a Signatures<'a>,
     arrays: &'a Arrays<'a>,
-    texts: &'pool mut HashMap<&'a str, usize>,
+    texts: &'pool mut TextSupport<'a>,
     locals: HashMap<&'a str, (Ty, usize)>,
     allocas: String,
     body: String,
@@ -165,7 +219,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     fn new(
         signatures: &'a Signatures<'a>,
         arrays: &'a Arrays<'a>,
-        texts: &'pool mut HashMap<&'a str, usize>,
+        texts: &'pool mut TextSupport<'a>,
     ) -> Self {
         Self {
             signatures,
@@ -336,23 +390,29 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         ))
     }
 
-    fn text_byte(&mut self, text: &'a str, index: &'a Expr) -> Value {
-        // Evaluate exactly once even for an empty literal. Sign extension
-        // makes negative indices fail the same unsigned check as oversized ones.
-        let index = self.expr(index);
-        let len = text.len();
-        if len == 0 {
-            return Value(Ty::I32, "-1".into());
+    fn literal(&mut self, text: &'a str) -> Value {
+        if text.is_empty() {
+            return Value(Ty::Text, "zeroinitializer".into());
         }
-        let next = self.texts.len();
-        let id = *self.texts.entry(text).or_insert(next);
+        let next = self.texts.literals.len();
+        let id = *self.texts.literals.entry(text).or_insert(next);
+        Value(
+            Ty::Text,
+            format!("{{ ptr @text_{id}, i32 {} }}", text.len()),
+        )
+    }
+
+    fn text_byte(&mut self, text: &Value, index: &Value) -> Value {
+        let count = self.temp(format!("extractvalue {text}, 1"));
+        let len = self.temp(format!("zext i32 {count} to i64"));
         let offset = self.temp(format!("sext {index} to i64"));
         let valid = self.temp(format!("icmp ult i64 {offset}, {len}"));
         let (start, read, end) = (self.current, self.id(), self.id());
         self.line(format!("br i1 {valid}, label %bb{read}, label %bb{end}"));
         self.label(read);
+        let base = self.temp(format!("extractvalue {text}, 0"));
         let address = self.temp(format!(
-            "getelementptr inbounds [{len} x i8], ptr @text_{id}, i32 0, i64 {offset}"
+            "getelementptr inbounds i8, ptr {base}, i64 {offset}"
         ));
         let byte = self.temp(format!("load i8, ptr {address}, align 1"));
         let value = self.temp(format!("zext i8 {byte} to i32"));
@@ -366,11 +426,41 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         )
     }
 
+    fn text_call(&mut self, op: Builtin, args: &[Value]) -> Value {
+        match op {
+            Builtin::Byte => self.text_byte(&args[0], &args[1]),
+            Builtin::Length => Value(Ty::I32, self.temp(format!("extractvalue {}, 1", args[0]))),
+            Builtin::Write => {
+                self.texts.write = true;
+                let base = self.temp(format!("extractvalue {}, 0", args[0]));
+                let size = self.temp(format!("extractvalue {}, 1", args[0]));
+                Value(
+                    Ty::I32,
+                    self.temp(format!("call i32 @nirmal_write(ptr {base}, i32 {size})")),
+                )
+            }
+            Builtin::Read => {
+                self.texts.read = true;
+                // Reserve the out parameter once, including for calls in loops.
+                // Each hook result points at immutable, program-lifetime bytes.
+                let slot = self.id();
+                writeln!(self.allocas, "  %slot{slot} = alloca i32").unwrap();
+                let base = self.temp(format!("call ptr @nirmal_read(ptr %slot{slot})"));
+                let len = self.temp(format!("load i32, ptr %slot{slot}"));
+                let view = self.temp(format!("insertvalue %text zeroinitializer, ptr {base}, 0"));
+                Value(
+                    Ty::Text,
+                    self.temp(format!("insertvalue %text {view}, i32 {len}, 1")),
+                )
+            }
+        }
+    }
+
     fn expr(&mut self, expr: &'a Expr) -> Value {
         match expr {
             Expr::Bool(b) => Value(Ty::Bool, b.to_string()),
             Expr::Int(n) => Value(Ty::I32, n.to_string()),
-            Expr::TextByte(text, index) => self.text_byte(text, index),
+            Expr::Text(text) => self.literal(text),
             Expr::Index(name, index) => {
                 let address = self.address(name, index);
                 Value(
@@ -383,8 +473,14 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 Value(kind, self.temp(format!("load {}, ptr %slot{id}", ty(kind))))
             }
             Expr::Call(name, args) => {
+                let values: Vec<_> = args.iter().map(|arg| self.expr(arg)).collect();
+                let types: Vec<_> = values.iter().map(|v| v.0).collect();
+                if let Some(op) = builtin(name, &types, self.signatures.contains_key(name.as_str()))
+                {
+                    return self.text_call(op, &values);
+                }
                 let (index, result) = self.signatures[name.as_str()];
-                let params: Vec<_> = args.iter().map(|arg| self.expr(arg).to_string()).collect();
+                let params: Vec<_> = values.iter().map(ToString::to_string).collect();
                 let call = format!(
                     "call {} @nirmal_fn_{index}({})",
                     ty(result),
@@ -415,6 +511,18 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     return self.logical(op == "&&", lhs, right);
                 }
                 let rhs = self.expr(right);
+                if lhs.0 == Ty::Text {
+                    self.texts.compare = true;
+                    let equal = self.temp(format!("call i1 @text_equal({lhs}, {rhs})"));
+                    return Value(
+                        Ty::Bool,
+                        if op == "==" {
+                            equal
+                        } else {
+                            self.temp(format!("xor i1 {equal}, true"))
+                        },
+                    );
+                }
                 match op.as_str() {
                     "+" => self.checked("sadd", lhs, rhs),
                     "-" => self.checked("ssub", lhs, rhs),

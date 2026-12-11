@@ -8,7 +8,7 @@
 #include "volume.h"
 #endif
 
-extern const uint8_t shell_elf[],shell_end[],calc_elf[],calc_end[];
+extern const uint8_t shell_elf[],shell_end[],calc_elf[],calc_end[],greet_elf[],greet_end[];
 static struct process shell,child;
 static unsigned lines,changes,launches;
 static int last_cr;
@@ -20,8 +20,8 @@ static void emit(uint8_t byte) {
 
 // Drain a malformed or oversized line to its delimiter. In particular,
 // an embedded NUL cannot turn an invalid command into a shorter valid one.
-static int get_line(uint64_t address,uint64_t length) {
-    if (length!=255 || !guest_buffer(&shell,address,length,1)) return -14;
+static int get_line(const struct process *caller,uint64_t address,uint64_t length) {
+    if (length!=255 || !guest_buffer(caller,address,length,1)) return -14;
     uint8_t bytes[255];
     unsigned n=0;
     int bad=0;
@@ -37,7 +37,7 @@ static int get_line(uint64_t address,uint64_t length) {
         if (c==8 || c==127) {
             if (n) {
                 do { --n; } while (n && (bytes[n]&0xc0)==0x80);
-                say("\r\033[Kਨਿਰਮਲ> ");
+                say(caller==&shell ? "\r\033[Kਨਿਰਮਲ> " : "\r\033[K");
                 for (unsigned i=0;i<n;++i) emit(bytes[i]);
             }
         } else if (c<32 || n==sizeof bytes) {
@@ -83,16 +83,27 @@ static int file_request(uint64_t address,uint64_t length) {
     return rc;
 }
 
-// This syscall launches exactly one known ELF, with fresh pages on every
-// call. The child's sole service is exit. Resume the original shell frame.
-static int calculate(void) {
+// Only the two linked programs may run. Keep the shell suspended until
+// the child has exited, including while a greeting waits for user input.
+static int launch(int greeting) {
     guest_leave();
     int before=nirmal_export_count(0);
-    guest_prepare(&child,2,calc_elf,calc_end);
+    if (greeting) guest_prepare(&child,2,greet_elf,greet_end);
+    else guest_prepare(&child,2,calc_elf,calc_end);
     CHECK(nirmal_export_count(0)==before-4);
     guest_activate(&child);
-    guest_trap(&child);
-    CHECK(child.regs.vector==128 && !child.regs.error && child.regs.rax==QUIT);
+    for (;;) {
+        guest_trap(&child);
+        struct user_frame *f=&child.regs;
+        CHECK(f->vector==128 && !f->error);
+        if (f->rax==QUIT) break;
+        // The calculator has only exit. Neither child has file access
+        // or the ability to start another process.
+        int rc=-38;
+        if (greeting && f->rax==PRINT) rc=guest_print(&child,f->rdi,f->rsi);
+        if (greeting && f->rax==LINE) rc=get_line(&child,f->rdi,f->rsi);
+        f->rax=(uint64_t)(int64_t)rc;
+    }
     CHECK(child.regs.rdi<=INT32_MAX);
     int result=(int)child.regs.rdi;
     child.exited=1;
@@ -108,14 +119,15 @@ static void dispatch(struct user_frame *f) {
     int result=-38;
     switch (f->rax) {
     case PRINT: result=guest_print(&shell,f->rdi,f->rsi); break;
-    case LINE: result=get_line(f->rdi,f->rsi); break;
+    case LINE: result=get_line(&shell,f->rdi,f->rsi); break;
     case FILE_OP: result=file_request(f->rdi,f->rsi); break;
-    case CALCULATE: result=calculate(); break;
+    case CALCULATE: result=launch(0); break;
+    case GREET: result=launch(1); break;
     case INFO:
 #ifdef DISK
-        say("Nirmal K5 | x86_64 | ring 3 | IDE | 16\n");
+        say("Nirmal K5.1 | x86_64 | ring 3 | IDE | 16\n");
 #else
-        say("Nirmal K5 | x86_64 | ring 3 | RAM | 16\n");
+        say("Nirmal K5.1 | x86_64 | ring 3 | RAM | 16\n");
 #endif
         result=0;
         break;

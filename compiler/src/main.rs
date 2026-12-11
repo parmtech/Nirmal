@@ -175,7 +175,31 @@ fn publish(
     result
 }
 
-fn native(ir: &str, opts: &Options, out: &Path) -> Result<(), String> {
+fn needs_host_io(action: Action, ir: &str) -> bool {
+    action == Action::Build
+        && ir.lines().any(|line| {
+            line.starts_with("declare i32 @nirmal_write(")
+                || line.starts_with("declare ptr @nirmal_read(")
+        })
+}
+
+// Keep the installed compiler self-contained. Only a hosted program using
+// the I/O ABI needs this second Clang input. Stage beside the temporary
+// output and unlink on both compilation success and failure.
+fn with_host_io(out: &Path, build: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), String> {
+    let source =
+        include_str!("host_io.c").replacen("#include \"utf8.h\"", include_str!("utf8.h"), 1);
+    let path = out.with_file_name("host_io.c");
+    let mut file = fs::File::create_new(&path).map_err(|e| format!("{path:?}: {e}"))?;
+    let saved = file
+        .write_all(source.as_bytes())
+        .map_err(|e| format!("{path:?}: {e}"));
+    drop(file);
+    let result = saved.and_then(|()| build(&path));
+    result.and(fs::remove_file(&path).map_err(|e| format!("{path:?}: {e}")))
+}
+
+fn native(ir: &str, opts: &Options, out: &Path, runtime: Option<&Path>) -> Result<(), String> {
     let clang = env::var_os("NIRMAL_CLANG").unwrap_or_else(|| "clang".into());
     let mut cmd = Command::new(&clang);
     cmd.args([
@@ -187,6 +211,9 @@ fn native(ir: &str, opts: &Options, out: &Path) -> Result<(), String> {
     ]);
     if opts.action == Action::Object {
         cmd.arg("-c");
+    }
+    if let Some(path) = runtime {
+        cmd.args(["-x", "c"]).arg(path);
     }
     let mut child = cmd
         .arg("-o")
@@ -245,8 +272,10 @@ fn compile(opts: &Options) -> Result<(), String> {
         publish(&opts.input, out, |tmp| {
             if opts.action == Action::Ir {
                 fs::write(tmp, &ir).map_err(|e| e.to_string())
+            } else if needs_host_io(opts.action, &ir) {
+                with_host_io(tmp, |runtime| native(&ir, opts, tmp, Some(runtime)))
             } else {
-                native(&ir, opts, tmp)
+                native(&ir, opts, tmp, None)
             }
         })
     } else {
@@ -279,6 +308,41 @@ mod tests {
         fs::write(&input, "source").unwrap();
         test(&root, &input);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn only_io_builds_link_the_host_runtime() {
+        for ir in [
+            "declare ptr @nirmal_read(ptr)\n",
+            "\ndeclare i32 @nirmal_write(ptr, i32)\n",
+        ] {
+            assert!(needs_host_io(Action::Build, ir));
+            for action in [Action::Object, Action::Ir, Action::Check] {
+                assert!(!needs_host_io(action, ir));
+            }
+        }
+        assert!(!needs_host_io(Action::Build, "declare void @llvm.trap()\n"));
+    }
+
+    #[test]
+    fn staged_runtime_is_self_contained_and_cleaned_after_build() {
+        with_source(|root, _| {
+            let output = root.join("output");
+            for build in [Ok(()), Err("link failed".to_owned())] {
+                let actual = with_host_io(&output, |path| {
+                    let source = fs::read_to_string(path).unwrap();
+                    assert!(!source.contains("#include \"utf8.h\""));
+                    assert!(source.contains("static inline int nirmal_utf8("));
+                    build.clone()
+                });
+                assert_eq!(actual, build);
+                assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+            }
+            let occupied = root.join("host_io.c");
+            fs::write(&occupied, "other").unwrap();
+            assert!(with_host_io(&output, |_| panic!("collision")).is_err());
+            assert_eq!(fs::read_to_string(occupied).unwrap(), "other");
+        });
     }
 
     #[test]

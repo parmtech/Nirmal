@@ -151,6 +151,105 @@ static void snapshots(void) {
     assert(files_load(empty));
 }
 
+static void remount(void) {
+    uint8_t image[FILES_SIZE];
+    files_save(image);
+    assert(files_load(empty) && files_load(image));
+    unchanged(image);
+}
+
+static void tree_operations(void) {
+    // Recycle an earlier slot for a child and retain a sibling whose name
+    // shares a byte prefix but no path component with the source directory.
+    assert(files_load(empty));
+    assert(!call(1, FILES_CREATE, "tmp", ""));
+    assert(!call(1, FILES_MKDIR, "ਕੰਮ", ""));
+    assert(!call(1, FILES_CREATE, "ਕੰਮ੨", ""));
+    assert(!call(1, FILES_MKDIR, "ਕੰਮ/a", ""));
+    assert(!call(1, FILES_DELETE, "tmp", ""));
+    assert(!call(1, FILES_CREATE, "ਕੰਮ/a/ਮੇਰੀ ਨੋਟ", ""));
+    assert(!call(1, FILES_WRITE, "ਕੰਮ/a/ਮੇਰੀ ਨੋਟ", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ"));
+    assert(!call(1, FILES_MKDIR, "box", ""));
+    assert(!call(2, FILES_MKDIR, "other", ""));
+    uint8_t before[FILES_SIZE];
+    files_save(before);
+    const uint8_t name[] = "box";
+    for (unsigned op = FILES_MOVE; op <= FILES_COPY; ++op) {
+        assert(call(1, op, "ਕੰਮ", "ਕੰਮ") == -17);
+        assert(call(1, op, "ਕੰਮ", "ਕੰਮ/a/child") == -22);
+        assert(call(1, op, "ਕੰਮ", "ਕੰਮ੨") == -17);
+        assert(call(1, op, "ਕੰਮ", "ਕੰਮ੨/file") == -20);
+        assert(call(1, op, "ਕੰਮ", "missing/file") == -2);
+        assert(call(1, op, "missing", "new") == -2);
+        assert(call(1, op, "ਕੰਮ", "other") == -13);
+        assert(call(1, op, "ਕੰਮ", "other/x") == -13);
+        assert(call(2, op, "ਕੰਮ/a/ਮੇਰੀ ਨੋਟ", "other/x") == -13);
+        assert(call(2, op, "ਕੰਮ", "other/x") == -13);
+        assert(call(1, op, "ਕੰਮ", "box/..") == -22);
+        assert(call(1, op, "ਕੰਮ", "box/\xc0\xaf") == -22);
+        assert(call(1, op, "ਕੰਮ", "") == -22);
+        assert(files_apply(1, op, name, 3, NULL, 1, 0, output) == -22);
+        assert(files_apply(1, op, name, 3, name, 1, 1, output) == -22);
+        assert(files_apply(1, op, name, UINT_MAX, name, 1, 0, output) == -22);
+        assert(files_apply(1, op, name, 3, name, UINT_MAX, 0, output) == -22);
+        assert(files_apply(1, op, name, 3, name, 65, 0, output) == -22);
+        unchanged(before);
+    }
+    assert(!call(1, FILES_COPY, "ਕੰਮ", "box/backup"));
+    assert(!call(1, FILES_MOVE, "ਕੰਮ", "x"));
+    remount();
+    expect(entry(1, 0), "x/a/ਮੇਰੀ ਨੋਟ\n");
+    expect(entry(1, 1), "x/\n");
+    expect(entry(1, 2), "ਕੰਮ੨\n");
+    assert(call(1, FILES_READ, "ਕੰਮ/a/ਮੇਰੀ ਨੋਟ", "") == -2);
+    expect(call(1, FILES_READ, "x/a/ਮੇਰੀ ਨੋਟ", ""), "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ");
+    assert(!call(1, FILES_WRITE, "x/a/ਮੇਰੀ ਨੋਟ", "changed"));
+    expect(call(1, FILES_READ, "box/backup/a/ਮੇਰੀ ਨੋਟ", ""), "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ");
+    assert(!call(1, FILES_MOVE, "box/backup/a", "x/b"));
+    assert(!call(1, FILES_MOVE, "x/b/ਮੇਰੀ ਨੋਟ", "x/b/f"));
+    assert(!call(1, FILES_COPY, "x/b/f", "root"));
+    assert(!call(1, FILES_DELETE, "x/b/f", ""));
+    assert(!call(1, FILES_DELETE, "box/backup", ""));
+    remount();
+    expect(call(1, FILES_READ, "root", ""), "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ");
+    assert(call(2, FILES_READ, "root", "") == -13);
+}
+
+static void transfer_limits(void) {
+    assert(files_load(empty));
+    assert(!call(1, FILES_MKDIR, "a", ""));
+    assert(!call(1, FILES_CREATE, "a/f", ""));
+    char name[FILES_PATH + 1];
+    memset(name, 'z', FILES_PATH);
+    name[FILES_PATH] = 0;
+    uint8_t before[FILES_SIZE];
+    files_save(before);
+    // The new root itself fits. Its last child would overflow the field.
+    assert(call(1, FILES_MOVE, "a", name) == -22);
+    assert(call(1, FILES_COPY, "a", name) == -22);
+    unchanged(before);
+    name[FILES_PATH - 2] = 0;
+    assert(!call(1, FILES_MOVE, "a", name));
+    remount();
+    assert(!call(1, FILES_COPY, name, "b"));
+    assert(!call(1, FILES_READ, "b/f", ""));
+    for (unsigned i = 0; i < FILES_SLOTS - 5; ++i) {
+        uint8_t c = (uint8_t)('A' + i);
+        assert(!files_apply(2, FILES_CREATE, &c, 1, NULL, 0, 0, NULL));
+    }
+    files_save(before);
+    assert(call(1, FILES_COPY, "b", "c") == -28); // One slot short.
+    unchanged(before);
+    assert(!call(1, FILES_COPY, "b/f", "last"));
+    assert(!call(1, FILES_MOVE, name, "c")); // Full, in-place rename.
+    remount();
+    files_save(before);
+    assert(call(1, FILES_COPY, "last", "extra") == -28);
+    unchanged(before);
+    assert(!call(1, FILES_READ, "c/f", ""));
+    assert(files_load(empty));
+}
+
 static uint32_t state = 0x8c6a471bu;
 static unsigned random_word(void) {
     state ^= state << 13;
@@ -160,15 +259,25 @@ static unsigned random_word(void) {
 }
 
 // Reference model indexed by name, independent of filesystem slot order.
-static void model(void) {
+static void model(int transfers) {
+    assert(files_load(empty));
     unsigned owner[NAMES] = {0}, length[NAMES] = {0}, count = 0, full = 0;
+    unsigned moved = 0, copied = 0;
     uint8_t bytes[NAMES][FILES_TEXT], before[FILES_SIZE], text[FILES_TEXT];
     for (unsigned k = 0; k < STEPS; ++k) {
         unsigned key = random_word() % NAMES, pid = 1 + random_word() % 2;
         unsigned op = FILES_CREATE + random_word() % 4;
+        if (transfers && random_word() % 3 == 0)
+            op = random_word() % 2 ? FILES_MOVE : FILES_COPY;
         uint8_t name = (uint8_t)('A' + key);
         unsigned n = op == FILES_WRITE ? random_word() % 129 : 0;
         for (unsigned j = 0; j < n; ++j) text[j] = (uint8_t)('a' + random_word() % 26);
+        unsigned dest = 0;
+        if (op == FILES_MOVE || op == FILES_COPY) {
+            dest = random_word() % NAMES;
+            text[0] = (uint8_t)('A' + dest);
+            n = 1;
+        }
         int want = 0;
         if (owner[key] && owner[key] != pid) want = -13;
         else if (op == FILES_CREATE) {
@@ -186,7 +295,22 @@ static void model(void) {
             length[key] = n;
             memcpy(bytes[key], text, n);
         } else if (op == FILES_READ) want = (int)length[key];
-        else {
+        else if (op == FILES_MOVE || op == FILES_COPY) {
+            if (owner[dest]) want = owner[dest] == pid ? -17 : -13;
+            else if (op == FILES_COPY && count == FILES_SLOTS) want = -28;
+            else {
+                owner[dest] = pid;
+                length[dest] = length[key];
+                memcpy(bytes[dest], bytes[key], length[key]);
+                if (op == FILES_MOVE) {
+                    owner[key] = 0;
+                    ++moved;
+                } else {
+                    ++count;
+                    ++copied;
+                }
+            }
+        } else {
             --count;
             owner[key] = 0;
         }
@@ -215,13 +339,17 @@ static void model(void) {
         assert(!memcmp(seen, owner, sizeof seen));
     }
     assert(full);
+    if (transfers) assert(moved && copied);
 }
 
 int main(void) {
     folders();
     limits();
     snapshots();
-    model();
-    printf("files PASS (UTF-8, permissions, hierarchy, snapshots, %d model steps)\n", STEPS);
+    tree_operations();
+    transfer_limits();
+    model(0);
+    model(1);
+    printf("files PASS (UTF-8, permissions, tree moves and copies, snapshots, %d model steps)\n", 2*STEPS);
     return 0;
 }

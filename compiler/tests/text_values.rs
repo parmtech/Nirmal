@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Native text values, hosted line I/O and freestanding linkage.
+#![cfg(all(target_os = "linux", target_arch = "x86_64"))]
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::{self, Command};
+
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(label: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("nirmal text {label}-{}", process::id()));
+        fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn success(cmd: &mut Command) -> String {
+    let result = cmd.output().unwrap_or_else(|e| panic!("{cmd:?}: {e}"));
+    assert!(result.status.success(), "{cmd:?}: {result:?}");
+    String::from_utf8(result.stdout).unwrap()
+}
+
+// Read twice through the same call site. Both values must survive the
+// return from line(), including the old value after rebinding current.
+const HOSTED: &str = r#"
+ਕੰਮ copy(x: ਲਿਖਤ) -> ਲਿਖਤ { ਵਾਪਸ x; }
+ਕੰਮ line() -> ਲਿਖਤ { ਵਾਪਸ copy(ਪੜ੍ਹੋ()); }
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ current: ਲਿਖਤ = line();
+    ਰੱਖ old = current;
+    current = line();
+    ਰੱਖ n = ਲੰਬਾਈ(current);
+    ਜੇ (current == "") != (n == 0) { ਵਾਪਸ 1; }
+    ਜੇ ਬਾਈਟ(current, -1) != -1 || ਬਾਈਟ(current, n) != -1 { ਵਾਪਸ 2; }
+    ਜੇ current == "ਅ" {
+        ਜੇ n != ੩ || ਬਾਈਟ(current, 0) != 0xe0 || ਬਾਈਟ(current, 2) != 0x85 { ਵਾਪਸ 3; }
+    }
+    ਜੇ ਲਿਖੋ(old) != ਲੰਬਾਈ(old) { ਵਾਪਸ 4; }
+    ਜੇ old == current {
+        ਜੇ old != current || ਲਿਖੋ("=") != 1 { ਵਾਪਸ 5; }
+    } ਨਹੀਂਤਾਂ {
+        ਜੇ !(old != current) || ਲਿਖੋ("!") != 1 { ਵਾਪਸ 6; }
+    }
+    ਜੇ ਲਿਖੋ(copy(current)) != n { ਵਾਪਸ 7; }
+    ਵਾਪਸ 0;
+}
+"#;
+
+#[test]
+fn hosted_text_and_input_boundaries() {
+    let dir = TempDir::new("hosted");
+    let source = dir.0.join("lines.nirmal");
+    let program = dir.0.join("lines");
+    let stdin = dir.0.join("input");
+    fs::write(&source, HOSTED).unwrap();
+    for opt in ["-O0", "-O2"] {
+        success(
+            Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("build")
+                .arg(&source)
+                .args([opt, "-o"])
+                .arg(&program),
+        );
+        let run = |input: &[u8]| {
+            // A file also handles arbitrary bytes, EOF and full-length lines
+            // without depending on pipe capacity.
+            fs::write(&stdin, input).unwrap();
+            Command::new(&program)
+                .stdin(fs::File::open(&stdin).unwrap())
+                .output()
+                .unwrap()
+        };
+        let accept = |input: &str, expected: &str| {
+            let out = run(input.as_bytes());
+            assert!(
+                out.status.success() && out.stderr.is_empty(),
+                "{opt}: {out:?}"
+            );
+            assert_eq!(out.stdout, expected.as_bytes(), "{opt}");
+        };
+        accept("ਅ\r\nਅ\n", "ਅ=ਅ");
+        accept("ਅ\nਇ", "ਅ!ਇ");
+        accept("ਖ਼\nਖ਼\n", "ਖ਼!ਖ਼");
+        accept("a\0b\na\0c\n", "a\0b!a\0c");
+        accept("\n\n", "=");
+        accept("prefix\nprefix!\n", "prefix!prefix!");
+        let max = "😀".repeat(1024);
+        accept(&format!("{max}\r\n{max}\n"), &format!("{max}={max}"));
+
+        let reject = |input: &[u8], reason: &str| {
+            let out = run(input);
+            assert_eq!(out.status.code(), Some(65), "{opt}: {out:?}");
+            assert!(out.stdout.is_empty(), "{opt}: {out:?}");
+            let message = String::from_utf8(out.stderr).unwrap();
+            assert!(message.contains(reason), "{opt}: {message:?}");
+        };
+        reject(b"", "end of input");
+        reject(b"one\n", "end of input");
+        reject(b"one\n\xc0\x80\n", "invalid UTF-8");
+        reject(b"\xed\xa0\x80\n", "invalid UTF-8");
+        reject(b"one\n\xf4\x90\x80\x80\n", "invalid UTF-8");
+        reject(b"one\n\xe0\xa8", "invalid UTF-8");
+        reject(format!("one\n{max}x\n").as_bytes(), "4096");
+    }
+}
+
+#[test]
+fn freestanding_text_equality_needs_no_io_or_libc() {
+    let dir = TempDir::new("object");
+    let source = dir.0.join("pure.nirmal");
+    let object = dir.0.join("pure.o");
+    fs::write(
+        &source,
+        r#"
+ਕੰਮ ਪੜ੍ਹੋ(n: ਪੂਰਨ32) -> ਲਿਖਤ {
+    ਜੇ n == 0 { ਵਾਪਸ "ਅ"; }
+    ਵਾਪਸ "ਇ";
+}
+ਕੰਮ ਲਿਖੋ(x: ਲਿਖਤ) -> ਤਰਕ { ਵਾਪਸ x == "ਅ"; }
+ਕੰਮ probe(n: ਪੂਰਨ32) -> ਪੂਰਨ32 {
+    ਰੱਖ s = ਪੜ੍ਹੋ(n);
+    ਜੇ ਲਿਖੋ(s) { ਵਾਪਸ ਲੰਬਾਈ(s); }
+    ਵਾਪਸ ਬਾਈਟ(s, n);
+}
+"#,
+    )
+    .unwrap();
+    for opt in ["-O0", "-O2"] {
+        success(
+            Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("emit-obj")
+                .arg(&source)
+                .args(["--export", "probe=probe", opt, "-o"])
+                .arg(&object),
+        );
+        let symbols = success(
+            Command::new("nm")
+                .args(["-g", "--defined-only"])
+                .arg(&object),
+        );
+        assert!(symbols.contains("nirmal_export_probe"), "{opt}: {symbols}");
+        let undefined = success(Command::new("nm").arg("-u").arg(&object));
+        assert!(undefined.trim().is_empty(), "{opt}: {undefined}");
+    }
+}

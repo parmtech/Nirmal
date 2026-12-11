@@ -10,7 +10,7 @@
 
 extern void shell_main(void);
 
-#define BANNER "ਨਿਰਮਲ K5 | ਮਦਦ | help\n"
+#define BANNER "ਨਿਰਮਲ K5.1 | ਮਦਦ | help\n"
 #define PROMPT "ਨਿਰਮਲ> "
 #define BYE "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ\n"
 #define OK "ਠੀਕ\n"
@@ -19,14 +19,17 @@ extern void shell_main(void);
 #define EMPTY "ਖਾਲੀ\n"
 #define HELP "ਫਾਈਲਾਂ ਵਿਖਾਓ | ਫੋਲਡਰ ਬਣਾਓ | ਫਾਈਲ ਬਣਾਓ | ਲਿਖੋ\n" \
              "ਪੜ੍ਹੋ | ਮਿਟਾਓ | ਚਲਾਓ | ਜਾਣਕਾਰੀ | ਬੰਦ ਕਰੋ\n" \
-             "new \"a\"   write \"a\" \"text\"   cat \"a\"   ls   mkdir \"d\"   rm \"a\"   run \"calc\"   info   exit\n"
+             "ਨਾਂ ਬਦਲੋ | ਲਿਜਾਓ | ਕਾਪੀ ਕਰੋ | ਚਲਾਓ \"ਸਲਾਮ\"\n" \
+             "new \"a\"   write \"a\" \"text\"   cat \"a\"   ls   mkdir \"d\"   rm \"a\"\n" \
+             "mv \"a\" \"b\"   cp \"b\" \"d/b\"   run \"calc\"   run \"greet\"   info   exit\n"
 
 struct step {
     const char *input, *output;
     int changed;
 };
 static const struct step *script;
-static unsigned count, line, total, quits, calculations, info;
+static unsigned count, line, total, quits, calculations, greetings, info;
+static int greet_status;
 static char transcript[1024];
 static size_t used;
 static uint8_t before[FILES_SIZE], after[FILES_SIZE];
@@ -69,7 +72,10 @@ long service(long number, void *address, unsigned length) {
     if (number == FILE_OP) {
         assert(address && length == 196);
         struct request *r = address;
-        assert(r->op >= FILES_LIST && r->op <= FILES_MKDIR);
+        if (r->op == FILES_MOVE || r->op == FILES_COPY)
+            assert(r->tlen && r->tlen <= FILES_PATH);
+        else
+            assert(r->op >= FILES_LIST && r->op <= FILES_MKDIR);
         assert(r->plen <= FILES_PATH && r->tlen <= FILES_TEXT);
         if (r->op != FILES_LIST) assert(r->ordinal == 0);
         uint8_t out[FILES_TEXT];
@@ -84,6 +90,10 @@ long service(long number, void *address, unsigned length) {
     if (number == CALCULATE) {
         ++calculations;
         return 5050;
+    }
+    if (number == GREET) {
+        ++greetings;
+        return greet_status; // The separate guest application supplies its own output.
     }
     if (number == INFO) {
         ++info;
@@ -133,6 +143,8 @@ int main(void) {
         {"ਜਾਣਕਾਰੀ", "", 0}, {"ਸਿਸਟਮ ਦੀ ਜਾਣਕਾਰੀ ਵਿਖਾਓ", "", 0}, {"info", "", 0},
         {"ਚਲਾਓ \"ਹਿਸਾਬ\"", "5050\n", 0}, {"ਪ੍ਰੋਗਰਾਮ ਚਲਾਓ \"ਹਿਸਾਬ\"", "5050\n", 0},
         {"run \"calc\"", "5050\n", 0}, {"run \"cal\"", MISSING, 0},
+        {"ਚਲਾਓ \"ਸਲਾਮ\"", "", 0}, {"run \"greet\"", "", 0},
+        {"run \"greetX\"", MISSING, 0},
         {"ਫ਼ਾਈਲਾਂ ਵਿਖਾਓ", EMPTY, 0}, {"ਫ਼ਾਈਲ ਬਣਾਓ \"z\"", OK, 1},
         {"ਫ਼ਾਈਲ ਲਿਖੋ \"z\" \"ਅ\"", OK, 1}, {"ਫ਼ਾਈਲ ਖੋਲ੍ਹੋ \"z\"", "ਅ\n", 0},
         {"ਫ਼ਾਈਲ ਲਿਖੋ \"z\" \"ੲ\"", OK, 1}, {"ਫਾਈਲ ਮਿਟਾਓ \"z\"", OK, 1},
@@ -140,7 +152,32 @@ int main(void) {
         {"ਬੰਦ ਕਰੋ", BYE, 0}
     };
     RUN(language);
-    assert(info == 3 && calculations == 3);
+    assert(info == 3 && calculations == 3 && greetings == 2);
+
+    static const struct step transfers[] = {
+        {"mkdir \"ਮੇਰਾ ਕੰਮ\"", OK, 1}, {"new \"" PATH "\"", OK, 1},
+        {"write \"" PATH "\" \"ਪਾਣੀ\"", OK, 1},
+        {"ਕਾਪੀ ਕਰੋ \"ਮੇਰਾ ਕੰਮ\" \"ਸਾਂਭ\"", OK, 1},
+        {"ਨਾਂ ਬਦਲੋ \"ਸਾਂਭ\" \"ਪੁਰਾਣਾ\"", OK, 1},
+        {"ਨਾਮ ਬਦਲੋ \"ਪੁਰਾਣਾ/ਅੱਜ  ਦੀ ਨੋਟ\" \"ਪੁਰਾਣਾ/ਕੱਲ੍ਹ\"", OK, 1},
+        {"ਲਿਜਾਓ \"ਪੁਰਾਣਾ/ਕੱਲ੍ਹ\" \"ਮੇਰਾ ਕੰਮ/ਨਵਾਂ\"", OK, 1},
+        {"cat \"ਮੇਰਾ ਕੰਮ/ਨਵਾਂ\"", "ਪਾਣੀ\n", 0},
+        {"ਹਿਲਾਓ \"ਮੇਰਾ ਕੰਮ/ਨਵਾਂ\" \"a\"", OK, 1},
+        {"ਨਕਲ ਕਰੋ \"a\" \"b\"", OK, 1}, {"write \"b\" \"ਚਾਹ\"", OK, 1},
+        {"cat \"a\"", "ਪਾਣੀ\n", 0}, {"cat \"b\"", "ਚਾਹ\n", 0},
+        {"cp \"a\" \"b\"", "ਪਹਿਲਾਂ ਹੀ ਹੈ\n", 0}, {"mv \"a\" \"b\"", "ਪਹਿਲਾਂ ਹੀ ਹੈ\n", 0},
+        {"mv \"a\" \"a\"", "ਪਹਿਲਾਂ ਹੀ ਹੈ\n", 0}, {"cp \"a\" \"b/c\"", BAD, 0},
+        {"cp \"a\" \"d/f\"", MISSING, 0}, {"cp \"ਮੇਰਾ ਕੰਮ\" \"ਮੇਰਾ ਕੰਮ/child\"", BAD, 0},
+        {"mv \"a\"", BAD, 0}, {"mv \"a\"\"b\"", BAD, 0}, {"mv \"a\" \"\"", BAD, 0},
+        {"cp \"a\" \"x\" \"more\"", BAD, 0}, {"mv \"a\" \"../x\"", BAD, 0},
+        {"mv \"a\" \"" NAME64 "x\"", BAD, 0}, {"cp \"a\" \"" NAME64 "x\"", BAD, 0},
+        {"  cp   \"a\"  \"" NAME64 "\"  ", OK, 1}, {"cat \"" NAME64 "\"", "ਪਾਣੀ\n", 0},
+        {"rename \"" NAME64 "\" \"c\"", OK, 1}, {"mv \"c\" \"ਪੁਰਾਣਾ/g\"", OK, 1},
+        {"rm \"ਪੁਰਾਣਾ/g\"", OK, 1}, {"rm \"ਪੁਰਾਣਾ\"", OK, 1},
+        {"rm \"" PATH "\"", OK, 1}, {"rm \"ਮੇਰਾ ਕੰਮ\"", OK, 1},
+        {"rm \"a\"", OK, 1}, {"rm \"b\"", OK, 1}, {"ls", EMPTY, 0}, {"exit", BYE, 0}
+    };
+    RUN(transfers);
 
     static const struct step rejected[] = {
         {"new \"keep\"", OK, 1}, {"write \"keep\" \"saved\"", OK, 1},
@@ -151,12 +188,14 @@ int main(void) {
         {"rm \"keep", BAD, 0}, {"new \"\"", BAD, 0}, {"new \"../bad\"", BAD, 0},
         {"new \"d/f\"", MISSING, 0}, {"new \"\xc0\xaf\"", BAD, 0},
         {"info \"extra\"", BAD, 0}, {"exit \"a\"", BAD, 0}, {"run", BAD, 0},
+        {"run \"greet\" \"extra\"", BAD, 0}, {"ਚਲਾਓ \"ਸਲਾਮ\"", BAD, 0},
         {"ls \"a\"", BAD, 0}, {"lsx", BAD, 0}, {"ਲਿਖ", BAD, 0},
         {TEXT128, BAD, 0}, {TEXT128 TEXT128, BAD, 0},
         {"cat \"keep\"", "saved\n", 0}, {"rm \"keep\"", OK, 1}, {"ਬਾਹਰ", BYE, 0}
     };
+    greet_status = -1;
     RUN(rejected);
-    assert(info == 3 && calculations == 3);
+    assert(info == 3 && calculations == 3 && greetings == 3);
 
     static const struct step limits[] = {
         {"new \"" NAME64 "x\"", BAD, 0}, {"new \"" NAME64 "\"", OK, 1},
@@ -172,6 +211,7 @@ int main(void) {
     }
     static const struct step full[] = {
         {"ls", EMPTY, 0}, {"cat \"a\"", BAD, 0}, {"rm \"b\"", BAD, 0},
+        {"mv \"a\" \"c\"", BAD, 0}, {"cp \"a\" \"x\"", BAD, 0},
         {"new \"extra\"", "ਥਾਂ ਨਹੀਂ\n", 0}, {"exit", BYE, 0}
     };
     RUN(full);

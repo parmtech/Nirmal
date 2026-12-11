@@ -1,10 +1,41 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Static checks for the single-module i32, bool and unit subset.
+//! Static checks for the single-module i32, bool, text and unit subset.
 use crate::parser::{valid_storage_name, Expr, Function, Stmt, Storage, Ty};
 use std::collections::{HashMap, HashSet};
 
 /// Bound the total data reserved for zeroed arrays to 256 KiB per module.
 pub const MAX_STORAGE_CELLS: usize = 65_536;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Builtin {
+    Byte,
+    Length,
+    Write,
+    Read,
+}
+
+/// The checker and code generator must agree on which calls are intrinsic.
+/// A two-argument ਬਾਈਟ with a text first argument keeps its original meaning
+/// even when a user has declared a numeric function of the same name.
+pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin> {
+    match name {
+        "ਬਾਈਟ" if !declared || matches!(args, [Ty::Text, _]) => Some(Builtin::Byte),
+        "ਲੰਬਾਈ" if !declared => Some(Builtin::Length),
+        "ਲਿਖੋ" if !declared => Some(Builtin::Write),
+        "ਪੜ੍ਹੋ" if !declared => Some(Builtin::Read),
+        _ => None,
+    }
+}
+
+impl Builtin {
+    pub(crate) fn signature(self) -> (&'static [(&'static str, Ty)], Ty) {
+        match self {
+            Self::Byte => (&[("text", Ty::Text), ("index", Ty::I32)], Ty::I32),
+            Self::Length | Self::Write => (&[("text", Ty::Text)], Ty::I32),
+            Self::Read => (&[], Ty::Text),
+        }
+    }
+}
 
 /// Collect signatures before checking bodies so forward and recursive calls work.
 pub fn check(functions: &[Function]) -> Result<(), String> {
@@ -81,6 +112,7 @@ fn spelling(ty: Ty) -> &'static str {
     match ty {
         Ty::I32 => "ਪੂਰਨ੩੨",
         Ty::Bool => "ਤਰਕ",
+        Ty::Text => "ਲਿਖਤ",
         Ty::Unit => "ਖਾਲੀ",
     }
 }
@@ -92,6 +124,24 @@ fn expect(what: &str, expected: Ty, actual: Ty) -> Result<(), String> {
             spelling(expected),
             spelling(actual)
         ));
+    }
+    Ok(())
+}
+
+fn check_args<'a>(
+    name: &str,
+    params: impl ExactSizeIterator<Item = (&'a str, Ty)>,
+    args: &[Ty],
+) -> Result<(), String> {
+    if params.len() != args.len() {
+        return Err(format!(
+            "wrong argument count for '{name}': expected {}, found {}",
+            params.len(),
+            args.len()
+        ));
+    }
+    for ((param, ty), &arg) in params.zip(args) {
+        expect(param, ty, arg).map_err(|msg| format!("call to '{name}': {msg}"))?;
     }
     Ok(())
 }
@@ -229,31 +279,27 @@ impl<'a> Body<'a> {
                 .map(|_| Ty::I32)
                 .map_err(|_| format!("integer literal {n} out of range for ਪੂਰਨ੩੨")),
             Expr::Bool(_) => Ok(Ty::Bool),
+            Expr::Text(text) => i32::try_from(text.len())
+                .map(|_| Ty::Text)
+                .map_err(|_| "text literal byte length out of range for ਪੂਰਨ੩੨".into()),
             Expr::Name(name) => Ok(self.lookup(name)?.ty),
             Expr::Index(name, index) => {
                 self.index(name, index)?;
                 Ok(Ty::I32)
             }
-            Expr::TextByte(_, index) => {
-                expect("ਬਾਈਟ index", Ty::I32, self.expr(index)?)?;
-                Ok(Ty::I32)
-            }
             Expr::Call(name, args) => {
-                let f = self
-                    .signatures
-                    .get(name.as_str())
-                    .ok_or_else(|| format!("unknown function '{name}'"))?;
-                if f.params.len() != args.len() {
-                    return Err(format!(
-                        "wrong argument count for '{name}': expected {}, found {}",
-                        f.params.len(),
-                        args.len()
-                    ));
+                let declared = self.signatures.get(name.as_str());
+                let types = args
+                    .iter()
+                    .map(|arg| self.expr(arg))
+                    .collect::<Result<Vec<_>, _>>()?;
+                if let Some(intrinsic) = builtin(name, &types, declared.is_some()) {
+                    let (params, result) = intrinsic.signature();
+                    check_args(name, params.iter().copied(), &types)?;
+                    return Ok(result);
                 }
-                for ((param, ty), arg) in f.params.iter().zip(args) {
-                    expect(param, *ty, self.expr(arg)?)
-                        .map_err(|msg| format!("call to '{name}': {msg}"))?;
-                }
+                let f = declared.ok_or_else(|| format!("unknown function '{name}'"))?;
+                check_args(name, f.params.iter().map(|(p, t)| (p.as_str(), *t)), &types)?;
                 Ok(f.result)
             }
             Expr::Unary(op, arg) => {
@@ -306,6 +352,86 @@ mod tests {
         reject(r#"ਕੰਮ f() { ਬਾਈਟ("ਅ", ਸੱਚ); }"#, "type");
         reject(r#"ਕੰਮ f() { ਬਾਈਟ("", f()); }"#, "type");
         reject(r#"ਕੰਮ f() { ਜੇ ਬਾਈਟ("ਅ", 0) {} }"#, "type");
+        valid(
+            r#"ਕੰਮ ਬਾਈਟ(x: ਪੂਰਨ32, y: ਪੂਰਨ32) -> ਤਰਕ { ਵਾਪਸ x == y; }
+               ਕੰਮ f(x: ਲਿਖਤ) -> ਤਰਕ { ਵਾਪਸ ਬਾਈਟ(ਬਾਈਟ(x, 0), ਬਾਈਟ(ਪੜ੍ਹੋ(), 1)); }"#,
+        );
+        reject(
+            r#"ਕੰਮ ਬਾਈਟ(x: ਲਿਖਤ, y: ਤਰਕ) {} ਕੰਮ f() { ਬਾਈਟ("", ਸੱਚ); }"#,
+            "index",
+        );
+    }
+
+    #[test]
+    fn user_functions_override_text_builtins() {
+        valid(
+            "ਕੰਮ ਪੜ੍ਹੋ() -> ਤਰਕ { ਵਾਪਸ ਸੱਚ; }
+             ਕੰਮ ਲਿਖੋ(x: ਤਰਕ) -> ਪੂਰਨ32 { ਜੇ x { ਵਾਪਸ 1; } ਵਾਪਸ 0; }
+             ਕੰਮ ਲੰਬਾਈ(n: ਪੂਰਨ32) -> ਤਰਕ { ਵਾਪਸ n == 0; }
+             ਕੰਮ f() -> ਤਰਕ { ਵਾਪਸ ਲੰਬਾਈ(ਲਿਖੋ(ਪੜ੍ਹੋ())); }",
+        );
+        reject(r#"ਕੰਮ ਲਿਖੋ(x: ਤਰਕ) {} ਕੰਮ f() { ਲਿਖੋ("ਅ"); }"#, "type");
+        reject("ਕੰਮ ਪੜ੍ਹੋ(x: ਤਰਕ) {} ਕੰਮ f() { ਪੜ੍ਹੋ(); }", "argument count");
+    }
+
+    #[test]
+    fn text_can_be_passed_returned_compared_and_rebound() {
+        valid(
+            r#"ਕੰਮ echo(x: ਲਿਖਤ) -> ਲਿਖਤ { ਵਾਪਸ x; }
+               ਕੰਮ f() -> ਪੂਰਨ32 {
+                   ਬਦਲ s: ਲਿਖਤ = "ਅ";
+                   ਰੱਖ old = s;
+                   s = echo(ਪੜ੍ਹੋ());
+                   ਜੇ s != old && echo(s) == "" { ਵਾਪਸ ਲੰਬਾਈ(old); }
+                   ਵਾਪਸ ਲਿਖੋ(s) + ਬਾਈਟ(old, ੦);
+               }"#,
+        );
+    }
+
+    #[test]
+    fn text_builtin_signatures_are_strict() {
+        for call in [
+            r#"ਬਾਈਟ("ਅ")"#,
+            r#"ਬਾਈਟ("ਅ", 0, 1)"#,
+            "ਲੰਬਾਈ()",
+            r#"ਲਿਖੋ("ਅ", "")"#,
+            "ਪੜ੍ਹੋ(0)",
+        ] {
+            reject(&format!("ਕੰਮ f() {{ {call}; }}"), "argument count");
+        }
+        for call in [
+            r#"ਬਾਈਟ("ਅ", "0")"#,
+            "ਬਾਈਟ(0, 0)",
+            "ਲੰਬਾਈ(1)",
+            "ਲਿਖੋ(ਸੱਚ)",
+            "ਲੰਬਾਈ(f())",
+        ] {
+            reject(&format!("ਕੰਮ f() {{ {call}; }}"), "type");
+        }
+    }
+
+    #[test]
+    fn text_is_immutable_and_has_no_implicit_conversions() {
+        for stmt in [
+            "ਰੱਖ y: ਲਿਖਤ = 0;",
+            "ਬਦਲ y = x; y = ਸੱਚ;",
+            "f(0);",
+            "ਜੇ x {}",
+            "-x;",
+            "!x;",
+            "x + x;",
+            "x < x;",
+            "x && x;",
+            "x == ਸੱਚ;",
+            "1 != x;",
+        ] {
+            reject(&format!("ਕੰਮ f(x: ਲਿਖਤ) {{ {stmt} }}"), "type");
+        }
+        reject("ਕੰਮ f() -> ਲਿਖਤ { ਵਾਪਸ 0; }", "type");
+        reject(r#"ਕੰਮ f() { ਰੱਖ x = ""; x = "ਅ"; }"#, "immutable");
+        reject(r#"ਕੰਮ f() { ਬਦਲ x = ""; x[0] = 1; }"#, "unknown storage");
+        let f = parse(r#"ਕੰਮ f() -> ਲਿਖਤ { ਵਾਪਸ ""; }"#).unwrap();
+        assert!(entry_index(&f, "f").is_err());
     }
 
     #[test]
@@ -352,6 +478,8 @@ mod tests {
             ("a[ਝੂਠ] = 2;", "storage index"),
             ("a[0] = ਸੱਚ;", "type"),
             ("a[0] = f();", "type"),
+            ("a[ਪੜ੍ਹੋ()];", "storage index"),
+            (r#"a[0] = "ਅ";"#, "type"),
             ("a = 0;", "requires an index"),
             ("ਰੱਖ x = a;", "requires an index"),
             ("ਬਦਲ x = 3; x[0];", "unknown storage"),
