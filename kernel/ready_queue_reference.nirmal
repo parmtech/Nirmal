@@ -1,23 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // Independent single-core scheduler reference port for Nirmal.
-// Deliberately uses supported i32 storage and scanning, not a bitmap.
-// This is a correctness baseline, NOT a real-time or SMP-ready scheduler.
-// The future bitwise/unsigned compiler milestone should replace this with
-// a 64x64-bit two-level bitmap after equivalence is established.
-ਅਸੁਰੱਖਿਅਤ ਸਥਿਰ ਤਿਆਰ: [ਪੂਰਨ੩੨; 4096];
+// Supported i32 storage and scanning, not a bitmap or an SMP scheduler.
+ਅਸੁਰੱਖਿਅਤ ਸਥਿਰ ਬਦਲ ਤਿਆਰ: [ਪੂਰਨ੩੨; 4096];
 
 ਕਰਮ ਜਗਾਓ(ਕੰਮ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ ਕੰਮ < 0 || ਕੰਮ >= 4096 { ਵਾਪਸ -1; }
     ਤਿਆਰ[ਕੰਮ] = 1;
     ਵਾਪਸ 0;
 }
-
 ਕਰਮ ਰੋਕੋ(ਕੰਮ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ ਕੰਮ < 0 || ਕੰਮ >= 4096 { ਵਾਪਸ -1; }
     ਤਿਆਰ[ਕੰਮ] = 0;
     ਵਾਪਸ 0;
 }
-
 ਕਰਮ ਪਹਿਲਾ() -> ਪੂਰਨ੩੨ {
     ਬਦਲ ਕੰਮ: ਪੂਰਨ੩੨ = 0;
     ਜਦਤੱਕ ਕੰਮ < 4096 {
