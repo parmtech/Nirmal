@@ -5,6 +5,7 @@ pub enum Kind {
     Word(String),
     Number(i64),
     Symbol(String),
+    Text(String),
 }
 #[derive(Debug, PartialEq, Eq)]
 pub struct Token {
@@ -133,7 +134,33 @@ pub fn lex(s: &str) -> Result<Vec<Token>, String> {
             }
             continue;
         }
-        let kind = if start(c) || digit(c).is_some() {
+        let kind = if c == '"' {
+            // Literal data keeps its original spelling, including any
+            // combining marks. Only identifiers use normalize_name.
+            let mut text = String::new();
+            loop {
+                match it.next() {
+                    Some((j, '"')) => {
+                        end = j + 1;
+                        break;
+                    }
+                    Some((j, '\\')) => text.push(match it.next() {
+                        Some((_, '\\')) => '\\',
+                        Some((_, '"')) => '"',
+                        Some((_, 'n')) => '\n',
+                        Some((_, 'r')) => '\r',
+                        Some((_, 't')) => '\t',
+                        _ => return Err(format!("invalid text escape at byte {j}")),
+                    }),
+                    Some((j, x)) if x.is_control() => {
+                        return Err(format!("unescaped control in text at byte {j}"))
+                    }
+                    Some((_, x)) => text.push(x),
+                    None => return Err(format!("unterminated text at byte {i}")),
+                }
+            }
+            Kind::Text(text)
+        } else if start(c) || digit(c).is_some() {
             while let Some(&(j, x)) = it.peek() {
                 if !cont(x) {
                     break;
@@ -184,6 +211,33 @@ pub fn lex(s: &str) -> Result<Vec<Token>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn literal_escapes_and_verbatim_spans() {
+        let raw = r#""ਖ਼ ਖ਼ // /*\"\\\t\r\n"ਅ"#;
+        let tokens = lex(raw).unwrap();
+        assert_eq!(tokens.len(), 2);
+        assert_eq!(tokens[0].kind, Kind::Text("ਖ਼ ਖ਼ // /*\"\\\t\r\n".into()));
+        assert_eq!(tokens[0].start, 0);
+        assert_eq!(tokens[0].end, raw.len() - 'ਅ'.len_utf8());
+        assert_eq!(tokens[1].start, tokens[0].end);
+        for bad in [
+            "\"a",
+            "\"a\\",
+            r#""\q""#,
+            "\"\n\"",
+            "\"\r\"",
+            "\"\t\"",
+            "\"\0\"",
+            "\"\u{85}\"",
+        ] {
+            assert!(lex(bad).is_err(), "{bad:?}");
+        }
+        assert_eq!(
+            lex(r#""ਅ\q""#).unwrap_err(),
+            "invalid text escape at byte 4"
+        );
+    }
+
     #[test]
     fn gurmukhi_regressions() {
         for word in ["ਜੋੜ", "ਨਹੀਂਤਾਂ", "ੳ", "ੲ", "ਅ", "ਕੁੱਲ", "ਸੁਰੱਖਿਅਤਵੰਡ", "ਪੂਰਨ੩੨"]

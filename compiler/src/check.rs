@@ -234,6 +234,10 @@ impl<'a> Body<'a> {
                 self.index(name, index)?;
                 Ok(Ty::I32)
             }
+            Expr::TextByte(_, index) => {
+                expect("ਬਾਈਟ index", Ty::I32, self.expr(index)?)?;
+                Ok(Ty::I32)
+            }
             Expr::Call(name, args) => {
                 let f = self
                     .signatures
@@ -291,6 +295,17 @@ mod tests {
     fn check_source(source: &str) -> Result<(), String> {
         let module = parse_module(source)?;
         check_module(&module.functions, &module.storage)
+    }
+
+    #[test]
+    fn byte_lookup_and_numeric_namesake_coexist() {
+        valid(
+            r#"ਕੰਮ ਬਾਈਟ(i: ਪੂਰਨ32) -> ਪੂਰਨ32 { ਵਾਪਸ i; }
+                 ਕੰਮ f() -> ਪੂਰਨ32 { ਵਾਪਸ ਬਾਈਟ("ਅ", ਬਾਈਟ(0)); }"#,
+        );
+        reject(r#"ਕੰਮ f() { ਬਾਈਟ("ਅ", ਸੱਚ); }"#, "type");
+        reject(r#"ਕੰਮ f() { ਬਾਈਟ("", f()); }"#, "type");
+        reject(r#"ਕੰਮ f() { ਜੇ ਬਾਈਟ("ਅ", 0) {} }"#, "type");
     }
 
     #[test]

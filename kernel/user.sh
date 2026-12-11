@@ -29,12 +29,13 @@ ASM
     as --64 --defsym K2_MEMORY=1 --defsym K4_USER=1 kernel/start.s -o "$user-start.o"
     as --64 kernel/rings.s -o "$out/rings-asm.o"
     cc "${flags[@]}" "${bare[@]}" "-$opt" -c kernel/rings.c -o "$out/rings-$opt.o"
+    cc "${flags[@]}" "${bare[@]}" "-$opt" -c kernel/guest.c -o "$out/guest-$opt.o"
     for first in 1 2; do
         base="$out/process$first-$opt"
         cc "${flags[@]}" "${bare[@]}" "-DFIRST_PID=$first" "-$opt" -c kernel/process.c -o "$base.o"
         ld -m elf_x86_64 -nostdlib -z noexecstack --build-id=none -T kernel/layout.ld \
             -o "$base.elf64" "$user-start.o" "$user-image.o" "$out/rings-asm.o" \
-            "$out/rings-$opt.o" "$base.o" "$out/loader-$opt.o" "$out/frames-$opt.o" \
+            "$out/rings-$opt.o" "$out/guest-$opt.o" "$base.o" "$out/loader-$opt.o" "$out/frames-$opt.o" \
             "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
         objcopy -O elf32-i386 "$base.elf64" "$base.elf"
         for unit in "$base.elf64" "$base.elf"; do

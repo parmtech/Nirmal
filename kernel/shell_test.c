@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: Apache-2.0
+// Hosted transcript test. Use the actual shell, compiled Nirmal command
+// matcher and file store. Replace only the ring transition and devices.
+#include "files.h"
+#include "shell.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+extern void shell_main(void);
+
+#define BANNER "ਨਿਰਮਲ K5 | ਮਦਦ | help\n"
+#define PROMPT "ਨਿਰਮਲ> "
+#define BYE "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ\n"
+#define OK "ਠੀਕ\n"
+#define BAD "ਗਲਤ ਹੁਕਮ | ਮਦਦ\n"
+#define MISSING "ਨਹੀਂ ਮਿਲਿਆ\n"
+#define EMPTY "ਖਾਲੀ\n"
+#define HELP "ਫਾਈਲਾਂ ਵਿਖਾਓ | ਫੋਲਡਰ ਬਣਾਓ | ਫਾਈਲ ਬਣਾਓ | ਲਿਖੋ\n" \
+             "ਪੜ੍ਹੋ | ਮਿਟਾਓ | ਚਲਾਓ | ਜਾਣਕਾਰੀ | ਬੰਦ ਕਰੋ\n" \
+             "new \"a\"   write \"a\" \"text\"   cat \"a\"   ls   mkdir \"d\"   rm \"a\"   run \"calc\"   info   exit\n"
+
+struct step {
+    const char *input, *output;
+    int changed;
+};
+static const struct step *script;
+static unsigned count, line, total, quits, calculations, info;
+static char transcript[1024];
+static size_t used;
+static uint8_t before[FILES_SIZE], after[FILES_SIZE];
+
+// A prompt closes the previous command. Compare both the exact reply
+// and every byte in the snapshot, including bytes outside the target file.
+static void check_reply(const char *suffix) {
+    const char *wanted = line ? script[line-1].output : BANNER;
+    size_t n = strlen(wanted);
+    if (used != n + strlen(suffix) || memcmp(transcript, wanted, n) ||
+        memcmp(transcript + n, suffix, strlen(suffix))) {
+        fprintf(stderr, "shell line %u (%s): expected [%s%s], received [%.*s]\n",
+                line, line ? script[line-1].input : "startup",
+                wanted, suffix, (int)used, transcript);
+        exit(1);
+    }
+    used = 0;
+    files_save(after);
+    if (line) assert((memcmp(before, after, FILES_SIZE) != 0) == script[line-1].changed);
+    memcpy(before, after, FILES_SIZE);
+}
+
+long service(long number, void *address, unsigned length) {
+    assert(!quits);
+    if (number == PRINT) {
+        assert(address && length && length <= 128 && used + length <= sizeof transcript);
+        memcpy(transcript + used, address, length);
+        used += length;
+        return length;
+    }
+    if (number == LINE) {
+        assert(address && length == 255 && line < count);
+        check_reply(PROMPT);
+        const char *input = script[line++].input;
+        size_t n = strlen(input);
+        if (n > length) return -22;
+        memcpy(address, input, n);  // No NUL supplied by the syscall.
+        return (long)n;
+    }
+    if (number == FILE_OP) {
+        assert(address && length == 196);
+        struct request *r = address;
+        assert(r->op >= FILES_LIST && r->op <= FILES_MKDIR);
+        assert(r->plen <= FILES_PATH && r->tlen <= FILES_TEXT);
+        if (r->op != FILES_LIST) assert(r->ordinal == 0);
+        uint8_t out[FILES_TEXT];
+        int rc = files_apply(1, r->op, r->path, r->plen, r->text, r->tlen, r->ordinal, out);
+        if (rc > 0) {
+            assert(rc <= FILES_TEXT);
+            memcpy(r->text, out, (size_t)rc);
+        }
+        return rc;
+    }
+    assert(!address && !length);
+    if (number == CALCULATE) {
+        ++calculations;
+        return 5050;
+    }
+    if (number == INFO) {
+        ++info;
+        return 0;
+    }
+    assert(number == QUIT && line == count);
+    check_reply("");
+    ++quits;
+    return 0;
+}
+
+static void run(const struct step *steps, unsigned size) {
+    script = steps;
+    count = size;
+    line = quits = 0;
+    shell_main();
+    assert(quits == 1 && line == count && used == 0);
+    total += line;
+}
+
+#define RUN(steps) run(steps, sizeof(steps) / sizeof *(steps))
+#define PATH "ਮੇਰਾ ਕੰਮ/ਅੱਜ  ਦੀ ਨੋਟ"
+#define NAME64 "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+#define TEXT128 NAME64 NAME64
+
+int main(void) {
+    static const struct step language[] = {
+        {"", "", 0}, {"    ", "", 0}, {"ਮਦਦ", HELP, 0}, {"help", HELP, 0},
+        {"ਫਾਈਲਾਂ ਵਿਖਾਓ", EMPTY, 0}, {"ਫ਼ਾਈਲਾਂ ਵਿਖਾਓ", EMPTY, 0},
+        {"ਫਾਈਲਾਂ ਦਿਖਾਓ", EMPTY, 0},
+        {"  ਫੋਲਡਰ   ਬਣਾਓ    \"ਮੇਰਾ ਕੰਮ\"  ", OK, 1},
+        {"ਫ਼ਾਈਲ ਬਣਾਓ \"" PATH "\"", OK, 1},
+        {"ਫਾਈਲ ਬਣਾਓ \"" PATH "\"", "ਪਹਿਲਾਂ ਹੀ ਹੈ\n", 0},
+        {"ls", "ਮੇਰਾ ਕੰਮ/\n" PATH "\n", 0},
+        {"ਪੜ੍ਹੋ \"" PATH "\"", "\n", 0},
+        {"ਫਾਈਲ ਲਿਖੋ \"" PATH "\"   \" ਅੱਖਰ  ੧ 😀 \" ", OK, 1},
+        {"ਫ਼ਾਈਲ ਖੋਲ੍ਹੋ \"" PATH "\"", " ਅੱਖਰ  ੧ 😀 \n", 0},
+        {"ਫਾਈਲ ਖੋਲ੍ਹੋ \"" PATH "\"", " ਅੱਖਰ  ੧ 😀 \n", 0},
+        {"ਮਿਟਾਓ \"ਮੇਰਾ ਕੰਮ\"", "ਫੋਲਡਰ ਖਾਲੀ ਨਹੀਂ\n", 0},
+        {"ਲਿਖੋ \"" PATH "\" \"ਠੀਕ\"", OK, 1},
+        {"ਖੋਲ੍ਹੋ \"" PATH "\"", OK, 0},
+        {"ਮਿਟਾਓ \"" PATH "\"", OK, 1}, {"rm \"ਮੇਰਾ ਕੰਮ\"", OK, 1},
+        {"ਬਣਾਓ \"a\"", OK, 1}, {"write \"a\" \"abc\"", OK, 1},
+        {"cat \"a\"", "abc\n", 0}, {"write \"a\" \"\"", OK, 1},
+        {"cat \"a\"", "\n", 0}, {"rm \"a\"", OK, 1},
+        {"mkdir \"d\"", OK, 1}, {"rm \"d\"", OK, 1},
+        {"ਜਾਣਕਾਰੀ", "", 0}, {"ਸਿਸਟਮ ਦੀ ਜਾਣਕਾਰੀ ਵਿਖਾਓ", "", 0}, {"info", "", 0},
+        {"ਚਲਾਓ \"ਹਿਸਾਬ\"", "5050\n", 0}, {"ਪ੍ਰੋਗਰਾਮ ਚਲਾਓ \"ਹਿਸਾਬ\"", "5050\n", 0},
+        {"run \"calc\"", "5050\n", 0}, {"run \"cal\"", MISSING, 0},
+        {"ਬੰਦ ਕਰੋ", BYE, 0}
+    };
+    RUN(language);
+    assert(info == 3 && calculations == 3);
+
+    static const struct step rejected[] = {
+        {"new \"keep\"", OK, 1}, {"write \"keep\" \"saved\"", OK, 1},
+        {"write keep \"bad\"", BAD, 0}, {"write \"keep\" \"bad\" extra", BAD, 0},
+        {"write \"keep\"\"bad\"", BAD, 0}, {"write \"keep\" \"bad", BAD, 0},
+        {"write \"keep\" \"\xe0\xa8\"", BAD, 0}, {"write \"keep\"", BAD, 0},
+        {"rm\"keep\"", BAD, 0}, {"rm \"keep\" \"other\"", BAD, 0},
+        {"rm \"keep", BAD, 0}, {"new \"\"", BAD, 0}, {"new \"../bad\"", BAD, 0},
+        {"new \"d/f\"", MISSING, 0}, {"new \"\xc0\xaf\"", BAD, 0},
+        {"info \"extra\"", BAD, 0}, {"exit \"a\"", BAD, 0}, {"run", BAD, 0},
+        {"ls \"a\"", BAD, 0}, {"lsx", BAD, 0}, {"ਲਿਖ", BAD, 0},
+        {TEXT128, BAD, 0}, {TEXT128 TEXT128, BAD, 0},
+        {"cat \"keep\"", "saved\n", 0}, {"rm \"keep\"", OK, 1}, {"ਬਾਹਰ", BYE, 0}
+    };
+    RUN(rejected);
+    assert(info == 3 && calculations == 3);
+
+    static const struct step limits[] = {
+        {"new \"" NAME64 "x\"", BAD, 0}, {"new \"" NAME64 "\"", OK, 1},
+        {"write \"" NAME64 "\" \"" TEXT128 "\"", OK, 1},
+        {"write \"" NAME64 "\" \"" TEXT128 "x\"", BAD, 0},
+        {"cat \"" NAME64 "\"", TEXT128 "\n", 0},
+        {"rm \"" NAME64 "\"", OK, 1}, {"ls", EMPTY, 0}, {"exit", BYE, 0}
+    };
+    RUN(limits);
+    for (unsigned i = 0; i < FILES_SLOTS; ++i) {
+        uint8_t name = (uint8_t)('a' + i);
+        assert(files_apply(2, FILES_CREATE, &name, 1, NULL, 0, 0, NULL) == 0);
+    }
+    static const struct step full[] = {
+        {"ls", EMPTY, 0}, {"cat \"a\"", BAD, 0}, {"rm \"b\"", BAD, 0},
+        {"new \"extra\"", "ਥਾਂ ਨਹੀਂ\n", 0}, {"exit", BYE, 0}
+    };
+    RUN(full);
+    printf("shell PASS (%u commands, aliases, quoted UTF-8, rejection, limits, ownership)\n", total);
+    return 0;
+}

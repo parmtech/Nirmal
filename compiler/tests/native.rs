@@ -276,6 +276,85 @@ mod linux {
     }
 
     #[test]
+    fn utf8_bytes_and_end_markers_at_both_optimization_levels() {
+        let dir = TempDir::new();
+        let object = dir.0.join("text.o");
+        let caller = dir.0.join("caller.c");
+        let program = dir.0.join("program");
+        fs::write(
+            &caller,
+            r#"
+#include <stdint.h>
+extern int32_t nirmal_export_read(int32_t);
+int main(void) {
+    const unsigned char expected[] = "ਨਿਰਮਲ ੧\nਖ਼ ਖ਼ 😀 // /* \\ \" \t\r";
+    for (unsigned i = 0; i < sizeof expected - 1; ++i)
+        if (nirmal_export_read(i) != expected[i]) return 1;
+    const int32_t invalid[] = {INT32_MIN, -1, sizeof expected - 1, sizeof expected, INT32_MAX};
+    for (unsigned i = 0; i < sizeof invalid / sizeof *invalid; ++i)
+        if (nirmal_export_read(invalid[i]) != -1) return 2;
+    return 0;
+}
+"#,
+        )
+        .unwrap();
+        for opt in ["-O0", "-O2"] {
+            success(
+                compiler("emit-obj", "text.nirmal")
+                    .args(["--export", "ਪੜ੍ਹ=read", opt, "-o"])
+                    .arg(&object),
+            );
+            assert!(success(Command::new("nm").arg("-u").arg(&object))
+                .trim()
+                .is_empty());
+            success(
+                Command::new("cc")
+                    .arg("-no-pie")
+                    .arg(&caller)
+                    .arg(&object)
+                    .arg("-o")
+                    .arg(&program),
+            );
+            assert_eq!(run(&program).code(), Some(0), "{opt}");
+        }
+    }
+
+    #[test]
+    fn byte_indices_run_once_including_empty_text() {
+        let dir = TempDir::new();
+        let source = dir.0.join("index.nirmal");
+        let program = dir.0.join("effect");
+        fs::write(
+            &source,
+            r#"
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ count: [ਪੂਰਨ32; 1];
+ਕੰਮ next() -> ਪੂਰਨ32 {
+    count[0] = count[0] + 1;
+    ਵਾਪਸ count[0];
+}
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ32 {
+    ਜੇ ਬਾਈਟ("", next()) != -1 || count[0] != 1 { ਵਾਪਸ 1; }
+    ਜੇ ਬਾਈਟ("ਅ", next()) != 0x85 || count[0] != 2 { ਵਾਪਸ 2; }
+    ਜੇ ਬਾਈਟ("ਅ", next()) != -1 || count[0] != 3 { ਵਾਪਸ 13; }
+    ਜੇ ਸੱਚ || ਬਾਈਟ("ਅ", next()) == 1 { ਵਾਪਸ count[0]; }
+    ਵਾਪਸ -1;
+}
+"#,
+        )
+        .unwrap();
+        for opt in ["-O0", "-O2"] {
+            success(
+                Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                    .arg("build")
+                    .arg(&source)
+                    .args(["--single-core", opt, "-o"])
+                    .arg(&program),
+            );
+            assert_eq!(run(&program).code(), Some(3), "{opt}");
+        }
+    }
+
+    #[test]
     fn c_export_preserves_signed_values_and_source_order_independence() {
         let dir = TempDir::new();
         let input = dir.0.join("api.nirmal");

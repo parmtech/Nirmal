@@ -69,7 +69,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
-      - name: Verify process isolation, task migration, scheduling, memory and traps across 32 QEMU boots
+      - name: Verify the Punjabi shell, storage, isolation and scheduling across 42 QEMU boots
         run: bash kernel/smoke.sh
       - name: Check executable loading and the host queue model under sanitizers
         run: |
@@ -80,6 +80,18 @@ jobs:
               -no-pie kernel/queues_test.c kernel/build/queue{0,1}-$opt.o -o "results/queues-$opt-sanitized"
             "results/queues-$opt-sanitized" | tee -a results/queue-check.log
             results/loader-sanitized "kernel/build/user-$opt.elf64" | tee -a results/loader-check.log
+          done
+      - name: Check K5 shell, file operations and interrupted disk writes under sanitizers
+        run: |
+          flags=(-std=c11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie)
+          cc "${flags[@]}" kernel/files.c kernel/files_test.c -o results/files-sanitized
+          results/files-sanitized | tee results/files.log
+          cc "${flags[@]}" -DVOLUME_TEST kernel/volume.c kernel/volume_test.c -o results/volume-sanitized
+          python3 kernel/volume_init.py "$RUNNER_TEMP/nirmal-test.img"
+          results/volume-sanitized "$RUNNER_TEMP/nirmal-test.img" | tee results/volume.log
+          for opt in O0 O2; do
+            cc "${flags[@]}" -DHOST_SHELL kernel/shell_test.c kernel/shell.c kernel/files.c kernel/build/words-$opt.o -o results/shell-sanitized
+            results/shell-sanitized | tee -a results/shell.log
           done
       - name: Summarize results and surface failure details
         if: always()

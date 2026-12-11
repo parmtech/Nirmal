@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: Apache-2.0
+# Build two ring-3 programs, then embed their ELF files in the K5 images.
+console_images() {
+    local opt=$1 unit base mode volume image
+    local -a ccflags=(-std=c11 -Wall -Wextra -Werror)
+    local -a bare=(-ffreestanding -fno-stack-protector -fno-pie -fno-builtin
+                   -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
+    local -a ldflags=(-m elf_x86_64 -nostdlib -z noexecstack -z max-page-size=4096 --build-id=none)
+    local -a defs=() disk=()
+    "$compiler" emit-obj kernel/shell.nirmal --single-core --export ਸਮਝੋ=op "-$opt" -o "$out/words-$opt.o"
+    "$compiler" emit-obj kernel/calc.nirmal --entry ਮੁੱਖ "-$opt" -o "$out/sum-$opt.o"
+    cc "${ccflags[@]}" "${bare[@]}" -Os -c kernel/shell.c -o "$out/adapter.o"
+    for unit in shell calc; do
+        as --64 "kernel/$unit.s" -o "$out/$unit-entry.o"
+    done
+    ld "${ldflags[@]}" -T kernel/shell.ld -o "$out/shell-$opt.elf64" \
+        "$out/shell-entry.o" "$out/adapter.o" "$out/words-$opt.o"
+    ld "${ldflags[@]}" -T kernel/user.ld -o "$out/calc-$opt.elf64" \
+        "$out/calc-entry.o" "$out/sum-$opt.o"
+    for unit in shell calc; do
+        base="$out/$unit-$opt"
+        nm -u "$base.elf64" > "$base.undefined"
+        test ! -s "$base.undefined"
+        readelf -hlsW "$base.elf64" > "$base.txt"
+        objdump -dr "$base.elf64" > "$base.disasm"
+        "$out/loader-$opt-test" "$base.elf64" | tee -a "$out/status.log"
+    done
+    as --64 -o "$out/apps-$opt.o" - <<ASM
+.section .rodata, "a"
+.global shell_elf, shell_end, calc_elf, calc_end
+shell_elf:
+.incbin "$out/shell-$opt.elf64"
+shell_end:
+calc_elf:
+.incbin "$out/calc-$opt.elf64"
+calc_end:
+.section .note.GNU-stack,"",@progbits
+ASM
+    for unit in files volume; do
+        cc "${ccflags[@]}" "${bare[@]}" "-$opt" -c "kernel/$unit.c" -o "$out/$unit-$opt.o"
+    done
+    cc "${ccflags[@]}" -O2 -no-pie kernel/files_test.c "$out/files-$opt.o" -o "$out/files-$opt-test"
+    "$out/files-$opt-test" | tee -a "$out/status.log"
+    cc "${ccflags[@]}" -O2 -no-pie -DHOST_SHELL kernel/shell_test.c kernel/shell.c \
+        "$out/files-$opt.o" "$out/words-$opt.o" -o "$out/shell-$opt-test"
+    "$out/shell-$opt-test" | tee -a "$out/status.log"
+    cc "${ccflags[@]}" "-$opt" -DVOLUME_TEST kernel/volume.c kernel/volume_test.c -o "$out/volume-$opt-test"
+    volume=$(mktemp -d)
+    python3 kernel/volume_init.py "$volume/test.img"
+    "$out/volume-$opt-test" "$volume/test.img" | tee -a "$out/status.log"
+    rm "$volume/test.img"
+    rmdir "$volume"
+    as --64 --defsym K2_MEMORY=1 --defsym K5_CONSOLE=1 kernel/start.s -o "$out/console-start.o"
+    for mode in ram disk; do
+        base="$out/console-$mode-$opt"
+        if [[ $mode == disk ]]; then defs=(-DDISK); disk=("$out/volume-$opt.o"); fi
+        cc "${ccflags[@]}" "${bare[@]}" "${defs[@]}" "-$opt" -c kernel/console.c -o "$base.o"
+        ld "${ldflags[@]}" -T kernel/layout.ld -o "$base.elf64" "$out/console-start.o" \
+            "$out/apps-$opt.o" "$out/rings-asm.o" "$out/rings-$opt.o" "$out/guest-$opt.o" \
+            "$base.o" "$out/files-$opt.o" "${disk[@]}" "$out/loader-$opt.o" \
+            "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
+        objcopy -O elf32-i386 "$base.elf64" "$base.elf"
+        for image in "$base.elf64" "$base.elf"; do
+            nm -u "$image" > "$image.undefined"
+            test ! -s "$image.undefined"
+            readelf -hlsW "$image" > "$image.txt"
+            grep -Eq 'GLOBAL.* console_probe$' "$image.txt"
+            if grep -Eq 'GLOBAL.* (nirmal_export_op|shell_main)$' "$image.txt"; then return 1; fi
+        done
+        echo "console-$mode-$opt linked, all symbols resolved" | tee -a "$out/status.log"
+    done
+}

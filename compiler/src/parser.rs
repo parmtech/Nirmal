@@ -13,6 +13,7 @@ pub enum Expr {
     Bool(bool),
     Name(String),
     Index(String, Box<Expr>),
+    TextByte(String, Box<Expr>),
     Call(String, Vec<Expr>),
     Unary(String, Box<Expr>),
     Binary(String, Box<Expr>, Box<Expr>),
@@ -285,19 +286,31 @@ impl Parser {
         } else {
             let n = self.name()?;
             if self.eat("(") {
-                let mut a = Vec::new();
-                if !self.at(")") {
-                    loop {
-                        let (arg, h) = self.expression(0, d + 1)?;
-                        height = height.max(h + 1);
-                        a.push(arg);
-                        if !self.eat(",") {
-                            break;
+                // Contextual syntax leaves ordinary calls to a function
+                // named ਬਾਈਟ working with their existing numeric arguments.
+                if let ("ਬਾਈਟ", Some(Kind::Text(text))) = (n.as_str(), self.peek()) {
+                    let text = text.clone();
+                    self.pos += 1;
+                    self.need(",")?;
+                    let (index, h) = self.expression(0, d + 1)?;
+                    height = h + 1;
+                    self.need(")")?;
+                    Expr::TextByte(text, Box::new(index))
+                } else {
+                    let mut a = Vec::new();
+                    if !self.at(")") {
+                        loop {
+                            let (arg, h) = self.expression(0, d + 1)?;
+                            height = height.max(h + 1);
+                            a.push(arg);
+                            if !self.eat(",") {
+                                break;
+                            }
                         }
                     }
+                    self.need(")")?;
+                    Expr::Call(n, a)
                 }
-                self.need(")")?;
-                Expr::Call(n, a)
             } else if self.eat("[") {
                 let (index, h) = self.expression(0, d + 1)?;
                 height = h + 1;
@@ -370,6 +383,24 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
 mod tests {
     use super::*;
     #[test]
+    fn literal_text_is_limited_to_byte_lookup() {
+        for expression in [
+            r#""ਅ""#,
+            r#"f("ਅ", 0)"#,
+            r#"ਬਾਈਟ("ਅ")"#,
+            r#"ਬਾਈਟ("ਅ",)"#,
+            r#"ਬਾਈਟ("ਅ", 0, 1)"#,
+            r#"ਬਾਈਟ("ਅ", "0")"#,
+            r#"ਬਾਈਟ("ਅ", 0) = 1"#,
+        ] {
+            assert!(
+                parse(&format!("ਕੰਮ f() {{ {expression}; }}")).is_err(),
+                "{expression}"
+            );
+        }
+    }
+
+    #[test]
     fn explicit_storage_and_indexed_statement_shapes() {
         let source = "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਹਾਲਤ: [ਪੂਰਨ੩੨; ੩੨_੭੬੮];
            ਕੰਮ f() { ਹਾਲਤ[1] = ਹਾਲਤ[0]; ਹਾਲਤ[1] == 7; }";
@@ -426,6 +457,7 @@ mod tests {
             format!("{}1{}", "(".repeat(65), ")".repeat(65)),
             format!("{}1", "-".repeat(65)),
             format!("{}1{}", "a[".repeat(65), "]".repeat(65)),
+            format!("{}1{}", "ਬਾਈਟ(\"a\", ".repeat(65), ")".repeat(65)),
         ] {
             assert!(parse(&format!("ਕੰਮ f() {{ {e}; }}"))
                 .unwrap_err()

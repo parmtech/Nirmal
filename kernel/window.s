@@ -18,6 +18,12 @@
 .endif
     testl %eax, %eax
     jnz failed
+.ifdef K5_CONSOLE
+    call console_probe
+    testl %eax, %eax
+    jnz failed
+    movl $0x16, %eax
+.else
 .ifdef K4_USER
     call process_probe
     testl %eax, %eax
@@ -37,6 +43,7 @@
     movl $0x13, %eax
 .else
     movl $0x12, %eax
+.endif
 .endif
 .endif
 .endif

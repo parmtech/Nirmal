@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: Apache-2.0
+// User-side syscall adapter, quoted arguments and console formatting.
+// Nirmal owns the command vocabulary and exact byte matching.
+#include "shell.h"
+extern int32_t nirmal_export_op(int32_t);
+#ifdef HOST_SHELL
+extern long service(long,void *,unsigned);
+#else
+static long service(long nr,void *addr,unsigned length) {
+    __asm__ volatile("int $0x80" : "+a"(nr) : "D"(addr),"S"((uint64_t)length) : "memory","cc");
+    return nr;
+}
+#endif
+static void print(const char *s) {
+    unsigned n=0;
+    while (s[n]) ++n;
+    service(PRINT,(void *)s,n);
+}
+static int equal(const uint8_t *arg,unsigned n,const char *literal) {
+    unsigned i=0;
+    while (i<n && literal[i] && arg[i]==(unsigned char)literal[i]) ++i;
+    return i==n && !literal[i];
+}
+static unsigned char *spaces(unsigned char *s) {
+    while (*s==' ') ++s;
+    return s;
+}
+static unsigned char *quoted(unsigned char *s,uint8_t *out,uint8_t *length,unsigned limit) {
+    if (*s!='"') return 0;
+    ++s;
+    unsigned n=0;
+    while (*s && *s!='"') {
+        if (n==limit) return 0;
+        out[n++]=*s++;
+    }
+    if (!*s) return 0;
+    *length=n;
+    return s+1;
+}
+
+static int execute(unsigned char *s) {
+    struct request req={0};
+    s=spaces(s);
+    if (!*s) return 0;
+    int separated=0;
+    while (*s && *s!='"') {
+        if (*s==' ') {
+            s=spaces(s);
+            if (!*s || *s=='"') { separated=1; break; }
+            nirmal_export_op(' ');
+        } else {
+            nirmal_export_op(*s++);
+        }
+    }
+    int op=nirmal_export_op(0);
+    if (op<0) return -22;
+    if (op==0 || (op>=2 && op<=6)) {
+        if (!separated) return -22;
+        s=quoted(s,req.path,&req.plen,sizeof req.path);
+        if (!s || !req.plen) return -22;
+        if (op==3) {
+            if (*s!=' ') return -22;
+            s=quoted(spaces(s),req.text,&req.tlen,sizeof req.text);
+            if (!s) return -22;
+        }
+    }
+    if (*spaces(s)) return -22;
+    if (op==7) {
+        print("ਫਾਈਲਾਂ ਵਿਖਾਓ | ਫੋਲਡਰ ਬਣਾਓ | ਫਾਈਲ ਬਣਾਓ | ਲਿਖੋ\n");
+        print("ਪੜ੍ਹੋ | ਮਿਟਾਓ | ਚਲਾਓ | ਜਾਣਕਾਰੀ | ਬੰਦ ਕਰੋ\n");
+        print("new \"a\"   write \"a\" \"text\"   cat \"a\"   ls   mkdir \"d\"   rm \"a\"   run \"calc\"   info   exit\n");
+        return 0;
+    }
+    if (op==8) return 1;
+    if (op==9) return service(INFO,0,0);
+    if (op==0) {
+        if (!equal(req.path,req.plen,"ਹਿਸਾਬ") && !equal(req.path,req.plen,"calc")) return -2;
+        long result=service(CALCULATE,0,0);
+        if (result<0) return (int)result;
+        char digits[24]={0};
+        unsigned i=22;
+        digits[i]='\n';
+        do { digits[--i]='0'+result%10; result/=10; } while (result);
+        print(digits+i);
+        return 0;
+    }
+    req.op=(uint8_t)op;
+    for (;;) {
+        long rc=service(FILE_OP,&req,sizeof req);
+        if (rc<0) return (int)rc;
+        if (op==1 && !rc) {
+            if (!req.ordinal) print("ਖਾਲੀ\n");
+            return 0;
+        }
+        if (rc) service(PRINT,req.text,rc);
+        if (op!=1) break;
+        ++req.ordinal;
+    }
+    if (op==4) print("\n");
+    else print("ਠੀਕ\n");
+    return 0;
+}
+
+void shell_main(void) {
+    unsigned char input[256];
+    print("ਨਿਰਮਲ K5 | ਮਦਦ | help\n");
+    for (;;) {
+        print("ਨਿਰਮਲ> ");
+        long n=service(LINE,input,sizeof input-1);
+        int rc=-22;
+        if (n>=0 && n<(long)sizeof input) {
+            input[n]=0;
+            rc=execute(input);
+        }
+        if (rc==1) {
+            print("ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ\n");
+            service(QUIT,0,0);
+            return;
+        }
+        if (rc<0) {
+            if (rc==-2) print("ਨਹੀਂ ਮਿਲਿਆ\n");
+            else if (rc==-17) print("ਪਹਿਲਾਂ ਹੀ ਹੈ\n");
+            else if (rc==-28) print("ਥਾਂ ਨਹੀਂ\n");
+            else if (rc==-39) print("ਫੋਲਡਰ ਖਾਲੀ ਨਹੀਂ\n");
+            else print("ਗਲਤ ਹੁਕਮ | ਮਦਦ\n");
+        }
+    }
+}

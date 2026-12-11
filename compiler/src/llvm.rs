@@ -81,13 +81,30 @@ pub fn emit_module(
         )
         .unwrap();
     }
+    let mut texts = HashMap::new();
     for (id, f) in functions.iter().enumerate() {
-        Lowering::new(&signatures, &arrays).function(
+        Lowering::new(&signatures, &arrays, &mut texts).function(
             id,
             f,
             &mut ir,
             !callbacks.is_empty() || entry.is_some(),
         );
+    }
+    // Keep first-use order deterministic, even for repeated text across
+    // functions. Hex encoding keeps literal content out of LLVM syntax.
+    let mut literals: Vec<_> = texts.into_iter().collect();
+    literals.sort_unstable_by_key(|(_, id)| *id);
+    for (text, id) in literals {
+        write!(
+            ir,
+            "@text_{id} = private unnamed_addr constant [{} x i8] c\"",
+            text.len()
+        )
+        .unwrap();
+        for byte in text.bytes() {
+            write!(ir, "\\{byte:02X}").unwrap();
+        }
+        ir.push_str("\", align 1\n");
     }
     if let Some(id) = entry {
         writeln!(ir, "\ndefine i32 @nirmal_entry() noredzone nounwind {{").unwrap();
@@ -132,9 +149,10 @@ type Signatures<'a> = HashMap<&'a str, (usize, Ty)>;
 type Arrays<'a> = HashMap<&'a str, (usize, usize)>; // symbol index, size in i32 cells
 type LoopTargets = Option<(usize, usize)>; // condition, exit
 
-struct Lowering<'a> {
+struct Lowering<'a, 'pool> {
     signatures: &'a Signatures<'a>,
     arrays: &'a Arrays<'a>,
+    texts: &'pool mut HashMap<&'a str, usize>,
     locals: HashMap<&'a str, (Ty, usize)>,
     allocas: String,
     body: String,
@@ -143,11 +161,16 @@ struct Lowering<'a> {
     needs_trap: bool,
 }
 
-impl<'a> Lowering<'a> {
-    fn new(signatures: &'a Signatures<'a>, arrays: &'a Arrays<'a>) -> Self {
+impl<'a, 'pool> Lowering<'a, 'pool> {
+    fn new(
+        signatures: &'a Signatures<'a>,
+        arrays: &'a Arrays<'a>,
+        texts: &'pool mut HashMap<&'a str, usize>,
+    ) -> Self {
         Self {
             signatures,
             arrays,
+            texts,
             locals: HashMap::new(),
             allocas: String::new(),
             body: String::new(),
@@ -301,7 +324,7 @@ impl<'a> Lowering<'a> {
         falls_through
     }
 
-    fn address(&mut self, name: &str, index: &Expr) -> String {
+    fn address(&mut self, name: &str, index: &'a Expr) -> String {
         let (id, len) = self.arrays[name];
         let value = self.expr(index);
         // One unsigned test catches both negative and oversized i32 indices.
@@ -313,10 +336,41 @@ impl<'a> Lowering<'a> {
         ))
     }
 
-    fn expr(&mut self, expr: &Expr) -> Value {
+    fn text_byte(&mut self, text: &'a str, index: &'a Expr) -> Value {
+        // Evaluate exactly once even for an empty literal. Sign extension
+        // makes negative indices fail the same unsigned check as oversized ones.
+        let index = self.expr(index);
+        let len = text.len();
+        if len == 0 {
+            return Value(Ty::I32, "-1".into());
+        }
+        let next = self.texts.len();
+        let id = *self.texts.entry(text).or_insert(next);
+        let offset = self.temp(format!("sext {index} to i64"));
+        let valid = self.temp(format!("icmp ult i64 {offset}, {len}"));
+        let (start, read, end) = (self.current, self.id(), self.id());
+        self.line(format!("br i1 {valid}, label %bb{read}, label %bb{end}"));
+        self.label(read);
+        let address = self.temp(format!(
+            "getelementptr inbounds [{len} x i8], ptr @text_{id}, i32 0, i64 {offset}"
+        ));
+        let byte = self.temp(format!("load i8, ptr {address}, align 1"));
+        let value = self.temp(format!("zext i8 {byte} to i32"));
+        self.line(format!("br label %bb{end}"));
+        self.label(end);
+        Value(
+            Ty::I32,
+            self.temp(format!(
+                "phi i32 [ -1, %bb{start} ], [ {value}, %bb{read} ]"
+            )),
+        )
+    }
+
+    fn expr(&mut self, expr: &'a Expr) -> Value {
         match expr {
             Expr::Bool(b) => Value(Ty::Bool, b.to_string()),
             Expr::Int(n) => Value(Ty::I32, n.to_string()),
+            Expr::TextByte(text, index) => self.text_byte(text, index),
             Expr::Index(name, index) => {
                 let address = self.address(name, index);
                 Value(
@@ -383,7 +437,7 @@ impl<'a> Lowering<'a> {
         }
     }
 
-    fn logical(&mut self, and: bool, left: Value, right: &Expr) -> Value {
+    fn logical(&mut self, and: bool, left: Value, right: &'a Expr) -> Value {
         let (lhs_block, rhs_start, end) = (self.current, self.id(), self.id());
         let (yes, no) = if and {
             (rhs_start, end)
@@ -442,6 +496,22 @@ impl<'a> Lowering<'a> {
 mod tests {
     use super::*;
     use crate::parser::parse;
+
+    #[test]
+    fn byte_literals_are_private_deduplicated_and_guarded() {
+        let fs = parse(
+            r#"ਕੰਮ f(i: ਪੂਰਨ32) { ਬਾਈਟ("ਨ\"\\", i); ਬਾਈਟ("", i); }
+                           ਕੰਮ g() { ਬਾਈਟ("ਨ\"\\", 0); ਬਾਈਟ("B", -1); }"#,
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert_eq!(ir, emit(&fs, None).unwrap());
+        assert!(ir.is_ascii());
+        assert_eq!(ir.matches("private unnamed_addr constant").count(), 2);
+        assert!(ir.contains(r#"[5 x i8] c"\E0\A8\A8\22\5C""#));
+        assert!(!ir.contains("[0 x i8]"));
+        assert!(ir.find("icmp ult i64").unwrap() < ir.find("getelementptr inbounds").unwrap());
+    }
 
     #[test]
     fn checked_before_lowering() {
