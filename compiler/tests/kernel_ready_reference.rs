@@ -73,6 +73,7 @@ int main(void) {
             .args(["--single-core", "--entry", "ਪਹਿਲਾ"])
             .args(["--export", "ਜਗਾਓ=nirmal_wake"])
             .args(["--export", "ਰੋਕੋ=nirmal_block"])
+            .args(["--export", "ਪਹਿਲਾ=nirmal_first"])
             .arg(opt).arg("-o").arg(&object)
             .output().expect("compiler process");
         assert!(result.status.success(), "Nirmal {opt}: {}", String::from_utf8_lossy(&result.stderr));
