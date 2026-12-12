@@ -190,6 +190,25 @@ Rule ohi hai: je nakal asal kam vich tez/surakhit sabit hove taan rakho
 te PERFORMANCE.md vich number likho; na hove taan wajah likh ke chhaddo.
 Entanglement naam layi nahi, judde faisle sahi rakhan layi hai.
 
+## Proactive principles queue (owner bina kahe vi labho)
+
+Nava principle labhna vi kam hai, owner de kehn di wait nahi karni.
+Har principle pehla ithe likho, phir chhota test, phir number naal
+faisla. Jo pehla hi parkheya gaya hai ohda result PERFORMANCE.md vich hai.
+
+| Principle | Kithe fayda | Pehla test |
+| --- | --- | --- |
+| RCU (read-copy-update) | read-heavy shared data bina lock | lexicon/scheduler read cost vs lock |
+| Work-stealing | khaali core kam chori kare, load barabar | 2 CPU job distribution time |
+| NUMA-aware placement | data usi core de nede jithe kam hai | per-CPU data locality napo |
+| Huge pages | TLB miss ghatt | boot/kernel mapping TLB miss count |
+| False-sharing bachao | ik cache line te do core na ladhan | padded vs unpadded atomic (E19 padded ~4× tez sabit) |
+| Arena/pool allocator | ikko vaar saaf, malloc kharcha nahi | arena 0.0017 vs malloc 0.0022 sabit, hor jagah try |
+| Memoization | ikko hisaab dobara nahi | Collatz memo 10.8× sabit, hor function te try |
+| Bitmap scheduler | bit operation naal agla task | bitmap heap to 13× sabit, kernel vich laago test |
+| Branchless select | branch galat andaza mehnga | branchless 0.0505 vs 0.0695 sabit |
+| SoA layout | cache vich sirf lod da data | SoA+freelist jod 3.71–4.63 vs 33.58–34.28 ns/iter sabit |
+
 ## Faisla log (rakheya / chhaddeya)
 
 | Tarih | Item | Faisla | Saboot |
