@@ -4483,3 +4483,4 @@ DEL-C1 exit 42 stage0 barabar.
 - E163 deferred sardi/garmi season har script stage0+selfhost, corpus 426 -> 438, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E164 deferred barsaat/patjhar season har script stage0+selfhost, corpus 438 -> 450, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E165 deferred basant/hunaal season har script stage0+selfhost, corpus 450 -> 462, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+- E166 deferred hafta/mahina duration har script stage0+selfhost, corpus 462 -> 474, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
