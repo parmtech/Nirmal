@@ -378,6 +378,8 @@ const DEFERRED: &[&str] = &[
     "ਘੰਟਾ", "ਮਿੰਟ", "ghanta", "mint", "گھنٹہ", "منٹ", "घंटा", "मिनट",
     // E169 sakint/pal duration forms (PROPOSED): samah aaya nahi, abstain.
     "ਸਕਿੰਟ", "ਪਲ", "sakint", "pal", "سکنٹ", "پل", "सेकंड", "पल",
+    // E170 din/paher duration forms (PROPOSED): samah aaya nahi, abstain.
+    "ਦਿਨ", "ਪਹਿਰ", "din", "paher", "دن", "پہر", "दिन", "पहर",
 ];
 
 /// Pronouns that need a unique context referent (v0.10-04:
@@ -1605,6 +1607,19 @@ mod tests {
             "a.txt pal vikha",
             "a.txt سکنٹ وکھا",
             "a.txt पल दिखाना",
+            // E170 din/paher duration har script: abstain (corpus 510 -> 522).
+            "a.txt ਦਿਨ ਖੋਲ੍ਹ",
+            "a.txt ਪਹਿਰ ਖੋਲ੍ਹ",
+            "a.txt din khol",
+            "a.txt paher khol",
+            "a.txt دن کھول",
+            "a.txt پہر کھول",
+            "a.txt ਦਿਨ ਮਿਟਾ",
+            "a.txt ਪਹਿਰ ਮਿਟਾ",
+            "a.txt din mitana",
+            "a.txt paher vikha",
+            "a.txt دن وکھا",
+            "a.txt पहर दिखाना",
             "ohne keha ehnu khol de",
             "oh kehnda a.txt mita de",
         ] {
