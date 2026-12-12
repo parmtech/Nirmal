@@ -45,3 +45,4 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
 
 - Formal Gurmukhi compiler, natural Punjabi layer, kernel/OS — teenon alag.
 - LLVM backend hi rakho; self-hosting hun nahi; stable ABI da vaada hun nahi.
+- **Owner focus:** fast acting, memory-rich/efficient, powerful, reliable — machine/hardware level C/Rust/Zig wargi power/performance. Har feature eh test pass kare; speed da claim sirf benchmark number naal.
