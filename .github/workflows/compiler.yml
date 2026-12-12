@@ -1,9 +1,9 @@
 name: Nirmal compiler tests
 on:
   push:
-    paths: ['compiler/**', 'kernel/**', '.github/workflows/compiler.yml']
+    paths: ['compiler/**', 'kernel/**', 'benchmarks/**', '.github/workflows/compiler.yml']
   pull_request:
-    paths: ['compiler/**', 'kernel/**', '.github/workflows/compiler.yml']
+    paths: ['compiler/**', 'kernel/**', 'benchmarks/**', '.github/workflows/compiler.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -64,6 +64,13 @@ jobs:
           printf 'ਟੋਂਗ\n' | results/greet > results/greet.txt
           printf 'ਤੁਹਾਡਾ ਨਾਂ? ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ਟੋਂਗ!\n' | cmp - results/greet.txt
           (cd results && sha256sum nirmal sum42 loop15 greet *.o > SHA256SUMS)
+      - name: Benchmark smoke vs C/Rust (exit codes must match, numbers recorded)
+        run: |
+          CLANG="$NIRMAL_CLANG" NIRMAL_BIN="$PWD/results/nirmal" \
+            python3 benchmarks/bench.py --workload all --runs 3 --compile-runs 1 \
+            | tee results/bench.log
+          grep -q '| Nirmal |.*| True |' results/bench.log
+          ! grep -q '| False |' results/bench.log
       - name: Check Multiboot map parsing with address and undefined behavior sanitizers
         run: |
           cc -std=c11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie kernel/map.c kernel/map_test.c -o results/map-sanitized
@@ -103,7 +110,7 @@ jobs:
           import os, pathlib
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               for f in ("results/versions.txt", "results/debug.log", "results/release.log",
-                        "results/native.log", "results/greet.txt", "results/queue-check.log", "results/loader-check.log", "kernel/build/status.log", "kernel/build/scheduler-timing.txt",
+                        "results/native.log", "results/bench.log", "results/greet.txt", "results/queue-check.log", "results/loader-check.log", "kernel/build/status.log", "kernel/build/scheduler-timing.txt",
                         "results/files.log", "results/shell.log", "results/volume.log",
                         "kernel/build/shell-ram-O2.serial", "kernel/build/shell-recover-O2.serial", "kernel/build/shell-tree-reload-O2.serial",
                         "kernel/build/scheduler.csv", "kernel/build/SHA256SUMS"):
