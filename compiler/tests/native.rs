@@ -705,6 +705,225 @@ mod linux {
         fs::write(&ll, &ir).unwrap();
         success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
         assert_eq!(run(&built).code(), Some(42));
+        // E88 type-suffix fusion: ਕਿਸਮਪੀਟੀਆਰਛਾਪੋ type+",ptr ",
+        // ਕਿਸਮਨਵੀਂਛਾਪੋ type+"\n", ਲੋਡਕਿਸਮਛਾਪੋ "=load "+type+
+        // ",ptr " ikko literal call (write call 259,026 ->
+        // 249,221 self-emit te, -3.79%). IR byte-barabar
+        // purane emitter naal verify kita si (self-source
+        // input). Struct type fallback raah vi.
+        fs::write(
+            &input,
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ p = ਬਿੰਦੂ { x: 20, y: 22 }; \
+             ਬਦਲ a: ਪੂਰਨ੬੪ = 0; \
+             ਜੇ p.x + p.y == 42 && a == 0 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("=load i64,ptr "), "{ir}");
+        assert!(ir.contains("=load { i32,i32 },ptr "), "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        // E89 br-pattern fusion: ਸ਼ਾਖਾਲੇਬਲਛਾਪੋ "br label %L",
+        // ਕੌਮਾਲੇਬਲਛਾਪੋ ",label %L", ਸ਼ਰਤਸ਼ਾਖਾਛਾਪੋ "br i1 %t"
+        // ikko table-slice call (write call 290,593 ->
+        // 276,696 self-emit te, -4.78%). IR byte-barabar
+        // purane emitter naal verify kita si (self-source
+        // input). ਜੇ/ਜਦਤੱਕ/&&/|| saare br raah.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 0; \
+             ਜਦਤੱਕ x < 20 { x = x + 1; } \
+             ਜੇ x == 20 && x > 10 || x == 1 { ਵਾਪਸ x + 22; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("br i1 %t"), "{ir}");
+        assert!(ir.contains(",label %L"), "{ir}");
+        assert!(ir.contains("br label %L"), "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        // E90 store+icmp/fcmp literal fusion: ਸਟੋਰਕਿਸਮਛਾਪੋ
+        // "\nstore i32 " ikko call, ਤੁਲਨਾਕਿਸਮਛਾਪੋ "=icmp
+        // sge i32 "/"=fcmp oeq double " ikko call (write
+        // call 278,204 -> 274,421 self-emit ikko input te,
+        // -1.36%). IR byte-barabar purane emitter naal
+        // verify kita si. NaN fcmp ordered (oeq/olt false),
+        // unsigned ult/ugt, signed sge/sle, plain store.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 0; x = 40; ਬਦਲ u: ਕੁਦਰਤੀ੩੨ = 5; ਬਦਲ y: ਦਸ਼ਮਲਵ੬੪ = 0.0; ਬਦਲ z = y / y; ਜੇ z == z { ਵਾਪਸ 1; } ਜੇ z < 1.0 { ਵਾਪਸ 2; } ਜੇ u < 3 { ਵਾਪਸ 4; } ਜੇ x >= 40 && x <= 40 && x != 1 && u > 3 { ਵਾਪਸ x + 2; } ਵਾਪਸ 5; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("store i32 %t"), "{ir}");
+        assert!(ir.contains("=fcmp oeq double %t"), "{ir}");
+        assert!(ir.contains("=fcmp olt double %t"), "{ir}");
+        assert!(ir.contains("=icmp ult i32 %t"), "{ir}");
+        assert!(ir.contains("=icmp ugt i32 %t"), "{ir}");
+        assert!(ir.contains("=icmp sge i32 %t"), "{ir}");
+        assert!(ir.contains("=icmp sle i32 %t"), "{ir}");
+        // E91 bool materialization: comparison/&& value
+        // context vich (decl/return/call-arg), bool-returning
+        // function condition vich; int condition reject.
+        fs::write(
+            &input,
+            "ਕੰਮ ਜੋੜਾ(ਅ: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ ਅ % 2 == 0; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ b: ਤਰਕ = 1 == 1; ਰੱਖ c = 2 < 3 && 3 < 4; ਜੇ b && c && ਜੋੜਾ(੧੦) && !ਜੋੜਾ(੭) { ਵਾਪਸ 42; } ਵਾਪਸ 0; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        fs::write(&input, "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ 1 { ਵਾਪਸ 42; } ਵਾਪਸ 0; }\n").unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(1));
+        // E92 entry-select: --entry ਪਰਖ ਮੁੱਖ ton alag entry,
+        // unknown entry reject, parenthesized shift comparison
+        // condition nahi, negate -(MIN) checked trap path.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\n\
+             ਕੰਮ ਪਰਖ() -> ਪੂਰਨ੩੨ { ਜੇ (1 << 5) != 32 { ਵਾਪਸ 2; } ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter)
+            .arg(&input)
+            .args(["--entry", "ਪਰਖ"])
+            .output()
+            .unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        let emitted = Command::new(&emitter)
+            .arg(&input)
+            .args(["--entry", "ਅਣਜਾਣ"])
+            .output()
+            .unwrap();
+        assert_eq!(emitted.status.code(), Some(1));
+        fs::write(&input, "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ -(-2147483648); }\n").unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("ssub.with.overflow"), "{ir}");
+        // E93 ਪੜ੍ਹੋ builtin (parity doc yes si par emitter
+        // vich hai hi nahi si) + ਸਥਿਤੀ storage shadow:
+        // ਆਕਾਰ/ਸਥਿਤੀ builtin sirf '(' agge te bina
+        // local/storage shadow de.
+        fs::write(
+            &input,
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਥਿਤੀ: [ਪੂਰਨ੩੨; 2];\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਸਥਿਤੀ[0] = 40; ਵਾਪਸ ਸਥਿਤੀ[0] + ਲੰਬਾਈ(ਪੜ੍ਹੋ()); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("declare ptr @nirmal_read(ptr)"), "{ir}");
+        fs::write(&input, "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪੜ੍ਹੋ(1); }\n").unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(1));
+        // E94 argv differential: ਦਲੀਲਗਿਣਤੀ/ਦਲੀਲ emitter
+        // IR vich argc/arg/set_args declare; differential.py
+        // synthetic argv/stdin 13 case stage0 barabar.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਲਿਖੋ(ਦਲੀਲ(1)); ਵਾਪਸ ਦਲੀਲਗਿਣਤੀ(); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("declare i32 @nirmal_argc()"), "{ir}");
+        assert!(ir.contains("declare ptr @nirmal_arg(i32,ptr)"), "{ir}");
+        // E95 error differential: immutable assign reject
+        // (ਰੱਖ local, param, struct field), ਬਦਲ accept.
+        // differential.py synthetic error 24 case dono
+        // raah reject exit 1.
+        for src in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 1; x = 2; ਵਾਪਸ x; }\n",
+            "ਕੰਮ f(a: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { a = 2; ਵਾਪਸ a; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ f(1); }\n",
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ p = ਬਿੰਦੂ { y: 2, x: 40 }; \
+             p.x = 42; ਵਾਪਸ p.x; }\n",
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{src}");
+        }
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; x = 42; ਵਾਪਸ x; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        // E97 float edge differential: NaN != is fcmp une
+        // (one si, NaN te false), -0.0 literal sign bache
+        // (fadd -0 base), f32/f64 underflow literal signed
+        // zero (clang underflow reject karda si).
+        // differential.py synthetic float 13 case stage0
+        // barabar, print-format dono-reject.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ z: ਦਸ਼ਮਲਵ੬੪ = 0.0; \
+             ਰੱਖ n = z / z; ਜੇ !(n != n) { ਵਾਪਸ 1; } \
+             ਰੱਖ m: ਦਸ਼ਮਲਵ੬੪ = -0.0; \
+             ਜੇ !(1.0 / m < -1.0e308) { ਵਾਪਸ 2; } \
+             ਰੱਖ a: ਦਸ਼ਮਲਵ੩੨ = 1.0e-46; ਜੇ a != 0.0 { ਵਾਪਸ 3; } \
+             ਰੱਖ b: ਦਸ਼ਮਲਵ੬੪ = 1.0e-330; ਜੇ b != 0.0 { ਵਾਪਸ 4; } \
+             ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("fcmp une double"), "{ir}");
+        assert!(!ir.contains("fcmp one"), "{ir}");
+        fs::write(&ll, ir.as_bytes()).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        // E98 string/unicode differential: text comparison
+        // saare op (@h5 lexicographic byte, stage0 C12
+        // barabar; pehlan emitter reject karda si), invalid
+        // escape reject (u/0/q/x, stage0 lexer barabar;
+        // pehlan literal byte ban janda si).
+        // differential.py synthetic string 22 case.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ \"abc\" == \"abc\" { \
+             ਜੇ \"abc\" < \"abd\" { ਜੇ \"abd\" > \"abc\" { \
+             ਜੇ \"\" < \"a\" { ਵਾਪਸ 42; } } } } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("@h5(%x"), "{ir}");
+        fs::write(&ll, ir.as_bytes()).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        for src in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਲਿਖੋ(\"\\u{41}\"); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਲਿਖੋ(\"\\q\"); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਲਿਖੋ(\"a\\0b\"); ਵਾਪਸ 42; }\n",
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{src}");
+        }
         // Expression subset: (2 + 3) * 4 + 28 = 48, same
         // observable behavior as the stage0 build.
         fs::write(&input, "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ (੨ + 3) * 4 + 28; }\n").unwrap();

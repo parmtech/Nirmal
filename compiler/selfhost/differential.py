@@ -1,0 +1,609 @@
+#!/usr/bin/env python3
+"""C06 differential check: stage0 (Rust) vs selfhost IR emitter.
+
+Har fixture dono raahan naal build karke exit code + stdout
+compare karda hai. E92 ton emitter --entry NAME support
+karda hai, is layi manifest diyaan saariyaan rows (exit,
+signal, error) + benchmarks chalday ne; koi row skip nahi.
+E93 ton manifest ton bahar de saare .nirmal vi chalday ne
+(fixtures bache, kernel/, selfhost/, compiler/selfhost/);
+ohna layi dono-reject mismatch nahi (library/module/opt-in
+files), par ikko raah build kare taan mismatch hai. Emitter
+IR host_io.c naal link hunda hai (bootstrap.sh barabar),
+nahi taan runtime wale program nakli stage0-only lagde ne.
+Stdin ik line ditti jandi hai (ਪੜ੍ਹੋ wale program, greet).
+E94: synthetic argv/stdin case vi — ਦਲੀਲਗਿਣਤੀ/ਦਲੀਲ (0/1/kai/
+khaali/Punjabi/wadda arg) ate ਪੜ੍ਹੋ (ik line/khaali/bina
+newline/waddi line/Punjabi/do line) dono raah exit+stdout
+compare. ਦਲੀਲ(0) compare nahi hunda, binary path alag hai.
+E95: synthetic error case vi — galat program dono raah
+reject exit code compare (message C15 da hai, compare
+nahi). Emitter immutable assign (ਰੱਖ/param/field) hun
+reject karda hai, immutable known-gap khatam.
+E96: synthetic runtime trap case vi — div/mod zero,
+INT_MIN/-1, negate, overflow add/sub/mul, OOB read/write/
+negative, shift wide/negative, stdout-before-trap; runtime
+value ਦਲੀਲਗਿਣਤੀ() ton, exit/signal+stdout compare,
+timeout 10s. Null/raw pointer nahi (ਅਸੁਰੱਖਿਅਤ crash
+signal platform-nirbhar, safe test nahi).
+E97: synthetic float edge case vi — NaN, +/-inf, -0.0,
+subnormal f32/f64, f32 narrowing/f64 widening, rounding,
+checked conversion trunc/overflow, ਫਮਾ exact, min/max
+NaN, literal parse; exit+stdout exact compare. Float
+print builtin hai hi nahi (ਲਿਖੋ sirf text), oh case
+dono-reject hai, host runtime da known karan hai.
+E98: synthetic string/unicode edge case vi — khaali,
+combining/nukta, emoji, escape, slice mid-codepoint,
+find overlap, starts/ends, text comparison saare op,
+5000-char lambi; invalid escape (u/0/q/x wale),
+control/NUL literal, concat dono-reject (stage0 lexer
+sirf backslash, quote, n, r, t escape dinda hai). Char literal
+known-gap hai (E64 other worker).
+
+Usage: python3 compiler/selfhost/differential.py [--keep]
+Exit 0 je koi mismatch nahi, 1 je mismatch mile.
+"""
+import csv
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+FIXTURES = ROOT / "compiler/tests/fixtures"
+BENCH = ROOT / "benchmarks/src"
+
+# Known gaps dooje hisse/worker kol ne; eh mismatch nahi ginay
+# janday, par har vaar print hunde ne taan lukay na rehan.
+KNOWN_GAPS = {
+    "alloc.nirmal": "alloc E64 other worker",
+    "register.nirmal": "register E64 other worker",
+    "partition.nirmal": "partition other worker",
+    "quota.nirmal": "quota/alloc other worker",
+    "hardware.nirmal": "volatile other worker",
+    "sync.nirmal": "volatile other worker",
+    "float.nirmal": "char type/literal E64 other worker",
+    "reborrow.nirmal": "reborrow C05",
+    "mixed-digits.nirmal": "mixed digits C01 (emitter accept)",
+    "char-literal.nirmal": "char type/literal E64 other worker",
+}
+
+
+def run(cmd, timeout=30, stdin=None):
+    try:
+        p = subprocess.run(cmd, capture_output=True, timeout=timeout,
+                           input=stdin)
+        return p.returncode, p.stdout
+    except subprocess.TimeoutExpired:
+        return "timeout", b""
+
+
+def build_stage0(stage0, src, out, entry=None):
+    cmd = [str(stage0), "build", str(src), "--single-core",
+           "-O2", "-o", str(out)]
+    if entry and entry != "ਮੁੱਖ":
+        cmd[3:3] = ["--entry", entry]
+    rc, _ = run(cmd)
+    return rc == 0
+
+
+def build_emitter(emitter, src, work, entry=None):
+    cmd = [str(emitter), str(src)]
+    if entry and entry != "ਮੁੱਖ":
+        cmd += ["--entry", entry]
+    rc, ir = run(cmd)
+    if rc != 42 or not ir:
+        return False
+    ll = work / "out.ll"
+    ll.write_bytes(ir)
+    rc, _ = run(["clang", "-O2", str(ll),
+                 str(ROOT / "compiler/src/host_io.c"),
+                 "-I", str(ROOT / "compiler/src"),
+                 "-o", str(work / "emit-bin")])
+    return rc == 0
+
+
+def main():
+    work = pathlib.Path(tempfile.mkdtemp(prefix="c06-diff-"))
+    stage0 = work / "stage0"
+    print("building stage0 ...", flush=True)
+    cargo = pathlib.Path.home() / ".cargo/bin/cargo"
+    rc, _ = run([str(cargo) if cargo.exists() else "cargo",
+                 "build", "--release", "--manifest-path",
+                 str(ROOT / "compiler/Cargo.toml")], timeout=600)
+    built = ROOT / "compiler/target/release/nirmal"
+    if rc != 0 or not built.exists():
+        print("stage0 build FAIL")
+        return 2
+    stage0 = built
+    emitter = work / "emitter"
+    rc, _ = run([str(stage0), "build",
+                 str(ROOT / "compiler/selfhost/emitter.nirmal"),
+                 "--single-core", "-O2", "-o", str(emitter)])
+    if rc != 0:
+        print("emitter build FAIL")
+        return 2
+
+    cases = []  # (name, path, expect_reject, entry)
+    seen = set()
+    with open(FIXTURES / "manifest.tsv", encoding="utf-8") as f:
+        for row in csv.DictReader(f, delimiter="\t"):
+            key = (row["source"], row["entry"], row["outcome"])
+            if key in seen:
+                continue
+            seen.add(key)
+            entry = None if row["entry"] == "-" else row["entry"]
+            cases.append((row["source"], FIXTURES / row["source"],
+                          row["outcome"] == "error", entry))
+    for src in sorted(BENCH.glob("*.nirmal")):
+        cases.append((f"bench/{src.name}", src, False, None))
+    # E93: manifest ton bahar de saare .nirmal. expect_reject
+    # None = dono-reject theek hai (koi ਮੁੱਖ nahi / module /
+    # opt-in), ikko build kare taan mismatch.
+    in_manifest = {c[0] for c in cases}
+    for src in sorted(FIXTURES.glob("*.nirmal")):
+        if src.name not in in_manifest:
+            cases.append((src.name, src, None, None))
+    for pat in ("kernel/*.nirmal", "selfhost/*.nirmal",
+                "compiler/selfhost/*.nirmal"):
+        for src in sorted(ROOT.glob(pat)):
+            cases.append((str(src.relative_to(ROOT)), src, None, None))
+
+    match = both_reject = stage0_only = emitter_only = 0
+    mismatches = []
+    for name, src, expect_reject, entry in cases:
+        s_bin = work / "stage0-bin"
+        s_ok = build_stage0(stage0, src, s_bin, entry)
+        e_ok = build_emitter(emitter, src, work, entry)
+        if expect_reject is None and not s_ok and not e_ok:
+            both_reject += 1
+            continue
+        if expect_reject:
+            if not s_ok and not e_ok:
+                both_reject += 1
+            elif s_ok and e_ok:
+                mismatches.append(f"{name}[{entry}]: error fixture dono accept")
+            elif s_ok:
+                mismatches.append(f"{name}[{entry}]: error fixture stage0 accept, emitter reject")
+            else:
+                mismatches.append(f"{name}[{entry}]: error fixture emitter accept, stage0 reject")
+            continue
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10, stdin=b"test\n")
+            e_rc, e_out = run([str(work / "emit-bin")], timeout=10,
+                              stdin=b"test\n")
+            if s_rc == e_rc and s_out == e_out:
+                match += 1
+            else:
+                mismatches.append(
+                    f"{name}[{entry}]: stage0 rc={s_rc} out={s_out[:60]!r} "
+                    f"emitter rc={e_rc} out={e_out[:60]!r}")
+        elif s_ok:
+            stage0_only += 1
+            mismatches.append(f"{name}[{entry}]: stage0 build ok, emitter reject/fail")
+        elif e_ok:
+            emitter_only += 1
+            mismatches.append(f"{name}[{entry}]: emitter build ok, stage0 reject/fail")
+        else:
+            both_reject += 1
+            mismatches.append(f"{name}[{entry}]: dono build fail (manifest exit row)")
+
+    # E94 synthetic argv/stdin: ikko program, kai input.
+    argv_src = work / "argv-case.nirmal"
+    argv_src.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n"
+        "    ਜੇ ਦਲੀਲਗਿਣਤੀ() < 2 { ਲਿਖੋ(\"NONE\\n\"); ਵਾਪਸ 1; }\n"
+        "    ਲਿਖੋ(\"[\"); ਲਿਖੋ(ਦਲੀਲ(1)); ਲਿਖੋ(\"]\");\n"
+        "    ਜੇ ਦਲੀਲਗਿਣਤੀ() > 2 { ਲਿਖੋ(ਦਲੀਲ(2)); } ਨਹੀਂਤਾਂ { ਲਿਖੋ(\"-\"); }\n"
+        "    ਲਿਖੋ(\"\\n\");\n"
+        "    ਵਾਪਸ ਦਲੀਲਗਿਣਤੀ();\n}\n", encoding="utf-8")
+    stdin_src = work / "stdin-case.nirmal"
+    stdin_src.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n"
+        "    ਰੱਖ ਲਾਈਨ: ਲਿਖਤ = ਪੜ੍ਹੋ();\n"
+        "    ਲਿਖੋ(\"[\"); ਲਿਖੋ(ਲਾਈਨ); ਲਿਖੋ(\"]\\n\");\n"
+        "    ਵਾਪਸ ਲੰਬਾਈ(ਲਾਈਨ);\n}\n", encoding="utf-8")
+    synth = [
+        ("argv/0", argv_src, [], None),
+        ("argv/1", argv_src, ["hello"], None),
+        ("argv/3", argv_src, ["a", "b", "c"], None),
+        ("argv/empty", argv_src, [""], None),
+        ("argv/punjabi", argv_src, ["ਪੰਜਾਬੀ", "ਦੂਜਾ"], None),
+        ("argv/big", argv_src, ["x" * 5000], None),
+        ("argv/space-flag", argv_src, ["a b", "--entry"], None),
+        ("stdin/line", stdin_src, [], b"hello\n"),
+        ("stdin/empty", stdin_src, [], b""),
+        ("stdin/no-newline", stdin_src, [], b"no-newline"),
+        ("stdin/big", stdin_src, [], b"x" * 5000 + b"\n"),
+        ("stdin/punjabi", stdin_src, [], "ਪੰਜਾਬੀ\n".encode()),
+        ("stdin/two-lines", stdin_src, [], b"line1\nline2\n"),
+    ]
+    built_synth = {}
+    for name, src, args, stdin in synth:
+        if src not in built_synth:
+            s_bin = work / f"synth-{src.stem}-stage0"
+            s_ok = build_stage0(stage0, src, s_bin)
+            e_ok = build_emitter(emitter, src, work)
+            e_bin = work / "emit-bin"
+            e_copy = work / f"synth-{src.stem}-emitter"
+            if e_ok:
+                e_copy.write_bytes(e_bin.read_bytes())
+                e_copy.chmod(0o755)
+            built_synth[src] = (s_ok, s_bin, e_ok, e_copy)
+        s_ok, s_bin, e_ok, e_bin = built_synth[src]
+        cases.append((name, src, False, None))
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)] + args, timeout=10,
+                              stdin=stdin)
+            e_rc, e_out = run([str(e_bin)] + args, timeout=10,
+                              stdin=stdin)
+            if s_rc == e_rc and s_out == e_out:
+                match += 1
+            else:
+                mismatches.append(
+                    f"{name}: stage0 rc={s_rc} out={s_out[:60]!r} "
+                    f"emitter rc={e_rc} out={e_out[:60]!r}")
+        elif s_ok:
+            stage0_only += 1
+            mismatches.append(f"{name}: stage0 build ok, emitter reject/fail")
+        elif e_ok:
+            emitter_only += 1
+            mismatches.append(f"{name}: emitter build ok, stage0 reject/fail")
+        else:
+            both_reject += 1
+            mismatches.append(f"{name}: dono build fail (synthetic)")
+
+    # E95 synthetic error: galat program, dono reject exit 1.
+    # Message compare nahi (C15 diagnostics), sirf exit code.
+    M = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n%s\n}\n"
+    err_cases = {
+        "unknown-var": M % "ਵਾਪਸ ਅਣਜਾਣ;",
+        "unknown-fn": M % "ਵਾਪਸ ਅਣਜਾਣ(1);",
+        "type-decl": M % 'ਰੱਖ x: ਪੂਰਨ੩੨ = "hi"; ਵਾਪਸ x;',
+        "type-ret": M % 'ਵਾਪਸ "hi";',
+        "type-assign": M % 'ਬਦਲ x = 1; x = "hi"; ਵਾਪਸ x;',
+        "arity-few": "ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ "
+                     "{ ਵਾਪਸ a + b; }\n" + M % "ਵਾਪਸ ਜੋੜ(1);",
+        "arity-many": "ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ "
+                      "{ ਵਾਪਸ a; }\n" + M % "ਵਾਪਸ ਜੋੜ(1, 2);",
+        "dup-decl": M % "ਰੱਖ x = 1; ਰੱਖ x = 2; ਵਾਪਸ x;",
+        "dup-fn": "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\n"
+                  "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }\n" + M % "ਵਾਪਸ f();",
+        "int-condition": M % "ਜੇ 1 { ਵਾਪਸ 1; } ਵਾਪਸ 0;",
+        "overflow-literal": M % "ਵਾਪਸ 99999999999999999999;",
+        "overflow-i8": M % "ਰੱਖ x: ਪੂਰਨ੮ = 200; ਵਾਪਸ x;",
+        "missing-return": "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n"
+                          " ਜੇ ਝੂਠ { ਵਾਪਸ 1; }\n}\n",
+        "stray-break": "ਕੰਮ ਮੁੱਖ() { ਰੋਕ; }\n",
+        "borrow-conflict": M % "ਬਦਲ x = 1; ਰੱਖ a = &ਬਦਲ x; "
+                               "ਰੱਖ b = &ਬਦਲ x; ਵਾਪਸ *a + *b;",
+        "borrow-shared-mut": M % "ਬਦਲ x = 1; ਰੱਖ a = &x; "
+                                 "ਰੱਖ b = &ਬਦਲ x; ਵਾਪਸ *a + *b;",
+        "assign-immutable": M % "ਰੱਖ x = 1; x = 2; ਵਾਪਸ x;",
+        "assign-param": "ਕੰਮ f(a: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ "
+                        "{ a = 2; ਵਾਪਸ a; }\n" + M % "ਵਾਪਸ f(1);",
+        "assign-field-immutable":
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n"
+            + M % "ਰੱਖ p = ਬਿੰਦੂ { y: 2, x: 40 }; p.x = 42; ਵਾਪਸ p.x;",
+        "syntax": "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ; }\n",
+        "div-type": M % 'ਵਾਪਸ 1 + "hi";',
+        "call-nonfn": M % "ਰੱਖ x = 1; ਵਾਪਸ x();",
+        "index-oob-const": M % "ਰੱਖ a: [ਪੂਰਨ੩੨; 3] = [1, 2, 3]; "
+                               "ਵਾਪਸ a[5];",
+    }
+    for name, src_text in err_cases.items():
+        src = work / f"err-{name}.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"err/{name}", src, True, None))
+        s_rc, _ = run([str(stage0), "build", str(src),
+                       "--single-core", "-O2",
+                       "-o", str(work / "err-bin")])
+        e_rc, _ = run([str(emitter), str(src)])
+        if s_rc == 1 and e_rc == 1:
+            both_reject += 1
+        elif s_rc == 0 and e_rc == 42:
+            mismatches.append(f"err/{name}: error case dono accept")
+        elif s_rc == 0:
+            mismatches.append(
+                f"err/{name}: stage0 accept, emitter reject rc={e_rc}")
+        elif e_rc == 42:
+            mismatches.append(
+                f"err/{name}: emitter accept, stage0 reject rc={s_rc}")
+        else:
+            mismatches.append(
+                f"err/{name}: reject exit alag stage0={s_rc} "
+                f"emitter={e_rc}")
+    # Bad entry: sahi program, galat --entry dono reject.
+    cases.append(("err/bad-entry", argv_src, True, "ਅਣਜਾਣ"))
+    s_rc, _ = run([str(stage0), "build", str(argv_src),
+                   "--entry", "ਅਣਜਾਣ", "--single-core", "-O2",
+                   "-o", str(work / "err-bin")])
+    e_rc, _ = run([str(emitter), str(argv_src),
+                   "--entry", "ਅਣਜਾਣ"])
+    if s_rc == 1 and e_rc == 1:
+        both_reject += 1
+    else:
+        mismatches.append(
+            f"err/bad-entry: stage0={s_rc} emitter={e_rc}")
+
+    # E96 synthetic runtime trap: program build hunda hai,
+    # chaldeyaan trap karda hai. Runtime value ਦਲੀਲਗਿਣਤੀ()
+    # ton aanda hai (0 args => 1) taan const-fold/reject na
+    # hove. Exit code/signal + stdout compare, timeout 10s.
+    # Null/raw pointer case nahi: ਅਸੁਰੱਖਿਅਤ crash signal
+    # platform te nirbhar hai, safe test nahi banda.
+    Z = "ਰੱਖ z = ਦਲੀਲਗਿਣਤੀ() - 1; "  # runtime 0
+    trap_cases = {
+        "div-zero": M % (Z + "ਵਾਪਸ 10 / z;"),
+        "mod-zero": M % (Z + "ਵਾਪਸ 10 % z;"),
+        "div-min": M % ("ਰੱਖ m = 0 - 2147483647 - 1; "
+                        "ਰੱਖ n = 0 - ਦਲੀਲਗਿਣਤੀ(); ਵਾਪਸ m / n;"),
+        "mod-min": M % ("ਰੱਖ m = 0 - 2147483647 - 1; "
+                        "ਰੱਖ n = 0 - ਦਲੀਲਗਿਣਤੀ(); ਵਾਪਸ m % n;"),
+        "negate-min": M % ("ਰੱਖ m = 0 - 2147483647 - 1; "
+                           "ਵਾਪਸ -m;"),
+        "overflow-add": M % ("ਰੱਖ w = 2147483647; "
+                             "ਵਾਪਸ w + ਦਲੀਲਗਿਣਤੀ();"),
+        "overflow-sub": M % ("ਰੱਖ m = 0 - 2147483647 - 1; "
+                             "ਵਾਪਸ m - ਦਲੀਲਗਿਣਤੀ();"),
+        "overflow-mul": M % ("ਰੱਖ w = 100000; "
+                             "ਵਾਪਸ w * (30000 + ਦਲੀਲਗਿਣਤੀ());"),
+        "oob-read": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਨੇ: [ਪੂਰਨ੩੨; ੩];\n"
+                    + M % "ਵਾਪਸ ਖਾਨੇ[ਦਲੀਲਗਿਣਤੀ() + 2];",
+        "oob-write": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਨੇ: [ਪੂਰਨ੩੨; ੩];\n"
+                     + M % ("ਖਾਨੇ[ਦਲੀਲਗਿਣਤੀ() + 2] = 42; "
+                            "ਵਾਪਸ ਖਾਨੇ[0];"),
+        "oob-negative": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਨੇ: [ਪੂਰਨ੩੨; ੩];\n"
+                        + M % (Z + "ਵਾਪਸ ਖਾਨੇ[z - 1];"),
+        "shift-wide": M % "ਵਾਪਸ 1 << (ਦਲੀਲਗਿਣਤੀ() + 31);",
+        "shift-negative": M % (Z + "ਵਾਪਸ 1 << (z - 1);"),
+        "stdout-before-trap": M % (Z + 'ਲਿਖੋ("before\\n"); '
+                                   "ਵਾਪਸ 10 / z;"),
+    }
+    for name, src_text in trap_cases.items():
+        src = work / f"trap-{name}.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"trap/{name}", src, False, None))
+        s_bin = work / f"trap-{name}-stage0"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, work)
+        e_bin = work / f"trap-{name}-emitter"
+        if e_ok:
+            e_bin.write_bytes((work / "emit-bin").read_bytes())
+            e_bin.chmod(0o755)
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10)
+            e_rc, e_out = run([str(e_bin)], timeout=10)
+            if s_rc == e_rc and s_out == e_out and s_rc != 0:
+                match += 1
+            elif s_rc == e_rc and s_out == e_out:
+                mismatches.append(
+                    f"trap/{name}: trap nahi hoya, dono rc=0")
+            else:
+                mismatches.append(
+                    f"trap/{name}: stage0 rc={s_rc} "
+                    f"out={s_out[:60]!r} emitter rc={e_rc} "
+                    f"out={e_out[:60]!r}")
+        elif s_ok:
+            stage0_only += 1
+            mismatches.append(
+                f"trap/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            emitter_only += 1
+            mismatches.append(
+                f"trap/{name}: emitter build ok, stage0 reject")
+        else:
+            both_reject += 1
+            mismatches.append(f"trap/{name}: dono build fail")
+
+    # E97 synthetic float edge: NaN/inf/-0/subnormal/
+    # conversion/rounding/fma/minmax/literal. Har program
+    # check pass hon te 42, nahi taan alag code; dono raah
+    # exit+stdout exact compare. Print-format: float print
+    # builtin hai hi nahi (ਲਿਖੋ sirf text), dono reject.
+    float_cases = {
+        "nan": M % ("ਰੱਖ z: ਦਸ਼ਮਲਵ੬੪ = 0.0; ਰੱਖ n = z / z; "
+                    "ਜੇ n == n { ਵਾਪਸ 1; } "
+                    "ਜੇ !(n != n) { ਵਾਪਸ 2; } "
+                    "ਜੇ n < 1.0 || n > 1.0 || n <= n { ਵਾਪਸ 3; } "
+                    "ਵਾਪਸ 42;"),
+        "inf": M % ("ਰੱਖ z: ਦਸ਼ਮਲਵ੬੪ = 0.0; ਰੱਖ i = 1.0 / z; "
+                    "ਰੱਖ j = -1.0 / z; "
+                    "ਜੇ !(i > 1.0e308) { ਵਾਪਸ 1; } "
+                    "ਜੇ !(j < -1.0e308) { ਵਾਪਸ 2; } "
+                    "ਰੱਖ n = i - i; ਜੇ n == n { ਵਾਪਸ 3; } "
+                    "ਰੱਖ m = i / i; ਜੇ m == m { ਵਾਪਸ 4; } "
+                    "ਵਾਪਸ 42;"),
+        "neg-zero": M % ("ਰੱਖ z: ਦਸ਼ਮਲਵ੬੪ = -0.0; "
+                         "ਜੇ z != 0.0 { ਵਾਪਸ 1; } "
+                         "ਜੇ !(1.0 / z < -1.0e308) { ਵਾਪਸ 2; } "
+                         "ਰੱਖ p = z * -1.0; "
+                         "ਜੇ !(1.0 / p > 1.0e308) { ਵਾਪਸ 3; } "
+                         "ਰੱਖ s = z + z; "
+                         "ਜੇ !(1.0 / s < -1.0e308) { ਵਾਪਸ 4; } "
+                         "ਵਾਪਸ 42;"),
+        "subnormal64": M % ("ਰੱਖ a: ਦਸ਼ਮਲਵ੬੪ = 5.0e-324; "
+                            "ਜੇ !(a > 0.0) { ਵਾਪਸ 1; } "
+                            "ਜੇ !(a < 1.0e-320) { ਵਾਪਸ 2; } "
+                            "ਰੱਖ b = a + a; "
+                            "ਜੇ b != 1.0e-323 { ਵਾਪਸ 3; } "
+                            "ਰੱਖ c: ਦਸ਼ਮਲਵ੬੪ = 1.0e-320; "
+                            "ਜੇ !(c > a) { ਵਾਪਸ 4; } "
+                            "ਰੱਖ d: ਦਸ਼ਮਲਵ੬੪ = 1.0e-330; "
+                            "ਜੇ d != 0.0 { ਵਾਪਸ 5; } "
+                            "ਰੱਖ e: ਦਸ਼ਮਲਵ੬੪ = -1.0e-330; "
+                            "ਜੇ !(1.0 / e < -1.0e308) { ਵਾਪਸ 6; } "
+                            "ਵਾਪਸ 42;"),
+        "subnormal32": M % ("ਰੱਖ a: ਦਸ਼ਮਲਵ੩੨ = 1.0e-45; "
+                            "ਜੇ !(a > 0.0) { ਵਾਪਸ 1; } "
+                            "ਜੇ !(a < 1.0e-40) { ਵਾਪਸ 2; } "
+                            "ਰੱਖ b: ਦਸ਼ਮਲਵ੩੨ = 1.0e-46; "
+                            "ਜੇ b != 0.0 { ਵਾਪਸ 3; } "
+                            "ਰੱਖ c: ਦਸ਼ਮਲਵ੩੨ = -1.0e-46; "
+                            "ਰੱਖ d: ਦਸ਼ਮਲਵ੬੪ = ਜਾਂਚਬਦਲੀ(c); "
+                            "ਜੇ !(1.0 / d < -1.0e308) { ਵਾਪਸ 4; } "
+                            "ਵਾਪਸ 42;"),
+        "f32-narrow": M % ("ਰੱਖ a: ਦਸ਼ਮਲਵ੩੨ = ਜਾਂਚਬਦਲੀ(1.1); "
+                           "ਰੱਖ b: ਦਸ਼ਮਲਵ੬੪ = ਜਾਂਚਬਦਲੀ(a); "
+                           "ਜੇ b == 1.1 { ਵਾਪਸ 1; } "
+                           "ਜੇ !(b > 1.1) { ਵਾਪਸ 2; } "
+                           "ਰੱਖ c: ਦਸ਼ਮਲਵ੩੨ = ਜਾਂਚਬਦਲੀ(16777217.0); "
+                           "ਰੱਖ d: ਦਸ਼ਮਲਵ੬੪ = ਜਾਂਚਬਦਲੀ(c); "
+                           "ਜੇ d != 16777216.0 { ਵਾਪਸ 3; } "
+                           "ਵਾਪਸ 42;"),
+        "rounding": M % ("ਜੇ 0.1 + 0.2 == 0.3 { ਵਾਪਸ 1; } "
+                         "ਜੇ !(0.1 + 0.2 > 0.3) { ਵਾਪਸ 2; } "
+                         "ਰੱਖ a: ਦਸ਼ਮਲਵ੬੪ = 9007199254740992.0; "
+                         "ਜੇ a + 1.0 != a { ਵਾਪਸ 3; } "
+                         "ਜੇ a + 2.0 == a { ਵਾਪਸ 4; } ਵਾਪਸ 42;"),
+        "convert-trunc": M % ("ਰੱਖ a: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(41.9); "
+                              "ਜੇ a != 41 { ਵਾਪਸ 1; } "
+                              "ਰੱਖ b: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(-41.9); "
+                              "ਜੇ b != -41 { ਵਾਪਸ 2; } "
+                              "ਰੱਖ c: ਦਸ਼ਮਲਵ੬੪ = ਜਾਂਚਬਦਲੀ(-42); "
+                              "ਜੇ c != -42.0 { ਵਾਪਸ 3; } ਵਾਪਸ 42;"),
+        "convert-overflow": M % ("ਰੱਖ a: ਦਸ਼ਮਲਵ੩੨ = "
+                                 "ਜਾਂਚਬਦਲੀ(1.0e300); "
+                                 "ਜੇ a == a { ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+        "fma-exact": M % ("ਰੱਖ a: ਦਸ਼ਮਲਵ੬੪ = 134217729.0; "
+                          "ਰੱਖ b: ਦਸ਼ਮਲਵ੬੪ = 134217727.0; "
+                          "ਰੱਖ c: ਦਸ਼ਮਲਵ੬੪ = -18014398509481984.0; "
+                          "ਜੇ ਫਮਾ(a, b, c) != -1.0 { ਵਾਪਸ 1; } "
+                          "ਜੇ a * b + c != 0.0 { ਵਾਪਸ 2; } "
+                          "ਵਾਪਸ 42;"),
+        "minmax-nan": M % ("ਰੱਖ z: ਦਸ਼ਮਲਵ੬੪ = 0.0; "
+                           "ਰੱਖ n = z / z; "
+                           "ਰੱਖ a = ਘੱਟੋਘੱਟ(n, 1.0); "
+                           "ਜੇ a == a { ਵਾਪਸ 1; } "
+                           "ਰੱਖ b = ਵੱਧੋਵੱਧ(1.0, n); "
+                           "ਜੇ b == b { ਵਾਪਸ 2; } "
+                           "ਜੇ ਘੱਟੋਘੱਟ(-0.0, 0.0) != 0.0 { ਵਾਪਸ 3; } "
+                           "ਵਾਪਸ 42;"),
+        "literal-parse": M % ("ਰੱਖ a: ਦਸ਼ਮਲਵ੬੪ = 1.7976931348623157e308; "
+                              "ਜੇ !(a > 1.0e308) { ਵਾਪਸ 1; } "
+                              "ਰੱਖ b: ਦਸ਼ਮਲਵ੬੪ = 2.2250738585072014e-308; "
+                              "ਜੇ !(b > 0.0) { ਵਾਪਸ 2; } "
+                              "ਰੱਖ c: ਦਸ਼ਮਲਵ੬੪ = 0.30000000000000004; "
+                              "ਜੇ c != 0.1 + 0.2 { ਵਾਪਸ 3; } "
+                              "ਵਾਪਸ 42;"),
+        "print-format": M % "ਲਿਖੋ(1.5); ਵਾਪਸ 42;",
+    }
+    for name, src_text in float_cases.items():
+        src = work / f"float-{name}.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"float/{name}", src, False, None))
+        s_bin = work / f"float-{name}-stage0"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, work)
+        e_bin = work / f"float-{name}-emitter"
+        if e_ok:
+            e_bin.write_bytes((work / "emit-bin").read_bytes())
+            e_bin.chmod(0o755)
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10)
+            e_rc, e_out = run([str(e_bin)], timeout=10)
+            if s_rc == e_rc and s_out == e_out:
+                match += 1
+            else:
+                mismatches.append(
+                    f"float/{name}: stage0 rc={s_rc} "
+                    f"out={s_out[:60]!r} emitter rc={e_rc} "
+                    f"out={e_out[:60]!r}")
+        elif s_ok:
+            stage0_only += 1
+            mismatches.append(
+                f"float/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            emitter_only += 1
+            mismatches.append(
+                f"float/{name}: emitter build ok, stage0 reject")
+        else:
+            both_reject += 1
+            if name != "print-format":
+                mismatches.append(f"float/{name}: dono build fail")
+
+    # E98 synthetic string/unicode edge: khaali/combining/
+    # emoji/escape/slice/find/starts-ends/compare/long
+    # match; invalid escape/control/NUL/concat dono-reject;
+    # char literal known-gap (E64 other worker).
+    string_cases = {
+        "empty": M % 'ਲਿਖੋ(""); ਵਾਪਸ ਲੰਬਾਈ("") + ਅੱਖਰਗਿਣਤੀ("") + 42;',
+        "combining": M % 'ਲਿਖੋ("ਕਿ \u0a16\u0a3c \u0a59"); ਵਾਪਸ ਅੱਖਰਗਿਣਤੀ("ਕਿ") * 10 + ਅੱਖਰਗਿਣਤੀ("\u0a16\u0a3c");',
+        "emoji": M % 'ਲਿਖੋ("\U0001F600"); ਵਾਪਸ ਲੰਬਾਈ("\U0001F600") * 10 + ਅੱਖਰਗਿਣਤੀ("\U0001F600") + ਬਾਈਟ("\U0001F600", 0) - 240;',
+        "escapes": M % r'ਲਿਖੋ("a\nb\t\"c\\d\re"); ਵਾਪਸ ਲੰਬਾਈ("a\nb\t\"c\\d\re") + 33;',
+        "slice-mid": M % 'ਲਿਖੋ(ਟੁਕੜਾ("aਪੰਜਾਬੀb", 2, 5)); ਲਿਖੋ("|"); ਲਿਖੋ(ਟੁਕੜਾ("aਪੰਜਾਬੀb", 1, 4)); ਵਾਪਸ ਲੰਬਾਈ(ਟੁਕੜਾ("aਪੰਜਾਬੀb", 1, 4)) + 39;',
+        "slice-oob": M % 'ਲਿਖੋ(ਟੁਕੜਾ("abc", 2, 99)); ਲਿਖੋ("|"); ਲਿਖੋ(ਟੁਕੜਾ("abc", 5, 9)); ਲਿਖੋ("|"); ਲਿਖੋ(ਟੁਕੜਾ("abc", -1, 2)); ਵਾਪਸ 42;',
+        "find": M % 'ਵਾਪਸ ਲੱਭੋ("aaaa", "aa") + ਲੱਭੋ("abcabc", "bc") + ਲੱਭੋ("abc", "") + ਲੱਭੋ("abc", "z") + 42;',
+        "find-punjabi": M % 'ਵਾਪਸ ਲੱਭੋ("ਪੰਜਾਬੀ", "ਜਾ") + 42;',
+        "starts-ends": M % 'ਜੇ ਸ਼ੁਰੂ("ਪੰਜਾਬੀ", "ਪੰ") { ਜੇ ਅੰਤ("ਪੰਜਾਬੀ", "ਬੀ") { ਵਾਪਸ 42; } } ਵਾਪਸ 1;',
+        "compare": M % 'ਜੇ "abc" == "abc" { ਜੇ "abc" != "abd" { ਜੇ "abc" < "abd" { ਜੇ "abc" <= "abc" { ਜੇ "abd" > "abc" { ਜੇ "abc" >= "abc" { ਜੇ "ਪੰ" != "ਪਾ" { ਜੇ "" < "a" { ਵਾਪਸ 42; } } } } } } } } ਵਾਪਸ 1;',
+        "compare-var": M % 'ਰੱਖ a = "ਪੰਜਾਬੀ"; ਰੱਖ b = "ਪੰਜਾਬ"; ਜੇ a > b { ਜੇ b < a { ਵਾਪਸ 42; } } ਵਾਪਸ 1;',
+        "long": M % ('ਲਿਖੋ("' + "a" * 5000 + '"); ਵਾਪਸ ਲੰਬਾਈ("' + "a" * 5000 + '") - 4958;'),
+        "uescape": M % r'ਲਿਖੋ("\u{41}"); ਵਾਪਸ 42;',
+        "surrogate": M % r'ਲਿਖੋ("\u{D800}"); ਵਾਪਸ 42;',
+        "too-big": M % r'ਲਿਖੋ("\u{110000}"); ਵਾਪਸ 42;',
+        "badescape": M % r'ਲਿਖੋ("\q"); ਵਾਪਸ 42;',
+        "hexescape": M % r'ਲਿਖੋ("\x41"); ਵਾਪਸ 42;',
+        "nul-escape": M % r'ਲਿਖੋ("a\0b"); ਵਾਪਸ 42;',
+        "control-literal": M % 'ਲਿਖੋ("a\tb"); ਵਾਪਸ 42;',
+        "nul-literal": M % 'ਲਿਖੋ("a\x00b"); ਵਾਪਸ 42;',
+        "concat": M % 'ਲਿਖੋ("ਪੰ" + "ਜਾਬੀ"); ਵਾਪਸ 42;',
+        "char-literal.nirmal": M % "ਰੱਖ c: ਅੱਖਰ = 'ਪ'; ਵਾਪਸ 42;",
+    }
+    string_reject = {"uescape", "surrogate", "too-big",
+                     "badescape", "hexescape", "nul-escape",
+                     "control-literal", "nul-literal", "concat"}
+    for name, src_text in string_cases.items():
+        src = work / f"string-{name}.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"string/{name}", src, False, None))
+        s_bin = work / f"string-{name}-stage0"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, work)
+        e_bin = work / f"string-{name}-emitter"
+        if e_ok:
+            e_bin.write_bytes((work / "emit-bin").read_bytes())
+            e_bin.chmod(0o755)
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10)
+            e_rc, e_out = run([str(e_bin)], timeout=10)
+            if s_rc == e_rc and s_out == e_out:
+                match += 1
+            else:
+                mismatches.append(
+                    f"string/{name}: stage0 rc={s_rc} "
+                    f"out={s_out[:60]!r} emitter rc={e_rc} "
+                    f"out={e_out[:60]!r}")
+        elif s_ok:
+            stage0_only += 1
+            mismatches.append(
+                f"string/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            emitter_only += 1
+            mismatches.append(
+                f"string/{name}: emitter build ok, stage0 reject")
+        else:
+            both_reject += 1
+            if name not in string_reject:
+                mismatches.append(f"string/{name}: dono build fail")
+
+    known = [m for m in mismatches
+             if m.split("[")[0].split(":")[0].split("/")[-1]
+             in KNOWN_GAPS]
+    real = [m for m in mismatches if m not in known]
+    print(f"cases={len(cases)} skipped_entry_rows=0")
+    print(f"match={match} both_reject={both_reject} "
+          f"stage0_only={stage0_only} emitter_only={emitter_only} "
+          f"known_gap={len(known)} mismatch={len(real)}")
+    for m in known:
+        print("KNOWN-GAP", m, "|",
+              KNOWN_GAPS[m.split("[")[0].split(":")[0]
+                         .split("/")[-1]])
+    for m in real:
+        print("MISMATCH", m)
+    return 1 if real else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
