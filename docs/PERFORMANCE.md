@@ -1755,6 +1755,31 @@ exit 42. Bootstrap byte-identical barkarar: IR 946,836 B,
 sha256 fdd3d4264656e0e5..., self-emit ~0.023s wall (shared
 CPU, speed dawa nahi). Intent binary stage0 30,696 B,
 stage1-built 35,032 B.
+
+### E75. Loop-counter/accumulator proof emitter parity (2026-12-12, N1)
+
+Self-hosted emitter hun function body token pre-scan karda hai
+(stage0 `proven_accumulators` + `proven_loop_increment`
+mirror): proven `s = s +/- i` ja `s = s +/- k` (direct
+top-level, nested nahi, `i < bound` loop; s/i ikko literal
+bind; hor koi write/borrow/field/index/deref/match-binding
+nahi; i da ikko write `i = i + 1`; closed-form total i64
+hisaab naal type vich fit) te counter `i = i + 1`
+(`i < bound`) ja `i = i - 1` (`i > bound`, ikko write) da
+checked-overflow trap dead, `add/sub nsw` emit hunda hai.
+Koi vi doubt (token/var overflow, 9-digit ton vadda literal,
+shadow bind, borrow, second write, nested loop, total
+overflow) taan proof band, checked trap barkarar — galat
+elision kadey nahi. Fixture: proven 5 case exit 42 stage0 =
+stage1, IR vich nsw, checked call nahi; overflow 2 case
+SIGILL dono; nested/second-write accumulator checked barkarar
+(counter proof phir vi sound). Bootstrap byte-identical
+barkarar: IR 1,119,133 B, sha256 48706a9c..., stage1 binary
+122,352 B, stage2 116,960 B, self-emit ~0.038s wall (shared
+CPU). 100M i64 accumulator `s = s + 3`, clang -O0, 9 run:
+proven 0.1309/0.1502s min/med, checked (second write naal
+proof band) 0.1849/0.2090s — ~29% tez min; -O2 dono SCEV
+naal constant collapse, koi farak nahi (sach document).
 ### E73. Selfhost dead-helper elimination (2026-12-12, C06)
 Preamble unconditional si: har program vich 53 declares
 (45 LLVM intrinsic) + 5 text helpers, chahe use hon ja na.
