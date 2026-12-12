@@ -2,7 +2,7 @@
 
 1. Cross-module generics: DONE, merged PR #223 (`843afd9`),
    conformance v0.5-25 covered.
-2. Conformance: 127 covered / 5 partial / 3 deferred of 135.
+2. Conformance: 127 covered / 6 partial / 2 deferred of 135.
    Partial: v0.6-20 (real device MMIO pending), v0.7-12
    (kernel lock/interrupt, N3), v0.7-20 (kernel debug/release
    emulator, N3), v0.10-07 (negation every dialect, native
