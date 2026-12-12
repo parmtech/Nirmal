@@ -358,6 +358,8 @@ const DEFERRED: &[&str] = &[
     "ਮਾਰਚ", "ਅਪ੍ਰੈਲ", "maarch", "aprail", "مارچ", "اپریل", "मार्च", "अप्रैल",
     // E159 mayi/joon month forms (PROPOSED): mahina aaya nahi, abstain.
     "ਮਈ", "ਜੂਨ", "mayi", "joon", "مئی", "جون", "मई", "जून",
+    // E160 julaai/agast month forms (PROPOSED): mahina aaya nahi, abstain.
+    "ਜੁਲਾਈ", "ਅਗਸਤ", "julaai", "agast", "جولائی", "اگست", "जुलाई", "अगस्त",
 ];
 
 /// Pronouns that need a unique context referent (v0.10-04:
@@ -1455,6 +1457,19 @@ mod tests {
             "a.txt joon vikha",
             "a.txt مئی وکھا",
             "a.txt जून दिखाना",
+            // E160 julaai/agast month har script: abstain (corpus 390 -> 402).
+            "a.txt ਜੁਲਾਈ ਖੋਲ੍ਹ",
+            "a.txt ਅਗਸਤ ਖੋਲ੍ਹ",
+            "a.txt julaai khol",
+            "a.txt agast khol",
+            "a.txt جولائی کھول",
+            "a.txt اگست کھول",
+            "a.txt ਜੁਲਾਈ ਮਿਟਾ",
+            "a.txt ਅਗਸਤ ਮਿਟਾ",
+            "a.txt julaai mitana",
+            "a.txt agast vikha",
+            "a.txt جولائی وکھا",
+            "a.txt अगस्त दिखाना",
             "ohne keha ehnu khol de",
             "oh kehnda a.txt mita de",
         ] {
