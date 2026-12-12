@@ -341,18 +341,18 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         let mut declared = Vec::new();
         for stmt in stmts {
             match stmt {
-                Stmt::Bind(_, name, annotation, expr) => {
+                Stmt::Bind(_, name, annotation, expr, _) => {
                     let value = self.expr_ctx(expr, *annotation);
                     self.bind(name, value);
                     declared.push(name.as_str());
                 }
-                Stmt::Store(name, index, rhs) => {
+                Stmt::Store(name, index, rhs, _) => {
                     // Index first and exactly once, even for effectful calls.
                     let address = self.address(name, index);
                     let value = self.expr_ctx(rhs, Some(Ty::I32));
                     self.line(format!("store {value}, ptr {address}, align 4"));
                 }
-                Stmt::Assign(name, expr) => {
+                Stmt::Assign(name, expr, _) => {
                     let (kind, id) = self.locals[name.as_str()];
                     let value = self.expr_ctx(expr, Some(kind));
                     self.line(format!("store {value}, ptr %slot{id}"));
@@ -653,14 +653,14 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 "null".into(),
             ),
             Expr::Text(text) => self.literal(text),
-            Expr::Index(name, index) => {
+            Expr::Index(name, index, _) => {
                 let address = self.address(name, index);
                 Value(
                     Ty::I32,
                     self.temp(format!("load i32, ptr {address}, align 4")),
                 )
             }
-            Expr::Name(name) => {
+            Expr::Name(name, _) => {
                 let (kind, id) = self.locals[name.as_str()];
                 // Reference <-> raw pointer coercions are identity
                 // at the native pointer level.
@@ -676,7 +676,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 };
                 Value(kind, self.temp(format!("load {}, ptr %slot{id}", ty(kind))))
             }
-            Expr::Call(name, args) => {
+            Expr::Call(name, args, _) => {
                 if is_checked_conversion(name) {
                     let target = expected.expect("checked conversion target");
                     let value = self.expr(&args[0]);
@@ -688,9 +688,9 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 let byte_intrinsic = name == "ਬਾਈਟ"
                     && args.first().is_some_and(|a| {
                         matches!(a, Expr::Text(_))
-                            || matches!(a, Expr::Name(n)
+                            || matches!(a, Expr::Name(n, _)
                                 if self.locals.get(n.as_str()).is_some_and(|(t, _)| *t == Ty::Text))
-                            || matches!(a, Expr::Call(f, _)
+                            || matches!(a, Expr::Call(f, _, _)
                                 if f == "ਪੜ੍ਹੋ" && !self.signatures.contains_key(f.as_str())
                                     || self.signatures.get(f.as_str()).is_some_and(|(_, _, r)| *r == Ty::Text))
                     });
