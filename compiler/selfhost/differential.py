@@ -363,11 +363,57 @@ hun C2 80..9F byte jodi reject, NBSP match barkarar.
 (2) char literal DEL/C1 emitter accept karda si, hun
 reject; escape u{7f}/u{85} dono accept barkarar.
 (3) string table cap 4096 si (5000 statement string
-stage0 accept, emitter reject); hun 16384. Known-gap
-sach: expression height limit stage0 (E115) emitter
-vich hai hi nahi (300-term + chain emitter accept),
-ate 16384 ton zyada string cap barkarar hai.
+stage0 accept, emitter reject); hun 16384. 16384 ton
+zyada string cap barkarar hai.
+E161: expression height/nesting + block nesting
+limit stage0 E115 barabar (height > 256 ja nesting
+> 256 reject). Pehlan emitter 300-term chain, 300
+paren, 300 if-block saare accept karda si. Hun
+ਫੈਕਟਰ wrapper frame-stack height ginanda hai
+(call/struct/variant/index/unary vad+1, paren andar
+wali, field +1), precedence loop height check
+karda hai, nesting ਫੈਕਟਰ recursion + binary rhs
+ginanda hai, block depth else-if recursion samet.
+Boundary saare stage0 barabar: chain 257 ok/258
+reject, paren/unary/call 256/257, right-nest
+128/129, && 257/258, if-block 256/257, else-if
+255/256, unsafe 256/257.
+E162: resource cap differential — stage0 function/
+local/param/field/storage te koi artificial cap nahi
+(struct/enum 256 representation, variant 256 i8 tag),
+emitter cap ghatt san: field/variant 32, param 64,
+function/storage 1024, local 4096. Hun field/variant
+256, param 256, function/storage 2048, local 8192.
+E164: generic instantiation cap/recursion — emitter
+template cap 64, type-param cap 8, instantiation cap
+256 san, stage0 accept karda si (200 generic fn,
+64 type param, 600 instantiation). Hun template 512,
+type-param 64 (stride 8->64), instantiation 1024.
+Depth chain 63 ok/64 dono-reject stage0 barabar,
+recursive generic grow dono-reject, nested generic
+struct field scalar-only dono-reject. Known-gap sach:
+stage0 17+ generic struct instantiation te PANIC
+karda hai (llvm.rs index 16), emitter sahi accept
+karda hai — case 16 te rakheya, panic chhupaya nahi.
+Navi cap ton upar (template 513+, type-param 65+,
+instantiation 1025+) stage0 accept, emitter reject.
+E165: module/import cap — emitter module cap 256
+(main + generic-scan registry), import asal cap 256
+(generic-scan, main table 1024 si), host_io argv
+arena 64KiB path copy karke ~784 file reject;
+stage0 koi cap nahi. Hun module 2048, import 4096,
+argv sidha view (immutable program-lifetime).
+Boundary: module 2048 ok/2049 reject, chain 2048
+ok, import 4000 ok/4100 reject; navi cap ton upar
+stage0 accept, emitter reject barkarar sach.
 
+E166: match cap/pattern — arm cap 256 dono (variant
+representation), guard/or/wildcard/literal pattern
+dono-reject; emitter nested match cap 32 si
+(ਵੇਖੇਸਟੈਕ 8192/256), stage0 256; hun 65536.
+Unit variant sidha scrutinee (ਮਿਲਾਨ ਚ::ਕ {) emitter
+accept karda si, stage0 parse reject; hun pre-scan
+reject, generic mangled __gN unit barkarar match.
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
 """
@@ -1013,6 +1059,303 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(
             max_workers=JOBS) as pool:
         list(pool.map(_synth_string_cases, string_cases.items()))
+
+    # E161 synthetic height/nesting boundary: stage0
+    # E115 limit (height > 256 ja nesting > 256 reject)
+    # emitter barabar; boundary ok ate boundary+1
+    # dono-reject har pattern te.
+    def _chain(n, op="+"):
+        return op.join(["1"] * n)
+    def _rightnest(n):
+        e = "42"
+        for _ in range(n):
+            e = f"1+({e})"
+        return e
+    _id = "ਕੰਮ ਪਛਾਣ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }\n"
+    height_cases = {
+        "chain-257": M % f"ਵਾਪਸ {_chain(257)};",
+        "paren-256": M % f"ਵਾਪਸ {'(' * 256}42{')' * 256};",
+        "unary-256": M % f"ਵਾਪਸ {'- ' * 256}42;",
+        "call-256": _id + M % f"ਵਾਪਸ {'ਪਛਾਣ(' * 256}42{')' * 256};",
+        "rightnest-128": M % f"ਵਾਪਸ {_rightnest(128)};",
+        "and-257": M % ("ਜੇ " + "&&".join(["ਸੱਚ"] * 257)
+                        + " { ਵਾਪਸ 42; } ਵਾਪਸ 0;"),
+        "ifblock-256": M % ("ਜੇ ਸੱਚ { " * 256 + "ਵਾਪਸ 42;"
+                            + " }" * 256 + " ਵਾਪਸ 0;"),
+        "elseif-255": M % ("ਜੇ ਝੂਠ { ਵਾਪਸ 0; } "
+                           + "ਨਹੀਂਤਾਂ ਜੇ ਝੂਠ { ਵਾਪਸ 0; } " * 255
+                           + "ਨਹੀਂਤਾਂ { ਵਾਪਸ 42; }"),
+        "unsafe-256": M % ("ਅਸੁਰੱਖਿਅਤ { " * 256 + "ਵਾਪਸ 42;"
+                           + " }" * 256),
+        "call-chain-256": _id + M % f"ਵਾਪਸ ਪਛਾਣ({_chain(256)});",
+        "seq-exprs": M % (f"ਰੱਖ a = {_chain(200)}; "
+                          f"ਰੱਖ b = {_chain(200)}; ਵਾਪਸ 42;"),
+        "chain-258": M % f"ਵਾਪਸ {_chain(258)};",
+        "paren-257": M % f"ਵਾਪਸ {'(' * 257}42{')' * 257};",
+        "unary-257": M % f"ਵਾਪਸ {'- ' * 257}42;",
+        "call-257": _id + M % f"ਵਾਪਸ {'ਪਛਾਣ(' * 257}42{')' * 257};",
+        "rightnest-129": M % f"ਵਾਪਸ {_rightnest(129)};",
+        "and-258": M % ("ਜੇ " + "&&".join(["ਸੱਚ"] * 258)
+                        + " { ਵਾਪਸ 42; } ਵਾਪਸ 0;"),
+        "ifblock-257": M % ("ਜੇ ਸੱਚ { " * 257 + "ਵਾਪਸ 42;"
+                            + " }" * 257 + " ਵਾਪਸ 0;"),
+        "elseif-256": M % ("ਜੇ ਝੂਠ { ਵਾਪਸ 0; } "
+                           + "ਨਹੀਂਤਾਂ ਜੇ ਝੂਠ { ਵਾਪਸ 0; } " * 256
+                           + "ਨਹੀਂਤਾਂ { ਵਾਪਸ 42; }"),
+        "unsafe-257": M % ("ਅਸੁਰੱਖਿਅਤ { " * 257 + "ਵਾਪਸ 42;"
+                           + " }" * 257),
+        "call-chain-257": _id + M % f"ਵਾਪਸ ਪਛਾਣ({_chain(257)});",
+        "eq-258": M % ("ਜੇ " + "==".join(["ਸੱਚ"] * 258)
+                       + " { ਵਾਪਸ 42; } ਵਾਪਸ 0;"),
+    }
+    height_reject = {k for k in height_cases
+                     if k.rsplit("-", 1)[1] in
+                     ("258", "257", "129", "256")
+                     and k not in ("chain-257", "and-257",
+                                   "paren-256", "unary-256",
+                                   "call-256", "ifblock-256",
+                                   "unsafe-256", "call-chain-256")}
+    def _synth_height_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-height_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"height/{name}", src, False, None))
+        s_bin = cdir / "stage0-bin"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10)
+            e_rc, e_out = run([str(e_bin)], timeout=10)
+            if s_rc == e_rc and s_out == e_out:
+                with tally_lock:
+                    match += 1
+            else:
+                mismatches.append(
+                    f"height/{name}: stage0 rc={s_rc} "
+                    f"out={s_out[:60]!r} emitter rc={e_rc} "
+                    f"out={e_out[:60]!r}")
+        elif s_ok:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"height/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            with tally_lock:
+                emitter_only += 1
+            mismatches.append(
+                f"height/{name}: emitter build ok, stage0 reject")
+        else:
+            with tally_lock:
+                both_reject += 1
+            if name not in height_reject:
+                mismatches.append(f"height/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_height_cases, height_cases.items()))
+
+    # E162 synthetic resource cap: stage0 artificial cap
+    # nahi (struct/enum 256, variant 256 representation),
+    # emitter cap vadhae field/variant 32->256, param
+    # 64->256, function/storage 1024->2048, local
+    # 4096->8192. Use samet case (construct/match/call).
+    def _cap_fns(n):
+        return ("".join(f"ਕੰਮ f{i}() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ {i % 100}; }}\n"
+                        for i in range(n))
+                + M % f"ਵਾਪਸ f{n - 1}() - {(n - 1) % 100} + 42;")
+    cap_cases = {
+        "fn-1500": _cap_fns(1500),
+        "storage-1500": ("".join(
+            f"ਅਸੁਰੱਖਿਅਤ ਬਦਲ g{i}: [ਪੂਰਨ੩੨; 1];\n" for i in range(1500))
+            + M % "ਅਸੁਰੱਖਿਅਤ { g1499[0] = 42; ਵਾਪਸ g1499[0]; }"),
+        "local-5000": M % ("".join(f"ਰੱਖ v{i} = {i % 100}; "
+                                   for i in range(5000))
+                           + "ਵਾਪਸ v4999 - 99 + 42;"),
+        "param-200": ("ਕੰਮ g(" + ", ".join(
+            f"p{i}: ਪੂਰਨ੩੨" for i in range(200))
+            + ") -> ਪੂਰਨ੩੨ { ਵਾਪਸ p199; }\n"
+            + M % ("ਵਾਪਸ g(" + ", ".join(["1"] * 199) + ", 42);")),
+        "field-200": ("ਬਣਤਰ ਬ { " + ", ".join(
+            f"f{i}: ਪੂਰਨ੩੨" for i in range(200)) + " }\n"
+            + M % ("ਰੱਖ s = ਬ { " + ", ".join(
+                f"f{i}: {i % 100}" for i in range(200))
+                + " }; ਵਾਪਸ s.f199 - 99 + 42;")),
+        "variant-200": ("ਚੋਣ ਚ { " + ", ".join(
+            f"ਵ{i}" for i in range(200)) + " }\n"
+            + M % ("ਰੱਖ a = ਚ::ਵ199; ਮਿਲਾਨ a { " + " ".join(
+                f"ਵ{i} => {{ ਵਾਪਸ {42 if i == 199 else 0}; }}"
+                for i in range(200)) + " }")),
+        "variant-257": ("ਚੋਣ ਚ { " + ", ".join(
+            f"ਵ{i}" for i in range(257)) + " }\n" + M % "ਵਾਪਸ 42;"),
+        "struct-257": ("".join(f"ਬਣਤਰ ਬ{i} {{ x: ਪੂਰਨ੩੨ }}\n"
+                               for i in range(257)) + M % "ਵਾਪਸ 42;"),
+        "enum-257": ("".join(f"ਚੋਣ ਚ{i} {{ ਕ{i}, ਖ{i} }}\n"
+                             for i in range(257)) + M % "ਵਾਪਸ 42;"),
+    }
+    cap_reject = {"variant-257", "struct-257", "enum-257"}
+    def _synth_cap_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-cap_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"cap/{name}", src, False, None))
+        s_bin = cdir / "stage0-bin"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10)
+            e_rc, e_out = run([str(e_bin)], timeout=10)
+            if s_rc == e_rc and s_out == e_out:
+                with tally_lock:
+                    match += 1
+            else:
+                mismatches.append(
+                    f"cap/{name}: stage0 rc={s_rc} "
+                    f"out={s_out[:60]!r} emitter rc={e_rc} "
+                    f"out={e_out[:60]!r}")
+        elif s_ok:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"cap/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            with tally_lock:
+                emitter_only += 1
+            mismatches.append(
+                f"cap/{name}: emitter build ok, stage0 reject")
+        else:
+            with tally_lock:
+                both_reject += 1
+            if name not in cap_reject:
+                mismatches.append(f"cap/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_cap_cases, cap_cases.items()))
+
+    # E164 synthetic generic cap: template 512,
+    # type-param 64, instantiation 1024, depth 63/64,
+    # recursive grow dono-reject, struct-inst 16
+    # (stage0 17+ te panic, known-gap sach upar).
+    def _gencap_fns(n, calls):
+        return ("".join(
+            f"ਕੰਮ g{i}<T>(x: T) -> T {{ ਵਾਪਸ x; }}\n"
+            for i in range(n))
+            + M % ("ਬਦਲ a = 0; " + "".join(
+                f"a = g{i}<ਪੂਰਨ੩੨>(a); " for i in range(calls))
+                + "ਵਾਪਸ a + 42;"))
+    def _gencap_tparam(n, struct=False):
+        tps = ", ".join(f"T{i}" for i in range(n))
+        targs = ", ".join(["ਪੂਰਨ੩੨"] * n)
+        if struct:
+            return (f"ਬਣਤਰ ਬ<{tps}> {{ v: T0 }}\n"
+                    + M % (f"ਰੱਖ s = ਬ<{targs}> {{ v: 42 }}; "
+                           "ਵਾਪਸ s.v;"))
+        return (f"ਕੰਮ f<{tps}>(x: T0) -> T0 {{ ਵਾਪਸ x; }}\n"
+                + M % f"ਵਾਪਸ f<{targs}>(42);")
+    def _gencap_inst(n):
+        body = "ਬਦਲ a = 0; ਬਦਲ b: ਪੂਰਨ੬੪ = 0; "
+        for i in range(n):
+            body += (f"a = g{i}<ਪੂਰਨ੩੨>(a); "
+                     f"b = g{i}<ਪੂਰਨ੬੪>(b); ")
+        return ("".join(
+            f"ਕੰਮ g{i}<T>(x: T) -> T {{ ਵਾਪਸ x; }}\n"
+            for i in range(n)) + M % (body + "ਵਾਪਸ a + 42;"))
+    def _gencap_chain(n):
+        return ("".join(
+            f"ਕੰਮ g{i}<T>(x: T) -> T "
+            f"{{ ਵਾਪਸ g{i + 1}<T>(x); }}\n" for i in range(n))
+            + f"ਕੰਮ g{n}<T>(x: T) -> T {{ ਵਾਪਸ x; }}\n"
+            + M % "ਵਾਪਸ g0<ਪੂਰਨ੩੨>(42);")
+    _scalars = ["ਪੂਰਨ੮", "ਪੂਰਨ੧੬", "ਪੂਰਨ੩੨", "ਪੂਰਨ੬੪",
+                "ਕੁਦਰਤੀ੮", "ਕੁਦਰਤੀ੧੬", "ਕੁਦਰਤੀ੩੨",
+                "ਕੁਦਰਤੀ੬੪", "ਦਸ਼ਮਲਵ੩੨", "ਦਸ਼ਮਲਵ੬੪",
+                "ਤਰਕ", "ਅੱਖਰ"]
+    _lits = {"ਤਰਕ": "ਸੱਚ", "ਅੱਖਰ": "'a'",
+             "ਦਸ਼ਮਲਵ੩੨": "1.5", "ਦਸ਼ਮਲਵ੬੪": "1.5"}
+    _combos = [(a, b) for a in _scalars for b in _scalars]
+    gencap_cases = {
+        "template-200": _gencap_fns(200, 200),
+        "tparam-64": _gencap_tparam(64),
+        "tparam-struct-32": _gencap_tparam(32, struct=True),
+        "inst-600": _gencap_inst(300),
+        "chain-63": _gencap_chain(63),
+        "chain-64": _gencap_chain(64),
+        "struct-inst-16": (
+            "ਬਣਤਰ ਜੋੜਾ<T, U> { a: T, b: U }\n" + M % (
+                "".join(
+                    f"ਰੱਖ p{i} = ਜੋੜਾ<{a}, {b}> "
+                    f"{{ a: {_lits.get(a, '1')}, "
+                    f"b: {_lits.get(b, '1')} }}; "
+                    for i, (a, b) in enumerate(_combos[:16]))
+                + "ਵਾਪਸ 42;")),
+        "enum-inst-50": (
+            "ਚੋਣ ਚੋਣਵਾਂ<T> { ਕੁਝ(T), ਕੁਝਨਹੀਂ }\n" + M % (
+                "".join(
+                    f"ਰੱਖ p{i} = ਚੋਣਵਾਂ<{a}>::ਕੁਝ"
+                    f"({_lits.get(a, '1')}); "
+                    for i, (a, b) in enumerate(_combos[:50]))
+                + "ਵਾਪਸ 42;")),
+        "inference-lit-16": (
+            "ਕੰਮ f<" + ", ".join(f"T{i}" for i in range(16))
+            + ">(" + ", ".join(f"p{i}: T{i}" for i in range(16))
+            + ") -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"
+            + M % ("ਵਾਪਸ f(" + ", ".join(
+                "ਸੱਚ" if i % 2 == 0 else '"x"'
+                for i in range(16)) + ");")),
+        "rec-grow": (
+            "ਬਣਤਰ ਡੱਬਾ<T> { v: T }\n"
+            "ਕੰਮ ਵਧਾਓ<T>(x: T) -> ਪੂਰਨ੩੨ "
+            "{ ਵਾਪਸ ਵਧਾਓ<ਡੱਬਾ<T>>(ਡੱਬਾ { v: x }); }\n"
+            + M % "ਵਾਪਸ ਵਧਾਓ<ਪੂਰਨ੩੨>(42);"),
+    }
+    gencap_reject = {"chain-64", "rec-grow"}
+    def _synth_gencap_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-gencap_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"gencap/{name}", src, False, None))
+        s_bin = cdir / "stage0-bin"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10)
+            e_rc, e_out = run([str(e_bin)], timeout=10)
+            if s_rc == e_rc and s_out == e_out:
+                with tally_lock:
+                    match += 1
+            else:
+                mismatches.append(
+                    f"gencap/{name}: stage0 rc={s_rc} "
+                    f"out={s_out[:60]!r} emitter rc={e_rc} "
+                    f"out={e_out[:60]!r}")
+        elif s_ok:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"gencap/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            with tally_lock:
+                emitter_only += 1
+            mismatches.append(
+                f"gencap/{name}: emitter build ok, stage0 reject")
+        else:
+            with tally_lock:
+                both_reject += 1
+            if name not in gencap_reject:
+                mismatches.append(f"gencap/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_gencap_cases, gencap_cases.items()))
 
     # E99 synthetic integer width edge: min/max literal
     # har width, hex/binary, shift boundary, division sign,
@@ -1855,6 +2198,54 @@ def main():
             "ਕੰਮ ਅੰਦਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"
             "ਜਨਤਕ ਕੰਮ ਬਾਹਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅੰਦਰ(); }\n"],
     }
+    # E165 module/import cap: emitter module cap 256
+    # (main + generic-scan registry dono), import asal
+    # cap 256 (generic-scan; main table 1024 si), ate
+    # host_io argv arena 64KiB copy karke ~784 file te
+    # reject. Stage0 koi cap nahi (2048 module, 2000
+    # chain/import probe). Hun module 2048, import
+    # 4096, argv sidha view. Rename alias syntax hai
+    # hi nahi, dono-reject.
+    def _modcap_modules(n):
+        return (["ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਮ%d;\n" % (n - 2)
+                 + M % ("ਵਾਪਸ ਮ%d::ਮੁੱਲ%d();" % (n - 2, n - 2))]
+                + [f"ਮੋਡੀਊਲ ਮ{i};\nਜਨਤਕ ਕੰਮ ਮੁੱਲ{i}() "
+                   f"-> ਪੂਰਨ੩੨ {{ ਵਾਪਸ 42; }}\n"
+                   for i in range(n - 1)])
+    def _modcap_chain(n):
+        out = ["ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਮ0;\n" + M % "ਵਾਪਸ ਮ0::ਮੁੱਲ0();"]
+        for i in range(n - 1):
+            if i == n - 2:
+                out.append(f"ਮੋਡੀਊਲ ਮ{i};\nਜਨਤਕ ਕੰਮ ਮੁੱਲ{i}() "
+                           f"-> ਪੂਰਨ੩੨ {{ ਵਾਪਸ 42; }}\n")
+            else:
+                out.append(f"ਮੋਡੀਊਲ ਮ{i};\nਵਰਤ ਮ{i + 1};\n"
+                           f"ਜਨਤਕ ਕੰਮ ਮੁੱਲ{i}() -> ਪੂਰਨ੩੨ "
+                           f"{{ ਵਾਪਸ ਮ{i + 1}::ਮੁੱਲ{i + 1}(); }}\n")
+        return out
+    def _modcap_fan(m, k):
+        out = []
+        for i in range(m):
+            imps = "".join(f"ਵਰਤ ਪੱਤਾ{j};\n" for j in range(k))
+            body = (M % "ਵਾਪਸ ਪੱਤਾ0::ਪੱਤਾਮੁੱਲ0();" if i == 0 else
+                    f"ਜਨਤਕ ਕੰਮ ਮੁੱਲ{i}() -> ਪੂਰਨ੩੨ "
+                    f"{{ ਵਾਪਸ 0; }}\n")
+            out.append(f"ਮੋਡੀਊਲ ਮ{i};\n" + imps + body)
+        for j in range(k):
+            out.append(f"ਮੋਡੀਊਲ ਪੱਤਾ{j};\nਜਨਤਕ ਕੰਮ "
+                       f"ਪੱਤਾਮੁੱਲ{j}() -> ਪੂਰਨ੩੨ "
+                       f"{{ ਵਾਪਸ 42; }}\n")
+        return out
+    mod_cases["modules-600"] = _modcap_modules(600)
+    mod_cases["chain-600"] = _modcap_chain(600)
+    mod_cases["imports-1100"] = _modcap_fan(100, 11)
+    mod_cases["alias-600"] = (
+        ["ਇਕਾਈ ਪਰਖ;\nਲਿਆਓ ਮ0;\n" + M % "ਵਾਪਸ ਮ0::ਮੁੱਲ0();"]
+        + [f"ਇਕਾਈ ਮ{i};\nਸਾਂਝਾ ਕੰਮ ਮੁੱਲ{i}() -> ਪੂਰਨ੩੨ "
+           f"{{ ਵਾਪਸ 42; }}\n" for i in range(599)])
+    mod_cases["rename-alias"] = [
+        "ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ ਵਜੋਂ ਗ;\n"
+        + M % "ਵਾਪਸ ਗ::ਜੋੜ(20, 22);", MATH]
     mod_reject = {"private", "no-import", "missing-module",
                   "missing-fn", "circular", "generic-private",
                   "generic-wrong-arity", "struct-public-syntax",
@@ -1863,7 +2254,7 @@ def main():
                   "public-storage", "dup-module", "dup-import",
                   "self-import", "no-module-decl",
                   "unqualified-imported", "transitive-no-import",
-                  "wildcard"}
+                  "wildcard", "rename-alias"}
     def _synth_mod_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, texts = item
@@ -1920,6 +2311,193 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(
             max_workers=JOBS) as pool:
         list(pool.map(_synth_mod_cases, mod_cases.items()))
+
+    # E166 synthetic match cap/pattern: arm 256, nested
+    # 100/256 (emitter cap 32 si, hun ਵੇਖੇਸਟੈਕ 65536),
+    # unit-local/generic-unit match; unit-direct, guard,
+    # or-pattern, wildcard dono-reject.
+    def _match_nest(n):
+        body = "ਵਾਪਸ 42;"
+        for i in range(n):
+            body = ("ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(1) { ਸਫਲ(x%d) => { %s } "
+                    "ਅਸਫਲ(e%d) => { ਵਾਪਸ e%d; } "
+                    "ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }"
+                    % (i, body, i, i))
+        return ("ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਅਸਫਲ(ਪੂਰਨ੩੨), "
+                "ਕੁਝਨਹੀਂ }\n" + M % body)
+    _me = ("ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਅਸਫਲ(ਪੂਰਨ੩੨), "
+           "ਕੁਝਨਹੀਂ }\n")
+    match_cases = {
+        "arms-256": ("ਚੋਣ ਚ { " + ", ".join(
+            f"ਵ{i}" for i in range(256)) + " }\n"
+            + M % ("ਰੱਖ a = ਚ::ਵ255; ਮਿਲਾਨ a { " + " ".join(
+                f"ਵ{i} => {{ ਵਾਪਸ {42 if i == 255 else 0}; }}"
+                for i in range(256)) + " }")),
+        "nest-100": _match_nest(100),
+        "nest-256": _match_nest(256),
+        "unit-local": ("ਚੋਣ ਚ { ਕ, ਖ }\n" + M % (
+            "ਰੱਖ a = ਚ::ਕ; ਮਿਲਾਨ a { ਕ => { ਵਾਪਸ 42; } "
+            "ਖ => { ਵਾਪਸ 0; } }")),
+        "generic-unit-direct": (
+            "ਚੋਣ ਚੋਣਵਾਂ<T> { ਕੁਝ(T), ਕੁਝਨਹੀਂ }\n" + M % (
+                "ਮਿਲਾਨ ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>::ਕੁਝਨਹੀਂ { "
+                "ਕੁਝ(x) => { ਵਾਪਸ x; } "
+                "ਕੁਝਨਹੀਂ => { ਵਾਪਸ 42; } }")),
+        "many-200": _me + M % (
+            "ਬਦਲ ਕੁੱਲ = 0; " + " ".join(
+                "ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(1) { ਸਫਲ(x) => "
+                "{ ਕੁੱਲ = ਕੁੱਲ + x; } ਅਸਫਲ(e) => "
+                "{ ਕੁੱਲ = e; } ਕੁਝਨਹੀਂ => { ਕੁੱਲ = 0; } }"
+                for _ in range(200))
+            + " ਵਾਪਸ ਕੁੱਲ - 158;"),
+        "unit-direct": ("ਚੋਣ ਚ { ਕ, ਖ }\n" + M % (
+            "ਮਿਲਾਨ ਚ::ਕ { ਕ => { ਵਾਪਸ 42; } "
+            "ਖ => { ਵਾਪਸ 0; } }")),
+        "guard": _me + M % (
+            "ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(40) { ਸਫਲ(x) ਜੇ x > 100 "
+            "=> { ਵਾਪਸ 1; } ਸਫਲ(x) => { ਵਾਪਸ x + 2; } "
+            "ਅਸਫਲ(e) => { ਵਾਪਸ e; } "
+            "ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }"),
+        "or-pattern": ("ਚੋਣ ਚ { ਕ, ਖ, ਗ }\n" + M % (
+            "ਰੱਖ a = ਚ::ਕ; ਮਿਲਾਨ a { ਕ | ਖ => "
+            "{ ਵਾਪਸ 42; } ਗ => { ਵਾਪਸ 0; } }")),
+        "wildcard": _me + M % (
+            "ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(42) { ਸਫਲ(x) => "
+            "{ ਵਾਪਸ x; } _ => { ਵਾਪਸ 0; } }"),
+    }
+    match_reject = {"unit-direct", "guard", "or-pattern",
+                    "wildcard"}
+    def _synth_match_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-match_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"match/{name}", src, False, None))
+        s_bin = cdir / "stage0-bin"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10)
+            e_rc, e_out = run([str(e_bin)], timeout=10)
+            if s_rc == e_rc and s_out == e_out:
+                with tally_lock:
+                    match += 1
+            else:
+                mismatches.append(
+                    f"match/{name}: stage0 rc={s_rc} "
+                    f"out={s_out[:60]!r} emitter rc={e_rc} "
+                    f"out={e_out[:60]!r}")
+        elif s_ok:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"match/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            with tally_lock:
+                emitter_only += 1
+            mismatches.append(
+                f"match/{name}: emitter build ok, stage0 reject")
+        else:
+            with tally_lock:
+                both_reject += 1
+            if name not in match_reject:
+                mismatches.append(f"match/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_match_cases, match_cases.items()))
+
+    # E168 synthetic array/storage size cap: storage
+    # size exact i32 max (pehlan 9-digit katauti si),
+    # 0x/0b size, kul cells cap, waddi string/source
+    # 4MiB buffer; size-over/hex-over/kul-over/0b2/0x
+    # dono-reject stage0 barabar.
+    _st = "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਪੂਰਨ੩੨; %s];\n"
+    sizecap_cases = {
+        "size-hex": _st % "0x10000" + M % (
+            "ਖ[65535]=42; ਵਾਪਸ ਖ[65535];"),
+        "size-binary": _st % "0b1000" + M % (
+            "ਖ[7]=42; ਵਾਪਸ ਖ[7];"),
+        "size-hex-underscore": _st % "0x1_0" + M % (
+            "ਖ[15]=42; ਵਾਪਸ ਖ[15];"),
+        "size-max": _st % "2147483647" + M % "ਵਾਪਸ 42;",
+        "size-cumul-exact": (
+            _st % "1073741823"
+            + "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗ: [ਪੂਰਨ੩੨; 1073741824];\n"
+            + M % "ਵਾਪਸ 42;"),
+        "string-punjabi-400k": M % (
+            'ਰੱਖ s = "' + "ਪ" * 400000 + '"; '
+            "ਜੇ ਲੰਬਾਈ(s) == 1200000 { ਵਾਪਸ 42; } ਵਾਪਸ 1;"),
+        "source-comment-2mb": (
+            "//" + "a" * 2000000 + "\n" + M % "ਵਾਪਸ 42;"),
+        # E169: source buffer 16MiB; 8MiB comment ate
+        # 4.5MB string pehlan emitter reject si.
+        "source-comment-8mb": (
+            "//" + "a" * 8000000 + "\n" + M % "ਵਾਪਸ 42;"),
+        "source-comment-15mb": (
+            "//" + "a" * 15000000 + "\n" + M % "ਵਾਪਸ 42;"),
+        "string-punjabi-1p5m": M % (
+            'ਰੱਖ s = "' + "ਪ" * 1500000 + '"; '
+            "ਜੇ ਲੰਬਾਈ(s) == 4500000 { ਵਾਪਸ 42; } ਵਾਪਸ 1;"),
+        "array-literal-big": M % (
+            "ਰੱਖ a = [" + ",".join(["1"] * 1000)
+            + "]; ਵਾਪਸ 42;"),
+        "size-over": _st % "2147483648" + M % "ਵਾਪਸ 42;",
+        "size-hex-over": _st % "0x80000000" + M % "ਵਾਪਸ 42;",
+        "size-cumul-over": (
+            _st % "1073741824"
+            + "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗ: [ਪੂਰਨ੩੨; 1073741824];\n"
+            + M % "ਵਾਪਸ 42;"),
+        "size-binary-bad": _st % "0b2" + M % "ਵਾਪਸ 42;",
+        "size-hex-empty": _st % "0x" + M % "ਵਾਪਸ 42;",
+    }
+    sizecap_reject = {"array-literal-big", "size-over",
+                      "size-hex-over", "size-cumul-over",
+                      "size-binary-bad", "size-hex-empty"}
+    def _synth_sizecap_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-sizecap_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"sizecap/{name}", src, False, None))
+        s_bin = cdir / "stage0-bin"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10)
+            e_rc, e_out = run([str(e_bin)], timeout=10)
+            if s_rc == e_rc and s_out == e_out:
+                with tally_lock:
+                    match += 1
+            else:
+                mismatches.append(
+                    f"sizecap/{name}: stage0 rc={s_rc} "
+                    f"out={s_out[:60]!r} emitter rc={e_rc} "
+                    f"out={e_out[:60]!r}")
+        elif s_ok:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"sizecap/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            with tally_lock:
+                emitter_only += 1
+            mismatches.append(
+                f"sizecap/{name}: emitter build ok, stage0 reject")
+        else:
+            with tally_lock:
+                both_reject += 1
+            if name not in sizecap_reject:
+                mismatches.append(f"sizecap/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_sizecap_cases,
+                      sizecap_cases.items()))
 
     # E105 synthetic borrow/ownership edge: &T/&ਬਦਲ T
     # param/return, do shared, mut move, conflict, loop

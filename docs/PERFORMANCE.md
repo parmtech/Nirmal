@@ -4460,6 +4460,44 @@ both-reject 346, known-gap 0, mismatch 0, elapsed
 dialect 6 + native 22/22 + text 4 pass (E160 native
 assert add). Fixture interpolation/NBSP/char escape
 DEL-C1 exit 42 stage0 barabar.
+### E161. Expression height/nesting limit (2026-12-13, C06)
+
+Stage0 E115 limit emitter vich hai hi nahi si:
+height > 256 ja nesting > 256 reject stage0 karda
+si, emitter 300-term + chain, 300 paren, 300
+unary, 300 call nest, 300 if-block saare accept
+karda si (E160 known-gap). Probe boundary pakki
+kiti: chain 257 term ok/258 reject (height 256),
+paren/unary/call 256 ok/257 reject, right-nest
+1+(1+...) 128 ok/129 reject (nesting 2/level),
+&&/||/== chain 257/258, if-block 256/257,
+else-if 255/256, unsafe 256/257, call(chain256)
+ok/call(chain257) reject, (chain200)+(chain200)
+ok (height max hai, sum nahi). Fix: ਫੈਕਟਰ wrapper
+frame-stack (ਉਚਾਈਢੇਰ) andar wale subexpression di
+vad ton vad height rakhda hai — call/struct/
+variant/index/unary vad+1, paren andar wali hi,
+leaf 0, borrow/deref/negative-literal 1, field
+access har field +1 (ਅਸਥਾਈਖੇਤਰ ginanda hai);
+precedence loop (ਸ਼ਰਤ/ਅਤੇਸ਼ਰਤ/ਤੁਲਨਾਕਦਮ/ਬਿਟ*/ਜੋੜ/
+ਸ਼ਿਫਟ/ਗੁਣਾ) height max+1 karke >256 reject karda
+hai; nesting ਫੈਕਟਰ recursion + binary rhs
+ginanda hai (stage0 d ton ik vadha, seema 257);
+block depth ਬਲਾਕ recursion + else-if recursion
+ginanda hai (function body 1, seema 257). Self-
+source depth seema ton bahut hethaan hai, bootstrap
+byte-identical sha256 e2a2524b, IR 1,362,463 B,
+source 622,522 B, stage2 241,672 B. Differential
+22 case add (11 match, 11 dono-reject); cases
+1157, match 800, both-reject 357, known-gap 0,
+mismatch 0, elapsed 217.6 s. Cargo lib 110 + bin
+11 + conformance 4 + dialect 6 + native 22/22 +
+text 4 pass (E161 native assert add: chain 257/
+paren 256 ok, chain 258/if-block 257 reject).
+Known-gap sach: match nesting dono pehlan hi
+reject karde ne (binding shadow/cap), type
+nesting generic/ref dono-reject pehlan hi si;
+16384 ton zyada string cap barkarar hai.
 - E143 negation baskaro/baskar enough-stop har script stage0+selfhost, corpus 186 -> 198, Blocked act kadey nahi (joined token hi, bare bas ambiguous); conformance 127/8/0 of 135 partial native pending.
 - E144 negation bandkaro/bandkar stop-do har script stage0+selfhost, corpus 198 -> 210, Blocked act kadey nahi (joined token hi); conformance 127/8/0 of 135 partial native pending.
 - E145 negation thammo/thamm halt har script stage0+selfhost, corpus 210 -> 222, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
@@ -4480,8 +4518,200 @@ DEL-C1 exit 42 stage0 barabar.
 - E160 deferred julaai/agast month har script stage0+selfhost, corpus 390 -> 402, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E161 deferred sitambar/aktubar month har script stage0+selfhost, corpus 402 -> 414, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E162 deferred navambar/dasambar month har script stage0+selfhost, corpus 414 -> 426, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+
+### E162. Resource cap differential (2026-12-13, C06)
+
+Stage0 function/local/param/struct-field/storage te
+koi artificial cap nahi launda (sirf representation
+cap: struct/enum declaration 256 u8 type index,
+enum variant 256 i8 tag), par emitter table cap
+ghatt san ate stage0-accept program reject karde
+san. Probe boundary pakki kiti: struct field 32
+ok/33 reject, enum variant 32/33 (stage0 256 tak),
+param 64/65, function kul 1024/1025 (1023 + ਮੁੱਖ
+ok), storage 1024/1025, local 4096/4097; struct
+256/257 ate enum 256/257 dono-reject pehlan hi san,
+mixed struct+enum 300 single-file dono accept.
+Fix cap vadhae: field/variant stride 32->256
+(table 8192->65536, ਖੇਤਰਵੇਖੇ 256, ਵੇਖੇਸਟੈਕ 8192),
+param 64->256 (stride 256, ਕੰਮਪੈਰਾਮਕਿਸਮ 524288),
+function/storage 1024->2048, local 4096->8192
+(ਦਲੀਲ table samet). Bootstrap byte-identical
+sha256 e99c9cc8, IR 1,362,499 B, source 622,846 B,
+stage2 241,672 B. Differential 9 case add (6 match
+use samet: fn-1500 call, storage-1500, local-5000,
+param-200 call, field-200 construct/access,
+variant-200 match; 3 dono-reject variant/struct/
+enum-257); cases 1166, match 806, both-reject 360,
+known-gap 0, mismatch 0, elapsed 270.6 s (load).
+Cargo lib 110 + bin 11 + conformance 4 + dialect 6
++ native 22/22 + text 4 pass (E162 native assert
+add: field/param 200, fn 1500 ok, variant 257
+reject). Known-gap sach: navi cap ton upar
+(field/param 257+, function/storage 2049+, local
+8193+) stage0 accept karda hai, emitter reject —
+cap vadhae ne, khatam nahi kite.
+
+### E164. Generic instantiation cap/recursion (2026-12-13, C06)
+
+Emitter generic cap ghatt san ate stage0-accept
+program reject karde san: template 64 (65 generic
+fn reject, stage0 512+ accept), type-param 8
+(9 reject, stage0 256 accept), instantiation 256.
+Fix cap vadhae: template 64->512, type-param 8->64
+(stride 8->64 har generic table, ਖਰੜਾ frame 16->128,
+ਅਨੁਮਾਨਬੱਝਾ 64), instantiation 256->1024 (mangled
+suffix step 256->1024). Boundary probe: template
+512 ok/513 reject, type-param 64 ok/65 reject,
+instantiation 600 ok/1200 reject, depth chain
+63 ok/64 dono-reject stage0 barabar, recursive
+generic grow dono-reject, nested generic struct
+field scalar-only dono-reject, inference literal
+16/32 type-param match exit 42. Known-gap sach:
+stage0 17+ generic struct instantiation te PANIC
+karda hai (llvm.rs index 16 len 16), emitter sahi
+accept karda hai — differential case 16 te
+rakheya, panic chhupaya nahi; navi cap ton upar
+(template 513+, type-param 65+, instantiation
+1025+) stage0 accept, emitter reject. Bootstrap
+byte-identical sha256 cc5e2e9e, IR 1,362,747 B,
+source 622,920 B, stage2 241,672 B. Differential
+10 case add (8 match: template-200, tparam-64,
+tparam-struct-32, inst-600, chain-63,
+struct-inst-16, enum-inst-50, inference-lit-16;
+2 dono-reject chain-64/rec-grow); cases 1176,
+match 814, both-reject 362, known-gap 0,
+mismatch 0, elapsed 202.0 s. Cargo lib 110 +
+bin 11 + conformance 4 + dialect 6 + native
+22/22 (sync test load vich flaky fail, ikalla
+rerun pass) + text 4 pass (E164 native assert
+add: template 200, tparam 64 ok, chain 64
+reject).
+
+### E165. Module/import cap (2026-12-13, C06)
+
+Emitter module cap 256 si (main registry ate
+generic-scan registry dono), import asal cap vi
+256 si (generic-scan table; main import table
+1024 si par scan pehlan reject karda si), ate
+host_io argv arena 64 KiB har ਦਲੀਲ path copy
+karke ~784 input file te bhar janda si — stage0
+te koi cap nahi (probe: 2048 module, 2000-deep
+import chain, 2000 import, alias-form 300 module
+saare stage0 accept, emitter reject; rename
+alias syntax hai hi nahi dono-reject). Fix cap
+vadhae: module 256->2048 (dono registry), import
+4096 (main 1024->4096, generic-scan 256->4096),
+argv hun sidha view hai (argv immutable
+program-lifetime, arena copy di lod nahi; invalid
+UTF-8/out-of-range empty barkarar). Boundary
+probe fix baad: module 2048 ok/2049 reject,
+import chain 2048 ok, import fan 4000 ok/4100
+reject, imports-1500 ok, alias-600 ok. Known-gap
+sach: navi cap ton upar (module 2049+, import
+4097+) stage0 accept, emitter reject barkarar.
+Bootstrap byte-identical sha256 e8764f6b, IR
+1,362,783 B, source 622,932 B, stage2 241,672 B.
+Differential 5 case add (4 match modules-600/
+chain-600/imports-1100/alias-600 exit 42 samet,
+1 dono-reject rename-alias); cases 1181, match
+818, both-reject 363, known-gap 0, mismatch 0,
+elapsed 253.9 s. Cargo lib 110 + bin 11 +
+conformance 4 + dialect 6 + native 22/22 + text
+4 pass (E165 native assert add: 600 module
+multi-file emit ok).
 - E163 deferred sardi/garmi season har script stage0+selfhost, corpus 426 -> 438, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E164 deferred barsaat/patjhar season har script stage0+selfhost, corpus 438 -> 450, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+
+### E166. Match cap/pattern (2026-12-13, C06)
+
+Probe ~90 case: arm ginati, dup arm, guard, or-pattern,
+literal/range/struct/nested pattern, scrutinee form
+(unit/payload/generic/local/call/param/paren), binding
+after/assign, nested match, many match. Arm cap 256
+dono (variant representation), guard/or/wildcard/
+literal pattern dono-reject pehlan hi san.
+Do diff fix: (1) nested ਮਿਲਾਨ emitter cap 32 si
+(ਵੇਖੇਸਟੈਕ 8192/256 seen-arm stack), stage0 256 ok/
+257 reject; hun ਵੇਖੇਸਟੈਕ 65536, nest 256 ok dono.
+(2) unit variant sidha scrutinee (ਮਿਲਾਨ ਚ::ਕ {)
+emitter accept karda si, stage0 parse reject;
+payload/generic/paren/local stage0 accept. Hun
+pre-scan reject karda hai; generic instantiation
+naam mangled __gN banda hai, ohda unit scrutinee
+barkarar match (mangled suffix pehchan ke chhadya).
+Fixture unit-local clang -O2 exit 42 stage0 barabar.
+Differential 10 case add (6 match arms-256/nest-100/
+nest-256/unit-local/generic-unit/many-200, 4 dono-
+reject unit-direct/guard/or/wildcard); merged main te
+cases 1191, match 824, both-reject 367, known-gap 0,
+mismatch 0, elapsed 317.7 s. Bootstrap byte-identical
+sha256 7d8f45ae, IR 1,367,212 B, source 625,163 B,
+stage2 245,768 B. Cargo lib 110 + bin 11 +
+conformance 4 + dialect 6 + native 22/22 + text
+4 pass (E166 native assert add).
+
+### E168. Array/storage size cap (2026-12-13, C06)
+
+Probe ~70 case: storage size boundary, radix size,
+kul cells, string length waddi, source size, array
+literal, struct size i64x256. Tin diff fix:
+(1) ਸੰਖਿਆਪੜ੍ਹੋ 9 digit ton baad katauti karda si —
+storage size 2147483647 vi IR vich 214748364 banda
+si ate 2147483648+ accept si; hun exact value i32
+max tak, overflow -2 reject stage0
+MAX_STORAGE_CELLS barabar, 0x/0b size vi stage0
+number() barabar (underscore digit vichkar).
+(2) Kul storage cells cap emitter vich hai hi nahi
+si; hun kul 2147483647 ton zyada reject, module
+paar vi ikko ginati stage0 barabar.
+(3) Source buffer 1MiB si — 1.2MB Punjabi string
+ate 2MB comment file stage0 accept, emitter reject
+si; hun buffer 4MiB dono (ਸਰੋਤਬਾਈਟਾਂ + ਨਵਾਂਸਰੋਤ).
+Known-gap sach: 4MiB ton wadda source stage0
+accept, emitter reject barkarar; array literal
+dono-reject pehlan hi si.
+Fixture hex/binary storage + 400k Punjabi string
+clang -O0/-O2 exit 42 stage0 barabar; max size
+global [2147483647 x i32] exact dono raah.
+Differential 13 case add (7 match size-hex/binary/
+hex-underscore/max/kul-exact/string-400k/comment-
+2mb, 6 dono-reject array-literal-big/size-over/
+hex-over/kul-over/0b2/0x); merged main te cases
+1204, match 831, both-reject 373, known-gap 0,
+mismatch 0, elapsed 161.6 s. Bootstrap
+byte-identical sha256 105956a6, IR 1,374,368 B,
+source 628,256 B, stage2 245,800 B. Cargo lib
+110 + bin 11 + conformance 4 + dialect 6 + native
+22/22 + text 4 pass (E168 native assert add; sync
+test load vich flaky fail hoya, ikalla pass).
+### E169. Source buffer 16MiB (2026-12-13, C06)
+
+Measure: 8MiB/16MiB comment source stage0 accept
+(69/110 ms), emitter 4MiB buffer karke reject;
+15.9MiB Punjabi string source vi ohi. Fix: static
+buffer 4MiB -> 16MiB dono (ਸਰੋਤਬਾਈਟਾਂ + ਨਵਾਂਸਰੋਤ,
+chaar thaan ikko cap 16777216); dynamic alloc
+nahi kita, saare access badalna risky si. Kharcha
+measure: stage1/stage2 file size barabar
+(239,896 / 245,800 B, BSS zero-init), self-emit
+RSS median 8,576 KiB dono, time 30-run interleaved
+median 97.6 -> 99.0 ms, p25 95.8 -> 95.1, min
+93.6 -> 93.8 — noise barabar, speed dawa nahi.
+Boundary: exact-fit 16,777,215 B source emit ok,
+16,777,216 B reject; 16MiB comment + 15.9MiB
+string fixture clang exit 42 stage0 barabar.
+Known-gap sach: 16MiB ton wadda source stage0
+accept, emitter reject barkarar (cap vadhaeya,
+khatam nahi kita).
+Differential 3 case add (match source-comment-8mb/
+15mb/string-punjabi-1p5m); cases 1207, match 834,
+both-reject 373, known-gap 0, mismatch 0, elapsed
+202.8 s. Bootstrap byte-identical sha256 cad4fe4c,
+IR 1,374,401 B, source 628,351 B, stage2
+245,800 B. Cargo lib 110 + bin 11 + conformance 4
++ dialect 6 + native 22/22 + text 4 pass (E169
+native assert add: 8MiB comment ok, 17MiB reject).
 - E165 deferred basant/hunaal season har script stage0+selfhost, corpus 450 -> 462, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E166 deferred hafta/mahina duration har script stage0+selfhost, corpus 462 -> 474, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E167 deferred saal/varha duration har script stage0+selfhost, corpus 474 -> 486, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.

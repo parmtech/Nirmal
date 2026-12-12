@@ -3557,6 +3557,250 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_ne!(emitted.status.code(), Some(42), "{label}");
         }
+        // E161 height/nesting limit: chain 257 ate paren
+        // 256 emit ok; chain 258 ate if-block 257 reject
+        // stage0 E115 barabar.
+        for (src, label, ok) in [
+            (
+                format!(
+                    "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ {}; }}\n",
+                    vec!["1"; 257].join("+")
+                ),
+                "height chain 257 ok",
+                true,
+            ),
+            (
+                format!(
+                    "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ {}42{}; }}\n",
+                    "(".repeat(256),
+                    ")".repeat(256)
+                ),
+                "height paren 256 ok",
+                true,
+            ),
+            (
+                format!(
+                    "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ {}; }}\n",
+                    vec!["1"; 258].join("+")
+                ),
+                "height chain 258 reject",
+                false,
+            ),
+            (
+                format!(
+                    "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {}ਵਾਪਸ 42;{} ਵਾਪਸ 0; }}\n",
+                    "ਜੇ ਸੱਚ { ".repeat(257),
+                    " }".repeat(257)
+                ),
+                "height if-block 257 reject",
+                false,
+            ),
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code() == Some(42), ok, "{label}");
+        }
+        // E162 resource cap: field 200, param 200 ate
+        // function 1500 emit ok (pehlan cap 32/64/1024
+        // reject karde san stage0 de khilaf); variant 257
+        // reject stage0 i8 tag cap barabar.
+        for (src, label, ok) in [
+            (
+                format!(
+                    "ਬਣਤਰ ਬ {{ {} }}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ 42; }}\n",
+                    (0..200).map(|i| format!("f{i}: ਪੂਰਨ੩੨")).collect::<Vec<_>>().join(", ")
+                ),
+                "cap field 200 ok",
+                true,
+            ),
+            (
+                format!(
+                    "ਕੰਮ g({}) -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ p199; }}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ g({}, 42); }}\n",
+                    (0..200).map(|i| format!("p{i}: ਪੂਰਨ੩੨")).collect::<Vec<_>>().join(", "),
+                    vec!["1"; 199].join(", ")
+                ),
+                "cap param 200 ok",
+                true,
+            ),
+            (
+                format!(
+                    "{}ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ 42; }}\n",
+                    (0..1500).map(|i| format!("ਕੰਮ f{i}() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ 1; }}\n")).collect::<String>()
+                ),
+                "cap fn 1500 ok",
+                true,
+            ),
+            (
+                format!(
+                    "ਚੋਣ ਚ {{ {} }}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ 42; }}\n",
+                    (0..257).map(|i| format!("ਵ{i}")).collect::<Vec<_>>().join(", ")
+                ),
+                "cap variant 257 reject",
+                false,
+            ),
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code() == Some(42), ok, "{label}");
+        }
+        // E164 generic cap: template 200, type-param 64
+        // emit ok (pehlan cap 64/8 reject karde san
+        // stage0 de khilaf); depth chain 64 reject
+        // stage0 barabar.
+        for (src, label, ok) in [
+            (
+                format!(
+                    "{}ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਬਦਲ a = 0; {}ਵਾਪਸ a + 42; }}\n",
+                    (0..200).map(|i| format!("ਕੰਮ g{i}<T>(x: T) -> T {{ ਵਾਪਸ x; }}\n")).collect::<String>(),
+                    (0..200).map(|i| format!("a = g{i}<ਪੂਰਨ੩੨>(a); ")).collect::<String>()
+                ),
+                "gencap template 200 ok",
+                true,
+            ),
+            (
+                format!(
+                    "ਕੰਮ f<{}>(x: T0) -> T0 {{ ਵਾਪਸ x; }}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f<{}>(42); }}\n",
+                    (0..64).map(|i| format!("T{i}")).collect::<Vec<_>>().join(", "),
+                    vec!["ਪੂਰਨ੩੨"; 64].join(", ")
+                ),
+                "gencap tparam 64 ok",
+                true,
+            ),
+            (
+                format!(
+                    "{}{}ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ g0<ਪੂਰਨ੩੨>(42); }}\n",
+                    (0..64).map(|i| format!("ਕੰਮ g{i}<T>(x: T) -> T {{ ਵਾਪਸ g{}<T>(x); }}\n", i + 1)).collect::<String>(),
+                    "ਕੰਮ g64<T>(x: T) -> T { ਵਾਪਸ x; }\n"
+                ),
+                "gencap chain 64 reject",
+                false,
+            ),
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code() == Some(42), ok, "{label}");
+        }
+        // E165 module/import cap: 600 module multi-file
+        // emit ok (pehlan module cap 256 + argv arena
+        // ~784 file reject karde san stage0 de khilaf).
+        {
+            let dir = input.parent().unwrap().join("modcap600");
+            fs::create_dir_all(&dir).unwrap();
+            let mut args: Vec<std::path::PathBuf> = Vec::new();
+            let main_path = dir.join("main.nirmal");
+            fs::write(&main_path,
+                "ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਮ598;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਮ598::ਮੁੱਲ598(); }\n").unwrap();
+            args.push(main_path);
+            for i in 0..599 {
+                let path = dir.join(format!("m{i}.nirmal"));
+                fs::write(&path, format!(
+                    "ਮੋਡੀਊਲ ਮ{i};\nਜਨਤਕ ਕੰਮ ਮੁੱਲ{i}() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ 42; }}\n")).unwrap();
+                args.push(path);
+            }
+            let emitted = Command::new(&emitter).args(&args).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(42), "modcap 600 emit");
+        }
+        // E166 match cap/pattern: nested match 100 emit ok
+        // (pehlan ਵੇਖੇਸਟੈਕ cap 32 reject karda si stage0 de
+        // khilaf); unit variant sidha scrutinee reject
+        // stage0 barabar; generic unit sidha emit ok.
+        for (src, label, ok) in [
+            (
+                {
+                    let mut body = "ਵਾਪਸ 42;".to_string();
+                    for i in 0..100 {
+                        body = format!(
+                            "ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(1) {{ ਸਫਲ(x{i}) => {{ {body} }} ਅਸਫਲ(e{i}) => {{ ਵਾਪਸ e{i}; }} ਕੁਝਨਹੀਂ => {{ ਵਾਪਸ 0; }} }}"
+                        );
+                    }
+                    format!(
+                        "ਚੋਣ ਨਤੀਜਾ {{ ਸਫਲ(ਪੂਰਨ੩੨), ਅਸਫਲ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {body} }}\n"
+                    )
+                },
+                "match nest 100 ok",
+                true,
+            ),
+            (
+                "ਚੋਣ ਚ { ਕ, ਖ }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਮਿਲਾਨ ਚ::ਕ { ਕ => { ਵਾਪਸ 42; } ਖ => { ਵਾਪਸ 0; } } }\n".to_string(),
+                "match unit-direct reject",
+                false,
+            ),
+            (
+                "ਚੋਣ ਚੋਣਵਾਂ<T> { ਕੁਝ(T), ਕੁਝਨਹੀਂ }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਮਿਲਾਨ ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>::ਕੁਝਨਹੀਂ { ਕੁਝ(x) => { ਵਾਪਸ x; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 42; } } }\n".to_string(),
+                "match generic-unit ok",
+                true,
+            ),
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code() == Some(42), ok, "{label}");
+        }
+        // E168 array/storage size cap: storage size
+        // exact i32 max + 0x/0b size emit ok (pehlan
+        // 9-digit katauti ate radix reject si stage0 de
+        // khilaf); size-over ate kul-cells-over reject
+        // stage0 barabar; 1.2MB Punjabi string emit ok
+        // (source buffer 1MiB -> 4MiB).
+        for (src, label, ok) in [
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਪੂਰਨ੩੨; 2147483647];\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n".to_string(),
+                "sizecap max ok",
+                true,
+            ),
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਪੂਰਨ੩੨; 0x10000];\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਖ[65535]=42; ਵਾਪਸ ਖ[65535]; }\n".to_string(),
+                "sizecap hex ok",
+                true,
+            ),
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਪੂਰਨ੩੨; 2147483648];\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n".to_string(),
+                "sizecap over reject",
+                false,
+            ),
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਪੂਰਨ੩੨; 1073741824];\nਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗ: [ਪੂਰਨ੩੨; 1073741824];\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n".to_string(),
+                "sizecap kul-over reject",
+                false,
+            ),
+            (
+                format!(
+                    "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਰੱਖ s = \"{}\"; ਜੇ ਲੰਬਾਈ(s) == 1200000 {{ ਵਾਪਸ 42; }} ਵਾਪਸ 1; }}\n",
+                    "ਪ".repeat(400000)
+                ),
+                "sizecap waddi string ok",
+                true,
+            ),
+            // E169 source buffer 4MiB -> 16MiB: 8MiB
+            // comment emit ok (pehlan reject si stage0
+            // de khilaf); 17MiB ton uppar reject barkarar.
+            (
+                format!(
+                    "//{}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ 42; }}\n",
+                    "a".repeat(8000000)
+                ),
+                "sourcebuf 8mb comment ok",
+                true,
+            ),
+            (
+                format!(
+                    "//{}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ 42; }}\n",
+                    "a".repeat(17000000)
+                ),
+                "sourcebuf 17mb reject",
+                false,
+            ),
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code() == Some(42), ok, "{label}");
+            if label == "sizecap max ok" {
+                assert!(
+                    String::from_utf8_lossy(&emitted.stdout)
+                        .contains("[2147483647 x i32]"),
+                    "sizecap max exact global"
+                );
+            }
+        }
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(
