@@ -1331,6 +1331,13 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     let lhs = self.expr(left);
                     return self.logical(op == "&&", lhs, right);
                 }
+                // Fused a*x+b range check: one trap branch instead of
+                // two overflow intrinsics (Collatz 3*n+1 shape).
+                if op == "+" {
+                    if let Some(value) = self.fused_ax_b(left, right, expected) {
+                        return value;
+                    }
+                }
                 let arithmetic = matches!(op.as_str(), "+" | "-" | "*" | "/" | "%");
                 let literal_side = |e: &Expr| {
                     matches!(e, Expr::Int(_) | Expr::Float(_))
@@ -1443,6 +1450,75 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 }
             }
         }
+    }
+
+
+    /// `x * a + b` with literal a > 1 and literal b, x a plain local:
+    /// result fits iff lo <= x <= hi for exact integer bounds, so one
+    /// range check replaces the mul and add overflow checks. Trap
+    /// behaviour is identical: overflow of either step traps, and
+    /// the fused bound traps exactly when the result would not fit.
+    fn fused_ax_b(
+        &mut self,
+        left: &'a Expr,
+        right: &'a Expr,
+        expected: Option<Ty>,
+    ) -> Option<Value> {
+        let Expr::Binary(mul, x, a_expr) = left else {
+            return None;
+        };
+        if mul != "*" {
+            return None;
+        }
+        let (Expr::Name(name, _), Expr::Int(a), Expr::Int(b)) =
+            (x.as_ref(), a_expr.as_ref(), right)
+        else {
+            return None;
+        };
+        if *a <= 1 || *a > 1_000_000 {
+            return None;
+        }
+        let (kind, _, _) = self.locals.get(name.as_str()).copied()?;
+        if !kind.is_int() || expected.is_some_and(|t| t != kind) {
+            return None;
+        }
+        let (signed, width) = kind.int_info()?;
+        let (min, max) = kind.int_range()?;
+        // lo = ceil((min-b)/a), hi = floor((max-b)/a); a > 0.
+        let div_ceil = |n: i128, d: i128| {
+            let q = n.div_euclid(d);
+            if n.rem_euclid(d) == 0 { q } else { q + 1 }
+        };
+        // Trap exactly when either step would overflow: intersect
+        // the mul-fit range with the result-fit range.
+        let lo = div_ceil(min, *a).max(div_ceil(min - b, *a));
+        let hi = max.div_euclid(*a).min((max - b).div_euclid(*a));
+        if lo <= min && hi >= max {
+            return None; // cannot overflow; identity path handles it
+        }
+        let value = self.expr(x);
+        let pred_lo = if signed { "slt" } else { "ult" };
+        let pred_hi = if signed { "sgt" } else { "ugt" };
+        let too_low = self.temp(format!(
+            "icmp {pred_lo} {value}, {}",
+            constant(kind, lo)
+        ));
+        let too_high = self.temp(format!(
+            "icmp {pred_hi} {value}, {}",
+            constant(kind, hi)
+        ));
+        let invalid = self.temp(format!("or i1 {too_low}, {too_high}"));
+        self.trap_if(invalid);
+        let product = self.temp(format!("mul {value}, {}", constant(kind, *a)));
+        let _ = width;
+        Some(Value(
+            kind,
+            self.temp(format!(
+                "add {} {product}, {}",
+                ty(kind),
+                constant(kind, *b)
+            )),
+        ))
     }
 
     fn logical(&mut self, and: bool, left: Value, right: &'a Expr) -> Value {
@@ -1765,6 +1841,15 @@ mod tests {
                 .unwrap();
         let ir = emit(&fs, None).unwrap();
         assert!(ir.contains("call { i32, i1 }"), "{ir}");
+    }
+
+    #[test]
+    fn fused_ax_b_one_range_check() {
+        let fs = parse("ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x * 3 + 1; }").unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(!ir.contains("call { i32, i1 }"), "{ir}");
+        assert!(ir.contains("icmp sgt"), "{ir}");
+        assert!(ir.contains("label %trap"), "{ir}");
     }
 
     fn checked_before_lowering() {
