@@ -583,3 +583,25 @@ Rule: nava hissa judda hai taan oh apne khetar de best naal napya
 javega; kamzor nikle taan strategy badlo, hadd na banao. Har hisse da
 number is file vich, faisla RESEARCH.md vich. Beast da matlab hai
 sab takat ikko jagah — par har takat saboot naal, naam naal nahi.
+
+## Fastest kernel/language target — kaafi farak uppar (owner)
+
+Target sirf jeetna nahi hai: **sab to tez kernel/language banna hai,
+kaafi farak uppar** — farak aina saaf ke nap vich shak na rahe.
+Eh target hai, claim nahi; har kadam number naal sabit hovega.
+
+| Hissa | Hun number (sach) | Target farak |
+| --- | --- | --- |
+| Language run (core workload) | C de ~10% andar, divmod 5× agge, branch pichhe | har core workload best rival to agge, koi 5% to zyada pichhe nahi |
+| Binary size | 15,920 B sab to chhota | jeet rakho, vadhan na deo |
+| Scheduler tick | Nirmal ~4.28–4.31 vs C ~4.51–4.54 ns/tick | farak vadhao, asal tick (switch+IRQ) napo |
+| Frame alloc | free-list 2.90–3.01 ns/op | memory keemat ghatt karke ohi speed |
+| Boot to prompt | O2 182–189 ms (QEMU) | har boot hisse da time alag napo, sab to hola pehla theek karo |
+| Shell/dialect lookup | binary 19 ns @53, hash 57 ns @530 | lexicon vadhe taan vi lookup na vadhe |
+| Compile/front-end | check ~1.6 ms | LSP/formatter is te, sahi program te bojh zero |
+| Reliability | 48 boots, conformance guard, trap ON | tez hoke vi galat jawab zero |
+
+Tareeka: sab to hola hisse pehla labho (profile), combination try
+karo, C/Rust/Zig bar naal napo, best rakho, document karo. Jinni der
+farak kaafi saaf nahi, experiments jaari — rukna nahi, hadd sirf
+hardware di hai.
