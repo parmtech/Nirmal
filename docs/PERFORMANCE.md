@@ -623,3 +623,22 @@ APPROVED: checked-once wide accumulator / slice-sum, ik proof
 0.0781 holi, restrict 0.0427 no gain, Kahan exact 1000000
 (plain 999999.99983897537). Jhootha pairwise number pakdeya:
 loop-invariant hoist si.
+
+### E20. Entanglement-inspired (2026-12-12, N2)
+Sach: classical simulation hai, quantum hardware nahi, koi
+speed dawa entanglement to nahi.
+- Bell pair nakal: correlation **1.0**, classical independent
+  **0.501** (100k trial). Matlab: correlated state ikko vaari
+  dassna painda hai, dooji taraf apne aap pata lagda hai.
+- Compiler mapping: **alias/ownership tracking**. Do pointer
+  "entangled" ne jaan nahi — eh pata hove taan compiler bina
+  check optimize kar sakda hai. Nirmal da borrow/ownership
+  (v0.4) ehhi proof dinda hai.
+- Parkheya: array update alias-unknown **0.0124s** vs restrict
+  (no-alias vaada) **0.0156s**, jawab 224 dono, median 9 —
+  is shape te no-alias vaada fayda nahi dinda, compiler pehla
+  hi vectorize kar lainda hai. **Restrict default nahi.**
+- MPS/tensor nakal pehla parkhi hai (Q-sim): low-entanglement
+  te exact te chhoti, volume-law te fail. Ohhi sach hai.
+Faisla: entanglement to asal sikhya correlation/ownership
+proof hai, jo Nirmal kol pehla hai; hor koi jaadu nahi.
