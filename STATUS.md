@@ -95,3 +95,4 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
 - LLVM backend hi rakho; self-hosting hun nahi; stable ABI da vaada hun nahi.
 - **Owner focus:** fast acting, memory-rich/efficient, powerful, reliable — machine/hardware level C/Rust/Zig wargi power/performance. Har feature eh test pass kare; speed da claim sirf benchmark number naal.
 - **Sirf hardware limitation hai, baki koi nahi:** Nirmal apni koi hadd na lave — na size, na speed, na feature, na boli di. Je koi hadd hai taan oh hardware di hai (memory, CPU, device) ya safety/proof di; software di banayi hadd mile taan oh bug hai, theek karo ya wajah likho.
+- **Ghatt resources, wadh results:** har cheez vich fast + reliable + secure + safe ikko vaar — ghatt memory/CPU/size vich wadh kam. Ik cheez tez karke dooji kamzor karna jeet nahi; har badlav chaar number naal parkho: runtime, memory, size, safety test.
