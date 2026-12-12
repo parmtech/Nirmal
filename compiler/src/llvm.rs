@@ -129,7 +129,7 @@ pub fn emit_module(
         writeln!(ir, "%nirmal_struct_{i} = type {{ {} }}", fields.join(", ")).unwrap();
     }
     // Native LLVM tagged-union types: { i8 tag, iN payload } with
-    // N the widest scalar payload. No allocation, no boxing; ਮੇਲ
+    // N the widest scalar payload. No allocation, no boxing; ਮਿਲਾਨ
     // dispatch is a plain switch on the tag.
     for (i, decl) in enums.iter().enumerate() {
         writeln!(

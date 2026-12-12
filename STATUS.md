@@ -56,7 +56,7 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
   construction saare fields exactly once, field access/assign,
   pass/return by value, native LLVM struct (docs/PERFORMANCE.md E5).
   Enum/match subset vi chalda hai: ਚੋਣ (alias ਚੁਣਾਅ) scalar-payload
-  tagged union, ਨਾਂ::ਰੂਪ construction, ਮੇਲ (alias ਮਿਲਾਨ) exhaustive match
+  tagged union, ਨਾਂ::ਰੂਪ construction, ਮਿਲਾਨ (alias ਚੁਣੋ) exhaustive match
   (non-exhaustive reject, v0.5-17/18), native LLVM { i8, iN } tagged
   struct + switch dispatch, koi allocation/boxing nahi
   (docs/PERFORMANCE.md E6). Syntax PROPOSED.

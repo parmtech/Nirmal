@@ -258,7 +258,7 @@ pub enum Stmt {
     Unsafe(Vec<Stmt>),
     /// ਨਾਂ.ਖੇਤਰ = ਮੁੱਲ — field assignment on a mutable binding.
     FieldAssign(String, String, Expr),
-    /// ਮੇਲ expr { ਰੂਪ(x) => { ... } ਰੂਪ => { ... } } —
+    /// ਮਿਲਾਨ expr { ਰੂਪ(x) => { ... } ਰੂਪ => { ... } } —
     /// exhaustive match on an enum; every variant exactly once,
     /// no wildcard in this subset (non-exhaustive is rejected).
     Match(Expr, Vec<(String, Option<String>, Vec<Stmt>)>),
@@ -369,8 +369,8 @@ fn reserved(word: &str) -> bool {
             | "ਢਾਂਚਾ"
             | "ਚੋਣ"
             | "ਚੁਣਾਅ"
-            | "ਮੇਲ"
             | "ਮਿਲਾਨ"
+            | "ਚੁਣੋ"
             | "ਤਰਕ"
             | "ਲਿਖਤ"
             | "ਖਾਲੀ"
@@ -678,8 +678,9 @@ impl Parser {
             };
             return Ok(Stmt::If(e, a, b));
         }
-        if self.eat("ਮੇਲ") || self.eat("ਮਿਲਾਨ") {
-            // ਮੇਲ canonical, ਮਿਲਾਨ dialect alias. Exhaustive: every
+        if self.eat("ਮਿਲਾਨ") || self.eat("ਚੁਣੋ") {
+            // ਮਿਲਾਨ canonical, ਚੁਣੋ dialect alias (ਮੇਲ is an ordinary
+            // word: kernel/shell.nirmal names a variable ਮੇਲ). Exhaustive: every
             // variant exactly once (checked), no wildcard yet.
             let scrutinee = self.expr(0, 0)?;
             self.need("{")?;
@@ -698,7 +699,7 @@ impl Parser {
                 arms.push((variant, binding, body));
             }
             if arms.is_empty() {
-                return Err(self.err("ਮੇਲ needs at least one arm"));
+                return Err(self.err("ਮਿਲਾਨ needs at least one arm"));
             }
             return Ok(Stmt::Match(scrutinee, arms));
         }

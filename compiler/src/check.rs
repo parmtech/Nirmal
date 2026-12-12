@@ -669,7 +669,7 @@ impl<'a> Body<'a> {
                     let scrutinee_ty = self.expr(scrutinee)?;
                     let decl = self.enum_decl(scrutinee_ty).ok_or_else(|| {
                         format!(
-                            "type mismatch for ਮੇਲ: expected an enum, found {}",
+                            "type mismatch for ਮਿਲਾਨ: expected an enum, found {}",
                             spelling(scrutinee_ty)
                         )
                     })?;
@@ -687,18 +687,18 @@ impl<'a> Body<'a> {
                             })?;
                         if arms.iter().filter(|(v, _, _)| v == variant).count() > 1 {
                             return Err(format!(
-                                "ਮੇਲ arm '{variant}' given more than once"
+                                "ਮਿਲਾਨ arm '{variant}' given more than once"
                             ));
                         }
                         match (payload, binding) {
                             (Some(_), None) => {
                                 return Err(format!(
-                                    "ਮੇਲ arm '{variant}' must bind its payload: {variant}(name)"
+                                    "ਮਿਲਾਨ arm '{variant}' must bind its payload: {variant}(name)"
                                 ))
                             }
                             (None, Some(_)) => {
                                 return Err(format!(
-                                    "ਮੇਲ arm '{variant}' has no payload to bind"
+                                    "ਮਿਲਾਨ arm '{variant}' has no payload to bind"
                                 ))
                             }
                             _ => {}
@@ -712,7 +712,7 @@ impl<'a> Body<'a> {
                             .filter(|v| !arms.iter().any(|(a, _, _)| a == v))
                             .collect();
                         return Err(format!(
-                            "non-exhaustive ਮੇਲ on '{}': missing arm(s) {}। ਸਾਰੇ ਵਿਕਲਪ ਸੰਭਾਲੋ।",
+                            "non-exhaustive ਮਿਲਾਨ on '{}': missing arm(s) {}। ਸਾਰੇ ਵਿਕਲਪ ਸੰਭਾਲੋ।",
                             decl.name,
                             missing.join(", ")
                         ));
@@ -1630,7 +1630,7 @@ mod tests {
 
     #[test]
     fn v05_enum_match_subset() {
-        // ਚੋਣ tagged union + ਮੇਲ exhaustive match; ਚੁਣਾਅ/ਮਿਲਾਨ
+        // ਚੋਣ tagged union + ਮਿਲਾਨ exhaustive match; ਚੁਣਾਅ/ਮਿਲਾਨ
         // dialect aliases resolve to the same canonical meaning.
         // ਨਤੀਜਾ-shaped: recoverable error as active tagged variant
         // (v0.5-17), pass/return by value.
@@ -1638,7 +1638,7 @@ mod tests {
             "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਅਸਫਲ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }
              ਕੰਮ ਬਣਾਓ() -> ਨਤੀਜਾ { ਵਾਪਸ ਨਤੀਜਾ::ਸਫਲ(42); }
              ਕੰਮ ਖੋਲ੍ਹੋ(r: ਨਤੀਜਾ) -> ਪੂਰਨ੩੨ {
-                 ਮੇਲ r {
+                 ਮਿਲਾਨ r {
                      ਸਫਲ(x) => { ਵਾਪਸ x; }
                      ਅਸਫਲ(e) => { ਵਾਪਸ e; }
                      ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; }
@@ -1650,7 +1650,7 @@ mod tests {
             "ਚੁਣਾਅ ਹਾਲਤ { ਚਾਲੂ(ਤਰਕ), ਬੰਦ }
              ਕੰਮ f() -> ਪੂਰਨ੩੨ {
                  ਰੱਖ h = ਹਾਲਤ::ਚਾਲੂ(ਸੱਚ);
-                 ਮਿਲਾਨ h {
+                 ਚੁਣੋ h {
                      ਚਾਲੂ(b) => { ਜੇ b { ਵਾਪਸ 42; } ਵਾਪਸ 0; }
                      ਬੰਦ => { ਵਾਪਸ 1; }
                  }
@@ -1660,14 +1660,14 @@ mod tests {
         reject(
             "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਅਸਫਲ(ਪੂਰਨ੩੨) }
              ਕੰਮ f(r: ਨਤੀਜਾ) -> ਪੂਰਨ੩੨ {
-                 ਮੇਲ r { ਸਫਲ(x) => { ਵਾਪਸ x; } }
+                 ਮਿਲਾਨ r { ਸਫਲ(x) => { ਵਾਪਸ x; } }
              }",
             "non-exhaustive",
         );
         reject(
             "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਅਸਫਲ(ਪੂਰਨ੩੨) }
              ਕੰਮ f(r: ਨਤੀਜਾ) {
-                 ਮੇਲ r {
+                 ਮਿਲਾਨ r {
                      ਸਫਲ(x) => {}
                      ਸਫਲ(y) => {}
                      ਅਸਫਲ(e) => {}
@@ -1692,10 +1692,10 @@ mod tests {
         );
         reject(
             "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨) }
-             ਕੰਮ f(r: ਨਤੀਜਾ) { ਮੇਲ r { ਸਫਲ => {} } }",
+             ਕੰਮ f(r: ਨਤੀਜਾ) { ਮਿਲਾਨ r { ਸਫਲ => {} } }",
             "must bind",
         );
-        reject("ਕੰਮ f(x: ਪੂਰਨ੩੨) { ਮੇਲ x { ਸਫਲ(y) => {} } }", "expected an enum");
+        reject("ਕੰਮ f(x: ਪੂਰਨ੩੨) { ਮਿਲਾਨ x { ਸਫਲ(y) => {} } }", "expected an enum");
         reject("ਚੋਣ ਬੁਰਾ { s(ਲਿਖਤ) } ਕੰਮ f() {}", "scalar payloads only");
         reject(
             "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਸਫਲ(ਪੂਰਨ੩੨) } ਕੰਮ f() {}",
