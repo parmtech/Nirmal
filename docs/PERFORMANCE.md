@@ -297,3 +297,11 @@ E6 vich ohi checked add C to tez si, is layi ik run to koi general
 claim nahi. Agla experiment: checked-add trap placement optimize
 karke dobara measure karna. Quantum-simulation lagu nahi hoyi —
 module linking deterministic classical masla hai, koi quantum claim nahi.
+### E10. Trap branch_weights metadata (2026-12-12, N2) — REJECTED
+Hypothesis: trap branch nu cold (!prof branch_weights 1:1000000)
+dassan naal LLVM layout/if-conversion sudhrega te branch gap ghatega.
+Number: branch 0.0157 → 0.0159s (noise), workload/divmod ohi.
+**Chhaddeya.** Agla asal try compiler range proof hai: je operand
+di hadd pakki hove (literal, loop counter, pehla check) taan oh
+check emit hi na karo — proof bina check hataya taan trap semantics
+tuttange, oh manzoor nahi.
