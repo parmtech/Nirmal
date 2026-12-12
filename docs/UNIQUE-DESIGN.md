@@ -49,3 +49,13 @@ time: har cheez vich agge rehna hai. Jithe pichhe haan, oh gap saaf
 likho, combination badlo, dobara napo — jad tak agge na ho jao, try
 jaari rakho. Server/cloud vade paimane layi vi ohi rule hai: ghatt
 resources, wadh results, har cheez vich agge.
+
+## Drivers vi Nirmal vich
+
+Device drivers vi Nirmal vich likhe jaange — bahar di boli vich driver
+te andar Punjabi design, eh jod nahi chalega. Driver da matlab:
+capability MMIO/DMA naal hardware nu sidha gall, ownership naal buffer
+safety, misuse compile/run te reject, te har driver da test number
+(latency, throughput, galti rate). Pehla chhote driver (timer, console,
+disk) pakke karo, phir network/GPU val vado; har driver bina saboot de
+"chal reha hai" nahi aakhya javega.
