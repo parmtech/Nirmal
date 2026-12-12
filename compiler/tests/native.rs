@@ -746,6 +746,41 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "{bad}");
         }
+        // Enum/match parity E49: ਚੋਣ tagged union, construction,
+        // ਮਿਲਾਨ exhaustive arms with payload binding in the
+        // self-hosted emitter; stage0 exits 42 too.
+        fs::write(
+            &input,
+            "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਅਸਫਲ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n\
+             ਕੰਮ ਵੰਡ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਨਤੀਜਾ { \
+             ਜੇ b == 0 { ਵਾਪਸ ਨਤੀਜਾ::ਅਸਫਲ(1); } \
+             ਵਾਪਸ ਨਤੀਜਾ::ਸਫਲ(a / b); }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਵੰਡ(84, 2); \
+             ਮਿਲਾਨ r { ਸਫਲ(x) => { ਵਾਪਸ x; } \
+             ਅਸਫਲ(e) => { ਵਾਪਸ e; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } } }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "enum emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "enum run");
+        fs::write(
+            &input,
+            "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਨਤੀਜਾ::ਸਫਲ(42); ਮਿਲਾਨ r { ਸਫਲ(x) => { ਵਾਪਸ x; } } }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(1), "non-exhaustive match");
         // Bootstrap proof E45: stage1 emitter (built by stage0
         // Rust compiler) compiles its own source; clang+host_io
         // builds stage2; stage2 emits byte-identical IR for the

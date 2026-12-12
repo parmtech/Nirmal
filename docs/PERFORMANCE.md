@@ -1320,3 +1320,16 @@ Bootstrap barkarar byte-identical sha256
 13cb177541699f51c03ed1b786ea43c6c1542fedab2d3268164345057348f5e4,
 393,570 B IR, source 97,513 B, stage1 64,952 B stage2 73,136 B.
 Agla target: enum/match parity.
+
+### E49. Selfhost enum/match parity (2026-12-12, N1)
+Emitter ਚੋਣ/ਚੁਣਾਅ tagged union {i8,payload}, ਨਾਂ::ਰੂਪ
+construction, ਮਿਲਾਨ/ਚੁਣੋ exhaustive arms payload binding
+naal emit karda hai; mixed payload types hale reject.
+Enum fixture stage1 exit 42, stage0 vi 42 (native test);
+non-exhaustive match exit 1. Bootstrap barkarar
+byte-identical sha256
+13c75c1774a91a6b0b01fc688588dfc2ad170f2e7d581ecada868babfa209148,
+447,134 B IR, source 111,671 B, stage1 73,488 B stage2 81,584 B.
+PR #146 MERGED main 5d1a499, PR CI + main CI success,
+conformance recount 122/4/4 of 130.
+Agla target: borrow parity.
