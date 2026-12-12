@@ -4171,3 +4171,4 @@ add).
 - E146 negation sambhalo/sambhal hold-on har script stage0+selfhost, corpus 222 -> 234, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E147 deferred udeeko/udeek wait har script stage0+selfhost, corpus 234 -> 246, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E148 deferred pher/pher later-then har script stage0+selfhost, corpus 246 -> 258, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+- E149 deferred aje/halle not-yet har script stage0+selfhost, corpus 258 -> 270, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
