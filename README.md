@@ -5,6 +5,8 @@
 > **ਪਹਿਲਾਂ ਸੱਚ ਪੜ੍ਹੋ:** [STATUS.md](STATUS.md) ਦੱਸਦਾ ਹੈ ਕਿ ਕੀ ਬਣਿਆ ਹੈ, ਕੀ ਅਧੂਰਾ ਹੈ ਤੇ ਕੀ ਸਿਰਫ਼ design ਹੈ (conformance 57/110)। ਪੁਰਾਣੀਆਂ spec ਫਾਈਲਾਂ ਇਤਿਹਾਸ ਹਨ; ਟਕਰਾਅ ਹੋਵੇ ਤਾਂ STATUS ਸੱਚ ਹੈ। Formatter ਤੇ LSP ਹਾਲੇ ਬਣੇ ਨਹੀਂ — plan [docs/TOOLING.md](docs/TOOLING.md) ਵਿੱਚ ਹੈ।
 >
 > **ਮਾਲਕ ਦੀ ਮੰਗ:** Nirmal ਦੁਨੀਆ ਭਰ ਦੀ ਪੰਜਾਬੀ ਦੇ ਸਾਰੇ ਰੂਪ/ਬੋਲੀਆਂ ਸਮਝੇਗੀ — ਇੱਕੋ ਗੱਲ ਜਿਵੇਂ ਵੀ ਕਹੀ ਜਾਵੇ; ਪੱਕਾ ਨਾ ਹੋਵੇ ਤਾਂ "ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?" ਪੁੱਛੇਗੀ, ਅੰਦਾਜ਼ਾ ਨਹੀਂ ਲਾਵੇਗੀ। ਇਹ ਹਾਲੇ design ਹੈ ([v0.9](docs/spec/NATURAL-PUNJABI-v0.9.md), [v0.10](docs/spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md)), ਬਣਿਆ ਨਹੀਂ।
+>
+> **ਪੂਰਾ focus:** ਤੇਜ਼, memory-efficient, powerful, reliable — machine/hardware level ਉੱਤੇ C/Rust/Zig ਵਰਗੀ power ਤੇ performance। Speed ਦਾ ਦਾਅਵਾ ਸਿਰਫ਼ benchmark number ਨਾਲ ਹੋਵੇਗਾ, ਬਿਨਾਂ number ਦੇ ਨਹੀਂ।
 
 ```text
 ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
