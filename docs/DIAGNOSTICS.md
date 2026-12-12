@@ -1,0 +1,75 @@
+# Nirmal diagnostics — ਗ਼ਲਤੀ ਸੁਨੇਹੇ ਦਾ ਨਿਯਮ
+
+Status: **spec/plan, implemented nahi.** Hun error sirf
+`file: ਗ਼ਲਤੀ: <message>` hai; kuch message vich byte position hai,
+kuch vich Punjabi hint hai, zyada English ne (`compiler/src/lib.rs`,
+`parser.rs`, `check.rs`). Eh file oh target dasdi hai jo formatter te
+LSP to pehla chahida hai ([TOOLING.md](TOOLING.md)).
+
+ਪੰਜਾਬੀ ਵਿੱਚ ਮਤਲਬ: ਗ਼ਲਤੀ ਹੋਵੇ ਤਾਂ computer ਸਾਫ਼ ਦੱਸੇ — ਕਿਹੜੀ ਫਾਈਲ,
+ਕਿਹੜੀ ਲਾਈਨ, ਕਿੱਥੇ, ਕੀ ਗ਼ਲਤ ਹੈ, ਤੇ ਕੀ ਹੋਣਾ ਚਾਹੀਦਾ ਸੀ। ਅੰਦਾਜ਼ਾ
+ਲਾਉਣਾ ਨਾ ਪਵੇ।
+
+## Format (target)
+
+```text
+sum42.nirmal:3:14: ਗ਼ਲਤੀ[E103]: 'ਨਤੀਜਾ' ਬਦਲਿਆ ਨਹੀਂ ਜਾ ਸਕਦਾ, ਇਹ ਰੱਖ ਨਾਲ ਬਣਿਆ ਹੈ।
+  ਰੱਖ ਨਤੀਜਾ = 42; ਨਤੀਜਾ = 43;
+                ^^^^^^
+  ਸੁਝਾਅ: ਮੁੱਲ ਬਦਲਣਾ ਹੈ ਤਾਂ ਬਦਲ ਵਰਤੋ, ਜਾਂ ਨਵਾਂ ਨਾਂ ਰੱਖੋ।
+```
+
+- Pehli line: `file:line:column: ਗ਼ਲਤੀ[code]: <Punjabi wajah>`.
+  Column **akhar (grapheme) gin ke**, byte nahi — Punjabi banda
+  byte nahi ginda. Andar span byte range rakho (LSP layi), bahar
+  line/akhar dikhao.
+- Dooji line: source line jiven hai; teeji line caret `^^^` galat
+  hisse thalle, akhar-width naal align.
+- Chauthi line (jithe mumkin): `ਸੁਝਾਅ:` — ki karna hai, ik line.
+- Ik error ik vaar; compiler pehli asal galti te ruke ya saaf
+  recovery kare, galtiyaan di baarish nahi.
+- Exit code non-zero; error stderr te, program output naal mix nahi.
+
+## Error codes (stable, kabhi reuse nahi)
+
+| Code | Matlab | Hun wala message (example) |
+| --- | --- | --- |
+| E001 | anjaan akhar / mixed script | `unsupported character`, `mixed identifier scripts` |
+| E002 | ginti vich do script rale | `mixed numeral scripts` (Punjabi hint hai) |
+| E003 | adhoori likhat/comment | `unterminated text/comment` |
+| E004 | ginti hadd to bahar | `integer literal out of range` |
+| E101 | kism mel nahi | `type mismatch` (Punjabi hint hai) |
+| E102 | wapas jawab ghayab | `missing return` (Punjabi hint hai) |
+| E103 | rakh badlan di koshish | `cannot assign to immutable` (Punjabi hint hai) |
+| E104 | roko/chhaddo loop to bahar | `outside loop` (Punjabi hint hai) |
+| E105 | entry signature galat | `entry must have signature ਕੰਮ … -> ਪੂਰਨ੩੨` |
+
+Nava error = nava code + Punjabi wajah + sujhaav + fixture test.
+Code ik vaar ban gaya taan matlab nahi badalda; docs/LSP usi code
+nu vartange.
+
+## Migration order (chhota, ik-ik kadam)
+
+1. Error type `String` to struct banao: `{code, span(byte range),
+   punjabi, suggestion}`. Message text ohi rakho pehla — sirf
+   structure badlo, test na tode.
+2. Lexer/parser span har token/AST node naal rakho; byte position
+   wale purane message span to banao.
+3. `main.rs` format upar wala karo; line/akhar hisaab ik jagah,
+   grapheme test naal (sihari/bindi wale shabad te caret sahi jagah).
+4. Har fixture error case (`immutable`, `condition`,
+   `missing-return`, `mixed-digits`, `stray-break`) da exact
+   `line:column:code` manifest vich likho; CI ohi check kare.
+5. Phir formatter, phir LSP `publishDiagnostics` — dono isse
+   struct to, dobara hisaab nahi.
+
+## Rules jo nahi todne
+
+- Punjabi wajah pehla, English technical shabd sirf jithe lod hai
+  (glossary rule). Dialect: wajah saaf Majhi vich, par user di boli
+  de shabad nu galat na aakho — eh formal source di galti hai,
+  boli di nahi.
+- Sure na hove taan compiler guess nahi karda: jo pata hai ohi
+  dasse, sujhaav sirf pakka hove taan deve.
+- Speed/memory: diagnostics sirf error path te kharcha kare;
+  sahi program di speed te koi asar nahi (owner focus).
