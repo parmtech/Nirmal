@@ -6,6 +6,8 @@ Gurmukhi-first source; precise deterministic grammar; offline compiler and tooli
 
 ## Owner focus (2026-12-12) — power, speed, memory, reliability
 
+**Ghatt resources, wadh results.** Har hisse vich chaar gallan ikko vaar: fast, reliable, secure, safe. Ghatt memory/CPU/binary size vich wadh kam hi asal jeet hai; speed layi safety, ya safety layi speed be-wajah ghatana manzoor nahi — static proof naal dono vadhao.
+
 **Sirf limitation hardware di hai, baki koi nahi.** Nirmal apni koi hadd nahi lavegi — jo hardware kar sakda hai, Nirmal us nu karan deve; jo rok hai oh ya hardware di hai ya safety/proof di, software di banayi rok bug hai.
 
 Total focus eh hai: **fast acting, memory-rich/efficient, powerful,
