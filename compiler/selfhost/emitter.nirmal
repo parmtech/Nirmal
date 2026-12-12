@@ -1326,6 +1326,92 @@
         ਆਖਰੀਕਿਸਮ[0] = 100 + bidx2;
         ਵਾਪਸ ਵਰਤਮਾਨਮੁੱਲ;
     }
+    // Explicit FMA parity (C06): ਫਮਾ canonical, ਗੁਣਾਜੋੜ/ਗੁਣਾਜੋੜੋ
+    // dialect aliases, user-declared function jeetda hai. Stage0
+    // signature f64 x3 -> f64, llvm.fma.f64, rounding ik vaari,
+    // chup-chaap contraction nahi.
+    ਜੇ (ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਫਮਾ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਗੁਣਾਜੋੜ")
+        || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਗੁਣਾਜੋੜੋ"))
+        && ਕੰਮਲੱਭੋ(s, ਸ਼ੁਰੂ, ਲੰਬ) < 0 && ਝਾਕੋ(s) == 40 {
+        ਜੇ ਉਮੀਦ(s, 40) == ਝੂਠ { ਵਾਪਸ -1; }
+        ਉਮੀਦਕਿਸਮ[0] = 12;
+        ਬਦਲ ਫਪਹਿਲਾ = ਜੋੜ(s);
+        ਜੇ ਫਪਹਿਲਾ < 0 || ਆਖਰੀਕਿਸਮ[0] != 12 { ਵਾਪਸ -1; }
+        ਜੇ ਉਮੀਦ(s, 44) == ਝੂਠ { ਵਾਪਸ -1; }
+        ਉਮੀਦਕਿਸਮ[0] = 12;
+        ਬਦਲ ਫਦੂਜਾ = ਜੋੜ(s);
+        ਜੇ ਫਦੂਜਾ < 0 || ਆਖਰੀਕਿਸਮ[0] != 12 { ਵਾਪਸ -1; }
+        ਜੇ ਉਮੀਦ(s, 44) == ਝੂਠ { ਵਾਪਸ -1; }
+        ਉਮੀਦਕਿਸਮ[0] = 12;
+        ਬਦਲ ਫਤੀਜਾ = ਜੋੜ(s);
+        ਜੇ ਫਤੀਜਾ < 0 || ਆਖਰੀਕਿਸਮ[0] != 12 { ਵਾਪਸ -1; }
+        ਜੇ ਉਮੀਦ(s, 41) == ਝੂਠ { ਵਾਪਸ -1; }
+        ਬਦਲ ਫਟ = ਨਵਾਂਅਸਥਾਈ();
+        ਲਿਖੋ("  ");
+        ਅਸਥਾਈਛਾਪੋ(ਫਟ);
+        ਲਿਖੋ(" = call double @llvm.fma.f64(double ");
+        ਅਸਥਾਈਛਾਪੋ(ਫਪਹਿਲਾ);
+        ਲਿਖੋ(", double ");
+        ਅਸਥਾਈਛਾਪੋ(ਫਦੂਜਾ);
+        ਲਿਖੋ(", double ");
+        ਅਸਥਾਈਛਾਪੋ(ਫਤੀਜਾ);
+        ਲਿਖੋ(")\n");
+        ਆਖਰੀਕਿਸਮ[0] = 12;
+        ਵਾਪਸ ਫਟ;
+    }
+    // Branchless min/max parity (C06): ghhatto-ghhatt/vaddho-vaddh
+    // (aliases chhota/vadda), user-declared function jeetda hai.
+    // Type context ya pehle argument ton, dooja argument ohi type
+    // adopt karda hai; integer signedness mutabik smin/smax/umin/umax,
+    // float IEEE minimum/maximum (NaN propagate), koi branch nahi.
+    ਜੇ (ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਘੱਟੋਘੱਟ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਵੱਧੋਵੱਧ")
+        || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਛੋਟਾ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਵੱਡਾ"))
+        && ਕੰਮਲੱਭੋ(s, ਸ਼ੁਰੂ, ਲੰਬ) < 0 && ਝਾਕੋ(s) == 40 {
+        ਬਦਲ ਛੋਟਾਹੈ = ਝੂਠ;
+        ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਘੱਟੋਘੱਟ")
+            || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਛੋਟਾ") { ਛੋਟਾਹੈ = ਸੱਚ; }
+        ਜੇ ਉਮੀਦ(s, 40) == ਝੂਠ { ਵਾਪਸ -1; }
+        ਜੇ ਅੰਕਕਿਸਮ(ਉਮੀਦਕਿਸਮ[0]) == ਝੂਠ && ਦਸ਼ਮਲਵਕਿਸਮ(ਉਮੀਦਕਿਸਮ[0]) == ਝੂਠ {
+            ਉਮੀਦਕਿਸਮ[0] = -1;
+        }
+        ਬਦਲ ਪਹਿਲਾ2 = ਜੋੜ(s);
+        ਜੇ ਪਹਿਲਾ2 < 0 { ਵਾਪਸ -1; }
+        ਬਦਲ ਮਕਿਸਮ = ਆਖਰੀਕਿਸਮ[0];
+        ਜੇ ਅੰਕਕਿਸਮ(ਮਕਿਸਮ) == ਝੂਠ && ਦਸ਼ਮਲਵਕਿਸਮ(ਮਕਿਸਮ) == ਝੂਠ { ਵਾਪਸ -1; }
+        ਜੇ ਉਮੀਦ(s, 44) == ਝੂਠ { ਵਾਪਸ -1; }
+        ਉਮੀਦਕਿਸਮ[0] = ਮਕਿਸਮ;
+        ਬਦਲ ਦੂਜਾ2 = ਜੋੜ(s);
+        ਜੇ ਦੂਜਾ2 < 0 || ਆਖਰੀਕਿਸਮ[0] != ਮਕਿਸਮ { ਵਾਪਸ -1; }
+        ਜੇ ਉਮੀਦ(s, 41) == ਝੂਠ { ਵਾਪਸ -1; }
+        ਬਦਲ ਮਟ = ਨਵਾਂਅਸਥਾਈ();
+        ਲਿਖੋ("  ");
+        ਅਸਥਾਈਛਾਪੋ(ਮਟ);
+        ਲਿਖੋ(" = call ");
+        ਕਿਸਮਨਾਂਛਾਪੋ(ਮਕਿਸਮ);
+        ਲਿਖੋ(" @llvm.");
+        ਜੇ ਦਸ਼ਮਲਵਕਿਸਮ(ਮਕਿਸਮ) {
+            ਜੇ ਛੋਟਾਹੈ { ਲਿਖੋ("minimum"); } ਨਹੀਂਤਾਂ { ਲਿਖੋ("maximum"); }
+        } ਨਹੀਂਤਾਂ ਜੇ ਦਸਤਖਤਕਿਸਮ(ਮਕਿਸਮ) {
+            ਜੇ ਛੋਟਾਹੈ { ਲਿਖੋ("smin"); } ਨਹੀਂਤਾਂ { ਲਿਖੋ("smax"); }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ ਛੋਟਾਹੈ { ਲਿਖੋ("umin"); } ਨਹੀਂਤਾਂ { ਲਿਖੋ("umax"); }
+        }
+        ਲਿਖੋ(".");
+        ਜੇ ਮਕਿਸਮ == 11 { ਲਿਖੋ("f32"); }
+        ਨਹੀਂਤਾਂ ਜੇ ਮਕਿਸਮ == 12 { ਲਿਖੋ("f64"); }
+        ਨਹੀਂਤਾਂ { ਕਿਸਮਨਾਂਛਾਪੋ(ਮਕਿਸਮ); }
+        ਲਿਖੋ("(");
+        ਕਿਸਮਨਾਂਛਾਪੋ(ਮਕਿਸਮ);
+        ਲਿਖੋ(" ");
+        ਅਸਥਾਈਛਾਪੋ(ਪਹਿਲਾ2);
+        ਲਿਖੋ(", ");
+        ਕਿਸਮਨਾਂਛਾਪੋ(ਮਕਿਸਮ);
+        ਲਿਖੋ(" ");
+        ਅਸਥਾਈਛਾਪੋ(ਦੂਜਾ2);
+        ਲਿਖੋ(")\n");
+        ਆਖਰੀਕਿਸਮ[0] = ਮਕਿਸਮ;
+        ਵਾਪਸ ਮਟ;
+    }
     ਜੇ ਝਾਕੋ(s) == 40 {
         ਬਦਲ idx = ਕੰਮਲੱਭੋ(s, ਸ਼ੁਰੂ, ਲੰਬ);
         ਕਰਸਰ[0] = ਕਰਸਰ[0] + 1;
@@ -2948,7 +3034,7 @@
         ਖਾਲੀਥਾਂ(s);
     }
     ਜੇ ਕੰਮਗਿਣਤੀ[0] == 0 { ਵਾਪਸ 1; }
-    ਲਿਖੋ("declare void @llvm.trap()\ndeclare { i8, i1 } @llvm.sadd.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.ssub.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.smul.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.uadd.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.usub.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.umul.with.overflow.i8(i8, i8)\ndeclare { i16, i1 } @llvm.sadd.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.ssub.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.smul.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.uadd.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.usub.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.umul.with.overflow.i16(i16, i16)\ndeclare { i32, i1 } @llvm.sadd.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.ssub.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.smul.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.uadd.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.usub.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.umul.with.overflow.i32(i32, i32)\ndeclare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.uadd.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.usub.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.umul.with.overflow.i64(i64, i64)\ndeclare i32 @pthread_create(ptr, ptr, ptr, ptr)\ndeclare i32 @pthread_join(i64, ptr)\ndeclare i32 @nirmal_write(ptr, i32)\ndeclare ptr @nirmal_read_file(ptr, i32, ptr)\ndeclare i32 @nirmal_argc()\ndeclare ptr @nirmal_arg(i32, ptr)\ndeclare extern_weak void @nirmal_set_args(i32, ptr)\n");
+    ਲਿਖੋ("declare void @llvm.trap()\ndeclare { i8, i1 } @llvm.sadd.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.ssub.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.smul.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.uadd.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.usub.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.umul.with.overflow.i8(i8, i8)\ndeclare { i16, i1 } @llvm.sadd.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.ssub.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.smul.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.uadd.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.usub.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.umul.with.overflow.i16(i16, i16)\ndeclare { i32, i1 } @llvm.sadd.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.ssub.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.smul.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.uadd.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.usub.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.umul.with.overflow.i32(i32, i32)\ndeclare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.uadd.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.usub.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.umul.with.overflow.i64(i64, i64)\ndeclare i8 @llvm.smin.i8(i8, i8)\ndeclare i16 @llvm.smin.i16(i16, i16)\ndeclare i32 @llvm.smin.i32(i32, i32)\ndeclare i64 @llvm.smin.i64(i64, i64)\ndeclare i8 @llvm.smax.i8(i8, i8)\ndeclare i16 @llvm.smax.i16(i16, i16)\ndeclare i32 @llvm.smax.i32(i32, i32)\ndeclare i64 @llvm.smax.i64(i64, i64)\ndeclare i8 @llvm.umin.i8(i8, i8)\ndeclare i16 @llvm.umin.i16(i16, i16)\ndeclare i32 @llvm.umin.i32(i32, i32)\ndeclare i64 @llvm.umin.i64(i64, i64)\ndeclare i8 @llvm.umax.i8(i8, i8)\ndeclare i16 @llvm.umax.i16(i16, i16)\ndeclare i32 @llvm.umax.i32(i32, i32)\ndeclare i64 @llvm.umax.i64(i64, i64)\ndeclare float @llvm.minimum.f32(float, float)\ndeclare float @llvm.maximum.f32(float, float)\ndeclare double @llvm.minimum.f64(double, double)\ndeclare double @llvm.maximum.f64(double, double)\ndeclare i32 @pthread_create(ptr, ptr, ptr, ptr)\ndeclare i32 @pthread_join(i64, ptr)\ndeclare i32 @nirmal_write(ptr, i32)\ndeclare ptr @nirmal_read_file(ptr, i32, ptr)\ndeclare i32 @nirmal_argc()\ndeclare ptr @nirmal_arg(i32, ptr)\ndeclare extern_weak void @nirmal_set_args(i32, ptr)\n");
     ਬਦਲ gi = 0;
     ਜਦਤੱਕ gi < ਭੰਡਾਰਗਿਣਤੀ[0] {
         ਲਿਖੋ("@g");

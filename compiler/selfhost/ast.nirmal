@@ -1,0 +1,286 @@
+// C03 AST, Nirmal vich: arena (flat-array) expression AST.
+// Self-hosting compiler da AST hissa: koi per-node allocation
+// nahi, node = ik index, saare field parallel i32 arrays vich
+// (SoA, cache-dense). Child sirf pehla bane node ho sakda hai,
+// is layi cycle banana mumkin hi nahi; subtree saanjha (shared)
+// ho sakda hai. Saare walk iterative ne (explicit stack), taan
+// 1000-deep tree vi recursion bina chalda hai.
+//
+// Node kind: 0 = Int(value), 1 = Name(value = name id),
+// 2 = Unary(value = op: 0 neg, 1 not; left = child),
+// 3 = Binary(value = op: 0 + 1 - 2 * 3 / 4 % 5 == 6 <;
+// left/right = children). Span = source byte [start, end).
+// Capacity 4096 nodes; full ja invalid node = -1, count nahi
+// vadhda, kuch guess nahi hunda.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕਿਸਮ: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੁੱਲ: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖੱਬਾ: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੱਜਾ: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਥਾਂਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਥਾਂਅੰਤ: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਾਤਾਵਰਨ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਲਤੀ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਢੇਰ: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਹਾਇਕ: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੁੱਲਢੇਰ: [ਪੂਰਨ੩੨; 4096];
+
+ਕੰਮ ਸਾਫ਼ਕਰੋ() {
+    ਗਿਣਤੀ[0] = 0;
+    ਗਲਤੀ[0] = 0;
+}
+ਕੰਮ ਕੁੱਲਨੋਡ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਗਿਣਤੀ[0];
+}
+ਕੰਮ ਗਲਤੀਹੈ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਗਲਤੀ[0];
+}
+ਕੰਮ ਠੀਕਬੱਚਾ(x: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ x >= 0 && x < ਗਿਣਤੀ[0];
+}
+// Nava node banao; index ja -1 (invalid/full). Child pehla
+// bane node hi ho sakde ne, is layi har edge pichhe wal nu
+// jaandi hai: cycle asambhav, walk hamesha mukda hai.
+ਕੰਮ ਨੋਡ(kind: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨, left: ਪੂਰਨ੩੨, right: ਪੂਰਨ੩੨, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਗਿਣਤੀ[0] >= 4096 { ਵਾਪਸ -1; }
+    ਜੇ start < 0 || end < start { ਵਾਪਸ -1; }
+    ਜੇ kind == 0 || kind == 1 {
+        ਜੇ left != -1 || right != -1 { ਵਾਪਸ -1; }
+    } ਨਹੀਂਤਾਂ ਜੇ kind == 2 {
+        ਜੇ !ਠੀਕਬੱਚਾ(left) || right != -1 { ਵਾਪਸ -1; }
+        ਜੇ value < 0 || value > 1 { ਵਾਪਸ -1; }
+    } ਨਹੀਂਤਾਂ ਜੇ kind == 3 {
+        ਜੇ !ਠੀਕਬੱਚਾ(left) || !ਠੀਕਬੱਚਾ(right) { ਵਾਪਸ -1; }
+        ਜੇ value < 0 || value > 6 { ਵਾਪਸ -1; }
+    } ਨਹੀਂਤਾਂ {
+        ਵਾਪਸ -1;
+    }
+    ਬਦਲ i = ਗਿਣਤੀ[0];
+    ਕਿਸਮ[i] = kind;
+    ਮੁੱਲ[i] = value;
+    ਖੱਬਾ[i] = left;
+    ਸੱਜਾ[i] = right;
+    ਥਾਂਸ਼ੁਰੂ[i] = start;
+    ਥਾਂਅੰਤ[i] = end;
+    ਗਿਣਤੀ[0] = i + 1;
+    ਵਾਪਸ i;
+}
+// Root tohn tree visits (saanjha subtree har varton te ginnya
+// jaanda hai). Iterative: gehrai kinni vi hove, stack array
+// vich hai, call stack vich nahi.
+ਕੰਮ ਰੁੱਖਗਿਣਤੀ(root: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਠੀਕਬੱਚਾ(root) { ਵਾਪਸ -1; }
+    ਬਦਲ top = 0;
+    ਬਦਲ visits = 0;
+    ਢੇਰ[top] = root;
+    top = top + 1;
+    ਜਦਤੱਕ top > 0 {
+        top = top - 1;
+        ਬਦਲ n = ਢੇਰ[top];
+        visits = visits + 1;
+        ਜੇ ਖੱਬਾ[n] >= 0 {
+            ਢੇਰ[top] = ਖੱਬਾ[n];
+            top = top + 1;
+        }
+        ਜੇ ਸੱਜਾ[n] >= 0 {
+            ਢੇਰ[top] = ਸੱਜਾ[n];
+            top = top + 1;
+        }
+    }
+    ਵਾਪਸ visits;
+}
+ਕੰਮ ਡੂੰਘਾਈ(root: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਠੀਕਬੱਚਾ(root) { ਵਾਪਸ -1; }
+    ਬਦਲ top = 0;
+    ਬਦਲ best = 0;
+    ਢੇਰ[top] = root;
+    ਸਹਾਇਕ[top] = 1;
+    top = top + 1;
+    ਜਦਤੱਕ top > 0 {
+        top = top - 1;
+        ਬਦਲ n = ਢੇਰ[top];
+        ਬਦਲ d = ਸਹਾਇਕ[top];
+        ਜੇ d > best { best = d; }
+        ਜੇ ਖੱਬਾ[n] >= 0 {
+            ਢੇਰ[top] = ਖੱਬਾ[n];
+            ਸਹਾਇਕ[top] = d + 1;
+            top = top + 1;
+        }
+        ਜੇ ਸੱਜਾ[n] >= 0 {
+            ਢੇਰ[top] = ਸੱਜਾ[n];
+            ਸਹਾਇਕ[top] = d + 1;
+            top = top + 1;
+        }
+    }
+    ਵਾਪਸ best;
+}
+// Poore tree da span: sab tohn chhoti shuruaat (mode 0) ja sab
+// tohn vaddi ant (mode 1), byte offset vich.
+ਕੰਮ ਰੁੱਖਥਾਂ(root: ਪੂਰਨ੩੨, mode: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਠੀਕਬੱਚਾ(root) { ਵਾਪਸ -1; }
+    ਬਦਲ top = 0;
+    ਬਦਲ best = ਥਾਂਸ਼ੁਰੂ[root];
+    ਜੇ mode == 1 { best = ਥਾਂਅੰਤ[root]; }
+    ਢੇਰ[top] = root;
+    top = top + 1;
+    ਜਦਤੱਕ top > 0 {
+        top = top - 1;
+        ਬਦਲ n = ਢੇਰ[top];
+        ਜੇ mode == 0 && ਥਾਂਸ਼ੁਰੂ[n] < best { best = ਥਾਂਸ਼ੁਰੂ[n]; }
+        ਜੇ mode == 1 && ਥਾਂਅੰਤ[n] > best { best = ਥਾਂਅੰਤ[n]; }
+        ਜੇ ਖੱਬਾ[n] >= 0 {
+            ਢੇਰ[top] = ਖੱਬਾ[n];
+            top = top + 1;
+        }
+        ਜੇ ਸੱਜਾ[n] >= 0 {
+            ਢੇਰ[top] = ਸੱਜਾ[n];
+            top = top + 1;
+        }
+    }
+    ਵਾਪਸ best;
+}
+// Iterative postorder eval. Name id 0..63 ਵਾਤਾਵਰਨ vich; div/mod
+// zero ja unknown name = ਗਲਤੀ flag + 0, guess nahi. Overflow
+// language da checked trap hi hai, chup-chaap wrap nahi.
+ਕੰਮ ਮੁੱਲਕੱਢੋ(root: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਗਲਤੀ[0] = 0;
+    ਜੇ !ਠੀਕਬੱਚਾ(root) {
+        ਗਲਤੀ[0] = 1;
+        ਵਾਪਸ 0;
+    }
+    ਬਦਲ top = 0;
+    ਬਦਲ vtop = 0;
+    ਢੇਰ[top] = root;
+    ਸਹਾਇਕ[top] = 0;
+    top = top + 1;
+    ਜਦਤੱਕ top > 0 {
+        top = top - 1;
+        ਬਦਲ n = ਢੇਰ[top];
+        ਬਦਲ stage = ਸਹਾਇਕ[top];
+        ਜੇ stage == 0 {
+            ਢੇਰ[top] = n;
+            ਸਹਾਇਕ[top] = 1;
+            top = top + 1;
+            ਜੇ ਸੱਜਾ[n] >= 0 {
+                ਢੇਰ[top] = ਸੱਜਾ[n];
+                ਸਹਾਇਕ[top] = 0;
+                top = top + 1;
+            }
+            ਜੇ ਖੱਬਾ[n] >= 0 {
+                ਢੇਰ[top] = ਖੱਬਾ[n];
+                ਸਹਾਇਕ[top] = 0;
+                top = top + 1;
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ ਕਿਸਮ[n] == 0 {
+            ਮੁੱਲਢੇਰ[vtop] = ਮੁੱਲ[n];
+            vtop = vtop + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਕਿਸਮ[n] == 1 {
+            ਜੇ ਮੁੱਲ[n] < 0 || ਮੁੱਲ[n] >= 64 {
+                ਗਲਤੀ[0] = 1;
+                ਵਾਪਸ 0;
+            }
+            ਮੁੱਲਢੇਰ[vtop] = ਵਾਤਾਵਰਨ[ਮੁੱਲ[n]];
+            vtop = vtop + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਕਿਸਮ[n] == 2 {
+            vtop = vtop - 1;
+            ਬਦਲ a = ਮੁੱਲਢੇਰ[vtop];
+            ਜੇ ਮੁੱਲ[n] == 0 {
+                ਮੁੱਲਢੇਰ[vtop] = 0 - a;
+            } ਨਹੀਂਤਾਂ ਜੇ a == 0 {
+                ਮੁੱਲਢੇਰ[vtop] = 1;
+            } ਨਹੀਂਤਾਂ {
+                ਮੁੱਲਢੇਰ[vtop] = 0;
+            }
+            vtop = vtop + 1;
+        } ਨਹੀਂਤਾਂ {
+            vtop = vtop - 1;
+            ਬਦਲ b = ਮੁੱਲਢੇਰ[vtop];
+            vtop = vtop - 1;
+            ਬਦਲ a = ਮੁੱਲਢੇਰ[vtop];
+            ਬਦਲ r = 0;
+            ਜੇ ਮੁੱਲ[n] == 0 { r = a + b; }
+            ਜੇ ਮੁੱਲ[n] == 1 { r = a - b; }
+            ਜੇ ਮੁੱਲ[n] == 2 { r = a * b; }
+            ਜੇ ਮੁੱਲ[n] == 3 {
+                ਜੇ b == 0 {
+                    ਗਲਤੀ[0] = 1;
+                    ਵਾਪਸ 0;
+                }
+                r = a / b;
+            }
+            ਜੇ ਮੁੱਲ[n] == 4 {
+                ਜੇ b == 0 {
+                    ਗਲਤੀ[0] = 1;
+                    ਵਾਪਸ 0;
+                }
+                r = a % b;
+            }
+            ਜੇ ਮੁੱਲ[n] == 5 {
+                ਜੇ a == b { r = 1; }
+            }
+            ਜੇ ਮੁੱਲ[n] == 6 {
+                ਜੇ a < b { r = 1; }
+            }
+            ਮੁੱਲਢੇਰ[vtop] = r;
+            vtop = vtop + 1;
+        }
+    }
+    ਵਾਪਸ ਮੁੱਲਢੇਰ[0];
+}
+
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਸਾਫ਼ਕਰੋ();
+    ਵਾਤਾਵਰਨ[0] = 10;
+    // (2 + 3) * 4 - x, x = 10 -> 10
+    ਬਦਲ a = ਨੋਡ(0, 2, -1, -1, 1, 2);
+    ਬਦਲ b = ਨੋਡ(0, 3, -1, -1, 5, 6);
+    ਬਦਲ add = ਨੋਡ(3, 0, a, b, 1, 6);
+    ਬਦਲ c = ਨੋਡ(0, 4, -1, -1, 10, 11);
+    ਬਦਲ mul = ਨੋਡ(3, 2, add, c, 1, 11);
+    ਬਦਲ x = ਨੋਡ(1, 0, -1, -1, 14, 15);
+    ਬਦਲ root = ਨੋਡ(3, 1, mul, x, 1, 15);
+    ਜੇ root != 6 { ਵਾਪਸ 1; }
+    ਜੇ ਕੁੱਲਨੋਡ() != 7 { ਵਾਪਸ 2; }
+    ਜੇ ਮੁੱਲਕੱਢੋ(root) != 10 || ਗਲਤੀਹੈ() != 0 { ਵਾਪਸ 3; }
+    ਜੇ ਰੁੱਖਗਿਣਤੀ(root) != 7 { ਵਾਪਸ 4; }
+    ਜੇ ਡੂੰਘਾਈ(root) != 4 { ਵਾਪਸ 5; }
+    ਜੇ ਰੁੱਖਥਾਂ(root, 0) != 1 || ਰੁੱਖਥਾਂ(root, 1) != 15 { ਵਾਪਸ 6; }
+    // Invalid node: reject, count nahi vadhda, guess nahi.
+    ਜੇ ਨੋਡ(3, 0, a, 99, 0, 1) != -1 { ਵਾਪਸ 7; }
+    ਜੇ ਨੋਡ(9, 0, -1, -1, 0, 1) != -1 { ਵਾਪਸ 8; }
+    ਜੇ ਨੋਡ(0, 1, a, -1, 0, 1) != -1 { ਵਾਪਸ 9; }
+    ਜੇ ਨੋਡ(2, 0, a, b, 0, 1) != -1 { ਵਾਪਸ 10; }
+    ਜੇ ਨੋਡ(0, 1, -1, -1, 5, 4) != -1 { ਵਾਪਸ 11; }
+    ਜੇ ਨੋਡ(3, 7, a, b, 0, 1) != -1 { ਵਾਪਸ 12; }
+    ਜੇ ਕੁੱਲਨੋਡ() != 7 { ਵਾਪਸ 13; }
+    // Saanjha subtree: add + add = 10, tree visits 7, nodes 8.
+    ਬਦਲ shared = ਨੋਡ(3, 0, add, add, 1, 6);
+    ਜੇ ਮੁੱਲਕੱਢੋ(shared) != 10 { ਵਾਪਸ 14; }
+    ਜੇ ਰੁੱਖਗਿਣਤੀ(shared) != 7 || ਕੁੱਲਨੋਡ() != 8 { ਵਾਪਸ 15; }
+    // Div zero te unknown name: error flag, value guess nahi.
+    ਬਦਲ zero = ਨੋਡ(0, 0, -1, -1, 0, 1);
+    ਬਦਲ div = ਨੋਡ(3, 3, a, zero, 0, 3);
+    ਜੇ ਮੁੱਲਕੱਢੋ(div) != 0 || ਗਲਤੀਹੈ() != 1 { ਵਾਪਸ 16; }
+    ਬਦਲ badname = ਨੋਡ(1, 64, -1, -1, 0, 1);
+    ਜੇ ਮੁੱਲਕੱਢੋ(badname) != 0 || ਗਲਤੀਹੈ() != 1 { ਵਾਪਸ 17; }
+    // 1000-deep unary chain: iterative walk/eval, recursion nahi.
+    ਬਦਲ deep = ਨੋਡ(0, 7, -1, -1, 0, 1);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 1000 {
+        deep = ਨੋਡ(2, 0, deep, -1, 0, 2);
+        ਜੇ deep < 0 { ਵਾਪਸ 18; }
+        i = i + 1;
+    }
+    ਜੇ ਡੂੰਘਾਈ(deep) != 1001 { ਵਾਪਸ 19; }
+    ਜੇ ਰੁੱਖਗਿਣਤੀ(deep) != 1001 { ਵਾਪਸ 20; }
+    ਜੇ ਮੁੱਲਕੱਢੋ(deep) != 7 || ਗਲਤੀਹੈ() != 0 { ਵਾਪਸ 21; }
+    // Eval loop: 200k vaari root, checksum pakka.
+    ਬਦਲ sum = 0;
+    i = 0;
+    ਜਦਤੱਕ i < 200000 {
+        sum = sum + ਮੁੱਲਕੱਢੋ(root);
+        i = i + 1;
+    }
+    ਜੇ sum != 2000000 { ਵਾਪਸ 22; }
+    ਵਾਪਸ 42;
+}

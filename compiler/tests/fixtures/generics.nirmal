@@ -1,0 +1,20 @@
+// C11 user generic functions (v0.5): explicit type arguments,
+// monomorphized at parse time into ordinary concrete functions.
+// Zero runtime cost: no boxing, no dispatch. Syntax PROPOSED.
+ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }
+ਕੰਮ ਵੱਡਾ<T>(ਅ: T, ਬ: T) -> T {
+    ਜੇ ਅ > ਬ { ਵਾਪਸ ਅ; }
+    ਵਾਪਸ ਬ;
+}
+ਕੰਮ ਦੋਵਾਰ<T>(ਮੁੱਲ: T) -> T {
+    ਰੱਖ ਅੰਦਰ = ਪਛਾਣ<T>(ਮੁੱਲ);
+    ਵਾਪਸ ਪਛਾਣ<T>(ਅੰਦਰ);
+}
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ x = ਵੱਡਾ<ਪੂਰਨ੩੨>(40, 42);
+    ਰੱਖ y = ਦੋਵਾਰ<ਪੂਰਨ੩੨>(x);
+    ਰੱਖ z = ਪਛਾਣ<ਤਰਕ>(ਸੱਚ);
+    ਰੱਖ w = ਵੱਡਾ<ਦਸ਼ਮਲਵ੬੪>(1.5, 2.5);
+    ਜੇ z && w > 2.0 { ਵਾਪਸ y; }
+    ਵਾਪਸ 0;
+}
