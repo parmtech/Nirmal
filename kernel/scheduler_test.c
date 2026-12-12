@@ -16,6 +16,8 @@ extern int32_t nirmal_export_current(int32_t);
 extern int32_t nirmal_export_clock(int32_t);
 extern int32_t nirmal_export_predict(int32_t);
 extern int32_t nirmal_export_learn(int32_t);
+extern int32_t nirmal_export_quota_set(int32_t);
+extern int32_t nirmal_export_quota_over(int32_t);
 
 enum { LIMIT = 8, TRIALS = 16, STEPS = 8192 };
 enum { UNUSED, RUNNABLE, SLEEPING, EXITED };
@@ -243,8 +245,21 @@ static void predictor(void) {
     CHECK(nirmal_export_learn(9 * 16 + 1) == -1);
 }
 
+static void quota(void) {
+    CHECK(nirmal_export_add(1) == 1);
+    CHECK(nirmal_export_quota_set(1 * 100000 + 5) == 1);
+    CHECK(nirmal_export_quota_over(1) == 0);
+    CHECK(nirmal_export_step(0) == 1);
+    for (int i = 0; i < 10; ++i) nirmal_export_step(1);
+    CHECK(nirmal_export_quota_over(1) == 1);
+    CHECK(nirmal_export_quota_set(1 * 100000 + 0) == 1);
+    CHECK(nirmal_export_quota_over(1) == 0);
+    CHECK(nirmal_export_quota_over(9) == -1);
+}
+
 int main(void) {
     run(predictor);
+    run(quota);
     run(empty_and_invalid);
     run(round_robin);
     run(weighted);
