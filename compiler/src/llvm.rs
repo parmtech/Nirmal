@@ -2616,6 +2616,10 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 Value(kind, self.temp(format!("load {}, ptr %slot{id}", ty(kind))))
             }
             Expr::Call(name, args, _) => {
+                // musttail applies only to this call itself,
+                // never to calls nested in its arguments.
+                let tail_self = self.in_tail;
+                self.in_tail = false;
                 // Indirect call through a ਕੰਮਪਤਾ local/parameter:
                 // one native indirect call at the exact signature.
                 if let Some((kind, slot, _)) = self.locals.get(name.as_str()).copied() {
@@ -2878,7 +2882,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     self.clear_move(arg);
                 }
                 let params: Vec<_> = values.iter().map(ToString::to_string).collect();
-                let tail = if self.in_tail { "musttail " } else { "" };
+                let tail = if tail_self { "musttail " } else { "" };
                 let call = format!("{tail}call {} @{sym}({})", ty(result), params.join(", "));
                 if result == Ty::Unit {
                     self.line(call);

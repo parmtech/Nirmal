@@ -2018,8 +2018,8 @@ mod linux {
         );
         assert_eq!(run(&built).code(), Some(42), "user generic enum run");
         // Bare type/construction (never guessed), wrong count,
-        // payload mismatch, duplicate, recursive, qualified
-        // cross-module use all reject.
+        // payload mismatch, duplicate, recursive, unknown-module
+        // qualified use all reject (valid cross-module: E91).
         for bad in [
             "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T) }\n\
              ਕੰਮ f(h: ਹਾਲਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n\
@@ -2104,6 +2104,85 @@ mod linux {
             fs::write(&input, bad).unwrap();
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "inference reject");
+        }
+        // Cross-module generics E91: qualified explicit +
+        // bare-inferred generic fn/struct/enum, qualified
+        // ordinary type, nested qualified generic inside a
+        // template, qualified/generic type arguments, same
+        // template name in two modules; stage0 multi-file
+        // proof is modules::e91_cross_module_generics.
+        fs::write(
+            &input,
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n\
+             ਜਨਤਕ ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n\
+             ਕੰਮ ਲੁਕਿਆ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n\
+             ਬਣਤਰ ਜੋੜਾ<T, U> { ਪਹਿਲਾ: T, ਦੂਜਾ: U }\n\
+             ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T), ਖਾਲੀਰੂਪ }\n\
+             ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਮੋਡੀਊਲ ਦੂਜਾ; ਵਰਤ ਗਣਿਤ;\n\
+             ਜਨਤਕ ਕੰਮ ਦੋਵਾਰ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਗਣਿਤ::ਪਛਾਣ<T>(ਗਣਿਤ::ਪਛਾਣ<T>(ਮੁੱਲ)); }\n\
+             ਜਨਤਕ ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n\
+             ਜਨਤਕ ਕੰਮ ਡੱਬਾ<T>(ਮੁੱਲ: T) -> ਗਣਿਤ::ਜੋੜਾ<T, T> { ਵਾਪਸ ਗਣਿਤ::ਜੋੜਾ<T, T> { ਪਹਿਲਾ: ਮੁੱਲ, ਦੂਜਾ: ਮੁੱਲ }; }\n\
+             ਮੋਡੀਊਲ ਪਰਖ; ਵਰਤ ਗਣਿਤ; ਵਰਤ ਦੂਜਾ;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\
+                 ਰੱਖ a = ਦੂਜਾ::ਦੋਵਾਰ<ਪੂਰਨ੩੨>(20);\
+                 ਰੱਖ b = ਦੂਜਾ::ਪਛਾਣ<ਪੂਰਨ੩੨>(10);\
+                 ਰੱਖ c = ਗਣਿਤ::ਪਛਾਣ<ਗਣਿਤ::ਬਿੰਦੂ>(ਗਣਿਤ::ਬਿੰਦੂ { x: 12, y: 0 });\
+                 ਰੱਖ d = ਦੂਜਾ::ਡੱਬਾ<ਪੂਰਨ੩੨>(0);\
+                 ਰੱਖ e = ਗਣਿਤ::ਪਛਾਣ<ਗਣਿਤ::ਜੋੜਾ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>>(ਗਣਿਤ::ਜੋੜਾ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨> { ਪਹਿਲਾ: 0, ਦੂਜਾ: 0 });\
+                 ਰੱਖ f: ਗਣਿਤ::ਜੋੜਾ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨> = ਗਣਿਤ::ਜੋੜਾ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨> { ਪਹਿਲਾ: 0, ਦੂਜਾ: 0 };\
+                 ਰੱਖ g = ਗਣਿਤ::ਹਾਲਤ<ਪੂਰਨ੩੨>::ਮਿਲਿਆ(0);\
+                 ਰੱਖ h = ਗਣਿਤ::ਪਛਾਣ(ਸੱਚ);\
+                 ਰੱਖ i = ਗਣਿਤ::ਜੋੜਾ { ਪਹਿਲਾ: ਸੱਚ, ਦੂਜਾ: ਝੂਠ };\
+                 ਰੱਖ j = ਗਣਿਤ::ਹਾਲਤ::ਮਿਲਿਆ(ਸੱਚ);\
+                 ਰੱਖ k: ਗਣਿਤ::ਬਿੰਦੂ = ਗਣਿਤ::ਬਿੰਦੂ { x: 0, y: 0 };\
+                 ਜੇ h && i.ਪਹਿਲਾ { ਵਾਪਸ a + b + c.x + d.ਪਹਿਲਾ + e.ਪਹਿਲਾ + f.ਪਹਿਲਾ + k.x; }\
+                 ਵਾਪਸ 0;\
+             }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "cross-module generic emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "cross-module generic run");
+        // Private generic fn, missing import, wrong count,
+        // bare inference from integer, bare generic type,
+        // unknown module, bare other-module template reject.
+        for bad in [
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\nਕੰਮ ਲੁਕਿਆ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n\
+             ਮੋਡੀਊਲ ਪਰਖ; ਵਰਤ ਗਣਿਤ;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗਣਿਤ::ਲੁਕਿਆ<ਪੂਰਨ੩੨>(42); }\n",
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n\
+             ਮੋਡੀਊਲ ਪਰਖ;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗਣਿਤ::ਪਛਾਣ<ਪੂਰਨ੩੨>(42); }\n",
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n\
+             ਮੋਡੀਊਲ ਪਰਖ; ਵਰਤ ਗਣਿਤ;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗਣਿਤ::ਪਛਾਣ<ਪੂਰਨ੩੨, ਤਰਕ>(42); }\n",
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n\
+             ਮੋਡੀਊਲ ਪਰਖ; ਵਰਤ ਗਣਿਤ;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗਣਿਤ::ਪਛਾਣ(42); }\n",
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\nਬਣਤਰ ਜੋੜਾ<T, U> { ਪਹਿਲਾ: T, ਦੂਜਾ: U }\n\
+             ਮੋਡੀਊਲ ਪਰਖ; ਵਰਤ ਗਣਿਤ;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਗਣਿਤ::ਜੋੜਾ = ਗਣਿਤ::ਜੋੜਾ { ਪਹਿਲਾ: ਸੱਚ, ਦੂਜਾ: ਝੂਠ }; ਵਾਪਸ 42; }\n",
+            "ਮੋਡੀਊਲ ਪਰਖ;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹੋਰ::ਪਛਾਣ<ਪੂਰਨ੩੨>(42); }\n",
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n\
+             ਮੋਡੀਊਲ ਪਰਖ; ਵਰਤ ਗਣਿਤ;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨>(42); }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "cross-module generic reject");
         }
         // Threads/atomics parity E53: ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ pthread,
         // ਪਰਮਾਣੂਵਧਾਓ atomicrmw, ਪਰਮਾਣੂਪੜ੍ਹੋ load atomic in the

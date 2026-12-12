@@ -491,6 +491,19 @@ impl EnumDecl {
             .unwrap_or(64)
     }
 }
+/// Generic template exported to the module linker (E91
+/// cross-module generic): kind 0 function, 1 struct, 2 enum.
+/// Patterns are (parameter/field/variant name, direct
+/// type-parameter index) for E90 inference at a qualified
+/// bare use in another module.
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct GenericTemplate {
+    pub name: String,
+    pub public: bool,
+    pub kind: u8,
+    pub type_params: Vec<String>,
+    pub patterns: Vec<(String, Option<usize>)>,
+}
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Module {
     /// ਮੋਡੀਊਲ ਨਾਂ; (alias ਇਕਾਈ) — one logical module per file.
@@ -501,6 +514,15 @@ pub struct Module {
     pub structs: Vec<StructDecl>,
     pub enums: Vec<EnumDecl>,
     pub functions: Vec<Function>,
+    /// Generic templates declared here (E91); the linker
+    /// instantiates them for qualified uses in other modules.
+    pub generic_templates: Vec<GenericTemplate>,
+    /// Original source, retained so the linker can re-parse
+    /// this module with a cross-module instantiation request.
+    pub source: String,
+    /// A qualified type/generic placeholder (`ਮੋਡ::ਨਾਂ...`)
+    /// awaits linker resolution (E91).
+    pub qualified_uses: bool,
 }
 
 fn reserved(word: &str) -> bool {
@@ -680,6 +702,7 @@ struct Parser {
     in_progress: Vec<String>,
     /// Ordinary function names, for generic/ordinary collision.
     fn_names: Vec<String>,
+    qualified_uses: bool,
 }
 impl Parser {
     fn peek(&self) -> Option<&Kind> {
@@ -747,6 +770,90 @@ impl Parser {
         }
         Err(self.err("expected >"))
     }
+    /// Type spelling with nominal names (not indices), so a
+    /// qualified generic use can carry its type arguments to
+    /// the linker as text (E91). Struct/enum spellings are the
+    /// declaration names, including mangled/placeholder names.
+    fn ty_spelling_named(&self, ty: Ty) -> String {
+        match ty {
+            Ty::Struct(i) => self
+                .structs
+                .get(i as usize)
+                .map(|d| d.name.clone())
+                .unwrap_or_else(|| ty.spelling()),
+            Ty::Enum(i) => self
+                .enums
+                .get(i as usize)
+                .map(|d| d.name.clone())
+                .unwrap_or_else(|| ty.spelling()),
+            _ => {
+                if let Some(inner) = ty.ref_inner() {
+                    let kw = if ty.is_exclusive_ref() { "&ਬਦਲ " } else { "&" };
+                    return format!("{kw}{}", self.ty_spelling_named(inner));
+                }
+                if let Some(inner) = ty.raw_inner() {
+                    let kw = if ty.is_exclusive_ptr() { "*ਬਦਲ " } else { "*" };
+                    return format!("{kw}{}", self.ty_spelling_named(inner));
+                }
+                if let Some(inner) = ty.dma_inner() {
+                    return format!("ਡੀਐਮਏ<{}>", self.ty_spelling_named(inner));
+                }
+                if let Some((params, result)) = ty.fn_sig() {
+                    let params: Vec<String> =
+                        params.iter().map(|t| self.ty_spelling_named(*t)).collect();
+                    return format!(
+                        "ਕੰਮਪਤਾ({}) -> {}",
+                        params.join(","),
+                        self.ty_spelling_named(result)
+                    );
+                }
+                ty.spelling()
+            }
+        }
+    }
+    /// Placeholder declaration for a qualified type
+    /// `ਮੋਡ::ਨਾਂ<...>` (E91): the linker replaces it with the
+    /// defining module's concrete declaration/instantiation.
+    fn placeholder_struct(&mut self, name: &str) -> Result<Ty, String> {
+        self.qualified_uses = true;
+        if let Some(i) = self.structs.iter().position(|d| d.name == name) {
+            return Ok(Ty::Struct(i as u8));
+        }
+        if self.structs.len() >= 256 {
+            return Err(self.err("struct declaration limit (256, u8 type index)"));
+        }
+        self.structs.push(StructDecl {
+            name: name.to_owned(),
+            fields: Vec::new(),
+            c_layout: false,
+            has_drop: false,
+        });
+        Ok(Ty::Struct((self.structs.len() - 1) as u8))
+    }
+    fn placeholder_enum(&mut self, name: &str) {
+        self.qualified_uses = true;
+        if !self.enums.iter().any(|d| d.name == name) && self.enums.len() < 256 {
+            self.enums.push(EnumDecl {
+                name: name.to_owned(),
+                variants: Vec::new(),
+            });
+        }
+    }
+    /// Parse `<ਕਿਸਮ, ...>` (current token is `<`) and return
+    /// the named spellings for the linker (E91).
+    fn type_arg_spellings(&mut self, depth: usize) -> Result<Vec<String>, String> {
+        self.need("<")?;
+        let mut out = Vec::new();
+        loop {
+            let ty = self.ty_at(depth + 1)?;
+            out.push(self.ty_spelling_named(ty));
+            if !self.eat(",") {
+                break;
+            }
+        }
+        self.need_gt()?;
+        Ok(out)
+    }
     /// Built-in generic ਨਤੀਜਾ<T,E> / ਚੋਣਵਾਂ<T> (Option), monomorphized
     /// at parse time into a synthetic ਚੋਣ declaration: same native
     /// tagged layout, zero runtime cost. ਨਤੀਜਾ stays an ordinary
@@ -780,13 +887,13 @@ impl Parser {
                 let second = self.ty_at(depth + 1)?;
                 self.need_gt()?;
                 EnumDecl {
-                    name: format!("ਨਤੀਜਾ<{},{}>", first.spelling(), second.spelling()),
+                    name: format!("ਨਤੀਜਾ<{},{}>", self.ty_spelling_named(first), self.ty_spelling_named(second)),
                     variants: vec![("ਸਫਲ".into(), Some(first)), ("ਅਸਫਲ".into(), Some(second))],
                 }
             } else {
                 self.need_gt()?;
                 EnumDecl {
-                    name: format!("ਚੋਣਵਾਂ<{}>", first.spelling()),
+                    name: format!("ਚੋਣਵਾਂ<{}>", self.ty_spelling_named(first)),
                     variants: vec![("ਕੁਝ".into(), Some(first)), ("ਕੁਝਨਹੀਂ".into(), None)],
                 }
             };
@@ -820,6 +927,29 @@ impl Parser {
         }
         if let Some(generic) = self.generic_ty(depth) {
             return generic;
+        }
+        // Qualified type ਮੋਡ::ਨਾਂ / ਮੋਡ::ਨਾਂ<ਕਿਸਮ, ...> (E91
+        // cross-module generic + ordinary nominal): placeholder
+        // declaration, resolved by the linker against the
+        // defining module. Bare generic type position stays
+        // explicit — the linker rejects a bare generic name.
+        if let (Some(Kind::Word(module)), Some(Kind::Symbol(sep)), Some(Kind::Word(_))) = (
+            self.t.get(self.pos).map(|t| &t.kind),
+            self.t.get(self.pos + 1).map(|t| &t.kind),
+            self.t.get(self.pos + 2).map(|t| &t.kind),
+        ) {
+            if sep == "::" && !reserved(module) {
+                let module = module.clone();
+                self.pos += 2;
+                let name = self.name()?;
+                let full = if self.at("<") {
+                    let args = self.type_arg_spellings(depth)?;
+                    format!("{module}::{name}<{}>", args.join(","))
+                } else {
+                    format!("{module}::{name}")
+                };
+                return self.placeholder_struct(&full);
+            }
         }
         if let Some(Kind::Word(w)) = self.peek() {
             if self.generic_structs.iter().any(|g| &g.name == w) {
@@ -1333,7 +1463,7 @@ impl Parser {
                 type_args.len()
             )));
         }
-        let spellings: Vec<String> = type_args.iter().map(|t| t.spelling()).collect();
+        let spellings: Vec<String> = type_args.iter().map(|t| self.ty_spelling_named(*t)).collect();
         let mangled = format!("{name}<{}>", spellings.join(","));
         if self.instantiations.iter().any(|f| f.name == mangled)
             || self.in_progress.contains(&mangled)
@@ -1384,7 +1514,7 @@ impl Parser {
                 type_args.len()
             )));
         }
-        let spellings: Vec<String> = type_args.iter().map(|t| t.spelling()).collect();
+        let spellings: Vec<String> = type_args.iter().map(|t| self.ty_spelling_named(*t)).collect();
         let mangled = format!("{name}<{}>", spellings.join(","));
         if let Some(i) = self.structs.iter().position(|d| d.name == mangled) {
             return Ok(i);
@@ -1439,7 +1569,7 @@ impl Parser {
                 type_args.len()
             )));
         }
-        let spellings: Vec<String> = type_args.iter().map(|t| t.spelling()).collect();
+        let spellings: Vec<String> = type_args.iter().map(|t| self.ty_spelling_named(*t)).collect();
         let mangled = format!("{name}<{}>", spellings.join(","));
         if let Some(i) = self.enums.iter().position(|d| d.name == mangled) {
             return Ok(i);
@@ -1684,6 +1814,53 @@ impl Parser {
             }
         }
         None
+    }
+    /// At `::` in an expression: true when the shape is a
+    /// qualified generic/ordinary type use (E91):
+    /// `ਮੋਡ::ਨਾਂ<...>(` / `<...>{` / `<...>::`, bare
+    /// `ਮੋਡ::ਨਾਂ{` construction, or `ਮੋਡ::ਨਾਂ::ਰੂਪ`.
+    fn qualified_use_ahead(&self) -> bool {
+        if self.tok_text(self.pos) != Some("::") {
+            return false;
+        }
+        if !matches!(self.t.get(self.pos + 1).map(|t| &t.kind), Some(Kind::Word(_))) {
+            return false;
+        }
+        match self.tok_text(self.pos + 2) {
+            Some("{") | Some("::") => true,
+            Some("<") => {
+                let mut depth = 0isize;
+                let mut i = self.pos + 2;
+                while let Some(tok) = self.tok_text(i) {
+                    match tok {
+                        "<" => depth += 1,
+                        ">" => {
+                            depth -= 1;
+                            if depth == 0 {
+                                return matches!(
+                                    self.tok_text(i + 1),
+                                    Some("(") | Some("{") | Some("::")
+                                );
+                            }
+                        }
+                        ">>" => {
+                            depth -= 2;
+                            if depth <= 0 {
+                                return matches!(
+                                    self.tok_text(i + 1),
+                                    Some("(") | Some("{") | Some("::")
+                                );
+                            }
+                        }
+                        ";" | "}" => return false,
+                        _ => {}
+                    }
+                    i += 1;
+                }
+                false
+            }
+            _ => false,
+        }
     }
     fn extern_decl(&mut self) -> Result<Function, String> {
         // ਬਾਹਰੀ canonical, ਬਾਹਰਲਾ dialect alias (PROPOSED, v0.5-20).
@@ -2184,6 +2361,98 @@ impl Parser {
                     self.need(")")?;
                     Expr::LayoutOffset(target, field)
                 }
+            } else if self.qualified_use_ahead() {
+                // Qualified cross-module generic/ordinary use
+                // (E91): ਮੋਡ::ਨਾਂ<ਕਿਸਮ>(args) call,
+                // ਮੋਡ::ਨਾਂ<ਕਿਸਮ> { ... } / bare ਮੋਡ::ਨਾਂ { ... }
+                // construction, ਮੋਡ::ਨਾਂ<ਕਿਸਮ>::ਰੂਪ(x) / bare
+                // ਮੋਡ::ਨਾਂ::ਰੂਪ(x). Placeholder names carry the
+                // type arguments to the linker; bare forms are
+                // inferred there from exact-typed values (E90),
+                // never guessed.
+                self.pos += 1;
+                let name2 = self.name()?;
+                if self.at("<") {
+                    let args = self.type_arg_spellings(0)?;
+                    let joined = args.join(",");
+                    if self.at("(") {
+                        self.pos += 1;
+                        let mut a = Vec::new();
+                        if !self.at(")") {
+                            loop {
+                                let (arg, h) = self.expression(0, d + 1)?;
+                                height = height.max(h + 1);
+                                a.push(arg);
+                                if !self.eat(",") {
+                                    break;
+                                }
+                            }
+                        }
+                        self.need(")")?;
+                        self.qualified_uses = true;
+                        Expr::QualifiedCall(n, format!("{name2}<{joined}>"), a, span)
+                    } else if self.eat("::") {
+                        let full = format!("{n}::{name2}<{joined}>");
+                        self.placeholder_enum(&full);
+                        let variant = self.name()?;
+                        if self.eat("(") {
+                            let (arg, h) = self.expression(0, d + 1)?;
+                            height = height.max(h + 1);
+                            self.need(")")?;
+                            Expr::Variant(full, variant, Some(Box::new(arg)))
+                        } else {
+                            Expr::Variant(full, variant, None)
+                        }
+                    } else {
+                        let full = format!("{n}::{name2}<{joined}>");
+                        self.placeholder_struct(&full)?;
+                        self.need("{")?;
+                        let mut inits = Vec::new();
+                        while !self.eat("}") {
+                            let field = self.name()?;
+                            self.need(":")?;
+                            let (value, h) = self.expression(0, d + 1)?;
+                            height = height.max(h + 1);
+                            inits.push((field, value));
+                            if !self.eat(",") {
+                                self.need("}")?;
+                                break;
+                            }
+                        }
+                        Expr::StructLit(full, inits)
+                    }
+                } else if self.at("{") {
+                    let full = format!("{n}::{name2}");
+                    self.placeholder_struct(&full)?;
+                    self.pos += 1;
+                    let mut inits = Vec::new();
+                    while !self.eat("}") {
+                        let field = self.name()?;
+                        self.need(":")?;
+                        let (value, h) = self.expression(0, d + 1)?;
+                        height = height.max(h + 1);
+                        inits.push((field, value));
+                        if !self.eat(",") {
+                            self.need("}")?;
+                            break;
+                        }
+                    }
+                    Expr::StructLit(full, inits)
+                } else {
+                    // ਮੋਡ::ਨਾਂ::ਰੂਪ — bare qualified enum.
+                    let full = format!("{n}::{name2}");
+                    self.placeholder_enum(&full);
+                    self.need("::")?;
+                    let variant = self.name()?;
+                    if self.eat("(") {
+                        let (arg, h) = self.expression(0, d + 1)?;
+                        height = height.max(h + 1);
+                        self.need(")")?;
+                        Expr::Variant(full, variant, Some(Box::new(arg)))
+                    } else {
+                        Expr::Variant(full, variant, None)
+                    }
+                }
             } else if self.eat("::") {
                 let variant = self.name()?;
                 if self.eat("(") {
@@ -2309,12 +2578,27 @@ pub fn parse(source: &str) -> Result<Vec<Function>, String> {
     Ok(module.functions)
 }
 pub fn parse_module(source: &str) -> Result<Module, String> {
+    parse_module_seeded(source, Vec::new(), Vec::new(), &[])
+}
+/// Re-parse a defining module for cross-module generic
+/// instantiation (E91): seed declarations are nominal types
+/// from other modules usable as type arguments; requests are
+/// (kind, template name, type-argument spellings) to
+/// monomorphize in this module's own context, so the template
+/// body resolves its own module's names exactly as a local
+/// instantiation would.
+pub fn parse_module_seeded(
+    source: &str,
+    seed_structs: Vec<StructDecl>,
+    seed_enums: Vec<EnumDecl>,
+    requests: &[(u8, String, Vec<String>)],
+) -> Result<Module, String> {
     let mut p = Parser {
         t: lex(source)?,
         pos: 0,
         end: source.len(),
-        structs: Vec::new(),
-        enums: Vec::new(),
+        structs: seed_structs,
+        enums: seed_enums,
         generic_fns: Vec::new(),
         generic_structs: Vec::new(),
         generic_enums: Vec::new(),
@@ -2324,6 +2608,7 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
         subst: Vec::new(),
         in_progress: Vec::new(),
         fn_names: Vec::new(),
+        qualified_uses: false,
     };
     let mut storage = Vec::new();
     let mut functions = Vec::new();
@@ -2361,6 +2646,103 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
             }
         }
     }
+    // Cross-module instantiation requests (E91): parse each
+    // type-argument spelling in this module's context (seeded
+    // nominal types included), then monomorphize.
+    for (kind, template, spellings) in requests {
+        let mut type_args = Vec::new();
+        for spelling in spellings {
+            let saved_t = std::mem::replace(&mut p.t, lex(spelling)?);
+            let saved_pos = p.pos;
+            let saved_end = p.end;
+            p.pos = 0;
+            p.end = spelling.len();
+            let parsed = p.ty();
+            let trailing = p.peek().is_some();
+            p.t = saved_t;
+            p.pos = saved_pos;
+            p.end = saved_end;
+            let ty = parsed.map_err(|e| {
+                format!("cross-module generic '{template}': bad type argument '{spelling}': {e}")
+            })?;
+            if trailing {
+                return Err(format!(
+                    "cross-module generic '{template}': bad type argument '{spelling}'"
+                ));
+            }
+            type_args.push(ty);
+        }
+        match kind {
+            0 => {
+                p.instantiate(template, &type_args)?;
+            }
+            1 => {
+                p.instantiate_struct(template, &type_args)?;
+            }
+            _ => {
+                p.instantiate_enum(template, &type_args)?;
+            }
+        }
+    }
+    // Template metadata for the linker (E91).
+    let mut generic_templates = Vec::new();
+    for (i, g) in p.generic_fns.iter().enumerate() {
+        let patterns = p.fn_patterns(i);
+        // Parameter names, for pattern arity checks.
+        let mut names = Vec::new();
+        let mut j = g.start;
+        while j < p.t.len() && p.tok_text(j) != Some("(") {
+            j += 1;
+        }
+        if let Some(close) = p.match_close(j) {
+            if close > j + 1 {
+                for (a, _) in p.split_top(j + 1, close) {
+                    names.push(p.tok_text(a).unwrap_or("").to_owned());
+                }
+            }
+        }
+        generic_templates.push(GenericTemplate {
+            name: g.name.clone(),
+            public: g.public,
+            kind: 0,
+            type_params: g.type_params.clone(),
+            patterns: names.into_iter().zip(patterns).collect(),
+        });
+    }
+    for (i, g) in p.generic_structs.iter().enumerate() {
+        generic_templates.push(GenericTemplate {
+            name: g.name.clone(),
+            public: true,
+            kind: 1,
+            type_params: g.type_params.clone(),
+            patterns: p.struct_patterns(i),
+        });
+    }
+    for (i, g) in p.generic_enums.iter().enumerate() {
+        let mut patterns = Vec::new();
+        let mut j = g.start;
+        while j < p.t.len() && p.tok_text(j) != Some("{") {
+            j += 1;
+        }
+        if let Some(close) = p.match_close(j) {
+            if close > j + 1 {
+                for (a, _) in p.split_top(j + 1, close) {
+                    if let Some(variant) = p.tok_text(a) {
+                        let variant = variant.to_owned();
+                        let pattern = p.enum_pattern(i, &variant).flatten();
+                        patterns.push((variant, pattern));
+                    }
+                }
+            }
+        }
+        generic_templates.push(GenericTemplate {
+            name: g.name.clone(),
+            public: true,
+            kind: 2,
+            type_params: g.type_params.clone(),
+            patterns,
+        });
+    }
     // Monomorphized generic instantiations are ordinary functions.
     functions.append(&mut p.instantiations);
     Ok(Module {
@@ -2370,6 +2752,9 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
         structs: p.structs,
         enums: p.enums,
         functions,
+        generic_templates,
+        source: source.to_owned(),
+        qualified_uses: p.qualified_uses,
     })
 }
 #[cfg(test)]
