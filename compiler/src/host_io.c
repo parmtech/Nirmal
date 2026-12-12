@@ -238,3 +238,36 @@ int32_t nirmal_write_file(const uint8_t *path, int32_t path_len,
     if (close(dfd) != 0) bad = 1;
     return bad ? -1 : len;
 }
+
+// File append (ਫਾਈਲਜੋੜੋ, E109). O_APPEND|O_CREAT|O_NOFOLLOW:
+// creates a 0644 file when missing, appends at the current
+// end otherwise, rejects symlink/directory/non-regular
+// destinations. Returns bytes appended, or -1 on any
+// failure (bad path, embedded NUL, I/O error). NOT atomic:
+// a failure mid-write may leave a partial append; callers
+// needing all-or-nothing use ਫਾਈਲਲਿਖੋ. fsync before close
+// makes a successful append durable.
+int32_t nirmal_append_file(const uint8_t *path, int32_t path_len,
+                           const uint8_t *data, int32_t len) {
+    if (!path || path_len <= 0 || path_len > 4096 || len < 0 ||
+        (!data && len))
+        return -1;
+    char name[4097];
+    memcpy(name, path, (size_t)path_len);
+    name[path_len] = '\0';
+    if (strlen(name) != (size_t)path_len) return -1;
+    int fd = open(name, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0644);
+    if (fd < 0) return -1;
+    struct stat st;
+    int bad = fstat(fd, &st) != 0 || !S_ISREG(st.st_mode);
+    int32_t done = 0;
+    while (!bad && done < len) {
+        ssize_t n = write(fd, data + done, (size_t)(len - done));
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) { bad = 1; break; }
+        done += (int32_t)n;
+    }
+    if (!bad && fsync(fd) != 0) bad = 1;
+    if (close(fd) != 0) bad = 1;
+    return bad ? -1 : len;
+}

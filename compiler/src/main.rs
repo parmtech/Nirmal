@@ -302,6 +302,7 @@ fn needs_host_io(action: Action, ir: &str) -> bool {
                 || line.starts_with("declare ptr @nirmal_read(")
                 || line.starts_with("declare ptr @nirmal_read_file(")
                 || line.starts_with("declare i32 @nirmal_write_file(")
+                || line.starts_with("declare i32 @nirmal_append_file(")
                 || line.starts_with("declare i32 @nirmal_argc(")
         })
 }

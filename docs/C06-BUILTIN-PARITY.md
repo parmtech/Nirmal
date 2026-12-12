@@ -21,6 +21,7 @@ list each C06 slice instead of re-grepping.
 | Ends | ਅੰਤ | yes | E71, alias ਅੰਤਵਿੱਚ |
 | CharCount | ਅੱਖਰਗਿਣਤੀ | yes | E70 |
 | FileWrite | ਫਾਈਲਲਿਖੋ | yes | E70 |
+| FileAppend | ਫਾਈਲਜੋੜੋ | yes | E109 |
 | Checked conversion | ਜਾਂਚਬਦਲੀ | yes | N1 E71 merged main |
 | Min/Max | ਘੱਟੋਘੱਟ/ਵੱਧੋਵੱਧ | yes | E66 |
 | Alloc/Free | ਯਾਦਵੰਡ/ਯਾਦਛੱਡੋ | **no** | E64 unmerged (other worker) |

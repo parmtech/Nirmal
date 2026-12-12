@@ -225,15 +225,18 @@ def main():
                  str(ROOT / "compiler/Cargo.toml")], timeout=600)
     built = ROOT / "compiler/target/release/nirmal"
     if rc != 0 or not built.exists():
-        print("stage0 build FAIL")
+        print("::error::stage0 build FAIL rc=" + str(rc))
         return 2
     stage0 = built
     emitter = work / "emitter"
+    # E111: emitter IR wadda hai (1.6MB+), clang-18 CI te
+    # 30s default timeout ghatt si, job early fail hunda si.
     rc, _ = run([str(stage0), "build",
                  str(ROOT / "compiler/selfhost/emitter.nirmal"),
-                 "--single-core", "-O2", "-o", str(emitter)])
+                 "--single-core", "-O2", "-o", str(emitter)],
+                timeout=600)
     if rc != 0:
-        print("emitter build FAIL")
+        print("::error::emitter build FAIL rc=" + str(rc))
         return 2
 
     cases = []  # (name, path, expect_reject, entry)
@@ -1997,6 +2000,41 @@ def main():
         ("no-trailing-newline",
          M % (P1 + "ਲਿਖੋ(ਫਾਈਲਪੜ੍ਹੋ(p)); ਵਾਪਸ 42;"),
          {"data.txt": b"akhir"}, ["data.txt"], False),
+        # E109 append builtin ਫਾਈਲਜੋੜੋ/ਫਾਈਲਜੋੜ (PROPOSED):
+        # create, existing, alias, empty, symlink/dir/bad
+        # -1, mode preserve; snapshot dono raah compare.
+        ("append-create",
+         M % (P1 + "ਜੇ ਫਾਈਲਜੋੜੋ(p, \"ਪਹਿਲਾ\\n\") < 0 "
+              "{ ਵਾਪਸ 1; } ਜੇ ਫਾਈਲਜੋੜ(p, \"ਦੂਜਾ\\n\") < 0 "
+              "{ ਵਾਪਸ 2; } ਵਾਪਸ 42;"),
+         {}, ["data.txt"], False),
+        ("append-existing",
+         M % (P1 + "ਜੇ ਫਾਈਲਜੋੜੋ(p, \"ਬਾਅਦ\\n\") < 0 "
+              "{ ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {"data.txt": "ਪਹਿਲਾਂ\n".encode()}, ["data.txt"], False),
+        ("append-empty-create",
+         M % (P1 + "ਜੇ ਫਾਈਲਜੋੜੋ(p, \"\") != 0 "
+              "{ ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {}, ["data.txt"], False),
+        ("append-symlink",
+         M % (P1 + "ਜੇ ਫਾਈਲਜੋੜੋ(p, \"x\") != -1 "
+              "{ ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {"real.txt": b"asal\n",
+          "data.txt": ("symlink", "real.txt")},
+         ["data.txt"], False),
+        ("append-dir",
+         M % (P1 + "ਜੇ ਫਾਈਲਜੋੜੋ(p, \"x\") != -1 "
+              "{ ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {"data.txt": ("dir",)}, ["data.txt"], False),
+        ("append-bad-dir",
+         M % (P1 + "ਜੇ ਫਾਈਲਜੋੜੋ(p, \"x\") != -1 "
+              "{ ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {}, ["no-dir/x.txt"], False),
+        ("append-mode-preserve",
+         M % (P1 + "ਜੇ ਫਾਈਲਜੋੜੋ(p, \"x\") != 1 "
+              "{ ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {"data.txt": ("mode", b"a", 0o600)},
+         ["data.txt"], False),
     ]
 
     def file_setup(base, setup):
@@ -2081,7 +2119,10 @@ def main():
     # nahi (C14 gap, ਫਾਈਲਜੋੜੋ unknown), arity/type galat
     # dono raah reject exit 1.
     file_err = {
-        "append-builtin": M % "ਵਾਪਸ ਫਾਈਲਜੋੜੋ(\"x\", \"y\");",
+        "append-arity1": M % "ਵਾਪਸ ਫਾਈਲਜੋੜੋ(\"x\");",
+        "append-arity3": M % "ਵਾਪਸ ਫਾਈਲਜੋੜੋ(\"x\", \"y\", \"z\");",
+        "append-path-type": M % "ਵਾਪਸ ਫਾਈਲਜੋੜੋ(1, \"x\");",
+        "append-text-type": M % "ਵਾਪਸ ਫਾਈਲਜੋੜ(\"x\", 2);",
         "read-arity0": M % "ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(); ਵਾਪਸ ਲੰਬਾਈ(s);",
         "read-arity2": M % "ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(\"x\", \"y\"); ਵਾਪਸ ਲੰਬਾਈ(s);",
         "write-arity1": M % "ਵਾਪਸ ਫਾਈਲਲਿਖੋ(\"x\");",
@@ -2342,6 +2383,7 @@ def main():
                          .split("/")[-1]])
     for m in real:
         print("MISMATCH", m)
+        print("::error::differential mismatch " + m)
     # E111: work dir saaf karo (--keep naal rakho); pehlan
     # har run ~12 MB /tmp vich chhad janda si.
     if "--keep" not in sys.argv:

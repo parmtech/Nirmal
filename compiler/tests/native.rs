@@ -2802,6 +2802,46 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "filewrite reject: {bad}");
         }
+        // File-append parity E109 (N1): ਫਾਈਲਜੋੜੋ/ਫਾਈਲਜੋੜ
+        // (path, text) -> bytes or -1 via
+        // @nirmal_append_file; create + append + empty,
+        // bad-dir -1, exit 42, wrong arity/type exit 1.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਜੇ ਫਾਈਲਜੋੜੋ(\"n1-e109-out.txt\", \"ਪਹਿਲਾ\\n\") < 0 { ਵਾਪਸ 1; } \
+             ਜੇ ਫਾਈਲਜੋੜ(\"n1-e109-out.txt\", \"ਦੂਜਾ\\n\") < 0 { ਵਾਪਸ 2; } \
+             ਜੇ ਫਾਈਲਪੜ੍ਹੋ(\"n1-e109-out.txt\") != \"ਪਹਿਲਾ\\nਦੂਜਾ\\n\" { ਵਾਪਸ 3; } \
+             ਜੇ ਫਾਈਲਜੋੜੋ(\"n1-e109-out.txt\", \"\") != 0 { ਵਾਪਸ 4; } \
+             ਜੇ ਫਾਈਲਜੋੜੋ(\"no-dir/x.txt\", \"x\") != -1 { ਵਾਪਸ 5; } \
+             ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "fileappend emit");
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert_eq!(ir.matches("call i32 @nirmal_append_file").count(), 4, "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "fileappend run");
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਫਾਈਲਜੋੜੋ(\"x\"); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਫਾਈਲਜੋੜੋ(1, \"x\"); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਫਾਈਲਜੋੜ(\"x\", 2); }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "fileappend reject: {bad}");
+        }
         // Atomic raw-pointer operand parity E72 (C06):
         // ਪਰਮਾਣੂਪੜ੍ਹੋ/ਲਿਖੋ/ਵਧਾਓ on *T / *ਬਦਲ T inside
         // ਅਸੁਰੱਖਿਅਤ, integer width + natural alignment,
