@@ -17,7 +17,7 @@ Formatter (`fmt`) te LSP/editor support hale nahi hai. Sach layi
    Hun error sirf `file: ਗ਼ਲਤੀ: …` hai — span add karna pehla kam hai.
 2. **Formatter `nirmal fmt`.** AST to dobara print karo, haath naal regex nahi.
 3. **LSP basic `nirmal lsp`.** Sirf diagnostics pehla; hover/completion baad vich.
-4. **Editor extension** (VS Code) sab to baad — pehla server, phir sajawat.
+4. **Editor extension** (VS Code) — basic syntax highlighting ban gaya hai (`editors/vscode/`); LSP server baad vich, laal line odo aavegi.
 
 ## Formatter design
 
