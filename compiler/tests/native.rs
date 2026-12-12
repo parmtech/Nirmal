@@ -1609,6 +1609,72 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "filewrite reject: {bad}");
         }
+        // Slice/find/starts/ends parity E71 (C06):
+        // ਟੁਕੜਾ/ਹਿੱਸਾ byte view (invalid range or non-UTF-8
+        // boundary -> ""), ਲੱਭੋ/ਖੋਜੋ byte index or -1,
+        // ਸ਼ੁਰੂ/ਸ਼ੁਰੂਆਤ + ਅੰਤ/ਅੰਤਵਿੱਚ prefix/suffix; stage0
+        // barabar exit 42, wrong arity/type rejected.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n \
+                 ਰੱਖ s = \"abcਪੰਜਾਬੀxyz\";\n \
+                 ਜੇ ਲੰਬਾਈ(s) != 24 { ਵਾਪਸ 1; }\n \
+                 ਜੇ ਲੰਬਾਈ(ਟੁਕੜਾ(s, 3, 18)) != 18 { ਵਾਪਸ 2; }\n \
+                 ਜੇ ਅੱਖਰਗਿਣਤੀ(ਟੁਕੜਾ(s, 3, 18)) != 6 { ਵਾਪਸ 3; }\n \
+                 ਜੇ ਲੰਬਾਈ(ਹਿੱਸਾ(s, 0, 3)) != 3 { ਵਾਪਸ 4; }\n \
+                 ਜੇ ਲੰਬਾਈ(ਟੁਕੜਾ(s, -1, 3)) != 0 { ਵਾਪਸ 5; }\n \
+                 ਜੇ ਲੰਬਾਈ(ਟੁਕੜਾ(s, 0, -1)) != 0 { ਵਾਪਸ 6; }\n \
+                 ਜੇ ਲੰਬਾਈ(ਟੁਕੜਾ(s, 22, 5)) != 0 { ਵਾਪਸ 7; }\n \
+                 ਜੇ ਲੰਬਾਈ(ਟੁਕੜਾ(s, 4, 3)) != 0 { ਵਾਪਸ 8; }\n \
+                 ਜੇ ਲੰਬਾਈ(ਟੁਕੜਾ(s, 3, 2)) != 0 { ਵਾਪਸ 9; }\n \
+                 ਜੇ ਲੰਬਾਈ(ਟੁਕੜਾ(s, 24, 0)) != 0 { ਵਾਪਸ 10; }\n \
+                 ਜੇ ਲੰਬਾਈ(ਟੁਕੜਾ(\"\", 0, 0)) != 0 { ਵਾਪਸ 11; }\n \
+                 ਜੇ ਲੱਭੋ(s, \"xyz\") != 21 { ਵਾਪਸ 12; }\n \
+                 ਜੇ ਖੋਜੋ(s, \"ਪੰ\") != 3 { ਵਾਪਸ 13; }\n \
+                 ਜੇ ਲੱਭੋ(s, \"q\") != -1 { ਵਾਪਸ 14; }\n \
+                 ਜੇ ਖੋਜੋ(s, \"\") != 0 { ਵਾਪਸ 15; }\n \
+                 ਜੇ ਸ਼ੁਰੂ(s, \"abc\") == ਝੂਠ { ਵਾਪਸ 16; }\n \
+                 ਜੇ ਸ਼ੁਰੂਆਤ(s, \"ab\") == ਝੂਠ { ਵਾਪਸ 17; }\n \
+                 ਜੇ ਅੰਤ(s, \"xyz\") == ਝੂਠ { ਵਾਪਸ 18; }\n \
+                 ਜੇ ਅੰਤਵਿੱਚ(s, \"yz\") == ਝੂਠ { ਵਾਪਸ 19; }\n \
+                 ਜੇ ਸ਼ੁਰੂ(s, \"bc\") { ਵਾਪਸ 20; }\n \
+                 ਜੇ ਅੰਤ(s, \"xy\") { ਵਾਪਸ 21; }\n \
+                 ਵਾਪਸ 42;\n \
+             }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "slice emit");
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert_eq!(ir.matches("call { ptr, i32 } @text_slice").count(), 10, "{ir}");
+        assert_eq!(ir.matches("call i32 @text_find").count(), 4, "{ir}");
+        assert_eq!(ir.matches("call i1 @text_starts").count(), 3, "{ir}");
+        assert_eq!(ir.matches("call i1 @text_ends").count(), 3, "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "slice run");
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(ਟੁਕੜਾ(\"a\", 0)); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(ਟੁਕੜਾ(1, 0, 1)); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(ਟੁਕੜਾ(\"a\", \"x\", 1)); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੱਭੋ(\"a\"); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੱਭੋ(\"a\", 1); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਸ਼ੁਰੂ(\"a\", 1) { ਵਾਪਸ 1; } ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਅੰਤਵਿੱਚ(1, \"a\") { ਵਾਪਸ 1; } ਵਾਪਸ 42; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "slice reject: {bad}");
+        }
         // Bootstrap proof E45: stage1 emitter (built by stage0
         // Rust compiler) compiles its own source; clang+host_io
         // builds stage2; stage2 emits byte-identical IR for the

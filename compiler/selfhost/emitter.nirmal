@@ -1981,6 +1981,61 @@
             ਆਖਰੀਕਿਸਮ[0] = 0;
             ਵਾਪਸ t;
         }
+        ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਟੁਕੜਾ")
+            || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਹਿੱਸਾ") {
+            ਜੇ ਗਿਣਤੀ != 3 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 2
+                || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 1] != 0
+                || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 2] != 0 { ਵਾਪਸ -1; }
+            ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
+            ਲਿਖੋ("  ");
+            ਅਸਥਾਈਛਾਪੋ(t);
+            ਲਿਖੋ(" = call { ptr, i32 } @text_slice({ ptr, i32 } ");
+            ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+            ਲਿਖੋ(", i32 ");
+            ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 1]);
+            ਲਿਖੋ(", i32 ");
+            ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 2]);
+            ਲਿਖੋ(")\n");
+            ਆਖਰੀਕਿਸਮ[0] = 2;
+            ਵਾਪਸ t;
+        }
+        ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਲੱਭੋ")
+            || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਖੋਜੋ") {
+            ਜੇ ਗਿਣਤੀ != 2 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 2
+                || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 1] != 2 { ਵਾਪਸ -1; }
+            ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
+            ਲਿਖੋ("  ");
+            ਅਸਥਾਈਛਾਪੋ(t);
+            ਲਿਖੋ(" = call i32 @text_find({ ptr, i32 } ");
+            ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+            ਲਿਖੋ(", { ptr, i32 } ");
+            ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 1]);
+            ਲਿਖੋ(")\n");
+            ਆਖਰੀਕਿਸਮ[0] = 0;
+            ਵਾਪਸ t;
+        }
+        ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਸ਼ੁਰੂ")
+            || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਸ਼ੁਰੂਆਤ")
+            || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਅੰਤ")
+            || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਅੰਤਵਿੱਚ") {
+            ਜੇ ਗਿਣਤੀ != 2 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 2
+                || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 1] != 2 { ਵਾਪਸ -1; }
+            ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
+            ਲਿਖੋ("  ");
+            ਅਸਥਾਈਛਾਪੋ(t);
+            ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਸ਼ੁਰੂ")
+                || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਸ਼ੁਰੂਆਤ") {
+                ਲਿਖੋ(" = call i1 @text_starts({ ptr, i32 } ");
+            } ਨਹੀਂਤਾਂ {
+                ਲਿਖੋ(" = call i1 @text_ends({ ptr, i32 } ");
+            }
+            ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+            ਲਿਖੋ(", { ptr, i32 } ");
+            ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 1]);
+            ਲਿਖੋ(")\n");
+            ਆਖਰੀਕਿਸਮ[0] = 1;
+            ਵਾਪਸ t;
+        }
         ਵਾਪਸ -1;
     }
     ਖਾਲੀਥਾਂ(s);
@@ -3373,7 +3428,7 @@
         ਜੇ ਮੋਡੀਊਲਹਾਲਤ[ਚੱਕਰਮੋਡ] == 0 && ਚੱਕਰਜਾਂਚ(s, ਚੱਕਰਮੋਡ) { ਵਾਪਸ 1; }
         ਚੱਕਰਮੋਡ = ਚੱਕਰਮੋਡ + 1;
     }
-    ਲਿਖੋ("declare void @llvm.trap()\ndeclare { i8, i1 } @llvm.sadd.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.ssub.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.smul.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.uadd.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.usub.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.umul.with.overflow.i8(i8, i8)\ndeclare { i16, i1 } @llvm.sadd.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.ssub.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.smul.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.uadd.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.usub.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.umul.with.overflow.i16(i16, i16)\ndeclare { i32, i1 } @llvm.sadd.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.ssub.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.smul.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.uadd.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.usub.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.umul.with.overflow.i32(i32, i32)\ndeclare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.uadd.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.usub.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.umul.with.overflow.i64(i64, i64)\ndeclare i8 @llvm.smin.i8(i8, i8)\ndeclare i16 @llvm.smin.i16(i16, i16)\ndeclare i32 @llvm.smin.i32(i32, i32)\ndeclare i64 @llvm.smin.i64(i64, i64)\ndeclare i8 @llvm.smax.i8(i8, i8)\ndeclare i16 @llvm.smax.i16(i16, i16)\ndeclare i32 @llvm.smax.i32(i32, i32)\ndeclare i64 @llvm.smax.i64(i64, i64)\ndeclare i8 @llvm.umin.i8(i8, i8)\ndeclare i16 @llvm.umin.i16(i16, i16)\ndeclare i32 @llvm.umin.i32(i32, i32)\ndeclare i64 @llvm.umin.i64(i64, i64)\ndeclare i8 @llvm.umax.i8(i8, i8)\ndeclare i16 @llvm.umax.i16(i16, i16)\ndeclare i32 @llvm.umax.i32(i32, i32)\ndeclare i64 @llvm.umax.i64(i64, i64)\ndeclare float @llvm.minimum.f32(float, float)\ndeclare float @llvm.maximum.f32(float, float)\ndeclare double @llvm.minimum.f64(double, double)\ndeclare double @llvm.maximum.f64(double, double)\ndeclare i32 @pthread_create(ptr, ptr, ptr, ptr)\ndeclare i32 @pthread_join(i64, ptr)\ndeclare i32 @nirmal_write(ptr, i32)\ndeclare ptr @nirmal_read_file(ptr, i32, ptr)\ndeclare i32 @nirmal_write_file(ptr, i32, ptr, i32)\ndefine internal i32 @text_chars({ ptr, i32 } %a) noredzone nounwind {\nentry:\n  %ap = extractvalue { ptr, i32 } %a, 0\n  %an = extractvalue { ptr, i32 } %a, 1\n  %n64 = zext i32 %an to i64\n  br label %test\ntest:\n  %i = phi i64 [ 0, %entry ], [ %next, %count ]\n  %c = phi i32 [ 0, %entry ], [ %cnext, %count ]\n  %end = icmp eq i64 %i, %n64\n  br i1 %end, label %done, label %count\ncount:\n  %ax = getelementptr inbounds i8, ptr %ap, i64 %i\n  %av = load i8, ptr %ax, align 1\n  %tag = and i8 %av, -64\n  %cont = icmp eq i8 %tag, -128\n  %add = select i1 %cont, i32 0, i32 1\n  %cnext = add nuw i32 %c, %add\n  %next = add nuw i64 %i, 1\n  br label %test\ndone:\n  ret i32 %c\n}\ndeclare i32 @nirmal_argc()\ndeclare ptr @nirmal_arg(i32, ptr)\ndeclare extern_weak void @nirmal_set_args(i32, ptr)\n");
+    ਲਿਖੋ("declare void @llvm.trap()\ndeclare { i8, i1 } @llvm.sadd.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.ssub.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.smul.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.uadd.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.usub.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.umul.with.overflow.i8(i8, i8)\ndeclare { i16, i1 } @llvm.sadd.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.ssub.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.smul.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.uadd.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.usub.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.umul.with.overflow.i16(i16, i16)\ndeclare { i32, i1 } @llvm.sadd.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.ssub.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.smul.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.uadd.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.usub.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.umul.with.overflow.i32(i32, i32)\ndeclare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.uadd.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.usub.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.umul.with.overflow.i64(i64, i64)\ndeclare i8 @llvm.smin.i8(i8, i8)\ndeclare i16 @llvm.smin.i16(i16, i16)\ndeclare i32 @llvm.smin.i32(i32, i32)\ndeclare i64 @llvm.smin.i64(i64, i64)\ndeclare i8 @llvm.smax.i8(i8, i8)\ndeclare i16 @llvm.smax.i16(i16, i16)\ndeclare i32 @llvm.smax.i32(i32, i32)\ndeclare i64 @llvm.smax.i64(i64, i64)\ndeclare i8 @llvm.umin.i8(i8, i8)\ndeclare i16 @llvm.umin.i16(i16, i16)\ndeclare i32 @llvm.umin.i32(i32, i32)\ndeclare i64 @llvm.umin.i64(i64, i64)\ndeclare i8 @llvm.umax.i8(i8, i8)\ndeclare i16 @llvm.umax.i16(i16, i16)\ndeclare i32 @llvm.umax.i32(i32, i32)\ndeclare i64 @llvm.umax.i64(i64, i64)\ndeclare float @llvm.minimum.f32(float, float)\ndeclare float @llvm.maximum.f32(float, float)\ndeclare double @llvm.minimum.f64(double, double)\ndeclare double @llvm.maximum.f64(double, double)\ndeclare i32 @pthread_create(ptr, ptr, ptr, ptr)\ndeclare i32 @pthread_join(i64, ptr)\ndeclare i32 @nirmal_write(ptr, i32)\ndeclare ptr @nirmal_read_file(ptr, i32, ptr)\ndeclare i32 @nirmal_write_file(ptr, i32, ptr, i32)\ndefine internal i32 @text_chars({ ptr, i32 } %a) noredzone nounwind {\nentry:\n  %ap = extractvalue { ptr, i32 } %a, 0\n  %an = extractvalue { ptr, i32 } %a, 1\n  %n64 = zext i32 %an to i64\n  br label %test\ntest:\n  %i = phi i64 [ 0, %entry ], [ %next, %count ]\n  %c = phi i32 [ 0, %entry ], [ %cnext, %count ]\n  %end = icmp eq i64 %i, %n64\n  br i1 %end, label %done, label %count\ncount:\n  %ax = getelementptr inbounds i8, ptr %ap, i64 %i\n  %av = load i8, ptr %ax, align 1\n  %tag = and i8 %av, -64\n  %cont = icmp eq i8 %tag, -128\n  %add = select i1 %cont, i32 0, i32 1\n  %cnext = add nuw i32 %c, %add\n  %next = add nuw i64 %i, 1\n  br label %test\ndone:\n  ret i32 %c\n}\ndefine internal { ptr, i32 } @text_slice({ ptr, i32 } %a, i32 %start, i32 %len) noredzone nounwind {\nentry:\n  %ap = extractvalue { ptr, i32 } %a, 0\n  %an = extractvalue { ptr, i32 } %a, 1\n  %s64 = sext i32 %start to i64\n  %l64 = sext i32 %len to i64\n  %n64 = zext i32 %an to i64\n  %e64 = add i64 %s64, %l64\n  %sok = icmp sge i64 %s64, 0\n  %lok = icmp sge i64 %l64, 0\n  %eok = icmp ule i64 %e64, %n64\n  %range = and i1 %sok, %lok\n  %valid = and i1 %range, %eok\n  br i1 %valid, label %bounds, label %empty\nbounds:\n  %zero = icmp eq i32 %len, 0\n  br i1 %zero, label %empty, label %startbyte\nstartbyte:\n  %sp = getelementptr inbounds i8, ptr %ap, i64 %s64\n  %sb = load i8, ptr %sp, align 1\n  %stag = and i8 %sb, -64\n  %scont = icmp eq i8 %stag, -128\n  br i1 %scont, label %empty, label %endcheck\nendcheck:\n  %elt = icmp ult i64 %e64, %n64\n  br i1 %elt, label %endbyte, label %make\nendbyte:\n  %ep = getelementptr inbounds i8, ptr %ap, i64 %e64\n  %eb = load i8, ptr %ep, align 1\n  %etag = and i8 %eb, -64\n  %econt = icmp eq i8 %etag, -128\n  br i1 %econt, label %empty, label %make\nmake:\n  %view = insertvalue { ptr, i32 } zeroinitializer, ptr %sp, 0\n  %result = insertvalue { ptr, i32 } %view, i32 %len, 1\n  ret { ptr, i32 } %result\nempty:\n  ret { ptr, i32 } zeroinitializer\n}\ndefine internal i32 @text_find({ ptr, i32 } %a, { ptr, i32 } %b) noredzone nounwind {\nentry:\n  %ap = extractvalue { ptr, i32 } %a, 0\n  %an = extractvalue { ptr, i32 } %a, 1\n  %bp = extractvalue { ptr, i32 } %b, 0\n  %bn = extractvalue { ptr, i32 } %b, 1\n  %empty = icmp eq i32 %bn, 0\n  br i1 %empty, label %zero, label %fit\nzero:\n  ret i32 0\nfit:\n  %toolong = icmp ugt i32 %bn, %an\n  br i1 %toolong, label %miss, label %setup\nsetup:\n  %last = sub i32 %an, %bn\n  %last64 = zext i32 %last to i64\n  %bn64 = zext i32 %bn to i64\n  br label %outer\nouter:\n  %i = phi i64 [ 0, %setup ], [ %inext, %advance ]\n  %done = icmp ugt i64 %i, %last64\n  br i1 %done, label %miss, label %inner\ninner:\n  %j = phi i64 [ 0, %outer ], [ %jnext, %match ]\n  %full = icmp eq i64 %j, %bn64\n  br i1 %full, label %hit, label %compare\ncompare:\n  %off = add nuw i64 %i, %j\n  %ax = getelementptr inbounds i8, ptr %ap, i64 %off\n  %bx = getelementptr inbounds i8, ptr %bp, i64 %j\n  %av = load i8, ptr %ax, align 1\n  %bv = load i8, ptr %bx, align 1\n  %same = icmp eq i8 %av, %bv\n  br i1 %same, label %match, label %advance\nmatch:\n  %jnext = add nuw i64 %j, 1\n  br label %inner\nadvance:\n  %inext = add nuw i64 %i, 1\n  br label %outer\nhit:\n  %index = trunc i64 %i to i32\n  ret i32 %index\nmiss:\n  ret i32 -1\n}\ndefine internal i1 @text_starts({ ptr, i32 } %a, { ptr, i32 } %b) noredzone nounwind {\nentry:\n  %ap = extractvalue { ptr, i32 } %a, 0\n  %an = extractvalue { ptr, i32 } %a, 1\n  %bp = extractvalue { ptr, i32 } %b, 0\n  %bn = extractvalue { ptr, i32 } %b, 1\n  %toolong = icmp ugt i32 %bn, %an\n  br i1 %toolong, label %no, label %setup\nsetup:\n  %bn64 = zext i32 %bn to i64\n  br label %test\ntest:\n  %j = phi i64 [ 0, %setup ], [ %next, %compare ]\n  %full = icmp eq i64 %j, %bn64\n  br i1 %full, label %yes, label %compare\ncompare:\n  %ax = getelementptr inbounds i8, ptr %ap, i64 %j\n  %bx = getelementptr inbounds i8, ptr %bp, i64 %j\n  %av = load i8, ptr %ax, align 1\n  %bv = load i8, ptr %bx, align 1\n  %same = icmp eq i8 %av, %bv\n  %next = add nuw i64 %j, 1\n  br i1 %same, label %test, label %no\nyes:\n  ret i1 true\nno:\n  ret i1 false\n}\ndefine internal i1 @text_ends({ ptr, i32 } %a, { ptr, i32 } %b) noredzone nounwind {\nentry:\n  %ap = extractvalue { ptr, i32 } %a, 0\n  %an = extractvalue { ptr, i32 } %a, 1\n  %bp = extractvalue { ptr, i32 } %b, 0\n  %bn = extractvalue { ptr, i32 } %b, 1\n  %toolong = icmp ugt i32 %bn, %an\n  br i1 %toolong, label %no, label %setup\nsetup:\n  %off32 = sub i32 %an, %bn\n  %off = zext i32 %off32 to i64\n  %bn64 = zext i32 %bn to i64\n  br label %test\ntest:\n  %j = phi i64 [ 0, %setup ], [ %next, %compare ]\n  %full = icmp eq i64 %j, %bn64\n  br i1 %full, label %yes, label %compare\ncompare:\n  %pos = add nuw i64 %off, %j\n  %ax = getelementptr inbounds i8, ptr %ap, i64 %pos\n  %bx = getelementptr inbounds i8, ptr %bp, i64 %j\n  %av = load i8, ptr %ax, align 1\n  %bv = load i8, ptr %bx, align 1\n  %same = icmp eq i8 %av, %bv\n  %next = add nuw i64 %j, 1\n  br i1 %same, label %test, label %no\nyes:\n  ret i1 true\nno:\n  ret i1 false\n}\ndeclare i32 @nirmal_argc()\ndeclare ptr @nirmal_arg(i32, ptr)\ndeclare extern_weak void @nirmal_set_args(i32, ptr)\n");
     ਬਦਲ gi = 0;
     ਜਦਤੱਕ gi < ਭੰਡਾਰਗਿਣਤੀ[0] {
         ਲਿਖੋ("@g");
