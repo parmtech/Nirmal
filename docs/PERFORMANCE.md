@@ -4066,3 +4066,4 @@ bin 11 + conformance 4 + dialect 6 + native
 - E143 negation baskaro/baskar enough-stop har script stage0+selfhost, corpus 186 -> 198, Blocked act kadey nahi (joined token hi, bare bas ambiguous); conformance 127/8/0 of 135 partial native pending.
 - E144 negation bandkaro/bandkar stop-do har script stage0+selfhost, corpus 198 -> 210, Blocked act kadey nahi (joined token hi); conformance 127/8/0 of 135 partial native pending.
 - E145 negation thammo/thamm halt har script stage0+selfhost, corpus 210 -> 222, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+- E146 negation sambhalo/sambhal hold-on har script stage0+selfhost, corpus 222 -> 234, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.

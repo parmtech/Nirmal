@@ -269,6 +269,16 @@ const NEGATION: &[&str] = &[
     "تھم",
     "थम्मो",
     "थम्म",
+    // E146 sambhalo/sambhal hold-on forms (PROPOSED forms):
+    // stop imperative har script, Blocked act kadey nahi.
+    "ਸੰਭਲੋ",
+    "ਸੰਭਲ",
+    "sambhalo",
+    "sambhal",
+    "سنبھلو",
+    "سنبھل",
+    "संभलो",
+    "संभल",
 ];
 
 /// Joined negation (v0.10-07 hor forms): ਨਾਖੋਲ੍ਹ / ਨਾਕਰੋ /
@@ -1032,6 +1042,28 @@ mod tests {
             ("a.txt thamm mitana", Intent::Delete),
             ("a.txt ਥੰਮ ਵਿਖਾ", Intent::Show),
             ("a.txt thammo dikhana", Intent::Show),
+        ] {
+            assert_eq!(
+                resolve(text, &["a.txt"]),
+                Resolution::Blocked { intent },
+                "{text}"
+            );
+        }
+        // E146 sambhalo/sambhal hold-on har script:
+        // sahi intent Blocked, act kadey nahi (corpus 222 -> 234).
+        for (text, intent) in [
+            ("a.txt ਸੰਭਲੋ ਖੋਲ੍ਹ", Intent::Open),
+            ("a.txt ਸੰਭਲ ਖੋਲ੍ਹ", Intent::Open),
+            ("a.txt sambhalo khol", Intent::Open),
+            ("a.txt sambhal khol", Intent::Open),
+            ("a.txt سنبھلو کھول", Intent::Open),
+            ("a.txt سنبھل کھول", Intent::Open),
+            ("a.txt संभलो खोलो", Intent::Open),
+            ("a.txt संभल खोलना", Intent::Open),
+            ("a.txt ਸੰਭਲੋ ਮਿਟਾ", Intent::Delete),
+            ("a.txt sambhal mitana", Intent::Delete),
+            ("a.txt ਸੰਭਲ ਵਿਖਾ", Intent::Show),
+            ("a.txt sambhalo dikhana", Intent::Show),
         ] {
             assert_eq!(
                 resolve(text, &["a.txt"]),
