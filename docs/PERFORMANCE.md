@@ -930,3 +930,23 @@ jeet da dawa nahi) · Rust checked_add 0.5388/0.5502s, 3,663,656 B.
 Faisla: proof checked-add cost + collapse dono kholda hai, safety
 ghatti nahi (near-max hale SIGILL). Zig not measured (toolchain
 nahi). Cargo 125 pass debug+release, clippy 0 error.
+
+## Hardware targets — har hardware da pura fayda (owner)
+
+Sirf limitation hardware di hai, is layi har hardware nu ohdi puri
+takat naal varton. Ikko source, har target layi best roop; jo feature
+hardware vich hai oh software vich dobara na banao.
+
+| Target | Speed-up varton | Dhyaan |
+| --- | --- | --- |
+| x86-64 (hun) | AVX2/AVX-512, FMA, BMI, march=native opt-in, huge pages | portable default rakho, native opt-in sabit karke |
+| ARM64 | NEON, SVE, MTE tagging safety, LSE atomics | MTE naal safety+speed dono parkho |
+| RISC-V | vector extension, custom instruction future | capability model pehla, claim baad vich |
+| GPU | vadda parallel kam (reduction, search) offload | transfer keemat napo, chhota kam CPU te hi |
+| FPGA/ASIC future | garam hisse hardware vich | pehla profile sabit kare ke hissa garam hai |
+| Embedded/chhota | chhota binary, arena, no-alloc raah | size/memory hadd hardware di, software di nahi |
+| Multi-core | per-CPU data, work-stealing, NUMA placement | false-sharing bachao, lock-free jithe sabit |
+
+Rule: nava target = pehla sahi chale (conformance), phir napo, phir
+target-specific speed-up. Portable roop hamesha rakho taan ke koi
+hardware band na hove; speed da dawa sirf usi target de number naal.
