@@ -452,10 +452,49 @@ fn punjabi_diagnostic(error: &str) -> Option<(&'static str, &'static str)> {
         )
     } else if error.contains("out of range") || error.contains("too large") {
         ("E004", "ਅੰਕ ਹੱਦ ਤੋਂ ਵੱਡਾ ਹੈ — ਛੋਟਾ ਅੰਕ ਵਰਤੋ।")
+    } else if error.contains("invalid base-")
+        || error.contains("invalid char escape")
+        || error.contains("invalid text escape")
+        || error.contains("empty char literal")
+        || error.contains("char literal must hold")
+        || error.contains("unescaped control")
+        || error.contains("not a Unicode scalar")
+        || error.contains("expected a digit")
+        || error.contains("invalid literal")
+    {
+        (
+            "E116",
+            "ਲਿਖਤ/ਅੱਖਰ ਦਾ ਰੂਪ ਵੇਖੋ — escape, ਇਕੱਲਾ ਅੱਖਰ ਤੇ ਅੰਕ ਦਾ ਅਧਾਰ ਸਹੀ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।",
+        )
     } else if error.contains("entry must have signature") || error.contains("unknown entry") {
         (
             "E105",
             "ਸ਼ੁਰੂਆਤੀ ਕੰਮ ਦੀ ਸ਼ਕਲ ਵੇਖੋ — ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।",
+        )
+    } else if error.contains("never guessed") || error.contains("from context") {
+        (
+            "E118",
+            "ਇੱਥੇ ਕਿਸਮ/ਮਤਲਬ ਸਾਫ਼ ਲਿਖੋ — compiler ਅੰਦਾਜ਼ਾ ਨਹੀਂ ਲਾਉਂਦਾ, ਪੱਕੀ ਜਾਣਕਾਰੀ ਚਾਹੀਦੀ ਹੈ।",
+        )
+    } else if error.contains("prohibited in safe code")
+        || error.contains("unsynchronized")
+        || error.contains("never null")
+        || error.contains("unsupported atomic")
+        || error.contains("invalid atomic")
+        || error.contains("unknown atomic")
+        || error.contains("volatile access")
+    {
+        (
+            "E117",
+            "ਸੁਰੱਖਿਆ ਨਿਯਮ ਟੁੱਟਿਆ ਹੈ — ਸਾਂਝੀ ਥਾਂ ਪਰਮਾਣੂ (atomic) ਤਰੀਕੇ ਨਾਲ ਵਰਤੋ, ਜਾਂ ਅਸੁਰੱਖਿਅਤ ਖੇਤਰ ਵੇਖੋ।",
+        )
+    } else if error.contains("declaration limit")
+        || error.contains("height limit")
+        || error.contains("limit exceeded")
+    {
+        (
+            "E115",
+            "ਹੱਦ ਪਾਰ ਹੋ ਗਈ ਹੈ — ਘੋਸ਼ਣਾਵਾਂ/ਡੂੰਘਾਈ ਘਟਾਓ ਜਾਂ ਕੰਮ ਨੂੰ ਹਿੱਸਿਆਂ ਵਿੱਚ ਵੰਡੋ।",
         )
     } else if error.contains("borrow")
         || error.contains("moved")
@@ -477,6 +516,9 @@ fn punjabi_diagnostic(error: &str) -> Option<(&'static str, &'static str)> {
     } else if error.contains("non-exhaustive")
         || error.contains("has no variant")
         || error.contains("has no field")
+        || error.contains("no variant")
+        || error.contains("no field")
+        || error.contains("given more than once")
         || error.contains("payload")
     {
         (
@@ -509,7 +551,15 @@ fn punjabi_diagnostic(error: &str) -> Option<(&'static str, &'static str)> {
             "E108",
             "ਕੰਮ ਨੂੰ ਦਿੱਤੀਆਂ ਚੀਜ਼ਾਂ ਦੀ ਗਿਣਤੀ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ — ਕੰਮ ਦੀ ਪਰਿਭਾਸ਼ਾ ਵੇਖੋ।",
         )
-    } else if error.contains("type") {
+    } else if error.contains("unknown") {
+        (
+            "E106",
+            "ਇਹ ਨਾਂ ਪਹਿਲਾਂ ਬਣਾਇਆ ਨਹੀਂ ਗਿਆ — ਸਪੈਲਿੰਗ ਵੇਖੋ, ਜਾਂ ਪਹਿਲਾਂ ਰੱਖ/ਕੰਮ ਨਾਲ ਬਣਾਓ।",
+        )
+    } else if error.contains("type")
+        || error.contains("does not match")
+        || error.contains("signature")
+    {
         (
             "E101",
             "ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ — ਪੂਰਨ੩੨, ਲਿਖਤ ਜਾਂ ਸੱਚ/ਝੂਠ ਵਾਲੀ ਕਿਸਮ ਵੇਖੋ।",
@@ -568,7 +618,55 @@ fn locate(source: &str, byte: usize) -> (usize, usize, &str) {
     let line_end = source[line_start..]
         .find('\n')
         .map_or(source.len(), |i| line_start + i);
-    (line, col, &source[line_start..line_end])
+    let text = source[line_start..line_end]
+        .strip_suffix('\r')
+        .unwrap_or(&source[line_start..line_end]);
+    (line, col, text)
+}
+
+/// Akhar width of one char on the caret line: combining marks ride
+/// on the previous akhar (0), a tab is shown as four spaces so the
+/// source line and the caret line always expand it identically.
+fn display_width(c: char) -> usize {
+    if c == '\t' {
+        4
+    } else if is_combining(c) {
+        0
+    } else {
+        1
+    }
+}
+
+/// (source line, caret line) for a byte offset. The caret underlines
+/// the whole name/number token at the offset (`^^^`), not one akhar,
+/// so the reader sees exactly which word is wrong; any other char
+/// gets a single caret. Tabs expand the same in both lines.
+fn render_caret(source: &str, byte: usize) -> (String, String) {
+    let (_, _, text) = locate(source, byte);
+    let byte = byte.min(source.len());
+    let byte = (0..=byte)
+        .rev()
+        .find(|b| source.is_char_boundary(*b))
+        .unwrap_or(0);
+    let line_start = source[..byte].rfind('\n').map_or(0, |i| i + 1);
+    let shown: String = text
+        .chars()
+        .flat_map(|c| {
+            if c == '\t' {
+                "    ".chars().collect::<Vec<_>>()
+            } else {
+                vec![c]
+            }
+        })
+        .collect();
+    let pad: usize = source[line_start..byte].chars().map(display_width).sum();
+    let token: usize = source[byte..]
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || *c == '_' || is_combining(*c))
+        .map(display_width)
+        .sum();
+    let carets = "^".repeat(token.max(1));
+    (shown, format!("{}{carets}", " ".repeat(pad)))
 }
 
 fn main() -> ExitCode {
@@ -592,15 +690,26 @@ fn run() -> ExitCode {
                 let diag = punjabi_diagnostic(&e);
                 let source = fs::read_to_string(&opts.inputs[0]).unwrap_or_default();
                 match (diag, byte_position(&e)) {
-                    (Some((code, hint)), Some(byte)) if !source.is_empty() => {
-                        let (line, col, text) = locate(&source, byte);
-                        eprintln!(
-                            "{}:{line}:{col}: ਗ਼ਲਤੀ[{code}]: {e}",
-                            opts.inputs[0].display()
-                        );
+                    (diag, Some(byte)) if !source.is_empty() => {
+                        // Location + caret show even when no stable
+                        // code matches yet: where is never hidden.
+                        let (line, col, _) = locate(&source, byte);
+                        let (text, caret) = render_caret(&source, byte);
+                        match diag {
+                            Some((code, _)) => eprintln!(
+                                "{}:{line}:{col}: ਗ਼ਲਤੀ[{code}]: {e}",
+                                opts.inputs[0].display()
+                            ),
+                            None => eprintln!(
+                                "{}:{line}:{col}: ਗ਼ਲਤੀ: {e}",
+                                opts.inputs[0].display()
+                            ),
+                        }
                         eprintln!("  {text}");
-                        eprintln!("  {}^", " ".repeat(col - 1));
-                        eprintln!("ਸੁਝਾਅ: {hint}");
+                        eprintln!("  {caret}");
+                        if let Some((_, hint)) = diag {
+                            eprintln!("ਸੁਝਾਅ: {hint}");
+                        }
                     }
                     (Some((code, hint)), _) => {
                         eprintln!("{}: ਗ਼ਲਤੀ[{code}]: {e}", opts.inputs[0].display());
@@ -677,6 +786,49 @@ mod tests {
             punjabi_diagnostic("cannot assign to immutable").unwrap().0,
             "E103"
         );
+        // C15: codes E115-E118 + generic unknown, order-guarded so
+        // specific codes (storage E110, module E114, borrow E111)
+        // still win over the generic branches.
+        for (error, code) in [
+            ("enum declaration limit (256, u8 type index)", "E115"),
+            ("expression height limit", "E115"),
+            ("invalid text escape at byte 4", "E116"),
+            ("empty char literal at byte 4", "E116"),
+            ("expected a digit at byte 4", "E116"),
+            ("unsynchronized storage access to 'x' is prohibited in safe code", "E117"),
+            ("unknown atomic order", "E117"),
+            ("needs a target type from context; the type is never guessed", "E118"),
+            ("unknown struct 'Foo'", "E106"),
+            ("unknown storage 'x' at byte 1", "E110"),
+            ("unknown function 'f' in module 'm'", "E114"),
+            ("conflicting borrowed arguments: 'x' is borrowed more than once", "E111"),
+            ("ਮਿਲਾਨ arm 'V' given more than once", "E113"),
+        ] {
+            assert_eq!(punjabi_diagnostic(error).unwrap().0, code, "{error}");
+        }
+    }
+
+    #[test]
+    fn caret_underlines_token_and_expands_tabs() {
+        // Whole name underlined, akhar-counted (ਸਿ = one akhar).
+        let source = "ਰੱਖ ਸਿ = ਅਣਜਾਣਨਾਂ + 1;";
+        let byte = source.find("ਅਣਜਾਣਨਾਂ").unwrap();
+        let (text, caret) = render_caret(source, byte);
+        assert_eq!(text, source);
+        assert_eq!(caret, "       ^^^^^");
+        // Tab expands identically in both lines; single caret on '@'.
+        let source = "\tਰੱਖ x = @;";
+        let byte = source.find('@').unwrap();
+        let (text, caret) = render_caret(source, byte);
+        assert_eq!(text, "    ਰੱਖ x = @;");
+        assert_eq!(caret, "           ^");
+        // Byte position survives trailing text after the number.
+        assert_eq!(
+            byte_position("cannot assign to immutable 'x' at byte 9। ਮੁੱਲ"),
+            Some(9)
+        );
+        // CRLF line text carries no stray carriage return.
+        assert_eq!(locate("ਅ\r\nਬ", 0).2, "ਅ");
     }
 
     #[test]

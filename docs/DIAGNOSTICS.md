@@ -1,6 +1,6 @@
 # Nirmal diagnostics — ਗ਼ਲਤੀ ਸੁਨੇਹੇ ਦਾ ਨਿਯਮ
 
-Status: **codes + sujhaav + span/caret implemented (N2, PR #9/#12/#16 merged).** Formatter/LSP bacha hai. Hun error
+Status: **codes + sujhaav + span/caret implemented (N2, PR #9/#12/#16 merged); C15: E115–E118 codes, poora-naa caret (`^^^`), tab/CRLF sahi, bina-code error te vi line:column+caret.** Formatter/LSP bacha hai. Hun error
 `file: ਗ਼ਲਤੀ[code]: <message>` + `ਸੁਝਾਅ:` line hai; kuch message vich byte position hai,
 kuch vich Punjabi hint hai, zyada English ne (`compiler/src/lib.rs`,
 `parser.rs`, `check.rs`). Eh file oh target dasdi hai jo formatter te
@@ -52,6 +52,10 @@ sum42.nirmal:3:14: ਗ਼ਲਤੀ[E103]: 'ਨਤੀਜਾ' ਬਦਲਿਆ ਨ�
 | E112 | kachcha pointer / unsafe | `raw pointer dereference`, `outside unsafe`, `mutation through shared pointer` |
 | E113 | roop/khetar galat | `non-exhaustive match`, `has no variant/field`, `payload` |
 | E114 | module galat | `missing import`, `unknown function in module` |
+| E115 | hadd paar (limit) | `declaration limit`, `expression height limit` |
+| E116 | likhat/akhar roop galat | `invalid text escape`, `empty char literal`, `expected a digit` |
+| E117 | surakhya niyam tuttya | `prohibited in safe code`, `unsynchronized`, `unknown atomic order` |
+| E118 | kism/matalab saaf chahida, andaza nahi | `needs a target type from context`, `never guessed` |
 
 Nava error = nava code + Punjabi wajah + sujhaav + fixture test.
 Code ik vaar ban gaya taan matlab nahi badalda; docs/LSP usi code
