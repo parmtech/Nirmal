@@ -3211,6 +3211,66 @@ mod tests {
     }
 
     #[test]
+    fn e89_user_generic_enums() {
+        // E89 generic enum: explicit type arguments in type
+        // position and construction, monomorphized per distinct
+        // argument list, checked with concrete payload types.
+        valid(
+            "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T), ਖਾਲੀਰੂਪ }\
+             ਚੁਣਾਅ ਜੋੜ<T, U> { ਪਹਿਲਾ(T), ਦੂਜਾ(U), ਕੋਈਨਹੀਂ }\
+             ਕੰਮ ਖੋਲ੍ਹੋ(h: ਹਾਲਤ<ਪੂਰਨ੩੨>) -> ਪੂਰਨ੩੨ {\
+                 ਮਿਲਾਨ h { ਮਿਲਿਆ(x) => { ਵਾਪਸ x; } ਖਾਲੀਰੂਪ => { ਵਾਪਸ 0; } }\
+             }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\
+                 ਰੱਖ a: ਹਾਲਤ<ਪੂਰਨ੩੨> = ਹਾਲਤ<ਪੂਰਨ੩੨>::ਮਿਲਿਆ(40);\
+                 ਰੱਖ b = ਹਾਲਤ<ਤਰਕ>::ਮਿਲਿਆ(ਸੱਚ);\
+                 ਰੱਖ c = ਜੋੜ<ਪੂਰਨ੩੨, ਤਰਕ>::ਦੂਜਾ(ਝੂਠ);\
+                 ਬਦਲ ਕੁੱਲ = ਖੋਲ੍ਹੋ(a);\
+                 ਮਿਲਾਨ b { ਮਿਲਿਆ(v) => { ਜੇ v { ਕੁੱਲ = ਕੁੱਲ + 1; } } ਖਾਲੀਰੂਪ => { } }\
+                 ਮਿਲਾਨ c { ਪਹਿਲਾ(x) => { ਕੁੱਲ = ਕੁੱਲ + x; }\
+                            ਦੂਜਾ(v) => { ਜੇ v == ਝੂਠ { ਕੁੱਲ = ਕੁੱਲ + 1; } }\
+                            ਕੋਈਨਹੀਂ => { } }\
+                 ਵਾਪਸ ਕੁੱਲ;\
+             }",
+        );
+        // Payload type must match the explicit type argument.
+        reject(
+            "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T) }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਹਾਲਤ<ਪੂਰਨ੩੨>::ਮਿਲਿਆ(ਸੱਚ); ਵਾਪਸ 42; }",
+            "type mismatch",
+        );
+        // Bare generic enum type is never guessed.
+        reject(
+            "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T) } ਕੰਮ f(h: ਹਾਲਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+            "never guessed",
+        );
+        // Bare generic enum construction is never guessed.
+        reject(
+            "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T) }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਹਾਲਤ::ਮਿਲਿਆ(42); ਵਾਪਸ 42; }",
+            "never guessed",
+        );
+        // Wrong type-argument count.
+        reject(
+            "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T) }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਹਾਲਤ<ਪੂਰਨ੩੨, ਤਰਕ>::ਮਿਲਿਆ(42); ਵਾਪਸ 42; }",
+            "type argument",
+        );
+        // Recursive generic enum rejected, not expanded forever.
+        reject(
+            "ਚੋਣ ਗੰਢ<T> { ਅਗਲਾ(ਗੰਢ<T>), ਮੁੱਲ(T) }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a: ਗੰਢ<ਪੂਰਨ੩੨> = ਗੰਢ<ਪੂਰਨ੩੨>::ਮੁੱਲ(42); ਵਾਪਸ 42; }",
+            "recursive generic enum",
+        );
+        // Duplicate template / ordinary collision.
+        reject(
+            "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T) } ਚੋਣ ਹਾਲਤ { ਮਿਲਿਆ(ਪੂਰਨ੩੨) }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+            "duplicate enum",
+        );
+    }
+
+    #[test]
     fn v04_raw_pointer_unsafe_subset() {
         // v0.4-13: valid unsafe pointer operation. Creation from
         // &ਬਦਲ x is safe; dereference/arithmetic inside ਅਸੁਰੱਖਿਅਤ.
