@@ -145,12 +145,13 @@ fn expect(what: &str, expected: Ty, actual: Ty) -> Result<(), String> {
 
 fn check_args<'a>(
     name: &str,
+    span: usize,
     params: impl ExactSizeIterator<Item = (&'a str, Ty)>,
     args: &[Ty],
 ) -> Result<(), String> {
     if params.len() != args.len() {
         return Err(format!(
-            "wrong argument count for '{name}': expected {}, found {}",
+            "wrong argument count for '{name}': expected {}, found {} at byte {span}",
             params.len(),
             args.len()
         ));
@@ -164,7 +165,7 @@ fn check_args<'a>(
 impl<'a> Body<'a> {
     fn check_function(&mut self, f: &'a Function) -> Result<(), String> {
         for (name, ty) in &f.params {
-            self.declare(name, *ty, false)?;
+            self.declare(name, *ty, false, 0)?;
         }
         let stops = self.block(&f.body, false)?;
         if !stops && self.result != Ty::Unit {
@@ -176,31 +177,31 @@ impl<'a> Body<'a> {
         Ok(())
     }
 
-    fn declare(&mut self, name: &'a str, ty: Ty, mutable: bool) -> Result<(), String> {
+    fn declare(&mut self, name: &'a str, ty: Ty, mutable: bool, span: usize) -> Result<(), String> {
         if self.arrays.contains(name) {
-            return Err(format!("local '{name}' shadows storage"));
+            return Err(format!("local '{name}' shadows storage at byte {span}"));
         }
         if ty == Ty::Unit {
-            return Err(format!("'{name}' cannot have unit type ਖਾਲੀ"));
+            return Err(format!("'{name}' cannot have unit type ਖਾਲੀ at byte {span}"));
         }
         if self.locals.insert(name, Binding { ty, mutable }).is_some() {
-            return Err(format!("duplicate or shadowed local '{name}'"));
+            return Err(format!("duplicate or shadowed local '{name}' at byte {span}"));
         }
         Ok(())
     }
 
-    fn lookup(&self, name: &str) -> Result<&Binding, String> {
+    fn lookup(&self, name: &str, span: usize) -> Result<&Binding, String> {
         if self.arrays.contains(name) {
-            return Err(format!("storage '{name}' requires an index"));
+            return Err(format!("storage '{name}' requires an index at byte {span}"));
         }
         self.locals
             .get(name)
-            .ok_or_else(|| format!("unknown local '{name}'"))
+            .ok_or_else(|| format!("unknown local '{name}' at byte {span}"))
     }
 
-    fn index(&self, name: &str, index: &Expr) -> Result<(), String> {
+    fn index(&self, name: &str, index: &Expr, span: usize) -> Result<(), String> {
         if !self.arrays.contains(name) {
-            return Err(format!("unknown storage '{name}'"));
+            return Err(format!("unknown storage '{name}' at byte {span}"));
         }
         // Even constant indices use the same runtime bounds guard as variables.
         expect(
@@ -220,24 +221,24 @@ impl<'a> Body<'a> {
                 return Err("unreachable statement".into());
             }
             match stmt {
-                Stmt::Bind(mutable, name, annotation, init) => {
+                Stmt::Bind(mutable, name, annotation, init, span) => {
                     let ty = self.expr_ctx(init, *annotation)?;
                     if let Some(expected) = annotation {
                         expect(name, *expected, ty)?;
                     }
-                    self.declare(name, ty, *mutable)?;
+                    self.declare(name, ty, *mutable, *span)?;
                 }
-                Stmt::Assign(name, value) => {
-                    let target = self.lookup(name)?;
+                Stmt::Assign(name, value, span) => {
+                    let target = self.lookup(name, *span)?;
                     if !target.mutable {
                         return Err(format!(
-                            "cannot assign to immutable '{name}'। ਮੁੱਲ ਬਦਲਣ ਲਈ ਬਦਲ ਨਾਲ ਨਵਾਂ ਨਾਂ ਰੱਖੋ।"
+                            "cannot assign to immutable '{name}' at byte {span}। ਮੁੱਲ ਬਦਲਣ ਲਈ ਬਦਲ ਨਾਲ ਨਵਾਂ ਨਾਂ ਰੱਖੋ।"
                         ));
                     }
                     expect(name, target.ty, self.expr_ctx(value, Some(target.ty))?)?;
                 }
-                Stmt::Store(name, index, value) => {
-                    self.index(name, index)?;
+                Stmt::Store(name, index, value, span) => {
+                    self.index(name, index, *span)?;
                     expect(name, Ty::I32, self.expr_ctx(value, Some(Ty::I32))?)?;
                 }
                 Stmt::Return(value) => {
@@ -289,7 +290,7 @@ impl<'a> Body<'a> {
         // Shadowing is forbidden, so dropping this block's declarations
         // restores the outer scope without cloning its symbol table.
         for stmt in stmts {
-            if let Stmt::Bind(_, name, _, _) = stmt {
+            if let Stmt::Bind(_, name, _, _, _) = stmt {
                 self.locals.remove(name.as_str());
             }
         }
@@ -350,19 +351,19 @@ impl<'a> Body<'a> {
             Expr::Text(text) => i32::try_from(text.len())
                 .map(|_| Ty::Text)
                 .map_err(|_| "text literal byte length out of range for ਪੂਰਨ੩੨".into()),
-            Expr::Name(name) => Ok(self.lookup(name)?.ty),
-            Expr::Index(name, index) => {
-                self.index(name, index)?;
+            Expr::Name(name, span) => Ok(self.lookup(name, *span)?.ty),
+            Expr::Index(name, index, span) => {
+                self.index(name, index, *span)?;
                 Ok(Ty::I32)
             }
-            Expr::Call(name, args) => {
+            Expr::Call(name, args, span) => {
                 if is_checked_conversion(name) {
                     let target = expected.ok_or_else(|| {
                         "ਜਾਂਚਬਦਲੀ needs a target type from context (annotation, assignment, return or argument); the target is never guessed".to_string()
                     })?;
                     if args.len() != 1 {
                         return Err(format!(
-                            "wrong argument count for '{name}': expected 1, found {}",
+                            "wrong argument count for '{name}': expected 1, found {} at byte {span}",
                             args.len()
                         ));
                     }
@@ -402,11 +403,11 @@ impl<'a> Body<'a> {
                     .collect::<Result<Vec<_>, _>>()?;
                 if let Some(intrinsic) = builtin(name, &types, declared.is_some()) {
                     let (params, result) = intrinsic.signature();
-                    check_args(name, params.iter().copied(), &types)?;
+                    check_args(name, *span, params.iter().copied(), &types)?;
                     return Ok(result);
                 }
-                let f = declared.ok_or_else(|| format!("unknown function '{name}'"))?;
-                check_args(name, f.params.iter().map(|(p, t)| (p.as_str(), *t)), &types)?;
+                let f = declared.ok_or_else(|| format!("unknown function '{name}' at byte {span}"))?;
+                check_args(name, *span, f.params.iter().map(|(p, t)| (p.as_str(), *t)), &types)?;
                 Ok(f.result)
             }
             Expr::Unary(op, arg) => match op.as_str() {

@@ -330,7 +330,8 @@ fn byte_position(error: &str) -> Option<usize> {
     if tail.len() == error.len() {
         return None;
     }
-    tail.trim().parse().ok()
+    let digits: String = tail.trim().chars().take_while(|c| c.is_ascii_digit()).collect();
+    digits.parse().ok()
 }
 
 fn is_combining(c: char) -> bool {
