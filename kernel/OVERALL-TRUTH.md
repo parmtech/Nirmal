@@ -1,5 +1,13 @@
 # Overall truth — how fast, and what backlash (2026-12-12)
 
+> C20 integration note (2026-12-12): dated snapshot, merged
+> as written. Since it was written, the 4 KiB frames hot-churn
+> design landed (0.811-0.817 ns/op, PR #108/#112), bitwise
+> ops landed (PR #102), and the lexicon grew to 70 entries /
+> shell 193. Rows below marked "not yet landed" / "lacks
+> bitwise" are superseded by those merges; the rest stands
+> as the measured record of its day.
+
 Owner asked: overall vs all other languages, how much faster,
 and is there backlash/harm in what we are doing. Measured
 numbers only, shared-CPU VM, ranges over runs.

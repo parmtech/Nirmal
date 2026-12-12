@@ -44,6 +44,8 @@ alias dialect layi hai, canonical ikko rehnda hai.
 | ਪੜ੍ਹੋ / ਲਿਖੋ | — | input line / output |
 | ਗ਼ਲਤੀ / ਸੁਝਾਅ | — | error / suggestion (diagnostics) |
 | ਫਮਾ | ਗੁਣਾਜੋੜ | fused multiply-add (float intrinsic) |
+| ਦਲੀਲਗਿਣਤੀ / ਦਲੀਲ | — | argv count / argv |
+| ਫਾਈਲਪੜ੍ਹੋ / ਫਾਈਲਲਿਖੋ | ਫਾਈਲਪੜ੍ਹ / ਫਾਈਲਲਿਖ | whole-file read / atomic whole-file write (-1 = failure) |
 | ਘੱਟੋਘੱਟ / ਵੱਧੋਵੱਧ | ਛੋਟਾ / ਵੱਡਾ | min / max (branchless intrinsic) |
 
 ## Technical term jiven hai tiven (Punjabi naam nahi banana)
