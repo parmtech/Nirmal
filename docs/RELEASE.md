@@ -36,3 +36,12 @@ Release owner di marzi bina nahi hovegi.
 
 Sujhaav: pehla B val vado jad 1/3/5 band hon; C odo jad per-boli
 verification vi ho jave. Faisla owner da hai; eh file sirf tayyari hai.
+
+## Chune hoya preparatory faisla (2026-12-12 auto-approve)
+
+Dashboard id 254 approved hoya: best choose karke continue karo.
+Chune hoya raah **B. Preview release (0.x) di tayyari** hai — finish-line
+1/3/5 band hon te preview tag/changelog tayyar rakho, "ABI badal sakda
+hai" saaf likho. Eh sirf tayyari hai: **koi release publish nahi kita
+gaya**, stable 1.0 da vaada nahi kita gaya. Publish karna owner di alag
+approval naal hi hovega.
