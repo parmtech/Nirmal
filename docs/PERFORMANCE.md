@@ -297,3 +297,14 @@ E6 vich ohi checked add C to tez si, is layi ik run to koi general
 claim nahi. Agla experiment: checked-add trap placement optimize
 karke dobara measure karna. Quantum-simulation lagu nahi hoyi —
 module linking deterministic classical masla hai, koi quantum claim nahi.
+
+## E8. Move/borrow across calls (2026-12-12, N1 v0.5)
+
+**Tareeka:** checker-only change — argument borrows call tak live,
+move sequential left-to-right. Codegen bilkul ohi: E7 fib(32) program
+dobara build karke binary 15,920 B (E7 barabar), min/median
+0.018/0.018s, exit 42; ohi run C clang 0.011/0.011s, Rust
+0.011/0.011s. Zig not measured (toolchain unavailable).
+**Faisla:** borrow checking da runtime cost zero hai (compile time
+te hai); E7 wala checked-arithmetic farak hale khulla experiment hai,
+koi navi speed claim nahi. Quantum-simulation lagu nahi hoyi.

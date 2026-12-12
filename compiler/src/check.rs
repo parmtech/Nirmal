@@ -468,12 +468,17 @@ impl<'a> Body<'a> {
                         binding.moved = true;
                         binding.origin = None;
                     }
-                    for borrow in &mut self.borrows {
-                        if borrow.1 == *name {
-                            if let Some((holder, _)) = holder {
+                    if let Some((holder, _)) = holder {
+                        for borrow in &mut self.borrows {
+                            if borrow.1 == *name {
                                 borrow.1 = holder.to_string();
                             }
                         }
+                    } else {
+                        // Moved into a call/return: the borrow ends
+                        // when the call returns, so the owner is
+                        // usable again afterwards (v0.5-06).
+                        self.borrows.retain(|borrow| borrow.1 != *name);
                     }
                     if let Some((holder, _)) = holder {
                         if let Some(binding) = self.locals.get_mut(holder) {
@@ -1018,12 +1023,43 @@ impl<'a> Body<'a> {
                     builtin(name, &[], false)
                         .map(|b| b.signature().0.iter().map(|(_, t)| *t).collect())
                 };
+                // Arguments evaluate left to right and their borrows
+                // live until the call returns (v0.5-06/07): a move
+                // in an earlier argument invalidates later reads,
+                // and temporary borrows of one owner conflict with
+                // each other exactly like lexical borrows.
                 let mut types = Vec::new();
+                let mut temporary: Vec<(String, bool)> = Vec::new();
                 for (i, arg) in args.iter().enumerate() {
+                    let borrow_of = match arg {
+                        Expr::Borrow(owner, exclusive) => {
+                            Some((owner.clone(), *exclusive))
+                        }
+                        Expr::Name(name, _) => self
+                            .locals
+                            .get(name.as_str())
+                            .filter(|b| b.ty.is_ref())
+                            .and_then(|b| {
+                                b.origin
+                                    .clone()
+                                    .map(|owner| (owner, b.ty.is_exclusive_ref()))
+                            }),
+                        _ => None,
+                    };
+                    if let Some((owner, exclusive)) = &borrow_of {
+                        for (other, other_exclusive) in &temporary {
+                            if other == owner && (*exclusive || *other_exclusive) {
+                                return Err(format!(
+                                    "conflicting borrowed arguments: '{owner}' is borrowed more than once in this call and at least one borrow is exclusive (v0.5-07) at byte {span}"
+                                ));
+                            }
+                        }
+                    }
                     types
                         .push(self.expr_ctx(arg, params.as_ref().and_then(|p| p.get(i).copied()))?);
-                }
-                for arg in args {
+                    if let Some(borrow) = borrow_of {
+                        temporary.push(borrow);
+                    }
                     self.consume(arg, None)?;
                 }
                 if let Some(intrinsic) = builtin(name, &types, declared.is_some()) {
@@ -1932,6 +1968,50 @@ mod tests {
         );
         // v0.4-11: no null safe reference.
         reject("ਕੰਮ f() { ਰੱਖ a: &ਪੂਰਨ੩੨ = 0; }", "type mismatch");
+    }
+
+    #[test]
+    fn v05_move_and_borrow_across_calls() {
+        // v0.5-06: exclusive reference moved into a call; read
+        // after the call rejected, owner usable again.
+        reject(
+            "ਕੰਮ ਲਵੋ(a: &ਬਦਲ ਪੂਰਨ੩੨) {}
+             ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ a = &ਬਦਲ x; ਲਵੋ(a); ਰੱਖ y = *a; }",
+            "moved value",
+        );
+        valid(
+            "ਕੰਮ ਲਵੋ(a: &ਬਦਲ ਪੂਰਨ੩੨) { *a = 41; }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ a = &ਬਦਲ x; ਲਵੋ(a); ਵਾਪਸ x + 1; }",
+        );
+        // Same exclusive reference twice in one call: second read
+        // is after the move.
+        reject(
+            "ਕੰਮ ਦੋ(a: &ਬਦਲ ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) {}
+             ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ a = &ਬਦਲ x; ਦੋ(a, a); }",
+            "moved value",
+        );
+        // v0.5-07: conflicting borrowed arguments rejected;
+        // shared+shared accepted.
+        reject(
+            "ਕੰਮ ਦੋ(a: &ਬਦਲ ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) {}
+             ਕੰਮ f() { ਬਦਲ x = 1; ਦੋ(&ਬਦਲ x, &ਬਦਲ x); }",
+            "conflicting borrowed arguments",
+        );
+        reject(
+            "ਕੰਮ ਦੋ(a: &ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) {}
+             ਕੰਮ f() { ਬਦਲ x = 1; ਦੋ(&x, &ਬਦਲ x); }",
+            "conflicting borrowed arguments",
+        );
+        valid(
+            "ਕੰਮ ਦੋ(a: &ਪੂਰਨ੩੨, b: &ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *a + *b; }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 21; ਵਾਪਸ ਦੋ(&x, &x); }",
+        );
+        // A nested call's borrow ends before the next argument.
+        valid(
+            "ਕੰਮ ਲਵੋ(a: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *a; }
+             ਕੰਮ ਦੋ(a: ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a + *b; }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 21; ਵਾਪਸ ਦੋ(ਲਵੋ(&ਬਦਲ x), &ਬਦਲ x); }",
+        );
     }
 
     #[test]
