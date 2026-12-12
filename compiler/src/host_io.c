@@ -117,21 +117,22 @@ void nirmal_set_args(int32_t argc, char **argv) {
 int32_t nirmal_argc(void) { return arg_count; }
 
 // Out of range or invalid UTF-8 yields empty text, never garbage.
-// Bytes are copied into the same immutable arena as line input.
+// E165: argv bytes are returned as a direct view, not copied
+// into the 64 KiB line arena. argv storage is immutable and
+// program-lifetime, so the view is as stable as the arena;
+// copying made the emitter reject ~784 input files when the
+// arena filled with repeated path copies (stage0 has no cap).
 const uint8_t *nirmal_arg(int32_t index, int32_t *byte_len) {
     *byte_len = 0;
     if (index < 0 || index >= arg_count || !arg_values[index])
         return (const uint8_t *)"";
     size_t n = strlen(arg_values[index]);
-    if (n > TEXT_CAPACITY - used ||
+    if (n > INT32_MAX ||
         !nirmal_utf8((const uint8_t *)arg_values[index], (uint32_t)n))
         return (const uint8_t *)"";
     if (!n) return (const uint8_t *)"";
-    uint8_t *result = storage + used;
-    memcpy(result, arg_values[index], n);
-    used += (uint32_t)n;
     *byte_len = (int32_t)n;
-    return result;
+    return (const uint8_t *)arg_values[index];
 }
 
 // Whole-file read for the self-hosting driver (ਫਾਈਲਪੜ੍ਹੋ).
