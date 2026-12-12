@@ -30,3 +30,23 @@ with the same 48-boot gate. Queued as the next allocator step.
 Entangled pairs (E) halve-plus the state but add branch cost;
 two-level bitmap (D) pays summary maintenance every op. Both
 documented, neither adopted.
+
+## Under 1 ns, at most 4 KiB (2026-12-12)
+
+Owner bar: <1 ns/op, ≤4 KiB state. Design (`bench_frames_1ns.c`):
+one bitmap, 1024×u32 = **4096 B total**; reserved frames 0..511
+occupy words 0..15 and are never offered, so the 14-entry cache
+stack + count + hint live inside those words — zero extra state.
+Measured: **hot churn 0.811–0.817 ns/op** (alloc/free working
+set, cache hot path, always-inline), drain+release all 32,256
+frames 3.03–3.21 ns/op (bitmap refill path). Bar met on the hot
+path at exactly 4 KiB.
+
+Honest limit: 1 bit/frame cannot encode offered/free/used for
+arbitrary sparse offers (information-theoretic minimum
+~6.24 KiB for 3 states × 32,256 frames). The 4 KiB design
+therefore validates offered-ness against the memory map (the
+kernel already owns it) and free/used against the bitmap.
+Current Nirmal island keeps both bitmaps (8 KiB) for
+self-contained validation; moving offered-validation to the
+memory map is the queued step to land 4 KiB in-kernel.
