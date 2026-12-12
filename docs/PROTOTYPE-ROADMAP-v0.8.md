@@ -1,5 +1,5 @@
 # Nirmal v0.8 — Prototype roadmap
-Status: design approved for drafting; implementation and execution pending. Apache-2.0. Builds on v0.1–v0.7.
+Status: historical roadmap. **Gate B (native compiler) te Gate C/D da wadda hissa ho chuka hai** — Rust compiler, LLVM IR, native ELF, QEMU kernel, 48 boot tests CI vich. Gate E (benchmark/release) hale pending hai. Sach layi [../STATUS.md](../STATUS.md) parho; eh file sirf plan history hai. Apache-2.0. Builds on v0.1–v0.7.
 
 ## Gate A: reference subset
 Reconcile existing RFCs; define canonical Unicode tokens, grammar, integer semantics, function signatures and diagnostics. Freeze only the initial subset: signed 32-bit integers, booleans, immutable/mutable locals, arithmetic, comparisons, control flow and functions. Keep ownership, aggregate layout, atomics and target ABI explicitly provisional until their own gates. Maintain a traceability matrix of the 110 previously listed test cases; deduplicate before reporting executed totals.
@@ -23,4 +23,4 @@ Compare equivalent algorithms and safety semantics against optimized C/Rust, sam
 4. Minimal Nirmal kernel source and boot harness.
 5. OS interfaces and memory design in parallel.
 
-This commit contains a roadmap only, not compiler, executable or boot image. Rust, LLVM, Linux ELF and QEMU are proposed implementation choices, not finalized guarantees.
+Historical note: us commit vich sirf roadmap si. Hun compiler, executable te boot image maujud ne (STATUS.md dekho); Rust/LLVM/Linux ELF/QEMU asal choices ban chuke ne, par stable-release guarantee hale nahi.
