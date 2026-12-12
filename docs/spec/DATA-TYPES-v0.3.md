@@ -1,5 +1,5 @@
 # Nirmal (ਨਿਰਮਲ) — Data types v0.3
-Status: proposed normative rules for review; not implemented or tested. Extends LANGUAGE-RULES.md and EXAMPLES-AND-RULES-v0.2.md. Apache-2.0.
+Status: proposed rules. **Sirf ਪੂਰਨ੩੨/ਤਰਕ/ਲਿਖਤ/ਖਾਲੀ implemented ne;** wadda numeric set (8-bit, float/NaN, pointer-width, C-layout) deferred hai — eh agla queue hai. Sach: [STATUS.md](../../STATUS.md). Extends LANGUAGE-RULES.md and EXAMPLES-AND-RULES-v0.2.md. Apache-2.0.
 
 ## Primitive types
 Canonical spelling uses Gurmukhi digits; ASCII digit equivalents are accepted in width keywords (reserved tokens). Widths are bits, not bytes. Integer representations are two's complement for signed and ordinary binary for unsigned.
