@@ -131,6 +131,7 @@ bash kernel/smoke.sh
 - [Tooling plan](docs/TOOLING.md) — formatter ਤੇ LSP ਦਾ plan (ਹਾਲੇ ਬਣੇ ਨਹੀਂ)
 - [Diagnostics](docs/DIAGNOSTICS.md) — ਪੰਜਾਬੀ ਗ਼ਲਤੀ ਸੁਨੇਹੇ ਦਾ format/code plan
 - [Performance teacher log](docs/PERFORMANCE.md) — best/low, strategy/algorithm experiments, number bina claim nahi
+- [Research-apply log](docs/RESEARCH.md) — researched systems apply/test/document, quantum sach naal
 
 - [Implemented language reference](docs/PROTOTYPE.md) and [executable cases](compiler/tests/fixtures/manifest.tsv)
 - [Conformance matrix](docs/CONFORMANCE.tsv) for the earlier RFCs
