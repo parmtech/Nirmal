@@ -3402,7 +3402,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     )),
                 )
             }
-            Hardware::AtomicCompareExchange => {
+            Hardware::AtomicCompareExchange | Hardware::AtomicWeakCompareExchange => {
                 // E124 strong cmpxchg; previous value is the
                 // result (success iff previous == expected).
                 // Failure order drops the release half, which
@@ -3418,13 +3418,25 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     "release" => "monotonic",
                     other => other,
                 };
+                let weak = if hw == Hardware::AtomicWeakCompareExchange {
+                    "weak "
+                } else {
+                    ""
+                };
                 let pair = self.temp(format!(
-                    "cmpxchg ptr {address}, {expected}, {desired} {order} {failure}, align {align}"
+                    "cmpxchg {weak}ptr {address}, {expected}, {desired} {order} {failure}, align {align}"
                 ));
-                Value(
-                    inner,
-                    self.temp(format!("extractvalue {{ {}, i1 }} {pair}, 0", ty(inner))),
-                )
+                if hw == Hardware::AtomicWeakCompareExchange {
+                    Value(
+                        Ty::Bool,
+                        self.temp(format!("extractvalue {{ {}, i1 }} {pair}, 1", ty(inner))),
+                    )
+                } else {
+                    Value(
+                        inner,
+                        self.temp(format!("extractvalue {{ {}, i1 }} {pair}, 0", ty(inner))),
+                    )
+                }
             }
             Hardware::Fence | Hardware::RegisterRead => unreachable!("handled above"),
         }

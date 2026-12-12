@@ -3202,6 +3202,10 @@ mod linux {
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਰੱਖ v = ਪਰਮਾਣੂਤੁਲਨਾਬਦਲੋ(p, 1, 2, ਕ੍ਰਮਬੱਧ); ਵਾਪਸ 42; }\n",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਤੁਲਨਾਬਦਲੋ(p, 1, 2, ਅਣਜਾਣ); } ਵਾਪਸ 42; }\n",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਤੁਲਨਾਬਦਲੋ(p, 1, ਕ੍ਰਮਬੱਧ); } ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ y = 1; ਰੱਖ q: *ਪੂਰਨ੩੨ = &y; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਕਮਜ਼ੋਰਤੁਲਨਾਬਦਲੋ(q, 1, 2, ਕ੍ਰਮਬੱਧ); } ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਰੱਖ v = ਪਰਮਾਣੂਕਮਜ਼ੋਰਤੁਲਨਾਬਦਲੋ(p, 1, 2, ਕ੍ਰਮਬੱਧ); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਕਮਜ਼ੋਰਤੁਲਨਾਬਦਲੋ(p, 1, 2, ਅਣਜਾਣ); } ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਕਮਜ਼ੋਰਤੁਲਨਾਬਦਲੋ(p, 1, ਕ੍ਰਮਬੱਧ); } ਵਾਪਸ 42; }\n",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ y = 1; ਰੱਖ q: *ਪੂਰਨ੩੨ = &y; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਘੱਟੋਘੱਟ(q, 2, ਕ੍ਰਮਬੱਧ); } ਵਾਪਸ 42; }\n",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਰੱਖ v = ਪਰਮਾਣੂਵੱਧੋਵੱਧ(p, 2, ਕ੍ਰਮਬੱਧ); ਵਾਪਸ 42; }\n",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਘੱਟੋਘੱਟ(p, 2, ਅਣਜਾਣ); } ਵਾਪਸ 42; }\n",
@@ -3223,7 +3227,7 @@ mod linux {
         // KNOWN_GAPS in differential.py is now empty.
         for fixture in [
             "alloc", "quota", "partition", "hardware", "sync", "exchange", "atomic-rmw",
-            "atomic-cas", "atomic-minmax",
+            "atomic-cas", "atomic-minmax", "atomic-weak-cas",
             "register", "reborrow", "float",
         ] {
             let src = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -3301,7 +3305,7 @@ mod linux {
         // -O0/-O2/-O3, repeatedly (thread scheduling varies).
         // Real device MMIO is not claimed; conformance stays partial.
         for opt in ["-O0", "-O2", "-O3"] {
-            for fixture in ["sync.nirmal", "mmio-mock.nirmal", "sync-mp.nirmal", "exchange.nirmal", "atomic-rmw.nirmal", "atomic-cas.nirmal", "atomic-minmax.nirmal"] {
+            for fixture in ["sync.nirmal", "mmio-mock.nirmal", "sync-mp.nirmal", "exchange.nirmal", "atomic-rmw.nirmal", "atomic-cas.nirmal", "atomic-minmax.nirmal", "atomic-weak-cas.nirmal"] {
                 let dir = TempDir::new();
                 let program = dir.0.join("sync");
                 success(compiler("build", fixture).args([opt, "-o"]).arg(&program));
