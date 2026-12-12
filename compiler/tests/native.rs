@@ -924,6 +924,40 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "{src}");
         }
+        // E99 integer width differential: 0x/0b literal
+        // emitter vich hai hi nahi si (stage0 lowercase
+        // 0x/0b dinda hai, invalid/empty/upper reject);
+        // hun decimal digit array naal range-check +
+        // emission, u64 max hex samet. differential.py
+        // synthetic int 27 case stage0 barabar.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ 0x2A != 42 { ਵਾਪਸ 1; } \
+             ਜੇ 0b101010 != 42 { ਵਾਪਸ 2; } \
+             ਰੱਖ a: ਕੁਦਰਤੀ੬੪ = 0xFFFFFFFFFFFFFFFF; \
+             ਜੇ a % 10 != 5 { ਵਾਪਸ 3; } \
+             ਰੱਖ b: ਪੂਰਨ੮ = -0x80; ਜੇ b != -128 { ਵਾਪਸ 4; } \
+             ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("18446744073709551615"), "{ir}");
+        fs::write(&ll, ir.as_bytes()).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        for src in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0xG; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0b2; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0x; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0X2A; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a: ਕੁਦਰਤੀ੮ = 0x100; ਵਾਪਸ 42; }\n",
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{src}");
+        }
         // Expression subset: (2 + 3) * 4 + 28 = 48, same
         // observable behavior as the stage0 build.
         fs::write(&input, "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ (੨ + 3) * 4 + 28; }\n").unwrap();

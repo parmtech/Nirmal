@@ -2580,3 +2580,29 @@ Bootstrap byte-identical sha256
 38cc542079b3aaa3e21e4ab6e3bc7fe16f39b9652a32c833e9544e16269128a2,
 IR 1,138,398 B, source 394,282 B, stage2 195,592 B.
 Cargo lib 109 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E99. Differential integer width edge synthetic (2026-12-12, C06)
+differential.py vich synthetic int width case add:
+min/max literal har width (ਪੂਰਨ੮/੧੬/੩੨/੬੪, ਕੁਦਰਤੀ੮/੧੬/
+੩੨/੬੪, ਪੂਰਨਆਕਾਰ/ਕੁਦਰਤੀਆਕਾਰ), hex/binary, shift
+boundary (i8 <<7 = -128, u64 <<63), division sign,
+signed/unsigned compare, checked conversion widen/
+narrow-ok/narrow-trap/sign-trap, runtime overflow trap
+i8/u8/i64/u64 + underflow u8 + mul i16, minmax width —
+17 match case; literal out-of-range (i8/u8-neg/i32/u64/
+hex), invalid/empty/upper-prefix base, mixed-width add
+10 case dono-reject.
+Pehla run asal C06 bug labhya: 0x/0b literal emitter
+vich hai hi nahi si (stage0 lowercase 0x/0b dinda hai,
+0X/0B reject). Hun ਸ਼ਾਬਦਿਕ 0x/0b parse karda hai,
+decimal digit array (ਬੇਸਅੰਕ little-endian) naal
+range-check har width + emission, u64 max hex samet,
+float context vich vi; invalid digit/empty reject
+stage0 barabar.
+Differential pehlan-baad: cases 180 -> 207, match
+118 -> 135, both-reject 50 -> 60, known-gap 12,
+mismatch 0, skipped 0.
+Bootstrap byte-identical sha256
+73e30262e73b0d3e4adf29de4af8c65c03b30f101521304085bb7f96659cc730,
+IR 1,164,768 B, source 400,998 B, stage2 195,648 B.
+Cargo lib 109 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
