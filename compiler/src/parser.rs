@@ -672,8 +672,8 @@ impl Parser {
             if let Some(i) = self.enums.iter().position(|d| d.name == decl.name) {
                 return Ok(Ty::Enum(i as u8));
             }
-            if self.enums.len() >= 16 {
-                return Err(self.err("enum declaration limit (16)"));
+            if self.enums.len() >= 255 {
+                return Err(self.err("enum declaration limit (255)"));
             }
             self.enums.push(decl);
             Ok(Ty::Enum((self.enums.len() - 1) as u8))
@@ -803,8 +803,8 @@ impl Parser {
         {
             return Err(self.err(&format!("duplicate struct '{name}'")));
         }
-        if self.structs.len() >= 16 {
-            return Err(self.err("struct declaration limit (16)"));
+        if self.structs.len() >= 255 {
+            return Err(self.err("struct declaration limit (255)"));
         }
         self.need("{")?;
         let mut fields = Vec::new();
@@ -842,8 +842,8 @@ impl Parser {
         {
             return Err(self.err(&format!("duplicate enum '{name}'")));
         }
-        if self.enums.len() >= 16 {
-            return Err(self.err("enum declaration limit (16)"));
+        if self.enums.len() >= 255 {
+            return Err(self.err("enum declaration limit (255)"));
         }
         self.need("{")?;
         let mut variants = Vec::new();
