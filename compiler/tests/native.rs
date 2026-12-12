@@ -1029,6 +1029,49 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "{src}");
         }
+        // E108 threads/atomics differential: spawn sirf
+        // () -> ਖਾਲੀ/ਪੂਰਨ੩੨, threaded module vich plain
+        // storage access reject (stage0 E117); pehlan
+        // emitter dono accept karda si. Atomic add har
+        // order + thread join counter exit 42.
+        // differential.py synthetic sync 38 case.
+        fs::write(
+            &input,
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];\n\
+             ਕੰਮ ਵਧਾਓ() { ਬਦਲ i = 0; ਜਦਤੱਕ i < 1000 \
+             { ਪਰਮਾਣੂਵਧਾਓ(ਗਿਣਤੀ[0], 1, ਕ੍ਰਮਬੱਧ); \
+             i = i + 1; } }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(a) != 0 { ਵਾਪਸ 1; } \
+             ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਗਿਣਤੀ[0], ਗ੍ਰਹਿਣ) != 1000 \
+             { ਵਾਪਸ 2; } ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        for src in [
+            "ਕੰਮ ਕੰਮਕਰੋ(a: ਪੂਰਨ੩੨) { }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਧਾਗਾਚਲਾਓ(ਕੰਮਕਰੋ); \
+             ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਕੰਮਕਰੋ() -> ਤਰਕ { ਵਾਪਸ ਸੱਚ; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਧਾਗਾਚਲਾਓ(ਕੰਮਕਰੋ); \
+             ਧਾਗਾਉਡੀਕੋ(h); ਵਾਪਸ 42; }\n",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];\n\
+             ਕੰਮ ਵਧਾਓ() { ਗਿਣਤੀ[0] = 1; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); \
+             ਧਾਗਾਉਡੀਕੋ(a); ਵਾਪਸ 42; }\n",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];\n\
+             ਕੰਮ ਵਧਾਓ() { ਪਰਮਾਣੂਵਧਾਓ(ਗਿਣਤੀ[0], 1, ਕ੍ਰਮਬੱਧ); }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); \
+             ਧਾਗਾਉਡੀਕੋ(a); ਵਾਪਸ ਗਿਣਤੀ[0] + 41; }\n",
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{src}");
+        }
         // Expression subset: (2 + 3) * 4 + 28 = 48, same
         // observable behavior as the stage0 build.
         fs::write(&input, "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ (੨ + 3) * 4 + 28; }\n").unwrap();

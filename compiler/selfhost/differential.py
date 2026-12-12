@@ -105,6 +105,36 @@ alloc/quota/volatile/register/DMA/partition/prefetch
 alias known-gap (canonical vi emitter vich nahi).
 ਦਲੀਲਾਂਗਿਣਤੀ/ਫਾਈਲਪੜ੍ਹ/ਕਾਰਜਪਤਾ alias fix kite.
 
+E107: synthetic file IO edge vi (temp dir, dono raah
+alag dir ikko setup, exit+stdout+file content/mode/
+symlink snapshot compare) — roundtrip, missing/empty
+read, empty-write overwrite, 100KB, Punjabi, overwrite
+shorter, bad-dir/dir write -1, dir read empty, invalid
+UTF-8 read empty, NUL roundtrip, symlink write -1/read,
+mode preserve/new 0644, relative path, empty/long path,
+CRLF/no-trailing-newline; append builtin hai hi nahi
+(ਫਾਈਲਜੋੜੋ unknown, C14 gap) ate arity/type galat
+dono-reject. Binary data: text sirf valid UTF-8 hai,
+invalid-UTF-8 file read empty dinda hai (host runtime).
+
+E108: synthetic threads/atomics edge vi — atomic
+load/store/add har order (ਢਿੱਲਾ/ਗ੍ਰਹਿਣ/ਰਿਹਾਈ/ਗ੍ਰਹਿਣਛੱਡ/
+ਕ੍ਰਮਬੱਧ), negative add, i64/u8 width, fence, volatile
+sequence, storage cell, thread spawn/join counter (1/2/8
+thread, join baad final value deterministic), i32-return
+worker (join 0 dinda hai, worker value nahi), plain
+storage bina spawn match; galat order (load release/
+acq_rel, store acquire/acq_rel, unknown, number), arity,
+fence/atomic bina ਅਸੁਰੱਖਿਅਤ, spawn unknown/arg/param-fn/
+bool-text return, join arity, spawn non-fn, atomic float,
+mutex builtin (hai hi nahi, design gap), threaded module
+vich plain storage read/write (unsafe vich vi) dono-reject.
+Bug fix: param wala ja bool/text-return function spawn
+emitter accept karda si, ate threaded plain storage
+access vi; hun reject stage0 E117 barabar. Join non-handle
+(ਧਾਗਾਉਡੀਕੋ(1)) dono raah segfault karde ne — checker gap
+dono taraf, case nahi paya.
+
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
 """
@@ -135,10 +165,10 @@ KNOWN_GAPS = {
 }
 
 
-def run(cmd, timeout=30, stdin=None):
+def run(cmd, timeout=30, stdin=None, cwd=None):
     try:
         p = subprocess.run(cmd, capture_output=True, timeout=timeout,
-                           input=stdin)
+                           input=stdin, cwd=cwd)
         return p.returncode, p.stdout
     except subprocess.TimeoutExpired:
         return "timeout", b""
@@ -1690,6 +1720,337 @@ def main():
             both_reject += 1
             if name not in dia_reject:
                 mismatches.append(f"dialect/{name}: dono build fail")
+
+
+    # E107 synthetic file IO edge: har case dono raah alag
+    # temp dir vich ikko setup naal chalda hai; exit code,
+    # stdout, ate dir snapshot (file bytes, mode, symlink
+    # target, temp-file residue) compare hunde ne. Path
+    # ਦਲੀਲ(1)/(2) ton aanda hai (variable path, literal
+    # nahi). Append builtin hai hi nahi (check.rs Builtin
+    # list vich koi append nahi, C14 gap): ਫਾਈਲਜੋੜੋ
+    # unknown function dono-reject hai. Binary: ਲਿਖਤ sirf
+    # valid UTF-8 hai; invalid-UTF-8 file read empty
+    # dinda hai, NUL byte valid data hai (utf8.h).
+    P1 = "ਰੱਖ p = ਦਲੀਲ(1); "
+    file_cases = [
+        # (name, src, setup, argv-relpaths, cwd-relative)
+        ("roundtrip",
+         M % (P1 + "ਰੱਖ t = \"ਪੰਜਾਬੀ\\nhello\"; "
+              "ਰੱਖ w = ਫਾਈਲਲਿਖੋ(p, t); ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(p); "
+              "ਲਿਖੋ(s); ਲਿਖੋ(\"\\n\"); "
+              "ਜੇ w != ਲੰਬਾਈ(t) { ਵਾਪਸ 1; } "
+              "ਜੇ ਲੰਬਾਈ(s) != w { ਵਾਪਸ 2; } ਵਾਪਸ 42;"),
+         {}, ["data.txt"], False),
+        ("missing-read",
+         M % (P1 + "ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(p); "
+              "ਜੇ ਲੰਬਾਈ(s) != 0 { ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {}, ["missing.txt"], False),
+        ("empty-read",
+         M % (P1 + "ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(p); "
+              "ਜੇ ਲੰਬਾਈ(s) != 0 { ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {"data.txt": b""}, ["data.txt"], False),
+        ("empty-write-overwrite",
+         M % (P1 + "ਜੇ ਫਾਈਲਲਿਖੋ(p, \"\") != 0 { ਵਾਪਸ 1; } "
+              "ਜੇ ਲੰਬਾਈ(ਫਾਈਲਪੜ੍ਹੋ(p)) != 0 { ਵਾਪਸ 2; } "
+              "ਵਾਪਸ 42;"),
+         {"data.txt": "ਪੁਰਾਣਾ ਲੰਮਾ ਪਾਠ\n".encode()},
+         ["data.txt"], False),
+        ("big-100k",
+         M % (P1 + "ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(p); "
+              "ਜੇ ਲੰਬਾਈ(s) != 100000 { ਵਾਪਸ 1; } "
+              "ਜੇ ਫਾਈਲਲਿਖੋ(ਦਲੀਲ(2), s) != 100000 "
+              "{ ਵਾਪਸ 2; } ਵਾਪਸ 42;"),
+         {"big.txt": ("ਪੰਜਾਬੀ\n".encode() * 5263) + b"abc"},
+         ["big.txt", "big-copy.txt"], False),
+        ("punjabi-read-print",
+         M % (P1 + "ਲਿਖੋ(ਫਾਈਲਪੜ੍ਹੋ(p)); ਵਾਪਸ 42;"),
+         {"data.txt": "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ਮਨਜਿੰਦਰ!\n".encode()},
+         ["data.txt"], False),
+        ("overwrite-shorter",
+         M % (P1 + "ਜੇ ਫਾਈਲਲਿਖੋ(p, \"ਛੋਟਾ\") < 0 "
+              "{ ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {"data.txt": b"x" * 5000}, ["data.txt"], False),
+        ("bad-dir-write",
+         M % (P1 + "ਜੇ ਫਾਈਲਲਿਖੋ(p, \"hi\") != -1 "
+              "{ ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {}, ["no-dir/x.txt"], False),
+        ("dir-write",
+         M % (P1 + "ਜੇ ਫਾਈਲਲਿਖੋ(p, \"hi\") != -1 "
+              "{ ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {"subdir": ("dir",)}, ["subdir"], False),
+        ("dir-read",
+         M % (P1 + "ਜੇ ਲੰਬਾਈ(ਫਾਈਲਪੜ੍ਹੋ(p)) != 0 "
+              "{ ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {"subdir": ("dir",)}, ["subdir"], False),
+        ("invalid-utf8-read",
+         M % (P1 + "ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(p); "
+              "ਜੇ ਲੰਬਾਈ(s) != 0 { ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {"data.bin": b"\xff\xfeabc\x80"}, ["data.bin"],
+         False),
+        ("nul-roundtrip",
+         M % (P1 + "ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(p); ਲਿਖੋ(s); "
+              "ਜੇ ਫਾਈਲਲਿਖੋ(ਦਲੀਲ(2), s) != ਲੰਬਾਈ(s) "
+              "{ ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {"data.bin": b"ab\x00cd\n"},
+         ["data.bin", "copy.bin"], False),
+        ("symlink-write",
+         M % (P1 + "ਜੇ ਫਾਈਲਲਿਖੋ(p, \"badal\") != -1 "
+              "{ ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {"real.txt": "ਅਸਲ\n".encode(),
+          "link.txt": ("symlink", "real.txt")},
+         ["link.txt"], False),
+        ("symlink-read",
+         M % (P1 + "ਲਿਖੋ(ਫਾਈਲਪੜ੍ਹੋ(p)); ਵਾਪਸ 42;"),
+         {"real.txt": "ਅਸਲ\n".encode(),
+          "link.txt": ("symlink", "real.txt")},
+         ["link.txt"], False),
+        ("mode-preserve",
+         M % (P1 + "ਜੇ ਫਾਈਲਲਿਖੋ(p, \"nava\") != 4 "
+              "{ ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {"data.txt": ("mode", b"old", 0o600)},
+         ["data.txt"], False),
+        ("new-file-mode",
+         M % (P1 + "ਜੇ ਫਾਈਲਲਿਖੋ(p, \"nava\") != 4 "
+              "{ ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {}, ["data.txt"], False),
+        ("relative-path",
+         M % ("ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(\"data.txt\"); "
+              "ਲਿਖੋ(s); "
+              "ਜੇ ਫਾਈਲਲਿਖੋ(\"out.txt\", s) != ਲੰਬਾਈ(s) "
+              "{ ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+         {"data.txt": "ਰਿਸ਼ਤੇਦਾਰ\n".encode()}, [], True),
+        ("empty-path",
+         M % ("ਜੇ ਲੰਬਾਈ(ਫਾਈਲਪੜ੍ਹੋ(\"\")) != 0 "
+              "{ ਵਾਪਸ 1; } "
+              "ਜੇ ਫਾਈਲਲਿਖੋ(\"\", \"x\") != -1 { ਵਾਪਸ 2; } "
+              "ਵਾਪਸ 42;"),
+         {}, [], False),
+        ("long-path",
+         M % (P1 + "ਜੇ ਲੰਬਾਈ(ਫਾਈਲਪੜ੍ਹੋ(p)) != 0 "
+              "{ ਵਾਪਸ 1; } "
+              "ਜੇ ਫਾਈਲਲਿਖੋ(p, \"x\") != -1 { ਵਾਪਸ 2; } "
+              "ਵਾਪਸ 42;"),
+         {}, ["x" * 5000], False),
+        ("write-read-write",
+         M % (P1 + "ਜੇ ਫਾਈਲਲਿਖੋ(p, \"ਪਹਿਲਾ\\n\") < 0 "
+              "{ ਵਾਪਸ 1; } ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(p); "
+              "ਜੇ ਫਾਈਲਲਿਖੋ(ਦਲੀਲ(2), s) != ਲੰਬਾਈ(s) "
+              "{ ਵਾਪਸ 2; } ਵਾਪਸ 42;"),
+         {}, ["a.txt", "b.txt"], False),
+        ("crlf-content",
+         M % (P1 + "ਲਿਖੋ(ਫਾਈਲਪੜ੍ਹੋ(p)); ਵਾਪਸ 42;"),
+         {"data.txt": b"a\r\nb\r\n"}, ["data.txt"], False),
+        ("no-trailing-newline",
+         M % (P1 + "ਲਿਖੋ(ਫਾਈਲਪੜ੍ਹੋ(p)); ਵਾਪਸ 42;"),
+         {"data.txt": b"akhir"}, ["data.txt"], False),
+    ]
+
+    def file_setup(base, setup):
+        base.mkdir(parents=True, exist_ok=True)
+        for rel, val in setup.items():
+            target = base / rel
+            if isinstance(val, tuple) and val[0] == "dir":
+                target.mkdir(parents=True, exist_ok=True)
+            elif isinstance(val, tuple) and val[0] == "symlink":
+                target.symlink_to(val[1])
+            elif isinstance(val, tuple) and val[0] == "mode":
+                target.write_bytes(val[1])
+                target.chmod(val[2])
+            else:
+                target.write_bytes(val)
+
+    def file_snapshot(base):
+        snap = {}
+        for path in sorted(base.rglob("*")):
+            rel = str(path.relative_to(base))
+            if path.is_symlink():
+                snap[rel] = ("symlink", os.readlink(path))
+            elif path.is_dir():
+                snap[rel] = ("dir",)
+            else:
+                snap[rel] = ("file", path.read_bytes(),
+                             path.stat().st_mode & 0o777)
+        return snap
+
+    for name, src_text, setup, argv_rel, use_cwd in file_cases:
+        src = work / f"file-{name}.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"file/{name}", src, False, None))
+        s_bin = work / f"file-{name}-stage0"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, work)
+        e_bin = work / f"file-{name}-emitter"
+        if e_ok:
+            e_bin.write_bytes((work / "emit-bin").read_bytes())
+            e_bin.chmod(0o755)
+        if s_ok and e_ok:
+            results = []
+            for tag, binary in (("stage0", s_bin),
+                                ("emitter", e_bin)):
+                base = work / f"file-{name}-{tag}-dir"
+                file_setup(base, setup)
+                args = [str(base / rel) for rel in argv_rel]
+                rc, out = run([str(binary)] + args, timeout=10,
+                              cwd=str(base) if use_cwd else None)
+                results.append((rc, out, file_snapshot(base)))
+            if results[0] == results[1] and results[0][0] == 42:
+                match += 1
+            else:
+                mismatches.append(
+                    f"file/{name}: stage0 rc={results[0][0]} "
+                    f"out={results[0][1][:60]!r} "
+                    f"snap={sorted(results[0][2])} emitter "
+                    f"rc={results[1][0]} "
+                    f"out={results[1][1][:60]!r} "
+                    f"snap={sorted(results[1][2])}")
+        elif s_ok:
+            stage0_only += 1
+            mismatches.append(
+                f"file/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            emitter_only += 1
+            mismatches.append(
+                f"file/{name}: emitter build ok, stage0 reject")
+        else:
+            both_reject += 1
+            mismatches.append(f"file/{name}: dono build fail")
+
+    # E107 file IO galat program: append builtin hai hi
+    # nahi (C14 gap, ਫਾਈਲਜੋੜੋ unknown), arity/type galat
+    # dono raah reject exit 1.
+    file_err = {
+        "append-builtin": M % "ਵਾਪਸ ਫਾਈਲਜੋੜੋ(\"x\", \"y\");",
+        "read-arity0": M % "ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(); ਵਾਪਸ ਲੰਬਾਈ(s);",
+        "read-arity2": M % "ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(\"x\", \"y\"); ਵਾਪਸ ਲੰਬਾਈ(s);",
+        "write-arity1": M % "ਵਾਪਸ ਫਾਈਲਲਿਖੋ(\"x\");",
+        "write-arity3": M % "ਵਾਪਸ ਫਾਈਲਲਿਖੋ(\"x\", \"y\", \"z\");",
+        "read-type": M % "ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(1); ਵਾਪਸ ਲੰਬਾਈ(s);",
+        "write-path-type": M % "ਵਾਪਸ ਫਾਈਲਲਿਖੋ(1, \"x\");",
+        "write-text-type": M % "ਵਾਪਸ ਫਾਈਲਲਿਖੋ(\"x\", 2);",
+    }
+    for name, src_text in file_err.items():
+        src = work / f"fileerr-{name}.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"fileerr/{name}", src, True, None))
+        s_rc, _ = run([str(stage0), "build", str(src),
+                       "--single-core", "-O2",
+                       "-o", str(work / "fileerr-bin")])
+        e_rc, _ = run([str(emitter), str(src)])
+        if s_rc == 1 and e_rc == 1:
+            both_reject += 1
+        elif s_rc == 0 and e_rc == 42:
+            mismatches.append(f"fileerr/{name}: dono accept")
+        elif s_rc == 0:
+            mismatches.append(
+                f"fileerr/{name}: stage0 accept, emitter rc={e_rc}")
+        elif e_rc == 42:
+            mismatches.append(
+                f"fileerr/{name}: emitter accept, stage0 rc={s_rc}")
+        else:
+            mismatches.append(
+                f"fileerr/{name}: stage0={s_rc} emitter={e_rc}")
+
+    # E108 synthetic threads/atomics edge: atomic har order,
+    # fence, volatile, thread spawn/join deterministic final
+    # value match; galat order/arity, bina unsafe, spawn
+    # signature, threaded plain storage dono-reject.
+    # Bug fix: param/bool/text-return spawn ate threaded
+    # plain storage emitter accept karda si, hun reject
+    # stage0 E117 barabar. Mutex builtin hai hi nahi.
+    P = ("ਬਦਲ x = 40; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; "
+         "ਅਸੁਰੱਖਿਅਤ { %s } ਵਾਪਸ x;")
+    ST = "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];\n"
+    INC1 = ("ਕੰਮ ਵਧਾਓ() { ਬਦਲ i = 0; ਜਦਤੱਕ i < 1000 "
+            "{ ਪਰਮਾਣੂਵਧਾਓ(ਗਿਣਤੀ[0], 1, ਕ੍ਰਮਬੱਧ); "
+            "i = i + 1; } }\n")
+    sync_cases = {
+        "load-orders": M % (P % "ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਢਿੱਲਾ) != 40 { ਵਾਪਸ 1; } ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਗ੍ਰਹਿਣ) != 40 { ਵਾਪਸ 2; } ਪਰਮਾਣੂਲਿਖੋ(p, 42, ਕ੍ਰਮਬੱਧ); ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਕ੍ਰਮਬੱਧ) != 42 { ਵਾਪਸ 3; }"),
+        "store-orders": M % (P % "ਪਰਮਾਣੂਲਿਖੋ(p, 10, ਢਿੱਲਾ); ਪਰਮਾਣੂਲਿਖੋ(p, 20, ਰਿਹਾਈ); ਪਰਮਾਣੂਲਿਖੋ(p, 42, ਕ੍ਰਮਬੱਧ);"),
+        "add-orders": M % "ਬਦਲ x = 0; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਜੇ ਪਰਮਾਣੂਵਧਾਓ(p, 10, ਢਿੱਲਾ) != 0 { ਵਾਪਸ 1; } ਜੇ ਪਰਮਾਣੂਵਧਾਓ(p, 10, ਗ੍ਰਹਿਣ) != 10 { ਵਾਪਸ 2; } ਜੇ ਪਰਮਾਣੂਵਧਾਓ(p, 10, ਰਿਹਾਈ) != 20 { ਵਾਪਸ 3; } ਜੇ ਪਰਮਾਣੂਵਧਾਓ(p, 10, ਗ੍ਰਹਿਣਛੱਡ) != 30 { ਵਾਪਸ 4; } ਜੇ ਪਰਮਾਣੂਵਧਾਓ(p, 2, ਕ੍ਰਮਬੱਧ) != 40 { ਵਾਪਸ 5; } } ਵਾਪਸ x;",
+        "add-negative": M % "ਬਦਲ x = 50; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਜੇ ਪਰਮਾਣੂਵਧਾਓ(p, 0 - 8, ਕ੍ਰਮਬੱਧ) != 50 { ਵਾਪਸ 1; } } ਵਾਪਸ x;",
+        "atomic-i64": M % "ਬਦਲ x: ਪੂਰਨ੬੪ = 40; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੬੪ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਜੇ ਪਰਮਾਣੂਵਧਾਓ(p, 2, ਕ੍ਰਮਬੱਧ) != 40 { ਵਾਪਸ 1; } ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਗ੍ਰਹਿਣ) != 42 { ਵਾਪਸ 2; } } ਵਾਪਸ 42;",
+        "atomic-u8": M % "ਬਦਲ x: ਕੁਦਰਤੀ੮ = 40; ਰੱਖ p: *ਬਦਲ ਕੁਦਰਤੀ੮ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਜੇ ਪਰਮਾਣੂਵਧਾਓ(p, 2, ਕ੍ਰਮਬੱਧ) != 40 { ਵਾਪਸ 1; } } ਵਾਪਸ 42;",
+        "fence-between": M % (P % "ਪਰਮਾਣੂਲਿਖੋ(p, 42, ਰਿਹਾਈ); ਅੜਿੱਕਾ(); ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਗ੍ਰਹਿਣ) != 42 { ਵਾਪਸ 1; }"),
+        "volatile-seq": M % (P % "ਅਸਥਿਰਲਿਖੋ(p, 10); ਜੇ ਅਸਥਿਰਪੜ੍ਹੋ(p) != 10 { ਵਾਪਸ 1; } ਅਸਥਿਰਲਿਖੋ(p, 42); ਜੇ ਅਸਥਿਰਪੜ੍ਹੋ(p) != 42 { ਵਾਪਸ 2; }"),
+        "storage-cell": ST + M % "ਜੇ ਪਰਮਾਣੂਵਧਾਓ(ਗਿਣਤੀ[0], 42, ਕ੍ਰਮਬੱਧ) != 0 { ਵਾਪਸ 1; } ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਗਿਣਤੀ[0], ਗ੍ਰਹਿਣ) != 42 { ਵਾਪਸ 2; } ਵਾਪਸ 42;",
+        "plain-no-spawn": ST + M % "ਗਿਣਤੀ[0] = 42; ਵਾਪਸ ਗਿਣਤੀ[0];",
+        "thread-join-counter": ST + INC1 + M % "ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਜੇ ਧਾਗਾਉਡੀਕੋ(a) != 0 { ਵਾਪਸ 1; } ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਗਿਣਤੀ[0], ਗ੍ਰਹਿਣ) != 1000 { ਵਾਪਸ 2; } ਵਾਪਸ 42;",
+        "thread-two": ST + "ਕੰਮ ਵਧਾਓ() { ਬਦਲ i = 0; ਜਦਤੱਕ i < 5000 { ਪਰਮਾਣੂਵਧਾਓ(ਗਿਣਤੀ[0], 1, ਢਿੱਲਾ); i = i + 1; } }\n" + M % "ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਰੱਖ b = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਜੇ ਧਾਗਾਉਡੀਕੋ(a) != 0 { ਵਾਪਸ 1; } ਜੇ ਧਾਗਾਉਡੀਕੋ(b) != 0 { ਵਾਪਸ 2; } ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਗਿਣਤੀ[0], ਕ੍ਰਮਬੱਧ) != 10000 { ਵਾਪਸ 3; } ਵਾਪਸ 42;",
+        "thread-return-i32": "ਕੰਮ ਕੰਮਕਰੋ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 7; }\n" + M % "ਰੱਖ h = ਧਾਗਾਚਲਾਓ(ਕੰਮਕਰੋ); ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+        "thread-eight": ST + "ਕੰਮ ਵਧਾਓ() { ਪਰਮਾਣੂਵਧਾਓ(ਗਿਣਤੀ[0], 1, ਕ੍ਰਮਬੱਧ); }\n" + M % "ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਰੱਖ b = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਰੱਖ c = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਰੱਖ d = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਰੱਖ e = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਰੱਖ f = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਰੱਖ g = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਰੱਖ h = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਧਾਗਾਉਡੀਕੋ(a); ਧਾਗਾਉਡੀਕੋ(b); ਧਾਗਾਉਡੀਕੋ(c); ਧਾਗਾਉਡੀਕੋ(d); ਧਾਗਾਉਡੀਕੋ(e); ਧਾਗਾਉਡੀਕੋ(f); ਧਾਗਾਉਡੀਕੋ(g); ਧਾਗਾਉਡੀਕੋ(h); ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਗਿਣਤੀ[0], ਗ੍ਰਹਿਣ) != 8 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+        "load-release": M % (P % "ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਰਿਹਾਈ) != 40 { ਵਾਪਸ 1; }"),
+        "load-acqrel": M % (P % "ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਗ੍ਰਹਿਣਛੱਡ) != 40 { ਵਾਪਸ 1; }"),
+        "store-acquire": M % (P % "ਪਰਮਾਣੂਲਿਖੋ(p, 42, ਗ੍ਰਹਿਣ);"),
+        "store-acqrel": M % (P % "ਪਰਮਾਣੂਲਿਖੋ(p, 42, ਗ੍ਰਹਿਣਛੱਡ);"),
+        "unknown-order": M % (P % "ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਅਣਜਾਣ) != 40 { ਵਾਪਸ 1; }"),
+        "order-number": M % (P % "ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, 1) != 40 { ਵਾਪਸ 1; }"),
+        "atomic-arity-few": M % (P % "ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(p) != 40 { ਵਾਪਸ 1; }"),
+        "atomic-arity-many": M % (P % "ਪਰਮਾਣੂਲਿਖੋ(p, 42, ਕ੍ਰਮਬੱਧ, 1);"),
+        "add-arity": M % (P % "ਜੇ ਪਰਮਾਣੂਵਧਾਓ(p, ਕ੍ਰਮਬੱਧ) != 40 { ਵਾਪਸ 1; }"),
+        "fence-arity": M % "ਅਸੁਰੱਖਿਅਤ { ਅੜਿੱਕਾ(1); } ਵਾਪਸ 42;",
+        "fence-no-unsafe": M % "ਅੜਿੱਕਾ(); ਵਾਪਸ 42;",
+        "atomic-no-unsafe": M % "ਬਦਲ x = 42; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਗ੍ਰਹਿਣ) != 42 { ਵਾਪਸ 1; } ਵਾਪਸ x;",
+        "spawn-unknown": M % "ਰੱਖ h = ਧਾਗਾਚਲਾਓ(ਅਣਜਾਣ); ਵਾਪਸ 42;",
+        "spawn-arg": "ਕੰਮ ਕੰਮਕਰੋ(a: ਪੂਰਨ੩੨) { }\n" + M % "ਰੱਖ h = ਧਾਗਾਚਲਾਓ(ਕੰਮਕਰੋ, 1); ਵਾਪਸ 42;",
+        "spawn-param-fn": "ਕੰਮ ਕੰਮਕਰੋ(a: ਪੂਰਨ੩੨) { }\n" + M % "ਰੱਖ h = ਧਾਗਾਚਲਾਓ(ਕੰਮਕਰੋ); ਵਾਪਸ 42;",
+        "spawn-bool-ret": "ਕੰਮ ਕੰਮਕਰੋ() -> ਤਰਕ { ਵਾਪਸ ਸੱਚ; }\n" + M % "ਰੱਖ h = ਧਾਗਾਚਲਾਓ(ਕੰਮਕਰੋ); ਧਾਗਾਉਡੀਕੋ(h); ਵਾਪਸ 42;",
+        "spawn-text-ret": "ਕੰਮ ਕੰਮਕਰੋ() -> ਲਿਖਤ { ਵਾਪਸ \"x\"; }\n" + M % "ਰੱਖ h = ਧਾਗਾਚਲਾਓ(ਕੰਮਕਰੋ); ਧਾਗਾਉਡੀਕੋ(h); ਵਾਪਸ 42;",
+        "join-arity": "ਕੰਮ ਕੰਮਕਰੋ() { }\n" + M % "ਰੱਖ h = ਧਾਗਾਚਲਾਓ(ਕੰਮਕਰੋ); ਜੇ ਧਾਗਾਉਡੀਕੋ(h, h) != 0 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+        "spawn-nonfn": M % "ਰੱਖ x = 1; ਰੱਖ h = ਧਾਗਾਚਲਾਓ(x); ਵਾਪਸ 42;",
+        "atomic-float": M % "ਬਦਲ x: ਦਸ਼ਮਲਵ੬੪ = 1.5; ਰੱਖ p: *ਬਦਲ ਦਸ਼ਮਲਵ੬੪ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਪਰਮਾਣੂਲਿਖੋ(p, 2.5, ਕ੍ਰਮਬੱਧ); } ਵਾਪਸ 42;",
+        "mutex-builtin": M % "ਰੱਖ t = ਤਾਲਾਬਣਾਓ(); ਵਾਪਸ 42;",
+        "plain-write-threaded": ST + "ਕੰਮ ਵਧਾਓ() { ਗਿਣਤੀ[0] = 1; }\n" + M % "ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਧਾਗਾਉਡੀਕੋ(a); ਵਾਪਸ 42;",
+        "plain-read-threaded": ST + INC1 + M % "ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਧਾਗਾਉਡੀਕੋ(a); ਵਾਪਸ ਗਿਣਤੀ[0] + 41;",
+        "plain-unsafe-threaded": ST + "ਕੰਮ ਵਧਾਓ() { ਅਸੁਰੱਖਿਅਤ { ਗਿਣਤੀ[0] = 1; } }\n" + M % "ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਧਾਗਾਉਡੀਕੋ(a); ਵਾਪਸ 42;",
+    }
+    sync_reject = {"load-release", "load-acqrel",
+                   "store-acquire", "store-acqrel",
+                   "unknown-order", "order-number",
+                   "atomic-arity-few", "atomic-arity-many",
+                   "add-arity", "fence-arity",
+                   "fence-no-unsafe", "atomic-no-unsafe",
+                   "spawn-unknown", "spawn-arg",
+                   "spawn-param-fn", "spawn-bool-ret",
+                   "spawn-text-ret", "join-arity",
+                   "spawn-nonfn", "atomic-float",
+                   "mutex-builtin", "plain-write-threaded",
+                   "plain-read-threaded",
+                   "plain-unsafe-threaded"}
+    for name, src_text in sync_cases.items():
+        src = work / f"sync-{name}.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"sync/{name}", src, False, None))
+        s_bin = work / f"sync-{name}-stage0"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, work)
+        e_bin = work / f"sync-{name}-emitter"
+        if e_ok:
+            e_bin.write_bytes((work / "emit-bin").read_bytes())
+            e_bin.chmod(0o755)
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10)
+            e_rc, e_out = run([str(e_bin)], timeout=10)
+            if s_rc == e_rc and s_out == e_out:
+                match += 1
+            else:
+                mismatches.append(
+                    f"sync/{name}: stage0 rc={s_rc} "
+                    f"out={s_out[:60]!r} emitter rc={e_rc} "
+                    f"out={e_out[:60]!r}")
+        elif s_ok:
+            stage0_only += 1
+            mismatches.append(
+                f"sync/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            emitter_only += 1
+            mismatches.append(
+                f"sync/{name}: emitter build ok, stage0 reject")
+        else:
+            both_reject += 1
+            if name not in sync_reject:
+                mismatches.append(f"sync/{name}: dono build fail")
+
 
     known = [m for m in mismatches
              if m.split("[")[0].split(":")[0].split("/")[-1]
