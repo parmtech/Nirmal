@@ -120,3 +120,26 @@ Hypothesis: trap check ghataya taan branch gap (E5, ~50%) ghatega.
   Nirmal vich trap `jo` branch if-conversion rokda hai. Agla try:
   range analysis naal pakke-safe check hatauna (compiler proof), jaan
   trap nu cold/select roop dena — number naal hi faisla.
+
+### E9. Researched strategies: O3 / march=native / PGO / quantum-sim (2026-12-12, N2)
+Hypothesis: mashhoor optimization strategies Nirmal nu C/Rust/Zig to
+uppar lai jaangiyaan. Ikko IR, clang flags badal ke, run median 9:
+- **O3:** workload 0.0122→0.0124, call 0.0193→0.0210, branch
+  0.0156→0.0165, divmod 0.0173→0.0169. Koi pakka fayda nahi.
+  **Chhaddeya** — O2 hi default rakho.
+- **-march=native:** divmod 0.0173→0.0152 (~12% tez), par workload/
+  call/branch holi hoye. **Opt-in rakho** (target machine pakki hove
+  taan), default nahi — binary portability jaandi hai.
+- **PGO:** is VM te profile runtime link fail hoya, number nahi aaya.
+  Dawa nahi; toolchain theek hoye taan dubara.
+- **Quantum (Grover) simulation, sach:** statevector nakal classical
+  te 140x–1600x holi hai (N=2^12: scan 0.1ms vs sim 14ms; 2^16:
+  2.4 vs 941ms; 2^20: 38 vs 61,219ms), jawab sahi (p=1.0) par speed
+  nahi. Quantum algorithm da fayda quantum hardware te hai; classical
+  nakal sirf sikhan/parkhan layi hai, performance layi **nahi lagu**.
+  Nirmal vich statevector hale ban vi nahi sakda (array/module
+  deferred) — jhootha claim nahi karna.
+- Lagu hon wale researched tareeke jo queue vich ne: SIMD/vectorization
+  (LLVM aap karda hai, divmod saboot), cache-blocking (array aaye
+  taan), branchless select (E4 agla), BOLT/PGO (toolchain), mimalloc
+  wargi allocation strategy (allocator aaye taan).
