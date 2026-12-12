@@ -950,3 +950,23 @@ hardware vich hai oh software vich dobara na banao.
 Rule: nava target = pehla sahi chale (conformance), phir napo, phir
 target-specific speed-up. Portable roop hamesha rakho taan ke koi
 hardware band na hove; speed da dawa sirf usi target de number naal.
+
+## Perfect combination — khoj jaari (owner)
+
+Perfect combination ikko vaar nahi milda; oh khoj da nateeja hai.
+Har hisse da best, phir sab da best jod, phir ohnu haran wala nava jod —
+eh chakkar rukna nahi. "Perfect" da matlab hai: is vele da sab to best
+sabit jod, jis nu haran di koshish jaari hai.
+
+Perfect combination di pehchaan:
+- Har hisse vich C/Rust/Zig to kaafi farak agge, number naal.
+- Ghatt resources vich wadh results: runtime, memory, size teeno jeet.
+- Fast + reliable + secure + safe ikko vaar; safety ghata ke jeet nahi.
+- Sirf hardware limitation; software di koi hadd nahi.
+- Dialect saari boliyaan samjhe, sure na hove taan clarification.
+- Har jod da record: ki try kita, number ki aaya, ki rakheya/chhaddeya.
+
+Hun da best jod is file de "current best jod" vich hai. Nava jod ohnu
+chaar number (runtime/memory/size/safety) naal harave taan oh nava
+perfect combination ban janda hai; na harave taan purana hi perfect hai
+te khoj agle combination val jaari rehndi hai.
