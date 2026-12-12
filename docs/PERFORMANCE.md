@@ -755,3 +755,12 @@ Best combination: Nirmal slice-sum = wide accumulator +
 8-accumulator + SIMD + ik ant check. Eh Zig/Rust/C teeno to
 agge ja sakda hai kyunki proof compiler kol hai, library kol
 nahi. Implement agla kadam hai; number aaye bina dawa nahi.
+
+### E16-E18 combined (2026-12-12, N2, PR 72/74/77 conflict fix)
+- E16 inspiration: SoA 0.0422 vs AoS 0.0588s (1.4x), bandwidth
+  hadd ~9.9 GB/s, galat blocking number radd.
+- E17 principles: branchless 0.0505 vs branch 0.0695, arena
+  0.0017 vs malloc 0.0022, fusion/strength-reduction holi.
+- E18 workloads: scheduler bitmap 0.0015 vs heap 0.0202 (13x),
+  Collatz memo 0.0101 vs plain 0.1092 (10.8x), branchless
+  Collatz holi 0.1858 vs 0.1081.
