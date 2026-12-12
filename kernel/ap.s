@@ -75,6 +75,31 @@ ap_stop:
     hlt
     jmp ap_stop
 
+.section .text
+.code64
+.global ipi_entry
+ipi_entry:
+    pushq %rax
+    pushq %rcx
+    pushq %rdx
+    pushq %rsi
+    pushq %rdi
+    pushq %r8
+    pushq %r9
+    pushq %r10
+    pushq %r11
+    call ipi_handle
+    popq %r11
+    popq %r10
+    popq %r9
+    popq %r8
+    popq %rdi
+    popq %rsi
+    popq %rdx
+    popq %rcx
+    popq %rax
+    iretq
+
 .section .bss
 .balign 16
 ap_stack: .skip 32768

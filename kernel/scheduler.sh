@@ -99,7 +99,7 @@ smp_image() {
 
 smp_boot() {
     local opt=$1 run="smp-$1"
-    local expected="NIRMAL_SMP_OK cpus=2 jobs=4096 rounds=32 duplicates=0"
+    local expected="NIRMAL_SMP_OK cpus=2 jobs=4096 rounds=32 duplicates=0 ipi=32"
     boot_image "$run" "$run" 41 96 2
     cat "$out/$run.serial" | tee -a "$out/status.log"
     { cat "$out/memory-$opt-96.serial"; printf 'K3_AP_START\n%s\n' "$expected"; } | cmp - "$out/$run.serial"
