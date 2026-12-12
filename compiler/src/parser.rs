@@ -578,12 +578,38 @@ pub(crate) fn valid_storage_name(name: &str) -> bool {
         )
 }
 
+/// User generic function template (C11, v0.5 user generics):
+/// ਕੰਮ ਨਾਂ<T, U>(...) -> ... { ... } — syntax PROPOSED. The
+/// template is monomorphized at parse time, exactly like the
+/// built-in ਨਤੀਜਾ<T,E>/ਚੋਣਵਾਂ<T>: each explicit instantiation
+/// ਨਾਂ<ਕਿਸਮ, ...>(args) re-parses the template token range with
+/// the type parameters substituted, producing one ordinary
+/// function per distinct type-argument list. Zero runtime cost,
+/// no boxing, no dispatch; the checker and LLVM lowering only
+/// ever see concrete types. Type arguments are explicit — never
+/// guessed (dialect rule: sure na hove taan guess banned).
+struct GenericFn {
+    name: String,
+    type_params: Vec<String>,
+    public: bool,
+    /// Token index of the ਕੰਮ keyword starting the declaration.
+    start: usize,
+}
 struct Parser {
     t: Vec<Token>,
     pos: usize,
     end: usize,
     structs: Vec<StructDecl>,
     enums: Vec<EnumDecl>,
+    generic_fns: Vec<GenericFn>,
+    instantiations: Vec<Function>,
+    /// Active type-parameter substitution while re-parsing a
+    /// template for one instantiation.
+    subst: Vec<(String, Ty)>,
+    /// Mangled names currently being instantiated (recursion).
+    in_progress: Vec<String>,
+    /// Ordinary function names, for generic/ordinary collision.
+    fn_names: Vec<String>,
 }
 impl Parser {
     fn peek(&self) -> Option<&Kind> {
@@ -714,6 +740,13 @@ impl Parser {
     fn ty_at(&mut self, depth: usize) -> Result<Ty, String> {
         if depth > 256 {
             return Err(self.err("type nesting limit"));
+        }
+        if let Some(Kind::Word(w)) = self.peek() {
+            if let Some((_, ty)) = self.subst.iter().find(|(n, _)| n == w) {
+                let ty = *ty;
+                self.pos += 1;
+                return Ok(ty);
+            }
         }
         if let Some(generic) = self.generic_ty(depth) {
             return generic;
@@ -910,9 +943,82 @@ impl Parser {
         self.enums.push(EnumDecl { name, variants });
         Ok(())
     }
-    fn function(&mut self, public: bool, interrupt: bool) -> Result<Function, String> {
+    fn function(&mut self, public: bool, interrupt: bool) -> Result<Option<Function>, String> {
+        let start = self.pos;
         self.need("ਕੰਮ")?;
         let name = self.name()?;
+        if self.at("<") {
+            // User generic function (C11): ਕੰਮ ਨਾਂ<T, U>(...) .
+            self.pos += 1;
+            let mut type_params: Vec<String> = Vec::new();
+            loop {
+                let param = self.name()?;
+                if type_params.contains(&param)
+                    || self.structs.iter().any(|d| d.name == param)
+                    || self.enums.iter().any(|d| d.name == param)
+                {
+                    return Err(self.err(&format!("duplicate type parameter '{param}'")));
+                }
+                type_params.push(param);
+                if !self.eat(",") {
+                    break;
+                }
+            }
+            self.need_gt()?;
+            if self.subst.is_empty() {
+                // Template definition: record the token range and
+                // skip the body; it is parsed (and checked) once
+                // per instantiation, never guessed at.
+                if interrupt {
+                    return Err(self.err("generic interrupt handler is not supported"));
+                }
+                if self.generic_fns.iter().any(|g| g.name == name)
+                    || self.fn_names.contains(&name)
+                {
+                    return Err(self.err(&format!("duplicate function '{name}'")));
+                }
+                while !self.at("{") {
+                    if self.peek().is_none() {
+                        return Err(self.err("unterminated generic function"));
+                    }
+                    self.pos += 1;
+                }
+                let mut depth = 0usize;
+                loop {
+                    match self.peek() {
+                        None => return Err(self.err("unterminated generic function")),
+                        Some(Kind::Symbol(s)) if s == "{" => depth += 1,
+                        Some(Kind::Symbol(s)) if s == "}" => {
+                            depth -= 1;
+                            if depth == 0 {
+                                self.pos += 1;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    self.pos += 1;
+                }
+                self.generic_fns.push(GenericFn {
+                    name,
+                    type_params,
+                    public,
+                    start,
+                });
+                return Ok(None);
+            }
+            // Instantiation re-parse: parameters must match the
+            // substitution the call site supplied.
+            let subst_names: Vec<&str> = self.subst.iter().map(|(n, _)| n.as_str()).collect();
+            if subst_names != type_params.iter().map(|n| n.as_str()).collect::<Vec<_>>() {
+                return Err(self.err("generic type parameter mismatch"));
+            }
+        } else if self.subst.is_empty() {
+            if self.generic_fns.iter().any(|g| g.name == name) {
+                return Err(self.err(&format!("duplicate function '{name}'")));
+            }
+            self.fn_names.push(name.clone());
+        }
         self.need("(")?;
         let mut params = Vec::new();
         if !self.at(")") {
@@ -928,7 +1034,7 @@ impl Parser {
         self.need(")")?;
         let result = if self.eat("->") { self.ty()? } else { Ty::Unit };
         let body = self.block(0)?;
-        Ok(Function {
+        Ok(Some(Function {
             name,
             public,
             interrupt,
@@ -937,7 +1043,84 @@ impl Parser {
             params,
             result,
             body,
-        })
+        }))
+    }
+    /// Monomorphize one explicit instantiation ਨਾਂ<ਕਿਸਮ...>: re-parse
+    /// the template with substitution, rename to the mangled
+    /// ਨਾਂ<spelling,...> and queue it as an ordinary function.
+    /// Same type arguments reuse the one instantiation; a generic
+    /// calling itself with the same arguments is plain recursion.
+    /// True when tokens from here are `<...>(` — an explicit
+    /// generic call, not a `<` comparison against a local that
+    /// happens to share the generic function's name.
+    fn generic_call_ahead(&self) -> bool {
+        let mut depth = 0usize;
+        let mut i = self.pos;
+        while let Some(token) = self.t.get(i) {
+            match &token.kind {
+                Kind::Symbol(s) if s == "<" => depth += 1,
+                Kind::Symbol(s) if s == ">" || s == ">>" => {
+                    depth = depth.saturating_sub(s.len());
+                    if depth == 0 {
+                        return matches!(
+                            self.t.get(i + 1).map(|t| &t.kind),
+                            Some(Kind::Symbol(s)) if s == "("
+                        );
+                    }
+                }
+                Kind::Symbol(s) if s == ";" || s == "{" || s == "}" => return false,
+                _ => {}
+            }
+            i += 1;
+        }
+        false
+    }
+    fn instantiate(&mut self, name: &str, type_args: &[Ty]) -> Result<String, String> {
+        let Some(template) = self.generic_fns.iter().position(|g| g.name == name) else {
+            return Err(self.err(&format!("unknown generic function '{name}'")));
+        };
+        if self.generic_fns[template].type_params.len() != type_args.len() {
+            return Err(self.err(&format!(
+                "generic function '{name}' takes {} type argument(s), got {}",
+                self.generic_fns[template].type_params.len(),
+                type_args.len()
+            )));
+        }
+        let spellings: Vec<String> = type_args.iter().map(|t| t.spelling()).collect();
+        let mangled = format!("{name}<{}>", spellings.join(","));
+        if self.instantiations.iter().any(|f| f.name == mangled)
+            || self.in_progress.contains(&mangled)
+        {
+            return Ok(mangled);
+        }
+        if self.in_progress.len() >= 64 {
+            return Err(self.err("generic instantiation depth limit (64)"));
+        }
+        let (start, public, subst) = {
+            let g = &self.generic_fns[template];
+            (
+                g.start,
+                g.public,
+                g.type_params
+                    .iter()
+                    .cloned()
+                    .zip(type_args.iter().copied())
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let saved_pos = self.pos;
+        let saved_subst = std::mem::replace(&mut self.subst, subst);
+        self.pos = start;
+        self.in_progress.push(mangled.clone());
+        let parsed = self.function(public, false);
+        self.in_progress.pop();
+        self.subst = saved_subst;
+        self.pos = saved_pos;
+        let mut function = parsed?
+            .ok_or_else(|| self.err("generic instantiation produced no function"))?;
+        function.name = mangled.clone();
+        self.instantiations.push(function);
+        Ok(mangled)
     }
     fn extern_decl(&mut self) -> Result<Function, String> {
         // ਬਾਹਰੀ canonical, ਬਾਹਰਲਾ dialect alias (PROPOSED, v0.5-20).
@@ -1236,7 +1419,37 @@ impl Parser {
             } else {
                 self.name()?
             };
-            if matches!(n.as_str(), "ਆਕਾਰ" | "ਮਾਪ" | "ਸਥਿਤੀ" | "ਥਾਂ") && self.at("(")
+            if self.at("<")
+                && self.generic_fns.iter().any(|g| g.name == n)
+                && self.generic_call_ahead()
+            {
+                // Explicit generic call ਨਾਂ<ਕਿਸਮ, ...>(args) (C11):
+                // monomorphize now, call the concrete function.
+                self.pos += 1;
+                let mut type_args = Vec::new();
+                loop {
+                    type_args.push(self.ty()?);
+                    if !self.eat(",") {
+                        break;
+                    }
+                }
+                self.need_gt()?;
+                let mangled = self.instantiate(&n, &type_args)?;
+                self.need("(")?;
+                let mut a = Vec::new();
+                if !self.at(")") {
+                    loop {
+                        let (arg, h) = self.expression(0, d + 1)?;
+                        height = height.max(h + 1);
+                        a.push(arg);
+                        if !self.eat(",") {
+                            break;
+                        }
+                    }
+                }
+                self.need(")")?;
+                Expr::Call(mangled, a, span)
+            } else if matches!(n.as_str(), "ਆਕਾਰ" | "ਮਾਪ" | "ਸਥਿਤੀ" | "ਥਾਂ") && self.at("(")
             {
                 // Layout query (PROPOSED): ਆਕਾਰ(ਨਾਂ) / ਸਥਿਤੀ(ਨਾਂ, ਖੇਤਰ).
                 self.pos += 1;
@@ -1381,6 +1594,11 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
         end: source.len(),
         structs: Vec::new(),
         enums: Vec::new(),
+        generic_fns: Vec::new(),
+        instantiations: Vec::new(),
+        subst: Vec::new(),
+        in_progress: Vec::new(),
+        fn_names: Vec::new(),
     };
     let mut storage = Vec::new();
     let mut functions = Vec::new();
@@ -1413,9 +1631,13 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
             let public = p.eat("ਜਨਤਕ") || p.eat("ਸਾਂਝਾ");
             // ਰੁਕਾਵਟ canonical, ਵਿਘਨ dialect alias (PROPOSED, v0.6-15).
             let interrupt = p.eat("ਰੁਕਾਵਟ") || p.eat("ਵਿਘਨ");
-            functions.push(p.function(public, interrupt)?);
+            if let Some(function) = p.function(public, interrupt)? {
+                functions.push(function);
+            }
         }
     }
+    // Monomorphized generic instantiations are ordinary functions.
+    functions.append(&mut p.instantiations);
     Ok(Module {
         name,
         imports,
@@ -1611,6 +1833,51 @@ mod tests {
     #[test]
     fn calls() {
         assert!(parse("ਕੰਮ f(){ ਰੱਖ x = g(20, 22); }").is_ok());
+    }
+    #[test]
+    fn user_generic_functions_monomorphize() {
+        // C11: explicit type arguments, one concrete function per
+        // distinct instantiation, reuse on repeat, nested generic
+        // call inside a template, recursion with the same args.
+        let m = parse_module(
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; } \
+             ਕੰਮ ਦੋਵਾਰ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਪਛਾਣ<T>(ਪਛਾਣ<T>(ਮੁੱਲ)); } \
+             ਕੰਮ ਚੁਣ<T, U>(ਅ: T, ਬ: U, ਪਹਿਲਾ: ਤਰਕ) -> T { ਜੇ ਪਹਿਲਾ { ਵਾਪਸ ਅ; } ਵਾਪਸ ਅ; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = ਦੋਵਾਰ<ਪੂਰਨ੩੨>(42); \
+             ਰੱਖ y = ਪਛਾਣ<ਪੂਰਨ੩੨>(x); ਰੱਖ z = ਪਛਾਣ<ਤਰਕ>(ਸੱਚ); \
+             ਜੇ z { ਵਾਪਸ ਚੁਣ<ਪੂਰਨ੩੨, ਤਰਕ>(y, ਝੂਠ, ਸੱਚ); } ਵਾਪਸ 0; }",
+        )
+        .unwrap();
+        let names: Vec<&str> = m.functions.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "ਮੁੱਖ",
+                "ਪਛਾਣ<ਪੂਰਨ੩੨>",
+                "ਦੋਵਾਰ<ਪੂਰਨ੩੨>",
+                "ਪਛਾਣ<ਤਰਕ>",
+                "ਚੁਣ<ਪੂਰਨ੩੨,ਤਰਕ>"
+            ]
+        );
+        // A local sharing the generic name still compares with <.
+        assert!(parse_module(
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ ਪਛਾਣ = 1; ਜੇ ਪਛਾਣ < 2 { ਵਾਪਸ 42; } ਵਾਪਸ 0; }"
+        )
+        .is_ok());
+        for bad in [
+            // Wrong type-argument count.
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨, ਤਰਕ>(1); }",
+            // Duplicate type parameter.
+            "ਕੰਮ ਪਛਾਣ<T, T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }",
+            // Generic/ordinary name collision, both orders.
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; } ਕੰਮ ਪਛਾਣ() {}",
+            "ਕੰਮ ਪਛਾਣ() {} ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }",
+            // Unknown type argument.
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਛਾਣ<ਅਣਜਾਣ>(1); }",
+        ] {
+            assert!(parse_module(bad).is_err(), "{bad}");
+        }
     }
     #[test]
     fn missing_semicolon() {
