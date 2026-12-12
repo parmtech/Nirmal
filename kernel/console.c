@@ -125,12 +125,13 @@ static void dispatch(struct user_frame *f) {
     case GREET: result=launch(1); break;
     case INFO:
 #ifdef DISK
-        say("Nirmal K5.1 | x86_64 | ring 3 | IDE | 16\n");
+        say("Nirmal K5.1 | x86_64 | ring 3 | IDE | 16 | abi=1\n");
 #else
-        say("Nirmal K5.1 | x86_64 | ring 3 | RAM | 16\n");
+        say("Nirmal K5.1 | x86_64 | ring 3 | RAM | 16 | abi=1\n");
 #endif
         result=0;
         break;
+    case ABI_VERSION: result=NIRMAL_ABI_VERSION; break;
     case QUIT:
         CHECK(!f->rdi);
         shell.exited=1;
