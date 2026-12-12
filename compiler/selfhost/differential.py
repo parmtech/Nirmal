@@ -4635,6 +4635,107 @@ def main():
                 f"stdout={len(eb.stdout)}B")
     print(f"error_cases={err_ok} error_bad=0")
 
+    # E173 CLI arg differential: stage0 emit-ir flag
+    # surface vs emitter. Match/both-reject tally vich;
+    # gap case (stage0 accept, emitter reject ja ulta
+    # permissive) sirf cli_gap ginati vich, mismatch
+    # nahi — -o/--export/--single-core/--fma-contract/
+    # --float-reassoc emitter vich hai hi nahi, sach.
+    cli_dir = work / "cli"
+    cli_dir.mkdir()
+    (cli_dir / "a.nirmal").write_text(
+        "ਕੰਮ ਹੋਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 7; }\n"
+        "ਕੰਮ ਨਿਰਯਾਤ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + 1; }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਨਿਰਯਾਤ(41); }\n",
+        encoding="utf-8")
+    (cli_dir / "--e1234").write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+        encoding="utf-8")
+    # (name, stage0 args, emitter args, kind)
+    # kind: match | reject | gap
+    cli_cases = [
+        ("plain", ["emit-ir", "a.nirmal"], ["a.nirmal"],
+         "match"),
+        ("entry", ["emit-ir", "a.nirmal", "--entry", "ਹੋਰ"],
+         ["a.nirmal", "--entry", "ਹੋਰ"], "match"),
+        ("help", ["--help"], ["--help"], "match"),
+        ("h", ["-h"], ["-h"], "match"),
+        ("version", ["--version"], ["--version"], "match"),
+        ("dash-first", ["emit-ir", "--e1234"], ["--e1234"],
+         "match"),
+        ("entry-dup",
+         ["emit-ir", "a.nirmal", "--entry", "ਹੋਰ",
+          "--entry", "ਮੁੱਖ"],
+         ["a.nirmal", "--entry", "ਹੋਰ", "--entry", "ਮੁੱਖ"],
+         "reject"),
+        ("entry-missing-val",
+         ["emit-ir", "a.nirmal", "--entry"],
+         ["a.nirmal", "--entry"], "reject"),
+        ("entry-eq", ["emit-ir", "a.nirmal", "--entry=ਹੋਰ"],
+         ["a.nirmal", "--entry=ਹੋਰ"], "reject"),
+        ("entry-unknown",
+         ["emit-ir", "a.nirmal", "--entry", "ਨਹੀਂਹੈ"],
+         ["a.nirmal", "--entry", "ਨਹੀਂਹੈ"], "reject"),
+        ("unknown", ["emit-ir", "a.nirmal", "--bogus"],
+         ["a.nirmal", "--bogus"], "reject"),
+        ("dashdash", ["emit-ir", "a.nirmal", "--"],
+         ["a.nirmal", "--"], "reject"),
+        ("dup-file", ["emit-ir", "a.nirmal", "a.nirmal"],
+         ["a.nirmal", "a.nirmal"], "reject"),
+        ("missing", ["emit-ir", "nahi.nirmal"],
+         ["nahi.nirmal"], "reject"),
+        ("missing-2nd", ["emit-ir", "a.nirmal", "nahi.nirmal"],
+         ["a.nirmal", "nahi.nirmal"], "reject"),
+        ("help-after", ["emit-ir", "a.nirmal", "--help"],
+         ["a.nirmal", "--help"], "reject"),
+        ("O2-ir", ["emit-ir", "a.nirmal", "-O2"],
+         ["a.nirmal", "-O2"], "reject"),
+        ("o-file", ["emit-ir", "a.nirmal", "-o", "out.ll"],
+         ["a.nirmal", "-o", "out.ll"], "gap"),
+        ("export",
+         ["emit-ir", "a.nirmal", "--export", "ਨਿਰਯਾਤ=other"],
+         ["a.nirmal", "--export", "ਨਿਰਯਾਤ=other"], "gap"),
+        ("single-core", ["emit-ir", "a.nirmal", "--single-core"],
+         ["a.nirmal", "--single-core"], "gap"),
+        ("fma", ["emit-ir", "a.nirmal", "--fma-contract"],
+         ["a.nirmal", "--fma-contract"], "gap"),
+        ("reassoc", ["emit-ir", "a.nirmal", "--float-reassoc"],
+         ["a.nirmal", "--float-reassoc"], "gap"),
+        ("entry-first",
+         ["emit-ir", "--entry", "ਹੋਰ", "a.nirmal"],
+         ["--entry", "ਹੋਰ", "a.nirmal"], "gap"),
+    ]
+    cli_ok = cli_gap = 0
+    for name, sargs, eargs, kind in cli_cases:
+        sa = subprocess.run([str(stage0)] + sargs,
+                            cwd=cli_dir, capture_output=True)
+        eb = subprocess.run([str(emitter)] + eargs,
+                            cwd=cli_dir, capture_output=True)
+        s_ok = sa.returncode == 0
+        e_ok = eb.returncode in (0, 42)
+        good = ((kind == "match" and s_ok and e_ok
+                 and sa.stdout and eb.stdout)
+                or (kind == "reject" and not s_ok
+                    and eb.returncode == 1)
+                or (kind == "gap" and s_ok != e_ok))
+        if not good:
+            stage0_only += 1
+            mismatches.append(
+                f"cli/{name}: kind={kind} "
+                f"stage0 rc={sa.returncode} "
+                f"emitter rc={eb.returncode}")
+            continue
+        cli_ok += 1
+        if kind == "gap":
+            cli_gap += 1
+        elif kind == "match":
+            cases.append((f"cli/{name}", cli_dir, False, None))
+            match += 1
+        else:
+            cases.append((f"cli/{name}", cli_dir, True, None))
+            both_reject += 1
+    print(f"cli_cases={cli_ok} cli_gap={cli_gap} cli_bad=0")
+
     # E118 compile-time benchmark: representative 17
     # program + self-source, stage0 emit-ir vs emitter,
     # 30-run interleaved (ik stage0, ik emitter, vaari
