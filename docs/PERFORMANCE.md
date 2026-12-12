@@ -3318,3 +3318,8 @@ Shared-pointer, bina-unsafe, unknown-order reject.
 Real device MMIO hale pending, conformance partial
 127/8/0 of 135 barkarar, covered daava nahi.
 Release publish nahi.
+### E122. Negation infinitive forms 54 -> 66 (2026-12-13, N1)
+
+- Gap: ਵਿਖਾਉਣਾ/ਦਿਖਾਉਣਾ/ਮਿਟਾਉਣਾ/ਹਟਾਉਣਾ (+ Roman vikhana/dikhana/mitana/hatana, Shahmukhi وکھانا/دکھانا/مٹانا/ہٹانا/کھولنا, Devanagari दिखाना/मिटाना/हटाना) verb alias nahi si — "ਨਹੀਂ ਮਿਟਾਉਣਾ" Blocked(Delete) di jagah sirf Abstain aunda si (safe, par intent gum).
+- Fix stage0 intent.rs + selfhost intent.nirmal dono: 12 navi negation case sahi intent naal Blocked, act kadey nahi.
+- Conformance v0.10-07 partial barkarar 127/8/0 of 135 — every-variant native corpus pending, covered daava nahi.

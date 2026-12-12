@@ -56,6 +56,7 @@ const VERBS: &[(Intent, &[&str])] = &[
             "ਖੋਲ੍ਹਿਓ",
             "ਖੋਲ੍ਹੀਂ",
             "ਖੋਲ੍ਹਣਾ",
+            "کھولنا",
             "ਖੋਲ",
             "ਓਪਨ",
             "khol",
@@ -77,6 +78,13 @@ const VERBS: &[(Intent, &[&str])] = &[
             "ਦਿਖਾਓ",
             "ਵਿਖਾਇਓ",
             "ਵਿਖਾਈਂ",
+            "ਵਿਖਾਉਣਾ",
+            "ਦਿਖਾਉਣਾ",
+            "vikhana",
+            "dikhana",
+            "وکھانا",
+            "دکھانا",
+            "दिखाना",
             "ਵਖਾ",
             "vikha",
             "dikha",
@@ -94,6 +102,14 @@ const VERBS: &[(Intent, &[&str])] = &[
             "ਮਿਟਾਓ",
             "ਮਿਟਾਇਓ",
             "ਮਿਟਾਈਂ",
+            "ਮਿਟਾਉਣਾ",
+            "ਹਟਾਉਣਾ",
+            "mitana",
+            "hatana",
+            "مٹانا",
+            "ہٹانا",
+            "मिटाना",
+            "हटाना",
             "ਹਟਾ",
             "ਹਟਾਓ",
             "delete",
@@ -585,6 +601,28 @@ mod tests {
             ("do not delete a.txt", Intent::Delete),
             ("a.txt ਕਦੇਨਾ ਮਿਟਾ", Intent::Delete),
             ("a.txt मत खोलो", Intent::Open),
+        ] {
+            assert_eq!(
+                resolve(text, &["a.txt"]),
+                Resolution::Blocked { intent },
+                "{text}"
+            );
+        }
+        // E122 infinitive forms: ਨਹੀਂ ਵਿਖਾਉਣਾ/ਮਿਟਾਉਣਾ har
+        // script vich sahi intent naal Blocked, act kadey nahi.
+        for (text, intent) in [
+            ("a.txt ਨਹੀਂ ਵਿਖਾਉਣਾ", Intent::Show),
+            ("a.txt ਨਾ ਦਿਖਾਉਣਾ", Intent::Show),
+            ("a.txt nahi dikhana", Intent::Show),
+            ("a.txt نہیں وکھانا", Intent::Show),
+            ("a.txt नहीं दिखाना", Intent::Show),
+            ("a.txt ਨਹੀਂ ਮਿਟਾਉਣਾ", Intent::Delete),
+            ("a.txt ਨਾ ਹਟਾਉਣਾ", Intent::Delete),
+            ("a.txt nahi mitana", Intent::Delete),
+            ("a.txt نہیں مٹانا", Intent::Delete),
+            ("a.txt नहीं मिटाना", Intent::Delete),
+            ("a.txt نہیں کھولنا", Intent::Open),
+            ("a.txt kholna nahi", Intent::Open),
         ] {
             assert_eq!(
                 resolve(text, &["a.txt"]),
