@@ -1,0 +1,8 @@
+# v0.10-02: Pothohari/Jhangochi OPEN ikko typed intent;
+# Hindko/Saraiki separately labeled tracks (track column).
+# Forms PROPOSED fixture subset; native-speaker coverage
+# da daava nahi (v0.10-17 pending). FILE = byte-exact naam.
+pothohari	punjabi	ਇਸਨੂੰ ਖੋਲ੍ਹ ਦੇ	FILE ਖੋਲ੍ਹ ਦੇ
+jhangochi	punjabi	ਇਹਨੂੰ ਖੋਲ੍ਹ ਛੱਡ	FILE ਖੋਲ੍ਹ ਛੱਡ
+hindko	hindko-track	ਇਸਨੂੰ ਖੋਲ੍ਹਿਓ	FILE ਖੋਲ੍ਹਿਓ
+saraiki	saraiki-track	ਇਹਨੂੰ ਖੋਲ੍ਹ ਡੇ	FILE ਖੋਲ੍ਹ ਡੇ

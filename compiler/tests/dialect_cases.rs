@@ -164,6 +164,49 @@ fn dialect_open_unique_referent() {
     assert_eq!(bolis, 4, "chaar boli chahidi: {bolis}");
 }
 
+#[test]
+fn dialect_open_unique_referent_west() {
+    // v0.10-02: Pothohari/Jhangochi OPEN ikko typed intent;
+    // Hindko/Saraiki separately labeled tracks, score alag
+    // (average failing boli nahi lukaa sakda). Forms
+    // PROPOSED fixture subset, native pending (v0.10-17).
+    let data = include_str!("fixtures/dialect-open-referent2.tsv");
+    let mut tracks: Vec<&str> = Vec::new();
+    for line in data.lines() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let f: Vec<&str> = line.split('\t').collect();
+        assert_eq!(f.len(), 4, "bad referent2 line: {line}");
+        let (boli, track, pronoun, named) = (f[0], f[1], f[2], f[3]);
+        let act = |referent: &str| Resolution::Act {
+            intent: Intent::Open,
+            referent: referent.into(),
+        };
+        assert_eq!(
+            resolve(pronoun, &["report.txt"]),
+            act("report.txt"),
+            "boli={boli} track={track} ik candidate"
+        );
+        assert_eq!(
+            resolve(&named.replace("FILE", "b.txt"), &["a.txt", "b.txt"]),
+            act("b.txt"),
+            "boli={boli} track={track} named referent"
+        );
+        assert!(
+            matches!(
+                resolve(pronoun, &["a.txt", "b.txt"]),
+                Resolution::Clarify { .. }
+            ),
+            "boli={boli} track={track} bina naam guess nahi"
+        );
+        tracks.push(track);
+    }
+    assert_eq!(tracks.len(), 4, "chaar boli chahidi");
+    assert!(tracks.contains(&"hindko-track"), "hindko alag track");
+    assert!(tracks.contains(&"saraiki-track"), "saraiki alag track");
+}
+
 
 fn name(intent: Intent) -> &'static str {
     match intent {
