@@ -342,6 +342,8 @@ const DEFERRED: &[&str] = &[
     "ਅਗਲੇ", "ਅਗਲਾ", "agle", "agla", "اگلے", "अगले",
     // E151 shaam/savere time-of-day forms (PROPOSED): waqt aaya nahi, abstain.
     "ਸ਼ਾਮ", "ਸਵੇਰੇ", "shaam", "savere", "شام", "سویرے", "शाम", "सवेरे",
+    // E152 raat/dophar time-of-day forms (PROPOSED): waqt aaya nahi, abstain.
+    "ਰਾਤ", "ਦੋਪਹਰ", "raat", "dophar", "رات", "دوپہر", "रात", "दोपहर",
 ];
 
 /// Pronouns that need a unique context referent (v0.10-04:
@@ -1335,6 +1337,19 @@ mod tests {
             "a.txt savere vikha",
             "a.txt شام وکھا",
             "a.txt शाम दिखाना",
+            // E152 raat/dophar time-of-day har script: abstain (corpus 294 -> 306).
+            "a.txt ਰਾਤ ਖੋਲ੍ਹ",
+            "a.txt ਦੋਪਹਰ ਖੋਲ੍ਹ",
+            "a.txt raat khol",
+            "a.txt dophar khol",
+            "a.txt رات کھول",
+            "a.txt دوپہر کھول",
+            "a.txt ਰਾਤ ਮਿਟਾ",
+            "a.txt ਦੋਪਹਰ ਮਿਟਾ",
+            "a.txt raat mitana",
+            "a.txt dophar vikha",
+            "a.txt رات وکھا",
+            "a.txt रात दिखाना",
             "ohne keha ehnu khol de",
             "oh kehnda a.txt mita de",
         ] {
