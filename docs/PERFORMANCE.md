@@ -2173,3 +2173,39 @@ Agla candidate: bache 313k tiny ਲਿਖੋ call —
 piece-wise line emission; buffer flush layi
 ਲਿਖਤ construction hai hi nahi, oh language
 hissa hai, C06 nahi.
+
+### E86. Selfhost prefix-name write-call compaction (2026-12-12, C06)
+Bache write call measure pehlan (instrumented host,
+self-emit ikko input): kul 315,806 call, 814,402 B,
+avg 2.58 B/call; 1 B wale 117,307, 2 B wale
+129,368 (dono 78.1%), 3-4 B 24,583, 5-8 B 32,760,
+9-16 B 9,844, 17+ B 1,944. Sab ton wadda caller
+ਨਾਮਅੰਕਛਾਪੋ 50,050 ik-byte call — har wadda naam
+"%t" + leading digit + pair = 3 call si (%t ref
+34,506, %v 6,045, %L 9,648, label-def 6,097;
+3-char base36 naam dominant).
+E86: ਉਪਸਰਗਨਾਮਛਾਪੋ prefix + leading digit ikko
+table slice call vich ("%t0%t1...%tz" aadi, %t/%v/%L
+stride 3, L stride 2), pair ਨਾਮਜੋੜਾਛਾਪੋ helper naal
+(base36 pair table source vich ikko vaar, pehlan
+do vaar si). Negative/46656+ purana raah barkarar.
+Behavior proof exact: ikko input (purana emitter
+source) te nava IR purane IR naal byte-identical,
+814,402 B dono. Fixture 1400-statement program
+(temp counter 1296 paar) clang -O2 exit 42.
+Measured: write call 315,806 -> 265,583 (-15.9%,
+-50,223); 1-2 B call 246,675 -> 151,066. Time
+60-run interleaved ikko input: median noise wadda
+(dooje worker CPU, purana median 33.23 ms
+contaminated), p25 23.26 -> 22.89 ms, p10 22.87 ->
+22.58 ms, min 22.56 -> 22.30 ms — is ton wadda
+speed dawa nahi. Cost sach: source 282,022 ->
+280,767 B (-1,255, pair table dedup), self-emit IR
+814,402 -> 817,863 B (+0.42%, helper/table code).
+Bootstrap byte-identical sha256
+a1f235f3090f754046cc76db1da01adaa7e4c6a9f672399ba6d52946875f158e,
+817,863 B IR, source 280,767 B, stage2 147,752 B.
+Cargo lib 106 + bin 11 + 4 + 1 + native 22/22 + 4
+pass. Agla candidate: bache 265k call vich ","/"\n"/
+" " literal piece (adjacent literal pair 0 ne,
+literal->temp-print pattern sab ton aam hai).
