@@ -454,3 +454,10 @@ failure check optimizer nu rokda nahi. Volatile naal Nirmal
 C-clang de barabar min. Ik microbench, wadda claim nahi.
 Quantum-sim lagu nahi — allocation deterministic hai, koi
 quantum claim nahi.
+
+### E12. Float workload (2026-12-12, N2)
+50M f64 `x = x*1.0000001 + 0.5`, median 9, exit sab da 107:
+Nirmal **0.5286s**, C 0.5438, Rust 0.5314, Zig **0.4164**.
+Nirmal C/Rust barabar; Zig agge — sambhav FMA contraction.
+Nirmal vich fast-math/contraction jaan-bujh ke nahi (IEEE exact),
+FMA layi pehla semantics faisla, chup-chaap nahi.
