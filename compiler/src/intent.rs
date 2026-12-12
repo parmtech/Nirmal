@@ -248,6 +248,17 @@ const NEGATION: &[&str] = &[
     "بسکر",
     "बसकरो",
     "बसकर",
+    // E144 bandkaro/bandkar stop-do forms (PROPOSED forms):
+    // joined token hi; bare band pehlan negation hai, eh
+    // imperative stop form vi Blocked, act kadey nahi.
+    "ਬੰਦਕਰੋ",
+    "ਬੰਦਕਰ",
+    "bandkaro",
+    "bandkar",
+    "بندکرو",
+    "بندکر",
+    "बंदकरो",
+    "बंदकर",
 ];
 
 /// Joined negation (v0.10-07 hor forms): ਨਾਖੋਲ੍ਹ / ਨਾਕਰੋ /
@@ -967,6 +978,28 @@ mod tests {
             ("a.txt baskar mitana", Intent::Delete),
             ("a.txt ਬਸਕਰ ਵਿਖਾ", Intent::Show),
             ("a.txt baskaro dikhana", Intent::Show),
+        ] {
+            assert_eq!(
+                resolve(text, &["a.txt"]),
+                Resolution::Blocked { intent },
+                "{text}"
+            );
+        }
+        // E144 bandkaro/bandkar stop-do har script:
+        // sahi intent Blocked, act kadey nahi (corpus 198 -> 210).
+        for (text, intent) in [
+            ("a.txt ਬੰਦਕਰੋ ਖੋਲ੍ਹ", Intent::Open),
+            ("a.txt ਬੰਦਕਰ ਖੋਲ੍ਹ", Intent::Open),
+            ("a.txt bandkaro khol", Intent::Open),
+            ("a.txt bandkar khol", Intent::Open),
+            ("a.txt بندکرو کھول", Intent::Open),
+            ("a.txt بندکر کھول", Intent::Open),
+            ("a.txt बंदकरो खोलो", Intent::Open),
+            ("a.txt बंदकर खोलना", Intent::Open),
+            ("a.txt ਬੰਦਕਰੋ ਮਿਟਾ", Intent::Delete),
+            ("a.txt bandkar mitana", Intent::Delete),
+            ("a.txt ਬੰਦਕਰ ਵਿਖਾ", Intent::Show),
+            ("a.txt bandkaro dikhana", Intent::Show),
         ] {
             assert_eq!(
                 resolve(text, &["a.txt"]),
