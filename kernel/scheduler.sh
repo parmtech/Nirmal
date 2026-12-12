@@ -76,6 +76,8 @@ smp_image() {
                    -fno-pie -fno-builtin -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
     cc -std=c11 -Wall -Wextra -Werror -O2 -no-pie kernel/mmio_test.c -o "$out/mmio-$opt-test"
     "$out/mmio-$opt-test" | tee -a "$out/status.log"
+    cc -std=c11 -Wall -Wextra -Werror -O2 -no-pie kernel/spinlock_test.c -lpthread -o "$out/spinlock-$opt-test"
+    "$out/spinlock-$opt-test" | tee -a "$out/status.log"
     "$compiler" emit-obj kernel/job.nirmal --export ਨਤੀਜਾ=job "-$opt" -o "$out/job-$opt.o"
     nm -u "$out/job-$opt.o" > "$out/job-$opt.undefined"
     test ! -s "$out/job-$opt.undefined"
