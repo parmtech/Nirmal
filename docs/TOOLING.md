@@ -1,8 +1,8 @@
 # Nirmal tooling plan — formatter ਤੇ LSP
 
-Status: **plan only, baneya nahi.** Hun compiler de sirf chaar command ne:
+Status: **formatter/LSP plan hai, baneya nahi; VS Code syntax highlighting ban gaya hai** (`editors/vscode/`). Compiler de chaar command ne:
 `check`, `emit-ir`, `emit-obj`, `build` (`compiler/src/main.rs`).
-Formatter (`fmt`) te LSP/editor support hale nahi hai. Sach layi
+Diagnostics span/caret ban chuka hai; formatter (`fmt`) te LSP hale nahi. Sach layi
 [STATUS.md](../STATUS.md) parho.
 
 ਪੰਜਾਬੀ ਵਿੱਚ ਸੌਖਾ ਮਤਲਬ: formatter ਕੋਡ ਨੂੰ ਇੱਕੋ ਤਰੀਕੇ ਨਾਲ ਸਜਾਉਂਦਾ ਹੈ
