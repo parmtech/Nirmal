@@ -1005,6 +1005,9 @@ thread. Predictive prefetch agla experiment. Zig nahi.
 | E32 sparse tile | 0.0021s | E34 thalle beat kitta |
 | E33 disjoint 4-core (C) | 0.1088s | Nirmal partitioned storage |
 | binary size | ~15,880 B | hor ghatt |
+| E35 sparse prefetch tile | 0.0016s | 0.0016 ton thalle |
+| E35 partition 4-thread | 0.0132s (C 0.0127 agge sach) | checked-add proof naal C beat |
+| E36 quota cold start | 0.0006s, 15,880 B | hor ghatt |
 | conformance | 122/4/4 of 130 | partial/deferred ghatt |
 
 ### E34. Apna target beat: sparse tile + avx2 (2026-12-12, N1)
@@ -1099,3 +1102,41 @@ explicit ਕੁਝਨਹੀਂ malloc ton pehlan, within-limit normal alloc.
 quota.nirmal exit 42, binary 15,880 B, cold run min 0.0006 /
 median 0.0007s (21 runs). Cloud roadmap: docs/CLOUD-OS.md.
 Unique design scorecard: docs/UNIQUE-DESIGN.md.
+
+---
+### Perfect combination (2026-12-12, N2)
+Har part da best, parkheya hoya, ikko system vich:
+- Divmod: range-info + overflow intrinsic (5x agge)
+- Array: bounds proof + proven reduction + SIMD (5.4x checked to)
+- Float: explicit FMA + parallel chains (0.0194s)
+- Branch: guarded proof + memoization (10.8x algorithm star)
+- Scheduler: bitmap priority (13x heap to)
+- Allocator: bitmap+hint, ghatt memory
+- Layout: SoA + cache locality (1.4x)
+- Safety: proof-elimination, check othe jithe proof nahi
+- Dialect: canonical intent + clarification, guess banned
+- Hardware: sahi instruction (popcnt 20x), feature opt-in
+Eh combination hi Nirmal hai. Jithe hale pichhe haan (branch,
+call) othe proof vadhana baki hai — perfect da dawa odo
+hovega jado har part jeetega, number naal.
+
+### E26-E27 combined (2026-12-12, N2, PR 118/122 conflict fix)
+- Brain: sparse 0.0413 vs dense 0.4592 approximate, parallel
+  chains 0.0194, locality, memoization.
+- Hardware: popcnt 0.247 vs software 5.0972 (20x), avx512f
+  opt-in feature, is machine te holi taan default nahi.
+
+### Unique design: structured shortcut (2026-12-12, N2)
+Nirmal di vakhri pehchaan: **matlab pehla, raah compiler labhe.**
+- User intent likhda hai (kisey boli vich), compiler canonical
+  intent + proof naal sab ton tez safe raah chunda hai.
+- Shortcut structured hai: har shortcut da proof hai (bounds,
+  range, guarded, reduction, FMA explicit, chains), bina proof
+  shortcut nahi — safety shortcut di keemat nahi bandi.
+- Ghatt resources: compiler 1.1 MB, binary 15.9 KB, check 1.8ms.
+- Reliable: deterministic resolver, ambiguity te clarification,
+  guess banned, 123 test pass.
+- Secure: ownership/borrow proof, destructive confirm, unknown
+  abstain, zero side effect bina confirmation.
+Eh design kise hor language vich ikko jagah nahi milda:
+Punjabi intent + proof-based speed + safety, ikko system.
