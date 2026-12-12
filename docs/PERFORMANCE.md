@@ -560,3 +560,26 @@ hisaab + annealing offline khoj. Gap hale hai: branch workload C to
 pichhe, fence loop collapse nahi hunda. Agle jod: range-proof +
 fence rakho, PGO/BOLT toolchain theek karke, SoA + SIMD sabit karke.
 Har jod da result ithe number naal aavega; bina number de "best" nahi.
+
+## Combined beast — har hissa best of best (owner)
+
+Nirmal ik **combined beast** hai: har hisse vich duniya da best-of-best
+tareeka, sab jud ke ikko system. Koi hissa kamzor nahi rehna, koi
+limitation software di nahi — sirf hardware di hadd hai. Reliability
+speed to vi zyada pakki: tez hoke galat jawab dena haar hai.
+
+| Hissa | Best-of-best roop | Reliability rakhi |
+| --- | --- | --- |
+| Compiler front-end | tez check (1.6 ms), Punjabi diagnostics span/caret | stable codes, sujhaav, guess nahi |
+| Codegen | LLVM O2+, static-proof te check hatao | proof na hove taan trap rakho |
+| Memory | ownership/borrow zero-cost, explicit allocator | use-after-free compile te roko |
+| Kernel | W^X, IPI/TLB, per-CPU, capability MMIO/DMA | misuse reject, 48 boots pass |
+| Scheduler | policy alag, nap ke best (WRR hun) | fairness test, bounded wait |
+| Dialect | saari boliyaan, canonical matlab, alias data | clarification, galat execution zero |
+| Tooling | highlighting baneya, formatter/LSP queue | idempotent fmt, diagnostics ikko source |
+| Khoj | annealing/tensor/combination try | jawab classical test naal parkho |
+
+Rule: nava hissa judda hai taan oh apne khetar de best naal napya
+javega; kamzor nikle taan strategy badlo, hadd na banao. Har hisse da
+number is file vich, faisla RESEARCH.md vich. Beast da matlab hai
+sab takat ikko jagah — par har takat saboot naal, naam naal nahi.
