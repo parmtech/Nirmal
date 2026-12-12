@@ -286,38 +286,41 @@ fn compile(opts: &Options) -> Result<(), String> {
     }
 }
 
-/// Punjabi hint for a compiler error; English detail stays for searchability.
-fn punjabi_hint(error: &str) -> Option<&'static str> {
-    let hint = if error.contains("unknown local") || error.contains("unknown function") {
-        "ਇਹ ਨਾਂ ਪਹਿਲਾਂ ਬਣਾਇਆ ਨਹੀਂ ਗਿਆ — ਸਪੈਲਿੰਗ ਵੇਖੋ, ਜਾਂ ਪਹਿਲਾਂ ਰੱਖ/ਕੰਮ ਨਾਲ ਬਣਾਓ।"
-    } else if error.contains("unknown storage") || error.contains("requires an index") {
-        "ਸਾਂਭੀ ਥਾਂ (storage) ਦਾ ਨਾਂ ਜਾਂ ਉਸਦਾ ਨੰਬਰ (index) ਵੇਖੋ।"
-    } else if error.contains("duplicate") || error.contains("shadow") || error.contains("conflicts") {
-        "ਇਹ ਨਾਂ ਪਹਿਲਾਂ ਹੀ ਵਰਤਿਆ ਜਾ ਚੁੱਕਾ ਹੈ — ਕੋਈ ਹੋਰ ਨਾਂ ਰੱਖੋ।"
-    } else if error.contains("argument count") {
-        "ਕੰਮ ਨੂੰ ਦਿੱਤੀਆਂ ਚੀਜ਼ਾਂ ਦੀ ਗਿਣਤੀ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ — ਕੰਮ ਦੀ ਪਰਿਭਾਸ਼ਾ ਵੇਖੋ।"
-    } else if error.contains("type") {
-        "ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ — ਪੂਰਨ੩੨, ਲਿਖਤ ਜਾਂ ਸੱਚ/ਝੂਠ ਵਾਲੀ ਕਿਸਮ ਵੇਖੋ।"
-    } else if error.contains("immutable") {
-        "ਰੱਖ ਨਾਲ ਬਣੀ ਚੀਜ਼ ਬਦਲੀ ਨਹੀਂ ਜਾ ਸਕਦੀ — ਨਵਾਂ ਨਾਂ ਰੱਖੋ।"
-    } else if error.contains("missing return") {
-        "ਕੰਮ ਦੇ ਅੰਤ ਵਿੱਚ ਵਾਪਸ ਨਾਲ ਜਵਾਬ ਦੇਣਾ ਰਹਿ ਗਿਆ ਹੈ।"
+/// Stable diagnostic code + Punjabi hint (docs/DIAGNOSTICS.md).
+/// English detail stays for searchability; codes never change meaning.
+fn punjabi_diagnostic(error: &str) -> Option<(&'static str, &'static str)> {
+    let found = if error.contains("unsupported character") || error.contains("mixed identifier") {
+        ("E001", "ਇਹ ਅੱਖਰ ਇੱਥੇ ਨਹੀਂ ਚੱਲਦਾ — ਨਾਂ ਵਿੱਚ ਇੱਕੋ ਲਿਪੀ ਦੇ ਅੱਖਰ ਰੱਖੋ।")
     } else if error.contains("mixed") {
-        "ਇੱਕੋ ਅੰਕ ਵਿੱਚ ਗੁਰਮੁਖੀ ਤੇ ਅੰਗਰੇਜ਼ੀ ਅੰਕ ਨਾ ਮਿਲਾਓ — ਇੱਕੋ ਤਰ੍ਹਾਂ ਦੇ ਅੰਕ ਵਰਤੋ।"
+        ("E002", "ਇੱਕੋ ਅੰਕ ਵਿੱਚ ਗੁਰਮੁਖੀ ਤੇ ਅੰਗਰੇਜ਼ੀ ਅੰਕ ਨਾ ਮਿਲਾਓ — ਇੱਕੋ ਤਰ੍ਹਾਂ ਦੇ ਅੰਕ ਵਰਤੋ।")
     } else if error.contains("unterminated") {
-        "ਕੁਝ ਬੰਦ ਕਰਨਾ ਰਹਿ ਗਿਆ ਹੈ — ਬਰੈਕਟ, ਲਿਖਤ ਜਾਂ ਟਿੱਪਣੀ ਦਾ ਅੰਤ ਵੇਖੋ।"
+        ("E003", "ਕੁਝ ਬੰਦ ਕਰਨਾ ਰਹਿ ਗਿਆ ਹੈ — ਬਰੈਕਟ, ਲਿਖਤ ਜਾਂ ਟਿੱਪਣੀ ਦਾ ਅੰਤ ਵੇਖੋ।")
     } else if error.contains("out of range") || error.contains("too large") {
-        "ਅੰਕ ਹੱਦ ਤੋਂ ਵੱਡਾ ਹੈ — ਛੋਟਾ ਅੰਕ ਵਰਤੋ।"
-    } else if error.contains("expected") {
-        "ਇੱਥੇ ਕੁਝ ਹੋਰ ਆਉਣਾ ਚਾਹੀਦਾ ਸੀ — ਇਸ ਥਾਂ ਤੋਂ ਪਹਿਲਾਂ ਵਾਲੀ ਲਾਈਨ ਵੇਖੋ।"
-    } else if error.contains("unsupported character") || error.contains("mixed identifier") {
-        "ਇਹ ਅੱਖਰ ਇੱਥੇ ਨਹੀਂ ਚੱਲਦਾ — ਨਾਂ ਵਿੱਚ ਇੱਕੋ ਲਿਪੀ ਦੇ ਅੱਖਰ ਰੱਖੋ।"
+        ("E004", "ਅੰਕ ਹੱਦ ਤੋਂ ਵੱਡਾ ਹੈ — ਛੋਟਾ ਅੰਕ ਵਰਤੋ।")
+    } else if error.contains("entry must have signature") || error.contains("unknown entry") {
+        ("E105", "ਸ਼ੁਰੂਆਤੀ ਕੰਮ ਦੀ ਸ਼ਕਲ ਵੇਖੋ — ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।")
+    } else if error.contains("immutable") {
+        ("E103", "ਰੱਖ ਨਾਲ ਬਣੀ ਚੀਜ਼ ਬਦਲੀ ਨਹੀਂ ਜਾ ਸਕਦੀ — ਨਵਾਂ ਨਾਂ ਰੱਖੋ।")
+    } else if error.contains("missing return") {
+        ("E102", "ਕੰਮ ਦੇ ਅੰਤ ਵਿੱਚ ਵਾਪਸ ਨਾਲ ਜਵਾਬ ਦੇਣਾ ਰਹਿ ਗਿਆ ਹੈ।")
     } else if error.contains("loop") {
-        "ਰੋਕ/ਜਾਰੀ ਸਿਰਫ਼ ਚੱਕਰ (loop) ਦੇ ਅੰਦਰ ਹੀ ਚੱਲਦੇ ਹਨ।"
+        ("E104", "ਰੋਕ/ਜਾਰੀ ਸਿਰਫ਼ ਚੱਕਰ (loop) ਦੇ ਅੰਦਰ ਹੀ ਚੱਲਦੇ ਹਨ।")
+    } else if error.contains("unknown local") || error.contains("unknown function") {
+        ("E106", "ਇਹ ਨਾਂ ਪਹਿਲਾਂ ਬਣਾਇਆ ਨਹੀਂ ਗਿਆ — ਸਪੈਲਿੰਗ ਵੇਖੋ, ਜਾਂ ਪਹਿਲਾਂ ਰੱਖ/ਕੰਮ ਨਾਲ ਬਣਾਓ।")
+    } else if error.contains("unknown storage") || error.contains("requires an index") {
+        ("E110", "ਸਾਂਭੀ ਥਾਂ (storage) ਦਾ ਨਾਂ ਜਾਂ ਉਸਦਾ ਨੰਬਰ (index) ਵੇਖੋ।")
+    } else if error.contains("duplicate") || error.contains("shadow") || error.contains("conflicts") {
+        ("E107", "ਇਹ ਨਾਂ ਪਹਿਲਾਂ ਹੀ ਵਰਤਿਆ ਜਾ ਚੁੱਕਾ ਹੈ — ਕੋਈ ਹੋਰ ਨਾਂ ਰੱਖੋ।")
+    } else if error.contains("argument count") {
+        ("E108", "ਕੰਮ ਨੂੰ ਦਿੱਤੀਆਂ ਚੀਜ਼ਾਂ ਦੀ ਗਿਣਤੀ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ — ਕੰਮ ਦੀ ਪਰਿਭਾਸ਼ਾ ਵੇਖੋ।")
+    } else if error.contains("type") {
+        ("E101", "ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ — ਪੂਰਨ੩੨, ਲਿਖਤ ਜਾਂ ਸੱਚ/ਝੂਠ ਵਾਲੀ ਕਿਸਮ ਵੇਖੋ।")
+    } else if error.contains("expected") {
+        ("E109", "ਇੱਥੇ ਕੁਝ ਹੋਰ ਆਉਣਾ ਚਾਹੀਦਾ ਸੀ — ਇਸ ਥਾਂ ਤੋਂ ਪਹਿਲਾਂ ਵਾਲੀ ਲਾਈਨ ਵੇਖੋ।")
     } else {
         return None;
     };
-    Some(hint)
+    Some(found)
 }
 
 fn main() -> ExitCode {
@@ -326,9 +329,12 @@ fn main() -> ExitCode {
         Ok(Some(opts)) => match compile(&opts) {
             Ok(()) => return ExitCode::SUCCESS,
             Err(e) => {
-                eprintln!("{}: ਗ਼ਲਤੀ: {e}", opts.input.display());
-                if let Some(hint) = punjabi_hint(&e) {
-                    eprintln!("ਸੁਝਾਅ: {hint}");
+                match punjabi_diagnostic(&e) {
+                    Some((code, hint)) => {
+                        eprintln!("{}: ਗ਼ਲਤੀ[{code}]: {e}", opts.input.display());
+                        eprintln!("ਸੁਝਾਅ: {hint}");
+                    }
+                    None => eprintln!("{}: ਗ਼ਲਤੀ: {e}", opts.input.display()),
                 }
             }
         },
@@ -361,10 +367,14 @@ mod tests {
             "integer literal 9 out of range for ਪੂਰਨ੩੨",
             "expected identifier",
         ] {
-            let hint = punjabi_hint(error).expect(error);
+            let (code, hint) = punjabi_diagnostic(error).expect(error);
+            assert!(code.starts_with('E') && code.len() == 4, "{code}");
             assert!(hint.chars().any(|c| ('\u{0a00}'..='\u{0a7f}').contains(&c)));
         }
-        assert_eq!(punjabi_hint("clang failed"), None);
+        assert_eq!(punjabi_diagnostic("clang failed"), None);
+        assert_eq!(punjabi_diagnostic("mixed identifier scripts").unwrap().0, "E001");
+        assert_eq!(punjabi_diagnostic("mixed numeral scripts").unwrap().0, "E002");
+        assert_eq!(punjabi_diagnostic("cannot assign to immutable").unwrap().0, "E103");
     }
 
     #[test]

@@ -1,7 +1,7 @@
 # Nirmal diagnostics — ਗ਼ਲਤੀ ਸੁਨੇਹੇ ਦਾ ਨਿਯਮ
 
-Status: **spec/plan, implemented nahi.** Hun error sirf
-`file: ਗ਼ਲਤੀ: <message>` hai; kuch message vich byte position hai,
+Status: **codes + sujhaav implemented (N2), span/caret bacha hai.** Hun error
+`file: ਗ਼ਲਤੀ[code]: <message>` + `ਸੁਝਾਅ:` line hai; kuch message vich byte position hai,
 kuch vich Punjabi hint hai, zyada English ne (`compiler/src/lib.rs`,
 `parser.rs`, `check.rs`). Eh file oh target dasdi hai jo formatter te
 LSP to pehla chahida hai ([TOOLING.md](TOOLING.md)).
@@ -43,6 +43,11 @@ sum42.nirmal:3:14: ਗ਼ਲਤੀ[E103]: 'ਨਤੀਜਾ' ਬਦਲਿਆ ਨ�
 | E103 | rakh badlan di koshish | `cannot assign to immutable` (Punjabi hint hai) |
 | E104 | roko/chhaddo loop to bahar | `outside loop` (Punjabi hint hai) |
 | E105 | entry signature galat | `entry must have signature ਕੰਮ … -> ਪੂਰਨ੩੨` |
+| E106 | anjaan naa | `unknown local/function` |
+| E107 | naa dobara / shadow | `duplicate`, `shadowed`, `conflicts` |
+| E108 | argument ginti galat | `argument count` |
+| E109 | kujh hor auna chahida si | `expected …` |
+| E110 | storage naa/index galat | `unknown storage`, `requires an index` |
 
 Nava error = nava code + Punjabi wajah + sujhaav + fixture test.
 Code ik vaar ban gaya taan matlab nahi badalda; docs/LSP usi code
