@@ -24,7 +24,14 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
   hai jado tak ਨਤੀਜਾ (v0.5) value vich failure na deve.
 - **Kernel experiment (QEMU):** frame allocator, timer, round-robin scheduler,
   2 logical CPU run queues, ring-3 user processes, Punjabi shell, files, calculator.
-  CI vich 48 QEMU boot tests.
+  W^X bootstrap map (code/rodata RX, data/stack RW+NX), runtime IPI + TLB
+  shootdown (32/32 acked), per-CPU GS data, shell vich dialect forms +
+  negation guard + clarification ("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?"). 48 QEMU boot tests pass.
+- **Diagnostics:** stable codes ਗ਼ਲਤੀ[E001–E110] + Punjabi ਸੁਝਾਅ hints
+  (span/caret agla kadam hai, `docs/DIAGNOSTICS.md`).
+- **Benchmark pehla number** (`benchmarks/README.md`): 10M loop+fib28 run
+  Nirmal 0.0122s / C 0.0111 / Rust 0.0112 / Zig 0.0165, binary 15,920 B
+  sab to chhota, overflow trap on. Ik workload hai — wadda claim nahi.
 - Kernel da zyada hissa hale C/assembly hai; Nirmal islands ne (frames, queues, scheduler logic).
 
 ## Adhoora / partial
@@ -41,14 +48,14 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
 - C-layout fixture (v0.3-19 deferred; struct/ABI layout hale design hai).
 - Hardware layer (v0.6 deferred: MMIO safety, volatile, atomics, DMA ownership, interrupt ABI).
 - Natural Punjabi interface (v0.9/v0.10) — design only, compiler to alag rakho. Owner requirement 2026-12-12: duniya bhar di Punjabi de saare roop/boliyaan, ikko gall de saare tareeke ikko canonical matlab den; sure na hove taan clarification ("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?"), guess banned; system logical/galti-mukt (deterministic, validated intent to bina execution nahi).
-- Full virtual memory (W^X, ASLR, COW), asal SMP (IPI, TLB shootdown), driver model, GUI/mobile/server.
+- Full virtual memory (ASLR, COW, page-fault demand paging), driver model, GUI/mobile/server. W^X bootstrap + IPI/TLB shootdown ban chuke ne (upar dekho).
 
 ## Agla queue (blueprint order vich)
 
 1. v0.4 ownership/borrow checker (lexical lifetimes, chhota subset); v0.3-19 C-layout struct/ABI naal.
 2. Struct → enum/match → Result/Option generics → modules.
-3. Kernel hardening: W^X, page fault, per-CPU + IPI, typed MMIO ik driver vich.
-4. Bharosa: formatter, LSP basic, fuzzing CI, benchmark C/Rust/Zig naal — bina number de koi speed claim nahi.
+3. Kernel hardening: page fault, typed MMIO ik driver vich (W^X/IPI/per-CPU ho chuke).
+4. Bharosa: diagnostics span/caret, formatter, LSP basic, fuzzing CI, wadda benchmark suite — bina number de koi speed claim nahi.
 
 ## Rules jo nahi todne
 
