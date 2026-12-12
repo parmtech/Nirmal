@@ -788,6 +788,65 @@ mod linux {
         .unwrap();
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(1), "non-exhaustive match");
+        // Mixed-payload parity C09: ਚੋਣ variants carry different
+        // scalar widths/kinds (i8/i64/f32/bool/u8/raw-pointer/unit)
+        // in one widest-iN slot, encode sext/zext/bitcast/ptrtoint,
+        // decode trunc/bitcast/inttoptr; generic ਨਤੀਜਾ<T,E> with
+        // T != E and a mixed-field ਬਣਤਰ too. Stage0 exits 42 too.
+        fs::write(
+            &input,
+            "ਬਣਤਰ ਮਿਸ਼ਰਤਬਣਤਰ { a: ਪੂਰਨ੮, b: ਪੂਰਨ੬੪, c: ਤਰਕ }\n\
+             ਚੋਣ ਮਿਸ਼ਰਤ { ਛੋਟਾ(ਪੂਰਨ੮), ਵੱਡਾ(ਪੂਰਨ੬੪), ਦਸ਼ਮਲਵ(ਦਸ਼ਮਲਵ੩੨), ਹਾਂ(ਤਰਕ), ਕੁਦਰਤੀ(ਕੁਦਰਤੀ੮), ਪਤਾ(*ਪੂਰਨ੩੨), ਖਾਲੀਰੂਪ }\n\
+             ਕੰਮ ਜਾਂਚ(x: ਮਿਸ਼ਰਤ) -> ਪੂਰਨ੩੨ { ਮਿਲਾਨ x { \
+             ਛੋਟਾ(v) => { ਜੇ v == 0 - 2 { ਵਾਪਸ 1; } ਵਾਪਸ 0; } \
+             ਵੱਡਾ(v) => { ਜੇ v == 40 { ਵਾਪਸ 2; } ਵਾਪਸ 0; } \
+             ਦਸ਼ਮਲਵ(v) => { ਜੇ v > 1.0 { ਵਾਪਸ 3; } ਵਾਪਸ 0; } \
+             ਹਾਂ(v) => { ਜੇ v { ਵਾਪਸ 4; } ਵਾਪਸ 0; } \
+             ਕੁਦਰਤੀ(v) => { ਜੇ v == 200 { ਵਾਪਸ 5; } ਵਾਪਸ 0; } \
+             ਪਤਾ(v) => { ਵਾਪਸ 6; } ਖਾਲੀਰੂਪ => { ਵਾਪਸ 7; } } }\n\
+             ਕੰਮ ਵੰਡ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਨਤੀਜਾ<ਪੂਰਨ੬੪, ਪੂਰਨ੮> { \
+             ਜੇ b == 0 { ਵਾਪਸ ਨਤੀਜਾ::ਅਸਫਲ(0 - 3); } ਵਾਪਸ ਨਤੀਜਾ::ਸਫਲ(42); }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਕੁੱਲ = 0; \
+             ਕੁੱਲ = ਕੁੱਲ + ਜਾਂਚ(ਮਿਸ਼ਰਤ::ਛੋਟਾ(0 - 2)); \
+             ਕੁੱਲ = ਕੁੱਲ + ਜਾਂਚ(ਮਿਸ਼ਰਤ::ਵੱਡਾ(40)); \
+             ਕੁੱਲ = ਕੁੱਲ + ਜਾਂਚ(ਮਿਸ਼ਰਤ::ਦਸ਼ਮਲਵ(1.5)); \
+             ਕੁੱਲ = ਕੁੱਲ + ਜਾਂਚ(ਮਿਸ਼ਰਤ::ਹਾਂ(ਸੱਚ)); \
+             ਕੁੱਲ = ਕੁੱਲ + ਜਾਂਚ(ਮਿਸ਼ਰਤ::ਕੁਦਰਤੀ(200)); \
+             ਕੁੱਲ = ਕੁੱਲ + ਜਾਂਚ(ਮਿਸ਼ਰਤ::ਪਤਾ(ਖਾਲੀਪਤਾ)); \
+             ਕੁੱਲ = ਕੁੱਲ + ਜਾਂਚ(ਮਿਸ਼ਰਤ::ਖਾਲੀਰੂਪ); \
+             ਜੇ ਕੁੱਲ != 28 { ਵਾਪਸ ਕੁੱਲ; } \
+             ਮਿਲਾਨ ਵੰਡ(1, 0) { ਸਫਲ(v) => { ਵਾਪਸ 1; } \
+             ਅਸਫਲ(e) => { ਜੇ e != 0 - 3 { ਵਾਪਸ 2; } } } \
+             ਮਿਲਾਨ ਵੰਡ(84, 2) { ਸਫਲ(v) => { ਜੇ v != 42 { ਵਾਪਸ 3; } } \
+             ਅਸਫਲ(e) => { ਵਾਪਸ 4; } } \
+             ਬਦਲ s = ਮਿਸ਼ਰਤਬਣਤਰ { c: ਸੱਚ, b: 40, a: 2 }; \
+             s.a = s.a + 0; ਜੇ s.c == ਝੂਠ { ਵਾਪਸ 5; } ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "mixed-payload emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "mixed-payload run");
+        // Non-scalar payloads stay rejected, same as stage0.
+        for bad in [
+            "ਚੋਣ ਬੁਰਾ { s(ਲਿਖਤ) } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਚੋਣ ਬੁਰਾ { s(ਬਿੰਦੂ) } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+            "ਚੋਣ ਬੁਰਾ { s(&ਪੂਰਨ੩੨) } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{bad}");
+        }
         // Borrow parity E50: &T / &ਬਦਲ T params, deref read/write,
         // shared copyable, exclusive move-only + conflict reject
         // in the self-hosted emitter; stage0 exits 42 too.

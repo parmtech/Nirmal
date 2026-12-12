@@ -90,3 +90,4 @@ har stage proof naal; complete da daava sirf bootstrap proof te.
 - Interrupt ABI parity E61: ਰੁਕਾਵਟ x86_intrcc emitter vich, bootstrap byte-identical sha256 f5aacfc9.
 - DMA parity E62: ਡੀਐਮਏ token emitter vich, bootstrap byte-identical sha256 a745bdf1.
 - Separate compilation E63: ਬਾਹਰੀ/ਜਨਤਕ symbol emitter vich, bootstrap byte-identical sha256 9b69ad64.
+- Mixed-payload parity C09: ਚੋਣ widest-iN slot + ਨਤੀਜਾ<T,E> T != E emitter vich, bootstrap byte-identical sha256 e8a000bd.
