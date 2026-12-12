@@ -36,6 +36,16 @@ _start:
     xorl %ecx, %ecx
 1:  movl %ecx, %eax
     shll $12, %eax
+    # Stack guard pages stay unmapped: overflow faults instead of
+    # silently corrupting whatever sits below the stack.
+    cmpl $stack_guard, %eax
+    je 5f
+    movl $ap_stack_guard, %edx
+    testl %edx, %edx
+    jz 6f
+    cmpl %edx, %eax
+    je 5f
+6:
     cmpl $wx_data_start, %eax
     jae 2f
     cmpl $0x100000, %eax
@@ -46,6 +56,9 @@ _start:
     jmp 4f
 3:  orl $1, %eax               # present, read-only, executable
     movl %eax, kernel_pt(, %ecx, 8)
+    movl $0, kernel_pt + 4(, %ecx, 8)
+    jmp 4f
+5:  movl $0, kernel_pt(, %ecx, 8)
     movl $0, kernel_pt + 4(, %ecx, 8)
 4:  incl %ecx
     cmpl $512, %ecx
@@ -187,7 +200,9 @@ kernel_pt: .skip 4096
 idt: .skip 6 * 16
 idt_ud: .skip 16
 .endif
-.balign 16
+.balign 4096
+stack_guard: .skip 4096
 .skip 32768
 stack_top:
+.weak ap_stack_guard
 .section .note.GNU-stack,"",@progbits

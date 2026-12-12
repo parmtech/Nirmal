@@ -308,3 +308,41 @@ dobara build karke binary 15,920 B (E7 barabar), min/median
 **Faisla:** borrow checking da runtime cost zero hai (compile time
 te hai); E7 wala checked-arithmetic farak hale khulla experiment hai,
 koi navi speed claim nahi. Quantum-simulation lagu nahi hoyi.
+
+### E10. Trap branch_weights metadata (2026-12-12, N2) — REJECTED
+Hypothesis: trap branch nu cold (!prof branch_weights 1:1000000)
+dassan naal LLVM layout/if-conversion sudhrega te branch gap ghatega.
+Number: branch 0.0157 → 0.0159s (noise), workload/divmod ohi.
+**Chhaddeya.** Agla asal try compiler range proof hai: je operand
+di hadd pakki hove (literal, loop counter, pehla check) taan oh
+check emit hi na karo — proof bina check hataya taan trap semantics
+tuttange, oh manzoor nahi.
+
+## E9. Checked arithmetic cost — fair compare (2026-12-12, N1 v0.6)
+
+**Hypothesis:** E7/E8 gap (Nirmal 0.018 vs C/Rust 0.011) trap
+placement da hai; branchless/widen strategy naal ghatega.
+**Tareeka:** fib(32) recursive, -O2, 15 runs, exit 42 verify,
+x86_64 shared VM. Checked semantics saareyaan te ikko jehe:
+Nirmal overflow trap, C `__builtin_add_overflow`+trap, C widen
+i64+range-check+trap, Rust `checked_add().unwrap()` panic=abort.
+Unchecked C/Rust sirf ceiling layi.
+
+| Program | min (s) | median (s) | binary (bytes) |
+|---|---|---|---|
+| Nirmal checked | 0.0178 | 0.0181 | 15,920 |
+| C clang checked (intrinsic) | 0.0178 | 0.0182 | 15,968 |
+| C clang checked (widen) | 0.0177 | 0.0183 | — |
+| Rust checked | 0.0181 | 0.0184 | 3,659,768 |
+| C clang unchecked (ceiling) | 0.0105 | 0.0107 | 15,960 |
+| Rust unchecked (ceiling) | 0.0117 | 0.0121 | 3,659,744 |
+| Zig | — not measured (toolchain unavailable) | | |
+
+**Faisla (sach):** gap trap placement da nahi, checked semantics
+di keemat hai — tinn checked strategies (intrinsic/widen/Rust)
+barabar ne, Nirmal ohna vich sab to tez median te hai par farak
+noise andar hai, jeet claim nahi. Unchecked ceiling ~40% tez hai;
+oh speed surakhya chhad ke hi mildi hai, manzoor nahi. Asal agla
+try range proof hai (N2 E10 conclusion ohi): je operand di hadd
+pakki hove taan check emit hi na karo. Quantum-simulation lagu
+nahi hoyi — overflow check deterministic classical masla hai.

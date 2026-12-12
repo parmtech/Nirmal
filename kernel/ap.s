@@ -101,7 +101,9 @@ ipi_entry:
     iretq
 
 .section .bss
-.balign 16
+.balign 4096
+.global ap_stack_guard
+ap_stack_guard: .skip 4096
 ap_stack: .skip 32768
 ap_stack_top:
 .section .note.GNU-stack,"",@progbits

@@ -1,0 +1,13 @@
+// v0.6 hardware subset: volatile MMIO, atomics with named orders,
+// fence — all inside ਅਸੁਰੱਖਿਅਤ only. Exit 42 proves native behaviour.
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ x = 40;
+    ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਅਸਥਿਰਲਿਖੋ(p, ਅਸਥਿਰਪੜ੍ਹੋ(p) + 1);
+        ਪਰਮਾਣੂਲਿਖੋ(p, ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਗ੍ਰਹਿਣ) + 1, ਛੱਡ);
+        ਅੜਿੱਕਾ();
+        ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਕ੍ਰਮਬੱਧ) != 42 { ਵਾਪਸ 1; }
+    }
+    ਵਾਪਸ x;
+}
