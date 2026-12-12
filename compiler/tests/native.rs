@@ -564,6 +564,54 @@ mod linux {
         // @str align ABI-default barabar si, hun emit nahi
         // hunda; atomic align barkarar (E72 assert thalle).
         assert!(!ir.contains(", align"), "{ir}");
+        // E82 GEP compaction: storage index-check pehlan hi
+        // trap karda hai, inbounds [N x T] + i32 0 redundant
+        // si; hun getelementptr T, ptr @g, i32 idx. icmp/br
+        // pehlan hi direct si (1345/2010 sirf br), redundant
+        // load sirf 12 (332 B) — oh slice nahi banya.
+        assert!(!ir.contains("inbounds"), "{ir}");
+        assert!(ir.contains("getelementptr i32,ptr @g0,i32 "), "{ir}");
+        // E83 named types: %x text, %o i32 overflow pair.
+        // Checked sites 576 self-emit vich, saare i32, dono
+        // extractvalue hamesha; literal { i32, i1 } / { ptr,
+        // i32 } hun nahi chhapda. Defs 35 B bina shart ne.
+        assert!(ir.starts_with("%x=type{ptr,i32}\n%o=type{i32,i1}\n"), "{ir}");
+        assert!(!ir.contains("{ i32, i1 }"), "{ir}");
+        assert!(!ir.contains("{ ptr, i32 }"), "{ir}");
+        // E84 space/helper-naam compaction: call naam
+        // measure — user @fN pehlan hi, intrinsic/runtime
+        // alias declaration te invalid (clang reject), sirf
+        // @text_* helper @h0-@h4 bane. Asal waste spaces
+        // si: " = " -> "=", ", " -> "," har IR line vich.
+        assert!(!ir.contains(" = load"), "{ir}");
+        assert!(ir.contains("=load i32,ptr"), "{ir}");
+        assert!(!ir.contains(", label"), "{ir}");
+        assert!(!ir.contains("@text_"), "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        // E81 string-global compaction: printable ASCII
+        // literal form vich, quote/backslash/non-ASCII hex
+        // hi; naam @strN ton @sN. 13 + 29 = 42, escape 7,
+        // ਪੰਜਾਬੀ 6, duplicate dedup, empty alag.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ a = ਅੱਖਰਗਿਣਤੀ(\"hello, world!\"); \
+             ਬਦਲ b = ਅੱਖਰਗਿਣਤੀ(\"private unnamed_addr constant\"); \
+             ਬਦਲ c = ਅੱਖਰਗਿਣਤੀ(\"a\\\"b\\\\c\\nd\"); \
+             ਬਦਲ d = ਅੱਖਰਗਿਣਤੀ(\"ਪੰਜਾਬੀ\"); \
+             ਬਦਲ e = ਅੱਖਰਗਿਣਤੀ(\"hello, world!\"); \
+             ਬਦਲ f = ਅੱਖਰਗਿਣਤੀ(\"\"); \
+             ਜੇ a + b == 42 && c == 7 && d == 6 && e == 13 && f == 0 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("@s0=private unnamed_addr constant [13 x i8] c\"hello, world!\""), "{ir}");
+        assert!(ir.contains("c\"a\\22b\\5Cc\\0Ad\""), "{ir}");
+        assert!(!ir.contains("@str"), "{ir}");
+        assert_eq!(ir.matches("=private unnamed_addr constant").count(), 5, "{ir}");
         fs::write(&ll, &ir).unwrap();
         success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
         assert_eq!(run(&built).code(), Some(42));
@@ -592,6 +640,28 @@ mod linux {
                 && w[4].is_ascii_digit()),
             "{ir}"
         );
+        fs::write(&ll, &ir).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        // E85 digit-table number printing: decimal table
+        // slice (1-2 call/number, pehlan har digit ik
+        // call), base36 pair table. Waddi constants saare
+        // raah: 5-digit recursion, 4/3/2-digit table,
+        // negative. IR byte-barabar purane emitter naal
+        // verify kita si (self-source input).
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ a = 12345; ਬਦਲ b = 6789; \
+             ਬਦਲ c = 345; ਬਦਲ d = 67; ਬਦਲ e = 0 - 890; \
+             ਜੇ a + b + c + d + e == 18656 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        for n in ["12345", "6789", "345", "67", "-890"] {
+            assert!(ir.contains(n), "{n} {ir}");
+        }
         fs::write(&ll, &ir).unwrap();
         success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
         assert_eq!(run(&built).code(), Some(42));
@@ -1009,7 +1079,7 @@ mod linux {
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42), "proof emit");
         let ir = String::from_utf8(emitted.stdout).unwrap();
-        assert!(!ir.contains("= call { i32, i1 }"), "{ir}");
+        assert!(!ir.contains("=call %o"), "{ir}");
         assert!(!ir.contains("icmp uge i32"), "{ir}");
         assert!(!ir.contains("call void @llvm.trap()"), "{ir}");
         fs::write(&ll, &ir).unwrap();
@@ -1094,8 +1164,8 @@ mod linux {
             assert_eq!(emitted.status.code(), Some(42), "loop proof emit: {proven}");
             let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
             assert!(ir.contains("nsw"), "{ir}");
-            assert!(!ir.contains("= call { i32, i1 }"), "{ir}");
-            assert!(!ir.contains("= call { i64, i1 }"), "{ir}");
+            assert!(!ir.contains("=call %o"), "{ir}");
+            assert!(!ir.contains("=call {i64,i1}"), "{ir}");
             fs::write(&ll, &emitted.stdout).unwrap();
             success(
                 Command::new("clang")
@@ -1125,7 +1195,7 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(42), "loop trap emit: {trap}");
             let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
-            assert!(ir.contains("= call { i32, i1 }"), "{ir}");
+            assert!(ir.contains("=call %o"), "{ir}");
             fs::write(&ll, &emitted.stdout).unwrap();
             success(
                 Command::new("clang")
@@ -1989,7 +2059,7 @@ mod linux {
         // File-write + char-count parity E70 (C06):
         // ਫਾਈਲਲਿਖੋ/ਫਾਈਲਲਿਖ(path, text) -> bytes or -1 via
         // @nirmal_write_file, ਅੱਖਰਗਿਣਤੀ codepoint count via
-        // internal @text_chars; exit 42, wrong arity/type
+        // internal @h0 (text_chars); exit 42, wrong arity/type
         // rejected (exit 1).
         fs::write(
             &input,
@@ -2007,7 +2077,7 @@ mod linux {
         assert_eq!(emitted.status.code(), Some(42), "filewrite emit");
         let ir = String::from_utf8(emitted.stdout).unwrap();
         assert_eq!(ir.matches("call i32 @nirmal_write_file").count(), 3, "{ir}");
-        assert_eq!(ir.matches("call i32 @text_chars").count(), 2, "{ir}");
+        assert_eq!(ir.matches("call i32 @h0").count(), 2, "{ir}");
         fs::write(&ll, &ir).unwrap();
         success(
             Command::new("clang")
