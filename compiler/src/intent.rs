@@ -366,6 +366,8 @@ const DEFERRED: &[&str] = &[
     "ਨਵੰਬਰ", "ਦਸੰਬਰ", "navambar", "dasambar", "نومبر", "دسمبر", "नवंबर", "दिसंबर",
     // E163 sardi/garmi season forms (PROPOSED): mausam aaya nahi, abstain.
     "ਸਰਦੀ", "ਗਰਮੀ", "sardi", "garmi", "سردی", "گرمی", "सर्दी", "गरमी",
+    // E164 barsaat/patjhar season forms (PROPOSED): mausam aaya nahi, abstain.
+    "ਬਰਸਾਤ", "ਪਤਝੜ", "barsaat", "patjhar", "برسات", "پتجھڑ", "बरसात", "पतझड़",
 ];
 
 /// Pronouns that need a unique context referent (v0.10-04:
@@ -1515,6 +1517,19 @@ mod tests {
             "a.txt garmi vikha",
             "a.txt سردی وکھا",
             "a.txt गरमी दिखाना",
+            // E164 barsaat/patjhar season har script: abstain (corpus 438 -> 450).
+            "a.txt ਬਰਸਾਤ ਖੋਲ੍ਹ",
+            "a.txt ਪਤਝੜ ਖੋਲ੍ਹ",
+            "a.txt barsaat khol",
+            "a.txt patjhar khol",
+            "a.txt برسات کھول",
+            "a.txt پتجھڑ کھول",
+            "a.txt ਬਰਸਾਤ ਮਿਟਾ",
+            "a.txt ਪਤਝੜ ਮਿਟਾ",
+            "a.txt barsaat mitana",
+            "a.txt patjhar vikha",
+            "a.txt برسات وکھا",
+            "a.txt पतझड़ दिखाना",
             "ohne keha ehnu khol de",
             "oh kehnda a.txt mita de",
         ] {
