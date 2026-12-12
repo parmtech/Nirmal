@@ -96,6 +96,9 @@ pub fn check_module(functions: &[Function], storage: &[Storage]) -> Result<(), S
             arrays: &arrays,
             locals: HashMap::new(),
             result: f.result,
+            depth: 0,
+            borrows: Vec::new(),
+            unsafe_depth: 0,
         };
         body.check_function(f)
             .map_err(|msg| format!("in function '{}': {msg}", f.name))?;
@@ -119,6 +122,14 @@ pub fn entry_index(functions: &[Function], name: &str) -> Result<usize, String> 
 struct Binding {
     ty: Ty,
     mutable: bool,
+    /// Exclusive references are move-only: after a move the binding
+    /// cannot be read until reinitialized (v0.4-01/02/04).
+    moved: bool,
+    /// Lexical block depth of the declaration.
+    depth: usize,
+    /// For a reference binding, the local owner it borrows from.
+    /// None for reference parameters (caller-owned storage).
+    origin: Option<String>,
 }
 
 struct Body<'a> {
@@ -126,9 +137,18 @@ struct Body<'a> {
     arrays: &'a HashSet<&'a str>,
     locals: HashMap<&'a str, Binding>,
     result: Ty,
+    depth: usize,
+    /// Active lexical borrows: (owner, reference binding, exclusive).
+    /// A borrow lives while its reference binding is in scope; checking
+    /// is fully static, with no runtime bookkeeping.
+    borrows: Vec<(String, String, bool)>,
+    /// Nesting depth of ਅਸੁਰੱਖਿਅਤ { } blocks. Raw pointer
+    /// dereference/arithmetic and raw-to-reference conversion
+    /// require depth > 0 (v0.4-12/13/20).
+    unsafe_depth: usize,
 }
 
-fn spelling(ty: Ty) -> &'static str {
+fn spelling(ty: Ty) -> String {
     ty.spelling()
 }
 
@@ -193,7 +213,20 @@ impl<'a> Body<'a> {
         if ty == Ty::Unit {
             return Err(format!("'{name}' cannot have unit type ਖਾਲੀ at byte {span}"));
         }
-        if self.locals.insert(name, Binding { ty, mutable }).is_some() {
+        if self
+            .locals
+            .insert(
+                name,
+                Binding {
+                    ty,
+                    mutable,
+                    moved: false,
+                    depth: self.depth,
+                    origin: None,
+                },
+            )
+            .is_some()
+        {
             return Err(format!("duplicate or shadowed local '{name}' at byte {span}"));
         }
         Ok(())
@@ -208,7 +241,190 @@ impl<'a> Body<'a> {
             .ok_or_else(|| format!("unknown local '{name}' at byte {span}"))
     }
 
-    fn index(&self, name: &str, index: &Expr, span: usize) -> Result<(), String> {
+    fn read(&self, name: &str) -> Result<&Binding, String> {
+        let binding = self.lookup(name, 0)?;
+        if binding.moved {
+            return Err(format!(
+                "read of moved value '{name}': reinitialize it before use। ਮੁੱਲ ਤਬਦੀਲ ਹੋ ਗਿਆ ਹੈ, ਮੁੜ ਰੱਖੋ।"
+            ));
+        }
+        Ok(binding)
+    }
+
+    fn active_borrow(&self, owner: &str) -> Option<bool> {
+        // Some(true) if any exclusive borrow is active, Some(false) if
+        // only shared borrows are, None if the owner is unborrowed.
+        let mut shared = false;
+        for (o, _, exclusive) in &self.borrows {
+            if o == owner {
+                if *exclusive {
+                    return Some(true);
+                }
+                shared = true;
+            }
+        }
+        shared.then_some(false)
+    }
+
+    /// Validate creating a borrow of `owner`; returns its type.
+    fn borrow(&self, owner: &str, exclusive: bool) -> Result<Ty, String> {
+        let binding = self.read(owner)?;
+        if binding.ty.is_ref() {
+            return Err(format!("cannot borrow reference '{owner}' in this subset"));
+        }
+        if exclusive && !binding.mutable {
+            return Err(format!(
+                "exclusive borrow of immutable '{owner}': declare it with ਬਦਲ"
+            ));
+        }
+        match self.active_borrow(owner) {
+            Some(true) => Err(format!(
+                "borrow of '{owner}' conflicts with an active exclusive borrow"
+            )),
+            Some(false) if exclusive => Err(format!(
+                "exclusive borrow of '{owner}' conflicts with an active shared borrow"
+            )),
+            _ => {
+                let made = if exclusive {
+                    Ty::exclusive(binding.ty)
+                } else {
+                    Ty::shared(binding.ty)
+                };
+                made.ok_or_else(|| {
+                    format!(
+                        "cannot borrow {} in this subset (scalar inner types only)",
+                        spelling(binding.ty)
+                    )
+                })
+            }
+        }
+    }
+
+    fn require_unsafe(&self, what: &str) -> Result<(), String> {
+        if self.unsafe_depth == 0 {
+            return Err(format!(
+                "{what} outside unsafe is rejected: wrap it in ਅਸੁਰੱਖਿਅਤ {{ }} and uphold the pointer obligations (liveness, alignment, bounds, aliasing) yourself। ਅਸੁਰੱਖਿਅਤ ਬਲਾਕ ਤੋਂ ਬਾਹਰ ਇਹ ਨਹੀਂ ਹੋ ਸਕਦਾ।"
+            ));
+        }
+        Ok(())
+    }
+
+    /// Address-of creating a raw pointer: `&x` in a *T context,
+    /// `&ਬਦਲ x` in a *ਬਦਲ T context (downgrade to *T allowed).
+    /// Creation is safe and registers no borrow; the raw pointer
+    /// proves nothing, so using it needs ਅਸੁਰੱਖਿਅਤ.
+    fn raw_address(&self, owner: &str, exclusive: bool, expected: Ty) -> Result<Ty, String> {
+        let binding = self.read(owner)?;
+        if binding.ty.ptr_inner().is_some() || matches!(binding.ty, Ty::Text | Ty::Unit) {
+            return Err(format!(
+                "cannot take a raw pointer to {} '{owner}' in this subset (scalar inner types only)",
+                spelling(binding.ty)
+            ));
+        }
+        if exclusive && !binding.mutable {
+            return Err(format!(
+                "raw mutable pointer to immutable '{owner}': declare it with ਬਦਲ"
+            ));
+        }
+        if expected.is_exclusive_ptr() && !exclusive {
+            return Err(format!(
+                "type mismatch: &{owner} is shared, cannot create {} (use &ਬਦਲ {owner})",
+                spelling(expected)
+            ));
+        }
+        if expected.raw_inner() != Some(binding.ty) {
+            return Err(format!(
+                "type mismatch: expected {}, found raw pointer to {}",
+                spelling(expected),
+                spelling(binding.ty)
+            ));
+        }
+        Ok(expected)
+    }
+
+    /// Register a borrow held by reference binding `holder`, checking
+    /// the holder does not outlive the owner (v0.4-10).
+    fn hold_borrow(
+        &mut self,
+        owner: &str,
+        holder: &str,
+        exclusive: bool,
+        holder_depth: usize,
+    ) -> Result<(), String> {
+        let owner_depth = self.lookup(owner, 0)?.depth;
+        if holder_depth < owner_depth {
+            return Err(format!(
+                "borrow of '{owner}' would outlive its owner: '{holder}' is declared in an outer scope"
+            ));
+        }
+        self.borrows
+            .push((owner.to_string(), holder.to_string(), exclusive));
+        if let Some(binding) = self.locals.get_mut(holder) {
+            binding.origin = Some(owner.to_string());
+        }
+        Ok(())
+    }
+
+    /// After checking a bind/assign/return/argument value, apply move
+    /// and borrow-registration effects. `holder` is the receiving
+    /// binding for bind/assign, None for return/argument (the borrow
+    /// or move leaves this scope; return of a local borrow is
+    /// rejected by the caller).
+    fn consume(&mut self, value: &Expr, holder: Option<(&str, usize)>) -> Result<(), String> {
+        match value {
+            Expr::Borrow(owner, exclusive) => {
+                if let Some((holder, depth)) = holder {
+                    // A raw pointer holder registers no borrow: the
+                    // pointer proves nothing and using it needs
+                    // ਅਸੁਰੱਖਿਅਤ, where obligations are the caller's.
+                    let raw = self
+                        .locals
+                        .get(holder)
+                        .is_some_and(|binding| binding.ty.is_raw());
+                    if !raw {
+                        self.hold_borrow(owner, holder, *exclusive, depth)?;
+                    }
+                }
+                Ok(())
+            }
+            Expr::Name(name, _) => {
+                let (ty, origin) = {
+                    let binding = self.read(name)?;
+                    (binding.ty, binding.origin.clone())
+                };
+                if ty.is_exclusive_ref() {
+                    // Move: the old binding is invalid until
+                    // reinitialized; the borrow changes holder.
+                    if let Some(binding) = self.locals.get_mut(name.as_str()) {
+                        binding.moved = true;
+                        binding.origin = None;
+                    }
+                    for borrow in &mut self.borrows {
+                        if borrow.1 == *name {
+                            if let Some((holder, _)) = holder {
+                                borrow.1 = holder.to_string();
+                            }
+                        }
+                    }
+                    if let Some((holder, _)) = holder {
+                        if let Some(binding) = self.locals.get_mut(holder) {
+                            binding.origin = origin;
+                        }
+                    }
+                } else if ty.is_ref() {
+                    // Shared references are copyable; the copy holds
+                    // the same borrow for its own scope.
+                    if let (Some((holder, depth)), Some(owner)) = (holder, origin) {
+                        self.hold_borrow(&owner, holder, false, depth)?;
+                    }
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn index(&mut self, name: &str, index: &Expr, span: usize) -> Result<(), String> {
         if !self.arrays.contains(name) {
             return Err(format!("unknown storage '{name}' at byte {span}"));
         }
@@ -225,6 +441,19 @@ impl<'a> Body<'a> {
     // A loop might never execute, so only a fully terminating if or a direct
     // control transfer guarantees that the enclosing block stops.
     fn block(&mut self, stmts: &'a [Stmt], in_loop: bool) -> Result<bool, String> {
+        self.depth += 1;
+        let depth = self.depth;
+        let result = self.block_inner(stmts, in_loop, depth);
+        self.depth -= 1;
+        result
+    }
+
+    fn block_inner(
+        &mut self,
+        stmts: &'a [Stmt],
+        in_loop: bool,
+        depth: usize,
+    ) -> Result<bool, String> {
         let mut stops = false;
         for stmt in stmts {
             if stops {
@@ -237,6 +466,7 @@ impl<'a> Body<'a> {
                         expect_span(name, *expected, ty, *span)?;
                     }
                     self.declare(name, ty, *mutable, *span)?;
+                    self.consume(init, Some((name, depth)))?;
                 }
                 Stmt::Assign(name, value, span) => {
                     let target = self.lookup(name, *span)?;
@@ -245,7 +475,38 @@ impl<'a> Body<'a> {
                             "cannot assign to immutable '{name}' at byte {span}। ਮੁੱਲ ਬਦਲਣ ਲਈ ਬਦਲ ਨਾਲ ਨਵਾਂ ਨਾਂ ਰੱਖੋ।"
                         ));
                     }
-                    expect_span(name, target.ty, self.expr_ctx(value, Some(target.ty))?, *span)?;
+                    if self.active_borrow(name).is_some() {
+                        return Err(format!("cannot assign to '{name}' while it is borrowed"));
+                    }
+                    let target_ty = target.ty;
+                    let target_depth = target.depth;
+                    expect_span(name, target_ty, self.expr_ctx(value, Some(target_ty))?, *span)?;
+                    // Reinitialization after a move is allowed here;
+                    // the old borrow held by this binding ends.
+                    self.borrows.retain(|(_, holder, _)| holder != name);
+                    if let Some(binding) = self.locals.get_mut(name.as_str()) {
+                        binding.moved = false;
+                        binding.origin = None;
+                    }
+                    self.consume(value, Some((name, target_depth)))?;
+                }
+                Stmt::DerefAssign(name, value) => {
+                    let binding = self.read(name)?;
+                    let Some(inner) = binding.ty.ptr_inner() else {
+                        return Err(format!(
+                            "type mismatch for *{name}: expected a reference or raw pointer, found {}",
+                            spelling(binding.ty)
+                        ));
+                    };
+                    if !binding.ty.is_exclusive_ptr() {
+                        return Err(format!(
+                            "mutation through shared pointer '{name}' is rejected: use &ਬਦਲ or *ਬਦਲ"
+                        ));
+                    }
+                    if binding.ty.is_raw() {
+                        self.require_unsafe(&format!("raw pointer dereference '*{name} = ...'"))?;
+                    }
+                    expect(name, inner, self.expr_ctx(value, Some(inner))?)?;
                 }
                 Stmt::Store(name, index, value, span) => {
                     self.index(name, index, *span)?;
@@ -253,6 +514,22 @@ impl<'a> Body<'a> {
                 }
                 Stmt::Return(value, span) => {
                     if let Some(expr) = value {
+                        // Returning a reference to local storage is
+                        // rejected (v0.4-09); a reference parameter
+                        // (caller-owned) may be returned.
+                        let local_ref = match expr {
+                            Expr::Borrow(owner, _) => Some(owner.clone()),
+                            Expr::Name(name, _) => self
+                                .locals
+                                .get(name.as_str())
+                                .and_then(|b| b.origin.clone()),
+                            _ => None,
+                        };
+                        if let Some(owner) = local_ref {
+                            return Err(format!(
+                                "returning a reference to local '{owner}' is rejected"
+                            ));
+                        }
                         if self.result == Ty::Unit {
                             return Err("function with unit return type requires bare ਵਾਪਸ;".into());
                         }
@@ -262,6 +539,7 @@ impl<'a> Body<'a> {
                             self.expr_ctx(expr, Some(self.result))?,
                             *span,
                         )?;
+                        self.consume(expr, None)?;
                     } else if self.result != Ty::Unit {
                         return Err(format!(
                             "missing return value of type {} at byte {span}",
@@ -296,6 +574,12 @@ impl<'a> Body<'a> {
                 Stmt::Eval(value) => {
                     self.expr(value)?;
                 }
+                Stmt::Unsafe(inner) => {
+                    self.unsafe_depth += 1;
+                    let result = self.block(inner, in_loop);
+                    self.unsafe_depth -= 1;
+                    stops = result?;
+                }
             }
         }
         // Shadowing is forbidden, so dropping this block's declarations
@@ -303,12 +587,13 @@ impl<'a> Body<'a> {
         for stmt in stmts {
             if let Stmt::Bind(_, name, _, _, _) = stmt {
                 self.locals.remove(name.as_str());
+                self.borrows.retain(|(_, holder, _)| holder != name);
             }
         }
         Ok(stops)
     }
 
-    fn expr(&self, expr: &Expr) -> Result<Ty, String> {
+    fn expr(&mut self, expr: &Expr) -> Result<Ty, String> {
         self.expr_ctx(expr, None)
     }
 
@@ -316,7 +601,7 @@ impl<'a> Body<'a> {
     // context provides one (annotation, assignment, return, argument, or
     // the other operand), otherwise ਪੂਰਨ੩੨. The value is range-checked
     // against that type; no width or signedness conversion is implicit.
-    fn literal(&self, value: i128, expected: Option<Ty>) -> Result<Ty, String> {
+    fn literal(&mut self, value: i128, expected: Option<Ty>) -> Result<Ty, String> {
         // An unsuffixed integer literal also adopts a float context type;
         // that is literal typing, not an implicit conversion of a value.
         if let Some(ty) = expected.filter(|t| t.is_float()) {
@@ -333,7 +618,7 @@ impl<'a> Body<'a> {
         Ok(ty)
     }
 
-    fn float_literal(&self, bits: u64, expected: Option<Ty>) -> Result<Ty, String> {
+    fn float_literal(&mut self, bits: u64, expected: Option<Ty>) -> Result<Ty, String> {
         let ty = match expected {
             Some(t) if t.is_float() => t,
             Some(t) => {
@@ -353,8 +638,57 @@ impl<'a> Body<'a> {
         Ok(ty)
     }
 
-    fn expr_ctx(&self, expr: &Expr, expected: Option<Ty>) -> Result<Ty, String> {
+    fn expr_ctx(&mut self, expr: &Expr, expected: Option<Ty>) -> Result<Ty, String> {
+        // Pointer coercions driven by context. Reference -> raw and
+        // address-of -> raw are safe; raw -> reference is the unsafe
+        // contract (alignment/liveness are the caller's obligation,
+        // v0.4-20) and shared -> exclusive is never allowed.
+        if let Some(want) = expected.filter(|t| t.is_raw()) {
+            match expr {
+                Expr::NullPtr => return Ok(want),
+                Expr::Borrow(owner, exclusive) => return self.raw_address(owner, *exclusive, want),
+                Expr::Name(name, _) => {
+                    let ty = self.read(name)?.ty;
+                    if ty.is_ref() {
+                        if ty.ref_inner() != want.raw_inner()
+                            || (want.is_exclusive_ptr() && !ty.is_exclusive_ref())
+                        {
+                            return Err(format!(
+                                "type mismatch: expected {}, found {}",
+                                spelling(want),
+                                spelling(ty)
+                            ));
+                        }
+                        return Ok(want);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if let (Some(want), Expr::Name(name, _)) = (expected.filter(|t| t.is_ref()), expr) {
+            let ty = self.read(name)?.ty;
+            if ty.is_raw() {
+                if ty.raw_inner() != want.ref_inner()
+                    || (want.is_exclusive_ref() && !ty.is_exclusive_ptr())
+                {
+                    return Err(format!(
+                        "type mismatch: expected {}, found {}",
+                        spelling(want),
+                        spelling(ty)
+                    ));
+                }
+                self.require_unsafe(&format!(
+                    "conversion of raw pointer '{name}' to reference {}",
+                    spelling(want)
+                ))?;
+                return Ok(want);
+            }
+        }
         match expr {
+            Expr::NullPtr => Err(
+                "ਖਾਲੀਪਤਾ (null) needs a raw pointer type from context (*T or *ਬਦਲ T); a safe reference is never null"
+                    .into(),
+            ),
             Expr::Int(n) => self.literal(*n, expected),
             Expr::Float(bits) => self.float_literal(*bits, expected),
             Expr::Char(_) => Ok(Ty::Char),
@@ -362,7 +696,16 @@ impl<'a> Body<'a> {
             Expr::Text(text) => i32::try_from(text.len())
                 .map(|_| Ty::Text)
                 .map_err(|_| "text literal byte length out of range for ਪੂਰਨ੩੨".into()),
-            Expr::Name(name, span) => Ok(self.lookup(name, *span)?.ty),
+            Expr::Name(name, span) => {
+                let ty = self.read(name)?.ty;
+                if !ty.is_ref() && self.active_borrow(name) == Some(true) {
+                    return Err(format!(
+                        "read of '{name}' conflicts with an active exclusive borrow at byte {span}"
+                    ));
+                }
+                Ok(ty)
+            }
+            Expr::Borrow(owner, exclusive) => self.borrow(owner, *exclusive),
             Expr::Index(name, index, span) => {
                 self.index(name, index, *span)?;
                 Ok(Ty::I32)
@@ -405,13 +748,14 @@ impl<'a> Body<'a> {
                     builtin(name, &[], false)
                         .map(|b| b.signature().0.iter().map(|(_, t)| *t).collect())
                 };
-                let types = args
-                    .iter()
-                    .enumerate()
-                    .map(|(i, arg)| {
-                        self.expr_ctx(arg, params.as_ref().and_then(|p| p.get(i).copied()))
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
+                let mut types = Vec::new();
+                for (i, arg) in args.iter().enumerate() {
+                    types
+                        .push(self.expr_ctx(arg, params.as_ref().and_then(|p| p.get(i).copied()))?);
+                }
+                for arg in args {
+                    self.consume(arg, None)?;
+                }
                 if let Some(intrinsic) = builtin(name, &types, declared.is_some()) {
                     let (params, result) = intrinsic.signature();
                     check_args(name, *span, params.iter().copied(), &types)?;
@@ -445,6 +789,19 @@ impl<'a> Body<'a> {
                     expect(op, Ty::Bool, self.expr(arg)?)?;
                     Ok(Ty::Bool)
                 }
+                "*" => {
+                    let ty = self.expr(arg)?;
+                    let inner = ty.ptr_inner().ok_or_else(|| {
+                        format!(
+                            "type mismatch for *: expected a reference or raw pointer, found {}",
+                            spelling(ty)
+                        )
+                    })?;
+                    if ty.is_raw() {
+                        self.require_unsafe("raw pointer dereference")?;
+                    }
+                    Ok(inner)
+                }
                 _ => Err(format!("unknown unary operator '{op}'")),
             },
             Expr::Binary(op, lhs, rhs) => {
@@ -458,6 +815,45 @@ impl<'a> Body<'a> {
                 let equality = matches!(op.as_str(), "==" | "!=");
                 if !arithmetic && !ordering && !equality {
                     return Err(format!("unknown binary operator '{op}'"));
+                }
+                // Raw pointer arithmetic and equality. Arithmetic is
+                // unsafe (bounds/provenance are the caller's
+                // obligation); equality, including against ਖਾਲੀਪਤਾ,
+                // is safe and compares addresses only.
+                let lhs_probe = if matches!(&**lhs, Expr::NullPtr) {
+                    None
+                } else {
+                    self.expr(lhs).ok()
+                };
+                if let Some(raw) = lhs_probe.filter(|t| t.is_raw()) {
+                    if equality {
+                        let right = self.expr_ctx(rhs, Some(raw))?;
+                        expect(op, raw, right)?;
+                        return Ok(Ty::Bool);
+                    }
+                    if matches!(op.as_str(), "+" | "-") {
+                        self.require_unsafe("raw pointer arithmetic")?;
+                        let offset = self.expr_ctx(rhs, Some(Ty::Isize))?;
+                        if !offset.is_int() {
+                            return Err(format!(
+                                "type mismatch for {op}: expected an integer offset, found {}",
+                                spelling(offset)
+                            ));
+                        }
+                        return Ok(raw);
+                    }
+                    return Err(format!(
+                        "type mismatch for {op}: raw pointers support only + - == !="
+                    ));
+                }
+                if equality && matches!(&**lhs, Expr::NullPtr) {
+                    let right = self.expr(rhs)?;
+                    if right.is_raw() {
+                        return Ok(Ty::Bool);
+                    }
+                    return Err(
+                        "ਖਾਲੀਪਤਾ (null) can only be compared with a raw pointer".into(),
+                    );
                 }
                 // A literal operand adopts the other operand's integer type
                 // (or the expected result type for arithmetic). Two
@@ -917,6 +1313,175 @@ mod tests {
             "ਕੰਮ f() { ਰੱਖ x: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(1.5, 2.5); }",
             "argument count",
         );
+    }
+
+    #[test]
+    fn v04_raw_pointer_unsafe_subset() {
+        // v0.4-13: valid unsafe pointer operation. Creation from
+        // &ਬਦਲ x is safe; dereference/arithmetic inside ਅਸੁਰੱਖਿਅਤ.
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 40;
+                ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x;
+                ਰੱਖ q = p;
+                ਅਸੁਰੱਖਿਅਤ {
+                    *p = *q + 1;
+                    ਰੱਖ r = p + 1;
+                    ਰੱਖ s = r - 1;
+                    *s = *s + 1;
+                }
+                ਵਾਪਸ x;
+            }",
+        );
+        // Null raw pointer + safe address equality (ਖਾਲੀਪਤਾ).
+        valid(
+            "ਕੰਮ f(p: *ਪੂਰਨ੩੨) -> ਤਰਕ {
+                ਰੱਖ n: *ਪੂਰਨ੩੨ = ਖਾਲੀਪਤਾ;
+                ਵਾਪਸ p == ਖਾਲੀਪਤਾ || n == p;
+            }",
+        );
+        // Reference -> raw downgrade is safe; raw -> reference only
+        // inside ਅਸੁਰੱਖਿਅਤ (v0.4-20 alignment/liveness contract).
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 42;
+                ਰੱਖ r = &x;
+                ਰੱਖ p: *ਪੂਰਨ੩੨ = r;
+                ਅਸੁਰੱਖਿਅਤ {
+                    ਰੱਖ s: &ਪੂਰਨ੩੨ = p;
+                    ਵਾਪਸ *s;
+                }
+            }",
+        );
+        // v0.4-12: dereference / write / arithmetic / raw-to-ref
+        // outside unsafe are all rejected.
+        reject("ਕੰਮ f(p: *ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *p; }", "outside unsafe");
+        reject("ਕੰਮ f(p: *ਬਦਲ ਪੂਰਨ੩੨) { *p = 1; }", "outside unsafe");
+        reject(
+            "ਕੰਮ f(p: *ਪੂਰਨ੩੨) -> *ਪੂਰਨ੩੨ { ਵਾਪਸ p + 1; }",
+            "outside unsafe",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਪੂਰਨ੩੨) -> &ਪੂਰਨ੩੨ { ਰੱਖ r: &ਪੂਰਨ੩੨ = p; ਵਾਪਸ r; }",
+            "outside unsafe",
+        );
+        // Unsafe does not bypass ordinary type checking.
+        reject(
+            "ਕੰਮ f(p: *ਪੂਰਨ੩੨) { ਅਸੁਰੱਖਿਅਤ { *p = 1; } }",
+            "mutation through shared pointer",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &x; }",
+            "cannot create",
+        );
+        reject(
+            "ਕੰਮ f() { ਰੱਖ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; }",
+            "immutable",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਪੂਰਨ੩੨) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ r: &ਬਦਲ ਪੂਰਨ੩੨ = p; } }",
+            "type mismatch",
+        );
+        // A safe reference is never null; null needs raw context.
+        reject("ਕੰਮ f() { ਰੱਖ r: &ਪੂਰਨ੩੨ = ਖਾਲੀਪਤਾ; }", "never null");
+        reject("ਕੰਮ f() { ਰੱਖ n = ਖਾਲੀਪਤਾ; }", "never null");
+        reject(
+            "ਕੰਮ f(p: *ਪੂਰਨ੩੨, q: *ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ p < q; }",
+            "only + - == !=",
+        );
+    }
+
+    #[test]
+    fn v04_borrow_checker_lexical_subset() {
+        // v0.4-05: shared borrows coexist; owner readable meanwhile.
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 40;
+                ਰੱਖ a = &x;
+                ਰੱਖ b = &x;
+                ਰੱਖ c = a;
+                ਵਾਪਸ *a + *b + *c - x;
+            }",
+        );
+        // Exclusive borrow: mutate through it, then owner usable again
+        // after the reference scope ends.
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 1;
+                ਜੇ ਸੱਚ { ਰੱਖ r = &ਬਦਲ x; *r = 41; }
+                ਵਾਪਸ x + 1;
+            }",
+        );
+        // v0.4-06/07: overlapping exclusive conflicts.
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ a = &x; ਰੱਖ b = &ਬਦਲ x; }",
+            "conflicts with an active shared borrow",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ a = &ਬਦਲ x; ਰੱਖ b = &ਬਦਲ x; }",
+            "conflicts with an active exclusive borrow",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ a = &ਬਦਲ x; ਰੱਖ b = &x; }",
+            "conflicts with an active exclusive borrow",
+        );
+        // Owner read/assign during exclusive borrow; assign during shared.
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ a = &ਬਦਲ x; ਰੱਖ y = x; }",
+            "conflicts",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ a = &x; x = 2; }",
+            "while it is borrowed",
+        );
+        // v0.4-08: mutation through shared pointer.
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ a = &x; *a = 2; }",
+            "mutation through shared pointer",
+        );
+        // Exclusive borrow needs a mutable owner.
+        reject("ਕੰਮ f() { ਰੱਖ x = 1; ਰੱਖ a = &ਬਦਲ x; }", "immutable");
+    }
+
+    #[test]
+    fn v04_move_and_return_local_rules() {
+        // v0.4-01/04: exclusive reference moves; read after move rejected.
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ a = &ਬਦਲ x; ਰੱਖ b = a; ਰੱਖ y = *a; }",
+            "moved value",
+        );
+        // v0.4-02: reinitialization after move accepted.
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 1;
+                ਬਦਲ y = 2;
+                ਬਦਲ a = &ਬਦਲ x;
+                ਰੱਖ b = a;
+                a = &ਬਦਲ y;
+                ਵਾਪਸ *a + *b;
+            }",
+        );
+        // v0.4-03: copy scalar retains the original.
+        valid("ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 21; ਰੱਖ y = x; ਵਾਪਸ x + y; }");
+        // v0.4-09: returning a local reference rejected; returning a
+        // reference parameter (caller-owned) accepted.
+        reject("ਕੰਮ f() -> &ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਵਾਪਸ &x; }", "local");
+        reject(
+            "ਕੰਮ f() -> &ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ a = &x; ਵਾਪਸ a; }",
+            "local",
+        );
+        valid("ਕੰਮ f(a: &ਪੂਰਨ੩੨) -> &ਪੂਰਨ੩੨ { ਵਾਪਸ a; }");
+        // v0.4-10: borrow assigned to an outer-scope holder would
+        // outlive the inner owner.
+        reject(
+            "ਕੰਮ f(p: &ਪੂਰਨ੩੨) {
+                ਬਦਲ a = p;
+                ਜੇ ਸੱਚ { ਬਦਲ x = 1; a = &x; }
+            }",
+            "outlive its owner",
+        );
+        // v0.4-11: no null safe reference.
+        reject("ਕੰਮ f() { ਰੱਖ a: &ਪੂਰਨ੩੨ = 0; }", "type mismatch");
     }
 
     #[test]
