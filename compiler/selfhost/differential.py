@@ -298,6 +298,18 @@ si (exit garbage/segfault), stage0 reject; hun
 param naam stage0 accept (naam ignore), emitter
 reject karda si; hun match. Baaki saare dono-reject
 ja match pehlan hi san.
+E153: call site differential — arg count/type har
+position, width literal, generic targ inference,
+fn-pointer call, method-style, recursion, arg eval
+order probe (162 case). Tin diff: (1) fnptr
+signature non-scalar param/result (ਲਿਖਤ/ਬਣਤਰ/ਚੋਣ/
+&T) ate 7 param emitter accept karda si, stage0
+v0.5-16 scalar <=6 reject; hun reject. (2) fnptr
+call literal arg param width naal coerce nahi
+hunda si (i64/i8/f32 literal reject, sidha call
+theek); hun ਉਮੀਦਕਿਸਮ signature ton. (3) storage
+element ਬਣਤਰ/&T/ਕੰਮਪਤਾ decl-only emitter accept
+karda si; hun scalar-only stage0 barabar.
 
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
@@ -2068,6 +2080,32 @@ def main():
         "sig-extern-with-body": "ਬਾਹਰੀ ਕੰਮ ਸਹਾਇਕ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n" + M % "ਵਾਪਸ ਸਹਾਇਕ();",
         "sig-dup-fn-def": "ਕੰਮ ਸਹਾਇਕ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\nਕੰਮ ਸਹਾਇਕ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n" + M % "ਵਾਪਸ ਸਹਾਇਕ();",
         "sig-call-too-many": "ਕੰਮ ਸਹਾਇਕ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }\n" + M % "ਵਾਪਸ ਸਹਾਇਕ(42, 1);",
+        # E153: call site — fnptr signature scalar <=6
+        # dono-reject (pehlan emitter accept), fnptr
+        # call literal width coercion match, storage
+        # element scalar-only dono-reject, arg count/
+        # type/method/trailing/named dono-reject.
+        "call-fnptr-i64-lit": "ਕੰਮ ਵੇਖੋ(x: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ { ਜੇ x==42 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n" + M % "ਰੱਖ f: ਕੰਮਪਤਾ(ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ = ਵੇਖੋ; ਵਾਪਸ f(42);",
+        "call-fnptr-i8-lit": "ਕੰਮ ਵੇਖੋ(x: ਪੂਰਨ੮) -> ਪੂਰਨ੩੨ { ਜੇ x==42 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n" + M % "ਰੱਖ f: ਕੰਮਪਤਾ(ਪੂਰਨ੮) -> ਪੂਰਨ੩੨ = ਵੇਖੋ; ਵਾਪਸ f(42);",
+        "call-fnptr-f32-lit": "ਕੰਮ ਵੇਖੋ(x: ਦਸ਼ਮਲਵ੩੨) -> ਪੂਰਨ੩੨ { ਜੇ x==42.0 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n" + M % "ਰੱਖ f: ਕੰਮਪਤਾ(ਦਸ਼ਮਲਵ੩੨) -> ਪੂਰਨ੩੨ = ਵੇਖੋ; ਵਾਪਸ f(42.0);",
+        "call-fnptr-6-params": "ਕੰਮ ਛੇ(a: ਪੂਰਨ੩੨,b: ਪੂਰਨ੩੨,c: ਪੂਰਨ੩੨,d: ਪੂਰਨ੩੨,e: ਪੂਰਨ੩੨,f: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a+b+c+d+e+f; }\n" + M % "ਰੱਖ f: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨,ਪੂਰਨ੩੨,ਪੂਰਨ੩੨,ਪੂਰਨ੩੨,ਪੂਰਨ੩੨,ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਛੇ; ਵਾਪਸ f(37,1,1,1,1,1);",
+        "call-arg-order": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਪੂਰਨ੩੨; 2];\nਕੰਮ ਨਿਸ਼ਾਨ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਖ[0]=ਖ[0]*10+v; } ਵਾਪਸ v; }\nਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a+b; }\n" + M % "ਅਸੁਰੱਖਿਅਤ { ਖ[0]=0; ਰੱਖ s=ਜੋੜ(ਨਿਸ਼ਾਨ(1),ਨਿਸ਼ਾਨ(2)); ਜੇ ਖ[0]!=12 { ਵਾਪਸ ਖ[0]; } ਵਾਪਸ 42; }",
+        "call-gen-infer-bool": "ਕੰਮ ਪਛਾਣ<T>(x: T) -> T { ਵਾਪਸ x; }\n" + M % "ਜੇ ਪਛਾਣ(ਸੱਚ) { ਵਾਪਸ 42; } ਵਾਪਸ 1;",
+        "call-fnptr-text-param": "ਕੰਮ ਲੰਬਾਈ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n" + M % "ਰੱਖ f: ਕੰਮਪਤਾ(ਲਿਖਤ) -> ਪੂਰਨ੩੨ = ਲੰਬਾਈ; ਵਾਪਸ f(\"a\");",
+        "call-fnptr-struct-param": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\nਕੰਮ ਮੁੱਲ(p: ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x; }\n" + M % "ਰੱਖ f: ਕੰਮਪਤਾ(ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ = ਮੁੱਲ; ਵਾਪਸ f(ਬਿੰਦੂ{x:42});",
+        "call-fnptr-enum-param": "ਚੋਣ ਨਤੀਜਾ { ਕੁਝ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\nਕੰਮ ਮੁੱਲ(e: ਨਤੀਜਾ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n" + M % "ਰੱਖ f: ਕੰਮਪਤਾ(ਨਤੀਜਾ) -> ਪੂਰਨ੩੨ = ਮੁੱਲ; ਵਾਪਸ f(ਨਤੀਜਾ::ਕੁਝ(1));",
+        "call-fnptr-ref-param": "ਕੰਮ ਵੇਖੋ(r: &ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *r; }\n" + M % "ਬਦਲ x=42; ਰੱਖ f: ਕੰਮਪਤਾ(&ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਵੇਖੋ; ਵਾਪਸ f(&x);",
+        "call-fnptr-text-ret": "ਕੰਮ ਨਾਮ() -> ਲਿਖਤ { ਵਾਪਸ \"a\"; }\n" + M % "ਰੱਖ f: ਕੰਮਪਤਾ() -> ਲਿਖਤ = ਨਾਮ; ਲਿਖੋ(f()); ਵਾਪਸ 42;",
+        "call-fnptr-struct-ret": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\nਕੰਮ ਬਣਾਓ() -> ਬਿੰਦੂ { ਵਾਪਸ ਬਿੰਦੂ{x:42}; }\n" + M % "ਰੱਖ f: ਕੰਮਪਤਾ() -> ਬਿੰਦੂ = ਬਣਾਓ; ਵਾਪਸ f().x;",
+        "call-fnptr-7-params": "ਕੰਮ ਸੱਤ(a: ਪੂਰਨ੩੨,b: ਪੂਰਨ੩੨,c: ਪੂਰਨ੩੨,d: ਪੂਰਨ੩੨,e: ਪੂਰਨ੩੨,f: ਪੂਰਨ੩੨,g: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a+b+c+d+e+f+g; }\n" + M % "ਰੱਖ f: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨,ਪੂਰਨ੩੨,ਪੂਰਨ੩੨,ਪੂਰਨ੩੨,ਪੂਰਨ੩੨,ਪੂਰਨ੩੨,ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਸੱਤ; ਵਾਪਸ f(36,1,1,1,1,1,1);",
+        "call-storage-fnptr-elem": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨; 2];\n" + M % "ਵਾਪਸ 42;",
+        "call-storage-struct-elem": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\nਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਬਿੰਦੂ; 2];\n" + M % "ਵਾਪਸ 42;",
+        "call-storage-ref-elem": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [&ਪੂਰਨ੩੨; 2];\n" + M % "ਵਾਪਸ 42;",
+        "call-method-style": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\nਕੰਮ ਮੁੱਲ(p: ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x; }\n" + M % "ਰੱਖ p=ਬਿੰਦੂ{x:42}; ਵਾਪਸ p.ਮੁੱਲ();",
+        "call-trailing-comma": "ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a+b; }\n" + M % "ਵਾਪਸ ਜੋੜ(40,2,);",
+        "call-named-arg": "ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a+b; }\n" + M % "ਵਾਪਸ ਜੋੜ(a: 40, b: 2);",
+        "call-too-few": "ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a+b; }\n" + M % "ਵਾਪਸ ਜੋੜ(42);",
+        "call-type-pos2": "ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a+b; }\n" + M % "ਵਾਪਸ ਜੋੜ(40,\"a\");",
     }
     bor_reject = {"mut-use-after-move", "mut-shared-conflict",
                   "shared-then-mut", "mut-two",
@@ -2131,7 +2169,20 @@ def main():
                   "sig-param-unknown-type",
                   "sig-generic-dup-tparam",
                   "sig-extern-with-body", "sig-dup-fn-def",
-                  "sig-call-too-many"}
+                  "sig-call-too-many",
+                  "call-fnptr-text-param",
+                  "call-fnptr-struct-param",
+                  "call-fnptr-enum-param",
+                  "call-fnptr-ref-param",
+                  "call-fnptr-text-ret",
+                  "call-fnptr-struct-ret",
+                  "call-fnptr-7-params",
+                  "call-storage-fnptr-elem",
+                  "call-storage-struct-elem",
+                  "call-storage-ref-elem",
+                  "call-method-style", "call-trailing-comma",
+                  "call-named-arg", "call-too-few",
+                  "call-type-pos2"}
     def _synth_bor_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item

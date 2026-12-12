@@ -4265,6 +4265,38 @@ conformance 4 + dialect 6 + native 22/22 + text 4
 pass (E152 native assert add). Note: N1 da vi E152
 draft PR #323 hai, number takraav merge vele
 resolve hovega.
+
+### E153. Call site differential (2026-12-13, C06)
+
+Call site probe kite (162 case): arg count/type har
+position, width literal (i64/i8/u32 bounds), generic
+targ inference (bool/text/char/struct/enum literal
+match; int/float literal, var, call, wrapper &T
+dono-reject), fn-pointer call (count/type/sig/ret
+mismatch, param-position, 5/6 param), method-style
+dono-reject, recursion/mutual/forward, arg eval
+order side-effect + trap-after-side signal barabar,
+builtin/enum-ctor arg check, trailing comma/named
+arg dono-reject. Tin diff labhe: (1) fnptr
+signature non-scalar param/result (ਲਿਖਤ/ਬਣਤਰ/ਚੋਣ/
+&T/ਡੱਬਾ<T>) ate 7 param emitter accept karda si,
+stage0 v0.5-16 scalar param <=6 ate scalar/unit
+result reject karda hai; hun ਕਿਸਮਪੜ੍ਹੋ vich ohi
+check hai. (2) fnptr call literal arg param width
+naal coerce nahi hunda si — i64/i8/i16/u8/u16/
+u32/u64/f32/isize/usize literal reject si, sidha
+call ate variable arg theek san; hun ਉਮੀਦਕਿਸਮ
+signature ton aunda hai, literal match exit 42.
+(3) storage element ਬਣਤਰ/&T/ਕੰਮਪਤਾ decl-only
+emitter accept karda si (use-site pehlan hi reject
+si); hun scalar-only (ਲਿਖਤ samet) stage0 barabar.
+Differential 21 case add (6 match, 15 dono-reject);
+cases 1040, match 731, both-reject 309, known-gap
+0, mismatch 0, elapsed 249.4 s. Bootstrap
+byte-identical sha256 b7f59f1e, IR 1,291,936 B,
+source 585,927 B, stage2 241,440 B. Cargo lib 110
++ bin 11 + conformance 4 + dialect 6 + native
+22/22 + text 4 pass (E153 native assert add).
 - E143 negation baskaro/baskar enough-stop har script stage0+selfhost, corpus 186 -> 198, Blocked act kadey nahi (joined token hi, bare bas ambiguous); conformance 127/8/0 of 135 partial native pending.
 - E144 negation bandkaro/bandkar stop-do har script stage0+selfhost, corpus 198 -> 210, Blocked act kadey nahi (joined token hi); conformance 127/8/0 of 135 partial native pending.
 - E145 negation thammo/thamm halt har script stage0+selfhost, corpus 210 -> 222, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
@@ -4274,3 +4306,5 @@ resolve hovega.
 - E149 deferred aje/halle not-yet har script stage0+selfhost, corpus 258 -> 270, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E150 deferred agle/agla next-time har script stage0+selfhost, corpus 270 -> 282, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E151 deferred shaam/savere time-of-day har script stage0+selfhost, corpus 282 -> 294, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+- E152 deferred raat/dophar time-of-day har script stage0+selfhost, corpus 294 -> 306, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+- E153 deferred somvaar/mangalvaar weekday har script stage0+selfhost, corpus 306 -> 318, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.

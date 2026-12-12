@@ -342,6 +342,10 @@ const DEFERRED: &[&str] = &[
     "ਅਗਲੇ", "ਅਗਲਾ", "agle", "agla", "اگلے", "अगले",
     // E151 shaam/savere time-of-day forms (PROPOSED): waqt aaya nahi, abstain.
     "ਸ਼ਾਮ", "ਸਵੇਰੇ", "shaam", "savere", "شام", "سویرے", "शाम", "सवेरे",
+    // E152 raat/dophar time-of-day forms (PROPOSED): waqt aaya nahi, abstain.
+    "ਰਾਤ", "ਦੋਪਹਰ", "raat", "dophar", "رات", "دوپہر", "रात", "दोपहर",
+    // E153 somvaar/mangalvaar weekday forms (PROPOSED): din aaya nahi, abstain.
+    "ਸੋਮਵਾਰ", "ਮੰਗਲਵਾਰ", "somvaar", "mangalvaar", "سوموار", "منگلوار", "सोमवार", "मंगलवार",
 ];
 
 /// Pronouns that need a unique context referent (v0.10-04:
@@ -1335,6 +1339,32 @@ mod tests {
             "a.txt savere vikha",
             "a.txt شام وکھا",
             "a.txt शाम दिखाना",
+            // E152 raat/dophar time-of-day har script: abstain (corpus 294 -> 306).
+            "a.txt ਰਾਤ ਖੋਲ੍ਹ",
+            "a.txt ਦੋਪਹਰ ਖੋਲ੍ਹ",
+            "a.txt raat khol",
+            "a.txt dophar khol",
+            "a.txt رات کھول",
+            "a.txt دوپہر کھول",
+            "a.txt ਰਾਤ ਮਿਟਾ",
+            "a.txt ਦੋਪਹਰ ਮਿਟਾ",
+            "a.txt raat mitana",
+            "a.txt dophar vikha",
+            "a.txt رات وکھا",
+            "a.txt रात दिखाना",
+            // E153 somvaar/mangalvaar weekday har script: abstain (corpus 306 -> 318).
+            "a.txt ਸੋਮਵਾਰ ਖੋਲ੍ਹ",
+            "a.txt ਮੰਗਲਵਾਰ ਖੋਲ੍ਹ",
+            "a.txt somvaar khol",
+            "a.txt mangalvaar khol",
+            "a.txt سوموار کھول",
+            "a.txt منگلوار کھول",
+            "a.txt ਸੋਮਵਾਰ ਮਿਟਾ",
+            "a.txt ਮੰਗਲਵਾਰ ਮਿਟਾ",
+            "a.txt somvaar mitana",
+            "a.txt mangalvaar vikha",
+            "a.txt سوموار وکھا",
+            "a.txt सोमवार दिखाना",
             "ohne keha ehnu khol de",
             "oh kehnda a.txt mita de",
         ] {

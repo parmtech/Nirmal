@@ -3365,6 +3365,47 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "extern-dup-param run");
+        // E153 call site: fnptr signature scalar <=6
+        // (ਲਿਖਤ param reject, stage0 v0.5-16 barabar),
+        // storage element scalar-only (ਬਣਤਰ reject),
+        // fnptr call i64 literal coercion exit 42.
+        fs::write(
+            &input,
+            "ਕੰਮ ਲੰਬਾਈ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ f: ਕੰਮਪਤਾ(ਲਿਖਤ) -> ਪੂਰਨ੩੨ = ਲੰਬਾਈ; ਵਾਪਸ f(\"a\"); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_ne!(emitted.status.code(), Some(42), "fnptr-text-param reject");
+        fs::write(
+            &input,
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n\
+             ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਬਿੰਦੂ; 2];\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_ne!(emitted.status.code(), Some(42), "storage-struct-elem reject");
+        fs::write(
+            &input,
+            "ਕੰਮ ਵੇਖੋ(x: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ { ਜੇ x==42 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ f: ਕੰਮਪਤਾ(ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ = ਵੇਖੋ; ਵਾਪਸ f(42); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "fnptr-i64-lit emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "fnptr-i64-lit run");
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(
