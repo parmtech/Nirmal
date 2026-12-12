@@ -1210,3 +1210,16 @@ barabar (native test). Compile stage0 debug 5 runs min/med
 Subset sach: ik function ik return expression; variables,
 calls, statements, bootstrap (stage1 apne aap nu compile)
 hale baaki — complete compiler da daava nahi.
+
+### E42. Self-hosting variables/calls/statements emitter (2026-12-12, N1)
+Emitter hun function-table pre-scan karke i32 functions, params,
+ਰੱਖ/ਬਦਲ locals (%vN alloca load/store), assignment, call
+statement/expression, ਵਾਪਸ emit karda hai (22,998 B source).
+Proof: ਜੋੜ(10,11) + assignment program di IR clang build exit 42,
+stage0 build vi 42 (native test); unknown variable/call te
+redeclaration explicit exit 1, guess IR nahi. Compile stage0
+release 9 runs min/med 0.607/0.612s, binary 30,384 B
+(--single-core). Subset sach: i32 only, control flow (ਜੇ/ਜਦਤੱਕ),
+strings, bootstrap (stage1 apne aap nu compile) hale baaki —
+complete compiler da daava nahi. Agla target: control-flow
+emitter, phir bootstrap proof.

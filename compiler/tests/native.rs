@@ -453,6 +453,34 @@ mod linux {
         fs::write(&ll, &emitted.stdout).unwrap();
         success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
         assert_eq!(run(&built).code(), Some(48));
+        // Variables/calls/statements subset: params, ਰੱਖ/ਬਦਲ
+        // locals, assignment, call statement and call
+        // expression; stage0 build of the same source exits
+        // 42 too (observable behavior barabar).
+        fs::write(
+            &input,
+            "ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਰੱਖ ਜ = ਅ + ਬ; ਵਾਪਸ ਜ; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਪੂਰਨ੩੨ = ਜੋੜ(10, 11); x = x + 1; ਜੋੜ(x, 0); ਵਾਪਸ x + 20; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("call i32 @f0"), "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        // Unknown variable/call and redeclaration are explicit
+        // emitter errors (exit 1), never guessed IR.
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅਣਜਾਣ + 1; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜੋੜ(1); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 1; ਰੱਖ x = 2; ਵਾਪਸ x; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{bad}");
+        }
         let missing = Command::new(&emitter)
             .arg(dir.0.join("nope.nirmal"))
             .output()
