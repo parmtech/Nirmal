@@ -1199,6 +1199,21 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     // signed/unsigned LLVM intrinsic; no widening, no runtime helper.
     fn checked(&mut self, op: &str, lhs: Value, rhs: Value) -> Value {
         let kind = lhs.0;
+        // Range proof, identity cases: x+0, x-0, 0+x, x*1, 1*x and
+        // x*0 / 0*x can never overflow, so no trap check is emitted.
+        // Operand evaluation already happened; only the pure
+        // arithmetic is elided. x*-1 still checks (MIN overflows).
+        let lit = |v: &Value| v.1.parse::<i128>().ok();
+        match (op, lit(&lhs), lit(&rhs)) {
+            ("add", _, Some(0)) | ("sub", _, Some(0)) | ("mul", _, Some(1)) => {
+                return lhs;
+            }
+            ("add", Some(0), _) | ("mul", Some(1), _) => return rhs,
+            ("mul", _, Some(0)) | ("mul", Some(0), _) => {
+                return Value(kind, "0".into());
+            }
+            _ => {}
+        }
         let (signed, width) = kind.int_info().expect("checked integer arithmetic");
         let sign = if signed { "s" } else { "u" };
         let pair = self.temp(format!(
@@ -1348,6 +1363,19 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn identity_arithmetic_emits_no_trap_check() {
+        let fs = parse(
+            "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ (x + 0) * 1; } ਕੰਮ g(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x * 0; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(!ir.contains("call { i32, i1 }"), "{ir}");
+        let fs = parse("ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x * -1; }").unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(ir.contains("call { i32, i1 } @llvm.smul.with.overflow"), "{ir}");
+    }
+
     fn checked_before_lowering() {
         let invalid = parse("ਕੰਮ f() { ਰੱਖ x = 42; x = 0; }").unwrap();
         assert!(emit(&invalid, None).is_err());
