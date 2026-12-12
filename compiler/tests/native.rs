@@ -603,6 +603,184 @@ mod linux {
             .output()
             .unwrap();
         assert_eq!(missing.status.code(), Some(1), "missing file explicit");
+        // Typed value types E45: text/bool params, return and
+        // locals, string literal value, ਲਿਖੋ(text), builtins
+        // ਲੰਬਾਈ/ਬਾਈਟ; emitter IR and stage0 build both exit 42
+        // with the same stdout. Type mismatch is explicit exit 1.
+        fs::write(
+            &input,
+            "ਕੰਮ ਪਛਾਣ(x: ਲਿਖਤ) -> ਲਿਖਤ { ਵਾਪਸ x; }\n\
+             ਕੰਮ ਸੱਚਮੁੱਲ(b: ਤਰਕ) -> ਤਰਕ { ਵਾਪਸ b; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s: ਲਿਖਤ = \"ਸਤਿ\"; \
+             ਰੱਖ t = ਪਛਾਣ(s); ਲਿਖੋ(t); \
+             ਜੇ ਸੱਚਮੁੱਲ(ਸੱਚ) && ਲੰਬਾਈ(t) == 9 && ਬਾਈਟ(t, 0) == 224 { ਵਾਪਸ 42; } \
+             ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "typed emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        let typed = Command::new(&built).output().unwrap();
+        assert_eq!(typed.status.code(), Some(42), "typed run");
+        assert_eq!(String::from_utf8(typed.stdout).unwrap(), "ਸਤਿ");
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਲਿਖਤ = 1; ਵਾਪਸ 1; }\n",
+            "ਕੰਮ f(b: ਤਰਕ) -> ਤਰਕ { ਵਾਪਸ b; }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ f(1); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { ਵਾਪਸ 1; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{bad}");
+        }
+        // Width parity E46: signed/unsigned 8/16/64 params,
+        // return, locals, context-typed range-checked literals,
+        // signed/unsigned division and comparison in the
+        // self-hosted emitter; stage0 exits 42 too. Out-of-range
+        // and mixed signed/unsigned are explicit exit 1.
+        fs::write(
+            &input,
+            "ਕੰਮ ਛੋਟਾ(a: ਪੂਰਨ੮) -> ਪੂਰਨ੮ { ਵਾਪਸ a + 1; }\n\
+             ਕੰਮ ਵੱਡਾ(a: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ a / 2; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਪੂਰਨ੮ = 41; \
+             ਰੱਖ y: ਕੁਦਰਤੀ੮ = 200; ਰੱਖ z: ਪੂਰਨ੬੪ = 1000000; \
+             ਰੱਖ n: ਪੂਰਨ੧੬ = -128; \
+             ਜੇ ਛੋਟਾ(x) == 42 && y > 100 && ਵੱਡਾ(84) == 42 \
+             && z / 1000 == 1000 && n < 0 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "widths emit");
+        let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
+        assert!(ir.contains("define i8 @f0(i8 %p0)"), "{ir}");
+        assert!(ir.contains("udiv i64"), "{ir}");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "widths run");
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਪੂਰਨ੮ = 128; ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਕੁਦਰਤੀ੮ = -1; ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਪੂਰਨ੮ = 1; ਰੱਖ y: ਕੁਦਰਤੀ੮ = 2; ਜੇ x + y == 3 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{bad}");
+        }
+        // Float parity E47: ਦਸ਼ਮਲਵ੩੨/੬੪ params/return/locals,
+        // context float literals, fadd/fdiv/fcmp ordered (NaN
+        // false); stage0 exits 42 too.
+        fs::write(
+            &input,
+            "ਕੰਮ ਅੱਧਾ(a: ਦਸ਼ਮਲਵ੬੪) -> ਦਸ਼ਮਲਵ੬੪ { ਵਾਪਸ a / 2.0; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਦਸ਼ਮਲਵ੬੪ = 1.5; \
+             ਰੱਖ y: ਦਸ਼ਮਲਵ੩੨ = 2.5; ਰੱਖ z = ਅੱਧਾ(84.0); \
+             ਜੇ x + 1.5 == 3.0 && y > 2.0 && z == 42.0 \
+             && x * 2.0 == 3.0 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "float emit");
+        let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
+        assert!(ir.contains("define double @f0(double %p0)"), "{ir}");
+        assert!(ir.contains("fdiv double"), "{ir}");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "float run");
+        // Struct parity E48: ਬਣਤਰ declaration, construction
+        // (any field order, exactly once), field access/assign,
+        // pass by value in self-hosted emitter; stage0 exit 42.
+        fs::write(
+            &input,
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਕੰਮ ਜੋੜ(p: ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x + p.y; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ p = ਬਿੰਦੂ { y: 2, x: 40 }; \
+             p.x = p.x + 0; ਵਾਪਸ ਜੋੜ(p); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "struct emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "struct run");
+        for bad in [
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ p = ਬਿੰਦੂ { x: 1 }; ਵਾਪਸ 42; }\n",
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ p = ਬਿੰਦੂ { x: 1, x: 2, y: 3 }; ਵਾਪਸ 42; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{bad}");
+        }
+        // Bootstrap proof E45: stage1 emitter (built by stage0
+        // Rust compiler) compiles its own source; clang+host_io
+        // builds stage2; stage2 emits byte-identical IR for the
+        // same source. Subset sach: the self-hosted compiler
+        // covers the language subset its own source uses, not
+        // yet full stage0 feature parity.
+        let emitter_source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("selfhost")
+            .join("emitter.nirmal");
+        let stage1_ir = Command::new(&emitter)
+            .arg(&emitter_source)
+            .output()
+            .unwrap();
+        assert_eq!(stage1_ir.status.code(), Some(42), "stage1 self emit");
+        fs::write(&ll, &stage1_ir.stdout).unwrap();
+        let stage2 = dir.0.join("emitter-stage2");
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&stage2),
+        );
+        let stage2_ir = Command::new(&stage2)
+            .arg(&emitter_source)
+            .output()
+            .unwrap();
+        assert_eq!(stage2_ir.status.code(), Some(42), "stage2 self emit");
+        assert_eq!(
+            stage1_ir.stdout, stage2_ir.stdout,
+            "bootstrap IR byte-identical"
+        );
     }
 
     #[test]

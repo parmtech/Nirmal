@@ -1261,3 +1261,62 @@ baaki) — complete compiler da daava nahi.
 Agla target: text/bool value types emitter, phir poora
 bootstrap (stage1 apne source nu compile, stage2 output
 byte-identical).
+
+### E45. Typed emitter + bootstrap byte-identical (2026-12-12, N1)
+Emitter hun typed value types emit karda hai: ਪੂਰਨ੩੨ i32,
+ਤਰਕ i1, ਲਿਖਤ { ptr, i32 }, ਖਾਲੀ void — function params/return,
+locals annotation/infer mismatch explicit error, string literal
+value, ਲਿਖੋ(text), builtins ਲੰਬਾਈ/ਬਾਈਟ (out-of-range -1)/
+ਫਾਈਲਪੜ੍ਹੋ/ਦਲੀਲ/ਦਲੀਲਗਿਣਤੀ, nested-call arg stack, main wrapper
+weak nirmal_set_args naal. Typed program exit 42 + stdout
+stage0 barabar (native test), type mismatch exit 1.
+Bootstrap proof: stage1 emitter (stage0 Rust naal built,
+52,288 B) apne source (75,533 B) nu compile karda hai;
+clang+host_io stage2 (60,432 B) bananda hai; stage2 da IR
+stage1 IR naal byte-identical (sha256
+2c907806635cdabd4a3c3510dcad2848397960d4aa1f0090de6bb4c7bbe28d15,
+297,922 B IR). Self-emit 9 runs min/med stage1 0.2488/0.2532s,
+stage2 0.2487/0.2562s — barabar, jeet claim nahi.
+Subset sach: self-hosted compiler oh subset cover karda hai jo
+ohde apne source vich vartya hai; stage0 di poori feature
+parity (widths, float, struct/enum, borrow, modules) hale
+baaki — complete compiler da daava nahi.
+Agla target: feature parity hisse ik-ik (widths/float/struct),
+har hissa bootstrap byte-identical barkarar rakh ke.
+
+### E46. Selfhost width parity (2026-12-12, N1)
+Emitter hun ਪੂਰਨ੮/੧੬/੬੪ + ਕੁਦਰਤੀ੮/੧੬/੩੨/੬੪ emit karda hai:
+params/return/locals, context-typed range-checked literals
+(annotation/assignment/return/arg/binary/comparison context),
+signed/unsigned division/comparison, mixed signed/unsigned
+reject, out-of-range (i8 128, u8 -1) explicit exit 1.
+Literal magnitude hale i32-bounded hai — sach, i64/u64 vadda
+literal agla gap hai. Widths program stage1 IR clang build
+exit 42, stage0 vi 42 (native test).
+Bootstrap barkarar: stage1 (56,416 B) apne source (81,061 B)
+nu compile, stage2 (64,640 B) IR byte-identical (sha256
+8b22ba262f706f462c0123be70d87573c1235f780287948379a655ef8f846756,
+323,514 B IR). Self-emit 9 runs min/med stage1 0.2833/0.2874s,
+stage2 0.2836/0.2885s — barabar, jeet claim nahi.
+Agla target: float parity, bootstrap barkarar rakh ke.
+
+### E47. Selfhost float parity (2026-12-12, N1)
+Emitter ਦਸ਼ਮਲਵ੩੨/੬੪ f32/f64 emit karda hai: params/return/
+locals, context float literal (default f64), fadd/fsub/fmul/
+fdiv, fcmp ordered (NaN equality false), unary minus.
+Float program stage1 exit 42, stage0 vi 42 (native test).
+Bootstrap barkarar byte-identical sha256
+19fdf796e1c923921eea9d664127a459b0eb1f8c00ef164e8d865cbaed1310d6,
+348,140 B IR, source 86,135 B. Self-emit 9 runs min/med
+stage1 0.3098/0.3236s, stage2 0.3002/0.3108s.
+Agla target: struct/enum/match parity.
+
+### E48. Selfhost struct parity (2026-12-12, N1)
+Emitter ਬਣਤਰ/ਢਾਂਚਾ declaration, construction (field order
+kise vi, exactly once), field access/assign, pass/return by
+value emit karda hai. Struct fixture stage1 exit 42, stage0
+vi 42 (native test); missing/duplicate field exit 1.
+Bootstrap barkarar byte-identical sha256
+13cb177541699f51c03ed1b786ea43c6c1542fedab2d3268164345057348f5e4,
+393,570 B IR, source 97,513 B, stage1 64,952 B stage2 73,136 B.
+Agla target: enum/match parity.
