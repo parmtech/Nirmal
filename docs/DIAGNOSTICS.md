@@ -1,6 +1,6 @@
 # Nirmal diagnostics — ਗ਼ਲਤੀ ਸੁਨੇਹੇ ਦਾ ਨਿਯਮ
 
-Status: **codes + sujhaav + span/caret implemented (N2, PR #9/#12/#16 merged); C15: E115–E118 codes, poora-naa caret (`^^^`), tab/CRLF sahi, bina-code error te vi line:column+caret.** Formatter/LSP bacha hai. Hun error
+Status: **codes + sujhaav + span/caret implemented (N2, PR #9/#12/#16 merged); C15: E115–E118 codes, poora-naa caret (`^^^`), tab/CRLF sahi, bina-code error te vi line:column+caret; C15 slice2: structured `Diagnostic{code,hint,byte,message}` + exact-format test manifest.** Formatter/LSP bacha hai. Hun error
 `file: ਗ਼ਲਤੀ[code]: <message>` + `ਸੁਝਾਅ:` line hai; kuch message vich byte position hai,
 kuch vich Punjabi hint hai, zyada English ne (`compiler/src/lib.rs`,
 `parser.rs`, `check.rs`). Eh file oh target dasdi hai jo formatter te
