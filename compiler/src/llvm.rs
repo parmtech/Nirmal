@@ -2,8 +2,8 @@
 //! LLVM lowering for the checked Nirmal subset. Symbol names are derived
 //! from source order, so source identifiers never become LLVM syntax.
 use crate::check::{
-    atomic_order, builtin, check_module, entry_index, hardware, is_checked_conversion, Builtin,
-    Hardware,
+    atomic_order, builtin, check_module, entry_index, hardware, is_alloc, is_checked_conversion,
+    is_free, Builtin, Hardware,
 };
 use crate::parser::{EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
 use std::collections::{HashMap, HashSet};
@@ -55,6 +55,8 @@ struct TextSupport<'a> {
     compare: bool,
     write: bool,
     read: bool,
+    alloc: bool,
+    free: bool,
 }
 
 /// Emit a freestanding module with an optional exported i32 entry point.
@@ -182,6 +184,14 @@ pub fn emit_module(
     }
     if texts.read {
         ir.push_str("declare ptr @nirmal_read(ptr)\n");
+    }
+    // Allocator dependency is opt-in (v0.4-18): declared only when
+    // ਯਾਦਵੰਡ/ਯਾਦਛੱਡੋ is actually used.
+    if texts.alloc {
+        ir.push_str("declare ptr @malloc(i64)\n");
+    }
+    if texts.free {
+        ir.push_str("declare void @free(ptr)\n");
     }
     if texts.compare {
         ir.push_str(TEXT_EQ);
@@ -1059,6 +1069,10 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     /// exact at native width with no allocation or boxing.
     fn encode_payload(&mut self, value: Value, bits: u32) -> String {
         let from = value.0;
+        if from.is_raw() || from.is_fn_ptr() {
+            // Native address in the i64 payload slot; no boxing.
+            return self.temp(format!("ptrtoint {value} to i{bits}"));
+        }
         if from.is_float() {
             let width = if from == Ty::F32 { 32 } else { 64 };
             let raw = self.temp(format!("bitcast {value} to i{width}"));
@@ -1082,6 +1096,9 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     }
 
     fn decode_payload(&mut self, raw: String, bits: u32, target: Ty) -> Value {
+        if target.is_raw() || target.is_fn_ptr() {
+            return Value(target, self.temp(format!("inttoptr i{bits} {raw} to ptr")));
+        }
         if target.is_float() {
             let width = if target == Ty::F32 { 32 } else { 64 };
             let narrowed = if width == bits {
@@ -1307,6 +1324,63 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                             Value(result, self.temp(call))
                         };
                     }
+                }
+                if is_alloc(name) {
+                    // v0.4-17: explicit failure, never a trap and
+                    // never a silent null. Zero size and sizes above
+                    // PTRDIFF_MAX (where a C object cannot exist and
+                    // optimizers may assume malloc success) fail
+                    // before calling malloc; a null malloc result
+                    // fails too. Success is ਕੁਝ(ptr), failure is
+                    // ਕੁਝਨਹੀਂ; the caller must match exhaustively.
+                    self.texts.alloc = true;
+                    let kind = expected.expect("checked allocation context");
+                    let size = self.expr_ctx(&args[0], Some(Ty::Usize));
+                    let nonzero = self.temp(format!("icmp ne {size}, 0"));
+                    let fits = self.temp(format!("icmp ult i64 {}, 9223372036854775808", size.1));
+                    let valid = self.temp(format!("and i1 {nonzero}, {fits}"));
+                    let (alloc_id, fail_id, ok_id, end_id) =
+                        (self.id(), self.id(), self.id(), self.id());
+                    self.line(format!(
+                        "br i1 {valid}, label %bb{alloc_id}, label %bb{fail_id}"
+                    ));
+                    self.label(alloc_id);
+                    let ptr = self.temp(format!("call ptr @malloc({size})"));
+                    let is_null = self.temp(format!("icmp eq ptr {ptr}, null"));
+                    self.line(format!(
+                        "br i1 {is_null}, label %bb{fail_id}, label %bb{ok_id}"
+                    ));
+                    self.label(ok_id);
+                    let addr = self.temp(format!("ptrtoint ptr {ptr} to i64"));
+                    let ok_tagged =
+                        self.temp(format!("insertvalue {} zeroinitializer, i8 0, 0", ty(kind)));
+                    let ok_value = self.temp(format!(
+                        "insertvalue {} {ok_tagged}, i64 {addr}, 1",
+                        ty(kind)
+                    ));
+                    let ok_end = self.current;
+                    self.line(format!("br label %bb{end_id}"));
+                    self.label(fail_id);
+                    let fail_tagged =
+                        self.temp(format!("insertvalue {} zeroinitializer, i8 1, 0", ty(kind)));
+                    let fail_value =
+                        self.temp(format!("insertvalue {} {fail_tagged}, i64 0, 1", ty(kind)));
+                    let fail_end = self.current;
+                    self.line(format!("br label %bb{end_id}"));
+                    self.label(end_id);
+                    return Value(
+                        kind,
+                        self.temp(format!(
+                            "phi {} [ {ok_value}, %bb{ok_end} ], [ {fail_value}, %bb{fail_end} ]",
+                            ty(kind)
+                        )),
+                    );
+                }
+                if is_free(name) {
+                    self.texts.free = true;
+                    let ptr = self.expr(&args[0]);
+                    self.line(format!("call void @free({ptr})"));
+                    return Value(Ty::Unit, String::new());
                 }
                 if let Some(hw) = hardware(name) {
                     return self.hardware_call(hw, args);
@@ -1978,6 +2052,31 @@ mod tests {
         assert_eq!(entry.matches("alloca").count(), 2);
         assert!(!rest.contains("alloca"));
         assert_eq!(rest.matches("ret void").count(), 1);
+    }
+
+    #[test]
+    fn allocation_failure_is_explicit_option_tag() {
+        // v0.4-17: one malloc, null/zero -> ਕੁਝਨਹੀਂ tag via
+        // branchless select; free is one native call. A program
+        // without ਯਾਦਵੰਡ declares no allocator (v0.4-18).
+        let m = crate::parser::parse_module(
+            "ਕੰਮ f(n: ਕੁਦਰਤੀਆਕਾਰ) -> ਪੂਰਨ੩੨ {
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(n);
+                 ਮਿਲਾਨ r {
+                     ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { *p = 42; ਯਾਦਛੱਡੋ(p); } ਵਾਪਸ 42; }
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; }
+                 }
+             }",
+        )
+        .unwrap();
+        let ir = emit_module(&m.functions, &m.storage, &m.structs, &m.enums, None, &[]).unwrap();
+        assert!(ir.contains("declare ptr @malloc(i64)"), "{ir}");
+        assert!(ir.contains("declare void @free(ptr)"), "{ir}");
+        assert!(ir.contains("phi %nirmal_enum_"), "{ir}");
+        assert!(ir.contains("ptrtoint ptr"), "{ir}");
+        assert!(ir.contains("inttoptr i64"), "{ir}");
+        let plain = emit(&parse("ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }").unwrap(), None).unwrap();
+        assert!(!plain.contains("malloc"), "{plain}");
     }
 
     #[test]

@@ -415,6 +415,9 @@ impl EnumDecl {
                 None => match ty {
                     Ty::F32 | Ty::Char => 32,
                     Ty::F64 => 64,
+                    // Raw-pointer payloads (v0.4-17 allocation
+                    // result) store the native address in i64.
+                    t if t.is_raw() || t.is_fn_ptr() => 64,
                     _ => 1,
                 },
             })
