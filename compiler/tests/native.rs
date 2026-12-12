@@ -489,6 +489,13 @@ mod linux {
         assert_eq!(emitted.status.code(), Some(42));
         let ir = String::from_utf8(emitted.stdout).unwrap();
         assert!(ir.contains("ret i32 %t"), "{ir}");
+        // E73 dead-helper elimination: unused helpers/declares
+        // emit nahi hunde, sirf set_args (main wrapper) rehnda.
+        assert!(!ir.contains("@text_slice"), "{ir}");
+        assert!(!ir.contains("@llvm.trap"), "{ir}");
+        assert!(!ir.contains("@pthread_create"), "{ir}");
+        assert!(ir.contains("@nirmal_set_args"), "{ir}");
+        assert!(ir.len() < 512, "small IR {} bytes", ir.len());
         let ll = dir.0.join("out.ll");
         fs::write(&ll, &ir).unwrap();
         let built = dir.0.join("built");

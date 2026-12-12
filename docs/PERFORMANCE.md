@@ -1741,3 +1741,20 @@ hisse dooje worker kol: volatile, prefetch, partition,
 register, alloc/quota. (Checked conversion N1 E71
 main vich merge ho chuka; slice E71 C06 entry N1 E71
 entry de naal restore kiti, dono E71 label alag hisse.)
+
+### E73. Selfhost dead-helper elimination (2026-12-12, C06)
+Preamble unconditional si: har program vich 53 declares
+(45 LLVM intrinsic) + 5 text helpers, chahe use hon ja na.
+Hun usage flags emission vele set hunde ne, declares/helpers
+akhir vich sirf used hon te emit hunde ne; LLVM intrinsic
+declares bilkul drop (clang bina declare accept karda,
+fma pehlan ton bina declare si, self IR te verify).
+Measured: chhota exit42 program IR 7,798 -> 382 B (-95.1%),
+declares 53 -> 1 (sirf nirmal_set_args). Self-emit IR
+1,021,161 -> 1,018,453 B (-2,708, -0.27%), declares 53 -> 5.
+Self-emit time median 16 ms pehlan, 16-17 ms baad (noise,
+koi speed dawa nahi). Behavior barabar: small clang exit 42,
+cargo lib 106 + bin 11 + 4 + 1 pass, native 22/22.
+Bootstrap byte-identical sha256
+9f6bccebb59cf985164ccea27b9fede3018bdcc8610e01648df5ae2fd939c829,
+1,018,453 B IR, source 221,671 B, stage2 108,840 B.
