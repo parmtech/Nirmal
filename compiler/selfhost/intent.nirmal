@@ -40,7 +40,7 @@
 
 ਕੰਮ ਕਿਰਿਆਮਾਸਕ(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ mask = 0;
-    ਜੇ ਸਾਰਣੀਵਿੱਚ("ਖੋਲ੍ਹ ਖੋਲ੍ਹੋ ਖੋਲ੍ਹਿਓ ਖੋਲ੍ਹੀਂ ਖੋਲ੍ਹਣਾ ਖੋਲ ਓਪਨ khol kholna kholo open کھول کھولو खोलो", s, start, len) {
+    ਜੇ ਸਾਰਣੀਵਿੱਚ("ਖੋਲ੍ਹ ਖੋਲ੍ਹੋ ਖੋਲ੍ਹਿਓ ਖੋਲ੍ਹੀਂ ਖੋਲ੍ਹਣਾ ਖੋਲ ਓਪਨ khol kholna kholo open کھول کھولو खोलो खोलना", s, start, len) {
         mask = mask | 1;
     }
     ਜੇ ਸਾਰਣੀਵਿੱਚ("ਵਿਖਾ ਦਿਖਾ ਵਿਖਾਓ ਦਿਖਾਓ ਵਿਖਾਇਓ ਵਿਖਾਈਂ ਵਖਾ vikha dikha show وکھا दिखाओ دکھا", s, start, len) {
@@ -411,6 +411,7 @@
     ਜੇ ਹੱਲ("mat khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
     ਜੇ ਹੱਲ("نہ کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
     ਜੇ ਹੱਲ("मत खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("नहीं खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
     ਜੇ ਹੱਲ("ਨਾ ਵਿਖਾਈਂ report.txt", "report.txt") != 3100 { fail = fail + 1; }
     ਜੇ ਹੱਲ("ਨਾ ਮਿਟਾਈਂ report.txt", "report.txt") != 3200 { fail = fail + 1; }
     // Clause scope: dooji clause da positive chalda hai.
