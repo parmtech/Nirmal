@@ -866,3 +866,17 @@ shared VM, min/median, exit 55 sab da:
 Barabar — kaafi farak da dawa nahi; fayda eh hai ke mask/modulo/
 constant index hun bina runtime guard de safe ne. Zig not
 measured (toolchain nahi).
+
+### E24. Resources: ghatt memory, wadh speed/safety (2026-12-12, N2)
+- Compiler size **1,151,520 B** (~1.1 MB), check **1.8ms**,
+  full build 105.3ms vs clang 94.3ms (median 9) — build da
+  zyada time clang backend da hai, Nirmal front-end sasta hai.
+- Program binary ~15.9 KB, run RSS ~11 MB (libc baseline,
+  sab languages ikko jeha is size te).
+- Safety bina speed ghataye: proof-elimination (bounds, loop,
+  guarded, fused, reduction) — check othe hi rehnda hai jithe
+  proof nahi, safety test suite 121 pass.
+- Reliability: deterministic dialect resolver, ambiguity te
+  clarification, zero side effect; conformance 111/4/15.
+Agla resource kadam: compiler da apna allocation ghatana
+(arena parse) — number aaye bina dawa nahi.
