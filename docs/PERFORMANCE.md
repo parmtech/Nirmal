@@ -1333,3 +1333,14 @@ byte-identical sha256
 PR #146 MERGED main 5d1a499, PR CI + main CI success,
 conformance recount 122/4/4 of 130.
 Agla target: borrow parity.
+
+### E50. Selfhost borrow parity (2026-12-12, N1)
+PR #150 MERGED main 8c0e57a, CI success, recount 122/4/4.
+Emitter &T/&ਬਦਲ T params/locals, deref read/write,
+shared copyable, exclusive move-only, lexical conflict
+reject (exclusive live + owner/shared access). Borrow
+fixture stage1 exit 42 stage0 barabar; conflict exit 1.
+Bootstrap byte-identical sha256
+402b9fa63872023fa46a83899973e7dd6f6e4172f4716777fb0a6cb850172bb7,
+480,581 B IR, source 118,338 B, stage1 73,552 B stage2 85,736 B.
+Agla target: modules parity.

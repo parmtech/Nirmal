@@ -781,6 +781,40 @@ mod linux {
         .unwrap();
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(1), "non-exhaustive match");
+        // Borrow parity E50: &T / &ਬਦਲ T params, deref read/write,
+        // shared copyable, exclusive move-only + conflict reject
+        // in the self-hosted emitter; stage0 exits 42 too.
+        fs::write(
+            &input,
+            "ਕੰਮ ਵਧਾਓ(r: &ਬਦਲ ਪੂਰਨ੩੨) { *r = *r + 1; }\n\
+             ਕੰਮ ਵੇਖੋ(r: &ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *r; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 40; ਵਧਾਓ(&ਬਦਲ x); \
+             ਜੇ ਸੱਚ { ਰੱਖ a = &x; ਰੱਖ b = &x; \
+             ਜੇ ਵੇਖੋ(a) + *b != 82 { ਵਾਪਸ 1; } } \
+             ਜੇ ਸੱਚ { ਰੱਖ r = &ਬਦਲ x; *r = 42; } ਵਾਪਸ x; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "borrow emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "borrow run");
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ r = &ਬਦਲ x; ਰੱਖ q = &x; ਵਾਪਸ x; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(1), "borrow conflict");
         // Bootstrap proof E45: stage1 emitter (built by stage0
         // Rust compiler) compiles its own source; clang+host_io
         // builds stage2; stage2 emits byte-identical IR for the
