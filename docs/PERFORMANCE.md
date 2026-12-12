@@ -515,3 +515,48 @@ fence device synchronization layi lazmi hai. Agli strategy:
 range-proof naal checked-add trap hatana (N2 naal), fence
 rakh ke. Zig not measured (toolchain unavailable).
 Quantum-sim lagu nahi (deterministic ownership hai).
+
+## Combination try — alag-alag jod, best chuno (owner)
+
+Ik-ik strategy alag parkhna kaafi nahi; **alag-alag combination try karo**
+te best jod rakho. Kai vaar do kamzor cheezan jud ke tez bandiyaan ne,
+kai vaar do tez cheezan jud ke holi ho jandiyaan ne (interaction).
+Target ohi hai: **C/Rust/Zig nede-tede na laggan** — farak saaf dikhe,
+number naal. Jinni der farak saaf nahi, combination badal-badal ke
+try jaari rakho.
+
+### Combination axes (har ik on/off ya choice)
+
+| Axis | Options |
+| --- | --- |
+| Trap check | hamesha / static-proof te hatao / hoist / fused ik check |
+| Optimization | O2 / O3 / march=native (opt-in) / LTO / PGO / BOLT |
+| Data layout | AoS / SoA / cache-line padded / bitset / sparse |
+| Allocator | explicit / arena / pool / free-list |
+| Parallel | single / per-CPU / work-stealing / lock-free ring |
+| Precision | float32 / float64 / fixed-point (galti hadd naal) |
+| Khoj | greedy / annealing / population / tensor-MPS |
+| Dialect lookup | linear / binary / hash (size hisaab) |
+
+### Tareeka
+
+1. Pehla ik-ik axis da best labho (main effect).
+2. Phir bestan de jod try karo; har jod da number alag likho —
+   jod da fayda = jod number − ikalle bestan da andaza. Interaction
+   positive hai taan rakho, negative hai taan wajah labho.
+3. Poora factorial mehnga hove taan fractional design / annealing
+   naal khoj karo, par aakhri faisla asal benchmark naal hi hovega.
+4. Har combination te chaar number: runtime, memory, size, compile;
+   reliability test (trap, conformance, 48 boots) pass lazmi.
+   Safety ghata ke jeet nahi laini.
+5. Best combination is file vich "current best jod" likho; nava jod
+   us nu harave taan hi badlo. Purana jod record vich rahe.
+
+### Current best jod (sach, hun tak)
+
+LLVM O2 + trap static-proof te hatao (bounds/range/overflow proof hove
+taan hi) + chhota binary layout + binary/hash dialect lookup size
+hisaab + annealing offline khoj. Gap hale hai: branch workload C to
+pichhe, fence loop collapse nahi hunda. Agle jod: range-proof +
+fence rakho, PGO/BOLT toolchain theek karke, SoA + SIMD sabit karke.
+Har jod da result ithe number naal aavega; bina number de "best" nahi.
