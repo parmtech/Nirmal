@@ -279,6 +279,9 @@ fn native(ir: &str, opts: &Options, out: &Path, runtime: Option<&Path>) -> Resul
     if ir.contains("@pthread_create") {
         cmd.arg("-pthread");
     }
+    if ir.contains("@llvm.fma") {
+        cmd.arg("-lm");
+    }
     let mut child = cmd
         .arg("-o")
         .arg(out)
