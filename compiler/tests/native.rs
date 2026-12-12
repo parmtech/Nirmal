@@ -3406,6 +3406,79 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "fnptr-i64-lit run");
+        // E156 operator precedence: eq rel ton hethaan
+        // (a<b==ਸੱਚ), neg chain (- -a), block comment
+        // exit 42; !a<b dono-reject (! unary hai).
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ a=1; ਬਦਲ b=2; \
+             ਜੇ a<b==ਸੱਚ && - -42==42 { ਵਾਪਸ 40 /*x*/ + 2; } ਵਾਪਸ 7; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "op-prec emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "op-prec run");
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ a=1; ਬਦਲ b=2; \
+             ਜੇ !a<b { ਵਾਪਸ 42; } ਵਾਪਸ 7; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_ne!(emitted.status.code(), Some(42), "op-not-int-cmp reject");
+        // E157 lexer: block comment har scan vich
+        // (ਕੰਮ/*c*/ਮੁੱਖ, block andar }), underscore
+        // number, ੲ naam exit 42; unterminated block,
+        // mixed-script naam, raw deref bahar reject.
+        fs::write(
+            &input,
+            "ਕੰਮ/*c*/ਮੁੱਖ() -> ਪੂਰਨ੩੨ { /* } \" */ \
+             ਰੱਖ ੲ: ਪੂਰਨ੩੨ = 4_2; ਵਾਪਸ ੲ; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "lex emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "lex run");
+        for (src, label) in [
+            (
+                "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; } /* band\n",
+                "lex unterminated block reject",
+            ),
+            (
+                "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ xਨਾਮ: ਪੂਰਨ੩੨ = 42; ਵਾਪਸ xਨਾਮ; }\n",
+                "lex mixed-script reject",
+            ),
+            (
+                "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x=42; ਰੱਖ p: *ਪੂਰਨ੩੨ = &x; ਵਾਪਸ *p; }\n",
+                "lex raw deref outside reject",
+            ),
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_ne!(emitted.status.code(), Some(42), "{label}");
+        }
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(
