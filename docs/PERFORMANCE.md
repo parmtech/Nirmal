@@ -9,6 +9,29 @@ ehna chaaran te parkheya janda hai.
 ਪੰਜਾਬੀ ਵਿੱਚ: ਜਿਹੜੀ ਚਾਲ ਸਭ ਤੋਂ ਤੇਜ਼ ਤੇ ਸੁਰੱਖਿਅਤ ਸਾਬਤ ਹੋਵੇ, ਉਹੀ ਰੱਖੋ;
 ਜਿਹੜੀ ਹੌਲੀ ਪਵੇ, ਉਹਦਾ ਕਾਰਨ ਲਿਖ ਕੇ ਛੱਡੋ — ਮੁੜ ਉਹੀ ਗ਼ਲਤੀ ਨਾ ਹੋਵੇ।
 
+## Benchmark bar (owner, 2026-12-12) — C/Rust/Zig to uppar
+
+**C, Rust, Zig hi benchmark ne** — duniya diyaan sab to tez te reliable
+languages. Hor kise naal tulna karke khush nahi hona. **Target: ohna to
+uppar result le ke hi agge turna hai** — har metric te alag:
+
+| Metric | Bar (sab to best rival) | Hun Nirmal (E1/E2) | Gap / target |
+| --- | --- | --- | --- |
+| Run speed | C 0.0111s | 0.0122s | ~10% pichhe → trap hoist (E4) naal bar to uppar |
+| Binary size | C 15,968 B | **15,920 B** | **bar to uppar hai** — rakho, vadhan na deo |
+| Compile time | C 0.0968s | 0.0978s | lagbhag barabar → cache experiment |
+| Front-end check | (rival kol nahi) | 1.6 ms | apni takat — LSP/formatter is te bane |
+| Memory RSS | ~10,984 KiB sab | 10,980 KiB | barabar, par number dhokha hai — VmHWM napo |
+| Scheduler policy | C 4.543 ns/tick | **4.311 ns/tick** | **bar to uppar hai** (policy only, E7 asal tick) |
+| Reliability | Rust safety / C control / Zig simplicity | trap ON, 48 boots, conformance guard | teeno di best gall ikko jagah — eh asal jeet hai |
+
+Rule: je koi metric bar to thalle hai, oh is file vich **gap** likheya
+rahega te usda experiment queue vich hovega. "Lagbhag barabar" nu jeet
+nahi kehna. Jeet sirf number naal, ikko workload/machine/flags saaf
+likh ke. Reliability vich uppar hon da matlab: C jinna control, Rust
+jinni safety, Zig jinni saafgi — te Punjabi vich galti samajh aave,
+jo teeno kol nahi hai.
+
 ## Hun tak de number (sach, caveat naal)
 
 ### E1. Hosted workload vs C/Rust/Zig (2026-12-12, `benchmarks/README.md`)
