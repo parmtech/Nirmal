@@ -383,7 +383,10 @@ mod linux {
         // Stage1 self-hosting subset: lexer, recursive-descent
         // parser and hash-map checker written in Nirmal, compiled
         // by stage0 Rust; driver exercises hosted argv.
-        for name in ["lexer", "parser", "ast", "checker"] {
+        // C13 collections: 1024-slot hashmap (insert/update/
+        // delete/tombstone/compaction/load-limit) + vec, Nirmal
+        // vich, 700-key bulk parkh samet exit 42.
+        for name in ["lexer", "parser", "ast", "checker", "collections"] {
             let dir = TempDir::new();
             let program = dir.0.join(name);
             let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

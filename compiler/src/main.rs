@@ -682,42 +682,79 @@ fn main() -> ExitCode {
         .unwrap_or(ExitCode::FAILURE)
 }
 
+/// One structured diagnostic (docs/DIAGNOSTICS.md migration step 1):
+/// stable code + Punjabi hint + byte span + original message. The
+/// formatter and the future LSP `publishDiagnostics` read this same
+/// struct, so line/akhar math lives in exactly one place. Built
+/// only on the error path: a correct program pays nothing.
+struct Diagnostic<'a> {
+    code: Option<&'static str>,
+    hint: Option<&'static str>,
+    byte: Option<usize>,
+    message: &'a str,
+}
+
+impl<'a> Diagnostic<'a> {
+    fn from_error(message: &'a str) -> Self {
+        let (code, hint) = match punjabi_diagnostic(message) {
+            Some((code, hint)) => (Some(code), Some(hint)),
+            None => (None, None),
+        };
+        Diagnostic {
+            code,
+            hint,
+            byte: byte_position(message),
+            message,
+        }
+    }
+
+    /// Exact user-facing text: `file:line:col: ਗ਼ਲਤੀ[code]: message`,
+    /// source line, caret line, `ਸੁਝਾਅ:` line. Location + caret show
+    /// even when no stable code matches yet: where is never hidden.
+    /// Without a byte span (or source), code + hint still show.
+    fn format(&self, file: &Path, source: &str) -> String {
+        let file = file.display();
+        let mut out = String::new();
+        match self.byte {
+            Some(byte) if !source.is_empty() => {
+                let (line, col, _) = locate(source, byte);
+                let (text, caret) = render_caret(source, byte);
+                match self.code {
+                    Some(code) => out.push_str(&format!(
+                        "{file}:{line}:{col}: ਗ਼ਲਤੀ[{code}]: {}\n",
+                        self.message
+                    )),
+                    None => {
+                        out.push_str(&format!("{file}:{line}:{col}: ਗ਼ਲਤੀ: {}\n", self.message))
+                    }
+                }
+                out.push_str(&format!("  {text}\n  {caret}\n"));
+            }
+            _ => match self.code {
+                Some(code) => {
+                    out.push_str(&format!("{file}: ਗ਼ਲਤੀ[{code}]: {}\n", self.message))
+                }
+                None => out.push_str(&format!("{file}: ਗ਼ਲਤੀ: {}\n", self.message)),
+            },
+        }
+        if let Some(hint) = self.hint {
+            out.push_str(&format!("ਸੁਝਾਅ: {hint}\n"));
+        }
+        out
+    }
+}
+
 fn run() -> ExitCode {
     match options() {
         Ok(None) => return ExitCode::SUCCESS,
         Ok(Some(opts)) => match compile(&opts) {
             Ok(()) => return ExitCode::SUCCESS,
             Err(e) => {
-                let diag = punjabi_diagnostic(&e);
                 let source = fs::read_to_string(&opts.inputs[0]).unwrap_or_default();
-                match (diag, byte_position(&e)) {
-                    (diag, Some(byte)) if !source.is_empty() => {
-                        // Location + caret show even when no stable
-                        // code matches yet: where is never hidden.
-                        let (line, col, _) = locate(&source, byte);
-                        let (text, caret) = render_caret(&source, byte);
-                        match diag {
-                            Some((code, _)) => eprintln!(
-                                "{}:{line}:{col}: ਗ਼ਲਤੀ[{code}]: {e}",
-                                opts.inputs[0].display()
-                            ),
-                            None => eprintln!(
-                                "{}:{line}:{col}: ਗ਼ਲਤੀ: {e}",
-                                opts.inputs[0].display()
-                            ),
-                        }
-                        eprintln!("  {text}");
-                        eprintln!("  {caret}");
-                        if let Some((_, hint)) = diag {
-                            eprintln!("ਸੁਝਾਅ: {hint}");
-                        }
-                    }
-                    (Some((code, hint)), _) => {
-                        eprintln!("{}: ਗ਼ਲਤੀ[{code}]: {e}", opts.inputs[0].display());
-                        eprintln!("ਸੁਝਾਅ: {hint}");
-                    }
-                    (None, _) => eprintln!("{}: ਗ਼ਲਤੀ: {e}", opts.inputs[0].display()),
-                }
+                eprint!(
+                    "{}",
+                    Diagnostic::from_error(&e).format(&opts.inputs[0], &source)
+                );
             }
         },
         Err(e) => eprintln!("nirmal: {e}"),
@@ -843,6 +880,34 @@ mod tests {
         assert_eq!(byte_position("unsupported character at byte 42"), Some(42));
         assert_eq!(byte_position("unknown local 'x'"), None);
         assert_eq!(locate("ਅ", 99), (1, 2, "ਅ"));
+    }
+
+    #[test]
+    fn diagnostic_format_is_exact() {
+        // C15 slice 2: exact-format manifest (docs/DIAGNOSTICS.md
+        // step 4) — line:column:code + source + caret + sujhaav.
+        let source = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ ਨਤੀਜਾ = ਅਣਜਾਣ;\n}";
+        let byte = source.find("ਅਣਜਾਣ").unwrap();
+        let error = format!("unknown local 'ਅਣਜਾਣ' at byte {byte}");
+        assert_eq!(
+            Diagnostic::from_error(&error).format(Path::new("sum.nirmal"), source),
+            "sum.nirmal:2:14: ਗ਼ਲਤੀ[E106]: unknown local 'ਅਣਜਾਣ' at byte 81\n      ਰੱਖ ਨਤੀਜਾ = ਅਣਜਾਣ;\n               ^^^^\nਸੁਝਾਅ: ਇਹ ਨਾਂ ਪਹਿਲਾਂ ਬਣਾਇਆ ਨਹੀਂ ਗਿਆ — ਸਪੈਲਿੰਗ ਵੇਖੋ, ਜਾਂ ਪਹਿਲਾਂ ਰੱਖ/ਕੰਮ ਨਾਲ ਬਣਾਓ।\n"
+        );
+        // No stable code yet: location + caret still show, no hint.
+        let error = format!("weird internal state at byte {byte}");
+        let shown = Diagnostic::from_error(&error).format(Path::new("sum.nirmal"), source);
+        assert!(shown.starts_with("sum.nirmal:2:14: ਗ਼ਲਤੀ: weird"), "{shown}");
+        assert!(shown.contains("^^^^") && !shown.contains("ਸੁਝਾਅ"), "{shown}");
+        // No byte span: code + hint, no invented location.
+        assert_eq!(
+            Diagnostic::from_error("missing return").format(Path::new("sum.nirmal"), source),
+            "sum.nirmal: ਗ਼ਲਤੀ[E102]: missing return\nਸੁਝਾਅ: ਕੰਮ ਦੇ ਅੰਤ ਵਿੱਚ ਵਾਪਸ ਨਾਲ ਜਵਾਬ ਦੇਣਾ ਰਹਿ ਗਿਆ ਹੈ।\n"
+        );
+        // Neither code nor span: plain, nothing fabricated.
+        assert_eq!(
+            Diagnostic::from_error("clang failed").format(Path::new("sum.nirmal"), ""),
+            "sum.nirmal: ਗ਼ਲਤੀ: clang failed\n"
+        );
     }
 
     #[test]
