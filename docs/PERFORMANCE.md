@@ -1982,6 +1982,37 @@ ef78ff8bec254a8af81443d7377dbe5ce9a6b669049b11db4e2561ce4d00eacf,
 831,981 B IR, source 245,173 B, stage2 126,088 B;
 cargo lib 106 + bin 11 + 4 + 1 + 4, native 22/22.
 
+### E81. User generic function emitter parity (2026-12-12, N1)
+
+Audit: generic ਬਣਤਰ/ਚੋਣ declarations, type-argument
+inference, cross-module generic calls stage0 vich vi
+deferred han; user generic functions (C11) stage0 vich
+si par selfhost emitter exit 1 dinda si — genuine
+parity gap. Emitter vich source-expansion pre-pass:
+template ikatthe (ਜਨਤਕ sameet), har explicit
+instantiation layi concrete ਨਾਂ__gN function template
+di jagah, call site mangled, type parameter di jagah
+type-argument text; nested generic (ਦੋਵਾਰ<T> andar
+ਪਛਾਣ<T>) substitution closure, same type arguments
+ikko instantiation, mangled-name collision bump.
+Reject (stage0 barabar): wrong argument count, bare
+generic call, ਤਰਕ > wali invalid instantiation,
+duplicate template/function, generic ਰੁਕਾਵਟ/ਬਾਹਰੀ/
+ਸਫਾਈ, qualified/dooje-module generic call. Cap:
+template 64, parameter 8, instantiation 256, depth
+64 — cap te explicit error, guess nahi. Template na
+hove taan source nahi badalda.
+
+Proof: generics.nirmal fixture stage1 emit exit 42,
+clang -O2 run exit 42; multi-parameter + reuse +
+collision fixture exit 42; 3 reject case exit 1.
+Bootstrap byte-identical sha256 a834c674, IR
+1,117,653 B, source 323,253 B, stage1 157,600 B,
+stage2 161,360 B, self-emit 32/33 ms. Generics
+fixture emit (9 run): stage1 min 1.6/med 3.43 ms,
+stage0 emit-ir min 1.86/med 2.02 ms (chhota input,
+process start dominant; jeet da dawa nahi). Fixture
+IR stage1 2,303 B vs stage0 3,982 B.
 ### E81. Selfhost string-global compaction (2026-12-12, C06)
 @str waste measure (merged self-emit IR 831,981 B):
 395 constant, line bytes 51,788 (6.22% IR, E76-E80

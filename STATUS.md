@@ -81,7 +81,8 @@ License: Apache-2.0. Koi stable release nahi — experimental hai.
   har instantiation concrete type naal check hundi hai, zero runtime
   cost (boxing/dispatch nahi), syntax PROPOSED (v0.5-21). Bacha: generic
   ਬਣਤਰ/ਚੋਣ declarations, type-argument inference, cross-module generic
-  calls, selfhost emitter parity.
+  calls. Selfhost emitter parity E81 done (source-expansion
+  pre-pass, nested closure, bootstrap byte-identical).
 - C-layout fixture (v0.3-19 deferred; struct/ABI layout hale design hai).
 - **Hardware subset chalda hai (v0.6):** ਅਸਥਿਰਪੜ੍ਹੋ/ਅਸਥਿਰਲਿਖੋ volatile MMIO,
   ਪਰਮਾਣੂਪੜ੍ਹੋ/ਪਰਮਾਣੂਲਿਖੋ atomics named orders naal (ਢਿੱਲਾ/ਗ੍ਰਹਿਣ/ਰਿਹਾਈ/ਗ੍ਰਹਿਣਛੱਡ/ਕ੍ਰਮਬੱਧ,
