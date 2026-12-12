@@ -1636,3 +1636,20 @@ jog hai jaan sach naal radd:
 - **Intent-first programming:** code di jagah matlab likho,
   compiler raah labhe — dialect resolver isse disha vich pehla
   kadam hai. Eh sab ton wadda out-of-box mauqa hai Nirmal layi.
+
+### E70. Selfhost file-write + char-count parity (2026-12-12, C06)
+Emitter vich ਫਾਈਲਲਿਖੋ (alias ਫਾਈਲਲਿਖ) (path, text) -> i32
+bytes ja -1, @nirmal_write_file call stage0 barabar;
+ਅੱਖਰਗਿਣਤੀ (alias ਅੱਖਰਾਂਦੀਗਿਣਤੀ) codepoint count internal
+@text_chars (continuation-byte skip, stage0 helper barabar).
+User-declared function jeetda hai (idx<0 branch).
+Fixture: write+readback length barabar, bad-dir -1, empty 0,
+ਅੱਖਰਗਿਣਤੀ("abcਪੰਜਾਬੀ")=9 — emitter IR clang -O2 exit 42,
+stage0 vi 42; galat arity/type 5 case exit 1. Cargo lib 104
++ bin 11 + 4 + 1 pass; native 21/22 (float-exponent
+pre-existing fail, E64 unmerged, is tabdeeli ton pehlan da).
+Bootstrap byte-identical sha256
+d9e056661826646b081a93f1b0d0c0a9bd232ae3bd7221d54ba8b6deb3dfad5b,
+950,383 B IR, source 200,364 B, stage2 100,016 B.
+Bache C06 gaps: ਟੁਕੜਾ slice, atomic raw-pointer operand,
+string alias verification (ਖੋਜੋ/ਸ਼ੁਰੂਆਤ/ਅੰਤਵਿੱਚ).

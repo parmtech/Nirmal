@@ -19,8 +19,8 @@ list each C06 slice instead of re-grepping.
 | Find | ਲੱਭੋ | partial | name occurs; verify alias ਖੋਜੋ |
 | Starts | ਸ਼ੁਰੂ | partial | verify alias ਸ਼ੁਰੂਆਤ |
 | Ends | ਅੰਤ | partial | verify alias ਅੰਤਵਿੱਚ |
-| CharCount | ਅੱਖਰਗਿਣਤੀ | **no** | C12 strings, emitter gap |
-| FileWrite | ਫਾਈਲਲਿਖੋ | **no** | C14 file IO, emitter gap |
+| CharCount | ਅੱਖਰਗਿਣਤੀ | yes | E70 |
+| FileWrite | ਫਾਈਲਲਿਖੋ | yes | E70 |
 | Checked conversion | ਜਾਂਚਬਦਲੀ | **no** | E64 unmerged (other worker) |
 | Min/Max | ਘੱਟੋਘੱਟ/ਵੱਧੋਵੱਧ | yes | E66 |
 | Alloc/Free | ਯਾਦਵੰਡ/ਯਾਦਛੱਡੋ | **no** | E64 unmerged (other worker) |
@@ -42,6 +42,6 @@ floor/ceil/round/trunc, exp/log/pow, memcpy/memset/memmove,
 trap/unreachable, assume. Int-to-int checked narrowing is also
 rejected by stage0 `conversion_allowed`.
 
-Remaining independent C06 gaps after E68: ਟੁਕੜਾ slice,
-ਅੱਖਰਗਿਣਤੀ char count, ਫਾਈਲਲਿਖੋ file write, atomic raw-pointer
-operand form, string builtin alias verification.
+Remaining independent C06 gaps after E70: ਟੁਕੜਾ slice,
+atomic raw-pointer operand form, string builtin alias
+verification (ਖੋਜੋ/ਸ਼ੁਰੂਆਤ/ਅੰਤਵਿੱਚ).
