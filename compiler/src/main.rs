@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Offline driver. Only native object generation and linking require Clang.
-use nirmal::{check, llvm, normalize_name, parser};
+use nirmal::{check, llvm, modules, normalize_name, parser};
 use std::env;
 use std::fs;
 use std::io::{self, Read, Write};
@@ -8,10 +8,13 @@ use std::path::{Path, PathBuf};
 use std::process::{self, Command, ExitCode, Stdio};
 
 const USAGE: &str = "Nirmal • ਨਿਰਮਲ
-  nirmal check INPUT
-  nirmal emit-ir INPUT [--entry NAME] [--export NAME=ALIAS]... [-o FILE]
-  nirmal emit-obj INPUT [--entry NAME] [--export NAME=ALIAS]... [-O0|-O2] -o FILE
-  nirmal build INPUT [--entry NAME] [-O0|-O2] -o FILE
+  nirmal check INPUT...
+  nirmal emit-ir INPUT... [--entry NAME] [--export NAME=ALIAS]... [-o FILE]
+  nirmal emit-obj INPUT... [--entry NAME] [--export NAME=ALIAS]... [-O0|-O2] -o FILE
+  nirmal build INPUT... [--entry NAME] [-O0|-O2] -o FILE
+
+Several INPUT files are linked as modules (ਮੋਡੀਊਲ/ਵਰਤ/ਜਨਤਕ, v0.5);
+--entry may be qualified as ਮੋਡੀਊਲ::ਕੰਮ.
 
 Add --single-core to permit explicit shared storage in a serialized program.
 build defaults to ਮੁੱਖ. Native builds use clang or NIRMAL_CLANG.
@@ -33,7 +36,7 @@ enum Action {
 
 struct Options {
     action: Action,
-    input: PathBuf,
+    inputs: Vec<PathBuf>,
     output: Option<PathBuf>,
     entry: Option<String>,
     exports: Vec<(String, String)>,
@@ -58,7 +61,7 @@ fn options() -> Result<Option<Options>, String> {
         Some("build") => Action::Build,
         _ => return Err(USAGE.to_owned()),
     };
-    let input = PathBuf::from(args.next().ok_or("missing input file")?);
+    let mut inputs = vec![PathBuf::from(args.next().ok_or("missing input file")?)];
     let native = matches!(action, Action::Object | Action::Build);
     let mut output = None;
     let mut entry = None;
@@ -85,6 +88,7 @@ fn options() -> Result<Option<Options>, String> {
                 exports.push((normalize_name(name), alias.to_owned()));
             }
             Some("--single-core") if !single_core => single_core = true,
+            Some(path) if !path.starts_with('-') => inputs.push(PathBuf::from(path)),
             Some("-O0") if opt.is_none() && native => opt = Some("-O0"),
             Some("-O2") if opt.is_none() && native => opt = Some("-O2"),
             _ => return Err(format!("unexpected or repeated option {arg:?}\n{USAGE}")),
@@ -98,7 +102,7 @@ fn options() -> Result<Option<Options>, String> {
     }
     Ok(Some(Options {
         action,
-        input,
+        inputs,
         output,
         entry,
         exports,
@@ -244,10 +248,39 @@ fn native(ir: &str, opts: &Options, out: &Path, runtime: Option<&Path>) -> Resul
 }
 
 fn compile(opts: &Options) -> Result<(), String> {
-    let bytes = fs::read(&opts.input).map_err(|e| e.to_string())?;
-    let source = std::str::from_utf8(&bytes)
-        .map_err(|e| format!("invalid UTF-8 at byte {}", e.valid_up_to()))?;
-    let module = parser::parse_module(source)?;
+    let mut parsed = Vec::new();
+    for input in &opts.inputs {
+        let bytes = fs::read(input).map_err(|e| e.to_string())?;
+        let source = std::str::from_utf8(&bytes)
+            .map_err(|e| format!("invalid UTF-8 at byte {}", e.valid_up_to()))?;
+        parsed.push(parser::parse_module(source)?);
+    }
+    // Several files, or one file with imports, link as modules.
+    let module = if parsed.len() > 1 || !parsed[0].imports.is_empty() {
+        modules::link(parsed)?
+    } else {
+        parsed.pop().unwrap()
+    };
+    // An unqualified entry resolves to the unique ਮੋਡੀਊਲ::entry.
+    let entry = match &opts.entry {
+        Some(name) if !name.contains("::") => {
+            let suffix = format!("::{name}");
+            let mut found = module
+                .functions
+                .iter()
+                .filter(|f| f.name == *name || f.name.ends_with(&suffix));
+            match (found.next(), found.next()) {
+                (Some(f), None) => Some(f.name.clone()),
+                (Some(_), Some(_)) => {
+                    return Err(format!(
+                        "entry '{name}' is ambiguous across modules; qualify it as ਮੋਡੀਊਲ::{name}"
+                    ))
+                }
+                _ => Some(name.clone()),
+            }
+        }
+        other => other.clone(),
+    };
     if !module.storage.is_empty() && !opts.single_core {
         return Err("shared storage requires --single-core and serialized calls".into());
     }
@@ -269,14 +302,14 @@ fn compile(opts: &Options) -> Result<(), String> {
         &module.storage,
         &module.structs,
         &module.enums,
-        opts.entry.as_deref(),
+        entry.as_deref(),
         &exports,
     )?;
     if opts.action == Action::Build {
         ir.push_str(MAIN);
     }
     if let Some(out) = &opts.output {
-        publish(&opts.input, out, |tmp| {
+        publish(&opts.inputs[0], out, |tmp| {
             if opts.action == Action::Ir {
                 fs::write(tmp, &ir).map_err(|e| e.to_string())
             } else if needs_host_io(opts.action, &ir) {
@@ -299,13 +332,22 @@ fn punjabi_diagnostic(error: &str) -> Option<(&'static str, &'static str)> {
     let found = if error.contains("unsupported character") || error.contains("mixed identifier") {
         ("E001", "ਇਹ ਅੱਖਰ ਇੱਥੇ ਨਹੀਂ ਚੱਲਦਾ — ਨਾਂ ਵਿੱਚ ਇੱਕੋ ਲਿਪੀ ਦੇ ਅੱਖਰ ਰੱਖੋ।")
     } else if error.contains("mixed") {
-        ("E002", "ਇੱਕੋ ਅੰਕ ਵਿੱਚ ਗੁਰਮੁਖੀ ਤੇ ਅੰਗਰੇਜ਼ੀ ਅੰਕ ਨਾ ਮਿਲਾਓ — ਇੱਕੋ ਤਰ੍ਹਾਂ ਦੇ ਅੰਕ ਵਰਤੋ।")
+        (
+            "E002",
+            "ਇੱਕੋ ਅੰਕ ਵਿੱਚ ਗੁਰਮੁਖੀ ਤੇ ਅੰਗਰੇਜ਼ੀ ਅੰਕ ਨਾ ਮਿਲਾਓ — ਇੱਕੋ ਤਰ੍ਹਾਂ ਦੇ ਅੰਕ ਵਰਤੋ।",
+        )
     } else if error.contains("unterminated") {
-        ("E003", "ਕੁਝ ਬੰਦ ਕਰਨਾ ਰਹਿ ਗਿਆ ਹੈ — ਬਰੈਕਟ, ਲਿਖਤ ਜਾਂ ਟਿੱਪਣੀ ਦਾ ਅੰਤ ਵੇਖੋ।")
+        (
+            "E003",
+            "ਕੁਝ ਬੰਦ ਕਰਨਾ ਰਹਿ ਗਿਆ ਹੈ — ਬਰੈਕਟ, ਲਿਖਤ ਜਾਂ ਟਿੱਪਣੀ ਦਾ ਅੰਤ ਵੇਖੋ।",
+        )
     } else if error.contains("out of range") || error.contains("too large") {
         ("E004", "ਅੰਕ ਹੱਦ ਤੋਂ ਵੱਡਾ ਹੈ — ਛੋਟਾ ਅੰਕ ਵਰਤੋ।")
     } else if error.contains("entry must have signature") || error.contains("unknown entry") {
-        ("E105", "ਸ਼ੁਰੂਆਤੀ ਕੰਮ ਦੀ ਸ਼ਕਲ ਵੇਖੋ — ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।")
+        (
+            "E105",
+            "ਸ਼ੁਰੂਆਤੀ ਕੰਮ ਦੀ ਸ਼ਕਲ ਵੇਖੋ — ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।",
+        )
     } else if error.contains("immutable") {
         ("E103", "ਰੱਖ ਨਾਲ ਬਣੀ ਚੀਜ਼ ਬਦਲੀ ਨਹੀਂ ਜਾ ਸਕਦੀ — ਨਵਾਂ ਨਾਂ ਰੱਖੋ।")
     } else if error.contains("missing return") {
@@ -313,23 +355,35 @@ fn punjabi_diagnostic(error: &str) -> Option<(&'static str, &'static str)> {
     } else if error.contains("loop") {
         ("E104", "ਰੋਕ/ਜਾਰੀ ਸਿਰਫ਼ ਚੱਕਰ (loop) ਦੇ ਅੰਦਰ ਹੀ ਚੱਲਦੇ ਹਨ।")
     } else if error.contains("unknown local") || error.contains("unknown function") {
-        ("E106", "ਇਹ ਨਾਂ ਪਹਿਲਾਂ ਬਣਾਇਆ ਨਹੀਂ ਗਿਆ — ਸਪੈਲਿੰਗ ਵੇਖੋ, ਜਾਂ ਪਹਿਲਾਂ ਰੱਖ/ਕੰਮ ਨਾਲ ਬਣਾਓ।")
+        (
+            "E106",
+            "ਇਹ ਨਾਂ ਪਹਿਲਾਂ ਬਣਾਇਆ ਨਹੀਂ ਗਿਆ — ਸਪੈਲਿੰਗ ਵੇਖੋ, ਜਾਂ ਪਹਿਲਾਂ ਰੱਖ/ਕੰਮ ਨਾਲ ਬਣਾਓ।",
+        )
     } else if error.contains("unknown storage") || error.contains("requires an index") {
         ("E110", "ਸਾਂਭੀ ਥਾਂ (storage) ਦਾ ਨਾਂ ਜਾਂ ਉਸਦਾ ਨੰਬਰ (index) ਵੇਖੋ।")
-    } else if error.contains("duplicate") || error.contains("shadow") || error.contains("conflicts") {
+    } else if error.contains("duplicate") || error.contains("shadow") || error.contains("conflicts")
+    {
         ("E107", "ਇਹ ਨਾਂ ਪਹਿਲਾਂ ਹੀ ਵਰਤਿਆ ਜਾ ਚੁੱਕਾ ਹੈ — ਕੋਈ ਹੋਰ ਨਾਂ ਰੱਖੋ।")
     } else if error.contains("argument count") {
-        ("E108", "ਕੰਮ ਨੂੰ ਦਿੱਤੀਆਂ ਚੀਜ਼ਾਂ ਦੀ ਗਿਣਤੀ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ — ਕੰਮ ਦੀ ਪਰਿਭਾਸ਼ਾ ਵੇਖੋ।")
+        (
+            "E108",
+            "ਕੰਮ ਨੂੰ ਦਿੱਤੀਆਂ ਚੀਜ਼ਾਂ ਦੀ ਗਿਣਤੀ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ — ਕੰਮ ਦੀ ਪਰਿਭਾਸ਼ਾ ਵੇਖੋ।",
+        )
     } else if error.contains("type") {
-        ("E101", "ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ — ਪੂਰਨ੩੨, ਲਿਖਤ ਜਾਂ ਸੱਚ/ਝੂਠ ਵਾਲੀ ਕਿਸਮ ਵੇਖੋ।")
+        (
+            "E101",
+            "ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ — ਪੂਰਨ੩੨, ਲਿਖਤ ਜਾਂ ਸੱਚ/ਝੂਠ ਵਾਲੀ ਕਿਸਮ ਵੇਖੋ।",
+        )
     } else if error.contains("expected") {
-        ("E109", "ਇੱਥੇ ਕੁਝ ਹੋਰ ਆਉਣਾ ਚਾਹੀਦਾ ਸੀ — ਇਸ ਥਾਂ ਤੋਂ ਪਹਿਲਾਂ ਵਾਲੀ ਲਾਈਨ ਵੇਖੋ।")
+        (
+            "E109",
+            "ਇੱਥੇ ਕੁਝ ਹੋਰ ਆਉਣਾ ਚਾਹੀਦਾ ਸੀ — ਇਸ ਥਾਂ ਤੋਂ ਪਹਿਲਾਂ ਵਾਲੀ ਲਾਈਨ ਵੇਖੋ।",
+        )
     } else {
         return None;
     };
     Some(found)
 }
-
 
 /// Byte offset named in a lexer error ("... at byte N"), if any.
 fn byte_position(error: &str) -> Option<usize> {
@@ -337,7 +391,11 @@ fn byte_position(error: &str) -> Option<usize> {
     if tail.len() == error.len() {
         return None;
     }
-    let digits: String = tail.trim().chars().take_while(|c| c.is_ascii_digit()).collect();
+    let digits: String = tail
+        .trim()
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
     digits.parse().ok()
 }
 
@@ -355,7 +413,10 @@ fn is_combining(c: char) -> bool {
 /// does not count bytes (docs/DIAGNOSTICS.md).
 fn locate(source: &str, byte: usize) -> (usize, usize, &str) {
     let byte = byte.min(source.len());
-    let byte = (0..=byte).rev().find(|b| source.is_char_boundary(*b)).unwrap_or(0);
+    let byte = (0..=byte)
+        .rev()
+        .find(|b| source.is_char_boundary(*b))
+        .unwrap_or(0);
     let before = &source[..byte];
     let line = before.matches('\n').count() + 1;
     let line_start = before.rfind('\n').map_or(0, |i| i + 1);
@@ -377,20 +438,23 @@ fn main() -> ExitCode {
             Ok(()) => return ExitCode::SUCCESS,
             Err(e) => {
                 let diag = punjabi_diagnostic(&e);
-                let source = fs::read_to_string(&opts.input).unwrap_or_default();
+                let source = fs::read_to_string(&opts.inputs[0]).unwrap_or_default();
                 match (diag, byte_position(&e)) {
                     (Some((code, hint)), Some(byte)) if !source.is_empty() => {
                         let (line, col, text) = locate(&source, byte);
-                        eprintln!("{}:{line}:{col}: ਗ਼ਲਤੀ[{code}]: {e}", opts.input.display());
+                        eprintln!(
+                            "{}:{line}:{col}: ਗ਼ਲਤੀ[{code}]: {e}",
+                            opts.inputs[0].display()
+                        );
                         eprintln!("  {text}");
                         eprintln!("  {}^", " ".repeat(col - 1));
                         eprintln!("ਸੁਝਾਅ: {hint}");
                     }
                     (Some((code, hint)), _) => {
-                        eprintln!("{}: ਗ਼ਲਤੀ[{code}]: {e}", opts.input.display());
+                        eprintln!("{}: ਗ਼ਲਤੀ[{code}]: {e}", opts.inputs[0].display());
                         eprintln!("ਸੁਝਾਅ: {hint}");
                     }
-                    (None, _) => eprintln!("{}: ਗ਼ਲਤੀ: {e}", opts.input.display()),
+                    (None, _) => eprintln!("{}: ਗ਼ਲਤੀ: {e}", opts.inputs[0].display()),
                 }
             }
         },
@@ -428,9 +492,18 @@ mod tests {
             assert!(hint.chars().any(|c| ('\u{0a00}'..='\u{0a7f}').contains(&c)));
         }
         assert_eq!(punjabi_diagnostic("clang failed"), None);
-        assert_eq!(punjabi_diagnostic("mixed identifier scripts").unwrap().0, "E001");
-        assert_eq!(punjabi_diagnostic("mixed numeral scripts").unwrap().0, "E002");
-        assert_eq!(punjabi_diagnostic("cannot assign to immutable").unwrap().0, "E103");
+        assert_eq!(
+            punjabi_diagnostic("mixed identifier scripts").unwrap().0,
+            "E001"
+        );
+        assert_eq!(
+            punjabi_diagnostic("mixed numeral scripts").unwrap().0,
+            "E002"
+        );
+        assert_eq!(
+            punjabi_diagnostic("cannot assign to immutable").unwrap().0,
+            "E103"
+        );
     }
 
     #[test]

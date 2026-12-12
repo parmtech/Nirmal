@@ -238,6 +238,22 @@ mod linux {
     }
 
     #[test]
+    fn modules_link_and_run() {
+        // v0.5-11: two files, public export, qualified call, exit 42.
+        let dir = TempDir::new();
+        for opt in ["-O0", "-O2"] {
+            let program = dir.0.join(format!("modules{opt}"));
+            success(
+                compiler("build", "module-main.nirmal")
+                    .arg(fixture("module-math.nirmal"))
+                    .args([opt, "-o"])
+                    .arg(&program),
+            );
+            assert_eq!(run(&program).code(), Some(42), "{opt}");
+        }
+    }
+
+    #[test]
     fn native_unoptimized() {
         exercise("-O0");
     }

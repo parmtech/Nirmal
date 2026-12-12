@@ -822,6 +822,8 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     // operand's native LLVM width (i8 stays i8) with no widening or boxing.
     fn expr_ctx(&mut self, expr: &'a Expr, expected: Option<Ty>) -> Value {
         match expr {
+            // Checker rejects unlinked module calls before codegen.
+            Expr::QualifiedCall(..) => unreachable!("unlinked module call"),
             Expr::Bool(b) => Value(Ty::Bool, b.to_string()),
             Expr::Int(n) => {
                 if let Some(kind) = expected.filter(|t| t.is_float()) {
@@ -851,12 +853,21 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 Value(made, format!("%slot{id}"))
             }
             Expr::Variant(name, variant, payload) => {
-                let (index, decl) = self
-                    .enums
-                    .iter()
-                    .enumerate()
-                    .find(|(_, d)| &d.name == name)
-                    .expect("checked enum variant");
+                let generic = matches!(name.as_str(), "ਨਤੀਜਾ" | "ਚੋਣਵਾਂ")
+                    && !self.enums.iter().any(|d| &d.name == name);
+                let (index, decl) = if generic {
+                    let want = match expected {
+                        Some(Ty::Enum(i)) => i as usize,
+                        _ => unreachable!("checked generic instantiation context"),
+                    };
+                    (want, &self.enums[want])
+                } else {
+                    self.enums
+                        .iter()
+                        .enumerate()
+                        .find(|(_, d)| &d.name == name)
+                        .expect("checked enum variant")
+                };
                 let kind = Ty::Enum(index as u8);
                 let tag = decl
                     .variants
