@@ -393,3 +393,20 @@ fn ambiguous_related_search_cancels_edit_approval_without_scanning_or_writing() 
     assert!(s.1.calls.is_empty());
     assert_eq!(s.1.reads,[2]);
 }
+
+
+#[test]
+fn a_sense_answer_cannot_restore_edit_approval_and_edits_expire_the_question() {
+    let mut s = Test::new();
+    s.turn(r#""B" ਪੜ੍ਹੋ"#);
+    s.preview(r#"ਇਹਦੇ ਵਿੱਚ "new" ਲਿਖ ਦੇ"#, write("B","new"));
+    assert!(matches!(s.turn(r#"find related "bank" in files"#), Read(ReadReply::SearchClarify { .. })));
+    assert_eq!(s.turn("ਪੈਸੇ ਵਾਲਾ"), Read(ReadReply::RelatedResults(vec![])));
+    assert_eq!(s.turn("ਹਾਂ"),Read(ReadReply::Unsupported));
+    assert!(s.1.calls.is_empty());
+    assert!(matches!(s.turn(r#"find related "bank" in files"#), Read(ReadReply::SearchClarify { .. })));
+    s.preview(r#"ਲਿਖੋ "B" "new""#,write("B","new"));
+    assert_eq!(s.turn("ਪੈਸੇ ਵਾਲਾ"), Read(ReadReply::Unsupported));
+    assert_eq!(s.turn("ਹਾਂ"), Read(ReadReply::Unsupported));
+    assert!(s.1.calls.is_empty());
+}

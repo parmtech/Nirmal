@@ -127,7 +127,7 @@ C adapters use `-Os` in both cases to fit the one-page executable contract.
 | Live migration | 8 | Two starting CPUs, two repeats and both optimization levels. Each 96 MiB boot checks 21 local timer interrupts, four transfers, six exits and 24 reclaimed frames. Exit 41. |
 | User processes | 4 | Both PID orders. Each boot requires 10 expected faults, 10 invalid write rejections, two unknown call rejections, exact UTF-8 output and eight reclaimed frames. Exit 43. |
 | Console and storage | 16 | RAM, interactive I/O, saves, restart, fallback, writes after recovery, nested transfers, restart after copying and refusal of an unmarked image. Exit 45 for clean shutdown or 65 for required refusal. |
-| Punjabi reader | 8 | K5.1 fixture creation, V3 serial protocol with history rollover, read-only content scans and reset, a 118-turn dialogue with exact, compound and ambiguity-aware dictionary searches, and unmarked volume refusal at both optimization levels. |
+| Punjabi reader | 8 | K5.1 fixture creation, V3 serial protocol with history rollover, read-only content scans and reset, a 132-turn dialogue with exact, compound and ambiguity-aware dictionary searches, and unmarked volume refusal at both optimization levels. |
 | Punjabi editor | 8 | V3 frames, search and six confirmed changes in 54 turns, a read-only reboot on the exported copy and refusal of an unmarked volume. Both builds must produce identical disks. |
 
 `kernel/build/` contains ELF images, SHA-256 checksums, symbol reports,

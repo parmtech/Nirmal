@@ -699,3 +699,63 @@ fn ambiguity_abstains_without_scans_and_consumes_previous_approval() {
     assert_eq!(s.search(r#"ਲਿਖਤ ਵਿੱਚ "ਹਾਰ" ਲੱਭੋ"#, |i| Ok(if i==3 {"ਹਾਰ"} else {"necklace"}.into())).unwrap(),
         Some(SearchResults(vec!["ਨੋਟ".into()])));
 }
+
+
+#[test]
+fn short_sense_answers_resume_the_original_search_and_keep_the_operator() {
+    let mut s = visited(&["ਨੋਟ"]);
+    let scan = |i| Ok(match i {
+        0 => "necklace and bank account",
+        2 => "defeat and river bank",
+        3 => "necklace",
+        _ => panic!("folder scan"),
+    }.into());
+    for reply in ["ਗਲ ਵਾਲਾ", "ਗਲ ਦਾ ਹਾਰ", "necklace", "گلے والا", "गले वाला", "gal wala"] {
+        assert!(matches!(s.search(r#"ਅਰਥ ਤੋਂ "ਹਾਰ" ਲੱਭੋ"#, |_| panic!()).unwrap(),
+            Some(SearchClarify { .. })));
+        assert_eq!(s.search(reply, scan).unwrap(),
+            Some(RelatedResults(vec!["A  B".into(), "ਨੋਟ".into()])));
+        assert_eq!(s.history(), [3]);
+    }
+    assert!(matches!(s.search(r#"find related "ਹਾਰ" and "bank" in files"#, |_| panic!()).unwrap(),
+        Some(SearchClarify { .. })));
+    assert_eq!(s.search("ਗਲ ਵਾਲਾ", |_| panic!("second ambiguity unresolved")).unwrap(),
+        Some(SearchClarify { term: "bank".into(), options: vec!["ਵਿੱਤੀ ਬੈਂਕ".into(), "ਦਰਿਆ ਦਾ ਕੰਢਾ".into()] }));
+    assert_eq!(s.search("ਪੈਸਿਆਂ ਵਾਲਾ", scan).unwrap(),
+        Some(RelatedResults(vec!["A  B".into()])));
+    assert_eq!(s.history(), [3]);
+    assert_eq!(no_read(&mut s, "ਪਹਿਲੀ ਵਾਲੀ"), Confirm("A  B".into()));
+    expect(&mut s, "ਹਾਂ", 0, "A  B", "necklace and bank account");
+    assert_eq!(s.history(), [0,3]);
+    assert!(matches!(s.search(r#"find related "ਹਾਰ" or "bank" in files"#, |_| panic!()).unwrap(), Some(SearchClarify { .. })));
+    assert!(matches!(s.search("ਮੈਚ ਵਾਲੀ", |_| panic!()).unwrap(), Some(SearchClarify { .. })));
+    assert_eq!(s.search("ਪੈਸੇ ਵਾਲਾ", scan).unwrap(), Some(RelatedResults(vec!["A  B".into(),"ਕੰਮ/ਚਿੱਠੀ".into()])));
+}
+
+#[test]
+fn sense_questions_expire_on_invalid_or_unrelated_turns_and_reset() {
+    let mut s = visited(&["ਨੋਟ"]);
+    for reply in ["ਹਾਂ", "1", "ਨਹੀਂ ਗਲ ਵਾਲਾ", "necklace?", "ਗਲ ਵਾਲਾ ਤੇ ਮਿਟਾ ਦੇ", "ਗਲ ਵਾਲਾ\0", "ਦਰਿਆ ਵਾਲਾ", "ਗਲ ਵਾਲਾ ਜਾਂ ਮੈਚ ਵਾਲੀ"] {
+        assert!(matches!(s.search(r#"find related "ਹਾਰ" in files"#, |_| panic!()).unwrap(), Some(SearchClarify { .. })));
+        assert_eq!(s.search(reply, |_| panic!("invalid sense scanned")).unwrap(), None, "{reply}");
+        assert_eq!(s.search("ਗਲ ਵਾਲਾ", |_| panic!("expired sense scanned")).unwrap(), None);
+        assert_eq!(s.history(),[3]);
+    }
+    assert!(matches!(s.search(r#"find related "ਹਾਰ" in files"#, |_| panic!()).unwrap(), Some(SearchClarify { .. })));
+    assert_eq!(no_read(&mut s,"/reset"),Reset);
+    assert_eq!(s.search("ਗਲ ਵਾਲਾ", |_| panic!()).unwrap(),None);
+    assert!(s.history().is_empty());
+    assert!(matches!(s.search(r#"find related "ਹਾਰ" in files"#, |_| panic!()).unwrap(), Some(SearchClarify { .. })));
+    assert_eq!(s.search(r#"find "literal" in files"#, |_| Ok("literal".into())).unwrap(),
+        Some(SearchResults(vec!["A  B".into(),"ਕੰਮ/ਚਿੱਠੀ".into(),"ਨੋਟ".into()])));
+    assert_eq!(s.search("ਗਲ ਵਾਲਾ", |_| panic!()).unwrap(),None);
+}
+
+#[test]
+fn failed_scan_after_sense_resolution_does_not_resume_on_a_second_answer() {
+    let mut s = reader();
+    assert!(matches!(s.search(r#"find related "bank" in files"#, |_| panic!()).unwrap(), Some(SearchClarify { .. })));
+    assert!(s.search("ਪੈਸੇ ਵਾਲਾ", |_| Err(io::ErrorKind::UnexpectedEof.into())).is_err());
+    assert_eq!(s.search("ਪੈਸੇ ਵਾਲਾ", |_| panic!()).unwrap(), None);
+    assert_eq!(no_read(&mut s,"ਹਾਂ"), Unsupported);
+}

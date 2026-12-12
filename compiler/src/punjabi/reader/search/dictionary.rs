@@ -36,6 +36,44 @@ pub(super) fn ambiguity(query: &str) -> Option<&'static [&'static str]> {
     })
 }
 
+// These are answer-only cues, not aliases for document search. A word such
+// as "ਪੈਸੇ" in a document does not by itself prove a bank is mentioned.
+const CUES: &[(&str, &[&str])] = &[
+    ("ਗਲ ਦਾ ਹਾਰ", &["ਗਲ ਵਾਲਾ", "ਗਲੇ ਵਾਲਾ", "ਗਹਿਣੇ ਵਾਲਾ", "gal wala", "gale wala", "گلے والا", "गले वाला"]),
+    ("ਹਾਰ ਜਾਣਾ", &["ਮੈਚ ਵਾਲੀ", "ਹਾਰਨ ਵਾਲੀ", "ਖੇਡ ਵਾਲੀ", "match wali", "ہارنے والی", "हारने वाली"]),
+    ("ਵਿੱਤੀ ਬੈਂਕ", &["ਪੈਸਿਆਂ ਵਾਲਾ", "ਪੈਸੇ ਵਾਲਾ", "ਖਾਤੇ ਵਾਲਾ", "paise wala", "paiseyan wala", "پیسے والا", "पैसे वाला"]),
+    ("ਦਰਿਆ ਦਾ ਕੰਢਾ", &["ਦਰਿਆ ਵਾਲਾ", "ਨਦੀ ਵਾਲਾ", "darya wala", "river wala", "دریا والا", "नदी वाला"]),
+    ("ਬੀਤਿਆ ਕੱਲ੍ਹ", &["ਲੰਘਿਆ ਹੋਇਆ", "ਲੰਘਿਆ ਵਾਲਾ", "ਬੀਤਿਆ ਹੋਇਆ", "langheya hoya", "گزرا ہوا", "बीता हुआ"]),
+    ("ਆਉਣ ਵਾਲਾ ਕੱਲ੍ਹ", &["ਆਉਣ ਵਾਲਾ", "ਅਗਲਾ ਵਾਲਾ", "aun wala", "آنے والا", "आने वाला"]),
+];
+
+fn answer_eq(a: &str, b: &str) -> bool {
+    same(&a.split_whitespace().collect::<Vec<_>>(), &b.split_whitespace().collect::<Vec<_>>())
+}
+
+pub(super) fn choose_sense(line: &str, options: &'static [&'static str]) -> Option<&'static str> {
+    // Require the whole answer, not an embedded cue. No question marks,
+    // negated answers, ordinal, yes, or extra action is interpreted.
+    let line = line.trim();
+    let line = if let Some(quoted) = line.strip_prefix('"') {
+        quoted.strip_suffix('"')?
+    } else { line };
+    if line.is_empty() || line.contains('"') {
+        return None;
+    }
+    let mut found = options.iter().copied().filter(|sense| {
+        answer_eq(line, sense)
+            || GROUPS.iter().any(|(_, aliases)| aliases.contains(sense)
+                && aliases.iter().any(|alias| answer_eq(line, alias)))
+            || CUES.iter().any(|(key, cues)| key == sense
+                && cues.iter().any(|cue| answer_eq(line, cue)))
+    });
+    match (found.next(), found.next()) {
+        (Some(sense), None) => Some(sense),
+        _ => None,
+    }
+}
+
 // Keep combining marks, nukta and other word-internal scalars intact.
 // Only explicit punctuation and whitespace delimit a word. This does not
 // claim Unicode grapheme segmentation or general morphological analysis.

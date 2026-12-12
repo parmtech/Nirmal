@@ -80,7 +80,7 @@ fn render(session: &ReadSession, reply: ReadReply) -> String {
         }
         SearchClarify { term, options } => {
             let choices = options.iter().map(|s| format!("\"{s}\"")).collect::<Vec<_>>().join(" ਜਾਂ ");
-            format!("\"{term}\" ਦਾ ਕਿਹੜਾ ਅਰਥ? {choices}। ਪੂਰਾ ਖੋਜ ਹੁਕਮ ਦੁਬਾਰਾ ਲਿਖੋ।")
+            format!("\"{term}\" ਦਾ ਕਿਹੜਾ ਅਰਥ? {choices}। ਸਿਰਫ਼ ਸਹੀ ਅਰਥ ਦੱਸੋ।")
         }
         NoEarlier => "ਇਸ ਤੋਂ ਪਹਿਲਾਂ ਦੀ ਕੋਈ ਫ਼ਾਈਲ ਯਾਦ ਨਹੀਂ।".into(),
         Content { path, text } => {

@@ -53,6 +53,7 @@ pub struct ReadSession {
     recent: Vec<usize>,
     matches: Vec<usize>,
     pending: Option<Pending>,
+    deferred_search: Option<search::Deferred>,
 }
 
 pub(super) fn answer(line: &str) -> Option<bool> {
@@ -139,6 +140,7 @@ impl ReadSession {
             recent: Vec::with_capacity(16),
             matches: Vec::new(),
             pending: None,
+            deferred_search: None,
         })
     }
 
@@ -159,6 +161,7 @@ impl ReadSession {
 
     pub(super) fn clear_question(&mut self) {
         self.pending = None;
+        self.deferred_search = None;
     }
 
     pub(super) fn mark_edited(&mut self, path: &str) {
@@ -185,7 +188,15 @@ impl ReadSession {
         line: &str,
         mut scan: impl FnMut(usize) -> io::Result<String>,
     ) -> io::Result<Option<ReadReply>> {
-        let Some(query) = search::request(line) else {
+        let previous = self.deferred_search.take();
+        let resolved;
+        let query = if let Some(query) = search::request(line) {
+            query
+        } else if let Some(previous) = previous {
+            let Some(next) = previous.resolve(line) else { return Ok(None); };
+            resolved = next;
+            resolved.view()
+        } else {
             return Ok(None);
         };
         self.pending = None;
@@ -194,6 +205,7 @@ impl ReadSession {
         self.focus = None;
         self.matches.clear();
         if let Some((term, options)) = query.ambiguity() {
+            self.deferred_search = search::Deferred::new(query);
             return Ok(Some(ReadReply::SearchClarify {
                 term: term.to_owned(),
                 options: options.iter().map(|s| (*s).to_owned()).collect(),
@@ -324,6 +336,7 @@ impl ReadSession {
         read: impl FnOnce(usize) -> io::Result<String>,
     ) -> io::Result<ReadReply> {
         use ReadReply::*;
+        self.deferred_search = None;
         let pending = self.pending.take();
         let Some(line) = clean(line) else {
             return Ok(Unsupported);

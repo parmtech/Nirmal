@@ -31,6 +31,46 @@ impl<'a> Search<'a> {
     }
 }
 
+/// Store only the bounded terms and operator, never a file or approval.
+pub(super) struct Deferred {
+    first: String,
+    second: Option<(bool, String)>,
+}
+
+impl Deferred {
+    pub(super) fn new(query: Search<'_>) -> Option<Self> {
+        let (first, second) = match query {
+            Search::Exact(_) => return None,
+            Search::Related(a) => (a, None),
+            Search::Both(a, b) => (a, Some((true, b.to_owned()))),
+            Search::Either(a, b) => (a, Some((false, b.to_owned()))),
+        };
+        Some(Self { first: first.to_owned(), second })
+    }
+
+    pub(super) fn view(&self) -> Search<'_> {
+        match &self.second {
+            None => Search::Related(&self.first),
+            Some((true, b)) => Search::Both(&self.first, b),
+            Some((false, b)) => Search::Either(&self.first, b),
+        }
+    }
+
+    /// One immediate reply, selecting only a sense of the current term.
+    /// An unrelated turn expires this question; it is not a new command.
+    pub(super) fn resolve(mut self, line: &str) -> Option<Self> {
+        let line = super::clean(line)?;
+        let (_, options) = self.view().ambiguity()?;
+        let sense = dictionary::choose_sense(line, options)?;
+        if dictionary::ambiguity(&self.first).is_some() {
+            self.first = sense.to_owned();
+        } else {
+            self.second.as_mut()?.1 = sense.to_owned();
+        }
+        Some(self)
+    }
+}
+
 fn valid_term(s: &str) -> bool {
     !s.trim().is_empty() && s.len() <= 128
 }
