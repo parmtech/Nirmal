@@ -1653,3 +1653,24 @@ d9e056661826646b081a93f1b0d0c0a9bd232ae3bd7221d54ba8b6deb3dfad5b,
 950,383 B IR, source 200,364 B, stage2 100,016 B.
 Bache C06 gaps: ਟੁਕੜਾ slice, atomic raw-pointer operand,
 string alias verification (ਖੋਜੋ/ਸ਼ੁਰੂਆਤ/ਅੰਤਵਿੱਚ).
+
+### E71. Selfhost slice/find/starts/ends parity (2026-12-12, C06)
+Emitter vich ਟੁਕੜਾ (alias ਹਿੱਸਾ) byte view slice internal
+@text_slice: invalid range (negative, start+len > length)
+ja either end non-UTF-8 boundary hove taan "" — stage0
+helper exact; ਲੱਭੋ (alias ਖੋਜੋ) @text_find byte index ja
+-1, empty needle 0; ਸ਼ੁਰੂ (alias ਸ਼ੁਰੂਆਤ) @text_starts,
+ਅੰਤ (alias ਅੰਤਵਿੱਚ) @text_ends prefix/suffix bool.
+User-declared function jeetda hai.
+Fixture "abcਪੰਜਾਬੀxyz" (24 B): slice(3,18) 18 B/6 chars,
+negative/overflow/mid-codepoint slice saare "", find
+xyz=21, ਪੰ=3, miss -1, empty 0, starts/ends dono alias
+sahi te galat case false — emitter IR clang -O2 exit 42,
+stage0 vi 42; galat arity/type 7 case exit 1. Cargo lib
+105 + bin 11 + 4 + 1 pass; native 22/22.
+Bootstrap byte-identical sha256
+88da9740bce8938142b371e745c9e5db8d274b53dd92ff0e5c4bf087f2a28f6b,
+985,445 B IR, source 208,192 B, stage2 108,208 B.
+Bacha C06 gap: atomic raw-pointer operand form. Baaki
+no-parity hisse dooje worker kol: volatile, prefetch,
+partition, register, alloc/quota, checked conversion.

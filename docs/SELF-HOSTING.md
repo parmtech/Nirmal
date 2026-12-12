@@ -96,3 +96,4 @@ har stage proof naal; complete da daava sirf bootstrap proof te.
 - FMA parity E67: ਫਮਾ/ਗੁਣਾਜੋੜ llvm.fma.f64 emitter vich, bootstrap byte-identical sha256 f7a9cdd3.
 - Atomic store + fence parity E68 (C06): ਪਰਮਾਣੂਲਿਖੋ/ਅੜਿੱਕਾ emitter vich, bootstrap byte-identical sha256 46b924df.
 - File-write + char-count parity E70 (C06): ਫਾਈਲਲਿਖੋ/ਅੱਖਰਗਿਣਤੀ emitter vich, bootstrap byte-identical sha256 d9e05666.
+- Slice/find/starts/ends parity E71 (C06): ਟੁਕੜਾ/ਲੱਭੋ/ਸ਼ੁਰੂ/ਅੰਤ + aliases emitter vich, bootstrap byte-identical sha256 88da9740.

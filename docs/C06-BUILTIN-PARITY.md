@@ -15,10 +15,10 @@ list each C06 slice instead of re-grepping.
 | ArgCount | ਦਲੀਲਗਿਣਤੀ | yes | |
 | Arg | ਦਲੀਲ | yes | |
 | FileRead | ਫਾਈਲਪੜ੍ਹੋ | yes | |
-| Slice | ਟੁਕੜਾ | **no** | C12 strings, emitter gap |
-| Find | ਲੱਭੋ | partial | name occurs; verify alias ਖੋਜੋ |
-| Starts | ਸ਼ੁਰੂ | partial | verify alias ਸ਼ੁਰੂਆਤ |
-| Ends | ਅੰਤ | partial | verify alias ਅੰਤਵਿੱਚ |
+| Slice | ਟੁਕੜਾ | yes | E71, alias ਹਿੱਸਾ |
+| Find | ਲੱਭੋ | yes | E71, alias ਖੋਜੋ |
+| Starts | ਸ਼ੁਰੂ | yes | E71, alias ਸ਼ੁਰੂਆਤ |
+| Ends | ਅੰਤ | yes | E71, alias ਅੰਤਵਿੱਚ |
 | CharCount | ਅੱਖਰਗਿਣਤੀ | yes | E70 |
 | FileWrite | ਫਾਈਲਲਿਖੋ | yes | E70 |
 | Checked conversion | ਜਾਂਚਬਦਲੀ | **no** | E64 unmerged (other worker) |
@@ -42,6 +42,5 @@ floor/ceil/round/trunc, exp/log/pow, memcpy/memset/memmove,
 trap/unreachable, assume. Int-to-int checked narrowing is also
 rejected by stage0 `conversion_allowed`.
 
-Remaining independent C06 gaps after E70: ਟੁਕੜਾ slice,
-atomic raw-pointer operand form, string builtin alias
-verification (ਖੋਜੋ/ਸ਼ੁਰੂਆਤ/ਅੰਤਵਿੱਚ).
+Remaining independent C06 gap after E71: atomic
+raw-pointer operand form.
