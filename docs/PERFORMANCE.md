@@ -3990,3 +3990,4 @@ source 546,121 B, stage2 228,912 B. Cargo lib
 native 22/22 + text 4 pass.
 - E141 negation hatt/hatto stop har script stage0+selfhost, corpus 162 -> 174, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E142 negation rehndo/chhaddo leave-it har script stage0+selfhost, corpus 174 -> 186, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+- E143 negation baskaro/baskar enough-stop har script stage0+selfhost, corpus 186 -> 198, Blocked act kadey nahi (joined token hi, bare bas ambiguous); conformance 127/8/0 of 135 partial native pending.
