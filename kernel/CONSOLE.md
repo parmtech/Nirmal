@@ -101,7 +101,7 @@ erasure or authentication. Keep personal data out of test images.
   `ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ? ਮਦਦ ਲਿਖੋ` and executes nothing. Negation
   (`ਨਾ` / `ਨਹੀਂ` / `ਮਤ`) anywhere in the command words also asks
   instead of executing. The lexicon grows only with verified forms;
-  the one-page shell image is the current size budget.
+  the two-page shell image is the current size budget.
 - [shell.c](shell.c) separates commands and arguments. Use straight double
   quotes with spaces between arguments. Spaces inside quotes are preserved.
   There is no escape syntax inside a quoted command argument. A command
@@ -133,7 +133,7 @@ data page for Nirmal storage. The [supervisor](console.c) keeps the
 shell frame while [calc.nirmal](calc.nirmal) or [greet.nirmal](greet.nirmal)
 runs under another CR3. The calculator can only exit. The greeting
 may also print and read lines. Neither child can submit file requests
-or launch another program. The kernel reclaims and clears all four
+or launch another program. The kernel reclaims and clears all five
 child frames before resuming the shell. Only these embedded images run.
 
 The [guest I/O adapter](app_io.c) implements `ਲਿਖੋ` with writes of up
