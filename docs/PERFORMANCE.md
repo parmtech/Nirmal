@@ -3233,6 +3233,87 @@ Bootstrap byte-identical sha256
 326fa376b5539ae0f8e5c7d732ea6b47bf516c281990a5d743b24bb7da9f1a90,
 IR 1,336,197 B, source 501,849 B, stage2 229,784 B.
 Cargo lib 110 + bin 11 + 4 + 2 + native 22/22 + 4 pass.
+### E126. Statement call discard (2026-12-13, C06)
+Self-emit IR vich zero-use assigned call sirf 1 bacha
+si (E125 baad), par aam program vich statement-context
+user/builtin call result zero-use assigned si (fixture:
+user call + ਫਾਈਲਲਿਖੋ dono %t=call). Hun ਬਿਆਨ pre-scan
+ikko-call statement pehchanda hai (name, module::name,
+generic name<T>, balanced paren string/char/comment
+skip naal, phir ';'), ਫੈਕਟਰ flag capture karda hai taan
+sirf sab ton bahar wala call bare hunda hai; nested arg
+call ate expression-context assigned barkarar. Safe
+sites: user/fn-pointer call, pthread_join, read_register,
+fma, min/max, ਲਿਖੋ (generic), ਦਲੀਲਗਿਣਤੀ, ਫਾਈਲਲਿਖੋ/
+append, text h0-h4. Constructed-result builtin
+(ਪੜ੍ਹੋ/ਦਲੀਲ/ਫਾਈਲਪੜ੍ਹੋ) assigned barkarar, kyunki call
+temp baad vich insertvalue vich use hunda hai.
+pthread_create result hamesha zero-use si, hun har
+context vich bare call hai.
+Fixture statement bare, nested/expression assigned,
+clang -O0/-O2 exit 42 stage0 barabar. Ikko-input
+self-emit IR 1,249,124 -> 1,249,118 B (-6, ikko
+zero-use call si), zero-use assigned call 1 -> 0.
+Self-emit time 30-run interleaved median 70.78 ->
+71.00 ms, p25 68.45 -> 68.14, min 66.29 -> 66.41,
+noise vich barabar, speed dawa nahi.
+Differential cases 683 match 475 both-reject 208
+known-gap 0 mismatch 0 elapsed 126.9 s.
+Bootstrap byte-identical sha256
+284d8267cc40c6d818f5da6f7e5771e14c59235bb0010ddecfbd1fedcdbc6fef,
+IR 1,249,118 B, source 518,721 B, stage2 230,120 B.
+Cargo lib 110 + bin 11 + 4 + 6 + native 22/22 + 4 pass
+(ik vaar sync native test load vich flaky fail hoya,
+ikalla ate suite dobara pass).
+### E125. Statement write discard (2026-12-13, C06)
+Self-emit IR vich zero-use temp def 891, 41,085 B,
+saare call (890 nirmal_write + 1 user call);
+pure zero-use def koi nahi, side-effect call
+barkarar lazmi hai. Statement-context ਲਿਖੋ da
+result kade use nahi hunda si, par emitter %t=
+assignment paunda si; hun bare call emit hunda
+hai (literal ate non-literal dono branch),
+expression-context assigned barkarar (fixture
+vich statement bare, expression assigned, exit
+42 dono raah stage0 barabar).
+Ikko-input self-emit IR 1,240,646 -> 1,235,120 B
+(-5,526, -0.445%), assigned write call 893 -> 0
+self-source vich. Self-emit time 30-run
+interleaved median 93.01 -> 92.81 ms, p25
+89.88 -> 87.65, min 64.90 -> 61.03, noise vich
+barabar, speed dawa nahi.
+Differential cases 683 match 475 both-reject 208
+known-gap 0 mismatch 0 elapsed 124.9 s.
+Bootstrap byte-identical sha256
+2aa5f8ae26334608c5c4ebd26d4275b87313361bf9a58cec1efe648e1abd5e5f,
+IR 1,237,426 B, source 513,901 B, stage2 225,904 B
+(main merge baad dobara measure).
+Cargo lib 110 + bin 11 + 4 + 6 + native 22/22 + 4 pass.
+### E124. Literal operand, def defer (2026-12-13, C06)
+Self-emit IR vich add 0,N literal def 5,839 vaar,
+107,327 B (7.9% IR); 4,875 ik-use, 925 zero-use.
+Stage0 vich add-0 def 0, literal sidha operand hai.
+Hun known-constant temp (<=9-digit literal, char,
+ਆਕਾਰ/ਸਥਿਤੀ, fold result) da def emit nahi hunda;
+ਅਸਥਾਈਛਾਪੋ operand thaan sidha number chhapda hai.
+LHS def site fresh temp hai (flag saaf), naam hi
+chhapda hai. Temp 65536 ton uppar ja >9-digit
+(wadda i64/u64) purana def raah barkarar, fail-safe.
+Ikko-input self-emit IR 1,365,093 -> 1,240,646 B
+(-124,447, -9.12%), add-0 def 5,839 -> 11.
+Fixture IR 2,958 -> 2,361 B (-20.2%), exit 42 dono
+raah (clang -O0/-O2, stage0 barabar). Self-emit time
+30-run interleaved median 69.3 -> 67.0 ms (-3.3%),
+p25 67.5 -> 66.4, min 66.0 -> 65.4 (loadavg
+0.84/2.09/2.60 shared machine). Differential bench
+self-emit emitter 67.52 ms, stage0 148.09 ms,
+IR emitter 1,240,646 stage0 1,761,415 B.
+Differential cases 682 match 474 both-reject 208
+known-gap 0 mismatch 0 elapsed 122.3 s.
+Bootstrap byte-identical sha256
+386249d7dd473a86ba5fdf5a8401f929a6958e5d09a88da2ebee57eb4c015133,
+IR 1,240,646 B, source 513,139 B, stage2 225,904 B.
+Cargo lib 110 + bin 11 + 4 + 5 + native 22/22 + 4 pass.
 ### E123. Fused x*a+b range-check (2026-12-13, C06)
 Stage0 fused_ax_b mirror: x plain local, a literal
 2..10^6, b literal 0..10^6, ikko range-check pair

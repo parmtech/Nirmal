@@ -488,7 +488,8 @@ mod linux {
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42));
         let ir = String::from_utf8(emitted.stdout).unwrap();
-        assert!(ir.contains("ret i32 %t"), "{ir}");
+        // E124: literal return sidha immediate, def nahi.
+        assert!(ir.contains("ret i32 42"), "{ir}");
         // E73 dead-helper elimination: unused helpers/declares
         // emit nahi hunde, sirf set_args (main wrapper) rehnda.
         assert!(!ir.contains("@text_slice"), "{ir}");
@@ -617,18 +618,23 @@ mod linux {
         assert_eq!(run(&built).code(), Some(42));
         // E78 base36 temp/label naam: 42-term chain >35 temps,
         // naam %tz tak jande ne, koi %tNNN decimal nahi.
+        // E124 baad literal chain constant-fold ho janda hai,
+        // is layi chain variable ton shuru hundi hai.
         fs::write(
             &input,
             format!(
-                "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ {}; }}\n",
-                vec!["1"; 42].join(" + ")
+                "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ x + {}; }}\n\
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f(1); }}\n",
+                vec!["1"; 41].join(" + ")
             ),
         )
         .unwrap();
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42));
         let ir = String::from_utf8(emitted.stdout).unwrap();
-        assert!(ir.contains("%tz"), "{ir}");
+        // E124: literal temp id (%tz) print nahi hunda,
+        // agla temp base36 %t10 hai.
+        assert!(ir.contains("%t10"), "{ir}");
         // E79 leading-space compaction: IR machine layi hai,
         // koi line space naal shuru nahi hundi.
         assert!(!ir.lines().any(|l| l.starts_with(' ')), "{ir}");
@@ -764,7 +770,8 @@ mod linux {
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42));
         let ir = String::from_utf8(emitted.stdout).unwrap();
-        assert!(ir.contains("store i32 %t"), "{ir}");
+        // E124: literal store sidha immediate.
+        assert!(ir.contains("store i32 40"), "{ir}");
         assert!(ir.contains("=fcmp oeq double %t"), "{ir}");
         assert!(ir.contains("=fcmp olt double %t"), "{ir}");
         assert!(ir.contains("=icmp ult i32 %t"), "{ir}");
@@ -2475,6 +2482,122 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "fused run");
+        // E124 literal operand: chhota literal (<=9 digit)
+        // def emit nahi hunda, operand thaan sidha immediate
+        // (stage0 mirror); wadda i64 literal def barkarar.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a: ਪੂਰਨ੮ = -128; \
+             ਰੱਖ b: ਪੂਰਨ੬੪ = 9223372036854775807; \
+             ਜੇ a != -128 { ਵਾਪਸ 1; } \
+             ਜੇ b - 9223372036854775807 != 0 { ਵਾਪਸ 2; } \
+             ਜੇ 6 * 7 != 42 { ਵਾਪਸ 3; } ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "literal emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(!ir.contains("=add i32 0,"), "no i32 lit def: {ir}");
+        assert!(!ir.contains("=add i8 0,"), "no i8 lit def: {ir}");
+        assert!(ir.contains("store i8 -128"), "lit store: {ir}");
+        assert!(
+            ir.contains("=add i64 0,9223372036854775807"),
+            "big i64 def barkarar: {ir}"
+        );
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "literal run");
+        // E125 statement write discard: statement ਲਿਖੋ result
+        // zero-use call def si (891 self-emit vich); hun bare
+        // call, expression-context assigned barkarar.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਲਿਖੋ(\"x\"); \
+             ਰੱਖ n = ਲਿਖੋ(\"y\"); \
+             ਜੇ n < 0 { ਵਾਪਸ 1; } ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "discard emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(
+            ir.contains("\ncall i32 @nirmal_write(ptr @s"),
+            "statement bare call: {ir}"
+        );
+        assert_eq!(
+            ir.matches("=call i32 @nirmal_write").count(),
+            1,
+            "expression assigned ikko: {ir}"
+        );
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "discard run");
+        // E126 statement call discard: ikko-call statement
+        // (user/builtin) bare call, nested arg ate expression
+        // context assigned barkarar.
+        fs::write(
+            &input,
+            "ਕੰਮ ਸਹਾਇਕ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + 1; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਸਹਾਇਕ(ਸਹਾਇਕ(1)); \
+             ਸਹਾਇਕ(1) + 1; \
+             ਘੱਟੋਘੱਟ(3, 4); \
+             ਦਲੀਲਗਿਣਤੀ(); \
+             ਰੱਖ n = ਸਹਾਇਕ(41); \
+             ਵਾਪਸ n; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "call discard emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(
+            ir.contains("\ncall i32 @f0(i32 %t"),
+            "statement bare user call: {ir}"
+        );
+        assert!(
+            ir.contains("\ncall i32 @llvm.smin.i32(i32 3,i32 4)"),
+            "statement bare minmax: {ir}"
+        );
+        assert!(
+            ir.contains("\ncall i32 @nirmal_argc()"),
+            "statement bare argc: {ir}"
+        );
+        assert_eq!(
+            ir.matches("=call i32 @f0").count(),
+            3,
+            "nested/expression assigned teen: {ir}"
+        );
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "call discard run");
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(

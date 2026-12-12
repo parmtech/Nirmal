@@ -889,6 +889,25 @@ def main():
         "hex-upper-prefix": M % "ਵਾਪਸ 0X2A;",
         "mixed-width-add": M % ("ਰੱਖ a: ਪੂਰਨ੮ = 1; ਰੱਖ b: ਪੂਰਨ੬੪ = 41; "
                                 "ਜੇ a + b != 42 { ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+        # E124 literal operand: chhota literal def nahi,
+        # sidha immediate (stage0 mirror); wadda i64 def
+        # barkarar. Width/negative/hex/char/fold/call/store.
+        "literal-operand": (
+            "ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ "
+            "{ ਵਾਪਸ a + b; }\n" + M % (
+            "ਰੱਖ a: ਪੂਰਨ੮ = -128; ਰੱਖ b: ਕੁਦਰਤੀ੮ = 255; "
+            "ਰੱਖ c: ਪੂਰਨ੬੪ = 9223372036854775807; "
+            "ਰੱਖ d = 0x2A; ਰੱਖ e = 0b101010; "
+            "ਰੱਖ f: ਅੱਖਰ = 'ਅ'; ਬਦਲ g = 0; g = 40; "
+            "ਜੇ ਜੋੜ(20, 22) != 42 { ਵਾਪਸ 1; } "
+            "ਜੇ a != -128 { ਵਾਪਸ 2; } ਜੇ b != 255 { ਵਾਪਸ 3; } "
+            "ਜੇ c - 9223372036854775807 != 0 { ਵਾਪਸ 4; } "
+            "ਜੇ d != 42 { ਵਾਪਸ 5; } ਜੇ e != 42 { ਵਾਪਸ 6; } "
+            "ਜੇ f != 'ਅ' { ਵਾਪਸ 7; } ਜੇ g + 2 != 42 { ਵਾਪਸ 8; } "
+            "ਜੇ 6 * 7 != 42 { ਵਾਪਸ 9; } ਵਾਪਸ 42;")),
+        "literal-fold-div": M % (
+            "ਜੇ 100 / 7 != 14 { ਵਾਪਸ 1; } "
+            "ਜੇ 100 % 7 != 2 { ਵਾਪਸ 2; } ਵਾਪਸ 42;"),
     }
     int_reject = {"literal-i8-over", "literal-u8-neg",
                   "literal-i32-over", "literal-u64-over",
