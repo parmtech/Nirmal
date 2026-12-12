@@ -1582,3 +1582,57 @@ IR 3714 -> 3214 B, `icmp uge` 2 -> 0, overflow calls 5 -> 3
 (bache 3 asal checked adds ne), native -O2 exit 212 expected barabar.
 Tests: lib 97 -> 98 pass (nava c16 test: proven + oversized +
 second-write-kill + underflow-range cases).
+
+### E68. Selfhost atomic store + fence parity (2026-12-12, C06)
+Stage0 builtins di systematic list docs/C06-BUILTIN-PARITY.md
+vich save kiti. Emitter vich ਪਰਮਾਣੂਲਿਖੋ (alias ਪਰਮਾਣੂਲਿਖ)
+store atomic, ਅੜਿੱਕਾ (alias ਰੁਕਾਵਟ) fence seq_cst
+ਅਸੁਰੱਖਿਅਤ boundary lazmi (unsafe depth track), atomic
+aliases (ਪਰਮਾਣੂਪੜ੍ਹ/ਵਧਾ), order aliases (ਨਰਮ/ਫੜ/ਮੁਕਤ/
+ਪੱਕਾ) te validity stage0 v0.6-09/10: load release/acq_rel
+reject, store acquire/acq_rel reject, unknown order reject.
+Fixture emitter IR clang -O2 exit 42, stage0 vi 42; 2 store
+atomic, 2 fence; galat order/fence 5 case exit 1. Cargo lib
+102 + bin 10 + conformance/dialect/text 9 pass; native 20/21
+(float-exponent pre-existing fail, E64 unmerged).
+Bootstrap byte-identical sha256
+46b924df40bbdc6c9c14a5b787517def8b78471c3a376f48684c6b7ebf5e614b,
+938,991 B IR, source 194,213 B, stage2 108,120 B.
+Rebase union vich duplicate declare block (llvm.trap do
+vaari, clang reject) vi dedup kita — main te pehlan da bug si.
+Note: 6-operand || condition emitter subset vich parse nahi
+hunda — flag-variable form vartya, bootstrap proof naal.
+Bache C06 gaps: ਟੁਕੜਾ slice, ਅੱਖਰਗਿਣਤੀ, ਫਾਈਲਲਿਖੋ,
+atomic raw-pointer operand, string alias verification.
+### C16 slice 2. Step/decrement counter proof + compile-speed baseline (2026-12-12)
+`j = j + k` (k>=1, bound-1+k <= i32::MAX) te reverse `k = k - k`
+(lower-bound cond, min-k >= i32::MIN) proven step, checked
+add/sub gaya. Reverse index: cond `k >= 0` + init <= len-1 +
+sirf decrement writes = range 0..=init, bounds guard gaya.
+Counter analysis ikko walk vich dono direction (compile time
+vadhda nahi). Fixture step4+reverse: icmp uge 2 -> 0, native
+-O2 exit 255 expected barabar, lib tests 104 pass.
+Compile-speed baseline (owner bar): 3000 function, 506 KB
+source emit-ir ~1.0-1.2 s user time, max RSS 22.7 MB
+(shared CPU throttling karke real time vadh; user time asal).
+
+### E69. Out of box (originally N2 E25; renumbered at C20 integration, E25 taken by float) (2026-12-12, N2, owner order)
+Saariyaan cheezaan side te rakh ke sochya, har idea parkhan
+jog hai jaan sach naal radd:
+- **Compile-time execution / partial evaluation:** kam compile
+  time te kar do, runtime te sirf jawab. Collatz table compile
+  time te banan vich Python 1.347s lagya, runtime memo 0.0101s
+  — table binary vich paana size vadhaunda hai. Jithe input
+  compile time te pata hai, othe jeet hai; jithe nahi, nahi.
+- **Program as data / self-modifying proof:** proof certificate
+  binary naal rakho, loader verify kare — safety bina runtime
+  check. Parkhan jog hai.
+- **Energy-aware scheduling:** tez hamesha changa nahi, watt
+  per jawab asal metric hai. Parkhan jog, meter chahida hai.
+- **Reversible computing:** theoretically ghatt heat, ajj de
+  hardware te koi fayda nahi. Sach: radd hun layi.
+- **Neuromorphic/analog/DNA:** hardware hi nahi hai is machine
+  te; simulation holi hovegi. Sach: dawa nahi.
+- **Intent-first programming:** code di jagah matlab likho,
+  compiler raah labhe — dialect resolver isse disha vich pehla
+  kadam hai. Eh sab ton wadda out-of-box mauqa hai Nirmal layi.
