@@ -207,7 +207,7 @@
         ਵਾਪਸ 4000;
     }
     // Sawaal/shart/taali: command nahi, abstain.
-    ਜੇ ਕੋਈਸ਼ਬਦ("ਕੀ ki kya کی क्या ਜੇ ਜਦੋਂ je jadon agar if اگر अगर ਕੱਲ੍ਹ ਪਰਸੋਂ ਬਾਅਦ kallh kal kall parson baad tomorrow later کل بعد ਉਡੀਕੋ ਉਡੀਕ udeeko udeek wait اُڈیکو اُڈیک उडीको उडीक ਫੇਰ pher phir then پھر फिर ਅਜੇ ਹਾਲੇ aje halle اجے अजे ਅਗਲੇ ਅਗਲਾ agle agla اگلے अगले ਸ਼ਾਮ ਸਵੇਰੇ shaam savere شام سویرے शाम सवेरे ਰਾਤ ਦੋਪਹਰ raat dophar رات دوپہر रात दोपहर ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ somvaar mangalvaar سوموار منگلوار सोमवार मंगलवार", text, count) {
+    ਜੇ ਕੋਈਸ਼ਬਦ("ਕੀ ki kya کی क्या ਜੇ ਜਦੋਂ je jadon agar if اگر अगर ਕੱਲ੍ਹ ਪਰਸੋਂ ਬਾਅਦ kallh kal kall parson baad tomorrow later کل بعد ਉਡੀਕੋ ਉਡੀਕ udeeko udeek wait اُڈیکو اُڈیک उडीको उडीक ਫੇਰ pher phir then پھر फिर ਅਜੇ ਹਾਲੇ aje halle اجے अजे ਅਗਲੇ ਅਗਲਾ agle agla اگلے अगले ਸ਼ਾਮ ਸਵੇਰੇ shaam savere شام سویرے शाम सवेरे ਰਾਤ ਦੋਪਹਰ raat dophar رات دوپہر रात दोपहर ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ somvaar mangalvaar سوموار منگلوار सोमवार मंगलवार ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ budhvaar veervaar بدھوار ویروار बुधवार वीरवार", text, count) {
         ਵਾਪਸ 4000;
     }
     ਬਦਲ last = ਲੰਬਾਈ(text);
@@ -625,6 +625,10 @@
     ਜੇ ਹੱਲ("somvaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
     ਜੇ ਹੱਲ("ਮੰਗਲਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
     ਜੇ ਹੱਲ("mangalvaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਬੁੱਧਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("budhvaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਵੀਰਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("veervaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
     // Number + script.
     ਜੇ ਸੰਖਿਆ("ਪੰਜ") != 5 { fail = fail + 1; }
     ਜੇ ਸੰਖਿਆ("੪੨") != 42 { fail = fail + 1; }
