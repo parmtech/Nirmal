@@ -2915,6 +2915,12 @@ mod linux {
             for _ in 0..5 {
                 assert_eq!(run(&program).code(), Some(42), "{opt}");
             }
+            // E94 mock-device MMIO register sequence, same trace.
+            let mock = dir.0.join("mmio-mock");
+            success(compiler("build", "mmio-mock.nirmal").args([opt, "-o"]).arg(&mock));
+            for _ in 0..5 {
+                assert_eq!(run(&mock).code(), Some(42), "mmio-mock {opt}");
+            }
         }
     }
 

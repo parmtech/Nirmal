@@ -22,3 +22,22 @@ question	ਕੀ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇਵਾਂ?	abstain
 conditional	ਜੇ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ	abstain
 deferred	ਇਹਨੂੰ ਕੱਲ੍ਹ ਖੋਲ੍ਹ ਦੇ	abstain
 reported-roman	ohne keha ehnu khol de	abstain
+neg-majhi-karin	ਇਹਨੂੰ ਨਾ ਖੋਲ੍ਹੀਂ	blocked:open
+neg-majhi-karo	ਇਹਨੂੰ ਨਾ ਖੋਲ੍ਹੋ	blocked:open
+neg-mat	ਇਹਨੂੰ ਮਤ ਖੋਲ੍ਹ	blocked:open
+neg-nahi	ਇਹਨੂੰ ਨਹੀਂ ਖੋਲ੍ਹਣਾ	blocked:open
+neg-post	ਇਹਨੂੰ ਖੋਲ੍ਹ ਨਾ	blocked:open
+neg-roman-mat	ehnu mat khol	blocked:open
+neg-roman-post	ehnu khol na	blocked:open
+neg-roman-nahin	ehnu nahin kholna	blocked:open
+neg-shahmukhi	ایہنوں نہ کھول	blocked:open
+neg-devanagari	यह मत खोलो	blocked:open
+neg-show	ਇਹਨੂੰ ਨਾ ਵਿਖਾ	blocked:show
+neg-delete	ਇਹਨੂੰ ਨਾ ਮਿਟਾ	blocked:delete
+neg-delete-roman	ehnu na delete kar	blocked:delete
+neg-joined	ਇਹਨੂੰ ਨਾਖੋਲ੍ਹ	blocked:open
+neg-joined-karo	ਇਹਨੂੰ ਨਾਕਰੋ	clarify
+neg-generic-karin	ਇਹਨੂੰ ਨਾ ਕਰੀਂ	clarify
+neg-scope-show	ਇਹਨੂੰ ਨਾ ਮਿਟਾ, ਵਿਖਾ ਦੇ	act:show
+neg-english	do not open this	blocked:open
+neg-never	never open this	blocked:open
