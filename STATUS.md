@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **66 covered, 4 partial, 60 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **80 covered, 3 partial, 47 deferred.**
 Dialect cases v0.10-01..20 deferred ne — saariyaan boliyaan ikko matlab, ambiguity te clarification, hale implemented nahi.
 License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental hai.
 
@@ -44,7 +44,14 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
 
 ## Sirf design hai (baneya nahi)
 
-- **Ownership/borrow checker** (v0.4 deferred: move, shared/exclusive borrow, return-local reject).
+- **Ownership/borrow checker da pehla subset chalda hai:** &T / &ਬਦਲ T
+  scalar locals te, lexical lifetimes, exclusive reference move-only,
+  shared copyable, return-local reject, native ptr codegen (koi runtime
+  bookkeeping nahi). Raw pointers *T / *ਬਦਲ T + ਅਸੁਰੱਖਿਅਤ { } unsafe block
+  vi chalde ne: deref/arithmetic/raw-to-reference sirf unsafe andar,
+  ਖਾਲੀਪਤਾ null, native ptr codegen (docs/PERFORMANCE.md experiment 1).
+  Bacha: destructor/allocation failure (16/17), concurrency (19), text/
+  aggregate ownership, reborrow.
 - **Modules, generics, match, ਨਤੀਜਾ (Result)** (v0.5 deferred).
 - C-layout fixture (v0.3-19 deferred; struct/ABI layout hale design hai).
 - Hardware layer (v0.6 deferred: MMIO safety, volatile, atomics, DMA ownership, interrupt ABI).
@@ -53,7 +60,7 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
 
 ## Agla queue (blueprint order vich)
 
-1. v0.4 ownership/borrow checker (lexical lifetimes, chhota subset); v0.3-19 C-layout struct/ABI naal.
+1. v0.5 struct/enum/match/Result-Option/modules; v0.4 bacha destructor/allocation/concurrency + v0.3-19 C-layout struct/ABI naal.
 2. Struct → enum/match → Result/Option generics → modules.
 3. Kernel hardening: page fault, typed MMIO ik driver vich (W^X/IPI/per-CPU ho chuke).
 4. Bharosa: formatter, LSP basic, fuzzing CI, wadda benchmark suite — bina number de koi speed claim nahi.

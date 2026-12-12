@@ -1,0 +1,22 @@
+// v0.4 lexical borrow checker subset: &T / &ਬਦਲ T over scalar locals,
+// exclusive references move-only, shared references copyable.
+ਕੰਮ ਵਧਾਓ(r: &ਬਦਲ ਪੂਰਨ੩੨) {
+    *r = *r + 1;
+}
+ਕੰਮ ਵੇਖੋ(r: &ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ *r;
+}
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ x = 40;
+    ਵਧਾਓ(&ਬਦਲ x);
+    ਜੇ ਸੱਚ {
+        ਰੱਖ a = &x;
+        ਰੱਖ b = &x;
+        ਜੇ ਵੇਖੋ(a) + *b != 82 { ਵਾਪਸ 1; }
+    }
+    ਜੇ ਸੱਚ {
+        ਰੱਖ r = &ਬਦਲ x;
+        *r = 42;
+    }
+    ਵਾਪਸ x;
+}

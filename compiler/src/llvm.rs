@@ -206,6 +206,8 @@ fn ty(t: Ty) -> &'static str {
         // Floats lower at native width (float/double, no boxing);
         // ਅੱਖਰ is a 4-byte Unicode scalar in an i32.
         None => match t {
+            // A checked reference is a plain native pointer.
+            Ty::Shared(_) | Ty::Exclusive(_) | Ty::RawShared(_) | Ty::RawExclusive(_) => "ptr",
             Ty::F32 => "float",
             Ty::F64 => "double",
             Ty::Char => "i32",
@@ -355,8 +357,20 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     let value = self.expr_ctx(expr, Some(kind));
                     self.line(format!("store {value}, ptr %slot{id}"));
                 }
+                Stmt::DerefAssign(name, expr) => {
+                    let (kind, id) = self.locals[name.as_str()];
+                    let inner = kind.ptr_inner().expect("checked exclusive pointer");
+                    let value = self.expr_ctx(expr, Some(inner));
+                    let address = self.temp(format!("load ptr, ptr %slot{id}"));
+                    self.line(format!("store {value}, ptr {address}"));
+                }
                 Stmt::Eval(expr) => {
                     self.expr(expr);
+                }
+                Stmt::Unsafe(inner) => {
+                    // Unsafe is a checker boundary only; lowering is
+                    // identical, with no runtime bookkeeping.
+                    falls_through = self.block(inner, targets);
                 }
                 Stmt::Return(value) => {
                     if let Some(expr) = value {
@@ -619,6 +633,25 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 self.float_value(kind, f64::from_bits(*bits))
             }
             Expr::Char(c) => Value(Ty::Char, (*c as u32).to_string()),
+            Expr::Borrow(name, exclusive) => {
+                let (kind, id) = self.locals[name.as_str()];
+                // In a raw pointer context this is address-of; the
+                // value is the same native pointer either way.
+                let made = match expected.filter(|t| t.is_raw()) {
+                    Some(raw) => raw,
+                    None => if *exclusive {
+                        Ty::exclusive(kind)
+                    } else {
+                        Ty::shared(kind)
+                    }
+                    .expect("checked borrow"),
+                };
+                Value(made, format!("%slot{id}"))
+            }
+            Expr::NullPtr => Value(
+                expected.expect("checked null raw pointer context"),
+                "null".into(),
+            ),
             Expr::Text(text) => self.literal(text),
             Expr::Index(name, index, _) => {
                 let address = self.address(name, index);
@@ -629,6 +662,18 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             }
             Expr::Name(name, _) => {
                 let (kind, id) = self.locals[name.as_str()];
+                // Reference <-> raw pointer coercions are identity
+                // at the native pointer level.
+                let kind = match expected {
+                    Some(want)
+                        if want.ptr_inner().is_some()
+                            && kind.ptr_inner().is_some()
+                            && want.ptr_inner() == kind.ptr_inner() =>
+                    {
+                        want
+                    }
+                    _ => kind,
+                };
                 Value(kind, self.temp(format!("load {}, ptr %slot{id}", ty(kind))))
             }
             Expr::Call(name, args, _) => {
@@ -699,6 +744,13 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 let value = self.expr_ctx(inner, expected);
                 match op.as_str() {
                     "!" => Value(Ty::Bool, self.temp(format!("xor {value}, true"))),
+                    "*" => {
+                        let inner = value.0.ptr_inner().expect("checked dereference");
+                        Value(
+                            inner,
+                            self.temp(format!("load {}, ptr {}", ty(inner), value.1)),
+                        )
+                    }
                     "-" if value.0.is_float() => {
                         let kind = value.0;
                         Value(kind, self.temp(format!("fneg {value}")))
@@ -736,6 +788,39 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     let rhs = self.expr_ctx(right, Some(lhs.0));
                     (lhs, rhs)
                 };
+                if lhs.0.is_raw() {
+                    // Address equality is a plain pointer compare;
+                    // arithmetic is one native getelementptr at the
+                    // inner type's stride. No bounds bookkeeping:
+                    // inside ਅਸੁਰੱਖਿਅਤ the caller owns the obligations.
+                    if op == "==" || op == "!=" {
+                        let pred = if op == "==" { "eq" } else { "ne" };
+                        return Value(Ty::Bool, self.temp(format!("icmp {pred} {lhs}, {}", rhs.1)));
+                    }
+                    let inner = lhs.0.raw_inner().expect("raw inner");
+                    let (signed, width) = rhs.0.int_info().expect("checked offset");
+                    let offset = if width == 64 {
+                        rhs.1.clone()
+                    } else if signed {
+                        self.temp(format!("sext {rhs} to i64"))
+                    } else {
+                        self.temp(format!("zext {rhs} to i64"))
+                    };
+                    let offset = if op == "-" {
+                        self.temp(format!("sub i64 0, {offset}"))
+                    } else {
+                        offset
+                    };
+                    let kind = lhs.0;
+                    return Value(
+                        kind,
+                        self.temp(format!(
+                            "getelementptr {}, ptr {}, i64 {offset}",
+                            ty(inner),
+                            lhs.1
+                        )),
+                    );
+                }
                 if lhs.0 == Ty::Text {
                     self.texts.compare = true;
                     let equal = self.temp(format!("call i1 @text_equal({lhs}, {rhs})"));
@@ -953,6 +1038,29 @@ mod tests {
             "{ir}"
         );
         assert!(ir.contains("call void @llvm.trap()"), "{ir}");
+    }
+
+    #[test]
+    fn references_lower_to_plain_pointers() {
+        let fs = parse(
+            "ਕੰਮ bump(r: &ਬਦਲ ਪੂਰਨ੩੨) { *r = *r + 1; }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 41;
+                bump(&ਬਦਲ x);
+                ਰੱਖ a = &x;
+                ਵਾਪਸ *a + 1;
+             }",
+        )
+        .unwrap();
+        let ir = emit(&fs, Some("ਮੁੱਖ")).unwrap();
+        assert!(
+            ir.contains("define internal void @nirmal_fn_0(ptr %arg0)"),
+            "{ir}"
+        );
+        assert!(ir.contains("load ptr, ptr %slot"), "{ir}");
+        assert!(ir.contains("store i32"), "{ir}");
+        // No allocation or runtime borrow bookkeeping.
+        assert!(!ir.contains("malloc"), "{ir}");
     }
 
     #[test]
