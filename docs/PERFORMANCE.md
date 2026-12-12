@@ -3306,3 +3306,15 @@ clarify (guess nahi), scope-delete confirm. Corpus
 54/54 pass, safety invariant barkarar. Native corpus
 hale pending, conformance partial hi hai, covered
 daava nahi. Release publish nahi.
+
+### E121. Atomic exchange parmanu-badlo (2026-12-13, N1)
+
+v0.6-20 partial agge: parmanu-badlo / parmanu-badal
+(PROPOSED spelling) atomic exchange stage0 + selfhost
+emitter parity, atomicrmw xchg, previous value result.
+Spinlock acquire/release 2 thread x2000 + raw-pointer
+exchange fixture O0/O2/O3 x5 exit 42 dono stage.
+Shared-pointer, bina-unsafe, unknown-order reject.
+Real device MMIO hale pending, conformance partial
+127/8/0 of 135 barkarar, covered daava nahi.
+Release publish nahi.
