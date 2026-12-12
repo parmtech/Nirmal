@@ -37,4 +37,28 @@ static inline int mmio_offset_ok(const struct mmio_cap *cap, unsigned offset) {
     return cap && offset < 4096 && !(offset & 3);
 }
 
+
+// Typed DMA capability: a driver may ask a device to touch exactly
+// one owned frame, in one direction, for a bounded length. The frame
+// must come from the frame allocator's range (512..32767, i.e. above
+// the reserved first 2 MiB and below the 128 MiB cap), the length
+// must stay inside the frame, and direction is explicit so a
+// read-only transfer can never be widened into a write.
+enum { DMA_TO_DEVICE = 1, DMA_FROM_DEVICE = 2 };
+struct dma_cap {
+    unsigned frame;       // owned frame number
+    unsigned length;      // bytes, 1..4096
+    unsigned direction;   // DMA_TO_DEVICE or DMA_FROM_DEVICE
+};
+static inline int dma_cap_ok(const struct dma_cap *cap) {
+    return cap && cap->frame >= 512 && cap->frame < 32768 &&
+           cap->length >= 1 && cap->length <= 4096 &&
+           (cap->direction == DMA_TO_DEVICE ||
+            cap->direction == DMA_FROM_DEVICE);
+}
+// Physical address a device may use, or 0 if the capability is invalid.
+static inline uint64_t dma_phys(const struct dma_cap *cap) {
+    return dma_cap_ok(cap) ? (uint64_t)cap->frame << 12 : 0;
+}
+
 #endif

@@ -26,6 +26,20 @@ int main(void) {
     for (unsigned i = 0; i < sizeof bad / sizeof *bad; ++i)
         assert(mmio_pte(&bad[i]) == 0);
     assert(mmio_pte(NULL) == 0);
+    // DMA capability: one owned frame, one direction, bounded length.
+    const struct dma_cap disk = {1024, 512, DMA_FROM_DEVICE};
+    assert(dma_cap_ok(&disk) && dma_phys(&disk) == UINT64_C(1024) << 12);
+    const struct dma_cap bad_dma[] = {
+        {511, 512, DMA_FROM_DEVICE},   // reserved low memory
+        {32768, 512, DMA_FROM_DEVICE}, // above RAM cap
+        {1024, 0, DMA_FROM_DEVICE},    // empty transfer
+        {1024, 4097, DMA_FROM_DEVICE}, // crosses the frame
+        {1024, 512, 0},                // no direction
+        {1024, 512, 3},                // both directions smuggled
+    };
+    for (unsigned i = 0; i < sizeof bad_dma / sizeof *bad_dma; ++i)
+        assert(!dma_cap_ok(&bad_dma[i]) && dma_phys(&bad_dma[i]) == 0);
+    assert(!dma_cap_ok(NULL));
     puts("mmio PASS (typed capability, one device page, misuse rejected)");
     return 0;
 }
