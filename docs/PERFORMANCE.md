@@ -1299,3 +1299,14 @@ nu compile, stage2 (64,640 B) IR byte-identical (sha256
 323,514 B IR). Self-emit 9 runs min/med stage1 0.2833/0.2874s,
 stage2 0.2836/0.2885s — barabar, jeet claim nahi.
 Agla target: float parity, bootstrap barkarar rakh ke.
+
+### E47. Selfhost float parity (2026-12-12, N1)
+Emitter ਦਸ਼ਮਲਵ੩੨/੬੪ f32/f64 emit karda hai: params/return/
+locals, context float literal (default f64), fadd/fsub/fmul/
+fdiv, fcmp ordered (NaN equality false), unary minus.
+Float program stage1 exit 42, stage0 vi 42 (native test).
+Bootstrap barkarar byte-identical sha256
+19fdf796e1c923921eea9d664127a459b0eb1f8c00ef164e8d865cbaed1310d6,
+348,140 B IR, source 86,135 B. Self-emit 9 runs min/med
+stage1 0.3098/0.3236s, stage2 0.3002/0.3108s.
+Agla target: struct/enum/match parity.

@@ -684,6 +684,35 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "{bad}");
         }
+        // Float parity E47: ਦਸ਼ਮਲਵ੩੨/੬੪ params/return/locals,
+        // context float literals, fadd/fdiv/fcmp ordered (NaN
+        // false); stage0 exits 42 too.
+        fs::write(
+            &input,
+            "ਕੰਮ ਅੱਧਾ(a: ਦਸ਼ਮਲਵ੬੪) -> ਦਸ਼ਮਲਵ੬੪ { ਵਾਪਸ a / 2.0; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਦਸ਼ਮਲਵ੬੪ = 1.5; \
+             ਰੱਖ y: ਦਸ਼ਮਲਵ੩੨ = 2.5; ਰੱਖ z = ਅੱਧਾ(84.0); \
+             ਜੇ x + 1.5 == 3.0 && y > 2.0 && z == 42.0 \
+             && x * 2.0 == 3.0 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "float emit");
+        let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
+        assert!(ir.contains("define double @f0(double %p0)"), "{ir}");
+        assert!(ir.contains("fdiv double"), "{ir}");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "float run");
         // Bootstrap proof E45: stage1 emitter (built by stage0
         // Rust compiler) compiles its own source; clang+host_io
         // builds stage2; stage2 emits byte-identical IR for the
