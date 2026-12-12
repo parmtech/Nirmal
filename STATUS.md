@@ -60,7 +60,7 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
   (non-exhaustive reject, v0.5-17/18), native LLVM { i8, iN } tagged
   struct + switch dispatch, koi allocation/boxing nahi
   (docs/PERFORMANCE.md E6). Syntax PROPOSED.
-  Bacha: modules, generics, ਨਤੀਜਾ<T,E>/Option generic forms (v0.5 deferred).
+  Generic ਨਤੀਜਾ<T,E> / ਚੋਣਵਾਂ<T> (Option) scalar payloads naal monomorphize hunde ne, instantiation context to, guess nahi. Bacha: modules, user generics (v0.5 deferred).
 - C-layout fixture (v0.3-19 deferred; struct/ABI layout hale design hai).
 - Hardware layer (v0.6 deferred: MMIO safety, volatile, atomics, DMA ownership, interrupt ABI).
 - Natural Punjabi interface (v0.9/v0.10) — design only, compiler to alag rakho. Owner requirement 2026-12-12: duniya bhar di Punjabi de saare roop/boliyaan, ikko gall de saare tareeke ikko canonical matlab den; sure na hove taan clarification ("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?"), guess banned; system logical/galti-mukt (deterministic, validated intent to bina execution nahi).
@@ -68,8 +68,8 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
 
 ## Agla queue (blueprint order vich)
 
-1. v0.5 Result-Option generics/modules; v0.4 bacha destructor/allocation/concurrency + v0.3-19 C-layout struct/ABI naal.
-2. Result/Option generics → modules.
+1. v0.5 modules/user generics; v0.4 bacha destructor/allocation/concurrency + v0.3-19 C-layout struct/ABI naal.
+2. Modules → user generics.
 3. Kernel hardening: page fault, typed MMIO ik driver vich (W^X/IPI/per-CPU ho chuke).
 4. Bharosa: formatter, LSP basic, fuzzing CI, wadda benchmark suite — bina number de koi speed claim nahi.
 

@@ -851,12 +851,21 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 Value(made, format!("%slot{id}"))
             }
             Expr::Variant(name, variant, payload) => {
-                let (index, decl) = self
-                    .enums
-                    .iter()
-                    .enumerate()
-                    .find(|(_, d)| &d.name == name)
-                    .expect("checked enum variant");
+                let generic = matches!(name.as_str(), "ਨਤੀਜਾ" | "ਚੋਣਵਾਂ")
+                    && !self.enums.iter().any(|d| &d.name == name);
+                let (index, decl) = if generic {
+                    let want = match expected {
+                        Some(Ty::Enum(i)) => i as usize,
+                        _ => unreachable!("checked generic instantiation context"),
+                    };
+                    (want, &self.enums[want])
+                } else {
+                    self.enums
+                        .iter()
+                        .enumerate()
+                        .find(|(_, d)| &d.name == name)
+                        .expect("checked enum variant")
+                };
                 let kind = Ty::Enum(index as u8);
                 let tag = decl
                     .variants

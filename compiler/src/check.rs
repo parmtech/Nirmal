@@ -883,12 +883,34 @@ impl<'a> Body<'a> {
                 Ok(Ty::Struct(index as u8))
             }
             Expr::Variant(name, variant, payload) => {
-                let (index, decl) = self
-                    .enums
-                    .iter()
-                    .enumerate()
-                    .find(|(_, d)| &d.name == name)
-                    .ok_or_else(|| format!("unknown enum '{name}'"))?;
+                // Built-in generics resolve their instantiation
+                // from context; the target is never guessed.
+                let generic = matches!(name.as_str(), "ਨਤੀਜਾ" | "ਚੋਣਵਾਂ")
+                    && !self.enums.iter().any(|d| &d.name == name);
+                let (index, decl) = if generic {
+                    let want = expected
+                        .and_then(|ty| match ty {
+                            Ty::Enum(i) => Some(i as usize),
+                            _ => None,
+                        })
+                        .filter(|i| {
+                            self.enums
+                                .get(*i)
+                                .is_some_and(|d| d.name.starts_with(&format!("{name}<")))
+                        })
+                        .ok_or_else(|| {
+                            format!(
+                                "{name}::{variant} needs a {name}<...> target type from context (annotation, assignment, return or argument); the instantiation is never guessed"
+                            )
+                        })?;
+                    (want, &self.enums[want])
+                } else {
+                    self.enums
+                        .iter()
+                        .enumerate()
+                        .find(|(_, d)| &d.name == name)
+                        .ok_or_else(|| format!("unknown enum '{name}'"))?
+                };
                 let payload_ty = decl
                     .variants
                     .iter()
@@ -1700,6 +1722,43 @@ mod tests {
         reject(
             "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਸਫਲ(ਪੂਰਨ੩੨) } ਕੰਮ f() {}",
             "duplicate variant",
+        );
+    }
+
+    #[test]
+    fn v05_generic_result_option() {
+        // ਨਤੀਜਾ<T,E> / ਚੋਣਵਾਂ<T> monomorphized; instantiation from
+        // context, never guessed. ਨਤੀਜਾ stays an ordinary identifier.
+        valid(
+            "ਕੰਮ ਵੰਡ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਨਤੀਜਾ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨> {
+                 ਜੇ b == 0 { ਵਾਪਸ ਨਤੀਜਾ::ਅਸਫਲ(1); }
+                 ਵਾਪਸ ਨਤੀਜਾ::ਸਫਲ(a / b);
+             }
+             ਕੰਮ ਲੱਭੋ(x: ਪੂਰਨ੩੨) -> ਚੋਣਵਾਂ<ਪੂਰਨ੩੨> {
+                 ਜੇ x > 0 { ਵਾਪਸ ਚੋਣਵਾਂ::ਕੁਝ(x); }
+                 ਵਾਪਸ ਚੋਣਵਾਂ::ਕੁਝਨਹੀਂ;
+             }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                 ਰੱਖ ਨਤੀਜਾ = 42;
+                 ਮਿਲਾਨ ਵੰਡ(84, 2) {
+                     ਸਫਲ(x) => { ਵਾਪਸ x + ਨਤੀਜਾ - 42; }
+                     ਅਸਫਲ(e) => { ਵਾਪਸ e; }
+                 }
+             }",
+        );
+        reject(
+            "ਕੰਮ f() { ਰੱਖ r = ਨਤੀਜਾ::ਸਫਲ(42); }",
+            "never guessed",
+        );
+        reject(
+            "ਕੰਮ f() -> ਨਤੀਜਾ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨> { ਵਾਪਸ ਨਤੀਜਾ::ਸਫਲ(ਸੱਚ); }",
+            "type mismatch",
+        );
+        reject(
+            "ਕੰਮ f(r: ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>) -> ਪੂਰਨ੩੨ {
+                 ਮਿਲਾਨ r { ਕੁਝ(x) => { ਵਾਪਸ x; } }
+             }",
+            "non-exhaustive",
         );
     }
 

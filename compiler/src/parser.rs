@@ -436,7 +436,56 @@ impl Parser {
         let start = self.t.get(self.pos).map_or(self.end, |t| t.start);
         Ok((self.name()?, start))
     }
+    /// Built-in generic ਨਤੀਜਾ<T,E> / ਚੋਣਵਾਂ<T> (Option), monomorphized
+    /// at parse time into a synthetic ਚੋਣ declaration: same native
+    /// tagged layout, zero runtime cost. ਨਤੀਜਾ stays an ordinary
+    /// identifier outside type position (existing code names a
+    /// variable/function ਨਤੀਜਾ); it is generic only before '<'.
+    fn generic_ty(&mut self) -> Option<Result<Ty, String>> {
+        let word = match self.peek() {
+            Some(Kind::Word(w)) if w == "ਨਤੀਜਾ" || w == "ਚੋਣਵਾਂ" => w.clone(),
+            _ => return None,
+        };
+        if !matches!(self.t.get(self.pos + 1).map(|t| &t.kind),
+                     Some(Kind::Symbol(s)) if s == "<") {
+            return None;
+        }
+        self.pos += 1;
+        Some((|| {
+            self.need("<")?;
+            let first = self.ty()?;
+            let decl = if word == "ਨਤੀਜਾ" {
+                self.need(",")?;
+                let second = self.ty()?;
+                self.need(">")?;
+                EnumDecl {
+                    name: format!("ਨਤੀਜਾ<{},{}>", first.spelling(), second.spelling()),
+                    variants: vec![
+                        ("ਸਫਲ".into(), Some(first)),
+                        ("ਅਸਫਲ".into(), Some(second)),
+                    ],
+                }
+            } else {
+                self.need(">")?;
+                EnumDecl {
+                    name: format!("ਚੋਣਵਾਂ<{}>", first.spelling()),
+                    variants: vec![("ਕੁਝ".into(), Some(first)), ("ਕੁਝਨਹੀਂ".into(), None)],
+                }
+            };
+            if let Some(i) = self.enums.iter().position(|d| d.name == decl.name) {
+                return Ok(Ty::Enum(i as u8));
+            }
+            if self.enums.len() >= 16 {
+                return Err(self.err("enum declaration limit (16)"));
+            }
+            self.enums.push(decl);
+            Ok(Ty::Enum((self.enums.len() - 1) as u8))
+        })())
+    }
     fn ty(&mut self) -> Result<Ty, String> {
+        if let Some(generic) = self.generic_ty() {
+            return generic;
+        }
         if let Some(Kind::Word(w)) = self.peek() {
             if let Some(i) = self.structs.iter().position(|d| &d.name == w) {
                 self.pos += 1;

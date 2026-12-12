@@ -266,3 +266,7 @@ wadda jeet claim nahi, ik workload hai. Native tagged representation
 jaari rakho. Quantum-simulation is slice vich lagu nahi hoyi — tag
 dispatch deterministic classical masla hai, simulation da koi fayda
 nahi diseya, is layi koi quantum claim nahi.
+
+**E6b generic ਨਤੀਜਾ<T,E>:** same fib(32) program generic form vich
+min/median 0.018/0.018s, 15,920 B, exit 42 — monomorphization da
+koi runtime cost nahi, E6 numbers hi lagu ne. Zig hale vi not measured.
