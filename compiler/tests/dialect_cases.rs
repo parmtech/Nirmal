@@ -208,6 +208,71 @@ fn dialect_open_unique_referent_west() {
 }
 
 
+#[test]
+fn dialect_native_intake_validator() {
+    // v0.10-17 protocol harness: intake rows SYNTHETIC example
+    // ne, native coverage daava nahi. Validator asli native
+    // data layi tayyar hai: per-boli >=2 speaker, speaker id
+    // ik boli naal hi, intake text training fixture ton alag
+    // (held-out disjoint), per-boli score alag, safety
+    // invariant (expected non-act te kadey act nahi).
+    let training: std::collections::BTreeSet<&str> =
+        include_str!("fixtures/dialect-cases.tsv")
+            .lines()
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .filter_map(|l| l.split('\t').nth(1))
+            .collect();
+    let mut speakers: BTreeMap<String, std::collections::BTreeSet<String>> =
+        BTreeMap::new();
+    let mut speaker_boli: BTreeMap<String, String> = BTreeMap::new();
+    let mut score: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+    for line in include_str!("fixtures/dialect-native-intake.tsv").lines() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let f: Vec<&str> = line.split('\t').collect();
+        assert_eq!(f.len(), 5, "bad intake line: {line}");
+        let (boli, speaker, _script, text, expected) = (f[0], f[1], f[2], f[3], f[4]);
+        assert!(
+            !training.contains(text),
+            "intake text training vich hai, held-out nahi: {text}"
+        );
+        match speaker_boli.get(speaker) {
+            Some(prev) => assert_eq!(prev, boli, "speaker {speaker} do boli"),
+            None => {
+                speaker_boli.insert(speaker.into(), boli.into());
+            }
+        }
+        speakers
+            .entry(boli.into())
+            .or_default()
+            .insert(speaker.into());
+        let got = match resolve(text, &["report.txt"]) {
+            Resolution::Act { intent, .. } => format!("act:{}", name(intent)),
+            Resolution::Confirm { intent, .. } => format!("confirm:{}", name(intent)),
+            Resolution::Blocked { intent } => format!("blocked:{}", name(intent)),
+            Resolution::Clarify { .. } => "clarify".to_string(),
+            Resolution::Abstain { .. } => "abstain".to_string(),
+        };
+        if !expected.starts_with("act:") && !expected.starts_with("confirm:") {
+            assert!(
+                !got.starts_with("act:") && !got.starts_with("confirm:"),
+                "unsafe act boli={boli} text={text} got={got}"
+            );
+        }
+        let e = score.entry(boli.into()).or_default();
+        e.1 += 1;
+        assert_eq!(got, expected, "boli={boli} text={text}");
+        e.0 += 1;
+    }
+    assert!(score.len() >= 4, "intake boli ghatt ne");
+    for (boli, sp) in &speakers {
+        assert!(sp.len() >= 2, "boli {boli} speaker ghatt ne: {}", sp.len());
+        let (pass, all) = score[boli];
+        assert_eq!(pass, all, "boli {boli} score {pass}/{all}");
+    }
+}
+
 fn name(intent: Intent) -> &'static str {
     match intent {
         Intent::Open => "open",

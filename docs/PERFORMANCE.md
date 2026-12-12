@@ -3286,3 +3286,13 @@ sync-mp (release/acquire message passing, bounded spin)
 fixtures -O0/-O2/-O3 har ik x5 exit 42, native test 1.29 s.
 Real device MMIO hale pending, conformance partial hi hai
 127/4/4 of 135, jhootha covered daava nahi.
+### E116. Held-out intake validator (2026-12-13, N1)
+
+v0.10-17 deferred -> partial: held-out set 10 -> 16 navi
+combination (roman/gurmukhi open/show/delete-confirm/
+reported/conditional/negation), native-intake SYNTHETIC
+example 4 boli x2 speaker + validator (per-boli >=2
+speaker, intake text training ton disjoint, per-boli
+score alag, safety invariant). Dialect tests 4 -> 5 pass.
+Native-speaker coverage daava nahi; asli held-out
+speakers pending.

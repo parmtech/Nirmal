@@ -1,0 +1,12 @@
+# SYNTHETIC example rows only: native speaker data nahi,
+# coverage daava nahi (v0.10-17). Asli intake vich speaker
+# consent + self-declared boli/region + anonymized id hovega.
+# boli	speaker	script	text	expected
+majhi	syn-m1	gurmukhi	ਇਹ ਫਾਈਲ ਖੋਲ੍ਹ ਦੇ	act:open
+majhi	syn-m2	roman	eh file khol de	act:open
+malwai	syn-w1	gurmukhi	ਇਹਨੂੰ ਮਿਟਾ ਨਾ	blocked:delete
+malwai	syn-w2	roman	ehnu mita na	blocked:delete
+doabi	syn-d1	gurmukhi	ਇਹ ਵਿਖਾ ਦੇ	act:show
+doabi	syn-d2	roman	eh dikha de	act:show
+puadhi	syn-p1	gurmukhi	ਇਹਨੂੰ ਘੁੰਮਾ ਦੇ	abstain
+puadhi	syn-p2	roman	ehnu ghuma de	abstain
