@@ -23,4 +23,9 @@ int tlb_shootdown(uintptr_t addr);
 unsigned ipi_acks(void);
 void ap_enable_ipi(void);
 
+// Per-CPU data via GS base: each CPU owns one cache-line block, writes
+// only its own, and the IPI handler counts through %gs with no lock.
+int percpu_init(unsigned cpu);
+unsigned percpu_ipi(unsigned cpu);
+
 #endif
