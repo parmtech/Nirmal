@@ -77,3 +77,7 @@ har stage proof naal; complete da daava sirf bootstrap proof te.
 - Struct parity E48: ਬਣਤਰ emitter vich, bootstrap byte-identical sha256 13cb1775.
 - Enum/match parity E49: ਚੋਣ/ਮਿਲਾਨ emitter vich, bootstrap byte-identical sha256 13c75c17.
 - Borrow parity E50: &T/&ਬਦਲ T + conflict check emitter vich, bootstrap byte-identical sha256 402b9fa6.
+- Modules parity E51: ਮੋਡੀਊਲ/ਵਰਤ/ਜਨਤਕ + qualified call, bootstrap byte-identical sha256 c7c8a889.
+- Generics parity E52: ਨਤੀਜਾ/ਚੋਣਵਾਂ emitter vich, bootstrap byte-identical sha256 f2b17ba0.
+- Threads/atomics parity E53: pthread + atomicrmw emitter vich, bootstrap byte-identical sha256 706abefc.
+- Unsafe/raw-pointer parity E54: *T/ਖਾਲੀਪਤਾ/ਅਸੁਰੱਖਿਅਤ emitter vich, bootstrap byte-identical sha256 3cfe450f.

@@ -1344,3 +1344,45 @@ Bootstrap byte-identical sha256
 402b9fa63872023fa46a83899973e7dd6f6e4172f4716777fb0a6cb850172bb7,
 480,581 B IR, source 118,338 B, stage1 73,552 B stage2 85,736 B.
 Agla target: modules parity.
+
+### E51. Selfhost modules parity (2026-12-12, N1)
+Emitter ਮੋਡੀਊਲ/ਇਕਾਈ, ਵਰਤ/ਲਿਆਓ, ਜਨਤਕ prefix, qualified
+ਮੋਡ::ਕੰਮ call (single-file concatenation model; multi-file
+driver loading + private visibility hale stage0). Module
+fixture combined stage1 exit 42. Bootstrap byte-identical
+sha256 c7c8a8893a2357ab58c984ffbec6da95d6e3ef11aad6309615bf30b59d289abb,
+491,464 B IR, source 120,097 B.
+Agla target: generics parity.
+
+### E52. Selfhost generics parity (2026-12-12, N1)
+Emitter ਨਤੀਜਾ<T,E>/ਚੋਣਵਾਂ<T> monomorphized tagged union
+(T==E subset, ik instantiation per name; mixed payload
+hale reject). Result fixture stage1 exit 42 stage0 barabar.
+Bootstrap byte-identical sha256
+f2b17ba025283f7626b20abf30842f1f747e82829f44f13b1ffd616bc7c415e5,
+508,782 B IR, source 123,792 B, stage1 73,624 B stage2 89,864 B.
+Agla target: threads/atomics parity.
+
+### E53. Selfhost threads/atomics parity (2026-12-12, N1)
+Emitter ਧਾਗਾਚਲਾਓ/ਕੰਮਚਲਾਓ pthread_create, ਧਾਗਾਉਡੀਕੋ/
+ਧਾਗਾਉਡੀਕ pthread_join, ਪਰਮਾਣੂਵਧਾਓ atomicrmw add,
+ਪਰਮਾਣੂਪੜ੍ਹੋ load atomic (ਕ੍ਰਮਬੱਧ/ਗ੍ਰਹਿਣ/ਛੱਡੋ/ਢਿੱਲਾ).
+Thread fixture 4x10000=40000 stage1 exit 42 stage0 barabar.
+Bootstrap byte-identical sha256
+706abefc299de648c69c6d2690ee45f3569fc57eb5749550c1362b65fe1a6fd3,
+530,546 B IR, source 129,875 B, stage1 77,720 B stage2 89,864 B.
+Agla target: unsafe/raw pointers parity.
+
+### E54. Selfhost unsafe/raw-pointer parity (2026-12-12, N1)
+PR #152 MERGED main da2f309, main CI success, recount 122/4/4.
+Emitter *T/*ਬਦਲ T, ਖਾਲੀਪਤਾ, ਅਸੁਰੱਖਿਅਤ block, pointer
+arithmetic gep, raw-to-reference conversion. Raw-pointer
+fixture stage1 exit 42 stage0 barabar. Bootstrap
+byte-identical sha256
+3cfe450f9c25ceb0c5e79a5f63c5ea4a052ecd381bca355eceba3a508c0d161f,
+549,452 B IR, source 133,737 B, stage1 77,720 B stage2 93,960 B.
+Blueprint parity hisse mukammal: widths/float/struct/enum/
+match/borrow/modules/generics/threads/atomics/unsafe.
+Agla: bache stage0 hisse (checked overflow, i64 literals,
+storage types, destructor, DMA, interrupt, C-layout,
+function pointers, separate compilation, dialect resolver).

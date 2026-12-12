@@ -815,6 +815,124 @@ mod linux {
         .unwrap();
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(1), "borrow conflict");
+        // Modules parity E51: ਮੋਡੀਊਲ/ਵਰਤ/ਜਨਤਕ decls and
+        // qualified ਮੋਡ::ਕੰਮ call in the self-hosted emitter
+        // (single-file concatenation model; multi-file driver
+        // loading remains stage0). Stage0 module fixture = 42.
+        fs::write(
+            &input,
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }\n\
+             ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\n\
+             ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(20, 22); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "module emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "module run");
+        // Generics parity E52: ਨਤੀਜਾ<T,E> / ਚੋਣਵਾਂ<T> monomorphized
+        // tagged unions (T==E subset, one instantiation per name)
+        // in the self-hosted emitter; stage0 exits 42 too.
+        fs::write(
+            &input,
+            "ਕੰਮ ਵੰਡ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਨਤੀਜਾ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨> { \
+             ਜੇ b == 0 { ਵਾਪਸ ਨਤੀਜਾ::ਅਸਫਲ(1); } ਵਾਪਸ ਨਤੀਜਾ::ਸਫਲ(a / b); }\n\
+             ਕੰਮ ਲੱਭੋ(x: ਪੂਰਨ੩੨) -> ਚੋਣਵਾਂ<ਪੂਰਨ੩੨> { \
+             ਜੇ x > 0 { ਵਾਪਸ ਚੋਣਵਾਂ::ਕੁਝ(x); } ਵਾਪਸ ਚੋਣਵਾਂ::ਕੁਝਨਹੀਂ; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਕੁੱਲ = 0; \
+             ਮਿਲਾਨ ਵੰਡ(84, 2) { ਸਫਲ(x) => { ਕੁੱਲ = ਕੁੱਲ + x; } \
+             ਅਸਫਲ(e) => { ਵਾਪਸ e; } } \
+             ਮਿਲਾਨ ਲੱਭੋ(0) { ਕੁਝ(y) => { ਕੁੱਲ = ਕੁੱਲ + y; } \
+             ਕੁਝਨਹੀਂ => { ਕੁੱਲ = ਕੁੱਲ + 0; } } ਵਾਪਸ ਕੁੱਲ; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "generics emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "generics run");
+        // Threads/atomics parity E53: ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ pthread,
+        // ਪਰਮਾਣੂਵਧਾਓ atomicrmw, ਪਰਮਾਣੂਪੜ੍ਹੋ load atomic in the
+        // self-hosted emitter; 4x10000 no lost updates, exit 42.
+        fs::write(
+            &input,
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];\n\
+             ਕੰਮ ਵਧਾਓ() { ਬਦਲ i = 0; ਜਦਤੱਕ i < 10000 { \
+             ਪਰਮਾਣੂਵਧਾਓ(ਗਿਣਤੀ[0], 1, ਕ੍ਰਮਬੱਧ); i = i + 1; } }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); \
+             ਰੱਖ b = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਰੱਖ c = ਕੰਮਚਲਾਓ(ਵਧਾਓ); \
+             ਰੱਖ d = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(a) != 0 { ਵਾਪਸ 1; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(b) != 0 { ਵਾਪਸ 2; } \
+             ਜੇ ਧਾਗਾਉਡੀਕ(c) != 0 { ਵਾਪਸ 3; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(d) != 0 { ਵਾਪਸ 4; } \
+             ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਗਿਣਤੀ[0], ਗ੍ਰਹਿਣ) != 40000 { ਵਾਪਸ 5; } \
+             ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "thread emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg("-pthread")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "thread run");
+        // Unsafe/raw-pointer parity E54: *T / *ਬਦਲ T, ਖਾਲੀਪਤਾ,
+        // ਅਸੁਰੱਖਿਅਤ block, pointer arithmetic, raw-to-reference
+        // in the self-hosted emitter; stage0 exits 42 too.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 40; \
+             ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; \
+             ਰੱਖ n: *ਪੂਰਨ੩੨ = ਖਾਲੀਪਤਾ; \
+             ਜੇ p == ਖਾਲੀਪਤਾ || n != ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; } \
+             ਅਸੁਰੱਖਿਅਤ { *p = *p + 1; ਰੱਖ q = p + 1; \
+             ਰੱਖ s = q - 1; *s = *s + 1; \
+             ਰੱਖ r: &ਪੂਰਨ੩੨ = s; ਜੇ *r != 42 { ਵਾਪਸ 2; } } \
+             ਵਾਪਸ x; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "unsafe emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "unsafe run");
         // Bootstrap proof E45: stage1 emitter (built by stage0
         // Rust compiler) compiles its own source; clang+host_io
         // builds stage2; stage2 emits byte-identical IR for the
