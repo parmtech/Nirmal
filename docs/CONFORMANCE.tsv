@@ -83,7 +83,7 @@ v0.6-11	spec/HARDWARE-ABI-v0.6.md	Unsupported atomic width explicitly diagnosed 
 v0.6-12	spec/HARDWARE-ABI-v0.6.md	C ABI scalar call agrees with reference C fixture.	covered	c_export_preserves_signed_values_and_source_order_independence
 v0.6-13	spec/HARDWARE-ABI-v0.6.md	C ABI aggregate layout matches target fixture.	deferred	-
 v0.6-14	spec/HARDWARE-ABI-v0.6.md	Stack alignment preserved at ABI boundary.	covered	kernel/tasks.c checks each saved stack frame for 16-byte alignment before changing stacks
-v0.6-15	spec/HARDWARE-ABI-v0.6.md	Interrupt handler cannot use ordinary call ABI accidentally.	deferred	-
+v0.6-15	spec/HARDWARE-ABI-v0.6.md	Interrupt handler cannot use ordinary call ABI accidentally.	covered	check::interrupt_handler_abi_is_distinct + interrupt.nirmal (ਰੁਕਾਵਟ/ਵਿਘਨ ਕੰਮ, x86_intrcc + iretq, ordinary call/fnptr/entry/bad signature rejected)
 v0.6-16	spec/HARDWARE-ABI-v0.6.md	Emulator interrupt entry and return preserve required context.	covered	kernel/timer.s checks IRQ0, saved RIP and IF, stack, GPR and XMM0 restoration
 v0.6-17	spec/HARDWARE-ABI-v0.6.md	Startup zeroes designated BSS storage.	covered	kernel/start.s poisons then clears BSS before consuming the page tables and allocator
 v0.6-18	spec/HARDWARE-ABI-v0.6.md	Linker section placement matches declared layout.	covered	kernel/layout.ld and kernel/smoke.sh

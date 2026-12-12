@@ -325,6 +325,9 @@ pub struct Function {
     /// ਜਨਤਕ (alias ਸਾਂਝਾ) — exported from its module (v0.5).
     /// Default is private to the defining module.
     pub public: bool,
+    /// ਰੁਕਾਵਟ (alias ਵਿਘਨ) — interrupt handler (v0.6-15): distinct
+    /// x86_intrcc ABI, never callable through the ordinary call ABI.
+    pub interrupt: bool,
     pub params: Vec<(String, Ty)>,
     pub result: Ty,
     pub body: Vec<Stmt>,
@@ -441,6 +444,8 @@ fn reserved(word: &str) -> bool {
             | "ਲਿਆਓ"
             | "ਜਨਤਕ"
             | "ਸਾਂਝਾ"
+            | "ਰੁਕਾਵਟ"
+            | "ਵਿਘਨ"
             // v0.6 hardware intrinsics + atomic order names (PROPOSED
             // spellings, canonical + dialect alias; see check.rs).
             | "ਅਸਥਿਰਪੜ੍ਹੋ"
@@ -452,7 +457,6 @@ fn reserved(word: &str) -> bool {
             | "ਪਰਮਾਣੂਲਿਖੋ"
             | "ਪਰਮਾਣੂਲਿਖ"
             | "ਅੜਿੱਕਾ"
-            | "ਰੁਕਾਵਟ"
             | "ਢਿੱਲਾ"
             | "ਨਰਮ"
             | "ਗ੍ਰਹਿਣ"
@@ -758,7 +762,7 @@ impl Parser {
         self.enums.push(EnumDecl { name, variants });
         Ok(())
     }
-    fn function(&mut self, public: bool) -> Result<Function, String> {
+    fn function(&mut self, public: bool, interrupt: bool) -> Result<Function, String> {
         self.need("ਕੰਮ")?;
         let name = self.name()?;
         self.need("(")?;
@@ -779,6 +783,7 @@ impl Parser {
         Ok(Function {
             name,
             public,
+            interrupt,
             params,
             result,
             body,
@@ -1139,7 +1144,9 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
             p.enum_decl()?;
         } else {
             let public = p.eat("ਜਨਤਕ") || p.eat("ਸਾਂਝਾ");
-            functions.push(p.function(public)?);
+            // ਰੁਕਾਵਟ canonical, ਵਿਘਨ dialect alias (PROPOSED, v0.6-15).
+            let interrupt = p.eat("ਰੁਕਾਵਟ") || p.eat("ਵਿਘਨ");
+            functions.push(p.function(public, interrupt)?);
         }
     }
     Ok(Module {

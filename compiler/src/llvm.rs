@@ -367,7 +367,15 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
 
     fn function(mut self, id: usize, f: &'a Function, ir: &mut String, internal: bool) {
         self.result = f.result;
-        let linkage = if internal { "internal " } else { "" };
+        // Interrupt handlers keep external linkage so a vector table
+        // can reference them, and use the x86 interrupt calling
+        // convention — never the ordinary call ABI (v0.6-15).
+        let linkage = if internal && !f.interrupt {
+            "internal "
+        } else {
+            ""
+        };
+        let cc = if f.interrupt { "x86_intrcc " } else { "" };
         let mut args = Vec::new();
         for (i, (name, kind)) in f.params.iter().enumerate() {
             let arg = Value(*kind, format!("%arg{i}"));
@@ -376,7 +384,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         }
         writeln!(
             ir,
-            "\ndefine {linkage}{} @nirmal_fn_{id}({}) noredzone nounwind {{\nbb0:",
+            "\ndefine {linkage}{cc}{} @nirmal_fn_{id}({}) noredzone nounwind {{\nbb0:",
             ty(f.result),
             args.join(", ")
         )

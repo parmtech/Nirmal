@@ -369,3 +369,12 @@ Zig not measured (toolchain unavailable).
 sahi pass hunda hai par speed claim nahi. Checked semantics vich
 Nirmal C/Rust barabar hai (E9 conclusion kayam). Vector fayda layi
 array/SIMD slice chahida hai, oh agla experiment hai.
+
+## E13. Interrupt handler codegen (2026-12-12, N1 v0.6-15)
+
+`ਰੁਕਾਵਟ ਕੰਮ` handler `x86_intrcc` naal emit hunda hai; objdump vich
+empty handler sirf `iretq` hai (2 bytes, koi prologue/bookkeeping
+nahi). Runtime benchmark lagu nahi — handler nu ordinary call naal
+chalana hi mana hai, te emulator interrupt-entry proof (v0.6-16)
+hale deferred hai. Koi performance claim nahi; Zig not measured
+(toolchain unavailable).

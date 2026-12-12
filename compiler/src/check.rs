@@ -175,6 +175,12 @@ pub fn check_module(
         if enums.iter().any(|d| d.name == f.name) {
             return Err(format!("function '{}' conflicts with enum", f.name));
         }
+        if f.interrupt && (!f.params.is_empty() || f.result != Ty::Unit) {
+            return Err(format!(
+                "interrupt handler '{}' must have signature ਰੁਕਾਵਟ ਕੰਮ {}() with no parameters and no result (v0.6-15)",
+                f.name, f.name
+            ));
+        }
         if signatures.insert(f.name.as_str(), f).is_some() {
             return Err(format!("duplicate function '{}'", f.name));
         }
@@ -204,6 +210,11 @@ pub fn entry_index(functions: &[Function], name: &str) -> Result<usize, String> 
         .position(|f| f.name == name)
         .ok_or_else(|| format!("unknown entry function '{name}'"))?;
     let f = &functions[index];
+    if f.interrupt {
+        return Err(format!(
+            "interrupt handler '{name}' cannot be the program entry (v0.6-15)"
+        ));
+    }
     if !f.params.is_empty() || f.result != Ty::I32 {
         return Err(format!("entry must have signature ਕੰਮ {name}() -> ਪੂਰਨ੩੨"));
     }
@@ -996,6 +1007,11 @@ impl<'a> Body<'a> {
         {
             if !self.locals.contains_key(name.as_str()) {
                 if let Some(f) = self.signatures.get(name.as_str()) {
+                    if f.interrupt {
+                        return Err(format!(
+                            "interrupt handler '{name}' cannot be used as an ordinary function pointer (v0.6-15) at byte {span}"
+                        ));
+                    }
                     let params: Vec<Ty> = f.params.iter().map(|(_, t)| *t).collect();
                     return match Ty::fn_ptr(&params, f.result) {
                         Some(actual) if actual == want => Ok(want),
@@ -1248,6 +1264,11 @@ impl<'a> Body<'a> {
                     return Ok(result);
                 }
                 let f = declared.ok_or_else(|| format!("unknown function '{name}' at byte {span}"))?;
+                if f.interrupt {
+                    return Err(format!(
+                        "interrupt handler '{name}' cannot be called through the ordinary call ABI (v0.6-15) at byte {span}"
+                    ));
+                }
                 check_args(name, *span, f.params.iter().map(|(p, t)| (p.as_str(), *t)), &types)?;
                 Ok(f.result)
             }
@@ -1405,6 +1426,25 @@ impl<'a> Body<'a> {
 mod tests {
     use super::*;
     use crate::parser::{parse, parse_module};
+
+    #[test]
+    fn interrupt_handler_abi_is_distinct() {
+        // v0.6-15: handler accepted, ordinary call / fnptr / bad
+        // signature rejected. Alias ਵਿਘਨ = canonical ਰੁਕਾਵਟ.
+        assert!(check_source(
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { } ਵਿਘਨ ਕੰਮ ਕੁੰਜੀ() { } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }"
+        )
+        .is_ok());
+        for bad in [
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਘੜੀ(); ਵਾਪਸ 42; }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ(ਅ: ਪੂਰਨ੩੨) { }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ ਪ: ਕੰਮਪਤਾ() -> ਖਾਲੀ = ਘੜੀ; ਵਾਪਸ 42; }",
+        ] {
+            let err = check_source(bad).unwrap_err();
+            assert!(err.contains("interrupt handler"), "{bad}: {err}");
+        }
+    }
 
     fn check_source(source: &str) -> Result<(), String> {
         let module = parse_module(source)?;
