@@ -1,0 +1,133 @@
+# Nirmal research-apply log — researched systems, apply/test/document
+
+Owner rule: jo duniya vich sab to capable researched system/strategy hai,
+oh Nirmal vich **apply karke test karo, number naal document karo** —
+best performance strategy hi rakho, baaki wajah likh ke chhaddo.
+Benchmark bar C/Rust/Zig hai ([PERFORMANCE.md](PERFORMANCE.md));
+research us bar to uppar jaan da rasta hai, shortcut claim nahi.
+
+ਪੰਜਾਬੀ ਵਿੱਚ: ਪਹਿਲਾਂ ਪੜ੍ਹੋ, ਫਿਰ ਛੋਟਾ ਤਜਰਬਾ ਕਰੋ, ਫਿਰ number ਵੇਖ ਕੇ
+ਫ਼ੈਸਲਾ ਕਰੋ। ਬਿਨਾਂ ਤਜਰਬੇ ਦੇ ਕੋਈ ਚੀਜ਼ ਨਾ ਅਪਣਾਓ, ਨਾ ਰੱਦ ਕਰੋ।
+
+## Pipeline (har research item ehna kadmaan to langhega)
+
+1. **Intake:** system/paper da naam, ik line vich oh ki karda hai,
+   Nirmal de kehde hisse nu fayda (compiler/kernel/dialect/tooling).
+2. **Hypothesis:** "eh strategy X metric nu Y behtar karegi" — pehla likho.
+3. **Prototype:** sab to chhota version, alag branch/PR, maujuda test
+   suite (cargo + 48 boots + conformance guard) pass lazmi.
+4. **Measure:** PERFORMANCE protocol — runtime/memory/size/compile,
+   C/Rust/Zig bar naal tulna, reliability ghate taan reject.
+5. **Faisla document:** rakheya/chhaddeya + number + wajah is file vich.
+   Chhaddeya vi record rahe — teacher ohi hai.
+
+## Candidate systems (research queue)
+
+| System / strategy | Ki sikheya ja sakda | Nirmal vich test |
+| --- | --- | --- |
+| seL4 (formally verified microkernel) | capability security, proof-oriented design | typed MMIO capability (PR #15) nu wadda karo; invariant test likho, proof baad vich |
+| CHERI (capability hardware) | pointer = capability, bounds hardware vich | software capability model hun; hardware aave taan backend ready |
+| Rust ownership/borrow | zero-cost safety | v0.4 borrow subset (PR #13) — runtime cost napo, zero sabit karo |
+| Zig comptime + explicit allocator | compile-time kam, lukeya allocation nahi | comptime-style constant fold; allocator hamesha dikhe |
+| eBPF verifier | chhota program pehla verify, phir kernel vich tez | dialect intent / driver chhota code verify-karke-chalao model |
+| io_uring | syscall batching, kam context switch | kernel I/O ring experiment, boot/shell latency napo |
+| Erlang/OTP supervision | galti te restart, pura system na digge | kernel task supervision: task mare taan restart, 48 boots vich test |
+| Arm MTE / pointer tagging | memory galti hardware pakde | software tag experiment; cost napo |
+| WASM sandbox | portable, capability-only imports | natural-layer intent sandbox model; speed cost napo |
+| LLVM passes (LTO/PGO/BOLT) | profile naal code layout tez | PGO/BOLT benchmark E-suite vich, number naal |
+| Formal methods (TLA+/model check) | scheduler/IPI protocol galti pehla pakdo | IPI/TLB protocol model-check, ack bounded sabit |
+| Fuzzing (libFuzzer/AFL style) | galat input te crash nahi | compiler + syscall fuzz CI (bharosa queue) |
+
+## Quantum — sach naal
+
+- Quantum computer aam program tez nahi karda. Grover/Shor warge
+  algorithm khaas masle layi ne; kernel/compiler/dialect layi hun
+  **koi quantum speedup claim nahi, koi quantum hardware target nahi.**
+- Jo hun apply ho sakda hai:
+  1. **Post-quantum-ready signing:** package/release signature algorithm
+     badlan jog rakho (agility), taan ke kal nu PQC te ja sakiye bina
+     format tode. Test: signature verify purana+nava dono.
+  2. **Quantum-inspired optimization:** simulated annealing / QAOA-style
+     khoj sirf offline design khoj layi (scheduler policy, register
+     allocation tuning) — jawab hamesha classical test naal parkho.
+     Runtime vich koi "quantum" naam da jaadu nahi.
+  3. **Randomness quality:** kernel entropy source test (statistical),
+     chahe source jo vi hove — number naal, naam naal nahi.
+  4. **Future interface:** je kal quantum accelerator aaya, oh ik
+     capability-service wangu juddega (typed intent, validated args) —
+     formal compiler us to alag rahega, teen-layer rule ohi.
+- Research item bane taan pipeline ohi: hypothesis, prototype,
+  C/Rust/Zig bar naal number, faisla document. Naam vadda hon naal
+  strategy best nahi ban jandi; number bananda hai.
+
+## Quantum simulation — classical vich nakal (owner direction)
+
+Quantum asal hardware te sidha nahi lagda, par **classical machine vich
+ohdi simulation/nakal** karke aisa system ban sakda hai jo ohde wangu
+behave kare — superposition wali soch (kai jawab ikko vaar parkho),
+interference wali chhant (galat raah katto, sahi raah vadhao),
+entanglement wali judai (ik faisla dooje nu bandhe). Je eh nakal asal
+kam vich wadhiya perform kare, hor wadhiya; na kare taan number likh ke
+chhaddo. Naam "quantum" hon naal speed nahi aundi — algorithm te
+hardware da best use hi speed dinda hai.
+
+### Simulation tareeke (har ik da kharcha saaf)
+
+| Tareeka | Ki karda hai | Kharcha / hadd | Nirmal test |
+| --- | --- | --- | --- |
+| State-vector | saare 2^n amplitude rakho | memory exponential; ~30 qubit to agge aam machine rukdi hai | chhote n te sahi jawab parkho; memory napo |
+| Stabilizer/Clifford | khaas gate set polynomial vich | har circuit nahi chalda | je masla Clifford vich aave, eh sab to sasta |
+| Tensor network / MPS | judai (entanglement) ghatt hove taan compress | zyada judai = kharcha phat da hai | bond dimension vs galti vs time napo |
+| Amplitude / Monte Carlo | sample karke andaza | andaza hai, pakka jawab nahi | galti di hadd likho; destructive kam te banned |
+| Quantum-inspired classical | annealing, parallel tempering, population search | classical hi hai, jaadu nahi | scheduler/policy khoj vich C/Rust/Zig bar naal napo |
+
+Sach: simulation asal quantum to tez hon da claim nahi hai. Fayda eh hai
+ke **soch da tareeka** — kai candidate ikko vaar, interference wali
+chhant, judde faisle — classical algorithm nu behtar bana sakda hai,
+khaas karke khoj/optimization te dialect matlab chunan vich (kai boli
+candidate, context naal sahi wala vadhe, galat katte; sure na hove taan
+clarification — ohi rule).
+
+### Hardware da best use, ghatt resources, wadh results
+
+- **Memory pehla:** amplitude float32 vs float64 galti nap ke chuno;
+  sparse/bitset representation jithe zero zyada hon; cache-line hisaab
+  data rakho. Ghatt memory = cache vich fit = tez.
+- **SIMD/vector:** ikko operation kai amplitude te — LLVM auto-vectorize
+  sabit karo IR/asm vekh ke, andaza nahi.
+- **Parallel:** core hisaab kam vando, lock-free, per-CPU data (kernel
+  vich baneya hai) — synchronization kharcha napo.
+- **Precision budget:** har experiment vich galti di hadd pehla likho;
+  zyada precision bina lod de = resources barbaad.
+- **Chhota binary, chhota text:** E1/E3 wali takat rakho; simulation
+  library vi size budget vich rahe.
+
+### Experiments queue (wadhiya tests document karo)
+
+- Q1: state-vector chhota prototype (n=10..24), time/memory har n te,
+  C/Rust/Zig ikko kam naal tulna. Exponential diwaar kithe aundi hai, likho.
+- Q2: tensor/MPS vs state-vector ikko masle te — bond dimension, galti,
+  time, memory chaar number.
+- Q3: quantum-inspired annealing vs aam hill-climb scheduler policy khoj
+  vich — jawab quality + time, checksum parkho.
+- Q4: dialect candidate chhant interference-style scoring naal vs aam
+  ranking — sahi matlab chunan di accuracy, clarification rate, time.
+  Galat execution rate zero hi rehna hai.
+- Q5: float32 vs float64 amplitude — galti vs speed/memory faisla.
+
+Har Q experiment da result is file de faisla log + PERFORMANCE.md vich
+number naal aavega. Wadhiya result agge use hovega; kamzor result wajah
+samet record rahega taan ke dobara ohna raah na turiye.
+
+## Faisla log (rakheya / chhaddeya)
+
+| Tarih | Item | Faisla | Saboot |
+| --- | --- | --- | --- |
+| 2026-12-12 | LLVM backend | rakheya | E1: C de ~10% andar trap samet, size sab to chhota |
+| 2026-12-12 | Apna codegen | chhaddeya | saal lagange, fayda sabit nahi; takkar design vich hai |
+| 2026-12-12 | GC/runtime | chhaddeya | deterministic + memory control owner focus de khilaf |
+| 2026-12-12 | Natural Punjabi grammar vich | chhaddeya | compiler deterministic nahi rahega; alag layer hi sahi |
+| 2026-12-12 | Quantum runtime claim | chhaddeya | aam kam layi speedup sabit nahi; PQC-agility rakhi |
+
+Nava faisla aave taan ik line is table vich + experiment number
+PERFORMANCE.md vich. Bina saboot de faisla is log vich nahi aavega.

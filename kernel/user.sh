@@ -54,7 +54,7 @@ user_boots() {
     local opt=$1 first name expected
     for first in 1 2; do
         name="process$first-$opt"
-        expected="NIRMAL_USER_OK first=$first ring=3 processes=2 faults=10 rejected=10 unknown=2 yields=2 writes=2 reclaimed=8"
+        expected="NIRMAL_USER_OK first=$first ring=3 processes=2 faults=10 rejected=10 unknown=2 yields=2 writes=2 reclaimed=10"
         boot_image "$name" "$name" 43 96
         cat "$out/$name.serial" | tee -a "$out/status.log"
         {

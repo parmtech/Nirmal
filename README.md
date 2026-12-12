@@ -2,7 +2,7 @@
 
 ਪੰਜਾਬੀ ਵਿੱਚ ਆਪਣਾ ਪਹਿਲਾ ਪ੍ਰੋਗਰਾਮ ਲਿਖੋ। ਹੇਠਾਂ `ਜੋੜ` ਦੋ ਅੰਕ ਜੋੜਦਾ ਹੈ ਤੇ `ਪਰਖ` ਜਵਾਬ ਵਾਪਸ ਕਰਦਾ ਹੈ।
 
-> **ਪਹਿਲਾਂ ਸੱਚ ਪੜ੍ਹੋ:** [STATUS.md](STATUS.md) ਦੱਸਦਾ ਹੈ ਕਿ ਕੀ ਬਣਿਆ ਹੈ, ਕੀ ਅਧੂਰਾ ਹੈ ਤੇ ਕੀ ਸਿਰਫ਼ design ਹੈ (conformance 57/130)। ਪੁਰਾਣੀਆਂ spec ਫਾਈਲਾਂ ਇਤਿਹਾਸ ਹਨ; ਟਕਰਾਅ ਹੋਵੇ ਤਾਂ STATUS ਸੱਚ ਹੈ। Formatter ਤੇ LSP ਹਾਲੇ ਬਣੇ ਨਹੀਂ — plan [docs/TOOLING.md](docs/TOOLING.md) ਵਿੱਚ ਹੈ।
+> **ਪਹਿਲਾਂ ਸੱਚ ਪੜ੍ਹੋ:** [STATUS.md](STATUS.md) ਦੱਸਦਾ ਹੈ ਕਿ ਕੀ ਬਣਿਆ ਹੈ, ਕੀ ਅਧੂਰਾ ਹੈ ਤੇ ਕੀ ਸਿਰਫ਼ design ਹੈ (conformance 66/130)। ਪੁਰਾਣੀਆਂ spec ਫਾਈਲਾਂ ਇਤਿਹਾਸ ਹਨ; ਟਕਰਾਅ ਹੋਵੇ ਤਾਂ STATUS ਸੱਚ ਹੈ। Formatter ਤੇ LSP ਹਾਲੇ ਬਣੇ ਨਹੀਂ — plan [docs/TOOLING.md](docs/TOOLING.md) ਵਿੱਚ ਹੈ।
 >
 > **ਮਾਲਕ ਦੀ ਮੰਗ:** Nirmal ਦੁਨੀਆ ਭਰ ਦੀ ਪੰਜਾਬੀ ਦੇ ਸਾਰੇ ਰੂਪ/ਬੋਲੀਆਂ ਸਮਝੇਗੀ — ਇੱਕੋ ਗੱਲ ਜਿਵੇਂ ਵੀ ਕਹੀ ਜਾਵੇ; ਪੱਕਾ ਨਾ ਹੋਵੇ ਤਾਂ "ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?" ਪੁੱਛੇਗੀ, ਅੰਦਾਜ਼ਾ ਨਹੀਂ ਲਾਵੇਗੀ। ਇਹ ਹਾਲੇ design ਹੈ ([v0.9](docs/spec/NATURAL-PUNJABI-v0.9.md), [v0.10](docs/spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md)), ਬਣਿਆ ਨਹੀਂ।
 >
@@ -130,6 +130,8 @@ bash kernel/smoke.sh
 - [STATUS.md](STATUS.md) — ਸੱਚ ਵਾਲੀ ਹਾਲਤ: ਬਣਿਆ / ਅਧੂਰਾ / ਸਿਰਫ਼ design
 - [Tooling plan](docs/TOOLING.md) — formatter ਤੇ LSP ਦਾ plan (ਹਾਲੇ ਬਣੇ ਨਹੀਂ)
 - [Diagnostics](docs/DIAGNOSTICS.md) — ਪੰਜਾਬੀ ਗ਼ਲਤੀ ਸੁਨੇਹੇ ਦਾ format/code plan
+- [Performance teacher log](docs/PERFORMANCE.md) — best/low, strategy/algorithm experiments, number bina claim nahi
+- [Research-apply log](docs/RESEARCH.md) — researched systems apply/test/document, quantum sach naal
 
 - [Implemented language reference](docs/PROTOTYPE.md) and [executable cases](compiler/tests/fixtures/manifest.tsv)
 - [Conformance matrix](docs/CONFORMANCE.tsv) for the earlier RFCs
