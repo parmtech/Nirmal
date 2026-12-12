@@ -6,11 +6,11 @@ honest coverage record. It does **not** claim all dialects are
 covered: forms below are standard/completive variants, and formal
 native-speaker verification per boli is still pending.
 
-## Current lexicon (64 entries, `shell.nirmal`)
+## Current lexicon (66 entries, `shell.nirmal`)
 
 | Op | Meaning | Forms |
 | --- | --- | --- |
-| 0 | run | ਪ੍ਰੋਗਰਾਮ ਚਲਾਓ, ਚਲਾਓ, run |
+| 0 | run | ਪ੍ਰੋਗਰਾਮ ਚਲਾਓ, ਚਲਾਓ, ਚਲਾ ਦਿਓ, ਸ਼ੁਰੂ ਕਰੋ, run |
 | 1 | list | ਫਾਈਲਾਂ ਵਿਖਾਓ, ਫ਼ਾਈਲਾਂ ਵਿਖਾਓ, ਫ਼ਾਈਲਾਂ ਵਿਖਾਓ, ਫਾਈਲਾਂ ਦਿਖਾਓ, ਵਖਾਓ, ਦਿਖਾ ਦਿਓ, ls |
 | 2 | new file | ਫਾਈਲ ਬਣਾਓ, ਫ਼ਾਈਲ ਬਣਾਓ, ਫ਼ਾਈਲ ਬਣਾਓ, ਬਣਾਓ, ਬਣਾ ਦਿਓ, new |
 | 3 | write | ਫਾਈਲ ਲਿਖੋ, ਫ਼ਾਈਲ ਲਿਖੋ, ਫ਼ਾਈਲ ਲਿਖੋ, ਲਿਖੋ, ਲਿਖ ਦਿਓ, write |
@@ -28,7 +28,7 @@ forms (ਦਿਖਾ ਦਿਓ, ਬਣਾ ਦਿਓ, ਲਿਖ ਦਿਓ, ਖੋ�
 ਕਾਪੀ ਕਰ ਦਿਓ, ਬੰਦ ਕਰ ਦਿਓ), short forms (ਵਖਾਓ, ਹਟਾਓ, ਬਾਹਰ),
 synonyms (ਨਾਂ/ਨਾਮ, ਨਕਲ/ਕਾਪੀ, ਲਿਜਾਓ/ਹਿਲਾਓ).
 
-## Safety rules already enforced (shell test, 171 commands)
+## Safety rules already enforced (shell test, 173 commands)
 
 - Unknown spelling → clarification, executes nothing. Never guesses.
 - Negation (ਨਾ / ਨਹੀਂ / ਮਤ) anywhere in command words → asks,
@@ -40,7 +40,7 @@ synonyms (ਨਾਂ/ਨਾਮ, ਨਕਲ/ਕਾਪੀ, ਲਿਜਾਓ/ਹਿਲ
 
 ## Gaps, honestly
 
-- run (3 forms) is now the thinnest coverage.
+- Every op now has at least 3 forms; mkdir (3) is thinnest.
 - No per-boli verification yet (Majhi, Malwai, Doabi, Puadhi,
   Pothohari, Saraiki-adjacent forms must be checked by native
   speakers before being added; invented forms are not added).
