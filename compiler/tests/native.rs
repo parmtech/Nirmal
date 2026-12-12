@@ -564,6 +564,13 @@ mod linux {
         // @str align ABI-default barabar si, hun emit nahi
         // hunda; atomic align barkarar (E72 assert thalle).
         assert!(!ir.contains(", align"), "{ir}");
+        // E82 GEP compaction: storage index-check pehlan hi
+        // trap karda hai, inbounds [N x T] + i32 0 redundant
+        // si; hun getelementptr T, ptr @g, i32 idx. icmp/br
+        // pehlan hi direct si (1345/2010 sirf br), redundant
+        // load sirf 12 (332 B) — oh slice nahi banya.
+        assert!(!ir.contains("inbounds"), "{ir}");
+        assert!(ir.contains("getelementptr i32, ptr @g0, i32 "), "{ir}");
         fs::write(&ll, &ir).unwrap();
         success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
         assert_eq!(run(&built).code(), Some(42));

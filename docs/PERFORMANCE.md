@@ -1994,3 +1994,41 @@ d909ef1dda9fc2d8056a7f4c17497aa8af72a04b5aac66f87af2458a771f5232,
 Agla waste candidate: call lines 18.0%, br 15.7%,
 load 13.6% (E77 analysis) — redundant load/store
 alloca pattern ja icmp/br fusion emitter level te.
+
+### E82. Selfhost GEP compaction (2026-12-12, C06)
+icmp/br measure pehlan: 2,010 icmp/fcmp vicho 1,345
+sirf ik br condition layi, 338 phi (short-circuit),
+83 store, 47 ret — materialization waste hai hi nahi,
+emitter pehlan hi direct br karda hai, fusion slice
+nahi banya. Redundant load (ikko alloca, same block,
+vachkar store/call nahi) sirf 12, 332 B — oh vi slice
+nahi banya. Asal waste GEP si: 1,122 line, 78,246 B
+(9.6% IR), jina vicho 1,116 storage array form
+`getelementptr inbounds [N x T], ptr @g, i32 0, i32 idx`.
+Index-check (ਸੂਚਕਜਾਂਚ) GEP ton pehlan hi trap karda
+hai, inbounds redundant si; hun
+`getelementptr T, ptr @g, i32 idx` (3 site: atomic
+raw, storage load, storage store) ate i8 helper/
+index GEP ton inbounds hataya (10 jagah). inbounds
+hatan naal LLVM assumption kamzor hunda hai, safe
+direction; offset/semantics ohi.
+Behavior proof exact: ikko input te nava IR = purana
+IR da GEP transform, non-@s line byte-for-byte barabar.
+Fixture storage: IR 1,817 -> 1,729 B (-4.84%),
+clang -O0/-O2 exit 42, stage0 vi 42, OOB trap
+exit 132 dono barabar.
+Measured: ikko-input self-emit IR 814,174 ->
+788,301 B (-25,873, -3.18%); E81 baseline ton
+815,326 -> 788,301 B (-3.31%, source -447 B samet).
+Kul hun 1,021,161 -> 788,301 B (-22.8%).
+Self-emit time 30 run interleaved median
+18.14 -> 18.05 ms, min 17.54 -> 17.62 ms, noise
+vich barabar — speed dawa nahi.
+Cargo lib 106 + bin 11 + 4 + 1 + 4 pass, native
+22/22 (E82 no-inbounds assert add).
+Bootstrap byte-identical sha256
+b294ce2a95999e28f3b084c2b0bdfee81de23807e5702ef271f42de538e2a517,
+788,301 B IR, source 245,103 B, stage2 126,120 B.
+Agla waste candidate: call 16.5%, br 15.3%, load
+15.2% (E82 analysis) — load alloca pattern ja
+extractvalue {i32,i1} pair (1,192 line, 54,834 B).
