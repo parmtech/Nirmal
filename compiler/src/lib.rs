@@ -3,7 +3,7 @@
 #[derive(Debug, PartialEq, Eq)]
 pub enum Kind {
     Word(String),
-    Number(i64),
+    Number(i128),
     Symbol(String),
     Text(String),
 }
@@ -65,7 +65,7 @@ pub fn normalize_name(raw: &str) -> String {
 
 // The input is one maximal identifier-like run starting with a digit.
 // Reject the entire malformed run so 0b102 cannot be lexed as two numbers.
-fn number(raw: &str, start: usize) -> Result<i64, String> {
+fn number(raw: &str, start: usize) -> Result<i128, String> {
     let (radix, offset) = if raw.starts_with("0x") {
         (16, 2)
     } else if raw.starts_with("0b") {
@@ -75,7 +75,7 @@ fn number(raw: &str, start: usize) -> Result<i64, String> {
     };
     let local = !raw.as_bytes()[0].is_ascii();
     let mut last_digit = false;
-    let mut n = 0_i64;
+    let mut n = 0_i128;
     for (i, c) in raw[offset..].char_indices() {
         let position = start + offset + i;
         if c == '_' && last_digit {
@@ -93,8 +93,11 @@ fn number(raw: &str, start: usize) -> Result<i64, String> {
             _ => return Err(format!("invalid base-{radix} literal at byte {position}")),
         };
         n = n
-            .checked_mul(i64::from(radix))
-            .and_then(|n| n.checked_add(i64::from(d)))
+            .checked_mul(i128::from(radix))
+            .and_then(|n| n.checked_add(i128::from(d)))
+            // The widest integer type is 64-bit, so no literal magnitude
+            // above u64::MAX can ever be in range.
+            .filter(|n| *n <= i128::from(u64::MAX))
             .ok_or_else(|| format!("literal too large at byte {start}"))?;
         last_digit = true;
     }

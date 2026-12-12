@@ -3,14 +3,71 @@
 use crate::{lex, Kind, Token};
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Ty {
+    I8,
+    I16,
     I32,
+    I64,
+    U8,
+    U16,
+    U32,
+    U64,
+    // Pointer-width integers. The only current target is x86-64, so these
+    // lower to i64; they stay distinct types (no implicit conversion).
+    Isize,
+    Usize,
     Bool,
     Text,
     Unit,
 }
+
+impl Ty {
+    /// (signed, width in bits) for integer types.
+    pub fn int_info(self) -> Option<(bool, u32)> {
+        Some(match self {
+            Ty::I8 => (true, 8),
+            Ty::I16 => (true, 16),
+            Ty::I32 => (true, 32),
+            Ty::I64 | Ty::Isize => (true, 64),
+            Ty::U8 => (false, 8),
+            Ty::U16 => (false, 16),
+            Ty::U32 => (false, 32),
+            Ty::U64 | Ty::Usize => (false, 64),
+            Ty::Bool | Ty::Text | Ty::Unit => return None,
+        })
+    }
+    pub fn is_int(self) -> bool {
+        self.int_info().is_some()
+    }
+    /// Inclusive literal range for integer types.
+    pub fn int_range(self) -> Option<(i128, i128)> {
+        let (signed, width) = self.int_info()?;
+        Some(if signed {
+            (-(1i128 << (width - 1)), (1i128 << (width - 1)) - 1)
+        } else {
+            (0, (1i128 << width) - 1)
+        })
+    }
+    pub fn spelling(self) -> &'static str {
+        match self {
+            Ty::I8 => "ਪੂਰਨ੮",
+            Ty::I16 => "ਪੂਰਨ੧੬",
+            Ty::I32 => "ਪੂਰਨ੩੨",
+            Ty::I64 => "ਪੂਰਨ੬੪",
+            Ty::U8 => "ਕੁਦਰਤੀ੮",
+            Ty::U16 => "ਕੁਦਰਤੀ੧੬",
+            Ty::U32 => "ਕੁਦਰਤੀ੩੨",
+            Ty::U64 => "ਕੁਦਰਤੀ੬੪",
+            Ty::Isize => "ਪੂਰਨਆਕਾਰ",
+            Ty::Usize => "ਕੁਦਰਤੀਆਕਾਰ",
+            Ty::Bool => "ਤਰਕ",
+            Ty::Text => "ਲਿਖਤ",
+            Ty::Unit => "ਖਾਲੀ",
+        }
+    }
+}
 #[derive(Debug, PartialEq, Eq)]
 pub enum Expr {
-    Int(i64),
+    Int(i128),
     Bool(bool),
     Text(String),
     Name(String),
@@ -64,8 +121,24 @@ fn reserved(word: &str) -> bool {
             | "ਜਾਰੀ"
             | "ਸੱਚ"
             | "ਝੂਠ"
+            | "ਪੂਰਨ੮"
+            | "ਪੂਰਨ8"
+            | "ਪੂਰਨ੧੬"
+            | "ਪੂਰਨ16"
             | "ਪੂਰਨ੩੨"
             | "ਪੂਰਨ32"
+            | "ਪੂਰਨ੬੪"
+            | "ਪੂਰਨ64"
+            | "ਕੁਦਰਤੀ੮"
+            | "ਕੁਦਰਤੀ8"
+            | "ਕੁਦਰਤੀ੧੬"
+            | "ਕੁਦਰਤੀ16"
+            | "ਕੁਦਰਤੀ੩੨"
+            | "ਕੁਦਰਤੀ32"
+            | "ਕੁਦਰਤੀ੬੪"
+            | "ਕੁਦਰਤੀ64"
+            | "ਪੂਰਨਆਕਾਰ"
+            | "ਕੁਦਰਤੀਆਕਾਰ"
             | "ਤਰਕ"
             | "ਲਿਖਤ"
             | "ਖਾਲੀ"
@@ -126,8 +199,27 @@ impl Parser {
         }
     }
     fn ty(&mut self) -> Result<Ty, String> {
-        if self.eat("ਪੂਰਨ੩੨") || self.eat("ਪੂਰਨ32") {
-            Ok(Ty::I32)
+        // Gurmukhi and ASCII width spellings resolve to the same primitive.
+        let int_ty = [
+            (Ty::I8, "ਪੂਰਨ੮", "ਪੂਰਨ8"),
+            (Ty::I16, "ਪੂਰਨ੧੬", "ਪੂਰਨ16"),
+            (Ty::I32, "ਪੂਰਨ੩੨", "ਪੂਰਨ32"),
+            (Ty::I64, "ਪੂਰਨ੬੪", "ਪੂਰਨ64"),
+            (Ty::U8, "ਕੁਦਰਤੀ੮", "ਕੁਦਰਤੀ8"),
+            (Ty::U16, "ਕੁਦਰਤੀ੧੬", "ਕੁਦਰਤੀ16"),
+            (Ty::U32, "ਕੁਦਰਤੀ੩੨", "ਕੁਦਰਤੀ32"),
+            (Ty::U64, "ਕੁਦਰਤੀ੬੪", "ਕੁਦਰਤੀ64"),
+        ]
+        .into_iter()
+        .find(|(_, g, a)| self.at(g) || self.at(a))
+        .map(|(ty, _, _)| ty);
+        if let Some(ty) = int_ty {
+            self.pos += 1;
+            Ok(ty)
+        } else if self.eat("ਪੂਰਨਆਕਾਰ") {
+            Ok(Ty::Isize)
+        } else if self.eat("ਕੁਦਰਤੀਆਕਾਰ") {
+            Ok(Ty::Usize)
         } else if self.eat("ਤਰਕ") {
             Ok(Ty::Bool)
         } else if self.eat("ਲਿਖਤ") {

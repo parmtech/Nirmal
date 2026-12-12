@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Static checks for the single-module i32, bool, text and unit subset.
+//! Static checks for the single-module integer, bool, text and unit subset.
 use crate::parser::{valid_storage_name, Expr, Function, Stmt, Storage, Ty};
 use std::collections::{HashMap, HashSet};
 
@@ -109,12 +109,7 @@ struct Body<'a> {
 }
 
 fn spelling(ty: Ty) -> &'static str {
-    match ty {
-        Ty::I32 => "ਪੂਰਨ੩੨",
-        Ty::Bool => "ਤਰਕ",
-        Ty::Text => "ਲਿਖਤ",
-        Ty::Unit => "ਖਾਲੀ",
-    }
+    ty.spelling()
 }
 
 fn expect(what: &str, expected: Ty, actual: Ty) -> Result<(), String> {
@@ -188,7 +183,11 @@ impl<'a> Body<'a> {
             return Err(format!("unknown storage '{name}'"));
         }
         // Even constant indices use the same runtime bounds guard as variables.
-        expect("storage index", Ty::I32, self.expr(index)?)
+        expect(
+            "storage index",
+            Ty::I32,
+            self.expr_ctx(index, Some(Ty::I32))?,
+        )
     }
 
     // True if execution cannot fall through to the next statement.
@@ -202,7 +201,7 @@ impl<'a> Body<'a> {
             }
             match stmt {
                 Stmt::Bind(mutable, name, annotation, init) => {
-                    let ty = self.expr(init)?;
+                    let ty = self.expr_ctx(init, *annotation)?;
                     if let Some(expected) = annotation {
                         expect(name, *expected, ty)?;
                     }
@@ -215,18 +214,22 @@ impl<'a> Body<'a> {
                             "cannot assign to immutable '{name}'। ਮੁੱਲ ਬਦਲਣ ਲਈ ਬਦਲ ਨਾਲ ਨਵਾਂ ਨਾਂ ਰੱਖੋ।"
                         ));
                     }
-                    expect(name, target.ty, self.expr(value)?)?;
+                    expect(name, target.ty, self.expr_ctx(value, Some(target.ty))?)?;
                 }
                 Stmt::Store(name, index, value) => {
                     self.index(name, index)?;
-                    expect(name, Ty::I32, self.expr(value)?)?;
+                    expect(name, Ty::I32, self.expr_ctx(value, Some(Ty::I32))?)?;
                 }
                 Stmt::Return(value) => {
                     if let Some(expr) = value {
                         if self.result == Ty::Unit {
                             return Err("function with unit return type requires bare ਵਾਪਸ;".into());
                         }
-                        expect("return", self.result, self.expr(expr)?)?;
+                        expect(
+                            "return",
+                            self.result,
+                            self.expr_ctx(expr, Some(self.result))?,
+                        )?;
                     } else if self.result != Ty::Unit {
                         return Err(format!(
                             "missing return value of type {}",
@@ -274,10 +277,28 @@ impl<'a> Body<'a> {
     }
 
     fn expr(&self, expr: &Expr) -> Result<Ty, String> {
+        self.expr_ctx(expr, None)
+    }
+
+    // Unsuffixed integer literals take the expected integer type when the
+    // context provides one (annotation, assignment, return, argument, or
+    // the other operand), otherwise ਪੂਰਨ੩੨. The value is range-checked
+    // against that type; no width or signedness conversion is implicit.
+    fn literal(&self, value: i128, expected: Option<Ty>) -> Result<Ty, String> {
+        let ty = expected.filter(|t| t.is_int()).unwrap_or(Ty::I32);
+        let (lo, hi) = ty.int_range().expect("integer type");
+        if value < lo || value > hi {
+            return Err(format!(
+                "integer literal {value} out of range for {}",
+                spelling(ty)
+            ));
+        }
+        Ok(ty)
+    }
+
+    fn expr_ctx(&self, expr: &Expr, expected: Option<Ty>) -> Result<Ty, String> {
         match expr {
-            Expr::Int(n) => i32::try_from(*n)
-                .map(|_| Ty::I32)
-                .map_err(|_| format!("integer literal {n} out of range for ਪੂਰਨ੩੨")),
+            Expr::Int(n) => self.literal(*n, expected),
             Expr::Bool(_) => Ok(Ty::Bool),
             Expr::Text(text) => i32::try_from(text.len())
                 .map(|_| Ty::Text)
@@ -288,10 +309,29 @@ impl<'a> Body<'a> {
                 Ok(Ty::I32)
             }
             Expr::Call(name, args) => {
-                let declared = self.signatures.get(name.as_str());
+                let declared = self.signatures.get(name.as_str()).copied();
+                // Argument literals adopt the parameter type, so decide the
+                // signature before checking arguments. ਬਾਈਟ with a text
+                // first argument is the intrinsic even if a numeric
+                // namesake is declared (see builtin()).
+                let byte_intrinsic = name == "ਬਾਈਟ"
+                    && args
+                        .first()
+                        .is_some_and(|a| self.expr(a).is_ok_and(|t| t == Ty::Text));
+                let params: Option<Vec<Ty>> = if byte_intrinsic {
+                    Some(vec![Ty::Text, Ty::I32])
+                } else if let Some(f) = declared {
+                    Some(f.params.iter().map(|(_, t)| *t).collect())
+                } else {
+                    builtin(name, &[], false)
+                        .map(|b| b.signature().0.iter().map(|(_, t)| *t).collect())
+                };
                 let types = args
                     .iter()
-                    .map(|arg| self.expr(arg))
+                    .enumerate()
+                    .map(|(i, arg)| {
+                        self.expr_ctx(arg, params.as_ref().and_then(|p| p.get(i).copied()))
+                    })
                     .collect::<Result<Vec<_>, _>>()?;
                 if let Some(intrinsic) = builtin(name, &types, declared.is_some()) {
                     let (params, result) = intrinsic.signature();
@@ -302,37 +342,94 @@ impl<'a> Body<'a> {
                 check_args(name, f.params.iter().map(|(p, t)| (p.as_str(), *t)), &types)?;
                 Ok(f.result)
             }
-            Expr::Unary(op, arg) => {
-                // The positive magnitude of i32::MIN is not an i32 on its own.
-                if op == "-" && matches!(**arg, Expr::Int(2_147_483_648)) {
-                    return Ok(Ty::I32);
+            Expr::Unary(op, arg) => match op.as_str() {
+                "-" => {
+                    // Negative literals are range-checked as signed values,
+                    // so -128 fits ਪੂਰਨ੮ and -1 never fits an unsigned type.
+                    if let Expr::Int(magnitude) = **arg {
+                        return self.literal(-magnitude, expected);
+                    }
+                    let ty = self.expr_ctx(arg, expected)?;
+                    match ty.int_info() {
+                        Some((true, _)) => Ok(ty),
+                        _ => Err(format!(
+                            "type mismatch for -: expected a signed integer type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
+                            spelling(ty)
+                        )),
+                    }
                 }
-                let ty = match op.as_str() {
-                    "-" => Ty::I32,
-                    "!" => Ty::Bool,
-                    _ => return Err(format!("unknown unary operator '{op}'")),
-                };
-                expect(op, ty, self.expr(arg)?)?;
-                Ok(ty)
-            }
+                "!" => {
+                    expect(op, Ty::Bool, self.expr(arg)?)?;
+                    Ok(Ty::Bool)
+                }
+                _ => Err(format!("unknown unary operator '{op}'")),
+            },
             Expr::Binary(op, lhs, rhs) => {
-                let left = self.expr(lhs)?;
-                let (operand, result) = match op.as_str() {
-                    "+" | "-" | "*" | "/" | "%" => (Ty::I32, Ty::I32),
-                    "<" | "<=" | ">" | ">=" => (Ty::I32, Ty::Bool),
-                    "&&" | "||" => (Ty::Bool, Ty::Bool),
-                    "==" | "!=" if left != Ty::Unit => (left, Ty::Bool),
-                    "==" | "!=" => return Err("cannot compare values of unit type".into()),
-                    _ => return Err(format!("unknown binary operator '{op}'")),
+                if matches!(op.as_str(), "&&" | "||") {
+                    expect(op, Ty::Bool, self.expr(lhs)?)?;
+                    expect(op, Ty::Bool, self.expr(rhs)?)?;
+                    return Ok(Ty::Bool);
+                }
+                let arithmetic = matches!(op.as_str(), "+" | "-" | "*" | "/" | "%");
+                let ordering = matches!(op.as_str(), "<" | "<=" | ">" | ">=");
+                let equality = matches!(op.as_str(), "==" | "!=");
+                if !arithmetic && !ordering && !equality {
+                    return Err(format!("unknown binary operator '{op}'"));
+                }
+                // A literal operand adopts the other operand's integer type
+                // (or the expected result type for arithmetic). Two
+                // non-literal operands must already agree exactly: mixed
+                // signed/unsigned or mixed widths are rejected.
+                let literal_side = |e: &Expr| {
+                    matches!(e, Expr::Int(_))
+                        || matches!(e, Expr::Unary(o, a) if o == "-" && matches!(**a, Expr::Int(_)))
                 };
-                expect(op, operand, left)?;
-                expect(op, operand, self.expr(rhs)?)?;
-                Ok(result)
+                let operand = if arithmetic {
+                    expected.filter(|t| t.is_int())
+                } else {
+                    None
+                };
+                let left = if literal_side(lhs) && !literal_side(rhs) {
+                    let right = self.expr(rhs)?;
+                    let ty = self.expr_ctx(lhs, Some(right))?;
+                    expect(op, right, ty)?;
+                    return self.binary_result(op, right, arithmetic);
+                } else {
+                    self.expr_ctx(lhs, operand)?
+                };
+                let right = self.expr_ctx(rhs, Some(left))?;
+                if equality && left == Ty::Unit {
+                    return Err("cannot compare values of unit type".into());
+                }
+                if (arithmetic || ordering) && !left.is_int() {
+                    return Err(format!(
+                        "type mismatch for {op}: expected an integer type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
+                        spelling(left)
+                    ));
+                }
+                expect(op, left, right)?;
+                self.binary_result(op, left, arithmetic)
             }
         }
     }
-}
 
+    fn binary_result(&self, op: &str, operand: Ty, arithmetic: bool) -> Result<Ty, String> {
+        if arithmetic {
+            if !operand.is_int() {
+                return Err(format!(
+                    "type mismatch for {op}: expected an integer type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
+                    spelling(operand)
+                ));
+            }
+            Ok(operand)
+        } else {
+            if operand == Ty::Unit {
+                return Err("cannot compare values of unit type".into());
+            }
+            Ok(Ty::Bool)
+        }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -597,6 +694,78 @@ mod tests {
         valid("ਕੰਮ f() { -2147483648; 2147483647; 2147483647 + 1; -(-2147483648); }");
         reject("ਕੰਮ f() { 2147483648; }", "out of range");
         reject("ਕੰਮ f() { -2147483649; }", "out of range");
+    }
+
+    #[test]
+    fn v03_integer_widths_and_literal_ranges() {
+        // v0.3-01..04: 8-bit literal boundaries in context.
+        valid("ਕੰਮ f() { ਰੱਖ x: ਪੂਰਨ੮ = 127; ਰੱਖ y: ਪੂਰਨ8 = -128; }");
+        reject("ਕੰਮ f() { ਰੱਖ x: ਪੂਰਨ੮ = 128; }", "out of range for ਪੂਰਨ੮");
+        reject("ਕੰਮ f() { ਰੱਖ x: ਪੂਰਨ੮ = -129; }", "out of range");
+        valid("ਕੰਮ f() { ਰੱਖ x: ਕੁਦਰਤੀ੮ = 255; }");
+        reject("ਕੰਮ f() { ਰੱਖ x: ਕੁਦਰਤੀ੮ = -1; }", "out of range for ਕੁਦਰਤੀ੮");
+        reject("ਕੰਮ f() { ਰੱਖ x: ਕੁਦਰਤੀ8 = 256; }", "out of range");
+        // Every width, both spellings, exact boundaries.
+        valid(
+            "ਕੰਮ f(a: ਪੂਰਨ੧੬, b: ਕੁਦਰਤੀ16, c: ਪੂਰਨ64, d: ਕੁਦਰਤੀ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+                ਰੱਖ lo: ਪੂਰਨ੬੪ = -9223372036854775808;
+                ਰੱਖ hi: ਕੁਦਰਤੀ64 = 18446744073709551615;
+                ਵਾਪਸ hi;
+            }",
+        );
+        reject(
+            "ਕੰਮ f() { ਰੱਖ x: ਪੂਰਨ੬੪ = 9223372036854775808; }",
+            "out of range",
+        );
+        reject("ਕੰਮ f() { ਰੱਖ x: ਕੁਦਰਤੀ੧੬ = 65536; }", "out of range");
+        // Literal adoption through arguments, returns, assignment, operands.
+        valid(
+            "ਕੰਮ g(x: ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੮ { ਵਾਪਸ -128; }
+             ਕੰਮ f() { ਬਦਲ x: ਕੁਦਰਤੀ੮ = 1; x = 255; ਰੱਖ y = g(200) + 1; }",
+        );
+        reject("ਕੰਮ g(x: ਕੁਦਰਤੀ੮) {} ਕੰਮ f() { g(256); }", "out of range");
+        reject("ਕੰਮ f() -> ਪੂਰਨ੮ { ਵਾਪਸ 128; }", "out of range");
+        reject("ਕੰਮ f() { ਬਦਲ x: ਪੂਰਨ੮ = 1; x = 128; }", "out of range");
+        reject("ਕੰਮ f(x: ਪੂਰਨ੮) -> ਪੂਰਨ੮ { ਵਾਪਸ x + 128; }", "out of range");
+        // Defaults stay ਪੂਰਨ੩੨ without context.
+        reject("ਕੰਮ f() { ਰੱਖ x = 2147483648; }", "out of range for ਪੂਰਨ੩੨");
+    }
+
+    #[test]
+    fn v03_no_implicit_width_or_signedness_conversion() {
+        // v0.3-06: mixed signed/unsigned addition is rejected.
+        reject(
+            "ਕੰਮ f(a: ਪੂਰਨ੩੨, b: ਕੁਦਰਤੀ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a + b; }",
+            "type mismatch",
+        );
+        reject("ਕੰਮ f(a: ਪੂਰਨ੮, b: ਪੂਰਨ੧੬) { ਰੱਖ x = a + b; }", "type mismatch");
+        reject("ਕੰਮ f(a: ਕੁਦਰਤੀ੮) { ਰੱਖ x: ਪੂਰਨ੩੨ = a; }", "type mismatch");
+        valid("ਕੰਮ f(a: ਪੂਰਨ੬੪) -> ਤਰਕ { ਵਾਪਸ a < 5000000000; }");
+        // Ordering/equality adopt literals but not other integer types.
+        valid("ਕੰਮ f(a: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ { ਵਾਪਸ a > 18446744073709551614; }");
+        reject(
+            "ਕੰਮ f(a: ਪੂਰਨ੩੨, b: ਕੁਦਰਤੀ੩੨) -> ਤਰਕ { ਵਾਪਸ a < b; }",
+            "type mismatch",
+        );
+        // Unary minus needs a signed operand.
+        reject("ਕੰਮ f(a: ਕੁਦਰਤੀ੩੨) { ਰੱਖ x = -a; }", "signed");
+        valid("ਕੰਮ f(a: ਪੂਰਨ੮) -> ਪੂਰਨ੮ { ਵਾਪਸ -a; }");
+    }
+
+    #[test]
+    fn v03_pointer_width_types_are_distinct_64_bit() {
+        // v0.3-18: x86-64 target, pointer-width is 64-bit.
+        valid(
+            "ਕੰਮ f(a: ਪੂਰਨਆਕਾਰ, b: ਕੁਦਰਤੀਆਕਾਰ) -> ਕੁਦਰਤੀਆਕਾਰ {
+                ਰੱਖ lo: ਪੂਰਨਆਕਾਰ = -9223372036854775808;
+                ਵਾਪਸ 18446744073709551615;
+            }",
+        );
+        reject(
+            "ਕੰਮ f(a: ਪੂਰਨਆਕਾਰ, b: ਪੂਰਨ੬੪) { ਰੱਖ x = a + b; }",
+            "type mismatch",
+        );
+        reject("ਕੰਮ f() { ਰੱਖ x: ਕੁਦਰਤੀਆਕਾਰ = -1; }", "out of range");
     }
 
     #[test]
