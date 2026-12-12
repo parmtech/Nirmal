@@ -1,5 +1,5 @@
 # Nirmal (ਨਿਰਮਲ) — Language rules v0.1
-Status: Draft RFC for review, not a stable standard or implemented compiler. Apache-2.0. Complements CORE-SPEC.md; this document defines the proposed source-language behavior before implementation.
+Status: historical RFC. **Subset implemented hai** (ਪੂਰਨ੩੨, ਤਰਕ, ਲਿਖਤ, functions, control flow — `PROTOTYPE.md` asal reference hai); baaki rules design ne. Sach: [STATUS.md](../STATUS.md) + CONFORMANCE 57/110. Apache-2.0. Complements CORE-SPEC.md; this document defines the proposed source-language behavior before implementation.
 
 ## 1. Design contract
 General-purpose, statically typed, native-compiled language for hosted applications and freestanding systems. Gurmukhi-first keywords and identifiers. Deterministic syntax, explicit low-level operations, safe defaults, no mandatory garbage collector, AI, network or hosted runtime. Natural spoken Punjabi commands are a separate optional interface, not executable source grammar. Programs must not silently infer ambiguous instructions.
