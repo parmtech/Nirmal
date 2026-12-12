@@ -406,6 +406,7 @@ fn compile(opts: &Options) -> Result<(), String> {
     let module = if parsed.len() > 1
         || !parsed[0].imports.is_empty()
         || parsed[0].name.is_some()
+        || parsed[0].qualified_uses
     {
         modules::link(parsed)?
     } else {

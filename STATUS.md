@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 134 cases): **126 covered, 4 partial, 4 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 135 cases): **127 covered, 4 partial, 4 deferred.**
 Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring, C19 clause-scoped negation ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ" = show) + sawaal/shart/taali/reported-Roman abstain guard. Bacha: per-boli native verification (01/02/03/17 deferred) — fixture pass coverage da daava nahi.
 License: Apache-2.0. Koi stable release nahi — experimental hai.
 
@@ -86,8 +86,10 @@ License: Apache-2.0. Koi stable release nahi — experimental hai.
   (E90: bare call/construction sirf exact-typed value ton — ਤਰਕ/
   ਲਿਖਤ/ਅੱਖਰ literal, ordinary construction — direct parameter
   position vich; ambiguity/conflict/underdetermined reject, guess
-  banned, v0.5-24). Bacha: cross-module generic calls. Selfhost
-  emitter parity E81/E87/E89/E90 done (source-expansion pre-pass,
+  banned, v0.5-24). Cross-module generic (E91, v0.5-25): qualified explicit +
+  bare-inferred generic fn/struct/enum, public/import rules,
+  nested qualified, qualified/generic type arguments. Selfhost
+  emitter parity E81/E87/E89/E90/E91 done (source-expansion pre-pass,
   nested closure, bootstrap byte-identical).
 - C-layout fixture (v0.3-19 deferred; struct/ABI layout hale design hai).
 - **Hardware subset chalda hai (v0.6):** ਅਸਥਿਰਪੜ੍ਹੋ/ਅਸਥਿਰਲਿਖੋ volatile MMIO,
@@ -102,7 +104,7 @@ License: Apache-2.0. Koi stable release nahi — experimental hai.
 
 ## Agla queue (blueprint order vich)
 
-1. v0.5 cross-module generic calls; v0.4 bacha destructor/allocation/concurrency + v0.3-19 C-layout struct/ABI naal.
+1. v0.4 bacha destructor/allocation/concurrency + v0.3-19 C-layout struct/ABI naal; conformance partial/deferred rows.
 2. User generic functions ho gaye (C11); agla generic types.
 3. Kernel hardening: page fault, typed MMIO ik driver vich (W^X/IPI/per-CPU ho chuke).
 4. Bharosa: formatter, LSP basic, fuzzing CI, wadda benchmark suite — bina number de koi speed claim nahi.

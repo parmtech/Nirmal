@@ -2637,3 +2637,4 @@ Bootstrap byte-identical sha256
 15e73b1b5ae18a38c402d8b38838fb86f8ffb5d90bad3c1169a7ddf5d4bb08fe,
 IR 1,168,751 B, source 403,286 B, stage2 195,712 B.
 Cargo lib 109 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+- Cross-module generics E91 (N1): qualified explicit + bare-inferred generic fn/struct/enum stage0 (linker re-parse monomorphize defining module vich) + emitter source-expansion (module-aware template table, public/import check), qualified ordinary nominal type, nested qualified generic template andar, qualified/generic type arguments, same template naam do module, private/missing-import/unknown/wrong-count/bare-type/integer-inference reject dono stage, musttail nested-arg bug fix, forward type-name pre-register emitter vich, bootstrap byte-identical sha256 9d745e30, IR 1,167,877 B, source 412,633 B, stage1 196,480 B, stage2 200,136 B, self-emit 38/39 ms. Conformance 127/4/4 of 135 (v0.5-25).
