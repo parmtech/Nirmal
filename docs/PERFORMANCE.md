@@ -105,3 +105,18 @@ call 0.0184/0.0165/0.0175/0.0189; branch (Collatz) 0.0161/0.0106/
 - Call-heavy C/Rust de ~10% andar; inline kam karda hai.
 - Faisla: suite v2 rakheya; E4 trap-hoist to baad branch/divmod dubara
   napo — je divmod fayda trap jaankari to hai, hoist naal oh na ghate.
+
+### E4. Trap-check strategies (2026-12-12, N2)
+Hypothesis: trap check ghataya taan branch gap (E5, ~50%) ghatega.
+- **Constant divisor:** `/2`, `%97` warge pakke nonzero/non -1 divisor
+  te check emit hi na karo. Branch 0.0161 → 0.0158s (noise andar),
+  jawab/trap behaviour ohi. **Rakheya** — saaf IR, koi keemat nahi.
+- **Widening (REJECTED):** i32 add/sub/mul nu i64 vich karke range
+  check. Branch 0.0156s (koi fayda nahi), par workload 0.0125→0.0278,
+  divmod 0.0179→0.1052, call 0.0184→0.0745 — overflow intrinsic di
+  range jaankari LLVM optimization di jaan hai. **Chhaddeya**, dobara
+  na try karo.
+- Asal wajah asm vich dikhi: C Collatz loop branchless `cmove` hai,
+  Nirmal vich trap `jo` branch if-conversion rokda hai. Agla try:
+  range analysis naal pakke-safe check hatauna (compiler proof), jaan
+  trap nu cold/select roop dena — number naal hi faisla.
