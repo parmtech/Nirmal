@@ -219,3 +219,26 @@ hale nahi hai, is layi koi quantum claim nahi. Quantum-inspired classical
 optimization (e.g. simulated annealing register allocation/layout search
 vich) sirf tado test hovegi jado oh classical tareeke to benchmark vich
 jeete — bina number de adopt nahi.
+
+## E5. Struct by-value fib(32) (2026-12-12, N1 v0.5)
+
+**Tareeka:** ਬਣਤਰ native LLVM struct type (`%nirmal_struct_N`), scalar
+fields declaration order vich, pass/return by value, insertvalue/
+extractvalue — koi allocation/boxing nahi. Benchmark: struct {n, ਗਿਣਤੀ}
+recursion fib(32), har call count increment, result verify exit 42,
+checked add sab vich, -O2, 9 runs, x86_64 shared VM. Zig toolchain
+available nahi — compare nahi hoya, gap hai.
+
+| Program | min (s) | median (s) | binary size (bytes) | max RSS (KB) |
+|---|---|---|---|---|
+| Nirmal struct | 0.018 | 0.018 | 15,920 | 9,092 |
+| C clang -O2 | 0.018 | 0.019 | 15,960 | 9,116 |
+| C gcc -O2 | 0.018 | 0.020 | 15,832 | 9,116 |
+| Rust -O panic=abort | 0.019 | 0.019 | 3,659,736 | 9,116 |
+| Zig | — not measured (toolchain unavailable) | | | |
+
+**Faisla:** is microbench te Nirmal struct C/Rust de barabar time, sab to
+chhota binary Rust to ~230x chhota; noisy VM te jeet da claim nahi.
+Native struct representation jaari rakho. Quantum-simulation is slice
+vich lagu nahi hoyi — struct layout ik deterministic classical masla
+hai, simulation da koi fayda nahi diseya, is layi koi quantum claim nahi.

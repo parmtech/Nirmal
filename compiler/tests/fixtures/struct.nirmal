@@ -1,0 +1,11 @@
+// v0.5 struct subset: ਬਣਤਰ declaration, construction, field
+// access/assign, pass/return by value. Native LLVM struct type.
+ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }
+ਕੰਮ ਜੋੜ(p: ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ p.x + p.y;
+}
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ p = ਬਿੰਦੂ { y: 2, x: 40 };
+    p.x = p.x + 0;
+    ਵਾਪਸ ਜੋੜ(p);
+}

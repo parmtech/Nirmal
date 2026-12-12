@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Static checks for the single-module integer, bool, text and unit subset.
-use crate::parser::{valid_storage_name, Expr, Function, Stmt, Storage, Ty};
+use crate::parser::{valid_storage_name, Expr, Function, Stmt, Storage, StructDecl, Ty};
 use std::collections::{HashMap, HashSet};
 
 /// Bound the total data reserved for zeroed arrays to 256 KiB per module.
@@ -59,11 +59,15 @@ impl Builtin {
 
 /// Collect signatures before checking bodies so forward and recursive calls work.
 pub fn check(functions: &[Function]) -> Result<(), String> {
-    check_module(functions, &[])
+    check_module(functions, &[], &[])
 }
 
 /// Check explicit single-core storage and the functions that can use it.
-pub fn check_module(functions: &[Function], storage: &[Storage]) -> Result<(), String> {
+pub fn check_module(
+    functions: &[Function],
+    storage: &[Storage],
+    structs: &[StructDecl],
+) -> Result<(), String> {
     let mut arrays = HashSet::new();
     let mut remaining = MAX_STORAGE_CELLS;
     for array in storage {
@@ -81,10 +85,29 @@ pub fn check_module(functions: &[Function], storage: &[Storage]) -> Result<(), S
         }
         remaining -= array.len;
     }
+    // Struct declarations: nominal, scalar fields only in this
+    // subset (copyable aggregate, native layout, no allocation).
+    for decl in structs {
+        if arrays.contains(decl.name.as_str()) {
+            return Err(format!("struct '{}' conflicts with storage", decl.name));
+        }
+        for (field, ty) in &decl.fields {
+            if !(ty.is_numeric() || matches!(ty, Ty::Bool | Ty::Char)) {
+                return Err(format!(
+                    "struct '{}' field '{field}' has unsupported type {} (scalar fields only in this subset)",
+                    decl.name,
+                    spelling(*ty)
+                ));
+            }
+        }
+    }
     let mut signatures = HashMap::new();
     for f in functions {
         if arrays.contains(f.name.as_str()) {
             return Err(format!("function '{}' conflicts with storage", f.name));
+        }
+        if structs.iter().any(|d| d.name == f.name) {
+            return Err(format!("function '{}' conflicts with struct", f.name));
         }
         if signatures.insert(f.name.as_str(), f).is_some() {
             return Err(format!("duplicate function '{}'", f.name));
@@ -99,6 +122,7 @@ pub fn check_module(functions: &[Function], storage: &[Storage]) -> Result<(), S
             depth: 0,
             borrows: Vec::new(),
             unsafe_depth: 0,
+            structs,
         };
         body.check_function(f)
             .map_err(|msg| format!("in function '{}': {msg}", f.name))?;
@@ -146,6 +170,7 @@ struct Body<'a> {
     /// dereference/arithmetic and raw-to-reference conversion
     /// require depth > 0 (v0.4-12/13/20).
     unsafe_depth: usize,
+    structs: &'a [StructDecl],
 }
 
 fn spelling(ty: Ty) -> String {
@@ -202,7 +227,9 @@ impl<'a> Body<'a> {
             return Err(format!("local '{name}' shadows storage at byte {span}"));
         }
         if ty == Ty::Unit {
-            return Err(format!("'{name}' cannot have unit type ਖਾਲੀ at byte {span}"));
+            return Err(format!(
+                "'{name}' cannot have unit type ਖਾਲੀ at byte {span}"
+            ));
         }
         if self
             .locals
@@ -218,7 +245,9 @@ impl<'a> Body<'a> {
             )
             .is_some()
         {
-            return Err(format!("duplicate or shadowed local '{name}' at byte {span}"));
+            return Err(format!(
+                "duplicate or shadowed local '{name}' at byte {span}"
+            ));
         }
         Ok(())
     }
@@ -288,6 +317,13 @@ impl<'a> Body<'a> {
                     )
                 })
             }
+        }
+    }
+
+    fn struct_decl(&self, ty: Ty) -> Option<&'a StructDecl> {
+        match ty {
+            Ty::Struct(i) => self.structs.get(i as usize),
+            _ => None,
         }
     }
 
@@ -560,6 +596,32 @@ impl<'a> Body<'a> {
                     }
                     stops = true;
                 }
+                Stmt::FieldAssign(name, field, value) => {
+                    let binding = self.read(name)?;
+                    if !binding.mutable {
+                        return Err(format!(
+                            "cannot assign to field of immutable '{name}': declare it with ਬਦਲ"
+                        ));
+                    }
+                    if self.active_borrow(name).is_some() {
+                        return Err(format!(
+                            "cannot assign to '{name}.{field}' while it is borrowed"
+                        ));
+                    }
+                    let decl = self.struct_decl(binding.ty).ok_or_else(|| {
+                        format!(
+                            "type mismatch for {name}.{field}: expected a struct, found {}",
+                            spelling(binding.ty)
+                        )
+                    })?;
+                    let field_ty = decl
+                        .fields
+                        .iter()
+                        .find(|(f, _)| f == field)
+                        .map(|(_, t)| *t)
+                        .ok_or_else(|| format!("struct '{}' has no field '{field}'", decl.name))?;
+                    expect(field, field_ty, self.expr_ctx(value, Some(field_ty))?)?;
+                }
                 Stmt::Eval(value) => {
                     self.expr(value)?;
                 }
@@ -674,6 +736,54 @@ impl<'a> Body<'a> {
             }
         }
         match expr {
+            Expr::StructLit(name, inits) => {
+                let (index, decl) = self
+                    .structs
+                    .iter()
+                    .enumerate()
+                    .find(|(_, d)| &d.name == name)
+                    .ok_or_else(|| format!("unknown struct '{name}'"))?;
+                if inits.len() != decl.fields.len() {
+                    return Err(format!(
+                        "struct '{name}' construction needs all {} fields exactly once, found {}",
+                        decl.fields.len(),
+                        inits.len()
+                    ));
+                }
+                for (field, value) in inits {
+                    let field_ty = decl
+                        .fields
+                        .iter()
+                        .find(|(f, _)| f == field)
+                        .map(|(_, t)| *t)
+                        .ok_or_else(|| {
+                            format!("struct '{name}' has no field '{field}'")
+                        })?;
+                    if inits.iter().filter(|(f, _)| f == field).count() > 1 {
+                        return Err(format!(
+                            "struct '{name}' field '{field}' given more than once"
+                        ));
+                    }
+                    expect(field, field_ty, self.expr_ctx(value, Some(field_ty))?)?;
+                }
+                Ok(Ty::Struct(index as u8))
+            }
+            Expr::Field(base, field) => {
+                let base_ty = self.expr(base)?;
+                let decl = self.struct_decl(base_ty).ok_or_else(|| {
+                    format!(
+                        "type mismatch for .{field}: expected a struct, found {}",
+                        spelling(base_ty)
+                    )
+                })?;
+                decl.fields
+                    .iter()
+                    .find(|(f, _)| f == field)
+                    .map(|(_, t)| *t)
+                    .ok_or_else(|| {
+                        format!("struct '{}' has no field '{field}'", decl.name)
+                    })
+            }
             Expr::NullPtr => Err(
                 "ਖਾਲੀਪਤਾ (null) needs a raw pointer type from context (*T or *ਬਦਲ T); a safe reference is never null"
                     .into(),
@@ -911,7 +1021,7 @@ mod tests {
 
     fn check_source(source: &str) -> Result<(), String> {
         let module = parse_module(source)?;
-        check_module(&module.functions, &module.storage)
+        check_module(&module.functions, &module.storage, &module.structs)
     }
 
     #[test]
@@ -1069,16 +1179,16 @@ mod tests {
                 name: name.into(),
                 len,
             };
-            assert!(check_module(&[], &[array]).is_err());
+            assert!(check_module(&[], &[array], &[]).is_err());
         }
     }
 
     fn valid(source: &str) {
-        check(&parse(source).unwrap()).unwrap();
+        check_source(source).unwrap();
     }
 
     fn reject(source: &str, expected: &str) {
-        let err = check(&parse(source).unwrap()).unwrap_err();
+        let err = check_source(source).unwrap_err();
         assert!(
             err.contains(expected),
             "{source} => {err}, expected {expected:?}"
@@ -1301,6 +1411,69 @@ mod tests {
         reject(
             "ਕੰਮ f() { ਰੱਖ x: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(1.5, 2.5); }",
             "argument count",
+        );
+    }
+
+    #[test]
+    fn v05_struct_subset() {
+        // ਬਣਤਰ declaration, construction (any field order), field
+        // access/assign, pass/return by value. ਢਾਂਚਾ alias same meaning.
+        valid(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }
+             ਕੰਮ ਜੋੜ(p: ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x + p.y; }
+             ਕੰਮ ਬਣਾਓ() -> ਬਿੰਦੂ { ਵਾਪਸ ਬਿੰਦੂ { y: 2, x: 40 }; }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                 ਬਦਲ p = ਬਣਾਓ();
+                 p.y = p.y + 0;
+                 ਰੱਖ q = p;
+                 ਵਾਪਸ ਜੋੜ(q);
+             }",
+        );
+        valid(
+            "ਢਾਂਚਾ ਜੋੜੀ { a: ਕੁਦਰਤੀ੮, b: ਤਰਕ }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                 ਰੱਖ j: ਜੋੜੀ = ਜੋੜੀ { a: 42, b: ਸੱਚ };
+                 ਜੇ j.b && j.a == 42 { ਵਾਪਸ 42; }
+                 ਵਾਪਸ 0;
+             }",
+        );
+        // All fields exactly once; unknown/duplicate rejected.
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }
+             ਕੰਮ f() { ਰੱਖ p = ਬਿੰਦੂ { x: 1 }; }",
+            "exactly once",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }
+             ਕੰਮ f() { ਰੱਖ p = ਬਿੰਦੂ { x: 1, x: 2 }; }",
+            "more than once",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }
+             ਕੰਮ f() { ਰੱਖ p = ਬਿੰਦੂ { z: 1 }; }",
+            "no field",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }
+             ਕੰਮ f(p: ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.z; }",
+            "no field",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }
+             ਕੰਮ f() { ਰੱਖ p = ਬਿੰਦੂ { x: ਸੱਚ }; }",
+            "type mismatch",
+        );
+        // Immutable binding field assign rejected; non-scalar field
+        // and duplicate declarations rejected.
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }
+             ਕੰਮ f() { ਰੱਖ p = ਬਿੰਦੂ { x: 1 }; p.x = 2; }",
+            "immutable",
+        );
+        reject("ਬਣਤਰ ਬੁਰਾ { s: ਲਿਖਤ } ਕੰਮ f() {}", "scalar fields only");
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨ } ਕੰਮ f() {}",
+            "duplicate field",
         );
     }
 
