@@ -933,6 +933,18 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         // zero divisor always traps; signed MIN / -1 traps too.
         let kind = lhs.0;
         let (signed, _) = kind.int_info().expect("checked integer division");
+        // E4: a known nonzero, non -1 constant divisor can never trap;
+        // emitting the check only adds a branch LLVM must then remove.
+        let known_safe = rhs.1.parse::<i128>().is_ok_and(|d| d != 0 && d != -1);
+        if known_safe {
+            let op = match (signed, remainder) {
+                (true, false) => "sdiv",
+                (true, true) => "srem",
+                (false, false) => "udiv",
+                (false, true) => "urem",
+            };
+            return Value(kind, self.temp(format!("{op} {lhs}, {}", rhs.1)));
+        }
         let zero = self.temp(format!("icmp eq {rhs}, 0"));
         let invalid = if signed {
             let (min, _) = kind.int_range().expect("integer type");

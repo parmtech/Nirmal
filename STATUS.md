@@ -27,8 +27,9 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
   W^X bootstrap map (code/rodata RX, data/stack RW+NX), runtime IPI + TLB
   shootdown (32/32 acked), per-CPU GS data, shell vich dialect forms +
   negation guard + clarification ("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?"). 48 QEMU boot tests pass.
-- **Diagnostics:** stable codes ਗ਼ਲਤੀ[E001–E110] + Punjabi ਸੁਝਾਅ hints
-  (span/caret agla kadam hai, `docs/DIAGNOSTICS.md`).
+- **Diagnostics:** stable codes ਗ਼ਲਤੀ[E001–E110] + Punjabi ਸੁਝਾਅ hints +
+  file:line:akhar span/caret (checker errors samet, PR #12/#16 merged;
+  `docs/DIAGNOSTICS.md`). Formatter/LSP agla kadam hai.
 - **Benchmark pehla number** (`benchmarks/README.md`): 10M loop+fib28 run
   Nirmal 0.0122s / C 0.0111 / Rust 0.0112 / Zig 0.0165, binary 15,920 B
   sab to chhota, overflow trap on. Ik workload hai — wadda claim nahi. Teacher log: `docs/PERFORMANCE.md` (best/low + experiments).
@@ -62,7 +63,7 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
 1. v0.5 struct/enum/match/Result-Option/modules; v0.4 bacha destructor/allocation/concurrency + v0.3-19 C-layout struct/ABI naal.
 2. Struct → enum/match → Result/Option generics → modules.
 3. Kernel hardening: page fault, typed MMIO ik driver vich (W^X/IPI/per-CPU ho chuke).
-4. Bharosa: diagnostics span/caret, formatter, LSP basic, fuzzing CI, wadda benchmark suite — bina number de koi speed claim nahi.
+4. Bharosa: formatter, LSP basic, fuzzing CI, wadda benchmark suite — bina number de koi speed claim nahi.
 
 ## Rules jo nahi todne
 

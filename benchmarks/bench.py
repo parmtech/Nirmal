@@ -53,23 +53,34 @@ def main():
     ap.add_argument("--runs", type=int, default=7)
     ap.add_argument("--compile-runs", type=int, default=3)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--workload", default="workload",
+                    choices=["workload", "call", "branch", "divmod", "all"])
     args = ap.parse_args()
+    if args.workload == "all":
+        for stem in ["workload", "call", "branch", "divmod"]:
+            print(f"\n## {stem}", flush=True)
+            subprocess.run([sys.executable, __file__, "--runs", str(args.runs),
+                            "--compile-runs", str(args.compile_runs),
+                            "--workload", stem] + (["--json"] if args.json else []),
+                           check=False)
+        return
+    stem = args.workload
     nirmal = os.environ.get("NIRMAL_BIN") or str(
         ROOT.parent / "compiler/target/release/nirmal")
     if not Path(nirmal).exists():
         nirmal = shutil.which("nirmal") or nirmal
     tools = {
-        "Nirmal": ([nirmal], lambda out: [nirmal, "build", str(SRC / "workload.nirmal"),
+        "Nirmal": ([nirmal], lambda out: [nirmal, "build", str(SRC / f"{stem}.nirmal"),
                                            "-O2", "-o", str(out)]),
         "C (clang)": ([os.environ.get("CLANG", "clang")],
                       lambda out: [os.environ.get("CLANG", "clang"), "-O2",
-                                   str(SRC / "workload.c"), "-o", str(out)]),
+                                   str(SRC / f"{stem}.c"), "-o", str(out)]),
         "Rust": ([os.environ.get("RUSTC", "rustc")],
                  lambda out: [os.environ.get("RUSTC", "rustc"), "-O",
-                              str(SRC / "workload.rs"), "-o", str(out)]),
+                              str(SRC / f"{stem}.rs"), "-o", str(out)]),
         "Zig": (os.environ.get("ZIG", "zig").split(),
                 lambda out: [*os.environ.get("ZIG", "zig").split(), "build-exe",
-                             "-O", "ReleaseFast", str(SRC / "workload.zig"),
+                             "-O", "ReleaseFast", str(SRC / f"{stem}.zig"),
                              f"-femit-bin={out}"]),
     }
     results, expected = {}, None
@@ -95,8 +106,8 @@ def main():
             }
         # Nirmal front-end only: check + emit-ir (no clang link).
         if "missing" not in results.get("Nirmal", {}):
-            for label, cmd in [("check", [nirmal, "check", str(SRC / "workload.nirmal")]),
-                               ("emit-ir", [nirmal, "emit-ir", str(SRC / "workload.nirmal")])]:
+            for label, cmd in [("check", [nirmal, "check", str(SRC / f"{stem}.nirmal")]),
+                               ("emit-ir", [nirmal, "emit-ir", str(SRC / f"{stem}.nirmal")])]:
                 t, rss, code = timed(cmd, args.runs)
                 results[f"Nirmal {label}"] = {"run_s": round(t, 4), "run_rss_kib": rss,
                                               "exit": code}
