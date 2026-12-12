@@ -25,6 +25,7 @@ pub(crate) enum Builtin {
     Starts,
     Ends,
     CharCount,
+    FileWrite,
 }
 
 /// The checker and code generator must agree on which calls are intrinsic.
@@ -59,6 +60,11 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
         "ਸ਼ੁਰੂ" | "ਸ਼ੁਰੂਆਤ" if !declared => Some(Builtin::Starts),
         "ਅੰਤ" | "ਅੰਤਵਿੱਚ" if !declared => Some(Builtin::Ends),
         "ਅੱਖਰਗਿਣਤੀ" | "ਅੱਖਰਾਂਦੀਗਿਣਤੀ" if !declared => Some(Builtin::CharCount),
+        // Whole-file write (C14): ਫਾਈਲਲਿਖੋ(path, text) -> bytes
+        // written, or -1 on any failure. Atomic replace in the
+        // hosted runtime: a failed write never truncates the
+        // old file. Alias per dialect layer.
+        "ਫਾਈਲਲਿਖੋ" | "ਫਾਈਲਲਿਖ" if !declared => Some(Builtin::FileWrite),
         _ => None,
     }
 }
@@ -432,6 +438,7 @@ impl Builtin {
                 Ty::Bool,
             ),
             Self::CharCount => (&[("text", Ty::Text)], Ty::I32),
+            Self::FileWrite => (&[("path", Ty::Text), ("text", Ty::Text)], Ty::I32),
         }
     }
 }

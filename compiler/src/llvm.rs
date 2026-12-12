@@ -304,6 +304,7 @@ struct TextSupport<'a> {
     write: bool,
     read: bool,
     fileread: bool,
+    filewrite: bool,
     args: bool,
     alloc: bool,
     free: bool,
@@ -598,6 +599,9 @@ pub fn emit_module(
     }
     if texts.fileread {
         ir.push_str("declare ptr @nirmal_read_file(ptr, i32, ptr)\n");
+    }
+    if texts.filewrite {
+        ir.push_str("declare i32 @nirmal_write_file(ptr, i32, ptr, i32)\n");
     }
     if texts.args {
         ir.push_str("declare i32 @nirmal_argc()\n");
@@ -1944,6 +1948,19 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 Value(
                     Ty::I32,
                     self.temp(format!("call i32 @text_chars({})", args[0])),
+                )
+            }
+            Builtin::FileWrite => {
+                self.texts.filewrite = true;
+                let path = self.temp(format!("extractvalue {}, 0", args[0]));
+                let path_size = self.temp(format!("extractvalue {}, 1", args[0]));
+                let base = self.temp(format!("extractvalue {}, 0", args[1]));
+                let size = self.temp(format!("extractvalue {}, 1", args[1]));
+                Value(
+                    Ty::I32,
+                    self.temp(format!(
+                        "call i32 @nirmal_write_file(ptr {path}, i32 {path_size}, ptr {base}, i32 {size})"
+                    )),
                 )
             }
             Builtin::Read => {

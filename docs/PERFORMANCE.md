@@ -1475,3 +1475,16 @@ check elimination, mixed-payload enum, multi-file module
 loading driver, private visibility, register read,
 volatile, allocation, partitioned/prefetch/quota,
 musttail, checked conversion, char type.
+
+### C09. Selfhost mixed-payload struct/enum/match (2026-12-12, C09)
+Emitter ਚੋਣ mixed scalar payloads: ik widest-iN slot
+(stage0 barabar { i8, iN }), encode sext/zext/bitcast/
+ptrtoint, ਮਿਲਾਨ binding decode trunc/bitcast/inttoptr.
+Generic ਨਤੀਜਾ<T,E> T != E vi chalda; ਲਿਖਤ/ਬਣਤਰ/&T payload
+reject stage0 barabar. Fixture i8/i64/f32/bool/u8/ptr/unit
++ ਨਤੀਜਾ<ਪੂਰਨ੬੪,ਪੂਰਨ੮> + mixed-field ਬਣਤਰ exit 42
+stage0 barabar; native selfhost test pass (bootstrap
+byte-identical sha256
+e8a000bd9f500c49f8e2c0aa605f30fec28d9436fa092b6ee22a70efd57bf829,
+819,394 B IR, source 169,461 B). Bacha: ik instantiation
+per generic name (dooji instantiation reject, guess nahi).
