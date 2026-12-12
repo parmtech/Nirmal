@@ -10,8 +10,8 @@ use std::process::{self, Command, ExitCode, Stdio};
 const USAGE: &str = "Nirmal • ਨਿਰਮਲ
   nirmal check INPUT...
   nirmal emit-ir INPUT... [--entry NAME] [--export NAME=ALIAS]... [-o FILE]
-  nirmal emit-obj INPUT... [--entry NAME] [--export NAME=ALIAS]... [-O0|-O2] [--target TRIPLE] [--target-feature FEATURE]... -o FILE
-  nirmal build INPUT... [--entry NAME] [-O0|-O2] [--target TRIPLE] [--target-feature FEATURE]... [--linker NAME|PATH] [--link-arg ARG]... -o FILE
+  nirmal emit-obj INPUT... [--entry NAME] [--export NAME=ALIAS]... [-O0|-O2|-O3] [--target TRIPLE] [--target-feature FEATURE]... -o FILE
+  nirmal build INPUT... [--entry NAME] [-O0|-O2|-O3] [--target TRIPLE] [--target-feature FEATURE]... [--linker NAME|PATH] [--link-arg ARG]... -o FILE
 
 Several INPUT files are linked as modules (ਮੋਡੀਊਲ/ਵਰਤ/ਜਨਤਕ, v0.5);
 --entry may be qualified as ਮੋਡੀਊਲ::ਕੰਮ.
@@ -202,6 +202,7 @@ fn options() -> Result<Option<Options>, String> {
             Some(path) if !path.starts_with('-') => inputs.push(PathBuf::from(path)),
             Some("-O0") if opt.is_none() && native => opt = Some("-O0"),
             Some("-O2") if opt.is_none() && native => opt = Some("-O2"),
+            Some("-O3") if opt.is_none() && native => opt = Some("-O3"),
             _ => return Err(format!("unexpected or repeated option {arg:?}\n{USAGE}")),
         }
     }

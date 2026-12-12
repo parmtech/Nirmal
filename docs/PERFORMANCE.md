@@ -3024,3 +3024,12 @@ alias, other worker), mismatch 0. Nave case: append
 create/existing/empty/symlink/dir/bad-dir/mode 7 match,
 arity/type 4 dono-reject (append-builtin case hata).
 Bootstrap byte-identical native suite vich barkarar.
+### E111. Sync/MMIO proof -O3 + message passing (2026-12-13, N1)
+
+Known-gap 3 (alloc/quota/DMA alias) main te C06 E109 naal
+pehlan band si, ready code skip. v0.6-20 partial agge:
+stage0 -O3 opt level add; sync, mmio-mock ate nava
+sync-mp (release/acquire message passing, bounded spin)
+fixtures -O0/-O2/-O3 har ik x5 exit 42, native test 1.29 s.
+Real device MMIO hale pending, conformance partial hi hai
+127/4/4 of 135, jhootha covered daava nahi.
