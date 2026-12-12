@@ -4335,6 +4335,50 @@ Cargo lib 110 + bin 11 + conformance 4 + dialect
 6 + native 22/22 + text 4 pass (E156 native
 assert add). Note: N1 de E154/E155 weekday
 branch han, is layi number E156 rakheya.
+
+### E157. Lexer differential (2026-12-13, C06)
+
+Lexer probe kite (112 case): comment har thaan
+(decl/param/string andar/unterminated/nested),
+whitespace tab/CR/CRLF/formfeed/BOM/NBSP/ZWSP,
+semicolon optional/double/trailing comma,
+identifier unicode (ascii/Gurmukhi/nukta/emoji/
+Devanagari/mixed/ZWJ/combining), underscore
+number har form. Panch diff labhe: (1) block
+comment sirf ਖਾਲੀਥਾਂ chhad da si; template/body/
+string pre-scan sirf line comment chhad de san —
+ਕੰਮ/*c*/ਮੁੱਖ, block andar } ja quote, generic
+call vich block stage0 accept par emitter reject,
+ate file akheer unterminated block emitter accept
+karda si (stage0 reject). Hun ਟਿੱਪਣੀਸਾਫ਼ ikko
+preprocess pass comment byte space kar dinda hai
+(string/char andar comment nahi banda, newline ate
+position barkarar), unterminated dono-reject.
+(2) formfeed stage0 whitespace hai, emitter nahi
+si; line comment CR te vi band hunda hai.
+(3) underscore number emitter vich hai hi nahi
+si — 4_2/0x2_a/0b1010_10/4_2.5_5/੪_੨/storage
+size 4_2 hun stage0 barabar; 4__2/42_/0x_2a
+dono-reject barkarar, float 42_.5/42.5_ stage0
+barabar accept. (4) identifier har byte >= 128
+naam si — Devanagari/emoji/ZWJ/combining-start/
+mixed-script (xਨਾਮ) emitter accept karda si,
+stage0 reject; hun codepoint charset stage0
+lexer barabar (mangled __g<digits> suffix andar
+wala naam exempt). Ulta ੲ/ੳ/ੴ naam reject hunde
+san kyunki digit-start check sirf e0 a9 vekhda
+si; hun teeja byte a6-af pakka hai.
+(5) raw ptr deref (*p, *(expr), *p =) ਅਸੁਰੱਖਿਅਤ
+ton bahar emitter accept karda si; hun stage0
+E112 barabar dono-reject, borrow deref bahar
+barkarar match. Differential 28 case add (17
+match, 11 dono-reject); cases 1096, match 771,
+both-reject 325, known-gap 0, mismatch 0,
+elapsed 208.1 s. Bootstrap byte-identical
+sha256 21d0289d, IR 1,329,316 B, source
+604,379 B, stage2 237,344 B. Cargo lib 110 +
+bin 11 + conformance 4 + dialect 6 + native
+22/22 + text 4 pass (E157 native assert add).
 - E143 negation baskaro/baskar enough-stop har script stage0+selfhost, corpus 186 -> 198, Blocked act kadey nahi (joined token hi, bare bas ambiguous); conformance 127/8/0 of 135 partial native pending.
 - E144 negation bandkaro/bandkar stop-do har script stage0+selfhost, corpus 198 -> 210, Blocked act kadey nahi (joined token hi); conformance 127/8/0 of 135 partial native pending.
 - E145 negation thammo/thamm halt har script stage0+selfhost, corpus 210 -> 222, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
@@ -4348,3 +4392,4 @@ branch han, is layi number E156 rakheya.
 - E153 deferred somvaar/mangalvaar weekday har script stage0+selfhost, corpus 306 -> 318, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E154 deferred budhvaar/veervaar weekday har script stage0+selfhost, corpus 318 -> 330, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E155 deferred shukkarvaar/shanivaar weekday har script stage0+selfhost, corpus 330 -> 342, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+- E156 deferred aetvaar/itvaar weekday har script stage0+selfhost, corpus 342 -> 354, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.

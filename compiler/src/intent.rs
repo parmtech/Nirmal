@@ -350,6 +350,8 @@ const DEFERRED: &[&str] = &[
     "ਬੁੱਧਵਾਰ", "ਵੀਰਵਾਰ", "budhvaar", "veervaar", "بدھوار", "ویروار", "बुधवार", "वीरवार",
     // E155 shukkarvaar/shanivaar weekday forms (PROPOSED): din aaya nahi, abstain.
     "ਸ਼ੁੱਕਰਵਾਰ", "ਸ਼ਨੀਵਾਰ", "shukkarvaar", "shanivaar", "شُکروار", "شنیوار", "शुक्रवार", "शनिवार",
+    // E156 aetvaar/itvaar weekday forms (PROPOSED): din aaya nahi, abstain.
+    "ਐਤਵਾਰ", "ਇਤਵਾਰ", "aetvaar", "itvaar", "اتوار", "इतवार", "ਐਤ", "aet",
 ];
 
 /// Pronouns that need a unique context referent (v0.10-04:
@@ -1395,6 +1397,19 @@ mod tests {
             "a.txt shanivaar vikha",
             "a.txt شُکروار وکھا",
             "a.txt शुक्रवार दिखाना",
+            // E156 aetvaar/itvaar weekday har script: abstain (corpus 342 -> 354).
+            "a.txt ਐਤਵਾਰ ਖੋਲ੍ਹ",
+            "a.txt ਇਤਵਾਰ ਖੋਲ੍ਹ",
+            "a.txt aetvaar khol",
+            "a.txt itvaar khol",
+            "a.txt اتوار کھول",
+            "a.txt ਐਤ ਖੋਲ੍ਹ",
+            "a.txt ਐਤਵਾਰ ਮਿਟਾ",
+            "a.txt ਇਤਵਾਰ ਮਿਟਾ",
+            "a.txt aetvaar mitana",
+            "a.txt itvaar vikha",
+            "a.txt اتوار وکھا",
+            "a.txt इतवार दिखाना",
             "ohne keha ehnu khol de",
             "oh kehnda a.txt mita de",
         ] {

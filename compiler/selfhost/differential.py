@@ -324,6 +324,20 @@ literal sirf digit agge. (4) block comment
 /* */ ਖਾਲੀਥਾਂ vich stage0 lexer barabar.
 (5) generic fn naam shadow local < comparison
 hai, generic call nahi (angle baad '(' lazmi).
+E157: lexer differential — comment har thaan,
+whitespace tab/CR/CRLF/formfeed/BOM, semicolon,
+identifier unicode, underscore number probe
+(112 case). Diff fix: (1) comment blank-out
+preprocess — block comment har scan vich (ਕੰਮ/*c*/
+ਮੁੱਖ, block andar }/quote, generic call), file
+akheer unterminated block dono-reject. (2) formfeed
+whitespace, line comment CR te band. (3) underscore
+number 4_2/0x2_a/42.5_5 stage0 barabar, double/
+trailing/0x_ dono-reject. (4) identifier charset
+stage0 barabar (Devanagari/emoji/ZWJ/combining-start/
+mixed-script dono-reject; ੲ/ੳ/ੴ naam match, digit
+check teeja byte). (5) raw ptr deref sirf
+ਅਸੁਰੱਖਿਅਤ andar stage0 E112 barabar.
 
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
@@ -2154,6 +2168,53 @@ def main():
         "op-not-int-eq": M % "ਬਦਲ a=1; ਬਦਲ b=0; ਜੇ !a==b { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
         "op-unary-plus": M % "ਬਦਲ a=42; ਵਾਪਸ +a;",
         "op-pow": M % "ਬਦਲ a=2; ਬਦਲ b=3; ਵਾਪਸ a**b;",
+        # E157: lexer — comment blank preprocess,
+        # formfeed/CR, underscore number, identifier
+        # charset, raw deref unsafe check.
+        "lex-block-between-kw":
+            "ਕੰਮ/*c*/ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+        "lex-block-brace": M % "/* } { */ ਵਾਪਸ 42;",
+        "lex-block-quote": "/* \"abc */\n" + M % "ਵਾਪਸ 42;",
+        "lex-block-generic-call":
+            "ਕੰਮ ਪਛਾਣ<T>(x: T) -> T { ਵਾਪਸ x; }\n"
+            + M % "ਵਾਪਸ ਪਛਾਣ/*c*/<ਪੂਰਨ੩੨>(42);",
+        "lex-block-in-string":
+            M % "ਲਿਖੋ(\"/*x*/\\n\"); ਵਾਪਸ 42;",
+        "lex-formfeed": "ਕੰਮ\x0cਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ\x0c42; }\n",
+        "lex-cr-line-comment":
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { //c\rਵਾਪਸ 42; }\n",
+        "lex-underscore-int": M % "ਵਾਪਸ 4_2;",
+        "lex-underscore-hex": M % "ਵਾਪਸ 0x2_a;",
+        "lex-underscore-bin": M % "ਵਾਪਸ 0b1010_10;",
+        "lex-underscore-float":
+            M % "ਰੱਖ x: ਦਸ਼ਮਲਵ੬੪ = 4_2.5_5; ਜੇ x > 42.0 { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "lex-underscore-gurmukhi": M % "ਵਾਪਸ ੪_੨;",
+        "lex-underscore-storage":
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ g: [ਪੂਰਨ੩੨; 4_2];\n"
+            + M % "ਅਸੁਰੱਖਿਅਤ { g[41] = 42; ਵਾਪਸ g[41]; }",
+        "lex-ident-iri": M % "ਰੱਖ ੲ: ਪੂਰਨ੩੨ = 42; ਵਾਪਸ ੲ;",
+        "lex-ident-onkar": M % "ਰੱਖ ੴ: ਪੂਰਨ੩੨ = 42; ਵਾਪਸ ੴ;",
+        "lex-ident-normalize": M % "ਰੱਖ ਲ਼: ਪੂਰਨ੩੨ = 42; ਵਾਪਸ ਲ਼;",
+        "lex-raw-deref-unsafe":
+            M % "ਬਦਲ x=42; ਰੱਖ p: *ਪੂਰਨ੩੨ = &x; ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ *p; }",
+        "lex-block-unterminated":
+            M % "ਵਾਪਸ 42;" + "/* band nahi",
+        "lex-ident-devanagari":
+            M % "ਰੱਖ नाम: ਪੂਰਨ੩੨ = 42; ਵਾਪਸ नाम;",
+        "lex-ident-emoji":
+            M % "ਰੱਖ x\U0001f600: ਪੂਰਨ੩੨ = 42; ਵਾਪਸ x\U0001f600;",
+        "lex-ident-mixed":
+            M % "ਰੱਖ xਨਾਮ: ਪੂਰਨ੩੨ = 42; ਵਾਪਸ xਨਾਮ;",
+        "lex-ident-combining-start":
+            M % "ਰੱਖ \u0a02x: ਪੂਰਨ੩੨ = 42; ਵਾਪਸ \u0a02x;",
+        "lex-underscore-double": M % "ਵਾਪਸ 4__2;",
+        "lex-underscore-trailing": M % "ਵਾਪਸ 42_;",
+        "lex-underscore-after-0x": M % "ਵਾਪਸ 0x_2a;",
+        "lex-raw-deref-outside":
+            M % "ਬਦਲ x=42; ਰੱਖ p: *ਪੂਰਨ੩੨ = &x; ਵਾਪਸ *p;",
+        "lex-raw-deref-assign-outside":
+            M % "ਬਦਲ x=1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; *p = 42; ਵਾਪਸ x;",
+        "lex-bom": "\ufeff" + M % "ਵਾਪਸ 42;",
     }
     bor_reject = {"mut-use-after-move", "mut-shared-conflict",
                   "shared-then-mut", "mut-two",
@@ -2233,7 +2294,16 @@ def main():
                   "call-type-pos2",
                   "op-chain-lt", "op-not-int-cmp",
                   "op-not-int-eq", "op-unary-plus",
-                  "op-pow"}
+                  "op-pow",
+                  "lex-block-unterminated",
+                  "lex-ident-devanagari", "lex-ident-emoji",
+                  "lex-ident-mixed",
+                  "lex-ident-combining-start",
+                  "lex-underscore-double",
+                  "lex-underscore-trailing",
+                  "lex-underscore-after-0x",
+                  "lex-raw-deref-outside",
+                  "lex-raw-deref-assign-outside", "lex-bom"}
     def _synth_bor_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item
