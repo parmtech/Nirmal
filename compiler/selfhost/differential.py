@@ -95,6 +95,16 @@ text-struct-enum-inner dono-reject; reborrow known-gap
 C05. Dangling return, ਰੱਖ/param te &ਬਦਲ, ate non-scalar
 inner emitter accept karda si, hun reject stage0 barabar.
 
+E106: synthetic dialect alias edge vi — har emitter-
+relevant alias (type digit, ਢਾਂਚਾ/ਚੁਣਾਅ/ਚੁਣੋ/ਸੀਢਾਂਚਾ,
+ਪਰਖਬਦਲੀ, ਗੁਣਾਜੋੜ, ਛੋਟਾ/ਵੱਡਾ, ਦਲੀਲਾਂਗਿਣਤੀ, ਫਾਈਲਪੜ੍ਹ,
+string alias, atomic/order/fence alias, ਕਾਰਜਪਤਾ,
+ਬਾਹਰਲਾ, ਛੱਡੋ, ਵਿਘਨ, thread alias, nukta variant) match;
+Roman/Devanagari keyword dono-reject (formal Gurmukhi);
+alloc/quota/volatile/register/DMA/partition/prefetch
+alias known-gap (canonical vi emitter vich nahi).
+ਦਲੀਲਾਂਗਿਣਤੀ/ਫਾਈਲਪੜ੍ਹ/ਕਾਰਜਪਤਾ alias fix kite.
+
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
 """
@@ -131,6 +141,15 @@ KNOWN_GAPS = {
     "storage-float": "storage element type emitter ahead E57",
     "storage-bool": "storage element type emitter ahead E57",
     "storage-text": "storage element type emitter ahead E57",
+    # E106: alias known-gap — canonical vi emitter vich
+    # nahi hai, dooja worker kol hai.
+    "alloc-alias": "alloc E64 other worker",
+    "quota-alias": "quota/alloc other worker",
+    "volatile-alias": "volatile other worker",
+    "register-alias": "register E64 other worker",
+    "dma-alias": "DMA other worker",
+    "partition-alias": "partition other worker",
+    "prefetch-alias": "prefetch other worker",
 }
 
 
@@ -1581,6 +1600,114 @@ def main():
             both_reject += 1
             if name not in bor_reject:
                 mismatches.append(f"borrow/{name}: dono build fail")
+
+
+    # E106 synthetic dialect alias edge: har emitter-relevant
+    # alias (GLOSSARY + parser/check reserved list) ik chhota
+    # program stage0 vs emitter exit+stdout. Type digit alias
+    # (ਪੂਰਨ8..ਦਸ਼ਮਲਵ64), ਢਾਂਚਾ/ਚੁਣਾਅ/ਚੁਣੋ/ਸੀਢਾਂਚਾ+ਮਾਪ/ਥਾਂ,
+    # ਪਰਖਬਦਲੀ, ਗੁਣਾਜੋੜ(ੋ), ਛੋਟਾ/ਵੱਡਾ, ਦਲੀਲਾਂਗਿਣਤੀ,
+    # ਫਾਈਲਪੜ੍ਹ/ਫਾਈਲਲਿਖ, ਹਿੱਸਾ/ਖੋਜੋ/ਸ਼ੁਰੂਆਤ/ਅੰਤਵਿੱਚ/
+    # ਅੱਖਰਾਂਦੀਗਿਣਤੀ, atomic/order/fence alias, ਕਾਰਜਪਤਾ,
+    # ਬਾਹਰਲਾ, ਛੱਡੋ, ਵਿਘਨ, thread alias, nukta decomposed/
+    # precomposed identifier match; Roman/Devanagari keyword
+    # dono-reject (formal grammar Gurmukhi, GLOSSARY rule),
+    # mixed-digits dono-reject. Bug fix: ਦਲੀਲਾਂਗਿਣਤੀ,
+    # ਫਾਈਲਪੜ੍ਹ ate ਕਾਰਜਪਤਾ alias emitter reject karda si,
+    # hun stage0 barabar; user-declared alias naam jeetda hai.
+    # Alloc/quota/volatile/register/DMA/partition/prefetch
+    # alias known-gap ne (canonical vi emitter vich nahi,
+    # dooja worker), script print karda hai.
+    dia_cases = {
+     "type-i8-ascii": M%"ਰੱਖ x: ਪੂਰਨ8 = 42; ਜੇ x!=42 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+     "type-i16-ascii": M%"ਰੱਖ x: ਪੂਰਨ16 = 42; ਜੇ x!=42 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+     "type-i32-ascii": M%"ਰੱਖ x: ਪੂਰਨ32 = 42; ਵਾਪਸ x;",
+     "type-i64-ascii": M%"ਰੱਖ x: ਪੂਰਨ64 = 42; ਜੇ x!=42 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+     "type-u8-ascii": M%"ਰੱਖ x: ਕੁਦਰਤੀ8 = 42; ਜੇ x!=42 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+     "type-u16-ascii": M%"ਰੱਖ x: ਕੁਦਰਤੀ16 = 42; ਜੇ x!=42 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+     "type-u32-ascii": M%"ਰੱਖ x: ਕੁਦਰਤੀ32 = 42; ਜੇ x!=42 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+     "type-u64-ascii": M%"ਰੱਖ x: ਕੁਦਰਤੀ64 = 42; ਜੇ x!=42 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+     "type-f32-ascii": M%"ਰੱਖ x: ਦਸ਼ਮਲਵ32 = 42.0; ਜੇ x!=42.0 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+     "type-f64-ascii": M%"ਰੱਖ x: ਦਸ਼ਮਲਵ64 = 42.0; ਜੇ x!=42.0 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+     "struct-alias": "ਢਾਂਚਾ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n"+M%"ਰੱਖ p=ਬਿੰਦੂ { x: 42 }; ਵਾਪਸ p.x;",
+     "enum-match-alias": "ਚੁਣਾਅ ਹਾਲਤ { ਚਾਲੂ(ਪੂਰਨ੩੨), ਬੰਦ }\n"+M%"ਰੱਖ h=ਹਾਲਤ::ਚਾਲੂ(42); ਚੁਣੋ h { ਚਾਲੂ(v) => { ਵਾਪਸ v; } ਬੰਦ => { ਵਾਪਸ 0; } }",
+     "cstruct-alias": "ਸੀਢਾਂਚਾ ਜੋੜੀ { x: ਪੂਰਨ੮, y: ਪੂਰਨ੩੨ }\n"+M%"ਜੇ ਮਾਪ(ਜੋੜੀ) != 8 { ਵਾਪਸ 1; } ਜੇ ਥਾਂ(ਜੋੜੀ, y) != 4 { ਵਾਪਸ 2; } ਵਾਪਸ 42;",
+     "checked-alias": M%"ਰੱਖ x: ਪੂਰਨ੮ = ਪਰਖਬਦਲੀ(42); ਜੇ x!=42 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+     "fma-alias": M%"ਰੱਖ x: ਦਸ਼ਮਲਵ੬੪ = ਗੁਣਾਜੋੜ(2.0, 20.0, 2.0); ਜੇ x!=42.0 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+     "fma-alias2": M%"ਰੱਖ x: ਦਸ਼ਮਲਵ੬੪ = ਗੁਣਾਜੋੜੋ(2.0, 20.0, 2.0); ਜੇ x!=42.0 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+     "minmax-alias": M%"ਵਾਪਸ ਛੋਟਾ(42, 50) + ਵੱਡਾ(0, 0);",
+     "argc-alias": M%"ਜੇ ਦਲੀਲਾਂਗਿਣਤੀ() < 1 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+     "slice-alias": M%"ਰੱਖ s = ਹਿੱਸਾ(\"abcਪੰਜਾਬੀ\", 3, 18); ਵਾਪਸ ਲੰਬਾਈ(s) + 24;",
+     "find-alias": M%"ਵਾਪਸ ਖੋਜੋ(\"abcxyz\", \"xyz\") + 39;",
+     "starts-alias": M%"ਜੇ ਸ਼ੁਰੂਆਤ(\"ਪੰਜਾਬੀ\", \"ਪੰ\") { ਵਾਪਸ 42; } ਵਾਪਸ 1;",
+     "ends-alias": M%"ਜੇ ਅੰਤਵਿੱਚ(\"ਪੰਜਾਬੀ\", \"ਬੀ\") { ਵਾਪਸ 42; } ਵਾਪਸ 1;",
+     "charcount-alias": M%"ਵਾਪਸ ਅੱਖਰਾਂਦੀਗਿਣਤੀ(\"abcਪੰਜਾਬੀ\") + 33;",
+     "fileread-alias": M%"ਰੱਖ s = ਫਾਈਲਪੜ੍ਹ(\"/nonexistent-c06\"); ਵਾਪਸ ਲੰਬਾਈ(s) + 42;",
+     "filewrite-alias": M%"ਵਾਪਸ ਫਾਈਲਲਿਖ(\"/nonexistent-dir-c06/x\", \"hi\") + 43;",
+     "atomic-alias": M%"ਬਦਲ x = 40; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਪਰਮਾਣੂਲਿਖ(p, 41, ਪੱਕਾ); ਰੱਖ q = ਪਰਮਾਣੂਵਧਾ(p, 1, ਨਰਮ); ਜੇ ਪਰਮਾਣੂਪੜ੍ਹ(p, ਫੜ) != 42 { ਵਾਪਸ 1; } } ਵਾਪਸ x;",
+     "atomic-order-release-alias": M%"ਬਦਲ x = 0; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਪਰਮਾਣੂਲਿਖੋ(p, 42, ਮੁਕਤ); } ਵਾਪਸ x;",
+     "fence-alias": M%"ਅਸੁਰੱਖਿਅਤ { ਰੁਕਾਵਟ(); } ਵਾਪਸ 42;",
+     "fnptr-alias": "ਕੰਮ ਦੂਣਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + x; }\n"+M%"ਰੱਖ f: ਕਾਰਜਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਦੂਣਾ; ਵਾਪਸ f(21);",
+     "extern-alias": "ਬਾਹਰਲਾ ਕੰਮ ਬਾਹਰ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n"+M%"ਵਾਪਸ 42;",
+     "destructor-alias": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਾਗ: [ਪੂਰਨ੩੨; ੧];\nਬਣਤਰ ਸਾਧਨ { x: ਪੂਰਨ੩੨ }\nਛੱਡੋ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) { ਲਾਗ[0] = ਆਪ.x; }\n"+M%"ਜੇ ਸੱਚ { ਰੱਖ s=ਸਾਧਨ { x: 42 }; } ਵਾਪਸ ਲਾਗ[0];",
+     "interrupt-alias": "ਵਿਘਨ ਕੰਮ ਸੰਭਾਲੋ() { }\n"+M%"ਵਾਪਸ 42;",
+     "thread-alias": "ਕੰਮ ਕੰਮਕਰੋ() { }\n"+M%"ਰੱਖ h = ਕੰਮਚਲਾਓ(ਕੰਮਕਰੋ); ਜੇ ਧਾਗਾਉਡੀਕ(h) != 0 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+     "alloc-alias": M%"ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਥਾਂਵੰਡ(16); ਮਿਲਾਨ r { ਕੁਝ(p) => { ਬਦਲ v: ਪੂਰਨ੩੨ = 0; ਅਸੁਰੱਖਿਅਤ { *p = 42; ਜੇ *p == 42 { v = 42; } ਥਾਂਛੱਡੋ(p); } ਵਾਪਸ v; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }",
+     "quota-alias": M%"ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਕੋਟਾਵੰਡ(16, 16); ਮਿਲਾਨ r { ਕੁਝ(p) => { ਬਦਲ v: ਪੂਰਨ੩੨ = 0; ਅਸੁਰੱਖਿਅਤ { *p = 42; ਜੇ *p == 42 { v = 42; } ਯਾਦਛੱਡੋ(p); } ਵਾਪਸ v; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }",
+     "volatile-alias": M%"ਬਦਲ x = 40; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਅਸਥਿਰਲਿਖ(p, ਅਸਥਿਰਪੜ੍ਹ(p) + 2); } ਵਾਪਸ x;",
+     "register-alias": M%"ਬਦਲ sp: ਕੁਦਰਤੀ੬੪ = 0; ਅਸੁਰੱਖਿਅਤ { sp = ਰਜਿਸਟਰਪੜ੍ਹ(\"rsp\"); } ਜੇ sp == 0 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+     "dma-alias": M%"ਬਦਲ x = 41; ਰੱਖ t: ਡੀਐਮਏ<ਪੂਰਨ੩੨> = ਯੰਤਰਸੌਂਪੋ(&ਬਦਲ x); ਜੇ ਸੱਚ { ਰੱਖ back = ਯੰਤਰਮੁਕੰਮਲ(t); *back = *back + 1; } ਵਾਪਸ x;",
+     "partition-alias": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 4096];\nਕੰਮ ਭਰੋ(ਹਿੱਸਾ: ਪੂਰਨ੩੨) { ਬਦਲ j = 0; ਜਦਤੱਕ j < 1024 { ਟਾਇਲ[(ਹਿੱਸਾ << 10) + (j & 1023)] = (ਹਿੱਸਾ << 10) + j + 1; j = j + 1; } }\n"+M%"ਰੱਖ a = ਹਿੱਸਾਚਲਾਓ(ਭਰੋ, 0); ਜੇ ਧਾਗਾਉਡੀਕੋ(a) != 0 { ਵਾਪਸ 1; } ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਟਾਇਲ[1023], ਗ੍ਰਹਿਣ) != 1024 { ਵਾਪਸ 2; } ਵਾਪਸ 42;",
+     "prefetch-alias": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 4096];\nਕੰਮ ਭਰੋ(ਹਿੱਸਾ: ਪੂਰਨ੩੨) { ਬਦਲ j = 0; ਜਦਤੱਕ j < 1024 { ਅਗੇਲਿਆਓ(ਟਾਇਲ[(ਹਿੱਸਾ << 10) + ((j + 64) & 1023)]); ਟਾਇਲ[(ਹਿੱਸਾ << 10) + (j & 1023)] = j + 1; j = j + 1; } }\n"+M%"ਰੱਖ a = ਵੰਡਚਲਾਓ(ਭਰੋ, 0); ਜੇ ਧਾਗਾਉਡੀਕੋ(a) != 0 { ਵਾਪਸ 1; } ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਟਾਇਲ[1023], ਗ੍ਰਹਿਣ) != 1024 { ਵਾਪਸ 2; } ਵਾਪਸ 42;",
+     "nukta-ident": "ਕੰਮ ਸ਼ਬਦ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"+M%"ਵਾਪਸ ਸ਼ਬਦ();",
+     "nukta-decomposed-def": "ਕੰਮ ਸ\u0a3cਬਦ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"+M%"ਵਾਪਸ ਸ਼ਬਦ();",
+     "nukta-decomposed-call": "ਕੰਮ ਸ਼ਬਦ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"+M%"ਵਾਪਸ ਸ\u0a3cਬਦ();",
+     "roman-keyword": "kaam mukh() -> pooran32 { vaapas 42; }\n",
+     "devanagari-keyword": "काम मुख्य() -> पूर्ण३२ { वापस 42; }\n",
+     "mixed-digits": M%"ਰੱਖ x: ਪੂਰਨ੩2 = 42; ਵਾਪਸ x;",
+    }
+    dia_cases["argc-alias-user"] = (
+        "ਕੰਮ ਦਲੀਲਾਂਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"
+        + M % "ਵਾਪਸ ਦਲੀਲਾਂਗਿਣਤੀ();")
+    dia_cases["fileread-alias-user"] = (
+        "ਕੰਮ ਫਾਈਲਪੜ੍ਹ(s: ਲਿਖਤ) -> ਲਿਖਤ { ਵਾਪਸ s; }\n"
+        + M % "ਵਾਪਸ ਲੰਬਾਈ(ਫਾਈਲਪੜ੍ਹ(\"ਪੰਜਾਬੀ\")) + 24;")
+
+    dia_reject = {"roman-keyword", "devanagari-keyword",
+                  "mixed-digits"}
+    for name, src_text in dia_cases.items():
+        src = work / f"dia-{name}.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"dialect/{name}", src, False, None))
+        s_bin = work / f"dia-{name}-stage0"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, work)
+        e_bin = work / f"dia-{name}-emitter"
+        if e_ok:
+            e_bin.write_bytes((work / "emit-bin").read_bytes())
+            e_bin.chmod(0o755)
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10)
+            e_rc, e_out = run([str(e_bin)], timeout=10)
+            if s_rc == e_rc and s_out == e_out:
+                match += 1
+            else:
+                mismatches.append(
+                    f"dialect/{name}: stage0 rc={s_rc} "
+                    f"out={s_out[:60]!r} emitter rc={e_rc} "
+                    f"out={e_out[:60]!r}")
+        elif s_ok:
+            stage0_only += 1
+            mismatches.append(
+                f"dialect/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            emitter_only += 1
+            mismatches.append(
+                f"dialect/{name}: emitter build ok, stage0 reject")
+        else:
+            both_reject += 1
+            if name not in dia_reject:
+                mismatches.append(f"dialect/{name}: dono build fail")
 
     known = [m for m in mismatches
              if m.split("[")[0].split(":")[0].split("/")[-1]

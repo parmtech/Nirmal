@@ -2785,3 +2785,32 @@ Bootstrap byte-identical sha256
 b267935005928ff68704564723c8f60f66d6d35c33d0a8725bd691b75f1e6da7,
 IR 1,274,596 B, source 450,676 B, stage2 212,984 B.
 Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E106. Differential dialect alias edge synthetic (2026-12-12, C06)
+differential.py vich synthetic dialect alias case add:
+har emitter-relevant alias (GLOSSARY + parser/check
+reserved list) ik chhota program stage0 vs emitter
+exit+stdout — type digit alias ਪੂਰਨ8/16/32/64,
+ਕੁਦਰਤੀ8/16/32/64, ਦਸ਼ਮਲਵ32/64, ਢਾਂਚਾ, ਚੁਣਾਅ+ਚੁਣੋ,
+ਸੀਢਾਂਚਾ+ਮਾਪ/ਥਾਂ, ਪਰਖਬਦਲੀ, ਗੁਣਾਜੋੜ/ਗੁਣਾਜੋੜੋ,
+ਛੋਟਾ/ਵੱਡਾ, ਦਲੀਲਾਂਗਿਣਤੀ, ਫਾਈਲਪੜ੍ਹ/ਫਾਈਲਲਿਖ,
+ਹਿੱਸਾ/ਖੋਜੋ/ਸ਼ੁਰੂਆਤ/ਅੰਤਵਿੱਚ/ਅੱਖਰਾਂਦੀਗਿਣਤੀ, atomic
+ਪਰਮਾਣੂਪੜ੍ਹ/ਲਿਖ/ਵਧਾ + order ਨਰਮ/ਫੜ/ਮੁਕਤ/ਪੱਕਾ,
+ਰੁਕਾਵਟ fence, ਕਾਰਜਪਤਾ, ਬਾਹਰਲਾ, ਛੱਡੋ, ਵਿਘਨ,
+ਕੰਮਚਲਾਓ/ਧਾਗਾਉਡੀਕ, nukta decomposed/precomposed
+identifier dono direction, user-declared alias naam
+jeetda hai — 38 match; Roman/Devanagari keyword
+dono-reject (formal grammar Gurmukhi, GLOSSARY rule),
+mixed-digits dono-reject; alloc/quota/volatile/
+register/DMA/partition/prefetch alias 7 known-gap
+(canonical vi emitter vich nahi, dooja worker).
+Tin asal C06 bug labhe ate fix kite: ਦਲੀਲਾਂਗਿਣਤੀ,
+ਫਾਈਲਪੜ੍ਹ ate ਕਾਰਜਪਤਾ alias emitter reject karda si,
+hun stage0 barabar.
+Differential pehlan-baad: cases 419 -> 467, match
+231 -> 269, both-reject 169 -> 172, known-gap
+19 -> 26, mismatch 0, skipped 0.
+Bootstrap byte-identical sha256
+b910eee76b19d13c75cccd059eefa54475aa4b467dd3ccde10a5a338d54abfb0,
+IR 1,275,901 B, source 450,952 B, stage2 212,984 B.
+Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
