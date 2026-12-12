@@ -1,0 +1,10 @@
+// v0.6-19 DMA ownership subset: the buffer is transferred to the
+// device as a move-only ਡੀਐਮਏ<T> token; safe CPU code cannot reuse
+// it until ਡੀਐਮਏਮੁਕੰਮਲ (completion synchronization) returns
+// &ਬਦਲ T. Exit 42 proves the round trip preserves the value.
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ x = 41;
+    ਰੱਖ t: ਡੀਐਮਏ<ਪੂਰਨ੩੨> = ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x);
+    ਜੇ ਸੱਚ { ਰੱਖ back = ਡੀਐਮਏਮੁਕੰਮਲ(t); *back = *back + 1; }
+    ਵਾਪਸ x;
+}

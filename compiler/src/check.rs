@@ -53,6 +53,81 @@ pub(crate) fn is_free(name: &str) -> bool {
     matches!(name, "ਯਾਦਛੱਡੋ" | "ਥਾਂਛੱਡੋ")
 }
 
+/// v0.4-19 concurrency subset, spellings PROPOSED (canonical +
+/// dialect alias): ਧਾਗਾਚਲਾਓ(ਕੰਮ) spawns a () -> ਖਾਲੀ/ਪੂਰਨ੩੨
+/// function on a native thread and returns its handle;
+/// ਧਾਗਾਉਡੀਕੋ(handle) joins it. Once a module spawns, plain
+/// (unsynchronized) storage access is rejected everywhere in
+/// safe code — shared storage may only be touched through
+/// ਪਰਮਾਣੂ* atomics, which are synchronized by construction.
+pub(crate) fn is_spawn(name: &str) -> bool {
+    matches!(name, "ਧਾਗਾਚਲਾਓ" | "ਕੰਮਚਲਾਓ")
+}
+pub(crate) fn is_join(name: &str) -> bool {
+    matches!(name, "ਧਾਗਾਉਡੀਕੋ" | "ਧਾਗਾਉਡੀਕ")
+}
+
+/// v0.6-19 DMA ownership subset, spellings PROPOSED (canonical +
+/// dialect alias): ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ T) -> ਡੀਐਮਏ<T> moves the
+/// exclusive reference into a device-owned token; while the token
+/// lives the owner binding stays exclusively borrowed, so safe CPU
+/// code cannot read, assign or re-borrow the buffer. Only
+/// ਡੀਐਮਏਮੁਕੰਮਲ(token) -> &ਬਦਲ T (completion synchronization)
+/// returns it. The token is move-only and cannot be dereferenced.
+/// Device programming itself (registers, mapping, cache
+/// maintenance on non-coherent systems) stays an ਅਸੁਰੱਖਿਅਤ /
+/// platform obligation in this subset; the abstraction proves
+/// ownership, never guesses it.
+pub(crate) fn is_dma_transfer(name: &str) -> bool {
+    matches!(name, "ਡੀਐਮਏਸੌਂਪੋ" | "ਯੰਤਰਸੌਂਪੋ")
+}
+pub(crate) fn is_dma_complete(name: &str) -> bool {
+    matches!(name, "ਡੀਐਮਏਮੁਕੰਮਲ" | "ਯੰਤਰਮੁਕੰਮਲ")
+}
+
+fn expr_spawns(expr: &Expr) -> bool {
+    match expr {
+        Expr::Call(name, args, _) => is_spawn(name) || args.iter().any(expr_spawns),
+        Expr::Index(_, index, _) => expr_spawns(index),
+        Expr::Unary(_, arg) => expr_spawns(arg),
+        Expr::Binary(_, lhs, rhs) => expr_spawns(lhs) || expr_spawns(rhs),
+        Expr::Variant(_, _, payload) => payload.as_deref().is_some_and(expr_spawns),
+        Expr::StructLit(_, inits) => inits.iter().any(|(_, e)| expr_spawns(e)),
+        Expr::Field(base, _) => expr_spawns(base),
+        Expr::QualifiedCall(_, _, args, _) => args.iter().any(expr_spawns),
+        _ => false,
+    }
+}
+
+fn stmt_spawns(stmt: &Stmt) -> bool {
+    match stmt {
+        Stmt::Bind(_, _, _, expr, _) | Stmt::Eval(expr) => expr_spawns(expr),
+        Stmt::Assign(_, expr, _) => expr_spawns(expr),
+        Stmt::Store(_, index, value, _) => expr_spawns(index) || expr_spawns(value),
+        Stmt::DerefAssign(_, value) => expr_spawns(value),
+        Stmt::FieldAssign(_, _, value) => expr_spawns(value),
+        Stmt::Return(expr, _) => expr.as_ref().is_some_and(expr_spawns),
+        Stmt::If(cond, then_block, else_block) => {
+            expr_spawns(cond)
+                || then_block.iter().any(stmt_spawns)
+                || else_block.iter().any(stmt_spawns)
+        }
+        Stmt::While(cond, body) => expr_spawns(cond) || body.iter().any(stmt_spawns),
+        Stmt::Match(scrutinee, arms) => {
+            expr_spawns(scrutinee) || arms.iter().any(|(_, _, body)| body.iter().any(stmt_spawns))
+        }
+        Stmt::Unsafe(body) => body.iter().any(stmt_spawns),
+        Stmt::Break | Stmt::Continue => false,
+    }
+}
+
+/// True when any function in the module spawns a thread; such a
+/// module's shared storage is atomic-only (v0.4-19) and needs no
+/// --single-core serialization promise.
+pub fn module_is_threaded(functions: &[Function]) -> bool {
+    functions.iter().any(|f| f.body.iter().any(stmt_spawns))
+}
+
 /// v0.6 hardware intrinsics. Spellings are PROPOSED (the v0.6 spec
 /// leaves intrinsic grammar to architecture annexes); each canonical
 /// name has one dialect alias resolving to the same meaning.
@@ -67,7 +142,35 @@ pub(crate) enum Hardware {
     VolatileWrite,
     AtomicLoad,
     AtomicStore,
+    AtomicAdd,
     Fence,
+    RegisterRead,
+}
+
+/// x86-64 general-purpose 64-bit registers readable through
+/// ਰਜਿਸਟਰਪੜ੍ਹੋ (v0.6-04). Anything else — wrong width (eax),
+/// vector/system registers (xmm0, cr0), unknown names — is
+/// diagnosed statically, never silently lowered.
+pub(crate) fn register_name(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "rax" => "rax",
+        "rbx" => "rbx",
+        "rcx" => "rcx",
+        "rdx" => "rdx",
+        "rsi" => "rsi",
+        "rdi" => "rdi",
+        "rbp" => "rbp",
+        "rsp" => "rsp",
+        "r8" => "r8",
+        "r9" => "r9",
+        "r10" => "r10",
+        "r11" => "r11",
+        "r12" => "r12",
+        "r13" => "r13",
+        "r14" => "r14",
+        "r15" => "r15",
+        _ => return None,
+    })
 }
 
 pub(crate) fn hardware(name: &str) -> Option<Hardware> {
@@ -78,7 +181,11 @@ pub(crate) fn hardware(name: &str) -> Option<Hardware> {
             Hardware::AtomicLoad
         }
         "ਪਰਮਾਣੂਲਿਖੋ" | "ਪਰਮਾਣੂਲਿਖ" => Hardware::AtomicStore,
+        "ਪਰਮਾਣੂਵਧਾਓ" | "ਪਰਮਾਣੂਵਧਾ" => Hardware::AtomicAdd,
         "ਅੜਿੱਕਾ" | "ਰੁਕਾਵਟ" => Hardware::Fence,
+        "ਰਜਿਸਟਰਪੜ੍ਹੋ" | "ਰਜਿਸਟਰਪੜ੍ਹ" => {
+            Hardware::RegisterRead
+        }
         _ => return None,
     })
 }
@@ -243,6 +350,7 @@ pub fn check_module(
             depth: 0,
             borrows: Vec::new(),
             unsafe_depth: 0,
+            threaded: module_is_threaded(functions),
             structs,
             enums,
         };
@@ -297,6 +405,7 @@ struct Body<'a> {
     /// dereference/arithmetic and raw-to-reference conversion
     /// require depth > 0 (v0.4-12/13/20).
     unsafe_depth: usize,
+    threaded: bool,
     structs: &'a [StructDecl],
     enums: &'a [EnumDecl],
 }
@@ -493,12 +602,12 @@ impl<'a> Body<'a> {
         args: &[Expr],
         span: usize,
     ) -> Result<Ty, String> {
-        self.require_unsafe(&format!("hardware intrinsic '{name}'"))?;
         let want = match hw {
             Hardware::VolatileRead => 1,
             Hardware::VolatileWrite | Hardware::AtomicLoad => 2,
-            Hardware::AtomicStore => 3,
+            Hardware::AtomicStore | Hardware::AtomicAdd => 3,
             Hardware::Fence => 0,
+            Hardware::RegisterRead => 1,
         };
         if args.len() != want {
             return Err(format!(
@@ -507,34 +616,82 @@ impl<'a> Body<'a> {
             ));
         }
         if hw == Hardware::Fence {
+            self.require_unsafe(&format!("hardware intrinsic '{name}'"))?;
             return Ok(Ty::Unit);
         }
-        let ptr = self.expr(&args[0])?;
-        let inner = ptr.raw_inner().ok_or_else(|| {
-            format!(
-                "type mismatch for {name}: expected a raw pointer (*T or *ਬਦਲ T), found {}",
-                spelling(ptr)
-            )
-        })?;
+        if hw == Hardware::RegisterRead {
+            self.require_unsafe(&format!("hardware intrinsic '{name}'"))?;
+            // Register operand is a static text literal naming an
+            // x86-64 GPR; invalid operands are diagnosed where
+            // statically known (v0.6-04), never guessed.
+            let reg = match &args[0] {
+                Expr::Text(t) => t.as_str(),
+                _ => {
+                    return Err(format!(
+                        "register operand for {name} must be a static text literal naming an x86-64 register, never guessed at byte {span}"
+                    ))
+                }
+            };
+            register_name(reg).ok_or_else(|| {
+                format!("invalid register operand '{reg}' for {name}: expected an x86-64 64-bit general-purpose register (rax..r15) (v0.6-04) at byte {span}")
+            })?;
+            return Ok(Ty::U64);
+        }
+        // A storage cell operand (a[0]) is synchronized shared
+        // storage: atomic access to it is safe code (v0.4-19),
+        // no ਅਸੁਰੱਖਿਅਤ needed. Volatile on storage would be
+        // unsynchronized, so it stays rejected. A raw pointer
+        // operand proves nothing and needs ਅਸੁਰੱਖਿਅਤ as before.
+        let (inner, exclusive) = match &args[0] {
+            Expr::Index(storage, index, cell_span) if self.arrays.contains(storage.as_str()) => {
+                if matches!(hw, Hardware::VolatileRead | Hardware::VolatileWrite) {
+                    return Err(format!(
+                        "volatile access to shared storage '{storage}' is unsynchronized and prohibited in safe code (v0.4-19): use ਪਰਮਾਣੂਪੜ੍ਹੋ/ਪਰਮਾਣੂਲਿਖੋ/ਪਰਮਾਣੂਵਧਾਓ at byte {cell_span}"
+                    ));
+                }
+                expect(
+                    "storage index",
+                    Ty::I32,
+                    self.expr_ctx(index, Some(Ty::I32))?,
+                )?;
+                (Ty::I32, true)
+            }
+            _ => {
+                self.require_unsafe(&format!("hardware intrinsic '{name}'"))?;
+                let ptr = self.expr(&args[0])?;
+                let inner = ptr.raw_inner().ok_or_else(|| {
+                    format!(
+                        "type mismatch for {name}: expected a raw pointer (*T or *ਬਦਲ T) or a shared storage cell, found {}",
+                        spelling(ptr)
+                    )
+                })?;
+                (inner, ptr.is_exclusive_ptr())
+            }
+        };
         if !inner.is_int() {
             return Err(format!(
                 "unsupported atomic/volatile width for {name}: {} is not an integer width in this subset; no hidden lock fallback (v0.6-11)",
                 spelling(inner)
             ));
         }
-        let write = matches!(hw, Hardware::VolatileWrite | Hardware::AtomicStore);
-        if write && !ptr.is_exclusive_ptr() {
+        let write = matches!(
+            hw,
+            Hardware::VolatileWrite | Hardware::AtomicStore | Hardware::AtomicAdd
+        );
+        if write && !exclusive {
             return Err(format!(
-                "mutation through shared pointer: {name} needs *ਬਦਲ {}, found {}",
-                spelling(inner),
-                spelling(ptr)
+                "mutation through shared pointer: {name} needs *ਬਦਲ {}",
+                spelling(inner)
             ));
         }
         if write {
             let value = self.expr_ctx(&args[1], Some(inner))?;
             expect(name, inner, value)?;
         }
-        if matches!(hw, Hardware::AtomicLoad | Hardware::AtomicStore) {
+        if matches!(
+            hw,
+            Hardware::AtomicLoad | Hardware::AtomicStore | Hardware::AtomicAdd
+        ) {
             let order_arg = &args[args.len() - 1];
             let order_name = match order_arg {
                 Expr::Name(n, _) => n.as_str(),
@@ -562,7 +719,13 @@ impl<'a> Body<'a> {
                 ));
             }
         }
-        Ok(if write { Ty::Unit } else { inner })
+        // Fetch-add returns the previous value; plain stores
+        // and volatile writes return ਖਾਲੀ.
+        Ok(if hw == Hardware::AtomicAdd || !write {
+            inner
+        } else {
+            Ty::Unit
+        })
     }
 
     /// Address-of creating a raw pointer: `&x` in a *T context,
@@ -657,7 +820,7 @@ impl<'a> Body<'a> {
                 };
                 let droppable = matches!(ty, Ty::Struct(i)
                     if self.structs.get(i as usize).is_some_and(|d| d.has_drop));
-                if ty.is_exclusive_ref() || droppable {
+                if ty.is_exclusive_ref() || ty.is_dma() || droppable {
                     // Move: the old binding is invalid until
                     // reinitialized. A ਸਫਾਈ owner is move-only so
                     // destruction happens exactly once (v0.4-16);
@@ -673,10 +836,14 @@ impl<'a> Body<'a> {
                                 borrow.1 = holder.to_string();
                             }
                         }
-                    } else {
+                    } else if !ty.is_dma() {
                         // Moved into a call/return: the borrow ends
                         // when the call returns, so the owner is
-                        // usable again afterwards (v0.5-06).
+                        // usable again afterwards (v0.5-06). A DMA
+                        // token is the exception: the device still
+                        // owns the buffer after the call, so the
+                        // owner stays borrowed (conservative, sound)
+                        // until completion through the token binding.
                         self.borrows.retain(|borrow| borrow.1 != *name);
                     }
                     if let Some((holder, _)) = holder {
@@ -693,11 +860,59 @@ impl<'a> Body<'a> {
                 }
                 Ok(())
             }
+            Expr::Call(name, args, _) if is_dma_transfer(name) || is_dma_complete(name) => {
+                // DMA transfer/completion (v0.6-19): the exclusive
+                // borrow changes holder instead of ending. Transfer
+                // moves &ਬਦਲ into the token binding; completion
+                // moves the token into the returned &ਬਦਲ binding.
+                // With no holder (return/argument/eval) the source
+                // binding is still consumed; a discarded completion
+                // ends the borrow, a discarded transfer does not.
+                let Some(arg) = args.first() else {
+                    return Ok(());
+                };
+                match arg {
+                    Expr::Borrow(owner, _) => {
+                        if let Some((holder, depth)) = holder {
+                            self.hold_borrow(owner, holder, true, depth)?;
+                        }
+                    }
+                    Expr::Name(source, _) => {
+                        let origin = self
+                            .locals
+                            .get(source.as_str())
+                            .and_then(|b| b.origin.clone());
+                        if let Some(binding) = self.locals.get_mut(source.as_str()) {
+                            binding.moved = true;
+                            binding.origin = None;
+                        }
+                        if let Some((holder, _)) = holder {
+                            for borrow in &mut self.borrows {
+                                if borrow.1 == *source {
+                                    borrow.1 = holder.to_string();
+                                }
+                            }
+                            if let Some(binding) = self.locals.get_mut(holder) {
+                                binding.origin = origin;
+                            }
+                        } else if is_dma_complete(name) {
+                            self.borrows.retain(|borrow| borrow.1 != *source);
+                        }
+                    }
+                    _ => {}
+                }
+                Ok(())
+            }
             _ => Ok(()),
         }
     }
 
     fn index(&mut self, name: &str, index: &Expr, span: usize) -> Result<(), String> {
+        if self.threaded {
+            return Err(format!(
+                "unsynchronized storage access to '{name}' is prohibited in safe code once the module spawns threads (v0.4-19): use ਪਰਮਾਣੂਪੜ੍ਹੋ/ਪਰਮਾਣੂਲਿਖੋ/ਪਰਮਾਣੂਵਧਾਓ on the storage cell at byte {span}"
+            ));
+        }
         if !self.arrays.contains(name) {
             return Err(format!("unknown storage '{name}' at byte {span}"));
         }
@@ -800,6 +1015,18 @@ impl<'a> Body<'a> {
                                 .locals
                                 .get(name.as_str())
                                 .and_then(|b| b.origin.clone()),
+                            // Returning a DMA token/completion over a
+                            // local buffer would outlive its owner.
+                            Expr::Call(n, args, _) if is_dma_transfer(n) || is_dma_complete(n) => {
+                                match args.first() {
+                                    Some(Expr::Borrow(owner, _)) => Some(owner.clone()),
+                                    Some(Expr::Name(name, _)) => self
+                                        .locals
+                                        .get(name.as_str())
+                                        .and_then(|b| b.origin.clone()),
+                                    _ => None,
+                                }
+                            }
                             _ => None,
                         };
                         if let Some(owner) = local_ref {
@@ -943,6 +1170,15 @@ impl<'a> Body<'a> {
                 }
                 Stmt::Eval(value) => {
                     self.expr(value)?;
+                    // A discarded DMA completion consumes its token
+                    // and ends the borrow; a discarded transfer
+                    // consumes the reference and keeps the owner
+                    // borrowed (v0.6-19). Other values are unchanged.
+                    if matches!(value, Expr::Call(n, _, _)
+                        if is_dma_transfer(n) || is_dma_complete(n))
+                    {
+                        self.consume(value, None)?;
+                    }
                 }
                 Stmt::Unsafe(inner) => {
                     self.unsafe_depth += 1;
@@ -1315,6 +1551,80 @@ impl<'a> Body<'a> {
                     let want = Ty::raw_exclusive(Ty::U8).expect("scalar");
                     expect(name, want, ptr)?;
                     return Ok(Ty::Unit);
+                }
+                if is_spawn(name) {
+                    // ਧਾਗਾਚਲਾਓ(ਕੰਮ): the argument is a bare function
+                    // name, never a guessed closure or pointer.
+                    // Spawned functions take no parameters (no
+                    // captures, so no borrowed local can race) and
+                    // return ਖਾਲੀ or ਪੂਰਨ੩੨ (v0.4-19 subset).
+                    if args.len() != 1 {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected 1, found {} at byte {span}",
+                            args.len()
+                        ));
+                    }
+                    let target = match &args[0] {
+                        Expr::Name(target, _) if !self.locals.contains_key(target.as_str()) => {
+                            target.as_str()
+                        }
+                        _ => {
+                            return Err(format!(
+                                "{name} needs a bare function name to spawn, never a value or closure, at byte {span}"
+                            ))
+                        }
+                    };
+                    let f = self.signatures.get(target).copied().ok_or_else(|| {
+                        format!("unknown function '{target}' to spawn at byte {span}")
+                    })?;
+                    if f.interrupt {
+                        return Err(format!(
+                            "interrupt handler '{target}' cannot be spawned as a thread (v0.6-15) at byte {span}"
+                        ));
+                    }
+                    if f.extern_decl || !f.params.is_empty() || !matches!(f.result, Ty::Unit | Ty::I32) {
+                        return Err(format!(
+                            "spawned function '{target}' must be a local ਕੰਮ {target}() with no parameters returning ਖਾਲੀ or ਪੂਰਨ੩੨ in this subset (v0.4-19) at byte {span}"
+                        ));
+                    }
+                    return Ok(Ty::U64);
+                }
+                if is_join(name) {
+                    if args.len() != 1 {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected 1, found {} at byte {span}",
+                            args.len()
+                        ));
+                    }
+                    let handle = self.expr_ctx(&args[0], Some(Ty::U64))?;
+                    expect(name, Ty::U64, handle)?;
+                    return Ok(Ty::I32);
+                }
+                if is_dma_transfer(name) || is_dma_complete(name) {
+                    if args.len() != 1 {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected 1, found {} at byte {span}",
+                            args.len()
+                        ));
+                    }
+                    let arg_ty = self.expr(&args[0])?;
+                    if is_dma_transfer(name) {
+                        let Some(inner) = arg_ty.ref_inner().filter(|_| arg_ty.is_exclusive_ref())
+                        else {
+                            return Err(format!(
+                                "DMA transfer '{name}' needs an exclusive reference &ਬਦਲ T proving buffer ownership, found {} (v0.6-19) at byte {span}",
+                                spelling(arg_ty)
+                            ));
+                        };
+                        return Ok(Ty::dma(inner).expect("scalar inner"));
+                    }
+                    let Some(inner) = arg_ty.dma_inner() else {
+                        return Err(format!(
+                            "DMA completion '{name}' needs a ਡੀਐਮਏ<T> token, found {} (v0.6-19) at byte {span}",
+                            spelling(arg_ty)
+                        ));
+                    };
+                    return Ok(Ty::exclusive(inner).expect("scalar inner"));
                 }
                 if let Some(hw) = hardware(name) {
                     return self.hardware_call(hw, name, args, *span);
@@ -2576,6 +2886,28 @@ mod tests {
     }
 
     #[test]
+    fn v06_register_operand_diagnosed() {
+        // v0.6-04: valid GPR read inside unsafe; invalid operands
+        // diagnosed statically, never guessed or lowered.
+        valid("ਕੰਮ f() -> ਕੁਦਰਤੀ੬੪ { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਰਜਿਸਟਰਪੜ੍ਹੋ(\"rsp\"); } }");
+        valid("ਕੰਮ f() -> ਕੁਦਰਤੀ੬੪ { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਰਜਿਸਟਰਪੜ੍ਹ(\"r15\"); } }");
+        reject(
+            "ਕੰਮ f() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ ਰਜਿਸਟਰਪੜ੍ਹੋ(\"rsp\"); }",
+            "outside unsafe",
+        );
+        for bad in ["eax", "xmm0", "cr0", "rip", "zz"] {
+            reject(
+                &format!("ਕੰਮ f() -> ਕੁਦਰਤੀ੬੪ {{ ਅਸੁਰੱਖਿਅਤ {{ ਵਾਪਸ ਰਜਿਸਟਰਪੜ੍ਹੋ(\"{bad}\"); }} }}"),
+                "invalid register operand",
+            );
+        }
+        reject(
+            "ਕੰਮ f(r: ਲਿਖਤ) -> ਕੁਦਰਤੀ੬੪ { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਰਜਿਸਟਰਪੜ੍ਹੋ(r); } }",
+            "static text literal",
+        );
+    }
+
+    #[test]
     fn explicit_entry_signature() {
         let functions = parse(
             "ਕੰਮ a() {} ਕੰਮ b() -> ਪੂਰਨ32 { ਵਾਪਸ 0; }
@@ -2587,5 +2919,139 @@ mod tests {
         for name in ["a", "c", "missing"] {
             assert!(entry_index(&functions, name).is_err());
         }
+    }
+
+    #[test]
+    fn v0419_threaded_storage_is_atomic_only() {
+        // Spawn + atomic storage access is safe code, no
+        // ਅਸੁਰੱਖਿਅਤ and no --single-core promise needed.
+        valid(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1];
+             ਕੰਮ w() { ਪਰਮਾਣੂਵਧਾਓ(a[0], 1, ਕ੍ਰਮਬੱਧ); }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+                 ਰੱਖ h = ਧਾਗਾਚਲਾਓ(w);
+                 ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; }
+                 ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(a[0], ਗ੍ਰਹਿਣ);
+             }",
+        );
+        // Plain read/write in a threaded module is the
+        // conflicting unsynchronized access v0.4-19 prohibits,
+        // in the worker and in the spawning function alike.
+        reject(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1];
+             ਕੰਮ w() { a[0] = 1; }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਧਾਗਾਚਲਾਓ(w); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+            "unsynchronized storage access",
+        );
+        reject(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1];
+             ਕੰਮ w() { ਪਰਮਾਣੂਵਧਾਓ(a[0], 1, ਕ੍ਰਮਬੱਧ); }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਧਾਗਾਚਲਾਓ(w); ਵਾਪਸ a[0]; }",
+            "unsynchronized storage access",
+        );
+        // Volatile is not synchronization.
+        reject(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1];
+             ਕੰਮ w() { ਅਸਥਿਰਲਿਖੋ(a[0], 1); }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਧਾਗਾਚਲਾਓ(w); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+            "unsynchronized",
+        );
+        // Spawn target shape is exact, never guessed.
+        reject(
+            "ਕੰਮ w(x: ਪੂਰਨ੩੨) { }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਧਾਗਾਚਲਾਓ(w); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+            "no parameters",
+        );
+        reject(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਧਾਗਾਚਲਾਓ(ਅਣਜਾਣ); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+            "unknown function",
+        );
+        reject(
+            "ਕੰਮ w() { }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 42; ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(x); }",
+            "type mismatch",
+        );
+        // Fetch-add on a raw pointer still needs ਅਸੁਰੱਖਿਅਤ and
+        // an exclusive pointer; every named order is valid.
+        valid(
+            "ਕੰਮ f(p: *ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+                 ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਵਧਾਓ(p, 1, ਰਿਹਾਈ); }
+             }",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਰਮਾਣੂਵਧਾਓ(p, 1, ਕ੍ਰਮਬੱਧ); }",
+            "outside unsafe",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+                 ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਵਧਾਓ(p, 1, ਕ੍ਰਮਬੱਧ); }
+             }",
+            "mutation through shared pointer",
+        );
+    }
+
+    #[test]
+    fn v06_dma_buffer_ownership_transfer() {
+        // v0.6-19: transfer, completion, then CPU reuse is fine.
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 41;
+                ਰੱਖ r = &ਬਦਲ x;
+                ਰੱਖ t: ਡੀਐਮਏ<ਪੂਰਨ੩੨> = ਡੀਐਮਏਸੌਂਪੋ(r);
+                ਜੇ ਸੱਚ { ਰੱਖ back = ਡੀਐਮਏਮੁਕੰਮਲ(t); *back = *back + 1; }
+                ਵਾਪਸ x;
+            }",
+        );
+        // Dialect aliases resolve to the same canonical meaning.
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 42;
+                ਰੱਖ t: ਯੰਤਰਬਫਰ<ਪੂਰਨ੩੨> = ਯੰਤਰਸੌਂਪੋ(&ਬਦਲ x);
+                ਰੱਖ back = ਯੰਤਰਮੁਕੰਮਲ(t);
+                ਵਾਪਸ *back;
+            }",
+        );
+        // CPU reuse while transferred to the device is rejected:
+        // owner read, owner assign, and re-borrow all conflict.
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ t = ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x); ਰੱਖ y = x; }",
+            "conflicts",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ t = ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x); x = 2; }",
+            "while it is borrowed",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ t = ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x); ਰੱਖ r = &x; }",
+            "conflicts with an active exclusive borrow",
+        );
+        // The token is move-only and cannot be dereferenced.
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ t = ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x);
+                       ਰੱਖ a = ਡੀਐਮਏਮੁਕੰਮਲ(t); ਰੱਖ b = ਡੀਐਮਏਮੁਕੰਮਲ(t); }",
+            "moved value",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ t = ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x); ਰੱਖ y = *t; }",
+            "reference or raw pointer",
+        );
+        // Shared references and raw pointers prove no ownership.
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = &x; ਰੱਖ t = ਡੀਐਮਏਸੌਂਪੋ(r); }",
+            "exclusive reference",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਬਦਲ ਪੂਰਨ੩੨) { ਰੱਖ t = ਡੀਐਮਏਸੌਂਪੋ(p); }",
+            "exclusive reference",
+        );
+        // Completion needs a token; a local token cannot escape.
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = ਡੀਐਮਏਮੁਕੰਮਲ(x); }",
+            "ਡੀਐਮਏ<T> token",
+        );
+        reject(
+            "ਕੰਮ f() -> ਡੀਐਮਏ<ਪੂਰਨ੩੨> { ਬਦਲ x = 1; ਵਾਪਸ ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x); }",
+            "local",
+        );
     }
 }

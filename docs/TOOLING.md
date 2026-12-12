@@ -1,8 +1,8 @@
 # Nirmal tooling plan — formatter ਤੇ LSP
 
-Status: **formatter/LSP plan hai, baneya nahi; VS Code syntax highlighting ban gaya hai** (`editors/vscode/`). Compiler de chaar command ne:
+Status: **plan only, baneya nahi.** Hun compiler de sirf chaar command ne:
 `check`, `emit-ir`, `emit-obj`, `build` (`compiler/src/main.rs`).
-Diagnostics span/caret ban chuka hai; formatter (`fmt`) te LSP hale nahi. Sach layi
+Formatter (`fmt`) te LSP/editor support hale nahi hai. Sach layi
 [STATUS.md](../STATUS.md) parho.
 
 ਪੰਜਾਬੀ ਵਿੱਚ ਸੌਖਾ ਮਤਲਬ: formatter ਕੋਡ ਨੂੰ ਇੱਕੋ ਤਰੀਕੇ ਨਾਲ ਸਜਾਉਂਦਾ ਹੈ
@@ -17,7 +17,7 @@ Diagnostics span/caret ban chuka hai; formatter (`fmt`) te LSP hale nahi. Sach l
    Hun error sirf `file: ਗ਼ਲਤੀ: …` hai — span add karna pehla kam hai.
 2. **Formatter `nirmal fmt`.** AST to dobara print karo, haath naal regex nahi.
 3. **LSP basic `nirmal lsp`.** Sirf diagnostics pehla; hover/completion baad vich.
-4. **Editor extension** (VS Code) — basic syntax highlighting ban gaya hai (`editors/vscode/`); LSP server baad vich, laal line odo aavegi.
+4. **Editor extension** (VS Code) sab to baad — pehla server, phir sajawat.
 
 ## Formatter design
 

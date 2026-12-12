@@ -3,7 +3,7 @@
 //! from source order, so source identifiers never become LLVM syntax.
 use crate::check::{
     atomic_order, builtin, check_module, entry_index, hardware, is_alloc, is_checked_conversion,
-    is_free, Builtin, Hardware,
+    is_dma_complete, is_dma_transfer, is_free, is_join, is_spawn, register_name, Builtin, Hardware,
 };
 use crate::parser::{EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
 use std::collections::{HashMap, HashSet};
@@ -57,6 +57,7 @@ struct TextSupport<'a> {
     read: bool,
     alloc: bool,
     free: bool,
+    thread: bool,
 }
 
 /// Emit a freestanding module with an optional exported i32 entry point.
@@ -193,6 +194,12 @@ pub fn emit_module(
     if texts.free {
         ir.push_str("declare void @free(ptr)\n");
     }
+    // Thread dependency is opt-in too: pthread is declared only
+    // when ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ is actually used (v0.4-19).
+    if texts.thread {
+        ir.push_str("declare i32 @pthread_create(ptr, ptr, ptr, ptr)\n");
+        ir.push_str("declare i32 @pthread_join(i64, ptr)\n");
+    }
     if texts.compare {
         ir.push_str(TEXT_EQ);
     }
@@ -289,7 +296,8 @@ fn ty(t: Ty) -> &'static str {
             | Ty::Exclusive(_)
             | Ty::RawShared(_)
             | Ty::RawExclusive(_)
-            | Ty::FnPtr(_) => "ptr",
+            | Ty::FnPtr(_)
+            | Ty::Dma(_) => "ptr",
             Ty::Struct(i) => STRUCT_NAMES[i as usize],
             Ty::Enum(i) => ENUM_NAMES[i as usize],
             Ty::F32 => "float",
@@ -387,12 +395,14 @@ fn upper_bound<'e>(cond: &'e Expr) -> Option<(&'e str, i128, bool)> {
             lower_ok.then_some((name, bound, true))
         }
         Expr::Binary(op, left, right) if op == "<" || op == "<=" => {
-            let (Expr::Name(name, _), Expr::Int(bound)) =
-                (left.as_ref(), right.as_ref())
-            else {
+            let (Expr::Name(name, _), Expr::Int(bound)) = (left.as_ref(), right.as_ref()) else {
                 return None;
             };
-            Some((name.as_str(), if op == "<" { *bound } else { bound + 1 }, false))
+            Some((
+                name.as_str(),
+                if op == "<" { *bound } else { bound + 1 },
+                false,
+            ))
         }
         _ => None,
     }
@@ -882,9 +892,9 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         // (or `j <= N`) with N within this storage, and the increment
         // proof guarantees nothing else changes j in the body.
         let proven = matches!(index, Expr::Name(n, _)
-            if self.proven_index.is_some_and(|(name, bound)| {
-                name == n.as_str() && bound >= 0 && bound <= len as i128
-            }));
+        if self.proven_index.is_some_and(|(name, bound)| {
+            name == n.as_str() && bound >= 0 && bound <= len as i128
+        }));
         if !proven {
             // One unsigned test catches both negative and oversized
             // i32 indices. Only form the inbounds pointer in the
@@ -1382,6 +1392,60 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     self.line(format!("call void @free({ptr})"));
                     return Value(Ty::Unit, String::new());
                 }
+                if is_spawn(name) {
+                    // Native pthread_create on the plain function
+                    // symbol: no trampoline, no allocation in
+                    // Nirmal code. Creation failure traps, like
+                    // safe overflow, never a silent dead handle.
+                    self.texts.thread = true;
+                    let target = match &args[0] {
+                        Expr::Name(target, _) => target.as_str(),
+                        _ => unreachable!("checked spawn target"),
+                    };
+                    let sym = self.signatures[target].3.clone();
+                    let slot = self.id();
+                    self.line(format!("%slot{slot} = alloca i64, align 8"));
+                    let status = self.temp(format!(
+                        "call i32 @pthread_create(ptr %slot{slot}, ptr null, ptr @{sym}, ptr null)"
+                    ));
+                    let failed = self.temp(format!("icmp ne i32 {status}, 0"));
+                    self.trap_if(failed);
+                    return Value(
+                        Ty::U64,
+                        self.temp(format!("load i64, ptr %slot{slot}, align 8")),
+                    );
+                }
+                if is_join(name) {
+                    self.texts.thread = true;
+                    let handle = self.expr_ctx(&args[0], Some(Ty::U64));
+                    return Value(
+                        Ty::I32,
+                        self.temp(format!(
+                            "call i32 @pthread_join(i64 {}, ptr null)",
+                            handle.1
+                        )),
+                    );
+                }
+                if is_dma_transfer(name) || is_dma_complete(name) {
+                    // v0.6-19: ownership token is the same native
+                    // pointer, zero bookkeeping. Transfer publishes
+                    // CPU writes with a release fence; completion
+                    // synchronizes device writes with an acquire
+                    // fence before the buffer is reused.
+                    let value = self.expr(&args[0]);
+                    self.clear_move(&args[0]);
+                    let inner = value
+                        .0
+                        .ref_inner()
+                        .or_else(|| value.0.dma_inner())
+                        .expect("checked DMA inner");
+                    if is_dma_transfer(name) {
+                        self.line("fence release");
+                        return Value(Ty::dma(inner).expect("scalar"), value.1);
+                    }
+                    self.line("fence acquire");
+                    return Value(Ty::exclusive(inner).expect("scalar"), value.1);
+                }
                 if let Some(hw) = hardware(name) {
                     return self.hardware_call(hw, args);
                 }
@@ -1595,7 +1659,6 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         }
     }
 
-
     /// `x * a + b` with literal a > 1 and literal b, x a plain local:
     /// result fits iff lo <= x <= hi for exact integer bounds, so one
     /// range check replaces the mul and add overflow checks. Trap
@@ -1630,7 +1693,11 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         // lo = ceil((min-b)/a), hi = floor((max-b)/a); a > 0.
         let div_ceil = |n: i128, d: i128| {
             let q = n.div_euclid(d);
-            if n.rem_euclid(d) == 0 { q } else { q + 1 }
+            if n.rem_euclid(d) == 0 {
+                q
+            } else {
+                q + 1
+            }
         };
         // Trap exactly when either step would overflow: intersect
         // the mul-fit range with the result-fit range.
@@ -1642,14 +1709,8 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         let value = self.expr(x);
         let pred_lo = if signed { "slt" } else { "ult" };
         let pred_hi = if signed { "sgt" } else { "ugt" };
-        let too_low = self.temp(format!(
-            "icmp {pred_lo} {value}, {}",
-            constant(kind, lo)
-        ));
-        let too_high = self.temp(format!(
-            "icmp {pred_hi} {value}, {}",
-            constant(kind, hi)
-        ));
+        let too_low = self.temp(format!("icmp {pred_lo} {value}, {}", constant(kind, lo)));
+        let too_high = self.temp(format!("icmp {pred_hi} {value}, {}", constant(kind, hi)));
         let invalid = self.temp(format!("or i1 {too_low}, {too_high}"));
         self.trap_if(invalid);
         let product = self.temp(format!("mul {value}, {}", constant(kind, *a)));
@@ -1704,8 +1765,32 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             self.line("fence seq_cst");
             return Value(Ty::Unit, String::new());
         }
-        let ptr = self.expr(&args[0]);
-        let inner = ptr.0.raw_inner().expect("checked hardware pointer");
+        if hw == Hardware::RegisterRead {
+            // One native mov from the named register; sideeffect
+            // so the read is never eliminated or hoisted across
+            // the unsafe boundary. No runtime helper.
+            let reg = match &args[0] {
+                Expr::Text(t) => register_name(t).expect("checked register"),
+                _ => unreachable!("checked register operand"),
+            };
+            return Value(
+                Ty::U64,
+                self.temp(format!(
+                    "call i64 asm sideeffect \"mov %{reg}, $0\", \"=r\"()"
+                )),
+            );
+        }
+        // Storage-cell operand: the synchronized shared cell's
+        // native address, bounds-checked like plain indexing.
+        let (inner, address) = match &args[0] {
+            Expr::Index(storage, index, _) if self.arrays.contains_key(storage.as_str()) => {
+                (Ty::I32, self.address(storage, index))
+            }
+            _ => {
+                let ptr = self.expr(&args[0]);
+                (ptr.0.raw_inner().expect("checked hardware pointer"), ptr.1)
+            }
+        };
         let (_, width) = inner.int_info().expect("checked hardware width");
         let align = width / 8;
         match hw {
@@ -1714,14 +1799,14 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 self.temp(format!(
                     "load volatile {}, ptr {}, align {align}",
                     ty(inner),
-                    ptr.1
+                    address
                 )),
             ),
             Hardware::VolatileWrite => {
                 let value = self.expr_ctx(&args[1], Some(inner));
                 self.line(format!(
                     "store volatile {}, ptr {}, align {align}",
-                    value, ptr.1
+                    value, address
                 ));
                 Value(Ty::Unit, String::new())
             }
@@ -1735,7 +1820,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     self.temp(format!(
                         "load atomic {}, ptr {} {order}, align {align}",
                         ty(inner),
-                        ptr.1
+                        address
                     )),
                 )
             }
@@ -1747,11 +1832,26 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 };
                 self.line(format!(
                     "store atomic {}, ptr {} {order}, align {align}",
-                    value, ptr.1
+                    value, address
                 ));
                 Value(Ty::Unit, String::new())
             }
-            Hardware::Fence => unreachable!("handled above"),
+            Hardware::AtomicAdd => {
+                // One native atomicrmw at the operand width; the
+                // previous value is the result (fetch-add).
+                let value = self.expr_ctx(&args[1], Some(inner));
+                let order = match &args[2] {
+                    Expr::Name(n, _) => atomic_order(n).expect("checked atomic order"),
+                    _ => unreachable!("checked atomic order"),
+                };
+                Value(
+                    inner,
+                    self.temp(format!(
+                        "atomicrmw add ptr {address}, {value} {order}, align {align}"
+                    )),
+                )
+            }
+            Hardware::Fence | Hardware::RegisterRead => unreachable!("handled above"),
         }
     }
 
@@ -2030,8 +2130,15 @@ mod tests {
                ਵਾਪਸ ਕੁੱਲ; }",
         )
         .unwrap();
-        let ir = emit_module(&module.functions, &module.storage,
-            &module.structs, &module.enums, None, &[]).unwrap();
+        let ir = emit_module(
+            &module.functions,
+            &module.storage,
+            &module.structs,
+            &module.enums,
+            None,
+            &[],
+        )
+        .unwrap();
         assert!(!ir.contains("icmp uge"), "{ir}");
         let module = parse_module(
             "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਨੇ: [ਪੂਰਨ੩੨; 1024];
@@ -2040,8 +2147,15 @@ mod tests {
                ਵਾਪਸ ਕੁੱਲ; }",
         )
         .unwrap();
-        let ir = emit_module(&module.functions, &module.storage,
-            &module.structs, &module.enums, None, &[]).unwrap();
+        let ir = emit_module(
+            &module.functions,
+            &module.storage,
+            &module.structs,
+            &module.enums,
+            None,
+            &[],
+        )
+        .unwrap();
         assert!(ir.contains("icmp uge"), "{ir}");
     }
 

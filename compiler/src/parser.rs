@@ -49,6 +49,12 @@ pub enum Ty {
     /// Lowering is a plain native code pointer: indirect call, no
     /// allocation, no dispatch table. Never null in safe code.
     FnPtr(u32),
+    /// ਡੀਐਮਏ<T> (v0.6-19): buffer ownership transferred to a device.
+    /// Move-only token over the same native pointer; while it lives
+    /// the CPU cannot safely reuse the buffer — only
+    /// ਡੀਐਮਏਮੁਕੰਮਲ (completion synchronization) returns &ਬਦਲ T.
+    /// No runtime bookkeeping: checking is fully static.
+    Dma(u8),
     Bool,
     Text,
     Unit,
@@ -78,7 +84,8 @@ impl Ty {
             | Ty::RawExclusive(_)
             | Ty::Struct(_)
             | Ty::Enum(_)
-            | Ty::FnPtr(_) => return None,
+            | Ty::FnPtr(_)
+            | Ty::Dma(_) => return None,
         })
     }
     pub fn is_int(self) -> bool {
@@ -139,6 +146,21 @@ impl Ty {
             .iter()
             .position(|t| *t == inner)
             .map(|i| Ty::RawExclusive(i as u8))
+    }
+    pub fn dma(inner: Ty) -> Option<Ty> {
+        Self::SCALARS
+            .iter()
+            .position(|t| *t == inner)
+            .map(|i| Ty::Dma(i as u8))
+    }
+    pub fn dma_inner(self) -> Option<Ty> {
+        match self {
+            Ty::Dma(i) => Self::SCALARS.get(i as usize).copied(),
+            _ => None,
+        }
+    }
+    pub fn is_dma(self) -> bool {
+        matches!(self, Ty::Dma(_))
     }
     pub fn ref_inner(self) -> Option<Ty> {
         match self {
@@ -215,6 +237,9 @@ impl Ty {
             let params: Vec<String> = params.iter().map(|t| t.spelling()).collect();
             return format!("ਕੰਮਪਤਾ({}) -> {}", params.join(", "), result.spelling());
         }
+        if let Some(inner) = self.dma_inner() {
+            return format!("ਡੀਐਮਏ<{}>", inner.spelling());
+        }
         if let Some(inner) = self.ref_inner() {
             return if self.is_exclusive_ref() {
                 format!("&ਬਦਲ {}", inner.spelling())
@@ -252,7 +277,8 @@ impl Ty {
             | Ty::RawExclusive(_)
             | Ty::Struct(_)
             | Ty::Enum(_)
-            | Ty::FnPtr(_) => {
+            | Ty::FnPtr(_)
+            | Ty::Dma(_) => {
                 unreachable!("handled above")
             }
         }
@@ -513,6 +539,16 @@ fn reserved(word: &str) -> bool {
             | "ਪਰਮਾਣੂਪੜ੍ਹ"
             | "ਪਰਮਾਣੂਲਿਖੋ"
             | "ਪਰਮਾਣੂਲਿਖ"
+            | "ਪਰਮਾਣੂਵਧਾਓ"
+            | "ਪਰਮਾਣੂਵਧਾ"
+            | "ਧਾਗਾਚਲਾਓ"
+            | "ਕੰਮਚਲਾਓ"
+            | "ਧਾਗਾਉਡੀਕੋ"
+            | "ਧਾਗਾਉਡੀਕ"
+            | "ਡੀਐਮਏਸੌਂਪੋ"
+            | "ਯੰਤਰਸੌਂਪੋ"
+            | "ਡੀਐਮਏਮੁਕੰਮਲ"
+            | "ਯੰਤਰਮੁਕੰਮਲ"
             | "ਅੜਿੱਕਾ"
             | "ਢਿੱਲਾ"
             | "ਨਰਮ"
@@ -597,7 +633,9 @@ impl Parser {
     /// variable/function ਨਤੀਜਾ); it is generic only before '<'.
     fn generic_ty(&mut self) -> Option<Result<Ty, String>> {
         let word = match self.peek() {
-            Some(Kind::Word(w)) if w == "ਨਤੀਜਾ" || w == "ਚੋਣਵਾਂ" => w.clone(),
+            Some(Kind::Word(w)) if w == "ਨਤੀਜਾ" || w == "ਚੋਣਵਾਂ" || w == "ਡੀਐਮਏ" || w == "ਯੰਤਰਬਫਰ" => {
+                w.clone()
+            }
             _ => return None,
         };
         if !matches!(self.t.get(self.pos + 1).map(|t| &t.kind),
@@ -609,6 +647,13 @@ impl Parser {
         Some((|| {
             self.need("<")?;
             let first = self.ty()?;
+            if word == "ਡੀਐਮਏ" || word == "ਯੰਤਰਬਫਰ" {
+                // ਡੀਐਮਏ<T> canonical, ਯੰਤਰਬਫਰ dialect alias (v0.6-19).
+                self.need(">")?;
+                return Ty::dma(first).ok_or_else(|| {
+                    self.err("ਡੀਐਮਏ inner type must be a scalar (numeric, ਤਰਕ or ਅੱਖਰ)")
+                });
+            }
             let decl = if word == "ਨਤੀਜਾ" {
                 self.need(",")?;
                 let second = self.ty()?;
@@ -1124,6 +1169,9 @@ impl Parser {
                     "ਜਾਂਚਬਦਲੀ" | "ਪਰਖਬਦਲੀ"
                         | "ਅਸਥਿਰਪੜ੍ਹੋ" | "ਅਸਥਿਰਪੜ੍ਹ" | "ਅਸਥਿਰਲਿਖੋ" | "ਅਸਥਿਰਲਿਖ"
                         | "ਪਰਮਾਣੂਪੜ੍ਹੋ" | "ਪਰਮਾਣੂਪੜ੍ਹ" | "ਪਰਮਾਣੂਲਿਖੋ" | "ਪਰਮਾਣੂਲਿਖ"
+                        | "ਪਰਮਾਣੂਵਧਾਓ" | "ਪਰਮਾਣੂਵਧਾ"
+                        | "ਧਾਗਾਚਲਾਓ" | "ਕੰਮਚਲਾਓ" | "ਧਾਗਾਉਡੀਕੋ" | "ਧਾਗਾਉਡੀਕ"
+                        | "ਡੀਐਮਏਸੌਂਪੋ" | "ਯੰਤਰਸੌਂਪੋ" | "ਡੀਐਮਏਮੁਕੰਮਲ" | "ਯੰਤਰਮੁਕੰਮਲ"
                         | "ਅੜਿੱਕਾ" | "ਰੁਕਾਵਟ"
                         | "ਢਿੱਲਾ" | "ਨਰਮ" | "ਗ੍ਰਹਿਣ" | "ਫੜ" | "ਰਿਹਾਈ" | "ਮੁਕਤ"
                         | "ਗ੍ਰਹਿਣਛੱਡ" | "ਕ੍ਰਮਬੱਧ" | "ਪੱਕਾ"

@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **104 covered, 3 partial, 23 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **107 covered, 3 partial, 20 deferred.**
 Dialect cases v0.10-01..20 deferred ne — saariyaan boliyaan ikko matlab, ambiguity te clarification, hale implemented nahi.
 License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental hai.
 
@@ -29,7 +29,7 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
   (i1 live-flag, non-droppable te zero cost). Allocation ਯਾਦਵੰਡ (alias ਥਾਂਵੰਡ,
   syntax PROPOSED): ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> result, zero/PTRDIFF_MAX-to-vadda/
   allocator-null failure explicit ਕੁਝਨਹੀਂ variant hai (trap/silent null nahi),
-  ਯਾਦਛੱਡੋ sirf ਅਸੁਰੱਖਿਅਤ andar; concurrency hale design hai.
+  ਯਾਦਛੱਡੋ sirf ਅਸੁਰੱਖਿਅਤ andar. Concurrency subset (v0.4-19): ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ native threads + ਪਰਮਾਣੂਵਧਾਓ fetch-add; threaded module vich plain/volatile storage access reject, storage sirf atomics naal (safe code, --single-core lod nahi). DMA ownership (v0.6-19): ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ T) -> ਡੀਐਮਏ<T> move-only token (aliases ਯੰਤਰਸੌਂਪੋ/ਯੰਤਰਬਫਰ, syntax PROPOSED); token jinda hunde owner read/assign/re-borrow reject, ਡੀਐਮਏਮੁਕੰਮਲ completion (acquire fence) &ਬਦਲ T vapas dinda hai; device programming/mapping/cache maintenance platform obligation hai.
   Checked conversion ਜਾਂਚਬਦਲੀ (alias ਪਰਖਬਦਲੀ) — spelling PROPOSED hai,
   target context to aunda hai, guess nahi; NaN/inf/out-of-range trap karda
   hai jado tak ਨਤੀਜਾ (v0.5) value vich failure na deve.
@@ -51,7 +51,7 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
 - Copy scalar semantics (v0.4-03), debug/release synchronization behavior (v0.6-20),
   lock/interrupt context restrictions (v0.7-12), debug/release kernel behavior (v0.7-20).
 - Exports sirf i32→i32; symbol naam `nirmal_fn_N` provisional; text view `{ptr, i32}`.
-- `--single-core` unsafe storage ik workaround hai, concurrency model nahi.
+- `--single-core` plain storage layi workaround hai; threaded storage atomic-only hai (v0.4-19), captures/channels/locks hale design ne.
 
 ## Sirf design hai (baneya nahi)
 
@@ -61,8 +61,7 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
   bookkeeping nahi). Raw pointers *T / *ਬਦਲ T + ਅਸੁਰੱਖਿਅਤ { } unsafe block
   vi chalde ne: deref/arithmetic/raw-to-reference sirf unsafe andar,
   ਖਾਲੀਪਤਾ null, native ptr codegen (docs/PERFORMANCE.md experiment 1).
-  Bacha: destructor/allocation failure (16/17), concurrency (19), text/
-  aggregate ownership, reborrow.
+  Bacha: text/aggregate ownership, reborrow, captures/channels/locks.
 - **Struct subset chalda hai:** ਬਣਤਰ (alias ਢਾਂਚਾ) scalar fields,
   construction saare fields exactly once, field access/assign,
   pass/return by value, native LLVM struct (docs/PERFORMANCE.md E5).
@@ -77,8 +76,9 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
   ਪਰਮਾਣੂਪੜ੍ਹੋ/ਪਰਮਾਣੂਲਿਖੋ atomics named orders naal (ਢਿੱਲਾ/ਗ੍ਰਹਿਣ/ਰਿਹਾਈ/ਗ੍ਰਹਿਣਛੱਡ/ਕ੍ਰਮਬੱਧ,
   invalid load/store order reject), ਅੜਿੱਕਾ fence — sab sirf ਅਸੁਰੱਖਿਅਤ andar,
   integer widths native LLVM volatile/atomic, koi lock fallback nahi
-  (v0.6-05..11). Syntax PROPOSED. Bacha: DMA ownership, interrupt ABI,
-  register operands, C-ABI aggregate layout.
+  (v0.6-05..11). ਰਜਿਸਟਰਪੜ੍ਹੋ (alias ਰਜਿਸਟਰਪੜ੍ਹ, PROPOSED): x86-64 GPR read
+  sirf ਅਸੁਰੱਖਿਅਤ andar, invalid register operand static diagnose (v0.6-04).
+  Syntax PROPOSED. Bacha: DMA ownership.
 - Natural Punjabi interface (v0.9/v0.10) — design only, compiler to alag rakho. Owner requirement 2026-12-12: duniya bhar di Punjabi de saare roop/boliyaan, ikko gall de saare tareeke ikko canonical matlab den; sure na hove taan clarification ("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?"), guess banned; system logical/galti-mukt (deterministic, validated intent to bina execution nahi).
 - Full virtual memory (ASLR, COW, page-fault demand paging), driver model, GUI/mobile/server. W^X bootstrap + IPI/TLB shootdown ban chuke ne (upar dekho).
 

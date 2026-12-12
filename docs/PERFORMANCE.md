@@ -455,9 +455,63 @@ C-clang de barabar min. Ik microbench, wadda claim nahi.
 Quantum-sim lagu nahi — allocation deterministic hai, koi
 quantum claim nahi.
 
+## E18. Strategy sweep, array workload (2026-12-12, N1, owner bar raised)
+
+Hypothesis: -O3 / -march=native / LTO / PGO Nirmal nu C/Rust to
+agge le jaange. Array workload (10M read, exit 8), 15 runs,
+shared VM. Nirmal -O2 min/median 0.0068/0.0072s, 15,912 B ·
+-O3 0.0068/0.0071 · -O3 -march=native 0.0067/0.0069 ·
+-O2 -flto 0.0070/0.0072, 15,872 B (size -40 B, speed nahi) ·
+C clang -O2 0.0067/0.0069, 15,960 B · C -O3 native
+0.0063/0.0066 · Rust -O 0.0067/0.0069, 3,667,752 B · Rust
+native+LTO 0.0066/0.0069, 1,630,640 B. PGO try kitta:
+llvm-profdata machine te nahi, measure nahi hoya (sach).
+Zig not measured (toolchain unavailable is VM te).
+
+**Faisla (sach):** native flag chhota fayda (~4% median),
+LTO sirf size, -O3 lagbhag same. C-native hale sab to tez
+min — barabar te rukna nahi, agli strategy codegen/layout
+vich hai (bounds/trap placement N2 naal), flag naal jeet
+nahi mili. Binary size vich Nirmal saaf agge (15.9 KB vs
+Rust 1.63 MB best). Quantum-sim lagu nahi.
+
 ### E12. Float workload (2026-12-12, N2)
 50M f64 `x = x*1.0000001 + 0.5`, median 9, exit sab da 107:
 Nirmal **0.5286s**, C 0.5438, Rust 0.5314, Zig **0.4164**.
 Nirmal C/Rust barabar; Zig agge — sambhav FMA contraction.
 Nirmal vich fast-math/contraction jaan-bujh ke nahi (IEEE exact),
 FMA layi pehla semantics faisla, chup-chaap nahi.
+
+## E19. Threaded atomic counter (2026-12-12, N1, v0.4-19)
+
+4 threads x 2.5M seq_cst fetch-add on one shared cell, -O2,
+9 runs, shared VM, exit 42 sab da (10M exact, koi lost update
+nahi). Nirmal min/median 0.2970/0.3918s, 16,176 B · C clang
+0.3244/0.3898, 16,184 B · C gcc 0.3011/0.3913, 16,128 B ·
+Rust AtomicI32 0.3066/0.3840, 3,710,280 B. Contention-bound
+workload: sab barabar noise andar, jeet claim nahi. Zig not
+measured (toolchain unavailable is VM te).
+
+Strategy experiment (layout): har thread da apna cache-line
+cell (stride 16) — Nirmal 0.0365/0.0931s, 16,280 B · C clang
+0.0291/0.0892, 16,184 B. False-sharing khatam karan naal
+median ~4x tez dono passe; C min hale tez (sach). Faisla:
+padded per-thread cells hi best tareeka hai shared counter
+layi; aage library vich eh pattern default rakho. Quantum-sim
+lagu nahi (deterministic synchronization hai).
+
+## E20. DMA ownership round trip (2026-12-12, N1, v0.6-19)
+
+10M x transfer (release fence) + completion (acquire fence) +
+checked increment, -O2, 9 runs, shared VM, exit 42 sab da.
+Nirmal min/median 0.0180/0.0186s, 15,920 B · C clang
+0.0014/0.0015, 15,928 B · C gcc 0.0061/0.0063, 15,776 B ·
+Rust fence pair 0.0018/0.0020, 3,663,592 B. **Haar sach:**
+C/Rust single-thread local loop vich fence pair optimize ho
+janda hai te loop collapse ho janda hai; Nirmal token pointer
+escape + checked arithmetic + fence optimization barrier loop
+collapse rokde ne. Semantics kamzor karke jeet nahi laini —
+fence device synchronization layi lazmi hai. Agli strategy:
+range-proof naal checked-add trap hatana (N2 naal), fence
+rakh ke. Zig not measured (toolchain unavailable).
+Quantum-sim lagu nahi (deterministic ownership hai).
