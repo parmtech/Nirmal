@@ -405,6 +405,37 @@ fn punjabi_diagnostic(error: &str) -> Option<(&'static str, &'static str)> {
             "E105",
             "ਸ਼ੁਰੂਆਤੀ ਕੰਮ ਦੀ ਸ਼ਕਲ ਵੇਖੋ — ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।",
         )
+    } else if error.contains("borrow")
+        || error.contains("moved")
+        || error.contains("returning a reference")
+        || error.contains("outlive")
+    {
+        (
+            "E111",
+            "ਉਧਾਰ (borrow) ਦਾ ਨਿਯਮ ਟੁੱਟਿਆ ਹੈ — ਇੱਕੋ ਸਮੇਂ ਇੱਕੋ ਬਦਲਣ ਵਾਲਾ ਉਧਾਰ, ਜਾਂ ਮੁੱਲ ਪਹਿਲਾਂ ਹੀ ਦਿੱਤਾ ਜਾ ਚੁੱਕਾ ਹੈ।",
+        )
+    } else if error.contains("raw pointer")
+        || error.contains("outside unsafe")
+        || error.contains("mutation through shared")
+    {
+        (
+            "E112",
+            "ਕੱਚਾ ਪੁਆਇੰਟਰ (raw pointer) ਸਿਰਫ਼ ਅਸੁਰੱਖਿਅਤ ਖੇਤਰ ਵਿੱਚ, ਤੇ ਬਦਲਣ ਲਈ *ਬਦਲ ਚਾਹੀਦਾ ਹੈ।",
+        )
+    } else if error.contains("non-exhaustive")
+        || error.contains("has no variant")
+        || error.contains("has no field")
+        || error.contains("payload")
+    {
+        (
+            "E113",
+            "ਰੂਪ/ਖੇਤਰ (variant/field) ਵੇਖੋ — ਮਿਲਾਨ ਵਿੱਚ ਸਾਰੇ ਰੂਪ ਇੱਕ-ਇੱਕ ਵਾਰ ਆਉਣੇ ਚਾਹੀਦੇ ਹਨ।",
+        )
+    } else if error.contains("module") || error.contains("missing import") {
+        (
+            "E114",
+            "ਮੋਡੀਊਲ ਵੇਖੋ — ਵਰਤ ਨਾਲ ਲਿਆਓ, ਨਾਂ ਤੇ ਜਨਤਕ ਹੋਣਾ ਵੇਖੋ।",
+        )
     } else if error.contains("immutable") {
         ("E103", "ਰੱਖ ਨਾਲ ਬਣੀ ਚੀਜ਼ ਬਦਲੀ ਨਹੀਂ ਜਾ ਸਕਦੀ — ਨਵਾਂ ਨਾਂ ਰੱਖੋ।")
     } else if error.contains("missing return") {
@@ -543,6 +574,10 @@ mod tests {
             "unterminated text at byte 3",
             "integer literal 9 out of range for ਪੂਰਨ੩੨",
             "expected identifier",
+            "borrow of 'x' conflicts with an active exclusive borrow",
+            "raw pointer dereference outside unsafe",
+            "non-exhaustive match",
+            "missing import: module 'a' imports unknown module 'b'",
         ] {
             let (code, hint) = punjabi_diagnostic(error).expect(error);
             assert!(code.starts_with('E') && code.len() == 4, "{code}");
@@ -552,6 +587,23 @@ mod tests {
         assert_eq!(
             punjabi_diagnostic("mixed identifier scripts").unwrap().0,
             "E001"
+        );
+        assert_eq!(punjabi_diagnostic("moved value 'x'").unwrap().0, "E111");
+        assert_eq!(
+            punjabi_diagnostic("mutation through shared pointer 'x'")
+                .unwrap()
+                .0,
+            "E112"
+        );
+        assert_eq!(
+            punjabi_diagnostic("enum 'E' has no variant 'V'").unwrap().0,
+            "E113"
+        );
+        assert_eq!(
+            punjabi_diagnostic("unknown function 'f' in module 'm'")
+                .unwrap()
+                .0,
+            "E114"
         );
         assert_eq!(
             punjabi_diagnostic("mixed numeral scripts").unwrap().0,
