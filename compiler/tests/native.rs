@@ -1630,6 +1630,61 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "user generics reject");
         }
+        // User generic struct parity E87: ਬਣਤਰ ਨਾਂ<T> template +
+        // explicit ਨਾਂ<ਕਿਸਮ> type/construction, stage0 + emitter
+        // source-expansion; two instantiations, multi-param,
+        // C-layout generic, generic fn taking generic struct.
+        fs::write(
+            &input,
+            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T, ਦੂਜਾ: T }\n\
+             ਬਣਤਰ ਡੱਬਾ<T, U> { ਮੁੱਲ: T, ਨਿਸ਼ਾਨ: U }\n\
+             ਸੀਬਣਤਰ ਸੀਜੋੜਾ<T> { ਪਹਿਲਾ: T, ਦੂਜਾ: ਪੂਰਨ੬੪ }\n\
+             ਕੰਮ ਪਹਿਲਾਲਓ<T>(p: ਜੋੜਾ<T>) -> T { ਵਾਪਸ p.ਪਹਿਲਾ; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਰੱਖ a: ਜੋੜਾ<ਪੂਰਨ੩੨> = ਜੋੜਾ<ਪੂਰਨ੩੨> { ਪਹਿਲਾ: 40, ਦੂਜਾ: 2 }; \
+             ਰੱਖ b = ਜੋੜਾ<ਤਰਕ> { ਪਹਿਲਾ: ਸੱਚ, ਦੂਜਾ: ਝੂਠ }; \
+             ਰੱਖ c = ਡੱਬਾ<ਪੂਰਨ੩੨, ਤਰਕ> { ਮੁੱਲ: ਪਹਿਲਾਲਓ<ਪੂਰਨ੩੨>(a) + a.ਦੂਜਾ, ਨਿਸ਼ਾਨ: b.ਪਹਿਲਾ }; \
+             ਰੱਖ d = ਸੀਜੋੜਾ<ਪੂਰਨ੩੨> { ਪਹਿਲਾ: 1, ਦੂਜਾ: 2 }; \
+             ਜੇ c.ਨਿਸ਼ਾਨ && d.ਪਹਿਲਾ == 1 { ਵਾਪਸ c.ਮੁੱਲ; } ਵਾਪਸ 0; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "user generic struct emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "user generic struct run");
+        // Bare use (never guessed), wrong count, field mismatch,
+        // duplicate, recursive, generic ਸਫਾਈ/ਆਕਾਰ all reject.
+        for bad in [
+            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T }\n\
+             ਕੰਮ f(p: ਜੋੜਾ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਜੋੜਾ<ਪੂਰਨ੩੨, ਤਰਕ> { ਪਹਿਲਾ: 42 }; ਵਾਪਸ a.ਪਹਿਲਾ; }\n",
+            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਜੋੜਾ<ਪੂਰਨ੩੨> { ਪਹਿਲਾ: ਸੱਚ }; ਵਾਪਸ a.ਪਹਿਲਾ; }\n",
+            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T }\n\
+             ਬਣਤਰ ਜੋੜਾ { ਪਹਿਲਾ: ਪੂਰਨ੩੨ }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+            "ਬਣਤਰ ਗੰਢ<T> { ਅਗਲਾ: ਗੰਢ<T>, ਮੁੱਲ: T }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a: ਗੰਢ<ਪੂਰਨ੩੨> = ਗੰਢ<ਪੂਰਨ੩੨> { ਮੁੱਲ: 42 }; ਵਾਪਸ 42; }\n",
+            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T }\n\
+             ਸਫਾਈ ਜੋੜਾ<ਪੂਰਨ੩੨> { }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "user generic struct reject");
+        }
         // Threads/atomics parity E53: ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ pthread,
         // ਪਰਮਾਣੂਵਧਾਓ atomicrmw, ਪਰਮਾਣੂਪੜ੍ਹੋ load atomic in the
         // self-hosted emitter; 4x10000 no lost updates, exit 42.

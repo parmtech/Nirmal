@@ -2013,6 +2013,12 @@ fixture emit (9 run): stage1 min 1.6/med 3.43 ms,
 stage0 emit-ir min 1.86/med 2.02 ms (chhota input,
 process start dominant; jeet da dawa nahi). Fixture
 IR stage1 2,303 B vs stage0 3,982 B.
+
+E87 generic struct: bootstrap self-emit stage1 36 ms /
+stage2 34 ms (single run, shared CPU), IR 984,556 B
+byte-identical sha256 1cdc901e; stage1 166,040 B,
+stage2 173,968 B. Monomorphized concrete struct, zero
+runtime dispatch/boxing; jeet da dawa nahi.
 ### E81. Selfhost string-global compaction (2026-12-12, C06)
 @str waste measure (merged self-emit IR 831,981 B):
 395 constant, line bytes 51,788 (6.22% IR, E76-E80
