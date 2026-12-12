@@ -60,3 +60,16 @@ probes. Adopted as the work-stealing design for >2 CPUs:
 advertise queue length in per-CPU state, refresh lazily, steal
 weighted-random. Stale advertisement (refresh every 1024)
 collapses to random (50,892) — freshness is the mechanism.
+the placement space gains constraints crossover exploits.
+
+## Immune negative selection (tested 2026-12-12)
+
+`bench_immune.c`: self = 139 legitimate syscall 3-grams of 729
+possible; detectors are random non-self 3-grams. Detection of
+anomalous sequences vs false positives on held-out normal:
+64 detectors 65.9%/1.44%, 256 detectors **97.0%/2.46%**,
+1024 detectors 99.7%/2.30%, 4096 detectors 99.8%/4.01%.
+False positives come from legitimate grams missing in training
+— more self coverage, not more detectors, is the lever past
+256. Candidate: anomaly flag on the syscall path (flag, never
+block on detector alone; capability checks remain authority).
