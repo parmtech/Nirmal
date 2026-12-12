@@ -641,6 +641,19 @@ struct GenericStruct {
     /// Token index of the ਬਣਤਰ keyword starting the declaration.
     start: usize,
 }
+/// User generic enum template (E89): ਚੋਣ ਨਾਂ<T, U> { ... } —
+/// syntax PROPOSED, mirroring generic structs. Monomorphized
+/// at parse time: ਨਾਂ<ਕਿਸਮ, ...> in type position and
+/// ਨਾਂ<ਕਿਸਮ, ...>::ਰੂਪ(...) construction re-parse the template
+/// with substitution, producing one ordinary ਚੋਣ per distinct
+/// type-argument list. Explicit type arguments only — never
+/// guessed.
+struct GenericEnum {
+    name: String,
+    type_params: Vec<String>,
+    /// Token index of the ਚੋਣ keyword starting the declaration.
+    start: usize,
+}
 struct Parser {
     t: Vec<Token>,
     pos: usize,
@@ -649,8 +662,11 @@ struct Parser {
     enums: Vec<EnumDecl>,
     generic_fns: Vec<GenericFn>,
     generic_structs: Vec<GenericStruct>,
+    generic_enums: Vec<GenericEnum>,
     /// Mangled name for the struct instantiation being re-parsed.
     pending_struct_name: Option<String>,
+    /// Mangled name for the enum instantiation being re-parsed.
+    pending_enum_name: Option<String>,
     instantiations: Vec<Function>,
     /// Active type-parameter substitution while re-parsing a
     /// template for one instantiation.
@@ -823,6 +839,28 @@ impl Parser {
                 let index = self.instantiate_struct(&name, &type_args)?;
                 return Ok(Ty::Struct(index as u8));
             }
+            if self.generic_enums.iter().any(|g| &g.name == w) {
+                let name = w.clone();
+                if !matches!(self.t.get(self.pos + 1).map(|t| &t.kind),
+                             Some(Kind::Symbol(s)) if s == "<")
+                {
+                    return Err(self.err(&format!(
+                        "generic enum '{name}' needs explicit type arguments {name}<...>; never guessed"
+                    )));
+                }
+                self.pos += 1;
+                self.need("<")?;
+                let mut type_args = Vec::new();
+                loop {
+                    type_args.push(self.ty_at(depth + 1)?);
+                    if !self.eat(",") {
+                        break;
+                    }
+                }
+                self.need_gt()?;
+                let index = self.instantiate_enum(&name, &type_args)?;
+                return Ok(Ty::Enum(index as u8));
+            }
         }
         if let Some(Kind::Word(w)) = self.peek() {
             if let Some(i) = self.structs.iter().position(|d| &d.name == w) {
@@ -955,6 +993,7 @@ impl Parser {
                     || self.structs.iter().any(|d| d.name == param)
                     || self.enums.iter().any(|d| d.name == param)
                     || self.generic_structs.iter().any(|g| g.name == param)
+                    || self.generic_enums.iter().any(|g| g.name == param)
                 {
                     return Err(self.err(&format!("duplicate type parameter '{param}'")));
                 }
@@ -968,6 +1007,7 @@ impl Parser {
                 if self.structs.iter().any(|d| d.name == declared)
                     || self.enums.iter().any(|d| d.name == declared)
                     || self.generic_structs.iter().any(|g| g.name == declared)
+                    || self.generic_enums.iter().any(|g| g.name == declared)
                 {
                     return Err(self.err(&format!("duplicate struct '{declared}'")));
                 }
@@ -1000,7 +1040,9 @@ impl Parser {
             if subst_names != type_params.iter().map(|n| n.as_str()).collect::<Vec<_>>() {
                 return Err(self.err("generic type parameter mismatch"));
             }
-        } else if self.generic_structs.iter().any(|g| g.name == declared) {
+        } else if self.generic_structs.iter().any(|g| g.name == declared)
+            || self.generic_enums.iter().any(|g| g.name == declared)
+        {
             return Err(self.err(&format!("duplicate struct '{declared}'")));
         }
         let name = self.pending_struct_name.take().unwrap_or(declared);
@@ -1039,13 +1081,78 @@ impl Parser {
     }
     fn enum_decl(&mut self) -> Result<(), String> {
         // ਚੋਣ canonical, ਚੁਣਾਅ dialect alias: same canonical meaning.
+        let start = self.pos;
         if !self.eat("ਚੋਣ") && !self.eat("ਚੁਣਾਅ") {
             return Err(self.err("expected ਚੋਣ"));
         }
-        let name = self.name()?;
+        let declared = self.name()?;
+        if self.at("<") {
+            // Generic enum template / instantiation re-parse.
+            self.pos += 1;
+            let mut type_params: Vec<String> = Vec::new();
+            loop {
+                let param = self.name()?;
+                if type_params.contains(&param)
+                    || self.structs.iter().any(|d| d.name == param)
+                    || self.enums.iter().any(|d| d.name == param)
+                    || self.generic_structs.iter().any(|g| g.name == param)
+                    || self.generic_enums.iter().any(|g| g.name == param)
+                {
+                    return Err(self.err(&format!("duplicate type parameter '{param}'")));
+                }
+                type_params.push(param);
+                if !self.eat(",") {
+                    break;
+                }
+            }
+            self.need_gt()?;
+            if self.subst.is_empty() {
+                if self.structs.iter().any(|d| d.name == declared)
+                    || self.enums.iter().any(|d| d.name == declared)
+                    || self.generic_structs.iter().any(|g| g.name == declared)
+                    || self.generic_enums.iter().any(|g| g.name == declared)
+                {
+                    return Err(self.err(&format!("duplicate enum '{declared}'")));
+                }
+                // Skip the variant block; parsed per instantiation.
+                self.need("{")?;
+                let mut depth = 1usize;
+                loop {
+                    match self.peek() {
+                        None => return Err(self.err("unterminated generic enum")),
+                        Some(Kind::Symbol(s)) if s == "{" => depth += 1,
+                        Some(Kind::Symbol(s)) if s == "}" => {
+                            depth -= 1;
+                            if depth == 0 {
+                                self.pos += 1;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    self.pos += 1;
+                }
+                self.generic_enums.push(GenericEnum {
+                    name: declared,
+                    type_params,
+                    start,
+                });
+                return Ok(());
+            }
+            let subst_names: Vec<&str> = self.subst.iter().map(|(n, _)| n.as_str()).collect();
+            if subst_names != type_params.iter().map(|n| n.as_str()).collect::<Vec<_>>() {
+                return Err(self.err("generic type parameter mismatch"));
+            }
+        } else if self.generic_enums.iter().any(|g| g.name == declared)
+            || self.generic_structs.iter().any(|g| g.name == declared)
+        {
+            return Err(self.err(&format!("duplicate enum '{declared}'")));
+        }
+        let name = self.pending_enum_name.take().unwrap_or(declared);
         if self.enums.iter().any(|d| d.name == name)
             || self.structs.iter().any(|d| d.name == name)
             || self.generic_structs.iter().any(|g| g.name == name)
+            || self.generic_enums.iter().any(|g| g.name == name)
         {
             return Err(self.err(&format!("duplicate enum '{name}'")));
         }
@@ -1311,6 +1418,61 @@ impl Parser {
             .iter()
             .position(|d| d.name == mangled)
             .ok_or_else(|| self.err("generic struct instantiation produced no struct"))
+    }
+    /// Monomorphize one generic enum instantiation; returns the
+    /// concrete enum index. Same arguments reuse; an enum
+    /// containing itself (directly or through another generic
+    /// type) is rejected, never infinitely expanded.
+    fn instantiate_enum(&mut self, name: &str, type_args: &[Ty]) -> Result<usize, String> {
+        let Some(template) = self.generic_enums.iter().position(|g| g.name == name) else {
+            return Err(self.err(&format!("unknown generic enum '{name}'")));
+        };
+        if self.generic_enums[template].type_params.len() != type_args.len() {
+            return Err(self.err(&format!(
+                "generic enum '{name}' takes {} type argument(s), got {}",
+                self.generic_enums[template].type_params.len(),
+                type_args.len()
+            )));
+        }
+        let spellings: Vec<String> = type_args.iter().map(|t| t.spelling()).collect();
+        let mangled = format!("{name}<{}>", spellings.join(","));
+        if let Some(i) = self.enums.iter().position(|d| d.name == mangled) {
+            return Ok(i);
+        }
+        if self.in_progress.contains(&mangled) {
+            return Err(self.err(&format!(
+                "recursive generic enum '{name}' is not supported"
+            )));
+        }
+        if self.in_progress.len() >= 64 {
+            return Err(self.err("generic instantiation depth limit (64)"));
+        }
+        let (start, subst) = {
+            let g = &self.generic_enums[template];
+            (
+                g.start,
+                g.type_params
+                    .iter()
+                    .cloned()
+                    .zip(type_args.iter().copied())
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let saved_pos = self.pos;
+        let saved_subst = std::mem::replace(&mut self.subst, subst);
+        let saved_pending = self.pending_enum_name.replace(mangled.clone());
+        self.pos = start;
+        self.in_progress.push(mangled.clone());
+        let parsed = self.enum_decl();
+        self.in_progress.pop();
+        self.subst = saved_subst;
+        self.pending_enum_name = saved_pending;
+        self.pos = saved_pos;
+        parsed?;
+        self.enums
+            .iter()
+            .position(|d| d.name == mangled)
+            .ok_or_else(|| self.err("generic enum instantiation produced no enum"))
     }
     fn extern_decl(&mut self) -> Result<Function, String> {
         // ਬਾਹਰੀ canonical, ਬਾਹਰਲਾ dialect alias (PROPOSED, v0.5-20).
@@ -1610,7 +1772,34 @@ impl Parser {
             } else {
                 self.name()?
             };
-            if self.at("<")
+            if self.at("<") && self.generic_enums.iter().any(|g| g.name == n) {
+                // Generic enum construction ਨਾਂ<ਕਿਸਮ, ...>::ਰੂਪ(...).
+                self.pos += 1;
+                let mut type_args = Vec::new();
+                loop {
+                    type_args.push(self.ty()?);
+                    if !self.eat(",") {
+                        break;
+                    }
+                }
+                self.need_gt()?;
+                let index = self.instantiate_enum(&n, &type_args)?;
+                let mangled = self.enums[index].name.clone();
+                self.need("::")?;
+                let variant = self.name()?;
+                if self.eat("(") {
+                    let (arg, h) = self.expression(0, d + 1)?;
+                    height = height.max(h + 1);
+                    self.need(")")?;
+                    Expr::Variant(mangled, variant, Some(Box::new(arg)))
+                } else {
+                    Expr::Variant(mangled, variant, None)
+                }
+            } else if self.at("::") && self.generic_enums.iter().any(|g| g.name == n) {
+                return Err(self.err(&format!(
+                    "generic enum '{n}' needs explicit type arguments {n}<...>::ਰੂਪ; never guessed"
+                )));
+            } else if self.at("<")
                 && self.generic_structs.iter().any(|g| g.name == n)
             {
                 // Generic struct construction ਨਾਂ<ਕਿਸਮ, ...> { ... }.
@@ -1816,7 +2005,9 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
         enums: Vec::new(),
         generic_fns: Vec::new(),
         generic_structs: Vec::new(),
+        generic_enums: Vec::new(),
         pending_struct_name: None,
+        pending_enum_name: None,
         instantiations: Vec::new(),
         subst: Vec::new(),
         in_progress: Vec::new(),

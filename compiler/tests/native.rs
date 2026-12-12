@@ -1685,6 +1685,67 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "user generic struct reject");
         }
+        // User generic enum parity E89: ਚੋਣ ਨਾਂ<T> template +
+        // explicit ਨਾਂ<ਕਿਸਮ> type and ਨਾਂ<ਕਿਸਮ>::ਰੂਪ(...)
+        // construction, stage0 + emitter source-expansion;
+        // two instantiations, multi-param, generic fn taking
+        // generic enum.
+        fs::write(
+            &input,
+            "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T), ਖਾਲੀਰੂਪ }\n\
+             ਚੁਣਾਅ ਜੋੜ<T, U> { ਪਹਿਲਾ(T), ਦੂਜਾ(U), ਕੋਈਨਹੀਂ }\n\
+             ਕੰਮ ਖੋਲ੍ਹੋ<T>(h: ਹਾਲਤ<T>, ਡਿਫਾਲਟ: T) -> T { \
+             ਮਿਲਾਨ h { ਮਿਲਿਆ(x) => { ਵਾਪਸ x; } ਖਾਲੀਰੂਪ => { ਵਾਪਸ ਡਿਫਾਲਟ; } } }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਰੱਖ a: ਹਾਲਤ<ਪੂਰਨ੩੨> = ਹਾਲਤ<ਪੂਰਨ੩੨>::ਮਿਲਿਆ(40); \
+             ਰੱਖ b = ਹਾਲਤ<ਤਰਕ>::ਮਿਲਿਆ(ਸੱਚ); \
+             ਰੱਖ c = ਜੋੜ<ਪੂਰਨ੩੨, ਤਰਕ>::ਦੂਜਾ(ਝੂਠ); \
+             ਬਦਲ ਕੁੱਲ = ਖੋਲ੍ਹੋ<ਪੂਰਨ੩੨>(a, 0); \
+             ਮਿਲਾਨ b { ਮਿਲਿਆ(v) => { ਜੇ v { ਕੁੱਲ = ਕੁੱਲ + 1; } } ਖਾਲੀਰੂਪ => { } } \
+             ਮਿਲਾਨ c { ਪਹਿਲਾ(x) => { ਕੁੱਲ = ਕੁੱਲ + x; } \
+             ਦੂਜਾ(v) => { ਜੇ v == ਝੂਠ { ਕੁੱਲ = ਕੁੱਲ + 1; } } ਕੋਈਨਹੀਂ => { } } \
+             ਵਾਪਸ ਕੁੱਲ; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "user generic enum emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "user generic enum run");
+        // Bare type/construction (never guessed), wrong count,
+        // payload mismatch, duplicate, recursive, qualified
+        // cross-module use all reject.
+        for bad in [
+            "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T) }\n\
+             ਕੰਮ f(h: ਹਾਲਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+            "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T), ਖਾਲੀਰੂਪ }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਹਾਲਤ::ਮਿਲਿਆ(42); ਵਾਪਸ 42; }\n",
+            "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T) }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਹਾਲਤ<ਪੂਰਨ੩੨, ਤਰਕ>::ਮਿਲਿਆ(42); ਵਾਪਸ 42; }\n",
+            "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T) }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਹਾਲਤ<ਪੂਰਨ੩੨>::ਮਿਲਿਆ(ਸੱਚ); ਵਾਪਸ 42; }\n",
+            "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T) }\n\
+             ਚੋਣ ਹਾਲਤ { ਮਿਲਿਆ(ਪੂਰਨ੩੨) }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+            "ਚੋਣ ਗੰਢ<T> { ਅਗਲਾ(ਗੰਢ<T>), ਮੁੱਲ(T) }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a: ਗੰਢ<ਪੂਰਨ੩੨> = ਗੰਢ<ਪੂਰਨ੩੨>::ਮੁੱਲ(42); ਵਾਪਸ 42; }\n",
+            "ਮੋਡੀਊਲ ਮ;\nਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T) }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਦੂਜਾ::ਹਾਲਤ<ਪੂਰਨ੩੨>::ਮਿਲਿਆ(42); ਵਾਪਸ 42; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "user generic enum reject");
+        }
         // Threads/atomics parity E53: ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ pthread,
         // ਪਰਮਾਣੂਵਧਾਓ atomicrmw, ਪਰਮਾਣੂਪੜ੍ਹੋ load atomic in the
         // self-hosted emitter; 4x10000 no lost updates, exit 42.

@@ -2019,6 +2019,13 @@ stage2 34 ms (single run, shared CPU), IR 984,556 B
 byte-identical sha256 1cdc901e; stage1 166,040 B,
 stage2 173,968 B. Monomorphized concrete struct, zero
 runtime dispatch/boxing; jeet da dawa nahi.
+
+E89 generic enum: bootstrap self-emit stage1 32 ms /
+stage2 30 ms (single run, shared CPU), IR 983,782 B
+byte-identical sha256 5c042b1d; source 340,035 B,
+stage1 166,040 B, stage2 173,968 B. Monomorphized
+concrete ਚੋਣ tagged union, zero runtime
+dispatch/boxing; jeet da dawa nahi.
 ### E81. Selfhost string-global compaction (2026-12-12, C06)
 @str waste measure (merged self-emit IR 831,981 B):
 395 constant, line bytes 51,788 (6.22% IR, E76-E80
