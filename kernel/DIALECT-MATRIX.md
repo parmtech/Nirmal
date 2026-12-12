@@ -6,7 +6,7 @@ honest coverage record. It does **not** claim all dialects are
 covered: forms below are standard/completive variants, and formal
 native-speaker verification per boli is still pending.
 
-## Current lexicon (59 entries, `shell.nirmal`)
+## Current lexicon (64 entries, `shell.nirmal`)
 
 | Op | Meaning | Forms |
 | --- | --- | --- |
@@ -16,10 +16,10 @@ native-speaker verification per boli is still pending.
 | 3 | write | ਫਾਈਲ ਲਿਖੋ, ਫ਼ਾਈਲ ਲਿਖੋ, ਫ਼ਾਈਲ ਲਿਖੋ, ਲਿਖੋ, ਲਿਖ ਦਿਓ, write |
 | 4 | read | ਫਾਈਲ ਖੋਲ੍ਹੋ, ਫ਼ਾਈਲ ਖੋਲ੍ਹੋ, ਫ਼ਾਈਲ ਖੋਲ੍ਹੋ, ਖੋਲ੍ਹੋ, ਪੜ੍ਹੋ, ਪੜ੍ਹ ਲਓ, ਪੜ੍ਹ ਲਵੋ, ਖੋਲ੍ਹ ਦਿਓ, cat |
 | 5 | delete | ਮਿਟਾਓ, ਫਾਈਲ ਮਿਟਾਓ, ਫ਼ਾਈਲ ਮਿਟਾਓ, ਫ਼ਾਈਲ ਮਿਟਾਓ, ਮਿਟਾ ਦਿਓ, ਹਟਾਓ, rm |
-| 6 | mkdir | ਫੋਲਡਰ ਬਣਾਓ, mkdir |
-| 7 | help | ਮਦਦ, help |
+| 6 | mkdir | ਫੋਲਡਰ ਬਣਾਓ, ਫੋਲਡਰ ਬਣਾ ਦਿਓ, mkdir |
+| 7 | help | ਮਦਦ, ਮਦਦ ਕਰੋ, ਸਹਾਇਤਾ, help |
 | 8 | exit | ਬੰਦ ਕਰੋ, ਬਾਹਰ, ਬੰਦ ਕਰ ਦਿਓ, exit |
-| 9 | info | ਸਿਸਟਮ ਦੀ ਜਾਣਕਾਰੀ ਵਿਖਾਓ, ਜਾਣਕਾਰੀ, info |
+| 9 | info | ਸਿਸਟਮ ਦੀ ਜਾਣਕਾਰੀ ਵਿਖਾਓ, ਜਾਣਕਾਰੀ, ਜਾਣਕਾਰੀ ਵਿਖਾਓ, ਜਾਣਕਾਰੀ ਦਿਓ, info |
 | A | rename/move | ਨਾਂ ਬਦਲੋ, ਨਾਮ ਬਦਲੋ, ਲਿਜਾਓ, ਹਿਲਾਓ, mv, rename |
 | B | copy | ਕਾਪੀ ਕਰੋ, ਨਕਲ ਕਰੋ, ਕਾਪੀ ਕਰ ਦਿਓ, cp |
 
@@ -28,7 +28,7 @@ forms (ਦਿਖਾ ਦਿਓ, ਬਣਾ ਦਿਓ, ਲਿਖ ਦਿਓ, ਖੋ�
 ਕਾਪੀ ਕਰ ਦਿਓ, ਬੰਦ ਕਰ ਦਿਓ), short forms (ਵਖਾਓ, ਹਟਾਓ, ਬਾਹਰ),
 synonyms (ਨਾਂ/ਨਾਮ, ਨਕਲ/ਕਾਪੀ, ਲਿਜਾਓ/ਹਿਲਾਓ).
 
-## Safety rules already enforced (shell test, 164 commands)
+## Safety rules already enforced (shell test, 171 commands)
 
 - Unknown spelling → clarification, executes nothing. Never guesses.
 - Negation (ਨਾ / ਨਹੀਂ / ਮਤ) anywhere in command words → asks,
@@ -40,8 +40,7 @@ synonyms (ਨਾਂ/ਨਾਮ, ਨਕਲ/ਕਾਪੀ, ਲਿਜਾਓ/ਹਿਲ
 
 ## Gaps, honestly
 
-- mkdir/help/info have only 2–3 forms; dialect variants for these
-  are the thinnest coverage.
+- run (3 forms) is now the thinnest coverage.
 - No per-boli verification yet (Majhi, Malwai, Doabi, Puadhi,
   Pothohari, Saraiki-adjacent forms must be checked by native
   speakers before being added; invented forms are not added).
