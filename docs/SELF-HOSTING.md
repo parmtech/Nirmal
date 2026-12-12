@@ -74,3 +74,4 @@ har stage proof naal; complete da daava sirf bootstrap proof te.
   byte-identical barkarar (sha256 8b22ba26, 323,514 B IR).
   Literal magnitude i32-bounded hale gap hai.
 - Float parity E47: ਦਸ਼ਮਲਵ੩੨/੬੪ emitter vich, bootstrap byte-identical sha256 19fdf796.
+- Struct parity E48: ਬਣਤਰ emitter vich, bootstrap byte-identical sha256 13cb1775.

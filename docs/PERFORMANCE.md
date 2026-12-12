@@ -1310,3 +1310,13 @@ Bootstrap barkarar byte-identical sha256
 348,140 B IR, source 86,135 B. Self-emit 9 runs min/med
 stage1 0.3098/0.3236s, stage2 0.3002/0.3108s.
 Agla target: struct/enum/match parity.
+
+### E48. Selfhost struct parity (2026-12-12, N1)
+Emitter ਬਣਤਰ/ਢਾਂਚਾ declaration, construction (field order
+kise vi, exactly once), field access/assign, pass/return by
+value emit karda hai. Struct fixture stage1 exit 42, stage0
+vi 42 (native test); missing/duplicate field exit 1.
+Bootstrap barkarar byte-identical sha256
+13cb177541699f51c03ed1b786ea43c6c1542fedab2d3268164345057348f5e4,
+393,570 B IR, source 97,513 B, stage1 64,952 B stage2 73,136 B.
+Agla target: enum/match parity.
