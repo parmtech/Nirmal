@@ -1518,3 +1518,17 @@ agla independent gap min/max leya.
 Bootstrap byte-identical sha256
 4bd422e73d86121d51af81f1907a816497d097a707d460ba3d81fe3efd051f6f,
 820,277 B IR, source 168,390 B, stage2 98,648 B.
+
+### E67. Selfhost FMA parity (2026-12-12, C06)
+Emitter vich explicit ਫਮਾ (aliases ਗੁਣਾਜੋੜ/ਗੁਣਾਜੋੜੋ):
+stage0 signature f64 x3 -> f64, llvm.fma.f64, rounding
+ik vaari, chup-chaap contraction nahi, user-declared
+function jeetda hai. Fixture emitter IR clang exit 42,
+stage0 vi 42, 3 fma call; galat arity / non-f64
+argument 4 case exit 1.
+Bootstrap byte-identical sha256
+f7a9cdd397f7e5b9593baf3cdf7f77c2de8050822fb8112e0037f0a4f136ab88,
+854,016 B IR, source 177,277 B, stage2 99,264 B.
+Note: float exponent literal emitter vich hale nahi
+(E64 unmerged), native float fixture main te vi fail
+hai — C06 ton bahar, pehlan da.

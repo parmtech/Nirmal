@@ -1363,6 +1363,45 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "minmax reject: {bad}");
         }
+        // FMA parity E67 (C06): explicit llvm.fma.f64, aliases
+        // ਗੁਣਾਜੋੜ/ਗੁਣਾਜੋੜੋ, user-declared function wins; exit 42,
+        // wrong arity / non-f64 argument rejected (exit 1).
+        fs::write(
+            &input,
+            "ਕੰਮ ਗੁਣਾਜੋੜੋ(a: ਦਸ਼ਮਲਵ੬੪, b: ਦਸ਼ਮਲਵ੬੪, c: ਦਸ਼ਮਲਵ੬੪) -> ਦਸ਼ਮਲਵ੬੪ { ਵਾਪਸ a + b + c; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਫਮਾ(2.0, 3.0, 36.0) != 42.0 { ਵਾਪਸ 1; } \
+             ਜੇ ਗੁਣਾਜੋੜ(1.5, 2.0, 39.0) != 42.0 { ਵਾਪਸ 2; } \
+             ਜੇ ਗੁਣਾਜੋੜੋ(20.0, 20.0, 2.0) != 42.0 { ਵਾਪਸ 3; } \
+             ਬਦਲ ਫ: ਦਸ਼ਮਲਵ੬੪ = 0.5; ਜੇ ਫਮਾ(ਫ, 4.0, 40.0) != 42.0 { ਵਾਪਸ 4; } \
+             ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "fma emit");
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert_eq!(ir.matches("call double @llvm.fma.f64").count(), 3, "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "fma run");
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਦਸ਼ਮਲਵ੬੪ = ਫਮਾ(1.0, 2.0); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਦਸ਼ਮਲਵ੬੪ = ਫਮਾ(1.0, 2.0, 3.0, 4.0); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਬ: ਪੂਰਨ੩੨ = 3; ਬਦਲ x: ਦਸ਼ਮਲਵ੬੪ = ਫਮਾ(ਬ, 2.0, 3.0); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਫ: ਦਸ਼ਮਲਵ੩੨ = 1.5; ਬਦਲ x: ਦਸ਼ਮਲਵ੬੪ = ਫਮਾ(ਫ, 2.0, 3.0); ਵਾਪਸ 42; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "fma reject: {bad}");
+        }
         // Bootstrap proof E45: stage1 emitter (built by stage0
         // Rust compiler) compiles its own source; clang+host_io
         // builds stage2; stage2 emits byte-identical IR for the

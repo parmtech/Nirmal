@@ -1326,6 +1326,39 @@
         ਆਖਰੀਕਿਸਮ[0] = 100 + bidx2;
         ਵਾਪਸ ਵਰਤਮਾਨਮੁੱਲ;
     }
+    // Explicit FMA parity (C06): ਫਮਾ canonical, ਗੁਣਾਜੋੜ/ਗੁਣਾਜੋੜੋ
+    // dialect aliases, user-declared function jeetda hai. Stage0
+    // signature f64 x3 -> f64, llvm.fma.f64, rounding ik vaari,
+    // chup-chaap contraction nahi.
+    ਜੇ (ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਫਮਾ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਗੁਣਾਜੋੜ")
+        || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਗੁਣਾਜੋੜੋ"))
+        && ਕੰਮਲੱਭੋ(s, ਸ਼ੁਰੂ, ਲੰਬ) < 0 && ਝਾਕੋ(s) == 40 {
+        ਜੇ ਉਮੀਦ(s, 40) == ਝੂਠ { ਵਾਪਸ -1; }
+        ਉਮੀਦਕਿਸਮ[0] = 12;
+        ਬਦਲ ਫਪਹਿਲਾ = ਜੋੜ(s);
+        ਜੇ ਫਪਹਿਲਾ < 0 || ਆਖਰੀਕਿਸਮ[0] != 12 { ਵਾਪਸ -1; }
+        ਜੇ ਉਮੀਦ(s, 44) == ਝੂਠ { ਵਾਪਸ -1; }
+        ਉਮੀਦਕਿਸਮ[0] = 12;
+        ਬਦਲ ਫਦੂਜਾ = ਜੋੜ(s);
+        ਜੇ ਫਦੂਜਾ < 0 || ਆਖਰੀਕਿਸਮ[0] != 12 { ਵਾਪਸ -1; }
+        ਜੇ ਉਮੀਦ(s, 44) == ਝੂਠ { ਵਾਪਸ -1; }
+        ਉਮੀਦਕਿਸਮ[0] = 12;
+        ਬਦਲ ਫਤੀਜਾ = ਜੋੜ(s);
+        ਜੇ ਫਤੀਜਾ < 0 || ਆਖਰੀਕਿਸਮ[0] != 12 { ਵਾਪਸ -1; }
+        ਜੇ ਉਮੀਦ(s, 41) == ਝੂਠ { ਵਾਪਸ -1; }
+        ਬਦਲ ਫਟ = ਨਵਾਂਅਸਥਾਈ();
+        ਲਿਖੋ("  ");
+        ਅਸਥਾਈਛਾਪੋ(ਫਟ);
+        ਲਿਖੋ(" = call double @llvm.fma.f64(double ");
+        ਅਸਥਾਈਛਾਪੋ(ਫਪਹਿਲਾ);
+        ਲਿਖੋ(", double ");
+        ਅਸਥਾਈਛਾਪੋ(ਫਦੂਜਾ);
+        ਲਿਖੋ(", double ");
+        ਅਸਥਾਈਛਾਪੋ(ਫਤੀਜਾ);
+        ਲਿਖੋ(")\n");
+        ਆਖਰੀਕਿਸਮ[0] = 12;
+        ਵਾਪਸ ਫਟ;
+    }
     // Branchless min/max parity (C06): ghhatto-ghhatt/vaddho-vaddh
     // (aliases chhota/vadda), user-declared function jeetda hai.
     // Type context ya pehle argument ton, dooja argument ohi type
