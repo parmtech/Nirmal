@@ -86,17 +86,18 @@ pub enum Expr {
     Char(char),
     Bool(bool),
     Text(String),
-    Name(String),
-    Index(String, Box<Expr>),
-    Call(String, Vec<Expr>),
+    /// Name/call/index carry the byte offset of the name (diagnostic span).
+    Name(String, usize),
+    Index(String, Box<Expr>, usize),
+    Call(String, Vec<Expr>, usize),
     Unary(String, Box<Expr>),
     Binary(String, Box<Expr>, Box<Expr>),
 }
 #[derive(Debug, PartialEq, Eq)]
 pub enum Stmt {
-    Bind(bool, String, Option<Ty>, Expr),
-    Assign(String, Expr),
-    Store(String, Expr, Expr),
+    Bind(bool, String, Option<Ty>, Expr, usize),
+    Assign(String, Expr, usize),
+    Store(String, Expr, Expr, usize),
     Return(Option<Expr>),
     If(Expr, Vec<Stmt>, Vec<Stmt>),
     While(Expr, Vec<Stmt>),
@@ -223,6 +224,10 @@ impl Parser {
             _ => Err(self.err("expected identifier")),
         }
     }
+    fn name_span(&mut self) -> Result<(String, usize), String> {
+        let start = self.t.get(self.pos).map_or(self.end, |t| t.start);
+        Ok((self.name()?, start))
+    }
     fn ty(&mut self) -> Result<Ty, String> {
         // Gurmukhi and ASCII width spellings resolve to the same primitive.
         let int_ty = [
@@ -322,7 +327,7 @@ impl Parser {
     fn stmt(&mut self, d: usize) -> Result<Stmt, String> {
         let mutable = self.eat("ਬਦਲ");
         if mutable || self.eat("ਰੱਖ") {
-            let n = self.name()?;
+            let (n, span) = self.name_span()?;
             let ty = if self.eat(":") {
                 Some(self.ty()?)
             } else {
@@ -331,7 +336,7 @@ impl Parser {
             self.need("=")?;
             let e = self.expr(0, 0)?;
             self.need(";")?;
-            return Ok(Stmt::Bind(mutable, n, ty, e));
+            return Ok(Stmt::Bind(mutable, n, ty, e, span));
         }
         if self.eat("ਵਾਪਸ") {
             let e = if self.at(";") {
@@ -369,8 +374,8 @@ impl Parser {
         let e = self.expr(0, 0)?;
         let stmt = if bare && self.eat("=") {
             match e {
-                Expr::Name(name) => Stmt::Assign(name, self.expr(0, 0)?),
-                Expr::Index(name, index) => Stmt::Store(name, *index, self.expr(0, 0)?),
+                Expr::Name(name, span) => Stmt::Assign(name, self.expr(0, 0)?, span),
+                Expr::Index(name, index, span) => Stmt::Store(name, *index, self.expr(0, 0)?, span),
                 _ => return Err(self.err("invalid assignment target")),
             }
         } else {
@@ -425,6 +430,7 @@ impl Parser {
         } else {
             // ਜਾਂਚਬਦਲੀ/ਪਰਖਬਦਲੀ are reserved so users cannot declare them,
             // but they are callable as the checked-conversion intrinsic.
+            let span = self.t.get(self.pos).map_or(self.end, |t| t.start);
             let n = if self.at("ਜਾਂਚਬਦਲੀ") || self.at("ਪਰਖਬਦਲੀ") {
                 let n = match self.peek() {
                     Some(Kind::Word(w)) => w.clone(),
@@ -448,14 +454,14 @@ impl Parser {
                     }
                 }
                 self.need(")")?;
-                Expr::Call(n, a)
+                Expr::Call(n, a, span)
             } else if self.eat("[") {
                 let (index, h) = self.expression(0, d + 1)?;
                 height = h + 1;
                 self.need("]")?;
-                Expr::Index(n, Box::new(index))
+                Expr::Index(n, Box::new(index), span)
             } else {
-                Expr::Name(n)
+                Expr::Name(n, span)
             }
         };
         let mut compared = false;
@@ -537,10 +543,12 @@ mod tests {
                 Stmt::Eval(Expr::Call(
                     "ਬਾਈਟ".into(),
                     vec![Expr::Text("ਖ਼\n".into()), Expr::Int(0)],
+                    63,
                 )),
                 Stmt::Return(Some(Expr::Call(
                     "g".into(),
-                    vec![Expr::Text("ਖ਼".into()), Expr::Name("x".into())],
+                    vec![Expr::Text("ਖ਼".into()), Expr::Name("x".into(), 134)],
+                    122,
                 ))),
             ],
         );
@@ -580,7 +588,8 @@ mod tests {
             Stmt::Store(
                 "ਹਾਲਤ".into(),
                 Expr::Int(1),
-                Expr::Index("ਹਾਲਤ".into(), Box::new(Expr::Int(0)))
+                Expr::Index("ਹਾਲਤ".into(), Box::new(Expr::Int(0)), 137),
+                119,
             )
         );
         assert!(matches!(
