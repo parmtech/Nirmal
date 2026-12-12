@@ -16,6 +16,7 @@ SECTIONS {
     } :code
     .rodata : { *(.rodata .rodata.*) } :code
     . = ALIGN(4096);
+    wx_data_start = .;
     .data : { BYTE(0) *(.data .data.*) } :data
     .bss (NOLOAD) : ALIGN(4096) {
         bss_start = .;
