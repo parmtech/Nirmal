@@ -560,3 +560,24 @@ hisaab + annealing offline khoj. Gap hale hai: branch workload C to
 pichhe, fence loop collapse nahi hunda. Agle jod: range-proof +
 fence rakho, PGO/BOLT toolchain theek karke, SoA + SIMD sabit karke.
 Har jod da result ithe number naal aavega; bina number de "best" nahi.
+
+### E16. Inspiration: alchemy / photon / mind (2026-12-12, N2)
+Sach pehla: eh inspiration hai, physics da dawa nahi. Compiler vich
+jo asal kam karda hai oh hai representation, bandwidth, locality.
+- **Alchemy = roop badalna (transmutation):** data da roop badlo,
+  matlab ohi. AoS (struct vich 4 field) vs SoA (har field alag
+  array), ik field da sum, 65536x1600, median 9, jawab 213 dono:
+  AoS **0.0588s**, SoA **0.0422s** — 1.4x tez, kyunki cache line
+  vich sirf lod wala data aanda hai. Faisla: storage/layout vich
+  SoA option rakho, khaas karke kernel tables layi.
+- **Photon/light = hadd (ceiling):** roshani to tez kuch nahi,
+  compiler vich memory bandwidth to tez kuch nahi. SoA run:
+  419 MB data / 0.0422s = **~9.9 GB/s** cache bandwidth — eh
+  is machine di asal hadd hai; is to upar da dawa jhooth hovega.
+  Prefetch/parallelism is hadd de andar hi kam karde ne.
+- **Mind = dhyaan/locality:** dimaag ik vaari thoda hi dhyaan
+  rakhda hai, cache vi. Working set chhota rakho, garam data
+  kol rakho — SoA number isse da saboot hai. Cache-blocking
+  experiment is vaari galat nikleya (jawab block size naal badal
+  gaya), taan number **radd** kita, sahi design naal dubara
+  parkhange. Galat number document nahi karange.
