@@ -3570,3 +3570,12 @@ acquire fence, relaxed flag/data) O0/O2/O3 x5 exit 42
 dono stage. Real device MMIO hale pending, conformance
 partial 127/8/0 of 135 barkarar, covered daava nahi.
 Release publish nahi.
+
+### E134. Negation varjia/pabandi corpus 90 -> 102 (2026-12-13, N1)
+
+v0.10-07 partial agge: varjia/pabandi prohibition forms
+(PROPOSED) har script (Gurmukhi/Roman/Shahmukhi/
+Devanagari) stage0 + selfhost intent parity, sahi
+intent Blocked, act kadey nahi. Native corpus hale
+pending, conformance partial 127/8/0 of 135 barkarar,
+covered daava nahi. Release publish nahi.
