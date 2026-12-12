@@ -643,6 +643,28 @@ mod linux {
         fs::write(&ll, &ir).unwrap();
         success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
         assert_eq!(run(&built).code(), Some(42));
+        // E85 digit-table number printing: decimal table
+        // slice (1-2 call/number, pehlan har digit ik
+        // call), base36 pair table. Waddi constants saare
+        // raah: 5-digit recursion, 4/3/2-digit table,
+        // negative. IR byte-barabar purane emitter naal
+        // verify kita si (self-source input).
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ a = 12345; ਬਦਲ b = 6789; \
+             ਬਦਲ c = 345; ਬਦਲ d = 67; ਬਦਲ e = 0 - 890; \
+             ਜੇ a + b + c + d + e == 18656 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        for n in ["12345", "6789", "345", "67", "-890"] {
+            assert!(ir.contains(n), "{n} {ir}");
+        }
+        fs::write(&ll, &ir).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
         // Expression subset: (2 + 3) * 4 + 28 = 48, same
         // observable behavior as the stage0 build.
         fs::write(&input, "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ (੨ + 3) * 4 + 28; }\n").unwrap();

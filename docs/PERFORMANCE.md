@@ -2132,3 +2132,44 @@ Bootstrap byte-identical sha256
 697,946 B IR, source 244,330 B, stage2 122,048 B.
 Agla waste candidate: br/load/call line bache
 pattern, define/declare signature spelling.
+
+### E85. Selfhost digit-table number printing (2026-12-12, C06)
+Compile-time scaling profile pehlan: synthetic
+duplicate-function source N=100/200/400/800
+(src 54,353/108,864/217,885/435,938 B, IR
+398,081/803,198/1,613,597/3,327,843 B), 30-run
+min 5.95/11.64/22.77/50.12 ms — ratio 1.96/1.96/
+2.20, lagbhag linear, 800 te halka superlinear
+(function table/bucket cap 1024 nede). Quadratic
+string-jod hai hi nahi: output pehlan hi host
+64 KiB buffer vich janda hai (E68).
+Hotspot gprof naal labhya: nirmal_write 375,943
+call ik self-emit vich, avg 2.2 B/call — har
+digit ik ਲਿਖੋ call si (ਅੰਕਛਾਪੋ branch-chain),
+temp/constant number digit-by-digit chhapde san.
+E85: ਸੰਖਿਆਛਾਪੋ hun 2-digit decimal table slice
+naal 1-2 call/number (5-digit recursion + padded
+pair), ਨਾਮਸੰਖਿਆਛਾਪੋ 2-char base36 table slice
+naal (1296 ton upar recursion + pair), ਅੰਕਛਾਪੋ/
+ਨਾਮਅੰਕਛਾਪੋ ik slice call. Table literal dedup
+(E76) karke ikko global bandi hai. Cost sach:
+source 275,992 -> 282,022 B (+6,030 table),
+self-emit IR 812,738 -> 814,402 B (+0.20%).
+Behavior proof exact: ikko input (purana emitter
+source) te nava IR purane IR naal byte-identical,
+812,738 B dono. Fixture waddi constants
+12345/6789/345/67/-890 saare IR vich, clang -O2
+exit 42.
+Measured: nirmal_write call 375,943 -> 313,537
+(-16.6%). Self-emit ikko input 60-run interleaved
+median 27.58 -> 25.61 ms (-7.1%), p25 24.69 ->
+22.93 ms, min 23.97 -> 22.25 ms. Synthetic 800
+min 49.52 -> 44.96 ms (-9.2%), median noise
+wadda (dooje worker CPU), is ton wadda dawa nahi.
+Bootstrap byte-identical sha256
+0b9d357c309e1626437e2ea839d86e371bb787f16e9b45d7b0eb794f1aa28378,
+814,402 B IR, source 282,022 B, stage2 143,600 B.
+Agla candidate: bache 313k tiny ਲਿਖੋ call —
+piece-wise line emission; buffer flush layi
+ਲਿਖਤ construction hai hi nahi, oh language
+hissa hai, C06 nahi.
