@@ -3546,3 +3546,15 @@ selfhost intent parity, sahi intent Blocked, act kadey
 nahi. Native corpus hale pending, conformance partial
 127/8/0 of 135 barkarar, covered daava nahi. Release
 publish nahi.
+
+### E132. Spin hint ghumm-sanket (2026-12-13, N1)
+
+v0.6-20 partial agge: ghumm-sanket / ghummo-sanket
+(PROPOSED spellings) spin-loop hint stage0 + selfhost
+emitter parity, no args, no value, x86 PAUSE
+(llvm.x86.sse2.pause). Spinlock acquire spins with the
+hint, 2 thread x2000 counter exact 4000, fixture
+O0/O2/O3 x5 exit 42 dono stage; wrong arg count reject
+dono stage. Real device MMIO hale pending, conformance
+partial 127/8/0 of 135 barkarar, covered daava nahi.
+Release publish nahi.

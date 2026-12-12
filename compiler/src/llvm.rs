@@ -3,7 +3,7 @@
 //! from source order, so source identifiers never become LLVM syntax.
 use crate::check::{
     atomic_order, builtin, check_module, entry_index, hardware, is_alloc, is_checked_conversion,
-    is_dma_complete, is_dma_transfer, is_free, is_join, is_partition_spawn, is_prefetch, is_quota_alloc, is_spawn, partitioned_spawns,
+    is_dma_complete, is_dma_transfer, is_free, is_join, is_partition_spawn, is_prefetch, is_quota_alloc, is_spawn, is_spin_hint, partitioned_spawns,
     minmax, register_name, Builtin,
     Hardware,
 };
@@ -311,6 +311,7 @@ struct TextSupport<'a> {
     free: bool,
     thread: bool,
     prefetch: bool,
+    spin_hint: bool,
     fma: bool,
     minmax: BTreeSet<String>,
 }
@@ -644,6 +645,9 @@ pub fn emit_module(
     }
     if texts.prefetch {
         ir.push_str("declare void @llvm.prefetch(ptr, i32, i32, i32)\n");
+    }
+    if texts.spin_hint {
+        ir.push_str("declare void @llvm.x86.sse2.pause()\n");
     }
     if texts.compare {
         ir.push_str(TEXT_EQ);
@@ -2780,6 +2784,12 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         Ty::U64,
                         self.temp(format!("load i64, ptr %slot{slot}, align 8")),
                     );
+                }
+                if is_spin_hint(name) {
+                    // E132 spin hint: x86 PAUSE, no value/effect.
+                    self.texts.spin_hint = true;
+                    self.line("call void @llvm.x86.sse2.pause()".to_string());
+                    return Value(Ty::Unit, String::new());
                 }
                 if is_prefetch(name) {
                     // Predictive prefetch: llvm.prefetch read,

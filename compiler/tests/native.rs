@@ -3230,7 +3230,7 @@ mod linux {
         // KNOWN_GAPS in differential.py is now empty.
         for fixture in [
             "alloc", "quota", "partition", "hardware", "sync", "exchange", "atomic-rmw",
-            "atomic-cas", "atomic-minmax", "atomic-weak-cas", "atomic-nand",
+            "atomic-cas", "atomic-minmax", "atomic-weak-cas", "atomic-nand", "spin-hint",
             "register", "reborrow", "float",
         ] {
             let src = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -3254,6 +3254,7 @@ mod linux {
         }
         for bad in [
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 4੨; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਘੁੰਮਸੰਕੇਤ(1); ਵਾਪਸ 42; }\n",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਅੱਖਰ = '\\u{D800}'; ਵਾਪਸ 42; }\n",
             "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 4096];\nਕੰਮ ਭਰੋ(ਹਿੱਸਾ: ਪੂਰਨ੩੨) { ਟਾਇਲ[(ਹਿੱਸਾ << 10) + (0 & 1023)] = 1; }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਵੰਡਚਲਾਓ(ਭਰੋ, 1); ਰੱਖ b = ਵੰਡਚਲਾਓ(ਭਰੋ, 1); ਵਾਪਸ 42; }\n",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਰਜਿਸਟਰਪੜ੍ਹੋ(\"rsp\"); ਵਾਪਸ 42; }\n",
@@ -3308,7 +3309,7 @@ mod linux {
         // -O0/-O2/-O3, repeatedly (thread scheduling varies).
         // Real device MMIO is not claimed; conformance stays partial.
         for opt in ["-O0", "-O2", "-O3"] {
-            for fixture in ["sync.nirmal", "mmio-mock.nirmal", "sync-mp.nirmal", "exchange.nirmal", "atomic-rmw.nirmal", "atomic-cas.nirmal", "atomic-minmax.nirmal", "atomic-weak-cas.nirmal", "atomic-nand.nirmal"] {
+            for fixture in ["sync.nirmal", "mmio-mock.nirmal", "sync-mp.nirmal", "exchange.nirmal", "atomic-rmw.nirmal", "atomic-cas.nirmal", "atomic-minmax.nirmal", "atomic-weak-cas.nirmal", "atomic-nand.nirmal", "spin-hint.nirmal"] {
                 let dir = TempDir::new();
                 let program = dir.0.join("sync");
                 success(compiler("build", fixture).args([opt, "-o"]).arg(&program));
