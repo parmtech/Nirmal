@@ -48,4 +48,56 @@ static inline uintptr_t rsdp_scan(uintptr_t begin, uintptr_t end) {
     return 0;
 }
 
+
+// ACPI System Description Table header (RSDT/XSDT/MADT/...). Every
+// table the kernel follows from the RSDP must pass this first:
+// known signature, length covering the header and bounded, and the
+// whole table checksumming to zero. MADT entries are then walked
+// with explicit bounds so a corrupt length can never run away.
+struct sdt_header {
+    char signature[4];
+    uint32_t length;
+    uint8_t revision;
+    uint8_t checksum;
+    char oem[6];
+    char oem_table[8];
+    uint32_t oem_revision;
+    uint32_t creator;
+    uint32_t creator_revision;
+};
+static inline int sdt_valid(const struct sdt_header *t, const char *sig) {
+    if (!t || !sig) return 0;
+    for (int i = 0; i < 4; ++i)
+        if (t->signature[i] != sig[i]) return 0;
+    if (t->length < sizeof(struct sdt_header) || t->length > 0x100000)
+        return 0;
+    unsigned sum = 0;
+    const uint8_t *bytes = (const uint8_t *)t;
+    for (uint32_t i = 0; i < t->length; ++i) sum += bytes[i];
+    return (sum & 0xff) == 0;
+}
+// MADT: header + LAPIC address + flags, then variable entries
+// {type, length}. Count enabled local APIC entries (type 0, flag 1)
+// with every step bounds-checked; -1 on any malformed entry.
+static inline int madt_cpu_count(const struct sdt_header *t) {
+    if (!sdt_valid(t, "APIC") || t->length < 44) return -1;
+    const uint8_t *bytes = (const uint8_t *)t;
+    uint32_t at = 44;
+    int cpus = 0;
+    while (at + 2 <= t->length) {
+        uint8_t type = bytes[at], len = bytes[at + 1];
+        if (len < 2 || at + len > t->length) return -1;
+        if (type == 0) {
+            if (len < 8) return -1;
+            uint32_t flags = (uint32_t)bytes[at + 4] |
+                             ((uint32_t)bytes[at + 5] << 8) |
+                             ((uint32_t)bytes[at + 6] << 16) |
+                             ((uint32_t)bytes[at + 7] << 24);
+            if (flags & 1) ++cpus;
+        }
+        at += len;
+    }
+    return at == t->length ? cpus : -1;
+}
+
 #endif

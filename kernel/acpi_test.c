@@ -38,6 +38,29 @@ int main(void) {
     assert(!rsdp_valid(r));
     assert(!rsdp_valid(NULL));
     assert(rsdp_scan(0, 0x30000) == 0); // range too large: bounded
+    // MADT with two enabled CPUs and one disabled, plus corruption.
+    static uint8_t madt_area[256];
+    struct sdt_header *madt = (struct sdt_header *)madt_area;
+    memcpy(madt->signature, "APIC", 4);
+    madt->length = 44 + 8 * 3;
+    madt->revision = 1;
+    for (int i = 0; i < 3; ++i) {
+        uint8_t *e = madt_area + 44 + 8 * i;
+        e[0] = 0; e[1] = 8; e[2] = (uint8_t)i; e[3] = (uint8_t)i;
+        e[4] = i < 2 ? 1 : 0; // third CPU disabled
+    }
+    madt->checksum = 0;
+    unsigned sum = 0;
+    for (uint32_t i = 0; i < madt->length; ++i) sum += madt_area[i];
+    madt->checksum = (uint8_t)(0 - (sum & 0xff));
+    assert(sdt_valid(madt, "APIC") && !sdt_valid(madt, "RSDT"));
+    assert(madt_cpu_count(madt) == 2);
+    madt_area[44 + 1] = 0; // zero-length entry: malformed
+    madt->checksum = 0;
+    sum = 0;
+    for (uint32_t i = 0; i < madt->length; ++i) sum += madt_area[i];
+    madt->checksum = (uint8_t)(0 - (sum & 0xff));
+    assert(madt_cpu_count(madt) == -1);
     puts("acpi PASS (RSDP signature, checksum, bounded scan)");
     return 0;
 }
