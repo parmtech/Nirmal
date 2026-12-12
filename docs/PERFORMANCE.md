@@ -3791,4 +3791,54 @@ intent Blocked, act kadey nahi. Native corpus hale
 pending, conformance partial 127/8/0 of 135 barkarar,
 covered daava nahi. Release publish nahi.
 
+### E136. Storage/global linkage analysis (2026-12-13, C06)
+
+Private storage @gN pehlan hi internal global hai ate
+string @sN private unnamed_addr constant hai; public
+storage syntax stage0/emitter dono reject karde ne
+(E104), is layi external storage hai hi nahi.
+Internal storage ikko module andar thread/atomic
+access layi safe hai, linkage sirf bahar visibility
+rokda hai. Differential linkage section representative
+17 + self-emit te verify karda hai ke koi @gN/@sN
+external nahi (linkage_cases=18, external_gs=0).
+Emitter badlya nahi. Differential cases 762, match 554,
+both-reject 208, known-gap 0, mismatch 0, elapsed
+193.2 s. Bootstrap byte-identical sha256 ef690d64,
+IR 1,191,306 B, source 542,922 B, stage2 228,888 B.
+Cargo lib 110 + bin 11 + conformance 4 + dialect 6 +
+native 22/22 + text 4 pass.
+
+### E137. Function attributes stage0 parity (2026-12-13, C06)
+
+Stage0 har define ate extern declare te noredzone
+nounwind paunda hai (main nounwind), emitter sirf
+helpers h0-h5 te paunda si: self-emit 172 define
+vicho sirf 7 te nounwind si. Hun har define
+noredzone nounwind, extern declare noredzone
+nounwind, main nounwind hai. Nirmal vich exception/
+unwind hai hi nahi; noredzone kernel/interrupt
+context layi safe hai. Builtin declare
+(nirmal_write/pthread/malloc/free) stage0 barabar
+plain barkarar; readnone/readonly andaze naal nahi
+paya (helpers memory read karde ne, user function
+da effect prove nahi). Trap alag function nahi,
+inline llvm.trap + unreachable hai, noreturn di
+lod nahi. Fixture private/public/extern/entry/main
+saare attribute form, clang -O0/-O2 exit 42,
+stage0 vi 42. Ikko-input self-emit IR
+1,191,410 -> 1,194,649 B (+3,239, +0.272%),
+binary 228,888 -> 228,880 B (-8). Runtime 30-run
+interleaved median 95.16 -> 95.45 ms, p25
+93.04 -> 91.91, min 68.81 -> 67.20, load vich
+noise barabar, speed dawa nahi. Differential attr
+section representative 17 + self-emit har define
+nounwind verify karda hai; cases 780, match 572,
+both-reject 208, known-gap 0, mismatch 0, elapsed
+268.7 s. Bootstrap byte-identical sha256 e081bc3d,
+IR 1,194,649 B, source 543,266 B, stage2
+228,888 B. Cargo lib 110 + bin 11 + conformance 4
++ dialect 6 + native 22/22 + text 4 pass (do test
+load vich flaky fail hoye, dobara pass).
+
 - E136 negation inkaar/asvikaar refusal har script stage0+selfhost, corpus 114 -> 126, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.

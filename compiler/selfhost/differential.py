@@ -2842,6 +2842,88 @@ def main():
               f"call_total={sum(call_counts)} "
               f"external_fN=0")
 
+    # E136 storage/global linkage analysis: private
+    # storage @gN pehlan hi internal global hai ate
+    # string @sN private unnamed_addr constant hai;
+    # public storage syntax stage0/emitter dono reject
+    # karde ne (E104), is layi koi external storage
+    # hai hi nahi. Internal storage ikko module
+    # andar thread/atomic access layi safe hai
+    # (linkage sirf bahar visibility rokda hai).
+    # Eh section representative 17 + self-emit te
+    # verify karda hai ke koi @gN/@sN external nahi.
+    linkage_counts = []
+    def _synth_linkage_cases(item):
+        nonlocal match, stage0_only
+        name, src = item
+        e_rc, ir = run([str(emitter), str(src)])
+        cases.append((f"linkage/{name}", src, False, None))
+        g_total = len(re.findall(rb"(?m)^@g\d+=", ir))
+        g_internal = len(re.findall(
+            rb"(?m)^@g\d+=internal global ", ir))
+        s_total = len(re.findall(rb"(?m)^@s\d+=", ir))
+        s_private = len(re.findall(
+            rb"(?m)^@s\d+=private unnamed_addr constant ",
+            ir))
+        bad = (g_total - g_internal) + (s_total - s_private)
+        if e_rc == 42 and ir and bad == 0:
+            with tally_lock:
+                match += 1
+                linkage_counts.append((g_total, s_total))
+        else:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"linkage/{name}: rc={e_rc} "
+                f"external-g={g_total - g_internal} "
+                f"external-s={s_total - s_private}")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_linkage_cases, verify_items))
+    if linkage_counts:
+        print(f"linkage_cases={len(linkage_counts)} "
+              f"g_internal={sum(a for a, _ in linkage_counts)} "
+              f"s_private={sum(b for _, b in linkage_counts)} "
+              f"external_gs=0")
+
+    # E137 function attributes: stage0 har define ate
+    # extern declare te noredzone nounwind paunda hai
+    # (main nounwind), emitter sirf helpers te paunda
+    # si (172 define vicho 7). Nirmal vich exception/
+    # unwind hai hi nahi; noredzone kernel/interrupt
+    # context layi safe hai. Builtin declare
+    # (nirmal_write/pthread/malloc) stage0 barabar
+    # plain barkarar; readnone/readonly andaze naal
+    # nahi paya. Eh section representative 17 +
+    # self-emit te verify karda hai ke har define te
+    # nounwind hai.
+    attr_counts = []
+    def _synth_attr_cases(item):
+        nonlocal match, stage0_only
+        name, src = item
+        e_rc, ir = run([str(emitter), str(src)])
+        cases.append((f"attr/{name}", src, False, None))
+        defines = re.findall(rb"(?m)^define .*$", ir)
+        bad = sum(1 for d in defines
+                  if b"nounwind" not in d)
+        if e_rc == 42 and ir and defines and bad == 0:
+            with tally_lock:
+                match += 1
+                attr_counts.append(len(defines))
+        else:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"attr/{name}: rc={e_rc} "
+                f"define-bina-nounwind={bad}")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_attr_cases, verify_items))
+    if attr_counts:
+        print(f"attr_cases={len(attr_counts)} "
+              f"define_total={sum(attr_counts)} "
+              f"define_bina_nounwind=0")
+
     # E118 compile-time benchmark: representative 17
     # program + self-source, stage0 emit-ir vs emitter,
     # 30-run interleaved (ik stage0, ik emitter, vaari
