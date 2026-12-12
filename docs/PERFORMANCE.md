@@ -764,3 +764,14 @@ nahi. Implement agla kadam hai; number aaye bina dawa nahi.
 - E18 workloads: scheduler bitmap 0.0015 vs heap 0.0202 (13x),
   Collatz memo 0.0101 vs plain 0.1092 (10.8x), branchless
   Collatz holi 0.1858 vs 0.1081.
+
+### E24. Dialect resolver per-part (2026-12-12, N1)
+200k resolve (6 variant mix, 2 referent), rustc -O, 5 trial,
+shared VM noisy: pehla Vec-intent/explicit + eager question
+**0.1489s min** -> bitmask intent + allocation-free explicit +
+lazy question **0.1297s min** (~13% tez, ~650ns/resolve).
+Lookup-only compare (1.2M): Rust HashMap 0.0252s, C linear
+strcmp table (clang -O2) 0.0466s — eh sirf alias lookup hai,
+poora resolver nahi, barabari da dawa nahi. Faisla: chhoti
+static table + bitmask best hai is size te; hashmap di lod nahi,
+koi runtime guess nahi. Zig not measured (toolchain nahi).
