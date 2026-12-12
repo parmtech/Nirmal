@@ -410,3 +410,19 @@ fn a_sense_answer_cannot_restore_edit_approval_and_edits_expire_the_question() {
     assert_eq!(s.turn("ਹਾਂ"), Read(ReadReply::Unsupported));
     assert!(s.1.calls.is_empty());
 }
+
+
+#[test]
+fn edit_proposal_and_invalid_input_expire_completed_search_context() {
+    let mut s=Test::new();
+    assert!(matches!(s.turn(r#"find related "data" in files"#),Read(ReadReply::RelatedResults(_))));
+    assert!(matches!(s.turn("repeat search"),Read(ReadReply::RelatedResults(_))));
+    s.preview(r#"ਲਿਖੋ "B" "new""#,write("B","new"));
+    assert_eq!(s.turn("repeat search"),Read(ReadReply::Unsupported));
+    assert_eq!(s.turn("ਹਾਂ"),Read(ReadReply::Unsupported));
+    assert!(s.1.calls.is_empty());
+    assert!(matches!(s.turn(r#"find related "data" in files"#),Read(ReadReply::RelatedResults(_))));
+    assert_eq!(s.turn("bad\0"),Read(ReadReply::Unsupported));
+    assert_eq!(s.turn("repeat search"),Read(ReadReply::Unsupported));
+    assert!(s.1.calls.is_empty() && s.1.reads.is_empty());
+}

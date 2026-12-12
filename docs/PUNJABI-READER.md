@@ -102,6 +102,16 @@ Known ambiguous terms require clarification before any file scan. The first boun
 
 A clarification clears any pending read or edit and edit focus without changing the visit history; a bare “ਹਾਂ” or ordinal cannot complete it. Only the next complete answer may resolve the current sense. An invalid, unrelated, reset or editing turn expires the pending search. Answer-only cues such as `ਪੈਸਿਆਂ ਵਾਲਾ`, `ਦਰਿਆ ਵਾਲਾ`, `ਲੰਘਿਆ ਹੋਇਆ`, and `ਆਉਣ ਵਾਲਾ` are not document search aliases. This is a bounded dialogue mechanism, not unrestricted contextual understanding. Both modes use the existing private guest and bounded read-only scan. No native protocol or storage format changes were needed.
 
+## ਪਿਛਲੀ ਖੋਜ ਨੂੰ ਦੁਹਰਾਓ ਜਾਂ ਸੋਧੋ
+
+~~~text
+ਅਰਥ ਤੋਂ "ਚਾਹ" ਤੇ "ਕੱਪ" ਲੱਭੋ
+ਹੁਣ ਚਾਹ ਦੀ ਥਾਂ ਪਾਣੀ
+ਉਹੀ ਫੇਰ ਲੱਭੋ
+~~~
+
+Repeat re-scans the current visible catalogue, not a cached result list. A search recipe stores at most two bounded terms and their mode/operator. It survives ordinary reader turns including choosing and reading a result, but never survives a reset, an edit proposal, an attempted replacement of a nonunique term, a failed scan or a superseding search. The shorthand `ਹੁਣ ਚਾਹ ਦੀ ਥਾਂ ਪਾਣੀ` accepts one unquoted token per term only for related searches. Use `replace search "old term" with "new term"` or `ਹੁਣ "ਪੁਰਾਣਾ" ਦੀ ਥਾਂ "ਨਵਾਂ"` for quoted terms and exact search. Exact search identifies the old term byte-for-byte. Related search may recognize a known synonym, provided exactly one of the original terms matches that lexical concept; the operator and other term are preserved. A replacement introducing a known ambiguity triggers the existing sense question before scanning. Repeat and replacement clear pending reads and never grant write authorization. They do not change the visit history, store file content or introduce native protocol operations.
+
 ## Build and replay
 
 Use the Linux x86-64 toolchain in [the kernel guide](../kernel/README.md#run-the-probes). From the repository root run the full suite to create the demo volume with the existing K5.1 shell.
@@ -135,4 +145,4 @@ This is a typed, rule-based research interface. It has no microphone input, gene
 
 K5.1 permits 16 entries including directories, 64-byte relative paths and 128-byte single-line text. The host caps one input line at 4,096 bytes and drains longer lines. The command parser never passes a user path to the host filesystem. Use trusted local builds and test volumes.
 
-The native history model and Rust session each have a 4,096-step comparison test. The emulator suite runs four reader-related boots per optimization level. It seeds the sample, probes malformed commands and directory reads, checks the 132-turn dialogue, then tries an unmarked volume. Compare `kernel/build/dialogue-O2.txt` and `dialogue-O2.expected`. The raw protocol checks rejection, rollover and reset. Its transcript is `kernel/build/shell-reader-wire-O2.serial`. The suite compares both optimization levels and checks that the input volumes are byte-identical after each reader test.
+The native history model and Rust session each have a 4,096-step comparison test. The emulator suite runs four reader-related boots per optimization level. It seeds the sample, probes malformed commands and directory reads, checks the 146-turn dialogue, then tries an unmarked volume. Compare `kernel/build/dialogue-O2.txt` and `dialogue-O2.expected`. The raw protocol checks rejection, rollover and reset. Its transcript is `kernel/build/shell-reader-wire-O2.serial`. The suite compares both optimization levels and checks that the input volumes are byte-identical after each reader test.

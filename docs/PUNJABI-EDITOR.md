@@ -109,3 +109,5 @@ At each of O0 and O2, [the integration test](../kernel/editor_test.py) boots fou
 `ਅਰਥ ਤੋਂ "hello" ਲੱਭੋ` and `find related "hello" in files` use the same bounded dictionary search as the reader. An intervening related search cancels pending edit approval and clears edit focus; no mutation is authorized by search results. Confirm a new edit separately. The independent exported-volume test also checks related search after reopening. See [reader guide](PUNJABI-READER.md).
 
 Compound dictionary searches use the same two-term AND/OR grammar as the reader. A known ambiguous term produces a clarification before scanning and invalidates any pending edit approval. The immediate next reply may choose an explicit sense or a reviewed short cue. Any intervening edit or unrelated turn expires the question. Neither an ordinal nor a bare yes authorizes an action.
+
+Completed searches can be repeated or have a unique term replaced, as in the reader. An edit proposal clears the saved search recipe, including when the edit is rejected. Repeating a search never approves an edit or writes data.

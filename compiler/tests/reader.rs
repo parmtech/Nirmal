@@ -759,3 +759,65 @@ fn failed_scan_after_sense_resolution_does_not_resume_on_a_second_answer() {
     assert_eq!(s.search("ਪੈਸੇ ਵਾਲਾ", |_| panic!()).unwrap(), None);
     assert_eq!(no_read(&mut s,"ਹਾਂ"), Unsupported);
 }
+
+
+#[test]
+fn repeat_rescans_and_replacement_keeps_other_term_and_mode() {
+    let mut s = visited(&["ਨੋਟ"]);
+    let scan = |i| Ok(match i {
+        0 => "ਚਾਹ ਦਾ ਕੱਪ",
+        2 => "ਪਾਣੀ ਦਾ ਕੱਪ",
+        3 => "ਚਾਹ ਪਾਣੀ",
+        _ => panic!("folder scan"),
+    }.into());
+    assert_eq!(s.search(r#"ਅਰਥ ਤੋਂ "tea" ਤੇ "cup" ਲੱਭੋ"#, scan).unwrap(),
+        Some(RelatedResults(vec!["A  B".into()])));
+    assert_eq!(s.search("ਹੁਣ ਚਾਹ ਦੀ ਥਾਂ ਪਾਣੀ", scan).unwrap(),
+        Some(RelatedResults(vec!["ਕੰਮ/ਚਿੱਠੀ".into()])));
+    assert_eq!(no_read(&mut s,"ਪਹਿਲੀ ਵਾਲੀ"), Confirm("ਕੰਮ/ਚਿੱਠੀ".into()));
+    expect(&mut s,"ਹਾਂ",2,"ਕੰਮ/ਚਿੱਠੀ","ਪਾਣੀ ਦਾ ਕੱਪ");
+    let mut calls = Vec::new();
+    assert_eq!(s.search("ਉਹੀ ਫੇਰ ਲੱਭੋ", |i| {
+        calls.push(i);
+        Ok(if i==3 {"water cup"} else {"water"}.into())
+    }).unwrap(),Some(RelatedResults(vec!["ਨੋਟ".into()])));
+    assert_eq!(calls,[0,2,3]);
+    assert_eq!(s.history(),[2,3]);
+    assert_eq!(s.search(r#"find related "tea" or "cup" in files"#,scan).unwrap(),
+        Some(RelatedResults(vec!["A  B".into(),"ਕੰਮ/ਚਿੱਠੀ".into(),"ਨੋਟ".into()])));
+    assert_eq!(s.search(r#"replace search "cup" with "water""#,scan).unwrap(),
+        Some(RelatedResults(vec!["A  B".into(),"ਕੰਮ/ਚਿੱਠੀ".into(),"ਨੋਟ".into()])));
+    assert_eq!(s.search(r#"replace search "water" with "book""#,scan).unwrap(),
+        Some(RelatedResults(vec!["A  B".into(),"ਨੋਟ".into()])));
+}
+
+#[test]
+fn replacement_preserves_exact_bytes_and_refuses_nonunique_terms() {
+    let mut s = reader();
+    let scan = |i| Ok(match i {0=>"A  B",2=>"a b",3=>"X",_=>panic!()}.into());
+    assert_eq!(s.search(r#"find "A  B" in files"#,scan).unwrap(),Some(SearchResults(vec!["A  B".into()])));
+    assert_eq!(s.search(r#"replace search "A  B" with "a b""#,scan).unwrap(),Some(SearchResults(vec!["ਕੰਮ/ਚਿੱਠੀ".into()])));
+    assert_eq!(s.search("repeat search",scan).unwrap(),Some(SearchResults(vec!["ਕੰਮ/ਚਿੱਠੀ".into()])));
+    assert_eq!(s.search("ਹੁਣ a ਦੀ ਥਾਂ X", |_|panic!()).unwrap(),Some(Unsupported));
+    assert_eq!(s.search("repeat search", |_|panic!()).unwrap(),Some(Unsupported));
+    assert!(matches!(s.search(r#"find related "tea" and "ਚਾਹ" in files"#,scan).unwrap(),Some(RelatedResults(_))));
+    assert_eq!(s.search("ਹੁਣ ਚਾਹ ਦੀ ਥਾਂ ਪਾਣੀ", |_|panic!("ambiguous replacement")).unwrap(),Some(Unsupported));
+    assert_eq!(s.search("repeat search", |_|panic!()).unwrap(),Some(Unsupported));
+    assert_eq!(no_read(&mut s,"ਹਾਂ"),Unsupported);
+}
+
+#[test]
+fn followup_after_new_ambiguity_and_io_failure_cannot_replay_old_search() {
+    let mut s=reader();
+    assert!(matches!(s.search(r#"find related "tea" in files"#, |_|Ok("tea".into())).unwrap(),Some(RelatedResults(_))));
+    assert!(matches!(s.search("ਹੁਣ ਚਾਹ ਦੀ ਥਾਂ ਹਾਰ", |_|panic!()).unwrap(),Some(SearchClarify {..})));
+    assert_eq!(s.search("ਗਲ ਵਾਲਾ", |i|Ok(if i==2 {"necklace"} else {"defeat"}.into())).unwrap(),
+        Some(RelatedResults(vec!["ਕੰਮ/ਚਿੱਠੀ".into()])));
+    assert_eq!(s.search("repeat search", |_|Ok("defeat".into())).unwrap(),Some(RelatedResults(vec![])));
+    assert!(s.search("repeat search", |_|Err(io::ErrorKind::UnexpectedEof.into())).is_err());
+    assert_eq!(s.search("repeat search", |_|panic!()).unwrap(),Some(Unsupported));
+    assert!(matches!(s.search(r#"find related "tea" in files"#, |_|Ok("tea".into())).unwrap(),Some(RelatedResults(_))));
+    assert_eq!(no_read(&mut s,"/reset"),Reset);
+    assert_eq!(s.search("repeat search", |_|panic!()).unwrap(),Some(Unsupported));
+    assert!(s.history().is_empty());
+}

@@ -91,6 +91,20 @@ fn same(a: &[&str], b: &[&str]) -> bool {
     a.len() == b.len() && a.iter().zip(b).all(|(a,b)| a.eq_ignore_ascii_case(b))
 }
 
+/// Compare complete query terms, never document substrings or bare
+/// ambiguous senses. Used only to identify a unique term to replace.
+pub(super) fn same_concept(a: &str, b: &str) -> bool {
+    if ambiguity(a).is_some() || ambiguity(b).is_some() { return false; }
+    let a = words(a);
+    let b = words(b);
+    if a.is_empty() || b.is_empty() { return false; }
+    if same(&a, &b) { return true; }
+    GROUPS.iter().any(|(_, aliases)| {
+        aliases.iter().any(|x| same(&a, &words(x)))
+            && aliases.iter().any(|x| same(&b, &words(x)))
+    })
+}
+
 fn includes(haystack: &[&str], needle: &[&str]) -> bool {
     !needle.is_empty() && haystack.windows(needle.len()).any(|w| same(w, needle))
 }

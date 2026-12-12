@@ -54,6 +54,7 @@ pub struct ReadSession {
     matches: Vec<usize>,
     pending: Option<Pending>,
     deferred_search: Option<search::Deferred>,
+    last_search: Option<search::Deferred>,
 }
 
 pub(super) fn answer(line: &str) -> Option<bool> {
@@ -141,6 +142,7 @@ impl ReadSession {
             matches: Vec::new(),
             pending: None,
             deferred_search: None,
+            last_search: None,
         })
     }
 
@@ -162,11 +164,13 @@ impl ReadSession {
     pub(super) fn clear_question(&mut self) {
         self.pending = None;
         self.deferred_search = None;
+        self.last_search = None;
     }
 
     pub(super) fn mark_edited(&mut self, path: &str) {
         self.focus = self.index(path);
         self.matches.clear();
+        self.last_search = None;
     }
 
     fn index(&self, path: &str) -> Option<usize> {
@@ -189,27 +193,40 @@ impl ReadSession {
         mut scan: impl FnMut(usize) -> io::Result<String>,
     ) -> io::Result<Option<ReadReply>> {
         let previous = self.deferred_search.take();
-        let resolved;
-        let query = if let Some(query) = search::request(line) {
-            query
+        let recipe = if let Some(query) = search::request(line) {
+            search::Deferred::new(query)
         } else if let Some(previous) = previous {
             let Some(next) = previous.resolve(line) else { return Ok(None); };
-            resolved = next;
-            resolved.view()
+            next
+        } else if let Some(followup) = search::followup(line) {
+            let next = self.last_search.take().and_then(|old| match followup {
+                search::Followup::Repeat => Some(old),
+                search::Followup::Replace { old: term, new, quoted } => old.replace(term, new, quoted),
+            });
+            let Some(next) = next else {
+                self.clear_question();
+                self.focus = None;
+                self.matches.clear();
+                return Ok(Some(ReadReply::Unsupported));
+            };
+            next
         } else {
             return Ok(None);
         };
+        self.last_search = None;
+        let query = recipe.view();
         self.pending = None;
         // A search never chooses a file for writing, even with one match.
         // Keep the visit history separate from the next edit target.
         self.focus = None;
         self.matches.clear();
         if let Some((term, options)) = query.ambiguity() {
-            self.deferred_search = search::Deferred::new(query);
-            return Ok(Some(ReadReply::SearchClarify {
+            let reply = ReadReply::SearchClarify {
                 term: term.to_owned(),
                 options: options.iter().map(|s| (*s).to_owned()).collect(),
-            }));
+            };
+            self.deferred_search = Some(recipe);
+            return Ok(Some(reply));
         }
         let mut matches = Vec::new();
         for &slot in &self.catalog {
@@ -232,10 +249,12 @@ impl ReadSession {
         if !self.matches.is_empty() {
             self.pending = Some(Pending::Select(View::Search));
         }
-        Ok(Some(match query {
+        let reply = match query {
             search::Search::Exact(_) => ReadReply::SearchResults(names),
             _ => ReadReply::RelatedResults(names),
-        }))
+        };
+        self.last_search = Some(recipe);
+        Ok(Some(reply))
     }
 
     fn confirm(&mut self, slot: usize, view: View, visit: Option<usize>) -> ReadReply {
@@ -351,6 +370,7 @@ impl ReadSession {
             | "ਪਿਛਲੀ ਗੱਲ ਭੁੱਲ ਜਾ"
             | "/reset" => {
                 self.focus = None;
+                self.last_search = None;
                 self.recent.clear();
                 self.matches.clear();
                 return Ok(Reset);

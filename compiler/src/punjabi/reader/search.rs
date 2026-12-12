@@ -2,6 +2,8 @@
 //! Explicit content search, with byte-exact quoted data and a closed grammar.
 use super::MAX_INPUT;
 mod dictionary;
+mod followup;
+pub(super) use followup::{parse as followup, Followup};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Search<'a> {
@@ -33,27 +35,44 @@ impl<'a> Search<'a> {
 
 /// Store only the bounded terms and operator, never a file or approval.
 pub(super) struct Deferred {
+    exact: bool,
     first: String,
     second: Option<(bool, String)>,
 }
 
 impl Deferred {
-    pub(super) fn new(query: Search<'_>) -> Option<Self> {
+    pub(super) fn new(query: Search<'_>) -> Self {
+        let exact = matches!(query, Search::Exact(_));
         let (first, second) = match query {
-            Search::Exact(_) => return None,
-            Search::Related(a) => (a, None),
+            Search::Exact(a) | Search::Related(a) => (a, None),
             Search::Both(a, b) => (a, Some((true, b.to_owned()))),
             Search::Either(a, b) => (a, Some((false, b.to_owned()))),
         };
-        Some(Self { first: first.to_owned(), second })
+        Self { exact, first: first.to_owned(), second }
     }
 
     pub(super) fn view(&self) -> Search<'_> {
         match &self.second {
+            None if self.exact => Search::Exact(&self.first),
             None => Search::Related(&self.first),
             Some((true, b)) => Search::Both(&self.first, b),
             Some((false, b)) => Search::Either(&self.first, b),
         }
+    }
+
+    /// Change one uniquely identified term. Keep the mode and other term.
+    /// Unquoted shorthand is only for related searches, not exact data.
+    pub(super) fn replace(mut self, old: &str, new: &str, quoted: bool) -> Option<Self> {
+        if self.exact && !quoted { return None; }
+        let same = |value: &str| if self.exact { value == old } else { dictionary::same_concept(value, old) };
+        let first = same(&self.first);
+        let second = self.second.as_ref().is_some_and(|(_, b)| same(b));
+        match (first, second) {
+            (true, false) => self.first = new.to_owned(),
+            (false, true) => self.second.as_mut()?.1 = new.to_owned(),
+            _ => return None,
+        }
+        Some(self)
     }
 
     /// One immediate reply, selecting only a sense of the current term.
