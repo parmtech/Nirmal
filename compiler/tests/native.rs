@@ -685,15 +685,20 @@ mod linux {
             assert_eq!(emitted.status.code(), Some(1), "{bad}");
         }
         // Float parity E47: ਦਸ਼ਮਲਵ੩੨/੬੪ params/return/locals,
-        // context float literals, fadd/fdiv/fcmp ordered (NaN
+        // context float literals, fadd/fdiv/frem/fneg/fcmp ordered (NaN
         // false); stage0 exits 42 too.
         fs::write(
             &input,
             "ਕੰਮ ਅੱਧਾ(a: ਦਸ਼ਮਲਵ੬੪) -> ਦਸ਼ਮਲਵ੬੪ { ਵਾਪਸ a / 2.0; }\n\
              ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਦਸ਼ਮਲਵ੬੪ = 1.5; \
              ਰੱਖ y: ਦਸ਼ਮਲਵ੩੨ = 2.5; ਰੱਖ z = ਅੱਧਾ(84.0); \
+             ਰੱਖ w: ਦਸ਼ਮਲਵ੬੪ = 0.0; \
              ਜੇ x + 1.5 == 3.0 && y > 2.0 && z == 42.0 \
-             && x * 2.0 == 3.0 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+             && x * 2.0 == 3.0 && 5.5 % 2.0 == 1.5 \
+             && y % 2.0 == 0.5 && 1.0 / -w < 0.0 \
+             && 1.5e1 == 15.0 && ੧.੫E+1 == 15.0 \
+             && 25.0e-1 == 2.5 \
+             { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
         )
         .unwrap();
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
@@ -701,6 +706,8 @@ mod linux {
         let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
         assert!(ir.contains("define double @f0(double %p0)"), "{ir}");
         assert!(ir.contains("fdiv double"), "{ir}");
+        assert!(ir.contains("frem double") && ir.contains("frem float"), "{ir}");
+        assert!(ir.contains("fneg double"), "{ir}");
         fs::write(&ll, &emitted.stdout).unwrap();
         success(
             Command::new("clang")
