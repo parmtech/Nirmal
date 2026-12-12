@@ -85,15 +85,15 @@ static void run(struct process *p) {
 
 int process_probe(void) {
     int before=nirmal_export_count(0);
-    CHECK(before>=8);
+    CHECK(before>=10);
     guest_start();
     guest_prepare(&proc[0],1,user_elf,user_elf_end);
     guest_prepare(&proc[1],2,user_elf,user_elf_end);
     int allocated=nirmal_export_count(0);
-    CHECK(allocated==before-8);
-    for (int i=0; i<8; ++i)
+    CHECK(allocated==before-10);
+    for (int i=0; i<10; ++i)
         for (int j=0; j<i; ++j)
-            CHECK(proc[i/4].frames[i%4]!=proc[j/4].frames[j%4]);
+            CHECK(proc[i/5].frames[i%5]!=proc[j/5].frames[j%5]);
     for (int pass=0; pass<2; ++pass) {
         for (int i=0; i<2; ++i) {
             struct process *p=&proc[(FIRST_PID-1)^i];

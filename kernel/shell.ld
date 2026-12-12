@@ -12,7 +12,7 @@ SECTIONS {
     } :image
     .rodata : { *(.rodata .rodata.*) } :image
     ASSERT(_start == 0x800000, "unexpected user entry")
-    ASSERT(. <= 0x801000, "user image exceeds one page")
+    ASSERT(. <= 0x802000, "user image exceeds two pages")
     .writable : { *(.data .data.*) } :image
     /* The shell's private, zeroed data page is supplied by prepare(). */
     .bss 0x802000 (NOLOAD) : { *(.bss .bss.* COMMON) } :NONE

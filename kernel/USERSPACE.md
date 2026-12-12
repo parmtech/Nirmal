@@ -7,7 +7,7 @@
 
 A single CPU runs two instances of one embedded ELF executable. Both use
 the same virtual addresses for code, data and stack. Each has a private
-page table root and four separate physical frames. Each user instance
+page table root and five separate physical frames. Each user instance
 constructs its own UTF-8 message, yields, resumes, writes and exits. When
 PID 1 runs first, the serial output between the K2 and K4 reports is
 
@@ -46,7 +46,8 @@ test "$status" -eq 43
 2. [loader.c](loader.c) accepts a restricted little-endian x86-64
    executable with one read-only executable load segment at file offset
    4096, virtual and physical address fields 0x800000, and entry 0x800000.
-   File and memory lengths must be equal and in 1–4096. The loader checks
+   File and memory lengths must be equal and in 1–8192 (two code pages).
+   The loader checks
    all required fields and the supplied file extent before copying. It
    zeroes unused bytes. It ignores section headers and performs no dynamic
    linking or relocations.
@@ -59,6 +60,7 @@ test "$status" -eq 43
 | Virtual address | PID 1 | PID 2 | Permissions in user mode |
 | --- | --- | --- | --- |
 | 0x800000 | Code | Code | Read and execute |
+| 0x801000 | Code | Code | Read and execute |
 | 0x802000 | Data | Data | Read and write |
 | 0x805000 | Stack | Stack | Read and write |
 | 0x808000 | Private page | Absent | Read and write for PID 1 |
@@ -107,7 +109,7 @@ at the matching recovery site in this fixed executable.
 Both processes must preserve distinct values on their stacks, data pages,
 private pages and in integer and SSE registers across yield. On exit the
 kernel switches back to its bootstrap page tables, removes user mappings,
-clears each frame through a supervisor mapping and returns all eight frames.
+clears each frame through a supervisor mapping and returns all ten frames.
 The kernel verifies the initial free count. The page tables and process
 descriptors themselves live in fixed kernel storage.
 

@@ -9,7 +9,7 @@ struct process {
     _Alignas(4096) uint64_t root[512], pdpt[512], directory[512], pages[512];
     struct user_frame regs;
     unsigned pid, faults, rejected, unknown, yields, writes, exited;
-    int32_t frames[4];
+    int32_t frames[5];
 };
 
 // One active address space at a time. Enter and leave with interrupts masked.

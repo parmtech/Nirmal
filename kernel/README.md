@@ -123,7 +123,7 @@ C adapters use `-Os` in both cases to fit the one-page executable contract.
 | Task switching | 4 | Three workers, 28 switches, sleep and early wake, return of 12 stack frames. Equal and weighted round-robin. Exit 39. |
 | Two CPUs | 2 | Both processors execute Nirmal jobs. Every one of 4,096 jobs has one owner and the expected result. Exit 41. |
 | Live migration | 8 | Two starting CPUs, two repeats and both optimization levels. Each 96 MiB boot checks 21 local timer interrupts, four transfers, six exits and 24 reclaimed frames. Exit 41. |
-| User processes | 4 | Both PID orders. Each boot requires 10 expected faults, 10 invalid write rejections, two unknown call rejections, exact UTF-8 output and eight reclaimed frames. Exit 43. |
+| User processes | 4 | Both PID orders. Each boot requires 10 expected faults, 10 invalid write rejections, two unknown call rejections, exact UTF-8 output and ten reclaimed frames. Exit 43. |
 | Console and storage | 16 | RAM, interactive I/O, saves, restart, fallback, writes after recovery, nested transfers, restart after copying and refusal of an unmarked image. Exit 45 for clean shutdown or 65 for required refusal. |
 
 `kernel/build/` contains ELF images, SHA-256 checksums, symbol reports,
