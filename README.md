@@ -64,9 +64,9 @@ line input and output. The guest supplies its own I/O hooks.
 | `check INPUT` | Parse and type-check locally. No Clang required. |
 | `emit-ir INPUT [--entry NAME] [--export NAME=ALIAS] [-o FILE]` | Write unoptimized LLVM IR to stdout or a file. |
 | `emit-obj INPUT [--entry NAME] [--export NAME=ALIAS] [-O0\|-O2] -o FILE` | Generate a relocatable ELF object with no hosted wrapper. |
-| `build INPUT [--entry NAME] [-O0\|-O2] -o FILE` | Link a Linux program. The default entry is `ਮੁੱਖ`. |
+| `build INPUT [--entry NAME] [-O0\|-O2] [--linker NAME\|PATH] [--link-arg ARG]... -o FILE` | Link a Linux program. The default entry is `ਮੁੱਖ`. |
 
-A named entry must take zero arguments and return `ਪੂਰਨ੩੨`. The shell observes its low eight bits. Clang defaults to `clang` on PATH. Set `NIRMAL_CLANG` to a different executable if needed.
+A named entry must take zero arguments and return `ਪੂਰਨ੩੨`. The shell observes its low eight bits. Clang defaults to `clang` on PATH. Set `NIRMAL_CLANG` to a different executable if needed. `--linker` (or `NIRMAL_LINKER`) selects the linker, e.g. `lld`; repeat `--link-arg` for extra link-step arguments. `compiler/selfhost/bootstrap.sh` runs the stage1/stage2 byte-identical bootstrap proof in one command.
 
 ## Kernel development
 

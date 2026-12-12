@@ -69,3 +69,138 @@ const uint8_t *nirmal_read(int32_t *byte_len) {
     used += n;
     return result;
 }
+
+// Hosted argv for the self-hosting driver (ਦਲੀਲਗਿਣਤੀ/ਦਲੀਲ).
+// The strong definition replaces the weak no-op in the main wrapper.
+static int32_t arg_count;
+static char **arg_values;
+
+void nirmal_set_args(int32_t argc, char **argv) {
+    arg_count = argc > 0 ? argc : 0;
+    arg_values = argv;
+}
+
+int32_t nirmal_argc(void) { return arg_count; }
+
+// Out of range or invalid UTF-8 yields empty text, never garbage.
+// Bytes are copied into the same immutable arena as line input.
+const uint8_t *nirmal_arg(int32_t index, int32_t *byte_len) {
+    *byte_len = 0;
+    if (index < 0 || index >= arg_count || !arg_values[index])
+        return (const uint8_t *)"";
+    size_t n = strlen(arg_values[index]);
+    if (n > TEXT_CAPACITY - used ||
+        !nirmal_utf8((const uint8_t *)arg_values[index], (uint32_t)n))
+        return (const uint8_t *)"";
+    if (!n) return (const uint8_t *)"";
+    uint8_t *result = storage + used;
+    memcpy(result, arg_values[index], n);
+    used += (uint32_t)n;
+    *byte_len = (int32_t)n;
+    return result;
+}
+
+// Whole-file read for the self-hosting driver (ਫਾਈਲਪੜ੍ਹੋ).
+// Missing file, invalid UTF-8, embedded NUL in path, or a file
+// above the hardware-bound cap yields empty text, never garbage.
+// Bytes are malloc'd and never freed: text views are immutable
+// and program-lifetime, like the arena above.
+const uint8_t *nirmal_read_file(const uint8_t *path, int32_t path_len,
+                                int32_t *byte_len) {
+    *byte_len = 0;
+    if (!path || path_len <= 0 || path_len > 4096) return (const uint8_t *)"";
+    char name[4097];
+    memcpy(name, path, (size_t)path_len);
+    name[path_len] = '\0';
+    if (strlen(name) != (size_t)path_len) return (const uint8_t *)"";
+    FILE *f = fopen(name, "rb");
+    if (!f) return (const uint8_t *)"";
+    size_t cap = 64 * 1024, n = 0;
+    uint8_t *buf = malloc(cap);
+    if (!buf) { fclose(f); return (const uint8_t *)""; }
+    for (;;) {
+        if (n == cap) {
+            if (cap >= (size_t)256 * 1024 * 1024) {
+                free(buf); fclose(f); return (const uint8_t *)"";
+            }
+            cap *= 2;
+            uint8_t *grown = realloc(buf, cap);
+            if (!grown) { free(buf); fclose(f); return (const uint8_t *)""; }
+            buf = grown;
+        }
+        size_t got = fread(buf + n, 1, cap - n, f);
+        n += got;
+        if (got == 0) break;
+    }
+    int bad = ferror(f);
+    fclose(f);
+    if (bad || n > (size_t)INT32_MAX || !nirmal_utf8(buf, (uint32_t)n)) {
+        free(buf);
+        return (const uint8_t *)"";
+    }
+    if (!n) { free(buf); return (const uint8_t *)""; }
+    *byte_len = (int32_t)n;
+    return buf;
+}
+
+// Atomic whole-file write (ਫਾਈਲਲਿਖੋ, C14). Bytes go to a fresh
+// temp file in the same directory, are fsync'd, then rename(2)
+// replaces the destination in one step and the directory is
+// fsync'd, so a crash or failure never leaves a truncated old
+// file: readers see the whole old file or the whole new one.
+// Returns bytes written, or -1 on any failure (bad path,
+// embedded NUL, non-regular existing destination such as a
+// directory or symlink, I/O error). An existing regular file's
+// permission bits are preserved; a new file is 0644. Ownership,
+// ACLs, xattrs and hard links are not preserved across rename.
+#include <fcntl.h>
+#include <sys/stat.h>
+
+int32_t nirmal_write_file(const uint8_t *path, int32_t path_len,
+                          const uint8_t *data, int32_t len) {
+    if (!path || path_len <= 0 || path_len > 4096 || len < 0 ||
+        (!data && len))
+        return -1;
+    char name[4097];
+    memcpy(name, path, (size_t)path_len);
+    name[path_len] = '\0';
+    if (strlen(name) != (size_t)path_len) return -1;
+    mode_t mode = 0644;
+    struct stat st;
+    if (lstat(name, &st) == 0) {
+        if (!S_ISREG(st.st_mode)) return -1;
+        mode = st.st_mode & 0777;
+    } else if (errno != ENOENT) {
+        return -1;
+    }
+    static const char suffix[] = ".nirmal-XXXXXX";
+    char *tmp = malloc((size_t)path_len + sizeof(suffix));
+    if (!tmp) return -1;
+    memcpy(tmp, name, (size_t)path_len);
+    memcpy(tmp + path_len, suffix, sizeof(suffix));
+    int fd = mkstemp(tmp);
+    if (fd < 0) { free(tmp); return -1; }
+    int bad = fchmod(fd, mode) != 0;
+    int32_t done = 0;
+    while (!bad && done < len) {
+        ssize_t n = write(fd, data + done, (size_t)(len - done));
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) { bad = 1; break; }
+        done += (int32_t)n;
+    }
+    if (!bad && fsync(fd) != 0) bad = 1;
+    if (close(fd) != 0) bad = 1;
+    if (!bad && rename(tmp, name) != 0) bad = 1;
+    if (bad) { unlink(tmp); free(tmp); return -1; }
+    free(tmp);
+    // Make the rename itself durable.
+    char *slash = strrchr(name, '/');
+    const char *dir = ".";
+    if (slash == name) dir = "/";
+    else if (slash) { *slash = '\0'; dir = name; }
+    int dfd = open(dir, O_RDONLY | O_DIRECTORY);
+    if (dfd < 0) return -1;
+    bad = fsync(dfd) != 0;
+    if (close(dfd) != 0) bad = 1;
+    return bad ? -1 : len;
+}

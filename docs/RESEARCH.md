@@ -257,6 +257,53 @@ Rule: dimaag di nakal naam layi nahi; je implementation tez/surakhit
 sabit hove taan rakho, na hove taan wajah likho. Deterministic validation
 hamesha aakhri faisla karegi — andaza kam tez kare, galat kam nahi.
 
+## World best tech — experiment number naal (owner)
+
+Duniya di best technology labho, Nirmal vich experiment karo, number
+likho. Naam vadda hon naal tech best nahi bandi; apne test da number
+hi faisla karda hai. Har entry: tech, kithe best hai, apna experiment,
+number, faisla rakheya/chhaddeya.
+
+| Tech | Kithe best | Apna number (sach) | Faisla |
+| --- | --- | --- | --- |
+| LLVM codegen | native optimization | C de ~10% andar trap samet, size sab to chhota | rakheya |
+| Rust borrow model | zero-cost safety | ownership/borrow chal reha, conformance 122/130 | rakheya |
+| Zig comptime soch | compile-time kam | proof naal check hatao, array reduction ~5.4× | rakheya (soch) |
+| seL4 capability | kernel security | capability MMIO/DMA misuse reject | rakheya (model) |
+| eBPF verifier soch | load-time proof | static proof te trap hatao, proof na hove trap | rakheya (soch) |
+| io_uring soch | async IO ghatt syscall | ring push+pop 2.07–2.72 ns/op | try jaari |
+| Erlang supervision | fault tolerance | process isolation/restart design | queue |
+| Arm MTE | memory tagging safety | target ARM aave taan parkho | queue |
+| PGO/BOLT | profile optimization | toolchain theek karke napna baki | queue |
+| Annealing/tensor khoj | vaddi khoj sasti | anneal 1.76–4.49 ms vs naive 14.7–37.5 ms | rakheya offline |
+| Bitmap scheduler | bit naal agla task | heap to ~13× tez | rakheya |
+| SoA layout | cache fayda | SoA jod 3.71–4.63 vs 33.58–34.28 ns/iter | rakheya |
+
+Nava world-best tech mile taan pehla is table vich entry, phir chhota
+experiment, phir number naal faisla. Bina apne number de koi tech
+"best" nahi aakhi javegi.
+
+## Duniya de best systems — sudhaar karke agge (owner)
+
+Best system di nakal kaafi nahi; ohdi kamzori labh ke **sudhaar** karo,
+phir Nirmal har cheez vich agge rakho. Har system layi: ki best hai,
+kamzori ki hai, Nirmal sudhaar ki hai, test number ki hai.
+
+| System | Best gall | Kamzori | Nirmal sudhaar |
+| --- | --- | --- | --- |
+| Linux kernel | har hardware, vadda ecosystem | vadda, C safety haath vich | chhota kernel, capability+ownership, Punjabi shell |
+| seL4 | formal proof security | sikhan vich aukha, ecosystem chhota | proof soch + boli samajh, diagnostics Punjabi |
+| Rust | zero-cost safety | sikhan da bojh, binary vadda | ohi safety, chhota binary (15.9 KB), Punjabi error |
+| C | sidha hardware, tez | safety programmer te | hardware takat + proof/trap safety |
+| Zig | saaf, explicit allocator | ecosystem naujawan | explicit soch + dialect/canonical matlab |
+| Erlang/OTP | fault tolerance, supervision | raw speed ghatt | supervision soch + native speed |
+| io_uring | async IO tez | sirf Linux, complexity | ring model kernel vich, capability naal |
+| WASM | sandbox portability | native speed to pichhe | sandbox soch, native execution |
+
+Rule: sudhaar da dawa sirf apne test number naal. Jithe hale pichhe
+haan oh gap saaf likho (STATUS/PERFORMANCE), combination badlo, dobara
+napo. Har cheez vich agge rehna target hai, ikko vich jeet kaafi nahi.
+
 ## Faisla log (rakheya / chhaddeya)
 
 | Tarih | Item | Faisla | Saboot |
@@ -269,3 +316,4 @@ hamesha aakhri faisla karegi — andaza kam tez kare, galat kam nahi.
 
 Nava faisla aave taan ik line is table vich + experiment number
 PERFORMANCE.md vich. Bina saboot de faisla is log vich nahi aavega.
+| 2026-12-12 | Reversible/time-travel execution | sparse te rakheya, dense te chhaddeya | E31: sparse undo ~1.3x snapshot ton, dense undo haar gaya |

@@ -210,25 +210,56 @@ impl Ty {
         code |= result_idx << (3 + 4 * params.len());
         Some(Ty::FnPtr(code))
     }
-    /// (params, result) of a FnPtr type.
+    /// (params, result) of a FnPtr type. A packed code that
+    /// `fn_ptr` could never produce (count > 6, a param/result
+    /// nibble naming no scalar, or bits above the result nibble)
+    /// is not a signature: `None`, never a panic. The AST is a
+    /// public value other stages construct, so a crafted code
+    /// must fail as data, not crash the compiler.
     pub fn fn_sig(self) -> Option<(Vec<Ty>, Ty)> {
         let Ty::FnPtr(code) = self else { return None };
         let count = (code & 0b111) as usize;
-        let params = (0..count)
-            .map(|i| Self::SCALARS[((code >> (3 + 4 * i)) & 0xf) as usize])
-            .collect();
-        let result_idx = (code >> (3 + 4 * count)) & 0xf;
+        if count > 6 || code >> (7 + 4 * count) != 0 {
+            return None;
+        }
+        let mut params = Vec::with_capacity(count);
+        for i in 0..count {
+            let idx = ((code >> (3 + 4 * i)) & 0xf) as usize;
+            params.push(*Self::SCALARS.get(idx)?);
+        }
+        let result_idx = ((code >> (3 + 4 * count)) & 0xf) as usize;
         let result = if result_idx == 15 {
             Ty::Unit
         } else {
-            Self::SCALARS[result_idx as usize]
+            *Self::SCALARS.get(result_idx)?
         };
         Some((params, result))
+    }
+    /// Whether this type value is one the parser can produce:
+    /// every packed scalar index names a scalar and every FnPtr
+    /// code is canonical. Struct/Enum indexes are module-relative,
+    /// so any u8 is well-formed here; the checker bounds them
+    /// against the module's declarations.
+    pub fn is_valid(self) -> bool {
+        match self {
+            Ty::Shared(i)
+            | Ty::Exclusive(i)
+            | Ty::RawShared(i)
+            | Ty::RawExclusive(i)
+            | Ty::Dma(i) => (i as usize) < Self::SCALARS.len(),
+            Ty::FnPtr(_) => self.fn_sig().is_some(),
+            _ => true,
+        }
     }
     pub fn is_fn_ptr(self) -> bool {
         matches!(self, Ty::FnPtr(_))
     }
     pub fn spelling(self) -> String {
+        // Diagnostics print types; an invalid packed value must
+        // read as invalid, never panic and never pose as a type.
+        if !self.is_valid() {
+            return format!("ਅਵੈਧਕਿਸਮ({self:?})");
+        }
         if let Ty::Struct(i) = self {
             return format!("ਬਣਤਰ#{i}");
         }
@@ -280,24 +311,27 @@ impl Ty {
             | Ty::Struct(_)
             | Ty::Enum(_)
             | Ty::FnPtr(_)
-            | Ty::Dma(_) => {
-                unreachable!("handled above")
-            }
+            // Valid packed types return above; this arm is only a
+            // panic-free fallback if that ever stops being true.
+            | Ty::Dma(_) => "ਅਵੈਧਕਿਸਮ",
         }
         .to_string()
     }
 }
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub enum Expr {
     Int(i128),
     /// IEEE-754 binary64 bit pattern; narrowed to ਦਸ਼ਮਲਵ੩੨ in context.
     Float(u64),
     Char(char),
-    /// &name / &ਬਦਲ name — borrow of a local binding. In a raw
-    /// pointer context (*T / *ਬਦਲ T) it is the address-of that
-    /// creates the raw pointer; that creation itself is safe, only
-    /// dereferencing the result needs ਅਸੁਰੱਖਿਅਤ.
-    Borrow(String, bool),
+    /// &name / &ਬਦਲ name — borrow of a local binding; &*name /
+    /// &ਬਦਲ *name — reborrow through a reference binding (third
+    /// field, syntax PROPOSED): the parent reference is suspended
+    /// while the child borrow lives. In a raw pointer context
+    /// (*T / *ਬਦਲ T) it is the address-of that creates the raw
+    /// pointer; that creation itself is safe, only dereferencing
+    /// the result needs ਅਸੁਰੱਖਿਅਤ.
+    Borrow(String, bool, bool),
     /// ਖਾਲੀਪਤਾ — null raw pointer; type comes from context and must
     /// be a raw pointer type (a safe reference is never null).
     NullPtr,
@@ -327,7 +361,7 @@ pub enum Expr {
     Unary(String, Box<Expr>),
     Binary(String, Box<Expr>, Box<Expr>),
 }
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub enum Stmt {
     Bind(bool, String, Option<Ty>, Expr, usize),
     Assign(String, Expr, usize),
@@ -351,7 +385,7 @@ pub enum Stmt {
     /// no wildcard in this subset (non-exhaustive is rejected).
     Match(Expr, Vec<(String, Option<String>, Vec<Stmt>)>),
 }
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Function {
     pub name: String,
     /// ਜਨਤਕ (alias ਸਾਂਝਾ) — exported from its module (v0.5).
@@ -376,13 +410,13 @@ pub struct Function {
     pub body: Vec<Stmt>,
 }
 /// Explicit zero-initialized, fixed-length i32 storage shared by one module.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Storage {
     pub name: String,
     pub len: usize,
 }
 /// ਬਣਤਰ declaration: nominal record, scalar fields (first subset).
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub struct StructDecl {
     pub name: String,
     pub fields: Vec<(String, Ty)>,
@@ -424,7 +458,7 @@ impl StructDecl {
 /// subset). Syntax PROPOSED (v0.5 spec leaves it to an RFC):
 /// ਚੋਣ ਨਾਂ { ਰੂਪ(ਕਿਸਮ), ਰੂਪ } — ਚੁਣਾਅ is the dialect alias
 /// for the ਚੋਣ keyword, same canonical meaning.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub struct EnumDecl {
     pub name: String,
     pub variants: Vec<(String, Option<Ty>)>,
@@ -457,7 +491,7 @@ impl EnumDecl {
             .unwrap_or(64)
     }
 }
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Module {
     /// ਮੋਡੀਊਲ ਨਾਂ; (alias ਇਕਾਈ) — one logical module per file.
     pub name: Option<String>,
@@ -578,12 +612,38 @@ pub(crate) fn valid_storage_name(name: &str) -> bool {
         )
 }
 
+/// User generic function template (C11, v0.5 user generics):
+/// ਕੰਮ ਨਾਂ<T, U>(...) -> ... { ... } — syntax PROPOSED. The
+/// template is monomorphized at parse time, exactly like the
+/// built-in ਨਤੀਜਾ<T,E>/ਚੋਣਵਾਂ<T>: each explicit instantiation
+/// ਨਾਂ<ਕਿਸਮ, ...>(args) re-parses the template token range with
+/// the type parameters substituted, producing one ordinary
+/// function per distinct type-argument list. Zero runtime cost,
+/// no boxing, no dispatch; the checker and LLVM lowering only
+/// ever see concrete types. Type arguments are explicit — never
+/// guessed (dialect rule: sure na hove taan guess banned).
+struct GenericFn {
+    name: String,
+    type_params: Vec<String>,
+    public: bool,
+    /// Token index of the ਕੰਮ keyword starting the declaration.
+    start: usize,
+}
 struct Parser {
     t: Vec<Token>,
     pos: usize,
     end: usize,
     structs: Vec<StructDecl>,
     enums: Vec<EnumDecl>,
+    generic_fns: Vec<GenericFn>,
+    instantiations: Vec<Function>,
+    /// Active type-parameter substitution while re-parsing a
+    /// template for one instantiation.
+    subst: Vec<(String, Ty)>,
+    /// Mangled names currently being instantiated (recursion).
+    in_progress: Vec<String>,
+    /// Ordinary function names, for generic/ordinary collision.
+    fn_names: Vec<String>,
 }
 impl Parser {
     fn peek(&self) -> Option<&Kind> {
@@ -628,12 +688,35 @@ impl Parser {
         let start = self.t.get(self.pos).map_or(self.end, |t| t.start);
         Ok((self.name()?, start))
     }
+    /// Close a generic type argument list. The lexer emits `>>`
+    /// (shift) and `>=` as single symbols, so nested generics
+    /// written without spaces (`ਚੋਣਵਾਂ<ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>>`, or a
+    /// binding `ਰੱਖ x: ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>= ...`) must split the
+    /// token: consume the first `>` and leave the remainder as
+    /// the next token. Type position only — expression shifts
+    /// and comparisons are untouched.
+    fn need_gt(&mut self) -> Result<(), String> {
+        if self.eat(">") {
+            return Ok(());
+        }
+        if let Some(token) = self.t.get_mut(self.pos) {
+            if let Kind::Symbol(s) = &token.kind {
+                if s == ">>" || s == ">=" {
+                    let rest = s[1..].to_string();
+                    token.kind = Kind::Symbol(rest);
+                    token.start += 1;
+                    return Ok(());
+                }
+            }
+        }
+        Err(self.err("expected >"))
+    }
     /// Built-in generic ਨਤੀਜਾ<T,E> / ਚੋਣਵਾਂ<T> (Option), monomorphized
     /// at parse time into a synthetic ਚੋਣ declaration: same native
     /// tagged layout, zero runtime cost. ਨਤੀਜਾ stays an ordinary
     /// identifier outside type position (existing code names a
     /// variable/function ਨਤੀਜਾ); it is generic only before '<'.
-    fn generic_ty(&mut self) -> Option<Result<Ty, String>> {
+    fn generic_ty(&mut self, depth: usize) -> Option<Result<Ty, String>> {
         let word = match self.peek() {
             Some(Kind::Word(w)) if w == "ਨਤੀਜਾ" || w == "ਚੋਣਵਾਂ" || w == "ਡੀਐਮਏ" || w == "ਯੰਤਰਬਫਰ" => {
                 w.clone()
@@ -648,24 +731,24 @@ impl Parser {
         self.pos += 1;
         Some((|| {
             self.need("<")?;
-            let first = self.ty()?;
+            let first = self.ty_at(depth + 1)?;
             if word == "ਡੀਐਮਏ" || word == "ਯੰਤਰਬਫਰ" {
                 // ਡੀਐਮਏ<T> canonical, ਯੰਤਰਬਫਰ dialect alias (v0.6-19).
-                self.need(">")?;
+                self.need_gt()?;
                 return Ty::dma(first).ok_or_else(|| {
                     self.err("ਡੀਐਮਏ inner type must be a scalar (numeric, ਤਰਕ or ਅੱਖਰ)")
                 });
             }
             let decl = if word == "ਨਤੀਜਾ" {
                 self.need(",")?;
-                let second = self.ty()?;
-                self.need(">")?;
+                let second = self.ty_at(depth + 1)?;
+                self.need_gt()?;
                 EnumDecl {
                     name: format!("ਨਤੀਜਾ<{},{}>", first.spelling(), second.spelling()),
                     variants: vec![("ਸਫਲ".into(), Some(first)), ("ਅਸਫਲ".into(), Some(second))],
                 }
             } else {
-                self.need(">")?;
+                self.need_gt()?;
                 EnumDecl {
                     name: format!("ਚੋਣਵਾਂ<{}>", first.spelling()),
                     variants: vec![("ਕੁਝ".into(), Some(first)), ("ਕੁਝਨਹੀਂ".into(), None)],
@@ -682,7 +765,24 @@ impl Parser {
         })())
     }
     fn ty(&mut self) -> Result<Ty, String> {
-        if let Some(generic) = self.generic_ty() {
+        self.ty_at(0)
+    }
+    // Type nesting (`& & & ...`, `* * ...`, nested ਕੰਮਪਤਾ /
+    // ਨਤੀਜਾ<...>) recurses like expressions and blocks, so it
+    // carries the same 256 limit: adversarial input gets a
+    // diagnostic, never a stack-overflow abort.
+    fn ty_at(&mut self, depth: usize) -> Result<Ty, String> {
+        if depth > 256 {
+            return Err(self.err("type nesting limit"));
+        }
+        if let Some(Kind::Word(w)) = self.peek() {
+            if let Some((_, ty)) = self.subst.iter().find(|(n, _)| n == w) {
+                let ty = *ty;
+                self.pos += 1;
+                return Ok(ty);
+            }
+        }
+        if let Some(generic) = self.generic_ty(depth) {
             return generic;
         }
         if let Some(Kind::Word(w)) = self.peek() {
@@ -697,7 +797,7 @@ impl Parser {
         }
         if self.eat("*") {
             let exclusive = self.eat("ਬਦਲ");
-            let inner = self.ty()?;
+            let inner = self.ty_at(depth + 1)?;
             let made = if exclusive {
                 Ty::raw_exclusive(inner)
             } else {
@@ -709,7 +809,7 @@ impl Parser {
         }
         if self.eat("&") {
             let exclusive = self.eat("ਬਦਲ");
-            let inner = self.ty()?;
+            let inner = self.ty_at(depth + 1)?;
             let made = if exclusive {
                 Ty::exclusive(inner)
             } else {
@@ -725,16 +825,20 @@ impl Parser {
             let mut params = Vec::new();
             if !self.at(")") {
                 loop {
-                    params.push(self.ty()?);
+                    params.push(self.ty_at(depth + 1)?);
                     if !self.eat(",") {
                         break;
                     }
                 }
             }
             self.need(")")?;
-            let result = if self.eat("->") { self.ty()? } else { Ty::Unit };
+            let result = if self.eat("->") {
+                self.ty_at(depth + 1)?
+            } else {
+                Ty::Unit
+            };
             return Ty::fn_ptr(&params, result).ok_or_else(|| {
-                self.err("function pointer signature must be scalar params (<=4) and scalar/unit result in this subset")
+                self.err("function pointer signature must be scalar params (<=6) and scalar/unit result in this subset")
             });
         }
         // Gurmukhi and ASCII width spellings resolve to the same primitive.
@@ -873,9 +977,82 @@ impl Parser {
         self.enums.push(EnumDecl { name, variants });
         Ok(())
     }
-    fn function(&mut self, public: bool, interrupt: bool) -> Result<Function, String> {
+    fn function(&mut self, public: bool, interrupt: bool) -> Result<Option<Function>, String> {
+        let start = self.pos;
         self.need("ਕੰਮ")?;
         let name = self.name()?;
+        if self.at("<") {
+            // User generic function (C11): ਕੰਮ ਨਾਂ<T, U>(...) .
+            self.pos += 1;
+            let mut type_params: Vec<String> = Vec::new();
+            loop {
+                let param = self.name()?;
+                if type_params.contains(&param)
+                    || self.structs.iter().any(|d| d.name == param)
+                    || self.enums.iter().any(|d| d.name == param)
+                {
+                    return Err(self.err(&format!("duplicate type parameter '{param}'")));
+                }
+                type_params.push(param);
+                if !self.eat(",") {
+                    break;
+                }
+            }
+            self.need_gt()?;
+            if self.subst.is_empty() {
+                // Template definition: record the token range and
+                // skip the body; it is parsed (and checked) once
+                // per instantiation, never guessed at.
+                if interrupt {
+                    return Err(self.err("generic interrupt handler is not supported"));
+                }
+                if self.generic_fns.iter().any(|g| g.name == name)
+                    || self.fn_names.contains(&name)
+                {
+                    return Err(self.err(&format!("duplicate function '{name}'")));
+                }
+                while !self.at("{") {
+                    if self.peek().is_none() {
+                        return Err(self.err("unterminated generic function"));
+                    }
+                    self.pos += 1;
+                }
+                let mut depth = 0usize;
+                loop {
+                    match self.peek() {
+                        None => return Err(self.err("unterminated generic function")),
+                        Some(Kind::Symbol(s)) if s == "{" => depth += 1,
+                        Some(Kind::Symbol(s)) if s == "}" => {
+                            depth -= 1;
+                            if depth == 0 {
+                                self.pos += 1;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    self.pos += 1;
+                }
+                self.generic_fns.push(GenericFn {
+                    name,
+                    type_params,
+                    public,
+                    start,
+                });
+                return Ok(None);
+            }
+            // Instantiation re-parse: parameters must match the
+            // substitution the call site supplied.
+            let subst_names: Vec<&str> = self.subst.iter().map(|(n, _)| n.as_str()).collect();
+            if subst_names != type_params.iter().map(|n| n.as_str()).collect::<Vec<_>>() {
+                return Err(self.err("generic type parameter mismatch"));
+            }
+        } else if self.subst.is_empty() {
+            if self.generic_fns.iter().any(|g| g.name == name) {
+                return Err(self.err(&format!("duplicate function '{name}'")));
+            }
+            self.fn_names.push(name.clone());
+        }
         self.need("(")?;
         let mut params = Vec::new();
         if !self.at(")") {
@@ -891,7 +1068,7 @@ impl Parser {
         self.need(")")?;
         let result = if self.eat("->") { self.ty()? } else { Ty::Unit };
         let body = self.block(0)?;
-        Ok(Function {
+        Ok(Some(Function {
             name,
             public,
             interrupt,
@@ -900,7 +1077,84 @@ impl Parser {
             params,
             result,
             body,
-        })
+        }))
+    }
+    /// Monomorphize one explicit instantiation ਨਾਂ<ਕਿਸਮ...>: re-parse
+    /// the template with substitution, rename to the mangled
+    /// ਨਾਂ<spelling,...> and queue it as an ordinary function.
+    /// Same type arguments reuse the one instantiation; a generic
+    /// calling itself with the same arguments is plain recursion.
+    /// True when tokens from here are `<...>(` — an explicit
+    /// generic call, not a `<` comparison against a local that
+    /// happens to share the generic function's name.
+    fn generic_call_ahead(&self) -> bool {
+        let mut depth = 0usize;
+        let mut i = self.pos;
+        while let Some(token) = self.t.get(i) {
+            match &token.kind {
+                Kind::Symbol(s) if s == "<" => depth += 1,
+                Kind::Symbol(s) if s == ">" || s == ">>" => {
+                    depth = depth.saturating_sub(s.len());
+                    if depth == 0 {
+                        return matches!(
+                            self.t.get(i + 1).map(|t| &t.kind),
+                            Some(Kind::Symbol(s)) if s == "("
+                        );
+                    }
+                }
+                Kind::Symbol(s) if s == ";" || s == "{" || s == "}" => return false,
+                _ => {}
+            }
+            i += 1;
+        }
+        false
+    }
+    fn instantiate(&mut self, name: &str, type_args: &[Ty]) -> Result<String, String> {
+        let Some(template) = self.generic_fns.iter().position(|g| g.name == name) else {
+            return Err(self.err(&format!("unknown generic function '{name}'")));
+        };
+        if self.generic_fns[template].type_params.len() != type_args.len() {
+            return Err(self.err(&format!(
+                "generic function '{name}' takes {} type argument(s), got {}",
+                self.generic_fns[template].type_params.len(),
+                type_args.len()
+            )));
+        }
+        let spellings: Vec<String> = type_args.iter().map(|t| t.spelling()).collect();
+        let mangled = format!("{name}<{}>", spellings.join(","));
+        if self.instantiations.iter().any(|f| f.name == mangled)
+            || self.in_progress.contains(&mangled)
+        {
+            return Ok(mangled);
+        }
+        if self.in_progress.len() >= 64 {
+            return Err(self.err("generic instantiation depth limit (64)"));
+        }
+        let (start, public, subst) = {
+            let g = &self.generic_fns[template];
+            (
+                g.start,
+                g.public,
+                g.type_params
+                    .iter()
+                    .cloned()
+                    .zip(type_args.iter().copied())
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let saved_pos = self.pos;
+        let saved_subst = std::mem::replace(&mut self.subst, subst);
+        self.pos = start;
+        self.in_progress.push(mangled.clone());
+        let parsed = self.function(public, false);
+        self.in_progress.pop();
+        self.subst = saved_subst;
+        self.pos = saved_pos;
+        let mut function = parsed?
+            .ok_or_else(|| self.err("generic instantiation produced no function"))?;
+        function.name = mangled.clone();
+        self.instantiations.push(function);
+        Ok(mangled)
     }
     fn extern_decl(&mut self) -> Result<Function, String> {
         // ਬਾਹਰੀ canonical, ਬਾਹਰਲਾ dialect alias (PROPOSED, v0.5-20).
@@ -1024,7 +1278,14 @@ impl Parser {
             let e = self.expr(0, 0)?;
             let a = self.block(d + 1)?;
             let b = if self.eat("ਨਹੀਂਤਾਂ") {
-                self.block(d + 1)?
+                // Else-if chain (self-hosting shortcut gap): ਨਹੀਂਤਾਂ ਜੇ
+                // desugars to a nested if in the else branch, same AST
+                // and checker/codegen as the nested-brace form.
+                if self.at("ਜੇ") {
+                    vec![self.stmt(d + 1)?]
+                } else {
+                    self.block(d + 1)?
+                }
             } else {
                 Vec::new()
             };
@@ -1116,9 +1377,10 @@ impl Parser {
         let mut height = 0;
         let mut lhs = if self.eat("&") {
             let exclusive = self.eat("ਬਦਲ");
+            let reborrow = self.eat("*");
             let name = self.name()?;
             height = 1;
-            Expr::Borrow(name, exclusive)
+            Expr::Borrow(name, exclusive, reborrow)
         } else if self.eat("*") {
             let (arg, h) = self.expression(110, d + 1)?;
             height = h + 1;
@@ -1192,7 +1454,37 @@ impl Parser {
             } else {
                 self.name()?
             };
-            if matches!(n.as_str(), "ਆਕਾਰ" | "ਮਾਪ" | "ਸਥਿਤੀ" | "ਥਾਂ") && self.at("(")
+            if self.at("<")
+                && self.generic_fns.iter().any(|g| g.name == n)
+                && self.generic_call_ahead()
+            {
+                // Explicit generic call ਨਾਂ<ਕਿਸਮ, ...>(args) (C11):
+                // monomorphize now, call the concrete function.
+                self.pos += 1;
+                let mut type_args = Vec::new();
+                loop {
+                    type_args.push(self.ty()?);
+                    if !self.eat(",") {
+                        break;
+                    }
+                }
+                self.need_gt()?;
+                let mangled = self.instantiate(&n, &type_args)?;
+                self.need("(")?;
+                let mut a = Vec::new();
+                if !self.at(")") {
+                    loop {
+                        let (arg, h) = self.expression(0, d + 1)?;
+                        height = height.max(h + 1);
+                        a.push(arg);
+                        if !self.eat(",") {
+                            break;
+                        }
+                    }
+                }
+                self.need(")")?;
+                Expr::Call(mangled, a, span)
+            } else if matches!(n.as_str(), "ਆਕਾਰ" | "ਮਾਪ" | "ਸਥਿਤੀ" | "ਥਾਂ") && self.at("(")
             {
                 // Layout query (PROPOSED): ਆਕਾਰ(ਨਾਂ) / ਸਥਿਤੀ(ਨਾਂ, ਖੇਤਰ).
                 self.pos += 1;
@@ -1337,6 +1629,11 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
         end: source.len(),
         structs: Vec::new(),
         enums: Vec::new(),
+        generic_fns: Vec::new(),
+        instantiations: Vec::new(),
+        subst: Vec::new(),
+        in_progress: Vec::new(),
+        fn_names: Vec::new(),
     };
     let mut storage = Vec::new();
     let mut functions = Vec::new();
@@ -1369,9 +1666,13 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
             let public = p.eat("ਜਨਤਕ") || p.eat("ਸਾਂਝਾ");
             // ਰੁਕਾਵਟ canonical, ਵਿਘਨ dialect alias (PROPOSED, v0.6-15).
             let interrupt = p.eat("ਰੁਕਾਵਟ") || p.eat("ਵਿਘਨ");
-            functions.push(p.function(public, interrupt)?);
+            if let Some(function) = p.function(public, interrupt)? {
+                functions.push(function);
+            }
         }
     }
+    // Monomorphized generic instantiations are ordinary functions.
+    functions.append(&mut p.instantiations);
     Ok(Module {
         name,
         imports,
@@ -1514,7 +1815,6 @@ mod tests {
         assert!(parse(&nested).unwrap_err().contains("limit"));
     }
     #[test]
-    #[test]
     fn declaration_caps_are_representation_limits() {
         // Owner rule: only hardware/representation limits, no
         // artificial 16 caps. 20 structs, a 20-field struct and a
@@ -1535,6 +1835,7 @@ mod tests {
         assert!(Ty::fn_ptr(&[Ty::I32; 7], Ty::I32).is_none());
     }
 
+    #[test]
     fn addition() {
         let f = parse("ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ32) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }").unwrap();
         assert_eq!(f[0].params.len(), 2);
@@ -1555,10 +1856,63 @@ mod tests {
     #[test]
     fn conditions() {
         assert!(parse("ਕੰਮ f(){ ਜੇ ਸੱਚ { ਵਾਪਸ; } ਨਹੀਂਤਾਂ { ਵਾਪਸ; } }").is_ok());
+        // Else-if chain equals the nested-brace form.
+        let chained = parse("ਕੰਮ f() -> ਪੂਰਨ32 { ਜੇ ਝੂਠ { ਵਾਪਸ 1; } ਨਹੀਂਤਾਂ ਜੇ ਸੱਚ { ਵਾਪਸ 2; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 3; } }").unwrap();
+        let nested = parse("ਕੰਮ f() -> ਪੂਰਨ32 { ਜੇ ਝੂਠ { ਵਾਪਸ 1; } ਨਹੀਂਤਾਂ { ਜੇ ਸੱਚ { ਵਾਪਸ 2; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 3; } } }").unwrap();
+        // Same shape; return spans differ by the two brace bytes.
+        assert!(matches!(&chained[0].body[..],
+            [Stmt::If(_, _, else_branch)] if matches!(&else_branch[..], [Stmt::If(_, _, _)])));
+        assert!(matches!(&nested[0].body[..],
+            [Stmt::If(_, _, else_branch)] if matches!(&else_branch[..], [Stmt::If(_, _, _)])));
     }
     #[test]
     fn calls() {
         assert!(parse("ਕੰਮ f(){ ਰੱਖ x = g(20, 22); }").is_ok());
+    }
+    #[test]
+    fn user_generic_functions_monomorphize() {
+        // C11: explicit type arguments, one concrete function per
+        // distinct instantiation, reuse on repeat, nested generic
+        // call inside a template, recursion with the same args.
+        let m = parse_module(
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; } \
+             ਕੰਮ ਦੋਵਾਰ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਪਛਾਣ<T>(ਪਛਾਣ<T>(ਮੁੱਲ)); } \
+             ਕੰਮ ਚੁਣ<T, U>(ਅ: T, ਬ: U, ਪਹਿਲਾ: ਤਰਕ) -> T { ਜੇ ਪਹਿਲਾ { ਵਾਪਸ ਅ; } ਵਾਪਸ ਅ; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = ਦੋਵਾਰ<ਪੂਰਨ੩੨>(42); \
+             ਰੱਖ y = ਪਛਾਣ<ਪੂਰਨ੩੨>(x); ਰੱਖ z = ਪਛਾਣ<ਤਰਕ>(ਸੱਚ); \
+             ਜੇ z { ਵਾਪਸ ਚੁਣ<ਪੂਰਨ੩੨, ਤਰਕ>(y, ਝੂਠ, ਸੱਚ); } ਵਾਪਸ 0; }",
+        )
+        .unwrap();
+        let names: Vec<&str> = m.functions.iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "ਮੁੱਖ",
+                "ਪਛਾਣ<ਪੂਰਨ੩੨>",
+                "ਦੋਵਾਰ<ਪੂਰਨ੩੨>",
+                "ਪਛਾਣ<ਤਰਕ>",
+                "ਚੁਣ<ਪੂਰਨ੩੨,ਤਰਕ>"
+            ]
+        );
+        // A local sharing the generic name still compares with <.
+        assert!(parse_module(
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ ਪਛਾਣ = 1; ਜੇ ਪਛਾਣ < 2 { ਵਾਪਸ 42; } ਵਾਪਸ 0; }"
+        )
+        .is_ok());
+        for bad in [
+            // Wrong type-argument count.
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨, ਤਰਕ>(1); }",
+            // Duplicate type parameter.
+            "ਕੰਮ ਪਛਾਣ<T, T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }",
+            // Generic/ordinary name collision, both orders.
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; } ਕੰਮ ਪਛਾਣ() {}",
+            "ਕੰਮ ਪਛਾਣ() {} ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }",
+            // Unknown type argument.
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਛਾਣ<ਅਣਜਾਣ>(1); }",
+        ] {
+            assert!(parse_module(bad).is_err(), "{bad}");
+        }
     }
     #[test]
     fn missing_semicolon() {
@@ -1576,9 +1930,99 @@ mod tests {
     fn chained() {
         assert!(parse("ਕੰਮ f(){ ਵਾਪਸ 1 < 2 < 3; }").is_err());
     }
+
+    #[test]
+    fn nested_generics_close_without_spaces() {
+        // `>>` and `>=` lex as single symbols; in type position
+        // the parser splits them, so unspaced nesting parses
+        // exactly like the spaced form. (The checker still
+        // rejects non-scalar payloads; this is grammar only.)
+        let m = parse_module(
+            "ਕੰਮ f(x: ਚੋਣਵਾਂ<ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>>) -> ਨਤੀਜਾ<ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>, ਪੂਰਨ੩੨> { ਵਾਪਸ ਨਤੀਜਾ::ਅਸਫਲ(42); }",
+        )
+        .unwrap();
+        assert_eq!(m.functions[0].params[0].1, Ty::Enum(1));
+        assert_eq!(m.enums.len(), 3);
+        let f =
+            parse_module("ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>= ਚੋਣਵਾਂ::ਕੁਝ(1); ਵਾਪਸ 42; }").unwrap();
+        assert!(matches!(
+            f.functions[0].body[0],
+            Stmt::Bind(false, _, Some(Ty::Enum(0)), _, _)
+        ));
+        // Expression shift/comparison tokens are untouched.
+        assert!(parse("ਕੰਮ f(a: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ a >> 1 >= 2; }").is_ok());
+    }
+    #[test]
+    fn type_nesting_limit() {
+        for ty in [
+            format!("{}ਪੂਰਨ੩੨", "& ".repeat(10_000)),
+            format!("{}ਪੂਰਨ੩੨", "* ".repeat(300)),
+            format!("{}ਪੂਰਨ੩੨{}", "ਕੰਮਪਤਾ(".repeat(300), ")".repeat(300)),
+            format!("{}ਪੂਰਨ੩੨{}", "ਚੋਣਵਾਂ<".repeat(300), ">".repeat(300)),
+        ] {
+            let err = parse(&format!("ਕੰਮ f(x: {ty}) {{}}")).unwrap_err();
+            assert!(err.contains("type nesting limit"), "{err}");
+        }
+    }
     #[test]
     fn reserved() {
         assert!(parse("ਕੰਮ ਜੇ(){}").is_err());
         assert!(parse("ਕੰਮ ਲਿਖਤ(){}").is_err());
+    }
+    #[test]
+    fn invalid_packed_types_fail_as_data_not_panics() {
+        // Every packed scalar index: 0..14 valid, the rest invalid,
+        // and spelling an invalid type never panics.
+        for i in 0..=u8::MAX {
+            for ty in [
+                Ty::Shared(i),
+                Ty::Exclusive(i),
+                Ty::RawShared(i),
+                Ty::RawExclusive(i),
+                Ty::Dma(i),
+            ] {
+                assert_eq!(ty.is_valid(), i < 14, "{ty:?}");
+                assert_eq!(ty.spelling().contains("ਅਵੈਧਕਿਸਮ"), i >= 14, "{ty:?}");
+            }
+        }
+        // FnPtr codes fn_ptr could never produce.
+        for code in [
+            7,                   // count 7 > 6
+            1 | (14 << 3),       // param nibble 14: no scalar
+            1 | (15 << 3),       // param nibble 15: unit is result-only
+            14 << 3,             // result nibble 14: no scalar
+            (1 << 7) | (2 << 3), // bits above the result nibble
+            u32::MAX,
+        ] {
+            let ty = Ty::FnPtr(code);
+            assert!(!ty.is_valid(), "{code:#x}");
+            assert!(ty.fn_sig().is_none(), "{code:#x}");
+            assert!(ty.spelling().contains("ਅਵੈਧਕਿਸਮ"), "{code:#x}");
+        }
+        // Canonical codes round-trip: 0..=6 params, scalar and
+        // unit results.
+        for count in 0..=6 {
+            let params: Vec<Ty> = Ty::SCALARS.iter().copied().cycle().take(count).collect();
+            for result in [Ty::I32, Ty::Unit] {
+                let ty = Ty::fn_ptr(&params, result).unwrap();
+                assert!(ty.is_valid());
+                assert_eq!(ty.fn_sig().unwrap(), (params.clone(), result));
+            }
+        }
+    }
+    #[test]
+    fn module_ast_is_a_cloneable_value() {
+        // Whole-module AST values compare and clone like Expr/Stmt/
+        // Function already did, so later stages can transform a
+        // copy without disturbing the parsed original.
+        let module = parse_module(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਚੋਣ ਰੰਗ { ਲਾਲ, ਨੀਲਾ(ਪੂਰਨ੩੨) } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+        )
+        .unwrap();
+        let copy = module.clone();
+        assert_eq!(module, copy);
+        assert_eq!(copy.structs[0].name, "ਬਿੰਦੂ");
+        assert_eq!(copy.enums[0].variants.len(), 2);
     }
 }

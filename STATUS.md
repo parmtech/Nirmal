@@ -5,9 +5,9 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **122 covered, 4 partial, 4 deferred.**
-Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring. Bacha: per-boli native verification (01/02/03/17 deferred) — fixture pass coverage da daava nahi.
-License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental hai.
+Conformance (`docs/CONFORMANCE.tsv`, 131 cases): **123 covered, 4 partial, 4 deferred.**
+Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring, C19 clause-scoped negation ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ" = show) + sawaal/shart/taali/reported-Roman abstain guard. Bacha: per-boli native verification (01/02/03/17 deferred) — fixture pass coverage da daava nahi.
+License: Apache-2.0. Koi stable release nahi — experimental hai.
 
 ## Baneya hai (evidence naal)
 
@@ -61,7 +61,12 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
   bookkeeping nahi). Raw pointers *T / *ਬਦਲ T + ਅਸੁਰੱਖਿਅਤ { } unsafe block
   vi chalde ne: deref/arithmetic/raw-to-reference sirf unsafe andar,
   ਖਾਲੀਪਤਾ null, native ptr codegen (docs/PERFORMANCE.md experiment 1).
-  Bacha: text/aggregate ownership, reborrow, captures/channels/locks.
+  Reborrow (C05, syntax PROPOSED): &*r / &ਬਦਲ *r child borrow,
+  parent suspended while child lives, shared+shared coexist,
+  exclusive parameter reborrowed repeatedly without move,
+  native ptr load, koi runtime bookkeeping nahi.
+  Bacha: text/aggregate ownership, captures/channels/locks;
+  selfhost emitter vich reborrow parity hale baki hai.
 - **Struct subset chalda hai:** ਬਣਤਰ (alias ਢਾਂਚਾ) scalar fields,
   construction saare fields exactly once, field access/assign,
   pass/return by value, native LLVM struct (docs/PERFORMANCE.md E5).
@@ -70,7 +75,13 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
   (non-exhaustive reject, v0.5-17/18), native LLVM { i8, iN } tagged
   struct + switch dispatch, koi allocation/boxing nahi
   (docs/PERFORMANCE.md E6). Syntax PROPOSED.
-  Generic ਨਤੀਜਾ<T,E> / ਚੋਣਵਾਂ<T> (Option) scalar payloads naal monomorphize hunde ne, instantiation context to, guess nahi. Bacha: modules, user generics (v0.5 deferred).
+  Generic ਨਤੀਜਾ<T,E> / ਚੋਣਵਾਂ<T> (Option) scalar payloads naal monomorphize hunde ne, instantiation context to, guess nahi.
+  User generic functions (C11) implemented: ਕੰਮ ਨਾਂ<T, U>(...) -> ...,
+  explicit type arguments ਨਾਂ<ਕਿਸਮ>(args) naal parse-time monomorphize,
+  har instantiation concrete type naal check hundi hai, zero runtime
+  cost (boxing/dispatch nahi), syntax PROPOSED (v0.5-21). Bacha: generic
+  ਬਣਤਰ/ਚੋਣ declarations, type-argument inference, cross-module generic
+  calls, selfhost emitter parity.
 - C-layout fixture (v0.3-19 deferred; struct/ABI layout hale design hai).
 - **Hardware subset chalda hai (v0.6):** ਅਸਥਿਰਪੜ੍ਹੋ/ਅਸਥਿਰਲਿਖੋ volatile MMIO,
   ਪਰਮਾਣੂਪੜ੍ਹੋ/ਪਰਮਾਣੂਲਿਖੋ atomics named orders naal (ਢਿੱਲਾ/ਗ੍ਰਹਿਣ/ਰਿਹਾਈ/ਗ੍ਰਹਿਣਛੱਡ/ਕ੍ਰਮਬੱਧ,
@@ -84,8 +95,8 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
 
 ## Agla queue (blueprint order vich)
 
-1. v0.5 modules/user generics; v0.4 bacha destructor/allocation/concurrency + v0.3-19 C-layout struct/ABI naal.
-2. Modules → user generics.
+1. v0.5 generic ਬਣਤਰ/ਚੋਣ + inference; v0.4 bacha destructor/allocation/concurrency + v0.3-19 C-layout struct/ABI naal.
+2. User generic functions ho gaye (C11); agla generic types.
 3. Kernel hardening: page fault, typed MMIO ik driver vich (W^X/IPI/per-CPU ho chuke).
 4. Bharosa: formatter, LSP basic, fuzzing CI, wadda benchmark suite — bina number de koi speed claim nahi.
 
@@ -96,3 +107,4 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
 - **Owner focus:** fast acting, memory-rich/efficient, powerful, reliable — machine/hardware level C/Rust/Zig wargi power/performance. Har feature eh test pass kare; speed da claim sirf benchmark number naal.
 - **Sirf hardware limitation hai, baki koi nahi:** Nirmal apni koi hadd na lave — na size, na speed, na feature, na boli di. Je koi hadd hai taan oh hardware di hai (memory, CPU, device) ya safety/proof di; software di banayi hadd mile taan oh bug hai, theek karo ya wajah likho.
 - **Ghatt resources, wadh results:** har cheez vich fast + reliable + secure + safe ikko vaar — ghatt memory/CPU/size vich wadh kam. Ik cheez tez karke dooji kamzor karna jeet nahi; har badlav chaar number naal parkho: runtime, memory, size, safety test.
+- **Saariyaan vich agge:** speed, memory, size, reliability, security, safety, boli samajh, compile/boot time — har cheez vich agge rehna hai, ikko vich nahi. Je kise cheez vich pichhe haan taan oh gap likho te combination badal ke try jaari rakho, lukao na.

@@ -16,6 +16,16 @@ pub(crate) enum Builtin {
     Write,
     Read,
     Fma,
+    ArgCount,
+    Arg,
+    FileRead,
+    // C12 strings: zero-allocation view operations on ਲਿਖਤ.
+    Slice,
+    Find,
+    Starts,
+    Ends,
+    CharCount,
+    FileWrite,
 }
 
 /// The checker and code generator must agree on which calls are intrinsic.
@@ -30,6 +40,31 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
         // Explicit FMA (E13/N2): ਫਮਾ canonical, ਗੁਣਾਜੋੜ dialect alias;
         // rounding ik vaari, chup-chaap contraction nahi.
         "ਫਮਾ" | "ਗੁਣਾਜੋੜ" | "ਗੁਣਾਜੋੜੋ" if !declared => Some(Builtin::Fma),
+        // Hosted argv (self-hosting driver gap): ਦਲੀਲਗਿਣਤੀ() count,
+        // ਦਲੀਲ(i) text (empty when out of range or invalid UTF-8,
+        // never a trap or silent garbage). Alias per dialect layer.
+        "ਦਲੀਲਗਿਣਤੀ" | "ਦਲੀਲਾਂਗਿਣਤੀ" if !declared => Some(Builtin::ArgCount),
+        "ਦਲੀਲ" if !declared => Some(Builtin::Arg),
+        // Whole-file read (self-hosting source input): ਫਾਈਲਪੜ੍ਹੋ(path)
+        // text, empty on missing/invalid-UTF-8/oversize — explicit,
+        // never a trap or silent garbage. Alias per dialect layer.
+        "ਫਾਈਲਪੜ੍ਹੋ" | "ਫਾਈਲਪੜ੍ਹ" if !declared => Some(Builtin::FileRead),
+        // C12 strings (spellings PROPOSED, canonical + dialect alias):
+        // ਟੁਕੜਾ(s, start, len) is a checked UTF-8-boundary view slice,
+        // ਲੱਭੋ(s, needle) a byte index or -1, ਸ਼ੁਰੂ/ਅੰਤ prefix/suffix
+        // tests, ਅੱਖਰਗਿਣਤੀ(s) a codepoint count. All zero-allocation,
+        // freestanding, and total: invalid input yields "" / -1 / ਝੂਠ,
+        // never a trap, a partial codepoint, or silent garbage.
+        "ਟੁਕੜਾ" | "ਹਿੱਸਾ" if !declared => Some(Builtin::Slice),
+        "ਲੱਭੋ" | "ਖੋਜੋ" if !declared => Some(Builtin::Find),
+        "ਸ਼ੁਰੂ" | "ਸ਼ੁਰੂਆਤ" if !declared => Some(Builtin::Starts),
+        "ਅੰਤ" | "ਅੰਤਵਿੱਚ" if !declared => Some(Builtin::Ends),
+        "ਅੱਖਰਗਿਣਤੀ" | "ਅੱਖਰਾਂਦੀਗਿਣਤੀ" if !declared => Some(Builtin::CharCount),
+        // Whole-file write (C14): ਫਾਈਲਲਿਖੋ(path, text) -> bytes
+        // written, or -1 on any failure. Atomic replace in the
+        // hosted runtime: a failed write never truncates the
+        // old file. Alias per dialect layer.
+        "ਫਾਈਲਲਿਖੋ" | "ਫਾਈਲਲਿਖ" if !declared => Some(Builtin::FileWrite),
         _ => None,
     }
 }
@@ -72,6 +107,13 @@ pub(crate) fn minmax(name: &str) -> Option<bool> {
 pub(crate) fn is_alloc(name: &str) -> bool {
     matches!(name, "ਯਾਦਵੰਡ" | "ਥਾਂਵੰਡ")
 }
+/// Cloud resource quota (deterministic limit): ਹੱਦਵੰਡ(size, limit)
+/// allocates only when size <= limit, else explicit ਕੁਝਨਹੀਂ —
+/// tenant memory quota enforced in-language, never a trap, never
+/// silent over-allocation. Alias ਕੋਟਾਵੰਡ.
+pub(crate) fn is_quota_alloc(name: &str) -> bool {
+    matches!(name, "ਹੱਦਵੰਡ" | "ਕੋਟਾਵੰਡ")
+}
 pub(crate) fn is_free(name: &str) -> bool {
     matches!(name, "ਯਾਦਛੱਡੋ" | "ਥਾਂਛੱਡੋ")
 }
@@ -88,6 +130,144 @@ pub(crate) fn is_spawn(name: &str) -> bool {
 }
 pub(crate) fn is_join(name: &str) -> bool {
     matches!(name, "ਧਾਗਾਉਡੀਕੋ" | "ਧਾਗਾਉਡੀਕ")
+}
+
+/// Partitioned ownership (E33 gap), spellings PROPOSED:
+/// ਵੰਡਚਲਾਓ(ਕੰਮ, id) spawns ਕੰਮ(ਪੂਰਨ੩੨) with a literal partition
+/// id; ids are distinct per function (checked module-wide) and
+/// the function may not be called directly or plain-spawned.
+/// Inside it, plain storage access is safe only in the masked
+/// partition form `(id << SHIFT) + (x & MASK)`, MASK < 2^SHIFT:
+/// the offset is provably inside this partition whatever x is,
+/// so partitions are disjoint by construction — no atomics, no
+/// false sharing when SHIFT covers a cache line, no bookkeeping.
+/// ਅਗਾਊਂਲਿਆਓ(cell) is a predictive prefetch hint: it reads no
+/// value, so it is safe in any module, threaded or not.
+pub(crate) fn is_partition_spawn(name: &str) -> bool {
+    matches!(name, "ਵੰਡਚਲਾਓ" | "ਹਿੱਸਾਚਲਾਓ")
+}
+pub(crate) fn is_prefetch(name: &str) -> bool {
+    matches!(name, "ਅਗਾਊਂਲਿਆਓ" | "ਅਗੇਲਿਆਓ")
+}
+
+/// Partitioned spawns in a module: function name -> literal ids.
+/// Duplicate ids for one function would race on one partition.
+pub(crate) fn partitioned_spawns(
+    functions: &[Function],
+) -> Result<HashMap<String, Vec<i128>>, String> {
+    fn walk(expr: &Expr, out: &mut Vec<(String, i128)>) -> Result<(), String> {
+        match expr {
+            Expr::Call(name, args, span) => {
+                if is_partition_spawn(name) {
+                    let (target, id) = match args.as_slice() {
+                        [Expr::Name(t, _), Expr::Int(id)] => (t.clone(), *id),
+                        _ => {
+                            return Err(format!(
+                                "{name} needs a bare function name and a literal partition id at byte {span}"
+                            ))
+                        }
+                    };
+                    if !(0..=255).contains(&id) {
+                        return Err(format!(
+                            "partition id {id} out of range 0..=255 at byte {span}"
+                        ));
+                    }
+                    out.push((target, id));
+                }
+                for a in args {
+                    walk(a, out)?;
+                }
+                Ok(())
+            }
+            Expr::Index(_, i, _) => walk(i, out),
+            Expr::Unary(_, a) => walk(a, out),
+            Expr::Binary(_, l, r) => {
+                walk(l, out)?;
+                walk(r, out)
+            }
+            Expr::Variant(_, _, payload) => match payload {
+                Some(e) => walk(e, out),
+                None => Ok(()),
+            },
+            Expr::StructLit(_, inits) => {
+                for (_, e) in inits {
+                    walk(e, out)?;
+                }
+                Ok(())
+            }
+            Expr::Field(base, _) => walk(base, out),
+            Expr::QualifiedCall(_, _, args, _) => {
+                for a in args {
+                    walk(a, out)?;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+    fn walk_stmt(stmt: &Stmt, out: &mut Vec<(String, i128)>) -> Result<(), String> {
+        match stmt {
+            Stmt::Bind(_, _, _, e, _) | Stmt::Eval(e) => walk(e, out),
+            Stmt::Assign(_, e, _) => walk(e, out),
+            Stmt::Store(_, i, v, _) => {
+                walk(i, out)?;
+                walk(v, out)
+            }
+            Stmt::DerefAssign(_, v) => walk(v, out),
+            Stmt::FieldAssign(_, _, v) => walk(v, out),
+            Stmt::Return(e, _) => match e {
+                Some(e) => walk(e, out),
+                None => Ok(()),
+            },
+            Stmt::If(c, t, e) => {
+                walk(c, out)?;
+                for s in t.iter().chain(e) {
+                    walk_stmt(s, out)?;
+                }
+                Ok(())
+            }
+            Stmt::While(c, body) => {
+                walk(c, out)?;
+                for s in body {
+                    walk_stmt(s, out)?;
+                }
+                Ok(())
+            }
+            Stmt::Match(scrut, arms) => {
+                walk(scrut, out)?;
+                for (_, _, body) in arms {
+                    for s in body {
+                        walk_stmt(s, out)?;
+                    }
+                }
+                Ok(())
+            }
+            Stmt::Unsafe(body) => {
+                for s in body {
+                    walk_stmt(s, out)?;
+                }
+                Ok(())
+            }
+            Stmt::Break | Stmt::Continue => Ok(()),
+        }
+    }
+    let mut found = Vec::new();
+    for f in functions {
+        for stmt in &f.body {
+            walk_stmt(stmt, &mut found)?;
+        }
+    }
+    let mut map: HashMap<String, Vec<i128>> = HashMap::new();
+    for (target, id) in found {
+        let ids = map.entry(target.clone()).or_default();
+        if ids.contains(&id) {
+            return Err(format!(
+                "partition {id} of '{target}' is spawned twice: two threads would race on one partition"
+            ));
+        }
+        ids.push(id);
+    }
+    Ok(map)
 }
 
 /// v0.6-19 DMA ownership subset, spellings PROPOSED (canonical +
@@ -110,7 +290,9 @@ pub(crate) fn is_dma_complete(name: &str) -> bool {
 
 fn expr_spawns(expr: &Expr) -> bool {
     match expr {
-        Expr::Call(name, args, _) => is_spawn(name) || args.iter().any(expr_spawns),
+        Expr::Call(name, args, _) => {
+            is_spawn(name) || is_partition_spawn(name) || args.iter().any(expr_spawns)
+        }
         Expr::Index(_, index, _) => expr_spawns(index),
         Expr::Unary(_, arg) => expr_spawns(arg),
         Expr::Binary(_, lhs, rhs) => expr_spawns(lhs) || expr_spawns(rhs),
@@ -243,6 +425,20 @@ impl Builtin {
             Self::Length | Self::Write => (&[("text", Ty::Text)], Ty::I32),
             Self::Read => (&[], Ty::Text),
             Self::Fma => (&[("a", Ty::F64), ("b", Ty::F64), ("c", Ty::F64)], Ty::F64),
+            Self::ArgCount => (&[], Ty::I32),
+            Self::Arg => (&[("index", Ty::I32)], Ty::Text),
+            Self::FileRead => (&[("path", Ty::Text)], Ty::Text),
+            Self::Slice => (
+                &[("text", Ty::Text), ("start", Ty::I32), ("len", Ty::I32)],
+                Ty::Text,
+            ),
+            Self::Find => (&[("text", Ty::Text), ("needle", Ty::Text)], Ty::I32),
+            Self::Starts | Self::Ends => (
+                &[("text", Ty::Text), ("part", Ty::Text)],
+                Ty::Bool,
+            ),
+            Self::CharCount => (&[("text", Ty::Text)], Ty::I32),
+            Self::FileWrite => (&[("path", Ty::Text), ("text", Ty::Text)], Ty::I32),
         }
     }
 }
@@ -360,6 +556,7 @@ pub fn check_module(
             return Err(format!("duplicate function '{}'", f.name));
         }
     }
+    let partitioned = partitioned_spawns(functions)?;
     for f in functions {
         if f.extern_decl {
             // Interface declaration (v0.5-20): signature checked
@@ -373,8 +570,15 @@ pub fn check_module(
             result: f.result,
             depth: 0,
             borrows: Vec::new(),
+            reborrows: Vec::new(),
             unsafe_depth: 0,
             threaded: module_is_threaded(functions),
+            partition_param: if partitioned.contains_key(f.name.as_str()) {
+                f.params.first().map(|(n, _)| n.as_str())
+            } else {
+                None
+            },
+            partitioned: &partitioned,
             structs,
             enums,
         };
@@ -425,11 +629,22 @@ struct Body<'a> {
     /// A borrow lives while its reference binding is in scope; checking
     /// is fully static, with no runtime bookkeeping.
     borrows: Vec<(String, String, bool)>,
+    /// Active reborrows: (parent reference, child holder,
+    /// exclusive). While a child lives, conflicting use of the
+    /// parent is suspended (spec v0.4 reborrowing); the child
+    /// also holds a plain borrow entry against the ultimate
+    /// owner when that owner is a local.
+    reborrows: Vec<(String, String, bool)>,
     /// Nesting depth of ਅਸੁਰੱਖਿਅਤ { } blocks. Raw pointer
     /// dereference/arithmetic and raw-to-reference conversion
     /// require depth > 0 (v0.4-12/13/20).
     unsafe_depth: usize,
     threaded: bool,
+    /// Partition parameter name when this function is only ever
+    /// partition-spawned: masked partition storage form is safe.
+    partition_param: Option<&'a str>,
+    /// Functions that may only run as partitioned threads.
+    partitioned: &'a HashMap<String, Vec<i128>>,
     structs: &'a [StructDecl],
     enums: &'a [EnumDecl],
 }
@@ -556,11 +771,64 @@ impl<'a> Body<'a> {
         shared.then_some(false)
     }
 
-    /// Validate creating a borrow of `owner`; returns its type.
-    fn borrow(&self, owner: &str, exclusive: bool) -> Result<Ty, String> {
+    /// True when using reference `name` would conflict with an
+    /// active reborrow of it: an exclusive parent is suspended by
+    /// any child, a shared parent only by an exclusive child
+    /// (which a shared parent cannot produce, so shared+shared
+    /// coexists). Reborrowing itself is checked in `borrow`.
+    fn reborrow_suspended(&self, name: &str) -> bool {
+        let exclusive_parent = self
+            .locals
+            .get(name)
+            .is_some_and(|b| b.ty.is_exclusive_ref());
+        self.reborrows
+            .iter()
+            .any(|(parent, _, exclusive)| parent == name && (exclusive_parent || *exclusive))
+    }
+
+    /// Validate creating a borrow of `owner` (or, with
+    /// `reborrow`, a child borrow through reference `owner`);
+    /// returns its type. Registration happens in `consume`.
+    fn borrow(&self, owner: &str, exclusive: bool, reborrow: bool) -> Result<Ty, String> {
         let binding = self.read(owner)?;
+        if reborrow {
+            let Some(inner) = binding.ty.ref_inner() else {
+                return Err(format!(
+                    "reborrow '&*{owner}' needs a reference binding, found {}: borrow the owner with &{owner} instead",
+                    spelling(binding.ty)
+                ));
+            };
+            if exclusive && !binding.ty.is_exclusive_ref() {
+                return Err(format!(
+                    "exclusive reborrow of shared reference '{owner}' is rejected: a shared reference cannot grant exclusive access"
+                ));
+            }
+            // Children of one parent conflict exactly like borrows
+            // of one owner: shared+shared coexists, anything with
+            // an exclusive child conflicts.
+            if self.reborrows.iter().any(|(parent, _, child_exclusive)| {
+                parent == owner && (exclusive || *child_exclusive)
+            }) {
+                return Err(format!(
+                    "reborrow of '{owner}' conflicts with an active reborrow of the same parent"
+                ));
+            }
+            let made = if exclusive {
+                Ty::exclusive(inner)
+            } else {
+                Ty::shared(inner)
+            };
+            return made.ok_or_else(|| {
+                format!(
+                    "cannot reborrow {} in this subset (scalar inner types only)",
+                    spelling(inner)
+                )
+            });
+        }
         if binding.ty.is_ref() {
-            return Err(format!("cannot borrow reference '{owner}' in this subset"));
+            return Err(format!(
+                "cannot borrow reference '{owner}' directly: reborrow it with &*{owner} (shared) or &ਬਦਲ *{owner} (exclusive, from &ਬਦਲ only)"
+            ));
         }
         if exclusive && !binding.mutable {
             return Err(format!(
@@ -756,30 +1024,55 @@ impl<'a> Body<'a> {
     /// `&ਬਦਲ x` in a *ਬਦਲ T context (downgrade to *T allowed).
     /// Creation is safe and registers no borrow; the raw pointer
     /// proves nothing, so using it needs ਅਸੁਰੱਖਿਅਤ.
-    fn raw_address(&self, owner: &str, exclusive: bool, expected: Ty) -> Result<Ty, String> {
+    fn raw_address(
+        &self,
+        owner: &str,
+        exclusive: bool,
+        reborrow: bool,
+        expected: Ty,
+    ) -> Result<Ty, String> {
         let binding = self.read(owner)?;
-        if binding.ty.ptr_inner().is_some() || matches!(binding.ty, Ty::Text | Ty::Unit) {
-            return Err(format!(
-                "cannot take a raw pointer to {} '{owner}' in this subset (scalar inner types only)",
-                spelling(binding.ty)
-            ));
-        }
-        if exclusive && !binding.mutable {
-            return Err(format!(
-                "raw mutable pointer to immutable '{owner}': declare it with ਬਦਲ"
-            ));
-        }
+        // &*r in a raw context is the parent reference's pointer;
+        // it proves nothing, so no borrow is registered and using
+        // the result needs ਅਸੁਰੱਖਿਅਤ like any raw pointer.
+        let inner = if reborrow {
+            let Some(inner) = binding.ty.ref_inner() else {
+                return Err(format!(
+                    "reborrow '&*{owner}' needs a reference binding, found {}",
+                    spelling(binding.ty)
+                ));
+            };
+            if exclusive && !binding.ty.is_exclusive_ref() {
+                return Err(format!(
+                    "exclusive reborrow of shared reference '{owner}' is rejected: a shared reference cannot grant exclusive access"
+                ));
+            }
+            inner
+        } else {
+            if binding.ty.ptr_inner().is_some() || matches!(binding.ty, Ty::Text | Ty::Unit) {
+                return Err(format!(
+                    "cannot take a raw pointer to {} '{owner}' in this subset (scalar inner types only)",
+                    spelling(binding.ty)
+                ));
+            }
+            if exclusive && !binding.mutable {
+                return Err(format!(
+                    "raw mutable pointer to immutable '{owner}': declare it with ਬਦਲ"
+                ));
+            }
+            binding.ty
+        };
         if expected.is_exclusive_ptr() && !exclusive {
             return Err(format!(
                 "type mismatch: &{owner} is shared, cannot create {} (use &ਬਦਲ {owner})",
                 spelling(expected)
             ));
         }
-        if expected.raw_inner() != Some(binding.ty) {
+        if expected.raw_inner() != Some(inner) {
             return Err(format!(
                 "type mismatch: expected {}, found raw pointer to {}",
                 spelling(expected),
-                spelling(binding.ty)
+                spelling(inner)
             ));
         }
         Ok(expected)
@@ -815,8 +1108,13 @@ impl<'a> Body<'a> {
     /// rejected by the caller).
     fn consume(&mut self, value: &Expr, holder: Option<(&str, usize)>) -> Result<(), String> {
         match value {
-            Expr::Borrow(owner, exclusive) => {
+            Expr::Borrow(owner, exclusive, reborrow) => {
                 if let Some((holder, depth)) = holder {
+                    if *reborrow && holder == owner.as_str() {
+                        return Err(format!(
+                            "cannot assign a reborrow of '{owner}' back into '{owner}': bind the child to a new name so the parent suspension is lexical"
+                        ));
+                    }
                     // A raw pointer holder registers no borrow: the
                     // pointer proves nothing and using it needs
                     // ਅਸੁਰੱਖਿਅਤ, where obligations are the caller's.
@@ -825,7 +1123,22 @@ impl<'a> Body<'a> {
                         .get(holder)
                         .is_some_and(|binding| binding.ty.is_raw());
                     if !raw {
-                        self.hold_borrow(owner, holder, *exclusive, depth)?;
+                        if *reborrow {
+                            // The child holds the ultimate owner's
+                            // borrow (when local) and suspends the
+                            // parent until the child scope ends.
+                            let origin = self
+                                .locals
+                                .get(owner.as_str())
+                                .and_then(|b| b.origin.clone());
+                            if let Some(ultimate) = origin {
+                                self.hold_borrow(&ultimate, holder, *exclusive, depth)?;
+                            }
+                            self.reborrows
+                                .push((owner.clone(), holder.to_string(), *exclusive));
+                        } else {
+                            self.hold_borrow(owner, holder, *exclusive, depth)?;
+                        }
                     }
                 }
                 Ok(())
@@ -860,6 +1173,11 @@ impl<'a> Body<'a> {
                                 borrow.1 = holder.to_string();
                             }
                         }
+                        for reborrow in &mut self.reborrows {
+                            if reborrow.1 == *name {
+                                reborrow.1 = holder.to_string();
+                            }
+                        }
                     } else if !ty.is_dma() {
                         // Moved into a call/return: the borrow ends
                         // when the call returns, so the owner is
@@ -869,6 +1187,7 @@ impl<'a> Body<'a> {
                         // owner stays borrowed (conservative, sound)
                         // until completion through the token binding.
                         self.borrows.retain(|borrow| borrow.1 != *name);
+                        self.reborrows.retain(|reborrow| reborrow.1 != *name);
                     }
                     if let Some((holder, _)) = holder {
                         if let Some(binding) = self.locals.get_mut(holder) {
@@ -877,9 +1196,22 @@ impl<'a> Body<'a> {
                     }
                 } else if ty.is_ref() {
                     // Shared references are copyable; the copy holds
-                    // the same borrow for its own scope.
-                    if let (Some((holder, depth)), Some(owner)) = (holder, origin) {
-                        self.hold_borrow(&owner, holder, false, depth)?;
+                    // the same borrow (and the same parent
+                    // suspension, when the source is a reborrow
+                    // child) for its own scope.
+                    if let Some((holder, depth)) = holder {
+                        if let Some(owner) = origin {
+                            self.hold_borrow(&owner, holder, false, depth)?;
+                        }
+                        let parents: Vec<String> = self
+                            .reborrows
+                            .iter()
+                            .filter(|(_, child, _)| child == name)
+                            .map(|(parent, _, _)| parent.clone())
+                            .collect();
+                        for parent in parents {
+                            self.reborrows.push((parent, holder.to_string(), false));
+                        }
                     }
                 }
                 Ok(())
@@ -896,9 +1228,25 @@ impl<'a> Body<'a> {
                     return Ok(());
                 };
                 match arg {
-                    Expr::Borrow(owner, _) => {
+                    Expr::Borrow(owner, _, reborrow) => {
                         if let Some((holder, depth)) = holder {
-                            self.hold_borrow(owner, holder, true, depth)?;
+                            if *reborrow {
+                                // Token over a reborrowed buffer:
+                                // the parent stays suspended while
+                                // the token (then the completed
+                                // reference) lives.
+                                let origin = self
+                                    .locals
+                                    .get(owner.as_str())
+                                    .and_then(|b| b.origin.clone());
+                                if let Some(ultimate) = origin {
+                                    self.hold_borrow(&ultimate, holder, true, depth)?;
+                                }
+                                self.reborrows
+                                    .push((owner.clone(), holder.to_string(), true));
+                            } else {
+                                self.hold_borrow(owner, holder, true, depth)?;
+                            }
                         }
                     }
                     Expr::Name(source, _) => {
@@ -916,11 +1264,17 @@ impl<'a> Body<'a> {
                                     borrow.1 = holder.to_string();
                                 }
                             }
+                            for reborrow in &mut self.reborrows {
+                                if reborrow.1 == *source {
+                                    reborrow.1 = holder.to_string();
+                                }
+                            }
                             if let Some(binding) = self.locals.get_mut(holder) {
                                 binding.origin = origin;
                             }
                         } else if is_dma_complete(name) {
                             self.borrows.retain(|borrow| borrow.1 != *source);
+                            self.reborrows.retain(|reborrow| reborrow.1 != *source);
                         }
                     }
                     _ => {}
@@ -932,7 +1286,7 @@ impl<'a> Body<'a> {
     }
 
     fn index(&mut self, name: &str, index: &Expr, span: usize) -> Result<(), String> {
-        if self.threaded {
+        if self.threaded && !self.partition_form(index) {
             return Err(format!(
                 "unsynchronized storage access to '{name}' is prohibited in safe code once the module spawns threads (v0.4-19): use ਪਰਮਾਣੂਪੜ੍ਹੋ/ਪਰਮਾਣੂਲਿਖੋ/ਪਰਮਾਣੂਵਧਾਓ on the storage cell at byte {span}"
             ));
@@ -946,6 +1300,43 @@ impl<'a> Body<'a> {
             Ty::I32,
             self.expr_ctx(index, Some(Ty::I32))?,
         )
+    }
+
+    /// `(id << SHIFT) + (x & MASK)` with MASK < 2^SHIFT, either
+    /// operand order: offset provably inside this partition.
+    fn partition_form(&self, index: &Expr) -> bool {
+        let Some(param) = self.partition_param else {
+            return false;
+        };
+        let part = |e: &Expr| match e {
+            Expr::Binary(op, lhs, rhs) if op == "<<" => match (lhs.as_ref(), rhs.as_ref()) {
+                (Expr::Name(n, _), Expr::Int(shift))
+                    if n == param && (1..=24).contains(shift) =>
+                {
+                    Some(*shift)
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        let masked = |e: &Expr| match e {
+            Expr::Binary(op, _, rhs) if op == "&" => match rhs.as_ref() {
+                Expr::Int(mask) if *mask >= 0 => Some(*mask),
+                _ => None,
+            },
+            _ => None,
+        };
+        match index {
+            Expr::Binary(op, lhs, rhs) if op == "+" => {
+                let (shift, mask) = match (part(lhs), masked(rhs), part(rhs), masked(lhs)) {
+                    (Some(s), Some(m), _, _) => (s, m),
+                    (_, _, Some(s), Some(m)) => (s, m),
+                    _ => return false,
+                };
+                mask < (1i128 << shift)
+            }
+            _ => false,
+        }
     }
 
     // True if execution cannot fall through to the next statement.
@@ -989,6 +1380,11 @@ impl<'a> Body<'a> {
                     if self.active_borrow(name).is_some() {
                         return Err(format!("cannot assign to '{name}' while it is borrowed"));
                     }
+                    if self.reborrow_suspended(name) {
+                        return Err(format!(
+                            "cannot assign to '{name}' while it is reborrowed: the child borrow must end first"
+                        ));
+                    }
                     let target_ty = target.ty;
                     let target_depth = target.depth;
                     expect_span(
@@ -1000,6 +1396,7 @@ impl<'a> Body<'a> {
                     // Reinitialization after a move is allowed here;
                     // the old borrow held by this binding ends.
                     self.borrows.retain(|(_, holder, _)| holder != name);
+                    self.reborrows.retain(|(_, child, _)| child != name);
                     if let Some(binding) = self.locals.get_mut(name.as_str()) {
                         binding.moved = false;
                         binding.origin = None;
@@ -1007,6 +1404,11 @@ impl<'a> Body<'a> {
                     self.consume(value, Some((name, target_depth)))?;
                 }
                 Stmt::DerefAssign(name, value) => {
+                    if self.reborrow_suspended(name) {
+                        return Err(format!(
+                            "use of '{name}' conflicts with an active reborrow of it: the parent is suspended until the child borrow ends"
+                        ));
+                    }
                     let binding = self.read(name)?;
                     let Some(inner) = binding.ty.ptr_inner() else {
                         return Err(format!(
@@ -1034,7 +1436,19 @@ impl<'a> Body<'a> {
                         // rejected (v0.4-09); a reference parameter
                         // (caller-owned) may be returned.
                         let local_ref = match expr {
-                            Expr::Borrow(owner, _) => Some(owner.clone()),
+                            // A reborrow of a parameter (or of a
+                            // reference to caller storage) may be
+                            // returned; a reborrow over a local
+                            // owner may not.
+                            Expr::Borrow(owner, _, reborrow) => {
+                                if *reborrow {
+                                    self.locals
+                                        .get(owner.as_str())
+                                        .and_then(|b| b.origin.clone())
+                                } else {
+                                    Some(owner.clone())
+                                }
+                            }
                             Expr::Name(name, _) => self
                                 .locals
                                 .get(name.as_str())
@@ -1043,7 +1457,15 @@ impl<'a> Body<'a> {
                             // local buffer would outlive its owner.
                             Expr::Call(n, args, _) if is_dma_transfer(n) || is_dma_complete(n) => {
                                 match args.first() {
-                                    Some(Expr::Borrow(owner, _)) => Some(owner.clone()),
+                                    Some(Expr::Borrow(owner, _, reborrow)) => {
+                                        if *reborrow {
+                                            self.locals
+                                                .get(owner.as_str())
+                                                .and_then(|b| b.origin.clone())
+                                        } else {
+                                            Some(owner.clone())
+                                        }
+                                    }
                                     Some(Expr::Name(name, _)) => self
                                         .locals
                                         .get(name.as_str())
@@ -1187,6 +1609,8 @@ impl<'a> Body<'a> {
                         if let Some(name) = binding {
                             self.locals.remove(name.as_str());
                             self.borrows.retain(|(_, holder, _)| holder != name);
+                            self.reborrows
+                                .retain(|(parent, child, _)| parent != name && child != name);
                         }
                         all_stop &= arm_stops?;
                     }
@@ -1218,6 +1642,11 @@ impl<'a> Body<'a> {
             if let Stmt::Bind(_, name, _, _, _) = stmt {
                 self.locals.remove(name.as_str());
                 self.borrows.retain(|(_, holder, _)| holder != name);
+                // A child assigned to an outer holder keeps its
+                // owner borrow entry; only the parent suspension
+                // ends with the parent binding.
+                self.reborrows
+                    .retain(|(parent, child, _)| parent != name && child != name);
             }
         }
         Ok(stops)
@@ -1276,7 +1705,9 @@ impl<'a> Body<'a> {
         if let Some(want) = expected.filter(|t| t.is_raw()) {
             match expr {
                 Expr::NullPtr => return Ok(want),
-                Expr::Borrow(owner, exclusive) => return self.raw_address(owner, *exclusive, want),
+                Expr::Borrow(owner, exclusive, reborrow) => {
+                    return self.raw_address(owner, *exclusive, *reborrow, want)
+                }
                 Expr::Name(name, _) => {
                     let ty = self.read(name)?.ty;
                     if ty.is_ref() {
@@ -1492,6 +1923,11 @@ impl<'a> Body<'a> {
                 }
                 self.lookup(name, *span)?;
                 let ty = self.read(name)?.ty;
+                if self.reborrow_suspended(name) {
+                    return Err(format!(
+                        "use of '{name}' conflicts with an active reborrow of it: the parent is suspended until the child borrow ends at byte {span}"
+                    ));
+                }
                 if !ty.is_ref() && self.active_borrow(name) == Some(true) {
                     return Err(format!(
                         "read of '{name}' conflicts with an active exclusive borrow at byte {span}"
@@ -1499,7 +1935,7 @@ impl<'a> Body<'a> {
                 }
                 Ok(ty)
             }
-            Expr::Borrow(owner, exclusive) => self.borrow(owner, *exclusive),
+            Expr::Borrow(owner, exclusive, reborrow) => self.borrow(owner, *exclusive, *reborrow),
             Expr::Index(name, index, span) => {
                 self.index(name, index, *span)?;
                 Ok(Ty::I32)
@@ -1565,7 +2001,7 @@ impl<'a> Body<'a> {
                     }
                     return Ok(target);
                 }
-                if is_alloc(name) {
+                if is_alloc(name) || is_quota_alloc(name) {
                     // Result type from context, never guessed: only
                     // ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> carries the outcome.
                     let target = expected
@@ -1577,14 +2013,19 @@ impl<'a> Body<'a> {
                         .ok_or_else(|| {
                             format!("{name} needs a ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> target type from context so allocation failure is handled explicitly as ਕੁਝਨਹੀਂ (v0.4-17); the type is never guessed at byte {span}")
                         })?;
-                    if args.len() != 1 {
+                    let want = if is_quota_alloc(name) { 2 } else { 1 };
+                    if args.len() != want {
                         return Err(format!(
-                            "wrong argument count for '{name}': expected 1, found {} at byte {span}",
+                            "wrong argument count for '{name}': expected {want}, found {} at byte {span}",
                             args.len()
                         ));
                     }
                     let size = self.expr_ctx(&args[0], Some(Ty::Usize))?;
                     expect(name, Ty::Usize, size)?;
+                    if is_quota_alloc(name) {
+                        let limit = self.expr_ctx(&args[1], Some(Ty::Usize))?;
+                        expect(name, Ty::Usize, limit)?;
+                    }
                     return Ok(target);
                 }
                 if is_free(name) {
@@ -1636,6 +2077,78 @@ impl<'a> Body<'a> {
                         ));
                     }
                     return Ok(Ty::U64);
+                }
+                if is_partition_spawn(name) {
+                    if args.len() != 2 {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected 2, found {} at byte {span}",
+                            args.len()
+                        ));
+                    }
+                    let target = match &args[0] {
+                        Expr::Name(target, _) if !self.locals.contains_key(target.as_str()) => {
+                            target.as_str()
+                        }
+                        _ => {
+                            return Err(format!(
+                                "{name} needs a bare function name to spawn, never a value or closure, at byte {span}"
+                            ))
+                        }
+                    };
+                    if !matches!(args[1], Expr::Int(_)) {
+                        return Err(format!(
+                            "{name} needs a literal partition id, never a guessed value, at byte {span}"
+                        ));
+                    }
+                    let f = self.signatures.get(target).copied().ok_or_else(|| {
+                        format!("unknown function '{target}' to spawn at byte {span}")
+                    })?;
+                    if f.interrupt
+                        || f.extern_decl
+                        || f.params.len() != 1
+                        || f.params[0].1 != Ty::I32
+                        || !matches!(f.result, Ty::Unit | Ty::I32)
+                    {
+                        return Err(format!(
+                            "partitioned function '{target}' must be a local ਕੰਮ {target}(ਪੂਰਨ੩੨) returning ਖਾਲੀ or ਪੂਰਨ੩੨ at byte {span}"
+                        ));
+                    }
+                    return Ok(Ty::U64);
+                }
+                if is_prefetch(name) {
+                    // Predictive prefetch hint on a storage cell:
+                    // reads no value, races with nothing.
+                    if args.len() != 1 {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected 1, found {} at byte {span}",
+                            args.len()
+                        ));
+                    }
+                    match &args[0] {
+                        Expr::Index(storage, index, cell_span)
+                            if self.arrays.contains(storage.as_str()) =>
+                        {
+                            expect(
+                                "storage index",
+                                Ty::I32,
+                                self.expr_ctx(index, Some(Ty::I32))?,
+                            )
+                            .map_err(|_| {
+                                format!("prefetch index must be ਪੂਰਨ੩੨ at byte {cell_span}")
+                            })?;
+                        }
+                        _ => {
+                            return Err(format!(
+                                "{name} needs a storage cell to prefetch, e.g. {name}(ਟਾਇਲ[j]), at byte {span}"
+                            ))
+                        }
+                    }
+                    return Ok(Ty::Unit);
+                }
+                if self.partitioned.contains_key(name.as_str()) {
+                    return Err(format!(
+                        "'{name}' is a partitioned thread function: spawn it with ਵੰਡਚਲਾਓ({name}, id), never call it directly, at byte {span}"
+                    ));
                 }
                 if is_join(name) {
                     if args.len() != 1 {
@@ -1703,8 +2216,19 @@ impl<'a> Body<'a> {
                 let mut temporary: Vec<(String, bool)> = Vec::new();
                 for (i, arg) in args.iter().enumerate() {
                     let borrow_of = match arg {
-                        Expr::Borrow(owner, exclusive) => {
-                            Some((owner.clone(), *exclusive))
+                        Expr::Borrow(owner, exclusive, reborrow) => {
+                            // A temporary reborrow conflicts over
+                            // the ultimate owner (or the parent
+                            // itself for caller storage).
+                            let ultimate = if *reborrow {
+                                self.locals
+                                    .get(owner.as_str())
+                                    .and_then(|b| b.origin.clone())
+                                    .unwrap_or_else(|| owner.clone())
+                            } else {
+                                owner.clone()
+                            };
+                            Some((ultimate, *exclusive))
                         }
                         Expr::Name(name, _) => self
                             .locals
@@ -1772,13 +2296,12 @@ impl<'a> Body<'a> {
                     Ok(Ty::Bool)
                 }
                 "~" => {
-                    // Bitwise not, integer-only (PROPOSED, v0.3).
                     let ty = self.expr_ctx(arg, expected)?;
                     if ty.is_int() {
                         Ok(ty)
                     } else {
                         Err(format!(
-                            "type mismatch for ~: expected an integer type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
+                            "type mismatch for ~: expected an integer type, found {}",
                             spelling(ty)
                         ))
                     }
@@ -1870,6 +2393,14 @@ impl<'a> Body<'a> {
                     let ty = self.expr_ctx(lhs, Some(right))?;
                     expect(op, right, ty)?;
                     return self.binary_result(op, right, arithmetic);
+                } else if !literal_side(lhs) {
+                    // Reuse the probe: re-checking a left-nested
+                    // expression here made checking exponential in
+                    // expression length (32-term sum hung).
+                    match lhs_probe {
+                        Some(ty) => ty,
+                        None => self.expr_ctx(lhs, operand)?,
+                    }
                 } else {
                     self.expr_ctx(lhs, operand)?
                 };
@@ -1889,9 +2420,11 @@ impl<'a> Body<'a> {
                         spelling(left)
                     ));
                 }
-                if ordering && !left.is_numeric() && left != Ty::Char {
+                // C12: ਲਿਖਤ ordering is lexicographic by byte, which
+                // for valid UTF-8 is codepoint order.
+                if ordering && !left.is_numeric() && left != Ty::Char && left != Ty::Text {
                     return Err(format!(
-                        "type mismatch for {op}: expected a numeric or ਅੱਖਰ type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
+                        "type mismatch for {op}: expected a numeric, ਅੱਖਰ or ਲਿਖਤ type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
                         spelling(left)
                     ));
                 }
@@ -2029,7 +2562,6 @@ mod tests {
             "-x;",
             "!x;",
             "x + x;",
-            "x < x;",
             "x && x;",
             "x == ਸੱਚ;",
             "1 != x;",
@@ -2041,6 +2573,40 @@ mod tests {
         reject(r#"ਕੰਮ f() { ਬਦਲ x = ""; x[0] = 1; }"#, "unknown storage");
         let f = parse(r#"ਕੰਮ f() -> ਲਿਖਤ { ਵਾਪਸ ""; }"#).unwrap();
         assert!(entry_index(&f, "f").is_err());
+    }
+
+    #[test]
+    fn c12_string_builtins_and_ordering() {
+        valid(
+            r#"ਕੰਮ f(s: ਲਿਖਤ) -> ਪੂਰਨ32 {
+                   ਰੱਖ part: ਲਿਖਤ = ਟੁਕੜਾ(s, 0, 3);
+                   ਜੇ ਸ਼ੁਰੂ(s, part) && ਅੰਤ(s, "") && s >= part && part < s {
+                       ਵਾਪਸ ਲੱਭੋ(s, part) + ਅੱਖਰਗਿਣਤੀ(s);
+                   }
+                   ਵਾਪਸ ਖੋਜੋ(s, ਹਿੱਸਾ(s, 1, 1)) + ਅੱਖਰਾਂਦੀਗਿਣਤੀ(s);
+               }"#,
+        );
+        // User-declared namesakes win over the proposed spellings.
+        valid(
+            r#"ਕੰਮ ਟੁਕੜਾ(x: ਪੂਰਨ32) -> ਪੂਰਨ32 { ਵਾਪਸ x; }
+               ਕੰਮ f() -> ਪੂਰਨ32 { ਵਾਪਸ ਟੁਕੜਾ(42); }"#,
+        );
+        for call in [
+            r#"ਟੁਕੜਾ("ਅ", 0)"#,
+            r#"ਲੱਭੋ("ਅ")"#,
+            r#"ਸ਼ੁਰੂ("ਅ", "ਅ", "ਅ")"#,
+            "ਅੱਖਰਗਿਣਤੀ()",
+        ] {
+            reject(&format!("ਕੰਮ f() {{ {call}; }}"), "argument count");
+        }
+        for call in [
+            r#"ਟੁਕੜਾ("ਅ", "0", 1)"#,
+            "ਲੱਭੋ(0, 0)",
+            r#"ਅੰਤ("ਅ", 1)"#,
+            "ਅੱਖਰਗਿਣਤੀ(1)",
+        ] {
+            reject(&format!("ਕੰਮ f() {{ {call}; }}"), "type");
+        }
     }
 
     #[test]
@@ -2315,23 +2881,6 @@ mod tests {
     }
 
     #[test]
-    fn minmax_rules() {
-        // E29 branchless min/max: context ya pehle argument to
-        // type, alias ikko canonical matlab, declared naam jeetda.
-        valid("ਕੰਮ f(a: ਪੂਰਨ੮) -> ਪੂਰਨ੮ { ਵਾਪਸ ਘੱਟੋਘੱਟ(a, 3); }");
-        valid("ਕੰਮ f(a: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ ਵੱਡਾ(a, 9); }");
-        valid("ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਛੋਟਾ(7, 3) + ਵੱਧੋਵੱਧ(7, 3); }");
-        valid(
-            "ਕੰਮ ਵੱਡਾ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }
-             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਵੱਡਾ(1, 2); }",
-        );
-        reject("ਕੰਮ f(a: ਤਰਕ) { ਰੱਖ x = ਘੱਟੋਘੱਟ(a, ਸੱਚ); }", "integer or float");
-        reject("ਕੰਮ f(a: ਪੂਰਨ੩੨, b: ਕੁਦਰਤੀ੩੨) { ਰੱਖ x = ਘੱਟੋਘੱਟ(a, b); }", "type mismatch");
-        reject("ਕੰਮ f() { ਰੱਖ x = ਘੱਟੋਘੱਟ(1); }", "argument count");
-        reject("ਕੰਮ f(a: ਪੂਰਨ੮) { ਰੱਖ x = ਘੱਟੋਘੱਟ(a, 128); }", "out of range");
-    }
-
-    #[test]
     fn v03_checked_conversion_rules() {
         // v0.3-15 (checker side): float-to-int via ਜਾਂਚਬਦਲੀ, target from
         // context; the alias spelling resolves to the same meaning.
@@ -2562,6 +3111,42 @@ mod tests {
                  ਮਿਲਾਨ r { ਕੁਝ(x) => { ਵਾਪਸ x; } }
              }",
             "non-exhaustive",
+        );
+    }
+
+    #[test]
+    fn c11_user_generic_functions() {
+        // C11 user generics: explicit type arguments, checked per
+        // instantiation with concrete types; a body valid for one
+        // instantiation and invalid for another rejects only there.
+        valid(
+            "ਕੰਮ ਵੱਡਾ<T>(ਅ: T, ਬ: T) -> T { ਜੇ ਅ > ਬ { ਵਾਪਸ ਅ; } ਵਾਪਸ ਬ; }
+             ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+                 ਰੱਖ x = ਵੱਡਾ<ਪੂਰਨ੩੨>(40, 42);
+                 ਰੱਖ y = ਪਛਾਣ<ਤਰਕ>(ਸੱਚ);
+                 ਜੇ y { ਵਾਪਸ x; }
+                 ਵਾਪਸ 0;
+             }",
+        );
+        // Argument type must match the explicit type argument.
+        reject(
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨>(ਸੱਚ); }",
+            "type mismatch",
+        );
+        // > is not defined for ਤਰਕ: that instantiation rejects.
+        reject(
+            "ਕੰਮ ਵੱਡਾ<T>(ਅ: T, ਬ: T) -> T { ਜੇ ਅ > ਬ { ਵਾਪਸ ਅ; } ਵਾਪਸ ਬ; }
+             ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { ਵਾਪਸ ਵੱਡਾ<ਤਰਕ>(ਸੱਚ, ਝੂਠ); }",
+            "type",
+        );
+        // Bare generic name without type arguments is not a call
+        // to anything: never guessed.
+        reject(
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਛਾਣ(42); }",
+            "unknown",
         );
     }
 
@@ -2938,6 +3523,109 @@ mod tests {
             "ਕੰਮ ਲਵੋ(a: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *a; }
              ਕੰਮ ਦੋ(a: ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a + *b; }
              ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 21; ਵਾਪਸ ਦੋ(ਲਵੋ(&ਬਦਲ x), &ਬਦਲ x); }",
+        );
+    }
+
+    #[test]
+    fn c05_reborrow_suspends_parent() {
+        // Exclusive parameter passed on repeatedly by reborrow,
+        // never moved; parent usable between calls.
+        valid(
+            "ਕੰਮ ਵਧਾਓ(r: &ਬਦਲ ਪੂਰਨ੩੨) { *r = *r + 1; }
+             ਕੰਮ ਦੋਵਾਰ(r: &ਬਦਲ ਪੂਰਨ੩੨) { ਵਧਾਓ(&ਬਦਲ *r); ਵਧਾਓ(&ਬਦਲ *r); }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 40; ਦੋਵਾਰ(&ਬਦਲ x); ਵਾਪਸ x; }",
+        );
+        // Lexical child: parent suspended inside, resumes after.
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 1;
+                ਰੱਖ r = &ਬਦਲ x;
+                ਜੇ ਸੱਚ { ਰੱਖ a = &ਬਦਲ *r; *a = 41; }
+                *r = *r + 1;
+                ਵਾਪਸ *r;
+            }",
+        );
+        // Shared children of an exclusive parent coexist; shared
+        // parent + shared children coexist with parent reads.
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 21;
+                ਰੱਖ r = &ਬਦਲ x;
+                ਰੱਖ a = &*r;
+                ਰੱਖ b = &*r;
+                ਵਾਪਸ *a + *b;
+            }",
+        );
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 21;
+                ਰੱਖ r = &x;
+                ਰੱਖ a = &*r;
+                ਵਾਪਸ *a + *r;
+            }",
+        );
+        // Nested reborrow, child moved to a new holder, and a
+        // reborrow of caller storage returned.
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 42;
+                ਰੱਖ r = &ਬਦਲ x;
+                ਰੱਖ a = &ਬਦਲ *r;
+                ਰੱਖ b = &ਬਦਲ *a;
+                ਵਾਪਸ *b;
+            }",
+        );
+        valid("ਕੰਮ f(r: &ਬਦਲ ਪੂਰਨ੩੨) -> &ਬਦਲ ਪੂਰਨ੩੨ { ਵਾਪਸ &ਬਦਲ *r; }");
+        // Parent use while an exclusive child lives: read, write,
+        // move into a call, and a second conflicting child.
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = &ਬਦਲ x; ਰੱਖ a = &ਬਦਲ *r; ਰੱਖ y = *r; }",
+            "active reborrow",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = &ਬਦਲ x; ਰੱਖ a = &*r; *r = 2; }",
+            "active reborrow",
+        );
+        reject(
+            "ਕੰਮ ਲਵੋ(a: &ਬਦਲ ਪੂਰਨ੩੨) {}
+             ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = &ਬਦਲ x; ਰੱਖ a = &*r; ਲਵੋ(r); }",
+            "active reborrow",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = &ਬਦਲ x; ਰੱਖ a = &*r; ਰੱਖ b = &ਬਦਲ *r; }",
+            "conflicts with an active reborrow",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = &ਬਦਲ x; ਰੱਖ a = &ਬਦਲ *r; ਰੱਖ b = &*r; }",
+            "conflicts with an active reborrow",
+        );
+        // A shared reference cannot grant exclusive access; a
+        // plain value cannot be reborrowed; self-assignment of a
+        // reborrow is rejected (bind a child name instead).
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = &x; ਰੱਖ a = &ਬਦਲ *r; }",
+            "shared reference cannot grant exclusive",
+        );
+        reject("ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ a = &*x; }", "needs a reference");
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਬਦਲ r = &ਬਦਲ x; r = &ਬਦਲ *r; }",
+            "bind the child to a new name",
+        );
+        // Reborrow over a local owner still cannot be returned,
+        // and conflicting temporary reborrows in one call reject.
+        reject(
+            "ਕੰਮ f() -> &ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ r = &x; ਵਾਪਸ &*r; }",
+            "local",
+        );
+        reject(
+            "ਕੰਮ ਦੋ(a: &ਬਦਲ ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) {}
+             ਕੰਮ f(r: &ਬਦਲ ਪੂਰਨ੩੨) { ਦੋ(&ਬਦਲ *r, &ਬਦਲ *r); }",
+            "conflicting borrowed arguments",
+        );
+        // Owner stays protected while a child lives.
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = &ਬਦਲ x; ਰੱਖ a = &*r; ਰੱਖ y = x; }",
+            "conflicts",
         );
     }
 

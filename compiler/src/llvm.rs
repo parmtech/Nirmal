@@ -3,7 +3,8 @@
 //! from source order, so source identifiers never become LLVM syntax.
 use crate::check::{
     atomic_order, builtin, check_module, entry_index, hardware, is_alloc, is_checked_conversion,
-    is_dma_complete, is_dma_transfer, is_free, is_join, is_spawn, minmax, register_name, Builtin,
+    is_dma_complete, is_dma_transfer, is_free, is_join, is_partition_spawn, is_prefetch, is_quota_alloc, is_spawn, partitioned_spawns,
+    minmax, register_name, Builtin,
     Hardware,
 };
 use crate::parser::{EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
@@ -68,15 +69,247 @@ different:
 }
 "#;
 
+// C12 strings: zero-allocation view operations. Every helper is
+// total and freestanding (no libc, no allocator): invalid ranges or
+// UTF-8 boundaries yield "" / -1 / false, never a trap or a partial
+// codepoint. Byte order on valid UTF-8 is codepoint order.
+const TEXT_COMPARE: &str = r#"
+define internal i32 @text_compare(%text %a, %text %b) noredzone nounwind {
+entry:
+  %ap = extractvalue %text %a, 0
+  %an = extractvalue %text %a, 1
+  %bp = extractvalue %text %b, 0
+  %bn = extractvalue %text %b, 1
+  %shorter = icmp ult i32 %an, %bn
+  %min = select i1 %shorter, i32 %an, i32 %bn
+  %min64 = zext i32 %min to i64
+  br label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %compare ]
+  %end = icmp eq i64 %i, %min64
+  br i1 %end, label %tail, label %compare
+compare:
+  %ax = getelementptr inbounds i8, ptr %ap, i64 %i
+  %bx = getelementptr inbounds i8, ptr %bp, i64 %i
+  %av = load i8, ptr %ax, align 1
+  %bv = load i8, ptr %bx, align 1
+  %next = add nuw i64 %i, 1
+  %neq = icmp ne i8 %av, %bv
+  br i1 %neq, label %sign, label %test
+sign:
+  %less = icmp ult i8 %av, %bv
+  %signv = select i1 %less, i32 -1, i32 1
+  ret i32 %signv
+tail:
+  %eq = icmp eq i32 %an, %bn
+  %tailv = select i1 %eq, i32 0, i32 -1
+  %result = select i1 %shorter, i32 %tailv, i32 1
+  %final = select i1 %eq, i32 0, i32 %result
+  ret i32 %final
+}
+"#;
+
+const TEXT_SLICE: &str = r#"
+define internal %text @text_slice(%text %a, i32 %start, i32 %len) noredzone nounwind {
+entry:
+  %ap = extractvalue %text %a, 0
+  %an = extractvalue %text %a, 1
+  %s64 = sext i32 %start to i64
+  %l64 = sext i32 %len to i64
+  %n64 = zext i32 %an to i64
+  %e64 = add i64 %s64, %l64
+  %sok = icmp sge i64 %s64, 0
+  %lok = icmp sge i64 %l64, 0
+  %eok = icmp ule i64 %e64, %n64
+  %range = and i1 %sok, %lok
+  %valid = and i1 %range, %eok
+  br i1 %valid, label %bounds, label %empty
+bounds:
+  %zero = icmp eq i32 %len, 0
+  br i1 %zero, label %empty, label %startbyte
+startbyte:
+  %sp = getelementptr inbounds i8, ptr %ap, i64 %s64
+  %sb = load i8, ptr %sp, align 1
+  %stag = and i8 %sb, -64
+  %scont = icmp eq i8 %stag, -128
+  br i1 %scont, label %empty, label %endcheck
+endcheck:
+  %elt = icmp ult i64 %e64, %n64
+  br i1 %elt, label %endbyte, label %make
+endbyte:
+  %ep = getelementptr inbounds i8, ptr %ap, i64 %e64
+  %eb = load i8, ptr %ep, align 1
+  %etag = and i8 %eb, -64
+  %econt = icmp eq i8 %etag, -128
+  br i1 %econt, label %empty, label %make
+make:
+  %view = insertvalue %text zeroinitializer, ptr %sp, 0
+  %result = insertvalue %text %view, i32 %len, 1
+  ret %text %result
+empty:
+  ret %text zeroinitializer
+}
+"#;
+
+const TEXT_FIND: &str = r#"
+define internal i32 @text_find(%text %a, %text %b) noredzone nounwind {
+entry:
+  %ap = extractvalue %text %a, 0
+  %an = extractvalue %text %a, 1
+  %bp = extractvalue %text %b, 0
+  %bn = extractvalue %text %b, 1
+  %empty = icmp eq i32 %bn, 0
+  br i1 %empty, label %zero, label %fit
+zero:
+  ret i32 0
+fit:
+  %toolong = icmp ugt i32 %bn, %an
+  br i1 %toolong, label %miss, label %setup
+setup:
+  %last = sub i32 %an, %bn
+  %last64 = zext i32 %last to i64
+  %bn64 = zext i32 %bn to i64
+  br label %outer
+outer:
+  %i = phi i64 [ 0, %setup ], [ %inext, %advance ]
+  %done = icmp ugt i64 %i, %last64
+  br i1 %done, label %miss, label %inner
+inner:
+  %j = phi i64 [ 0, %outer ], [ %jnext, %match ]
+  %full = icmp eq i64 %j, %bn64
+  br i1 %full, label %hit, label %compare
+compare:
+  %off = add nuw i64 %i, %j
+  %ax = getelementptr inbounds i8, ptr %ap, i64 %off
+  %bx = getelementptr inbounds i8, ptr %bp, i64 %j
+  %av = load i8, ptr %ax, align 1
+  %bv = load i8, ptr %bx, align 1
+  %same = icmp eq i8 %av, %bv
+  br i1 %same, label %match, label %advance
+match:
+  %jnext = add nuw i64 %j, 1
+  br label %inner
+advance:
+  %inext = add nuw i64 %i, 1
+  br label %outer
+hit:
+  %index = trunc i64 %i to i32
+  ret i32 %index
+miss:
+  ret i32 -1
+}
+"#;
+
+const TEXT_STARTS: &str = r#"
+define internal i1 @text_starts(%text %a, %text %b) noredzone nounwind {
+entry:
+  %ap = extractvalue %text %a, 0
+  %an = extractvalue %text %a, 1
+  %bp = extractvalue %text %b, 0
+  %bn = extractvalue %text %b, 1
+  %toolong = icmp ugt i32 %bn, %an
+  br i1 %toolong, label %no, label %setup
+setup:
+  %bn64 = zext i32 %bn to i64
+  br label %test
+test:
+  %j = phi i64 [ 0, %setup ], [ %next, %compare ]
+  %full = icmp eq i64 %j, %bn64
+  br i1 %full, label %yes, label %compare
+compare:
+  %ax = getelementptr inbounds i8, ptr %ap, i64 %j
+  %bx = getelementptr inbounds i8, ptr %bp, i64 %j
+  %av = load i8, ptr %ax, align 1
+  %bv = load i8, ptr %bx, align 1
+  %same = icmp eq i8 %av, %bv
+  %next = add nuw i64 %j, 1
+  br i1 %same, label %test, label %no
+yes:
+  ret i1 true
+no:
+  ret i1 false
+}
+"#;
+
+const TEXT_ENDS: &str = r#"
+define internal i1 @text_ends(%text %a, %text %b) noredzone nounwind {
+entry:
+  %ap = extractvalue %text %a, 0
+  %an = extractvalue %text %a, 1
+  %bp = extractvalue %text %b, 0
+  %bn = extractvalue %text %b, 1
+  %toolong = icmp ugt i32 %bn, %an
+  br i1 %toolong, label %no, label %setup
+setup:
+  %off32 = sub i32 %an, %bn
+  %off = zext i32 %off32 to i64
+  %bn64 = zext i32 %bn to i64
+  br label %test
+test:
+  %j = phi i64 [ 0, %setup ], [ %next, %compare ]
+  %full = icmp eq i64 %j, %bn64
+  br i1 %full, label %yes, label %compare
+compare:
+  %pos = add nuw i64 %off, %j
+  %ax = getelementptr inbounds i8, ptr %ap, i64 %pos
+  %bx = getelementptr inbounds i8, ptr %bp, i64 %j
+  %av = load i8, ptr %ax, align 1
+  %bv = load i8, ptr %bx, align 1
+  %same = icmp eq i8 %av, %bv
+  %next = add nuw i64 %j, 1
+  br i1 %same, label %test, label %no
+yes:
+  ret i1 true
+no:
+  ret i1 false
+}
+"#;
+
+const TEXT_CHARS: &str = r#"
+define internal i32 @text_chars(%text %a) noredzone nounwind {
+entry:
+  %ap = extractvalue %text %a, 0
+  %an = extractvalue %text %a, 1
+  %n64 = zext i32 %an to i64
+  br label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %count ]
+  %c = phi i32 [ 0, %entry ], [ %cnext, %count ]
+  %end = icmp eq i64 %i, %n64
+  br i1 %end, label %done, label %count
+count:
+  %ax = getelementptr inbounds i8, ptr %ap, i64 %i
+  %av = load i8, ptr %ax, align 1
+  %tag = and i8 %av, -64
+  %cont = icmp eq i8 %tag, -128
+  %add = select i1 %cont, i32 0, i32 1
+  %cnext = add nuw i32 %c, %add
+  %next = add nuw i64 %i, 1
+  br label %test
+done:
+  ret i32 %c
+}
+"#;
+
 #[derive(Default)]
 struct TextSupport<'a> {
     literals: HashMap<&'a str, usize>,
     compare: bool,
+    ordering: bool,
+    slice: bool,
+    find: bool,
+    starts: bool,
+    ends: bool,
+    chars: bool,
     write: bool,
     read: bool,
+    fileread: bool,
+    filewrite: bool,
+    args: bool,
     alloc: bool,
     free: bool,
     thread: bool,
+    prefetch: bool,
     fma: bool,
     minmax: BTreeSet<String>,
 }
@@ -96,6 +329,157 @@ pub fn emit_with_export(
     emit_module(functions, &[], &[], &[], entry, export.as_slice())
 }
 
+fn subst_param(expr: &mut Expr, param: &str, id: i128) {
+    match expr {
+        Expr::Name(name, _) if name == param => *expr = Expr::Int(id),
+        Expr::Index(_, index, _) => subst_param(index, param, id),
+        Expr::Call(_, args, _) => args.iter_mut().for_each(|a| subst_param(a, param, id)),
+        Expr::Unary(_, arg) => subst_param(arg, param, id),
+        Expr::Binary(_, lhs, rhs) => {
+            subst_param(lhs, param, id);
+            subst_param(rhs, param, id);
+        }
+        Expr::Variant(_, _, payload) => {
+            if let Some(e) = payload {
+                subst_param(e, param, id);
+            }
+        }
+        Expr::StructLit(_, inits) => inits
+            .iter_mut()
+            .for_each(|(_, e)| subst_param(e, param, id)),
+        Expr::Field(base, _) => subst_param(base, param, id),
+        Expr::QualifiedCall(_, _, args, _) => {
+            args.iter_mut().for_each(|a| subst_param(a, param, id))
+        }
+        _ => {}
+    }
+}
+
+fn subst_stmt(stmt: &mut Stmt, param: &str, id: i128) {
+    match stmt {
+        Stmt::Bind(_, _, _, e, _) | Stmt::Eval(e) => subst_param(e, param, id),
+        Stmt::Assign(_, e, _) => subst_param(e, param, id),
+        Stmt::Store(_, index, value, _) => {
+            subst_param(index, param, id);
+            subst_param(value, param, id);
+        }
+        Stmt::DerefAssign(_, v) => subst_param(v, param, id),
+        Stmt::FieldAssign(_, _, v) => subst_param(v, param, id),
+        Stmt::Return(Some(e), _) => subst_param(e, param, id),
+        Stmt::If(cond, then_block, else_block) => {
+            subst_param(cond, param, id);
+            then_block.iter_mut().for_each(|s| subst_stmt(s, param, id));
+            else_block.iter_mut().for_each(|s| subst_stmt(s, param, id));
+        }
+        Stmt::While(cond, body) => {
+            subst_param(cond, param, id);
+            body.iter_mut().for_each(|s| subst_stmt(s, param, id));
+        }
+        Stmt::Match(scrutinee, arms) => {
+            subst_param(scrutinee, param, id);
+            for (_, _, body) in arms {
+                body.iter_mut().for_each(|s| subst_stmt(s, param, id));
+            }
+        }
+        Stmt::Unsafe(body) => body.iter_mut().for_each(|s| subst_stmt(s, param, id)),
+        _ => {}
+    }
+}
+
+fn specialize_partitions(functions: &[Function]) -> Vec<Function> {
+    let Ok(partitioned) = partitioned_spawns(functions) else {
+        return functions.to_vec();
+    };
+    if partitioned.is_empty() {
+        return functions.to_vec();
+    }
+    let mut out: Vec<Function> = functions
+        .iter()
+        .filter(|f| !partitioned.contains_key(f.name.as_str()))
+        .cloned()
+        .collect();
+    for f in functions {
+        if let Some(ids) = partitioned.get(f.name.as_str()) {
+            let param = f.params[0].0.clone();
+            for id in ids {
+                let mut clone = f.clone();
+                clone.name = format!("{}#{id}", f.name);
+                clone.params.clear();
+                clone
+                    .body
+                    .iter_mut()
+                    .for_each(|s| subst_stmt(s, &param, *id));
+                out.push(clone);
+            }
+        }
+    }
+    // Point each ਵੰਡਚਲਾਓ at its clone.
+    fn retarget(expr: &mut Expr) {
+        match expr {
+            Expr::Call(name, args, _) => {
+                if is_partition_spawn(name) {
+                    if let [Expr::Name(target, _), Expr::Int(id)] = args.as_slice() {
+                        let clone = format!("{target}#{id}");
+                        if let Expr::Name(t, _) = &mut args[0] {
+                            *t = clone;
+                        }
+                    }
+                }
+                args.iter_mut().for_each(retarget);
+            }
+            Expr::Index(_, index, _) => retarget(index),
+            Expr::Unary(_, arg) => retarget(arg),
+            Expr::Binary(_, lhs, rhs) => {
+                retarget(lhs);
+                retarget(rhs);
+            }
+            Expr::Variant(_, _, payload) => {
+                if let Some(e) = payload {
+                    retarget(e);
+                }
+            }
+            Expr::StructLit(_, inits) => inits.iter_mut().for_each(|(_, e)| retarget(e)),
+            Expr::Field(base, _) => retarget(base),
+            Expr::QualifiedCall(_, _, args, _) => args.iter_mut().for_each(retarget),
+            _ => {}
+        }
+    }
+    fn retarget_stmt(stmt: &mut Stmt) {
+        match stmt {
+            Stmt::Bind(_, _, _, e, _) | Stmt::Eval(e) => retarget(e),
+            Stmt::Assign(_, e, _) => retarget(e),
+            Stmt::Store(_, index, value, _) => {
+                retarget(index);
+                retarget(value);
+            }
+            Stmt::DerefAssign(_, v) => retarget(v),
+            Stmt::FieldAssign(_, _, v) => retarget(v),
+            Stmt::Return(Some(e), _) => retarget(e),
+            Stmt::If(cond, then_block, else_block) => {
+                retarget(cond);
+                then_block.iter_mut().for_each(retarget_stmt);
+                else_block.iter_mut().for_each(retarget_stmt);
+            }
+            Stmt::While(cond, body) => {
+                retarget(cond);
+                body.iter_mut().for_each(retarget_stmt);
+            }
+            Stmt::Match(scrutinee, arms) => {
+                retarget(scrutinee);
+                for (_, _, body) in arms {
+                    body.iter_mut().for_each(retarget_stmt);
+                }
+            }
+            Stmt::Unsafe(body) => body.iter_mut().for_each(retarget_stmt),
+            _ => {}
+        }
+    }
+    for f in &mut out {
+        f.body.iter_mut().for_each(retarget_stmt);
+    }
+    out
+}
+
 /// Storage is module-private and zeroed once. The embedding system must
 /// serialize every call, including callbacks entered from native code.
 pub fn emit_module(
@@ -107,6 +491,12 @@ pub fn emit_module(
     exports: &[(&str, &str)],
 ) -> Result<String, String> {
     check_module(functions, storage, structs, enums)?;
+    // Partition specialization: clone each partitioned worker per
+    // literal id with the id substituted, so the masked offset
+    // becomes a constant base — bounds proof and vectorization
+    // see through it, no runtime id, no trampoline.
+    let specialized = specialize_partitions(functions);
+    let functions: &[Function] = &specialized;
     let signatures: Signatures = functions
         .iter()
         .enumerate()
@@ -207,6 +597,16 @@ pub fn emit_module(
     if texts.read {
         ir.push_str("declare ptr @nirmal_read(ptr)\n");
     }
+    if texts.fileread {
+        ir.push_str("declare ptr @nirmal_read_file(ptr, i32, ptr)\n");
+    }
+    if texts.filewrite {
+        ir.push_str("declare i32 @nirmal_write_file(ptr, i32, ptr, i32)\n");
+    }
+    if texts.args {
+        ir.push_str("declare i32 @nirmal_argc()\n");
+        ir.push_str("declare ptr @nirmal_arg(i32, ptr)\n");
+    }
     if texts.fma {
         ir.push_str("declare double @llvm.fma.f64(double, double, double)\n");
         ir.push_str("declare float @llvm.fma.f32(float, float, float)\n");
@@ -229,8 +629,29 @@ pub fn emit_module(
         ir.push_str("declare i32 @pthread_create(ptr, ptr, ptr, ptr)\n");
         ir.push_str("declare i32 @pthread_join(i64, ptr)\n");
     }
+    if texts.prefetch {
+        ir.push_str("declare void @llvm.prefetch(ptr, i32, i32, i32)\n");
+    }
     if texts.compare {
         ir.push_str(TEXT_EQ);
+    }
+    if texts.ordering {
+        ir.push_str(TEXT_COMPARE);
+    }
+    if texts.slice {
+        ir.push_str(TEXT_SLICE);
+    }
+    if texts.find {
+        ir.push_str(TEXT_FIND);
+    }
+    if texts.starts {
+        ir.push_str(TEXT_STARTS);
+    }
+    if texts.ends {
+        ir.push_str(TEXT_ENDS);
+    }
+    if texts.chars {
+        ir.push_str(TEXT_CHARS);
     }
     // Keep first-use order deterministic, even for repeated text across
     // functions. Hex encoding keeps literal content out of LLVM syntax.
@@ -394,12 +815,19 @@ struct Lowering<'a, 'pool> {
     current: usize,
     needs_trap: bool,
     result: Ty,
+    /// Current function parameter types + tail position flag:
+    /// a return-position call with identical signature lowers to
+    /// musttail (guaranteed TCO, Erlang/BEAM-style deep recursion
+    /// without stack growth), only when no ਸਫਾਈ owner is live.
+    params: Vec<Ty>,
+    in_tail: bool,
     structs: &'a [StructDecl],
     enums: &'a [EnumDecl],
     proven_increment: Option<*const Stmt>,
     proven_index: Option<(&'a str, i128)>,
     proven_guarded: Vec<*const Stmt>,
-    proven_accum: Vec<*const Stmt>,
+    proven_accum: Vec<(*const Stmt, bool)>,
+    nonneg_counters: Vec<&'a str>,
 }
 
 /// Loop-counter range proof. Returns the one statement `n = n + 1`
@@ -444,6 +872,84 @@ fn proven_index_bound(cond: &Expr) -> Option<(&str, i128)> {
     lower.then_some((name, bound))
 }
 
+/// Non-negative counter proof (C16). A name with exactly one binding
+/// in the whole function, initialised to a non-negative literal,
+/// whose every assignment anywhere is `x = x + 1`, which is never
+/// borrowed, deref/field-assigned or a parameter, is >= 0 at every
+/// point after its binding: the checked (or separately proven)
+/// increment traps rather than wraps, so it can never cross below
+/// zero. This supplies the lower bound that `0 <= j && j < N`
+/// states explicitly, so plain `j < N` loops get the same bounds
+/// proof. Any doubt excludes the name.
+fn proven_nonneg_counters(f: &Function) -> Vec<&str> {
+    // name -> (binds, init_nonneg, ok)
+    let mut vars: HashMap<&str, (usize, bool, bool)> = HashMap::new();
+    fn borrows<'a>(expr: &'a Expr, vars: &mut HashMap<&'a str, (usize, bool, bool)>) {
+        match expr {
+            Expr::Borrow(owner, _, _) => vars.entry(owner.as_str()).or_insert((0, false, true)).2 = false,
+            Expr::Binary(_, l, r) => { borrows(l, vars); borrows(r, vars); }
+            Expr::Unary(_, e) | Expr::Index(_, e, _) | Expr::Field(e, _) => borrows(e, vars),
+            Expr::Call(_, args, _) | Expr::QualifiedCall(_, _, args, _) => {
+                args.iter().for_each(|a| borrows(a, vars))
+            }
+            Expr::StructLit(_, fields) => fields.iter().for_each(|(_, e)| borrows(e, vars)),
+            Expr::Variant(_, _, Some(e)) => borrows(e, vars),
+            _ => {}
+        }
+    }
+    fn walk<'a>(stmts: &'a [Stmt], vars: &mut HashMap<&'a str, (usize, bool, bool)>) {
+        for stmt in stmts {
+            match stmt {
+                Stmt::Bind(_, name, annotation, expr, _) => {
+                    borrows(expr, vars);
+                    let e = vars.entry(name.as_str()).or_insert((0, false, true));
+                    e.0 += 1;
+                    e.1 = matches!(expr, Expr::Int(v) if *v >= 0)
+                        && matches!(annotation, None | Some(Ty::I32));
+                }
+                Stmt::Assign(name, expr, _) => {
+                    borrows(expr, vars);
+                    let inc = matches!(expr, Expr::Binary(op, l, r)
+                        if op == "+"
+                            && matches!(l.as_ref(), Expr::Name(n, _) if n == name)
+                            && matches!(r.as_ref(), Expr::Int(1)));
+                    if !inc {
+                        vars.entry(name.as_str()).or_insert((0, false, true)).2 = false;
+                    }
+                }
+                Stmt::DerefAssign(name, expr) | Stmt::FieldAssign(name, _, expr) => {
+                    borrows(expr, vars);
+                    vars.entry(name.as_str()).or_insert((0, false, true)).2 = false;
+                }
+                Stmt::Store(_, index, value, _) => { borrows(index, vars); borrows(value, vars); }
+                Stmt::Return(Some(expr), _) | Stmt::Eval(expr) => borrows(expr, vars),
+                Stmt::If(cond, then, otherwise) => {
+                    borrows(cond, vars); walk(then, vars); walk(otherwise, vars);
+                }
+                Stmt::While(cond, body) => { borrows(cond, vars); walk(body, vars); }
+                Stmt::Unsafe(body) => walk(body, vars),
+                Stmt::Match(expr, arms) => {
+                    borrows(expr, vars);
+                    for (_, binding, body) in arms {
+                        if let Some(name) = binding {
+                            vars.entry(name.as_str()).or_insert((0, false, true)).2 = false;
+                        }
+                        walk(body, vars);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    walk(&f.body, &mut vars);
+    vars.into_iter()
+        .filter(|(name, (binds, nonneg, ok))| {
+            *binds == 1 && *nonneg && *ok && !f.params.iter().any(|(p, _)| p == name)
+        })
+        .map(|(name, _)| name)
+        .collect()
+}
+
 fn proven_loop_increment(cond: &Expr, body: &[Stmt]) -> Option<*const Stmt> {
     let (name, bound, _) = upper_bound(cond)?;
     let bound = bound - 1;
@@ -472,7 +978,7 @@ fn proven_loop_increment(cond: &Expr, body: &[Stmt]) -> Option<*const Stmt> {
     fn touches(stmts: &[Stmt], name: &str, increment: *const Stmt) -> bool {
         fn expr_touches(expr: &Expr, name: &str) -> bool {
             match expr {
-                Expr::Borrow(owner, _) => owner == name,
+                Expr::Borrow(owner, ..) => owner == name,
                 Expr::Binary(_, l, r) => expr_touches(l, name) || expr_touches(r, name),
                 Expr::Unary(_, e) => expr_touches(e, name),
                 Expr::Call(_, args, _) => args.iter().any(|a| expr_touches(a, name)),
@@ -525,7 +1031,7 @@ fn guarded_counter_increments(f: &Function) -> Vec<*const Stmt> {
         HashMap::new();
     fn expr_borrows<'a>(expr: &Expr, vars: &mut HashMap<&'a str, (Option<i128>, Option<i128>, Vec<*const Stmt>, bool)>) {
         match expr {
-            Expr::Borrow(owner, _) => {
+            Expr::Borrow(owner, ..) => {
                 if let Some(v) = vars.get_mut(owner.as_str()) {
                     v.3 = false;
                 }
@@ -660,20 +1166,20 @@ fn guarded_counter_increments(f: &Function) -> Vec<*const Stmt> {
 /// total (and every monotone intermediate) fits the accumulator
 /// type, the checked-add trap is provably dead and elided with
 /// `add nsw`. Any doubt keeps the check exactly as before.
-fn proven_accumulators(f: &Function) -> Vec<*const Stmt> {
+fn proven_accumulators(f: &Function) -> Vec<(*const Stmt, bool)> {
     #[derive(Default)]
     struct Info {
         binds: Vec<(Option<Ty>, Option<i128>)>,
         assigns: Vec<*const Stmt>,
         bad: bool,
     }
-    // (stmt, accumulator, counter, exclusive bound, operand, after_increment)
-    type Candidate<'a> = (*const Stmt, &'a str, &'a str, i128, Option<i128>, bool);
+    // (stmt, accumulator, counter, exclusive bound, operand, after_increment, subtract)
+    type Candidate<'a> = (*const Stmt, &'a str, &'a str, i128, Option<i128>, bool, bool);
     let mut vars: HashMap<&str, Info> = HashMap::new();
     let mut candidates: Vec<Candidate> = Vec::new();
     fn borrows<'a>(expr: &'a Expr, vars: &mut HashMap<&'a str, Info>) {
         match expr {
-            Expr::Borrow(owner, _) => {
+            Expr::Borrow(owner, ..) => {
                 vars.entry(owner.as_str()).or_default().bad = true;
             }
             Expr::Binary(_, l, r) => {
@@ -748,7 +1254,7 @@ fn proven_accumulators(f: &Function) -> Vec<*const Stmt> {
                                             continue;
                                         }
                                         if let Expr::Binary(op, l, r) = expr {
-                                            if op == "+"
+                                            if (op == "+" || op == "-")
                                                 && matches!(l.as_ref(), Expr::Name(x, _) if x == name)
                                             {
                                                 let operand = match r.as_ref() {
@@ -764,6 +1270,7 @@ fn proven_accumulators(f: &Function) -> Vec<*const Stmt> {
                                                         bound,
                                                         operand,
                                                         index > increment,
+                                                        op == "-",
                                                     ));
                                                 }
                                             }
@@ -788,7 +1295,7 @@ fn proven_accumulators(f: &Function) -> Vec<*const Stmt> {
     }
     walk(&f.body, false, &mut vars, &mut candidates);
     let mut proven = Vec::new();
-    for (stmt, acc, counter, bound, operand, after_increment) in candidates {
+    for (stmt, acc, counter, bound, operand, after_increment, subtract) in candidates {
         if f.params.iter().any(|(p, _)| p == acc || p == counter) {
             continue;
         }
@@ -829,13 +1336,22 @@ fn proven_accumulators(f: &Function) -> Vec<*const Stmt> {
             }
         };
         let Some(total) = total else { continue };
-        let Some(final_value) = init.checked_add(total) else {
+        // C16: subtraction accumulator `s = s - i` / `s = s - k`
+        // is the mirror image: monotone decreasing, same closed
+        // form total, final value must stay at or above the type
+        // minimum. A negative fixed k flips the direction, which
+        // the between-init-and-final check still covers.
+        let Some(final_value) = (if subtract {
+            init.checked_sub(total)
+        } else {
+            init.checked_add(total)
+        }) else {
             continue;
         };
         // Terms are monotone (counter non-negative, or fixed k), so
         // every intermediate lies between init and the final value.
         if *init >= min && *init <= max && final_value >= min && final_value <= max {
-            proven.push(stmt);
+            proven.push((stmt, subtract));
         }
     }
     proven
@@ -863,12 +1379,15 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             current: 0,
             needs_trap: false,
             result: Ty::Unit,
+            params: Vec::new(),
+            in_tail: false,
             structs,
             enums,
             proven_increment: None,
             proven_index: None,
             proven_guarded: Vec::new(),
             proven_accum: Vec::new(),
+            nonneg_counters: Vec::new(),
         }
     }
 
@@ -895,8 +1414,10 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
 
     fn function(mut self, id: usize, f: &'a Function, ir: &mut String, internal: bool) {
         self.result = f.result;
+        self.params = f.params.iter().map(|(_, t)| *t).collect();
         self.proven_guarded = guarded_counter_increments(f);
         self.proven_accum = proven_accumulators(f);
+        self.nonneg_counters = proven_nonneg_counters(f);
         // Interrupt handlers keep external linkage so a vector table
         // can reference them, and use the x86 interrupt calling
         // convention — never the ordinary call ABI (v0.6-15).
@@ -1047,17 +1568,24 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         || self.proven_guarded.contains(&(stmt as *const Stmt)) {
                         let current = self.temp(format!("load {}, ptr %slot{id}", ty(kind)));
                         Value(kind, self.temp(format!("add {} {current}, 1", ty(kind))))
-                    } else if self.proven_accum.contains(&(stmt as *const Stmt)) {
-                        // Accumulator proof: total added over the loop
-                        // fits, so this add cannot overflow (E30).
+                    } else if let Some((_, subtract)) = self
+                        .proven_accum
+                        .iter()
+                        .find(|(s, _)| std::ptr::eq(*s, stmt))
+                        .copied()
+                    {
+                        // Accumulator proof: total added/subtracted
+                        // over the loop fits, so this add/sub cannot
+                        // overflow (E30, C16 subtraction mirror).
                         let Expr::Binary(_, _, rhs) = expr else {
                             unreachable!("proven accumulator shape")
                         };
                         let other = self.expr_ctx(rhs, Some(kind));
                         let current = self.temp(format!("load {}, ptr %slot{id}", ty(kind)));
+                        let op = if subtract { "sub" } else { "add" };
                         Value(
                             kind,
-                            self.temp(format!("add nsw {} {current}, {}", ty(kind), other.1)),
+                            self.temp(format!("{op} nsw {} {current}, {}", ty(kind), other.1)),
                         )
                     } else {
                         self.expr_ctx(expr, Some(kind))
@@ -1120,7 +1648,17 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 }
                 Stmt::Return(value, _) => {
                     if let Some(expr) = value {
+                        let no_live_drop = self.scopes.iter().flatten().all(|(_, kind, _, flag)| {
+                            flag.is_none()
+                                || !matches!(kind, Ty::Struct(i)
+                                    if self.structs.get(*i as usize).is_some_and(|d| d.has_drop))
+                        });
+                        self.in_tail = no_live_drop
+                            && matches!(expr, Expr::Call(name, _, _)
+                                if self.signatures.get(name.as_str()).is_some_and(
+                                    |(_, params, result, _)| *params == self.params && *result == self.result));
                         let value = self.expr_ctx(expr, Some(self.result));
+                        self.in_tail = false;
                         // Returned owner moves out; every other live
                         // owner is destroyed once, reverse order,
                         // including on early return (v0.4-16).
@@ -1224,7 +1762,10 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     let previous_index = self.proven_index;
                     self.proven_increment = proven_loop_increment(cond, body);
                     self.proven_index = if self.proven_increment.is_some() {
-                        proven_index_bound(cond)
+                        proven_index_bound(cond).or_else(|| {
+                            let (name, bound, _) = upper_bound(cond)?;
+                            self.nonneg_counters.contains(&name).then_some((name, bound))
+                        })
                     } else {
                         None
                     };
@@ -1264,7 +1805,39 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
 
     fn address(&mut self, name: &str, index: &'a Expr) -> String {
         let (id, len) = self.arrays[name];
-        let value = self.expr(index);
+        // C16 offset proof: `j + C` / `C + j` for the proven loop
+        // counter (0 <= j < bound) with C >= 0 and bound + C <= len
+        // is inside the storage and the add itself cannot overflow
+        // (sum < len), so evaluate it as `add nsw` with no checked
+        // add and no bounds guard. Any doubt falls through to the
+        // ordinary checked evaluation plus guard below.
+        let proven_offset: Option<(&'a Expr, i128)> = match index {
+            Expr::Binary(op, lhs, rhs) if op == "+" => {
+                let pair = match (lhs.as_ref(), rhs.as_ref()) {
+                    (Expr::Name(n, _), Expr::Int(c)) => Some((lhs.as_ref(), n.as_str(), *c)),
+                    (Expr::Int(c), Expr::Name(n, _)) => Some((rhs.as_ref(), n.as_str(), *c)),
+                    _ => None,
+                };
+                pair.and_then(|(name_expr, n, c)| {
+                    let (_, bound) = self.proven_index?;
+                    (self.proven_index.is_some_and(|(pn, _)| pn == n)
+                        && c >= 0
+                        && bound >= 0
+                        && bound.checked_add(c).is_some_and(|top| top <= len as i128))
+                    .then_some((name_expr, c))
+                })
+            }
+            _ => None,
+        };
+        let value = if let Some((name_expr, c)) = proven_offset {
+            let base = self.expr(name_expr);
+            Value(
+                Ty::I32,
+                self.temp(format!("add nsw i32 {}, {c}", base.1)),
+            )
+        } else {
+            self.expr(index)
+        };
         // Bounds proof, any of: index is the loop counter of
         // `0 <= j && j < N` (or `j <= N`) with N within this storage
         // (increment proof guarantees nothing else changes j); a
@@ -1277,7 +1850,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             self.proven_index
                 .is_some_and(|(name, bound)| name == n && bound >= 0)
         };
-        let proven = match index {
+        let proven = proven_offset.is_some() || match index {
             Expr::Name(n, _) => self
                 .proven_index
                 .is_some_and(|(name, bound)| {
@@ -1292,6 +1865,98 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             Expr::Binary(op, _, rhs) if op == "&" => {
                 matches!(rhs.as_ref(), Expr::Int(mask) if *mask >= 0 && *mask < len as i128)
             }
+            // Sparse-dataflow tile index `((x & MASK) << SHIFT) + j`:
+            // masked tile base plus proven counter j < bound fits
+            // when (MASK << SHIFT) + bound <= len (E32 brain/sparse:
+            // only the active tile is touched, guard provably dead).
+            Expr::Binary(op, lhs, rhs) if op == "+" => match (lhs.as_ref(), rhs.as_ref()) {
+                (Expr::Binary(shift_op, inner, shift), Expr::Name(n, _))
+                    if shift_op == "<<"
+                        && self.proven_index.is_some_and(|(name, bound)| {
+                            name == n.as_str() && bound >= 0
+                        }) =>
+                {
+                    match (inner.as_ref(), shift.as_ref()) {
+                        (Expr::Binary(and_op, _, mask), Expr::Int(shift))
+                            if and_op == "&" =>
+                        {
+                            match mask.as_ref() {
+                                Expr::Int(mask)
+                                    if *mask >= 0 && (0..31).contains(shift) =>
+                                {
+                                    let bound = self.proven_index.unwrap().1;
+                                    mask.checked_shl(*shift as u32)
+                                        .and_then(|base| base.checked_add(bound))
+                                        .is_some_and(|top| top <= len as i128)
+                                }
+                                _ => false,
+                            }
+                        }
+                        _ => false,
+                    }
+                }
+                // Prefetch tile base `((x & MASK) << SHIFT) + C`:
+                // same proof with a constant offset (E35).
+                (Expr::Binary(shift_op, inner, shift), Expr::Int(c))
+                    if shift_op == "<<" && *c >= 0 =>
+                {
+                    match (inner.as_ref(), shift.as_ref()) {
+                        (Expr::Binary(and_op, _, mask), Expr::Int(shift))
+                            if and_op == "&" =>
+                        {
+                            match mask.as_ref() {
+                                Expr::Int(mask)
+                                    if *mask >= 0 && (0..31).contains(shift) =>
+                                {
+                                    mask.checked_shl(*shift as u32)
+                                        .and_then(|base| base.checked_add(*c))
+                                        .is_some_and(|top| top < len as i128)
+                                }
+                                _ => false,
+                            }
+                        }
+                        _ => false,
+                    }
+                }
+                // Specialized partition `(ID << SHIFT) + (x & MASK)`:
+                // constant base plus masked offset fits when
+                // base + MASK < len (E35 partitioned ownership).
+                (Expr::Binary(shift_op, inner, shift), Expr::Binary(and_op, _, mask))
+                    if shift_op == "<<" && and_op == "&" =>
+                {
+                    match (inner.as_ref(), shift.as_ref(), mask.as_ref()) {
+                        (Expr::Int(id), Expr::Int(shift), Expr::Int(mask))
+                            if *id >= 0 && *mask >= 0 && (0..31).contains(shift) =>
+                        {
+                            id.checked_shl(*shift as u32)
+                                .and_then(|base| base.checked_add(*mask))
+                                .is_some_and(|top| top < len as i128)
+                        }
+                        _ => false,
+                    }
+                }
+                // C16: `(x & MASK) + j` / `j + (x & MASK)` for the
+                // proven counter: max is MASK + bound - 1, inside
+                // the storage when MASK + bound <= len.
+                (Expr::Binary(and_op, _, mask), Expr::Name(n, _))
+                | (Expr::Name(n, _), Expr::Binary(and_op, _, mask))
+                    if and_op == "&" =>
+                {
+                    match mask.as_ref() {
+                        Expr::Int(mask) if *mask >= 0 => {
+                            self.proven_index.is_some_and(|(name, bound)| {
+                                name == n.as_str()
+                                    && bound >= 0
+                                    && bound
+                                        .checked_add(*mask)
+                                        .is_some_and(|top| top <= len as i128)
+                            })
+                        }
+                        _ => false,
+                    }
+                }
+                _ => false,
+            },
             _ => false,
         };
         if !proven {
@@ -1362,6 +2027,92 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     self.temp(format!(
                         "call double @llvm.fma.f64({}, {}, {})",
                         args[0], args[1], args[2]
+                    )),
+                )
+            }
+            Builtin::ArgCount => {
+                self.texts.args = true;
+                Value(Ty::I32, self.temp("call i32 @nirmal_argc()".into()))
+            }
+            Builtin::Arg => {
+                self.texts.args = true;
+                let slot = self.id();
+                writeln!(self.allocas, "  %slot{slot} = alloca i32").unwrap();
+                let base = self.temp(format!(
+                    "call ptr @nirmal_arg(i32 {}, ptr %slot{slot})",
+                    args[0].1
+                ));
+                let len = self.temp(format!("load i32, ptr %slot{slot}"));
+                let view = self.temp(format!("insertvalue %text zeroinitializer, ptr {base}, 0"));
+                Value(
+                    Ty::Text,
+                    self.temp(format!("insertvalue %text {view}, i32 {len}, 1")),
+                )
+            }
+            Builtin::FileRead => {
+                self.texts.fileread = true;
+                let slot = self.id();
+                writeln!(self.allocas, "  %slot{slot} = alloca i32").unwrap();
+                let path = self.temp(format!("extractvalue {}, 0", args[0]));
+                let size = self.temp(format!("extractvalue {}, 1", args[0]));
+                let base = self.temp(format!(
+                    "call ptr @nirmal_read_file(ptr {path}, i32 {size}, ptr %slot{slot})"
+                ));
+                let len = self.temp(format!("load i32, ptr %slot{slot}"));
+                let view = self.temp(format!("insertvalue %text zeroinitializer, ptr {base}, 0"));
+                Value(
+                    Ty::Text,
+                    self.temp(format!("insertvalue %text {view}, i32 {len}, 1")),
+                )
+            }
+            Builtin::Slice => {
+                self.texts.slice = true;
+                Value(
+                    Ty::Text,
+                    self.temp(format!(
+                        "call %text @text_slice({}, {}, {})",
+                        args[0], args[1], args[2]
+                    )),
+                )
+            }
+            Builtin::Find => {
+                self.texts.find = true;
+                Value(
+                    Ty::I32,
+                    self.temp(format!("call i32 @text_find({}, {})", args[0], args[1])),
+                )
+            }
+            Builtin::Starts => {
+                self.texts.starts = true;
+                Value(
+                    Ty::Bool,
+                    self.temp(format!("call i1 @text_starts({}, {})", args[0], args[1])),
+                )
+            }
+            Builtin::Ends => {
+                self.texts.ends = true;
+                Value(
+                    Ty::Bool,
+                    self.temp(format!("call i1 @text_ends({}, {})", args[0], args[1])),
+                )
+            }
+            Builtin::CharCount => {
+                self.texts.chars = true;
+                Value(
+                    Ty::I32,
+                    self.temp(format!("call i32 @text_chars({})", args[0])),
+                )
+            }
+            Builtin::FileWrite => {
+                self.texts.filewrite = true;
+                let path = self.temp(format!("extractvalue {}, 0", args[0]));
+                let path_size = self.temp(format!("extractvalue {}, 1", args[0]));
+                let base = self.temp(format!("extractvalue {}, 0", args[1]));
+                let size = self.temp(format!("extractvalue {}, 1", args[1]));
+                Value(
+                    Ty::I32,
+                    self.temp(format!(
+                        "call i32 @nirmal_write_file(ptr {path}, i32 {path_size}, ptr {base}, i32 {size})"
                     )),
                 )
             }
@@ -1568,20 +2319,32 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 self.float_value(kind, f64::from_bits(*bits))
             }
             Expr::Char(c) => Value(Ty::Char, (*c as u32).to_string()),
-            Expr::Borrow(name, exclusive) => {
+            Expr::Borrow(name, exclusive, reborrow) => {
                 let (kind, id, _) = self.locals[name.as_str()];
-                // In a raw pointer context this is address-of; the
-                // value is the same native pointer either way.
+                // A reborrow's value is the parent reference itself
+                // (a native ptr load, no bookkeeping); a plain
+                // borrow's value is the owner's slot address. In a
+                // raw pointer context either is address-of; the
+                // value is the same native pointer.
+                let inner = if *reborrow {
+                    kind.ref_inner().expect("checked reborrow")
+                } else {
+                    kind
+                };
                 let made = match expected.filter(|t| t.is_raw()) {
                     Some(raw) => raw,
                     None => if *exclusive {
-                        Ty::exclusive(kind)
+                        Ty::exclusive(inner)
                     } else {
-                        Ty::shared(kind)
+                        Ty::shared(inner)
                     }
                     .expect("checked borrow"),
                 };
-                Value(made, format!("%slot{id}"))
+                if *reborrow {
+                    Value(made, self.temp(format!("load ptr, ptr %slot{id}")))
+                } else {
+                    Value(made, format!("%slot{id}"))
+                }
             }
             Expr::Variant(name, variant, payload) => {
                 let generic = matches!(name.as_str(), "ਨਤੀਜਾ" | "ਚੋਣਵਾਂ")
@@ -1744,7 +2507,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         };
                     }
                 }
-                if is_alloc(name) {
+                if is_alloc(name) || is_quota_alloc(name) {
                     // v0.4-17: explicit failure, never a trap and
                     // never a silent null. Zero size and sizes above
                     // PTRDIFF_MAX (where a C object cannot exist and
@@ -1757,7 +2520,15 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     let size = self.expr_ctx(&args[0], Some(Ty::Usize));
                     let nonzero = self.temp(format!("icmp ne {size}, 0"));
                     let fits = self.temp(format!("icmp ult i64 {}, 9223372036854775808", size.1));
-                    let valid = self.temp(format!("and i1 {nonzero}, {fits}"));
+                    let mut valid = self.temp(format!("and i1 {nonzero}, {fits}"));
+                    if is_quota_alloc(name) {
+                        // Deterministic tenant quota: over-limit is
+                        // explicit ਕੁਝਨਹੀਂ before malloc is called.
+                        let limit = self.expr_ctx(&args[1], Some(Ty::Usize));
+                        let within =
+                            self.temp(format!("icmp ule i64 {}, {}", size.1, limit.1));
+                        valid = self.temp(format!("and i1 {valid}, {within}"));
+                    }
                     let (alloc_id, fail_id, ok_id, end_id) =
                         (self.id(), self.id(), self.id(), self.id());
                     self.line(format!(
@@ -1823,6 +2594,50 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         Ty::U64,
                         self.temp(format!("load i64, ptr %slot{slot}, align 8")),
                     );
+                }
+                if is_partition_spawn(name) {
+                    // Partition id rides in the pthread argument
+                    // register: inttoptr id, the worker's ਪੂਰਨ੩੨
+                    // parameter reads it back. No allocation, no
+                    // trampoline, disjoint partitions by checker
+                    // proof (masked offset form).
+                    self.texts.thread = true;
+                    let target = match &args[0] {
+                        Expr::Name(target, _) => target.as_str(),
+                        _ => unreachable!("checked partition spawn target"),
+                    };
+                    let id = match &args[1] {
+                        Expr::Int(id) => *id,
+                        _ => unreachable!("checked partition id"),
+                    };
+                    let sym = self.signatures[target].3.clone();
+                    let slot = self.id();
+                    self.line(format!("%slot{slot} = alloca i64, align 8"));
+                    let status = self.temp(format!(
+                        "call i32 @pthread_create(ptr %slot{slot}, ptr null, ptr @{sym}, ptr inttoptr (i64 {id} to ptr))"
+                    ));
+                    let failed = self.temp(format!("icmp ne i32 {status}, 0"));
+                    self.trap_if(failed);
+                    return Value(
+                        Ty::U64,
+                        self.temp(format!("load i64, ptr %slot{slot}, align 8")),
+                    );
+                }
+                if is_prefetch(name) {
+                    // Predictive prefetch: llvm.prefetch read,
+                    // locality 3 (keep in all cache levels). A
+                    // hint only — no value, no race, bounds guard
+                    // from address() still applies.
+                    let (storage, index) = match &args[0] {
+                        Expr::Index(storage, index, _) => (storage.as_str(), index.as_ref()),
+                        _ => unreachable!("checked prefetch cell"),
+                    };
+                    self.texts.prefetch = true;
+                    let ptr = self.address(storage, index);
+                    self.line(format!(
+                        "call void @llvm.prefetch(ptr {ptr}, i32 0, i32 3, i32 1)"
+                    ));
+                    return Value(Ty::Unit, String::new());
                 }
                 if is_join(name) {
                     self.texts.thread = true;
@@ -1931,7 +2746,8 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     self.clear_move(arg);
                 }
                 let params: Vec<_> = values.iter().map(ToString::to_string).collect();
-                let call = format!("call {} @{sym}({})", ty(result), params.join(", "));
+                let tail = if self.in_tail { "musttail " } else { "" };
+                let call = format!("{tail}call {} @{sym}({})", ty(result), params.join(", "));
                 if result == Ty::Unit {
                     self.line(call);
                     Value(Ty::Unit, String::new())
@@ -2053,15 +2869,31 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     );
                 }
                 if lhs.0 == Ty::Text {
-                    self.texts.compare = true;
-                    let equal = self.temp(format!("call i1 @text_equal({lhs}, {rhs})"));
+                    if matches!(op.as_str(), "==" | "!=") {
+                        self.texts.compare = true;
+                        let equal = self.temp(format!("call i1 @text_equal({lhs}, {rhs})"));
+                        return Value(
+                            Ty::Bool,
+                            if op == "==" {
+                                equal
+                            } else {
+                                self.temp(format!("xor i1 {equal}, true"))
+                            },
+                        );
+                    }
+                    // C12 ordering: lexicographic byte order, which
+                    // is codepoint order for valid UTF-8.
+                    self.texts.ordering = true;
+                    let cmp = self.temp(format!("call i32 @text_compare({lhs}, {rhs})"));
+                    let pred = match op.as_str() {
+                        "<" => "slt",
+                        "<=" => "sle",
+                        ">" => "sgt",
+                        _ => "sge",
+                    };
                     return Value(
                         Ty::Bool,
-                        if op == "==" {
-                            equal
-                        } else {
-                            self.temp(format!("xor i1 {equal}, true"))
-                        },
+                        self.temp(format!("icmp {pred} i32 {cmp}, 0")),
                     );
                 }
                 if lhs.0.is_float() {
@@ -2802,7 +3634,9 @@ mod tests {
             &[],
         )
         .unwrap();
-        assert!(ir.contains("icmp uge"), "{ir}");
+        // C16: j starts at 0 and only ever increments, so the
+        // lower bound is proven without stating 0 <= j.
+        assert!(!ir.contains("icmp uge"), "{ir}");
         // Constant, counter-modulo and mask indices are proven;
         // oversized variants keep the guard.
         for (source, proven) in [
@@ -2841,6 +3675,83 @@ mod tests {
             .unwrap();
             assert_eq!(!ir.contains("icmp uge"), proven, "{source}\n{ir}");
         }
+    }
+
+    #[test]
+    fn c16_nonneg_offset_and_subtract_proofs() {
+        let emit_src = |body: &str| {
+            let module = parse_module(&format!(
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਨੇ: [ਪੂਰਨ੩੨; 1024];\n{body}"
+            ))
+            .unwrap();
+            emit_module(
+                &module.functions,
+                &module.storage,
+                &module.structs,
+                &module.enums,
+                None,
+                &[],
+            )
+            .unwrap()
+        };
+        // Offset index j + 24 (bound 1000, 1000 + 24 <= 1024):
+        // no bounds guard and no checked add for the offset.
+        let ir = emit_src(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ j = 0; ਬਦਲ ਕੁੱਲ = 0; \
+             ਜਦਤੱਕ j < 1000 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[j + 24]; j = j + 1; } ਵਾਪਸ ਕੁੱਲ; }",
+        );
+        assert!(!ir.contains("icmp uge"), "{ir}");
+        assert!(ir.contains("add nsw i32"), "{ir}");
+        // Oversized offset keeps the guard.
+        let ir = emit_src(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ j = 0; ਬਦਲ ਕੁੱਲ = 0; \
+             ਜਦਤੱਕ j < 1000 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[j + 25]; j = j + 1; } ਵਾਪਸ ਕੁੱਲ; }",
+        );
+        assert!(ir.contains("icmp uge"), "{ir}");
+        // Mask + counter fits (511 + 512 <= 1024); oversized not.
+        let ir = emit_src(
+            "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ j = 0; ਬਦਲ ਕੁੱਲ = 0; \
+             ਜਦਤੱਕ j < 512 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[(x & 511) + j]; j = j + 1; } ਵਾਪਸ ਕੁੱਲ; }",
+        );
+        assert!(!ir.contains("icmp uge"), "{ir}");
+        let ir = emit_src(
+            "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ j = 0; ਬਦਲ ਕੁੱਲ = 0; \
+             ਜਦਤੱਕ j < 513 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[(x & 512) + j]; j = j + 1; } ਵਾਪਸ ਕੁੱਲ; }",
+        );
+        assert!(ir.contains("icmp uge"), "{ir}");
+        // A second, non-increment write kills the non-negative
+        // proof, so the guard returns.
+        let ir = emit_src(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ j = 0; ਬਦਲ ਕੁੱਲ = 0; \
+             ਜਦਤੱਕ j < 1024 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[j]; j = j + 1; } j = 0 - 1; ਵਾਪਸ ਕੁੱਲ; }",
+        );
+        assert!(ir.contains("icmp uge"), "{ir}");
+        // Subtraction accumulator: total subtracted 499500 fits.
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 100000000; ਬਦਲ i = 0; \
+             ਜਦਤੱਕ i < 1000 { s = s - i; i = i + 1; } ਵਾਪਸ s; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(!ir.contains("call { i32, i1 }"), "{ir}");
+        assert!(ir.contains("sub nsw i32"), "{ir}");
+        // Total subtracted (~5e9) leaves the i32 range: check stays.
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 10; ਬਦਲ i = 0; \
+             ਜਦਤੱਕ i < 100000 { s = s - i; i = i + 1; } ਵਾਪਸ s; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(ir.contains("call { i32, i1 } @llvm.ssub.with.overflow"), "{ir}");
+        // Fixed-step subtraction on i64.
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੬੪ { ਬਦਲ s: ਪੂਰਨ੬੪ = 1000000000; ਬਦਲ i = 0; \
+             ਜਦਤੱਕ i < 100000000 { s = s - 3; i = i + 1; } ਵਾਪਸ s; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(!ir.contains("call { i64, i1 }"), "{ir}");
+        assert!(ir.contains("sub nsw i64"), "{ir}");
     }
 
     fn loop_storage_is_reserved_once() {

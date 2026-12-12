@@ -1,0 +1,96 @@
+# Self-hosting — stage0 Rust, stage1 Nirmal-in-Nirmal
+
+Rust bridge sirf temporary hai. Har hissa ik-ik karke Nirmal vich,
+har stage proof naal; complete da daava sirf bootstrap proof te.
+
+## Stage1 subset baneya (2026-12-12, N1)
+
+- `compiler/selfhost/lexer.nirmal` (1,856 B): word/number/symbol
+  tokenizer, embedded source 12 tokens sahi, exit 42.
+  Binary 15,920 B, compile 0.135s (stage0 Rust compiler naal).
+- `compiler/selfhost/parser.nirmal` (2,876 B): recursive-descent
+  expression parser/evaluator (+ - * / parentheses), 3 cases
+  sahi, exit 42. Binary 15,992 B, compile 0.148/0.160s.
+- `compiler/selfhost/checker.nirmal` (4,274 B): symbol table
+  hash map (open addressing, bounded djb2, duplicate reject,
+  unknown -1), 9 names + duplicate/unknown cases exit 42.
+  Binary 16,048 B, compile 0.155/0.160s.
+- `compiler/selfhost/driver.nirmal` (461 B): argv driver
+  (ਦਲੀਲਗਿਣਤੀ/ਦਲੀਲ), arg echo exit 42, bina arg exit 1.
+  Binary 17,024 B, compile 0.180/0.184s.
+- `compiler/selfhost/emitter.nirmal` (54,459 B): IR emitter
+  subset — ਫਾਈਲਪੜ੍ਹੋ poori file, function-table pre-scan,
+  i32 functions/params, ਰੱਖ/ਬਦਲ locals (%vN alloca), assignment,
+  calls, ਵਾਪਸ, control flow (ਜੇ/ਨਹੀਂਤਾਂ ਜੇ/ਨਹੀਂਤਾਂ, ਜਦਤੱਕ,
+  ਰੋਕ/ਜਾਰੀ, comparisons, short-circuit &&/||/! phi naal,
+  ਸੱਚ/ਝੂਠ, block-local scope pop), expressions (literals
+  + - * / % parentheses unary minus, division zero/INT_MIN
+  trap), storage globals index read/write bounds-trap naal,
+  string literal ਲਿਖੋ nirmal_write naal, LLVM IR %tN temps
+  naal; clang build stage0 barabar exit (42 literal/variables-
+  calls/control-flow/nested-loop/bootstrap-subset, 48
+  expression, native test); unknown var/call/storage,
+  redeclaration, integer condition, ਰੋਕ outside loop,
+  missing-return fallthrough, unreachable statement explicit
+  exit 1; division-by-zero/storage-OOB SIGILL trap. Binary
+  43,744 B, compile stage0 release 9 runs 1.219/1.320s min/med.
+- `compiler/selfhost/bootstrap.nirmal` (1,024 B): bootstrap
+  subset proof program (storage, index, division/modulo,
+  string, control flow, calls); stage1 emitter compile karda
+  hai, clang+host_io exit 42 + stdout stage0 barabar, emit
+  0.0036/0.0042s min/med.
+- Typed emitter E45: text/bool/void value types, builtins
+  ਲੰਬਾਈ/ਬਾਈਟ/ਫਾਈਲਪੜ੍ਹੋ/ਦਲੀਲ/ਦਲੀਲਗਿਣਤੀ. Bootstrap proof DONE
+  subset layi: stage1 emitter apne source (75,533 B) nu compile
+  karda hai, stage2 IR stage1 IR naal byte-identical (native
+  test), self-emit stage1 0.2488/0.2532s stage2 0.2487/0.2562s
+  min/med, binary stage1 52,288 B stage2 60,432 B. Subset sach:
+  stage0 poori feature parity hale baaki — complete compiler
+  da daava nahi.
+- Stage0 Rust compiler binary 1,229,112 B; Rust parser.rs 60,769 B
+  (poora parser hai, subset naal seedha compare nahi — sach).
+
+## Feature gaps jo rokde ne
+
+- Else-if DONE: ਨਹੀਂਤਾਂ ਜੇ chain, nested-brace AST barabar.
+- Hash map DONE subset vich (checker symbol table); dynamic
+  string builder hale nahi — IR emitter layi chahida.
+- Argv DONE (ਦਲੀਲਗਿਣਤੀ/ਦਲੀਲ); file read DONE (ਫਾਈਲਪੜ੍ਹੋ
+  whole-file, empty explicit error te). Dynamic string builder
+  hale nahi — emitter pieces ਲਿਖੋ naal chalda hai.
+- Reserved alias takraav: ਛੱਡੋ destructor alias hai, aam naam
+  nahi ban sakda — dialect namespace saaf karna hai.
+
+## Bootstrap proof rasta
+
+1. Stage0 (Rust) stage1 (Nirmal lexer/parser/checker/emitter)
+   compile kare.
+2. Stage1 apne source nu compile karke stage2 banave.
+3. Stage1 te stage2 output byte-identical — oh hi proof.
+4. Har hisse da number: compile time, binary, correctness
+   (conformance suite stage1 naal pass).
+- Width parity E46: ਪੂਰਨ੮/੧੬/੬੪ + ਕੁਦਰਤੀ੮/੧੬/੩੨/੬੪ emitter
+  vich, context-typed range-checked literals, bootstrap
+  byte-identical barkarar (sha256 8b22ba26, 323,514 B IR).
+  Literal magnitude i32-bounded hale gap hai.
+- Float parity E47: ਦਸ਼ਮਲਵ੩੨/੬੪ emitter vich, bootstrap byte-identical sha256 19fdf796.
+- Struct parity E48: ਬਣਤਰ emitter vich, bootstrap byte-identical sha256 13cb1775.
+- Enum/match parity E49: ਚੋਣ/ਮਿਲਾਨ emitter vich, bootstrap byte-identical sha256 13c75c17.
+- Borrow parity E50: &T/&ਬਦਲ T + conflict check emitter vich, bootstrap byte-identical sha256 402b9fa6.
+- Modules parity E51: ਮੋਡੀਊਲ/ਵਰਤ/ਜਨਤਕ + qualified call, bootstrap byte-identical sha256 c7c8a889.
+- Generics parity E52: ਨਤੀਜਾ/ਚੋਣਵਾਂ emitter vich, bootstrap byte-identical sha256 f2b17ba0.
+- Threads/atomics parity E53: pthread + atomicrmw emitter vich, bootstrap byte-identical sha256 706abefc.
+- Unsafe/raw-pointer parity E54: *T/ਖਾਲੀਪਤਾ/ਅਸੁਰੱਖਿਅਤ emitter vich, bootstrap byte-identical sha256 3cfe450f.
+- Checked arithmetic E55: overflow trap emitter vich, bootstrap byte-identical sha256 ae1d1d14.
+- i64/u64 literals E56: full-range + bound check, bootstrap byte-identical sha256 8d9d95ab.
+- Storage types E57: typed storage emitter vich, bootstrap byte-identical sha256 3fded3e4.
+- Destructor parity E58: ਸਫਾਈ exactly-once emitter vich, bootstrap byte-identical sha256 b8f7f2a0.
+- Function-pointer parity E59: ਕੰਮਪਤਾ emitter vich, bootstrap byte-identical sha256 815d1024.
+- C-layout parity E60: ਸੀਬਣਤਰ/ਆਕਾਰ/ਸਥਿਤੀ emitter vich, bootstrap byte-identical sha256 bad1659b.
+- Interrupt ABI parity E61: ਰੁਕਾਵਟ x86_intrcc emitter vich, bootstrap byte-identical sha256 f5aacfc9.
+- DMA parity E62: ਡੀਐਮਏ token emitter vich, bootstrap byte-identical sha256 a745bdf1.
+- Separate compilation E63: ਬਾਹਰੀ/ਜਨਤਕ symbol emitter vich, bootstrap byte-identical sha256 9b69ad64.
+- Mixed-payload parity C09: ਚੋਣ widest-iN slot + ਨਤੀਜਾ<T,E> T != E emitter vich, bootstrap byte-identical sha256 e8a000bd.
+- Modules visibility C10: private/missing-import/unknown-module/cyclic/duplicate-module/bare-cross-module reject, same-name functions in two modules (module-hashed public symbol), duplicate-normalized nukta compare, bootstrap byte-identical sha256 b70f7d1d. Bacha: multi-file driver loading.
+- Min/max parity E66 (C06): ਘੱਟੋਘੱਟ/ਵੱਧੋਵੱਧ emitter vich, bootstrap byte-identical sha256 4bd422e7.
+- FMA parity E67: ਫਮਾ/ਗੁਣਾਜੋੜ llvm.fma.f64 emitter vich, bootstrap byte-identical sha256 f7a9cdd3.

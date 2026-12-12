@@ -191,10 +191,15 @@ disda — eh number sirf eh dasda hai ke koi wadda runtime nahi hai.
 agge par min barabar — noisy shared VM te eh jeet da claim nahi, sirf
 "is microbench te C/Rust de barabar" keh sakde haan. Binary size vich
 Nirmal sab to chhota (Rust to ~230x chhota, C to vi thoda chhota).
-**Haar/limitation:** ohi benchmark `&ਬਦਲ` reference naal likhna hale mumkin
-nahi — exclusive reference parameter do vaar pass karna move ho janda hai,
-reborrow hale implemented nahi (v0.5-07 wala kam). Raw pointer ne eh kam
-kitta, par safe reference nu vi eh karna chahida hai.
+**Haar/limitation (C05 naal band):** ohi benchmark hun `&ਬਦਲ` reference
+naal vi likhya janda hai — reborrow (`&ਬਦਲ *c`, syntax PROPOSED)
+implemented hai, exclusive parameter move hoye bina dobara pass hunda
+hai, parent child de jeevan tak suspended rehnda hai. Ohi fib(32)
+workload, result+count verify, exit 42 dono: binary size dono 15,920 B
+(barabar), min time reborrow 0.0202s vs raw 0.0234s (31 interleaved
+runs, shared VM bahut noisy — median 0.106/0.125s load karke bekaar,
+jeet da koi dawa nahi; sirf eh ke reborrow da koi runtime cost nahi
+disda, codegen plain native ptr load hai).
 
 **Lesson:** pehla loop benchmark (200M increment) sab languages vich
 optimizer ne collapse kar ditta (sab ~0.001s) — oh number bekaar si, is
@@ -202,8 +207,8 @@ layi recursion wala benchmark vartya jo collapse nahi hunda. Har benchmark
 vich result verify karna lazmi hai.
 
 **Faisla:** plain native `ptr` representation jaari rakho (reference + raw
-dono). Agla experiment: reborrow implement karke reference vs raw dobara,
-te zig toolchain naal same benchmark.
+dono). Reborrow C05 vich ho gaya; agla experiment: zig toolchain naal
+same benchmark, te selfhost emitter vich reborrow parity.
 
 ## Research techniques queue (owner order 2026-12-12)
 
@@ -931,6 +936,112 @@ Faisla: proof checked-add cost + collapse dono kholda hai, safety
 ghatti nahi (near-max hale SIGILL). Zig not measured (toolchain
 nahi). Cargo 125 pass debug+release, clippy 0 error.
 
+### E31. Out-of-box: reversible/time-travel execution (2026-12-12, N1)
+Purana assumption toda: state badlo te bhool jao. Nava model:
+har update apna ulta (undo) naal rakhe, kise vi pal te pichhe
+ja sakiye. Prototype program-level (language feature nahi hale):
+1024 cells, xorshift index, rollback har round.
+Dense (1000 update/round, 10000 round): Nirmal undo-log
+0.0389/0.0397s, 15,976 B · Nirmal snapshot-copy 0.0350/0.0353s ·
+C undo 0.0380/0.0383 · C snapshot 0.0349/0.0355 — undo haar gaya
+(log 2 write/update, snapshot memcpy sasta is size te).
+Sparse (100 update/round, 100000 round): Nirmal undo
+**0.0377/0.0381s** · Nirmal snapshot 0.0493/0.0509 · C undo
+0.0372/0.0387 · C snapshot 0.0487/0.0508 — undo ~1.3x tez
+snapshot ton, Nirmal C barabar. Faisla: reversible model sirf
+sparse-update workload te rakho (kernel/shell state, dialect
+clarification undo); dense te snapshot hi best. Language-level
+`ਉਲਟਾ` block agla kadam je asal use-case mile, hale nahi.
+Safety: rollback baad kul 0 verify, exit 42 sab da. Zig nahi.
+
+### E32. Brain/sparse event-driven dataflow (2026-12-12, N1)
+Brain serial speed te nahi jeetda (neuron ~ms slow); jeet
+massive parallelism + sparse/event-driven activation +
+prediction + memory-compute collocation vich hai. Nirmal test:
+128 chain x 1024 node graph, har round sirf ik chain active
+(changed), baki 127 chain chhoohna hi nahi. Dense model har
+round pura graph recompute karda hai.
+Sparse tile shape `((round & 127) << 10) + j` layi nava bounds
+proof: masked tile base + proven counter fit hove taan storage
+guard hate (compiler feature, safety barkarar — proof na hove
+guard pehlan wangu). Fixture sparse-tile.nirmal exit 42.
+Numbers -O2, 9 runs, 10000 round: Nirmal sparse tile
+**0.0021/0.0023s, 15,912 B** · C sparse 0.0021/0.0022s ·
+Rust sparse 0.0030/0.0032s, 3,663,648 B · Nirmal dense
+0.5467/0.5632s · C dense 0.3998/0.4093s. Sparse dense ton
+~260x tez is workload te (kam hi 128x ghatt + cache locality);
+eh brain di raw latency jeet nahi, sparsity jeet hai — sach.
+Energy/resource proxy: sparse 10M node-write vs dense 1280M,
+bytes touched ~40MB vs ~5GB. Predictive precomputation hale
+nahi laayi (agla experiment: agla tile pehlan cache vich);
+approximate kite nahi vartya, exact lazmi si. Zig nahi.
+
+### E33. Hardware targets + perfect combination (2026-12-12, N1)
+Machine: AMD EPYC 9D25, 4 core available (126-core host, VM
+limit), AVX2/AVX512F/FMA/BMI2 hai, L1d 96KiB L2 2MiB L3 32MiB.
+GPU/accelerator: **available nahi** (/dev/dri nahi, nvidia-smi
+nahi) — sach, number nahi. NIC sirf host0/lo, DMA device nahi;
+DMA/NIC offload kernel scope (N3), is machine te test nahi hoya.
+Combination matrix (sparse tile graph, 1M round kul kam):
+- C 1 thread shared tiles: 0.1241/0.1704s
+- C 4 thread shared tiles: 0.2088/0.2875s (false sharing, haar)
+- C 1 thread disjoint tiles: 0.2367/0.2919s
+- C 2 thread disjoint: 0.1304/0.1896s
+- C 4 thread disjoint: **0.1088/0.1263s** (~2.2x min 1-thread ton)
+- Nirmal 1 core sparse tile+proof (E32 shape x100): 0.1800s min
+  (median noisy VM 0.3857) — C 1-thread de nede, jeet dawa nahi.
+- SIMD: proven reduction avx2 E23 0.0207s vs checked 0.1114s;
+  cache sweep avx2 n=32768 0.0009s vs scalar 0.0024s.
+**Perfect combination (default):** brain/sparse event-driven
+(sirf active tile) + proof guard-elision + disjoint tile per
+core (shared tile bilkul nahi) + tile 1024 cell/4KiB L1-local +
+SIMD sirf proven reduction te + scalar latency chain core te.
+Gap sach: Nirmal threaded module vich plain storage reject hai,
+is layi disjoint-tile parallel hale C vich sabit hai, Nirmal
+vich nahi — agla feature partitioned storage ownership per
+thread. Predictive prefetch agla experiment. Zig nahi.
+
+### Targets: apne best results, agla experiment ohna ton uppar
+| target | best number | beat karna hai |
+|---|---|---|
+| E23 proven reduction | 0.0207s (C/Rust checked 0.1114) | avx512/proof hor |
+| E26 float reassoc | 0.0150s (<0.1 mil gaya) | exact-semantics nede |
+| E30 accumulator collapse | 0.0006s | floor, shape vadhana |
+| E32 sparse tile | 0.0021s | E34 thalle beat kitta |
+| E33 disjoint 4-core (C) | 0.1088s | Nirmal partitioned storage |
+| binary size | ~15,880 B | hor ghatt |
+| E35 sparse prefetch tile | 0.0016s | 0.0016 ton thalle |
+| E35 partition 4-thread | 0.0132s (C 0.0127 agge sach) | checked-add proof naal C beat |
+| E36 quota cold start | 0.0006s, 15,880 B | hor ghatt |
+| conformance | 122/4/4 of 130 | partial/deferred ghatt |
+
+### E34. Apna target beat: sparse tile + avx2 (2026-12-12, N1)
+E32 target 0.0021/0.0023s si. Same sparse-tile fixture
+--target-feature avx2 naal: **0.0017/0.0021s** (15 runs) —
+target beat, C tile 0.0018/0.0020 barabar, Rust 0.0028/0.0030.
+Nava target: 0.0017s. Agla beat try: predictive prefetch
+agla tile + partitioned storage parallel. Zig nahi.
+
+### E35. Partitioned ownership + predictive prefetch (2026-12-12, N1)
+ਵੰਡਚਲਾਓ(ਕੰਮ, id) literal partition id, distinct ids checked,
+direct call reject. Worker vich plain storage sirf masked form
+`(ਹਿੱਸਾ << SHIFT) + (x & MASK)`, MASK < 2^SHIFT — disjoint by
+construction, atomics nahi, false sharing nahi. Compiler har id
+layi clone specialize karda hai (param literal), bounds proof
+constant-base masked form te vi. ਅਗਾਊਂਲਿਆਓ(cell) predictive
+prefetch hint (llvm.prefetch, value nahi padhda, race nahi).
+- Partition fill 1M cells x200, 4 thread, -O2 avx2, 15 runs:
+  Nirmal **0.0132/0.0180s, 16,280 B** · C pthread disjoint
+  0.0127/0.0168s, 16,176 B · Rust AtomicI32 0.1096/0.1876s,
+  3,710,280 B. C ton thoda pichhe (checked add), Rust ton ~8x tez.
+- Sparse tile prefetch: tile-once ਅਗਾਊਂਲਿਆਓ agla tile
+  **0.0016/0.0016s** — apna 0.0017s target beat. Har-iteration
+  prefetch 0.0055/0.0069 haar, stride-64 0.0066 haar — chhadde.
+  Nava target: 0.0016s.
+- Unique design scorecard: docs/UNIQUE-DESIGN.md (code size
+  shortcut hale C/Rust ton haar sach document).
+Zig/GPU available nahi, sach. Koi quantum/light claim nahi.
+
 ## Hardware targets — har hardware da pura fayda (owner)
 
 Sirf limitation hardware di hai, is layi har hardware nu ohdi puri
@@ -989,3 +1100,484 @@ Rule:
 
 Aiven Nirmal apne aap naal race karda hai; rival sirf bahar wala nap hai,
 asal takkar apne kal de best naal hai.
+
+### E36. Cloud quota + cold start (2026-12-12, N1)
+ਹੱਦਵੰਡ(size, limit) deterministic tenant memory quota: over-limit
+explicit ਕੁਝਨਹੀਂ malloc ton pehlan, within-limit normal alloc.
+quota.nirmal exit 42, binary 15,880 B, cold run min 0.0006 /
+median 0.0007s (21 runs). Cloud roadmap: docs/CLOUD-OS.md.
+Unique design scorecard: docs/UNIQUE-DESIGN.md.
+
+---
+### Perfect combination (2026-12-12, N2)
+Har part da best, parkheya hoya, ikko system vich:
+- Divmod: range-info + overflow intrinsic (5x agge)
+- Array: bounds proof + proven reduction + SIMD (5.4x checked to)
+- Float: explicit FMA + parallel chains (0.0194s)
+- Branch: guarded proof + memoization (10.8x algorithm star)
+- Scheduler: bitmap priority (13x heap to)
+- Allocator: bitmap+hint, ghatt memory
+- Layout: SoA + cache locality (1.4x)
+- Safety: proof-elimination, check othe jithe proof nahi
+- Dialect: canonical intent + clarification, guess banned
+- Hardware: sahi instruction (popcnt 20x), feature opt-in
+Eh combination hi Nirmal hai. Jithe hale pichhe haan (branch,
+call) othe proof vadhana baki hai — perfect da dawa odo
+hovega jado har part jeetega, number naal.
+
+### E26-E27 combined (2026-12-12, N2, PR 118/122 conflict fix)
+- Brain: sparse 0.0413 vs dense 0.4592 approximate, parallel
+  chains 0.0194, locality, memoization.
+- Hardware: popcnt 0.247 vs software 5.0972 (20x), avx512f
+  opt-in feature, is machine te holi taan default nahi.
+
+### Unique design: structured shortcut (2026-12-12, N2)
+Nirmal di vakhri pehchaan: **matlab pehla, raah compiler labhe.**
+- User intent likhda hai (kisey boli vich), compiler canonical
+  intent + proof naal sab ton tez safe raah chunda hai.
+- Shortcut structured hai: har shortcut da proof hai (bounds,
+  range, guarded, reduction, FMA explicit, chains), bina proof
+  shortcut nahi — safety shortcut di keemat nahi bandi.
+- Ghatt resources: compiler 1.1 MB, binary 15.9 KB, check 1.8ms.
+- Reliable: deterministic resolver, ambiguity te clarification,
+  guess banned, 123 test pass.
+- Secure: ownership/borrow proof, destructive confirm, unknown
+  abstain, zero side effect bina confirmation.
+Eh design kise hor language vich ikko jagah nahi milda:
+Punjabi intent + proof-based speed + safety, ikko system.
+
+### E37. Branch/call concepts + world-best gap (2026-12-12, N1)
+- Tail call: return-position call identical signature + koi live
+  ਸਫਾਈ owner na hove taan `musttail` — guaranteed TCO
+  (Erlang/BEAM deep-recursion idea, sudhaar: checker proof naal
+  sirf safe jagah). 5M tail recursion: Nirmal -O2 0.0007/0.0008s,
+  15,880 B · C 0.0007/0.0008, 15,936 B · Rust 0.0012/0.0013,
+  3,663,592 B. -O0 vi exit 42 (pehlan stack risk si).
+- Branchless: E29 min/max intrinsic (speed jeet nahi, semantics
+  jeet sach). Jump table: ਮਿਲਾਨ LLVM switch (E6). Predication/
+  speculation/PGO layout: hale experiment queue, daava nahi.
+- Call: inlining LLVM -O2, devirtualization = function pointer
+  exact signature (v0.5-16), trampoline nahi (partition id
+  register vich E35), coroutine/continuation queue.
+- World-best gap sach: seL4 formal proof nahi, io_uring ring
+  nahi, DPDK zero-copy NIC nahi, BEAM preemption/hot-code nahi,
+  Go runtime GC/scheduler nahi — roadmap docs/CLOUD-OS.md +
+  UNIQUE-DESIGN self-hosting. Jo hai: proof-elision, partition
+  ownership, quota, sparse dataflow — number naal.
+- Creative inspiration measurable: music rhythm = periodic
+  tile scheduling (E32 sparse), art composition = cache layout
+  (E33 disjoint tile), nature swarm = partition threads (E35),
+  fractal = recursive tile split (queue), photon zero-overhead
+  = value register vich (E21), quantum superposition/entanglement
+  = classical simulation paired update (E22), mind = predictive
+  prefetch (E35 0.0016s). Har ik number naal, jhootha claim nahi.
+
+### E38. Self-hosting stage1 subset (2026-12-12, N1)
+Lexer Nirmal vich 1,856 B source, binary 15,920 B, compile
+0.135s, 12-token case exit 42. Parser/evaluator 2,831 B,
+binary 15,992 B, compile 0.152s, 3 expression cases exit 42.
+Stage0 Rust compiler 1,229,112 B. Complete compiler da daava
+nahi — bootstrap proof rasta docs/SELF-HOSTING.md vich.
+
+### E39. Self-hosting gaps: else-if, argv, checker hash map (2026-12-12, N1)
+Else-if ਨਹੀਂਤਾਂ ਜੇ chain (nested-brace AST barabar, test proof),
+hosted argv ਦਲੀਲਗਿਣਤੀ/ਦਲੀਲ (out-of-range/invalid UTF-8 = empty
+text, trap nahi), checker symbol table Nirmal vich (open-addressing
+hash map, duplicate reject, unknown -1), driver argv echo.
+Compile (stage0 debug, 5 runs min/med): lexer 0.104/0.109s
+binary 15,920 B · parser 0.148/0.160s 15,992 B · checker
+0.155/0.160s 16,048 B source 4,274 B · driver 0.180/0.184s
+17,024 B. Saare exit 42 (driver bina arg exit 1). Weak-odr argv
+stub clang -O2 te haar gaya — argv wrapper sirf argv programs
+layi, sach document. Complete compiler da daava hale nahi:
+IR emitter + file read + bootstrap proof baaki.
+
+### E40. Self-hosting file read + IR emitter (2026-12-12, N1)
+ਫਾਈਲਪੜ੍ਹੋ (alias ਫਾਈਲਪੜ੍ਹ) whole-file builtin: missing/invalid
+UTF-8/oversize = empty text explicit, malloc-backed immutable
+view, 256 MiB hardware-bound cap. IR emitter Nirmal vich
+(3,608 B source): file read karke ਵਾਪਸ literal (ASCII/Gurmukhi
+digits, negative samet) labhda hai, LLVM IR emit karda hai.
+Bootstrap slice proof: stage1 emitter di IR clang naal build,
+exit 42 — stage0 build da observable behavior barabar (native
+test). Compile stage0 debug 5 runs min/med 0.247/0.250s,
+binary 17,368 B. Subset sach: ik literal return hi, poora
+emitter/bootstrap (stage1 apne aap nu compile) hale baaki —
+complete compiler da daava nahi.
+
+### E41. Self-hosting expression IR emitter (2026-12-12, N1)
+Emitter hun return expression emit karda hai: literals
+(ASCII/Gurmukhi, negative), + - *, parentheses, recursive
+descent %tN temps (7,086 B source). Proof: (2+3)*4+28 di IR
+clang build exit 48, stage0 build vi 48 — observable behavior
+barabar (native test). Compile stage0 debug 5 runs min/med
+0.279/0.281s, binary 21,680 B (--single-core storage).
+Subset sach: ik function ik return expression; variables,
+calls, statements, bootstrap (stage1 apne aap nu compile)
+hale baaki — complete compiler da daava nahi.
+
+### E42. Self-hosting variables/calls/statements emitter (2026-12-12, N1)
+Emitter hun function-table pre-scan karke i32 functions, params,
+ਰੱਖ/ਬਦਲ locals (%vN alloca load/store), assignment, call
+statement/expression, ਵਾਪਸ emit karda hai (22,998 B source).
+Proof: ਜੋੜ(10,11) + assignment program di IR clang build exit 42,
+stage0 build vi 42 (native test); unknown variable/call te
+redeclaration explicit exit 1, guess IR nahi. Compile stage0
+release 9 runs min/med 0.607/0.612s, binary 30,384 B
+(--single-core). Subset sach: i32 only, control flow (ਜੇ/ਜਦਤੱਕ),
+strings, bootstrap (stage1 apne aap nu compile) hale baaki —
+complete compiler da daava nahi. Agla target: control-flow
+emitter, phir bootstrap proof.
+
+### E43. Self-hosting control-flow emitter (2026-12-12, N1)
+Emitter hun ਜੇ/ਨਹੀਂਤਾਂ ਜੇ/ਨਹੀਂਤਾਂ, ਜਦਤੱਕ, ਰੋਕ/ਜਾਰੀ, comparisons
+(== != < <= > >=), short-circuit &&/|| (phi i1 merge), !,
+ਸੱਚ/ਝੂਠ, parenthesized condition emit karda hai (37,712 B
+source, block-local scope pop, unique %vN alloca per slot).
+Proof: classification + loop break/continue + &&/|| program
+IR clang -O0/-O2 build exit 42, stage0 build vi 42; nested
+loop inner-ਰੋਕ exit 42 (native test). Error cases explicit
+exit 1: integer condition, ਰੋਕ outside loop, missing-return
+fallthrough, unreachable after ਵਾਪਸ, block-local bahar use,
+unknown in condition — guess IR nahi. Compile stage0 release
+9 runs min/med 0.671/0.677s, binary 39,152 B (--single-core).
+Subset sach: i32 only, strings/types/bootstrap (stage1 apne
+aap nu compile) hale baaki — complete compiler da daava nahi.
+Agla target: bootstrap proof (emitter apne source da subset
+compile kare), phir types/strings emitter.
+
+### E44. Self-hosting storage/strings/division + bootstrap subset (2026-12-12, N1)
+Emitter hun storage globals (ਅਸੁਰੱਖਿਅਤ ਬਦਲ [ਪੂਰਨ੩੨; N]) index
+read/write bounds-trap naal, string literal ਲਿਖੋ("...")
+nirmal_write naal, division/modulo zero + INT_MIN/-1 trap
+naal emit karda hai (54,459 B source).
+Bootstrap subset proof: emitter compiler/selfhost/bootstrap.nirmal
+(storage, index, division/modulo, string, control flow, calls —
+emitter de apne constructs da subset) compile karda hai;
+clang+host_io build exit 42 + stdout stage0 barabar (native
+test). Division-by-zero te storage out-of-bounds SIGILL trap,
+unknown storage explicit exit 1. Bootstrap emit 9 runs
+min/med 0.0036/0.0042s; emitter compile stage0 release
+1.219/1.320s, binary 43,744 B. Cargo 127 pass debug+release,
+clippy 0 error, conformance 122/4/4 unchanged.
+Subset sach: poora emitter apne aap nu hale compile nahi
+karda (text/bool value types, builtins ਲੰਬਾਈ/ਬਾਈਟ/ਫਾਈਲਪੜ੍ਹੋ
+baaki) — complete compiler da daava nahi.
+Agla target: text/bool value types emitter, phir poora
+bootstrap (stage1 apne source nu compile, stage2 output
+byte-identical).
+
+### E45. Typed emitter + bootstrap byte-identical (2026-12-12, N1)
+Emitter hun typed value types emit karda hai: ਪੂਰਨ੩੨ i32,
+ਤਰਕ i1, ਲਿਖਤ { ptr, i32 }, ਖਾਲੀ void — function params/return,
+locals annotation/infer mismatch explicit error, string literal
+value, ਲਿਖੋ(text), builtins ਲੰਬਾਈ/ਬਾਈਟ (out-of-range -1)/
+ਫਾਈਲਪੜ੍ਹੋ/ਦਲੀਲ/ਦਲੀਲਗਿਣਤੀ, nested-call arg stack, main wrapper
+weak nirmal_set_args naal. Typed program exit 42 + stdout
+stage0 barabar (native test), type mismatch exit 1.
+Bootstrap proof: stage1 emitter (stage0 Rust naal built,
+52,288 B) apne source (75,533 B) nu compile karda hai;
+clang+host_io stage2 (60,432 B) bananda hai; stage2 da IR
+stage1 IR naal byte-identical (sha256
+2c907806635cdabd4a3c3510dcad2848397960d4aa1f0090de6bb4c7bbe28d15,
+297,922 B IR). Self-emit 9 runs min/med stage1 0.2488/0.2532s,
+stage2 0.2487/0.2562s — barabar, jeet claim nahi.
+Subset sach: self-hosted compiler oh subset cover karda hai jo
+ohde apne source vich vartya hai; stage0 di poori feature
+parity (widths, float, struct/enum, borrow, modules) hale
+baaki — complete compiler da daava nahi.
+Agla target: feature parity hisse ik-ik (widths/float/struct),
+har hissa bootstrap byte-identical barkarar rakh ke.
+
+### E46. Selfhost width parity (2026-12-12, N1)
+Emitter hun ਪੂਰਨ੮/੧੬/੬੪ + ਕੁਦਰਤੀ੮/੧੬/੩੨/੬੪ emit karda hai:
+params/return/locals, context-typed range-checked literals
+(annotation/assignment/return/arg/binary/comparison context),
+signed/unsigned division/comparison, mixed signed/unsigned
+reject, out-of-range (i8 128, u8 -1) explicit exit 1.
+Literal magnitude hale i32-bounded hai — sach, i64/u64 vadda
+literal agla gap hai. Widths program stage1 IR clang build
+exit 42, stage0 vi 42 (native test).
+Bootstrap barkarar: stage1 (56,416 B) apne source (81,061 B)
+nu compile, stage2 (64,640 B) IR byte-identical (sha256
+8b22ba262f706f462c0123be70d87573c1235f780287948379a655ef8f846756,
+323,514 B IR). Self-emit 9 runs min/med stage1 0.2833/0.2874s,
+stage2 0.2836/0.2885s — barabar, jeet claim nahi.
+Agla target: float parity, bootstrap barkarar rakh ke.
+
+### E47. Selfhost float parity (2026-12-12, N1)
+Emitter ਦਸ਼ਮਲਵ੩੨/੬੪ f32/f64 emit karda hai: params/return/
+locals, context float literal (default f64), fadd/fsub/fmul/
+fdiv, fcmp ordered (NaN equality false), unary minus.
+Float program stage1 exit 42, stage0 vi 42 (native test).
+Bootstrap barkarar byte-identical sha256
+19fdf796e1c923921eea9d664127a459b0eb1f8c00ef164e8d865cbaed1310d6,
+348,140 B IR, source 86,135 B. Self-emit 9 runs min/med
+stage1 0.3098/0.3236s, stage2 0.3002/0.3108s.
+Agla target: struct/enum/match parity.
+
+### E48. Selfhost struct parity (2026-12-12, N1)
+Emitter ਬਣਤਰ/ਢਾਂਚਾ declaration, construction (field order
+kise vi, exactly once), field access/assign, pass/return by
+value emit karda hai. Struct fixture stage1 exit 42, stage0
+vi 42 (native test); missing/duplicate field exit 1.
+Bootstrap barkarar byte-identical sha256
+13cb177541699f51c03ed1b786ea43c6c1542fedab2d3268164345057348f5e4,
+393,570 B IR, source 97,513 B, stage1 64,952 B stage2 73,136 B.
+Agla target: enum/match parity.
+
+### E49. Selfhost enum/match parity (2026-12-12, N1)
+Emitter ਚੋਣ/ਚੁਣਾਅ tagged union {i8,payload}, ਨਾਂ::ਰੂਪ
+construction, ਮਿਲਾਨ/ਚੁਣੋ exhaustive arms payload binding
+naal emit karda hai; mixed payload types hale reject.
+Enum fixture stage1 exit 42, stage0 vi 42 (native test);
+non-exhaustive match exit 1. Bootstrap barkarar
+byte-identical sha256
+13c75c1774a91a6b0b01fc688588dfc2ad170f2e7d581ecada868babfa209148,
+447,134 B IR, source 111,671 B, stage1 73,488 B stage2 81,584 B.
+PR #146 MERGED main 5d1a499, PR CI + main CI success,
+conformance recount 122/4/4 of 130.
+Agla target: borrow parity.
+
+### E50. Selfhost borrow parity (2026-12-12, N1)
+PR #150 MERGED main 8c0e57a, CI success, recount 122/4/4.
+Emitter &T/&ਬਦਲ T params/locals, deref read/write,
+shared copyable, exclusive move-only, lexical conflict
+reject (exclusive live + owner/shared access). Borrow
+fixture stage1 exit 42 stage0 barabar; conflict exit 1.
+Bootstrap byte-identical sha256
+402b9fa63872023fa46a83899973e7dd6f6e4172f4716777fb0a6cb850172bb7,
+480,581 B IR, source 118,338 B, stage1 73,552 B stage2 85,736 B.
+Agla target: modules parity.
+
+### E51. Selfhost modules parity (2026-12-12, N1)
+Emitter ਮੋਡੀਊਲ/ਇਕਾਈ, ਵਰਤ/ਲਿਆਓ, ਜਨਤਕ prefix, qualified
+ਮੋਡ::ਕੰਮ call (single-file concatenation model; multi-file
+driver loading + private visibility hale stage0). Module
+fixture combined stage1 exit 42. Bootstrap byte-identical
+sha256 c7c8a8893a2357ab58c984ffbec6da95d6e3ef11aad6309615bf30b59d289abb,
+491,464 B IR, source 120,097 B.
+Agla target: generics parity.
+
+### E52. Selfhost generics parity (2026-12-12, N1)
+Emitter ਨਤੀਜਾ<T,E>/ਚੋਣਵਾਂ<T> monomorphized tagged union
+(T==E subset, ik instantiation per name; mixed payload
+hale reject). Result fixture stage1 exit 42 stage0 barabar.
+Bootstrap byte-identical sha256
+f2b17ba025283f7626b20abf30842f1f747e82829f44f13b1ffd616bc7c415e5,
+508,782 B IR, source 123,792 B, stage1 73,624 B stage2 89,864 B.
+Agla target: threads/atomics parity.
+
+### E53. Selfhost threads/atomics parity (2026-12-12, N1)
+Emitter ਧਾਗਾਚਲਾਓ/ਕੰਮਚਲਾਓ pthread_create, ਧਾਗਾਉਡੀਕੋ/
+ਧਾਗਾਉਡੀਕ pthread_join, ਪਰਮਾਣੂਵਧਾਓ atomicrmw add,
+ਪਰਮਾਣੂਪੜ੍ਹੋ load atomic (ਕ੍ਰਮਬੱਧ/ਗ੍ਰਹਿਣ/ਛੱਡੋ/ਢਿੱਲਾ).
+Thread fixture 4x10000=40000 stage1 exit 42 stage0 barabar.
+Bootstrap byte-identical sha256
+706abefc299de648c69c6d2690ee45f3569fc57eb5749550c1362b65fe1a6fd3,
+530,546 B IR, source 129,875 B, stage1 77,720 B stage2 89,864 B.
+Agla target: unsafe/raw pointers parity.
+
+### E54. Selfhost unsafe/raw-pointer parity (2026-12-12, N1)
+PR #152 MERGED main da2f309, main CI success, recount 122/4/4.
+Emitter *T/*ਬਦਲ T, ਖਾਲੀਪਤਾ, ਅਸੁਰੱਖਿਅਤ block, pointer
+arithmetic gep, raw-to-reference conversion. Raw-pointer
+fixture stage1 exit 42 stage0 barabar. Bootstrap
+byte-identical sha256
+3cfe450f9c25ceb0c5e79a5f63c5ea4a052ecd381bca355eceba3a508c0d161f,
+549,452 B IR, source 133,737 B, stage1 77,720 B stage2 93,960 B.
+Blueprint parity hisse mukammal: widths/float/struct/enum/
+match/borrow/modules/generics/threads/atomics/unsafe.
+Agla: bache stage0 hisse (checked overflow, i64 literals,
+storage types, destructor, DMA, interrupt, C-layout,
+function pointers, separate compilation, dialect resolver).
+
+### E55. Selfhost checked arithmetic (2026-12-12, N1)
+Emitter add/sub/mul hun llvm.s/uadd/sub/mul.with.overflow
+naal checked, overflow te trap (2147483647+1 SIGILL exit
+132 measured; normal 20+22=42). Proof-based elimination
+hale stage0 (emitter hamesha check = safe, slow-er).
+Bootstrap byte-identical sha256
+ae1d1d141d41cb0b1ffd6cadad5a0d85869c0370b1694c711abc1dcfc53de4e2,
+644,945 B IR, source 137,622 B.
+Agla: i64/u64 wadde literals.
+
+### E56. Selfhost i64/u64 literals (2026-12-12, N1)
+Emitter full-range ਪੂਰਨ੬੪/ਕੁਦਰਤੀ੬੪ literals (9223372036854775807,
+18446744073709551615) text-emit + lexicographic bound check;
+overflow literal reject exit 1. Stage1 exit 42 stage0 barabar.
+Bootstrap byte-identical sha256
+8d9d95ab0ed35dda5125fa13c6db7762c39d65d64f8dd2ed1931138f5fa2c8d1,
+665,248 B IR, source 140,605 B.
+Agla: storage element types.
+
+### E57. Selfhost storage element types (2026-12-12, N1)
+Emitter typed storage [ਪੂਰਨ੬੪;N]/[ਕੁਦਰਤੀ੮;N] read/write/
+atomic, sahi align. Stage1 exit 42. Note: stage0 hale
+storage sirf ਪੂਰਨ੩੨ elements allow karda hai (reject
+measured) — emitter is hisse vich agge hai, documented.
+Bootstrap byte-identical sha256
+3fded3e4d4511cb1b712cf200e5a8bc4f2c9b573e05d2d0c247233ebdf07c27a,
+674,759 B IR, source 142,642 B.
+Agla: destructor parity.
+
+### E58. Selfhost destructor parity (2026-12-12, N1)
+Emitter ਸਫਾਈ/ਛੱਡੋ: scope exit reverse order, early return,
+move, overwrite, break/continue, parameter — har live
+owner exactly once. Drop fixture stage1 exit 42 stage0
+barabar (log order 2,1,3,4,5,6,7,8 verified).
+Bootstrap byte-identical sha256
+b8f7f2a0ed292ede0a7c2c4fc64314da9737f1a3865207cdac83a34bf2bae58d,
+696,501 B IR, source 146,653 B.
+Agla: function pointers parity.
+
+### E59. Selfhost function-pointer parity (2026-12-12, N1)
+Emitter ਕੰਮਪਤਾ(params)->ret exact signature intern,
+indirect call, pass-as-argument, signature mismatch reject.
+Fnptr fixture stage1 exit 42 stage0 barabar.
+Bootstrap byte-identical sha256
+815d1024b4c1124eb5165bb3eeeae34133c8f1869f1d0c90f42f77ee2a77e210,
+731,619 B IR, source 153,285 B.
+Agla: C-layout queries parity.
+
+### E60. Selfhost C-layout parity (2026-12-12, N1)
+Emitter ਸੀਬਣਤਰ/ਸੀਢਾਂਚਾ decl + ਆਕਾਰ/ਮਾਪ sizeof, ਸਥਿਤੀ/ਥਾਂ
+offsetof (x86-64 SysV padding; nested struct align 8
+subset). C-layout fixture stage1 exit 42 stage0 barabar
+(sizeof 40, offsets 0/8/16/24/32).
+Bootstrap byte-identical sha256
+bad1659bdc24e7cea8e8be02844df8f3ac5063f753972a9a3681782b11281f86,
+764,062 B IR, source 157,620 B.
+Agla: interrupt ABI parity.
+
+### E61. Selfhost interrupt ABI parity (2026-12-12, N1)
+Emitter ਰੁਕਾਵਟ/ਵਿਘਨ ਕੰਮ x86_intrcc calling convention.
+Interrupt fixture stage1 exit 42 stage0 barabar, 2 intrcc.
+Bootstrap byte-identical sha256
+f5aacfc993443d346405f5ea704c395b0eb72a2b9f27b20f1aabe6fba532f6a8,
+767,107 B IR, source 158,277 B.
+Agla: DMA ownership parity.
+
+### E62. Selfhost DMA ownership parity (2026-12-12, N1)
+Emitter ਡੀਐਮਏ<T> move-only token, ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ T),
+ਡੀਐਮਏਮੁਕੰਮਲ -> &ਬਦਲ T. DMA fixture stage1 exit 42
+stage0 barabar. Bootstrap byte-identical sha256
+a745bdf1d72f2a28f3bfb68d3878072ae0db8ba461f03aac1ec970203dbb615a,
+781,239 B IR, source 160,188 B.
+Agla: separate compilation parity.
+
+### E63. Selfhost separate compilation (2026-12-12, N1)
+PR #156 MERGED main fa19f2b, main CI success, recount 122/4/4.
+Emitter ਬਾਹਰੀ/ਬਾਹਰਲਾ interface decl, ਜਨਤਕ definition
+name-hash symbol (@pub<hash>) dono modules vich ikko,
+library module vich main wrapper nahi. Separate-main +
+module-math emitter-compiled link exit 42.
+Bootstrap byte-identical sha256
+9b69ad64bf80363123146c8bd90d90e8ed08af5ac8317595c489c92c582ca114,
+804,234 B IR, source 164,084 B.
+Bache hisse: dialect intent resolver selfhost, proof
+check elimination, mixed-payload enum, multi-file module
+loading driver, private visibility, register read,
+volatile, allocation, partitioned/prefetch/quota,
+musttail, checked conversion, char type.
+
+### E64. User generic functions (2026-12-12, C11)
+ਕੰਮ ਨਾਂ<T, U>(...) -> ... explicit type arguments
+ਨਾਂ<ਕਿਸਮ>(args) naal parse-time monomorphize: har
+instantiation ik ordinary concrete function, checker
+concrete types naal, LLVM vich koi boxing/dispatch/
+runtime bookkeeping nahi. generics.nirmal fixture
+(ਪਛਾਣ/ਵੱਡਾ/ਦੋਵਾਰ, ਪੂਰਨ੩੨+ਤਰਕ+ਦਸ਼ਮਲਵ੬੪ instantiations)
+native exit 42, binary 16,096 B. Cargo 127 pass
+(lib 96 + native 21 + conformance guard), conformance
+123/4/4 of 131 (v0.5-21). Bacha: generic ਬਣਤਰ/ਚੋਣ,
+type-argument inference, cross-module generic calls,
+selfhost emitter parity. Note: nested call in return
+position (ਵਾਪਸ f(f(x));) musttail IR bug pre-existing
+hai (ordinary functions vich vi reproduce hunda hai),
+C11 fixture us to bachi hai; fix codegen hisse da hai.
+### C09. Selfhost mixed-payload struct/enum/match (2026-12-12, C09)
+Emitter ਚੋਣ mixed scalar payloads: ik widest-iN slot
+(stage0 barabar { i8, iN }), encode sext/zext/bitcast/
+ptrtoint, ਮਿਲਾਨ binding decode trunc/bitcast/inttoptr.
+Generic ਨਤੀਜਾ<T,E> T != E vi chalda; ਲਿਖਤ/ਬਣਤਰ/&T payload
+reject stage0 barabar. Fixture i8/i64/f32/bool/u8/ptr/unit
++ ਨਤੀਜਾ<ਪੂਰਨ੬੪,ਪੂਰਨ੮> + mixed-field ਬਣਤਰ exit 42
+stage0 barabar; native selfhost test pass (bootstrap
+byte-identical sha256
+e8a000bd9f500c49f8e2c0aa605f30fec28d9436fa092b6ee22a70efd57bf829,
+819,394 B IR, source 169,461 B). Bacha: ik instantiation
+per generic name (dooji instantiation reject, guess nahi).
+### C10. Selfhost modules visibility parity (2026-12-12, C10)
+Emitter module/import tables: qualified call sirf imported
+module de ਜਨਤਕ (ya ਬਾਹਰੀ) function nu; private (v0.5-12),
+missing import (v0.5-13), unknown module, cyclic import
+(v0.5-15), duplicate module, bare cross-module call reject
+exit 1. Same function name do modules vich chalda hai
+(module-hashed @pub symbol), public + same-name fixture
+exit 42. Bootstrap byte-identical sha256
+b70f7d1d5601a3f147d3187ec3feb1ac759d81fa28a2842684b514fac5582850,
+896,620 B IR, source 183,363 B. Duplicate-normalized
+(v0.5-14) nukta compare emitter vich. Bacha: multi-file
+module loading driver.
+### C17. Linker choice + one-command bootstrap (2026-12-12)
+Driver `build --linker NAME|PATH` (ya `NIRMAL_LINKER`) clang
+`-fuse-ld=` naal linker chunda hai; `--link-arg ARG` repeatable
+link step nu janda hai. Dono build-only: emit-obj/check vich
+diagnosed, chup-chaap ignore nahi. Galat linker naam (khaali,
+`-` naal shuru, space) pehle hi reject; na-maujood linker te
+build fail, purana output publish nahi hunda (native test).
+`compiler/selfhost/bootstrap.sh [stage0] [outdir]`: stage0 ->
+stage1 -> stage2, dono self-emit exit 42, IR byte-identical
+na hove taan FAIL. Measured (is VM, ik run har, C09 ton pehle wale emitter te): default
+linker stage1 86,536 B stage2 94,552 B; lld stage1 82,104 B
+(-4,432 B) stage2 89,464 B (-5,088 B); IR 810,407 B sha256
+f4a73c40, source 164,919 B. Link time is VM te
+noisy si, speed da dawa nahi — sirf size farak pakka hai.
+### E66. Selfhost min/max parity (2026-12-12, C06)
+Emitter vich branchless ਘੱਟੋਘੱਟ/ਵੱਧੋਵੱਧ (aliases ਛੋਟਾ/ਵੱਡਾ):
+integer native-width llvm.smin/smax/umin/umax signedness
+mutabik, float IEEE llvm.minimum/maximum (NaN propagate),
+type context ya pehle argument ton, dooja argument ohi type
+adopt karda hai, user-declared function jeetda hai. Fixture
+(minmax.nirmal + ਮੁੱਖ) emitter IR clang exit 42, stage0 vi 42;
+f32 maximum, u64 umin, context i8 smin sahi; galat arity /
+type mismatch 4 case exit 1. Note: int-narrowing ਜਾਂਚਬਦਲੀ
+stage0 vich allowed nahi (conversion_allowed int->int nahi),
+quota alloc (E64, N1 local) te nirbhar hai, is layi C06 da
+agla independent gap min/max leya.
+Bootstrap byte-identical sha256
+4bd422e73d86121d51af81f1907a816497d097a707d460ba3d81fe3efd051f6f,
+820,277 B IR, source 168,390 B, stage2 98,648 B.
+
+### E67. Selfhost FMA parity (2026-12-12, C06)
+Emitter vich explicit ਫਮਾ (aliases ਗੁਣਾਜੋੜ/ਗੁਣਾਜੋੜੋ):
+stage0 signature f64 x3 -> f64, llvm.fma.f64, rounding
+ik vaari, chup-chaap contraction nahi, user-declared
+function jeetda hai. Fixture emitter IR clang exit 42,
+stage0 vi 42, 3 fma call; galat arity / non-f64
+argument 4 case exit 1.
+Bootstrap byte-identical sha256
+f7a9cdd397f7e5b9593baf3cdf7f77c2de8050822fb8112e0037f0a4f136ab88,
+854,016 B IR, source 177,277 B, stage2 99,264 B.
+Note: float exponent literal emitter vich hale nahi
+(E64 unmerged), native float fixture main te vi fail
+hai — C06 ton bahar, pehlan da.
+
+### C16. Optimizer/proof: non-negative counter, offset index, subtraction accumulator (2026-12-12)
+Proof elimination sirf jithe static proof pakka; doubt = check barkarar.
+1. Non-negative counter: ikko bind, init >= 0 literal, har assign
+   `x = x + 1`, borrow/param nahi — plain `j < N` loop nu ohi bounds
+   proof jo pehlan `0 <= j && j < N` likhna painda si.
+2. Offset index `ਖਾਨੇ[j + C]` / `[C + j]` (bound + C <= len):
+   bounds guard + checked add dono gaye, `add nsw` reh gaya.
+   `(x & MASK) + j` / `j + (x & MASK)` (MASK + bound <= len):
+   bounds guard gaya.
+3. Subtraction accumulator `s = s - i` / `s = s - k`: E30 add
+   proof da mirror, closed-form total, `sub nsw`; total type range
+   ton bahar = ssub check barkarar.
+Fixture (storage 1024, j<1000, ਖਾਨੇ[j]+ਖਾਨੇ[j+24], ਘਟ=ਘਟ-j):
+IR 3714 -> 3214 B, `icmp uge` 2 -> 0, overflow calls 5 -> 3
+(bache 3 asal checked adds ne), native -O2 exit 212 expected barabar.
+Tests: lib 97 -> 98 pass (nava c16 test: proven + oversized +
+second-write-kill + underflow-range cases).
