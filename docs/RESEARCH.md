@@ -235,6 +235,28 @@ control, self-tuning offline profile jo runtime nu halka rakhe.
 Har khayal da pehla test chhota rakho; vadda khayal, chhota saboot,
 phir vadda kadam.
 
+## Brain approach — implementation (owner)
+
+Dimaag wali soch nu Nirmal vich laago karna: prerna nahi, implementation
+queue hai. Har approach da chhota roop banao, test karo, number rakho.
+
+| Brain approach | Implementation Nirmal vich | Test / number |
+| --- | --- | --- |
+| Attention (zor kithe) | hot path profile naal labho, othe optimize; cold path simple | hot workload time, code size |
+| Working memory (chhoti, tez) | cache-fit data, register-friendly loop, arena | cache miss, ns/op |
+| Long-term memory (pakki, holi) | canonical registry, conformance record, faisla log | lookup time, record sahi rate |
+| Prediction (andaza + sudhaar) | branch/layout/prefetch andaza; galat hove taan sasti wapsi | sahi rate, galti keemat |
+| Plasticity (sikho, badlo) | offline profile to layout/scheduler policy badlo | profile pehla/baad farak |
+| Sleep consolidation | background annealing/PGO, runtime halka | offline time vs runtime jeet |
+| Sparse coding (ghatt signal, pura matlab) | bitset/sparse data, dialect alias to canonical ik ID | memory, sahi matlab rate |
+| Inhibition (rokna vi kam hai) | trap/proof/clarification — galat raah band | galat execution zero |
+| Chunking (tukdeyaan vich yaad) | module ikai, chhote function, ik kam ik jagah | compile time, galti labhan time |
+| Dual process (tez andaza, hola pakka) | tez candidate scoring, phir deterministic validation | jawab time + sahi rate dono |
+
+Rule: dimaag di nakal naam layi nahi; je implementation tez/surakhit
+sabit hove taan rakho, na hove taan wajah likho. Deterministic validation
+hamesha aakhri faisla karegi — andaza kam tez kare, galat kam nahi.
+
 ## Faisla log (rakheya / chhaddeya)
 
 | Tarih | Item | Faisla | Saboot |
