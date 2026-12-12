@@ -329,7 +329,7 @@ mod linux {
             vec!["--target", "aarch64-unknown-linux-gnu"],
             vec!["--target", "riscv64-unknown-linux-gnu"],
             vec!["--target-feature", "sve"],
-            vec!["--target-feature", "avx512f"],
+            vec!["--target-feature", "avx512bw"],
             vec!["--target-feature", "avx2", "--target-feature", "avx2"],
         ] {
             let result = compiler("build", "module-math.nirmal")
