@@ -1011,3 +1011,18 @@ hovega jado har part jeetega, number naal.
   chains 0.0194, locality, memoization.
 - Hardware: popcnt 0.247 vs software 5.0972 (20x), avx512f
   opt-in feature, is machine te holi taan default nahi.
+
+### Unique design: structured shortcut (2026-12-12, N2)
+Nirmal di vakhri pehchaan: **matlab pehla, raah compiler labhe.**
+- User intent likhda hai (kisey boli vich), compiler canonical
+  intent + proof naal sab ton tez safe raah chunda hai.
+- Shortcut structured hai: har shortcut da proof hai (bounds,
+  range, guarded, reduction, FMA explicit, chains), bina proof
+  shortcut nahi — safety shortcut di keemat nahi bandi.
+- Ghatt resources: compiler 1.1 MB, binary 15.9 KB, check 1.8ms.
+- Reliable: deterministic resolver, ambiguity te clarification,
+  guess banned, 123 test pass.
+- Secure: ownership/borrow proof, destructive confirm, unknown
+  abstain, zero side effect bina confirmation.
+Eh design kise hor language vich ikko jagah nahi milda:
+Punjabi intent + proof-based speed + safety, ikko system.
