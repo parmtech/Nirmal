@@ -885,3 +885,8 @@ Sach hun tak: divmod ~5× agge, array reduction ~5.4× agge, SoA jod
 ~8× agge, bitmap scheduler ~13× agge, memo ~10.8× agge; branch/mask/
 volatile barabar, fence loop pichhe. Jithe barabar/pichhe hai, othe
 combination badal ke try jaari hai — best labhe bina agge nahi.
+
+### E24. Resources (2026-12-12, N2, PR 103 conflict fix)
+Compiler 1,151,520 B, check 1.8ms, build 105.3ms vs clang
+94.3ms, binary ~15.9 KB, safety proof-elimination naal,
+test 121 pass.
