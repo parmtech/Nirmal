@@ -72,8 +72,14 @@ mod tests {
         for phrase in ["ਉਹੀ ਫੇਰ ਲੱਭੋ","ਪਿਛਲੀ ਖੋਜ ਦੁਬਾਰਾ ਕਰੋ","ohi fer labho","اوہی فیر لبھو","ओही फेर लब्भो","REPEAT LAST SEARCH"] {
             assert_eq!(parse(phrase),Some(Followup::Repeat),"{phrase}");
         }
-        for phrase in ["ਹੁਣ ਚਾਹ ਦੀ ਥਾਂ ਪਾਣੀ","hun ਚਾਹ di thaan ਪਾਣੀ","ہن چਾਹ دی تھاں ਪਾਣੀ","हुन ਚਾਹ दी थां ਪਾਣੀ"] {
-            assert_eq!(parse(phrase),Some(Followup::Replace{old:"ਚਾਹ",new:"ਪਾਣੀ",quoted:false}),"{phrase}");
+        for (phrase, old, new) in [
+            ("ਹੁਣ ਚਾਹ ਦੀ ਥਾਂ ਪਾਣੀ", "ਚਾਹ", "ਪਾਣੀ"),
+            ("hun chai di thaan paani", "chai", "paani"),
+            ("ہن چائے دی تھاں پانی", "چائے", "پانی"),
+            ("हुन चाय दी थां पानी", "चाय", "पानी"),
+            ("ہن چਾਹ دی تھاں ਪਾਣੀ", "چਾਹ", "ਪਾਣੀ"),
+        ] {
+            assert_eq!(parse(phrase),Some(Followup::Replace{old,new,quoted:false}),"{phrase}");
         }
         assert_eq!(parse(r#"replace search "A  B" with "x Y""#),Some(Followup::Replace{old:"A  B",new:"x Y",quoted:true}));
         for phrase in ["ਓਹੀ ਫੇਰ ਵਿਖਾ","ਉਹੀ ਫੇਰ ਲੱਭੋ?","ਉਹ ਕਹਿੰਦਾ ਉਹੀ ਫੇਰ ਲੱਭੋ","ਉਹੀ ਫੇਰ ਲੱਭੋ ਤੇ ਮਿਟਾ ਦੇ","ਹੁਣ ਚਾਹ ਦੀ ਥਾਂ ਪਾਣੀ?", "ਹੁਣ ਚਾਹ ਦੀ ਥਾਂ ਪਾਣੀ ਤੇ ਕੱਪ","ਹੁਣ ਚਾਹ ਦੀ ਥਾਂ","ਹੁਣ ਨਾ ਚਾਹ ਦੀ ਥਾਂ ਪਾਣੀ",r#"replace search "A" with "B" and "C""#,r#"replace search"A" with "B""#,"repeat search\n","repeat search\0"] {
