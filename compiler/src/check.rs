@@ -155,6 +155,11 @@ pub(crate) fn is_partition_spawn(name: &str) -> bool {
 pub(crate) fn is_prefetch(name: &str) -> bool {
     matches!(name, "ਅਗਾਊਂਲਿਆਓ" | "ਅਗੇਲਿਆਓ")
 }
+/// E132 ਘੁੰਮਸੰਕੇਤ (alias ਘੁੰਮੋਸੰਕੇਤ, PROPOSED) spin-loop
+/// hint: no args, no value, no memory effect; safe anywhere.
+pub(crate) fn is_spin_hint(name: &str) -> bool {
+    matches!(name, "ਘੁੰਮਸੰਕੇਤ" | "ਘੁੰਮੋਸੰਕੇਤ")
+}
 
 /// Partitioned spawns in a module: function name -> literal ids.
 /// Duplicate ids for one function would race on one partition.
@@ -2181,6 +2186,15 @@ impl<'a> Body<'a> {
                         ));
                     }
                     return Ok(Ty::U64);
+                }
+                if is_spin_hint(name) {
+                    if !args.is_empty() {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected 0, found {} at byte {span}",
+                            args.len()
+                        ));
+                    }
+                    return Ok(Ty::Unit);
                 }
                 if is_prefetch(name) {
                     // Predictive prefetch hint on a storage cell:
