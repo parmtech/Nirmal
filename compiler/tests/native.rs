@@ -1040,6 +1040,22 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "module same-name run");
+        // Multi-file driver loading (C10): emitter takes several
+        // INPUT files (stage0 CLI barabar), virtual concatenated
+        // source; both orders exit 42, missing file rejected.
+        let math_file = dir.0.join("c10-math.nirmal");
+        let main_file = dir.0.join("c10-main.nirmal");
+        fs::write(&math_file, "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }\nਕੰਮ ਲੁਕਿਆ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\n").unwrap();
+        fs::write(&main_file, "ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(20, 22); }\n").unwrap();
+        for (first, second) in [(&main_file, &math_file), (&math_file, &main_file)] {
+            let emitted = Command::new(&emitter).arg(first).arg(second).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(42), "module multi-file emit");
+            fs::write(&ll, &emitted.stdout).unwrap();
+            success(Command::new("clang").arg("-O2").arg(&ll).arg(&host_io).arg("-I").arg(&include).arg("-o").arg(&built));
+            assert_eq!(run(&built).code(), Some(42), "module multi-file run");
+        }
+        let emitted = Command::new(&emitter).arg(&main_file).arg(dir.0.join("nope.nirmal")).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(1), "module multi-file missing reject");
         // Generics parity E52: ਨਤੀਜਾ<T,E> / ਚੋਣਵਾਂ<T> monomorphized
         // tagged unions (T==E subset, one instantiation per name)
         // in the self-hosted emitter; stage0 exits 42 too.
