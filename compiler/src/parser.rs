@@ -409,11 +409,15 @@ pub struct Function {
     pub result: Ty,
     pub body: Vec<Stmt>,
 }
-/// Explicit zero-initialized, fixed-length i32 storage shared by one module.
+/// Explicit zero-initialized, fixed-length scalar storage
+/// shared by one module. Element type is any scalar
+/// (integer widths, float, bool, char, text); aggregates,
+/// references and pointers stay rejected (no hidden layout).
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Storage {
     pub name: String,
     pub len: usize,
+    pub elem: Ty,
 }
 /// ਬਣਤਰ declaration: nominal record, scalar fields (first subset).
 #[derive(Debug, PartialEq, Eq, Clone)]
@@ -1096,8 +1100,13 @@ impl Parser {
         let name = self.name()?;
         self.need(":")?;
         self.need("[")?;
-        if !self.eat("ਪੂਰਨ੩੨") && !self.eat("ਪੂਰਨ32") {
-            return Err(self.err("storage requires ਪੂਰਨ੩੨ elements"));
+        let elem = self.ty()?;
+        if !(elem.is_numeric()
+            || matches!(elem, Ty::Bool | Ty::Char | Ty::Text))
+        {
+            return Err(self.err(
+                "storage elements must be scalar (integer, float, ਤਰਕ, ਅੱਖਰ, ਲਿਖਤ)",
+            ));
         }
         self.need(";")?;
         let Some(Kind::Number(n)) = self.peek() else {
@@ -1107,7 +1116,7 @@ impl Parser {
         self.pos += 1;
         self.need("]")?;
         self.need(";")?;
-        Ok(Storage { name, len })
+        Ok(Storage { name, len, elem })
     }
     fn struct_decl(&mut self) -> Result<(), String> {
         // ਬਣਤਰ canonical, ਢਾਂਚਾ dialect alias: same canonical meaning.
@@ -2817,7 +2826,8 @@ mod tests {
             module.storage,
             [Storage {
                 name: "ਹਾਲਤ".into(),
-                len: 32768
+                len: 32768,
+                elem: Ty::I32
             }]
         );
         assert_eq!(
@@ -2839,8 +2849,9 @@ mod tests {
         for source in [
             "ਬਦਲ a: [ਪੂਰਨ32; 1];",
             "ਅਸੁਰੱਖਿਅਤ ਰੱਖ a: [ਪੂਰਨ32; 1];",
-            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਤਰਕ; 1];",
-            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਲਿਖਤ; 1];",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [&ਪੂਰਨ32; 1];",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [*ਪੂਰਨ32; 1];",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਖਾਲੀ; 1];",
             "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ32; -1];",
             "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ32; x];",
             "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ32; 1 + 2];",

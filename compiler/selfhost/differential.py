@@ -122,15 +122,9 @@ BENCH = ROOT / "benchmarks/src"
 # Known gaps dooje hisse/worker kol ne; eh mismatch nahi ginay
 # janday, par har vaar print hunde ne taan lukay na rehan.
 KNOWN_GAPS = {
-    # E101: typed storage element emitter agge hai (E57
-    # documented), stage0 parser sirf ਪੂਰਨ੩੨ dinda hai.
-    "storage-i64": "storage element type emitter ahead E57",
-    "storage-u8": "storage element type emitter ahead E57",
-    "storage-float": "storage element type emitter ahead E57",
-    "storage-bool": "storage element type emitter ahead E57",
-    "storage-text": "storage element type emitter ahead E57",
     # E106: alias known-gap — canonical vi emitter vich
-    # nahi hai, dooja worker kol hai.
+    # nahi hai, dooja worker kol hai. (E93 typed storage
+    # gaps band: stage0 hun typed element dinda hai.)
     "alloc-alias": "alloc E64 other worker",
     "quota-alias": "quota/alloc other worker",
     "volatile-alias": "volatile other worker",
