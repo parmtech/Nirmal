@@ -1581,3 +1581,25 @@ IR 3714 -> 3214 B, `icmp uge` 2 -> 0, overflow calls 5 -> 3
 (bache 3 asal checked adds ne), native -O2 exit 212 expected barabar.
 Tests: lib 97 -> 98 pass (nava c16 test: proven + oversized +
 second-write-kill + underflow-range cases).
+
+### E68. Selfhost atomic store + fence parity (2026-12-12, C06)
+Stage0 builtins di systematic list docs/C06-BUILTIN-PARITY.md
+vich save kiti. Emitter vich ਪਰਮਾਣੂਲਿਖੋ (alias ਪਰਮਾਣੂਲਿਖ)
+store atomic, ਅੜਿੱਕਾ (alias ਰੁਕਾਵਟ) fence seq_cst
+ਅਸੁਰੱਖਿਅਤ boundary lazmi (unsafe depth track), atomic
+aliases (ਪਰਮਾਣੂਪੜ੍ਹ/ਵਧਾ), order aliases (ਨਰਮ/ਫੜ/ਮੁਕਤ/
+ਪੱਕਾ) te validity stage0 v0.6-09/10: load release/acq_rel
+reject, store acquire/acq_rel reject, unknown order reject.
+Fixture emitter IR clang -O2 exit 42, stage0 vi 42; 2 store
+atomic, 2 fence; galat order/fence 5 case exit 1. Cargo lib
+102 + bin 10 + conformance/dialect/text 9 pass; native 20/21
+(float-exponent pre-existing fail, E64 unmerged).
+Bootstrap byte-identical sha256
+46b924df40bbdc6c9c14a5b787517def8b78471c3a376f48684c6b7ebf5e614b,
+938,991 B IR, source 194,213 B, stage2 108,120 B.
+Rebase union vich duplicate declare block (llvm.trap do
+vaari, clang reject) vi dedup kita — main te pehlan da bug si.
+Note: 6-operand || condition emitter subset vich parse nahi
+hunda — flag-variable form vartya, bootstrap proof naal.
+Bache C06 gaps: ਟੁਕੜਾ slice, ਅੱਖਰਗਿਣਤੀ, ਫਾਈਲਲਿਖੋ,
+atomic raw-pointer operand, string alias verification.
