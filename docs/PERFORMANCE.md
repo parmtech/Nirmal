@@ -970,3 +970,28 @@ Energy/resource proxy: sparse 10M node-write vs dense 1280M,
 bytes touched ~40MB vs ~5GB. Predictive precomputation hale
 nahi laayi (agla experiment: agla tile pehlan cache vich);
 approximate kite nahi vartya, exact lazmi si. Zig nahi.
+
+### E33. Hardware targets + perfect combination (2026-12-12, N1)
+Machine: AMD EPYC 9D25, 4 core available (126-core host, VM
+limit), AVX2/AVX512F/FMA/BMI2 hai, L1d 96KiB L2 2MiB L3 32MiB.
+GPU/accelerator: **available nahi** (/dev/dri nahi, nvidia-smi
+nahi) — sach, number nahi. NIC sirf host0/lo, DMA device nahi;
+DMA/NIC offload kernel scope (N3), is machine te test nahi hoya.
+Combination matrix (sparse tile graph, 1M round kul kam):
+- C 1 thread shared tiles: 0.1241/0.1704s
+- C 4 thread shared tiles: 0.2088/0.2875s (false sharing, haar)
+- C 1 thread disjoint tiles: 0.2367/0.2919s
+- C 2 thread disjoint: 0.1304/0.1896s
+- C 4 thread disjoint: **0.1088/0.1263s** (~2.2x min 1-thread ton)
+- Nirmal 1 core sparse tile+proof (E32 shape x100): 0.1800s min
+  (median noisy VM 0.3857) — C 1-thread de nede, jeet dawa nahi.
+- SIMD: proven reduction avx2 E23 0.0207s vs checked 0.1114s;
+  cache sweep avx2 n=32768 0.0009s vs scalar 0.0024s.
+**Perfect combination (default):** brain/sparse event-driven
+(sirf active tile) + proof guard-elision + disjoint tile per
+core (shared tile bilkul nahi) + tile 1024 cell/4KiB L1-local +
+SIMD sirf proven reduction te + scalar latency chain core te.
+Gap sach: Nirmal threaded module vich plain storage reject hai,
+is layi disjoint-tile parallel hale C vich sabit hai, Nirmal
+vich nahi — agla feature partitioned storage ownership per
+thread. Predictive prefetch agla experiment. Zig nahi.
