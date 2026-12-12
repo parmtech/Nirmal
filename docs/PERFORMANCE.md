@@ -970,3 +970,14 @@ Hun da best jod is file de "current best jod" vich hai. Nava jod ohnu
 chaar number (runtime/memory/size/safety) naal harave taan oh nava
 perfect combination ban janda hai; na harave taan purana hi perfect hai
 te khoj agle combination val jaari rehndi hai.
+
+### E27. Hardware targets (2026-12-12, N2, owner order)
+- POPCNT hardware instruction: **0.247s** vs software loop
+  **5.0972s** (100M, jawab 183 dono) — 20x. Sahi instruction
+  sahi kam layi sab ton wadda farak dindi hai.
+- AVX512F feature opt-in add kita (`--target-feature avx512f`):
+  float chains 0.0267 vs avx2 0.0195s — is machine te holi hai
+  (downclock/noise), taan default nahi, sirf opt-in.
+- Features pehla to ne: sse2/sse4.2/avx/avx2/bmi2/popcnt/
+  lzcnt/fma, hun avx512f vi. Har target da best alag hai;
+  bina parkhe default badalna galat hai.
