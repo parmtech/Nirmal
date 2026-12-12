@@ -3142,6 +3142,97 @@ Bootstrap byte-identical sha256
 IR 1,350,291 B, source 484,137 B, stage2 221,384 B
 (emitter nahi badlya, sirf differential + docs).
 Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+### E120. Branch slow karan + range-check form (2026-12-13, C06)
+E119 branch (Collatz) emitter +12.4% slow da karan IR
+diff naal labhya: stage0 inner loop vich x*3 layi ik
+range-check pair (icmp slt/sgt + or) phir plain mul/add,
+kull+1 plain add (proof); emitter har checked op layi
+llvm.*.with.overflow call + 2 extractvalue + br (inner
+loop vich 3 intrinsic: *3, +1, kull+1). Alloca/load/
+store dono raah barabar, phi koi nahi. Literal
+add 0,N temp clang fold kar dinda hai, karan nahi si
+(hand IR variant: litfold 16.99 vs emitter 17.21 ms,
+range-check 15.28, alloca-hoist 15.12, stage0 14.77).
+Fix C06 hai, C16 proof nahi: i32 checked add/sub/mul
+ikko constant operand naal hun stage0-mirror icmp range
+check + plain op, overflow te ohi trap. Mul bound
+exact (c MIN nu vandda hove taan ik kadam sudhaar);
+146 boundary case (add/sub/mul, c 2/3/-2/-3/7/-7/
+1000/-1000/+-1/+-1000000, x MIN..MAX) saare sahi
+result ja trap, bad 0. Non-constant ate c - x intrinsic
+hi rehnde ne; hor width vi intrinsic.
+Bench 30-run interleaved, exit 94 teeno: purana emitter
+median 17.00 ms, nava 15.33 ms (-9.8%), stage0 15.45 ms
+(loadavg 2.42/2.77/2.08, shared machine, ikko run da
+number). Differential runtime/branch vi stage0 15.06
+vs emitter 14.91 ms barabar.
+Ginati: cases 669 -> 680, match 464 -> 472,
+both-reject 205 -> 208, known-gap 0, mismatch 0,
+elapsed 126.7 s (main agge vadhan karke case vadhe).
+Bootstrap byte-identical sha256
+727d4389ffe3abe14daf6fe3d1a68d353f225864306bce65f4ca49db3beaa35e,
+IR 1,322,470 B, source 494,561 B, stage2 229,728 B.
+Cargo lib 110 + bin 11 + 4 + 2 + native 22/22 + 4 pass.
+### E121. Range-check hor width te (2026-12-13, C06)
+Stage0 check pehlan: ikalla constant-operand checked
+op har width te intrinsic hai (i64/u32/u64/i16/u8
+saare llvm.*.with.overflow); sirf fused x*a+b stage0
+range-check karda hai, saariyaan width te. E120 form
+semantics exact hai, is layi ohi form hor width te
+vadaya: i16/u8/u16/u32 constant-operand add/sub/mul
+hun icmp range + plain op, ohi trap. Unsigned mul
+ikko ugt bound floor(MAX/c); u32 bound do hisseyaan
+vich ginida (floor((2*2147483647+1)/c), c <= 10^9,
+wadda c intrinsic), u32 add bound 4294967295-c
+split-print (hi*10^6 + 6-digit pad lo). Signed mul
+bound trunc-division exact (MIN/c ceil, MAX/c floor,
+c<0 ulta); i32 MIN print literal hai (number printer
+MIN negate karke trap karda si, boundary test ne
+labhya). i64/u64 bound emitter de i32 hisaab/print
+vich nahi aunda, oh intrinsic hi rehnde ne (fused
+i64 emitter hale 2 intrinsic, stage0 range pair —
+eh gap sach note hai).
+Boundary verify: model signed-mul 526,384 boundary
+case bad 0, u8 exhaustive bad 0; runtime 768 case
+(i32/i16/u8/u16/u32 add/sub/mul, valid 493 exit 42,
+trap 275 SIGILL) bad 0.
+Bench width-heavy (u32 x*3+1, i16 y*3+1, u16 z*5+3,
+5M loop, exit 42 teeno) 30-run interleaved median:
+purana emitter 24.32 ms, nava 13.87 ms (-43%),
+stage0 13.70 ms barabar is run vich. Overflow
+intrinsic ref bench IR vich 6 -> 0.
+Differential cases 680 match 472 both-reject 208
+known-gap 0 mismatch 0 elapsed 123.4 s.
+Bootstrap byte-identical sha256
+6f7ce1e5c95ec5e3dc53d75bfb0438c9a312d875ae050cfe5d6e2c812e5b70ae,
+IR 1,332,199 B, source 499,296 B, stage2 229,784 B.
+Cargo lib 110 + bin 11 + 4 + 2 + native 22/22 + 4 pass.
+### E122. u64 range-check, i64 intrinsic barkarar (2026-12-13, C06)
+i64/u64 bound (MAX-c) emitter de i32 hisaab/print vich
+nahi aunda. Result-compare form try kita: plain op
+pehlan, overflow te wrapped result x ton ulta paase
+(add c>0 result<x, sub c>0 result>x, unsigned ult/ugt),
+ohi trap, result reuse. Model 330 boundary case bad 0.
+Par signed i64 Collatz bench (ਕੁੱਲ+1 inner loop) vich
+result-compare 15.85 -> 19.84 ms slow si, bound-literal
+form vi 20.15 ms, sign-trick 20.34 ms — intrinsic
+llvm.sadd.with.overflow da jo flag muft hai, icmp+br
+extra hai. Is layi signed i64/isize intrinsic hi
+rehnda hai, sach note. u64/usize form tez/barabar si:
+Collatz u64 bench purana 16.71/16.66 ms, nava
+16.08/16.55 ms median (30-run interleaved do vaar),
+IR 2210 -> 1931 B. Sirf unsigned add/sub constant
+ship kita; mul i64/u64 intrinsic hi (bound division
+mehnga, risky). Boundary runtime 176 case (i64/u64
+add/sub, c 1/7/1000000/2147483647/-1/-7/-1000000/
+-2147483648, x MIN..MAX/UMAX) valid 128 trap 48
+bad 0.
+Differential cases 680 match 472 both-reject 208
+known-gap 0 mismatch 0 elapsed 139.5 s.
+Bootstrap byte-identical sha256
+326fa376b5539ae0f8e5c7d732ea6b47bf516c281990a5d743b24bb7da9f1a90,
+IR 1,336,197 B, source 501,849 B, stage2 229,784 B.
+Cargo lib 110 + bin 11 + 4 + 2 + native 22/22 + 4 pass.
 ### E109. File append builtin ਫਾਈਲਜੋੜੋ (2026-12-12, N1)
 Differential E107 known-gap band: ਫਾਈਲਜੋੜੋ (alias ਫਾਈਲਜੋੜ,
 spelling PROPOSED) stage0 + emitter dono vich

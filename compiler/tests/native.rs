@@ -1638,7 +1638,12 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(42), "loop trap emit: {trap}");
             let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
-            assert!(ir.contains("=call %o"), "{ir}");
+            // E120: constant-operand trap range-icmp form,
+            // non-constant intrinsic form; dono trap karde ne.
+            assert!(
+                ir.contains("=call %o") || ir.contains("icmp sgt i32"),
+                "{ir}"
+            );
             fs::write(&ll, &emitted.stdout).unwrap();
             success(
                 Command::new("clang")
@@ -2354,8 +2359,10 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "unsafe run");
-        // Checked arithmetic E55: add/sub/mul overflow traps via
-        // llvm.*.with.overflow in the self-hosted emitter.
+        // Checked arithmetic E55/E120: constant-operand i32
+        // add/sub/mul overflow traps via icmp range check +
+        // plain op (stage0 mirror); non-constant sub keeps
+        // llvm.*.with.overflow.
         fs::write(
             &input,
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 2147483647; ਵਾਪਸ x + 1; }\n",
@@ -2363,10 +2370,9 @@ mod linux {
         .unwrap();
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42), "checked emit");
-        assert!(
-            String::from_utf8_lossy(&emitted.stdout).contains("sadd.with.overflow"),
-            "overflow intrinsic"
-        );
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(ir.contains("icmp sgt i32"), "range check: {ir}");
+        assert!(!ir.contains("sadd.with.overflow"), "no intrinsic: {ir}");
         fs::write(&ll, &emitted.stdout).unwrap();
         success(
             Command::new("clang")
@@ -2379,6 +2385,66 @@ mod linux {
                 .arg(&built),
         );
         assert_ne!(run(&built).code(), Some(42), "overflow must trap");
+        // E121: range-check form hor width te vi (i16/u8/
+        // u16/u32 constant-operand); u32 add bound
+        // 4294967293 split-print hunda hai, intrinsic nahi.
+        fs::write(
+            &input,
+            "ਕੰਮ fu32(x: ਕੁਦਰਤੀ੩੨) -> ਕੁਦਰਤੀ੩੨ { ਵਾਪਸ x * 5 + 2; }\n\
+             ਕੰਮ f16(x: ਪੂਰਨ੧੬) -> ਪੂਰਨ੧੬ { ਵਾਪਸ x * 13 + 4; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ fu32(10) == 52 && f16(20) == 264 \
+             { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "width range emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(ir.contains("icmp ugt i32"), "u32 range: {ir}");
+        assert!(ir.contains(",4294967293"), "u32 bound: {ir}");
+        assert!(ir.contains("icmp slt i16"), "i16 range: {ir}");
+        assert!(!ir.contains("umul.with.overflow"), "no u intrinsic: {ir}");
+        assert!(!ir.contains("smul.with.overflow"), "no s intrinsic: {ir}");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "width range run");
+        // E122: u64/usize add/sub constant result-compare form
+        // (plain op + icmp ult/ugt result vs x, ohi trap);
+        // signed i64 intrinsic barkarar (bench slow si).
+        fs::write(
+            &input,
+            "ਕੰਮ fu(x: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ x + 1000000 - 7; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ fu(40) == 1000033 \
+             { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "u64 range emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(ir.contains("icmp ult i64"), "u64 add form: {ir}");
+        assert!(ir.contains("icmp ugt i64"), "u64 sub form: {ir}");
+        assert!(!ir.contains("uadd.with.overflow"), "no uadd intrinsic: {ir}");
+        assert!(!ir.contains("usub.with.overflow"), "no usub intrinsic: {ir}");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "u64 range run");
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(
