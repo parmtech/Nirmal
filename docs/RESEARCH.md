@@ -257,6 +257,32 @@ Rule: dimaag di nakal naam layi nahi; je implementation tez/surakhit
 sabit hove taan rakho, na hove taan wajah likho. Deterministic validation
 hamesha aakhri faisla karegi — andaza kam tez kare, galat kam nahi.
 
+## World best tech — experiment number naal (owner)
+
+Duniya di best technology labho, Nirmal vich experiment karo, number
+likho. Naam vadda hon naal tech best nahi bandi; apne test da number
+hi faisla karda hai. Har entry: tech, kithe best hai, apna experiment,
+number, faisla rakheya/chhaddeya.
+
+| Tech | Kithe best | Apna number (sach) | Faisla |
+| --- | --- | --- | --- |
+| LLVM codegen | native optimization | C de ~10% andar trap samet, size sab to chhota | rakheya |
+| Rust borrow model | zero-cost safety | ownership/borrow chal reha, conformance 122/130 | rakheya |
+| Zig comptime soch | compile-time kam | proof naal check hatao, array reduction ~5.4× | rakheya (soch) |
+| seL4 capability | kernel security | capability MMIO/DMA misuse reject | rakheya (model) |
+| eBPF verifier soch | load-time proof | static proof te trap hatao, proof na hove trap | rakheya (soch) |
+| io_uring soch | async IO ghatt syscall | ring push+pop 2.07–2.72 ns/op | try jaari |
+| Erlang supervision | fault tolerance | process isolation/restart design | queue |
+| Arm MTE | memory tagging safety | target ARM aave taan parkho | queue |
+| PGO/BOLT | profile optimization | toolchain theek karke napna baki | queue |
+| Annealing/tensor khoj | vaddi khoj sasti | anneal 1.76–4.49 ms vs naive 14.7–37.5 ms | rakheya offline |
+| Bitmap scheduler | bit naal agla task | heap to ~13× tez | rakheya |
+| SoA layout | cache fayda | SoA jod 3.71–4.63 vs 33.58–34.28 ns/iter | rakheya |
+
+Nava world-best tech mile taan pehla is table vich entry, phir chhota
+experiment, phir number naal faisla. Bina apne number de koi tech
+"best" nahi aakhi javegi.
+
 ## Faisla log (rakheya / chhaddeya)
 
 | Tarih | Item | Faisla | Saboot |
