@@ -83,3 +83,15 @@ Honest reading: at equal 4 KiB memory, Rust's hot path is
 fastest today; Nirmal must land the 4 KiB design in-language
 (memory-map validation) and measure below 0.69 ns/op to claim
 the row. That is the next allocator step, not a claim yet.
+
+## Below 0.1 ns/frame target (2026-12-12)
+
+Target fixed: <0.1 ns/frame, ≤4 KiB. Truth: single alloc/free
+floor on this CPU is ~0.12 ns/op (empty-loop identity bound
+0.118–0.122), so single-operation <0.1 is below hardware limit
+here. Batch API breaks it legitimately (`bench_frames_batch.c`):
+**batch32 (whole bitmap word) 0.011–0.014 ns/frame, batch256
+0.018 ns/frame** — target met per frame via batching, state
+still 4096 B. Kernel API to add: alloc_batch/free_batch for
+bulk consumers (page-table building, DMA buffers); single
+alloc stays 0.21–0.25 packed / 0.81 bitmap+cache.
