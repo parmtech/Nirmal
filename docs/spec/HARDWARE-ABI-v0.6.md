@@ -1,5 +1,5 @@
 # Nirmal — Hardware access and target ABI v0.6
-Status: proposed RFC; no compiler or executed tests. Apache-2.0. Extends v0.1–v0.5.
+Status: proposed RFC. Compiler hai par **exports sirf i32→i32, symbol `nirmal_fn_N` provisional, `--single-core` workaround hai;** MMIO/volatile/atomics/DMA/interrupt ABI deferred. Sach: [STATUS.md](../../STATUS.md). Apache-2.0. Extends v0.1–v0.5.
 
 ## 1. Execution profiles
 Hosted programs use OS services and cannot assume privileged access. Freestanding programs may omit hosted libraries, allocation, unwinding and OS services. Initial targets x86-64 and AArch64; RISC-V later. Target descriptions specify architecture, OS/environment, endianness, pointer width, alignment, feature set, object format and ABI. Unsupported instructions and ABI combinations produce diagnostics. Target privileges are determined by execution environment, not by the source language.
