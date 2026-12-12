@@ -16,6 +16,7 @@ const USAGE: &str = "Nirmal • ਨਿਰਮਲ
 Several INPUT files are linked as modules (ਮੋਡੀਊਲ/ਵਰਤ/ਜਨਤਕ, v0.5);
 --entry may be qualified as ਮੋਡੀਊਲ::ਕੰਮ.
 
+Add --fma-contract / --float-reassoc (opt-in float rounding-order changes; default exact IEEE).
 Add --single-core to permit explicit shared storage in a serialized program.
 build defaults to ਮੁੱਖ. Native builds use clang or NIRMAL_CLANG.
 emit-ir writes unoptimized LLVM IR to stdout unless given -o.
@@ -44,6 +45,8 @@ struct Options {
     entry: Option<String>,
     exports: Vec<(String, String)>,
     single_core: bool,
+    fma_contract: bool,
+    float_reassoc: bool,
     optimization: &'static str,
     features: Vec<&'static str>,
 }
@@ -102,6 +105,8 @@ fn options() -> Result<Option<Options>, String> {
     let mut entry = None;
     let mut exports = Vec::new();
     let mut single_core = false;
+    let mut fma_contract = false;
+    let mut float_reassoc = false;
     let mut opt = None;
     let mut target_seen = false;
     let mut features: Vec<&'static str> = Vec::new();
@@ -125,6 +130,16 @@ fn options() -> Result<Option<Options>, String> {
                 exports.push((normalize_name(name), alias.to_owned()));
             }
             Some("--single-core") if !single_core => single_core = true,
+            // Opt-in: a*b+c rounding ik vaari (llvm.fma). Default
+            // exact IEEE mul+add; --target-feature fma naal varton.
+            Some("--fma-contract") if !fma_contract && action != Action::Check => {
+                fma_contract = true
+            }
+            // Opt-in: float add/mul reassociation (vector reduction).
+            // Default exact IEEE order; NaN/Inf semantics barkarar.
+            Some("--float-reassoc") if !float_reassoc && action != Action::Check => {
+                float_reassoc = true
+            }
             Some("--target") if native && !target_seen => {
                 target_seen = true;
                 let triple = args.next().ok_or("missing target triple")?;
@@ -158,6 +173,8 @@ fn options() -> Result<Option<Options>, String> {
         entry,
         exports,
         single_core,
+        fma_contract,
+        float_reassoc,
         optimization: opt.unwrap_or("-O0"),
         features,
     }))
@@ -369,6 +386,8 @@ fn compile(opts: &Options) -> Result<(), String> {
         .iter()
         .map(|(name, alias)| (name.as_str(), alias.as_str()))
         .collect();
+    llvm::set_fma_contract(opts.fma_contract);
+    llvm::set_float_reassoc(opts.float_reassoc);
     let mut ir = llvm::emit_module(
         &module.functions,
         &module.storage,

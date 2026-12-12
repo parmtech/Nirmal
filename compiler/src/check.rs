@@ -27,7 +27,9 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
         "ਲੰਬਾਈ" if !declared => Some(Builtin::Length),
         "ਲਿਖੋ" if !declared => Some(Builtin::Write),
         "ਪੜ੍ਹੋ" if !declared => Some(Builtin::Read),
-        "ਫਮਾ" if !declared => Some(Builtin::Fma),
+        // Explicit FMA (E13/N2): ਫਮਾ canonical, ਗੁਣਾਜੋੜ dialect alias;
+        // rounding ik vaari, chup-chaap contraction nahi.
+        "ਫਮਾ" | "ਗੁਣਾਜੋੜ" | "ਗੁਣਾਜੋੜੋ" if !declared => Some(Builtin::Fma),
         _ => None,
     }
 }

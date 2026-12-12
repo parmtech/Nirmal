@@ -765,12 +765,63 @@ nahi. Implement agla kadam hai; number aaye bina dawa nahi.
   Collatz memo 0.0101 vs plain 0.1092 (10.8x), branchless
   Collatz holi 0.1858 vs 0.1081.
 
+### E24. Dialect resolver per-part (2026-12-12, N1)
+200k resolve (6 variant mix, 2 referent), rustc -O, 5 trial,
+shared VM noisy: pehla Vec-intent/explicit + eager question
+**0.1489s min** -> bitmask intent + allocation-free explicit +
+lazy question **0.1297s min** (~13% tez, ~650ns/resolve).
+Lookup-only compare (1.2M): Rust HashMap 0.0252s, C linear
+strcmp table (clang -O2) 0.0466s — eh sirf alias lookup hai,
+poora resolver nahi, barabari da dawa nahi. Faisla: chhoti
+static table + bitmask best hai is size te; hashmap di lod nahi,
+koi runtime guess nahi. Zig not measured (toolchain nahi).
 ### E20-E21 combined (2026-12-12, N2, PR 86/87 conflict fix)
 - E20 entanglement: Bell correlation 1.0 vs classical 0.501;
   alias/ownership proof asal sikhya; restrict 0.0156 vs alias
   0.0124 no gain.
 - E21 fastest: divmod ~5x agge, float FMA 0.2531 agge, array
   0.1163 pichhe, branch 0.0154 pichhe. Sach wali tasveer.
+
+### E25. Float <0.1s koshish + negation single-pass (2026-12-12, N1, N2 help)
+Workload E12 wala: 50M f64 serial `x = x*1.0000001 + 0.5`,
+exit 107 sab da, 9 runs, shared VM (AMD EPYC), min/median:
+- Nirmal mul+add exact: **0.1620/0.1637s** (C clang mul+add
+  0.1616/0.1623 — barabar; pehla 0.215 wala number noisy si)
+- Nirmal `--fma-contract --target-feature fma` (nava opt-in,
+  default exact IEEE, rounding ik vaari saaf document):
+  **0.1083/0.1088s**; explicit ਫਮਾ/ਗੁਣਾਜੋੜ 0.1083/0.1102;
+  C fma() 0.1086/0.1112. Binary 15,880 B.
+- **<0.1s hale nahi:** eh serial dependency chain hai, har
+  iteration pichli te nirbhar — FMA latency hi hadd hai,
+  C vi 0.108 te atkeya hai. Exact semantics naal is hardware
+  te 0.1 ton neeche jaana mumkin nahi disda; closed-form/
+  reassociation rounding badal dinda hai, chup-chaap nahi
+  karange. Agla rasta: float array reduction (vector FMA,
+  order/proof naal) jaan hor independent chains wala workload.
+  Zig not measured (toolchain nahi).
+- Resolver negation single-pass (v0.10-07 joined/hyphen/ZWNJ
+  forms samet): 200k mix 0.1687 -> 0.1397/0.1414s do trial,
+  noisy VM, ~17% tez da ishara, pakka dawa nahi.
+
+### E26. Float reduction <0.1s: reassoc + independent chains (2026-12-12, N1, N2 help)
+Workload: 200M f64 `s = s + 0.5`, exit 42 sab da, 9 runs,
+shared VM, min/median:
+- Nirmal serial exact (default IEEE order): **0.2149/0.2178s**,
+  15,880 B. C clang 0.2165/0.2203, Rust 0.2168/0.2179
+  (3,663,600 B) — barabar.
+- Nava opt-in `--float-reassoc --target-feature avx2`
+  (sirf `reassoc` flag fadd/fmul te; nnan/ninf nahi, NaN/Inf
+  semantics barkarar, sirf rounding order badal sakda;
+  default exact): **0.0150/0.0156s** — **<0.1s mil gaya**,
+  vector reduction. C `-ffast-math` 0.0009/0.0011 (loop
+  closed-form collapse, reassoc ton agge flags) — is shape
+  te C agge, haar sach.
+- 8 independent chains (programmer-chosen order, exact
+  semantics, koi flag nahi): Nirmal **0.0305/0.0323s**,
+  C 0.0297/0.0305 — barabar, <0.1s bina semantics badle.
+- Matlab: serial chain (E25) latency-bound si; reduction
+  shape vich opt-in reassoc jaan independent chains dono
+  0.1s ton bahut neeche ne. Zig not measured (toolchain nahi).
 
 ### E22. Float 0.1s to thalle (2026-12-12, N2, owner order)
 Single chain FMA latency-bound hai: har FMA pichle jawab te
