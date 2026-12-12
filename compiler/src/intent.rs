@@ -162,8 +162,22 @@ const REPORTED: &[&str] = &[
     "ਕਹਿੰਦੀ",
     "ਮਜ਼ਾਕ",
     "said",
+    "keha",
+    "akhya",
+    "kehnda",
+    "kehndi",
+    "mazak",
     "کہا",
     "कहा",
+];
+
+/// Non-command guards (C19): sawaal, shart, jaan kal-te-taali
+/// gall direct command nahi hai. Condition evaluate kite bina,
+/// jaan waqt aaye bina, act karna guess hai — abstain/clarify.
+const INTERROGATIVE: &[&str] = &["ਕੀ", "ki", "kya", "کی", "क्या"];
+const CONDITIONAL: &[&str] = &["ਜੇ", "ਜਦੋਂ", "je", "jadon", "agar", "if", "اگر", "अगर"];
+const DEFERRED: &[&str] = &[
+    "ਕੱਲ੍ਹ", "ਪਰਸੋਂ", "ਬਾਅਦ", "kallh", "parson", "baad", "tomorrow", "later", "کل", "بعد",
 ];
 
 /// Pronouns that need a unique context referent (v0.10-04:
@@ -188,6 +202,23 @@ fn tokens(text: &str) -> Vec<&str> {
         .map(|t| t.trim_matches(|c: char| ".,!?;:\"'()[]{}".contains(c)))
         .filter(|t| !t.is_empty())
         .collect()
+}
+
+/// Words with clause ids: comma/semicolon/danda clause boundary
+/// hai, taan jo negation sirf apni clause de verb nu block kare
+/// ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ ਦੇ" = show, open blocked). Byte-exact referent
+/// token boundary punctuation to bina rehnda hai.
+fn clause_words(text: &str) -> Vec<(&str, usize)> {
+    let mut out = Vec::new();
+    for (clause, part) in text
+        .split([',', ';', '\u{964}', '\u{60c}'])
+        .enumerate()
+    {
+        for word in tokens(part) {
+            out.push((word, clause));
+        }
+    }
+    out
 }
 
 /// Clarification user di script vich, numbered choices naal
@@ -299,7 +330,8 @@ pub fn score_by_variety(fixtures: &[(&str, &str, &[&str], Intent)]) -> Vec<(Stri
 /// (byte-exact names; linguistic equivalence never renames a file,
 /// v0.10-11). Deterministic: no scores, no guessing.
 pub fn resolve(text: &str, referents: &[&str]) -> Resolution {
-    let all_words = tokens(text);
+    let all_clause_words = clause_words(text);
+    let all_words: Vec<&str> = all_clause_words.iter().map(|(w, _)| *w).collect();
     // Reported speech / quotation: direct command nahi (v0.10-10).
     if text.contains('"')
         || text.contains('\u{201c}')
@@ -310,6 +342,22 @@ pub fn resolve(text: &str, referents: &[&str]) -> Resolution {
             candidates: vec!["ਖੋਲ੍ਹ".into(), "ਵਿਖਾ".into(), "ਮਿਟਾ".into()],
         };
     }
+    // Sawaal/shart/taali (C19): command nahi, act bilkul nahi.
+    // "ਕੀ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇਵਾਂ?", "ਜੇ ਹੋਵੇ ਤਾਂ ਖੋਲ੍ਹ", "ਕੱਲ੍ਹ ਖੋਲ੍ਹ" —
+    // condition/waqt evaluate kite bina execution guess hai.
+    let trimmed = text.trim_end();
+    if trimmed.ends_with('?')
+        || trimmed.ends_with('\u{61f}')
+        || all_words.iter().any(|w| {
+            INTERROGATIVE.contains(w) || CONDITIONAL.contains(w) || DEFERRED.contains(w)
+        })
+    {
+        let candidates = vec!["ਖੋਲ੍ਹ".into(), "ਵਿਖਾ".into(), "ਮਿਟਾ".into()];
+        return Resolution::Abstain {
+            question: question_for(text, &candidates),
+            candidates,
+        };
+    }
     // Self-correction (v0.10-09): intent/negation sirf aakhri
     // correction marker to baad; referent pehla vi chal sakda hai.
     let start = all_words
@@ -317,54 +365,89 @@ pub fn resolve(text: &str, referents: &[&str]) -> Resolution {
         .rposition(|w| CORRECTION.contains(w))
         .map_or(0, |i| i + 1);
     let words = &all_words[start..];
-    // Bitmask + negation ikko pass vich, koi allocation nahi
-    // (per-part best, E24/E25). Hyphen/ZWNJ forms: ਨਾ-ਕਰੀਂ,
-    // na-khol, نہ‌کھول — parts sirf verb/negation layi vekho,
-    // referent byte-exact original token hi rehnda hai.
+    // Per-clause bitmask (C19 negation scope): negation apni
+    // clause de ikko verb nu block kardi hai; dooji clause da
+    // positive verb chalda hai. Negation wali clause vich 2+
+    // verb hon taan scope ambiguous — clarify, guess nahi.
+    // Bina-verb negation (orphan, maslan "ਨਾ ਕਰੀਂ" alag clause)
+    // ikko positive verb nu block kardi hai, 2+ te clarify.
+    // Hyphen/ZWNJ forms: ਨਾ-ਕਰੀਂ, na-khol, نہ‌کھول — parts sirf
+    // verb/negation layi vekho, referent byte-exact rehnda hai.
     let mut mask: u8 = 0;
-    let mut negated = false;
-    for word in words {
-        // Byte-exact referent token linguistic parse nahi hunda:
-        // na-report.txt vich 'na' negation nahi hai.
-        if referents.contains(word) {
-            continue;
-        }
-        for part in word.split(['-', '\u{200c}', '\u{200d}']) {
-            if NEGATION.contains(&part) || joined_negation(part) {
-                negated = true;
+    let mut negated_mask: u8 = 0;
+    let mut orphan_negation = false;
+    let mut ambiguous_negation = false;
+    let mut i = start;
+    while i < all_clause_words.len() {
+        let clause = all_clause_words[i].1;
+        let mut clause_mask: u8 = 0;
+        let mut clause_negated = false;
+        while i < all_clause_words.len() && all_clause_words[i].1 == clause {
+            let word = all_clause_words[i].0;
+            i += 1;
+            // Byte-exact referent token linguistic parse nahi
+            // hunda: na-report.txt vich 'na' negation nahi hai.
+            if referents.contains(&word) {
+                continue;
             }
-            for (i, (_, aliases)) in VERBS.iter().enumerate() {
-                if aliases.contains(&part) {
-                    mask |= 1 << i;
+            for part in word.split(['-', '\u{200c}', '\u{200d}']) {
+                if NEGATION.contains(&part) || joined_negation(part) {
+                    clause_negated = true;
                 }
-            }
-            // Joined form vich verb suffix vi intent dinda hai,
-            // taan Blocked sahi intent naal aave.
-            for prefix in ["ਨਹੀਂ", "ਨਾ", "ਮਤ", "nahi", "na", "نہ", "مت", "ना"] {
-                if let Some(rest) = part.strip_prefix(prefix) {
-                    for (i, (_, aliases)) in VERBS.iter().enumerate() {
-                        if aliases.contains(&rest) {
-                            mask |= 1 << i;
+                for (j, (_, aliases)) in VERBS.iter().enumerate() {
+                    if aliases.contains(&part) {
+                        clause_mask |= 1 << j;
+                    }
+                }
+                // Joined form vich verb suffix vi intent dinda
+                // hai, taan Blocked sahi intent naal aave.
+                for prefix in ["ਨਹੀਂ", "ਨਾ", "ਮਤ", "nahi", "na", "نہ", "مت", "ना"] {
+                    if let Some(rest) = part.strip_prefix(prefix) {
+                        for (j, (_, aliases)) in VERBS.iter().enumerate() {
+                            if aliases.contains(&rest) {
+                                clause_mask |= 1 << j;
+                            }
                         }
                     }
                 }
             }
         }
+        mask |= clause_mask;
+        if clause_negated {
+            match clause_mask.count_ones() {
+                0 => orphan_negation = true,
+                1 => negated_mask |= clause_mask,
+                _ => ambiguous_negation = true,
+            }
+        }
     }
-    let intent = match mask {
-        0 => {
+    let positive = mask & !negated_mask;
+    let intent = match positive {
+        1 | 2 | 4 if !ambiguous_negation => {
+            if orphan_negation {
+                return Resolution::Blocked {
+                    intent: VERBS[positive.trailing_zeros() as usize].0,
+                };
+            }
+            VERBS[positive.trailing_zeros() as usize].0
+        }
+        0 if negated_mask != 0 && !ambiguous_negation => {
+            return Resolution::Blocked {
+                intent: VERBS[negated_mask.trailing_zeros() as usize].0,
+            };
+        }
+        0 if !ambiguous_negation && !orphan_negation => {
             let candidates = vec!["ਖੋਲ੍ਹ".into(), "ਵਿਖਾ".into(), "ਮਿਟਾ".into()];
             return Resolution::Abstain {
                 question: question_for(text, &candidates),
                 candidates,
             };
         }
-        1 | 2 | 4 => VERBS[mask.trailing_zeros() as usize].0,
         _ => {
             let candidates: Vec<String> = VERBS
                 .iter()
                 .enumerate()
-                .filter(|(i, _)| mask & (1 << i) != 0)
+                .filter(|(j, _)| mask & (1 << j) != 0)
                 .map(|(_, (intent, _))| format!("{intent:?}"))
                 .collect();
             return Resolution::Clarify {
@@ -373,9 +456,6 @@ pub fn resolve(text: &str, referents: &[&str]) -> Resolution {
             };
         }
     };
-    if negated {
-        return Resolution::Blocked { intent };
-    }
     // Explicit referent: byte-exact token match only.
     let find_explicit = |pool: &[&str]| {
         let mut found: Option<&str> = None;
@@ -651,5 +731,57 @@ mod tests {
         assert!(crate::parser::parse("open ਮੁੱਖ() {}").is_err());
         assert!(crate::parser::parse("ਓਪਨ ਮੁੱਖ() {}").is_err());
         assert!(crate::parser::parse("ਕੰਮ ਖੋਲ੍ਹ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ੧; }").is_ok());
+    }
+
+    #[test]
+    fn negation_scope_and_non_command_guards() {
+        // C19: negation sirf apni clause da verb block kardi hai.
+        assert_eq!(
+            resolve("ਇਹਨੂੰ ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ ਦੇ", &["a.txt"]),
+            Resolution::Act {
+                intent: Intent::Show,
+                referent: "a.txt".into()
+            }
+        );
+        assert_eq!(
+            resolve("a.txt na mita, khol de", &["a.txt"]),
+            Resolution::Act {
+                intent: Intent::Open,
+                referent: "a.txt".into()
+            }
+        );
+        // Dono negated: koi positive nahi, Blocked.
+        assert!(matches!(
+            resolve("a.txt ਨਾ ਖੋਲ੍ਹ, ਨਾ ਵਿਖਾ", &["a.txt"]),
+            Resolution::Blocked { .. }
+        ));
+        // Ikko clause vich negation + 2 verb: scope ambiguous.
+        assert!(matches!(
+            resolve("a.txt ਨਾ ਖੋਲ੍ਹ ਵਿਖਾ", &["a.txt"]),
+            Resolution::Clarify { .. }
+        ));
+        // Orphan negation alag clause vich vi block kardi hai.
+        assert_eq!(
+            resolve("ਨਾ ਕਰੀਂ, a.txt ਖੋਲ੍ਹ ਦੇ", &["a.txt"]),
+            Resolution::Blocked {
+                intent: Intent::Open
+            }
+        );
+        // Sawaal/shart/taali/reported-Roman: command nahi, abstain.
+        for text in [
+            "ਕੀ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇਵਾਂ?",
+            "ki ehnu khol devan?",
+            "ਜੇ a.txt ਹੋਵੇ ਤਾਂ ਖੋਲ੍ਹ ਦੇ",
+            "agar a.txt hove taan khol de",
+            "ਇਹਨੂੰ ਕੱਲ੍ਹ ਖੋਲ੍ਹ ਦੇ",
+            "ehnu kallh khol de",
+            "ohne keha ehnu khol de",
+            "oh kehnda a.txt mita de",
+        ] {
+            assert!(
+                matches!(resolve(text, &["a.txt"]), Resolution::Abstain { .. }),
+                "{text}"
+            );
+        }
     }
 }
