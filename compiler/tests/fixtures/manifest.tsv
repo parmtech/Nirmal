@@ -34,3 +34,4 @@ float.nirmal	surrogate_char	signal	SIGILL
 borrow.nirmal	ਮੁੱਖ	exit	42
 raw-pointer.nirmal	ਮੁੱਖ	exit	42
 struct.nirmal	ਮੁੱਖ	exit	42
+enum.nirmal	ਮੁੱਖ	exit	42

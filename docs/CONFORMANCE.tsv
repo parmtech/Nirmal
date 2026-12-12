@@ -65,8 +65,8 @@ v0.5-13	spec/FUNCTIONS-MODULES-v0.5.md	Missing import diagnosed.	deferred	-
 v0.5-14	spec/FUNCTIONS-MODULES-v0.5.md	Duplicate normalized module name rejected.	deferred	-
 v0.5-15	spec/FUNCTIONS-MODULES-v0.5.md	Cyclic imports diagnosed in initial subset.	deferred	-
 v0.5-16	spec/FUNCTIONS-MODULES-v0.5.md	Invalid function pointer signature rejected.	deferred	-
-v0.5-17	spec/FUNCTIONS-MODULES-v0.5.md	Recoverable error represented by active tagged variant.	deferred	-
-v0.5-18	spec/FUNCTIONS-MODULES-v0.5.md	Non-exhaustive result handling rejected once match is specified.	deferred	-
+v0.5-17	spec/FUNCTIONS-MODULES-v0.5.md	Recoverable error represented by active tagged variant.	covered	enum.nirmal ਮੁੱਖ (ਨਤੀਜਾ ਸਫਲ/ਅਸਫਲ tagged variant, ਮੇਲ dispatch)
+v0.5-18	spec/FUNCTIONS-MODULES-v0.5.md	Non-exhaustive result handling rejected once match is specified.	covered	check::tests::v05_enum_match_subset non-exhaustive ਮੇਲ rejected, missing arm named
 v0.5-19	spec/FUNCTIONS-MODULES-v0.5.md	Freestanding ordinary calls introduce no mandatory allocator dependency.	covered	object_has_machine_code_and_no_host_dependencies
 v0.5-20	spec/FUNCTIONS-MODULES-v0.5.md	Separate compilation matches whole-program observable behavior.	deferred	-
 v0.6-01	spec/HARDWARE-ABI-v0.6.md	Hosted primitive program needs no privileged instructions.	covered	sum42.nirmal ਪਰਖ

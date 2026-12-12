@@ -18,6 +18,7 @@ extern void shell_main(void);
 #define MISSING "ਨਹੀਂ ਮਿਲਿਆ\n"
 #define CLARIFY "ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ? ਮਦਦ ਲਿਖੋ\n"
 #define NEGATED CLARIFY
+#define CONFIRM "ਪੱਕਾ ਮਿਟਾਵਾਂ? ਉਹੀ ਹੁਕਮ ਫਿਰ ਲਿਖੋ\n"
 #define EMPTY "ਖਾਲੀ\n"
 #define HELP "ਫਾਈਲਾਂ ਵਿਖਾਓ | ਫੋਲਡਰ ਬਣਾਓ | ਫਾਈਲ ਬਣਾਓ | ਲਿਖੋ\n" \
              "ਪੜ੍ਹੋ | ਮਿਟਾਓ | ਚਲਾਓ | ਜਾਣਕਾਰੀ | ਬੰਦ ਕਰੋ\n" \
@@ -133,14 +134,14 @@ int main(void) {
         {"ਫਾਈਲ ਲਿਖੋ \"" PATH "\"   \" ਅੱਖਰ  ੧ 😀 \" ", OK, 1},
         {"ਫ਼ਾਈਲ ਖੋਲ੍ਹੋ \"" PATH "\"", " ਅੱਖਰ  ੧ 😀 \n", 0},
         {"ਫਾਈਲ ਖੋਲ੍ਹੋ \"" PATH "\"", " ਅੱਖਰ  ੧ 😀 \n", 0},
-        {"ਮਿਟਾਓ \"ਮੇਰਾ ਕੰਮ\"", "ਫੋਲਡਰ ਖਾਲੀ ਨਹੀਂ\n", 0},
+        {"ਮਿਟਾਓ \"ਮੇਰਾ ਕੰਮ\"", CONFIRM, 0}, {"ਮਿਟਾਓ \"ਮੇਰਾ ਕੰਮ\"", "ਫੋਲਡਰ ਖਾਲੀ ਨਹੀਂ\n", 0},
         {"ਲਿਖੋ \"" PATH "\" \"ਠੀਕ\"", OK, 1},
         {"ਖੋਲ੍ਹੋ \"" PATH "\"", OK, 0},
-        {"ਮਿਟਾਓ \"" PATH "\"", OK, 1}, {"rm \"ਮੇਰਾ ਕੰਮ\"", OK, 1},
+        {"ਮਿਟਾਓ \"" PATH "\"", CONFIRM, 0}, {"ਮਿਟਾਓ \"" PATH "\"", OK, 1}, {"rm \"ਮੇਰਾ ਕੰਮ\"", CONFIRM, 0}, {"rm \"ਮੇਰਾ ਕੰਮ\"", OK, 1},
         {"ਬਣਾਓ \"a\"", OK, 1}, {"write \"a\" \"abc\"", OK, 1},
         {"cat \"a\"", "abc\n", 0}, {"write \"a\" \"\"", OK, 1},
-        {"cat \"a\"", "\n", 0}, {"rm \"a\"", OK, 1},
-        {"mkdir \"d\"", OK, 1}, {"rm \"d\"", OK, 1},
+        {"cat \"a\"", "\n", 0}, {"rm \"a\"", CONFIRM, 0}, {"rm \"a\"", OK, 1},
+        {"mkdir \"d\"", OK, 1}, {"rm \"d\"", CONFIRM, 0}, {"rm \"d\"", OK, 1},
         {"ਜਾਣਕਾਰੀ", "", 0}, {"ਸਿਸਟਮ ਦੀ ਜਾਣਕਾਰੀ ਵਿਖਾਓ", "", 0}, {"info", "", 0},
         {"ਚਲਾਓ \"ਹਿਸਾਬ\"", "5050\n", 0}, {"ਪ੍ਰੋਗਰਾਮ ਚਲਾਓ \"ਹਿਸਾਬ\"", "5050\n", 0},
         {"run \"calc\"", "5050\n", 0}, {"run \"cal\"", MISSING, 0},
@@ -148,8 +149,8 @@ int main(void) {
         {"run \"greetX\"", MISSING, 0},
         {"ਫ਼ਾਈਲਾਂ ਵਿਖਾਓ", EMPTY, 0}, {"ਫ਼ਾਈਲ ਬਣਾਓ \"z\"", OK, 1},
         {"ਫ਼ਾਈਲ ਲਿਖੋ \"z\" \"ਅ\"", OK, 1}, {"ਫ਼ਾਈਲ ਖੋਲ੍ਹੋ \"z\"", "ਅ\n", 0},
-        {"ਫ਼ਾਈਲ ਲਿਖੋ \"z\" \"ੲ\"", OK, 1}, {"ਫਾਈਲ ਮਿਟਾਓ \"z\"", OK, 1},
-        {"ਫ਼ਾਈਲ ਮਿਟਾਓ \"z\"", MISSING, 0}, {"ਫ਼ਾਈਲ ਮਿਟਾਓ \"z\"", MISSING, 0},
+        {"ਫ਼ਾਈਲ ਲਿਖੋ \"z\" \"ੲ\"", OK, 1}, {"ਫਾਈਲ ਮਿਟਾਓ \"z\"", CONFIRM, 0}, {"ਫਾਈਲ ਮਿਟਾਓ \"z\"", OK, 1},
+        {"ਫ਼ਾਈਲ ਮਿਟਾਓ \"z\"", CONFIRM, 0}, {"ਫ਼ਾਈਲ ਮਿਟਾਓ \"z\"", MISSING, 0}, {"ਫ਼ਾਈਲ ਮਿਟਾਓ \"z\"", CONFIRM, 0}, {"ਫ਼ਾਈਲ ਮਿਟਾਓ \"z\"", MISSING, 0},
         {"ਬੰਦ ਕਰੋ", BYE, 0}
     };
     RUN(language);
@@ -174,9 +175,9 @@ int main(void) {
         {"mv \"a\" \"" NAME64 "x\"", BAD, 0}, {"cp \"a\" \"" NAME64 "x\"", BAD, 0},
         {"  cp   \"a\"  \"" NAME64 "\"  ", OK, 1}, {"cat \"" NAME64 "\"", "ਪਾਣੀ\n", 0},
         {"rename \"" NAME64 "\" \"c\"", OK, 1}, {"mv \"c\" \"ਪੁਰਾਣਾ/g\"", OK, 1},
-        {"rm \"ਪੁਰਾਣਾ/g\"", OK, 1}, {"rm \"ਪੁਰਾਣਾ\"", OK, 1},
-        {"rm \"" PATH "\"", OK, 1}, {"rm \"ਮੇਰਾ ਕੰਮ\"", OK, 1},
-        {"rm \"a\"", OK, 1}, {"rm \"b\"", OK, 1}, {"ls", EMPTY, 0}, {"exit", BYE, 0}
+        {"rm \"ਪੁਰਾਣਾ/g\"", CONFIRM, 0}, {"rm \"ਪੁਰਾਣਾ/g\"", OK, 1}, {"rm \"ਪੁਰਾਣਾ\"", CONFIRM, 0}, {"rm \"ਪੁਰਾਣਾ\"", OK, 1},
+        {"rm \"" PATH "\"", CONFIRM, 0}, {"rm \"" PATH "\"", OK, 1}, {"rm \"ਮੇਰਾ ਕੰਮ\"", CONFIRM, 0}, {"rm \"ਮੇਰਾ ਕੰਮ\"", OK, 1},
+        {"rm \"a\"", CONFIRM, 0}, {"rm \"a\"", OK, 1}, {"rm \"b\"", CONFIRM, 0}, {"rm \"b\"", OK, 1}, {"ls", EMPTY, 0}, {"exit", BYE, 0}
     };
     RUN(transfers);
 
@@ -192,7 +193,7 @@ int main(void) {
         {"run \"greet\" \"extra\"", BAD, 0}, {"ਚਲਾਓ \"ਸਲਾਮ\"", BAD, 0},
         {"ls \"a\"", BAD, 0}, {"lsx", CLARIFY, 0}, {"ਲਿਖ", CLARIFY, 0},
         {TEXT128, CLARIFY, 0}, {TEXT128 TEXT128, BAD, 0},
-        {"cat \"keep\"", "saved\n", 0}, {"rm \"keep\"", OK, 1}, {"ਬਾਹਰ", BYE, 0}
+        {"cat \"keep\"", "saved\n", 0}, {"rm \"keep\"", CONFIRM, 0}, {"rm \"keep\"", OK, 1}, {"ਬਾਹਰ", BYE, 0}
     };
     greet_status = -1;
     RUN(rejected);
@@ -207,8 +208,8 @@ int main(void) {
         {"ਨਾ ਮਿਟਾਓ \"ਬੋਲੀ\"", NEGATED, 0},
         {"ਬੋਲੀ ਨਹੀਂ ਮਿਟਾਓ", NEGATED, 0},
         {"ਪੜ੍ਹ ਲਓ \"ਬੋਲੀ\"", "ਸਤਿ\n", 0},
-        {"ਹਟਾਓ \"ਬੋਲੀ\"", OK, 1}, {"ਵਖਾਓ", EMPTY, 0},
-        {"ਬਣਾ ਦਿਓ \"ਨਕਲ\"", OK, 1}, {"ਹਟਾਓ \"ਨਕਲ\"", OK, 1},
+        {"ਹਟਾਓ \"ਬੋਲੀ\"", CONFIRM, 0}, {"ਹਟਾਓ \"ਬੋਲੀ\"", OK, 1}, {"ਵਖਾਓ", EMPTY, 0},
+        {"ਬਣਾ ਦਿਓ \"ਨਕਲ\"", OK, 1}, {"ਹਟਾਓ \"ਨਕਲ\"", CONFIRM, 0}, {"ਹਟਾਓ \"ਨਕਲ\"", OK, 1},
         {"ਅਣਜਾਣ ਹੁਕਮ", CLARIFY, 0}, {"ਬੰਦ ਕਰ ਦਿਓ", BYE, 0}
     };
     RUN(dialect);
@@ -218,7 +219,7 @@ int main(void) {
         {"write \"" NAME64 "\" \"" TEXT128 "\"", OK, 1},
         {"write \"" NAME64 "\" \"" TEXT128 "x\"", BAD, 0},
         {"cat \"" NAME64 "\"", TEXT128 "\n", 0},
-        {"rm \"" NAME64 "\"", OK, 1}, {"ls", EMPTY, 0}, {"exit", BYE, 0}
+        {"rm \"" NAME64 "\"", CONFIRM, 0}, {"rm \"" NAME64 "\"", OK, 1}, {"ls", EMPTY, 0}, {"exit", BYE, 0}
     };
     RUN(limits);
     for (unsigned i = 0; i < FILES_SLOTS; ++i) {
@@ -226,7 +227,7 @@ int main(void) {
         assert(files_apply(2, FILES_CREATE, &name, 1, NULL, 0, 0, NULL) == 0);
     }
     static const struct step full[] = {
-        {"ls", EMPTY, 0}, {"cat \"a\"", BAD, 0}, {"rm \"b\"", BAD, 0},
+        {"ls", EMPTY, 0}, {"cat \"a\"", BAD, 0}, {"rm \"b\"", CONFIRM, 0}, {"rm \"b\"", BAD, 0},
         {"mv \"a\" \"c\"", BAD, 0}, {"cp \"a\" \"x\"", BAD, 0},
         {"new \"extra\"", "ਥਾਂ ਨਹੀਂ\n", 0}, {"exit", BYE, 0}
     };

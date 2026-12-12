@@ -328,6 +328,7 @@ pub fn lex(s: &str) -> Result<Vec<Token>, String> {
                         | ('&', '&')
                         | ('|', '|')
                         | (':', ':')
+                        | ('=', '>')
                 ) {
                     it.next();
                     end = j + x.len_utf8();

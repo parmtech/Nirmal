@@ -36,6 +36,12 @@ pub enum Ty {
     /// is copyable, passed by value, and lowers to a native LLVM
     /// struct type: no allocation, no boxing, cache-dense layout.
     Struct(u8),
+    /// ਚੋਣ (enum/tagged union) type; u8 indexes Module.enums.
+    /// Scalar payloads only in the first subset; lowers to a native
+    /// LLVM tagged struct { i8, iN } (N = widest payload, rounded
+    /// to 8/16/32/64): no allocation, no boxing, tag dispatch is a
+    /// plain switch. Copyable, passed/returned by value.
+    Enum(u8),
     Bool,
     Text,
     Unit,
@@ -63,7 +69,7 @@ impl Ty {
             | Ty::Exclusive(_)
             | Ty::RawShared(_)
             | Ty::RawExclusive(_)
-            | Ty::Struct(_) => return None,
+            | Ty::Struct(_) | Ty::Enum(_) => return None,
         })
     }
     pub fn is_int(self) -> bool {
@@ -157,6 +163,9 @@ impl Ty {
         if let Ty::Struct(i) = self {
             return format!("ਬਣਤਰ#{i}");
         }
+        if let Ty::Enum(i) = self {
+            return format!("ਚੋਣ#{i}");
+        }
         if let Some(inner) = self.ref_inner() {
             return if self.is_exclusive_ref() {
                 format!("&ਬਦਲ {}", inner.spelling())
@@ -192,7 +201,8 @@ impl Ty {
             | Ty::Exclusive(_)
             | Ty::RawShared(_)
             | Ty::RawExclusive(_)
-            | Ty::Struct(_) => {
+            | Ty::Struct(_)
+            | Ty::Enum(_) => {
                 unreachable!("handled above")
             }
         }
@@ -218,6 +228,8 @@ pub enum Expr {
     StructLit(String, Vec<(String, Expr)>),
     /// expr.ਖੇਤਰ field access.
     Field(Box<Expr>, String),
+    /// ਨਾਂ::ਰੂਪ / ਨਾਂ::ਰੂਪ(ਮੁੱਲ) — enum variant construction.
+    Variant(String, String, Option<Box<Expr>>),
     Bool(bool),
     Text(String),
     /// Name/call/index carry the byte offset of the name (diagnostic span).
@@ -234,7 +246,7 @@ pub enum Stmt {
     /// *name = expr — write through an exclusive reference or raw pointer.
     DerefAssign(String, Expr),
     Store(String, Expr, Expr, usize),
-    Return(Option<Expr>),
+    Return(Option<Expr>, usize),
     If(Expr, Vec<Stmt>, Vec<Stmt>),
     While(Expr, Vec<Stmt>),
     Break,
@@ -246,6 +258,10 @@ pub enum Stmt {
     Unsafe(Vec<Stmt>),
     /// ਨਾਂ.ਖੇਤਰ = ਮੁੱਲ — field assignment on a mutable binding.
     FieldAssign(String, String, Expr),
+    /// ਮੇਲ expr { ਰੂਪ(x) => { ... } ਰੂਪ => { ... } } —
+    /// exhaustive match on an enum; every variant exactly once,
+    /// no wildcard in this subset (non-exhaustive is rejected).
+    Match(Expr, Vec<(String, Option<String>, Vec<Stmt>)>),
 }
 #[derive(Debug, PartialEq, Eq)]
 pub struct Function {
@@ -266,9 +282,44 @@ pub struct StructDecl {
     pub name: String,
     pub fields: Vec<(String, Ty)>,
 }
+/// ਚੋਣ declaration: nominal tagged union, scalar payloads (first
+/// subset). Syntax PROPOSED (v0.5 spec leaves it to an RFC):
+/// ਚੋਣ ਨਾਂ { ਰੂਪ(ਕਿਸਮ), ਰੂਪ } — ਚੁਣਾਅ is the dialect alias
+/// for the ਚੋਣ keyword, same canonical meaning.
+#[derive(Debug, PartialEq, Eq)]
+pub struct EnumDecl {
+    pub name: String,
+    pub variants: Vec<(String, Option<Ty>)>,
+}
+impl EnumDecl {
+    /// Payload storage width in bits: widest scalar payload rounded
+    /// up to 8/16/32/64 (minimum 8, so unit variants still carry a
+    /// zero payload slot and extraction stays uniform).
+    pub fn payload_bits(&self) -> u32 {
+        let widest = self
+            .variants
+            .iter()
+            .filter_map(|(_, ty)| *ty)
+            .map(|ty| match ty.int_info() {
+                Some((_, width)) => width,
+                None => match ty {
+                    Ty::F32 | Ty::Char => 32,
+                    Ty::F64 => 64,
+                    _ => 1,
+                },
+            })
+            .max()
+            .unwrap_or(1);
+        [8, 16, 32, 64]
+            .into_iter()
+            .find(|width| *width >= widest)
+            .unwrap_or(64)
+    }
+}
 pub struct Module {
     pub storage: Vec<Storage>,
     pub structs: Vec<StructDecl>,
+    pub enums: Vec<EnumDecl>,
     pub functions: Vec<Function>,
 }
 
@@ -316,6 +367,10 @@ fn reserved(word: &str) -> bool {
             | "ਖਾਲੀਪਤਾ"
             | "ਬਣਤਰ"
             | "ਢਾਂਚਾ"
+            | "ਚੋਣ"
+            | "ਚੁਣਾਅ"
+            | "ਮੇਲ"
+            | "ਮਿਲਾਨ"
             | "ਤਰਕ"
             | "ਲਿਖਤ"
             | "ਖਾਲੀ"
@@ -336,6 +391,7 @@ struct Parser {
     pos: usize,
     end: usize,
     structs: Vec<StructDecl>,
+    enums: Vec<EnumDecl>,
 }
 impl Parser {
     fn peek(&self) -> Option<&Kind> {
@@ -385,6 +441,10 @@ impl Parser {
             if let Some(i) = self.structs.iter().position(|d| &d.name == w) {
                 self.pos += 1;
                 return Ok(Ty::Struct(i as u8));
+            }
+            if let Some(i) = self.enums.iter().position(|d| &d.name == w) {
+                self.pos += 1;
+                return Ok(Ty::Enum(i as u8));
             }
         }
         if self.eat("*") {
@@ -473,7 +533,9 @@ impl Parser {
             return Err(self.err("expected ਬਣਤਰ"));
         }
         let name = self.name()?;
-        if self.structs.iter().any(|d| d.name == name) {
+        if self.structs.iter().any(|d| d.name == name)
+            || self.enums.iter().any(|d| d.name == name)
+        {
             return Err(self.err(&format!("duplicate struct '{name}'")));
         }
         if self.structs.len() >= 16 {
@@ -498,6 +560,46 @@ impl Parser {
             return Err(self.err("struct must have 1..=16 fields"));
         }
         self.structs.push(StructDecl { name, fields });
+        Ok(())
+    }
+    fn enum_decl(&mut self) -> Result<(), String> {
+        // ਚੋਣ canonical, ਚੁਣਾਅ dialect alias: same canonical meaning.
+        if !self.eat("ਚੋਣ") && !self.eat("ਚੁਣਾਅ") {
+            return Err(self.err("expected ਚੋਣ"));
+        }
+        let name = self.name()?;
+        if self.enums.iter().any(|d| d.name == name)
+            || self.structs.iter().any(|d| d.name == name)
+        {
+            return Err(self.err(&format!("duplicate enum '{name}'")));
+        }
+        if self.enums.len() >= 16 {
+            return Err(self.err("enum declaration limit (16)"));
+        }
+        self.need("{")?;
+        let mut variants = Vec::new();
+        while !self.eat("}") {
+            let variant = self.name()?;
+            let payload = if self.eat("(") {
+                let ty = self.ty()?;
+                self.need(")")?;
+                Some(ty)
+            } else {
+                None
+            };
+            if variants.iter().any(|(v, _)| v == &variant) {
+                return Err(self.err(&format!("duplicate variant '{variant}'")));
+            }
+            variants.push((variant, payload));
+            if !self.eat(",") {
+                self.need("}")?;
+                break;
+            }
+        }
+        if variants.is_empty() || variants.len() > 16 {
+            return Err(self.err("enum must have 1..=16 variants"));
+        }
+        self.enums.push(EnumDecl { name, variants });
         Ok(())
     }
     fn function(&mut self) -> Result<Function, String> {
@@ -556,6 +658,7 @@ impl Parser {
             self.need(";")?;
             return Ok(Stmt::Bind(mutable, n, ty, e, span));
         }
+        let return_span = self.t.get(self.pos).map_or(self.end, |t| t.start);
         if self.eat("ਵਾਪਸ") {
             let e = if self.at(";") {
                 None
@@ -563,7 +666,7 @@ impl Parser {
                 Some(self.expr(0, 0)?)
             };
             self.need(";")?;
-            return Ok(Stmt::Return(e));
+            return Ok(Stmt::Return(e, return_span));
         }
         if self.eat("ਜੇ") {
             let e = self.expr(0, 0)?;
@@ -574,6 +677,30 @@ impl Parser {
                 Vec::new()
             };
             return Ok(Stmt::If(e, a, b));
+        }
+        if self.eat("ਮੇਲ") || self.eat("ਮਿਲਾਨ") {
+            // ਮੇਲ canonical, ਮਿਲਾਨ dialect alias. Exhaustive: every
+            // variant exactly once (checked), no wildcard yet.
+            let scrutinee = self.expr(0, 0)?;
+            self.need("{")?;
+            let mut arms = Vec::new();
+            while !self.eat("}") {
+                let variant = self.name()?;
+                let binding = if self.eat("(") {
+                    let bound = self.name()?;
+                    self.need(")")?;
+                    Some(bound)
+                } else {
+                    None
+                };
+                self.need("=>")?;
+                let body = self.block(d + 1)?;
+                arms.push((variant, binding, body));
+            }
+            if arms.is_empty() {
+                return Err(self.err("ਮੇਲ needs at least one arm"));
+            }
+            return Ok(Stmt::Match(scrutinee, arms));
         }
         if self.eat("ਜਦਤੱਕ") {
             let e = self.expr(0, 0)?;
@@ -692,7 +819,18 @@ impl Parser {
             } else {
                 self.name()?
             };
-            if self.at("{") && self.structs.iter().any(|d| d.name == n) {
+            if self.eat("::") {
+                let variant = self.name()?;
+                let payload = if self.eat("(") {
+                    let (arg, h) = self.expression(0, d + 1)?;
+                    height = height.max(h + 1);
+                    self.need(")")?;
+                    Some(Box::new(arg))
+                } else {
+                    None
+                };
+                Expr::Variant(n, variant, payload)
+            } else if self.at("{") && self.structs.iter().any(|d| d.name == n) {
                 self.pos += 1;
                 let mut inits = Vec::new();
                 while !self.eat("}") {
@@ -781,6 +919,9 @@ pub fn parse(source: &str) -> Result<Vec<Function>, String> {
     if !module.structs.is_empty() {
         return Err("struct declarations require parse_module".into());
     }
+    if !module.enums.is_empty() {
+        return Err("enum declarations require parse_module".into());
+    }
     Ok(module.functions)
 }
 pub fn parse_module(source: &str) -> Result<Module, String> {
@@ -789,6 +930,7 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
         pos: 0,
         end: source.len(),
         structs: Vec::new(),
+        enums: Vec::new(),
     };
     let mut storage = Vec::new();
     let mut functions = Vec::new();
@@ -797,6 +939,8 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
             storage.push(p.storage()?);
         } else if p.at("ਬਣਤਰ") || p.at("ਢਾਂਚਾ") {
             p.struct_decl()?;
+        } else if p.at("ਚੋਣ") || p.at("ਚੁਣਾਅ") {
+            p.enum_decl()?;
         } else {
             functions.push(p.function()?);
         }
@@ -804,6 +948,7 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
     Ok(Module {
         storage,
         structs: p.structs,
+        enums: p.enums,
         functions,
     })
 }
@@ -829,11 +974,14 @@ mod tests {
                     vec![Expr::Text("ਖ਼\n".into()), Expr::Int(0)],
                     63,
                 )),
-                Stmt::Return(Some(Expr::Call(
-                    "g".into(),
-                    vec![Expr::Text("ਖ਼".into()), Expr::Name("x".into(), 134)],
-                    122,
-                ))),
+                Stmt::Return(
+                    Some(Expr::Call(
+                        "g".into(),
+                        vec![Expr::Text("ਖ਼".into()), Expr::Name("x".into(), 134)],
+                        122,
+                    )),
+                    109,
+                ),
             ],
         );
     }
@@ -938,7 +1086,7 @@ mod tests {
         let f = parse("ਕੰਮ f(){ ਵਾਪਸ 2 + 3 * 4; }").unwrap();
         let product = Expr::Binary("*".into(), Box::new(Expr::Int(3)), Box::new(Expr::Int(4)));
         let sum = Expr::Binary("+".into(), Box::new(Expr::Int(2)), Box::new(product));
-        assert_eq!(f[0].body[0], Stmt::Return(Some(sum)));
+        assert_eq!(f[0].body[0], Stmt::Return(Some(sum), 15));
     }
     #[test]
     fn loops() {
