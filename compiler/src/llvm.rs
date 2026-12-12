@@ -886,7 +886,7 @@ fn proven_nonneg_counters(f: &Function) -> Vec<&str> {
     let mut vars: HashMap<&str, (usize, bool, bool)> = HashMap::new();
     fn borrows<'a>(expr: &'a Expr, vars: &mut HashMap<&'a str, (usize, bool, bool)>) {
         match expr {
-            Expr::Borrow(owner, _) => vars.entry(owner.as_str()).or_insert((0, false, true)).2 = false,
+            Expr::Borrow(owner, _, _) => vars.entry(owner.as_str()).or_insert((0, false, true)).2 = false,
             Expr::Binary(_, l, r) => { borrows(l, vars); borrows(r, vars); }
             Expr::Unary(_, e) | Expr::Index(_, e, _) | Expr::Field(e, _) => borrows(e, vars),
             Expr::Call(_, args, _) | Expr::QualifiedCall(_, _, args, _) => {

@@ -1508,6 +1508,20 @@ byte-identical sha256
 e8a000bd9f500c49f8e2c0aa605f30fec28d9436fa092b6ee22a70efd57bf829,
 819,394 B IR, source 169,461 B). Bacha: ik instantiation
 per generic name (dooji instantiation reject, guess nahi).
+### C17. Linker choice + one-command bootstrap (2026-12-12)
+Driver `build --linker NAME|PATH` (ya `NIRMAL_LINKER`) clang
+`-fuse-ld=` naal linker chunda hai; `--link-arg ARG` repeatable
+link step nu janda hai. Dono build-only: emit-obj/check vich
+diagnosed, chup-chaap ignore nahi. Galat linker naam (khaali,
+`-` naal shuru, space) pehle hi reject; na-maujood linker te
+build fail, purana output publish nahi hunda (native test).
+`compiler/selfhost/bootstrap.sh [stage0] [outdir]`: stage0 ->
+stage1 -> stage2, dono self-emit exit 42, IR byte-identical
+na hove taan FAIL. Measured (is VM, ik run har, C09 ton pehle wale emitter te): default
+linker stage1 86,536 B stage2 94,552 B; lld stage1 82,104 B
+(-4,432 B) stage2 89,464 B (-5,088 B); IR 810,407 B sha256
+f4a73c40, source 164,919 B. Link time is VM te
+noisy si, speed da dawa nahi — sirf size farak pakka hai.
 ### E66. Selfhost min/max parity (2026-12-12, C06)
 Emitter vich branchless ਘੱਟੋਘੱਟ/ਵੱਧੋਵੱਧ (aliases ਛੋਟਾ/ਵੱਡਾ):
 integer native-width llvm.smin/smax/umin/umax signedness
