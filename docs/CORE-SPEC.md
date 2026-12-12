@@ -4,6 +4,21 @@ Status: historical proposal (v0.1). **Reality hun badal gayi hai:** Rust compile
 ## Principles
 Gurmukhi-first source; precise deterministic grammar; offline compiler and tooling; no mandatory AI or garbage collector; no mandatory OS or runtime for freestanding targets. Optional natural Punjabi command interface is separate from the compiler and must resolve ambiguity before execution. Native performance and memory safety are measurable goals, not established claims.
 
+## Owner focus (2026-12-12) — power, speed, memory, reliability
+
+Total focus eh hai: **fast acting, memory-rich/efficient, powerful,
+reliable — machine/hardware level te C/Rust/Zig wargi power te performance.**
+Matlab: native machine code, koi interpreter/GC/AI runtime raste vich nahi;
+memory te pura control (ownership, explicit layout, zero-cost abstraction —
+jo vartya nahi, ohda kharcha nahi); hardware naal seedhi gall (MMIO, DMA,
+interrupts, atomics) safe boundary de andar; te reliability pehla darja —
+deterministic behaviour, trap/Result naal saaf galti, test bina claim nahi.
+Eh focus har design faisle da test hai: je koi feature speed, memory ya
+reliability ghatave bina waddi wajah de, oh feature rukega. Par sach eh vi
+hai: power/performance da **claim sirf benchmark number naal** hovega —
+ikko algorithm, ikko hardware, C/Rust/Zig/Nirmal, runtime + memory +
+binary size + compile time. Bina number de "fast hai" kehna banned hai.
+
 ## Source and semantics
 UTF-8 source, NFC normalization, documented Unicode identifier rules and diagnostics for confusable or invisible characters. Gurmukhi keywords; ASCII operators; Gurmukhi digits hun numeric literals vich chalde ne (mixed-script literal reject hunda hai). Static typing; explicit integer widths, signedness, floats, booleans, arrays, slices, strings, structs, tagged unions, generics, modules, functions and exhaustive pattern matching. Specify evaluation order, overflow, alignment, initialization, aliasing and concurrency semantics. Illustrative syntax only: `ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }`. Final grammar and keyword choices require review.
 
