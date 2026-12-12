@@ -623,3 +623,17 @@ APPROVED: checked-once wide accumulator / slice-sum, ik proof
 0.0781 holi, restrict 0.0427 no gain, Kahan exact 1000000
 (plain 999999.99983897537). Jhootha pairwise number pakdeya:
 loop-invariant hoist si.
+
+### E19. Combination matrix, array sum (2026-12-12, N2)
+65536 cell, 1600 pass, median 9. **Caveat:** seed/reset shape
+har variant vich thoda alag hai, taan eh ranking hai, exact
+barabari da dawa nahi; jawab check kita gaya hai.
+- Nirmal current (har add trap): **0.1163s**
+- C i32 (overflow UB): 0.0586s
+- Rust iterator sum i64: 0.0465s
+- C 8-accumulator i64: 0.0381s
+- Zig loop i64 ReleaseFast: **0.0342s — is matrix vich best**
+Best combination: Nirmal slice-sum = wide accumulator +
+8-accumulator + SIMD + ik ant check. Eh Zig/Rust/C teeno to
+agge ja sakda hai kyunki proof compiler kol hai, library kol
+nahi. Implement agla kadam hai; number aaye bina dawa nahi.
