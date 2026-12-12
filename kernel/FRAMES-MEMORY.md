@@ -30,3 +30,22 @@ with the same 48-boot gate. Queued as the next allocator step.
 Entangled pairs (E) halve-plus the state but add branch cost;
 two-level bitmap (D) pays summary maintenance every op. Both
 documented, neither adopted.
+
+## Four-language comparison, same design (2026-12-12)
+
+Identical 4 KiB bitmap+cache design, same workloads, checksums
+identical, median ns/op, two runs each
+(`bench_frames_1ns.c/.rs/.zig`; Nirmal island is the 8 KiB
+self-validating variant, PR #107):
+
+| Language | State | Hot churn | Drain 32,256 |
+| --- | --- | --- | --- |
+| Rust 1.88 safe, overflow-checks | 4096 B | **0.690–0.698** | 3.60–3.71 |
+| C clang -O3 | 4096 B | 0.810–0.820 | **3.17–3.20** |
+| Zig 0.13 ReleaseSafe | 4096 B | 0.889 | 3.43 |
+| Nirmal island (current) | 8 KiB | not yet <1 measured | 2.90–3.28 (free-list era) |
+
+Honest reading: at equal 4 KiB memory, Rust's hot path is
+fastest today; Nirmal must land the 4 KiB design in-language
+(memory-map validation) and measure below 0.69 ns/op to claim
+the row. That is the next allocator step, not a claim yet.
