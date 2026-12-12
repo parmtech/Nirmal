@@ -2285,3 +2285,4 @@ Bootstrap byte-identical sha256
 Agla candidate: "\\n" ikalla 19,058 call (number/
 temp suffix pattern), "," 4,613; emitter peak RSS
 8,600 KiB baseline.
+- Type-argument inference E90 (N1): bare generic call/struct/enum construction stage0 + emitter, exact-typed value (ਤਰਕ/ਲਿਖਤ/ਅੱਖਰ literal, ordinary construction) direct parameter position ton infer, ambiguity/conflict/underdetermined/wrapper reject dono stage, nested bare template andar closure, bootstrap byte-identical sha256 90b1d56e, IR 1,069,381 B, source 368,376 B, stage1 178,976 B, stage2 186,960 B, self-emit 34/33 ms. Conformance 126/4/4 of 134 (v0.5-24).
