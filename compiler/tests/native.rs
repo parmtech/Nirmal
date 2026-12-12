@@ -1017,6 +1017,197 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "storage type run");
+        // Destructor parity E58: ਸਫਾਈ runs exactly once per live
+        // owner (scope exit reverse, early return, move,
+        // overwrite, break, parameter) in the self-hosted
+        // emitter; stage0 drop fixture exits 42 too.
+        fs::write(
+            &input,
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਾਗ: [ਪੂਰਨ੩੨; 8];\n\
+             ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];\n\
+             ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\n\
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) { \
+             ਲਾਗ[ਗਿਣਤੀ[0]] = ਆਪ.ਮੁੱਲ; ਗਿਣਤੀ[0] = ਗਿਣਤੀ[0] + 1; }\n\
+             ਕੰਮ ਛੇਤੀ() -> ਪੂਰਨ੩੨ { ਰੱਖ c = ਸਾਧਨ { ਮੁੱਲ: 3 }; \
+             ਜੇ ਸੱਚ { ਵਾਪਸ 0; } ਵਾਪਸ 1; }\n\
+             ਕੰਮ ਖਾਓ(h: ਸਾਧਨ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ h.ਮੁੱਲ; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਜੇ ਸੱਚ { ਰੱਖ a = ਸਾਧਨ { ਮੁੱਲ: 1 }; \
+             ਰੱਖ b = ਸਾਧਨ { ਮੁੱਲ: 2 }; } \
+             ਜੇ ਛੇਤੀ() != 0 { ਵਾਪਸ 1; } \
+             ਜੇ ਸੱਚ { ਰੱਖ d = ਸਾਧਨ { ਮੁੱਲ: 4 }; ਰੱਖ e = d; } \
+             ਜੇ ਸੱਚ { ਬਦਲ f = ਸਾਧਨ { ਮੁੱਲ: 5 }; \
+             f = ਸਾਧਨ { ਮੁੱਲ: 6 }; } \
+             ਜਦਤੱਕ ਸੱਚ { ਰੱਖ g = ਸਾਧਨ { ਮੁੱਲ: 7 }; ਰੋਕ; } \
+             ਜੇ ਖਾਓ(ਸਾਧਨ { ਮੁੱਲ: 8 }) != 8 { ਵਾਪਸ 2; } \
+             ਜੇ ਗਿਣਤੀ[0] != 8 { ਵਾਪਸ 3; } \
+             ਜੇ ਲਾਗ[0] != 2 || ਲਾਗ[1] != 1 || ਲਾਗ[2] != 3 \
+             || ਲਾਗ[3] != 4 { ਵਾਪਸ 4; } \
+             ਜੇ ਲਾਗ[4] != 5 || ਲਾਗ[5] != 6 || ਲਾਗ[6] != 7 \
+             || ਲਾਗ[7] != 8 { ਵਾਪਸ 5; } ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "drop emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "drop run");
+        // Function-pointer parity E59: ਕੰਮਪਤਾ exact signature,
+        // indirect call, pass as argument in the self-hosted
+        // emitter; stage0 fnptr fixture exits 42 too.
+        fs::write(
+            &input,
+            "ਕੰਮ ਦੁੱਗਣਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x * 2; }\n\
+             ਕੰਮ ਲਾਗੂ(f: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨) \
+             -> ਪੂਰਨ੩੨ { ਵਾਪਸ f(x); }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਰੱਖ g: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਦੁੱਗਣਾ; \
+             ਵਾਪਸ ਲਾਗੂ(g, 21); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "fnptr emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "fnptr run");
+        // C-layout parity E60: ਸੀਬਣਤਰ/ਸੀਢਾਂਚਾ + ਆਕਾਰ/ਮਾਪ/ਸਥਿਤੀ/ਥਾਂ
+        // queries in the self-hosted emitter; stage0 exits 42.
+        fs::write(
+            &input,
+            "ਸੀਬਣਤਰ ਰਿਕਾਰਡ { a: ਕੁਦਰਤੀ੮, b: ਪੂਰਨ੬੪, c: ਕੁਦਰਤੀ੮, \
+             d: ਦਸ਼ਮਲਵ੬੪, e: ਤਰਕ }\n\
+             ਸੀਢਾਂਚਾ ਜੋੜੀ { x: ਪੂਰਨ੮, y: ਪੂਰਨ੩੨ }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਜੇ ਆਕਾਰ(ਰਿਕਾਰਡ) == 40 && ਸਥਿਤੀ(ਰਿਕਾਰਡ, a) == 0 \
+             && ਸਥਿਤੀ(ਰਿਕਾਰਡ, b) == 8 && ਸਥਿਤੀ(ਰਿਕਾਰਡ, c) == 16 \
+             && ਸਥਿਤੀ(ਰਿਕਾਰਡ, d) == 24 && ਸਥਿਤੀ(ਰਿਕਾਰਡ, e) == 32 \
+             && ਮਾਪ(ਜੋੜੀ) == 8 && ਥਾਂ(ਜੋੜੀ, y) == 4 { ਵਾਪਸ 42; } \
+             ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "c-layout emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "c-layout run");
+        // Interrupt ABI parity E61: ਰੁਕਾਵਟ/ਵਿਘਨ x86_intrcc in the
+        // self-hosted emitter; stage0 interrupt fixture = 42.
+        fs::write(
+            &input,
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ ਨਿਸ਼ਾਨ: ਪੂਰਨ੩੨ = 1; }\n\
+             ਵਿਘਨ ਕੰਮ ਕੁੰਜੀ() { }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "interrupt emit");
+        assert_eq!(
+            String::from_utf8_lossy(&emitted.stdout)
+                .matches("x86_intrcc")
+                .count(),
+            2,
+            "interrupt cc count"
+        );
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "interrupt run");
+        // DMA ownership parity E62: ਡੀਐਮਏ<T> move-only token,
+        // ਡੀਐਮਏਸੌਂਪੋ/ਡੀਐਮਏਮੁਕੰਮਲ in the self-hosted emitter;
+        // stage0 dma fixture exits 42 too.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 41; \
+             ਰੱਖ t: ਡੀਐਮਏ<ਪੂਰਨ੩੨> = ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x); \
+             ਜੇ ਸੱਚ { ਰੱਖ back = ਡੀਐਮਏਮੁਕੰਮਲ(t); \
+             *back = *back + 1; } ਵਾਪਸ x; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "dma emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "dma run");
+        // Separate compilation E63: ਬਾਹਰੀ interface declaration,
+        // ਜਨਤਕ definition in another emitter-compiled module,
+        // linked together; exit 42.
+        fs::write(
+            &input,
+            "ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\n\
+             ਬਾਹਰੀ ਕੰਮ ਗਣਿਤ::ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n\
+             ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(20, 22); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "separate emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        let math_input = dir.0.join("math.nirmal");
+        let math_ll = dir.0.join("math.ll");
+        fs::write(
+            &math_input,
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n\
+             ਜਨਤਕ ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&math_input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "math emit");
+        fs::write(&math_ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&math_ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "separate run");
         // Bootstrap proof E45: stage1 emitter (built by stage0
         // Rust compiler) compiles its own source; clang+host_io
         // builds stage2; stage2 emits byte-identical IR for the
