@@ -276,6 +276,10 @@ pub enum Expr {
     /// ਨਾਂ { ਖੇਤਰ: ਮੁੱਲ, ... } struct construction; every field
     /// exactly once (checked), any order.
     StructLit(String, Vec<(String, Expr)>),
+    /// ਆਕਾਰ(ਨਾਂ) sizeof / ਸਥਿਤੀ(ਨਾਂ, ਖੇਤਰ) offsetof of a ਸੀਬਣਤਰ,
+    /// compile-time ਕੁਦਰਤੀਆਕਾਰ constants (aliases ਮਾਪ / ਥਾਂ).
+    LayoutSize(String),
+    LayoutOffset(String, String),
     /// expr.ਖੇਤਰ field access.
     Field(Box<Expr>, String),
     /// ਨਾਂ::ਰੂਪ / ਨਾਂ::ਰੂਪ(ਮੁੱਲ) — enum variant construction. The
@@ -343,6 +347,36 @@ pub struct Storage {
 pub struct StructDecl {
     pub name: String,
     pub fields: Vec<(String, Ty)>,
+    /// ਸੀਬਣਤਰ (alias ਸੀਢਾਂਚਾ): field order + padding follow the
+    /// target C ABI (v0.3-19/v0.6-13), so ਆਕਾਰ/ਸਥਿਤੀ answers match
+    /// a C fixture. Plain ਬਣਤਰ layout stays unspecified.
+    pub c_layout: bool,
+}
+impl StructDecl {
+    /// C ABI (size, align, field offsets) on x86-64: scalar size =
+    /// alignment (bool 1, ਅੱਖਰ 4, widths 1/2/4/8), fields in
+    /// declaration order, tail padding to struct alignment.
+    pub fn c_layout_info(&self) -> (u64, u64, Vec<u64>) {
+        let mut offset = 0u64;
+        let mut align = 1u64;
+        let mut offsets = Vec::new();
+        for (_, ty) in &self.fields {
+            let (size, field_align) = match ty {
+                Ty::Bool => (1, 1),
+                Ty::Char | Ty::F32 => (4, 4),
+                Ty::F64 => (8, 8),
+                _ => {
+                    let bytes = ty.int_info().map_or(8, |(_, w)| (w / 8) as u64);
+                    (bytes, bytes)
+                }
+            };
+            align = align.max(field_align);
+            offset = offset.div_ceil(field_align) * field_align;
+            offsets.push(offset);
+            offset += size;
+        }
+        (offset.div_ceil(align) * align, align, offsets)
+    }
 }
 /// ਚੋਣ declaration: nominal tagged union, scalar payloads (first
 /// subset). Syntax PROPOSED (v0.5 spec leaves it to an RFC):
@@ -434,6 +468,8 @@ fn reserved(word: &str) -> bool {
             | "ਖਾਲੀਪਤਾ"
             | "ਬਣਤਰ"
             | "ਢਾਂਚਾ"
+            | "ਸੀਬਣਤਰ"
+            | "ਸੀਢਾਂਚਾ"
             | "ਚੋਣ"
             | "ਚੁਣਾਅ"
             | "ਮਿਲਾਨ"
@@ -691,7 +727,9 @@ impl Parser {
     }
     fn struct_decl(&mut self) -> Result<(), String> {
         // ਬਣਤਰ canonical, ਢਾਂਚਾ dialect alias: same canonical meaning.
-        if !self.eat("ਬਣਤਰ") && !self.eat("ਢਾਂਚਾ") {
+        // ਸੀਬਣਤਰ / ਸੀਢਾਂਚਾ: C-layout variant (PROPOSED, v0.3-19).
+        let c_layout = self.eat("ਸੀਬਣਤਰ") || self.eat("ਸੀਢਾਂਚਾ");
+        if !c_layout && !self.eat("ਬਣਤਰ") && !self.eat("ਢਾਂਚਾ") {
             return Err(self.err("expected ਬਣਤਰ"));
         }
         let name = self.name()?;
@@ -720,7 +758,11 @@ impl Parser {
         if fields.is_empty() || fields.len() > 16 {
             return Err(self.err("struct must have 1..=16 fields"));
         }
-        self.structs.push(StructDecl { name, fields });
+        self.structs.push(StructDecl {
+            name,
+            fields,
+            c_layout,
+        });
         Ok(())
     }
     fn enum_decl(&mut self) -> Result<(), String> {
@@ -995,7 +1037,20 @@ impl Parser {
             } else {
                 self.name()?
             };
-            if self.eat("::") {
+            if matches!(n.as_str(), "ਆਕਾਰ" | "ਮਾਪ" | "ਸਥਿਤੀ" | "ਥਾਂ") && self.at("(") {
+                // Layout query (PROPOSED): ਆਕਾਰ(ਨਾਂ) / ਸਥਿਤੀ(ਨਾਂ, ਖੇਤਰ).
+                self.pos += 1;
+                let target = self.name()?;
+                if matches!(n.as_str(), "ਆਕਾਰ" | "ਮਾਪ") {
+                    self.need(")")?;
+                    Expr::LayoutSize(target)
+                } else {
+                    self.need(",")?;
+                    let field = self.name()?;
+                    self.need(")")?;
+                    Expr::LayoutOffset(target, field)
+                }
+            } else if self.eat("::") {
                 let variant = self.name()?;
                 if self.eat("(") {
                     let mut a = Vec::new();
@@ -1138,7 +1193,7 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
     while p.peek().is_some() {
         if p.at("ਅਸੁਰੱਖਿਅਤ") {
             storage.push(p.storage()?);
-        } else if p.at("ਬਣਤਰ") || p.at("ਢਾਂਚਾ") {
+        } else if p.at("ਬਣਤਰ") || p.at("ਢਾਂਚਾ") || p.at("ਸੀਬਣਤਰ") || p.at("ਸੀਢਾਂਚਾ") {
             p.struct_decl()?;
         } else if p.at("ਚੋਣ") || p.at("ਚੁਣਾਅ") {
             p.enum_decl()?;

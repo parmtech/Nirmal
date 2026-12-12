@@ -1027,6 +1027,35 @@ impl<'a> Body<'a> {
             Expr::QualifiedCall(module, name, _, _) => Err(format!(
                 "missing import: '{module}::{name}' is a module call; ਵਰਤ {module}; and link the modules first (v0.5-13)"
             )),
+            Expr::LayoutSize(name) => {
+                let decl = self
+                    .structs
+                    .iter()
+                    .find(|d| &d.name == name)
+                    .ok_or_else(|| format!("ਆਕਾਰ: unknown struct '{name}'"))?;
+                if !decl.c_layout {
+                    return Err(format!(
+                        "ਆਕਾਰ('{name}'): layout is unspecified for plain ਬਣਤਰ; declare ਸੀਬਣਤਰ for C layout (v0.3-19)"
+                    ));
+                }
+                Ok(Ty::Usize)
+            }
+            Expr::LayoutOffset(name, field) => {
+                let decl = self
+                    .structs
+                    .iter()
+                    .find(|d| &d.name == name)
+                    .ok_or_else(|| format!("ਸਥਿਤੀ: unknown struct '{name}'"))?;
+                if !decl.c_layout {
+                    return Err(format!(
+                        "ਸਥਿਤੀ('{name}'): layout is unspecified for plain ਬਣਤਰ; declare ਸੀਬਣਤਰ for C layout (v0.3-19)"
+                    ));
+                }
+                if !decl.fields.iter().any(|(f, _)| f == field) {
+                    return Err(format!("struct '{name}' has no field '{field}'"));
+                }
+                Ok(Ty::Usize)
+            }
             Expr::StructLit(name, inits) => {
                 let (index, decl) = self
                     .structs
@@ -1843,6 +1872,35 @@ mod tests {
         reject(
             "ਕੰਮ f() { ਰੱਖ x: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(1.5, 2.5); }",
             "argument count",
+        );
+    }
+
+    #[test]
+    fn v0319_c_layout() {
+        // ਸੀਬਣਤਰ (alias ਸੀਢਾਂਚਾ) + ਆਕਾਰ/ਸਥਿਤੀ (aliases ਮਾਪ/ਥਾਂ):
+        // C ABI layout query, compile-time ਕੁਦਰਤੀਆਕਾਰ.
+        valid(
+            "ਸੀਬਣਤਰ ਰਿਕਾਰਡ { a: ਕੁਦਰਤੀ੮, b: ਪੂਰਨ੬੪, c: ਕੁਦਰਤੀ੮ }
+             ਕੰਮ f() -> ਤਰਕ { ਵਾਪਸ ਆਕਾਰ(ਰਿਕਾਰਡ) == 24 && ਸਥਿਤੀ(ਰਿਕਾਰਡ, b) == 8; }",
+        );
+        valid(
+            "ਸੀਢਾਂਚਾ ਜੋੜੀ { x: ਪੂਰਨ੮, y: ਪੂਰਨ੩੨ }
+             ਕੰਮ f() -> ਤਰਕ { ਵਾਪਸ ਮਾਪ(ਜੋੜੀ) == 8 && ਥਾਂ(ਜੋੜੀ, y) == 4; }",
+        );
+        // Plain ਬਣਤਰ layout is unspecified: query rejected, no guess.
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }
+             ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(ਬਿੰਦੂ); }",
+            "ਸੀਬਣਤਰ",
+        );
+        reject(
+            "ਸੀਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }
+             ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਸਥਿਤੀ(ਬਿੰਦੂ, z); }",
+            "no field",
+        );
+        reject(
+            "ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(ਅਣਜਾਣ); }",
+            "unknown struct",
         );
     }
 

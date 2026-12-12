@@ -105,6 +105,8 @@ impl Linker<'_> {
             | Expr::Int(_)
             | Expr::Float(_)
             | Expr::Char(_)
+            | Expr::LayoutSize(_)
+            | Expr::LayoutOffset(..)
             | Expr::Name(..) => {}
             Expr::Index(_, index, _) => self.expr(index)?,
             Expr::Unary(_, arg) => self.expr(arg)?,

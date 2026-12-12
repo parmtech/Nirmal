@@ -1,0 +1,52 @@
+# Dialect coverage matrix — shell commands
+
+Owner requirement: every Punjabi boli must be understood; if unsure,
+ask `ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?` and execute nothing. This file is the
+honest coverage record. It does **not** claim all dialects are
+covered: forms below are standard/completive variants, and formal
+native-speaker verification per boli is still pending.
+
+## Current lexicon (59 entries, `shell.nirmal`)
+
+| Op | Meaning | Forms |
+| --- | --- | --- |
+| 0 | run | ਪ੍ਰੋਗਰਾਮ ਚਲਾਓ, ਚਲਾਓ, run |
+| 1 | list | ਫਾਈਲਾਂ ਵਿਖਾਓ, ਫ਼ਾਈਲਾਂ ਵਿਖਾਓ, ਫ਼ਾਈਲਾਂ ਵਿਖਾਓ, ਫਾਈਲਾਂ ਦਿਖਾਓ, ਵਖਾਓ, ਦਿਖਾ ਦਿਓ, ls |
+| 2 | new file | ਫਾਈਲ ਬਣਾਓ, ਫ਼ਾਈਲ ਬਣਾਓ, ਫ਼ਾਈਲ ਬਣਾਓ, ਬਣਾਓ, ਬਣਾ ਦਿਓ, new |
+| 3 | write | ਫਾਈਲ ਲਿਖੋ, ਫ਼ਾਈਲ ਲਿਖੋ, ਫ਼ਾਈਲ ਲਿਖੋ, ਲਿਖੋ, ਲਿਖ ਦਿਓ, write |
+| 4 | read | ਫਾਈਲ ਖੋਲ੍ਹੋ, ਫ਼ਾਈਲ ਖੋਲ੍ਹੋ, ਫ਼ਾਈਲ ਖੋਲ੍ਹੋ, ਖੋਲ੍ਹੋ, ਪੜ੍ਹੋ, ਪੜ੍ਹ ਲਓ, ਪੜ੍ਹ ਲਵੋ, ਖੋਲ੍ਹ ਦਿਓ, cat |
+| 5 | delete | ਮਿਟਾਓ, ਫਾਈਲ ਮਿਟਾਓ, ਫ਼ਾਈਲ ਮਿਟਾਓ, ਫ਼ਾਈਲ ਮਿਟਾਓ, ਮਿਟਾ ਦਿਓ, ਹਟਾਓ, rm |
+| 6 | mkdir | ਫੋਲਡਰ ਬਣਾਓ, mkdir |
+| 7 | help | ਮਦਦ, help |
+| 8 | exit | ਬੰਦ ਕਰੋ, ਬਾਹਰ, ਬੰਦ ਕਰ ਦਿਓ, exit |
+| 9 | info | ਸਿਸਟਮ ਦੀ ਜਾਣਕਾਰੀ ਵਿਖਾਓ, ਜਾਣਕਾਰੀ, info |
+| A | rename/move | ਨਾਂ ਬਦਲੋ, ਨਾਮ ਬਦਲੋ, ਲਿਜਾਓ, ਹਿਲਾਓ, mv, rename |
+| B | copy | ਕਾਪੀ ਕਰੋ, ਨਕਲ ਕਰੋ, ਕਾਪੀ ਕਰ ਦਿਓ, cp |
+
+Variant classes present: dotted-F encodings (ਫ਼ / ਫ਼ / ਫ), completive
+forms (ਦਿਖਾ ਦਿਓ, ਬਣਾ ਦਿਓ, ਲਿਖ ਦਿਓ, ਖੋਲ੍ਹ ਦਿਓ, ਮਿਟਾ ਦਿਓ,
+ਕਾਪੀ ਕਰ ਦਿਓ, ਬੰਦ ਕਰ ਦਿਓ), short forms (ਵਖਾਓ, ਹਟਾਓ, ਬਾਹਰ),
+synonyms (ਨਾਂ/ਨਾਮ, ਨਕਲ/ਕਾਪੀ, ਲਿਜਾਓ/ਹਿਲਾਓ).
+
+## Safety rules already enforced (shell test, 164 commands)
+
+- Unknown spelling → clarification, executes nothing. Never guesses.
+- Negation (ਨਾ / ਨਹੀਂ / ਮਤ) anywhere in command words → asks,
+  executes nothing.
+- Delete is two-step: first asks, identical repeat confirms, any
+  other command cancels the pending delete.
+- Exact byte matching only; fuzzy matching may one day suggest,
+  never execute.
+
+## Gaps, honestly
+
+- mkdir/help/info have only 2–3 forms; dialect variants for these
+  are the thinnest coverage.
+- No per-boli verification yet (Majhi, Malwai, Doabi, Puadhi,
+  Pothohari, Saraiki-adjacent forms must be checked by native
+  speakers before being added; invented forms are not added).
+- Shahmukhi (Arabic-script Punjabi) input is not supported by the
+  shell lexicon at all.
+- Test matrix target: every intent × every verified boli form in
+  `shell_test.c`, wrong-execution count must stay 0, per-boli
+  scores reported separately, never averaged away.

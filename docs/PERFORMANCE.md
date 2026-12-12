@@ -378,3 +378,13 @@ nahi). Runtime benchmark lagu nahi — handler nu ordinary call naal
 chalana hi mana hai, te emulator interrupt-entry proof (v0.6-16)
 hale deferred hai. Koi performance claim nahi; Zig not measured
 (toolchain unavailable).
+
+## E14. C-layout query cost (2026-12-12, N1 v0.3-19/v0.6-13)
+
+ਸੀਬਣਤਰ ਆਕਾਰ/ਸਥਿਤੀ compile-time constants ne — runtime cost zero.
+Fixture binary (exit 42, -O2, 9 runs): Nirmal min/median
+0.0008/0.0010s, 15,880 B · C gcc fixture 0.0008/0.0011s, 15,968 B.
+Layout C fixture naal exact match (sizeof=40, offsets 0/8/16/24/32,
+gcc + clang dono). Trivial program hai, speed claim nahi; Zig not
+measured (toolchain unavailable). Quantum-sim lagu nahi — layout
+deterministic ABI rule hai, koi quantum claim nahi.
