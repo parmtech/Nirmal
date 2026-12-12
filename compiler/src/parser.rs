@@ -392,6 +392,27 @@ fn reserved(word: &str) -> bool {
             | "ਲਿਆਓ"
             | "ਜਨਤਕ"
             | "ਸਾਂਝਾ"
+            // v0.6 hardware intrinsics + atomic order names (PROPOSED
+            // spellings, canonical + dialect alias; see check.rs).
+            | "ਅਸਥਿਰਪੜ੍ਹੋ"
+            | "ਅਸਥਿਰਪੜ੍ਹ"
+            | "ਅਸਥਿਰਲਿਖੋ"
+            | "ਅਸਥਿਰਲਿਖ"
+            | "ਪਰਮਾਣੂਪੜ੍ਹੋ"
+            | "ਪਰਮਾਣੂਪੜ੍ਹ"
+            | "ਪਰਮਾਣੂਲਿਖੋ"
+            | "ਪਰਮਾਣੂਲਿਖ"
+            | "ਅੜਿੱਕਾ"
+            | "ਰੁਕਾਵਟ"
+            | "ਢਿੱਲਾ"
+            | "ਨਰਮ"
+            | "ਗ੍ਰਹਿਣ"
+            | "ਫੜ"
+            | "ਰਿਹਾਈ"
+            | "ਮੁਕਤ"
+            | "ਗ੍ਰਹਿਣਛੱਡ"
+            | "ਕ੍ਰਮਬੱਧ"
+            | "ਪੱਕਾ"
             | "ਤਰਕ"
             | "ਲਿਖਤ"
             | "ਖਾਲੀ"
@@ -874,10 +895,23 @@ impl Parser {
             self.pos += 1;
             Expr::Text(text)
         } else {
-            // ਜਾਂਚਬਦਲੀ/ਪਰਖਬਦਲੀ are reserved so users cannot declare them,
-            // but they are callable as the checked-conversion intrinsic.
+            // Intrinsic names (ਜਾਂਚਬਦਲੀ, v0.6 hardware) and atomic
+            // order names are reserved so users cannot declare
+            // them, but they parse here: intrinsics as calls,
+            // orders as bare names the checker validates.
             let span = self.t.get(self.pos).map_or(self.end, |t| t.start);
-            let n = if self.at("ਜਾਂਚਬਦਲੀ") || self.at("ਪਰਖਬਦਲੀ") {
+            let n = if matches!(
+                self.peek(),
+                Some(Kind::Word(w)) if matches!(
+                    w.as_str(),
+                    "ਜਾਂਚਬਦਲੀ" | "ਪਰਖਬਦਲੀ"
+                        | "ਅਸਥਿਰਪੜ੍ਹੋ" | "ਅਸਥਿਰਪੜ੍ਹ" | "ਅਸਥਿਰਲਿਖੋ" | "ਅਸਥਿਰਲਿਖ"
+                        | "ਪਰਮਾਣੂਪੜ੍ਹੋ" | "ਪਰਮਾਣੂਪੜ੍ਹ" | "ਪਰਮਾਣੂਲਿਖੋ" | "ਪਰਮਾਣੂਲਿਖ"
+                        | "ਅੜਿੱਕਾ" | "ਰੁਕਾਵਟ"
+                        | "ਢਿੱਲਾ" | "ਨਰਮ" | "ਗ੍ਰਹਿਣ" | "ਫੜ" | "ਰਿਹਾਈ" | "ਮੁਕਤ"
+                        | "ਗ੍ਰਹਿਣਛੱਡ" | "ਕ੍ਰਮਬੱਧ" | "ਪੱਕਾ"
+                )
+            ) {
                 let n = match self.peek() {
                     Some(Kind::Word(w)) => w.clone(),
                     _ => unreachable!(),

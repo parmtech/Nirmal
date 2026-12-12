@@ -40,6 +40,48 @@ pub(crate) fn is_checked_conversion(name: &str) -> bool {
     matches!(name, "ਜਾਂਚਬਦਲੀ" | "ਪਰਖਬਦਲੀ")
 }
 
+/// v0.6 hardware intrinsics. Spellings are PROPOSED (the v0.6 spec
+/// leaves intrinsic grammar to architecture annexes); each canonical
+/// name has one dialect alias resolving to the same meaning.
+/// All require an ਅਸੁਰੱਖਿਅਤ boundary (v0.6-05/06): device addresses
+/// prove nothing about liveness, alignment or ownership, so safe
+/// code can never issue them. Integer widths only in this subset;
+/// other widths are diagnosed, never silently lowered to a lock
+/// fallback (v0.6-11).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Hardware {
+    VolatileRead,
+    VolatileWrite,
+    AtomicLoad,
+    AtomicStore,
+    Fence,
+}
+
+pub(crate) fn hardware(name: &str) -> Option<Hardware> {
+    Some(match name {
+        "ਅਸਥਿਰਪੜ੍ਹੋ" | "ਅਸਥਿਰਪੜ੍ਹ" => Hardware::VolatileRead,
+        "ਅਸਥਿਰਲਿਖੋ" | "ਅਸਥਿਰਲਿਖ" => Hardware::VolatileWrite,
+        "ਪਰਮਾਣੂਪੜ੍ਹੋ" | "ਪਰਮਾਣੂਪੜ੍ਹ" => Hardware::AtomicLoad,
+        "ਪਰਮਾਣੂਲਿਖੋ" | "ਪਰਮਾਣੂਲਿਖ" => Hardware::AtomicStore,
+        "ਅੜਿੱਕਾ" | "ਰੁਕਾਵਟ" => Hardware::Fence,
+        _ => return None,
+    })
+}
+
+/// Atomic memory order names (canonical + dialect alias) mapped to
+/// the LLVM ordering. Invalid load/store combinations are rejected
+/// in the checker (v0.6-09/10), matching C/C++ semantics.
+pub(crate) fn atomic_order(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "ਢਿੱਲਾ" | "ਨਰਮ" => "monotonic",
+        "ਗ੍ਰਹਿਣ" | "ਫੜ" => "acquire",
+        "ਰਿਹਾਈ" | "ਮੁਕਤ" => "release",
+        "ਗ੍ਰਹਿਣਛੱਡ" => "acq_rel",
+        "ਕ੍ਰਮਬੱਧ" | "ਪੱਕਾ" => "seq_cst",
+        _ => return None,
+    })
+}
+
 /// Allowed ਜਾਂਚਬਦਲੀ pairs. Float-to-int rejects NaN, infinity and
 /// out-of-range values and truncates toward zero (v0.3-15). Int-to-ਅੱਖਰ
 /// rejects surrogates and values above U+10FFFF (v0.3-14).
@@ -378,6 +420,91 @@ impl<'a> Body<'a> {
         Ok(())
     }
 
+    /// v0.6 hardware intrinsic call. Unsafe boundary first
+    /// (v0.6-05/06), then exact argument shape: a raw integer
+    /// pointer, a value for writes (exclusive pointer required),
+    /// and a named memory order for atomics with load/store
+    /// validity (v0.6-09/10). Unsupported widths are diagnosed
+    /// (v0.6-11); there is no hidden lock fallback.
+    fn hardware_call(
+        &mut self,
+        hw: Hardware,
+        name: &str,
+        args: &[Expr],
+        span: usize,
+    ) -> Result<Ty, String> {
+        self.require_unsafe(&format!("hardware intrinsic '{name}'"))?;
+        let want = match hw {
+            Hardware::VolatileRead => 1,
+            Hardware::VolatileWrite | Hardware::AtomicLoad => 2,
+            Hardware::AtomicStore => 3,
+            Hardware::Fence => 0,
+        };
+        if args.len() != want {
+            return Err(format!(
+                "wrong argument count for '{name}': expected {want}, found {} at byte {span}",
+                args.len()
+            ));
+        }
+        if hw == Hardware::Fence {
+            return Ok(Ty::Unit);
+        }
+        let ptr = self.expr(&args[0])?;
+        let inner = ptr.raw_inner().ok_or_else(|| {
+            format!(
+                "type mismatch for {name}: expected a raw pointer (*T or *ਬਦਲ T), found {}",
+                spelling(ptr)
+            )
+        })?;
+        if !inner.is_int() {
+            return Err(format!(
+                "unsupported atomic/volatile width for {name}: {} is not an integer width in this subset; no hidden lock fallback (v0.6-11)",
+                spelling(inner)
+            ));
+        }
+        let write = matches!(hw, Hardware::VolatileWrite | Hardware::AtomicStore);
+        if write && !ptr.is_exclusive_ptr() {
+            return Err(format!(
+                "mutation through shared pointer: {name} needs *ਬਦਲ {}, found {}",
+                spelling(inner),
+                spelling(ptr)
+            ));
+        }
+        if write {
+            let value = self.expr_ctx(&args[1], Some(inner))?;
+            expect(name, inner, value)?;
+        }
+        if matches!(hw, Hardware::AtomicLoad | Hardware::AtomicStore) {
+            let order_arg = &args[args.len() - 1];
+            let order_name = match order_arg {
+                Expr::Name(n, _) => n.as_str(),
+                _ => {
+                    return Err(format!(
+                        "atomic order for {name} must be a named order (ਢਿੱਲਾ, ਗ੍ਰਹਿਣ, ਰਿਹਾਈ, ਗ੍ਰਹਿਣਛੱਡ, ਕ੍ਰਮਬੱਧ), never guessed"
+                    ))
+                }
+            };
+            let order = atomic_order(order_name).ok_or_else(|| {
+                format!(
+                    "unknown atomic order '{order_name}' for {name}: expected ਢਿੱਲਾ, ਗ੍ਰਹਿਣ, ਰਿਹਾਈ, ਗ੍ਰਹਿਣਛੱਡ or ਕ੍ਰਮਬੱਧ"
+                )
+            })?;
+            // C/C++ validity: a load cannot release, a store
+            // cannot acquire (v0.6-09/10).
+            if hw == Hardware::AtomicLoad && matches!(order, "release" | "acq_rel") {
+                return Err(format!(
+                    "invalid atomic load order '{order_name}': loads cannot use release or acquire-release (v0.6-09)"
+                ));
+            }
+            if hw == Hardware::AtomicStore && matches!(order, "acquire" | "acq_rel") {
+                return Err(format!(
+                    "invalid atomic store order '{order_name}': stores cannot use acquire or acquire-release (v0.6-10)"
+                ));
+            }
+        }
+        Ok(if write { Ty::Unit } else { inner })
+    }
+
     /// Address-of creating a raw pointer: `&x` in a *T context,
     /// `&ਬਦਲ x` in a *ਬਦਲ T context (downgrade to *T allowed).
     /// Creation is safe and registers no borrow; the raw pointer
@@ -468,12 +595,17 @@ impl<'a> Body<'a> {
                         binding.moved = true;
                         binding.origin = None;
                     }
-                    for borrow in &mut self.borrows {
-                        if borrow.1 == *name {
-                            if let Some((holder, _)) = holder {
+                    if let Some((holder, _)) = holder {
+                        for borrow in &mut self.borrows {
+                            if borrow.1 == *name {
                                 borrow.1 = holder.to_string();
                             }
                         }
+                    } else {
+                        // Moved into a call/return: the borrow ends
+                        // when the call returns, so the owner is
+                        // usable again afterwards (v0.5-06).
+                        self.borrows.retain(|borrow| borrow.1 != *name);
                     }
                     if let Some((holder, _)) = holder {
                         if let Some(binding) = self.locals.get_mut(holder) {
@@ -1001,6 +1133,9 @@ impl<'a> Body<'a> {
                     }
                     return Ok(target);
                 }
+                if let Some(hw) = hardware(name) {
+                    return self.hardware_call(hw, name, args, *span);
+                }
                 let declared = self.signatures.get(name.as_str()).copied();
                 // Argument literals adopt the parameter type, so decide the
                 // signature before checking arguments. ਬਾਈਟ with a text
@@ -1018,12 +1153,43 @@ impl<'a> Body<'a> {
                     builtin(name, &[], false)
                         .map(|b| b.signature().0.iter().map(|(_, t)| *t).collect())
                 };
+                // Arguments evaluate left to right and their borrows
+                // live until the call returns (v0.5-06/07): a move
+                // in an earlier argument invalidates later reads,
+                // and temporary borrows of one owner conflict with
+                // each other exactly like lexical borrows.
                 let mut types = Vec::new();
+                let mut temporary: Vec<(String, bool)> = Vec::new();
                 for (i, arg) in args.iter().enumerate() {
+                    let borrow_of = match arg {
+                        Expr::Borrow(owner, exclusive) => {
+                            Some((owner.clone(), *exclusive))
+                        }
+                        Expr::Name(name, _) => self
+                            .locals
+                            .get(name.as_str())
+                            .filter(|b| b.ty.is_ref())
+                            .and_then(|b| {
+                                b.origin
+                                    .clone()
+                                    .map(|owner| (owner, b.ty.is_exclusive_ref()))
+                            }),
+                        _ => None,
+                    };
+                    if let Some((owner, exclusive)) = &borrow_of {
+                        for (other, other_exclusive) in &temporary {
+                            if other == owner && (*exclusive || *other_exclusive) {
+                                return Err(format!(
+                                    "conflicting borrowed arguments: '{owner}' is borrowed more than once in this call and at least one borrow is exclusive (v0.5-07) at byte {span}"
+                                ));
+                            }
+                        }
+                    }
                     types
                         .push(self.expr_ctx(arg, params.as_ref().and_then(|p| p.get(i).copied()))?);
-                }
-                for arg in args {
+                    if let Some(borrow) = borrow_of {
+                        temporary.push(borrow);
+                    }
                     self.consume(arg, None)?;
                 }
                 if let Some(intrinsic) = builtin(name, &types, declared.is_some()) {
@@ -1842,6 +2008,92 @@ mod tests {
     }
 
     #[test]
+    fn v06_hardware_intrinsics_subset() {
+        // v0.6-05/06/07/08: volatile MMIO + fence inside unsafe,
+        // canonical and alias spellings both resolve.
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 40;
+                ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x;
+                ਅਸੁਰੱਖਿਅਤ {
+                    ਅਸਥਿਰਲਿਖੋ(p, ਅਸਥਿਰਪੜ੍ਹੋ(p) + 1);
+                    ਅਸਥਿਰਲਿਖ(p, ਅਸਥਿਰਪੜ੍ਹ(p) + 1);
+                    ਅੜਿੱਕਾ();
+                    ਰੁਕਾਵਟ();
+                }
+                ਵਾਪਸ x;
+            }",
+        );
+        // Atomics with every valid order pairing.
+        valid(
+            "ਕੰਮ f(p: *ਬਦਲ ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+                ਅਸੁਰੱਖਿਅਤ {
+                    ਪਰਮਾਣੂਲਿਖੋ(p, 1, ਢਿੱਲਾ);
+                    ਪਰਮਾਣੂਲਿਖ(p, 2, ਰਿਹਾਈ);
+                    ਪਰਮਾਣੂਲਿਖੋ(p, 3, ਕ੍ਰਮਬੱਧ);
+                    ਰੱਖ a = ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਨਰਮ);
+                    ਰੱਖ b = ਪਰਮਾਣੂਪੜ੍ਹ(p, ਗ੍ਰਹਿਣ);
+                    ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਪੱਕਾ) + a + b;
+                }
+            }",
+        );
+        // Safe code can never issue them (v0.6-05/06).
+        reject(
+            "ਕੰਮ f(p: *ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅਸਥਿਰਪੜ੍ਹੋ(p); }",
+            "outside unsafe",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਬਦਲ ਪੂਰਨ੩੨) { ਪਰਮਾਣੂਲਿਖੋ(p, 1, ਕ੍ਰਮਬੱਧ); }",
+            "outside unsafe",
+        );
+        reject("ਕੰਮ f() { ਅੜਿੱਕਾ(); }", "outside unsafe");
+        // Invalid orders (v0.6-09/10), unknown order, guessed order.
+        reject(
+            "ਕੰਮ f(p: *ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਰਿਹਾਈ); } }",
+            "invalid atomic load order",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਗ੍ਰਹਿਣਛੱਡ); } }",
+            "invalid atomic load order",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਬਦਲ ਪੂਰਨ੩੨) { ਅਸੁਰੱਖਿਅਤ { ਪਰਮਾਣੂਲਿਖੋ(p, 1, ਗ੍ਰਹਿਣ); } }",
+            "invalid atomic store order",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਬਦਲ ਪੂਰਨ੩੨) { ਅਸੁਰੱਖਿਅਤ { ਪਰਮਾਣੂਲਿਖੋ(p, 1, ਗ੍ਰਹਿਣਛੱਡ); } }",
+            "invalid atomic store order",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, x); } }",
+            "unknown atomic order",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, 1); } }",
+            "never guessed",
+        );
+        // Unsupported width diagnosed, no lock fallback (v0.6-11);
+        // shared pointer cannot write; safe reference is not MMIO.
+        reject(
+            "ਕੰਮ f(p: *ਦਸ਼ਮਲਵ੬੪) -> ਦਸ਼ਮਲਵ੬੪ { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਕ੍ਰਮਬੱਧ); } }",
+            "unsupported atomic/volatile width",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਪੂਰਨ੩੨) { ਅਸੁਰੱਖਿਅਤ { ਅਸਥਿਰਲਿਖੋ(p, 1); } }",
+            "mutation through shared pointer",
+        );
+        reject(
+            "ਕੰਮ f(r: &ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਅਸਥਿਰਪੜ੍ਹੋ(r); } }",
+            "expected a raw pointer",
+        );
+        // Unsafe does not bypass type checking.
+        reject(
+            "ਕੰਮ f(p: *ਬਦਲ ਪੂਰਨ੩੨) { ਅਸੁਰੱਖਿਅਤ { ਅਸਥਿਰਲਿਖੋ(p, ਸੱਚ); } }",
+            "type mismatch",
+        );
+    }
+
+    #[test]
     fn v04_borrow_checker_lexical_subset() {
         // v0.4-05: shared borrows coexist; owner readable meanwhile.
         valid(
@@ -1932,6 +2184,50 @@ mod tests {
         );
         // v0.4-11: no null safe reference.
         reject("ਕੰਮ f() { ਰੱਖ a: &ਪੂਰਨ੩੨ = 0; }", "type mismatch");
+    }
+
+    #[test]
+    fn v05_move_and_borrow_across_calls() {
+        // v0.5-06: exclusive reference moved into a call; read
+        // after the call rejected, owner usable again.
+        reject(
+            "ਕੰਮ ਲਵੋ(a: &ਬਦਲ ਪੂਰਨ੩੨) {}
+             ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ a = &ਬਦਲ x; ਲਵੋ(a); ਰੱਖ y = *a; }",
+            "moved value",
+        );
+        valid(
+            "ਕੰਮ ਲਵੋ(a: &ਬਦਲ ਪੂਰਨ੩੨) { *a = 41; }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ a = &ਬਦਲ x; ਲਵੋ(a); ਵਾਪਸ x + 1; }",
+        );
+        // Same exclusive reference twice in one call: second read
+        // is after the move.
+        reject(
+            "ਕੰਮ ਦੋ(a: &ਬਦਲ ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) {}
+             ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ a = &ਬਦਲ x; ਦੋ(a, a); }",
+            "moved value",
+        );
+        // v0.5-07: conflicting borrowed arguments rejected;
+        // shared+shared accepted.
+        reject(
+            "ਕੰਮ ਦੋ(a: &ਬਦਲ ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) {}
+             ਕੰਮ f() { ਬਦਲ x = 1; ਦੋ(&ਬਦਲ x, &ਬਦਲ x); }",
+            "conflicting borrowed arguments",
+        );
+        reject(
+            "ਕੰਮ ਦੋ(a: &ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) {}
+             ਕੰਮ f() { ਬਦਲ x = 1; ਦੋ(&x, &ਬਦਲ x); }",
+            "conflicting borrowed arguments",
+        );
+        valid(
+            "ਕੰਮ ਦੋ(a: &ਪੂਰਨ੩੨, b: &ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *a + *b; }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 21; ਵਾਪਸ ਦੋ(&x, &x); }",
+        );
+        // A nested call's borrow ends before the next argument.
+        valid(
+            "ਕੰਮ ਲਵੋ(a: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *a; }
+             ਕੰਮ ਦੋ(a: ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a + *b; }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 21; ਵਾਪਸ ਦੋ(ਲਵੋ(&ਬਦਲ x), &ਬਦਲ x); }",
+        );
     }
 
     #[test]

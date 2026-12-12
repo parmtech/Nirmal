@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **87 covered, 3 partial, 40 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **96 covered, 3 partial, 31 deferred.**
 Dialect cases v0.10-01..20 deferred ne — saariyaan boliyaan ikko matlab, ambiguity te clarification, hale implemented nahi.
 License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental hai.
 
@@ -65,7 +65,12 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
   (docs/PERFORMANCE.md E6). Syntax PROPOSED.
   Generic ਨਤੀਜਾ<T,E> / ਚੋਣਵਾਂ<T> (Option) scalar payloads naal monomorphize hunde ne, instantiation context to, guess nahi. Bacha: modules, user generics (v0.5 deferred).
 - C-layout fixture (v0.3-19 deferred; struct/ABI layout hale design hai).
-- Hardware layer (v0.6 deferred: MMIO safety, volatile, atomics, DMA ownership, interrupt ABI).
+- **Hardware subset chalda hai (v0.6):** ਅਸਥਿਰਪੜ੍ਹੋ/ਅਸਥਿਰਲਿਖੋ volatile MMIO,
+  ਪਰਮਾਣੂਪੜ੍ਹੋ/ਪਰਮਾਣੂਲਿਖੋ atomics named orders naal (ਢਿੱਲਾ/ਗ੍ਰਹਿਣ/ਰਿਹਾਈ/ਗ੍ਰਹਿਣਛੱਡ/ਕ੍ਰਮਬੱਧ,
+  invalid load/store order reject), ਅੜਿੱਕਾ fence — sab sirf ਅਸੁਰੱਖਿਅਤ andar,
+  integer widths native LLVM volatile/atomic, koi lock fallback nahi
+  (v0.6-05..11). Syntax PROPOSED. Bacha: DMA ownership, interrupt ABI,
+  register operands, C-ABI aggregate layout.
 - Natural Punjabi interface (v0.9/v0.10) — design only, compiler to alag rakho. Owner requirement 2026-12-12: duniya bhar di Punjabi de saare roop/boliyaan, ikko gall de saare tareeke ikko canonical matlab den; sure na hove taan clarification ("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?"), guess banned; system logical/galti-mukt (deterministic, validated intent to bina execution nahi).
 - Full virtual memory (ASLR, COW, page-fault demand paging), driver model, GUI/mobile/server. W^X bootstrap + IPI/TLB shootdown ban chuke ne (upar dekho).
 

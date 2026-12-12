@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! LLVM lowering for the checked Nirmal subset. Symbol names are derived
 //! from source order, so source identifiers never become LLVM syntax.
-use crate::check::{builtin, check_module, entry_index, is_checked_conversion, Builtin};
+use crate::check::{
+    atomic_order, builtin, check_module, entry_index, hardware, is_checked_conversion, Builtin,
+    Hardware,
+};
 use crate::parser::{EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write};
@@ -961,6 +964,9 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 Value(kind, self.temp(format!("load {}, ptr %slot{id}", ty(kind))))
             }
             Expr::Call(name, args, _) => {
+                if let Some(hw) = hardware(name) {
+                    return self.hardware_call(hw, args);
+                }
                 if is_checked_conversion(name) {
                     let target = expected.expect("checked conversion target");
                     let value = self.expr(&args[0]);
@@ -1195,6 +1201,67 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         self.label(safe);
     }
 
+    /// v0.6 hardware intrinsics lower to the plain native
+    /// instruction at the operand's own width: volatile accesses
+    /// are never eliminated or merged by LLVM (v0.6-07/08),
+    /// atomics carry the named ordering, and the fence is a
+    /// seq_cst hardware fence. No runtime helper, no allocation.
+    fn hardware_call(&mut self, hw: Hardware, args: &'a [Expr]) -> Value {
+        if hw == Hardware::Fence {
+            self.line("fence seq_cst");
+            return Value(Ty::Unit, String::new());
+        }
+        let ptr = self.expr(&args[0]);
+        let inner = ptr.0.raw_inner().expect("checked hardware pointer");
+        let (_, width) = inner.int_info().expect("checked hardware width");
+        let align = width / 8;
+        match hw {
+            Hardware::VolatileRead => Value(
+                inner,
+                self.temp(format!(
+                    "load volatile {}, ptr {}, align {align}",
+                    ty(inner),
+                    ptr.1
+                )),
+            ),
+            Hardware::VolatileWrite => {
+                let value = self.expr_ctx(&args[1], Some(inner));
+                self.line(format!(
+                    "store volatile {}, ptr {}, align {align}",
+                    value, ptr.1
+                ));
+                Value(Ty::Unit, String::new())
+            }
+            Hardware::AtomicLoad => {
+                let order = match &args[1] {
+                    Expr::Name(n, _) => atomic_order(n).expect("checked atomic order"),
+                    _ => unreachable!("checked atomic order"),
+                };
+                Value(
+                    inner,
+                    self.temp(format!(
+                        "load atomic {}, ptr {} {order}, align {align}",
+                        ty(inner),
+                        ptr.1
+                    )),
+                )
+            }
+            Hardware::AtomicStore => {
+                let value = self.expr_ctx(&args[1], Some(inner));
+                let order = match &args[2] {
+                    Expr::Name(n, _) => atomic_order(n).expect("checked atomic order"),
+                    _ => unreachable!("checked atomic order"),
+                };
+                self.line(format!(
+                    "store atomic {}, ptr {} {order}, align {align}",
+                    value, ptr.1
+                ));
+                Value(Ty::Unit, String::new())
+            }
+            Hardware::Fence => unreachable!("handled above"),
+        }
+    }
+
     // Overflow traps at the operand's native width via the matching
     // signed/unsigned LLVM intrinsic; no widening, no runtime helper.
     fn checked(&mut self, op: &str, lhs: Value, rhs: Value) -> Value {
@@ -1360,6 +1427,34 @@ mod tests {
         assert!(ir.contains("store i32"), "{ir}");
         // No allocation or runtime borrow bookkeeping.
         assert!(!ir.contains("malloc"), "{ir}");
+    }
+
+    #[test]
+    fn v06_volatile_and_atomic_ir() {
+        // v0.6-07/08: repeated volatile accesses stay in the IR,
+        // one load/store each, never eliminated or merged.
+        let fs = parse(
+            "ਕੰਮ f(p: *ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+                ਅਸੁਰੱਖਿਅਤ {
+                    ਅਸਥਿਰਲਿਖੋ(p, 1);
+                    ਅਸਥਿਰਲਿਖੋ(p, 1);
+                    ਰੱਖ a = ਅਸਥਿਰਪੜ੍ਹੋ(p);
+                    ਰੱਖ b = ਅਸਥਿਰਪੜ੍ਹੋ(p);
+                    ਪਰਮਾਣੂਲਿਖੋ(p, a + b, ਰਿਹਾਈ);
+                    ਅੜਿੱਕਾ();
+                    ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਗ੍ਰਹਿਣ);
+                }
+            }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert_eq!(ir.matches("store volatile i32").count(), 2, "{ir}");
+        assert_eq!(ir.matches("load volatile i32").count(), 2, "{ir}");
+        assert!(ir.contains("store atomic i32"), "{ir}");
+        assert!(ir.contains("release, align 4"), "{ir}");
+        assert!(ir.contains("load atomic i32"), "{ir}");
+        assert!(ir.contains("acquire, align 4"), "{ir}");
+        assert!(ir.contains("fence seq_cst"), "{ir}");
     }
 
     #[test]
