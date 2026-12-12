@@ -26,3 +26,8 @@ numeric.nirmal	ਮੁੱਖ	exit	42
 numeric.nirmal	u8_overflow	signal	SIGILL
 numeric.nirmal	i8_overflow	signal	SIGILL
 numeric.nirmal	u64_div_zero	signal	SIGILL
+float.nirmal	ਮੁੱਖ	exit	42
+float.nirmal	nan_to_int	signal	SIGILL
+float.nirmal	inf_to_int	signal	SIGILL
+float.nirmal	float_out_of_range	signal	SIGILL
+float.nirmal	surrogate_char	signal	SIGILL

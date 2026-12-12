@@ -1,5 +1,5 @@
 # Nirmal (ਨਿਰਮਲ) — Data types v0.3
-Status: proposed rules. **Sirf ਪੂਰਨ੩੨/ਤਰਕ/ਲਿਖਤ/ਖਾਲੀ implemented ne;** wadda numeric set (8-bit, float/NaN, pointer-width, C-layout) deferred hai — eh agla queue hai. Sach: [STATUS.md](../../STATUS.md). Extends LANGUAGE-RULES.md and EXAMPLES-AND-RULES-v0.2.md. Apache-2.0.
+Status: proposed normative rules for review. Implemented subset (2026-12-12): integer widths, ਦਸ਼ਮਲਵ੩੨/੬੪, ਅੱਖਰ, checked conversion — see STATUS.md and CONFORMANCE.tsv for what is proven; the rest is not implemented. Extends LANGUAGE-RULES.md and EXAMPLES-AND-RULES-v0.2.md. Apache-2.0.
 
 ## Primitive types
 Canonical spelling uses Gurmukhi digits; ASCII digit equivalents are accepted in width keywords (reserved tokens). Widths are bits, not bytes. Integer representations are two's complement for signed and ordinary binary for unsigned.
@@ -53,7 +53,10 @@ Safe integer add/subtract/multiply overflow traps; divide/remainder by zero and 
     ਵਾਪਸ ਨਤੀਜਾ == 42;
 }
 ```
-Array/record/union declaration grammar and conversion function spellings await separate RFCs; do not treat them as parser-ready.
+Array/record/union declaration grammar awaits a separate RFC; do not treat it as parser-ready.
+
+## Checked conversion spelling (PROPOSED, implemented)
+`ਜਾਂਚਬਦਲੀ(x)` — alias `ਪਰਖਬਦਲੀ(x)`, one canonical meaning per the dialect alias layer. The target type comes from context (annotation, assignment, return, argument, operand) and is never guessed; without context the call is rejected. Allowed: float→int (rejects NaN/infinity/out-of-range, truncates toward zero), int→float (may round), float→float (checked narrowing: finite stays finite), int→ਅੱਖਰ (rejects surrogates and >U+10FFFF), ਅੱਖਰ→int. Failure currently traps like safe overflow; when ਨਤੀਜਾ (Result, v0.5) lands it should carry the failure as a value instead. Float literals are `digits.digits[e±digits]` in one numeral script; ਅੱਖਰ literals are `'c'` with `\u{...}` escapes, exactly one Unicode scalar.
 
 ## Proposed conformance cases
 1. Signed 8-bit literal 127 accepted.

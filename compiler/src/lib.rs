@@ -4,6 +4,10 @@
 pub enum Kind {
     Word(String),
     Number(i128),
+    /// IEEE-754 binary64 bit pattern of a float literal. The checker
+    /// narrows it to ਦਸ਼ਮਲਵ੩੨ in context when the value is representable.
+    Float(u64),
+    Char(char),
     Symbol(String),
     Text(String),
 }
@@ -107,6 +111,33 @@ fn number(raw: &str, start: usize) -> Result<i128, String> {
     Ok(n)
 }
 
+// A float literal is digits '.' digits with an optional exponent, in one
+// numeral script (ASCII or Gurmukhi). `raw` is the whole literal text.
+fn float_literal(raw: &str, start: usize) -> Result<u64, String> {
+    let local = !raw.as_bytes()[0].is_ascii();
+    let mut ascii = String::with_capacity(raw.len());
+    for c in raw.chars() {
+        match digit(c) {
+            Some((d, script)) => {
+                if script != local {
+                    return Err(format!(
+                        "mixed numeral scripts at byte {start}। ਇੱਕੋ ਗਿਣਤੀ ਵਿੱਚ 0–9 ਤੇ ੦–੯ ਨਾ ਰਲਾਓ।"
+                    ));
+                }
+                ascii.push(char::from_digit(d, 10).unwrap());
+            }
+            None => ascii.push(c),
+        }
+    }
+    let value: f64 = ascii
+        .parse()
+        .map_err(|_| format!("invalid float literal at byte {start}"))?;
+    if !value.is_finite() {
+        return Err(format!("float literal out of range at byte {start}"));
+    }
+    Ok(value.to_bits())
+}
+
 pub fn lex(s: &str) -> Result<Vec<Token>, String> {
     let mut it = s.char_indices().peekable();
     let mut out = Vec::new();
@@ -137,7 +168,60 @@ pub fn lex(s: &str) -> Result<Vec<Token>, String> {
             }
             continue;
         }
-        let kind = if c == '"' {
+        let kind = if c == '\'' {
+            // ਅੱਖਰ literal: exactly one Unicode scalar. Surrogates and
+            // values above U+10FFFF are rejected here (v0.3-14), including
+            // in \u{...} escapes; a grapheme of several scalars is not
+            // one ਅੱਖਰ.
+            let scalar = match it.next() {
+                Some((j, '\\')) => match it.next() {
+                    Some((_, '\\')) => '\\',
+                    Some((_, '\'')) => '\'',
+                    Some((_, 'n')) => '\n',
+                    Some((_, 'r')) => '\r',
+                    Some((_, 't')) => '\t',
+                    Some((_, '0')) => '\0',
+                    Some((_, 'u')) => {
+                        if !matches!(it.next(), Some((_, '{'))) {
+                            return Err(format!("invalid char escape at byte {j}"));
+                        }
+                        let mut value = 0_u32;
+                        let mut digits = 0;
+                        loop {
+                            match it.next() {
+                                Some((_, '}')) if digits > 0 => break,
+                                Some((_, h)) if h.is_ascii_hexdigit() && digits < 6 => {
+                                    value = value * 16 + h.to_digit(16).unwrap();
+                                    digits += 1;
+                                }
+                                _ => return Err(format!("invalid char escape at byte {j}")),
+                            }
+                        }
+                        char::from_u32(value).ok_or_else(|| {
+                            format!(
+                                "U+{value:04X} is not a Unicode scalar (surrogates and values above U+10FFFF are rejected) at byte {j}"
+                            )
+                        })?
+                    }
+                    _ => return Err(format!("invalid char escape at byte {j}")),
+                },
+                Some((j, x)) if x.is_control() => {
+                    return Err(format!("unescaped control in char literal at byte {j}"))
+                }
+                Some((_, '\'')) => return Err(format!("empty char literal at byte {i}")),
+                Some((_, x)) => x,
+                None => return Err(format!("unterminated char literal at byte {i}")),
+            };
+            match it.next() {
+                Some((j, '\'')) => end = j + 1,
+                _ => {
+                    return Err(format!(
+                        "char literal must hold exactly one Unicode scalar at byte {i}"
+                    ))
+                }
+            }
+            Kind::Char(scalar)
+        } else if c == '"' {
             // Literal data keeps its original spelling, including any
             // combining marks. Only identifiers use normalize_name.
             let mut text = String::new();
@@ -173,7 +257,57 @@ pub fn lex(s: &str) -> Result<Vec<Token>, String> {
             }
             let raw = &s[i..end];
             if digit(c).is_some() {
-                Kind::Number(number(raw, i)?)
+                // Float literal: '.' must be followed by a digit of the
+                // same script, then an optional exponent. A '.' not
+                // followed by a digit is not part of the number.
+                let fraction = raw.bytes().all(|b| b.is_ascii_digit() || b == b'_')
+                    || raw.chars().all(|x| digit(x).is_some() || x == '_');
+                let mut float_end = None;
+                if fraction && !raw.starts_with("0x") && !raw.starts_with("0b") {
+                    let mut look = it.clone();
+                    if matches!(look.next(), Some((_, '.')))
+                        && look.peek().is_some_and(|&(_, x)| digit(x).is_some())
+                    {
+                        let mut last = end;
+                        it.next(); // '.'
+                        while let Some(&(j, x)) = it.peek() {
+                            if digit(x).is_none() && x != '_' {
+                                break;
+                            }
+                            it.next();
+                            last = j + x.len_utf8();
+                        }
+                        if matches!(it.peek(), Some(&(_, 'e' | 'E'))) {
+                            let mut exp = it.clone();
+                            exp.next();
+                            if matches!(exp.peek(), Some(&(_, '+' | '-'))) {
+                                exp.next();
+                            }
+                            if exp.peek().is_some_and(|&(_, x)| digit(x).is_some()) {
+                                it.next(); // e/E
+                                if matches!(it.peek(), Some(&(_, '+' | '-'))) {
+                                    let (j, _) = it.next().unwrap();
+                                    last = j + 1;
+                                }
+                                while let Some(&(j, x)) = it.peek() {
+                                    if digit(x).is_none() {
+                                        break;
+                                    }
+                                    it.next();
+                                    last = j + x.len_utf8();
+                                }
+                            }
+                        }
+                        float_end = Some(last);
+                    }
+                }
+                if let Some(last) = float_end {
+                    end = last;
+                    let text: String = s[i..end].chars().filter(|x| *x != '_').collect();
+                    Kind::Float(float_literal(&text, i)?)
+                } else {
+                    Kind::Number(number(raw, i)?)
+                }
             } else {
                 if raw.chars().any(|x| x.is_ascii_alphabetic())
                     && raw.chars().any(|x| !x.is_ascii() && digit(x).is_none())
@@ -331,6 +465,41 @@ mod tests {
         let t = lex("ਕੰਮ 42").unwrap();
         assert_eq!(&"ਕੰਮ 42"[t[0].start..t[0].end], "ਕੰਮ");
     }
+    #[test]
+    fn float_and_char_literals() {
+        assert_eq!(lex("1.5").unwrap()[0].kind, Kind::Float(1.5_f64.to_bits()));
+        assert_eq!(lex("੧.੫").unwrap()[0].kind, Kind::Float(1.5_f64.to_bits()));
+        assert_eq!(
+            lex("2.5e2").unwrap()[0].kind,
+            Kind::Float(250.0_f64.to_bits())
+        );
+        assert_eq!(
+            lex("1_000.25").unwrap()[0].kind,
+            Kind::Float(1000.25_f64.to_bits())
+        );
+        for bad in ["1.੫", "੧.5", "1e400", "1.5e999"] {
+            assert!(lex(bad).is_err(), "{bad}");
+        }
+        assert_eq!(lex("'ਅ'").unwrap()[0].kind, Kind::Char('ਅ'));
+        assert_eq!(lex(r"'\u{0A05}'").unwrap()[0].kind, Kind::Char('ਅ'));
+        assert_eq!(lex(r"'\n'").unwrap()[0].kind, Kind::Char('\n'));
+        // v0.3-14: surrogates are not Unicode scalars.
+        for bad in [
+            r"'\u{D800}'",
+            r"'\u{DFFF}'",
+            r"'\u{110000}'",
+            "''",
+            "'ਅਬ'",
+            "'ਅ",
+            r"'\q'",
+        ] {
+            assert!(lex(bad).is_err(), "{bad}");
+        }
+        assert!(lex(r"'\u{D800}'")
+            .unwrap_err()
+            .contains("not a Unicode scalar"));
+    }
+
     #[test]
     fn comments() {
         assert_eq!(lex("// ignored\n42").unwrap().len(), 1);

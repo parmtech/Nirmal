@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 110 cases): **63 covered, 4 partial, 43 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 110 cases): **66 covered, 4 partial, 40 deferred.**
 License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental hai.
 
 ## Baneya hai (evidence naal)
@@ -16,6 +16,11 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
   Integer widths ਪੂਰਨ੮/੧੬/੩੨/੬੪ + ਕੁਦਰਤੀ੮/੧੬/੩੨/੬੪ + ਪੂਰਨਆਕਾਰ/ਕੁਦਰਤੀਆਕਾਰ
   (x86-64 te 64-bit) native LLVM width te, literal range-check, koi implicit
   width/signedness conversion nahi, overflow/divide trap har width te.
+  Float ਦਸ਼ਮਲਵ੩੨/੬੪ (IEEE, native float/double, NaN equality false, koi
+  fast-math nahi) te ਅੱਖਰ (Unicode scalar, surrogate reject) vi chalde ne.
+  Checked conversion ਜਾਂਚਬਦਲੀ (alias ਪਰਖਬਦਲੀ) — spelling PROPOSED hai,
+  target context to aunda hai, guess nahi; NaN/inf/out-of-range trap karda
+  hai jado tak ਨਤੀਜਾ (v0.5) value vich failure na deve.
 - **Kernel experiment (QEMU):** frame allocator, timer, round-robin scheduler,
   2 logical CPU run queues, ring-3 user processes, Punjabi shell, files, calculator.
   CI vich 48 QEMU boot tests.
@@ -32,14 +37,14 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
 
 - **Ownership/borrow checker** (v0.4 deferred: move, shared/exclusive borrow, return-local reject).
 - **Modules, generics, match, ਨਤੀਜਾ (Result)** (v0.5 deferred).
-- Float/NaN, ਅੱਖਰ (Unicode scalar), C-layout (v0.3 deferred: v0.3-14/15/16/19).
+- C-layout fixture (v0.3-19 deferred; struct/ABI layout hale design hai).
 - Hardware layer (v0.6 deferred: MMIO safety, volatile, atomics, DMA ownership, interrupt ABI).
 - Natural Punjabi interface (v0.9/v0.10) — design only, compiler to alag rakho. Owner requirement 2026-12-12: duniya bhar di Punjabi de saare roop/boliyaan, ikko gall de saare tareeke ikko canonical matlab den; sure na hove taan clarification ("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?"), guess banned; system logical/galti-mukt (deterministic, validated intent to bina execution nahi).
 - Full virtual memory (W^X, ASLR, COW), asal SMP (IPI, TLB shootdown), driver model, GUI/mobile/server.
 
 ## Agla queue (blueprint order vich)
 
-1. v0.3 bacha hoya (float/NaN, ਅੱਖਰ, C-layout), phir v0.4 ownership/borrow checker (lexical lifetimes, chhota subset).
+1. v0.4 ownership/borrow checker (lexical lifetimes, chhota subset); v0.3-19 C-layout struct/ABI naal.
 2. Struct → enum/match → Result/Option generics → modules.
 3. Kernel hardening: W^X, page fault, per-CPU + IPI, typed MMIO ik driver vich.
 4. Bharosa: formatter, LSP basic, fuzzing CI, benchmark C/Rust/Zig naal — bina number de koi speed claim nahi.

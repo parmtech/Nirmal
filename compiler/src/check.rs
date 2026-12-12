@@ -27,6 +27,26 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
     }
 }
 
+/// ਜਾਂਚਬਦਲੀ (alias ਪਰਖਬਦਲੀ) is the checked-conversion intrinsic. The
+/// spelling is PROPOSED (the v0.3 spec leaves conversion spellings to an
+/// RFC); both spellings resolve to one canonical meaning, per the dialect
+/// alias layer. The target type comes from context (annotation,
+/// assignment, return, argument, operand) and is never guessed: without
+/// context the call is rejected. Failure traps, like safe overflow,
+/// until ਨਤੀਜਾ (Result, v0.5) can carry it as a value.
+pub(crate) fn is_checked_conversion(name: &str) -> bool {
+    matches!(name, "ਜਾਂਚਬਦਲੀ" | "ਪਰਖਬਦਲੀ")
+}
+
+/// Allowed ਜਾਂਚਬਦਲੀ pairs. Float-to-int rejects NaN, infinity and
+/// out-of-range values and truncates toward zero (v0.3-15). Int-to-ਅੱਖਰ
+/// rejects surrogates and values above U+10FFFF (v0.3-14).
+pub(crate) fn conversion_allowed(from: Ty, to: Ty) -> bool {
+    (from.is_float() && (to.is_int() || to.is_float()))
+        || (from.is_int() && (to.is_float() || to == Ty::Char))
+        || (from == Ty::Char && to.is_int())
+}
+
 impl Builtin {
     pub(crate) fn signature(self) -> (&'static [(&'static str, Ty)], Ty) {
         match self {
@@ -285,6 +305,11 @@ impl<'a> Body<'a> {
     // the other operand), otherwise ਪੂਰਨ੩੨. The value is range-checked
     // against that type; no width or signedness conversion is implicit.
     fn literal(&self, value: i128, expected: Option<Ty>) -> Result<Ty, String> {
+        // An unsuffixed integer literal also adopts a float context type;
+        // that is literal typing, not an implicit conversion of a value.
+        if let Some(ty) = expected.filter(|t| t.is_float()) {
+            return Ok(ty);
+        }
         let ty = expected.filter(|t| t.is_int()).unwrap_or(Ty::I32);
         let (lo, hi) = ty.int_range().expect("integer type");
         if value < lo || value > hi {
@@ -296,9 +321,31 @@ impl<'a> Body<'a> {
         Ok(ty)
     }
 
+    fn float_literal(&self, bits: u64, expected: Option<Ty>) -> Result<Ty, String> {
+        let ty = match expected {
+            Some(t) if t.is_float() => t,
+            Some(t) => {
+                return Err(format!(
+                    "type mismatch: expected {}, found ਦਸ਼ਮਲਵ੬੪। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
+                    spelling(t)
+                ))
+            }
+            None => Ty::F64,
+        };
+        if ty == Ty::F32 {
+            let value = f64::from_bits(bits);
+            if value.is_finite() && value.abs() > f64::from(f32::MAX) {
+                return Err("float literal out of range for ਦਸ਼ਮਲਵ੩੨".into());
+            }
+        }
+        Ok(ty)
+    }
+
     fn expr_ctx(&self, expr: &Expr, expected: Option<Ty>) -> Result<Ty, String> {
         match expr {
             Expr::Int(n) => self.literal(*n, expected),
+            Expr::Float(bits) => self.float_literal(*bits, expected),
+            Expr::Char(_) => Ok(Ty::Char),
             Expr::Bool(_) => Ok(Ty::Bool),
             Expr::Text(text) => i32::try_from(text.len())
                 .map(|_| Ty::Text)
@@ -309,6 +356,26 @@ impl<'a> Body<'a> {
                 Ok(Ty::I32)
             }
             Expr::Call(name, args) => {
+                if is_checked_conversion(name) {
+                    let target = expected.ok_or_else(|| {
+                        "ਜਾਂਚਬਦਲੀ needs a target type from context (annotation, assignment, return or argument); the target is never guessed".to_string()
+                    })?;
+                    if args.len() != 1 {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected 1, found {}",
+                            args.len()
+                        ));
+                    }
+                    let from = self.expr(&args[0])?;
+                    if !conversion_allowed(from, target) {
+                        return Err(format!(
+                            "type mismatch for ਜਾਂਚਬਦਲੀ: cannot convert {} to {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
+                            spelling(from),
+                            spelling(target)
+                        ));
+                    }
+                    return Ok(target);
+                }
                 let declared = self.signatures.get(name.as_str()).copied();
                 // Argument literals adopt the parameter type, so decide the
                 // signature before checking arguments. ਬਾਈਟ with a text
@@ -349,13 +416,17 @@ impl<'a> Body<'a> {
                     if let Expr::Int(magnitude) = **arg {
                         return self.literal(-magnitude, expected);
                     }
+                    if let Expr::Float(bits) = **arg {
+                        return self.float_literal(bits, expected);
+                    }
                     let ty = self.expr_ctx(arg, expected)?;
-                    match ty.int_info() {
-                        Some((true, _)) => Ok(ty),
-                        _ => Err(format!(
-                            "type mismatch for -: expected a signed integer type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
+                    if ty.is_float() || matches!(ty.int_info(), Some((true, _))) {
+                        Ok(ty)
+                    } else {
+                        Err(format!(
+                            "type mismatch for -: expected a signed integer or float type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
                             spelling(ty)
-                        )),
+                        ))
                     }
                 }
                 "!" => {
@@ -381,11 +452,11 @@ impl<'a> Body<'a> {
                 // non-literal operands must already agree exactly: mixed
                 // signed/unsigned or mixed widths are rejected.
                 let literal_side = |e: &Expr| {
-                    matches!(e, Expr::Int(_))
-                        || matches!(e, Expr::Unary(o, a) if o == "-" && matches!(**a, Expr::Int(_)))
+                    matches!(e, Expr::Int(_) | Expr::Float(_))
+                        || matches!(e, Expr::Unary(o, a) if o == "-" && matches!(**a, Expr::Int(_) | Expr::Float(_)))
                 };
                 let operand = if arithmetic {
-                    expected.filter(|t| t.is_int())
+                    expected.filter(|t| t.is_numeric())
                 } else {
                     None
                 };
@@ -401,9 +472,15 @@ impl<'a> Body<'a> {
                 if equality && left == Ty::Unit {
                     return Err("cannot compare values of unit type".into());
                 }
-                if (arithmetic || ordering) && !left.is_int() {
+                if arithmetic && !left.is_numeric() {
                     return Err(format!(
-                        "type mismatch for {op}: expected an integer type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
+                        "type mismatch for {op}: expected a numeric type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
+                        spelling(left)
+                    ));
+                }
+                if ordering && !left.is_numeric() && left != Ty::Char {
+                    return Err(format!(
+                        "type mismatch for {op}: expected a numeric or ਅੱਖਰ type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
                         spelling(left)
                     ));
                 }
@@ -415,9 +492,9 @@ impl<'a> Body<'a> {
 
     fn binary_result(&self, op: &str, operand: Ty, arithmetic: bool) -> Result<Ty, String> {
         if arithmetic {
-            if !operand.is_int() {
+            if !operand.is_numeric() {
                 return Err(format!(
-                    "type mismatch for {op}: expected an integer type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
+                    "type mismatch for {op}: expected a numeric type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
                     spelling(operand)
                 ));
             }
@@ -766,6 +843,62 @@ mod tests {
             "type mismatch",
         );
         reject("ਕੰਮ f() { ਰੱਖ x: ਕੁਦਰਤੀਆਕਾਰ = -1; }", "out of range");
+    }
+
+    #[test]
+    fn v03_float_and_char_types() {
+        // ਦਸ਼ਮਲਵ੩੨/੬੪ + ਅੱਖਰ, Gurmukhi and ASCII width spellings.
+        valid(
+            "ਕੰਮ f(a: ਦਸ਼ਮਲਵ੩੨, b: ਦਸ਼ਮਲਵ64, c: ਅੱਖਰ) -> ਦਸ਼ਮਲਵ੬੪ {
+                ਰੱਖ x: ਦਸ਼ਮਲਵ32 = 1.5;
+                ਰੱਖ y = 2.5;
+                ਰੱਖ z: ਦਸ਼ਮਲਵ੬੪ = 3;
+                ਜੇ c == 'ਅ' && a < 2.0 { ਵਾਪਸ b + y + z; }
+                ਵਾਪਸ -b;
+            }",
+        );
+        // No implicit int/float/width conversion of values.
+        reject("ਕੰਮ f(a: ਪੂਰਨ੩੨) { ਰੱਖ x: ਦਸ਼ਮਲਵ੬੪ = a; }", "type mismatch");
+        reject(
+            "ਕੰਮ f(a: ਦਸ਼ਮਲਵ੩੨, b: ਦਸ਼ਮਲਵ੬੪) { ਰੱਖ x = a + b; }",
+            "type mismatch",
+        );
+        reject("ਕੰਮ f(a: ਦਸ਼ਮਲਵ੬੪) { ਰੱਖ x: ਪੂਰਨ੩੨ = a; }", "type mismatch");
+        reject("ਕੰਮ f() { ਰੱਖ x: ਪੂਰਨ੩੨ = 1.5; }", "type mismatch");
+        reject(
+            "ਕੰਮ f() { ਰੱਖ x: ਦਸ਼ਮਲਵ੩੨ = 3.5e38; }",
+            "out of range for ਦਸ਼ਮਲਵ੩੨",
+        );
+        reject("ਕੰਮ f(a: ਅੱਖਰ) { ਰੱਖ x = a + a; }", "numeric");
+        reject("ਕੰਮ f(a: ਅੱਖਰ) { ਰੱਖ x: ਪੂਰਨ੩੨ = a; }", "type mismatch");
+        valid("ਕੰਮ f(a: ਅੱਖਰ, b: ਅੱਖਰ) -> ਤਰਕ { ਵਾਪਸ a < b; }");
+    }
+
+    #[test]
+    fn v03_checked_conversion_rules() {
+        // v0.3-15 (checker side): float-to-int via ਜਾਂਚਬਦਲੀ, target from
+        // context; the alias spelling resolves to the same meaning.
+        valid(
+            "ਕੰਮ f(a: ਦਸ਼ਮਲਵ੬੪) -> ਪੂਰਨ੩੨ {
+                ਰੱਖ x: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(a);
+                ਰੱਖ c: ਅੱਖਰ = ਪਰਖਬਦਲੀ(0xA05);
+                ਵਾਪਸ ਜਾਂਚਬਦਲੀ(a) + ਜਾਂਚਬਦਲੀ(c);
+            }",
+        );
+        // Target is never guessed.
+        reject("ਕੰਮ f(a: ਦਸ਼ਮਲਵ੬੪) { ਰੱਖ x = ਜਾਂਚਬਦਲੀ(a); }", "never guessed");
+        reject(
+            "ਕੰਮ f(a: ਲਿਖਤ) { ਰੱਖ x: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(a); }",
+            "cannot convert",
+        );
+        reject(
+            "ਕੰਮ f(a: ਦਸ਼ਮਲਵ੬੪) { ਰੱਖ x: ਅੱਖਰ = ਜਾਂਚਬਦਲੀ(a); }",
+            "cannot convert",
+        );
+        reject(
+            "ਕੰਮ f() { ਰੱਖ x: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(1.5, 2.5); }",
+            "argument count",
+        );
     }
 
     #[test]

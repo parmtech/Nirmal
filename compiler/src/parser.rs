@@ -15,6 +15,9 @@ pub enum Ty {
     // lower to i64; they stay distinct types (no implicit conversion).
     Isize,
     Usize,
+    F32,
+    F64,
+    Char,
     Bool,
     Text,
     Unit,
@@ -32,11 +35,18 @@ impl Ty {
             Ty::U16 => (false, 16),
             Ty::U32 => (false, 32),
             Ty::U64 | Ty::Usize => (false, 64),
-            Ty::Bool | Ty::Text | Ty::Unit => return None,
+            Ty::F32 | Ty::F64 | Ty::Char | Ty::Bool | Ty::Text | Ty::Unit => return None,
         })
     }
     pub fn is_int(self) -> bool {
         self.int_info().is_some()
+    }
+    pub fn is_float(self) -> bool {
+        matches!(self, Ty::F32 | Ty::F64)
+    }
+    /// Types that support + - * / % and ordering comparisons.
+    pub fn is_numeric(self) -> bool {
+        self.is_int() || self.is_float()
     }
     /// Inclusive literal range for integer types.
     pub fn int_range(self) -> Option<(i128, i128)> {
@@ -59,6 +69,9 @@ impl Ty {
             Ty::U64 => "ਕੁਦਰਤੀ੬੪",
             Ty::Isize => "ਪੂਰਨਆਕਾਰ",
             Ty::Usize => "ਕੁਦਰਤੀਆਕਾਰ",
+            Ty::F32 => "ਦਸ਼ਮਲਵ੩੨",
+            Ty::F64 => "ਦਸ਼ਮਲਵ੬੪",
+            Ty::Char => "ਅੱਖਰ",
             Ty::Bool => "ਤਰਕ",
             Ty::Text => "ਲਿਖਤ",
             Ty::Unit => "ਖਾਲੀ",
@@ -68,6 +81,9 @@ impl Ty {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Expr {
     Int(i128),
+    /// IEEE-754 binary64 bit pattern; narrowed to ਦਸ਼ਮਲਵ੩੨ in context.
+    Float(u64),
+    Char(char),
     Bool(bool),
     Text(String),
     Name(String),
@@ -139,6 +155,13 @@ fn reserved(word: &str) -> bool {
             | "ਕੁਦਰਤੀ64"
             | "ਪੂਰਨਆਕਾਰ"
             | "ਕੁਦਰਤੀਆਕਾਰ"
+            | "ਦਸ਼ਮਲਵ੩੨"
+            | "ਦਸ਼ਮਲਵ32"
+            | "ਦਸ਼ਮਲਵ੬੪"
+            | "ਦਸ਼ਮਲਵ64"
+            | "ਅੱਖਰ"
+            | "ਜਾਂਚਬਦਲੀ"
+            | "ਪਰਖਬਦਲੀ"
             | "ਤਰਕ"
             | "ਲਿਖਤ"
             | "ਖਾਲੀ"
@@ -220,6 +243,12 @@ impl Parser {
             Ok(Ty::Isize)
         } else if self.eat("ਕੁਦਰਤੀਆਕਾਰ") {
             Ok(Ty::Usize)
+        } else if self.eat("ਦਸ਼ਮਲਵ੩੨") || self.eat("ਦਸ਼ਮਲਵ32") {
+            Ok(Ty::F32)
+        } else if self.eat("ਦਸ਼ਮਲਵ੬੪") || self.eat("ਦਸ਼ਮਲਵ64") {
+            Ok(Ty::F64)
+        } else if self.eat("ਅੱਖਰ") {
+            Ok(Ty::Char)
         } else if self.eat("ਤਰਕ") {
             Ok(Ty::Bool)
         } else if self.eat("ਲਿਖਤ") {
@@ -379,12 +408,31 @@ impl Parser {
             let n = *n;
             self.pos += 1;
             Expr::Int(n)
+        } else if let Some(Kind::Float(bits)) = self.peek() {
+            let bits = *bits;
+            self.pos += 1;
+            Expr::Float(bits)
+        } else if let Some(Kind::Char(c)) = self.peek() {
+            let c = *c;
+            self.pos += 1;
+            Expr::Char(c)
         } else if let Some(Kind::Text(text)) = self.peek() {
             let text = text.clone();
             self.pos += 1;
             Expr::Text(text)
         } else {
-            let n = self.name()?;
+            // ਜਾਂਚਬਦਲੀ/ਪਰਖਬਦਲੀ are reserved so users cannot declare them,
+            // but they are callable as the checked-conversion intrinsic.
+            let n = if self.at("ਜਾਂਚਬਦਲੀ") || self.at("ਪਰਖਬਦਲੀ") {
+                let n = match self.peek() {
+                    Some(Kind::Word(w)) => w.clone(),
+                    _ => unreachable!(),
+                };
+                self.pos += 1;
+                n
+            } else {
+                self.name()?
+            };
             if self.eat("(") {
                 let mut a = Vec::new();
                 if !self.at(")") {
