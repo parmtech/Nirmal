@@ -1283,3 +1283,19 @@ parity (widths, float, struct/enum, borrow, modules) hale
 baaki — complete compiler da daava nahi.
 Agla target: feature parity hisse ik-ik (widths/float/struct),
 har hissa bootstrap byte-identical barkarar rakh ke.
+
+### E46. Selfhost width parity (2026-12-12, N1)
+Emitter hun ਪੂਰਨ੮/੧੬/੬੪ + ਕੁਦਰਤੀ੮/੧੬/੩੨/੬੪ emit karda hai:
+params/return/locals, context-typed range-checked literals
+(annotation/assignment/return/arg/binary/comparison context),
+signed/unsigned division/comparison, mixed signed/unsigned
+reject, out-of-range (i8 128, u8 -1) explicit exit 1.
+Literal magnitude hale i32-bounded hai — sach, i64/u64 vadda
+literal agla gap hai. Widths program stage1 IR clang build
+exit 42, stage0 vi 42 (native test).
+Bootstrap barkarar: stage1 (56,416 B) apne source (81,061 B)
+nu compile, stage2 (64,640 B) IR byte-identical (sha256
+8b22ba262f706f462c0123be70d87573c1235f780287948379a655ef8f846756,
+323,514 B IR). Self-emit 9 runs min/med stage1 0.2833/0.2874s,
+stage2 0.2836/0.2885s — barabar, jeet claim nahi.
+Agla target: float parity, bootstrap barkarar rakh ke.

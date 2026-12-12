@@ -69,3 +69,7 @@ har stage proof naal; complete da daava sirf bootstrap proof te.
 3. Stage1 te stage2 output byte-identical — oh hi proof.
 4. Har hisse da number: compile time, binary, correctness
    (conformance suite stage1 naal pass).
+- Width parity E46: ਪੂਰਨ੮/੧੬/੬੪ + ਕੁਦਰਤੀ੮/੧੬/੩੨/੬੪ emitter
+  vich, context-typed range-checked literals, bootstrap
+  byte-identical barkarar (sha256 8b22ba26, 323,514 B IR).
+  Literal magnitude i32-bounded hale gap hai.

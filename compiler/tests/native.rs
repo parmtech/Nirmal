@@ -642,6 +642,48 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "{bad}");
         }
+        // Width parity E46: signed/unsigned 8/16/64 params,
+        // return, locals, context-typed range-checked literals,
+        // signed/unsigned division and comparison in the
+        // self-hosted emitter; stage0 exits 42 too. Out-of-range
+        // and mixed signed/unsigned are explicit exit 1.
+        fs::write(
+            &input,
+            "ਕੰਮ ਛੋਟਾ(a: ਪੂਰਨ੮) -> ਪੂਰਨ੮ { ਵਾਪਸ a + 1; }\n\
+             ਕੰਮ ਵੱਡਾ(a: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ a / 2; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਪੂਰਨ੮ = 41; \
+             ਰੱਖ y: ਕੁਦਰਤੀ੮ = 200; ਰੱਖ z: ਪੂਰਨ੬੪ = 1000000; \
+             ਰੱਖ n: ਪੂਰਨ੧੬ = -128; \
+             ਜੇ ਛੋਟਾ(x) == 42 && y > 100 && ਵੱਡਾ(84) == 42 \
+             && z / 1000 == 1000 && n < 0 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "widths emit");
+        let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
+        assert!(ir.contains("define i8 @f0(i8 %p0)"), "{ir}");
+        assert!(ir.contains("udiv i64"), "{ir}");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "widths run");
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਪੂਰਨ੮ = 128; ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਕੁਦਰਤੀ੮ = -1; ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਪੂਰਨ੮ = 1; ਰੱਖ y: ਕੁਦਰਤੀ੮ = 2; ਜੇ x + y == 3 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{bad}");
+        }
         // Bootstrap proof E45: stage1 emitter (built by stage0
         // Rust compiler) compiles its own source; clang+host_io
         // builds stage2; stage2 emits byte-identical IR for the
