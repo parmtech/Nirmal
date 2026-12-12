@@ -9293,7 +9293,7 @@
         }
     }
 }
-ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+ਕੰਮ ਚਲਾਓ() -> ਪੂਰਨ੩੨ {
     ਜੇ ਦਲੀਲਗਿਣਤੀ() < 2 { ਵਾਪਸ 1; }
     ਪ੍ਰਵੇਸ਼ਲੰਬਾਈ[0] = 0;
     ਬਦਲ ਪਹਿਲੀਫਾਈਲ = 0;
@@ -9828,4 +9828,21 @@
     }
     ਅੰਤਘੋਸ਼ਣਾਵਾਂ();
     ਵਾਪਸ 42;
+}
+
+// E172 error output: pehlan reject te emitter chup si
+// (stderr 0B, stdout partial IR), stage0 stderr te
+// file:line:col + code + hint dinda hai. Language vich
+// stderr builtin hai hi nahi, is layi wrapper rc==1 te
+// stdout akheer vich ikko generic Punjabi error comment
+// line paunda hai (partial IR pehlan hi use joga nahi,
+// consumer rc check karda hai). Asal wajah/position
+// emitter kol hai hi nahi — stage0 check wal ishara
+// sach hai, exact copy da daava nahi.
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ rc = ਚਲਾਓ();
+    ਜੇ rc == 1 {
+        ਲਿਖੋ("; ਗ਼ਲਤੀ: ਪ੍ਰੋਗਰਾਮ ਰੱਦ ਹੋਇਆ — ਅਸਲ ਵਜ੍ਹਾ stage0 check ਨਾਲ ਵੇਖੋ\n");
+    }
+    ਵਾਪਸ rc;
 }
