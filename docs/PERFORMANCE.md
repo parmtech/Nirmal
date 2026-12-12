@@ -461,3 +461,24 @@ Nirmal **0.5286s**, C 0.5438, Rust 0.5314, Zig **0.4164**.
 Nirmal C/Rust barabar; Zig agge — sambhav FMA contraction.
 Nirmal vich fast-math/contraction jaan-bujh ke nahi (IEEE exact),
 FMA layi pehla semantics faisla, chup-chaap nahi.
+
+### E15. Duniya diyaan best techniques parkhiyaan (2026-12-12, N2)
+Wadda array reduction (65536 cell, 1600 pass, har pass data badle,
+median 9, jawab sab da 213):
+- Sequential i64: **0.0383s**
+- **8 accumulator (assembly-line tareeka: ik ginati di jagah ath
+  counter parallel, ant jodo): 0.0334s — best.** Integer add
+  associative hai, jawab exact ohi; compiler SIMD reduction nu
+  hor chaura kar sakda hai.
+- Pairwise/tree recursive: **0.0781s — sab ton holi** is shape te
+  (call overhead). Float accuracy layi changa hai, int speed layi
+  nahi. Pehla number 0.0012s jhootha si — compiler ne loop-invariant
+  sum bahar kadh liya si; data har pass badal ke sach labheya.
+- `restrict` pointer: 0.0427s, koi fayda nahi (alias pehla hi saaf).
+- **Kahan summation (float):** 10M vaari 0.1 jodo — plain
+  999999.99983897537, Kahan **1000000 exact**, 0.046s. Accuracy
+  chahidi hove taan library vich rakho, default nahi (holi hai).
+Faisla: slice-sum intrinsic vich 8-accumulator wide reduction
+default rakho; pairwise float accuracy option; restrict/Kahan
+opt-in. Benchmark jhooth pakadna vi technique hai: data badlo,
+jawab check karo, phir number mano.
