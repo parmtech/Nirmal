@@ -3790,3 +3790,5 @@ Devanagari) stage0 + selfhost intent parity, sahi
 intent Blocked, act kadey nahi. Native corpus hale
 pending, conformance partial 127/8/0 of 135 barkarar,
 covered daava nahi. Release publish nahi.
+
+- E136 negation inkaar/asvikaar refusal har script stage0+selfhost, corpus 114 -> 126, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
