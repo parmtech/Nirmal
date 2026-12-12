@@ -403,6 +403,16 @@ Nirmal C-clang/Rust barabar, gcc thoda tez. Binary Rust to ~230x
 chhota. Ik microbench hai, wadda speed claim nahi. Quantum-sim lagu
 nahi — destruction deterministic order hai, koi quantum claim nahi.
 
+## E16. Separate compilation cost (2026-12-12, N1 v0.5-20)
+
+Module-math + separate-main fixture, -O2: math.o 656 B, main.o
+904 B, separately linked program 16,184 B (C host samet) vs
+whole-program build 16,040 B; dono exit 42, -O0/-O2 dono. Runtime
+code ikko hai (direct call, stable symbol sirf naam hai) — koi
+dispatch/indirection nahi, speed claim nahi. Zig not measured
+(toolchain unavailable). Quantum-sim lagu nahi — linking
+deterministic hai, koi quantum claim nahi.
+
 ## Owner target — best languages to bahut zyada better (2026-12-12)
 
 **Jinni der Nirmal best languages (C/Rust/Zig) to bahut zyada better
@@ -427,3 +437,20 @@ Nava workload `array`: 1024-cell storage, 10000 pass, 10M read.
 Pehla: Nirmal 0.0771s vs C 0.0076. Bounds proof (`0 <= j && j < 1024`
 + increment proof) baad: Nirmal **0.0072s**, C 0.0067, Rust 0.0070,
 Zig 0.0066 (median 9, exit sab da 8) — 10x tez, barabar, safety ohi.
+
+## E17. Allocation cost (2026-12-12, N1 v0.4-17)
+
+1M loop: ਯਾਦਵੰਡ(64+(i%7)) + volatile write/read + ਯਾਦਛੱਡੋ, -O2,
+9 runs, exit 42 sab te verify, shared VM (noisy). Nirmal
+min/median 0.0121/0.0164s, 16,056 B · C clang malloc/free
+0.0121/0.0345s, 16,112 B · C gcc 0.0268/0.0906s, 16,008 B ·
+Rust vec![0u8; n] 0.1180/0.2040s, 3,663,608 B (vec zero-init
+karda hai, malloc nahi — apples-to-apples nahi, sach likheya).
+Zig not measured (toolchain unavailable).
+
+**Faisla (sach):** bina volatile de clang dono (Nirmal + C)
+alloc/free pair hi eliminate kar dinda si (0.0008s) — explicit
+failure check optimizer nu rokda nahi. Volatile naal Nirmal
+C-clang de barabar min. Ik microbench, wadda claim nahi.
+Quantum-sim lagu nahi — allocation deterministic hai, koi
+quantum claim nahi.

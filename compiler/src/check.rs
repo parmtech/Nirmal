@@ -38,6 +38,21 @@ pub(crate) fn is_checked_conversion(name: &str) -> bool {
     matches!(name, "ਜਾਂਚਬਦਲੀ" | "ਪਰਖਬਦਲੀ")
 }
 
+/// v0.4-17 allocation intrinsics, spellings PROPOSED (the v0.4 spec
+/// leaves allocator syntax open); canonical + dialect alias resolve
+/// to one meaning. ਯਾਦਵੰਡ(bytes: ਕੁਦਰਤੀਆਕਾਰ) ->
+/// ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮>: failure (zero size, size above PTRDIFF_MAX, or allocator null) is
+/// the explicit ਕੁਝਨਹੀਂ variant, never a trap or a silent null in
+/// safe code, so the caller must handle it by exhaustive ਮਿਲਾਨ.
+/// ਯਾਦਛੱਡੋ(ptr) frees exactly the matching allocation and needs
+/// ਅਸੁਰੱਖਿਅਤ (double-free/use-after-free are caller obligations).
+pub(crate) fn is_alloc(name: &str) -> bool {
+    matches!(name, "ਯਾਦਵੰਡ" | "ਥਾਂਵੰਡ")
+}
+pub(crate) fn is_free(name: &str) -> bool {
+    matches!(name, "ਯਾਦਛੱਡੋ" | "ਥਾਂਛੱਡੋ")
+}
+
 /// v0.6 hardware intrinsics. Spellings are PROPOSED (the v0.6 spec
 /// leaves intrinsic grammar to architecture annexes); each canonical
 /// name has one dialect alias resolving to the same meaning.
@@ -154,9 +169,9 @@ pub fn check_module(
         }
         for (variant, payload) in &decl.variants {
             if let Some(ty) = payload {
-                if !(ty.is_numeric() || matches!(ty, Ty::Bool | Ty::Char)) {
+                if !(ty.is_numeric() || matches!(ty, Ty::Bool | Ty::Char) || ty.is_raw()) {
                     return Err(format!(
-                        "enum '{}' variant '{variant}' has unsupported payload type {} (scalar payloads only in this subset)",
+                        "enum '{}' variant '{variant}' has unsupported payload type {} (scalar or raw-pointer payloads only in this subset)",
                         decl.name,
                         spelling(*ty)
                     ));
@@ -215,6 +230,11 @@ pub fn check_module(
         }
     }
     for f in functions {
+        if f.extern_decl {
+            // Interface declaration (v0.5-20): signature checked
+            // at call sites; the body is another object's problem.
+            continue;
+        }
         let mut body = Body {
             signatures: &signatures,
             arrays: &arrays,
@@ -1261,6 +1281,41 @@ impl<'a> Body<'a> {
                     }
                     return Ok(target);
                 }
+                if is_alloc(name) {
+                    // Result type from context, never guessed: only
+                    // ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> carries the outcome.
+                    let target = expected
+                        .filter(|ty| {
+                            matches!(ty, Ty::Enum(i)
+                                if self.enums.get(*i as usize).is_some_and(|d|
+                                    d.name == "ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮>"))
+                        })
+                        .ok_or_else(|| {
+                            format!("{name} needs a ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> target type from context so allocation failure is handled explicitly as ਕੁਝਨਹੀਂ (v0.4-17); the type is never guessed at byte {span}")
+                        })?;
+                    if args.len() != 1 {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected 1, found {} at byte {span}",
+                            args.len()
+                        ));
+                    }
+                    let size = self.expr_ctx(&args[0], Some(Ty::Usize))?;
+                    expect(name, Ty::Usize, size)?;
+                    return Ok(target);
+                }
+                if is_free(name) {
+                    self.require_unsafe("ਯਾਦਛੱਡੋ (free)")?;
+                    if args.len() != 1 {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected 1, found {} at byte {span}",
+                            args.len()
+                        ));
+                    }
+                    let ptr = self.expr(&args[0])?;
+                    let want = Ty::raw_exclusive(Ty::U8).expect("scalar");
+                    expect(name, want, ptr)?;
+                    return Ok(Ty::Unit);
+                }
                 if let Some(hw) = hardware(name) {
                     return self.hardware_call(hw, name, args, *span);
                 }
@@ -2071,7 +2126,10 @@ mod tests {
             "ਕੰਮ f(x: ਪੂਰਨ੩੨) { ਮਿਲਾਨ x { ਸਫਲ(y) => {} } }",
             "expected an enum",
         );
-        reject("ਚੋਣ ਬੁਰਾ { s(ਲਿਖਤ) } ਕੰਮ f() {}", "scalar payloads only");
+        reject(
+            "ਚੋਣ ਬੁਰਾ { s(ਲਿਖਤ) } ਕੰਮ f() {}",
+            "scalar or raw-pointer payloads only",
+        );
         reject(
             "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਸਫਲ(ਪੂਰਨ੩੨) } ਕੰਮ f() {}",
             "duplicate variant",
@@ -2485,6 +2543,35 @@ mod tests {
             "ਕੰਮ ਲਵੋ(a: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *a; }
              ਕੰਮ ਦੋ(a: ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a + *b; }
              ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 21; ਵਾਪਸ ਦੋ(ਲਵੋ(&ਬਦਲ x), &ਬਦਲ x); }",
+        );
+    }
+
+    #[test]
+    fn v04_allocation_failure_explicit() {
+        // v0.4-17: failure is the ਕੁਝਨਹੀਂ variant, handled by
+        // exhaustive ਮਿਲਾਨ; alias ਥਾਂਵੰਡ same canonical meaning.
+        valid(
+            "ਕੰਮ f(n: ਕੁਦਰਤੀਆਕਾਰ) -> ਪੂਰਨ੩੨ {
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(n);
+                 ਮਿਲਾਨ r {
+                     ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { *p = 42; ਯਾਦਛੱਡੋ(p); } ਵਾਪਸ 42; }
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; }
+                 }
+             }",
+        );
+        valid("ਕੰਮ f() -> ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> { ਵਾਪਸ ਥਾਂਵੰਡ(16); }");
+        // No context: never guessed, failure cannot be ignored.
+        reject("ਕੰਮ f() { ਰੱਖ r = ਯਾਦਵੰਡ(16); }", "never guessed");
+        reject("ਕੰਮ f() { ਰੱਖ r: ਪੂਰਨ੩੨ = ਯਾਦਵੰਡ(16); }", "never guessed");
+        // Signed size rejected; free needs unsafe + exact pointer.
+        reject(
+            "ਕੰਮ f(n: ਪੂਰਨ੬੪) -> ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> { ਵਾਪਸ ਯਾਦਵੰਡ(n); }",
+            "type mismatch",
+        );
+        reject("ਕੰਮ f(p: *ਬਦਲ ਕੁਦਰਤੀ੮) { ਯਾਦਛੱਡੋ(p); }", "outside unsafe");
+        reject(
+            "ਕੰਮ f(p: *ਕੁਦਰਤੀ੮) { ਅਸੁਰੱਖਿਅਤ { ਯਾਦਛੱਡੋ(p); } }",
+            "type mismatch",
         );
     }
 

@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **102 covered, 3 partial, 25 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **104 covered, 3 partial, 23 deferred.**
 Dialect cases v0.10-01..20 deferred ne — saariyaan boliyaan ikko matlab, ambiguity te clarification, hale implemented nahi.
 License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental hai.
 
@@ -21,11 +21,15 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
   fast-math nahi) te ਅੱਖਰ (Unicode scalar, surrogate reject) vi chalde ne.
   Modules subset: ਮੋਡੀਊਲ/ਵਰਤ/ਜਨਤਕ (aliases ਇਕਾਈ/ਲਿਆਓ/ਸਾਂਝਾ), qualified
   call, private/missing/cyclic/duplicate-normalized reject, whole-program
-  linking (koi runtime dispatch nahi); separate compilation hale nahi.
+  linking (koi runtime dispatch nahi). Separate compilation: ਬਾਹਰੀ ਕੰਮ
+  interface declaration (alias ਬਾਹਰਲਾ, syntax PROPOSED) + stable hex symbol,
+  per-module emit-obj link hunda hai, whole-program naal same behavior.
   Destructor ਸਫਾਈ (alias ਛੱਡੋ, syntax PROPOSED): ਸਫਾਈ ਵਾਲੀ ਬਣਤਰ move-only,
   scope exit/early return/break te reverse order exactly-once destruction
-  (i1 live-flag, non-droppable te zero cost); allocation failure/concurrency
-  hale design ne.
+  (i1 live-flag, non-droppable te zero cost). Allocation ਯਾਦਵੰਡ (alias ਥਾਂਵੰਡ,
+  syntax PROPOSED): ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> result, zero/PTRDIFF_MAX-to-vadda/
+  allocator-null failure explicit ਕੁਝਨਹੀਂ variant hai (trap/silent null nahi),
+  ਯਾਦਛੱਡੋ sirf ਅਸੁਰੱਖਿਅਤ andar; concurrency hale design hai.
   Checked conversion ਜਾਂਚਬਦਲੀ (alias ਪਰਖਬਦਲੀ) — spelling PROPOSED hai,
   target context to aunda hai, guess nahi; NaN/inf/out-of-range trap karda
   hai jado tak ਨਤੀਜਾ (v0.5) value vich failure na deve.

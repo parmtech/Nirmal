@@ -272,6 +272,54 @@ mod linux {
     }
 
     #[test]
+    fn separate_compilation_matches_whole_program() {
+        // v0.5-20: compile each module to its own object (the
+        // caller sees only a ਬਾਹਰੀ declaration), link with a C
+        // host, and compare observable behavior with the
+        // whole-program build: both exit 42.
+        let dir = TempDir::new();
+        for opt in ["-O0", "-O2"] {
+            let math = dir.0.join(format!("math{opt}.o"));
+            let main = dir.0.join(format!("main{opt}.o"));
+            success(
+                compiler("emit-obj", "module-math.nirmal")
+                    .args([opt, "-o"])
+                    .arg(&math),
+            );
+            success(
+                compiler("emit-obj", "separate-main.nirmal")
+                    .args(["--entry", "ਮੁੱਖ", opt, "-o"])
+                    .arg(&main),
+            );
+            let host = dir.0.join("host.c");
+            fs::write(
+                &host,
+                "int nirmal_entry(void); int main(void){ return nirmal_entry(); }",
+            )
+            .unwrap();
+            let program = dir.0.join(format!("separate{opt}"));
+            success(
+                Command::new("clang")
+                    .arg(opt)
+                    .arg(&host)
+                    .arg(&main)
+                    .arg(&math)
+                    .arg("-o")
+                    .arg(&program),
+            );
+            assert_eq!(run(&program).code(), Some(42), "separate {opt}");
+            let whole = dir.0.join(format!("whole{opt}"));
+            success(
+                compiler("build", "separate-main.nirmal")
+                    .arg(fixture("module-math.nirmal"))
+                    .args([opt, "-o"])
+                    .arg(&whole),
+            );
+            assert_eq!(run(&whole).code(), Some(42), "whole {opt}");
+        }
+    }
+
+    #[test]
     fn unsupported_target_and_feature_diagnosed() {
         // v0.6-03: unsupported target/feature is a diagnostic, never a
         // silently ignored flag; the supported target + feature build.

@@ -2,8 +2,8 @@
 //! LLVM lowering for the checked Nirmal subset. Symbol names are derived
 //! from source order, so source identifiers never become LLVM syntax.
 use crate::check::{
-    atomic_order, builtin, check_module, entry_index, hardware, is_checked_conversion, Builtin,
-    Hardware,
+    atomic_order, builtin, check_module, entry_index, hardware, is_alloc, is_checked_conversion,
+    is_free, Builtin, Hardware,
 };
 use crate::parser::{EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
 use std::collections::{HashMap, HashSet};
@@ -55,6 +55,8 @@ struct TextSupport<'a> {
     compare: bool,
     write: bool,
     read: bool,
+    alloc: bool,
+    free: bool,
 }
 
 /// Emit a freestanding module with an optional exported i32 entry point.
@@ -93,6 +95,7 @@ pub fn emit_module(
                     i,
                     f.params.iter().map(|(_, t)| *t).collect::<Vec<_>>(),
                     f.result,
+                    symbol(&f.name, i),
                 ),
             )
         })
@@ -112,7 +115,7 @@ pub fn emit_module(
         {
             return Err("export alias must match [A-Za-z_][A-Za-z_0-9]*".into());
         }
-        let &(index, _, _) = signatures
+        let &(index, _, _, _) = signatures
             .get(name)
             .ok_or_else(|| format!("unknown export function '{name}'"))?;
         let f = &functions[index];
@@ -161,10 +164,10 @@ pub fn emit_module(
         )
         .unwrap();
     }
-    let drop_fns: HashMap<u8, usize> = functions
+    let drop_fns: HashMap<u8, String> = functions
         .iter()
         .enumerate()
-        .filter_map(|(i, f)| f.drop_for.map(|index| (index, i)))
+        .filter_map(|(i, f)| f.drop_for.map(|index| (index, symbol(&f.name, i))))
         .collect();
     let mut texts = TextSupport::default();
     for (id, f) in functions.iter().enumerate() {
@@ -181,6 +184,14 @@ pub fn emit_module(
     }
     if texts.read {
         ir.push_str("declare ptr @nirmal_read(ptr)\n");
+    }
+    // Allocator dependency is opt-in (v0.4-18): declared only when
+    // ਯਾਦਵੰਡ/ਯਾਦਛੱਡੋ is actually used.
+    if texts.alloc {
+        ir.push_str("declare ptr @malloc(i64)\n");
+    }
+    if texts.free {
+        ir.push_str("declare void @free(ptr)\n");
     }
     if texts.compare {
         ir.push_str(TEXT_EQ);
@@ -205,7 +216,8 @@ pub fn emit_module(
         writeln!(ir, "\ndefine i32 @nirmal_entry() noredzone nounwind {{").unwrap();
         writeln!(
             ir,
-            "  %result = call i32 @nirmal_fn_{id}()\n  ret i32 %result\n}}"
+            "  %result = call i32 @{}()\n  ret i32 %result\n}}",
+            symbol(&functions[id].name, id)
         )
         .unwrap();
     }
@@ -217,7 +229,8 @@ pub fn emit_module(
         .unwrap();
         writeln!(
             ir,
-            "  %result = call i32 @nirmal_fn_{id}(i32 %arg)\n  ret i32 %result\n}}"
+            "  %result = call i32 @{}(i32 %arg)\n  ret i32 %result\n}}",
+            symbol(&functions[id].name, id)
         )
         .unwrap();
     }
@@ -310,7 +323,20 @@ impl fmt::Display for Value {
     }
 }
 
-type Signatures<'a> = HashMap<&'a str, (usize, Vec<Ty>, Ty)>;
+type Signatures<'a> = HashMap<&'a str, (usize, Vec<Ty>, Ty, String)>;
+
+/// Stable link symbol (v0.5-20): a qualified ਮੋਡੀਊਲ::ਕੰਮ name maps
+/// to hex of its UTF-8 bytes, identical in every object that
+/// declares or defines it, so separate compilation links like
+/// whole-program. Unqualified names keep the index symbol.
+fn symbol(name: &str, id: usize) -> String {
+    if name.contains("::") {
+        let hex: String = name.bytes().map(|b| format!("{b:02x}")).collect();
+        format!("nirmal_x{hex}")
+    } else {
+        format!("nirmal_fn_{id}")
+    }
+}
 type Arrays<'a> = HashMap<&'a str, (usize, usize)>; // symbol index, size in i32 cells
 type LoopTargets = Option<(usize, usize, usize)>; // condition, exit, scope depth
 /// Owned binding in a lexical scope: (name, type, slot, live flag).
@@ -324,7 +350,7 @@ struct Lowering<'a, 'pool> {
     /// Lexical scopes of owned bindings for ਸਫਾਈ destruction
     /// (v0.4-16): (name, type, slot, live-flag slot).
     scopes: Vec<Vec<Owned<'a>>>,
-    drop_fns: &'a HashMap<u8, usize>,
+    drop_fns: &'a HashMap<u8, String>,
     allocas: String,
     body: String,
     next: usize,
@@ -452,7 +478,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         texts: &'pool mut TextSupport<'a>,
         structs: &'a [StructDecl],
         enums: &'a [EnumDecl],
-        drop_fns: &'a HashMap<u8, usize>,
+        drop_fns: &'a HashMap<u8, String>,
     ) -> Self {
         Self {
             signatures,
@@ -500,7 +526,21 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         // Interrupt handlers keep external linkage so a vector table
         // can reference them, and use the x86 interrupt calling
         // convention — never the ordinary call ABI (v0.6-15).
-        let linkage = if internal && !f.interrupt {
+        if f.extern_decl {
+            // Separate compilation (v0.5-20): interface only; the
+            // definition is another object with the same symbol.
+            let params: Vec<&str> = f.params.iter().map(|(_, t)| ty(*t)).collect();
+            writeln!(
+                ir,
+                "\ndeclare {} @{}({}) noredzone nounwind",
+                ty(f.result),
+                symbol(&f.name, id),
+                params.join(", ")
+            )
+            .unwrap();
+            return;
+        }
+        let linkage = if internal && !f.interrupt && !f.name.contains("::") {
             "internal "
         } else {
             ""
@@ -518,8 +558,9 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         }
         writeln!(
             ir,
-            "\ndefine {linkage}{cc}{} @nirmal_fn_{id}({}) noredzone nounwind {{\nbb0:",
+            "\ndefine {linkage}{cc}{} @{}({}) noredzone nounwind {{\nbb0:",
             ty(f.result),
+            symbol(&f.name, id),
             args.join(", ")
         )
         .unwrap();
@@ -577,7 +618,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         let (Ty::Struct(index), Some(flag)) = (kind, flag) else {
             return;
         };
-        let Some(&drop_id) = self.drop_fns.get(&index) else {
+        let Some(drop_id) = self.drop_fns.get(&index) else {
             return;
         };
         let live = self.temp(format!("load i1, ptr %slot{flag}"));
@@ -586,10 +627,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         self.label(run);
         self.line(format!("store i1 false, ptr %slot{flag}"));
         let value = self.temp(format!("load {}, ptr %slot{slot}", ty(kind)));
-        self.line(format!(
-            "call void @nirmal_fn_{drop_id}({} {value})",
-            ty(kind)
-        ));
+        self.line(format!("call void @{drop_id}({} {value})", ty(kind)));
         self.line(format!("br label %bb{skip}"));
         self.label(skip);
     }
@@ -683,7 +721,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     // A discarded ਸਫਾਈ temporary is destroyed
                     // immediately, exactly once (v0.4-16).
                     if let Ty::Struct(index) = value.0 {
-                        if let Some(&drop_id) = self.drop_fns.get(&index) {
+                        if let Some(drop_id) = self.drop_fns.get(&index) {
                             self.line(format!("call void @nirmal_fn_{drop_id}({value})"));
                         }
                     }
@@ -1031,6 +1069,10 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     /// exact at native width with no allocation or boxing.
     fn encode_payload(&mut self, value: Value, bits: u32) -> String {
         let from = value.0;
+        if from.is_raw() || from.is_fn_ptr() {
+            // Native address in the i64 payload slot; no boxing.
+            return self.temp(format!("ptrtoint {value} to i{bits}"));
+        }
         if from.is_float() {
             let width = if from == Ty::F32 { 32 } else { 64 };
             let raw = self.temp(format!("bitcast {value} to i{width}"));
@@ -1054,6 +1096,9 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     }
 
     fn decode_payload(&mut self, raw: String, bits: u32, target: Ty) -> Value {
+        if target.is_raw() || target.is_fn_ptr() {
+            return Value(target, self.temp(format!("inttoptr i{bits} {raw} to ptr")));
+        }
         if target.is_float() {
             let width = if target == Ty::F32 { 32 } else { 64 };
             let narrowed = if width == bits {
@@ -1237,8 +1282,8 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 // code pointer, no trampoline or dispatch table.
                 if let Some(want) = expected.filter(|t| t.is_fn_ptr()) {
                     if !self.locals.contains_key(name.as_str()) {
-                        let (index, _, _) = self.signatures[name.as_str()];
-                        return Value(want, format!("@nirmal_fn_{index}"));
+                        let (_, _, _, sym) = &self.signatures[name.as_str()];
+                        return Value(want, format!("@{sym}"));
                     }
                 }
                 let (kind, id, _) = self.locals[name.as_str()];
@@ -1280,6 +1325,63 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         };
                     }
                 }
+                if is_alloc(name) {
+                    // v0.4-17: explicit failure, never a trap and
+                    // never a silent null. Zero size and sizes above
+                    // PTRDIFF_MAX (where a C object cannot exist and
+                    // optimizers may assume malloc success) fail
+                    // before calling malloc; a null malloc result
+                    // fails too. Success is ਕੁਝ(ptr), failure is
+                    // ਕੁਝਨਹੀਂ; the caller must match exhaustively.
+                    self.texts.alloc = true;
+                    let kind = expected.expect("checked allocation context");
+                    let size = self.expr_ctx(&args[0], Some(Ty::Usize));
+                    let nonzero = self.temp(format!("icmp ne {size}, 0"));
+                    let fits = self.temp(format!("icmp ult i64 {}, 9223372036854775808", size.1));
+                    let valid = self.temp(format!("and i1 {nonzero}, {fits}"));
+                    let (alloc_id, fail_id, ok_id, end_id) =
+                        (self.id(), self.id(), self.id(), self.id());
+                    self.line(format!(
+                        "br i1 {valid}, label %bb{alloc_id}, label %bb{fail_id}"
+                    ));
+                    self.label(alloc_id);
+                    let ptr = self.temp(format!("call ptr @malloc({size})"));
+                    let is_null = self.temp(format!("icmp eq ptr {ptr}, null"));
+                    self.line(format!(
+                        "br i1 {is_null}, label %bb{fail_id}, label %bb{ok_id}"
+                    ));
+                    self.label(ok_id);
+                    let addr = self.temp(format!("ptrtoint ptr {ptr} to i64"));
+                    let ok_tagged =
+                        self.temp(format!("insertvalue {} zeroinitializer, i8 0, 0", ty(kind)));
+                    let ok_value = self.temp(format!(
+                        "insertvalue {} {ok_tagged}, i64 {addr}, 1",
+                        ty(kind)
+                    ));
+                    let ok_end = self.current;
+                    self.line(format!("br label %bb{end_id}"));
+                    self.label(fail_id);
+                    let fail_tagged =
+                        self.temp(format!("insertvalue {} zeroinitializer, i8 1, 0", ty(kind)));
+                    let fail_value =
+                        self.temp(format!("insertvalue {} {fail_tagged}, i64 0, 1", ty(kind)));
+                    let fail_end = self.current;
+                    self.line(format!("br label %bb{end_id}"));
+                    self.label(end_id);
+                    return Value(
+                        kind,
+                        self.temp(format!(
+                            "phi {} [ {ok_value}, %bb{ok_end} ], [ {fail_value}, %bb{fail_end} ]",
+                            ty(kind)
+                        )),
+                    );
+                }
+                if is_free(name) {
+                    self.texts.free = true;
+                    let ptr = self.expr(&args[0]);
+                    self.line(format!("call void @free({ptr})"));
+                    return Value(Ty::Unit, String::new());
+                }
                 if let Some(hw) = hardware(name) {
                     return self.hardware_call(hw, args);
                 }
@@ -1298,11 +1400,11 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                                 if self.locals.get(n.as_str()).is_some_and(|(t, _, _)| *t == Ty::Text))
                             || matches!(a, Expr::Call(f, _, _)
                                 if f == "ਪੜ੍ਹੋ" && !self.signatures.contains_key(f.as_str())
-                                    || self.signatures.get(f.as_str()).is_some_and(|(_, _, r)| *r == Ty::Text))
+                                    || self.signatures.get(f.as_str()).is_some_and(|(_, _, r, _)| *r == Ty::Text))
                     });
                 let params: Option<Vec<Ty>> = if byte_intrinsic {
                     Some(vec![Ty::Text, Ty::I32])
-                } else if let Some((_, params, _)) = &declared {
+                } else if let Some((_, params, _, _)) = &declared {
                     Some(params.clone())
                 } else {
                     builtin(name, &[], false)
@@ -1319,16 +1421,12 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 if let Some(op) = builtin(name, &types, declared.is_some()) {
                     return self.text_call(op, &values);
                 }
-                let (index, _, result) = declared.expect("checked call");
+                let (_, _, result, sym) = declared.expect("checked call");
                 for arg in args {
                     self.clear_move(arg);
                 }
                 let params: Vec<_> = values.iter().map(ToString::to_string).collect();
-                let call = format!(
-                    "call {} @nirmal_fn_{index}({})",
-                    ty(result),
-                    params.join(", ")
-                );
+                let call = format!("call {} @{sym}({})", ty(result), params.join(", "));
                 if result == Ty::Unit {
                     self.line(call);
                     Value(Ty::Unit, String::new())
@@ -1954,6 +2052,31 @@ mod tests {
         assert_eq!(entry.matches("alloca").count(), 2);
         assert!(!rest.contains("alloca"));
         assert_eq!(rest.matches("ret void").count(), 1);
+    }
+
+    #[test]
+    fn allocation_failure_is_explicit_option_tag() {
+        // v0.4-17: one malloc, null/zero -> ਕੁਝਨਹੀਂ tag via
+        // branchless select; free is one native call. A program
+        // without ਯਾਦਵੰਡ declares no allocator (v0.4-18).
+        let m = crate::parser::parse_module(
+            "ਕੰਮ f(n: ਕੁਦਰਤੀਆਕਾਰ) -> ਪੂਰਨ੩੨ {
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(n);
+                 ਮਿਲਾਨ r {
+                     ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { *p = 42; ਯਾਦਛੱਡੋ(p); } ਵਾਪਸ 42; }
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; }
+                 }
+             }",
+        )
+        .unwrap();
+        let ir = emit_module(&m.functions, &m.storage, &m.structs, &m.enums, None, &[]).unwrap();
+        assert!(ir.contains("declare ptr @malloc(i64)"), "{ir}");
+        assert!(ir.contains("declare void @free(ptr)"), "{ir}");
+        assert!(ir.contains("phi %nirmal_enum_"), "{ir}");
+        assert!(ir.contains("ptrtoint ptr"), "{ir}");
+        assert!(ir.contains("inttoptr i64"), "{ir}");
+        let plain = emit(&parse("ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }").unwrap(), None).unwrap();
+        assert!(!plain.contains("malloc"), "{plain}");
     }
 
     #[test]
