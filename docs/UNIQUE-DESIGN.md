@@ -116,6 +116,20 @@ safety, misuse compile/run te reject, te har driver da test number
 disk) pakke karo, phir network/GPU val vado; har driver bina saboot de
 "chal reha hai" nahi aakhya javega.
 
+## Self-hosting roadmap (compiler Rust bridge sirf temporary)
+
+Har design decision self-hosting dhyaan vich: jo feature Nirmal
+vich likheya nahi ja sakda, oh design adhoora hai.
+
+1. Lexer/parser Nirmal vich (text, enum, match — hun mumkin).
+2. Checker Nirmal vich (hash map/storage chahida — capability +
+   arena pehlan).
+3. LLVM IR emitter Nirmal vich (text building, deterministic).
+4. Bootstrap proof: stage0 Rust compiler stage1 Nirmal compiler
+   banave, stage1 apne aap nu compile karke stage2, stage1/stage2
+   output byte-identical — oh hi proof, daava nahi.
+5. Rust bridge sirf stage0; har hisse da test number (compile
+   time, binary, conformance) PERFORMANCE.md vich.
 ## Self-hosting — compiler Nirmal vich hi
 
 Hun da compiler Rust vich hai — eh pul (bridge) hai, manzil nahi.

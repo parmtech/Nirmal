@@ -75,6 +75,8 @@ struct TextSupport<'a> {
     compare: bool,
     write: bool,
     read: bool,
+    fileread: bool,
+    args: bool,
     alloc: bool,
     free: bool,
     thread: bool,
@@ -366,6 +368,13 @@ pub fn emit_module(
     if texts.read {
         ir.push_str("declare ptr @nirmal_read(ptr)\n");
     }
+    if texts.fileread {
+        ir.push_str("declare ptr @nirmal_read_file(ptr, i32, ptr)\n");
+    }
+    if texts.args {
+        ir.push_str("declare i32 @nirmal_argc()\n");
+        ir.push_str("declare ptr @nirmal_arg(i32, ptr)\n");
+    }
     if texts.fma {
         ir.push_str("declare double @llvm.fma.f64(double, double, double)\n");
         ir.push_str("declare float @llvm.fma.f32(float, float, float)\n");
@@ -556,6 +565,12 @@ struct Lowering<'a, 'pool> {
     current: usize,
     needs_trap: bool,
     result: Ty,
+    /// Current function parameter types + tail position flag:
+    /// a return-position call with identical signature lowers to
+    /// musttail (guaranteed TCO, Erlang/BEAM-style deep recursion
+    /// without stack growth), only when no ਸਫਾਈ owner is live.
+    params: Vec<Ty>,
+    in_tail: bool,
     structs: &'a [StructDecl],
     enums: &'a [EnumDecl],
     proven_increment: Option<*const Stmt>,
@@ -1025,6 +1040,8 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             current: 0,
             needs_trap: false,
             result: Ty::Unit,
+            params: Vec::new(),
+            in_tail: false,
             structs,
             enums,
             proven_increment: None,
@@ -1057,6 +1074,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
 
     fn function(mut self, id: usize, f: &'a Function, ir: &mut String, internal: bool) {
         self.result = f.result;
+        self.params = f.params.iter().map(|(_, t)| *t).collect();
         self.proven_guarded = guarded_counter_increments(f);
         self.proven_accum = proven_accumulators(f);
         // Interrupt handlers keep external linkage so a vector table
@@ -1282,7 +1300,17 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 }
                 Stmt::Return(value, _) => {
                     if let Some(expr) = value {
+                        let no_live_drop = self.scopes.iter().flatten().all(|(_, kind, _, flag)| {
+                            flag.is_none()
+                                || !matches!(kind, Ty::Struct(i)
+                                    if self.structs.get(*i as usize).is_some_and(|d| d.has_drop))
+                        });
+                        self.in_tail = no_live_drop
+                            && matches!(expr, Expr::Call(name, _, _)
+                                if self.signatures.get(name.as_str()).is_some_and(
+                                    |(_, params, result, _)| *params == self.params && *result == self.result));
                         let value = self.expr_ctx(expr, Some(self.result));
+                        self.in_tail = false;
                         // Returned owner moves out; every other live
                         // owner is destroyed once, reverse order,
                         // including on early return (v0.4-16).
@@ -1597,6 +1625,41 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         "call double @llvm.fma.f64({}, {}, {})",
                         args[0], args[1], args[2]
                     )),
+                )
+            }
+            Builtin::ArgCount => {
+                self.texts.args = true;
+                Value(Ty::I32, self.temp("call i32 @nirmal_argc()".into()))
+            }
+            Builtin::Arg => {
+                self.texts.args = true;
+                let slot = self.id();
+                writeln!(self.allocas, "  %slot{slot} = alloca i32").unwrap();
+                let base = self.temp(format!(
+                    "call ptr @nirmal_arg(i32 {}, ptr %slot{slot})",
+                    args[0].1
+                ));
+                let len = self.temp(format!("load i32, ptr %slot{slot}"));
+                let view = self.temp(format!("insertvalue %text zeroinitializer, ptr {base}, 0"));
+                Value(
+                    Ty::Text,
+                    self.temp(format!("insertvalue %text {view}, i32 {len}, 1")),
+                )
+            }
+            Builtin::FileRead => {
+                self.texts.fileread = true;
+                let slot = self.id();
+                writeln!(self.allocas, "  %slot{slot} = alloca i32").unwrap();
+                let path = self.temp(format!("extractvalue {}, 0", args[0]));
+                let size = self.temp(format!("extractvalue {}, 1", args[0]));
+                let base = self.temp(format!(
+                    "call ptr @nirmal_read_file(ptr {path}, i32 {size}, ptr %slot{slot})"
+                ));
+                let len = self.temp(format!("load i32, ptr %slot{slot}"));
+                let view = self.temp(format!("insertvalue %text zeroinitializer, ptr {base}, 0"));
+                Value(
+                    Ty::Text,
+                    self.temp(format!("insertvalue %text {view}, i32 {len}, 1")),
                 )
             }
             Builtin::Read => {
@@ -2217,7 +2280,8 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     self.clear_move(arg);
                 }
                 let params: Vec<_> = values.iter().map(ToString::to_string).collect();
-                let call = format!("call {} @{sym}({})", ty(result), params.join(", "));
+                let tail = if self.in_tail { "musttail " } else { "" };
+                let call = format!("{tail}call {} @{sym}({})", ty(result), params.join(", "));
                 if result == Ty::Unit {
                     self.line(call);
                     Value(Ty::Unit, String::new())

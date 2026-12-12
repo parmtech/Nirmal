@@ -379,6 +379,80 @@ mod linux {
     }
 
     #[test]
+    fn selfhost_lexer_parser_subset_exit_42() {
+        // Stage1 self-hosting subset: lexer, recursive-descent
+        // parser and hash-map checker written in Nirmal, compiled
+        // by stage0 Rust; driver exercises hosted argv.
+        for name in ["lexer", "parser", "checker"] {
+            let dir = TempDir::new();
+            let program = dir.0.join(name);
+            let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("selfhost")
+                .join(format!("{name}.nirmal"));
+            success(
+                Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                    .arg("build")
+                    .arg(source)
+                    .args(["--single-core", "-O2", "-o"])
+                    .arg(&program),
+            );
+            assert_eq!(run(&program).code(), Some(42), "{name}");
+        }
+        let dir = TempDir::new();
+        let program = dir.0.join("driver");
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("selfhost")
+            .join("driver.nirmal");
+        success(
+            Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("build")
+                .arg(source)
+                .args(["-O2", "-o"])
+                .arg(&program),
+        );
+        let with_arg = Command::new(&program)
+            .arg("input.nirmal")
+            .output()
+            .unwrap();
+        assert_eq!(with_arg.status.code(), Some(42));
+        assert_eq!(String::from_utf8(with_arg.stdout).unwrap(), "input.nirmal\n");
+        assert_eq!(run(&program).code(), Some(1), "missing argument");
+        // IR emitter in Nirmal: reads a source file whole
+        // (ਫਾਈਲਪੜ੍ਹੋ), emits LLVM IR for the literal-return
+        // subset; clang builds that IR and it exits 42, same
+        // observable behavior as the stage0 build (bootstrap
+        // slice proof, not yet a complete compiler).
+        let dir = TempDir::new();
+        let emitter = dir.0.join("emitter");
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("selfhost")
+            .join("emitter.nirmal");
+        success(
+            Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("build")
+                .arg(source)
+                .args(["-O2", "-o"])
+                .arg(&emitter),
+        );
+        let input = dir.0.join("input.nirmal");
+        fs::write(&input, "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ੪੨; }\n").unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("ret i32 42"), "{ir}");
+        let ll = dir.0.join("out.ll");
+        fs::write(&ll, &ir).unwrap();
+        let built = dir.0.join("built");
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        let missing = Command::new(&emitter)
+            .arg(dir.0.join("nope.nirmal"))
+            .output()
+            .unwrap();
+        assert_eq!(missing.status.code(), Some(1), "missing file explicit");
+    }
+
+    #[test]
     fn sync_and_volatile_effects_same_at_both_opt_levels() {
         // v0.6-20 subset: seq_cst fetch-add across threads, fence,
         // acquire load and read-back volatile writes give exit 42
