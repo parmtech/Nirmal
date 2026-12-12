@@ -332,6 +332,8 @@ const INTERROGATIVE: &[&str] = &["ਕੀ", "ki", "kya", "کی", "क्या"];
 const CONDITIONAL: &[&str] = &["ਜੇ", "ਜਦੋਂ", "je", "jadon", "agar", "if", "اگر", "अगर"];
 const DEFERRED: &[&str] = &[
     "ਕੱਲ੍ਹ", "ਪਰਸੋਂ", "ਬਾਅਦ", "kallh", "kal", "kall", "parson", "baad", "tomorrow", "later", "کل", "بعد",
+    // E147 udeeko/udeek wait forms (PROPOSED): hun act nahi, abstain.
+    "ਉਡੀਕੋ", "ਉਡੀਕ", "udeeko", "udeek", "wait", "اُڈیکو", "اُڈیک", "उडीको", "उडीक",
 ];
 
 /// Pronouns that need a unique context referent (v0.10-04:
@@ -1260,6 +1262,19 @@ mod tests {
             "agar a.txt hove taan khol de",
             "ਇਹਨੂੰ ਕੱਲ੍ਹ ਖੋਲ੍ਹ ਦੇ",
             "ehnu kallh khol de",
+            // E147 wait har script: abstain, act kadey nahi (corpus 234 -> 246).
+            "a.txt ਉਡੀਕੋ ਖੋਲ੍ਹ",
+            "a.txt ਉਡੀਕ ਖੋਲ੍ਹ",
+            "a.txt udeeko khol",
+            "a.txt udeek khol",
+            "a.txt wait khol",
+            "a.txt اُڈیکو کھول",
+            "a.txt اُڈیک کھول",
+            "a.txt उडीको खोलो",
+            "a.txt उडीक खोलना",
+            "a.txt ਉਡੀਕੋ ਮਿਟਾ",
+            "a.txt udeek mitana",
+            "a.txt ਉਡੀਕ ਵਿਖਾ",
             "ohne keha ehnu khol de",
             "oh kehnda a.txt mita de",
         ] {
