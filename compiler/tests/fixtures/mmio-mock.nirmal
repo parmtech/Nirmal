@@ -1,0 +1,36 @@
+// v0.6-20 E94 mock-device MMIO proof: cmd/status/data register
+// sequence with volatile read-back after every write, fence
+// between command and data, bounded status poll. Same trace at
+// -O0/-O2. Mock only — real device MMIO daava nahi, partial.
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ cmd = 0;
+    ਬਦਲ status = 0;
+    ਬਦਲ data = 0;
+    ਬਦਲ trace = 0;
+    ਰੱਖ pc: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ cmd;
+    ਰੱਖ ps: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ status;
+    ਰੱਖ pd: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ data;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਅਸਥਿਰਲਿਖੋ(pc, 1);
+        ਜੇ ਅਸਥਿਰਪੜ੍ਹੋ(pc) != 1 { ਵਾਪਸ 1; }
+        trace = trace * 10 + 1;
+        ਅੜਿੱਕਾ();
+        ਅਸਥਿਰਲਿਖੋ(pd, 40);
+        ਜੇ ਅਸਥਿਰਪੜ੍ਹੋ(pd) != 40 { ਵਾਪਸ 2; }
+        trace = trace * 10 + 2;
+        ਅਸਥਿਰਲਿਖੋ(ps, 1);
+        ਬਦਲ polls = 0;
+        ਜਦਤੱਕ ਅਸਥਿਰਪੜ੍ਹੋ(ps) != 1 {
+            polls = polls + 1;
+            ਜੇ polls > 1000 { ਵਾਪਸ 3; }
+        }
+        trace = trace * 10 + 3;
+        ਅੜਿੱਕਾ();
+        ਅਸਥਿਰਲਿਖੋ(pd, ਅਸਥਿਰਪੜ੍ਹੋ(pd) + 2);
+        ਜੇ ਅਸਥਿਰਪੜ੍ਹੋ(pd) != 42 { ਵਾਪਸ 4; }
+        ਅਸਥਿਰਲਿਖੋ(pc, 0);
+        ਜੇ ਅਸਥਿਰਪੜ੍ਹੋ(pc) != 0 { ਵਾਪਸ 5; }
+    }
+    ਜੇ trace != 123 { ਵਾਪਸ 6; }
+    ਵਾਪਸ data;
+}
