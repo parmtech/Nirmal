@@ -191,10 +191,15 @@ disda — eh number sirf eh dasda hai ke koi wadda runtime nahi hai.
 agge par min barabar — noisy shared VM te eh jeet da claim nahi, sirf
 "is microbench te C/Rust de barabar" keh sakde haan. Binary size vich
 Nirmal sab to chhota (Rust to ~230x chhota, C to vi thoda chhota).
-**Haar/limitation:** ohi benchmark `&ਬਦਲ` reference naal likhna hale mumkin
-nahi — exclusive reference parameter do vaar pass karna move ho janda hai,
-reborrow hale implemented nahi (v0.5-07 wala kam). Raw pointer ne eh kam
-kitta, par safe reference nu vi eh karna chahida hai.
+**Haar/limitation (C05 naal band):** ohi benchmark hun `&ਬਦਲ` reference
+naal vi likhya janda hai — reborrow (`&ਬਦਲ *c`, syntax PROPOSED)
+implemented hai, exclusive parameter move hoye bina dobara pass hunda
+hai, parent child de jeevan tak suspended rehnda hai. Ohi fib(32)
+workload, result+count verify, exit 42 dono: binary size dono 15,920 B
+(barabar), min time reborrow 0.0202s vs raw 0.0234s (31 interleaved
+runs, shared VM bahut noisy — median 0.106/0.125s load karke bekaar,
+jeet da koi dawa nahi; sirf eh ke reborrow da koi runtime cost nahi
+disda, codegen plain native ptr load hai).
 
 **Lesson:** pehla loop benchmark (200M increment) sab languages vich
 optimizer ne collapse kar ditta (sab ~0.001s) — oh number bekaar si, is
@@ -202,8 +207,8 @@ layi recursion wala benchmark vartya jo collapse nahi hunda. Har benchmark
 vich result verify karna lazmi hai.
 
 **Faisla:** plain native `ptr` representation jaari rakho (reference + raw
-dono). Agla experiment: reborrow implement karke reference vs raw dobara,
-te zig toolchain naal same benchmark.
+dono). Reborrow C05 vich ho gaya; agla experiment: zig toolchain naal
+same benchmark, te selfhost emitter vich reborrow parity.
 
 ## Research techniques queue (owner order 2026-12-12)
 
