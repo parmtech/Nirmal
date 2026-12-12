@@ -3296,3 +3296,13 @@ speaker, intake text training ton disjoint, per-boli
 score alag, safety invariant). Dialect tests 4 -> 5 pass.
 Native-speaker coverage daava nahi; asli held-out
 speakers pending.
+
+### E120. Negation corpus 42 -> 54 (2026-12-13, N1)
+
+v0.10-07 partial agge: kade/bilkul/kabhi, Shahmukhi mat,
+Devanagari nahi + kholna (nava alias stage0 + selfhost
+intent), don't, show/delete negation, double-negation
+clarify (guess nahi), scope-delete confirm. Corpus
+54/54 pass, safety invariant barkarar. Native corpus
+hale pending, conformance partial hi hai, covered
+daava nahi. Release publish nahi.

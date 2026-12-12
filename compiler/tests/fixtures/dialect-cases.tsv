@@ -41,3 +41,15 @@ neg-generic-karin	ਇਹਨੂੰ ਨਾ ਕਰੀਂ	clarify
 neg-scope-show	ਇਹਨੂੰ ਨਾ ਮਿਟਾ, ਵਿਖਾ ਦੇ	act:show
 neg-english	do not open this	blocked:open
 neg-never	never open this	blocked:open
+neg-kade-na	ਇਹਨੂੰ ਕਦੇ ਨਾ ਖੋਲ੍ਹ	blocked:open
+neg-bilkul-na	ਇਹਨੂੰ ਬਿਲਕੁਲ ਨਾ ਖੋਲ੍ਹ	blocked:open
+neg-roman-kabhi	ehnu kabhi na khol	blocked:open
+neg-roman-bilkul	ehnu bilkul na khol	blocked:open
+neg-shahmukhi-mat	ایہنوں مت کھول	blocked:open
+neg-devanagari-nahi	यह नहीं खोलना	blocked:open
+neg-english-dont	don't open this	blocked:open
+neg-english-no	no, do not open this	blocked:open
+neg-show-roman	ehnu na dikha	blocked:show
+neg-delete-mat	ਇਹਨੂੰ ਮਤ ਮਿਟਾ	blocked:delete
+neg-double	ਇਹਨੂੰ ਨਾ ਖੋਲ੍ਹ ਨਾ ਵਿਖਾ	clarify
+neg-scope-delete	ਇਹਨੂੰ ਨਾ ਖੋਲ੍ਹ, ਮਿਟਾ ਦੇ	confirm:delete
