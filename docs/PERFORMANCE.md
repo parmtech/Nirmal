@@ -1508,6 +1508,18 @@ byte-identical sha256
 e8a000bd9f500c49f8e2c0aa605f30fec28d9436fa092b6ee22a70efd57bf829,
 819,394 B IR, source 169,461 B). Bacha: ik instantiation
 per generic name (dooji instantiation reject, guess nahi).
+### C10. Selfhost modules visibility parity (2026-12-12, C10)
+Emitter module/import tables: qualified call sirf imported
+module de ਜਨਤਕ (ya ਬਾਹਰੀ) function nu; private (v0.5-12),
+missing import (v0.5-13), unknown module, cyclic import
+(v0.5-15), duplicate module, bare cross-module call reject
+exit 1. Same function name do modules vich chalda hai
+(module-hashed @pub symbol), public + same-name fixture
+exit 42. Bootstrap byte-identical sha256
+b70f7d1d5601a3f147d3187ec3feb1ac759d81fa28a2842684b514fac5582850,
+896,620 B IR, source 183,363 B. Duplicate-normalized
+(v0.5-14) nukta compare emitter vich. Bacha: multi-file
+module loading driver.
 ### C17. Linker choice + one-command bootstrap (2026-12-12)
 Driver `build --linker NAME|PATH` (ya `NIRMAL_LINKER`) clang
 `-fuse-ld=` naal linker chunda hai; `--link-arg ARG` repeatable

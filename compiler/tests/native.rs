@@ -998,6 +998,48 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "module run");
+        // Modules visibility parity (C10): private/missing-import/
+        // unknown-module/cyclic/duplicate/bare-cross-module calls
+        // rejected by the self-hosted emitter (v0.5-12..15 subset;
+        // duplicate-normalized nukta compare included).
+        for (name, src) in [
+            ("private", "ਮੋਡੀਊਲ ਗਣਿਤ;\nਕੰਮ ਲੁਕਿਆ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\nਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗਣਿਤ::ਲੁਕਿਆ(); }\n"),
+            ("missing-import", "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਕੰਮ ਜੋੜ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\nਮੋਡੀਊਲ ਪਰਖ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(); }\n"),
+            ("unknown-module", "ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਨਹੀਂਹੈ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"),
+            ("cyclic", "ਮੋਡੀਊਲ ਅ;\nਵਰਤ ਬ;\nਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\nਮੋਡੀਊਲ ਬ;\nਵਰਤ ਅ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"),
+            ("duplicate-module", "ਮੋਡੀਊਲ ਅ;\nਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\nਮੋਡੀਊਲ ਅ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"),
+            ("bare-cross-module", "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਕੰਮ ਜੋੜ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\nਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜੋੜ(); }\n"),
+            ("duplicate-normalized", "ਮੋਡੀਊਲ \u{0a36}ਬਦ;\nਕੰਮ ਅ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\nਮੋਡੀਊਲ \u{0a38}\u{0a3c}ਬਦ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"),
+            ("wrong-module", "ਮੋਡੀਊਲ ਅ;\nਜਨਤਕ ਕੰਮ ਮੁੱਲ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\nਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਅ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਰਖ::ਮੁੱਲ(); }\n"),
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "module {name} reject");
+        }
+        // Same function name in two modules: module-qualified
+        // lookup + module-hashed public symbols, exit 42.
+        fs::write(
+            &input,
+            "ਮੋਡੀਊਲ ਅ;\nਜਨਤਕ ਕੰਮ ਮੁੱਲ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 20; }\n\
+             ਮੋਡੀਊਲ ਬ;\nਜਨਤਕ ਕੰਮ ਮੁੱਲ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 22; }\n\
+             ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਅ;\nਵਰਤ ਬ;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ::ਮੁੱਲ() + ਬ::ਮੁੱਲ(); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "module same-name emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "module same-name run");
         // Generics parity E52: ਨਤੀਜਾ<T,E> / ਚੋਣਵਾਂ<T> monomorphized
         // tagged unions (T==E subset, one instantiation per name)
         // in the self-hosted emitter; stage0 exits 42 too.
