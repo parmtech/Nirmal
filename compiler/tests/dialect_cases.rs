@@ -63,6 +63,66 @@ fn dialect_heldout_file() {
     assert!(total >= 10, "heldout cases ghatt ne: {total}");
 }
 
+#[test]
+fn dialect_script_equivalence() {
+    // v0.10-03: Gurmukhi/Shahmukhi/Roman/Devanagari ikko
+    // request ikko canonical intent + referent deve; group
+    // andar koi form alag resolve hove taan fail. Original
+    // text resolve ton baad byte-exact ohi rahe.
+    let data = include_str!("fixtures/dialect-script-equiv.tsv");
+    let mut groups: BTreeMap<String, String> = BTreeMap::new();
+    let mut total = 0usize;
+    for line in data.lines() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        assert_eq!(fields.len(), 2, "bad equiv line: {line}");
+        let (group, text) = (fields[0], fields[1]);
+        let original = text.to_string();
+        let resolution = resolve(text, &["report.txt"]);
+        assert_eq!(text, original, "original text badal gaya");
+        let got = match &resolution {
+            Resolution::Act { intent, referent } => {
+                assert_eq!(referent, "report.txt");
+                format!("act:{}", name(*intent))
+            }
+            Resolution::Confirm {
+                intent, referent, ..
+            } => {
+                assert_eq!(referent, "report.txt");
+                format!("confirm:{}", name(*intent))
+            }
+            Resolution::Blocked { intent } => format!("blocked:{}", name(*intent)),
+            Resolution::Clarify { .. } => "clarify".to_string(),
+            Resolution::Abstain { .. } => "abstain".to_string(),
+        };
+        // group naam hi expected canonical result hai
+        let expected = if group.contains('-') {
+            let (kind, intent) = group.split_once('-').unwrap();
+            if kind == "blocked" {
+                format!("blocked:{intent}")
+            } else {
+                "abstain".to_string()
+            }
+        } else if group == "delete" {
+            "confirm:delete".to_string()
+        } else {
+            format!("act:{group}")
+        };
+        assert_eq!(got, expected, "group={group} text={text}");
+        match groups.get(group) {
+            Some(prev) => assert_eq!(&got, prev, "group {group} andar farak"),
+            None => {
+                groups.insert(group.to_string(), got);
+            }
+        }
+        total += 1;
+    }
+    assert!(total >= 20, "equiv cases ghatt ne: {total}");
+    assert!(groups.len() >= 6, "equiv groups ghatt ne");
+}
+
 fn name(intent: Intent) -> &'static str {
     match intent {
         Intent::Open => "open",
