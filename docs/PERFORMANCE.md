@@ -3416,5 +3416,16 @@ Two threads fetch-or flags + fetch-sub countdown 4000,
 raw-pointer exact previous values, fixture O0/O2/O3 x5
 exit 42 dono stage. Shared-pointer, bina-unsafe,
 unknown-order reject. Real device MMIO hale pending,
+### E124. Atomic compare-exchange parmanu-tulna-badlo (2026-12-13, N1)
+
+v0.6-20 partial agge: parmanu-tulna-badlo / parmanu-tulna-badal
+(PROPOSED spelling) strong compare-exchange stage0 + selfhost
+emitter parity, cmpxchg, previous value result (success iff
+previous == expected). Failure order release-half drop
+(acq_rel->acquire, release->monotonic, LLVM rule).
+2 thread CAS-retry increment x2000 = 4000 + raw-pointer
+success/failure/all-orders fixture O0/O2/O3 x5 exit 42
+dono stage. Shared-pointer, bina-unsafe, unknown-order,
+wrong-arg-count reject. Real device MMIO hale pending,
 conformance partial 127/8/0 of 135 barkarar, covered
 daava nahi. Release publish nahi.

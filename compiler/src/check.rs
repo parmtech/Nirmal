@@ -359,6 +359,7 @@ pub(crate) enum Hardware {
     AtomicAnd,
     AtomicOr,
     AtomicXor,
+    AtomicCompareExchange,
     Fence,
     RegisterRead,
 }
@@ -407,6 +408,10 @@ pub(crate) fn hardware(name: &str) -> Option<Hardware> {
         "ਪਰਮਾਣੂਬਿੱਟਅਤੇ" | "ਪਰਮਾਣੂਅਤੇ" => Hardware::AtomicAnd,
         "ਪਰਮਾਣੂਬਿੱਟਜਾਂ" | "ਪਰਮਾਣੂਜਾਂ" => Hardware::AtomicOr,
         "ਪਰਮਾਣੂਬਿੱਟਵੱਖ" | "ਪਰਮਾਣੂਵੱਖ" => Hardware::AtomicXor,
+        // E124 PROPOSED spelling: strong compare-exchange
+        // (cmpxchg), previous value result; success iff the
+        // previous value equals the expected argument.
+        "ਪਰਮਾਣੂਤੁਲਨਾਬਦਲੋ" | "ਪਰਮਾਣੂਤੁਲਨਾਬਦਲ" => Hardware::AtomicCompareExchange,
         "ਅੜਿੱਕਾ" | "ਰੁਕਾਵਟ" => Hardware::Fence,
         "ਰਜਿਸਟਰਪੜ੍ਹੋ" | "ਰਜਿਸਟਰਪੜ੍ਹ" => {
             Hardware::RegisterRead
@@ -925,6 +930,7 @@ impl<'a> Body<'a> {
             Hardware::AtomicStore | Hardware::AtomicAdd | Hardware::AtomicExchange
             | Hardware::AtomicSub | Hardware::AtomicAnd | Hardware::AtomicOr
             | Hardware::AtomicXor => 3,
+            Hardware::AtomicCompareExchange => 4,
             Hardware::Fence => 0,
             Hardware::RegisterRead => 1,
         };
@@ -997,7 +1003,7 @@ impl<'a> Body<'a> {
             hw,
             Hardware::VolatileWrite | Hardware::AtomicStore | Hardware::AtomicAdd
             | Hardware::AtomicExchange | Hardware::AtomicSub | Hardware::AtomicAnd
-            | Hardware::AtomicOr | Hardware::AtomicXor
+            | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicCompareExchange
         );
         if write && !exclusive {
             return Err(format!(
@@ -1008,12 +1014,16 @@ impl<'a> Body<'a> {
         if write {
             let value = self.expr_ctx(&args[1], Some(inner))?;
             expect(name, inner, value)?;
+            if hw == Hardware::AtomicCompareExchange {
+                let desired = self.expr_ctx(&args[2], Some(inner))?;
+                expect(name, inner, desired)?;
+            }
         }
         if matches!(
             hw,
             Hardware::AtomicLoad | Hardware::AtomicStore | Hardware::AtomicAdd
                 | Hardware::AtomicExchange | Hardware::AtomicSub | Hardware::AtomicAnd
-                | Hardware::AtomicOr | Hardware::AtomicXor
+                | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicCompareExchange
         ) {
             let order_arg = &args[args.len() - 1];
             let order_name = match order_arg {
@@ -1045,7 +1055,8 @@ impl<'a> Body<'a> {
         // Fetch-add returns the previous value; plain stores
         // and volatile writes return ਖਾਲੀ.
         Ok(if matches!(hw, Hardware::AtomicAdd | Hardware::AtomicExchange | Hardware::AtomicSub
-            | Hardware::AtomicAnd | Hardware::AtomicOr | Hardware::AtomicXor) || !write {
+            | Hardware::AtomicAnd | Hardware::AtomicOr | Hardware::AtomicXor
+            | Hardware::AtomicCompareExchange) || !write {
             inner
         } else {
             Ty::Unit
