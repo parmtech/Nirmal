@@ -970,3 +970,22 @@ Hun da best jod is file de "current best jod" vich hai. Nava jod ohnu
 chaar number (runtime/memory/size/safety) naal harave taan oh nava
 perfect combination ban janda hai; na harave taan purana hi perfect hai
 te khoj agle combination val jaari rehndi hai.
+
+## Apne hi targets beat karo (owner)
+
+Best results da target sirf C/Rust/Zig nahi — **apne hi purane best
+nu beat karna** hai. Har nava result purane best number naal tulna
+karo; je purana best na hareya, taan oh sudhaar nahi hai, chahe rival
+to agge hi kyon na hove.
+
+Rule:
+- Har hisse da current best number is file vich likheya hai; nava kam
+  ohi number haran layi hai.
+- Best hare taan nava best likho, purana record vich rakho (tarih naal).
+- Best na hare taan wajah likho te agla combination try karo — rukna nahi.
+- Target vadhaunde raho: ik vaar beat hoya taan nava target osto uppar.
+- Safety/reliability number vi target ne: conformance, boots, galat
+  execution zero — ehna vich pichhe jaana manzoor nahi.
+
+Aiven Nirmal apne aap naal race karda hai; rival sirf bahar wala nap hai,
+asal takkar apne kal de best naal hai.
