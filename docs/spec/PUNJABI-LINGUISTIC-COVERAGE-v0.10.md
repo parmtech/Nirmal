@@ -6,6 +6,8 @@ Enable natural interaction comparable to communication between native Punjabi sp
 
 ## Coverage
 - Eastern and Western Punjabi varieties, including Majhi, Malwai, Doabi, Puadhi, Pothohari and Jhangochi; include related varieties such as Hindko and Saraiki in separately labeled evaluation tracks, respecting their distinct linguistic identities.
+- **Worldwide Punjabi (owner requirement 2026-12-12):** diaspora Punjabi har desh to — navein shabad, English/Hindi/Urdu code-switching, doosri-teesri peedhi de accent te spelling. Koi boli 'galat Punjabi' nahi; har roop test vich alag score naal aavega, average vich nahi lukega.
+- **Ikko gall, saare tareeke:** ikko matlab de saare paraphrase — chhota/lamba, seedha/ghuma ke, izzat wala/yaaran wala register, muhavra ya saaf shabad — ikko canonical intent den. Paraphrase family test lazmi hai: ik matlab, kai boli/tareeke, ikko jawab.
 - Gurmukhi, Shahmukhi and variable Roman transliteration. Handle script mixing, Unicode variants, orthographic variation and phonetic spelling; preserve original text and distinguish filename identity from linguistic equivalence.
 - Speech: tonal contrasts, aspiration, regional vowel/consonant changes, elision, rhythm, stress, code-switching, different speaking rates and background noise. Speech recognition is a separate stage with multiple candidate transcriptions, not a claim that CPU instructions recognize audio.
 - Code-switching with English, Hindi, Urdu and other languages; preserve technical terms, quoted data, units, numbers and names.
@@ -32,4 +34,4 @@ Collect consented, licensed speech and text from native speakers across regions,
 4. Local semantic model evaluation where rules are insufficient.
 5. Guarded OS integration and native execution; retain K5.1 regression suite.
 6. Native-speaker evaluation, performance and security review before any broad coverage claim.
-No unrestricted natural text execution, inferred privilege, or destructive action from ambiguous/joking utterances. Ask brief clarification when needed. No new implementation or passing tests are asserted by this RFC.
+No unrestricted natural text execution, inferred privilege, or destructive action from ambiguous/joking utterances. Ask brief clarification when needed — **sure na hove taan "ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?" puche bina act karna banned hai**, destructive kam te hamesha confirm. System logical te galti-mukt rakho: deterministic resolution, typed intent, capability + argument validation, zero unauthorized side effects; guess execution path vich kade nahi. No new implementation or passing tests are asserted by this RFC.
