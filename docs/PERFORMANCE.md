@@ -1005,3 +1005,9 @@ Har part da best, parkheya hoya, ikko system vich:
 Eh combination hi Nirmal hai. Jithe hale pichhe haan (branch,
 call) othe proof vadhana baki hai — perfect da dawa odo
 hovega jado har part jeetega, number naal.
+
+### E26-E27 combined (2026-12-12, N2, PR 118/122 conflict fix)
+- Brain: sparse 0.0413 vs dense 0.4592 approximate, parallel
+  chains 0.0194, locality, memoization.
+- Hardware: popcnt 0.247 vs software 5.0972 (20x), avx512f
+  opt-in feature, is machine te holi taan default nahi.
