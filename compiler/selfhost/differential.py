@@ -209,6 +209,26 @@ IR +0.30% (250 backedge), vectorized ginati ohi,
 clang warning, runtime noise — reject. Section
 representative 17 + self-emit !llvm.loop 0 ate
 array vectorized >= 1 verify karda hai.
+E142: restrict/noalias &ਬਦਲ param — guarantee saaf
+nahi (emitter conflicting borrowed arguments accept
+karda si stage0 E111 de khilaf, hun fix; stage0 raw
+pointer alias f(&ਬਦਲ x, p) accept karda hai) ate
+noalias transform bench fayda nahi (median 620.49 ->
+622.05 / 598.23 -> 607.31 ms, binary barabar) —
+reject. Section representative 17 + self-emit te
+noalias/restrict 0 verify karda hai.
+E143: borrow differential gehara — struct/enum/
+storage literal borrow, match arm, assignment,
+return, nested expression context probe (84 case).
+Emitter accept karda si jithe stage0 reject:
+held borrow wale local te sidha assign, held
+reborrow (parent use/sibling/parent assign),
+dangling reborrow/copy return — hun parent-chain
+owner tracking naal dono-reject. Stage0 accept
+karda si jithe emitter reject: *(expr) temporary
+deref, returned-borrow owner (stage0 checker
+returned borrow track nahi karda, known-gap sach
+— emitter hun stage0 barabar accept karda hai).
 
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
@@ -1792,6 +1812,48 @@ def main():
         "nested-borrow": M % "ਬਦਲ x=42; ਰੱਖ a=&x; ਰੱਖ b=&a; ਵਾਪਸ **b;",
         "move-scalar-after": M % "ਬਦਲ x=42; ਰੱਖ y=x; ਵਾਪਸ x+y-42;",
         "borrow-storage": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਪੂਰਨ੩੨; 2];\n" + SEE + M % "ਅਸੁਰੱਖਿਅਤ { ਖ[0]=42; ਵਾਪਸ ਵੇਖੋ(&ਖ[0]); }",
+        # E142: ikko call vich conflicting temporary
+        # borrow (stage0 v0.5-07) dono-reject; shared+
+        # shared ate nested-call borrow match.
+        "arg-conflict-mut": "ਕੰਮ ਜੋੜ(a: &ਬਦਲ ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) { *a=*a+1; *b=*b+1; }\n" + M % "ਬਦਲ x=40; ਜੋੜ(&ਬਦਲ x, &ਬਦਲ x); ਵਾਪਸ x;",
+        "arg-conflict-mixed": "ਕੰਮ ਜੋੜ(a: &ਬਦਲ ਪੂਰਨ੩੨, b: &ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { *a=*a+1; ਵਾਪਸ *b; }\n" + M % "ਬਦਲ x=40; ਵਾਪਸ ਜੋੜ(&ਬਦਲ x, &x);",
+        "arg-reborrow-conflict": "ਕੰਮ ਜੋੜ(a: &ਬਦਲ ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) { *a=*a+1; *b=*b+1; }\nਕੰਮ ਦੋਵਾਰ(r: &ਬਦਲ ਪੂਰਨ੩੨) { ਜੋੜ(&ਬਦਲ *r, &ਬਦਲ *r); }\n" + M % "ਬਦਲ x=40; ਦੋਵਾਰ(&ਬਦਲ x); ਵਾਪਸ x;",
+        "arg-shared-shared": "ਕੰਮ ਜੋੜ(a: &ਪੂਰਨ੩੨, b: &ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *a+*b; }\n" + M % "ਬਦਲ x=21; ਵਾਪਸ ਜੋੜ(&x, &x);",
+        "arg-nested-borrow": SEE + "ਕੰਮ ਜੋੜ(a: &ਬਦਲ ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { *a=*a+n; ਵਾਪਸ *a; }\n" + M % "ਬਦਲ x=21; ਵਾਪਸ ਜੋੜ(&ਬਦਲ x, ਵੇਖੋ(&x));",
+        # E143: borrow gehara — assignment/return/nested
+        # expr/match/struct-enum-storage literal context.
+        # Held-borrow sidha assign, held reborrow parent
+        # use, dangling reborrow/copy return dono-reject;
+        # *(expr) temporary deref ate returned-borrow
+        # (stage0 checker gap) match.
+        "expr-mut-shared": M % "ਬਦਲ x=42; ਵਾਪਸ *(&ਬਦਲ x) + *(&x) - 42;",
+        "expr-shared-shared": M % "ਬਦਲ x=21; ਵਾਪਸ *(&x) + *(&x);",
+        "deref-temp": M % "ਬਦਲ x=42; ਵਾਪਸ *(&x);",
+        "deref-paren-var": M % "ਬਦਲ x=42; ਰੱਖ p=&x; ਵਾਪਸ *(p);",
+        "read-while-shared": M % "ਬਦਲ x=42; ਰੱਖ a=&x; ਜੇ x!=42 { ਵਾਪਸ 1; } ਵਾਪਸ *a;",
+        "write-after-block": M % "ਬਦਲ x=41; ਜੇ ਸੱਚ { ਰੱਖ a=&x; ਜੇ *a!=41 { ਵਾਪਸ 1; } } x=42; ਵਾਪਸ x;",
+        "stale-owner-decl": INC + M % "ਬਦਲ x=41; ਵਧਾਓ(&ਬਦਲ x); ਰੱਖ a=42; x=42; ਵਾਪਸ a;",
+        "return-shared-held-mut": "ਕੰਮ ਦੇਓ(r: &ਪੂਰਨ੩੨) -> &ਪੂਰਨ੩੨ { ਵਾਪਸ r; }\n" + INC + M % "ਬਦਲ x=41; ਰੱਖ a=ਦੇਓ(&x); ਵਧਾਓ(&ਬਦਲ x); ਵਾਪਸ *a;",
+        "return-reborrow-param": "ਕੰਮ ਦੇਓ(r: &ਬਦਲ ਪੂਰਨ੩੨) -> &ਬਦਲ ਪੂਰਨ੩੨ { ਵਾਪਸ &ਬਦਲ *r; }\n" + M % "ਬਦਲ x=42; ਰੱਖ s=ਦੇਓ(&ਬਦਲ x); ਵਾਪਸ *s;",
+        "reborrow-child-call": INC + M % "ਬਦਲ x=41; ਰੱਖ r=&ਬਦਲ x; ਰੱਖ s=&ਬਦਲ *r; ਵਧਾਓ(&ਬਦਲ *s); ਵਾਪਸ *s;",
+        "reborrow-shared-two": M % "ਬਦਲ x=42; ਰੱਖ r=&ਬਦਲ x; ਰੱਖ a=&*r; ਰੱਖ b=&*r; ਵਾਪਸ *a+*b-42;",
+        "held-shared-write": M % "ਬਦਲ x=41; ਰੱਖ a=&x; x=42; ਵਾਪਸ *a;",
+        "write-while-mut-held": M % "ਬਦਲ x=41; ਰੱਖ r=&ਬਦਲ x; x=42; ਵਾਪਸ *r;",
+        "copy-shared-write": M % "ਬਦਲ x=41; ਰੱਖ a=&x; ਰੱਖ b=a; x=42; ਵਾਪਸ *b;",
+        "reborrow-mut-held": M % "ਬਦਲ x=42; ਰੱਖ r=&ਬਦਲ x; ਰੱਖ s=&ਬਦਲ *r; ਵਾਪਸ *r+*s-42;",
+        "reborrow-shared-mut-use": M % "ਬਦਲ x=41; ਰੱਖ r=&ਬਦਲ x; ਰੱਖ a=&*r; *r=42; ਵਾਪਸ *a;",
+        "reborrow-two-held": M % "ਬਦਲ x=42; ਰੱਖ r=&ਬਦਲ x; ਰੱਖ s=&ਬਦਲ *r; ਰੱਖ t=&ਬਦਲ *r; ਵਾਪਸ *s+*t-42;",
+        "reborrow-parent-call": INC + M % "ਬਦਲ x=41; ਰੱਖ r=&ਬਦਲ x; ਰੱਖ s=&ਬਦਲ *r; ਵਧਾਓ(&ਬਦਲ *r); ਵਾਪਸ *s;",
+        "param-reborrow-parent-use": "ਕੰਮ ਵਰਤੋ(r: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਰੱਖ s=&ਬਦਲ *r; *s=*s+1; ਵਾਪਸ *r; }\n" + M % "ਬਦਲ x=41; ਵਾਪਸ ਵਰਤੋ(&ਬਦਲ x);",
+        "assign-parent-child-held": M % "ਬਦਲ x=42; ਬਦਲ y=1; ਬਦਲ r=&ਬਦਲ x; ਰੱਖ s=&ਬਦਲ *r; r=&ਬਦਲ y; ਵਾਪਸ *s;",
+        "assign-mut-borrow-write": M % "ਬਦਲ x=41; ਬਦਲ y=1; ਬਦਲ r=&ਬਦਲ y; r=&ਬਦਲ x; x=42; ਵਾਪਸ *r;",
+        "return-reborrow-local": "ਕੰਮ ਦੇਓ() -> &ਬਦਲ ਪੂਰਨ੩੨ { ਬਦਲ x=42; ਰੱਖ r=&ਬਦਲ x; ਵਾਪਸ &ਬਦਲ *r; }\n" + M % "ਰੱਖ s=ਦੇਓ(); ਵਾਪਸ *s;",
+        "return-copy-borrow": "ਕੰਮ ਦੇਓ() -> &ਬਦਲ ਪੂਰਨ੩੨ { ਬਦਲ x=42; ਰੱਖ r=&ਬਦਲ x; ਰੱਖ s=r; ਵਾਪਸ s; }\n" + M % "ਰੱਖ s=ਦੇਓ(); ਵਾਪਸ *s;",
+        "struct-ref-fields": "ਬਣਤਰ ਜੋੜੀ { a: &ਬਦਲ ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨ }\n" + M % "ਬਦਲ x=40; ਬਦਲ p=ਜੋੜੀ { a: &ਬਦਲ x, b: &ਬਦਲ x }; *p.a=*p.a+1; *p.b=*p.b+1; ਵਾਪਸ x;",
+        "enum-two-ref-payload": "ਚੋਣ ਜੋੜੀ { ਦੋ(&ਬਦਲ ਪੂਰਨ੩੨, &ਬਦਲ ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n" + M % "ਬਦਲ x=40; ਰੱਖ e=ਜੋੜੀ::ਦੋ(&ਬਦਲ x, &ਬਦਲ x); ਵਾਪਸ x;",
+        "storage-ref-elem": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [&ਪੂਰਨ੩੨; 2];\n" + M % "ਬਦਲ x=42; ਅਸੁਰੱਖਿਅਤ { ਖ[0]=&x; ਵਾਪਸ *ਖ[0]; }",
+        "match-arm-held-mut": "ਚੋਣ ਨਤੀਜਾ { ਕੁਝ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n" + INC + M % "ਬਦਲ x=41; ਰੱਖ e=ਨਤੀਜਾ::ਕੁਝ(1); ਰੱਖ a=&x; ਮਿਲਾਨ e { ਕੁਝ(v) => { ਵਧਾਓ(&ਬਦਲ x); } ਕੁਝਨਹੀਂ => { } } ਵਾਪਸ *a;",
+        "held-shared-deref-temp-mut": M % "ਬਦਲ x=42; ਰੱਖ a=&x; ਜੇ *(&ਬਦਲ x)!=42 { ਵਾਪਸ 1; } ਵਾਪਸ *a;",
     }
     bor_reject = {"mut-use-after-move", "mut-shared-conflict",
                   "shared-then-mut", "mut-two",
@@ -1802,7 +1864,20 @@ def main():
                   "mut-param-twice", "borrow-text",
                   "borrow-struct", "borrow-enum",
                   "borrow-temp", "borrow-expr",
-                  "nested-borrow", "borrow-storage"}
+                  "nested-borrow", "borrow-storage",
+                  "arg-conflict-mut", "arg-conflict-mixed",
+                  "arg-reborrow-conflict",
+                  "held-shared-write", "write-while-mut-held",
+                  "copy-shared-write", "reborrow-mut-held",
+                  "reborrow-shared-mut-use", "reborrow-two-held",
+                  "reborrow-parent-call",
+                  "param-reborrow-parent-use",
+                  "assign-parent-child-held",
+                  "assign-mut-borrow-write",
+                  "return-reborrow-local", "return-copy-borrow",
+                  "struct-ref-fields", "enum-two-ref-payload",
+                  "storage-ref-elem", "match-arm-held-mut",
+                  "held-shared-deref-temp-mut"}
     def _synth_bor_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item
@@ -3204,6 +3279,49 @@ def main():
               f"{vec_counts.get('stage0')} "
               f"array_vectorized_emitter="
               f"{vec_counts.get('emitter')} loop_bad=0")
+
+    # E142 restrict/noalias reject proof: &ਬਦਲ param
+    # te noalias guarantee saaf nahi — (1) emitter
+    # conflicting borrowed arguments accept karda si
+    # (stage0 E111 v0.5-07 reject), hun E142 fix naal
+    # dono-reject (borrow synthetic arg-conflict case);
+    # (2) stage0 raw-pointer alias f(&ਬਦਲ x, p) jithe
+    # p=&ਬਦਲ x hai accept karda hai, matlab language
+    # guarantee adhuri hai; (3) noalias transform
+    # reference-heavy loop bench (2000x100000, exit 42)
+    # 30-run interleaved do vaar median 620.49 ->
+    # 622.05 / 598.23 -> 607.31 ms, binary 22296 B
+    # barabar, IR +16 B — fayda measure nahi hoya.
+    # Shared & te noalias bilkul nahi (shared alias
+    # jaiz hai). Eh section representative 17 +
+    # self-emit te noalias/restrict 0 verify karda hai
+    # taan reject faisla har vaar pakka rahe.
+    noalias_counts = []
+    def _synth_noalias_cases(item):
+        nonlocal match, stage0_only
+        name, src = item
+        e_rc, ir = run([str(emitter), str(src)])
+        cases.append((f"noalias/{name}", src, False, None))
+        text = ir.decode("utf-8", "replace")
+        bad = text.count("noalias") + text.count("restrict")
+        ref_params = text.count(
+            "ptr noundef nonnull dereferenceable")
+        if e_rc == 42 and ir and bad == 0:
+            with tally_lock:
+                match += 1
+                noalias_counts.append(ref_params)
+        else:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"noalias/{name}: rc={e_rc} bad={bad}")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_noalias_cases, verify_items))
+    if noalias_counts:
+        print(f"noalias_cases={len(noalias_counts)} "
+              f"ref_param_total={sum(noalias_counts)} "
+              f"noalias_bad=0")
 
     # E118 compile-time benchmark: representative 17
     # program + self-source, stage0 emit-ir vs emitter,
