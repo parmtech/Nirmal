@@ -4063,6 +4063,80 @@ sha256 62ebab2e, IR 1,226,811 B, source
 557,865 B, stage2 233,192 B. Cargo lib 110 +
 bin 11 + conformance 4 + dialect 6 + native
 22/22 + text 4 pass (E143 native assert add).
+
+### E145. Ownership/move differential gehara + moved-holder fix (2026-12-13, C06)
+
+Move baad use hor context probe kite (81 case):
+call arg, struct/enum literal, loop, branch ikko
+side move, match arm, copy type (scalar/text/
+struct/enum/shared) use-after-bind/call. Copy
+type match pehlan hi san; move-only (&mut/DMA/
+droppable ਸਫਾਈ) branch/match-arm/two-arg use
+dono-reject pehlan hi san. Tin diff mile:
+(1) emitter self-assign move-only (r=r, a=a, t=t)
+baad use accept karda si, stage0 reject;
+(2) call-arg move baad owner use (write/shared/
+&mut, cond/nested/decl/assign context) emitter
+reject karda si, stage0 accept (v0.5-06 borrow
+call baad khatam); (3) bare naam eval (r;, t;)
+emitter moved gin ke baad wala use reject karda
+si, stage0 eval move nahi karda. Fix: conflict
+scan (ਉਧਾਰਟਕਰਾਅ, borrow creation, owner read,
+assign held check, fused scan) moved holder nu
+chhad dinda hai, self-assign move-only baad
+binding moved rehnda hai, bare naam eval &mut/DMA
+da moved jhanda wapas saaf karda hai (droppable
+eval dono-reject barkarar). Loop vich move dobara
+iteration te linear checker dono accept karde ne
+-- known-gap sach, guarantee da daava nahi.
+Differential borrow synthetic 21 case add (12
+match exit 42, 9 dono-reject); cases 925, match
+688, both-reject 237, known-gap 0, mismatch 0,
+elapsed 242.9 s. Bootstrap byte-identical sha256
+aeeeec71, IR 1,233,826 B, source 560,319 B,
+stage2 233,192 B. Cargo lib 110 + bin 11 +
+conformance 4 + dialect 6 + native 22/22 + text 4
+pass (E145 native assert add).
+
+### E146. Drop/cleanup differential gehara + temp-field fix (2026-12-13, C06)
+
+ਸਫਾਈ/drop context probe kite (57 case): early
+return, break/continue, nested scope, move baad
+drop, overwrite, param/return owner, match arm,
+two type, alias, trap raah, double drop. Cleanup
+log order scope-reverse/early-return/break/
+overwrite/param/match-arm saare match pehlan hi
+san; loop-body owner, droppable struct-field/
+enum-payload dono-reject pehlan hi san; trap raah
+(overflow/div-zero) cleanup dono nahi chalande,
+signal+stdout barabar. Chaar diff mile:
+(1) bare droppable temp statement (struct literal
+ja call result) emitter accept karke drop leak
+karda si, stage0 reject; (2) droppable storage
+element emitter accept karda si (global owner drop
+kadey nahi, overwrite double ownership), stage0
+reject; (3) ਸਫਾਈ galat signature (0/2 param,
+return type) emitter accept karda si, stage0
+reject; (4) temporary struct field access
+(literal/call/paren .field) emitter reject karda
+si, stage0 accept. Fix: bare droppable result
+statement reject, registration baad droppable
+storage scan reject (typed storage emitter-ahead
+barkarar), ਸਫਾਈ signature pakka (ikko param, ohi
+struct kism, return type nahi), ਅਸਥਾਈਖੇਤਰ helper
+naal temp .field extractvalue. Temp owner field
+access te drop dono leak karde ne -- known-gap
+sach, guarantee da daava nahi. Bare scalar literal
+statement (42;) stage0 accept emitter reject,
+eh slice ton bahar known-gap sach.
+Differential borrow synthetic 23 case add (14
+match, 9 dono-reject); cases 948, match 703,
+both-reject 245, known-gap 0, mismatch 0,
+elapsed 207.1 s. Bootstrap byte-identical sha256
+b459ebe7, IR 1,239,879 B, source 563,350 B,
+stage2 233,216 B. Cargo lib 110 + bin 11 +
+conformance 4 + dialect 6 + native 22/22 + text 4
+pass (E146 native assert add).
 - E143 negation baskaro/baskar enough-stop har script stage0+selfhost, corpus 186 -> 198, Blocked act kadey nahi (joined token hi, bare bas ambiguous); conformance 127/8/0 of 135 partial native pending.
 - E144 negation bandkaro/bandkar stop-do har script stage0+selfhost, corpus 198 -> 210, Blocked act kadey nahi (joined token hi); conformance 127/8/0 of 135 partial native pending.
 - E145 negation thammo/thamm halt har script stage0+selfhost, corpus 210 -> 222, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
