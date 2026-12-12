@@ -2229,6 +2229,75 @@ def main():
         list(pool.map(_synth_sync_cases, sync_cases.items()))
 
 
+
+    # E113 conformance v0.6-20 (partial): debug/release
+    # preserve defined synchronization + observable device
+    # effects. Sync program stage0 -O0/-O2 ate emitter IR
+    # clang -O0/-O2, chaaron raah ikko exit/stdout. Real
+    # device MMIO hale partial hai (conformance note), eh
+    # sirf emitter IR da O0/O2 hissa verify karda hai.
+    opt_cases = {
+        "atomic-thread": sync_cases["thread-two"],
+        "volatile-seq": sync_cases["volatile-seq"],
+        "fence-between": sync_cases["fence-between"],
+        "add-orders": sync_cases["add-orders"],
+        "storage-cell": sync_cases["storage-cell"],
+    }
+    def _synth_opt_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        for opt in ("-O0", "-O2"):
+            cdir = work / f"synth-opt-{name}{opt}"
+            cdir.mkdir()
+            src = cdir / "src.nirmal"
+            src.write_text(src_text, encoding="utf-8")
+            cases.append((f"opt/{name}{opt}", src, False, None))
+            s_bin = cdir / "stage0-bin"
+            s_rc, _ = run([str(stage0), "build", str(src),
+                           "--single-core", opt,
+                           "-o", str(s_bin)])
+            e_rc, ir = run([str(emitter), str(src)])
+            e_ok = False
+            if e_rc == 42 and ir:
+                ll = cdir / "out.ll"
+                ll.write_bytes(ir)
+                host = ([str(HOST_IO_O)] if HOST_IO_O else
+                        [str(ROOT / "compiler/src/host_io.c"),
+                         "-I", str(ROOT / "compiler/src")])
+                c_rc, _ = run([CLANG, opt, str(ll)] + host +
+                              ["-o", str(cdir / "emit-bin")])
+                e_ok = c_rc == 0
+            if s_rc == 0 and e_ok:
+                s_run, s_out = run([str(s_bin)], timeout=10)
+                e_run, e_out = run([str(cdir / "emit-bin")],
+                                   timeout=10)
+                if s_run == e_run == 42 and s_out == e_out:
+                    with tally_lock:
+                        match += 1
+                else:
+                    mismatches.append(
+                        f"opt/{name}{opt}: stage0 rc={s_run} "
+                        f"out={s_out[:60]!r} emitter "
+                        f"rc={e_run} out={e_out[:60]!r}")
+            elif s_rc == 0:
+                with tally_lock:
+                    stage0_only += 1
+                mismatches.append(
+                    f"opt/{name}{opt}: stage0 ok, emitter fail")
+            elif e_ok:
+                with tally_lock:
+                    emitter_only += 1
+                mismatches.append(
+                    f"opt/{name}{opt}: emitter ok, stage0 fail")
+            else:
+                with tally_lock:
+                    both_reject += 1
+                mismatches.append(
+                    f"opt/{name}{opt}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_opt_cases, opt_cases.items()))
+
     mismatches.sort()  # E112: pool order deterministic
     known = [m for m in mismatches
              if m.split("[")[0].split(":")[0].split("/")[-1]

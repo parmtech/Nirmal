@@ -2973,3 +2973,22 @@ Bootstrap byte-identical sha256
 5918a92d25f0b37344eaed5ce1bd296bb1847e388b6b44b43958f5bb05cdd1ff,
 IR 1,350,291 B, source 484,137 B, stage2 221,384 B.
 Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E113. Conformance v0.6-20 emitter O0/O2 sync (2026-12-13, C06)
+Conformance partial/deferred vicho emitter-relevant item
+v0.6-20 si: debug/release preserve defined synchronization
++ observable device effects. Baaki partial kernel/lock
+(N3) ate deferred per-boli (C19) ne, chhede nahi.
+Differential vich opt section add: 5 sync program
+(atomic thread counter, volatile sequence, fence,
+atomic add har order, storage cell) stage0 -O0/-O2 ate
+emitter IR clang -O0/-O2, chaaron raah exit 42 stdout
+barabar, 10 navin match case. Real device MMIO hale
+pending hai, v0.6-20 partial hi reha, dawa nahi vadaya.
+Ginati: cases 536 -> 546, match 331 -> 341,
+both-reject 205, known-gap 0, mismatch 0, elapsed 69.1 s.
+Bootstrap byte-identical sha256
+5918a92d25f0b37344eaed5ce1bd296bb1847e388b6b44b43958f5bb05cdd1ff,
+IR 1,350,291 B, source 484,137 B, stage2 221,384 B
+(emitter nahi badlya, sirf differential + docs).
+Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.

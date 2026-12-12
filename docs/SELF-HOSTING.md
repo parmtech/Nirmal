@@ -169,3 +169,4 @@ element type; LLVM global `[N x elem]`. Differential
 byte-identical SHA prefix `52821633` (emitter untouched).
 - Differential speed E111 (C06): host_io.o precompile + pehla case-set worker pool (jobs env), work dir cleanup; CPU user+sys 162.6 -> 90.2 s (-44%), wall 207.2 -> 100.2 s load ghat te, cases 536 match 331 mismatch 0 known-gap 0 barabar.
 - Differential synthetic parallel E112 (C06): E94-E108 synthetic section worker pool vich, har case apna subdir, tally lock, mismatch sort deterministic; wall median 81.8 -> 80.3 s (noise, shared 1.5-CPU cell), CPU median 85.5 -> 87.6 s, cases 536 match 331 mismatch 0 known-gap 0 har run barabar.
+- Conformance v0.6-20 emitter O0/O2 sync E113 (C06): 5 sync program stage0 -O0/-O2 + emitter IR clang -O0/-O2 chaaron exit 42, 10 navin match; cases 546 match 341 mismatch 0 known-gap 0; real MMIO pending, item partial hi.
