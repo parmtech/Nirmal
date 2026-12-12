@@ -209,6 +209,32 @@ faisla. Jo pehla hi parkheya gaya hai ohda result PERFORMANCE.md vich hai.
 | Branchless select | branch galat andaza mehnga | branchless 0.0505 vs 0.0695 sabit |
 | SoA layout | cache vich sirf lod da data | SoA+freelist jod 3.71–4.63 vs 33.58–34.28 ns/iter sabit |
 
+## Completely out of box soch (owner)
+
+Box to bahar sochna matlab purani hadd nu sawal karna: "eh hamesha aiven
+hi kyon?" Har out-of-box khayal pehla ithe likho, phir chhota test;
+number wadhiya aave taan strategy bane, na aave taan khayal record rahe.
+Pagal khayal mana nahi hai — bina test da dawa mana hai.
+
+Sawal jo har hisse te puchho:
+- Je eh hissa hi na hove taan ki hovega? (zero-cost, hata ke napo)
+- Je ulta kar diye? (data code bane, code data bane; compile time te
+  kam kar do taan runtime khaali rahe)
+- Je sab pehla hi taiyaar hove? (precompute, table, profile offline)
+- Je galti ho hi na sake? (type/proof naal galat haal banan hi na deo)
+- Je boli hi interface hove? (Punjabi vich daso, machine samjhe —
+  clarification naal, guess bina)
+- Je hardware nu sidha gall kariye? (MMIO/DMA capability, vichkarli
+  parat ghatt, safety proof naal)
+- Je ikko cheez kai kam kare? (canonical matlab to code, doc, test,
+  dialect sab bane)
+
+Out-of-box khayal queue: compile-time sab kuch (comptime vadda), data-
+oriented kernel, proof-carrying binary, dialect-first shell to pura OS
+control, self-tuning offline profile jo runtime nu halka rakhe.
+Har khayal da pehla test chhota rakho; vadda khayal, chhota saboot,
+phir vadda kadam.
+
 ## Faisla log (rakheya / chhaddeya)
 
 | Tarih | Item | Faisla | Saboot |
