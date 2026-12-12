@@ -2924,6 +2924,49 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "internal run");
+        // E137 function attributes: har define stage0
+        // parity noredzone nounwind, main nounwind,
+        // extern declare vi noredzone nounwind.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮਦਦ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + 2; }\n\
+             ਜਨਤਕ ਕੰਮ ਜਨਤਕਕੰਮ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ \
+             { ਵਾਪਸ ਮਦਦ(x); }\n\
+             ਬਾਹਰੀ ਕੰਮ ਗਣਿਤ::ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) \
+             -> ਪੂਰਨ੩੨;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜਨਤਕਕੰਮ(40); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "attr emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(
+            ir.lines()
+                .filter(|l| l.starts_with("define "))
+                .all(|l| l.contains("nounwind"))
+                && ir
+                    .lines()
+                    .filter(|l| l.starts_with("declare i32 @pub"))
+                    .all(|l| l.contains("noredzone nounwind"))
+                && ir.contains("declare i32 @pub"),
+            "attribute form: {ir}"
+        );
+        assert!(
+            ir.contains("@main(i32 %argc,ptr %argv) nounwind"),
+            "main nounwind: {ir}"
+        );
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "attr run");
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(

@@ -8453,7 +8453,9 @@
                 ਕਿਸਮਨਾਂਛਾਪੋ(ਕੰਮਪੈਰਾਮਕਿਸਮ[idx * 64 + ei]);
                 ei = ei + 1;
             }
-            ਲਿਖੋ(")\n");
+            // E137: extern declare stage0 parity
+            // noredzone nounwind.
+            ਲਿਖੋ(") noredzone nounwind\n");
             f = f + 1;
         } ਨਹੀਂਤਾਂ {
         ਲਿਖੋ("define ");
@@ -8475,7 +8477,11 @@
             ਸੰਖਿਆਛਾਪੋ(i);
             i = i + 1;
         }
-        ਲਿਖੋ(") {\nentry:\n");
+        // E137: har define stage0 parity noredzone
+        // nounwind (helpers pehlan ton san). Nirmal vich
+        // exception/unwind hai hi nahi; noredzone
+        // kernel/interrupt context layi safe hai.
+        ਲਿਖੋ(") noredzone nounwind {\nentry:\n");
         ਵਰਤਮਾਨ[0] = -1;
         ਜਾਲਸਾਂਝਾ[0] = -1;
         ਜੋੜਸੰਕੇਤ[0] = -1;
@@ -8517,7 +8523,7 @@
         mi = mi + 1;
     }
     ਜੇ ਮੁੱਖਹੈ == 1 {
-        ਲਿਖੋ("define i32 @main(i32 %argc,ptr %argv) {\nentry:\n%has=icmp eq ptr @nirmal_set_args,null\nbr i1 %has,label %skip,label %set\nset:\ncall void @nirmal_set_args(i32 %argc,ptr %argv)\nbr label %skip\nskip:\n%r=call i32 @nirmal_entry()\nret i32 %r\n}\n");
+        ਲਿਖੋ("define i32 @main(i32 %argc,ptr %argv) nounwind {\nentry:\n%has=icmp eq ptr @nirmal_set_args,null\nbr i1 %has,label %skip,label %set\nset:\ncall void @nirmal_set_args(i32 %argc,ptr %argv)\nbr label %skip\nskip:\n%r=call i32 @nirmal_entry()\nret i32 %r\n}\n");
     }
     ਅੰਤਘੋਸ਼ਣਾਵਾਂ();
     ਵਾਪਸ 42;
