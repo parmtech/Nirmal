@@ -310,6 +310,9 @@ fn remap_function_tys(f: &mut Function, structs: &[usize], enums: &[usize]) {
         *ty = remap_ty(*ty, structs, enums);
     }
     f.result = remap_ty(f.result, structs, enums);
+    if let Some(index) = f.drop_for {
+        f.drop_for = Some(structs[index as usize] as u8);
+    }
     fn walk(stmts: &mut [Stmt], structs: &[usize], enums: &[usize]) {
         for stmt in stmts {
             match stmt {

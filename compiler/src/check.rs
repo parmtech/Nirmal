@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Static checks for the single-module integer, bool, text and unit subset.
-use crate::parser::{
-    valid_storage_name, EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty,
-};
+use crate::parser::{valid_storage_name, EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
 use std::collections::{HashMap, HashSet};
 
 /// Bound the total data reserved for zeroed arrays to 256 KiB per module.
@@ -61,7 +59,9 @@ pub(crate) fn hardware(name: &str) -> Option<Hardware> {
     Some(match name {
         "ਅਸਥਿਰਪੜ੍ਹੋ" | "ਅਸਥਿਰਪੜ੍ਹ" => Hardware::VolatileRead,
         "ਅਸਥਿਰਲਿਖੋ" | "ਅਸਥਿਰਲਿਖ" => Hardware::VolatileWrite,
-        "ਪਰਮਾਣੂਪੜ੍ਹੋ" | "ਪਰਮਾਣੂਪੜ੍ਹ" => Hardware::AtomicLoad,
+        "ਪਰਮਾਣੂਪੜ੍ਹੋ" | "ਪਰਮਾਣੂਪੜ੍ਹ" => {
+            Hardware::AtomicLoad
+        }
         "ਪਰਮਾਣੂਲਿਖੋ" | "ਪਰਮਾਣੂਲਿਖ" => Hardware::AtomicStore,
         "ਅੜਿੱਕਾ" | "ਰੁਕਾਵਟ" => Hardware::Fence,
         _ => return None,
@@ -164,6 +164,14 @@ pub fn check_module(
             }
         }
     }
+    for (index, decl) in structs.iter().enumerate() {
+        if decl.has_drop && !functions.iter().any(|f| f.drop_for == Some(index as u8)) {
+            return Err(format!(
+                "struct '{}' declares ਸਫਾਈ but no destructor function is present",
+                decl.name
+            ));
+        }
+    }
     let mut signatures = HashMap::new();
     for f in functions {
         if arrays.contains(f.name.as_str()) {
@@ -174,6 +182,27 @@ pub fn check_module(
         }
         if enums.iter().any(|d| d.name == f.name) {
             return Err(format!("function '{}' conflicts with enum", f.name));
+        }
+        if let Some(index) = f.drop_for {
+            let decl = structs.get(index as usize);
+            if decl.is_none_or(|d| !d.has_drop)
+                || f.params.len() != 1
+                || f.params[0].1 != Ty::Struct(index)
+                || f.result != Ty::Unit
+            {
+                return Err(format!(
+                    "ਸਫਾਈ destructor '{}' must take exactly one owner parameter and return ਖਾਲੀ (v0.4-16)",
+                    f.name
+                ));
+            }
+            if functions
+                .iter()
+                .filter(|g| g.drop_for == Some(index))
+                .count()
+                != 1
+            {
+                return Err(format!("duplicate ਸਫਾਈ destructor for struct #{index}"));
+            }
         }
         if f.interrupt && (!f.params.is_empty() || f.result != Ty::Unit) {
             return Err(format!(
@@ -606,8 +635,13 @@ impl<'a> Body<'a> {
                     let binding = self.read(name)?;
                     (binding.ty, binding.origin.clone())
                 };
-                if ty.is_exclusive_ref() {
+                let droppable = matches!(ty, Ty::Struct(i)
+                    if self.structs.get(i as usize).is_some_and(|d| d.has_drop));
+                if ty.is_exclusive_ref() || droppable {
                     // Move: the old binding is invalid until
+                    // reinitialized. A ਸਫਾਈ owner is move-only so
+                    // destruction happens exactly once (v0.4-16);
+                    // the old binding is invalid until
                     // reinitialized; the borrow changes holder.
                     if let Some(binding) = self.locals.get_mut(name.as_str()) {
                         binding.moved = true;
@@ -698,7 +732,12 @@ impl<'a> Body<'a> {
                     }
                     let target_ty = target.ty;
                     let target_depth = target.depth;
-                    expect_span(name, target_ty, self.expr_ctx(value, Some(target_ty))?, *span)?;
+                    expect_span(
+                        name,
+                        target_ty,
+                        self.expr_ctx(value, Some(target_ty))?,
+                        *span,
+                    )?;
                     // Reinitialization after a move is allowed here;
                     // the old borrow held by this binding ends.
                     self.borrows.retain(|(_, holder, _)| holder != name);
@@ -836,9 +875,7 @@ impl<'a> Body<'a> {
                                 format!("enum '{}' has no variant '{variant}'", decl.name)
                             })?;
                         if arms.iter().filter(|(v, _, _)| v == variant).count() > 1 {
-                            return Err(format!(
-                                "ਮਿਲਾਨ arm '{variant}' given more than once"
-                            ));
+                            return Err(format!("ਮਿਲਾਨ arm '{variant}' given more than once"));
                         }
                         match (payload, binding) {
                             (Some(_), None) => {
@@ -847,9 +884,7 @@ impl<'a> Body<'a> {
                                 ))
                             }
                             (None, Some(_)) => {
-                                return Err(format!(
-                                    "ਮਿਲਾਨ arm '{variant}' has no payload to bind"
-                                ))
+                                return Err(format!("ਮਿਲਾਨ arm '{variant}' has no payload to bind"))
                             }
                             _ => {}
                         }
@@ -1002,9 +1037,7 @@ impl<'a> Body<'a> {
         // Function name as a ਕੰਮਪਤਾ value (v0.5-16): the signature
         // must match exactly; incompatible signatures are distinct
         // types and the mismatch is diagnosed, never converted.
-        if let (Some(want), Expr::Name(name, span)) =
-            (expected.filter(|t| t.is_fn_ptr()), expr)
-        {
+        if let (Some(want), Expr::Name(name, span)) = (expected.filter(|t| t.is_fn_ptr()), expr) {
             if !self.locals.contains_key(name.as_str()) {
                 if let Some(f) = self.signatures.get(name.as_str()) {
                     if f.interrupt {
@@ -1460,10 +1493,10 @@ mod tests {
     fn interrupt_handler_abi_is_distinct() {
         // v0.6-15: handler accepted, ordinary call / fnptr / bad
         // signature rejected. Alias ਵਿਘਨ = canonical ਰੁਕਾਵਟ.
-        assert!(check_source(
-            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { } ਵਿਘਨ ਕੰਮ ਕੁੰਜੀ() { } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }"
-        )
-        .is_ok());
+        assert!(
+            check_source("ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { } ਵਿਘਨ ਕੰਮ ਕੁੰਜੀ() { } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }")
+                .is_ok()
+        );
         for bad in [
             "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਘੜੀ(); ਵਾਪਸ 42; }",
             "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ(ਅ: ਪੂਰਨ੩੨) { }",
@@ -2034,7 +2067,10 @@ mod tests {
              ਕੰਮ f(r: ਨਤੀਜਾ) { ਮਿਲਾਨ r { ਸਫਲ => {} } }",
             "must bind",
         );
-        reject("ਕੰਮ f(x: ਪੂਰਨ੩੨) { ਮਿਲਾਨ x { ਸਫਲ(y) => {} } }", "expected an enum");
+        reject(
+            "ਕੰਮ f(x: ਪੂਰਨ੩੨) { ਮਿਲਾਨ x { ਸਫਲ(y) => {} } }",
+            "expected an enum",
+        );
         reject("ਚੋਣ ਬੁਰਾ { s(ਲਿਖਤ) } ਕੰਮ f() {}", "scalar payloads only");
         reject(
             "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਸਫਲ(ਪੂਰਨ੩੨) } ਕੰਮ f() {}",
@@ -2063,10 +2099,7 @@ mod tests {
                  }
              }",
         );
-        reject(
-            "ਕੰਮ f() { ਰੱਖ r = ਨਤੀਜਾ::ਸਫਲ(42); }",
-            "never guessed",
-        );
+        reject("ਕੰਮ f() { ਰੱਖ r = ਨਤੀਜਾ::ਸਫਲ(42); }", "never guessed");
         reject(
             "ਕੰਮ f() -> ਨਤੀਜਾ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨> { ਵਾਪਸ ਨਤੀਜਾ::ਸਫਲ(ਸੱਚ); }",
             "type mismatch",
@@ -2379,6 +2412,36 @@ mod tests {
         );
         // v0.4-11: no null safe reference.
         reject("ਕੰਮ f() { ਰੱਖ a: &ਪੂਰਨ੩੨ = 0; }", "type mismatch");
+    }
+
+    #[test]
+    fn v04_destructor_owner_is_move_only() {
+        // v0.4-16: ਸਫਾਈ owner moves, never copies; read after
+        // move rejected, reinitialization accepted. ਛੱਡੋ alias
+        // is the same canonical meaning.
+        valid(
+            "ਬਣਤਰ ਸ { x: ਪੂਰਨ੩੨ }
+             ਛੱਡੋ ਕੰਮ ਸ(ਆਪ: ਸ) {}
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ a = ਸ { x: 1 }; ਰੱਖ b = a; a = ਸ { x: 2 }; ਵਾਪਸ b.x + a.x; }",
+        );
+        reject(
+            "ਬਣਤਰ ਸ { x: ਪੂਰਨ੩੨ }
+             ਸਫਾਈ ਕੰਮ ਸ(ਆਪ: ਸ) {}
+             ਕੰਮ f() { ਰੱਖ a = ਸ { x: 1 }; ਰੱਖ b = a; ਰੱਖ y = a.x; }",
+            "moved value",
+        );
+        reject(
+            "ਬਣਤਰ ਸ { x: ਪੂਰਨ੩੨ }
+             ਸਫਾਈ ਕੰਮ ਸ(ਆਪ: ਸ) {}
+             ਸਫਾਈ ਕੰਮ ਸ(ਆਪ: ਸ) {}",
+            "duplicate",
+        );
+        reject("ਸਫਾਈ ਕੰਮ ਅਣਜਾਣ(ਆਪ: ਅਣਜਾਣ) {}", "unknown struct");
+        // Plain ਬਣਤਰ without ਸਫਾਈ stays copyable.
+        valid(
+            "ਬਣਤਰ ਸ { x: ਪੂਰਨ੩੨ }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਸ { x: 21 }; ਰੱਖ b = a; ਵਾਪਸ a.x + b.x; }",
+        );
     }
 
     #[test]

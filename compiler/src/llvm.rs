@@ -161,9 +161,14 @@ pub fn emit_module(
         )
         .unwrap();
     }
+    let drop_fns: HashMap<u8, usize> = functions
+        .iter()
+        .enumerate()
+        .filter_map(|(i, f)| f.drop_for.map(|index| (index, i)))
+        .collect();
     let mut texts = TextSupport::default();
     for (id, f) in functions.iter().enumerate() {
-        Lowering::new(&signatures, &arrays, &mut texts, structs, enums).function(
+        Lowering::new(&signatures, &arrays, &mut texts, structs, enums, &drop_fns).function(
             id,
             f,
             &mut ir,
@@ -267,7 +272,11 @@ fn ty(t: Ty) -> &'static str {
         // ਅੱਖਰ is a 4-byte Unicode scalar in an i32.
         None => match t {
             // A checked reference is a plain native pointer.
-            Ty::Shared(_) | Ty::Exclusive(_) | Ty::RawShared(_) | Ty::RawExclusive(_) | Ty::FnPtr(_) => "ptr",
+            Ty::Shared(_)
+            | Ty::Exclusive(_)
+            | Ty::RawShared(_)
+            | Ty::RawExclusive(_)
+            | Ty::FnPtr(_) => "ptr",
             Ty::Struct(i) => STRUCT_NAMES[i as usize],
             Ty::Enum(i) => ENUM_NAMES[i as usize],
             Ty::F32 => "float",
@@ -303,13 +312,19 @@ impl fmt::Display for Value {
 
 type Signatures<'a> = HashMap<&'a str, (usize, Vec<Ty>, Ty)>;
 type Arrays<'a> = HashMap<&'a str, (usize, usize)>; // symbol index, size in i32 cells
-type LoopTargets = Option<(usize, usize)>; // condition, exit
+type LoopTargets = Option<(usize, usize, usize)>; // condition, exit, scope depth
+/// Owned binding in a lexical scope: (name, type, slot, live flag).
+type Owned<'a> = (&'a str, Ty, usize, Option<usize>);
 
 struct Lowering<'a, 'pool> {
     signatures: &'a Signatures<'a>,
     arrays: &'a Arrays<'a>,
     texts: &'pool mut TextSupport<'a>,
-    locals: HashMap<&'a str, (Ty, usize)>,
+    locals: HashMap<&'a str, (Ty, usize, Option<usize>)>,
+    /// Lexical scopes of owned bindings for ਸਫਾਈ destruction
+    /// (v0.4-16): (name, type, slot, live-flag slot).
+    scopes: Vec<Vec<Owned<'a>>>,
+    drop_fns: &'a HashMap<u8, usize>,
     allocas: String,
     body: String,
     next: usize,
@@ -320,7 +335,6 @@ struct Lowering<'a, 'pool> {
     enums: &'a [EnumDecl],
     proven_increment: Option<*const Stmt>,
 }
-
 
 /// Loop-counter range proof. Returns the one statement `n = n + 1`
 /// that provably cannot overflow, or None. Conditions, all required:
@@ -369,14 +383,10 @@ fn proven_loop_increment(cond: &Expr, body: &[Stmt]) -> Option<*const Stmt> {
                 Expr::Unary(_, e) => expr_touches(e, name),
                 Expr::Call(_, args, _) => args.iter().any(|a| expr_touches(a, name)),
                 Expr::Index(_, e, _) => expr_touches(e, name),
-                Expr::StructLit(_, fields) => {
-                    fields.iter().any(|(_, e)| expr_touches(e, name))
-                }
+                Expr::StructLit(_, fields) => fields.iter().any(|(_, e)| expr_touches(e, name)),
                 Expr::Field(e, _) => expr_touches(e, name),
                 Expr::Variant(_, _, Some(e)) => expr_touches(e, name),
-                Expr::QualifiedCall(_, _, args, _) => {
-                    args.iter().any(|a| expr_touches(a, name))
-                }
+                Expr::QualifiedCall(_, _, args, _) => args.iter().any(|a| expr_touches(a, name)),
                 _ => false,
             }
         }
@@ -397,8 +407,7 @@ fn proven_loop_increment(cond: &Expr, body: &[Stmt]) -> Option<*const Stmt> {
             Stmt::Unsafe(b) => touches(b, name, increment),
             Stmt::FieldAssign(n, _, e) => n == name || expr_touches(e, name),
             Stmt::Match(e, arms) => {
-                expr_touches(e, name)
-                    || arms.iter().any(|(_, _, b)| touches(b, name, increment))
+                expr_touches(e, name) || arms.iter().any(|(_, _, b)| touches(b, name, increment))
             }
             _ => false,
         })
@@ -416,12 +425,15 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         texts: &'pool mut TextSupport<'a>,
         structs: &'a [StructDecl],
         enums: &'a [EnumDecl],
+        drop_fns: &'a HashMap<u8, usize>,
     ) -> Self {
         Self {
             signatures,
             arrays,
             texts,
             locals: HashMap::new(),
+            scopes: Vec::new(),
+            drop_fns,
             allocas: String::new(),
             body: String::new(),
             next: 1,
@@ -467,10 +479,14 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         };
         let cc = if f.interrupt { "x86_intrcc " } else { "" };
         let mut args = Vec::new();
+        self.scopes.push(Vec::new());
         for (i, (name, kind)) in f.params.iter().enumerate() {
             let arg = Value(*kind, format!("%arg{i}"));
             args.push(arg.to_string());
-            self.bind(name, arg);
+            // A ਸਫਾਈ destructor receives the owner for cleanup;
+            // destroying it again here would recurse (v0.4-16).
+            let live = f.drop_for.is_none();
+            self.bind(name, arg, live);
         }
         writeln!(
             ir,
@@ -481,6 +497,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         .unwrap();
         if self.block(&f.body, None) {
             debug_assert_eq!(f.result, Ty::Unit);
+            self.destroy_scopes(0);
             self.line("ret void");
         }
         if self.needs_trap {
@@ -492,24 +509,88 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         ir.push_str("}\n");
     }
 
-    fn bind(&mut self, name: &'a str, value: Value) {
+    fn bind(&mut self, name: &'a str, value: Value, live: bool) {
         // Reserve every slot once on entry, even for declarations inside loops.
         // The initializer still runs at the source declaration on every pass.
         let id = self.id();
-        self.locals.insert(name, (value.0, id));
+        // A ਸਫਾਈ owner carries an i1 live flag: set on bind,
+        // cleared on move-out, checked+cleared on destruction, so
+        // destruction is exactly once on every path (v0.4-16).
+        // Non-droppable bindings pay nothing.
+        let flag = match value.0 {
+            Ty::Struct(index) if live && self.drop_fns.contains_key(&index) => {
+                let flag = self.id();
+                writeln!(self.allocas, "  %slot{flag} = alloca i1").unwrap();
+                self.line(format!("store i1 true, ptr %slot{flag}"));
+                Some(flag)
+            }
+            _ => None,
+        };
+        self.locals.insert(name, (value.0, id, flag));
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.push((name, value.0, id, flag));
+        }
         writeln!(self.allocas, "  %slot{id} = alloca {}", ty(value.0)).unwrap();
         self.line(format!("store {value}, ptr %slot{id}"));
+    }
+
+    /// Clear a droppable owner's live flag after it moves out of
+    /// `expr` (bind/assign/return/call argument): the receiver
+    /// destroys it now, this binding must not (v0.4-16).
+    fn clear_move(&mut self, expr: &Expr) {
+        if let Expr::Name(name, _) = expr {
+            if let Some((_, _, Some(flag))) = self.locals.get(name.as_str()).copied() {
+                self.line(format!("store i1 false, ptr %slot{flag}"));
+            }
+        }
+    }
+
+    fn destroy_one(&mut self, kind: Ty, slot: usize, flag: Option<usize>) {
+        let (Ty::Struct(index), Some(flag)) = (kind, flag) else {
+            return;
+        };
+        let Some(&drop_id) = self.drop_fns.get(&index) else {
+            return;
+        };
+        let live = self.temp(format!("load i1, ptr %slot{flag}"));
+        let (run, skip) = (self.id(), self.id());
+        self.line(format!("br i1 {live}, label %bb{run}, label %bb{skip}"));
+        self.label(run);
+        self.line(format!("store i1 false, ptr %slot{flag}"));
+        let value = self.temp(format!("load {}, ptr %slot{slot}", ty(kind)));
+        self.line(format!(
+            "call void @nirmal_fn_{drop_id}({} {value})",
+            ty(kind)
+        ));
+        self.line(format!("br label %bb{skip}"));
+        self.label(skip);
+    }
+
+    /// Destroy live owners in scopes[from..], reverse declaration
+    /// order, innermost scope first (v0.4-16).
+    fn destroy_scopes(&mut self, from: usize) {
+        let entries: Vec<_> = self.scopes[from..]
+            .iter()
+            .rev()
+            .flat_map(|scope| scope.iter().rev().copied().collect::<Vec<_>>())
+            .collect();
+        for (_, kind, slot, flag) in entries {
+            self.destroy_one(kind, slot, flag);
+        }
     }
 
     /// True iff control can continue into the next statement.
     fn block(&mut self, stmts: &'a [Stmt], targets: LoopTargets) -> bool {
         let mut falls_through = true;
         let mut declared = Vec::new();
+        self.scopes.push(Vec::new());
+        let depth = self.scopes.len() - 1;
         for stmt in stmts {
             match stmt {
                 Stmt::Bind(_, name, annotation, expr, _) => {
                     let value = self.expr_ctx(expr, *annotation);
-                    self.bind(name, value);
+                    self.clear_move(expr);
+                    self.bind(name, value, true);
                     declared.push(name.as_str());
                 }
                 Stmt::Store(name, index, rhs, _) => {
@@ -519,27 +600,38 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     self.line(format!("store {value}, ptr {address}, align 4"));
                 }
                 Stmt::Assign(name, expr, _) => {
-                    let (kind, id) = self.locals[name.as_str()];
+                    let (kind, id, _) = self.locals[name.as_str()];
                     // Loop-counter range proof (see proven_loop_increment):
                     // this exact n = n + 1 cannot overflow.
                     let value = if self.proven_increment == Some(stmt as *const Stmt) {
-                        let current =
-                            self.temp(format!("load {}, ptr %slot{id}", ty(kind)));
+                        let current = self.temp(format!("load {}, ptr %slot{id}", ty(kind)));
                         Value(kind, self.temp(format!("add {} {current}, 1", ty(kind))))
                     } else {
                         self.expr_ctx(expr, Some(kind))
                     };
+                    // Overwriting a live ਸਫਾਈ owner destroys the
+                    // old value first; self-assignment is a no-op
+                    // move and destroys nothing (v0.4-16).
+                    let self_assign = matches!(expr, Expr::Name(n, _) if n == name);
+                    if !self_assign {
+                        self.clear_move(expr);
+                        let flag = self.locals[name.as_str()].2;
+                        self.destroy_one(kind, id, flag);
+                    }
                     self.line(format!("store {value}, ptr %slot{id}"));
+                    if let Some(flag) = self.locals[name.as_str()].2 {
+                        self.line(format!("store i1 true, ptr %slot{flag}"));
+                    }
                 }
                 Stmt::DerefAssign(name, expr) => {
-                    let (kind, id) = self.locals[name.as_str()];
+                    let (kind, id, _) = self.locals[name.as_str()];
                     let inner = kind.ptr_inner().expect("checked exclusive pointer");
                     let value = self.expr_ctx(expr, Some(inner));
                     let address = self.temp(format!("load ptr, ptr %slot{id}"));
                     self.line(format!("store {value}, ptr {address}"));
                 }
                 Stmt::FieldAssign(name, field, expr) => {
-                    let (kind, id) = self.locals[name.as_str()];
+                    let (kind, id, _) = self.locals[name.as_str()];
                     let decl = &self.structs[match kind {
                         Ty::Struct(i) => i as usize,
                         _ => unreachable!("checked struct field assign"),
@@ -559,7 +651,14 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     self.line(format!("store {} {updated}, ptr %slot{id}", ty(kind)));
                 }
                 Stmt::Eval(expr) => {
-                    self.expr(expr);
+                    let value = self.expr(expr);
+                    // A discarded ਸਫਾਈ temporary is destroyed
+                    // immediately, exactly once (v0.4-16).
+                    if let Ty::Struct(index) = value.0 {
+                        if let Some(&drop_id) = self.drop_fns.get(&index) {
+                            self.line(format!("call void @nirmal_fn_{drop_id}({value})"));
+                        }
+                    }
                 }
                 Stmt::Unsafe(inner) => {
                     // Unsafe is a checker boundary only; lowering is
@@ -569,8 +668,14 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 Stmt::Return(value, _) => {
                     if let Some(expr) = value {
                         let value = self.expr_ctx(expr, Some(self.result));
+                        // Returned owner moves out; every other live
+                        // owner is destroyed once, reverse order,
+                        // including on early return (v0.4-16).
+                        self.clear_move(expr);
+                        self.destroy_scopes(0);
                         self.line(format!("ret {value}"));
                     } else {
+                        self.destroy_scopes(0);
                         self.line("ret void");
                     }
                     falls_through = false;
@@ -634,14 +739,16 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                                 .find(|(v, _)| v == variant)
                                 .and_then(|(_, t)| *t)
                                 .expect("checked payload binding");
-                            let raw =
-                                self.temp(format!("extractvalue {value}, 1"));
+                            let raw = self.temp(format!("extractvalue {value}, 1"));
                             let bound = self.decode_payload(raw, bits, payload_ty);
-                            self.bind(name, bound);
+                            self.bind(name, bound, true);
                         }
                         let arm_open = self.block(body, targets);
                         if let Some(name) = binding {
                             self.locals.remove(name.as_str());
+                            if let Some(scope) = self.scopes.last_mut() {
+                                scope.retain(|(n, _, _, _)| n != name);
+                            }
                         }
                         if arm_open {
                             self.line(format!("br label %bb{end}"));
@@ -662,7 +769,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     self.label(run);
                     let previous = self.proven_increment;
                     self.proven_increment = proven_loop_increment(cond, body);
-                    let falls = self.block(body, Some((head, exit)));
+                    let falls = self.block(body, Some((head, exit, self.scopes.len())));
                     self.proven_increment = previous;
                     if falls {
                         self.line(format!("br label %bb{head}"));
@@ -670,7 +777,8 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     self.label(exit);
                 }
                 Stmt::Break | Stmt::Continue => {
-                    let (head, exit) = targets.expect("checked loop control");
+                    let (head, exit, loop_depth) = targets.expect("checked loop control");
+                    self.destroy_scopes(loop_depth);
                     let dest = if matches!(stmt, Stmt::Break) {
                         exit
                     } else {
@@ -684,6 +792,10 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 break;
             }
         }
+        if falls_through {
+            self.destroy_scopes(depth);
+        }
+        self.scopes.pop();
         for name in declared {
             self.locals.remove(name);
         }
@@ -909,10 +1021,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 self.temp(format!("bitcast i{width} {narrowed} to {}", ty(target))),
             )
         } else if target == Ty::Bool {
-            Value(
-                target,
-                self.temp(format!("trunc i{bits} {raw} to i1")),
-            )
+            Value(target, self.temp(format!("trunc i{bits} {raw} to i1")))
         } else {
             let width = target.int_info().map(|(_, w)| w).unwrap_or(32);
             if width == bits {
@@ -951,7 +1060,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             }
             Expr::Char(c) => Value(Ty::Char, (*c as u32).to_string()),
             Expr::Borrow(name, exclusive) => {
-                let (kind, id) = self.locals[name.as_str()];
+                let (kind, id, _) = self.locals[name.as_str()];
                 // In a raw pointer context this is address-of; the
                 // value is the same native pointer either way.
                 let made = match expected.filter(|t| t.is_raw()) {
@@ -1087,7 +1196,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         return Value(want, format!("@nirmal_fn_{index}"));
                     }
                 }
-                let (kind, id) = self.locals[name.as_str()];
+                let (kind, id, _) = self.locals[name.as_str()];
                 // Reference <-> raw pointer coercions are identity
                 // at the native pointer level.
                 let kind = match expected {
@@ -1105,7 +1214,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             Expr::Call(name, args, _) => {
                 // Indirect call through a ਕੰਮਪਤਾ local/parameter:
                 // one native indirect call at the exact signature.
-                if let Some((kind, slot)) = self.locals.get(name.as_str()).copied() {
+                if let Some((kind, slot, _)) = self.locals.get(name.as_str()).copied() {
                     if let Some((params, result)) = kind.fn_sig() {
                         let callee = self.temp(format!("load ptr, ptr %slot{slot}"));
                         let values: Vec<_> = args
@@ -1113,14 +1222,11 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                             .enumerate()
                             .map(|(i, arg)| self.expr_ctx(arg, params.get(i).copied()))
                             .collect();
-                        let params: Vec<_> =
-                            values.iter().map(ToString::to_string).collect();
-                        let call = format!(
-                            "call {} {}({})",
-                            ty(result),
-                            callee,
-                            params.join(", ")
-                        );
+                        for arg in args {
+                            self.clear_move(arg);
+                        }
+                        let params: Vec<_> = values.iter().map(ToString::to_string).collect();
+                        let call = format!("call {} {}({})", ty(result), callee, params.join(", "));
                         return if result == Ty::Unit {
                             self.line(call);
                             Value(Ty::Unit, String::new())
@@ -1144,7 +1250,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     && args.first().is_some_and(|a| {
                         matches!(a, Expr::Text(_))
                             || matches!(a, Expr::Name(n, _)
-                                if self.locals.get(n.as_str()).is_some_and(|(t, _)| *t == Ty::Text))
+                                if self.locals.get(n.as_str()).is_some_and(|(t, _, _)| *t == Ty::Text))
                             || matches!(a, Expr::Call(f, _, _)
                                 if f == "ਪੜ੍ਹੋ" && !self.signatures.contains_key(f.as_str())
                                     || self.signatures.get(f.as_str()).is_some_and(|(_, _, r)| *r == Ty::Text))
@@ -1169,6 +1275,9 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     return self.text_call(op, &values);
                 }
                 let (index, _, result) = declared.expect("checked call");
+                for arg in args {
+                    self.clear_move(arg);
+                }
                 let params: Vec<_> = values.iter().map(ToString::to_string).collect();
                 let call = format!(
                     "call {} @nirmal_fn_{index}({})",
@@ -1632,16 +1741,17 @@ mod tests {
         assert!(!ir.contains("call { i32, i1 }"), "{ir}");
         let fs = parse("ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x * -1; }").unwrap();
         let ir = emit(&fs, None).unwrap();
-        assert!(ir.contains("call { i32, i1 } @llvm.smul.with.overflow"), "{ir}");
+        assert!(
+            ir.contains("call { i32, i1 } @llvm.smul.with.overflow"),
+            "{ir}"
+        );
     }
 
     #[test]
     #[test]
     fn loop_counter_increment_proof_elides_only_proven_check() {
-        let fs = parse(
-            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ i = 1; ਜਦਤੱਕ i <= 50000 { i = i + 1; } ਵਾਪਸ i; }",
-        )
-        .unwrap();
+        let fs =
+            parse("ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ i = 1; ਜਦਤੱਕ i <= 50000 { i = i + 1; } ਵਾਪਸ i; }").unwrap();
         let ir = emit(&fs, None).unwrap();
         assert!(!ir.contains("call { i32, i1 }"), "{ir}");
         let fs = parse(
@@ -1650,10 +1760,9 @@ mod tests {
         .unwrap();
         let ir = emit(&fs, None).unwrap();
         assert!(ir.contains("call { i32, i1 }"), "{ir}");
-        let fs = parse(
-            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ i = 1; ਜਦਤੱਕ i <= 2147483647 { i = i + 1; } ਵਾਪਸ i; }",
-        )
-        .unwrap();
+        let fs =
+            parse("ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ i = 1; ਜਦਤੱਕ i <= 2147483647 { i = i + 1; } ਵਾਪਸ i; }")
+                .unwrap();
         let ir = emit(&fs, None).unwrap();
         assert!(ir.contains("call { i32, i1 }"), "{ir}");
     }

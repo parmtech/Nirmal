@@ -44,7 +44,7 @@ v0.4-12	spec/MEMORY-OWNERSHIP-v0.4.md	Raw pointer dereference outside unsafe rej
 v0.4-13	spec/MEMORY-OWNERSHIP-v0.4.md	Valid unsafe pointer operation allowed when obligations satisfied.	covered	check::tests::v04_raw_pointer_unsafe_subset + raw-pointer.nirmal ਮੁੱਖ exit 42
 v0.4-14	spec/MEMORY-OWNERSHIP-v0.4.md	Uninitialized read rejected.	covered	duplicate_names_and_scope (self-reference in initializer)
 v0.4-15	spec/MEMORY-OWNERSHIP-v0.4.md	Safe out-of-bounds access traps.	covered	storage_effects_and_bounds_in_both_build_modes (negative and one-past-end)
-v0.4-16	spec/MEMORY-OWNERSHIP-v0.4.md	Normal early return destroys live owners once.	deferred	-
+v0.4-16	spec/MEMORY-OWNERSHIP-v0.4.md	Normal early return destroys live owners once.	covered	drop.nirmal (ਸਫਾਈ destructor, exactly-once scope/early-return/move/overwrite/break/param, native exit 42 both -O0/-O2)
 v0.4-17	spec/MEMORY-OWNERSHIP-v0.4.md	Allocation failure handled explicitly.	deferred	-
 v0.4-18	spec/MEMORY-OWNERSHIP-v0.4.md	Freestanding primitive-only program has no allocator dependency.	covered	object_has_machine_code_and_no_host_dependencies
 v0.4-19	spec/MEMORY-OWNERSHIP-v0.4.md	Conflicting unsynchronized access prohibited in safe code.	deferred	-

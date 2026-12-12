@@ -388,3 +388,17 @@ Layout C fixture naal exact match (sizeof=40, offsets 0/8/16/24/32,
 gcc + clang dono). Trivial program hai, speed claim nahi; Zig not
 measured (toolchain unavailable). Quantum-sim lagu nahi — layout
 deterministic ABI rule hai, koi quantum claim nahi.
+
+## E15. Destructor cost (2026-12-12, N1 v0.4-16)
+
+10M loop, har iteration ik ਸਫਾਈ owner bind + scope-exit destroy
+(destructor count = (count*31 + i) % 1000003), -O2, 9 runs, exit 19
+sab te verify, shared VM. Nirmal min/median 0.0878/0.0885s, 15,920 B ·
+C clang manual drop() 0.0879/0.0894s, 15,960 B · C gcc 0.0820/0.0827s,
+15,808 B · Rust Drop 0.0880/0.0885s, 3,663,656 B. Zig not measured
+(toolchain unavailable).
+
+**Faisla (sach):** i1 live-flag + direct call da cost noise andar hai —
+Nirmal C-clang/Rust barabar, gcc thoda tez. Binary Rust to ~230x
+chhota. Ik microbench hai, wadda speed claim nahi. Quantum-sim lagu
+nahi — destruction deterministic order hai, koi quantum claim nahi.
