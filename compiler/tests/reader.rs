@@ -652,3 +652,50 @@ fn related_search_unknown_terms_and_errors_never_grant_a_read() {
     assert_eq!(no_read(&mut s, "੧"), Unsupported);
     assert!(s.history().is_empty());
 }
+
+
+#[test]
+fn compound_related_search_combines_concepts_in_each_file_not_across_files() {
+    let mut s = visited(&["ਨੋਟ"]);
+    let scan = |i| Ok(match i {
+        0 => "ਪਿਆਲੀ ਅਤੇ ਚਾਹ ਦਾ ਕੱਪ",
+        2 => "ਪਾਣੀ ਤੇ ਚਾਹ",
+        3 => "cup",
+        _ => panic!("folder scan"),
+    }.into());
+    assert_eq!(s.search(r#"ਅਰਥ ਤੋਂ "tea" ਤੇ "cup" ਲੱਭੋ"#, scan).unwrap(),
+        Some(RelatedResults(vec!["A  B".into()])));
+    assert_eq!(s.history(), [3]);
+    assert_eq!(no_read(&mut s,"ਪਹਿਲੀ ਵਾਲੀ"), Confirm("A  B".into()));
+    assert_eq!(no_read(&mut s,"ਨਹੀਂ"), Cancelled);
+    assert_eq!(s.search(r#"find related "water" or "cup" in files"#,scan).unwrap(),
+        Some(RelatedResults(vec!["A  B".into(),"ਕੰਮ/ਚਿੱਠੀ".into(),"ਨੋਟ".into()])));
+    assert_eq!(no_read(&mut s,"ਦੂਜੀ ਵਾਲੀ"), Confirm("ਕੰਮ/ਚਿੱਠੀ".into()));
+    expect(&mut s,"ਹਾਂ",2,"ਕੰਮ/ਚਿੱਠੀ","ਪਾਣੀ ਤੇ ਚਾਹ");
+    assert_eq!(s.history(),[2,3]);
+    assert_eq!(s.search(r#"find related "water" and "cup" in files"#,scan).unwrap(),
+        Some(RelatedResults(vec![])));
+    assert_eq!(no_read(&mut s,"ਹਾਂ"),Unsupported);
+}
+
+#[test]
+fn ambiguity_abstains_without_scans_and_consumes_previous_approval() {
+    let mut s = visited(&["ਨੋਟ"]);
+    for (phrase,term,options) in [
+        (r#"ਅਰਥ ਤੋਂ "ਹਾਰ" ਲੱਭੋ"#,"ਹਾਰ",["ਗਲ ਦਾ ਹਾਰ","ਹਾਰ ਜਾਣਾ"]),
+        (r#"find related "cup" or "BANK" in files"#,"BANK",["ਵਿੱਤੀ ਬੈਂਕ","ਦਰਿਆ ਦਾ ਕੰਢਾ"]),
+        (r#"find related "ਕੱਲ੍ਹ" and "tea" in files"#,"ਕੱਲ੍ਹ",["ਬੀਤਿਆ ਕੱਲ੍ਹ","ਆਉਣ ਵਾਲਾ ਕੱਲ੍ਹ"]),
+    ] {
+        assert_eq!(no_read(&mut s,"ਦੂਜੀ ਵਾਲੀ ਖੋਲ੍ਹ ਦੇ"),Confirm("ਕੰਮ/ਚਿੱਠੀ".into()));
+        assert_eq!(s.search(phrase, |_| panic!("ambiguous search scanned a file")).unwrap(),
+            Some(SearchClarify {term:term.into(),options:options.iter().map(|s|(*s).into()).collect()}));
+        assert_eq!(no_read(&mut s,"ਹਾਂ"),Unsupported);
+        assert_eq!(no_read(&mut s,"੧"),Unsupported);
+        assert_eq!(s.history(),[3]);
+    }
+    assert_eq!(s.search(r#"ਅਰਥ ਤੋਂ "ਗਲ ਦਾ ਹਾਰ" ਲੱਭੋ"#, |i| Ok(match i {
+        0 => "necklace", 2 => "ਹਾਰ ਗਿਆ", 3 => "ਹਾਰ", _=>panic!(),
+    }.into())).unwrap(), Some(RelatedResults(vec!["A  B".into()])));
+    assert_eq!(s.search(r#"ਲਿਖਤ ਵਿੱਚ "ਹਾਰ" ਲੱਭੋ"#, |i| Ok(if i==3 {"ਹਾਰ"} else {"necklace"}.into())).unwrap(),
+        Some(SearchResults(vec!["ਨੋਟ".into()])));
+}

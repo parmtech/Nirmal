@@ -376,3 +376,20 @@ fn related_search_cancels_a_pending_edit_and_never_selects_an_edit_target() {
     assert!(s.1.calls.is_empty());
     assert_eq!(s.1.reads, [2]);
 }
+
+
+#[test]
+fn ambiguous_related_search_cancels_edit_approval_without_scanning_or_writing() {
+    let mut s = Test::new();
+    s.turn(r#""B" ਪੜ੍ਹੋ"#);
+    s.preview(r#"ਇਹਦੇ ਵਿੱਚ "new" ਲਿਖ ਦੇ"#, write("B","new"));
+    assert_eq!(s.turn(r#"find related "bank" in files"#),
+        Read(ReadReply::SearchClarify {
+            term:"bank".into(), options:vec!["ਵਿੱਤੀ ਬੈਂਕ".into(),"ਦਰਿਆ ਦਾ ਕੰਢਾ".into()]
+        }));
+    assert_eq!(s.turn("ਹਾਂ"),Read(ReadReply::Unsupported));
+    assert_eq!(s.turn(r#"ਇਹਦੇ ਵਿੱਚ "new" ਲਿਖ ਦੇ"#),Rejected(NeedName));
+    assert_eq!(s.0.reader().history(),[2]);
+    assert!(s.1.calls.is_empty());
+    assert_eq!(s.1.reads,[2]);
+}

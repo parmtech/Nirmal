@@ -12,7 +12,29 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("cup", &["ਕੱਪ", "ਕਪ", "kapp", "cup", "کپ", "कप"]),
     ("work", &["ਕੰਮ", "ਕਾਰਜ", "kamm", "kam", "work", "کم", "کام", "कम्म", "काम", "कार्य"]),
     ("language-punjabi", &["ਪੰਜਾਬੀ", "punjabi", "panjabi", "پنجابی", "पंजाबी"]),
+    ("necklace", &["ਗਲ ਦਾ ਹਾਰ", "ਗਲੇ ਦਾ ਹਾਰ", "ਮਾਲਾ", "necklace", "garland", "gale da haar", "گلے دا ہار", "गले का हार"]),
+    ("defeat", &["ਹਾਰ ਜਾਣਾ", "ਹਾਰ ਹੋਈ", "ਹਾਰ ਗਏ", "ਹਾਰ ਗਿਆ", "ਹਾਰ ਗਈ", "ਸ਼ਿਕਸਤ", "ਸ਼ਿਕਸਤ", "defeat", "lost the match", "شکست", "हार जाना", "पराजय"]),
+    ("financial-bank", &["ਵਿੱਤੀ ਬੈਂਕ", "ਬੈਂਕ ਖਾਤਾ", "ਬੈਂਕ ਵਿੱਚ ਪੈਸੇ", "financial bank", "bank account", "بینک کھاتہ", "बैंक खाता"]),
+    ("river-bank", &["ਦਰਿਆ ਦਾ ਕੰਢਾ", "ਨਦੀ ਦਾ ਕੰਢਾ", "ਦਰਿਆ ਕਿਨਾਰਾ", "river bank", "riverbank", "دریا دا کنارا", "नदी का किनारा"]),
+    ("yesterday", &["ਬੀਤਿਆ ਕੱਲ੍ਹ", "ਲੰਘਿਆ ਕੱਲ੍ਹ", "yesterday", "beeteya kall", "گزرا کل", "बीता कल"]),
+    ("tomorrow", &["ਆਉਣ ਵਾਲਾ ਕੱਲ੍ਹ", "ਅਗਲਾ ਦਿਨ", "tomorrow", "aun wala kall", "آنے والا کل", "आने वाला कल"]),
 ];
+
+// Known underspecified surface forms. Do not silently expand one of these
+// into multiple meanings. Explicit senses above omit the ambiguous bare
+// forms, so an ambiguous word in a document alone is not evidence either.
+const AMBIGUOUS: &[(&[&str], &[&str])] = &[
+    (&["ਹਾਰ", "haar", "har", "ہار", "हार"], &["ਗਲ ਦਾ ਹਾਰ", "ਹਾਰ ਜਾਣਾ"]),
+    (&["bank", "ਬੈਂਕ", "بینک", "बैंक"], &["ਵਿੱਤੀ ਬੈਂਕ", "ਦਰਿਆ ਦਾ ਕੰਢਾ"]),
+    (&["ਕੱਲ੍ਹ", "ਕੱਲ", "ਕਲ੍ਹ", "ਕਲ", "kall", "kal", "کل", "कल"], &["ਬੀਤਿਆ ਕੱਲ੍ਹ", "ਆਉਣ ਵਾਲਾ ਕੱਲ੍ਹ"]),
+];
+
+pub(super) fn ambiguity(query: &str) -> Option<&'static [&'static str]> {
+    let query = words(query);
+    AMBIGUOUS.iter().find_map(|(forms, options)| {
+        forms.iter().any(|form| same(&query, &words(form))).then_some(*options)
+    })
+}
 
 // Keep combining marks, nukta and other word-internal scalars intact.
 // Only explicit punctuation and whitespace delimit a word. This does not
@@ -36,6 +58,7 @@ fn includes(haystack: &[&str], needle: &[&str]) -> bool {
 }
 
 pub(super) fn related(query: &str, text: &str) -> bool {
+    if ambiguity(query).is_some() { return false; }
     let query = words(query);
     if query.is_empty() { return false; }
     let text = words(text);
@@ -77,6 +100,39 @@ mod tests {
             ("new term", "new other term"), ("...", "ਪਾਣੀ"), ("", "ਚਿੱਠੀ"),
         ] { assert!(!related(q,t), "{q} / {t}"); }
     }
+    #[test]
+    fn known_ambiguity_never_expands_without_an_explicit_sense() {
+        for (term, choices) in [
+            ("ਹਾਰ", ["ਗਲ ਦਾ ਹਾਰ","ਹਾਰ ਜਾਣਾ"]),
+            ("BANK", ["ਵਿੱਤੀ ਬੈਂਕ","ਦਰਿਆ ਦਾ ਕੰਢਾ"]),
+            ("कल", ["ਬੀਤਿਆ ਕੱਲ੍ਹ","ਆਉਣ ਵਾਲਾ ਕੱਲ੍ਹ"]),
+        ] {
+            assert_eq!(ambiguity(term), Some(choices.as_slice()));
+            assert!(!related(term, term));
+            for option in choices { assert!(ambiguity(option).is_none()); }
+        }
+        for (q,t) in [
+            ("ਗਲ ਦਾ ਹਾਰ","necklace"), ("ਹਾਰ ਜਾਣਾ","defeat"),
+            ("ਵਿੱਤੀ ਬੈਂਕ","bank account"), ("ਦਰਿਆ ਦਾ ਕੰਢਾ","river bank"),
+            ("ਬੀਤਿਆ ਕੱਲ੍ਹ","yesterday"), ("ਆਉਣ ਵਾਲਾ ਕੱਲ੍ਹ","tomorrow"),
+        ] { assert!(related(q,t), "{q} / {t}"); }
+        for (q,t) in [
+            ("ਗਲ ਦਾ ਹਾਰ","ਹਾਰ ਗਿਆ"), ("ਹਾਰ ਜਾਣਾ","ਮਾਲਾ"),
+            ("ਗਲ ਦਾ ਹਾਰ","ਹਾਰ"), ("ਵਿੱਤੀ ਬੈਂਕ","river bank"),
+            ("ਦਰਿਆ ਦਾ ਕੰਢਾ","bank account"), ("ਦਰਿਆ ਦਾ ਕੰਢਾ","bank"),
+            ("ਬੀਤਿਆ ਕੱਲ੍ਹ","tomorrow"), ("ਆਉਣ ਵਾਲਾ ਕੱਲ੍ਹ","ਕੱਲ੍ਹ"),
+        ] { assert!(!related(q,t), "{q} / {t}"); }
+        for (forms,options) in AMBIGUOUS {
+            for form in *forms {
+                assert_eq!(ambiguity(form),Some(*options));
+                assert!(!GROUPS.iter().any(|(_,aliases)| aliases.iter().any(|alias|same(&words(form),&words(alias)))));
+            }
+            for option in *options {
+                assert!(GROUPS.iter().any(|(_,aliases)|aliases.contains(option)));
+            }
+        }
+    }
+
     #[test]
     fn dictionary_has_nonempty_distinct_groups_and_aliases() {
         for (i, (id, aliases)) in GROUPS.iter().enumerate() {

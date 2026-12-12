@@ -14,6 +14,7 @@ pub enum ReadReply {
     History,
     SearchResults(Vec<String>),
     RelatedResults(Vec<String>),
+    SearchClarify { term: String, options: Vec<String> },
     NoEarlier,
     Content { path: String, text: String },
     Which,
@@ -192,6 +193,12 @@ impl ReadSession {
         // Keep the visit history separate from the next edit target.
         self.focus = None;
         self.matches.clear();
+        if let Some((term, options)) = query.ambiguity() {
+            return Ok(Some(ReadReply::SearchClarify {
+                term: term.to_owned(),
+                options: options.iter().map(|s| (*s).to_owned()).collect(),
+            }));
+        }
         let mut matches = Vec::new();
         for &slot in &self.catalog {
             let text = scan(slot)?;
@@ -215,7 +222,7 @@ impl ReadSession {
         }
         Ok(Some(match query {
             search::Search::Exact(_) => ReadReply::SearchResults(names),
-            search::Search::Related(_) => ReadReply::RelatedResults(names),
+            _ => ReadReply::RelatedResults(names),
         }))
     }
 

@@ -18,6 +18,7 @@ const HELP: &str = r#"nirmal-reader [--disk IMAGE] [--opt O0|O2] [--edit [--save
 ‘ਪਹਿਲਾਂ ਕਿਹੜੀਆਂ ਫ਼ਾਈਲਾਂ ਪੜ੍ਹੀਆਂ ਸੀ?’ ਨਾਲ ਪਿਛਲੀਆਂ ੧੬ ਵਾਰੀਆਂ ਦੀ ਸੂਚੀ ਵੇਖੋ।
 ‘ਲਿਖਤ ਵਿੱਚ "ਪੰਜਾਬੀ" ਲੱਭੋ’ ਨਾਲ ਲਿਖਤ ਵਾਲੀਆਂ ਫ਼ਾਈਲਾਂ ਲੱਭੋ।
 ‘ਅਰਥ ਤੋਂ "ਚਿੱਠੀ" ਲੱਭੋ’ ਨਾਲ ਸ਼ਬਦਕੋਸ਼ ਅਨੁਸਾਰ ਸਬੰਧਤ ਲਿਖਤ ਲੱਭੋ।
+‘ਅਰਥ ਤੋਂ "ਚਾਹ" ਤੇ "ਕੱਪ" ਲੱਭੋ’ ਦੋਵੇਂ ਸ਼ਬਦਾਂ ਦੀ ਖੋਜ ਕਰਦਾ ਏ। ‘ਜਾਂ’ ਨਾਲ ਕੋਈ ਇੱਕ।
 ‘ਸੰਦਰਭ ਭੁੱਲ ਜਾਓ’ ਨਾਲ ਪਿਛਲੇ ਹਵਾਲੇ ਭੁੱਲ ਜਾਣਗੇ। ਬਾਹਰ ਜਾਣ ਲਈ /quit ਲਿਖੋ।
 ਸੋਧ ਲਈ --edit ਵਰਤੋ। ਨਵੀਂ ਡਿਸਕ ਸੰਭਾਲਣ ਲਈ --save-as ਨਾਲ ਨਵਾਂ ਨਾਂ ਦਿਓ।"#;
 
@@ -76,6 +77,10 @@ fn render(session: &ReadSession, reply: ReadReply) -> String {
                 }
                 rows.join("\n")
             }
+        }
+        SearchClarify { term, options } => {
+            let choices = options.iter().map(|s| format!("\"{s}\"")).collect::<Vec<_>>().join(" ਜਾਂ ");
+            format!("\"{term}\" ਦਾ ਕਿਹੜਾ ਅਰਥ? {choices}। ਪੂਰਾ ਖੋਜ ਹੁਕਮ ਦੁਬਾਰਾ ਲਿਖੋ।")
         }
         NoEarlier => "ਇਸ ਤੋਂ ਪਹਿਲਾਂ ਦੀ ਕੋਈ ਫ਼ਾਈਲ ਯਾਦ ਨਹੀਂ।".into(),
         Content { path, text } => {
@@ -204,6 +209,7 @@ impl Session {
                         | ReadReply::Reset
                         | ReadReply::SearchResults(_)
                         | ReadReply::RelatedResults(_)
+                        | ReadReply::SearchClarify { .. }
                 )
         ) {
             verify_history(self.reader(), &vm.history()?)?;

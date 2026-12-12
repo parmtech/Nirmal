@@ -7,15 +7,32 @@ mod dictionary;
 pub(super) enum Search<'a> {
     Exact(&'a str),
     Related(&'a str),
+    Both(&'a str, &'a str),
+    Either(&'a str, &'a str),
 }
 
-impl Search<'_> {
+impl<'a> Search<'a> {
     pub(super) fn matches(self, text: &str) -> bool {
         match self {
             Self::Exact(query) => text.contains(query),
             Self::Related(query) => dictionary::related(query, text),
+            Self::Both(a, b) => dictionary::related(a, text) && dictionary::related(b, text),
+            Self::Either(a, b) => dictionary::related(a, text) || dictionary::related(b, text),
         }
     }
+    // Even in OR searches, a known ambiguity must be resolved first.
+    pub(super) fn ambiguity(self) -> Option<(&'a str, &'static [&'static str])> {
+        let one = |term: &'a str| dictionary::ambiguity(term).map(|options| (term, options));
+        match self {
+            Self::Exact(_) => None,
+            Self::Related(term) => one(term),
+            Self::Both(a,b) | Self::Either(a,b) => one(a).or_else(|| one(b)),
+        }
+    }
+}
+
+fn valid_term(s: &str) -> bool {
+    !s.trim().is_empty() && s.len() <= 128
 }
 
 pub(super) fn request(line: &str) -> Option<Search<'_>> {
@@ -35,10 +52,24 @@ pub(super) fn request(line: &str) -> Option<Search<'_>> {
     let mut parts = line.split('"');
     let before = parts.next()?;
     let value = parts.next()?;
-    let after = parts.next()?;
+    let middle = parts.next()?;
+    let (after, pair) = match parts.next() {
+        None => (middle, None),
+        Some(second) => {
+            if !valid_term(second) || !middle.starts_with(char::is_whitespace)
+                || !middle.ends_with(char::is_whitespace) {
+                return None;
+            }
+            let both = match middle.trim().to_ascii_lowercase().as_str() {
+                "ਅਤੇ" | "ਤੇ" | "ਅਰ" | "and" | "ate" | "te" | "تے" | "اور" | "अते" | "ते" | "और" => true,
+                "ਜਾਂ" | "ਜਾ" | "or" | "jaan" | "یا" | "ਜਾਂ ਕਿ" | "या" => false,
+                _ => return None,
+            };
+            (parts.next()?, Some((both, second)))
+        }
+    };
     if parts.next().is_some()
-        || value.trim().is_empty()
-        || value.len() > 128
+        || !valid_term(value)
         || !before.ends_with(char::is_whitespace)
         || !after.starts_with(char::is_whitespace)
     {
@@ -58,7 +89,7 @@ pub(super) fn request(line: &str) -> Option<Search<'_>> {
         [rest @ .., "ਜੀ" | "ji" | "جی" | "जी"] => rest,
         rest => rest,
     };
-    match (b, a) {
+    let single = match (b, a) {
         (
             ["ਲਿਖਤ" | "ਫਾਈਲਾਂ" | "ਫ਼ਾਈਲਾਂ" | "ਫਾਇਲਾਂ" | "ਫ਼ਾਇਲਾਂ" | "files" | "فائلاں" | "फाइलां" | "लिखत", "ਵਿੱਚ" | "ਵਿਚ" | "ਚ" | "vich" | "وچ" | "विच"],
             ["ਲੱਭੋ" | "ਲੱਭ" | "ਲਭੋ" | "labho" | "لبھو" | "लब्भो"]
@@ -74,6 +105,12 @@ pub(super) fn request(line: &str) -> Option<Search<'_>> {
          ["ਲੱਭ" | "labh" | "لبھ" | "लब्भ", "ਦੇ" | "ਦਿਓ" | "de" | "deo" | "دے" | "दे"]) |
         (["find" | "search", "related"], ["in", "files"]) => Some(Search::Related(value)),
         _ => None,
+    }?;
+    match (single, pair) {
+        (Search::Related(first), Some((true, second))) => Some(Search::Both(first, second)),
+        (Search::Related(first), Some((false, second))) => Some(Search::Either(first, second)),
+        (_, Some(_)) => None,
+        (single, None) => Some(single),
     }
 }
 
@@ -81,7 +118,7 @@ pub(super) fn request(line: &str) -> Option<Search<'_>> {
 fn query(line: &str) -> Option<&str> {
     match request(line)? {
         Search::Exact(value) => Some(value),
-        Search::Related(_) => None,
+        _ => None,
     }
 }
 
@@ -120,6 +157,34 @@ mod tests {
         ] {
             assert_eq!(request(line), None, "{line}");
         }
+    }
+
+    #[test]
+    fn two_concepts_require_an_explicit_complete_related_request() {
+        for (line, expected) in [
+            (r#"ਅਰਥ ਤੋਂ "ਚਾਹ" ਤੇ "ਕੱਪ" ਲੱਭੋ"#, Search::Both("ਚਾਹ","ਕੱਪ")),
+            (r#"FIND RELATED "tea" AND "cup" IN FILES"#, Search::Both("tea","cup")),
+            (r#"معنی توں "چائے" یا "پانی" لبھ دے"#, Search::Either("چائے","پانی")),
+            (r#"अर्थ नाल "चाय" और "कप" लब्भ दे"#, Search::Both("चाय","कप")),
+            (r#"arth ton "tea" or "water" labh de"#, Search::Either("tea","water")),
+        ] { assert_eq!(request(line), Some(expected), "{line}"); }
+        for line in [
+            r#"find "tea" and "cup" in files"#,
+            r#"find related "tea" "cup" in files"#,
+            r#"find related "tea"and "cup" in files"#,
+            r#"find related "tea" and"cup" in files"#,
+            r#"find related "tea" and "" in files"#,
+            r#"find related "tea" and "cup" or "water" in files"#,
+            r#"find related "tea" not "cup" in files"#,
+            r#"find related "tea" and "cup" in files ਤੇ ਮਿਟਾ ਦੇ"#,
+            r#"find related "tea" and "cup" in files?"#,
+        ] { assert_eq!(request(line), None, "{line}"); }
+        assert!(Search::Both("tea","cup").matches("ਚਾਹ ਦਾ ਕੱਪ"));
+        assert!(!Search::Both("tea","cup").matches("ਚਾਹ"));
+        assert!(Search::Either("tea","cup").matches("ਚਾਹ"));
+        assert!(!Search::Either("tea","cup").matches("ਪਾਣੀ"));
+        assert_eq!(Search::Both("tea","ਹਾਰ").ambiguity().map(|x|x.0), Some("ਹਾਰ"));
+        assert!(Search::Exact("ਹਾਰ").ambiguity().is_none());
     }
 
     #[test]

@@ -82,9 +82,25 @@ arth ton "chithi" labh de
 find related "letter" in files
 ~~~
 
-For example, the demo volume contains "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ". Searching for related "hello" returns the note; exact "hello" does not. The initial nine lexical groups cover greetings, correspondence, water, books, files, tea, cups, work and Punjabi. A query belonging to one group searches its reviewed variants in Gurmukhi, Shahmukhi, Roman, Devanagari and English. Unknown terms use whole-word or contiguous phrase matching without expansion. The related mode ignores ASCII case and selected word-separating punctuation; combining marks remain part of each word. It does not normalize or modify filenames or original data. Relatedness is approximate: polysemous words can produce false positives, and unmatched dialect variants can be missed. This is not contextual semantic understanding, a general dictionary or a learned model.
+For example, the demo volume contains "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ". Searching for related "hello" returns the note; exact "hello" does not. The first nine lexical groups cover greetings, correspondence, water, books, files, tea, cups, work and Punjabi. A query belonging to one group searches its reviewed variants in Gurmukhi, Shahmukhi, Roman, Devanagari and English. Unknown terms use whole-word or contiguous phrase matching without expansion. The related mode ignores ASCII case and selected word-separating punctuation; combining marks remain part of each word. It does not normalize or modify filenames or original data. Relatedness is approximate: polysemous words can produce false positives, and unmatched dialect variants can be missed. This is not contextual semantic understanding, a general dictionary or a learned model.
 
 The results are labelled as dictionary matches. They use the same bounded scan and confirmation flow in the read-only reader and opt-in editor. Scans do not record a visit or authorize any mutation; a search cancels a pending edit and clears its edit focus. A later explicit file selection and edit proposal still require fresh approval. Results remain in catalogue order. There is no network request, automatic execution or change to the native protocol.
+
+## ਦੋ ਅਰਥ ਇਕੱਠੇ ਲੱਭੋ ਅਤੇ ਬਹੁਅਰਥੀ ਸ਼ਬਦ ਸਪੱਸ਼ਟ ਕਰੋ
+
+~~~text
+ਅਰਥ ਤੋਂ "ਚਾਹ" ਤੇ "ਕੱਪ" ਲੱਭੋ
+ਅਰਥ ਤੋਂ "ਚਾਹ" ਜਾਂ "ਪਾਣੀ" ਲੱਭੋ
+find related "tea" and "cup" in files
+معنی توں "چائے" یا "پانی" لبھ دے
+अर्थ नाल "चाय" और "कप" लब्भ दे
+~~~
+
+The explicit AND / OR grammar takes exactly two quoted terms, each at most 128 UTF-8 bytes. AND requires both lexical concepts in the same file, in either order; OR requires either. They do not imply a grammatical relationship between the concepts. Exact search is still single-term and byte-exact. Mixed operators, third terms, negated or incomplete requests are refused.
+
+Known ambiguous terms require clarification before any file scan. The first bounded ambiguity table covers ਹਾਰ (necklace / defeat), bank (financial institution / riverbank), and ਕੱਲ੍ਹ (past / future day). Submit the full search again with an explicit sense, for example `ਅਰਥ ਤੋਂ "ਗਲ ਦਾ ਹਾਰ" ਲੱਭੋ`. The choices are examples of supported senses, not an exhaustive dictionary. Bare ambiguous document words do not count as evidence of a particular sense. Unknown terms still use whole-word or phrase matching; other polysemy may remain. There is no automatic temporal date calculation.
+
+A clarification clears any pending read or edit and edit focus without changing the visit history; a bare “ਹਾਂ” or ordinal cannot complete it. Both modes use the existing private guest and bounded read-only scan. No native protocol or storage format changes were needed.
 
 ## Build and replay
 
@@ -119,4 +135,4 @@ This is a typed, rule-based research interface. It has no microphone input, gene
 
 K5.1 permits 16 entries including directories, 64-byte relative paths and 128-byte single-line text. The host caps one input line at 4,096 bytes and drains longer lines. The command parser never passes a user path to the host filesystem. Use trusted local builds and test volumes.
 
-The native history model and Rust session each have a 4,096-step comparison test. The emulator suite runs four reader-related boots per optimization level. It seeds the sample, probes malformed commands and directory reads, checks the 104-turn dialogue, then tries an unmarked volume. Compare `kernel/build/dialogue-O2.txt` and `dialogue-O2.expected`. The raw protocol checks rejection, rollover and reset. Its transcript is `kernel/build/shell-reader-wire-O2.serial`. The suite compares both optimization levels and checks that the input volumes are byte-identical after each reader test.
+The native history model and Rust session each have a 4,096-step comparison test. The emulator suite runs four reader-related boots per optimization level. It seeds the sample, probes malformed commands and directory reads, checks the 118-turn dialogue, then tries an unmarked volume. Compare `kernel/build/dialogue-O2.txt` and `dialogue-O2.expected`. The raw protocol checks rejection, rollover and reset. Its transcript is `kernel/build/shell-reader-wire-O2.serial`. The suite compares both optimization levels and checks that the input volumes are byte-identical after each reader test.

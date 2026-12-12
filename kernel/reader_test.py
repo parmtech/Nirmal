@@ -141,6 +141,20 @@ turns = [
     ('find related "hello" in files ਤੇ ਮਿਟਾ ਦੇ', unknown),
     ("ਹਿਸਟਰੀ ਵਿਖਾਓ", history(2)),
     ("/reset", reset),
+    ('ਅਰਥ ਤੋਂ "hello" ਜਾਂ "punjabi" ਲੱਭੋ', 'ਸ਼ਬਦਕੋਸ਼ ਅਨੁਸਾਰ ਸਬੰਧਤ ਫ਼ਾਈਲਾਂ:\n1  "ਨੋਟ"\n2  "ਕੰਮ/ਚਿੱਠੀ"'),
+    ("ਦੂਜੀ ਵਾਲੀ", ask_letter),
+    ('ਅਰਥ ਤੋਂ "ਹਾਰ" ਲੱਭੋ', '"ਹਾਰ" ਦਾ ਕਿਹੜਾ ਅਰਥ? "ਗਲ ਦਾ ਹਾਰ" ਜਾਂ "ਹਾਰ ਜਾਣਾ"। ਪੂਰਾ ਖੋਜ ਹੁਕਮ ਦੁਬਾਰਾ ਲਿਖੋ।'),
+    ("ਹਾਂ", unknown),
+    ("1", unknown),
+    ('find related "hello" and "punjabi" in files', "ਸ਼ਬਦਕੋਸ਼ ਅਨੁਸਾਰ ਕੋਈ ਸਬੰਧਤ ਫ਼ਾਈਲ ਨਹੀਂ ਮਿਲੀ।"),
+    ('find related "hello" and "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ" in files', 'ਸ਼ਬਦਕੋਸ਼ ਅਨੁਸਾਰ ਸਬੰਧਤ ਫ਼ਾਈਲਾਂ:\n1  "ਨੋਟ"'),
+    ("1", ask_note),
+    ("ਹਾਂ", note),
+    ('معنی توں "پنجابی" یا "bank" لبھ دے', '"bank" ਦਾ ਕਿਹੜਾ ਅਰਥ? "ਵਿੱਤੀ ਬੈਂਕ" ਜਾਂ "ਦਰਿਆ ਦਾ ਕੰਢਾ"। ਪੂਰਾ ਖੋਜ ਹੁਕਮ ਦੁਬਾਰਾ ਲਿਖੋ।'),
+    ('ਅਰਥ ਤੋਂ "ਦਰਿਆ ਦਾ ਕੰਢਾ" ਲੱਭੋ', "ਸ਼ਬਦਕੋਸ਼ ਅਨੁਸਾਰ ਕੋਈ ਸਬੰਧਤ ਫ਼ਾਈਲ ਨਹੀਂ ਮਿਲੀ।"),
+    ('अर्थ नाल "कल" लब्भ दे', '"कल" ਦਾ ਕਿਹੜਾ ਅਰਥ? "ਬੀਤਿਆ ਕੱਲ੍ਹ" ਜਾਂ "ਆਉਣ ਵਾਲਾ ਕੱਲ੍ਹ"। ਪੂਰਾ ਖੋਜ ਹੁਕਮ ਦੁਬਾਰਾ ਲਿਖੋ।'),
+    ("ਹਿਸਟਰੀ ਵਿਖਾਓ", history(1)),
+    ("/reset", reset),
 ]
 
 
@@ -216,7 +230,7 @@ def test(opt):
         if disk.read_bytes() != bytes(1 << 20):
             raise ValueError("unmarked disk changed")
     evidence = (f"{opt} reader V3 passed 4 boots and {len(turns)} dialogue turns, "
-                "16-entry guest history, exact and dictionary search without visits, corrections and reset verified, "
+                "16-entry guest history, exact and compound dictionary search, ambiguity without scans, corrections and reset verified, "
                 "unmarked disk refused, volumes byte-identical")
     (out / f"reader-{opt}.log").write_text(evidence + "\n", encoding="utf-8")
     print(evidence, flush=True)
