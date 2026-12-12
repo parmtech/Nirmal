@@ -1474,6 +1474,7 @@ impl<'a> Body<'a> {
                         "function '{name}' as a value needs a ਕੰਮਪਤਾ type from context; the signature is never guessed at byte {span}"
                     ));
                 }
+                self.lookup(name, *span)?;
                 let ty = self.read(name)?.ty;
                 if !ty.is_ref() && self.active_borrow(name) == Some(true) {
                     return Err(format!(

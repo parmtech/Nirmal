@@ -2169,10 +2169,13 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Global opt-in flags: eh dono tests ikko vaari na chalan.
+    static FLAG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     use crate::parser::{parse, parse_module};
 
     #[test]
     fn fma_contract_is_opt_in_only() {
+        let _guard = FLAG_LOCK.lock().unwrap();
         // Default exact IEEE mul+add; --fma-contract naal hi
         // llvm.fma (rounding ik vaari), NaN semantics barkarar.
         let fs = parse(
@@ -2190,6 +2193,7 @@ mod tests {
 
     #[test]
     fn float_reassoc_is_opt_in_only() {
+        let _guard = FLAG_LOCK.lock().unwrap();
         let fs = parse(
             "ਕੰਮ f(x: ਦਸ਼ਮਲਵ੬੪, y: ਦਸ਼ਮਲਵ੬੪) -> ਦਸ਼ਮਲਵ੬੪ { ਵਾਪਸ x + y; }",
         )
@@ -2246,6 +2250,7 @@ mod tests {
 
     #[test]
     fn floats_and_char_lower_at_native_width() {
+        let _guard = FLAG_LOCK.lock().unwrap();
         let fs = parse(
             "ਕੰਮ f(a: ਦਸ਼ਮਲਵ੩੨, b: ਦਸ਼ਮਲਵ੬੪, c: ਅੱਖਰ) -> ਪੂਰਨ੩੨ {
                 ਰੱਖ x: ਦਸ਼ਮਲਵ੩੨ = a * 2.0;
