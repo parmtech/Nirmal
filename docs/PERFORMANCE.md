@@ -9,29 +9,6 @@ ehna chaaran te parkheya janda hai.
 ਪੰਜਾਬੀ ਵਿੱਚ: ਜਿਹੜੀ ਚਾਲ ਸਭ ਤੋਂ ਤੇਜ਼ ਤੇ ਸੁਰੱਖਿਅਤ ਸਾਬਤ ਹੋਵੇ, ਉਹੀ ਰੱਖੋ;
 ਜਿਹੜੀ ਹੌਲੀ ਪਵੇ, ਉਹਦਾ ਕਾਰਨ ਲਿਖ ਕੇ ਛੱਡੋ — ਮੁੜ ਉਹੀ ਗ਼ਲਤੀ ਨਾ ਹੋਵੇ।
 
-## Benchmark bar (owner, 2026-12-12) — C/Rust/Zig to uppar
-
-**C, Rust, Zig hi benchmark ne** — duniya diyaan sab to tez te reliable
-languages. Hor kise naal tulna karke khush nahi hona. **Target: ohna to
-uppar result le ke hi agge turna hai** — har metric te alag:
-
-| Metric | Bar (sab to best rival) | Hun Nirmal (E1/E2) | Gap / target |
-| --- | --- | --- | --- |
-| Run speed | C 0.0111s | 0.0122s | ~10% pichhe → trap hoist (E4) naal bar to uppar |
-| Binary size | C 15,968 B | **15,920 B** | **bar to uppar hai** — rakho, vadhan na deo |
-| Compile time | C 0.0968s | 0.0978s | lagbhag barabar → cache experiment |
-| Front-end check | (rival kol nahi) | 1.6 ms | apni takat — LSP/formatter is te bane |
-| Memory RSS | ~10,984 KiB sab | 10,980 KiB | barabar, par number dhokha hai — VmHWM napo |
-| Scheduler policy | C 4.543 ns/tick | **4.311 ns/tick** | **bar to uppar hai** (policy only, E7 asal tick) |
-| Reliability | Rust safety / C control / Zig simplicity | trap ON, 48 boots, conformance guard | teeno di best gall ikko jagah — eh asal jeet hai |
-
-Rule: je koi metric bar to thalle hai, oh is file vich **gap** likheya
-rahega te usda experiment queue vich hovega. "Lagbhag barabar" nu jeet
-nahi kehna. Jeet sirf number naal, ikko workload/machine/flags saaf
-likh ke. Reliability vich uppar hon da matlab: C jinna control, Rust
-jinni safety, Zig jinni saafgi — te Punjabi vich galti samajh aave,
-jo teeno kol nahi hai.
-
 ## Hun tak de number (sach, caveat naal)
 
 ### E1. Hosted workload vs C/Rust/Zig (2026-12-12, `benchmarks/README.md`)
@@ -113,3 +90,18 @@ image karna peya (PR #14).
 - E7: kernel tick asal cost (switch+IRQ+IPI ack) vs policy-only E2.
 - E8: formatter/LSP diagnostics da kharcha — sahi program te zero,
   galti wale te kinna (owner focus: sahi raste te bojh nahi).
+
+### E5. Suite v2: call / branch / divmod (2026-12-12, N2)
+`benchmarks/bench.py --workload all`, run median 9, jawab har bhasha
+vich ikko: workload Nirmal 0.0125/C 0.0111/Rust 0.0115/Zig 0.0164;
+call 0.0184/0.0165/0.0175/0.0189; branch (Collatz) 0.0161/0.0106/
+0.0111/0.0185; divmod 0.0179/0.0932/0.1131/0.1200.
+- **Best:** divmod ~5x tez (do vaar repeat, ikko jawab, koi idiv nahi
+  dono binary vich). Hypothesis: overflow-trap/range jaankari LLVM
+  loop optimization nu madad kardi hai — pakka karna bacha hai, aam
+  speed dawa nahi.
+- **Low:** branch-heavy Collatz vich ~50% pichhe C to — trap check har
+  kadam te. E4 da pehla target eh hai.
+- Call-heavy C/Rust de ~10% andar; inline kam karda hai.
+- Faisla: suite v2 rakheya; E4 trap-hoist to baad branch/divmod dubara
+  napo — je divmod fayda trap jaankari to hai, hoist naal oh na ghate.
