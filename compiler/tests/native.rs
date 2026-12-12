@@ -363,6 +363,52 @@ mod linux {
     }
 
     #[test]
+    fn linker_choice_and_link_args() {
+        // C17: --linker/--link-arg reach the link step (build
+        // only); a bad linker fails without publishing output,
+        // and the flags are diagnosed, not ignored, elsewhere.
+        let dir = TempDir::new();
+        let out = dir.0.join("linked");
+        success(
+            compiler("build", "sum42.nirmal")
+                .args([
+                    "--entry",
+                    "ਪਰਖ",
+                    "--linker",
+                    "lld",
+                    "--link-arg",
+                    "-Wl,--build-id=none",
+                    "-O2",
+                    "-o",
+                ])
+                .arg(&out),
+        );
+        assert_eq!(run(&out).code(), Some(42));
+        let bad = dir.0.join("bad-linker");
+        for args in [
+            vec!["--linker", "nirmal-no-such-linker"],
+            vec!["--linker", "-lld"],
+            vec!["--link-arg", ""],
+        ] {
+            let result = compiler("build", "sum42.nirmal")
+                .args(["--entry", "ਪਰਖ"])
+                .args(&args)
+                .arg("-o")
+                .arg(&bad)
+                .output()
+                .unwrap();
+            assert!(!result.status.success(), "{args:?}: {result:?}");
+            assert!(!bad.exists(), "{args:?} published output on failure");
+        }
+        let result = compiler("emit-obj", "sum42.nirmal")
+            .args(["--entry", "ਪਰਖ", "--linker", "lld", "-o"])
+            .arg(dir.0.join("x.o"))
+            .output()
+            .unwrap();
+        assert!(!result.status.success(), "emit-obj --linker: {result:?}");
+    }
+
+    #[test]
     fn sparse_tile_dataflow_exit_42_both_opt_levels() {
         // E32 brain/sparse: only the active tile computes; the
         // masked-tile bounds proof elides the storage guard.
