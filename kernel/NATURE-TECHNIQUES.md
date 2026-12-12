@@ -73,3 +73,13 @@ False positives come from legitimate grams missing in training
 — more self coverage, not more detectors, is the lever past
 256. Candidate: anomaly flag on the syscall path (flag, never
 block on detector alone; capability checks remain authority).
+
+## Kitchen mise en place (tested 2026-12-12)
+
+`bench_kitchen.c`: prefetch next task's 16 KiB working set
+during current slice vs cold switch. Cold 700–1105 ns/switch,
+mise-en-place 956–1305 ns/switch: **no clear win** on one core
+— prefetch issue cost is paid by the same core that would pay
+the miss, and the hardware prefetcher already covers sequential
+lines. Verdict: not adopted for same-core switching; revisit
+only with a helper core / DMA staging where someone else pays.
