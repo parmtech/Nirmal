@@ -39,6 +39,20 @@ find overlap, starts/ends, text comparison saare op,
 control/NUL literal, concat dono-reject (stage0 lexer
 sirf backslash, quote, n, r, t escape dinda hai). Char literal
 known-gap hai (E64 other worker).
+E99: synthetic integer width edge case vi — min/max
+literal har width, hex/binary (invalid/empty/upper
+prefix dono-reject), shift boundary, division sign,
+signed/unsigned compare, checked conversion widen/
+narrow trap, runtime overflow trap har width, literal
+out-of-range ate mixed-width add dono-reject.
+E100: synthetic struct/enum/match edge case vi — field
+order, copy/mutation, param/return, generic struct/enum,
+field/payload scalar type, nested match; nested/empty
+struct, mixed/struct payload, enum-in-struct, wildcard/
+guard, struct/enum compare, missing/unknown/dup field,
+nonexhaustive/dup arm, unknown variant, payload type/
+arity, immutable field, text/ptr field, recursive
+struct, nested same-var binding dono-reject.
 
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
@@ -587,6 +601,257 @@ def main():
             both_reject += 1
             if name not in string_reject:
                 mismatches.append(f"string/{name}: dono build fail")
+
+    # E99 synthetic integer width edge: min/max literal
+    # har width, hex/binary, shift boundary, division sign,
+    # signed/unsigned compare, checked conversion widen/
+    # narrow (overflow trap), runtime overflow trap har
+    # width, literal out-of-range dono-reject.
+    int_cases = {
+        "minmax": M % ("ਰੱਖ a: ਪੂਰਨ੮ = -128; ਜੇ a + 127 != -1 { ਵਾਪਸ 1; } "
+                       "ਰੱਖ b: ਪੂਰਨ੧੬ = -32768; ਜੇ b + 32767 != -1 { ਵਾਪਸ 2; } "
+                       "ਰੱਖ c: ਪੂਰਨ੩੨ = -2147483648; ਜੇ c + 2147483647 != -1 { ਵਾਪਸ 3; } "
+                       "ਰੱਖ d: ਪੂਰਨ੬੪ = -9223372036854775808; "
+                       "ਜੇ d + 9223372036854775807 != -1 { ਵਾਪਸ 4; } "
+                       "ਰੱਖ e: ਕੁਦਰਤੀ੮ = 255; ਜੇ e - 255 != 0 { ਵਾਪਸ 5; } "
+                       "ਰੱਖ f: ਕੁਦਰਤੀ੧੬ = 65535; ਜੇ f - 65535 != 0 { ਵਾਪਸ 6; } "
+                       "ਰੱਖ g: ਕੁਦਰਤੀ੩੨ = 4294967295; ਜੇ g - 4294967295 != 0 { ਵਾਪਸ 7; } "
+                       "ਰੱਖ h: ਕੁਦਰਤੀ੬੪ = 18446744073709551615; "
+                       "ਜੇ h % 10 != 5 { ਵਾਪਸ 8; } "
+                       "ਰੱਖ i: ਕੁਦਰਤੀਆਕਾਰ = 18446744073709551615; "
+                       "ਜੇ i % 10 != 5 { ਵਾਪਸ 9; } "
+                       "ਰੱਖ j: ਪੂਰਨਆਕਾਰ = -9223372036854775808; "
+                       "ਜੇ j + 9223372036854775807 != -1 { ਵਾਪਸ 10; } ਵਾਪਸ 42;"),
+        "hex-binary": M % ("ਜੇ 0x2A != 42 { ਵਾਪਸ 1; } "
+                           "ਜੇ 0b101010 != 42 { ਵਾਪਸ 2; } "
+                           "ਰੱਖ a: ਕੁਦਰਤੀ੮ = 0xFF; ਜੇ a != 255 { ਵਾਪਸ 3; } "
+                           "ਰੱਖ b: ਪੂਰਨ੬੪ = 0x7FFFFFFFFFFFFFFF; "
+                           "ਜੇ b != 9223372036854775807 { ਵਾਪਸ 4; } ਵਾਪਸ 42;"),
+        "shift-boundary": M % ("ਰੱਖ a: ਪੂਰਨ੮ = 1; ਜੇ a << 7 != -128 { ਵਾਪਸ 1; } "
+                               "ਰੱਖ b: ਕੁਦਰਤੀ੮ = 128; ਜੇ b >> 7 != 1 { ਵਾਪਸ 2; } "
+                               "ਰੱਖ c: ਪੂਰਨ੮ = -128; ਜੇ c >> 7 != -1 { ਵਾਪਸ 3; } "
+                               "ਜੇ 1 << 30 != 1073741824 { ਵਾਪਸ 4; } "
+                               "ਰੱਖ d: ਪੂਰਨ੬੪ = 1; ਜੇ d << 62 != 4611686018427387904 { ਵਾਪਸ 5; } "
+                               "ਰੱਖ e: ਕੁਦਰਤੀ੬੪ = 1; ਜੇ e << 63 == 0 { ਵਾਪਸ 6; } ਵਾਪਸ 42;"),
+        "div-sign": M % ("ਜੇ -7 / 2 != -3 { ਵਾਪਸ 1; } ਜੇ -7 % 2 != -1 { ਵਾਪਸ 2; } "
+                         "ਜੇ 7 / -2 != -3 { ਵਾਪਸ 3; } ਜੇ 7 % -2 != 1 { ਵਾਪਸ 4; } "
+                         "ਰੱਖ a: ਕੁਦਰਤੀ੩੨ = 4294967295; ਜੇ a / 2 != 2147483647 { ਵਾਪਸ 5; } "
+                         "ਜੇ a % 2 != 1 { ਵਾਪਸ 6; } ਵਾਪਸ 42;"),
+        "compare-sign": M % ("ਰੱਖ a: ਕੁਦਰਤੀ੮ = 255; ਰੱਖ b: ਕੁਦਰਤੀ੮ = 1; "
+                             "ਜੇ !(a > b) { ਵਾਪਸ 1; } "
+                             "ਰੱਖ c: ਪੂਰਨ੮ = -1; ਰੱਖ d: ਪੂਰਨ੮ = 1; "
+                             "ਜੇ !(c < d) { ਵਾਪਸ 2; } "
+                             "ਰੱਖ e: ਕੁਦਰਤੀ੬੪ = 18446744073709551615; "
+                             "ਰੱਖ f: ਕੁਦਰਤੀ੬੪ = 9223372036854775807; "
+                             "ਜੇ !(e > f) { ਵਾਪਸ 3; } "
+                             "ਰੱਖ g: ਪੂਰਨ੬੪ = -9223372036854775808; "
+                             "ਜੇ !(g < 0) { ਵਾਪਸ 4; } ਵਾਪਸ 42;"),
+        "convert-widen": M % ("ਰੱਖ a: ਪੂਰਨ੮ = -42; ਰੱਖ b: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(a); "
+                              "ਜੇ b != -42 { ਵਾਪਸ 1; } "
+                              "ਰੱਖ c: ਕੁਦਰਤੀ੮ = 255; ਰੱਖ d: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(c); "
+                              "ਜੇ d != 255 { ਵਾਪਸ 2; } "
+                              "ਰੱਖ e: ਪੂਰਨ੩੨ = 42; ਰੱਖ f: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(e); "
+                              "ਜੇ f != 42 { ਵਾਪਸ 3; } ਵਾਪਸ 42;"),
+        "convert-narrow-ok": M % ("ਰੱਖ a: ਪੂਰਨ੬੪ = 127; ਰੱਖ b: ਪੂਰਨ੮ = ਜਾਂਚਬਦਲੀ(a); "
+                                  "ਜੇ b != 127 { ਵਾਪਸ 1; } "
+                                  "ਰੱਖ c: ਪੂਰਨ੬੪ = -128; ਰੱਖ d: ਪੂਰਨ੮ = ਜਾਂਚਬਦਲੀ(c); "
+                                  "ਜੇ d != -128 { ਵਾਪਸ 2; } ਵਾਪਸ 42;"),
+        "convert-narrow-trap": M % ("ਰੱਖ a: ਪੂਰਨ੬੪ = 1000; "
+                                    "ਰੱਖ b: ਪੂਰਨ੮ = ਜਾਂਚਬਦਲੀ(a); ਵਾਪਸ 42;"),
+        "convert-sign-trap": M % ("ਰੱਖ a: ਕੁਦਰਤੀ੬੪ = 18446744073709551615; "
+                                  "ਰੱਖ b: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(a); ਵਾਪਸ 42;"),
+        "convert-neg-unsigned-trap": M % ("ਰੱਖ a: ਪੂਰਨ੩੨ = -1; "
+                                          "ਰੱਖ b: ਕੁਦਰਤੀ੩੨ = ਜਾਂਚਬਦਲੀ(a); ਵਾਪਸ 42;"),
+        "overflow-i8": M % ("ਰੱਖ a: ਪੂਰਨ੮ = 127; ਰੱਖ n: ਪੂਰਨ੮ = ਜਾਂਚਬਦਲੀ(ਦਲੀਲਗਿਣਤੀ()); ਰੱਖ b = a + n; ਵਾਪਸ 42;"),
+        "overflow-u8": M % ("ਰੱਖ a: ਕੁਦਰਤੀ੮ = 255; ਰੱਖ n: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(ਦਲੀਲਗਿਣਤੀ()); ਰੱਖ b = a + n; ਵਾਪਸ 42;"),
+        "overflow-i64": M % ("ਰੱਖ a: ਪੂਰਨ੬੪ = 9223372036854775807; "
+                             "ਰੱਖ n: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਦਲੀਲਗਿਣਤੀ()); ਰੱਖ b = a + n; ਵਾਪਸ 42;"),
+        "overflow-u64": M % ("ਰੱਖ a: ਕੁਦਰਤੀ੬੪ = 18446744073709551615; "
+                             "ਰੱਖ n: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(ਦਲੀਲਗਿਣਤੀ()); ਰੱਖ b = a + n; ਵਾਪਸ 42;"),
+        "underflow-u8": M % ("ਰੱਖ a: ਕੁਦਰਤੀ੮ = 0; ਰੱਖ n: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(ਦਲੀਲਗਿਣਤੀ()); ਰੱਖ b = a - n; ਵਾਪਸ 42;"),
+        "mul-overflow-i16": M % ("ਰੱਖ a: ਪੂਰਨ੧੬ = 30000; ਰੱਖ b = a * 2; ਵਾਪਸ 42;"),
+        "minmax-minmax": M % ("ਰੱਖ a: ਪੂਰਨ੮ = -128; ਜੇ ਘੱਟੋਘੱਟ(a, 0) != -128 { ਵਾਪਸ 1; } "
+                              "ਰੱਖ b: ਕੁਦਰਤੀ੮ = 255; ਜੇ ਵੱਧੋਵੱਧ(b, 0) != 255 { ਵਾਪਸ 2; } "
+                              "ਵਾਪਸ 42;"),
+        "literal-i8-over": M % "ਰੱਖ a: ਪੂਰਨ੮ = 128; ਵਾਪਸ 42;",
+        "literal-u8-neg": M % "ਰੱਖ a: ਕੁਦਰਤੀ੮ = -1; ਵਾਪਸ 42;",
+        "literal-i32-over": M % "ਰੱਖ a: ਪੂਰਨ੩੨ = 2147483648; ਵਾਪਸ 42;",
+        "literal-u64-over": M % "ਰੱਖ a: ਕੁਦਰਤੀ੬੪ = 18446744073709551616; ਵਾਪਸ 42;",
+        "literal-hex-over": M % "ਰੱਖ a: ਕੁਦਰਤੀ੮ = 0x100; ਵਾਪਸ 42;",
+        "hex-invalid": M % "ਵਾਪਸ 0xG;",
+        "binary-invalid": M % "ਵਾਪਸ 0b2;",
+        "hex-empty": M % "ਵਾਪਸ 0x;",
+        "hex-upper-prefix": M % "ਵਾਪਸ 0X2A;",
+        "mixed-width-add": M % ("ਰੱਖ a: ਪੂਰਨ੮ = 1; ਰੱਖ b: ਪੂਰਨ੬੪ = 41; "
+                                "ਜੇ a + b != 42 { ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+    }
+    int_reject = {"literal-i8-over", "literal-u8-neg",
+                  "literal-i32-over", "literal-u64-over",
+                  "literal-hex-over", "mixed-width-add",
+                  "hex-invalid", "binary-invalid", "hex-empty",
+                  "hex-upper-prefix"}
+    for name, src_text in int_cases.items():
+        src = work / f"int-{name}.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"int/{name}", src, False, None))
+        s_bin = work / f"int-{name}-stage0"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, work)
+        e_bin = work / f"int-{name}-emitter"
+        if e_ok:
+            e_bin.write_bytes((work / "emit-bin").read_bytes())
+            e_bin.chmod(0o755)
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10)
+            e_rc, e_out = run([str(e_bin)], timeout=10)
+            if s_rc == e_rc and s_out == e_out:
+                match += 1
+            else:
+                mismatches.append(
+                    f"int/{name}: stage0 rc={s_rc} "
+                    f"out={s_out[:60]!r} emitter rc={e_rc} "
+                    f"out={e_out[:60]!r}")
+        elif s_ok:
+            stage0_only += 1
+            mismatches.append(
+                f"int/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            emitter_only += 1
+            mismatches.append(
+                f"int/{name}: emitter build ok, stage0 reject")
+        else:
+            both_reject += 1
+            if name not in int_reject:
+                mismatches.append(f"int/{name}: dono build fail")
+
+    # E100 synthetic struct/enum/match edge: field order,
+    # copy/mutation, param/return, generic struct/enum,
+    # field/payload scalar types, nested match; nested/
+    # empty struct, mixed/struct payload, enum-in-struct,
+    # wildcard/guard, struct/enum compare, missing/unknown/
+    # dup field, nonexhaustive/dup arm, unknown variant,
+    # payload type/arity, immutable field, text/ptr field,
+    # recursive struct, nested same-var binding dono-reject.
+    S = "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n"
+    E = "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਅਸਫਲ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n"
+    se_cases = {
+        "field-order": S + M % "ਰੱਖ p = ਬਿੰਦੂ { y: 2, x: 40 }; ਵਾਪਸ p.x + p.y;",
+        "copy-mutation": S + M % ("ਬਦਲ p = ਬਿੰਦੂ { x: 40, y: 2 }; ਬਦਲ q = p; "
+                                  "q.x = 1; ਵਾਪਸ p.x + p.y;"),
+        "param-return": S + "ਕੰਮ ਵਧਾਓ(p: ਬਿੰਦੂ) -> ਬਿੰਦੂ { ਵਾਪਸ ਬਿੰਦੂ { x: p.x + 2, y: p.y }; }\n"
+                        + M % "ਰੱਖ p = ਵਧਾਓ(ਬਿੰਦੂ { x: 40, y: 0 }); ਵਾਪਸ p.x;",
+        "enum-copy": E + M % ("ਬਦਲ a = ਨਤੀਜਾ::ਸਫਲ(40); ਬਦਲ b = a; "
+                              "b = ਨਤੀਜਾ::ਸਫਲ(2); ਮਿਲਾਨ a { ਸਫਲ(x) => { ਵਾਪਸ x + 2; } "
+                              "ਅਸਫਲ(e) => { ਵਾਪਸ e; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }"),
+        "generic-struct": "ਬਣਤਰ ਡੱਬਾ<T> { v: T }\n"
+                          + M % "ਰੱਖ d = ਡੱਬਾ<ਪੂਰਨ੩੨> { v: 42 }; ਵਾਪਸ d.v;",
+        "generic-enum": "ਚੋਣ ਚੋਣਵਾਂ2<T> { ਕੁਝ(T), ਕੁਝਨਹੀਂ }\n"
+                        + M % ("ਮਿਲਾਨ ਚੋਣਵਾਂ2<ਪੂਰਨ੩੨>::ਕੁਝ(42) { ਕੁਝ(x) => { ਵਾਪਸ x; } "
+                               "ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }"),
+        "field-i64": "ਬਣਤਰ ਬ { a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੩੨ }\n"
+                     + M % "ਰੱਖ p = ਬ { a: 40, b: 2 }; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p.a) + p.b;",
+        "field-float": "ਬਣਤਰ ਬ { a: ਦਸ਼ਮਲਵ੬੪, b: ਪੂਰਨ੩੨ }\n"
+                       + M % "ਰੱਖ p = ਬ { a: 1.5, b: 42 }; ਜੇ p.a > 1.0 { ਵਾਪਸ p.b; } ਵਾਪਸ 1;",
+        "field-bool": "ਬਣਤਰ ਬ { a: ਤਰਕ, b: ਪੂਰਨ੩੨ }\n"
+                      + M % "ਰੱਖ p = ਬ { a: ਸੱਚ, b: 42 }; ਜੇ p.a { ਵਾਪਸ p.b; } ਵਾਪਸ 1;",
+        "payload-i64": "ਚੋਣ ਬ { ਕ(ਪੂਰਨ੬੪), ਖ }\n"
+                       + M % "ਮਿਲਾਨ ਬ::ਕ(42) { ਕ(x) => { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x); } ਖ => { ਵਾਪਸ 0; } }",
+        "payload-float": "ਚੋਣ ਬ { ਕ(ਦਸ਼ਮਲਵ੬੪), ਖ }\n"
+                         + M % ("ਮਿਲਾਨ ਬ::ਕ(1.5) { ਕ(x) => { ਜੇ x > 1.0 { ਵਾਪਸ 42; } ਵਾਪਸ 1; } "
+                                "ਖ => { ਵਾਪਸ 0; } }"),
+        "payload-bool": "ਚੋਣ ਬ { ਕ(ਤਰਕ), ਖ }\n"
+                        + M % "ਮਿਲਾਨ ਬ::ਕ(ਸੱਚ) { ਕ(x) => { ਜੇ x { ਵਾਪਸ 42; } ਵਾਪਸ 1; } ਖ => { ਵਾਪਸ 0; } }",
+        "match-nested": E + M % ("ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(40) { ਸਫਲ(x) => { "
+                                 "ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(2) { ਸਫਲ(y) => { ਵਾਪਸ x + y; } "
+                                 "ਅਸਫਲ(e) => { ਵਾਪਸ e; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } } } "
+                                 "ਅਸਫਲ(e) => { ਵਾਪਸ e; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }"),
+        "match-nested-assign": E + M % ("ਬਦਲ ਕੁੱਲ = 0; ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(40) { "
+                                        "ਸਫਲ(x) => { ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(2) { "
+                                        "ਸਫਲ(y) => { ਕੁੱਲ = x + y; } ਅਸਫਲ(e) => { ਕੁੱਲ = e; } "
+                                        "ਕੁਝਨਹੀਂ => { ਕੁੱਲ = 0; } } } ਅਸਫਲ(e) => { ਕੁੱਲ = e; } "
+                                        "ਕੁਝਨਹੀਂ => { ਕੁੱਲ = 0; } } ਵਾਪਸ ਕੁੱਲ;"),
+        "unit-enum": "ਚੋਣ ਸੂਚੀ { ਸਿਰ(ਪੂਰਨ੩੨), ਅੰਤ }\n"
+                     + M % "ਮਿਲਾਨ ਸੂਚੀ::ਸਿਰ(42) { ਸਿਰ(x) => { ਵਾਪਸ x; } ਅੰਤ => { ਵਾਪਸ 0; } }",
+        "nested-struct": "ਬਣਤਰ ਅੰਦਰ { v: ਪੂਰਨ੩੨ }\nਬਣਤਰ ਬਾਹਰ { a: ਅੰਦਰ, b: ਪੂਰਨ੩੨ }\n"
+                         + M % "ਰੱਖ o = ਬਾਹਰ { a: ਅੰਦਰ { v: 40 }, b: 2 }; ਵਾਪਸ o.a.v + o.b;",
+        "empty-struct": "ਬਣਤਰ ਖਾਲੀ { }\n" + M % "ਰੱਖ e = ਖਾਲੀ { }; ਵਾਪਸ 42;",
+        "mixed-payload": "ਚੋਣ ਮਿਸ਼ਰਤ { ਸੰਖਿਆ(ਪੂਰਨ੩੨), ਲਿਖਤਵਾਲਾ(ਲਿਖਤ), ਖਾਲੀ }\n"
+                         + M % "ਵਾਪਸ 42;",
+        "struct-payload": S + "ਚੋਣ ਡੱਬਾ { ਬਿੰਦੂਵਾਲਾ(ਬਿੰਦੂ), ਖਾਲੀ }\n" + M % "ਵਾਪਸ 42;",
+        "enum-in-struct": E + "ਬਣਤਰ ਧਾਰਕ { r: ਨਤੀਜਾ, n: ਪੂਰਨ੩੨ }\n" + M % "ਵਾਪਸ 42;",
+        "match-wildcard": E + M % ("ਮਿਲਾਨ ਨਤੀਜਾ::ਅਸਫਲ(7) { ਸਫਲ(x) => { ਵਾਪਸ x; } "
+                                   "_ => { ਵਾਪਸ 42; } }"),
+        "match-guard": E + M % ("ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(40) { ਸਫਲ(x) ਜੇ x > 100 => { ਵਾਪਸ 1; } "
+                                "ਸਫਲ(x) => { ਵਾਪਸ x + 2; } ਅਸਫਲ(e) => { ਵਾਪਸ e; } "
+                                "ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }"),
+        "struct-compare": S + M % ("ਰੱਖ p = ਬਿੰਦੂ { x: 40, y: 2 }; "
+                                   "ਰੱਖ q = ਬਿੰਦੂ { x: 40, y: 2 }; "
+                                   "ਜੇ p == q { ਵਾਪਸ 42; } ਵਾਪਸ 1;"),
+        "enum-compare": E + M % ("ਜੇ ਨਤੀਜਾ::ਸਫਲ(42) != ਨਤੀਜਾ::ਕੁਝਨਹੀਂ "
+                                 "{ ਵਾਪਸ 42; } ਵਾਪਸ 1;"),
+        "missing-field": S + M % "ਰੱਖ p = ਬਿੰਦੂ { x: 40 }; ਵਾਪਸ p.x;",
+        "unknown-field": S + M % "ਰੱਖ p = ਬਿੰਦੂ { x: 40, y: 2 }; ਵਾਪਸ p.z;",
+        "dup-field": S + M % "ਰੱਖ p = ਬਿੰਦੂ { x: 40, x: 2, y: 0 }; ਵਾਪਸ p.x;",
+        "field-type": S + M % 'ਰੱਖ p = ਬਿੰਦੂ { x: "a", y: 2 }; ਵਾਪਸ p.y;',
+        "nonexhaustive": E + M % "ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(42) { ਸਫਲ(x) => { ਵਾਪਸ x; } }",
+        "dup-arm": E + M % ("ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(42) { ਸਫਲ(x) => { ਵਾਪਸ x; } "
+                            "ਸਫਲ(y) => { ਵਾਪਸ y; } ਅਸਫਲ(e) => { ਵਾਪਸ e; } "
+                            "ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }"),
+        "unknown-variant": E + M % "ਰੱਖ r = ਨਤੀਜਾ::ਅਣਜਾਣ(42); ਵਾਪਸ 42;",
+        "payload-type": E + M % 'ਰੱਖ r = ਨਤੀਜਾ::ਸਫਲ("a"); ਵਾਪਸ 42;',
+        "payload-arity": E + M % "ਰੱਖ r = ਨਤੀਜਾ::ਸਫਲ(1, 2); ਵਾਪਸ 42;",
+        "unit-payload": E + M % "ਰੱਖ r = ਨਤੀਜਾ::ਕੁਝਨਹੀਂ(42); ਵਾਪਸ 42;",
+        "immutable-field": S + M % "ਰੱਖ p = ਬਿੰਦੂ { x: 40, y: 2 }; p.x = 1; ਵਾਪਸ p.x;",
+        "field-text": "ਬਣਤਰ ਬ { a: ਲਿਖਤ, b: ਪੂਰਨ੩੨ }\n"
+                      + M % 'ਰੱਖ p = ਬ { a: "x", b: 42 }; ਵਾਪਸ p.b;',
+        "field-ptr": "ਬਣਤਰ ਬ { p: *ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨ }\n" + M % "ਵਾਪਸ 42;",
+        "recursive-struct": "ਬਣਤਰ ਗੰਢ { ਅਗਲਾ: ਗੰਢ, v: ਪੂਰਨ੩੨ }\n" + M % "ਵਾਪਸ 42;",
+        "match-same-var": E + M % ("ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(40) { ਸਫਲ(x) => { "
+                                   "ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(2) { ਸਫਲ(x) => { ਵਾਪਸ x + 40; } "
+                                   "ਅਸਫਲ(e) => { ਵਾਪਸ e; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } } } "
+                                   "ਅਸਫਲ(e) => { ਵਾਪਸ e; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }"),
+    }
+    se_reject = {"nested-struct", "empty-struct", "mixed-payload",
+                 "struct-payload", "enum-in-struct", "match-wildcard",
+                 "match-guard", "struct-compare", "enum-compare",
+                 "missing-field", "unknown-field", "dup-field",
+                 "field-type", "nonexhaustive", "dup-arm",
+                 "unknown-variant", "payload-type", "payload-arity",
+                 "unit-payload", "immutable-field", "field-text",
+                 "field-ptr", "recursive-struct", "match-same-var"}
+    for name, src_text in se_cases.items():
+        src = work / f"se-{name}.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"struct-enum/{name}", src, False, None))
+        s_bin = work / f"se-{name}-stage0"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, work)
+        e_bin = work / f"se-{name}-emitter"
+        if e_ok:
+            e_bin.write_bytes((work / "emit-bin").read_bytes())
+            e_bin.chmod(0o755)
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10)
+            e_rc, e_out = run([str(e_bin)], timeout=10)
+            if s_rc == e_rc and s_out == e_out:
+                match += 1
+            else:
+                mismatches.append(
+                    f"struct-enum/{name}: stage0 rc={s_rc} "
+                    f"out={s_out[:60]!r} emitter rc={e_rc} "
+                    f"out={e_out[:60]!r}")
+        elif s_ok:
+            stage0_only += 1
+            mismatches.append(
+                f"struct-enum/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            emitter_only += 1
+            mismatches.append(
+                f"struct-enum/{name}: emitter build ok, stage0 reject")
+        else:
+            both_reject += 1
+            if name not in se_reject:
+                mismatches.append(f"struct-enum/{name}: dono build fail")
 
     known = [m for m in mismatches
              if m.split("[")[0].split(":")[0].split("/")[-1]
