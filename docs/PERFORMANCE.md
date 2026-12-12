@@ -1386,3 +1386,32 @@ match/borrow/modules/generics/threads/atomics/unsafe.
 Agla: bache stage0 hisse (checked overflow, i64 literals,
 storage types, destructor, DMA, interrupt, C-layout,
 function pointers, separate compilation, dialect resolver).
+
+### E55. Selfhost checked arithmetic (2026-12-12, N1)
+Emitter add/sub/mul hun llvm.s/uadd/sub/mul.with.overflow
+naal checked, overflow te trap (2147483647+1 SIGILL exit
+132 measured; normal 20+22=42). Proof-based elimination
+hale stage0 (emitter hamesha check = safe, slow-er).
+Bootstrap byte-identical sha256
+ae1d1d141d41cb0b1ffd6cadad5a0d85869c0370b1694c711abc1dcfc53de4e2,
+644,945 B IR, source 137,622 B.
+Agla: i64/u64 wadde literals.
+
+### E56. Selfhost i64/u64 literals (2026-12-12, N1)
+Emitter full-range ਪੂਰਨ੬੪/ਕੁਦਰਤੀ੬੪ literals (9223372036854775807,
+18446744073709551615) text-emit + lexicographic bound check;
+overflow literal reject exit 1. Stage1 exit 42 stage0 barabar.
+Bootstrap byte-identical sha256
+8d9d95ab0ed35dda5125fa13c6db7762c39d65d64f8dd2ed1931138f5fa2c8d1,
+665,248 B IR, source 140,605 B.
+Agla: storage element types.
+
+### E57. Selfhost storage element types (2026-12-12, N1)
+Emitter typed storage [ਪੂਰਨ੬੪;N]/[ਕੁਦਰਤੀ੮;N] read/write/
+atomic, sahi align. Stage1 exit 42. Note: stage0 hale
+storage sirf ਪੂਰਨ੩੨ elements allow karda hai (reject
+measured) — emitter is hisse vich agge hai, documented.
+Bootstrap byte-identical sha256
+3fded3e4d4511cb1b712cf200e5a8bc4f2c9b573e05d2d0c247233ebdf07c27a,
+674,759 B IR, source 142,642 B.
+Agla: destructor parity.
