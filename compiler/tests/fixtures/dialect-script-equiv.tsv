@@ -1,0 +1,24 @@
+# v0.10-03 script equivalence: ikko group diyaan saariyaan
+# script/boli forms ikko canonical intent + ikko referent
+# den, original text byte-exact preserve. Fixture pass
+# native-speaker coverage da daava nahi (v0.10-17 deferred).
+open	ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ
+open	ehnu khol de
+open	ایہنوں کھول دے
+open	यह खोलो
+open	open this
+show	ਇਹਨੂੰ ਵਿਖਾ
+show	ehnu dikha
+show	ایہنوں وکھا
+show	show this
+delete	ਇਹਨੂੰ ਮਿਟਾ ਦੇ
+delete	ehnu delete kar de
+delete	ایہنوں مٹا دے
+blocked-open	ਇਹਨੂੰ ਨਾ ਖੋਲ੍ਹ
+blocked-open	ehnu na khol
+blocked-open	ایہنوں نہ کھول
+blocked-open	यह मत खोलो
+deferred-open	ਇਹਨੂੰ ਕੱਲ੍ਹ ਖੋਲ੍ਹ ਦੇ
+deferred-open	ehnu kal khol de
+question-open	ਕੀ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇਵਾਂ?
+question-open	ki ehnu khol devan?

@@ -6,7 +6,7 @@ Release owner di marzi bina nahi hovegi.
 
 ## Hun di sach halat (2026-12-12)
 
-- Conformance: 127 covered / 4 partial / 4 deferred of 135
+- Conformance: 127 covered / 5 partial / 3 deferred of 135
   (`docs/CONFORMANCE.tsv`, STATUS.md sach hai).
 - Tests: cargo pass, native 22/22, shell 204, 48 QEMU boots PASS
   (worker reports; release vele dobara verify lazmi).
