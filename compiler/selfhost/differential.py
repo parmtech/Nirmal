@@ -88,6 +88,12 @@ module/function, alias ਇਕਾਈ/ਲਿਆਓ/ਸਾਂਝਾ, reversed
 file order, transitive bina-import dono-reject.
 ਸਾਂਝਾ public alias ate duplicate ਵਰਤ reject emitter
 vich fix kite (stage0 barabar).
+E105: synthetic borrow/ownership edge vi — &T/&ਬਦਲ T
+param/do-shared/mut-move/loop/param-ref-return match;
+use-after-move/conflict/dangling-return/immutable-mut/
+text-struct-enum-inner dono-reject; reborrow known-gap
+C05. Dangling return, ਰੱਖ/param te &ਬਦਲ, ate non-scalar
+inner emitter accept karda si, hun reject stage0 barabar.
 
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
@@ -114,6 +120,8 @@ KNOWN_GAPS = {
     "sync.nirmal": "volatile other worker",
     "float.nirmal": "char type/literal E64 other worker",
     "reborrow.nirmal": "reborrow C05",
+    "reborrow-shared": "reborrow C05",
+    "reborrow-mut": "reborrow C05",
     "mixed-digits.nirmal": "mixed digits C01 (emitter accept)",
     "char-literal.nirmal": "char type/literal E64 other worker",
     # E101: typed storage element emitter agge hai (E57
@@ -1479,6 +1487,100 @@ def main():
             both_reject += 1
             if name not in mod_reject:
                 mismatches.append(f"module/{name}: dono build fail")
+
+    # E105 synthetic borrow/ownership edge: &T/&ਬਦਲ T
+    # param/return, do shared, mut move, conflict, loop
+    # borrow, i64/bool/float inner match; use-after-move,
+    # mut+shared, do mut, dangling return (ਤਾਜ਼ਾ + var),
+    # struct-field, immutable &ਬਦਲ, shared write, temp/
+    # expr/nested borrow, text/struct/enum inner, storage
+    # borrow dono-reject. Reborrow known-gap C05 hai.
+    # Bug fix: dangling return, ਰੱਖ/param te &ਬਦਲ, ate
+    # ਲਿਖਤ/ਬਣਤਰ inner emitter accept karda si, hun reject
+    # stage0 E101 barabar.
+    INC = "ਕੰਮ ਵਧਾਓ(r: &ਬਦਲ ਪੂਰਨ੩੨) { *r = *r + 1; }\n"
+    SEE = ("ਕੰਮ ਵੇਖੋ(r: &ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ "
+           "{ ਵਾਪਸ *r; }\n")
+    bor_cases = {
+        "shared-param": SEE + M % "ਬਦਲ x=42; ਵਾਪਸ ਵੇਖੋ(&x);",
+        "mut-param": INC + M % "ਬਦਲ x=41; ਵਧਾਓ(&ਬਦਲ x); ਵਾਪਸ x;",
+        "two-shared": SEE + M % "ਬਦਲ x=21; ਰੱਖ a=&x; ਰੱਖ b=&x; ਵਾਪਸ *a+*b;",
+        "shared-copy": M % "ਬਦਲ x=42; ਰੱਖ a=&x; ਰੱਖ b=a; ਵਾਪਸ *a+*b-42;",
+        "mut-move": M % "ਬਦਲ x=42; ਰੱਖ r=&ਬਦਲ x; ਰੱਖ s=r; ਵਾਪਸ *s;",
+        "mut-use-after-move": M % "ਬਦਲ x=42; ਰੱਖ r=&ਬਦਲ x; ਰੱਖ s=r; ਵਾਪਸ *r;",
+        "mut-shared-conflict": M % "ਬਦਲ x=42; ਰੱਖ a=&x; ਰੱਖ r=&ਬਦਲ x; ਵਾਪਸ *a+*r;",
+        "shared-then-mut": M % "ਬਦਲ x=41; ਜੇ ਸੱਚ { ਰੱਖ a=&x; ਜੇ *a!=41 { ਵਾਪਸ 1; } } ਰੱਖ r=&ਬਦਲ x; *r=42; ਵਾਪਸ x;",
+        "mut-two": M % "ਬਦਲ x=42; ਰੱਖ r=&ਬਦਲ x; ਰੱਖ s=&ਬਦਲ x; ਵਾਪਸ *r+*s;",
+        "reborrow-shared": M % "ਬਦਲ x=42; ਰੱਖ r=&ਬਦਲ x; ਜੇ ਸੱਚ { ਰੱਖ a=&*r; ਜੇ *a!=42 { ਵਾਪਸ 1; } } ਵਾਪਸ *r;",
+        "reborrow-mut": INC + "ਕੰਮ ਦੋਵਾਰ(r: &ਬਦਲ ਪੂਰਨ੩੨) { ਵਧਾਓ(&ਬਦਲ *r); ਵਧਾਓ(&ਬਦਲ *r); }\n" + M % "ਬਦਲ x=40; ਦੋਵਾਰ(&ਬਦਲ x); ਵਾਪਸ x;",
+        "borrow-loop": INC + M % "ਬਦਲ x=0; ਬਦਲ i=0; ਜਦਤੱਕ i<42 { ਵਧਾਓ(&ਬਦਲ x); i=i+1; } ਵਾਪਸ x;",
+        "borrow-return": SEE + "ਕੰਮ ਦੇਓ(r: &ਪੂਰਨ੩੨) -> &ਪੂਰਨ੩੨ { ਵਾਪਸ r; }\n" + M % "ਬਦਲ x=42; ਰੱਖ a=ਦੇਓ(&x); ਵਾਪਸ *a;",
+        "dangling-return": "ਕੰਮ ਬਣਾਓ() -> &ਪੂਰਨ੩੨ { ਬਦਲ x=42; ਵਾਪਸ &x; }\n" + M % "ਰੱਖ a=ਬਣਾਓ(); ਵਾਪਸ *a;",
+        "dangling-var": "ਕੰਮ ਬਣਾਓ() -> &ਪੂਰਨ੩੨ { ਬਦਲ x=42; ਰੱਖ a=&x; ਵਾਪਸ a; }\n" + M % "ਰੱਖ a=ਬਣਾਓ(); ਵਾਪਸ *a;",
+        "struct-field": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n" + SEE + M % "ਬਦਲ p=ਬਿੰਦੂ { x: 42 }; ਵਾਪਸ ਵੇਖੋ(&p.x);",
+        "struct-field-mut": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n" + INC + M % "ਬਦਲ p=ਬਿੰਦੂ { x: 41 }; ਵਧਾਓ(&ਬਦਲ p.x); ਵਾਪਸ p.x;",
+        "immutable-mut": INC + M % "ਰੱਖ x=41; ਵਧਾਓ(&ਬਦਲ x); ਵਾਪਸ x;",
+        "immutable-param-mut": INC + "ਕੰਮ ਅੱਗੇ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਧਾਓ(&ਬਦਲ x); ਵਾਪਸ x; }\n" + M % "ਵਾਪਸ ਅੱਗੇ(41);",
+        "shared-write": M % "ਬਦਲ x=41; ਰੱਖ a=&x; *a=42; ਵਾਪਸ x;",
+        "assign-through-block": M % "ਬਦਲ x=41; ਜੇ ਸੱਚ { ਰੱਖ r=&ਬਦਲ x; *r=42; } ਵਾਪਸ x;",
+        "assign-through-direct": M % "ਬਦਲ x=41; ਰੱਖ r=&ਬਦਲ x; *r=42; ਵਾਪਸ x;",
+        "mut-param-twice": INC + M % "ਬਦਲ x=40; ਰੱਖ r=&ਬਦਲ x; ਵਧਾਓ(r); ਵਧਾਓ(r); ਵਾਪਸ x;",
+        "shared-param-twice": SEE + M % "ਬਦਲ x=42; ਰੱਖ a=&x; ਜੇ ਵੇਖੋ(a)!=42 { ਵਾਪਸ 1; } ਵਾਪਸ ਵੇਖੋ(a);",
+        "borrow-i64": "ਕੰਮ ਵੇਖੋ(r: &ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ { ਵਾਪਸ *r; }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਪੂਰਨ੬੪ = 42; ਜੇ ਵੇਖੋ(&x)!=42 { ਵਾਪਸ 1; } ਵਾਪਸ 42; }\n",
+        "borrow-bool": "ਕੰਮ ਵੇਖੋ(r: &ਤਰਕ) -> ਤਰਕ { ਵਾਪਸ *r; }\n" + M % "ਬਦਲ x=ਸੱਚ; ਜੇ ਵੇਖੋ(&x) { ਵਾਪਸ 42; } ਵਾਪਸ 1;",
+        "borrow-float": "ਕੰਮ ਵੇਖੋ(r: &ਦਸ਼ਮਲਵ੬੪) -> ਦਸ਼ਮਲਵ੬੪ { ਵਾਪਸ *r; }\n" + M % "ਬਦਲ x=42.0; ਜੇ ਵੇਖੋ(&x)!=42.0 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+        "borrow-text": "ਕੰਮ ਵੇਖੋ(r: &ਲਿਖਤ) -> ਲਿਖਤ { ਵਾਪਸ *r; }\n" + M % "ਬਦਲ x=\"ਪੰਜਾਬੀ\"; ਲਿਖੋ(ਵੇਖੋ(&x)); ਵਾਪਸ 42;",
+        "borrow-struct": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\nਕੰਮ ਵੇਖੋ(r: &ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n" + M % "ਬਦਲ p=ਬਿੰਦੂ { x: 42 }; ਵਾਪਸ ਵੇਖੋ(&p);",
+        "borrow-enum": "ਚੋਣ ਨਤੀਜਾ { ਕੁਝ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\nਕੰਮ ਵੇਖੋ(r: &ਨਤੀਜਾ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n" + M % "ਬਦਲ x=ਨਤੀਜਾ::ਕੁਝ(42); ਵਾਪਸ ਵੇਖੋ(&x);",
+        "borrow-temp": SEE + M % "ਵਾਪਸ ਵੇਖੋ(&42);",
+        "borrow-expr": SEE + M % "ਬਦਲ x=40; ਵਾਪਸ ਵੇਖੋ(&(x+2));",
+        "nested-borrow": M % "ਬਦਲ x=42; ਰੱਖ a=&x; ਰੱਖ b=&a; ਵਾਪਸ **b;",
+        "move-scalar-after": M % "ਬਦਲ x=42; ਰੱਖ y=x; ਵਾਪਸ x+y-42;",
+        "borrow-storage": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਪੂਰਨ੩੨; 2];\n" + SEE + M % "ਅਸੁਰੱਖਿਅਤ { ਖ[0]=42; ਵਾਪਸ ਵੇਖੋ(&ਖ[0]); }",
+    }
+    bor_reject = {"mut-use-after-move", "mut-shared-conflict",
+                  "shared-then-mut", "mut-two",
+                  "dangling-return", "dangling-var",
+                  "struct-field", "struct-field-mut",
+                  "immutable-mut", "immutable-param-mut",
+                  "shared-write", "assign-through-direct",
+                  "mut-param-twice", "borrow-text",
+                  "borrow-struct", "borrow-enum",
+                  "borrow-temp", "borrow-expr",
+                  "nested-borrow", "borrow-storage"}
+    for name, src_text in bor_cases.items():
+        src = work / f"bor-{name}.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"borrow/{name}", src, False, None))
+        s_bin = work / f"bor-{name}-stage0"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, work)
+        e_bin = work / f"bor-{name}-emitter"
+        if e_ok:
+            e_bin.write_bytes((work / "emit-bin").read_bytes())
+            e_bin.chmod(0o755)
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10)
+            e_rc, e_out = run([str(e_bin)], timeout=10)
+            if s_rc == e_rc and s_out == e_out:
+                match += 1
+            else:
+                mismatches.append(
+                    f"borrow/{name}: stage0 rc={s_rc} "
+                    f"out={s_out[:60]!r} emitter rc={e_rc} "
+                    f"out={e_out[:60]!r}")
+        elif s_ok:
+            stage0_only += 1
+            mismatches.append(
+                f"borrow/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            emitter_only += 1
+            mismatches.append(
+                f"borrow/{name}: emitter build ok, stage0 reject")
+        else:
+            both_reject += 1
+            if name not in bor_reject:
+                mismatches.append(f"borrow/{name}: dono build fail")
 
     known = [m for m in mismatches
              if m.split("[")[0].split(":")[0].split("/")[-1]
