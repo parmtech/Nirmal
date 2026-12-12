@@ -826,7 +826,8 @@ struct Lowering<'a, 'pool> {
     proven_increment: Option<*const Stmt>,
     proven_index: Option<(&'a str, i128)>,
     proven_guarded: Vec<*const Stmt>,
-    proven_accum: Vec<*const Stmt>,
+    proven_accum: Vec<(*const Stmt, bool)>,
+    nonneg_counters: Vec<&'a str>,
 }
 
 /// Loop-counter range proof. Returns the one statement `n = n + 1`
@@ -869,6 +870,84 @@ fn upper_bound<'e>(cond: &'e Expr) -> Option<(&'e str, i128, bool)> {
 fn proven_index_bound(cond: &Expr) -> Option<(&str, i128)> {
     let (name, bound, lower) = upper_bound(cond)?;
     lower.then_some((name, bound))
+}
+
+/// Non-negative counter proof (C16). A name with exactly one binding
+/// in the whole function, initialised to a non-negative literal,
+/// whose every assignment anywhere is `x = x + 1`, which is never
+/// borrowed, deref/field-assigned or a parameter, is >= 0 at every
+/// point after its binding: the checked (or separately proven)
+/// increment traps rather than wraps, so it can never cross below
+/// zero. This supplies the lower bound that `0 <= j && j < N`
+/// states explicitly, so plain `j < N` loops get the same bounds
+/// proof. Any doubt excludes the name.
+fn proven_nonneg_counters(f: &Function) -> Vec<&str> {
+    // name -> (binds, init_nonneg, ok)
+    let mut vars: HashMap<&str, (usize, bool, bool)> = HashMap::new();
+    fn borrows<'a>(expr: &'a Expr, vars: &mut HashMap<&'a str, (usize, bool, bool)>) {
+        match expr {
+            Expr::Borrow(owner, _) => vars.entry(owner.as_str()).or_insert((0, false, true)).2 = false,
+            Expr::Binary(_, l, r) => { borrows(l, vars); borrows(r, vars); }
+            Expr::Unary(_, e) | Expr::Index(_, e, _) | Expr::Field(e, _) => borrows(e, vars),
+            Expr::Call(_, args, _) | Expr::QualifiedCall(_, _, args, _) => {
+                args.iter().for_each(|a| borrows(a, vars))
+            }
+            Expr::StructLit(_, fields) => fields.iter().for_each(|(_, e)| borrows(e, vars)),
+            Expr::Variant(_, _, Some(e)) => borrows(e, vars),
+            _ => {}
+        }
+    }
+    fn walk<'a>(stmts: &'a [Stmt], vars: &mut HashMap<&'a str, (usize, bool, bool)>) {
+        for stmt in stmts {
+            match stmt {
+                Stmt::Bind(_, name, annotation, expr, _) => {
+                    borrows(expr, vars);
+                    let e = vars.entry(name.as_str()).or_insert((0, false, true));
+                    e.0 += 1;
+                    e.1 = matches!(expr, Expr::Int(v) if *v >= 0)
+                        && matches!(annotation, None | Some(Ty::I32));
+                }
+                Stmt::Assign(name, expr, _) => {
+                    borrows(expr, vars);
+                    let inc = matches!(expr, Expr::Binary(op, l, r)
+                        if op == "+"
+                            && matches!(l.as_ref(), Expr::Name(n, _) if n == name)
+                            && matches!(r.as_ref(), Expr::Int(1)));
+                    if !inc {
+                        vars.entry(name.as_str()).or_insert((0, false, true)).2 = false;
+                    }
+                }
+                Stmt::DerefAssign(name, expr) | Stmt::FieldAssign(name, _, expr) => {
+                    borrows(expr, vars);
+                    vars.entry(name.as_str()).or_insert((0, false, true)).2 = false;
+                }
+                Stmt::Store(_, index, value, _) => { borrows(index, vars); borrows(value, vars); }
+                Stmt::Return(Some(expr), _) | Stmt::Eval(expr) => borrows(expr, vars),
+                Stmt::If(cond, then, otherwise) => {
+                    borrows(cond, vars); walk(then, vars); walk(otherwise, vars);
+                }
+                Stmt::While(cond, body) => { borrows(cond, vars); walk(body, vars); }
+                Stmt::Unsafe(body) => walk(body, vars),
+                Stmt::Match(expr, arms) => {
+                    borrows(expr, vars);
+                    for (_, binding, body) in arms {
+                        if let Some(name) = binding {
+                            vars.entry(name.as_str()).or_insert((0, false, true)).2 = false;
+                        }
+                        walk(body, vars);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    walk(&f.body, &mut vars);
+    vars.into_iter()
+        .filter(|(name, (binds, nonneg, ok))| {
+            *binds == 1 && *nonneg && *ok && !f.params.iter().any(|(p, _)| p == name)
+        })
+        .map(|(name, _)| name)
+        .collect()
 }
 
 fn proven_loop_increment(cond: &Expr, body: &[Stmt]) -> Option<*const Stmt> {
@@ -1087,15 +1166,15 @@ fn guarded_counter_increments(f: &Function) -> Vec<*const Stmt> {
 /// total (and every monotone intermediate) fits the accumulator
 /// type, the checked-add trap is provably dead and elided with
 /// `add nsw`. Any doubt keeps the check exactly as before.
-fn proven_accumulators(f: &Function) -> Vec<*const Stmt> {
+fn proven_accumulators(f: &Function) -> Vec<(*const Stmt, bool)> {
     #[derive(Default)]
     struct Info {
         binds: Vec<(Option<Ty>, Option<i128>)>,
         assigns: Vec<*const Stmt>,
         bad: bool,
     }
-    // (stmt, accumulator, counter, exclusive bound, operand, after_increment)
-    type Candidate<'a> = (*const Stmt, &'a str, &'a str, i128, Option<i128>, bool);
+    // (stmt, accumulator, counter, exclusive bound, operand, after_increment, subtract)
+    type Candidate<'a> = (*const Stmt, &'a str, &'a str, i128, Option<i128>, bool, bool);
     let mut vars: HashMap<&str, Info> = HashMap::new();
     let mut candidates: Vec<Candidate> = Vec::new();
     fn borrows<'a>(expr: &'a Expr, vars: &mut HashMap<&'a str, Info>) {
@@ -1175,7 +1254,7 @@ fn proven_accumulators(f: &Function) -> Vec<*const Stmt> {
                                             continue;
                                         }
                                         if let Expr::Binary(op, l, r) = expr {
-                                            if op == "+"
+                                            if (op == "+" || op == "-")
                                                 && matches!(l.as_ref(), Expr::Name(x, _) if x == name)
                                             {
                                                 let operand = match r.as_ref() {
@@ -1191,6 +1270,7 @@ fn proven_accumulators(f: &Function) -> Vec<*const Stmt> {
                                                         bound,
                                                         operand,
                                                         index > increment,
+                                                        op == "-",
                                                     ));
                                                 }
                                             }
@@ -1215,7 +1295,7 @@ fn proven_accumulators(f: &Function) -> Vec<*const Stmt> {
     }
     walk(&f.body, false, &mut vars, &mut candidates);
     let mut proven = Vec::new();
-    for (stmt, acc, counter, bound, operand, after_increment) in candidates {
+    for (stmt, acc, counter, bound, operand, after_increment, subtract) in candidates {
         if f.params.iter().any(|(p, _)| p == acc || p == counter) {
             continue;
         }
@@ -1256,13 +1336,22 @@ fn proven_accumulators(f: &Function) -> Vec<*const Stmt> {
             }
         };
         let Some(total) = total else { continue };
-        let Some(final_value) = init.checked_add(total) else {
+        // C16: subtraction accumulator `s = s - i` / `s = s - k`
+        // is the mirror image: monotone decreasing, same closed
+        // form total, final value must stay at or above the type
+        // minimum. A negative fixed k flips the direction, which
+        // the between-init-and-final check still covers.
+        let Some(final_value) = (if subtract {
+            init.checked_sub(total)
+        } else {
+            init.checked_add(total)
+        }) else {
             continue;
         };
         // Terms are monotone (counter non-negative, or fixed k), so
         // every intermediate lies between init and the final value.
         if *init >= min && *init <= max && final_value >= min && final_value <= max {
-            proven.push(stmt);
+            proven.push((stmt, subtract));
         }
     }
     proven
@@ -1298,6 +1387,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             proven_index: None,
             proven_guarded: Vec::new(),
             proven_accum: Vec::new(),
+            nonneg_counters: Vec::new(),
         }
     }
 
@@ -1327,6 +1417,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         self.params = f.params.iter().map(|(_, t)| *t).collect();
         self.proven_guarded = guarded_counter_increments(f);
         self.proven_accum = proven_accumulators(f);
+        self.nonneg_counters = proven_nonneg_counters(f);
         // Interrupt handlers keep external linkage so a vector table
         // can reference them, and use the x86 interrupt calling
         // convention — never the ordinary call ABI (v0.6-15).
@@ -1477,17 +1568,24 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         || self.proven_guarded.contains(&(stmt as *const Stmt)) {
                         let current = self.temp(format!("load {}, ptr %slot{id}", ty(kind)));
                         Value(kind, self.temp(format!("add {} {current}, 1", ty(kind))))
-                    } else if self.proven_accum.contains(&(stmt as *const Stmt)) {
-                        // Accumulator proof: total added over the loop
-                        // fits, so this add cannot overflow (E30).
+                    } else if let Some((_, subtract)) = self
+                        .proven_accum
+                        .iter()
+                        .find(|(s, _)| std::ptr::eq(*s, stmt))
+                        .copied()
+                    {
+                        // Accumulator proof: total added/subtracted
+                        // over the loop fits, so this add/sub cannot
+                        // overflow (E30, C16 subtraction mirror).
                         let Expr::Binary(_, _, rhs) = expr else {
                             unreachable!("proven accumulator shape")
                         };
                         let other = self.expr_ctx(rhs, Some(kind));
                         let current = self.temp(format!("load {}, ptr %slot{id}", ty(kind)));
+                        let op = if subtract { "sub" } else { "add" };
                         Value(
                             kind,
-                            self.temp(format!("add nsw {} {current}, {}", ty(kind), other.1)),
+                            self.temp(format!("{op} nsw {} {current}, {}", ty(kind), other.1)),
                         )
                     } else {
                         self.expr_ctx(expr, Some(kind))
@@ -1664,7 +1762,10 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     let previous_index = self.proven_index;
                     self.proven_increment = proven_loop_increment(cond, body);
                     self.proven_index = if self.proven_increment.is_some() {
-                        proven_index_bound(cond)
+                        proven_index_bound(cond).or_else(|| {
+                            let (name, bound, _) = upper_bound(cond)?;
+                            self.nonneg_counters.contains(&name).then_some((name, bound))
+                        })
                     } else {
                         None
                     };
@@ -1704,7 +1805,39 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
 
     fn address(&mut self, name: &str, index: &'a Expr) -> String {
         let (id, len) = self.arrays[name];
-        let value = self.expr(index);
+        // C16 offset proof: `j + C` / `C + j` for the proven loop
+        // counter (0 <= j < bound) with C >= 0 and bound + C <= len
+        // is inside the storage and the add itself cannot overflow
+        // (sum < len), so evaluate it as `add nsw` with no checked
+        // add and no bounds guard. Any doubt falls through to the
+        // ordinary checked evaluation plus guard below.
+        let proven_offset: Option<(&'a Expr, i128)> = match index {
+            Expr::Binary(op, lhs, rhs) if op == "+" => {
+                let pair = match (lhs.as_ref(), rhs.as_ref()) {
+                    (Expr::Name(n, _), Expr::Int(c)) => Some((lhs.as_ref(), n.as_str(), *c)),
+                    (Expr::Int(c), Expr::Name(n, _)) => Some((rhs.as_ref(), n.as_str(), *c)),
+                    _ => None,
+                };
+                pair.and_then(|(name_expr, n, c)| {
+                    let (_, bound) = self.proven_index?;
+                    (self.proven_index.is_some_and(|(pn, _)| pn == n)
+                        && c >= 0
+                        && bound >= 0
+                        && bound.checked_add(c).is_some_and(|top| top <= len as i128))
+                    .then_some((name_expr, c))
+                })
+            }
+            _ => None,
+        };
+        let value = if let Some((name_expr, c)) = proven_offset {
+            let base = self.expr(name_expr);
+            Value(
+                Ty::I32,
+                self.temp(format!("add nsw i32 {}, {c}", base.1)),
+            )
+        } else {
+            self.expr(index)
+        };
         // Bounds proof, any of: index is the loop counter of
         // `0 <= j && j < N` (or `j <= N`) with N within this storage
         // (increment proof guarantees nothing else changes j); a
@@ -1717,7 +1850,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             self.proven_index
                 .is_some_and(|(name, bound)| name == n && bound >= 0)
         };
-        let proven = match index {
+        let proven = proven_offset.is_some() || match index {
             Expr::Name(n, _) => self
                 .proven_index
                 .is_some_and(|(name, bound)| {
@@ -1798,6 +1931,26 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                             id.checked_shl(*shift as u32)
                                 .and_then(|base| base.checked_add(*mask))
                                 .is_some_and(|top| top < len as i128)
+                        }
+                        _ => false,
+                    }
+                }
+                // C16: `(x & MASK) + j` / `j + (x & MASK)` for the
+                // proven counter: max is MASK + bound - 1, inside
+                // the storage when MASK + bound <= len.
+                (Expr::Binary(and_op, _, mask), Expr::Name(n, _))
+                | (Expr::Name(n, _), Expr::Binary(and_op, _, mask))
+                    if and_op == "&" =>
+                {
+                    match mask.as_ref() {
+                        Expr::Int(mask) if *mask >= 0 => {
+                            self.proven_index.is_some_and(|(name, bound)| {
+                                name == n.as_str()
+                                    && bound >= 0
+                                    && bound
+                                        .checked_add(*mask)
+                                        .is_some_and(|top| top <= len as i128)
+                            })
                         }
                         _ => false,
                     }
@@ -3469,7 +3622,9 @@ mod tests {
             &[],
         )
         .unwrap();
-        assert!(ir.contains("icmp uge"), "{ir}");
+        // C16: j starts at 0 and only ever increments, so the
+        // lower bound is proven without stating 0 <= j.
+        assert!(!ir.contains("icmp uge"), "{ir}");
         // Constant, counter-modulo and mask indices are proven;
         // oversized variants keep the guard.
         for (source, proven) in [
@@ -3508,6 +3663,83 @@ mod tests {
             .unwrap();
             assert_eq!(!ir.contains("icmp uge"), proven, "{source}\n{ir}");
         }
+    }
+
+    #[test]
+    fn c16_nonneg_offset_and_subtract_proofs() {
+        let emit_src = |body: &str| {
+            let module = parse_module(&format!(
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਨੇ: [ਪੂਰਨ੩੨; 1024];\n{body}"
+            ))
+            .unwrap();
+            emit_module(
+                &module.functions,
+                &module.storage,
+                &module.structs,
+                &module.enums,
+                None,
+                &[],
+            )
+            .unwrap()
+        };
+        // Offset index j + 24 (bound 1000, 1000 + 24 <= 1024):
+        // no bounds guard and no checked add for the offset.
+        let ir = emit_src(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ j = 0; ਬਦਲ ਕੁੱਲ = 0; \
+             ਜਦਤੱਕ j < 1000 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[j + 24]; j = j + 1; } ਵਾਪਸ ਕੁੱਲ; }",
+        );
+        assert!(!ir.contains("icmp uge"), "{ir}");
+        assert!(ir.contains("add nsw i32"), "{ir}");
+        // Oversized offset keeps the guard.
+        let ir = emit_src(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ j = 0; ਬਦਲ ਕੁੱਲ = 0; \
+             ਜਦਤੱਕ j < 1000 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[j + 25]; j = j + 1; } ਵਾਪਸ ਕੁੱਲ; }",
+        );
+        assert!(ir.contains("icmp uge"), "{ir}");
+        // Mask + counter fits (511 + 512 <= 1024); oversized not.
+        let ir = emit_src(
+            "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ j = 0; ਬਦਲ ਕੁੱਲ = 0; \
+             ਜਦਤੱਕ j < 512 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[(x & 511) + j]; j = j + 1; } ਵਾਪਸ ਕੁੱਲ; }",
+        );
+        assert!(!ir.contains("icmp uge"), "{ir}");
+        let ir = emit_src(
+            "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ j = 0; ਬਦਲ ਕੁੱਲ = 0; \
+             ਜਦਤੱਕ j < 513 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[(x & 512) + j]; j = j + 1; } ਵਾਪਸ ਕੁੱਲ; }",
+        );
+        assert!(ir.contains("icmp uge"), "{ir}");
+        // A second, non-increment write kills the non-negative
+        // proof, so the guard returns.
+        let ir = emit_src(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ j = 0; ਬਦਲ ਕੁੱਲ = 0; \
+             ਜਦਤੱਕ j < 1024 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[j]; j = j + 1; } j = 0 - 1; ਵਾਪਸ ਕੁੱਲ; }",
+        );
+        assert!(ir.contains("icmp uge"), "{ir}");
+        // Subtraction accumulator: total subtracted 499500 fits.
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 100000000; ਬਦਲ i = 0; \
+             ਜਦਤੱਕ i < 1000 { s = s - i; i = i + 1; } ਵਾਪਸ s; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(!ir.contains("call { i32, i1 }"), "{ir}");
+        assert!(ir.contains("sub nsw i32"), "{ir}");
+        // Total subtracted (~5e9) leaves the i32 range: check stays.
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 10; ਬਦਲ i = 0; \
+             ਜਦਤੱਕ i < 100000 { s = s - i; i = i + 1; } ਵਾਪਸ s; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(ir.contains("call { i32, i1 } @llvm.ssub.with.overflow"), "{ir}");
+        // Fixed-step subtraction on i64.
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੬੪ { ਬਦਲ s: ਪੂਰਨ੬੪ = 1000000000; ਬਦਲ i = 0; \
+             ਜਦਤੱਕ i < 100000000 { s = s - 3; i = i + 1; } ਵਾਪਸ s; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(!ir.contains("call { i64, i1 }"), "{ir}");
+        assert!(ir.contains("sub nsw i64"), "{ir}");
     }
 
     fn loop_storage_is_reserved_once() {
