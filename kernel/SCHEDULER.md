@@ -168,8 +168,10 @@ The SMP image also proves a runtime IPI path: CPU 0 sends 32 fixed-delivery
 IPIs (vector 65) as TLB shootdowns of the window slot-1 address while CPU 1
 works; the handler invalidates, acknowledges and EOIs with no lock and no
 allocation, and CPU 0 waits with a bounded spin (`ipi=32` in the SMP line).
-Per-CPU data, asynchronous load balancing, general locks and processor
-discovery remain open. [User-mode isolation](USERSPACE.md) has its own single-CPU test.
+Each CPU also owns a cache-line per-CPU block reached through GS base;
+the IPI handler counts shootdowns through `%gs` with no lock, and CPU 0
+verifies CPU 1 counted 32 and CPU 0 counted none. Asynchronous load
+balancing, general locks and processor discovery remain open. [User-mode isolation](USERSPACE.md) has its own single-CPU test.
 Stack overflow is fatal in these scheduling probes.
 
 ## Host checks and timing
