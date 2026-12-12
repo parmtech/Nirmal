@@ -287,7 +287,7 @@ impl Ty {
         .to_string()
     }
 }
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub enum Expr {
     Int(i128),
     /// IEEE-754 binary64 bit pattern; narrowed to ਦਸ਼ਮਲਵ੩੨ in context.
@@ -327,7 +327,7 @@ pub enum Expr {
     Unary(String, Box<Expr>),
     Binary(String, Box<Expr>, Box<Expr>),
 }
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub enum Stmt {
     Bind(bool, String, Option<Ty>, Expr, usize),
     Assign(String, Expr, usize),
@@ -351,7 +351,7 @@ pub enum Stmt {
     /// no wildcard in this subset (non-exhaustive is rejected).
     Match(Expr, Vec<(String, Option<String>, Vec<Stmt>)>),
 }
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Function {
     pub name: String,
     /// ਜਨਤਕ (alias ਸਾਂਝਾ) — exported from its module (v0.5).

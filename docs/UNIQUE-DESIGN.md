@@ -1,3 +1,59 @@
+# Nirmal — Unique Design (owner, 2026-12-12)
+
+Apna design bilkul vakhra: duniya diyaan saariyaan languages ton zyada
+behtar, zyada structured, bahut shortcut (chhota code, wadda kam),
+bahut tez, ghatt resources, reliability sab ton wadh, safe/security
+wala. Har slice ehna principles naal measure hunda hai; number bina
+daava nahi.
+
+## Principles
+
+1. **Shortcut = canonical short form + dialect alias, guess nahi.**
+   Har concept da ik chhota canonical Gurmukhi naam, naal boli-alias
+   (ਹਿੱਸਾਚਲਾਓ = ਵੰਡਚਲਾਓ). Ambiguity hove taan clarify
+   ("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?"), chup-chaap guess kabhi nahi.
+2. **Proof hi shortcut hai.** Jo compiler prove kar lave (bounds,
+   overflow, partition disjointness), oh code vich likhna hi nahi
+   painda — na runtime check, na bookkeeping. Jo prove na hove, oh
+   saaf reject ya trap; adhoora daava nahi.
+3. **Structured by construction.** Ownership/borrow/partition/DMA
+   token — galat program likheya hi nahi ja sakda, test te nahi
+   rukda. Safety ghata ke speed kabhi nahi.
+4. **Zero-cost, ghatt resources.** Native width, no boxing, no
+   runtime, binary ~16 KB jithe Rust ~3.7 MB. Har slice binary/RSS
+   number document.
+5. **Sirf hardware limitation.** Artificial caps hataye jaande ne;
+   bachi hadd hardware/representation di hai te document hundi hai.
+6. **Brain + hardware perfect combination.** Sparse event-driven,
+   sirf active hisse compute, disjoint tile/core, SIMD proven
+   reduction, predictive prefetch — per-part best, combined beast.
+7. **Apne hi target beat karo.** Best result target banda hai;
+   agla experiment oh ton uppar, number naal (PERFORMANCE.md).
+
+## Slice scorecard (har slice eh nap)
+
+| Nap | Tareeka |
+|---|---|
+| Code size | same kam da Nirmal vs C vs Rust source bytes |
+| Time | min/median, runs, opt level, workload saaf |
+| Binary/RSS | bytes, KB |
+| Safety | cargo tests, trap fixtures, conformance recount |
+
+## E35 scorecard (partitioned ownership + prefetch, 2026-12-12)
+
+- Code size (4-thread partition fill): Nirmal 1107 B · C 386 B ·
+  Rust 445 B — **shortcut hale haar hai sach**: storage declaration,
+  chaar spawn + chaar join lines verbose ne. Agla shortcut target:
+  spawn/join group form, canonical short, alias naal.
+- Time (1M cells x200, 4 thread): Nirmal 0.0132/0.0180s ·
+  C 0.0127/0.0168s · Rust atomic 0.1096/0.1876s.
+- Binary: Nirmal 16,280 B · C 16,176 B · Rust 3,710,280 B.
+- Safety: duplicate partition reject, direct call reject, unmasked
+  access reject; cargo suite + fixture exit 42.
+- Sparse prefetch: tile-once ਅਗਾਊਂਲਿਆਓ 0.0016/0.0016s — apna
+  0.0017s target beat; har-iteration prefetch 0.0055s haar, chhaddeya.
+
+---
 # Nirmal unique design — ki vakhra hai, kyon hai
 
 Nirmal kise hor language di nakal nahi hai. Eh ohna gallan da jod hai

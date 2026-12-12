@@ -931,6 +931,112 @@ Faisla: proof checked-add cost + collapse dono kholda hai, safety
 ghatti nahi (near-max hale SIGILL). Zig not measured (toolchain
 nahi). Cargo 125 pass debug+release, clippy 0 error.
 
+### E31. Out-of-box: reversible/time-travel execution (2026-12-12, N1)
+Purana assumption toda: state badlo te bhool jao. Nava model:
+har update apna ulta (undo) naal rakhe, kise vi pal te pichhe
+ja sakiye. Prototype program-level (language feature nahi hale):
+1024 cells, xorshift index, rollback har round.
+Dense (1000 update/round, 10000 round): Nirmal undo-log
+0.0389/0.0397s, 15,976 B · Nirmal snapshot-copy 0.0350/0.0353s ·
+C undo 0.0380/0.0383 · C snapshot 0.0349/0.0355 — undo haar gaya
+(log 2 write/update, snapshot memcpy sasta is size te).
+Sparse (100 update/round, 100000 round): Nirmal undo
+**0.0377/0.0381s** · Nirmal snapshot 0.0493/0.0509 · C undo
+0.0372/0.0387 · C snapshot 0.0487/0.0508 — undo ~1.3x tez
+snapshot ton, Nirmal C barabar. Faisla: reversible model sirf
+sparse-update workload te rakho (kernel/shell state, dialect
+clarification undo); dense te snapshot hi best. Language-level
+`ਉਲਟਾ` block agla kadam je asal use-case mile, hale nahi.
+Safety: rollback baad kul 0 verify, exit 42 sab da. Zig nahi.
+
+### E32. Brain/sparse event-driven dataflow (2026-12-12, N1)
+Brain serial speed te nahi jeetda (neuron ~ms slow); jeet
+massive parallelism + sparse/event-driven activation +
+prediction + memory-compute collocation vich hai. Nirmal test:
+128 chain x 1024 node graph, har round sirf ik chain active
+(changed), baki 127 chain chhoohna hi nahi. Dense model har
+round pura graph recompute karda hai.
+Sparse tile shape `((round & 127) << 10) + j` layi nava bounds
+proof: masked tile base + proven counter fit hove taan storage
+guard hate (compiler feature, safety barkarar — proof na hove
+guard pehlan wangu). Fixture sparse-tile.nirmal exit 42.
+Numbers -O2, 9 runs, 10000 round: Nirmal sparse tile
+**0.0021/0.0023s, 15,912 B** · C sparse 0.0021/0.0022s ·
+Rust sparse 0.0030/0.0032s, 3,663,648 B · Nirmal dense
+0.5467/0.5632s · C dense 0.3998/0.4093s. Sparse dense ton
+~260x tez is workload te (kam hi 128x ghatt + cache locality);
+eh brain di raw latency jeet nahi, sparsity jeet hai — sach.
+Energy/resource proxy: sparse 10M node-write vs dense 1280M,
+bytes touched ~40MB vs ~5GB. Predictive precomputation hale
+nahi laayi (agla experiment: agla tile pehlan cache vich);
+approximate kite nahi vartya, exact lazmi si. Zig nahi.
+
+### E33. Hardware targets + perfect combination (2026-12-12, N1)
+Machine: AMD EPYC 9D25, 4 core available (126-core host, VM
+limit), AVX2/AVX512F/FMA/BMI2 hai, L1d 96KiB L2 2MiB L3 32MiB.
+GPU/accelerator: **available nahi** (/dev/dri nahi, nvidia-smi
+nahi) — sach, number nahi. NIC sirf host0/lo, DMA device nahi;
+DMA/NIC offload kernel scope (N3), is machine te test nahi hoya.
+Combination matrix (sparse tile graph, 1M round kul kam):
+- C 1 thread shared tiles: 0.1241/0.1704s
+- C 4 thread shared tiles: 0.2088/0.2875s (false sharing, haar)
+- C 1 thread disjoint tiles: 0.2367/0.2919s
+- C 2 thread disjoint: 0.1304/0.1896s
+- C 4 thread disjoint: **0.1088/0.1263s** (~2.2x min 1-thread ton)
+- Nirmal 1 core sparse tile+proof (E32 shape x100): 0.1800s min
+  (median noisy VM 0.3857) — C 1-thread de nede, jeet dawa nahi.
+- SIMD: proven reduction avx2 E23 0.0207s vs checked 0.1114s;
+  cache sweep avx2 n=32768 0.0009s vs scalar 0.0024s.
+**Perfect combination (default):** brain/sparse event-driven
+(sirf active tile) + proof guard-elision + disjoint tile per
+core (shared tile bilkul nahi) + tile 1024 cell/4KiB L1-local +
+SIMD sirf proven reduction te + scalar latency chain core te.
+Gap sach: Nirmal threaded module vich plain storage reject hai,
+is layi disjoint-tile parallel hale C vich sabit hai, Nirmal
+vich nahi — agla feature partitioned storage ownership per
+thread. Predictive prefetch agla experiment. Zig nahi.
+
+### Targets: apne best results, agla experiment ohna ton uppar
+| target | best number | beat karna hai |
+|---|---|---|
+| E23 proven reduction | 0.0207s (C/Rust checked 0.1114) | avx512/proof hor |
+| E26 float reassoc | 0.0150s (<0.1 mil gaya) | exact-semantics nede |
+| E30 accumulator collapse | 0.0006s | floor, shape vadhana |
+| E32 sparse tile | 0.0021s | E34 thalle beat kitta |
+| E33 disjoint 4-core (C) | 0.1088s | Nirmal partitioned storage |
+| binary size | ~15,880 B | hor ghatt |
+| E35 sparse prefetch tile | 0.0016s | 0.0016 ton thalle |
+| E35 partition 4-thread | 0.0132s (C 0.0127 agge sach) | checked-add proof naal C beat |
+| E36 quota cold start | 0.0006s, 15,880 B | hor ghatt |
+| conformance | 122/4/4 of 130 | partial/deferred ghatt |
+
+### E34. Apna target beat: sparse tile + avx2 (2026-12-12, N1)
+E32 target 0.0021/0.0023s si. Same sparse-tile fixture
+--target-feature avx2 naal: **0.0017/0.0021s** (15 runs) —
+target beat, C tile 0.0018/0.0020 barabar, Rust 0.0028/0.0030.
+Nava target: 0.0017s. Agla beat try: predictive prefetch
+agla tile + partitioned storage parallel. Zig nahi.
+
+### E35. Partitioned ownership + predictive prefetch (2026-12-12, N1)
+ਵੰਡਚਲਾਓ(ਕੰਮ, id) literal partition id, distinct ids checked,
+direct call reject. Worker vich plain storage sirf masked form
+`(ਹਿੱਸਾ << SHIFT) + (x & MASK)`, MASK < 2^SHIFT — disjoint by
+construction, atomics nahi, false sharing nahi. Compiler har id
+layi clone specialize karda hai (param literal), bounds proof
+constant-base masked form te vi. ਅਗਾਊਂਲਿਆਓ(cell) predictive
+prefetch hint (llvm.prefetch, value nahi padhda, race nahi).
+- Partition fill 1M cells x200, 4 thread, -O2 avx2, 15 runs:
+  Nirmal **0.0132/0.0180s, 16,280 B** · C pthread disjoint
+  0.0127/0.0168s, 16,176 B · Rust AtomicI32 0.1096/0.1876s,
+  3,710,280 B. C ton thoda pichhe (checked add), Rust ton ~8x tez.
+- Sparse tile prefetch: tile-once ਅਗਾਊਂਲਿਆਓ agla tile
+  **0.0016/0.0016s** — apna 0.0017s target beat. Har-iteration
+  prefetch 0.0055/0.0069 haar, stride-64 0.0066 haar — chhadde.
+  Nava target: 0.0016s.
+- Unique design scorecard: docs/UNIQUE-DESIGN.md (code size
+  shortcut hale C/Rust ton haar sach document).
+Zig/GPU available nahi, sach. Koi quantum/light claim nahi.
+
 ## Hardware targets — har hardware da pura fayda (owner)
 
 Sirf limitation hardware di hai, is layi har hardware nu ohdi puri
@@ -990,6 +1096,14 @@ Rule:
 Aiven Nirmal apne aap naal race karda hai; rival sirf bahar wala nap hai,
 asal takkar apne kal de best naal hai.
 
+### E36. Cloud quota + cold start (2026-12-12, N1)
+ਹੱਦਵੰਡ(size, limit) deterministic tenant memory quota: over-limit
+explicit ਕੁਝਨਹੀਂ malloc ton pehlan, within-limit normal alloc.
+quota.nirmal exit 42, binary 15,880 B, cold run min 0.0006 /
+median 0.0007s (21 runs). Cloud roadmap: docs/CLOUD-OS.md.
+Unique design scorecard: docs/UNIQUE-DESIGN.md.
+
+---
 ### Perfect combination (2026-12-12, N2)
 Har part da best, parkheya hoya, ikko system vich:
 - Divmod: range-info + overflow intrinsic (5x agge)

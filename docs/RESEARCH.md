@@ -316,3 +316,4 @@ napo. Har cheez vich agge rehna target hai, ikko vich jeet kaafi nahi.
 
 Nava faisla aave taan ik line is table vich + experiment number
 PERFORMANCE.md vich. Bina saboot de faisla is log vich nahi aavega.
+| 2026-12-12 | Reversible/time-travel execution | sparse te rakheya, dense te chhaddeya | E31: sparse undo ~1.3x snapshot ton, dense undo haar gaya |
