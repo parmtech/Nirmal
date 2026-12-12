@@ -145,6 +145,30 @@ roop banao, phir C/Rust/Zig bar ya purane tareeke naal number tulna karo,
 phir faisla log vich likho. Je number nahi, taan oh sirf kahani hai —
 kahani document nahi bandi.
 
+## Inspiration — alchemy / light / photons / mind (owner)
+
+Eh prerna hai, physics da claim nahi. Har principle nu pehla Nirmal de
+kam vich badlo, phir test naal parkho; number wadhiya aave taan rakho,
+na aave taan prerna sirf kahani rehndi hai, document nahi bandi.
+
+| Prerna | Principle | Nirmal vich roop | Test / number |
+| --- | --- | --- | --- |
+| Alchemy: solve et coagula | pehla todo, phir jodo | compiler pipeline: parse → check → IR → native; har stage alag parkho | stage time alag napo; galti kehde stage te pakdi |
+| Alchemy: transmutation | kachhi cheez pakki bane, keemat vadhe | source → optimized native; dialect boli → canonical matlab | size/speed pehla-baad; matlab sahi rate |
+| Alchemy: prima materia | ikko mool to sab bane | canonical meaning registry; ikko AST to sab target | nava target add karan da kam/time |
+| Light: interference | sahi raah vadhe, galat katte | candidate scoring (dialect, optimization khoj) | sahi chunav accuracy, clarification rate |
+| Light: superposition | kai sambhavna ikko vaar | parallel candidate/annealing population | jawab quality vs time |
+| Photons: ghatt bojh, tez safar | halka packet, sidha raah | chhota binary, cache-fit data, zero-copy | size, cache miss, boot time |
+| Light: spectrum | ikko roshni, kai rang alag karo | ikko source, vakh target/profile (O0/O2, kernel/hosted) | har profile da number alag |
+| Mind: attention | zaroori te zor, baaki chhaddo | hot path optimize, cold path simple rakho | hot workload gap C/Rust/Zig naal |
+| Mind: memory consolidation | neend vich yaad pakki hundi hai | offline khoj/profile (PGO, annealing) background vich, runtime halka | profile naal speed farak |
+| Mind: prediction | agla kadam pehla andaza, galat hove taan sudharo | branch/layout prediction, prefetch; galat andaza mehnga na hove | prediction sahi rate, galti keemat |
+| Mind: clarification | samajh na aave taan puchho | "ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?" — guess banned | galat execution zero, clarification rate |
+
+Sach wala rule ohi hai: prerna naam layi nahi, kam layi hai. Je test
+number na deve, taan oh principle is table vich prerna hi rahega,
+strategy nahi banega.
+
 ## Faisla log (rakheya / chhaddeya)
 
 | Tarih | Item | Faisla | Saboot |
