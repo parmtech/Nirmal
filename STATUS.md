@@ -31,7 +31,7 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
   (span/caret agla kadam hai, `docs/DIAGNOSTICS.md`).
 - **Benchmark pehla number** (`benchmarks/README.md`): 10M loop+fib28 run
   Nirmal 0.0122s / C 0.0111 / Rust 0.0112 / Zig 0.0165, binary 15,920 B
-  sab to chhota, overflow trap on. Ik workload hai — wadda claim nahi.
+  sab to chhota, overflow trap on. Ik workload hai — wadda claim nahi. Teacher log: `docs/PERFORMANCE.md` (best/low + experiments).
 - Kernel da zyada hissa hale C/assembly hai; Nirmal islands ne (frames, queues, scheduler logic).
 
 ## Adhoora / partial
