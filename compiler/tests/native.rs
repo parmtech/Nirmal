@@ -570,7 +570,7 @@ mod linux {
         // pehlan hi direct si (1345/2010 sirf br), redundant
         // load sirf 12 (332 B) — oh slice nahi banya.
         assert!(!ir.contains("inbounds"), "{ir}");
-        assert!(ir.contains("getelementptr i32, ptr @g0, i32 "), "{ir}");
+        assert!(ir.contains("getelementptr i32,ptr @g0,i32 "), "{ir}");
         // E83 named types: %x text, %o i32 overflow pair.
         // Checked sites 576 self-emit vich, saare i32, dono
         // extractvalue hamesha; literal { i32, i1 } / { ptr,
@@ -578,6 +578,15 @@ mod linux {
         assert!(ir.starts_with("%x=type{ptr,i32}\n%o=type{i32,i1}\n"), "{ir}");
         assert!(!ir.contains("{ i32, i1 }"), "{ir}");
         assert!(!ir.contains("{ ptr, i32 }"), "{ir}");
+        // E84 space/helper-naam compaction: call naam
+        // measure — user @fN pehlan hi, intrinsic/runtime
+        // alias declaration te invalid (clang reject), sirf
+        // @text_* helper @h0-@h4 bane. Asal waste spaces
+        // si: " = " -> "=", ", " -> "," har IR line vich.
+        assert!(!ir.contains(" = load"), "{ir}");
+        assert!(ir.contains("=load i32,ptr"), "{ir}");
+        assert!(!ir.contains(", label"), "{ir}");
+        assert!(!ir.contains("@text_"), "{ir}");
         fs::write(&ll, &ir).unwrap();
         success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
         assert_eq!(run(&built).code(), Some(42));
@@ -599,10 +608,10 @@ mod linux {
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42));
         let ir = String::from_utf8(emitted.stdout).unwrap();
-        assert!(ir.contains("@s0 = private unnamed_addr constant [13 x i8] c\"hello, world!\""), "{ir}");
+        assert!(ir.contains("@s0=private unnamed_addr constant [13 x i8] c\"hello, world!\""), "{ir}");
         assert!(ir.contains("c\"a\\22b\\5Cc\\0Ad\""), "{ir}");
         assert!(!ir.contains("@str"), "{ir}");
-        assert_eq!(ir.matches(" = private unnamed_addr constant").count(), 5, "{ir}");
+        assert_eq!(ir.matches("=private unnamed_addr constant").count(), 5, "{ir}");
         fs::write(&ll, &ir).unwrap();
         success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
         assert_eq!(run(&built).code(), Some(42));
@@ -1892,7 +1901,7 @@ mod linux {
         // File-write + char-count parity E70 (C06):
         // ਫਾਈਲਲਿਖੋ/ਫਾਈਲਲਿਖ(path, text) -> bytes or -1 via
         // @nirmal_write_file, ਅੱਖਰਗਿਣਤੀ codepoint count via
-        // internal @text_chars; exit 42, wrong arity/type
+        // internal @h0 (text_chars); exit 42, wrong arity/type
         // rejected (exit 1).
         fs::write(
             &input,
@@ -1910,7 +1919,7 @@ mod linux {
         assert_eq!(emitted.status.code(), Some(42), "filewrite emit");
         let ir = String::from_utf8(emitted.stdout).unwrap();
         assert_eq!(ir.matches("call i32 @nirmal_write_file").count(), 3, "{ir}");
-        assert_eq!(ir.matches("call i32 @text_chars").count(), 2, "{ir}");
+        assert_eq!(ir.matches("call i32 @h0").count(), 2, "{ir}");
         fs::write(&ll, &ir).unwrap();
         success(
             Command::new("clang")

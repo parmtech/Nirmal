@@ -2072,3 +2072,38 @@ d17ae3e97af8f93b150bcdb58455fbc32c0b08cb387c6a1c6351d46c4963649d,
 Agla waste candidate: br 16.6%, load 16.3%, call
 14.1%, icmp/fcmp 9.4%, gep 7.6% (E83 analysis) —
 load alloca pattern ja br label naam.
+
+### E84. Selfhost space/helper-naam compaction (2026-12-12, C06)
+Call/function naam measure pehlan: user function
+pehlan hi @fN ne (1,530 ref), internal @text_*
+helper sirf 13 ref / 141 B, runtime @nirmal_*
+678 ref / 8,847 B (@nirmal_write 651 vaar),
+intrinsic @llvm.* 644 ref / 16,807 B. Alias
+tareeka clang naal test kita: alias declaration
+(intrinsic/runtime) te invalid hai, "Alias must
+point to a definition" — oh raah band hai.
+Public/ਬਾਹਰੀ symbol naam chhedeya nahi; sirf
+private @text_chars/slice/find/starts/ends hun
+@h0-@h4 ne (user naam @fN/@pub naal takraav
+nahi). Br label vi base36 pehlan hi hai, label
+keyword lazmi hai — oh slice nahi banya.
+Asal waste spaces si: " = " 15,741 vaar ate
+", " 23,501 vaar (string constant bahar).
+Hun dono compact ne, sirf emitter de IR string
+literal badle, source code nahi.
+Behavior proof exact: ikko input (purana source)
+te nava IR = purana IR da space/helper transform,
+byte-for-byte 0 diff (@s content barabar).
+Fixture text: IR 2,994 -> 2,743 B (-8.38%),
+clang -O0/-O2 exit 42, stage0 vi 42.
+Measured: ikko-input self-emit IR 753,649 ->
+698,642 B (-55,007, -7.30%); nava source self-emit
+697,946 B. Kul hun 1,021,161 -> 697,946 B
+(-31.7%). Self-emit time 30 run interleaved median
+20.24 -> 18.38 ms, min 17.72 -> 17.68 ms, noise
+wadda — speed dawa nahi.
+Bootstrap byte-identical sha256
+94f977b9b09609a3a4f85b77471b8c85f0f35f06a2423d80bdc860b7f38ec9db,
+697,946 B IR, source 244,330 B, stage2 122,048 B.
+Agla waste candidate: br/load/call line bache
+pattern, define/declare signature spelling.
