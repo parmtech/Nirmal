@@ -22,7 +22,7 @@ build defaults to ਮੁੱਖ. Native builds use clang or NIRMAL_CLANG.
 emit-ir writes unoptimized LLVM IR to stdout unless given -o.
 Supported target: x86_64-unknown-linux-gnu only (v0.6-03); unsupported
 targets/features are diagnosed, never silently ignored. Features:
-sse2, sse4.2, avx, avx2, bmi2, popcnt, lzcnt, fma.";
+sse2, sse4.2, avx, avx2, avx512f, bmi2, popcnt, lzcnt, fma.";
 const MAIN: &str = "
 define i32 @main() nounwind {
   %result = call i32 @nirmal_entry()
@@ -56,7 +56,7 @@ struct Options {
 /// targets, not compiler targets yet — saying so is the honest diagnostic.
 const SUPPORTED_TARGET: &str = "x86_64-unknown-linux-gnu";
 const SUPPORTED_FEATURES: &[&str] = &[
-    "sse2", "sse4.2", "avx", "avx2", "bmi2", "popcnt", "lzcnt", "fma",
+    "sse2", "sse4.2", "avx", "avx2", "avx512f", "bmi2", "popcnt", "lzcnt", "fma",
 ];
 
 fn check_target(triple: &str) -> Result<(), String> {
