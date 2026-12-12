@@ -163,6 +163,7 @@ void ap_enable_ipi(void) {
 void ipi_handle(void) {
     uintptr_t addr = atomic_load_explicit(&shootdown_addr, memory_order_acquire);
     if (addr) __asm__ volatile("invlpg (%0)" :: "r"(addr) : "memory");
+    __asm__ volatile("incq %%gs:16" ::: "memory");
     atomic_fetch_add_explicit(&shootdown_ack, 1, memory_order_release);
     lapic[EOI / 4] = 0;
 }
@@ -181,4 +182,32 @@ int tlb_shootdown(uintptr_t addr) {
         __asm__ volatile("pause");
     }
     return 0;
+}
+
+// --- Per-CPU data (GS base) ------------------------------------------
+struct percpu {
+    uint64_t self;
+    uint64_t cpu;
+    uint64_t ipi_count;
+    uint64_t reserved[5];
+} __attribute__((aligned(64)));
+static struct percpu percpu_blocks[2];
+_Static_assert(sizeof(struct percpu) == 64, "one cache line per CPU");
+
+int percpu_init(unsigned cpu) {
+    if (cpu > 1) return 0;
+    struct percpu *pc = &percpu_blocks[cpu];
+    pc->self = (uint64_t)(uintptr_t)pc;
+    pc->cpu = cpu;
+    pc->ipi_count = 0;
+    uint64_t base = (uint64_t)(uintptr_t)pc;
+    __asm__ volatile("wrmsr" :: "c"(0xc0000101u),
+                     "a"((uint32_t)base), "d"((uint32_t)(base >> 32)));
+    uint64_t seen;
+    __asm__ volatile("movq %%gs:0,%0" : "=r"(seen));
+    return seen == base;
+}
+
+unsigned percpu_ipi(unsigned cpu) {
+    return cpu > 1 ? 0 : (unsigned)percpu_blocks[cpu].ipi_count;
 }
