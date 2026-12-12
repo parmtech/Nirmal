@@ -508,6 +508,7 @@ mod tests {
 }
 
 pub mod check;
+pub mod intent;
 pub mod llvm;
 pub mod modules;
 pub mod parser;
