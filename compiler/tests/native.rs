@@ -2980,22 +2980,19 @@ mod linux {
 
     #[test]
     fn sync_and_volatile_effects_same_at_both_opt_levels() {
-        // v0.6-20 subset: seq_cst fetch-add across threads, fence,
-        // acquire load and read-back volatile writes give exit 42
-        // at -O0 and -O2, repeatedly (thread scheduling varies).
+        // v0.6-20 subset E111: seq_cst fetch-add, fence, acquire
+        // load, read-back volatile writes, mock MMIO sequence and
+        // release/acquire message passing give exit 42 at
+        // -O0/-O2/-O3, repeatedly (thread scheduling varies).
         // Real device MMIO is not claimed; conformance stays partial.
-        for opt in ["-O0", "-O2"] {
-            let dir = TempDir::new();
-            let program = dir.0.join("sync");
-            success(compiler("build", "sync.nirmal").args([opt, "-o"]).arg(&program));
-            for _ in 0..5 {
-                assert_eq!(run(&program).code(), Some(42), "{opt}");
-            }
-            // E94 mock-device MMIO register sequence, same trace.
-            let mock = dir.0.join("mmio-mock");
-            success(compiler("build", "mmio-mock.nirmal").args([opt, "-o"]).arg(&mock));
-            for _ in 0..5 {
-                assert_eq!(run(&mock).code(), Some(42), "mmio-mock {opt}");
+        for opt in ["-O0", "-O2", "-O3"] {
+            for fixture in ["sync.nirmal", "mmio-mock.nirmal", "sync-mp.nirmal"] {
+                let dir = TempDir::new();
+                let program = dir.0.join("sync");
+                success(compiler("build", fixture).args([opt, "-o"]).arg(&program));
+                for _ in 0..5 {
+                    assert_eq!(run(&program).code(), Some(42), "{fixture} {opt}");
+                }
             }
         }
     }
