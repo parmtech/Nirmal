@@ -1503,3 +1503,21 @@ byte-identical sha256
 e8a000bd9f500c49f8e2c0aa605f30fec28d9436fa092b6ee22a70efd57bf829,
 819,394 B IR, source 169,461 B). Bacha: ik instantiation
 per generic name (dooji instantiation reject, guess nahi).
+
+### C16. Optimizer/proof: non-negative counter, offset index, subtraction accumulator (2026-12-12)
+Proof elimination sirf jithe static proof pakka; doubt = check barkarar.
+1. Non-negative counter: ikko bind, init >= 0 literal, har assign
+   `x = x + 1`, borrow/param nahi — plain `j < N` loop nu ohi bounds
+   proof jo pehlan `0 <= j && j < N` likhna painda si.
+2. Offset index `ਖਾਨੇ[j + C]` / `[C + j]` (bound + C <= len):
+   bounds guard + checked add dono gaye, `add nsw` reh gaya.
+   `(x & MASK) + j` / `j + (x & MASK)` (MASK + bound <= len):
+   bounds guard gaya.
+3. Subtraction accumulator `s = s - i` / `s = s - k`: E30 add
+   proof da mirror, closed-form total, `sub nsw`; total type range
+   ton bahar = ssub check barkarar.
+Fixture (storage 1024, j<1000, ਖਾਨੇ[j]+ਖਾਨੇ[j+24], ਘਟ=ਘਟ-j):
+IR 3714 -> 3214 B, `icmp uge` 2 -> 0, overflow calls 5 -> 3
+(bache 3 asal checked adds ne), native -O2 exit 212 expected barabar.
+Tests: lib 97 -> 98 pass (nava c16 test: proven + oversized +
+second-write-kill + underflow-range cases).
