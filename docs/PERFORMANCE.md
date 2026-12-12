@@ -560,3 +560,30 @@ hisaab + annealing offline khoj. Gap hale hai: branch workload C to
 pichhe, fence loop collapse nahi hunda. Agle jod: range-proof +
 fence rakho, PGO/BOLT toolchain theek karke, SoA + SIMD sabit karke.
 Har jod da result ithe number naal aavega; bina number de "best" nahi.
+
+### E17. Principles matrix (2026-12-12, N2, owner list)
+Har principle parkheya, median 9, jawab check kita:
+- **Proof-based check elimination: LAO** — bounds proof array
+  0.0771 -> 0.0072s, loop/identity/fused proof vi. Safety ohi.
+- **SIMD: hai** — asm vich C barabar paddw/pmulhuw.
+- **Data-oriented / SoA / cache locality: LAO** — 0.0422 vs
+  AoS 0.0588s (1.4x).
+- **Branchless: LAO jithe proof hove** — abs sum branch 0.0695
+  vs branchless 0.0505s (1.38x), jawab 138 dono. Collatz gap da
+  vi ehhi ilaaj hai (select lowering).
+- **Zero-cost abstraction:** iterator/slice-sum design da maksad
+  ehhi hai — abstraction, par generated code hath-wala jeha.
+  8-accumulator 0.0334s saboot.
+- **Arena allocation: LAO** — 1M alloc malloc 0.0022 vs arena
+  0.0017s; wadda fayda saaf lifetime/safety hai, speed chhota.
+- **Loop fusion: parkho, default nahi** — fusion 0.0535 vs
+  no-fusion 0.0497s, is shape te holi.
+- **Strength reduction hath naal: NAHI** — mul 0.0942 vs
+  shift/add 0.1146s; compiler nu apna kam karan do.
+- **Loop unroll:** 0.0074 = base, noise. **Prefetch:**
+  cache-resident te fayda nahi. **PGO:** profile runtime link
+  fail (E9), dubara parkhna baki. **LTO:** separate compilation
+  aayi hai (N1), LTO parkhna baki.
+- **Lock-free/work-stealing, zero-copy:** concurrency slice
+  (N1) te text/bytes design naal jude ne; hun benchmark da
+  sahi workload nahi, jhootha number nahi banavange.
