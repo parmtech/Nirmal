@@ -145,3 +145,41 @@ jobs:
             kernel/CONSOLE.md
             kernel/volume_init.py
           retention-days: 14
+  differential:
+    # C06 E110: stage0 vs selfhost emitter differential
+    # (535 cases) + bootstrap byte-identical proof. Alag
+    # parallel job hai taan test job da wall time nahi
+    # vadhda; mismatch ja bootstrap fail te eh job fail.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NIRMAL_CLANG: clang-18
+      RUSTUP_TOOLCHAIN: 1.88.0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Install toolchain
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          "$NIRMAL_CLANG" --version
+      - name: Differential stage0 vs selfhost emitter (mismatch fails)
+        run: |
+          ulimit -c 0
+          mkdir -p results
+          python3 compiler/selfhost/differential.py 2>&1 | tee results/differential.log
+          grep -q 'known_gap=0 mismatch=0' results/differential.log
+      - name: Bootstrap byte-identical proof (stage1 vs stage2 IR)
+        run: |
+          ulimit -c 0
+          sh compiler/selfhost/bootstrap.sh compiler/target/release/nirmal results/bootstrap 2>&1 | tee results/bootstrap.log
+      - name: Save differential and bootstrap evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: nirmal-differential-${{ github.sha }}
+          path: results/
+          retention-days: 14

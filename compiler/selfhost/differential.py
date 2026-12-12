@@ -135,6 +135,12 @@ access vi; hun reject stage0 E117 barabar. Join non-handle
 (ਧਾਗਾਉਡੀਕੋ(1)) dono raah segfault karde ne — checker gap
 dono taraf, case nahi paya.
 
+E109: known-gap 3 band — alloc/quota/DMA canonical
+emitter vich pehlan si, sirf alias ghat san: ਥਾਂਛੱਡੋ,
+ਕੋਟਾਵੰਡ, ਯੰਤਰਸੌਂਪੋ/ਯੰਤਰਮੁਕੰਮਲ + type ਯੰਤਰਬਫਰ hun
+stage0 barabar. Volatile/register/partition/prefetch
+alias pehlan hi match san, stale KNOWN_GAPS saaf kite.
+
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
 """
@@ -144,6 +150,7 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "compiler/tests/fixtures"
@@ -151,18 +158,10 @@ BENCH = ROOT / "benchmarks/src"
 
 # Known gaps dooje hisse/worker kol ne; eh mismatch nahi ginay
 # janday, par har vaar print hunde ne taan lukay na rehan.
-KNOWN_GAPS = {
-    # E106: alias known-gap — canonical vi emitter vich
-    # nahi hai, dooja worker kol hai. (E93 typed storage
-    # gaps band: stage0 hun typed element dinda hai.)
-    "alloc-alias": "alloc E64 other worker",
-    "quota-alias": "quota/alloc other worker",
-    "volatile-alias": "volatile other worker",
-    "register-alias": "register E64 other worker",
-    "dma-alias": "DMA other worker",
-    "partition-alias": "partition other worker",
-    "prefetch-alias": "prefetch other worker",
-}
+KNOWN_GAPS = {}  # E109: saare alias known-gap band.
+# E110: CI vich pakka — clang env ton (NIRMAL_CLANG/CLANG),
+# nahi taan "clang"; mismatch te exit 1, CI job fail.
+CLANG = os.environ.get("NIRMAL_CLANG") or os.environ.get("CLANG") or "clang"
 
 
 def run(cmd, timeout=30, stdin=None, cwd=None):
@@ -192,7 +191,7 @@ def build_emitter(emitter, src, work, entry=None):
         return False
     ll = work / "out.ll"
     ll.write_bytes(ir)
-    rc, _ = run(["clang", "-O2", str(ll),
+    rc, _ = run([CLANG, "-O2", str(ll),
                  str(ROOT / "compiler/src/host_io.c"),
                  "-I", str(ROOT / "compiler/src"),
                  "-o", str(work / "emit-bin")])
@@ -200,6 +199,7 @@ def build_emitter(emitter, src, work, entry=None):
 
 
 def main():
+    started = time.monotonic()
     work = pathlib.Path(tempfile.mkdtemp(prefix="c06-diff-"))
     stage0 = work / "stage0"
     print("building stage0 ...", flush=True)
@@ -1491,7 +1491,7 @@ def main():
         e_ok = False
         if e_rc == 42 and ir:
             (mdir / "out.ll").write_bytes(ir)
-            c_rc, _ = run(["clang", "-O2", str(mdir / "out.ll"),
+            c_rc, _ = run([CLANG, "-O2", str(mdir / "out.ll"),
                            str(ROOT / "compiler/src/host_io.c"),
                            "-I", str(ROOT / "compiler/src"),
                            "-o", str(e_bin)])
@@ -1668,7 +1668,7 @@ def main():
      "quota-alias": M%"ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਕੋਟਾਵੰਡ(16, 16); ਮਿਲਾਨ r { ਕੁਝ(p) => { ਬਦਲ v: ਪੂਰਨ੩੨ = 0; ਅਸੁਰੱਖਿਅਤ { *p = 42; ਜੇ *p == 42 { v = 42; } ਯਾਦਛੱਡੋ(p); } ਵਾਪਸ v; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }",
      "volatile-alias": M%"ਬਦਲ x = 40; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਅਸਥਿਰਲਿਖ(p, ਅਸਥਿਰਪੜ੍ਹ(p) + 2); } ਵਾਪਸ x;",
      "register-alias": M%"ਬਦਲ sp: ਕੁਦਰਤੀ੬੪ = 0; ਅਸੁਰੱਖਿਅਤ { sp = ਰਜਿਸਟਰਪੜ੍ਹ(\"rsp\"); } ਜੇ sp == 0 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
-     "dma-alias": M%"ਬਦਲ x = 41; ਰੱਖ t: ਡੀਐਮਏ<ਪੂਰਨ੩੨> = ਯੰਤਰਸੌਂਪੋ(&ਬਦਲ x); ਜੇ ਸੱਚ { ਰੱਖ back = ਯੰਤਰਮੁਕੰਮਲ(t); *back = *back + 1; } ਵਾਪਸ x;",
+     "dma-alias": M%"ਬਦਲ x = 41; ਰੱਖ t: ਯੰਤਰਬਫਰ<ਪੂਰਨ੩੨> = ਯੰਤਰਸੌਂਪੋ(&ਬਦਲ x); ਜੇ ਸੱਚ { ਰੱਖ back = ਯੰਤਰਮੁਕੰਮਲ(t); *back = *back + 1; } ਵਾਪਸ x;",
      "partition-alias": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 4096];\nਕੰਮ ਭਰੋ(ਹਿੱਸਾ: ਪੂਰਨ੩੨) { ਬਦਲ j = 0; ਜਦਤੱਕ j < 1024 { ਟਾਇਲ[(ਹਿੱਸਾ << 10) + (j & 1023)] = (ਹਿੱਸਾ << 10) + j + 1; j = j + 1; } }\n"+M%"ਰੱਖ a = ਹਿੱਸਾਚਲਾਓ(ਭਰੋ, 0); ਜੇ ਧਾਗਾਉਡੀਕੋ(a) != 0 { ਵਾਪਸ 1; } ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਟਾਇਲ[1023], ਗ੍ਰਹਿਣ) != 1024 { ਵਾਪਸ 2; } ਵਾਪਸ 42;",
      "prefetch-alias": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 4096];\nਕੰਮ ਭਰੋ(ਹਿੱਸਾ: ਪੂਰਨ੩੨) { ਬਦਲ j = 0; ਜਦਤੱਕ j < 1024 { ਅਗੇਲਿਆਓ(ਟਾਇਲ[(ਹਿੱਸਾ << 10) + ((j + 64) & 1023)]); ਟਾਇਲ[(ਹਿੱਸਾ << 10) + (j & 1023)] = j + 1; j = j + 1; } }\n"+M%"ਰੱਖ a = ਵੰਡਚਲਾਓ(ਭਰੋ, 0); ਜੇ ਧਾਗਾਉਡੀਕੋ(a) != 0 { ਵਾਪਸ 1; } ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਟਾਇਲ[1023], ਗ੍ਰਹਿਣ) != 1024 { ਵਾਪਸ 2; } ਵਾਪਸ 42;",
      "nukta-ident": "ਕੰਮ ਸ਼ਬਦ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"+M%"ਵਾਪਸ ਸ਼ਬਦ();",
@@ -2056,7 +2056,8 @@ def main():
              if m.split("[")[0].split(":")[0].split("/")[-1]
              in KNOWN_GAPS]
     real = [m for m in mismatches if m not in known]
-    print(f"cases={len(cases)} skipped_entry_rows=0")
+    print(f"cases={len(cases)} skipped_entry_rows=0 "
+          f"elapsed_s={time.monotonic() - started:.1f} clang={CLANG}")
     print(f"match={match} both_reject={both_reject} "
           f"stage0_only={stage0_only} emitter_only={emitter_only} "
           f"known_gap={len(known)} mismatch={len(real)}")

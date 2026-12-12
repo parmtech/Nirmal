@@ -2890,3 +2890,37 @@ Bootstrap byte-identical sha256
 c7e4f8335221809785a2a0c76a300e40acc6d29cac41ff59064dc8eaeeb347ad,
 IR 1,347,808 B, source 483,493 B, stage2 221,384 B.
 Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E109. Differential known-gap band: alloc/quota/DMA alias (2026-12-12, C06)
+Canonical ਯਾਦਵੰਡ/ਹੱਦਵੰਡ/ਡੀਐਮਏਸੌਂਪੋ/ਡੀਐਮਏਮੁਕੰਮਲ emitter
+vich pehlan si, sirf dialect alias ghat san. Hun
+ਥਾਂਛੱਡੋ (free alias), ਕੋਟਾਵੰਡ (quota alias),
+ਯੰਤਰਸੌਂਪੋ/ਯੰਤਰਮੁਕੰਮਲ (DMA alias) ate ਯੰਤਰਬਫਰ<T>
+type alias vi stage0 barabar ne. Volatile/register/
+partition/prefetch alias pehlan hi match san, stale
+KNOWN_GAPS entries saaf kite, hun list khaali hai.
+Differential: cases 535, match 327 -> 330,
+both-reject 205, known-gap 3 -> 0, mismatch 0,
+skipped 0.
+Bootstrap byte-identical sha256
+5918a92d25f0b37344eaed5ce1bd296bb1847e388b6b44b43958f5bb05cdd1ff,
+IR 1,350,291 B, source 484,137 B, stage2 221,384 B.
+Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E110. Differential CI vich pakka + bootstrap step (2026-12-12, C06)
+Differential pehlan CI vich chalda hi nahi si, sirf
+local script si. Local serial measure: 189.8 s, dobara 234.2 s
+(CPU load), cases
+535, match 330, both-reject 205, known-gap 0,
+mismatch 0 (stage0 release cached si; fresh CI cargo
+build da time local measure nahi kita, dawa nahi).
+Hun .github/workflows/compiler.yml vich alag parallel
+`differential` job hai (timeout 15 min): differential.py
+chalanda hai, mismatch te exit 1 naal job fail, phir
+bootstrap.sh stage1/stage2 byte-identical proof.
+Parallel job karke test job da wall time nahi vadhda.
+differential.py hun clang NIRMAL_CLANG/CLANG env ton
+lainda hai (CI clang-18) ate elapsed_s print karda hai.
+Bootstrap local: 21.8 s, PASS byte-identical sha256
+5918a92d25f0b37344eaed5ce1bd296bb1847e388b6b44b43958f5bb05cdd1ff,
+IR 1,350,291 B, source 484,137 B, stage2 221,384 B.
