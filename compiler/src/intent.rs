@@ -372,6 +372,8 @@ const DEFERRED: &[&str] = &[
     "ਬਸੰਤ", "ਹੁਨਾਲ", "basant", "hunaal", "بسنت", "ہنال", "बसंत", "हुनाल",
     // E166 hafta/mahina duration forms (PROPOSED): samah aaya nahi, abstain.
     "ਹਫ਼ਤਾ", "ਮਹੀਨਾ", "hafta", "mahina", "ہفتہ", "مہینہ", "हफ़्ता", "महीना",
+    // E167 saal/varha duration forms (PROPOSED): samah aaya nahi, abstain.
+    "ਸਾਲ", "ਵਰ੍ਹਾ", "saal", "varha", "سال", "ورھا", "साल", "वरहा",
 ];
 
 /// Pronouns that need a unique context referent (v0.10-04:
@@ -1560,6 +1562,19 @@ mod tests {
             "a.txt mahina vikha",
             "a.txt ہفتہ وکھا",
             "a.txt महीना दिखाना",
+            // E167 saal/varha duration har script: abstain (corpus 474 -> 486).
+            "a.txt ਸਾਲ ਖੋਲ੍ਹ",
+            "a.txt ਵਰ੍ਹਾ ਖੋਲ੍ਹ",
+            "a.txt saal khol",
+            "a.txt varha khol",
+            "a.txt سال کھول",
+            "a.txt ورھا کھول",
+            "a.txt ਸਾਲ ਮਿਟਾ",
+            "a.txt ਵਰ੍ਹਾ ਮਿਟਾ",
+            "a.txt saal mitana",
+            "a.txt varha vikha",
+            "a.txt سال وکھا",
+            "a.txt वरहा दिखाना",
             "ohne keha ehnu khol de",
             "oh kehnda a.txt mita de",
         ] {
