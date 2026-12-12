@@ -411,10 +411,12 @@ pub(crate) fn atomic_order(name: &str) -> Option<&'static str> {
 
 /// Allowed ਜਾਂਚਬਦਲੀ pairs. Float-to-int rejects NaN, infinity and
 /// out-of-range values and truncates toward zero (v0.3-15). Int-to-ਅੱਖਰ
-/// rejects surrogates and values above U+10FFFF (v0.3-14).
+/// rejects surrogates and values above U+10FFFF (v0.3-14). Int-to-int
+/// (E70) narrows or widens across width and signedness with a range
+/// trap: a value the target cannot represent traps, never wraps.
 pub(crate) fn conversion_allowed(from: Ty, to: Ty) -> bool {
     (from.is_float() && (to.is_int() || to.is_float()))
-        || (from.is_int() && (to.is_float() || to == Ty::Char))
+        || (from.is_int() && (to.is_int() || to.is_float() || to == Ty::Char))
         || (from == Ty::Char && to.is_int())
 }
 
@@ -2891,6 +2893,17 @@ mod tests {
                 ਵਾਪਸ ਜਾਂਚਬਦਲੀ(a) + ਜਾਂਚਬਦਲੀ(c);
             }",
         );
+        // E70: int-to-int narrowing/widening across width and
+        // signedness, target from context, alias spelling too.
+        valid(
+            "ਕੰਮ f(a: ਪੂਰਨ੬੪, b: ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+                ਰੱਖ x: ਪੂਰਨ੮ = ਜਾਂਚਬਦਲੀ(a);
+                ਰੱਖ y: ਕੁਦਰਤੀ੬੪ = ਪਰਖਬਦਲੀ(x);
+                ਰੱਖ z: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(b);
+                ਵਾਪਸ z + ਜਾਂਚਬਦਲੀ(y);
+            }",
+        );
+        reject("ਕੰਮ f(a: ਪੂਰਨ੬੪) { ਰੱਖ x = ਜਾਂਚਬਦਲੀ(a); }", "never guessed");
         // Target is never guessed.
         reject("ਕੰਮ f(a: ਦਸ਼ਮਲਵ੬੪) { ਰੱਖ x = ਜਾਂਚਬਦਲੀ(a); }", "never guessed");
         reject(

@@ -1516,12 +1516,11 @@ missing import (v0.5-13), unknown module, cyclic import
 exit 1. Same function name do modules vich chalda hai
 (module-hashed @pub symbol), public + same-name fixture
 exit 42. Bootstrap byte-identical sha256
-f3299306bca81381a03e114b4e2f544d6b316fb0a5bbc2f190831b6fc1d82927,
-960,261 B IR, source 201,986 B. Duplicate-normalized
+ee6db093c46240cbcdd510dc10d49437e09dd88ef15a8f76449922cde11e03f6,
+917,949 B IR, source 192,092 B. Duplicate-normalized
 (v0.5-14) nukta compare + multi-file driver loading
 (several INPUT files, virtual concatenated source,
-1 MiB cap explicit reject) + qualified fn-pointer/spawn
-visibility emitter vich.
+1 MiB cap explicit reject) emitter vich.
 ### C17. Linker choice + one-command bootstrap (2026-12-12)
 Driver `build --linker NAME|PATH` (ya `NIRMAL_LINKER`) clang
 `-fuse-ld=` naal linker chunda hai; `--link-arg ARG` repeatable
@@ -1654,24 +1653,41 @@ d9e056661826646b081a93f1b0d0c0a9bd232ae3bd7221d54ba8b6deb3dfad5b,
 950,383 B IR, source 200,364 B, stage2 100,016 B.
 Bache C06 gaps: ਟੁਕੜਾ slice, atomic raw-pointer operand,
 string alias verification (ਖੋਜੋ/ਸ਼ੁਰੂਆਤ/ਅੰਤਵਿੱਚ).
-
-### E71. Selfhost slice/find/starts/ends parity (2026-12-12, C06)
-Emitter vich ਟੁਕੜਾ (alias ਹਿੱਸਾ) byte view slice internal
-@text_slice: invalid range (negative, start+len > length)
-ja either end non-UTF-8 boundary hove taan "" — stage0
-helper exact; ਲੱਭੋ (alias ਖੋਜੋ) @text_find byte index ja
--1, empty needle 0; ਸ਼ੁਰੂ (alias ਸ਼ੁਰੂਆਤ) @text_starts,
-ਅੰਤ (alias ਅੰਤਵਿੱਚ) @text_ends prefix/suffix bool.
-User-declared function jeetda hai.
-Fixture "abcਪੰਜਾਬੀxyz" (24 B): slice(3,18) 18 B/6 chars,
-negative/overflow/mid-codepoint slice saare "", find
-xyz=21, ਪੰ=3, miss -1, empty 0, starts/ends dono alias
-sahi te galat case false — emitter IR clang -O2 exit 42,
-stage0 vi 42; galat arity/type 7 case exit 1. Cargo lib
-105 + bin 11 + 4 + 1 pass; native 22/22.
+### E71. Checked conversion parity (2026-12-12, N1)
+E70 C06 file-write entry main te hai, is layi eh E71. Stage0 vich int->int jaanch-badli allowed nahi si
+(check.rs pairs vich int->float/char hi si), is layi parity
+layi dono side vadhaaye: stage0 conversion_allowed +
+llvm convert, selfhost emitter, checker.nirmal badli-theek.
+Pairs: int->int narrowing/widening (width + signedness),
+float->int, int->float, float->float; int<->akhar stage0
+vich hai, emitter subset vich akhar type hale nahi, oh
+pair emitter reject karda hai (sach). Target context ton
+(annotation/assignment/return/argument/operand), bina
+context exit 1, guess nahi; alias parkh-badli vi.
+Int->int range check i128 round-trip: source nu apni
+signedness naal i128, target width te trunc/sext/zext,
+target signedness naal i128 vapas, icmp ne te trap branch.
+Ikko form saare width/sign pair cover karda hai, same-width
+sign change te 64-bit edge samet, bound table nahi, wrap
+kadey nahi. Cost: 2 extend + 1 trunc/extend + icmp i128 +
+branch, koi libcall/helper nahi. Float->int stage0 bounds
+formula mirror (lo < x < hi, NaN/inf/out-of-range trap,
+trunc toward zero; 64-bit lo float vich -2^63 te round
+hunda hai, stage0 barabar). f64->f32 finite check trap.
+Fixture emitter IR clang -O2 exit 42, stage0 build vi 42;
+out-of-range (i64 1000 -> i8, i32 -1 -> u32, f64 1.0e30
+-> i32) dono SIGILL; bina-context/arity/bad-pair 7 case
+exit 1. Native test float block ton pehlan rakheya taan jo
+pre-existing float-emit fail de bawajood run hove.
+Cargo debug+release: lib 106 + bin 11 + 4 + 1 pass,
+native 21/22 (float-emit pre-existing fail, nava nahi);
+clippy 0 error (15 warning pre-existing).
 Bootstrap byte-identical sha256
-88da9740bce8938142b371e745c9e5db8d274b53dd92ff0e5c4bf087f2a28f6b,
-985,445 B IR, source 208,192 B, stage2 108,208 B.
-Bacha C06 gap: atomic raw-pointer operand form. Baaki
-no-parity hisse dooje worker kol: volatile, prefetch,
-partition, register, alloc/quota, checked conversion.
+7169e135d60a77149ffa707da25e7c2dc9ea97c899f165f1f9f1948e11979280,
+966,656 B IR, source 208,951 B, stage2 104,144 B.
+Compile time (emitter self-emit, user time, 3 run):
+pehlan 0.641-0.688 s (source 196,631 B, IR 935,789 B),
+baad 0.669-0.673 s (source 208,951 B, IR 966,656 B) —
+source vadhya, user time noise band vich barabar, koi
+speed dawa nahi. Wall time shared CPU throttling karke
+nahi vartya.

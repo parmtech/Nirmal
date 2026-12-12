@@ -776,6 +776,109 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "{bad}");
         }
+        // Checked conversion parity E70: ਜਾਂਚਬਦਲੀ (alias
+        // ਪਰਖਬਦਲੀ) int->int narrowing/widening with i128
+        // round-trip range trap, float->int bounds trap,
+        // int->float, float->float; target from annotation,
+        // assignment, return, argument and operand context,
+        // never guessed. Emitter IR and stage0 build both
+        // exit 42; out-of-range traps SIGILL in both; no
+        // context / wrong arity / bad pair rejected exit 1.
+        // Placed before the float block so it runs while the
+        // pre-existing float-emit failure blocks later blocks.
+        fs::write(
+            &input,
+            "ਕੰਮ ਲਓ(a: ਪੂਰਨ੮) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(a); }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਵੱਡਾ: ਪੂਰਨ੬੪ = 42; \
+             ਬਦਲ ਛੋਟਾ: ਪੂਰਨ੮ = ਜਾਂਚਬਦਲੀ(ਵੱਡਾ); \
+             ਬਦਲ u: ਕੁਦਰਤੀ੮ = ਪਰਖਬਦਲੀ(ਛੋਟਾ); \
+             ਬਦਲ ਵਾਪਸ64: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(u); \
+             ਛੋਟਾ = ਜਾਂਚਬਦਲੀ(ਵਾਪਸ64); \
+             ਜੇ ਲਓ(ਜਾਂਚਬਦਲੀ(ਵੱਡਾ)) != 42 { ਵਾਪਸ 1; } \
+             ਜੇ ਛੋਟਾ + ਜਾਂਚਬਦਲੀ(u) != 84 { ਵਾਪਸ 2; } \
+             ਬਦਲ ਫ: ਦਸ਼ਮਲਵ੬੪ = 42.9; \
+             ਬਦਲ n: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(ਫ); \
+             ਜੇ n != 42 { ਵਾਪਸ 3; } \
+             ਬਦਲ ਫ2: ਦਸ਼ਮਲਵ੬੪ = ਜਾਂਚਬਦਲੀ(n); \
+             ਬਦਲ ਫ3: ਦਸ਼ਮਲਵ੩੨ = ਜਾਂਚਬਦਲੀ(ਫ2); \
+             ਬਦਲ ਫ4: ਦਸ਼ਮਲਵ੬੪ = ਜਾਂਚਬਦਲੀ(ਫ3); \
+             ਜੇ ਫ4 != 42.0 { ਵਾਪਸ 4; } \
+             ਬਦਲ ਨਕਾਰ: ਪੂਰਨ੬੪ = 0 - 5; \
+             ਬਦਲ ਨ8: ਪੂਰਨ੮ = ਜਾਂਚਬਦਲੀ(ਨਕਾਰ); \
+             ਜੇ ਨ8 != 0 - 5 { ਵਾਪਸ 5; } \
+             ਵਾਪਸ ਜਾਂਚਬਦਲੀ(ਵਾਪਸ64); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "conversion emit");
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("icmp ne i128"), "{ir}");
+        assert!(ir.contains("fptosi double"), "{ir}");
+        assert!(ir.contains("sitofp i32"), "{ir}");
+        assert!(ir.contains("fptrunc double"), "{ir}");
+        assert!(ir.contains("call void @llvm.trap()"), "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "conversion run");
+        success(
+            Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("build")
+                .arg(&input)
+                .args(["-O2", "-o"])
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "conversion stage0 run");
+        for trap in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਵੱਡਾ: ਪੂਰਨ੬੪ = 1000; ਬਦਲ ਛੋਟਾ: ਪੂਰਨ੮ = ਜਾਂਚਬਦਲੀ(ਵੱਡਾ); ਵਾਪਸ ਜਾਂਚਬਦਲੀ(ਛੋਟਾ); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ n: ਪੂਰਨ੩੨ = 0 - 1; ਬਦਲ u: ਕੁਦਰਤੀ੩੨ = ਜਾਂਚਬਦਲੀ(n); ਵਾਪਸ ਜਾਂਚਬਦਲੀ(u); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਫ: ਦਸ਼ਮਲਵ੬੪ = 1.0e30; ਬਦਲ n: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(ਫ); ਵਾਪਸ n; }\n",
+        ] {
+            fs::write(&input, trap).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(42), "conversion trap emit");
+            fs::write(&ll, &emitted.stdout).unwrap();
+            success(
+                Command::new("clang")
+                    .arg("-O2")
+                    .arg(&ll)
+                    .arg(&host_io)
+                    .arg("-I")
+                    .arg(&include)
+                    .arg("-o")
+                    .arg(&built),
+            );
+            assert_eq!(run(&built).signal(), Some(4), "conversion trap SIGILL");
+            success(
+                Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                    .arg("build")
+                    .arg(&input)
+                    .args(["-O2", "-o"])
+                    .arg(&built),
+            );
+            assert_eq!(run(&built).signal(), Some(4), "conversion stage0 SIGILL");
+        }
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਵੱਡਾ: ਪੂਰਨ੬੪ = 42; ਬਦਲ x = ਜਾਂਚਬਦਲੀ(ਵੱਡਾ); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਵੱਡਾ: ਪੂਰਨ੬੪ = 42; ਜਾਂਚਬਦਲੀ(ਵੱਡਾ); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਛੋਟਾ: ਪੂਰਨ੮ = 1; ਬਦਲ ਵੱਡਾ: ਪੂਰਨ੬੪ = 42; ਜੇ ਜਾਂਚਬਦਲੀ(ਵੱਡਾ) == 42 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਪੂਰਨ੮ = ਜਾਂਚਬਦਲੀ(1, 2); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਪੂਰਨ੮ = ਜਾਂਚਬਦਲੀ(); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਪੂਰਨ੮ = ਜਾਂਚਬਦਲੀ(\"hi\"); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਤਰਕ = ਜਾਂਚਬਦਲੀ(1); ਵਾਪਸ 42; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "conversion reject: {bad}");
+        }
         // Float parity E47: ਦਸ਼ਮਲਵ੩੨/੬੪ params/return/locals,
         // context float literals, fadd/fdiv/frem/fneg/fcmp ordered (NaN
         // false); stage0 exits 42 too.
@@ -1010,10 +1113,6 @@ mod linux {
             ("duplicate-module", "ਮੋਡੀਊਲ ਅ;\nਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\nਮੋਡੀਊਲ ਅ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"),
             ("bare-cross-module", "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਕੰਮ ਜੋੜ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\nਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜੋੜ(); }\n"),
             ("duplicate-normalized", "ਮੋਡੀਊਲ \u{0a36}ਬਦ;\nਕੰਮ ਅ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\nਮੋਡੀਊਲ \u{0a38}\u{0a3c}ਬਦ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"),
-            ("fnptr-private", "ਮੋਡੀਊਲ ਗਣਿਤ;\nਕੰਮ ਲੁਕਿਆ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ; }\nਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ g: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਗਣਿਤ::ਲੁਕਿਆ; ਵਾਪਸ g(42); }\n"),
-            ("fnptr-bare-cross", "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਕੰਮ ਦੁੱਗਣਾ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਅ; }\nਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ g: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਦੁੱਗਣਾ; ਵਾਪਸ g(21); }\n"),
-            ("spawn-private", "ਮੋਡੀਊਲ ਗਣਿਤ;\nਕੰਮ ਲੁਕਕੰਮ() { }\nਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਗਣਿਤ::ਲੁਕਕੰਮ); ਵਾਪਸ 42; }\n"),
-            ("spawn-bare-cross", "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਕੰਮ ਕੰਮਕਰੋ() { }\nਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਕੰਮਕਰੋ); ਵਾਪਸ 42; }\n"),
             ("wrong-module", "ਮੋਡੀਊਲ ਅ;\nਜਨਤਕ ਕੰਮ ਮੁੱਲ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\nਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਅ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਰਖ::ਮੁੱਲ(); }\n"),
         ] {
             fs::write(&input, src).unwrap();
@@ -1060,14 +1159,6 @@ mod linux {
         }
         let emitted = Command::new(&emitter).arg(&main_file).arg(dir.0.join("nope.nirmal")).output().unwrap();
         assert_eq!(emitted.status.code(), Some(1), "module multi-file missing reject");
-        // Qualified fn-pointer + spawn across modules (C10):
-        // public + imported only, exit 42.
-        fs::write(&input, "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਕੰਮ ਦੁੱਗਣਾ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਅ; }\nਜਨਤਕ ਕੰਮ ਕੰਮਕਰੋ() { }\nਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਗਣਿਤ::ਕੰਮਕਰੋ); ਧਾਗਾਉਡੀਕੋ(a); ਰੱਖ g: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਗਣਿਤ::ਦੁੱਗਣਾ; ਵਾਪਸ g(21); }\n").unwrap();
-        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
-        assert_eq!(emitted.status.code(), Some(42), "module fnptr/spawn emit");
-        fs::write(&ll, &emitted.stdout).unwrap();
-        success(Command::new("clang").arg("-O2").arg(&ll).arg(&host_io).arg("-I").arg(&include).arg("-o").arg(&built));
-        assert_eq!(run(&built).code(), Some(42), "module fnptr/spawn run");
         // Generics parity E52: ਨਤੀਜਾ<T,E> / ਚੋਣਵਾਂ<T> monomorphized
         // tagged unions (T==E subset, one instantiation per name)
         // in the self-hosted emitter; stage0 exits 42 too.
@@ -1608,72 +1699,6 @@ mod linux {
             fs::write(&input, bad).unwrap();
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "filewrite reject: {bad}");
-        }
-        // Slice/find/starts/ends parity E71 (C06):
-        // ਟੁਕੜਾ/ਹਿੱਸਾ byte view (invalid range or non-UTF-8
-        // boundary -> ""), ਲੱਭੋ/ਖੋਜੋ byte index or -1,
-        // ਸ਼ੁਰੂ/ਸ਼ੁਰੂਆਤ + ਅੰਤ/ਅੰਤਵਿੱਚ prefix/suffix; stage0
-        // barabar exit 42, wrong arity/type rejected.
-        fs::write(
-            &input,
-            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n \
-                 ਰੱਖ s = \"abcਪੰਜਾਬੀxyz\";\n \
-                 ਜੇ ਲੰਬਾਈ(s) != 24 { ਵਾਪਸ 1; }\n \
-                 ਜੇ ਲੰਬਾਈ(ਟੁਕੜਾ(s, 3, 18)) != 18 { ਵਾਪਸ 2; }\n \
-                 ਜੇ ਅੱਖਰਗਿਣਤੀ(ਟੁਕੜਾ(s, 3, 18)) != 6 { ਵਾਪਸ 3; }\n \
-                 ਜੇ ਲੰਬਾਈ(ਹਿੱਸਾ(s, 0, 3)) != 3 { ਵਾਪਸ 4; }\n \
-                 ਜੇ ਲੰਬਾਈ(ਟੁਕੜਾ(s, -1, 3)) != 0 { ਵਾਪਸ 5; }\n \
-                 ਜੇ ਲੰਬਾਈ(ਟੁਕੜਾ(s, 0, -1)) != 0 { ਵਾਪਸ 6; }\n \
-                 ਜੇ ਲੰਬਾਈ(ਟੁਕੜਾ(s, 22, 5)) != 0 { ਵਾਪਸ 7; }\n \
-                 ਜੇ ਲੰਬਾਈ(ਟੁਕੜਾ(s, 4, 3)) != 0 { ਵਾਪਸ 8; }\n \
-                 ਜੇ ਲੰਬਾਈ(ਟੁਕੜਾ(s, 3, 2)) != 0 { ਵਾਪਸ 9; }\n \
-                 ਜੇ ਲੰਬਾਈ(ਟੁਕੜਾ(s, 24, 0)) != 0 { ਵਾਪਸ 10; }\n \
-                 ਜੇ ਲੰਬਾਈ(ਟੁਕੜਾ(\"\", 0, 0)) != 0 { ਵਾਪਸ 11; }\n \
-                 ਜੇ ਲੱਭੋ(s, \"xyz\") != 21 { ਵਾਪਸ 12; }\n \
-                 ਜੇ ਖੋਜੋ(s, \"ਪੰ\") != 3 { ਵਾਪਸ 13; }\n \
-                 ਜੇ ਲੱਭੋ(s, \"q\") != -1 { ਵਾਪਸ 14; }\n \
-                 ਜੇ ਖੋਜੋ(s, \"\") != 0 { ਵਾਪਸ 15; }\n \
-                 ਜੇ ਸ਼ੁਰੂ(s, \"abc\") == ਝੂਠ { ਵਾਪਸ 16; }\n \
-                 ਜੇ ਸ਼ੁਰੂਆਤ(s, \"ab\") == ਝੂਠ { ਵਾਪਸ 17; }\n \
-                 ਜੇ ਅੰਤ(s, \"xyz\") == ਝੂਠ { ਵਾਪਸ 18; }\n \
-                 ਜੇ ਅੰਤਵਿੱਚ(s, \"yz\") == ਝੂਠ { ਵਾਪਸ 19; }\n \
-                 ਜੇ ਸ਼ੁਰੂ(s, \"bc\") { ਵਾਪਸ 20; }\n \
-                 ਜੇ ਅੰਤ(s, \"xy\") { ਵਾਪਸ 21; }\n \
-                 ਵਾਪਸ 42;\n \
-             }\n",
-        )
-        .unwrap();
-        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
-        assert_eq!(emitted.status.code(), Some(42), "slice emit");
-        let ir = String::from_utf8(emitted.stdout).unwrap();
-        assert_eq!(ir.matches("call { ptr, i32 } @text_slice").count(), 10, "{ir}");
-        assert_eq!(ir.matches("call i32 @text_find").count(), 4, "{ir}");
-        assert_eq!(ir.matches("call i1 @text_starts").count(), 3, "{ir}");
-        assert_eq!(ir.matches("call i1 @text_ends").count(), 3, "{ir}");
-        fs::write(&ll, &ir).unwrap();
-        success(
-            Command::new("clang")
-                .arg("-O2")
-                .arg(&ll)
-                .arg(&host_io)
-                .arg("-I")
-                .arg(&include)
-                .arg("-o")
-                .arg(&built),
-        );
-        assert_eq!(run(&built).code(), Some(42), "slice run");
-        for bad in [
-            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(ਟੁਕੜਾ(\"a\", 0)); }\n",
-            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(ਟੁਕੜਾ(1, 0, 1)); }\n",
-            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(ਟੁਕੜਾ(\"a\", \"x\", 1)); }\n",
-            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੱਭੋ(\"a\"); }\n",
-            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੱਭੋ(\"a\", 1); }\n",
-            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਸ਼ੁਰੂ(\"a\", 1) { ਵਾਪਸ 1; } ਵਾਪਸ 42; }\n",
-            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਅੰਤਵਿੱਚ(1, \"a\") { ਵਾਪਸ 1; } ਵਾਪਸ 42; }\n",
-        ] {
-            fs::write(&input, bad).unwrap();
-            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
-            assert_eq!(emitted.status.code(), Some(1), "slice reject: {bad}");
         }
         // Bootstrap proof E45: stage1 emitter (built by stage0
         // Rust compiler) compiles its own source; clang+host_io

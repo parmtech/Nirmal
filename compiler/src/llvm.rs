@@ -2247,7 +2247,8 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     /// ਜਾਂਚਬਦਲੀ lowering. Every check is a branch to the trap block
     /// before the conversion instruction executes, so no undefined
     /// conversion ever runs: NaN/infinity/out-of-range float-to-int
-    /// (v0.3-15) and surrogate/out-of-range int-to-ਅੱਖਰ (v0.3-14) trap.
+    /// (v0.3-15), surrogate/out-of-range int-to-ਅੱਖਰ (v0.3-14) and
+    /// out-of-range int-to-int narrowing (E70) trap.
     fn convert(&mut self, value: Value, target: Ty) -> Value {
         let from = value.0;
         if from.is_float() && target.is_int() {
@@ -2290,6 +2291,37 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             let invalid = self.temp(format!("or i1 {above}, {below}"));
             self.trap_if(invalid);
             return Value(target, self.temp(format!("fptrunc {value} to float")));
+        }
+        if from.is_int() && target.is_int() {
+            if from == target {
+                return value;
+            }
+            // Exact range check by round trip through i128 (E70):
+            // extend the source by its own signedness, narrow or
+            // widen to the target, extend back by the target's
+            // signedness, and trap unless the value is unchanged.
+            // One form covers every width/signedness pair,
+            // including same-width sign changes and 64-bit edges,
+            // with no bound table and no wrapping.
+            let (from_signed, from_width) = from.int_info().unwrap();
+            let (to_signed, to_width) = target.int_info().unwrap();
+            let extend = |this: &mut Self, v: &str, signed: bool, width: u32| {
+                let op = if signed { "sext" } else { "zext" };
+                this.temp(format!("{op} i{width} {v} to i128"))
+            };
+            let wide_from = extend(self, &value.1, from_signed, from_width);
+            let narrowed = if to_width < from_width {
+                self.temp(format!("trunc {value} to {}", ty(target)))
+            } else if to_width > from_width {
+                let op = if from_signed { "sext" } else { "zext" };
+                self.temp(format!("{op} {value} to {}", ty(target)))
+            } else {
+                value.1.clone()
+            };
+            let wide_to = extend(self, &narrowed, to_signed, to_width);
+            let invalid = self.temp(format!("icmp ne i128 {wide_from}, {wide_to}"));
+            self.trap_if(invalid);
+            return Value(target, narrowed);
         }
         // Integer <-> ਅੱਖਰ through an i64 range check.
         let wide = if from == Ty::Char {
@@ -3486,6 +3518,26 @@ mod tests {
         assert!(ir.contains("@llvm.sadd.with.overflow.i64(i64"), "{ir}");
         assert!(!ir.contains("sext i8"), "{ir}");
         assert!(!ir.contains("zext i8"), "{ir}");
+    }
+
+    #[test]
+    fn int_narrowing_traps_by_i128_round_trip() {
+        // E70: i64 -> i8 and i32 -> u32 (same-width sign change)
+        // both range-check through i128 and branch to the trap
+        // block; identity conversion emits no check.
+        let fs = parse(
+            "ਕੰਮ f(a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+                ਰੱਖ x: ਪੂਰਨ੮ = ਜਾਂਚਬਦਲੀ(a);
+                ਰੱਖ y: ਕੁਦਰਤੀ੩੨ = ਪਰਖਬਦਲੀ(b);
+                ਰੱਖ z: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(b);
+                ਵਾਪਸ z + ਜਾਂਚਬਦਲੀ(x) + ਜਾਂਚਬਦਲੀ(y);
+            }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(ir.contains("trunc i64"), "{ir}");
+        assert_eq!(ir.matches("icmp ne i128").count(), 4, "{ir}");
+        assert!(ir.contains("call void @llvm.trap()"), "{ir}");
     }
 
     #[test]
