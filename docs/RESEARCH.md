@@ -119,6 +119,32 @@ Har Q experiment da result is file de faisla log + PERFORMANCE.md vich
 number naal aavega. Wadhiya result agge use hovega; kamzor result wajah
 samet record rahega taan ke dobara ohna raah na turiye.
 
+## Non-tech best techniques — replicate/simulate/test (owner)
+
+Duniya diyaan best techniques sirf tech vich nahi hundiyaan. Jo tareeka
+kise hor khetar vich sab to wadhiya sabit hoya hai, ohdi **nakal/simulate
+karke Nirmal vich test karo**; number wadhiya aave taan rakho te document
+karo, na aave taan wajah likh ke chhaddo. Misaal sirf misaal hai —
+saboot hamesha apna test hai.
+
+| Khetar / technique | Asal gall | Nirmal vich nakal | Test / number |
+| --- | --- | --- | --- |
+| Aviation checklist + CRM | galti yaad te nahi, list te rukdi hai; chhota banda vi rok sakda hai | PR checklist, conformance guard, clarification rule | checklist bina merge hoye PR gino; galti rate |
+| Toyota andon / kaizen | line roko jado galti dikhe, chhota sudhaar roz | CI fail = rukna, har round ik chhota experiment | fail to theek hon da time; sudhaar/round |
+| F1 pit stop | har bande da ik kam, practice naal second ghatde ne | worker queue vakh-vakh, taiyaar script/tool | kam da time pehla/baad |
+| Sports periodization | zor te aaram da chakkar, overtrain nahi | benchmark garam/thanda cache alag napo; load test chakkar vich | thanda vs garam number farak |
+| Music deliberate practice | kamzor hisse te zor, pura geet dobara nahi | sab to holi workload te experiment (branch/divmod/array) | kamzor metric da gap ghatna |
+| Kheti crop rotation | ikko zameen thakdi hai, badal-badal ke boo | cache/memory layout badal ke test; ikko pattern te na phaso | vakh workload te jeet barkarar hai? |
+| Rasoi mise en place | sab taiyaar pehla, phir tez kam | taiyaar fixture/toolchain, compile cache | setup time, compile time |
+| Fauj OODA loop | vekho-samjho-faisla-karo, tez chakkar jeetda hai | diagnostics tez, experiment chakkar chhota | galti to faisle tak time |
+| Architecture load path | bojh sidha neeh tak, vichkar kamzor kadi nahi | data layout/cache line, zero-cost abstraction | memory bandwidth, size |
+| Shikaar/khed strategy | dushman di chaal pehla socho | fuzzing, adversarial input, dialect ambiguity test | crash/galti rate zero rehna |
+
+Rule: non-tech misaal nu naam layi na varton. Pehla Nirmal vich chhota
+roop banao, phir C/Rust/Zig bar ya purane tareeke naal number tulna karo,
+phir faisla log vich likho. Je number nahi, taan oh sirf kahani hai —
+kahani document nahi bandi.
+
 ## Faisla log (rakheya / chhaddeya)
 
 | Tarih | Item | Faisla | Saboot |
