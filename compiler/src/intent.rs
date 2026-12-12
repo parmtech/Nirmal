@@ -259,6 +259,16 @@ const NEGATION: &[&str] = &[
     "بندکر",
     "बंदकरो",
     "बंदकर",
+    // E145 thammo/thamm halt forms (PROPOSED forms):
+    // stop imperative har script, Blocked act kadey nahi.
+    "ਥੰਮੋ",
+    "ਥੰਮ",
+    "thammo",
+    "thamm",
+    "تھمو",
+    "تھم",
+    "थम्मो",
+    "थम्म",
 ];
 
 /// Joined negation (v0.10-07 hor forms): ਨਾਖੋਲ੍ਹ / ਨਾਕਰੋ /
@@ -1000,6 +1010,28 @@ mod tests {
             ("a.txt bandkar mitana", Intent::Delete),
             ("a.txt ਬੰਦਕਰ ਵਿਖਾ", Intent::Show),
             ("a.txt bandkaro dikhana", Intent::Show),
+        ] {
+            assert_eq!(
+                resolve(text, &["a.txt"]),
+                Resolution::Blocked { intent },
+                "{text}"
+            );
+        }
+        // E145 thammo/thamm halt har script:
+        // sahi intent Blocked, act kadey nahi (corpus 210 -> 222).
+        for (text, intent) in [
+            ("a.txt ਥੰਮੋ ਖੋਲ੍ਹ", Intent::Open),
+            ("a.txt ਥੰਮ ਖੋਲ੍ਹ", Intent::Open),
+            ("a.txt thammo khol", Intent::Open),
+            ("a.txt thamm khol", Intent::Open),
+            ("a.txt تھمو کھول", Intent::Open),
+            ("a.txt تھم کھول", Intent::Open),
+            ("a.txt थम्मो खोलो", Intent::Open),
+            ("a.txt थम्म खोलना", Intent::Open),
+            ("a.txt ਥੰਮੋ ਮਿਟਾ", Intent::Delete),
+            ("a.txt thamm mitana", Intent::Delete),
+            ("a.txt ਥੰਮ ਵਿਖਾ", Intent::Show),
+            ("a.txt thammo dikhana", Intent::Show),
         ] {
             assert_eq!(
                 resolve(text, &["a.txt"]),
