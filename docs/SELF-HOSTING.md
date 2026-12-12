@@ -84,3 +84,9 @@ har stage proof naal; complete da daava sirf bootstrap proof te.
 - Checked arithmetic E55: overflow trap emitter vich, bootstrap byte-identical sha256 ae1d1d14.
 - i64/u64 literals E56: full-range + bound check, bootstrap byte-identical sha256 8d9d95ab.
 - Storage types E57: typed storage emitter vich, bootstrap byte-identical sha256 3fded3e4.
+- Destructor parity E58: ਸਫਾਈ exactly-once emitter vich, bootstrap byte-identical sha256 b8f7f2a0.
+- Function-pointer parity E59: ਕੰਮਪਤਾ emitter vich, bootstrap byte-identical sha256 815d1024.
+- C-layout parity E60: ਸੀਬਣਤਰ/ਆਕਾਰ/ਸਥਿਤੀ emitter vich, bootstrap byte-identical sha256 bad1659b.
+- Interrupt ABI parity E61: ਰੁਕਾਵਟ x86_intrcc emitter vich, bootstrap byte-identical sha256 f5aacfc9.
+- DMA parity E62: ਡੀਐਮਏ token emitter vich, bootstrap byte-identical sha256 a745bdf1.
+- Separate compilation E63: ਬਾਹਰੀ/ਜਨਤਕ symbol emitter vich, bootstrap byte-identical sha256 9b69ad64.

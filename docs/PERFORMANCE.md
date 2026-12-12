@@ -1415,3 +1415,63 @@ Bootstrap byte-identical sha256
 3fded3e4d4511cb1b712cf200e5a8bc4f2c9b573e05d2d0c247233ebdf07c27a,
 674,759 B IR, source 142,642 B.
 Agla: destructor parity.
+
+### E58. Selfhost destructor parity (2026-12-12, N1)
+Emitter ਸਫਾਈ/ਛੱਡੋ: scope exit reverse order, early return,
+move, overwrite, break/continue, parameter — har live
+owner exactly once. Drop fixture stage1 exit 42 stage0
+barabar (log order 2,1,3,4,5,6,7,8 verified).
+Bootstrap byte-identical sha256
+b8f7f2a0ed292ede0a7c2c4fc64314da9737f1a3865207cdac83a34bf2bae58d,
+696,501 B IR, source 146,653 B.
+Agla: function pointers parity.
+
+### E59. Selfhost function-pointer parity (2026-12-12, N1)
+Emitter ਕੰਮਪਤਾ(params)->ret exact signature intern,
+indirect call, pass-as-argument, signature mismatch reject.
+Fnptr fixture stage1 exit 42 stage0 barabar.
+Bootstrap byte-identical sha256
+815d1024b4c1124eb5165bb3eeeae34133c8f1869f1d0c90f42f77ee2a77e210,
+731,619 B IR, source 153,285 B.
+Agla: C-layout queries parity.
+
+### E60. Selfhost C-layout parity (2026-12-12, N1)
+Emitter ਸੀਬਣਤਰ/ਸੀਢਾਂਚਾ decl + ਆਕਾਰ/ਮਾਪ sizeof, ਸਥਿਤੀ/ਥਾਂ
+offsetof (x86-64 SysV padding; nested struct align 8
+subset). C-layout fixture stage1 exit 42 stage0 barabar
+(sizeof 40, offsets 0/8/16/24/32).
+Bootstrap byte-identical sha256
+bad1659bdc24e7cea8e8be02844df8f3ac5063f753972a9a3681782b11281f86,
+764,062 B IR, source 157,620 B.
+Agla: interrupt ABI parity.
+
+### E61. Selfhost interrupt ABI parity (2026-12-12, N1)
+Emitter ਰੁਕਾਵਟ/ਵਿਘਨ ਕੰਮ x86_intrcc calling convention.
+Interrupt fixture stage1 exit 42 stage0 barabar, 2 intrcc.
+Bootstrap byte-identical sha256
+f5aacfc993443d346405f5ea704c395b0eb72a2b9f27b20f1aabe6fba532f6a8,
+767,107 B IR, source 158,277 B.
+Agla: DMA ownership parity.
+
+### E62. Selfhost DMA ownership parity (2026-12-12, N1)
+Emitter ਡੀਐਮਏ<T> move-only token, ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ T),
+ਡੀਐਮਏਮੁਕੰਮਲ -> &ਬਦਲ T. DMA fixture stage1 exit 42
+stage0 barabar. Bootstrap byte-identical sha256
+a745bdf1d72f2a28f3bfb68d3878072ae0db8ba461f03aac1ec970203dbb615a,
+781,239 B IR, source 160,188 B.
+Agla: separate compilation parity.
+
+### E63. Selfhost separate compilation (2026-12-12, N1)
+PR #156 MERGED main fa19f2b, main CI success, recount 122/4/4.
+Emitter ਬਾਹਰੀ/ਬਾਹਰਲਾ interface decl, ਜਨਤਕ definition
+name-hash symbol (@pub<hash>) dono modules vich ikko,
+library module vich main wrapper nahi. Separate-main +
+module-math emitter-compiled link exit 42.
+Bootstrap byte-identical sha256
+9b69ad64bf80363123146c8bd90d90e8ed08af5ac8317595c489c92c582ca114,
+804,234 B IR, source 164,084 B.
+Bache hisse: dialect intent resolver selfhost, proof
+check elimination, mixed-payload enum, multi-file module
+loading driver, private visibility, register read,
+volatile, allocation, partitioned/prefetch/quota,
+musttail, checked conversion, char type.
