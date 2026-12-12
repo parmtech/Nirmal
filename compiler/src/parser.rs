@@ -1024,7 +1024,14 @@ impl Parser {
             let e = self.expr(0, 0)?;
             let a = self.block(d + 1)?;
             let b = if self.eat("ਨਹੀਂਤਾਂ") {
-                self.block(d + 1)?
+                // Else-if chain (self-hosting shortcut gap): ਨਹੀਂਤਾਂ ਜੇ
+                // desugars to a nested if in the else branch, same AST
+                // and checker/codegen as the nested-brace form.
+                if self.at("ਜੇ") {
+                    vec![self.stmt(d + 1)?]
+                } else {
+                    self.block(d + 1)?
+                }
             } else {
                 Vec::new()
             };
@@ -1555,6 +1562,14 @@ mod tests {
     #[test]
     fn conditions() {
         assert!(parse("ਕੰਮ f(){ ਜੇ ਸੱਚ { ਵਾਪਸ; } ਨਹੀਂਤਾਂ { ਵਾਪਸ; } }").is_ok());
+        // Else-if chain equals the nested-brace form.
+        let chained = parse("ਕੰਮ f() -> ਪੂਰਨ32 { ਜੇ ਝੂਠ { ਵਾਪਸ 1; } ਨਹੀਂਤਾਂ ਜੇ ਸੱਚ { ਵਾਪਸ 2; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 3; } }").unwrap();
+        let nested = parse("ਕੰਮ f() -> ਪੂਰਨ32 { ਜੇ ਝੂਠ { ਵਾਪਸ 1; } ਨਹੀਂਤਾਂ { ਜੇ ਸੱਚ { ਵਾਪਸ 2; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 3; } } }").unwrap();
+        // Same shape; return spans differ by the two brace bytes.
+        assert!(matches!(&chained[0].body[..],
+            [Stmt::If(_, _, else_branch)] if matches!(&else_branch[..], [Stmt::If(_, _, _)])));
+        assert!(matches!(&nested[0].body[..],
+            [Stmt::If(_, _, else_branch)] if matches!(&else_branch[..], [Stmt::If(_, _, _)])));
     }
     #[test]
     fn calls() {

@@ -1,0 +1,12 @@
+// Self-hosting stage1 subset: compiler driver argv Nirmal vich.
+// Usage: driver INPUT — echoes the input path, exit 42 when an
+// argument is present, 1 when missing (explicit, never a trap).
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() < 2 {
+        ਲਿਖੋ("ਵਰਤੋਂ: driver INPUT\n");
+        ਵਾਪਸ 1;
+    }
+    ਲਿਖੋ(ਦਲੀਲ(1));
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ 42;
+}

@@ -1,0 +1,93 @@
+// Self-hosting stage1 subset: checker symbol table Nirmal vich.
+// Open-addressing hash map (bounded djb2 over name bytes, linear probe)
+// over static storage: name = (start, len) slice of the source
+// text, value = type code. Duplicate insert rejected, unknown
+// lookup -1 — checker da dil, hash map gap isse naal bhareya.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੰਬਾਈਆਂ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕਿਸਮਾਂ: [ਪੂਰਨ੩੨; 64];
+
+ਕੰਮ ਹੈਸ਼(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // Bounded djb2-style hash: mask every step so checked
+    // arithmetic can never trap (no wrapping op in the language yet).
+    ਬਦਲ h = 5381;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        h = ((h ^ ਬਾਈਟ(s, start + i)) * 33) & 1048575;
+        i = i + 1;
+    }
+    ਵਾਪਸ h & 63;
+}
+
+ਕੰਮ ਬਰਾਬਰ(s: ਲਿਖਤ, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ ਬਾਈਟ(s, a + i) != ਬਾਈਟ(s, b + i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Insert; false when the name already exists (duplicate definition).
+ਕੰਮ ਪਾਓ(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, ty: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ slot = ਹੈਸ਼(s, start, len);
+    ਬਦਲ probes = 0;
+    ਜਦਤੱਕ probes < 64 {
+        ਜੇ ਲੰਬਾਈਆਂ[slot] == 0 {
+            ਸ਼ੁਰੂ[slot] = start;
+            ਲੰਬਾਈਆਂ[slot] = len;
+            ਕਿਸਮਾਂ[slot] = ty;
+            ਵਾਪਸ ਸੱਚ;
+        } ਨਹੀਂਤਾਂ ਜੇ ਲੰਬਾਈਆਂ[slot] == len && ਬਰਾਬਰ(s, ਸ਼ੁਰੂ[slot], start, len) {
+            ਵਾਪਸ ਝੂਠ;
+        } ਨਹੀਂਤਾਂ {
+            slot = (slot + 1) & 63;
+            probes = probes + 1;
+        }
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+// Lookup type code; -1 when unknown (unknown function diagnostic).
+ਕੰਮ ਲੱਭੋ(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ slot = ਹੈਸ਼(s, start, len);
+    ਬਦਲ probes = 0;
+    ਜਦਤੱਕ probes < 64 {
+        ਜੇ ਲੰਬਾਈਆਂ[slot] == 0 {
+            ਵਾਪਸ -1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਲੰਬਾਈਆਂ[slot] == len && ਬਰਾਬਰ(s, ਸ਼ੁਰੂ[slot], start, len) {
+            ਵਾਪਸ ਕਿਸਮਾਂ[slot];
+        } ਨਹੀਂਤਾਂ {
+            slot = (slot + 1) & 63;
+            probes = probes + 1;
+        }
+    }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    // Source: "ਜੋੜ ਘਟਾਓ ਗੁਣਾ ਭਾਗ ਮੁੱਖ" — byte offsets computed by hand
+    // is fragile, so names are inserted from separate literals via
+    // one joined source and known ASCII names instead.
+    ਰੱਖ s = "add sub mul div main check emit lex parse";
+    ਜੇ !ਪਾਓ(s, 0, 3, 1) { ਵਾਪਸ 1; }
+    ਜੇ !ਪਾਓ(s, 4, 3, 1) { ਵਾਪਸ 2; }
+    ਜੇ !ਪਾਓ(s, 8, 3, 1) { ਵਾਪਸ 3; }
+    ਜੇ !ਪਾਓ(s, 12, 3, 1) { ਵਾਪਸ 4; }
+    ਜੇ !ਪਾਓ(s, 16, 4, 2) { ਵਾਪਸ 5; }
+    ਜੇ !ਪਾਓ(s, 21, 5, 3) { ਵਾਪਸ 6; }
+    ਜੇ !ਪਾਓ(s, 27, 4, 3) { ਵਾਪਸ 7; }
+    ਜੇ !ਪਾਓ(s, 32, 3, 3) { ਵਾਪਸ 8; }
+    ਜੇ !ਪਾਓ(s, 36, 5, 3) { ਵਾਪਸ 9; }
+    // Duplicate definition rejected.
+    ਜੇ ਪਾਓ(s, 0, 3, 9) { ਵਾਪਸ 10; }
+    // Lookups return the stored type codes.
+    ਜੇ ਲੱਭੋ(s, 16, 4) != 2 { ਵਾਪਸ 11; }
+    ਜੇ ਲੱਭੋ(s, 36, 5) != 3 { ਵਾਪਸ 12; }
+    ਜੇ ਲੱਭੋ(s, 8, 3) != 1 { ਵਾਪਸ 13; }
+    // Unknown name and prefix-of-known both miss.
+    ਰੱਖ t = "unknown ad";
+    ਜੇ ਲੱਭੋ(t, 0, 7) != -1 { ਵਾਪਸ 14; }
+    ਜੇ ਲੱਭੋ(t, 8, 2) != -1 { ਵਾਪਸ 15; }
+    ਵਾਪਸ 42;
+}

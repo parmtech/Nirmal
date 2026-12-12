@@ -29,6 +29,18 @@ define i32 @main() nounwind {
   ret i32 %result
 }
 ";
+// Only programs using ਦਲੀਲਗਿਣਤੀ/ਦਲੀਲ get the argv wrapper; host_io.c
+// is linked for exactly those (needs_host_io), so the strong
+// nirmal_set_args definition is always present. A weak_odr stub
+// was tried and clang -O2 kept the stub over the strong symbol.
+const MAIN_ARGS: &str = "
+declare void @nirmal_set_args(i32, ptr)
+define i32 @main(i32 %argc, ptr %argv) nounwind {
+  call void @nirmal_set_args(i32 %argc, ptr %argv)
+  %result = call i32 @nirmal_entry()
+  ret i32 %result
+}
+";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
@@ -253,6 +265,8 @@ fn needs_host_io(action: Action, ir: &str) -> bool {
         && ir.lines().any(|line| {
             line.starts_with("declare i32 @nirmal_write(")
                 || line.starts_with("declare ptr @nirmal_read(")
+                || line.starts_with("declare ptr @nirmal_read_file(")
+                || line.starts_with("declare i32 @nirmal_argc(")
         })
 }
 
@@ -397,7 +411,11 @@ fn compile(opts: &Options) -> Result<(), String> {
         &exports,
     )?;
     if opts.action == Action::Build {
-        ir.push_str(MAIN);
+        ir.push_str(if ir.contains("declare i32 @nirmal_argc(") {
+            MAIN_ARGS
+        } else {
+            MAIN
+        });
     }
     if let Some(out) = &opts.output {
         publish(&opts.inputs[0], out, |tmp| {

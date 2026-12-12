@@ -54,3 +54,4 @@ minmax.nirmal	ਪਰਖ	exit	42
 partition.nirmal	ਮੁੱਖ	exit	42
 partition-race.nirmal	-	error	race on one partition
 quota.nirmal	ਮੁੱਖ	exit	42
+tail-call.nirmal	ਮੁੱਖ	exit	42

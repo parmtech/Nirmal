@@ -16,6 +16,9 @@ pub(crate) enum Builtin {
     Write,
     Read,
     Fma,
+    ArgCount,
+    Arg,
+    FileRead,
 }
 
 /// The checker and code generator must agree on which calls are intrinsic.
@@ -30,6 +33,15 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
         // Explicit FMA (E13/N2): ਫਮਾ canonical, ਗੁਣਾਜੋੜ dialect alias;
         // rounding ik vaari, chup-chaap contraction nahi.
         "ਫਮਾ" | "ਗੁਣਾਜੋੜ" | "ਗੁਣਾਜੋੜੋ" if !declared => Some(Builtin::Fma),
+        // Hosted argv (self-hosting driver gap): ਦਲੀਲਗਿਣਤੀ() count,
+        // ਦਲੀਲ(i) text (empty when out of range or invalid UTF-8,
+        // never a trap or silent garbage). Alias per dialect layer.
+        "ਦਲੀਲਗਿਣਤੀ" | "ਦਲੀਲਾਂਗਿਣਤੀ" if !declared => Some(Builtin::ArgCount),
+        "ਦਲੀਲ" if !declared => Some(Builtin::Arg),
+        // Whole-file read (self-hosting source input): ਫਾਈਲਪੜ੍ਹੋ(path)
+        // text, empty on missing/invalid-UTF-8/oversize — explicit,
+        // never a trap or silent garbage. Alias per dialect layer.
+        "ਫਾਈਲਪੜ੍ਹੋ" | "ਫਾਈਲਪੜ੍ਹ" if !declared => Some(Builtin::FileRead),
         _ => None,
     }
 }
@@ -390,6 +402,9 @@ impl Builtin {
             Self::Length | Self::Write => (&[("text", Ty::Text)], Ty::I32),
             Self::Read => (&[], Ty::Text),
             Self::Fma => (&[("a", Ty::F64), ("b", Ty::F64), ("c", Ty::F64)], Ty::F64),
+            Self::ArgCount => (&[], Ty::I32),
+            Self::Arg => (&[("index", Ty::I32)], Ty::Text),
+            Self::FileRead => (&[("path", Ty::Text)], Ty::Text),
         }
     }
 }

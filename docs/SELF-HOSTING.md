@@ -1,0 +1,46 @@
+# Self-hosting — stage0 Rust, stage1 Nirmal-in-Nirmal
+
+Rust bridge sirf temporary hai. Har hissa ik-ik karke Nirmal vich,
+har stage proof naal; complete da daava sirf bootstrap proof te.
+
+## Stage1 subset baneya (2026-12-12, N1)
+
+- `compiler/selfhost/lexer.nirmal` (1,856 B): word/number/symbol
+  tokenizer, embedded source 12 tokens sahi, exit 42.
+  Binary 15,920 B, compile 0.135s (stage0 Rust compiler naal).
+- `compiler/selfhost/parser.nirmal` (2,876 B): recursive-descent
+  expression parser/evaluator (+ - * / parentheses), 3 cases
+  sahi, exit 42. Binary 15,992 B, compile 0.148/0.160s.
+- `compiler/selfhost/checker.nirmal` (4,274 B): symbol table
+  hash map (open addressing, bounded djb2, duplicate reject,
+  unknown -1), 9 names + duplicate/unknown cases exit 42.
+  Binary 16,048 B, compile 0.155/0.160s.
+- `compiler/selfhost/driver.nirmal` (461 B): argv driver
+  (ਦਲੀਲਗਿਣਤੀ/ਦਲੀਲ), arg echo exit 42, bina arg exit 1.
+  Binary 17,024 B, compile 0.180/0.184s.
+- `compiler/selfhost/emitter.nirmal` (3,608 B): IR emitter
+  subset — ਫਾਈਲਪੜ੍ਹੋ naal poori file read, ਵਾਪਸ literal labh ke
+  LLVM IR emit; clang build exit 42 (bootstrap slice proof,
+  native test). Binary 17,368 B, compile 0.247/0.250s.
+- Stage0 Rust compiler binary 1,229,112 B; Rust parser.rs 60,769 B
+  (poora parser hai, subset naal seedha compare nahi — sach).
+
+## Feature gaps jo rokde ne
+
+- Else-if DONE: ਨਹੀਂਤਾਂ ਜੇ chain, nested-brace AST barabar.
+- Hash map DONE subset vich (checker symbol table); dynamic
+  string builder hale nahi — IR emitter layi chahida.
+- Argv DONE (ਦਲੀਲਗਿਣਤੀ/ਦਲੀਲ); file read DONE (ਫਾਈਲਪੜ੍ਹੋ
+  whole-file, empty explicit error te). Dynamic string builder
+  hale nahi — emitter pieces ਲਿਖੋ naal chalda hai.
+- Reserved alias takraav: ਛੱਡੋ destructor alias hai, aam naam
+  nahi ban sakda — dialect namespace saaf karna hai.
+
+## Bootstrap proof rasta
+
+1. Stage0 (Rust) stage1 (Nirmal lexer/parser/checker/emitter)
+   compile kare.
+2. Stage1 apne source nu compile karke stage2 banave.
+3. Stage1 te stage2 output byte-identical — oh hi proof.
+4. Har hisse da number: compile time, binary, correctness
+   (conformance suite stage1 naal pass).

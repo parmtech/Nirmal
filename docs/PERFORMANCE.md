@@ -1140,3 +1140,62 @@ Nirmal di vakhri pehchaan: **matlab pehla, raah compiler labhe.**
   abstain, zero side effect bina confirmation.
 Eh design kise hor language vich ikko jagah nahi milda:
 Punjabi intent + proof-based speed + safety, ikko system.
+
+### E37. Branch/call concepts + world-best gap (2026-12-12, N1)
+- Tail call: return-position call identical signature + koi live
+  ਸਫਾਈ owner na hove taan `musttail` — guaranteed TCO
+  (Erlang/BEAM deep-recursion idea, sudhaar: checker proof naal
+  sirf safe jagah). 5M tail recursion: Nirmal -O2 0.0007/0.0008s,
+  15,880 B · C 0.0007/0.0008, 15,936 B · Rust 0.0012/0.0013,
+  3,663,592 B. -O0 vi exit 42 (pehlan stack risk si).
+- Branchless: E29 min/max intrinsic (speed jeet nahi, semantics
+  jeet sach). Jump table: ਮਿਲਾਨ LLVM switch (E6). Predication/
+  speculation/PGO layout: hale experiment queue, daava nahi.
+- Call: inlining LLVM -O2, devirtualization = function pointer
+  exact signature (v0.5-16), trampoline nahi (partition id
+  register vich E35), coroutine/continuation queue.
+- World-best gap sach: seL4 formal proof nahi, io_uring ring
+  nahi, DPDK zero-copy NIC nahi, BEAM preemption/hot-code nahi,
+  Go runtime GC/scheduler nahi — roadmap docs/CLOUD-OS.md +
+  UNIQUE-DESIGN self-hosting. Jo hai: proof-elision, partition
+  ownership, quota, sparse dataflow — number naal.
+- Creative inspiration measurable: music rhythm = periodic
+  tile scheduling (E32 sparse), art composition = cache layout
+  (E33 disjoint tile), nature swarm = partition threads (E35),
+  fractal = recursive tile split (queue), photon zero-overhead
+  = value register vich (E21), quantum superposition/entanglement
+  = classical simulation paired update (E22), mind = predictive
+  prefetch (E35 0.0016s). Har ik number naal, jhootha claim nahi.
+
+### E38. Self-hosting stage1 subset (2026-12-12, N1)
+Lexer Nirmal vich 1,856 B source, binary 15,920 B, compile
+0.135s, 12-token case exit 42. Parser/evaluator 2,831 B,
+binary 15,992 B, compile 0.152s, 3 expression cases exit 42.
+Stage0 Rust compiler 1,229,112 B. Complete compiler da daava
+nahi — bootstrap proof rasta docs/SELF-HOSTING.md vich.
+
+### E39. Self-hosting gaps: else-if, argv, checker hash map (2026-12-12, N1)
+Else-if ਨਹੀਂਤਾਂ ਜੇ chain (nested-brace AST barabar, test proof),
+hosted argv ਦਲੀਲਗਿਣਤੀ/ਦਲੀਲ (out-of-range/invalid UTF-8 = empty
+text, trap nahi), checker symbol table Nirmal vich (open-addressing
+hash map, duplicate reject, unknown -1), driver argv echo.
+Compile (stage0 debug, 5 runs min/med): lexer 0.104/0.109s
+binary 15,920 B · parser 0.148/0.160s 15,992 B · checker
+0.155/0.160s 16,048 B source 4,274 B · driver 0.180/0.184s
+17,024 B. Saare exit 42 (driver bina arg exit 1). Weak-odr argv
+stub clang -O2 te haar gaya — argv wrapper sirf argv programs
+layi, sach document. Complete compiler da daava hale nahi:
+IR emitter + file read + bootstrap proof baaki.
+
+### E40. Self-hosting file read + IR emitter (2026-12-12, N1)
+ਫਾਈਲਪੜ੍ਹੋ (alias ਫਾਈਲਪੜ੍ਹ) whole-file builtin: missing/invalid
+UTF-8/oversize = empty text explicit, malloc-backed immutable
+view, 256 MiB hardware-bound cap. IR emitter Nirmal vich
+(3,608 B source): file read karke ਵਾਪਸ literal (ASCII/Gurmukhi
+digits, negative samet) labhda hai, LLVM IR emit karda hai.
+Bootstrap slice proof: stage1 emitter di IR clang naal build,
+exit 42 — stage0 build da observable behavior barabar (native
+test). Compile stage0 debug 5 runs min/med 0.247/0.250s,
+binary 17,368 B. Subset sach: ik literal return hi, poora
+emitter/bootstrap (stage1 apne aap nu compile) hale baaki —
+complete compiler da daava nahi.
