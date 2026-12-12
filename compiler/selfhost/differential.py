@@ -146,6 +146,42 @@ har case apna subdir (src/bin/file-dir alag, path takraav
 nahi), tally lock naal, mismatch order sort karke
 deterministic. Ginati te result serial barabar.
 
+E113/E114: opt section — sync + representative program
+stage0 -O0/-O2 ate emitter IR clang -O0/-O2 chaaron
+raah ikko exit/stdout, trap signal vi barabar.
+E115: sanitizer section — ohi representative program
+emitter IR clang -O1 -fsanitize=address,undefined naal,
+stage0 barabar exit/stdout ate stderr khaali (koi
+sanitizer report nahi); clang runtime na mile taan
+gcc link fallback, dono fail hon taan mismatch.
+E116: cross-target section — ohi representative program
+emitter IR clang --target=aarch64-linux-gnu ate
+riscv64-linux-gnu -O2 -c compile-only, ELF e_machine
+verify (183/243). x86-specific register rsp/rbp ate
+x86_intrcc interrupt program cross case vicho bahar ne,
+ohna da cross compile fail hona hi expected hai (native
+compile theek). host_io.c cross compile nahi hunda
+(sysroot headers missing), eh sirf IR verify hai.
+E117: IR verifier + opt pipeline section — opt tool
+nahi, clang equivalent: representative 17 program +
+self-emit IR clang -x ir parse-verify ate clang -O2
+-S -emit-llvm pipeline, IR bytes pehlan/baad kul
+ginati print. Chhota program -O2 header karke wadda
+ho sakda hai, per-case chhota hona shart nahi.
+E118: compile-time benchmark section — representative
+17 program + self-source te stage0 emit-ir vs emitter,
+30-run interleaved median/p25/min (ms) ate IR bytes
+dono raah print. Speed te koi assert nahi (machine
+load badalda hai), sirf dono safal + IR khaali na hove.
+E119: generated-code runtime benchmark section —
+benchmarks/src 6 program (array/branch/call/divmod/
+float/workload-recursion) + string + struct synthetic,
+stage0 IR ate emitter IR dono clang -O2, exit/stdout
+barabar pehlan verify, phir 30-run interleaved run
+time median/p25/min (ms) ate binary bytes dono raah
+print. Speed te assert nahi, sirf report; exit/stdout
+farq mismatch hai.
+
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
 """
@@ -2366,6 +2402,378 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(
             max_workers=JOBS) as pool:
         list(pool.map(_synth_opt_cases, opt_cases.items()))
+
+    # E115 sanitizer differential: ohi representative
+    # program (opt_cases) emitter IR clang -O1
+    # -fsanitize=address,undefined -fno-sanitize-recover=all
+    # naal compile+run, stage0 -O2 barabar exit/stdout ate
+    # stderr khaali (koi sanitizer report nahi). Trap case
+    # vich intentional trap signal barabar hona chahida hai
+    # ate sanitizer report nahi auna chahida (checked
+    # arithmetic/OOB trap UB ton pehlan rukda hai). Local
+    # clang da sanitizer runtime na mile taan gcc naal link
+    # fallback hai (clang-instrumented object, gcc libasan);
+    # dono fail hon taan mismatch hai, chup-chaap skip nahi.
+    san_flags = ["-fsanitize=address,undefined",
+                 "-fno-sanitize-recover=all"]
+    host_san = work / "host_io_san.o"
+    run([CLANG, "-O1"] + san_flags +
+        ["-c", str(ROOT / "compiler/src/host_io.c"),
+         "-I", str(ROOT / "compiler/src"),
+         "-o", str(host_san)])
+    def _synth_san_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, (src_text, expect) = item
+        cdir = work / f"synth-san-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"san/{name}", src, False, None))
+        s_bin = cdir / "stage0-bin"
+        s_rc, _ = run([str(stage0), "build", str(src),
+                       "--single-core", "-O2",
+                       "-o", str(s_bin)])
+        e_rc, ir = run([str(emitter), str(src)])
+        e_ok = False
+        if e_rc == 42 and ir and host_san.exists():
+            ll = cdir / "out.ll"
+            ll.write_bytes(ir)
+            obj = cdir / "emit.o"
+            c_rc, _ = run([CLANG, "-O1"] + san_flags +
+                          ["-c", str(ll), "-o", str(obj)])
+            if c_rc == 0:
+                for linker in (CLANG, "gcc"):
+                    l_rc, _ = run([linker] + san_flags +
+                                  [str(obj), str(host_san),
+                                   "-o",
+                                   str(cdir / "emit-bin")])
+                    if l_rc == 0:
+                        e_ok = True
+                        break
+        if s_rc == 0 and e_ok:
+            s_run, s_out = run([str(s_bin)], timeout=10)
+            env = dict(os.environ)
+            env["ASAN_OPTIONS"] = "detect_leaks=1"
+            env["UBSAN_OPTIONS"] = "halt_on_error=1"
+            try:
+                p = subprocess.run(
+                    [str(cdir / "emit-bin")],
+                    capture_output=True, timeout=10, env=env)
+                e_run, e_out, e_err = (p.returncode,
+                                       p.stdout, p.stderr)
+            except subprocess.TimeoutExpired:
+                e_run, e_out, e_err = "timeout", b"", b""
+            ok = (s_run == e_run and s_out == e_out
+                  and not e_err
+                  and (s_run != 0 if expect == 0
+                       else s_run == expect))
+            if ok:
+                with tally_lock:
+                    match += 1
+            else:
+                mismatches.append(
+                    f"san/{name}: stage0 rc={s_run} "
+                    f"out={s_out[:60]!r} emitter rc={e_run} "
+                    f"out={e_out[:60]!r} "
+                    f"stderr={e_err[:200]!r}")
+        elif s_rc == 0:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"san/{name}: stage0 ok, sanitizer build fail")
+        elif e_ok:
+            with tally_lock:
+                emitter_only += 1
+            mismatches.append(
+                f"san/{name}: sanitizer ok, stage0 fail")
+        else:
+            with tally_lock:
+                both_reject += 1
+            mismatches.append(f"san/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_san_cases, opt_cases.items()))
+
+    # E116 cross-target IR verify: ohi representative
+    # program (opt_cases) emitter IR clang
+    # --target=aarch64-linux-gnu ate riscv64-linux-gnu
+    # -O2 -c compile-only, object da ELF e_machine verify
+    # (aarch64=183, riscv=243) taan asal cross object
+    # banya hai, host object nahi. Emitter IR vich target
+    # triple/datalayout nahi hai, is layi ikko IR dono
+    # target te janda hai. x86-specific intrinsic wale
+    # program (register rsp/rbp llvm.read_register,
+    # interrupt x86_intrcc) cross case vicho bahar ne:
+    # ohna da native compile theek ate cross compile
+    # fail hona expected hai, eh vi ginati vich verify
+    # hunda hai. host_io.c cross compile nahi hunda
+    # (sysroot libc headers missing), is layi eh sirf
+    # emitter IR da compile-only verify hai, cross run
+    # da dawa nahi. Target support na mile taan compile
+    # fail mismatch hai, chup-chaap skip nahi.
+    cross_targets = {"aarch64-linux-gnu": 183,
+                     "riscv64-linux-gnu": 243}
+    def _elf_machine(path):
+        try:
+            head = path.read_bytes()[:20]
+        except OSError:
+            return None
+        if len(head) < 20 or head[:4] != b"\x7fELF":
+            return None
+        return int.from_bytes(head[18:20], "little")
+    def _synth_cross_cases(item):
+        nonlocal match, stage0_only
+        name, (src_text, _expect) = item
+        cdir = work / f"synth-cross-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        e_rc, ir = run([str(emitter), str(src)])
+        ll = cdir / "out.ll"
+        if e_rc == 42 and ir:
+            ll.write_bytes(ir)
+        for target, machine in cross_targets.items():
+            cases.append((f"cross/{name}/{target}", src,
+                          False, None))
+            obj = cdir / f"out-{target}.o"
+            c_rc = None
+            if ll.exists():
+                c_rc, _ = run([CLANG, f"--target={target}",
+                               "-O2", "-c", str(ll),
+                               "-o", str(obj)])
+            if c_rc == 0 and _elf_machine(obj) == machine:
+                with tally_lock:
+                    match += 1
+            else:
+                with tally_lock:
+                    stage0_only += 1
+                mismatches.append(
+                    f"cross/{name}/{target}: compile rc="
+                    f"{c_rc} e_machine={_elf_machine(obj)} "
+                    f"expected {machine}")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_cross_cases,
+                      opt_cases.items()))
+    # x86-specific: native theek, cross fail expected.
+    def _synth_cross_x86(item):
+        nonlocal match, stage0_only
+        name, fixture = item
+        cdir = work / f"synth-cross-x86-{name}"
+        cdir.mkdir()
+        src = FIXTURES / fixture
+        e_rc, ir = run([str(emitter), str(src)])
+        ll = cdir / "out.ll"
+        if e_rc == 42 and ir:
+            ll.write_bytes(ir)
+        n_rc = None
+        if ll.exists():
+            n_rc, _ = run([CLANG, "-O2", "-c", str(ll),
+                           "-o", str(cdir / "native.o")])
+        for target in cross_targets:
+            cases.append((f"cross-x86/{name}/{target}",
+                          src, False, None))
+            c_rc = None
+            if ll.exists():
+                c_rc, _ = run([CLANG, f"--target={target}",
+                               "-O2", "-c", str(ll),
+                               "-o",
+                               str(cdir / f"out-{target}.o")])
+            if n_rc == 0 and c_rc not in (0, None):
+                with tally_lock:
+                    match += 1
+            else:
+                with tally_lock:
+                    stage0_only += 1
+                mismatches.append(
+                    f"cross-x86/{name}/{target}: native rc="
+                    f"{n_rc} cross rc={c_rc} (native 0, "
+                    f"cross fail expected si)")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_cross_x86,
+                      [("register", "register.nirmal"),
+                       ("interrupt",
+                        "interrupt.nirmal")]))
+
+    # E117 IR verifier + opt pipeline: opt tool available
+    # nahi, is layi clang equivalent — clang -x ir parse
+    # module verify karda hai (type mismatch wali IR
+    # reject hundi hai, hath naal test kita), ate
+    # clang -O2 -S -emit-llvm optimizer pipeline chala ke
+    # IR dobara chhapda hai. Representative 17 program +
+    # self-emit (emitter apna source) verify hunde ne;
+    # IR bytes pehlan (emitter) ate baad (clang -O2)
+    # kul ginati print hundi hai. Chhote program vich
+    # -O2 IR header (datalayout/triple/attributes) karke
+    # wadda ho sakda hai, is layi per-case chhota hona
+    # shart nahi, sirf verify + pipeline safal hona hai.
+    ir_sizes = []  # (emitter bytes, clang -O2 bytes)
+    def _synth_verify_cases(item):
+        nonlocal match, stage0_only
+        name, src = item
+        cdir = work / f"synth-verify-{name}"
+        cdir.mkdir()
+        e_rc, ir = run([str(emitter), str(src)])
+        ll = cdir / "out.ll"
+        if e_rc == 42 and ir:
+            ll.write_bytes(ir)
+        cases.append((f"verify/{name}", src, False, None))
+        v_rc = o_rc = None
+        o2 = cdir / "o2.ll"
+        if ll.exists():
+            v_rc, _ = run([CLANG, "-x", "ir", "-c", str(ll),
+                           "-o", str(cdir / "verify.o")])
+            o_rc, _ = run([CLANG, "-x", "ir", "-O2", "-S",
+                           "-emit-llvm", str(ll),
+                           "-o", str(o2)])
+        if v_rc == 0 and o_rc == 0 and o2.exists():
+            with tally_lock:
+                match += 1
+                ir_sizes.append((len(ir), o2.stat().st_size))
+        else:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"verify/{name}: verify rc={v_rc} "
+                f"o2 rc={o_rc}")
+    verify_items = []
+    for name, (src_text, _expect) in opt_cases.items():
+        vdir = work / f"verify-src-{name}"
+        vdir.mkdir()
+        vsrc = vdir / "src.nirmal"
+        vsrc.write_text(src_text, encoding="utf-8")
+        verify_items.append((name, vsrc))
+    verify_items.append(
+        ("self-emit",
+         ROOT / "compiler/selfhost/emitter.nirmal"))
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_verify_cases, verify_items))
+    if ir_sizes:
+        print(f"ir_verify_cases={len(ir_sizes)} "
+              f"ir_bytes={sum(a for a, _ in ir_sizes)} "
+              f"o2_bytes={sum(b for _, b in ir_sizes)}")
+
+    # E118 compile-time benchmark: representative 17
+    # program + self-source, stage0 emit-ir vs emitter,
+    # 30-run interleaved (ik stage0, ik emitter, vaari
+    # vaari) taan machine load dono te barabar pave.
+    # Serial hai, pool timing bigaad dinda hai. Speed te
+    # assert nahi, sirf print; dono safal ate IR khaali
+    # na hove taan match. Load note: os.getloadavg.
+    def _stats(ts):
+        s = sorted(ts)
+        n = len(s)
+        med = s[n // 2] if n % 2 else (s[n // 2 - 1]
+                                        + s[n // 2]) / 2
+        return med, s[n // 4], s[0]
+    try:
+        load = os.getloadavg()
+        print(f"bench_loadavg={load[0]:.2f},"
+              f"{load[1]:.2f},{load[2]:.2f}")
+    except OSError:
+        print("bench_loadavg=unknown")
+    for name, src in verify_items:
+        cases.append((f"bench/{name}", src, False, None))
+        s_ts, e_ts = [], []
+        s_size = e_size = 0
+        ok = True
+        for _ in range(30):
+            t0 = time.perf_counter()
+            s_rc, s_ir = run([str(stage0), "emit-ir",
+                              str(src), "--single-core"])
+            s_ts.append((time.perf_counter() - t0) * 1000)
+            t0 = time.perf_counter()
+            e_rc, e_ir = run([str(emitter), str(src)])
+            e_ts.append((time.perf_counter() - t0) * 1000)
+            s_size, e_size = len(s_ir), len(e_ir)
+            if s_rc != 0 or e_rc != 42 or not s_ir \
+                    or not e_ir:
+                ok = False
+        s_med, s_p25, s_min = _stats(s_ts)
+        e_med, e_p25, e_min = _stats(e_ts)
+        print(f"bench/{name} stage0_ms={s_med:.2f}/"
+              f"{s_p25:.2f}/{s_min:.2f} emitter_ms="
+              f"{e_med:.2f}/{e_p25:.2f}/{e_min:.2f} "
+              f"stage0_ir={s_size} emitter_ir={e_size}")
+        if ok:
+            match += 1
+        else:
+            stage0_only += 1
+            mismatches.append(
+                f"bench/{name}: stage0/emitter fail "
+                f"sizes={s_size}/{e_size}")
+
+    # E119 generated-code runtime benchmark: compute
+    # program stage0 IR vs emitter IR, dono clang -O2
+    # (build_stage0/build_emitter -O2 hi vartde ne).
+    # Exit/stdout barabar pehlan verify; phir 30-run
+    # interleaved run time. Speed assert nahi, sirf
+    # report; exit/stdout farq mismatch hai. Binary
+    # bytes dono raah print.
+    runtime_cases = []
+    for bname in ("array", "branch", "call", "divmod",
+                  "float", "workload"):
+        runtime_cases.append(
+            (bname, BENCH / f"{bname}.nirmal", None))
+    runtime_cases.append(("string-compute", None, M % (
+        "ਬਦਲ i=0; ਬਦਲ ਕੁੱਲ=0; ਜਦਤੱਕ i<200000 { "
+        "ਕੁੱਲ=ਕੁੱਲ+ਲੱਭੋ(\"ਪੰਜਾਬੀabcਪੰਜਾਬੀ\", \"abc\")"
+        "+ਅੱਖਰਗਿਣਤੀ(\"ਪੰਜਾਬੀ\"); "
+        "ਜੇ ਕੁੱਲ>1000000000 { ਕੁੱਲ=ਕੁੱਲ%1000003; } "
+        "i=i+1; } ਵਾਪਸ ਕੁੱਲ%251;")))
+    runtime_cases.append(("struct-compute", None,
+        "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n" + M % (
+        "ਬਦਲ i=0; ਬਦਲ ਕੁੱਲ=0; ਜਦਤੱਕ i<5000000 { "
+        "ਰੱਖ p=ਬਿੰਦੂ { x: i%97, y: i%89 }; "
+        "ਕੁੱਲ=ਕੁੱਲ+p.x+p.y; "
+        "ਜੇ ਕੁੱਲ>1000000000 { ਕੁੱਲ=ਕੁੱਲ%1000003; } "
+        "i=i+1; } ਵਾਪਸ ਕੁੱਲ%251;")))
+    for name, src_path, src_text in runtime_cases:
+        rdir = work / f"runtime-{name}"
+        rdir.mkdir()
+        src = src_path
+        if src is None:
+            src = rdir / "src.nirmal"
+            src.write_text(src_text, encoding="utf-8")
+        cases.append((f"runtime/{name}", src, False, None))
+        s_bin = rdir / "stage0-bin"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, rdir)
+        e_bin = rdir / "emit-bin"
+        if not (s_ok and e_ok):
+            stage0_only += 1
+            mismatches.append(
+                f"runtime/{name}: build stage0={s_ok} "
+                f"emitter={e_ok}")
+            continue
+        s_rc, s_out = run([str(s_bin)], timeout=60)
+        e_rc, e_out = run([str(e_bin)], timeout=60)
+        if s_rc != e_rc or s_out != e_out:
+            stage0_only += 1
+            mismatches.append(
+                f"runtime/{name}: stage0 rc={s_rc} "
+                f"out={s_out[:60]!r} emitter rc={e_rc} "
+                f"out={e_out[:60]!r}")
+            continue
+        s_ts, e_ts = [], []
+        for _ in range(30):
+            t0 = time.perf_counter()
+            run([str(s_bin)], timeout=60)
+            s_ts.append((time.perf_counter() - t0) * 1000)
+            t0 = time.perf_counter()
+            run([str(e_bin)], timeout=60)
+            e_ts.append((time.perf_counter() - t0) * 1000)
+        s_med, s_p25, s_min = _stats(s_ts)
+        e_med, e_p25, e_min = _stats(e_ts)
+        print(f"runtime/{name} stage0_ms={s_med:.2f}/"
+              f"{s_p25:.2f}/{s_min:.2f} emitter_ms="
+              f"{e_med:.2f}/{e_p25:.2f}/{e_min:.2f} "
+              f"stage0_bin={s_bin.stat().st_size} "
+              f"emitter_bin={e_bin.stat().st_size} "
+              f"exit={s_rc}")
+        match += 1
 
     mismatches.sort()  # E112: pool order deterministic
     known = [m for m in mismatches

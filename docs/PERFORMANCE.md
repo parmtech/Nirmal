@@ -3010,6 +3010,138 @@ Bootstrap byte-identical sha256
 IR 1,350,291 B, source 484,137 B, stage2 221,384 B
 (emitter nahi badlya, sirf differential + docs).
 Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E115. Sanitizer differential (2026-12-13, C06)
+E114 representative 17 program (sync 5 + arithmetic/
+loop/struct/enum/string/float/trap 12) emitter IR clang
+-O1 -fsanitize=address,undefined
+-fno-sanitize-recover=all naal compile+run, stage0 -O2
+barabar exit/stdout ate stderr khaali (koi ASan/UBSan
+report nahi, leak check samet). Trap case vich
+intentional trap signal barabar ate sanitizer report
+nahi aaya (checked arithmetic/OOB trap UB ton pehlan
+rukda hai). Local clang 23 da sanitizer runtime
+missing si, is layi script clang-instrumented object nu
+gcc libasan naal link fallback rakhda hai; dono fail
+hon taan mismatch hai, chup-chaap skip nahi. Koi
+sanitizer error nahi labhya, emitter badalna nahi peya.
+Ginati: cases 570 -> 587, match 365 -> 382,
+both-reject 205, known-gap 0, mismatch 0, elapsed
+80.9 s (E114 72.0 s ton +8.9 s sanitizer section).
+Bootstrap byte-identical sha256
+5918a92d25f0b37344eaed5ce1bd296bb1847e388b6b44b43958f5bb05cdd1ff,
+IR 1,350,291 B, source 484,137 B, stage2 221,384 B
+(emitter nahi badlya, sirf differential + docs).
+Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E116. Cross-target IR verify (2026-12-13, C06)
+E114 representative 17 program emitter IR clang
+--target=aarch64-linux-gnu ate riscv64-linux-gnu
+-O2 -c compile-only, object da ELF e_machine verify
+(aarch64=183, riscv=243) taan asal cross object
+banya hai. Emitter IR vich target triple/datalayout
+nahi hai, ikko IR dono target te janda hai.
+x86-specific program cross case vicho bahar ne:
+register rsp/rbp (llvm.read_register invalid register
+error) ate interrupt x86_intrcc (unsupported calling
+convention) — ohna da native compile theek ate cross
+compile fail expected hai, eh vi ginati vich verify
+hunda hai (2 program x 2 target). host_io.c cross
+compile nahi hunda (sysroot libc headers missing),
+is layi eh sirf emitter IR compile-only verify hai,
+cross run da dawa nahi. Koi compile fail nahi
+labhya, emitter badalna nahi peya.
+Ginati: cases 587 -> 625, match 382 -> 420,
+both-reject 205, known-gap 0, mismatch 0, elapsed
+75.7 s (E115 80.9 s ton ghat, load farak; cross
+section 38 case).
+Bootstrap byte-identical sha256
+5918a92d25f0b37344eaed5ce1bd296bb1847e388b6b44b43958f5bb05cdd1ff,
+IR 1,350,291 B, source 484,137 B, stage2 221,384 B
+(emitter nahi badlya, sirf differential + docs).
+Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E117. IR verifier + opt pipeline (2026-12-13, C06)
+opt tool available nahi, clang equivalent vartya:
+clang -x ir parse module verify karda hai (type
+mismatch wali IR hath-test vich reject hoyi), ate
+clang -O2 -S -emit-llvm optimizer pipeline chala ke
+IR dobara chhapda hai. Representative 17 program +
+self-emit (emitter apna source) verify hoye, koi
+verifier error nahi labhya, emitter badalna nahi peya.
+Size sach: emitter IR kul 1,374,211 B, clang -O2
+reprint 2,387,477 B (+73.7%) — clang da reprint
+verbose hai (datalayout/triple/attributes/explicit
+type), emitter da compact form chhota hai. Self-emit
+IR 1,350,291 B, clang -O0 reprint 2,527,458 B,
+-O2 reprint 2,340,710 B (O2 pipeline O0 reprint ton
+-7.4%, define 158 -> 157). Is layi per-case chhota
+hona shart nahi rakhi, sirf verify + pipeline safal.
+Ginati: cases 625 -> 643, match 420 -> 438,
+both-reject 205, known-gap 0, mismatch 0, elapsed
+87.7 s (E116 75.7 s; verify section 18 case).
+Bootstrap byte-identical sha256
+5918a92d25f0b37344eaed5ce1bd296bb1847e388b6b44b43958f5bb05cdd1ff,
+IR 1,350,291 B, source 484,137 B, stage2 221,384 B
+(emitter nahi badlya, sirf differential + docs).
+Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E118. Compile-time benchmark emitter vs stage0 (2026-12-13, C06)
+Differential vich benchmark section: representative 17
+program + self-source (emitter.nirmal), stage0 emit-ir
+--single-core vs selfhost emitter, 30-run interleaved
+median/p25/min ms, IR bytes dono raah. Speed te assert
+nahi (machine load badalda hai), sirf print; dono safal
+ate IR khaali na hove taan match. Loadavg bench shuru
+te 0.63/1.89/1.21 si, shared machine hai is layi
+median vich variance wadda hai, min zyada bharoseyog.
+Representative 17: stage0 median range 1.81-2.86 ms
+(median-of-medians 1.96), emitter 1.25-1.55 ms
+(median-of-medians 1.35); IR kul stage0 47,082 B,
+emitter 23,920 B (-49.2%).
+Self-source: stage0 237.64/200.83/162.24 ms, emitter
+118.19/95.31/65.70 ms (median ratio 0.497); IR stage0
+1,671,708 B, emitter 1,350,291 B (-19.2%). Emitter
+is run vich dono size ate time vich agge si, par eh
+ikko machine/load da number hai, har jagah da dawa nahi.
+Ginati: cases 643 -> 661, match 438 -> 456,
+both-reject 205, known-gap 0, mismatch 0, elapsed
+154.2 s (bench section serial hai, self-source 60 run
+sab ton wadda hissa).
+Bootstrap byte-identical sha256
+5918a92d25f0b37344eaed5ce1bd296bb1847e388b6b44b43958f5bb05cdd1ff,
+IR 1,350,291 B, source 484,137 B, stage2 221,384 B
+(emitter nahi badlya, sirf differential + docs).
+Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E119. Generated-code runtime benchmark (2026-12-13, C06)
+Differential vich runtime section: benchmarks/src 6
+program (array/branch/call/divmod/float/workload-
+recursion) + string-compute + struct-compute synthetic,
+stage0 IR ate emitter IR dono clang -O2, exit/stdout
+barabar pehlan verify, phir 30-run interleaved run time
+median/p25/min ms ate binary bytes. Speed assert nahi,
+sirf report; loadavg bench shuru te 5.59/2.72/1.61 si,
+shared machine, median variance wadda hai.
+Median ms stage0 -> emitter: array 7.14 -> 7.11,
+branch 14.83 -> 16.67 (+12.4%, emitter slow is run
+vich, hotspot Collatz branch loop), call 18.66 ->
+18.89, divmod 17.97 -> 18.06, float 385.20 -> 381.54,
+workload 12.10 -> 12.18, string 0.99 -> 1.03, struct
+11.93 -> 9.47 (-20.6%, emitter tez). Baaki farq ~1%
+noise vich hai, wadda dawa nahi.
+Binary bytes: stage0 15,880-15,920 B, emitter
+18,104-22,224 B (aam +2,224 B, +14%; emitter raah
+host_io.o link karda hai, stage0 apna runtime chunda
+hai — size farq sach hai, lukaya nahi).
+Ginati: cases 661 -> 669, match 456 -> 464,
+both-reject 205, known-gap 0, mismatch 0, elapsed
+122.0 s.
+Bootstrap byte-identical sha256
+5918a92d25f0b37344eaed5ce1bd296bb1847e388b6b44b43958f5bb05cdd1ff,
+IR 1,350,291 B, source 484,137 B, stage2 221,384 B
+(emitter nahi badlya, sirf differential + docs).
+Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
 ### E109. File append builtin ਫਾਈਲਜੋੜੋ (2026-12-12, N1)
 Differential E107 known-gap band: ਫਾਈਲਜੋੜੋ (alias ਫਾਈਲਜੋੜ,
 spelling PROPOSED) stage0 + emitter dono vich
