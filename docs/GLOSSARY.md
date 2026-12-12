@@ -43,6 +43,8 @@ alias dialect layi hai, canonical ikko rehnda hai.
 | ਲੰਬਾਈ / ਬਾਈਟ | — | byte length / byte access |
 | ਪੜ੍ਹੋ / ਲਿਖੋ | — | input line / output |
 | ਗ਼ਲਤੀ / ਸੁਝਾਅ | — | error / suggestion (diagnostics) |
+| ਫਮਾ | ਗੁਣਾਜੋੜ | fused multiply-add (float intrinsic) |
+| ਘੱਟੋਘੱਟ / ਵੱਧੋਵੱਧ | ਛੋਟਾ / ਵੱਡਾ | min / max (branchless intrinsic) |
 
 ## Technical term jiven hai tiven (Punjabi naam nahi banana)
 
