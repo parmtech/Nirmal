@@ -237,6 +237,17 @@ const NEGATION: &[&str] = &[
     "چھڈو",
     "रहनेदो",
     "छोड़ो",
+    // E143 baskaro/baskar enough-stop forms (PROPOSED forms):
+    // joined token hi; bare bas ambiguous hai (just/bus/enough),
+    // oh negation nahi — guess kadey nahi.
+    "ਬਸਕਰੋ",
+    "ਬਸਕਰ",
+    "baskaro",
+    "baskar",
+    "بسکرو",
+    "بسکر",
+    "बसकरो",
+    "बसकर",
 ];
 
 /// Joined negation (v0.10-07 hor forms): ਨਾਖੋਲ੍ਹ / ਨਾਕਰੋ /
@@ -933,6 +944,29 @@ mod tests {
             ("a.txt chhaddo mitana", Intent::Delete),
             ("a.txt ਛੱਡੋ ਵਿਖਾ", Intent::Show),
             ("a.txt rehndo dikhana", Intent::Show),
+        ] {
+            assert_eq!(
+                resolve(text, &["a.txt"]),
+                Resolution::Blocked { intent },
+                "{text}"
+            );
+        }
+        // E143 baskaro/baskar enough-stop har script:
+        // sahi intent Blocked, act kadey nahi (corpus 186 -> 198).
+        // Joined token hi; bare bas ambiguous, negation nahi.
+        for (text, intent) in [
+            ("a.txt ਬਸਕਰੋ ਖੋਲ੍ਹ", Intent::Open),
+            ("a.txt ਬਸਕਰ ਖੋਲ੍ਹ", Intent::Open),
+            ("a.txt baskaro khol", Intent::Open),
+            ("a.txt baskar khol", Intent::Open),
+            ("a.txt بسکرو کھول", Intent::Open),
+            ("a.txt بسکر کھول", Intent::Open),
+            ("a.txt बसकरो खोलो", Intent::Open),
+            ("a.txt बसकर खोलना", Intent::Open),
+            ("a.txt ਬਸਕਰੋ ਮਿਟਾ", Intent::Delete),
+            ("a.txt baskar mitana", Intent::Delete),
+            ("a.txt ਬਸਕਰ ਵਿਖਾ", Intent::Show),
+            ("a.txt baskaro dikhana", Intent::Show),
         ] {
             assert_eq!(
                 resolve(text, &["a.txt"]),

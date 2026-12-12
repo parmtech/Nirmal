@@ -53,7 +53,7 @@
 }
 
 ਕੰਮ ਨਕਾਰਸ਼ਬਦ(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਵਾਪਸ ਸਾਰਣੀਵਿੱਚ("ਨਾ ਨਹੀਂ ਨਈਂ ਨਈ ਨਹੀਓਂ ਕਦੇਨਾ ਬਿਲਕੁਲਨਾ ਮਤ na nahi nahin nai mat not never don't dont نہ نہیں نئیں مت नहीं ना मत ਹਰਗਿਜ਼ hargiz हरगिज़ ہرگز naa ਨਾਂਹ ਮਨ੍ਹਾ naah manha ناہ منع नाह मना ਵਰਜਿਆ ਪਾਬੰਦੀ varjia pabandi ورجیا پابندی वर्जित पाबंदी ਮਨਾਹੀ ਨਿਖੇਧੀ manahi nikhedhi مناہی نکھیدی मनाही निषेध ਇਨਕਾਰ ਅਸਵੀਕਾਰ inkaar asvikaar انکار اسویکار इनकार अस्वीकार ਰੱਦ ਨਾਕਾਰ radd nakaar رد ناکار रद्द नकार ਰੋਕ ਠਹਿਰ rok thahir روک ٹھہر रोक ठहर ਰੁਕ ਬੰਦ ruk band رک بند रुक बंद ਹਟ ਹਟੋ hatt hatto ہٹ ہٹو हट हटो ਰਹਿਣਦੋ ਛੱਡੋ rehndo chhaddo رہندو چھڈو रहनेदो छोड़ो", s, start, len);
+    ਵਾਪਸ ਸਾਰਣੀਵਿੱਚ("ਨਾ ਨਹੀਂ ਨਈਂ ਨਈ ਨਹੀਓਂ ਕਦੇਨਾ ਬਿਲਕੁਲਨਾ ਮਤ na nahi nahin nai mat not never don't dont نہ نہیں نئیں مت नहीं ना मत ਹਰਗਿਜ਼ hargiz हरगिज़ ہرگز naa ਨਾਂਹ ਮਨ੍ਹਾ naah manha ناہ منع नाह मना ਵਰਜਿਆ ਪਾਬੰਦੀ varjia pabandi ورجیا پابندی वर्जित पाबंदी ਮਨਾਹੀ ਨਿਖੇਧੀ manahi nikhedhi مناہی نکھیدی मनाही निषेध ਇਨਕਾਰ ਅਸਵੀਕਾਰ inkaar asvikaar انکار اسویکار इनकार अस्वीकार ਰੱਦ ਨਾਕਾਰ radd nakaar رد ناکار रद्द नकार ਰੋਕ ਠਹਿਰ rok thahir روک ٹھہر रोक ठहर ਰੁਕ ਬੰਦ ruk band رک بند रुक बंद ਹਟ ਹਟੋ hatt hatto ہٹ ہٹو हट हटो ਰਹਿਣਦੋ ਛੱਡੋ rehndo chhaddo رہندو چھڈو रहनेदो छोड़ो ਬਸਕਰੋ ਬਸਕਰ baskaro baskar بسکرو بسکر बसकरो बसकर", s, start, len);
 }
 
 // Joined negation: prefix + known verb/ਕਰ suffix ikko token vich.
@@ -536,6 +536,19 @@
     ਜੇ ਹੱਲ("chhaddo mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
     ਜੇ ਹੱਲ("ਛੱਡੋ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
     ਜੇ ਹੱਲ("rehndo dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    // E143 baskaro/baskar enough-stop: Blocked, act kadey nahi.
+    ਜੇ ਹੱਲ("ਬਸਕਰੋ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਬਸਕਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("baskaro khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("baskar khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("بسکرو کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("بسکر کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("बसकरो खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("बसकर खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਬਸਕਰੋ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("baskar mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਬਸਕਰ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("baskaro dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
     // Clause scope: dooji clause da positive chalda hai.
     ਜੇ ਹੱਲ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ report.txt", "report.txt") != 101 { fail = fail + 1; }
     // Ambiguity clarify, unknown abstain, guess nahi.
