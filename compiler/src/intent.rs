@@ -338,6 +338,8 @@ const DEFERRED: &[&str] = &[
     "ਫੇਰ", "pher", "phir", "then", "پھر", "फिर",
     // E149 aje/halle not-yet forms (PROPOSED): hale waqt nahi aaya, abstain.
     "ਅਜੇ", "ਹਾਲੇ", "aje", "halle", "اجے", "अजे",
+    // E150 agle/agla next-time forms (PROPOSED): agla waqt pakka nahi, abstain.
+    "ਅਗਲੇ", "ਅਗਲਾ", "agle", "agla", "اگلے", "अगले",
 ];
 
 /// Pronouns that need a unique context referent (v0.10-04:
@@ -1305,6 +1307,19 @@ mod tests {
             "a.txt halle vikha",
             "a.txt اجے وکھا",
             "a.txt अजे दिखाना",
+            // E150 agle/agla next-time har script: abstain (corpus 270 -> 282).
+            "a.txt ਅਗਲੇ ਖੋਲ੍ਹ",
+            "a.txt ਅਗਲਾ ਖੋਲ੍ਹ",
+            "a.txt agle khol",
+            "a.txt agla khol",
+            "a.txt اگلے کھول",
+            "a.txt अगले खोलो",
+            "a.txt ਅਗਲੇ ਮਿਟਾ",
+            "a.txt ਅਗਲਾ ਮਿਟਾ",
+            "a.txt agle mitana",
+            "a.txt agla vikha",
+            "a.txt اگلے وکھا",
+            "a.txt अगले दिखाना",
             "ohne keha ehnu khol de",
             "oh kehnda a.txt mita de",
         ] {
