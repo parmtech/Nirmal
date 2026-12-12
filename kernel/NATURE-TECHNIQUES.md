@@ -1,0 +1,39 @@
+# Best techniques from anywhere — replicated, measured, documented
+
+Owner direction (2026-12-12): take the best techniques from
+anywhere, even non-tech, replicate/simulate/test them in the
+kernel, keep the best, document honestly.
+
+## Tested (`bench_nature.c`, same 64-task instance as annealing)
+
+| Technique | Source | Result | Verdict |
+| --- | --- | --- | --- |
+| Ant colony pheromone placement | ants finding shortest path; pheromone deposit + evaporation | cost 27 @0.29 ms, 10 @1.28 ms, 8 @9.8 ms | **Loses** to integer-table annealing (cost 1 @1.76–4.49 ms). Not adopted. Pheromone memory 64×2 ints also larger than annealing's 3-integer state. |
+| Zipper merge | traffic: two lanes alternate 1:1 | max lag **1** over 200,000 ticks | Optimal fairness for two equal queues; this is exactly what weighted round-robin already guarantees at equal weights. Confirms current policy; useful as the fairness bound to quote. |
+| Greedy LPT (baseline) | scheduling theory | cost 31 @11.5 µs (affinity-blind variant) | Fast, poor quality; background balancer must do better. |
+
+## Catalogue queued for replication
+
+- **Bee waggle dance**: advertise CPU load quality proportional to
+  dance duration — probabilistic work stealing advertisement.
+- **Immune system**: negative selection — generate random syscall
+  patterns, delete those matching self, survivors detect anomalies.
+- **Kitchen brigade / mise en place**: pre-stage next task state
+  during current task (cache warming before switch).
+- **Postal sorting**: radix/bucket by destination — frame allocator
+  free lists per size class (already partially adopted).
+- **Water flow / river delta**: load flows downhill; gradient
+  descent placement (annealing already covers this family).
+- **Jazz improvisation**: bounded deviation from a score — jittered
+  timer ticks against lock-step contention.
+- **Library Dewey decimal**: hierarchical namespace — file slots.
+- **Evolution / genetic**: placement chromosomes with crossover;
+  compare against annealing and ant colony on the same instance.
+- **Traffic roundabout**: lock-free merging without signals —
+  compare against ticket spinlock fairness numbers.
+- **Mycelium network**: redundant paths, reroute around damage —
+  IPI/shootdown retry topology at >2 CPUs.
+
+Rule: a technique is adopted only if it beats the current measured
+number on the same instance; otherwise it is documented as tested
+and rejected, like ant colony above.
