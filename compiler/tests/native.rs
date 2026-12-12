@@ -533,6 +533,71 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "{bad}");
         }
+        // Bootstrap subset proof (E44): emitter compiles
+        // selfhost/bootstrap.nirmal (storage globals, index
+        // read/write, division/modulo, string ਲਿਖੋ, control
+        // flow, calls — emitter de apne constructs da subset);
+        // clang+host_io build stage0 barabar exit 42 + stdout.
+        // Poora emitter apne aap nu compile hale nahi karda
+        // (text/bool value types baaki) — subset sach.
+        let boot_source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("selfhost")
+            .join("bootstrap.nirmal");
+        let emitted = Command::new(&emitter).arg(&boot_source).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "bootstrap emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        let host_io = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("src")
+            .join("host_io.c");
+        let include = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        let stage1 = Command::new(&built).output().unwrap();
+        assert_eq!(stage1.status.code(), Some(42), "bootstrap stage1");
+        let stage0_program = dir.0.join("boot-stage0");
+        success(
+            Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("build")
+                .arg(&boot_source)
+                .args(["--single-core", "-O2", "-o"])
+                .arg(&stage0_program),
+        );
+        let stage0 = Command::new(&stage0_program).output().unwrap();
+        assert_eq!(stage0.status.code(), Some(42), "bootstrap stage0");
+        assert_eq!(stage1.stdout, stage0.stdout, "bootstrap stdout barabar");
+        // Division-by-zero and storage out-of-bounds trap
+        // (SIGILL), unknown storage explicit exit 1.
+        for trap_src in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ a = 1; ਵਾਪਸ a / 0; }\n",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈੱਲ: [ਪੂਰਨ੩੨; 4];\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸੈੱਲ[4]; }\n",
+        ] {
+            fs::write(&input, trap_src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(42), "{trap_src}");
+            fs::write(&ll, &emitted.stdout).unwrap();
+            success(
+                Command::new("clang")
+                    .arg("-O2")
+                    .arg(&ll)
+                    .arg(&host_io)
+                    .arg("-I")
+                    .arg(&include)
+                    .arg("-o")
+                    .arg(&built),
+            );
+            assert_eq!(run(&built).signal(), Some(4), "{trap_src} SIGILL");
+        }
+        fs::write(&input, "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅਣਜਾਣ[0]; }\n").unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(1), "unknown storage");
         let missing = Command::new(&emitter)
             .arg(dir.0.join("nope.nirmal"))
             .output()

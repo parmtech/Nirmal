@@ -1240,3 +1240,24 @@ Subset sach: i32 only, strings/types/bootstrap (stage1 apne
 aap nu compile) hale baaki — complete compiler da daava nahi.
 Agla target: bootstrap proof (emitter apne source da subset
 compile kare), phir types/strings emitter.
+
+### E44. Self-hosting storage/strings/division + bootstrap subset (2026-12-12, N1)
+Emitter hun storage globals (ਅਸੁਰੱਖਿਅਤ ਬਦਲ [ਪੂਰਨ੩੨; N]) index
+read/write bounds-trap naal, string literal ਲਿਖੋ("...")
+nirmal_write naal, division/modulo zero + INT_MIN/-1 trap
+naal emit karda hai (54,459 B source).
+Bootstrap subset proof: emitter compiler/selfhost/bootstrap.nirmal
+(storage, index, division/modulo, string, control flow, calls —
+emitter de apne constructs da subset) compile karda hai;
+clang+host_io build exit 42 + stdout stage0 barabar (native
+test). Division-by-zero te storage out-of-bounds SIGILL trap,
+unknown storage explicit exit 1. Bootstrap emit 9 runs
+min/med 0.0036/0.0042s; emitter compile stage0 release
+1.219/1.320s, binary 43,744 B. Cargo 127 pass debug+release,
+clippy 0 error, conformance 122/4/4 unchanged.
+Subset sach: poora emitter apne aap nu hale compile nahi
+karda (text/bool value types, builtins ਲੰਬਾਈ/ਬਾਈਟ/ਫਾਈਲਪੜ੍ਹੋ
+baaki) — complete compiler da daava nahi.
+Agla target: text/bool value types emitter, phir poora
+bootstrap (stage1 apne source nu compile, stage2 output
+byte-identical).

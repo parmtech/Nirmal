@@ -1,0 +1,30 @@
+// Bootstrap subset proof program: emitter de apne constructs
+// (storage globals, index read/write, division/modulo,
+// string ਲਿਖੋ, control flow, calls) sirf oh subset jo stage1
+// emitter support karda hai. Stage1 emitter is nu compile
+// kare, clang+host_io build stage0 barabar exit/stdout deve.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈੱਲ: [ਪੂਰਨ੩੨; 8];
+ਕੰਮ ਅੰਕਜੋੜ(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ s = 0;
+    ਬਦਲ v = n;
+    ਜਦਤੱਕ v > 0 {
+        s = s + v % 10;
+        v = v / 10;
+    }
+    ਵਾਪਸ s;
+}
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਸੈੱਲ[i] = i * 7 + 3;
+        i = i + 1;
+    }
+    ਬਦਲ ਕੁੱਲ = 0;
+    i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਕੁੱਲ = ਕੁੱਲ + ਅੰਕਜੋੜ(ਸੈੱਲ[i]);
+        i = i + 1;
+    }
+    ਲਿਖੋ("ਬੂਟਸਟ੍ਰੈਪ\n");
+    ਵਾਪਸ ਕੁੱਲ - 7;
+}
