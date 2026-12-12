@@ -866,3 +866,22 @@ shared VM, min/median, exit 55 sab da:
 Barabar — kaafi farak da dawa nahi; fayda eh hai ke mask/modulo/
 constant index hun bina runtime guard de safe ne. Zig not
 measured (toolchain nahi).
+
+## Har part bahut zyada numberaan naal maat — best labh ke hi agge (owner)
+
+Har hisse (array, divmod, branch, scheduler, float, dialect, kernel)
+vich alag-alag combinations try karo. Maqsad **bahut zyada numberaan
+naal maat dena** hai — thodi jeet kaafi nahi. Jeet vi sirf odo jad
+number saaf dikhe; barabar hove taan sach "barabar" likho, dawa na karo.
+
+Rule agge vadhan da: **best labh ke hi agge vado.** Ik hisse vich best
+combination sabit ho jave taan oh current best ban janda hai, phir hi
+agla hissa/queue. Best da saboot: C/Rust/Zig bar naal runtime, memory,
+size, safety — chaar number. Nava combination current best nu harave
+taan hi badlo; haarne wala wajah samet record rahe taan ke dobara ohna
+raah na turiye.
+
+Sach hun tak: divmod ~5× agge, array reduction ~5.4× agge, SoA jod
+~8× agge, bitmap scheduler ~13× agge, memo ~10.8× agge; branch/mask/
+volatile barabar, fence loop pichhe. Jithe barabar/pichhe hai, othe
+combination badal ke try jaari hai — best labhe bina agge nahi.
