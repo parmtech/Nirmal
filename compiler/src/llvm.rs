@@ -3,7 +3,7 @@
 //! from source order, so source identifiers never become LLVM syntax.
 use crate::check::{
     atomic_order, builtin, check_module, entry_index, hardware, is_alloc, is_checked_conversion,
-    is_free, register_name, Builtin, Hardware,
+    is_free, is_join, is_spawn, register_name, Builtin, Hardware,
 };
 use crate::parser::{EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
 use std::collections::{HashMap, HashSet};
@@ -57,6 +57,7 @@ struct TextSupport<'a> {
     read: bool,
     alloc: bool,
     free: bool,
+    thread: bool,
 }
 
 /// Emit a freestanding module with an optional exported i32 entry point.
@@ -192,6 +193,12 @@ pub fn emit_module(
     }
     if texts.free {
         ir.push_str("declare void @free(ptr)\n");
+    }
+    // Thread dependency is opt-in too: pthread is declared only
+    // when ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ is actually used (v0.4-19).
+    if texts.thread {
+        ir.push_str("declare i32 @pthread_create(ptr, ptr, ptr, ptr)\n");
+        ir.push_str("declare i32 @pthread_join(i64, ptr)\n");
     }
     if texts.compare {
         ir.push_str(TEXT_EQ);
@@ -1384,6 +1391,40 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     self.line(format!("call void @free({ptr})"));
                     return Value(Ty::Unit, String::new());
                 }
+                if is_spawn(name) {
+                    // Native pthread_create on the plain function
+                    // symbol: no trampoline, no allocation in
+                    // Nirmal code. Creation failure traps, like
+                    // safe overflow, never a silent dead handle.
+                    self.texts.thread = true;
+                    let target = match &args[0] {
+                        Expr::Name(target, _) => target.as_str(),
+                        _ => unreachable!("checked spawn target"),
+                    };
+                    let sym = self.signatures[target].3.clone();
+                    let slot = self.id();
+                    self.line(format!("%slot{slot} = alloca i64, align 8"));
+                    let status = self.temp(format!(
+                        "call i32 @pthread_create(ptr %slot{slot}, ptr null, ptr @{sym}, ptr null)"
+                    ));
+                    let failed = self.temp(format!("icmp ne i32 {status}, 0"));
+                    self.trap_if(failed);
+                    return Value(
+                        Ty::U64,
+                        self.temp(format!("load i64, ptr %slot{slot}, align 8")),
+                    );
+                }
+                if is_join(name) {
+                    self.texts.thread = true;
+                    let handle = self.expr_ctx(&args[0], Some(Ty::U64));
+                    return Value(
+                        Ty::I32,
+                        self.temp(format!(
+                            "call i32 @pthread_join(i64 {}, ptr null)",
+                            handle.1
+                        )),
+                    );
+                }
                 if let Some(hw) = hardware(name) {
                     return self.hardware_call(hw, args);
                 }
@@ -1718,8 +1759,17 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 )),
             );
         }
-        let ptr = self.expr(&args[0]);
-        let inner = ptr.0.raw_inner().expect("checked hardware pointer");
+        // Storage-cell operand: the synchronized shared cell's
+        // native address, bounds-checked like plain indexing.
+        let (inner, address) = match &args[0] {
+            Expr::Index(storage, index, _) if self.arrays.contains_key(storage.as_str()) => {
+                (Ty::I32, self.address(storage, index))
+            }
+            _ => {
+                let ptr = self.expr(&args[0]);
+                (ptr.0.raw_inner().expect("checked hardware pointer"), ptr.1)
+            }
+        };
         let (_, width) = inner.int_info().expect("checked hardware width");
         let align = width / 8;
         match hw {
@@ -1728,14 +1778,14 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 self.temp(format!(
                     "load volatile {}, ptr {}, align {align}",
                     ty(inner),
-                    ptr.1
+                    address
                 )),
             ),
             Hardware::VolatileWrite => {
                 let value = self.expr_ctx(&args[1], Some(inner));
                 self.line(format!(
                     "store volatile {}, ptr {}, align {align}",
-                    value, ptr.1
+                    value, address
                 ));
                 Value(Ty::Unit, String::new())
             }
@@ -1749,7 +1799,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     self.temp(format!(
                         "load atomic {}, ptr {} {order}, align {align}",
                         ty(inner),
-                        ptr.1
+                        address
                     )),
                 )
             }
@@ -1761,9 +1811,24 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 };
                 self.line(format!(
                     "store atomic {}, ptr {} {order}, align {align}",
-                    value, ptr.1
+                    value, address
                 ));
                 Value(Ty::Unit, String::new())
+            }
+            Hardware::AtomicAdd => {
+                // One native atomicrmw at the operand width; the
+                // previous value is the result (fetch-add).
+                let value = self.expr_ctx(&args[1], Some(inner));
+                let order = match &args[2] {
+                    Expr::Name(n, _) => atomic_order(n).expect("checked atomic order"),
+                    _ => unreachable!("checked atomic order"),
+                };
+                Value(
+                    inner,
+                    self.temp(format!(
+                        "atomicrmw add ptr {address}, {value} {order}, align {align}"
+                    )),
+                )
             }
             Hardware::Fence | Hardware::RegisterRead => unreachable!("handled above"),
         }

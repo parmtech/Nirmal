@@ -53,6 +53,63 @@ pub(crate) fn is_free(name: &str) -> bool {
     matches!(name, "ਯਾਦਛੱਡੋ" | "ਥਾਂਛੱਡੋ")
 }
 
+/// v0.4-19 concurrency subset, spellings PROPOSED (canonical +
+/// dialect alias): ਧਾਗਾਚਲਾਓ(ਕੰਮ) spawns a () -> ਖਾਲੀ/ਪੂਰਨ੩੨
+/// function on a native thread and returns its handle;
+/// ਧਾਗਾਉਡੀਕੋ(handle) joins it. Once a module spawns, plain
+/// (unsynchronized) storage access is rejected everywhere in
+/// safe code — shared storage may only be touched through
+/// ਪਰਮਾਣੂ* atomics, which are synchronized by construction.
+pub(crate) fn is_spawn(name: &str) -> bool {
+    matches!(name, "ਧਾਗਾਚਲਾਓ" | "ਕੰਮਚਲਾਓ")
+}
+pub(crate) fn is_join(name: &str) -> bool {
+    matches!(name, "ਧਾਗਾਉਡੀਕੋ" | "ਧਾਗਾਉਡੀਕ")
+}
+
+fn expr_spawns(expr: &Expr) -> bool {
+    match expr {
+        Expr::Call(name, args, _) => is_spawn(name) || args.iter().any(expr_spawns),
+        Expr::Index(_, index, _) => expr_spawns(index),
+        Expr::Unary(_, arg) => expr_spawns(arg),
+        Expr::Binary(_, lhs, rhs) => expr_spawns(lhs) || expr_spawns(rhs),
+        Expr::Variant(_, _, payload) => payload.as_deref().is_some_and(expr_spawns),
+        Expr::StructLit(_, inits) => inits.iter().any(|(_, e)| expr_spawns(e)),
+        Expr::Field(base, _) => expr_spawns(base),
+        Expr::QualifiedCall(_, _, args, _) => args.iter().any(expr_spawns),
+        _ => false,
+    }
+}
+
+fn stmt_spawns(stmt: &Stmt) -> bool {
+    match stmt {
+        Stmt::Bind(_, _, _, expr, _) | Stmt::Eval(expr) => expr_spawns(expr),
+        Stmt::Assign(_, expr, _) => expr_spawns(expr),
+        Stmt::Store(_, index, value, _) => expr_spawns(index) || expr_spawns(value),
+        Stmt::DerefAssign(_, value) => expr_spawns(value),
+        Stmt::FieldAssign(_, _, value) => expr_spawns(value),
+        Stmt::Return(expr, _) => expr.as_ref().is_some_and(expr_spawns),
+        Stmt::If(cond, then_block, else_block) => {
+            expr_spawns(cond)
+                || then_block.iter().any(stmt_spawns)
+                || else_block.iter().any(stmt_spawns)
+        }
+        Stmt::While(cond, body) => expr_spawns(cond) || body.iter().any(stmt_spawns),
+        Stmt::Match(scrutinee, arms) => {
+            expr_spawns(scrutinee) || arms.iter().any(|(_, _, body)| body.iter().any(stmt_spawns))
+        }
+        Stmt::Unsafe(body) => body.iter().any(stmt_spawns),
+        Stmt::Break | Stmt::Continue => false,
+    }
+}
+
+/// True when any function in the module spawns a thread; such a
+/// module's shared storage is atomic-only (v0.4-19) and needs no
+/// --single-core serialization promise.
+pub fn module_is_threaded(functions: &[Function]) -> bool {
+    functions.iter().any(|f| f.body.iter().any(stmt_spawns))
+}
+
 /// v0.6 hardware intrinsics. Spellings are PROPOSED (the v0.6 spec
 /// leaves intrinsic grammar to architecture annexes); each canonical
 /// name has one dialect alias resolving to the same meaning.
@@ -67,6 +124,7 @@ pub(crate) enum Hardware {
     VolatileWrite,
     AtomicLoad,
     AtomicStore,
+    AtomicAdd,
     Fence,
     RegisterRead,
 }
@@ -105,6 +163,7 @@ pub(crate) fn hardware(name: &str) -> Option<Hardware> {
             Hardware::AtomicLoad
         }
         "ਪਰਮਾਣੂਲਿਖੋ" | "ਪਰਮਾਣੂਲਿਖ" => Hardware::AtomicStore,
+        "ਪਰਮਾਣੂਵਧਾਓ" | "ਪਰਮਾਣੂਵਧਾ" => Hardware::AtomicAdd,
         "ਅੜਿੱਕਾ" | "ਰੁਕਾਵਟ" => Hardware::Fence,
         "ਰਜਿਸਟਰਪੜ੍ਹੋ" | "ਰਜਿਸਟਰਪੜ੍ਹ" => {
             Hardware::RegisterRead
@@ -273,6 +332,7 @@ pub fn check_module(
             depth: 0,
             borrows: Vec::new(),
             unsafe_depth: 0,
+            threaded: module_is_threaded(functions),
             structs,
             enums,
         };
@@ -327,6 +387,7 @@ struct Body<'a> {
     /// dereference/arithmetic and raw-to-reference conversion
     /// require depth > 0 (v0.4-12/13/20).
     unsafe_depth: usize,
+    threaded: bool,
     structs: &'a [StructDecl],
     enums: &'a [EnumDecl],
 }
@@ -523,11 +584,10 @@ impl<'a> Body<'a> {
         args: &[Expr],
         span: usize,
     ) -> Result<Ty, String> {
-        self.require_unsafe(&format!("hardware intrinsic '{name}'"))?;
         let want = match hw {
             Hardware::VolatileRead => 1,
             Hardware::VolatileWrite | Hardware::AtomicLoad => 2,
-            Hardware::AtomicStore => 3,
+            Hardware::AtomicStore | Hardware::AtomicAdd => 3,
             Hardware::Fence => 0,
             Hardware::RegisterRead => 1,
         };
@@ -538,9 +598,11 @@ impl<'a> Body<'a> {
             ));
         }
         if hw == Hardware::Fence {
+            self.require_unsafe(&format!("hardware intrinsic '{name}'"))?;
             return Ok(Ty::Unit);
         }
         if hw == Hardware::RegisterRead {
+            self.require_unsafe(&format!("hardware intrinsic '{name}'"))?;
             // Register operand is a static text literal naming an
             // x86-64 GPR; invalid operands are diagnosed where
             // statically known (v0.6-04), never guessed.
@@ -557,32 +619,61 @@ impl<'a> Body<'a> {
             })?;
             return Ok(Ty::U64);
         }
-        let ptr = self.expr(&args[0])?;
-        let inner = ptr.raw_inner().ok_or_else(|| {
-            format!(
-                "type mismatch for {name}: expected a raw pointer (*T or *ਬਦਲ T), found {}",
-                spelling(ptr)
-            )
-        })?;
+        // A storage cell operand (a[0]) is synchronized shared
+        // storage: atomic access to it is safe code (v0.4-19),
+        // no ਅਸੁਰੱਖਿਅਤ needed. Volatile on storage would be
+        // unsynchronized, so it stays rejected. A raw pointer
+        // operand proves nothing and needs ਅਸੁਰੱਖਿਅਤ as before.
+        let (inner, exclusive) = match &args[0] {
+            Expr::Index(storage, index, cell_span) if self.arrays.contains(storage.as_str()) => {
+                if matches!(hw, Hardware::VolatileRead | Hardware::VolatileWrite) {
+                    return Err(format!(
+                        "volatile access to shared storage '{storage}' is unsynchronized and prohibited in safe code (v0.4-19): use ਪਰਮਾਣੂਪੜ੍ਹੋ/ਪਰਮਾਣੂਲਿਖੋ/ਪਰਮਾਣੂਵਧਾਓ at byte {cell_span}"
+                    ));
+                }
+                expect(
+                    "storage index",
+                    Ty::I32,
+                    self.expr_ctx(index, Some(Ty::I32))?,
+                )?;
+                (Ty::I32, true)
+            }
+            _ => {
+                self.require_unsafe(&format!("hardware intrinsic '{name}'"))?;
+                let ptr = self.expr(&args[0])?;
+                let inner = ptr.raw_inner().ok_or_else(|| {
+                    format!(
+                        "type mismatch for {name}: expected a raw pointer (*T or *ਬਦਲ T) or a shared storage cell, found {}",
+                        spelling(ptr)
+                    )
+                })?;
+                (inner, ptr.is_exclusive_ptr())
+            }
+        };
         if !inner.is_int() {
             return Err(format!(
                 "unsupported atomic/volatile width for {name}: {} is not an integer width in this subset; no hidden lock fallback (v0.6-11)",
                 spelling(inner)
             ));
         }
-        let write = matches!(hw, Hardware::VolatileWrite | Hardware::AtomicStore);
-        if write && !ptr.is_exclusive_ptr() {
+        let write = matches!(
+            hw,
+            Hardware::VolatileWrite | Hardware::AtomicStore | Hardware::AtomicAdd
+        );
+        if write && !exclusive {
             return Err(format!(
-                "mutation through shared pointer: {name} needs *ਬਦਲ {}, found {}",
-                spelling(inner),
-                spelling(ptr)
+                "mutation through shared pointer: {name} needs *ਬਦਲ {}",
+                spelling(inner)
             ));
         }
         if write {
             let value = self.expr_ctx(&args[1], Some(inner))?;
             expect(name, inner, value)?;
         }
-        if matches!(hw, Hardware::AtomicLoad | Hardware::AtomicStore) {
+        if matches!(
+            hw,
+            Hardware::AtomicLoad | Hardware::AtomicStore | Hardware::AtomicAdd
+        ) {
             let order_arg = &args[args.len() - 1];
             let order_name = match order_arg {
                 Expr::Name(n, _) => n.as_str(),
@@ -610,7 +701,13 @@ impl<'a> Body<'a> {
                 ));
             }
         }
-        Ok(if write { Ty::Unit } else { inner })
+        // Fetch-add returns the previous value; plain stores
+        // and volatile writes return ਖਾਲੀ.
+        Ok(if hw == Hardware::AtomicAdd || !write {
+            inner
+        } else {
+            Ty::Unit
+        })
     }
 
     /// Address-of creating a raw pointer: `&x` in a *T context,
@@ -746,6 +843,11 @@ impl<'a> Body<'a> {
     }
 
     fn index(&mut self, name: &str, index: &Expr, span: usize) -> Result<(), String> {
+        if self.threaded {
+            return Err(format!(
+                "unsynchronized storage access to '{name}' is prohibited in safe code once the module spawns threads (v0.4-19): use ਪਰਮਾਣੂਪੜ੍ਹੋ/ਪਰਮਾਣੂਲਿਖੋ/ਪਰਮਾਣੂਵਧਾਓ on the storage cell at byte {span}"
+            ));
+        }
         if !self.arrays.contains(name) {
             return Err(format!("unknown storage '{name}' at byte {span}"));
         }
@@ -1363,6 +1465,54 @@ impl<'a> Body<'a> {
                     let want = Ty::raw_exclusive(Ty::U8).expect("scalar");
                     expect(name, want, ptr)?;
                     return Ok(Ty::Unit);
+                }
+                if is_spawn(name) {
+                    // ਧਾਗਾਚਲਾਓ(ਕੰਮ): the argument is a bare function
+                    // name, never a guessed closure or pointer.
+                    // Spawned functions take no parameters (no
+                    // captures, so no borrowed local can race) and
+                    // return ਖਾਲੀ or ਪੂਰਨ੩੨ (v0.4-19 subset).
+                    if args.len() != 1 {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected 1, found {} at byte {span}",
+                            args.len()
+                        ));
+                    }
+                    let target = match &args[0] {
+                        Expr::Name(target, _) if !self.locals.contains_key(target.as_str()) => {
+                            target.as_str()
+                        }
+                        _ => {
+                            return Err(format!(
+                                "{name} needs a bare function name to spawn, never a value or closure, at byte {span}"
+                            ))
+                        }
+                    };
+                    let f = self.signatures.get(target).copied().ok_or_else(|| {
+                        format!("unknown function '{target}' to spawn at byte {span}")
+                    })?;
+                    if f.interrupt {
+                        return Err(format!(
+                            "interrupt handler '{target}' cannot be spawned as a thread (v0.6-15) at byte {span}"
+                        ));
+                    }
+                    if f.extern_decl || !f.params.is_empty() || !matches!(f.result, Ty::Unit | Ty::I32) {
+                        return Err(format!(
+                            "spawned function '{target}' must be a local ਕੰਮ {target}() with no parameters returning ਖਾਲੀ or ਪੂਰਨ੩੨ in this subset (v0.4-19) at byte {span}"
+                        ));
+                    }
+                    return Ok(Ty::U64);
+                }
+                if is_join(name) {
+                    if args.len() != 1 {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected 1, found {} at byte {span}",
+                            args.len()
+                        ));
+                    }
+                    let handle = self.expr_ctx(&args[0], Some(Ty::U64))?;
+                    expect(name, Ty::U64, handle)?;
+                    return Ok(Ty::I32);
                 }
                 if let Some(hw) = hardware(name) {
                     return self.hardware_call(hw, name, args, *span);
@@ -2657,5 +2807,74 @@ mod tests {
         for name in ["a", "c", "missing"] {
             assert!(entry_index(&functions, name).is_err());
         }
+    }
+
+    #[test]
+    fn v0419_threaded_storage_is_atomic_only() {
+        // Spawn + atomic storage access is safe code, no
+        // ਅਸੁਰੱਖਿਅਤ and no --single-core promise needed.
+        valid(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1];
+             ਕੰਮ w() { ਪਰਮਾਣੂਵਧਾਓ(a[0], 1, ਕ੍ਰਮਬੱਧ); }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+                 ਰੱਖ h = ਧਾਗਾਚਲਾਓ(w);
+                 ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; }
+                 ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(a[0], ਗ੍ਰਹਿਣ);
+             }",
+        );
+        // Plain read/write in a threaded module is the
+        // conflicting unsynchronized access v0.4-19 prohibits,
+        // in the worker and in the spawning function alike.
+        reject(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1];
+             ਕੰਮ w() { a[0] = 1; }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਧਾਗਾਚਲਾਓ(w); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+            "unsynchronized storage access",
+        );
+        reject(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1];
+             ਕੰਮ w() { ਪਰਮਾਣੂਵਧਾਓ(a[0], 1, ਕ੍ਰਮਬੱਧ); }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਧਾਗਾਚਲਾਓ(w); ਵਾਪਸ a[0]; }",
+            "unsynchronized storage access",
+        );
+        // Volatile is not synchronization.
+        reject(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1];
+             ਕੰਮ w() { ਅਸਥਿਰਲਿਖੋ(a[0], 1); }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਧਾਗਾਚਲਾਓ(w); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+            "unsynchronized",
+        );
+        // Spawn target shape is exact, never guessed.
+        reject(
+            "ਕੰਮ w(x: ਪੂਰਨ੩੨) { }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਧਾਗਾਚਲਾਓ(w); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+            "no parameters",
+        );
+        reject(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਧਾਗਾਚਲਾਓ(ਅਣਜਾਣ); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+            "unknown function",
+        );
+        reject(
+            "ਕੰਮ w() { }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 42; ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(x); }",
+            "type mismatch",
+        );
+        // Fetch-add on a raw pointer still needs ਅਸੁਰੱਖਿਅਤ and
+        // an exclusive pointer; every named order is valid.
+        valid(
+            "ਕੰਮ f(p: *ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+                 ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਵਧਾਓ(p, 1, ਰਿਹਾਈ); }
+             }",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਰਮਾਣੂਵਧਾਓ(p, 1, ਕ੍ਰਮਬੱਧ); }",
+            "outside unsafe",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+                 ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਵਧਾਓ(p, 1, ਕ੍ਰਮਬੱਧ); }
+             }",
+            "mutation through shared pointer",
+        );
     }
 }

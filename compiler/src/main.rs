@@ -276,6 +276,9 @@ fn native(ir: &str, opts: &Options, out: &Path, runtime: Option<&Path>) -> Resul
     if let Some(path) = runtime {
         cmd.args(["-x", "c"]).arg(path);
     }
+    if ir.contains("@pthread_create") {
+        cmd.arg("-pthread");
+    }
     let mut child = cmd
         .arg("-o")
         .arg(out)
@@ -341,7 +344,13 @@ fn compile(opts: &Options) -> Result<(), String> {
         }
         other => other.clone(),
     };
-    if !module.storage.is_empty() && !opts.single_core {
+    // Threaded modules synchronize storage through atomics
+    // (checker-enforced, v0.4-19); plain storage still needs
+    // the explicit --single-core serialization promise.
+    if !module.storage.is_empty()
+        && !opts.single_core
+        && !check::module_is_threaded(&module.functions)
+    {
         return Err("shared storage requires --single-core and serialized calls".into());
     }
     if opts.action == Action::Check {

@@ -54,10 +54,10 @@ def main():
     ap.add_argument("--compile-runs", type=int, default=3)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--workload", default="workload",
-                    choices=["workload", "call", "branch", "divmod", "array", "all"])
+                    choices=["workload", "call", "branch", "divmod", "array", "float", "all"])
     args = ap.parse_args()
     if args.workload == "all":
-        for stem in ["workload", "call", "branch", "divmod", "array"]:
+        for stem in ["workload", "call", "branch", "divmod", "array", "float"]:
             print(f"\n## {stem}", flush=True)
             subprocess.run([sys.executable, __file__, "--runs", str(args.runs),
                             "--compile-runs", str(args.compile_runs),

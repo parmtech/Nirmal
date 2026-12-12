@@ -474,3 +474,28 @@ min — barabar te rukna nahi, agli strategy codegen/layout
 vich hai (bounds/trap placement N2 naal), flag naal jeet
 nahi mili. Binary size vich Nirmal saaf agge (15.9 KB vs
 Rust 1.63 MB best). Quantum-sim lagu nahi.
+
+### E12. Float workload (2026-12-12, N2)
+50M f64 `x = x*1.0000001 + 0.5`, median 9, exit sab da 107:
+Nirmal **0.5286s**, C 0.5438, Rust 0.5314, Zig **0.4164**.
+Nirmal C/Rust barabar; Zig agge — sambhav FMA contraction.
+Nirmal vich fast-math/contraction jaan-bujh ke nahi (IEEE exact),
+FMA layi pehla semantics faisla, chup-chaap nahi.
+
+## E19. Threaded atomic counter (2026-12-12, N1, v0.4-19)
+
+4 threads x 2.5M seq_cst fetch-add on one shared cell, -O2,
+9 runs, shared VM, exit 42 sab da (10M exact, koi lost update
+nahi). Nirmal min/median 0.2970/0.3918s, 16,176 B · C clang
+0.3244/0.3898, 16,184 B · C gcc 0.3011/0.3913, 16,128 B ·
+Rust AtomicI32 0.3066/0.3840, 3,710,280 B. Contention-bound
+workload: sab barabar noise andar, jeet claim nahi. Zig not
+measured (toolchain unavailable is VM te).
+
+Strategy experiment (layout): har thread da apna cache-line
+cell (stride 16) — Nirmal 0.0365/0.0931s, 16,280 B · C clang
+0.0291/0.0892, 16,184 B. False-sharing khatam karan naal
+median ~4x tez dono passe; C min hale tez (sach). Faisla:
+padded per-thread cells hi best tareeka hai shared counter
+layi; aage library vich eh pattern default rakho. Quantum-sim
+lagu nahi (deterministic synchronization hai).
