@@ -3305,6 +3305,39 @@ f2aab41be5cdd35baf5fe7ddb2e0725b291c79eb3b7cfd5cd4cd9335c4544d62,
 IR 1,188,640 B, source 542,442 B, stage2 234,480 B
 (merged main, N1 E133 fence samet).
 Cargo lib 110 + bin 11 + 4 + 6 + native 22/22 + 4 pass.
+### E134. Call pattern internal linkage (2026-12-13, C06)
+Call analysis self-emit IR 1,188,640 B vich: call
+instruction 4,016 (152,062 B, 13.0%); top callee
+nirmal_write 904, f40 401, f13 304, f6 244,
+f34 188, sadd intrinsic 159. Chhote define sirf
+2 (<=12 line), tail/musttail 0, single-call define
+34. Asal safe pattern linkage si: private @fN
+define external san (stage0 vi external hai),
+clang inline/IPCP ghatt karda si. Hun private @fN
+internal linkage hai; public @pub, entry
+@nirmal_entry, interrupt x86_intrcc ate drop
+@drop external barkarar, ohna de symbol bahar ton
+link hunde ne. Fixture private internal + public/
+entry external, clang -O2 exit 42 stage0 barabar.
+Numbers ikko-input: IR 1,189,785 -> 1,191,306 B
+(+1,521, +0.13% "internal " shabad), internal
+define 170, external sirf entry+main. Binary
+clang -O2 234,480 -> 228,880 B (-5,600, -2.39%).
+Hand-transform bench 30-run interleaved self-emit
+runtime median 72.34 -> 70.50 ms (-2.5%), p25
+71.27 -> 68.04, min 70.39 -> 67.18. Nava emitter
+emit time median 75.82 -> 75.50 ms noise barabar.
+Differential vich call section add kita:
+representative 17 + self-emit te external @fN 0
+verify hunda hai. Cases 744 match 536 both-reject
+208 known-gap 0 mismatch 0 elapsed 284.3 s (load),
+call_cases 18 call_total 4087 external_fN 0.
+Bootstrap byte-identical sha256
+ef690d641376557ab29c1d457904b6549d7ba6275ec648861cd3755a558721a7,
+IR 1,191,306 B, source 542,922 B, stage2 228,888 B.
+Cargo lib 110 + bin 11 + 4 + 6 + native 22/22 + 4 pass
+(E134 assert add, 4 purane define assert internal
+form te update).
 ### E131. Load pattern analysis + mem2reg proof (2026-12-13, C06)
 Load waste 17.7% da analysis (self-emit IR
 1,204,286 B): load 9,208 (227,642 B, 18.9%),

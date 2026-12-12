@@ -517,7 +517,7 @@ mod linux {
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42));
         let ir = String::from_utf8(emitted.stdout).unwrap();
-        assert_eq!(ir.matches("define i32 @f").count(), 1, "{ir}");
+        assert_eq!(ir.matches("define internal i32 @f").count(), 1, "{ir}");
         assert!(ir.contains("@pub"), "{ir}");
         assert!(ir.len() < 1300, "unused-drop IR {} bytes", ir.len());
         fs::write(&ll, &ir).unwrap();
@@ -1331,7 +1331,7 @@ mod linux {
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42), "widths emit");
         let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
-        assert!(ir.contains("define i8 @f0(i8 %p0)"), "{ir}");
+        assert!(ir.contains("define internal i8 @f0(i8 %p0)"), "{ir}");
         assert!(ir.contains("udiv i64"), "{ir}");
         fs::write(&ll, &emitted.stdout).unwrap();
         success(
@@ -1371,7 +1371,7 @@ mod linux {
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42), "pointer-width emit");
         let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
-        assert!(ir.contains("define i64 @f0(i64 %p0)"), "{ir}");
+        assert!(ir.contains("define internal i64 @f0(i64 %p0)"), "{ir}");
         assert!(ir.contains("sdiv i64"), "{ir}");
         assert!(ir.contains("udiv i64"), "{ir}");
         assert!(ir.contains("icmp ugt i64"), "{ir}");
@@ -1692,7 +1692,7 @@ mod linux {
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42), "float emit");
         let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
-        assert!(ir.contains("define double @f0(double %p0)"), "{ir}");
+        assert!(ir.contains("define internal double @f0(double %p0)"), "{ir}");
         assert!(ir.contains("fdiv double"), "{ir}");
         assert!(ir.contains("frem double") && ir.contains("frem float"), "{ir}");
         assert!(ir.contains("fneg double"), "{ir}");
@@ -2892,6 +2892,38 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "range pair run");
+        // E134 call pattern: private @fN define internal
+        // linkage (clang inline/IPCP), public/entry
+        // external barkarar.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮਦਦ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + 1; }\n\
+             ਜਨਤਕ ਕੰਮ ਸਾਂਝਾਕੰਮ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ \
+             { ਵਾਪਸ ਮਦਦ(x) * 2; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸਾਂਝਾਕੰਮ(20); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "internal emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(
+            ir.contains("define internal i32 @f0(")
+                && ir.contains("define i32 @pub")
+                && ir.contains("define i32 @nirmal_entry()"),
+            "internal linkage form: {ir}"
+        );
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "internal run");
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(

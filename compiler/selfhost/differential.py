@@ -195,6 +195,12 @@ si. Bool literal known-constant temp + bool eq/ne
 constant fold (identity/xor) naal ikko-input IR
 1208254 -> 1186424 B (-1.81%); section representative
 17 + self-emit te const-bool icmp 0 verify karda hai.
+E134: call pattern analysis — self-emit call 4016
+(152062 B, 13.0%); top nirmal_write 904, f40 401,
+f13 304. Private @fN define external san; hun
+internal linkage (public/entry/interrupt/drop
+external barkarar), binary -2.4% runtime -2.5%
+hand-measure. Section external @fN 0 verify karda.
 
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
@@ -2796,6 +2802,45 @@ def main():
         print(f"icmp_cases={len(icmp_counts)} "
               f"icmp_total={sum(icmp_counts)} "
               f"const_bool_icmp=0")
+
+    # E134 call pattern analysis: self-emit call 4016
+    # (152062 B, 13.0% IR); top callee nirmal_write
+    # 904, f40 401, f13 304, f6 244. Chhote define
+    # sirf 2 (<=12 line), tail/musttail 0. Asal safe
+    # pattern linkage si: private @fN define external
+    # san, clang inline/IPCP ghatt karda si. Hun
+    # private @fN internal hai (public/entry/
+    # interrupt/drop external barkarar); hand-measure
+    # binary -2.4%, self-emit runtime median -2.5%.
+    # Eh section representative 17 + self-emit te
+    # verify karda hai ke koi private @fN define
+    # external nahi bacha.
+    call_counts = []
+    def _synth_call_cases(item):
+        nonlocal match, stage0_only
+        name, src = item
+        e_rc, ir = run([str(emitter), str(src)])
+        cases.append((f"call/{name}", src, False, None))
+        bad = len(re.findall(
+            rb"(?m)^define (?!internal )[^@\n]*@f\d+\(", ir))
+        if e_rc == 42 and ir and bad == 0:
+            with tally_lock:
+                match += 1
+                call_counts.append(len(re.findall(
+                    rb"(?m)^(?:%\w+=)?(?:tail |musttail )?"
+                    rb"call ", ir)))
+        else:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"call/{name}: rc={e_rc} external-fN={bad}")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_call_cases, verify_items))
+    if call_counts:
+        print(f"call_cases={len(call_counts)} "
+              f"call_total={sum(call_counts)} "
+              f"external_fN=0")
 
     # E118 compile-time benchmark: representative 17
     # program + self-source, stage0 emit-ir vs emitter,

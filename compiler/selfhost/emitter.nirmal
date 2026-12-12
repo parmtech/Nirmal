@@ -8457,6 +8457,12 @@
             f = f + 1;
         } ਨਹੀਂਤਾਂ {
         ਲਿਖੋ("define ");
+        // E134: private @fN internal linkage — clang
+        // inline/IPCP kar sakda hai (binary -2.4%,
+        // self-emit runtime median -2.5% measure kita).
+        // Public/entry/interrupt/drop external barkarar:
+        // ohna de symbol bahar ton link hunde ne.
+        ਜੇ ਕੰਮਜਨਤਕ[idx] == 0 && ਕੰਮਰੁਕਾਵਟ[idx] == 0 && ਕੰਮਸਫਾਈ[idx] == 0 && ਪ੍ਰਵੇਸ਼ਹੈ(s, idx) == ਝੂਠ { ਲਿਖੋ("internal "); }
         ਜੇ ਕੰਮਰੁਕਾਵਟ[idx] == 1 { ਲਿਖੋ("x86_intrcc "); }
         ਕਿਸਮਥਾਂਛਾਪੋ(ਕੰਮਵਾਪਸੀ[idx]);
         ਕੰਮਨਾਂਛਾਪੋ(s, idx);
