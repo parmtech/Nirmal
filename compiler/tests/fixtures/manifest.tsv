@@ -53,6 +53,7 @@ exchange.nirmal	ਮੁੱਖ	exit	42
 atomic-rmw.nirmal	ਮੁੱਖ	exit	42
 atomic-cas.nirmal	ਮੁੱਖ	exit	42
 atomic-minmax.nirmal	ਮੁੱਖ	exit	42
+atomic-weak-cas.nirmal	ਮੁੱਖ	exit	42
 sync-mp.nirmal	ਮੁੱਖ	exit	42
 bitwise.nirmal	ਪਰਖ	exit	42
 bitwise.nirmal	shift_wide	signal	SIGILL

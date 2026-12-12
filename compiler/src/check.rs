@@ -359,9 +359,11 @@ pub(crate) enum Hardware {
     AtomicAnd,
     AtomicOr,
     AtomicXor,
+    AtomicNand,
     AtomicMin,
     AtomicMax,
     AtomicCompareExchange,
+    AtomicWeakCompareExchange,
     Fence,
     RegisterRead,
 }
@@ -410,6 +412,9 @@ pub(crate) fn hardware(name: &str) -> Option<Hardware> {
         "ਪਰਮਾਣੂਬਿੱਟਅਤੇ" | "ਪਰਮਾਣੂਅਤੇ" => Hardware::AtomicAnd,
         "ਪਰਮਾਣੂਬਿੱਟਜਾਂ" | "ਪਰਮਾਣੂਜਾਂ" => Hardware::AtomicOr,
         "ਪਰਮਾਣੂਬਿੱਟਵੱਖ" | "ਪਰਮਾਣੂਵੱਖ" => Hardware::AtomicXor,
+        // E130 PROPOSED spelling: atomicrmw nand, previous
+        // value result; new = ~(old & value).
+        "ਪਰਮਾਣੂਬਿੱਟਨਾਂ" | "ਪਰਮਾਣੂਨਾਂਅਤੇ" => Hardware::AtomicNand,
         // E125 PROPOSED spellings: atomicrmw min/max; signedness
         // from the operand type (smin/smax vs umin/umax), never guessed.
         "ਪਰਮਾਣੂਘੱਟੋਘੱਟ" | "ਪਰਮਾਣੂਛੋਟਾ" => Hardware::AtomicMin,
@@ -418,6 +423,10 @@ pub(crate) fn hardware(name: &str) -> Option<Hardware> {
         // (cmpxchg), previous value result; success iff the
         // previous value equals the expected argument.
         "ਪਰਮਾਣੂਤੁਲਨਾਬਦਲੋ" | "ਪਰਮਾਣੂਤੁਲਨਾਬਦਲ" => Hardware::AtomicCompareExchange,
+        // E129 PROPOSED spelling: weak compare-exchange
+        // (cmpxchg weak); may fail spuriously, retry loop
+        // required; ਤਰਕ success is the result.
+        "ਪਰਮਾਣੂਕਮਜ਼ੋਰਤੁਲਨਾਬਦਲੋ" | "ਪਰਮਾਣੂਕਮਜ਼ੋਰਤੁਲਨਾਬਦਲ" => Hardware::AtomicWeakCompareExchange,
         "ਅੜਿੱਕਾ" | "ਰੁਕਾਵਟ" => Hardware::Fence,
         "ਰਜਿਸਟਰਪੜ੍ਹੋ" | "ਰਜਿਸਟਰਪੜ੍ਹ" => {
             Hardware::RegisterRead
@@ -935,8 +944,8 @@ impl<'a> Body<'a> {
             Hardware::VolatileWrite | Hardware::AtomicLoad => 2,
             Hardware::AtomicStore | Hardware::AtomicAdd | Hardware::AtomicExchange
             | Hardware::AtomicSub | Hardware::AtomicAnd | Hardware::AtomicOr
-            | Hardware::AtomicXor | Hardware::AtomicMin | Hardware::AtomicMax => 3,
-            Hardware::AtomicCompareExchange => 4,
+            | Hardware::AtomicXor | Hardware::AtomicNand | Hardware::AtomicMin | Hardware::AtomicMax => 3,
+            Hardware::AtomicCompareExchange | Hardware::AtomicWeakCompareExchange => 4,
             Hardware::Fence => 0,
             Hardware::RegisterRead => 1,
         };
@@ -1009,8 +1018,8 @@ impl<'a> Body<'a> {
             hw,
             Hardware::VolatileWrite | Hardware::AtomicStore | Hardware::AtomicAdd
             | Hardware::AtomicExchange | Hardware::AtomicSub | Hardware::AtomicAnd
-            | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicMin
-            | Hardware::AtomicMax | Hardware::AtomicCompareExchange
+            | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicNand
+            | Hardware::AtomicMin | Hardware::AtomicMax | Hardware::AtomicCompareExchange
         );
         if write && !exclusive {
             return Err(format!(
@@ -1021,7 +1030,7 @@ impl<'a> Body<'a> {
         if write {
             let value = self.expr_ctx(&args[1], Some(inner))?;
             expect(name, inner, value)?;
-            if hw == Hardware::AtomicCompareExchange {
+            if matches!(hw, Hardware::AtomicCompareExchange | Hardware::AtomicWeakCompareExchange) {
                 let desired = self.expr_ctx(&args[2], Some(inner))?;
                 expect(name, inner, desired)?;
             }
@@ -1030,8 +1039,8 @@ impl<'a> Body<'a> {
             hw,
             Hardware::AtomicLoad | Hardware::AtomicStore | Hardware::AtomicAdd
                 | Hardware::AtomicExchange | Hardware::AtomicSub | Hardware::AtomicAnd
-                | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicMin
-                | Hardware::AtomicMax | Hardware::AtomicCompareExchange
+                | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicNand
+                | Hardware::AtomicMin | Hardware::AtomicMax | Hardware::AtomicCompareExchange
         ) {
             let order_arg = &args[args.len() - 1];
             let order_name = match order_arg {
@@ -1061,9 +1070,14 @@ impl<'a> Body<'a> {
             }
         }
         // Fetch-add returns the previous value; plain stores
-        // and volatile writes return ਖਾਲੀ.
+        // and volatile writes return ਖਾਲੀ. E129 weak CAS
+        // returns ਤਰਕ success: spurious failure cannot be
+        // distinguished from a previous-value result.
+        if hw == Hardware::AtomicWeakCompareExchange {
+            return Ok(Ty::Bool);
+        }
         Ok(if matches!(hw, Hardware::AtomicAdd | Hardware::AtomicExchange | Hardware::AtomicSub
-            | Hardware::AtomicAnd | Hardware::AtomicOr | Hardware::AtomicXor
+            | Hardware::AtomicAnd | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicNand
             | Hardware::AtomicMin | Hardware::AtomicMax
             | Hardware::AtomicCompareExchange) || !write {
             inner
