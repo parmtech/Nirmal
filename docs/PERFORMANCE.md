@@ -2209,3 +2209,35 @@ Cargo lib 106 + bin 11 + 4 + 1 + native 22/22 + 4
 pass. Agla candidate: bache 265k call vich ","/"\n"/
 " " literal piece (adjacent literal pair 0 ne,
 literal->temp-print pattern sab ton aam hai).
+
+### E87. Selfhost type+space write-call compaction (2026-12-12, C06)
+Bache 1-2 B write call caller measure pehlan
+(instrumented host, self-emit): kul 266,831 call,
+1 B 62,705 ("\\n" 19,058, " " 10,616, "," 4,613),
+2 B 89,189 (":\\n" 6,111, ")\\n" 2,937, "%t" 2,436).
+Transition measure: sab ton wadda pattern
+ਕਿਸਮਨਾਂਛਾਪੋ + ਲਿਖੋ(" ") si — "i32"+" " ikalla
+6,822 vaar, "%o"+" " 1,424, "%x"+" " 821,
+"i1"+" " 765; type+space kul 8,440 call.
+E87: ਕਿਸਮਥਾਂਛਾਪੋ type + space ikko literal call
+vich (aam k layi "i32 "/"i64 "/"double "/"ptr "
+aadi), struct/enum fallback purana 2-call raah.
+53 site badle.
+Behavior proof exact: ikko input (purana emitter
+source) te nava IR purane IR naal byte-identical,
+817,863 B dono. Fixture widths/float clang -O2
+exit 42.
+Measured: write call 266,831 -> 258,391 (-3.16%,
+-8,440); space call 10,616 -> 2,176. Time ikko
+input 60-run interleaved median 23.83 -> 23.10 ms
+(-3.1%), p25 22.73 -> 22.45, min 22.19 -> 21.85.
+Peak RSS self-emit dono 8,600 KiB barabar. Cost
+sach: source 280,767 -> 280,391 B (-376),
+self-emit IR 817,863 -> 819,115 B (+0.15%,
+helper code).
+Bootstrap byte-identical sha256
+9cebb6b8ded2ec8f0fc6cbcfe295af5e35ddace0ab9879ddcfdd537a5db736f3,
+819,115 B IR, source 280,391 B, stage2 147,784 B.
+Agla candidate: "\\n" ikalla 19,058 call (number/
+temp suffix pattern), "," 4,613; emitter peak RSS
+8,600 KiB baseline.
