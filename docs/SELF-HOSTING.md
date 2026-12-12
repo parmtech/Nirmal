@@ -81,3 +81,6 @@ har stage proof naal; complete da daava sirf bootstrap proof te.
 - Generics parity E52: ਨਤੀਜਾ/ਚੋਣਵਾਂ emitter vich, bootstrap byte-identical sha256 f2b17ba0.
 - Threads/atomics parity E53: pthread + atomicrmw emitter vich, bootstrap byte-identical sha256 706abefc.
 - Unsafe/raw-pointer parity E54: *T/ਖਾਲੀਪਤਾ/ਅਸੁਰੱਖਿਅਤ emitter vich, bootstrap byte-identical sha256 3cfe450f.
+- Checked arithmetic E55: overflow trap emitter vich, bootstrap byte-identical sha256 ae1d1d14.
+- i64/u64 literals E56: full-range + bound check, bootstrap byte-identical sha256 8d9d95ab.
+- Storage types E57: typed storage emitter vich, bootstrap byte-identical sha256 3fded3e4.

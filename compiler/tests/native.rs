@@ -933,6 +933,90 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "unsafe run");
+        // Checked arithmetic E55: add/sub/mul overflow traps via
+        // llvm.*.with.overflow in the self-hosted emitter.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 2147483647; ਵਾਪਸ x + 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "checked emit");
+        assert!(
+            String::from_utf8_lossy(&emitted.stdout).contains("sadd.with.overflow"),
+            "overflow intrinsic"
+        );
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_ne!(run(&built).code(), Some(42), "overflow must trap");
+        // i64/u64 literals E56: full-range context literals with
+        // lexicographic bound check in the self-hosted emitter.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਰੱਖ x: ਪੂਰਨ੬੪ = 9223372036854775807; \
+             ਰੱਖ y: ਕੁਦਰਤੀ੬੪ = 18446744073709551615; \
+             ਜੇ x > 9223372036854775806 && y > 18446744073709551614 \
+             { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "big literal emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "big literal run");
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਪੂਰਨ੬੪ = 9223372036854775808; ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(1), "i64 literal overflow");
+        // Storage element types E57: typed storage globals in the
+        // self-hosted emitter (stage0 still restricts storage to
+        // ਪੂਰਨ੩੨ elements; emitter is ahead here, documented).
+        fs::write(
+            &input,
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੱਡਾ: [ਪੂਰਨ੬੪; 2];\n\
+             ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਛੋਟਾ: [ਕੁਦਰਤੀ੮; 4];\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵੱਡਾ[0] = 9223372036854775807; \
+             ਛੋਟਾ[1] = 200; \
+             ਜੇ ਵੱਡਾ[0] > 9223372036854775806 && ਛੋਟਾ[1] == 200 \
+             { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "storage type emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "storage type run");
         // Bootstrap proof E45: stage1 emitter (built by stage0
         // Rust compiler) compiles its own source; clang+host_io
         // builds stage2; stage2 emits byte-identical IR for the
