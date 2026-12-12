@@ -323,18 +323,66 @@ fn punjabi_diagnostic(error: &str) -> Option<(&'static str, &'static str)> {
     Some(found)
 }
 
+
+/// Byte offset named in a lexer error ("... at byte N"), if any.
+fn byte_position(error: &str) -> Option<usize> {
+    let tail = error.rsplit("at byte ").next()?;
+    if tail.len() == error.len() {
+        return None;
+    }
+    tail.trim().parse().ok()
+}
+
+fn is_combining(c: char) -> bool {
+    // Gurmukhi vowel signs/virama/nukta and generic combining marks:
+    // they ride on the previous akhar, so they add no column.
+    matches!(c, '\u{0a01}'..='\u{0a02}' | '\u{0a3c}' | '\u{0a3e}'..='\u{0a42}'
+        | '\u{0a47}'..='\u{0a48}' | '\u{0a4b}'..='\u{0a4d}' | '\u{0a51}'
+        | '\u{0a70}'..='\u{0a71}' | '\u{0a75}' | '\u{0a81}'..='\u{0a82}'
+        | '\u{0300}'..='\u{036f}' | '\u{200d}')
+}
+
+/// (line, akhar column, line text) for a byte offset, both 1-based.
+/// Column counts akhar (base chars), not bytes: a Punjabi reader
+/// does not count bytes (docs/DIAGNOSTICS.md).
+fn locate(source: &str, byte: usize) -> (usize, usize, &str) {
+    let byte = byte.min(source.len());
+    let byte = (0..=byte).rev().find(|b| source.is_char_boundary(*b)).unwrap_or(0);
+    let before = &source[..byte];
+    let line = before.matches('\n').count() + 1;
+    let line_start = before.rfind('\n').map_or(0, |i| i + 1);
+    let col = source[line_start..byte]
+        .chars()
+        .filter(|c| !is_combining(*c))
+        .count()
+        + 1;
+    let line_end = source[line_start..]
+        .find('\n')
+        .map_or(source.len(), |i| line_start + i);
+    (line, col, &source[line_start..line_end])
+}
+
 fn main() -> ExitCode {
     match options() {
         Ok(None) => return ExitCode::SUCCESS,
         Ok(Some(opts)) => match compile(&opts) {
             Ok(()) => return ExitCode::SUCCESS,
             Err(e) => {
-                match punjabi_diagnostic(&e) {
-                    Some((code, hint)) => {
+                let diag = punjabi_diagnostic(&e);
+                let source = fs::read_to_string(&opts.input).unwrap_or_default();
+                match (diag, byte_position(&e)) {
+                    (Some((code, hint)), Some(byte)) if !source.is_empty() => {
+                        let (line, col, text) = locate(&source, byte);
+                        eprintln!("{}:{line}:{col}: ਗ਼ਲਤੀ[{code}]: {e}", opts.input.display());
+                        eprintln!("  {text}");
+                        eprintln!("  {}^", " ".repeat(col - 1));
+                        eprintln!("ਸੁਝਾਅ: {hint}");
+                    }
+                    (Some((code, hint)), _) => {
                         eprintln!("{}: ਗ਼ਲਤੀ[{code}]: {e}", opts.input.display());
                         eprintln!("ਸੁਝਾਅ: {hint}");
                     }
-                    None => eprintln!("{}: ਗ਼ਲਤੀ: {e}", opts.input.display()),
+                    (None, _) => eprintln!("{}: ਗ਼ਲਤੀ: {e}", opts.input.display()),
                 }
             }
         },
@@ -375,6 +423,19 @@ mod tests {
         assert_eq!(punjabi_diagnostic("mixed identifier scripts").unwrap().0, "E001");
         assert_eq!(punjabi_diagnostic("mixed numeral scripts").unwrap().0, "E002");
         assert_eq!(punjabi_diagnostic("cannot assign to immutable").unwrap().0, "E103");
+    }
+
+    #[test]
+    fn locate_counts_akhar_not_bytes() {
+        // ਸਿ is one akhar (ਸ + sihari), then space, then bad char at byte 10.
+        let source = "ਕੰਮ ਮੁੱਖ() {\n    ਰੱਖ ਸਿ = @;\n}";
+        let byte = source.find('@').unwrap();
+        let (line, col, text) = locate(source, byte);
+        assert_eq!((line, col), (2, 12));
+        assert!(text.contains("ਸਿ"));
+        assert_eq!(byte_position("unsupported character at byte 42"), Some(42));
+        assert_eq!(byte_position("unknown local 'x'"), None);
+        assert_eq!(locate("ਅ", 99), (1, 2, "ਅ"));
     }
 
     #[test]
