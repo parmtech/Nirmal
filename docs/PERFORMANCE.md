@@ -1480,3 +1480,78 @@ check elimination, mixed-payload enum, multi-file module
 loading driver, private visibility, register read,
 volatile, allocation, partitioned/prefetch/quota,
 musttail, checked conversion, char type.
+
+### E64. User generic functions (2026-12-12, C11)
+ਕੰਮ ਨਾਂ<T, U>(...) -> ... explicit type arguments
+ਨਾਂ<ਕਿਸਮ>(args) naal parse-time monomorphize: har
+instantiation ik ordinary concrete function, checker
+concrete types naal, LLVM vich koi boxing/dispatch/
+runtime bookkeeping nahi. generics.nirmal fixture
+(ਪਛਾਣ/ਵੱਡਾ/ਦੋਵਾਰ, ਪੂਰਨ੩੨+ਤਰਕ+ਦਸ਼ਮਲਵ੬੪ instantiations)
+native exit 42, binary 16,096 B. Cargo 127 pass
+(lib 96 + native 21 + conformance guard), conformance
+123/4/4 of 131 (v0.5-21). Bacha: generic ਬਣਤਰ/ਚੋਣ,
+type-argument inference, cross-module generic calls,
+selfhost emitter parity. Note: nested call in return
+position (ਵਾਪਸ f(f(x));) musttail IR bug pre-existing
+hai (ordinary functions vich vi reproduce hunda hai),
+C11 fixture us to bachi hai; fix codegen hisse da hai.
+### C09. Selfhost mixed-payload struct/enum/match (2026-12-12, C09)
+Emitter ਚੋਣ mixed scalar payloads: ik widest-iN slot
+(stage0 barabar { i8, iN }), encode sext/zext/bitcast/
+ptrtoint, ਮਿਲਾਨ binding decode trunc/bitcast/inttoptr.
+Generic ਨਤੀਜਾ<T,E> T != E vi chalda; ਲਿਖਤ/ਬਣਤਰ/&T payload
+reject stage0 barabar. Fixture i8/i64/f32/bool/u8/ptr/unit
++ ਨਤੀਜਾ<ਪੂਰਨ੬੪,ਪੂਰਨ੮> + mixed-field ਬਣਤਰ exit 42
+stage0 barabar; native selfhost test pass (bootstrap
+byte-identical sha256
+e8a000bd9f500c49f8e2c0aa605f30fec28d9436fa092b6ee22a70efd57bf829,
+819,394 B IR, source 169,461 B). Bacha: ik instantiation
+per generic name (dooji instantiation reject, guess nahi).
+### E66. Selfhost min/max parity (2026-12-12, C06)
+Emitter vich branchless ਘੱਟੋਘੱਟ/ਵੱਧੋਵੱਧ (aliases ਛੋਟਾ/ਵੱਡਾ):
+integer native-width llvm.smin/smax/umin/umax signedness
+mutabik, float IEEE llvm.minimum/maximum (NaN propagate),
+type context ya pehle argument ton, dooja argument ohi type
+adopt karda hai, user-declared function jeetda hai. Fixture
+(minmax.nirmal + ਮੁੱਖ) emitter IR clang exit 42, stage0 vi 42;
+f32 maximum, u64 umin, context i8 smin sahi; galat arity /
+type mismatch 4 case exit 1. Note: int-narrowing ਜਾਂਚਬਦਲੀ
+stage0 vich allowed nahi (conversion_allowed int->int nahi),
+quota alloc (E64, N1 local) te nirbhar hai, is layi C06 da
+agla independent gap min/max leya.
+Bootstrap byte-identical sha256
+4bd422e73d86121d51af81f1907a816497d097a707d460ba3d81fe3efd051f6f,
+820,277 B IR, source 168,390 B, stage2 98,648 B.
+
+### E67. Selfhost FMA parity (2026-12-12, C06)
+Emitter vich explicit ਫਮਾ (aliases ਗੁਣਾਜੋੜ/ਗੁਣਾਜੋੜੋ):
+stage0 signature f64 x3 -> f64, llvm.fma.f64, rounding
+ik vaari, chup-chaap contraction nahi, user-declared
+function jeetda hai. Fixture emitter IR clang exit 42,
+stage0 vi 42, 3 fma call; galat arity / non-f64
+argument 4 case exit 1.
+Bootstrap byte-identical sha256
+f7a9cdd397f7e5b9593baf3cdf7f77c2de8050822fb8112e0037f0a4f136ab88,
+854,016 B IR, source 177,277 B, stage2 99,264 B.
+Note: float exponent literal emitter vich hale nahi
+(E64 unmerged), native float fixture main te vi fail
+hai — C06 ton bahar, pehlan da.
+
+### C16. Optimizer/proof: non-negative counter, offset index, subtraction accumulator (2026-12-12)
+Proof elimination sirf jithe static proof pakka; doubt = check barkarar.
+1. Non-negative counter: ikko bind, init >= 0 literal, har assign
+   `x = x + 1`, borrow/param nahi — plain `j < N` loop nu ohi bounds
+   proof jo pehlan `0 <= j && j < N` likhna painda si.
+2. Offset index `ਖਾਨੇ[j + C]` / `[C + j]` (bound + C <= len):
+   bounds guard + checked add dono gaye, `add nsw` reh gaya.
+   `(x & MASK) + j` / `j + (x & MASK)` (MASK + bound <= len):
+   bounds guard gaya.
+3. Subtraction accumulator `s = s - i` / `s = s - k`: E30 add
+   proof da mirror, closed-form total, `sub nsw`; total type range
+   ton bahar = ssub check barkarar.
+Fixture (storage 1024, j<1000, ਖਾਨੇ[j]+ਖਾਨੇ[j+24], ਘਟ=ਘਟ-j):
+IR 3714 -> 3214 B, `icmp uge` 2 -> 0, overflow calls 5 -> 3
+(bache 3 asal checked adds ne), native -O2 exit 212 expected barabar.
+Tests: lib 97 -> 98 pass (nava c16 test: proven + oversized +
+second-write-kill + underflow-range cases).
