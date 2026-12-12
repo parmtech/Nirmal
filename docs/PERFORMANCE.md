@@ -454,3 +454,23 @@ failure check optimizer nu rokda nahi. Volatile naal Nirmal
 C-clang de barabar min. Ik microbench, wadda claim nahi.
 Quantum-sim lagu nahi — allocation deterministic hai, koi
 quantum claim nahi.
+
+## E18. Strategy sweep, array workload (2026-12-12, N1, owner bar raised)
+
+Hypothesis: -O3 / -march=native / LTO / PGO Nirmal nu C/Rust to
+agge le jaange. Array workload (10M read, exit 8), 15 runs,
+shared VM. Nirmal -O2 min/median 0.0068/0.0072s, 15,912 B ·
+-O3 0.0068/0.0071 · -O3 -march=native 0.0067/0.0069 ·
+-O2 -flto 0.0070/0.0072, 15,872 B (size -40 B, speed nahi) ·
+C clang -O2 0.0067/0.0069, 15,960 B · C -O3 native
+0.0063/0.0066 · Rust -O 0.0067/0.0069, 3,667,752 B · Rust
+native+LTO 0.0066/0.0069, 1,630,640 B. PGO try kitta:
+llvm-profdata machine te nahi, measure nahi hoya (sach).
+Zig not measured (toolchain unavailable is VM te).
+
+**Faisla (sach):** native flag chhota fayda (~4% median),
+LTO sirf size, -O3 lagbhag same. C-native hale sab to tez
+min — barabar te rukna nahi, agli strategy codegen/layout
+vich hai (bounds/trap placement N2 naal), flag naal jeet
+nahi mili. Binary size vich Nirmal saaf agge (15.9 KB vs
+Rust 1.63 MB best). Quantum-sim lagu nahi.

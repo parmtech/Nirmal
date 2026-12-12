@@ -68,6 +68,33 @@ pub(crate) enum Hardware {
     AtomicLoad,
     AtomicStore,
     Fence,
+    RegisterRead,
+}
+
+/// x86-64 general-purpose 64-bit registers readable through
+/// ਰਜਿਸਟਰਪੜ੍ਹੋ (v0.6-04). Anything else — wrong width (eax),
+/// vector/system registers (xmm0, cr0), unknown names — is
+/// diagnosed statically, never silently lowered.
+pub(crate) fn register_name(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "rax" => "rax",
+        "rbx" => "rbx",
+        "rcx" => "rcx",
+        "rdx" => "rdx",
+        "rsi" => "rsi",
+        "rdi" => "rdi",
+        "rbp" => "rbp",
+        "rsp" => "rsp",
+        "r8" => "r8",
+        "r9" => "r9",
+        "r10" => "r10",
+        "r11" => "r11",
+        "r12" => "r12",
+        "r13" => "r13",
+        "r14" => "r14",
+        "r15" => "r15",
+        _ => return None,
+    })
 }
 
 pub(crate) fn hardware(name: &str) -> Option<Hardware> {
@@ -79,6 +106,9 @@ pub(crate) fn hardware(name: &str) -> Option<Hardware> {
         }
         "ਪਰਮਾਣੂਲਿਖੋ" | "ਪਰਮਾਣੂਲਿਖ" => Hardware::AtomicStore,
         "ਅੜਿੱਕਾ" | "ਰੁਕਾਵਟ" => Hardware::Fence,
+        "ਰਜਿਸਟਰਪੜ੍ਹੋ" | "ਰਜਿਸਟਰਪੜ੍ਹ" => {
+            Hardware::RegisterRead
+        }
         _ => return None,
     })
 }
@@ -499,6 +529,7 @@ impl<'a> Body<'a> {
             Hardware::VolatileWrite | Hardware::AtomicLoad => 2,
             Hardware::AtomicStore => 3,
             Hardware::Fence => 0,
+            Hardware::RegisterRead => 1,
         };
         if args.len() != want {
             return Err(format!(
@@ -508,6 +539,23 @@ impl<'a> Body<'a> {
         }
         if hw == Hardware::Fence {
             return Ok(Ty::Unit);
+        }
+        if hw == Hardware::RegisterRead {
+            // Register operand is a static text literal naming an
+            // x86-64 GPR; invalid operands are diagnosed where
+            // statically known (v0.6-04), never guessed.
+            let reg = match &args[0] {
+                Expr::Text(t) => t.as_str(),
+                _ => {
+                    return Err(format!(
+                        "register operand for {name} must be a static text literal naming an x86-64 register, never guessed at byte {span}"
+                    ))
+                }
+            };
+            register_name(reg).ok_or_else(|| {
+                format!("invalid register operand '{reg}' for {name}: expected an x86-64 64-bit general-purpose register (rax..r15) (v0.6-04) at byte {span}")
+            })?;
+            return Ok(Ty::U64);
         }
         let ptr = self.expr(&args[0])?;
         let inner = ptr.raw_inner().ok_or_else(|| {
@@ -2572,6 +2620,28 @@ mod tests {
         reject(
             "ਕੰਮ f(p: *ਕੁਦਰਤੀ੮) { ਅਸੁਰੱਖਿਅਤ { ਯਾਦਛੱਡੋ(p); } }",
             "type mismatch",
+        );
+    }
+
+    #[test]
+    fn v06_register_operand_diagnosed() {
+        // v0.6-04: valid GPR read inside unsafe; invalid operands
+        // diagnosed statically, never guessed or lowered.
+        valid("ਕੰਮ f() -> ਕੁਦਰਤੀ੬੪ { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਰਜਿਸਟਰਪੜ੍ਹੋ(\"rsp\"); } }");
+        valid("ਕੰਮ f() -> ਕੁਦਰਤੀ੬੪ { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਰਜਿਸਟਰਪੜ੍ਹ(\"r15\"); } }");
+        reject(
+            "ਕੰਮ f() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ ਰਜਿਸਟਰਪੜ੍ਹੋ(\"rsp\"); }",
+            "outside unsafe",
+        );
+        for bad in ["eax", "xmm0", "cr0", "rip", "zz"] {
+            reject(
+                &format!("ਕੰਮ f() -> ਕੁਦਰਤੀ੬੪ {{ ਅਸੁਰੱਖਿਅਤ {{ ਵਾਪਸ ਰਜਿਸਟਰਪੜ੍ਹੋ(\"{bad}\"); }} }}"),
+                "invalid register operand",
+            );
+        }
+        reject(
+            "ਕੰਮ f(r: ਲਿਖਤ) -> ਕੁਦਰਤੀ੬੪ { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਰਜਿਸਟਰਪੜ੍ਹੋ(r); } }",
+            "static text literal",
         );
     }
 

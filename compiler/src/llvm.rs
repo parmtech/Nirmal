@@ -3,7 +3,7 @@
 //! from source order, so source identifiers never become LLVM syntax.
 use crate::check::{
     atomic_order, builtin, check_module, entry_index, hardware, is_alloc, is_checked_conversion,
-    is_free, Builtin, Hardware,
+    is_free, register_name, Builtin, Hardware,
 };
 use crate::parser::{EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
 use std::collections::{HashMap, HashSet};
@@ -387,12 +387,14 @@ fn upper_bound<'e>(cond: &'e Expr) -> Option<(&'e str, i128, bool)> {
             lower_ok.then_some((name, bound, true))
         }
         Expr::Binary(op, left, right) if op == "<" || op == "<=" => {
-            let (Expr::Name(name, _), Expr::Int(bound)) =
-                (left.as_ref(), right.as_ref())
-            else {
+            let (Expr::Name(name, _), Expr::Int(bound)) = (left.as_ref(), right.as_ref()) else {
                 return None;
             };
-            Some((name.as_str(), if op == "<" { *bound } else { bound + 1 }, false))
+            Some((
+                name.as_str(),
+                if op == "<" { *bound } else { bound + 1 },
+                false,
+            ))
         }
         _ => None,
     }
@@ -882,9 +884,9 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         // (or `j <= N`) with N within this storage, and the increment
         // proof guarantees nothing else changes j in the body.
         let proven = matches!(index, Expr::Name(n, _)
-            if self.proven_index.is_some_and(|(name, bound)| {
-                name == n.as_str() && bound >= 0 && bound <= len as i128
-            }));
+        if self.proven_index.is_some_and(|(name, bound)| {
+            name == n.as_str() && bound >= 0 && bound <= len as i128
+        }));
         if !proven {
             // One unsigned test catches both negative and oversized
             // i32 indices. Only form the inbounds pointer in the
@@ -1595,7 +1597,6 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         }
     }
 
-
     /// `x * a + b` with literal a > 1 and literal b, x a plain local:
     /// result fits iff lo <= x <= hi for exact integer bounds, so one
     /// range check replaces the mul and add overflow checks. Trap
@@ -1630,7 +1631,11 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         // lo = ceil((min-b)/a), hi = floor((max-b)/a); a > 0.
         let div_ceil = |n: i128, d: i128| {
             let q = n.div_euclid(d);
-            if n.rem_euclid(d) == 0 { q } else { q + 1 }
+            if n.rem_euclid(d) == 0 {
+                q
+            } else {
+                q + 1
+            }
         };
         // Trap exactly when either step would overflow: intersect
         // the mul-fit range with the result-fit range.
@@ -1642,14 +1647,8 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         let value = self.expr(x);
         let pred_lo = if signed { "slt" } else { "ult" };
         let pred_hi = if signed { "sgt" } else { "ugt" };
-        let too_low = self.temp(format!(
-            "icmp {pred_lo} {value}, {}",
-            constant(kind, lo)
-        ));
-        let too_high = self.temp(format!(
-            "icmp {pred_hi} {value}, {}",
-            constant(kind, hi)
-        ));
+        let too_low = self.temp(format!("icmp {pred_lo} {value}, {}", constant(kind, lo)));
+        let too_high = self.temp(format!("icmp {pred_hi} {value}, {}", constant(kind, hi)));
         let invalid = self.temp(format!("or i1 {too_low}, {too_high}"));
         self.trap_if(invalid);
         let product = self.temp(format!("mul {value}, {}", constant(kind, *a)));
@@ -1704,6 +1703,21 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             self.line("fence seq_cst");
             return Value(Ty::Unit, String::new());
         }
+        if hw == Hardware::RegisterRead {
+            // One native mov from the named register; sideeffect
+            // so the read is never eliminated or hoisted across
+            // the unsafe boundary. No runtime helper.
+            let reg = match &args[0] {
+                Expr::Text(t) => register_name(t).expect("checked register"),
+                _ => unreachable!("checked register operand"),
+            };
+            return Value(
+                Ty::U64,
+                self.temp(format!(
+                    "call i64 asm sideeffect \"mov %{reg}, $0\", \"=r\"()"
+                )),
+            );
+        }
         let ptr = self.expr(&args[0]);
         let inner = ptr.0.raw_inner().expect("checked hardware pointer");
         let (_, width) = inner.int_info().expect("checked hardware width");
@@ -1751,7 +1765,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 ));
                 Value(Ty::Unit, String::new())
             }
-            Hardware::Fence => unreachable!("handled above"),
+            Hardware::Fence | Hardware::RegisterRead => unreachable!("handled above"),
         }
     }
 
@@ -2030,8 +2044,15 @@ mod tests {
                ਵਾਪਸ ਕੁੱਲ; }",
         )
         .unwrap();
-        let ir = emit_module(&module.functions, &module.storage,
-            &module.structs, &module.enums, None, &[]).unwrap();
+        let ir = emit_module(
+            &module.functions,
+            &module.storage,
+            &module.structs,
+            &module.enums,
+            None,
+            &[],
+        )
+        .unwrap();
         assert!(!ir.contains("icmp uge"), "{ir}");
         let module = parse_module(
             "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਨੇ: [ਪੂਰਨ੩੨; 1024];
@@ -2040,8 +2061,15 @@ mod tests {
                ਵਾਪਸ ਕੁੱਲ; }",
         )
         .unwrap();
-        let ir = emit_module(&module.functions, &module.storage,
-            &module.structs, &module.enums, None, &[]).unwrap();
+        let ir = emit_module(
+            &module.functions,
+            &module.storage,
+            &module.structs,
+            &module.enums,
+            None,
+            &[],
+        )
+        .unwrap();
         assert!(ir.contains("icmp uge"), "{ir}");
     }
 

@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **104 covered, 3 partial, 23 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **105 covered, 3 partial, 22 deferred.**
 Dialect cases v0.10-01..20 deferred ne — saariyaan boliyaan ikko matlab, ambiguity te clarification, hale implemented nahi.
 License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental hai.
 
@@ -77,8 +77,9 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
   ਪਰਮਾਣੂਪੜ੍ਹੋ/ਪਰਮਾਣੂਲਿਖੋ atomics named orders naal (ਢਿੱਲਾ/ਗ੍ਰਹਿਣ/ਰਿਹਾਈ/ਗ੍ਰਹਿਣਛੱਡ/ਕ੍ਰਮਬੱਧ,
   invalid load/store order reject), ਅੜਿੱਕਾ fence — sab sirf ਅਸੁਰੱਖਿਅਤ andar,
   integer widths native LLVM volatile/atomic, koi lock fallback nahi
-  (v0.6-05..11). Syntax PROPOSED. Bacha: DMA ownership, interrupt ABI,
-  register operands, C-ABI aggregate layout.
+  (v0.6-05..11). ਰਜਿਸਟਰਪੜ੍ਹੋ (alias ਰਜਿਸਟਰਪੜ੍ਹ, PROPOSED): x86-64 GPR read
+  sirf ਅਸੁਰੱਖਿਅਤ andar, invalid register operand static diagnose (v0.6-04).
+  Syntax PROPOSED. Bacha: DMA ownership.
 - Natural Punjabi interface (v0.9/v0.10) — design only, compiler to alag rakho. Owner requirement 2026-12-12: duniya bhar di Punjabi de saare roop/boliyaan, ikko gall de saare tareeke ikko canonical matlab den; sure na hove taan clarification ("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?"), guess banned; system logical/galti-mukt (deterministic, validated intent to bina execution nahi).
 - Full virtual memory (ASLR, COW, page-fault demand paging), driver model, GUI/mobile/server. W^X bootstrap + IPI/TLB shootdown ban chuke ne (upar dekho).
 
