@@ -1,5 +1,5 @@
 # Nirmal — Memory ownership v0.4
-Status: proposed RFC, **ownership/borrow checker hale design hai, code nahi** (move/borrow/return-local deferred; copy-scalar partial). Sach: [STATUS.md](../../STATUS.md). Extends language rules v0.1 and data types v0.3. Apache-2.0.
+Status: proposed RFC. **Implemented subset (2026-12-12):** &T / &ਬਦਲ T over scalar locals with lexical lifetimes, exclusive references move-only, shared references copyable, return-local and outlive-owner rejected, native pointer lowering. Raw pointers/unsafe, destructors, allocation failure, concurrency and alignment rules are still design. Sach: [STATUS.md](../../STATUS.md). Extends language rules v0.1 and data types v0.3. Apache-2.0.
 
 ## Goals
 Memory safety for safe source, predictable resource cleanup, no mandatory garbage collector, optional allocation, and low-level control for freestanding kernels and drivers. Performance and safety guarantees require implementation and verification.

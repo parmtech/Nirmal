@@ -206,6 +206,8 @@ fn ty(t: Ty) -> &'static str {
         // Floats lower at native width (float/double, no boxing);
         // ਅੱਖਰ is a 4-byte Unicode scalar in an i32.
         None => match t {
+            // A checked reference is a plain native pointer.
+            Ty::Shared(_) | Ty::Exclusive(_) => "ptr",
             Ty::F32 => "float",
             Ty::F64 => "double",
             Ty::Char => "i32",
@@ -354,6 +356,13 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     let (kind, id) = self.locals[name.as_str()];
                     let value = self.expr_ctx(expr, Some(kind));
                     self.line(format!("store {value}, ptr %slot{id}"));
+                }
+                Stmt::DerefAssign(name, expr) => {
+                    let (kind, id) = self.locals[name.as_str()];
+                    let inner = kind.ref_inner().expect("checked exclusive reference");
+                    let value = self.expr_ctx(expr, Some(inner));
+                    let address = self.temp(format!("load ptr, ptr %slot{id}"));
+                    self.line(format!("store {value}, ptr {address}"));
                 }
                 Stmt::Eval(expr) => {
                     self.expr(expr);
@@ -619,6 +628,16 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 self.float_value(kind, f64::from_bits(*bits))
             }
             Expr::Char(c) => Value(Ty::Char, (*c as u32).to_string()),
+            Expr::Borrow(name, exclusive) => {
+                let (kind, id) = self.locals[name.as_str()];
+                let made = if *exclusive {
+                    Ty::exclusive(kind)
+                } else {
+                    Ty::shared(kind)
+                }
+                .expect("checked borrow");
+                Value(made, format!("%slot{id}"))
+            }
             Expr::Text(text) => self.literal(text),
             Expr::Index(name, index) => {
                 let address = self.address(name, index);
@@ -699,6 +718,13 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 let value = self.expr_ctx(inner, expected);
                 match op.as_str() {
                     "!" => Value(Ty::Bool, self.temp(format!("xor {value}, true"))),
+                    "*" => {
+                        let inner = value.0.ref_inner().expect("checked dereference");
+                        Value(
+                            inner,
+                            self.temp(format!("load {}, ptr {}", ty(inner), value.1)),
+                        )
+                    }
                     "-" if value.0.is_float() => {
                         let kind = value.0;
                         Value(kind, self.temp(format!("fneg {value}")))
@@ -941,6 +967,29 @@ mod tests {
             "{ir}"
         );
         assert!(ir.contains("call void @llvm.trap()"), "{ir}");
+    }
+
+    #[test]
+    fn references_lower_to_plain_pointers() {
+        let fs = parse(
+            "ਕੰਮ bump(r: &ਬਦਲ ਪੂਰਨ੩੨) { *r = *r + 1; }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 41;
+                bump(&ਬਦਲ x);
+                ਰੱਖ a = &x;
+                ਵਾਪਸ *a + 1;
+             }",
+        )
+        .unwrap();
+        let ir = emit(&fs, Some("ਮੁੱਖ")).unwrap();
+        assert!(
+            ir.contains("define internal void @nirmal_fn_0(ptr %arg0)"),
+            "{ir}"
+        );
+        assert!(ir.contains("load ptr, ptr %slot"), "{ir}");
+        assert!(ir.contains("store i32"), "{ir}");
+        // No allocation or runtime borrow bookkeeping.
+        assert!(!ir.contains("malloc"), "{ir}");
     }
 
     #[test]

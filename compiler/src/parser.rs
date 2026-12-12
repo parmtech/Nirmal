@@ -18,6 +18,12 @@ pub enum Ty {
     F32,
     F64,
     Char,
+    /// &T / &ਬਦਲ T (v0.4). The u8 indexes the scalar inner type in
+    /// Ty::SCALARS; references to text/unit/references are not in the
+    /// first subset. A reference is a native pointer: no allocation,
+    /// no runtime borrow bookkeeping (checking is fully static).
+    Shared(u8),
+    Exclusive(u8),
     Bool,
     Text,
     Unit,
@@ -35,7 +41,14 @@ impl Ty {
             Ty::U16 => (false, 16),
             Ty::U32 => (false, 32),
             Ty::U64 | Ty::Usize => (false, 64),
-            Ty::F32 | Ty::F64 | Ty::Char | Ty::Bool | Ty::Text | Ty::Unit => return None,
+            Ty::F32
+            | Ty::F64
+            | Ty::Char
+            | Ty::Bool
+            | Ty::Text
+            | Ty::Unit
+            | Ty::Shared(_)
+            | Ty::Exclusive(_) => return None,
         })
     }
     pub fn is_int(self) -> bool {
@@ -57,7 +70,54 @@ impl Ty {
             (0, (1i128 << width) - 1)
         })
     }
-    pub fn spelling(self) -> &'static str {
+    const SCALARS: [Ty; 14] = [
+        Ty::I8,
+        Ty::I16,
+        Ty::I32,
+        Ty::I64,
+        Ty::U8,
+        Ty::U16,
+        Ty::U32,
+        Ty::U64,
+        Ty::Isize,
+        Ty::Usize,
+        Ty::F32,
+        Ty::F64,
+        Ty::Char,
+        Ty::Bool,
+    ];
+    pub fn shared(inner: Ty) -> Option<Ty> {
+        Self::SCALARS
+            .iter()
+            .position(|t| *t == inner)
+            .map(|i| Ty::Shared(i as u8))
+    }
+    pub fn exclusive(inner: Ty) -> Option<Ty> {
+        Self::SCALARS
+            .iter()
+            .position(|t| *t == inner)
+            .map(|i| Ty::Exclusive(i as u8))
+    }
+    pub fn ref_inner(self) -> Option<Ty> {
+        match self {
+            Ty::Shared(i) | Ty::Exclusive(i) => Self::SCALARS.get(i as usize).copied(),
+            _ => None,
+        }
+    }
+    pub fn is_ref(self) -> bool {
+        matches!(self, Ty::Shared(_) | Ty::Exclusive(_))
+    }
+    pub fn is_exclusive_ref(self) -> bool {
+        matches!(self, Ty::Exclusive(_))
+    }
+    pub fn spelling(self) -> String {
+        if let Some(inner) = self.ref_inner() {
+            return if self.is_exclusive_ref() {
+                format!("&ਬਦਲ {}", inner.spelling())
+            } else {
+                format!("&{}", inner.spelling())
+            };
+        }
         match self {
             Ty::I8 => "ਪੂਰਨ੮",
             Ty::I16 => "ਪੂਰਨ੧੬",
@@ -75,7 +135,9 @@ impl Ty {
             Ty::Bool => "ਤਰਕ",
             Ty::Text => "ਲਿਖਤ",
             Ty::Unit => "ਖਾਲੀ",
+            Ty::Shared(_) | Ty::Exclusive(_) => unreachable!("handled above"),
         }
+        .to_string()
     }
 }
 #[derive(Debug, PartialEq, Eq)]
@@ -84,6 +146,8 @@ pub enum Expr {
     /// IEEE-754 binary64 bit pattern; narrowed to ਦਸ਼ਮਲਵ੩੨ in context.
     Float(u64),
     Char(char),
+    /// &name / &ਬਦਲ name — borrow of a local binding.
+    Borrow(String, bool),
     Bool(bool),
     Text(String),
     Name(String),
@@ -96,6 +160,8 @@ pub enum Expr {
 pub enum Stmt {
     Bind(bool, String, Option<Ty>, Expr),
     Assign(String, Expr),
+    /// *name = expr — write through an exclusive reference.
+    DerefAssign(String, Expr),
     Store(String, Expr, Expr),
     Return(Option<Expr>),
     If(Expr, Vec<Stmt>, Vec<Stmt>),
@@ -224,6 +290,18 @@ impl Parser {
         }
     }
     fn ty(&mut self) -> Result<Ty, String> {
+        if self.eat("&") {
+            let exclusive = self.eat("ਬਦਲ");
+            let inner = self.ty()?;
+            let made = if exclusive {
+                Ty::exclusive(inner)
+            } else {
+                Ty::shared(inner)
+            };
+            return made.ok_or_else(|| {
+                self.err("reference inner type must be a scalar (numeric, ਤਰਕ or ਅੱਖਰ)")
+            });
+        }
         // Gurmukhi and ASCII width spellings resolve to the same primitive.
         let int_ty = [
             (Ty::I8, "ਪੂਰਨ੮", "ਪੂਰਨ8"),
@@ -367,7 +445,18 @@ impl Parser {
         // Parse the target once, including any nested index expressions.
         let bare = matches!(self.peek(), Some(Kind::Word(_)));
         let e = self.expr(0, 0)?;
-        let stmt = if bare && self.eat("=") {
+        let stmt = if self.at("=")
+            && matches!(e, Expr::Unary(ref o, ref a) if o == "*" && matches!(**a, Expr::Name(_)))
+        {
+            self.pos += 1;
+            match e {
+                Expr::Unary(_, arg) => match *arg {
+                    Expr::Name(name) => Stmt::DerefAssign(name, self.expr(0, 0)?),
+                    _ => unreachable!(),
+                },
+                _ => unreachable!(),
+            }
+        } else if bare && self.eat("=") {
             match e {
                 Expr::Name(name) => Stmt::Assign(name, self.expr(0, 0)?),
                 Expr::Index(name, index) => Stmt::Store(name, *index, self.expr(0, 0)?),
@@ -389,7 +478,16 @@ impl Parser {
             return Err(self.err("expression nesting limit"));
         }
         let mut height = 0;
-        let mut lhs = if self.eat("-") {
+        let mut lhs = if self.eat("&") {
+            let exclusive = self.eat("ਬਦਲ");
+            let name = self.name()?;
+            height = 1;
+            Expr::Borrow(name, exclusive)
+        } else if self.eat("*") {
+            let (arg, h) = self.expression(7, d + 1)?;
+            height = h + 1;
+            Expr::Unary("*".into(), Box::new(arg))
+        } else if self.eat("-") {
             let (arg, h) = self.expression(7, d + 1)?;
             height = h + 1;
             Expr::Unary("-".into(), Box::new(arg))
