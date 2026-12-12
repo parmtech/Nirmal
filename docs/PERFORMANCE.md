@@ -3988,3 +3988,4 @@ byte-identical sha256 706141ea, IR 1,206,258 B,
 source 546,121 B, stage2 228,912 B. Cargo lib
 110 + bin 11 + conformance 4 + dialect 6 +
 native 22/22 + text 4 pass.
+- E141 negation hatt/hatto stop har script stage0+selfhost, corpus 162 -> 174, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.

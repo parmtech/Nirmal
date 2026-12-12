@@ -218,6 +218,15 @@ const NEGATION: &[&str] = &[
     "بند",
     "रुक",
     "बंद",
+    // E141 hatt/hatto stop forms (PROPOSED forms):
+    "ਹਟੋ",
+    "ਹਟ",
+    "hatto",
+    "hatt",
+    "ہٹو",
+    "ہٹ",
+    "हटो",
+    "हट",
 ];
 
 /// Joined negation (v0.10-07 hor forms): ਨਾਖੋਲ੍ਹ / ਨਾਕਰੋ /
@@ -870,6 +879,28 @@ mod tests {
             ("a.txt band mitana", Intent::Delete),
             ("a.txt ਬੰਦ ਵਿਖਾ", Intent::Show),
             ("a.txt ruk dikhana", Intent::Show),
+        ] {
+            assert_eq!(
+                resolve(text, &["a.txt"]),
+                Resolution::Blocked { intent },
+                "{text}"
+            );
+        }
+        // E141 hatt/hatto stop har script:
+        // sahi intent Blocked, act kadey nahi (corpus 162 -> 174).
+        for (text, intent) in [
+            ("a.txt ਹਟੋ ਖੋਲ੍ਹ", Intent::Open),
+            ("a.txt ਹਟ ਖੋਲ੍ਹ", Intent::Open),
+            ("a.txt hatto khol", Intent::Open),
+            ("a.txt hatt khol", Intent::Open),
+            ("a.txt ہٹو کھول", Intent::Open),
+            ("a.txt ہٹ کھول", Intent::Open),
+            ("a.txt हटो खोलो", Intent::Open),
+            ("a.txt हट खोलना", Intent::Open),
+            ("a.txt ਹਟੋ ਮਿਟਾ", Intent::Delete),
+            ("a.txt hatt mitana", Intent::Delete),
+            ("a.txt ਹਟ ਵਿਖਾ", Intent::Show),
+            ("a.txt hatto dikhana", Intent::Show),
         ] {
             assert_eq!(
                 resolve(text, &["a.txt"]),
