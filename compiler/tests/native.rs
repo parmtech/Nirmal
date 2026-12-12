@@ -489,9 +489,110 @@ mod linux {
         assert_eq!(emitted.status.code(), Some(42));
         let ir = String::from_utf8(emitted.stdout).unwrap();
         assert!(ir.contains("ret i32 %t"), "{ir}");
+        // E73 dead-helper elimination: unused helpers/declares
+        // emit nahi hunde, sirf set_args (main wrapper) rehnda.
+        assert!(!ir.contains("@text_slice"), "{ir}");
+        assert!(!ir.contains("@llvm.trap"), "{ir}");
+        assert!(!ir.contains("@pthread_create"), "{ir}");
+        assert!(ir.contains("@nirmal_set_args"), "{ir}");
+        assert!(ir.len() < 512, "small IR {} bytes", ir.len());
         let ll = dir.0.join("out.ll");
         fs::write(&ll, &ir).unwrap();
         let built = dir.0.join("built");
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        // E74 unused user-function elimination: transitive
+        // unused chain drop, ਜਨਤਕ root rakheya, fn-pointer
+        // target rakheya, string/comment-only naam drop.
+        fs::write(
+            &input,
+            "ਕੰਮ ਵਰਤਿਆ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + 1; }\n\
+             ਕੰਮ ਅਣਵਰਤਿਆ੧(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x * 3 + 7; }\n\
+             ਕੰਮ ਅਣਵਰਤਿਆ੨(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅਣਵਰਤਿਆ੧(x) - 2; }\n\
+             ਜਨਤਕ ਕੰਮ ਜਨਤਕਕੰਮ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + 5; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਵਰਤਿਆ(41); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert_eq!(ir.matches("define i32 @f").count(), 1, "{ir}");
+        assert!(ir.contains("@pub"), "{ir}");
+        assert!(ir.len() < 1300, "unused-drop IR {} bytes", ir.len());
+        fs::write(&ll, &ir).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        // E76 string-constant dedup: ikko literal 7 vaar,
+        // ikko @str global; distinct empty string alag.
+        // 7 * ਅੱਖਰਗਿਣਤੀ("ਪੰਜਾਬੀ") + 0 = 42.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਕੁੱਲ = 0; \
+             ਕੁੱਲ = ਕੁੱਲ + ਅੱਖਰਗਿਣਤੀ(\"ਪੰਜਾਬੀ\"); \
+             ਕੁੱਲ = ਕੁੱਲ + ਅੱਖਰਗਿਣਤੀ(\"ਪੰਜਾਬੀ\"); \
+             ਕੁੱਲ = ਕੁੱਲ + ਅੱਖਰਗਿਣਤੀ(\"ਪੰਜਾਬੀ\"); \
+             ਕੁੱਲ = ਕੁੱਲ + ਅੱਖਰਗਿਣਤੀ(\"ਪੰਜਾਬੀ\"); \
+             ਕੁੱਲ = ਕੁੱਲ + ਅੱਖਰਗਿਣਤੀ(\"ਪੰਜਾਬੀ\"); \
+             ਕੁੱਲ = ਕੁੱਲ + ਅੱਖਰਗਿਣਤੀ(\"ਪੰਜਾਬੀ\"); \
+             ਕੁੱਲ = ਕੁੱਲ + ਅੱਖਰਗਿਣਤੀ(\"ਪੰਜਾਬੀ\"); \
+             ਕੁੱਲ = ਕੁੱਲ + ਅੱਖਰਗਿਣਤੀ(\"\"); ਵਾਪਸ ਕੁੱਲ; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert_eq!(ir.matches("unnamed_addr constant").count(), 2, "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        // E77 shared trap block: kai bounds/div checks, ikko
+        // llvm.trap block per function; behavior barabar.
+        fs::write(
+            &input,
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੂਚੀ: [ਪੂਰਨ੩੨; 4];\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਸੂਚੀ[0] = 20; ਸੂਚੀ[1] = 22; \
+             ਬਦਲ a = ਸੂਚੀ[0] + ਸੂਚੀ[1]; ਬਦਲ b = 84 / 2; \
+             ਬਦਲ c = 85 % 43; \
+             ਜੇ a == 42 && b == 42 && c == 42 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert_eq!(ir.matches("call void @llvm.trap()").count(), 1, "{ir}");
+        // E80 align compaction: storage load/store/global te
+        // @str align ABI-default barabar si, hun emit nahi
+        // hunda; atomic align barkarar (E72 assert thalle).
+        assert!(!ir.contains(", align"), "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        // E78 base36 temp/label naam: 42-term chain >35 temps,
+        // naam %tz tak jande ne, koi %tNNN decimal nahi.
+        fs::write(
+            &input,
+            format!(
+                "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ {}; }}\n",
+                vec!["1"; 42].join(" + ")
+            ),
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("%tz"), "{ir}");
+        // E79 leading-space compaction: IR machine layi hai,
+        // koi line space naal shuru nahi hundi.
+        assert!(!ir.lines().any(|l| l.starts_with(' ')), "{ir}");
+        assert!(
+            !ir.as_bytes().windows(5).any(|w| w[0] == b'%'
+                && w[1] == b't'
+                && w[2].is_ascii_digit()
+                && w[3].is_ascii_digit()
+                && w[4].is_ascii_digit()),
+            "{ir}"
+        );
+        fs::write(&ll, &ir).unwrap();
         success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
         assert_eq!(run(&built).code(), Some(42));
         // Expression subset: (2 + 3) * 4 + 28 = 48, same
@@ -1793,6 +1894,66 @@ mod linux {
             fs::write(&input, bad).unwrap();
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "filewrite reject: {bad}");
+        }
+        // Atomic raw-pointer operand parity E72 (C06):
+        // ਪਰਮਾਣੂਪੜ੍ਹੋ/ਲਿਖੋ/ਵਧਾਓ on *T / *ਬਦਲ T inside
+        // ਅਸੁਰੱਖਿਅਤ, integer width + natural alignment,
+        // store/add need *ਬਦਲ, order validity stage0
+        // v0.6-09/10/11; stage0 barabar exit 42.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n \
+                 ਬਦਲ x = 40;\n \
+                 ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x;\n \
+                 ਰੱਖ y = 42;\n \
+                 ਰੱਖ q: *ਪੂਰਨ੩੨ = &y;\n \
+                 ਬਦਲ z: ਪੂਰਨ੬੪ = 40;\n \
+                 ਰੱਖ r: *ਬਦਲ ਪੂਰਨ੬੪ = &ਬਦਲ z;\n \
+                 ਅਸੁਰੱਖਿਅਤ {\n \
+                     ਪਰਮਾਣੂਲਿਖੋ(p, 41, ਰਿਹਾਈ);\n \
+                     ਜੇ ਪਰਮਾਣੂਵਧਾਓ(p, 1, ਗ੍ਰਹਿਣਛੱਡ) != 41 { ਵਾਪਸ 1; }\n \
+                     ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(q, ਗ੍ਰਹਿਣ) != 42 { ਵਾਪਸ 2; }\n \
+                     ਪਰਮਾਣੂਲਿਖ(r, 42, ਕ੍ਰਮਬੱਧ);\n \
+                     ਜੇ ਪਰਮਾਣੂਪੜ੍ਹ(r, ਪੱਕਾ) != 42 { ਵਾਪਸ 3; }\n \
+                     ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਢਿੱਲਾ) != 42 { ਵਾਪਸ 4; }\n \
+                 }\n \
+                 ਵਾਪਸ x;\n \
+             }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "atomic raw emit");
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert_eq!(ir.matches("store atomic").count(), 2, "{ir}");
+        assert_eq!(ir.matches("load atomic").count(), 3, "{ir}");
+        assert_eq!(ir.matches("atomicrmw add").count(), 1, "{ir}");
+        assert!(ir.contains("align 8"), "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "atomic raw run");
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਪਰਮਾਣੂਲਿਖੋ(p, 2, ਕ੍ਰਮਬੱਧ); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ y = 1; ਰੱਖ q: *ਪੂਰਨ੩੨ = &y; ਅਸੁਰੱਖਿਅਤ { ਪਰਮਾਣੂਲਿਖੋ(q, 2, ਕ੍ਰਮਬੱਧ); } ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ y = 1; ਰੱਖ q: *ਪੂਰਨ੩੨ = &y; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਵਧਾਓ(q, 2, ਕ੍ਰਮਬੱਧ); } ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਰਿਹਾਈ); } }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਪਰਮਾਣੂਲਿਖੋ(p, 2, ਗ੍ਰਹਿਣ); } ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ f: ਦਸ਼ਮਲਵ੬੪ = 1.5; ਰੱਖ p: *ਬਦਲ ਦਸ਼ਮਲਵ੬੪ = &ਬਦਲ f; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਕ੍ਰਮਬੱਧ); } ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(42, ਕ੍ਰਮਬੱਧ); } }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਅਣਜਾਣ); } }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ y = 1; ਰੱਖ q: &ਪੂਰਨ੩੨ = &y; ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(q, ਕ੍ਰਮਬੱਧ); } }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "atomic raw reject: {bad}");
         }
         // Bootstrap proof E45: stage1 emitter (built by stage0
         // Rust compiler) compiles its own source; clang+host_io

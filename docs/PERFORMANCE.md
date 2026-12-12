@@ -1755,3 +1755,204 @@ exit 42. Bootstrap byte-identical barkarar: IR 946,836 B,
 sha256 fdd3d4264656e0e5..., self-emit ~0.023s wall (shared
 CPU, speed dawa nahi). Intent binary stage0 30,696 B,
 stage1-built 35,032 B.
+### E73. Selfhost dead-helper elimination (2026-12-12, C06)
+Preamble unconditional si: har program vich 53 declares
+(45 LLVM intrinsic) + 5 text helpers, chahe use hon ja na.
+Hun usage flags emission vele set hunde ne, declares/helpers
+akhir vich sirf used hon te emit hunde ne; LLVM intrinsic
+declares bilkul drop (clang bina declare accept karda,
+fma pehlan ton bina declare si, self IR te verify).
+Measured: chhota exit42 program IR 7,798 -> 382 B (-95.1%),
+declares 53 -> 1 (sirf nirmal_set_args). Self-emit IR
+1,021,161 -> 1,018,453 B (-2,708, -0.27%), declares 53 -> 5.
+Self-emit time median 16 ms pehlan, 16-17 ms baad (noise,
+koi speed dawa nahi). Behavior barabar: small clang exit 42,
+cargo lib 106 + bin 11 + 4 + 1 pass, native 22/22.
+Bootstrap byte-identical sha256
+9f6bccebb59cf985164ccea27b9fede3018bdcc8610e01648df5ae2fd939c829,
+1,018,453 B IR, source 221,671 B, stage2 108,840 B.
+
+### E74. Selfhost unused user-function elimination (2026-12-12, C06)
+Roots ਮੁੱਖ/ਜਨਤਕ/ਬਾਹਰੀ/ਰੁਕਾਵਟ/ਸਫਾਈ; baaki function sirf
+je root ton token-edge (call, fn-pointer, qualified naam)
+naal pahunche, transitive. Ikko naam wale saare edge
+target (module surakhya), string/comment token edge nahi,
+ਮੁੱਖ na hove taan library mode sab rakho, edge cap paar
+hove taan vi sab rakho (fail-safe). Nukta-variant naam
+normalized hash naal match hunde ne.
+Measured: unused-chain fixture (3 unused + 1 used +
+1 ਜਨਤਕ) IR 2,832 -> 1,175 B (-58.5%), defines 7 -> 4,
+clang exit 42 barabar. Fn-pointer fixture 1,973 ->
+1,200 B, exit 42; no-main library dono function rakhe.
+Self-emit IR 1,018,453 -> 1,064,905 B (+4.6%, emitter
+vich koi dead function nahi si, nava scan code + globals),
+self-emit median 16 -> 20 ms (+4 ms token scan; chhote
+program te IR/clang bachat is ton waddi, par speed dawa
+nahi). Dropped body sirf brace-balance check hunda hai,
+type-check nahi (stage0 ton farak, note kita).
+Cargo lib 106 + bin 11 + 4 + 1 pass, native 22/22.
+Bootstrap byte-identical sha256
+cc3d41ccba7f09cb2fa020740d9915c57aabd570fdedddd6cea68c5f0b0bbcec,
+1,064,905 B IR, source 230,719 B, stage2 113,184 B.
+
+### E75. Selfhost reachability scan hash-bucket index (2026-12-12, C06)
+Profile: E74 scan har identifier token (~20.4k self-source
+vich) layi saare function (~78) hash compare karda si,
+naal nukta byte dobara scan. Hun 1024-bucket chain index
+(exact + normalized hash alag table), token sirf apni
+balti vekhda hai; nukta flag token scan vich hi fold.
+Behavior barabar proof: purana ate nava emitter ikko
+source te byte-identical IR dinde ne (self-source,
+unused fixture 1,175 B, no-main 802 B, nukta-variant
+dono direction reject barabar). Edge-cap/roots/fn-pointer
+logic ohi, exact+normalized duplicate edge dedup kita.
+Measured self-emit (30 run interleaved, ikko source):
+median 19.89 -> 18.39 ms (-1.50 ms, -7.5%), min
+18.21 -> 17.17 ms. Machine noise wadda hai, is ton
+wadda dawa nahi. Self-emit IR 1,064,905 -> 1,074,774 B
+(+0.93%, bucket globals + chain code).
+Cargo lib 106 + bin 11 + 4 + 1 pass, native 22/22.
+Bootstrap byte-identical sha256
+3976a18dcbc02b3ba35446ddbfec455d655d7810510f1b312515eb5f55fc517b,
+1,074,774 B IR, source 232,904 B, stage2 113,296 B.
+
+### E76. Selfhost string-constant dedup (2026-12-12, C06)
+Parity list dobara check: volatile/prefetch/partition/
+register/alloc-quota hale main vich nahi (dooja worker),
+list badli nahi. Waste: har string literal occurrence da
+alag @str global banda si. Hun 1024-bucket hash chain
+naal canonical (sab ton pehla ikko raw bytes+length)
+index; sirf canonical global emit, reference canonical
+nu jande ne. Escape-variant alag rehnde ne.
+Measured: 10-duplicate fixture IR 8,857 -> 6,418 B
+(-27.5%), @str 11 -> 2, clang/stage0 exit 9 barabar.
+Self-emit @str 914 -> 390, IR 1,074,774 -> 1,046,687 B
+(-2.61%, dedup code samet). Self-emit time 30 run
+interleaved median 17.28 -> 17.29 ms, barabar, speed
+dawa nahi.
+Cargo lib 106 + bin 11 + 4 + 1 pass, native 22/22
+(E76 dedup assert add).
+Bootstrap byte-identical sha256
+bc18701f6aa352cb4e92bc64eff43783e56ad240a4600e13810acc29ae1d1b09,
+1,046,687 B IR, source 235,615 B, stage2 113,376 B.
+
+### E77. Selfhost shared trap block (2026-12-12, C06)
+Waste analysis self-emit IR 1,046,687 B: call lines
+18.0%, br 15.7%, load 13.6%, @str 10.1%, icmp 9.0%;
+named temps 273,061 B (26.1%), align attrs 14,103 B,
+leading spaces 52,110 B. Sab ton wadda safe pattern:
+trap+unreachable pair 1,676 vaar (~63.7 KB, 6.1%),
+har check da alag trap block si. Hun per-function ikko
+shared trap label/block akhir vich; check sirf branch
+karda hai, match-default vi ohi block.
+Measured: self-emit IR 1,046,687 -> 973,669 B
+(-73,018, -6.98%), trap sites 1,676 -> 58 (per
+function). Fixture IR 2,983 -> 2,709 B (-9.2%),
+exit 42 barabar; OOB trap behavior barabar (exit 132
+dono). Self-emit time 30 run interleaved median
+18.02 -> 18.95 ms, noise/worse, speed dawa nahi —
+eh size slice hai.
+Cargo lib 106 + bin 11 + 4 + 1 pass, native 22/22
+(E77 shared-trap assert add).
+Bootstrap byte-identical sha256
+f275aef9521a1505869f111f2aa986a0aaa52b61db98ee98c7e1eb51bc5068ae,
+973,669 B IR, source 236,012 B, stage2 117,536 B.
+Agla waste: named temps 26.1% (temp naam lambai),
+leading spaces 52,110 B, align 14,103 B.
+
+### E78. Selfhost base36 temp/label naam (2026-12-12, C06)
+Naam bytes measure (self-emit IR 973,669 B): %tN
+190,325 B (30,278 vaar, max 15,310), %vN 30,770 B,
+%LN 51,231 B, label-def 31,992 B; baaki naam
+(%pN/%entry/%argc) sirf 898 B, readability layi
+barkarar. Internal temp/alloca/label counter hun
+base36 vich chhapde ne (%tz = 35, %t10 = 36);
+function/param naam nahi badle, debug info emitter
+emit hi nahi karda si, is layi kuchh tutya nahi.
+Measured: self-emit IR 973,669 -> 916,295 B
+(-57,374, -5.89% net helper code samet; gross
+projection 62,901 B si). Fixture IR 1,436 -> 1,411 B
+exit 42 barabar dono. Self-emit time 30 run
+interleaved median 17.53 -> 17.48 ms, barabar,
+speed dawa nahi.
+Cargo lib 106 + bin 11 + 4 + 1 pass, native 22/22
+(E78 base36 assert add).
+Bootstrap byte-identical sha256
+75a1903df80be995c44eb581899f1092367066877544a396606dd68cc2cb3915,
+916,295 B IR, source 236,806 B, stage2 117,592 B.
+Note: branch main ton pichhe hai (#199 proof-elim
+merged), rebase E74 te conflict; merge vele
+coordinator resolve kare.
+Agla waste: leading spaces 52,110 B, align 14,103 B,
+@str 10.1%.
+
+### E79. Selfhost leading-space compaction (2026-12-12, C06)
+IR machine layi hai, function/label structure barkarar
+par instruction indent khatam: 121 indent-only
+ਲਿਖੋ("  ") call, 16 prefix, 138 embedded \n-indent
+hataye. Baseline self-emit IR 916,295 B vich leading
+spaces 46,004 B (23,002 lines x 2; purana 52,110 B
+E77/E78 ton pehlan da si).
+Behavior proof exact: ikko input te nava IR = purana
+IR minus leading spaces, byte-for-byte (dono
+direction verify). Measured: self-emit IR 916,295 ->
+863,302 B (-52,993, -5.78% source shrink samet;
+ikko-input farak -46,004, -5.02%). Chhota fixture
+382 -> 366 B, 42-term chain 9,377 -> 8,947 B, clang
+-O0/-O2 exit 42 dono, stage0 vi 42. Self-emit time
+30 run interleaved median 17.85 -> 18.13 ms, noise
+vich barabar, speed dawa nahi.
+Cargo lib 106 + bin 11 + 4 + 1 pass, native 22/22
+(E79 no-leading-space assert add).
+Bootstrap byte-identical sha256
+af5003d2ee3bc49a9380ea9b7d44a00583f98a23058b5424f79cf6d2b1aaddd2,
+863,302 B IR, source 232,806 B, stage2 113,496 B.
+Note: branch main ton pichhe hai, rebase E74 te
+conflict; merge vele coordinator resolve kare.
+Agla waste candidate: align attributes 14,103 B
+(E76 vele measure), @str ~10%.
+
+### E80. Selfhost align compaction (2026-12-12, C06)
+Align waste measure (self-emit IR 863,302 B): kul
+14,184 B — storage load align 4 x727, store align 4
+x358, @str align 1 x390, @g global align 4 x95,
+text-helper load align 1 x6. Saare ABI-default
+barabar san (ਕਿਸਮਸੰਰੇਖਣ natural alignment dinda hai;
+LLVM align na hove taan ABI alignment mannda hai),
+is layi storage load/store, @g global, @str te
+text-helper align hata ditta. Atomic align lazmi
+barkarar (E72), volatile/DMA/register/packed
+align chhedeya nahi.
+Behavior proof exact: storage/text fixture vich
+nava IR = purana IR minus align, byte-for-byte;
+atomic fixture IR bilkul barabar (6 align barkarar).
+Storage IR 1,940 -> 1,868 B, text 3,192 -> 3,138 B,
+small 366 B barabar; clang -O0/-O2 exit 42 saare.
+Baseline IR ton align strip karke clang -O2 self-emit
+output byte-identical; -O0 self-emit baseline vi
+segfault karda hai (pre-existing), stripped vi ohi.
+Measured: self-emit IR 863,302 -> 847,798 B
+(-15,504, -1.80% source shrink samet). Kul hun
+1,021,161 -> 847,798 B (-17.0%). Self-emit time
+30 run interleaved median 21.3 -> 19.6 ms, min
+17.5 -> 17.2 ms, noise wadda — speed dawa nahi.
+Cargo lib 106 + bin 11 + 4 + 1 + 4 pass, native
+22/22 (E80 no-align assert add, atomic align 8
+assert barkarar).
+Bootstrap byte-identical sha256
+b28adc3604d57839aa1b1eb872b9242d9117d0411938dbd36800197d14a53510,
+847,798 B IR, source 232,301 B, stage2 117,592 B.
+Note: branch main ton pichhe hai, rebase E74 te
+conflict; merge vele coordinator resolve kare.
+Agla waste candidate: @str globals ~10% IR
+(390 constant, dedup E76 baad vi), call/br/load
+lines da pattern analysis.
+Merge note (E80 baad): PR #201 main (proof-elim
+#199, intent/bitwise) naal merge kita, conflict
+resolve: E74-E80 + proof-elim/intent dono barkarar,
+atomic raw form vich ਅੰਦਰਕਿਸਮ restore, usage-flag
+sets te E73/atomic-raw native asserts restore.
+Merged bootstrap byte-identical sha256
+ef78ff8bec254a8af81443d7377dbe5ce9a6b669049b11db4e2561ce4d00eacf,
+831,981 B IR, source 245,173 B, stage2 126,088 B;
+cargo lib 106 + bin 11 + 4 + 1 + 4, native 22/22.
