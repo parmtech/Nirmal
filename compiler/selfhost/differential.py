@@ -181,6 +181,26 @@ barabar pehlan verify, phir 30-run interleaved run
 time median/p25/min (ms) ate binary bytes dono raah
 print. Speed te assert nahi, sirf report; exit/stdout
 farq mismatch hai.
+E131: load pattern analysis — self-emit load 9208
+(18.9% IR), 7670 local alloca, stage0 vi 9209;
+same-block redundant sirf 90. Emitter value cache
+risky ate fayda chhota (0.8%), is layi nahi paya;
+clang mem2reg -O2 load 9208 -> 3041 (-67%) ate
+alloca 1546 -> 31 proof section har vaar verify
+karda hai (representative 17 + self-emit).
+E132: icmp pattern analysis — self-emit icmp 5751
+(165402 B); bool literal constant icmp def 797
+(1,1: 186, 0,1: 611) ate icmp eq i1 x,0 293 waste
+si. Bool literal known-constant temp + bool eq/ne
+constant fold (identity/xor) naal ikko-input IR
+1208254 -> 1186424 B (-1.81%); section representative
+17 + self-emit te const-bool icmp 0 verify karda hai.
+E134: call pattern analysis — self-emit call 4016
+(152062 B, 13.0%); top nirmal_write 904, f40 401,
+f13 304. Private @fN define external san; hun
+internal linkage (public/entry/interrupt/drop
+external barkarar), binary -2.4% runtime -2.5%
+hand-measure. Section external @fN 0 verify karda.
 
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
@@ -189,6 +209,7 @@ import concurrent.futures
 import csv
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -2673,6 +2694,153 @@ def main():
         print(f"ir_verify_cases={len(ir_sizes)} "
               f"ir_bytes={sum(a for a, _ in ir_sizes)} "
               f"o2_bytes={sum(b for _, b in ir_sizes)}")
+
+    # E131 load pattern analysis: self-emit IR vich load
+    # sab ton wadda hissa hai (9208 load, 227642 B,
+    # 18.9%), par 7670 local alloca load ne ate stage0
+    # vi ikko ginati (9209) paunda hai — alloca model
+    # dono compiler da hai. Same-block redundant load
+    # sirf 90 (2247 B); call paar cache rakho taan vi
+    # 394 (9780 B, 0.8%). Emitter vich value cache
+    # invalidation (store/call/branch/loop) risky hai
+    # ate fayda chhota, is layi cache nahi paya: clang
+    # mem2reg -O2 te load 9208 -> 3041 (-67%) ate
+    # alloca 1546 -> 31 kar dinda hai. Eh section ohi
+    # proof har vaar verify karda hai: representative
+    # 17 + self-emit, emitter IR vs clang -O2 reprint
+    # load/alloca ginati; kul load ate alloca dono
+    # ghatne chahide ne, nahi taan mismatch.
+    mem_counts = []  # (load pehlan, load baad,
+    #                   alloca pehlan, alloca baad)
+    def _synth_mem2reg_cases(item):
+        nonlocal match, stage0_only
+        name, src = item
+        cdir = work / f"synth-mem2reg-{name}"
+        cdir.mkdir()
+        e_rc, ir = run([str(emitter), str(src)])
+        ll = cdir / "out.ll"
+        if e_rc == 42 and ir:
+            ll.write_bytes(ir)
+        cases.append((f"mem2reg/{name}", src, False, None))
+        o_rc = None
+        o2 = cdir / "o2.ll"
+        if ll.exists():
+            o_rc, _ = run([CLANG, "-x", "ir", "-O2", "-S",
+                           "-emit-llvm", str(ll),
+                           "-o", str(o2)])
+        if o_rc == 0 and o2.exists():
+            o2_ir = o2.read_bytes()
+            with tally_lock:
+                match += 1
+                mem_counts.append((
+                    ir.count(b"=load "),
+                    o2_ir.count(b"= load "),
+                    ir.count(b"=alloca "),
+                    o2_ir.count(b"= alloca ")))
+        else:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"mem2reg/{name}: o2 rc={o_rc}")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_mem2reg_cases, verify_items))
+    if mem_counts:
+        load_a = sum(a for a, _, _, _ in mem_counts)
+        load_b = sum(b for _, b, _, _ in mem_counts)
+        allo_a = sum(c for _, _, c, _ in mem_counts)
+        allo_b = sum(d for _, _, _, d in mem_counts)
+        print(f"mem2reg_cases={len(mem_counts)} "
+              f"loads={load_a}->{load_b} "
+              f"allocas={allo_a}->{allo_b}")
+        if not (load_b < load_a and allo_b < allo_a):
+            mismatches.append(
+                f"mem2reg: loads {load_a}->{load_b} "
+                f"allocas {allo_a}->{allo_b} ghatte nahi")
+
+    # E132 icmp pattern analysis: self-emit icmp 5751
+    # (165402 B), sab ton wadda pattern range pair
+    # (uge/sgt/slt literal) si, par asal waste bool
+    # literal si: icmp eq i32 1,1 (186) + 0,1 (611)
+    # constant def, ate icmp eq i1 x,0 (293, x==ਝੂਠ).
+    # Bool literal hun known-constant temp hai (E124
+    # mechanism), bool eq/ne constant fold identity/
+    # xor hai; NaN fcmp chhedeya nahi. Eh section
+    # representative 17 + self-emit te verify karda
+    # hai ke constant bool icmp def koi nahi bacha.
+    # E133 range pair single-compare: signed mul ate
+    # fused x*a+b da slt+sgt+or pair (self-emit 122
+    # vaar / 11365 B) hun sub + ikko icmp ugt hai
+    # ((x-lo) u> (hi-lo)); eh section pair pattern
+    # 0 vi verify karda hai.
+    icmp_counts = []
+    def _synth_icmp_cases(item):
+        nonlocal match, stage0_only
+        name, src = item
+        e_rc, ir = run([str(emitter), str(src)])
+        cases.append((f"icmp/{name}", src, False, None))
+        bad = ir.count(b"=icmp eq i32 1,1") + \
+            ir.count(b"=icmp eq i32 0,1") + \
+            len(re.findall(
+                rb"(%t\w+)=icmp slt (i\d+) (%t\w+),-?\d+\n"
+                rb"(%t\w+)=icmp sgt \2 \3,-?\d+\n"
+                rb"%t\w+=or i1 \1,\4\n", ir))
+        if e_rc == 42 and ir and bad == 0:
+            with tally_lock:
+                match += 1
+                icmp_counts.append(
+                    ir.count(b"=icmp ") + ir.count(b"=fcmp "))
+        else:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"icmp/{name}: rc={e_rc} const-bool={bad}")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_icmp_cases, verify_items))
+    if icmp_counts:
+        print(f"icmp_cases={len(icmp_counts)} "
+              f"icmp_total={sum(icmp_counts)} "
+              f"const_bool_icmp=0")
+
+    # E134 call pattern analysis: self-emit call 4016
+    # (152062 B, 13.0% IR); top callee nirmal_write
+    # 904, f40 401, f13 304, f6 244. Chhote define
+    # sirf 2 (<=12 line), tail/musttail 0. Asal safe
+    # pattern linkage si: private @fN define external
+    # san, clang inline/IPCP ghatt karda si. Hun
+    # private @fN internal hai (public/entry/
+    # interrupt/drop external barkarar); hand-measure
+    # binary -2.4%, self-emit runtime median -2.5%.
+    # Eh section representative 17 + self-emit te
+    # verify karda hai ke koi private @fN define
+    # external nahi bacha.
+    call_counts = []
+    def _synth_call_cases(item):
+        nonlocal match, stage0_only
+        name, src = item
+        e_rc, ir = run([str(emitter), str(src)])
+        cases.append((f"call/{name}", src, False, None))
+        bad = len(re.findall(
+            rb"(?m)^define (?!internal )[^@\n]*@f\d+\(", ir))
+        if e_rc == 42 and ir and bad == 0:
+            with tally_lock:
+                match += 1
+                call_counts.append(len(re.findall(
+                    rb"(?m)^(?:%\w+=)?(?:tail |musttail )?"
+                    rb"call ", ir)))
+        else:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"call/{name}: rc={e_rc} external-fN={bad}")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_call_cases, verify_items))
+    if call_counts:
+        print(f"call_cases={len(call_counts)} "
+              f"call_total={sum(call_counts)} "
+              f"external_fN=0")
 
     # E118 compile-time benchmark: representative 17
     # program + self-source, stage0 emit-ir vs emitter,

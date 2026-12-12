@@ -3233,6 +3233,208 @@ Bootstrap byte-identical sha256
 326fa376b5539ae0f8e5c7d732ea6b47bf516c281990a5d743b24bb7da9f1a90,
 IR 1,336,197 B, source 501,849 B, stage2 229,784 B.
 Cargo lib 110 + bin 11 + 4 + 2 + native 22/22 + 4 pass.
+### E132. Bool literal constant + bool eq/ne fold (2026-12-13, C06)
+Icmp pattern analysis (self-emit IR 1,204,286 B):
+icmp/fcmp 5,751 (165,402 B, 13.7%). Pattern ginati:
+uge i32 temp,lit 943, sgt 840, eq i32 temp,lit 804,
+eq i32 0,1 611, slt temp,lit 376, slt temp,0 313,
+eq i1 temp,temp 293, eq i32 1,1 186. Range pair
+sab ton wadda hai par asal waste bool literal si:
+ਸੱਚ/ਝੂਠ icmp eq i32 1,1/0,1 constant def
+paunda si (797 vaar), ate x==ਝੂਠ icmp eq i1 x,0
+(293 vaar). Hun bool literal known-constant temp
+hai (E124 mechanism, def emit nahi, operand 1/0,
+br true/false), bool eq/ne constant fold hai:
+x==ਸੱਚ/x!=ਝੂਠ identity sidha x, x==ਝੂਠ/x!=ਸੱਚ
+xor i1 x,1, dono constant hon taan constant
+result. NaN fcmp chhedeya nahi.
+Ikko-input self-emit IR 1,208,254 -> 1,186,424 B
+(-21,830, -1.81%), icmp 5,751 -> 4,954, const-bool
+icmp 797 -> 0, xor i1 294. Fixture (decl/assign/
+call/if/&&/||/!/eq/ne/struct) IR 3,231 -> 2,883 B,
+clang -O0/-O2 exit 42 stage0 barabar. Self-emit
+time 30-run interleaved median 108.76 -> 108.07 ms,
+p25 97.35 -> 97.84, min 73.8 -> 75.6 (loadavg
+3.79) — noise vich barabar, speed dawa nahi.
+Differential vich icmp section add kita:
+representative 17 + self-emit te const-bool icmp
+0 verify hunda hai. Merged main te cases 725
+match 517 both-reject 208 known-gap 0 mismatch 0
+elapsed 123.1 s, icmp_cases 18
+icmp_total 4846 const_bool_icmp 0.
+Bootstrap byte-identical sha256
+672f66a2ded027833ba65791f2e6dbe9e2ea8cdb4d413d3ed71aaa2f92b084ca,
+IR 1,189,633 B, source 541,023 B, stage2 234,448 B.
+Cargo lib 110 + bin 11 + 4 + 6 + native 22/22 + 4 pass.
+### E133. Range pair single-compare (2026-12-13, C06)
+Range check pair ginati self-emit vich: signed mul
+ate fused x*a+b da slt+sgt+or pair 122 vaar /
+11,365 B si (icmp kul 4,720). Unsigned trick
+(x - lo) u> (hi - lo) ikko compare hai: sub wrap
+defined hai, lo..hi andar hon te farak hi-lo ton
+ghat ja barabar, bahar hon te wrap karke wadda.
+Model verify har width (8/16/32/64) boundary +
+20k random case bad 0, jad lo/hi width andar hon
+(full-range hi-lo = 2^width-1 vi sahi). Caller
+guarantee: signed mul/fused vich c/a >= 2, is
+layi lo >= MIN/2, hi <= MAX/2, hi-lo emitter i32
+hisaab vich fit (<= 2147483647), lo MIN nahi.
+Helper ਸੀਮਾਜਾਂਚ dono site te: signed mul
+(i32/i16) ate fused signed; unsigned pehlan hi
+ikko ugt si, barkarar. Trap ohi, result ohi.
+Boundary runtime 134 case (i32 mul c
+2/-2/3/-3/7/-7/1000/-1000, fused a/b 3+1/2+0/
+7+5/1000+999, i16 mul, x lo-1/lo/hi/hi+1/MIN/
+MAX) stage0 = purana = nava exit/signal, bad 0.
+Ikko-input self-emit IR 1,189,633 -> 1,186,201 B
+(-3,432, -0.288%), icmp 4,720 -> 4,598 (-122,
+pair ginati barabar), pair pattern 122 -> 0
+differential icmp section verify karda hai.
+Bench mul-heavy loop 20M (30-run interleaved do
+vaar, exit 214 teeno): purana median 54.72/55.76,
+nava 54.09/54.84 ms (-1.2%/-1.7%), stage0
+80.48/80.69 ms (intrinsic). Collatz branch
+median purana 14.84/15.18, nava 14.86/15.40,
+stage0 14.76/14.86 ms — noise vich barabar,
+speed dawa nahi, slow vi pakka nahi.
+Differential cases 725 match 517 both-reject 208
+known-gap 0 mismatch 0 elapsed 217.3 s,
+icmp_cases 18 icmp_total 4723 const_bool_icmp 0.
+Bootstrap byte-identical sha256
+f2aab41be5cdd35baf5fe7ddb2e0725b291c79eb3b7cfd5cd4cd9335c4544d62,
+IR 1,188,640 B, source 542,442 B, stage2 234,480 B
+(merged main, N1 E133 fence samet).
+Cargo lib 110 + bin 11 + 4 + 6 + native 22/22 + 4 pass.
+### E134. Call pattern internal linkage (2026-12-13, C06)
+Call analysis self-emit IR 1,188,640 B vich: call
+instruction 4,016 (152,062 B, 13.0%); top callee
+nirmal_write 904, f40 401, f13 304, f6 244,
+f34 188, sadd intrinsic 159. Chhote define sirf
+2 (<=12 line), tail/musttail 0, single-call define
+34. Asal safe pattern linkage si: private @fN
+define external san (stage0 vi external hai),
+clang inline/IPCP ghatt karda si. Hun private @fN
+internal linkage hai; public @pub, entry
+@nirmal_entry, interrupt x86_intrcc ate drop
+@drop external barkarar, ohna de symbol bahar ton
+link hunde ne. Fixture private internal + public/
+entry external, clang -O2 exit 42 stage0 barabar.
+Numbers ikko-input: IR 1,189,785 -> 1,191,306 B
+(+1,521, +0.13% "internal " shabad), internal
+define 170, external sirf entry+main. Binary
+clang -O2 234,480 -> 228,880 B (-5,600, -2.39%).
+Hand-transform bench 30-run interleaved self-emit
+runtime median 72.34 -> 70.50 ms (-2.5%), p25
+71.27 -> 68.04, min 70.39 -> 67.18. Nava emitter
+emit time median 75.82 -> 75.50 ms noise barabar.
+Differential vich call section add kita:
+representative 17 + self-emit te external @fN 0
+verify hunda hai. Cases 744 match 536 both-reject
+208 known-gap 0 mismatch 0 elapsed 284.3 s (load),
+call_cases 18 call_total 4087 external_fN 0.
+Bootstrap byte-identical sha256
+ef690d641376557ab29c1d457904b6549d7ba6275ec648861cd3755a558721a7,
+IR 1,191,306 B, source 542,922 B, stage2 228,888 B.
+Cargo lib 110 + bin 11 + 4 + 6 + native 22/22 + 4 pass
+(E134 assert add, 4 purane define assert internal
+form te update).
+### E131. Load pattern analysis + mem2reg proof (2026-12-13, C06)
+Load waste 17.7% da analysis (self-emit IR
+1,204,286 B): load 9,208 (227,642 B, 18.9%),
+local alloca ptr 7,670, global 790, temp-ptr 748;
+type i32 8,003, %x text 1,026, i1 131, i64 26,
+i8 22. Store 3,220 (79,514 B), alloca 1,546
+(26,001 B). Same-block redundant load (ikko ptr,
+vichkar store/call nahi) sirf 90 (2,247 B); call
+paar alloca cache rakho taan 394 (9,780 B, 0.8%
+IR). Stage0 vi ikko model hai: load 9,209, alloca
+1,547 ikko source te. Is layi emitter value cache
+nahi paya: invalidation (store/call/branch/loop/
+borrow escape) risky hai ate fayda vad ton vad
+0.8% IR, jad ke clang mem2reg -O2 te load
+9,208 -> 3,041 (-67%) ate alloca 1,546 -> 31 kar
+dinda hai — bache load global/escaped ne.
+Differential vich mem2reg section add kita:
+representative 17 + self-emit, emitter IR vs
+clang -O2 reprint load/alloca ginati, kul dono
+ghatne shart hai nahi taan mismatch. Emitter
+badalna nahi peya, behavior barabar.
+Differential cases 705 match 497 both-reject 208
+known-gap 0 mismatch 0 elapsed 126.9 s.
+Bootstrap byte-identical sha256
+2f00ad66ba9f9ed04c49e0be5d24d1676300de0fae5e69bfbe2fb95b41713c23,
+IR 1,204,286 B, source 537,357 B, stage2 234,448 B.
+Cargo lib 110 + bin 11 + 4 + 6 + native 22/22 + 4 pass.
+### E130. While-end continuation label reuse (2026-12-13, C06)
+Bache khaali block 431 (8,987 B) vicho while-end
+pattern: block da akhri ਜਦਤੱਕ, end label + br
+continuation (outer cond / if join / match join)
+khaali block banda si. Source vich while-last-in-block
+34 (246 ਜਦਤੱਕ vicho). Hun parent continuation hint
+(ਅੰਤਸੰਕੇਤ: while body = cond label, if then/else =
+join, match arm = join) dinda hai; akhri ਜਦਤੱਕ
+pre-scan (body brace match, string/char/comment
+andar de brace nahi, 2048-byte cap fail-safe purana
+raah) naal pehchanda hai ate while-end ohi
+continuation label hai — end label define nahi hunda,
+break vi sidha continuation te, parent br dobara
+nahi paunda (ਸੰਕੇਤਵਰਤਿਆ flag). Safety: ਸਫਾਈ
+(destructor) local scope vich hove taan hint nahi
+vartda (cleanup while-end block vich chalda hai, skip
+nahi hona chahida); unsafe block andar hint saaf hai
+(unsafe baad wala statement skip nahi hunda). Phi
+emitter vich hai hi nahi, predecessor masla nahi.
+Fixture nested-while/if-while/match-while/
+break/continue/cleanup-guard/unsafe IR 4,934 ->
+4,900 B, khaali block 5 -> 3, clang -O0/-O2 exit 42
+stage0 barabar (cleanup log ate unsafe baad wala
+statement dono verify).
+Ikko-input self-emit IR 1,202,659 -> 1,202,075 B
+(-584, -0.049%), khaali block 435 -> 407
+(9,071 -> 8,487 B). Cap 512/1024 IR -439/-500 B si,
+2048 sab ton zyada bachat.
+Self-emit time 30-run interleaved do vaar: purana
+median 71.38/71.36 ms, nava 72.30/71.50 ms — noise
+vich barabar, speed dawa nahi.
+Differential cases 687 match 479 both-reject 208
+known-gap 0 mismatch 0 elapsed 297.8 s (merged main, load).
+Bootstrap byte-identical sha256
+2f00ad66ba9f9ed04c49e0be5d24d1676300de0fae5e69bfbe2fb95b41713c23,
+IR 1,204,286 B, source 537,357 B, stage2 234,448 B
+(merged main).
+Cargo lib 110 + bin 11 + 4 + 6 + native 22/22 + 4 pass
+(E130 native assert add).
+### E129. Else-if join label reuse (2026-12-13, C06)
+Bache khaali block measure (self-emit 1,195,872 B):
+khaali block (label + br) 643 (13,386 B), target
+agla label 472, target-empty-chain 274. Sab ton
+wadda safe pattern else-if join chain si (source vich
+212 ਨਹੀਂਤਾਂ ਜੇ): har andar wala join label + br bahar
+wale join te khaali block banda si. Hun ਜੋੜਸੰਕੇਤ hint
+naal andar wala ਜੇ bahar wale join label hi vartda
+hai, andar wala join define karda hai, bahar wala
+dobara define nahi karda (ਸੰਕੇਤਦਿੱਤਾ flag); chain
+saari ikko join te. Else fallthrough br join lazmi
+rehnda hai (LLVM block terminator; br hata ke test
+kita, clang reject karda hai).
+Fixture else-if chain IR 1,028 -> 994 B, clang
+-O0/-O2 exit 42 stage0 barabar; all-return else-if
+ate loop break/continue else-if edge vi exit 42.
+Ikko-input (nava emitter source) self-emit IR
+1,196,709 -> 1,192,244 B (-4,465, -0.373%),
+khaali block 643 -> 431 (13,386 -> 8,987 B).
+Self-emit time 30-run interleaved median purana
+69.71 -> nava 70.19 ms, p25 68.93 -> 69.23, min
+68.33 -> 68.71 — noise vich barabar, speed dawa
+nahi. Bache khaali 431: while-end/match-check/
+short-circuit join pattern, target-empty-chain 82.
+Differential cases 686 match 478 both-reject 208
+known-gap 0 mismatch 0 elapsed 151.8 s (merged main dobara run).
+Bootstrap byte-identical sha256
+2aa5b88dbb4fef97f9ff5b219d17fabc13d0e500125c5cecb1686a85733cbc03,
+IR 1,192,244 B, source 529,848 B, stage2 234,328 B.
+Cargo lib 110 + bin 11 + 4 + 6 + native 22/22 + 4 pass
+(E129 native assert add).
 ### E128. If-no-else empty else block elimination (2026-12-13, C06)
 Br fallthrough analysis (self-emit 1,202,129 B):
 unconditional br 4,352, agle label te fallthrough
