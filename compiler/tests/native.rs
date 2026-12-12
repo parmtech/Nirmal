@@ -1490,6 +1490,52 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "fma reject: {bad}");
         }
+        // Atomic store + fence parity E68 (C06): ਪਰਮਾਣੂਲਿਖੋ
+        // store atomic, ਅੜਿੱਕਾ/ਰੁਕਾਵਟ seq_cst fence inside
+        // ਅਸੁਰੱਖਿਅਤ, order aliases + validity (load cannot
+        // release, store cannot acquire); exit 42.
+        fs::write(
+            &input,
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 4];\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਪਰਮਾਣੂਲਿਖੋ(ਗਿਣਤੀ[1], 40, ਰਿਹਾਈ); \
+             ਅਸੁਰੱਖਿਅਤ { ਅੜਿੱਕਾ(); ਰੁਕਾਵਟ(); } \
+             ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਗਿਣਤੀ[1], ਗ੍ਰਹਿਣ) != 40 { ਵਾਪਸ 1; } \
+             ਜੇ ਪਰਮਾਣੂਵਧਾਓ(ਗਿਣਤੀ[1], 2, ਗ੍ਰਹਿਣਛੱਡ) != 40 { ਵਾਪਸ 2; } \
+             ਪਰਮਾਣੂਲਿਖ(ਗਿਣਤੀ[2], 7, ਢਿੱਲਾ); \
+             ਜੇ ਪਰਮਾਣੂਪੜ੍ਹ(ਗਿਣਤੀ[2], ਪੱਕਾ) != 7 { ਵਾਪਸ 3; } \
+             ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਗਿਣਤੀ[1], ਕ੍ਰਮਬੱਧ); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "atomic store emit");
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert_eq!(ir.matches("store atomic").count(), 2, "{ir}");
+        assert_eq!(ir.matches("fence seq_cst").count(), 2, "{ir}");
+        assert!(ir.contains("release"), "{ir}");
+        assert!(ir.contains("acq_rel"), "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "atomic store run");
+        for bad in [
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗ: [ਪੂਰਨ੩੨; 1];\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਪਰਮਾਣੂਲਿਖੋ(ਗ[0], 1, ਗ੍ਰਹਿਣ); ਵਾਪਸ 42; }\n",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗ: [ਪੂਰਨ੩੨; 1];\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਗ[0], ਰਿਹਾਈ); }\n",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗ: [ਪੂਰਨ੩੨; 1];\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਪਰਮਾਣੂਲਿਖੋ(ਗ[0], 1, ਅਣਜਾਣ); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅੜਿੱਕਾ(); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਅੜਿੱਕਾ(1); } ਵਾਪਸ 42; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "atomic reject: {bad}");
+        }
         // Bootstrap proof E45: stage1 emitter (built by stage0
         // Rust compiler) compiles its own source; clang+host_io
         // builds stage2; stage2 emits byte-identical IR for the

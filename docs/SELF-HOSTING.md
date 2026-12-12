@@ -94,3 +94,4 @@ har stage proof naal; complete da daava sirf bootstrap proof te.
 - Modules visibility C10: private/missing-import/unknown-module/cyclic/duplicate-module/bare-cross-module reject, same-name functions in two modules (module-hashed public symbol), duplicate-normalized nukta compare, bootstrap byte-identical sha256 b70f7d1d. Bacha: multi-file driver loading.
 - Min/max parity E66 (C06): ਘੱਟੋਘੱਟ/ਵੱਧੋਵੱਧ emitter vich, bootstrap byte-identical sha256 4bd422e7.
 - FMA parity E67: ਫਮਾ/ਗੁਣਾਜੋੜ llvm.fma.f64 emitter vich, bootstrap byte-identical sha256 f7a9cdd3.
+- Atomic store + fence parity E68 (C06): ਪਰਮਾਣੂਲਿਖੋ/ਅੜਿੱਕਾ emitter vich, bootstrap byte-identical sha256 46b924df.

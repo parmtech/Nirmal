@@ -1582,6 +1582,27 @@ IR 3714 -> 3214 B, `icmp uge` 2 -> 0, overflow calls 5 -> 3
 Tests: lib 97 -> 98 pass (nava c16 test: proven + oversized +
 second-write-kill + underflow-range cases).
 
+### E68. Selfhost atomic store + fence parity (2026-12-12, C06)
+Stage0 builtins di systematic list docs/C06-BUILTIN-PARITY.md
+vich save kiti. Emitter vich ਪਰਮਾਣੂਲਿਖੋ (alias ਪਰਮਾਣੂਲਿਖ)
+store atomic, ਅੜਿੱਕਾ (alias ਰੁਕਾਵਟ) fence seq_cst
+ਅਸੁਰੱਖਿਅਤ boundary lazmi (unsafe depth track), atomic
+aliases (ਪਰਮਾਣੂਪੜ੍ਹ/ਵਧਾ), order aliases (ਨਰਮ/ਫੜ/ਮੁਕਤ/
+ਪੱਕਾ) te validity stage0 v0.6-09/10: load release/acq_rel
+reject, store acquire/acq_rel reject, unknown order reject.
+Fixture emitter IR clang -O2 exit 42, stage0 vi 42; 2 store
+atomic, 2 fence; galat order/fence 5 case exit 1. Cargo lib
+102 + bin 10 + conformance/dialect/text 9 pass; native 20/21
+(float-exponent pre-existing fail, E64 unmerged).
+Bootstrap byte-identical sha256
+46b924df40bbdc6c9c14a5b787517def8b78471c3a376f48684c6b7ebf5e614b,
+938,991 B IR, source 194,213 B, stage2 108,120 B.
+Rebase union vich duplicate declare block (llvm.trap do
+vaari, clang reject) vi dedup kita — main te pehlan da bug si.
+Note: 6-operand || condition emitter subset vich parse nahi
+hunda — flag-variable form vartya, bootstrap proof naal.
+Bache C06 gaps: ਟੁਕੜਾ slice, ਅੱਖਰਗਿਣਤੀ, ਫਾਈਲਲਿਖੋ,
+atomic raw-pointer operand, string alias verification.
 ### C16 slice 2. Step/decrement counter proof + compile-speed baseline (2026-12-12)
 `j = j + k` (k>=1, bound-1+k <= i32::MAX) te reverse `k = k - k`
 (lower-bound cond, min-k >= i32::MIN) proven step, checked
@@ -1594,7 +1615,7 @@ Compile-speed baseline (owner bar): 3000 function, 506 KB
 source emit-ir ~1.0-1.2 s user time, max RSS 22.7 MB
 (shared CPU throttling karke real time vadh; user time asal).
 
-### E68. Out of box (originally N2 E25; renumbered at C20 integration, E25 taken by float) (2026-12-12, N2, owner order)
+### E69. Out of box (originally N2 E25; renumbered at C20 integration, E25 taken by float) (2026-12-12, N2, owner order)
 Saariyaan cheezaan side te rakh ke sochya, har idea parkhan
 jog hai jaan sach naal radd:
 - **Compile-time execution / partial evaluation:** kam compile

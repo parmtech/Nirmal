@@ -98,6 +98,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਯੋਗਟੀਚਾ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਿਰਲੇਖਟੀਚਾ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅੱਖਰਲੰਬਾਈ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਸੁਰੱਖਿਅਤਡੂੰਘਾਈ: [ਪੂਰਨ੩੨; 1];
 ਕੰਮ ਅੰਕਛਾਪੋ(d: ਪੂਰਨ੩੨) {
     ਜੇ d == 0 { ਲਿਖੋ("0"); ਵਾਪਸ; }
     ਜੇ d == 1 { ਲਿਖੋ("1"); ਵਾਪਸ; }
@@ -1315,8 +1316,33 @@
         ਆਖਰੀਕਿਸਮ[0] = 0;
         ਵਾਪਸ ਜੁੜ;
     }
-    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਵਧਾਓ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਪੜ੍ਹੋ") {
+    // Fence parity E68 (C06): ਅੜਿੱਕਾ (alias ਰੁਕਾਵਟ) seq_cst
+    // fence, ਅਸੁਰੱਖਿਅਤ boundary lazmi (stage0 v0.6-05/06),
+    // khaali type. Hardware naam user function ton jeetda hai.
+    ਜੇ (ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਅੜਿੱਕਾ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਰੁਕਾਵਟ"))
+        && ਝਾਕੋ(s) == 40 {
+        ਜੇ ਅਸੁਰੱਖਿਅਤਡੂੰਘਾਈ[0] <= 0 { ਵਾਪਸ -1; }
+        ਜੇ ਉਮੀਦ(s, 40) == ਝੂਠ { ਵਾਪਸ -1; }
+        ਜੇ ਉਮੀਦ(s, 41) == ਝੂਠ { ਵਾਪਸ -1; }
+        ਲਿਖੋ("  fence seq_cst\n");
+        ਆਖਰੀਕਿਸਮ[0] = 3;
+        ਵਾਪਸ ਨਵਾਂਅਸਥਾਈ();
+    }
+    // Atomic load/store/add parity E68 (C06): ਪਰਮਾਣੂਲਿਖੋ store
+    // add kita, aliases, order validity stage0 v0.6-09/10
+    // (load release nahi, store acquire nahi).
+    ਬਦਲ ਪਰਮਾਣੂਹੈ = ਝੂਠ;
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਵਧਾਓ") { ਪਰਮਾਣੂਹੈ = ਸੱਚ; }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਵਧਾ") { ਪਰਮਾਣੂਹੈ = ਸੱਚ; }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਪੜ੍ਹੋ") { ਪਰਮਾਣੂਹੈ = ਸੱਚ; }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਪੜ੍ਹ") { ਪਰਮਾਣੂਹੈ = ਸੱਚ; }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਲਿਖੋ") { ਪਰਮਾਣੂਹੈ = ਸੱਚ; }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਲਿਖ") { ਪਰਮਾਣੂਹੈ = ਸੱਚ; }
+    ਜੇ ਪਰਮਾਣੂਹੈ {
         ਬਦਲ ਵਧਾਓਹੈ = ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਵਧਾਓ");
+        ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਵਧਾ") { ਵਧਾਓਹੈ = ਸੱਚ; }
+        ਬਦਲ ਲਿਖੋਹੈ = ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਲਿਖੋ");
+        ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਲਿਖ") { ਲਿਖੋਹੈ = ਸੱਚ; }
         ਜੇ ਉਮੀਦ(s, 40) == ਝੂਠ { ਵਾਪਸ -1; }
         ਬਦਲ ਭਸ਼ੁਰੂ = ਨਾਂਪੜ੍ਹੋ(s);
         ਜੇ ਭਸ਼ੁਰੂ < 0 { ਵਾਪਸ -1; }
@@ -1341,44 +1367,69 @@
         ਅਸਥਾਈਛਾਪੋ(ਸੂਚਕ2);
         ਲਿਖੋ("\n");
         ਬਦਲ ਵਾਧਾ = -1;
-        ਜੇ ਵਧਾਓਹੈ {
+        ਜੇ ਵਧਾਓਹੈ || ਲਿਖੋਹੈ {
             ਜੇ ਉਮੀਦ(s, 44) == ਝੂਠ { ਵਾਪਸ -1; }
             ਉਮੀਦਕਿਸਮ[0] = ਭੰਡਾਰਕਿਸਮ[g2];
             ਵਾਧਾ = ਜੋੜ(s);
-            ਜੇ ਵਾਧਾ < 0 { ਵਾਪਸ -1; }
+            ਜੇ ਵਾਧਾ < 0 || ਆਖਰੀਕਿਸਮ[0] != ਭੰਡਾਰਕਿਸਮ[g2] { ਵਾਪਸ -1; }
         }
         ਜੇ ਉਮੀਦ(s, 44) == ਝੂਠ { ਵਾਪਸ -1; }
         ਬਦਲ ਕ੍ਰਮਸ਼ੁਰੂ = ਨਾਂਪੜ੍ਹੋ(s);
         ਜੇ ਕ੍ਰਮਸ਼ੁਰੂ < 0 { ਵਾਪਸ -1; }
         ਬਦਲ ਕ੍ਰਮਲੰਬ = ਨਾਂਲੰਬਾਈ[0];
         ਜੇ ਉਮੀਦ(s, 41) == ਝੂਠ { ਵਾਪਸ -1; }
+        ਬਦਲ ਕ੍ਰਮਕੋਡ = -1;
+        ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਕ੍ਰਮਸ਼ੁਰੂ, ਕ੍ਰਮਲੰਬ, "ਢਿੱਲਾ")
+            || ਸ਼ਬਦਬਰਾਬਰ(s, ਕ੍ਰਮਸ਼ੁਰੂ, ਕ੍ਰਮਲੰਬ, "ਨਰਮ") { ਕ੍ਰਮਕੋਡ = 0; }
+        ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਕ੍ਰਮਸ਼ੁਰੂ, ਕ੍ਰਮਲੰਬ, "ਗ੍ਰਹਿਣ")
+            || ਸ਼ਬਦਬਰਾਬਰ(s, ਕ੍ਰਮਸ਼ੁਰੂ, ਕ੍ਰਮਲੰਬ, "ਫੜ") { ਕ੍ਰਮਕੋਡ = 1; }
+        ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਕ੍ਰਮਸ਼ੁਰੂ, ਕ੍ਰਮਲੰਬ, "ਰਿਹਾਈ")
+            || ਸ਼ਬਦਬਰਾਬਰ(s, ਕ੍ਰਮਸ਼ੁਰੂ, ਕ੍ਰਮਲੰਬ, "ਮੁਕਤ") { ਕ੍ਰਮਕੋਡ = 2; }
+        ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਕ੍ਰਮਸ਼ੁਰੂ, ਕ੍ਰਮਲੰਬ, "ਗ੍ਰਹਿਣਛੱਡ") { ਕ੍ਰਮਕੋਡ = 3; }
+        ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਕ੍ਰਮਸ਼ੁਰੂ, ਕ੍ਰਮਲੰਬ, "ਕ੍ਰਮਬੱਧ")
+            || ਸ਼ਬਦਬਰਾਬਰ(s, ਕ੍ਰਮਸ਼ੁਰੂ, ਕ੍ਰਮਲੰਬ, "ਪੱਕਾ") { ਕ੍ਰਮਕੋਡ = 4; }
+        ਜੇ ਕ੍ਰਮਕੋਡ < 0 { ਵਾਪਸ -1; }
+        ਜੇ ਵਧਾਓਹੈ == ਝੂਠ && ਲਿਖੋਹੈ == ਝੂਠ && (ਕ੍ਰਮਕੋਡ == 2 || ਕ੍ਰਮਕੋਡ == 3) {
+            ਵਾਪਸ -1;
+        }
+        ਜੇ ਲਿਖੋਹੈ && (ਕ੍ਰਮਕੋਡ == 1 || ਕ੍ਰਮਕੋਡ == 3) { ਵਾਪਸ -1; }
         ਬਦਲ ਨਤੀਜਾ2 = ਨਵਾਂਅਸਥਾਈ();
-        ਲਿਖੋ("  ");
-        ਅਸਥਾਈਛਾਪੋ(ਨਤੀਜਾ2);
-        ਜੇ ਵਧਾਓਹੈ {
-            ਲਿਖੋ(" = atomicrmw add ptr ");
-            ਅਸਥਾਈਛਾਪੋ(ਪਤਾ3);
-            ਲਿਖੋ(", ");
+        ਜੇ ਲਿਖੋਹੈ {
+            ਲਿਖੋ("  store atomic ");
             ਕਿਸਮਨਾਂਛਾਪੋ(ਭੰਡਾਰਕਿਸਮ[g2]);
             ਲਿਖੋ(" ");
             ਅਸਥਾਈਛਾਪੋ(ਵਾਧਾ);
-            ਲਿਖੋ(" ");
-        } ਨਹੀਂਤਾਂ {
-            ਲਿਖੋ(" = load atomic ");
-            ਕਿਸਮਨਾਂਛਾਪੋ(ਭੰਡਾਰਕਿਸਮ[g2]);
             ਲਿਖੋ(", ptr ");
             ਅਸਥਾਈਛਾਪੋ(ਪਤਾ3);
             ਲਿਖੋ(" ");
+        } ਨਹੀਂਤਾਂ {
+            ਲਿਖੋ("  ");
+            ਅਸਥਾਈਛਾਪੋ(ਨਤੀਜਾ2);
+            ਜੇ ਵਧਾਓਹੈ {
+                ਲਿਖੋ(" = atomicrmw add ptr ");
+                ਅਸਥਾਈਛਾਪੋ(ਪਤਾ3);
+                ਲਿਖੋ(", ");
+                ਕਿਸਮਨਾਂਛਾਪੋ(ਭੰਡਾਰਕਿਸਮ[g2]);
+                ਲਿਖੋ(" ");
+                ਅਸਥਾਈਛਾਪੋ(ਵਾਧਾ);
+                ਲਿਖੋ(" ");
+            } ਨਹੀਂਤਾਂ {
+                ਲਿਖੋ(" = load atomic ");
+                ਕਿਸਮਨਾਂਛਾਪੋ(ਭੰਡਾਰਕਿਸਮ[g2]);
+                ਲਿਖੋ(", ptr ");
+                ਅਸਥਾਈਛਾਪੋ(ਪਤਾ3);
+                ਲਿਖੋ(" ");
+            }
         }
-        ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਕ੍ਰਮਸ਼ੁਰੂ, ਕ੍ਰਮਲੰਬ, "ਕ੍ਰਮਬੱਧ") { ਲਿਖੋ("seq_cst"); }
-        ਨਹੀਂਤਾਂ ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਕ੍ਰਮਸ਼ੁਰੂ, ਕ੍ਰਮਲੰਬ, "ਗ੍ਰਹਿਣ") { ਲਿਖੋ("acquire"); }
-        ਨਹੀਂਤਾਂ ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਕ੍ਰਮਸ਼ੁਰੂ, ਕ੍ਰਮਲੰਬ, "ਛੱਡੋ") { ਲਿਖੋ("release"); }
-        ਨਹੀਂਤਾਂ ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਕ੍ਰਮਸ਼ੁਰੂ, ਕ੍ਰਮਲੰਬ, "ਢਿੱਲਾ") { ਲਿਖੋ("monotonic"); }
-        ਨਹੀਂਤਾਂ { ਵਾਪਸ -1; }
+        ਜੇ ਕ੍ਰਮਕੋਡ == 0 { ਲਿਖੋ("monotonic"); }
+        ਜੇ ਕ੍ਰਮਕੋਡ == 1 { ਲਿਖੋ("acquire"); }
+        ਜੇ ਕ੍ਰਮਕੋਡ == 2 { ਲਿਖੋ("release"); }
+        ਜੇ ਕ੍ਰਮਕੋਡ == 3 { ਲਿਖੋ("acq_rel"); }
+        ਜੇ ਕ੍ਰਮਕੋਡ == 4 { ਲਿਖੋ("seq_cst"); }
         ਲਿਖੋ(", align ");
         ਸੰਖਿਆਛਾਪੋ(ਕਿਸਮਸੰਰੇਖਣ(ਭੰਡਾਰਕਿਸਮ[g2]));
         ਲਿਖੋ("\n");
-        ਆਖਰੀਕਿਸਮ[0] = ਭੰਡਾਰਕਿਸਮ[g2];
+        ਜੇ ਲਿਖੋਹੈ { ਆਖਰੀਕਿਸਮ[0] = 3; } ਨਹੀਂਤਾਂ { ਆਖਰੀਕਿਸਮ[0] = ਭੰਡਾਰਕਿਸਮ[g2]; }
         ਵਾਪਸ ਨਤੀਜਾ2;
     }
     ਜੇ ਝਾਕੋ(s) == 58 && ਅਗਲਾ(s) == 58 {
@@ -2444,7 +2495,10 @@
         ਵਾਪਸ 2;
     }
     ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਅਸੁਰੱਖਿਅਤ") {
-        ਵਾਪਸ ਬਲਾਕ(s, ਝੂਠ);
+        ਅਸੁਰੱਖਿਅਤਡੂੰਘਾਈ[0] = ਅਸੁਰੱਖਿਅਤਡੂੰਘਾਈ[0] + 1;
+        ਬਦਲ ਅਸੁਰੱਖਿਅਤਨਤੀਜਾ = ਬਲਾਕ(s, ਝੂਠ);
+        ਅਸੁਰੱਖਿਅਤਡੂੰਘਾਈ[0] = ਅਸੁਰੱਖਿਅਤਡੂੰਘਾਈ[0] - 1;
+        ਵਾਪਸ ਅਸੁਰੱਖਿਅਤਨਤੀਜਾ;
     }
     ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਮਿਲਾਨ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਚੁਣੋ") {
         ਉਮੀਦਕਿਸਮ[0] = -1;
@@ -3220,7 +3274,6 @@
         ਜੇ ਮੋਡੀਊਲਹਾਲਤ[ਚੱਕਰਮੋਡ] == 0 && ਚੱਕਰਜਾਂਚ(s, ਚੱਕਰਮੋਡ) { ਵਾਪਸ 1; }
         ਚੱਕਰਮੋਡ = ਚੱਕਰਮੋਡ + 1;
     }
-    ਲਿਖੋ("declare void @llvm.trap()\ndeclare { i8, i1 } @llvm.sadd.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.ssub.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.smul.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.uadd.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.usub.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.umul.with.overflow.i8(i8, i8)\ndeclare { i16, i1 } @llvm.sadd.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.ssub.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.smul.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.uadd.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.usub.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.umul.with.overflow.i16(i16, i16)\ndeclare { i32, i1 } @llvm.sadd.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.ssub.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.smul.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.uadd.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.usub.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.umul.with.overflow.i32(i32, i32)\ndeclare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.uadd.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.usub.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.umul.with.overflow.i64(i64, i64)\ndeclare i32 @pthread_create(ptr, ptr, ptr, ptr)\ndeclare i32 @pthread_join(i64, ptr)\ndeclare i32 @nirmal_write(ptr, i32)\ndeclare ptr @nirmal_read_file(ptr, i32, ptr)\ndeclare i32 @nirmal_argc()\ndeclare ptr @nirmal_arg(i32, ptr)\ndeclare extern_weak void @nirmal_set_args(i32, ptr)\n");
     ਲਿਖੋ("declare void @llvm.trap()\ndeclare { i8, i1 } @llvm.sadd.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.ssub.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.smul.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.uadd.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.usub.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.umul.with.overflow.i8(i8, i8)\ndeclare { i16, i1 } @llvm.sadd.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.ssub.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.smul.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.uadd.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.usub.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.umul.with.overflow.i16(i16, i16)\ndeclare { i32, i1 } @llvm.sadd.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.ssub.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.smul.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.uadd.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.usub.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.umul.with.overflow.i32(i32, i32)\ndeclare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.uadd.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.usub.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.umul.with.overflow.i64(i64, i64)\ndeclare i8 @llvm.smin.i8(i8, i8)\ndeclare i16 @llvm.smin.i16(i16, i16)\ndeclare i32 @llvm.smin.i32(i32, i32)\ndeclare i64 @llvm.smin.i64(i64, i64)\ndeclare i8 @llvm.smax.i8(i8, i8)\ndeclare i16 @llvm.smax.i16(i16, i16)\ndeclare i32 @llvm.smax.i32(i32, i32)\ndeclare i64 @llvm.smax.i64(i64, i64)\ndeclare i8 @llvm.umin.i8(i8, i8)\ndeclare i16 @llvm.umin.i16(i16, i16)\ndeclare i32 @llvm.umin.i32(i32, i32)\ndeclare i64 @llvm.umin.i64(i64, i64)\ndeclare i8 @llvm.umax.i8(i8, i8)\ndeclare i16 @llvm.umax.i16(i16, i16)\ndeclare i32 @llvm.umax.i32(i32, i32)\ndeclare i64 @llvm.umax.i64(i64, i64)\ndeclare float @llvm.minimum.f32(float, float)\ndeclare float @llvm.maximum.f32(float, float)\ndeclare double @llvm.minimum.f64(double, double)\ndeclare double @llvm.maximum.f64(double, double)\ndeclare i32 @pthread_create(ptr, ptr, ptr, ptr)\ndeclare i32 @pthread_join(i64, ptr)\ndeclare i32 @nirmal_write(ptr, i32)\ndeclare ptr @nirmal_read_file(ptr, i32, ptr)\ndeclare i32 @nirmal_argc()\ndeclare ptr @nirmal_arg(i32, ptr)\ndeclare extern_weak void @nirmal_set_args(i32, ptr)\n");
     ਬਦਲ gi = 0;
     ਜਦਤੱਕ gi < ਭੰਡਾਰਗਿਣਤੀ[0] {
