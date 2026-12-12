@@ -141,6 +141,11 @@ emitter vich pehlan si, sirf alias ghat san: ਥਾਂਛੱਡੋ,
 stage0 barabar. Volatile/register/partition/prefetch
 alias pehlan hi match san, stale KNOWN_GAPS saaf kite.
 
+E112: synthetic section (E94-E108) vi worker pool vich —
+har case apna subdir (src/bin/file-dir alag, path takraav
+nahi), tally lock naal, mismatch order sort karke
+deterministic. Ginati te result serial barabar.
+
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
 """
@@ -151,6 +156,7 @@ import pathlib
 import shutil
 import subprocess
 import sys
+import threading
 import tempfile
 import time
 
@@ -267,12 +273,13 @@ def main():
         HOST_IO_O = host_o
 
     match = both_reject = stage0_only = emitter_only = 0
+    tally_lock = threading.Lock()  # E112 synthetic pool
     mismatches = []
 
     # E111: pehla case-set worker pool vich (har case apna
     # subdir, shared stage0-bin/emit-bin takraav nahi);
-    # map order barkarar, tally deterministic. Synthetic
-    # section serial hi ne par host_io.o da fayda lainde ne.
+    # map order barkarar, tally deterministic. E112:
+    # synthetic section vi pool vich, har case apna subdir.
     def run_case(item):
         idx, (name, src, expect_reject, entry) = item
         cdir = work / f"case-{idx}"
@@ -350,18 +357,20 @@ def main():
         ("stdin/punjabi", stdin_src, [], "ਪੰਜਾਬੀ\n".encode()),
         ("stdin/two-lines", stdin_src, [], b"line1\nline2\n"),
     ]
+    # E112: do program ik vaar build (apna subdir), phir
+    # saare argv/stdin run worker pool vich.
     built_synth = {}
-    for name, src, args, stdin in synth:
-        if src not in built_synth:
-            s_bin = work / f"synth-{src.stem}-stage0"
-            s_ok = build_stage0(stage0, src, s_bin)
-            e_ok = build_emitter(emitter, src, work)
-            e_bin = work / "emit-bin"
-            e_copy = work / f"synth-{src.stem}-emitter"
-            if e_ok:
-                e_copy.write_bytes(e_bin.read_bytes())
-                e_copy.chmod(0o755)
-            built_synth[src] = (s_ok, s_bin, e_ok, e_copy)
+    for src in (argv_src, stdin_src):
+        cdir = work / f"synth-build-{src.stem}"
+        cdir.mkdir()
+        s_bin = cdir / "stage0-bin"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, cdir)
+        built_synth[src] = (s_ok, s_bin, e_ok, cdir / "emit-bin")
+
+    def _synth_argv(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src, args, stdin = item
         s_ok, s_bin, e_ok, e_bin = built_synth[src]
         cases.append((name, src, False, None))
         if s_ok and e_ok:
@@ -370,20 +379,28 @@ def main():
             e_rc, e_out = run([str(e_bin)] + args, timeout=10,
                               stdin=stdin)
             if s_rc == e_rc and s_out == e_out:
-                match += 1
+                with tally_lock:
+                    match += 1
             else:
                 mismatches.append(
                     f"{name}: stage0 rc={s_rc} out={s_out[:60]!r} "
                     f"emitter rc={e_rc} out={e_out[:60]!r}")
         elif s_ok:
-            stage0_only += 1
+            with tally_lock:
+                stage0_only += 1
             mismatches.append(f"{name}: stage0 build ok, emitter reject/fail")
         elif e_ok:
-            emitter_only += 1
+            with tally_lock:
+                emitter_only += 1
             mismatches.append(f"{name}: emitter build ok, stage0 reject/fail")
         else:
-            both_reject += 1
+            with tally_lock:
+                both_reject += 1
             mismatches.append(f"{name}: dono build fail (synthetic)")
+
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_argv, synth))
 
     # E95 synthetic error: galat program, dono reject exit 1.
     # Message compare nahi (C15 diagnostics), sirf exit code.
@@ -423,16 +440,21 @@ def main():
         "index-oob-const": M % "ਰੱਖ a: [ਪੂਰਨ੩੨; 3] = [1, 2, 3]; "
                                "ਵਾਪਸ a[5];",
     }
-    for name, src_text in err_cases.items():
-        src = work / f"err-{name}.nirmal"
+    def _synth_err_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-err_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
         src.write_text(src_text, encoding="utf-8")
         cases.append((f"err/{name}", src, True, None))
         s_rc, _ = run([str(stage0), "build", str(src),
                        "--single-core", "-O2",
-                       "-o", str(work / "err-bin")])
+                       "-o", str(cdir / "bin")])
         e_rc, _ = run([str(emitter), str(src)])
         if s_rc == 1 and e_rc == 1:
-            both_reject += 1
+            with tally_lock:
+                both_reject += 1
         elif s_rc == 0 and e_rc == 42:
             mismatches.append(f"err/{name}: error case dono accept")
         elif s_rc == 0:
@@ -445,6 +467,9 @@ def main():
             mismatches.append(
                 f"err/{name}: reject exit alag stage0={s_rc} "
                 f"emitter={e_rc}")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_err_cases, err_cases.items()))
     # Bad entry: sahi program, galat --entry dono reject.
     cases.append(("err/bad-entry", argv_src, True, "ਅਣਜਾਣ"))
     s_rc, _ = run([str(stage0), "build", str(argv_src),
@@ -492,22 +517,24 @@ def main():
         "stdout-before-trap": M % (Z + 'ਲਿਖੋ("before\\n"); '
                                    "ਵਾਪਸ 10 / z;"),
     }
-    for name, src_text in trap_cases.items():
-        src = work / f"trap-{name}.nirmal"
+    def _synth_trap_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-trap_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
         src.write_text(src_text, encoding="utf-8")
         cases.append((f"trap/{name}", src, False, None))
-        s_bin = work / f"trap-{name}-stage0"
+        s_bin = cdir / "stage0-bin"
         s_ok = build_stage0(stage0, src, s_bin)
-        e_ok = build_emitter(emitter, src, work)
-        e_bin = work / f"trap-{name}-emitter"
-        if e_ok:
-            e_bin.write_bytes((work / "emit-bin").read_bytes())
-            e_bin.chmod(0o755)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
         if s_ok and e_ok:
             s_rc, s_out = run([str(s_bin)], timeout=10)
             e_rc, e_out = run([str(e_bin)], timeout=10)
             if s_rc == e_rc and s_out == e_out and s_rc != 0:
-                match += 1
+                with tally_lock:
+                    match += 1
             elif s_rc == e_rc and s_out == e_out:
                 mismatches.append(
                     f"trap/{name}: trap nahi hoya, dono rc=0")
@@ -517,16 +544,22 @@ def main():
                     f"out={s_out[:60]!r} emitter rc={e_rc} "
                     f"out={e_out[:60]!r}")
         elif s_ok:
-            stage0_only += 1
+            with tally_lock:
+                stage0_only += 1
             mismatches.append(
                 f"trap/{name}: stage0 build ok, emitter reject")
         elif e_ok:
-            emitter_only += 1
+            with tally_lock:
+                emitter_only += 1
             mismatches.append(
                 f"trap/{name}: emitter build ok, stage0 reject")
         else:
-            both_reject += 1
+            with tally_lock:
+                both_reject += 1
             mismatches.append(f"trap/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_trap_cases, trap_cases.items()))
 
     # E97 synthetic float edge: NaN/inf/-0/subnormal/
     # conversion/rounding/fma/minmax/literal. Har program
@@ -620,39 +653,47 @@ def main():
                               "ਵਾਪਸ 42;"),
         "print-format": M % "ਲਿਖੋ(1.5); ਵਾਪਸ 42;",
     }
-    for name, src_text in float_cases.items():
-        src = work / f"float-{name}.nirmal"
+    def _synth_float_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-float_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
         src.write_text(src_text, encoding="utf-8")
         cases.append((f"float/{name}", src, False, None))
-        s_bin = work / f"float-{name}-stage0"
+        s_bin = cdir / "stage0-bin"
         s_ok = build_stage0(stage0, src, s_bin)
-        e_ok = build_emitter(emitter, src, work)
-        e_bin = work / f"float-{name}-emitter"
-        if e_ok:
-            e_bin.write_bytes((work / "emit-bin").read_bytes())
-            e_bin.chmod(0o755)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
         if s_ok and e_ok:
             s_rc, s_out = run([str(s_bin)], timeout=10)
             e_rc, e_out = run([str(e_bin)], timeout=10)
             if s_rc == e_rc and s_out == e_out:
-                match += 1
+                with tally_lock:
+                    match += 1
             else:
                 mismatches.append(
                     f"float/{name}: stage0 rc={s_rc} "
                     f"out={s_out[:60]!r} emitter rc={e_rc} "
                     f"out={e_out[:60]!r}")
         elif s_ok:
-            stage0_only += 1
+            with tally_lock:
+                stage0_only += 1
             mismatches.append(
                 f"float/{name}: stage0 build ok, emitter reject")
         elif e_ok:
-            emitter_only += 1
+            with tally_lock:
+                emitter_only += 1
             mismatches.append(
                 f"float/{name}: emitter build ok, stage0 reject")
         else:
-            both_reject += 1
+            with tally_lock:
+                both_reject += 1
             if name != "print-format":
                 mismatches.append(f"float/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_float_cases, float_cases.items()))
 
     # E98 synthetic string/unicode edge: khaali/combining/
     # emoji/escape/slice/find/starts-ends/compare/long
@@ -685,39 +726,47 @@ def main():
     string_reject = {"uescape", "surrogate", "too-big",
                      "badescape", "hexescape", "nul-escape",
                      "control-literal", "nul-literal", "concat"}
-    for name, src_text in string_cases.items():
-        src = work / f"string-{name}.nirmal"
+    def _synth_string_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-string_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
         src.write_text(src_text, encoding="utf-8")
         cases.append((f"string/{name}", src, False, None))
-        s_bin = work / f"string-{name}-stage0"
+        s_bin = cdir / "stage0-bin"
         s_ok = build_stage0(stage0, src, s_bin)
-        e_ok = build_emitter(emitter, src, work)
-        e_bin = work / f"string-{name}-emitter"
-        if e_ok:
-            e_bin.write_bytes((work / "emit-bin").read_bytes())
-            e_bin.chmod(0o755)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
         if s_ok and e_ok:
             s_rc, s_out = run([str(s_bin)], timeout=10)
             e_rc, e_out = run([str(e_bin)], timeout=10)
             if s_rc == e_rc and s_out == e_out:
-                match += 1
+                with tally_lock:
+                    match += 1
             else:
                 mismatches.append(
                     f"string/{name}: stage0 rc={s_rc} "
                     f"out={s_out[:60]!r} emitter rc={e_rc} "
                     f"out={e_out[:60]!r}")
         elif s_ok:
-            stage0_only += 1
+            with tally_lock:
+                stage0_only += 1
             mismatches.append(
                 f"string/{name}: stage0 build ok, emitter reject")
         elif e_ok:
-            emitter_only += 1
+            with tally_lock:
+                emitter_only += 1
             mismatches.append(
                 f"string/{name}: emitter build ok, stage0 reject")
         else:
-            both_reject += 1
+            with tally_lock:
+                both_reject += 1
             if name not in string_reject:
                 mismatches.append(f"string/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_string_cases, string_cases.items()))
 
     # E99 synthetic integer width edge: min/max literal
     # har width, hex/binary, shift boundary, division sign,
@@ -807,39 +856,47 @@ def main():
                   "literal-hex-over", "mixed-width-add",
                   "hex-invalid", "binary-invalid", "hex-empty",
                   "hex-upper-prefix"}
-    for name, src_text in int_cases.items():
-        src = work / f"int-{name}.nirmal"
+    def _synth_int_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-int_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
         src.write_text(src_text, encoding="utf-8")
         cases.append((f"int/{name}", src, False, None))
-        s_bin = work / f"int-{name}-stage0"
+        s_bin = cdir / "stage0-bin"
         s_ok = build_stage0(stage0, src, s_bin)
-        e_ok = build_emitter(emitter, src, work)
-        e_bin = work / f"int-{name}-emitter"
-        if e_ok:
-            e_bin.write_bytes((work / "emit-bin").read_bytes())
-            e_bin.chmod(0o755)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
         if s_ok and e_ok:
             s_rc, s_out = run([str(s_bin)], timeout=10)
             e_rc, e_out = run([str(e_bin)], timeout=10)
             if s_rc == e_rc and s_out == e_out:
-                match += 1
+                with tally_lock:
+                    match += 1
             else:
                 mismatches.append(
                     f"int/{name}: stage0 rc={s_rc} "
                     f"out={s_out[:60]!r} emitter rc={e_rc} "
                     f"out={e_out[:60]!r}")
         elif s_ok:
-            stage0_only += 1
+            with tally_lock:
+                stage0_only += 1
             mismatches.append(
                 f"int/{name}: stage0 build ok, emitter reject")
         elif e_ok:
-            emitter_only += 1
+            with tally_lock:
+                emitter_only += 1
             mismatches.append(
                 f"int/{name}: emitter build ok, stage0 reject")
         else:
-            both_reject += 1
+            with tally_lock:
+                both_reject += 1
             if name not in int_reject:
                 mismatches.append(f"int/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_int_cases, int_cases.items()))
 
     # E100 synthetic struct/enum/match edge: field order,
     # copy/mutation, param/return, generic struct/enum,
@@ -936,39 +993,47 @@ def main():
                  "unknown-variant", "payload-type", "payload-arity",
                  "unit-payload", "immutable-field", "field-text",
                  "field-ptr", "recursive-struct", "match-same-var"}
-    for name, src_text in se_cases.items():
-        src = work / f"se-{name}.nirmal"
+    def _synth_se_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-se_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
         src.write_text(src_text, encoding="utf-8")
         cases.append((f"struct-enum/{name}", src, False, None))
-        s_bin = work / f"se-{name}-stage0"
+        s_bin = cdir / "stage0-bin"
         s_ok = build_stage0(stage0, src, s_bin)
-        e_ok = build_emitter(emitter, src, work)
-        e_bin = work / f"se-{name}-emitter"
-        if e_ok:
-            e_bin.write_bytes((work / "emit-bin").read_bytes())
-            e_bin.chmod(0o755)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
         if s_ok and e_ok:
             s_rc, s_out = run([str(s_bin)], timeout=10)
             e_rc, e_out = run([str(e_bin)], timeout=10)
             if s_rc == e_rc and s_out == e_out:
-                match += 1
+                with tally_lock:
+                    match += 1
             else:
                 mismatches.append(
                     f"struct-enum/{name}: stage0 rc={s_rc} "
                     f"out={s_out[:60]!r} emitter rc={e_rc} "
                     f"out={e_out[:60]!r}")
         elif s_ok:
-            stage0_only += 1
+            with tally_lock:
+                stage0_only += 1
             mismatches.append(
                 f"struct-enum/{name}: stage0 build ok, emitter reject")
         elif e_ok:
-            emitter_only += 1
+            with tally_lock:
+                emitter_only += 1
             mismatches.append(
                 f"struct-enum/{name}: emitter build ok, stage0 reject")
         else:
-            both_reject += 1
+            with tally_lock:
+                both_reject += 1
             if name not in se_reject:
                 mismatches.append(f"struct-enum/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_se_cases, se_cases.items()))
 
 
     # E101 synthetic array/storage edge: storage basic/
@@ -1031,39 +1096,47 @@ def main():
                  "index-i64", "storage-assign-whole",
                  "storage-compare", "dup-storage", "shadow-local",
                  "shadow-param", "shadow-binding", "compound-assign"}
-    for name, src_text in ar_cases.items():
-        src = work / f"ar-{name}.nirmal"
+    def _synth_ar_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-ar_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
         src.write_text(src_text, encoding="utf-8")
         cases.append((f"array/{name}", src, False, None))
-        s_bin = work / f"ar-{name}-stage0"
+        s_bin = cdir / "stage0-bin"
         s_ok = build_stage0(stage0, src, s_bin)
-        e_ok = build_emitter(emitter, src, work)
-        e_bin = work / f"ar-{name}-emitter"
-        if e_ok:
-            e_bin.write_bytes((work / "emit-bin").read_bytes())
-            e_bin.chmod(0o755)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
         if s_ok and e_ok:
             s_rc, s_out = run([str(s_bin)], timeout=10)
             e_rc, e_out = run([str(e_bin)], timeout=10)
             if s_rc == e_rc and s_out == e_out:
-                match += 1
+                with tally_lock:
+                    match += 1
             else:
                 mismatches.append(
                     f"array/{name}: stage0 rc={s_rc} "
                     f"out={s_out[:60]!r} emitter rc={e_rc} "
                     f"out={e_out[:60]!r}")
         elif s_ok:
-            stage0_only += 1
+            with tally_lock:
+                stage0_only += 1
             mismatches.append(
                 f"array/{name}: stage0 build ok, emitter reject")
         elif e_ok:
-            emitter_only += 1
+            with tally_lock:
+                emitter_only += 1
             mismatches.append(
                 f"array/{name}: emitter build ok, stage0 reject")
         else:
-            both_reject += 1
+            with tally_lock:
+                both_reject += 1
             if name not in ar_reject:
                 mismatches.append(f"array/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_ar_cases, ar_cases.items()))
 
     # E102 synthetic control-flow edge: nested break/continue,
     # return loop vicho, else-if chain, short-circuit side
@@ -1157,39 +1230,47 @@ def main():
                  "missing-return-path", "return-type-loop",
                  "unreachable-after-return", "do-while",
                  "for-loop"}
-    for name, src_text in cf_cases.items():
-        src = work / f"cf-{name}.nirmal"
+    def _synth_cf_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-cf_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
         src.write_text(src_text, encoding="utf-8")
         cases.append((f"control/{name}", src, False, None))
-        s_bin = work / f"cf-{name}-stage0"
+        s_bin = cdir / "stage0-bin"
         s_ok = build_stage0(stage0, src, s_bin)
-        e_ok = build_emitter(emitter, src, work)
-        e_bin = work / f"cf-{name}-emitter"
-        if e_ok:
-            e_bin.write_bytes((work / "emit-bin").read_bytes())
-            e_bin.chmod(0o755)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
         if s_ok and e_ok:
             s_rc, s_out = run([str(s_bin)], timeout=10)
             e_rc, e_out = run([str(e_bin)], timeout=10)
             if s_rc == e_rc and s_out == e_out:
-                match += 1
+                with tally_lock:
+                    match += 1
             else:
                 mismatches.append(
                     f"control/{name}: stage0 rc={s_rc} "
                     f"out={s_out[:60]!r} emitter rc={e_rc} "
                     f"out={e_out[:60]!r}")
         elif s_ok:
-            stage0_only += 1
+            with tally_lock:
+                stage0_only += 1
             mismatches.append(
                 f"control/{name}: stage0 build ok, emitter reject")
         elif e_ok:
-            emitter_only += 1
+            with tally_lock:
+                emitter_only += 1
             mismatches.append(
                 f"control/{name}: emitter build ok, stage0 reject")
         else:
-            both_reject += 1
+            with tally_lock:
+                both_reject += 1
             if name not in cf_reject:
                 mismatches.append(f"control/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_cf_cases, cf_cases.items()))
 
     # E103 synthetic generics edge: generic function har
     # type, do type param, nested call, generic recursion,
@@ -1314,39 +1395,47 @@ def main():
                   "struct-field-mismatch",
                   "enum-payload-mismatch", "dup-type-param",
                   "generic-no-call-args", "bound-syntax"}
-    for name, src_text in gen_cases.items():
-        src = work / f"gen-{name}.nirmal"
+    def _synth_gen_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-gen_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
         src.write_text(src_text, encoding="utf-8")
         cases.append((f"generic/{name}", src, False, None))
-        s_bin = work / f"gen-{name}-stage0"
+        s_bin = cdir / "stage0-bin"
         s_ok = build_stage0(stage0, src, s_bin)
-        e_ok = build_emitter(emitter, src, work)
-        e_bin = work / f"gen-{name}-emitter"
-        if e_ok:
-            e_bin.write_bytes((work / "emit-bin").read_bytes())
-            e_bin.chmod(0o755)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
         if s_ok and e_ok:
             s_rc, s_out = run([str(s_bin)], timeout=10)
             e_rc, e_out = run([str(e_bin)], timeout=10)
             if s_rc == e_rc and s_out == e_out:
-                match += 1
+                with tally_lock:
+                    match += 1
             else:
                 mismatches.append(
                     f"generic/{name}: stage0 rc={s_rc} "
                     f"out={s_out[:60]!r} emitter rc={e_rc} "
                     f"out={e_out[:60]!r}")
         elif s_ok:
-            stage0_only += 1
+            with tally_lock:
+                stage0_only += 1
             mismatches.append(
                 f"generic/{name}: stage0 build ok, emitter reject")
         elif e_ok:
-            emitter_only += 1
+            with tally_lock:
+                emitter_only += 1
             mismatches.append(
                 f"generic/{name}: emitter build ok, stage0 reject")
         else:
-            both_reject += 1
+            with tally_lock:
+                both_reject += 1
             if name not in gen_reject:
                 mismatches.append(f"generic/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_gen_cases, gen_cases.items()))
 
     # E104 synthetic modules edge: multi-file case temp
     # dir vich, stage0 build saariyaan files naal, emitter
@@ -1510,7 +1599,11 @@ def main():
                   "self-import", "no-module-decl",
                   "unqualified-imported", "transitive-no-import",
                   "wildcard"}
-    for name, texts in mod_cases.items():
+    def _synth_mod_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, texts = item
+        cdir = work / f"synth-mod_cases-{name}"
+        cdir.mkdir()
         mdir = work / f"mod-{name}"
         mdir.mkdir()
         paths = []
@@ -1537,24 +1630,31 @@ def main():
             s_run, s_out = run([str(s_bin)], timeout=10)
             e_run, e_out = run([str(e_bin)], timeout=10)
             if s_run == e_run and s_out == e_out:
-                match += 1
+                with tally_lock:
+                    match += 1
             else:
                 mismatches.append(
                     f"module/{name}: stage0 rc={s_run} "
                     f"out={s_out[:60]!r} emitter rc={e_run} "
                     f"out={e_out[:60]!r}")
         elif s_rc == 0:
-            stage0_only += 1
+            with tally_lock:
+                stage0_only += 1
             mismatches.append(
                 f"module/{name}: stage0 build ok, emitter reject")
         elif e_ok:
-            emitter_only += 1
+            with tally_lock:
+                emitter_only += 1
             mismatches.append(
                 f"module/{name}: emitter build ok, stage0 reject")
         else:
-            both_reject += 1
+            with tally_lock:
+                both_reject += 1
             if name not in mod_reject:
                 mismatches.append(f"module/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_mod_cases, mod_cases.items()))
 
     # E105 synthetic borrow/ownership edge: &T/&ਬਦਲ T
     # param/return, do shared, mut move, conflict, loop
@@ -1616,39 +1716,47 @@ def main():
                   "borrow-struct", "borrow-enum",
                   "borrow-temp", "borrow-expr",
                   "nested-borrow", "borrow-storage"}
-    for name, src_text in bor_cases.items():
-        src = work / f"bor-{name}.nirmal"
+    def _synth_bor_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-bor_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
         src.write_text(src_text, encoding="utf-8")
         cases.append((f"borrow/{name}", src, False, None))
-        s_bin = work / f"bor-{name}-stage0"
+        s_bin = cdir / "stage0-bin"
         s_ok = build_stage0(stage0, src, s_bin)
-        e_ok = build_emitter(emitter, src, work)
-        e_bin = work / f"bor-{name}-emitter"
-        if e_ok:
-            e_bin.write_bytes((work / "emit-bin").read_bytes())
-            e_bin.chmod(0o755)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
         if s_ok and e_ok:
             s_rc, s_out = run([str(s_bin)], timeout=10)
             e_rc, e_out = run([str(e_bin)], timeout=10)
             if s_rc == e_rc and s_out == e_out:
-                match += 1
+                with tally_lock:
+                    match += 1
             else:
                 mismatches.append(
                     f"borrow/{name}: stage0 rc={s_rc} "
                     f"out={s_out[:60]!r} emitter rc={e_rc} "
                     f"out={e_out[:60]!r}")
         elif s_ok:
-            stage0_only += 1
+            with tally_lock:
+                stage0_only += 1
             mismatches.append(
                 f"borrow/{name}: stage0 build ok, emitter reject")
         elif e_ok:
-            emitter_only += 1
+            with tally_lock:
+                emitter_only += 1
             mismatches.append(
                 f"borrow/{name}: emitter build ok, stage0 reject")
         else:
-            both_reject += 1
+            with tally_lock:
+                both_reject += 1
             if name not in bor_reject:
                 mismatches.append(f"borrow/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_bor_cases, bor_cases.items()))
 
 
     # E106 synthetic dialect alias edge: har emitter-relevant
@@ -1724,39 +1832,47 @@ def main():
 
     dia_reject = {"roman-keyword", "devanagari-keyword",
                   "mixed-digits"}
-    for name, src_text in dia_cases.items():
-        src = work / f"dia-{name}.nirmal"
+    def _synth_dia_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-dia_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
         src.write_text(src_text, encoding="utf-8")
         cases.append((f"dialect/{name}", src, False, None))
-        s_bin = work / f"dia-{name}-stage0"
+        s_bin = cdir / "stage0-bin"
         s_ok = build_stage0(stage0, src, s_bin)
-        e_ok = build_emitter(emitter, src, work)
-        e_bin = work / f"dia-{name}-emitter"
-        if e_ok:
-            e_bin.write_bytes((work / "emit-bin").read_bytes())
-            e_bin.chmod(0o755)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
         if s_ok and e_ok:
             s_rc, s_out = run([str(s_bin)], timeout=10)
             e_rc, e_out = run([str(e_bin)], timeout=10)
             if s_rc == e_rc and s_out == e_out:
-                match += 1
+                with tally_lock:
+                    match += 1
             else:
                 mismatches.append(
                     f"dialect/{name}: stage0 rc={s_rc} "
                     f"out={s_out[:60]!r} emitter rc={e_rc} "
                     f"out={e_out[:60]!r}")
         elif s_ok:
-            stage0_only += 1
+            with tally_lock:
+                stage0_only += 1
             mismatches.append(
                 f"dialect/{name}: stage0 build ok, emitter reject")
         elif e_ok:
-            emitter_only += 1
+            with tally_lock:
+                emitter_only += 1
             mismatches.append(
                 f"dialect/{name}: emitter build ok, stage0 reject")
         else:
-            both_reject += 1
+            with tally_lock:
+                both_reject += 1
             if name not in dia_reject:
                 mismatches.append(f"dialect/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_dia_cases, dia_cases.items()))
 
 
     # E107 synthetic file IO edge: har case dono raah alag
@@ -1910,29 +2026,31 @@ def main():
                              path.stat().st_mode & 0o777)
         return snap
 
-    for name, src_text, setup, argv_rel, use_cwd in file_cases:
-        src = work / f"file-{name}.nirmal"
+    def _synth_file_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text, setup, argv_rel, use_cwd = item
+        cdir = work / f"synth-file_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
         src.write_text(src_text, encoding="utf-8")
         cases.append((f"file/{name}", src, False, None))
-        s_bin = work / f"file-{name}-stage0"
+        s_bin = cdir / "stage0-bin"
         s_ok = build_stage0(stage0, src, s_bin)
-        e_ok = build_emitter(emitter, src, work)
-        e_bin = work / f"file-{name}-emitter"
-        if e_ok:
-            e_bin.write_bytes((work / "emit-bin").read_bytes())
-            e_bin.chmod(0o755)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
         if s_ok and e_ok:
             results = []
             for tag, binary in (("stage0", s_bin),
                                 ("emitter", e_bin)):
-                base = work / f"file-{name}-{tag}-dir"
+                base = cdir / f"{tag}-dir"
                 file_setup(base, setup)
                 args = [str(base / rel) for rel in argv_rel]
                 rc, out = run([str(binary)] + args, timeout=10,
                               cwd=str(base) if use_cwd else None)
                 results.append((rc, out, file_snapshot(base)))
             if results[0] == results[1] and results[0][0] == 42:
-                match += 1
+                with tally_lock:
+                    match += 1
             else:
                 mismatches.append(
                     f"file/{name}: stage0 rc={results[0][0]} "
@@ -1942,16 +2060,22 @@ def main():
                     f"out={results[1][1][:60]!r} "
                     f"snap={sorted(results[1][2])}")
         elif s_ok:
-            stage0_only += 1
+            with tally_lock:
+                stage0_only += 1
             mismatches.append(
                 f"file/{name}: stage0 build ok, emitter reject")
         elif e_ok:
-            emitter_only += 1
+            with tally_lock:
+                emitter_only += 1
             mismatches.append(
                 f"file/{name}: emitter build ok, stage0 reject")
         else:
-            both_reject += 1
+            with tally_lock:
+                both_reject += 1
             mismatches.append(f"file/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_file_cases, file_cases))
 
     # E107 file IO galat program: append builtin hai hi
     # nahi (C14 gap, ਫਾਈਲਜੋੜੋ unknown), arity/type galat
@@ -1966,16 +2090,21 @@ def main():
         "write-path-type": M % "ਵਾਪਸ ਫਾਈਲਲਿਖੋ(1, \"x\");",
         "write-text-type": M % "ਵਾਪਸ ਫਾਈਲਲਿਖੋ(\"x\", 2);",
     }
-    for name, src_text in file_err.items():
-        src = work / f"fileerr-{name}.nirmal"
+    def _synth_file_err(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-file_err-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
         src.write_text(src_text, encoding="utf-8")
         cases.append((f"fileerr/{name}", src, True, None))
         s_rc, _ = run([str(stage0), "build", str(src),
                        "--single-core", "-O2",
-                       "-o", str(work / "fileerr-bin")])
+                       "-o", str(cdir / "bin")])
         e_rc, _ = run([str(emitter), str(src)])
         if s_rc == 1 and e_rc == 1:
-            both_reject += 1
+            with tally_lock:
+                both_reject += 1
         elif s_rc == 0 and e_rc == 42:
             mismatches.append(f"fileerr/{name}: dono accept")
         elif s_rc == 0:
@@ -1987,6 +2116,9 @@ def main():
         else:
             mismatches.append(
                 f"fileerr/{name}: stage0={s_rc} emitter={e_rc}")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_file_err, file_err.items()))
 
     # E108 synthetic threads/atomics edge: atomic har order,
     # fence, volatile, thread spawn/join deterministic final
@@ -2054,41 +2186,50 @@ def main():
                    "mutex-builtin", "plain-write-threaded",
                    "plain-read-threaded",
                    "plain-unsafe-threaded"}
-    for name, src_text in sync_cases.items():
-        src = work / f"sync-{name}.nirmal"
+    def _synth_sync_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-sync_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
         src.write_text(src_text, encoding="utf-8")
         cases.append((f"sync/{name}", src, False, None))
-        s_bin = work / f"sync-{name}-stage0"
+        s_bin = cdir / "stage0-bin"
         s_ok = build_stage0(stage0, src, s_bin)
-        e_ok = build_emitter(emitter, src, work)
-        e_bin = work / f"sync-{name}-emitter"
-        if e_ok:
-            e_bin.write_bytes((work / "emit-bin").read_bytes())
-            e_bin.chmod(0o755)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
         if s_ok and e_ok:
             s_rc, s_out = run([str(s_bin)], timeout=10)
             e_rc, e_out = run([str(e_bin)], timeout=10)
             if s_rc == e_rc and s_out == e_out:
-                match += 1
+                with tally_lock:
+                    match += 1
             else:
                 mismatches.append(
                     f"sync/{name}: stage0 rc={s_rc} "
                     f"out={s_out[:60]!r} emitter rc={e_rc} "
                     f"out={e_out[:60]!r}")
         elif s_ok:
-            stage0_only += 1
+            with tally_lock:
+                stage0_only += 1
             mismatches.append(
                 f"sync/{name}: stage0 build ok, emitter reject")
         elif e_ok:
-            emitter_only += 1
+            with tally_lock:
+                emitter_only += 1
             mismatches.append(
                 f"sync/{name}: emitter build ok, stage0 reject")
         else:
-            both_reject += 1
+            with tally_lock:
+                both_reject += 1
             if name not in sync_reject:
                 mismatches.append(f"sync/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_sync_cases, sync_cases.items()))
 
 
+    mismatches.sort()  # E112: pool order deterministic
     known = [m for m in mismatches
              if m.split("[")[0].split(":")[0].split("/")[-1]
              in KNOWN_GAPS]

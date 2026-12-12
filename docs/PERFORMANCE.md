@@ -2948,3 +2948,28 @@ Bootstrap byte-identical sha256
 5918a92d25f0b37344eaed5ce1bd296bb1847e388b6b44b43958f5bb05cdd1ff,
 IR 1,350,291 B, source 484,137 B, stage2 221,384 B.
 Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E112. Differential synthetic section parallel (2026-12-13, C06)
+E94-E108 synthetic section (argv/stdin, error, trap,
+float, string, int, struct-enum, array, control,
+generics, modules, borrow, dialect, file IO, threads)
+hun worker pool vich ne: har case apna subdir
+(src/stage0-bin/emit-bin/file-dir alag, path takraav
+nahi), tally lock naal, mismatch order sort karke
+deterministic. File IO case apne stage0/emitter dir
+vich, thread case join-final-value deterministic hi.
+Numbers ikko machine interleaved 3-3 run: purana wall
+80.0/94.8/81.8 s (median 81.8), nava 89.6/65.2/80.3 s
+(median 80.3, -1.8% noise vich); CPU user+sys purana
+median 85.5 s, nava median 87.6 s (+2.5% pool
+overhead). Eh machine shared 1.5-CPU cell hai, wall
+variance wadda hai; zyada-core CI te fayda expected
+hai par local measure nahi hoya, dawa nahi. Jobs=2
+wall 100.3 s si.
+Ginati har run barabar (nava 3 vaar + jobs=2 ik vaar,
+flaky nahi): cases 536, match 331, both-reject 205,
+known-gap 0, mismatch 0, exit 0.
+Bootstrap byte-identical sha256
+5918a92d25f0b37344eaed5ce1bd296bb1847e388b6b44b43958f5bb05cdd1ff,
+IR 1,350,291 B, source 484,137 B, stage2 221,384 B.
+Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
