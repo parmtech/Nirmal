@@ -461,3 +461,13 @@ Nirmal **0.5286s**, C 0.5438, Rust 0.5314, Zig **0.4164**.
 Nirmal C/Rust barabar; Zig agge — sambhav FMA contraction.
 Nirmal vich fast-math/contraction jaan-bujh ke nahi (IEEE exact),
 FMA layi pehla semantics faisla, chup-chaap nahi.
+
+### E13. FMA experiment (2026-12-12, N2)
+Float IR hath naal badal ke: baseline mul+add **0.5816s**,
+`-march=native` **0.4458s**, `llvm.fma` + native **0.3736s**
+(median 9, exit 107 sab da). Baseline x86-64 te FMA instruction
+hai hi nahi (libm call banda hai), taan FMA sirf target-feature
+opt-in naal hi fayda dinda hai, te rounding ik vaari hundi hai
+(IEEE mul+add to alag jawab aa sakda hai). Faisla pending:
+explicit FMA intrinsic (naa/semantics owner/N1) + target opt-in;
+chup-chaap contraction nahi.
