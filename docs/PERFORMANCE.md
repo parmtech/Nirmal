@@ -2032,3 +2032,43 @@ b294ce2a95999e28f3b084c2b0bdfee81de23807e5702ef271f42de538e2a517,
 Agla waste candidate: call 16.5%, br 15.3%, load
 15.2% (E82 analysis) — load alloca pattern ja
 extractvalue {i32,i1} pair (1,192 line, 54,834 B).
+
+### E83. Selfhost named-type compaction (2026-12-12, C06)
+extractvalue pair measure pehlan: checked-arith site
+576 self-emit vich, saare i32 signed (sadd 381, ssub
+102, smul 93), har site dono extract (result + overflow
+flag) hamesha use hunde ne — ikko extract wala farak
+hai hi nahi. Proof-elim (#199) baad vi 576 bache ne;
+overflow check hatana C16 da hai, chhedeya nahi.
+Asal farak type spelling si: { i32, i1 } 1,728 vaar
+(call + 2 extract har site), { ptr, i32 } text type
+1,976 vaar. Hun named type %o = { i32, i1 } ate
+%x = { ptr, i32 }, def module shuru vich bina shart
+(35 B; use ton pehlan lazmi hai, conditional flag
+fragile si — text bina string/keyword vi aa sakda hai).
+Hor widths (i8/i16/i64) pair literal hi rehnde ne.
+Sach cost: chhota fixture 366 -> 399 B (+33, defs),
+ik-site overflow fixture 751 -> 757 B; 2+ site ja
+text use ton net bachat shuru hundi hai.
+Behavior proof exact: ikko input te nava IR = purana
+IR + 2 def line, baaki { i32, i1 } -> %o ate
+{ ptr, i32 } -> %x transform, @s line barabar,
+byte-for-byte 0 diff.
+Fixture text+checked: IR 1,569 -> 1,515 B (-3.44%),
+clang -O0/-O2 exit 42, stage0 vi 42; overflow trap
+exit 132 dono barabar; i64 pair literal barkarar,
+exit 42 barabar.
+Measured: ikko-input self-emit IR 788,301 ->
+753,432 B (-34,869, -4.42%); nava source self-emit
+753,649 B (-4.40%). Kul hun 1,021,161 -> 753,649 B
+(-26.2%). Self-emit time 30 run interleaved median
+17.96 -> 18.13 ms, min 17.59 -> 17.67 ms, noise
+vich barabar — speed dawa nahi.
+Cargo lib 106 + bin 11 + 4 + 1 + 4 pass, native
+22/22 (E83 named-type assert add).
+Bootstrap byte-identical sha256
+d17ae3e97af8f93b150bcdb58455fbc32c0b08cb387c6a1c6351d46c4963649d,
+753,649 B IR, source 245,245 B, stage2 126,144 B.
+Agla waste candidate: br 16.6%, load 16.3%, call
+14.1%, icmp/fcmp 9.4%, gep 7.6% (E83 analysis) —
+load alloca pattern ja br label naam.

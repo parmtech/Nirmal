@@ -571,6 +571,13 @@ mod linux {
         // load sirf 12 (332 B) — oh slice nahi banya.
         assert!(!ir.contains("inbounds"), "{ir}");
         assert!(ir.contains("getelementptr i32, ptr @g0, i32 "), "{ir}");
+        // E83 named types: %x text, %o i32 overflow pair.
+        // Checked sites 576 self-emit vich, saare i32, dono
+        // extractvalue hamesha; literal { i32, i1 } / { ptr,
+        // i32 } hun nahi chhapda. Defs 35 B bina shart ne.
+        assert!(ir.starts_with("%x=type{ptr,i32}\n%o=type{i32,i1}\n"), "{ir}");
+        assert!(!ir.contains("{ i32, i1 }"), "{ir}");
+        assert!(!ir.contains("{ ptr, i32 }"), "{ir}");
         fs::write(&ll, &ir).unwrap();
         success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
         assert_eq!(run(&built).code(), Some(42));

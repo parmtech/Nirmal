@@ -13,7 +13,7 @@
 // isize/usize (i64, ਪੂਰਨ੬੪/ਕੁਦਰਤੀ੬੪ ਤੋਂ ਵੱਖ ਕਿਸਮ, ਕੋਈ implicit
 // conversion ਨਹੀਂ), ਦਸ਼ਮਲਵ੩੨/੬੪ f32/f64
 // (literal context-typed,
-// range-checked; magnitude i32-bounded hale), ਤਰਕ i1, ਲਿਖਤ { ptr, i32 },
+// range-checked; magnitude i32-bounded hale), ਤਰਕ i1, ਲਿਖਤ %x,
 // ਖਾਲੀ void — function params/return, locals (annotation ya
 // initializer to infer, mismatch error), string literal value,
 // ਲਿਖੋ(text), builtins ਲੰਬਾਈ/ਬਾਈਟ/ਫਾਈਲਪੜ੍ਹੋ/ਦਲੀਲ/ਦਲੀਲਗਿਣਤੀ,
@@ -610,7 +610,7 @@
 ਕੰਮ ਕਿਸਮਨਾਂਛਾਪੋ(k: ਪੂਰਨ੩੨) {
     ਜੇ k == 0 { ਲਿਖੋ("i32"); ਵਾਪਸ; }
     ਜੇ k == 1 { ਲਿਖੋ("i1"); ਵਾਪਸ; }
-    ਜੇ k == 2 { ਲਿਖੋ("{ ptr, i32 }"); ਵਾਪਸ; }
+    ਜੇ k == 2 { ਲਿਖੋ("%x"); ਵਾਪਸ; }
     ਜੇ k == 4 { ਲਿਖੋ("i8"); ਵਾਪਸ; }
     ਜੇ k == 5 { ਲਿਖੋ("i16"); ਵਾਪਸ; }
     ਜੇ k == 6 { ਲਿਖੋ("i64"); ਵਾਪਸ; }
@@ -963,12 +963,12 @@
     ਜੇ ਮਿਲਿਆ < 0 { ਵਾਪਸ -1; }
     ਬਦਲ t1 = ਨਵਾਂਅਸਥਾਈ();
     ਅਸਥਾਈਛਾਪੋ(t1);
-    ਲਿਖੋ(" = insertvalue { ptr, i32 } undef, ptr @s");
+    ਲਿਖੋ(" = insertvalue %x undef, ptr @s");
     ਸੰਖਿਆਛਾਪੋ(ਪਾਠਮੂਲ[ਮਿਲਿਆ]);
     ਲਿਖੋ(", 0\n");
     ਬਦਲ t2 = ਨਵਾਂਅਸਥਾਈ();
     ਅਸਥਾਈਛਾਪੋ(t2);
-    ਲਿਖੋ(" = insertvalue { ptr, i32 } ");
+    ਲਿਖੋ(" = insertvalue %x ");
     ਅਸਥਾਈਛਾਪੋ(t1);
     ਲਿਖੋ(", i32 ");
     ਸੰਖਿਆਛਾਪੋ(ਪਾਠਮਾਪ(s, ਪਸ਼ੁਰੂ, ਪਲੰਬ));
@@ -2033,7 +2033,7 @@
             ਜੇ ਗਿਣਤੀ != 1 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 2 { ਵਾਪਸ -1; }
             ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(t);
-            ਲਿਖੋ(" = extractvalue { ptr, i32 } ");
+            ਲਿਖੋ(" = extractvalue %x ");
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
             ਲਿਖੋ(", 1\n");
             ਆਖਰੀਕਿਸਮ[0] = 0;
@@ -2044,12 +2044,12 @@
                 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 1] != 0 { ਵਾਪਸ -1; }
             ਬਦਲ ptr = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(ptr);
-            ਲਿਖੋ(" = extractvalue { ptr, i32 } ");
+            ਲਿਖੋ(" = extractvalue %x ");
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
             ਲਿਖੋ(", 0\n");
             ਬਦਲ len = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(len);
-            ਲਿਖੋ(" = extractvalue { ptr, i32 } ");
+            ਲਿਖੋ(" = extractvalue %x ");
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
             ਲਿਖੋ(", 1\n");
             ਬਦਲ valid = ਨਵਾਂਅਸਥਾਈ();
@@ -2097,12 +2097,12 @@
             ਜੇ ਗਿਣਤੀ != 1 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 2 { ਵਾਪਸ -1; }
             ਬਦਲ ptr = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(ptr);
-            ਲਿਖੋ(" = extractvalue { ptr, i32 } ");
+            ਲਿਖੋ(" = extractvalue %x ");
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
             ਲਿਖੋ(", 0\n");
             ਬਦਲ len = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(len);
-            ਲਿਖੋ(" = extractvalue { ptr, i32 } ");
+            ਲਿਖੋ(" = extractvalue %x ");
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
             ਲਿਖੋ(", 1\n");
             ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
@@ -2145,12 +2145,12 @@
             ਲਿਖੋ("\n");
             ਬਦਲ t1 = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(t1);
-            ਲਿਖੋ(" = insertvalue { ptr, i32 } undef, ptr ");
+            ਲਿਖੋ(" = insertvalue %x undef, ptr ");
             ਅਸਥਾਈਛਾਪੋ(ptr);
             ਲਿਖੋ(", 0\n");
             ਬਦਲ t2 = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(t2);
-            ਲਿਖੋ(" = insertvalue { ptr, i32 } ");
+            ਲਿਖੋ(" = insertvalue %x ");
             ਅਸਥਾਈਛਾਪੋ(t1);
             ਲਿਖੋ(", i32 ");
             ਅਸਥਾਈਛਾਪੋ(len);
@@ -2162,12 +2162,12 @@
             ਜੇ ਗਿਣਤੀ != 1 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 2 { ਵਾਪਸ -1; }
             ਬਦਲ pptr = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(pptr);
-            ਲਿਖੋ(" = extractvalue { ptr, i32 } ");
+            ਲਿਖੋ(" = extractvalue %x ");
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
             ਲਿਖੋ(", 0\n");
             ਬਦਲ plen = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(plen);
-            ਲਿਖੋ(" = extractvalue { ptr, i32 } ");
+            ਲਿਖੋ(" = extractvalue %x ");
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
             ਲਿਖੋ(", 1\n");
             ਬਦਲ slot = ਨਵਾਂਅਸਥਾਈ();
@@ -2190,12 +2190,12 @@
             ਲਿਖੋ("\n");
             ਬਦਲ t1 = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(t1);
-            ਲਿਖੋ(" = insertvalue { ptr, i32 } undef, ptr ");
+            ਲਿਖੋ(" = insertvalue %x undef, ptr ");
             ਅਸਥਾਈਛਾਪੋ(ptr);
             ਲਿਖੋ(", 0\n");
             ਬਦਲ t2 = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(t2);
-            ਲਿਖੋ(" = insertvalue { ptr, i32 } ");
+            ਲਿਖੋ(" = insertvalue %x ");
             ਅਸਥਾਈਛਾਪੋ(t1);
             ਲਿਖੋ(", i32 ");
             ਅਸਥਾਈਛਾਪੋ(len);
@@ -2209,22 +2209,22 @@
                 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 1] != 2 { ਵਾਪਸ -1; }
             ਬਦਲ pptr = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(pptr);
-            ਲਿਖੋ(" = extractvalue { ptr, i32 } ");
+            ਲਿਖੋ(" = extractvalue %x ");
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
             ਲਿਖੋ(", 0\n");
             ਬਦਲ plen = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(plen);
-            ਲਿਖੋ(" = extractvalue { ptr, i32 } ");
+            ਲਿਖੋ(" = extractvalue %x ");
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
             ਲਿਖੋ(", 1\n");
             ਬਦਲ tptr = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(tptr);
-            ਲਿਖੋ(" = extractvalue { ptr, i32 } ");
+            ਲਿਖੋ(" = extractvalue %x ");
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 1]);
             ਲਿਖੋ(", 0\n");
             ਬਦਲ tlen = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(tlen);
-            ਲਿਖੋ(" = extractvalue { ptr, i32 } ");
+            ਲਿਖੋ(" = extractvalue %x ");
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 1]);
             ਲਿਖੋ(", 1\n");
             ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
@@ -2248,7 +2248,7 @@
             ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(t);
             ਵਰਤੋਂਝੰਡੇ[6] = 1;
-            ਲਿਖੋ(" = call i32 @text_chars({ ptr, i32 } ");
+            ਲਿਖੋ(" = call i32 @text_chars(%x ");
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
             ਲਿਖੋ(")\n");
             ਆਖਰੀਕਿਸਮ[0] = 0;
@@ -2262,7 +2262,7 @@
             ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(t);
             ਵਰਤੋਂਝੰਡੇ[7] = 1;
-            ਲਿਖੋ(" = call { ptr, i32 } @text_slice({ ptr, i32 } ");
+            ਲਿਖੋ(" = call %x @text_slice(%x ");
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
             ਲਿਖੋ(", i32 ");
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 1]);
@@ -2279,9 +2279,9 @@
             ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(t);
             ਵਰਤੋਂਝੰਡੇ[8] = 1;
-            ਲਿਖੋ(" = call i32 @text_find({ ptr, i32 } ");
+            ਲਿਖੋ(" = call i32 @text_find(%x ");
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
-            ਲਿਖੋ(", { ptr, i32 } ");
+            ਲਿਖੋ(", %x ");
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 1]);
             ਲਿਖੋ(")\n");
             ਆਖਰੀਕਿਸਮ[0] = 0;
@@ -2298,13 +2298,13 @@
             ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਸ਼ੁਰੂ")
                 || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਸ਼ੁਰੂਆਤ") {
                 ਵਰਤੋਂਝੰਡੇ[9] = 1;
-                ਲਿਖੋ(" = call i1 @text_starts({ ptr, i32 } ");
+                ਲਿਖੋ(" = call i1 @text_starts(%x ");
             } ਨਹੀਂਤਾਂ {
                 ਵਰਤੋਂਝੰਡੇ[10] = 1;
-                ਲਿਖੋ(" = call i1 @text_ends({ ptr, i32 } ");
+                ਲਿਖੋ(" = call i1 @text_ends(%x ");
             }
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
-            ਲਿਖੋ(", { ptr, i32 } ");
+            ਲਿਖੋ(", %x ");
             ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 1]);
             ਲਿਖੋ(")\n");
             ਆਖਰੀਕਿਸਮ[0] = 1;
@@ -2419,6 +2419,16 @@
     ਆਖਰੀਕਿਸਮ[0] = ਸਥਾਨਕਕਿਸਮ[slot];
     ਵਾਪਸ t;
 }
+// E83 named pair type: i32 checked-arith pair { i32, i1 }
+// har site te 3 vaar (call + 2 extractvalue) chhapda si;
+// %o alias 9 B/site bachaunda hai. Hor widths literal hi
+// rehnde ne (self-emit vich saare 576 site i32 san).
+ਕੰਮ ਜੋੜਾਕਿਸਮਛਾਪੋ(vk: ਪੂਰਨ੩੨) {
+    ਜੇ vk == 0 || vk == 9 { ਲਿਖੋ("%o"); ਵਾਪਸ; }
+    ਲਿਖੋ("{ ");
+    ਕਿਸਮਨਾਂਛਾਪੋ(vk);
+    ਲਿਖੋ(", i1 }");
+}
 ਕੰਮ ਜਾਂਚਗਣਿਤ(vk: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨, r: ਪੂਰਨ੩੨, ਕਾਰਵਾਈ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     // Identity proof (stage0 checked mirror): x+0, 0+x, x-0,
     // x*1, 1*x, x*0, 0*x kadey overflow nahi karde; operand
@@ -2455,9 +2465,9 @@
     ਜੇ vk == 6 || vk == 10 || vk == 13 || vk == 14 { ਚੌੜਾਈ = 64; }
     ਬਦਲ ਜੋੜਾ = ਨਵਾਂਅਸਥਾਈ();
     ਅਸਥਾਈਛਾਪੋ(ਜੋੜਾ);
-    ਲਿਖੋ(" = call { ");
-    ਕਿਸਮਨਾਂਛਾਪੋ(vk);
-    ਲਿਖੋ(", i1 } @llvm.");
+    ਲਿਖੋ(" = call ");
+    ਜੋੜਾਕਿਸਮਛਾਪੋ(vk);
+    ਲਿਖੋ(" @llvm.");
     ਜੇ ਦਸਤਖਤਕਿਸਮ(vk) { ਲਿਖੋ("s"); } ਨਹੀਂਤਾਂ { ਲਿਖੋ("u"); }
     ਜੇ ਕਾਰਵਾਈ == 0 { ਲਿਖੋ("add"); }
     ਜੇ ਕਾਰਵਾਈ == 1 { ਲਿਖੋ("sub"); }
@@ -2475,17 +2485,17 @@
     ਲਿਖੋ(")\n");
     ਬਦਲ ਝੰਡਾ = ਨਵਾਂਅਸਥਾਈ();
     ਅਸਥਾਈਛਾਪੋ(ਝੰਡਾ);
-    ਲਿਖੋ(" = extractvalue { ");
-    ਕਿਸਮਨਾਂਛਾਪੋ(vk);
-    ਲਿਖੋ(", i1 } ");
+    ਲਿਖੋ(" = extractvalue ");
+    ਜੋੜਾਕਿਸਮਛਾਪੋ(vk);
+    ਲਿਖੋ(" ");
     ਅਸਥਾਈਛਾਪੋ(ਜੋੜਾ);
     ਲਿਖੋ(", 1\n");
     ਜਾਲਸ਼ਾਖਾ(ਝੰਡਾ);
     ਬਦਲ ਨਤੀਜਾ3 = ਨਵਾਂਅਸਥਾਈ();
     ਅਸਥਾਈਛਾਪੋ(ਨਤੀਜਾ3);
-    ਲਿਖੋ(" = extractvalue { ");
-    ਕਿਸਮਨਾਂਛਾਪੋ(vk);
-    ਲਿਖੋ(", i1 } ");
+    ਲਿਖੋ(" = extractvalue ");
+    ਜੋੜਾਕਿਸਮਛਾਪੋ(vk);
+    ਲਿਖੋ(" ");
     ਅਸਥਾਈਛਾਪੋ(ਜੋੜਾ);
     ਲਿਖੋ(", 0\n");
     ਵਾਪਸ ਨਤੀਜਾ3;
@@ -3313,12 +3323,12 @@
             ਜੇ ਉਮੀਦ(s, 59) == ਝੂਠ { ਵਾਪਸ -1; }
             ਬਦਲ ptr = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(ptr);
-            ਲਿਖੋ(" = extractvalue { ptr, i32 } ");
+            ਲਿਖੋ(" = extractvalue %x ");
             ਅਸਥਾਈਛਾਪੋ(t);
             ਲਿਖੋ(", 0\n");
             ਬਦਲ len = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(len);
-            ਲਿਖੋ(" = extractvalue { ptr, i32 } ");
+            ਲਿਖੋ(" = extractvalue %x ");
             ਅਸਥਾਈਛਾਪੋ(t);
             ਲਿਖੋ(", 1\n");
             ਬਦਲ w = ਨਵਾਂਅਸਥਾਈ();
@@ -3642,19 +3652,19 @@
         ਲਿਖੋ("declare i32 @nirmal_write_file(ptr, i32, ptr, i32)\n");
     }
     ਜੇ ਵਰਤੋਂਝੰਡੇ[6] == 1 {
-        ਲਿਖੋ("define internal i32 @text_chars({ ptr, i32 } %a) noredzone nounwind {\nentry:\n%ap = extractvalue { ptr, i32 } %a, 0\n%an = extractvalue { ptr, i32 } %a, 1\n%n64 = zext i32 %an to i64\nbr label %test\ntest:\n%i = phi i64 [ 0, %entry ], [ %next, %count ]\n%c = phi i32 [ 0, %entry ], [ %cnext, %count ]\n%end = icmp eq i64 %i, %n64\nbr i1 %end, label %done, label %count\ncount:\n%ax = getelementptr i8, ptr %ap, i64 %i\n%av = load i8, ptr %ax\n%tag = and i8 %av, -64\n%cont = icmp eq i8 %tag, -128\n%add = select i1 %cont, i32 0, i32 1\n%cnext = add nuw i32 %c, %add\n%next = add nuw i64 %i, 1\nbr label %test\ndone:\nret i32 %c\n}\n");
+        ਲਿਖੋ("define internal i32 @text_chars(%x %a) noredzone nounwind {\nentry:\n%ap = extractvalue %x %a, 0\n%an = extractvalue %x %a, 1\n%n64 = zext i32 %an to i64\nbr label %test\ntest:\n%i = phi i64 [ 0, %entry ], [ %next, %count ]\n%c = phi i32 [ 0, %entry ], [ %cnext, %count ]\n%end = icmp eq i64 %i, %n64\nbr i1 %end, label %done, label %count\ncount:\n%ax = getelementptr i8, ptr %ap, i64 %i\n%av = load i8, ptr %ax\n%tag = and i8 %av, -64\n%cont = icmp eq i8 %tag, -128\n%add = select i1 %cont, i32 0, i32 1\n%cnext = add nuw i32 %c, %add\n%next = add nuw i64 %i, 1\nbr label %test\ndone:\nret i32 %c\n}\n");
     }
     ਜੇ ਵਰਤੋਂਝੰਡੇ[7] == 1 {
-        ਲਿਖੋ("define internal { ptr, i32 } @text_slice({ ptr, i32 } %a, i32 %start, i32 %len) noredzone nounwind {\nentry:\n%ap = extractvalue { ptr, i32 } %a, 0\n%an = extractvalue { ptr, i32 } %a, 1\n%s64 = sext i32 %start to i64\n%l64 = sext i32 %len to i64\n%n64 = zext i32 %an to i64\n%e64 = add i64 %s64, %l64\n%sok = icmp sge i64 %s64, 0\n%lok = icmp sge i64 %l64, 0\n%eok = icmp ule i64 %e64, %n64\n%range = and i1 %sok, %lok\n%valid = and i1 %range, %eok\nbr i1 %valid, label %bounds, label %empty\nbounds:\n%zero = icmp eq i32 %len, 0\nbr i1 %zero, label %empty, label %startbyte\nstartbyte:\n%sp = getelementptr i8, ptr %ap, i64 %s64\n%sb = load i8, ptr %sp\n%stag = and i8 %sb, -64\n%scont = icmp eq i8 %stag, -128\nbr i1 %scont, label %empty, label %endcheck\nendcheck:\n%elt = icmp ult i64 %e64, %n64\nbr i1 %elt, label %endbyte, label %make\nendbyte:\n%ep = getelementptr i8, ptr %ap, i64 %e64\n%eb = load i8, ptr %ep\n%etag = and i8 %eb, -64\n%econt = icmp eq i8 %etag, -128\nbr i1 %econt, label %empty, label %make\nmake:\n%view = insertvalue { ptr, i32 } zeroinitializer, ptr %sp, 0\n%result = insertvalue { ptr, i32 } %view, i32 %len, 1\nret { ptr, i32 } %result\nempty:\nret { ptr, i32 } zeroinitializer\n}\n");
+        ਲਿਖੋ("define internal %x @text_slice(%x %a, i32 %start, i32 %len) noredzone nounwind {\nentry:\n%ap = extractvalue %x %a, 0\n%an = extractvalue %x %a, 1\n%s64 = sext i32 %start to i64\n%l64 = sext i32 %len to i64\n%n64 = zext i32 %an to i64\n%e64 = add i64 %s64, %l64\n%sok = icmp sge i64 %s64, 0\n%lok = icmp sge i64 %l64, 0\n%eok = icmp ule i64 %e64, %n64\n%range = and i1 %sok, %lok\n%valid = and i1 %range, %eok\nbr i1 %valid, label %bounds, label %empty\nbounds:\n%zero = icmp eq i32 %len, 0\nbr i1 %zero, label %empty, label %startbyte\nstartbyte:\n%sp = getelementptr i8, ptr %ap, i64 %s64\n%sb = load i8, ptr %sp\n%stag = and i8 %sb, -64\n%scont = icmp eq i8 %stag, -128\nbr i1 %scont, label %empty, label %endcheck\nendcheck:\n%elt = icmp ult i64 %e64, %n64\nbr i1 %elt, label %endbyte, label %make\nendbyte:\n%ep = getelementptr i8, ptr %ap, i64 %e64\n%eb = load i8, ptr %ep\n%etag = and i8 %eb, -64\n%econt = icmp eq i8 %etag, -128\nbr i1 %econt, label %empty, label %make\nmake:\n%view = insertvalue %x zeroinitializer, ptr %sp, 0\n%result = insertvalue %x %view, i32 %len, 1\nret %x %result\nempty:\nret %x zeroinitializer\n}\n");
     }
     ਜੇ ਵਰਤੋਂਝੰਡੇ[8] == 1 {
-        ਲਿਖੋ("define internal i32 @text_find({ ptr, i32 } %a, { ptr, i32 } %b) noredzone nounwind {\nentry:\n%ap = extractvalue { ptr, i32 } %a, 0\n%an = extractvalue { ptr, i32 } %a, 1\n%bp = extractvalue { ptr, i32 } %b, 0\n%bn = extractvalue { ptr, i32 } %b, 1\n%empty = icmp eq i32 %bn, 0\nbr i1 %empty, label %zero, label %fit\nzero:\nret i32 0\nfit:\n%toolong = icmp ugt i32 %bn, %an\nbr i1 %toolong, label %miss, label %setup\nsetup:\n%last = sub i32 %an, %bn\n%last64 = zext i32 %last to i64\n%bn64 = zext i32 %bn to i64\nbr label %outer\nouter:\n%i = phi i64 [ 0, %setup ], [ %inext, %advance ]\n%done = icmp ugt i64 %i, %last64\nbr i1 %done, label %miss, label %inner\ninner:\n%j = phi i64 [ 0, %outer ], [ %jnext, %match ]\n%full = icmp eq i64 %j, %bn64\nbr i1 %full, label %hit, label %compare\ncompare:\n%off = add nuw i64 %i, %j\n%ax = getelementptr i8, ptr %ap, i64 %off\n%bx = getelementptr i8, ptr %bp, i64 %j\n%av = load i8, ptr %ax\n%bv = load i8, ptr %bx\n%same = icmp eq i8 %av, %bv\nbr i1 %same, label %match, label %advance\nmatch:\n%jnext = add nuw i64 %j, 1\nbr label %inner\nadvance:\n%inext = add nuw i64 %i, 1\nbr label %outer\nhit:\n%index = trunc i64 %i to i32\nret i32 %index\nmiss:\nret i32 -1\n}\n");
+        ਲਿਖੋ("define internal i32 @text_find(%x %a, %x %b) noredzone nounwind {\nentry:\n%ap = extractvalue %x %a, 0\n%an = extractvalue %x %a, 1\n%bp = extractvalue %x %b, 0\n%bn = extractvalue %x %b, 1\n%empty = icmp eq i32 %bn, 0\nbr i1 %empty, label %zero, label %fit\nzero:\nret i32 0\nfit:\n%toolong = icmp ugt i32 %bn, %an\nbr i1 %toolong, label %miss, label %setup\nsetup:\n%last = sub i32 %an, %bn\n%last64 = zext i32 %last to i64\n%bn64 = zext i32 %bn to i64\nbr label %outer\nouter:\n%i = phi i64 [ 0, %setup ], [ %inext, %advance ]\n%done = icmp ugt i64 %i, %last64\nbr i1 %done, label %miss, label %inner\ninner:\n%j = phi i64 [ 0, %outer ], [ %jnext, %match ]\n%full = icmp eq i64 %j, %bn64\nbr i1 %full, label %hit, label %compare\ncompare:\n%off = add nuw i64 %i, %j\n%ax = getelementptr i8, ptr %ap, i64 %off\n%bx = getelementptr i8, ptr %bp, i64 %j\n%av = load i8, ptr %ax\n%bv = load i8, ptr %bx\n%same = icmp eq i8 %av, %bv\nbr i1 %same, label %match, label %advance\nmatch:\n%jnext = add nuw i64 %j, 1\nbr label %inner\nadvance:\n%inext = add nuw i64 %i, 1\nbr label %outer\nhit:\n%index = trunc i64 %i to i32\nret i32 %index\nmiss:\nret i32 -1\n}\n");
     }
     ਜੇ ਵਰਤੋਂਝੰਡੇ[9] == 1 {
-        ਲਿਖੋ("define internal i1 @text_starts({ ptr, i32 } %a, { ptr, i32 } %b) noredzone nounwind {\nentry:\n%ap = extractvalue { ptr, i32 } %a, 0\n%an = extractvalue { ptr, i32 } %a, 1\n%bp = extractvalue { ptr, i32 } %b, 0\n%bn = extractvalue { ptr, i32 } %b, 1\n%toolong = icmp ugt i32 %bn, %an\nbr i1 %toolong, label %no, label %setup\nsetup:\n%bn64 = zext i32 %bn to i64\nbr label %test\ntest:\n%j = phi i64 [ 0, %setup ], [ %next, %compare ]\n%full = icmp eq i64 %j, %bn64\nbr i1 %full, label %yes, label %compare\ncompare:\n%ax = getelementptr i8, ptr %ap, i64 %j\n%bx = getelementptr i8, ptr %bp, i64 %j\n%av = load i8, ptr %ax\n%bv = load i8, ptr %bx\n%same = icmp eq i8 %av, %bv\n%next = add nuw i64 %j, 1\nbr i1 %same, label %test, label %no\nyes:\nret i1 true\nno:\nret i1 false\n}\n");
+        ਲਿਖੋ("define internal i1 @text_starts(%x %a, %x %b) noredzone nounwind {\nentry:\n%ap = extractvalue %x %a, 0\n%an = extractvalue %x %a, 1\n%bp = extractvalue %x %b, 0\n%bn = extractvalue %x %b, 1\n%toolong = icmp ugt i32 %bn, %an\nbr i1 %toolong, label %no, label %setup\nsetup:\n%bn64 = zext i32 %bn to i64\nbr label %test\ntest:\n%j = phi i64 [ 0, %setup ], [ %next, %compare ]\n%full = icmp eq i64 %j, %bn64\nbr i1 %full, label %yes, label %compare\ncompare:\n%ax = getelementptr i8, ptr %ap, i64 %j\n%bx = getelementptr i8, ptr %bp, i64 %j\n%av = load i8, ptr %ax\n%bv = load i8, ptr %bx\n%same = icmp eq i8 %av, %bv\n%next = add nuw i64 %j, 1\nbr i1 %same, label %test, label %no\nyes:\nret i1 true\nno:\nret i1 false\n}\n");
     }
     ਜੇ ਵਰਤੋਂਝੰਡੇ[10] == 1 {
-        ਲਿਖੋ("define internal i1 @text_ends({ ptr, i32 } %a, { ptr, i32 } %b) noredzone nounwind {\nentry:\n%ap = extractvalue { ptr, i32 } %a, 0\n%an = extractvalue { ptr, i32 } %a, 1\n%bp = extractvalue { ptr, i32 } %b, 0\n%bn = extractvalue { ptr, i32 } %b, 1\n%toolong = icmp ugt i32 %bn, %an\nbr i1 %toolong, label %no, label %setup\nsetup:\n%off32 = sub i32 %an, %bn\n%off = zext i32 %off32 to i64\n%bn64 = zext i32 %bn to i64\nbr label %test\ntest:\n%j = phi i64 [ 0, %setup ], [ %next, %compare ]\n%full = icmp eq i64 %j, %bn64\nbr i1 %full, label %yes, label %compare\ncompare:\n%pos = add nuw i64 %off, %j\n%ax = getelementptr i8, ptr %ap, i64 %pos\n%bx = getelementptr i8, ptr %bp, i64 %j\n%av = load i8, ptr %ax\n%bv = load i8, ptr %bx\n%same = icmp eq i8 %av, %bv\n%next = add nuw i64 %j, 1\nbr i1 %same, label %test, label %no\nyes:\nret i1 true\nno:\nret i1 false\n}\n");
+        ਲਿਖੋ("define internal i1 @text_ends(%x %a, %x %b) noredzone nounwind {\nentry:\n%ap = extractvalue %x %a, 0\n%an = extractvalue %x %a, 1\n%bp = extractvalue %x %b, 0\n%bn = extractvalue %x %b, 1\n%toolong = icmp ugt i32 %bn, %an\nbr i1 %toolong, label %no, label %setup\nsetup:\n%off32 = sub i32 %an, %bn\n%off = zext i32 %off32 to i64\n%bn64 = zext i32 %bn to i64\nbr label %test\ntest:\n%j = phi i64 [ 0, %setup ], [ %next, %compare ]\n%full = icmp eq i64 %j, %bn64\nbr i1 %full, label %yes, label %compare\ncompare:\n%pos = add nuw i64 %off, %j\n%ax = getelementptr i8, ptr %ap, i64 %pos\n%bx = getelementptr i8, ptr %bp, i64 %j\n%av = load i8, ptr %ax\n%bv = load i8, ptr %bx\n%same = icmp eq i8 %av, %bv\n%next = add nuw i64 %j, 1\nbr i1 %same, label %test, label %no\nyes:\nret i1 true\nno:\nret i1 false\n}\n");
     }
     ਜੇ ਵਰਤੋਂਝੰਡੇ[11] == 1 {
         ਲਿਖੋ("declare i32 @nirmal_argc()\n");
@@ -4109,6 +4119,11 @@
         ਚੱਕਰਮੋਡ = ਚੱਕਰਮੋਡ + 1;
     }
     ਪਹੁੰਚਜਾਂਚ(s);
+    // E83 named types: %x text { ptr, i32 }, %o i32
+    // overflow pair { i32, i1 }. Def use ton pehlan lazmi
+    // hai, is layi bina shart module shuru vich (35 B);
+    // har occurrence 11/9 B bachaunda hai.
+    ਲਿਖੋ("%x=type{ptr,i32}\n%o=type{i32,i1}\n");
     ਬਦਲ gi = 0;
     ਜਦਤੱਕ gi < ਭੰਡਾਰਗਿਣਤੀ[0] {
         ਲਿਖੋ("@g");
