@@ -27,10 +27,29 @@ _start:
     xorl %eax, %eax
     rep stosb
 
-    # One identity-mapped 2 MiB page, sufficient for this fixed QEMU image.
+    # W^X identity map of the first 2 MiB in 4 KiB pages: kernel code and
+    # rodata are read-only executable, everything else (low memory, data,
+    # bss, stacks, page tables) is writable non-executable. No page is both.
     movl $(pdpt + 3), pml4
     movl $(pd + 3), pdpt
-    movl $0x83, pd
+    movl $(kernel_pt + 3), pd
+    xorl %ecx, %ecx
+1:  movl %ecx, %eax
+    shll $12, %eax
+    cmpl $wx_data_start, %eax
+    jae 2f
+    cmpl $0x100000, %eax
+    jae 3f
+2:  orl $3, %eax               # present + writable, NX in the high dword
+    movl %eax, kernel_pt(, %ecx, 8)
+    movl $0x80000000, kernel_pt + 4(, %ecx, 8)
+    jmp 4f
+3:  orl $1, %eax               # present, read-only, executable
+    movl %eax, kernel_pt(, %ecx, 8)
+    movl $0, kernel_pt + 4(, %ecx, 8)
+4:  incl %ecx
+    cmpl $512, %ecx
+    jb 1b
 .ifdef K2_MEMORY
     # Read-only alias for the boot data, plus a separate 4 KiB page table.
     movl $0x81, pd+8
@@ -43,7 +62,7 @@ _start:
     movl %eax, %cr3
     movl $0xc0000080, %ecx       # EFER.LME
     rdmsr
-    orl $0x100, %eax
+    orl $0x900, %eax           # EFER.LME + EFER.NXE (W^X)
     wrmsr
     lgdt gdtr
     movl %cr0, %eax
@@ -143,7 +162,9 @@ exit_qemu:
 .section .rodata
 .balign 8
 gdt:
-    .quad 0, 0x00af9a000000ffff, 0x00cf92000000ffff
+    # Accessed bits preset: the GDT is in read-only rodata under W^X,
+    # so the CPU must not need to write them on segment load.
+    .quad 0, 0x00af9b000000ffff, 0x00cf93000000ffff
 gdtr:
     .word gdtr - gdt - 1
     .long gdt
@@ -161,6 +182,7 @@ idtr:
 pml4: .skip 4096
 pdpt: .skip 4096
 pd: .skip 4096
+kernel_pt: .skip 4096
 .ifdef VERIFY_TRAP
 idt: .skip 6 * 16
 idt_ud: .skip 16
