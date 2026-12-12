@@ -4165,6 +4165,106 @@ Bootstrap byte-identical sha256 b22c163c, IR
 Cargo lib 110 + bin 11 + conformance 4 + dialect 6
 + native 22/22 + text 4 pass (E148 native assert
 add).
+
+### E149. Assignment target differential (2026-12-13, C06)
+
+Assignment target probe kite (81 case): field
+basic/chain/generic/immutable/param/unknown/type,
+storage index expr/var/order/outside-unsafe/type/
+whole, deref expr/paren/shared/type, paren target,
+compound (+=/-=/*=), chained, tuple, assign-as-expr,
+call-result, match-binding, param, width/bool/text
+mismatch, whole struct/enum, RHS order, OOB/neg
+index trap. Ikko diff labhya: (p.x) = ... paren
+field assign stage0 accept karda si (nested paren,
+spaces, generic, loop andar vi), emitter reject
+karda si. Fix: statement pre-scan (ਪੈਰਨਡੂੰਘਾਈ
+ginati samet) pehchan ke aam field-assign raah te
+paunda hai, band paren kha ke; immutable/type/
+unknown field dono-reject barkarar. Compound,
+chained, tuple, assign-as-expr, paren-var,
+paren-storage, paren-deref, field-chain (nested
+struct field) dono-reject barkarar sach. Storage
+index/RHS side-effect order ate OOB trap signal
+barabar. Fixture clang -O0/-O2 exit 42 stage0 barabar.
+Differential 15 case add (4 match, 11 dono-reject);
+cases 976, match 716, both-reject 260, known-gap 0,
+mismatch 0, elapsed 183.5 s.
+Bootstrap byte-identical sha256 0e247db9, IR
+1,250,609 B, source 570,138 B, stage2 237,312 B.
+Cargo lib 110 + bin 11 + conformance 4 + dialect 6
++ native 22/22 + text 4 pass (E149 native assert
+add).
+
+### E151. Declaration differential (2026-12-13, C06)
+
+Declaration probe kite (146 case): shadow same/
+nested/param/match-binding, type annotation
+mismatch/width/float/bool/struct/ref, inferred
+text/float/bool/char/call, multiple comma, tuple
+pattern, bina initializer, const expr initializer
+(overflow/div-zero samet), generic struct/call decl,
+top-level decl. Do diff labhe: (1) stage0 reserved
+shabad (parser.rs list 110) identifier nahi ban
+sakde, emitter decl/param/fn/struct/enum/field/
+variant/match-binding/module/import/storage/generic
+naam te generic type-param accept karda si (39+
+emitter-only case); hun ਰਾਖਵਾਂਸ਼ਬਦਹੈ helper har
+registration site te reject karda hai. (2) &ਬਦਲ
+annotation & init naal (mutability upgrade) ate
+& annotation &ਬਦਲ init naal emitter accept karda
+si; hun dono-reject stage0 barabar, raw ptr
+coercion (* annot & init, & annot *ਬਦਲ init)
+barkarar match. Shadow same-scope/nested/param,
+no-init, comma multi-decl, tuple pattern dono-reject
+barkarar sach. E138 native fixture da fn naam
+ਸਾਂਝਾ reserved si (stage0 vi reject karda si), hun
+ਸਾਂਝਾਕੰਮ hai. Fixture clang -O0/-O2 exit 42 stage0
+barabar. Differential 22 case add (5 match, 17
+dono-reject); cases 998, match 721, both-reject
+277, known-gap 0, mismatch 0, elapsed 182.5 s.
+Bootstrap byte-identical sha256 67c59edb, IR
+1,288,903 B, source 584,046 B, stage2 241,440 B.
+Cargo lib 110 + bin 11 + conformance 4 + dialect 6
++ native 22/22 + text 4 pass (E151 native assert
+add).
+
+### E152. Function signature differential (2026-12-13, C06)
+
+Signature probe kite (76 case): duplicate param
+naam, return type mismatch har raah (branch/loop/
+match/width/struct/ref-local), missing return path,
+void return value/use, param/return type unknown,
+param default/vararg/array/fn type, generic bound/
+dup-tparam/unused/ret-only/wrong-targ, extern
+signature (body/no-semi/unknown/generic/dup-decl/
+plus-def), duplicate fn def, entry signature
+(ਮੁੱਖ param/void/text/bool/i64/u32/i8/generic/
+public/interrupt, custom --entry), call arg
+count/type. Do diff labhe: (1) default ਮੁੱਖ entry
+signature emitter check nahi karda si — param wala
+ਮੁੱਖ exit 0 garbage, void ਮੁੱਖ exit 1, bool/i64/
+u32/i8 return ਮੁੱਖ accept, ਵਿਘਨ ਮੁੱਖ segfault
+(exit -11) si, stage0 saare reject karda hai
+(check.rs entry rule: param 0, return ਪੂਰਨ੩੨);
+--entry wala pakka check pehlan hi si, hun default
+ਮੁੱਖ te vi ohi hai (ਪਹੁੰਚਜਾਂਚ vich ਪ੍ਰਵੇਸ਼ਲੰਬਾਈ
+shart hati). (2) ਬਾਹਰੀ decl duplicate param naam
+stage0 accept karda hai (param naam ignore hunde
+ne, body hai hi nahi), emitter reject karda si;
+hun match, reserved param naam dono-reject
+barkarar. Baaki saare case pehlan hi match ja
+dono-reject san. Fixture extern-dup-param clang
+-O2 exit 42 stage0 barabar. Differential 21 case
+add (4 match, 17 dono-reject); cases 1019, match
+725, both-reject 294, known-gap 0, mismatch 0,
+elapsed 146.0 s. Bootstrap byte-identical sha256
+d6b2099d, IR 1,288,924 B, source 584,572 B,
+stage2 241,440 B. Cargo lib 110 + bin 11 +
+conformance 4 + dialect 6 + native 22/22 + text 4
+pass (E152 native assert add). Note: N1 da vi E152
+draft PR #323 hai, number takraav merge vele
+resolve hovega.
 - E143 negation baskaro/baskar enough-stop har script stage0+selfhost, corpus 186 -> 198, Blocked act kadey nahi (joined token hi, bare bas ambiguous); conformance 127/8/0 of 135 partial native pending.
 - E144 negation bandkaro/bandkar stop-do har script stage0+selfhost, corpus 198 -> 210, Blocked act kadey nahi (joined token hi); conformance 127/8/0 of 135 partial native pending.
 - E145 negation thammo/thamm halt har script stage0+selfhost, corpus 210 -> 222, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.

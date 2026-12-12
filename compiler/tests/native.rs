@@ -2970,13 +2970,15 @@ mod linux {
         // E138 parameter/return attributes: sirf internal
         // define te noundef + narrow signext/zeroext +
         // reference nonnull dereferenceable align;
-        // public/entry/main plain barkarar.
+        // public/entry/main plain barkarar. E151: fn
+        // naam ਸਾਂਝਾ reserved si (stage0 reject), hun
+        // ਸਾਂਝਾਕੰਮ hai.
         fs::write(
             &input,
             "ਕੰਮ f8(a: ਪੂਰਨ੮) -> ਪੂਰਨ੮ { ਵਾਪਸ a; }\n\
              ਕੰਮ fu8(a: ਕੁਦਰਤੀ੮) -> ਕੁਦਰਤੀ੮ { ਵਾਪਸ a; }\n\
              ਕੰਮ ਪੜ੍ਹ(a: &ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *a; }\n\
-             ਜਨਤਕ ਕੰਮ ਸਾਂਝਾ(x: ਪੂਰਨ੮) -> ਪੂਰਨ੮ { ਵਾਪਸ f8(x); }\n\
+             ਜਨਤਕ ਕੰਮ ਸਾਂਝਾਕੰਮ(x: ਪੂਰਨ੮) -> ਪੂਰਨ੮ { ਵਾਪਸ f8(x); }\n\
              ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 42; \
              ਰੱਖ a: ਪੂਰਨ੮ = -5; ਰੱਖ b: ਕੁਦਰਤੀ੮ = 200; \
              ਜੇ f8(a) != -5 || fu8(b) != 200 { ਵਾਪਸ 1; } \
@@ -3254,6 +3256,115 @@ mod linux {
         .unwrap();
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_ne!(emitted.status.code(), Some(42), "bare-empty reject");
+        // E149 paren field assign: (p.x) = ... accept
+        // exit 42 (stage0 barabar); (x) = ... reject.
+        fs::write(
+            &input,
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ p = ਬਿੰਦੂ{x:1,y:2}; \
+             (p.x) = 40; ((p.y)) = 2; ਵਾਪਸ p.x + p.y; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "paren-field emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "paren-field run");
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; (x) = 42; ਵਾਪਸ x; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_ne!(emitted.status.code(), Some(42), "paren-var reject");
+        // E151 declaration: reserved naam (ਜੇ) decl te
+        // reject, &ਬਦਲ annotation & init reject;
+        // aam annot decl accept exit 42 (stage0 barabar).
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ ਜੇ = 42; ਵਾਪਸ ਜੇ; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_ne!(emitted.status.code(), Some(42), "kw-decl reject");
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 42; \
+             ਰੱਖ r: &ਬਦਲ ਪੂਰਨ੩੨ = &x; ਵਾਪਸ *r; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_ne!(emitted.status.code(), Some(42), "refmut-annot reject");
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਪੂਰਨ੩੨ = 40; \
+             ਬਦਲ y = 2; ਰੱਖ r = &y; ਵਾਪਸ x + *r; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "decl-annot emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "decl-annot run");
+        // E152 signature: default ਮੁੱਖ entry signature
+        // pakka — param/void/bool return ਮੁੱਖ reject
+        // (stage0 barabar); ਬਾਹਰੀ decl duplicate param
+        // naam accept exit 42 (naam ignore hunde ne).
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_ne!(emitted.status.code(), Some(42), "main-param reject");
+        fs::write(&input, "ਕੰਮ ਮੁੱਖ() { }\n").unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_ne!(emitted.status.code(), Some(42), "main-void reject");
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { ਵਾਪਸ ਸੱਚ; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_ne!(emitted.status.code(), Some(42), "main-bool reject");
+        fs::write(
+            &input,
+            "ਬਾਹਰੀ ਕੰਮ ਸਹਾਇਕ(x: ਪੂਰਨ੩੨, x: ਤਰਕ) -> ਪੂਰਨ੩੨;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "extern-dup-param emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "extern-dup-param run");
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(

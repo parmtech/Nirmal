@@ -264,6 +264,40 @@ known-constant (def emit nahi, zero extra IR), text
 literal +114B emitter (stage0 +300B). Assign branch
 (field/storage/deref) pre-scan naal sirf = wale te
 chalday ne. Bare droppable/empty/unknown dono-reject.
+E149: assignment target differential — field chain/
+generic, storage index expr/order, deref, paren,
+compound (+=), chained, tuple, assign-as-expr probe
+(81 case). Ikko diff: (p.x) = ... paren field assign
+stage0 accept, emitter reject karda si; hun pre-scan
+naal aam field-assign raah (nested paren/spaces/
+generic/loop match, immut/type/unknown dono-reject).
+Compound/chained/tuple/paren-var/paren-storage/
+paren-deref/field-chain dono-reject barkarar.
+E151: declaration differential — shadow same/nested/
+param, type annotation mismatch/width, inferred,
+multiple comma, bina initializer, const expr,
+generic decl probe (146 case). Do diff: (1) stage0
+reserved shabad (110) identifier nahi ban sakde,
+emitter decl/param/fn/struct/enum/field/variant/
+binding/module/generic naam accept karda si; hun
+ਰਾਖਵਾਂਸ਼ਬਦਹੈ har registration site te reject karda
+hai. (2) &ਬਦਲ annotation & init (mutability
+upgrade) emitter accept karda si; hun dono-reject,
+raw ptr coercion barkarar. Shadow/no-init/comma
+dono-reject barkarar sach.
+E152: function signature differential — duplicate
+param, return mismatch har raah (branch/loop/match),
+void return value, param type unknown, generic
+bound/dup-tparam, extern signature, entry signature
+probe (76 case). Do diff: (1) default ਮੁੱਖ entry
+signature emitter check nahi karda si — param/void/
+bool/i64/u32/i8 return/interrupt ਮੁੱਖ accept hunda
+si (exit garbage/segfault), stage0 reject; hun
+--entry wala pakka check default ਮੁੱਖ te vi hai
+(param 0, return ਪੂਰਨ੩੨). (2) ਬਾਹਰੀ decl duplicate
+param naam stage0 accept (naam ignore), emitter
+reject karda si; hun match. Baaki saare dono-reject
+ja match pehlan hi san.
 
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
@@ -1961,6 +1995,79 @@ def main():
         "bare-lit-assign": M % "42 = 1; ਵਾਪਸ 42;",
         "bare-unknown": M % "zzz + 1; ਵਾਪਸ 42;",
         "drop-paren-statement": "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\nਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) { }\n" + M % "(ਸਾਧਨ{ਮੁੱਲ:1}); ਵਾਪਸ 42;",
+        # E149: assignment target — paren field assign
+        # match (nested/spaces/generic/loop/rhs-self),
+        # compound/chained/tuple/paren-var/storage/deref
+        # ate paren-field immut/type/unknown dono-reject.
+        "paren-field-assign": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n" + M % "ਬਦਲ p=ਬਿੰਦੂ{x:1,y:2}; (p.x)=40; ((p.y))=2; ( p . x ) = p.x + p.y; ਵਾਪਸ p.x;",
+        "paren-field-generic": "ਬਣਤਰ ਡੱਬਾ<T> { v: T }\n" + M % "ਬਦਲ d = ਡੱਬਾ<ਪੂਰਨ੩੨> { v: 1 }; (d.v)=42; ਵਾਪਸ d.v;",
+        "paren-field-loop": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n" + M % "ਬਦਲ p=ਬਿੰਦੂ{x:0,y:0}; ਬਦਲ i=0; ਜਦਤੱਕ i<42 { (p.x)=p.x+1; i=i+1; } ਵਾਪਸ p.x;",
+        "assign-index-order": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗ: [ਪੂਰਨ੩੨; ੪];\nਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਾਗ: [ਪੂਰਨ੩੨; ੮];\nਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; ੧];\nਕੰਮ ਟਿੱਕ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਲਾਗ[ਗਿਣਤੀ[0]] = x; ਗਿਣਤੀ[0] = ਗਿਣਤੀ[0] + 1; ਵਾਪਸ x; }\n" + M % "ਅਸੁਰੱਖਿਅਤ { ਗ[ਟਿੱਕ(1)]=ਟਿੱਕ(2); } ਜੇ ਗਿਣਤੀ[0]!=2 || ਲਾਗ[0]!=1 || ਲਾਗ[1]!=2 || ਗ[1]!=2 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+        "compound-assign": M % "ਬਦਲ x=40; x+=2; ਵਾਪਸ x;",
+        "chained-assign": M % "ਬਦਲ x=1; ਬਦਲ y=2; x=y=42; ਵਾਪਸ x;",
+        "tuple-assign": M % "ਬਦਲ x=1; ਬਦਲ y=2; (x, y)=(42, 0); ਵਾਪਸ x;",
+        "paren-var-assign": M % "ਬਦਲ x=1; (x)=42; ਵਾਪਸ x;",
+        "paren-storage-assign": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗ: [ਪੂਰਨ੩੨; ੪];\n" + M % "ਅਸੁਰੱਖਿਅਤ { (ਗ[0])=42; ਵਾਪਸ ਗ[0]; }",
+        "paren-deref-assign": M % "ਬਦਲ x=1; ਰੱਖ r=&ਬਦਲ x; (*r)=42; ਵਾਪਸ x;",
+        "paren-field-immutable": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n" + M % "ਰੱਖ p=ਬਿੰਦੂ{x:1,y:2}; (p.x)=42; ਵਾਪਸ p.x;",
+        "paren-field-type": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n" + M % "ਬਦਲ p=ਬਿੰਦੂ{x:1,y:2}; (p.x)=\"a\"; ਵਾਪਸ p.x;",
+        "paren-field-unknown": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n" + M % "ਬਦਲ p=ਬਿੰਦੂ{x:1,y:2}; (p.z)=42; ਵਾਪਸ p.x;",
+        "assign-as-expr": M % "ਬਦਲ x=1; ਰੱਖ y=(x=42); ਵਾਪਸ y;",
+        # E151: declaration — reserved naam har site te
+        # dono-reject, &ਬਦਲ annotation mismatch
+        # dono-reject, annot/infer/generic match.
+        "decl-annot-ref": M % "ਬਦਲ x=42; ਰੱਖ r: &ਪੂਰਨ੩੨ = &x; ਵਾਪਸ *r;",
+        "decl-annot-raw-from-ref": M % "ਬਦਲ x=42; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਪੂਰਨ੩੨ = &x; ਵਾਪਸ *p; }",
+        "decl-annot-ref-from-raw": M % "ਬਦਲ x=42; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਰੱਖ r: &ਪੂਰਨ੩੨ = p; ਵਾਪਸ *r; }",
+        "decl-shadow-fn-name": "ਕੰਮ ਸਹਾਇਕ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\n" + M % "ਰੱਖ ਸਹਾਇਕ=42; ਵਾਪਸ ਸਹਾਇਕ;",
+        "decl-generic-annot": "ਬਣਤਰ ਡੱਬਾ<T> { v: T }\n" + M % "ਰੱਖ d: ਡੱਬਾ<ਪੂਰਨ੩੨> = ਡੱਬਾ<ਪੂਰਨ੩੨>{v:42}; ਵਾਪਸ d.v;",
+        "decl-kw-if": M % "ਰੱਖ ਜੇ=42; ਵਾਪਸ ਜੇ;",
+        "decl-kw-type": M % "ਰੱਖ ਪੂਰਨ੩੨=42; ਵਾਪਸ ਪੂਰਨ੩੨;",
+        "decl-kw-param": "ਕੰਮ ਸਹਾਇਕ(ਜੇ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜੇ; }\n" + M % "ਵਾਪਸ ਸਹਾਇਕ(42);",
+        "decl-kw-fn": "ਕੰਮ ਜੇ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n" + M % "ਵਾਪਸ ਜੇ();",
+        "decl-kw-field": "ਬਣਤਰ ਬਿੰਦੂ { ਜੇ: ਪੂਰਨ੩੨ }\n" + M % "ਰੱਖ p=ਬਿੰਦੂ{ਜੇ:42}; ਵਾਪਸ p.ਜੇ;",
+        "decl-kw-struct": "ਬਣਤਰ ਜੇ { x: ਪੂਰਨ੩੨ }\n" + M % "ਰੱਖ p=ਜੇ{x:42}; ਵਾਪਸ p.x;",
+        "decl-kw-variant": "ਚੋਣ ਨਤੀਜਾ { ਜੇ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n" + M % "ਰੱਖ e=ਨਤੀਜਾ::ਜੇ(42); ਮਿਲਾਨ e { ਜੇ(v) => { ਵਾਪਸ v; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 1; } }",
+        "decl-kw-enum": "ਚੋਣ ਜੇ { ਕੁਝ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n" + M % "ਰੱਖ e=ਜੇ::ਕੁਝ(42); ਮਿਲਾਨ e { ਕੁਝ(v) => { ਵਾਪਸ v; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 1; } }",
+        "decl-kw-binding": "ਚੋਣ ਨਤੀਜਾ { ਕੁਝ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n" + M % "ਰੱਖ e=ਨਤੀਜਾ::ਕੁਝ(42); ਮਿਲਾਨ e { ਕੁਝ(ਜੇ) => { ਵਾਪਸ ਜੇ; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 1; } }",
+        "decl-kw-module": "ਮੋਡੀਊਲ ਜੇ;\n" + M % "ਵਾਪਸ 42;",
+        "decl-kw-generic-param": "ਕੰਮ ਪਛਾਣ<ਜੇ>(x: ਜੇ) -> ਜੇ { ਵਾਪਸ x; }\n" + M % "ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨>(42);",
+        "decl-refmut-from-shared": M % "ਬਦਲ x=42; ਰੱਖ r: &ਬਦਲ ਪੂਰਨ੩੨ = &x; ਵਾਪਸ *r;",
+        "decl-ref-shared-from-mut": M % "ਬਦਲ x=42; ਰੱਖ r: &ਪੂਰਨ੩੨ = &ਬਦਲ x; ਵਾਪਸ *r;",
+        "decl-rawmut-from-shared": M % "ਬਦਲ x=42; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &x; *p=42; ਵਾਪਸ x; }",
+        "decl-shadow-same": M % "ਰੱਖ x=1; ਰੱਖ x=42; ਵਾਪਸ x;",
+        "decl-no-init": M % "ਬਦਲ x: ਪੂਰਨ੩੨; x=42; ਵਾਪਸ x;",
+        "decl-multi-comma": M % "ਰੱਖ x=40, y=2; ਵਾਪਸ x+y;",
+        "field-chain-assign": "ਬਣਤਰ ਅੰਦਰ { x: ਪੂਰਨ੩੨ }\nਬਣਤਰ ਬਾਹਰ { a: ਅੰਦਰ }\n" + M % "ਬਦਲ p=ਬਾਹਰ{a: ਅੰਦਰ{x:1}}; p.a.x=42; ਵਾਪਸ p.a.x;",
+        # E152: function signature — default ਮੁੱਖ entry
+        # signature pakka (param/void/bool/i64/u32/i8/
+        # interrupt dono-reject; pehlan emitter accept
+        # karda si), ਬਾਹਰੀ decl duplicate param naam
+        # match (stage0 naam ignore karda hai), dup
+        # param/return-mismatch/void-value/unknown-type/
+        # generic-dup/extern-body/dup-fn/call-count
+        # dono-reject barkarar.
+        "sig-extern-dup-param": "ਬਾਹਰੀ ਕੰਮ ਸਹਾਇਕ(x: ਪੂਰਨ੩੨, x: ਤਰਕ) -> ਪੂਰਨ੩੨;\n" + M % "ਵਾਪਸ 42;",
+        "sig-main-public-ok": "ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+        "sig-void-ret-bare": "ਕੰਮ ਸਹਾਇਕ() { ਵਾਪਸ; }\n" + M % "ਸਹਾਇਕ(); ਵਾਪਸ 42;",
+        "sig-generic-unused-tparam": "ਕੰਮ ਪਛਾਣ<T>(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }\n" + M % "ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨>(42);",
+        "sig-main-with-param": "ਕੰਮ ਮੁੱਖ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }\n",
+        "sig-main-void": "ਕੰਮ ਮੁੱਖ() { }\n",
+        "sig-main-bool-ret": "ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { ਵਾਪਸ ਸੱਚ; }\n",
+        "sig-main-64-ret": "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੬੪ { ਵਾਪਸ 42; }\n",
+        "sig-main-u32-ret": "ਕੰਮ ਮੁੱਖ() -> ਕੁਦਰਤੀ੩੨ { ਵਾਪਸ 42; }\n",
+        "sig-main-i8-ret": "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੮ { ਵਾਪਸ 42; }\n",
+        "sig-main-interrupt": "ਵਿਘਨ ਕੰਮ ਮੁੱਖ() { }\n",
+        "sig-main-public-bad": "ਜਨਤਕ ਕੰਮ ਮੁੱਖ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }\n",
+        "sig-dup-param": "ਕੰਮ ਸਹਾਇਕ(x: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }\n" + M % "ਵਾਪਸ ਸਹਾਇਕ(1, 42);",
+        "sig-ret-branch-bad": "ਕੰਮ ਸਹਾਇਕ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਜੇ x>0 { ਵਾਪਸ \"a\"; } ਵਾਪਸ 42; }\n" + M % "ਵਾਪਸ ਸਹਾਇਕ(1);",
+        "sig-ret-missing-path": "ਕੰਮ ਸਹਾਇਕ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਜੇ x>0 { ਵਾਪਸ 42; } }\n" + M % "ਵਾਪਸ ਸਹਾਇਕ(1);",
+        "sig-void-ret-value": "ਕੰਮ ਸਹਾਇਕ() { ਵਾਪਸ 42; }\n" + M % "ਸਹਾਇਕ(); ਵਾਪਸ 42;",
+        "sig-param-unknown-type": "ਕੰਮ ਸਹਾਇਕ(x: ਅਣਜਾਣ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n" + M % "ਵਾਪਸ ਸਹਾਇਕ(42);",
+        "sig-generic-dup-tparam": "ਕੰਮ ਪਛਾਣ<T, T>(x: T) -> T { ਵਾਪਸ x; }\n" + M % "ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨>(42);",
+        "sig-extern-with-body": "ਬਾਹਰੀ ਕੰਮ ਸਹਾਇਕ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n" + M % "ਵਾਪਸ ਸਹਾਇਕ();",
+        "sig-dup-fn-def": "ਕੰਮ ਸਹਾਇਕ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\nਕੰਮ ਸਹਾਇਕ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n" + M % "ਵਾਪਸ ਸਹਾਇਕ();",
+        "sig-call-too-many": "ਕੰਮ ਸਹਾਇਕ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }\n" + M % "ਵਾਪਸ ਸਹਾਇਕ(42, 1);",
     }
     bor_reject = {"mut-use-after-move", "mut-shared-conflict",
                   "shared-then-mut", "mut-two",
@@ -1996,7 +2103,35 @@ def main():
                   "drop-no-params", "drop-return-type",
                   "drop-struct-field", "drop-enum-payload",
                   "bare-empty", "bare-lit-assign",
-                  "bare-unknown", "drop-paren-statement"}
+                  "bare-unknown", "drop-paren-statement",
+                  "compound-assign", "chained-assign",
+                  "tuple-assign", "paren-var-assign",
+                  "paren-storage-assign",
+                  "paren-deref-assign",
+                  "paren-field-immutable",
+                  "paren-field-type", "paren-field-unknown",
+                  "assign-as-expr", "field-chain-assign",
+                  "decl-kw-if", "decl-kw-type",
+                  "decl-kw-param", "decl-kw-fn",
+                  "decl-kw-field", "decl-kw-struct",
+                  "decl-kw-variant", "decl-kw-enum",
+                  "decl-kw-binding", "decl-kw-module",
+                  "decl-kw-generic-param",
+                  "decl-refmut-from-shared",
+                  "decl-ref-shared-from-mut",
+                  "decl-rawmut-from-shared",
+                  "decl-shadow-same", "decl-no-init",
+                  "decl-multi-comma",
+                  "sig-main-with-param", "sig-main-void",
+                  "sig-main-bool-ret", "sig-main-64-ret",
+                  "sig-main-u32-ret", "sig-main-i8-ret",
+                  "sig-main-interrupt", "sig-main-public-bad",
+                  "sig-dup-param", "sig-ret-branch-bad",
+                  "sig-ret-missing-path", "sig-void-ret-value",
+                  "sig-param-unknown-type",
+                  "sig-generic-dup-tparam",
+                  "sig-extern-with-body", "sig-dup-fn-def",
+                  "sig-call-too-many"}
     def _synth_bor_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item
