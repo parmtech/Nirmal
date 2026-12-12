@@ -775,3 +775,30 @@ strcmp table (clang -O2) 0.0466s — eh sirf alias lookup hai,
 poora resolver nahi, barabari da dawa nahi. Faisla: chhoti
 static table + bitmask best hai is size te; hashmap di lod nahi,
 koi runtime guess nahi. Zig not measured (toolchain nahi).
+### E20-E21 combined (2026-12-12, N2, PR 86/87 conflict fix)
+- E20 entanglement: Bell correlation 1.0 vs classical 0.501;
+  alias/ownership proof asal sikhya; restrict 0.0156 vs alias
+  0.0124 no gain.
+- E21 fastest: divmod ~5x agge, float FMA 0.2531 agge, array
+  0.1163 pichhe, branch 0.0154 pichhe. Sach wali tasveer.
+
+### E25. Float <0.1s koshish + negation single-pass (2026-12-12, N1, N2 help)
+Workload E12 wala: 50M f64 serial `x = x*1.0000001 + 0.5`,
+exit 107 sab da, 9 runs, shared VM (AMD EPYC), min/median:
+- Nirmal mul+add exact: **0.1620/0.1637s** (C clang mul+add
+  0.1616/0.1623 — barabar; pehla 0.215 wala number noisy si)
+- Nirmal `--fma-contract --target-feature fma` (nava opt-in,
+  default exact IEEE, rounding ik vaari saaf document):
+  **0.1083/0.1088s**; explicit ਫਮਾ/ਗੁਣਾਜੋੜ 0.1083/0.1102;
+  C fma() 0.1086/0.1112. Binary 15,880 B.
+- **<0.1s hale nahi:** eh serial dependency chain hai, har
+  iteration pichli te nirbhar — FMA latency hi hadd hai,
+  C vi 0.108 te atkeya hai. Exact semantics naal is hardware
+  te 0.1 ton neeche jaana mumkin nahi disda; closed-form/
+  reassociation rounding badal dinda hai, chup-chaap nahi
+  karange. Agla rasta: float array reduction (vector FMA,
+  order/proof naal) jaan hor independent chains wala workload.
+  Zig not measured (toolchain nahi).
+- Resolver negation single-pass (v0.10-07 joined/hyphen/ZWNJ
+  forms samet): 200k mix 0.1687 -> 0.1397/0.1414s do trial,
+  noisy VM, ~17% tez da ishara, pakka dawa nahi.

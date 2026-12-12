@@ -44,6 +44,7 @@ struct Options {
     entry: Option<String>,
     exports: Vec<(String, String)>,
     single_core: bool,
+    fma_contract: bool,
     optimization: &'static str,
     features: Vec<&'static str>,
 }
@@ -102,6 +103,7 @@ fn options() -> Result<Option<Options>, String> {
     let mut entry = None;
     let mut exports = Vec::new();
     let mut single_core = false;
+    let mut fma_contract = false;
     let mut opt = None;
     let mut target_seen = false;
     let mut features: Vec<&'static str> = Vec::new();
@@ -125,6 +127,11 @@ fn options() -> Result<Option<Options>, String> {
                 exports.push((normalize_name(name), alias.to_owned()));
             }
             Some("--single-core") if !single_core => single_core = true,
+            // Opt-in: a*b+c rounding ik vaari (llvm.fma). Default
+            // exact IEEE mul+add; --target-feature fma naal varton.
+            Some("--fma-contract") if !fma_contract && action != Action::Check => {
+                fma_contract = true
+            }
             Some("--target") if native && !target_seen => {
                 target_seen = true;
                 let triple = args.next().ok_or("missing target triple")?;
@@ -158,6 +165,7 @@ fn options() -> Result<Option<Options>, String> {
         entry,
         exports,
         single_core,
+        fma_contract,
         optimization: opt.unwrap_or("-O0"),
         features,
     }))
@@ -279,6 +287,9 @@ fn native(ir: &str, opts: &Options, out: &Path, runtime: Option<&Path>) -> Resul
     if ir.contains("@pthread_create") {
         cmd.arg("-pthread");
     }
+    if ir.contains("@llvm.fma") {
+        cmd.arg("-lm");
+    }
     let mut child = cmd
         .arg("-o")
         .arg(out)
@@ -366,6 +377,7 @@ fn compile(opts: &Options) -> Result<(), String> {
         .iter()
         .map(|(name, alias)| (name.as_str(), alias.as_str()))
         .collect();
+    llvm::set_fma_contract(opts.fma_contract);
     let mut ir = llvm::emit_module(
         &module.functions,
         &module.storage,

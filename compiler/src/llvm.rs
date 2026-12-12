@@ -8,6 +8,15 @@ use crate::check::{
 use crate::parser::{EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Opt-in FMA contraction (`--fma-contract`): `a*b+c` ikko
+/// rounding naal llvm.fma banda hai. Default OFF — plain IEEE
+/// mul+add exact rehnda hai, chup-chaap contraction nahi (E12/E13).
+static FMA_CONTRACT: AtomicBool = AtomicBool::new(false);
+pub fn set_fma_contract(on: bool) {
+    FMA_CONTRACT.store(on, Ordering::Relaxed);
+}
 
 const PRELUDE: &str = r#"target triple = "x86_64-unknown-linux-gnu"
 
@@ -189,6 +198,7 @@ pub fn emit_module(
     }
     if texts.fma {
         ir.push_str("declare double @llvm.fma.f64(double, double, double)\n");
+        ir.push_str("declare float @llvm.fma.f32(float, float, float)\n");
     }
     // Allocator dependency is opt-in (v0.4-18): declared only when
     // ਯਾਦਵੰਡ/ਯਾਦਛੱਡੋ is actually used.
@@ -1696,6 +1706,11 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 }
                 // Fused a*x+b range check: one trap branch instead of
                 // two overflow intrinsics (Collatz 3*n+1 shape).
+                if (op == "+" || op == "-") && FMA_CONTRACT.load(Ordering::Relaxed) {
+                    if let Some(value) = self.contract_fma(op, left, right, expected) {
+                        return value;
+                    }
+                }
                 if op == "+" {
                     if let Some(value) = self.fused_ax_b(left, right, expected) {
                         return value;
@@ -1813,6 +1828,61 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 }
             }
         }
+    }
+
+    /// Opt-in contraction: float `a*b+c` / `a*b-c` -> llvm.fma
+    /// (rounding ik vaari). Sirf --fma-contract naal; NaN/Inf
+    /// semantics IEEE fma wale hi rehnde ne.
+    fn contract_fma(
+        &mut self,
+        op: &str,
+        left: &'a Expr,
+        right: &'a Expr,
+        expected: Option<Ty>,
+    ) -> Option<Value> {
+        let Expr::Binary(mul, a_expr, b_expr) = left else {
+            return None;
+        };
+        if mul != "*" {
+            return None;
+        }
+        // Type pehlan bina side-effect guess kite: literal jaan
+        // expected float hove taan hi agge; nahi taan plain path
+        // type decide karega (contract sirf float te).
+        let hint = expected.filter(|t| t.is_float()).or_else(|| {
+            [a_expr.as_ref(), b_expr.as_ref(), right]
+                .iter()
+                .any(|e| matches!(e, Expr::Float(_)))
+                .then_some(Ty::F64)
+        })?;
+        // Side-effect wala operand dobara evaluate na hove:
+        // sirf Name/literal pehla operand contract hunda hai.
+        if !matches!(a_expr.as_ref(), Expr::Name(..) | Expr::Float(_)) {
+            return None;
+        }
+        let a = self.expr_ctx(a_expr, Some(hint));
+        if !a.0.is_float() {
+            return None;
+        }
+        let b = self.expr_ctx(b_expr, Some(a.0));
+        let c = self.expr_ctx(right, Some(a.0));
+        self.texts.fma = true;
+        let c = if op == "-" {
+            Value(a.0, self.temp(format!("fneg {c}")))
+        } else {
+            c
+        };
+        let (llvm_ty, suffix) = if a.0 == Ty::F32 {
+            ("float", "f32")
+        } else {
+            ("double", "f64")
+        };
+        Some(Value(
+            a.0,
+            self.temp(format!(
+                "call {llvm_ty} @llvm.fma.{suffix}({a}, {b}, {c})"
+            )),
+        ))
     }
 
     /// `x * a + b` with literal a > 1 and literal b, x a plain local:
@@ -2084,6 +2154,23 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
 mod tests {
     use super::*;
     use crate::parser::{parse, parse_module};
+
+    #[test]
+    fn fma_contract_is_opt_in_only() {
+        // Default exact IEEE mul+add; --fma-contract naal hi
+        // llvm.fma (rounding ik vaari), NaN semantics barkarar.
+        let fs = parse(
+            "ਕੰਮ f(x: ਦਸ਼ਮਲਵ੬੪) -> ਦਸ਼ਮਲਵ੬੪ { ਵਾਪਸ x * 1.5 + 0.5; }",
+        )
+        .unwrap();
+        set_fma_contract(false);
+        let ir = emit(&fs, None).unwrap();
+        assert!(ir.contains("fmul double") && !ir.contains("llvm.fma"), "{ir}");
+        set_fma_contract(true);
+        let ir = emit(&fs, None).unwrap();
+        set_fma_contract(false);
+        assert!(ir.contains("call double @llvm.fma.f64"), "{ir}");
+    }
 
     #[test]
     fn byte_literals_are_private_deduplicated_and_guarded() {

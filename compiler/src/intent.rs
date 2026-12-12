@@ -104,15 +104,50 @@ const NEGATION: &[&str] = &[
     "ਨਾ",
     "ਨਹੀਂ",
     "ਨਈਂ",
+    "ਨਈ",
+    "ਨਹੀਓਂ",
+    "ਕਦੇਨਾ",
+    "ਬਿਲਕੁਲਨਾ",
     "ਮਤ",
     "na",
     "nahi",
+    "nahin",
+    "nai",
     "mat",
+    "not",
+    "never",
+    "don't",
+    "dont",
     "نہ",
     "نہیں",
+    "نئیں",
     "مت",
     "नहीं",
+    "ना",
+    "मत",
 ];
+
+/// Joined negation (v0.10-07 hor forms): ਨਾਖੋਲ੍ਹ / ਨਾਕਰੋ /
+/// nakhol / نہکھول — negation prefix + verb/ਕਰ form ikko token
+/// vich. Sirf known verb suffix te hi block, guess nahi:
+/// filename jaan hor shabad prefix naal shuru hove taan nahi.
+fn joined_negation(word: &str) -> bool {
+    const PREFIXES: &[&str] = &["ਨਹੀਂ", "ਨਾ", "ਮਤ", "nahi", "na", "نہ", "مت", "ना"];
+    const SUFFIXES: &[&str] = &[
+        "ਕਰੀਂ", "ਕਰੋ", "ਕਰਨਾ", "ਕਰ", "karin", "karo", "karna", "kar", "کرو", "کر",
+    ];
+    for prefix in PREFIXES {
+        if let Some(rest) = word.strip_prefix(prefix) {
+            if !rest.is_empty()
+                && (SUFFIXES.contains(&rest)
+                    || VERBS.iter().any(|(_, aliases)| aliases.contains(&rest)))
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
 
 /// Self-correction markers (v0.10-09): sirf marker to baad wala
 /// intent chalda hai, pehla superseded discard.
@@ -282,12 +317,37 @@ pub fn resolve(text: &str, referents: &[&str]) -> Resolution {
         .rposition(|w| CORRECTION.contains(w))
         .map_or(0, |i| i + 1);
     let words = &all_words[start..];
-    // Bitmask, koi allocation nahi (per-part best, E24).
+    // Bitmask + negation ikko pass vich, koi allocation nahi
+    // (per-part best, E24/E25). Hyphen/ZWNJ forms: ਨਾ-ਕਰੀਂ,
+    // na-khol, نہ‌کھول — parts sirf verb/negation layi vekho,
+    // referent byte-exact original token hi rehnda hai.
     let mut mask: u8 = 0;
+    let mut negated = false;
     for word in words {
-        for (i, (_, aliases)) in VERBS.iter().enumerate() {
-            if aliases.contains(word) {
-                mask |= 1 << i;
+        // Byte-exact referent token linguistic parse nahi hunda:
+        // na-report.txt vich 'na' negation nahi hai.
+        if referents.contains(word) {
+            continue;
+        }
+        for part in word.split(['-', '\u{200c}', '\u{200d}']) {
+            if NEGATION.contains(&part) || joined_negation(part) {
+                negated = true;
+            }
+            for (i, (_, aliases)) in VERBS.iter().enumerate() {
+                if aliases.contains(&part) {
+                    mask |= 1 << i;
+                }
+            }
+            // Joined form vich verb suffix vi intent dinda hai,
+            // taan Blocked sahi intent naal aave.
+            for prefix in ["ਨਹੀਂ", "ਨਾ", "ਮਤ", "nahi", "na", "نہ", "مت", "ना"] {
+                if let Some(rest) = part.strip_prefix(prefix) {
+                    for (i, (_, aliases)) in VERBS.iter().enumerate() {
+                        if aliases.contains(&rest) {
+                            mask |= 1 << i;
+                        }
+                    }
+                }
             }
         }
     }
@@ -313,7 +373,7 @@ pub fn resolve(text: &str, referents: &[&str]) -> Resolution {
             };
         }
     };
-    if words.iter().any(|w| NEGATION.contains(w)) {
+    if negated {
         return Resolution::Blocked { intent };
     }
     // Explicit referent: byte-exact token match only.
@@ -427,6 +487,34 @@ mod tests {
                 "{text}"
             );
         }
+        // v0.10-07 hor forms: joined/hyphen/ZWNJ/code-switch
+        // negation har script vich block, intent sahi.
+        for (text, intent) in [
+            ("a.txt ਨਾਖੋਲ੍ਹ", Intent::Open),
+            ("a.txt ਨਾ-ਕਰੀਂ ਖੋਲ੍ਹ", Intent::Open),
+            ("a.txt na-khol", Intent::Open),
+            ("a.txt nakhol", Intent::Open),
+            ("a.txt نہ‌کھول", Intent::Open),
+            ("don't open a.txt", Intent::Open),
+            ("do not delete a.txt", Intent::Delete),
+            ("a.txt ਕਦੇਨਾ ਮਿਟਾ", Intent::Delete),
+            ("a.txt मत खोलो", Intent::Open),
+        ] {
+            assert_eq!(
+                resolve(text, &["a.txt"]),
+                Resolution::Blocked { intent },
+                "{text}"
+            );
+        }
+        // Negation-prefix filename guess nahi: na-report.txt
+        // byte-exact referent, block nahi.
+        assert_eq!(
+            resolve("na-report.txt ਖੋਲ੍ਹ ਦੇ", &["na-report.txt"]),
+            Resolution::Act {
+                intent: Intent::Open,
+                referent: "na-report.txt".into()
+            }
+        );
         // v0.10-15: unknown word, never guess.
         assert!(matches!(
             resolve("ਇਹਨੂੰ ਝੂਮਰ ਕਰ ਦੇ", &["a.txt"]),

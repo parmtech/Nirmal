@@ -15,6 +15,7 @@ pub(crate) enum Builtin {
     Length,
     Write,
     Read,
+    Fma,
 }
 
 /// The checker and code generator must agree on which calls are intrinsic.
@@ -26,6 +27,9 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
         "ਲੰਬਾਈ" if !declared => Some(Builtin::Length),
         "ਲਿਖੋ" if !declared => Some(Builtin::Write),
         "ਪੜ੍ਹੋ" if !declared => Some(Builtin::Read),
+        // Explicit FMA (E13/N2): ਫਮਾ canonical, ਗੁਣਾਜੋੜ dialect alias;
+        // rounding ik vaari, chup-chaap contraction nahi.
+        "ਫਮਾ" | "ਗੁਣਾਜੋੜ" | "ਗੁਣਾਜੋੜੋ" if !declared => Some(Builtin::Fma),
         _ => None,
     }
 }
@@ -222,6 +226,7 @@ impl Builtin {
             Self::Byte => (&[("text", Ty::Text), ("index", Ty::I32)], Ty::I32),
             Self::Length | Self::Write => (&[("text", Ty::Text)], Ty::I32),
             Self::Read => (&[], Ty::Text),
+            Self::Fma => (&[("a", Ty::F64), ("b", Ty::F64), ("c", Ty::F64)], Ty::F64),
         }
     }
 }
