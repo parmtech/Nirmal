@@ -5,6 +5,7 @@
 #include "shell.h"
 #include "files.h"
 #include "acpi.h"
+#include "mmio.h"
 #ifdef DISK
 #include "volume.h"
 #endif
@@ -13,6 +14,62 @@ extern const uint8_t shell_elf[],shell_end[],calc_elf[],calc_end[],greet_elf[],g
 static struct process shell,child;
 static unsigned lines,changes,launches;
 static int last_cr;
+
+
+// Follow RSDP -> RSDT -> MADT once at boot (boot address space),
+// mapping each table page read-only+NX through a typed MMIO
+// capability into a scratch window slot, copying it out, then
+// unmapping. Any validation failure yields 0, never a guess.
+static unsigned acpi_cpus;
+static uint8_t acpi_buf[4096];
+static const uint8_t *acpi_table(uint64_t phys, unsigned *length) {
+    if (!phys || phys > 0xffffffffull) return 0;
+    for (unsigned page = 0; page < 2; ++page) {
+        uint64_t at = (phys & ~4095ull) + page * 4096;
+        struct mmio_cap cap = {400, at, MMIO_PRESENT};
+        uint64_t pte = mmio_pte(&cap);
+        if (!pte || window_pt[400]) return 0;
+        map_page(400, pte);
+        const volatile uint8_t *src =
+            (const volatile uint8_t *)(uintptr_t)(0x400000 + 400 * 4096);
+        unsigned off = page ? 0 : (unsigned)(phys & 4095);
+        unsigned want = page ? 4096 : 4096 - off;
+        unsigned room = 4096 - (page ? (4096 - (unsigned)(phys & 4095)) : 0);
+        if (want > room) want = room;
+        uint8_t *dst = acpi_buf + (page ? 4096 - (unsigned)(phys & 4095) : 0);
+        for (unsigned i = 0; i < want; ++i) dst[i] = src[off + i];
+        map_page(400, 0);
+        if (!page) {
+            const struct sdt_header *h = (const struct sdt_header *)acpi_buf;
+            if (h->length < 36 || h->length > 4096) return 0;
+            *length = h->length;
+            if ((phys & 4095) + h->length <= 4096) break;
+        }
+    }
+    return acpi_buf;
+}
+static void acpi_discover(void) {
+    uintptr_t at = rsdp_scan(0xe0000, 0x100000);
+    if (!at) return;
+    const struct rsdp *r = (const struct rsdp *)at;
+    unsigned length = 0;
+    const uint8_t *rsdt = acpi_table(r->rsdt, &length);
+    if (!rsdt || !sdt_valid((const struct sdt_header *)rsdt, "RSDT")) return;
+    unsigned entries = (length - 36) / 4;
+    uint32_t ptrs[64];
+    if (entries > 64) entries = 64;
+    for (unsigned i = 0; i < entries; ++i) {
+        const uint8_t *e = rsdt + 36 + i * 4;
+        ptrs[i] = e[0] | e[1] << 8 | (uint32_t)e[2] << 16 | (uint32_t)e[3] << 24;
+    }
+    for (unsigned i = 0; i < entries; ++i) {
+        unsigned mlength = 0;
+        const uint8_t *madt = acpi_table(ptrs[i], &mlength);
+        if (!madt) continue;
+        int count = madt_cpu_count((const struct sdt_header *)madt);
+        if (count > 0) { acpi_cpus = (unsigned)count; return; }
+    }
+}
 
 static void emit(uint8_t byte) {
     while (!(in(0x3fd)&0x20)) {}
@@ -126,10 +183,14 @@ static void dispatch(struct user_frame *f) {
     case GREET: result=launch(1); break;
     case INFO:
 #ifdef DISK
-        say(rsdp_scan(0xe0000,0x100000) ? "Nirmal K5.1 | x86_64 | ring 3 | IDE | 16 | abi=1 | acpi=1\n" : "Nirmal K5.1 | x86_64 | ring 3 | IDE | 16 | abi=1 | acpi=0\n");
+        say("Nirmal K5.1 | x86_64 | ring 3 | IDE | 16 | abi=1 | acpi=");
 #else
-        say(rsdp_scan(0xe0000,0x100000) ? "Nirmal K5.1 | x86_64 | ring 3 | RAM | 16 | abi=1 | acpi=1\n" : "Nirmal K5.1 | x86_64 | ring 3 | RAM | 16 | abi=1 | acpi=0\n");
+        say("Nirmal K5.1 | x86_64 | ring 3 | RAM | 16 | abi=1 | acpi=");
 #endif
+        decimal(acpi_cpus ? 1 : 0);
+        say(" | cpus=");
+        decimal(acpi_cpus);
+        say("\n");
         result=0;
         break;
     case ABI_VERSION: result=NIRMAL_ABI_VERSION; break;
@@ -144,6 +205,7 @@ static void dispatch(struct user_frame *f) {
 int console_probe(void) {
     int before=nirmal_export_count(0);
     CHECK(before>=8);
+    acpi_discover();
     guest_start();
 #ifdef DISK
     if (!volume_mount()) {

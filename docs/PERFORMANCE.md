@@ -601,3 +601,143 @@ Paired model consistency bina extra cost dinda hai jado compiler
 proof/collapse kar sake; asal entanglement nahi, simulation hai,
 saaf likheya. Twin-buffer/shared-cache-line hisse kernel (N3) te
 lagu hon ge jithe hardware asal hai.
+
+## E23. Proven-reduction vectorization (2026-12-12, N1)
+
+E22 di haar da jawab: checked-add trap branch vectorization rokda
+si. Hun storage element range whole-module proof naal milda hai —
+storage zero-init + module-private hai, har store da value range
+known hove (literal arithmetic / bounded remainder) taan element
+range union hai; koi unsafe block ya hardware/atomic/thread/DMA/
+alloc intrinsic module vich hove taan saare range void (scan to
+bahar memory likhi ja sakdi hai). Accumulator `a = a + arr[i]`
+proven counter naal, init + iterations*range ਪੂਰਨ੩੨ vich fit hove
+taan trap branch dead hai te add plain (nsw nahi) rehnda hai taan
+jo vectorizer reduction reassociate kar sake. Bounded remainder
+`a = a + (x % k)` vi proof vich hai. Proof na hove taan checked
+add bilkul pehlan wangu; safety: element 3000000 wala variant
+hale SIGILL trap karda hai, cargo 114 pass debug+release, clippy 0.
+
+### Array sum 1M cells x 200 passes, -O2 + avx2, 9 runs
+| combination | min/median s | size B |
+|---|---|---|
+| **Nirmal proven reduction** | **0.0207/0.0214** | 15,912 |
+| Nirmal proven, sse2 only | 0.0247/0.0251 | 15,912 |
+| Nirmal unproven (checked) | 0.1114/0.1134 | 15,912 |
+| C clang checked (__builtin_add_overflow) | 0.1115/0.1128 | 16,080 |
+| Rust checked_add | 0.1115/0.1126 | 3,663,656 |
+
+Faisla: proof-elimination + plain-add reduction + avx2 is part da
+best combination hai — C/Rust checked ton **~5.4x tez min** is
+workload te, binary Rust ton ~230x chhota. Eh ik workload hai,
+general claim nahi; C/Rust unchecked reduction vi vectorize
+karda hai, farak eh hai ke Nirmal safety check rakheya vi proof
+naal hata dinda hai. Zig toolchain unavailable, not measured.
+Koi quantum/light-speed claim nahi.
+## Combination try — alag-alag jod, best chuno (owner)
+
+Ik-ik strategy alag parkhna kaafi nahi; **alag-alag combination try karo**
+te best jod rakho. Kai vaar do kamzor cheezan jud ke tez bandiyaan ne,
+kai vaar do tez cheezan jud ke holi ho jandiyaan ne (interaction).
+Target ohi hai: **C/Rust/Zig nede-tede na laggan** — farak saaf dikhe,
+number naal. Jinni der farak saaf nahi, combination badal-badal ke
+try jaari rakho.
+
+### Combination axes (har ik on/off ya choice)
+
+| Axis | Options |
+| --- | --- |
+| Trap check | hamesha / static-proof te hatao / hoist / fused ik check |
+| Optimization | O2 / O3 / march=native (opt-in) / LTO / PGO / BOLT |
+| Data layout | AoS / SoA / cache-line padded / bitset / sparse |
+| Allocator | explicit / arena / pool / free-list |
+| Parallel | single / per-CPU / work-stealing / lock-free ring |
+| Precision | float32 / float64 / fixed-point (galti hadd naal) |
+| Khoj | greedy / annealing / population / tensor-MPS |
+| Dialect lookup | linear / binary / hash (size hisaab) |
+
+### Tareeka
+
+1. Pehla ik-ik axis da best labho (main effect).
+2. Phir bestan de jod try karo; har jod da number alag likho —
+   jod da fayda = jod number − ikalle bestan da andaza. Interaction
+   positive hai taan rakho, negative hai taan wajah labho.
+3. Poora factorial mehnga hove taan fractional design / annealing
+   naal khoj karo, par aakhri faisla asal benchmark naal hi hovega.
+4. Har combination te chaar number: runtime, memory, size, compile;
+   reliability test (trap, conformance, 48 boots) pass lazmi.
+   Safety ghata ke jeet nahi laini.
+5. Best combination is file vich "current best jod" likho; nava jod
+   us nu harave taan hi badlo. Purana jod record vich rahe.
+
+### Current best jod (sach, hun tak)
+
+LLVM O2 + trap static-proof te hatao (bounds/range/overflow proof hove
+taan hi) + chhota binary layout + binary/hash dialect lookup size
+hisaab + annealing offline khoj. Gap hale hai: branch workload C to
+pichhe, fence loop collapse nahi hunda. Agle jod: range-proof +
+fence rakho, PGO/BOLT toolchain theek karke, SoA + SIMD sabit karke.
+Har jod da result ithe number naal aavega; bina number de "best" nahi.
+
+## Combined beast — har hissa best of best (owner)
+
+Nirmal ik **combined beast** hai: har hisse vich duniya da best-of-best
+tareeka, sab jud ke ikko system. Koi hissa kamzor nahi rehna, koi
+limitation software di nahi — sirf hardware di hadd hai. Reliability
+speed to vi zyada pakki: tez hoke galat jawab dena haar hai.
+
+| Hissa | Best-of-best roop | Reliability rakhi |
+| --- | --- | --- |
+| Compiler front-end | tez check (1.6 ms), Punjabi diagnostics span/caret | stable codes, sujhaav, guess nahi |
+| Codegen | LLVM O2+, static-proof te check hatao | proof na hove taan trap rakho |
+| Memory | ownership/borrow zero-cost, explicit allocator | use-after-free compile te roko |
+| Kernel | W^X, IPI/TLB, per-CPU, capability MMIO/DMA | misuse reject, 48 boots pass |
+| Scheduler | policy alag, nap ke best (WRR hun) | fairness test, bounded wait |
+| Dialect | saari boliyaan, canonical matlab, alias data | clarification, galat execution zero |
+| Tooling | highlighting baneya, formatter/LSP queue | idempotent fmt, diagnostics ikko source |
+| Khoj | annealing/tensor/combination try | jawab classical test naal parkho |
+
+Rule: nava hissa judda hai taan oh apne khetar de best naal napya
+javega; kamzor nikle taan strategy badlo, hadd na banao. Har hisse da
+number is file vich, faisla RESEARCH.md vich. Beast da matlab hai
+sab takat ikko jagah — par har takat saboot naal, naam naal nahi.
+
+## Fastest kernel/language target — kaafi farak uppar (owner)
+
+Target sirf jeetna nahi hai: **sab to tez kernel/language banna hai,
+kaafi farak uppar** — farak aina saaf ke nap vich shak na rahe.
+Eh target hai, claim nahi; har kadam number naal sabit hovega.
+
+| Hissa | Hun number (sach) | Target farak |
+| --- | --- | --- |
+| Language run (core workload) | C de ~10% andar, divmod 5× agge, branch pichhe | har core workload best rival to agge, koi 5% to zyada pichhe nahi |
+| Binary size | 15,920 B sab to chhota | jeet rakho, vadhan na deo |
+| Scheduler tick | Nirmal ~4.28–4.31 vs C ~4.51–4.54 ns/tick | farak vadhao, asal tick (switch+IRQ) napo |
+| Frame alloc | free-list 2.90–3.01 ns/op | memory keemat ghatt karke ohi speed |
+| Boot to prompt | O2 182–189 ms (QEMU) | har boot hisse da time alag napo, sab to hola pehla theek karo |
+| Shell/dialect lookup | binary 19 ns @53, hash 57 ns @530 | lexicon vadhe taan vi lookup na vadhe |
+| Compile/front-end | check ~1.6 ms | LSP/formatter is te, sahi program te bojh zero |
+| Reliability | 48 boots, conformance guard, trap ON | tez hoke vi galat jawab zero |
+
+Tareeka: sab to hola hisse pehla labho (profile), combination try
+karo, C/Rust/Zig bar naal napo, best rakho, document karo. Jinni der
+farak kaafi saaf nahi, experiments jaari — rukna nahi, hadd sirf
+hardware di hai.
+
+### E13. FMA experiment (2026-12-12, N2)
+Baseline mul+add 0.5816s, native 0.4458s, llvm.fma+native
+0.3736s (median 9, exit 107). Baseline x86-64 te FMA nahi,
+rounding ik vaari. APPROVED: explicit FMA intrinsic + target
+opt-in, chup-chaap contraction nahi.
+
+### E14. Safe + tez (2026-12-12, N2)
+SIMD hai (C barabar asm), unroll/O3/native noise. Wadda array
+Nirmal 0.1144 vs C 0.0578 vs i64 accumulator 0.0311s.
+APPROVED: checked-once wide accumulator / slice-sum, ik proof
++ ik check. MPK/hardware bounds hosted te lagu nahi.
+
+### E15. Best techniques (2026-12-12, N2)
+8-accumulator 0.0334s best, sequential i64 0.0383, pairwise
+0.0781 holi, restrict 0.0427 no gain, Kahan exact 1000000
+(plain 999999.99983897537). Jhootha pairwise number pakdeya:
+loop-invariant hoist si.

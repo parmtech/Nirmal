@@ -6,6 +6,8 @@ Gurmukhi-first source; precise deterministic grammar; offline compiler and tooli
 
 ## Owner focus (2026-12-12) — power, speed, memory, reliability
 
+**Sirf limitation hardware di hai, baki koi nahi.** Nirmal apni koi hadd nahi lavegi — jo hardware kar sakda hai, Nirmal us nu karan deve; jo rok hai oh ya hardware di hai ya safety/proof di, software di banayi rok bug hai.
+
 Total focus eh hai: **fast acting, memory-rich/efficient, powerful,
 reliable — machine/hardware level te C/Rust/Zig wargi power te performance.**
 Matlab: native machine code, koi interpreter/GC/AI runtime raste vich nahi;
