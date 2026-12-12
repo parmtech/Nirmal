@@ -684,6 +684,49 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "{bad}");
         }
+        // Pointer-width parity C07: ਪੂਰਨਆਕਾਰ/ਕੁਦਰਤੀਆਕਾਰ are
+        // distinct i64 kinds in the self-hosted emitter (not
+        // ਪੂਰਨ੬੪/ਕੁਦਰਤੀ੬੪ aliases): signed/unsigned div and
+        // compare, exact min/max literals, overflow-checked add.
+        // Mixing with i64/u64 and out-of-range literals exit 1.
+        fs::write(
+            &input,
+            "ਕੰਮ ਅੱਧਆਕਾਰ(a: ਪੂਰਨਆਕਾਰ) -> ਪੂਰਨਆਕਾਰ { ਵਾਪਸ a / 2; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ e: ਪੂਰਨਆਕਾਰ = -9223372036854775808; \
+             ਰੱਖ f: ਕੁਦਰਤੀਆਕਾਰ = 18446744073709551615; \
+             ਜੇ ਅੱਧਆਕਾਰ(84) == 42 && e < 0 && f / 10 == 1844674407370955161 \
+             && f % 10 == 5 && f > 9223372036854775807 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "pointer-width emit");
+        let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
+        assert!(ir.contains("define i64 @f0(i64 %p0)"), "{ir}");
+        assert!(ir.contains("sdiv i64"), "{ir}");
+        assert!(ir.contains("udiv i64"), "{ir}");
+        assert!(ir.contains("icmp ugt i64"), "{ir}");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "pointer-width run");
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਪੂਰਨਆਕਾਰ = 9223372036854775808; ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਕੁਦਰਤੀਆਕਾਰ = -1; ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਪੂਰਨਆਕਾਰ = 1; ਰੱਖ y: ਪੂਰਨ੬੪ = 2; ਜੇ x + y == 3 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਕੁਦਰਤੀਆਕਾਰ = 1; ਰੱਖ y: ਕੁਦਰਤੀ੬੪ = 2; ਜੇ x + y == 3 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{bad}");
+        }
         // Float parity E47: ਦਸ਼ਮਲਵ੩੨/੬੪ params/return/locals,
         // context float literals, fadd/fdiv/fcmp ordered (NaN
         // false); stage0 exits 42 too.
