@@ -11,20 +11,34 @@ const USAGE: &str = "Nirmal • ਨਿਰਮਲ
   nirmal check INPUT...
   nirmal emit-ir INPUT... [--entry NAME] [--export NAME=ALIAS]... [-o FILE]
   nirmal emit-obj INPUT... [--entry NAME] [--export NAME=ALIAS]... [-O0|-O2] [--target TRIPLE] [--target-feature FEATURE]... -o FILE
-  nirmal build INPUT... [--entry NAME] [-O0|-O2] [--target TRIPLE] [--target-feature FEATURE]... -o FILE
+  nirmal build INPUT... [--entry NAME] [-O0|-O2] [--target TRIPLE] [--target-feature FEATURE]... [--linker NAME|PATH] [--link-arg ARG]... -o FILE
 
 Several INPUT files are linked as modules (ਮੋਡੀਊਲ/ਵਰਤ/ਜਨਤਕ, v0.5);
 --entry may be qualified as ਮੋਡੀਊਲ::ਕੰਮ.
 
 Add --fma-contract / --float-reassoc (opt-in float rounding-order changes; default exact IEEE).
 Add --single-core to permit explicit shared storage in a serialized program.
-build defaults to ਮੁੱਖ. Native builds use clang or NIRMAL_CLANG.
+build defaults to ਮੁੱਖ. Native builds use clang or NIRMAL_CLANG;
+--linker (or NIRMAL_LINKER) selects the linker via -fuse-ld, and
+--link-arg passes one extra argument to the link step (build only).
 emit-ir writes unoptimized LLVM IR to stdout unless given -o.
 Supported target: x86_64-unknown-linux-gnu only (v0.6-03); unsupported
 targets/features are diagnosed, never silently ignored. Features:
-sse2, sse4.2, avx, avx2, bmi2, popcnt, lzcnt, fma.";
+sse2, sse4.2, avx, avx2, avx512f, bmi2, popcnt, lzcnt, fma.";
 const MAIN: &str = "
 define i32 @main() nounwind {
+  %result = call i32 @nirmal_entry()
+  ret i32 %result
+}
+";
+// Only programs using ਦਲੀਲਗਿਣਤੀ/ਦਲੀਲ get the argv wrapper; host_io.c
+// is linked for exactly those (needs_host_io), so the strong
+// nirmal_set_args definition is always present. A weak_odr stub
+// was tried and clang -O2 kept the stub over the strong symbol.
+const MAIN_ARGS: &str = "
+declare void @nirmal_set_args(i32, ptr)
+define i32 @main(i32 %argc, ptr %argv) nounwind {
+  call void @nirmal_set_args(i32 %argc, ptr %argv)
   %result = call i32 @nirmal_entry()
   ret i32 %result
 }
@@ -49,6 +63,8 @@ struct Options {
     float_reassoc: bool,
     optimization: &'static str,
     features: Vec<&'static str>,
+    linker: Option<String>,
+    link_args: Vec<String>,
 }
 
 /// v0.6-03: unsupported target/feature diagnosed, never silently ignored.
@@ -56,7 +72,7 @@ struct Options {
 /// targets, not compiler targets yet — saying so is the honest diagnostic.
 const SUPPORTED_TARGET: &str = "x86_64-unknown-linux-gnu";
 const SUPPORTED_FEATURES: &[&str] = &[
-    "sse2", "sse4.2", "avx", "avx2", "bmi2", "popcnt", "lzcnt", "fma",
+    "sse2", "sse4.2", "avx", "avx2", "avx512f", "bmi2", "popcnt", "lzcnt", "fma",
 ];
 
 fn check_target(triple: &str) -> Result<(), String> {
@@ -80,6 +96,19 @@ fn check_feature(name: &str) -> Result<&'static str, String> {
                 SUPPORTED_FEATURES.join(", ")
             )
         })
+}
+
+/// C17 linker selection: a name (lld, bfd, gold, mold) or a path.
+/// Empty or option-like values are diagnosed here, never passed on
+/// to clang where they would fail with a confusing message.
+fn check_linker(name: &str) -> Result<String, String> {
+    if name.is_empty() || name.starts_with('-') || name.contains(char::is_whitespace) {
+        Err(format!(
+            "invalid linker {name:?}: expected a linker name or path, e.g. lld"
+        ))
+    } else {
+        Ok(name.to_owned())
+    }
 }
 
 fn options() -> Result<Option<Options>, String> {
@@ -110,6 +139,8 @@ fn options() -> Result<Option<Options>, String> {
     let mut opt = None;
     let mut target_seen = false;
     let mut features: Vec<&'static str> = Vec::new();
+    let mut linker = None;
+    let mut link_args: Vec<String> = Vec::new();
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("-o") if output.is_none() && action != Action::Check => {
@@ -154,6 +185,20 @@ fn options() -> Result<Option<Options>, String> {
                 }
                 features.push(feature);
             }
+            Some("--linker") if linker.is_none() && action == Action::Build => {
+                let name = args.next().ok_or("missing linker name")?;
+                linker = Some(check_linker(
+                    name.to_str().ok_or("expected UTF-8 linker name")?,
+                )?);
+            }
+            Some("--link-arg") if action == Action::Build => {
+                let arg = args.next().ok_or("missing link argument")?;
+                let arg = arg.to_str().ok_or("expected UTF-8 link argument")?;
+                if arg.is_empty() {
+                    return Err("empty --link-arg".into());
+                }
+                link_args.push(arg.to_owned());
+            }
             Some(path) if !path.starts_with('-') => inputs.push(PathBuf::from(path)),
             Some("-O0") if opt.is_none() && native => opt = Some("-O0"),
             Some("-O2") if opt.is_none() && native => opt = Some("-O2"),
@@ -177,6 +222,8 @@ fn options() -> Result<Option<Options>, String> {
         float_reassoc,
         optimization: opt.unwrap_or("-O0"),
         features,
+        linker,
+        link_args,
     }))
 }
 
@@ -253,6 +300,9 @@ fn needs_host_io(action: Action, ir: &str) -> bool {
         && ir.lines().any(|line| {
             line.starts_with("declare i32 @nirmal_write(")
                 || line.starts_with("declare ptr @nirmal_read(")
+                || line.starts_with("declare ptr @nirmal_read_file(")
+                || line.starts_with("declare i32 @nirmal_write_file(")
+                || line.starts_with("declare i32 @nirmal_argc(")
         })
 }
 
@@ -298,6 +348,23 @@ fn native(ir: &str, opts: &Options, out: &Path, runtime: Option<&Path>) -> Resul
     }
     if ir.contains("@llvm.fma") {
         cmd.arg("-lm");
+    }
+    if opts.action == Action::Build {
+        // C17: explicit linker choice wins over NIRMAL_LINKER;
+        // neither set keeps clang's default linker.
+        let linker = match &opts.linker {
+            Some(name) => Some(name.clone()),
+            None => env::var("NIRMAL_LINKER")
+                .ok()
+                .map(|name| check_linker(&name))
+                .transpose()?,
+        };
+        if let Some(name) = linker {
+            cmd.arg(format!("-fuse-ld={name}"));
+        }
+        for arg in &opts.link_args {
+            cmd.arg(arg);
+        }
     }
     let mut child = cmd
         .arg("-o")
@@ -397,7 +464,11 @@ fn compile(opts: &Options) -> Result<(), String> {
         &exports,
     )?;
     if opts.action == Action::Build {
-        ir.push_str(MAIN);
+        ir.push_str(if ir.contains("declare i32 @nirmal_argc(") {
+            MAIN_ARGS
+        } else {
+            MAIN
+        });
     }
     if let Some(out) = &opts.output {
         publish(&opts.inputs[0], out, |tmp| {
@@ -434,10 +505,49 @@ fn punjabi_diagnostic(error: &str) -> Option<(&'static str, &'static str)> {
         )
     } else if error.contains("out of range") || error.contains("too large") {
         ("E004", "ਅੰਕ ਹੱਦ ਤੋਂ ਵੱਡਾ ਹੈ — ਛੋਟਾ ਅੰਕ ਵਰਤੋ।")
+    } else if error.contains("invalid base-")
+        || error.contains("invalid char escape")
+        || error.contains("invalid text escape")
+        || error.contains("empty char literal")
+        || error.contains("char literal must hold")
+        || error.contains("unescaped control")
+        || error.contains("not a Unicode scalar")
+        || error.contains("expected a digit")
+        || error.contains("invalid literal")
+    {
+        (
+            "E116",
+            "ਲਿਖਤ/ਅੱਖਰ ਦਾ ਰੂਪ ਵੇਖੋ — escape, ਇਕੱਲਾ ਅੱਖਰ ਤੇ ਅੰਕ ਦਾ ਅਧਾਰ ਸਹੀ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।",
+        )
     } else if error.contains("entry must have signature") || error.contains("unknown entry") {
         (
             "E105",
             "ਸ਼ੁਰੂਆਤੀ ਕੰਮ ਦੀ ਸ਼ਕਲ ਵੇਖੋ — ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।",
+        )
+    } else if error.contains("never guessed") || error.contains("from context") {
+        (
+            "E118",
+            "ਇੱਥੇ ਕਿਸਮ/ਮਤਲਬ ਸਾਫ਼ ਲਿਖੋ — compiler ਅੰਦਾਜ਼ਾ ਨਹੀਂ ਲਾਉਂਦਾ, ਪੱਕੀ ਜਾਣਕਾਰੀ ਚਾਹੀਦੀ ਹੈ।",
+        )
+    } else if error.contains("prohibited in safe code")
+        || error.contains("unsynchronized")
+        || error.contains("never null")
+        || error.contains("unsupported atomic")
+        || error.contains("invalid atomic")
+        || error.contains("unknown atomic")
+        || error.contains("volatile access")
+    {
+        (
+            "E117",
+            "ਸੁਰੱਖਿਆ ਨਿਯਮ ਟੁੱਟਿਆ ਹੈ — ਸਾਂਝੀ ਥਾਂ ਪਰਮਾਣੂ (atomic) ਤਰੀਕੇ ਨਾਲ ਵਰਤੋ, ਜਾਂ ਅਸੁਰੱਖਿਅਤ ਖੇਤਰ ਵੇਖੋ।",
+        )
+    } else if error.contains("declaration limit")
+        || error.contains("height limit")
+        || error.contains("limit exceeded")
+    {
+        (
+            "E115",
+            "ਹੱਦ ਪਾਰ ਹੋ ਗਈ ਹੈ — ਘੋਸ਼ਣਾਵਾਂ/ਡੂੰਘਾਈ ਘਟਾਓ ਜਾਂ ਕੰਮ ਨੂੰ ਹਿੱਸਿਆਂ ਵਿੱਚ ਵੰਡੋ।",
         )
     } else if error.contains("borrow")
         || error.contains("moved")
@@ -459,6 +569,9 @@ fn punjabi_diagnostic(error: &str) -> Option<(&'static str, &'static str)> {
     } else if error.contains("non-exhaustive")
         || error.contains("has no variant")
         || error.contains("has no field")
+        || error.contains("no variant")
+        || error.contains("no field")
+        || error.contains("given more than once")
         || error.contains("payload")
     {
         (
@@ -491,7 +604,15 @@ fn punjabi_diagnostic(error: &str) -> Option<(&'static str, &'static str)> {
             "E108",
             "ਕੰਮ ਨੂੰ ਦਿੱਤੀਆਂ ਚੀਜ਼ਾਂ ਦੀ ਗਿਣਤੀ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ — ਕੰਮ ਦੀ ਪਰਿਭਾਸ਼ਾ ਵੇਖੋ।",
         )
-    } else if error.contains("type") {
+    } else if error.contains("unknown") {
+        (
+            "E106",
+            "ਇਹ ਨਾਂ ਪਹਿਲਾਂ ਬਣਾਇਆ ਨਹੀਂ ਗਿਆ — ਸਪੈਲਿੰਗ ਵੇਖੋ, ਜਾਂ ਪਹਿਲਾਂ ਰੱਖ/ਕੰਮ ਨਾਲ ਬਣਾਓ।",
+        )
+    } else if error.contains("type")
+        || error.contains("does not match")
+        || error.contains("signature")
+    {
         (
             "E101",
             "ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ — ਪੂਰਨ੩੨, ਲਿਖਤ ਜਾਂ ਸੱਚ/ਝੂਠ ਵਾਲੀ ਕਿਸਮ ਵੇਖੋ।",
@@ -550,7 +671,55 @@ fn locate(source: &str, byte: usize) -> (usize, usize, &str) {
     let line_end = source[line_start..]
         .find('\n')
         .map_or(source.len(), |i| line_start + i);
-    (line, col, &source[line_start..line_end])
+    let text = source[line_start..line_end]
+        .strip_suffix('\r')
+        .unwrap_or(&source[line_start..line_end]);
+    (line, col, text)
+}
+
+/// Akhar width of one char on the caret line: combining marks ride
+/// on the previous akhar (0), a tab is shown as four spaces so the
+/// source line and the caret line always expand it identically.
+fn display_width(c: char) -> usize {
+    if c == '\t' {
+        4
+    } else if is_combining(c) {
+        0
+    } else {
+        1
+    }
+}
+
+/// (source line, caret line) for a byte offset. The caret underlines
+/// the whole name/number token at the offset (`^^^`), not one akhar,
+/// so the reader sees exactly which word is wrong; any other char
+/// gets a single caret. Tabs expand the same in both lines.
+fn render_caret(source: &str, byte: usize) -> (String, String) {
+    let (_, _, text) = locate(source, byte);
+    let byte = byte.min(source.len());
+    let byte = (0..=byte)
+        .rev()
+        .find(|b| source.is_char_boundary(*b))
+        .unwrap_or(0);
+    let line_start = source[..byte].rfind('\n').map_or(0, |i| i + 1);
+    let shown: String = text
+        .chars()
+        .flat_map(|c| {
+            if c == '\t' {
+                "    ".chars().collect::<Vec<_>>()
+            } else {
+                vec![c]
+            }
+        })
+        .collect();
+    let pad: usize = source[line_start..byte].chars().map(display_width).sum();
+    let token: usize = source[byte..]
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || *c == '_' || is_combining(*c))
+        .map(display_width)
+        .sum();
+    let carets = "^".repeat(token.max(1));
+    (shown, format!("{}{carets}", " ".repeat(pad)))
 }
 
 fn main() -> ExitCode {
@@ -565,31 +734,79 @@ fn main() -> ExitCode {
         .unwrap_or(ExitCode::FAILURE)
 }
 
+/// One structured diagnostic (docs/DIAGNOSTICS.md migration step 1):
+/// stable code + Punjabi hint + byte span + original message. The
+/// formatter and the future LSP `publishDiagnostics` read this same
+/// struct, so line/akhar math lives in exactly one place. Built
+/// only on the error path: a correct program pays nothing.
+struct Diagnostic<'a> {
+    code: Option<&'static str>,
+    hint: Option<&'static str>,
+    byte: Option<usize>,
+    message: &'a str,
+}
+
+impl<'a> Diagnostic<'a> {
+    fn from_error(message: &'a str) -> Self {
+        let (code, hint) = match punjabi_diagnostic(message) {
+            Some((code, hint)) => (Some(code), Some(hint)),
+            None => (None, None),
+        };
+        Diagnostic {
+            code,
+            hint,
+            byte: byte_position(message),
+            message,
+        }
+    }
+
+    /// Exact user-facing text: `file:line:col: ਗ਼ਲਤੀ[code]: message`,
+    /// source line, caret line, `ਸੁਝਾਅ:` line. Location + caret show
+    /// even when no stable code matches yet: where is never hidden.
+    /// Without a byte span (or source), code + hint still show.
+    fn format(&self, file: &Path, source: &str) -> String {
+        let file = file.display();
+        let mut out = String::new();
+        match self.byte {
+            Some(byte) if !source.is_empty() => {
+                let (line, col, _) = locate(source, byte);
+                let (text, caret) = render_caret(source, byte);
+                match self.code {
+                    Some(code) => out.push_str(&format!(
+                        "{file}:{line}:{col}: ਗ਼ਲਤੀ[{code}]: {}\n",
+                        self.message
+                    )),
+                    None => {
+                        out.push_str(&format!("{file}:{line}:{col}: ਗ਼ਲਤੀ: {}\n", self.message))
+                    }
+                }
+                out.push_str(&format!("  {text}\n  {caret}\n"));
+            }
+            _ => match self.code {
+                Some(code) => {
+                    out.push_str(&format!("{file}: ਗ਼ਲਤੀ[{code}]: {}\n", self.message))
+                }
+                None => out.push_str(&format!("{file}: ਗ਼ਲਤੀ: {}\n", self.message)),
+            },
+        }
+        if let Some(hint) = self.hint {
+            out.push_str(&format!("ਸੁਝਾਅ: {hint}\n"));
+        }
+        out
+    }
+}
+
 fn run() -> ExitCode {
     match options() {
         Ok(None) => return ExitCode::SUCCESS,
         Ok(Some(opts)) => match compile(&opts) {
             Ok(()) => return ExitCode::SUCCESS,
             Err(e) => {
-                let diag = punjabi_diagnostic(&e);
                 let source = fs::read_to_string(&opts.inputs[0]).unwrap_or_default();
-                match (diag, byte_position(&e)) {
-                    (Some((code, hint)), Some(byte)) if !source.is_empty() => {
-                        let (line, col, text) = locate(&source, byte);
-                        eprintln!(
-                            "{}:{line}:{col}: ਗ਼ਲਤੀ[{code}]: {e}",
-                            opts.inputs[0].display()
-                        );
-                        eprintln!("  {text}");
-                        eprintln!("  {}^", " ".repeat(col - 1));
-                        eprintln!("ਸੁਝਾਅ: {hint}");
-                    }
-                    (Some((code, hint)), _) => {
-                        eprintln!("{}: ਗ਼ਲਤੀ[{code}]: {e}", opts.inputs[0].display());
-                        eprintln!("ਸੁਝਾਅ: {hint}");
-                    }
-                    (None, _) => eprintln!("{}: ਗ਼ਲਤੀ: {e}", opts.inputs[0].display()),
-                }
+                eprint!(
+                    "{}",
+                    Diagnostic::from_error(&e).format(&opts.inputs[0], &source)
+                );
             }
         },
         Err(e) => eprintln!("nirmal: {e}"),
@@ -659,6 +876,49 @@ mod tests {
             punjabi_diagnostic("cannot assign to immutable").unwrap().0,
             "E103"
         );
+        // C15: codes E115-E118 + generic unknown, order-guarded so
+        // specific codes (storage E110, module E114, borrow E111)
+        // still win over the generic branches.
+        for (error, code) in [
+            ("enum declaration limit (256, u8 type index)", "E115"),
+            ("expression height limit", "E115"),
+            ("invalid text escape at byte 4", "E116"),
+            ("empty char literal at byte 4", "E116"),
+            ("expected a digit at byte 4", "E116"),
+            ("unsynchronized storage access to 'x' is prohibited in safe code", "E117"),
+            ("unknown atomic order", "E117"),
+            ("needs a target type from context; the type is never guessed", "E118"),
+            ("unknown struct 'Foo'", "E106"),
+            ("unknown storage 'x' at byte 1", "E110"),
+            ("unknown function 'f' in module 'm'", "E114"),
+            ("conflicting borrowed arguments: 'x' is borrowed more than once", "E111"),
+            ("ਮਿਲਾਨ arm 'V' given more than once", "E113"),
+        ] {
+            assert_eq!(punjabi_diagnostic(error).unwrap().0, code, "{error}");
+        }
+    }
+
+    #[test]
+    fn caret_underlines_token_and_expands_tabs() {
+        // Whole name underlined, akhar-counted (ਸਿ = one akhar).
+        let source = "ਰੱਖ ਸਿ = ਅਣਜਾਣਨਾਂ + 1;";
+        let byte = source.find("ਅਣਜਾਣਨਾਂ").unwrap();
+        let (text, caret) = render_caret(source, byte);
+        assert_eq!(text, source);
+        assert_eq!(caret, "       ^^^^^");
+        // Tab expands identically in both lines; single caret on '@'.
+        let source = "\tਰੱਖ x = @;";
+        let byte = source.find('@').unwrap();
+        let (text, caret) = render_caret(source, byte);
+        assert_eq!(text, "    ਰੱਖ x = @;");
+        assert_eq!(caret, "           ^");
+        // Byte position survives trailing text after the number.
+        assert_eq!(
+            byte_position("cannot assign to immutable 'x' at byte 9। ਮੁੱਲ"),
+            Some(9)
+        );
+        // CRLF line text carries no stray carriage return.
+        assert_eq!(locate("ਅ\r\nਬ", 0).2, "ਅ");
     }
 
     #[test]
@@ -672,6 +932,44 @@ mod tests {
         assert_eq!(byte_position("unsupported character at byte 42"), Some(42));
         assert_eq!(byte_position("unknown local 'x'"), None);
         assert_eq!(locate("ਅ", 99), (1, 2, "ਅ"));
+    }
+
+    #[test]
+    fn linker_names_are_validated() {
+        for ok in ["lld", "bfd", "/usr/bin/ld.lld"] {
+            assert_eq!(check_linker(ok).unwrap(), ok);
+        }
+        for bad in ["", "-lld", "ld lld", " lld"] {
+            assert!(check_linker(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn diagnostic_format_is_exact() {
+        // C15 slice 2: exact-format manifest (docs/DIAGNOSTICS.md
+        // step 4) — line:column:code + source + caret + sujhaav.
+        let source = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ ਨਤੀਜਾ = ਅਣਜਾਣ;\n}";
+        let byte = source.find("ਅਣਜਾਣ").unwrap();
+        let error = format!("unknown local 'ਅਣਜਾਣ' at byte {byte}");
+        assert_eq!(
+            Diagnostic::from_error(&error).format(Path::new("sum.nirmal"), source),
+            "sum.nirmal:2:14: ਗ਼ਲਤੀ[E106]: unknown local 'ਅਣਜਾਣ' at byte 81\n      ਰੱਖ ਨਤੀਜਾ = ਅਣਜਾਣ;\n               ^^^^\nਸੁਝਾਅ: ਇਹ ਨਾਂ ਪਹਿਲਾਂ ਬਣਾਇਆ ਨਹੀਂ ਗਿਆ — ਸਪੈਲਿੰਗ ਵੇਖੋ, ਜਾਂ ਪਹਿਲਾਂ ਰੱਖ/ਕੰਮ ਨਾਲ ਬਣਾਓ।\n"
+        );
+        // No stable code yet: location + caret still show, no hint.
+        let error = format!("weird internal state at byte {byte}");
+        let shown = Diagnostic::from_error(&error).format(Path::new("sum.nirmal"), source);
+        assert!(shown.starts_with("sum.nirmal:2:14: ਗ਼ਲਤੀ: weird"), "{shown}");
+        assert!(shown.contains("^^^^") && !shown.contains("ਸੁਝਾਅ"), "{shown}");
+        // No byte span: code + hint, no invented location.
+        assert_eq!(
+            Diagnostic::from_error("missing return").format(Path::new("sum.nirmal"), source),
+            "sum.nirmal: ਗ਼ਲਤੀ[E102]: missing return\nਸੁਝਾਅ: ਕੰਮ ਦੇ ਅੰਤ ਵਿੱਚ ਵਾਪਸ ਨਾਲ ਜਵਾਬ ਦੇਣਾ ਰਹਿ ਗਿਆ ਹੈ।\n"
+        );
+        // Neither code nor span: plain, nothing fabricated.
+        assert_eq!(
+            Diagnostic::from_error("clang failed").format(Path::new("sum.nirmal"), ""),
+            "sum.nirmal: ਗ਼ਲਤੀ: clang failed\n"
+        );
     }
 
     #[test]

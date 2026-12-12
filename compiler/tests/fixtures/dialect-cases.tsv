@@ -1,0 +1,24 @@
+# boli	text	expected
+majhi	ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ	act:open
+malwai	ਏਹਨੂੰ ਖੋਲ੍ਹਿਓ	act:open
+doabi	ਇਹਨੂੰ ਖੋਲ ਦੇ	act:open
+puadhi	ਇਹਨੂੰ ਓਪਨ ਕਰ ਦੇ	act:open
+roman	ehnu khol de	act:open
+roman2	eh file kholo	act:open
+shahmukhi	ایہنوں کھول دے	act:open
+hindi	यह खोलो	act:open
+english	open this	act:open
+show-majhi	ਇਹਨੂੰ ਵਿਖਾ	act:show
+show-malwai	ਏਹਨੂੰ ਵਖਾ	act:show
+show-roman	ehnu dikha	act:show
+show-english	show this	act:show
+delete-majhi	ਇਹਨੂੰ ਮਿਟਾ ਦੇ	confirm:delete
+delete-roman	ehnu delete kar de	confirm:delete
+negation	ਇਹਨੂੰ ਨਾ ਖੋਲ੍ਹ	blocked:open
+negation-roman	ehnu na khol	blocked:open
+unknown	ਇਹਨੂੰ ਫਲਾਣਾ ਕਰ ਦੇ	abstain
+scope-negation	ਇਹਨੂੰ ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ ਦੇ	act:show
+question	ਕੀ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇਵਾਂ?	abstain
+conditional	ਜੇ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ	abstain
+deferred	ਇਹਨੂੰ ਕੱਲ੍ਹ ਖੋਲ੍ਹ ਦੇ	abstain
+reported-roman	ohne keha ehnu khol de	abstain

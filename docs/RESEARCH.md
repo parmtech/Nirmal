@@ -209,6 +209,101 @@ faisla. Jo pehla hi parkheya gaya hai ohda result PERFORMANCE.md vich hai.
 | Branchless select | branch galat andaza mehnga | branchless 0.0505 vs 0.0695 sabit |
 | SoA layout | cache vich sirf lod da data | SoA+freelist jod 3.71–4.63 vs 33.58–34.28 ns/iter sabit |
 
+## Completely out of box soch (owner)
+
+Box to bahar sochna matlab purani hadd nu sawal karna: "eh hamesha aiven
+hi kyon?" Har out-of-box khayal pehla ithe likho, phir chhota test;
+number wadhiya aave taan strategy bane, na aave taan khayal record rahe.
+Pagal khayal mana nahi hai — bina test da dawa mana hai.
+
+Sawal jo har hisse te puchho:
+- Je eh hissa hi na hove taan ki hovega? (zero-cost, hata ke napo)
+- Je ulta kar diye? (data code bane, code data bane; compile time te
+  kam kar do taan runtime khaali rahe)
+- Je sab pehla hi taiyaar hove? (precompute, table, profile offline)
+- Je galti ho hi na sake? (type/proof naal galat haal banan hi na deo)
+- Je boli hi interface hove? (Punjabi vich daso, machine samjhe —
+  clarification naal, guess bina)
+- Je hardware nu sidha gall kariye? (MMIO/DMA capability, vichkarli
+  parat ghatt, safety proof naal)
+- Je ikko cheez kai kam kare? (canonical matlab to code, doc, test,
+  dialect sab bane)
+
+Out-of-box khayal queue: compile-time sab kuch (comptime vadda), data-
+oriented kernel, proof-carrying binary, dialect-first shell to pura OS
+control, self-tuning offline profile jo runtime nu halka rakhe.
+Har khayal da pehla test chhota rakho; vadda khayal, chhota saboot,
+phir vadda kadam.
+
+## Brain approach — implementation (owner)
+
+Dimaag wali soch nu Nirmal vich laago karna: prerna nahi, implementation
+queue hai. Har approach da chhota roop banao, test karo, number rakho.
+
+| Brain approach | Implementation Nirmal vich | Test / number |
+| --- | --- | --- |
+| Attention (zor kithe) | hot path profile naal labho, othe optimize; cold path simple | hot workload time, code size |
+| Working memory (chhoti, tez) | cache-fit data, register-friendly loop, arena | cache miss, ns/op |
+| Long-term memory (pakki, holi) | canonical registry, conformance record, faisla log | lookup time, record sahi rate |
+| Prediction (andaza + sudhaar) | branch/layout/prefetch andaza; galat hove taan sasti wapsi | sahi rate, galti keemat |
+| Plasticity (sikho, badlo) | offline profile to layout/scheduler policy badlo | profile pehla/baad farak |
+| Sleep consolidation | background annealing/PGO, runtime halka | offline time vs runtime jeet |
+| Sparse coding (ghatt signal, pura matlab) | bitset/sparse data, dialect alias to canonical ik ID | memory, sahi matlab rate |
+| Inhibition (rokna vi kam hai) | trap/proof/clarification — galat raah band | galat execution zero |
+| Chunking (tukdeyaan vich yaad) | module ikai, chhote function, ik kam ik jagah | compile time, galti labhan time |
+| Dual process (tez andaza, hola pakka) | tez candidate scoring, phir deterministic validation | jawab time + sahi rate dono |
+
+Rule: dimaag di nakal naam layi nahi; je implementation tez/surakhit
+sabit hove taan rakho, na hove taan wajah likho. Deterministic validation
+hamesha aakhri faisla karegi — andaza kam tez kare, galat kam nahi.
+
+## World best tech — experiment number naal (owner)
+
+Duniya di best technology labho, Nirmal vich experiment karo, number
+likho. Naam vadda hon naal tech best nahi bandi; apne test da number
+hi faisla karda hai. Har entry: tech, kithe best hai, apna experiment,
+number, faisla rakheya/chhaddeya.
+
+| Tech | Kithe best | Apna number (sach) | Faisla |
+| --- | --- | --- | --- |
+| LLVM codegen | native optimization | C de ~10% andar trap samet, size sab to chhota | rakheya |
+| Rust borrow model | zero-cost safety | ownership/borrow chal reha, conformance 122/130 | rakheya |
+| Zig comptime soch | compile-time kam | proof naal check hatao, array reduction ~5.4× | rakheya (soch) |
+| seL4 capability | kernel security | capability MMIO/DMA misuse reject | rakheya (model) |
+| eBPF verifier soch | load-time proof | static proof te trap hatao, proof na hove trap | rakheya (soch) |
+| io_uring soch | async IO ghatt syscall | ring push+pop 2.07–2.72 ns/op | try jaari |
+| Erlang supervision | fault tolerance | process isolation/restart design | queue |
+| Arm MTE | memory tagging safety | target ARM aave taan parkho | queue |
+| PGO/BOLT | profile optimization | toolchain theek karke napna baki | queue |
+| Annealing/tensor khoj | vaddi khoj sasti | anneal 1.76–4.49 ms vs naive 14.7–37.5 ms | rakheya offline |
+| Bitmap scheduler | bit naal agla task | heap to ~13× tez | rakheya |
+| SoA layout | cache fayda | SoA jod 3.71–4.63 vs 33.58–34.28 ns/iter | rakheya |
+
+Nava world-best tech mile taan pehla is table vich entry, phir chhota
+experiment, phir number naal faisla. Bina apne number de koi tech
+"best" nahi aakhi javegi.
+
+## Duniya de best systems — sudhaar karke agge (owner)
+
+Best system di nakal kaafi nahi; ohdi kamzori labh ke **sudhaar** karo,
+phir Nirmal har cheez vich agge rakho. Har system layi: ki best hai,
+kamzori ki hai, Nirmal sudhaar ki hai, test number ki hai.
+
+| System | Best gall | Kamzori | Nirmal sudhaar |
+| --- | --- | --- | --- |
+| Linux kernel | har hardware, vadda ecosystem | vadda, C safety haath vich | chhota kernel, capability+ownership, Punjabi shell |
+| seL4 | formal proof security | sikhan vich aukha, ecosystem chhota | proof soch + boli samajh, diagnostics Punjabi |
+| Rust | zero-cost safety | sikhan da bojh, binary vadda | ohi safety, chhota binary (15.9 KB), Punjabi error |
+| C | sidha hardware, tez | safety programmer te | hardware takat + proof/trap safety |
+| Zig | saaf, explicit allocator | ecosystem naujawan | explicit soch + dialect/canonical matlab |
+| Erlang/OTP | fault tolerance, supervision | raw speed ghatt | supervision soch + native speed |
+| io_uring | async IO tez | sirf Linux, complexity | ring model kernel vich, capability naal |
+| WASM | sandbox portability | native speed to pichhe | sandbox soch, native execution |
+
+Rule: sudhaar da dawa sirf apne test number naal. Jithe hale pichhe
+haan oh gap saaf likho (STATUS/PERFORMANCE), combination badlo, dobara
+napo. Har cheez vich agge rehna target hai, ikko vich jeet kaafi nahi.
+
 ## Faisla log (rakheya / chhaddeya)
 
 | Tarih | Item | Faisla | Saboot |
@@ -221,3 +316,4 @@ faisla. Jo pehla hi parkheya gaya hai ohda result PERFORMANCE.md vich hai.
 
 Nava faisla aave taan ik line is table vich + experiment number
 PERFORMANCE.md vich. Bina saboot de faisla is log vich nahi aavega.
+| 2026-12-12 | Reversible/time-travel execution | sparse te rakheya, dense te chhaddeya | E31: sparse undo ~1.3x snapshot ton, dense undo haar gaya |

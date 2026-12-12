@@ -83,3 +83,19 @@ mise-en-place 956–1305 ns/switch: **no clear win** on one core
 the miss, and the hardware prefetcher already covers sequential
 lines. Verdict: not adopted for same-core switching; revisit
 only with a helper core / DMA staging where someone else pays.
+
+## Catalogue completion (2026-12-12)
+
+`bench_catalogue.c`, each vs its best target:
+- **Postal radix sort wins: 0.68–0.95 ms vs qsort 17.26–21.75
+  ms for 100k keys (~18–25×)**. Adopt for bulk key sorting
+  (lexicon build, frame lists).
+- Water-flow placement cost 40 vs annealing cost 1: loses.
+- Jazz jitter: served spread 2064 vs fixed tick 0: loses.
+- Dewey prefix tree 0.76–1.15 vs flat hash 0.07–0.08
+  ns/lookup: loses at this scale.
+- Roundabout token: same wait bound as ticket FIFO; wins
+  only skipping empty lanes, not adopted.
+- Mycelium routing cost 300,000 vs shortest path 100,000:
+  loses when costs change faster than pheromone adapts.
+Catalogue now fully tested; only measured winners adopted.
