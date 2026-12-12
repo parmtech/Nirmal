@@ -3173,6 +3173,40 @@ Bootstrap byte-identical sha256
 727d4389ffe3abe14daf6fe3d1a68d353f225864306bce65f4ca49db3beaa35e,
 IR 1,322,470 B, source 494,561 B, stage2 229,728 B.
 Cargo lib 110 + bin 11 + 4 + 2 + native 22/22 + 4 pass.
+### E121. Range-check hor width te (2026-12-13, C06)
+Stage0 check pehlan: ikalla constant-operand checked
+op har width te intrinsic hai (i64/u32/u64/i16/u8
+saare llvm.*.with.overflow); sirf fused x*a+b stage0
+range-check karda hai, saariyaan width te. E120 form
+semantics exact hai, is layi ohi form hor width te
+vadaya: i16/u8/u16/u32 constant-operand add/sub/mul
+hun icmp range + plain op, ohi trap. Unsigned mul
+ikko ugt bound floor(MAX/c); u32 bound do hisseyaan
+vich ginida (floor((2*2147483647+1)/c), c <= 10^9,
+wadda c intrinsic), u32 add bound 4294967295-c
+split-print (hi*10^6 + 6-digit pad lo). Signed mul
+bound trunc-division exact (MIN/c ceil, MAX/c floor,
+c<0 ulta); i32 MIN print literal hai (number printer
+MIN negate karke trap karda si, boundary test ne
+labhya). i64/u64 bound emitter de i32 hisaab/print
+vich nahi aunda, oh intrinsic hi rehnde ne (fused
+i64 emitter hale 2 intrinsic, stage0 range pair —
+eh gap sach note hai).
+Boundary verify: model signed-mul 526,384 boundary
+case bad 0, u8 exhaustive bad 0; runtime 768 case
+(i32/i16/u8/u16/u32 add/sub/mul, valid 493 exit 42,
+trap 275 SIGILL) bad 0.
+Bench width-heavy (u32 x*3+1, i16 y*3+1, u16 z*5+3,
+5M loop, exit 42 teeno) 30-run interleaved median:
+purana emitter 24.32 ms, nava 13.87 ms (-43%),
+stage0 13.70 ms barabar is run vich. Overflow
+intrinsic ref bench IR vich 6 -> 0.
+Differential cases 680 match 472 both-reject 208
+known-gap 0 mismatch 0 elapsed 123.4 s.
+Bootstrap byte-identical sha256
+6f7ce1e5c95ec5e3dc53d75bfb0438c9a312d875ae050cfe5d6e2c812e5b70ae,
+IR 1,332,199 B, source 499,296 B, stage2 229,784 B.
+Cargo lib 110 + bin 11 + 4 + 2 + native 22/22 + 4 pass.
 ### E109. File append builtin ਫਾਈਲਜੋੜੋ (2026-12-12, N1)
 Differential E107 known-gap band: ਫਾਈਲਜੋੜੋ (alias ਫਾਈਲਜੋੜ,
 spelling PROPOSED) stage0 + emitter dono vich

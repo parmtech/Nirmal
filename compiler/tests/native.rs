@@ -2385,6 +2385,37 @@ mod linux {
                 .arg(&built),
         );
         assert_ne!(run(&built).code(), Some(42), "overflow must trap");
+        // E121: range-check form hor width te vi (i16/u8/
+        // u16/u32 constant-operand); u32 add bound
+        // 4294967293 split-print hunda hai, intrinsic nahi.
+        fs::write(
+            &input,
+            "ਕੰਮ fu32(x: ਕੁਦਰਤੀ੩੨) -> ਕੁਦਰਤੀ੩੨ { ਵਾਪਸ x * 5 + 2; }\n\
+             ਕੰਮ f16(x: ਪੂਰਨ੧੬) -> ਪੂਰਨ੧੬ { ਵਾਪਸ x * 13 + 4; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ fu32(10) == 52 && f16(20) == 264 \
+             { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "width range emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(ir.contains("icmp ugt i32"), "u32 range: {ir}");
+        assert!(ir.contains(",4294967293"), "u32 bound: {ir}");
+        assert!(ir.contains("icmp slt i16"), "i16 range: {ir}");
+        assert!(!ir.contains("umul.with.overflow"), "no u intrinsic: {ir}");
+        assert!(!ir.contains("smul.with.overflow"), "no s intrinsic: {ir}");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "width range run");
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(

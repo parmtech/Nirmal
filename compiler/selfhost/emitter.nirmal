@@ -4043,6 +4043,26 @@
     ਕਿਸਮਨਾਂਛਾਪੋ(vk);
     ਲਿਖੋ(",i1 }");
 }
+// E121: 6-digit zero-pad print, u32 add bound layi.
+ਕੰਮ ਛੇਅੰਕਛਾਪੋ(v: ਪੂਰਨ੩੨) {
+    ਜੇ v < 100000 { ਲਿਖੋ("0"); }
+    ਜੇ v < 10000 { ਲਿਖੋ("0"); }
+    ਜੇ v < 1000 { ਲਿਖੋ("0"); }
+    ਜੇ v < 100 { ਲਿਖੋ("0"); }
+    ਜੇ v < 10 { ਲਿਖੋ("0"); }
+    ਸੰਖਿਆਛਾਪੋ(v);
+}
+// E121 u32 add bound 4294967295-c: bound i32 ton wadda
+// hai, split print hi*10^6 + lo (lo 6-digit pad).
+ਕੰਮ ਵੱਡਾਸੀਮਾਛਾਪੋ(c: ਪੂਰਨ੩੨) {
+    ਬਦਲ q = c / 1000000;
+    ਬਦਲ r = c % 1000000;
+    ਬਦਲ hi = 4294 - q;
+    ਬਦਲ lo = 967295 - r;
+    ਜੇ lo < 0 { hi = hi - 1; lo = lo + 1000000; }
+    ਸੰਖਿਆਛਾਪੋ(hi);
+    ਛੇਅੰਕਛਾਪੋ(lo);
+}
 ਕੰਮ ਜਾਂਚਗਣਿਤ(vk: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨, r: ਪੂਰਨ੩੨, ਕਾਰਵਾਈ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     // Loop proof (E75): proven statement da pehla add/sub
     // nsw naal, trap dead. Flag ikko vaari consume hunda hai;
@@ -4091,15 +4111,19 @@
         }
         ਜੇ ਠੀਕ && ਸਥਿਰਫਿੱਟ(vk, ਮੁੱਲ) { ਵਾਪਸ ਸਥਿਰਛਾਪੋ(vk, ਮੁੱਲ); }
     }
-    // E120 range-check form (stage0 mirror): i32 checked
-    // add/sub/mul ik constant operand naal intrinsic pair
-    // (call + 2 extractvalue + br) di jagah icmp range +
-    // plain op. Collatz bench: emitter +12.4% slow si,
-    // karan inner loop vich 3 intrinsic check san; range
-    // form naal farak lagbhag muk gaya (E120 numbers).
-    // Semantics exact: overflow te ohi trap, result ohi.
-    // Sub vich sirf r constant (x - c); c - x intrinsic hi.
-    ਜੇ vk == 0 {
+    // E120/E121 range-check form: checked add/sub/mul ik
+    // constant operand naal intrinsic pair (call + 2
+    // extractvalue + br) di jagah icmp range + plain op.
+    // E120 i32 si (Collatz +12.4% slow, range form naal
+    // farak muk gaya); E121 hor width: i16/u8/u16/u32.
+    // Stage0 ikalla constant op har width te intrinsic
+    // rakhda hai, fused x*a+b range-check karda hai;
+    // eh form semantics exact hai (overflow te ohi trap,
+    // result ohi), sirf check sasta hai. i64/u64 bound
+    // emitter de i32 hisaab/print vich nahi aunda, oh
+    // intrinsic hi rehnde ne. Sub vich sirf r constant
+    // (x - c); c - x intrinsic hi.
+    ਜੇ vk == 0 || vk == 5 || vk == 7 || vk == 8 || vk == 9 {
         ਬਦਲ c120 = 0;
         ਬਦਲ x120 = v;
         ਬਦਲ ਹੈ120 = ਝੂਠ;
@@ -4107,32 +4131,63 @@
         ਨਹੀਂਤਾਂ ਜੇ ਕਾਰਵਾਈ != 1 && ਸਥਿਰਹੈ(v) {
             c120 = ਸਥਿਰਮੁੱਲ(v); x120 = r; ਹੈ120 = ਸੱਚ;
         }
-        ਜੇ ਹੈ120 && c120 != 0 {
+        ਬਦਲ ਨੀਵਾਂਸੀਮਾ = 0 - 2147483647 - 1;
+        ਬਦਲ ਉੱਚਸੀਮਾ = 2147483647;
+        ਬਦਲ ਦਸਤਖਤ120 = ਸੱਚ;
+        ਜੇ vk == 5 { ਨੀਵਾਂਸੀਮਾ = -32768; ਉੱਚਸੀਮਾ = 32767; }
+        ਜੇ vk == 7 { ਨੀਵਾਂਸੀਮਾ = 0; ਉੱਚਸੀਮਾ = 255; ਦਸਤਖਤ120 = ਝੂਠ; }
+        ਜੇ vk == 8 { ਨੀਵਾਂਸੀਮਾ = 0; ਉੱਚਸੀਮਾ = 65535; ਦਸਤਖਤ120 = ਝੂਠ; }
+        ਜੇ vk == 9 { ਨੀਵਾਂਸੀਮਾ = 0; ਦਸਤਖਤ120 = ਝੂਠ; }
+        ਬਦਲ ਠੀਕ120 = ਸੱਚ;
+        ਜੇ ਦਸਤਖਤ120 && (c120 < ਨੀਵਾਂਸੀਮਾ || c120 > ਉੱਚਸੀਮਾ) { ਠੀਕ120 = ਝੂਠ; }
+        ਜੇ ਦਸਤਖਤ120 == ਝੂਠ && c120 < 0 { ਠੀਕ120 = ਝੂਠ; }
+        ਜੇ (vk == 7 || vk == 8) && c120 > ਉੱਚਸੀਮਾ { ਠੀਕ120 = ਝੂਠ; }
+        // u32 mul bound hisaab (2*r+1) i32 vich rakhan layi
+        // c <= 10^9; wadda c intrinsic hi rehnda hai.
+        ਜੇ vk == 9 && ਕਾਰਵਾਈ == 2 && c120 > 1000000000 { ਠੀਕ120 = ਝੂਠ; }
+        ਜੇ ਹੈ120 && c120 != 0 && ਠੀਕ120 {
             ਬਦਲ ਝੰਡਾ120 = ਨਵਾਂਅਸਥਾਈ();
-            ਜੇ ਕਾਰਵਾਈ == 2 && c120 != -1 {
-                ਬਦਲ ਉੱਚ120 = 2147483647 / c120;
-                ਬਦਲ ਨੀਵਾਂ120 = -2147483647 / c120;
-                ਜੇ c120 < 0 {
-                    ਉੱਚ120 = -2147483647 / c120;
-                    ਨੀਵਾਂ120 = 2147483647 / c120;
+            ਜੇ ਕਾਰਵਾਈ == 2 && ਦਸਤਖਤ120 == ਝੂਠ {
+                // Unsigned mul: c >= 2 (0/1 identity pehlan),
+                // ikko ugt bound floor(MAX/c). u32 MAX i32
+                // vich nahi, bound do hisseyaan vich ginida:
+                // floor((2*2147483647+1)/c).
+                ਬਦਲ ਸੀਮਾ120 = ਉੱਚਸੀਮਾ / c120;
+                ਜੇ vk == 9 {
+                    ਬਦਲ q120 = 2147483647 / c120;
+                    ਬਦਲ r120 = 2147483647 % c120;
+                    ਸੀਮਾ120 = q120 * 2 + (r120 * 2 + 1) / c120;
                 }
-                // MIN/c trunc toward zero bound ik kadam
-                // andar hai jado c odd hove; exact bound
-                // layi -1 jodo jithe lod hai (c > 0: lo,
-                // c < 0: hi), nahi taan ik valid value
-                // galat trap hovegi.
-                ਜੇ c120 > 0 && -2147483647 % c120 == 1 - c120 { ਨੀਵਾਂ120 = ਨੀਵਾਂ120 - 1; }
-                ਜੇ c120 < 0 && -2147483647 % c120 == 1 + c120 { ਉੱਚ120 = ਉੱਚ120 + 1; }
+                ਅਸਥਾਈਛਾਪੋ(ਝੰਡਾ120);
+                ਲਿਖੋ("=icmp ugt ");
+                ਕਿਸਮਥਾਂਛਾਪੋ(vk);
+                ਅਸਥਾਈਛਾਪੋ(x120);
+                ਲਿਖੋ(",");
+                ਸੰਖਿਆਛਾਪੋ(ਸੀਮਾ120);
+                ਲਿਖੋ("\n");
+            } ਨਹੀਂਤਾਂ ਜੇ ਕਾਰਵਾਈ == 2 && c120 != -1 {
+                // Signed mul bound exact: trunc-toward-zero
+                // division MIN/c (c>0) ceil dinda hai, MAX/c
+                // floor; c<0 te ulta. Model verify: i16 saare
+                // c boundary bad 0 (E121).
+                ਬਦਲ ਉੱਚ120 = ਉੱਚਸੀਮਾ / c120;
+                ਬਦਲ ਨੀਵਾਂ120 = ਨੀਵਾਂਸੀਮਾ / c120;
+                ਜੇ c120 < 0 {
+                    ਉੱਚ120 = ਨੀਵਾਂਸੀਮਾ / c120;
+                    ਨੀਵਾਂ120 = ਉੱਚਸੀਮਾ / c120;
+                }
                 ਬਦਲ a120 = ਨਵਾਂਅਸਥਾਈ();
                 ਅਸਥਾਈਛਾਪੋ(a120);
-                ਲਿਖੋ("=icmp slt i32 ");
+                ਲਿਖੋ("=icmp slt ");
+                ਕਿਸਮਥਾਂਛਾਪੋ(vk);
                 ਅਸਥਾਈਛਾਪੋ(x120);
                 ਲਿਖੋ(",");
                 ਸੰਖਿਆਛਾਪੋ(ਨੀਵਾਂ120);
                 ਲਿਖੋ("\n");
                 ਬਦਲ b120 = ਨਵਾਂਅਸਥਾਈ();
                 ਅਸਥਾਈਛਾਪੋ(b120);
-                ਲਿਖੋ("=icmp sgt i32 ");
+                ਲਿਖੋ("=icmp sgt ");
+                ਕਿਸਮਥਾਂਛਾਪੋ(vk);
                 ਅਸਥਾਈਛਾਪੋ(x120);
                 ਲਿਖੋ(",");
                 ਸੰਖਿਆਛਾਪੋ(ਉੱਚ120);
@@ -4146,41 +4201,67 @@
             } ਨਹੀਂਤਾਂ {
                 ਅਸਥਾਈਛਾਪੋ(ਝੰਡਾ120);
                 ਜੇ ਕਾਰਵਾਈ == 2 {
-                    ਲਿਖੋ("=icmp eq i32 ");
-                    ਅਸਥਾਈਛਾਪੋ(x120);
-                    ਲਿਖੋ(",-2147483648\n");
-                } ਨਹੀਂਤਾਂ ਜੇ ਕਾਰਵਾਈ == 0 && c120 > 0 {
-                    ਲਿਖੋ("=icmp sgt i32 ");
+                    ਲਿਖੋ("=icmp eq ");
+                    ਕਿਸਮਥਾਂਛਾਪੋ(vk);
                     ਅਸਥਾਈਛਾਪੋ(x120);
                     ਲਿਖੋ(",");
-                    ਸੰਖਿਆਛਾਪੋ(2147483647 - c120);
+                    // ਸੰਖਿਆਛਾਪੋ MIN negate karke trap karda
+                    // hai; i32 MIN literal hi chhapda hai.
+                    ਜੇ vk == 0 { ਲਿਖੋ("-2147483648"); }
+                    ਨਹੀਂਤਾਂ { ਸੰਖਿਆਛਾਪੋ(ਨੀਵਾਂਸੀਮਾ); }
+                    ਲਿਖੋ("\n");
+                } ਨਹੀਂਤਾਂ ਜੇ ਦਸਤਖਤ120 == ਝੂਠ && ਕਾਰਵਾਈ == 0 {
+                    ਲਿਖੋ("=icmp ugt ");
+                    ਕਿਸਮਥਾਂਛਾਪੋ(vk);
+                    ਅਸਥਾਈਛਾਪੋ(x120);
+                    ਲਿਖੋ(",");
+                    ਜੇ vk == 9 { ਵੱਡਾਸੀਮਾਛਾਪੋ(c120); }
+                    ਨਹੀਂਤਾਂ { ਸੰਖਿਆਛਾਪੋ(ਉੱਚਸੀਮਾ - c120); }
+                    ਲਿਖੋ("\n");
+                } ਨਹੀਂਤਾਂ ਜੇ ਦਸਤਖਤ120 == ਝੂਠ {
+                    ਲਿਖੋ("=icmp ult ");
+                    ਕਿਸਮਥਾਂਛਾਪੋ(vk);
+                    ਅਸਥਾਈਛਾਪੋ(x120);
+                    ਲਿਖੋ(",");
+                    ਸੰਖਿਆਛਾਪੋ(c120);
+                    ਲਿਖੋ("\n");
+                } ਨਹੀਂਤਾਂ ਜੇ ਕਾਰਵਾਈ == 0 && c120 > 0 {
+                    ਲਿਖੋ("=icmp sgt ");
+                    ਕਿਸਮਥਾਂਛਾਪੋ(vk);
+                    ਅਸਥਾਈਛਾਪੋ(x120);
+                    ਲਿਖੋ(",");
+                    ਸੰਖਿਆਛਾਪੋ(ਉੱਚਸੀਮਾ - c120);
                     ਲਿਖੋ("\n");
                 } ਨਹੀਂਤਾਂ ਜੇ ਕਾਰਵਾਈ == 0 {
-                    ਲਿਖੋ("=icmp slt i32 ");
+                    ਲਿਖੋ("=icmp slt ");
+                    ਕਿਸਮਥਾਂਛਾਪੋ(vk);
                     ਅਸਥਾਈਛਾਪੋ(x120);
                     ਲਿਖੋ(",");
-                    ਸੰਖਿਆਛਾਪੋ(-2147483647 - (c120 + 1));
+                    ਸੰਖਿਆਛਾਪੋ(ਨੀਵਾਂਸੀਮਾ - c120);
                     ਲਿਖੋ("\n");
                 } ਨਹੀਂਤਾਂ ਜੇ c120 > 0 {
-                    ਲਿਖੋ("=icmp slt i32 ");
+                    ਲਿਖੋ("=icmp slt ");
+                    ਕਿਸਮਥਾਂਛਾਪੋ(vk);
                     ਅਸਥਾਈਛਾਪੋ(x120);
                     ਲਿਖੋ(",");
-                    ਸੰਖਿਆਛਾਪੋ(-2147483647 + (c120 - 1));
+                    ਸੰਖਿਆਛਾਪੋ(ਨੀਵਾਂਸੀਮਾ + c120);
                     ਲਿਖੋ("\n");
                 } ਨਹੀਂਤਾਂ {
-                    ਲਿਖੋ("=icmp sgt i32 ");
+                    ਲਿਖੋ("=icmp sgt ");
+                    ਕਿਸਮਥਾਂਛਾਪੋ(vk);
                     ਅਸਥਾਈਛਾਪੋ(x120);
                     ਲਿਖੋ(",");
-                    ਸੰਖਿਆਛਾਪੋ(2147483647 + c120);
+                    ਸੰਖਿਆਛਾਪੋ(ਉੱਚਸੀਮਾ + c120);
                     ਲਿਖੋ("\n");
                 }
             }
             ਜਾਲਸ਼ਾਖਾ(ਝੰਡਾ120);
             ਬਦਲ ਨਤੀਜਾ120 = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(ਨਤੀਜਾ120);
-            ਜੇ ਕਾਰਵਾਈ == 0 { ਲਿਖੋ("=add i32 "); }
-            ਜੇ ਕਾਰਵਾਈ == 1 { ਲਿਖੋ("=sub i32 "); }
-            ਜੇ ਕਾਰਵਾਈ == 2 { ਲਿਖੋ("=mul i32 "); }
+            ਜੇ ਕਾਰਵਾਈ == 0 { ਲਿਖੋ("=add "); }
+            ਜੇ ਕਾਰਵਾਈ == 1 { ਲਿਖੋ("=sub "); }
+            ਜੇ ਕਾਰਵਾਈ == 2 { ਲਿਖੋ("=mul "); }
+            ਕਿਸਮਥਾਂਛਾਪੋ(vk);
             ਅਸਥਾਈਛਾਪੋ(x120);
             ਲਿਖੋ(",");
             ਸੰਖਿਆਛਾਪੋ(c120);
