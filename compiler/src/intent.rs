@@ -362,6 +362,8 @@ const DEFERRED: &[&str] = &[
     "ਜੁਲਾਈ", "ਅਗਸਤ", "julaai", "agast", "جولائی", "اگست", "जुलाई", "अगस्त",
     // E161 sitambar/aktubar month forms (PROPOSED): mahina aaya nahi, abstain.
     "ਸਤੰਬਰ", "ਅਕਤੂਬਰ", "sitambar", "aktubar", "ستمبر", "اکتوبر", "सितंबर", "अक्टूबर",
+    // E162 navambar/dasambar month forms (PROPOSED): mahina aaya nahi, abstain.
+    "ਨਵੰਬਰ", "ਦਸੰਬਰ", "navambar", "dasambar", "نومبر", "دسمبر", "नवंबर", "दिसंबर",
 ];
 
 /// Pronouns that need a unique context referent (v0.10-04:
@@ -1485,6 +1487,19 @@ mod tests {
             "a.txt aktubar vikha",
             "a.txt ستمبر وکھا",
             "a.txt अक्टूबर दिखाना",
+            // E162 navambar/dasambar month har script: abstain (corpus 414 -> 426).
+            "a.txt ਨਵੰਬਰ ਖੋਲ੍ਹ",
+            "a.txt ਦਸੰਬਰ ਖੋਲ੍ਹ",
+            "a.txt navambar khol",
+            "a.txt dasambar khol",
+            "a.txt نومبر کھول",
+            "a.txt دسمبر کھول",
+            "a.txt ਨਵੰਬਰ ਮਿਟਾ",
+            "a.txt ਦਸੰਬਰ ਮਿਟਾ",
+            "a.txt navambar mitana",
+            "a.txt dasambar vikha",
+            "a.txt نومبر وکھا",
+            "a.txt दिसंबर दिखाना",
             "ohne keha ehnu khol de",
             "oh kehnda a.txt mita de",
         ] {

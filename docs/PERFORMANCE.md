@@ -4479,3 +4479,4 @@ DEL-C1 exit 42 stage0 barabar.
 - E159 deferred mayi/joon month har script stage0+selfhost, corpus 378 -> 390, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E160 deferred julaai/agast month har script stage0+selfhost, corpus 390 -> 402, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E161 deferred sitambar/aktubar month har script stage0+selfhost, corpus 402 -> 414, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+- E162 deferred navambar/dasambar month har script stage0+selfhost, corpus 414 -> 426, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
