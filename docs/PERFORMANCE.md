@@ -2992,3 +2992,21 @@ Bootstrap byte-identical sha256
 IR 1,350,291 B, source 484,137 B, stage2 221,384 B
 (emitter nahi badlya, sirf differential + docs).
 Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E114. O0/O2 representative differential (2026-12-13, C06)
+E113 opt section vadhaaya: sync 5 program de naal
+representative 12 hor — arithmetic, nested loop,
+struct field, enum match, string compare/slice, float
+NaN/-0.0, ate trap div-zero/overflow/OOB/stdout-before-
+trap. Har program stage0 -O0/-O2 ate emitter IR clang
+-O0/-O2, chaaron raah ikko exit/stdout; trap case vich
+signal vi barabar (O2 trap hatave taan UB/invalid IR da
+sanket hovega). Koi mismatch nahi labhya, emitter
+badalna nahi peya.
+Ginati: cases 546 -> 570, match 341 -> 365,
+both-reject 205, known-gap 0, mismatch 0, elapsed 72.0 s.
+Bootstrap byte-identical sha256
+5918a92d25f0b37344eaed5ce1bd296bb1847e388b6b44b43958f5bb05cdd1ff,
+IR 1,350,291 B, source 484,137 B, stage2 221,384 B
+(emitter nahi badlya, sirf differential + docs).
+Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.

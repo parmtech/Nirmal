@@ -2236,16 +2236,39 @@ def main():
     # clang -O0/-O2, chaaron raah ikko exit/stdout. Real
     # device MMIO hale partial hai (conformance note), eh
     # sirf emitter IR da O0/O2 hissa verify karda hai.
+    # E114 O0/O2 representative vadhao: arithmetic, loop,
+    # struct/enum, string, float ate trap program vi chaaron
+    # raah (stage0 -O0/-O2, emitter IR clang -O0/-O2) ikko
+    # exit/stdout. Trap case vich signal vi barabar hona
+    # chahida hai (O2 trap hatave taan UB/invalid IR da
+    # sanket). Value = (src, expected-exit; 0 = trap).
     opt_cases = {
-        "atomic-thread": sync_cases["thread-two"],
-        "volatile-seq": sync_cases["volatile-seq"],
-        "fence-between": sync_cases["fence-between"],
-        "add-orders": sync_cases["add-orders"],
-        "storage-cell": sync_cases["storage-cell"],
+        "atomic-thread": (sync_cases["thread-two"], 42),
+        "volatile-seq": (sync_cases["volatile-seq"], 42),
+        "fence-between": (sync_cases["fence-between"], 42),
+        "add-orders": (sync_cases["add-orders"], 42),
+        "storage-cell": (sync_cases["storage-cell"], 42),
+        "arithmetic": (M % ("ਰੱਖ a = ਦਲੀਲਗਿਣਤੀ() + 22; "
+                            "ਰੱਖ b = a * 2 - 4; "
+                            "ਜੇ b / 2 == 21 { ਵਾਪਸ b; } "
+                            "ਵਾਪਸ 1;"), 42),
+        "loop-nested": (cf_cases["nested-break-continue"],
+                        38),
+        "struct-field": (se_cases["field-order"], 42),
+        "enum-match": (se_cases["enum-copy"], 42),
+        "string-compare": (string_cases["compare"], 42),
+        "string-slice": (string_cases["slice-mid"], 39),
+        "float-nan": (float_cases["nan"], 42),
+        "float-neg-zero": (float_cases["neg-zero"], 42),
+        "trap-div-zero": (trap_cases["div-zero"], 0),
+        "trap-overflow": (trap_cases["overflow-add"], 0),
+        "trap-oob": (trap_cases["oob-read"], 0),
+        "trap-stdout": (trap_cases["stdout-before-trap"],
+                        0),
     }
     def _synth_opt_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
-        name, src_text = item
+        name, (src_text, expect) = item
         for opt in ("-O0", "-O2"):
             cdir = work / f"synth-opt-{name}{opt}"
             cdir.mkdir()
@@ -2271,7 +2294,12 @@ def main():
                 s_run, s_out = run([str(s_bin)], timeout=10)
                 e_run, e_out = run([str(cdir / "emit-bin")],
                                    timeout=10)
-                if s_run == e_run == 42 and s_out == e_out:
+                # expect 0 = trap: signal/exit dono barabar
+                # ate nonzero; nahi taan exact expected code.
+                ok = (s_run == e_run and s_out == e_out
+                      and (s_run != 0 if expect == 0
+                           else s_run == expect))
+                if ok:
                     with tally_lock:
                         match += 1
                 else:
