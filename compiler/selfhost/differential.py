@@ -79,6 +79,15 @@ generic struct, galat type-arg arity, type mismatch,
 unknown type, dup type param, bound syntax dono-reject.
 Generic nested return call pehlan stage0 musttail
 bug si (C07), main vich fix ho chuka hai, hun match hai.
+E104: synthetic modules edge case vi (multi-file,
+temp dir) — import/qualified call, private/public
+visibility, cross-module generic fn/struct/enum,
+circular/self/dup import, duplicate naam alag
+module, module storage/struct/enum, missing
+module/function, alias ਇਕਾਈ/ਲਿਆਓ/ਸਾਂਝਾ, reversed
+file order, transitive bina-import dono-reject.
+ਸਾਂਝਾ public alias ate duplicate ਵਰਤ reject emitter
+vich fix kite (stage0 barabar).
 
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
@@ -1263,6 +1272,213 @@ def main():
             both_reject += 1
             if name not in gen_reject:
                 mismatches.append(f"generic/{name}: dono build fail")
+
+    # E104 synthetic modules edge: multi-file case temp
+    # dir vich, stage0 build saariyaan files naal, emitter
+    # saariyaan files ikko vaar (concat + module scan).
+    # Match: import/qualified, dup naam alag module,
+    # cross generic fn/struct/enum, struct/enum/storage
+    # cross, alias, reversed order, three-chain, private
+    # helper cross call. Dono-reject: private fn/generic,
+    # bina import, missing module/fn, circular, self/
+    # dup import, dup module, bina module decl,
+    # unqualified imported, transitive bina import,
+    # public struct/enum/storage syntax, storage direct
+    # qualified, wildcard, generic galat arity.
+    # Bug fix: ਸਾਂਝਾ public alias emitter reject karda si,
+    # duplicate ਵਰਤ accept karda si; dono stage0 barabar.
+    MATH = ("ਮੋਡੀਊਲ ਗਣਿਤ;\n"
+            "ਜਨਤਕ ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ "
+            "{ ਵਾਪਸ a + b; }\n"
+            "ਕੰਮ ਲੁਕਿਆ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\n")
+    MAIN = "ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\n"
+    GENMATH = ("ਮੋਡੀਊਲ ਗਣਿਤ;\n"
+               "ਜਨਤਕ ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n")
+    mod_cases = {
+        "basic": [MAIN + M % "ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(20, 22);", MATH],
+        "private": [MAIN + M % "ਵਾਪਸ ਗਣਿਤ::ਲੁਕਿਆ() + 41;", MATH],
+        "no-import": ["ਮੋਡੀਊਲ ਪਰਖ;\n"
+                      + M % "ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(20, 22);", MATH],
+        "missing-module": ["ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਅਣਜਾਣ;\n"
+                           + M % "ਵਾਪਸ 42;"],
+        "missing-fn": [MAIN + M % "ਵਾਪਸ ਗਣਿਤ::ਅਣਜਾਣ();", MATH],
+        "circular": ["ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\n"
+                     "ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ "
+                     "{ ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(20, 22); }\n",
+                     "ਮੋਡੀਊਲ ਗਣਿਤ;\nਵਰਤ ਪਰਖ;\n"
+                     "ਜਨਤਕ ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) "
+                     "-> ਪੂਰਨ੩੨ { ਵਾਪਸ a + b; }\n"],
+        "dup-name": [MAIN + "ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ "
+                     "{ ਵਾਪਸ a + 1; }\n"
+                     + M % "ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(20, 21) + ਜੋੜ(0);",
+                     MATH],
+        "generic-cross": [MAIN + M % "ਵਾਪਸ ਗਣਿਤ::ਪਛਾਣ<ਪੂਰਨ੩੨>(42);",
+                          GENMATH],
+        "generic-private": [MAIN + M % "ਵਾਪਸ ਗਣਿਤ::ਪਛਾਣ<ਪੂਰਨ੩੨>(42);",
+                            "ਮੋਡੀਊਲ ਗਣਿਤ;\n"
+                            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T "
+                            "{ ਵਾਪਸ ਮੁੱਲ; }\n"],
+        "generic-wrong-arity": [
+            MAIN + M % "ਵਾਪਸ ਗਣਿਤ::ਪਛਾਣ<ਪੂਰਨ੩੨, ਤਰਕ>(42);",
+            GENMATH],
+        "struct-public-syntax": [
+            MAIN + M % "ਰੱਖ p = ਗਣਿਤ::ਬਿੰਦੂ { x: 42 }; ਵਾਪਸ p.x;",
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n"],
+        "struct-cross": [
+            MAIN + M % "ਰੱਖ p = ਗਣਿਤ::ਬਿੰਦੂ { x: 42 }; ਵਾਪਸ p.x;",
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\nਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n"],
+        "struct-type-decl": [
+            MAIN + M % ("ਰੱਖ p: ਗਣਿਤ::ਬਿੰਦੂ = "
+                        "ਗਣਿਤ::ਬਿੰਦੂ { x: 42 }; ਵਾਪਸ p.x;"),
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\nਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n"],
+        "struct-returned": [
+            MAIN + M % "ਰੱਖ p = ਗਣਿਤ::ਬਣਾਓ(); ਵਾਪਸ p.x;",
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\nਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n"
+            "ਜਨਤਕ ਕੰਮ ਬਣਾਓ() -> ਬਿੰਦੂ "
+            "{ ਵਾਪਸ ਬਿੰਦੂ { x: 42 }; }\n"],
+        "enum-public-syntax": [
+            MAIN + M % ("ਮਿਲਾਨ ਗਣਿਤ::ਚੋਣਵਾਂ::ਕੁਝ(42) "
+                        "{ ਕੁਝ(x) => { ਵਾਪਸ x; } "
+                        "ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }"),
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n"
+            "ਜਨਤਕ ਚੋਣ ਚੋਣਵਾਂ { ਕੁਝ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n"],
+        "enum-cross": [
+            MAIN + M % ("ਮਿਲਾਨ ਗਣਿਤ::ਚੋਣਵਾਂ::ਕੁਝ(42) "
+                        "{ ਕੁਝ(x) => { ਵਾਪਸ x; } "
+                        "ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }"),
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n"
+            "ਚੋਣ ਚੋਣਵਾਂ { ਕੁਝ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n"],
+        "generic-struct-cross": [
+            MAIN + M % ("ਰੱਖ d = ਗਣਿਤ::ਡੱਬਾ<ਪੂਰਨ੩੨> "
+                        "{ v: 42 }; ਵਾਪਸ d.v;"),
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\nਬਣਤਰ ਡੱਬਾ<T> { v: T }\n"],
+        "generic-struct-public": [
+            MAIN + M % ("ਰੱਖ d = ਗਣਿਤ::ਡੱਬਾ<ਪੂਰਨ੩੨> "
+                        "{ v: 42 }; ਵਾਪਸ d.v;"),
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਬਣਤਰ ਡੱਬਾ<T> { v: T }\n"],
+        "generic-enum-cross": [
+            MAIN + M % ("ਮਿਲਾਨ ਗਣਿਤ::ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>::ਕੁਝ(42) "
+                        "{ ਕੁਝ(x) => { ਵਾਪਸ x; } "
+                        "ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }"),
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\nਚੋਣ ਚੋਣਵਾਂ<T> { ਕੁਝ(T), ਕੁਝਨਹੀਂ }\n"],
+        "generic-enum-public": [
+            MAIN + M % ("ਮਿਲਾਨ ਗਣਿਤ::ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>::ਕੁਝ(42) "
+                        "{ ਕੁਝ(x) => { ਵਾਪਸ x; } "
+                        "ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }"),
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n"
+            "ਜਨਤਕ ਚੋਣ ਚੋਣਵਾਂ<T> { ਕੁਝ(T), ਕੁਝਨਹੀਂ }\n"],
+        "storage-cross": [
+            MAIN + M % "ਵਾਪਸ ਗਣਿਤ::ਵਧਾਓ() + ਗਣਿਤ::ਵਧਾਓ();",
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n"
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];\n"
+            "ਜਨਤਕ ਕੰਮ ਵਧਾਓ() -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { "
+            "ਗਿਣਤੀ[0] = ਗਿਣਤੀ[0] + 21; ਵਾਪਸ ਗਿਣਤੀ[0]; } }\n"],
+        "storage-direct": [
+            MAIN + M % "ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਗਣਿਤ::ਗਿਣਤੀ[0] + 42; }",
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n"
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];\n"],
+        "public-storage": [
+            MAIN + M % "ਵਾਪਸ ਗਣਿਤ::ਵਧਾਓ();",
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n"
+            "ਜਨਤਕ ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];\n"
+            "ਜਨਤਕ ਕੰਮ ਵਧਾਓ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"],
+        "alias": ["ਇਕਾਈ ਪਰਖ;\nਲਿਆਓ ਗਣਿਤ;\n"
+                  + M % "ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(20, 22);",
+                  "ਇਕਾਈ ਗਣਿਤ;\n"
+                  "ਸਾਂਝਾ ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) "
+                  "-> ਪੂਰਨ੩੨ { ਵਾਪਸ a + b; }\n"],
+        "dup-module": [MAIN + M % "ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(20, 22);",
+                       MATH, MATH],
+        "dup-import": ["ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\nਵਰਤ ਗਣਿਤ;\n"
+                       + M % "ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(20, 22);", MATH],
+        "self-import": ["ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਪਰਖ;\n" + M % "ਵਾਪਸ 42;"],
+        "no-module-decl": [M % "ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(20, 22);", MATH],
+        "unqualified-imported": [MAIN + M % "ਵਾਪਸ ਜੋੜ(20, 22);",
+                                 MATH],
+        "reversed-order": [MATH,
+                           MAIN + M % "ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(20, 22);"],
+        "dup-fn-diff-module": [
+            "ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\nਵਰਤ ਹੋਰ;\n"
+            + M % "ਵਾਪਸ ਗਣਿਤ::ਮੁੱਲ() + ਹੋਰ::ਮੁੱਲ();",
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n"
+            "ਜਨਤਕ ਕੰਮ ਮੁੱਲ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 20; }\n",
+            "ਮੋਡੀਊਲ ਹੋਰ;\n"
+            "ਜਨਤਕ ਕੰਮ ਮੁੱਲ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 22; }\n"],
+        "three-chain": [
+            "ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਵਿਚਕਾਰ;\n"
+            + M % "ਵਾਪਸ ਵਿਚਕਾਰ::ਦੋਗੁਣਾ(21);",
+            "ਮੋਡੀਊਲ ਵਿਚਕਾਰ;\nਵਰਤ ਗਣਿਤ;\n"
+            "ਜਨਤਕ ਕੰਮ ਦੋਗੁਣਾ(a: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ "
+            "{ ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(a, a); }\n",
+            MATH],
+        "transitive-no-import": [
+            "ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਵਿਚਕਾਰ;\n"
+            + M % "ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(20, 22);",
+            "ਮੋਡੀਊਲ ਵਿਚਕਾਰ;\nਵਰਤ ਗਣਿਤ;\n"
+            "ਜਨਤਕ ਕੰਮ ਦੋਗੁਣਾ(a: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ "
+            "{ ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(a, a); }\n",
+            MATH],
+        "wildcard": ["ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ::*;\n"
+                     + M % "ਵਾਪਸ 42;", MATH],
+        "cross-private-helper": [
+            MAIN + M % "ਵਾਪਸ ਗਣਿਤ::ਬਾਹਰ();",
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n"
+            "ਕੰਮ ਅੰਦਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"
+            "ਜਨਤਕ ਕੰਮ ਬਾਹਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅੰਦਰ(); }\n"],
+    }
+    mod_reject = {"private", "no-import", "missing-module",
+                  "missing-fn", "circular", "generic-private",
+                  "generic-wrong-arity", "struct-public-syntax",
+                  "enum-public-syntax", "generic-struct-public",
+                  "generic-enum-public", "storage-direct",
+                  "public-storage", "dup-module", "dup-import",
+                  "self-import", "no-module-decl",
+                  "unqualified-imported", "transitive-no-import",
+                  "wildcard"}
+    for name, texts in mod_cases.items():
+        mdir = work / f"mod-{name}"
+        mdir.mkdir()
+        paths = []
+        for i, text in enumerate(texts):
+            p = mdir / f"f{i}.nirmal"
+            p.write_text(text, encoding="utf-8")
+            paths.append(str(p))
+        cases.append((f"module/{name}", paths[0], False, None))
+        s_bin = mdir / "stage0-bin"
+        s_rc, _ = run([str(stage0), "build"] + paths
+                      + ["--single-core", "-O2", "-o", str(s_bin)])
+        e_rc, ir = run([str(emitter)] + paths)
+        e_bin = mdir / "emitter-bin"
+        e_ok = False
+        if e_rc == 42 and ir:
+            (mdir / "out.ll").write_bytes(ir)
+            c_rc, _ = run(["clang", "-O2", str(mdir / "out.ll"),
+                           str(ROOT / "compiler/src/host_io.c"),
+                           "-I", str(ROOT / "compiler/src"),
+                           "-o", str(e_bin)])
+            e_ok = c_rc == 0
+        if s_rc == 0 and e_ok:
+            s_run, s_out = run([str(s_bin)], timeout=10)
+            e_run, e_out = run([str(e_bin)], timeout=10)
+            if s_run == e_run and s_out == e_out:
+                match += 1
+            else:
+                mismatches.append(
+                    f"module/{name}: stage0 rc={s_run} "
+                    f"out={s_out[:60]!r} emitter rc={e_run} "
+                    f"out={e_out[:60]!r}")
+        elif s_rc == 0:
+            stage0_only += 1
+            mismatches.append(
+                f"module/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            emitter_only += 1
+            mismatches.append(
+                f"module/{name}: emitter build ok, stage0 reject")
+        else:
+            both_reject += 1
+            if name not in mod_reject:
+                mismatches.append(f"module/{name}: dono build fail")
 
     known = [m for m in mismatches
              if m.split("[")[0].split(":")[0].split("/")[-1]

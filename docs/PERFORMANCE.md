@@ -2726,3 +2726,34 @@ Bootstrap byte-identical sha256
 470a1be7df6b113661d4a9674e0ce0de1774e32d3976e350a0fd150ef1fedda0,
 IR 1,268,092 B, source 448,314 B, stage2 212,984 B.
 Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E104. Differential modules edge synthetic (2026-12-12, C06)
+differential.py vich synthetic multi-file modules
+case add (temp dir, stage0 saariyaan files naal,
+emitter saariyaan files ikko vaar): import/qualified
+call, duplicate naam alag module, cross-module
+generic function/struct/enum, struct/enum type-decl
+ate returned, storage cross-module counter, alias
+ਇਕਾਈ/ਲਿਆਓ/ਸਾਂਝਾ, reversed file order, duplicate
+function naam alag module, three-module chain,
+private helper cross call — 15 match case; private
+function/generic, bina import, missing module/
+function, circular import, self-import, duplicate
+import, duplicate module, bina module declaration,
+unqualified imported call, transitive bina import,
+public struct/enum/storage syntax, storage direct
+qualified access, wildcard import, generic galat
+type-arg arity — 20 case dono-reject.
+Do asal C06 bug labhe ate fix kite: (1) ਸਾਂਝਾ
+(public alias) emitter reject karda si — ਸਿਰਲੇਖ,
+top scan ate storage-skip scan vich ਜਨਤਕ naal
+ਸਾਂਝਾ vi accept; (2) duplicate ਵਰਤ ikko module
+layi emitter accept karda si — ਆਯਾਤਹੈ check naal
+hun reject, stage0 barabar.
+Differential pehlan-baad: cases 349 -> 384, match
+203 -> 218, both-reject 129 -> 149, known-gap 17,
+mismatch 0, skipped 0.
+Bootstrap byte-identical sha256
+8938b6ccf5cbc54c441940b3c176db032c5b7545b9900fd1412e97231c1c17a8,
+IR 1,269,516 B, source 448,813 B, stage2 212,984 B.
+Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
