@@ -310,6 +310,20 @@ hunda si (i64/i8/f32 literal reject, sidha call
 theek); hun ਉਮੀਦਕਿਸਮ signature ton. (3) storage
 element ਬਣਤਰ/&T/ਕੰਮਪਤਾ decl-only emitter accept
 karda si; hun scalar-only stage0 barabar.
+E156: operator precedence/associativity
+differential — har operator jodi, unary chain,
+comparison chain, shift/add, and/or mix probe
+(195 case). Diff fix: (1) ==/!= rel ton hethaan
+hai (a<b==ਸੱਚ, a==b==ਸੱਚ, text lt-eq pehlan
+reject san; chained rel dono-reject barkarar).
+(2) ! unary hai, poori comparison nahi khanda
+(!a<b emitter accept karda si, hun dono-reject;
+!(a<b) ate (a<b)==ਸੱਚ match). (3) - -a/-~a/-*r
+ate - 42/- /*x*/ 42 pehlan reject san; negative
+literal sirf digit agge. (4) block comment
+/* */ ਖਾਲੀਥਾਂ vich stage0 lexer barabar.
+(5) generic fn naam shadow local < comparison
+hai, generic call nahi (angle baad '(' lazmi).
 
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
@@ -2106,6 +2120,40 @@ def main():
         "call-named-arg": "ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a+b; }\n" + M % "ਵਾਪਸ ਜੋੜ(a: 40, b: 2);",
         "call-too-few": "ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a+b; }\n" + M % "ਵਾਪਸ ਜੋੜ(42);",
         "call-type-pos2": "ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a+b; }\n" + M % "ਵਾਪਸ ਜੋੜ(40,\"a\");",
+        # E156: operator precedence/associativity —
+        # shift add ton tight, bitwise comparison ton
+        # tight (C ton alag, stage0 v0.3), eq rel ton
+        # hethaan left-assoc, chained rel dono-reject,
+        # ! unary, neg chain, block comment, generic
+        # naam shadow < comparison.
+        "op-prec-shift-add": M % "ਬਦਲ a=1; ਬਦਲ b=2; ਬਦਲ c=1; ਜੇ a<<b+c==5 { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "op-prec-and-add": M % "ਬਦਲ a=12; ਬਦਲ b=10; ਬਦਲ c=1; ਜੇ a&b+c==8 { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "op-prec-bitwise-cmp": M % "ਬਦਲ a=12; ਬਦਲ b=10; ਬਦਲ c=8; ਜੇ a&b==c { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "op-prec-and-or": M % "ਬਦਲ a=1; ਬਦਲ b=2; ਬਦਲ c=3; ਬਦਲ d=4; ਜੇ a<b||c<d&&ਝੂਠ { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "op-assoc-sub": M % "ਬਦਲ a=10; ਬਦਲ b=3; ਬਦਲ c=2; ਜੇ a-b-c==5 { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "op-assoc-div": M % "ਬਦਲ a=100; ਬਦਲ b=5; ਬਦਲ c=2; ਜੇ a/b/c==10 { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "op-assoc-shift": M % "ਬਦਲ a=1; ਬਦਲ b=2; ਬਦਲ c=1; ਜੇ a<<b<<c==8 { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "op-cmp-eq-bool": M % "ਬਦਲ a=1; ਬਦਲ b=2; ਜੇ a<b==ਸੱਚ { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "op-eq-cmp": M % "ਬਦਲ a=1; ਬਦਲ b=2; ਜੇ ਸੱਚ==a<b { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "op-eq-chain": M % "ਬਦਲ a=1; ਬਦਲ b=1; ਜੇ a==b==ਸੱਚ==ਸੱਚ { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "op-cmp-eq-cmp": M % "ਬਦਲ a=1; ਬਦਲ b=2; ਬਦਲ c=4; ਬਦਲ d=3; ਜੇ a<b==c<d { ਵਾਪਸ 7; } ਵਾਪਸ 42;",
+        "op-text-lt-eq": M % "ਜੇ \"a\"<\"b\"==ਸੱਚ { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "op-neg-neg": M % "ਬਦਲ a=42; ਵਾਪਸ - -a;",
+        "op-neg-tilde": M % "ਬਦਲ a=41; ਵਾਪਸ -~a;",
+        "op-neg-deref": M % "ਬਦਲ x=10; ਰੱਖ r=&x; ਵਾਪਸ -*r+52;",
+        "op-neg-space-lit": M % "ਵਾਪਸ - 42 + 84;",
+        "op-block-comment": M % "ਬਦਲ a=40; ਵਾਪਸ a /*x*/ + 2;",
+        "op-neg-block-comment": M % "ਵਾਪਸ - /*x*/ 42 + 84;",
+        "op-not-paren-cmp": M % "ਬਦਲ a=1; ਬਦਲ b=2; ਜੇ !(a<b) { ਵਾਪਸ 7; } ਵਾਪਸ 42;",
+        "op-paren-cmp-eq": M % "ਬਦਲ a=1; ਬਦਲ b=2; ਜੇ (a<b)==ਸੱਚ { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "op-gen-shadow-lt": "ਕੰਮ ਪਛਾਣ<T>(x: T) -> T { ਵਾਪਸ x; }\n" + M % "ਬਦਲ ਪਛਾਣ=1; ਜੇ ਪਛਾਣ<2 { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "op-gen-shadow-nested": "ਕੰਮ ਪਛਾਣ<T>(x: T) -> T { ਵਾਪਸ x; }\nਕੰਮ ਦੂਜਾ<T>(x: T) -> T { ਵਾਪਸ x; }\n" + M % "ਬਦਲ ਪਛਾਣ=1; ਬਦਲ c=3; ਬਦਲ d=2; ਜੇ ਪਛਾਣ<2 && ਦੂਜਾ<ਪੂਰਨ੩੨>(1)==1 && c>d { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "op-gen-shadow-param": "ਕੰਮ ਪਛਾਣ<T>(x: T) -> T { ਵਾਪਸ x; }\nਕੰਮ ਵੇਖੋ(ਪਛਾਣ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਜੇ ਪਛਾਣ<2 { ਵਾਪਸ 42; } ਵਾਪਸ 7; }\n" + M % "ਵਾਪਸ ਵੇਖੋ(1);",
+        "op-chain-lt": M % "ਬਦਲ a=1; ਬਦਲ b=2; ਬਦਲ c=3; ਜੇ a<b<c { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "op-not-int-cmp": M % "ਬਦਲ a=1; ਬਦਲ b=2; ਜੇ !a<b { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "op-not-int-eq": M % "ਬਦਲ a=1; ਬਦਲ b=0; ਜੇ !a==b { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "op-unary-plus": M % "ਬਦਲ a=42; ਵਾਪਸ +a;",
+        "op-pow": M % "ਬਦਲ a=2; ਬਦਲ b=3; ਵਾਪਸ a**b;",
     }
     bor_reject = {"mut-use-after-move", "mut-shared-conflict",
                   "shared-then-mut", "mut-two",
@@ -2182,7 +2230,10 @@ def main():
                   "call-storage-ref-elem",
                   "call-method-style", "call-trailing-comma",
                   "call-named-arg", "call-too-few",
-                  "call-type-pos2"}
+                  "call-type-pos2",
+                  "op-chain-lt", "op-not-int-cmp",
+                  "op-not-int-eq", "op-unary-plus",
+                  "op-pow"}
     def _synth_bor_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item

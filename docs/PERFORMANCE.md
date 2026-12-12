@@ -4297,6 +4297,44 @@ byte-identical sha256 b7f59f1e, IR 1,291,936 B,
 source 585,927 B, stage2 241,440 B. Cargo lib 110
 + bin 11 + conformance 4 + dialect 6 + native
 22/22 + text 4 pass (E153 native assert add).
+
+### E156. Operator precedence differential (2026-12-13, C06)
+
+Operator probe kite (195 case): har operator jodi
+precedence, associativity (sub/div/mod/shift/
+bitwise), unary chain, comparison chain, shift/add,
+bitwise/comparison (C ton alag), and/or mix,
+deref/field/index/call postfix, float/text,
+short-circuit order, generic < ambiguity. Panch
+diff labhe: (1) ==/!= rel ton hethaan hai par
+emitter ikko ਤੁਲਨਾ si — a<b==ਸੱਚ, ਸੱਚ==a<b,
+a==b==ਸੱਚ, text "a"<"b"==ਸੱਚ reject hunde san;
+hun eq left-assoc loop, rel ikko vaar, chained
+rel a<b<c dono-reject barkarar. (2) ! poori
+comparison khanda si — !a<b ate !a==b emitter
+accept karda si (stage0 reject), hun ! ਫੈਕਟਰ
+vich unary hai; !(a<b) ate (a<b)==ਸੱਚ match
+(paren condition scan ਫੈਕਟਰ vich aaya).
+(3) - -a/-~a/-*r ate - 42/- /*x*/ 42 reject
+hunde san — negative literal hun sirf digit
+agge hove taan ਸ਼ਾਬਦਿਕ raah, baki unary neg
+recursion, MIN literal range barkarar.
+(4) block comment /* */ emitter vich hai hi
+nahi si; ਖਾਲੀਥਾਂ vich stage0 lexer barabar
+non-nested skip hai. (5) generic fn naam shadow
+local (ਬਦਲ ਪਛਾਣ=1; ਪਛਾਣ<2) generic call samajh
+ke reject hunda si; hun angle baad '(' na hove
+taan comparison hai, dono generic scan vich,
+andar wala generic call vi collect hunda hai.
+Differential 28 case add (23 match, 5
+dono-reject); cases 1068, match 754, both-reject
+314, known-gap 0, mismatch 0, elapsed 180.9 s.
+Bootstrap byte-identical sha256 e643751d, IR
+1,298,208 B, source 591,375 B, stage2 237,312 B.
+Cargo lib 110 + bin 11 + conformance 4 + dialect
+6 + native 22/22 + text 4 pass (E156 native
+assert add). Note: N1 de E154/E155 weekday
+branch han, is layi number E156 rakheya.
 - E143 negation baskaro/baskar enough-stop har script stage0+selfhost, corpus 186 -> 198, Blocked act kadey nahi (joined token hi, bare bas ambiguous); conformance 127/8/0 of 135 partial native pending.
 - E144 negation bandkaro/bandkar stop-do har script stage0+selfhost, corpus 198 -> 210, Blocked act kadey nahi (joined token hi); conformance 127/8/0 of 135 partial native pending.
 - E145 negation thammo/thamm halt har script stage0+selfhost, corpus 210 -> 222, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.

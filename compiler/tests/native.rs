@@ -3406,6 +3406,37 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "fnptr-i64-lit run");
+        // E156 operator precedence: eq rel ton hethaan
+        // (a<b==ਸੱਚ), neg chain (- -a), block comment
+        // exit 42; !a<b dono-reject (! unary hai).
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ a=1; ਬਦਲ b=2; \
+             ਜੇ a<b==ਸੱਚ && - -42==42 { ਵਾਪਸ 40 /*x*/ + 2; } ਵਾਪਸ 7; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "op-prec emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "op-prec run");
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ a=1; ਬਦਲ b=2; \
+             ਜੇ !a<b { ਵਾਪਸ 42; } ਵਾਪਸ 7; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_ne!(emitted.status.code(), Some(42), "op-not-int-cmp reject");
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(
