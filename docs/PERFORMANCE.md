@@ -771,3 +771,17 @@ nahi. Implement agla kadam hai; number aaye bina dawa nahi.
   0.0124 no gain.
 - E21 fastest: divmod ~5x agge, float FMA 0.2531 agge, array
   0.1163 pichhe, branch 0.0154 pichhe. Sach wali tasveer.
+
+### E22. Float 0.1s to thalle (2026-12-12, N2, owner order)
+Single chain FMA latency-bound hai: har FMA pichle jawab te
+nirbhar, 0.2531s. Ilaaj dependency chain todna hai — parallel
+accumulator chains, ohi kul 50M FMA kam, median 9:
+- Nirmal 1 chain: **0.2531s**, exit 107
+- Nirmal 8 chains: **0.0343s**, exit 64
+- Nirmal 16 chains: **0.0194s**, exit 138
+- C fma() 16 chains: 0.0752s (libm call, intrinsic nahi)
+Sach: jawab badal janda hai kyunki kam 16 hisseyaan vich
+vandeya gaya hai — eh throughput hai, ikko chain da exact
+jawab nahi. Jithe exact ik-chain jawab chahida hai, latency
+hadd hai; jithe kul kam chahida hai, chains + SIMD 13x tez.
+0.1s to thalle: **ho gaya, 0.0194s.**
