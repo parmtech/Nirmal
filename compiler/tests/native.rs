@@ -1074,6 +1074,79 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "proof reject: {bad}");
         }
+        // Loop-counter/accumulator proof E75: self-hosted
+        // emitter body token pre-scan naal proven s = s +/- i/k
+        // (direct top-level i < bound loop, ikko literal bind,
+        // hor write/borrow nahi, closed-form total fit) te
+        // counter i = i +/- 1 da checked trap dead, add/sub
+        // nsw (stage0 proven_accumulators/proven_loop_increment
+        // mirror). Unproven (nested loop, second write, total
+        // overflow) checked trap barkarar, SIGILL dono.
+        for proven in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 0; ਬਦਲ i = 0; ਜਦਤੱਕ i < 10 { s = s + i; i = i + 1; } ਜੇ s == 45 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 100; ਬਦਲ i = 0; ਜਦਤੱਕ i <= 9 { s = s - 5; i = i + 1; } ਜੇ s == 50 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 0; ਬਦਲ i = 0; ਜਦਤੱਕ i < 10 { i = i + 1; s = s + i; } ਜੇ s == 55 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ s: ਪੂਰਨ੬੪ = 0; ਬਦਲ i = 0; ਜਦਤੱਕ i < 10 { s = s + 100000000; i = i + 1; } ਜੇ s == 1000000000 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 100; ਬਦਲ i = 0; ਜਦਤੱਕ i < 10 { s = s - i; i = i + 1; } ਜੇ s == 55 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        ] {
+            fs::write(&input, proven).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(42), "loop proof emit: {proven}");
+            let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
+            assert!(ir.contains("nsw"), "{ir}");
+            assert!(!ir.contains("= call { i32, i1 }"), "{ir}");
+            assert!(!ir.contains("= call { i64, i1 }"), "{ir}");
+            fs::write(&ll, &emitted.stdout).unwrap();
+            success(
+                Command::new("clang")
+                    .arg("-O2")
+                    .arg(&ll)
+                    .arg(&host_io)
+                    .arg("-I")
+                    .arg(&include)
+                    .arg("-o")
+                    .arg(&built),
+            );
+            assert_eq!(run(&built).code(), Some(42), "loop proof run: {proven}");
+            success(
+                Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                    .arg("build")
+                    .arg(&input)
+                    .args(["--single-core", "-O2", "-o"])
+                    .arg(&built),
+            );
+            assert_eq!(run(&built).code(), Some(42), "loop proof stage0: {proven}");
+        }
+        for trap in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 0; ਬਦਲ i = 0; ਜਦਤੱਕ i < 100000 { s = s + i; i = i + 1; } ਵਾਪਸ s; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 2000000000; ਬਦਲ i = 0; ਜਦਤੱਕ i < 10 { s = s + 100000000; i = i + 1; } ਵਾਪਸ s; }\n",
+        ] {
+            fs::write(&input, trap).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(42), "loop trap emit: {trap}");
+            let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
+            assert!(ir.contains("= call { i32, i1 }"), "{ir}");
+            fs::write(&ll, &emitted.stdout).unwrap();
+            success(
+                Command::new("clang")
+                    .arg("-O2")
+                    .arg(&ll)
+                    .arg(&host_io)
+                    .arg("-I")
+                    .arg(&include)
+                    .arg("-o")
+                    .arg(&built),
+            );
+            assert_eq!(run(&built).signal(), Some(4), "loop trap SIGILL: {trap}");
+            success(
+                Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                    .arg("build")
+                    .arg(&input)
+                    .args(["--single-core", "-O2", "-o"])
+                    .arg(&built),
+            );
+            assert_eq!(run(&built).signal(), Some(4), "loop trap stage0 SIGILL: {trap}");
+        }
         // Float parity E47: ਦਸ਼ਮਲਵ੩੨/੬੪ params/return/locals,
         // context float literals, fadd/fdiv/frem/fneg/fcmp ordered (NaN
         // false); stage0 exits 42 too.

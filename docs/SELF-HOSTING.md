@@ -98,6 +98,7 @@ har stage proof naal; complete da daava sirf bootstrap proof te.
 - File-write + char-count parity E70 (C06): ਫਾਈਲਲਿਖੋ/ਅੱਖਰਗਿਣਤੀ emitter vich, bootstrap byte-identical sha256 d9e05666.
 - Slice/find/starts/ends parity E71 (C06): ਟੁਕੜਾ/ਲੱਭੋ/ਸ਼ੁਰੂ/ਅੰਤ + aliases emitter vich, bootstrap byte-identical sha256 88da9740.
 - Proof check-elimination E72 (N1): constant-temp tracking, identity/fold overflow + known-safe divisor + constant-index bounds check emitter vich hatde han, unproven trap barkarar, bootstrap byte-identical sha256 674829e3.
+- Loop-counter/accumulator proof E75 (N1): body token pre-scan, proven s = s +/- i/k te i = i +/- 1 da checked trap dead (add/sub nsw), doubt te check barkarar, bootstrap byte-identical sha256 48706a9c IR 1,119,133 B.
 - Atomic raw-pointer parity E72 (C06): ਪਰਮਾਣੂਪੜ੍ਹੋ/ਲਿਖੋ/ਵਧਾਓ *T/*ਬਦਲ T operand emitter vich, bootstrap byte-identical sha256 6ab4ba13. C06 independent builtin parity mukammal.
 - Dead-helper elimination E73 (C06): usage-flag declares/helpers, LLVM intrinsic declares drop; chhota program IR 7,798 -> 382 B (-95.1%), bootstrap byte-identical sha256 9f6bcceb.
 - Unused user-function elimination E74 (C06): root-reachability token-edge scan, unused-chain fixture IR 2,832 -> 1,175 B (-58.5%), bootstrap byte-identical sha256 cc3d41cc.
