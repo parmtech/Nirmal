@@ -989,3 +989,19 @@ Rule:
 
 Aiven Nirmal apne aap naal race karda hai; rival sirf bahar wala nap hai,
 asal takkar apne kal de best naal hai.
+
+### Perfect combination (2026-12-12, N2)
+Har part da best, parkheya hoya, ikko system vich:
+- Divmod: range-info + overflow intrinsic (5x agge)
+- Array: bounds proof + proven reduction + SIMD (5.4x checked to)
+- Float: explicit FMA + parallel chains (0.0194s)
+- Branch: guarded proof + memoization (10.8x algorithm star)
+- Scheduler: bitmap priority (13x heap to)
+- Allocator: bitmap+hint, ghatt memory
+- Layout: SoA + cache locality (1.4x)
+- Safety: proof-elimination, check othe jithe proof nahi
+- Dialect: canonical intent + clarification, guess banned
+- Hardware: sahi instruction (popcnt 20x), feature opt-in
+Eh combination hi Nirmal hai. Jithe hale pichhe haan (branch,
+call) othe proof vadhana baki hai — perfect da dawa odo
+hovega jado har part jeetega, number naal.
