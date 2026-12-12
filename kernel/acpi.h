@@ -31,9 +31,11 @@ static inline int rsdp_valid(const struct rsdp *r) {
     for (int i = 0; i < 20; ++i) sum += bytes[i];
     if (sum & 0xff) return 0;
     if (r->revision >= 2) {
-        if (r->length < 36) return 0;
+        // Fuzz-found: a corrupt length must never make validation
+        // read past the 36-byte structure the caller guarantees.
+        if (r->length != 36) return 0;
         sum = 0;
-        for (uint32_t i = 0; i < r->length && i < 4096; ++i) sum += bytes[i];
+        for (uint32_t i = 0; i < r->length; ++i) sum += bytes[i];
         if (sum & 0xff) return 0;
     }
     return r->rsdt != 0 || r->xsdt != 0;
