@@ -517,7 +517,7 @@ mod linux {
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42));
         let ir = String::from_utf8(emitted.stdout).unwrap();
-        assert_eq!(ir.matches("define internal i32 @f").count(), 1, "{ir}");
+        assert_eq!(ir.matches("define internal noundef i32 @f").count(), 1, "{ir}");
         assert!(ir.contains("@pub"), "{ir}");
         assert!(ir.len() < 1300, "unused-drop IR {} bytes", ir.len());
         fs::write(&ll, &ir).unwrap();
@@ -1331,7 +1331,7 @@ mod linux {
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42), "widths emit");
         let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
-        assert!(ir.contains("define internal i8 @f0(i8 %p0)"), "{ir}");
+        assert!(ir.contains("define internal noundef signext i8 @f0(i8 noundef signext %p0)"), "{ir}");
         assert!(ir.contains("udiv i64"), "{ir}");
         fs::write(&ll, &emitted.stdout).unwrap();
         success(
@@ -1371,7 +1371,7 @@ mod linux {
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42), "pointer-width emit");
         let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
-        assert!(ir.contains("define internal i64 @f0(i64 %p0)"), "{ir}");
+        assert!(ir.contains("define internal noundef i64 @f0(i64 noundef %p0)"), "{ir}");
         assert!(ir.contains("sdiv i64"), "{ir}");
         assert!(ir.contains("udiv i64"), "{ir}");
         assert!(ir.contains("icmp ugt i64"), "{ir}");
@@ -1692,7 +1692,7 @@ mod linux {
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42), "float emit");
         let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
-        assert!(ir.contains("define internal double @f0(double %p0)"), "{ir}");
+        assert!(ir.contains("define internal noundef double @f0(double noundef %p0)"), "{ir}");
         assert!(ir.contains("fdiv double"), "{ir}");
         assert!(ir.contains("frem double") && ir.contains("frem float"), "{ir}");
         assert!(ir.contains("fneg double"), "{ir}");
@@ -2907,7 +2907,7 @@ mod linux {
         assert_eq!(emitted.status.code(), Some(42), "internal emit");
         let ir = String::from_utf8_lossy(&emitted.stdout);
         assert!(
-            ir.contains("define internal i32 @f0(")
+            ir.contains("define internal noundef i32 @f0(i32 noundef %p0)")
                 && ir.contains("define i32 @pub")
                 && ir.contains("define i32 @nirmal_entry()"),
             "internal linkage form: {ir}"
@@ -2967,6 +2967,95 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "attr run");
+        // E138 parameter/return attributes: sirf internal
+        // define te noundef + narrow signext/zeroext +
+        // reference nonnull dereferenceable align;
+        // public/entry/main plain barkarar.
+        fs::write(
+            &input,
+            "ਕੰਮ f8(a: ਪੂਰਨ੮) -> ਪੂਰਨ੮ { ਵਾਪਸ a; }\n\
+             ਕੰਮ fu8(a: ਕੁਦਰਤੀ੮) -> ਕੁਦਰਤੀ੮ { ਵਾਪਸ a; }\n\
+             ਕੰਮ ਪੜ੍ਹ(a: &ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *a; }\n\
+             ਜਨਤਕ ਕੰਮ ਸਾਂਝਾ(x: ਪੂਰਨ੮) -> ਪੂਰਨ੮ { ਵਾਪਸ f8(x); }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 42; \
+             ਰੱਖ a: ਪੂਰਨ੮ = -5; ਰੱਖ b: ਕੁਦਰਤੀ੮ = 200; \
+             ਜੇ f8(a) != -5 || fu8(b) != 200 { ਵਾਪਸ 1; } \
+             ਵਾਪਸ ਪੜ੍ਹ(&x); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "paramattr emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(
+            ir.contains(
+                "define internal noundef signext i8 @f0(i8 noundef signext %p0)"
+            ) && ir.contains(
+                "define internal noundef zeroext i8 @f1(i8 noundef zeroext %p0)"
+            ) && ir.contains(
+                "ptr noundef nonnull dereferenceable(4) align 4 %p0"
+            ) && ir
+                .lines()
+                .filter(|l| {
+                    l.starts_with("define ") && !l.contains("internal")
+                })
+                .all(|l| !l.contains("noundef")),
+            "paramattr form: {ir}"
+        );
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "paramattr run");
+        // E139 storage global align: element align stage0
+        // parity (i32 align 4, i64 align 8, u8 align 1);
+        // atomic load/store align pehlan ton si.
+        fs::write(
+            &input,
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 2];\n\
+             ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੱਡਾ: [ਪੂਰਨ੬੪; 2];\n\
+             ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਛੋਟਾ: [ਕੁਦਰਤੀ੮; 4];\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਗਿਣਤੀ[1] = 40; \
+             ਵੱਡਾ[0] = 41; ਛੋਟਾ[2] = 1; \
+             ਪਰਮਾਣੂਲਿਖੋ(ਗਿਣਤੀ[0], 42, ਕ੍ਰਮਬੱਧ); \
+             ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਗਿਣਤੀ[0], ਗ੍ਰਹਿਣ) != 42 { ਵਾਪਸ 1; } \
+             ਜੇ ਗਿਣਤੀ[1] != 40 || ਛੋਟਾ[2] != 1 { ਵਾਪਸ 2; } \
+             ਜੇ ਵੱਡਾ[0] != 41 { ਵਾਪਸ 3; } ਵਾਪਸ ਗਿਣਤੀ[0]; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "align emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(
+            ir.contains("@g0=internal global [2 x i32] zeroinitializer,align 4")
+                && ir.contains(
+                    "@g1=internal global [2 x i64] zeroinitializer,align 8"
+                )
+                && ir.contains(
+                    "@g2=internal global [4 x i8] zeroinitializer,align 1"
+                )
+                && ir.contains("store atomic i32 42,ptr @g0 seq_cst,align 4")
+                && ir.contains("load atomic i32,ptr @g0 acquire,align 4"),
+            "align form: {ir}"
+        );
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "align run");
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(

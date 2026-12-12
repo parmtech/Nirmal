@@ -2924,6 +2924,115 @@ def main():
               f"define_total={sum(attr_counts)} "
               f"define_bina_nounwind=0")
 
+    # E138 parameter/return attributes: stage0 ate
+    # emitter dono param attribute 0 san (self-source
+    # 172 define, 331/332 param). Hun sirf internal
+    # define te noundef (har param + non-void return),
+    # narrow signed signext, unsigned/bool zeroext,
+    # reference param nonnull dereferenceable align.
+    # Public/entry/main/extern plain barkarar, bahar
+    # wala caller promise nahi karda. Eh section
+    # representative 17 + self-emit te verify karda
+    # hai ke internal define da har param noundef hai
+    # ate external define te noundef nahi.
+    paramattr_counts = []
+    def _synth_paramattr_cases(item):
+        nonlocal match, stage0_only
+        name, src = item
+        e_rc, ir = run([str(emitter), str(src)])
+        cases.append((f"paramattr/{name}", src, False, None))
+        bad = 0
+        total = 0
+        for d in re.findall(rb"(?m)^define .*?$", ir):
+            m = re.match(
+                rb"define (internal )?(?:x86_intrcc )?"
+                rb"(?:noundef )?(?:signext |zeroext )?"
+                rb"(\S+(?: \{[^}]*\})?) @[^(]+\(([^)]*)\)",
+                d)
+            if not m:
+                bad += 1
+                continue
+            internal, ret, params = m.groups()
+            plist = [p.strip() for p in params.split(b",")
+                     if p.strip()]
+            if internal:
+                total += len(plist)
+                if ret != b"void" and b"noundef" not in d.split(b"@")[0]:
+                    bad += 1
+                bad += sum(1 for p in plist
+                           if b" noundef " not in b" " + p)
+            elif b"noundef" in d:
+                bad += 1
+        if e_rc == 42 and ir and bad == 0:
+            with tally_lock:
+                match += 1
+                paramattr_counts.append(total)
+        else:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"paramattr/{name}: rc={e_rc} bad={bad}")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_paramattr_cases, verify_items))
+    if paramattr_counts:
+        print(f"paramattr_cases={len(paramattr_counts)} "
+              f"internal_param_total={sum(paramattr_counts)} "
+              f"paramattr_bad=0")
+
+    # E139 load/store alignment: stage0 self-source te
+    # load 9325 vicho sirf 22 align (i8 byte load),
+    # store/alloca align 0, storage global align 4
+    # (206). Emitter atomic/volatile align pehlan ton
+    # si; hun storage global vi element align naal
+    # stage0 parity. Har load/store/alloca align +
+    # noundef load (!noundef metadata) transform
+    # measure kita: IR +18.7%, binary +8 B, runtime
+    # noise -- reject, compact IR kharab hunda hai ate
+    # mem2reg (E131) zyada load hata hi dinda hai.
+    # Eh section representative 17 + self-emit te
+    # verify karda hai har @g global align naal hai ate
+    # atomic/volatile load/store align bina nahi.
+    align_counts = []
+    def _synth_align_cases(item):
+        nonlocal match, stage0_only
+        name, src = item
+        e_rc, ir = run([str(emitter), str(src)])
+        cases.append((f"align/{name}", src, False, None))
+        bad = 0
+        total = 0
+        for line in ir.splitlines():
+            if line.startswith(b"@s"):
+                continue
+            if re.match(rb"@g\d+=internal global ", line):
+                total += 1
+                if not re.search(rb",align \d+$", line):
+                    bad += 1
+            if (b"load atomic " in line
+                    or b"store atomic " in line
+                    or b"load volatile " in line
+                    or b"store volatile " in line
+                    or b"atomicrmw " in line
+                    or b"cmpxchg " in line):
+                if b",align " not in line:
+                    bad += 1
+        if e_rc == 42 and ir and bad == 0:
+            with tally_lock:
+                match += 1
+                align_counts.append(total)
+        else:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"align/{name}: rc={e_rc} bad={bad}")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_align_cases, verify_items))
+    if align_counts:
+        print(f"align_cases={len(align_counts)} "
+              f"global_total={sum(align_counts)} "
+              f"align_bad=0")
+
     # E118 compile-time benchmark: representative 17
     # program + self-source, stage0 emit-ir vs emitter,
     # 30-run interleaved (ik stage0, ik emitter, vaari
