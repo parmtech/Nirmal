@@ -872,6 +872,12 @@ mod tests {
         reject("ਕੰਮ f(a: ਅੱਖਰ) { ਰੱਖ x = a + a; }", "numeric");
         reject("ਕੰਮ f(a: ਅੱਖਰ) { ਰੱਖ x: ਪੂਰਨ੩੨ = a; }", "type mismatch");
         valid("ਕੰਮ f(a: ਅੱਖਰ, b: ਅੱਖਰ) -> ਤਰਕ { ਵਾਪਸ a < b; }");
+        // ਅੱਖਰ stays usable as an ordinary identifier (kernel/user.nirmal
+        // names a function ਅੱਖਰ); it is a type only in type position.
+        valid(
+            "ਕੰਮ ਅੱਖਰ(ਕੋਡ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਕੋਡ; }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਰੱਖ ਅੱਖਰ: ਅੱਖਰ = 'ਅ'; ਵਾਪਸ ਅੱਖਰ(1); }",
+        );
     }
 
     #[test]

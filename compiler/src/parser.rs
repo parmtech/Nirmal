@@ -159,7 +159,9 @@ fn reserved(word: &str) -> bool {
             | "ਦਸ਼ਮਲਵ32"
             | "ਦਸ਼ਮਲਵ੬੪"
             | "ਦਸ਼ਮਲਵ64"
-            | "ਅੱਖਰ"
+            // ਅੱਖਰ is NOT reserved: it is an ordinary Punjabi word and
+            // existing code names a function ਅੱਖਰ (kernel/user.nirmal).
+            // It is a type only in type position.
             | "ਜਾਂਚਬਦਲੀ"
             | "ਪਰਖਬਦਲੀ"
             | "ਤਰਕ"
