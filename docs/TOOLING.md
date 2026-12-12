@@ -64,6 +64,8 @@ Formatter (`fmt`) te LSP/editor support hale nahi hai. Sach layi
 
 ## Agla chhota kadam (ik hi)
 
+Poora format/code/migration plan: [DIAGNOSTICS.md](DIAGNOSTICS.md).
+
 Diagnostics span: parser/check error vich line+column+source-line add
 karo, fixtures de error cases (`immutable`, `condition`,
 `missing-return`, `mixed-digits`, `stray-break`) te exact span test lao.
