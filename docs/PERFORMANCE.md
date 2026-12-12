@@ -4137,6 +4137,34 @@ b459ebe7, IR 1,239,879 B, source 563,350 B,
 stage2 233,216 B. Cargo lib 110 + bin 11 +
 conformance 4 + dialect 6 + native 22/22 + text 4
 pass (E146 native assert add).
+### E148. Bare expression statement (2026-12-13, C06)
+
+Bare expression statement probe kite (46 case):
+literal (int/neg/text/bool/float/char/hex),
+binary/compare/paren, field, storage index, deref,
+borrow, side-effect order, trap, block/loop/match-arm
+andar. Stage0 saare accept karda si, emitter sirf
+naam-naal shuru hon wale statement accept karda si
+(42; "x"; 1+2; s.a; g[0]; *r; &x; saare reject) --
+E146 da known-gap. Fix: expression-statement tail
+ikko ਪ੍ਰਗਟਾਵਾਬਿਆਨ helper vich; non-naam shuruaat
+sidha othe, field/storage/deref assign branch
+pre-scan naal sirf = wale te chalday ne (== bare
+expression hai). Eval + discard: side-effect order
+ate trap (div-zero signal) barabar, pure literal
+known-constant hai is layi zero extra IR (396 B
+barabar), text literal +114 B emitter (stage0
++300 B) sach. Bare droppable temp/paren, empty
+statement, unknown naam, literal-assign dono-reject
+barkarar.
+Differential borrow synthetic 13 case add (9 match,
+4 dono-reject); cases 961, match 712, both-reject
+249, known-gap 0, mismatch 0, elapsed 174.8 s.
+Bootstrap byte-identical sha256 b22c163c, IR
+1,246,683 B, source 567,421 B, stage2 233,216 B.
+Cargo lib 110 + bin 11 + conformance 4 + dialect 6
++ native 22/22 + text 4 pass (E148 native assert
+add).
 - E143 negation baskaro/baskar enough-stop har script stage0+selfhost, corpus 186 -> 198, Blocked act kadey nahi (joined token hi, bare bas ambiguous); conformance 127/8/0 of 135 partial native pending.
 - E144 negation bandkaro/bandkar stop-do har script stage0+selfhost, corpus 198 -> 210, Blocked act kadey nahi (joined token hi); conformance 127/8/0 of 135 partial native pending.
 - E145 negation thammo/thamm halt har script stage0+selfhost, corpus 210 -> 222, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
