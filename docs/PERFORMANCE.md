@@ -1013,3 +1013,89 @@ E32 target 0.0021/0.0023s si. Same sparse-tile fixture
 target beat, C tile 0.0018/0.0020 barabar, Rust 0.0028/0.0030.
 Nava target: 0.0017s. Agla beat try: predictive prefetch
 agla tile + partitioned storage parallel. Zig nahi.
+
+### E35. Partitioned ownership + predictive prefetch (2026-12-12, N1)
+ਵੰਡਚਲਾਓ(ਕੰਮ, id) literal partition id, distinct ids checked,
+direct call reject. Worker vich plain storage sirf masked form
+`(ਹਿੱਸਾ << SHIFT) + (x & MASK)`, MASK < 2^SHIFT — disjoint by
+construction, atomics nahi, false sharing nahi. Compiler har id
+layi clone specialize karda hai (param literal), bounds proof
+constant-base masked form te vi. ਅਗਾਊਂਲਿਆਓ(cell) predictive
+prefetch hint (llvm.prefetch, value nahi padhda, race nahi).
+- Partition fill 1M cells x200, 4 thread, -O2 avx2, 15 runs:
+  Nirmal **0.0132/0.0180s, 16,280 B** · C pthread disjoint
+  0.0127/0.0168s, 16,176 B · Rust AtomicI32 0.1096/0.1876s,
+  3,710,280 B. C ton thoda pichhe (checked add), Rust ton ~8x tez.
+- Sparse tile prefetch: tile-once ਅਗਾਊਂਲਿਆਓ agla tile
+  **0.0016/0.0016s** — apna 0.0017s target beat. Har-iteration
+  prefetch 0.0055/0.0069 haar, stride-64 0.0066 haar — chhadde.
+  Nava target: 0.0016s.
+- Unique design scorecard: docs/UNIQUE-DESIGN.md (code size
+  shortcut hale C/Rust ton haar sach document).
+Zig/GPU available nahi, sach. Koi quantum/light claim nahi.
+
+## Hardware targets — har hardware da pura fayda (owner)
+
+Sirf limitation hardware di hai, is layi har hardware nu ohdi puri
+takat naal varton. Ikko source, har target layi best roop; jo feature
+hardware vich hai oh software vich dobara na banao.
+
+| Target | Speed-up varton | Dhyaan |
+| --- | --- | --- |
+| x86-64 (hun) | AVX2/AVX-512, FMA, BMI, march=native opt-in, huge pages | portable default rakho, native opt-in sabit karke |
+| ARM64 | NEON, SVE, MTE tagging safety, LSE atomics | MTE naal safety+speed dono parkho |
+| RISC-V | vector extension, custom instruction future | capability model pehla, claim baad vich |
+| GPU | vadda parallel kam (reduction, search) offload | transfer keemat napo, chhota kam CPU te hi |
+| FPGA/ASIC future | garam hisse hardware vich | pehla profile sabit kare ke hissa garam hai |
+| Embedded/chhota | chhota binary, arena, no-alloc raah | size/memory hadd hardware di, software di nahi |
+| Multi-core | per-CPU data, work-stealing, NUMA placement | false-sharing bachao, lock-free jithe sabit |
+
+Rule: nava target = pehla sahi chale (conformance), phir napo, phir
+target-specific speed-up. Portable roop hamesha rakho taan ke koi
+hardware band na hove; speed da dawa sirf usi target de number naal.
+
+## Perfect combination — khoj jaari (owner)
+
+Perfect combination ikko vaar nahi milda; oh khoj da nateeja hai.
+Har hisse da best, phir sab da best jod, phir ohnu haran wala nava jod —
+eh chakkar rukna nahi. "Perfect" da matlab hai: is vele da sab to best
+sabit jod, jis nu haran di koshish jaari hai.
+
+Perfect combination di pehchaan:
+- Har hisse vich C/Rust/Zig to kaafi farak agge, number naal.
+- Ghatt resources vich wadh results: runtime, memory, size teeno jeet.
+- Fast + reliable + secure + safe ikko vaar; safety ghata ke jeet nahi.
+- Sirf hardware limitation; software di koi hadd nahi.
+- Dialect saari boliyaan samjhe, sure na hove taan clarification.
+- Har jod da record: ki try kita, number ki aaya, ki rakheya/chhaddeya.
+
+Hun da best jod is file de "current best jod" vich hai. Nava jod ohnu
+chaar number (runtime/memory/size/safety) naal harave taan oh nava
+perfect combination ban janda hai; na harave taan purana hi perfect hai
+te khoj agle combination val jaari rehndi hai.
+
+## Apne hi targets beat karo (owner)
+
+Best results da target sirf C/Rust/Zig nahi — **apne hi purane best
+nu beat karna** hai. Har nava result purane best number naal tulna
+karo; je purana best na hareya, taan oh sudhaar nahi hai, chahe rival
+to agge hi kyon na hove.
+
+Rule:
+- Har hisse da current best number is file vich likheya hai; nava kam
+  ohi number haran layi hai.
+- Best hare taan nava best likho, purana record vich rakho (tarih naal).
+- Best na hare taan wajah likho te agla combination try karo — rukna nahi.
+- Target vadhaunde raho: ik vaar beat hoya taan nava target osto uppar.
+- Safety/reliability number vi target ne: conformance, boots, galat
+  execution zero — ehna vich pichhe jaana manzoor nahi.
+
+Aiven Nirmal apne aap naal race karda hai; rival sirf bahar wala nap hai,
+asal takkar apne kal de best naal hai.
+
+### E36. Cloud quota + cold start (2026-12-12, N1)
+ਹੱਦਵੰਡ(size, limit) deterministic tenant memory quota: over-limit
+explicit ਕੁਝਨਹੀਂ malloc ton pehlan, within-limit normal alloc.
+quota.nirmal exit 42, binary 15,880 B, cold run min 0.0006 /
+median 0.0007s (21 runs). Cloud roadmap: docs/CLOUD-OS.md.
+Unique design scorecard: docs/UNIQUE-DESIGN.md.

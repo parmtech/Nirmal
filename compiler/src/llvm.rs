@@ -3,7 +3,8 @@
 //! from source order, so source identifiers never become LLVM syntax.
 use crate::check::{
     atomic_order, builtin, check_module, entry_index, hardware, is_alloc, is_checked_conversion,
-    is_dma_complete, is_dma_transfer, is_free, is_join, is_spawn, minmax, register_name, Builtin,
+    is_dma_complete, is_dma_transfer, is_free, is_join, is_partition_spawn, is_prefetch, is_quota_alloc, is_spawn, partitioned_spawns,
+    minmax, register_name, Builtin,
     Hardware,
 };
 use crate::parser::{EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
@@ -77,6 +78,7 @@ struct TextSupport<'a> {
     alloc: bool,
     free: bool,
     thread: bool,
+    prefetch: bool,
     fma: bool,
     minmax: BTreeSet<String>,
 }
@@ -96,6 +98,157 @@ pub fn emit_with_export(
     emit_module(functions, &[], &[], &[], entry, export.as_slice())
 }
 
+fn subst_param(expr: &mut Expr, param: &str, id: i128) {
+    match expr {
+        Expr::Name(name, _) if name == param => *expr = Expr::Int(id),
+        Expr::Index(_, index, _) => subst_param(index, param, id),
+        Expr::Call(_, args, _) => args.iter_mut().for_each(|a| subst_param(a, param, id)),
+        Expr::Unary(_, arg) => subst_param(arg, param, id),
+        Expr::Binary(_, lhs, rhs) => {
+            subst_param(lhs, param, id);
+            subst_param(rhs, param, id);
+        }
+        Expr::Variant(_, _, payload) => {
+            if let Some(e) = payload {
+                subst_param(e, param, id);
+            }
+        }
+        Expr::StructLit(_, inits) => inits
+            .iter_mut()
+            .for_each(|(_, e)| subst_param(e, param, id)),
+        Expr::Field(base, _) => subst_param(base, param, id),
+        Expr::QualifiedCall(_, _, args, _) => {
+            args.iter_mut().for_each(|a| subst_param(a, param, id))
+        }
+        _ => {}
+    }
+}
+
+fn subst_stmt(stmt: &mut Stmt, param: &str, id: i128) {
+    match stmt {
+        Stmt::Bind(_, _, _, e, _) | Stmt::Eval(e) => subst_param(e, param, id),
+        Stmt::Assign(_, e, _) => subst_param(e, param, id),
+        Stmt::Store(_, index, value, _) => {
+            subst_param(index, param, id);
+            subst_param(value, param, id);
+        }
+        Stmt::DerefAssign(_, v) => subst_param(v, param, id),
+        Stmt::FieldAssign(_, _, v) => subst_param(v, param, id),
+        Stmt::Return(Some(e), _) => subst_param(e, param, id),
+        Stmt::If(cond, then_block, else_block) => {
+            subst_param(cond, param, id);
+            then_block.iter_mut().for_each(|s| subst_stmt(s, param, id));
+            else_block.iter_mut().for_each(|s| subst_stmt(s, param, id));
+        }
+        Stmt::While(cond, body) => {
+            subst_param(cond, param, id);
+            body.iter_mut().for_each(|s| subst_stmt(s, param, id));
+        }
+        Stmt::Match(scrutinee, arms) => {
+            subst_param(scrutinee, param, id);
+            for (_, _, body) in arms {
+                body.iter_mut().for_each(|s| subst_stmt(s, param, id));
+            }
+        }
+        Stmt::Unsafe(body) => body.iter_mut().for_each(|s| subst_stmt(s, param, id)),
+        _ => {}
+    }
+}
+
+fn specialize_partitions(functions: &[Function]) -> Vec<Function> {
+    let Ok(partitioned) = partitioned_spawns(functions) else {
+        return functions.to_vec();
+    };
+    if partitioned.is_empty() {
+        return functions.to_vec();
+    }
+    let mut out: Vec<Function> = functions
+        .iter()
+        .filter(|f| !partitioned.contains_key(f.name.as_str()))
+        .cloned()
+        .collect();
+    for f in functions {
+        if let Some(ids) = partitioned.get(f.name.as_str()) {
+            let param = f.params[0].0.clone();
+            for id in ids {
+                let mut clone = f.clone();
+                clone.name = format!("{}#{id}", f.name);
+                clone.params.clear();
+                clone
+                    .body
+                    .iter_mut()
+                    .for_each(|s| subst_stmt(s, &param, *id));
+                out.push(clone);
+            }
+        }
+    }
+    // Point each ਵੰਡਚਲਾਓ at its clone.
+    fn retarget(expr: &mut Expr) {
+        match expr {
+            Expr::Call(name, args, _) => {
+                if is_partition_spawn(name) {
+                    if let [Expr::Name(target, _), Expr::Int(id)] = args.as_slice() {
+                        let clone = format!("{target}#{id}");
+                        if let Expr::Name(t, _) = &mut args[0] {
+                            *t = clone;
+                        }
+                    }
+                }
+                args.iter_mut().for_each(retarget);
+            }
+            Expr::Index(_, index, _) => retarget(index),
+            Expr::Unary(_, arg) => retarget(arg),
+            Expr::Binary(_, lhs, rhs) => {
+                retarget(lhs);
+                retarget(rhs);
+            }
+            Expr::Variant(_, _, payload) => {
+                if let Some(e) = payload {
+                    retarget(e);
+                }
+            }
+            Expr::StructLit(_, inits) => inits.iter_mut().for_each(|(_, e)| retarget(e)),
+            Expr::Field(base, _) => retarget(base),
+            Expr::QualifiedCall(_, _, args, _) => args.iter_mut().for_each(retarget),
+            _ => {}
+        }
+    }
+    fn retarget_stmt(stmt: &mut Stmt) {
+        match stmt {
+            Stmt::Bind(_, _, _, e, _) | Stmt::Eval(e) => retarget(e),
+            Stmt::Assign(_, e, _) => retarget(e),
+            Stmt::Store(_, index, value, _) => {
+                retarget(index);
+                retarget(value);
+            }
+            Stmt::DerefAssign(_, v) => retarget(v),
+            Stmt::FieldAssign(_, _, v) => retarget(v),
+            Stmt::Return(Some(e), _) => retarget(e),
+            Stmt::If(cond, then_block, else_block) => {
+                retarget(cond);
+                then_block.iter_mut().for_each(retarget_stmt);
+                else_block.iter_mut().for_each(retarget_stmt);
+            }
+            Stmt::While(cond, body) => {
+                retarget(cond);
+                body.iter_mut().for_each(retarget_stmt);
+            }
+            Stmt::Match(scrutinee, arms) => {
+                retarget(scrutinee);
+                for (_, _, body) in arms {
+                    body.iter_mut().for_each(retarget_stmt);
+                }
+            }
+            Stmt::Unsafe(body) => body.iter_mut().for_each(retarget_stmt),
+            _ => {}
+        }
+    }
+    for f in &mut out {
+        f.body.iter_mut().for_each(retarget_stmt);
+    }
+    out
+}
+
 /// Storage is module-private and zeroed once. The embedding system must
 /// serialize every call, including callbacks entered from native code.
 pub fn emit_module(
@@ -107,6 +260,12 @@ pub fn emit_module(
     exports: &[(&str, &str)],
 ) -> Result<String, String> {
     check_module(functions, storage, structs, enums)?;
+    // Partition specialization: clone each partitioned worker per
+    // literal id with the id substituted, so the masked offset
+    // becomes a constant base — bounds proof and vectorization
+    // see through it, no runtime id, no trampoline.
+    let specialized = specialize_partitions(functions);
+    let functions: &[Function] = &specialized;
     let signatures: Signatures = functions
         .iter()
         .enumerate()
@@ -228,6 +387,9 @@ pub fn emit_module(
     if texts.thread {
         ir.push_str("declare i32 @pthread_create(ptr, ptr, ptr, ptr)\n");
         ir.push_str("declare i32 @pthread_join(i64, ptr)\n");
+    }
+    if texts.prefetch {
+        ir.push_str("declare void @llvm.prefetch(ptr, i32, i32, i32)\n");
     }
     if texts.compare {
         ir.push_str(TEXT_EQ);
@@ -1322,6 +1484,46 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         _ => false,
                     }
                 }
+                // Prefetch tile base `((x & MASK) << SHIFT) + C`:
+                // same proof with a constant offset (E35).
+                (Expr::Binary(shift_op, inner, shift), Expr::Int(c))
+                    if shift_op == "<<" && *c >= 0 =>
+                {
+                    match (inner.as_ref(), shift.as_ref()) {
+                        (Expr::Binary(and_op, _, mask), Expr::Int(shift))
+                            if and_op == "&" =>
+                        {
+                            match mask.as_ref() {
+                                Expr::Int(mask)
+                                    if *mask >= 0 && (0..31).contains(shift) =>
+                                {
+                                    mask.checked_shl(*shift as u32)
+                                        .and_then(|base| base.checked_add(*c))
+                                        .is_some_and(|top| top < len as i128)
+                                }
+                                _ => false,
+                            }
+                        }
+                        _ => false,
+                    }
+                }
+                // Specialized partition `(ID << SHIFT) + (x & MASK)`:
+                // constant base plus masked offset fits when
+                // base + MASK < len (E35 partitioned ownership).
+                (Expr::Binary(shift_op, inner, shift), Expr::Binary(and_op, _, mask))
+                    if shift_op == "<<" && and_op == "&" =>
+                {
+                    match (inner.as_ref(), shift.as_ref(), mask.as_ref()) {
+                        (Expr::Int(id), Expr::Int(shift), Expr::Int(mask))
+                            if *id >= 0 && *mask >= 0 && (0..31).contains(shift) =>
+                        {
+                            id.checked_shl(*shift as u32)
+                                .and_then(|base| base.checked_add(*mask))
+                                .is_some_and(|top| top < len as i128)
+                        }
+                        _ => false,
+                    }
+                }
                 _ => false,
             },
             _ => false,
@@ -1776,7 +1978,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         };
                     }
                 }
-                if is_alloc(name) {
+                if is_alloc(name) || is_quota_alloc(name) {
                     // v0.4-17: explicit failure, never a trap and
                     // never a silent null. Zero size and sizes above
                     // PTRDIFF_MAX (where a C object cannot exist and
@@ -1789,7 +1991,15 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     let size = self.expr_ctx(&args[0], Some(Ty::Usize));
                     let nonzero = self.temp(format!("icmp ne {size}, 0"));
                     let fits = self.temp(format!("icmp ult i64 {}, 9223372036854775808", size.1));
-                    let valid = self.temp(format!("and i1 {nonzero}, {fits}"));
+                    let mut valid = self.temp(format!("and i1 {nonzero}, {fits}"));
+                    if is_quota_alloc(name) {
+                        // Deterministic tenant quota: over-limit is
+                        // explicit ਕੁਝਨਹੀਂ before malloc is called.
+                        let limit = self.expr_ctx(&args[1], Some(Ty::Usize));
+                        let within =
+                            self.temp(format!("icmp ule i64 {}, {}", size.1, limit.1));
+                        valid = self.temp(format!("and i1 {valid}, {within}"));
+                    }
                     let (alloc_id, fail_id, ok_id, end_id) =
                         (self.id(), self.id(), self.id(), self.id());
                     self.line(format!(
@@ -1855,6 +2065,50 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         Ty::U64,
                         self.temp(format!("load i64, ptr %slot{slot}, align 8")),
                     );
+                }
+                if is_partition_spawn(name) {
+                    // Partition id rides in the pthread argument
+                    // register: inttoptr id, the worker's ਪੂਰਨ੩੨
+                    // parameter reads it back. No allocation, no
+                    // trampoline, disjoint partitions by checker
+                    // proof (masked offset form).
+                    self.texts.thread = true;
+                    let target = match &args[0] {
+                        Expr::Name(target, _) => target.as_str(),
+                        _ => unreachable!("checked partition spawn target"),
+                    };
+                    let id = match &args[1] {
+                        Expr::Int(id) => *id,
+                        _ => unreachable!("checked partition id"),
+                    };
+                    let sym = self.signatures[target].3.clone();
+                    let slot = self.id();
+                    self.line(format!("%slot{slot} = alloca i64, align 8"));
+                    let status = self.temp(format!(
+                        "call i32 @pthread_create(ptr %slot{slot}, ptr null, ptr @{sym}, ptr inttoptr (i64 {id} to ptr))"
+                    ));
+                    let failed = self.temp(format!("icmp ne i32 {status}, 0"));
+                    self.trap_if(failed);
+                    return Value(
+                        Ty::U64,
+                        self.temp(format!("load i64, ptr %slot{slot}, align 8")),
+                    );
+                }
+                if is_prefetch(name) {
+                    // Predictive prefetch: llvm.prefetch read,
+                    // locality 3 (keep in all cache levels). A
+                    // hint only — no value, no race, bounds guard
+                    // from address() still applies.
+                    let (storage, index) = match &args[0] {
+                        Expr::Index(storage, index, _) => (storage.as_str(), index.as_ref()),
+                        _ => unreachable!("checked prefetch cell"),
+                    };
+                    self.texts.prefetch = true;
+                    let ptr = self.address(storage, index);
+                    self.line(format!(
+                        "call void @llvm.prefetch(ptr {ptr}, i32 0, i32 3, i32 1)"
+                    ));
+                    return Value(Ty::Unit, String::new());
                 }
                 if is_join(name) {
                     self.texts.thread = true;

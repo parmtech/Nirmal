@@ -72,6 +72,13 @@ pub(crate) fn minmax(name: &str) -> Option<bool> {
 pub(crate) fn is_alloc(name: &str) -> bool {
     matches!(name, "ਯਾਦਵੰਡ" | "ਥਾਂਵੰਡ")
 }
+/// Cloud resource quota (deterministic limit): ਹੱਦਵੰਡ(size, limit)
+/// allocates only when size <= limit, else explicit ਕੁਝਨਹੀਂ —
+/// tenant memory quota enforced in-language, never a trap, never
+/// silent over-allocation. Alias ਕੋਟਾਵੰਡ.
+pub(crate) fn is_quota_alloc(name: &str) -> bool {
+    matches!(name, "ਹੱਦਵੰਡ" | "ਕੋਟਾਵੰਡ")
+}
 pub(crate) fn is_free(name: &str) -> bool {
     matches!(name, "ਯਾਦਛੱਡੋ" | "ਥਾਂਛੱਡੋ")
 }
@@ -88,6 +95,144 @@ pub(crate) fn is_spawn(name: &str) -> bool {
 }
 pub(crate) fn is_join(name: &str) -> bool {
     matches!(name, "ਧਾਗਾਉਡੀਕੋ" | "ਧਾਗਾਉਡੀਕ")
+}
+
+/// Partitioned ownership (E33 gap), spellings PROPOSED:
+/// ਵੰਡਚਲਾਓ(ਕੰਮ, id) spawns ਕੰਮ(ਪੂਰਨ੩੨) with a literal partition
+/// id; ids are distinct per function (checked module-wide) and
+/// the function may not be called directly or plain-spawned.
+/// Inside it, plain storage access is safe only in the masked
+/// partition form `(id << SHIFT) + (x & MASK)`, MASK < 2^SHIFT:
+/// the offset is provably inside this partition whatever x is,
+/// so partitions are disjoint by construction — no atomics, no
+/// false sharing when SHIFT covers a cache line, no bookkeeping.
+/// ਅਗਾਊਂਲਿਆਓ(cell) is a predictive prefetch hint: it reads no
+/// value, so it is safe in any module, threaded or not.
+pub(crate) fn is_partition_spawn(name: &str) -> bool {
+    matches!(name, "ਵੰਡਚਲਾਓ" | "ਹਿੱਸਾਚਲਾਓ")
+}
+pub(crate) fn is_prefetch(name: &str) -> bool {
+    matches!(name, "ਅਗਾਊਂਲਿਆਓ" | "ਅਗੇਲਿਆਓ")
+}
+
+/// Partitioned spawns in a module: function name -> literal ids.
+/// Duplicate ids for one function would race on one partition.
+pub(crate) fn partitioned_spawns(
+    functions: &[Function],
+) -> Result<HashMap<String, Vec<i128>>, String> {
+    fn walk(expr: &Expr, out: &mut Vec<(String, i128)>) -> Result<(), String> {
+        match expr {
+            Expr::Call(name, args, span) => {
+                if is_partition_spawn(name) {
+                    let (target, id) = match args.as_slice() {
+                        [Expr::Name(t, _), Expr::Int(id)] => (t.clone(), *id),
+                        _ => {
+                            return Err(format!(
+                                "{name} needs a bare function name and a literal partition id at byte {span}"
+                            ))
+                        }
+                    };
+                    if !(0..=255).contains(&id) {
+                        return Err(format!(
+                            "partition id {id} out of range 0..=255 at byte {span}"
+                        ));
+                    }
+                    out.push((target, id));
+                }
+                for a in args {
+                    walk(a, out)?;
+                }
+                Ok(())
+            }
+            Expr::Index(_, i, _) => walk(i, out),
+            Expr::Unary(_, a) => walk(a, out),
+            Expr::Binary(_, l, r) => {
+                walk(l, out)?;
+                walk(r, out)
+            }
+            Expr::Variant(_, _, payload) => match payload {
+                Some(e) => walk(e, out),
+                None => Ok(()),
+            },
+            Expr::StructLit(_, inits) => {
+                for (_, e) in inits {
+                    walk(e, out)?;
+                }
+                Ok(())
+            }
+            Expr::Field(base, _) => walk(base, out),
+            Expr::QualifiedCall(_, _, args, _) => {
+                for a in args {
+                    walk(a, out)?;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+    fn walk_stmt(stmt: &Stmt, out: &mut Vec<(String, i128)>) -> Result<(), String> {
+        match stmt {
+            Stmt::Bind(_, _, _, e, _) | Stmt::Eval(e) => walk(e, out),
+            Stmt::Assign(_, e, _) => walk(e, out),
+            Stmt::Store(_, i, v, _) => {
+                walk(i, out)?;
+                walk(v, out)
+            }
+            Stmt::DerefAssign(_, v) => walk(v, out),
+            Stmt::FieldAssign(_, _, v) => walk(v, out),
+            Stmt::Return(e, _) => match e {
+                Some(e) => walk(e, out),
+                None => Ok(()),
+            },
+            Stmt::If(c, t, e) => {
+                walk(c, out)?;
+                for s in t.iter().chain(e) {
+                    walk_stmt(s, out)?;
+                }
+                Ok(())
+            }
+            Stmt::While(c, body) => {
+                walk(c, out)?;
+                for s in body {
+                    walk_stmt(s, out)?;
+                }
+                Ok(())
+            }
+            Stmt::Match(scrut, arms) => {
+                walk(scrut, out)?;
+                for (_, _, body) in arms {
+                    for s in body {
+                        walk_stmt(s, out)?;
+                    }
+                }
+                Ok(())
+            }
+            Stmt::Unsafe(body) => {
+                for s in body {
+                    walk_stmt(s, out)?;
+                }
+                Ok(())
+            }
+            Stmt::Break | Stmt::Continue => Ok(()),
+        }
+    }
+    let mut found = Vec::new();
+    for f in functions {
+        for stmt in &f.body {
+            walk_stmt(stmt, &mut found)?;
+        }
+    }
+    let mut map: HashMap<String, Vec<i128>> = HashMap::new();
+    for (target, id) in found {
+        let ids = map.entry(target.clone()).or_default();
+        if ids.contains(&id) {
+            return Err(format!(
+                "partition {id} of '{target}' is spawned twice: two threads would race on one partition"
+            ));
+        }
+        ids.push(id);
+    }
+    Ok(map)
 }
 
 /// v0.6-19 DMA ownership subset, spellings PROPOSED (canonical +
@@ -110,7 +255,9 @@ pub(crate) fn is_dma_complete(name: &str) -> bool {
 
 fn expr_spawns(expr: &Expr) -> bool {
     match expr {
-        Expr::Call(name, args, _) => is_spawn(name) || args.iter().any(expr_spawns),
+        Expr::Call(name, args, _) => {
+            is_spawn(name) || is_partition_spawn(name) || args.iter().any(expr_spawns)
+        }
         Expr::Index(_, index, _) => expr_spawns(index),
         Expr::Unary(_, arg) => expr_spawns(arg),
         Expr::Binary(_, lhs, rhs) => expr_spawns(lhs) || expr_spawns(rhs),
@@ -360,6 +507,7 @@ pub fn check_module(
             return Err(format!("duplicate function '{}'", f.name));
         }
     }
+    let partitioned = partitioned_spawns(functions)?;
     for f in functions {
         if f.extern_decl {
             // Interface declaration (v0.5-20): signature checked
@@ -375,6 +523,12 @@ pub fn check_module(
             borrows: Vec::new(),
             unsafe_depth: 0,
             threaded: module_is_threaded(functions),
+            partition_param: if partitioned.contains_key(f.name.as_str()) {
+                f.params.first().map(|(n, _)| n.as_str())
+            } else {
+                None
+            },
+            partitioned: &partitioned,
             structs,
             enums,
         };
@@ -430,6 +584,11 @@ struct Body<'a> {
     /// require depth > 0 (v0.4-12/13/20).
     unsafe_depth: usize,
     threaded: bool,
+    /// Partition parameter name when this function is only ever
+    /// partition-spawned: masked partition storage form is safe.
+    partition_param: Option<&'a str>,
+    /// Functions that may only run as partitioned threads.
+    partitioned: &'a HashMap<String, Vec<i128>>,
     structs: &'a [StructDecl],
     enums: &'a [EnumDecl],
 }
@@ -932,7 +1091,7 @@ impl<'a> Body<'a> {
     }
 
     fn index(&mut self, name: &str, index: &Expr, span: usize) -> Result<(), String> {
-        if self.threaded {
+        if self.threaded && !self.partition_form(index) {
             return Err(format!(
                 "unsynchronized storage access to '{name}' is prohibited in safe code once the module spawns threads (v0.4-19): use ਪਰਮਾਣੂਪੜ੍ਹੋ/ਪਰਮਾਣੂਲਿਖੋ/ਪਰਮਾਣੂਵਧਾਓ on the storage cell at byte {span}"
             ));
@@ -946,6 +1105,43 @@ impl<'a> Body<'a> {
             Ty::I32,
             self.expr_ctx(index, Some(Ty::I32))?,
         )
+    }
+
+    /// `(id << SHIFT) + (x & MASK)` with MASK < 2^SHIFT, either
+    /// operand order: offset provably inside this partition.
+    fn partition_form(&self, index: &Expr) -> bool {
+        let Some(param) = self.partition_param else {
+            return false;
+        };
+        let part = |e: &Expr| match e {
+            Expr::Binary(op, lhs, rhs) if op == "<<" => match (lhs.as_ref(), rhs.as_ref()) {
+                (Expr::Name(n, _), Expr::Int(shift))
+                    if n == param && (1..=24).contains(shift) =>
+                {
+                    Some(*shift)
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        let masked = |e: &Expr| match e {
+            Expr::Binary(op, _, rhs) if op == "&" => match rhs.as_ref() {
+                Expr::Int(mask) if *mask >= 0 => Some(*mask),
+                _ => None,
+            },
+            _ => None,
+        };
+        match index {
+            Expr::Binary(op, lhs, rhs) if op == "+" => {
+                let (shift, mask) = match (part(lhs), masked(rhs), part(rhs), masked(lhs)) {
+                    (Some(s), Some(m), _, _) => (s, m),
+                    (_, _, Some(s), Some(m)) => (s, m),
+                    _ => return false,
+                };
+                mask < (1i128 << shift)
+            }
+            _ => false,
+        }
     }
 
     // True if execution cannot fall through to the next statement.
@@ -1565,7 +1761,7 @@ impl<'a> Body<'a> {
                     }
                     return Ok(target);
                 }
-                if is_alloc(name) {
+                if is_alloc(name) || is_quota_alloc(name) {
                     // Result type from context, never guessed: only
                     // ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> carries the outcome.
                     let target = expected
@@ -1577,14 +1773,19 @@ impl<'a> Body<'a> {
                         .ok_or_else(|| {
                             format!("{name} needs a ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> target type from context so allocation failure is handled explicitly as ਕੁਝਨਹੀਂ (v0.4-17); the type is never guessed at byte {span}")
                         })?;
-                    if args.len() != 1 {
+                    let want = if is_quota_alloc(name) { 2 } else { 1 };
+                    if args.len() != want {
                         return Err(format!(
-                            "wrong argument count for '{name}': expected 1, found {} at byte {span}",
+                            "wrong argument count for '{name}': expected {want}, found {} at byte {span}",
                             args.len()
                         ));
                     }
                     let size = self.expr_ctx(&args[0], Some(Ty::Usize))?;
                     expect(name, Ty::Usize, size)?;
+                    if is_quota_alloc(name) {
+                        let limit = self.expr_ctx(&args[1], Some(Ty::Usize))?;
+                        expect(name, Ty::Usize, limit)?;
+                    }
                     return Ok(target);
                 }
                 if is_free(name) {
@@ -1636,6 +1837,78 @@ impl<'a> Body<'a> {
                         ));
                     }
                     return Ok(Ty::U64);
+                }
+                if is_partition_spawn(name) {
+                    if args.len() != 2 {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected 2, found {} at byte {span}",
+                            args.len()
+                        ));
+                    }
+                    let target = match &args[0] {
+                        Expr::Name(target, _) if !self.locals.contains_key(target.as_str()) => {
+                            target.as_str()
+                        }
+                        _ => {
+                            return Err(format!(
+                                "{name} needs a bare function name to spawn, never a value or closure, at byte {span}"
+                            ))
+                        }
+                    };
+                    if !matches!(args[1], Expr::Int(_)) {
+                        return Err(format!(
+                            "{name} needs a literal partition id, never a guessed value, at byte {span}"
+                        ));
+                    }
+                    let f = self.signatures.get(target).copied().ok_or_else(|| {
+                        format!("unknown function '{target}' to spawn at byte {span}")
+                    })?;
+                    if f.interrupt
+                        || f.extern_decl
+                        || f.params.len() != 1
+                        || f.params[0].1 != Ty::I32
+                        || !matches!(f.result, Ty::Unit | Ty::I32)
+                    {
+                        return Err(format!(
+                            "partitioned function '{target}' must be a local ਕੰਮ {target}(ਪੂਰਨ੩੨) returning ਖਾਲੀ or ਪੂਰਨ੩੨ at byte {span}"
+                        ));
+                    }
+                    return Ok(Ty::U64);
+                }
+                if is_prefetch(name) {
+                    // Predictive prefetch hint on a storage cell:
+                    // reads no value, races with nothing.
+                    if args.len() != 1 {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected 1, found {} at byte {span}",
+                            args.len()
+                        ));
+                    }
+                    match &args[0] {
+                        Expr::Index(storage, index, cell_span)
+                            if self.arrays.contains(storage.as_str()) =>
+                        {
+                            expect(
+                                "storage index",
+                                Ty::I32,
+                                self.expr_ctx(index, Some(Ty::I32))?,
+                            )
+                            .map_err(|_| {
+                                format!("prefetch index must be ਪੂਰਨ੩੨ at byte {cell_span}")
+                            })?;
+                        }
+                        _ => {
+                            return Err(format!(
+                                "{name} needs a storage cell to prefetch, e.g. {name}(ਟਾਇਲ[j]), at byte {span}"
+                            ))
+                        }
+                    }
+                    return Ok(Ty::Unit);
+                }
+                if self.partitioned.contains_key(name.as_str()) {
+                    return Err(format!(
+                        "'{name}' is a partitioned thread function: spawn it with ਵੰਡਚਲਾਓ({name}, id), never call it directly, at byte {span}"
+                    ));
                 }
                 if is_join(name) {
                     if args.len() != 1 {

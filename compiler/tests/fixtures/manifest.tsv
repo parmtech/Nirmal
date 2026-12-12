@@ -51,3 +51,6 @@ bitwise.nirmal	ਪਰਖ	exit	42
 bitwise.nirmal	shift_wide	signal	SIGILL
 bitwise.nirmal	shift_negative	signal	SIGILL
 minmax.nirmal	ਪਰਖ	exit	42
+partition.nirmal	ਮੁੱਖ	exit	42
+partition-race.nirmal	-	error	race on one partition
+quota.nirmal	ਮੁੱਖ	exit	42
