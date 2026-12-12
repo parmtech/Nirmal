@@ -19,6 +19,7 @@ pub(crate) enum Builtin {
     ArgCount,
     Arg,
     FileRead,
+    FileWrite,
 }
 
 /// The checker and code generator must agree on which calls are intrinsic.
@@ -42,6 +43,11 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
         // text, empty on missing/invalid-UTF-8/oversize — explicit,
         // never a trap or silent garbage. Alias per dialect layer.
         "ਫਾਈਲਪੜ੍ਹੋ" | "ਫਾਈਲਪੜ੍ਹ" if !declared => Some(Builtin::FileRead),
+        // Whole-file write (C14): ਫਾਈਲਲਿਖੋ(path, text) -> bytes
+        // written, or -1 on any failure. Atomic replace in the
+        // hosted runtime: a failed write never truncates the
+        // old file. Alias per dialect layer.
+        "ਫਾਈਲਲਿਖੋ" | "ਫਾਈਲਲਿਖ" if !declared => Some(Builtin::FileWrite),
         _ => None,
     }
 }
@@ -405,6 +411,7 @@ impl Builtin {
             Self::ArgCount => (&[], Ty::I32),
             Self::Arg => (&[("index", Ty::I32)], Ty::Text),
             Self::FileRead => (&[("path", Ty::Text)], Ty::Text),
+            Self::FileWrite => (&[("path", Ty::Text), ("text", Ty::Text)], Ty::I32),
         }
     }
 }
