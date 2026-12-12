@@ -57,3 +57,26 @@ Saare exit code ikko (226) hon te hi tulna sahi hai; script eh check karda hai.
 - Wadda suite: text, storage/array, function-call-heavy, kernel boot time.
 - CI vich benchmark job, regression te number badle taan report.
 - Memory: asal RSS `/proc` VmHWM naal lambe workload te.
+
+## Suite v2 (E5) — call / branch / divmod, 2026-12-12, run median 9
+
+`python3 benchmarks/bench.py --workload all` — chaar workload, ikko jawab
+har bhasha vich (exit match check script karda hai).
+
+| Workload | Nirmal | C | Rust | Zig | Exit |
+|---|---|---|---|---|---|
+| workload (loop+fib) | 0.0125 | 0.0111 | 0.0115 | 0.0164 | 226 |
+| call (20M chhote call) | 0.0184 | 0.0165 | 0.0175 | 0.0189 | 175 |
+| branch (Collatz 50k) | 0.0161 | 0.0106 | 0.0111 | 0.0185 | 94 |
+| divmod (10M div/mod) | 0.0179 | 0.0932 | 0.1131 | 0.1200 | 154 |
+
+Padhna (teacher note, `docs/PERFORMANCE.md` E5):
+- **Low:** branch/collatz vich Nirmal C to ~50% pichhe — har kadam te
+  overflow/divide trap check branch-heavy code vich mehnga hai. E4
+  (trap hoist/range analysis) da sab to wadda fayda ethe milega.
+- **Best:** divmod vich Nirmal ~5x tez dikheya, do vaar repeat hoya,
+  jawab ikko. Hypothesis: trap/range jaankari LLVM nu loop zyada
+  optimize karan dindi hai. Eh ik workload da number hai, aam dawa nahi —
+  wajah pakki karna E4/E5 agla experiment hai.
+- Call-heavy vich Nirmal C/Rust de ~10% andar hai; chhota function
+  inline ho janda hai, call kharcha rukawat nahi.
