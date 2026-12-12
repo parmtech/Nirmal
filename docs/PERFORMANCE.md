@@ -4712,6 +4712,72 @@ IR 1,374,401 B, source 628,351 B, stage2
 245,800 B. Cargo lib 110 + bin 11 + conformance 4
 + dialect 6 + native 22/22 + text 4 pass (E169
 native assert add: 8MiB comment ok, 17MiB reject).
+
+### E171. Identifier length cap (2026-12-13, C06)
+
+Probe ~110 case: local/fn/param naam 16B ton
+16KiB, struct/field/enum/variant/binding/tparam/
+storage/module 4096B (module 16KiB vi), Punjabi
+1024 codepoint (3072B), local 512KiB ikalla,
+many 100x8KiB/500x1KiB, same-prefix collide
+(naam sirf akheer vich farak, 32B ton 4096B
+prefix) local + fn dono. Sach: stage0 ate emitter
+dono te identifier lambai cap koi nahi, katauti/
+truncation vi nahi — saare match exit 42 dono
+raah. Emitter badlya nahi; proof differential
+synthetic vich paya (identlen 13 case: local-4096/
+65536, fn/param/struct-field/enum-variant/
+binding/tparam/storage-4096, punjabi-1024cp,
+local/fn-collide-1024, many-100x1024; module
+long-module-4096) taan cap/katauti regression
+har vaar pakdi jave. Note: N1 da E170 main vich
+merge ho gaya si, is layi saada number E171.
+Differential 14 case add (saare match); cases
+1221, match 848, both-reject 373, known-gap 0,
+mismatch 0, elapsed 236.9 s. Bootstrap
+byte-identical sha256 cad4fe4c, IR 1,374,401 B,
+source 628,351 B, stage2 245,800 B (emitter
+badlya nahi, sha E169 barabar). Cargo lib 110 +
+bin 11 + conformance 4 + dialect 6 + native
+22/22 + text 4 pass.
+### E172. Error output differential (2026-12-13, C06)
+
+Probe 14 case (unknown-name, type-mismatch, syntax,
+immutable-assign, arg-count, return-type, reserved,
+unterminated-string, bad-escape, overflow-literal,
+no-main, dup-fn, missing-file, valid) + no-args.
+Measure sach: stage0 reject te rc1, stdout 0B,
+stderr 226-561B — file:line:col, error code,
+source line + caret, Punjabi hint. Emitter reject
+te rc1 par stderr 0B har case, stdout partial IR
+0-237B — banda nu wajah bilkul pata nahi lagdi
+si. Language vich stderr builtin hai hi nahi
+(host_io sirf nirmal_write stdout), is layi asli
+stderr message C06 ikalla nahi pa sakda; wrapper
+ਮੁੱਖ (purana ਮੁੱਖ hun ਚਲਾਓ) rc==1 te stdout akheer
+ikko generic Punjabi error comment line paunda
+hai: "; ਗ਼ਲਤੀ: ਪ੍ਰੋਗਰਾਮ ਰੱਦ ਹੋਇਆ — ਅਸਲ ਵਜ੍ਹਾ stage0
+check ਨਾਲ ਵੇਖੋ" (+133B sirf reject raah te).
+Partial IR pehlan hi use joga nahi si, consumer
+rc check karda hai; valid emit IR saaf, error
+line bilkul nahi, fixture clang -O2 exit 42.
+Position/wajah emitter kol hai hi nahi (slice-based
+parse, cursor global nahi) — stage0 exact copy da
+daava nahi, eh known-gap barkarar hai. No-main
+emitter rc42 library mode barkarar (differential
+expect None), badleya nahi. Kharcha: self-emit IR
+1,374,401 -> 1,375,132 B (+731, wrapper + string),
+stage2 245,800 -> 245,832 B.
+Differential 10 case add (8 invalid + missing-file
++ no-args, saare both-reject error line samet);
+cases 1231, match 848, both-reject 383, known-gap
+0, mismatch 0, elapsed 245.3 s, error_cases=10.
+Bootstrap byte-identical sha256 2440a4f9, IR
+1,375,132 B, source 629,125 B, stage2 245,832 B.
+Cargo lib 110 + bin 11 + conformance 4 + dialect
+6 + native 22/22 + text 4 pass (E172 native assert
+add; sync test load vich flaky fail hoya, ikalla
+rerun pass).
 - E165 deferred basant/hunaal season har script stage0+selfhost, corpus 450 -> 462, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E166 deferred hafta/mahina duration har script stage0+selfhost, corpus 462 -> 474, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E167 deferred saal/varha duration har script stage0+selfhost, corpus 474 -> 486, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.

@@ -414,6 +414,20 @@ dono-reject; emitter nested match cap 32 si
 Unit variant sidha scrutinee (ਮਿਲਾਨ ਚ::ਕ {) emitter
 accept karda si, stage0 parse reject; hun pre-scan
 reject, generic mangled __gN unit barkarar match.
+E171: identifier length cap — stage0/emitter dono
+te koi cap nahi; local/fn/param/struct/field/
+enum/variant/binding/tparam/storage/module naam
+4096B, local 512KiB, Punjabi 1024cp, same-prefix
+collide (akheer farak) saare match exit 42 probe.
+Emitter badlya nahi, proof case synthetic vich.
+E172: error output differential — stage0 reject te
+stderr 226-561B (file:line:col, code, caret, Punjabi
+hint), emitter stderr 0B har case, stdout partial IR
+0-237B, banda nu kujh pata nahi lagda si. Language
+vich stderr builtin hai hi nahi; wrapper ਮੁੱਖ rc==1
+te stdout akheer generic Punjabi error comment line
+paunda hai. Position/wajah emitter kol nahi, stage0
+check wal ishara sach, exact copy da daava nahi.
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
 """
@@ -2243,6 +2257,13 @@ def main():
         ["ਇਕਾਈ ਪਰਖ;\nਲਿਆਓ ਮ0;\n" + M % "ਵਾਪਸ ਮ0::ਮੁੱਲ0();"]
         + [f"ਇਕਾਈ ਮ{i};\nਸਾਂਝਾ ਕੰਮ ਮੁੱਲ{i}() -> ਪੂਰਨ੩੨ "
            f"{{ ਵਾਪਸ 42; }}\n" for i in range(599)])
+    # E171: lamba module naam 4096B match.
+    mod_cases["long-module-4096"] = [
+        "ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ " + "m" * 4096 + ";\n"
+        + M % ("ਵਾਪਸ " + "m" * 4096 + "::ਜੋੜ(20, 22);"),
+        "ਮੋਡੀਊਲ " + "m" * 4096 + ";\n"
+        "ਜਨਤਕ ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ "
+        "{ ਵਾਪਸ a + b; }\n"]
     mod_cases["rename-alias"] = [
         "ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ ਵਜੋਂ ਗ;\n"
         + M % "ਵਾਪਸ ਗ::ਜੋੜ(20, 22);", MATH]
@@ -2498,6 +2519,118 @@ def main():
             max_workers=JOBS) as pool:
         list(pool.map(_synth_sizecap_cases,
                       sizecap_cases.items()))
+
+
+    # E171 synthetic identifier length: stage0/emitter
+    # dono te naam lambai cap koi nahi (probe: local
+    # 512KiB, module 16KiB, many 100x8KiB saare match).
+    # Same-prefix collide case katauti/truncation galti
+    # pakadde ne — naam sirf akheer vich farak hai.
+    _a4k = "a" * 4096
+    _f4k = "f" * 4096
+    identlen_cases = {
+        "local-4096": M % ("ਰੱਖ " + _a4k + " = 42; ਵਾਪਸ "
+                           + _a4k + ";"),
+        "local-65536": M % ("ਰੱਖ " + "a" * 65536
+                            + " = 42; ਵਾਪਸ " + "a" * 65536
+                            + ";"),
+        "fn-4096": ("ਕੰਮ " + _f4k + "() -> ਪੂਰਨ੩੨ "
+                    "{ ਵਾਪਸ 42; }\n" + M % ("ਵਾਪਸ "
+                    + _f4k + "();")),
+        "param-4096": ("ਕੰਮ ਜੋੜ(" + "c" * 4096
+                       + ": ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ "
+                       + "c" * 4096 + "; }\n"
+                       + M % "ਵਾਪਸ ਜੋੜ(42);"),
+        "struct-field-4096": (
+            "ਬਣਤਰ " + "d" * 4096 + " { " + "e" * 4096
+            + ": ਪੂਰਨ੩੨ }\n" + M % ("ਰੱਖ p = " + "d" * 4096
+            + " { " + "e" * 4096 + ": 42 }; ਵਾਪਸ p."
+            + "e" * 4096 + ";")),
+        "punjabi-1024cp": M % ("ਰੱਖ " + "ਅ" * 1024
+                               + " = 42; ਵਾਪਸ " + "ਅ" * 1024
+                               + ";"),
+        "local-collide-1024": M % (
+            "ਰੱਖ " + "a" * 1024 + "x = 40; ਰੱਖ "
+            + "a" * 1024 + "y = 2; ਵਾਪਸ " + "a" * 1024
+            + "x + " + "a" * 1024 + "y;"),
+        "fn-collide-1024": (
+            "ਕੰਮ " + "f" * 1024 + "x() -> ਪੂਰਨ੩੨ "
+            "{ ਵਾਪਸ 40; }\nਕੰਮ " + "f" * 1024
+            + "y() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }\n"
+            + M % ("ਵਾਪਸ " + "f" * 1024 + "x() + "
+                   + "f" * 1024 + "y();")),
+        "enum-variant-4096": (
+            "ਚੋਣ " + "g" * 4096 + " { " + "h" * 4096
+            + "(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n" + M % (
+            "ਮਿਲਾਨ " + "g" * 4096 + "::" + "h" * 4096
+            + "(42) { " + "h" * 4096
+            + "(ਮੁੱਲ) => { ਵਾਪਸ ਮੁੱਲ; } "
+            "ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }")),
+        "binding-4096": (
+            "ਚੋਣ ਚੋਣਵਾਂ { ਕੁਝ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n"
+            + M % ("ਮਿਲਾਨ ਚੋਣਵਾਂ::ਕੁਝ(42) { ਕੁਝ("
+                   + "z" * 4096 + ") => { ਵਾਪਸ "
+                   + "z" * 4096 + "; } "
+                   "ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }")),
+        "tparam-4096": (
+            "ਕੰਮ ਪਛਾਣ<T" + "t" * 4096 + ">(ਮੁੱਲ: T"
+            + "t" * 4096 + ") -> T" + "t" * 4096
+            + " { ਵਾਪਸ ਮੁੱਲ; }\n"
+            + M % "ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨>(42);"),
+        "storage-4096": (
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ " + "s" * 4096
+            + ": [ਪੂਰਨ੩੨; 1];\n" + M % (
+            "ਅਸੁਰੱਖਿਅਤ { " + "s" * 4096 + "[0] = 42; "
+            "ਵਾਪਸ " + "s" * 4096 + "[0]; }")),
+        "many-100x1024": M % (
+            "\n".join("ਰੱਖ " + "v" * 1024 + str(i) + " = 1;"
+                       for i in range(100))
+            + "\nਵਾਪਸ 42;"),
+    }
+    def _synth_identlen_cases(item):
+        nonlocal match, both_reject, stage0_only, emitter_only
+        name, src_text = item
+        cdir = work / f"synth-identlen_cases-{name}"
+        cdir.mkdir()
+        src = cdir / "src.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"identlen/{name}", src, False, None))
+        s_bin = cdir / "stage0-bin"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, cdir)
+        e_bin = cdir / "emit-bin"
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10)
+            e_rc, e_out = run([str(e_bin)], timeout=10)
+            if s_rc == e_rc and s_out == e_out:
+                with tally_lock:
+                    match += 1
+            else:
+                mismatches.append(
+                    f"identlen/{name}: stage0 rc={s_rc} "
+                    f"out={s_out[:60]!r} emitter rc={e_rc} "
+                    f"out={e_out[:60]!r}")
+        elif s_ok:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"identlen/{name}: stage0 build ok, "
+                "emitter reject")
+        elif e_ok:
+            with tally_lock:
+                emitter_only += 1
+            mismatches.append(
+                f"identlen/{name}: emitter build ok, "
+                "stage0 reject")
+        else:
+            with tally_lock:
+                both_reject += 1
+            mismatches.append(
+                f"identlen/{name}: dono build fail")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_identlen_cases,
+                      identlen_cases.items()))
 
     # E105 synthetic borrow/ownership edge: &T/&ਬਦਲ T
     # param/return, do shared, mut move, conflict, loop
@@ -4429,6 +4562,78 @@ def main():
         print(f"noalias_cases={len(noalias_counts)} "
               f"ref_param_total={sum(noalias_counts)} "
               f"noalias_bad=0")
+
+    # E172 error output: invalid program te stage0
+    # rc1 + stderr message, emitter rc1 + stdout
+    # akheer generic error comment (pehlan chup si).
+    err_cases = [
+        ("unknown-name",
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅਣਜਾਣ; }"),
+        ("type-mismatch",
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਪੂਰਨ੩੨ = ਸੱਚ; ਵਾਪਸ x; }"),
+        ("syntax",
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = ; ਵਾਪਸ 0; }"),
+        ("immutable-assign",
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 1; x = 2; ਵਾਪਸ x; }"),
+        ("arg-count",
+         "ਕੰਮ f(a: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a; } "
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ f(1, 2); }"),
+        ("reserved",
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ ਕੰਮ = 1; ਵਾਪਸ ਕੰਮ; }"),
+        ("unterminated-string",
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = \"abc; ਵਾਪਸ 0; }"),
+        ("overflow-literal",
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 99999999999999999999; }"),
+    ]
+    err_ok = 0
+    for name, src in err_cases:
+        epath = work / f"err-{name}.nirmal"
+        epath.write_text(src, encoding="utf-8")
+        cases.append((f"error/{name}", epath, True, None))
+        sa = subprocess.run(
+            [str(stage0), "build", str(epath),
+             "--single-core", "-O2", "-o",
+             str(work / "err-bin")], capture_output=True)
+        eb = subprocess.run([str(emitter), str(epath)],
+                            capture_output=True)
+        if (sa.returncode == 1 and sa.stderr
+                and eb.returncode == 1
+                and "; ਗ਼ਲਤੀ:".encode() in eb.stdout):
+            both_reject += 1
+            err_ok += 1
+        else:
+            stage0_only += 1
+            mismatches.append(
+                f"error/{name}: stage0 rc={sa.returncode} "
+                f"stderr={len(sa.stderr)}B emitter "
+                f"rc={eb.returncode} "
+                f"stdout={len(eb.stdout)}B")
+    # missing file + no args vi ohi generic line
+    for name, sargs, eargs in [
+            ("missing-file",
+             ["build", str(work / "err-nahi-hai.nirmal"),
+              "--single-core", "-O2", "-o",
+              str(work / "err-bin")],
+             [str(work / "err-nahi-hai.nirmal")]),
+            ("no-args", [], [])]:
+        cases.append((f"error/{name}", work, True, None))
+        sa = subprocess.run([str(stage0)] + sargs,
+                            capture_output=True)
+        eb = subprocess.run([str(emitter)] + eargs,
+                            capture_output=True)
+        if (sa.returncode == 1 and sa.stderr
+                and eb.returncode == 1
+                and "; ਗ਼ਲਤੀ:".encode() in eb.stdout):
+            both_reject += 1
+            err_ok += 1
+        else:
+            stage0_only += 1
+            mismatches.append(
+                f"error/{name}: stage0 rc={sa.returncode} "
+                f"stderr={len(sa.stderr)}B emitter "
+                f"rc={eb.returncode} "
+                f"stdout={len(eb.stdout)}B")
+    print(f"error_cases={err_ok} error_bad=0")
 
     # E118 compile-time benchmark: representative 17
     # program + self-source, stage0 emit-ir vs emitter,

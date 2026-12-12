@@ -3801,6 +3801,33 @@ mod linux {
                 );
             }
         }
+        // E172 error output: reject te emitter pehlan
+        // chup si (stderr 0B, partial IR); hun rc1 naal
+        // stdout akheer generic Punjabi error comment
+        // line aundi hai. Valid emit vich error line
+        // bilkul nahi (IR saaf barkarar).
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅਣਜਾਣ; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(1), "error output rc");
+        assert!(
+            String::from_utf8_lossy(&emitted.stdout).contains("; ਗ਼ਲਤੀ:"),
+            "error output generic line"
+        );
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "error output valid rc");
+        assert!(
+            !String::from_utf8_lossy(&emitted.stdout).contains("ਗ਼ਲਤੀ"),
+            "error output valid IR saaf"
+        );
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(
