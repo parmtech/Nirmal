@@ -90,7 +90,7 @@ static int launch(int greeting) {
     int before=nirmal_export_count(0);
     if (greeting) guest_prepare(&child,2,greet_elf,greet_end);
     else guest_prepare(&child,2,calc_elf,calc_end);
-    CHECK(nirmal_export_count(0)==before-4);
+    CHECK(nirmal_export_count(0)==before-5);
     guest_activate(&child);
     for (;;) {
         guest_trap(&child);
@@ -150,7 +150,7 @@ int console_probe(void) {
     }
 #endif
     guest_prepare(&shell,1,shell_elf,shell_end);
-    CHECK(nirmal_export_count(0)==before-4);
+    CHECK(nirmal_export_count(0)==before-5);
     guest_activate(&shell);
     while (!shell.exited) {
         guest_trap(&shell);
