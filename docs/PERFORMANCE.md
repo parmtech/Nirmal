@@ -849,3 +849,20 @@ Zig not measured (toolchain nahi). Naal sync.nirmal fixture:
 seq_cst fetch-add 2 threads + fence + acquire load + read-back
 volatile writes, -O0/-O2 dono te 5-5 vaar exit 42 (v0.6-20
 partial evidence majboot; asal device MMIO hale pending).
+
+### E28. Bitwise/shift + mask-index bounds proof (2026-12-12, N1)
+Nave `& | ^ << >>` (integer-only, PROPOSED precedence: `& ^ |`
+comparisons ton tight, shifts addition ton tight — C ton alag;
+shift count width ton bahar/negative trap). Bounds proof vadhaya:
+constant index, proven counter `j % M`, te `x & MASK` storage
+andar hon te guard nahi; baki sab te guard barkarar (unit test).
+Workload: 50M ring sum `a[i & 1023]`, checked add, -O2, 9 runs,
+shared VM, min/median, exit 55 sab da:
+- Nirmal mask: **0.0278/0.0281s**, 15,912 B
+- Nirmal modulo `i % 1024`: 0.0277/0.0284s (LLVM strength-reduce
+  karda hai, mask da alag fayda is shape te nahi disda)
+- C clang mask checked: 0.0281/0.0287s, 15,960 B
+- Rust mask checked_add: 0.0280/0.0282s, 3,663,648 B
+Barabar — kaafi farak da dawa nahi; fayda eh hai ke mask/modulo/
+constant index hun bina runtime guard de safe ne. Zig not
+measured (toolchain nahi).

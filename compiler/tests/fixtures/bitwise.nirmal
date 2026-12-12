@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+// Bitwise & | ^ and shifts << >> (PROPOSED precedence, v0.3):
+// & ^ | tighter than comparisons, shifts tighter than addition.
+// Shift count outside width traps; right shift signed arithmetic,
+// unsigned logical; left shift truncates (not checked multiply).
+ਕੰਮ ਪਰਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ (12 & 10) != 8 { ਵਾਪਸ 1; }
+    ਜੇ (12 | 10) != 14 { ਵਾਪਸ 2; }
+    ਜੇ (12 ^ 10) != 6 { ਵਾਪਸ 3; }
+    ਜੇ (1 << 5) != 32 { ਵਾਪਸ 4; }
+    ਜੇ (-16 >> 2) != -4 { ਵਾਪਸ 5; }
+    ਬਦਲ ਉ: ਕੁਦਰਤੀ੩੨ = 4000000000;
+    ਜੇ (ਉ >> 4) != 250000000 { ਵਾਪਸ 6; }
+    // Precedence: & tighter than ==, shift tighter than +.
+    ਜੇ 6 & 3 == 2 { } ਨਹੀਂਤਾਂ { ਵਾਪਸ 7; }
+    ਜੇ 1 << 2 + 1 != 5 { ਵਾਪਸ 8; }
+    // Mask value (storage-index mask proof is unit-tested).
+    ਜੇ (12345 & 1023) != 57 { ਵਾਪਸ 9; }
+    ਵਾਪਸ 42;
+}
+
+ਕੰਮ shift_wide() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1 << 32; }
+ਕੰਮ shift_negative() -> ਪੂਰਨ੩੨ { ਰੱਖ n = 0 - 1; ਵਾਪਸ 1 << n; }

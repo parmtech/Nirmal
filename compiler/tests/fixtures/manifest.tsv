@@ -47,3 +47,6 @@ dma.nirmal	ਮੁੱਖ	exit	42
 proof.nirmal	ਮੁੱਖ	exit	42
 proof.nirmal	ਵਾਧੂ	signal	SIGILL
 sync.nirmal	ਮੁੱਖ	exit	42
+bitwise.nirmal	ਪਰਖ	exit	42
+bitwise.nirmal	shift_wide	signal	SIGILL
+bitwise.nirmal	shift_negative	signal	SIGILL
