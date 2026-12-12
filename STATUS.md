@@ -94,3 +94,4 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
 - Formal Gurmukhi compiler, natural Punjabi layer, kernel/OS — teenon alag.
 - LLVM backend hi rakho; self-hosting hun nahi; stable ABI da vaada hun nahi.
 - **Owner focus:** fast acting, memory-rich/efficient, powerful, reliable — machine/hardware level C/Rust/Zig wargi power/performance. Har feature eh test pass kare; speed da claim sirf benchmark number naal.
+- **Sirf hardware limitation hai, baki koi nahi:** Nirmal apni koi hadd na lave — na size, na speed, na feature, na boli di. Je koi hadd hai taan oh hardware di hai (memory, CPU, device) ya safety/proof di; software di banayi hadd mile taan oh bug hai, theek karo ya wajah likho.
