@@ -318,6 +318,95 @@ struct Lowering<'a, 'pool> {
     result: Ty,
     structs: &'a [StructDecl],
     enums: &'a [EnumDecl],
+    proven_increment: Option<*const Stmt>,
+}
+
+
+/// Loop-counter range proof. Returns the one statement `n = n + 1`
+/// that provably cannot overflow, or None. Conditions, all required:
+/// condition is `n < bound` or `n <= bound` with bound below the type
+/// maximum; the increment is a direct statement of the loop body (so
+/// it runs at most once per condition check); and nothing else in the
+/// body can change n (no other assignment, binding, deref-assignment
+/// or borrow of n anywhere in the body).
+fn proven_loop_increment(cond: &Expr, body: &[Stmt]) -> Option<*const Stmt> {
+    let Expr::Binary(op, left, right) = cond else {
+        return None;
+    };
+    if op != "<" && op != "<=" {
+        return None;
+    }
+    let (Expr::Name(name, _), Expr::Int(bound)) = (left.as_ref(), right.as_ref()) else {
+        return None;
+    };
+    if *bound >= i32::MAX as i128 {
+        return None;
+    }
+    let mut increment = None;
+    for stmt in body {
+        if let Stmt::Assign(target, expr, _) = stmt {
+            if target == name {
+                let Expr::Binary(plus, lhs, rhs) = expr else {
+                    return None;
+                };
+                if plus != "+"
+                    || !matches!(lhs.as_ref(), Expr::Name(n, _) if n == name)
+                    || !matches!(rhs.as_ref(), Expr::Int(1))
+                    || increment.is_some()
+                {
+                    return None;
+                }
+                increment = Some(stmt as *const Stmt);
+            }
+        }
+    }
+    let increment = increment?;
+    fn touches(stmts: &[Stmt], name: &str, increment: *const Stmt) -> bool {
+        fn expr_touches(expr: &Expr, name: &str) -> bool {
+            match expr {
+                Expr::Borrow(owner, _) => owner == name,
+                Expr::Binary(_, l, r) => expr_touches(l, name) || expr_touches(r, name),
+                Expr::Unary(_, e) => expr_touches(e, name),
+                Expr::Call(_, args, _) => args.iter().any(|a| expr_touches(a, name)),
+                Expr::Index(_, e, _) => expr_touches(e, name),
+                Expr::StructLit(_, fields) => {
+                    fields.iter().any(|(_, e)| expr_touches(e, name))
+                }
+                Expr::Field(e, _) => expr_touches(e, name),
+                Expr::Variant(_, _, Some(e)) => expr_touches(e, name),
+                Expr::QualifiedCall(_, _, args, _) => {
+                    args.iter().any(|a| expr_touches(a, name))
+                }
+                _ => false,
+            }
+        }
+        stmts.iter().any(|stmt| match stmt {
+            Stmt::Bind(_, n, _, e, _) => n == name || expr_touches(e, name),
+            Stmt::Assign(n, e, _) => {
+                (n == name && stmt as *const Stmt != increment) || expr_touches(e, name)
+            }
+            Stmt::DerefAssign(n, e) => n == name || expr_touches(e, name),
+            Stmt::Store(_, i, v, _) => expr_touches(i, name) || expr_touches(v, name),
+            Stmt::Return(Some(e), _) => expr_touches(e, name),
+            Stmt::Return(None, _) => false,
+            Stmt::If(c, a, b) => {
+                expr_touches(c, name) || touches(a, name, increment) || touches(b, name, increment)
+            }
+            Stmt::While(c, b) => expr_touches(c, name) || touches(b, name, increment),
+            Stmt::Eval(e) => expr_touches(e, name),
+            Stmt::Unsafe(b) => touches(b, name, increment),
+            Stmt::FieldAssign(n, _, e) => n == name || expr_touches(e, name),
+            Stmt::Match(e, arms) => {
+                expr_touches(e, name)
+                    || arms.iter().any(|(_, _, b)| touches(b, name, increment))
+            }
+            _ => false,
+        })
+    }
+    if touches(body, name, increment) {
+        return None;
+    }
+    Some(increment)
 }
 
 impl<'a, 'pool> Lowering<'a, 'pool> {
@@ -341,6 +430,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             result: Ty::Unit,
             structs,
             enums,
+            proven_increment: None,
         }
     }
 
@@ -422,7 +512,15 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 }
                 Stmt::Assign(name, expr, _) => {
                     let (kind, id) = self.locals[name.as_str()];
-                    let value = self.expr_ctx(expr, Some(kind));
+                    // Loop-counter range proof (see proven_loop_increment):
+                    // this exact n = n + 1 cannot overflow.
+                    let value = if self.proven_increment == Some(stmt as *const Stmt) {
+                        let current =
+                            self.temp(format!("load {}, ptr %slot{id}", ty(kind)));
+                        Value(kind, self.temp(format!("add {} {current}, 1", ty(kind))))
+                    } else {
+                        self.expr_ctx(expr, Some(kind))
+                    };
                     self.line(format!("store {value}, ptr %slot{id}"));
                 }
                 Stmt::DerefAssign(name, expr) => {
@@ -554,7 +652,11 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     let value = self.expr(cond);
                     self.line(format!("br {value}, label %bb{run}, label %bb{exit}"));
                     self.label(run);
-                    if self.block(body, Some((head, exit))) {
+                    let previous = self.proven_increment;
+                    self.proven_increment = proven_loop_increment(cond, body);
+                    let falls = self.block(body, Some((head, exit)));
+                    self.proven_increment = previous;
+                    if falls {
                         self.line(format!("br label %bb{head}"));
                     }
                     self.label(exit);
@@ -1505,6 +1607,28 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn loop_counter_increment_proof_elides_only_proven_check() {
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ i = 1; ਜਦਤੱਕ i <= 50000 { i = i + 1; } ਵਾਪਸ i; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(!ir.contains("call { i32, i1 }"), "{ir}");
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ i = 1; ਜਦਤੱਕ i <= 50000 { i = i + 2; i = i + 1; } ਵਾਪਸ i; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(ir.contains("call { i32, i1 }"), "{ir}");
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ i = 1; ਜਦਤੱਕ i <= 2147483647 { i = i + 1; } ਵਾਪਸ i; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(ir.contains("call { i32, i1 }"), "{ir}");
+    }
+
     fn checked_before_lowering() {
         let invalid = parse("ਕੰਮ f() { ਰੱਖ x = 42; x = 0; }").unwrap();
         assert!(emit(&invalid, None).is_err());
