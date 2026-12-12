@@ -1457,6 +1457,69 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "generics run");
+        // User generic function parity E81: ਕੰਮ ਨਾਂ<T>(...) +
+        // explicit ਨਾਂ<ਕਿਸਮ>(args) in the self-hosted emitter
+        // (stage0 C11 mirror, source-expansion pre-pass).
+        // Fixture: two instantiations of ਵੱਡਾ (i32/f64),
+        // ਪਛਾਣ<ਤਰਕ>, nested ਦੋਵਾਰ<T> -> ਪਛਾਣ<T> closure.
+        let emitted = Command::new(&emitter)
+            .arg(fixture("generics.nirmal"))
+            .output()
+            .unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "user generics emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "user generics run");
+        // Multi-parameter + same-arguments reuse, mangled-name
+        // collision bump (ਪਛਾਣ__g0 already a user function).
+        fs::write(
+            &input,
+            "ਕੰਮ ਜੋੜ<T, U>(ਅ: T, ਬ: U) -> T { ਵਾਪਸ ਅ; }\n\
+             ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n\
+             ਕੰਮ ਪਛਾਣ__g0(ਮੁੱਲ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਮੁੱਲ + 1; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = ਜੋੜ<ਪੂਰਨ੩੨, ਤਰਕ>(41, ਸੱਚ); \
+             ਰੱਖ y = ਜੋੜ<ਪੂਰਨ੩੨, ਤਰਕ>(x, ਝੂਠ); \
+             ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨>(y) + ਪਛਾਣ__g0(0); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "user generics multi emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "user generics multi run");
+        // Wrong type-argument count, bare generic call (never
+        // guessed) and an instantiation whose body is invalid
+        // for that type (ਤਰਕ >) all reject, stage0 barabar.
+        for bad in [
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(42); }\n",
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਛਾਣ(42); }\n",
+            "ਕੰਮ ਵੱਡਾ<T>(ਅ: T, ਬ: T) -> T { ਜੇ ਅ > ਬ { ਵਾਪਸ ਅ; } ਵਾਪਸ ਬ; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਵੱਡਾ<ਤਰਕ>(ਸੱਚ, ਝੂਠ) { ਵਾਪਸ 42; } ਵਾਪਸ 0; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "user generics reject");
+        }
         // Threads/atomics parity E53: ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ pthread,
         // ਪਰਮਾਣੂਵਧਾਓ atomicrmw, ਪਰਮਾਣੂਪੜ੍ਹੋ load atomic in the
         // self-hosted emitter; 4x10000 no lost updates, exit 42.
