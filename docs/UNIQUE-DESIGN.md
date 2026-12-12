@@ -40,3 +40,12 @@ pehchaan hai, dawa nahi.
 
 Eh pehchaan hi Nirmal hai: boli di samajh, machine di takat, saboot
 di pakki — teeno ikko vaar, koi ik dooje di keemat te nahi.
+
+## Saariyaan vich agge
+
+Ik cheez vich agge te dooji vich pichhe — eh manzoor nahi. Speed,
+memory, size, reliability, security, safety, boli samajh, compile/boot
+time: har cheez vich agge rehna hai. Jithe pichhe haan, oh gap saaf
+likho, combination badlo, dobara napo — jad tak agge na ho jao, try
+jaari rakho. Server/cloud vade paimane layi vi ohi rule hai: ghatt
+resources, wadh results, har cheez vich agge.
