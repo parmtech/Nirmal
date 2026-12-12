@@ -98,3 +98,12 @@ har stage proof naal; complete da daava sirf bootstrap proof te.
 - File-write + char-count parity E70 (C06): ਫਾਈਲਲਿਖੋ/ਅੱਖਰਗਿਣਤੀ emitter vich, bootstrap byte-identical sha256 d9e05666.
 - Slice/find/starts/ends parity E71 (C06): ਟੁਕੜਾ/ਲੱਭੋ/ਸ਼ੁਰੂ/ਅੰਤ + aliases emitter vich, bootstrap byte-identical sha256 88da9740.
 - Proof check-elimination E72 (N1): constant-temp tracking, identity/fold overflow + known-safe divisor + constant-index bounds check emitter vich hatde han, unproven trap barkarar, bootstrap byte-identical sha256 674829e3.
+- Atomic raw-pointer parity E72 (C06): ਪਰਮਾਣੂਪੜ੍ਹੋ/ਲਿਖੋ/ਵਧਾਓ *T/*ਬਦਲ T operand emitter vich, bootstrap byte-identical sha256 6ab4ba13. C06 independent builtin parity mukammal.
+- Dead-helper elimination E73 (C06): usage-flag declares/helpers, LLVM intrinsic declares drop; chhota program IR 7,798 -> 382 B (-95.1%), bootstrap byte-identical sha256 9f6bcceb.
+- Unused user-function elimination E74 (C06): root-reachability token-edge scan, unused-chain fixture IR 2,832 -> 1,175 B (-58.5%), bootstrap byte-identical sha256 cc3d41cc.
+- Reachability scan hash-bucket index E75 (C06): 1024-bucket exact+normalized chain, nukta fold; self-emit median 19.89 -> 18.39 ms (30 run interleaved), purana/nava IR byte-identical ikko source te, bootstrap byte-identical sha256 3976a18d.
+- String-constant dedup E76 (C06): 1024-bucket hash canonical @str, fixture IR -27.5%, self-emit @str 914 -> 390 IR -2.61%, time barabar, bootstrap byte-identical sha256 bc18701f.
+- Shared trap block E77 (C06): per-function ikko trap label, trap sites 1,676 -> 58, self-emit IR -6.98% (973,669 B), fixture -9.2% exit 42, OOB exit 132 barabar, time dawa nahi, bootstrap byte-identical sha256 f275aef9.
+- Base36 temp/label naam E78 (C06): internal counter base36, self-emit IR -5.89% (916,295 B), fixture exit 42 barabar, time barabar, bootstrap byte-identical sha256 75a1903d.
+- Leading-space compaction E79 (C06): instruction indent khatam, IR machine layi, ikko-input IR exact minus-indent proof, self-emit IR -5.78% (863,302 B), fixture clang -O0/-O2 exit 42 barabar, time barabar, bootstrap byte-identical sha256 af5003d2. Agla waste: align attributes.
+- Align compaction E80 (C06): ABI-default align (storage load/store, @g, @str, text helper) hata ditta, atomic align barkarar, ikko-input IR exact minus-align proof, self-emit IR -1.80% (847,798 B), fixture clang -O0/-O2 exit 42 barabar, bootstrap byte-identical sha256 b28adc36. Agla waste: @str globals ~10%.
