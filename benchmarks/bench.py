@@ -54,10 +54,10 @@ def main():
     ap.add_argument("--compile-runs", type=int, default=3)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--workload", default="workload",
-                    choices=["workload", "call", "branch", "divmod", "all"])
+                    choices=["workload", "call", "branch", "divmod", "array", "all"])
     args = ap.parse_args()
     if args.workload == "all":
-        for stem in ["workload", "call", "branch", "divmod"]:
+        for stem in ["workload", "call", "branch", "divmod", "array"]:
             print(f"\n## {stem}", flush=True)
             subprocess.run([sys.executable, __file__, "--runs", str(args.runs),
                             "--compile-runs", str(args.compile_runs),
@@ -70,8 +70,11 @@ def main():
     if not Path(nirmal).exists():
         nirmal = shutil.which("nirmal") or nirmal
     tools = {
+        # array workload uses shared storage: --single-core is the
+        # documented serialized-calls mode for it.
         "Nirmal": ([nirmal], lambda out: [nirmal, "build", str(SRC / f"{stem}.nirmal"),
-                                           "-O2", "-o", str(out)]),
+                                           "-O2", "-o", str(out)]
+                     + (["--single-core"] if stem == "array" else [])),
         "C (clang)": ([os.environ.get("CLANG", "clang")],
                       lambda out: [os.environ.get("CLANG", "clang"), "-O2",
                                    str(SRC / f"{stem}.c"), "-o", str(out)]),
@@ -106,8 +109,9 @@ def main():
             }
         # Nirmal front-end only: check + emit-ir (no clang link).
         if "missing" not in results.get("Nirmal", {}):
-            for label, cmd in [("check", [nirmal, "check", str(SRC / f"{stem}.nirmal")]),
-                               ("emit-ir", [nirmal, "emit-ir", str(SRC / f"{stem}.nirmal")])]:
+            extra = ["--single-core"] if stem == "array" else []
+            for label, cmd in [("check", [nirmal, "check", str(SRC / f"{stem}.nirmal")] + extra),
+                               ("emit-ir", [nirmal, "emit-ir", str(SRC / f"{stem}.nirmal")] + extra)]:
                 t, rss, code = timed(cmd, args.runs)
                 results[f"Nirmal {label}"] = {"run_s": round(t, 4), "run_rss_kib": rss,
                                               "exit": code}
