@@ -764,3 +764,10 @@ nahi. Implement agla kadam hai; number aaye bina dawa nahi.
 - E18 workloads: scheduler bitmap 0.0015 vs heap 0.0202 (13x),
   Collatz memo 0.0101 vs plain 0.1092 (10.8x), branchless
   Collatz holi 0.1858 vs 0.1081.
+
+### E20-E21 combined (2026-12-12, N2, PR 86/87 conflict fix)
+- E20 entanglement: Bell correlation 1.0 vs classical 0.501;
+  alias/ownership proof asal sikhya; restrict 0.0156 vs alias
+  0.0124 no gain.
+- E21 fastest: divmod ~5x agge, float FMA 0.2531 agge, array
+  0.1163 pichhe, branch 0.0154 pichhe. Sach wali tasveer.
