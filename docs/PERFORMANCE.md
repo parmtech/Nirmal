@@ -2924,3 +2924,27 @@ lainda hai (CI clang-18) ate elapsed_s print karda hai.
 Bootstrap local: 21.8 s, PASS byte-identical sha256
 5918a92d25f0b37344eaed5ce1bd296bb1847e388b6b44b43958f5bb05cdd1ff,
 IR 1,350,291 B, source 484,137 B, stage2 221,384 B.
+
+### E111. Differential script speed (2026-12-13, C06)
+Profile sample 30 fixture: clang+host_io.c 0.255 s/case
+sab ton wadda, stage0 build 0.082, emitter 0.002,
+run 0.001. host_io.o precompile naal clang 0.092 s/case.
+Fix: host_io.o ik vaar precompile karke saare emitter
+case ohi link karde ne (module section samet), pehla
+case-set ThreadPoolExecutor worker pool vich (jobs =
+NIRMAL_DIFF_JOBS ja min(8,cpu), har case apna subdir,
+map order deterministic), work dir akhir vich saaf
+(--keep naal rakho; pehlan har run ~12 MB /tmp chhad
+janda si, ik vaar /tmp bhar ke emitter build fail hoya).
+Synthetic section serial hi ne, host_io.o da fayda
+laindiya ne.
+Numbers ikko machine: baseline elapsed 207.2 s
+(user+sys 162.6 s), nava 189.2 s load vich ate
+100.2 s load ghat hon te (user+sys 92.4 / 90.2 s,
+CPU -44%). Wall load-nirbhar hai, CPU number pakka hai.
+Ginati barabar: cases 536, match 331, both-reject 205,
+known-gap 0, mismatch 0, exit 0 dono vaar.
+Bootstrap byte-identical sha256
+5918a92d25f0b37344eaed5ce1bd296bb1847e388b6b44b43958f5bb05cdd1ff,
+IR 1,350,291 B, source 484,137 B, stage2 221,384 B.
+Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.

@@ -144,9 +144,11 @@ alias pehlan hi match san, stale KNOWN_GAPS saaf kite.
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
 """
+import concurrent.futures
 import csv
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -162,6 +164,13 @@ KNOWN_GAPS = {}  # E109: saare alias known-gap band.
 # E110: CI vich pakka — clang env ton (NIRMAL_CLANG/CLANG),
 # nahi taan "clang"; mismatch te exit 1, CI job fail.
 CLANG = os.environ.get("NIRMAL_CLANG") or os.environ.get("CLANG") or "clang"
+# E111: host_io.c har emitter case vich dobara compile hunda
+# si (profile: clang+host_io.c 0.255 s/case, host_io.o naal
+# 0.092 s). main() ik vaar precompile karke HOST_IO_O set
+# karda hai; na mile taan purana .c raah.
+HOST_IO_O = None
+JOBS = max(1, int(os.environ.get("NIRMAL_DIFF_JOBS")
+                  or min(8, os.cpu_count() or 1)))
 
 
 def run(cmd, timeout=30, stdin=None, cwd=None):
@@ -191,10 +200,11 @@ def build_emitter(emitter, src, work, entry=None):
         return False
     ll = work / "out.ll"
     ll.write_bytes(ir)
-    rc, _ = run([CLANG, "-O2", str(ll),
-                 str(ROOT / "compiler/src/host_io.c"),
-                 "-I", str(ROOT / "compiler/src"),
-                 "-o", str(work / "emit-bin")])
+    host = ([str(HOST_IO_O)] if HOST_IO_O else
+            [str(ROOT / "compiler/src/host_io.c"),
+             "-I", str(ROOT / "compiler/src")])
+    rc, _ = run([CLANG, "-O2", str(ll)] + host +
+                ["-o", str(work / "emit-bin")])
     return rc == 0
 
 
@@ -245,44 +255,70 @@ def main():
         for src in sorted(ROOT.glob(pat)):
             cases.append((str(src.relative_to(ROOT)), src, None, None))
 
+    # E111: host_io.o ik vaar precompile (har case vich .c
+    # dobara compile sab ton wadda kharcha si).
+    global HOST_IO_O
+    host_o = work / "host_io.o"
+    rc, _ = run([CLANG, "-O2", "-c",
+                 str(ROOT / "compiler/src/host_io.c"),
+                 "-I", str(ROOT / "compiler/src"),
+                 "-o", str(host_o)])
+    if rc == 0 and host_o.exists():
+        HOST_IO_O = host_o
+
     match = both_reject = stage0_only = emitter_only = 0
     mismatches = []
-    for name, src, expect_reject, entry in cases:
-        s_bin = work / "stage0-bin"
+
+    # E111: pehla case-set worker pool vich (har case apna
+    # subdir, shared stage0-bin/emit-bin takraav nahi);
+    # map order barkarar, tally deterministic. Synthetic
+    # section serial hi ne par host_io.o da fayda lainde ne.
+    def run_case(item):
+        idx, (name, src, expect_reject, entry) = item
+        cdir = work / f"case-{idx}"
+        cdir.mkdir()
+        s_bin = cdir / "stage0-bin"
         s_ok = build_stage0(stage0, src, s_bin, entry)
-        e_ok = build_emitter(emitter, src, work, entry)
+        e_ok = build_emitter(emitter, src, cdir, entry)
         if expect_reject is None and not s_ok and not e_ok:
-            both_reject += 1
-            continue
+            return "both_reject", None
         if expect_reject:
             if not s_ok and not e_ok:
-                both_reject += 1
-            elif s_ok and e_ok:
-                mismatches.append(f"{name}[{entry}]: error fixture dono accept")
-            elif s_ok:
-                mismatches.append(f"{name}[{entry}]: error fixture stage0 accept, emitter reject")
-            else:
-                mismatches.append(f"{name}[{entry}]: error fixture emitter accept, stage0 reject")
-            continue
+                return "both_reject", None
+            if s_ok and e_ok:
+                return None, f"{name}[{entry}]: error fixture dono accept"
+            if s_ok:
+                return None, f"{name}[{entry}]: error fixture stage0 accept, emitter reject"
+            return None, f"{name}[{entry}]: error fixture emitter accept, stage0 reject"
         if s_ok and e_ok:
-            s_rc, s_out = run([str(s_bin)], timeout=10, stdin=b"test\n")
-            e_rc, e_out = run([str(work / "emit-bin")], timeout=10,
+            s_rc, s_out = run([str(s_bin)], timeout=10,
+                              stdin=b"test\n")
+            e_rc, e_out = run([str(cdir / "emit-bin")], timeout=10,
                               stdin=b"test\n")
             if s_rc == e_rc and s_out == e_out:
+                return "match", None
+            return None, (f"{name}[{entry}]: stage0 rc={s_rc} "
+                          f"out={s_out[:60]!r} emitter rc={e_rc} "
+                          f"out={e_out[:60]!r}")
+        if s_ok:
+            return "stage0_only", f"{name}[{entry}]: stage0 build ok, emitter reject/fail"
+        if e_ok:
+            return "emitter_only", f"{name}[{entry}]: emitter build ok, stage0 reject/fail"
+        return "both_reject", f"{name}[{entry}]: dono build fail (manifest exit row)"
+
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        for kind, msg in pool.map(run_case, enumerate(cases)):
+            if kind == "match":
                 match += 1
-            else:
-                mismatches.append(
-                    f"{name}[{entry}]: stage0 rc={s_rc} out={s_out[:60]!r} "
-                    f"emitter rc={e_rc} out={e_out[:60]!r}")
-        elif s_ok:
-            stage0_only += 1
-            mismatches.append(f"{name}[{entry}]: stage0 build ok, emitter reject/fail")
-        elif e_ok:
-            emitter_only += 1
-            mismatches.append(f"{name}[{entry}]: emitter build ok, stage0 reject/fail")
-        else:
-            both_reject += 1
-            mismatches.append(f"{name}[{entry}]: dono build fail (manifest exit row)")
+            elif kind == "both_reject":
+                both_reject += 1
+            elif kind == "stage0_only":
+                stage0_only += 1
+            elif kind == "emitter_only":
+                emitter_only += 1
+            if msg:
+                mismatches.append(msg)
 
     # E94 synthetic argv/stdin: ikko program, kai input.
     argv_src = work / "argv-case.nirmal"
@@ -1491,10 +1527,11 @@ def main():
         e_ok = False
         if e_rc == 42 and ir:
             (mdir / "out.ll").write_bytes(ir)
-            c_rc, _ = run([CLANG, "-O2", str(mdir / "out.ll"),
-                           str(ROOT / "compiler/src/host_io.c"),
-                           "-I", str(ROOT / "compiler/src"),
-                           "-o", str(e_bin)])
+            host = ([str(HOST_IO_O)] if HOST_IO_O else
+                    [str(ROOT / "compiler/src/host_io.c"),
+                     "-I", str(ROOT / "compiler/src")])
+            c_rc, _ = run([CLANG, "-O2", str(mdir / "out.ll")]
+                          + host + ["-o", str(e_bin)])
             e_ok = c_rc == 0
         if s_rc == 0 and e_ok:
             s_run, s_out = run([str(s_bin)], timeout=10)
@@ -2057,7 +2094,7 @@ def main():
              in KNOWN_GAPS]
     real = [m for m in mismatches if m not in known]
     print(f"cases={len(cases)} skipped_entry_rows=0 "
-          f"elapsed_s={time.monotonic() - started:.1f} clang={CLANG}")
+          f"elapsed_s={time.monotonic() - started:.1f} " f"clang={CLANG} jobs={JOBS}")
     print(f"match={match} both_reject={both_reject} "
           f"stage0_only={stage0_only} emitter_only={emitter_only} "
           f"known_gap={len(known)} mismatch={len(real)}")
@@ -2067,6 +2104,10 @@ def main():
                          .split("/")[-1]])
     for m in real:
         print("MISMATCH", m)
+    # E111: work dir saaf karo (--keep naal rakho); pehlan
+    # har run ~12 MB /tmp vich chhad janda si.
+    if "--keep" not in sys.argv:
+        shutil.rmtree(work, ignore_errors=True)
     return 1 if real else 0
 
 

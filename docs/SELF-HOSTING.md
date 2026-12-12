@@ -167,3 +167,4 @@ pointers rejected. Checker index/store/atomic-cell type =
 element type; LLVM global `[N x elem]`. Differential
 349 cases mismatch 0, known_gap 0. Bootstrap unchanged
 byte-identical SHA prefix `52821633` (emitter untouched).
+- Differential speed E111 (C06): host_io.o precompile + pehla case-set worker pool (jobs env), work dir cleanup; CPU user+sys 162.6 -> 90.2 s (-44%), wall 207.2 -> 100.2 s load ghat te, cases 536 match 331 mismatch 0 known-gap 0 barabar.
