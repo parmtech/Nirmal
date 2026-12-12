@@ -363,6 +363,22 @@ mod linux {
     }
 
     #[test]
+    fn sparse_tile_dataflow_exit_42_both_opt_levels() {
+        // E32 brain/sparse: only the active tile computes; the
+        // masked-tile bounds proof elides the storage guard.
+        for opt in ["-O0", "-O2"] {
+            let dir = TempDir::new();
+            let program = dir.0.join("sparse-tile");
+            success(
+                compiler("build", "sparse-tile.nirmal")
+                    .args(["--single-core", opt, "-o"])
+                    .arg(&program),
+            );
+            assert_eq!(run(&program).code(), Some(42), "{opt}");
+        }
+    }
+
+    #[test]
     fn sync_and_volatile_effects_same_at_both_opt_levels() {
         // v0.6-20 subset: seq_cst fetch-add across threads, fence,
         // acquire load and read-back volatile writes give exit 42

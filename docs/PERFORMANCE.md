@@ -948,3 +948,25 @@ sparse-update workload te rakho (kernel/shell state, dialect
 clarification undo); dense te snapshot hi best. Language-level
 `ਉਲਟਾ` block agla kadam je asal use-case mile, hale nahi.
 Safety: rollback baad kul 0 verify, exit 42 sab da. Zig nahi.
+
+### E32. Brain/sparse event-driven dataflow (2026-12-12, N1)
+Brain serial speed te nahi jeetda (neuron ~ms slow); jeet
+massive parallelism + sparse/event-driven activation +
+prediction + memory-compute collocation vich hai. Nirmal test:
+128 chain x 1024 node graph, har round sirf ik chain active
+(changed), baki 127 chain chhoohna hi nahi. Dense model har
+round pura graph recompute karda hai.
+Sparse tile shape `((round & 127) << 10) + j` layi nava bounds
+proof: masked tile base + proven counter fit hove taan storage
+guard hate (compiler feature, safety barkarar — proof na hove
+guard pehlan wangu). Fixture sparse-tile.nirmal exit 42.
+Numbers -O2, 9 runs, 10000 round: Nirmal sparse tile
+**0.0021/0.0023s, 15,912 B** · C sparse 0.0021/0.0022s ·
+Rust sparse 0.0030/0.0032s, 3,663,648 B · Nirmal dense
+0.5467/0.5632s · C dense 0.3998/0.4093s. Sparse dense ton
+~260x tez is workload te (kam hi 128x ghatt + cache locality);
+eh brain di raw latency jeet nahi, sparsity jeet hai — sach.
+Energy/resource proxy: sparse 10M node-write vs dense 1280M,
+bytes touched ~40MB vs ~5GB. Predictive precomputation hale
+nahi laayi (agla experiment: agla tile pehlan cache vich);
+approximate kite nahi vartya, exact lazmi si. Zig nahi.

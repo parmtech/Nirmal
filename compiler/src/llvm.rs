@@ -1292,6 +1292,38 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             Expr::Binary(op, _, rhs) if op == "&" => {
                 matches!(rhs.as_ref(), Expr::Int(mask) if *mask >= 0 && *mask < len as i128)
             }
+            // Sparse-dataflow tile index `((x & MASK) << SHIFT) + j`:
+            // masked tile base plus proven counter j < bound fits
+            // when (MASK << SHIFT) + bound <= len (E32 brain/sparse:
+            // only the active tile is touched, guard provably dead).
+            Expr::Binary(op, lhs, rhs) if op == "+" => match (lhs.as_ref(), rhs.as_ref()) {
+                (Expr::Binary(shift_op, inner, shift), Expr::Name(n, _))
+                    if shift_op == "<<"
+                        && self.proven_index.is_some_and(|(name, bound)| {
+                            name == n.as_str() && bound >= 0
+                        }) =>
+                {
+                    match (inner.as_ref(), shift.as_ref()) {
+                        (Expr::Binary(and_op, _, mask), Expr::Int(shift))
+                            if and_op == "&" =>
+                        {
+                            match mask.as_ref() {
+                                Expr::Int(mask)
+                                    if *mask >= 0 && (0..31).contains(shift) =>
+                                {
+                                    let bound = self.proven_index.unwrap().1;
+                                    mask.checked_shl(*shift as u32)
+                                        .and_then(|base| base.checked_add(bound))
+                                        .is_some_and(|top| top <= len as i128)
+                                }
+                                _ => false,
+                            }
+                        }
+                        _ => false,
+                    }
+                }
+                _ => false,
+            },
             _ => false,
         };
         if !proven {
