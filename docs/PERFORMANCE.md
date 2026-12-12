@@ -2820,3 +2820,73 @@ Differential fixture known gaps 10 -> 0 (5 C06 typed-storage remain). Bootstrap 
 stage1 119 ms / stage2 104 ms, IR 1,338,034 B, byte-identical
 (SHA-256 prefix `52821633`). No speed claim beyond measured
 bootstrap numbers.
+
+### E107. Differential file IO edge synthetic (2026-12-12, C06)
+differential.py vich synthetic file IO case add: har
+case dono raah alag temp dir vich ikko setup naal
+chalda hai, exit code + stdout + dir snapshot (file
+bytes, mode, symlink target, temp residue) compare
+hunda hai; path ਦਲੀਲ(1)/(2) ton aanda hai (variable
+path, literal nahi). Match 22: roundtrip (ਪੰਜਾਬੀ
+content), missing-read empty, empty-read, empty-write
+overwrite, 100KB read+write-copy, Punjabi read-print,
+overwrite shorter, bad-dir write -1, dir write -1,
+dir read empty, invalid-UTF-8 read empty, NUL
+roundtrip (byte zero valid data, utf8.h), symlink
+write -1 (real file barkarar), symlink read, mode
+preserve 0600, new file mode 0644, relative path
+(cwd), empty path, 5000-char long path, write-read-
+write, CRLF content, no-trailing-newline. Dono-reject
+8: append builtin hai hi nahi (check.rs Builtin list
+vich koi append nahi, ਫਾਈਲਜੋੜੋ unknown function —
+C14 gap, lukaya nahi), read arity 0/2, write arity
+1/3, read/write path/text type galat. Binary data:
+ਲਿਖਤ sirf valid UTF-8 hai, is layi binary file read
+empty dinda hai ate binary write da koi raah nahi —
+host runtime semantics, dono raah barabar. Koi C06
+bug nahi labhya, file IO parity pehlan sahi si.
+Differential final (current main te): cases 497,
+match 308, both-reject 181, known-gap 8 (5 typed-
+storage emitter-ahead + alloc/quota/DMA alias),
+mismatch 0, skipped 0. E107 nave 30 case: 22 match
++ 8 dono-reject.
+Bootstrap byte-identical sha256
+289a9cdcf7011f384a1028d8b771c8ec394c2dc8fc277e461f8ad9c633568d43,
+IR 1,345,843 B, source 482,057 B, stage2 221,352 B.
+Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E108. Differential threads/atomics edge synthetic (2026-12-12, C06)
+differential.py synthetic sync 38 case: atomic load/
+store/add har order (ਢਿੱਲਾ/ਗ੍ਰਹਿਣ/ਰਿਹਾਈ/ਗ੍ਰਹਿਣਛੱਡ/ਕ੍ਰਮਬੱਧ,
+prev value check), negative add, i64/u8 width, fence
+store-load vichkar, volatile sequence, storage cell,
+plain storage bina spawn, thread spawn/join counter
+1 thread 1000, 2 thread 5000+5000=10000, 8 thread,
+i32-return worker (join 0 dinda hai, worker value
+nahi) — 14 match, join baad final value deterministic,
+race case nahi. Dono-reject 24: load release/acq_rel,
+store acquire/acq_rel, unknown/number order, atomic/
+fence arity, fence/atomic bina ਅਸੁਰੱਖਿਅਤ, spawn unknown/
+arg/param-fn/bool-text return, join arity, spawn non-fn,
+atomic float, mutex builtin (hai hi nahi, design gap),
+threaded module vich plain storage write/read (unsafe
+vich vi). Join non-handle ਧਾਗਾਉਡੀਕੋ(1) dono raah
+segfault karda hai — checker gap dono taraf, case nahi
+paya, lukaya nahi.
+Bug fix: param wala ja bool/text-return function spawn
+emitter accept karda si (pthread_create galat signature
+naal), ate threaded plain storage access vi accept si;
+hun spawn sirf () -> ਖਾਲੀ/ਪੂਰਨ੩੨, ate ਪਹੁੰਚਜਾਂਚ token
+scan (string/comment skip) ਧਾਗਾਹੈ set karke plain
+storage read/write reject karda hai, stage0 E117
+barabar, library mode vich vi. Partition-only module
+(ਵੰਡਚਲਾਓ) flag nahi lagda, masked plain access barkarar.
+Differential: cases 497 -> 535, match 308 -> 327,
+both-reject 181 -> 205, known-gap 3 (main typed-
+storage merge naal 5 storage case match ho gaye),
+mismatch 0,
+skipped 0. E108 nave 38 case: 14 match + 24 dono-reject.
+Bootstrap byte-identical sha256
+c7e4f8335221809785a2a0c76a300e40acc6d29cac41ff59064dc8eaeeb347ad,
+IR 1,347,808 B, source 483,493 B, stage2 221,384 B.
+Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
