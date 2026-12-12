@@ -3207,6 +3207,32 @@ Bootstrap byte-identical sha256
 6f7ce1e5c95ec5e3dc53d75bfb0438c9a312d875ae050cfe5d6e2c812e5b70ae,
 IR 1,332,199 B, source 499,296 B, stage2 229,784 B.
 Cargo lib 110 + bin 11 + 4 + 2 + native 22/22 + 4 pass.
+### E122. u64 range-check, i64 intrinsic barkarar (2026-12-13, C06)
+i64/u64 bound (MAX-c) emitter de i32 hisaab/print vich
+nahi aunda. Result-compare form try kita: plain op
+pehlan, overflow te wrapped result x ton ulta paase
+(add c>0 result<x, sub c>0 result>x, unsigned ult/ugt),
+ohi trap, result reuse. Model 330 boundary case bad 0.
+Par signed i64 Collatz bench (ਕੁੱਲ+1 inner loop) vich
+result-compare 15.85 -> 19.84 ms slow si, bound-literal
+form vi 20.15 ms, sign-trick 20.34 ms — intrinsic
+llvm.sadd.with.overflow da jo flag muft hai, icmp+br
+extra hai. Is layi signed i64/isize intrinsic hi
+rehnda hai, sach note. u64/usize form tez/barabar si:
+Collatz u64 bench purana 16.71/16.66 ms, nava
+16.08/16.55 ms median (30-run interleaved do vaar),
+IR 2210 -> 1931 B. Sirf unsigned add/sub constant
+ship kita; mul i64/u64 intrinsic hi (bound division
+mehnga, risky). Boundary runtime 176 case (i64/u64
+add/sub, c 1/7/1000000/2147483647/-1/-7/-1000000/
+-2147483648, x MIN..MAX/UMAX) valid 128 trap 48
+bad 0.
+Differential cases 680 match 472 both-reject 208
+known-gap 0 mismatch 0 elapsed 139.5 s.
+Bootstrap byte-identical sha256
+326fa376b5539ae0f8e5c7d732ea6b47bf516c281990a5d743b24bb7da9f1a90,
+IR 1,336,197 B, source 501,849 B, stage2 229,784 B.
+Cargo lib 110 + bin 11 + 4 + 2 + native 22/22 + 4 pass.
 ### E109. File append builtin ਫਾਈਲਜੋੜੋ (2026-12-12, N1)
 Differential E107 known-gap band: ਫਾਈਲਜੋੜੋ (alias ਫਾਈਲਜੋੜ,
 spelling PROPOSED) stage0 + emitter dono vich

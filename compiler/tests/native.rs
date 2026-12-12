@@ -2416,6 +2416,35 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "width range run");
+        // E122: u64/usize add/sub constant result-compare form
+        // (plain op + icmp ult/ugt result vs x, ohi trap);
+        // signed i64 intrinsic barkarar (bench slow si).
+        fs::write(
+            &input,
+            "ਕੰਮ fu(x: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ x + 1000000 - 7; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ fu(40) == 1000033 \
+             { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "u64 range emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(ir.contains("icmp ult i64"), "u64 add form: {ir}");
+        assert!(ir.contains("icmp ugt i64"), "u64 sub form: {ir}");
+        assert!(!ir.contains("uadd.with.overflow"), "no uadd intrinsic: {ir}");
+        assert!(!ir.contains("usub.with.overflow"), "no usub intrinsic: {ir}");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "u64 range run");
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(
