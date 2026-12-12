@@ -207,7 +207,7 @@
         ਵਾਪਸ 4000;
     }
     // Sawaal/shart/taali: command nahi, abstain.
-    ਜੇ ਕੋਈਸ਼ਬਦ("ਕੀ ki kya کی क्या ਜੇ ਜਦੋਂ je jadon agar if اگر अगर ਕੱਲ੍ਹ ਪਰਸੋਂ ਬਾਅਦ kallh parson baad tomorrow later کل بعد", text, count) {
+    ਜੇ ਕੋਈਸ਼ਬਦ("ਕੀ ki kya کی क्या ਜੇ ਜਦੋਂ je jadon agar if اگر अगर ਕੱਲ੍ਹ ਪਰਸੋਂ ਬਾਅਦ kallh kal kall parson baad tomorrow later کل بعد", text, count) {
         ਵਾਪਸ 4000;
     }
     ਬਦਲ last = ਲੰਬਾਈ(text);
