@@ -359,6 +359,7 @@ pub(crate) enum Hardware {
     AtomicAnd,
     AtomicOr,
     AtomicXor,
+    AtomicNand,
     AtomicMin,
     AtomicMax,
     AtomicCompareExchange,
@@ -411,6 +412,9 @@ pub(crate) fn hardware(name: &str) -> Option<Hardware> {
         "ਪਰਮਾਣੂਬਿੱਟਅਤੇ" | "ਪਰਮਾਣੂਅਤੇ" => Hardware::AtomicAnd,
         "ਪਰਮਾਣੂਬਿੱਟਜਾਂ" | "ਪਰਮਾਣੂਜਾਂ" => Hardware::AtomicOr,
         "ਪਰਮਾਣੂਬਿੱਟਵੱਖ" | "ਪਰਮਾਣੂਵੱਖ" => Hardware::AtomicXor,
+        // E130 PROPOSED spelling: atomicrmw nand, previous
+        // value result; new = ~(old & value).
+        "ਪਰਮਾਣੂਬਿੱਟਨਾਂ" | "ਪਰਮਾਣੂਨਾਂਅਤੇ" => Hardware::AtomicNand,
         // E125 PROPOSED spellings: atomicrmw min/max; signedness
         // from the operand type (smin/smax vs umin/umax), never guessed.
         "ਪਰਮਾਣੂਘੱਟੋਘੱਟ" | "ਪਰਮਾਣੂਛੋਟਾ" => Hardware::AtomicMin,
@@ -940,7 +944,7 @@ impl<'a> Body<'a> {
             Hardware::VolatileWrite | Hardware::AtomicLoad => 2,
             Hardware::AtomicStore | Hardware::AtomicAdd | Hardware::AtomicExchange
             | Hardware::AtomicSub | Hardware::AtomicAnd | Hardware::AtomicOr
-            | Hardware::AtomicXor | Hardware::AtomicMin | Hardware::AtomicMax => 3,
+            | Hardware::AtomicXor | Hardware::AtomicNand | Hardware::AtomicMin | Hardware::AtomicMax => 3,
             Hardware::AtomicCompareExchange | Hardware::AtomicWeakCompareExchange => 4,
             Hardware::Fence => 0,
             Hardware::RegisterRead => 1,
@@ -1014,8 +1018,8 @@ impl<'a> Body<'a> {
             hw,
             Hardware::VolatileWrite | Hardware::AtomicStore | Hardware::AtomicAdd
             | Hardware::AtomicExchange | Hardware::AtomicSub | Hardware::AtomicAnd
-            | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicMin
-            | Hardware::AtomicMax | Hardware::AtomicCompareExchange
+            | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicNand
+            | Hardware::AtomicMin | Hardware::AtomicMax | Hardware::AtomicCompareExchange
         );
         if write && !exclusive {
             return Err(format!(
@@ -1035,8 +1039,8 @@ impl<'a> Body<'a> {
             hw,
             Hardware::AtomicLoad | Hardware::AtomicStore | Hardware::AtomicAdd
                 | Hardware::AtomicExchange | Hardware::AtomicSub | Hardware::AtomicAnd
-                | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicMin
-                | Hardware::AtomicMax | Hardware::AtomicCompareExchange
+                | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicNand
+                | Hardware::AtomicMin | Hardware::AtomicMax | Hardware::AtomicCompareExchange
         ) {
             let order_arg = &args[args.len() - 1];
             let order_name = match order_arg {
@@ -1073,7 +1077,7 @@ impl<'a> Body<'a> {
             return Ok(Ty::Bool);
         }
         Ok(if matches!(hw, Hardware::AtomicAdd | Hardware::AtomicExchange | Hardware::AtomicSub
-            | Hardware::AtomicAnd | Hardware::AtomicOr | Hardware::AtomicXor
+            | Hardware::AtomicAnd | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicNand
             | Hardware::AtomicMin | Hardware::AtomicMax
             | Hardware::AtomicCompareExchange) || !write {
             inner

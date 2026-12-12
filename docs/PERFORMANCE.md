@@ -3524,3 +3524,16 @@ O0/O2/O3 x5 exit 42 dono stage. Shared-pointer, bina-unsafe,
 unknown-order, wrong-arg-count reject. Real device MMIO hale
 pending, conformance partial 127/8/0 of 135 barkarar,
 covered daava nahi. Release publish nahi.
+
+### E130. Atomic nand parmanu-bitt-naan (2026-12-13, N1)
+
+v0.6-20 partial agge: parmanu-bitt-naan / parmanu-naan-ate
+(PROPOSED spellings) atomicrmw nand stage0 + selfhost
+emitter parity, previous value result, new = ~(old & value).
+Eh akhri LLVM atomicrmw op si jo bacha si (add/sub/and/or/
+xor/xchg/min/max/nand hun saare). Raw exact sequence
+(12 nand 10 = -9, nand 0 = -1, nand -1 = 0) + 2 thread
+fetch-nand 0 x2000 fixture O0/O2/O3 x5 exit 42 dono stage.
+Shared-pointer, bina-unsafe, unknown-order reject. Real
+device MMIO hale pending, conformance partial 127/8/0 of
+135 barkarar, covered daava nahi. Release publish nahi.

@@ -3363,7 +3363,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             }
             Hardware::AtomicAdd | Hardware::AtomicExchange | Hardware::AtomicSub
             | Hardware::AtomicAnd | Hardware::AtomicOr | Hardware::AtomicXor
-            | Hardware::AtomicMin | Hardware::AtomicMax => {
+            | Hardware::AtomicNand | Hardware::AtomicMin | Hardware::AtomicMax => {
                 // One native atomicrmw at the operand width; the
                 // previous value is the result (fetch-add / E121
                 // exchange ਪਰਮਾਣੂਬਦਲੋ).
@@ -3380,6 +3380,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     Hardware::AtomicAnd => "and",
                     Hardware::AtomicOr => "or",
                     Hardware::AtomicXor => "xor",
+                    Hardware::AtomicNand => "nand",
                     Hardware::AtomicMin => {
                         if signed {
                             "min"
