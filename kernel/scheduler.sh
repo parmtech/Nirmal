@@ -7,7 +7,7 @@ scheduler_images() {
                    -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
     local -a mode=()
     "$compiler" emit-obj kernel/scheduler.nirmal --single-core \
-        --export ਜੋੜ=add --export ਕਦਮ=step --export ਜਗਾਓ=wake \
+        --export ਜੋੜ=add --export ਕਦਮ=step --export ਧੜਕਣ=sched_tick --export ਜਗਾਓ=wake \
         --export ਹਾਲਤ=state --export ਗਿਣਤੀ=ticks --export ਘੜੀ=clock \
         --export ਮੌਜੂਦਾ=current "-$opt" -o "$out/scheduler-$opt.o"
     nm -u "$out/scheduler-$opt.o" > "$out/scheduler-$opt.undefined"
