@@ -363,6 +363,22 @@ mod linux {
     }
 
     #[test]
+    fn sync_and_volatile_effects_same_at_both_opt_levels() {
+        // v0.6-20 subset: seq_cst fetch-add across threads, fence,
+        // acquire load and read-back volatile writes give exit 42
+        // at -O0 and -O2, repeatedly (thread scheduling varies).
+        // Real device MMIO is not claimed; conformance stays partial.
+        for opt in ["-O0", "-O2"] {
+            let dir = TempDir::new();
+            let program = dir.0.join("sync");
+            success(compiler("build", "sync.nirmal").args([opt, "-o"]).arg(&program));
+            for _ in 0..5 {
+                assert_eq!(run(&program).code(), Some(42), "{opt}");
+            }
+        }
+    }
+
+    #[test]
     fn native_unoptimized() {
         exercise("-O0");
     }

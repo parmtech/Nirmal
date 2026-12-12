@@ -46,3 +46,4 @@ thread.nirmal	ਮੁੱਖ	exit	42
 dma.nirmal	ਮੁੱਖ	exit	42
 proof.nirmal	ਮੁੱਖ	exit	42
 proof.nirmal	ਵਾਧੂ	signal	SIGILL
+sync.nirmal	ਮੁੱਖ	exit	42

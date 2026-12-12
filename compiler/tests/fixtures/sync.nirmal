@@ -1,0 +1,32 @@
+// v0.6-20 debug/release synchronization subset: defined sync
+// (seq_cst fetch-add across threads, fence, acquire load) and
+// observable volatile device-style effects (each write read back
+// before the next) must give the same result at -O0 and -O2.
+// Exit 42 only if every intermediate value is observed exactly.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+ਕੰਮ ਵਧਾਓ() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 5000 {
+        ਪਰਮਾਣੂਵਧਾਓ(ਗਿਣਤੀ[0], 1, ਕ੍ਰਮਬੱਧ);
+        i = i + 1;
+    }
+}
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ x = 0;
+    ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਅਸਥਿਰਲਿਖੋ(p, 10);
+        ਜੇ ਅਸਥਿਰਪੜ੍ਹੋ(p) != 10 { ਵਾਪਸ 1; }
+        ਅਸਥਿਰਲਿਖੋ(p, 20);
+        ਜੇ ਅਸਥਿਰਪੜ੍ਹੋ(p) != 20 { ਵਾਪਸ 2; }
+        ਅੜਿੱਕਾ();
+        ਅਸਥਿਰਲਿਖੋ(p, ਅਸਥਿਰਪੜ੍ਹੋ(p) + 22);
+        ਜੇ ਅਸਥਿਰਪੜ੍ਹੋ(p) != 42 { ਵਾਪਸ 3; }
+    }
+    ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ);
+    ਰੱਖ b = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ);
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(a) != 0 { ਵਾਪਸ 4; }
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(b) != 0 { ਵਾਪਸ 5; }
+    ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਗਿਣਤੀ[0], ਗ੍ਰਹਿਣ) != 10000 { ਵਾਪਸ 6; }
+    ਵਾਪਸ x;
+}
