@@ -91,3 +91,4 @@ har stage proof naal; complete da daava sirf bootstrap proof te.
 - DMA parity E62: ਡੀਐਮਏ token emitter vich, bootstrap byte-identical sha256 a745bdf1.
 - Separate compilation E63: ਬਾਹਰੀ/ਜਨਤਕ symbol emitter vich, bootstrap byte-identical sha256 9b69ad64.
 - Mixed-payload parity C09: ਚੋਣ widest-iN slot + ਨਤੀਜਾ<T,E> T != E emitter vich, bootstrap byte-identical sha256 e8a000bd.
+- Modules visibility C10: private/missing-import/unknown-module/cyclic/duplicate-module/bare-cross-module reject, same-name functions in two modules (module-hashed public symbol), duplicate-normalized nukta compare, bootstrap byte-identical sha256 b70f7d1d. Bacha: multi-file driver loading.
