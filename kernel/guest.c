@@ -43,7 +43,7 @@ static void enable_nx(void) {
 }
 
 static unsigned slot(unsigned pid,unsigned index) {
-    const unsigned slots[4]={0,2,5,7+pid};
+    const unsigned slots[5]={0,1,2,5,7+pid};
     return slots[index];
 }
 static uint8_t *clear_frame(int32_t frame) {
@@ -65,21 +65,30 @@ void guest_prepare(struct process *p,unsigned pid,const uint8_t *start,const uin
     // The bootstrap allocator window is absent in each user address space.
     p->directory[0]=LARGE | RW | PRESENT;
     p->directory[4]=(uintptr_t)p->pages | USER | RW | PRESENT;
-    for (unsigned i=0; i<4; ++i) {
+    for (unsigned i=0; i<5; ++i) {
         int32_t frame=nirmal_entry();
-        uint8_t *page=clear_frame(frame);
-        if (!i) CHECK(load_user(start,(uintptr_t)end-(uintptr_t)start,page));
+        clear_frame(frame);
         map_page(SCRATCH,0);
         p->frames[i]=frame;
-        p->pages[slot(pid,i)]=(uint64_t)frame*FRAME_BYTES | USER | PRESENT | (i ? NX|RW : 0);
+        // Slots 0 and 1 are the two read-only executable code pages.
+        p->pages[slot(pid,i)]=(uint64_t)frame*FRAME_BYTES | USER | PRESENT |
+                              (i > 1 ? NX|RW : 0);
     }
+    // Load the image through two scratch slots, then unmap both.
+    map_page(SCRATCH,(uint64_t)p->frames[0]*FRAME_BYTES | NX | RW | PRESENT);
+    map_page(SCRATCH+1,(uint64_t)p->frames[1]*FRAME_BYTES | NX | RW | PRESENT);
+    CHECK(load_user(start,(uintptr_t)end-(uintptr_t)start,
+          (uint8_t *)(uintptr_t)(0x400000+SCRATCH*FRAME_BYTES),
+          (uint8_t *)(uintptr_t)(0x400000+(SCRATCH+1)*FRAME_BYTES)));
+    map_page(SCRATCH,0);
+    map_page(SCRATCH+1,0);
     user_init(&p->regs,pid);
 }
 
 void guest_destroy(struct process *p) {
     CHECK(root()==boot_root && p->exited);
     p->root[0]=p->pdpt[0]=p->directory[0]=p->directory[4]=0;
-    for (unsigned i=0; i<4; ++i) {
+    for (unsigned i=0; i<5; ++i) {
         unsigned entry=slot(p->pid,i);
         CHECK(p->pages[entry] & PRESENT);
         p->pages[entry]=0;
@@ -113,7 +122,7 @@ uintptr_t guest_trap(struct process *p) {
     CHECK(current==p);
     struct user_frame *f=&p->regs;
     CHECK(f->cs==0x1b && f->ss==0x23 && !(f->flags & FORBIDDEN_FLAGS));
-    CHECK(f->rip>=CODE && f->rip<CODE+FRAME_BYTES);
+    CHECK(f->rip>=CODE && f->rip<CODE+2*FRAME_BYTES);
     CHECK(f->rsp>=STACK && f->rsp<=STACK+FRAME_BYTES);
     user_enter(f);
     uintptr_t address;
@@ -133,8 +142,8 @@ int guest_buffer(const struct process *p,uint64_t address,uint64_t length,int wr
     unsigned required=USER|PRESENT|(writable ? RW : 0);
     if ((pte & required)!=required) return 0;
     unsigned i=0;
-    while (i<4 && slot(p->pid,i)!=index) ++i;
-    return i<4 && ((pte & ~NX)>>12)==(uint64_t)p->frames[i];
+    while (i<5 && slot(p->pid,i)!=index) ++i;
+    return i<5 && ((pte & ~NX)>>12)==(uint64_t)p->frames[i];
 }
 
 int guest_print(const struct process *p,uint64_t address,uint64_t length) {
