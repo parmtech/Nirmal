@@ -62,9 +62,9 @@ fn conformance_table_is_honest_and_matches_status() {
         .expect("STATUS.md conformance score line");
     for (label, count) in [
         ("cases", total),
-        ("covered", counts["covered"]),
-        ("partial", counts["partial"]),
-        ("deferred", counts["deferred"]),
+        ("covered", counts.get("covered").copied().unwrap_or(0)),
+        ("partial", counts.get("partial").copied().unwrap_or(0)),
+        ("deferred", counts.get("deferred").copied().unwrap_or(0)),
     ] {
         assert!(
             score.contains(&format!("{count} {label}")),

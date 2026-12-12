@@ -11,3 +11,9 @@ heldout-question-roman	ki ehnu khol devan?	abstain
 heldout-deferred-roman	ehnu kal khol de	abstain
 heldout-generic-neg	ਇਹਨੂੰ ਨਾ ਕਰ	clarify
 heldout-empty-ish	ਇਹਨੂੰ	abstain
+heldout-roman-open-now	ehnu hun khol de	act:open
+heldout-gurmukhi-show-now	ਇਹਨੂੰ ਹੁਣੇ ਵਿਖਾ ਦੇ	act:show
+heldout-roman-delete-confirm	ehnu mita de	confirm:delete
+heldout-reported-roman	usne keha ehnu khol de	abstain
+heldout-conditional-roman	je ho sake taan ehnu khol de	abstain
+heldout-neg-show-gurmukhi	ਇਹਨੂੰ ਨਾ ਵਿਖਾ	blocked:show
