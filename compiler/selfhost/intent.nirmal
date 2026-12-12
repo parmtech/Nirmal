@@ -1,0 +1,434 @@
+// Self-hosting: dialect intent resolver core Nirmal vich
+// (stage0 compiler/src/intent.rs da port). Har boli da variant
+// ikko canonical intent deve; sure na hove taan clarify/abstain,
+// guess kadey nahi. Negation block, destructive confirm,
+// reported/question/conditional/deferred abstain, self-correction,
+// clause-scoped negation, byte-exact referent. Result packed:
+// kind*1000 + intent*100 + (referent index + 1); kind 0 act,
+// 1 confirm, 2 clarify, 3 blocked, 4 abstain; intent 0 open,
+// 1 show, 2 delete. Per-boli native verification hale pending —
+// fixture-proven subset hai, coverage da daava nahi.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸ਼ਬਦਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸ਼ਬਦਲੰਬ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸ਼ਬਦਧਾਰਾ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਹਵਾਲਾਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਹਵਾਲਾਲੰਬ: [ਪੂਰਨ੩੨; 16];
+
+ਕੰਮ ਬਰਾਬਰਬਾਈਟ(a: ਲਿਖਤ, as: ਪੂਰਨ੩੨, b: ਲਿਖਤ, bs: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ ਬਾਈਟ(a, as + i) != ਬਾਈਟ(b, bs + i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Space-separated table vich word (s, start, len) hai?
+ਕੰਮ ਸਾਰਣੀਵਿੱਚ(table: ਲਿਖਤ, s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਬਦਲ n = ਲੰਬਾਈ(table);
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ ts = i;
+        ਜਦਤੱਕ i < n && ਬਾਈਟ(table, i) != 32 { i = i + 1; }
+        ਜੇ i - ts == len && ਬਰਾਬਰਬਾਈਟ(table, ts, s, start, len) {
+            ਵਾਪਸ ਸੱਚ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਕੰਮ ਕਿਰਿਆਮਾਸਕ(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ mask = 0;
+    ਜੇ ਸਾਰਣੀਵਿੱਚ("ਖੋਲ੍ਹ ਖੋਲ੍ਹੋ ਖੋਲ੍ਹਿਓ ਖੋਲ ਓਪਨ khol kholo open کھول کھولو खोलो", s, start, len) {
+        mask = mask | 1;
+    }
+    ਜੇ ਸਾਰਣੀਵਿੱਚ("ਵਿਖਾ ਦਿਖਾ ਵਿਖਾਓ ਦਿਖਾਓ ਵਿਖਾਇਓ ਵਖਾ vikha dikha show وکھا दिखाओ دکھا", s, start, len) {
+        mask = mask | 2;
+    }
+    ਜੇ ਸਾਰਣੀਵਿੱਚ("ਡਿਲੀਟ ਮਿਟਾ ਮਿਟਾਓ ਮਿਟਾਇਓ ਹਟਾ ਹਟਾਓ delete mita hata ڈیلیٹ مٹا ہٹا", s, start, len) {
+        mask = mask | 4;
+    }
+    ਵਾਪਸ mask;
+}
+
+ਕੰਮ ਨਕਾਰਸ਼ਬਦ(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਸਾਰਣੀਵਿੱਚ("ਨਾ ਨਹੀਂ ਨਈਂ ਨਈ ਨਹੀਓਂ ਕਦੇਨਾ ਬਿਲਕੁਲਨਾ ਮਤ na nahi nahin nai mat not never don't dont نہ نہیں نئیں مت नहीं ना मत", s, start, len);
+}
+
+// Joined negation: prefix + known verb/ਕਰ suffix ikko token vich.
+// Sirf known suffix te block, filename prefix te nahi.
+ਕੰਮ ਜੁੜਿਆਨਕਾਰ(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ table = "ਨਹੀਂ ਨਾ ਮਤ nahi na نہ مت ना";
+    ਬਦਲ i = 0;
+    ਬਦਲ n = ਲੰਬਾਈ(table);
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ ts = i;
+        ਜਦਤੱਕ i < n && ਬਾਈਟ(table, i) != 32 { i = i + 1; }
+        ਬਦਲ plen = i - ts;
+        ਜੇ plen < len && ਬਰਾਬਰਬਾਈਟ(table, ts, s, start, plen) {
+            ਬਦਲ rs = start + plen;
+            ਬਦਲ rl = len - plen;
+            ਜੇ ਸਾਰਣੀਵਿੱਚ("ਕਰੀਂ ਕਰੋ ਕਰਨਾ ਕਰ karin karo karna kar کرو کر", s, rs, rl) {
+                ਵਾਪਸ ਸੱਚ;
+            }
+            ਜੇ ਕਿਰਿਆਮਾਸਕ(s, rs, rl) != 0 { ਵਾਪਸ ਸੱਚ; }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+// Joined form da verb suffix intent mask (Blocked sahi intent naal).
+ਕੰਮ ਜੁੜਿਆਮਾਸਕ(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ table = "ਨਹੀਂ ਨਾ ਮਤ nahi na نہ مت ना";
+    ਬਦਲ mask = 0;
+    ਬਦਲ i = 0;
+    ਬਦਲ n = ਲੰਬਾਈ(table);
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ ts = i;
+        ਜਦਤੱਕ i < n && ਬਾਈਟ(table, i) != 32 { i = i + 1; }
+        ਬਦਲ plen = i - ts;
+        ਜੇ plen < len && ਬਰਾਬਰਬਾਈਟ(table, ts, s, start, plen) {
+            mask = mask | ਕਿਰਿਆਮਾਸਕ(s, start + plen, len - plen);
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ mask;
+}
+
+ਕੰਮ ਵਿਰਾਮਚਿੰਨ੍ਹ(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b == 46 || b == 44 || b == 33 || b == 63 || b == 59
+        || b == 58 || b == 34 || b == 39 || b == 40 || b == 41
+        || b == 91 || b == 93 || b == 123 || b == 125 {
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+// Tokenize: whitespace split, punctuation trim, comma/semicolon
+// clause boundary. Returns word count (max 64, vadha ignore nahi:
+// 64 ton vadha word hove taan -1 abstain wal).
+ਕੰਮ ਸ਼ਬਦਵੰਡੋ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ count = 0;
+    ਬਦਲ clause = 0;
+    ਬਦਲ i = 0;
+    ਬਦਲ n = ਲੰਬਾਈ(s);
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ b = ਬਾਈਟ(s, i);
+        ਜੇ b == 44 || b == 59 {
+            clause = clause + 1;
+            i = i + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ b == 32 || b == 9 || b == 10 || b == 13 {
+            i = i + 1;
+        } ਨਹੀਂਤਾਂ {
+            ਬਦਲ ws = i;
+            ਜਦਤੱਕ i < n {
+                ਬਦਲ c = ਬਾਈਟ(s, i);
+                ਜੇ c == 32 || c == 9 || c == 10 || c == 13
+                    || c == 44 || c == 59 { ਰੋਕ; }
+                i = i + 1;
+            }
+            ਬਦਲ we = i;
+            ਜਦਤੱਕ ws < we && ਵਿਰਾਮਚਿੰਨ੍ਹ(ਬਾਈਟ(s, ws)) { ws = ws + 1; }
+            ਜਦਤੱਕ we > ws && ਵਿਰਾਮਚਿੰਨ੍ਹ(ਬਾਈਟ(s, we - 1)) { we = we - 1; }
+            ਜੇ we > ws {
+                ਜੇ count >= 64 { ਵਾਪਸ -1; }
+                ਸ਼ਬਦਸ਼ੁਰੂ[count] = ws;
+                ਸ਼ਬਦਲੰਬ[count] = we - ws;
+                ਸ਼ਬਦਧਾਰਾ[count] = clause;
+                count = count + 1;
+            }
+        }
+    }
+    ਵਾਪਸ count;
+}
+
+ਕੰਮ ਹਵਾਲਾਵੰਡੋ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ count = 0;
+    ਬਦਲ i = 0;
+    ਬਦਲ n = ਲੰਬਾਈ(s);
+    ਜਦਤੱਕ i < n {
+        ਜੇ ਬਾਈਟ(s, i) == 32 {
+            i = i + 1;
+        } ਨਹੀਂਤਾਂ {
+            ਬਦਲ ws = i;
+            ਜਦਤੱਕ i < n && ਬਾਈਟ(s, i) != 32 { i = i + 1; }
+            ਜੇ count >= 16 { ਵਾਪਸ -1; }
+            ਹਵਾਲਾਸ਼ੁਰੂ[count] = ws;
+            ਹਵਾਲਾਲੰਬ[count] = i - ws;
+            count = count + 1;
+        }
+    }
+    ਵਾਪਸ count;
+}
+
+ਕੰਮ ਹਵਾਲਾਹੈ(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨,
+    refs: ਲਿਖਤ, refcount: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < refcount {
+        ਜੇ ਹਵਾਲਾਲੰਬ[i] == len
+            && ਬਰਾਬਰਬਾਈਟ(refs, ਹਵਾਲਾਸ਼ੁਰੂ[i], s, start, len) {
+            ਵਾਪਸ ਸੱਚ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਕੰਮ ਕੋਈਸ਼ਬਦ(table: ਲਿਖਤ, s: ਲਿਖਤ, count: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < count {
+        ਜੇ ਸਾਰਣੀਵਿੱਚ(table, s, ਸ਼ਬਦਸ਼ੁਰੂ[i], ਸ਼ਬਦਲੰਬ[i]) {
+            ਵਾਪਸ ਸੱਚ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਕੰਮ ਮਾਸਕਇਰਾਦਾ(mask: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ mask == 1 { ਵਾਪਸ 0; }
+    ਜੇ mask == 2 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 2;
+}
+
+ਕੰਮ ਹੱਲ(text: ਲਿਖਤ, refs: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ count = ਸ਼ਬਦਵੰਡੋ(text);
+    ਬਦਲ refcount = ਹਵਾਲਾਵੰਡੋ(refs);
+    ਜੇ count < 0 || refcount < 0 { ਵਾਪਸ 4000; }
+    // Reported speech / quote: direct command nahi.
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(text) {
+        ਜੇ ਬਾਈਟ(text, i) == 34 { ਵਾਪਸ 4000; }
+        i = i + 1;
+    }
+    ਜੇ ਕੋਈਸ਼ਬਦ("ਕਿਹਾ ਆਖਿਆ ਕਹਿੰਦਾ ਕਹਿੰਦੀ ਮਜ਼ਾਕ said keha akhya kehnda kehndi mazak کہا कहा", text, count) {
+        ਵਾਪਸ 4000;
+    }
+    // Sawaal/shart/taali: command nahi, abstain.
+    ਜੇ ਕੋਈਸ਼ਬਦ("ਕੀ ki kya کی क्या ਜੇ ਜਦੋਂ je jadon agar if اگر अगर ਕੱਲ੍ਹ ਪਰਸੋਂ ਬਾਅਦ kallh parson baad tomorrow later کل بعد", text, count) {
+        ਵਾਪਸ 4000;
+    }
+    ਬਦਲ last = ਲੰਬਾਈ(text);
+    ਜਦਤੱਕ last > 0 {
+        ਬਦਲ b = ਬਾਈਟ(text, last - 1);
+        ਜੇ b == 32 || b == 9 || b == 10 || b == 13 {
+            last = last - 1;
+        } ਨਹੀਂਤਾਂ { ਰੋਕ; }
+    }
+    ਜੇ last > 0 && ਬਾਈਟ(text, last - 1) == 63 { ਵਾਪਸ 4000; }
+    // Self-correction: sirf aakhri marker to baad wala intent.
+    ਬਦਲ start = 0;
+    i = 0;
+    ਜਦਤੱਕ i < count {
+        ਜੇ ਸਾਰਣੀਵਿੱਚ("ਸਗੋਂ ਬਲਕਿ actually sorry ਮਾਫ਼ بلکہ", text, ਸ਼ਬਦਸ਼ੁਰੂ[i], ਸ਼ਬਦਲੰਬ[i]) {
+            start = i + 1;
+        }
+        i = i + 1;
+    }
+    // Per-clause negation scope.
+    ਬਦਲ mask = 0;
+    ਬਦਲ negated = 0;
+    ਬਦਲ orphan = ਝੂਠ;
+    ਬਦਲ ambiguous = ਝੂਠ;
+    i = start;
+    ਜਦਤੱਕ i < count {
+        ਬਦਲ clause = ਸ਼ਬਦਧਾਰਾ[i];
+        ਬਦਲ cmask = 0;
+        ਬਦਲ cneg = ਝੂਠ;
+        ਜਦਤੱਕ i < count && ਸ਼ਬਦਧਾਰਾ[i] == clause {
+            ਬਦਲ ws = ਸ਼ਬਦਸ਼ੁਰੂ[i];
+            ਬਦਲ wl = ਸ਼ਬਦਲੰਬ[i];
+            i = i + 1;
+            // Byte-exact referent linguistic parse nahi hunda.
+            ਜੇ ਹਵਾਲਾਹੈ(text, ws, wl, refs, refcount) == ਝੂਠ {
+                // Hyphen parts sirf verb/negation layi.
+                ਬਦਲ ps = ws;
+                ਬਦਲ j = ws;
+                ਜਦਤੱਕ j <= ws + wl {
+                    ਜੇ j == ws + wl || ਬਾਈਟ(text, j) == 45 {
+                        ਬਦਲ pl = j - ps;
+                        ਜੇ pl > 0 {
+                            ਜੇ ਨਕਾਰਸ਼ਬਦ(text, ps, pl)
+                                || ਜੁੜਿਆਨਕਾਰ(text, ps, pl) {
+                                cneg = ਸੱਚ;
+                            }
+                            cmask = cmask | ਕਿਰਿਆਮਾਸਕ(text, ps, pl);
+                            cmask = cmask | ਜੁੜਿਆਮਾਸਕ(text, ps, pl);
+                        }
+                        ps = j + 1;
+                    }
+                    j = j + 1;
+                }
+            }
+        }
+        mask = mask | cmask;
+        ਜੇ cneg {
+            ਜੇ cmask == 0 { orphan = ਸੱਚ; }
+            ਨਹੀਂਤਾਂ ਜੇ cmask == 1 || cmask == 2 || cmask == 4 {
+                negated = negated | cmask;
+            } ਨਹੀਂਤਾਂ { ambiguous = ਸੱਚ; }
+        }
+    }
+    ਬਦਲ positive = mask & (7 - negated);
+    ਬਦਲ intent = -1;
+    ਜੇ (positive == 1 || positive == 2 || positive == 4)
+        && ambiguous == ਝੂਠ {
+        ਜੇ orphan { ਵਾਪਸ 3000 + ਮਾਸਕਇਰਾਦਾ(positive) * 100; }
+        intent = ਮਾਸਕਇਰਾਦਾ(positive);
+    } ਨਹੀਂਤਾਂ ਜੇ positive == 0 && negated != 0 && ambiguous == ਝੂਠ {
+        ਵਾਪਸ 3000 + ਮਾਸਕਇਰਾਦਾ(negated) * 100;
+    } ਨਹੀਂਤਾਂ ਜੇ positive == 0 && ambiguous == ਝੂਠ && orphan == ਝੂਠ {
+        ਵਾਪਸ 4000;
+    } ਨਹੀਂਤਾਂ {
+        ਵਾਪਸ 2000;
+    }
+    // Explicit referent byte-exact; pehla correction to baad,
+    // phir saare shabad.
+    ਬਦਲ found = -1;
+    ਬਦਲ foundcount = 0;
+    ਬਦਲ pass = 0;
+    ਜਦਤੱਕ pass < 2 && foundcount == 0 {
+        ਬਦਲ from = start;
+        ਜੇ pass == 1 { from = 0; }
+        ਬਦਲ r = 0;
+        ਜਦਤੱਕ r < refcount {
+            ਬਦਲ w = from;
+            ਬਦਲ hit = ਝੂਠ;
+            ਜਦਤੱਕ w < count {
+                ਜੇ ਸ਼ਬਦਲੰਬ[w] == ਹਵਾਲਾਲੰਬ[r]
+                    && ਬਰਾਬਰਬਾਈਟ(text, ਸ਼ਬਦਸ਼ੁਰੂ[w], refs, ਹਵਾਲਾਸ਼ੁਰੂ[r], ਹਵਾਲਾਲੰਬ[r]) {
+                    hit = ਸੱਚ;
+                }
+                w = w + 1;
+            }
+            ਜੇ hit {
+                found = r;
+                foundcount = foundcount + 1;
+            }
+            r = r + 1;
+        }
+        pass = pass + 1;
+    }
+    ਬਦਲ refidx = -1;
+    ਜੇ foundcount == 1 { refidx = found; }
+    ਨਹੀਂਤਾਂ ਜੇ foundcount == 0 && refcount == 1 { refidx = 0; }
+    ਨਹੀਂਤਾਂ { ਵਾਪਸ 2000; }
+    ਜੇ intent == 2 {
+        ਵਾਪਸ 1000 + intent * 100 + refidx + 1;
+    }
+    ਵਾਪਸ intent * 100 + refidx + 1;
+}
+
+// Clarification script: 2 Shahmukhi, 1 Roman, 0 Gurmukhi.
+ਕੰਮ ਸਕਰਿਪਟ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ roman = ਝੂਠ;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਬਦਲ b = ਬਾਈਟ(s, i);
+        ਜੇ b >= 216 && b <= 219 { ਵਾਪਸ 2; }
+        ਜੇ (b >= 65 && b <= 90) || (b >= 97 && b <= 122) {
+            roman = ਸੱਚ;
+        }
+        i = i + 1;
+    }
+    ਜੇ roman { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+
+// Number preservation: dialect word ja Gurmukhi/ASCII/Shahmukhi
+// digits ikko canonical value; unknown -1, guess nahi.
+ਕੰਮ ਸੰਖਿਆ(token: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ table = "ਇੱਕ=1 ਇਕ=1 ik=1 one=1 ایک=1 ਦੋ=2 do=2 two=2 دو=2 ਤਿੰਨ=3 tin=3 three=3 تین=3 ਚਾਰ=4 char=4 four=4 چار=4 ਪੰਜ=5 panj=5 five=5 پنج=5";
+    ਬਦਲ i = 0;
+    ਬਦਲ n = ਲੰਬਾਈ(table);
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ ts = i;
+        ਜਦਤੱਕ i < n && ਬਾਈਟ(table, i) != 32 { i = i + 1; }
+        ਬਦਲ eq = ts;
+        ਜਦਤੱਕ eq < i && ਬਾਈਟ(table, eq) != 61 { eq = eq + 1; }
+        ਜੇ eq - ts == ਲੰਬਾਈ(token)
+            && ਬਰਾਬਰਬਾਈਟ(table, ts, token, 0, eq - ts) {
+            ਵਾਪਸ ਬਾਈਟ(table, eq + 1) - 48;
+        }
+        i = i + 1;
+    }
+    ਬਦਲ value = 0;
+    ਬਦਲ any = ਝੂਠ;
+    i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(token) {
+        ਬਦਲ b = ਬਾਈਟ(token, i);
+        ਬਦਲ digit = -1;
+        ਜੇ b >= 48 && b <= 57 {
+            digit = b - 48;
+            i = i + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ b == 224 && i + 2 < ਲੰਬਾਈ(token)
+            && ਬਾਈਟ(token, i + 1) == 169
+            && ਬਾਈਟ(token, i + 2) >= 166
+            && ਬਾਈਟ(token, i + 2) <= 175 {
+            digit = ਬਾਈਟ(token, i + 2) - 166;
+            i = i + 3;
+        } ਨਹੀਂਤਾਂ ਜੇ b == 219 && i + 1 < ਲੰਬਾਈ(token)
+            && ਬਾਈਟ(token, i + 1) >= 176
+            && ਬਾਈਟ(token, i + 1) <= 185 {
+            digit = ਬਾਈਟ(token, i + 1) - 176;
+            i = i + 2;
+        } ਨਹੀਂਤਾਂ { ਵਾਪਸ -1; }
+        ਜੇ value > 100000000 { ਵਾਪਸ -1; }
+        value = value * 10 + digit;
+        any = ਸੱਚ;
+    }
+    ਜੇ any == ਝੂਠ { ਵਾਪਸ -1; }
+    ਵਾਪਸ value;
+}
+
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ fail = 0;
+    // Variants ikko canonical intent.
+    ਜੇ ਹੱਲ("ਖੋਲ੍ਹ report.txt", "report.txt") != 1 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("kholo report.txt", "report.txt") != 1 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("کھولو report.txt", "report.txt") != 1 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("खोलो report.txt", "report.txt") != 1 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਵਿਖਾ report.txt", "report.txt") != 101 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("dikha report.txt", "report.txt") != 101 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਦਿਖਾਓ report.txt", "report.txt") != 101 { fail = fail + 1; }
+    // Destructive hamesha confirm.
+    ਜੇ ਹੱਲ("ਮਿਟਾ report.txt", "report.txt") != 1201 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("delete report.txt", "report.txt") != 1201 { fail = fail + 1; }
+    // Negation block: alag, joined, hyphen, orphan.
+    ਜੇ ਹੱਲ("ਨਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("na kholo report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਨਾਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("na-khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਨਾ ਕਰੀਂ, ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    // Clause scope: dooji clause da positive chalda hai.
+    ਜੇ ਹੱਲ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ report.txt", "report.txt") != 101 { fail = fail + 1; }
+    // Ambiguity clarify, unknown abstain, guess nahi.
+    ਜੇ ਹੱਲ("ਖੋਲ੍ਹ ਵਿਖਾ report.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਨਾ ਖੋਲ੍ਹ ਵਿਖਾ report.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਕੁਝ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਖੋਲ੍ਹ", "a.txt b.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਖੋਲ੍ਹ b.txt", "a.txt b.txt") != 2 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਇਹਨੂੰ ਖੋਲ੍ਹ", "report.txt") != 1 { fail = fail + 1; }
+    // Byte-exact referent: na-report.txt negation nahi.
+    ਜੇ ਹੱਲ("ਖੋਲ੍ਹ na-report.txt", "na-report.txt") != 1 { fail = fail + 1; }
+    // Correction, reported, sawaal, shart, taali.
+    ਜੇ ਹੱਲ("ਖੋਲ੍ਹ ਸਗੋਂ ਵਿਖਾ report.txt", "report.txt") != 101 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਉਸਨੇ ਕਿਹਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਕੀ ਖੋਲ੍ਹ report.txt?", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਜੇ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਕੱਲ੍ਹ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    // Number + script.
+    ਜੇ ਸੰਖਿਆ("ਪੰਜ") != 5 { fail = fail + 1; }
+    ਜੇ ਸੰਖਿਆ("੪੨") != 42 { fail = fail + 1; }
+    ਜੇ ਸੰਖਿਆ("42") != 42 { fail = fail + 1; }
+    ਜੇ ਸੰਖਿਆ("۴۲") != 42 { fail = fail + 1; }
+    ਜੇ ਸੰਖਿਆ("xyz") != -1 { fail = fail + 1; }
+    ਜੇ ਸਕਰਿਪਟ("kholo") != 1 { fail = fail + 1; }
+    ਜੇ ਸਕਰਿਪਟ("ਖੋਲ੍ਹ") != 0 { fail = fail + 1; }
+    ਜੇ ਸਕਰਿਪਟ("کھولو") != 2 { fail = fail + 1; }
+    ਜੇ fail != 0 { ਵਾਪਸ 1; }
+    ਲਿਖੋ("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?\n");
+    ਵਾਪਸ 42;
+}
