@@ -2785,3 +2785,9 @@ Bootstrap byte-identical sha256
 b267935005928ff68704564723c8f60f66d6d35c33d0a8725bd691b75f1e6da7,
 IR 1,274,596 B, source 450,676 B, stage2 212,984 B.
 Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+## E92 emitter gaps (2026-12-12)
+
+Differential fixture known gaps 10 -> 0 (5 C06 typed-storage remain). Bootstrap self-emit
+stage1 119 ms / stage2 104 ms, IR 1,338,034 B, byte-identical
+(SHA-256 prefix `52821633`). No speed claim beyond measured
+bootstrap numbers.
