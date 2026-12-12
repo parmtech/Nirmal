@@ -4,7 +4,10 @@ use crate::parser::{valid_storage_name, EnumDecl, Expr, Function, Stmt, Storage,
 use std::collections::{HashMap, HashSet};
 
 /// Bound the total data reserved for zeroed arrays to 256 KiB per module.
-pub const MAX_STORAGE_CELLS: usize = 65_536;
+/// Storage cells are bounded only by the i32 index type (the
+/// bounds test is one unsigned i32 compare) and by hardware
+/// memory for the static object — no artificial cap.
+pub const MAX_STORAGE_CELLS: usize = i32::MAX as usize;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Builtin {
@@ -1984,11 +1987,10 @@ mod tests {
         ਅਸੁਰੱਖਿਅਤ ਬਦਲ b: [ਪੂਰਨ32; 1];",
         )
         .unwrap();
-        check_source("ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 65536];").unwrap();
+        check_source("ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1000000];").unwrap();
         for source in [
             "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 0];",
-            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 65537];",
-            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 65536]; ਅਸੁਰੱਖਿਅਤ ਬਦਲ b: [ਪੂਰਨ੩੨; 1];",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 2147483648];",
         ] {
             assert!(
                 check_source(source).unwrap_err().contains("storage length"),

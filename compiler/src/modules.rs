@@ -294,8 +294,8 @@ pub fn link(modules: Vec<Module>) -> Result<Module, String> {
             enum_map.push(linked.enums.len());
             linked.enums.push(decl);
         }
-        if linked.structs.len() > 16 || linked.enums.len() > 16 {
-            return Err("type declaration limit (16) across modules".into());
+        if linked.structs.len() > 256 || linked.enums.len() > 256 {
+            return Err("type declaration limit (256, u8 type index) across modules".into());
         }
         for storage in module.storage {
             if !storage_names.insert(storage.name.clone()) {

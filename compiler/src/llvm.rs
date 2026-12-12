@@ -171,13 +171,18 @@ pub fn emit_module(
         .filter_map(|(i, f)| f.drop_for.map(|index| (index, symbol(&f.name, i))))
         .collect();
     let mut texts = TextSupport::default();
+    let ranges = storage_ranges(functions, storage);
     for (id, f) in functions.iter().enumerate() {
-        Lowering::new(&signatures, &arrays, &mut texts, structs, enums, &drop_fns).function(
-            id,
-            f,
-            &mut ir,
-            !callbacks.is_empty() || entry.is_some(),
-        );
+        Lowering::new(
+            &signatures,
+            &arrays,
+            &mut texts,
+            structs,
+            enums,
+            &drop_fns,
+            &ranges,
+        )
+        .function(id, f, &mut ir, !callbacks.is_empty() || entry.is_some());
     }
     // Freestanding images opt in to each I/O hook simply by using it.
     if texts.write {
@@ -369,6 +374,11 @@ struct Lowering<'a, 'pool> {
     enums: &'a [EnumDecl],
     proven_increment: Option<*const Stmt>,
     proven_index: Option<(&'a str, i128)>,
+    proven_accumulator: Option<(*const Stmt, bool)>,
+    storage_ranges: &'a HashMap<String, (i128, i128)>,
+    /// Known literal initial values for the accumulator proof;
+    /// cleared conservatively at branches/loops/borrows.
+    literal_inits: HashMap<&'a str, i128>,
 }
 
 /// Loop-counter range proof. Returns the one statement `n = n + 1`
@@ -413,6 +423,49 @@ fn proven_index_bound(cond: &Expr) -> Option<(&str, i128)> {
     lower.then_some((name, bound))
 }
 
+fn stmt_touches(stmts: &[Stmt], name: &str, increment: *const Stmt) -> bool {
+    fn expr_touches(expr: &Expr, name: &str) -> bool {
+        match expr {
+            Expr::Borrow(owner, _) => owner == name,
+            Expr::Binary(_, l, r) => expr_touches(l, name) || expr_touches(r, name),
+            Expr::Unary(_, e) => expr_touches(e, name),
+            Expr::Call(_, args, _) => args.iter().any(|a| expr_touches(a, name)),
+            Expr::Index(_, e, _) => expr_touches(e, name),
+            Expr::StructLit(_, fields) => fields.iter().any(|(_, e)| expr_touches(e, name)),
+            Expr::Field(e, _) => expr_touches(e, name),
+            Expr::Variant(_, _, Some(e)) => expr_touches(e, name),
+            Expr::QualifiedCall(_, _, args, _) => args.iter().any(|a| expr_touches(a, name)),
+            _ => false,
+        }
+    }
+    stmts.iter().any(|stmt| match stmt {
+        Stmt::Bind(_, n, _, e, _) => n == name || expr_touches(e, name),
+        Stmt::Assign(n, e, _) => {
+            (n == name && stmt as *const Stmt != increment) || expr_touches(e, name)
+        }
+        Stmt::DerefAssign(n, e) => n == name || expr_touches(e, name),
+        Stmt::Store(_, i, v, _) => expr_touches(i, name) || expr_touches(v, name),
+        Stmt::Return(Some(e), _) => expr_touches(e, name),
+        Stmt::Return(None, _) => false,
+        Stmt::If(c, a, b) => {
+            expr_touches(c, name)
+                || stmt_touches(a, name, increment)
+                || stmt_touches(b, name, increment)
+        }
+        Stmt::While(c, b) => expr_touches(c, name) || stmt_touches(b, name, increment),
+        Stmt::Eval(e) => expr_touches(e, name),
+        Stmt::Unsafe(b) => stmt_touches(b, name, increment),
+        Stmt::FieldAssign(n, _, e) => n == name || expr_touches(e, name),
+        Stmt::Match(e, arms) => {
+            expr_touches(e, name)
+                || arms
+                    .iter()
+                    .any(|(_, _, b)| stmt_touches(b, name, increment))
+        }
+        _ => false,
+    })
+}
+
 fn proven_loop_increment(cond: &Expr, body: &[Stmt]) -> Option<*const Stmt> {
     let (name, bound, _) = upper_bound(cond)?;
     let bound = bound - 1;
@@ -438,47 +491,229 @@ fn proven_loop_increment(cond: &Expr, body: &[Stmt]) -> Option<*const Stmt> {
         }
     }
     let increment = increment?;
-    fn touches(stmts: &[Stmt], name: &str, increment: *const Stmt) -> bool {
-        fn expr_touches(expr: &Expr, name: &str) -> bool {
-            match expr {
-                Expr::Borrow(owner, _) => owner == name,
-                Expr::Binary(_, l, r) => expr_touches(l, name) || expr_touches(r, name),
-                Expr::Unary(_, e) => expr_touches(e, name),
-                Expr::Call(_, args, _) => args.iter().any(|a| expr_touches(a, name)),
-                Expr::Index(_, e, _) => expr_touches(e, name),
-                Expr::StructLit(_, fields) => fields.iter().any(|(_, e)| expr_touches(e, name)),
-                Expr::Field(e, _) => expr_touches(e, name),
-                Expr::Variant(_, _, Some(e)) => expr_touches(e, name),
-                Expr::QualifiedCall(_, _, args, _) => args.iter().any(|a| expr_touches(a, name)),
-                _ => false,
-            }
-        }
-        stmts.iter().any(|stmt| match stmt {
-            Stmt::Bind(_, n, _, e, _) => n == name || expr_touches(e, name),
-            Stmt::Assign(n, e, _) => {
-                (n == name && stmt as *const Stmt != increment) || expr_touches(e, name)
-            }
-            Stmt::DerefAssign(n, e) => n == name || expr_touches(e, name),
-            Stmt::Store(_, i, v, _) => expr_touches(i, name) || expr_touches(v, name),
-            Stmt::Return(Some(e), _) => expr_touches(e, name),
-            Stmt::Return(None, _) => false,
-            Stmt::If(c, a, b) => {
-                expr_touches(c, name) || touches(a, name, increment) || touches(b, name, increment)
-            }
-            Stmt::While(c, b) => expr_touches(c, name) || touches(b, name, increment),
-            Stmt::Eval(e) => expr_touches(e, name),
-            Stmt::Unsafe(b) => touches(b, name, increment),
-            Stmt::FieldAssign(n, _, e) => n == name || expr_touches(e, name),
-            Stmt::Match(e, arms) => {
-                expr_touches(e, name) || arms.iter().any(|(_, _, b)| touches(b, name, increment))
-            }
-            _ => false,
-        })
-    }
-    if touches(body, name, increment) {
+    if stmt_touches(body, name, increment) {
         return None;
     }
     Some(increment)
+}
+
+/// Accumulator overflow proof (owner safe+fast experiment): the one
+/// direct statement `a = a + k` (k >= 0 literal) or `a = a + i` in a
+/// `0 <= i && i < bound` loop, or a plain `i < bound` loop whose
+/// counter has a known literal start >= 0, whose counter increment
+/// is proven and which touches `a` nowhere else. With counter start
+/// s, iterations <= bound - s and counter values lie in [s, bound),
+/// so with a known literal accumulator initial value the maximum is
+/// init + (bound-s)*k (or init + (bound-s)*(s+bound-1)/2); if that
+/// fits ਪੂਰਨ੩੨ the checked-add trap branch is provably dead and is
+/// removed, and the plain add carries `nsw` so SCEV can collapse
+/// the loop. No proof, no removal: the runtime check stays exactly
+/// as before.
+fn literal_value(expr: &Expr) -> Option<i128> {
+    match expr {
+        Expr::Int(v) => Some(*v),
+        Expr::Unary(op, inner) if op == "-" => match inner.as_ref() {
+            Expr::Int(v) => Some(-*v),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn proven_accumulator(
+    cond: &Expr,
+    body: &[Stmt],
+    inits: &HashMap<&str, i128>,
+    ranges: &HashMap<String, (i128, i128)>,
+) -> Option<(*const Stmt, bool)> {
+    let (counter, bound, lower) = upper_bound(cond)?;
+    if bound <= 0 || proven_loop_increment(cond, body).is_none() {
+        return None;
+    }
+    // Counter start: known literal >= 0, or 0 as the worst case of
+    // the `0 <= i` shape (a negative start exits before iteration).
+    let start = match inits.get(counter) {
+        Some(&s) if s >= 0 => s,
+        Some(_) if lower => 0,
+        Some(_) => return None,
+        None if lower => 0,
+        None => return None,
+    };
+    let iterations = bound.checked_sub(start)?.max(0);
+    let mut found = None;
+    for stmt in body {
+        let Stmt::Assign(target, expr, _) = stmt else {
+            continue;
+        };
+        let Expr::Binary(plus, lhs, rhs) = expr else {
+            continue;
+        };
+        if plus != "+" || target == counter {
+            continue;
+        }
+        if !matches!(lhs.as_ref(), Expr::Name(n, _) if n == target) {
+            continue;
+        }
+        // (min, max) total change over the loop, and whether the
+        // add must stay plain (no nsw) so the vectorizer may
+        // reassociate the reduction: nsw poison would forbid it,
+        // and the proof already shows wrapping cannot happen.
+        let (lo, hi, plain) = match rhs.as_ref() {
+            Expr::Int(k) if *k >= 0 => (0, iterations.checked_mul(*k)?, false),
+            Expr::Name(n, _) if n.as_str() == counter => (
+                0,
+                iterations.checked_mul(start.checked_add(bound - 1)?)? / 2,
+                false,
+            ),
+            // Proven reduction: storage element range is known for
+            // the whole module (see storage_ranges), index is the
+            // proven counter, so every partial sum stays in range.
+            Expr::Index(name, index, _) if matches!(index.as_ref(), Expr::Name(n, _) if n.as_str() == counter) =>
+            {
+                let &(elo, ehi) = ranges.get(name.as_str())?;
+                (
+                    iterations.checked_mul(elo.min(0))?,
+                    iterations.checked_mul(ehi.max(0))?,
+                    true,
+                )
+            }
+            // Bounded remainder: |x % k| < k for literal k > 0.
+            Expr::Binary(op, _, divisor) if op == "%" => match literal_value(divisor) {
+                Some(k) if k > 0 => {
+                    let m = iterations.checked_mul(k - 1)?;
+                    (-m, m, true)
+                }
+                _ => continue,
+            },
+            _ => continue,
+        };
+        if found.is_some() {
+            return None;
+        }
+        let init = inits.get(target.as_str())?;
+        if init.checked_add(hi)? > i32::MAX as i128 || init.checked_add(lo)? < i32::MIN as i128 {
+            return None;
+        }
+        if stmt_touches(body, target, stmt as *const Stmt) {
+            return None;
+        }
+        found = Some((stmt as *const Stmt, plain));
+    }
+    found
+}
+
+/// Whole-module storage element ranges for the proven-reduction
+/// proof. Storage is zero-initialized and module-private, so an
+/// element's value is 0 or something a `Store` statement wrote.
+/// If every store to a storage writes a value with a known range
+/// (literal arithmetic, or a bounded remainder), the element range
+/// is the union. Any unsafe block or hardware/atomic/thread/DMA/
+/// allocation intrinsic anywhere in the module voids every range:
+/// those can write memory the scan cannot see. No proof, no range:
+/// the checked add stays exactly as before.
+fn value_range(expr: &Expr) -> Option<(i128, i128)> {
+    match expr {
+        Expr::Binary(op, l, r) => match op.as_str() {
+            "+" | "-" | "*" => {
+                let (a, b) = (literal_value(l)?, literal_value(r)?);
+                let v = match op.as_str() {
+                    "+" => a.checked_add(b)?,
+                    "-" => a.checked_sub(b)?,
+                    _ => a.checked_mul(b)?,
+                };
+                Some((v, v))
+            }
+            "%" => match literal_value(r) {
+                Some(k) if k > 0 => Some((-(k - 1), k - 1)),
+                _ => None,
+            },
+            _ => None,
+        },
+        _ => literal_value(expr).map(|v| (v, v)),
+    }
+}
+
+fn storage_ranges(functions: &[Function], storage: &[Storage]) -> HashMap<String, (i128, i128)> {
+    fn expr_dangerous(expr: &Expr) -> bool {
+        match expr {
+            Expr::Call(name, args, _) => {
+                hardware(name).is_some()
+                    || is_alloc(name)
+                    || is_free(name)
+                    || is_spawn(name)
+                    || is_join(name)
+                    || is_dma_transfer(name)
+                    || is_dma_complete(name)
+                    || args.iter().any(expr_dangerous)
+            }
+            Expr::Binary(_, l, r) => expr_dangerous(l) || expr_dangerous(r),
+            Expr::Unary(_, e) | Expr::Index(_, e, _) | Expr::Field(e, _) => expr_dangerous(e),
+            Expr::StructLit(_, fields) => fields.iter().any(|(_, e)| expr_dangerous(e)),
+            Expr::Variant(_, _, Some(e)) => expr_dangerous(e),
+            Expr::QualifiedCall(_, _, args, _) => args.iter().any(expr_dangerous),
+            _ => false,
+        }
+    }
+    fn scan(
+        stmts: &[Stmt],
+        ranges: &mut HashMap<String, Option<(i128, i128)>>,
+        dangerous: &mut bool,
+    ) {
+        for stmt in stmts {
+            match stmt {
+                Stmt::Unsafe(_) => *dangerous = true,
+                Stmt::Store(name, index, value, _) => {
+                    *dangerous |= expr_dangerous(index) || expr_dangerous(value);
+                    if let Some(slot) = ranges.get_mut(name.as_str()) {
+                        match (*slot, value_range(value)) {
+                            (Some((lo, hi)), Some((vlo, vhi))) => {
+                                *slot = Some((lo.min(vlo), hi.max(vhi)));
+                            }
+                            _ => *slot = None,
+                        }
+                    }
+                }
+                Stmt::Bind(_, _, _, e, _) | Stmt::Assign(_, e, _) | Stmt::Eval(e) => {
+                    *dangerous |= expr_dangerous(e)
+                }
+                Stmt::DerefAssign(_, e) | Stmt::FieldAssign(_, _, e) => {
+                    *dangerous |= expr_dangerous(e)
+                }
+                Stmt::Return(Some(e), _) => *dangerous |= expr_dangerous(e),
+                Stmt::If(c, a, b) => {
+                    *dangerous |= expr_dangerous(c);
+                    scan(a, ranges, dangerous);
+                    scan(b, ranges, dangerous);
+                }
+                Stmt::While(c, b) => {
+                    *dangerous |= expr_dangerous(c);
+                    scan(b, ranges, dangerous);
+                }
+                Stmt::Match(e, arms) => {
+                    *dangerous |= expr_dangerous(e);
+                    for (_, _, b) in arms {
+                        scan(b, ranges, dangerous);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut ranges: HashMap<String, Option<(i128, i128)>> = storage
+        .iter()
+        .map(|item| (item.name.clone(), Some((0, 0))))
+        .collect();
+    let mut dangerous = false;
+    for f in functions {
+        scan(&f.body, &mut ranges, &mut dangerous);
+    }
+    if dangerous {
+        return HashMap::new();
+    }
+    ranges
+        .into_iter()
+        .filter_map(|(name, range)| range.map(|r| (name, r)))
+        .collect()
 }
 
 impl<'a, 'pool> Lowering<'a, 'pool> {
@@ -489,6 +724,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         structs: &'a [StructDecl],
         enums: &'a [EnumDecl],
         drop_fns: &'a HashMap<u8, String>,
+        storage_ranges: &'a HashMap<String, (i128, i128)>,
     ) -> Self {
         Self {
             signatures,
@@ -507,6 +743,9 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             enums,
             proven_increment: None,
             proven_index: None,
+            proven_accumulator: None,
+            storage_ranges,
+            literal_inits: HashMap::new(),
         }
     }
 
@@ -665,6 +904,17 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             match stmt {
                 Stmt::Bind(_, name, annotation, expr, _) => {
                     let value = self.expr_ctx(expr, *annotation);
+                    match literal_value(expr) {
+                        Some(v) => {
+                            self.literal_inits.insert(name.as_str(), v);
+                        }
+                        None => {
+                            self.literal_inits.remove(name.as_str());
+                        }
+                    }
+                    if let Expr::Borrow(owner, _) = expr {
+                        self.literal_inits.remove(owner.as_str());
+                    }
                     self.clear_move(expr);
                     self.bind(name, value, true);
                     declared.push(name.as_str());
@@ -681,10 +931,42 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     // this exact n = n + 1 cannot overflow.
                     let value = if self.proven_increment == Some(stmt as *const Stmt) {
                         let current = self.temp(format!("load {}, ptr %slot{id}", ty(kind)));
-                        Value(kind, self.temp(format!("add {} {current}, 1", ty(kind))))
+                        Value(
+                            kind,
+                            self.temp(format!("add nsw {} {current}, 1", ty(kind))),
+                        )
+                    } else if self
+                        .proven_accumulator
+                        .is_some_and(|(s, _)| s == stmt as *const Stmt)
+                        && kind == Ty::I32
+                    {
+                        // Proven accumulator: plain add, no trap
+                        // branch (see proven_accumulator).
+                        let Expr::Binary(_, _, rhs) = expr else {
+                            unreachable!("proven accumulator shape")
+                        };
+                        let addend = self.expr_ctx(rhs, Some(kind));
+                        let current = self.temp(format!("load {}, ptr %slot{id}", ty(kind)));
+                        let plain = self.proven_accumulator.is_some_and(|(_, p)| p);
+                        let nsw = if plain { "" } else { " nsw" };
+                        Value(
+                            kind,
+                            self.temp(format!("add{nsw} {} {current}, {}", ty(kind), addend.1)),
+                        )
                     } else {
                         self.expr_ctx(expr, Some(kind))
                     };
+                    match literal_value(expr) {
+                        Some(v) => {
+                            self.literal_inits.insert(name.as_str(), v);
+                        }
+                        None => {
+                            self.literal_inits.remove(name.as_str());
+                        }
+                    }
+                    if let Expr::Borrow(owner, _) = expr {
+                        self.literal_inits.remove(owner.as_str());
+                    }
                     // Overwriting a live ਸਫਾਈ owner destroys the
                     // old value first; self-assignment is a no-op
                     // move and destroys nothing (v0.4-16).
@@ -700,6 +982,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     }
                 }
                 Stmt::DerefAssign(name, expr) => {
+                    self.literal_inits.clear();
                     let (kind, id, _) = self.locals[name.as_str()];
                     let inner = kind.ptr_inner().expect("checked exclusive pointer");
                     let value = self.expr_ctx(expr, Some(inner));
@@ -757,6 +1040,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     falls_through = false;
                 }
                 Stmt::If(cond, then_body, else_body) => {
+                    self.literal_inits.clear();
                     let value = self.expr(cond);
                     let (yes, no, end) = (self.id(), self.id(), self.id());
                     self.line(format!("br {value}, label %bb{yes}, label %bb{no}"));
@@ -776,6 +1060,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     }
                 }
                 Stmt::Match(scrutinee, arms) => {
+                    self.literal_inits.clear();
                     // Tag dispatch is a plain LLVM switch; the
                     // default traps (a forged tag cannot fall
                     // through), payload extraction is extractvalue.
@@ -845,15 +1130,21 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     self.label(run);
                     let previous = self.proven_increment;
                     let previous_index = self.proven_index;
+                    let previous_acc = self.proven_accumulator;
                     self.proven_increment = proven_loop_increment(cond, body);
                     self.proven_index = if self.proven_increment.is_some() {
                         proven_index_bound(cond)
                     } else {
                         None
                     };
+                    self.proven_accumulator =
+                        proven_accumulator(cond, body, &self.literal_inits, self.storage_ranges);
+                    self.literal_inits.clear();
                     let falls = self.block(body, Some((head, exit, self.scopes.len())));
                     self.proven_increment = previous;
                     self.proven_index = previous_index;
+                    self.proven_accumulator = previous_acc;
+                    self.literal_inits.clear();
                     if falls {
                         self.line(format!("br label %bb{head}"));
                     }
@@ -2087,6 +2378,33 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn accumulator_proof_plain_bound_shape_and_nsw() {
+        // Plain `i < bound` with literal counter start >= 0: proof
+        // applies, trap branch gone, add carries nsw for SCEV.
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 0; ਬਦਲ i = 0; ਜਦਤੱਕ i < 10000 { s = s + i; i = i + 1; } ਵਾਪਸ s; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(!ir.contains("call { i32, i1 }"), "{ir}");
+        assert!(ir.contains("add nsw i32"), "{ir}");
+        // No literal counter start: no proof, check stays.
+        let fs = parse(
+            "ਕੰਮ f(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ s = 0; ਬਦਲ j = i; ਜਦਤੱਕ j < 10000 { s = s + j; j = j + 1; } ਵਾਪਸ s; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(ir.contains("call { i32, i1 }"), "{ir}");
+        // Init near max: no proof, check stays (safety).
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 2147483640; ਬਦਲ i = 0; ਜਦਤੱਕ i < 10000 { s = s + i; i = i + 1; } ਵਾਪਸ s; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(ir.contains("call { i32, i1 }"), "{ir}");
+    }
+
     fn fused_ax_b_one_range_check() {
         let fs = parse("ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x * 3 + 1; }").unwrap();
         let ir = emit(&fs, None).unwrap();
@@ -2157,6 +2475,58 @@ mod tests {
         )
         .unwrap();
         assert!(ir.contains("icmp uge"), "{ir}");
+    }
+
+    #[test]
+    fn proven_reduction_elides_overflow_check_only_with_element_range() {
+        // Storage elements are 0 or 1 (zero-init + literal store),
+        // 1024 iterations, init 0: every partial sum fits, so the
+        // checked-add trap is dead and the add stays plain (no nsw)
+        // for the vectorizer. An unproven store value keeps the
+        // check exactly as before.
+        let proven = parse_module(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਨੇ: [ਪੂਰਨ੩੨; 1024];\
+             ਕੰਮ ਭਰੋ() { ਬਦਲ j = 0; ਜਦਤੱਕ 0 <= j && j < 1024 { ਖਾਨੇ[j] = 1; j = j + 1; } }\
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ j = 0; ਬਦਲ ਕੁੱਲ = 0;\
+               ਜਦਤੱਕ 0 <= j && j < 1024 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[j]; j = j + 1; }\
+               ਵਾਪਸ ਕੁੱਲ; }",
+        )
+        .unwrap();
+        let ir = emit_module(
+            &proven.functions,
+            &proven.storage,
+            &proven.structs,
+            &proven.enums,
+            None,
+            &[],
+        )
+        .unwrap();
+        assert!(
+            !ir.contains("call { i32, i1 } @llvm.sadd.with.overflow.i32"),
+            "{ir}"
+        );
+        assert!(ir.contains("add i32"), "{ir}");
+        let unproven = parse_module(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਨੇ: [ਪੂਰਨ੩੨; 1024];\
+             ਕੰਮ ਭਰੋ(v: ਪੂਰਨ੩੨) { ਖਾਨੇ[0] = v; }\
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ j = 0; ਬਦਲ ਕੁੱਲ = 0;\
+               ਜਦਤੱਕ 0 <= j && j < 1024 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[j]; j = j + 1; }\
+               ਵਾਪਸ ਕੁੱਲ; }",
+        )
+        .unwrap();
+        let ir = emit_module(
+            &unproven.functions,
+            &unproven.storage,
+            &unproven.structs,
+            &unproven.enums,
+            None,
+            &[],
+        )
+        .unwrap();
+        assert!(
+            ir.contains("call { i32, i1 } @llvm.sadd.with.overflow.i32"),
+            "{ir}"
+        );
     }
 
     fn loop_storage_is_reserved_once() {

@@ -190,9 +190,11 @@ impl Ty {
     pub fn is_exclusive_ptr(self) -> bool {
         matches!(self, Ty::Exclusive(_) | Ty::RawExclusive(_))
     }
-    /// Pack a scalar function signature (<=4 params) into FnPtr.
+    /// Pack a scalar function signature (<=6 params, the u32
+    /// packing limit: 3-bit count + 4 bits per scalar + 4-bit result)
+    /// into FnPtr.
     pub fn fn_ptr(params: &[Ty], result: Ty) -> Option<Ty> {
-        if params.len() > 4 {
+        if params.len() > 6 {
             return None;
         }
         let mut code = params.len() as u32;
@@ -205,7 +207,7 @@ impl Ty {
         } else {
             Self::SCALARS.iter().position(|t| *t == result)? as u32
         };
-        code |= result_idx << 19;
+        code |= result_idx << (3 + 4 * params.len());
         Some(Ty::FnPtr(code))
     }
     /// (params, result) of a FnPtr type.
@@ -215,7 +217,7 @@ impl Ty {
         let params = (0..count)
             .map(|i| Self::SCALARS[((code >> (3 + 4 * i)) & 0xf) as usize])
             .collect();
-        let result_idx = (code >> 19) & 0xf;
+        let result_idx = (code >> (3 + 4 * count)) & 0xf;
         let result = if result_idx == 15 {
             Ty::Unit
         } else {
@@ -672,8 +674,8 @@ impl Parser {
             if let Some(i) = self.enums.iter().position(|d| d.name == decl.name) {
                 return Ok(Ty::Enum(i as u8));
             }
-            if self.enums.len() >= 16 {
-                return Err(self.err("enum declaration limit (16)"));
+            if self.enums.len() >= 256 {
+                return Err(self.err("enum declaration limit (256, u8 type index)"));
             }
             self.enums.push(decl);
             Ok(Ty::Enum((self.enums.len() - 1) as u8))
@@ -803,8 +805,8 @@ impl Parser {
         {
             return Err(self.err(&format!("duplicate struct '{name}'")));
         }
-        if self.structs.len() >= 16 {
-            return Err(self.err("struct declaration limit (16)"));
+        if self.structs.len() >= 256 {
+            return Err(self.err("struct declaration limit (256, u8 type index)"));
         }
         self.need("{")?;
         let mut fields = Vec::new();
@@ -821,8 +823,8 @@ impl Parser {
                 break;
             }
         }
-        if fields.is_empty() || fields.len() > 16 {
-            return Err(self.err("struct must have 1..=16 fields"));
+        if fields.is_empty() {
+            return Err(self.err("struct must have at least 1 field"));
         }
         self.structs.push(StructDecl {
             name,
@@ -842,8 +844,8 @@ impl Parser {
         {
             return Err(self.err(&format!("duplicate enum '{name}'")));
         }
-        if self.enums.len() >= 16 {
-            return Err(self.err("enum declaration limit (16)"));
+        if self.enums.len() >= 256 {
+            return Err(self.err("enum declaration limit (256, u8 type index)"));
         }
         self.need("{")?;
         let mut variants = Vec::new();
@@ -865,8 +867,8 @@ impl Parser {
                 break;
             }
         }
-        if variants.is_empty() || variants.len() > 16 {
-            return Err(self.err("enum must have 1..=16 variants"));
+        if variants.is_empty() || variants.len() > 256 {
+            return Err(self.err("enum must have 1..=256 variants (i8 tag)"));
         }
         self.enums.push(EnumDecl { name, variants });
         Ok(())
@@ -978,7 +980,7 @@ impl Parser {
         })
     }
     fn block(&mut self, depth: usize) -> Result<Vec<Stmt>, String> {
-        if depth > 64 {
+        if depth > 256 {
             return Err(self.err("block nesting limit"));
         }
         self.need("{")?;
@@ -1108,7 +1110,7 @@ impl Parser {
     // Limit both parser recursion and the height of the resulting tree.
     // Left-associative chains inside parentheses compound the two depths.
     fn expression(&mut self, min: u8, d: usize) -> Result<(Expr, usize), String> {
-        if d > 64 {
+        if d > 256 {
             return Err(self.err("expression nesting limit"));
         }
         let mut height = 0;
@@ -1264,13 +1266,13 @@ impl Parser {
         while self.eat(".") {
             let field = self.name()?;
             height += 1;
-            if height > 64 {
+            if height > 256 {
                 return Err(self.err("expression height limit"));
             }
             lhs = Expr::Field(Box::new(lhs), field);
         }
         let mut compared = false;
-        if height > 64 {
+        if height > 256 {
             return Err(self.err("expression height limit"));
         }
         while let Some(Kind::Symbol(s)) = self.peek() {
@@ -1296,7 +1298,7 @@ impl Parser {
             self.pos += 1;
             let (rhs, h) = self.expression(p + 1, d + 1)?;
             height = height.max(h) + 1;
-            if height > 64 {
+            if height > 256 {
                 return Err(self.err("expression height limit"));
             }
             lhs = Expr::Binary(op, Box::new(lhs), Box::new(rhs));
@@ -1471,26 +1473,57 @@ mod tests {
     }
     #[test]
     fn depth_limits() {
-        let chain = " + 1".repeat(40);
+        // Depth 256 needs the same large stack the CLI uses.
+        std::thread::Builder::new()
+            .stack_size(64 * 1024 * 1024)
+            .spawn(depth_limits_inner)
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    fn depth_limits_inner() {
+        let chain = " + 1".repeat(200);
         let nested_text = |n| format!("{}\"ਅ\"{}", "f(".repeat(n), ")".repeat(n));
-        parse(&format!("ਕੰਮ f() {{ {}; }}", nested_text(64))).unwrap();
+        parse(&format!("ਕੰਮ f() {{ {}; }}", nested_text(256))).unwrap();
         for e in [
             format!("(1{chain}){chain}"),
-            format!("{}1{}", "(".repeat(65), ")".repeat(65)),
-            format!("{}1", "-".repeat(65)),
-            format!("{}1{}", "a[".repeat(65), "]".repeat(65)),
-            format!("{}1{}", "ਬਾਈਟ(\"a\", ".repeat(65), ")".repeat(65)),
-            nested_text(65),
-            format!("{} == \"ਅ\"", nested_text(64)),
+            format!("{}1{}", "(".repeat(257), ")".repeat(257)),
+            format!("{}1", "-".repeat(257)),
+            format!("{}1{}", "a[".repeat(257), "]".repeat(257)),
+            format!("{}1{}", "ਬਾਈਟ(\"a\", ".repeat(257), ")".repeat(257)),
+            nested_text(257),
+            format!("{} == \"ਅ\"", nested_text(256)),
         ] {
             assert!(parse(&format!("ਕੰਮ f() {{ {e}; }}"))
                 .unwrap_err()
                 .contains("limit"));
         }
-        let nested = format!("ਕੰਮ f() {{ {} {} }}", "ਜੇ ਸੱਚ {".repeat(65), "}".repeat(65));
+        let nested = format!("ਕੰਮ f() {{ {} {} }}", "ਜੇ ਸੱਚ {".repeat(257), "}".repeat(257));
         assert!(parse(&nested).unwrap_err().contains("limit"));
     }
     #[test]
+    #[test]
+    fn declaration_caps_are_representation_limits() {
+        // Owner rule: only hardware/representation limits, no
+        // artificial 16 caps. 20 structs, a 20-field struct and a
+        // 20-variant enum all parse; FnPtr packs 6 params.
+        let mut src = String::new();
+        for n in 0..20 {
+            src.push_str(&format!("ਬਣਤਰ S{n} {{ x: ਪੂਰਨ੩੨ }} "));
+        }
+        let fields: Vec<String> = (0..20).map(|n| format!("f{n}: ਪੂਰਨ੩੨")).collect();
+        src.push_str(&format!("ਬਣਤਰ ਵੱਡਾ {{ {} }} ", fields.join(", ")));
+        let variants: Vec<String> = (0..20).map(|n| format!("V{n}")).collect();
+        src.push_str(&format!("ਚੋਣ ਵੱਡੀ {{ {} }} ", variants.join(", ")));
+        src.push_str("ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }");
+        parse_module(&src).unwrap();
+        let six = [Ty::I32; 6];
+        let packed = Ty::fn_ptr(&six, Ty::I32).unwrap();
+        assert_eq!(packed.fn_sig().unwrap().0.len(), 6);
+        assert!(Ty::fn_ptr(&[Ty::I32; 7], Ty::I32).is_none());
+    }
+
     fn addition() {
         let f = parse("ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ32) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }").unwrap();
         assert_eq!(f[0].params.len(), 2);

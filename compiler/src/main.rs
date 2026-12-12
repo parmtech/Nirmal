@@ -532,6 +532,18 @@ fn locate(source: &str, byte: usize) -> (usize, usize, &str) {
 }
 
 fn main() -> ExitCode {
+    // Hardware is the only limit: run on a large-stack thread so
+    // deep (but bounded) nesting is bounded by memory, not by the
+    // default 8 MiB main-thread stack.
+    std::thread::Builder::new()
+        .stack_size(256 * 1024 * 1024)
+        .spawn(run)
+        .expect("spawn compiler thread")
+        .join()
+        .unwrap_or(ExitCode::FAILURE)
+}
+
+fn run() -> ExitCode {
     match options() {
         Ok(None) => return ExitCode::SUCCESS,
         Ok(Some(opts)) => match compile(&opts) {

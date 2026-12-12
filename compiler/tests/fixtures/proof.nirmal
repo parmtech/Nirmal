@@ -1,0 +1,24 @@
+// Safe+fast proof experiment: accumulator s = s + i in a
+// 0 <= i && i < 10000 loop with literal init 0 provably fits
+// ਪੂਰਨ੩੨ (max 49995000), so the checked-add trap branch is
+// removed. The overflow entry has no such proof (init near max)
+// and must still trap.
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ s = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ 0 <= i && i < 10000 {
+        s = s + i;
+        i = i + 1;
+    }
+    ਜੇ s != 49995000 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 42;
+}
+ਕੰਮ ਵਾਧੂ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ s = 2147483640;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ 0 <= i && i < 10000 {
+        s = s + i;
+        i = i + 1;
+    }
+    ਵਾਪਸ s;
+}
