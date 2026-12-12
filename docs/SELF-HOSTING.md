@@ -38,9 +38,15 @@ har stage proof naal; complete da daava sirf bootstrap proof te.
   subset proof program (storage, index, division/modulo,
   string, control flow, calls); stage1 emitter compile karda
   hai, clang+host_io exit 42 + stdout stage0 barabar, emit
-  0.0036/0.0042s min/med. Subset sach: poora emitter apne aap
-  nu hale compile nahi karda (text/bool value types, builtins
-  baaki) — complete compiler da daava nahi.
+  0.0036/0.0042s min/med.
+- Typed emitter E45: text/bool/void value types, builtins
+  ਲੰਬਾਈ/ਬਾਈਟ/ਫਾਈਲਪੜ੍ਹੋ/ਦਲੀਲ/ਦਲੀਲਗਿਣਤੀ. Bootstrap proof DONE
+  subset layi: stage1 emitter apne source (75,533 B) nu compile
+  karda hai, stage2 IR stage1 IR naal byte-identical (native
+  test), self-emit stage1 0.2488/0.2532s stage2 0.2487/0.2562s
+  min/med, binary stage1 52,288 B stage2 60,432 B. Subset sach:
+  stage0 poori feature parity hale baaki — complete compiler
+  da daava nahi.
 - Stage0 Rust compiler binary 1,229,112 B; Rust parser.rs 60,769 B
   (poora parser hai, subset naal seedha compare nahi — sach).
 

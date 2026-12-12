@@ -1261,3 +1261,25 @@ baaki) — complete compiler da daava nahi.
 Agla target: text/bool value types emitter, phir poora
 bootstrap (stage1 apne source nu compile, stage2 output
 byte-identical).
+
+### E45. Typed emitter + bootstrap byte-identical (2026-12-12, N1)
+Emitter hun typed value types emit karda hai: ਪੂਰਨ੩੨ i32,
+ਤਰਕ i1, ਲਿਖਤ { ptr, i32 }, ਖਾਲੀ void — function params/return,
+locals annotation/infer mismatch explicit error, string literal
+value, ਲਿਖੋ(text), builtins ਲੰਬਾਈ/ਬਾਈਟ (out-of-range -1)/
+ਫਾਈਲਪੜ੍ਹੋ/ਦਲੀਲ/ਦਲੀਲਗਿਣਤੀ, nested-call arg stack, main wrapper
+weak nirmal_set_args naal. Typed program exit 42 + stdout
+stage0 barabar (native test), type mismatch exit 1.
+Bootstrap proof: stage1 emitter (stage0 Rust naal built,
+52,288 B) apne source (75,533 B) nu compile karda hai;
+clang+host_io stage2 (60,432 B) bananda hai; stage2 da IR
+stage1 IR naal byte-identical (sha256
+2c907806635cdabd4a3c3510dcad2848397960d4aa1f0090de6bb4c7bbe28d15,
+297,922 B IR). Self-emit 9 runs min/med stage1 0.2488/0.2532s,
+stage2 0.2487/0.2562s — barabar, jeet claim nahi.
+Subset sach: self-hosted compiler oh subset cover karda hai jo
+ohde apne source vich vartya hai; stage0 di poori feature
+parity (widths, float, struct/enum, borrow, modules) hale
+baaki — complete compiler da daava nahi.
+Agla target: feature parity hisse ik-ik (widths/float/struct),
+har hissa bootstrap byte-identical barkarar rakh ke.

@@ -603,6 +603,80 @@ mod linux {
             .output()
             .unwrap();
         assert_eq!(missing.status.code(), Some(1), "missing file explicit");
+        // Typed value types E45: text/bool params, return and
+        // locals, string literal value, ਲਿਖੋ(text), builtins
+        // ਲੰਬਾਈ/ਬਾਈਟ; emitter IR and stage0 build both exit 42
+        // with the same stdout. Type mismatch is explicit exit 1.
+        fs::write(
+            &input,
+            "ਕੰਮ ਪਛਾਣ(x: ਲਿਖਤ) -> ਲਿਖਤ { ਵਾਪਸ x; }\n\
+             ਕੰਮ ਸੱਚਮੁੱਲ(b: ਤਰਕ) -> ਤਰਕ { ਵਾਪਸ b; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s: ਲਿਖਤ = \"ਸਤਿ\"; \
+             ਰੱਖ t = ਪਛਾਣ(s); ਲਿਖੋ(t); \
+             ਜੇ ਸੱਚਮੁੱਲ(ਸੱਚ) && ਲੰਬਾਈ(t) == 9 && ਬਾਈਟ(t, 0) == 224 { ਵਾਪਸ 42; } \
+             ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "typed emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        let typed = Command::new(&built).output().unwrap();
+        assert_eq!(typed.status.code(), Some(42), "typed run");
+        assert_eq!(String::from_utf8(typed.stdout).unwrap(), "ਸਤਿ");
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਲਿਖਤ = 1; ਵਾਪਸ 1; }\n",
+            "ਕੰਮ f(b: ਤਰਕ) -> ਤਰਕ { ਵਾਪਸ b; }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ f(1); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { ਵਾਪਸ 1; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{bad}");
+        }
+        // Bootstrap proof E45: stage1 emitter (built by stage0
+        // Rust compiler) compiles its own source; clang+host_io
+        // builds stage2; stage2 emits byte-identical IR for the
+        // same source. Subset sach: the self-hosted compiler
+        // covers the language subset its own source uses, not
+        // yet full stage0 feature parity.
+        let emitter_source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("selfhost")
+            .join("emitter.nirmal");
+        let stage1_ir = Command::new(&emitter)
+            .arg(&emitter_source)
+            .output()
+            .unwrap();
+        assert_eq!(stage1_ir.status.code(), Some(42), "stage1 self emit");
+        fs::write(&ll, &stage1_ir.stdout).unwrap();
+        let stage2 = dir.0.join("emitter-stage2");
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&stage2),
+        );
+        let stage2_ir = Command::new(&stage2)
+            .arg(&emitter_source)
+            .output()
+            .unwrap();
+        assert_eq!(stage2_ir.status.code(), Some(42), "stage2 self emit");
+        assert_eq!(
+            stage1_ir.stdout, stage2_ir.stdout,
+            "bootstrap IR byte-identical"
+        );
     }
 
     #[test]
