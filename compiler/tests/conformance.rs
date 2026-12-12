@@ -152,3 +152,34 @@ fn conformance_evidence_references_resolve() {
         }
     }
 }
+
+#[test]
+fn conformance_cases_unique_and_every_spec_accounted() {
+    let rows = rows();
+    let mut cases = HashSet::new();
+    for r in &rows {
+        assert!(cases.insert(&r[2]), "{}: duplicate case text", r[0]);
+    }
+    // Every spec/examples draft must either carry conformance rows or be
+    // named here as a known gap — a new spec cannot silently escape the
+    // table. v0.9 natural-Punjabi has no rows yet (dialect track, C19);
+    // remove it from this list when its cases land.
+    const KNOWN_GAPS: &[&str] = &["spec/NATURAL-PUNJABI-v0.9.md"];
+    let with_rows: HashSet<&str> = rows.iter().map(|r| r[1].as_str()).collect();
+    for sub in ["spec", "examples"] {
+        let dir = repo_root().join("docs").join(sub);
+        for e in fs::read_dir(&dir).unwrap().flatten() {
+            let rel = format!("{sub}/{}", e.file_name().to_string_lossy());
+            assert!(
+                with_rows.contains(rel.as_str()) || KNOWN_GAPS.contains(&rel.as_str()),
+                "{rel}: spec draft has no conformance rows and is not a known gap"
+            );
+        }
+    }
+    for gap in KNOWN_GAPS {
+        assert!(
+            !with_rows.contains(gap),
+            "{gap}: now has rows — remove it from KNOWN_GAPS"
+        );
+    }
+}
