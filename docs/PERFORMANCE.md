@@ -1503,6 +1503,35 @@ byte-identical sha256
 e8a000bd9f500c49f8e2c0aa605f30fec28d9436fa092b6ee22a70efd57bf829,
 819,394 B IR, source 169,461 B). Bacha: ik instantiation
 per generic name (dooji instantiation reject, guess nahi).
+### E66. Selfhost min/max parity (2026-12-12, C06)
+Emitter vich branchless ਘੱਟੋਘੱਟ/ਵੱਧੋਵੱਧ (aliases ਛੋਟਾ/ਵੱਡਾ):
+integer native-width llvm.smin/smax/umin/umax signedness
+mutabik, float IEEE llvm.minimum/maximum (NaN propagate),
+type context ya pehle argument ton, dooja argument ohi type
+adopt karda hai, user-declared function jeetda hai. Fixture
+(minmax.nirmal + ਮੁੱਖ) emitter IR clang exit 42, stage0 vi 42;
+f32 maximum, u64 umin, context i8 smin sahi; galat arity /
+type mismatch 4 case exit 1. Note: int-narrowing ਜਾਂਚਬਦਲੀ
+stage0 vich allowed nahi (conversion_allowed int->int nahi),
+quota alloc (E64, N1 local) te nirbhar hai, is layi C06 da
+agla independent gap min/max leya.
+Bootstrap byte-identical sha256
+4bd422e73d86121d51af81f1907a816497d097a707d460ba3d81fe3efd051f6f,
+820,277 B IR, source 168,390 B, stage2 98,648 B.
+
+### E67. Selfhost FMA parity (2026-12-12, C06)
+Emitter vich explicit ਫਮਾ (aliases ਗੁਣਾਜੋੜ/ਗੁਣਾਜੋੜੋ):
+stage0 signature f64 x3 -> f64, llvm.fma.f64, rounding
+ik vaari, chup-chaap contraction nahi, user-declared
+function jeetda hai. Fixture emitter IR clang exit 42,
+stage0 vi 42, 3 fma call; galat arity / non-f64
+argument 4 case exit 1.
+Bootstrap byte-identical sha256
+f7a9cdd397f7e5b9593baf3cdf7f77c2de8050822fb8112e0037f0a4f136ab88,
+854,016 B IR, source 177,277 B, stage2 99,264 B.
+Note: float exponent literal emitter vich hale nahi
+(E64 unmerged), native float fixture main te vi fail
+hai — C06 ton bahar, pehlan da.
 
 ### C16. Optimizer/proof: non-negative counter, offset index, subtraction accumulator (2026-12-12)
 Proof elimination sirf jithe static proof pakka; doubt = check barkarar.
