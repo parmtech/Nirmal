@@ -2580,3 +2580,60 @@ Bootstrap byte-identical sha256
 38cc542079b3aaa3e21e4ab6e3bc7fe16f39b9652a32c833e9544e16269128a2,
 IR 1,138,398 B, source 394,282 B, stage2 195,592 B.
 Cargo lib 109 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E99. Differential integer width edge synthetic (2026-12-12, C06)
+differential.py vich synthetic int width case add:
+min/max literal har width (ਪੂਰਨ੮/੧੬/੩੨/੬੪, ਕੁਦਰਤੀ੮/੧੬/
+੩੨/੬੪, ਪੂਰਨਆਕਾਰ/ਕੁਦਰਤੀਆਕਾਰ), hex/binary, shift
+boundary (i8 <<7 = -128, u64 <<63), division sign,
+signed/unsigned compare, checked conversion widen/
+narrow-ok/narrow-trap/sign-trap, runtime overflow trap
+i8/u8/i64/u64 + underflow u8 + mul i16, minmax width —
+17 match case; literal out-of-range (i8/u8-neg/i32/u64/
+hex), invalid/empty/upper-prefix base, mixed-width add
+10 case dono-reject.
+Pehla run asal C06 bug labhya: 0x/0b literal emitter
+vich hai hi nahi si (stage0 lowercase 0x/0b dinda hai,
+0X/0B reject). Hun ਸ਼ਾਬਦਿਕ 0x/0b parse karda hai,
+decimal digit array (ਬੇਸਅੰਕ little-endian) naal
+range-check har width + emission, u64 max hex samet,
+float context vich vi; invalid digit/empty reject
+stage0 barabar.
+Differential pehlan-baad: cases 180 -> 207, match
+118 -> 135, both-reject 50 -> 60, known-gap 12,
+mismatch 0, skipped 0.
+Bootstrap byte-identical sha256
+73e30262e73b0d3e4adf29de4af8c65c03b30f101521304085bb7f96659cc730,
+IR 1,164,768 B, source 400,998 B, stage2 195,648 B.
+Cargo lib 109 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E100. Differential struct/enum/match edge synthetic (2026-12-12, C06)
+differential.py vich synthetic struct/enum/match case add:
+field order, copy/mutation, param/return, generic
+struct/enum, field/payload scalar type (i64/float/bool),
+nested match, unit enum — 15 match case; nested/empty
+struct, mixed/struct payload, enum-in-struct, wildcard/
+guard, struct/enum compare, missing/unknown/dup field,
+nonexhaustive/dup arm, unknown variant, payload type/
+arity, unit payload, immutable field, text/ptr field,
+recursive struct, nested same-var binding — 24 case
+dono-reject. Design C09 da hai, emitter behavior hi
+stage0 barabar kita.
+Pehla run 4 asal C06 bug labhe: (1) nested ਮਿਲਾਨ reject
+hunda si — bahar wale match di seen-arm halat (ਖੇਤਰਵੇਖੇ)
+andar wala match saaf kar dinda si, dooji arm duplicate
+lagdi si; hun arm block aale-duaale stack te save/restore.
+(2) struct/enum comparison invalid IR chhapda si (clang
+fail), stage0 reject karda hai; hun emitter vi reject.
+(3) struct field ਲਿਖਤ/ਚੋਣ/ਬਣਤਰ/pointer accept hunda si,
+recursive struct construction segfault karda si; hun field
+sirf scalar, stage0 barabar. (4) nested match ikko binding
+naam shadow ban janda si (galat value); hun duplicate
+binding reject.
+Differential pehlan-baad: cases 207 -> 246, match
+135 -> 150, both-reject 60 -> 84, known-gap 12,
+mismatch 0, skipped 0.
+Bootstrap byte-identical sha256
+15e73b1b5ae18a38c402d8b38838fb86f8ffb5d90bad3c1169a7ddf5d4bb08fe,
+IR 1,168,751 B, source 403,286 B, stage2 195,712 B.
+Cargo lib 109 + bin 11 + 4 + 1 + native 22/22 + 4 pass.

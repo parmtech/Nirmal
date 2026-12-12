@@ -924,6 +924,83 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "{src}");
         }
+        // E99 integer width differential: 0x/0b literal
+        // emitter vich hai hi nahi si (stage0 lowercase
+        // 0x/0b dinda hai, invalid/empty/upper reject);
+        // hun decimal digit array naal range-check +
+        // emission, u64 max hex samet. differential.py
+        // synthetic int 27 case stage0 barabar.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ 0x2A != 42 { ਵਾਪਸ 1; } \
+             ਜੇ 0b101010 != 42 { ਵਾਪਸ 2; } \
+             ਰੱਖ a: ਕੁਦਰਤੀ੬੪ = 0xFFFFFFFFFFFFFFFF; \
+             ਜੇ a % 10 != 5 { ਵਾਪਸ 3; } \
+             ਰੱਖ b: ਪੂਰਨ੮ = -0x80; ਜੇ b != -128 { ਵਾਪਸ 4; } \
+             ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("18446744073709551615"), "{ir}");
+        fs::write(&ll, ir.as_bytes()).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        for src in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0xG; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0b2; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0x; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0X2A; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a: ਕੁਦਰਤੀ੮ = 0x100; ਵਾਪਸ 42; }\n",
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{src}");
+        }
+        // E100 struct/enum/match differential: nested ਮਿਲਾਨ
+        // pehlan reject hunda si (seen-arm halat clobber),
+        // struct/enum compare invalid IR chhapda si, text/
+        // enum/recursive struct field accept hunda si; hun
+        // nested match exit 42, baaki reject stage0 barabar.
+        // differential.py synthetic struct-enum 39 case.
+        fs::write(
+            &input,
+            "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਅਸਫਲ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(40) { \
+             ਸਫਲ(x) => { ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(2) { \
+             ਸਫਲ(y) => { ਵਾਪਸ x + y; } ਅਸਫਲ(e) => { ਵਾਪਸ e; } \
+             ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } } } ਅਸਫਲ(e) => { ਵਾਪਸ e; } \
+             ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } } }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        for src in [
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ p = ਬਿੰਦੂ { x: 40, y: 2 }; \
+             ਰੱਖ q = ਬਿੰਦੂ { x: 40, y: 2 }; ਜੇ p == q { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+            "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਨਤੀਜਾ::ਸਫਲ(42) != ਨਤੀਜਾ::ਕੁਝਨਹੀਂ \
+             { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+            "ਬਣਤਰ ਬ { a: ਲਿਖਤ, b: ਪੂਰਨ੩੨ }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+            "ਬਣਤਰ ਗੰਢ { ਅਗਲਾ: ਗੰਢ, v: ਪੂਰਨ੩੨ }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+            "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਅਸਫਲ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(40) { \
+             ਸਫਲ(x) => { ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(2) { \
+             ਸਫਲ(x) => { ਵਾਪਸ x + 40; } ਅਸਫਲ(e) => { ਵਾਪਸ e; } \
+             ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } } } ਅਸਫਲ(e) => { ਵਾਪਸ e; } \
+             ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } } }\n",
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{src}");
+        }
         // Expression subset: (2 + 3) * 4 + 28 = 48, same
         // observable behavior as the stage0 build.
         fs::write(&input, "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ (੨ + 3) * 4 + 28; }\n").unwrap();
