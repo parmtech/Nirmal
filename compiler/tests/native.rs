@@ -253,6 +253,50 @@ mod linux {
         }
     }
 
+
+    #[test]
+    fn unsupported_target_and_feature_diagnosed() {
+        // v0.6-03: unsupported target/feature is a diagnostic, never a
+        // silently ignored flag; the supported target + feature build.
+        let dir = TempDir::new();
+        let out = dir.0.join("target-prog");
+        for args in [
+            vec!["--target", "aarch64-unknown-linux-gnu"],
+            vec!["--target", "riscv64-unknown-linux-gnu"],
+            vec!["--target-feature", "sve"],
+            vec!["--target-feature", "avx512f"],
+            vec!["--target-feature", "avx2", "--target-feature", "avx2"],
+        ] {
+            let result = compiler("build", "module-math.nirmal")
+                .args(&args)
+                .args(["--entry", "ਜੋੜ", "-o"])
+                .arg(&out)
+                .output()
+                .unwrap();
+            assert!(!result.status.success(), "{args:?}: {result:?}");
+            let message = String::from_utf8(result.stderr).unwrap();
+            assert!(
+                message.contains("unsupported") || message.contains("repeated"),
+                "{args:?}: {message}"
+            );
+            assert!(!out.exists(), "{args:?} published output on failure");
+        }
+        success(
+            compiler("build", "module-main.nirmal")
+                .arg(fixture("module-math.nirmal"))
+                .args([
+                    "--target",
+                    "x86_64-unknown-linux-gnu",
+                    "--target-feature",
+                    "avx2",
+                    "-O2",
+                    "-o",
+                ])
+                .arg(&out),
+        );
+        assert_eq!(run(&out).code(), Some(42));
+    }
+
     #[test]
     fn native_unoptimized() {
         exercise("-O0");

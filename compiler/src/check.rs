@@ -584,6 +584,13 @@ impl<'a> Body<'a> {
                 Ok(())
             }
             Expr::Name(name, _) => {
+                // Function name as ਕੰਮਪਤਾ value: copyable code
+                // pointer, nothing to move or borrow.
+                if !self.locals.contains_key(name.as_str())
+                    && self.signatures.contains_key(name.as_str())
+                {
+                    return Ok(());
+                }
                 let (ty, origin) = {
                     let binding = self.read(name)?;
                     (binding.ty, binding.origin.clone())
@@ -981,6 +988,25 @@ impl<'a> Body<'a> {
                 return Ok(want);
             }
         }
+        // Function name as a ਕੰਮਪਤਾ value (v0.5-16): the signature
+        // must match exactly; incompatible signatures are distinct
+        // types and the mismatch is diagnosed, never converted.
+        if let (Some(want), Expr::Name(name, span)) =
+            (expected.filter(|t| t.is_fn_ptr()), expr)
+        {
+            if !self.locals.contains_key(name.as_str()) {
+                if let Some(f) = self.signatures.get(name.as_str()) {
+                    let params: Vec<Ty> = f.params.iter().map(|(_, t)| *t).collect();
+                    return match Ty::fn_ptr(&params, f.result) {
+                        Some(actual) if actual == want => Ok(want),
+                        _ => Err(format!(
+                            "invalid function pointer signature: '{name}' does not match {} at byte {span} (v0.5-16)",
+                            spelling(want)
+                        )),
+                    };
+                }
+            }
+        }
         match expr {
             Expr::QualifiedCall(module, name, _, _) => Err(format!(
                 "missing import: '{module}::{name}' is a module call; ਵਰਤ {module}; and link the modules first (v0.5-13)"
@@ -1099,6 +1125,13 @@ impl<'a> Body<'a> {
                 .map(|_| Ty::Text)
                 .map_err(|_| "text literal byte length out of range for ਪੂਰਨ੩੨".into()),
             Expr::Name(name, span) => {
+                if !self.locals.contains_key(name.as_str())
+                    && self.signatures.contains_key(name.as_str())
+                {
+                    return Err(format!(
+                        "function '{name}' as a value needs a ਕੰਮਪਤਾ type from context; the signature is never guessed at byte {span}"
+                    ));
+                }
                 let ty = self.read(name)?.ty;
                 if !ty.is_ref() && self.active_borrow(name) == Some(true) {
                     return Err(format!(
@@ -1113,6 +1146,23 @@ impl<'a> Body<'a> {
                 Ok(Ty::I32)
             }
             Expr::Call(name, args, span) => {
+                // Indirect call through a ਕੰਮਪਤਾ local/parameter.
+                if let Some(binding) = self.locals.get(name.as_str()) {
+                    if let Some((params, result)) = binding.ty.fn_sig() {
+                        let mut types = Vec::new();
+                        for (i, arg) in args.iter().enumerate() {
+                            types.push(self.expr_ctx(arg, params.get(i).copied())?);
+                            self.consume(arg, None)?;
+                        }
+                        check_args(
+                            name,
+                            *span,
+                            params.iter().map(|t| ("argument", *t)),
+                            &types,
+                        )?;
+                        return Ok(result);
+                    }
+                }
                 if is_checked_conversion(name) {
                     let target = expected.ok_or_else(|| {
                         "ਜਾਂਚਬਦਲੀ needs a target type from context (annotation, assignment, return or argument); the target is never guessed".to_string()
@@ -2004,6 +2054,53 @@ mod tests {
         reject(
             "ਕੰਮ f(p: *ਪੂਰਨ੩੨, q: *ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ p < q; }",
             "only + - == !=",
+        );
+    }
+
+    #[test]
+    fn v05_function_pointer_subset() {
+        // v0.5-16: exact signature, alias spelling, pass/return,
+        // indirect call through local and parameter.
+        valid(
+            "ਕੰਮ ਦੁੱਗਣਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x * 2; }
+             ਕੰਮ ਲਾਗੂ(f: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ f(x); }
+             ਕੰਮ ਚੁਣ() -> ਕਾਰਜਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਦੁੱਗਣਾ; }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                 ਰੱਖ g: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਦੁੱਗਣਾ;
+                 ਰੱਖ h = g;
+                 ਰੱਖ k = ਚੁਣ();
+                 ਵਾਪਸ ਲਾਗੂ(h, 10) + k(11);
+             }",
+        );
+        // Invalid signatures rejected, never converted.
+        reject(
+            "ਕੰਮ ਦੁੱਗਣਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }
+             ਕੰਮ f() { ਰੱਖ g: ਕੰਮਪਤਾ(ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ = ਦੁੱਗਣਾ; }",
+            "invalid function pointer signature",
+        );
+        reject(
+            "ਕੰਮ ਦੁੱਗਣਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }
+             ਕੰਮ f() { ਰੱਖ g: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਦੁੱਗਣਾ; }",
+            "invalid function pointer signature",
+        );
+        reject(
+            "ਕੰਮ ਦੁੱਗਣਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }
+             ਕੰਮ f() { ਰੱਖ g = ਦੁੱਗਣਾ; }",
+            "never guessed",
+        );
+        // Indirect call argument checking.
+        reject(
+            "ਕੰਮ f(g: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ g(ਸੱਚ); }",
+            "type mismatch",
+        );
+        reject(
+            "ਕੰਮ f(g: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ g(1, 2); }",
+            "wrong argument count",
+        );
+        // Safe function pointer is never null.
+        reject(
+            "ਕੰਮ f() { ਰੱਖ g: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਖਾਲੀਪਤਾ; }",
+            "never null",
         );
     }
 

@@ -1,0 +1,8 @@
+// v0.5-16 function pointers: ਕੰਮਪਤਾ exact signature, indirect call,
+// pass as argument. Exit 42 proves native behaviour.
+ਕੰਮ ਦੁੱਗਣਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x * 2; }
+ਕੰਮ ਲਾਗੂ(f: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ f(x); }
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ g: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਦੁੱਗਣਾ;
+    ਵਾਪਸ ਲਾਗੂ(g, 21);
+}

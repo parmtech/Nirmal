@@ -10,15 +10,18 @@ use std::process::{self, Command, ExitCode, Stdio};
 const USAGE: &str = "Nirmal • ਨਿਰਮਲ
   nirmal check INPUT...
   nirmal emit-ir INPUT... [--entry NAME] [--export NAME=ALIAS]... [-o FILE]
-  nirmal emit-obj INPUT... [--entry NAME] [--export NAME=ALIAS]... [-O0|-O2] -o FILE
-  nirmal build INPUT... [--entry NAME] [-O0|-O2] -o FILE
+  nirmal emit-obj INPUT... [--entry NAME] [--export NAME=ALIAS]... [-O0|-O2] [--target TRIPLE] [--target-feature FEATURE]... -o FILE
+  nirmal build INPUT... [--entry NAME] [-O0|-O2] [--target TRIPLE] [--target-feature FEATURE]... -o FILE
 
 Several INPUT files are linked as modules (ਮੋਡੀਊਲ/ਵਰਤ/ਜਨਤਕ, v0.5);
 --entry may be qualified as ਮੋਡੀਊਲ::ਕੰਮ.
 
 Add --single-core to permit explicit shared storage in a serialized program.
 build defaults to ਮੁੱਖ. Native builds use clang or NIRMAL_CLANG.
-emit-ir writes unoptimized LLVM IR to stdout unless given -o.";
+emit-ir writes unoptimized LLVM IR to stdout unless given -o.
+Supported target: x86_64-unknown-linux-gnu only (v0.6-03); unsupported
+targets/features are diagnosed, never silently ignored. Features:
+sse2, sse4.2, avx, avx2, bmi2, popcnt, lzcnt, fma.";
 const MAIN: &str = "
 define i32 @main() nounwind {
   %result = call i32 @nirmal_entry()
@@ -42,6 +45,38 @@ struct Options {
     exports: Vec<(String, String)>,
     single_core: bool,
     optimization: &'static str,
+    features: Vec<&'static str>,
+}
+
+/// v0.6-03: unsupported target/feature diagnosed, never silently ignored.
+/// Only x86_64-unknown-linux-gnu is implemented; AArch64/RISC-V are spec
+/// targets, not compiler targets yet — saying so is the honest diagnostic.
+const SUPPORTED_TARGET: &str = "x86_64-unknown-linux-gnu";
+const SUPPORTED_FEATURES: &[&str] = &[
+    "sse2", "sse4.2", "avx", "avx2", "bmi2", "popcnt", "lzcnt", "fma",
+];
+
+fn check_target(triple: &str) -> Result<(), String> {
+    if triple == SUPPORTED_TARGET {
+        Ok(())
+    } else {
+        Err(format!(
+            "unsupported target {triple:?}: only {SUPPORTED_TARGET} is implemented (v0.6-03)"
+        ))
+    }
+}
+
+fn check_feature(name: &str) -> Result<&'static str, String> {
+    SUPPORTED_FEATURES
+        .iter()
+        .copied()
+        .find(|f| *f == name)
+        .ok_or_else(|| {
+            format!(
+                "unsupported target feature {name:?} for {SUPPORTED_TARGET}: supported features are {} (v0.6-03)",
+                SUPPORTED_FEATURES.join(", ")
+            )
+        })
 }
 
 fn options() -> Result<Option<Options>, String> {
@@ -68,6 +103,8 @@ fn options() -> Result<Option<Options>, String> {
     let mut exports = Vec::new();
     let mut single_core = false;
     let mut opt = None;
+    let mut target_seen = false;
+    let mut features: Vec<&'static str> = Vec::new();
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("-o") if output.is_none() && action != Action::Check => {
@@ -88,6 +125,20 @@ fn options() -> Result<Option<Options>, String> {
                 exports.push((normalize_name(name), alias.to_owned()));
             }
             Some("--single-core") if !single_core => single_core = true,
+            Some("--target") if native && !target_seen => {
+                target_seen = true;
+                let triple = args.next().ok_or("missing target triple")?;
+                check_target(triple.to_str().ok_or("expected UTF-8 target triple")?)?;
+            }
+            Some("--target-feature") if native => {
+                let name = args.next().ok_or("missing target feature")?;
+                let feature =
+                    check_feature(name.to_str().ok_or("expected UTF-8 target feature")?)?;
+                if features.contains(&feature) {
+                    return Err(format!("repeated target feature {feature:?}"));
+                }
+                features.push(feature);
+            }
             Some(path) if !path.starts_with('-') => inputs.push(PathBuf::from(path)),
             Some("-O0") if opt.is_none() && native => opt = Some("-O0"),
             Some("-O2") if opt.is_none() && native => opt = Some("-O2"),
@@ -108,6 +159,7 @@ fn options() -> Result<Option<Options>, String> {
         exports,
         single_core,
         optimization: opt.unwrap_or("-O0"),
+        features,
     }))
 }
 
@@ -209,6 +261,11 @@ fn native(ir: &str, opts: &Options, out: &Path, runtime: Option<&Path>) -> Resul
     cmd.args([
         "--target=x86_64-unknown-linux-gnu",
         opts.optimization,
+    ]);
+    for feature in &opts.features {
+        cmd.arg(format!("-m{feature}"));
+    }
+    cmd.args([
         "-x",
         "ir",
         "-",

@@ -346,3 +346,26 @@ oh speed surakhya chhad ke hi mildi hai, manzoor nahi. Asal agla
 try range proof hai (N2 E10 conclusion ohi): je operand di hadd
 pakki hove taan check emit hi na karo. Quantum-simulation lagu
 nahi hoyi — overflow check deterministic classical masla hai.
+
+## E11. Function pointer indirect call (2026-12-12, N1 v0.5-16)
+
+fib(32) entry call through ਕੰਮਪਤਾ vs direct, -O2, 15 runs, exit 42:
+Nirmal fnptr 0.0184/0.0193s, 15,920 B · Nirmal direct
+0.0182/0.0188s · C clang fnptr (unchecked) 0.0106/0.0111s,
+15,968 B. Indirect entry call da cost noise andar hai (ik call);
+checked-arithmetic farak E9 wala hi hai. Zig not measured
+(toolchain unavailable). Quantum-simulation lagu nahi hoyi.
+
+## E12. Target feature avx2 — scalar checked loop (2026-12-12, N1 v0.6-03)
+
+100M i64 checked-add loop, -O2, 15 runs, exit 42 verify, shared VM.
+Nirmal baseline 0.0549/0.0813s 15,880 B · Nirmal `--target-feature avx2`
+0.0552/0.0818s 15,880 B · C clang checked 0.0550/0.0813s 15,936 B ·
+C clang avx2 0.0547/0.0769s · Rust checked 0.0553/0.0825s 4,479,672 B.
+Zig not measured (toolchain unavailable).
+
+**Faisla (sach):** avx2 scalar checked loop te koi fayda nahi dinda
+(loop vectorizable nahi, overflow trap har iteration) — feature flag
+sahi pass hunda hai par speed claim nahi. Checked semantics vich
+Nirmal C/Rust barabar hai (E9 conclusion kayam). Vector fayda layi
+array/SIMD slice chahida hai, oh agla experiment hai.

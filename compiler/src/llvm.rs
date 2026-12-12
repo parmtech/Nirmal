@@ -267,7 +267,7 @@ fn ty(t: Ty) -> &'static str {
         // ਅੱਖਰ is a 4-byte Unicode scalar in an i32.
         None => match t {
             // A checked reference is a plain native pointer.
-            Ty::Shared(_) | Ty::Exclusive(_) | Ty::RawShared(_) | Ty::RawExclusive(_) => "ptr",
+            Ty::Shared(_) | Ty::Exclusive(_) | Ty::RawShared(_) | Ty::RawExclusive(_) | Ty::FnPtr(_) => "ptr",
             Ty::Struct(i) => STRUCT_NAMES[i as usize],
             Ty::Enum(i) => ENUM_NAMES[i as usize],
             Ty::F32 => "float",
@@ -948,6 +948,14 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 )
             }
             Expr::Name(name, _) => {
+                // Function name as ਕੰਮਪਤਾ value: the plain native
+                // code pointer, no trampoline or dispatch table.
+                if let Some(want) = expected.filter(|t| t.is_fn_ptr()) {
+                    if !self.locals.contains_key(name.as_str()) {
+                        let (index, _, _) = self.signatures[name.as_str()];
+                        return Value(want, format!("@nirmal_fn_{index}"));
+                    }
+                }
                 let (kind, id) = self.locals[name.as_str()];
                 // Reference <-> raw pointer coercions are identity
                 // at the native pointer level.
@@ -964,6 +972,32 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 Value(kind, self.temp(format!("load {}, ptr %slot{id}", ty(kind))))
             }
             Expr::Call(name, args, _) => {
+                // Indirect call through a ਕੰਮਪਤਾ local/parameter:
+                // one native indirect call at the exact signature.
+                if let Some((kind, slot)) = self.locals.get(name.as_str()).copied() {
+                    if let Some((params, result)) = kind.fn_sig() {
+                        let callee = self.temp(format!("load ptr, ptr %slot{slot}"));
+                        let values: Vec<_> = args
+                            .iter()
+                            .enumerate()
+                            .map(|(i, arg)| self.expr_ctx(arg, params.get(i).copied()))
+                            .collect();
+                        let params: Vec<_> =
+                            values.iter().map(ToString::to_string).collect();
+                        let call = format!(
+                            "call {} {}({})",
+                            ty(result),
+                            callee,
+                            params.join(", ")
+                        );
+                        return if result == Ty::Unit {
+                            self.line(call);
+                            Value(Ty::Unit, String::new())
+                        } else {
+                            Value(result, self.temp(call))
+                        };
+                    }
+                }
                 if let Some(hw) = hardware(name) {
                     return self.hardware_call(hw, args);
                 }
@@ -1458,7 +1492,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn identity_arithmetic_emits_no_trap_check() {
         let fs = parse(
             "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ (x + 0) * 1; } ਕੰਮ g(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x * 0; }",
@@ -1471,6 +1504,7 @@ mod tests {
         assert!(ir.contains("call { i32, i1 } @llvm.smul.with.overflow"), "{ir}");
     }
 
+    #[test]
     fn checked_before_lowering() {
         let invalid = parse("ਕੰਮ f() { ਰੱਖ x = 42; x = 0; }").unwrap();
         assert!(emit(&invalid, None).is_err());

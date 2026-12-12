@@ -42,6 +42,13 @@ pub enum Ty {
     /// to 8/16/32/64): no allocation, no boxing, tag dispatch is a
     /// plain switch. Copyable, passed/returned by value.
     Enum(u8),
+    /// ਕੰਮਪਤਾ(params) -> result function pointer (v0.5-16). The
+    /// scalar signature is packed into the u32 (count, up to 4
+    /// scalar params, scalar-or-unit result), so no registry is
+    /// needed and incompatible signatures are distinct types.
+    /// Lowering is a plain native code pointer: indirect call, no
+    /// allocation, no dispatch table. Never null in safe code.
+    FnPtr(u32),
     Bool,
     Text,
     Unit,
@@ -70,7 +77,8 @@ impl Ty {
             | Ty::RawShared(_)
             | Ty::RawExclusive(_)
             | Ty::Struct(_)
-            | Ty::Enum(_) => return None,
+            | Ty::Enum(_)
+            | Ty::FnPtr(_) => return None,
         })
     }
     pub fn is_int(self) -> bool {
@@ -160,12 +168,52 @@ impl Ty {
     pub fn is_exclusive_ptr(self) -> bool {
         matches!(self, Ty::Exclusive(_) | Ty::RawExclusive(_))
     }
+    /// Pack a scalar function signature (<=4 params) into FnPtr.
+    pub fn fn_ptr(params: &[Ty], result: Ty) -> Option<Ty> {
+        if params.len() > 4 {
+            return None;
+        }
+        let mut code = params.len() as u32;
+        for (i, param) in params.iter().enumerate() {
+            let idx = Self::SCALARS.iter().position(|t| t == param)? as u32;
+            code |= idx << (3 + 4 * i);
+        }
+        let result_idx = if result == Ty::Unit {
+            15
+        } else {
+            Self::SCALARS.iter().position(|t| *t == result)? as u32
+        };
+        code |= result_idx << 19;
+        Some(Ty::FnPtr(code))
+    }
+    /// (params, result) of a FnPtr type.
+    pub fn fn_sig(self) -> Option<(Vec<Ty>, Ty)> {
+        let Ty::FnPtr(code) = self else { return None };
+        let count = (code & 0b111) as usize;
+        let params = (0..count)
+            .map(|i| Self::SCALARS[((code >> (3 + 4 * i)) & 0xf) as usize])
+            .collect();
+        let result_idx = (code >> 19) & 0xf;
+        let result = if result_idx == 15 {
+            Ty::Unit
+        } else {
+            Self::SCALARS[result_idx as usize]
+        };
+        Some((params, result))
+    }
+    pub fn is_fn_ptr(self) -> bool {
+        matches!(self, Ty::FnPtr(_))
+    }
     pub fn spelling(self) -> String {
         if let Ty::Struct(i) = self {
             return format!("ਬਣਤਰ#{i}");
         }
         if let Ty::Enum(i) = self {
             return format!("ਚੋਣ#{i}");
+        }
+        if let Some((params, result)) = self.fn_sig() {
+            let params: Vec<String> = params.iter().map(|t| t.spelling()).collect();
+            return format!("ਕੰਮਪਤਾ({}) -> {}", params.join(", "), result.spelling());
         }
         if let Some(inner) = self.ref_inner() {
             return if self.is_exclusive_ref() {
@@ -203,7 +251,8 @@ impl Ty {
             | Ty::RawShared(_)
             | Ty::RawExclusive(_)
             | Ty::Struct(_)
-            | Ty::Enum(_) => {
+            | Ty::Enum(_)
+            | Ty::FnPtr(_) => {
                 unreachable!("handled above")
             }
         }
@@ -413,6 +462,8 @@ fn reserved(word: &str) -> bool {
             | "ਗ੍ਰਹਿਣਛੱਡ"
             | "ਕ੍ਰਮਬੱਧ"
             | "ਪੱਕਾ"
+            | "ਕੰਮਪਤਾ"
+            | "ਕਾਰਜਪਤਾ"
             | "ਤਰਕ"
             | "ਲਿਖਤ"
             | "ਖਾਲੀ"
@@ -558,6 +609,24 @@ impl Parser {
             };
             return made.ok_or_else(|| {
                 self.err("reference inner type must be a scalar (numeric, ਤਰਕ or ਅੱਖਰ)")
+            });
+        }
+        if self.eat("ਕੰਮਪਤਾ") || self.eat("ਕਾਰਜਪਤਾ") {
+            // ਕੰਮਪਤਾ(T, ...) -> R (alias ਕਾਰਜਪਤਾ), PROPOSED syntax.
+            self.need("(")?;
+            let mut params = Vec::new();
+            if !self.at(")") {
+                loop {
+                    params.push(self.ty()?);
+                    if !self.eat(",") {
+                        break;
+                    }
+                }
+            }
+            self.need(")")?;
+            let result = if self.eat("->") { self.ty()? } else { Ty::Unit };
+            return Ty::fn_ptr(&params, result).ok_or_else(|| {
+                self.err("function pointer signature must be scalar params (<=4) and scalar/unit result in this subset")
             });
         }
         // Gurmukhi and ASCII width spellings resolve to the same primitive.
