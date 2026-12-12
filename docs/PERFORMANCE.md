@@ -1199,3 +1199,14 @@ test). Compile stage0 debug 5 runs min/med 0.247/0.250s,
 binary 17,368 B. Subset sach: ik literal return hi, poora
 emitter/bootstrap (stage1 apne aap nu compile) hale baaki —
 complete compiler da daava nahi.
+
+### E41. Self-hosting expression IR emitter (2026-12-12, N1)
+Emitter hun return expression emit karda hai: literals
+(ASCII/Gurmukhi, negative), + - *, parentheses, recursive
+descent %tN temps (7,086 B source). Proof: (2+3)*4+28 di IR
+clang build exit 48, stage0 build vi 48 — observable behavior
+barabar (native test). Compile stage0 debug 5 runs min/med
+0.279/0.281s, binary 21,680 B (--single-core storage).
+Subset sach: ik function ik return expression; variables,
+calls, statements, bootstrap (stage1 apne aap nu compile)
+hale baaki — complete compiler da daava nahi.

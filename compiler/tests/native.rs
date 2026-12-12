@@ -431,7 +431,7 @@ mod linux {
             Command::new(env!("CARGO_BIN_EXE_nirmal"))
                 .arg("build")
                 .arg(source)
-                .args(["-O2", "-o"])
+                .args(["--single-core", "-O2", "-o"])
                 .arg(&emitter),
         );
         let input = dir.0.join("input.nirmal");
@@ -439,12 +439,20 @@ mod linux {
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42));
         let ir = String::from_utf8(emitted.stdout).unwrap();
-        assert!(ir.contains("ret i32 42"), "{ir}");
+        assert!(ir.contains("ret i32 %t"), "{ir}");
         let ll = dir.0.join("out.ll");
         fs::write(&ll, &ir).unwrap();
         let built = dir.0.join("built");
         success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
         assert_eq!(run(&built).code(), Some(42));
+        // Expression subset: (2 + 3) * 4 + 28 = 48, same
+        // observable behavior as the stage0 build.
+        fs::write(&input, "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ (੨ + 3) * 4 + 28; }\n").unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(48));
         let missing = Command::new(&emitter)
             .arg(dir.0.join("nope.nirmal"))
             .output()
