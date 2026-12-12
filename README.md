@@ -125,6 +125,9 @@ bash kernel/smoke.sh
 | [borrow](compiler/tests/fixtures/borrow.nirmal) | &T / &ਬਦਲ T ਉਧਾਰ, ਮਾਲਕੀ | exit 42 |
 | [struct](compiler/tests/fixtures/struct.nirmal) | ਬਣਤਰ, ਖੇਤਰ | manifest |
 | [enum](compiler/tests/fixtures/enum.nirmal) | ਚੋਣ, ਮਿਲਾਨ (exhaustive) | manifest |
+| [result](compiler/tests/fixtures/result.nirmal) | ਨਤੀਜਾ, ਚੋਣਵਾਂ, `?` | manifest |
+| [module](compiler/tests/fixtures/module-main.nirmal) | ਮੋਡੀਊਲ, ਵਰਤ, ਜਨਤਕ | manifest |
+| [float](compiler/tests/fixtures/float.nirmal) | ਦਸ਼ਮਲਵ, ਫਮਾ | manifest |
 
 ਹੋਰ ਮਿਸਾਲਾਂ ਤੇ ਉਹਨਾਂ ਦੇ ਨਿਯਮ: [docs/examples/EXAMPLES-AND-RULES-v0.2.md](docs/examples/EXAMPLES-AND-RULES-v0.2.md)। ਸਾਰੇ ਚੱਲਣ ਵਾਲੇ cases: [manifest.tsv](compiler/tests/fixtures/manifest.tsv)।
 
