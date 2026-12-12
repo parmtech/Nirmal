@@ -115,3 +115,16 @@ safety, misuse compile/run te reject, te har driver da test number
 (latency, throughput, galti rate). Pehla chhote driver (timer, console,
 disk) pakke karo, phir network/GPU val vado; har driver bina saboot de
 "chal reha hai" nahi aakhya javega.
+
+## Self-hosting — compiler Nirmal vich hi
+
+Hun da compiler Rust vich hai — eh pul (bridge) hai, manzil nahi.
+Benchmark number Nirmal de banaye native code de ne, compiler da time
+ohna vich nahi gineya janda. Owner order hai: compiler nu Nirmal vich
+hi banana shuru karo; jad compiler pura ho jave taan agle test owner
+dasange.
+
+Raah: pehla lexer/parser Nirmal vich, phir checker, phir IR emit —
+har hisse da output Rust wale naal mel khanda sabit karo (ikko input,
+ikko jawab). Jad Nirmal compiler apne aap nu compile karke ohi jawab
+deve, odo self-hosting sabit hovegi; us to pehla dawa nahi.
