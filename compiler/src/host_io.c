@@ -12,21 +12,54 @@ enum { MAX_LINE = 4096, TEXT_CAPACITY = 64 * 1024 };
 static uint8_t storage[TEXT_CAPACITY];
 static uint32_t used;
 
+// Buffered stdout (E68): the self-hosted emitter makes ~350k
+// tiny ਲਿਖੋ calls per self-emit; one write(2) plus two
+// signal(2) calls each dominated stage1 compile time
+// (strace: 349325 write + 698650 rt_sigaction). Buffer 64 KiB,
+// flush when full, before line input (prompt ordering), and
+// at normal exit via atexit. SIGPIPE is ignored once: a
+// closed pipe still yields a write error, at flush time.
+// Like C stdio, a trapping program may lose buffered output.
+enum { WRITE_CAPACITY = 64 * 1024 };
+static uint8_t write_buffer[WRITE_CAPACITY];
+static uint32_t write_used;
+static int write_ready;
+
+static int flush_write(void) {
+    uint32_t done = 0;
+    while (done < write_used) {
+        ssize_t n = write(STDOUT_FILENO, write_buffer + done,
+                          (size_t)(write_used - done));
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        done += (uint32_t)n;
+    }
+    int ok = done == write_used;
+    write_used = 0;
+    return ok;
+}
+
+static void flush_write_at_exit(void) { (void)flush_write(); }
+
 int32_t nirmal_write(const uint8_t *data, int32_t len) {
     if (len < 0 || (!data && len)) return -1;
     if (!len) return 0;
-    // A closed pipe should yield a write error in the hosted program.
-    void (*previous)(int) = signal(SIGPIPE, SIG_IGN);
-    if (previous == SIG_ERR) return -1;
+    if (!write_ready) {
+        if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) return -1;
+        if (atexit(flush_write_at_exit) != 0) return -1;
+        write_ready = 1;
+    }
     int32_t done = 0;
     while (done < len) {
-        ssize_t n = write(STDOUT_FILENO, data + done, (size_t)(len - done));
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) break;
-        done += (int32_t)n;
+        uint32_t room = WRITE_CAPACITY - write_used;
+        uint32_t chunk = (uint32_t)(len - done);
+        if (chunk > room) chunk = room;
+        memcpy(write_buffer + write_used, data + done, chunk);
+        write_used += chunk;
+        done += (int32_t)chunk;
+        if (write_used == WRITE_CAPACITY && !flush_write()) return -1;
     }
-    signal(SIGPIPE, previous);
-    return done == len ? len : -1;
+    return len;
 }
 
 static _Noreturn void input_error(const char *reason) {
@@ -39,6 +72,7 @@ const uint8_t *nirmal_read(int32_t *byte_len) {
     uint8_t line[MAX_LINE + 1];
     uint32_t n = 0;
     if (!byte_len) input_error("invalid length pointer");
+    (void)flush_write();
     for (;;) {
         int c = fgetc(stdin);
         if (c == EOF) {
