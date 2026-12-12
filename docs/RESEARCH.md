@@ -60,6 +60,65 @@ research us bar to uppar jaan da rasta hai, shortcut claim nahi.
   C/Rust/Zig bar naal number, faisla document. Naam vadda hon naal
   strategy best nahi ban jandi; number bananda hai.
 
+## Quantum simulation — classical vich nakal (owner direction)
+
+Quantum asal hardware te sidha nahi lagda, par **classical machine vich
+ohdi simulation/nakal** karke aisa system ban sakda hai jo ohde wangu
+behave kare — superposition wali soch (kai jawab ikko vaar parkho),
+interference wali chhant (galat raah katto, sahi raah vadhao),
+entanglement wali judai (ik faisla dooje nu bandhe). Je eh nakal asal
+kam vich wadhiya perform kare, hor wadhiya; na kare taan number likh ke
+chhaddo. Naam "quantum" hon naal speed nahi aundi — algorithm te
+hardware da best use hi speed dinda hai.
+
+### Simulation tareeke (har ik da kharcha saaf)
+
+| Tareeka | Ki karda hai | Kharcha / hadd | Nirmal test |
+| --- | --- | --- | --- |
+| State-vector | saare 2^n amplitude rakho | memory exponential; ~30 qubit to agge aam machine rukdi hai | chhote n te sahi jawab parkho; memory napo |
+| Stabilizer/Clifford | khaas gate set polynomial vich | har circuit nahi chalda | je masla Clifford vich aave, eh sab to sasta |
+| Tensor network / MPS | judai (entanglement) ghatt hove taan compress | zyada judai = kharcha phat da hai | bond dimension vs galti vs time napo |
+| Amplitude / Monte Carlo | sample karke andaza | andaza hai, pakka jawab nahi | galti di hadd likho; destructive kam te banned |
+| Quantum-inspired classical | annealing, parallel tempering, population search | classical hi hai, jaadu nahi | scheduler/policy khoj vich C/Rust/Zig bar naal napo |
+
+Sach: simulation asal quantum to tez hon da claim nahi hai. Fayda eh hai
+ke **soch da tareeka** — kai candidate ikko vaar, interference wali
+chhant, judde faisle — classical algorithm nu behtar bana sakda hai,
+khaas karke khoj/optimization te dialect matlab chunan vich (kai boli
+candidate, context naal sahi wala vadhe, galat katte; sure na hove taan
+clarification — ohi rule).
+
+### Hardware da best use, ghatt resources, wadh results
+
+- **Memory pehla:** amplitude float32 vs float64 galti nap ke chuno;
+  sparse/bitset representation jithe zero zyada hon; cache-line hisaab
+  data rakho. Ghatt memory = cache vich fit = tez.
+- **SIMD/vector:** ikko operation kai amplitude te — LLVM auto-vectorize
+  sabit karo IR/asm vekh ke, andaza nahi.
+- **Parallel:** core hisaab kam vando, lock-free, per-CPU data (kernel
+  vich baneya hai) — synchronization kharcha napo.
+- **Precision budget:** har experiment vich galti di hadd pehla likho;
+  zyada precision bina lod de = resources barbaad.
+- **Chhota binary, chhota text:** E1/E3 wali takat rakho; simulation
+  library vi size budget vich rahe.
+
+### Experiments queue (wadhiya tests document karo)
+
+- Q1: state-vector chhota prototype (n=10..24), time/memory har n te,
+  C/Rust/Zig ikko kam naal tulna. Exponential diwaar kithe aundi hai, likho.
+- Q2: tensor/MPS vs state-vector ikko masle te — bond dimension, galti,
+  time, memory chaar number.
+- Q3: quantum-inspired annealing vs aam hill-climb scheduler policy khoj
+  vich — jawab quality + time, checksum parkho.
+- Q4: dialect candidate chhant interference-style scoring naal vs aam
+  ranking — sahi matlab chunan di accuracy, clarification rate, time.
+  Galat execution rate zero hi rehna hai.
+- Q5: float32 vs float64 amplitude — galti vs speed/memory faisla.
+
+Har Q experiment da result is file de faisla log + PERFORMANCE.md vich
+number naal aavega. Wadhiya result agge use hovega; kamzor result wajah
+samet record rahega taan ke dobara ohna raah na turiye.
+
 ## Faisla log (rakheya / chhaddeya)
 
 | Tarih | Item | Faisla | Saboot |
