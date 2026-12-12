@@ -1,5 +1,7 @@
 # Nirmal on the x86-64 QEMU PC
 
+> Sach wali halat: [STATUS.md](../STATUS.md) — ki baneya, ki adhoora, ki sirf design. Eh kernel QEMU experiment hai, asal OS hale nahi.
+
 [frames.nirmal](frames.nirmal) allocates physical frames. [timer.nirmal](timer.nirmal)
 counts timer callbacks. A small C and assembly layer reads the loader's memory
 map, installs page translations and handles CPU exceptions and interrupts.
