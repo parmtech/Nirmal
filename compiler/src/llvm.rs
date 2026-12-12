@@ -399,6 +399,7 @@ struct Lowering<'a, 'pool> {
     proven_increment: Option<*const Stmt>,
     proven_index: Option<(&'a str, i128)>,
     proven_guarded: Vec<*const Stmt>,
+    proven_accum: Vec<*const Stmt>,
 }
 
 /// Loop-counter range proof. Returns the one statement `n = n + 1`
@@ -649,6 +650,197 @@ fn guarded_counter_increments(f: &Function) -> Vec<*const Stmt> {
     proven
 }
 
+/// Accumulator overflow proof (E30, safe+fast). `s = s + i` or
+/// `s = s + k` as a direct statement of a top-level (not nested in
+/// another loop) `i < bound` loop, where s and i each have exactly
+/// one literal-initialised binding, s has no other write and is
+/// never borrowed, i's only write is the direct `i = i + 1`
+/// increment, and i starts non-negative. The total added over the
+/// whole loop is then bounded in closed form; if init plus that
+/// total (and every monotone intermediate) fits the accumulator
+/// type, the checked-add trap is provably dead and elided with
+/// `add nsw`. Any doubt keeps the check exactly as before.
+fn proven_accumulators(f: &Function) -> Vec<*const Stmt> {
+    #[derive(Default)]
+    struct Info {
+        binds: Vec<(Option<Ty>, Option<i128>)>,
+        assigns: Vec<*const Stmt>,
+        bad: bool,
+    }
+    // (stmt, accumulator, counter, exclusive bound, operand, after_increment)
+    type Candidate<'a> = (*const Stmt, &'a str, &'a str, i128, Option<i128>, bool);
+    let mut vars: HashMap<&str, Info> = HashMap::new();
+    let mut candidates: Vec<Candidate> = Vec::new();
+    fn borrows<'a>(expr: &'a Expr, vars: &mut HashMap<&'a str, Info>) {
+        match expr {
+            Expr::Borrow(owner, _) => {
+                vars.entry(owner.as_str()).or_default().bad = true;
+            }
+            Expr::Binary(_, l, r) => {
+                borrows(l, vars);
+                borrows(r, vars);
+            }
+            Expr::Unary(_, e) | Expr::Index(_, e, _) | Expr::Field(e, _) => borrows(e, vars),
+            Expr::Call(_, args, _) | Expr::QualifiedCall(_, _, args, _) => {
+                args.iter().for_each(|a| borrows(a, vars))
+            }
+            Expr::StructLit(_, fields) => fields.iter().for_each(|(_, e)| borrows(e, vars)),
+            Expr::Variant(_, _, Some(e)) => borrows(e, vars),
+            _ => {}
+        }
+    }
+    fn walk<'a>(
+        stmts: &'a [Stmt],
+        in_while: bool,
+        vars: &mut HashMap<&'a str, Info>,
+        candidates: &mut Vec<Candidate<'a>>,
+    ) {
+        for stmt in stmts {
+            match stmt {
+                Stmt::Bind(_, name, annotation, expr, _) => {
+                    borrows(expr, vars);
+                    let init = match expr {
+                        Expr::Int(v) => Some(*v),
+                        _ => None,
+                    };
+                    vars.entry(name.as_str())
+                        .or_default()
+                        .binds
+                        .push((*annotation, init));
+                }
+                Stmt::Assign(name, expr, _) => {
+                    borrows(expr, vars);
+                    vars.entry(name.as_str())
+                        .or_default()
+                        .assigns
+                        .push(stmt as *const Stmt);
+                }
+                Stmt::DerefAssign(name, expr) | Stmt::FieldAssign(name, _, expr) => {
+                    borrows(expr, vars);
+                    vars.entry(name.as_str()).or_default().bad = true;
+                }
+                Stmt::Store(_, index, value, _) => {
+                    borrows(index, vars);
+                    borrows(value, vars);
+                }
+                Stmt::Return(Some(expr), _) | Stmt::Eval(expr) => borrows(expr, vars),
+                Stmt::If(cond, then, otherwise) => {
+                    borrows(cond, vars);
+                    walk(then, in_while, vars, candidates);
+                    walk(otherwise, in_while, vars, candidates);
+                }
+                Stmt::While(cond, body) => {
+                    borrows(cond, vars);
+                    if !in_while {
+                        if let Some((counter, bound, _)) = upper_bound(cond) {
+                            let increment = body.iter().position(|s| {
+                                matches!(s, Stmt::Assign(n, e, _)
+                                    if n == counter
+                                        && matches!(e, Expr::Binary(op, l, r)
+                                            if op == "+"
+                                                && matches!(l.as_ref(), Expr::Name(x, _) if x == counter)
+                                                && matches!(r.as_ref(), Expr::Int(1))))
+                            });
+                            if let Some(increment) = increment {
+                                for (index, s) in body.iter().enumerate() {
+                                    if let Stmt::Assign(name, expr, _) = s {
+                                        if name == counter {
+                                            continue;
+                                        }
+                                        if let Expr::Binary(op, l, r) = expr {
+                                            if op == "+"
+                                                && matches!(l.as_ref(), Expr::Name(x, _) if x == name)
+                                            {
+                                                let operand = match r.as_ref() {
+                                                    Expr::Int(k) => Some(Some(*k)),
+                                                    Expr::Name(x, _) if x == counter => Some(None),
+                                                    _ => None,
+                                                };
+                                                if let Some(operand) = operand {
+                                                    candidates.push((
+                                                        s as *const Stmt,
+                                                        name.as_str(),
+                                                        counter,
+                                                        bound,
+                                                        operand,
+                                                        index > increment,
+                                                    ));
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    walk(body, true, vars, candidates);
+                }
+                Stmt::Unsafe(body) => walk(body, in_while, vars, candidates),
+                Stmt::Match(expr, arms) => {
+                    borrows(expr, vars);
+                    for (_, _, body) in arms {
+                        walk(body, in_while, vars, candidates);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    walk(&f.body, false, &mut vars, &mut candidates);
+    let mut proven = Vec::new();
+    for (stmt, acc, counter, bound, operand, after_increment) in candidates {
+        if f.params.iter().any(|(p, _)| p == acc || p == counter) {
+            continue;
+        }
+        let (Some(a), Some(c)) = (vars.get(acc), vars.get(counter)) else {
+            continue;
+        };
+        if a.bad || c.bad || a.assigns != [stmt] || c.assigns.len() != 1 {
+            continue;
+        }
+        let ([(a_ty, Some(init))], [(c_ty, Some(start))]) =
+            (a.binds.as_slice(), c.binds.as_slice())
+        else {
+            continue;
+        };
+        if !matches!(c_ty, None | Some(Ty::I32)) || *start < 0 {
+            continue;
+        }
+        let (min, max) = match a_ty {
+            None | Some(Ty::I32) => (i32::MIN as i128, i32::MAX as i128),
+            Some(Ty::I64) => (i64::MIN as i128, i64::MAX as i128),
+            _ => continue,
+        };
+        if operand.is_none() && *a_ty == Some(Ty::I64) {
+            continue; // counter operand is i32; no implicit widening
+        }
+        let n = (bound - start).max(0);
+        let total = match operand {
+            Some(k) => n.checked_mul(k),
+            None => {
+                // Counter values seen by the accumulator.
+                let first = start + i128::from(after_increment);
+                let last = first + n - 1;
+                if n == 0 {
+                    Some(0)
+                } else {
+                    n.checked_mul(first + last).map(|v| v / 2)
+                }
+            }
+        };
+        let Some(total) = total else { continue };
+        let Some(final_value) = init.checked_add(total) else {
+            continue;
+        };
+        // Terms are monotone (counter non-negative, or fixed k), so
+        // every intermediate lies between init and the final value.
+        if *init >= min && *init <= max && final_value >= min && final_value <= max {
+            proven.push(stmt);
+        }
+    }
+    proven
+}
+
 impl<'a, 'pool> Lowering<'a, 'pool> {
     fn new(
         signatures: &'a Signatures<'a>,
@@ -676,6 +868,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             proven_increment: None,
             proven_index: None,
             proven_guarded: Vec::new(),
+            proven_accum: Vec::new(),
         }
     }
 
@@ -703,6 +896,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     fn function(mut self, id: usize, f: &'a Function, ir: &mut String, internal: bool) {
         self.result = f.result;
         self.proven_guarded = guarded_counter_increments(f);
+        self.proven_accum = proven_accumulators(f);
         // Interrupt handlers keep external linkage so a vector table
         // can reference them, and use the x86 interrupt calling
         // convention — never the ordinary call ABI (v0.6-15).
@@ -853,6 +1047,18 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         || self.proven_guarded.contains(&(stmt as *const Stmt)) {
                         let current = self.temp(format!("load {}, ptr %slot{id}", ty(kind)));
                         Value(kind, self.temp(format!("add {} {current}, 1", ty(kind))))
+                    } else if self.proven_accum.contains(&(stmt as *const Stmt)) {
+                        // Accumulator proof: total added over the loop
+                        // fits, so this add cannot overflow (E30).
+                        let Expr::Binary(_, _, rhs) = expr else {
+                            unreachable!("proven accumulator shape")
+                        };
+                        let other = self.expr_ctx(rhs, Some(kind));
+                        let current = self.temp(format!("load {}, ptr %slot{id}", ty(kind)));
+                        Value(
+                            kind,
+                            self.temp(format!("add nsw {} {current}, {}", ty(kind), other.1)),
+                        )
                     } else {
                         self.expr_ctx(expr, Some(kind))
                     };
@@ -2477,14 +2683,53 @@ mod tests {
         .unwrap();
         let ir = emit(&fs, None).unwrap();
         assert!(!ir.contains("call { i32, i1 }"), "{ir}");
-        // Without the guard the increment keeps its trap check.
+        // Without the guard (and with no accumulator proof: init
+        // near max, total does not fit) the trap check stays.
         let fs = parse(
-            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ t: ਪੂਰਨ੩੨ = 0; ਬਦਲ i: ਪੂਰਨ੩੨ = 0; \
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ t: ਪੂਰਨ੩੨ = 2147483640; ਬਦਲ i: ਪੂਰਨ੩੨ = 0; \
              ਜਦਤੱਕ i < 10 { t = t + 1; i = i + 1; } ਵਾਪਸ t; }",
         )
         .unwrap();
         let ir = emit(&fs, None).unwrap();
         assert!(ir.contains("call { i32, i1 }"), "{ir}");
+    }
+
+    #[test]
+    fn accumulator_proof_elides_only_proven_checked_add() {
+        // s = s + i, 0 <= i < 10000, init 0: max 49995000 fits.
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 0; ਬਦਲ i = 0; \
+             ਜਦਤੱਕ 0 <= i && i < 10000 { s = s + i; i = i + 1; } ਵਾਪਸ s; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(!ir.contains("call { i32, i1 }"), "{ir}");
+        assert!(ir.contains("add nsw i32"), "{ir}");
+        // Init near max: no proof, trap check stays.
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 2147483640; ਬਦਲ i = 0; \
+             ਜਦਤੱਕ 0 <= i && i < 10000 { s = s + i; i = i + 1; } ਵਾਪਸ s; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(ir.contains("call { i32, i1 } @llvm.sadd.with.overflow"), "{ir}");
+        // s = s + k on i64 with a fitting total: elided at i64.
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੬੪ { ਬਦਲ s: ਪੂਰਨ੬੪ = 0; ਬਦਲ i = 0; \
+             ਜਦਤੱਕ i < 100000000 { s = s + 3; i = i + 1; } ਵਾਪਸ s; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(!ir.contains("call { i64, i1 }"), "{ir}");
+        assert!(ir.contains("add nsw i64"), "{ir}");
+        // A second write to s anywhere kills the proof.
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 0; ਬਦਲ i = 0; \
+             ਜਦਤੱਕ 0 <= i && i < 10000 { s = s + i; i = i + 1; } s = s + 1; ਵਾਪਸ s; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(ir.contains("call { i32, i1 } @llvm.sadd.with.overflow"), "{ir}");
     }
 
     #[test]

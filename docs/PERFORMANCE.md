@@ -912,3 +912,21 @@ combination badal ke try jaari hai — best labhe bina agge nahi.
 Compiler 1,151,520 B, check 1.8ms, build 105.3ms vs clang
 94.3ms, binary ~15.9 KB, safety proof-elimination naal,
 test 121 pass.
+
+### E30. Accumulator proof asal code vich (2026-12-12, N1)
+E21/E22 docs accumulator proof da dawa karde si par code vich oh
+merge vich gum gaya si (proof.nirmal dono entry checked si).
+Hun asal implement: `s = s + i` / `s = s + k` direct statement,
+top-level `i < bound` loop, s/i ikko literal-init bind, s da hor
+koi write/borrow nahi, i da ikko write increment, closed-form
+total fit hove taan `add nsw`, trap branch hate; koi shak hove
+(init near-max, dooja write, nested loop) check bilkul pehlan
+wangu. proof.nirmal hun sirf overflow entry checked hai.
+Workload: f() s=s+i i<40000, main 25000 vaar xor-call, -O2, 9 runs:
+Nirmal proven **0.0006/0.0007s, 15,880 B** (loop collapse) ·
+Nirmal unproven checked 0.5366/0.5386s · C clang checked
+0.0008/0.0008s, 15,960 B (C SCEV vi collapse karda hai — barabar,
+jeet da dawa nahi) · Rust checked_add 0.5388/0.5502s, 3,663,656 B.
+Faisla: proof checked-add cost + collapse dono kholda hai, safety
+ghatti nahi (near-max hale SIGILL). Zig not measured (toolchain
+nahi). Cargo 125 pass debug+release, clippy 0 error.
