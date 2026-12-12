@@ -286,12 +286,51 @@ fn compile(opts: &Options) -> Result<(), String> {
     }
 }
 
+/// Punjabi hint for a compiler error; English detail stays for searchability.
+fn punjabi_hint(error: &str) -> Option<&'static str> {
+    let hint = if error.contains("unknown local") || error.contains("unknown function") {
+        "ਇਹ ਨਾਂ ਪਹਿਲਾਂ ਬਣਾਇਆ ਨਹੀਂ ਗਿਆ — ਸਪੈਲਿੰਗ ਵੇਖੋ, ਜਾਂ ਪਹਿਲਾਂ ਰੱਖ/ਕੰਮ ਨਾਲ ਬਣਾਓ।"
+    } else if error.contains("unknown storage") || error.contains("requires an index") {
+        "ਸਾਂਭੀ ਥਾਂ (storage) ਦਾ ਨਾਂ ਜਾਂ ਉਸਦਾ ਨੰਬਰ (index) ਵੇਖੋ।"
+    } else if error.contains("duplicate") || error.contains("shadow") || error.contains("conflicts") {
+        "ਇਹ ਨਾਂ ਪਹਿਲਾਂ ਹੀ ਵਰਤਿਆ ਜਾ ਚੁੱਕਾ ਹੈ — ਕੋਈ ਹੋਰ ਨਾਂ ਰੱਖੋ।"
+    } else if error.contains("argument count") {
+        "ਕੰਮ ਨੂੰ ਦਿੱਤੀਆਂ ਚੀਜ਼ਾਂ ਦੀ ਗਿਣਤੀ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ — ਕੰਮ ਦੀ ਪਰਿਭਾਸ਼ਾ ਵੇਖੋ।"
+    } else if error.contains("type") {
+        "ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ — ਪੂਰਨ੩੨, ਲਿਖਤ ਜਾਂ ਸੱਚ/ਝੂਠ ਵਾਲੀ ਕਿਸਮ ਵੇਖੋ।"
+    } else if error.contains("immutable") {
+        "ਰੱਖ ਨਾਲ ਬਣੀ ਚੀਜ਼ ਬਦਲੀ ਨਹੀਂ ਜਾ ਸਕਦੀ — ਨਵਾਂ ਨਾਂ ਰੱਖੋ।"
+    } else if error.contains("missing return") {
+        "ਕੰਮ ਦੇ ਅੰਤ ਵਿੱਚ ਵਾਪਸ ਨਾਲ ਜਵਾਬ ਦੇਣਾ ਰਹਿ ਗਿਆ ਹੈ।"
+    } else if error.contains("mixed") {
+        "ਇੱਕੋ ਅੰਕ ਵਿੱਚ ਗੁਰਮੁਖੀ ਤੇ ਅੰਗਰੇਜ਼ੀ ਅੰਕ ਨਾ ਮਿਲਾਓ — ਇੱਕੋ ਤਰ੍ਹਾਂ ਦੇ ਅੰਕ ਵਰਤੋ।"
+    } else if error.contains("unterminated") {
+        "ਕੁਝ ਬੰਦ ਕਰਨਾ ਰਹਿ ਗਿਆ ਹੈ — ਬਰੈਕਟ, ਲਿਖਤ ਜਾਂ ਟਿੱਪਣੀ ਦਾ ਅੰਤ ਵੇਖੋ।"
+    } else if error.contains("out of range") || error.contains("too large") {
+        "ਅੰਕ ਹੱਦ ਤੋਂ ਵੱਡਾ ਹੈ — ਛੋਟਾ ਅੰਕ ਵਰਤੋ।"
+    } else if error.contains("expected") {
+        "ਇੱਥੇ ਕੁਝ ਹੋਰ ਆਉਣਾ ਚਾਹੀਦਾ ਸੀ — ਇਸ ਥਾਂ ਤੋਂ ਪਹਿਲਾਂ ਵਾਲੀ ਲਾਈਨ ਵੇਖੋ।"
+    } else if error.contains("unsupported character") || error.contains("mixed identifier") {
+        "ਇਹ ਅੱਖਰ ਇੱਥੇ ਨਹੀਂ ਚੱਲਦਾ — ਨਾਂ ਵਿੱਚ ਇੱਕੋ ਲਿਪੀ ਦੇ ਅੱਖਰ ਰੱਖੋ।"
+    } else if error.contains("loop") {
+        "ਰੋਕ/ਜਾਰੀ ਸਿਰਫ਼ ਚੱਕਰ (loop) ਦੇ ਅੰਦਰ ਹੀ ਚੱਲਦੇ ਹਨ।"
+    } else {
+        return None;
+    };
+    Some(hint)
+}
+
 fn main() -> ExitCode {
     match options() {
         Ok(None) => return ExitCode::SUCCESS,
         Ok(Some(opts)) => match compile(&opts) {
             Ok(()) => return ExitCode::SUCCESS,
-            Err(e) => eprintln!("{}: ਗ਼ਲਤੀ: {e}", opts.input.display()),
+            Err(e) => {
+                eprintln!("{}: ਗ਼ਲਤੀ: {e}", opts.input.display());
+                if let Some(hint) = punjabi_hint(&e) {
+                    eprintln!("ਸੁਝਾਅ: {hint}");
+                }
+            }
         },
         Err(e) => eprintln!("nirmal: {e}"),
     }
@@ -308,6 +347,24 @@ mod tests {
         fs::write(&input, "source").unwrap();
         test(&root, &input);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn punjabi_hints_cover_common_errors() {
+        for error in [
+            "unknown local 'x'",
+            "duplicate function 'f'",
+            "call to 'f': argument count",
+            "type mismatch",
+            "missing return",
+            "unterminated text at byte 3",
+            "integer literal 9 out of range for ਪੂਰਨ੩੨",
+            "expected identifier",
+        ] {
+            let hint = punjabi_hint(error).expect(error);
+            assert!(hint.chars().any(|c| ('\u{0a00}'..='\u{0a7f}').contains(&c)));
+        }
+        assert_eq!(punjabi_hint("clang failed"), None);
     }
 
     #[test]
