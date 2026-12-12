@@ -18,6 +18,15 @@ pub fn set_fma_contract(on: bool) {
     FMA_CONTRACT.store(on, Ordering::Relaxed);
 }
 
+/// Opt-in float reassociation (`--float-reassoc`): fadd/fmul te
+/// `reassoc` flag, taan jo reduction vectorize ho sake. Default
+/// OFF — exact IEEE order. Sirf reassoc, nnan/ninf bilkul nahi:
+/// NaN/Inf semantics barkarar, sirf rounding order badal sakda.
+static FLOAT_REASSOC: AtomicBool = AtomicBool::new(false);
+pub fn set_float_reassoc(on: bool) {
+    FLOAT_REASSOC.store(on, Ordering::Relaxed);
+}
+
 const PRELUDE: &str = r#"target triple = "x86_64-unknown-linux-gnu"
 
 %text = type { ptr, i32 }
@@ -1786,10 +1795,17 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     // Plain IEEE operations: no fast-math flags, so no
                     // reassociation or contraction. Equality is ordered
                     // (NaN == NaN is false, v0.3-16); != is unordered.
+                    let reassoc = if FLOAT_REASSOC.load(Ordering::Relaxed)
+                        && matches!(op.as_str(), "+" | "*")
+                    {
+                        " reassoc"
+                    } else {
+                        ""
+                    };
                     let instruction = match op.as_str() {
-                        "+" => format!("fadd {lhs}, {}", rhs.1),
+                        "+" => format!("fadd{reassoc} {lhs}, {}", rhs.1),
                         "-" => format!("fsub {lhs}, {}", rhs.1),
-                        "*" => format!("fmul {lhs}, {}", rhs.1),
+                        "*" => format!("fmul{reassoc} {lhs}, {}", rhs.1),
                         "/" => format!("fdiv {lhs}, {}", rhs.1),
                         "%" => format!("frem {lhs}, {}", rhs.1),
                         "==" => format!("fcmp oeq {lhs}, {}", rhs.1),
@@ -2170,6 +2186,22 @@ mod tests {
         let ir = emit(&fs, None).unwrap();
         set_fma_contract(false);
         assert!(ir.contains("call double @llvm.fma.f64"), "{ir}");
+    }
+
+    #[test]
+    fn float_reassoc_is_opt_in_only() {
+        let fs = parse(
+            "ਕੰਮ f(x: ਦਸ਼ਮਲਵ੬੪, y: ਦਸ਼ਮਲਵ੬੪) -> ਦਸ਼ਮਲਵ੬੪ { ਵਾਪਸ x + y; }",
+        )
+        .unwrap();
+        set_float_reassoc(false);
+        let ir = emit(&fs, None).unwrap();
+        assert!(ir.contains("fadd double") && !ir.contains("reassoc"), "{ir}");
+        set_float_reassoc(true);
+        let ir = emit(&fs, None).unwrap();
+        set_float_reassoc(false);
+        assert!(ir.contains("fadd reassoc double"), "{ir}");
+        assert!(!ir.contains("nnan") && !ir.contains("ninf"), "{ir}");
     }
 
     #[test]

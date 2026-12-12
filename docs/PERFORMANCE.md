@@ -802,3 +802,23 @@ exit 107 sab da, 9 runs, shared VM (AMD EPYC), min/median:
 - Resolver negation single-pass (v0.10-07 joined/hyphen/ZWNJ
   forms samet): 200k mix 0.1687 -> 0.1397/0.1414s do trial,
   noisy VM, ~17% tez da ishara, pakka dawa nahi.
+
+### E26. Float reduction <0.1s: reassoc + independent chains (2026-12-12, N1, N2 help)
+Workload: 200M f64 `s = s + 0.5`, exit 42 sab da, 9 runs,
+shared VM, min/median:
+- Nirmal serial exact (default IEEE order): **0.2149/0.2178s**,
+  15,880 B. C clang 0.2165/0.2203, Rust 0.2168/0.2179
+  (3,663,600 B) — barabar.
+- Nava opt-in `--float-reassoc --target-feature avx2`
+  (sirf `reassoc` flag fadd/fmul te; nnan/ninf nahi, NaN/Inf
+  semantics barkarar, sirf rounding order badal sakda;
+  default exact): **0.0150/0.0156s** — **<0.1s mil gaya**,
+  vector reduction. C `-ffast-math` 0.0009/0.0011 (loop
+  closed-form collapse, reassoc ton agge flags) — is shape
+  te C agge, haar sach.
+- 8 independent chains (programmer-chosen order, exact
+  semantics, koi flag nahi): Nirmal **0.0305/0.0323s**,
+  C 0.0297/0.0305 — barabar, <0.1s bina semantics badle.
+- Matlab: serial chain (E25) latency-bound si; reduction
+  shape vich opt-in reassoc jaan independent chains dono
+  0.1s ton bahut neeche ne. Zig not measured (toolchain nahi).
