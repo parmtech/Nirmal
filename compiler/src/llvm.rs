@@ -3386,6 +3386,30 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     )),
                 )
             }
+            Hardware::AtomicCompareExchange => {
+                // E124 strong cmpxchg; previous value is the
+                // result (success iff previous == expected).
+                // Failure order drops the release half, which
+                // LLVM forbids on the failure path.
+                let expected = self.expr_ctx(&args[1], Some(inner));
+                let desired = self.expr_ctx(&args[2], Some(inner));
+                let order = match &args[3] {
+                    Expr::Name(n, _) => atomic_order(n).expect("checked atomic order"),
+                    _ => unreachable!("checked atomic order"),
+                };
+                let failure = match order {
+                    "acq_rel" => "acquire",
+                    "release" => "monotonic",
+                    other => other,
+                };
+                let pair = self.temp(format!(
+                    "cmpxchg ptr {address}, {expected}, {desired} {order} {failure}, align {align}"
+                ));
+                Value(
+                    inner,
+                    self.temp(format!("extractvalue {{ {}, i1 }} {pair}, 0", ty(inner))),
+                )
+            }
             Hardware::Fence | Hardware::RegisterRead => unreachable!("handled above"),
         }
     }
