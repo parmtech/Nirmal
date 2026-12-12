@@ -3922,6 +3922,7 @@ source 546,121 B, stage2 228,912 B. Cargo lib
 110 + bin 11 + conformance 4 + dialect 6 +
 native 22/22 + text 4 pass.
 - E138 negation rok/thahir stop har script stage0+selfhost, corpus 138 -> 150, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+- E139 negation ruk/band stop har script stage0+selfhost, corpus 150 -> 162, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 
 ### E140. Branch weight / cold trap path (2026-12-13, C06)
 
