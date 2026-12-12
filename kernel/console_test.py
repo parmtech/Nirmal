@@ -17,6 +17,7 @@ ask = "ਤੁਹਾਡਾ ਨਾਂ? "
 invalid_name = "ਨਾਂ ਪੜ੍ਹਿਆ ਨਹੀਂ ਗਿਆ | UTF-8, 255 bytes\n"
 bye = "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ\n"
 ok = "ਠੀਕ\n"
+confirm = "ਪੱਕਾ ਮਿਟਾਵਾਂ? ਉਹੀ ਹੁਕਮ ਫਿਰ ਲਿਖੋ\n"
 empty = "ਖਾਲੀ\n"
 bad = "ਗਲਤ ਹੁਕਮ | ਮਦਦ\n"
 path = 'ਕੰਮ/ਮੇਰਾ ਨਾਂ'
@@ -108,7 +109,7 @@ def test(opt):
         ('run "greet"', ask), (b"\xff", invalid_name),
         ('run "greet"', ask), ("x"*256, invalid_name),
         ('ਪੜ੍ਹੋ "ਮੇਰਾ ਕੰਮ"', new + "\n"),
-        ('ਮਿਟਾਓ "ਮੇਰਾ ਕੰਮ"', ok),
+        ('ਮਿਟਾਓ "ਮੇਰਾ ਕੰਮ"', confirm), ('ਮਿਟਾਓ "ਮੇਰਾ ਕੰਮ"', ok),
         ("ls", empty), ("ਬੰਦ ਕਰੋ", bye)
     ], 3, 7)
     with tempfile.TemporaryDirectory() as tmp:
@@ -128,7 +129,7 @@ def test(opt):
         boot(opt, "reload", disk, [
             ("ਫਾਈਲਾਂ ਦਿਖਾਓ", listing),
             (f'ਖੋਲ੍ਹੋ "{path}"', new + "\n"),
-            ('ਮਿਟਾਓ "ਕੰਮ"', "ਫੋਲਡਰ ਖਾਲੀ ਨਹੀਂ\n"),
+            ('ਮਿਟਾਓ "ਕੰਮ"', confirm), ('ਮਿਟਾਓ "ਕੰਮ"', "ਫੋਲਡਰ ਖਾਲੀ ਨਹੀਂ\n"),
             ('ਚਲਾਓ "ਹਿਸਾਬ"', "5050\n"),
             ("exit", bye)
         ], 0, 1)
@@ -140,8 +141,8 @@ def test(opt):
         disk.write_bytes(broken)
         boot(opt, "recover", disk, [
             (f'ਪੜ੍ਹੋ "{path}"', old + "\n"),
-            (f'ਮਿਟਾਓ "{path}"', ok),
-            ('rm "ਕੰਮ"', ok),
+            (f'ਮਿਟਾਓ "{path}"', confirm), (f'ਮਿਟਾਓ "{path}"', ok),
+            ('rm "ਕੰਮ"', confirm), ('rm "ਕੰਮ"', ok),
             ("ls", empty), ("exit", bye)
         ], 2, 0)
         if disk.read_bytes() == broken:
@@ -150,7 +151,7 @@ def test(opt):
             ("ls", empty), (f'ਪੜ੍ਹੋ "{path}"', "ਨਹੀਂ ਮਿਲਿਆ\n"),
             ('new "cycle"', ok),
             *[(f'write "cycle" "{i}"', ok) for i in range(12)],
-            ('cat "cycle"', "11\n"), ('rm "cycle"', ok), ("exit", bye)
+            ('cat "cycle"', "11\n"), ('rm "cycle"', confirm), ('rm "cycle"', ok), ("exit", bye)
         ], 14, 0)
         boot(opt, "tree-save", disk, [
             ('ਫੋਲਡਰ ਬਣਾਓ "ਕੰਮ"', ok),
