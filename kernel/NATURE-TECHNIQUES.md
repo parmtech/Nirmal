@@ -37,3 +37,13 @@ kernel, keep the best, document honestly.
 Rule: a technique is adopted only if it beats the current measured
 number on the same instance; otherwise it is documented as tested
 and rejected, like ant colony above.
+
+## Genetic/evolution placement (tested 2026-12-12)
+
+`bench_genetic.c`, same instance: pop 64, cost 4 @50 gens
+(0.45 ms), **cost 1 @200 gens (1.76–1.79 ms)**, cost 1 @1000
+gens (8.9 ms). Ties integer-table annealing (cost 1 @1.76–4.49
+ms) at its best, with a 64-chromosome population instead of
+3-integer state. Verdict: annealing stays (smaller state,
+deterministic); genetic is the documented equal alternative if
+the placement space gains constraints crossover exploits.
