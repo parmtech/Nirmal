@@ -930,3 +930,22 @@ jeet da dawa nahi) · Rust checked_add 0.5388/0.5502s, 3,663,656 B.
 Faisla: proof checked-add cost + collapse dono kholda hai, safety
 ghatti nahi (near-max hale SIGILL). Zig not measured (toolchain
 nahi). Cargo 125 pass debug+release, clippy 0 error.
+
+### E26. Brain approach (2026-12-12, N2, owner order)
+Dimaag wala tareeka, har hissa parkheya:
+- **Parallel chains (neurons ikko vaari):** float 16 chains
+  0.0194s vs ik chain 0.2531s — pehla saboot hai.
+- **Sparse activation (sirf lod wale neuron jaagan):** matvec
+  1024x1024, 200 pass: dense **0.4592s**, sparse (har 10va)
+  **0.0413s** — 11x tez, par jawab approximate hai (58 vs 8).
+  Sach: exact kam layi nahi, approximate/AI kam layi best hai.
+- **Working memory (cache kol rakho):** SoA 1.4x, bitmap
+  scheduler 13x — garam data kol, thanda door.
+- **Prediction (agla andaza):** branch predictor + prefetch;
+  cache-resident te fayda nahi parkheya, streaming te baki.
+- **Hebbian (jo vaar-vaar chale oh tez raah):** hot-path cache
+  / memoization Collatz 10.8x — vaar-vaar wala kam yaad rakho.
+Faisla: brain approach = parallel + sparse + locality +
+prediction + yaad. Exact kam vich parallel/locality/yaad,
+approximate kam vich sparse vi. Dimaag di speed da asal raaz
+ehhi hai: ghatt kam, ikko vaari, kol rakheya.
