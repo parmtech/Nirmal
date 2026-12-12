@@ -53,6 +53,14 @@ pub(crate) fn is_checked_conversion(name: &str) -> bool {
 /// safe code, so the caller must handle it by exhaustive ਮਿਲਾਨ.
 /// ਯਾਦਛੱਡੋ(ptr) frees exactly the matching allocation and needs
 /// ਅਸੁਰੱਖਿਅਤ (double-free/use-after-free are caller obligations).
+/// ਘੱਟੋਘੱਟ/ਛੋਟਾ = min, ਵੱਡਾ = max (branchless intrinsic, E29).
+pub(crate) fn minmax(name: &str) -> Option<bool> {
+    match name {
+        "ਘੱਟੋਘੱਟ" | "ਛੋਟਾ" => Some(true),
+        "ਵੱਡਾ" | "ਵੱਧੋਵੱਧ" => Some(false),
+        _ => None,
+    }
+}
 pub(crate) fn is_alloc(name: &str) -> bool {
     matches!(name, "ਯਾਦਵੰਡ" | "ਥਾਂਵੰਡ")
 }
@@ -1526,6 +1534,24 @@ impl<'a> Body<'a> {
                     }
                     return Ok(target);
                 }
+                if minmax(name).is_some() && !self.signatures.contains_key(name.as_str()) {
+                    if args.len() != 2 {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected 2, found {} at byte {span}",
+                            args.len()
+                        ));
+                    }
+                    let left = self.expr_ctx(&args[0], expected)?;
+                    let right = self.expr_ctx(&args[1], Some(left))?;
+                    expect(name, left, right)?;
+                    if !left.is_numeric() {
+                        return Err(format!(
+                            "type mismatch for {name}: expected a numeric type, found {}",
+                            spelling(left)
+                        ));
+                    }
+                    return Ok(left);
+                }
                 if is_alloc(name) {
                     // Result type from context, never guessed: only
                     // ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> carries the outcome.
@@ -1731,6 +1757,17 @@ impl<'a> Body<'a> {
                 "!" => {
                     expect(op, Ty::Bool, self.expr(arg)?)?;
                     Ok(Ty::Bool)
+                }
+                "~" => {
+                    let ty = self.expr_ctx(arg, expected)?;
+                    if ty.is_int() {
+                        Ok(ty)
+                    } else {
+                        Err(format!(
+                            "type mismatch for ~: expected an integer type, found {}",
+                            spelling(ty)
+                        ))
+                    }
                 }
                 "*" => {
                     let ty = self.expr(arg)?;
