@@ -499,3 +499,19 @@ median ~4x tez dono passe; C min hale tez (sach). Faisla:
 padded per-thread cells hi best tareeka hai shared counter
 layi; aage library vich eh pattern default rakho. Quantum-sim
 lagu nahi (deterministic synchronization hai).
+
+## E20. DMA ownership round trip (2026-12-12, N1, v0.6-19)
+
+10M x transfer (release fence) + completion (acquire fence) +
+checked increment, -O2, 9 runs, shared VM, exit 42 sab da.
+Nirmal min/median 0.0180/0.0186s, 15,920 B · C clang
+0.0014/0.0015, 15,928 B · C gcc 0.0061/0.0063, 15,776 B ·
+Rust fence pair 0.0018/0.0020, 3,663,592 B. **Haar sach:**
+C/Rust single-thread local loop vich fence pair optimize ho
+janda hai te loop collapse ho janda hai; Nirmal token pointer
+escape + checked arithmetic + fence optimization barrier loop
+collapse rokde ne. Semantics kamzor karke jeet nahi laini —
+fence device synchronization layi lazmi hai. Agli strategy:
+range-proof naal checked-add trap hatana (N2 naal), fence
+rakh ke. Zig not measured (toolchain unavailable).
+Quantum-sim lagu nahi (deterministic ownership hai).

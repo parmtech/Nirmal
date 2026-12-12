@@ -87,7 +87,7 @@ v0.6-15	spec/HARDWARE-ABI-v0.6.md	Interrupt handler cannot use ordinary call ABI
 v0.6-16	spec/HARDWARE-ABI-v0.6.md	Emulator interrupt entry and return preserve required context.	covered	kernel/timer.s checks IRQ0, saved RIP and IF, stack, GPR and XMM0 restoration
 v0.6-17	spec/HARDWARE-ABI-v0.6.md	Startup zeroes designated BSS storage.	covered	kernel/start.s poisons then clears BSS before consuming the page tables and allocator
 v0.6-18	spec/HARDWARE-ABI-v0.6.md	Linker section placement matches declared layout.	covered	kernel/layout.ld and kernel/smoke.sh
-v0.6-19	spec/HARDWARE-ABI-v0.6.md	DMA buffer cannot be safely reused while transferred to device, once abstraction implemented.	deferred	-
+v0.6-19	spec/HARDWARE-ABI-v0.6.md	DMA buffer cannot be safely reused while transferred to device, once abstraction implemented.	covered	check::tests::v06_dma_buffer_ownership_transfer + dma.nirmal exit 42 (ਡੀਐਮਏ<T> move-only token; owner read/assign/re-borrow reject while transferred, completion returns &ਬਦਲ)
 v0.6-20	spec/HARDWARE-ABI-v0.6.md	Debug/release preserve defined synchronization and observable device effects.	partial	O0 and O2 compare serial and timer results, no synchronization primitives
 v0.7-01	spec/KERNEL-OS-v0.7.md	Freestanding arithmetic object has no hosted runtime dependency.	covered	object_has_machine_code_and_no_host_dependencies
 v0.7-02	spec/KERNEL-OS-v0.7.md	Kernel links with explicit entry and section layout.	covered	kernel/layout.ld and kernel/smoke.sh

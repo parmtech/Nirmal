@@ -67,6 +67,24 @@ pub(crate) fn is_join(name: &str) -> bool {
     matches!(name, "ਧਾਗਾਉਡੀਕੋ" | "ਧਾਗਾਉਡੀਕ")
 }
 
+/// v0.6-19 DMA ownership subset, spellings PROPOSED (canonical +
+/// dialect alias): ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ T) -> ਡੀਐਮਏ<T> moves the
+/// exclusive reference into a device-owned token; while the token
+/// lives the owner binding stays exclusively borrowed, so safe CPU
+/// code cannot read, assign or re-borrow the buffer. Only
+/// ਡੀਐਮਏਮੁਕੰਮਲ(token) -> &ਬਦਲ T (completion synchronization)
+/// returns it. The token is move-only and cannot be dereferenced.
+/// Device programming itself (registers, mapping, cache
+/// maintenance on non-coherent systems) stays an ਅਸੁਰੱਖਿਅਤ /
+/// platform obligation in this subset; the abstraction proves
+/// ownership, never guesses it.
+pub(crate) fn is_dma_transfer(name: &str) -> bool {
+    matches!(name, "ਡੀਐਮਏਸੌਂਪੋ" | "ਯੰਤਰਸੌਂਪੋ")
+}
+pub(crate) fn is_dma_complete(name: &str) -> bool {
+    matches!(name, "ਡੀਐਮਏਮੁਕੰਮਲ" | "ਯੰਤਰਮੁਕੰਮਲ")
+}
+
 fn expr_spawns(expr: &Expr) -> bool {
     match expr {
         Expr::Call(name, args, _) => is_spawn(name) || args.iter().any(expr_spawns),
@@ -802,7 +820,7 @@ impl<'a> Body<'a> {
                 };
                 let droppable = matches!(ty, Ty::Struct(i)
                     if self.structs.get(i as usize).is_some_and(|d| d.has_drop));
-                if ty.is_exclusive_ref() || droppable {
+                if ty.is_exclusive_ref() || ty.is_dma() || droppable {
                     // Move: the old binding is invalid until
                     // reinitialized. A ਸਫਾਈ owner is move-only so
                     // destruction happens exactly once (v0.4-16);
@@ -818,10 +836,14 @@ impl<'a> Body<'a> {
                                 borrow.1 = holder.to_string();
                             }
                         }
-                    } else {
+                    } else if !ty.is_dma() {
                         // Moved into a call/return: the borrow ends
                         // when the call returns, so the owner is
-                        // usable again afterwards (v0.5-06).
+                        // usable again afterwards (v0.5-06). A DMA
+                        // token is the exception: the device still
+                        // owns the buffer after the call, so the
+                        // owner stays borrowed (conservative, sound)
+                        // until completion through the token binding.
                         self.borrows.retain(|borrow| borrow.1 != *name);
                     }
                     if let Some((holder, _)) = holder {
@@ -835,6 +857,49 @@ impl<'a> Body<'a> {
                     if let (Some((holder, depth)), Some(owner)) = (holder, origin) {
                         self.hold_borrow(&owner, holder, false, depth)?;
                     }
+                }
+                Ok(())
+            }
+            Expr::Call(name, args, _) if is_dma_transfer(name) || is_dma_complete(name) => {
+                // DMA transfer/completion (v0.6-19): the exclusive
+                // borrow changes holder instead of ending. Transfer
+                // moves &ਬਦਲ into the token binding; completion
+                // moves the token into the returned &ਬਦਲ binding.
+                // With no holder (return/argument/eval) the source
+                // binding is still consumed; a discarded completion
+                // ends the borrow, a discarded transfer does not.
+                let Some(arg) = args.first() else {
+                    return Ok(());
+                };
+                match arg {
+                    Expr::Borrow(owner, _) => {
+                        if let Some((holder, depth)) = holder {
+                            self.hold_borrow(owner, holder, true, depth)?;
+                        }
+                    }
+                    Expr::Name(source, _) => {
+                        let origin = self
+                            .locals
+                            .get(source.as_str())
+                            .and_then(|b| b.origin.clone());
+                        if let Some(binding) = self.locals.get_mut(source.as_str()) {
+                            binding.moved = true;
+                            binding.origin = None;
+                        }
+                        if let Some((holder, _)) = holder {
+                            for borrow in &mut self.borrows {
+                                if borrow.1 == *source {
+                                    borrow.1 = holder.to_string();
+                                }
+                            }
+                            if let Some(binding) = self.locals.get_mut(holder) {
+                                binding.origin = origin;
+                            }
+                        } else if is_dma_complete(name) {
+                            self.borrows.retain(|borrow| borrow.1 != *source);
+                        }
+                    }
+                    _ => {}
                 }
                 Ok(())
             }
@@ -950,6 +1015,18 @@ impl<'a> Body<'a> {
                                 .locals
                                 .get(name.as_str())
                                 .and_then(|b| b.origin.clone()),
+                            // Returning a DMA token/completion over a
+                            // local buffer would outlive its owner.
+                            Expr::Call(n, args, _) if is_dma_transfer(n) || is_dma_complete(n) => {
+                                match args.first() {
+                                    Some(Expr::Borrow(owner, _)) => Some(owner.clone()),
+                                    Some(Expr::Name(name, _)) => self
+                                        .locals
+                                        .get(name.as_str())
+                                        .and_then(|b| b.origin.clone()),
+                                    _ => None,
+                                }
+                            }
                             _ => None,
                         };
                         if let Some(owner) = local_ref {
@@ -1093,6 +1170,15 @@ impl<'a> Body<'a> {
                 }
                 Stmt::Eval(value) => {
                     self.expr(value)?;
+                    // A discarded DMA completion consumes its token
+                    // and ends the borrow; a discarded transfer
+                    // consumes the reference and keeps the owner
+                    // borrowed (v0.6-19). Other values are unchanged.
+                    if matches!(value, Expr::Call(n, _, _)
+                        if is_dma_transfer(n) || is_dma_complete(n))
+                    {
+                        self.consume(value, None)?;
+                    }
                 }
                 Stmt::Unsafe(inner) => {
                     self.unsafe_depth += 1;
@@ -1513,6 +1599,32 @@ impl<'a> Body<'a> {
                     let handle = self.expr_ctx(&args[0], Some(Ty::U64))?;
                     expect(name, Ty::U64, handle)?;
                     return Ok(Ty::I32);
+                }
+                if is_dma_transfer(name) || is_dma_complete(name) {
+                    if args.len() != 1 {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected 1, found {} at byte {span}",
+                            args.len()
+                        ));
+                    }
+                    let arg_ty = self.expr(&args[0])?;
+                    if is_dma_transfer(name) {
+                        let Some(inner) = arg_ty.ref_inner().filter(|_| arg_ty.is_exclusive_ref())
+                        else {
+                            return Err(format!(
+                                "DMA transfer '{name}' needs an exclusive reference &ਬਦਲ T proving buffer ownership, found {} (v0.6-19) at byte {span}",
+                                spelling(arg_ty)
+                            ));
+                        };
+                        return Ok(Ty::dma(inner).expect("scalar inner"));
+                    }
+                    let Some(inner) = arg_ty.dma_inner() else {
+                        return Err(format!(
+                            "DMA completion '{name}' needs a ਡੀਐਮਏ<T> token, found {} (v0.6-19) at byte {span}",
+                            spelling(arg_ty)
+                        ));
+                    };
+                    return Ok(Ty::exclusive(inner).expect("scalar inner"));
                 }
                 if let Some(hw) = hardware(name) {
                     return self.hardware_call(hw, name, args, *span);
@@ -2875,6 +2987,71 @@ mod tests {
                  ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਵਧਾਓ(p, 1, ਕ੍ਰਮਬੱਧ); }
              }",
             "mutation through shared pointer",
+        );
+    }
+
+    #[test]
+    fn v06_dma_buffer_ownership_transfer() {
+        // v0.6-19: transfer, completion, then CPU reuse is fine.
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 41;
+                ਰੱਖ r = &ਬਦਲ x;
+                ਰੱਖ t: ਡੀਐਮਏ<ਪੂਰਨ੩੨> = ਡੀਐਮਏਸੌਂਪੋ(r);
+                ਜੇ ਸੱਚ { ਰੱਖ back = ਡੀਐਮਏਮੁਕੰਮਲ(t); *back = *back + 1; }
+                ਵਾਪਸ x;
+            }",
+        );
+        // Dialect aliases resolve to the same canonical meaning.
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 42;
+                ਰੱਖ t: ਯੰਤਰਬਫਰ<ਪੂਰਨ੩੨> = ਯੰਤਰਸੌਂਪੋ(&ਬਦਲ x);
+                ਰੱਖ back = ਯੰਤਰਮੁਕੰਮਲ(t);
+                ਵਾਪਸ *back;
+            }",
+        );
+        // CPU reuse while transferred to the device is rejected:
+        // owner read, owner assign, and re-borrow all conflict.
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ t = ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x); ਰੱਖ y = x; }",
+            "conflicts",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ t = ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x); x = 2; }",
+            "while it is borrowed",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ t = ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x); ਰੱਖ r = &x; }",
+            "conflicts with an active exclusive borrow",
+        );
+        // The token is move-only and cannot be dereferenced.
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ t = ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x);
+                       ਰੱਖ a = ਡੀਐਮਏਮੁਕੰਮਲ(t); ਰੱਖ b = ਡੀਐਮਏਮੁਕੰਮਲ(t); }",
+            "moved value",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ t = ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x); ਰੱਖ y = *t; }",
+            "reference or raw pointer",
+        );
+        // Shared references and raw pointers prove no ownership.
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = &x; ਰੱਖ t = ਡੀਐਮਏਸੌਂਪੋ(r); }",
+            "exclusive reference",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਬਦਲ ਪੂਰਨ੩੨) { ਰੱਖ t = ਡੀਐਮਏਸੌਂਪੋ(p); }",
+            "exclusive reference",
+        );
+        // Completion needs a token; a local token cannot escape.
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = ਡੀਐਮਏਮੁਕੰਮਲ(x); }",
+            "ਡੀਐਮਏ<T> token",
+        );
+        reject(
+            "ਕੰਮ f() -> ਡੀਐਮਏ<ਪੂਰਨ੩੨> { ਬਦਲ x = 1; ਵਾਪਸ ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x); }",
+            "local",
         );
     }
 }

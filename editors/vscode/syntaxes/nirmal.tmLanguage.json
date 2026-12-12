@@ -1,0 +1,42 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Nirmal",
+  "scopeName": "source.nirmal",
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#constants" },
+    { "include": "#numbers" },
+    { "include": "#functions" }
+  ],
+  "repository": {
+    "comments": { "patterns": [
+      { "name": "comment.line.double-slash.nirmal", "match": "//.*$" },
+      { "name": "comment.block.nirmal", "begin": "/\\*", "end": "\\*/" }
+    ]},
+    "strings": { "patterns": [
+      { "name": "string.quoted.double.nirmal", "begin": "\"", "end": "\"",
+        "patterns": [{ "name": "constant.character.escape.nirmal", "match": "\\\\." }] }
+    ]},
+    "keywords": { "patterns": [
+      { "name": "keyword.control.nirmal",
+        "match": "(?<![\\p{L}\\p{M}\\p{N}_])(ਕੰਮ|ਰੱਖ|ਬਦਲ|ਵਾਪਸ|ਜੇ|ਨਹੀਂਤਾਂ|ਜਦਤੱਕ|ਰੋਕ|ਜਾਰੀ|ਮੋਡੀਊਲ|ਇਕਾਈ|ਵਰਤ|ਲਿਆਓ|ਜਨਤਕ|ਸਾਂਝਾ|ਅਸੁਰੱਖਿਅਤ|ਬਣਤਰ|ਢਾਂਚਾ|ਸੀਬਣਤਰ|ਸੀਢਾਂਚਾ|ਚੋਣ|ਚੁਣਾਅ|ਮਿਲਾਨ|ਚੁਣੋ)(?![\\p{L}\\p{M}\\p{N}_])" }
+    ]},
+    "types": { "patterns": [
+      { "name": "support.type.nirmal",
+        "match": "(?<![\\p{L}\\p{M}\\p{N}_])(ਪੂਰਨ[੮੧੬੩੨੬੪0-9]*|ਕੁਦਰਤੀ[੮੧੬੩੨੬੪0-9]*|ਪੂਰਨਆਕਾਰ|ਕੁਦਰਤੀਆਕਾਰ|ਦਸ਼ਮਲਵ[੩੨੬੪0-9]*|ਤਰਕ|ਲਿਖਤ|ਅੱਖਰ|ਖਾਲੀ|ਨਤੀਜਾ|ਚੋਣਵਾਂ|ਕੰਮਪਤਾ)(?![\\p{L}\\p{M}\\p{N}_])" }
+    ]},
+    "constants": { "patterns": [
+      { "name": "constant.language.nirmal",
+        "match": "(?<![\\p{L}\\p{M}\\p{N}_])(ਸੱਚ|ਝੂਠ|ਖਾਲੀਪਤਾ|ਕੁਝਨਹੀਂ)(?![\\p{L}\\p{M}\\p{N}_])" }
+    ]},
+    "numbers": { "patterns": [
+      { "name": "constant.numeric.nirmal", "match": "\\b(0[xX][0-9a-fA-F_]+|0[bB][01_]+|[0-9੦-੯][0-9੦-੯_]*)(\\.[0-9੦-੯_]+)?\\b" }
+    ]},
+    "functions": { "patterns": [
+      { "name": "entity.name.function.nirmal", "match": "[\\p{L}_][\\p{L}\\p{M}\\p{N}_]*(?=\\s*\\()" }
+    ]}
+  }
+}

@@ -3,7 +3,7 @@
 //! from source order, so source identifiers never become LLVM syntax.
 use crate::check::{
     atomic_order, builtin, check_module, entry_index, hardware, is_alloc, is_checked_conversion,
-    is_free, is_join, is_spawn, register_name, Builtin, Hardware,
+    is_dma_complete, is_dma_transfer, is_free, is_join, is_spawn, register_name, Builtin, Hardware,
 };
 use crate::parser::{EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
 use std::collections::{HashMap, HashSet};
@@ -296,7 +296,8 @@ fn ty(t: Ty) -> &'static str {
             | Ty::Exclusive(_)
             | Ty::RawShared(_)
             | Ty::RawExclusive(_)
-            | Ty::FnPtr(_) => "ptr",
+            | Ty::FnPtr(_)
+            | Ty::Dma(_) => "ptr",
             Ty::Struct(i) => STRUCT_NAMES[i as usize],
             Ty::Enum(i) => ENUM_NAMES[i as usize],
             Ty::F32 => "float",
@@ -1424,6 +1425,26 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                             handle.1
                         )),
                     );
+                }
+                if is_dma_transfer(name) || is_dma_complete(name) {
+                    // v0.6-19: ownership token is the same native
+                    // pointer, zero bookkeeping. Transfer publishes
+                    // CPU writes with a release fence; completion
+                    // synchronizes device writes with an acquire
+                    // fence before the buffer is reused.
+                    let value = self.expr(&args[0]);
+                    self.clear_move(&args[0]);
+                    let inner = value
+                        .0
+                        .ref_inner()
+                        .or_else(|| value.0.dma_inner())
+                        .expect("checked DMA inner");
+                    if is_dma_transfer(name) {
+                        self.line("fence release");
+                        return Value(Ty::dma(inner).expect("scalar"), value.1);
+                    }
+                    self.line("fence acquire");
+                    return Value(Ty::exclusive(inner).expect("scalar"), value.1);
                 }
                 if let Some(hw) = hardware(name) {
                     return self.hardware_call(hw, args);

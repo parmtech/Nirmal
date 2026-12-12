@@ -1,0 +1,23 @@
+{
+  "name": "nirmal",
+  "displayName": "Nirmal (ਨਿਰਮਲ)",
+  "description": "Gurmukhi-first Nirmal language support: syntax highlighting for .nirmal files.",
+  "version": "0.0.1",
+  "publisher": "parmtech",
+  "license": "Apache-2.0",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "languages": [{
+      "id": "nirmal",
+      "aliases": ["Nirmal", "ਨਿਰਮਲ"],
+      "extensions": [".nirmal"],
+      "configuration": "./language-configuration.json"
+    }],
+    "grammars": [{
+      "language": "nirmal",
+      "scopeName": "source.nirmal",
+      "path": "./syntaxes/nirmal.tmLanguage.json"
+    }]
+  }
+}
