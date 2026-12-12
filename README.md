@@ -2,7 +2,7 @@
 
 ਪੰਜਾਬੀ ਵਿੱਚ ਆਪਣਾ ਪਹਿਲਾ ਪ੍ਰੋਗਰਾਮ ਲਿਖੋ। ਹੇਠਾਂ `ਜੋੜ` ਦੋ ਅੰਕ ਜੋੜਦਾ ਹੈ ਤੇ `ਪਰਖ` ਜਵਾਬ ਵਾਪਸ ਕਰਦਾ ਹੈ।
 
-> **ਪਹਿਲਾਂ ਸੱਚ ਪੜ੍ਹੋ:** [STATUS.md](STATUS.md) ਦੱਸਦਾ ਹੈ ਕਿ ਕੀ ਬਣਿਆ ਹੈ, ਕੀ ਅਧੂਰਾ ਹੈ ਤੇ ਕੀ ਸਿਰਫ਼ design ਹੈ (conformance 80/130)। ਪੁਰਾਣੀਆਂ spec ਫਾਈਲਾਂ ਇਤਿਹਾਸ ਹਨ; ਟਕਰਾਅ ਹੋਵੇ ਤਾਂ STATUS ਸੱਚ ਹੈ। Formatter ਤੇ LSP ਹਾਲੇ ਬਣੇ ਨਹੀਂ — plan [docs/TOOLING.md](docs/TOOLING.md) ਵਿੱਚ ਹੈ।
+> **ਪਹਿਲਾਂ ਸੱਚ ਪੜ੍ਹੋ:** [STATUS.md](STATUS.md) ਦੱਸਦਾ ਹੈ ਕਿ ਕੀ ਬਣਿਆ ਹੈ, ਕੀ ਅਧੂਰਾ ਹੈ ਤੇ ਕੀ ਸਿਰਫ਼ design ਹੈ (conformance 82/130)। ਪੁਰਾਣੀਆਂ spec ਫਾਈਲਾਂ ਇਤਿਹਾਸ ਹਨ; ਟਕਰਾਅ ਹੋਵੇ ਤਾਂ STATUS ਸੱਚ ਹੈ। Formatter ਤੇ LSP ਹਾਲੇ ਬਣੇ ਨਹੀਂ — plan [docs/TOOLING.md](docs/TOOLING.md) ਵਿੱਚ ਹੈ।
 >
 > **ਮਾਲਕ ਦੀ ਮੰਗ:** Nirmal ਦੁਨੀਆ ਭਰ ਦੀ ਪੰਜਾਬੀ ਦੇ ਸਾਰੇ ਰੂਪ/ਬੋਲੀਆਂ ਸਮਝੇਗੀ — ਇੱਕੋ ਗੱਲ ਜਿਵੇਂ ਵੀ ਕਹੀ ਜਾਵੇ; ਪੱਕਾ ਨਾ ਹੋਵੇ ਤਾਂ "ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?" ਪੁੱਛੇਗੀ, ਅੰਦਾਜ਼ਾ ਨਹੀਂ ਲਾਵੇਗੀ। ਇਹ ਹਾਲੇ design ਹੈ ([v0.9](docs/spec/NATURAL-PUNJABI-v0.9.md), [v0.10](docs/spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md)), ਬਣਿਆ ਨਹੀਂ।
 >
@@ -122,6 +122,9 @@ bash kernel/smoke.sh
 | [loop15](compiler/tests/fixtures/loop15.nirmal) | ਬਦਲ, ਜਦਤੱਕ | exit 15 |
 | [short-circuit](compiler/tests/fixtures/short-circuit.nirmal) | ਜੇ, ਨਹੀਂਤਾਂ, `&&` | exit 0/1/7 |
 | [ਸਲਾਮ / greet](kernel/greet.nirmal) | ਲਿਖਤ, ਨਾਂ ਪੁੱਛਣਾ, ਛਾਪਣਾ | ਉੱਪਰ ਵਾਲਾ transcript |
+| [borrow](compiler/tests/fixtures/borrow.nirmal) | &T / &ਬਦਲ T ਉਧਾਰ, ਮਾਲਕੀ | exit 42 |
+| [struct](compiler/tests/fixtures/struct.nirmal) | ਬਣਤਰ, ਖੇਤਰ | manifest |
+| [enum](compiler/tests/fixtures/enum.nirmal) | ਚੋਣ, ਮਿਲਾਨ (exhaustive) | manifest |
 
 ਹੋਰ ਮਿਸਾਲਾਂ ਤੇ ਉਹਨਾਂ ਦੇ ਨਿਯਮ: [docs/examples/EXAMPLES-AND-RULES-v0.2.md](docs/examples/EXAMPLES-AND-RULES-v0.2.md)। ਸਾਰੇ ਚੱਲਣ ਵਾਲੇ cases: [manifest.tsv](compiler/tests/fixtures/manifest.tsv)।
 
