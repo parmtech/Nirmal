@@ -6,7 +6,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 ## Score
 
 Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **122 covered, 4 partial, 4 deferred.**
-Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring, C19 clause-scoped negation ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ" = show) + sawaal/shart/taali/reported-Roman abstain guard. Bacha: per-boli native verification (01/02/03/17 deferred) — fixture pass coverage da daava nahi.
+Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring. Bacha: per-boli native verification (01/02/03/17 deferred) — fixture pass coverage da daava nahi.
 License: Apache-2.0. Koi stable release nahi — experimental hai.
 
 ## Baneya hai (evidence naal)
@@ -61,7 +61,12 @@ License: Apache-2.0. Koi stable release nahi — experimental hai.
   bookkeeping nahi). Raw pointers *T / *ਬਦਲ T + ਅਸੁਰੱਖਿਅਤ { } unsafe block
   vi chalde ne: deref/arithmetic/raw-to-reference sirf unsafe andar,
   ਖਾਲੀਪਤਾ null, native ptr codegen (docs/PERFORMANCE.md experiment 1).
-  Bacha: text/aggregate ownership, reborrow, captures/channels/locks.
+  Reborrow (C05, syntax PROPOSED): &*r / &ਬਦਲ *r child borrow,
+  parent suspended while child lives, shared+shared coexist,
+  exclusive parameter reborrowed repeatedly without move,
+  native ptr load, koi runtime bookkeeping nahi.
+  Bacha: text/aggregate ownership, captures/channels/locks;
+  selfhost emitter vich reborrow parity hale baki hai.
 - **Struct subset chalda hai:** ਬਣਤਰ (alias ਢਾਂਚਾ) scalar fields,
   construction saare fields exactly once, field access/assign,
   pass/return by value, native LLVM struct (docs/PERFORMANCE.md E5).

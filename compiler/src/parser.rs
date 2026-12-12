@@ -293,11 +293,14 @@ pub enum Expr {
     /// IEEE-754 binary64 bit pattern; narrowed to ਦਸ਼ਮਲਵ੩੨ in context.
     Float(u64),
     Char(char),
-    /// &name / &ਬਦਲ name — borrow of a local binding. In a raw
-    /// pointer context (*T / *ਬਦਲ T) it is the address-of that
-    /// creates the raw pointer; that creation itself is safe, only
-    /// dereferencing the result needs ਅਸੁਰੱਖਿਅਤ.
-    Borrow(String, bool),
+    /// &name / &ਬਦਲ name — borrow of a local binding; &*name /
+    /// &ਬਦਲ *name — reborrow through a reference binding (third
+    /// field, syntax PROPOSED): the parent reference is suspended
+    /// while the child borrow lives. In a raw pointer context
+    /// (*T / *ਬਦਲ T) it is the address-of that creates the raw
+    /// pointer; that creation itself is safe, only dereferencing
+    /// the result needs ਅਸੁਰੱਖਿਅਤ.
+    Borrow(String, bool, bool),
     /// ਖਾਲੀਪਤਾ — null raw pointer; type comes from context and must
     /// be a raw pointer type (a safe reference is never null).
     NullPtr,
@@ -1160,9 +1163,10 @@ impl Parser {
         let mut height = 0;
         let mut lhs = if self.eat("&") {
             let exclusive = self.eat("ਬਦਲ");
+            let reborrow = self.eat("*");
             let name = self.name()?;
             height = 1;
-            Expr::Borrow(name, exclusive)
+            Expr::Borrow(name, exclusive, reborrow)
         } else if self.eat("*") {
             let (arg, h) = self.expression(110, d + 1)?;
             height = h + 1;

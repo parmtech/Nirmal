@@ -536,6 +536,7 @@ pub fn check_module(
             result: f.result,
             depth: 0,
             borrows: Vec::new(),
+            reborrows: Vec::new(),
             unsafe_depth: 0,
             threaded: module_is_threaded(functions),
             partition_param: if partitioned.contains_key(f.name.as_str()) {
@@ -594,6 +595,12 @@ struct Body<'a> {
     /// A borrow lives while its reference binding is in scope; checking
     /// is fully static, with no runtime bookkeeping.
     borrows: Vec<(String, String, bool)>,
+    /// Active reborrows: (parent reference, child holder,
+    /// exclusive). While a child lives, conflicting use of the
+    /// parent is suspended (spec v0.4 reborrowing); the child
+    /// also holds a plain borrow entry against the ultimate
+    /// owner when that owner is a local.
+    reborrows: Vec<(String, String, bool)>,
     /// Nesting depth of ਅਸੁਰੱਖਿਅਤ { } blocks. Raw pointer
     /// dereference/arithmetic and raw-to-reference conversion
     /// require depth > 0 (v0.4-12/13/20).
@@ -730,11 +737,64 @@ impl<'a> Body<'a> {
         shared.then_some(false)
     }
 
-    /// Validate creating a borrow of `owner`; returns its type.
-    fn borrow(&self, owner: &str, exclusive: bool) -> Result<Ty, String> {
+    /// True when using reference `name` would conflict with an
+    /// active reborrow of it: an exclusive parent is suspended by
+    /// any child, a shared parent only by an exclusive child
+    /// (which a shared parent cannot produce, so shared+shared
+    /// coexists). Reborrowing itself is checked in `borrow`.
+    fn reborrow_suspended(&self, name: &str) -> bool {
+        let exclusive_parent = self
+            .locals
+            .get(name)
+            .is_some_and(|b| b.ty.is_exclusive_ref());
+        self.reborrows
+            .iter()
+            .any(|(parent, _, exclusive)| parent == name && (exclusive_parent || *exclusive))
+    }
+
+    /// Validate creating a borrow of `owner` (or, with
+    /// `reborrow`, a child borrow through reference `owner`);
+    /// returns its type. Registration happens in `consume`.
+    fn borrow(&self, owner: &str, exclusive: bool, reborrow: bool) -> Result<Ty, String> {
         let binding = self.read(owner)?;
+        if reborrow {
+            let Some(inner) = binding.ty.ref_inner() else {
+                return Err(format!(
+                    "reborrow '&*{owner}' needs a reference binding, found {}: borrow the owner with &{owner} instead",
+                    spelling(binding.ty)
+                ));
+            };
+            if exclusive && !binding.ty.is_exclusive_ref() {
+                return Err(format!(
+                    "exclusive reborrow of shared reference '{owner}' is rejected: a shared reference cannot grant exclusive access"
+                ));
+            }
+            // Children of one parent conflict exactly like borrows
+            // of one owner: shared+shared coexists, anything with
+            // an exclusive child conflicts.
+            if self.reborrows.iter().any(|(parent, _, child_exclusive)| {
+                parent == owner && (exclusive || *child_exclusive)
+            }) {
+                return Err(format!(
+                    "reborrow of '{owner}' conflicts with an active reborrow of the same parent"
+                ));
+            }
+            let made = if exclusive {
+                Ty::exclusive(inner)
+            } else {
+                Ty::shared(inner)
+            };
+            return made.ok_or_else(|| {
+                format!(
+                    "cannot reborrow {} in this subset (scalar inner types only)",
+                    spelling(inner)
+                )
+            });
+        }
         if binding.ty.is_ref() {
-            return Err(format!("cannot borrow reference '{owner}' in this subset"));
+            return Err(format!(
+                "cannot borrow reference '{owner}' directly: reborrow it with &*{owner} (shared) or &ਬਦਲ *{owner} (exclusive, from &ਬਦਲ only)"
+            ));
         }
         if exclusive && !binding.mutable {
             return Err(format!(
@@ -930,30 +990,55 @@ impl<'a> Body<'a> {
     /// `&ਬਦਲ x` in a *ਬਦਲ T context (downgrade to *T allowed).
     /// Creation is safe and registers no borrow; the raw pointer
     /// proves nothing, so using it needs ਅਸੁਰੱਖਿਅਤ.
-    fn raw_address(&self, owner: &str, exclusive: bool, expected: Ty) -> Result<Ty, String> {
+    fn raw_address(
+        &self,
+        owner: &str,
+        exclusive: bool,
+        reborrow: bool,
+        expected: Ty,
+    ) -> Result<Ty, String> {
         let binding = self.read(owner)?;
-        if binding.ty.ptr_inner().is_some() || matches!(binding.ty, Ty::Text | Ty::Unit) {
-            return Err(format!(
-                "cannot take a raw pointer to {} '{owner}' in this subset (scalar inner types only)",
-                spelling(binding.ty)
-            ));
-        }
-        if exclusive && !binding.mutable {
-            return Err(format!(
-                "raw mutable pointer to immutable '{owner}': declare it with ਬਦਲ"
-            ));
-        }
+        // &*r in a raw context is the parent reference's pointer;
+        // it proves nothing, so no borrow is registered and using
+        // the result needs ਅਸੁਰੱਖਿਅਤ like any raw pointer.
+        let inner = if reborrow {
+            let Some(inner) = binding.ty.ref_inner() else {
+                return Err(format!(
+                    "reborrow '&*{owner}' needs a reference binding, found {}",
+                    spelling(binding.ty)
+                ));
+            };
+            if exclusive && !binding.ty.is_exclusive_ref() {
+                return Err(format!(
+                    "exclusive reborrow of shared reference '{owner}' is rejected: a shared reference cannot grant exclusive access"
+                ));
+            }
+            inner
+        } else {
+            if binding.ty.ptr_inner().is_some() || matches!(binding.ty, Ty::Text | Ty::Unit) {
+                return Err(format!(
+                    "cannot take a raw pointer to {} '{owner}' in this subset (scalar inner types only)",
+                    spelling(binding.ty)
+                ));
+            }
+            if exclusive && !binding.mutable {
+                return Err(format!(
+                    "raw mutable pointer to immutable '{owner}': declare it with ਬਦਲ"
+                ));
+            }
+            binding.ty
+        };
         if expected.is_exclusive_ptr() && !exclusive {
             return Err(format!(
                 "type mismatch: &{owner} is shared, cannot create {} (use &ਬਦਲ {owner})",
                 spelling(expected)
             ));
         }
-        if expected.raw_inner() != Some(binding.ty) {
+        if expected.raw_inner() != Some(inner) {
             return Err(format!(
                 "type mismatch: expected {}, found raw pointer to {}",
                 spelling(expected),
-                spelling(binding.ty)
+                spelling(inner)
             ));
         }
         Ok(expected)
@@ -989,8 +1074,13 @@ impl<'a> Body<'a> {
     /// rejected by the caller).
     fn consume(&mut self, value: &Expr, holder: Option<(&str, usize)>) -> Result<(), String> {
         match value {
-            Expr::Borrow(owner, exclusive) => {
+            Expr::Borrow(owner, exclusive, reborrow) => {
                 if let Some((holder, depth)) = holder {
+                    if *reborrow && holder == owner.as_str() {
+                        return Err(format!(
+                            "cannot assign a reborrow of '{owner}' back into '{owner}': bind the child to a new name so the parent suspension is lexical"
+                        ));
+                    }
                     // A raw pointer holder registers no borrow: the
                     // pointer proves nothing and using it needs
                     // ਅਸੁਰੱਖਿਅਤ, where obligations are the caller's.
@@ -999,7 +1089,22 @@ impl<'a> Body<'a> {
                         .get(holder)
                         .is_some_and(|binding| binding.ty.is_raw());
                     if !raw {
-                        self.hold_borrow(owner, holder, *exclusive, depth)?;
+                        if *reborrow {
+                            // The child holds the ultimate owner's
+                            // borrow (when local) and suspends the
+                            // parent until the child scope ends.
+                            let origin = self
+                                .locals
+                                .get(owner.as_str())
+                                .and_then(|b| b.origin.clone());
+                            if let Some(ultimate) = origin {
+                                self.hold_borrow(&ultimate, holder, *exclusive, depth)?;
+                            }
+                            self.reborrows
+                                .push((owner.clone(), holder.to_string(), *exclusive));
+                        } else {
+                            self.hold_borrow(owner, holder, *exclusive, depth)?;
+                        }
                     }
                 }
                 Ok(())
@@ -1034,6 +1139,11 @@ impl<'a> Body<'a> {
                                 borrow.1 = holder.to_string();
                             }
                         }
+                        for reborrow in &mut self.reborrows {
+                            if reborrow.1 == *name {
+                                reborrow.1 = holder.to_string();
+                            }
+                        }
                     } else if !ty.is_dma() {
                         // Moved into a call/return: the borrow ends
                         // when the call returns, so the owner is
@@ -1043,6 +1153,7 @@ impl<'a> Body<'a> {
                         // owner stays borrowed (conservative, sound)
                         // until completion through the token binding.
                         self.borrows.retain(|borrow| borrow.1 != *name);
+                        self.reborrows.retain(|reborrow| reborrow.1 != *name);
                     }
                     if let Some((holder, _)) = holder {
                         if let Some(binding) = self.locals.get_mut(holder) {
@@ -1051,9 +1162,22 @@ impl<'a> Body<'a> {
                     }
                 } else if ty.is_ref() {
                     // Shared references are copyable; the copy holds
-                    // the same borrow for its own scope.
-                    if let (Some((holder, depth)), Some(owner)) = (holder, origin) {
-                        self.hold_borrow(&owner, holder, false, depth)?;
+                    // the same borrow (and the same parent
+                    // suspension, when the source is a reborrow
+                    // child) for its own scope.
+                    if let Some((holder, depth)) = holder {
+                        if let Some(owner) = origin {
+                            self.hold_borrow(&owner, holder, false, depth)?;
+                        }
+                        let parents: Vec<String> = self
+                            .reborrows
+                            .iter()
+                            .filter(|(_, child, _)| child == name)
+                            .map(|(parent, _, _)| parent.clone())
+                            .collect();
+                        for parent in parents {
+                            self.reborrows.push((parent, holder.to_string(), false));
+                        }
                     }
                 }
                 Ok(())
@@ -1070,9 +1194,25 @@ impl<'a> Body<'a> {
                     return Ok(());
                 };
                 match arg {
-                    Expr::Borrow(owner, _) => {
+                    Expr::Borrow(owner, _, reborrow) => {
                         if let Some((holder, depth)) = holder {
-                            self.hold_borrow(owner, holder, true, depth)?;
+                            if *reborrow {
+                                // Token over a reborrowed buffer:
+                                // the parent stays suspended while
+                                // the token (then the completed
+                                // reference) lives.
+                                let origin = self
+                                    .locals
+                                    .get(owner.as_str())
+                                    .and_then(|b| b.origin.clone());
+                                if let Some(ultimate) = origin {
+                                    self.hold_borrow(&ultimate, holder, true, depth)?;
+                                }
+                                self.reborrows
+                                    .push((owner.clone(), holder.to_string(), true));
+                            } else {
+                                self.hold_borrow(owner, holder, true, depth)?;
+                            }
                         }
                     }
                     Expr::Name(source, _) => {
@@ -1090,11 +1230,17 @@ impl<'a> Body<'a> {
                                     borrow.1 = holder.to_string();
                                 }
                             }
+                            for reborrow in &mut self.reborrows {
+                                if reborrow.1 == *source {
+                                    reborrow.1 = holder.to_string();
+                                }
+                            }
                             if let Some(binding) = self.locals.get_mut(holder) {
                                 binding.origin = origin;
                             }
                         } else if is_dma_complete(name) {
                             self.borrows.retain(|borrow| borrow.1 != *source);
+                            self.reborrows.retain(|reborrow| reborrow.1 != *source);
                         }
                     }
                     _ => {}
@@ -1200,6 +1346,11 @@ impl<'a> Body<'a> {
                     if self.active_borrow(name).is_some() {
                         return Err(format!("cannot assign to '{name}' while it is borrowed"));
                     }
+                    if self.reborrow_suspended(name) {
+                        return Err(format!(
+                            "cannot assign to '{name}' while it is reborrowed: the child borrow must end first"
+                        ));
+                    }
                     let target_ty = target.ty;
                     let target_depth = target.depth;
                     expect_span(
@@ -1211,6 +1362,7 @@ impl<'a> Body<'a> {
                     // Reinitialization after a move is allowed here;
                     // the old borrow held by this binding ends.
                     self.borrows.retain(|(_, holder, _)| holder != name);
+                    self.reborrows.retain(|(_, child, _)| child != name);
                     if let Some(binding) = self.locals.get_mut(name.as_str()) {
                         binding.moved = false;
                         binding.origin = None;
@@ -1218,6 +1370,11 @@ impl<'a> Body<'a> {
                     self.consume(value, Some((name, target_depth)))?;
                 }
                 Stmt::DerefAssign(name, value) => {
+                    if self.reborrow_suspended(name) {
+                        return Err(format!(
+                            "use of '{name}' conflicts with an active reborrow of it: the parent is suspended until the child borrow ends"
+                        ));
+                    }
                     let binding = self.read(name)?;
                     let Some(inner) = binding.ty.ptr_inner() else {
                         return Err(format!(
@@ -1245,7 +1402,19 @@ impl<'a> Body<'a> {
                         // rejected (v0.4-09); a reference parameter
                         // (caller-owned) may be returned.
                         let local_ref = match expr {
-                            Expr::Borrow(owner, _) => Some(owner.clone()),
+                            // A reborrow of a parameter (or of a
+                            // reference to caller storage) may be
+                            // returned; a reborrow over a local
+                            // owner may not.
+                            Expr::Borrow(owner, _, reborrow) => {
+                                if *reborrow {
+                                    self.locals
+                                        .get(owner.as_str())
+                                        .and_then(|b| b.origin.clone())
+                                } else {
+                                    Some(owner.clone())
+                                }
+                            }
                             Expr::Name(name, _) => self
                                 .locals
                                 .get(name.as_str())
@@ -1254,7 +1423,15 @@ impl<'a> Body<'a> {
                             // local buffer would outlive its owner.
                             Expr::Call(n, args, _) if is_dma_transfer(n) || is_dma_complete(n) => {
                                 match args.first() {
-                                    Some(Expr::Borrow(owner, _)) => Some(owner.clone()),
+                                    Some(Expr::Borrow(owner, _, reborrow)) => {
+                                        if *reborrow {
+                                            self.locals
+                                                .get(owner.as_str())
+                                                .and_then(|b| b.origin.clone())
+                                        } else {
+                                            Some(owner.clone())
+                                        }
+                                    }
                                     Some(Expr::Name(name, _)) => self
                                         .locals
                                         .get(name.as_str())
@@ -1398,6 +1575,8 @@ impl<'a> Body<'a> {
                         if let Some(name) = binding {
                             self.locals.remove(name.as_str());
                             self.borrows.retain(|(_, holder, _)| holder != name);
+                            self.reborrows
+                                .retain(|(parent, child, _)| parent != name && child != name);
                         }
                         all_stop &= arm_stops?;
                     }
@@ -1429,6 +1608,11 @@ impl<'a> Body<'a> {
             if let Stmt::Bind(_, name, _, _, _) = stmt {
                 self.locals.remove(name.as_str());
                 self.borrows.retain(|(_, holder, _)| holder != name);
+                // A child assigned to an outer holder keeps its
+                // owner borrow entry; only the parent suspension
+                // ends with the parent binding.
+                self.reborrows
+                    .retain(|(parent, child, _)| parent != name && child != name);
             }
         }
         Ok(stops)
@@ -1487,7 +1671,9 @@ impl<'a> Body<'a> {
         if let Some(want) = expected.filter(|t| t.is_raw()) {
             match expr {
                 Expr::NullPtr => return Ok(want),
-                Expr::Borrow(owner, exclusive) => return self.raw_address(owner, *exclusive, want),
+                Expr::Borrow(owner, exclusive, reborrow) => {
+                    return self.raw_address(owner, *exclusive, *reborrow, want)
+                }
                 Expr::Name(name, _) => {
                     let ty = self.read(name)?.ty;
                     if ty.is_ref() {
@@ -1703,6 +1889,11 @@ impl<'a> Body<'a> {
                 }
                 self.lookup(name, *span)?;
                 let ty = self.read(name)?.ty;
+                if self.reborrow_suspended(name) {
+                    return Err(format!(
+                        "use of '{name}' conflicts with an active reborrow of it: the parent is suspended until the child borrow ends at byte {span}"
+                    ));
+                }
                 if !ty.is_ref() && self.active_borrow(name) == Some(true) {
                     return Err(format!(
                         "read of '{name}' conflicts with an active exclusive borrow at byte {span}"
@@ -1710,7 +1901,7 @@ impl<'a> Body<'a> {
                 }
                 Ok(ty)
             }
-            Expr::Borrow(owner, exclusive) => self.borrow(owner, *exclusive),
+            Expr::Borrow(owner, exclusive, reborrow) => self.borrow(owner, *exclusive, *reborrow),
             Expr::Index(name, index, span) => {
                 self.index(name, index, *span)?;
                 Ok(Ty::I32)
@@ -1991,8 +2182,19 @@ impl<'a> Body<'a> {
                 let mut temporary: Vec<(String, bool)> = Vec::new();
                 for (i, arg) in args.iter().enumerate() {
                     let borrow_of = match arg {
-                        Expr::Borrow(owner, exclusive) => {
-                            Some((owner.clone(), *exclusive))
+                        Expr::Borrow(owner, exclusive, reborrow) => {
+                            // A temporary reborrow conflicts over
+                            // the ultimate owner (or the parent
+                            // itself for caller storage).
+                            let ultimate = if *reborrow {
+                                self.locals
+                                    .get(owner.as_str())
+                                    .and_then(|b| b.origin.clone())
+                                    .unwrap_or_else(|| owner.clone())
+                            } else {
+                                owner.clone()
+                            };
+                            Some((ultimate, *exclusive))
                         }
                         Expr::Name(name, _) => self
                             .locals
@@ -3216,6 +3418,109 @@ mod tests {
             "ਕੰਮ ਲਵੋ(a: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *a; }
              ਕੰਮ ਦੋ(a: ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a + *b; }
              ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 21; ਵਾਪਸ ਦੋ(ਲਵੋ(&ਬਦਲ x), &ਬਦਲ x); }",
+        );
+    }
+
+    #[test]
+    fn c05_reborrow_suspends_parent() {
+        // Exclusive parameter passed on repeatedly by reborrow,
+        // never moved; parent usable between calls.
+        valid(
+            "ਕੰਮ ਵਧਾਓ(r: &ਬਦਲ ਪੂਰਨ੩੨) { *r = *r + 1; }
+             ਕੰਮ ਦੋਵਾਰ(r: &ਬਦਲ ਪੂਰਨ੩੨) { ਵਧਾਓ(&ਬਦਲ *r); ਵਧਾਓ(&ਬਦਲ *r); }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 40; ਦੋਵਾਰ(&ਬਦਲ x); ਵਾਪਸ x; }",
+        );
+        // Lexical child: parent suspended inside, resumes after.
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 1;
+                ਰੱਖ r = &ਬਦਲ x;
+                ਜੇ ਸੱਚ { ਰੱਖ a = &ਬਦਲ *r; *a = 41; }
+                *r = *r + 1;
+                ਵਾਪਸ *r;
+            }",
+        );
+        // Shared children of an exclusive parent coexist; shared
+        // parent + shared children coexist with parent reads.
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 21;
+                ਰੱਖ r = &ਬਦਲ x;
+                ਰੱਖ a = &*r;
+                ਰੱਖ b = &*r;
+                ਵਾਪਸ *a + *b;
+            }",
+        );
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 21;
+                ਰੱਖ r = &x;
+                ਰੱਖ a = &*r;
+                ਵਾਪਸ *a + *r;
+            }",
+        );
+        // Nested reborrow, child moved to a new holder, and a
+        // reborrow of caller storage returned.
+        valid(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                ਬਦਲ x = 42;
+                ਰੱਖ r = &ਬਦਲ x;
+                ਰੱਖ a = &ਬਦਲ *r;
+                ਰੱਖ b = &ਬਦਲ *a;
+                ਵਾਪਸ *b;
+            }",
+        );
+        valid("ਕੰਮ f(r: &ਬਦਲ ਪੂਰਨ੩੨) -> &ਬਦਲ ਪੂਰਨ੩੨ { ਵਾਪਸ &ਬਦਲ *r; }");
+        // Parent use while an exclusive child lives: read, write,
+        // move into a call, and a second conflicting child.
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = &ਬਦਲ x; ਰੱਖ a = &ਬਦਲ *r; ਰੱਖ y = *r; }",
+            "active reborrow",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = &ਬਦਲ x; ਰੱਖ a = &*r; *r = 2; }",
+            "active reborrow",
+        );
+        reject(
+            "ਕੰਮ ਲਵੋ(a: &ਬਦਲ ਪੂਰਨ੩੨) {}
+             ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = &ਬਦਲ x; ਰੱਖ a = &*r; ਲਵੋ(r); }",
+            "active reborrow",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = &ਬਦਲ x; ਰੱਖ a = &*r; ਰੱਖ b = &ਬਦਲ *r; }",
+            "conflicts with an active reborrow",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = &ਬਦਲ x; ਰੱਖ a = &ਬਦਲ *r; ਰੱਖ b = &*r; }",
+            "conflicts with an active reborrow",
+        );
+        // A shared reference cannot grant exclusive access; a
+        // plain value cannot be reborrowed; self-assignment of a
+        // reborrow is rejected (bind a child name instead).
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = &x; ਰੱਖ a = &ਬਦਲ *r; }",
+            "shared reference cannot grant exclusive",
+        );
+        reject("ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ a = &*x; }", "needs a reference");
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਬਦਲ r = &ਬਦਲ x; r = &ਬਦਲ *r; }",
+            "bind the child to a new name",
+        );
+        // Reborrow over a local owner still cannot be returned,
+        // and conflicting temporary reborrows in one call reject.
+        reject(
+            "ਕੰਮ f() -> &ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ r = &x; ਵਾਪਸ &*r; }",
+            "local",
+        );
+        reject(
+            "ਕੰਮ ਦੋ(a: &ਬਦਲ ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) {}
+             ਕੰਮ f(r: &ਬਦਲ ਪੂਰਨ੩੨) { ਦੋ(&ਬਦਲ *r, &ਬਦਲ *r); }",
+            "conflicting borrowed arguments",
+        );
+        // Owner stays protected while a child lives.
+        reject(
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ r = &ਬਦਲ x; ਰੱਖ a = &*r; ਰੱਖ y = x; }",
+            "conflicts",
         );
     }
 
