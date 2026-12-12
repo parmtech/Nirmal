@@ -3852,3 +3852,4 @@ intent Blocked, act kadey nahi. Native corpus hale
 pending, conformance partial 127/8/0 of 135 barkarar,
 covered daava nahi. Release publish nahi.
 - E138 negation rok/thahir stop har script stage0+selfhost, corpus 138 -> 150, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+- E139 negation ruk/band stop har script stage0+selfhost, corpus 150 -> 162, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
