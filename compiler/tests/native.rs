@@ -1010,6 +1010,10 @@ mod linux {
             ("duplicate-module", "ਮੋਡੀਊਲ ਅ;\nਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\nਮੋਡੀਊਲ ਅ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"),
             ("bare-cross-module", "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਕੰਮ ਜੋੜ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\nਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜੋੜ(); }\n"),
             ("duplicate-normalized", "ਮੋਡੀਊਲ \u{0a36}ਬਦ;\nਕੰਮ ਅ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\nਮੋਡੀਊਲ \u{0a38}\u{0a3c}ਬਦ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"),
+            ("fnptr-private", "ਮੋਡੀਊਲ ਗਣਿਤ;\nਕੰਮ ਲੁਕਿਆ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ; }\nਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ g: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਗਣਿਤ::ਲੁਕਿਆ; ਵਾਪਸ g(42); }\n"),
+            ("fnptr-bare-cross", "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਕੰਮ ਦੁੱਗਣਾ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਅ; }\nਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ g: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਦੁੱਗਣਾ; ਵਾਪਸ g(21); }\n"),
+            ("spawn-private", "ਮੋਡੀਊਲ ਗਣਿਤ;\nਕੰਮ ਲੁਕਕੰਮ() { }\nਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਗਣਿਤ::ਲੁਕਕੰਮ); ਵਾਪਸ 42; }\n"),
+            ("spawn-bare-cross", "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਕੰਮ ਕੰਮਕਰੋ() { }\nਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਕੰਮਕਰੋ); ਵਾਪਸ 42; }\n"),
             ("wrong-module", "ਮੋਡੀਊਲ ਅ;\nਜਨਤਕ ਕੰਮ ਮੁੱਲ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\nਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਅ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਰਖ::ਮੁੱਲ(); }\n"),
         ] {
             fs::write(&input, src).unwrap();
@@ -1056,6 +1060,14 @@ mod linux {
         }
         let emitted = Command::new(&emitter).arg(&main_file).arg(dir.0.join("nope.nirmal")).output().unwrap();
         assert_eq!(emitted.status.code(), Some(1), "module multi-file missing reject");
+        // Qualified fn-pointer + spawn across modules (C10):
+        // public + imported only, exit 42.
+        fs::write(&input, "ਮੋਡੀਊਲ ਗਣਿਤ;\nਜਨਤਕ ਕੰਮ ਦੁੱਗਣਾ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਅ; }\nਜਨਤਕ ਕੰਮ ਕੰਮਕਰੋ() { }\nਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਗਣਿਤ;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਗਣਿਤ::ਕੰਮਕਰੋ); ਧਾਗਾਉਡੀਕੋ(a); ਰੱਖ g: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਗਣਿਤ::ਦੁੱਗਣਾ; ਵਾਪਸ g(21); }\n").unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "module fnptr/spawn emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg(&host_io).arg("-I").arg(&include).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42), "module fnptr/spawn run");
         // Generics parity E52: ਨਤੀਜਾ<T,E> / ਚੋਣਵਾਂ<T> monomorphized
         // tagged unions (T==E subset, one instantiation per name)
         // in the self-hosted emitter; stage0 exits 42 too.

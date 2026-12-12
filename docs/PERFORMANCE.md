@@ -1516,11 +1516,12 @@ missing import (v0.5-13), unknown module, cyclic import
 exit 1. Same function name do modules vich chalda hai
 (module-hashed @pub symbol), public + same-name fixture
 exit 42. Bootstrap byte-identical sha256
-ee6db093c46240cbcdd510dc10d49437e09dd88ef15a8f76449922cde11e03f6,
-917,949 B IR, source 192,092 B. Duplicate-normalized
+f3299306bca81381a03e114b4e2f544d6b316fb0a5bbc2f190831b6fc1d82927,
+960,261 B IR, source 201,986 B. Duplicate-normalized
 (v0.5-14) nukta compare + multi-file driver loading
 (several INPUT files, virtual concatenated source,
-1 MiB cap explicit reject) emitter vich.
+1 MiB cap explicit reject) + qualified fn-pointer/spawn
+visibility emitter vich.
 ### C17. Linker choice + one-command bootstrap (2026-12-12)
 Driver `build --linker NAME|PATH` (ya `NIRMAL_LINKER`) clang
 `-fuse-ld=` naal linker chunda hai; `--link-arg ARG` repeatable
