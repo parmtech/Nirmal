@@ -10,7 +10,7 @@ list each C06 slice instead of re-grepping.
 | Byte | ਬਾਈਟ | yes | |
 | Length | ਲੰਬਾਈ | yes | |
 | Write | ਲਿਖੋ | yes | |
-| Read | ਪੜ੍ਹੋ | yes | |
+| Read | ਪੜ੍ਹੋ | yes | E93 (pehlan doc galat si, emitter vich hai hi nahi si) |
 | Fma | ਫਮਾ | yes | E67 |
 | ArgCount | ਦਲੀਲਗਿਣਤੀ | yes | |
 | Arg | ਦਲੀਲ | yes | |
@@ -46,3 +46,12 @@ No remaining independent C06 builtin gap after E72.
 Remaining no-parity rows above belong to other workers
 (volatile, prefetch, partition, register, alloc/quota,
 register/alloc).
+
+Differential check (E91, 2026-12-12): compiler/selfhost/
+differential.py stage0 vs emitter, cases 36, match 22,
+both-reject 4, known-gap 10, mismatch 0. Known gaps:
+alloc/register/partition/quota/hardware/sync (other
+worker), float char type/literal (E64 other worker),
+reborrow (C05), immutable accept (C04), mixed-digits
+accept (C01). Bool materialization bug functions.nirmal
+vich labhya ate fix kita (E91).

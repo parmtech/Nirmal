@@ -2285,4 +2285,298 @@ Bootstrap byte-identical sha256
 Agla candidate: "\\n" ikalla 19,058 call (number/
 temp suffix pattern), "," 4,613; emitter peak RSS
 8,600 KiB baseline.
+
+### E88. Selfhost type-suffix write-call fusion (2026-12-12, C06)
+Transition measure pehlan (instrumented host, self-emit
+purana source): kul 259,026 write call; "\\n" ikalla
+19,135 (prev base36 pair 13,851, number 5,234),
+"," 4,628 (prev pair 4,107), ":\\n" 6,156,
+")\\n" 2,901. Adjacent literal pair sab ton wadda
+"=load "+"i32" ate "i32"+",ptr " dono 4,169 vaar.
+Suffix-table experiment reject: pair+suffix tables
+naal write call 259,026 -> 233,150 (-10.0%) par
+time batch-median +2.4..3.3% slow, self-emit IR
++4.65% — slice/branch cost write-call bachat ton
+wadda, ship nahi kita. Number-newline ikalla vi
++2.1..3.4% slow si. RSS/memory experiment vi
+reject: ਸਰੋਤਬਾਈਟਾਂ 3-byte/i32 pack BSS 7,375,456 ->
+4,579,248 B (-2.80 MB) par division-per-byte time
++49.5% slow; [ਕੁਦਰਤੀ੮;N] storage stage0 parser
+reject karda hai (ਪੂਰਨ੩੨ elements lazmi).
+E88 ship: ਕਿਸਮਪੀਟੀਆਰਛਾਪੋ type+",ptr " (8 site),
+ਕਿਸਮਨਵੀਂਛਾਪੋ type+"\\n" (6 site), ਲੋਡਕਿਸਮਛਾਪੋ
+"=load "+type+",ptr " (6 site), struct/enum
+fallback purana raah. Behavior proof exact: ikko
+input (purana emitter source) te nava IR purane IR
+naal byte-identical, 819,115 B dono. Fixture struct
+fallback + i64 load clang -O2 exit 42.
+Measured: write call 259,026 -> 249,221 (-3.79%,
+-9,805). Time ikko input 60-run interleaved median
+23.47 -> 23.22 ms (-1.0%), p25 22.29 -> 22.50,
+min 21.96 -> 21.86 — noise vich, wadda speed dawa
+nahi. Peak RSS 11,544 -> 11,488 KiB barabar, BSS
+barabar 7,375,456 B. Cost sach: source 280,391 ->
+283,319 B (+2,928, pre-generic-merge base te),
+self-emit IR 819,115 -> 829,064 B (+1.21%).
+Bootstrap (current main base) byte-identical
+sha256 6918759cf6eea4d3d357b128e5550b076136fc87a834b21f5f56eae368e95007,
+960,138 B IR, source 329,732 B, stage2 165,688 B.
+Agla candidate: "\\n" prev pair 13,851 hale hai par
+suffix-table raah measured slow hai; host-side
+buffering ja slice-cost ghat hon te dobara vekho.
+
+### E89. Selfhost br-pattern write-call fusion (2026-12-12, C06)
+Transition measure pehlan (instrumented host, self-emit
+current source): kul 290,593 write call, 960,138 B IR.
+Store pattern: "\nstore " 1,493 ("i32 " agge 1,223),
+"store " 549. Icmp pattern: "=icmp eq " 873, slt 404,
+sge 217, ne 163, type agge kul ~1,755. Br pattern sab
+ton wadda: ",label " 7,390, "br i1 " 3,695, "br label "
+2,812 — kul 13,897 transition.
+E89 ship: ਸ਼ਾਖਾਲੇਬਲਛਾਪੋ "br label %L" table stride 12,
+ਕੌਮਾਲੇਬਲਛਾਪੋ ",label %L" stride 10 (12 site),
+ਸ਼ਰਤਸ਼ਾਖਾਛਾਪੋ "br i1 %t" stride 9 (5 site), E86
+ਉਪਸਰਗਨਾਮਛਾਪੋ table-slice raah, negative/entry fallback
+purana. Behavior proof exact: ikko input (purana
+emitter source) te nava IR purane IR naal byte-identical,
+960,138 B dono. Fixture ਜੇ/ਜਦਤੱਕ/&&/|| clang -O2 exit 42,
+stage0 vi 42.
+Measured: write call 290,593 -> 276,696 (-4.78%,
+-13,897, ginati prediction barabar). Time ikko input
+60-run interleaved CPU median 28.60 -> 28.86 ate dobara
+28.13 -> 28.17 ms, p25/min barabar — noise vich, wadda
+speed dawa nahi, slow vi nahi (wall median CPU load
+4.7 karke contaminated si). Peak RSS 9,080-9,164 KiB
+dono barabar. Cost sach: source 329,732 -> 331,432 B
+(+1,700 table), self-emit IR 960,138 -> 962,449 B
+(+0.24%).
+Bootstrap byte-identical sha256
+c020ae739ad607aab6f6376d21fbdc2b76f5c87747f0926b5528bdc25e71574f,
+962,449 B IR, source 331,432 B, stage2 169,864 B.
+Agla candidate: store "\nstore "+type 1,708 transition,
+icmp predicate+type ~1,755 — dono br ton chhote, ikko
+slice vich literal helper naal.
+
+### E90. Selfhost store+icmp/fcmp write-call fusion (2026-12-12, C06)
+Candidate E89 ton: store "\nstore "+type 1,708 ate icmp
+predicate+type ~1,755 transition. Ship: ਸਟੋਰਕਿਸਮਛਾਪੋ
+"\nstore i32 "/"store i32 " (ਨਵੀਂ flag, 7 site, struct/enum
+fallback purana) ate ਤੁਲਨਾਕਿਸਮਛਾਪੋ "=icmp sge i32 "/
+"=fcmp oeq double " ikko literal call (i32/i1/float/double
+fused, baaki type fallback purani predicate chon bilkul
+ohi). Behavior proof exact: ikko input (purana emitter
+source) te nava IR purane IR naal byte-identical,
+962,449 B dono. Fixture plain store + NaN fcmp ordered
+(oeq/olt/oge false) + unsigned ult/ugt + signed sge/sle
+clang -O2 exit 42, stage0 vi 42.
+Measured (instrumented host, ikko input): write call
+278,204 -> 274,421 (-1.36%, -3,783; prediction store
+~2,042 + icmp ~1,755 = ~3,797 nede, farak fallback
+struct store). Time ikko input 60-run interleaved CPU
+median 28.78 -> 28.64 ms (-0.49%) ate dobara 28.63 ->
+28.33 ms (-1.05%), p25/min barabar ja behtar; wall
+median contaminated (p25/min barabar), wadda speed dawa
+nahi, slow nahi. Peak RSS 9,080 KiB dono barabar. Cost
+sach: source 331,432 -> 336,770 B (+5,338 helper),
+self-emit IR 962,449 -> 976,520 B (+1.46%).
+Bootstrap byte-identical sha256
+741f900e0799c22ea921e16f35f81377e428166984d22eebd6aa6c5817f169f0,
+976,520 B IR, source 336,770 B, stage2 174,024 B.
+Agla candidate: bache 1-2 B write call da caller measure
+dobara (","/number suffix pattern), ja emitter peak RSS
+9,080 KiB vicho wadda hissa.
+
+### E91. Differential check + bool materialization (2026-12-12, C06)
+Parity dobara check current main (0c2cf52) naal: volatile/
+prefetch/partition/register/alloc-quota hale main vich nahi
+(emitter vich 0 occurrence har ik), dooje worker kol hi ne,
+list badli nahi.
+Nava script compiler/selfhost/differential.py: stage0 vs
+selfhost emitter, manifest ਮੁੱਖ rows + error rows +
+benchmarks, exit code + stdout compare. Pehla run: cases 36,
+match 21, both-reject 4, mismatch 11. Us vicho 10 known gap
+(alloc/register/partition/quota/hardware/sync volatile-alloc
+other worker, float char type/literal E64 other worker,
+reborrow C05, immutable C04 emitter-accept, mixed-digits
+C01 emitter-accept) ate 1 asal C06 bug: functions.nirmal.
+Bug: comparison/&&/|| sirf condition context vich si, value
+context (decl/return/assignment/call-arg) vich reject hunda
+si, bool-returning function condition vich vi fail si kyunki
+usda body comparison return karda si. Fix: ਤੁਲਨਾ bina
+comparison plain value wapas karda hai, value site ਸ਼ਰਤ
+chalande ne, condition/&&/||/! site ਤਰਕ type check karde
+ne (int condition hun vi reject). Fixture functions.nirmal
+emitter exit 42 stage0 barabar; bool decl/&&/call fixture
+clang -O2 exit 42, int condition exit 1.
+Dobaara differential: cases 36, skipped entry rows 28,
+match 22, both-reject 4, known-gap 10, mismatch 0.
+Bootstrap byte-identical sha256
+44e3fb262457387460d8175a8b9c7fe672f1a0e2f0abaea9b0842934f6b92ad5,
+978,235 B IR, source 337,320 B, stage2 174,024 B.
+Cargo lib 106 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+Agla candidate: known-gap vicho jo pehlan merge hove usdi
+parity verify, ja differential vich non-ਮੁੱਖ entry support
+(emitter entry select) taan 28 skipped rows vi cover hon.
+
+### E92. Entry-select + differential full coverage (2026-12-12, C06)
+28 skipped rows da karan: emitter sirf ਮੁੱਖ entry support
+karda si, stage0 --entry NAME support karda hai. Emitter
+vich --entry NAME add kita: chunya function @nirmal_entry
++ root banda hai, ਮੁੱਖ aam function rehnda hai, unknown/
+duplicate/galat-signature entry exit 1, bina --entry purana
+behavior barabar. Fixture ਪਰਖ entry exit 42, unknown exit 1.
+Differential hun saariyaan manifest rows: cases 36 -> 64,
+match 22 -> 48, both-reject 4, known-gap 10 -> 12 (float
+entry rows), mismatch 0, skipped 0.
+Coverage naal 2 asal C06 bug labhe + fix: (1) parenthesized
+shift (1 << 5) != 32 condition samajh ke reject hunda si —
+paren scan hun pichla byte vekhda hai, << / >> comparison
+nahi; (2) negate -(MIN) plain sub wrap karda si, hun
+checked sub trap (stage0 barabar, SIGILL dono).
+Bootstrap byte-identical sha256
+84ce87298e373b1205fcfee32b6c9b86bbae17029871a46c1b22f5d6e462ffb7
+(main merge baad), IR 1,025,492 B, source 354,900 B,
+stage2 178,384 B.
+Cargo lib 106 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E93. Differential all-files + ਪੜ੍ਹੋ + storage shadow (2026-12-12, C06)
+examples/ folder hai hi nahi. Manifest ton bahar uncovered
+si: 7 fixture (drop/module-main/module-math/separate-main/
+sparse-tile/storage/text) + kernel 11 + selfhost 3 +
+compiler/selfhost 9 = 30 file. Differential hun saare
+chalanda hai; dono-reject mismatch nahi (library/module/
+opt-in), ikko build kare taan mismatch. Naal do script bug
+fix: emitter IR host_io.c naal link (bootstrap.sh barabar;
+bina isde driver/bootstrap/intent/emitter nakli
+stage0-only lagde san) ate stdin ik line (ਪੜ੍ਹੋ program).
+Coverage naal 2 asal C06 bug labhe + fix:
+(1) ਪੜ੍ਹੋ() builtin emitter vich hai hi nahi si, parity doc
+galat yes kehnda si — kernel/greet.nirmal reject hunda si.
+Hun nirmal_read out-slot, stage0 Builtin::Read barabar,
+galat arity exit 1, user-declared ਪੜ੍ਹੋ jeetda hai. Greet
+dono raah ikko output: ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ਮਨਜਿੰਦਰ!
+(2) ਸਥਿਤੀ storage naam C-layout offset builtin naal
+takraunda si — compiler/selfhost/lexer.nirmal reject
+hunda si. ਆਕਾਰ/ਮਾਪ/ਸਥਿਤੀ/ਥਾਂ hun sirf '(' agge hon te
+ate local/storage shadow na hon te builtin ne (stage0
+parser barabar).
+Differential pehlan-baad: cases 64 -> 94, match 48 -> 67,
+both-reject 4 -> 15, known-gap 12, mismatch 0, skipped 0.
+Bootstrap byte-identical sha256
+83126497cd975af2db2d84da656f215cdedb0f941e0d163660bf943722721120,
+IR 1,028,485 B, source 356,935 B, stage2 178,416 B.
+Cargo lib 107 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E94. Differential argv/stdin synthetic (2026-12-12, C06)
+differential.py vich synthetic argv/stdin case add:
+ਦਲੀਲਗਿਣਤੀ/ਦਲੀਲ program 0/1/3 arg, khaali arg, Punjabi
+arg, 5000-char arg, space/--entry arg; ਪੜ੍ਹੋ program ik
+line, khaali stdin, bina newline, 5000-char line, Punjabi
+line, do line (pehli hi padhi jandi hai). Dono raah
+exit code + stdout compare; ਦਲੀਲ(0) compare nahi (binary
+path alag hai). Saare 13 synthetic match, koi C06 bug nahi
+labhya — argv/stdin parity pehlan hi sahi si, hun script
+har vaar verify karda hai.
+Differential pehlan-baad: cases 94 -> 107, match 67 -> 80,
+both-reject 15, known-gap 12, mismatch 0, skipped 0.
+Main merge (generic enum/struct) baad bootstrap
+byte-identical sha256
+e7267eaeda34203f485199e3a4b32c279266f4b4a119db7a36b9ee300e9369bd,
+IR 1,027,710 B, source 356,812 B, stage2 178,416 B.
+Cargo lib 108 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E95. Differential error synthetic + immutable assign (2026-12-12, C06)
+differential.py vich synthetic error case add: unknown
+var/function, type mismatch (decl/return/assign), arity
+ghat/vadh, duplicate decl/function, int condition,
+overflow literal/i8, missing return, stray break, borrow
+conflict/shared-mut, syntax, div-type, call-nonfn, index
+OOB const, bad entry — kul 24 case, dono raah reject exit
+code compare (message C15 da hai, compare nahi).
+Pehla run ikko mismatch si: assign-immutable emitter
+accept karda si (known-gap C04). Fix emitter vich:
+ਸਥਾਨਕਬਦਲਯੋਗ per-local flag (ਰੱਖ=0, ਬਦਲ=1, param=0,
+match binding=0), plain assign ate struct field assign
+immutable te reject exit 1 stage0 barabar; ਬਦਲ assign
+accept barkarar, fixture clang exit 42. Immutable
+known-gap khatam.
+Differential pehlan-baad: cases 107 -> 131, match 80,
+both-reject 15 -> 40 (24 synthetic + immutable fixture),
+known-gap 12 -> 11, mismatch 0, skipped 0.
+Bootstrap byte-identical sha256
+b8979f74e72000e0baf9befa184b15e9f6d70a879f6b6068cbb5c65226a2a56f,
+IR 1,029,343 B, source 357,361 B, stage2 178,448 B.
+Cargo lib 108 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E96. Differential runtime trap synthetic (2026-12-12, C06)
+differential.py vich synthetic runtime trap case add:
+div/mod zero, INT_MIN/-1 div/mod, negate INT_MIN,
+overflow add/sub/mul, array OOB read/write/negative
+(global storage), shift wide/negative, stdout-before-trap
+— kul 14 case. Runtime value ਦਲੀਲਗਿਣਤੀ() ton aanda hai
+taan const-fold/reject na hove; exit code/signal + stdout
+compare, timeout 10s har case. Null/raw pointer case
+nahi paya: ਅਸੁਰੱਖਿਅਤ crash signal platform te nirbhar
+hai, safe test nahi banda.
+Saare 14 trap dono raah ikko signal/exit + stdout naal
+match, koi C06 bug nahi labhya — trap parity pehlan hi
+sahi si, hun script har vaar verify karda hai.
+Differential pehlan-baad: cases 131 -> 145, match
+80 -> 94, both-reject 40, known-gap 11, mismatch 0,
+skipped 0.
+Bootstrap byte-identical sha256
+b8979f74e72000e0baf9befa184b15e9f6d70a879f6b6068cbb5c65226a2a56f,
+IR 1,029,343 B, source 357,361 B, stage2 178,448 B
+(emitter nahi badlya, sirf script + docs).
+Cargo lib 108 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
 - Type-argument inference E90 (N1): bare generic call/struct/enum construction stage0 + emitter, exact-typed value (ਤਰਕ/ਲਿਖਤ/ਅੱਖਰ literal, ordinary construction) direct parameter position ton infer, ambiguity/conflict/underdetermined/wrapper reject dono stage, nested bare template andar closure, bootstrap byte-identical sha256 90b1d56e, IR 1,069,381 B, source 368,376 B, stage1 178,976 B, stage2 186,960 B, self-emit 34/33 ms. Conformance 126/4/4 of 134 (v0.5-24).
+
+### E97. Differential float edge synthetic (2026-12-12, C06)
+differential.py vich synthetic float edge case add:
+NaN, +/-inf, -0.0, subnormal f32/f64, f32 narrowing/
+f64 widening, rounding (0.1+0.2, 2^53), checked
+conversion trunc/overflow, ਫਮਾ exact (fused -1 vs
+unfused 0), min/max NaN propagate, literal parse
+(max/min-normal) — kul 12 match case; print-format
+1 case dono-reject (float print builtin hai hi nahi,
+ਲਿਖੋ sirf text, host runtime da karan).
+Pehla run 3 asal C06 bug labhe: (1) float != fcmp one
+si, NaN te false; hun une stage0 barabar. (2) -0.0
+literal fadd 0 base naal sign gumda si; hun -0.0 base
+(-0 + -0 = -0, -0 + 0.0 = +0). (3) underflow literal
+(f32 1.0e-46, f64 1.0e-330) clang IR reject karda si;
+hun ਦਸ਼ਮਲਵਸਿਫ਼ਰ threshold (f32 2^-150, f64 2^-1075)
+digit-compare naal signed zero chhapda hai.
+Differential pehlan-baad: cases 145 -> 158, match
+94 -> 106, both-reject 40 -> 41, known-gap 11,
+mismatch 0, skipped 0.
+Bootstrap byte-identical sha256
+e9de335a14d89c48f11d0d373eb35e9cecc7bd5026441a633f13c450f6eb160b,
+IR 1,133,622 B, source 391,353 B, stage2 191,464 B
+(main merge baad measure).
+Cargo lib 109 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E98. Differential string/unicode edge synthetic (2026-12-12, C06)
+differential.py vich synthetic string/unicode case add:
+khaali, combining/nukta (decomposed vs precomposed),
+emoji surrogate-pair, escape, slice mid-codepoint/OOB,
+find overlap/Punjabi, starts/ends, text comparison
+saare op + var, 5000-char lambi — 12 match case;
+invalid escape (u/0/q/x wale, surrogate, too-big),
+control/NUL literal, concat 9 case dono-reject;
+char literal known-gap (E64 other worker).
+Pehla run 2 asal C06 bug labhe: (1) text comparison
+==/!=/</<=/>/>= emitter reject karda si; hun @h5
+lexicographic byte compare (stage0 C12 barabar) +
+icmp 0. (2) invalid escape literal byte ban janda si
+(u-escape = u akhar); hun pre-scan sirf backslash,
+quote, n, r, t escape dinda hai, control/NUL literal
+vi reject, stage0 lexer barabar. Note: comment vich
+quote paan naal ik scan fasda si, comment saaf kita.
+Differential pehlan-baad: cases 158 -> 180, match
+106 -> 118, both-reject 41 -> 50, known-gap 11 -> 12,
+mismatch 0, skipped 0.
+Bootstrap byte-identical sha256
+38cc542079b3aaa3e21e4ab6e3bc7fe16f39b9652a32c833e9544e16269128a2,
+IR 1,138,398 B, source 394,282 B, stage2 195,592 B.
+Cargo lib 109 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
