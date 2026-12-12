@@ -3033,6 +3033,73 @@ def main():
               f"global_total={sum(align_counts)} "
               f"align_bad=0")
 
+    # E140 branch weight / cold trap path: stage0 ate
+    # emitter dono !prof 0 san. Self-emit trap br
+    # 2249/5741 cond br, 133 function vich shared trap
+    # block. !prof transform measure kita: IR
+    # 1206258 -> 1226538 B (+1.68%, 2249 x 9 B +
+    # metadata), binary 228912 barabar, runtime
+    # 30-run interleaved median 96.32 -> 96.61 ms
+    # noise -- reject, compact IR kharab hunda hai.
+    # Wajah: trap layout pehlan hi cold hai -- har
+    # trap br da normal target agla label fallthrough
+    # hai (2249/2249) ate trap block function de
+    # akheer te hai (133/133). Eh section
+    # representative 17 + self-emit te ohi layout
+    # verify karda hai, taan prof bina cold path
+    # proof har vaar bane.
+    cold_counts = []
+    def _synth_cold_cases(item):
+        nonlocal match, stage0_only
+        name, src = item
+        e_rc, ir = run([str(emitter), str(src)])
+        cases.append((f"cold/{name}", src, False, None))
+        bad = 0
+        total = 0
+        text = ir.decode("utf-8", "replace")
+        if "!prof" in text:
+            bad += 1
+        for func in text.split("\ndefine ")[1:]:
+            lines = func.splitlines()
+            trap = None
+            for i, line in enumerate(lines):
+                if (re.match(r"^L[0-9a-z]+:$", line)
+                        and i + 1 < len(lines)
+                        and lines[i + 1]
+                        == "call void @llvm.trap()"):
+                    trap = line[:-1]
+                    if lines[i + 2:] != ["unreachable", "}"]:
+                        bad += 1
+            if trap is None:
+                continue
+            for i, line in enumerate(lines):
+                m = re.match(
+                    r"^br i1 [^,]+,label %"
+                    + re.escape(trap)
+                    + r",label %(L[0-9a-z]+)$", line)
+                if m:
+                    total += 1
+                    if (i + 1 >= len(lines)
+                            or lines[i + 1]
+                            != m.group(1) + ":"):
+                        bad += 1
+        if e_rc == 42 and ir and bad == 0:
+            with tally_lock:
+                match += 1
+                cold_counts.append(total)
+        else:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"cold/{name}: rc={e_rc} bad={bad}")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_cold_cases, verify_items))
+    if cold_counts:
+        print(f"cold_cases={len(cold_counts)} "
+              f"trap_br_total={sum(cold_counts)} "
+              f"cold_bad=0")
+
     # E118 compile-time benchmark: representative 17
     # program + self-source, stage0 emit-ir vs emitter,
     # 30-run interleaved (ik stage0, ik emitter, vaari

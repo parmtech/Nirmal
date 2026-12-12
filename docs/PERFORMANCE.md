@@ -3922,3 +3922,32 @@ source 546,121 B, stage2 228,912 B. Cargo lib
 110 + bin 11 + conformance 4 + dialect 6 +
 native 22/22 + text 4 pass.
 - E138 negation rok/thahir stop har script stage0+selfhost, corpus 138 -> 150, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+
+### E140. Branch weight / cold trap path (2026-12-13, C06)
+
+Stage0 ate emitter dono te !prof branch_weights 0
+si. Self-emit vich trap br 2,249 / 5,741 cond br,
+133 function vich shared trap block. !prof
+transform measure kita (har trap br te ,!prof !0
+ate ikko metadata node): IR 1,206,258 ->
+1,226,538 B (+20,280, +1.68%), binary 228,912 B
+barabar dono, runtime 30-run interleaved median
+96.32 -> 96.61 ms, p25 94.11 -> 93.84, min
+67.20 -> 67.81, noise barabar -- reject, compact
+IR kharab hunda hai ate fayda measure nahi hoya.
+Wajah: trap layout pehlan hi cold hai -- har trap
+br da normal target agla label fallthrough hai
+(2,249/2,249) ate shared trap block function de
+akheer te hai (133/133), is layi clang nu weight
+di lod nahi pai. Fixture overflow trap exit 132
+(SIGILL) clang -O0/-O2 ate stage0 barabar, normal
+fixture exit 42 teeno. Differential cold section
+representative 17 + self-emit verify karda hai
+trap br fallthrough ate trap block function-end,
+!prof bina (trap_br_total 2,264); cases 834,
+match 626, both-reject 208, known-gap 0,
+mismatch 0, elapsed 135.5 s. Bootstrap
+byte-identical sha256 706141ea, IR 1,206,258 B,
+source 546,121 B, stage2 228,912 B. Cargo lib
+110 + bin 11 + conformance 4 + dialect 6 +
+native 22/22 + text 4 pass.
