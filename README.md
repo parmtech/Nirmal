@@ -140,6 +140,7 @@ bash kernel/smoke.sh
 - [Research-apply log](docs/RESEARCH.md) — researched systems apply/test/document, quantum sach naal
 - [CONTRIBUTING.md](CONTRIBUTING.md) — ਨਵੇਂ ਬੰਦੇ ਲਈ ਪਹਿਲੇ 30 minute, rules, PR checklist
 - [Glossary](docs/GLOSSARY.md) — ਕਿਹੜਾ ਸ਼ਬਦ ਪੰਜਾਬੀ, ਕਿਹੜਾ technical, alias rule
+- [Unique design](docs/UNIQUE-DESIGN.md) — Nirmal ki vakhra hai, kyon hai
 
 - [Implemented language reference](docs/PROTOTYPE.md) and [executable cases](compiler/tests/fixtures/manifest.tsv)
 - [Conformance matrix](docs/CONFORMANCE.tsv) for the earlier RFCs
