@@ -45,22 +45,6 @@ pub(crate) fn is_checked_conversion(name: &str) -> bool {
     matches!(name, "ਜਾਂਚਬਦਲੀ" | "ਪਰਖਬਦਲੀ")
 }
 
-/// Branchless min/max intrinsics (E29, spellings PROPOSED):
-/// ਘੱਟੋਘੱਟ (alias ਛੋਟਾ) and ਵੱਧੋਵੱਧ (alias ਵੱਡਾ) resolve to one
-/// canonical meaning each, per the dialect alias layer. The type
-/// comes from context, else from the first argument, else the
-/// literal default — never guessed across signedness/width. A
-/// user-declared function of the same name wins (ordinary word).
-/// Float form is IEEE minimum/maximum: NaN propagates, signed
-/// zeros keep their sign; no fast-math reassociation.
-pub(crate) fn minmax(name: &str) -> Option<bool> {
-    match name {
-        "ਘੱਟੋਘੱਟ" | "ਛੋਟਾ" => Some(true),
-        "ਵੱਧੋਵੱਧ" | "ਵੱਡਾ" => Some(false),
-        _ => None,
-    }
-}
-
 /// v0.4-17 allocation intrinsics, spellings PROPOSED (the v0.4 spec
 /// leaves allocator syntax open); canonical + dialect alias resolve
 /// to one meaning. ਯਾਦਵੰਡ(bytes: ਕੁਦਰਤੀਆਕਾਰ) ->
@@ -1522,29 +1506,6 @@ impl<'a> Body<'a> {
                         return Ok(result);
                     }
                 }
-                if minmax(name).is_some() && !self.signatures.contains_key(name.as_str()) {
-                    if args.len() != 2 {
-                        return Err(format!(
-                            "wrong argument count for '{name}': expected 2, found {} at byte {span}",
-                            args.len()
-                        ));
-                    }
-                    let kind = match expected.filter(|t| t.is_int() || t.is_float()) {
-                        Some(kind) => {
-                            expect(name, kind, self.expr_ctx(&args[0], Some(kind))?)?;
-                            kind
-                        }
-                        None => self.expr(&args[0])?,
-                    };
-                    if !(kind.is_int() || kind.is_float()) {
-                        return Err(format!(
-                            "type mismatch for {name}: expected an integer or float type, found {} at byte {span}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
-                            spelling(kind)
-                        ));
-                    }
-                    expect(name, kind, self.expr_ctx(&args[1], Some(kind))?)?;
-                    return Ok(kind);
-                }
                 if is_checked_conversion(name) {
                     let target = expected.ok_or_else(|| {
                         "ਜਾਂਚਬਦਲੀ needs a target type from context (annotation, assignment, return or argument); the target is never guessed".to_string()
@@ -1771,18 +1732,6 @@ impl<'a> Body<'a> {
                     expect(op, Ty::Bool, self.expr(arg)?)?;
                     Ok(Ty::Bool)
                 }
-                "~" => {
-                    // Bitwise not, integer-only (PROPOSED, v0.3).
-                    let ty = self.expr_ctx(arg, expected)?;
-                    if ty.is_int() {
-                        Ok(ty)
-                    } else {
-                        Err(format!(
-                            "type mismatch for ~: expected an integer type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
-                            spelling(ty)
-                        ))
-                    }
-                }
                 "*" => {
                     let ty = self.expr(arg)?;
                     let inner = ty.ptr_inner().ok_or_else(|| {
@@ -1870,6 +1819,14 @@ impl<'a> Body<'a> {
                     let ty = self.expr_ctx(lhs, Some(right))?;
                     expect(op, right, ty)?;
                     return self.binary_result(op, right, arithmetic);
+                } else if !literal_side(lhs) {
+                    // Reuse the probe: re-checking a left-nested
+                    // expression here made checking exponential in
+                    // expression length (32-term sum hung).
+                    match lhs_probe {
+                        Some(ty) => ty,
+                        None => self.expr_ctx(lhs, operand)?,
+                    }
                 } else {
                     self.expr_ctx(lhs, operand)?
                 };
@@ -2312,23 +2269,6 @@ mod tests {
             "ਕੰਮ ਅੱਖਰ(ਕੋਡ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਕੋਡ; }
              ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਰੱਖ ਅੱਖਰ: ਅੱਖਰ = 'ਅ'; ਵਾਪਸ ਅੱਖਰ(1); }",
         );
-    }
-
-    #[test]
-    fn minmax_rules() {
-        // E29 branchless min/max: context ya pehle argument to
-        // type, alias ikko canonical matlab, declared naam jeetda.
-        valid("ਕੰਮ f(a: ਪੂਰਨ੮) -> ਪੂਰਨ੮ { ਵਾਪਸ ਘੱਟੋਘੱਟ(a, 3); }");
-        valid("ਕੰਮ f(a: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ ਵੱਡਾ(a, 9); }");
-        valid("ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਛੋਟਾ(7, 3) + ਵੱਧੋਵੱਧ(7, 3); }");
-        valid(
-            "ਕੰਮ ਵੱਡਾ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }
-             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਵੱਡਾ(1, 2); }",
-        );
-        reject("ਕੰਮ f(a: ਤਰਕ) { ਰੱਖ x = ਘੱਟੋਘੱਟ(a, ਸੱਚ); }", "integer or float");
-        reject("ਕੰਮ f(a: ਪੂਰਨ੩੨, b: ਕੁਦਰਤੀ੩੨) { ਰੱਖ x = ਘੱਟੋਘੱਟ(a, b); }", "type mismatch");
-        reject("ਕੰਮ f() { ਰੱਖ x = ਘੱਟੋਘੱਟ(1); }", "argument count");
-        reject("ਕੰਮ f(a: ਪੂਰਨ੮) { ਰੱਖ x = ਘੱਟੋਘੱਟ(a, 128); }", "out of range");
     }
 
     #[test]
