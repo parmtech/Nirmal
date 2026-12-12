@@ -354,6 +354,7 @@ pub(crate) enum Hardware {
     AtomicLoad,
     AtomicStore,
     AtomicAdd,
+    AtomicExchange,
     Fence,
     RegisterRead,
 }
@@ -393,6 +394,9 @@ pub(crate) fn hardware(name: &str) -> Option<Hardware> {
         }
         "ਪਰਮਾਣੂਲਿਖੋ" | "ਪਰਮਾਣੂਲਿਖ" => Hardware::AtomicStore,
         "ਪਰਮਾਣੂਵਧਾਓ" | "ਪਰਮਾਣੂਵਧਾ" => Hardware::AtomicAdd,
+        // E121 PROPOSED spelling: atomic exchange (atomicrmw xchg),
+        // returns the previous value like fetch-add.
+        "ਪਰਮਾਣੂਬਦਲੋ" | "ਪਰਮਾਣੂਬਦਲ" => Hardware::AtomicExchange,
         "ਅੜਿੱਕਾ" | "ਰੁਕਾਵਟ" => Hardware::Fence,
         "ਰਜਿਸਟਰਪੜ੍ਹੋ" | "ਰਜਿਸਟਰਪੜ੍ਹ" => {
             Hardware::RegisterRead
@@ -908,7 +912,7 @@ impl<'a> Body<'a> {
         let want = match hw {
             Hardware::VolatileRead => 1,
             Hardware::VolatileWrite | Hardware::AtomicLoad => 2,
-            Hardware::AtomicStore | Hardware::AtomicAdd => 3,
+            Hardware::AtomicStore | Hardware::AtomicAdd | Hardware::AtomicExchange => 3,
             Hardware::Fence => 0,
             Hardware::RegisterRead => 1,
         };
@@ -980,6 +984,7 @@ impl<'a> Body<'a> {
         let write = matches!(
             hw,
             Hardware::VolatileWrite | Hardware::AtomicStore | Hardware::AtomicAdd
+            | Hardware::AtomicExchange
         );
         if write && !exclusive {
             return Err(format!(
@@ -994,6 +999,7 @@ impl<'a> Body<'a> {
         if matches!(
             hw,
             Hardware::AtomicLoad | Hardware::AtomicStore | Hardware::AtomicAdd
+                | Hardware::AtomicExchange
         ) {
             let order_arg = &args[args.len() - 1];
             let order_name = match order_arg {
@@ -1024,7 +1030,7 @@ impl<'a> Body<'a> {
         }
         // Fetch-add returns the previous value; plain stores
         // and volatile writes return ਖਾਲੀ.
-        Ok(if hw == Hardware::AtomicAdd || !write {
+        Ok(if matches!(hw, Hardware::AtomicAdd | Hardware::AtomicExchange) || !write {
             inner
         } else {
             Ty::Unit

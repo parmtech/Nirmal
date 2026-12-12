@@ -3361,18 +3361,20 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 ));
                 Value(Ty::Unit, String::new())
             }
-            Hardware::AtomicAdd => {
+            Hardware::AtomicAdd | Hardware::AtomicExchange => {
                 // One native atomicrmw at the operand width; the
-                // previous value is the result (fetch-add).
+                // previous value is the result (fetch-add / E121
+                // exchange ਪਰਮਾਣੂਬਦਲੋ).
                 let value = self.expr_ctx(&args[1], Some(inner));
                 let order = match &args[2] {
                     Expr::Name(n, _) => atomic_order(n).expect("checked atomic order"),
                     _ => unreachable!("checked atomic order"),
                 };
+                let op = if hw == Hardware::AtomicAdd { "add" } else { "xchg" };
                 Value(
                     inner,
                     self.temp(format!(
-                        "atomicrmw add ptr {address}, {value} {order}, align {align}"
+                        "atomicrmw {op} ptr {address}, {value} {order}, align {align}"
                     )),
                 )
             }

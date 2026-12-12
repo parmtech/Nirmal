@@ -2987,6 +2987,9 @@ mod linux {
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਪਰਮਾਣੂਲਿਖੋ(p, 2, ਕ੍ਰਮਬੱਧ); ਵਾਪਸ 42; }\n",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ y = 1; ਰੱਖ q: *ਪੂਰਨ੩੨ = &y; ਅਸੁਰੱਖਿਅਤ { ਪਰਮਾਣੂਲਿਖੋ(q, 2, ਕ੍ਰਮਬੱਧ); } ਵਾਪਸ 42; }\n",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ y = 1; ਰੱਖ q: *ਪੂਰਨ੩੨ = &y; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਵਧਾਓ(q, 2, ਕ੍ਰਮਬੱਧ); } ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ y = 1; ਰੱਖ q: *ਪੂਰਨ੩੨ = &y; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਬਦਲੋ(q, 2, ਕ੍ਰਮਬੱਧ); } ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਰੱਖ v = ਪਰਮਾਣੂਬਦਲੋ(p, 2, ਕ੍ਰਮਬੱਧ); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਬਦਲੋ(p, 2, ਅਣਜਾਣ); } ਵਾਪਸ 42; }\n",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਰਿਹਾਈ); } }\n",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਪਰਮਾਣੂਲਿਖੋ(p, 2, ਗ੍ਰਹਿਣ); } ਵਾਪਸ 42; }\n",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ f: ਦਸ਼ਮਲਵ੬੪ = 1.5; ਰੱਖ p: *ਬਦਲ ਦਸ਼ਮਲਵ੬੪ = &ਬਦਲ f; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਕ੍ਰਮਬੱਧ); } ਵਾਪਸ 42; }\n",
@@ -3004,7 +3007,7 @@ mod linux {
         // width flexibility. Fixtures emit+run 42 via stage1;
         // KNOWN_GAPS in differential.py is now empty.
         for fixture in [
-            "alloc", "quota", "partition", "hardware", "sync",
+            "alloc", "quota", "partition", "hardware", "sync", "exchange",
             "register", "reborrow", "float",
         ] {
             let src = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -3082,7 +3085,7 @@ mod linux {
         // -O0/-O2/-O3, repeatedly (thread scheduling varies).
         // Real device MMIO is not claimed; conformance stays partial.
         for opt in ["-O0", "-O2", "-O3"] {
-            for fixture in ["sync.nirmal", "mmio-mock.nirmal", "sync-mp.nirmal"] {
+            for fixture in ["sync.nirmal", "mmio-mock.nirmal", "sync-mp.nirmal", "exchange.nirmal"] {
                 let dir = TempDir::new();
                 let program = dir.0.join("sync");
                 success(compiler("build", fixture).args([opt, "-o"]).arg(&program));
