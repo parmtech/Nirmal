@@ -100,7 +100,10 @@ erasure or authentication. Keep personal data out of test images.
   (delete). An unknown spelling never guesses: the shell asks
   `ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ? ਮਦਦ ਲਿਖੋ` and executes nothing. Negation
   (`ਨਾ` / `ਨਹੀਂ` / `ਮਤ`) anywhere in the command words also asks
-  instead of executing. The lexicon grows only with verified forms;
+  instead of executing. Delete is two-step: the first identical
+  command asks `ਪੱਕਾ ਮਿਟਾਵਾਂ? ਉਹੀ ਹੁਕਮ ਫਿਰ ਲਿਖੋ` and executes
+  nothing; repeating the same command confirms, and any other
+  command cancels the pending delete. The lexicon grows only with verified forms;
   the two-page shell image is the current size budget.
 - [shell.c](shell.c) separates commands and arguments. Use straight double
   quotes with spaces between arguments. Spaces inside quotes are preserved.

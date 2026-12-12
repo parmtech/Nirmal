@@ -52,6 +52,8 @@ static int negated(const unsigned char *s) {
     return 0;
 }
 
+static uint8_t pending_delete[64];
+static unsigned pending_delete_len;
 static int execute(unsigned char *s) {
     struct request req={0};
     s=spaces(s);
@@ -85,6 +87,7 @@ static int execute(unsigned char *s) {
         }
     }
     if (*spaces(s)) return -22;
+    if (op!=5) pending_delete_len=0;
     if (op==7) {
         print("ਫਾਈਲਾਂ ਵਿਖਾਓ | ਫੋਲਡਰ ਬਣਾਓ | ਫਾਈਲ ਬਣਾਓ | ਲਿਖੋ\n");
         print("ਪੜ੍ਹੋ | ਮਿਟਾਓ | ਚਲਾਓ | ਜਾਣਕਾਰੀ | ਬੰਦ ਕਰੋ\n");
@@ -112,6 +115,20 @@ static int execute(unsigned char *s) {
         do { digits[--i]='0'+result%10; result/=10; } while (result);
         print(digits+i);
         return 0;
+    }
+    // Destructive delete needs the same command twice: first asks,
+    // second confirms. Any other command clears the pending delete,
+    // so a stray repeat later can never execute an old intent.
+    if (op==5) {
+        int same=pending_delete_len==req.plen;
+        for (unsigned i=0;same && i<req.plen;++i) same=pending_delete[i]==req.path[i];
+        if (!same) {
+            for (unsigned i=0;i<req.plen;++i) pending_delete[i]=req.path[i];
+            pending_delete_len=req.plen;
+            print("ਪੱਕਾ ਮਿਟਾਵਾਂ? ਉਹੀ ਹੁਕਮ ਫਿਰ ਲਿਖੋ\n");
+            return 0;
+        }
+        pending_delete_len=0;
     }
     req.op=(uint8_t)op;
     for (;;) {
