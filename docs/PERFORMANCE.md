@@ -3842,3 +3842,12 @@ IR 1,194,649 B, source 543,266 B, stage2
 load vich flaky fail hoye, dobara pass).
 
 - E136 negation inkaar/asvikaar refusal har script stage0+selfhost, corpus 114 -> 126, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+
+### E137. Negation radd/nakaar corpus 126 -> 138 (2026-12-13, N1)
+
+v0.10-07 partial agge: radd/nakaar refusal forms
+(PROPOSED) har script (Gurmukhi/Roman/Shahmukhi/
+Devanagari) stage0 + selfhost intent parity, sahi
+intent Blocked, act kadey nahi. Native corpus hale
+pending, conformance partial 127/8/0 of 135 barkarar,
+covered daava nahi. Release publish nahi.
