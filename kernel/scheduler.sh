@@ -82,6 +82,8 @@ smp_image() {
     "$out/spinlock-$opt-test" | tee -a "$out/status.log"
     cc -std=c11 -Wall -Wextra -Werror -O2 -no-pie kernel/ring_test.c -o "$out/ring-$opt-test"
     "$out/ring-$opt-test" | tee -a "$out/status.log"
+    cc -std=c11 -Wall -Wextra -Werror -O2 -no-pie kernel/handle_test.c -o "$out/handle-$opt-test"
+    "$out/handle-$opt-test" | tee -a "$out/status.log"
     "$compiler" emit-obj kernel/job.nirmal --export ਨਤੀਜਾ=job "-$opt" -o "$out/job-$opt.o"
     nm -u "$out/job-$opt.o" > "$out/job-$opt.undefined"
     test ! -s "$out/job-$opt.undefined"
