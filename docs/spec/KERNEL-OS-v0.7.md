@@ -1,5 +1,5 @@
 # Nirmal — Kernel subset and operating system blueprint v0.7
-Status: draft RFC and design roadmap; no compiler, bootable kernel or operating system implementation yet. Apache-2.0 for this repository's materials. Extends v0.1–v0.6. The OS project name and eventual repository arrangement remain open.
+Status: draft RFC. **QEMU kernel experiment baneya hai** (frames, scheduler, 2 CPU queues, ring-3, Punjabi shell, 48 boot tests CI vich; zyada hissa C/assembly); full VM/W^X, asal SMP, driver model design ne. Sach: [STATUS.md](../../STATUS.md). Apache-2.0 for this repository's materials. Extends v0.1–v0.6. The OS project name and eventual repository arrangement remain open.
 
 ## 1. Parallel development
 Maintain three coordinated tracks: (A) Nirmal language specification and conformance fixtures, (B) native kernel architecture and freestanding requirements, (C) operating system architecture and user-space interfaces. Track B/C requirements feed back through reviewed language RFCs rather than silently changing language rules. Keep Nirmal general-purpose; kernel restrictions are a build profile, not restrictions on hosted applications.
