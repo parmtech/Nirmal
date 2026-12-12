@@ -402,3 +402,22 @@ C clang manual drop() 0.0879/0.0894s, 15,960 B · C gcc 0.0820/0.0827s,
 Nirmal C-clang/Rust barabar, gcc thoda tez. Binary Rust to ~230x
 chhota. Ik microbench hai, wadda speed claim nahi. Quantum-sim lagu
 nahi — destruction deterministic order hai, koi quantum claim nahi.
+
+## Owner target — best languages to bahut zyada better (2026-12-12)
+
+**Jinni der Nirmal best languages (C/Rust/Zig) to bahut zyada better
+nahi ho jandi, experiments/tests/changes jaari rehan ge.** Rukna nahi,
+"lagbhag barabar" te khush nahi hona. Best-of-best har vaar document
+hovega is file vich — jo jeeteya oh rakho, jo haareya ohda kaaran likho.
+
+"Bahut zyada better" da matlab number vich (target, claim nahi):
+- Har core workload te sab to best rival to **agge**, koi metric
+  5% to zyada pichhe nahi.
+- Binary size te memory vich **saaf jeet** (hun size jeet hai, rakho).
+- Reliability vich uppar: trap/safety ON hoke vi tez, galti Punjabi
+  vich samajh aave, dialect clarification naal galat execution zero.
+- Compile/front-end tez, kernel boot tez, ghatt resources te wadh result.
+
+Jado tak eh target pura nahi, har round ik experiment: hypothesis,
+measure C/Rust/Zig bar naal, faisla document. Ik jeet te rukna nahi;
+ik haar te chhadna nahi — kaaran labho, strategy badlo, dubara parkho.
