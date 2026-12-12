@@ -1223,3 +1223,20 @@ release 9 runs min/med 0.607/0.612s, binary 30,384 B
 strings, bootstrap (stage1 apne aap nu compile) hale baaki —
 complete compiler da daava nahi. Agla target: control-flow
 emitter, phir bootstrap proof.
+
+### E43. Self-hosting control-flow emitter (2026-12-12, N1)
+Emitter hun ਜੇ/ਨਹੀਂਤਾਂ ਜੇ/ਨਹੀਂਤਾਂ, ਜਦਤੱਕ, ਰੋਕ/ਜਾਰੀ, comparisons
+(== != < <= > >=), short-circuit &&/|| (phi i1 merge), !,
+ਸੱਚ/ਝੂਠ, parenthesized condition emit karda hai (37,712 B
+source, block-local scope pop, unique %vN alloca per slot).
+Proof: classification + loop break/continue + &&/|| program
+IR clang -O0/-O2 build exit 42, stage0 build vi 42; nested
+loop inner-ਰੋਕ exit 42 (native test). Error cases explicit
+exit 1: integer condition, ਰੋਕ outside loop, missing-return
+fallthrough, unreachable after ਵਾਪਸ, block-local bahar use,
+unknown in condition — guess IR nahi. Compile stage0 release
+9 runs min/med 0.671/0.677s, binary 39,152 B (--single-core).
+Subset sach: i32 only, strings/types/bootstrap (stage1 apne
+aap nu compile) hale baaki — complete compiler da daava nahi.
+Agla target: bootstrap proof (emitter apne source da subset
+compile kare), phir types/strings emitter.

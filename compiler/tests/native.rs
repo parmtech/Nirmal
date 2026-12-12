@@ -470,6 +470,58 @@ mod linux {
         fs::write(&ll, &ir).unwrap();
         success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
         assert_eq!(run(&built).code(), Some(42));
+        // Control-flow subset: ਜੇ/ਨਹੀਂਤਾਂ ਜੇ/ਨਹੀਂਤਾਂ, ਜਦਤੱਕ,
+        // ਰੋਕ/ਜਾਰੀ, comparisons, short-circuit &&/||/! with phi,
+        // ਸੱਚ/ਝੂਠ; emitter IR clang build and stage0 build both
+        // exit 42 (observable behavior barabar), -O0 vi.
+        fs::write(
+            &input,
+            "ਕੰਮ ਵਰਗੀਕਰਨ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਜੇ x < 0 { ਵਾਪਸ 1; } ਨਹੀਂਤਾਂ ਜੇ x == 0 { ਵਾਪਸ 2; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 3; } }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 0; ਬਦਲ i = 0; \
+             ਜਦਤੱਕ i < 10 { i = i + 1; ਜੇ i == 3 { ਜਾਰੀ; } ਜੇ i > 7 { ਰੋਕ; } s = s + i; } \
+             ਜੇ ਸੱਚ && !(1 == 2) && (s >= 25 || ਝੂਠ) { s = s + 15; } ਨਹੀਂਤਾਂ { s = 0; } \
+             ਵਾਪਸ s + ਵਰਗੀਕਰਨ(0); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("phi i1"), "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        for opt in ["-O0", "-O2"] {
+            success(Command::new("clang").arg(opt).arg(&ll).arg("-o").arg(&built));
+            assert_eq!(run(&built).code(), Some(42), "{opt}");
+        }
+        // Nested loops: inner ਰੋਕ sirf inner loop tod da hai.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 0; ਬਦਲ i = 0; \
+             ਜਦਤੱਕ i < 5 { i = i + 1; ਬਦਲ j = 0; \
+             ਜਦਤੱਕ ਸੱਚ { j = j + 1; ਜੇ j >= i { ਰੋਕ; } } s = s + j; } \
+             ਵਾਪਸ s + 27; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        // Control-flow errors explicit exit 1, guess IR nahi:
+        // integer condition, ਰੋਕ outside loop, missing return
+        // fallthrough, unreachable after ਵਾਪਸ, block-local scope
+        // pop, unknown in condition.
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ 1 { ਵਾਪਸ 1; } ਵਾਪਸ 2; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੋਕ; ਵਾਪਸ 2; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਸੱਚ { ਵਾਪਸ 1; } }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; ਵਾਪਸ 2; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਸੱਚ { ਰੱਖ x = 1; } ਵਾਪਸ x; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜਦਤੱਕ ਅਣਜਾਣ < 3 { ਰੋਕ; } ਵਾਪਸ 2; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{bad}");
+        }
         // Unknown variable/call and redeclaration are explicit
         // emitter errors (exit 1), never guessed IR.
         for bad in [
