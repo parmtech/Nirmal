@@ -75,7 +75,7 @@ pub(crate) fn atomic_order(name: &str) -> Option<&'static str> {
     Some(match name {
         "ਢਿੱਲਾ" | "ਨਰਮ" => "monotonic",
         "ਗ੍ਰਹਿਣ" | "ਫੜ" => "acquire",
-        "ਛੱਡ" | "ਛੱਡੋ" => "release",
+        "ਰਿਹਾਈ" | "ਮੁਕਤ" => "release",
         "ਗ੍ਰਹਿਣਛੱਡ" => "acq_rel",
         "ਕ੍ਰਮਬੱਧ" | "ਪੱਕਾ" => "seq_cst",
         _ => return None,
@@ -480,13 +480,13 @@ impl<'a> Body<'a> {
                 Expr::Name(n, _) => n.as_str(),
                 _ => {
                     return Err(format!(
-                        "atomic order for {name} must be a named order (ਢਿੱਲਾ, ਗ੍ਰਹਿਣ, ਛੱਡ, ਗ੍ਰਹਿਣਛੱਡ, ਕ੍ਰਮਬੱਧ), never guessed"
+                        "atomic order for {name} must be a named order (ਢਿੱਲਾ, ਗ੍ਰਹਿਣ, ਰਿਹਾਈ, ਗ੍ਰਹਿਣਛੱਡ, ਕ੍ਰਮਬੱਧ), never guessed"
                     ))
                 }
             };
             let order = atomic_order(order_name).ok_or_else(|| {
                 format!(
-                    "unknown atomic order '{order_name}' for {name}: expected ਢਿੱਲਾ, ਗ੍ਰਹਿਣ, ਛੱਡ, ਗ੍ਰਹਿਣਛੱਡ or ਕ੍ਰਮਬੱਧ"
+                    "unknown atomic order '{order_name}' for {name}: expected ਢਿੱਲਾ, ਗ੍ਰਹਿਣ, ਰਿਹਾਈ, ਗ੍ਰਹਿਣਛੱਡ or ਕ੍ਰਮਬੱਧ"
                 )
             })?;
             // C/C++ validity: a load cannot release, a store
@@ -2029,7 +2029,7 @@ mod tests {
             "ਕੰਮ f(p: *ਬਦਲ ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
                 ਅਸੁਰੱਖਿਅਤ {
                     ਪਰਮਾਣੂਲਿਖੋ(p, 1, ਢਿੱਲਾ);
-                    ਪਰਮਾਣੂਲਿਖ(p, 2, ਛੱਡ);
+                    ਪਰਮਾਣੂਲਿਖ(p, 2, ਰਿਹਾਈ);
                     ਪਰਮਾਣੂਲਿਖੋ(p, 3, ਕ੍ਰਮਬੱਧ);
                     ਰੱਖ a = ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਨਰਮ);
                     ਰੱਖ b = ਪਰਮਾਣੂਪੜ੍ਹ(p, ਗ੍ਰਹਿਣ);
@@ -2049,7 +2049,7 @@ mod tests {
         reject("ਕੰਮ f() { ਅੜਿੱਕਾ(); }", "outside unsafe");
         // Invalid orders (v0.6-09/10), unknown order, guessed order.
         reject(
-            "ਕੰਮ f(p: *ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਛੱਡ); } }",
+            "ਕੰਮ f(p: *ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਰਿਹਾਈ); } }",
             "invalid atomic load order",
         );
         reject(

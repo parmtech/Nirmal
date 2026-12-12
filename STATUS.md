@@ -66,7 +66,7 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
   Generic ਨਤੀਜਾ<T,E> / ਚੋਣਵਾਂ<T> (Option) scalar payloads naal monomorphize hunde ne, instantiation context to, guess nahi. Bacha: modules, user generics (v0.5 deferred).
 - C-layout fixture (v0.3-19 deferred; struct/ABI layout hale design hai).
 - **Hardware subset chalda hai (v0.6):** ਅਸਥਿਰਪੜ੍ਹੋ/ਅਸਥਿਰਲਿਖੋ volatile MMIO,
-  ਪਰਮਾਣੂਪੜ੍ਹੋ/ਪਰਮਾਣੂਲਿਖੋ atomics named orders naal (ਢਿੱਲਾ/ਗ੍ਰਹਿਣ/ਛੱਡ/ਗ੍ਰਹਿਣਛੱਡ/ਕ੍ਰਮਬੱਧ,
+  ਪਰਮਾਣੂਪੜ੍ਹੋ/ਪਰਮਾਣੂਲਿਖੋ atomics named orders naal (ਢਿੱਲਾ/ਗ੍ਰਹਿਣ/ਰਿਹਾਈ/ਗ੍ਰਹਿਣਛੱਡ/ਕ੍ਰਮਬੱਧ,
   invalid load/store order reject), ਅੜਿੱਕਾ fence — sab sirf ਅਸੁਰੱਖਿਅਤ andar,
   integer widths native LLVM volatile/atomic, koi lock fallback nahi
   (v0.6-05..11). Syntax PROPOSED. Bacha: DMA ownership, interrupt ABI,
