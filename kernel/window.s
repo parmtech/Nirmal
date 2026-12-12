@@ -90,8 +90,9 @@ resume:
 .include "kernel/timer.s"
 
 .pushsection .rodata
+.global window_idtr
 window_idtr:
-    .word 33*16-1
+    .word 66*16-1
     .quad window_idt
 .popsection
 .pushsection .bss
@@ -102,4 +103,7 @@ window_idt: .skip 14*16
 gate14: .skip 16
 .skip 17*16
 gate32: .skip 16
+.skip 32*16
+.global gate65
+gate65: .skip 16
 .popsection
