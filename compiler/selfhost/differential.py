@@ -53,6 +53,32 @@ guard, struct/enum compare, missing/unknown/dup field,
 nonexhaustive/dup arm, unknown variant, payload type/
 arity, immutable field, text/ptr field, recursive
 struct, nested same-var binding dono-reject.
+E101: synthetic array/storage edge case vi — storage
+basic/zero-init/wadda, OOB const/negative trap, index
+side-effect order, loop sum, length text; nested/empty/
+init storage, local array, length storage, array param,
+bina-ਅਸੁਰੱਖਿਅਤ, immutable storage, index float/text/
+bool/i64, whole assign/compare, dup storage, local/
+param/binding storage shadow (E107), compound assign
+dono-reject; non-i32 element known-gap (typed storage
+emitter agge E57, stage0 sirf ਪੂਰਨ੩੨).
+
+E102: synthetic control-flow edge case vi — nested
+break/continue, return loop vicho, else-if chain,
+short-circuit side-effect order, !/&&/|| precedence,
+recursion deep/mutual, musttail, loop mutation,
+condition call; break/continue bahar, compare chain,
+missing return, unreachable, do-while/for, loop
+shadow dono-reject (shadow allowed hi nahi).
+E103: synthetic generics edge case vi — generic function
+har type (i32/i64/float/bool/text), do type param,
+nested call, generic recursion, multi-instantiation,
+generic struct/enum do param samet, generic fn struct
+arg, match+struct; inference (fn/struct/enum), nested
+generic struct, galat type-arg arity, type mismatch,
+unknown type, dup type param, bound syntax dono-reject.
+Generic nested return call pehlan stage0 musttail
+bug si (C07), main vich fix ho chuka hai, hun match hai.
 
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
@@ -81,6 +107,13 @@ KNOWN_GAPS = {
     "reborrow.nirmal": "reborrow C05",
     "mixed-digits.nirmal": "mixed digits C01 (emitter accept)",
     "char-literal.nirmal": "char type/literal E64 other worker",
+    # E101: typed storage element emitter agge hai (E57
+    # documented), stage0 parser sirf ਪੂਰਨ੩੨ dinda hai.
+    "storage-i64": "storage element type emitter ahead E57",
+    "storage-u8": "storage element type emitter ahead E57",
+    "storage-float": "storage element type emitter ahead E57",
+    "storage-bool": "storage element type emitter ahead E57",
+    "storage-text": "storage element type emitter ahead E57",
 }
 
 
@@ -852,6 +885,384 @@ def main():
             both_reject += 1
             if name not in se_reject:
                 mismatches.append(f"struct-enum/{name}: dono build fail")
+
+
+    # E101 synthetic array/storage edge: storage basic/
+    # zero-init/wadda, OOB trap, index side-effect order,
+    # loop sum; non-i32 element, nested/empty/init, local
+    # array, length storage, array param, shadow dono-reject.
+    G = "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਪੂਰਨ੩੨; 4];\n"
+    ar_cases = {
+        "storage-basic": G + M % "ਖ[0]=40; ਖ[3]=2; ਵਾਪਸ ਖ[0]+ਖ[3];",
+        "storage-zero-init": G + M % "ਵਾਪਸ ਖ[0]+ਖ[1]+ਖ[2]+ਖ[3]+42;",
+        "storage-big": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਪੂਰਨ੩੨; 10000];\n"
+                       + M % "ਖ[9999]=42; ਵਾਪਸ ਖ[9999];",
+        "oob-const-read": G + M % "ਵਾਪਸ ਖ[4];",
+        "oob-neg-read": G + M % "ਵਾਪਸ ਖ[-1];",
+        "oob-const-write": G + M % "ਖ[4]=42; ਵਾਪਸ 42;",
+        "index-side-effect": G + "ਕੰਮ ਅਗਲਾ() -> ਪੂਰਨ੩੨ { ਖ[0]=ਖ[0]+1; ਵਾਪਸ ਖ[0]; }\n"
+                             + M % "ਖ[1]=10; ਖ[2]=20; ਖ[3]=30; ਵਾਪਸ ਖ[ਅਗਲਾ()]+ਖ[ਅਗਲਾ()]+12;",
+        "store-order": G + "ਕੰਮ ਅਗਲਾ() -> ਪੂਰਨ੩੨ { ਖ[0]=ਖ[0]+1; ਵਾਪਸ ਖ[0]; }\n"
+                       + M % "ਖ[ਅਗਲਾ()]=ਅਗਲਾ(); ਜੇ ਖ[1]==2 { ਵਾਪਸ 42; } ਵਾਪਸ ਖ[1];",
+        "loop-sum": G + M % ("ਬਦਲ i=0; ਬਦਲ ਕੁੱਲ=0; ਜਦਤੱਕ i<4 { ਖ[i]=i+10; i=i+1; } "
+                             "i=0; ਜਦਤੱਕ i<4 { ਕੁੱਲ=ਕੁੱਲ+ਖ[i]; i=i+1; } ਵਾਪਸ ਕੁੱਲ-4;"),
+        "length-text": M % "ਵਾਪਸ ਲੰਬਾਈ(\"ਪੰਜਾਬੀ\")+30;",
+        "storage-i64": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਪੂਰਨ੬੪; 2];\n" + M % "ਵਾਪਸ 42;",
+        "storage-u8": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਕੁਦਰਤੀ੮; 2];\n" + M % "ਵਾਪਸ 42;",
+        "storage-float": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਦਸ਼ਮਲਵ੬੪; 2];\n" + M % "ਵਾਪਸ 42;",
+        "storage-bool": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਤਰਕ; 2];\n" + M % "ਵਾਪਸ 42;",
+        "storage-text": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਲਿਖਤ; 2];\n" + M % "ਵਾਪਸ 42;",
+        "storage-nested": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [[ਪੂਰਨ੩੨; 2]; 2];\n" + M % "ਵਾਪਸ 42;",
+        "storage-empty": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਪੂਰਨ੩੨; 0];\n" + M % "ਵਾਪਸ 42;",
+        "storage-init": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਪੂਰਨ੩੨; 2] = [40, 2];\n"
+                        + M % "ਵਾਪਸ ਖ[0]+ਖ[1];",
+        "local-array": M % "ਰੱਖ a = [40, 2]; ਵਾਪਸ a[0]+a[1];",
+        "local-array-type": M % "ਰੱਖ a: [ਪੂਰਨ੩੨; 2] = [40, 2]; ਵਾਪਸ a[0]+a[1];",
+        "length-storage": G + M % "ਵਾਪਸ ਲੰਬਾਈ(ਖ)+38;",
+        "array-param": "ਕੰਮ ਪਹਿਲਾ(a: [ਪੂਰਨ੩੨; 2]) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a[0]; }\n"
+                       + M % "ਵਾਪਸ 42;",
+        "storage-no-unsafe": "ਬਦਲ ਖ: [ਪੂਰਨ੩੨; 4];\n" + M % "ਵਾਪਸ 42;",
+        "storage-immutable": "ਅਸੁਰੱਖਿਅਤ ਰੱਖ ਖ: [ਪੂਰਨ੩੨; 4];\n" + M % "ਵਾਪਸ 42;",
+        "index-float": G + M % "ਵਾਪਸ ਖ[1.0];",
+        "index-text": G + M % 'ਵਾਪਸ ਖ["a"];',
+        "index-bool": G + M % "ਵਾਪਸ ਖ[ਸੱਚ];",
+        "index-i64": G + M % "ਰੱਖ i: ਪੂਰਨ੬੪ = 3; ਖ[3]=42; ਵਾਪਸ ਖ[i];",
+        "storage-assign-whole": G + M % "ਖ = ਖ; ਵਾਪਸ 42;",
+        "storage-compare": G + M % "ਜੇ ਖ == ਖ { ਵਾਪਸ 42; } ਵਾਪਸ 1;",
+        "dup-storage": G + G + M % "ਵਾਪਸ 42;",
+        "shadow-local": G + M % "ਰੱਖ ਖ = 42; ਵਾਪਸ ਖ;",
+        "shadow-param": G + "ਕੰਮ f(ਖ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਖ; }\n"
+                        + M % "ਵਾਪਸ f(42);",
+        "shadow-binding": G + "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n"
+                          + M % ("ਮਿਲਾਨ ਨਤੀਜਾ::ਸਫਲ(42) { ਸਫਲ(ਖ) => { ਵਾਪਸ ਖ; } "
+                                 "ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }"),
+        "compound-assign": G + M % "ਖ[0]=40; ਖ[0]+=2; ਵਾਪਸ ਖ[0];",
+    }
+    ar_reject = {"storage-i64", "storage-u8", "storage-float",
+                 "storage-bool", "storage-text", "storage-nested",
+                 "storage-empty", "storage-init", "local-array",
+                 "local-array-type", "length-storage", "array-param",
+                 "storage-no-unsafe", "storage-immutable",
+                 "index-float", "index-text", "index-bool",
+                 "index-i64", "storage-assign-whole",
+                 "storage-compare", "dup-storage", "shadow-local",
+                 "shadow-param", "shadow-binding", "compound-assign"}
+    for name, src_text in ar_cases.items():
+        src = work / f"ar-{name}.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"array/{name}", src, False, None))
+        s_bin = work / f"ar-{name}-stage0"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, work)
+        e_bin = work / f"ar-{name}-emitter"
+        if e_ok:
+            e_bin.write_bytes((work / "emit-bin").read_bytes())
+            e_bin.chmod(0o755)
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10)
+            e_rc, e_out = run([str(e_bin)], timeout=10)
+            if s_rc == e_rc and s_out == e_out:
+                match += 1
+            else:
+                mismatches.append(
+                    f"array/{name}: stage0 rc={s_rc} "
+                    f"out={s_out[:60]!r} emitter rc={e_rc} "
+                    f"out={e_out[:60]!r}")
+        elif s_ok:
+            stage0_only += 1
+            mismatches.append(
+                f"array/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            emitter_only += 1
+            mismatches.append(
+                f"array/{name}: emitter build ok, stage0 reject")
+        else:
+            both_reject += 1
+            if name not in ar_reject:
+                mismatches.append(f"array/{name}: dono build fail")
+
+    # E102 synthetic control-flow edge: nested break/continue,
+    # return loop vicho, else-if chain, short-circuit side
+    # effect, !/&&/|| precedence, recursion deep/mutual,
+    # musttail, loop shadow/mutation, condition call.
+    S = "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਪੂਰਨ੩੨; 4];\n"
+    cf_cases = {
+        "nested-break-continue": M % (
+            "ਬਦਲ ਕੁੱਲ=0; ਬਦਲ i=0; ਜਦਤੱਕ i<5 { i=i+1; "
+            "ਜੇ i==2 { ਜਾਰੀ; } ਬਦਲ j=0; ਜਦਤੱਕ j<5 { j=j+1; "
+            "ਜੇ j==2 { ਜਾਰੀ; } ਜੇ j==4 { ਰੋਕ; } ਕੁੱਲ=ਕੁੱਲ+1; } } "
+            "ਵਾਪਸ ਕੁੱਲ+30;"),
+        "break-outer-flag": M % (
+            "ਬਦਲ i=0; ਬਦਲ ਕੁੱਲ=0; ਜਦਤੱਕ i<10 { i=i+1; ਬਦਲ j=0; "
+            "ਜਦਤੱਕ j<10 { j=j+1; ਜੇ i*j==6 { ਕੁੱਲ=42; ਰੋਕ; } } "
+            "ਜੇ ਕੁੱਲ==42 { ਰੋਕ; } } ਵਾਪਸ ਕੁੱਲ;"),
+        "return-nested-loop": M % (
+            "ਬਦਲ i=0; ਜਦਤੱਕ i<10 { i=i+1; ਬਦਲ j=0; "
+            "ਜਦਤੱਕ j<10 { j=j+1; ਜੇ i+j==7 { ਵਾਪਸ 42; } } } "
+            "ਵਾਪਸ 1;"),
+        "else-if-chain": M % (
+            "ਬਦਲ x=3; ਜੇ x==1 { ਵਾਪਸ 1; } ਨਹੀਂਤਾਂ ਜੇ x==2 { ਵਾਪਸ 2; } "
+            "ਨਹੀਂਤਾਂ ਜੇ x==3 { ਵਾਪਸ 42; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 4; }"),
+        "else-if-none": M % (
+            "ਬਦਲ x=9; ਜੇ x==1 { ਵਾਪਸ 1; } ਨਹੀਂਤਾਂ ਜੇ x==2 { ਵਾਪਸ 2; } "
+            "ਨਹੀਂਤਾਂ { ਵਾਪਸ 42; }"),
+        "short-circuit-and": S
+            + "ਕੰਮ ਵਧਾਓ() -> ਤਰਕ { ਖ[0]=ਖ[0]+1; ਵਾਪਸ ਸੱਚ; }\n"
+            + M % ("ਜੇ ਝੂਠ && ਵਧਾਓ() { ਵਾਪਸ 1; } "
+                   "ਜੇ ਖ[0]!=0 { ਵਾਪਸ 2; } ਵਾਪਸ 42;"),
+        "short-circuit-or": S
+            + "ਕੰਮ ਵਧਾਓ() -> ਤਰਕ { ਖ[0]=ਖ[0]+1; ਵਾਪਸ ਝੂਠ; }\n"
+            + M % ("ਜੇ ਸੱਚ || ਵਧਾਓ() { ਵਾਪਸ 42; } ਵਾਪਸ 1;"),
+        "short-circuit-order": S
+            + "ਕੰਮ ਪਹਿਲਾ() -> ਤਰਕ { ਖ[0]=ਖ[0]*10+1; ਵਾਪਸ ਸੱਚ; }\n"
+            + "ਕੰਮ ਦੂਜਾ() -> ਤਰਕ { ਖ[0]=ਖ[0]*10+2; ਵਾਪਸ ਸੱਚ; }\n"
+            + M % ("ਜੇ ਪਹਿਲਾ() && ਦੂਜਾ() { ਜੇ ਖ[0]==12 { ਵਾਪਸ 42; } } "
+                   "ਵਾਪਸ 1;"),
+        "not-precedence": M % (
+            "ਜੇ !ਸੱਚ == ਝੂਠ { ਜੇ !(1==2) { ਵਾਪਸ 42; } } ਵਾਪਸ 1;"),
+        "and-or-precedence": M % (
+            "ਜੇ ਸੱਚ || ਝੂਠ && ਝੂਠ { "
+            "ਜੇ ਝੂਠ && ਸੱਚ || ਸੱਚ { ਵਾਪਸ 42; } } ਵਾਪਸ 1;"),
+        "recursion-fib": "ਕੰਮ ਫਿਬ(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+            "ਜੇ n<2 { ਵਾਪਸ n; } ਵਾਪਸ ਫਿਬ(n-1)+ਫਿਬ(n-2); }\n"
+            + M % "ਜੇ ਫਿਬ(10)==55 { ਵਾਪਸ 42; } ਵਾਪਸ 1;",
+        "recursion-deep": "ਕੰਮ ਡੂੰਘਾ(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+            "ਜੇ n==0 { ਵਾਪਸ 0; } ਵਾਪਸ ਡੂੰਘਾ(n-1)+1; }\n"
+            + M % "ਜੇ ਡੂੰਘਾ(50000)==50000 { ਵਾਪਸ 42; } ਵਾਪਸ 1;",
+        "recursion-mutual": "ਕੰਮ ਜੋੜਾ(n: ਪੂਰਨ੩੨) -> ਤਰਕ { "
+            "ਜੇ n==0 { ਵਾਪਸ ਸੱਚ; } ਵਾਪਸ ਟਾਂਕ(n-1); }\n"
+            "ਕੰਮ ਟਾਂਕ(n: ਪੂਰਨ੩੨) -> ਤਰਕ { "
+            "ਜੇ n==0 { ਵਾਪਸ ਝੂਠ; } ਵਾਪਸ ਜੋੜਾ(n-1); }\n"
+            + M % "ਜੇ ਜੋੜਾ(100) && ਟਾਂਕ(101) { ਵਾਪਸ 42; } ਵਾਪਸ 1;",
+        "musttail-deep": "ਕੰਮ ਗਿਣੋ(n: ਪੂਰਨ੩੨, ਜੋੜ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+            "ਜੇ n==0 { ਵਾਪਸ ਜੋੜ; } ਵਾਪਸ ਗਿਣੋ(n-1, ਜੋੜ+1); }\n"
+            + M % "ਜੇ ਗਿਣੋ(2000000, 0)==2000000 { ਵਾਪਸ 42; } ਵਾਪਸ 1;",
+        "loop-var-mutation": M % (
+            "ਬਦਲ i=0; ਬਦਲ ਕੁੱਲ=0; ਜਦਤੱਕ i<10 { i=i+3; ਕੁੱਲ=ਕੁੱਲ+1; } "
+            "ਜੇ i==12 && ਕੁੱਲ==4 { ਵਾਪਸ 42; } ਵਾਪਸ 1;"),
+        "loop-shadow-reject": M % (
+            "ਬਦਲ x=40; ਬਦਲ i=0; ਜਦਤੱਕ i<1 { ਰੱਖ x=2; i=i+1; "
+            "ਜੇ x!=2 { ਵਾਪਸ 1; } } ਵਾਪਸ x+2;"),
+        "condition-call": "ਕੰਮ ਤਿਆਰ(n: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ n>3; }\n"
+            + M % "ਜੇ ਤਿਆਰ(4) && !ਤਿਆਰ(2) { ਵਾਪਸ 42; } ਵਾਪਸ 1;",
+        "while-false": M % (
+            "ਜਦਤੱਕ ਝੂਠ { ਵਾਪਸ 1; } ਵਾਪਸ 42;"),
+        "while-true-break": M % (
+            "ਬਦਲ i=0; ਜਦਤੱਕ ਸੱਚ { i=i+1; ਜੇ i==42 { ਰੋਕ; } } ਵਾਪਸ i;"),
+        "nested-if": M % (
+            "ਬਦਲ x=5; ਜੇ x>0 { ਜੇ x>10 { ਵਾਪਸ 1; } ਨਹੀਂਤਾਂ { "
+            "ਜੇ x==5 { ਵਾਪਸ 42; } } } ਵਾਪਸ 2;"),
+        "bool-var-condition": M % (
+            "ਰੱਖ ਝੰਡਾ = 3<5; ਜੇ ਝੰਡਾ { ਵਾਪਸ 42; } ਵਾਪਸ 1;"),
+        "continue-last": M % (
+            "ਬਦਲ i=0; ਬਦਲ ਕੁੱਲ=0; ਜਦਤੱਕ i<3 { i=i+1; "
+            "ਜੇ i==3 { ਜਾਰੀ; } ਕੁੱਲ=ਕੁੱਲ+20; } ਵਾਪਸ ਕੁੱਲ+2;"),
+        "break-outside": M % "ਰੋਕ; ਵਾਪਸ 42;",
+        "continue-outside": M % "ਜਾਰੀ; ਵਾਪਸ 42;",
+        "break-in-if": M % "ਜੇ ਸੱਚ { ਰੋਕ; } ਵਾਪਸ 42;",
+        "compare-chain": M % "ਜੇ 1<2<3 { ਵਾਪਸ 42; } ਵਾਪਸ 1;",
+        "missing-return-path": M % "ਜੇ ਸੱਚ { ਵਾਪਸ 42; }",
+        "return-type-loop": M % (
+            "ਜਦਤੱਕ ਸੱਚ { ਵਾਪਸ ਸੱਚ; }"),
+        "unreachable-after-return": M % "ਵਾਪਸ 42; ਵਾਪਸ 1;",
+        "do-while": M % "ਕਰੋ { ਵਾਪਸ 42; } ਜਦਤੱਕ ਝੂਠ;",
+        "for-loop": M % "ਹਰ i ਵਿੱਚ 0..3 { } ਵਾਪਸ 42;",
+    }
+    cf_reject = {"loop-shadow-reject", "break-outside", "continue-outside",
+                 "break-in-if", "compare-chain",
+                 "missing-return-path", "return-type-loop",
+                 "unreachable-after-return", "do-while",
+                 "for-loop"}
+    for name, src_text in cf_cases.items():
+        src = work / f"cf-{name}.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"control/{name}", src, False, None))
+        s_bin = work / f"cf-{name}-stage0"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, work)
+        e_bin = work / f"cf-{name}-emitter"
+        if e_ok:
+            e_bin.write_bytes((work / "emit-bin").read_bytes())
+            e_bin.chmod(0o755)
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10)
+            e_rc, e_out = run([str(e_bin)], timeout=10)
+            if s_rc == e_rc and s_out == e_out:
+                match += 1
+            else:
+                mismatches.append(
+                    f"control/{name}: stage0 rc={s_rc} "
+                    f"out={s_out[:60]!r} emitter rc={e_rc} "
+                    f"out={e_out[:60]!r}")
+        elif s_ok:
+            stage0_only += 1
+            mismatches.append(
+                f"control/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            emitter_only += 1
+            mismatches.append(
+                f"control/{name}: emitter build ok, stage0 reject")
+        else:
+            both_reject += 1
+            if name not in cf_reject:
+                mismatches.append(f"control/{name}: dono build fail")
+
+    # E103 synthetic generics edge: generic function har
+    # type, do type param, nested call, generic recursion,
+    # multi-instantiation, generic struct/enum, generic
+    # fn struct arg, match+struct; inference, nested
+    # generic struct, galat arity/mismatch/unknown/dup
+    # type param, bound syntax dono-reject. Nested return
+    # call match (stage0 musttail bug main vich fix).
+    ID = "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n"
+    gen_cases = {
+        "fn-i32": ID + M % "ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨>(42);",
+        "fn-i64": ID + M % "ਵਾਪਸ ਜਾਂਚਬਦਲੀ(ਪਛਾਣ<ਪੂਰਨ੬੪>(42));",
+        "fn-float": ID + M % ("ਜੇ ਪਛਾਣ<ਦਸ਼ਮਲਵ੬੪>(1.5) > 1.0 "
+                              "{ ਵਾਪਸ 42; } ਵਾਪਸ 1;"),
+        "fn-bool": ID + M % "ਜੇ ਪਛਾਣ<ਤਰਕ>(ਸੱਚ) { ਵਾਪਸ 42; } ਵਾਪਸ 1;",
+        "fn-text": ID + M % 'ਲਿਖੋ(ਪਛਾਣ<ਲਿਖਤ>("ok\\n")); ਵਾਪਸ 42;',
+        "fn-two-params": "ਕੰਮ ਪਹਿਲਾ<T, U>(a: T, b: U) -> T "
+                         "{ ਵਾਪਸ a; }\n"
+                         + M % "ਵਾਪਸ ਪਹਿਲਾ<ਪੂਰਨ੩੨, ਤਰਕ>(42, ਸੱਚ);",
+        "fn-two-same": "ਕੰਮ ਜੋੜ<T>(a: T, b: T) -> T "
+                       "{ ਵਾਪਸ a + b; }\n"
+                       + M % "ਵਾਪਸ ਜੋੜ<ਪੂਰਨ੩੨>(40, 2);",
+        "fn-nested-call": ID + M % ("ਰੱਖ x = ਪਛਾਣ<ਪੂਰਨ੩੨>(42); "
+                                    "ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨>(x);"),
+        "generic-nested-return-call": ID
+            + "ਕੰਮ ਦੋਵਾਰ<T>(ਮੁੱਲ: T) -> T "
+              "{ ਵਾਪਸ ਪਛਾਣ<T>(ਪਛਾਣ<T>(ਮੁੱਲ)); }\n"
+            + M % "ਵਾਪਸ ਦੋਵਾਰ<ਪੂਰਨ੩੨>(42);",
+        "fn-recursion": "ਕੰਮ ਗਿਣੋ<T>(n: ਪੂਰਨ੩੨, ਮੁੱਲ: T) -> T "
+                        "{ ਜੇ n == 0 { ਵਾਪਸ ਮੁੱਲ; } "
+                        "ਵਾਪਸ ਗਿਣੋ<T>(n - 1, ਮੁੱਲ); }\n"
+                        + M % "ਵਾਪਸ ਗਿਣੋ<ਪੂਰਨ੩੨>(100, 42);",
+        "fn-unused": ID + M % "ਵਾਪਸ 42;",
+        "fn-multi-inst": ID + M % ("ਰੱਖ a = ਪਛਾਣ<ਪੂਰਨ੩੨>(40); "
+                                   "ਰੱਖ b = ਪਛਾਣ<ਤਰਕ>(ਸੱਚ); "
+                                   "ਜੇ b { ਵਾਪਸ a + 2; } ਵਾਪਸ 1;"),
+        "struct-generic": "ਬਣਤਰ ਡੱਬਾ<T> { v: T }\n"
+                          + M % ("ਰੱਖ d = ਡੱਬਾ<ਪੂਰਨ੩੨> { v: 42 }; "
+                                 "ਵਾਪਸ d.v;"),
+        "struct-generic-float": "ਬਣਤਰ ਡੱਬਾ<T> { v: T }\n"
+                                + M % ("ਰੱਖ d = ਡੱਬਾ<ਦਸ਼ਮਲਵ੬੪> "
+                                       "{ v: 1.5 }; "
+                                       "ਜੇ d.v > 1.0 { ਵਾਪਸ 42; } "
+                                       "ਵਾਪਸ 1;"),
+        "struct-two-params": "ਬਣਤਰ ਜੋੜਾ<T, U> { a: T, b: U }\n"
+                             + M % ("ਰੱਖ p = ਜੋੜਾ<ਪੂਰਨ੩੨, ਤਰਕ> "
+                                    "{ a: 42, b: ਸੱਚ }; "
+                                    "ਜੇ p.b { ਵਾਪਸ p.a; } ਵਾਪਸ 1;"),
+        "enum-generic": "ਚੋਣ ਚੋਣਵਾਂ<T> { ਕੁਝ(T), ਕੁਝਨਹੀਂ }\n"
+                        + M % ("ਮਿਲਾਨ ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>::ਕੁਝ(42) "
+                               "{ ਕੁਝ(x) => { ਵਾਪਸ x; } "
+                               "ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }"),
+        "enum-generic-none": "ਚੋਣ ਚੋਣਵਾਂ<T> { ਕੁਝ(T), ਕੁਝਨਹੀਂ }\n"
+                             + M % ("ਮਿਲਾਨ ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>::ਕੁਝਨਹੀਂ "
+                                    "{ ਕੁਝ(x) => { ਵਾਪਸ x; } "
+                                    "ਕੁਝਨਹੀਂ => { ਵਾਪਸ 42; } }"),
+        "enum-two-params": "ਚੋਣ ਨਤੀਜਾ<T, E> { ਸਫਲ(T), ਅਸਫਲ(E) }\n"
+                           + M % ("ਮਿਲਾਨ ਨਤੀਜਾ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>"
+                                  "::ਸਫਲ(42) "
+                                  "{ ਸਫਲ(x) => { ਵਾਪਸ x; } "
+                                  "ਅਸਫਲ(e) => { ਵਾਪਸ e; } }"),
+        "generic-fn-struct": "ਬਣਤਰ ਡੱਬਾ<T> { v: T }\n"
+                             "ਕੰਮ ਖੋਲ੍ਹੋ<T>(d: ਡੱਬਾ<T>) -> T "
+                             "{ ਵਾਪਸ d.v; }\n"
+                             + M % ("ਵਾਪਸ ਖੋਲ੍ਹੋ<ਪੂਰਨ੩੨>"
+                                    "(ਡੱਬਾ<ਪੂਰਨ੩੨> { v: 42 });"),
+        "generic-match-struct": "ਬਣਤਰ ਡੱਬਾ<T> { v: T }\n"
+                                "ਚੋਣ ਚੋਣਵਾਂ<T> { ਕੁਝ(T), ਕੁਝਨਹੀਂ }\n"
+                                + M % ("ਮਿਲਾਨ ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>::ਕੁਝ(42) "
+                                       "{ ਕੁਝ(x) => { "
+                                       "ਰੱਖ d = ਡੱਬਾ<ਪੂਰਨ੩੨> { v: x }; "
+                                       "ਵਾਪਸ d.v; } "
+                                       "ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }"),
+        "fn-struct-type-arg": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n" + ID
+                              + M % ("ਰੱਖ p = ਪਛਾਣ<ਬਿੰਦੂ>"
+                                     "(ਬਿੰਦੂ { x: 42 }); ਵਾਪਸ p.x;"),
+        "unused-type-param": "ਕੰਮ ਸਥਿਰ<T>() -> ਪੂਰਨ੩੨ "
+                             "{ ਵਾਪਸ 42; }\n"
+                             + M % "ਵਾਪਸ ਸਥਿਰ<ਪੂਰਨ੩੨>();",
+        "fn-inference": ID + M % "ਵਾਪਸ ਪਛਾਣ(42);",
+        "struct-inference": "ਬਣਤਰ ਡੱਬਾ<T> { v: T }\n"
+                            + M % "ਰੱਖ d = ਡੱਬਾ { v: 42 }; ਵਾਪਸ d.v;",
+        "enum-inference": "ਚੋਣ ਚੋਣਵਾਂ<T> { ਕੁਝ(T), ਕੁਝਨਹੀਂ }\n"
+                          + M % ("ਮਿਲਾਨ ਚੋਣਵਾਂ::ਕੁਝ(42) "
+                                 "{ ਕੁਝ(x) => { ਵਾਪਸ x; } "
+                                 "ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }"),
+        "struct-nested-generic": "ਬਣਤਰ ਡੱਬਾ<T> { v: T }\n"
+                                 + M % ("ਰੱਖ d = ਡੱਬਾ<ਡੱਬਾ<ਪੂਰਨ੩੨>> "
+                                        "{ v: ਡੱਬਾ<ਪੂਰਨ੩੨> { v: 42 } }; "
+                                        "ਵਾਪਸ d.v.v;"),
+        "wrong-arity-few": "ਕੰਮ ਪਹਿਲਾ<T, U>(a: T, b: U) -> T "
+                           "{ ਵਾਪਸ a; }\n"
+                           + M % "ਵਾਪਸ ਪਹਿਲਾ<ਪੂਰਨ੩੨>(42, ਸੱਚ);",
+        "wrong-arity-many": ID + M % "ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨, ਤਰਕ>(42);",
+        "type-mismatch-arg": ID + M % 'ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨>("a");',
+        "type-mismatch-ret": ID + M % ("ਰੱਖ x: ਤਰਕ = "
+                                       "ਪਛਾਣ<ਪੂਰਨ੩੨>(42); ਵਾਪਸ 42;"),
+        "unknown-type-arg": ID + M % "ਵਾਪਸ ਪਛਾਣ<ਅਣਜਾਣ>(42);",
+        "struct-wrong-arity": "ਬਣਤਰ ਡੱਬਾ<T> { v: T }\n"
+                              + M % ("ਰੱਖ d = ਡੱਬਾ<ਪੂਰਨ੩੨, ਤਰਕ> "
+                                     "{ v: 42 }; ਵਾਪਸ d.v;"),
+        "struct-field-mismatch": "ਬਣਤਰ ਡੱਬਾ<T> { v: T }\n"
+                                 + M % ('ਰੱਖ d = ਡੱਬਾ<ਪੂਰਨ੩੨> '
+                                        '{ v: "a" }; ਵਾਪਸ d.v;'),
+        "enum-payload-mismatch": "ਚੋਣ ਚੋਣਵਾਂ<T> { ਕੁਝ(T), ਕੁਝਨਹੀਂ }\n"
+                                 + M % ('ਮਿਲਾਨ ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>::ਕੁਝ("a") '
+                                        '{ ਕੁਝ(x) => { ਵਾਪਸ x; } '
+                                        'ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }'),
+        "dup-type-param": "ਕੰਮ ਪਛਾਣ<T, T>(ਮੁੱਲ: T) -> T "
+                          "{ ਵਾਪਸ ਮੁੱਲ; }\n"
+                          + M % "ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(42);",
+        "generic-no-call-args": ID + M % "ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨>();",
+        "bound-syntax": "ਕੰਮ ਪਛਾਣ<T: ਕੁਝ>(ਮੁੱਲ: T) -> T "
+                        "{ ਵਾਪਸ ਮੁੱਲ; }\n"
+                        + M % "ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨>(42);",
+    }
+    gen_reject = {"fn-inference", "struct-inference",
+                  "enum-inference", "struct-nested-generic",
+                  "wrong-arity-few", "wrong-arity-many",
+                  "type-mismatch-arg", "type-mismatch-ret",
+                  "unknown-type-arg", "struct-wrong-arity",
+                  "struct-field-mismatch",
+                  "enum-payload-mismatch", "dup-type-param",
+                  "generic-no-call-args", "bound-syntax"}
+    for name, src_text in gen_cases.items():
+        src = work / f"gen-{name}.nirmal"
+        src.write_text(src_text, encoding="utf-8")
+        cases.append((f"generic/{name}", src, False, None))
+        s_bin = work / f"gen-{name}-stage0"
+        s_ok = build_stage0(stage0, src, s_bin)
+        e_ok = build_emitter(emitter, src, work)
+        e_bin = work / f"gen-{name}-emitter"
+        if e_ok:
+            e_bin.write_bytes((work / "emit-bin").read_bytes())
+            e_bin.chmod(0o755)
+        if s_ok and e_ok:
+            s_rc, s_out = run([str(s_bin)], timeout=10)
+            e_rc, e_out = run([str(e_bin)], timeout=10)
+            if s_rc == e_rc and s_out == e_out:
+                match += 1
+            else:
+                mismatches.append(
+                    f"generic/{name}: stage0 rc={s_rc} "
+                    f"out={s_out[:60]!r} emitter rc={e_rc} "
+                    f"out={e_out[:60]!r}")
+        elif s_ok:
+            stage0_only += 1
+            mismatches.append(
+                f"generic/{name}: stage0 build ok, emitter reject")
+        elif e_ok:
+            emitter_only += 1
+            mismatches.append(
+                f"generic/{name}: emitter build ok, stage0 reject")
+        else:
+            both_reject += 1
+            if name not in gen_reject:
+                mismatches.append(f"generic/{name}: dono build fail")
 
     known = [m for m in mismatches
              if m.split("[")[0].split(":")[0].split("/")[-1]

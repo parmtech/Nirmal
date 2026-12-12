@@ -2637,4 +2637,92 @@ Bootstrap byte-identical sha256
 15e73b1b5ae18a38c402d8b38838fb86f8ffb5d90bad3c1169a7ddf5d4bb08fe,
 IR 1,168,751 B, source 403,286 B, stage2 195,712 B.
 Cargo lib 109 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E101. Differential array/storage edge synthetic (2026-12-12, C06)
+differential.py vich synthetic array/storage case add:
+storage basic, zero-init, wadda (10000), OOB const/
+negative read/write trap, index side-effect order,
+store order, loop sum, length text — 10 match case;
+nested/empty/init storage, local array (bina-type/
+type-naal), length storage, array param, bina-ਅਸੁਰੱਖਿਅਤ,
+immutable storage, index float/text/bool/i64, whole
+assign/compare, dup storage, local/param/binding
+storage shadow, compound assign — 20 case dono-reject.
+Non-i32 element (i64/u8/float/bool/text) 5 case
+known-gap: typed storage emitter agge hai (E57
+documented, native test hai), stage0 parser sirf
+ਪੂਰਨ੩੨ dinda hai — pehlan main isnu bug samajh ke
+reject kita si, native test fail hoya, wapas leya.
+Local array language vich hai hi nahi, storage hi
+array hai.
+Pehla run ik asal C06 bug labhya: local/param storage
+naam shadow kar sakda si, stage0 E107 reject karda
+hai; hun local/param/match-binding teeno ਭੰਡਾਰਲੱਭੋ
+check naal reject.
+Differential pehlan-baad: cases 246 -> 281, match
+150 -> 160, both-reject 84 -> 104, known-gap
+12 -> 17, mismatch 0, skipped 0.
+Bootstrap byte-identical sha256
+05d791954b1591fb0f6f8f15b5409d67aa4efce3cfa11a1de2c84711ba121e42,
+IR 1,169,576 B, source 404,057 B, stage2 195,712 B.
+Cargo lib 109 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+
+### E102. Differential control-flow edge synthetic (2026-12-12, C06)
+differential.py vich synthetic control-flow case add:
+nested break/continue, break-outer flag, return nested
+loop vicho, else-if chain (milya/na-milya),
+short-circuit &&/|| side-effect (counter storage naal
+verify ke dooja operand chalda hi nahi) ate order,
+!/&&/|| precedence, recursion fib/deep-50000/mutual,
+musttail 2M-deep, loop variable mutation, condition
+function call, while-false, while-true break, nested
+if, bool var condition, continue-last — 21 match case;
+loop shadow, break/continue bahar, break sirf if vich,
+compare chain 1<2<3, missing return path, return type
+loop vich, unreachable after return, do-while, for
+loop — 10 case dono-reject. Loop shadow pehlan match
+samajhya si, dono raah reject karde ne (shadow
+allowed hi nahi), case dono-reject vich paya.
+Koi C06 bug nahi labhya — control-flow parity pehlan
+hi sahi si, hun script har vaar verify karda hai.
+Differential pehlan-baad: cases 281 -> 312, match
+160 -> 181, both-reject 104 -> 114, known-gap 17,
+mismatch 0, skipped 0.
+Bootstrap byte-identical sha256
+05d791954b1591fb0f6f8f15b5409d67aa4efce3cfa11a1de2c84711ba121e42,
+IR 1,169,576 B, source 404,057 B, stage2 195,712 B
+(emitter nahi badlya, sirf script + docs).
+Cargo lib 109 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
 - Cross-module generics E91 (N1): qualified explicit + bare-inferred generic fn/struct/enum stage0 (linker re-parse monomorphize defining module vich) + emitter source-expansion (module-aware template table, public/import check), qualified ordinary nominal type, nested qualified generic template andar, qualified/generic type arguments, same template naam do module, private/missing-import/unknown/wrong-count/bare-type/integer-inference reject dono stage, musttail nested-arg bug fix, forward type-name pre-register emitter vich, bootstrap byte-identical sha256 9d745e30, IR 1,167,877 B, source 412,633 B, stage1 196,480 B, stage2 200,136 B, self-emit 38/39 ms. Conformance 127/4/4 of 135 (v0.5-25).
+
+### E103. Differential generics edge synthetic (2026-12-12, C06)
+differential.py vich synthetic generics case add:
+generic function har type (i32/i64/float/bool/text),
+do type param, ikko type do param, nested call,
+generic nested return call, generic recursion,
+unused generic, multi-instantiation, generic
+struct/enum (do param samet, none variant), generic
+fn struct arg, generic match+struct, struct type
+argument, unused type param — 22 match case;
+inference fn/struct/enum (integer inference dono
+reject, E90/E91 exact-typed hi), nested generic
+struct, galat type-arg arity ghat/vadh, type
+mismatch arg/return, unknown type arg, struct galat
+arity, struct field mismatch, enum payload
+mismatch, duplicate type param, bina call-args,
+bound syntax — 15 case dono-reject.
+Pehla run (main merge ton pehlan) ik known-gap si:
+generic nested return call stage0 musttail invalid
+IR chhapda si (C07 codegen, non-generic vi ohi
+fail), emitter sahi si. Main merge (cross-module
+generics E91, musttail nested-arg fix samet) baad
+oh case match hai, known-gap khatam. Koi C06 bug
+nahi labhya — generics emitter parity pehlan sahi
+si, hun script har vaar verify karda hai.
+Differential pehlan-baad: cases 312 -> 349, match
+181 -> 203, both-reject 114 -> 129, known-gap 17,
+mismatch 0, skipped 0.
+Bootstrap byte-identical sha256
+470a1be7df6b113661d4a9674e0ce0de1774e32d3976e350a0fd150ef1fedda0,
+IR 1,268,092 B, source 448,314 B, stage2 212,984 B.
+Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
