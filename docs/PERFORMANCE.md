@@ -1593,3 +1593,24 @@ vadhda nahi). Fixture step4+reverse: icmp uge 2 -> 0, native
 Compile-speed baseline (owner bar): 3000 function, 506 KB
 source emit-ir ~1.0-1.2 s user time, max RSS 22.7 MB
 (shared CPU throttling karke real time vadh; user time asal).
+
+### E68. Out of box (originally N2 E25; renumbered at C20 integration, E25 taken by float) (2026-12-12, N2, owner order)
+Saariyaan cheezaan side te rakh ke sochya, har idea parkhan
+jog hai jaan sach naal radd:
+- **Compile-time execution / partial evaluation:** kam compile
+  time te kar do, runtime te sirf jawab. Collatz table compile
+  time te banan vich Python 1.347s lagya, runtime memo 0.0101s
+  — table binary vich paana size vadhaunda hai. Jithe input
+  compile time te pata hai, othe jeet hai; jithe nahi, nahi.
+- **Program as data / self-modifying proof:** proof certificate
+  binary naal rakho, loader verify kare — safety bina runtime
+  check. Parkhan jog hai.
+- **Energy-aware scheduling:** tez hamesha changa nahi, watt
+  per jawab asal metric hai. Parkhan jog, meter chahida hai.
+- **Reversible computing:** theoretically ghatt heat, ajj de
+  hardware te koi fayda nahi. Sach: radd hun layi.
+- **Neuromorphic/analog/DNA:** hardware hi nahi hai is machine
+  te; simulation holi hovegi. Sach: dawa nahi.
+- **Intent-first programming:** code di jagah matlab likho,
+  compiler raah labhe — dialect resolver isse disha vich pehla
+  kadam hai. Eh sab ton wadda out-of-box mauqa hai Nirmal layi.
