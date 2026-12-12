@@ -305,6 +305,7 @@ struct TextSupport<'a> {
     read: bool,
     fileread: bool,
     filewrite: bool,
+    fileappend: bool,
     args: bool,
     alloc: bool,
     free: bool,
@@ -611,6 +612,9 @@ pub fn emit_module(
     }
     if texts.filewrite {
         ir.push_str("declare i32 @nirmal_write_file(ptr, i32, ptr, i32)\n");
+    }
+    if texts.fileappend {
+        ir.push_str("declare i32 @nirmal_append_file(ptr, i32, ptr, i32)\n");
     }
     if texts.args {
         ir.push_str("declare i32 @nirmal_argc()\n");
@@ -2214,8 +2218,14 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     self.temp(format!("call i32 @text_chars({})", args[0])),
                 )
             }
-            Builtin::FileWrite => {
-                self.texts.filewrite = true;
+            Builtin::FileWrite | Builtin::FileAppend => {
+                let hook = if matches!(op, Builtin::FileWrite) {
+                    self.texts.filewrite = true;
+                    "nirmal_write_file"
+                } else {
+                    self.texts.fileappend = true;
+                    "nirmal_append_file"
+                };
                 let path = self.temp(format!("extractvalue {}, 0", args[0]));
                 let path_size = self.temp(format!("extractvalue {}, 1", args[0]));
                 let base = self.temp(format!("extractvalue {}, 0", args[1]));
@@ -2223,7 +2233,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 Value(
                     Ty::I32,
                     self.temp(format!(
-                        "call i32 @nirmal_write_file(ptr {path}, i32 {path_size}, ptr {base}, i32 {size})"
+                        "call i32 @{hook}(ptr {path}, i32 {path_size}, ptr {base}, i32 {size})"
                     )),
                 )
             }

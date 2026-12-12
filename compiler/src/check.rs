@@ -26,6 +26,7 @@ pub(crate) enum Builtin {
     Ends,
     CharCount,
     FileWrite,
+    FileAppend,
 }
 
 /// The checker and code generator must agree on which calls are intrinsic.
@@ -65,6 +66,11 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
         // hosted runtime: a failed write never truncates the
         // old file. Alias per dialect layer.
         "ਫਾਈਲਲਿਖੋ" | "ਫਾਈਲਲਿਖ" if !declared => Some(Builtin::FileWrite),
+        // File append (E109, spelling PROPOSED): ਫਾਈਲਜੋੜੋ(path,
+        // text) -> bytes appended, or -1 on any failure.
+        // Alias per dialect layer. Not atomic: a failure
+        // mid-write may leave a partial append (documented).
+        "ਫਾਈਲਜੋੜੋ" | "ਫਾਈਲਜੋੜ" if !declared => Some(Builtin::FileAppend),
         _ => None,
     }
 }
@@ -440,7 +446,9 @@ impl Builtin {
                 Ty::Bool,
             ),
             Self::CharCount => (&[("text", Ty::Text)], Ty::I32),
-            Self::FileWrite => (&[("path", Ty::Text), ("text", Ty::Text)], Ty::I32),
+            Self::FileWrite | Self::FileAppend => {
+                (&[("path", Ty::Text), ("text", Ty::Text)], Ty::I32)
+            }
         }
     }
 }

@@ -3010,3 +3010,17 @@ Bootstrap byte-identical sha256
 IR 1,350,291 B, source 484,137 B, stage2 221,384 B
 (emitter nahi badlya, sirf differential + docs).
 Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+### E109. File append builtin ਫਾਈਲਜੋੜੋ (2026-12-12, N1)
+Differential E107 known-gap band: ਫਾਈਲਜੋੜੋ (alias ਫਾਈਲਜੋੜ,
+spelling PROPOSED) stage0 + emitter dono vich
+(path, text) -> bytes appended ja -1. Host
+@nirmal_append_file: O_APPEND|O_CREAT|O_NOFOLLOW, nava
+file 0644, symlink/dir/non-regular -1, fsync. Atomic
+nahi: mid-write failure te partial append reh sakda hai
+(documented; all-or-nothing layi ਫਾਈਲਲਿਖੋ).
+Differential: cases 535 -> 545, match 327 -> 334,
+both-reject 205 -> 208, known-gap 3 (alloc/quota/DMA
+alias, other worker), mismatch 0. Nave case: append
+create/existing/empty/symlink/dir/bad-dir/mode 7 match,
+arity/type 4 dono-reject (append-builtin case hata).
+Bootstrap byte-identical native suite vich barkarar.
