@@ -4175,3 +4175,4 @@ add).
 - E150 deferred agle/agla next-time har script stage0+selfhost, corpus 270 -> 282, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E151 deferred shaam/savere time-of-day har script stage0+selfhost, corpus 282 -> 294, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E152 deferred raat/dophar time-of-day har script stage0+selfhost, corpus 294 -> 306, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+- E153 deferred somvaar/mangalvaar weekday har script stage0+selfhost, corpus 306 -> 318, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
