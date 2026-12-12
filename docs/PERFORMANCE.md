@@ -623,3 +623,19 @@ APPROVED: checked-once wide accumulator / slice-sum, ik proof
 0.0781 holi, restrict 0.0427 no gain, Kahan exact 1000000
 (plain 999999.99983897537). Jhootha pairwise number pakdeya:
 loop-invariant hoist si.
+
+### E21. Fastest language comparison, sach wali tasveer (2026-12-12, N2)
+Owner bar: result kaafi zyada farak naal uppar, thoda nahi.
+Ajj di asal sthiti, har workload median 9:
+- **Divmod: Nirmal ~5x agge** (0.0172 vs C 0.0626, Rust 0.0835,
+  Zig 0.0881) — bar pura.
+- **Float FMA native: Nirmal 0.2531** vs Zig 0.4164, C 0.5438,
+  Rust 0.5314 — ~1.6-2.1x agge, bar de kol.
+- **Array: Nirmal 0.1163 pichhe hai** (Zig 0.0342, C 0.0586,
+  Rust 0.0465) — slice-sum intrinsic aaye bina bar pura nahi.
+- **Branch/Collatz: Nirmal ~40% pichhe** (0.0154 vs C 0.0111) —
+  total-increment proof baki.
+- **Call/workload: barabar**, binary ~230x chhota.
+Sach: do workload vich kaafi farak hai, do vich pichhe haan.
+Agla kadam slice-sum + total proof hai; ohna bina "sab to
+tez" da dawa jhooth hovega, te jhooth nahi bolange.
