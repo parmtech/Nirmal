@@ -3,10 +3,11 @@
 //! from source order, so source identifiers never become LLVM syntax.
 use crate::check::{
     atomic_order, builtin, check_module, entry_index, hardware, is_alloc, is_checked_conversion,
-    is_dma_complete, is_dma_transfer, is_free, is_join, is_spawn, register_name, Builtin, Hardware,
+    is_dma_complete, is_dma_transfer, is_free, is_join, is_spawn, minmax, register_name, Builtin,
+    Hardware,
 };
 use crate::parser::{EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::{self, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -77,6 +78,7 @@ struct TextSupport<'a> {
     free: bool,
     thread: bool,
     fma: bool,
+    minmax: BTreeSet<String>,
 }
 
 /// Emit a freestanding module with an optional exported i32 entry point.
@@ -208,6 +210,10 @@ pub fn emit_module(
     if texts.fma {
         ir.push_str("declare double @llvm.fma.f64(double, double, double)\n");
         ir.push_str("declare float @llvm.fma.f32(float, float, float)\n");
+    }
+    for decl in &texts.minmax {
+        ir.push_str(decl);
+        ir.push('\n');
     }
     // Allocator dependency is opt-in (v0.4-18): declared only when
     // ਯਾਦਵੰਡ/ਯਾਦਛੱਡੋ is actually used.
@@ -1646,6 +1652,38 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 if let Some(hw) = hardware(name) {
                     return self.hardware_call(hw, args);
                 }
+                if let Some(is_min) = minmax(name).filter(|_| !self.signatures.contains_key(name.as_str())) {
+                    // Branchless native-width min/max (E29): one
+                    // LLVM intrinsic, no branch, no allocation.
+                    // Integer form respects signedness; float form
+                    // is IEEE minimum/maximum (NaN propagates).
+                    let a = self.expr_ctx(&args[0], expected);
+                    let b = self.expr_ctx(&args[1], Some(a.0));
+                    let kind = a.0;
+                    let (op, suffix) = match kind.int_info() {
+                        Some((signed, width)) => (
+                            match (is_min, signed) {
+                                (true, true) => "smin",
+                                (true, false) => "umin",
+                                (false, true) => "smax",
+                                (false, false) => "umax",
+                            },
+                            format!("i{width}"),
+                        ),
+                        None => (
+                            if is_min { "minimum" } else { "maximum" },
+                            if kind == Ty::F32 { "f32" } else { "f64" }.to_string(),
+                        ),
+                    };
+                    let llvm_ty = ty(kind);
+                    self.texts.minmax.insert(format!(
+                        "declare {llvm_ty} @llvm.{op}.{suffix}({llvm_ty}, {llvm_ty})"
+                    ));
+                    return Value(
+                        kind,
+                        self.temp(format!("call {llvm_ty} @llvm.{op}.{suffix}({a}, {b})")),
+                    );
+                }
                 if is_checked_conversion(name) {
                     let target = expected.expect("checked conversion target");
                     let value = self.expr(&args[0]);
@@ -1712,6 +1750,10 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 let value = self.expr_ctx(inner, expected);
                 match op.as_str() {
                     "!" => Value(Ty::Bool, self.temp(format!("xor {value}, true"))),
+                    "~" => {
+                        let kind = value.0;
+                        Value(kind, self.temp(format!("xor {value}, -1")))
+                    }
                     "*" => {
                         let inner = value.0.ptr_inner().expect("checked dereference");
                         Value(
@@ -2234,6 +2276,21 @@ mod tests {
         let ir = emit(&fs, None).unwrap();
         set_fma_contract(false);
         assert!(ir.contains("call double @llvm.fma.f64"), "{ir}");
+    }
+
+    #[test]
+    fn minmax_branchless_native_width() {
+        // E29: signedness te width native LLVM intrinsic vich;
+        // float IEEE minimum (NaN propagate), koi branch nahi.
+        let fs = parse(
+            "ਕੰਮ f(a: ਪੂਰਨ੮, b: ਕੁਦਰਤੀ੬੪, c: ਦਸ਼ਮਲਵ੩੨) -> ਪੂਰਨ੮ { ਰੱਖ m = ਘੱਟੋਘੱਟ(a, 3); ਰੱਖ n = ਵੱਡਾ(b, 9); ਰੱਖ o = ਛੋਟਾ(c, 1.5); ਵਾਪਸ m; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(ir.contains("call i8 @llvm.smin.i8"), "{ir}");
+        assert!(ir.contains("call i64 @llvm.umax.i64"), "{ir}");
+        assert!(ir.contains("call float @llvm.minimum.f32"), "{ir}");
+        assert!(ir.contains("declare i8 @llvm.smin.i8(i8, i8)"), "{ir}");
     }
 
     #[test]

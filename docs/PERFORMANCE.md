@@ -867,6 +867,28 @@ Barabar — kaafi farak da dawa nahi; fayda eh hai ke mask/modulo/
 constant index hun bina runtime guard de safe ne. Zig not
 measured (toolchain nahi).
 
+### E29. Branchless min/max ਘੱਟੋਘੱਟ/ਵੱਧੋਵੱਧ (2026-12-12, N1)
+Nave intrinsics (aliases ਛੋਟਾ/ਵੱਡਾ, PROPOSED): type context ya
+pehle argument to, width/signedness guess nahi, declared user
+function jeetda hai. Integer native `llvm.smin/smax/umin/umax`,
+float IEEE `llvm.minimum/maximum` (NaN propagate, signed zero
+barkarar) — ik intrinsic, koi branch/allocation nahi.
+Combination matrix (9 runs, shared VM, min/median):
+- Scalar clamp, 100M xorshift + clamp, -O2, exit 42 sab da:
+  Nirmal intrinsic **0.5868/0.6125s, 15,880 B** · Nirmal branchy
+  ਜੇ **0.5161/0.5820s, 15,880 B** · C clang ternary
+  0.5219/0.5692s, 15,928 B · Rust clamp 0.5402/0.5512s,
+  3,663,592 B. Intrinsic te branchy da asm ikko hai (LLVM dono
+  nu ikko shape vich fold karda) — farak noise hai, speed jeet
+  da dawa nahi; C/Rust median tez, haar sach.
+- Array min-reduction 1M i32 x200, -O2+avx2: intrinsic
+  **0.0221/0.0261s** · branchy **0.0220/0.0234s**, dono 15,912 B,
+  dono `vpminsd` vectorize hunde ne — barabar.
+Faisla: best default intrinsic hai semantics layi (signedness
+type vich pakki, float NaN pakka, clamp composition), speed
+layi nahi — LLVM branchy nu vi ohhi bana dinda hai. Agli
+combination: proof-elimination naal checked-add cost (scalar
+haar da asal karan) ghatauna. Zig not measured (toolchain nahi).
 ## Har part bahut zyada numberaan naal maat — best labh ke hi agge (owner)
 
 Har hisse (array, divmod, branch, scheduler, float, dialect, kernel)

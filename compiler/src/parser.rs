@@ -1127,6 +1127,10 @@ impl Parser {
             let (arg, h) = self.expression(110, d + 1)?;
             height = h + 1;
             Expr::Unary("-".into(), Box::new(arg))
+        } else if self.eat("~") {
+            let (arg, h) = self.expression(110, d + 1)?;
+            height = h + 1;
+            Expr::Unary("~".into(), Box::new(arg))
         } else if self.eat("!") {
             let (arg, h) = self.expression(110, d + 1)?;
             height = h + 1;
