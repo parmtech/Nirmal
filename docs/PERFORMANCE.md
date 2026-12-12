@@ -3510,3 +3510,17 @@ selfhost intent parity, sahi intent Blocked, act kadey
 nahi. Native corpus hale pending, conformance partial
 127/8/0 of 135 barkarar, covered daava nahi. Release
 publish nahi.
+
+### E129. Atomic weak compare-exchange parmanu-kamzor-tulna-badlo (2026-12-13, N1)
+
+v0.6-20 partial agge: parmanu-kamzor-tulna-badlo / -badal
+(PROPOSED spelling) weak compare-exchange stage0 + selfhost
+emitter parity, cmpxchg weak. Result tarak success hai,
+previous value nahi: spurious failure previous-value result
+naal distinguish nahi hunda, retry loop lazmi hai. Failure
+order release-half drop. 2 thread weak-CAS retry increment
+x2000 = 4000 + raw-pointer success/mismatch/orders fixture
+O0/O2/O3 x5 exit 42 dono stage. Shared-pointer, bina-unsafe,
+unknown-order, wrong-arg-count reject. Real device MMIO hale
+pending, conformance partial 127/8/0 of 135 barkarar,
+covered daava nahi. Release publish nahi.

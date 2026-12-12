@@ -362,6 +362,7 @@ pub(crate) enum Hardware {
     AtomicMin,
     AtomicMax,
     AtomicCompareExchange,
+    AtomicWeakCompareExchange,
     Fence,
     RegisterRead,
 }
@@ -418,6 +419,10 @@ pub(crate) fn hardware(name: &str) -> Option<Hardware> {
         // (cmpxchg), previous value result; success iff the
         // previous value equals the expected argument.
         "ਪਰਮਾਣੂਤੁਲਨਾਬਦਲੋ" | "ਪਰਮਾਣੂਤੁਲਨਾਬਦਲ" => Hardware::AtomicCompareExchange,
+        // E129 PROPOSED spelling: weak compare-exchange
+        // (cmpxchg weak); may fail spuriously, retry loop
+        // required; ਤਰਕ success is the result.
+        "ਪਰਮਾਣੂਕਮਜ਼ੋਰਤੁਲਨਾਬਦਲੋ" | "ਪਰਮਾਣੂਕਮਜ਼ੋਰਤੁਲਨਾਬਦਲ" => Hardware::AtomicWeakCompareExchange,
         "ਅੜਿੱਕਾ" | "ਰੁਕਾਵਟ" => Hardware::Fence,
         "ਰਜਿਸਟਰਪੜ੍ਹੋ" | "ਰਜਿਸਟਰਪੜ੍ਹ" => {
             Hardware::RegisterRead
@@ -936,7 +941,7 @@ impl<'a> Body<'a> {
             Hardware::AtomicStore | Hardware::AtomicAdd | Hardware::AtomicExchange
             | Hardware::AtomicSub | Hardware::AtomicAnd | Hardware::AtomicOr
             | Hardware::AtomicXor | Hardware::AtomicMin | Hardware::AtomicMax => 3,
-            Hardware::AtomicCompareExchange => 4,
+            Hardware::AtomicCompareExchange | Hardware::AtomicWeakCompareExchange => 4,
             Hardware::Fence => 0,
             Hardware::RegisterRead => 1,
         };
@@ -1021,7 +1026,7 @@ impl<'a> Body<'a> {
         if write {
             let value = self.expr_ctx(&args[1], Some(inner))?;
             expect(name, inner, value)?;
-            if hw == Hardware::AtomicCompareExchange {
+            if matches!(hw, Hardware::AtomicCompareExchange | Hardware::AtomicWeakCompareExchange) {
                 let desired = self.expr_ctx(&args[2], Some(inner))?;
                 expect(name, inner, desired)?;
             }
@@ -1061,7 +1066,12 @@ impl<'a> Body<'a> {
             }
         }
         // Fetch-add returns the previous value; plain stores
-        // and volatile writes return ਖਾਲੀ.
+        // and volatile writes return ਖਾਲੀ. E129 weak CAS
+        // returns ਤਰਕ success: spurious failure cannot be
+        // distinguished from a previous-value result.
+        if hw == Hardware::AtomicWeakCompareExchange {
+            return Ok(Ty::Bool);
+        }
         Ok(if matches!(hw, Hardware::AtomicAdd | Hardware::AtomicExchange | Hardware::AtomicSub
             | Hardware::AtomicAnd | Hardware::AtomicOr | Hardware::AtomicXor
             | Hardware::AtomicMin | Hardware::AtomicMax
