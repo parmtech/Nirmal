@@ -164,6 +164,15 @@ const NEGATION: &[&str] = &[
     "منع",
     "नाह",
     "मना",
+    // E134 varjia/pabandi prohibition (PROPOSED forms):
+    "ਵਰਜਿਆ",
+    "ਪਾਬੰਦੀ",
+    "varjia",
+    "pabandi",
+    "ورجیا",
+    "پابندی",
+    "वर्जित",
+    "पाबंदी",
 ];
 
 /// Joined negation (v0.10-07 hor forms): ਨਾਖੋਲ੍ਹ / ਨਾਕਰੋ /
@@ -684,6 +693,28 @@ mod tests {
             ("a.txt manha mitana", Intent::Delete),
             ("a.txt ਨਾਂਹ ਵਿਖਾ", Intent::Show),
             ("a.txt naah dikhana", Intent::Show),
+        ] {
+            assert_eq!(
+                resolve(text, &["a.txt"]),
+                Resolution::Blocked { intent },
+                "{text}"
+            );
+        }
+        // E134 varjia/pabandi prohibition har script:
+        // sahi intent Blocked, act kadey nahi (corpus 90 -> 102).
+        for (text, intent) in [
+            ("a.txt ਵਰਜਿਆ ਖੋਲ੍ਹ", Intent::Open),
+            ("a.txt ਪਾਬੰਦੀ ਖੋਲ੍ਹ", Intent::Open),
+            ("a.txt varjia khol", Intent::Open),
+            ("a.txt pabandi khol", Intent::Open),
+            ("a.txt ورجیا کھول", Intent::Open),
+            ("a.txt پابندی کھول", Intent::Open),
+            ("a.txt वर्जित खोलो", Intent::Open),
+            ("a.txt पाबंदी खोलना", Intent::Open),
+            ("a.txt ਵਰਜਿਆ ਮਿਟਾ", Intent::Delete),
+            ("a.txt pabandi mitana", Intent::Delete),
+            ("a.txt ਪਾਬੰਦੀ ਵਿਖਾ", Intent::Show),
+            ("a.txt varjia dikhana", Intent::Show),
         ] {
             assert_eq!(
                 resolve(text, &["a.txt"]),
