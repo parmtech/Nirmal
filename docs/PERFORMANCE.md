@@ -3233,6 +3233,36 @@ Bootstrap byte-identical sha256
 326fa376b5539ae0f8e5c7d732ea6b47bf516c281990a5d743b24bb7da9f1a90,
 IR 1,336,197 B, source 501,849 B, stage2 229,784 B.
 Cargo lib 110 + bin 11 + 4 + 2 + native 22/22 + 4 pass.
+### E123. Fused x*a+b range-check (2026-12-13, C06)
+Stage0 fused_ax_b mirror: x plain local, a literal
+2..10^6, b literal 0..10^6, ikko range-check pair
+(lo=ceil(min/a), hi=floor((max-b)/a), bound hisaab
+i64 vich) mul+add dono overflow trap karda hai.
+Emitter pehlan mul range pair + add icmp (3 icmp,
+2 br) paunda si; hun fused pair (2 icmp, 1 br;
+unsigned ikko ugt). Mul plain emit hunda hai (wrap
+defined hai), trap add ton pehlan fused check naal,
+observable behavior ohi. Parser pre-scan pattern-first
+hai (lookup sirf match te; pehla lookup-first form
+self-emit 94 -> 171 ms kar gaya si, pattern-first +
+inline naam scan naal self-emit barabar 68.0 ms dono
+median). vk E120 set hi (i32/i16/u8/u16/u32);
+i64/u64 fused stage0 karda hai par emitter bound
+print gap karke purana raah barkarar, sach note.
+Collatz branch IR 1905 -> 1837 B, bench 30-run
+interleaved median purana 15.11/15.50, nava
+14.92/15.22, stage0 14.81/14.98 ms (loadavg
+2.01/4.17/3.17 shared machine; differential runtime
+branch stage0 14.19 vs emitter 14.46 ms). Boundary
+runtime 630 case (har width, a 2/3/7/1000/10^6 fit
+hon te, b 0/1/7/1000, x lo/hi/min/max boundary)
+bad 0.
+Differential cases 680 match 472 both-reject 208
+known-gap 0 mismatch 0 elapsed 142.4 s.
+Bootstrap byte-identical sha256
+3dc523b51dea1dbdce02043463790195e651fac185db6217299fc861f84ae205,
+IR 1,360,935 B, source 511,428 B, stage2 234,096 B.
+Cargo lib 110 + bin 11 + 4 + 4 + native 22/22 + 4 pass.
 ### E109. File append builtin ਫਾਈਲਜੋੜੋ (2026-12-12, N1)
 Differential E107 known-gap band: ਫਾਈਲਜੋੜੋ (alias ਫਾਈਲਜੋੜ,
 spelling PROPOSED) stage0 + emitter dono vich

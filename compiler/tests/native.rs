@@ -2400,7 +2400,8 @@ mod linux {
         assert_eq!(emitted.status.code(), Some(42), "width range emit");
         let ir = String::from_utf8_lossy(&emitted.stdout);
         assert!(ir.contains("icmp ugt i32"), "u32 range: {ir}");
-        assert!(ir.contains(",4294967293"), "u32 bound: {ir}");
+        // E123 fused x*5+2: bound floor((MAX-2)/5).
+        assert!(ir.contains(",858993458"), "u32 fused bound: {ir}");
         assert!(ir.contains("icmp slt i16"), "i16 range: {ir}");
         assert!(!ir.contains("umul.with.overflow"), "no u intrinsic: {ir}");
         assert!(!ir.contains("smul.with.overflow"), "no s intrinsic: {ir}");
@@ -2445,6 +2446,35 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "u64 range run");
+        // E123: fused x*a+b ikko range-check pair (stage0
+        // fused_ax_b mirror); mul plain, trap add ton pehlan.
+        fs::write(
+            &input,
+            "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x * 3 + 1; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ f(10) == 31 \
+             { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "fused emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(ir.contains("icmp slt i32"), "fused lo: {ir}");
+        assert!(ir.contains(",-715827882"), "fused lo bound: {ir}");
+        assert!(ir.contains(",715827882"), "fused hi bound: {ir}");
+        assert_eq!(ir.matches("icmp s").count(), 2, "fused pair: {ir}");
+        assert!(!ir.contains("with.overflow"), "no intrinsic: {ir}");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "fused run");
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(
