@@ -628,12 +628,35 @@ impl Parser {
         let start = self.t.get(self.pos).map_or(self.end, |t| t.start);
         Ok((self.name()?, start))
     }
+    /// Close a generic type argument list. The lexer emits `>>`
+    /// (shift) and `>=` as single symbols, so nested generics
+    /// written without spaces (`ਚੋਣਵਾਂ<ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>>`, or a
+    /// binding `ਰੱਖ x: ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>= ...`) must split the
+    /// token: consume the first `>` and leave the remainder as
+    /// the next token. Type position only — expression shifts
+    /// and comparisons are untouched.
+    fn need_gt(&mut self) -> Result<(), String> {
+        if self.eat(">") {
+            return Ok(());
+        }
+        if let Some(token) = self.t.get_mut(self.pos) {
+            if let Kind::Symbol(s) = &token.kind {
+                if s == ">>" || s == ">=" {
+                    let rest = s[1..].to_string();
+                    token.kind = Kind::Symbol(rest);
+                    token.start += 1;
+                    return Ok(());
+                }
+            }
+        }
+        Err(self.err("expected >"))
+    }
     /// Built-in generic ਨਤੀਜਾ<T,E> / ਚੋਣਵਾਂ<T> (Option), monomorphized
     /// at parse time into a synthetic ਚੋਣ declaration: same native
     /// tagged layout, zero runtime cost. ਨਤੀਜਾ stays an ordinary
     /// identifier outside type position (existing code names a
     /// variable/function ਨਤੀਜਾ); it is generic only before '<'.
-    fn generic_ty(&mut self) -> Option<Result<Ty, String>> {
+    fn generic_ty(&mut self, depth: usize) -> Option<Result<Ty, String>> {
         let word = match self.peek() {
             Some(Kind::Word(w)) if w == "ਨਤੀਜਾ" || w == "ਚੋਣਵਾਂ" || w == "ਡੀਐਮਏ" || w == "ਯੰਤਰਬਫਰ" => {
                 w.clone()
@@ -648,24 +671,24 @@ impl Parser {
         self.pos += 1;
         Some((|| {
             self.need("<")?;
-            let first = self.ty()?;
+            let first = self.ty_at(depth + 1)?;
             if word == "ਡੀਐਮਏ" || word == "ਯੰਤਰਬਫਰ" {
                 // ਡੀਐਮਏ<T> canonical, ਯੰਤਰਬਫਰ dialect alias (v0.6-19).
-                self.need(">")?;
+                self.need_gt()?;
                 return Ty::dma(first).ok_or_else(|| {
                     self.err("ਡੀਐਮਏ inner type must be a scalar (numeric, ਤਰਕ or ਅੱਖਰ)")
                 });
             }
             let decl = if word == "ਨਤੀਜਾ" {
                 self.need(",")?;
-                let second = self.ty()?;
-                self.need(">")?;
+                let second = self.ty_at(depth + 1)?;
+                self.need_gt()?;
                 EnumDecl {
                     name: format!("ਨਤੀਜਾ<{},{}>", first.spelling(), second.spelling()),
                     variants: vec![("ਸਫਲ".into(), Some(first)), ("ਅਸਫਲ".into(), Some(second))],
                 }
             } else {
-                self.need(">")?;
+                self.need_gt()?;
                 EnumDecl {
                     name: format!("ਚੋਣਵਾਂ<{}>", first.spelling()),
                     variants: vec![("ਕੁਝ".into(), Some(first)), ("ਕੁਝਨਹੀਂ".into(), None)],
@@ -682,7 +705,17 @@ impl Parser {
         })())
     }
     fn ty(&mut self) -> Result<Ty, String> {
-        if let Some(generic) = self.generic_ty() {
+        self.ty_at(0)
+    }
+    // Type nesting (`& & & ...`, `* * ...`, nested ਕੰਮਪਤਾ /
+    // ਨਤੀਜਾ<...>) recurses like expressions and blocks, so it
+    // carries the same 256 limit: adversarial input gets a
+    // diagnostic, never a stack-overflow abort.
+    fn ty_at(&mut self, depth: usize) -> Result<Ty, String> {
+        if depth > 256 {
+            return Err(self.err("type nesting limit"));
+        }
+        if let Some(generic) = self.generic_ty(depth) {
             return generic;
         }
         if let Some(Kind::Word(w)) = self.peek() {
@@ -697,7 +730,7 @@ impl Parser {
         }
         if self.eat("*") {
             let exclusive = self.eat("ਬਦਲ");
-            let inner = self.ty()?;
+            let inner = self.ty_at(depth + 1)?;
             let made = if exclusive {
                 Ty::raw_exclusive(inner)
             } else {
@@ -709,7 +742,7 @@ impl Parser {
         }
         if self.eat("&") {
             let exclusive = self.eat("ਬਦਲ");
-            let inner = self.ty()?;
+            let inner = self.ty_at(depth + 1)?;
             let made = if exclusive {
                 Ty::exclusive(inner)
             } else {
@@ -725,16 +758,20 @@ impl Parser {
             let mut params = Vec::new();
             if !self.at(")") {
                 loop {
-                    params.push(self.ty()?);
+                    params.push(self.ty_at(depth + 1)?);
                     if !self.eat(",") {
                         break;
                     }
                 }
             }
             self.need(")")?;
-            let result = if self.eat("->") { self.ty()? } else { Ty::Unit };
+            let result = if self.eat("->") {
+                self.ty_at(depth + 1)?
+            } else {
+                Ty::Unit
+            };
             return Ty::fn_ptr(&params, result).ok_or_else(|| {
-                self.err("function pointer signature must be scalar params (<=4) and scalar/unit result in this subset")
+                self.err("function pointer signature must be scalar params (<=6) and scalar/unit result in this subset")
             });
         }
         // Gurmukhi and ASCII width spellings resolve to the same primitive.
@@ -1521,7 +1558,6 @@ mod tests {
         assert!(parse(&nested).unwrap_err().contains("limit"));
     }
     #[test]
-    #[test]
     fn declaration_caps_are_representation_limits() {
         // Owner rule: only hardware/representation limits, no
         // artificial 16 caps. 20 structs, a 20-field struct and a
@@ -1542,6 +1578,7 @@ mod tests {
         assert!(Ty::fn_ptr(&[Ty::I32; 7], Ty::I32).is_none());
     }
 
+    #[test]
     fn addition() {
         let f = parse("ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ32) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }").unwrap();
         assert_eq!(f[0].params.len(), 2);
@@ -1590,6 +1627,40 @@ mod tests {
     #[test]
     fn chained() {
         assert!(parse("ਕੰਮ f(){ ਵਾਪਸ 1 < 2 < 3; }").is_err());
+    }
+
+    #[test]
+    fn nested_generics_close_without_spaces() {
+        // `>>` and `>=` lex as single symbols; in type position
+        // the parser splits them, so unspaced nesting parses
+        // exactly like the spaced form. (The checker still
+        // rejects non-scalar payloads; this is grammar only.)
+        let m = parse_module(
+            "ਕੰਮ f(x: ਚੋਣਵਾਂ<ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>>) -> ਨਤੀਜਾ<ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>, ਪੂਰਨ੩੨> { ਵਾਪਸ ਨਤੀਜਾ::ਅਸਫਲ(42); }",
+        )
+        .unwrap();
+        assert_eq!(m.functions[0].params[0].1, Ty::Enum(1));
+        assert_eq!(m.enums.len(), 3);
+        let f =
+            parse_module("ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਚੋਣਵਾਂ<ਪੂਰਨ੩੨>= ਚੋਣਵਾਂ::ਕੁਝ(1); ਵਾਪਸ 42; }").unwrap();
+        assert!(matches!(
+            f.functions[0].body[0],
+            Stmt::Bind(false, _, Some(Ty::Enum(0)), _, _)
+        ));
+        // Expression shift/comparison tokens are untouched.
+        assert!(parse("ਕੰਮ f(a: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ a >> 1 >= 2; }").is_ok());
+    }
+    #[test]
+    fn type_nesting_limit() {
+        for ty in [
+            format!("{}ਪੂਰਨ੩੨", "& ".repeat(10_000)),
+            format!("{}ਪੂਰਨ੩੨", "* ".repeat(300)),
+            format!("{}ਪੂਰਨ੩੨{}", "ਕੰਮਪਤਾ(".repeat(300), ")".repeat(300)),
+            format!("{}ਪੂਰਨ੩੨{}", "ਚੋਣਵਾਂ<".repeat(300), ">".repeat(300)),
+        ] {
+            let err = parse(&format!("ਕੰਮ f(x: {ty}) {{}}")).unwrap_err();
+            assert!(err.contains("type nesting limit"), "{err}");
+        }
     }
     #[test]
     fn reserved() {
