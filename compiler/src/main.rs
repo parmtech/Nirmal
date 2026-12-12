@@ -11,14 +11,16 @@ const USAGE: &str = "Nirmal • ਨਿਰਮਲ
   nirmal check INPUT...
   nirmal emit-ir INPUT... [--entry NAME] [--export NAME=ALIAS]... [-o FILE]
   nirmal emit-obj INPUT... [--entry NAME] [--export NAME=ALIAS]... [-O0|-O2] [--target TRIPLE] [--target-feature FEATURE]... -o FILE
-  nirmal build INPUT... [--entry NAME] [-O0|-O2] [--target TRIPLE] [--target-feature FEATURE]... -o FILE
+  nirmal build INPUT... [--entry NAME] [-O0|-O2] [--target TRIPLE] [--target-feature FEATURE]... [--linker NAME|PATH] [--link-arg ARG]... -o FILE
 
 Several INPUT files are linked as modules (ਮੋਡੀਊਲ/ਵਰਤ/ਜਨਤਕ, v0.5);
 --entry may be qualified as ਮੋਡੀਊਲ::ਕੰਮ.
 
 Add --fma-contract / --float-reassoc (opt-in float rounding-order changes; default exact IEEE).
 Add --single-core to permit explicit shared storage in a serialized program.
-build defaults to ਮੁੱਖ. Native builds use clang or NIRMAL_CLANG.
+build defaults to ਮੁੱਖ. Native builds use clang or NIRMAL_CLANG;
+--linker (or NIRMAL_LINKER) selects the linker via -fuse-ld, and
+--link-arg passes one extra argument to the link step (build only).
 emit-ir writes unoptimized LLVM IR to stdout unless given -o.
 Supported target: x86_64-unknown-linux-gnu only (v0.6-03); unsupported
 targets/features are diagnosed, never silently ignored. Features:
@@ -61,6 +63,8 @@ struct Options {
     float_reassoc: bool,
     optimization: &'static str,
     features: Vec<&'static str>,
+    linker: Option<String>,
+    link_args: Vec<String>,
 }
 
 /// v0.6-03: unsupported target/feature diagnosed, never silently ignored.
@@ -94,6 +98,19 @@ fn check_feature(name: &str) -> Result<&'static str, String> {
         })
 }
 
+/// C17 linker selection: a name (lld, bfd, gold, mold) or a path.
+/// Empty or option-like values are diagnosed here, never passed on
+/// to clang where they would fail with a confusing message.
+fn check_linker(name: &str) -> Result<String, String> {
+    if name.is_empty() || name.starts_with('-') || name.contains(char::is_whitespace) {
+        Err(format!(
+            "invalid linker {name:?}: expected a linker name or path, e.g. lld"
+        ))
+    } else {
+        Ok(name.to_owned())
+    }
+}
+
 fn options() -> Result<Option<Options>, String> {
     let mut args = env::args_os().skip(1);
     let action = match args.next().as_deref().and_then(|v| v.to_str()) {
@@ -122,6 +139,8 @@ fn options() -> Result<Option<Options>, String> {
     let mut opt = None;
     let mut target_seen = false;
     let mut features: Vec<&'static str> = Vec::new();
+    let mut linker = None;
+    let mut link_args: Vec<String> = Vec::new();
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("-o") if output.is_none() && action != Action::Check => {
@@ -166,6 +185,20 @@ fn options() -> Result<Option<Options>, String> {
                 }
                 features.push(feature);
             }
+            Some("--linker") if linker.is_none() && action == Action::Build => {
+                let name = args.next().ok_or("missing linker name")?;
+                linker = Some(check_linker(
+                    name.to_str().ok_or("expected UTF-8 linker name")?,
+                )?);
+            }
+            Some("--link-arg") if action == Action::Build => {
+                let arg = args.next().ok_or("missing link argument")?;
+                let arg = arg.to_str().ok_or("expected UTF-8 link argument")?;
+                if arg.is_empty() {
+                    return Err("empty --link-arg".into());
+                }
+                link_args.push(arg.to_owned());
+            }
             Some(path) if !path.starts_with('-') => inputs.push(PathBuf::from(path)),
             Some("-O0") if opt.is_none() && native => opt = Some("-O0"),
             Some("-O2") if opt.is_none() && native => opt = Some("-O2"),
@@ -189,6 +222,8 @@ fn options() -> Result<Option<Options>, String> {
         float_reassoc,
         optimization: opt.unwrap_or("-O0"),
         features,
+        linker,
+        link_args,
     }))
 }
 
@@ -313,6 +348,23 @@ fn native(ir: &str, opts: &Options, out: &Path, runtime: Option<&Path>) -> Resul
     }
     if ir.contains("@llvm.fma") {
         cmd.arg("-lm");
+    }
+    if opts.action == Action::Build {
+        // C17: explicit linker choice wins over NIRMAL_LINKER;
+        // neither set keeps clang's default linker.
+        let linker = match &opts.linker {
+            Some(name) => Some(name.clone()),
+            None => env::var("NIRMAL_LINKER")
+                .ok()
+                .map(|name| check_linker(&name))
+                .transpose()?,
+        };
+        if let Some(name) = linker {
+            cmd.arg(format!("-fuse-ld={name}"));
+        }
+        for arg in &opts.link_args {
+            cmd.arg(arg);
+        }
     }
     let mut child = cmd
         .arg("-o")
@@ -880,6 +932,16 @@ mod tests {
         assert_eq!(byte_position("unsupported character at byte 42"), Some(42));
         assert_eq!(byte_position("unknown local 'x'"), None);
         assert_eq!(locate("ਅ", 99), (1, 2, "ਅ"));
+    }
+
+    #[test]
+    fn linker_names_are_validated() {
+        for ok in ["lld", "bfd", "/usr/bin/ld.lld"] {
+            assert_eq!(check_linker(ok).unwrap(), ok);
+        }
+        for bad in ["", "-lld", "ld lld", " lld"] {
+            assert!(check_linker(bad).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

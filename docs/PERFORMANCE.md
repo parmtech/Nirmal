@@ -191,10 +191,15 @@ disda — eh number sirf eh dasda hai ke koi wadda runtime nahi hai.
 agge par min barabar — noisy shared VM te eh jeet da claim nahi, sirf
 "is microbench te C/Rust de barabar" keh sakde haan. Binary size vich
 Nirmal sab to chhota (Rust to ~230x chhota, C to vi thoda chhota).
-**Haar/limitation:** ohi benchmark `&ਬਦਲ` reference naal likhna hale mumkin
-nahi — exclusive reference parameter do vaar pass karna move ho janda hai,
-reborrow hale implemented nahi (v0.5-07 wala kam). Raw pointer ne eh kam
-kitta, par safe reference nu vi eh karna chahida hai.
+**Haar/limitation (C05 naal band):** ohi benchmark hun `&ਬਦਲ` reference
+naal vi likhya janda hai — reborrow (`&ਬਦਲ *c`, syntax PROPOSED)
+implemented hai, exclusive parameter move hoye bina dobara pass hunda
+hai, parent child de jeevan tak suspended rehnda hai. Ohi fib(32)
+workload, result+count verify, exit 42 dono: binary size dono 15,920 B
+(barabar), min time reborrow 0.0202s vs raw 0.0234s (31 interleaved
+runs, shared VM bahut noisy — median 0.106/0.125s load karke bekaar,
+jeet da koi dawa nahi; sirf eh ke reborrow da koi runtime cost nahi
+disda, codegen plain native ptr load hai).
 
 **Lesson:** pehla loop benchmark (200M increment) sab languages vich
 optimizer ne collapse kar ditta (sab ~0.001s) — oh number bekaar si, is
@@ -202,8 +207,8 @@ layi recursion wala benchmark vartya jo collapse nahi hunda. Har benchmark
 vich result verify karna lazmi hai.
 
 **Faisla:** plain native `ptr` representation jaari rakho (reference + raw
-dono). Agla experiment: reborrow implement karke reference vs raw dobara,
-te zig toolchain naal same benchmark.
+dono). Reborrow C05 vich ho gaya; agla experiment: zig toolchain naal
+same benchmark, te selfhost emitter vich reborrow parity.
 
 ## Research techniques queue (owner order 2026-12-12)
 
@@ -1515,3 +1520,64 @@ b70f7d1d5601a3f147d3187ec3feb1ac759d81fa28a2842684b514fac5582850,
 896,620 B IR, source 183,363 B. Duplicate-normalized
 (v0.5-14) nukta compare emitter vich. Bacha: multi-file
 module loading driver.
+### C17. Linker choice + one-command bootstrap (2026-12-12)
+Driver `build --linker NAME|PATH` (ya `NIRMAL_LINKER`) clang
+`-fuse-ld=` naal linker chunda hai; `--link-arg ARG` repeatable
+link step nu janda hai. Dono build-only: emit-obj/check vich
+diagnosed, chup-chaap ignore nahi. Galat linker naam (khaali,
+`-` naal shuru, space) pehle hi reject; na-maujood linker te
+build fail, purana output publish nahi hunda (native test).
+`compiler/selfhost/bootstrap.sh [stage0] [outdir]`: stage0 ->
+stage1 -> stage2, dono self-emit exit 42, IR byte-identical
+na hove taan FAIL. Measured (is VM, ik run har, C09 ton pehle wale emitter te): default
+linker stage1 86,536 B stage2 94,552 B; lld stage1 82,104 B
+(-4,432 B) stage2 89,464 B (-5,088 B); IR 810,407 B sha256
+f4a73c40, source 164,919 B. Link time is VM te
+noisy si, speed da dawa nahi — sirf size farak pakka hai.
+### E66. Selfhost min/max parity (2026-12-12, C06)
+Emitter vich branchless ਘੱਟੋਘੱਟ/ਵੱਧੋਵੱਧ (aliases ਛੋਟਾ/ਵੱਡਾ):
+integer native-width llvm.smin/smax/umin/umax signedness
+mutabik, float IEEE llvm.minimum/maximum (NaN propagate),
+type context ya pehle argument ton, dooja argument ohi type
+adopt karda hai, user-declared function jeetda hai. Fixture
+(minmax.nirmal + ਮੁੱਖ) emitter IR clang exit 42, stage0 vi 42;
+f32 maximum, u64 umin, context i8 smin sahi; galat arity /
+type mismatch 4 case exit 1. Note: int-narrowing ਜਾਂਚਬਦਲੀ
+stage0 vich allowed nahi (conversion_allowed int->int nahi),
+quota alloc (E64, N1 local) te nirbhar hai, is layi C06 da
+agla independent gap min/max leya.
+Bootstrap byte-identical sha256
+4bd422e73d86121d51af81f1907a816497d097a707d460ba3d81fe3efd051f6f,
+820,277 B IR, source 168,390 B, stage2 98,648 B.
+
+### E67. Selfhost FMA parity (2026-12-12, C06)
+Emitter vich explicit ਫਮਾ (aliases ਗੁਣਾਜੋੜ/ਗੁਣਾਜੋੜੋ):
+stage0 signature f64 x3 -> f64, llvm.fma.f64, rounding
+ik vaari, chup-chaap contraction nahi, user-declared
+function jeetda hai. Fixture emitter IR clang exit 42,
+stage0 vi 42, 3 fma call; galat arity / non-f64
+argument 4 case exit 1.
+Bootstrap byte-identical sha256
+f7a9cdd397f7e5b9593baf3cdf7f77c2de8050822fb8112e0037f0a4f136ab88,
+854,016 B IR, source 177,277 B, stage2 99,264 B.
+Note: float exponent literal emitter vich hale nahi
+(E64 unmerged), native float fixture main te vi fail
+hai — C06 ton bahar, pehlan da.
+
+### C16. Optimizer/proof: non-negative counter, offset index, subtraction accumulator (2026-12-12)
+Proof elimination sirf jithe static proof pakka; doubt = check barkarar.
+1. Non-negative counter: ikko bind, init >= 0 literal, har assign
+   `x = x + 1`, borrow/param nahi — plain `j < N` loop nu ohi bounds
+   proof jo pehlan `0 <= j && j < N` likhna painda si.
+2. Offset index `ਖਾਨੇ[j + C]` / `[C + j]` (bound + C <= len):
+   bounds guard + checked add dono gaye, `add nsw` reh gaya.
+   `(x & MASK) + j` / `j + (x & MASK)` (MASK + bound <= len):
+   bounds guard gaya.
+3. Subtraction accumulator `s = s - i` / `s = s - k`: E30 add
+   proof da mirror, closed-form total, `sub nsw`; total type range
+   ton bahar = ssub check barkarar.
+Fixture (storage 1024, j<1000, ਖਾਨੇ[j]+ਖਾਨੇ[j+24], ਘਟ=ਘਟ-j):
+IR 3714 -> 3214 B, `icmp uge` 2 -> 0, overflow calls 5 -> 3
+(bache 3 asal checked adds ne), native -O2 exit 212 expected barabar.
+Tests: lib 97 -> 98 pass (nava c16 test: proven + oversized +
+second-write-kill + underflow-range cases).
