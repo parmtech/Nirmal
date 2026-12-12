@@ -170,7 +170,12 @@ works; the handler invalidates, acknowledges and EOIs with no lock and no
 allocation, and CPU 0 waits with a bounded spin (`ipi=32` in the SMP line).
 Each CPU also owns a cache-line per-CPU block reached through GS base;
 the IPI handler counts shootdowns through `%gs` with no lock, and CPU 0
-verifies CPU 1 counted 32 and CPU 0 counted none. Asynchronous load
+verifies CPU 1 counted 32 and CPU 0 counted none. The probe also
+measures the shootdown round trip with `rdtsc` and prints
+`K3_IPI_CYCLES_PER_SHOOTDOWN=<n>`; under QEMU TCG this read
+30,018–38,005 cycles, which is an emulation artifact, not a hardware
+latency claim — real hardware must be measured before any number is
+quoted. Asynchronous load
 balancing, general locks and processor discovery remain open. [User-mode isolation](USERSPACE.md) has its own single-CPU test.
 Stack overflow is fatal in these scheduling probes.
 

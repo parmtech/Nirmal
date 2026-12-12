@@ -104,7 +104,17 @@ smp_boot() {
     local expected="NIRMAL_SMP_OK cpus=2 jobs=4096 rounds=32 duplicates=0 ipi=32"
     boot_image "$run" "$run" 41 96 2
     cat "$out/$run.serial" | tee -a "$out/status.log"
-    { cat "$out/memory-$opt-96.serial"; printf 'K3_AP_START\n%s\n' "$expected"; } | cmp - "$out/$run.serial"
+    python3 - "$out/memory-$opt-96.serial" "$out/$run.serial" "$expected" <<'PYEOF'
+import re, sys
+base = open(sys.argv[1], 'rb').read()
+actual = open(sys.argv[2], 'rb').read()
+m = re.search(rb'K3_IPI_CYCLES_PER_SHOOTDOWN=(\d+)\n', actual)
+assert m and int(m.group(1)) > 0, "missing IPI cycle measurement"
+stripped = actual.replace(m.group(0), b'', 1)
+want = base + b'K3_AP_START\n' + sys.argv[3].encode() + b'\n'
+assert stripped == want, "SMP serial mismatch"
+print(f"ipi cycles/shootdown (QEMU TCG rdtsc): {m.group(1).decode()}")
+PYEOF
     if [[ "$opt" == O2 && -n "${GITHUB_ACTIONS:-}" ]]; then
         echo "::notice title=$run::$expected"
     fi

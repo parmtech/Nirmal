@@ -92,7 +92,7 @@ def boot(opt, label, disk, commands, changes, apps):
 def test(opt):
     long_name = "ਕ" * 85  # 255 bytes, spans two PRINT calls
     boot(opt, "ram", None, [
-        ("ਜਾਣਕਾਰੀ", "Nirmal K5.1 | x86_64 | ring 3 | RAM | 16\n"),
+        ("ਜਾਣਕਾਰੀ", "Nirmal K5.1 | x86_64 | ring 3 | RAM | 16 | abi=1\n"),
         ("ਫਾਈਲਾਂ ਵਿਖਾਓ", empty),
         ('ਫਾਈਲ ਬਣਾਓ "ਮੇਰਾ ਕੰਮ"', ok),
         ('ਫ਼ਾਈਲ ਬਣਾਓ "ਮੇਰਾ ਕੰਮ"', "ਪਹਿਲਾਂ ਹੀ ਹੈ\n"),
@@ -116,7 +116,7 @@ def test(opt):
         disk = Path(tmp) / "test.img"
         initialize(disk)
         boot(opt, "save", disk, [
-            ("info", "Nirmal K5.1 | x86_64 | ring 3 | IDE | 16\n"),
+            ("info", "Nirmal K5.1 | x86_64 | ring 3 | IDE | 16 | abi=1\n"),
             ('ਫੋਲਡਰ ਬਣਾਓ "ਕੰਮ"', ok),
             (f'ਫ਼ਾਈਲ ਬਣਾਓ "{path}"', ok),
             (f'ਲਿਖੋ "{path}" "{old}"', ok),
