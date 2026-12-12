@@ -56,6 +56,7 @@ const VERBS: &[(Intent, &[&str])] = &[
             "ਖੋਲ੍ਹਿਓ",
             "ਖੋਲ੍ਹੀਂ",
             "ਖੋਲ੍ਹਣਾ",
+            "kholiyo",
             "کھولنا",
             "ਖੋਲ",
             "ਓਪਨ",
@@ -80,6 +81,8 @@ const VERBS: &[(Intent, &[&str])] = &[
             "ਵਿਖਾਈਂ",
             "ਵਿਖਾਉਣਾ",
             "ਦਿਖਾਉਣਾ",
+            "vikhaiyo",
+            "dikhaiyo",
             "vikhana",
             "dikhana",
             "وکھانا",
@@ -104,6 +107,7 @@ const VERBS: &[(Intent, &[&str])] = &[
             "ਮਿਟਾਈਂ",
             "ਮਿਟਾਉਣਾ",
             "ਹਟਾਉਣਾ",
+            "mitaiyo",
             "mitana",
             "hatana",
             "مٹانا",
@@ -147,6 +151,11 @@ const NEGATION: &[&str] = &[
     "नहीं",
     "ना",
     "मत",
+    "ਹਰਗਿਜ਼",
+    "hargiz",
+    "हरगिज़",
+    "ہرگز",
+    "naa",
 ];
 
 /// Joined negation (v0.10-07 hor forms): ਨਾਖੋਲ੍ਹ / ਨਾਕਰੋ /
@@ -623,6 +632,28 @@ mod tests {
             ("a.txt नहीं मिटाना", Intent::Delete),
             ("a.txt نہیں کھولنا", Intent::Open),
             ("a.txt kholna nahi", Intent::Open),
+        ] {
+            assert_eq!(
+                resolve(text, &["a.txt"]),
+                Resolution::Blocked { intent },
+                "{text}"
+            );
+        }
+        // E126 hargiz/naa/honorific-roman forms har script:
+        // sahi intent Blocked, act kadey nahi (corpus 66 -> 78).
+        for (text, intent) in [
+            ("a.txt ਹਰਗਿਜ਼ ਨਾ ਖੋਲ੍ਹ", Intent::Open),
+            ("a.txt hargiz na khol", Intent::Open),
+            ("a.txt हरगिज़ मत खोलो", Intent::Open),
+            ("a.txt ہرگز نہ کھول", Intent::Open),
+            ("a.txt naa khol", Intent::Open),
+            ("a.txt na kholiyo", Intent::Open),
+            ("a.txt na vikhaiyo", Intent::Show),
+            ("a.txt na dikhaiyo", Intent::Show),
+            ("a.txt na mitaiyo", Intent::Delete),
+            ("a.txt ਹਰਗਿਜ਼ ਨਾ ਮਿਟਾ", Intent::Delete),
+            ("a.txt hargiz nahi dikhana", Intent::Show),
+            ("a.txt naa mitana", Intent::Delete),
         ] {
             assert_eq!(
                 resolve(text, &["a.txt"]),

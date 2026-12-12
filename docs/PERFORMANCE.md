@@ -3499,3 +3499,14 @@ signed negative + unsigned raw fixture O0/O2/O3 x5 exit 42
 dono stage. Shared-pointer, bina-unsafe, unknown-order reject.
 Real device MMIO hale pending, conformance partial 127/8/0
 of 135 barkarar, covered daava nahi. Release publish nahi.
+
+
+### E126. Negation hargiz/naa/honorific forms (2026-12-13, N1)
+
+v0.10-07 partial agge: negation corpus 66 -> 78 cases.
+hargiz (Gurmukhi/Roman/Devanagari/Shahmukhi), naa, roman
+honorific kholiyo/vikhaiyo/dikhaiyo/mitaiyo stage0 +
+selfhost intent parity, sahi intent Blocked, act kadey
+nahi. Native corpus hale pending, conformance partial
+127/8/0 of 135 barkarar, covered daava nahi. Release
+publish nahi.
