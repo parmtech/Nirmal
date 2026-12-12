@@ -215,6 +215,11 @@ pub fn check_module(
         }
     }
     for f in functions {
+        if f.extern_decl {
+            // Interface declaration (v0.5-20): signature checked
+            // at call sites; the body is another object's problem.
+            continue;
+        }
         let mut body = Body {
             signatures: &signatures,
             arrays: &arrays,

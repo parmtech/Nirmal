@@ -93,6 +93,7 @@ pub fn emit_module(
                     i,
                     f.params.iter().map(|(_, t)| *t).collect::<Vec<_>>(),
                     f.result,
+                    symbol(&f.name, i),
                 ),
             )
         })
@@ -112,7 +113,7 @@ pub fn emit_module(
         {
             return Err("export alias must match [A-Za-z_][A-Za-z_0-9]*".into());
         }
-        let &(index, _, _) = signatures
+        let &(index, _, _, _) = signatures
             .get(name)
             .ok_or_else(|| format!("unknown export function '{name}'"))?;
         let f = &functions[index];
@@ -161,10 +162,10 @@ pub fn emit_module(
         )
         .unwrap();
     }
-    let drop_fns: HashMap<u8, usize> = functions
+    let drop_fns: HashMap<u8, String> = functions
         .iter()
         .enumerate()
-        .filter_map(|(i, f)| f.drop_for.map(|index| (index, i)))
+        .filter_map(|(i, f)| f.drop_for.map(|index| (index, symbol(&f.name, i))))
         .collect();
     let mut texts = TextSupport::default();
     for (id, f) in functions.iter().enumerate() {
@@ -205,7 +206,8 @@ pub fn emit_module(
         writeln!(ir, "\ndefine i32 @nirmal_entry() noredzone nounwind {{").unwrap();
         writeln!(
             ir,
-            "  %result = call i32 @nirmal_fn_{id}()\n  ret i32 %result\n}}"
+            "  %result = call i32 @{}()\n  ret i32 %result\n}}",
+            symbol(&functions[id].name, id)
         )
         .unwrap();
     }
@@ -217,7 +219,8 @@ pub fn emit_module(
         .unwrap();
         writeln!(
             ir,
-            "  %result = call i32 @nirmal_fn_{id}(i32 %arg)\n  ret i32 %result\n}}"
+            "  %result = call i32 @{}(i32 %arg)\n  ret i32 %result\n}}",
+            symbol(&functions[id].name, id)
         )
         .unwrap();
     }
@@ -310,7 +313,20 @@ impl fmt::Display for Value {
     }
 }
 
-type Signatures<'a> = HashMap<&'a str, (usize, Vec<Ty>, Ty)>;
+type Signatures<'a> = HashMap<&'a str, (usize, Vec<Ty>, Ty, String)>;
+
+/// Stable link symbol (v0.5-20): a qualified ਮੋਡੀਊਲ::ਕੰਮ name maps
+/// to hex of its UTF-8 bytes, identical in every object that
+/// declares or defines it, so separate compilation links like
+/// whole-program. Unqualified names keep the index symbol.
+fn symbol(name: &str, id: usize) -> String {
+    if name.contains("::") {
+        let hex: String = name.bytes().map(|b| format!("{b:02x}")).collect();
+        format!("nirmal_x{hex}")
+    } else {
+        format!("nirmal_fn_{id}")
+    }
+}
 type Arrays<'a> = HashMap<&'a str, (usize, usize)>; // symbol index, size in i32 cells
 type LoopTargets = Option<(usize, usize, usize)>; // condition, exit, scope depth
 /// Owned binding in a lexical scope: (name, type, slot, live flag).
@@ -324,7 +340,7 @@ struct Lowering<'a, 'pool> {
     /// Lexical scopes of owned bindings for ਸਫਾਈ destruction
     /// (v0.4-16): (name, type, slot, live-flag slot).
     scopes: Vec<Vec<Owned<'a>>>,
-    drop_fns: &'a HashMap<u8, usize>,
+    drop_fns: &'a HashMap<u8, String>,
     allocas: String,
     body: String,
     next: usize,
@@ -452,7 +468,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         texts: &'pool mut TextSupport<'a>,
         structs: &'a [StructDecl],
         enums: &'a [EnumDecl],
-        drop_fns: &'a HashMap<u8, usize>,
+        drop_fns: &'a HashMap<u8, String>,
     ) -> Self {
         Self {
             signatures,
@@ -500,7 +516,21 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         // Interrupt handlers keep external linkage so a vector table
         // can reference them, and use the x86 interrupt calling
         // convention — never the ordinary call ABI (v0.6-15).
-        let linkage = if internal && !f.interrupt {
+        if f.extern_decl {
+            // Separate compilation (v0.5-20): interface only; the
+            // definition is another object with the same symbol.
+            let params: Vec<&str> = f.params.iter().map(|(_, t)| ty(*t)).collect();
+            writeln!(
+                ir,
+                "\ndeclare {} @{}({}) noredzone nounwind",
+                ty(f.result),
+                symbol(&f.name, id),
+                params.join(", ")
+            )
+            .unwrap();
+            return;
+        }
+        let linkage = if internal && !f.interrupt && !f.name.contains("::") {
             "internal "
         } else {
             ""
@@ -518,8 +548,9 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         }
         writeln!(
             ir,
-            "\ndefine {linkage}{cc}{} @nirmal_fn_{id}({}) noredzone nounwind {{\nbb0:",
+            "\ndefine {linkage}{cc}{} @{}({}) noredzone nounwind {{\nbb0:",
             ty(f.result),
+            symbol(&f.name, id),
             args.join(", ")
         )
         .unwrap();
@@ -577,7 +608,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         let (Ty::Struct(index), Some(flag)) = (kind, flag) else {
             return;
         };
-        let Some(&drop_id) = self.drop_fns.get(&index) else {
+        let Some(drop_id) = self.drop_fns.get(&index) else {
             return;
         };
         let live = self.temp(format!("load i1, ptr %slot{flag}"));
@@ -586,10 +617,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         self.label(run);
         self.line(format!("store i1 false, ptr %slot{flag}"));
         let value = self.temp(format!("load {}, ptr %slot{slot}", ty(kind)));
-        self.line(format!(
-            "call void @nirmal_fn_{drop_id}({} {value})",
-            ty(kind)
-        ));
+        self.line(format!("call void @{drop_id}({} {value})", ty(kind)));
         self.line(format!("br label %bb{skip}"));
         self.label(skip);
     }
@@ -683,7 +711,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     // A discarded ਸਫਾਈ temporary is destroyed
                     // immediately, exactly once (v0.4-16).
                     if let Ty::Struct(index) = value.0 {
-                        if let Some(&drop_id) = self.drop_fns.get(&index) {
+                        if let Some(drop_id) = self.drop_fns.get(&index) {
                             self.line(format!("call void @nirmal_fn_{drop_id}({value})"));
                         }
                     }
@@ -1237,8 +1265,8 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 // code pointer, no trampoline or dispatch table.
                 if let Some(want) = expected.filter(|t| t.is_fn_ptr()) {
                     if !self.locals.contains_key(name.as_str()) {
-                        let (index, _, _) = self.signatures[name.as_str()];
-                        return Value(want, format!("@nirmal_fn_{index}"));
+                        let (_, _, _, sym) = &self.signatures[name.as_str()];
+                        return Value(want, format!("@{sym}"));
                     }
                 }
                 let (kind, id, _) = self.locals[name.as_str()];
@@ -1298,11 +1326,11 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                                 if self.locals.get(n.as_str()).is_some_and(|(t, _, _)| *t == Ty::Text))
                             || matches!(a, Expr::Call(f, _, _)
                                 if f == "ਪੜ੍ਹੋ" && !self.signatures.contains_key(f.as_str())
-                                    || self.signatures.get(f.as_str()).is_some_and(|(_, _, r)| *r == Ty::Text))
+                                    || self.signatures.get(f.as_str()).is_some_and(|(_, _, r, _)| *r == Ty::Text))
                     });
                 let params: Option<Vec<Ty>> = if byte_intrinsic {
                     Some(vec![Ty::Text, Ty::I32])
-                } else if let Some((_, params, _)) = &declared {
+                } else if let Some((_, params, _, _)) = &declared {
                     Some(params.clone())
                 } else {
                     builtin(name, &[], false)
@@ -1319,16 +1347,12 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 if let Some(op) = builtin(name, &types, declared.is_some()) {
                     return self.text_call(op, &values);
                 }
-                let (index, _, result) = declared.expect("checked call");
+                let (_, _, result, sym) = declared.expect("checked call");
                 for arg in args {
                     self.clear_move(arg);
                 }
                 let params: Vec<_> = values.iter().map(ToString::to_string).collect();
-                let call = format!(
-                    "call {} @nirmal_fn_{index}({})",
-                    ty(result),
-                    params.join(", ")
-                );
+                let call = format!("call {} @{sym}({})", ty(result), params.join(", "));
                 if result == Ty::Unit {
                     self.line(call);
                     Value(Ty::Unit, String::new())

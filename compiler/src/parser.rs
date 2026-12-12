@@ -338,6 +338,11 @@ pub struct Function {
     /// live owner leaves scope (normal exit, early return,
     /// break/continue), reverse declaration order.
     pub drop_for: Option<u8>,
+    /// ਬਾਹਰੀ ਕੰਮ (alias ਬਾਹਰਲਾ) interface declaration for
+    /// separate compilation (v0.5-20): signature only, no body;
+    /// the definition lives in another module/object. Syntax
+    /// PROPOSED: ਬਾਹਰੀ ਕੰਮ ਮੋਡੀਊਲ::ਨਾਂ(params) -> result;
+    pub extern_decl: bool,
     pub params: Vec<(String, Ty)>,
     pub result: Ty,
     pub body: Vec<Stmt>,
@@ -493,6 +498,8 @@ fn reserved(word: &str) -> bool {
             | "ਵਿਘਨ"
             | "ਸਫਾਈ"
             | "ਛੱਡੋ"
+            | "ਬਾਹਰੀ"
+            | "ਬਾਹਰਲਾ"
             // v0.6 hardware intrinsics + atomic order names (PROPOSED
             // spellings, canonical + dialect alias; see check.rs).
             | "ਅਸਥਿਰਪੜ੍ਹੋ"
@@ -839,9 +846,48 @@ impl Parser {
             public,
             interrupt,
             drop_for: None,
+            extern_decl: false,
             params,
             result,
             body,
+        })
+    }
+    fn extern_decl(&mut self) -> Result<Function, String> {
+        // ਬਾਹਰੀ canonical, ਬਾਹਰਲਾ dialect alias (PROPOSED, v0.5-20).
+        if !self.eat("ਬਾਹਰੀ") && !self.eat("ਬਾਹਰਲਾ") {
+            return Err(self.err("expected ਬਾਹਰੀ"));
+        }
+        self.need("ਕੰਮ")?;
+        let first = self.name()?;
+        let name = if self.eat("::") {
+            format!("{first}::{}", self.name()?)
+        } else {
+            first
+        };
+        self.need("(")?;
+        let mut params = Vec::new();
+        if !self.at(")") {
+            loop {
+                let n = self.name()?;
+                self.need(":")?;
+                params.push((n, self.ty()?));
+                if !self.eat(",") {
+                    break;
+                }
+            }
+        }
+        self.need(")")?;
+        let result = if self.eat("->") { self.ty()? } else { Ty::Unit };
+        self.need(";")?;
+        Ok(Function {
+            name,
+            public: true,
+            interrupt: false,
+            drop_for: None,
+            extern_decl: true,
+            params,
+            result,
+            body: Vec::new(),
         })
     }
     fn drop_decl(&mut self) -> Result<Function, String> {
@@ -877,6 +923,7 @@ impl Parser {
             public: false,
             interrupt: false,
             drop_for: Some(index as u8),
+            extern_decl: false,
             params: vec![(param, ty)],
             result: Ty::Unit,
             body,
@@ -1250,6 +1297,8 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
             p.struct_decl()?;
         } else if p.at("ਚੋਣ") || p.at("ਚੁਣਾਅ") {
             p.enum_decl()?;
+        } else if p.at("ਬਾਹਰੀ") || p.at("ਬਾਹਰਲਾ") {
+            functions.push(p.extern_decl()?);
         } else if p.at("ਸਫਾਈ") || p.at("ਛੱਡੋ") {
             functions.push(p.drop_decl()?);
         } else {

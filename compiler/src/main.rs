@@ -313,7 +313,10 @@ fn compile(opts: &Options) -> Result<(), String> {
         parsed.push(parser::parse_module(source)?);
     }
     // Several files, or one file with imports, link as modules.
-    let module = if parsed.len() > 1 || !parsed[0].imports.is_empty() {
+    let module = if parsed.len() > 1
+        || !parsed[0].imports.is_empty()
+        || parsed[0].name.is_some()
+    {
         modules::link(parsed)?
     } else {
         parsed.pop().unwrap()

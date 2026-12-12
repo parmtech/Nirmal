@@ -403,6 +403,16 @@ Nirmal C-clang/Rust barabar, gcc thoda tez. Binary Rust to ~230x
 chhota. Ik microbench hai, wadda speed claim nahi. Quantum-sim lagu
 nahi — destruction deterministic order hai, koi quantum claim nahi.
 
+## E16. Separate compilation cost (2026-12-12, N1 v0.5-20)
+
+Module-math + separate-main fixture, -O2: math.o 656 B, main.o
+904 B, separately linked program 16,184 B (C host samet) vs
+whole-program build 16,040 B; dono exit 42, -O0/-O2 dono. Runtime
+code ikko hai (direct call, stable symbol sirf naam hai) — koi
+dispatch/indirection nahi, speed claim nahi. Zig not measured
+(toolchain unavailable). Quantum-sim lagu nahi — linking
+deterministic hai, koi quantum claim nahi.
+
 ## Owner target — best languages to bahut zyada better (2026-12-12)
 
 **Jinni der Nirmal best languages (C/Rust/Zig) to bahut zyada better

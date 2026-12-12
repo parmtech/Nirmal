@@ -1,0 +1,8 @@
+// v0.5-20 separate compilation: ਬਾਹਰੀ interface declaration,
+// definition in module-math.nirmal compiled as its own object.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਗਣਿਤ;
+ਬਾਹਰੀ ਕੰਮ ਗਣਿਤ::ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(20, 22);
+}

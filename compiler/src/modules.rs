@@ -191,7 +191,18 @@ pub fn link(modules: Vec<Module>) -> Result<Module, String> {
                     names[i]
                 ));
             }
-            if !index.contains_key(&import) {
+            // Separate compilation (v0.5-20): an import is also
+            // satisfied by ਬਾਹਰੀ interface declarations naming
+            // that module — its object is linked later.
+            let extern_satisfied = modules.iter().any(|m| {
+                m.functions.iter().any(|f| {
+                    f.extern_decl
+                        && f.name
+                            .split_once("::")
+                            .is_some_and(|(module, _)| normalize_name(module) == import)
+                })
+            });
+            if !index.contains_key(&import) && !extern_satisfied {
                 return Err(format!(
                     "missing import: module '{}' imports unknown module '{import}' (v0.5-13)",
                     names[i]
@@ -208,7 +219,9 @@ pub fn link(modules: Vec<Module>) -> Result<Module, String> {
     ) -> Result<(), String> {
         state[node] = 1;
         for import in &modules[node].imports {
-            let next = index[&normalize_name(import)];
+            let Some(&next) = index.get(&normalize_name(import)) else {
+                continue; // extern-satisfied import (v0.5-20)
+            };
             if state[next] == 1 {
                 return Err(format!(
                     "cyclic import: '{}' -> '{}' closes a cycle; cycles are rejected in this subset (v0.5-15)",
@@ -232,7 +245,13 @@ pub fn link(modules: Vec<Module>) -> Result<Module, String> {
     let mut functions_map: HashMap<(String, String), bool> = HashMap::new();
     for (i, module) in modules.iter().enumerate() {
         for f in &module.functions {
-            functions_map.insert((names[i].clone(), f.name.clone()), f.public);
+            if f.extern_decl {
+                if let Some((module_name, fn_name)) = f.name.split_once("::") {
+                    functions_map.insert((normalize_name(module_name), fn_name.to_owned()), true);
+                }
+            } else {
+                functions_map.insert((names[i].clone(), f.name.clone()), f.public);
+            }
         }
     }
 
@@ -296,12 +315,55 @@ pub fn link(modules: Vec<Module>) -> Result<Module, String> {
             local: module.functions.iter().map(|f| f.name.clone()).collect(),
         };
         for mut f in module.functions {
+            if f.extern_decl {
+                // Keep the qualified interface name as-is; the
+                // stable symbol derives from it (v0.5-20).
+                remap_function_tys(&mut f, &struct_map, &enum_map);
+                if !linked
+                    .functions
+                    .iter()
+                    .any(|g| g.extern_decl && g.name == f.name)
+                {
+                    linked.functions.push(f);
+                }
+                continue;
+            }
             linker.stmts(&mut f.body)?;
             remap_function_tys(&mut f, &struct_map, &enum_map);
             f.name = format!("{}::{}", names[i], f.name);
             linked.functions.push(f);
         }
     }
+    // Whole-program link: a ਬਾਹਰੀ declaration whose definition is
+    // present is dropped after signature verification; a mismatch
+    // is an error, never guessed (v0.5-20).
+    let mut kept = Vec::new();
+    for f in linked.functions.iter().filter(|f| f.extern_decl) {
+        if let Some(def) = linked
+            .functions
+            .iter()
+            .find(|g| !g.extern_decl && g.name == f.name)
+        {
+            let same = def.result == f.result
+                && def.params.len() == f.params.len()
+                && def
+                    .params
+                    .iter()
+                    .zip(&f.params)
+                    .all(|((_, a), (_, b))| a == b);
+            if !same {
+                return Err(format!(
+                    "ਬਾਹਰੀ declaration '{}' signature does not match its definition (v0.5-20)",
+                    f.name
+                ));
+            }
+        } else {
+            kept.push(f.name.clone());
+        }
+    }
+    linked
+        .functions
+        .retain(|f| !f.extern_decl || kept.contains(&f.name));
     Ok(linked)
 }
 
