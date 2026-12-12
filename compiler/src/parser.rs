@@ -629,6 +629,18 @@ struct GenericFn {
     /// Token index of the ਕੰਮ keyword starting the declaration.
     start: usize,
 }
+/// User generic struct template (E87): ਬਣਤਰ ਨਾਂ<T, U> { ... } —
+/// syntax PROPOSED, mirroring generic functions. Monomorphized
+/// at parse time: ਨਾਂ<ਕਿਸਮ, ...> in type position and in
+/// construction re-parses the template with substitution,
+/// producing one ordinary struct per distinct type-argument
+/// list. Explicit type arguments only — never guessed.
+struct GenericStruct {
+    name: String,
+    type_params: Vec<String>,
+    /// Token index of the ਬਣਤਰ keyword starting the declaration.
+    start: usize,
+}
 struct Parser {
     t: Vec<Token>,
     pos: usize,
@@ -636,6 +648,9 @@ struct Parser {
     structs: Vec<StructDecl>,
     enums: Vec<EnumDecl>,
     generic_fns: Vec<GenericFn>,
+    generic_structs: Vec<GenericStruct>,
+    /// Mangled name for the struct instantiation being re-parsed.
+    pending_struct_name: Option<String>,
     instantiations: Vec<Function>,
     /// Active type-parameter substitution while re-parsing a
     /// template for one instantiation.
@@ -786,6 +801,30 @@ impl Parser {
             return generic;
         }
         if let Some(Kind::Word(w)) = self.peek() {
+            if self.generic_structs.iter().any(|g| &g.name == w) {
+                let name = w.clone();
+                if !matches!(self.t.get(self.pos + 1).map(|t| &t.kind),
+                             Some(Kind::Symbol(s)) if s == "<")
+                {
+                    return Err(self.err(&format!(
+                        "generic struct '{name}' needs explicit type arguments {name}<...>; never guessed"
+                    )));
+                }
+                self.pos += 1;
+                self.need("<")?;
+                let mut type_args = Vec::new();
+                loop {
+                    type_args.push(self.ty_at(depth + 1)?);
+                    if !self.eat(",") {
+                        break;
+                    }
+                }
+                self.need_gt()?;
+                let index = self.instantiate_struct(&name, &type_args)?;
+                return Ok(Ty::Struct(index as u8));
+            }
+        }
+        if let Some(Kind::Word(w)) = self.peek() {
             if let Some(i) = self.structs.iter().position(|d| &d.name == w) {
                 self.pos += 1;
                 return Ok(Ty::Struct(i as u8));
@@ -900,11 +939,71 @@ impl Parser {
     fn struct_decl(&mut self) -> Result<(), String> {
         // ਬਣਤਰ canonical, ਢਾਂਚਾ dialect alias: same canonical meaning.
         // ਸੀਬਣਤਰ / ਸੀਢਾਂਚਾ: C-layout variant (PROPOSED, v0.3-19).
+        let start = self.pos;
         let c_layout = self.eat("ਸੀਬਣਤਰ") || self.eat("ਸੀਢਾਂਚਾ");
         if !c_layout && !self.eat("ਬਣਤਰ") && !self.eat("ਢਾਂਚਾ") {
             return Err(self.err("expected ਬਣਤਰ"));
         }
-        let name = self.name()?;
+        let declared = self.name()?;
+        if self.at("<") {
+            // Generic struct template / instantiation re-parse.
+            self.pos += 1;
+            let mut type_params: Vec<String> = Vec::new();
+            loop {
+                let param = self.name()?;
+                if type_params.contains(&param)
+                    || self.structs.iter().any(|d| d.name == param)
+                    || self.enums.iter().any(|d| d.name == param)
+                    || self.generic_structs.iter().any(|g| g.name == param)
+                {
+                    return Err(self.err(&format!("duplicate type parameter '{param}'")));
+                }
+                type_params.push(param);
+                if !self.eat(",") {
+                    break;
+                }
+            }
+            self.need_gt()?;
+            if self.subst.is_empty() {
+                if self.structs.iter().any(|d| d.name == declared)
+                    || self.enums.iter().any(|d| d.name == declared)
+                    || self.generic_structs.iter().any(|g| g.name == declared)
+                {
+                    return Err(self.err(&format!("duplicate struct '{declared}'")));
+                }
+                // Skip the field block; parsed per instantiation.
+                self.need("{")?;
+                let mut depth = 1usize;
+                loop {
+                    match self.peek() {
+                        None => return Err(self.err("unterminated generic struct")),
+                        Some(Kind::Symbol(s)) if s == "{" => depth += 1,
+                        Some(Kind::Symbol(s)) if s == "}" => {
+                            depth -= 1;
+                            if depth == 0 {
+                                self.pos += 1;
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    self.pos += 1;
+                }
+                self.generic_structs.push(GenericStruct {
+                    name: declared,
+                    type_params,
+                    start,
+                });
+                return Ok(());
+            }
+            let subst_names: Vec<&str> = self.subst.iter().map(|(n, _)| n.as_str()).collect();
+            if subst_names != type_params.iter().map(|n| n.as_str()).collect::<Vec<_>>() {
+                return Err(self.err("generic type parameter mismatch"));
+            }
+        } else if self.generic_structs.iter().any(|g| g.name == declared) {
+            return Err(self.err(&format!("duplicate struct '{declared}'")));
+        }
+        let name = self.pending_struct_name.take().unwrap_or(declared);
         if self.structs.iter().any(|d| d.name == name) || self.enums.iter().any(|d| d.name == name)
         {
             return Err(self.err(&format!("duplicate struct '{name}'")));
@@ -944,7 +1043,9 @@ impl Parser {
             return Err(self.err("expected ਚੋਣ"));
         }
         let name = self.name()?;
-        if self.enums.iter().any(|d| d.name == name) || self.structs.iter().any(|d| d.name == name)
+        if self.enums.iter().any(|d| d.name == name)
+            || self.structs.iter().any(|d| d.name == name)
+            || self.generic_structs.iter().any(|g| g.name == name)
         {
             return Err(self.err(&format!("duplicate enum '{name}'")));
         }
@@ -1155,6 +1256,61 @@ impl Parser {
         function.name = mangled.clone();
         self.instantiations.push(function);
         Ok(mangled)
+    }
+    /// Monomorphize one generic struct instantiation; returns the
+    /// concrete struct index. Same arguments reuse; a struct
+    /// containing itself (directly or through another generic
+    /// struct) is rejected, never infinitely expanded.
+    fn instantiate_struct(&mut self, name: &str, type_args: &[Ty]) -> Result<usize, String> {
+        let Some(template) = self.generic_structs.iter().position(|g| g.name == name) else {
+            return Err(self.err(&format!("unknown generic struct '{name}'")));
+        };
+        if self.generic_structs[template].type_params.len() != type_args.len() {
+            return Err(self.err(&format!(
+                "generic struct '{name}' takes {} type argument(s), got {}",
+                self.generic_structs[template].type_params.len(),
+                type_args.len()
+            )));
+        }
+        let spellings: Vec<String> = type_args.iter().map(|t| t.spelling()).collect();
+        let mangled = format!("{name}<{}>", spellings.join(","));
+        if let Some(i) = self.structs.iter().position(|d| d.name == mangled) {
+            return Ok(i);
+        }
+        if self.in_progress.contains(&mangled) {
+            return Err(self.err(&format!(
+                "recursive generic struct '{name}' is not supported"
+            )));
+        }
+        if self.in_progress.len() >= 64 {
+            return Err(self.err("generic instantiation depth limit (64)"));
+        }
+        let (start, subst) = {
+            let g = &self.generic_structs[template];
+            (
+                g.start,
+                g.type_params
+                    .iter()
+                    .cloned()
+                    .zip(type_args.iter().copied())
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let saved_pos = self.pos;
+        let saved_subst = std::mem::replace(&mut self.subst, subst);
+        let saved_pending = self.pending_struct_name.replace(mangled.clone());
+        self.pos = start;
+        self.in_progress.push(mangled.clone());
+        let parsed = self.struct_decl();
+        self.in_progress.pop();
+        self.subst = saved_subst;
+        self.pending_struct_name = saved_pending;
+        self.pos = saved_pos;
+        parsed?;
+        self.structs
+            .iter()
+            .position(|d| d.name == mangled)
+            .ok_or_else(|| self.err("generic struct instantiation produced no struct"))
     }
     fn extern_decl(&mut self) -> Result<Function, String> {
         // ਬਾਹਰੀ canonical, ਬਾਹਰਲਾ dialect alias (PROPOSED, v0.5-20).
@@ -1455,6 +1611,35 @@ impl Parser {
                 self.name()?
             };
             if self.at("<")
+                && self.generic_structs.iter().any(|g| g.name == n)
+            {
+                // Generic struct construction ਨਾਂ<ਕਿਸਮ, ...> { ... }.
+                self.pos += 1;
+                let mut type_args = Vec::new();
+                loop {
+                    type_args.push(self.ty()?);
+                    if !self.eat(",") {
+                        break;
+                    }
+                }
+                self.need_gt()?;
+                let index = self.instantiate_struct(&n, &type_args)?;
+                let mangled = self.structs[index].name.clone();
+                self.need("{")?;
+                let mut inits = Vec::new();
+                while !self.eat("}") {
+                    let field = self.name()?;
+                    self.need(":")?;
+                    let (value, h) = self.expression(0, d + 1)?;
+                    height = height.max(h + 1);
+                    inits.push((field, value));
+                    if !self.eat(",") {
+                        self.need("}")?;
+                        break;
+                    }
+                }
+                Expr::StructLit(mangled, inits)
+            } else if self.at("<")
                 && self.generic_fns.iter().any(|g| g.name == n)
                 && self.generic_call_ahead()
             {
@@ -1630,6 +1815,8 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
         structs: Vec::new(),
         enums: Vec::new(),
         generic_fns: Vec::new(),
+        generic_structs: Vec::new(),
+        pending_struct_name: None,
         instantiations: Vec::new(),
         subst: Vec::new(),
         in_progress: Vec::new(),

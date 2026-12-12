@@ -3164,6 +3164,53 @@ mod tests {
     }
 
     #[test]
+    fn e87_user_generic_structs() {
+        // E87 generic struct: explicit type arguments in type
+        // position and construction, monomorphized per distinct
+        // argument list, checked with concrete field types.
+        valid(
+            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T, ਦੂਜਾ: T }\
+             ਬਣਤਰ ਡੱਬਾ<T, U> { ਮੁੱਲ: T, ਨਿਸ਼ਾਨ: U }\
+             ਕੰਮ ਜੋੜੋ(p: ਜੋੜਾ<ਪੂਰਨ੩੨>) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.ਪਹਿਲਾ + p.ਦੂਜਾ; }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\
+                 ਰੱਖ a: ਜੋੜਾ<ਪੂਰਨ੩੨> = ਜੋੜਾ<ਪੂਰਨ੩੨> { ਪਹਿਲਾ: 40, ਦੂਜਾ: 2 };\
+                 ਰੱਖ b = ਜੋੜਾ<ਤਰਕ> { ਪਹਿਲਾ: ਸੱਚ, ਦੂਜਾ: ਝੂਠ };\
+                 ਰੱਖ c = ਡੱਬਾ<ਪੂਰਨ੩੨, ਤਰਕ> { ਮੁੱਲ: ਜੋੜੋ(a), ਨਿਸ਼ਾਨ: b.ਪਹਿਲਾ };\
+                 ਜੇ c.ਨਿਸ਼ਾਨ { ਵਾਪਸ c.ਮੁੱਲ; }\
+                 ਵਾਪਸ 0;\
+             }",
+        );
+        // Field type must match the explicit type argument.
+        reject(
+            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਜੋੜਾ<ਪੂਰਨ੩੨> { ਪਹਿਲਾ: ਸੱਚ }; ਵਾਪਸ a.ਪਹਿਲਾ; }",
+            "type mismatch",
+        );
+        // Bare generic struct type is never guessed.
+        reject(
+            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T } ਕੰਮ f(p: ਜੋੜਾ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+            "never guessed",
+        );
+        // Wrong type-argument count.
+        reject(
+            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਜੋੜਾ<ਪੂਰਨ੩੨, ਤਰਕ> { ਪਹਿਲਾ: 42 }; ਵਾਪਸ a.ਪਹਿਲਾ; }",
+            "type argument",
+        );
+        // Recursive generic struct rejected, not expanded forever.
+        reject(
+            "ਬਣਤਰ ਗੰਢ<T> { ਅਗਲਾ: ਗੰਢ<T>, ਮੁੱਲ: T }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a: ਗੰਢ<ਪੂਰਨ੩੨> = ਗੰਢ<ਪੂਰਨ੩੨> { ਮੁੱਲ: 42 }; ਵਾਪਸ 42; }",
+            "recursive generic struct",
+        );
+        // Duplicate template / ordinary collision.
+        reject(
+            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T } ਬਣਤਰ ਜੋੜਾ { ਪਹਿਲਾ: ਪੂਰਨ੩੨ } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+            "duplicate struct",
+        );
+    }
+
+    #[test]
     fn v04_raw_pointer_unsafe_subset() {
         // v0.4-13: valid unsafe pointer operation. Creation from
         // &ਬਦਲ x is safe; dereference/arithmetic inside ਅਸੁਰੱਖਿਅਤ.

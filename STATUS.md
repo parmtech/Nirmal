@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 131 cases): **123 covered, 4 partial, 4 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 132 cases): **124 covered, 4 partial, 4 deferred.**
 Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring, C19 clause-scoped negation ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ" = show) + sawaal/shart/taali/reported-Roman abstain guard. Bacha: per-boli native verification (01/02/03/17 deferred) — fixture pass coverage da daava nahi.
 License: Apache-2.0. Koi stable release nahi — experimental hai.
 
@@ -79,10 +79,13 @@ License: Apache-2.0. Koi stable release nahi — experimental hai.
   User generic functions (C11) implemented: ਕੰਮ ਨਾਂ<T, U>(...) -> ...,
   explicit type arguments ਨਾਂ<ਕਿਸਮ>(args) naal parse-time monomorphize,
   har instantiation concrete type naal check hundi hai, zero runtime
-  cost (boxing/dispatch nahi), syntax PROPOSED (v0.5-21). Bacha: generic
-  ਬਣਤਰ/ਚੋਣ declarations, type-argument inference, cross-module generic
-  calls. Selfhost emitter parity E81 done (source-expansion
-  pre-pass, nested closure, bootstrap byte-identical).
+  cost (boxing/dispatch nahi), syntax PROPOSED (v0.5-21). User generic
+  ਬਣਤਰ (E87): ਬਣਤਰ ਨਾਂ<T, U> { ... } + explicit ਨਾਂ<ਕਿਸਮ> type/
+  construction, parse-time monomorphize, bare use reject, syntax
+  PROPOSED (v0.5-22). Bacha: generic ਚੋਣ declarations, type-argument
+  inference, cross-module generic calls. Selfhost emitter parity
+  E81/E87 done (source-expansion pre-pass, nested closure,
+  bootstrap byte-identical).
 - C-layout fixture (v0.3-19 deferred; struct/ABI layout hale design hai).
 - **Hardware subset chalda hai (v0.6):** ਅਸਥਿਰਪੜ੍ਹੋ/ਅਸਥਿਰਲਿਖੋ volatile MMIO,
   ਪਰਮਾਣੂਪੜ੍ਹੋ/ਪਰਮਾਣੂਲਿਖੋ atomics named orders naal (ਢਿੱਲਾ/ਗ੍ਰਹਿਣ/ਰਿਹਾਈ/ਗ੍ਰਹਿਣਛੱਡ/ਕ੍ਰਮਬੱਧ,
@@ -96,7 +99,7 @@ License: Apache-2.0. Koi stable release nahi — experimental hai.
 
 ## Agla queue (blueprint order vich)
 
-1. v0.5 generic ਬਣਤਰ/ਚੋਣ + inference; v0.4 bacha destructor/allocation/concurrency + v0.3-19 C-layout struct/ABI naal.
+1. v0.5 generic ਚੋਣ + inference; v0.4 bacha destructor/allocation/concurrency + v0.3-19 C-layout struct/ABI naal.
 2. User generic functions ho gaye (C11); agla generic types.
 3. Kernel hardening: page fault, typed MMIO ik driver vich (W^X/IPI/per-CPU ho chuke).
 4. Bharosa: formatter, LSP basic, fuzzing CI, wadda benchmark suite — bina number de koi speed claim nahi.
