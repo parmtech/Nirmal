@@ -1,6 +1,29 @@
 # Nirmal — Natural Punjabi interface (RFC v0.9)
 Status: proposed design, not implemented. Apache-2.0. Owner direction: understand natural Punjabi, including short and long paraphrases, indirect references, humour and third-person self-reference. Preserve the existing formal native compiler and K5.1 behaviour.
 
+## Owner requirement (2026-12-12) — har boli, har tareeka
+
+Owner da hukam hai: **Nirmal duniya bhar di Punjabi de saare roop/boliyaan
+samjhegi** — Punjab de har ilake di boli, Pakistan wali Punjabi, te diaspora
+(Canada, UK, Australia, hor desh) vich boli jaan wali Punjabi, ohde navein
+shabad, code-switching te accent samet. **Ikko gall jiven vi kahi jave** —
+vakhre shabad, vakhra lehja, chhoti ya lambi gall, seedhi ya ghuma ke —
+matlab ikko canonical intent vich badalna hai (Canonical Meaning Registry +
+Dialect Alias Layer: har variant ik canonical ID naal judda hai, compiler
+sirf canonical form samajhda hai).
+
+**Sure na hove taan clarification puchegi, guess nahi karegi.** Do matlab
+banan, confidence thalla hove, ya shabad anjaan hove taan system ruk ke
+puchega: "ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?" — options naal. Destructive/irreversible kam
+te hamesha confirm, chahe confidence high hove.
+
+**System logical te galti-mukt hovega:** same input + same context = same
+result, hamesha. Execution sirf typed intent, capability check te validated
+arguments to baad; natural text kade seedha shell/code nahi banda. Galti da
+chance khatam karna hi design hai — ambiguity vich act karna banned hai.
+Eh requirement hai, hale implemented nahi; saboot corpus + per-boli test
+naal hi milega (thalle gates dekho), bina saboot de coverage da claim nahi.
+
 ## Architecture
 1. Unicode-aware input (typed first; speech recognition is a separate optional adapter). Preserve source and original spelling. Normalize comparison keys without changing quoted data, filenames or identifiers. Support Majhi, Malwai, Doabi and other dialect variants through reviewed lexicons and tests.
 2. Morphology and syntax: recognize inflection, agreement, pronouns, postpositions, flexible word order, omitted subjects/objects, particles, negation, questions, imperatives and reported speech.
