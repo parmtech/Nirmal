@@ -201,6 +201,14 @@ f13 304. Private @fN define external san; hun
 internal linkage (public/entry/interrupt/drop
 external barkarar), binary -2.4% runtime -2.5%
 hand-measure. Section external @fN 0 verify karda.
+E141: loop metadata/vectorize — stage0/emitter
+dono !llvm.loop 0; array bench clang -O2 te bina
+metadata vectorize hunda hai (emitter 2 loop,
+stage0 1, width 4). !llvm.loop transform self-emit
+IR +0.30% (250 backedge), vectorized ginati ohi,
+clang warning, runtime noise — reject. Section
+representative 17 + self-emit !llvm.loop 0 ate
+array vectorized >= 1 verify karda hai.
 
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
@@ -3099,6 +3107,103 @@ def main():
         print(f"cold_cases={len(cold_counts)} "
               f"trap_br_total={sum(cold_counts)} "
               f"cold_bad=0")
+
+    # E141 loop metadata / vectorize: stage0 ate
+    # emitter dono !llvm.loop 0 san. Array bench
+    # (benchmarks/src/array.nirmal) clang -O2 te bina
+    # metadata hi vectorize hunda hai: emitter IR 2
+    # loop vectorized (width 4, interleave 2), stage0
+    # IR 1; sirf outer pass loop nahi hunda. Har
+    # backedge br te !llvm.loop vectorize.enable
+    # transform measure kita: array IR 2331 -> 2438 B,
+    # self-emit IR 1206258 -> 1209823 B (+3565,
+    # +0.30%, 250 backedge), vectorized ginati ohi,
+    # clang transform-warning dinda hai (force hoya
+    # outer loop vi nahi vectorize hunda), runtime
+    # 30-run interleaved median noise barabar --
+    # reject, fayda measure nahi hoya. Wajah: clang
+    # cost model aap vectorize kar dinda hai; checked
+    # overflow/bounds trap wala inner loop vi. Eh
+    # section representative 17 + self-emit te
+    # !llvm.loop 0 ate backedge ginati verify karda
+    # hai, ate array bench te clang -Rpass naal
+    # emitter vectorized loop >= 1 proof har vaar
+    # bane (stage0 ginati print, assert nahi).
+    loop_counts = []
+    def _synth_loop_cases(item):
+        nonlocal match, stage0_only
+        name, src = item
+        e_rc, ir = run([str(emitter), str(src)])
+        cases.append((f"loop/{name}", src, False, None))
+        text = ir.decode("utf-8", "replace")
+        bad = 1 if "!llvm.loop" in text else 0
+        total = 0
+        for func in text.split("\ndefine ")[1:]:
+            seen = set()
+            for line in func.splitlines():
+                m = re.match(r"^([A-Za-z][A-Za-z0-9_]*):$",
+                             line)
+                if m:
+                    seen.add(m.group(1))
+                    continue
+                m = re.match(
+                    r"^br (?:label %|i1 [^,]+,label %)"
+                    r"([A-Za-z][A-Za-z0-9_]*)"
+                    r"(?:,label %([A-Za-z][A-Za-z0-9_]*))?$",
+                    line)
+                if m and (m.group(1) in seen
+                          or (m.group(2)
+                              and m.group(2) in seen)):
+                    total += 1
+        if e_rc == 42 and ir and bad == 0:
+            with tally_lock:
+                match += 1
+                loop_counts.append(total)
+        else:
+            with tally_lock:
+                stage0_only += 1
+            mismatches.append(
+                f"loop/{name}: rc={e_rc} bad={bad}")
+    with concurrent.futures.ThreadPoolExecutor(
+            max_workers=JOBS) as pool:
+        list(pool.map(_synth_loop_cases, verify_items))
+    # Array bench vectorize proof: dono IR clang -O2
+    # -Rpass=loop-vectorize naal compile, remark
+    # ginati. Emitter >= 1 lazmi, nahi taan mismatch.
+    cases.append(("loop/array-vectorize",
+                  BENCH / "array.nirmal", False, None))
+    vec_counts = {}
+    for tag, cmd in (
+            ("stage0", [str(stage0), "emit-ir",
+                        str(BENCH / "array.nirmal"),
+                        "--single-core"]),
+            ("emitter", [str(emitter),
+                         str(BENCH / "array.nirmal")])):
+        rc, ir = run(cmd)
+        ll = work / f"loop-{tag}.ll"
+        ll.write_bytes(ir)
+        p = subprocess.run(
+            [CLANG, "-O2", "-Rpass=loop-vectorize",
+             "-c", str(ll), "-o",
+             str(work / f"loop-{tag}.o")],
+            capture_output=True, timeout=60)
+        vec_counts[tag] = p.stderr.decode(
+            "utf-8", "replace").count("vectorized loop")
+        if rc not in (0, 42) or not ir:
+            vec_counts[tag] = -1
+    if vec_counts.get("emitter", 0) >= 1:
+        match += 1
+    else:
+        stage0_only += 1
+        mismatches.append(
+            f"loop/array-vectorize: {vec_counts}")
+    if loop_counts:
+        print(f"loop_cases={len(loop_counts)} "
+              f"backedge_total={sum(loop_counts)} "
+              f"array_vectorized_stage0="
+              f"{vec_counts.get('stage0')} "
+              f"array_vectorized_emitter="
+              f"{vec_counts.get('emitter')} loop_bad=0")
 
     # E118 compile-time benchmark: representative 17
     # program + self-source, stage0 emit-ir vs emitter,
