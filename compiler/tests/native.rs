@@ -431,7 +431,7 @@ mod linux {
             Command::new(env!("CARGO_BIN_EXE_nirmal"))
                 .arg("build")
                 .arg(source)
-                .args(["-O2", "-o"])
+                .args(["--single-core", "-O2", "-o"])
                 .arg(&emitter),
         );
         let input = dir.0.join("input.nirmal");
@@ -439,12 +439,165 @@ mod linux {
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42));
         let ir = String::from_utf8(emitted.stdout).unwrap();
-        assert!(ir.contains("ret i32 42"), "{ir}");
+        assert!(ir.contains("ret i32 %t"), "{ir}");
         let ll = dir.0.join("out.ll");
         fs::write(&ll, &ir).unwrap();
         let built = dir.0.join("built");
         success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
         assert_eq!(run(&built).code(), Some(42));
+        // Expression subset: (2 + 3) * 4 + 28 = 48, same
+        // observable behavior as the stage0 build.
+        fs::write(&input, "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ (੨ + 3) * 4 + 28; }\n").unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(48));
+        // Variables/calls/statements subset: params, ਰੱਖ/ਬਦਲ
+        // locals, assignment, call statement and call
+        // expression; stage0 build of the same source exits
+        // 42 too (observable behavior barabar).
+        fs::write(
+            &input,
+            "ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਰੱਖ ਜ = ਅ + ਬ; ਵਾਪਸ ਜ; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਪੂਰਨ੩੨ = ਜੋੜ(10, 11); x = x + 1; ਜੋੜ(x, 0); ਵਾਪਸ x + 20; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("call i32 @f0"), "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        // Control-flow subset: ਜੇ/ਨਹੀਂਤਾਂ ਜੇ/ਨਹੀਂਤਾਂ, ਜਦਤੱਕ,
+        // ਰੋਕ/ਜਾਰੀ, comparisons, short-circuit &&/||/! with phi,
+        // ਸੱਚ/ਝੂਠ; emitter IR clang build and stage0 build both
+        // exit 42 (observable behavior barabar), -O0 vi.
+        fs::write(
+            &input,
+            "ਕੰਮ ਵਰਗੀਕਰਨ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਜੇ x < 0 { ਵਾਪਸ 1; } ਨਹੀਂਤਾਂ ਜੇ x == 0 { ਵਾਪਸ 2; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 3; } }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 0; ਬਦਲ i = 0; \
+             ਜਦਤੱਕ i < 10 { i = i + 1; ਜੇ i == 3 { ਜਾਰੀ; } ਜੇ i > 7 { ਰੋਕ; } s = s + i; } \
+             ਜੇ ਸੱਚ && !(1 == 2) && (s >= 25 || ਝੂਠ) { s = s + 15; } ਨਹੀਂਤਾਂ { s = 0; } \
+             ਵਾਪਸ s + ਵਰਗੀਕਰਨ(0); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("phi i1"), "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        for opt in ["-O0", "-O2"] {
+            success(Command::new("clang").arg(opt).arg(&ll).arg("-o").arg(&built));
+            assert_eq!(run(&built).code(), Some(42), "{opt}");
+        }
+        // Nested loops: inner ਰੋਕ sirf inner loop tod da hai.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 0; ਬਦਲ i = 0; \
+             ਜਦਤੱਕ i < 5 { i = i + 1; ਬਦਲ j = 0; \
+             ਜਦਤੱਕ ਸੱਚ { j = j + 1; ਜੇ j >= i { ਰੋਕ; } } s = s + j; } \
+             ਵਾਪਸ s + 27; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        // Control-flow errors explicit exit 1, guess IR nahi:
+        // integer condition, ਰੋਕ outside loop, missing return
+        // fallthrough, unreachable after ਵਾਪਸ, block-local scope
+        // pop, unknown in condition.
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ 1 { ਵਾਪਸ 1; } ਵਾਪਸ 2; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੋਕ; ਵਾਪਸ 2; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਸੱਚ { ਵਾਪਸ 1; } }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; ਵਾਪਸ 2; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਸੱਚ { ਰੱਖ x = 1; } ਵਾਪਸ x; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜਦਤੱਕ ਅਣਜਾਣ < 3 { ਰੋਕ; } ਵਾਪਸ 2; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{bad}");
+        }
+        // Unknown variable/call and redeclaration are explicit
+        // emitter errors (exit 1), never guessed IR.
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅਣਜਾਣ + 1; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜੋੜ(1); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 1; ਰੱਖ x = 2; ਵਾਪਸ x; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{bad}");
+        }
+        // Bootstrap subset proof (E44): emitter compiles
+        // selfhost/bootstrap.nirmal (storage globals, index
+        // read/write, division/modulo, string ਲਿਖੋ, control
+        // flow, calls — emitter de apne constructs da subset);
+        // clang+host_io build stage0 barabar exit 42 + stdout.
+        // Poora emitter apne aap nu compile hale nahi karda
+        // (text/bool value types baaki) — subset sach.
+        let boot_source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("selfhost")
+            .join("bootstrap.nirmal");
+        let emitted = Command::new(&emitter).arg(&boot_source).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "bootstrap emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        let host_io = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("src")
+            .join("host_io.c");
+        let include = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src");
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        let stage1 = Command::new(&built).output().unwrap();
+        assert_eq!(stage1.status.code(), Some(42), "bootstrap stage1");
+        let stage0_program = dir.0.join("boot-stage0");
+        success(
+            Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("build")
+                .arg(&boot_source)
+                .args(["--single-core", "-O2", "-o"])
+                .arg(&stage0_program),
+        );
+        let stage0 = Command::new(&stage0_program).output().unwrap();
+        assert_eq!(stage0.status.code(), Some(42), "bootstrap stage0");
+        assert_eq!(stage1.stdout, stage0.stdout, "bootstrap stdout barabar");
+        // Division-by-zero and storage out-of-bounds trap
+        // (SIGILL), unknown storage explicit exit 1.
+        for trap_src in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ a = 1; ਵਾਪਸ a / 0; }\n",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈੱਲ: [ਪੂਰਨ੩੨; 4];\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸੈੱਲ[4]; }\n",
+        ] {
+            fs::write(&input, trap_src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(42), "{trap_src}");
+            fs::write(&ll, &emitted.stdout).unwrap();
+            success(
+                Command::new("clang")
+                    .arg("-O2")
+                    .arg(&ll)
+                    .arg(&host_io)
+                    .arg("-I")
+                    .arg(&include)
+                    .arg("-o")
+                    .arg(&built),
+            );
+            assert_eq!(run(&built).signal(), Some(4), "{trap_src} SIGILL");
+        }
+        fs::write(&input, "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅਣਜਾਣ[0]; }\n").unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(1), "unknown storage");
         let missing = Command::new(&emitter)
             .arg(dir.0.join("nope.nirmal"))
             .output()

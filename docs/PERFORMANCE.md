@@ -1199,3 +1199,65 @@ test). Compile stage0 debug 5 runs min/med 0.247/0.250s,
 binary 17,368 B. Subset sach: ik literal return hi, poora
 emitter/bootstrap (stage1 apne aap nu compile) hale baaki —
 complete compiler da daava nahi.
+
+### E41. Self-hosting expression IR emitter (2026-12-12, N1)
+Emitter hun return expression emit karda hai: literals
+(ASCII/Gurmukhi, negative), + - *, parentheses, recursive
+descent %tN temps (7,086 B source). Proof: (2+3)*4+28 di IR
+clang build exit 48, stage0 build vi 48 — observable behavior
+barabar (native test). Compile stage0 debug 5 runs min/med
+0.279/0.281s, binary 21,680 B (--single-core storage).
+Subset sach: ik function ik return expression; variables,
+calls, statements, bootstrap (stage1 apne aap nu compile)
+hale baaki — complete compiler da daava nahi.
+
+### E42. Self-hosting variables/calls/statements emitter (2026-12-12, N1)
+Emitter hun function-table pre-scan karke i32 functions, params,
+ਰੱਖ/ਬਦਲ locals (%vN alloca load/store), assignment, call
+statement/expression, ਵਾਪਸ emit karda hai (22,998 B source).
+Proof: ਜੋੜ(10,11) + assignment program di IR clang build exit 42,
+stage0 build vi 42 (native test); unknown variable/call te
+redeclaration explicit exit 1, guess IR nahi. Compile stage0
+release 9 runs min/med 0.607/0.612s, binary 30,384 B
+(--single-core). Subset sach: i32 only, control flow (ਜੇ/ਜਦਤੱਕ),
+strings, bootstrap (stage1 apne aap nu compile) hale baaki —
+complete compiler da daava nahi. Agla target: control-flow
+emitter, phir bootstrap proof.
+
+### E43. Self-hosting control-flow emitter (2026-12-12, N1)
+Emitter hun ਜੇ/ਨਹੀਂਤਾਂ ਜੇ/ਨਹੀਂਤਾਂ, ਜਦਤੱਕ, ਰੋਕ/ਜਾਰੀ, comparisons
+(== != < <= > >=), short-circuit &&/|| (phi i1 merge), !,
+ਸੱਚ/ਝੂਠ, parenthesized condition emit karda hai (37,712 B
+source, block-local scope pop, unique %vN alloca per slot).
+Proof: classification + loop break/continue + &&/|| program
+IR clang -O0/-O2 build exit 42, stage0 build vi 42; nested
+loop inner-ਰੋਕ exit 42 (native test). Error cases explicit
+exit 1: integer condition, ਰੋਕ outside loop, missing-return
+fallthrough, unreachable after ਵਾਪਸ, block-local bahar use,
+unknown in condition — guess IR nahi. Compile stage0 release
+9 runs min/med 0.671/0.677s, binary 39,152 B (--single-core).
+Subset sach: i32 only, strings/types/bootstrap (stage1 apne
+aap nu compile) hale baaki — complete compiler da daava nahi.
+Agla target: bootstrap proof (emitter apne source da subset
+compile kare), phir types/strings emitter.
+
+### E44. Self-hosting storage/strings/division + bootstrap subset (2026-12-12, N1)
+Emitter hun storage globals (ਅਸੁਰੱਖਿਅਤ ਬਦਲ [ਪੂਰਨ੩੨; N]) index
+read/write bounds-trap naal, string literal ਲਿਖੋ("...")
+nirmal_write naal, division/modulo zero + INT_MIN/-1 trap
+naal emit karda hai (54,459 B source).
+Bootstrap subset proof: emitter compiler/selfhost/bootstrap.nirmal
+(storage, index, division/modulo, string, control flow, calls —
+emitter de apne constructs da subset) compile karda hai;
+clang+host_io build exit 42 + stdout stage0 barabar (native
+test). Division-by-zero te storage out-of-bounds SIGILL trap,
+unknown storage explicit exit 1. Bootstrap emit 9 runs
+min/med 0.0036/0.0042s; emitter compile stage0 release
+1.219/1.320s, binary 43,744 B. Cargo 127 pass debug+release,
+clippy 0 error, conformance 122/4/4 unchanged.
+Subset sach: poora emitter apne aap nu hale compile nahi
+karda (text/bool value types, builtins ਲੰਬਾਈ/ਬਾਈਟ/ਫਾਈਲਪੜ੍ਹੋ
+baaki) — complete compiler da daava nahi.
+Agla target: text/bool value types emitter, phir poora
+bootstrap (stage1 apne source nu compile, stage2 output
+byte-identical).

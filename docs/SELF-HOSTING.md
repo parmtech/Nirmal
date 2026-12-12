@@ -18,10 +18,29 @@ har stage proof naal; complete da daava sirf bootstrap proof te.
 - `compiler/selfhost/driver.nirmal` (461 B): argv driver
   (ਦਲੀਲਗਿਣਤੀ/ਦਲੀਲ), arg echo exit 42, bina arg exit 1.
   Binary 17,024 B, compile 0.180/0.184s.
-- `compiler/selfhost/emitter.nirmal` (3,608 B): IR emitter
-  subset — ਫਾਈਲਪੜ੍ਹੋ naal poori file read, ਵਾਪਸ literal labh ke
-  LLVM IR emit; clang build exit 42 (bootstrap slice proof,
-  native test). Binary 17,368 B, compile 0.247/0.250s.
+- `compiler/selfhost/emitter.nirmal` (54,459 B): IR emitter
+  subset — ਫਾਈਲਪੜ੍ਹੋ poori file, function-table pre-scan,
+  i32 functions/params, ਰੱਖ/ਬਦਲ locals (%vN alloca), assignment,
+  calls, ਵਾਪਸ, control flow (ਜੇ/ਨਹੀਂਤਾਂ ਜੇ/ਨਹੀਂਤਾਂ, ਜਦਤੱਕ,
+  ਰੋਕ/ਜਾਰੀ, comparisons, short-circuit &&/||/! phi naal,
+  ਸੱਚ/ਝੂਠ, block-local scope pop), expressions (literals
+  + - * / % parentheses unary minus, division zero/INT_MIN
+  trap), storage globals index read/write bounds-trap naal,
+  string literal ਲਿਖੋ nirmal_write naal, LLVM IR %tN temps
+  naal; clang build stage0 barabar exit (42 literal/variables-
+  calls/control-flow/nested-loop/bootstrap-subset, 48
+  expression, native test); unknown var/call/storage,
+  redeclaration, integer condition, ਰੋਕ outside loop,
+  missing-return fallthrough, unreachable statement explicit
+  exit 1; division-by-zero/storage-OOB SIGILL trap. Binary
+  43,744 B, compile stage0 release 9 runs 1.219/1.320s min/med.
+- `compiler/selfhost/bootstrap.nirmal` (1,024 B): bootstrap
+  subset proof program (storage, index, division/modulo,
+  string, control flow, calls); stage1 emitter compile karda
+  hai, clang+host_io exit 42 + stdout stage0 barabar, emit
+  0.0036/0.0042s min/med. Subset sach: poora emitter apne aap
+  nu hale compile nahi karda (text/bool value types, builtins
+  baaki) — complete compiler da daava nahi.
 - Stage0 Rust compiler binary 1,229,112 B; Rust parser.rs 60,769 B
   (poora parser hai, subset naal seedha compare nahi — sach).
 
