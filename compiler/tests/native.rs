@@ -3056,6 +3056,93 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "align run");
+        // E142 conflicting borrowed arguments: ikko call
+        // vich ikko owner da do temporary borrow, ik
+        // exclusive hove taan emitter reject (stage0
+        // v0.5-07 E111 barabar); shared+shared theek.
+        // &ਬਦਲ param te noalias nahi paya (guarantee
+        // adhuri + bench fayda nahi, docs E142).
+        fs::write(
+            &input,
+            "ਕੰਮ ਜੋੜ(a: &ਬਦਲ ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) \
+             { *a = *a + 1; *b = *b + 1; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 40; \
+             ਜੋੜ(&ਬਦਲ x, &ਬਦਲ x); ਵਾਪਸ x; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_ne!(
+            emitted.status.code(),
+            Some(42),
+            "arg-conflict reject"
+        );
+        fs::write(
+            &input,
+            "ਕੰਮ ਜੋੜ(a: &ਪੂਰਨ੩੨, b: &ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ \
+             { ਵਾਪਸ *a + *b; }\n\
+             ਕੰਮ ਵਧਾਓ(r: &ਬਦਲ ਪੂਰਨ੩੨) { *r = *r + 1; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; \
+             ਵਧਾਓ(&ਬਦਲ x); ਵਾਪਸ ਜੋੜ(&x, &x); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "shared-shared emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(
+            !ir.contains("noalias") && !ir.contains("restrict"),
+            "noalias absent: {ir}"
+        );
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "shared-shared run");
+        // E143 borrow gehara: held borrow wale local te
+        // sidha assign ate held reborrow parent use
+        // emitter reject (stage0 barabar); *(expr)
+        // temporary deref accept, exit 42.
+        for src in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 41; \
+             ਰੱਖ a = &x; x = 42; ਵਾਪਸ *a; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 42; \
+             ਰੱਖ r = &ਬਦਲ x; ਰੱਖ s = &ਬਦਲ *r; \
+             ਵਾਪਸ *r + *s - 42; }\n",
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_ne!(
+                emitted.status.code(),
+                Some(42),
+                "held-borrow reject: {src}"
+            );
+        }
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 21; \
+             ਵਾਪਸ *(&ਬਦਲ x) + *(&x); }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "deref-temp emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "deref-temp run");
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(

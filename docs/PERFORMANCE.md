@@ -3989,5 +3989,78 @@ source 546,121 B, stage2 228,912 B. Cargo lib
 110 + bin 11 + conformance 4 + dialect 6 +
 native 22/22 + text 4 pass.
 - E141 negation hatt/hatto stop har script stage0+selfhost, corpus 162 -> 174, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+
+### E142. Restrict/noalias &ਬਦਲ param reject + conflicting-arg fix (2026-12-13, C06)
+
+&ਬਦਲ exclusive borrow hai, par noalias guarantee
+saaf nahi mili. Stage0 checker majboot hai
+(active borrow conflict, reborrow suspension,
+conflicting borrowed arguments v0.5-07 E111
+reject), par do suraakh mile: (1) emitter ikko
+call vich conflicting temporary borrow accept
+karda si -- f(&ਬਦਲ x, &ਬਦਲ x), f(&ਬਦਲ x, &x),
+reborrow f(&ਬਦਲ *r, &ਬਦਲ *r) saare stage0 reject
+par emitter IR bana dinda si; (2) stage0 raw
+pointer alias f(&ਬਦਲ x, p) jithe p: *ਬਦਲ ਪੂਰਨ੩੨
+= &ਬਦਲ x hai accept karda hai, matlab language
+guarantee adhuri hai (emitter oh form reject
+karda hai, par noalias da vaada har accepted
+program te pakka nahi). Shared & te noalias
+bilkul nahi la sakde, shared alias jaiz hai.
+Fix ship kita: emitter call-frame temporary borrow
+registry (owner + exclusive, nested call andar
+wale frame vich sequential), conflicting
+arguments hun dono-reject stage0 barabar;
+shared+shared ate nested-call borrow match,
+fixture exit 42. Noalias transform reference-
+heavy loop bench (a/b &ਬਦਲ ਪੂਰਨ੩੨, 2000 call x
+100000 iteration, exit 42 dono) 30-run
+interleaved do vaar: plain median 620.49/598.23
+ms, noalias 622.05/607.31 ms, binary 22,296 B
+barabar, IR 2,545 -> 2,561 B -- fayda measure
+nahi hoya, reject. Differential noalias section
+representative 17 + self-emit te noalias/restrict
+0 verify karda hai (noalias_cases 18), borrow
+synthetic arg-conflict 3 dono-reject + shared-
+shared/nested 2 match add; cases 876, match 665,
+both-reject 211, known-gap 0, mismatch 0,
+elapsed 129.8 s. Bootstrap byte-identical
+sha256 7bb5ec31, IR 1,210,366 B, source
+548,232 B, stage2 228,976 B. Cargo lib 110 +
+bin 11 + conformance 4 + dialect 6 + native
+22/22 + text 4 pass (E142 native assert add).
 - E142 negation rehndo/chhaddo leave-it har script stage0+selfhost, corpus 174 -> 186, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+
+### E143. Borrow differential gehara + held-borrow fix (2026-12-13, C06)
+
+Borrow conflict hor context probe kite (84 case):
+struct/enum/storage literal borrow, match arm,
+assignment, return, nested expression. Struct/
+enum/storage ref field/payload/element dono-reject
+(scalar-only), match arm held conflict dono-reject,
+generic/fn-pointer arg conflict dono-reject pehlan
+hi san. Emitter accept karda si jithe stage0
+reject: held borrow (shared/mut/copy) wale local
+te sidha assign x=42, held reborrow parent use
+(*r read, *r=42, parent call, sibling reborrow,
+parent assign), param reborrow held parent use,
+dangling reborrow return ate copy return. Stage0
+accept karda si jithe emitter reject: *(expr)
+temporary deref (*(&x), *(&ਬਦਲ x)+*(&x)), returned
+borrow owner (stage0 checker returned borrow track
+nahi karda -- known-gap sach, emitter hun stage0
+barabar accept karda hai, guarantee da daava
+nahi). Fix: parent-chain owner tracking
+(ਸਥਾਨਕਮਾਪਾ + ਉਧਾਰਟਕਰਾਅ ancestor-aware check),
+assign/decl/return register saaf + copy owner
+propagation, call arg register bacha/wapas,
+*(expr) deref factor. Differential borrow
+synthetic 28 case add (11 match exit 42, 17
+dono-reject); cases 904, match 676, both-reject
+228, known-gap 0, mismatch 0, elapsed 180.0 s
+(merged main te). Bootstrap byte-identical
+sha256 62ebab2e, IR 1,226,811 B, source
+557,865 B, stage2 233,192 B. Cargo lib 110 +
+bin 11 + conformance 4 + dialect 6 + native
+22/22 + text 4 pass (E143 native assert add).
 - E143 negation baskaro/baskar enough-stop har script stage0+selfhost, corpus 186 -> 198, Blocked act kadey nahi (joined token hi, bare bas ambiguous); conformance 127/8/0 of 135 partial native pending.
