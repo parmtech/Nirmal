@@ -995,3 +995,21 @@ Gap sach: Nirmal threaded module vich plain storage reject hai,
 is layi disjoint-tile parallel hale C vich sabit hai, Nirmal
 vich nahi — agla feature partitioned storage ownership per
 thread. Predictive prefetch agla experiment. Zig nahi.
+
+### Targets: apne best results, agla experiment ohna ton uppar
+| target | best number | beat karna hai |
+|---|---|---|
+| E23 proven reduction | 0.0207s (C/Rust checked 0.1114) | avx512/proof hor |
+| E26 float reassoc | 0.0150s (<0.1 mil gaya) | exact-semantics nede |
+| E30 accumulator collapse | 0.0006s | floor, shape vadhana |
+| E32 sparse tile | 0.0021s | E34 thalle beat kitta |
+| E33 disjoint 4-core (C) | 0.1088s | Nirmal partitioned storage |
+| binary size | ~15,880 B | hor ghatt |
+| conformance | 122/4/4 of 130 | partial/deferred ghatt |
+
+### E34. Apna target beat: sparse tile + avx2 (2026-12-12, N1)
+E32 target 0.0021/0.0023s si. Same sparse-tile fixture
+--target-feature avx2 naal: **0.0017/0.0021s** (15 runs) —
+target beat, C tile 0.0018/0.0020 barabar, Rust 0.0028/0.0030.
+Nava target: 0.0017s. Agla beat try: predictive prefetch
+agla tile + partitioned storage parallel. Zig nahi.
