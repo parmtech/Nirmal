@@ -4,6 +4,7 @@
 #include "guest.h"
 #include "shell.h"
 #include "files.h"
+#include "acpi.h"
 #ifdef DISK
 #include "volume.h"
 #endif
@@ -125,9 +126,9 @@ static void dispatch(struct user_frame *f) {
     case GREET: result=launch(1); break;
     case INFO:
 #ifdef DISK
-        say("Nirmal K5.1 | x86_64 | ring 3 | IDE | 16 | abi=1\n");
+        say(rsdp_scan(0xe0000,0x100000) ? "Nirmal K5.1 | x86_64 | ring 3 | IDE | 16 | abi=1 | acpi=1\n" : "Nirmal K5.1 | x86_64 | ring 3 | IDE | 16 | abi=1 | acpi=0\n");
 #else
-        say("Nirmal K5.1 | x86_64 | ring 3 | RAM | 16 | abi=1\n");
+        say(rsdp_scan(0xe0000,0x100000) ? "Nirmal K5.1 | x86_64 | ring 3 | RAM | 16 | abi=1 | acpi=1\n" : "Nirmal K5.1 | x86_64 | ring 3 | RAM | 16 | abi=1 | acpi=0\n");
 #endif
         result=0;
         break;
