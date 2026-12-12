@@ -3851,5 +3851,104 @@ Devanagari) stage0 + selfhost intent parity, sahi
 intent Blocked, act kadey nahi. Native corpus hale
 pending, conformance partial 127/8/0 of 135 barkarar,
 covered daava nahi. Release publish nahi.
+### E138. Parameter/return attributes (2026-12-13, C06)
+
+Stage0 ate emitter dono parameter attribute 0 san
+(self-source 172 define, stage0 331 param, emitter
+332 param; noundef/signext/zeroext/dereferenceable/
+nonnull/align/readonly saare 0). Hun sirf internal
+define te attribute ne: har param noundef, non-void
+return noundef, narrow signed (i8/i16) signext,
+unsigned/bool (u8/u16/i1) zeroext, reference param
+(&scalar) nonnull dereferenceable(inner size) align
+(inner align). Public/entry/interrupt/drop/extern/
+main plain barkarar, bahar wala caller promise nahi
+karda. noundef prove hoya hai: local decl
+initializer lazmi (uninit dono raah reject), storage
+zero-init, struct/enum saare field insertvalue baad
+hi value banda hai, non-void return har raah lazmi.
+Raw ptr/fn-ptr/DMA te nonnull nahi, oh null ho sakde
+ne; readonly/nocapture andaze naal nahi paya.
+Fixture narrow signed/unsigned/bool + reference +
+public, clang -O0/-O2 exit 42, stage0 vi 42.
+Ikko-input self-emit IR 1,200,234 -> 1,204,346 B
+(+4,112, +0.343%), binary 228,920 -> 228,920 B
+barabar. Runtime 30-run interleaved median 70.00 ->
+70.71 ms, p25 68.32 -> 67.93, min 67.49 -> 67.05,
+noise barabar, speed dawa nahi; fayda optimizer nu
+sahi jaankari hai, measure hoya speed fayda nahi.
+Differential paramattr section representative 17 +
+self-emit verify karda hai internal param saare
+noundef (337) ate external define te noundef nahi;
+cases 798, match 590, both-reject 208, known-gap 0,
+mismatch 0, elapsed 253.7 s. Bootstrap
+byte-identical sha256 12d85a2b, IR 1,204,346 B,
+source 545,880 B, stage2 228,912 B. Cargo lib 110 +
+bin 11 + conformance 4 + dialect 6 + native 22/22 +
+text 4 pass.
+
+### E139. Load/store alignment (2026-12-13, C06)
+
+Stage0 self-source te load 9,325 vicho sirf 22
+align (i8 byte load, align 1), store 3,249 align 0,
+alloca 1,558 align 0, noundef load 0; storage
+global 206 align 4 si. Emitter load 9,324 / store
+3,248 / alloca 1,557 align 0, global align 0 si;
+atomic/volatile load/store align pehlan ton si.
+Har load/store/alloca align + noundef load
+(!noundef metadata) transform measure kita:
+IR 1,204,346 -> 1,429,273 B (+18.7%), binary
+228,912 -> 228,920 B (+8), runtime 30-run
+interleaved median 69.52 -> 70.09 ms noise —
+reject, compact IR kharab hunda hai ate mem2reg
+(E131) zyada load hata hi dinda hai. Ship sirf
+storage global element align stage0 parity
+(i32 align 4, i64 align 8, u8 align 1), atomic
+access layi alignment pakka. Fixture storage
+i32/i64/u8 + atomic load/store, clang -O0/-O2
+exit 42, stage0 vi 42. Ikko-input self-emit IR
+1,204,610 -> 1,206,258 B (+1,648, +0.137%,
+206 x 8 B), binary 228,920 barabar dono. Runtime
+30-run interleaved median 71.56 -> 70.31 ms,
+p25 68.89 -> 68.53, min 67.94 -> 67.36, noise
+barabar, speed dawa nahi. Differential align
+section representative 17 + self-emit verify
+karda hai har @g global align naal (209) ate
+atomic/volatile align bina koi nahi; cases 816,
+match 608, both-reject 208, known-gap 0,
+mismatch 0, elapsed 127.1 s. Bootstrap
+byte-identical sha256 706141ea, IR 1,206,258 B,
+source 546,121 B, stage2 228,912 B. Cargo lib
+110 + bin 11 + conformance 4 + dialect 6 +
+native 22/22 + text 4 pass.
 - E138 negation rok/thahir stop har script stage0+selfhost, corpus 138 -> 150, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E139 negation ruk/band stop har script stage0+selfhost, corpus 150 -> 162, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+
+### E140. Branch weight / cold trap path (2026-12-13, C06)
+
+Stage0 ate emitter dono te !prof branch_weights 0
+si. Self-emit vich trap br 2,249 / 5,741 cond br,
+133 function vich shared trap block. !prof
+transform measure kita (har trap br te ,!prof !0
+ate ikko metadata node): IR 1,206,258 ->
+1,226,538 B (+20,280, +1.68%), binary 228,912 B
+barabar dono, runtime 30-run interleaved median
+96.32 -> 96.61 ms, p25 94.11 -> 93.84, min
+67.20 -> 67.81, noise barabar -- reject, compact
+IR kharab hunda hai ate fayda measure nahi hoya.
+Wajah: trap layout pehlan hi cold hai -- har trap
+br da normal target agla label fallthrough hai
+(2,249/2,249) ate shared trap block function de
+akheer te hai (133/133), is layi clang nu weight
+di lod nahi pai. Fixture overflow trap exit 132
+(SIGILL) clang -O0/-O2 ate stage0 barabar, normal
+fixture exit 42 teeno. Differential cold section
+representative 17 + self-emit verify karda hai
+trap br fallthrough ate trap block function-end,
+!prof bina (trap_br_total 2,264); cases 834,
+match 626, both-reject 208, known-gap 0,
+mismatch 0, elapsed 135.5 s. Bootstrap
+byte-identical sha256 706141ea, IR 1,206,258 B,
+source 546,121 B, stage2 228,912 B. Cargo lib
+110 + bin 11 + conformance 4 + dialect 6 +
+native 22/22 + text 4 pass.
