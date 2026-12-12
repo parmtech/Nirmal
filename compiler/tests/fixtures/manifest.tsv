@@ -50,6 +50,7 @@ proof.nirmal	ਮੁੱਖ	exit	42
 proof.nirmal	ਵਾਧੂ	signal	SIGILL
 sync.nirmal	ਮੁੱਖ	exit	42
 exchange.nirmal	ਮੁੱਖ	exit	42
+atomic-rmw.nirmal	ਮੁੱਖ	exit	42
 sync-mp.nirmal	ਮੁੱਖ	exit	42
 bitwise.nirmal	ਪਰਖ	exit	42
 bitwise.nirmal	shift_wide	signal	SIGILL
