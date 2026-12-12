@@ -74,6 +74,8 @@ smp_image() {
     local opt=$1 unit base="$out/smp-$1"
     local -a flags=(-std=c11 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector
                    -fno-pie -fno-builtin -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
+    cc -std=c11 -Wall -Wextra -Werror -O2 -no-pie kernel/mmio_test.c -o "$out/mmio-$opt-test"
+    "$out/mmio-$opt-test" | tee -a "$out/status.log"
     "$compiler" emit-obj kernel/job.nirmal --export ਨਤੀਜਾ=job "-$opt" -o "$out/job-$opt.o"
     nm -u "$out/job-$opt.o" > "$out/job-$opt.undefined"
     test ! -s "$out/job-$opt.undefined"

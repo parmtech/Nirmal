@@ -4,6 +4,7 @@
 #include <stdatomic.h>
 #include <stdint.h>
 #include "lapic.h"
+#include "mmio.h"
 
 extern volatile uint64_t window_pt[512];
 extern const uint8_t ap_stub[], ap_stub_end[];
@@ -110,7 +111,12 @@ int launch_ap(void) {
     __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(1));
     if (!(d & (1u << 9)) || (b >> 24) != 0 || window_pt[APIC_SLOT]) return 0;
     if (!xapic_enabled(0)) return 0;
-    window_pt[APIC_SLOT] = UINT64_C(0xfee0001b); // Present, RW, PWT, PCD.
+    // The LAPIC driver holds a typed capability for exactly this page.
+    const struct mmio_cap lapic_cap = {APIC_SLOT, UINT64_C(0xfee00000),
+        MMIO_PRESENT | MMIO_RW | MMIO_PWT | MMIO_PCD};
+    uint64_t pte = mmio_pte(&lapic_cap);
+    if (!pte) return 0;
+    window_pt[APIC_SLOT] = pte;
     __asm__ volatile("invlpg (%0)" :: "r"((uintptr_t)APIC_VA) : "memory");
     if (lapic_cpu() != 0) return 0;
     lapic[SVR / 4] |= SOFTWARE_ENABLE | LAPIC_SPURIOUS_VECTOR;
