@@ -954,15 +954,47 @@ impl<'a> Body<'a> {
             Hardware::Fence => 0,
             Hardware::RegisterRead => 1,
         };
+        // E133 ordered fence: ਅੜਿੱਕਾ() stays seq_cst;
+        // ਅੜਿੱਕਾ(ਕ੍ਰਮ) takes one named order. A relaxed fence
+        // orders nothing and is rejected, never guessed.
+        if hw == Hardware::Fence {
+            if args.len() > 1 {
+                return Err(format!(
+                    "wrong argument count for '{name}': expected 0 or 1, found {} at byte {span}",
+                    args.len()
+                ));
+            }
+            self.require_unsafe(&format!("hardware intrinsic '{name}'"))?;
+            if let Some(arg) = args.first() {
+                let order_name = match arg {
+                    Expr::Name(n, _) => n.as_str(),
+                    _ => {
+                        return Err(format!(
+                            "fence order for {name} must be a named order (ਗ੍ਰਹਿਣ, ਰਿਹਾਈ, ਗ੍ਰਹਿਣਛੱਡ, ਕ੍ਰਮਬੱਧ), never guessed at byte {span}"
+                        ))
+                    }
+                };
+                match atomic_order(order_name) {
+                    Some("acquire" | "release" | "acq_rel" | "seq_cst") => {}
+                    Some(_) => {
+                        return Err(format!(
+                            "invalid fence order '{order_name}' for {name}: a relaxed fence orders nothing; expected ਗ੍ਰਹਿਣ, ਰਿਹਾਈ, ਗ੍ਰਹਿਣਛੱਡ or ਕ੍ਰਮਬੱਧ at byte {span}"
+                        ))
+                    }
+                    None => {
+                        return Err(format!(
+                            "unknown fence order '{order_name}' for {name}: expected ਗ੍ਰਹਿਣ, ਰਿਹਾਈ, ਗ੍ਰਹਿਣਛੱਡ or ਕ੍ਰਮਬੱਧ at byte {span}"
+                        ))
+                    }
+                }
+            }
+            return Ok(Ty::Unit);
+        }
         if args.len() != want {
             return Err(format!(
                 "wrong argument count for '{name}': expected {want}, found {} at byte {span}",
                 args.len()
             ));
-        }
-        if hw == Hardware::Fence {
-            self.require_unsafe(&format!("hardware intrinsic '{name}'"))?;
-            return Ok(Ty::Unit);
         }
         if hw == Hardware::RegisterRead {
             self.require_unsafe(&format!("hardware intrinsic '{name}'"))?;
@@ -3588,6 +3620,20 @@ mod tests {
             "outside unsafe",
         );
         reject("ਕੰਮ f() { ਅੜਿੱਕਾ(); }", "outside unsafe");
+        // E133 ordered fence: every ordering valid inside
+        // unsafe; relaxed/unknown/guessed orders rejected.
+        valid(
+            "ਕੰਮ f() { ਅਸੁਰੱਖਿਅਤ { ਅੜਿੱਕਾ(ਗ੍ਰਹਿਣ); ਅੜਿੱਕਾ(ਰਿਹਾਈ); ਰੁਕਾਵਟ(ਗ੍ਰਹਿਣਛੱਡ); ਅੜਿੱਕਾ(ਕ੍ਰਮਬੱਧ); } }",
+        );
+        reject(
+            "ਕੰਮ f() { ਅਸੁਰੱਖਿਅਤ { ਅੜਿੱਕਾ(ਢਿੱਲਾ); } }",
+            "relaxed fence",
+        );
+        reject(
+            "ਕੰਮ f() { ਅਸੁਰੱਖਿਅਤ { ਅੜਿੱਕਾ(ਅਣਜਾਣ); } }",
+            "unknown fence order",
+        );
+        reject("ਕੰਮ f() { ਅੜਿੱਕਾ(ਗ੍ਰਹਿਣ); }", "outside unsafe");
         // Invalid orders (v0.6-09/10), unknown order, guessed order.
         reject(
             "ਕੰਮ f(p: *ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਰਿਹਾਈ); } }",
