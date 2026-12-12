@@ -1476,6 +1476,21 @@ loading driver, private visibility, register read,
 volatile, allocation, partitioned/prefetch/quota,
 musttail, checked conversion, char type.
 
+### E64. User generic functions (2026-12-12, C11)
+ਕੰਮ ਨਾਂ<T, U>(...) -> ... explicit type arguments
+ਨਾਂ<ਕਿਸਮ>(args) naal parse-time monomorphize: har
+instantiation ik ordinary concrete function, checker
+concrete types naal, LLVM vich koi boxing/dispatch/
+runtime bookkeeping nahi. generics.nirmal fixture
+(ਪਛਾਣ/ਵੱਡਾ/ਦੋਵਾਰ, ਪੂਰਨ੩੨+ਤਰਕ+ਦਸ਼ਮਲਵ੬੪ instantiations)
+native exit 42, binary 16,096 B. Cargo 127 pass
+(lib 96 + native 21 + conformance guard), conformance
+123/4/4 of 131 (v0.5-21). Bacha: generic ਬਣਤਰ/ਚੋਣ,
+type-argument inference, cross-module generic calls,
+selfhost emitter parity. Note: nested call in return
+position (ਵਾਪਸ f(f(x));) musttail IR bug pre-existing
+hai (ordinary functions vich vi reproduce hunda hai),
+C11 fixture us to bachi hai; fix codegen hisse da hai.
 ### C09. Selfhost mixed-payload struct/enum/match (2026-12-12, C09)
 Emitter ਚੋਣ mixed scalar payloads: ik widest-iN slot
 (stage0 barabar { i8, iN }), encode sext/zext/bitcast/

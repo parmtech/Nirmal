@@ -2913,6 +2913,42 @@ mod tests {
     }
 
     #[test]
+    fn c11_user_generic_functions() {
+        // C11 user generics: explicit type arguments, checked per
+        // instantiation with concrete types; a body valid for one
+        // instantiation and invalid for another rejects only there.
+        valid(
+            "ਕੰਮ ਵੱਡਾ<T>(ਅ: T, ਬ: T) -> T { ਜੇ ਅ > ਬ { ਵਾਪਸ ਅ; } ਵਾਪਸ ਬ; }
+             ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+                 ਰੱਖ x = ਵੱਡਾ<ਪੂਰਨ੩੨>(40, 42);
+                 ਰੱਖ y = ਪਛਾਣ<ਤਰਕ>(ਸੱਚ);
+                 ਜੇ y { ਵਾਪਸ x; }
+                 ਵਾਪਸ 0;
+             }",
+        );
+        // Argument type must match the explicit type argument.
+        reject(
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨>(ਸੱਚ); }",
+            "type mismatch",
+        );
+        // > is not defined for ਤਰਕ: that instantiation rejects.
+        reject(
+            "ਕੰਮ ਵੱਡਾ<T>(ਅ: T, ਬ: T) -> T { ਜੇ ਅ > ਬ { ਵਾਪਸ ਅ; } ਵਾਪਸ ਬ; }
+             ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { ਵਾਪਸ ਵੱਡਾ<ਤਰਕ>(ਸੱਚ, ਝੂਠ); }",
+            "type",
+        );
+        // Bare generic name without type arguments is not a call
+        // to anything: never guessed.
+        reject(
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਛਾਣ(42); }",
+            "unknown",
+        );
+    }
+
+    #[test]
     fn v04_raw_pointer_unsafe_subset() {
         // v0.4-13: valid unsafe pointer operation. Creation from
         // &ਬਦਲ x is safe; dereference/arithmetic inside ਅਸੁਰੱਖਿਅਤ.
