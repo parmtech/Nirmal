@@ -421,3 +421,9 @@ hovega is file vich — jo jeeteya oh rakho, jo haareya ohda kaaran likho.
 Jado tak eh target pura nahi, har round ik experiment: hypothesis,
 measure C/Rust/Zig bar naal, faisla document. Ik jeet te rukna nahi;
 ik haar te chhadna nahi — kaaran labho, strategy badlo, dubara parkho.
+
+### E11. Array workload + bounds proof (2026-12-12, N2)
+Nava workload `array`: 1024-cell storage, 10000 pass, 10M read.
+Pehla: Nirmal 0.0771s vs C 0.0076. Bounds proof (`0 <= j && j < 1024`
++ increment proof) baad: Nirmal **0.0072s**, C 0.0067, Rust 0.0070,
+Zig 0.0066 (median 9, exit sab da 8) — 10x tez, barabar, safety ohi.

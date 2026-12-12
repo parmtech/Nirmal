@@ -334,6 +334,7 @@ struct Lowering<'a, 'pool> {
     structs: &'a [StructDecl],
     enums: &'a [EnumDecl],
     proven_increment: Option<*const Stmt>,
+    proven_index: Option<(&'a str, i128)>,
 }
 
 /// Loop-counter range proof. Returns the one statement `n = n + 1`
@@ -343,17 +344,43 @@ struct Lowering<'a, 'pool> {
 /// it runs at most once per condition check); and nothing else in the
 /// body can change n (no other assignment, binding, deref-assignment
 /// or borrow of n anywhere in the body).
-fn proven_loop_increment(cond: &Expr, body: &[Stmt]) -> Option<*const Stmt> {
-    let Expr::Binary(op, left, right) = cond else {
-        return None;
-    };
-    if op != "<" && op != "<=" {
-        return None;
+fn upper_bound<'e>(cond: &'e Expr) -> Option<(&'e str, i128, bool)> {
+    // `n < bound`, `n <= bound`, or `0 <= n && n < bound` forms.
+    // Returns (name, exclusive bound, lower bound proven non-negative).
+    match cond {
+        Expr::Binary(op, left, right) if op == "&&" => {
+            let (name, bound, _) = upper_bound(right)?;
+            let Expr::Binary(lop, lleft, lright) = left.as_ref() else {
+                return None;
+            };
+            let lower_ok = match (lop.as_str(), lleft.as_ref(), lright.as_ref()) {
+                ("<=", Expr::Int(0), Expr::Name(n, _)) => n.as_str() == name,
+                (">=", Expr::Name(n, _), Expr::Int(0)) => n.as_str() == name,
+                _ => false,
+            };
+            lower_ok.then_some((name, bound, true))
+        }
+        Expr::Binary(op, left, right) if op == "<" || op == "<=" => {
+            let (Expr::Name(name, _), Expr::Int(bound)) =
+                (left.as_ref(), right.as_ref())
+            else {
+                return None;
+            };
+            Some((name.as_str(), if op == "<" { *bound } else { bound + 1 }, false))
+        }
+        _ => None,
     }
-    let (Expr::Name(name, _), Expr::Int(bound)) = (left.as_ref(), right.as_ref()) else {
-        return None;
-    };
-    if *bound >= i32::MAX as i128 {
+}
+
+fn proven_index_bound(cond: &Expr) -> Option<(&str, i128)> {
+    let (name, bound, lower) = upper_bound(cond)?;
+    lower.then_some((name, bound))
+}
+
+fn proven_loop_increment(cond: &Expr, body: &[Stmt]) -> Option<*const Stmt> {
+    let (name, bound, _) = upper_bound(cond)?;
+    let bound = bound - 1;
+    if bound >= i32::MAX as i128 {
         return None;
     }
     let mut increment = None;
@@ -443,6 +470,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             structs,
             enums,
             proven_increment: None,
+            proven_index: None,
         }
     }
 
@@ -768,9 +796,16 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     self.line(format!("br {value}, label %bb{run}, label %bb{exit}"));
                     self.label(run);
                     let previous = self.proven_increment;
+                    let previous_index = self.proven_index;
                     self.proven_increment = proven_loop_increment(cond, body);
+                    self.proven_index = if self.proven_increment.is_some() {
+                        proven_index_bound(cond)
+                    } else {
+                        None
+                    };
                     let falls = self.block(body, Some((head, exit, self.scopes.len())));
                     self.proven_increment = previous;
+                    self.proven_index = previous_index;
                     if falls {
                         self.line(format!("br label %bb{head}"));
                     }
@@ -805,10 +840,20 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     fn address(&mut self, name: &str, index: &'a Expr) -> String {
         let (id, len) = self.arrays[name];
         let value = self.expr(index);
-        // One unsigned test catches both negative and oversized i32 indices.
-        // Only form the inbounds pointer in the validated successor block.
-        let invalid = self.temp(format!("icmp uge {value}, {len}"));
-        self.trap_if(invalid);
+        // Bounds proof: index is the loop counter of `0 <= j && j < N`
+        // (or `j <= N`) with N within this storage, and the increment
+        // proof guarantees nothing else changes j in the body.
+        let proven = matches!(index, Expr::Name(n, _)
+            if self.proven_index.is_some_and(|(name, bound)| {
+                name == n.as_str() && bound >= 0 && bound <= len as i128
+            }));
+        if !proven {
+            // One unsigned test catches both negative and oversized
+            // i32 indices. Only form the inbounds pointer in the
+            // validated successor block.
+            let invalid = self.temp(format!("icmp uge {value}, {len}"));
+            self.trap_if(invalid);
+        }
         self.temp(format!(
             "getelementptr inbounds [{len} x i32], ptr @state_{id}, i32 0, {value}"
         ))
@@ -1684,7 +1729,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parser::parse;
+    use crate::parser::{parse, parse_module};
 
     #[test]
     fn byte_literals_are_private_deduplicated_and_guarded() {
@@ -1878,6 +1923,30 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn bounds_proof_elides_only_proven_storage_check() {
+        let module = parse_module(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਨੇ: [ਪੂਰਨ੩੨; 1024];
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ j = 0; ਬਦਲ ਕੁੱਲ = 0;
+               ਜਦਤੱਕ 0 <= j && j < 1024 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[j]; j = j + 1; }
+               ਵਾਪਸ ਕੁੱਲ; }",
+        )
+        .unwrap();
+        let ir = emit_module(&module.functions, &module.storage,
+            &module.structs, &module.enums, None, &[]).unwrap();
+        assert!(!ir.contains("icmp uge"), "{ir}");
+        let module = parse_module(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਨੇ: [ਪੂਰਨ੩੨; 1024];
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ j = 0; ਬਦਲ ਕੁੱਲ = 0;
+               ਜਦਤੱਕ j < 1024 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[j]; j = j + 1; }
+               ਵਾਪਸ ਕੁੱਲ; }",
+        )
+        .unwrap();
+        let ir = emit_module(&module.functions, &module.storage,
+            &module.structs, &module.enums, None, &[]).unwrap();
+        assert!(ir.contains("icmp uge"), "{ir}");
+    }
+
     fn loop_storage_is_reserved_once() {
         let fs = parse("ਕੰਮ f(x: ਤਰਕ) { ਜਦਤੱਕ x { ਰੱਖ y = x; ਜੇ y { ਰੋਕ; } ਜਾਰੀ; } }").unwrap();
         let ir = emit(&fs, None).unwrap();
