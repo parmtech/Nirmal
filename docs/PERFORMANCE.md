@@ -1956,3 +1956,41 @@ Merged bootstrap byte-identical sha256
 ef78ff8bec254a8af81443d7377dbe5ce9a6b669049b11db4e2561ce4d00eacf,
 831,981 B IR, source 245,173 B, stage2 126,088 B;
 cargo lib 106 + bin 11 + 4 + 1 + 4, native 22/22.
+
+### E81. Selfhost string-global compaction (2026-12-12, C06)
+@str waste measure (merged self-emit IR 831,981 B):
+395 constant, line bytes 51,788 (6.22% IR, E76-E80
+baad ~10% wala andaza purana si), raw content
+10,226 B, avg 25.9, median 12, max 1,193, refs 818.
+Overhead: har byte hex-escape (3 char/byte) extra
+20,452 B, decl wrapper 21,110 B. Len <=8: 127
+constant. Substring-of-longer 143 (line 11,239 B),
+suffix 40, par blob/substring sharing refs nu
+getelementptr bana dinda hai (~+55 B/ref x818),
+net kharab — nahi kita. Chunya tareeka: printable
+ASCII (32-126, quote/backslash chhad ke) literal
+c"..." vich, baaki byte hex hi; naam @strN ton @sN.
+private unnamed_addr constant barkarar (mutation/
+merge safety ohi), length/NUL semantics ohi
+(length {ptr,i32} vich hai, NUL hai hi nahi si).
+Behavior proof exact: ikko input te nava IR =
+purana IR da @str->@s + hex->literal transform,
+byte-for-byte, self-source ate fixture dono.
+Fixture (13+29=42, escape 7, ਪੰਜਾਬੀ 6, duplicate,
+empty): IR 3,593 -> 3,479 B (-3.17%), 5 global,
+clang -O0/-O2 exit 42, stage0 vi 42.
+Measured: ikko-input self-emit IR 833,824 ->
+815,326 B (-18,498, -2.22%); merged baseline ton
+831,981 -> 815,326 B (-2.00%, source +377 B helper
+samet). Kul hun 1,021,161 -> 815,326 B (-20.2%).
+Self-emit time 30 run interleaved median
+18.55 -> 18.40 ms, min 17.88 -> 17.51 ms, noise
+vich barabar — speed dawa nahi.
+Cargo lib 106 + bin 11 + 4 + 1 + 4 pass, native
+22/22 (E81 literal @s assert add).
+Bootstrap byte-identical sha256
+d909ef1dda9fc2d8056a7f4c17497aa8af72a04b5aac66f87af2458a771f5232,
+815,326 B IR, source 245,550 B, stage2 126,120 B.
+Agla waste candidate: call lines 18.0%, br 15.7%,
+load 13.6% (E77 analysis) — redundant load/store
+alloca pattern ja icmp/br fusion emitter level te.

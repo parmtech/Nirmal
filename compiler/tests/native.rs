@@ -567,6 +567,31 @@ mod linux {
         fs::write(&ll, &ir).unwrap();
         success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
         assert_eq!(run(&built).code(), Some(42));
+        // E81 string-global compaction: printable ASCII
+        // literal form vich, quote/backslash/non-ASCII hex
+        // hi; naam @strN ton @sN. 13 + 29 = 42, escape 7,
+        // ਪੰਜਾਬੀ 6, duplicate dedup, empty alag.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ a = ਅੱਖਰਗਿਣਤੀ(\"hello, world!\"); \
+             ਬਦਲ b = ਅੱਖਰਗਿਣਤੀ(\"private unnamed_addr constant\"); \
+             ਬਦਲ c = ਅੱਖਰਗਿਣਤੀ(\"a\\\"b\\\\c\\nd\"); \
+             ਬਦਲ d = ਅੱਖਰਗਿਣਤੀ(\"ਪੰਜਾਬੀ\"); \
+             ਬਦਲ e = ਅੱਖਰਗਿਣਤੀ(\"hello, world!\"); \
+             ਬਦਲ f = ਅੱਖਰਗਿਣਤੀ(\"\"); \
+             ਜੇ a + b == 42 && c == 7 && d == 6 && e == 13 && f == 0 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("@s0 = private unnamed_addr constant [13 x i8] c\"hello, world!\""), "{ir}");
+        assert!(ir.contains("c\"a\\22b\\5Cc\\0Ad\""), "{ir}");
+        assert!(!ir.contains("@str"), "{ir}");
+        assert_eq!(ir.matches(" = private unnamed_addr constant").count(), 5, "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
         // E78 base36 temp/label naam: 42-term chain >35 temps,
         // naam %tz tak jande ne, koi %tNNN decimal nahi.
         fs::write(
