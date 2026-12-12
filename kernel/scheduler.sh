@@ -9,7 +9,7 @@ scheduler_images() {
     "$compiler" emit-obj kernel/scheduler.nirmal --single-core \
         --export ਜੋੜ=add --export ਕਦਮ=step --export ਧੜਕਣ=sched_tick --export ਜਗਾਓ=wake \
         --export ਹਾਲਤ=state --export ਗਿਣਤੀ=ticks --export ਘੜੀ=clock \
-        --export ਮੌਜੂਦਾ=current --export ਅੰਦਾਜ਼ਾ=predict --export ਸਿੱਖ=learn "-$opt" -o "$out/scheduler-$opt.o"
+        --export ਮੌਜੂਦਾ=current --export ਅੰਦਾਜ਼ਾ=predict --export ਸਿੱਖ=learn --export ਹੱਦ_ਲਾਓ=quota_set --export ਹੱਦ_ਪਾਰ=quota_over "-$opt" -o "$out/scheduler-$opt.o"
     nm -u "$out/scheduler-$opt.o" > "$out/scheduler-$opt.undefined"
     test ! -s "$out/scheduler-$opt.undefined"
     objdump -dr "$out/scheduler-$opt.o" > "$out/scheduler-$opt.disasm"
