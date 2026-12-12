@@ -351,6 +351,22 @@ reject karda si, hun accept. (4) char '"' ikalla
 tin scan vich string shuru ban ke reject hunda si,
 hun char skip hai. Exponent bina dot (1e2), .5, 5.,
 suffix, hex-float dono-reject barkarar.
+E160: string literal differential gehara — escape har
+kisam, unicode escape, raw string, multiline,
+interpolation, invalid UTF-8 probe (76 case). Raw/
+interpolation hai hi nahi (interpolation akhar literal
+match, raw dono-reject); invalid UTF-8 (overlong/
+surrogate/truncated/lone) dono-reject pehlan hi.
+Diff fix: (1) C1 control U+0080..U+009F string andar
+emitter accept karda si, stage0 is_control reject;
+hun C2 80..9F byte jodi reject, NBSP match barkarar.
+(2) char literal DEL/C1 emitter accept karda si, hun
+reject; escape u{7f}/u{85} dono accept barkarar.
+(3) string table cap 4096 si (5000 statement string
+stage0 accept, emitter reject); hun 16384. Known-gap
+sach: expression height limit stage0 (E115) emitter
+vich hai hi nahi (300-term + chain emitter accept),
+ate 16384 ton zyada string cap barkarar hai.
 
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
@@ -932,10 +948,30 @@ def main():
         "nul-literal": M % 'ਲਿਖੋ("a\x00b"); ਵਾਪਸ 42;',
         "concat": M % 'ਲਿਖੋ("ਪੰ" + "ਜਾਬੀ"); ਵਾਪਸ 42;',
         "char-literal.nirmal": M % "ਰੱਖ c: ਅੱਖਰ = 'ਪ'; ਵਾਪਸ 42;",
+        # E160: interpolation hai hi nahi, akhar literal;
+        # NBSP/U+2028 match, C1 control dono-reject.
+        "interp-literal": M % 'ਲਿਖੋ("a{x}${y}b"); ਵਾਪਸ ਲੰਬਾਈ("a{x}${y}b") + 33;',
+        "nbsp": M % 'ਲਿਖੋ("a\u00a0b"); ਵਾਪਸ ਲੰਬਾਈ("a\u00a0b") + 38;',
+        "u2028": M % 'ਲਿਖੋ("a\u2028b"); ਵਾਪਸ ਲੰਬਾਈ("a\u2028b") + 37;',
+        "char-esc-del-c1": M % r"ਰੱਖ a: ਅੱਖਰ = '\u{7f}'; ਰੱਖ b: ਅੱਖਰ = '\u{85}'; ਵਾਪਸ 42;",
+        "many-strings": M % ("".join(f'ਲਿਖੋ("s{i}");' for i in range(4100)) + "ਵਾਪਸ 42;"),
+        "c1-80": M % 'ਲਿਖੋ("a\u0080b"); ਵਾਪਸ 42;',
+        "c1-85": M % 'ਲਿਖੋ("a\u0085b"); ਵਾਪਸ 42;',
+        "c1-9f": M % 'ਲਿਖੋ("a\u009fb"); ਵਾਪਸ 42;',
+        "char-del": M % "ਰੱਖ c: ਅੱਖਰ = '\x7f'; ਵਾਪਸ 42;",
+        "char-c1": M % "ਰੱਖ c: ਅੱਖਰ = '\u0085'; ਵਾਪਸ 42;",
+        "raw-string": M % r'ਲਿਖੋ(r"a\nb"); ਵਾਪਸ 42;',
+        "esc-squote": M % "ਲਿਖੋ(\"a\\'b\"); ਵਾਪਸ 42;",
+        "esc-a": M % r'ਲਿਖੋ("a\ab"); ਵਾਪਸ 42;',
+        "multiline": M % 'ਲਿਖੋ("a\nb"); ਵਾਪਸ 42;',
+        "adjacent": M % 'ਲਿਖੋ("a" "b"); ਵਾਪਸ 42;',
     }
     string_reject = {"uescape", "surrogate", "too-big",
                      "badescape", "hexescape", "nul-escape",
-                     "control-literal", "nul-literal", "concat"}
+                     "control-literal", "nul-literal", "concat",
+                     "c1-80", "c1-85", "c1-9f", "char-del",
+                     "char-c1", "raw-string", "esc-squote",
+                     "esc-a", "multiline", "adjacent"}
     def _synth_string_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item

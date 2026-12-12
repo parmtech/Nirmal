@@ -3519,6 +3519,44 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_ne!(emitted.status.code(), Some(42), "{label}");
         }
+        // E160 string literal: interpolation akhar literal,
+        // NBSP, char escape DEL/C1 exit 42; C1 string ate
+        // literal char DEL reject stage0 barabar.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਲਿਖੋ(\"a{x}${y}\u{a0}b\"); \
+             ਰੱਖ a: ਅੱਖਰ = '\\u{7f}'; ਰੱਖ b: ਅੱਖਰ = '\\u{85}'; \
+             ਜੇ ਲੰਬਾਈ(\"a{x}${y}\u{a0}b\") == 11 { ਵਾਪਸ 42; } ਵਾਪਸ 7; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "str emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "str run");
+        for (src, label) in [
+            (
+                "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਲਿਖੋ(\"a\u{85}b\"); ਵਾਪਸ 42; }\n",
+                "str C1 reject",
+            ),
+            (
+                "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਅੱਖਰ = '\u{7f}'; ਵਾਪਸ 42; }\n",
+                "str char DEL reject",
+            ),
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_ne!(emitted.status.code(), Some(42), "{label}");
+        }
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(
