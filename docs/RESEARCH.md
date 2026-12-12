@@ -169,6 +169,27 @@ Sach wala rule ohi hai: prerna naam layi nahi, kam layi hai. Je test
 number na deve, taan oh principle is table vich prerna hi rahega,
 strategy nahi banega.
 
+## Quantum entanglement inspired experiments (owner)
+
+Entanglement da matlab: do hisse aina judde hon ke ik da haal dooje
+bina dasseya na ja sake. Classical nakal vich eh **judde faisle** ne —
+ik badlav dooje nu bandhda hai. Prerna hai, asal quantum da claim nahi;
+har experiment number naal parkheya javega.
+
+| Experiment | Entanglement gall | Nirmal nakal | Napna ki hai |
+| --- | --- | --- | --- |
+| QE1 Bell-pair correlation | judde jode da jawab hamesha mel khanda hai | do task/process ikko invariant rakhan, ik badle dooja aap sudhre | invariant tode bina badlav rate, time |
+| QE2 Teleportation analogy | haal bhejna bina cheez bheje, pehla judai + chhota sandesh | state transfer: pehla shared context, phir sirf farak (delta) bhejo | bheje byte vs pura state, sahi rate |
+| QE3 Entanglement swapping | judai ik jode to dooje tak | capability/ownership transfer bina copy | transfer time, copy byte zero sabit |
+| QE4 Monogamy | ik hisse di judai hadd vich hai | ik resource ikko malik (borrow exclusive) | takraav reject rate, galti zero |
+| QE5 Area law / MPS | judai hadd te nirbhar, andar nahi | tensor/MPS compress jithe judai ghatt | bond dimension, galti, memory, time |
+| QE6 Measurement collapse | napde hi kai sambhavna ik jawab | candidate chhant ke ik matlab, sure na hove taan clarification | sahi chunav, clarification rate |
+| QE7 No-cloning | anjaan haal di nakal nahi ban sakdi | move semantics: maliki ikko, copy rok | copy reject test, runtime cost zero |
+
+Rule ohi hai: je nakal asal kam vich tez/surakhit sabit hove taan rakho
+te PERFORMANCE.md vich number likho; na hove taan wajah likh ke chhaddo.
+Entanglement naam layi nahi, judde faisle sahi rakhan layi hai.
+
 ## Faisla log (rakheya / chhaddeya)
 
 | Tarih | Item | Faisla | Saboot |
