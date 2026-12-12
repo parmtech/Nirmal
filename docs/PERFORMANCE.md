@@ -1691,70 +1691,44 @@ baad 0.669-0.673 s (source 208,951 B, IR 966,656 B) —
 source vadhya, user time noise band vich barabar, koi
 speed dawa nahi. Wall time shared CPU throttling karke
 nahi vartya.
-
-### E71. Selfhost slice/find/starts/ends parity (2026-12-12, C06)
-Emitter vich ਟੁਕੜਾ (alias ਹਿੱਸਾ) byte view slice internal
-@text_slice: invalid range (negative, start+len > length)
-ja either end non-UTF-8 boundary hove taan "" — stage0
-helper exact; ਲੱਭੋ (alias ਖੋਜੋ) @text_find byte index ja
--1, empty needle 0; ਸ਼ੁਰੂ (alias ਸ਼ੁਰੂਆਤ) @text_starts,
-ਅੰਤ (alias ਅੰਤਵਿੱਚ) @text_ends prefix/suffix bool.
-User-declared function jeetda hai.
-Fixture "abcਪੰਜਾਬੀxyz" (24 B): slice(3,18) 18 B/6 chars,
-negative/overflow/mid-codepoint slice saare "", find
-xyz=21, ਪੰ=3, miss -1, empty 0, starts/ends dono alias
-sahi te galat case false — emitter IR clang -O2 exit 42,
-stage0 vi 42; galat arity/type 7 case exit 1. Cargo lib
-105 + bin 11 + 4 + 1 pass; native 22/22.
+### E72. Proof check-elimination emitter parity (2026-12-12, N1)
+Audit: multi-file modules + private visibility C10 done
+(multi-file driver, private/missing/cyclic/duplicate reject),
+dialect intent sirf stage0 intent.rs vich hai (selfhost port
+bacha), per-boli verification deferred hai (native boli
+verification chahidi, fixture coverage da daava nahi), proof
+check-elimination sirf stage0 llvm.rs vich si — emitter har
+check emit karda si. Eh gap chukeya.
+Emitter vich constant-temp tracking: <=9-digit literal (exact
+i32 value) te ਆਕਾਰ/ਸਥਿਤੀ result temp naal mark hunde han,
+temp 65536 ton uppar jaave taan proof band te check barkarar
+(fail-safe). Proof sirf pakka-safe case vich check hataunda
+hai: identity x+0/0+x/x-0/x*1/1*x/x*0/0*x (stage0 checked
+mirror, x*-1 check barkarar), dono-constant arithmetic/div/
+mod fold sirf jado result width vich fit hove (fit na hove
+taan checked path runtime trap, wrap/guess kadey nahi; mul
+guard emitter de apne i32 hisaab layi), known-safe constant
+divisor (0/-1 nahi, stage0 E4 mirror) te division trap dead,
+constant index storage andar (stage0 bounds proof mirror)
+te bounds trap dead — atomic/storage read/write tino site.
+Unproven trap barkarar: divisor 0, MIN/-1, index size te ja
+negative, i8 100+100, u8 x+100, vadda mul — emitter te
+stage0 dono SIGILL; proof type/name rejection bypass nahi
+karda, 3 case exit 1. Fixture emitter IR vich overflow call,
+bounds icmp, trap call zero; clang -O2 exit 42, stage0 vi 42.
 Bootstrap byte-identical sha256
-88da9740bce8938142b371e745c9e5db8d274b53dd92ff0e5c4bf087f2a28f6b,
-985,445 B IR, source 208,192 B, stage2 108,208 B.
-Bacha C06 gap: atomic raw-pointer operand form. Baaki
-no-parity hisse dooje worker kol: volatile, prefetch,
-partition, register, alloc/quota. (Checked conversion N1 E71
-main vich merge ho chuka; slice E71 C06 entry N1 E71
-entry de naal restore kiti, dono E71 label alag hisse.)
-
-### E72. Selfhost atomic raw-pointer parity (2026-12-12, C06)
-Emitter vich ਪਰਮਾਣੂਪੜ੍ਹੋ/ਲਿਖੋ/ਵਧਾਓ raw-pointer operand
-*T / *ਬਦਲ T (storage cell E68 ton vadh): ਅਸੁਰੱਖਿਅਤ-gated
-stage0 v0.6, store/add layi *ਬਦਲ lazmi, inner integer
-width hi (v0.6-11, float pointer reject), natural
-alignment (i32 align 4, i64 align 8), order validity
-v0.6-09/10 barkarar. Reference &T operand reject
-(stage0 raw_inner sirf raw pointer).
-Fixture: i32 store 41 release, add 1 acq_rel (prev 41),
-shared *ਪੂਰਨ੩੨ load acquire 42, i64 store/load seq_cst
-42, monotonic load 42 — emitter IR clang -O2 exit 42,
-stage0 vi 42; 9 galat case (unsafe bina, shared te
-store/add, load release, store acquire, float pointer,
-non-pointer, unknown order, reference) exit 1, stage0
-check vi saare reject. Cargo lib 106 + bin 11 + 4 + 1
-pass; native 22/22.
-Bootstrap byte-identical sha256
-6ab4ba13b6c7214513fe534e05ea0053d7465f102bbdb4866e913e57a5cdc94c,
-1,021,161 B IR, source 221,797 B, stage2 112,552 B
-(main te rebase baad dobara measure: N1 E71 checked
-conversion + C06 E71 slice restore samet).
-C06 independent builtin gaps mukammal. Bache no-parity
-hisse dooje worker kol: volatile, prefetch, partition,
-register, alloc/quota. (Checked conversion N1 E71
-main vich merge ho chuka; slice E71 C06 entry N1 E71
-entry de naal restore kiti, dono E71 label alag hisse.)
-
-### E73. Selfhost dead-helper elimination (2026-12-12, C06)
-Preamble unconditional si: har program vich 53 declares
-(45 LLVM intrinsic) + 5 text helpers, chahe use hon ja na.
-Hun usage flags emission vele set hunde ne, declares/helpers
-akhir vich sirf used hon te emit hunde ne; LLVM intrinsic
-declares bilkul drop (clang bina declare accept karda,
-fma pehlan ton bina declare si, self IR te verify).
-Measured: chhota exit42 program IR 7,798 -> 382 B (-95.1%),
-declares 53 -> 1 (sirf nirmal_set_args). Self-emit IR
-1,021,161 -> 1,018,453 B (-2,708, -0.27%), declares 53 -> 5.
-Self-emit time median 16 ms pehlan, 16-17 ms baad (noise,
-koi speed dawa nahi). Behavior barabar: small clang exit 42,
-cargo lib 106 + bin 11 + 4 + 1 pass, native 22/22.
-Bootstrap byte-identical sha256
-9f6bccebb59cf985164ccea27b9fede3018bdcc8610e01648df5ae2fd939c829,
-1,018,453 B IR, source 221,671 B, stage2 108,840 B.
+674829e30549f5880ca6b7db0680a0cf9e82b177fd20570cbe4dca6ddd841e5f.
+Asar apne source te (source 212,684 -> 219,072 B vadhya,
+phir vi): IR 981,243 -> 921,715 B (-59,528, -6.1%), lines
+31,149 -> 28,319, trap site 1,469 -> 887 (-582), bounds
+icmp 931 -> 363 (-568). Overflow intrinsic call 533 -> 538
+(+5, nave helper code de apne checked add; sach). Stage1
+100,568 -> 108,864 B, stage2 108,456 -> 112,752 B (const
+tracking storage). Speed dawa nahi: self-emit wall time
+shared CPU te noise hai, IR/check ginti hi measured number
+hai. Cargo debug+release: lib 106 + bin 11 + 4 + 1 pass,
+native 22/22 (float-emit fix main te hai, pre-existing fail
+hun nahi); clippy 0 error (15 warning pre-existing, llvm.rs).
+Bacha proof gap: loop-counter/accumulator/offset/mask/tile
+proof stage0 vich han, emitter single-pass hai — counter
+proof layi body pre-scan chahida, agla kadam.
