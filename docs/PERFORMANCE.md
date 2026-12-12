@@ -3142,6 +3142,37 @@ Bootstrap byte-identical sha256
 IR 1,350,291 B, source 484,137 B, stage2 221,384 B
 (emitter nahi badlya, sirf differential + docs).
 Cargo lib 110 + bin 11 + 4 + 1 + native 22/22 + 4 pass.
+### E120. Branch slow karan + range-check form (2026-12-13, C06)
+E119 branch (Collatz) emitter +12.4% slow da karan IR
+diff naal labhya: stage0 inner loop vich x*3 layi ik
+range-check pair (icmp slt/sgt + or) phir plain mul/add,
+kull+1 plain add (proof); emitter har checked op layi
+llvm.*.with.overflow call + 2 extractvalue + br (inner
+loop vich 3 intrinsic: *3, +1, kull+1). Alloca/load/
+store dono raah barabar, phi koi nahi. Literal
+add 0,N temp clang fold kar dinda hai, karan nahi si
+(hand IR variant: litfold 16.99 vs emitter 17.21 ms,
+range-check 15.28, alloca-hoist 15.12, stage0 14.77).
+Fix C06 hai, C16 proof nahi: i32 checked add/sub/mul
+ikko constant operand naal hun stage0-mirror icmp range
+check + plain op, overflow te ohi trap. Mul bound
+exact (c MIN nu vandda hove taan ik kadam sudhaar);
+146 boundary case (add/sub/mul, c 2/3/-2/-3/7/-7/
+1000/-1000/+-1/+-1000000, x MIN..MAX) saare sahi
+result ja trap, bad 0. Non-constant ate c - x intrinsic
+hi rehnde ne; hor width vi intrinsic.
+Bench 30-run interleaved, exit 94 teeno: purana emitter
+median 17.00 ms, nava 15.33 ms (-9.8%), stage0 15.45 ms
+(loadavg 2.42/2.77/2.08, shared machine, ikko run da
+number). Differential runtime/branch vi stage0 15.06
+vs emitter 14.91 ms barabar.
+Ginati: cases 669 -> 680, match 464 -> 472,
+both-reject 205 -> 208, known-gap 0, mismatch 0,
+elapsed 126.7 s (main agge vadhan karke case vadhe).
+Bootstrap byte-identical sha256
+727d4389ffe3abe14daf6fe3d1a68d353f225864306bce65f4ca49db3beaa35e,
+IR 1,322,470 B, source 494,561 B, stage2 229,728 B.
+Cargo lib 110 + bin 11 + 4 + 2 + native 22/22 + 4 pass.
 ### E109. File append builtin ਫਾਈਲਜੋੜੋ (2026-12-12, N1)
 Differential E107 known-gap band: ਫਾਈਲਜੋੜੋ (alias ਫਾਈਲਜੋੜ,
 spelling PROPOSED) stage0 + emitter dono vich

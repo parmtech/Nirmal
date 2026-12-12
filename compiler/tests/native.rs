@@ -1638,7 +1638,12 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(42), "loop trap emit: {trap}");
             let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
-            assert!(ir.contains("=call %o"), "{ir}");
+            // E120: constant-operand trap range-icmp form,
+            // non-constant intrinsic form; dono trap karde ne.
+            assert!(
+                ir.contains("=call %o") || ir.contains("icmp sgt i32"),
+                "{ir}"
+            );
             fs::write(&ll, &emitted.stdout).unwrap();
             success(
                 Command::new("clang")
@@ -2354,8 +2359,10 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "unsafe run");
-        // Checked arithmetic E55: add/sub/mul overflow traps via
-        // llvm.*.with.overflow in the self-hosted emitter.
+        // Checked arithmetic E55/E120: constant-operand i32
+        // add/sub/mul overflow traps via icmp range check +
+        // plain op (stage0 mirror); non-constant sub keeps
+        // llvm.*.with.overflow.
         fs::write(
             &input,
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 2147483647; ਵਾਪਸ x + 1; }\n",
@@ -2363,10 +2370,9 @@ mod linux {
         .unwrap();
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42), "checked emit");
-        assert!(
-            String::from_utf8_lossy(&emitted.stdout).contains("sadd.with.overflow"),
-            "overflow intrinsic"
-        );
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(ir.contains("icmp sgt i32"), "range check: {ir}");
+        assert!(!ir.contains("sadd.with.overflow"), "no intrinsic: {ir}");
         fs::write(&ll, &emitted.stdout).unwrap();
         success(
             Command::new("clang")
