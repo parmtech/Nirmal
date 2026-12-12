@@ -2409,7 +2409,8 @@ mod linux {
         assert!(ir.contains("icmp ugt i32"), "u32 range: {ir}");
         // E123 fused x*5+2: bound floor((MAX-2)/5).
         assert!(ir.contains(",858993458"), "u32 fused bound: {ir}");
-        assert!(ir.contains("icmp slt i16"), "i16 range: {ir}");
+        // E133: signed pair hun sub + ikko icmp ugt hai.
+        assert!(ir.contains("icmp ugt i16"), "i16 range: {ir}");
         assert!(!ir.contains("umul.with.overflow"), "no u intrinsic: {ir}");
         assert!(!ir.contains("smul.with.overflow"), "no s intrinsic: {ir}");
         fs::write(&ll, &emitted.stdout).unwrap();
@@ -2465,10 +2466,13 @@ mod linux {
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42), "fused emit");
         let ir = String::from_utf8_lossy(&emitted.stdout);
-        assert!(ir.contains("icmp slt i32"), "fused lo: {ir}");
+        // E133: pair hun sub + ikko icmp ugt hai,
+        // bound farak hi-lo = 1431655764.
+        assert!(ir.contains("=sub i32 "), "fused sub: {ir}");
         assert!(ir.contains(",-715827882"), "fused lo bound: {ir}");
-        assert!(ir.contains(",715827882"), "fused hi bound: {ir}");
-        assert_eq!(ir.matches("icmp s").count(), 2, "fused pair: {ir}");
+        assert!(ir.contains("icmp ugt i32"), "fused ugt: {ir}");
+        assert!(ir.contains(",1431655764"), "fused farak: {ir}");
+        assert_eq!(ir.matches("icmp s").count(), 0, "fused pair nahi: {ir}");
         assert!(!ir.contains("with.overflow"), "no intrinsic: {ir}");
         fs::write(&ll, &emitted.stdout).unwrap();
         success(
@@ -2680,6 +2684,214 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "if-no-else run");
+        // E129 else-if join reuse: andar wala ਜੇ bahar wale
+        // join label hi vartda hai, khaali join chain
+        // (label + br join) nahi banda.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਬਦਲ x = 2; ਬਦਲ r = 0; \
+             ਜੇ x == 1 { r = 10; } ਨਹੀਂਤਾਂ ਜੇ x == 2 { r = 42; } \
+             ਨਹੀਂਤਾਂ ਜੇ x == 3 { r = 30; } ਨਹੀਂਤਾਂ { r = 40; } \
+             ਵਾਪਸ r; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "else-if join emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(
+            !ir.contains(":\nbr label %L"),
+            "khaali join chain nahi: {ir}"
+        );
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "else-if join run");
+        // E129 edge: all-return else-if ate loop vich
+        // break/continue else-if barkarar, exit 42.
+        fs::write(
+            &input,
+            "ਕੰਮ ਫੈਸਲਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { \
+             ਜੇ x == 1 { ਵਾਪਸ 10; } ਨਹੀਂਤਾਂ ਜੇ x == 2 { ਵਾਪਸ 20; } \
+             ਨਹੀਂਤਾਂ { ਵਾਪਸ 30; } } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਬਦਲ r = ਫੈਸਲਾ(2); \
+             ਜੇ r == 20 { r = r + 1; } ਨਹੀਂਤਾਂ ਜੇ r == 21 { ਵਾਪਸ 1; } \
+             ਨਹੀਂਤਾਂ { r = 0; } \
+             ਬਦਲ i = 0; ਬਦਲ ਕੁੱਲ = 0; \
+             ਜਦਤੱਕ i < 10 { i = i + 1; \
+             ਜੇ i == 3 { ਜਾਰੀ; } ਨਹੀਂਤਾਂ ਜੇ i == 8 { ਰੋਕ; } \
+             ਨਹੀਂਤਾਂ { ਕੁੱਲ = ਕੁੱਲ + 1; } } \
+             ਜੇ ਕੁੱਲ == 6 { ਵਾਪਸ r + ਕੁੱਲ + 15; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "else-if edge emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "else-if edge run");
+        // E130 while-end continuation: block da akhri ਜਦਤੱਕ
+        // sidha continuation label te janda hai (nested
+        // loop cond, if join), khaali while-end block nahi
+        // banda. ਸਫਾਈ local ate unsafe block vich purana
+        // raah barkarar (cleanup skip nahi, unsafe baad wala
+        // statement skip nahi), break/continue sahi.
+        fs::write(
+            &input,
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਾਗ: [ਪੂਰਨ੩੨; 8];\n\
+             ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];\n\
+             ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\n\
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) { \
+             ਲਾਗ[ਗਿਣਤੀ[0]] = ਆਪ.ਮੁੱਲ; \
+             ਗਿਣਤੀ[0] = ਗਿਣਤੀ[0] + 1; }\n\
+             ਚੋਣ ਰੰਗ { ਲਾਲ, ਹਰਾ(ਪੂਰਨ੩੨) }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਬਦਲ ਕੁੱਲ = 0; ਬਦਲ i = 0; \
+             ਜਦਤੱਕ i < 5 { ਬਦਲ j = 0; \
+             ਜਦਤੱਕ j < 5 { ਜੇ j == 3 { ਰੋਕ; } \
+             ਕੁੱਲ = ਕੁੱਲ + 1; j = j + 1; } i = i + 1; } \
+             ਜੇ ਕੁੱਲ != 15 { ਵਾਪਸ 1; } \
+             ਜੇ ਸੱਚ { ਬਦਲ k = 0; \
+             ਜਦਤੱਕ k < 10 { k = k + 1; \
+             ਜੇ k == 5 { ਜਾਰੀ; } ਕੁੱਲ = ਕੁੱਲ + 1; } } \
+             ਨਹੀਂਤਾਂ { ਵਾਪਸ 2; } \
+             ਜੇ ਕੁੱਲ != 24 { ਵਾਪਸ 3; } \
+             ਰੱਖ ਰ = ਰੰਗ::ਹਰਾ(7); \
+             ਮਿਲਾਨ ਰ { ਲਾਲ => { ਵਾਪਸ 4; } \
+             ਹਰਾ(v) => { ਬਦਲ m = 0; \
+             ਜਦਤੱਕ m < v { ਕੁੱਲ = ਕੁੱਲ + 1; m = m + 1; } } } \
+             ਜੇ ਕੁੱਲ != 31 { ਵਾਪਸ 5; } \
+             ਜੇ ਸੱਚ { ਰੱਖ a = ਸਾਧਨ { ਮੁੱਲ: 9 }; ਬਦਲ n = 0; \
+             ਜਦਤੱਕ n < 3 { ਕੁੱਲ = ਕੁੱਲ + 1; n = n + 1; } } \
+             ਜੇ ਕੁੱਲ != 34 { ਵਾਪਸ 6; } \
+             ਜੇ ਗਿਣਤੀ[0] != 1 || ਲਾਗ[0] != 9 { ਵਾਪਸ 7; } \
+             ਅਸੁਰੱਖਿਅਤ { ਬਦਲ p = 0; \
+             ਜਦਤੱਕ p < 4 { ਕੁੱਲ = ਕੁੱਲ + 1; p = p + 1; } \
+             ਕੁੱਲ = ਕੁੱਲ + 4; } \
+             ਜੇ ਕੁੱਲ != 42 { ਵਾਪਸ 8; } ਵਾਪਸ ਕੁੱਲ; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "while-end emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert_eq!(
+            ir.matches(":\nbr label %L").count(),
+            3,
+            "while-end khaali block ghat: {ir}"
+        );
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "while-end run");
+        // E132 bool literal constant: ਸੱਚ/ਝੂਠ known-constant
+        // temp hai, icmp eq i32 1,1/0,1 def emit nahi
+        // hunda; bool eq/ne constant fold identity/xor hai.
+        // Decl/assign/call/if/&&/||/!/eq/ne/struct saare
+        // context exit 42 stage0 barabar.
+        fs::write(
+            &input,
+            "ਬਣਤਰ ਡੱਬਾ { ਝੰਡਾ: ਤਰਕ, ਮੁੱਲ: ਪੂਰਨ੩੨ }\n\
+             ਕੰਮ ਪਛਾਣ(ਬ: ਤਰਕ) -> ਤਰਕ { ਵਾਪਸ ਬ; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਕੁੱਲ = 0; \
+             ਰੱਖ a = ਸੱਚ; ਰੱਖ b = ਝੂਠ; \
+             ਜੇ a { ਕੁੱਲ = ਕੁੱਲ + 1; } \
+             ਜੇ b { ਕੁੱਲ = ਕੁੱਲ + 100; } ਨਹੀਂਤਾਂ { ਕੁੱਲ = ਕੁੱਲ + 2; } \
+             ਜੇ ਸੱਚ && !ਝੂਠ { ਕੁੱਲ = ਕੁੱਲ + 4; } \
+             ਜੇ ਝੂਠ || ਸੱਚ { ਕੁੱਲ = ਕੁੱਲ + 8; } \
+             ਜੇ ਪਛਾਣ(ਸੱਚ) == ਸੱਚ { ਕੁੱਲ = ਕੁੱਲ + 16; } \
+             ਜੇ ਪਛਾਣ(ਝੂਠ) != ਸੱਚ { ਕੁੱਲ = ਕੁੱਲ + 32; } \
+             ਰੱਖ ਡ = ਡੱਬਾ { ਝੰਡਾ: ਸੱਚ, ਮੁੱਲ: 7 }; \
+             ਜੇ ਡ.ਝੰਡਾ { ਕੁੱਲ = ਕੁੱਲ + ਡ.ਮੁੱਲ; } \
+             ਬਦਲ c = ਝੂਠ; c = ਸੱਚ; \
+             ਜੇ c == ਝੂਠ { ਵਾਪਸ 1; } \
+             ਜੇ ਸੱਚ == ਝੂਠ { ਵਾਪਸ 2; } \
+             ਜੇ ਕੁੱਲ != 70 { ਵਾਪਸ 3; } ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "bool const emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(
+            !ir.contains("=icmp eq i32 1,1") && !ir.contains("=icmp eq i32 0,1"),
+            "bool literal icmp def nahi: {ir}"
+        );
+        assert!(ir.contains("=xor i1 "), "bool eq-false xor: {ir}");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "bool const run");
+        // E133 range pair single-compare: signed mul ate
+        // fused x*a+b da slt+sgt+or pair hun sub + ikko
+        // icmp ugt hai ((x-lo) u> (hi-lo)), trap ohi.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਲ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1073741823; }\n\
+             ਕੰਮ ਮੁੱਲ੨() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 715827882; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਪੂਰਨ੩੨ = ਮੁੱਲ(); \
+             ਬਦਲ y: ਪੂਰਨ੩੨ = x * 2; \
+             ਜੇ y != 2147483646 { ਵਾਪਸ 1; } \
+             ਬਦਲ z: ਪੂਰਨ੩੨ = ਮੁੱਲ੨(); \
+             ਬਦਲ w: ਪੂਰਨ੩੨ = z * 3 + 1; \
+             ਜੇ w != 2147483647 { ਵਾਪਸ 2; } ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "range pair emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(
+            ir.contains("=sub i32 ") && ir.contains("=icmp ugt i32 ")
+                && ir.contains(",2147483647"),
+            "range single-compare form: {ir}"
+        );
+        assert!(
+            !ir.contains("=icmp slt i32 ") && !ir.contains("=icmp sgt i32 "),
+            "range pair slt/sgt nahi: {ir}"
+        );
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "range pair run");
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(
