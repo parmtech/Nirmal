@@ -61,7 +61,12 @@ License: Apache-2.0. Koi stable release nahi — experimental hai.
   bookkeeping nahi). Raw pointers *T / *ਬਦਲ T + ਅਸੁਰੱਖਿਅਤ { } unsafe block
   vi chalde ne: deref/arithmetic/raw-to-reference sirf unsafe andar,
   ਖਾਲੀਪਤਾ null, native ptr codegen (docs/PERFORMANCE.md experiment 1).
-  Bacha: text/aggregate ownership, reborrow, captures/channels/locks.
+  Reborrow (C05, syntax PROPOSED): &*r / &ਬਦਲ *r child borrow,
+  parent suspended while child lives, shared+shared coexist,
+  exclusive parameter reborrowed repeatedly without move,
+  native ptr load, koi runtime bookkeeping nahi.
+  Bacha: text/aggregate ownership, captures/channels/locks;
+  selfhost emitter vich reborrow parity hale baki hai.
 - **Struct subset chalda hai:** ਬਣਤਰ (alias ਢਾਂਚਾ) scalar fields,
   construction saare fields exactly once, field access/assign,
   pass/return by value, native LLVM struct (docs/PERFORMANCE.md E5).

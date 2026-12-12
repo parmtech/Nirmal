@@ -1,0 +1,24 @@
+// C05 reborrow (syntax PROPOSED): &*r shared, &ਬਦਲ *r exclusive.
+// The parent reference is suspended while a child borrow lives and
+// usable again after; an exclusive parameter can be passed on
+// repeatedly by reborrowing instead of moving.
+ਕੰਮ ਵਧਾਓ(r: &ਬਦਲ ਪੂਰਨ੩੨) {
+    *r = *r + 1;
+}
+ਕੰਮ ਦੋਵਾਰ(r: &ਬਦਲ ਪੂਰਨ੩੨) {
+    ਵਧਾਓ(&ਬਦਲ *r);
+    ਵਧਾਓ(&ਬਦਲ *r);
+}
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ x = 38;
+    ਰੱਖ r = &ਬਦਲ x;
+    ਦੋਵਾਰ(&ਬਦਲ *r);
+    *r = *r + 1;
+    ਜੇ ਸੱਚ {
+        ਰੱਖ a = &*r;
+        ਰੱਖ b = &*r;
+        ਜੇ *a + *b != 82 { ਵਾਪਸ 1; }
+    }
+    *r = 42;
+    ਵਾਪਸ *r;
+}

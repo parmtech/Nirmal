@@ -191,10 +191,15 @@ disda — eh number sirf eh dasda hai ke koi wadda runtime nahi hai.
 agge par min barabar — noisy shared VM te eh jeet da claim nahi, sirf
 "is microbench te C/Rust de barabar" keh sakde haan. Binary size vich
 Nirmal sab to chhota (Rust to ~230x chhota, C to vi thoda chhota).
-**Haar/limitation:** ohi benchmark `&ਬਦਲ` reference naal likhna hale mumkin
-nahi — exclusive reference parameter do vaar pass karna move ho janda hai,
-reborrow hale implemented nahi (v0.5-07 wala kam). Raw pointer ne eh kam
-kitta, par safe reference nu vi eh karna chahida hai.
+**Haar/limitation (C05 naal band):** ohi benchmark hun `&ਬਦਲ` reference
+naal vi likhya janda hai — reborrow (`&ਬਦਲ *c`, syntax PROPOSED)
+implemented hai, exclusive parameter move hoye bina dobara pass hunda
+hai, parent child de jeevan tak suspended rehnda hai. Ohi fib(32)
+workload, result+count verify, exit 42 dono: binary size dono 15,920 B
+(barabar), min time reborrow 0.0202s vs raw 0.0234s (31 interleaved
+runs, shared VM bahut noisy — median 0.106/0.125s load karke bekaar,
+jeet da koi dawa nahi; sirf eh ke reborrow da koi runtime cost nahi
+disda, codegen plain native ptr load hai).
 
 **Lesson:** pehla loop benchmark (200M increment) sab languages vich
 optimizer ne collapse kar ditta (sab ~0.001s) — oh number bekaar si, is
@@ -202,8 +207,8 @@ layi recursion wala benchmark vartya jo collapse nahi hunda. Har benchmark
 vich result verify karna lazmi hai.
 
 **Faisla:** plain native `ptr` representation jaari rakho (reference + raw
-dono). Agla experiment: reborrow implement karke reference vs raw dobara,
-te zig toolchain naal same benchmark.
+dono). Reborrow C05 vich ho gaya; agla experiment: zig toolchain naal
+same benchmark, te selfhost emitter vich reborrow parity.
 
 ## Research techniques queue (owner order 2026-12-12)
 
@@ -1503,6 +1508,32 @@ byte-identical sha256
 e8a000bd9f500c49f8e2c0aa605f30fec28d9436fa092b6ee22a70efd57bf829,
 819,394 B IR, source 169,461 B). Bacha: ik instantiation
 per generic name (dooji instantiation reject, guess nahi).
+### C10. Selfhost modules visibility parity (2026-12-12, C10)
+Emitter module/import tables: qualified call sirf imported
+module de ਜਨਤਕ (ya ਬਾਹਰੀ) function nu; private (v0.5-12),
+missing import (v0.5-13), unknown module, cyclic import
+(v0.5-15), duplicate module, bare cross-module call reject
+exit 1. Same function name do modules vich chalda hai
+(module-hashed @pub symbol), public + same-name fixture
+exit 42. Bootstrap byte-identical sha256
+b70f7d1d5601a3f147d3187ec3feb1ac759d81fa28a2842684b514fac5582850,
+896,620 B IR, source 183,363 B. Duplicate-normalized
+(v0.5-14) nukta compare emitter vich. Bacha: multi-file
+module loading driver.
+### C17. Linker choice + one-command bootstrap (2026-12-12)
+Driver `build --linker NAME|PATH` (ya `NIRMAL_LINKER`) clang
+`-fuse-ld=` naal linker chunda hai; `--link-arg ARG` repeatable
+link step nu janda hai. Dono build-only: emit-obj/check vich
+diagnosed, chup-chaap ignore nahi. Galat linker naam (khaali,
+`-` naal shuru, space) pehle hi reject; na-maujood linker te
+build fail, purana output publish nahi hunda (native test).
+`compiler/selfhost/bootstrap.sh [stage0] [outdir]`: stage0 ->
+stage1 -> stage2, dono self-emit exit 42, IR byte-identical
+na hove taan FAIL. Measured (is VM, ik run har, C09 ton pehle wale emitter te): default
+linker stage1 86,536 B stage2 94,552 B; lld stage1 82,104 B
+(-4,432 B) stage2 89,464 B (-5,088 B); IR 810,407 B sha256
+f4a73c40, source 164,919 B. Link time is VM te
+noisy si, speed da dawa nahi — sirf size farak pakka hai.
 ### E66. Selfhost min/max parity (2026-12-12, C06)
 Emitter vich branchless ਘੱਟੋਘੱਟ/ਵੱਧੋਵੱਧ (aliases ਛੋਟਾ/ਵੱਡਾ):
 integer native-width llvm.smin/smax/umin/umax signedness

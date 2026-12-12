@@ -892,7 +892,7 @@ fn proven_counters(f: &Function) -> (Vec<&str>, Vec<(&str, i128)>) {
     let mut vars: HashMap<&str, Info> = HashMap::new();
     fn borrows<'a>(expr: &'a Expr, vars: &mut HashMap<&'a str, Info>) {
         match expr {
-            Expr::Borrow(owner, _) => {
+            Expr::Borrow(owner, _, _) => {
                 let e = vars.entry(owner.as_str()).or_insert((0, None, true, true));
                 e.2 = false;
                 e.3 = false;
@@ -1052,7 +1052,7 @@ fn proven_loop_increment(cond: &Expr, body: &[Stmt]) -> Option<(*const Stmt, i12
     fn touches(stmts: &[Stmt], name: &str, increment: *const Stmt) -> bool {
         fn expr_touches(expr: &Expr, name: &str) -> bool {
             match expr {
-                Expr::Borrow(owner, _) => owner == name,
+                Expr::Borrow(owner, ..) => owner == name,
                 Expr::Binary(_, l, r) => expr_touches(l, name) || expr_touches(r, name),
                 Expr::Unary(_, e) => expr_touches(e, name),
                 Expr::Call(_, args, _) => args.iter().any(|a| expr_touches(a, name)),
@@ -1105,7 +1105,7 @@ fn guarded_counter_increments(f: &Function) -> Vec<*const Stmt> {
         HashMap::new();
     fn expr_borrows<'a>(expr: &Expr, vars: &mut HashMap<&'a str, (Option<i128>, Option<i128>, Vec<*const Stmt>, bool)>) {
         match expr {
-            Expr::Borrow(owner, _) => {
+            Expr::Borrow(owner, ..) => {
                 if let Some(v) = vars.get_mut(owner.as_str()) {
                     v.3 = false;
                 }
@@ -1253,7 +1253,7 @@ fn proven_accumulators(f: &Function) -> Vec<(*const Stmt, bool)> {
     let mut candidates: Vec<Candidate> = Vec::new();
     fn borrows<'a>(expr: &'a Expr, vars: &mut HashMap<&'a str, Info>) {
         match expr {
-            Expr::Borrow(owner, _) => {
+            Expr::Borrow(owner, ..) => {
                 vars.entry(owner.as_str()).or_default().bad = true;
             }
             Expr::Binary(_, l, r) => {
@@ -2419,20 +2419,32 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 self.float_value(kind, f64::from_bits(*bits))
             }
             Expr::Char(c) => Value(Ty::Char, (*c as u32).to_string()),
-            Expr::Borrow(name, exclusive) => {
+            Expr::Borrow(name, exclusive, reborrow) => {
                 let (kind, id, _) = self.locals[name.as_str()];
-                // In a raw pointer context this is address-of; the
-                // value is the same native pointer either way.
+                // A reborrow's value is the parent reference itself
+                // (a native ptr load, no bookkeeping); a plain
+                // borrow's value is the owner's slot address. In a
+                // raw pointer context either is address-of; the
+                // value is the same native pointer.
+                let inner = if *reborrow {
+                    kind.ref_inner().expect("checked reborrow")
+                } else {
+                    kind
+                };
                 let made = match expected.filter(|t| t.is_raw()) {
                     Some(raw) => raw,
                     None => if *exclusive {
-                        Ty::exclusive(kind)
+                        Ty::exclusive(inner)
                     } else {
-                        Ty::shared(kind)
+                        Ty::shared(inner)
                     }
                     .expect("checked borrow"),
                 };
-                Value(made, format!("%slot{id}"))
+                if *reborrow {
+                    Value(made, self.temp(format!("load ptr, ptr %slot{id}")))
+                } else {
+                    Value(made, format!("%slot{id}"))
+                }
             }
             Expr::Variant(name, variant, payload) => {
                 let generic = matches!(name.as_str(), "ਨਤੀਜਾ" | "ਚੋਣਵਾਂ")
