@@ -34,7 +34,7 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
 - **Modules, generics, match, ਨਤੀਜਾ (Result)** (v0.5 deferred).
 - Float/NaN, ਅੱਖਰ (Unicode scalar), C-layout (v0.3 deferred: v0.3-14/15/16/19).
 - Hardware layer (v0.6 deferred: MMIO safety, volatile, atomics, DMA ownership, interrupt ABI).
-- Natural Punjabi interface (v0.9/v0.10) — design only, compiler to alag rakho.
+- Natural Punjabi interface (v0.9/v0.10) — design only, compiler to alag rakho. Owner requirement 2026-12-12: duniya bhar di Punjabi de saare roop/boliyaan, ikko gall de saare tareeke ikko canonical matlab den; sure na hove taan clarification ("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?"), guess banned; system logical/galti-mukt (deterministic, validated intent to bina execution nahi).
 - Full virtual memory (W^X, ASLR, COW), asal SMP (IPI, TLB shootdown), driver model, GUI/mobile/server.
 
 ## Agla queue (blueprint order vich)
@@ -48,3 +48,4 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
 
 - Formal Gurmukhi compiler, natural Punjabi layer, kernel/OS — teenon alag.
 - LLVM backend hi rakho; self-hosting hun nahi; stable ABI da vaada hun nahi.
+- **Owner focus:** fast acting, memory-rich/efficient, powerful, reliable — machine/hardware level C/Rust/Zig wargi power/performance. Har feature eh test pass kare; speed da claim sirf benchmark number naal.
