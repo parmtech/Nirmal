@@ -69,7 +69,8 @@ impl Ty {
             | Ty::Exclusive(_)
             | Ty::RawShared(_)
             | Ty::RawExclusive(_)
-            | Ty::Struct(_) | Ty::Enum(_) => return None,
+            | Ty::Struct(_)
+            | Ty::Enum(_) => return None,
         })
     }
     pub fn is_int(self) -> bool {
@@ -228,8 +229,14 @@ pub enum Expr {
     StructLit(String, Vec<(String, Expr)>),
     /// expr.ਖੇਤਰ field access.
     Field(Box<Expr>, String),
-    /// ਨਾਂ::ਰੂਪ / ਨਾਂ::ਰੂਪ(ਮੁੱਲ) — enum variant construction.
+    /// ਨਾਂ::ਰੂਪ / ਨਾਂ::ਰੂਪ(ਮੁੱਲ) — enum variant construction. The
+    /// linker rewrites it to a module call when ਨਾਂ is an imported
+    /// module (single-argument qualified call, v0.5 modules).
     Variant(String, String, Option<Box<Expr>>),
+    /// ਮੋਡੀਊਲ::ਕੰਮ(args) with 0 or 2+ arguments — qualified module
+    /// call (v0.5). Resolved by modules::link; unlinked it is an
+    /// error (missing import / not linked), never guessed.
+    QualifiedCall(String, String, Vec<Expr>, usize),
     Bool(bool),
     Text(String),
     /// Name/call/index carry the byte offset of the name (diagnostic span).
@@ -266,6 +273,9 @@ pub enum Stmt {
 #[derive(Debug, PartialEq, Eq)]
 pub struct Function {
     pub name: String,
+    /// ਜਨਤਕ (alias ਸਾਂਝਾ) — exported from its module (v0.5).
+    /// Default is private to the defining module.
+    pub public: bool,
     pub params: Vec<(String, Ty)>,
     pub result: Ty,
     pub body: Vec<Stmt>,
@@ -316,7 +326,12 @@ impl EnumDecl {
             .unwrap_or(64)
     }
 }
+#[derive(Debug)]
 pub struct Module {
+    /// ਮੋਡੀਊਲ ਨਾਂ; (alias ਇਕਾਈ) — one logical module per file.
+    pub name: Option<String>,
+    /// ਵਰਤ ਨਾਂ; (alias ਲਿਆਓ) — explicit imports, no wildcards.
+    pub imports: Vec<String>,
     pub storage: Vec<Storage>,
     pub structs: Vec<StructDecl>,
     pub enums: Vec<EnumDecl>,
@@ -371,6 +386,12 @@ fn reserved(word: &str) -> bool {
             | "ਚੁਣਾਅ"
             | "ਮਿਲਾਨ"
             | "ਚੁਣੋ"
+            | "ਮੋਡੀਊਲ"
+            | "ਇਕਾਈ"
+            | "ਵਰਤ"
+            | "ਲਿਆਓ"
+            | "ਜਨਤਕ"
+            | "ਸਾਂਝਾ"
             | "ਤਰਕ"
             | "ਲਿਖਤ"
             | "ਖਾਲੀ"
@@ -447,7 +468,8 @@ impl Parser {
             _ => return None,
         };
         if !matches!(self.t.get(self.pos + 1).map(|t| &t.kind),
-                     Some(Kind::Symbol(s)) if s == "<") {
+                     Some(Kind::Symbol(s)) if s == "<")
+        {
             return None;
         }
         self.pos += 1;
@@ -460,10 +482,7 @@ impl Parser {
                 self.need(">")?;
                 EnumDecl {
                     name: format!("ਨਤੀਜਾ<{},{}>", first.spelling(), second.spelling()),
-                    variants: vec![
-                        ("ਸਫਲ".into(), Some(first)),
-                        ("ਅਸਫਲ".into(), Some(second)),
-                    ],
+                    variants: vec![("ਸਫਲ".into(), Some(first)), ("ਅਸਫਲ".into(), Some(second))],
                 }
             } else {
                 self.need(">")?;
@@ -582,8 +601,7 @@ impl Parser {
             return Err(self.err("expected ਬਣਤਰ"));
         }
         let name = self.name()?;
-        if self.structs.iter().any(|d| d.name == name)
-            || self.enums.iter().any(|d| d.name == name)
+        if self.structs.iter().any(|d| d.name == name) || self.enums.iter().any(|d| d.name == name)
         {
             return Err(self.err(&format!("duplicate struct '{name}'")));
         }
@@ -617,8 +635,7 @@ impl Parser {
             return Err(self.err("expected ਚੋਣ"));
         }
         let name = self.name()?;
-        if self.enums.iter().any(|d| d.name == name)
-            || self.structs.iter().any(|d| d.name == name)
+        if self.enums.iter().any(|d| d.name == name) || self.structs.iter().any(|d| d.name == name)
         {
             return Err(self.err(&format!("duplicate enum '{name}'")));
         }
@@ -651,7 +668,7 @@ impl Parser {
         self.enums.push(EnumDecl { name, variants });
         Ok(())
     }
-    fn function(&mut self) -> Result<Function, String> {
+    fn function(&mut self, public: bool) -> Result<Function, String> {
         self.need("ਕੰਮ")?;
         let name = self.name()?;
         self.need("(")?;
@@ -671,6 +688,7 @@ impl Parser {
         let body = self.block(0)?;
         Ok(Function {
             name,
+            public,
             params,
             result,
             body,
@@ -871,15 +889,27 @@ impl Parser {
             };
             if self.eat("::") {
                 let variant = self.name()?;
-                let payload = if self.eat("(") {
-                    let (arg, h) = self.expression(0, d + 1)?;
-                    height = height.max(h + 1);
+                if self.eat("(") {
+                    let mut a = Vec::new();
+                    if !self.at(")") {
+                        loop {
+                            let (arg, h) = self.expression(0, d + 1)?;
+                            height = height.max(h + 1);
+                            a.push(arg);
+                            if !self.eat(",") {
+                                break;
+                            }
+                        }
+                    }
                     self.need(")")?;
-                    Some(Box::new(arg))
+                    if a.len() == 1 {
+                        Expr::Variant(n, variant, Some(Box::new(a.pop().unwrap())))
+                    } else {
+                        Expr::QualifiedCall(n, variant, a, span)
+                    }
                 } else {
-                    None
-                };
-                Expr::Variant(n, variant, payload)
+                    Expr::Variant(n, variant, None)
+                }
             } else if self.at("{") && self.structs.iter().any(|d| d.name == n) {
                 self.pos += 1;
                 let mut inits = Vec::new();
@@ -984,6 +1014,19 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
     };
     let mut storage = Vec::new();
     let mut functions = Vec::new();
+    // ਮੋਡੀਊਲ canonical, ਇਕਾਈ dialect alias; ਵਰਤ canonical,
+    // ਲਿਆਓ alias; ਜਨਤਕ canonical, ਸਾਂਝਾ alias — same canonical
+    // meaning per the dialect alias layer. Syntax PROPOSED (v0.5).
+    let mut name = None;
+    let mut imports = Vec::new();
+    if p.eat("ਮੋਡੀਊਲ") || p.eat("ਇਕਾਈ") {
+        name = Some(p.name()?);
+        p.need(";")?;
+    }
+    while p.eat("ਵਰਤ") || p.eat("ਲਿਆਓ") {
+        imports.push(p.name()?);
+        p.need(";")?;
+    }
     while p.peek().is_some() {
         if p.at("ਅਸੁਰੱਖਿਅਤ") {
             storage.push(p.storage()?);
@@ -992,10 +1035,13 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
         } else if p.at("ਚੋਣ") || p.at("ਚੁਣਾਅ") {
             p.enum_decl()?;
         } else {
-            functions.push(p.function()?);
+            let public = p.eat("ਜਨਤਕ") || p.eat("ਸਾਂਝਾ");
+            functions.push(p.function(public)?);
         }
     }
     Ok(Module {
+        name,
+        imports,
         storage,
         structs: p.structs,
         enums: p.enums,

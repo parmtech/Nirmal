@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **82 covered, 3 partial, 45 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **87 covered, 3 partial, 40 deferred.**
 Dialect cases v0.10-01..20 deferred ne — saariyaan boliyaan ikko matlab, ambiguity te clarification, hale implemented nahi.
 License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental hai.
 
@@ -19,6 +19,9 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
   width/signedness conversion nahi, overflow/divide trap har width te.
   Float ਦਸ਼ਮਲਵ੩੨/੬੪ (IEEE, native float/double, NaN equality false, koi
   fast-math nahi) te ਅੱਖਰ (Unicode scalar, surrogate reject) vi chalde ne.
+  Modules subset: ਮੋਡੀਊਲ/ਵਰਤ/ਜਨਤਕ (aliases ਇਕਾਈ/ਲਿਆਓ/ਸਾਂਝਾ), qualified
+  call, private/missing/cyclic/duplicate-normalized reject, whole-program
+  linking (koi runtime dispatch nahi); separate compilation hale nahi.
   Checked conversion ਜਾਂਚਬਦਲੀ (alias ਪਰਖਬਦਲੀ) — spelling PROPOSED hai,
   target context to aunda hai, guess nahi; NaN/inf/out-of-range trap karda
   hai jado tak ਨਤੀਜਾ (v0.5) value vich failure na deve.

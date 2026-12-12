@@ -850,6 +850,9 @@ impl<'a> Body<'a> {
             }
         }
         match expr {
+            Expr::QualifiedCall(module, name, _, _) => Err(format!(
+                "missing import: '{module}::{name}' is a module call; ਵਰਤ {module}; and link the modules first (v0.5-13)"
+            )),
             Expr::StructLit(name, inits) => {
                 let (index, decl) = self
                     .structs

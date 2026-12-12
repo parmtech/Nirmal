@@ -59,11 +59,11 @@ v0.5-07	spec/FUNCTIONS-MODULES-v0.5.md	Conflicting borrowed arguments rejected.	
 v0.5-08	spec/FUNCTIONS-MODULES-v0.5.md	Recursion with a base case accepted.	covered	functions.nirmal ਮੁੱਖ
 v0.5-09	spec/FUNCTIONS-MODULES-v0.5.md	Duplicate declaration rejected.	covered	duplicate_names_and_scope
 v0.5-10	spec/FUNCTIONS-MODULES-v0.5.md	Local scope escape rejected.	covered	duplicate_names_and_scope
-v0.5-11	spec/FUNCTIONS-MODULES-v0.5.md	Public module export accessible.	deferred	-
-v0.5-12	spec/FUNCTIONS-MODULES-v0.5.md	Private item access rejected.	deferred	-
-v0.5-13	spec/FUNCTIONS-MODULES-v0.5.md	Missing import diagnosed.	deferred	-
-v0.5-14	spec/FUNCTIONS-MODULES-v0.5.md	Duplicate normalized module name rejected.	deferred	-
-v0.5-15	spec/FUNCTIONS-MODULES-v0.5.md	Cyclic imports diagnosed in initial subset.	deferred	-
+v0.5-11	spec/FUNCTIONS-MODULES-v0.5.md	Public module export accessible.	covered	module-main.nirmal+module-math.nirmal ਮੁੱਖ exit 42 (modules_link_and_run)
+v0.5-12	spec/FUNCTIONS-MODULES-v0.5.md	Private item access rejected.	covered	modules::tests::v05_modules_subset private item rejected
+v0.5-13	spec/FUNCTIONS-MODULES-v0.5.md	Missing import diagnosed.	covered	modules::tests::v05_modules_subset missing import diagnosed
+v0.5-14	spec/FUNCTIONS-MODULES-v0.5.md	Duplicate normalized module name rejected.	covered	modules::tests::v05_modules_subset duplicate normalized module rejected
+v0.5-15	spec/FUNCTIONS-MODULES-v0.5.md	Cyclic imports diagnosed in initial subset.	covered	modules::tests::v05_modules_subset cyclic imports rejected
 v0.5-16	spec/FUNCTIONS-MODULES-v0.5.md	Invalid function pointer signature rejected.	deferred	-
 v0.5-17	spec/FUNCTIONS-MODULES-v0.5.md	Recoverable error represented by active tagged variant.	covered	enum.nirmal ਮੁੱਖ (ਨਤੀਜਾ ਸਫਲ/ਅਸਫਲ tagged variant, ਮਿਲਾਨ dispatch)
 v0.5-18	spec/FUNCTIONS-MODULES-v0.5.md	Non-exhaustive result handling rejected once match is specified.	covered	check::tests::v05_enum_match_subset non-exhaustive ਮਿਲਾਨ rejected, missing arm named

@@ -822,6 +822,8 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     // operand's native LLVM width (i8 stays i8) with no widening or boxing.
     fn expr_ctx(&mut self, expr: &'a Expr, expected: Option<Ty>) -> Value {
         match expr {
+            // Checker rejects unlinked module calls before codegen.
+            Expr::QualifiedCall(..) => unreachable!("unlinked module call"),
             Expr::Bool(b) => Value(Ty::Bool, b.to_string()),
             Expr::Int(n) => {
                 if let Some(kind) = expected.filter(|t| t.is_float()) {

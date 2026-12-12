@@ -270,3 +270,30 @@ nahi diseya, is layi koi quantum claim nahi.
 **E6b generic ਨਤੀਜਾ<T,E>:** same fib(32) program generic form vich
 min/median 0.018/0.018s, 15,920 B, exit 42 — monomorphization da
 koi runtime cost nahi, E6 numbers hi lagu ne. Zig hale vi not measured.
+
+## E7. Modules fib(32) cross-module call (2026-12-12, N1 v0.5)
+
+**Tareeka:** whole-program linking — functions `ਮੋਡੀਊਲ::ਕੰਮ` naam naal
+rename, qualified calls rewrite, phir ohi native codegen. Koi runtime
+dispatch/allocation/module bookkeeping nahi; module boundary compile
+time te khatam ho jandi hai. Benchmark: fib(32) ਗਣਿਤ module vich,
+ਪਰਖ module to qualified call, result verify exit 42, -O2, 9 runs,
+x86_64 shared VM. C/Rust equivalents plain fib (unchecked add);
+Nirmal checked add (overflow trap) — eh farak number vich shamil hai.
+Zig toolchain available nahi — compare nahi hoya, gap hai.
+
+| Program | min (s) | median (s) | binary size (bytes) |
+|---|---|---|---|
+| Nirmal modules | 0.018 | 0.018 | 15,920 |
+| C clang -O2 | 0.011 | 0.011 | 15,960 |
+| C gcc -O2 | 0.006 | 0.006 | 15,800 |
+| Rust -O | 0.011 | 0.013 | 3,663,648 |
+| Zig | — not measured (toolchain unavailable) | | |
+
+**Faisla (haar sach likhi):** is run vich Nirmal C/Rust to slow hai.
+Module linking da apna cost zero hai (binary size E6 barabar, ohi
+codegen), farak checked arithmetic + noisy shared VM da lagda hai —
+E6 vich ohi checked add C to tez si, is layi ik run to koi general
+claim nahi. Agla experiment: checked-add trap placement optimize
+karke dobara measure karna. Quantum-simulation lagu nahi hoyi —
+module linking deterministic classical masla hai, koi quantum claim nahi.
