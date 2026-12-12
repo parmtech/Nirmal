@@ -4063,5 +4063,39 @@ sha256 62ebab2e, IR 1,226,811 B, source
 557,865 B, stage2 233,192 B. Cargo lib 110 +
 bin 11 + conformance 4 + dialect 6 + native
 22/22 + text 4 pass (E143 native assert add).
+
+### E145. Ownership/move differential gehara + moved-holder fix (2026-12-13, C06)
+
+Move baad use hor context probe kite (81 case):
+call arg, struct/enum literal, loop, branch ikko
+side move, match arm, copy type (scalar/text/
+struct/enum/shared) use-after-bind/call. Copy
+type match pehlan hi san; move-only (&mut/DMA/
+droppable ਸਫਾਈ) branch/match-arm/two-arg use
+dono-reject pehlan hi san. Tin diff mile:
+(1) emitter self-assign move-only (r=r, a=a, t=t)
+baad use accept karda si, stage0 reject;
+(2) call-arg move baad owner use (write/shared/
+&mut, cond/nested/decl/assign context) emitter
+reject karda si, stage0 accept (v0.5-06 borrow
+call baad khatam); (3) bare naam eval (r;, t;)
+emitter moved gin ke baad wala use reject karda
+si, stage0 eval move nahi karda. Fix: conflict
+scan (ਉਧਾਰਟਕਰਾਅ, borrow creation, owner read,
+assign held check, fused scan) moved holder nu
+chhad dinda hai, self-assign move-only baad
+binding moved rehnda hai, bare naam eval &mut/DMA
+da moved jhanda wapas saaf karda hai (droppable
+eval dono-reject barkarar). Loop vich move dobara
+iteration te linear checker dono accept karde ne
+-- known-gap sach, guarantee da daava nahi.
+Differential borrow synthetic 21 case add (12
+match exit 42, 9 dono-reject); cases 925, match
+688, both-reject 237, known-gap 0, mismatch 0,
+elapsed 242.9 s. Bootstrap byte-identical sha256
+aeeeec71, IR 1,233,826 B, source 560,319 B,
+stage2 233,192 B. Cargo lib 110 + bin 11 +
+conformance 4 + dialect 6 + native 22/22 + text 4
+pass (E145 native assert add).
 - E143 negation baskaro/baskar enough-stop har script stage0+selfhost, corpus 186 -> 198, Blocked act kadey nahi (joined token hi, bare bas ambiguous); conformance 127/8/0 of 135 partial native pending.
 - E144 negation bandkaro/bandkar stop-do har script stage0+selfhost, corpus 198 -> 210, Blocked act kadey nahi (joined token hi); conformance 127/8/0 of 135 partial native pending.

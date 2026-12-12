@@ -229,6 +229,16 @@ karda si jithe emitter reject: *(expr) temporary
 deref, returned-borrow owner (stage0 checker
 returned borrow track nahi karda, known-gap sach
 — emitter hun stage0 barabar accept karda hai).
+E145: ownership/move differential gehara — copy
+type use-after-bind/call match; move-only
+(&mut/DMA/droppable) branch/match-arm/self-assign
+use dono-reject. Fix: moved holder owner nu nahi
+rokda (call-arg move baad owner usable v0.5-06,
+emitter pehlan reject karda si), self-assign
+move-only baad binding moved (emitter pehlan use
+accept karda si), bare naam eval move nahi karda.
+Loop vich move dobara iteration linear checker
+dono accept karde ne, known-gap sach.
 
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
@@ -1854,6 +1864,35 @@ def main():
         "storage-ref-elem": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [&ਪੂਰਨ੩੨; 2];\n" + M % "ਬਦਲ x=42; ਅਸੁਰੱਖਿਅਤ { ਖ[0]=&x; ਵਾਪਸ *ਖ[0]; }",
         "match-arm-held-mut": "ਚੋਣ ਨਤੀਜਾ { ਕੁਝ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n" + INC + M % "ਬਦਲ x=41; ਰੱਖ e=ਨਤੀਜਾ::ਕੁਝ(1); ਰੱਖ a=&x; ਮਿਲਾਨ e { ਕੁਝ(v) => { ਵਧਾਓ(&ਬਦਲ x); } ਕੁਝਨਹੀਂ => { } } ਵਾਪਸ *a;",
         "held-shared-deref-temp-mut": M % "ਬਦਲ x=42; ਰੱਖ a=&x; ਜੇ *(&ਬਦਲ x)!=42 { ਵਾਪਸ 1; } ਵਾਪਸ *a;",
+        # E145: ownership/move gehara — copy type (scalar/
+        # text/struct/enum/shared) use-after-bind/call
+        # match; move-only (&mut/DMA/droppable) branch/
+        # match-arm/self-assign use dono-reject. Call-arg
+        # move baad owner usable (v0.5-06), bare naam eval
+        # move nahi karda. Loop vich move dobara iteration
+        # linear checker dono accept karde ne (known-gap
+        # sach, guarantee da daava nahi).
+        "copy-text-call": "ਕੰਮ ਵੇਖੋ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਲਿਖੋ(s); ਵਾਪਸ 42; }\n" + M % "ਰੱਖ s=\"ਪੰਜਾਬੀ\"; ਜੇ ਵੇਖੋ(s)!=42 { ਵਾਪਸ 1; } ਲਿਖੋ(s); ਵਾਪਸ 42;",
+        "copy-struct-after": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n" + M % "ਰੱਖ p=ਬਿੰਦੂ { x: 21 }; ਰੱਖ q=p; ਵਾਪਸ p.x + q.x;",
+        "copy-enum-after": "ਚੋਣ ਨਤੀਜਾ { ਕੁਝ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n" + M % "ਰੱਖ e=ਨਤੀਜਾ::ਕੁਝ(42); ਰੱਖ f=e; ਮਿਲਾਨ f { ਕੁਝ(v) => { ਵਾਪਸ v; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 1; } }",
+        "call-move-owner-write": INC + M % "ਬਦਲ x=41; ਰੱਖ r=&ਬਦਲ x; ਵਧਾਓ(r); x=42; ਵਾਪਸ x;",
+        "call-move-owner-shared": INC + M % "ਬਦਲ x=41; ਰੱਖ r=&ਬਦਲ x; ਵਧਾਓ(r); ਰੱਖ a=&x; ਵਾਪਸ *a + 1;",
+        "cond-move-then-owner": "ਕੰਮ ਲਓ(r: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *r; }\n" + INC + M % "ਬਦਲ x=41; ਰੱਖ r=&ਬਦਲ x; ਜੇ ਲਓ(r)==41 { ਵਧਾਓ(&ਬਦਲ x); ਵਾਪਸ x; } ਵਾਪਸ 1;",
+        "nested-call-owner-arg": "ਕੰਮ ਲਓ(r: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *r; }\nਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a + *b; }\n" + M % "ਬਦਲ x=21; ਰੱਖ r=&ਬਦਲ x; ਵਾਪਸ ਜੋੜ(ਲਓ(r), &ਬਦਲ x);",
+        "eval-mut-twice": M % "ਬਦਲ x=42; ਰੱਖ r=&ਬਦਲ x; r; r; ਵਾਪਸ *r;",
+        "eval-dma": M % "ਬਦਲ x=42; ਰੱਖ t: ਡੀਐਮਏ<ਪੂਰਨ੩੨> = ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x); t; ਰੱਖ back=ਡੀਐਮਏਮੁਕੰਮਲ(t); ਵਾਪਸ *back;",
+        "self-assign-mut-nous": M % "ਬਦਲ x=42; ਬਦਲ r=&ਬਦਲ x; r=r; ਵਾਪਸ 42;",
+        "drop-reinit-after-move": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; ੧];\nਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\nਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) { ਗਿਣਤੀ[0] = ਗਿਣਤੀ[0] + 1; }\n" + M % "ਬਦਲ a=ਸਾਧਨ { ਮੁੱਲ: 1 }; ਰੱਖ b=a; a=ਸਾਧਨ { ਮੁੱਲ: 42 }; ਵਾਪਸ a.ਮੁੱਲ;",
+        "loop-move-linear-gap": "ਕੰਮ ਲਓ(r: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *r; }\n" + M % "ਬਦਲ x=42; ਰੱਖ r=&ਬਦਲ x; ਬਦਲ i=0; ਜਦਤੱਕ i<2 { ਜੇ ਲਓ(r)!=42 { ਵਾਪਸ 1; } i=i+1; } ਵਾਪਸ 42;",
+        "self-assign-mut-use": M % "ਬਦਲ x=42; ਬਦਲ r=&ਬਦਲ x; r=r; ਵਾਪਸ *r;",
+        "self-assign-drop-use": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; ੧];\nਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\nਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) { ਗਿਣਤੀ[0] = ਗਿਣਤੀ[0] + 1; }\n" + M % "ਬਦਲ a=ਸਾਧਨ { ਮੁੱਲ: 42 }; a=a; ਵਾਪਸ a.ਮੁੱਲ;",
+        "self-assign-dma-use": M % "ਬਦਲ x=42; ਬਦਲ t: ਡੀਐਮਏ<ਪੂਰਨ੩੨> = ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x); t=t; ਰੱਖ back=ਡੀਐਮਏਮੁਕੰਮਲ(t); ਵਾਪਸ *back;",
+        "branch-both-move": "ਕੰਮ ਲਓ(r: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *r; }\n" + M % "ਬਦਲ x=42; ਰੱਖ r=&ਬਦਲ x; ਜੇ ਸੱਚ { ਜੇ ਲਓ(r)!=42 { ਵਾਪਸ 1; } } ਨਹੀਂਤਾਂ { ਜੇ ਲਓ(r)!=42 { ਵਾਪਸ 1; } } ਵਾਪਸ 42;",
+        "match-both-arms-move": "ਚੋਣ ਨਤੀਜਾ { ਕੁਝ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\nਕੰਮ ਲਓ(r: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *r; }\n" + M % "ਬਦਲ x=42; ਰੱਖ r=&ਬਦਲ x; ਰੱਖ e=ਨਤੀਜਾ::ਕੁਝ(1); ਮਿਲਾਨ e { ਕੁਝ(v) => { ਜੇ ਲਓ(r)!=42 { ਵਾਪਸ 1; } } ਕੁਝਨਹੀਂ => { ਜੇ ਲਓ(r)!=42 { ਵਾਪਸ 1; } } } ਵਾਪਸ 42;",
+        "drop-branch-use-after": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; ੧];\nਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\nਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) { ਗਿਣਤੀ[0] = ਗਿਣਤੀ[0] + 1; }\n" + M % "ਰੱਖ a=ਸਾਧਨ { ਮੁੱਲ: 42 }; ਜੇ ਸੱਚ { ਰੱਖ b=a; ਜੇ b.ਮੁੱਲ!=42 { ਵਾਪਸ 1; } } ਵਾਪਸ a.ਮੁੱਲ;",
+        "dma-complete-twice": M % "ਬਦਲ x=42; ਰੱਖ t: ਡੀਐਮਏ<ਪੂਰਨ੩੨> = ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x); ਰੱਖ a=ਡੀਐਮਏਮੁਕੰਮਲ(t); ਰੱਖ b=ਡੀਐਮਏਮੁਕੰਮਲ(t); ਵਾਪਸ *a;",
+        "two-args-same-mut": "ਕੰਮ ਜੋੜ(a: &ਬਦਲ ਪੂਰਨ੩੨, b: &ਬਦਲ ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ *a + *b; }\n" + M % "ਬਦਲ x=21; ਰੱਖ r=&ਬਦਲ x; ਵਾਪਸ ਜੋੜ(r, r);",
+        "eval-drop-use": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; ੧];\nਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\nਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) { ਗਿਣਤੀ[0] = ਗਿਣਤੀ[0] + 1; }\n" + M % "ਰੱਖ a=ਸਾਧਨ { ਮੁੱਲ: 42 }; a; ਵਾਪਸ a.ਮੁੱਲ;",
     }
     bor_reject = {"mut-use-after-move", "mut-shared-conflict",
                   "shared-then-mut", "mut-two",
@@ -1877,7 +1916,12 @@ def main():
                   "return-reborrow-local", "return-copy-borrow",
                   "struct-ref-fields", "enum-two-ref-payload",
                   "storage-ref-elem", "match-arm-held-mut",
-                  "held-shared-deref-temp-mut"}
+                  "held-shared-deref-temp-mut",
+                  "self-assign-mut-use", "self-assign-drop-use",
+                  "self-assign-dma-use", "branch-both-move",
+                  "match-both-arms-move",
+                  "drop-branch-use-after", "dma-complete-twice",
+                  "two-args-same-mut", "eval-drop-use"}
     def _synth_bor_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item
