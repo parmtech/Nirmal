@@ -227,6 +227,16 @@ const NEGATION: &[&str] = &[
     "ہٹ",
     "हटो",
     "हट",
+    // E142 rehndo/chhaddo leave-it forms (PROPOSED forms):
+    // joined token hi; completive chhadd (kholh chhadd) negation nahi.
+    "ਰਹਿਣਦੋ",
+    "ਛੱਡੋ",
+    "rehndo",
+    "chhaddo",
+    "رہندو",
+    "چھڈو",
+    "रहनेदो",
+    "छोड़ो",
 ];
 
 /// Joined negation (v0.10-07 hor forms): ਨਾਖੋਲ੍ਹ / ਨਾਕਰੋ /
@@ -901,6 +911,28 @@ mod tests {
             ("a.txt hatt mitana", Intent::Delete),
             ("a.txt ਹਟ ਵਿਖਾ", Intent::Show),
             ("a.txt hatto dikhana", Intent::Show),
+        ] {
+            assert_eq!(
+                resolve(text, &["a.txt"]),
+                Resolution::Blocked { intent },
+                "{text}"
+            );
+        }
+        // E142 rehndo/chhaddo leave-it har script:
+        // sahi intent Blocked, act kadey nahi (corpus 174 -> 186).
+        for (text, intent) in [
+            ("a.txt ਰਹਿਣਦੋ ਖੋਲ੍ਹ", Intent::Open),
+            ("a.txt ਛੱਡੋ ਖੋਲ੍ਹ", Intent::Open),
+            ("a.txt rehndo khol", Intent::Open),
+            ("a.txt chhaddo khol", Intent::Open),
+            ("a.txt رہندو کھول", Intent::Open),
+            ("a.txt چھڈو کھول", Intent::Open),
+            ("a.txt रहनेदो खोलो", Intent::Open),
+            ("a.txt छोड़ो खोलना", Intent::Open),
+            ("a.txt ਰਹਿਣਦੋ ਮਿਟਾ", Intent::Delete),
+            ("a.txt chhaddo mitana", Intent::Delete),
+            ("a.txt ਛੱਡੋ ਵਿਖਾ", Intent::Show),
+            ("a.txt rehndo dikhana", Intent::Show),
         ] {
             assert_eq!(
                 resolve(text, &["a.txt"]),
