@@ -1,5 +1,9 @@
 # Nirmal v0.2 — Example-driven language rules
-Status: draft RFC; examples are proposed source and have not been compiled. Extends LANGUAGE-RULES.md v0.1 without silently changing its semantics.
+Status: draft RFC, par **examples hun compile hunde ne** — Example 1 = `compiler/tests/fixtures/sum42.nirmal` (exit 42), Example 2 = `loop15.nirmal` (exit 15), Example 3 = `short-circuit.nirmal` (exit 0/1/7); sab `manifest.tsv` vich evidence naal ne.
+
+ਪੰਜਾਬੀ ਵਿੱਚ: ਹੇਠਾਂ ਤਿੰਨ ਮਿਸਾਲਾਂ ਹਨ — ਜੋੜ, ਗਿਣਤੀ ਵਾਲਾ ਚੱਕਰ (loop), ਤੇ ਫ਼ੈਸਲਾ (ਜੇ/ਨਹੀਂਤਾਂ)। ਹਰ ਮਿਸਾਲ ਦੇ ਹੇਠਾਂ ਉਸ ਦਾ ਨਿਯਮ ਤੇ ਉਮੀਦ ਵਾਲਾ ਜਵਾਬ ਲਿਖਿਆ ਹੈ। ਨਵਾਂ ਬੰਦਾ ਪਹਿਲਾਂ ਇਹ ਤਿੰਨੇ ਚਲਾ ਕੇ ਵੇਖੇ, ਫਿਰ [ਸਲਾਮ](../../kernel/greet.nirmal) ਨਾਲ ਲਿਖਤ (text) ਸਿੱਖੇ।
+
+Extends LANGUAGE-RULES.md v0.1 without silently changing its semantics.
 
 ## Example 1: arithmetic and immutable bindings
 ```text
@@ -54,4 +58,4 @@ Expected: (10,0) returns 0 without division; (10,2) returns 1; (-10,2) returns 0
 | ਰੋਕ outside a loop | Static error |
 
 ## Next decisions
-Specify integer widths and keyword spellings; arrays/slices and bounds; ownership, lifetime and aliasing; module visibility; ABI and freestanding behavior. Add machine-readable fixtures once a reference grammar is agreed. Prototype lexer/parser only after review, then use these cases as acceptance criteria. No performance or memory-safety claim is established by these examples.
+Specify integer widths and keyword spellings; arrays/slices and bounds; ownership, lifetime and aliasing; module visibility; ABI and freestanding behavior. Machine-readable fixtures ban chuke ne (`compiler/tests/fixtures/manifest.tsv`); navein cases othe hi add karo, sirf doc vich nahi. No performance or memory-safety claim is established by these examples.
