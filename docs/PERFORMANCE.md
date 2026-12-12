@@ -346,3 +346,12 @@ oh speed surakhya chhad ke hi mildi hai, manzoor nahi. Asal agla
 try range proof hai (N2 E10 conclusion ohi): je operand di hadd
 pakki hove taan check emit hi na karo. Quantum-simulation lagu
 nahi hoyi — overflow check deterministic classical masla hai.
+
+## E11. Function pointer indirect call (2026-12-12, N1 v0.5-16)
+
+fib(32) entry call through ਕੰਮਪਤਾ vs direct, -O2, 15 runs, exit 42:
+Nirmal fnptr 0.0184/0.0193s, 15,920 B · Nirmal direct
+0.0182/0.0188s · C clang fnptr (unchecked) 0.0106/0.0111s,
+15,968 B. Indirect entry call da cost noise andar hai (ik call);
+checked-arithmetic farak E9 wala hi hai. Zig not measured
+(toolchain unavailable). Quantum-simulation lagu nahi hoyi.

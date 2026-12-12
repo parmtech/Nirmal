@@ -64,7 +64,7 @@ v0.5-12	spec/FUNCTIONS-MODULES-v0.5.md	Private item access rejected.	covered	mod
 v0.5-13	spec/FUNCTIONS-MODULES-v0.5.md	Missing import diagnosed.	covered	modules::tests::v05_modules_subset missing import diagnosed
 v0.5-14	spec/FUNCTIONS-MODULES-v0.5.md	Duplicate normalized module name rejected.	covered	modules::tests::v05_modules_subset duplicate normalized module rejected
 v0.5-15	spec/FUNCTIONS-MODULES-v0.5.md	Cyclic imports diagnosed in initial subset.	covered	modules::tests::v05_modules_subset cyclic imports rejected
-v0.5-16	spec/FUNCTIONS-MODULES-v0.5.md	Invalid function pointer signature rejected.	deferred	-
+v0.5-16	spec/FUNCTIONS-MODULES-v0.5.md	Invalid function pointer signature rejected.	covered	check::tests::v05_function_pointer_subset + fnptr.nirmal ਮੁੱਖ exit 42
 v0.5-17	spec/FUNCTIONS-MODULES-v0.5.md	Recoverable error represented by active tagged variant.	covered	enum.nirmal ਮੁੱਖ (ਨਤੀਜਾ ਸਫਲ/ਅਸਫਲ tagged variant, ਮਿਲਾਨ dispatch)
 v0.5-18	spec/FUNCTIONS-MODULES-v0.5.md	Non-exhaustive result handling rejected once match is specified.	covered	check::tests::v05_enum_match_subset non-exhaustive ਮਿਲਾਨ rejected, missing arm named
 v0.5-19	spec/FUNCTIONS-MODULES-v0.5.md	Freestanding ordinary calls introduce no mandatory allocator dependency.	covered	object_has_machine_code_and_no_host_dependencies
