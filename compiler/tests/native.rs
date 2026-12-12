@@ -3828,6 +3828,44 @@ mod linux {
             !String::from_utf8_lossy(&emitted.stdout).contains("ਗ਼ਲਤੀ"),
             "error output valid IR saaf"
         );
+        // E173 CLI arg: --help/-h/--version pehli
+        // ਦਲੀਲ te rc0 usage/version (pehlan file samajh
+        // ke rc1 si); duplicate --entry ate pehli file
+        // ton baad unknown dash flag rc1 reject.
+        for (args, rc, needle) in [
+            (vec!["--help"], 0, "ਵਰਤੋਂ: emitter"),
+            (vec!["-h"], 0, "ਵਰਤੋਂ: emitter"),
+            (vec!["--version"], 0, "nirmal-emitter"),
+        ] {
+            let emitted = Command::new(&emitter).args(&args).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(rc), "cli {args:?} rc");
+            assert!(
+                String::from_utf8_lossy(&emitted.stdout).contains(needle),
+                "cli {args:?} output"
+            );
+        }
+        fs::write(
+            &input,
+            "ਕੰਮ ਹੋਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 7; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        for args in [
+            vec!["--entry", "ਹੋਰ", "--entry", "ਮੁੱਖ"],
+            vec!["--bogus"],
+            vec!["-o", "out.ll"],
+        ] {
+            let emitted = Command::new(&emitter)
+                .arg(&input)
+                .args(&args)
+                .output()
+                .unwrap();
+            assert_eq!(
+                emitted.status.code(),
+                Some(1),
+                "cli reject {args:?} rc"
+            );
+        }
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(

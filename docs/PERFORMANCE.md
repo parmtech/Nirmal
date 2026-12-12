@@ -4778,6 +4778,44 @@ Cargo lib 110 + bin 11 + conformance 4 + dialect
 6 + native 22/22 + text 4 pass (E172 native assert
 add; sync test load vich flaky fail hoya, ikalla
 rerun pass).
+### E173. CLI arg differential (2026-12-13, C06)
+
+Probe 32 case stage0 emit-ir vs emitter (plain,
+entry, entry-first/dup/missing-val/eq/unknown/
+flag-val/long/empty, unknown flag, dashdash,
+dash-file, dup-file, missing, missing-2nd, -o,
+-o missing/dup, --help/-h/--version, help-after,
+no-args, --export, --single-core, --fma-contract,
+--float-reassoc, -O2, empty-arg, dir-arg).
+Tin diff fix: (1) --help/-h/--version pehli ਦਲੀਲ
+te stage0 rc0 usage/version, emitter file samajh
+ke rc1 si; hun rc0 usage (182B, -o aadi gap sach
+usage vich hi likhya) / version. (2) Duplicate
+--entry emitter akheer wala jitda si rc42, stage0
+repeated option reject; hun rc1 dono-reject.
+(3) Pehli file ton baad unknown dash flag hun
+explicit rc1 (pehlan missing-file raah rc1 si,
+dash-naam wali file hove taan padh lainda si);
+pehli dash-file barkarar, ate file-scan da adha
+--e check poora --entry kita (--e1234 naam wali
+file chup-chaap skip ho ke reject hundi si, hun
+rc42 match). Known-gap sach: -o/--export/
+--single-core/--fma-contract/--float-reassoc
+stage0 accept, emitter reject — -o exact semantics
+(reject te file na bane, purani file na chhede)
+buffering bina nahi bandi, language vich
+bytes->text hai hi nahi; --entry file ton pehlan
+emitter permissive hai, stage0 pehli ਦਲੀਲ input
+slot hai is layi reject. Fixture clang -O2 exit 42.
+Differential cli section 23 case (6 match, 11
+both-reject, 6 gap sirf cli_gap ginati vich);
+cases 1248, match 854, both-reject 394, known-gap
+0, mismatch 0, cli_cases=23 cli_gap=6.
+Bootstrap byte-identical sha256 ec6b59f4, IR
+1,380,408 B, source 630,640 B, stage2 245,888 B.
+Cargo lib 110 + bin 11 + conformance 4 + dialect
+6 + native 22/22 + text 4 pass (E173 native assert
+add).
 - E165 deferred basant/hunaal season har script stage0+selfhost, corpus 450 -> 462, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E166 deferred hafta/mahina duration har script stage0+selfhost, corpus 462 -> 474, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E167 deferred saal/varha duration har script stage0+selfhost, corpus 474 -> 486, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
