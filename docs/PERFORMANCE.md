@@ -3579,3 +3579,12 @@ Devanagari) stage0 + selfhost intent parity, sahi
 intent Blocked, act kadey nahi. Native corpus hale
 pending, conformance partial 127/8/0 of 135 barkarar,
 covered daava nahi. Release publish nahi.
+
+### E135. Negation manahi/nikhedhi corpus 102 -> 114 (2026-12-13, N1)
+
+v0.10-07 partial agge: manahi/nikhedhi prohibition forms
+(PROPOSED) har script (Gurmukhi/Roman/Shahmukhi/
+Devanagari) stage0 + selfhost intent parity, sahi
+intent Blocked, act kadey nahi. Native corpus hale
+pending, conformance partial 127/8/0 of 135 barkarar,
+covered daava nahi. Release publish nahi.

@@ -53,7 +53,7 @@
 }
 
 ਕੰਮ ਨਕਾਰਸ਼ਬਦ(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਵਾਪਸ ਸਾਰਣੀਵਿੱਚ("ਨਾ ਨਹੀਂ ਨਈਂ ਨਈ ਨਹੀਓਂ ਕਦੇਨਾ ਬਿਲਕੁਲਨਾ ਮਤ na nahi nahin nai mat not never don't dont نہ نہیں نئیں مت नहीं ना मत ਹਰਗਿਜ਼ hargiz हरगिज़ ہرگز naa ਨਾਂਹ ਮਨ੍ਹਾ naah manha ناہ منع नाह मना ਵਰਜਿਆ ਪਾਬੰਦੀ varjia pabandi ورجیا پابندی वर्जित पाबंदी", s, start, len);
+    ਵਾਪਸ ਸਾਰਣੀਵਿੱਚ("ਨਾ ਨਹੀਂ ਨਈਂ ਨਈ ਨਹੀਓਂ ਕਦੇਨਾ ਬਿਲਕੁਲਨਾ ਮਤ na nahi nahin nai mat not never don't dont نہ نہیں نئیں مت नहीं ना मत ਹਰਗਿਜ਼ hargiz हरगिज़ ہرگز naa ਨਾਂਹ ਮਨ੍ਹਾ naah manha ناہ منع नाह मना ਵਰਜਿਆ ਪਾਬੰਦੀ varjia pabandi ورجیا پابندی वर्जित पाबंदी ਮਨਾਹੀ ਨਿਖੇਧੀ manahi nikhedhi مناہی نکھیدی मनाही निषेध", s, start, len);
 }
 
 // Joined negation: prefix + known verb/ਕਰ suffix ikko token vich.
@@ -453,6 +453,19 @@
     ਜੇ ਹੱਲ("pabandi mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
     ਜੇ ਹੱਲ("ਪਾਬੰਦੀ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
     ਜੇ ਹੱਲ("varjia dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    // E135 manahi/nikhedhi prohibition: Blocked, act kadey nahi.
+    ਜੇ ਹੱਲ("ਮਨਾਹੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਨਿਖੇਧੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("manahi khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("nikhedhi khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("مناہی کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("نکھیدی کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("मनाही खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("निषेध खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਮਨਾਹੀ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("nikhedhi mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਨਿਖੇਧੀ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("manahi dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
     // Clause scope: dooji clause da positive chalda hai.
     ਜੇ ਹੱਲ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ report.txt", "report.txt") != 101 { fail = fail + 1; }
     // Ambiguity clarify, unknown abstain, guess nahi.
