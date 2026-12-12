@@ -47,3 +47,16 @@ ms) at its best, with a 64-chromosome population instead of
 3-integer state. Verdict: annealing stays (smaller state,
 deterministic); genetic is the documented equal alternative if
 the placement space gains constraints crossover exploits.
+
+## Bee waggle work-stealing (tested 2026-12-12)
+
+`bench_bee.c`, 8 CPUs skewed queues, 200k steal attempts:
+random victim success 49,299 (4.06 probes/success); poll-all
+success 200,000 (8.00 probes/success); **waggle advertisement
+refreshed every 64 attempts: success 190,483 (1.05
+probes/success)**. Cached load advertisement, sampled weighted
+by advertised quality, nearly matches polling at ~1/8 the
+probes. Adopted as the work-stealing design for >2 CPUs:
+advertise queue length in per-CPU state, refresh lazily, steal
+weighted-random. Stale advertisement (refresh every 1024)
+collapses to random (50,892) — freshness is the mechanism.
