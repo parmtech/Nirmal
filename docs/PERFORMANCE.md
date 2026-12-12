@@ -3233,6 +3233,65 @@ Bootstrap byte-identical sha256
 326fa376b5539ae0f8e5c7d732ea6b47bf516c281990a5d743b24bb7da9f1a90,
 IR 1,336,197 B, source 501,849 B, stage2 229,784 B.
 Cargo lib 110 + bin 11 + 4 + 2 + native 22/22 + 4 pass.
+### E128. If-no-else empty else block elimination (2026-12-13, C06)
+Br fallthrough analysis (self-emit 1,202,129 B):
+unconditional br 4,352, agle label te fallthrough
+3,291 (48,977 B), conditional br dono target ikko
+0; khaali block (label + br) 2,055 (42,611 B).
+Sab ton wadda safe pattern if-no-else da khaali else
+block si. Hun ਹੋਰਬਲਾਕਹੈ pre-scan (string/char/comment
+andar de brace ginati vich nahi, direct ਸਰੋਤਬਾਈਟਾਂ
+access, 512-byte scan cap, fail-safe purana raah)
+naal no-else te cond sidha join label te janda hai;
+else/else-if/then-return barkarar. Vadda then-block
+cap paar kare taan purana raah, khaali else rehnda
+hai.
+Fixture no-else/else/else-if/then-return/string-brace
+clang -O0/-O2 exit 42 stage0 barabar, IR 1,723 ->
+1,672 B.
+Ikko-input (purana emitter source) self-emit IR
+1,202,129 -> 1,172,049 B (-30,080, -2.50%).
+Self-emit time 30-run interleaved: cap 256 te median
+barabar (+1.0%/-0.2% do run), cap 512 load vich
+pakka number nahi; uncapped scan +3-4% slow si, is
+layi cap rakheya. Speed dawa nahi.
+Main merge (N1 atomic rmw E123) conflict ikko hunk
+si: main de sub/and/or/xor ops + E127 ਪਤਾਛਾਪੋ dono
+barkarar, function ginati union 168 = merged 168.
+Differential merged main te cases 686 match 478
+both-reject 208 known-gap 0 mismatch 0 elapsed
+175.1 s. Dooji main merge (N1 cmpxchg E124) baad
+cmpxchg storage ptr vi ਪਤਾਛਾਪੋ naal fix kita
+(negative sentinel %t undefined si), fixture exit 42.
+Bootstrap byte-identical sha256
+ebf84e3076d5b68ef9966dba77f5f2965501a0d9c1ae3105287414f8df17d6fa,
+IR 1,195,872 B, source 528,737 B, stage2 234,304 B.
+Cargo lib 110 + bin 11 + 4 + 6 + native 22/22 + 4 pass
+(E128 native assert add).
+### E127. Storage gep-zero elimination (2026-12-13, C06)
+Top IR waste dobara analysis (self-emit 1,249,118 B):
+br 261,105 B (20.9%), load 220,806 (17.7%), icmp
+161,029 (12.9%), call 147,601 (11.8%), gep 89,744
+(7.2%), store 76,930 (6.2%), label 66,516 (5.3%).
+Sab ton wadda safe pattern gep const-0 si: storage
+index known-0 te 1,194 gep line / 46,623 B, ptr sidha
+@gN hi hai (opaque ptr, address ohi). Hun
+ਭੰਡਾਰਪਤਾ/ਪਤਾਛਾਪੋ helper read/write/atomic/prefetch
+chaaron site te; nonzero index gep barkarar.
+Fixture storage read/write/atomic/prefetch index 0 +
+index 2, clang -O0/-O2 exit 42 stage0 barabar.
+Ikko-input self-emit IR 1,249,866 -> 1,202,129 B
+(-47,737, -3.82%), gep const-0 1,194 -> 0.
+Self-emit time 30-run interleaved median 68.83 ->
+67.65 ms (-1.7%), p25 67.34 -> 66.81, min 66.12 ->
+66.03.
+Differential cases 683 match 475 both-reject 208
+known-gap 0 mismatch 0 elapsed 193.0 s.
+Bootstrap byte-identical sha256
+0e59d8dd5feb5af85b3a71d721224bfc9e18139c18661df10b0b02e40c0dc71a,
+IR 1,202,129 B, source 518,520 B, stage2 230,176 B.
+Cargo lib 110 + bin 11 + 4 + 6 + native 22/22 + 4 pass
+(E127 native assert add).
 ### E126. Statement call discard (2026-12-13, C06)
 Self-emit IR vich zero-use assigned call sirf 1 bacha
 si (E125 baad), par aam program vich statement-context

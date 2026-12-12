@@ -2598,6 +2598,88 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "call discard run");
+        // E127 storage gep-zero: index known-0 te gep line
+        // dead, ptr sidha @gN (read/write/atomic/prefetch);
+        // nonzero index gep barkarar.
+        fs::write(
+            &input,
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 4]; \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਗਿਣਤੀ[0] = 40; ਗਿਣਤੀ[2] = 2; \
+             ਅਗਾਊਂਲਿਆਓ(ਗਿਣਤੀ[0]); \
+             ਜੇ ਪਰਮਾਣੂਵਧਾਓ(ਗਿਣਤੀ[0], 2, ਕ੍ਰਮਬੱਧ) != 40 { ਵਾਪਸ 1; } \
+             ਜੇ ਗਿਣਤੀ[0] != 42 { ਵਾਪਸ 2; } \
+             ਵਾਪਸ ਗਿਣਤੀ[0] - ਗਿਣਤੀ[2] + 2; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "gep-zero emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(
+            !ir.contains("getelementptr i32,ptr @g0,i32 0"),
+            "gep const-0 dead: {ir}"
+        );
+        assert!(ir.contains("store i32 40,ptr @g0"), "store @g0: {ir}");
+        assert!(
+            ir.contains("atomicrmw add ptr @g0"),
+            "atomic @g0: {ir}"
+        );
+        assert!(
+            ir.contains("getelementptr i32,ptr @g0,i32 2"),
+            "gep nonzero barkarar: {ir}"
+        );
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "gep-zero run");
+        // E128 if-no-else: khaali else block (label + br
+        // join) emit nahi hunda, cond sidha join label te
+        // janda hai; else/else-if/then-return barkarar.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਬਦਲ x = 0; \
+             ਜੇ x == 0 { x = 10; } \
+             ਜੇ x == 1 { x = 99; } ਨਹੀਂਤਾਂ { x = x + 20; } \
+             ਜੇ x == 30 { x = x + 1; } \
+             ਨਹੀਂਤਾਂ ਜੇ x == 31 { x = 99; } ਨਹੀਂਤਾਂ { x = 98; } \
+             ਜੇ x != 31 { ਵਾਪਸ 1; } \
+             ਲਿਖੋ(\"}\"); \
+             ਜੇ x == 31 { x = x + 11; } \
+             ਵਾਪਸ x; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "if-no-else emit");
+        let ir = String::from_utf8_lossy(&emitted.stdout);
+        assert!(
+            ir.contains("br i1 %t4,label %L0,label %L1\nL0:\n"),
+            "cond sidha join te: {ir}"
+        );
+        assert!(
+            !ir.contains("L1:\nbr label %L1"),
+            "khaali else block nahi: {ir}"
+        );
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "if-no-else run");
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(
