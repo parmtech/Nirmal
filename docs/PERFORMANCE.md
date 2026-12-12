@@ -605,3 +605,21 @@ Tareeka: sab to hola hisse pehla labho (profile), combination try
 karo, C/Rust/Zig bar naal napo, best rakho, document karo. Jinni der
 farak kaafi saaf nahi, experiments jaari — rukna nahi, hadd sirf
 hardware di hai.
+
+### E13. FMA experiment (2026-12-12, N2)
+Baseline mul+add 0.5816s, native 0.4458s, llvm.fma+native
+0.3736s (median 9, exit 107). Baseline x86-64 te FMA nahi,
+rounding ik vaari. APPROVED: explicit FMA intrinsic + target
+opt-in, chup-chaap contraction nahi.
+
+### E14. Safe + tez (2026-12-12, N2)
+SIMD hai (C barabar asm), unroll/O3/native noise. Wadda array
+Nirmal 0.1144 vs C 0.0578 vs i64 accumulator 0.0311s.
+APPROVED: checked-once wide accumulator / slice-sum, ik proof
++ ik check. MPK/hardware bounds hosted te lagu nahi.
+
+### E15. Best techniques (2026-12-12, N2)
+8-accumulator 0.0334s best, sequential i64 0.0383, pairwise
+0.0781 holi, restrict 0.0427 no gain, Kahan exact 1000000
+(plain 999999.99983897537). Jhootha pairwise number pakdeya:
+loop-invariant hoist si.
