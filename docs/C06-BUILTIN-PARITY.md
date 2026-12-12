@@ -21,7 +21,7 @@ list each C06 slice instead of re-grepping.
 | Ends | ਅੰਤ | yes | E71, alias ਅੰਤਵਿੱਚ |
 | CharCount | ਅੱਖਰਗਿਣਤੀ | yes | E70 |
 | FileWrite | ਫਾਈਲਲਿਖੋ | yes | E70 |
-| Checked conversion | ਜਾਂਚਬਦਲੀ | **no** | E64 unmerged (other worker) |
+| Checked conversion | ਜਾਂਚਬਦਲੀ | yes | N1 E71 merged main |
 | Min/Max | ਘੱਟੋਘੱਟ/ਵੱਧੋਵੱਧ | yes | E66 |
 | Alloc/Free | ਯਾਦਵੰਡ/ਯਾਦਛੱਡੋ | **no** | E64 unmerged (other worker) |
 | Quota alloc | ਹੱਦਵੰਡ | **no** | depends on alloc |
@@ -30,9 +30,9 @@ list each C06 slice instead of re-grepping.
 | Prefetch | ਅਗਾਊਂਲਿਆਓ | **no** | other worker |
 | DMA transfer/complete | ਡੀਐਮਏਸੌਂਪੋ/ਡੀਐਮਏਮੁਕੰਮਲ | yes | E62 |
 | Volatile read/write | ਅਸਥਿਰਪੜ੍ਹੋ/ਅਸਥਿਰਲਿਖੋ | **no** | other worker |
-| Atomic load | ਪਰਮਾਣੂਪੜ੍ਹੋ | yes | storage cell only |
-| Atomic store | ਪਰਮਾਣੂਲਿਖੋ | yes | E68, storage cell only |
-| Atomic add | ਪਰਮਾਣੂਵਧਾਓ | yes | storage cell only |
+| Atomic load | ਪਰਮਾਣੂਪੜ੍ਹੋ | yes | storage cell + raw *T (E72) |
+| Atomic store | ਪਰਮਾਣੂਲਿਖੋ | yes | E68 storage, E72 raw *ਬਦਲ T |
+| Atomic add | ਪਰਮਾਣੂਵਧਾਓ | yes | storage cell + raw *ਬਦਲ T (E72) |
 | Fence | ਅੜਿੱਕਾ | yes | E68, unsafe-gated |
 | Register read | ਰਜਿਸਟਰਪੜ੍ਹੋ | **no** | E64 unmerged (other worker) |
 
@@ -42,5 +42,7 @@ floor/ceil/round/trunc, exp/log/pow, memcpy/memset/memmove,
 trap/unreachable, assume. Int-to-int checked narrowing is also
 rejected by stage0 `conversion_allowed`.
 
-Remaining independent C06 gap after E71: atomic
-raw-pointer operand form.
+No remaining independent C06 builtin gap after E72.
+Remaining no-parity rows above belong to other workers
+(volatile, prefetch, partition, register, alloc/quota,
+register/alloc).

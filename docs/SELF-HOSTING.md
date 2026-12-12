@@ -97,3 +97,4 @@ har stage proof naal; complete da daava sirf bootstrap proof te.
 - Atomic store + fence parity E68 (C06): ਪਰਮਾਣੂਲਿਖੋ/ਅੜਿੱਕਾ emitter vich, bootstrap byte-identical sha256 46b924df.
 - File-write + char-count parity E70 (C06): ਫਾਈਲਲਿਖੋ/ਅੱਖਰਗਿਣਤੀ emitter vich, bootstrap byte-identical sha256 d9e05666.
 - Slice/find/starts/ends parity E71 (C06): ਟੁਕੜਾ/ਲੱਭੋ/ਸ਼ੁਰੂ/ਅੰਤ + aliases emitter vich, bootstrap byte-identical sha256 88da9740.
+- Atomic raw-pointer parity E72 (C06): ਪਰਮਾਣੂਪੜ੍ਹੋ/ਲਿਖੋ/ਵਧਾਓ *T/*ਬਦਲ T operand emitter vich, bootstrap byte-identical sha256 6ab4ba13. C06 independent builtin parity mukammal.
