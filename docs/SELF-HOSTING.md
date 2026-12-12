@@ -91,3 +91,4 @@ har stage proof naal; complete da daava sirf bootstrap proof te.
 - DMA parity E62: ਡੀਐਮਏ token emitter vich, bootstrap byte-identical sha256 a745bdf1.
 - Separate compilation E63: ਬਾਹਰੀ/ਜਨਤਕ symbol emitter vich, bootstrap byte-identical sha256 9b69ad64.
 - Mixed-payload parity C09: ਚੋਣ widest-iN slot + ਨਤੀਜਾ<T,E> T != E emitter vich, bootstrap byte-identical sha256 e8a000bd.
+- Min/max parity E66 (C06): ਘੱਟੋਘੱਟ/ਵੱਧੋਵੱਧ emitter vich, bootstrap byte-identical sha256 4bd422e7.

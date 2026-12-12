@@ -1320,6 +1320,49 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "separate run");
+        // Min/max parity E66 (C06): branchless llvm.smin/smax/
+        // umin/umax native width, float IEEE minimum/maximum,
+        // aliases, user-declared function wins; exit 42, and
+        // wrong arity / type mismatch rejected (exit 1).
+        fs::write(
+            &input,
+            "ਕੰਮ ਛੋਟਾ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a + b; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਛੋਟਾ(20, 22) != 42 { ਵਾਪਸ 1; } \
+             ਬਦਲ ਬ: ਕੁਦਰਤੀ੮ = 200; ਜੇ ਘੱਟੋਘੱਟ(ਬ, 255) != 200 { ਵਾਪਸ 2; } \
+             ਜੇ ਵੱਡਾ(0 - 5, 2) != 2 { ਵਾਪਸ 3; } \
+             ਬਦਲ ਫ: ਦਸ਼ਮਲਵ੩੨ = 1.5; ਜੇ ਵੱਧੋਵੱਧ(ਫ, 2.5) != 2.5 { ਵਾਪਸ 4; } \
+             ਬਦਲ c: ਪੂਰਨ੮ = ਘੱਟੋਘੱਟ(100, 42); ਜੇ c != 42 { ਵਾਪਸ 5; } \
+             ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "minmax emit");
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("call i8 @llvm.umin.i8"), "{ir}");
+        assert!(ir.contains("call i32 @llvm.smax.i32"), "{ir}");
+        assert!(ir.contains("call float @llvm.maximum.f32"), "{ir}");
+        assert!(ir.contains("call i8 @llvm.smin.i8"), "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "minmax run");
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਘੱਟੋਘੱਟ(1); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਘੱਟੋਘੱਟ(1, 2, 3); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਬ: ਕੁਦਰਤੀ੮ = 3; ਵਾਪਸ ਘੱਟੋਘੱਟ(ਬ, 1.5); }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "minmax reject: {bad}");
+        }
         // Bootstrap proof E45: stage1 emitter (built by stage0
         // Rust compiler) compiles its own source; clang+host_io
         // builds stage2; stage2 emits byte-identical IR for the
