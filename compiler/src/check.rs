@@ -2045,13 +2045,12 @@ impl<'a> Body<'a> {
                     Ok(Ty::Bool)
                 }
                 "~" => {
-                    // Bitwise not, integer-only (PROPOSED, v0.3).
                     let ty = self.expr_ctx(arg, expected)?;
                     if ty.is_int() {
                         Ok(ty)
                     } else {
                         Err(format!(
-                            "type mismatch for ~: expected an integer type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
+                            "type mismatch for ~: expected an integer type, found {}",
                             spelling(ty)
                         ))
                     }

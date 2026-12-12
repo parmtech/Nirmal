@@ -283,6 +283,27 @@ Nava world-best tech mile taan pehla is table vich entry, phir chhota
 experiment, phir number naal faisla. Bina apne number de koi tech
 "best" nahi aakhi javegi.
 
+## Duniya de best systems — sudhaar karke agge (owner)
+
+Best system di nakal kaafi nahi; ohdi kamzori labh ke **sudhaar** karo,
+phir Nirmal har cheez vich agge rakho. Har system layi: ki best hai,
+kamzori ki hai, Nirmal sudhaar ki hai, test number ki hai.
+
+| System | Best gall | Kamzori | Nirmal sudhaar |
+| --- | --- | --- | --- |
+| Linux kernel | har hardware, vadda ecosystem | vadda, C safety haath vich | chhota kernel, capability+ownership, Punjabi shell |
+| seL4 | formal proof security | sikhan vich aukha, ecosystem chhota | proof soch + boli samajh, diagnostics Punjabi |
+| Rust | zero-cost safety | sikhan da bojh, binary vadda | ohi safety, chhota binary (15.9 KB), Punjabi error |
+| C | sidha hardware, tez | safety programmer te | hardware takat + proof/trap safety |
+| Zig | saaf, explicit allocator | ecosystem naujawan | explicit soch + dialect/canonical matlab |
+| Erlang/OTP | fault tolerance, supervision | raw speed ghatt | supervision soch + native speed |
+| io_uring | async IO tez | sirf Linux, complexity | ring model kernel vich, capability naal |
+| WASM | sandbox portability | native speed to pichhe | sandbox soch, native execution |
+
+Rule: sudhaar da dawa sirf apne test number naal. Jithe hale pichhe
+haan oh gap saaf likho (STATUS/PERFORMANCE), combination badlo, dobara
+napo. Har cheez vich agge rehna target hai, ikko vich jeet kaafi nahi.
+
 ## Faisla log (rakheya / chhaddeya)
 
 | Tarih | Item | Faisla | Saboot |
