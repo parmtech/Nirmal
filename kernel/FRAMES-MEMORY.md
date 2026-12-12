@@ -50,3 +50,36 @@ kernel already owns it) and free/used against the bitmap.
 Current Nirmal island keeps both bitmaps (8 KiB) for
 self-contained validation; moving offered-validation to the
 memory map is the queued step to land 4 KiB in-kernel.
+
+## Scattered pattern + combination (2026-12-12)
+
+Random alloc/free at ~50% occupancy, 2M ops
+(`bench_frames_scattered.c`): i32 free-list 31.2–45.3 ns/op
+(128 KiB), bitmap+hint alone 65.0–164.1 ns/op (4 KiB) — the
+hint collapses under scatter. **Combination F: bitmap+hint +
+64-entry per-CPU cache stack: 39.7–44.1 ns/op at 4 KiB + 256 B**
+— free-list-class speed at 1/32 the state memory. That is the
+allocator to build in Nirmal: cache stack hot path, bitmap
+cold path, double-free rejected at bitmap drain and by cache
+membership discipline. Combination beats each part alone on
+the resources×speed product, which is the owner's bar.
+documented, neither adopted.
+
+## Four-language comparison, same design (2026-12-12)
+
+Identical 4 KiB bitmap+cache design, same workloads, checksums
+identical, median ns/op, two runs each
+(`bench_frames_1ns.c/.rs/.zig`; Nirmal island is the 8 KiB
+self-validating variant, PR #107):
+
+| Language | State | Hot churn | Drain 32,256 |
+| --- | --- | --- | --- |
+| Rust 1.88 safe, overflow-checks | 4096 B | **0.690–0.698** | 3.60–3.71 |
+| C clang -O3 | 4096 B | 0.810–0.820 | **3.17–3.20** |
+| Zig 0.13 ReleaseSafe | 4096 B | 0.889 | 3.43 |
+| Nirmal island (current) | 8 KiB | not yet <1 measured | 2.90–3.28 (free-list era) |
+
+Honest reading: at equal 4 KiB memory, Rust's hot path is
+fastest today; Nirmal must land the 4 KiB design in-language
+(memory-map validation) and measure below 0.69 ns/op to claim
+the row. That is the next allocator step, not a claim yet.
