@@ -359,6 +359,8 @@ pub(crate) enum Hardware {
     AtomicAnd,
     AtomicOr,
     AtomicXor,
+    AtomicMin,
+    AtomicMax,
     AtomicCompareExchange,
     Fence,
     RegisterRead,
@@ -408,6 +410,10 @@ pub(crate) fn hardware(name: &str) -> Option<Hardware> {
         "ਪਰਮਾਣੂਬਿੱਟਅਤੇ" | "ਪਰਮਾਣੂਅਤੇ" => Hardware::AtomicAnd,
         "ਪਰਮਾਣੂਬਿੱਟਜਾਂ" | "ਪਰਮਾਣੂਜਾਂ" => Hardware::AtomicOr,
         "ਪਰਮਾਣੂਬਿੱਟਵੱਖ" | "ਪਰਮਾਣੂਵੱਖ" => Hardware::AtomicXor,
+        // E125 PROPOSED spellings: atomicrmw min/max; signedness
+        // from the operand type (smin/smax vs umin/umax), never guessed.
+        "ਪਰਮਾਣੂਘੱਟੋਘੱਟ" | "ਪਰਮਾਣੂਛੋਟਾ" => Hardware::AtomicMin,
+        "ਪਰਮਾਣੂਵੱਧੋਵੱਧ" | "ਪਰਮਾਣੂਵੱਡਾ" => Hardware::AtomicMax,
         // E124 PROPOSED spelling: strong compare-exchange
         // (cmpxchg), previous value result; success iff the
         // previous value equals the expected argument.
@@ -929,7 +935,7 @@ impl<'a> Body<'a> {
             Hardware::VolatileWrite | Hardware::AtomicLoad => 2,
             Hardware::AtomicStore | Hardware::AtomicAdd | Hardware::AtomicExchange
             | Hardware::AtomicSub | Hardware::AtomicAnd | Hardware::AtomicOr
-            | Hardware::AtomicXor => 3,
+            | Hardware::AtomicXor | Hardware::AtomicMin | Hardware::AtomicMax => 3,
             Hardware::AtomicCompareExchange => 4,
             Hardware::Fence => 0,
             Hardware::RegisterRead => 1,
@@ -1003,7 +1009,8 @@ impl<'a> Body<'a> {
             hw,
             Hardware::VolatileWrite | Hardware::AtomicStore | Hardware::AtomicAdd
             | Hardware::AtomicExchange | Hardware::AtomicSub | Hardware::AtomicAnd
-            | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicCompareExchange
+            | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicMin
+            | Hardware::AtomicMax | Hardware::AtomicCompareExchange
         );
         if write && !exclusive {
             return Err(format!(
@@ -1023,7 +1030,8 @@ impl<'a> Body<'a> {
             hw,
             Hardware::AtomicLoad | Hardware::AtomicStore | Hardware::AtomicAdd
                 | Hardware::AtomicExchange | Hardware::AtomicSub | Hardware::AtomicAnd
-                | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicCompareExchange
+                | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicMin
+                | Hardware::AtomicMax | Hardware::AtomicCompareExchange
         ) {
             let order_arg = &args[args.len() - 1];
             let order_name = match order_arg {
@@ -1056,6 +1064,7 @@ impl<'a> Body<'a> {
         // and volatile writes return ਖਾਲੀ.
         Ok(if matches!(hw, Hardware::AtomicAdd | Hardware::AtomicExchange | Hardware::AtomicSub
             | Hardware::AtomicAnd | Hardware::AtomicOr | Hardware::AtomicXor
+            | Hardware::AtomicMin | Hardware::AtomicMax
             | Hardware::AtomicCompareExchange) || !write {
             inner
         } else {

@@ -3429,3 +3429,14 @@ dono stage. Shared-pointer, bina-unsafe, unknown-order,
 wrong-arg-count reject. Real device MMIO hale pending,
 conformance partial 127/8/0 of 135 barkarar, covered
 daava nahi. Release publish nahi.
+### E125. Atomic min/max parmanu-ghhatto-ghhatt/vaddho-vaddh (2026-12-13, N1)
+
+v0.6-20 partial agge: parmanu-ghhatto-ghhatt / parmanu-vaddho-vaddh
+(PROPOSED spellings, aliases chhota/vadda) atomicrmw min/max
+stage0 + selfhost emitter parity, previous value result.
+Signedness operand type ton (smin/smax vs umin/umax), guess
+kadey nahi. 2 thread fetch-max race 2000 + fetch-min race 0,
+signed negative + unsigned raw fixture O0/O2/O3 x5 exit 42
+dono stage. Shared-pointer, bina-unsafe, unknown-order reject.
+Real device MMIO hale pending, conformance partial 127/8/0
+of 135 barkarar, covered daava nahi. Release publish nahi.

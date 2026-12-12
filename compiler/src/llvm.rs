@@ -3362,7 +3362,8 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 Value(Ty::Unit, String::new())
             }
             Hardware::AtomicAdd | Hardware::AtomicExchange | Hardware::AtomicSub
-            | Hardware::AtomicAnd | Hardware::AtomicOr | Hardware::AtomicXor => {
+            | Hardware::AtomicAnd | Hardware::AtomicOr | Hardware::AtomicXor
+            | Hardware::AtomicMin | Hardware::AtomicMax => {
                 // One native atomicrmw at the operand width; the
                 // previous value is the result (fetch-add / E121
                 // exchange ਪਰਮਾਣੂਬਦਲੋ).
@@ -3371,13 +3372,28 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     Expr::Name(n, _) => atomic_order(n).expect("checked atomic order"),
                     _ => unreachable!("checked atomic order"),
                 };
+                let signed = inner.int_info().map(|(s, _)| s).unwrap_or(true);
                 let op = match hw {
                     Hardware::AtomicAdd => "add",
                     Hardware::AtomicExchange => "xchg",
                     Hardware::AtomicSub => "sub",
                     Hardware::AtomicAnd => "and",
                     Hardware::AtomicOr => "or",
-                    _ => "xor",
+                    Hardware::AtomicXor => "xor",
+                    Hardware::AtomicMin => {
+                        if signed {
+                            "min"
+                        } else {
+                            "umin"
+                        }
+                    }
+                    _ => {
+                        if signed {
+                            "max"
+                        } else {
+                            "umax"
+                        }
+                    }
                 };
                 Value(
                     inner,
