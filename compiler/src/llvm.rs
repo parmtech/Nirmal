@@ -69,13 +69,242 @@ different:
 }
 "#;
 
+// C12 strings: zero-allocation view operations. Every helper is
+// total and freestanding (no libc, no allocator): invalid ranges or
+// UTF-8 boundaries yield "" / -1 / false, never a trap or a partial
+// codepoint. Byte order on valid UTF-8 is codepoint order.
+const TEXT_COMPARE: &str = r#"
+define internal i32 @text_compare(%text %a, %text %b) noredzone nounwind {
+entry:
+  %ap = extractvalue %text %a, 0
+  %an = extractvalue %text %a, 1
+  %bp = extractvalue %text %b, 0
+  %bn = extractvalue %text %b, 1
+  %shorter = icmp ult i32 %an, %bn
+  %min = select i1 %shorter, i32 %an, i32 %bn
+  %min64 = zext i32 %min to i64
+  br label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %compare ]
+  %end = icmp eq i64 %i, %min64
+  br i1 %end, label %tail, label %compare
+compare:
+  %ax = getelementptr inbounds i8, ptr %ap, i64 %i
+  %bx = getelementptr inbounds i8, ptr %bp, i64 %i
+  %av = load i8, ptr %ax, align 1
+  %bv = load i8, ptr %bx, align 1
+  %next = add nuw i64 %i, 1
+  %neq = icmp ne i8 %av, %bv
+  br i1 %neq, label %sign, label %test
+sign:
+  %less = icmp ult i8 %av, %bv
+  %signv = select i1 %less, i32 -1, i32 1
+  ret i32 %signv
+tail:
+  %eq = icmp eq i32 %an, %bn
+  %tailv = select i1 %eq, i32 0, i32 -1
+  %result = select i1 %shorter, i32 %tailv, i32 1
+  %final = select i1 %eq, i32 0, i32 %result
+  ret i32 %final
+}
+"#;
+
+const TEXT_SLICE: &str = r#"
+define internal %text @text_slice(%text %a, i32 %start, i32 %len) noredzone nounwind {
+entry:
+  %ap = extractvalue %text %a, 0
+  %an = extractvalue %text %a, 1
+  %s64 = sext i32 %start to i64
+  %l64 = sext i32 %len to i64
+  %n64 = zext i32 %an to i64
+  %e64 = add i64 %s64, %l64
+  %sok = icmp sge i64 %s64, 0
+  %lok = icmp sge i64 %l64, 0
+  %eok = icmp ule i64 %e64, %n64
+  %range = and i1 %sok, %lok
+  %valid = and i1 %range, %eok
+  br i1 %valid, label %bounds, label %empty
+bounds:
+  %zero = icmp eq i32 %len, 0
+  br i1 %zero, label %empty, label %startbyte
+startbyte:
+  %sp = getelementptr inbounds i8, ptr %ap, i64 %s64
+  %sb = load i8, ptr %sp, align 1
+  %stag = and i8 %sb, -64
+  %scont = icmp eq i8 %stag, -128
+  br i1 %scont, label %empty, label %endcheck
+endcheck:
+  %elt = icmp ult i64 %e64, %n64
+  br i1 %elt, label %endbyte, label %make
+endbyte:
+  %ep = getelementptr inbounds i8, ptr %ap, i64 %e64
+  %eb = load i8, ptr %ep, align 1
+  %etag = and i8 %eb, -64
+  %econt = icmp eq i8 %etag, -128
+  br i1 %econt, label %empty, label %make
+make:
+  %view = insertvalue %text zeroinitializer, ptr %sp, 0
+  %result = insertvalue %text %view, i32 %len, 1
+  ret %text %result
+empty:
+  ret %text zeroinitializer
+}
+"#;
+
+const TEXT_FIND: &str = r#"
+define internal i32 @text_find(%text %a, %text %b) noredzone nounwind {
+entry:
+  %ap = extractvalue %text %a, 0
+  %an = extractvalue %text %a, 1
+  %bp = extractvalue %text %b, 0
+  %bn = extractvalue %text %b, 1
+  %empty = icmp eq i32 %bn, 0
+  br i1 %empty, label %zero, label %fit
+zero:
+  ret i32 0
+fit:
+  %toolong = icmp ugt i32 %bn, %an
+  br i1 %toolong, label %miss, label %setup
+setup:
+  %last = sub i32 %an, %bn
+  %last64 = zext i32 %last to i64
+  %bn64 = zext i32 %bn to i64
+  br label %outer
+outer:
+  %i = phi i64 [ 0, %setup ], [ %inext, %advance ]
+  %done = icmp ugt i64 %i, %last64
+  br i1 %done, label %miss, label %inner
+inner:
+  %j = phi i64 [ 0, %outer ], [ %jnext, %match ]
+  %full = icmp eq i64 %j, %bn64
+  br i1 %full, label %hit, label %compare
+compare:
+  %off = add nuw i64 %i, %j
+  %ax = getelementptr inbounds i8, ptr %ap, i64 %off
+  %bx = getelementptr inbounds i8, ptr %bp, i64 %j
+  %av = load i8, ptr %ax, align 1
+  %bv = load i8, ptr %bx, align 1
+  %same = icmp eq i8 %av, %bv
+  br i1 %same, label %match, label %advance
+match:
+  %jnext = add nuw i64 %j, 1
+  br label %inner
+advance:
+  %inext = add nuw i64 %i, 1
+  br label %outer
+hit:
+  %index = trunc i64 %i to i32
+  ret i32 %index
+miss:
+  ret i32 -1
+}
+"#;
+
+const TEXT_STARTS: &str = r#"
+define internal i1 @text_starts(%text %a, %text %b) noredzone nounwind {
+entry:
+  %ap = extractvalue %text %a, 0
+  %an = extractvalue %text %a, 1
+  %bp = extractvalue %text %b, 0
+  %bn = extractvalue %text %b, 1
+  %toolong = icmp ugt i32 %bn, %an
+  br i1 %toolong, label %no, label %setup
+setup:
+  %bn64 = zext i32 %bn to i64
+  br label %test
+test:
+  %j = phi i64 [ 0, %setup ], [ %next, %compare ]
+  %full = icmp eq i64 %j, %bn64
+  br i1 %full, label %yes, label %compare
+compare:
+  %ax = getelementptr inbounds i8, ptr %ap, i64 %j
+  %bx = getelementptr inbounds i8, ptr %bp, i64 %j
+  %av = load i8, ptr %ax, align 1
+  %bv = load i8, ptr %bx, align 1
+  %same = icmp eq i8 %av, %bv
+  %next = add nuw i64 %j, 1
+  br i1 %same, label %test, label %no
+yes:
+  ret i1 true
+no:
+  ret i1 false
+}
+"#;
+
+const TEXT_ENDS: &str = r#"
+define internal i1 @text_ends(%text %a, %text %b) noredzone nounwind {
+entry:
+  %ap = extractvalue %text %a, 0
+  %an = extractvalue %text %a, 1
+  %bp = extractvalue %text %b, 0
+  %bn = extractvalue %text %b, 1
+  %toolong = icmp ugt i32 %bn, %an
+  br i1 %toolong, label %no, label %setup
+setup:
+  %off32 = sub i32 %an, %bn
+  %off = zext i32 %off32 to i64
+  %bn64 = zext i32 %bn to i64
+  br label %test
+test:
+  %j = phi i64 [ 0, %setup ], [ %next, %compare ]
+  %full = icmp eq i64 %j, %bn64
+  br i1 %full, label %yes, label %compare
+compare:
+  %pos = add nuw i64 %off, %j
+  %ax = getelementptr inbounds i8, ptr %ap, i64 %pos
+  %bx = getelementptr inbounds i8, ptr %bp, i64 %j
+  %av = load i8, ptr %ax, align 1
+  %bv = load i8, ptr %bx, align 1
+  %same = icmp eq i8 %av, %bv
+  %next = add nuw i64 %j, 1
+  br i1 %same, label %test, label %no
+yes:
+  ret i1 true
+no:
+  ret i1 false
+}
+"#;
+
+const TEXT_CHARS: &str = r#"
+define internal i32 @text_chars(%text %a) noredzone nounwind {
+entry:
+  %ap = extractvalue %text %a, 0
+  %an = extractvalue %text %a, 1
+  %n64 = zext i32 %an to i64
+  br label %test
+test:
+  %i = phi i64 [ 0, %entry ], [ %next, %count ]
+  %c = phi i32 [ 0, %entry ], [ %cnext, %count ]
+  %end = icmp eq i64 %i, %n64
+  br i1 %end, label %done, label %count
+count:
+  %ax = getelementptr inbounds i8, ptr %ap, i64 %i
+  %av = load i8, ptr %ax, align 1
+  %tag = and i8 %av, -64
+  %cont = icmp eq i8 %tag, -128
+  %add = select i1 %cont, i32 0, i32 1
+  %cnext = add nuw i32 %c, %add
+  %next = add nuw i64 %i, 1
+  br label %test
+done:
+  ret i32 %c
+}
+"#;
+
 #[derive(Default)]
 struct TextSupport<'a> {
     literals: HashMap<&'a str, usize>,
     compare: bool,
+    ordering: bool,
+    slice: bool,
+    find: bool,
+    starts: bool,
+    ends: bool,
+    chars: bool,
     write: bool,
     read: bool,
     fileread: bool,
+    filewrite: bool,
     args: bool,
     alloc: bool,
     free: bool,
@@ -371,6 +600,9 @@ pub fn emit_module(
     if texts.fileread {
         ir.push_str("declare ptr @nirmal_read_file(ptr, i32, ptr)\n");
     }
+    if texts.filewrite {
+        ir.push_str("declare i32 @nirmal_write_file(ptr, i32, ptr, i32)\n");
+    }
     if texts.args {
         ir.push_str("declare i32 @nirmal_argc()\n");
         ir.push_str("declare ptr @nirmal_arg(i32, ptr)\n");
@@ -402,6 +634,24 @@ pub fn emit_module(
     }
     if texts.compare {
         ir.push_str(TEXT_EQ);
+    }
+    if texts.ordering {
+        ir.push_str(TEXT_COMPARE);
+    }
+    if texts.slice {
+        ir.push_str(TEXT_SLICE);
+    }
+    if texts.find {
+        ir.push_str(TEXT_FIND);
+    }
+    if texts.starts {
+        ir.push_str(TEXT_STARTS);
+    }
+    if texts.ends {
+        ir.push_str(TEXT_ENDS);
+    }
+    if texts.chars {
+        ir.push_str(TEXT_CHARS);
     }
     // Keep first-use order deterministic, even for repeated text across
     // functions. Hex encoding keeps literal content out of LLVM syntax.
@@ -1662,6 +1912,57 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     self.temp(format!("insertvalue %text {view}, i32 {len}, 1")),
                 )
             }
+            Builtin::Slice => {
+                self.texts.slice = true;
+                Value(
+                    Ty::Text,
+                    self.temp(format!(
+                        "call %text @text_slice({}, {}, {})",
+                        args[0], args[1], args[2]
+                    )),
+                )
+            }
+            Builtin::Find => {
+                self.texts.find = true;
+                Value(
+                    Ty::I32,
+                    self.temp(format!("call i32 @text_find({}, {})", args[0], args[1])),
+                )
+            }
+            Builtin::Starts => {
+                self.texts.starts = true;
+                Value(
+                    Ty::Bool,
+                    self.temp(format!("call i1 @text_starts({}, {})", args[0], args[1])),
+                )
+            }
+            Builtin::Ends => {
+                self.texts.ends = true;
+                Value(
+                    Ty::Bool,
+                    self.temp(format!("call i1 @text_ends({}, {})", args[0], args[1])),
+                )
+            }
+            Builtin::CharCount => {
+                self.texts.chars = true;
+                Value(
+                    Ty::I32,
+                    self.temp(format!("call i32 @text_chars({})", args[0])),
+                )
+            }
+            Builtin::FileWrite => {
+                self.texts.filewrite = true;
+                let path = self.temp(format!("extractvalue {}, 0", args[0]));
+                let path_size = self.temp(format!("extractvalue {}, 1", args[0]));
+                let base = self.temp(format!("extractvalue {}, 0", args[1]));
+                let size = self.temp(format!("extractvalue {}, 1", args[1]));
+                Value(
+                    Ty::I32,
+                    self.temp(format!(
+                        "call i32 @nirmal_write_file(ptr {path}, i32 {path_size}, ptr {base}, i32 {size})"
+                    )),
+                )
+            }
             Builtin::Read => {
                 self.texts.read = true;
                 // Reserve the out parameter once, including for calls in loops.
@@ -2403,15 +2704,31 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     );
                 }
                 if lhs.0 == Ty::Text {
-                    self.texts.compare = true;
-                    let equal = self.temp(format!("call i1 @text_equal({lhs}, {rhs})"));
+                    if matches!(op.as_str(), "==" | "!=") {
+                        self.texts.compare = true;
+                        let equal = self.temp(format!("call i1 @text_equal({lhs}, {rhs})"));
+                        return Value(
+                            Ty::Bool,
+                            if op == "==" {
+                                equal
+                            } else {
+                                self.temp(format!("xor i1 {equal}, true"))
+                            },
+                        );
+                    }
+                    // C12 ordering: lexicographic byte order, which
+                    // is codepoint order for valid UTF-8.
+                    self.texts.ordering = true;
+                    let cmp = self.temp(format!("call i32 @text_compare({lhs}, {rhs})"));
+                    let pred = match op.as_str() {
+                        "<" => "slt",
+                        "<=" => "sle",
+                        ">" => "sgt",
+                        _ => "sge",
+                    };
                     return Value(
                         Ty::Bool,
-                        if op == "==" {
-                            equal
-                        } else {
-                            self.temp(format!("xor i1 {equal}, true"))
-                        },
+                        self.temp(format!("icmp {pred} i32 {cmp}, 0")),
                     );
                 }
                 if lhs.0.is_float() {

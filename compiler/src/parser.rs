@@ -210,25 +210,56 @@ impl Ty {
         code |= result_idx << (3 + 4 * params.len());
         Some(Ty::FnPtr(code))
     }
-    /// (params, result) of a FnPtr type.
+    /// (params, result) of a FnPtr type. A packed code that
+    /// `fn_ptr` could never produce (count > 6, a param/result
+    /// nibble naming no scalar, or bits above the result nibble)
+    /// is not a signature: `None`, never a panic. The AST is a
+    /// public value other stages construct, so a crafted code
+    /// must fail as data, not crash the compiler.
     pub fn fn_sig(self) -> Option<(Vec<Ty>, Ty)> {
         let Ty::FnPtr(code) = self else { return None };
         let count = (code & 0b111) as usize;
-        let params = (0..count)
-            .map(|i| Self::SCALARS[((code >> (3 + 4 * i)) & 0xf) as usize])
-            .collect();
-        let result_idx = (code >> (3 + 4 * count)) & 0xf;
+        if count > 6 || code >> (7 + 4 * count) != 0 {
+            return None;
+        }
+        let mut params = Vec::with_capacity(count);
+        for i in 0..count {
+            let idx = ((code >> (3 + 4 * i)) & 0xf) as usize;
+            params.push(*Self::SCALARS.get(idx)?);
+        }
+        let result_idx = ((code >> (3 + 4 * count)) & 0xf) as usize;
         let result = if result_idx == 15 {
             Ty::Unit
         } else {
-            Self::SCALARS[result_idx as usize]
+            *Self::SCALARS.get(result_idx)?
         };
         Some((params, result))
+    }
+    /// Whether this type value is one the parser can produce:
+    /// every packed scalar index names a scalar and every FnPtr
+    /// code is canonical. Struct/Enum indexes are module-relative,
+    /// so any u8 is well-formed here; the checker bounds them
+    /// against the module's declarations.
+    pub fn is_valid(self) -> bool {
+        match self {
+            Ty::Shared(i)
+            | Ty::Exclusive(i)
+            | Ty::RawShared(i)
+            | Ty::RawExclusive(i)
+            | Ty::Dma(i) => (i as usize) < Self::SCALARS.len(),
+            Ty::FnPtr(_) => self.fn_sig().is_some(),
+            _ => true,
+        }
     }
     pub fn is_fn_ptr(self) -> bool {
         matches!(self, Ty::FnPtr(_))
     }
     pub fn spelling(self) -> String {
+        // Diagnostics print types; an invalid packed value must
+        // read as invalid, never panic and never pose as a type.
+        if !self.is_valid() {
+            return format!("ਅਵੈਧਕਿਸਮ({self:?})");
+        }
         if let Ty::Struct(i) = self {
             return format!("ਬਣਤਰ#{i}");
         }
@@ -280,9 +311,9 @@ impl Ty {
             | Ty::Struct(_)
             | Ty::Enum(_)
             | Ty::FnPtr(_)
-            | Ty::Dma(_) => {
-                unreachable!("handled above")
-            }
+            // Valid packed types return above; this arm is only a
+            // panic-free fallback if that ever stops being true.
+            | Ty::Dma(_) => "ਅਵੈਧਕਿਸਮ",
         }
         .to_string()
     }
@@ -376,13 +407,13 @@ pub struct Function {
     pub body: Vec<Stmt>,
 }
 /// Explicit zero-initialized, fixed-length i32 storage shared by one module.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Storage {
     pub name: String,
     pub len: usize,
 }
 /// ਬਣਤਰ declaration: nominal record, scalar fields (first subset).
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub struct StructDecl {
     pub name: String,
     pub fields: Vec<(String, Ty)>,
@@ -424,7 +455,7 @@ impl StructDecl {
 /// subset). Syntax PROPOSED (v0.5 spec leaves it to an RFC):
 /// ਚੋਣ ਨਾਂ { ਰੂਪ(ਕਿਸਮ), ਰੂਪ } — ਚੁਣਾਅ is the dialect alias
 /// for the ਚੋਣ keyword, same canonical meaning.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub struct EnumDecl {
     pub name: String,
     pub variants: Vec<(String, Option<Ty>)>,
@@ -457,7 +488,7 @@ impl EnumDecl {
             .unwrap_or(64)
     }
 }
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq, Clone)]
 pub struct Module {
     /// ਮੋਡੀਊਲ ਨਾਂ; (alias ਇਕਾਈ) — one logical module per file.
     pub name: Option<String>,
@@ -1933,5 +1964,61 @@ mod tests {
     fn reserved() {
         assert!(parse("ਕੰਮ ਜੇ(){}").is_err());
         assert!(parse("ਕੰਮ ਲਿਖਤ(){}").is_err());
+    }
+    #[test]
+    fn invalid_packed_types_fail_as_data_not_panics() {
+        // Every packed scalar index: 0..14 valid, the rest invalid,
+        // and spelling an invalid type never panics.
+        for i in 0..=u8::MAX {
+            for ty in [
+                Ty::Shared(i),
+                Ty::Exclusive(i),
+                Ty::RawShared(i),
+                Ty::RawExclusive(i),
+                Ty::Dma(i),
+            ] {
+                assert_eq!(ty.is_valid(), i < 14, "{ty:?}");
+                assert_eq!(ty.spelling().contains("ਅਵੈਧਕਿਸਮ"), i >= 14, "{ty:?}");
+            }
+        }
+        // FnPtr codes fn_ptr could never produce.
+        for code in [
+            7,                   // count 7 > 6
+            1 | (14 << 3),       // param nibble 14: no scalar
+            1 | (15 << 3),       // param nibble 15: unit is result-only
+            14 << 3,             // result nibble 14: no scalar
+            (1 << 7) | (2 << 3), // bits above the result nibble
+            u32::MAX,
+        ] {
+            let ty = Ty::FnPtr(code);
+            assert!(!ty.is_valid(), "{code:#x}");
+            assert!(ty.fn_sig().is_none(), "{code:#x}");
+            assert!(ty.spelling().contains("ਅਵੈਧਕਿਸਮ"), "{code:#x}");
+        }
+        // Canonical codes round-trip: 0..=6 params, scalar and
+        // unit results.
+        for count in 0..=6 {
+            let params: Vec<Ty> = Ty::SCALARS.iter().copied().cycle().take(count).collect();
+            for result in [Ty::I32, Ty::Unit] {
+                let ty = Ty::fn_ptr(&params, result).unwrap();
+                assert!(ty.is_valid());
+                assert_eq!(ty.fn_sig().unwrap(), (params.clone(), result));
+            }
+        }
+    }
+    #[test]
+    fn module_ast_is_a_cloneable_value() {
+        // Whole-module AST values compare and clone like Expr/Stmt/
+        // Function already did, so later stages can transform a
+        // copy without disturbing the parsed original.
+        let module = parse_module(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਚੋਣ ਰੰਗ { ਲਾਲ, ਨੀਲਾ(ਪੂਰਨ੩੨) } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+        )
+        .unwrap();
+        let copy = module.clone();
+        assert_eq!(module, copy);
+        assert_eq!(copy.structs[0].name, "ਬਿੰਦੂ");
+        assert_eq!(copy.enums[0].variants.len(), 2);
     }
 }

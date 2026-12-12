@@ -170,3 +170,125 @@ fn freestanding_text_equality_needs_no_io_or_libc() {
         assert!(undefined.trim().is_empty(), "{opt}: {undefined}");
     }
 }
+
+#[test]
+fn file_write_is_atomic_whole_file() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let dir = TempDir::new("filewrite");
+    let source = dir.0.join("write.nirmal");
+    let program = dir.0.join("write");
+    let out = dir.0.join("out.txt");
+    fs::write(
+        &source,
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n\
+         ਰੱਖ path = ਦਲੀਲ(1);\n\
+         ਜੇ ਫਾਈਲਲਿਖੋ(path, \"ਪਹਿਲੀ ਲੰਬੀ ਲਿਖਤ\\n\") != ਲੰਬਾਈ(\"ਪਹਿਲੀ ਲੰਬੀ ਲਿਖਤ\\n\") { ਵਾਪਸ 1; }\n\
+         ਜੇ ਫਾਈਲਪੜ੍ਹੋ(path) != \"ਪਹਿਲੀ ਲੰਬੀ ਲਿਖਤ\\n\" { ਵਾਪਸ 2; }\n\
+         ਜੇ ਫਾਈਲਲਿਖ(path, \"ਛੋਟੀ\\n\") != ਲੰਬਾਈ(\"ਛੋਟੀ\\n\") { ਵਾਪਸ 3; }\n\
+         ਜੇ ਫਾਈਲਪੜ੍ਹੋ(path) != \"ਛੋਟੀ\\n\" { ਵਾਪਸ 4; }\n\
+         ਜੇ ਫਾਈਲਲਿਖੋ(\"no-dir/x.txt\", \"x\") != -1 { ਵਾਪਸ 5; }\n\
+         ਜੇ ਫਾਈਲਲਿਖੋ(path, \"\") != 0 { ਵਾਪਸ 6; }\n\
+         ਵਾਪਸ 42;\n}\n",
+    )
+    .unwrap();
+    for opt in ["-O0", "-O2"] {
+        success(
+            Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("build")
+                .arg(&source)
+                .args([opt, "-o"])
+                .arg(&program),
+        );
+        // Longer pre-existing content must not survive a shorter
+        // write, and its permission bits are preserved.
+        fs::write(&out, "x".repeat(4096)).unwrap();
+        fs::set_permissions(&out, fs::Permissions::from_mode(0o640)).unwrap();
+        let run = Command::new(&program)
+            .arg(&out)
+            .current_dir(&dir.0)
+            .output()
+            .unwrap();
+        assert_eq!(run.status.code(), Some(42), "{opt}: {run:?}");
+        assert_eq!(fs::read(&out).unwrap(), b"", "{opt}: empty final write");
+        assert_eq!(
+            fs::metadata(&out).unwrap().permissions().mode() & 0o777,
+            0o640,
+            "{opt}: mode preserved"
+        );
+        // A symlink destination is refused, never followed, and
+        // its target is untouched.
+        let target = dir.0.join("target.txt");
+        let link = dir.0.join("link.txt");
+        fs::write(&target, "keep").unwrap();
+        let _ = fs::remove_file(&link);
+        symlink(&target, &link).unwrap();
+        let run = Command::new(&program)
+            .arg(&link)
+            .current_dir(&dir.0)
+            .output()
+            .unwrap();
+        assert_eq!(run.status.code(), Some(1), "{opt}: symlink refused");
+        assert_eq!(fs::read_to_string(&target).unwrap(), "keep");
+        // No temp file is left behind on success or failure.
+        for entry in fs::read_dir(&dir.0).unwrap() {
+            let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+            assert!(!name.contains(".nirmal-"), "{opt}: leftover temp {name}");
+        }
+    }
+}
+
+// C12 strings: slice/find/prefix/suffix/char-count/ordering are
+// zero-allocation views, total on invalid input, UTF-8-boundary safe.
+#[test]
+fn c12_string_operations_native() {
+    let dir = TempDir::new("c12");
+    let source = dir.0.join("c12.nirmal");
+    let program = dir.0.join("c12");
+    fs::write(
+        &source,
+        r#"
+ਕੰਮ probe(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੱਭੋ("ਸਤਿ ਸ੍ਰੀ", "ਸ੍ਰੀ") + ਅੱਖਰਗਿਣਤੀ("ਅਕਾਲ") + n; }
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ s: ਲਿਖਤ = "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ";
+    ਜੇ ਟੁਕੜਾ(s, 0, 9) != "ਸਤਿ" { ਵਾਪਸ 1; }
+    ਜੇ ਟੁਕੜਾ(s, 1, 3) != "" { ਵਾਪਸ 2; }
+    ਜੇ ਟੁਕੜਾ(s, 0, 1) != "" { ਵਾਪਸ 3; }
+    ਜੇ ਟੁਕੜਾ(s, -1, 3) != "" || ਟੁਕੜਾ(s, 0, -1) != "" { ਵਾਪਸ 4; }
+    ਜੇ ਟੁਕੜਾ(s, 0, 1000) != "" || ਟੁਕੜਾ(s, 1000, 0) != "" { ਵਾਪਸ 5; }
+    ਜੇ ਟੁਕੜਾ("", 0, 0) != "" || ਟੁਕੜਾ(s, ਲੰਬਾਈ(s), 0) != "" { ਵਾਪਸ 6; }
+    ਜੇ ਲੱਭੋ(s, "ਸ੍ਰੀ") != 10 { ਵਾਪਸ 7; }
+    ਜੇ ਲੱਭੋ(s, "") != 0 || ਲੱਭੋ(s, "xyz") != -1 || ਲੱਭੋ("", "a") != -1 { ਵਾਪਸ 8; }
+    ਜੇ ਲੱਭੋ("aaaa", "aa") != 0 || ਲੱਭੋ("abcabc", "bc") != 1 { ਵਾਪਸ 9; }
+    ਜੇ !ਸ਼ੁਰੂ(s, "ਸਤਿ") || ਸ਼ੁਰੂ(s, "ਸ੍ਰੀ") || !ਸ਼ੁਰੂ(s, "") { ਵਾਪਸ 10; }
+    ਜੇ !ਅੰਤ(s, "ਅਕਾਲ") || ਅੰਤ(s, "ਸਤਿ") || !ਅੰਤ("", "") || ਅੰਤ("a", "aa") { ਵਾਪਸ 11; }
+    ਜੇ ਅੱਖਰਗਿਣਤੀ(s) != 13 || ਅੱਖਰਗਿਣਤੀ("") != 0 || ਅੱਖਰਗਿਣਤੀ("a😀b") != 3 { ਵਾਪਸ 12; }
+    ਜੇ !("abc" < "abd") || !("abc" <= "abc") || !("b" > "abc") || !("abc" >= "abc") { ਵਾਪਸ 13; }
+    ਜੇ "" < "a" && "ਅ" > "a" && !("a" < "") { ਵਾਪਸ 42; }
+    ਵਾਪਸ 14;
+}
+"#,
+    )
+    .unwrap();
+    for opt in ["-O0", "-O2"] {
+        success(
+            Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("build")
+                .arg(&source)
+                .args([opt, "-o"])
+                .arg(&program),
+        );
+        let out = Command::new(&program).output().unwrap();
+        assert_eq!(out.status.code(), Some(42), "{opt}: {out:?}");
+    }
+    // Freestanding: no libc/allocator dependency for string ops.
+    let object = dir.0.join("c12.o");
+    success(
+        Command::new(env!("CARGO_BIN_EXE_nirmal"))
+            .arg("emit-obj")
+            .arg(&source)
+            .args(["--export", "probe=probe", "-O2", "-o"])
+            .arg(&object),
+    );
+    let undefined = success(Command::new("nm").arg("-u").arg(&object));
+    assert!(undefined.trim().is_empty(), "{undefined}");
+}

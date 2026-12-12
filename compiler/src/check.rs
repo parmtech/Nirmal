@@ -19,6 +19,13 @@ pub(crate) enum Builtin {
     ArgCount,
     Arg,
     FileRead,
+    // C12 strings: zero-allocation view operations on ਲਿਖਤ.
+    Slice,
+    Find,
+    Starts,
+    Ends,
+    CharCount,
+    FileWrite,
 }
 
 /// The checker and code generator must agree on which calls are intrinsic.
@@ -42,6 +49,22 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
         // text, empty on missing/invalid-UTF-8/oversize — explicit,
         // never a trap or silent garbage. Alias per dialect layer.
         "ਫਾਈਲਪੜ੍ਹੋ" | "ਫਾਈਲਪੜ੍ਹ" if !declared => Some(Builtin::FileRead),
+        // C12 strings (spellings PROPOSED, canonical + dialect alias):
+        // ਟੁਕੜਾ(s, start, len) is a checked UTF-8-boundary view slice,
+        // ਲੱਭੋ(s, needle) a byte index or -1, ਸ਼ੁਰੂ/ਅੰਤ prefix/suffix
+        // tests, ਅੱਖਰਗਿਣਤੀ(s) a codepoint count. All zero-allocation,
+        // freestanding, and total: invalid input yields "" / -1 / ਝੂਠ,
+        // never a trap, a partial codepoint, or silent garbage.
+        "ਟੁਕੜਾ" | "ਹਿੱਸਾ" if !declared => Some(Builtin::Slice),
+        "ਲੱਭੋ" | "ਖੋਜੋ" if !declared => Some(Builtin::Find),
+        "ਸ਼ੁਰੂ" | "ਸ਼ੁਰੂਆਤ" if !declared => Some(Builtin::Starts),
+        "ਅੰਤ" | "ਅੰਤਵਿੱਚ" if !declared => Some(Builtin::Ends),
+        "ਅੱਖਰਗਿਣਤੀ" | "ਅੱਖਰਾਂਦੀਗਿਣਤੀ" if !declared => Some(Builtin::CharCount),
+        // Whole-file write (C14): ਫਾਈਲਲਿਖੋ(path, text) -> bytes
+        // written, or -1 on any failure. Atomic replace in the
+        // hosted runtime: a failed write never truncates the
+        // old file. Alias per dialect layer.
+        "ਫਾਈਲਲਿਖੋ" | "ਫਾਈਲਲਿਖ" if !declared => Some(Builtin::FileWrite),
         _ => None,
     }
 }
@@ -405,6 +428,17 @@ impl Builtin {
             Self::ArgCount => (&[], Ty::I32),
             Self::Arg => (&[("index", Ty::I32)], Ty::Text),
             Self::FileRead => (&[("path", Ty::Text)], Ty::Text),
+            Self::Slice => (
+                &[("text", Ty::Text), ("start", Ty::I32), ("len", Ty::I32)],
+                Ty::Text,
+            ),
+            Self::Find => (&[("text", Ty::Text), ("needle", Ty::Text)], Ty::I32),
+            Self::Starts | Self::Ends => (
+                &[("text", Ty::Text), ("part", Ty::Text)],
+                Ty::Bool,
+            ),
+            Self::CharCount => (&[("text", Ty::Text)], Ty::I32),
+            Self::FileWrite => (&[("path", Ty::Text), ("text", Ty::Text)], Ty::I32),
         }
     }
 }
@@ -2184,9 +2218,11 @@ impl<'a> Body<'a> {
                         spelling(left)
                     ));
                 }
-                if ordering && !left.is_numeric() && left != Ty::Char {
+                // C12: ਲਿਖਤ ordering is lexicographic by byte, which
+                // for valid UTF-8 is codepoint order.
+                if ordering && !left.is_numeric() && left != Ty::Char && left != Ty::Text {
                     return Err(format!(
-                        "type mismatch for {op}: expected a numeric or ਅੱਖਰ type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
+                        "type mismatch for {op}: expected a numeric, ਅੱਖਰ or ਲਿਖਤ type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
                         spelling(left)
                     ));
                 }
@@ -2324,7 +2360,6 @@ mod tests {
             "-x;",
             "!x;",
             "x + x;",
-            "x < x;",
             "x && x;",
             "x == ਸੱਚ;",
             "1 != x;",
@@ -2336,6 +2371,40 @@ mod tests {
         reject(r#"ਕੰਮ f() { ਬਦਲ x = ""; x[0] = 1; }"#, "unknown storage");
         let f = parse(r#"ਕੰਮ f() -> ਲਿਖਤ { ਵਾਪਸ ""; }"#).unwrap();
         assert!(entry_index(&f, "f").is_err());
+    }
+
+    #[test]
+    fn c12_string_builtins_and_ordering() {
+        valid(
+            r#"ਕੰਮ f(s: ਲਿਖਤ) -> ਪੂਰਨ32 {
+                   ਰੱਖ part: ਲਿਖਤ = ਟੁਕੜਾ(s, 0, 3);
+                   ਜੇ ਸ਼ੁਰੂ(s, part) && ਅੰਤ(s, "") && s >= part && part < s {
+                       ਵਾਪਸ ਲੱਭੋ(s, part) + ਅੱਖਰਗਿਣਤੀ(s);
+                   }
+                   ਵਾਪਸ ਖੋਜੋ(s, ਹਿੱਸਾ(s, 1, 1)) + ਅੱਖਰਾਂਦੀਗਿਣਤੀ(s);
+               }"#,
+        );
+        // User-declared namesakes win over the proposed spellings.
+        valid(
+            r#"ਕੰਮ ਟੁਕੜਾ(x: ਪੂਰਨ32) -> ਪੂਰਨ32 { ਵਾਪਸ x; }
+               ਕੰਮ f() -> ਪੂਰਨ32 { ਵਾਪਸ ਟੁਕੜਾ(42); }"#,
+        );
+        for call in [
+            r#"ਟੁਕੜਾ("ਅ", 0)"#,
+            r#"ਲੱਭੋ("ਅ")"#,
+            r#"ਸ਼ੁਰੂ("ਅ", "ਅ", "ਅ")"#,
+            "ਅੱਖਰਗਿਣਤੀ()",
+        ] {
+            reject(&format!("ਕੰਮ f() {{ {call}; }}"), "argument count");
+        }
+        for call in [
+            r#"ਟੁਕੜਾ("ਅ", "0", 1)"#,
+            "ਲੱਭੋ(0, 0)",
+            r#"ਅੰਤ("ਅ", 1)"#,
+            "ਅੱਖਰਗਿਣਤੀ(1)",
+        ] {
+            reject(&format!("ਕੰਮ f() {{ {call}; }}"), "type");
+        }
     }
 
     #[test]
