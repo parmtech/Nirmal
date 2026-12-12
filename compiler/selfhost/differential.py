@@ -122,18 +122,6 @@ BENCH = ROOT / "benchmarks/src"
 # Known gaps dooje hisse/worker kol ne; eh mismatch nahi ginay
 # janday, par har vaar print hunde ne taan lukay na rehan.
 KNOWN_GAPS = {
-    "alloc.nirmal": "alloc E64 other worker",
-    "register.nirmal": "register E64 other worker",
-    "partition.nirmal": "partition other worker",
-    "quota.nirmal": "quota/alloc other worker",
-    "hardware.nirmal": "volatile other worker",
-    "sync.nirmal": "volatile other worker",
-    "float.nirmal": "char type/literal E64 other worker",
-    "reborrow.nirmal": "reborrow C05",
-    "reborrow-shared": "reborrow C05",
-    "reborrow-mut": "reborrow C05",
-    "mixed-digits.nirmal": "mixed digits C01 (emitter accept)",
-    "char-literal.nirmal": "char type/literal E64 other worker",
     # E101: typed storage element emitter agge hai (E57
     # documented), stage0 parser sirf ਪੂਰਨ੩੨ dinda hai.
     "storage-i64": "storage element type emitter ahead E57",

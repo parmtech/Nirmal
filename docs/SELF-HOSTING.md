@@ -139,3 +139,18 @@ har stage proof naal; complete da daava sirf bootstrap proof te.
 - Differential modules edge E104 (C06): synthetic multi-file import/qualified/dup-naam-alag-module/cross-generic-fn-struct-enum/struct-enum-type-decl-returned/storage-counter/alias-ਇਕਾਈ-ਲਿਆਓ-ਸਾਂਝਾ/reversed-order/three-chain/private-helper 15 match + private/bina-import/missing-module-fn/circular/self-dup-import/dup-module/bina-decl/unqualified/transitive/public-struct-enum-storage-syntax/storage-direct/wildcard/generic-arity 20 dono-reject; 2 bug fix (ਸਾਂਝਾ public alias reject, duplicate ਵਰਤ accept — dono stage0 barabar); differential cases 384 match 218 both-reject 149 known-gap 17 mismatch 0; bootstrap byte-identical sha256 8938b6cc.
 - Differential borrow/ownership edge E105 (C06): synthetic &T/&ਬਦਲ T param/do-shared/shared-copy/mut-move/loop-borrow/param-ref-return/assign-through-block/i64-bool-float-inner 13 match + use-after-move/mut-shared-conflict/do-mut/dangling-return/struct-field/immutable-mut/shared-write/text-struct-enum-inner/temp-expr-nested/storage 20 dono-reject + reborrow 2 known-gap C05; 3 bug fix (dangling return accept, ਰੱਖ/param te &ਬਦਲ accept, ਲਿਖਤ/ਬਣਤਰ/ਚੋਣ inner accept — hun reject stage0 E101 barabar); differential cases 419 match 231 both-reject 169 known-gap 19 mismatch 0; bootstrap byte-identical sha256 b2679350.
 - Differential dialect alias edge E106 (C06): synthetic har emitter-relevant alias (type-digit/ਢਾਂਚਾ/ਚੁਣਾਅ/ਚੁਣੋ/ਸੀਢਾਂਚਾ/ਪਰਖਬਦਲੀ/ਗੁਣਾਜੋੜ/ਛੋਟਾ-ਵੱਡਾ/ਦਲੀਲਾਂਗਿਣਤੀ/ਫਾਈਲਪੜ੍ਹ/string-alias/atomic-order-fence-alias/ਕਾਰਜਪਤਾ/ਬਾਹਰਲਾ/ਛੱਡੋ/ਵਿਘਨ/thread-alias/nukta-variant/user-declared-alias) 38 match + Roman/Devanagari-keyword/mixed-digits 3 dono-reject + alloc/quota/volatile/register/DMA/partition/prefetch alias 7 known-gap (canonical vi emitter vich nahi); 3 bug fix (ਦਲੀਲਾਂਗਿਣਤੀ/ਫਾਈਲਪੜ੍ਹ/ਕਾਰਜਪਤਾ alias reject si, hun stage0 barabar); differential cases 467 match 269 both-reject 172 known-gap 26 mismatch 0; bootstrap byte-identical sha256 b910eee7.
+
+## E92 differential known-gaps closed (2026-12-12)
+
+Emitter parity for the last 10 differential known gaps:
+mixed-digit literal reject, `ਅੱਖਰ` type/literal + checked
+conversion, volatile load/store, register read, reborrow
+(`&*r`/`&ਬਦਲ *r`), allocation `ਯਾਦਵੰਡ`/`ਹੱਦਵੰਡ`/`ਯਾਦਛੱਡੋ`
+(explicit `ਕੁਝਨਹੀਂ` on zero/huge/over-quota/null), partitioned
+spawn `ਵੰਡਚਲਾਓ` (duplicate-id reject) + prefetch
+`ਅਗਾਊਂਲਿਆਓ`, float-literal width flexibility (`1.0 / f32`).
+Original 10 fixture known gaps closed; only C06 E101
+typed-storage emitter-ahead gaps (5) remain.
+Bootstrap byte-identical: source 479,419 B, stage1 213,656 B,
+stage2 221,352 B, IR 1,338,034 B, SHA-256 prefix `52821633`,
+self-emit stage1 119 ms / stage2 104 ms.

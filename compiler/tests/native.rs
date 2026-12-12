@@ -2783,6 +2783,45 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "atomic raw reject: {bad}");
         }
+        // E92 differential known-gaps closed: alloc/quota,
+        // partition+prefetch, volatile, register, reborrow,
+        // char literal/type, mixed-digit reject, float-literal
+        // width flexibility. Fixtures emit+run 42 via stage1;
+        // KNOWN_GAPS in differential.py is now empty.
+        for fixture in [
+            "alloc", "quota", "partition", "hardware", "sync",
+            "register", "reborrow", "float",
+        ] {
+            let src = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(format!("{fixture}.nirmal"));
+            let emitted = Command::new(&emitter).arg(&src).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(42), "E92 emit {fixture}");
+            fs::write(&ll, &emitted.stdout).unwrap();
+            success(
+                Command::new("clang")
+                    .arg("-O2")
+                    .arg("-pthread")
+                    .arg(&ll)
+                    .arg(&host_io)
+                    .arg("-I")
+                    .arg(&include)
+                    .arg("-o")
+                    .arg(&built),
+            );
+            assert_eq!(run(&built).code(), Some(42), "E92 run {fixture}");
+        }
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 4੨; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਅੱਖਰ = '\\u{D800}'; ਵਾਪਸ 42; }\n",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 4096];\nਕੰਮ ਭਰੋ(ਹਿੱਸਾ: ਪੂਰਨ੩੨) { ਟਾਇਲ[(ਹਿੱਸਾ << 10) + (0 & 1023)] = 1; }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਵੰਡਚਲਾਓ(ਭਰੋ, 1); ਰੱਖ b = ਵੰਡਚਲਾਓ(ਭਰੋ, 1); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਰਜਿਸਟਰਪੜ੍ਹੋ(\"rsp\"); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਪੂਰਨ੩੨ = &x; ਅਸੁਰੱਖਿਅਤ { ਅਸਥਿਰਲਿਖੋ(p, 2); } ਵਾਪਸ 42; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "E92 reject: {bad}");
+        }
         // Bootstrap proof E45: stage1 emitter (built by stage0
         // Rust compiler) compiles its own source; clang+host_io
         // builds stage2; stage2 emits byte-identical IR for the
