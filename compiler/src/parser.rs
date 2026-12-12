@@ -276,6 +276,10 @@ pub enum Expr {
     /// ਨਾਂ { ਖੇਤਰ: ਮੁੱਲ, ... } struct construction; every field
     /// exactly once (checked), any order.
     StructLit(String, Vec<(String, Expr)>),
+    /// ਆਕਾਰ(ਨਾਂ) sizeof / ਸਥਿਤੀ(ਨਾਂ, ਖੇਤਰ) offsetof of a ਸੀਬਣਤਰ,
+    /// compile-time ਕੁਦਰਤੀਆਕਾਰ constants (aliases ਮਾਪ / ਥਾਂ).
+    LayoutSize(String),
+    LayoutOffset(String, String),
     /// expr.ਖੇਤਰ field access.
     Field(Box<Expr>, String),
     /// ਨਾਂ::ਰੂਪ / ਨਾਂ::ਰੂਪ(ਮੁੱਲ) — enum variant construction. The
@@ -325,6 +329,15 @@ pub struct Function {
     /// ਜਨਤਕ (alias ਸਾਂਝਾ) — exported from its module (v0.5).
     /// Default is private to the defining module.
     pub public: bool,
+    /// ਰੁਕਾਵਟ (alias ਵਿਘਨ) — interrupt handler (v0.6-15): distinct
+    /// x86_intrcc ABI, never callable through the ordinary call ABI.
+    pub interrupt: bool,
+    /// ਸਫਾਈ (alias ਛੱਡੋ) destructor for a ਬਣਤਰ (v0.4-16):
+    /// index into Module.structs. Syntax PROPOSED:
+    /// ਸਫਾਈ ਕੰਮ ਨਾਂ(ਆਪ: ਨਾਂ) { ... } — runs exactly once when a
+    /// live owner leaves scope (normal exit, early return,
+    /// break/continue), reverse declaration order.
+    pub drop_for: Option<u8>,
     pub params: Vec<(String, Ty)>,
     pub result: Ty,
     pub body: Vec<Stmt>,
@@ -340,6 +353,39 @@ pub struct Storage {
 pub struct StructDecl {
     pub name: String,
     pub fields: Vec<(String, Ty)>,
+    /// ਸੀਬਣਤਰ (alias ਸੀਢਾਂਚਾ): field order + padding follow the
+    /// target C ABI (v0.3-19/v0.6-13), so ਆਕਾਰ/ਸਥਿਤੀ answers match
+    /// a C fixture. Plain ਬਣਤਰ layout stays unspecified.
+    pub c_layout: bool,
+    /// A ਸਫਾਈ destructor is declared: owners are move-only and
+    /// destroyed exactly once at scope exit (v0.4-16).
+    pub has_drop: bool,
+}
+impl StructDecl {
+    /// C ABI (size, align, field offsets) on x86-64: scalar size =
+    /// alignment (bool 1, ਅੱਖਰ 4, widths 1/2/4/8), fields in
+    /// declaration order, tail padding to struct alignment.
+    pub fn c_layout_info(&self) -> (u64, u64, Vec<u64>) {
+        let mut offset = 0u64;
+        let mut align = 1u64;
+        let mut offsets = Vec::new();
+        for (_, ty) in &self.fields {
+            let (size, field_align) = match ty {
+                Ty::Bool => (1, 1),
+                Ty::Char | Ty::F32 => (4, 4),
+                Ty::F64 => (8, 8),
+                _ => {
+                    let bytes = ty.int_info().map_or(8, |(_, w)| (w / 8) as u64);
+                    (bytes, bytes)
+                }
+            };
+            align = align.max(field_align);
+            offset = offset.div_ceil(field_align) * field_align;
+            offsets.push(offset);
+            offset += size;
+        }
+        (offset.div_ceil(align) * align, align, offsets)
+    }
 }
 /// ਚੋਣ declaration: nominal tagged union, scalar payloads (first
 /// subset). Syntax PROPOSED (v0.5 spec leaves it to an RFC):
@@ -431,6 +477,8 @@ fn reserved(word: &str) -> bool {
             | "ਖਾਲੀਪਤਾ"
             | "ਬਣਤਰ"
             | "ਢਾਂਚਾ"
+            | "ਸੀਬਣਤਰ"
+            | "ਸੀਢਾਂਚਾ"
             | "ਚੋਣ"
             | "ਚੁਣਾਅ"
             | "ਮਿਲਾਨ"
@@ -441,6 +489,10 @@ fn reserved(word: &str) -> bool {
             | "ਲਿਆਓ"
             | "ਜਨਤਕ"
             | "ਸਾਂਝਾ"
+            | "ਰੁਕਾਵਟ"
+            | "ਵਿਘਨ"
+            | "ਸਫਾਈ"
+            | "ਛੱਡੋ"
             // v0.6 hardware intrinsics + atomic order names (PROPOSED
             // spellings, canonical + dialect alias; see check.rs).
             | "ਅਸਥਿਰਪੜ੍ਹੋ"
@@ -452,7 +504,6 @@ fn reserved(word: &str) -> bool {
             | "ਪਰਮਾਣੂਲਿਖੋ"
             | "ਪਰਮਾਣੂਲਿਖ"
             | "ਅੜਿੱਕਾ"
-            | "ਰੁਕਾਵਟ"
             | "ਢਿੱਲਾ"
             | "ਨਰਮ"
             | "ਗ੍ਰਹਿਣ"
@@ -687,7 +738,9 @@ impl Parser {
     }
     fn struct_decl(&mut self) -> Result<(), String> {
         // ਬਣਤਰ canonical, ਢਾਂਚਾ dialect alias: same canonical meaning.
-        if !self.eat("ਬਣਤਰ") && !self.eat("ਢਾਂਚਾ") {
+        // ਸੀਬਣਤਰ / ਸੀਢਾਂਚਾ: C-layout variant (PROPOSED, v0.3-19).
+        let c_layout = self.eat("ਸੀਬਣਤਰ") || self.eat("ਸੀਢਾਂਚਾ");
+        if !c_layout && !self.eat("ਬਣਤਰ") && !self.eat("ਢਾਂਚਾ") {
             return Err(self.err("expected ਬਣਤਰ"));
         }
         let name = self.name()?;
@@ -716,7 +769,12 @@ impl Parser {
         if fields.is_empty() || fields.len() > 16 {
             return Err(self.err("struct must have 1..=16 fields"));
         }
-        self.structs.push(StructDecl { name, fields });
+        self.structs.push(StructDecl {
+            name,
+            fields,
+            c_layout,
+            has_drop: false,
+        });
         Ok(())
     }
     fn enum_decl(&mut self) -> Result<(), String> {
@@ -758,7 +816,7 @@ impl Parser {
         self.enums.push(EnumDecl { name, variants });
         Ok(())
     }
-    fn function(&mut self, public: bool) -> Result<Function, String> {
+    fn function(&mut self, public: bool, interrupt: bool) -> Result<Function, String> {
         self.need("ਕੰਮ")?;
         let name = self.name()?;
         self.need("(")?;
@@ -779,8 +837,48 @@ impl Parser {
         Ok(Function {
             name,
             public,
+            interrupt,
+            drop_for: None,
             params,
             result,
+            body,
+        })
+    }
+    fn drop_decl(&mut self) -> Result<Function, String> {
+        // ਸਫਾਈ canonical, ਛੱਡੋ dialect alias (PROPOSED, v0.4-16).
+        if !self.eat("ਸਫਾਈ") && !self.eat("ਛੱਡੋ") {
+            return Err(self.err("expected ਸਫਾਈ"));
+        }
+        self.need("ਕੰਮ")?;
+        let name = self.name()?;
+        let Some(index) = self.structs.iter().position(|d| d.name == name) else {
+            return Err(self.err(&format!(
+                "ਸਫਾਈ for unknown struct '{name}': declare the ਬਣਤਰ first"
+            )));
+        };
+        if self.structs[index].has_drop {
+            return Err(self.err(&format!("duplicate ਸਫਾਈ destructor for '{name}'")));
+        }
+        self.need("(")?;
+        let param = self.name()?;
+        self.need(":")?;
+        let ty = self.ty()?;
+        if ty != Ty::Struct(index as u8) {
+            return Err(self.err(&format!("ਸਫਾਈ parameter must have type {name}")));
+        }
+        self.need(")")?;
+        if self.at("->") {
+            return Err(self.err("ਸਫਾਈ destructor returns nothing (ਖਾਲੀ)"));
+        }
+        let body = self.block(0)?;
+        self.structs[index].has_drop = true;
+        Ok(Function {
+            name: format!("ਸਫਾਈ::{name}"),
+            public: false,
+            interrupt: false,
+            drop_for: Some(index as u8),
+            params: vec![(param, ty)],
+            result: Ty::Unit,
             body,
         })
     }
@@ -990,7 +1088,21 @@ impl Parser {
             } else {
                 self.name()?
             };
-            if self.eat("::") {
+            if matches!(n.as_str(), "ਆਕਾਰ" | "ਮਾਪ" | "ਸਥਿਤੀ" | "ਥਾਂ") && self.at("(")
+            {
+                // Layout query (PROPOSED): ਆਕਾਰ(ਨਾਂ) / ਸਥਿਤੀ(ਨਾਂ, ਖੇਤਰ).
+                self.pos += 1;
+                let target = self.name()?;
+                if matches!(n.as_str(), "ਆਕਾਰ" | "ਮਾਪ") {
+                    self.need(")")?;
+                    Expr::LayoutSize(target)
+                } else {
+                    self.need(",")?;
+                    let field = self.name()?;
+                    self.need(")")?;
+                    Expr::LayoutOffset(target, field)
+                }
+            } else if self.eat("::") {
                 let variant = self.name()?;
                 if self.eat("(") {
                     let mut a = Vec::new();
@@ -1133,13 +1245,18 @@ pub fn parse_module(source: &str) -> Result<Module, String> {
     while p.peek().is_some() {
         if p.at("ਅਸੁਰੱਖਿਅਤ") {
             storage.push(p.storage()?);
-        } else if p.at("ਬਣਤਰ") || p.at("ਢਾਂਚਾ") {
+        } else if p.at("ਬਣਤਰ") || p.at("ਢਾਂਚਾ") || p.at("ਸੀਬਣਤਰ") || p.at("ਸੀਢਾਂਚਾ")
+        {
             p.struct_decl()?;
         } else if p.at("ਚੋਣ") || p.at("ਚੁਣਾਅ") {
             p.enum_decl()?;
+        } else if p.at("ਸਫਾਈ") || p.at("ਛੱਡੋ") {
+            functions.push(p.drop_decl()?);
         } else {
             let public = p.eat("ਜਨਤਕ") || p.eat("ਸਾਂਝਾ");
-            functions.push(p.function(public)?);
+            // ਰੁਕਾਵਟ canonical, ਵਿਘਨ dialect alias (PROPOSED, v0.6-15).
+            let interrupt = p.eat("ਰੁਕਾਵਟ") || p.eat("ਵਿਘਨ");
+            functions.push(p.function(public, interrupt)?);
         }
     }
     Ok(Module {

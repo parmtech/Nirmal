@@ -369,3 +369,36 @@ Zig not measured (toolchain unavailable).
 sahi pass hunda hai par speed claim nahi. Checked semantics vich
 Nirmal C/Rust barabar hai (E9 conclusion kayam). Vector fayda layi
 array/SIMD slice chahida hai, oh agla experiment hai.
+
+## E13. Interrupt handler codegen (2026-12-12, N1 v0.6-15)
+
+`ਰੁਕਾਵਟ ਕੰਮ` handler `x86_intrcc` naal emit hunda hai; objdump vich
+empty handler sirf `iretq` hai (2 bytes, koi prologue/bookkeeping
+nahi). Runtime benchmark lagu nahi — handler nu ordinary call naal
+chalana hi mana hai, te emulator interrupt-entry proof (v0.6-16)
+hale deferred hai. Koi performance claim nahi; Zig not measured
+(toolchain unavailable).
+
+## E14. C-layout query cost (2026-12-12, N1 v0.3-19/v0.6-13)
+
+ਸੀਬਣਤਰ ਆਕਾਰ/ਸਥਿਤੀ compile-time constants ne — runtime cost zero.
+Fixture binary (exit 42, -O2, 9 runs): Nirmal min/median
+0.0008/0.0010s, 15,880 B · C gcc fixture 0.0008/0.0011s, 15,968 B.
+Layout C fixture naal exact match (sizeof=40, offsets 0/8/16/24/32,
+gcc + clang dono). Trivial program hai, speed claim nahi; Zig not
+measured (toolchain unavailable). Quantum-sim lagu nahi — layout
+deterministic ABI rule hai, koi quantum claim nahi.
+
+## E15. Destructor cost (2026-12-12, N1 v0.4-16)
+
+10M loop, har iteration ik ਸਫਾਈ owner bind + scope-exit destroy
+(destructor count = (count*31 + i) % 1000003), -O2, 9 runs, exit 19
+sab te verify, shared VM. Nirmal min/median 0.0878/0.0885s, 15,920 B ·
+C clang manual drop() 0.0879/0.0894s, 15,960 B · C gcc 0.0820/0.0827s,
+15,808 B · Rust Drop 0.0880/0.0885s, 3,663,656 B. Zig not measured
+(toolchain unavailable).
+
+**Faisla (sach):** i1 live-flag + direct call da cost noise andar hai —
+Nirmal C-clang/Rust barabar, gcc thoda tez. Binary Rust to ~230x
+chhota. Ik microbench hai, wadda speed claim nahi. Quantum-sim lagu
+nahi — destruction deterministic order hai, koi quantum claim nahi.

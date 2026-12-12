@@ -191,6 +191,24 @@ mod linux {
     }
 
     #[test]
+    fn destructor_runs_exactly_once_on_every_path() {
+        // v0.4-16: drop.nirmal logs destruction order into shared
+        // storage (hence --single-core) and exits 42 only for the
+        // exact sequence 2,1,3,4,5,6,7,8 — scope exit reverse
+        // order, early return, move, overwrite, break, parameter.
+        for opt in ["-O0", "-O2"] {
+            let dir = TempDir::new();
+            let program = dir.0.join("drop");
+            success(
+                compiler("build", "drop.nirmal")
+                    .args(["--single-core", opt, "-o"])
+                    .arg(&program),
+            );
+            assert_eq!(run(&program).code(), Some(42), "{opt}");
+        }
+    }
+
+    #[test]
     fn object_has_machine_code_and_no_host_dependencies() {
         let dir = TempDir::new();
         let object = dir.0.join("example.o");
@@ -252,7 +270,6 @@ mod linux {
             assert_eq!(run(&program).code(), Some(42), "{opt}");
         }
     }
-
 
     #[test]
     fn unsupported_target_and_feature_diagnosed() {
