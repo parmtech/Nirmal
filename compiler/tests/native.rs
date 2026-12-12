@@ -3479,6 +3479,46 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_ne!(emitted.status.code(), Some(42), "{label}");
         }
+        // E159 numeric literal: char '"' ikalla, f32
+        // midpoint, leading-zero i8 exit 42; f32 overflow
+        // ate int-to-float u64-ton-vadda reject.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਅੱਖਰ = '\"'; \
+             ਰੱਖ a: ਦਸ਼ਮਲਵ੩੨ = 3.4028234663852887e38; \
+             ਰੱਖ b: ਪੂਰਨ੮ = 000127; \
+             ਜੇ c == '\"' && b == 127 && a == a \
+             { ਵਾਪਸ 42; } ਵਾਪਸ 7; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "num emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "num run");
+        for (src, label) in [
+            (
+                "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a: ਦਸ਼ਮਲਵ੩੨ = 3.4028235e38; ਵਾਪਸ 42; }\n",
+                "num f32 overflow reject",
+            ),
+            (
+                "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a: ਦਸ਼ਮਲਵ੬੪ = 18446744073709551616; ਵਾਪਸ 42; }\n",
+                "num int-to-float over reject",
+            ),
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_ne!(emitted.status.code(), Some(42), "{label}");
+        }
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(
