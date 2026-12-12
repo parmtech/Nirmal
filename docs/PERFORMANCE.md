@@ -1732,3 +1732,26 @@ hun nahi); clippy 0 error (15 warning pre-existing, llvm.rs).
 Bacha proof gap: loop-counter/accumulator/offset/mask/tile
 proof stage0 vich han, emitter single-pass hai — counter
 proof layi body pre-scan chahida, agla kadam.
+
+### E74. Dialect intent selfhost + emitter bitwise parity (2026-12-12)
+
+`compiler/selfhost/intent.nirmal` (20,482 B): stage0 intent
+resolver core Nirmal vich — verb alias table (Gurmukhi/Roman/
+Shahmukhi/Devanagari), negation block (alag/joined/hyphen/
+orphan), clause-scoped negation, ambiguity clarify, unknown
+abstain, destructive confirm, reported/question/conditional/
+deferred abstain, self-correction, byte-exact referent,
+canonical number (dialect word + Gurmukhi/ASCII/Shahmukhi
+digits), clarification script choice. 35 fixture case, exit 42
+stage0 te stage1 dono; stage1 emitter intent.nirmal compile
+karda hai (IR clang+host_io exit 42). Per-boli native
+verification hale pending, coverage da daava nahi.
+Naal emitter bitwise gap mileya te bhareya: `& | ^ << >> ~`
+pehlan emitter vich si hi nahi; hun stage0 precedence
+(| ^ & comparisons ton tight, shifts addition ton tight),
+integer sirf, shift count width ton bahar/negative SIGILL
+trap (wrap nahi), signed `>>` ashr. Fixture stage0 = stage1
+exit 42. Bootstrap byte-identical barkarar: IR 946,836 B,
+sha256 fdd3d4264656e0e5..., self-emit ~0.023s wall (shared
+CPU, speed dawa nahi). Intent binary stage0 30,696 B,
+stage1-built 35,032 B.
