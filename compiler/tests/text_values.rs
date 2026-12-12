@@ -236,3 +236,59 @@ fn file_write_is_atomic_whole_file() {
         }
     }
 }
+
+// C12 strings: slice/find/prefix/suffix/char-count/ordering are
+// zero-allocation views, total on invalid input, UTF-8-boundary safe.
+#[test]
+fn c12_string_operations_native() {
+    let dir = TempDir::new("c12");
+    let source = dir.0.join("c12.nirmal");
+    let program = dir.0.join("c12");
+    fs::write(
+        &source,
+        r#"
+ਕੰਮ probe(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੱਭੋ("ਸਤਿ ਸ੍ਰੀ", "ਸ੍ਰੀ") + ਅੱਖਰਗਿਣਤੀ("ਅਕਾਲ") + n; }
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ s: ਲਿਖਤ = "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ";
+    ਜੇ ਟੁਕੜਾ(s, 0, 9) != "ਸਤਿ" { ਵਾਪਸ 1; }
+    ਜੇ ਟੁਕੜਾ(s, 1, 3) != "" { ਵਾਪਸ 2; }
+    ਜੇ ਟੁਕੜਾ(s, 0, 1) != "" { ਵਾਪਸ 3; }
+    ਜੇ ਟੁਕੜਾ(s, -1, 3) != "" || ਟੁਕੜਾ(s, 0, -1) != "" { ਵਾਪਸ 4; }
+    ਜੇ ਟੁਕੜਾ(s, 0, 1000) != "" || ਟੁਕੜਾ(s, 1000, 0) != "" { ਵਾਪਸ 5; }
+    ਜੇ ਟੁਕੜਾ("", 0, 0) != "" || ਟੁਕੜਾ(s, ਲੰਬਾਈ(s), 0) != "" { ਵਾਪਸ 6; }
+    ਜੇ ਲੱਭੋ(s, "ਸ੍ਰੀ") != 10 { ਵਾਪਸ 7; }
+    ਜੇ ਲੱਭੋ(s, "") != 0 || ਲੱਭੋ(s, "xyz") != -1 || ਲੱਭੋ("", "a") != -1 { ਵਾਪਸ 8; }
+    ਜੇ ਲੱਭੋ("aaaa", "aa") != 0 || ਲੱਭੋ("abcabc", "bc") != 1 { ਵਾਪਸ 9; }
+    ਜੇ !ਸ਼ੁਰੂ(s, "ਸਤਿ") || ਸ਼ੁਰੂ(s, "ਸ੍ਰੀ") || !ਸ਼ੁਰੂ(s, "") { ਵਾਪਸ 10; }
+    ਜੇ !ਅੰਤ(s, "ਅਕਾਲ") || ਅੰਤ(s, "ਸਤਿ") || !ਅੰਤ("", "") || ਅੰਤ("a", "aa") { ਵਾਪਸ 11; }
+    ਜੇ ਅੱਖਰਗਿਣਤੀ(s) != 13 || ਅੱਖਰਗਿਣਤੀ("") != 0 || ਅੱਖਰਗਿਣਤੀ("a😀b") != 3 { ਵਾਪਸ 12; }
+    ਜੇ !("abc" < "abd") || !("abc" <= "abc") || !("b" > "abc") || !("abc" >= "abc") { ਵਾਪਸ 13; }
+    ਜੇ "" < "a" && "ਅ" > "a" && !("a" < "") { ਵਾਪਸ 42; }
+    ਵਾਪਸ 14;
+}
+"#,
+    )
+    .unwrap();
+    for opt in ["-O0", "-O2"] {
+        success(
+            Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("build")
+                .arg(&source)
+                .args([opt, "-o"])
+                .arg(&program),
+        );
+        let out = Command::new(&program).output().unwrap();
+        assert_eq!(out.status.code(), Some(42), "{opt}: {out:?}");
+    }
+    // Freestanding: no libc/allocator dependency for string ops.
+    let object = dir.0.join("c12.o");
+    success(
+        Command::new(env!("CARGO_BIN_EXE_nirmal"))
+            .arg("emit-obj")
+            .arg(&source)
+            .args(["--export", "probe=probe", "-O2", "-o"])
+            .arg(&object),
+    );
+    let undefined = success(Command::new("nm").arg("-u").arg(&object));
+    assert!(undefined.trim().is_empty(), "{undefined}");
+}
