@@ -207,7 +207,7 @@
         ਵਾਪਸ 4000;
     }
     // Sawaal/shart/taali: command nahi, abstain.
-    ਜੇ ਕੋਈਸ਼ਬਦ("ਕੀ ki kya کی क्या ਜੇ ਜਦੋਂ je jadon agar if اگر अगर ਕੱਲ੍ਹ ਪਰਸੋਂ ਬਾਅਦ kallh kal kall parson baad tomorrow later کل بعد ਉਡੀਕੋ ਉਡੀਕ udeeko udeek wait اُڈیکو اُڈیک उडीको उडीक ਫੇਰ pher phir then پھر फिर ਅਜੇ ਹਾਲੇ aje halle اجے अजे ਅਗਲੇ ਅਗਲਾ agle agla اگلے अगले ਸ਼ਾਮ ਸਵੇਰੇ shaam savere شام سویرے शाम सवेरे ਰਾਤ ਦੋਪਹਰ raat dophar رات دوپہر रात दोपहर ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ somvaar mangalvaar سوموار منگلوار सोमवार मंगलवार ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ budhvaar veervaar بدھوار ویروار बुधवार वीरवार ਸ਼ੁੱਕਰਵਾਰ ਸ਼ਨੀਵਾਰ shukkarvaar shanivaar شُکروار شنیوار शुक्रवार शनिवार ਐਤਵਾਰ ਇਤਵਾਰ aetvaar itvaar اتوار इतवार ਐਤ aet ਜਨਵਰੀ ਫਰਵਰੀ janvari farvari جنوری فروری जनवरी फरवरी ਮਾਰਚ ਅਪ੍ਰੈਲ maarch aprail مارچ اپریل मार्च अप्रैल ਮਈ ਜੂਨ mayi joon مئی جون मई जून ਜੁਲਾਈ ਅਗਸਤ julaai agast جولائی اگست जुलाई अगस्त ਸਤੰਬਰ ਅਕਤੂਬਰ sitambar aktubar ستمبر اکتوبر सितंबर अक्टूबर ਨਵੰਬਰ ਦਸੰਬਰ navambar dasambar نومبر دسمبر नवंबर दिसंबर", text, count) {
+    ਜੇ ਕੋਈਸ਼ਬਦ("ਕੀ ki kya کی क्या ਜੇ ਜਦੋਂ je jadon agar if اگر अगर ਕੱਲ੍ਹ ਪਰਸੋਂ ਬਾਅਦ kallh kal kall parson baad tomorrow later کل بعد ਉਡੀਕੋ ਉਡੀਕ udeeko udeek wait اُڈیکو اُڈیک उडीको उडीक ਫੇਰ pher phir then پھر फिर ਅਜੇ ਹਾਲੇ aje halle اجے अजे ਅਗਲੇ ਅਗਲਾ agle agla اگلے अगले ਸ਼ਾਮ ਸਵੇਰੇ shaam savere شام سویرے शाम सवेरे ਰਾਤ ਦੋਪਹਰ raat dophar رات دوپہر रात दोपहर ਸੋਮਵਾਰ ਮੰਗਲਵਾਰ somvaar mangalvaar سوموار منگلوار सोमवार मंगलवार ਬੁੱਧਵਾਰ ਵੀਰਵਾਰ budhvaar veervaar بدھوار ویروار बुधवार वीरवार ਸ਼ੁੱਕਰਵਾਰ ਸ਼ਨੀਵਾਰ shukkarvaar shanivaar شُکروار شنیوار शुक्रवार शनिवार ਐਤਵਾਰ ਇਤਵਾਰ aetvaar itvaar اتوار इतवार ਐਤ aet ਜਨਵਰੀ ਫਰਵਰੀ janvari farvari جنوری فروری जनवरी फरवरी ਮਾਰਚ ਅਪ੍ਰੈਲ maarch aprail مارچ اپریل मार्च अप्रैल ਮਈ ਜੂਨ mayi joon مئی جون मई जून ਜੁਲਾਈ ਅਗਸਤ julaai agast جولائی اگست जुलाई अगस्त ਸਤੰਬਰ ਅਕਤੂਬਰ sitambar aktubar ستمبر اکتوبر सितंबर अक्टूबर ਨਵੰਬਰ ਦਸੰਬਰ navambar dasambar نومبر دسمبر नवंबर दिसंबर ਸਰਦੀ ਗਰਮੀ sardi garmi سردی گرمی सर्दी गरमी", text, count) {
         ਵਾਪਸ 4000;
     }
     ਬਦਲ last = ਲੰਬਾਈ(text);
@@ -661,6 +661,10 @@
     ਜੇ ਹੱਲ("navambar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
     ਜੇ ਹੱਲ("ਦਸੰਬਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
     ਜੇ ਹੱਲ("dasambar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਸਰਦੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("sardi khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਗਰਮੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("garmi khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
     // Number + script.
     ਜੇ ਸੰਖਿਆ("ਪੰਜ") != 5 { fail = fail + 1; }
     ਜੇ ਸੰਖਿਆ("੪੨") != 42 { fail = fail + 1; }
