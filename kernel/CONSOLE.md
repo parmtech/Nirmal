@@ -95,6 +95,13 @@ erasure or authentication. Keep personal data out of test images.
   aliases. For example, `ਪੜ੍ਹੋ`, `ਖੋਲ੍ਹੋ` and `ਫਾਈਲ ਖੋਲ੍ਹੋ` all select
   read. It also accepts both ways to encode the dotted Punjabi F in
   the supported `ਫ਼ਾਈਲ` spellings. No network or AI service is involved.
+- Dialect/completive forms map to the same canonical operation:
+  `ਵਖਾਓ` (list), `ਪੜ੍ਹ ਲਓ` / `ਪੜ੍ਹ ਲਵੋ` (read), `ਮਿਟਾ ਦਿਓ` / `ਹਟਾਓ`
+  (delete). An unknown spelling never guesses: the shell asks
+  `ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ? ਮਦਦ ਲਿਖੋ` and executes nothing. Negation
+  (`ਨਾ` / `ਨਹੀਂ` / `ਮਤ`) anywhere in the command words also asks
+  instead of executing. The lexicon grows only with verified forms;
+  the one-page shell image is the current size budget.
 - [shell.c](shell.c) separates commands and arguments. Use straight double
   quotes with spaces between arguments. Spaces inside quotes are preserved.
   There is no escape syntax inside a quoted command argument. A command

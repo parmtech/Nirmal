@@ -16,12 +16,13 @@ extern void shell_main(void);
 #define OK "ਠੀਕ\n"
 #define BAD "ਗਲਤ ਹੁਕਮ | ਮਦਦ\n"
 #define MISSING "ਨਹੀਂ ਮਿਲਿਆ\n"
+#define CLARIFY "ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ? ਮਦਦ ਲਿਖੋ\n"
+#define NEGATED CLARIFY
 #define EMPTY "ਖਾਲੀ\n"
 #define HELP "ਫਾਈਲਾਂ ਵਿਖਾਓ | ਫੋਲਡਰ ਬਣਾਓ | ਫਾਈਲ ਬਣਾਓ | ਲਿਖੋ\n" \
              "ਪੜ੍ਹੋ | ਮਿਟਾਓ | ਚਲਾਓ | ਜਾਣਕਾਰੀ | ਬੰਦ ਕਰੋ\n" \
              "ਨਾਂ ਬਦਲੋ | ਲਿਜਾਓ | ਕਾਪੀ ਕਰੋ | ਚਲਾਓ \"ਸਲਾਮ\"\n" \
-             "new \"a\"   write \"a\" \"text\"   cat \"a\"   ls   mkdir \"d\"   rm \"a\"\n" \
-             "mv \"a\" \"b\"   cp \"b\" \"d/b\"   run \"calc\"   run \"greet\"   info   exit\n"
+             "ls mkdir new write cat rm mv cp run info exit\n"
 
 struct step {
     const char *input, *output;
@@ -181,7 +182,7 @@ int main(void) {
 
     static const struct step rejected[] = {
         {"new \"keep\"", OK, 1}, {"write \"keep\" \"saved\"", OK, 1},
-        {"write keep \"bad\"", BAD, 0}, {"write \"keep\" \"bad\" extra", BAD, 0},
+        {"write keep \"bad\"", CLARIFY, 0}, {"write \"keep\" \"bad\" extra", BAD, 0},
         {"write \"keep\"\"bad\"", BAD, 0}, {"write \"keep\" \"bad", BAD, 0},
         {"write \"keep\" \"\xe0\xa8\"", BAD, 0}, {"write \"keep\"", BAD, 0},
         {"rm\"keep\"", BAD, 0}, {"rm \"keep\" \"other\"", BAD, 0},
@@ -189,13 +190,27 @@ int main(void) {
         {"new \"d/f\"", MISSING, 0}, {"new \"\xc0\xaf\"", BAD, 0},
         {"info \"extra\"", BAD, 0}, {"exit \"a\"", BAD, 0}, {"run", BAD, 0},
         {"run \"greet\" \"extra\"", BAD, 0}, {"ਚਲਾਓ \"ਸਲਾਮ\"", BAD, 0},
-        {"ls \"a\"", BAD, 0}, {"lsx", BAD, 0}, {"ਲਿਖ", BAD, 0},
-        {TEXT128, BAD, 0}, {TEXT128 TEXT128, BAD, 0},
+        {"ls \"a\"", BAD, 0}, {"lsx", CLARIFY, 0}, {"ਲਿਖ", CLARIFY, 0},
+        {TEXT128, CLARIFY, 0}, {TEXT128 TEXT128, BAD, 0},
         {"cat \"keep\"", "saved\n", 0}, {"rm \"keep\"", OK, 1}, {"ਬਾਹਰ", BYE, 0}
     };
     greet_status = -1;
     RUN(rejected);
     assert(info == 3 && calculations == 3 && greetings == 3);
+
+    static const struct step dialect[] = {
+        {"ਵਖਾਓ", EMPTY, 0},
+        {"ਬਣਾਓ \"ਬੋਲੀ\"", OK, 1}, {"ਲਿਖੋ \"ਬੋਲੀ\" \"ਸਤਿ\"", OK, 1},
+        {"ਪੜ੍ਹ ਲਓ \"ਬੋਲੀ\"", "ਸਤਿ\n", 0}, {"ਪੜ੍ਹ ਲਵੋ \"ਬੋਲੀ\"", "ਸਤਿ\n", 0},
+        {"ਵਖਾਓ", "ਬੋਲੀ\n", 0},
+        {"ਮਿਟਾਓ ਨਾ \"ਬੋਲੀ\"", NEGATED, 0},
+        {"ਨਾ ਮਿਟਾਓ \"ਬੋਲੀ\"", NEGATED, 0},
+        {"ਬੋਲੀ ਨਹੀਂ ਮਿਟਾਓ", NEGATED, 0},
+        {"ਪੜ੍ਹ ਲਓ \"ਬੋਲੀ\"", "ਸਤਿ\n", 0},
+        {"ਹਟਾਓ \"ਬੋਲੀ\"", OK, 1}, {"ਵਖਾਓ", EMPTY, 0},
+        {"ਅਣਜਾਣ ਹੁਕਮ", CLARIFY, 0}, {"ਬਾਹਰ", BYE, 0}
+    };
+    RUN(dialect);
 
     static const struct step limits[] = {
         {"new \"" NAME64 "x\"", BAD, 0}, {"new \"" NAME64 "\"", OK, 1},

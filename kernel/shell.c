@@ -38,10 +38,28 @@ static unsigned char *quoted(unsigned char *s,uint8_t *out,uint8_t *length,unsig
     return s+1;
 }
 
+// Negation anywhere in the command words means: do not execute, ask.
+// A guessed execution after ਨਾ/ਨਹੀਂ/ਮਤ is exactly the error to avoid.
+static int negated(const unsigned char *s) {
+    static const char *const words[] = {"ਨਾ", "ਨਹੀਂ", "ਮਤ"};
+    while (*s && *s != '"') {
+        while (*s == ' ') ++s;
+        const unsigned char *start = s;
+        while (*s && *s != ' ' && *s != '"') ++s;
+        for (unsigned i = 0; i < 3; ++i)
+            if (equal(start, (unsigned)(s - start), words[i])) return 1;
+    }
+    return 0;
+}
+
 static int execute(unsigned char *s) {
     struct request req={0};
     s=spaces(s);
     if (!*s) return 0;
+    if (negated(s)) {
+        print("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ? ਮਦਦ ਲਿਖੋ\n");
+        return 0;
+    }
     int separated=0;
     while (*s && *s!='"') {
         if (*s==' ') {
@@ -53,7 +71,7 @@ static int execute(unsigned char *s) {
         }
     }
     int op=nirmal_export_op(0);
-    if (op<0) return -22;
+    if (op<0) return -23; // unknown spelling: clarify, never guess
     int two_paths=op==10 || op==11;
     if (op==0 || (op>=2 && op<=6) || two_paths) {
         if (!separated) return -22;
@@ -71,8 +89,7 @@ static int execute(unsigned char *s) {
         print("ਫਾਈਲਾਂ ਵਿਖਾਓ | ਫੋਲਡਰ ਬਣਾਓ | ਫਾਈਲ ਬਣਾਓ | ਲਿਖੋ\n");
         print("ਪੜ੍ਹੋ | ਮਿਟਾਓ | ਚਲਾਓ | ਜਾਣਕਾਰੀ | ਬੰਦ ਕਰੋ\n");
         print("ਨਾਂ ਬਦਲੋ | ਲਿਜਾਓ | ਕਾਪੀ ਕਰੋ | ਚਲਾਓ \"ਸਲਾਮ\"\n");
-        print("new \"a\"   write \"a\" \"text\"   cat \"a\"   ls   mkdir \"d\"   rm \"a\"\n");
-        print("mv \"a\" \"b\"   cp \"b\" \"d/b\"   run \"calc\"   run \"greet\"   info   exit\n");
+        print("ls mkdir new write cat rm mv cp run info exit\n");
         return 0;
     }
     if (op==8) return 1;
@@ -130,7 +147,8 @@ void shell_main(void) {
             return;
         }
         if (rc<0) {
-            if (rc==-2) print("ਨਹੀਂ ਮਿਲਿਆ\n");
+            if (rc==-23) print("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ? ਮਦਦ ਲਿਖੋ\n");
+            else if (rc==-2) print("ਨਹੀਂ ਮਿਲਿਆ\n");
             else if (rc==-17) print("ਪਹਿਲਾਂ ਹੀ ਹੈ\n");
             else if (rc==-28) print("ਥਾਂ ਨਹੀਂ\n");
             else if (rc==-39) print("ਫੋਲਡਰ ਖਾਲੀ ਨਹੀਂ\n");
