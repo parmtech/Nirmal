@@ -71,7 +71,7 @@ v0.5-19	spec/FUNCTIONS-MODULES-v0.5.md	Freestanding ordinary calls introduce no 
 v0.5-20	spec/FUNCTIONS-MODULES-v0.5.md	Separate compilation matches whole-program observable behavior.	deferred	-
 v0.6-01	spec/HARDWARE-ABI-v0.6.md	Hosted primitive program needs no privileged instructions.	covered	sum42.nirmal ਪਰਖ
 v0.6-02	spec/HARDWARE-ABI-v0.6.md	Freestanding arithmetic object has no implicit hosted runtime dependency.	covered	object_has_machine_code_and_no_host_dependencies
-v0.6-03	spec/HARDWARE-ABI-v0.6.md	Unsupported target feature diagnosed.	deferred	-
+v0.6-03	spec/HARDWARE-ABI-v0.6.md	Unsupported target feature diagnosed.	covered	native::unsupported_target_and_feature_diagnosed (--target/--target-feature, only x86_64-unknown-linux-gnu + sse2/sse4.2/avx/avx2/bmi2/popcnt/lzcnt/fma; aarch64/riscv64/sve/avx512f diagnosed, no output published)
 v0.6-04	spec/HARDWARE-ABI-v0.6.md	Invalid register operand diagnosed where statically known.	deferred	-
 v0.6-05	spec/HARDWARE-ABI-v0.6.md	Privileged intrinsic requires unsafe boundary.	covered	check::tests::v06_hardware_intrinsics_subset (ਅੜਿੱਕਾ/volatile/atomic outside ਅਸੁਰੱਖਿਅਤ rejected)
 v0.6-06	spec/HARDWARE-ABI-v0.6.md	Raw MMIO dereference in safe code rejected.	covered	check::tests::v06_hardware_intrinsics_subset (ਅਸਥਿਰਪੜ੍ਹੋ safe code rejected) + v04 raw deref reject
