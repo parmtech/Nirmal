@@ -40,20 +40,20 @@
 
 ਕੰਮ ਕਿਰਿਆਮਾਸਕ(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ mask = 0;
-    ਜੇ ਸਾਰਣੀਵਿੱਚ("ਖੋਲ੍ਹ ਖੋਲ੍ਹੋ ਖੋਲ੍ਹਿਓ ਖੋਲ੍ਹੀਂ ਖੋਲ੍ਹਣਾ ਖੋਲ ਓਪਨ khol kholna kholo open کھول کھولو کھولنا खोलो खोलना", s, start, len) {
+    ਜੇ ਸਾਰਣੀਵਿੱਚ("ਖੋਲ੍ਹ ਖੋਲ੍ਹੋ ਖੋਲ੍ਹਿਓ ਖੋਲ੍ਹੀਂ ਖੋਲ੍ਹਣਾ ਖੋਲ ਓਪਨ khol kholna kholo kholiyo open کھول کھولو کھولنا खोलो खोलना", s, start, len) {
         mask = mask | 1;
     }
-    ਜੇ ਸਾਰਣੀਵਿੱਚ("ਵਿਖਾ ਦਿਖਾ ਵਿਖਾਓ ਦਿਖਾਓ ਵਿਖਾਇਓ ਵਿਖਾਈਂ ਵਿਖਾਉਣਾ ਦਿਖਾਉਣਾ ਵਖਾ vikha dikha vikhana dikhana show وکھا وکھانا दिखाओ दिखाना دکھا دکھانا", s, start, len) {
+    ਜੇ ਸਾਰਣੀਵਿੱਚ("ਵਿਖਾ ਦਿਖਾ ਵਿਖਾਓ ਦਿਖਾਓ ਵਿਖਾਇਓ ਵਿਖਾਈਂ ਵਿਖਾਉਣਾ ਦਿਖਾਉਣਾ ਵਖਾ vikha dikha vikhana dikhana vikhaiyo dikhaiyo show وکھا وکھانا दिखाओ दिखाना دکھا دکھانا", s, start, len) {
         mask = mask | 2;
     }
-    ਜੇ ਸਾਰਣੀਵਿੱਚ("ਡਿਲੀਟ ਮਿਟਾ ਮਿਟਾਓ ਮਿਟਾਇਓ ਮਿਟਾਈਂ ਮਿਟਾਉਣਾ ਹਟਾਉਣਾ ਹਟਾ ਹਟਾਓ delete mita hata mitana hatana ڈیلیٹ مٹا ہٹا مٹانا ہٹانا मिटाना हटाना", s, start, len) {
+    ਜੇ ਸਾਰਣੀਵਿੱਚ("ਡਿਲੀਟ ਮਿਟਾ ਮਿਟਾਓ ਮਿਟਾਇਓ ਮਿਟਾਈਂ ਮਿਟਾਉਣਾ ਹਟਾਉਣਾ ਹਟਾ ਹਟਾਓ delete mita hata mitana hatana mitaiyo ڈیلیٹ مٹا ہٹا مٹانا ہٹانا मिटाना हटाना", s, start, len) {
         mask = mask | 4;
     }
     ਵਾਪਸ mask;
 }
 
 ਕੰਮ ਨਕਾਰਸ਼ਬਦ(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਵਾਪਸ ਸਾਰਣੀਵਿੱਚ("ਨਾ ਨਹੀਂ ਨਈਂ ਨਈ ਨਹੀਓਂ ਕਦੇਨਾ ਬਿਲਕੁਲਨਾ ਮਤ na nahi nahin nai mat not never don't dont نہ نہیں نئیں مت नहीं ना मत", s, start, len);
+    ਵਾਪਸ ਸਾਰਣੀਵਿੱਚ("ਨਾ ਨਹੀਂ ਨਈਂ ਨਈ ਨਹੀਓਂ ਕਦੇਨਾ ਬਿਲਕੁਲਨਾ ਮਤ na nahi nahin nai mat not never don't dont نہ نہیں نئیں مت नहीं ना मत ਹਰਗਿਜ਼ hargiz हरगिज़ ہرگز naa", s, start, len);
 }
 
 // Joined negation: prefix + known verb/ਕਰ suffix ikko token vich.
@@ -418,6 +418,15 @@
     ਜੇ ਹੱਲ("نہیں مٹانا report.txt", "report.txt") != 3200 { fail = fail + 1; }
     ਜੇ ਹੱਲ("ਨਾ ਵਿਖਾਈਂ report.txt", "report.txt") != 3100 { fail = fail + 1; }
     ਜੇ ਹੱਲ("ਨਾ ਮਿਟਾਈਂ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    // E126 hargiz/naa/honorific-roman: Blocked, act kadey nahi.
+    ਜੇ ਹੱਲ("ਹਰਗਿਜ਼ ਨਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("hargiz na khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("हरगिज़ मत खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ہرگز نہ کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("naa khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("na kholiyo report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("na vikhaiyo report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("na mitaiyo report.txt", "report.txt") != 3200 { fail = fail + 1; }
     // Clause scope: dooji clause da positive chalda hai.
     ਜੇ ਹੱਲ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ report.txt", "report.txt") != 101 { fail = fail + 1; }
     // Ambiguity clarify, unknown abstain, guess nahi.
