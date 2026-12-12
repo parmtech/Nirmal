@@ -1001,6 +1001,34 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "{src}");
         }
+        // E101 array/storage differential: local/param
+        // storage shadow reject (stage0 E107 barabar);
+        // pehlan emitter accept karda si. Typed storage
+        // element emitter-ahead hai (E57, upar wala test).
+        // differential.py synthetic array 35 case.
+        fs::write(
+            &input,
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਪੂਰਨ੩੨; 4];\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਖ[0] = 40; ਖ[3] = 2; \
+             ਵਾਪਸ ਖ[0] + ਖ[3]; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        for src in [
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਪੂਰਨ੩੨; 4];\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ ਖ = 42; ਵਾਪਸ ਖ; }\n",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖ: [ਪੂਰਨ੩੨; 4];\n\
+             ਕੰਮ f(ਖ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਖ; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ f(42); }\n",
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "{src}");
+        }
         // Expression subset: (2 + 3) * 4 + 28 = 48, same
         // observable behavior as the stage0 build.
         fs::write(&input, "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ (੨ + 3) * 4 + 28; }\n").unwrap();
