@@ -1490,7 +1490,7 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "fma reject: {bad}");
         }
-        // Atomic store + fence parity E68 (C06): ਪਰਮਾਣੂਲਿਖੋ
+        // Atomic store + fence parity E69 (C06): ਪਰਮਾਣੂਲਿਖੋ
         // store atomic, ਅੜਿੱਕਾ/ਰੁਕਾਵਟ seq_cst fence inside
         // ਅਸੁਰੱਖਿਅਤ, order aliases + validity (load cannot
         // release, store cannot acquire); exit 42.
@@ -1535,6 +1535,51 @@ mod linux {
             fs::write(&input, bad).unwrap();
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "atomic reject: {bad}");
+        }
+        // File-write + char-count parity E70 (C06):
+        // ਫਾਈਲਲਿਖੋ/ਫਾਈਲਲਿਖ(path, text) -> bytes or -1 via
+        // @nirmal_write_file, ਅੱਖਰਗਿਣਤੀ codepoint count via
+        // internal @text_chars; exit 42, wrong arity/type
+        // rejected (exit 1).
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਜੇ ਫਾਈਲਲਿਖੋ(\"c06-e69-out.txt\", \"ਪੰਜਾਬੀ\\n\") != ਲੰਬਾਈ(\"ਪੰਜਾਬੀ\\n\") { ਵਾਪਸ 1; } \
+             ਜੇ ਲੰਬਾਈ(ਫਾਈਲਪੜ੍ਹੋ(\"c06-e69-out.txt\")) != ਲੰਬਾਈ(\"ਪੰਜਾਬੀ\\n\") { ਵਾਪਸ 2; } \
+             ਜੇ ਫਾਈਲਲਿਖ(\"no-dir/x.txt\", \"x\") != -1 { ਵਾਪਸ 3; } \
+             ਜੇ ਫਾਈਲਲਿਖੋ(\"c06-e69-out.txt\", \"\") != 0 { ਵਾਪਸ 4; } \
+             ਜੇ ਅੱਖਰਗਿਣਤੀ(\"abcਪੰਜਾਬੀ\") != 9 { ਵਾਪਸ 5; } \
+             ਜੇ ਅੱਖਰਾਂਦੀਗਿਣਤੀ(\"\") != 0 { ਵਾਪਸ 6; } \
+             ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "filewrite emit");
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert_eq!(ir.matches("call i32 @nirmal_write_file").count(), 3, "{ir}");
+        assert_eq!(ir.matches("call i32 @text_chars").count(), 2, "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "filewrite run");
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਫਾਈਲਲਿਖੋ(\"x\"); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਫਾਈਲਲਿਖੋ(1, \"x\"); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਫਾਈਲਲਿਖੋ(\"x\", 2); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅੱਖਰਗਿਣਤੀ(1); }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅੱਖਰਗਿਣਤੀ(\"a\", \"b\"); }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "filewrite reject: {bad}");
         }
         // Bootstrap proof E45: stage1 emitter (built by stage0
         // Rust compiler) compiles its own source; clang+host_io

@@ -1904,6 +1904,61 @@
             ਆਖਰੀਕਿਸਮ[0] = 2;
             ਵਾਪਸ t2;
         }
+        ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਫਾਈਲਲਿਖੋ")
+            || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਫਾਈਲਲਿਖ") {
+            ਜੇ ਗਿਣਤੀ != 2 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 2
+                || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 1] != 2 { ਵਾਪਸ -1; }
+            ਬਦਲ pptr = ਨਵਾਂਅਸਥਾਈ();
+            ਲਿਖੋ("  ");
+            ਅਸਥਾਈਛਾਪੋ(pptr);
+            ਲਿਖੋ(" = extractvalue { ptr, i32 } ");
+            ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+            ਲਿਖੋ(", 0\n");
+            ਬਦਲ plen = ਨਵਾਂਅਸਥਾਈ();
+            ਲਿਖੋ("  ");
+            ਅਸਥਾਈਛਾਪੋ(plen);
+            ਲਿਖੋ(" = extractvalue { ptr, i32 } ");
+            ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+            ਲਿਖੋ(", 1\n");
+            ਬਦਲ tptr = ਨਵਾਂਅਸਥਾਈ();
+            ਲਿਖੋ("  ");
+            ਅਸਥਾਈਛਾਪੋ(tptr);
+            ਲਿਖੋ(" = extractvalue { ptr, i32 } ");
+            ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 1]);
+            ਲਿਖੋ(", 0\n");
+            ਬਦਲ tlen = ਨਵਾਂਅਸਥਾਈ();
+            ਲਿਖੋ("  ");
+            ਅਸਥਾਈਛਾਪੋ(tlen);
+            ਲਿਖੋ(" = extractvalue { ptr, i32 } ");
+            ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 1]);
+            ਲਿਖੋ(", 1\n");
+            ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
+            ਲਿਖੋ("  ");
+            ਅਸਥਾਈਛਾਪੋ(t);
+            ਲਿਖੋ(" = call i32 @nirmal_write_file(ptr ");
+            ਅਸਥਾਈਛਾਪੋ(pptr);
+            ਲਿਖੋ(", i32 ");
+            ਅਸਥਾਈਛਾਪੋ(plen);
+            ਲਿਖੋ(", ptr ");
+            ਅਸਥਾਈਛਾਪੋ(tptr);
+            ਲਿਖੋ(", i32 ");
+            ਅਸਥਾਈਛਾਪੋ(tlen);
+            ਲਿਖੋ(")\n");
+            ਆਖਰੀਕਿਸਮ[0] = 0;
+            ਵਾਪਸ t;
+        }
+        ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਅੱਖਰਗਿਣਤੀ")
+            || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਅੱਖਰਾਂਦੀਗਿਣਤੀ") {
+            ਜੇ ਗਿਣਤੀ != 1 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 2 { ਵਾਪਸ -1; }
+            ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
+            ਲਿਖੋ("  ");
+            ਅਸਥਾਈਛਾਪੋ(t);
+            ਲਿਖੋ(" = call i32 @text_chars({ ptr, i32 } ");
+            ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+            ਲਿਖੋ(")\n");
+            ਆਖਰੀਕਿਸਮ[0] = 0;
+            ਵਾਪਸ t;
+        }
         ਵਾਪਸ -1;
     }
     ਖਾਲੀਥਾਂ(s);
@@ -3274,7 +3329,7 @@
         ਜੇ ਮੋਡੀਊਲਹਾਲਤ[ਚੱਕਰਮੋਡ] == 0 && ਚੱਕਰਜਾਂਚ(s, ਚੱਕਰਮੋਡ) { ਵਾਪਸ 1; }
         ਚੱਕਰਮੋਡ = ਚੱਕਰਮੋਡ + 1;
     }
-    ਲਿਖੋ("declare void @llvm.trap()\ndeclare { i8, i1 } @llvm.sadd.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.ssub.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.smul.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.uadd.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.usub.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.umul.with.overflow.i8(i8, i8)\ndeclare { i16, i1 } @llvm.sadd.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.ssub.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.smul.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.uadd.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.usub.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.umul.with.overflow.i16(i16, i16)\ndeclare { i32, i1 } @llvm.sadd.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.ssub.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.smul.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.uadd.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.usub.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.umul.with.overflow.i32(i32, i32)\ndeclare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.uadd.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.usub.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.umul.with.overflow.i64(i64, i64)\ndeclare i8 @llvm.smin.i8(i8, i8)\ndeclare i16 @llvm.smin.i16(i16, i16)\ndeclare i32 @llvm.smin.i32(i32, i32)\ndeclare i64 @llvm.smin.i64(i64, i64)\ndeclare i8 @llvm.smax.i8(i8, i8)\ndeclare i16 @llvm.smax.i16(i16, i16)\ndeclare i32 @llvm.smax.i32(i32, i32)\ndeclare i64 @llvm.smax.i64(i64, i64)\ndeclare i8 @llvm.umin.i8(i8, i8)\ndeclare i16 @llvm.umin.i16(i16, i16)\ndeclare i32 @llvm.umin.i32(i32, i32)\ndeclare i64 @llvm.umin.i64(i64, i64)\ndeclare i8 @llvm.umax.i8(i8, i8)\ndeclare i16 @llvm.umax.i16(i16, i16)\ndeclare i32 @llvm.umax.i32(i32, i32)\ndeclare i64 @llvm.umax.i64(i64, i64)\ndeclare float @llvm.minimum.f32(float, float)\ndeclare float @llvm.maximum.f32(float, float)\ndeclare double @llvm.minimum.f64(double, double)\ndeclare double @llvm.maximum.f64(double, double)\ndeclare i32 @pthread_create(ptr, ptr, ptr, ptr)\ndeclare i32 @pthread_join(i64, ptr)\ndeclare i32 @nirmal_write(ptr, i32)\ndeclare ptr @nirmal_read_file(ptr, i32, ptr)\ndeclare i32 @nirmal_argc()\ndeclare ptr @nirmal_arg(i32, ptr)\ndeclare extern_weak void @nirmal_set_args(i32, ptr)\n");
+    ਲਿਖੋ("declare void @llvm.trap()\ndeclare { i8, i1 } @llvm.sadd.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.ssub.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.smul.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.uadd.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.usub.with.overflow.i8(i8, i8)\ndeclare { i8, i1 } @llvm.umul.with.overflow.i8(i8, i8)\ndeclare { i16, i1 } @llvm.sadd.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.ssub.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.smul.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.uadd.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.usub.with.overflow.i16(i16, i16)\ndeclare { i16, i1 } @llvm.umul.with.overflow.i16(i16, i16)\ndeclare { i32, i1 } @llvm.sadd.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.ssub.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.smul.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.uadd.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.usub.with.overflow.i32(i32, i32)\ndeclare { i32, i1 } @llvm.umul.with.overflow.i32(i32, i32)\ndeclare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.uadd.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.usub.with.overflow.i64(i64, i64)\ndeclare { i64, i1 } @llvm.umul.with.overflow.i64(i64, i64)\ndeclare i8 @llvm.smin.i8(i8, i8)\ndeclare i16 @llvm.smin.i16(i16, i16)\ndeclare i32 @llvm.smin.i32(i32, i32)\ndeclare i64 @llvm.smin.i64(i64, i64)\ndeclare i8 @llvm.smax.i8(i8, i8)\ndeclare i16 @llvm.smax.i16(i16, i16)\ndeclare i32 @llvm.smax.i32(i32, i32)\ndeclare i64 @llvm.smax.i64(i64, i64)\ndeclare i8 @llvm.umin.i8(i8, i8)\ndeclare i16 @llvm.umin.i16(i16, i16)\ndeclare i32 @llvm.umin.i32(i32, i32)\ndeclare i64 @llvm.umin.i64(i64, i64)\ndeclare i8 @llvm.umax.i8(i8, i8)\ndeclare i16 @llvm.umax.i16(i16, i16)\ndeclare i32 @llvm.umax.i32(i32, i32)\ndeclare i64 @llvm.umax.i64(i64, i64)\ndeclare float @llvm.minimum.f32(float, float)\ndeclare float @llvm.maximum.f32(float, float)\ndeclare double @llvm.minimum.f64(double, double)\ndeclare double @llvm.maximum.f64(double, double)\ndeclare i32 @pthread_create(ptr, ptr, ptr, ptr)\ndeclare i32 @pthread_join(i64, ptr)\ndeclare i32 @nirmal_write(ptr, i32)\ndeclare ptr @nirmal_read_file(ptr, i32, ptr)\ndeclare i32 @nirmal_write_file(ptr, i32, ptr, i32)\ndefine internal i32 @text_chars({ ptr, i32 } %a) noredzone nounwind {\nentry:\n  %ap = extractvalue { ptr, i32 } %a, 0\n  %an = extractvalue { ptr, i32 } %a, 1\n  %n64 = zext i32 %an to i64\n  br label %test\ntest:\n  %i = phi i64 [ 0, %entry ], [ %next, %count ]\n  %c = phi i32 [ 0, %entry ], [ %cnext, %count ]\n  %end = icmp eq i64 %i, %n64\n  br i1 %end, label %done, label %count\ncount:\n  %ax = getelementptr inbounds i8, ptr %ap, i64 %i\n  %av = load i8, ptr %ax, align 1\n  %tag = and i8 %av, -64\n  %cont = icmp eq i8 %tag, -128\n  %add = select i1 %cont, i32 0, i32 1\n  %cnext = add nuw i32 %c, %add\n  %next = add nuw i64 %i, 1\n  br label %test\ndone:\n  ret i32 %c\n}\ndeclare i32 @nirmal_argc()\ndeclare ptr @nirmal_arg(i32, ptr)\ndeclare extern_weak void @nirmal_set_args(i32, ptr)\n");
     ਬਦਲ gi = 0;
     ਜਦਤੱਕ gi < ਭੰਡਾਰਗਿਣਤੀ[0] {
         ਲਿਖੋ("@g");
