@@ -1,0 +1,28 @@
+// E133 v0.6-20: ordered fence stage0 + selfhost emitter
+// parity. Producer relaxed-stores data, release fence,
+// relaxed-stores flag; consumer relaxed-loads flag (bounded
+// spin), acquire fence, then relaxed load must observe 42.
+// acq_rel / seq_cst / no-arg forms also exercised.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈੱਲ: [ਪੂਰਨ੩੨; 2];
+ਕੰਮ ਭੇਜੋ() {
+    ਪਰਮਾਣੂਲਿਖੋ(ਸੈੱਲ[0], 42, ਢਿੱਲਾ);
+    ਅਸੁਰੱਖਿਅਤ { ਅੜਿੱਕਾ(ਰਿਹਾਈ); }
+    ਪਰਮਾਣੂਲਿਖੋ(ਸੈੱਲ[1], 1, ਢਿੱਲਾ);
+}
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਅਸੁਰੱਖਿਅਤ {
+        ਅੜਿੱਕਾ(ਗ੍ਰਹਿਣਛੱਡ);
+        ਰੁਕਾਵਟ(ਕ੍ਰਮਬੱਧ);
+        ਅੜਿੱਕਾ();
+    }
+    ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਭੇਜੋ);
+    ਬਦਲ spins = 0;
+    ਜਦਤੱਕ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਸੈੱਲ[1], ਢਿੱਲਾ) != 1 {
+        spins = spins + 1;
+        ਜੇ spins > 10000000 { ਵਾਪਸ 1; }
+    }
+    ਅਸੁਰੱਖਿਅਤ { ਅੜਿੱਕਾ(ਗ੍ਰਹਿਣ); }
+    ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਸੈੱਲ[0], ਢਿੱਲਾ) != 42 { ਵਾਪਸ 2; }
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(a) != 0 { ਵਾਪਸ 3; }
+    ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਸੈੱਲ[0], ਗ੍ਰਹਿਣ);
+}

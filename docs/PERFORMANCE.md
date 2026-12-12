@@ -3558,3 +3558,15 @@ O0/O2/O3 x5 exit 42 dono stage; wrong arg count reject
 dono stage. Real device MMIO hale pending, conformance
 partial 127/8/0 of 135 barkarar, covered daava nahi.
 Release publish nahi.
+
+### E133. Ordered fence arrika(order) (2026-12-13, N1)
+
+v0.6-20 partial agge: arrika() seq_cst barkarar,
+arrika(order) acquire/release/acq_rel/seq_cst stage0 +
+selfhost emitter parity. Relaxed fence orders nothing,
+reject; unknown order te bina-unsafe vi reject, guess
+kadey nahi. Message-passing fixture (release fence +
+acquire fence, relaxed flag/data) O0/O2/O3 x5 exit 42
+dono stage. Real device MMIO hale pending, conformance
+partial 127/8/0 of 135 barkarar, covered daava nahi.
+Release publish nahi.

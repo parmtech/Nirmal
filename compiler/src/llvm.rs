@@ -3294,10 +3294,15 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     /// instruction at the operand's own width: volatile accesses
     /// are never eliminated or merged by LLVM (v0.6-07/08),
     /// atomics carry the named ordering, and the fence is a
-    /// seq_cst hardware fence. No runtime helper, no allocation.
+    /// hardware fence at its named ordering (E133; no argument
+    /// stays seq_cst). No runtime helper, no allocation.
     fn hardware_call(&mut self, hw: Hardware, args: &'a [Expr]) -> Value {
         if hw == Hardware::Fence {
-            self.line("fence seq_cst");
+            let order = match args.first() {
+                Some(Expr::Name(n, _)) => atomic_order(n).expect("checked fence order"),
+                _ => "seq_cst",
+            };
+            self.line(format!("fence {order}"));
             return Value(Ty::Unit, String::new());
         }
         if hw == Hardware::RegisterRead {
