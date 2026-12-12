@@ -930,3 +930,21 @@ jeet da dawa nahi) · Rust checked_add 0.5388/0.5502s, 3,663,656 B.
 Faisla: proof checked-add cost + collapse dono kholda hai, safety
 ghatti nahi (near-max hale SIGILL). Zig not measured (toolchain
 nahi). Cargo 125 pass debug+release, clippy 0 error.
+
+### E31. Out-of-box: reversible/time-travel execution (2026-12-12, N1)
+Purana assumption toda: state badlo te bhool jao. Nava model:
+har update apna ulta (undo) naal rakhe, kise vi pal te pichhe
+ja sakiye. Prototype program-level (language feature nahi hale):
+1024 cells, xorshift index, rollback har round.
+Dense (1000 update/round, 10000 round): Nirmal undo-log
+0.0389/0.0397s, 15,976 B · Nirmal snapshot-copy 0.0350/0.0353s ·
+C undo 0.0380/0.0383 · C snapshot 0.0349/0.0355 — undo haar gaya
+(log 2 write/update, snapshot memcpy sasta is size te).
+Sparse (100 update/round, 100000 round): Nirmal undo
+**0.0377/0.0381s** · Nirmal snapshot 0.0493/0.0509 · C undo
+0.0372/0.0387 · C snapshot 0.0487/0.0508 — undo ~1.3x tez
+snapshot ton, Nirmal C barabar. Faisla: reversible model sirf
+sparse-update workload te rakho (kernel/shell state, dialect
+clarification undo); dense te snapshot hi best. Language-level
+`ਉਲਟਾ` block agla kadam je asal use-case mile, hale nahi.
+Safety: rollback baad kul 0 verify, exit 42 sab da. Zig nahi.
