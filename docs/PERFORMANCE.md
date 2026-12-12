@@ -4379,6 +4379,87 @@ sha256 21d0289d, IR 1,329,316 B, source
 604,379 B, stage2 237,344 B. Cargo lib 110 +
 bin 11 + conformance 4 + dialect 6 + native
 22/22 + text 4 pass (E157 native assert add).
+
+### E159. Numeric literal differential (2026-12-13, C06)
+
+Numeric literal probe kite (240 case): float
+exponent (dot samet/bina, upper E, sign, underscore
+har thaan, overflow/underflow/subnormal, f32/f64
+max boundary), hex-float, int suffix, leading zero,
+radix 0o/0x/0b upper-lower, underscore har thaan,
+Gurmukhi digit (int/float/hex/mixed script), char
+escape (n/t/r/0/backslash/quote/x/u/u-brace) ate
+char context (eq/order/param/struct/match), literal
+context (match pattern, storage size, call arg
+width). Chaar diff labhe: (1) f32 literal overflow
+3.4028235e38 emitter accept karda si (clang fadd
+float max te round kar dinda hai), stage0 f64 parse
+karke f32 max ton vadda reject karda hai; hun
+f64-midpoint threshold (34028234663852887870117011
+40963097780224 x 10^38, tie max wal) digit-by-digit
+compare reject hai, 3.4028234663852887e38 match
+barkarar. (2) int/hex literal float wal u64 max ton
+vadda (18446744073709551616, 0x1p64 form) emitter
+accept karda si, hun dono-reject stage0 barabar.
+(3) leading-zero int 000...42 ate 000127 i8 emitter
+reject karda si (digit-count limit), stage0 accept;
+hun ਅੰਕਸੀਮਾ leading zero chhad da hai, narrow width
+value check hai, v accumulation value-cap hai taan
+000...127 da value sahi bande. (4) char '"' ikalla
+tin scan (main string collect, ਸਰੀਰਛੱਡੋ, token scan)
+vich string shuru ban ke unterminated reject hunda
+si, do '"' hon te pair ban janda si; hun ਅੱਖਰਛੱਡੋ
+helper char literal skip karda hai. Exponent bina
+dot (1e2), .5, 5., suffix (42i32), hex-float
+(0x1p4), char \x escape, mixed digit 4੨ dono-reject
+barkarar. Differential 24 case add (13 match, 11
+dono-reject); cases 1120, match 784, both-reject
+336, known-gap 0, mismatch 0, elapsed 169.4 s.
+Bootstrap byte-identical sha256 65ac0eee, IR
+1,343,284 B, source 610,868 B, stage2 237,400 B.
+Cargo lib 110 + bin 11 + conformance 4 + dialect
+6 + native 22/22 + text 4 pass (E159 native assert
+add). Fixture char '"'/f32 midpoint/leading-zero
+i8 exit 42 clang -O0/-O2/stage0 barabar.
+
+### E160. String literal differential (2026-12-13, C06)
+
+String literal probe kite (76 case): escape har
+kisam (n/r/t/backslash/quote valid; squote/0/a/b/e/
+f/v/x/u/U/space/dollar/brace dono-reject), raw string
+r""/r#""# dono-reject, interpolation {x}/${x} akhar
+literal match (feature hai hi nahi), adjacent string
+ate multiline/CRLF/tab/NUL/FF/VT/ESC literal dono-
+reject, U+2028/U+2029/BOM/ZWJ/emoji-ZWJ match,
+invalid UTF-8 (0xFF/overlong/surrogate bytes/
+truncated/lone continuation/U+110000 bytes, comment
+ate bahar vi) dono-reject pehlan hi, char escape
+u{...} 6-digit max match 7-digit/empty/underscore/
+nobrace dono-reject. Tin diff labhe: (1) C1 control
+U+0080..U+009F string andar emitter accept karda si
+(byte scan sirf c<32/127 rokda si), stage0 is_control
+reject karda hai; hun collect scan C2 80..9F byte
+jodi reject karda hai, NBSP (C2 A0) match barkarar.
+(2) char literal DEL (U+007F) ate C1 emitter accept
+karda si, hun literal raah reject; escape \u{7f}/
+\u{85} dono accept barkarar (stage0 escape scalar
+check hai, control check sirf literal te hai).
+(3) string table cap 4096 si: 5000 statement string
+stage0 accept, emitter reject karda si; chaar table
+16384 kite, 16384 statement match, stage2 binary
+size barabar 237,400 B (BSS). Known-gap sach:
+expression height limit stage0 E115 emitter vich hai
+hi nahi (300-term + chain stage0 reject, emitter
+accept) ate 16384 ton zyada string cap barkarar hai;
+dono agle slice candidate ne. Differential 15 case
+add (5 match, 10 dono-reject); cases 1135, match 789,
+both-reject 346, known-gap 0, mismatch 0, elapsed
+279.8 s (load). Bootstrap byte-identical sha256
+58474185, IR 1,344,394 B, source 611,632 B, stage2
+237,400 B. Cargo lib 110 + bin 11 + conformance 4 +
+dialect 6 + native 22/22 + text 4 pass (E160 native
+assert add). Fixture interpolation/NBSP/char escape
+DEL-C1 exit 42 stage0 barabar.
 - E143 negation baskaro/baskar enough-stop har script stage0+selfhost, corpus 186 -> 198, Blocked act kadey nahi (joined token hi, bare bas ambiguous); conformance 127/8/0 of 135 partial native pending.
 - E144 negation bandkaro/bandkar stop-do har script stage0+selfhost, corpus 198 -> 210, Blocked act kadey nahi (joined token hi); conformance 127/8/0 of 135 partial native pending.
 - E145 negation thammo/thamm halt har script stage0+selfhost, corpus 210 -> 222, Blocked act kadey nahi; conformance 127/8/0 of 135 partial native pending.

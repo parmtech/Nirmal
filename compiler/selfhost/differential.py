@@ -338,6 +338,35 @@ stage0 barabar (Devanagari/emoji/ZWJ/combining-start/
 mixed-script dono-reject; ੲ/ੳ/ੴ naam match, digit
 check teeja byte). (5) raw ptr deref sirf
 ਅਸੁਰੱਖਿਅਤ andar stage0 E112 barabar.
+E159: numeric literal differential gehara — float
+exponent/hex-float, suffix, leading zero, underscore
+har thaan, Gurmukhi digit, char escape probe
+(240 case). Diff fix: (1) f32 literal overflow
+(3.4028235e38) emitter accept karda si (clang round
+kar dinda si), hun f64-midpoint digit compare reject
+stage0 barabar. (2) int/hex literal float wal u64
+max ton vadda emitter accept karda si, hun reject.
+(3) leading-zero int (000...42, 000127 i8) emitter
+reject karda si, hun accept. (4) char '"' ikalla
+tin scan vich string shuru ban ke reject hunda si,
+hun char skip hai. Exponent bina dot (1e2), .5, 5.,
+suffix, hex-float dono-reject barkarar.
+E160: string literal differential gehara — escape har
+kisam, unicode escape, raw string, multiline,
+interpolation, invalid UTF-8 probe (76 case). Raw/
+interpolation hai hi nahi (interpolation akhar literal
+match, raw dono-reject); invalid UTF-8 (overlong/
+surrogate/truncated/lone) dono-reject pehlan hi.
+Diff fix: (1) C1 control U+0080..U+009F string andar
+emitter accept karda si, stage0 is_control reject;
+hun C2 80..9F byte jodi reject, NBSP match barkarar.
+(2) char literal DEL/C1 emitter accept karda si, hun
+reject; escape u{7f}/u{85} dono accept barkarar.
+(3) string table cap 4096 si (5000 statement string
+stage0 accept, emitter reject); hun 16384. Known-gap
+sach: expression height limit stage0 (E115) emitter
+vich hai hi nahi (300-term + chain emitter accept),
+ate 16384 ton zyada string cap barkarar hai.
 
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
@@ -919,10 +948,30 @@ def main():
         "nul-literal": M % 'ਲਿਖੋ("a\x00b"); ਵਾਪਸ 42;',
         "concat": M % 'ਲਿਖੋ("ਪੰ" + "ਜਾਬੀ"); ਵਾਪਸ 42;',
         "char-literal.nirmal": M % "ਰੱਖ c: ਅੱਖਰ = 'ਪ'; ਵਾਪਸ 42;",
+        # E160: interpolation hai hi nahi, akhar literal;
+        # NBSP/U+2028 match, C1 control dono-reject.
+        "interp-literal": M % 'ਲਿਖੋ("a{x}${y}b"); ਵਾਪਸ ਲੰਬਾਈ("a{x}${y}b") + 33;',
+        "nbsp": M % 'ਲਿਖੋ("a\u00a0b"); ਵਾਪਸ ਲੰਬਾਈ("a\u00a0b") + 38;',
+        "u2028": M % 'ਲਿਖੋ("a\u2028b"); ਵਾਪਸ ਲੰਬਾਈ("a\u2028b") + 37;',
+        "char-esc-del-c1": M % r"ਰੱਖ a: ਅੱਖਰ = '\u{7f}'; ਰੱਖ b: ਅੱਖਰ = '\u{85}'; ਵਾਪਸ 42;",
+        "many-strings": M % ("".join(f'ਲਿਖੋ("s{i}");' for i in range(4100)) + "ਵਾਪਸ 42;"),
+        "c1-80": M % 'ਲਿਖੋ("a\u0080b"); ਵਾਪਸ 42;',
+        "c1-85": M % 'ਲਿਖੋ("a\u0085b"); ਵਾਪਸ 42;',
+        "c1-9f": M % 'ਲਿਖੋ("a\u009fb"); ਵਾਪਸ 42;',
+        "char-del": M % "ਰੱਖ c: ਅੱਖਰ = '\x7f'; ਵਾਪਸ 42;",
+        "char-c1": M % "ਰੱਖ c: ਅੱਖਰ = '\u0085'; ਵਾਪਸ 42;",
+        "raw-string": M % r'ਲਿਖੋ(r"a\nb"); ਵਾਪਸ 42;',
+        "esc-squote": M % "ਲਿਖੋ(\"a\\'b\"); ਵਾਪਸ 42;",
+        "esc-a": M % r'ਲਿਖੋ("a\ab"); ਵਾਪਸ 42;',
+        "multiline": M % 'ਲਿਖੋ("a\nb"); ਵਾਪਸ 42;',
+        "adjacent": M % 'ਲਿਖੋ("a" "b"); ਵਾਪਸ 42;',
     }
     string_reject = {"uescape", "surrogate", "too-big",
                      "badescape", "hexescape", "nul-escape",
-                     "control-literal", "nul-literal", "concat"}
+                     "control-literal", "nul-literal", "concat",
+                     "c1-80", "c1-85", "c1-9f", "char-del",
+                     "char-c1", "raw-string", "esc-squote",
+                     "esc-a", "multiline", "adjacent"}
     def _synth_string_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item
@@ -2215,6 +2264,54 @@ def main():
         "lex-raw-deref-assign-outside":
             M % "ਬਦਲ x=1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; *p = 42; ਵਾਪਸ x;",
         "lex-bom": "\ufeff" + M % "ਵਾਪਸ 42;",
+        # E159: numeric literal gehara — f32 overflow,
+        # int-to-float u64 limit, leading zero, char '"'.
+        "num-f32-max":
+            M % "ਰੱਖ a: ਦਸ਼ਮਲਵ੩੨ = 3.4028234663852886e38; ਜੇ a == a { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "num-f32-midpoint":
+            M % "ਰੱਖ a: ਦਸ਼ਮਲਵ੩੨ = 3.4028234663852887e38; ਜੇ a == a { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "num-char-dquote":
+            M % "ਰੱਖ c: ਅੱਖਰ = '\"'; ਵਾਪਸ 42;",
+        "num-char-dquote-string":
+            M % "ਰੱਖ c: ਅੱਖਰ = '\"'; ਲਿਖੋ(\"x\\n\"); ਜੇ c == '\"' { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "num-leading-zero-long":
+            M % "ਵਾਪਸ 00000000000000000000042;",
+        "num-leading-zero-i8":
+            M % "ਰੱਖ a: ਪੂਰਨ੮ = 000127; ਵਾਪਸ 42;",
+        "num-leading-zero-u64":
+            M % "ਰੱਖ a: ਕੁਦਰਤੀ੬੪ = 00018446744073709551615; ਵਾਪਸ 42;",
+        "num-gurmukhi-float":
+            M % "ਰੱਖ a: ਦਸ਼ਮਲਵ੬੪ = ੪੨.੫; ਜੇ a > 42.0 { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "num-exp-dot":
+            M % "ਰੱਖ a: ਦਸ਼ਮਲਵ੬੪ = 1.5e3; ਜੇ a == 1500.0 { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "num-int-to-f64-u64max":
+            M % "ਰੱਖ a: ਦਸ਼ਮਲਵ੬੪ = 18446744073709551615; ਵਾਪਸ 42;",
+        "num-hex-to-f64-u64max":
+            M % "ਰੱਖ a: ਦਸ਼ਮਲਵ੬੪ = 0xFFFFFFFFFFFFFFFF; ਵਾਪਸ 42;",
+        "num-underscore-before-exp":
+            M % "ਰੱਖ a: ਦਸ਼ਮਲਵ੬੪ = 1.0_e10; ਜੇ a > 0.0 { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "num-char-ubrace":
+            M % "ਰੱਖ c: ਅੱਖਰ = '\\u{41}'; ਜੇ c == 'A' { ਵਾਪਸ 42; } ਵਾਪਸ 7;",
+        "num-f32-over":
+            M % "ਰੱਖ a: ਦਸ਼ਮਲਵ੩੨ = 3.4028235e38; ਵਾਪਸ 42;",
+        "num-f32-neg-over":
+            M % "ਰੱਖ a: ਦਸ਼ਮਲਵ੩੨ = -3.4028235e38; ਵਾਪਸ 42;",
+        "num-int-to-f64-over":
+            M % "ਰੱਖ a: ਦਸ਼ਮਲਵ੬੪ = 18446744073709551616; ਵਾਪਸ 42;",
+        "num-hex-to-f64-over":
+            M % "ਰੱਖ a: ਦਸ਼ਮਲਵ੬੪ = 0x10000000000000000; ਵਾਪਸ 42;",
+        "num-exp-no-dot":
+            M % "ਰੱਖ a: ਦਸ਼ਮਲਵ੬੪ = 1e2; ਵਾਪਸ 42;",
+        "num-dot5":
+            M % "ਰੱਖ a: ਦਸ਼ਮਲਵ੬੪ = .5; ਵਾਪਸ 42;",
+        "num-5dot":
+            M % "ਰੱਖ a: ਦਸ਼ਮਲਵ੬੪ = 5.; ਵਾਪਸ 42;",
+        "num-suffix": M % "ਵਾਪਸ 42i32;",
+        "num-hex-float":
+            M % "ਰੱਖ a: ਦਸ਼ਮਲਵ੬੪ = 0x1p4; ਵਾਪਸ 42;",
+        "num-char-x-escape":
+            M % "ਰੱਖ c: ਅੱਖਰ = '\\x41'; ਵਾਪਸ 42;",
+        "num-mixed-digit": M % "ਵਾਪਸ 4੨;",
     }
     bor_reject = {"mut-use-after-move", "mut-shared-conflict",
                   "shared-then-mut", "mut-two",
@@ -2303,7 +2400,13 @@ def main():
                   "lex-underscore-trailing",
                   "lex-underscore-after-0x",
                   "lex-raw-deref-outside",
-                  "lex-raw-deref-assign-outside", "lex-bom"}
+                  "lex-raw-deref-assign-outside", "lex-bom",
+                  "num-f32-over", "num-f32-neg-over",
+                  "num-int-to-f64-over",
+                  "num-hex-to-f64-over", "num-exp-no-dot",
+                  "num-dot5", "num-5dot", "num-suffix",
+                  "num-hex-float", "num-char-x-escape",
+                  "num-mixed-digit"}
     def _synth_bor_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item
