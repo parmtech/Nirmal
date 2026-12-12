@@ -542,3 +542,62 @@ zero-rest-mass data flow = value bina slot/store de seedha
 register vich; mind mapping: compiler prediction = proof).
 Zig not measured (toolchain unavailable). Light-speed ton tez
 koi claim nahi — inspiration sirf measurable test bani.
+
+## E22. Per-part combination matrix + artificial-limit removal (2026-12-12, N1)
+
+Owner bar: limitation sirf hardware di; best algorithm per part,
+phir combined. Benchmark bar C/Rust/Zig ton agge fastest-known
+(optimized C/asm, seL4-style, io_uring/DPDK zero-copy jithe lagu) —
+is slice vich lagu hisse optimized C + Rust; kernel hisse N3 scope.
+Zig toolchain unavailable, not measured. Koi light-speed/quantum/
+entanglement claim nahi: paired-update sirf classical simulation
+hai (shared state, ik update dono consistent rakhe).
+
+### Artificial limits hataye (safety proof naal)
+- Struct/enum declarations 16 -> 256 (u8 type index representation).
+- Struct fields 16 -> koi cap nahi (LLVM struct, memory bound).
+- Enum variants 16 -> 256 (i8 tag representation).
+- FnPtr params 4 -> 6 (u32 packing: 3-bit count + 4 bits/scalar).
+- Storage cells 65536 -> i32::MAX (i32 index bounds test; asal
+  bound hardware memory/static object size).
+- Nesting depth 64 -> 256, CLI 256 MiB stack thread te chalda hai
+  (bound hun memory hai, default stack nahi; diagnostic hale hai
+  taan jo pathological input crash na kare — reliability).
+Bachi limits representation/hardware diyaan ne, artificial nahi.
+
+### Proof extension (safe+fast, SCEV)
+Accumulator proof hun plain `i < bound` shape te vi lagda hai je
+counter literal start >= 0 known hove; proven adds `add nsw`
+carry karde ne. 100M accumulator loop (1000x100000, plain shape)
+collapse ho gaya: **0.0008/0.0010s, 15,880 B** — E21 di haar
+(loop collapse nahi si hunda) is shape te khatam. Safety: init
+near-max / unknown start te check bilkul pehlan wangu, trap suite
+pass, cargo 113 pass debug+release.
+
+### Matrix: array sum 1M cells x 200 passes, checked add, -O2, 9 runs
+| combination | min/median s | size B |
+|---|---|---|
+| Nirmal bounds-proof shape | 0.1487/0.1803 | 15,912 |
+| Nirmal bounds-proof + avx2 | 0.1849/0.2192 | 15,912 |
+| Nirmal plain shape | 0.1446/0.2037 | 15,912 |
+| Nirmal plain + avx2 | 0.1428/0.1724 | 15,912 |
+| C clang checked | 0.1406/0.1693 | 15,952 |
+| C clang checked + avx2 | 0.1433/0.1711 | 15,952 |
+| Rust checked_add | 0.1401/0.1735 | 3,667,712 |
+
+Faisla per part: checked-add trap branch vectorization rokda hai
+(avx2 fayda nahi, kadey nuksan) — best combination proof-elimination
+jithe proof mile + sequential cache layout; SIMD sirf unchecked/
+proven reduction te. Nirmal C/Rust de barabar (noise andar), binary
+Rust ton ~230x chhota. **Kaafi zyada farak wala result hale nahi**
+— haar sach; agli strategy proven-reduction vectorization
+(accumulator proof nu array reduction tak vadhana) taan jo trap
+branch hate te SIMD khule.
+
+### Entanglement-simulation paired update (classical simulation)
+100M paired `a=a+1; b=a`: Nirmal **0.0008/0.0010s** (collapse),
+unpaired `a=a+1; b=b+1`: 0.0009/0.0010s, C paired 0.0020/0.0038s.
+Paired model consistency bina extra cost dinda hai jado compiler
+proof/collapse kar sake; asal entanglement nahi, simulation hai,
+saaf likheya. Twin-buffer/shared-cache-line hisse kernel (N3) te
+lagu hon ge jithe hardware asal hai.

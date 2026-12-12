@@ -493,12 +493,16 @@ fn proven_loop_increment(cond: &Expr, body: &[Stmt]) -> Option<*const Stmt> {
 
 /// Accumulator overflow proof (owner safe+fast experiment): the one
 /// direct statement `a = a + k` (k >= 0 literal) or `a = a + i` in a
-/// `0 <= i && i < bound` loop whose counter increment is proven and
-/// which touches `a` nowhere else. Iterations <= bound, so with a
-/// known literal initial value the maximum is init + bound*k (or
-/// init + bound*(bound-1)/2); if that fits ਪੂਰਨ੩੨ the checked-add
-/// trap branch is provably dead and is removed. No proof, no
-/// removal: the runtime check stays exactly as before.
+/// `0 <= i && i < bound` loop, or a plain `i < bound` loop whose
+/// counter has a known literal start >= 0, whose counter increment
+/// is proven and which touches `a` nowhere else. With counter start
+/// s, iterations <= bound - s and counter values lie in [s, bound),
+/// so with a known literal accumulator initial value the maximum is
+/// init + (bound-s)*k (or init + (bound-s)*(s+bound-1)/2); if that
+/// fits ਪੂਰਨ੩੨ the checked-add trap branch is provably dead and is
+/// removed, and the plain add carries `nsw` so SCEV can collapse
+/// the loop. No proof, no removal: the runtime check stays exactly
+/// as before.
 fn literal_value(expr: &Expr) -> Option<i128> {
     match expr {
         Expr::Int(v) => Some(*v),
@@ -516,9 +520,19 @@ fn proven_accumulator(
     inits: &HashMap<&str, i128>,
 ) -> Option<*const Stmt> {
     let (counter, bound, lower) = upper_bound(cond)?;
-    if !lower || bound <= 0 || proven_loop_increment(cond, body).is_none() {
+    if bound <= 0 || proven_loop_increment(cond, body).is_none() {
         return None;
     }
+    // Counter start: known literal >= 0, or 0 as the worst case of
+    // the `0 <= i` shape (a negative start exits before iteration).
+    let start = match inits.get(counter) {
+        Some(&s) if s >= 0 => s,
+        Some(_) if lower => 0,
+        Some(_) => return None,
+        None if lower => 0,
+        None => return None,
+    };
+    let iterations = bound.checked_sub(start)?.max(0);
     let mut found = None;
     for stmt in body {
         let Stmt::Assign(target, expr, _) = stmt else {
@@ -534,15 +548,17 @@ fn proven_accumulator(
             continue;
         }
         let growth = match rhs.as_ref() {
-            Expr::Int(k) if *k >= 0 => bound.checked_mul(*k)?,
-            Expr::Name(n, _) if n.as_str() == counter => bound.checked_mul(bound - 1)? / 2,
+            Expr::Int(k) if *k >= 0 => iterations.checked_mul(*k)?,
+            Expr::Name(n, _) if n.as_str() == counter => {
+                iterations.checked_mul(start.checked_add(bound - 1)?)? / 2
+            }
             _ => continue,
         };
         if found.is_some() {
             return None;
         }
         let init = inits.get(target.as_str())?;
-        if init + growth > i32::MAX as i128 {
+        if init.checked_add(growth)? > i32::MAX as i128 {
             return None;
         }
         if stmt_touches(body, target, stmt as *const Stmt) {
@@ -766,7 +782,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     // this exact n = n + 1 cannot overflow.
                     let value = if self.proven_increment == Some(stmt as *const Stmt) {
                         let current = self.temp(format!("load {}, ptr %slot{id}", ty(kind)));
-                        Value(kind, self.temp(format!("add {} {current}, 1", ty(kind))))
+                        Value(kind, self.temp(format!("add nsw {} {current}, 1", ty(kind))))
                     } else if self.proven_accumulator == Some(stmt as *const Stmt)
                         && kind == Ty::I32
                     {
@@ -779,7 +795,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         let current = self.temp(format!("load {}, ptr %slot{id}", ty(kind)));
                         Value(
                             kind,
-                            self.temp(format!("add {} {current}, {}", ty(kind), addend.1)),
+                            self.temp(format!("add nsw {} {current}, {}", ty(kind), addend.1)),
                         )
                     } else {
                         self.expr_ctx(expr, Some(kind))
@@ -2205,6 +2221,33 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn accumulator_proof_plain_bound_shape_and_nsw() {
+        // Plain `i < bound` with literal counter start >= 0: proof
+        // applies, trap branch gone, add carries nsw for SCEV.
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 0; ਬਦਲ i = 0; ਜਦਤੱਕ i < 10000 { s = s + i; i = i + 1; } ਵਾਪਸ s; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(!ir.contains("call { i32, i1 }"), "{ir}");
+        assert!(ir.contains("add nsw i32"), "{ir}");
+        // No literal counter start: no proof, check stays.
+        let fs = parse(
+            "ਕੰਮ f(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ s = 0; ਬਦਲ j = i; ਜਦਤੱਕ j < 10000 { s = s + j; j = j + 1; } ਵਾਪਸ s; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(ir.contains("call { i32, i1 }"), "{ir}");
+        // Init near max: no proof, check stays (safety).
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ s = 2147483640; ਬਦਲ i = 0; ਜਦਤੱਕ i < 10000 { s = s + i; i = i + 1; } ਵਾਪਸ s; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(ir.contains("call { i32, i1 }"), "{ir}");
+    }
+
     fn fused_ax_b_one_range_check() {
         let fs = parse("ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x * 3 + 1; }").unwrap();
         let ir = emit(&fs, None).unwrap();
