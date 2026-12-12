@@ -605,3 +605,23 @@ Tareeka: sab to hola hisse pehla labho (profile), combination try
 karo, C/Rust/Zig bar naal napo, best rakho, document karo. Jinni der
 farak kaafi saaf nahi, experiments jaari — rukna nahi, hadd sirf
 hardware di hai.
+
+### E18. Har workload da best tareeka (2026-12-12, N2, owner order)
+- **Divmod: pehla hi best** — Nirmal 0.0172-0.0179 vs C 0.0626+,
+  Rust 0.0835+, Zig 0.0881+ (~5x). Range info LLVM nu madad.
+- **Array: wide 8-accumulator checked-once** — 0.0334s; Nirmal
+  hun 0.1144 (har add trap), C i32 0.0578. Slice-sum intrinsic
+  eh laave taan C to vi agge.
+- **Branch/Collatz: memoization algorithm star te** — plain
+  0.1092 vs memo 0.0101s (10.8x, jawab 247 dono). Branchless
+  Collatz **holi** hai (0.1858 vs branch 0.1081) — dono raah
+  ginne painde ne. Compiler star te Nirmal da gap trap branch
+  hai, Collatz branch nahi; ilaaj total-increment proof.
+- **Scheduler: bitmap priority queue** — 100k task, bounded
+  priority: binary heap 0.0202 vs bitmap+count **0.0015s**
+  (13x, jawab 26 dono). Kernel scheduler layi (N3) eh best hai
+  jad priority range bounded hove; unbounded layi heap rakho.
+- **Float: FMA + target opt-in** — 0.3736 vs baseline 0.5816.
+- **Call/workload:** C/Rust barabar, binary 230x chhota.
+Sach: har workload ikko technology naal nahi jitteya janda;
+har ik da best alag hai, te ohhi upar likheya hai.
