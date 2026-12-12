@@ -123,6 +123,48 @@ fn dialect_script_equivalence() {
     assert!(groups.len() >= 6, "equiv groups ghatt ne");
 }
 
+#[test]
+fn dialect_open_unique_referent() {
+    // v0.10-01: Majhi/Malwai/Doabi/Puadhi OPEN ikko typed
+    // intent. Ik candidate: act. Do candidate + byte-exact
+    // naam: ohi referent. Do candidate bina naam: clarify,
+    // kadey guess-act nahi. Per-boli score alag.
+    let data = include_str!("fixtures/dialect-open-referent.tsv");
+    let mut bolis = 0usize;
+    for line in data.lines() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let f: Vec<&str> = line.split('\t').collect();
+        assert_eq!(f.len(), 3, "bad referent line: {line}");
+        let (boli, pronoun, named) = (f[0], f[1], f[2]);
+        let act = |referent: &str| Resolution::Act {
+            intent: Intent::Open,
+            referent: referent.into(),
+        };
+        assert_eq!(
+            resolve(pronoun, &["report.txt"]),
+            act("report.txt"),
+            "boli={boli} ik candidate"
+        );
+        assert_eq!(
+            resolve(&named.replace("FILE", "b.txt"), &["a.txt", "b.txt"]),
+            act("b.txt"),
+            "boli={boli} named referent"
+        );
+        assert!(
+            matches!(
+                resolve(pronoun, &["a.txt", "b.txt"]),
+                Resolution::Clarify { .. }
+            ),
+            "boli={boli} bina naam guess nahi"
+        );
+        bolis += 1;
+    }
+    assert_eq!(bolis, 4, "chaar boli chahidi: {bolis}");
+}
+
+
 fn name(intent: Intent) -> &'static str {
     match intent {
         Intent::Open => "open",
