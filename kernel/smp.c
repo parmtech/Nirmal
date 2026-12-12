@@ -27,6 +27,19 @@ static void message(const char *p) {
         __asm__ volatile("outb %0,%1" :: "a"((uint8_t)*p++), "d"((uint16_t)0x3f8));
     }
 }
+static uint64_t rdtsc(void) {
+    unsigned lo, hi;
+    __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
+    return ((uint64_t)hi << 32) | lo;
+}
+static void decimal(uint64_t value) {
+    char digits[24];
+    unsigned i = sizeof digits - 1;
+    digits[i] = 0;
+    digits[--i] = '\n';
+    do { digits[--i] = (char)('0' + value % 10); value /= 10; } while (value);
+    message(digits + i);
+}
 static unsigned cpu_id(void) {
     unsigned a,b,c,d;
     __asm__ volatile("cpuid" : "=a"(a), "=b"(b), "=c"(c), "=d"(d) : "a"(1), "c"(0));
@@ -77,8 +90,12 @@ int smp_probe(void) {
     if (cpu_id()!=0 || !launch_ap()) { message("K3_AP_OFFLINE\n"); return 1; }
     // Runtime IPI + TLB shootdown: 32 bounded, zero-alloc shootdowns of
     // the window slot-1 address while CPU 1 works; every one must ack.
+    uint64_t ipi_begin = rdtsc();
     for (unsigned i=0; i<32; ++i)
         if (!tlb_shootdown(0x401000)) { message("K3_IPI_FAIL\n"); return 1; }
+    uint64_t ipi_cycles = (rdtsc() - ipi_begin) / 32;
+    message("K3_IPI_CYCLES_PER_SHOOTDOWN=");
+    decimal(ipi_cycles);
     if (ipi_acks()!=32 || percpu_ipi(1)!=32 || percpu_ipi(0)!=0) { message("K3_IPI_FAIL\n"); return 1; }
     run(0);
     if (!wait_for(&finished,1) || atomic_load(&error)) {
