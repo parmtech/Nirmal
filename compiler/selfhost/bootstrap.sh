@@ -3,8 +3,10 @@
 # C17 bootstrap proof, one command, fail-closed:
 #   stage0 (Rust) builds stage1 (emitter.nirmal);
 #   stage1 emits IR for its own source; clang links stage2;
-#   stage2 emits IR for the same source.
-# PASS only if both emits exit 42 and the IR is byte-identical.
+#   stage2 emits IR for the same source; clang links stage3
+#   from stage2's IR and stage3 emits again.
+# PASS only if all emits exit 42 and stage1/stage2/stage3 IR
+# is byte-identical (fixed point, full-compiler bootstrap).
 # Usage: bootstrap.sh [STAGE0_BINARY] [OUTDIR]
 # Env: NIRMAL_CLANG (default clang), NIRMAL_LINKER (e.g. lld;
 # passed to both the stage0 build and the stage2 link).
@@ -64,9 +66,20 @@ link_ms=$(( $(now_ms) - start ))
 emit "$out/stage2" "$out/stage2.ll"
 stage2_emit_ms=$emit_ms
 
-if ! cmp -s "$out/stage1.ll" "$out/stage2.ll"; then
-    echo "FAIL: stage1/stage2 IR differ" >&2
-    sha256sum "$out/stage1.ll" "$out/stage2.ll" >&2
+# Stage3: fixed-point check, no stage0 involvement past stage1.
+start=$(now_ms)
+# shellcheck disable=SC2086 # linker_arg is one optional flag
+"$clang" -O2 $linker_arg "$out/stage2.ll" \
+    "$compiler/src/host_io.c" -I "$compiler/src" -o "$out/stage3"
+link3_ms=$(( $(now_ms) - start ))
+
+emit "$out/stage3" "$out/stage3.ll"
+stage3_emit_ms=$emit_ms
+
+if ! cmp -s "$out/stage1.ll" "$out/stage2.ll" || \
+   ! cmp -s "$out/stage2.ll" "$out/stage3.ll"; then
+    echo "FAIL: stage1/stage2/stage3 IR differ" >&2
+    sha256sum "$out/stage1.ll" "$out/stage2.ll" "$out/stage3.ll" >&2
     exit 1
 fi
 
@@ -74,7 +87,8 @@ echo "PASS bootstrap byte-identical"
 echo "source_bytes=$(size "$here/emitter.nirmal")"
 echo "stage1_bytes=$(size "$out/stage1") stage1_build_ms=$stage1_ms"
 echo "stage2_bytes=$(size "$out/stage2") stage2_link_ms=$link_ms"
+echo "stage3_bytes=$(size "$out/stage3") stage3_link_ms=$link3_ms"
 echo "ir_bytes=$(size "$out/stage1.ll")"
 echo "ir_sha256=$(sha256sum "$out/stage1.ll" | cut -d' ' -f1)"
-echo "self_emit_ms stage1=$stage1_emit_ms stage2=$stage2_emit_ms"
+echo "self_emit_ms stage1=$stage1_emit_ms stage2=$stage2_emit_ms stage3=$stage3_emit_ms"
 echo "linker=${NIRMAL_LINKER:-default} clang=$clang out=$out"
