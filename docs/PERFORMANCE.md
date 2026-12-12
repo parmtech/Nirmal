@@ -4487,3 +4487,4 @@ DEL-C1 exit 42 stage0 barabar.
 - E167 deferred saal/varha duration har script stage0+selfhost, corpus 474 -> 486, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E168 deferred ghanta/mint duration har script stage0+selfhost, corpus 486 -> 498, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E169 deferred sakint/pal duration har script stage0+selfhost, corpus 498 -> 510, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+- E170 deferred din/paher duration har script stage0+selfhost, corpus 510 -> 522, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
