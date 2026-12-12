@@ -382,6 +382,8 @@ const DEFERRED: &[&str] = &[
     "ਦਿਨ", "ਪਹਿਰ", "din", "paher", "دن", "پہر", "दिन", "पहर",
     // E171 chir/der delay forms (PROPOSED): samah aaya nahi, abstain.
     "ਚਿਰ", "ਦੇਰ", "chir", "der", "چر", "دیر", "चिर", "देर",
+    // E172 pehlan/magron sequence forms (PROPOSED): samah aaya nahi, abstain.
+    "ਪਹਿਲਾਂ", "ਮਗਰੋਂ", "pehlan", "magron", "پہلاں", "مگروں", "पहलां", "मगरों",
 ];
 
 /// Pronouns that need a unique context referent (v0.10-04:
@@ -1635,6 +1637,19 @@ mod tests {
             "a.txt der vikha",
             "a.txt چر وکھا",
             "a.txt देर दिखाना",
+            // E172 pehlan/magron sequence har script: abstain (corpus 534 -> 546).
+            "a.txt ਪਹਿਲਾਂ ਖੋਲ੍ਹ",
+            "a.txt ਮਗਰੋਂ ਖੋਲ੍ਹ",
+            "a.txt pehlan khol",
+            "a.txt magron khol",
+            "a.txt پہلاں کھول",
+            "a.txt مگروں کھول",
+            "a.txt ਪਹਿਲਾਂ ਮਿਟਾ",
+            "a.txt ਮਗਰੋਂ ਮਿਟਾ",
+            "a.txt pehlan mitana",
+            "a.txt magron vikha",
+            "a.txt پہلاں وکھا",
+            "a.txt मगरों दिखाना",
             "ohne keha ehnu khol de",
             "oh kehnda a.txt mita de",
         ] {
