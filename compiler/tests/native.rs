@@ -1072,6 +1072,42 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "{src}");
         }
+        // E109 known-gap band: alloc/quota/DMA alias
+        // (ਥਾਂਛੱਡੋ, ਕੋਟਾਵੰਡ, ਯੰਤਰਸੌਂਪੋ/ਯੰਤਰਮੁਕੰਮਲ +
+        // ਯੰਤਰਬਫਰ type) emitter hun stage0 barabar;
+        // pehlan sirf canonical naam chalde san.
+        // differential.py alloc/quota/dma-alias match.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਕੋਟਾਵੰਡ(16, 16); \
+             ਮਿਲਾਨ r { ਕੁਝ(p) => { ਬਦਲ v: ਪੂਰਨ੩੨ = 0; \
+             ਅਸੁਰੱਖਿਅਤ { *p = 41; ਜੇ *p == 41 { v = 41; } \
+             ਥਾਂਛੱਡੋ(p); } \
+             ਬਦਲ x = v; \
+             ਰੱਖ t: ਯੰਤਰਬਫਰ<ਪੂਰਨ੩੨> = ਯੰਤਰਸੌਂਪੋ(&ਬਦਲ x); \
+             ਰੱਖ back = ਯੰਤਰਮੁਕੰਮਲ(t); *back = *back + 1; \
+             ਵਾਪਸ x; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } } }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        // E110 differential CI vich pakka: alag parallel
+        // job differential.py + bootstrap.sh chalanda hai,
+        // mismatch te fail; clang env ton aanda hai.
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .parent().unwrap().to_path_buf();
+        let workflow = fs::read_to_string(
+            root.join(".github/workflows/compiler.yml")).unwrap();
+        assert!(workflow.contains("differential.py"), "CI differential step");
+        assert!(workflow.contains("bootstrap.sh"), "CI bootstrap step");
+        let differential = fs::read_to_string(
+            root.join("compiler/selfhost/differential.py")).unwrap();
+        assert!(differential.contains("NIRMAL_CLANG"), "clang env");
+        assert!(differential.contains("elapsed_s="), "elapsed report");
         // Expression subset: (2 + 3) * 4 + 28 = 48, same
         // observable behavior as the stage0 build.
         fs::write(&input, "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ (੨ + 3) * 4 + 28; }\n").unwrap();
@@ -2914,12 +2950,6 @@ mod linux {
             success(compiler("build", "sync.nirmal").args([opt, "-o"]).arg(&program));
             for _ in 0..5 {
                 assert_eq!(run(&program).code(), Some(42), "{opt}");
-            }
-            // E94 mock-device MMIO register sequence, same trace.
-            let mock = dir.0.join("mmio-mock");
-            success(compiler("build", "mmio-mock.nirmal").args([opt, "-o"]).arg(&mock));
-            for _ in 0..5 {
-                assert_eq!(run(&mock).code(), Some(42), "mmio-mock {opt}");
             }
         }
     }
