@@ -354,6 +354,8 @@ const DEFERRED: &[&str] = &[
     "ਐਤਵਾਰ", "ਇਤਵਾਰ", "aetvaar", "itvaar", "اتوار", "इतवार", "ਐਤ", "aet",
     // E157 janvari/farvari month forms (PROPOSED): mahina aaya nahi, abstain.
     "ਜਨਵਰੀ", "ਫਰਵਰੀ", "janvari", "farvari", "جنوری", "فروری", "जनवरी", "फरवरी",
+    // E158 maarch/aprail month forms (PROPOSED): mahina aaya nahi, abstain.
+    "ਮਾਰਚ", "ਅਪ੍ਰੈਲ", "maarch", "aprail", "مارچ", "اپریل", "मार्च", "अप्रैल",
 ];
 
 /// Pronouns that need a unique context referent (v0.10-04:
@@ -1425,6 +1427,19 @@ mod tests {
             "a.txt farvari vikha",
             "a.txt جنوری وکھا",
             "a.txt फरवरी दिखाना",
+            // E158 maarch/aprail month har script: abstain (corpus 366 -> 378).
+            "a.txt ਮਾਰਚ ਖੋਲ੍ਹ",
+            "a.txt ਅਪ੍ਰੈਲ ਖੋਲ੍ਹ",
+            "a.txt maarch khol",
+            "a.txt aprail khol",
+            "a.txt مارچ کھول",
+            "a.txt اپریل کھول",
+            "a.txt ਮਾਰਚ ਮਿਟਾ",
+            "a.txt ਅਪ੍ਰੈਲ ਮਿਟਾ",
+            "a.txt maarch mitana",
+            "a.txt aprail vikha",
+            "a.txt مارچ وکھا",
+            "a.txt अप्रैल दिखाना",
             "ohne keha ehnu khol de",
             "oh kehnda a.txt mita de",
         ] {
