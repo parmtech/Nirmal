@@ -182,7 +182,7 @@ const REPORTED: &[&str] = &[
 const INTERROGATIVE: &[&str] = &["ਕੀ", "ki", "kya", "کی", "क्या"];
 const CONDITIONAL: &[&str] = &["ਜੇ", "ਜਦੋਂ", "je", "jadon", "agar", "if", "اگر", "अगर"];
 const DEFERRED: &[&str] = &[
-    "ਕੱਲ੍ਹ", "ਪਰਸੋਂ", "ਬਾਅਦ", "kallh", "parson", "baad", "tomorrow", "later", "کل", "بعد",
+    "ਕੱਲ੍ਹ", "ਪਰਸੋਂ", "ਬਾਅਦ", "kallh", "kal", "kall", "parson", "baad", "tomorrow", "later", "کل", "بعد",
 ];
 
 /// Pronouns that need a unique context referent (v0.10-04:

@@ -21,3 +21,10 @@ Per variety: same intent resolves identically, negation
 blocks, ambiguity clarifies ("tuhada matlab eh si?"),
 destructive confirms, unknown abstains, per-variety score
 reported separately (no average hiding a failing dialect).
+
+E112: held-out harness ready hai —
+`compiler/tests/fixtures/dialect-heldout.tsv` (10 navi
+combination) + per-boli alag score + safety invariant
+(unknown/ambiguous/negated te kadey act nahi). Harness ne
+Roman "kal/kall" deferred bug labhya, stage0 + selfhost fix.
+Held-out native speakers hale pending ne; coverage daava nahi.

@@ -1,0 +1,13 @@
+# held-out style cases: navi combination, fixture pass native
+# coverage daava nahi (v0.10-17). Safety: unknown/ambiguous
+# kadey act nahi; negation hamesha blocked/clarify.
+heldout-roman-neg-show	ehnu na dikha	blocked:show
+heldout-roman-neg-delete2	ehnu delete na kar	blocked:delete
+heldout-mixed-open	ਇਹਨੂੰ open ਕਰ ਦੇ	act:open
+heldout-mixed-show	ਇਹਨੂੰ show ਕਰ	act:show
+heldout-unknown-verb	ਇਹਨੂੰ ਘੁੰਮਾ ਦੇ	abstain
+heldout-unknown-roman	ehnu ghuma de	abstain
+heldout-question-roman	ki ehnu khol devan?	abstain
+heldout-deferred-roman	ehnu kal khol de	abstain
+heldout-generic-neg	ਇਹਨੂੰ ਨਾ ਕਰ	clarify
+heldout-empty-ish	ਇਹਨੂੰ	abstain
