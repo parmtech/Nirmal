@@ -2,6 +2,8 @@
 
 ਪੰਜਾਬੀ ਵਿੱਚ ਆਪਣਾ ਪਹਿਲਾ ਪ੍ਰੋਗਰਾਮ ਲਿਖੋ। ਹੇਠਾਂ `ਜੋੜ` ਦੋ ਅੰਕ ਜੋੜਦਾ ਹੈ ਤੇ `ਪਰਖ` ਜਵਾਬ ਵਾਪਸ ਕਰਦਾ ਹੈ।
 
+> **ਪਹਿਲਾਂ ਸੱਚ ਪੜ੍ਹੋ:** [STATUS.md](STATUS.md) ਦੱਸਦਾ ਹੈ ਕਿ ਕੀ ਬਣਿਆ ਹੈ, ਕੀ ਅਧੂਰਾ ਹੈ ਤੇ ਕੀ ਸਿਰਫ਼ design ਹੈ (conformance 57/110)। ਪੁਰਾਣੀਆਂ spec ਫਾਈਲਾਂ ਇਤਿਹਾਸ ਹਨ; ਟਕਰਾਅ ਹੋਵੇ ਤਾਂ STATUS ਸੱਚ ਹੈ। Formatter ਤੇ LSP ਹਾਲੇ ਬਣੇ ਨਹੀਂ — plan [docs/TOOLING.md](docs/TOOLING.md) ਵਿੱਚ ਹੈ।
+
 ```text
 ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਵਾਪਸ ਅ + ਬ;
@@ -108,7 +110,21 @@ bash kernel/smoke.sh
 
 [GitHub Actions](https://github.com/parmtech/Nirmal/actions/workflows/compiler.yml) runs both Rust profiles, builds programs with and without optimization, checks exit codes and expected exceptions, and runs 48 QEMU boots including context switches, two-CPU job distribution, [live task migration](kernel/SCHEDULER.md#k31-live-task-migration), user-process isolation, the Punjabi shell and disk recovery. The workflow artifact includes logs, hashes, disassembly and the Linux compiler. After extracting the artifact, restore executable permissions with `chmod +x results/nirmal results/greet`. Run `./results/greet` to try the greeting directly on Linux.
 
+## Examples (ਮਿਸਾਲਾਂ)
+
+| ਮਿਸਾਲ | ਕੀ ਸਿੱਖੋਗੇ | ਸਬੂਤ |
+| --- | --- | --- |
+| [sum42](compiler/tests/fixtures/sum42.nirmal) | ਕੰਮ, ਰੱਖ, ਵਾਪਸ | exit 42 |
+| [loop15](compiler/tests/fixtures/loop15.nirmal) | ਬਦਲ, ਜਦਤੱਕ | exit 15 |
+| [short-circuit](compiler/tests/fixtures/short-circuit.nirmal) | ਜੇ, ਨਹੀਂਤਾਂ, `&&` | exit 0/1/7 |
+| [ਸਲਾਮ / greet](kernel/greet.nirmal) | ਲਿਖਤ, ਨਾਂ ਪੁੱਛਣਾ, ਛਾਪਣਾ | ਉੱਪਰ ਵਾਲਾ transcript |
+
+ਹੋਰ ਮਿਸਾਲਾਂ ਤੇ ਉਹਨਾਂ ਦੇ ਨਿਯਮ: [docs/examples/EXAMPLES-AND-RULES-v0.2.md](docs/examples/EXAMPLES-AND-RULES-v0.2.md)। ਸਾਰੇ ਚੱਲਣ ਵਾਲੇ cases: [manifest.tsv](compiler/tests/fixtures/manifest.tsv)।
+
 ## Project guide
+
+- [STATUS.md](STATUS.md) — ਸੱਚ ਵਾਲੀ ਹਾਲਤ: ਬਣਿਆ / ਅਧੂਰਾ / ਸਿਰਫ਼ design
+- [Tooling plan](docs/TOOLING.md) — formatter ਤੇ LSP ਦਾ plan (ਹਾਲੇ ਬਣੇ ਨਹੀਂ)
 
 - [Implemented language reference](docs/PROTOTYPE.md) and [executable cases](compiler/tests/fixtures/manifest.tsv)
 - [Conformance matrix](docs/CONFORMANCE.tsv) for the earlier RFCs
