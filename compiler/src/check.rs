@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Static checks for the single-module integer, bool, text and unit subset.
-use crate::parser::{valid_storage_name, Expr, Function, Stmt, Storage, Ty};
+use crate::parser::{
+    valid_storage_name, EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty,
+};
 use std::collections::{HashMap, HashSet};
 
 /// Bound the total data reserved for zeroed arrays to 256 KiB per module.
@@ -59,11 +61,16 @@ impl Builtin {
 
 /// Collect signatures before checking bodies so forward and recursive calls work.
 pub fn check(functions: &[Function]) -> Result<(), String> {
-    check_module(functions, &[])
+    check_module(functions, &[], &[], &[])
 }
 
 /// Check explicit single-core storage and the functions that can use it.
-pub fn check_module(functions: &[Function], storage: &[Storage]) -> Result<(), String> {
+pub fn check_module(
+    functions: &[Function],
+    storage: &[Storage],
+    structs: &[StructDecl],
+    enums: &[EnumDecl],
+) -> Result<(), String> {
     let mut arrays = HashSet::new();
     let mut remaining = MAX_STORAGE_CELLS;
     for array in storage {
@@ -81,10 +88,50 @@ pub fn check_module(functions: &[Function], storage: &[Storage]) -> Result<(), S
         }
         remaining -= array.len;
     }
+    // Struct declarations: nominal, scalar fields only in this
+    // subset (copyable aggregate, native layout, no allocation).
+    for decl in structs {
+        if arrays.contains(decl.name.as_str()) {
+            return Err(format!("struct '{}' conflicts with storage", decl.name));
+        }
+        for (field, ty) in &decl.fields {
+            if !(ty.is_numeric() || matches!(ty, Ty::Bool | Ty::Char)) {
+                return Err(format!(
+                    "struct '{}' field '{field}' has unsupported type {} (scalar fields only in this subset)",
+                    decl.name,
+                    spelling(*ty)
+                ));
+            }
+        }
+    }
+    // Enum declarations: nominal tagged unions, scalar payloads
+    // only in this subset (copyable, native tagged layout).
+    for decl in enums {
+        if arrays.contains(decl.name.as_str()) {
+            return Err(format!("enum '{}' conflicts with storage", decl.name));
+        }
+        for (variant, payload) in &decl.variants {
+            if let Some(ty) = payload {
+                if !(ty.is_numeric() || matches!(ty, Ty::Bool | Ty::Char)) {
+                    return Err(format!(
+                        "enum '{}' variant '{variant}' has unsupported payload type {} (scalar payloads only in this subset)",
+                        decl.name,
+                        spelling(*ty)
+                    ));
+                }
+            }
+        }
+    }
     let mut signatures = HashMap::new();
     for f in functions {
         if arrays.contains(f.name.as_str()) {
             return Err(format!("function '{}' conflicts with storage", f.name));
+        }
+        if structs.iter().any(|d| d.name == f.name) {
+            return Err(format!("function '{}' conflicts with struct", f.name));
+        }
+        if enums.iter().any(|d| d.name == f.name) {
+            return Err(format!("function '{}' conflicts with enum", f.name));
         }
         if signatures.insert(f.name.as_str(), f).is_some() {
             return Err(format!("duplicate function '{}'", f.name));
@@ -99,6 +146,8 @@ pub fn check_module(functions: &[Function], storage: &[Storage]) -> Result<(), S
             depth: 0,
             borrows: Vec::new(),
             unsafe_depth: 0,
+            structs,
+            enums,
         };
         body.check_function(f)
             .map_err(|msg| format!("in function '{}': {msg}", f.name))?;
@@ -146,6 +195,8 @@ struct Body<'a> {
     /// dereference/arithmetic and raw-to-reference conversion
     /// require depth > 0 (v0.4-12/13/20).
     unsafe_depth: usize,
+    structs: &'a [StructDecl],
+    enums: &'a [EnumDecl],
 }
 
 fn spelling(ty: Ty) -> String {
@@ -211,7 +262,9 @@ impl<'a> Body<'a> {
             return Err(format!("local '{name}' shadows storage at byte {span}"));
         }
         if ty == Ty::Unit {
-            return Err(format!("'{name}' cannot have unit type ਖਾਲੀ at byte {span}"));
+            return Err(format!(
+                "'{name}' cannot have unit type ਖਾਲੀ at byte {span}"
+            ));
         }
         if self
             .locals
@@ -227,7 +280,9 @@ impl<'a> Body<'a> {
             )
             .is_some()
         {
-            return Err(format!("duplicate or shadowed local '{name}' at byte {span}"));
+            return Err(format!(
+                "duplicate or shadowed local '{name}' at byte {span}"
+            ));
         }
         Ok(())
     }
@@ -297,6 +352,20 @@ impl<'a> Body<'a> {
                     )
                 })
             }
+        }
+    }
+
+    fn struct_decl(&self, ty: Ty) -> Option<&'a StructDecl> {
+        match ty {
+            Ty::Struct(i) => self.structs.get(i as usize),
+            _ => None,
+        }
+    }
+
+    fn enum_decl(&self, ty: Ty) -> Option<&'a EnumDecl> {
+        match ty {
+            Ty::Enum(i) => self.enums.get(i as usize),
+            _ => None,
         }
     }
 
@@ -429,11 +498,10 @@ impl<'a> Body<'a> {
             return Err(format!("unknown storage '{name}' at byte {span}"));
         }
         // Even constant indices use the same runtime bounds guard as variables.
-        expect_span(
+        expect(
             "storage index",
             Ty::I32,
             self.expr_ctx(index, Some(Ty::I32))?,
-            span,
         )
     }
 
@@ -571,6 +639,103 @@ impl<'a> Body<'a> {
                     }
                     stops = true;
                 }
+                Stmt::FieldAssign(name, field, value) => {
+                    let binding = self.read(name)?;
+                    if !binding.mutable {
+                        return Err(format!(
+                            "cannot assign to field of immutable '{name}': declare it with ਬਦਲ"
+                        ));
+                    }
+                    if self.active_borrow(name).is_some() {
+                        return Err(format!(
+                            "cannot assign to '{name}.{field}' while it is borrowed"
+                        ));
+                    }
+                    let decl = self.struct_decl(binding.ty).ok_or_else(|| {
+                        format!(
+                            "type mismatch for {name}.{field}: expected a struct, found {}",
+                            spelling(binding.ty)
+                        )
+                    })?;
+                    let field_ty = decl
+                        .fields
+                        .iter()
+                        .find(|(f, _)| f == field)
+                        .map(|(_, t)| *t)
+                        .ok_or_else(|| format!("struct '{}' has no field '{field}'", decl.name))?;
+                    expect(field, field_ty, self.expr_ctx(value, Some(field_ty))?)?;
+                }
+                Stmt::Match(scrutinee, arms) => {
+                    let scrutinee_ty = self.expr(scrutinee)?;
+                    let decl = self.enum_decl(scrutinee_ty).ok_or_else(|| {
+                        format!(
+                            "type mismatch for ਮਿਲਾਨ: expected an enum, found {}",
+                            spelling(scrutinee_ty)
+                        )
+                    })?;
+                    // Exhaustive: every variant exactly once. A
+                    // missing arm is the non-exhaustive rejection
+                    // (v0.5-18 for ਨਤੀਜਾ-shaped enums).
+                    for (variant, binding, _) in arms {
+                        let payload = decl
+                            .variants
+                            .iter()
+                            .find(|(v, _)| v == variant)
+                            .map(|(_, t)| *t)
+                            .ok_or_else(|| {
+                                format!("enum '{}' has no variant '{variant}'", decl.name)
+                            })?;
+                        if arms.iter().filter(|(v, _, _)| v == variant).count() > 1 {
+                            return Err(format!(
+                                "ਮਿਲਾਨ arm '{variant}' given more than once"
+                            ));
+                        }
+                        match (payload, binding) {
+                            (Some(_), None) => {
+                                return Err(format!(
+                                    "ਮਿਲਾਨ arm '{variant}' must bind its payload: {variant}(name)"
+                                ))
+                            }
+                            (None, Some(_)) => {
+                                return Err(format!(
+                                    "ਮਿਲਾਨ arm '{variant}' has no payload to bind"
+                                ))
+                            }
+                            _ => {}
+                        }
+                    }
+                    if arms.len() != decl.variants.len() {
+                        let missing: Vec<&str> = decl
+                            .variants
+                            .iter()
+                            .map(|(v, _)| v.as_str())
+                            .filter(|v| !arms.iter().any(|(a, _, _)| a == v))
+                            .collect();
+                        return Err(format!(
+                            "non-exhaustive ਮਿਲਾਨ on '{}': missing arm(s) {}। ਸਾਰੇ ਵਿਕਲਪ ਸੰਭਾਲੋ।",
+                            decl.name,
+                            missing.join(", ")
+                        ));
+                    }
+                    let mut all_stop = true;
+                    for (variant, binding, body) in arms {
+                        let payload = decl
+                            .variants
+                            .iter()
+                            .find(|(v, _)| v == variant)
+                            .and_then(|(_, t)| *t);
+                        if let (Some(name), Some(ty)) = (binding, payload) {
+                            self.declare(name, ty, false, 0)?;
+                        }
+                        let arm_stops = self.block(body, in_loop);
+                        if let Some(name) = binding {
+                            self.locals.remove(name.as_str());
+                            self.borrows.retain(|(_, holder, _)| holder != name);
+                        }
+                        all_stop &= arm_stops?;
+                    }
+                    stops = all_stop;
+                }
                 Stmt::Eval(value) => {
                     self.expr(value)?;
                 }
@@ -685,6 +850,86 @@ impl<'a> Body<'a> {
             }
         }
         match expr {
+            Expr::StructLit(name, inits) => {
+                let (index, decl) = self
+                    .structs
+                    .iter()
+                    .enumerate()
+                    .find(|(_, d)| &d.name == name)
+                    .ok_or_else(|| format!("unknown struct '{name}'"))?;
+                if inits.len() != decl.fields.len() {
+                    return Err(format!(
+                        "struct '{name}' construction needs all {} fields exactly once, found {}",
+                        decl.fields.len(),
+                        inits.len()
+                    ));
+                }
+                for (field, value) in inits {
+                    let field_ty = decl
+                        .fields
+                        .iter()
+                        .find(|(f, _)| f == field)
+                        .map(|(_, t)| *t)
+                        .ok_or_else(|| {
+                            format!("struct '{name}' has no field '{field}'")
+                        })?;
+                    if inits.iter().filter(|(f, _)| f == field).count() > 1 {
+                        return Err(format!(
+                            "struct '{name}' field '{field}' given more than once"
+                        ));
+                    }
+                    expect(field, field_ty, self.expr_ctx(value, Some(field_ty))?)?;
+                }
+                Ok(Ty::Struct(index as u8))
+            }
+            Expr::Variant(name, variant, payload) => {
+                let (index, decl) = self
+                    .enums
+                    .iter()
+                    .enumerate()
+                    .find(|(_, d)| &d.name == name)
+                    .ok_or_else(|| format!("unknown enum '{name}'"))?;
+                let payload_ty = decl
+                    .variants
+                    .iter()
+                    .find(|(v, _)| v == variant)
+                    .map(|(_, t)| *t)
+                    .ok_or_else(|| format!("enum '{name}' has no variant '{variant}'"))?;
+                match (payload_ty, payload) {
+                    (Some(ty), Some(value)) => {
+                        expect(variant, ty, self.expr_ctx(value, Some(ty))?)?;
+                    }
+                    (Some(ty), None) => {
+                        return Err(format!(
+                            "variant '{name}::{variant}' needs a {} payload",
+                            spelling(ty)
+                        ))
+                    }
+                    (None, Some(_)) => {
+                        return Err(format!(
+                            "variant '{name}::{variant}' takes no payload"
+                        ))
+                    }
+                    (None, None) => {}
+                }
+                Ok(Ty::Enum(index as u8))
+            }
+            Expr::Field(base, field) => {
+                let base_ty = self.expr(base)?;
+                let decl = self.struct_decl(base_ty).ok_or_else(|| {
+                    format!(
+                        "type mismatch for .{field}: expected a struct, found {}",
+                        spelling(base_ty)
+                    )
+                })?;
+                decl.fields
+                    .iter()
+                    .find(|(f, _)| f == field)
+                    .map(|(_, t)| *t)
+                    .ok_or_else(|| {
+                        format!("struct '{}' has no field '{field}'", decl.name)
+                    })
+            }
             Expr::NullPtr => Err(
                 "ਖਾਲੀਪਤਾ (null) needs a raw pointer type from context (*T or *ਬਦਲ T); a safe reference is never null"
                     .into(),
@@ -922,7 +1167,12 @@ mod tests {
 
     fn check_source(source: &str) -> Result<(), String> {
         let module = parse_module(source)?;
-        check_module(&module.functions, &module.storage)
+        check_module(
+            &module.functions,
+            &module.storage,
+            &module.structs,
+            &module.enums,
+        )
     }
 
     #[test]
@@ -1080,16 +1330,16 @@ mod tests {
                 name: name.into(),
                 len,
             };
-            assert!(check_module(&[], &[array]).is_err());
+            assert!(check_module(&[], &[array], &[], &[]).is_err());
         }
     }
 
     fn valid(source: &str) {
-        check(&parse(source).unwrap()).unwrap();
+        check_source(source).unwrap();
     }
 
     fn reject(source: &str, expected: &str) {
-        let err = check(&parse(source).unwrap()).unwrap_err();
+        let err = check_source(source).unwrap_err();
         assert!(
             err.contains(expected),
             "{source} => {err}, expected {expected:?}"
@@ -1312,6 +1562,144 @@ mod tests {
         reject(
             "ਕੰਮ f() { ਰੱਖ x: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(1.5, 2.5); }",
             "argument count",
+        );
+    }
+
+    #[test]
+    fn v05_struct_subset() {
+        // ਬਣਤਰ declaration, construction (any field order), field
+        // access/assign, pass/return by value. ਢਾਂਚਾ alias same meaning.
+        valid(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }
+             ਕੰਮ ਜੋੜ(p: ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x + p.y; }
+             ਕੰਮ ਬਣਾਓ() -> ਬਿੰਦੂ { ਵਾਪਸ ਬਿੰਦੂ { y: 2, x: 40 }; }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                 ਬਦਲ p = ਬਣਾਓ();
+                 p.y = p.y + 0;
+                 ਰੱਖ q = p;
+                 ਵਾਪਸ ਜੋੜ(q);
+             }",
+        );
+        valid(
+            "ਢਾਂਚਾ ਜੋੜੀ { a: ਕੁਦਰਤੀ੮, b: ਤਰਕ }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                 ਰੱਖ j: ਜੋੜੀ = ਜੋੜੀ { a: 42, b: ਸੱਚ };
+                 ਜੇ j.b && j.a == 42 { ਵਾਪਸ 42; }
+                 ਵਾਪਸ 0;
+             }",
+        );
+        // All fields exactly once; unknown/duplicate rejected.
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }
+             ਕੰਮ f() { ਰੱਖ p = ਬਿੰਦੂ { x: 1 }; }",
+            "exactly once",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }
+             ਕੰਮ f() { ਰੱਖ p = ਬਿੰਦੂ { x: 1, x: 2 }; }",
+            "more than once",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }
+             ਕੰਮ f() { ਰੱਖ p = ਬਿੰਦੂ { z: 1 }; }",
+            "no field",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }
+             ਕੰਮ f(p: ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.z; }",
+            "no field",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }
+             ਕੰਮ f() { ਰੱਖ p = ਬਿੰਦੂ { x: ਸੱਚ }; }",
+            "type mismatch",
+        );
+        // Immutable binding field assign rejected; non-scalar field
+        // and duplicate declarations rejected.
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }
+             ਕੰਮ f() { ਰੱਖ p = ਬਿੰਦੂ { x: 1 }; p.x = 2; }",
+            "immutable",
+        );
+        reject("ਬਣਤਰ ਬੁਰਾ { s: ਲਿਖਤ } ਕੰਮ f() {}", "scalar fields only");
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨ } ਕੰਮ f() {}",
+            "duplicate field",
+        );
+    }
+
+    #[test]
+    fn v05_enum_match_subset() {
+        // ਚੋਣ tagged union + ਮਿਲਾਨ exhaustive match; ਚੁਣਾਅ/ਮਿਲਾਨ
+        // dialect aliases resolve to the same canonical meaning.
+        // ਨਤੀਜਾ-shaped: recoverable error as active tagged variant
+        // (v0.5-17), pass/return by value.
+        valid(
+            "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਅਸਫਲ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }
+             ਕੰਮ ਬਣਾਓ() -> ਨਤੀਜਾ { ਵਾਪਸ ਨਤੀਜਾ::ਸਫਲ(42); }
+             ਕੰਮ ਖੋਲ੍ਹੋ(r: ਨਤੀਜਾ) -> ਪੂਰਨ੩੨ {
+                 ਮਿਲਾਨ r {
+                     ਸਫਲ(x) => { ਵਾਪਸ x; }
+                     ਅਸਫਲ(e) => { ਵਾਪਸ e; }
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; }
+                 }
+             }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਖੋਲ੍ਹੋ(ਬਣਾਓ()); }",
+        );
+        valid(
+            "ਚੁਣਾਅ ਹਾਲਤ { ਚਾਲੂ(ਤਰਕ), ਬੰਦ }
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ {
+                 ਰੱਖ h = ਹਾਲਤ::ਚਾਲੂ(ਸੱਚ);
+                 ਚੁਣੋ h {
+                     ਚਾਲੂ(b) => { ਜੇ b { ਵਾਪਸ 42; } ਵਾਪਸ 0; }
+                     ਬੰਦ => { ਵਾਪਸ 1; }
+                 }
+             }",
+        );
+        // v0.5-18: non-exhaustive match rejected, missing arm named.
+        reject(
+            "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਅਸਫਲ(ਪੂਰਨ੩੨) }
+             ਕੰਮ f(r: ਨਤੀਜਾ) -> ਪੂਰਨ੩੨ {
+                 ਮਿਲਾਨ r { ਸਫਲ(x) => { ਵਾਪਸ x; } }
+             }",
+            "non-exhaustive",
+        );
+        reject(
+            "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਅਸਫਲ(ਪੂਰਨ੩੨) }
+             ਕੰਮ f(r: ਨਤੀਜਾ) {
+                 ਮਿਲਾਨ r {
+                     ਸਫਲ(x) => {}
+                     ਸਫਲ(y) => {}
+                     ਅਸਫਲ(e) => {}
+                 }
+             }",
+            "more than once",
+        );
+        reject(
+            "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨) }
+             ਕੰਮ f() { ਰੱਖ r = ਨਤੀਜਾ::ਅਸਫਲ(1); }",
+            "no variant",
+        );
+        reject(
+            "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨) }
+             ਕੰਮ f() { ਰੱਖ r = ਨਤੀਜਾ::ਸਫਲ(ਸੱਚ); }",
+            "type mismatch",
+        );
+        reject(
+            "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }
+             ਕੰਮ f() { ਰੱਖ r = ਨਤੀਜਾ::ਕੁਝਨਹੀਂ(1); }",
+            "no payload",
+        );
+        reject(
+            "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨) }
+             ਕੰਮ f(r: ਨਤੀਜਾ) { ਮਿਲਾਨ r { ਸਫਲ => {} } }",
+            "must bind",
+        );
+        reject("ਕੰਮ f(x: ਪੂਰਨ੩੨) { ਮਿਲਾਨ x { ਸਫਲ(y) => {} } }", "expected an enum");
+        reject("ਚੋਣ ਬੁਰਾ { s(ਲਿਖਤ) } ਕੰਮ f() {}", "scalar payloads only");
+        reject(
+            "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਸਫਲ(ਪੂਰਨ੩੨) } ਕੰਮ f() {}",
+            "duplicate variant",
         );
     }
 

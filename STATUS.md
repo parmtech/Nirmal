@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **80 covered, 3 partial, 47 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **82 covered, 3 partial, 45 deferred.**
 Dialect cases v0.10-01..20 deferred ne — saariyaan boliyaan ikko matlab, ambiguity te clarification, hale implemented nahi.
 License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental hai.
 
@@ -52,7 +52,15 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
   ਖਾਲੀਪਤਾ null, native ptr codegen (docs/PERFORMANCE.md experiment 1).
   Bacha: destructor/allocation failure (16/17), concurrency (19), text/
   aggregate ownership, reborrow.
-- **Modules, generics, match, ਨਤੀਜਾ (Result)** (v0.5 deferred).
+- **Struct subset chalda hai:** ਬਣਤਰ (alias ਢਾਂਚਾ) scalar fields,
+  construction saare fields exactly once, field access/assign,
+  pass/return by value, native LLVM struct (docs/PERFORMANCE.md E5).
+  Enum/match subset vi chalda hai: ਚੋਣ (alias ਚੁਣਾਅ) scalar-payload
+  tagged union, ਨਾਂ::ਰੂਪ construction, ਮਿਲਾਨ (alias ਚੁਣੋ) exhaustive match
+  (non-exhaustive reject, v0.5-17/18), native LLVM { i8, iN } tagged
+  struct + switch dispatch, koi allocation/boxing nahi
+  (docs/PERFORMANCE.md E6). Syntax PROPOSED.
+  Bacha: modules, generics, ਨਤੀਜਾ<T,E>/Option generic forms (v0.5 deferred).
 - C-layout fixture (v0.3-19 deferred; struct/ABI layout hale design hai).
 - Hardware layer (v0.6 deferred: MMIO safety, volatile, atomics, DMA ownership, interrupt ABI).
 - Natural Punjabi interface (v0.9/v0.10) — design only, compiler to alag rakho. Owner requirement 2026-12-12: duniya bhar di Punjabi de saare roop/boliyaan, ikko gall de saare tareeke ikko canonical matlab den; sure na hove taan clarification ("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?"), guess banned; system logical/galti-mukt (deterministic, validated intent to bina execution nahi).
@@ -60,8 +68,8 @@ License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental h
 
 ## Agla queue (blueprint order vich)
 
-1. v0.5 struct/enum/match/Result-Option/modules; v0.4 bacha destructor/allocation/concurrency + v0.3-19 C-layout struct/ABI naal.
-2. Struct → enum/match → Result/Option generics → modules.
+1. v0.5 Result-Option generics/modules; v0.4 bacha destructor/allocation/concurrency + v0.3-19 C-layout struct/ABI naal.
+2. Result/Option generics → modules.
 3. Kernel hardening: page fault, typed MMIO ik driver vich (W^X/IPI/per-CPU ho chuke).
 4. Bharosa: formatter, LSP basic, fuzzing CI, wadda benchmark suite — bina number de koi speed claim nahi.
 

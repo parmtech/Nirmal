@@ -316,7 +316,7 @@ pub fn lex(s: &str) -> Result<Vec<Token>, String> {
                 }
                 Kind::Word(normalize_name(raw))
             }
-        } else if "(){}[]:;,+-*/%=!<>|&".contains(c) {
+        } else if "(){}[]:;,+-*/%=!<>|&. ".contains(c) && c != ' ' {
             if let Some(&(j, x)) = it.peek() {
                 if matches!(
                     (c, x),
@@ -328,6 +328,7 @@ pub fn lex(s: &str) -> Result<Vec<Token>, String> {
                         | ('&', '&')
                         | ('|', '|')
                         | (':', ':')
+                        | ('=', '>')
                 ) {
                     it.next();
                     end = j + x.len_utf8();

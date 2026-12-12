@@ -2,7 +2,7 @@
 //! LLVM lowering for the checked Nirmal subset. Symbol names are derived
 //! from source order, so source identifiers never become LLVM syntax.
 use crate::check::{builtin, check_module, entry_index, is_checked_conversion, Builtin};
-use crate::parser::{Expr, Function, Stmt, Storage, Ty};
+use crate::parser::{EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write};
 
@@ -66,7 +66,7 @@ pub fn emit_with_export(
     entry: Option<&str>,
     export: Option<(&str, &str)>,
 ) -> Result<String, String> {
-    emit_module(functions, &[], entry, export.as_slice())
+    emit_module(functions, &[], &[], &[], entry, export.as_slice())
 }
 
 /// Storage is module-private and zeroed once. The embedding system must
@@ -74,10 +74,12 @@ pub fn emit_with_export(
 pub fn emit_module(
     functions: &[Function],
     storage: &[Storage],
+    structs: &[StructDecl],
+    enums: &[EnumDecl],
     entry: Option<&str>,
     exports: &[(&str, &str)],
 ) -> Result<String, String> {
-    check_module(functions, storage)?;
+    check_module(functions, storage, structs, enums)?;
     let signatures: Signatures = functions
         .iter()
         .enumerate()
@@ -120,6 +122,23 @@ pub fn emit_module(
     }
     let entry = entry.map(|name| entry_index(functions, name)).transpose()?;
     let mut ir = PRELUDE.to_owned();
+    // Native LLVM struct types: fields in declaration order, natural
+    // alignment, no allocation or boxing. Passed/returned by value.
+    for (i, decl) in structs.iter().enumerate() {
+        let fields: Vec<&str> = decl.fields.iter().map(|(_, t)| ty(*t)).collect();
+        writeln!(ir, "%nirmal_struct_{i} = type {{ {} }}", fields.join(", ")).unwrap();
+    }
+    // Native LLVM tagged-union types: { i8 tag, iN payload } with
+    // N the widest scalar payload. No allocation, no boxing; ਮਿਲਾਨ
+    // dispatch is a plain switch on the tag.
+    for (i, decl) in enums.iter().enumerate() {
+        writeln!(
+            ir,
+            "%nirmal_enum_{i} = type {{ i8, i{} }}",
+            decl.payload_bits()
+        )
+        .unwrap();
+    }
     for width in [8, 16, 32, 64] {
         for op in ["sadd", "ssub", "smul", "uadd", "usub", "umul"] {
             writeln!(
@@ -141,7 +160,7 @@ pub fn emit_module(
     }
     let mut texts = TextSupport::default();
     for (id, f) in functions.iter().enumerate() {
-        Lowering::new(&signatures, &arrays, &mut texts).function(
+        Lowering::new(&signatures, &arrays, &mut texts, structs, enums).function(
             id,
             f,
             &mut ir,
@@ -197,6 +216,44 @@ pub fn emit_module(
     Ok(ir)
 }
 
+const STRUCT_NAMES: [&str; 16] = [
+    "%nirmal_struct_0",
+    "%nirmal_struct_1",
+    "%nirmal_struct_2",
+    "%nirmal_struct_3",
+    "%nirmal_struct_4",
+    "%nirmal_struct_5",
+    "%nirmal_struct_6",
+    "%nirmal_struct_7",
+    "%nirmal_struct_8",
+    "%nirmal_struct_9",
+    "%nirmal_struct_10",
+    "%nirmal_struct_11",
+    "%nirmal_struct_12",
+    "%nirmal_struct_13",
+    "%nirmal_struct_14",
+    "%nirmal_struct_15",
+];
+
+const ENUM_NAMES: [&str; 16] = [
+    "%nirmal_enum_0",
+    "%nirmal_enum_1",
+    "%nirmal_enum_2",
+    "%nirmal_enum_3",
+    "%nirmal_enum_4",
+    "%nirmal_enum_5",
+    "%nirmal_enum_6",
+    "%nirmal_enum_7",
+    "%nirmal_enum_8",
+    "%nirmal_enum_9",
+    "%nirmal_enum_10",
+    "%nirmal_enum_11",
+    "%nirmal_enum_12",
+    "%nirmal_enum_13",
+    "%nirmal_enum_14",
+    "%nirmal_enum_15",
+];
+
 fn ty(t: Ty) -> &'static str {
     match t.int_info() {
         Some((_, 8)) => "i8",
@@ -208,6 +265,8 @@ fn ty(t: Ty) -> &'static str {
         None => match t {
             // A checked reference is a plain native pointer.
             Ty::Shared(_) | Ty::Exclusive(_) | Ty::RawShared(_) | Ty::RawExclusive(_) => "ptr",
+            Ty::Struct(i) => STRUCT_NAMES[i as usize],
+            Ty::Enum(i) => ENUM_NAMES[i as usize],
             Ty::F32 => "float",
             Ty::F64 => "double",
             Ty::Char => "i32",
@@ -254,6 +313,8 @@ struct Lowering<'a, 'pool> {
     current: usize,
     needs_trap: bool,
     result: Ty,
+    structs: &'a [StructDecl],
+    enums: &'a [EnumDecl],
 }
 
 impl<'a, 'pool> Lowering<'a, 'pool> {
@@ -261,6 +322,8 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         signatures: &'a Signatures<'a>,
         arrays: &'a Arrays<'a>,
         texts: &'pool mut TextSupport<'a>,
+        structs: &'a [StructDecl],
+        enums: &'a [EnumDecl],
     ) -> Self {
         Self {
             signatures,
@@ -273,6 +336,8 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             current: 0,
             needs_trap: false,
             result: Ty::Unit,
+            structs,
+            enums,
         }
     }
 
@@ -364,6 +429,26 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     let address = self.temp(format!("load ptr, ptr %slot{id}"));
                     self.line(format!("store {value}, ptr {address}"));
                 }
+                Stmt::FieldAssign(name, field, expr) => {
+                    let (kind, id) = self.locals[name.as_str()];
+                    let decl = &self.structs[match kind {
+                        Ty::Struct(i) => i as usize,
+                        _ => unreachable!("checked struct field assign"),
+                    }];
+                    let index = decl
+                        .fields
+                        .iter()
+                        .position(|(f, _)| f == field)
+                        .expect("checked field");
+                    let field_ty = decl.fields[index].1;
+                    let value = self.expr_ctx(expr, Some(field_ty));
+                    let current = self.temp(format!("load {}, ptr %slot{id}", ty(kind)));
+                    let updated = self.temp(format!(
+                        "insertvalue {} {current}, {value}, {index}",
+                        ty(kind)
+                    ));
+                    self.line(format!("store {} {updated}, ptr %slot{id}", ty(kind)));
+                }
                 Stmt::Eval(expr) => {
                     self.expr(expr);
                 }
@@ -396,6 +481,65 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         self.line(format!("br label %bb{end}"));
                     }
                     falls_through = then_open || else_open;
+                    if falls_through {
+                        self.label(end);
+                    }
+                }
+                Stmt::Match(scrutinee, arms) => {
+                    // Tag dispatch is a plain LLVM switch; the
+                    // default traps (a forged tag cannot fall
+                    // through), payload extraction is extractvalue.
+                    let value = self.expr(scrutinee);
+                    let decl = &self.enums[match value.0 {
+                        Ty::Enum(i) => i as usize,
+                        _ => unreachable!("checked match scrutinee"),
+                    }];
+                    let bits = decl.payload_bits();
+                    let tag = self.temp(format!("extractvalue {value}, 0"));
+                    self.needs_trap = true;
+                    let end = self.id();
+                    let labels: Vec<usize> = arms.iter().map(|_| self.id()).collect();
+                    let cases: Vec<String> = arms
+                        .iter()
+                        .zip(&labels)
+                        .map(|((variant, _, _), label)| {
+                            let index = decl
+                                .variants
+                                .iter()
+                                .position(|(v, _)| v == variant)
+                                .expect("checked arm");
+                            format!("i8 {index}, label %bb{label}")
+                        })
+                        .collect();
+                    self.line(format!(
+                        "switch i8 {tag}, label %trap [ {} ]",
+                        cases.join(" ")
+                    ));
+                    let mut any_open = false;
+                    for ((variant, binding, body), label) in arms.iter().zip(&labels) {
+                        self.label(*label);
+                        if let Some(name) = binding {
+                            let payload_ty = decl
+                                .variants
+                                .iter()
+                                .find(|(v, _)| v == variant)
+                                .and_then(|(_, t)| *t)
+                                .expect("checked payload binding");
+                            let raw =
+                                self.temp(format!("extractvalue {value}, 1"));
+                            let bound = self.decode_payload(raw, bits, payload_ty);
+                            self.bind(name, bound);
+                        }
+                        let arm_open = self.block(body, targets);
+                        if let Some(name) = binding {
+                            self.locals.remove(name.as_str());
+                        }
+                        if arm_open {
+                            self.line(format!("br label %bb{end}"));
+                            any_open = true;
+                        }
+                    }
+                    falls_through = any_open;
                     if falls_through {
                         self.label(end);
                     }
@@ -611,6 +755,64 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         }
     }
 
+    /// Encode a scalar payload into the enum payload slot (iN bits).
+    /// Integers extend by their own signedness, floats bitcast, ਤਰਕ
+    /// zero-extends; decoding truncates back, so the round trip is
+    /// exact at native width with no allocation or boxing.
+    fn encode_payload(&mut self, value: Value, bits: u32) -> String {
+        let from = value.0;
+        if from.is_float() {
+            let width = if from == Ty::F32 { 32 } else { 64 };
+            let raw = self.temp(format!("bitcast {value} to i{width}"));
+            if width == bits {
+                raw
+            } else {
+                self.temp(format!("zext i{width} {raw} to i{bits}"))
+            }
+        } else if from == Ty::Bool {
+            self.temp(format!("zext {value} to i{bits}"))
+        } else {
+            let width = from.int_info().map(|(_, w)| w).unwrap_or(32);
+            if width == bits {
+                value.1
+            } else if matches!(from.int_info(), Some((true, _))) {
+                self.temp(format!("sext {value} to i{bits}"))
+            } else {
+                self.temp(format!("zext {value} to i{bits}"))
+            }
+        }
+    }
+
+    fn decode_payload(&mut self, raw: String, bits: u32, target: Ty) -> Value {
+        if target.is_float() {
+            let width = if target == Ty::F32 { 32 } else { 64 };
+            let narrowed = if width == bits {
+                raw
+            } else {
+                self.temp(format!("trunc i{bits} {raw} to i{width}"))
+            };
+            Value(
+                target,
+                self.temp(format!("bitcast i{width} {narrowed} to {}", ty(target))),
+            )
+        } else if target == Ty::Bool {
+            Value(
+                target,
+                self.temp(format!("trunc i{bits} {raw} to i1")),
+            )
+        } else {
+            let width = target.int_info().map(|(_, w)| w).unwrap_or(32);
+            if width == bits {
+                Value(target, raw)
+            } else {
+                Value(
+                    target,
+                    self.temp(format!("trunc i{bits} {raw} to i{width}")),
+                )
+            }
+        }
+    }
+
     fn expr(&mut self, expr: &'a Expr) -> Value {
         self.expr_ctx(expr, None)
     }
@@ -647,6 +849,77 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     .expect("checked borrow"),
                 };
                 Value(made, format!("%slot{id}"))
+            }
+            Expr::Variant(name, variant, payload) => {
+                let (index, decl) = self
+                    .enums
+                    .iter()
+                    .enumerate()
+                    .find(|(_, d)| &d.name == name)
+                    .expect("checked enum variant");
+                let kind = Ty::Enum(index as u8);
+                let tag = decl
+                    .variants
+                    .iter()
+                    .position(|(v, _)| v == variant)
+                    .expect("checked variant");
+                let bits = decl.payload_bits();
+                let payload_value = match (decl.variants[tag].1, payload) {
+                    (Some(payload_ty), Some(value)) => {
+                        let value = self.expr_ctx(value, Some(payload_ty));
+                        self.encode_payload(value, bits)
+                    }
+                    _ => "0".to_string(),
+                };
+                let tagged = self.temp(format!(
+                    "insertvalue {} zeroinitializer, i8 {tag}, 0",
+                    ty(kind)
+                ));
+                Value(
+                    kind,
+                    self.temp(format!(
+                        "insertvalue {} {tagged}, i{bits} {payload_value}, 1",
+                        ty(kind)
+                    )),
+                )
+            }
+            Expr::StructLit(name, inits) => {
+                let (index, decl) = self
+                    .structs
+                    .iter()
+                    .enumerate()
+                    .find(|(_, d)| &d.name == name)
+                    .expect("checked struct literal");
+                let kind = Ty::Struct(index as u8);
+                let mut current = "zeroinitializer".to_string();
+                for (i, (field, field_ty)) in decl.fields.iter().enumerate() {
+                    let init = &inits
+                        .iter()
+                        .find(|(f, _)| f == field)
+                        .expect("checked field init")
+                        .1;
+                    let value = self.expr_ctx(init, Some(*field_ty));
+                    current =
+                        self.temp(format!("insertvalue {} {current}, {value}, {i}", ty(kind)));
+                }
+                Value(kind, current)
+            }
+            Expr::Field(base, field) => {
+                let value = self.expr(base);
+                let decl = &self.structs[match value.0 {
+                    Ty::Struct(i) => i as usize,
+                    _ => unreachable!("checked field access"),
+                }];
+                let index = decl
+                    .fields
+                    .iter()
+                    .position(|(f, _)| f == field)
+                    .expect("checked field");
+                let field_ty = decl.fields[index].1;
+                Value(
+                    field_ty,
+                    self.temp(format!("extractvalue {value}, {index}")),
+                )
             }
             Expr::NullPtr => Value(
                 expected.expect("checked null raw pointer context"),

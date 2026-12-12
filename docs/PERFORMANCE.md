@@ -219,3 +219,50 @@ hale nahi hai, is layi koi quantum claim nahi. Quantum-inspired classical
 optimization (e.g. simulated annealing register allocation/layout search
 vich) sirf tado test hovegi jado oh classical tareeke to benchmark vich
 jeete — bina number de adopt nahi.
+
+## E5. Struct by-value fib(32) (2026-12-12, N1 v0.5)
+
+**Tareeka:** ਬਣਤਰ native LLVM struct type (`%nirmal_struct_N`), scalar
+fields declaration order vich, pass/return by value, insertvalue/
+extractvalue — koi allocation/boxing nahi. Benchmark: struct {n, ਗਿਣਤੀ}
+recursion fib(32), har call count increment, result verify exit 42,
+checked add sab vich, -O2, 9 runs, x86_64 shared VM. Zig toolchain
+available nahi — compare nahi hoya, gap hai.
+
+| Program | min (s) | median (s) | binary size (bytes) | max RSS (KB) |
+|---|---|---|---|---|
+| Nirmal struct | 0.018 | 0.018 | 15,920 | 9,092 |
+| C clang -O2 | 0.018 | 0.019 | 15,960 | 9,116 |
+| C gcc -O2 | 0.018 | 0.020 | 15,832 | 9,116 |
+| Rust -O panic=abort | 0.019 | 0.019 | 3,659,736 | 9,116 |
+| Zig | — not measured (toolchain unavailable) | | | |
+
+**Faisla:** is microbench te Nirmal struct C/Rust de barabar time, sab to
+chhota binary Rust to ~230x chhota; noisy VM te jeet da claim nahi.
+Native struct representation jaari rakho. Quantum-simulation is slice
+vich lagu nahi hoyi — struct layout ik deterministic classical masla
+hai, simulation da koi fayda nahi diseya, is layi koi quantum claim nahi.
+
+## E6. Enum/match fib(32) (2026-12-12, N1 v0.5)
+
+**Tareeka:** ਚੋਣ native LLVM tagged struct `{ i8, iN }` (N = widest
+scalar payload rounded to 8/16/32/64), ਮੇਲ plain switch dispatch,
+payload extractvalue — koi allocation/boxing/runtime bookkeeping nahi.
+Benchmark: fib(32) har call ਨਤੀਜਾ (ਸਫਲ/ਅਸਫਲ ਪੂਰਨ੩੨) return + ਮੇਲ,
+checked add sab vich, result verify exit 42, -O2, 9 runs, x86_64
+shared VM. Zig toolchain available nahi — compare nahi hoya, gap hai.
+
+| Program | min (s) | median (s) | binary size (bytes) |
+|---|---|---|---|
+| Nirmal enum/match | 0.018 | 0.018 | 15,920 |
+| C clang -O2 | 0.022 | 0.022 | 15,968 |
+| C gcc -O2 | 0.020 | 0.020 | 15,808 |
+| Rust -O panic=abort | 0.018 | 0.019 | 3,659,768 |
+| Zig | — not measured (toolchain unavailable) | | |
+
+**Faisla:** is microbench te Nirmal enum/match C to tez min/median,
+Rust de barabar min, binary Rust to ~230x chhota; noisy shared VM te
+wadda jeet claim nahi, ik workload hai. Native tagged representation
+jaari rakho. Quantum-simulation is slice vich lagu nahi hoyi — tag
+dispatch deterministic classical masla hai, simulation da koi fayda
+nahi diseya, is layi koi quantum claim nahi.

@@ -252,7 +252,12 @@ fn compile(opts: &Options) -> Result<(), String> {
         return Err("shared storage requires --single-core and serialized calls".into());
     }
     if opts.action == Action::Check {
-        return check::check_module(&module.functions, &module.storage);
+        return check::check_module(
+            &module.functions,
+            &module.storage,
+            &module.structs,
+            &module.enums,
+        );
     }
     let exports: Vec<_> = opts
         .exports
@@ -262,6 +267,8 @@ fn compile(opts: &Options) -> Result<(), String> {
     let mut ir = llvm::emit_module(
         &module.functions,
         &module.storage,
+        &module.structs,
+        &module.enums,
         opts.entry.as_deref(),
         &exports,
     )?;
