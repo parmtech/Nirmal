@@ -3181,6 +3181,47 @@ mod linux {
                 .arg(&built),
         );
         assert_eq!(run(&built).code(), Some(42), "call-move owner run");
+        // E146 drop gehara: bare droppable temp statement
+        // ate galat ਸਫਾਈ signature (2 param) emitter
+        // reject (stage0 barabar); temporary struct field
+        // access accept, exit 42.
+        for src in [
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\n\
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) { }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਸਾਧਨ{ਮੁੱਲ:1}; ਵਾਪਸ 42; }\n",
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\n\
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ, x: ਪੂਰਨ੩੨) { }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+        ] {
+            fs::write(&input, src).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_ne!(
+                emitted.status.code(),
+                Some(42),
+                "drop reject: {src}"
+            );
+        }
+        fs::write(
+            &input,
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n\
+             ਕੰਮ ਬਣਾਓ() -> ਬਿੰਦੂ { ਵਾਪਸ ਬਿੰਦੂ{x:42}; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਬਣਾਓ().x; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "temp-field emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "temp-field run");
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(
