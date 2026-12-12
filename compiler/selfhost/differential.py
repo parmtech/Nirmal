@@ -254,6 +254,16 @@ karda si, hun match. Trap raah cleanup dono nahi
 chalande (signal+stdout barabar), temp owner field
 access te dono drop leak karde ne — known-gap sach,
 guarantee da daava nahi.
+E148: bare expression statement — literal (int/text/
+bool/float/char/hex), binary/compare/paren, field,
+storage index, deref, borrow statement stage0 accept
+karda si, emitter sirf naam-naal shuru hon wale
+accept karda si. Hun ikko ਪ੍ਰਗਟਾਵਾਬਿਆਨ raah: eval +
+discard, side-effect/trap barkarar, pure literal
+known-constant (def emit nahi, zero extra IR), text
+literal +114B emitter (stage0 +300B). Assign branch
+(field/storage/deref) pre-scan naal sirf = wale te
+chalday ne. Bare droppable/empty/unknown dono-reject.
 
 Usage: python3 compiler/selfhost/differential.py [--keep]
 Exit 0 je koi mismatch nahi, 1 je mismatch mile.
@@ -1934,6 +1944,23 @@ def main():
         "drop-return-type": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਾਗ: [ਪੂਰਨ੩੨; ੮];\nਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; ੧];\nਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\nਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) { ਲਾਗ[ਗਿਣਤੀ[0]] = ਆਪ.ਮੁੱਲ; ਗਿਣਤੀ[0] = ਗਿਣਤੀ[0] + 1; }\n" + "ਬਣਤਰ ਦੂਜਾ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\nਸਫਾਈ ਕੰਮ ਦੂਜਾ(ਆਪ: ਦੂਜਾ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\n" + M % "ਵਾਪਸ 42;",
         "drop-struct-field": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਾਗ: [ਪੂਰਨ੩੨; ੮];\nਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; ੧];\nਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\nਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) { ਲਾਗ[ਗਿਣਤੀ[0]] = ਆਪ.ਮੁੱਲ; ਗਿਣਤੀ[0] = ਗਿਣਤੀ[0] + 1; }\n" + "ਬਣਤਰ ਲਪੇਟ { ਅੰਦਰ: ਸਾਧਨ }\n" + M % "ਰੱਖ w=ਲਪੇਟ{ਅੰਦਰ: ਸਾਧਨ{ਮੁੱਲ:1}}; ਵਾਪਸ 42;",
         "drop-enum-payload": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਾਗ: [ਪੂਰਨ੩੨; ੮];\nਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; ੧];\nਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\nਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) { ਲਾਗ[ਗਿਣਤੀ[0]] = ਆਪ.ਮੁੱਲ; ਗਿਣਤੀ[0] = ਗਿਣਤੀ[0] + 1; }\n" + "ਚੋਣ ਡੱਬਾ { ਰੱਖਿਆ(ਸਾਧਨ), ਖਾਲੀ }\n" + M % "ਰੱਖ e=ਡੱਬਾ::ਰੱਖਿਆ(ਸਾਧਨ{ਮੁੱਲ:1}); ਵਾਪਸ 42;",
+        # E148: bare expression statement — literal/
+        # binary/compare/paren/field/storage/deref/borrow
+        # match, empty/lit-assign/unknown/drop-paren
+        # dono-reject. Side-effect order ate trap barabar.
+        "bare-literals": M % "42; -42; 0x2A; \"ਸਤਿ\"; ਸੱਚ; ਝੂਠ; 1.5; 'ਅ'; ਵਾਪਸ 42;",
+        "bare-binary": M % "ਬਦਲ x=3; 1 + 2; x + 2; 1 < 2; x == 3; (42); (1 + 2) * 3; !ਸੱਚ; ਸੱਚ && ਝੂਠ; 1 << 3; 6 & 3; \"a\" == \"b\"; ਵਾਪਸ 42;",
+        "bare-field": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n" + M % "ਰੱਖ p=ਬਿੰਦੂ{x:1}; p.x; p.x + 1; p.x == 1; ਵਾਪਸ 42;",
+        "bare-storage": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗ: [ਪੂਰਨ੩੨; ੪];\n" + M % "ਅਸੁਰੱਖਿਅਤ { ਗ[0]; ਗ[0] + 1; ਗ[0] == 1; } ਵਾਪਸ 42;",
+        "bare-deref-borrow": M % "ਬਦਲ x=3; ਰੱਖ r=&x; *r; *r + 1; *(&x); &x; -x; ਵਾਪਸ 42;",
+        "bare-mutborrow": M % "ਬਦਲ x=3; &ਬਦਲ x; ਵਾਪਸ 42;",
+        "bare-side-effect": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਾਗ: [ਪੂਰਨ੩੨; ੮];\nਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; ੧];\nਕੰਮ ਟਿੱਕ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਲਾਗ[ਗਿਣਤੀ[0]] = x; ਗਿਣਤੀ[0] = ਗਿਣਤੀ[0] + 1; ਵਾਪਸ x; }\n" + M % "ਟਿੱਕ(1) + ਟਿੱਕ(2); 42; ਜੇ ਗਿਣਤੀ[0]!=2 || ਲਾਗ[0]!=1 || ਲਾਗ[1]!=2 { ਵਾਪਸ 1; } ਵਾਪਸ 42;",
+        "bare-trap-div": M % "ਬਦਲ x=0; 1 / x; ਵਾਪਸ 42;",
+        "bare-blocks": "ਚੋਣ ਨਤੀਜਾ { ਕੁਝ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n" + M % "ਜੇ ਸੱਚ { 42; } ਬਦਲ i=0; ਜਦਤੱਕ i<1 { 42; i=i+1; } ਮਿਲਾਨ ਨਤੀਜਾ::ਕੁਝ(1) { ਕੁਝ(v) => { 42; } ਕੁਝਨਹੀਂ => { } } ਵਾਪਸ 42;",
+        "bare-empty": M % "; ਵਾਪਸ 42;",
+        "bare-lit-assign": M % "42 = 1; ਵਾਪਸ 42;",
+        "bare-unknown": M % "zzz + 1; ਵਾਪਸ 42;",
+        "drop-paren-statement": "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\nਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) { }\n" + M % "(ਸਾਧਨ{ਮੁੱਲ:1}); ਵਾਪਸ 42;",
     }
     bor_reject = {"mut-use-after-move", "mut-shared-conflict",
                   "shared-then-mut", "mut-two",
@@ -1967,7 +1994,9 @@ def main():
                   "drop-call-temp-statement",
                   "drop-storage-elem", "drop-two-params",
                   "drop-no-params", "drop-return-type",
-                  "drop-struct-field", "drop-enum-payload"}
+                  "drop-struct-field", "drop-enum-payload",
+                  "bare-empty", "bare-lit-assign",
+                  "bare-unknown", "drop-paren-statement"}
     def _synth_bor_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item
