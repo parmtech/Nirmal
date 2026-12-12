@@ -5,7 +5,8 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 110 cases): **66 covered, 4 partial, 40 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **66 covered, 4 partial, 60 deferred.**
+Dialect cases v0.10-01..20 deferred ne — saariyaan boliyaan ikko matlab, ambiguity te clarification, hale implemented nahi.
 License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental hai.
 
 ## Baneya hai (evidence naal)

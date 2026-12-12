@@ -134,3 +134,51 @@ int launch_ap(void) {
     }
     return 0;
 }
+
+// --- Runtime IPI + TLB shootdown -------------------------------------
+extern uint8_t gate65[];
+extern void ipi_entry(void);
+static _Atomic uintptr_t shootdown_addr;
+static _Atomic unsigned shootdown_ack;
+
+void ipi_install(void) {
+    uintptr_t p = (uintptr_t)ipi_entry;
+    uint16_t *g = (uint16_t *)gate65;
+    g[0] = (uint16_t)p; g[1] = 8; g[2] = 0x8e00; g[3] = (uint16_t)(p >> 16);
+    *(uint32_t *)(gate65 + 8) = (uint32_t)(p >> 32);
+    *(uint32_t *)(gate65 + 12) = 0;
+    __asm__ volatile("mfence" ::: "memory");
+}
+
+void ap_enable_ipi(void) {
+    // The AP never ran lapic_init in the SMP image: enable its local
+    // APIC software bit and accept all priorities before unmasking.
+    lapic[SVR / 4] |= SOFTWARE_ENABLE | LAPIC_SPURIOUS_VECTOR;
+    lapic[TPR / 4] = 0;
+    __asm__ volatile("lidt window_idtr; sti" ::: "memory");
+}
+
+// Runs on CPU 1 in interrupt context: invalidate, ack, EOI. No lock,
+// no allocation; the only shared state is the two atomics above.
+void ipi_handle(void) {
+    uintptr_t addr = atomic_load_explicit(&shootdown_addr, memory_order_acquire);
+    if (addr) __asm__ volatile("invlpg (%0)" :: "r"(addr) : "memory");
+    atomic_fetch_add_explicit(&shootdown_ack, 1, memory_order_release);
+    lapic[EOI / 4] = 0;
+}
+
+unsigned ipi_acks(void) {
+    return atomic_load_explicit(&shootdown_ack, memory_order_acquire);
+}
+
+int tlb_shootdown(uintptr_t addr) {
+    unsigned before = ipi_acks();
+    atomic_store_explicit(&shootdown_addr, addr, memory_order_release);
+    __asm__ volatile("invlpg (%0)" :: "r"(addr) : "memory");
+    if (!send_ipi(LAPIC_IPI_VECTOR)) return 0;
+    for (unsigned i = 0; i < 5000000; ++i) {
+        if (ipi_acks() > before) return 1;
+        __asm__ volatile("pause");
+    }
+    return 0;
+}

@@ -5,9 +5,10 @@
 .balign 8
 ap_gdt:
     .quad 0
-    .quad 0x00af9a000000ffff   # 0x08 64-bit code
-    .quad 0x00cf92000000ffff   # 0x10 flat data
-    .quad 0x00cf9a000000ffff   # 0x18 flat 32-bit code
+    # Accessed bits preset (read-only rodata under W^X).
+    .quad 0x00af9b000000ffff   # 0x08 64-bit code
+    .quad 0x00cf93000000ffff   # 0x10 flat data
+    .quad 0x00cf9b000000ffff   # 0x18 flat 32-bit code
 ap_gdt_end:
 ap_mxcsr: .long 0x1f80
 
@@ -44,7 +45,7 @@ ap_protected:
     movl %eax, %cr3
     movl $0xc0000080, %ecx
     rdmsr
-    orl $0x100, %eax           # EFER.LME
+    orl $0x900, %eax           # EFER.LME + EFER.NXE (W^X)
     wrmsr
     movl %cr0, %eax
     andl $0x9ffffff3, %eax     # clear CD, NW, EM, TS
@@ -73,6 +74,31 @@ ap_stop:
     cli
     hlt
     jmp ap_stop
+
+.section .text
+.code64
+.global ipi_entry
+ipi_entry:
+    pushq %rax
+    pushq %rcx
+    pushq %rdx
+    pushq %rsi
+    pushq %rdi
+    pushq %r8
+    pushq %r9
+    pushq %r10
+    pushq %r11
+    call ipi_handle
+    popq %r11
+    popq %r10
+    popq %r9
+    popq %r8
+    popq %rdi
+    popq %rsi
+    popq %rdx
+    popq %rcx
+    popq %rax
+    iretq
 
 .section .bss
 .balign 16

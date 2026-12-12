@@ -1,7 +1,5 @@
 # Nirmal on the x86-64 QEMU PC
 
-> Sach wali halat: [STATUS.md](../STATUS.md) — ki baneya, ki adhoora, ki sirf design. Eh kernel QEMU experiment hai, asal OS hale nahi.
-
 [frames.nirmal](frames.nirmal) allocates physical frames. [timer.nirmal](timer.nirmal)
 counts timer callbacks. A small C and assembly layer reads the loader's memory
 map, installs page translations and handles CPU exceptions and interrupts.
@@ -45,8 +43,10 @@ K2 fills BSS with a nonzero pattern before explicitly clearing it. Startup
 sets up long mode, a GDT, a 32 KiB stack, a supervisor identity mapping and
 CR0.WP. A second read-only mapping aliases the low 2 MiB for boot reads.
 A separate 4 KiB page table serves two test slots at virtual addresses
-`0x400000` and `0x401000`. The bootstrap identity mapping remains writable.
-Page protections in this experiment apply to the test slots.
+`0x400000` and `0x401000`. The bootstrap identity mapping is W^X: the first
+2 MiB is mapped in 4 KiB pages with EFER.NXE set, kernel code and rodata
+read-only executable, and low memory, data, bss, stacks and page tables
+writable non-executable. No bootstrap page is both writable and executable.
 
 ## How a frame reaches Nirmal
 

@@ -109,3 +109,23 @@ v0.7-17	spec/KERNEL-OS-v0.7.md	Minimal executable launches in user mode.	covered
 v0.7-18	spec/KERNEL-OS-v0.7.md	Shell can perform a basic syscall and display output.	covered	kernel/console_test.py drives the ring 3 shell over COM1 and checks exact UTF-8 replies, commands, file transfers, calculator results and interactive text I/O.
 v0.7-19	spec/KERNEL-OS-v0.7.md	Filesystem access respects permissions once implemented.	covered	kernel/files_test.c and shell_test.c check PID ownership, parent access, listing and refusal of unauthorized operations including tree transfers for K5.1 fixed owners.
 v0.7-20	spec/KERNEL-OS-v0.7.md	Same defined kernel behavior in debug/release under emulator.	partial	O0 and O2 objects built using release compiler
+v0.10-01	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Majhi/Malwai/Doabi/Puadhi variants of same OPEN request resolve to same typed intent with unique referent	deferred	-
+v0.10-02	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Pothohari/Jhangochi variants of same OPEN request resolve to same typed intent; Hindko/Saraiki scored in separately labeled tracks	deferred	-
+v0.10-03	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Gurmukhi/Shahmukhi/Roman spellings of same request give same intent; original text preserved	deferred	-
+v0.10-04	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Regional verb/pronoun forms (e.g. ਵਿਖਾ/ਦਿਖਾ, ਇਹਨੂੰ/ਏਹਨੂੰ) do not change intent or arguments	deferred	-
+v0.10-05	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Two equally plausible referents: clarification asked, no action taken	deferred	-
+v0.10-06	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Ambiguous destructive request (delete/remove): clarification + explicit confirmation, zero side effects before it	deferred	-
+v0.10-07	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Negation in every dialect variant (ਨਾ ਕਰੀਂ / ਨਾ ਕਰੋ forms) blocks the prohibited action	deferred	-
+v0.10-08	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Code-switched English/Hindi/Urdu technical terms preserved; intent unchanged	deferred	-
+v0.10-09	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Self-correction mid-sentence: only corrected intent executes, superseded intent discarded	deferred	-
+v0.10-10	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Reported speech / quotation / irony is not executed as a direct command	deferred	-
+v0.10-11	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Filename identity is byte-exact; linguistic equivalence never renames or merges distinct files	deferred	-
+v0.10-12	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Numbers, units and names preserved across Gurmukhi/ASCII digits and dialect number words	deferred	-
+v0.10-13	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Honorific and informal address forms give same intent, no privilege change	deferred	-
+v0.10-14	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Flexible word order and omitted referent resolve only with unique context, else clarification	deferred	-
+v0.10-15	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Unknown dialect word: abstain/clarify with candidates shown, never guess-execute	deferred	-
+v0.10-16	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Per-variety results reported separately; no average hides a failing dialect	deferred	-
+v0.10-17	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Held-out speakers/regions evaluated; memorized fixture pass does not claim dialect coverage	deferred	-
+v0.10-18	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Same intent in all variants produces identical checked AST / allowlisted service call	deferred	-
+v0.10-19	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Formal compiler grammar unchanged: dialect aliases never silently accepted as formal keywords	deferred	-
+v0.10-20	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Clarification question itself offered in user's dialect/script, short, with numbered choices	deferred	-

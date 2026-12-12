@@ -5,6 +5,10 @@
 #include <stdatomic.h>
 
 extern int launch_ap(void);
+extern void ipi_install(void);
+extern int tlb_shootdown(uintptr_t);
+extern unsigned ipi_acks(void);
+extern void ap_enable_ipi(void);
 extern int32_t nirmal_export_job(int32_t);
 _Static_assert(ATOMIC_INT_LOCK_FREE == 2, "atomic job counters must be lock-free");
 
@@ -59,12 +63,19 @@ static void run(unsigned cpu) {
     }
 }
 void ap_worker(void) {
+    ap_enable_ipi();
     run(1);
     atomic_store_explicit(&finished,1,memory_order_release);
 }
 int smp_probe(void) {
     message("K3_AP_START\n");
+    ipi_install();
     if (cpu_id()!=0 || !launch_ap()) { message("K3_AP_OFFLINE\n"); return 1; }
+    // Runtime IPI + TLB shootdown: 32 bounded, zero-alloc shootdowns of
+    // the window slot-1 address while CPU 1 works; every one must ack.
+    for (unsigned i=0; i<32; ++i)
+        if (!tlb_shootdown(0x401000)) { message("K3_IPI_FAIL\n"); return 1; }
+    if (ipi_acks()!=32) { message("K3_IPI_FAIL\n"); return 1; }
     run(0);
     if (!wait_for(&finished,1) || atomic_load(&error)) {
         message("K3_SMP_SYNC_FAIL\n");
@@ -82,6 +93,6 @@ int smp_probe(void) {
         if (result[j]!=x) { message("K3_SMP_RESULT_FAIL\n"); return 1; }
     }
     if (completed[0]!=totals[0] || completed[1]!=totals[1]) return 1;
-    message("NIRMAL_SMP_OK cpus=2 jobs=4096 rounds=32 duplicates=0\n");
+    message("NIRMAL_SMP_OK cpus=2 jobs=4096 rounds=32 duplicates=0 ipi=32\n");
     return 0;
 }
