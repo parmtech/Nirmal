@@ -3154,12 +3154,12 @@ mod tests {
              ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { ਵਾਪਸ ਵੱਡਾ<ਤਰਕ>(ਸੱਚ, ਝੂਠ); }",
             "type",
         );
-        // Bare generic name without type arguments is not a call
-        // to anything: never guessed.
+        // Bare generic call with a context-typed integer literal:
+        // width would be a guess, so inference rejects (E90).
         reject(
             "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }
              ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਛਾਣ(42); }",
-            "unknown",
+            "cannot infer",
         );
     }
 
@@ -3244,11 +3244,12 @@ mod tests {
             "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T) } ਕੰਮ f(h: ਹਾਲਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
             "never guessed",
         );
-        // Bare generic enum construction is never guessed.
+        // Bare generic enum construction with a context-typed
+        // integer payload: inference rejects, never guessed.
         reject(
             "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T) }\
              ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਹਾਲਤ::ਮਿਲਿਆ(42); ਵਾਪਸ 42; }",
-            "never guessed",
+            "cannot infer",
         );
         // Wrong type-argument count.
         reject(
@@ -3267,6 +3268,80 @@ mod tests {
             "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T) } ਚੋਣ ਹਾਲਤ { ਮਿਲਿਆ(ਪੂਰਨ੩੨) }\
              ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
             "duplicate enum",
+        );
+    }
+
+
+    #[test]
+    fn e90_type_argument_inference() {
+        // E90: bare generic call / struct / enum construction
+        // infers type arguments only from exact-typed values
+        // (ਤਰਕ/ਲਿਖਤ/ਅੱਖਰ literal, ordinary construction) in a
+        // direct type-parameter position.
+        valid(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\
+             ਚੋਣ ਨਿਸ਼ਾਨ { ਹਾਂ, ਨਾਂ }\
+             ਬਣਤਰ ਜੋੜਾ<T, U> { ਪਹਿਲਾ: T, ਦੂਜਾ: U }\
+             ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T), ਖਾਲੀਰੂਪ }\
+             ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\
+             ਕੰਮ ਪਹਿਲਾਚੁਣ<T, U>(ਅ: T, ਬ: U) -> T { ਵਾਪਸ ਅ; }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\
+                 ਰੱਖ a = ਪਛਾਣ(ਸੱਚ);\
+                 ਰੱਖ b = ਪਹਿਲਾਚੁਣ(\"ਪਾਠ\", 'ਅ');\
+                 ਰੱਖ c = ਜੋੜਾ { ਪਹਿਲਾ: ਸੱਚ, ਦੂਜਾ: 'ਅ' };\
+                 ਰੱਖ d = ਹਾਲਤ::ਮਿਲਿਆ(ਸੱਚ);\
+                 ਰੱਖ f = ਪਛਾਣ(ਨਿਸ਼ਾਨ::ਹਾਂ);\
+                 ਰੱਖ e = ਪਛਾਣ(ਬਿੰਦੂ { x: 42 });\
+                 ਜੇ a && c.ਪਹਿਲਾ && e.x == 42 { ਵਾਪਸ 42; }\
+                 ਵਾਪਸ 0;\
+             }",
+        );
+        // Same parameter bound twice with the same exact type.
+        valid(
+            "ਕੰਮ ਵੱਡਾ<T>(ਅ: T, ਬ: T) -> T { ਵਾਪਸ ਅ; }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਵੱਡਾ(ਸੱਚ, ਝੂਠ) { ਵਾਪਸ 42; } ਵਾਪਸ 0; }",
+        );
+        // Conflicting exact types for one parameter reject.
+        reject(
+            "ਕੰਮ ਵੱਡਾ<T>(ਅ: T, ਬ: T) -> T { ਵਾਪਸ ਅ; }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਵੱਡਾ(ਸੱਚ, \"ਪਾਠ\") { ਵਾਪਸ 42; } ਵਾਪਸ 0; }",
+            "conflicting",
+        );
+        // Variable argument carries no syntactic proof: reject.
+        reject(
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਤਰਕ = ਸੱਚ; ਜੇ ਪਛਾਣ(x) { ਵਾਪਸ 42; } ਵਾਪਸ 0; }",
+            "cannot infer",
+        );
+        // Float literal is context-typed: reject.
+        reject(
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = ਪਛਾਣ(1.5); ਵਾਪਸ 42; }",
+            "cannot infer",
+        );
+        // Wrapper position does not bind: reject, explicit works.
+        reject(
+            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T }\
+             ਕੰਮ ਪਹਿਲਾਲਓ<T>(p: ਜੋੜਾ<T>) -> T { ਵਾਪਸ p.ਪਹਿਲਾ; }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਪਹਿਲਾਲਓ(ਜੋੜਾ<ਤਰਕ> { ਪਹਿਲਾ: ਸੱਚ }) { ਵਾਪਸ 42; } ਵਾਪਸ 0; }",
+            "cannot infer",
+        );
+        // Underdetermined second parameter rejects.
+        reject(
+            "ਕੰਮ ਪਹਿਲਾਚੁਣ<T, U>(ਅ: T, ਬ: U) -> T { ਵਾਪਸ ਅ; }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਪਹਿਲਾਚੁਣ(ਸੱਚ, 42) { ਵਾਪਸ 42; } ਵਾਪਸ 0; }",
+            "cannot infer",
+        );
+        // Payload-less variant cannot infer.
+        reject(
+            "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T), ਖਾਲੀਰੂਪ }\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਹਾਲਤ::ਖਾਲੀਰੂਪ; ਵਾਪਸ 42; }",
+            "cannot infer",
+        );
+        // Bare generic struct type position stays explicit.
+        reject(
+            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T } ਕੰਮ f(p: ਜੋੜਾ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+            "never guessed",
         );
     }
 

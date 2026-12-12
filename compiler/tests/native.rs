@@ -1746,6 +1746,69 @@ mod linux {
             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
             assert_eq!(emitted.status.code(), Some(1), "user generic enum reject");
         }
+        // Type-argument inference E90: bare generic call /
+        // struct / enum construction infers only from exact-
+        // typed values (ਤਰਕ/ਲਿਖਤ literal, ordinary construction)
+        // in a direct type-parameter position, stage0 + emitter.
+        fs::write(
+            &input,
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n\
+             ਚੋਣ ਨਿਸ਼ਾਨ { ਹਾਂ, ਨਾਂ }\n\
+             ਬਣਤਰ ਜੋੜਾ<T, U> { ਪਹਿਲਾ: T, ਦੂਜਾ: U }\n\
+             ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T), ਖਾਲੀਰੂਪ }\n\
+             ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n\
+             ਕੰਮ ਪਹਿਲਾਚੁਣ<T, U>(ਅ: T, ਬ: U) -> T { ਵਾਪਸ ਅ; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\
+                 ਰੱਖ a = ਪਛਾਣ(ਸੱਚ);\
+                 ਰੱਖ b = ਪਹਿਲਾਚੁਣ(ਸੱਚ, \"ਪਾਠ\");\
+                 ਰੱਖ c = ਜੋੜਾ { ਪਹਿਲਾ: ਸੱਚ, ਦੂਜਾ: ਝੂਠ };\
+                 ਰੱਖ d = ਹਾਲਤ::ਮਿਲਿਆ(ਸੱਚ);\
+                 ਰੱਖ e = ਪਛਾਣ(ਬਿੰਦੂ { x: 42 });\
+                 ਰੱਖ f = ਪਛਾਣ(ਨਿਸ਼ਾਨ::ਹਾਂ);\
+                 ਜੇ a && b && c.ਪਹਿਲਾ && e.x == 42 { ਵਾਪਸ 42; }\
+                 ਵਾਪਸ 0;\
+             }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42), "inference emit");
+        fs::write(&ll, &emitted.stdout).unwrap();
+        success(
+            Command::new("clang")
+                .arg("-O2")
+                .arg(&ll)
+                .arg(&host_io)
+                .arg("-I")
+                .arg(&include)
+                .arg("-o")
+                .arg(&built),
+        );
+        assert_eq!(run(&built).code(), Some(42), "inference run");
+        // Ambiguity/conflict/underdetermined/wrapper all reject:
+        // integer literal (width guess), variable (no syntactic
+        // proof), conflicting exact types, unbound parameter,
+        // wrapper position, payload-less variant.
+        for bad in [
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਛਾਣ(42); }\n",
+            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਤਰਕ = ਸੱਚ; ਜੇ ਪਛਾਣ(x) { ਵਾਪਸ 42; } ਵਾਪਸ 0; }\n",
+            "ਕੰਮ ਵੱਡਾ<T>(ਅ: T, ਬ: T) -> T { ਵਾਪਸ ਅ; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਵੱਡਾ(ਸੱਚ, \"ਪਾਠ\") { ਵਾਪਸ 42; } ਵਾਪਸ 0; }\n",
+            "ਕੰਮ ਪਹਿਲਾਚੁਣ<T, U>(ਅ: T, ਬ: U) -> T { ਵਾਪਸ ਅ; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਪਹਿਲਾਚੁਣ(ਸੱਚ, 42) { ਵਾਪਸ 42; } ਵਾਪਸ 0; }\n",
+            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T }\n\
+             ਕੰਮ ਪਹਿਲਾਲਓ<T>(p: ਜੋੜਾ<T>) -> T { ਵਾਪਸ p.ਪਹਿਲਾ; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਪਹਿਲਾਲਓ(ਜੋੜਾ<ਤਰਕ> { ਪਹਿਲਾ: ਸੱਚ }) { ਵਾਪਸ 42; } ਵਾਪਸ 0; }\n",
+            "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T), ਖਾਲੀਰੂਪ }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਹਾਲਤ::ਖਾਲੀਰੂਪ; ਵਾਪਸ 42; }\n",
+            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c = ਜੋੜਾ { ਪਹਿਲਾ: 42 }; ਵਾਪਸ 42; }\n",
+        ] {
+            fs::write(&input, bad).unwrap();
+            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+            assert_eq!(emitted.status.code(), Some(1), "inference reject");
+        }
         // Threads/atomics parity E53: ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ pthread,
         // ਪਰਮਾਣੂਵਧਾਓ atomicrmw, ਪਰਮਾਣੂਪੜ੍ਹੋ load atomic in the
         // self-hosted emitter; 4x10000 no lost updates, exit 42.

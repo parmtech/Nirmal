@@ -620,8 +620,11 @@ pub(crate) fn valid_storage_name(name: &str) -> bool {
 /// the type parameters substituted, producing one ordinary
 /// function per distinct type-argument list. Zero runtime cost,
 /// no boxing, no dispatch; the checker and LLVM lowering only
-/// ever see concrete types. Type arguments are explicit — never
-/// guessed (dialect rule: sure na hove taan guess banned).
+/// ever see concrete types. Type arguments are explicit, or
+/// inferred (E90) only from an exact-typed value (ਤਰਕ/ਲਿਖਤ/ਅੱਖਰ
+/// literal, ordinary struct/enum construction) bound to a
+/// direct type-parameter position; ambiguity, conflict or an
+/// underdetermined parameter rejects — never guessed.
 struct GenericFn {
     name: String,
     type_params: Vec<String>,
@@ -634,7 +637,8 @@ struct GenericFn {
 /// at parse time: ਨਾਂ<ਕਿਸਮ, ...> in type position and in
 /// construction re-parses the template with substitution,
 /// producing one ordinary struct per distinct type-argument
-/// list. Explicit type arguments only — never guessed.
+/// list. Explicit type arguments, or E90 exact-value inference
+/// at construction; bare type use is never guessed.
 struct GenericStruct {
     name: String,
     type_params: Vec<String>,
@@ -646,8 +650,9 @@ struct GenericStruct {
 /// at parse time: ਨਾਂ<ਕਿਸਮ, ...> in type position and
 /// ਨਾਂ<ਕਿਸਮ, ...>::ਰੂਪ(...) construction re-parse the template
 /// with substitution, producing one ordinary ਚੋਣ per distinct
-/// type-argument list. Explicit type arguments only — never
-/// guessed.
+/// type-argument list. Explicit type arguments, or E90
+/// exact-value inference at construction; bare type use is
+/// never guessed.
 struct GenericEnum {
     name: String,
     type_params: Vec<String>,
@@ -1474,6 +1479,212 @@ impl Parser {
             .position(|d| d.name == mangled)
             .ok_or_else(|| self.err("generic enum instantiation produced no enum"))
     }
+
+    /// E90 type-argument inference. A type parameter is bound
+    /// only by an exact-typed value in a direct parameter
+    /// position: ਤਰਕ/ਲਿਖਤ/ਅੱਖਰ literals and ordinary (non-
+    /// generic) struct/enum constructions have one exact type.
+    /// Integer/float literals are context-typed (width would be
+    /// a guess), variables and calls carry no syntactic proof,
+    /// and wrapper positions (ਜੋੜਾ<T>, &T) do not bind: those
+    /// uses stay explicit. Conflict or any unbound parameter
+    /// rejects with the explicit form named.
+    fn exact_ty(&self, e: &Expr) -> Option<Ty> {
+        match e {
+            Expr::Bool(_) => Some(Ty::Bool),
+            Expr::Text(_) => Some(Ty::Text),
+            Expr::Char(_) => Some(Ty::Char),
+            Expr::StructLit(name, _) if !name.contains('<') => self
+                .structs
+                .iter()
+                .position(|d| &d.name == name)
+                .map(|i| Ty::Struct(i as u8)),
+            Expr::Variant(name, _, _) if !name.contains('<') => self
+                .enums
+                .iter()
+                .position(|d| &d.name == name)
+                .map(|i| Ty::Enum(i as u8)),
+            _ => None,
+        }
+    }
+    /// Token text at an index, for template signature scans.
+    fn tok_text(&self, i: usize) -> Option<&str> {
+        match self.t.get(i).map(|t| &t.kind) {
+            Some(Kind::Word(w) | Kind::Symbol(w)) => Some(w),
+            _ => None,
+        }
+    }
+    /// Split the token range [a, b) at top-level commas.
+    fn split_top(&self, a: usize, b: usize) -> Vec<(usize, usize)> {
+        let mut parts = Vec::new();
+        let mut depth = 0isize;
+        let mut start = a;
+        for i in a..b {
+            match self.tok_text(i) {
+                Some("<" | "(" | "[" | "{") => depth += 1,
+                Some(">" | ")" | "]" | "}") => depth -= 1,
+                Some(">>") => depth -= 2,
+                Some(",") if depth == 0 => {
+                    parts.push((start, i));
+                    start = i + 1;
+                }
+                _ => {}
+            }
+        }
+        if start < b {
+            parts.push((start, b));
+        }
+        parts
+    }
+    /// Direct-parameter index of a type token range: Some(k)
+    /// when the range is exactly the k-th type parameter name.
+    fn direct_param(&self, params: &[String], a: usize, b: usize) -> Option<usize> {
+        if b - a == 1 {
+            if let Some(w) = self.tok_text(a) {
+                return params.iter().position(|p| p == w);
+            }
+        }
+        None
+    }
+    /// Matching close token for the opener at index i.
+    fn match_close(&self, i: usize) -> Option<usize> {
+        let (open, close) = match self.tok_text(i)? {
+            "(" => ("(", ")"),
+            "{" => ("{", "}"),
+            "<" => ("<", ">"),
+            _ => return None,
+        };
+        let mut depth = 0isize;
+        let mut j = i;
+        while j < self.t.len() {
+            match self.tok_text(j) {
+                Some(x) if x == open => depth += 1,
+                Some(x) if x == close => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(j);
+                    }
+                }
+                Some(">>") if close == ">" => {
+                    depth -= 2;
+                    if depth <= 0 {
+                        return Some(j);
+                    }
+                }
+                _ => {}
+            }
+            j += 1;
+        }
+        None
+    }
+    /// Bind type parameters from (pattern, value) pairs.
+    fn infer_bind(
+        &self,
+        name: &str,
+        params: &[String],
+        pairs: &[(Option<usize>, &Expr)],
+    ) -> Result<Vec<Ty>, String> {
+        let mut bound: Vec<Option<Ty>> = vec![None; params.len()];
+        for (pattern, value) in pairs {
+            if let (Some(k), Some(ty)) = (pattern, self.exact_ty(value)) {
+                match bound[*k] {
+                    None => bound[*k] = Some(ty),
+                    Some(prev) if prev == ty => {}
+                    Some(_) => {
+                        return Err(self.err(&format!(
+                            "cannot infer type arguments for '{name}': conflicting exact types for '{}'; write {name}<...> explicitly, never guessed",
+                            params[*k]
+                        )));
+                    }
+                }
+            }
+        }
+        let mut out = Vec::new();
+        for (k, slot) in bound.into_iter().enumerate() {
+            match slot {
+                Some(ty) => out.push(ty),
+                None => {
+                    return Err(self.err(&format!(
+                        "cannot infer type argument '{}' for '{name}' from an exact-typed value; write {name}<...> explicitly, never guessed",
+                        params[k]
+                    )));
+                }
+            }
+        }
+        Ok(out)
+    }
+    /// Inference patterns for a generic function template: one
+    /// entry per declared parameter, Some(k) when its declared
+    /// type is exactly the k-th type parameter.
+    fn fn_patterns(&self, template: usize) -> Vec<Option<usize>> {
+        let g = &self.generic_fns[template];
+        let mut i = g.start;
+        // Skip to the parameter list '(' after ਨਾਂ<...>.
+        while i < self.t.len() && self.tok_text(i) != Some("(") {
+            i += 1;
+        }
+        let Some(close) = self.match_close(i) else {
+            return Vec::new();
+        };
+        if close == i + 1 {
+            return Vec::new();
+        }
+        self.split_top(i + 1, close)
+            .into_iter()
+            .map(|(a, b)| {
+                let colon = (a..b).find(|&j| self.tok_text(j) == Some(":"));
+                match colon {
+                    Some(c) => self.direct_param(&g.type_params, c + 1, b),
+                    None => None,
+                }
+            })
+            .collect()
+    }
+    /// Inference patterns for a generic struct template: field
+    /// name -> direct type-parameter index, if any.
+    fn struct_patterns(&self, template: usize) -> Vec<(String, Option<usize>)> {
+        let g = &self.generic_structs[template];
+        let mut i = g.start;
+        while i < self.t.len() && self.tok_text(i) != Some("{") {
+            i += 1;
+        }
+        let Some(close) = self.match_close(i) else {
+            return Vec::new();
+        };
+        if close == i + 1 {
+            return Vec::new();
+        }
+        self.split_top(i + 1, close)
+            .into_iter()
+            .filter_map(|(a, b)| {
+                let field = self.tok_text(a)?.to_string();
+                let colon = (a..b).find(|&j| self.tok_text(j) == Some(":"))?;
+                Some((field, self.direct_param(&g.type_params, colon + 1, b)))
+            })
+            .collect()
+    }
+    /// Inference pattern for one generic enum variant payload.
+    fn enum_pattern(&self, template: usize, variant: &str) -> Option<Option<usize>> {
+        let g = &self.generic_enums[template];
+        let mut i = g.start;
+        while i < self.t.len() && self.tok_text(i) != Some("{") {
+            i += 1;
+        }
+        let close = self.match_close(i)?;
+        if close == i + 1 {
+            return None;
+        }
+        for (a, b) in self.split_top(i + 1, close) {
+            if self.tok_text(a) == Some(variant) {
+                if a + 1 < b && self.tok_text(a + 1) == Some("(") {
+                    let pc = self.match_close(a + 1)?;
+                    return Some(self.direct_param(&g.type_params, a + 2, pc));
+                }
+                return Some(None);
+            }
+        }
+        None
+    }
     fn extern_decl(&mut self) -> Result<Function, String> {
         // ਬਾਹਰੀ canonical, ਬਾਹਰਲਾ dialect alias (PROPOSED, v0.5-20).
         if !self.eat("ਬਾਹਰੀ") && !self.eat("ਬਾਹਰਲਾ") {
@@ -1796,9 +2007,34 @@ impl Parser {
                     Expr::Variant(mangled, variant, None)
                 }
             } else if self.at("::") && self.generic_enums.iter().any(|g| g.name == n) {
-                return Err(self.err(&format!(
-                    "generic enum '{n}' needs explicit type arguments {n}<...>::ਰੂਪ; never guessed"
-                )));
+                // Bare generic enum construction (E90): infer
+                // type arguments from the exact-typed payload,
+                // or reject naming the explicit form.
+                self.pos += 1;
+                let variant = self.name()?;
+                let template = self
+                    .generic_enums
+                    .iter()
+                    .position(|g| g.name == n)
+                    .unwrap();
+                let pattern = self.enum_pattern(template, &variant);
+                let arg = if self.eat("(") {
+                    let (arg, h) = self.expression(0, d + 1)?;
+                    height = height.max(h + 1);
+                    self.need(")")?;
+                    Some(arg)
+                } else {
+                    None
+                };
+                let pairs: Vec<(Option<usize>, &Expr)> = match (&pattern, &arg) {
+                    (Some(p), Some(a)) => vec![(*p, a)],
+                    _ => Vec::new(),
+                };
+                let params = self.generic_enums[template].type_params.clone();
+                let type_args = self.infer_bind(&n, &params, &pairs)?;
+                let index = self.instantiate_enum(&n, &type_args)?;
+                let mangled = self.enums[index].name.clone();
+                Expr::Variant(mangled, variant, arg.map(Box::new))
             } else if self.at("<")
                 && self.generic_structs.iter().any(|g| g.name == n)
             {
@@ -1857,6 +2093,82 @@ impl Parser {
                     }
                 }
                 self.need(")")?;
+                Expr::Call(mangled, a, span)
+            } else if self.at("{")
+                && self.generic_structs.iter().any(|g| g.name == n)
+            {
+                // Bare generic struct construction (E90): infer
+                // type arguments from exact-typed field values,
+                // or reject naming the explicit form.
+                self.pos += 1;
+                let mut inits = Vec::new();
+                while !self.eat("}") {
+                    let field = self.name()?;
+                    self.need(":")?;
+                    let (value, h) = self.expression(0, d + 1)?;
+                    height = height.max(h + 1);
+                    inits.push((field, value));
+                    if !self.eat(",") {
+                        self.need("}")?;
+                        break;
+                    }
+                }
+                let template = self
+                    .generic_structs
+                    .iter()
+                    .position(|g| g.name == n)
+                    .unwrap();
+                let patterns = self.struct_patterns(template);
+                let pairs: Vec<(Option<usize>, &Expr)> = inits
+                    .iter()
+                    .map(|(field, value)| {
+                        let pattern = patterns
+                            .iter()
+                            .find(|(f, _)| f == field)
+                            .and_then(|(_, p)| *p);
+                        (pattern, value)
+                    })
+                    .collect();
+                let params = self.generic_structs[template].type_params.clone();
+                let type_args = self.infer_bind(&n, &params, &pairs)?;
+                let index = self.instantiate_struct(&n, &type_args)?;
+                let mangled = self.structs[index].name.clone();
+                Expr::StructLit(mangled, inits)
+            } else if self.at("(") && self.generic_fns.iter().any(|g| g.name == n) {
+                // Bare generic call (E90): infer type arguments
+                // from exact-typed arguments, or reject naming
+                // the explicit form. Never guessed.
+                self.pos += 1;
+                let mut a = Vec::new();
+                if !self.at(")") {
+                    loop {
+                        let (arg, h) = self.expression(0, d + 1)?;
+                        height = height.max(h + 1);
+                        a.push(arg);
+                        if !self.eat(",") {
+                            break;
+                        }
+                    }
+                }
+                self.need(")")?;
+                let template = self
+                    .generic_fns
+                    .iter()
+                    .position(|g| g.name == n)
+                    .unwrap();
+                let patterns = self.fn_patterns(template);
+                if patterns.len() != a.len() {
+                    return Err(self.err(&format!(
+                        "generic function '{n}' takes {} argument(s), got {}",
+                        patterns.len(),
+                        a.len()
+                    )));
+                }
+                let pairs: Vec<(Option<usize>, &Expr)> =
+                    patterns.into_iter().zip(a.iter()).collect();
+                let params = self.generic_fns[template].type_params.clone();
+                let type_args = self.infer_bind(&n, &params, &pairs)?;
+                let mangled = self.instantiate(&n, &type_args)?;
                 Expr::Call(mangled, a, span)
             } else if matches!(n.as_str(), "ਆਕਾਰ" | "ਮਾਪ" | "ਸਥਿਤੀ" | "ਥਾਂ") && self.at("(")
             {
