@@ -102,3 +102,8 @@ Native [Nirmal code](../kernel/editor.nirmal) decodes the operation and byte cou
 To build from source, run the [full kernel tests](../kernel/README.md#run-the-probes) from the checkout root. Use `compiler/target/release/examples/nirmal-reader` in place of `./results/nirmal-reader`. The full run creates the sample disks.
 
 At each of O0 and O2, [the integration test](../kernel/editor_test.py) boots four times for raw frames, a 53-turn editing session, an eight-turn read-only check and refusal of an unmarked disk. It checks both bank CRCs and generation counters, exactly six changes, unchanged input, export collisions and byte-identical exports across builds. The automated example deliberately stores the words “ਮਿਟਾ ਦੇ” in the copy. Inspect `kernel/build/editor-demo.img`, `editor-dialogue-O2.input`, `editor-dialogue-O2.txt`, `editor-reopen-O2.txt` and `status.log` in the build directory.
+
+
+## Related search
+
+`ਅਰਥ ਤੋਂ "hello" ਲੱਭੋ` and `find related "hello" in files` use the same bounded dictionary search as the reader. An intervening related search cancels pending edit approval and clears edit focus; no mutation is authorized by search results. Confirm a new edit separately. The independent exported-volume test also checks related search after reopening. See [reader guide](PUNJABI-READER.md).

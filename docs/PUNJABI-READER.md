@@ -70,6 +70,22 @@ find "ਪੰਜਾਬੀ" in files
 
 V3 uses exact, case-sensitive UTF-8 substring search, not semantic similarity, word stemming or transliteration of the quoted data. The query must be nonblank and at most 128 bytes. The whole request must match a reviewed grammar. The separate Snn operation reads content from a visible file without changing the guest visit ring; the host examines that text and retains matching slot indices only. Search is limited to the immutable catalogue and does not execute or display matching file bodies until an explicit read. A scan failure aborts without partial results or a pending approval. No writes or host file paths are introduced.
 
+## ਸ਼ਬਦਕੋਸ਼ ਰਾਹੀਂ ਸਬੰਧਤ ਲਿਖਤ ਲੱਭੋ
+
+Exact search remains unchanged. An explicit related search uses a small offline lexicon:
+~~~text
+ਅਰਥ ਤੋਂ "ਚਿੱਠੀ" ਲੱਭੋ
+ਜ਼ਰਾ ਅਰਥ ਨਾਲ "ਪੱਤਰ" ਲੱਭ ਦੇ ਜੀ
+arth ton "chithi" labh de
+معنی توں "خط" لبھ دے
+अर्थ नाल "पत्र" लब्भ दे
+find related "letter" in files
+~~~
+
+For example, the demo volume contains "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ". Searching for related "hello" returns the note; exact "hello" does not. The initial nine lexical groups cover greetings, correspondence, water, books, files, tea, cups, work and Punjabi. A query belonging to one group searches its reviewed variants in Gurmukhi, Shahmukhi, Roman, Devanagari and English. Unknown terms use whole-word or contiguous phrase matching without expansion. The related mode ignores ASCII case and selected word-separating punctuation; combining marks remain part of each word. It does not normalize or modify filenames or original data. Relatedness is approximate: polysemous words can produce false positives, and unmatched dialect variants can be missed. This is not contextual semantic understanding, a general dictionary or a learned model.
+
+The results are labelled as dictionary matches. They use the same bounded scan and confirmation flow in the read-only reader and opt-in editor. Scans do not record a visit or authorize any mutation; a search cancels a pending edit and clears its edit focus. A later explicit file selection and edit proposal still require fresh approval. Results remain in catalogue order. There is no network request, automatic execution or change to the native protocol.
+
 ## Build and replay
 
 Use the Linux x86-64 toolchain in [the kernel guide](../kernel/README.md#run-the-probes). From the repository root run the full suite to create the demo volume with the existing K5.1 shell.
@@ -103,4 +119,4 @@ This is a typed, rule-based research interface. It has no microphone input, gene
 
 K5.1 permits 16 entries including directories, 64-byte relative paths and 128-byte single-line text. The host caps one input line at 4,096 bytes and drains longer lines. The command parser never passes a user path to the host filesystem. Use trusted local builds and test volumes.
 
-The native history model and Rust session each have a 4,096-step comparison test. The emulator suite runs four reader-related boots per optimization level. It seeds the sample, probes malformed commands and directory reads, checks the 90-turn dialogue, then tries an unmarked volume. Compare `kernel/build/dialogue-O2.txt` and `dialogue-O2.expected`. The raw protocol checks rejection, rollover and reset. Its transcript is `kernel/build/shell-reader-wire-O2.serial`. The suite compares both optimization levels and checks that the input volumes are byte-identical after each reader test.
+The native history model and Rust session each have a 4,096-step comparison test. The emulator suite runs four reader-related boots per optimization level. It seeds the sample, probes malformed commands and directory reads, checks the 104-turn dialogue, then tries an unmarked volume. Compare `kernel/build/dialogue-O2.txt` and `dialogue-O2.expected`. The raw protocol checks rejection, rollover and reset. Its transcript is `kernel/build/shell-reader-wire-O2.serial`. The suite compares both optimization levels and checks that the input volumes are byte-identical after each reader test.

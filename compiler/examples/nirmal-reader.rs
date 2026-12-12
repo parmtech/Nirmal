@@ -17,6 +17,7 @@ const HELP: &str = r#"nirmal-reader [--disk IMAGE] [--opt O0|O2] [--edit [--save
 ਚੋਣ ਬਦਲਣ ਲਈ ‘ਨਹੀਂ, ਉਹ ਨਹੀਂ, ਪਹਿਲੀ ਵਾਲੀ’ ਲਿਖੋ। ਨਾਂ ਵੇਖ ਕੇ ‘ਹਾਂ’ ਜਾਂ ‘ਨਹੀਂ’ ਲਿਖੋ।
 ‘ਪਹਿਲਾਂ ਕਿਹੜੀਆਂ ਫ਼ਾਈਲਾਂ ਪੜ੍ਹੀਆਂ ਸੀ?’ ਨਾਲ ਪਿਛਲੀਆਂ ੧੬ ਵਾਰੀਆਂ ਦੀ ਸੂਚੀ ਵੇਖੋ।
 ‘ਲਿਖਤ ਵਿੱਚ "ਪੰਜਾਬੀ" ਲੱਭੋ’ ਨਾਲ ਲਿਖਤ ਵਾਲੀਆਂ ਫ਼ਾਈਲਾਂ ਲੱਭੋ।
+‘ਅਰਥ ਤੋਂ "ਚਿੱਠੀ" ਲੱਭੋ’ ਨਾਲ ਸ਼ਬਦਕੋਸ਼ ਅਨੁਸਾਰ ਸਬੰਧਤ ਲਿਖਤ ਲੱਭੋ।
 ‘ਸੰਦਰਭ ਭੁੱਲ ਜਾਓ’ ਨਾਲ ਪਿਛਲੇ ਹਵਾਲੇ ਭੁੱਲ ਜਾਣਗੇ। ਬਾਹਰ ਜਾਣ ਲਈ /quit ਲਿਖੋ।
 ਸੋਧ ਲਈ --edit ਵਰਤੋ। ਨਵੀਂ ਡਿਸਕ ਸੰਭਾਲਣ ਲਈ --save-as ਨਾਲ ਨਵਾਂ ਨਾਂ ਦਿਓ।"#;
 
@@ -59,6 +60,17 @@ fn render(session: &ReadSession, reply: ReadReply) -> String {
                 "ਇਸ ਲਿਖਤ ਵਾਲੀ ਕੋਈ ਫ਼ਾਈਲ ਨਹੀਂ ਮਿਲੀ।".into()
             } else {
                 let mut rows = vec!["ਲਿਖਤ ਮਿਲੀ (ਫ਼ਾਈਲਾਂ):".to_owned()];
+                for (i, name) in names.iter().enumerate() {
+                    rows.push(format!("{}  \"{name}\"", i + 1));
+                }
+                rows.join("\n")
+            }
+        }
+        RelatedResults(names) => {
+            if names.is_empty() {
+                "ਸ਼ਬਦਕੋਸ਼ ਅਨੁਸਾਰ ਕੋਈ ਸਬੰਧਤ ਫ਼ਾਈਲ ਨਹੀਂ ਮਿਲੀ।".into()
+            } else {
+                let mut rows = vec!["ਸ਼ਬਦਕੋਸ਼ ਅਨੁਸਾਰ ਸਬੰਧਤ ਫ਼ਾਈਲਾਂ:".to_owned()];
                 for (i, name) in names.iter().enumerate() {
                     rows.push(format!("{}  \"{name}\"", i + 1));
                 }
@@ -191,6 +203,7 @@ impl Session {
                         | ReadReply::History
                         | ReadReply::Reset
                         | ReadReply::SearchResults(_)
+                        | ReadReply::RelatedResults(_)
                 )
         ) {
             verify_history(self.reader(), &vm.history()?)?;

@@ -127,6 +127,20 @@ turns = [
     ('find "ਪੰਜਾਬੀ" in files ਤੇ ਮਿਟਾ ਦੇ', unknown),
     ("ਹਾਂ", unknown),
     ("/reset", reset),
+    ('ਅਰਥ ਤੋਂ "hello" ਲੱਭੋ', 'ਸ਼ਬਦਕੋਸ਼ ਅਨੁਸਾਰ ਸਬੰਧਤ ਫ਼ਾਈਲਾਂ:\n1  "ਨੋਟ"'),
+    ("ਹਿਸਟਰੀ ਵਿਖਾਓ", empty_memory),
+    ('find "hello" in files', "ਇਸ ਲਿਖਤ ਵਾਲੀ ਕੋਈ ਫ਼ਾਈਲ ਨਹੀਂ ਮਿਲੀ।"),
+    ('find related "punjabi" in files', 'ਸ਼ਬਦਕੋਸ਼ ਅਨੁਸਾਰ ਸਬੰਧਤ ਫ਼ਾਈਲਾਂ:\n1  "ਕੰਮ/ਚਿੱਠੀ"'),
+    ("1", ask_letter),
+    ("ਹਾਂ", letter),
+    ('معنی توں "ਸਲਾਮ" لبھ دے', 'ਸ਼ਬਦਕੋਸ਼ ਅਨੁਸਾਰ ਸਬੰਧਤ ਫ਼ਾਈਲਾਂ:\n1  "ਨੋਟ"'),
+    ("1", ask_note),
+    ("ਨਹੀਂ", cancelled),
+    ("ਹਾਂ", unknown),
+    ('अर्थ नाल "cup" लब्भ दे', "ਸ਼ਬਦਕੋਸ਼ ਅਨੁਸਾਰ ਕੋਈ ਸਬੰਧਤ ਫ਼ਾਈਲ ਨਹੀਂ ਮਿਲੀ।"),
+    ('find related "hello" in files ਤੇ ਮਿਟਾ ਦੇ', unknown),
+    ("ਹਿਸਟਰੀ ਵਿਖਾਓ", history(2)),
+    ("/reset", reset),
 ]
 
 
@@ -202,7 +216,7 @@ def test(opt):
         if disk.read_bytes() != bytes(1 << 20):
             raise ValueError("unmarked disk changed")
     evidence = (f"{opt} reader V3 passed 4 boots and {len(turns)} dialogue turns, "
-                "16-entry guest history, search without visits, corrections and reset verified, "
+                "16-entry guest history, exact and dictionary search without visits, corrections and reset verified, "
                 "unmarked disk refused, volumes byte-identical")
     (out / f"reader-{opt}.log").write_text(evidence + "\n", encoding="utf-8")
     print(evidence, flush=True)

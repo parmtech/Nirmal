@@ -615,3 +615,40 @@ fn search_results_are_case_and_space_sensitive_and_resettable() {
         Some(SearchResults(vec![]))
     );
 }
+
+
+#[test]
+fn lexical_related_search_is_opt_in_and_keeps_history_and_ordinals() {
+    let mut s = visited(&["ਨੋਟ"]);
+    let mut slots = Vec::new();
+    assert_eq!(s.search("ਅਰਥ ਤੋਂ \"ਪੱਤਰ\" ਲੱਭੋ", |i| {
+        slots.push(i);
+        Ok(match i { 0 => "ਚਿੱਠੀ ਆਈ।", 2 => "خط", 3 => "letterhead", _ => panic!("directory scan") }.into())
+    }).unwrap(), Some(RelatedResults(vec!["A  B".into(), "ਕੰਮ/ਚਿੱਠੀ".into()])));
+    assert_eq!(slots, [0, 2, 3]);
+    assert_eq!(s.history(), [3]);
+    assert_eq!(no_read(&mut s, "ਦੂਜੀ ਵਾਲੀ"), Confirm("ਕੰਮ/ਚਿੱਠੀ".into()));
+    assert_eq!(no_read(&mut s, "ਨਹੀਂ, ਪਹਿਲੀ ਵਾਲੀ"), Confirm("A  B".into()));
+    expect(&mut s, "ਹਾਂ", 0, "A  B", "ਚਿੱਠੀ ਆਈ।");
+    assert_eq!(s.history(), [0, 3]);
+    assert_eq!(s.search("find \"ਪੱਤਰ\" in files", |_| Ok("ਚਿੱਠੀ".into())).unwrap(),
+        Some(SearchResults(vec![])));
+    assert_eq!(s.search("find related \"ਪੱਤਰ\" in files", |_| Ok("ਚਿੱਠੀ".into())).unwrap(),
+        Some(RelatedResults(vec!["A  B".into(), "ਕੰਮ/ਚਿੱਠੀ".into(), "ਨੋਟ".into()])));
+}
+
+#[test]
+fn related_search_unknown_terms_and_errors_never_grant_a_read() {
+    let mut s = reader();
+    assert_eq!(s.search("find related \"cup\" in files", |_| Ok("ਚਾਹ".into())).unwrap(),
+        Some(RelatedResults(vec![])));
+    assert_eq!(no_read(&mut s, "ਹਾਂ"), Unsupported);
+    assert_eq!(s.search("find related \"brand\" in files", |_| Ok("rebranding".into())).unwrap(),
+        Some(RelatedResults(vec![])));
+    assert_eq!(s.search("find related \"brand\" in files", |i| Ok(if i == 2 {"BRAND."} else {"rebranding"}.into())).unwrap(),
+        Some(RelatedResults(vec!["ਕੰਮ/ਚਿੱਠੀ".into()])));
+    assert!(s.search("find related \"brand\" in files", |i| if i==2 {Err(io::ErrorKind::UnexpectedEof.into())} else {Ok("brand".into())}).is_err());
+    assert_eq!(no_read(&mut s, "ਹਾਂ"), Unsupported);
+    assert_eq!(no_read(&mut s, "੧"), Unsupported);
+    assert!(s.history().is_empty());
+}

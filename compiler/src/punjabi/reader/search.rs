@@ -1,8 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Explicit content search, with byte-exact quoted data and a closed grammar.
 use super::MAX_INPUT;
+mod dictionary;
 
-pub(super) fn query(line: &str) -> Option<&str> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Search<'a> {
+    Exact(&'a str),
+    Related(&'a str),
+}
+
+impl Search<'_> {
+    pub(super) fn matches(self, text: &str) -> bool {
+        match self {
+            Self::Exact(query) => text.contains(query),
+            Self::Related(query) => dictionary::related(query, text),
+        }
+    }
+}
+
+pub(super) fn request(line: &str) -> Option<Search<'_>> {
     if line.len() > MAX_INPUT
         || line.chars().any(|c| {
             c.is_control()
@@ -52,8 +68,20 @@ pub(super) fn query(line: &str) -> Option<&str> {
         | (
             ["ਲੱਭੋ" | "ਲੱਭ" | "labho" | "لبھو" | "लब्भो"],
             ["ਲਿਖਤ" | "files" | "ਫ਼ਾਈਲਾਂ" | "ਫਾਈਲਾਂ", "ਵਿੱਚ" | "ਵਿਚ" | "ਚ" | "vich"],
-        ) => Some(value),
+        ) => Some(Search::Exact(value)),
+        (["ਅਰਥ" | "ਅਰਥਾਂ" | "meaning" | "arth" | "معنی" | "अर्थ", "ਤੋਂ" | "ਨਾਲ" | "ton" | "nal" | "توں" | "नाल"],
+         ["ਲੱਭੋ" | "ਲੱਭ" | "labho" | "لبھو" | "लब्भो"] |
+         ["ਲੱਭ" | "labh" | "لبھ" | "लब्भ", "ਦੇ" | "ਦਿਓ" | "de" | "deo" | "دے" | "दे"]) |
+        (["find" | "search", "related"], ["in", "files"]) => Some(Search::Related(value)),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+fn query(line: &str) -> Option<&str> {
+    match request(line)? {
+        Search::Exact(value) => Some(value),
+        Search::Related(_) => None,
     }
 }
 
@@ -75,6 +103,25 @@ mod tests {
         assert_eq!(query("ਲਿਖਤ ਵਿੱਚ \"ਮਿਟਾ ਦੇ\" ਲੱਭੋ"), Some("ਮਿਟਾ ਦੇ"));
         assert_eq!(query("find \" A \" in files"), Some(" A "));
     }
+    #[test]
+    fn related_search_is_explicit_and_whole_clause() {
+        for line in [
+            "ਅਰਥ ਤੋਂ \"ਚਿੱਠੀ\" ਲੱਭੋ", "ਜ਼ਰਾ ਅਰਥ ਨਾਲ \"ਚਿੱਠੀ\" ਲੱਭ ਦੇ ਜੀ",
+            "arth ton \"ਚਿੱਠੀ\" labh de", "معنی توں \"ਚਿੱਠੀ\" لبھ دے",
+            "अर्थ नाल \"ਚਿੱਠੀ\" लब्भ दे", "FIND RELATED \"ਚਿੱਠੀ\" IN FILES",
+        ] {
+            assert_eq!(request(line), Some(Search::Related("ਚਿੱਠੀ")), "{line}");
+        }
+        for line in [
+            "ਅਰਥ ਤੋਂ \"ਚਿੱਠੀ\" ਨਾ ਲੱਭੋ", "find related \"x\" in files?",
+            "find related \"x\" in files ਤੇ ਮਿਟਾ ਦੇ",
+            "ਉਹ ਕਹਿੰਦਾ find related \"x\" in files",
+            "find related \"x\" \"y\" in files", "find related \" \" in files",
+        ] {
+            assert_eq!(request(line), None, "{line}");
+        }
+    }
+
     #[test]
     fn refuses_negation_questions_quotes_and_invalid_data() {
         for line in [

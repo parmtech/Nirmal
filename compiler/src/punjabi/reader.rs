@@ -13,6 +13,7 @@ pub enum ReadReply {
     Listed,
     History,
     SearchResults(Vec<String>),
+    RelatedResults(Vec<String>),
     NoEarlier,
     Content { path: String, text: String },
     Which,
@@ -183,7 +184,7 @@ impl ReadSession {
         line: &str,
         mut scan: impl FnMut(usize) -> io::Result<String>,
     ) -> io::Result<Option<ReadReply>> {
-        let Some(query) = search::query(line) else {
+        let Some(query) = search::request(line) else {
             return Ok(None);
         };
         self.pending = None;
@@ -200,7 +201,7 @@ impl ReadSession {
                     "invalid search text",
                 ));
             }
-            if text.contains(query) {
+            if query.matches(&text) {
                 matches.push(slot);
             }
         }
@@ -212,7 +213,10 @@ impl ReadSession {
         if !self.matches.is_empty() {
             self.pending = Some(Pending::Select(View::Search));
         }
-        Ok(Some(ReadReply::SearchResults(names)))
+        Ok(Some(match query {
+            search::Search::Exact(_) => ReadReply::SearchResults(names),
+            search::Search::Related(_) => ReadReply::RelatedResults(names),
+        }))
     }
 
     fn confirm(&mut self, slot: usize, view: View, visit: Option<usize>) -> ReadReply {

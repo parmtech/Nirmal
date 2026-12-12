@@ -359,3 +359,20 @@ fn search_cancels_edits_and_can_choose_a_different_file_without_a_visit() {
     );
     assert_eq!(s.turn(r#"ਇਹਦੇ ਵਿੱਚ "x" ਲਿਖ ਦੇ"#), Rejected(NeedName));
 }
+
+
+#[test]
+fn related_search_cancels_a_pending_edit_and_never_selects_an_edit_target() {
+    let mut s = Test::new();
+    s.turn("\"B\" ਪੜ੍ਹੋ");
+    s.preview("ਇਹਦੇ ਵਿੱਚ \"new\" ਲਿਖ ਦੇ", write("B", "new"));
+    assert_eq!(s.turn("find related \"data\" in files"),
+        Read(ReadReply::RelatedResults(vec!["d/a".into(), "B".into()])));
+    assert_eq!(s.turn("ਹਾਂ"), Read(ReadReply::Unsupported));
+    assert_eq!(s.turn("ਇਹਦੇ ਵਿੱਚ \"new\" ਲਿਖ ਦੇ"), Rejected(NeedName));
+    assert_eq!(s.turn("find related \"cup\" in files"), Read(ReadReply::RelatedResults(vec![])));
+    assert_eq!(s.turn("ਇਹਦੇ ਵਿੱਚ \"new\" ਲਿਖ ਦੇ"), Rejected(NeedName));
+    assert_eq!(s.0.reader().history(), &[2]);
+    assert!(s.1.calls.is_empty());
+    assert_eq!(s.1.reads, [2]);
+}
