@@ -3952,3 +3952,39 @@ byte-identical sha256 706141ea, IR 1,206,258 B,
 source 546,121 B, stage2 228,912 B. Cargo lib
 110 + bin 11 + conformance 4 + dialect 6 +
 native 22/22 + text 4 pass.
+
+### E141. Loop metadata / vectorize (2026-12-13, C06)
+
+Stage0 ate emitter dono te !llvm.loop metadata 0
+si. Array bench (benchmarks/src/array.nirmal)
+clang -O2 te bina metadata hi vectorize hunda
+hai: emitter IR 2 loop vectorized (width 4,
+interleave 2, -Rpass=loop-vectorize remark),
+stage0 IR 1; sirf outer pass loop nahi hunda.
+Checked overflow/bounds trap wala inner sum loop
+vi vectorize hunda hai. Har backedge br te
+!llvm.loop vectorize.enable transform measure
+kita: array IR 2,331 -> 2,438 B, self-emit IR
+1,206,258 -> 1,209,823 B (+3,565, +0.30%, 250
+backedge), vectorized ginati ohi 2, clang
+transform-warning dinda hai (force hoya outer
+loop vi nahi vectorize hunda). Wadda array bench
+(200,000 pass, exit 11 teeno) 30-run interleaved
+do vaar: stage0 median 669.49/595.93 ms, emitter
+381.83/319.70 ms, metadata 398.06/315.91 ms,
+load/throttle vich noise barabar, metadata da
+fayda measure nahi hoya -- reject, compact IR
+kharab hunda hai. Wajah: clang cost model aap
+vectorize kar dinda hai, hint di lod nahi pai.
+Differential loop section representative 17 +
+self-emit te !llvm.loop 0 ate backedge ginati
+verify karda hai (loop_cases 18, backedge_total
+257), ate array bench te clang -Rpass naal
+emitter vectorized loop >= 1 proof har vaar
+banda hai (stage0 1, emitter 2); cases 853,
+match 645, both-reject 208, known-gap 0,
+mismatch 0, elapsed 132.4 s. Bootstrap
+byte-identical sha256 706141ea, IR 1,206,258 B,
+source 546,121 B, stage2 228,912 B. Cargo lib
+110 + bin 11 + conformance 4 + dialect 6 +
+native 22/22 + text 4 pass.
