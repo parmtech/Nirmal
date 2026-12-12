@@ -25,6 +25,11 @@ Shared-CPU VM; ranges over three full runs.
 | Rust | 4.70–5.22 | 3 |
 | C | 5.12–5.46 | 4 |
 
+Re-run 2026-12-12 on merged main (same method, three runs):
+Nirmal **4.467–4.512**, Zig **4.465–4.565**, Rust 4.685–4.776,
+C 5.029–5.058 ns/tick. Nirmal and Zig are tied within noise;
+Nirmal had the best median in one of the three runs.
+
 Checksum identical in every batch (`15266547179020965312`).
 
 ## Honest reading
