@@ -1981,3 +1981,154 @@ Merged bootstrap byte-identical sha256
 ef78ff8bec254a8af81443d7377dbe5ce9a6b669049b11db4e2561ce4d00eacf,
 831,981 B IR, source 245,173 B, stage2 126,088 B;
 cargo lib 106 + bin 11 + 4 + 1 + 4, native 22/22.
+
+### E81. Selfhost string-global compaction (2026-12-12, C06)
+@str waste measure (merged self-emit IR 831,981 B):
+395 constant, line bytes 51,788 (6.22% IR, E76-E80
+baad ~10% wala andaza purana si), raw content
+10,226 B, avg 25.9, median 12, max 1,193, refs 818.
+Overhead: har byte hex-escape (3 char/byte) extra
+20,452 B, decl wrapper 21,110 B. Len <=8: 127
+constant. Substring-of-longer 143 (line 11,239 B),
+suffix 40, par blob/substring sharing refs nu
+getelementptr bana dinda hai (~+55 B/ref x818),
+net kharab — nahi kita. Chunya tareeka: printable
+ASCII (32-126, quote/backslash chhad ke) literal
+c"..." vich, baaki byte hex hi; naam @strN ton @sN.
+private unnamed_addr constant barkarar (mutation/
+merge safety ohi), length/NUL semantics ohi
+(length {ptr,i32} vich hai, NUL hai hi nahi si).
+Behavior proof exact: ikko input te nava IR =
+purana IR da @str->@s + hex->literal transform,
+byte-for-byte, self-source ate fixture dono.
+Fixture (13+29=42, escape 7, ਪੰਜਾਬੀ 6, duplicate,
+empty): IR 3,593 -> 3,479 B (-3.17%), 5 global,
+clang -O0/-O2 exit 42, stage0 vi 42.
+Measured: ikko-input self-emit IR 833,824 ->
+815,326 B (-18,498, -2.22%); merged baseline ton
+831,981 -> 815,326 B (-2.00%, source +377 B helper
+samet). Kul hun 1,021,161 -> 815,326 B (-20.2%).
+Self-emit time 30 run interleaved median
+18.55 -> 18.40 ms, min 17.88 -> 17.51 ms, noise
+vich barabar — speed dawa nahi.
+Cargo lib 106 + bin 11 + 4 + 1 + 4 pass, native
+22/22 (E81 literal @s assert add).
+Bootstrap byte-identical sha256
+d909ef1dda9fc2d8056a7f4c17497aa8af72a04b5aac66f87af2458a771f5232,
+815,326 B IR, source 245,550 B, stage2 126,120 B.
+Agla waste candidate: call lines 18.0%, br 15.7%,
+load 13.6% (E77 analysis) — redundant load/store
+alloca pattern ja icmp/br fusion emitter level te.
+
+### E82. Selfhost GEP compaction (2026-12-12, C06)
+icmp/br measure pehlan: 2,010 icmp/fcmp vicho 1,345
+sirf ik br condition layi, 338 phi (short-circuit),
+83 store, 47 ret — materialization waste hai hi nahi,
+emitter pehlan hi direct br karda hai, fusion slice
+nahi banya. Redundant load (ikko alloca, same block,
+vachkar store/call nahi) sirf 12, 332 B — oh vi slice
+nahi banya. Asal waste GEP si: 1,122 line, 78,246 B
+(9.6% IR), jina vicho 1,116 storage array form
+`getelementptr inbounds [N x T], ptr @g, i32 0, i32 idx`.
+Index-check (ਸੂਚਕਜਾਂਚ) GEP ton pehlan hi trap karda
+hai, inbounds redundant si; hun
+`getelementptr T, ptr @g, i32 idx` (3 site: atomic
+raw, storage load, storage store) ate i8 helper/
+index GEP ton inbounds hataya (10 jagah). inbounds
+hatan naal LLVM assumption kamzor hunda hai, safe
+direction; offset/semantics ohi.
+Behavior proof exact: ikko input te nava IR = purana
+IR da GEP transform, non-@s line byte-for-byte barabar.
+Fixture storage: IR 1,817 -> 1,729 B (-4.84%),
+clang -O0/-O2 exit 42, stage0 vi 42, OOB trap
+exit 132 dono barabar.
+Measured: ikko-input self-emit IR 814,174 ->
+788,301 B (-25,873, -3.18%); E81 baseline ton
+815,326 -> 788,301 B (-3.31%, source -447 B samet).
+Kul hun 1,021,161 -> 788,301 B (-22.8%).
+Self-emit time 30 run interleaved median
+18.14 -> 18.05 ms, min 17.54 -> 17.62 ms, noise
+vich barabar — speed dawa nahi.
+Cargo lib 106 + bin 11 + 4 + 1 + 4 pass, native
+22/22 (E82 no-inbounds assert add).
+Bootstrap byte-identical sha256
+b294ce2a95999e28f3b084c2b0bdfee81de23807e5702ef271f42de538e2a517,
+788,301 B IR, source 245,103 B, stage2 126,120 B.
+Agla waste candidate: call 16.5%, br 15.3%, load
+15.2% (E82 analysis) — load alloca pattern ja
+extractvalue {i32,i1} pair (1,192 line, 54,834 B).
+
+### E83. Selfhost named-type compaction (2026-12-12, C06)
+extractvalue pair measure pehlan: checked-arith site
+576 self-emit vich, saare i32 signed (sadd 381, ssub
+102, smul 93), har site dono extract (result + overflow
+flag) hamesha use hunde ne — ikko extract wala farak
+hai hi nahi. Proof-elim (#199) baad vi 576 bache ne;
+overflow check hatana C16 da hai, chhedeya nahi.
+Asal farak type spelling si: { i32, i1 } 1,728 vaar
+(call + 2 extract har site), { ptr, i32 } text type
+1,976 vaar. Hun named type %o = { i32, i1 } ate
+%x = { ptr, i32 }, def module shuru vich bina shart
+(35 B; use ton pehlan lazmi hai, conditional flag
+fragile si — text bina string/keyword vi aa sakda hai).
+Hor widths (i8/i16/i64) pair literal hi rehnde ne.
+Sach cost: chhota fixture 366 -> 399 B (+33, defs),
+ik-site overflow fixture 751 -> 757 B; 2+ site ja
+text use ton net bachat shuru hundi hai.
+Behavior proof exact: ikko input te nava IR = purana
+IR + 2 def line, baaki { i32, i1 } -> %o ate
+{ ptr, i32 } -> %x transform, @s line barabar,
+byte-for-byte 0 diff.
+Fixture text+checked: IR 1,569 -> 1,515 B (-3.44%),
+clang -O0/-O2 exit 42, stage0 vi 42; overflow trap
+exit 132 dono barabar; i64 pair literal barkarar,
+exit 42 barabar.
+Measured: ikko-input self-emit IR 788,301 ->
+753,432 B (-34,869, -4.42%); nava source self-emit
+753,649 B (-4.40%). Kul hun 1,021,161 -> 753,649 B
+(-26.2%). Self-emit time 30 run interleaved median
+17.96 -> 18.13 ms, min 17.59 -> 17.67 ms, noise
+vich barabar — speed dawa nahi.
+Cargo lib 106 + bin 11 + 4 + 1 + 4 pass, native
+22/22 (E83 named-type assert add).
+Bootstrap byte-identical sha256
+d17ae3e97af8f93b150bcdb58455fbc32c0b08cb387c6a1c6351d46c4963649d,
+753,649 B IR, source 245,245 B, stage2 126,144 B.
+Agla waste candidate: br 16.6%, load 16.3%, call
+14.1%, icmp/fcmp 9.4%, gep 7.6% (E83 analysis) —
+load alloca pattern ja br label naam.
+
+### E84. Selfhost space/helper-naam compaction (2026-12-12, C06)
+Call/function naam measure pehlan: user function
+pehlan hi @fN ne (1,530 ref), internal @text_*
+helper sirf 13 ref / 141 B, runtime @nirmal_*
+678 ref / 8,847 B (@nirmal_write 651 vaar),
+intrinsic @llvm.* 644 ref / 16,807 B. Alias
+tareeka clang naal test kita: alias declaration
+(intrinsic/runtime) te invalid hai, "Alias must
+point to a definition" — oh raah band hai.
+Public/ਬਾਹਰੀ symbol naam chhedeya nahi; sirf
+private @text_chars/slice/find/starts/ends hun
+@h0-@h4 ne (user naam @fN/@pub naal takraav
+nahi). Br label vi base36 pehlan hi hai, label
+keyword lazmi hai — oh slice nahi banya.
+Asal waste spaces si: " = " 15,741 vaar ate
+", " 23,501 vaar (string constant bahar).
+Hun dono compact ne, sirf emitter de IR string
+literal badle, source code nahi.
+Behavior proof exact: ikko input (purana source)
+te nava IR = purana IR da space/helper transform,
+byte-for-byte 0 diff (@s content barabar).
+Fixture text: IR 2,994 -> 2,743 B (-8.38%),
+clang -O0/-O2 exit 42, stage0 vi 42.
+Measured: ikko-input self-emit IR 753,649 ->
+698,642 B (-55,007, -7.30%); nava source self-emit
+697,946 B. Kul hun 1,021,161 -> 697,946 B
+(-31.7%). Self-emit time 30 run interleaved median
+20.24 -> 18.38 ms, min 17.72 -> 17.68 ms, noise
+wadda — speed dawa nahi.
+Bootstrap byte-identical sha256
+94f977b9b09609a3a4f85b77471b8c85f0f35f06a2423d80bdc860b7f38ec9db,
+697,946 B IR, source 244,330 B, stage2 122,048 B.
+Agla waste candidate: br/load/call line bache
+pattern, define/declare signature spelling.
