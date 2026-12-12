@@ -515,3 +515,30 @@ fence device synchronization layi lazmi hai. Agli strategy:
 range-proof naal checked-add trap hatana (N2 naal), fence
 rakh ke. Zig not measured (toolchain unavailable).
 Quantum-sim lagu nahi (deterministic ownership hai).
+
+## E21. Accumulator overflow proof (2026-12-12, N1, safe+fast)
+
+Source idea (cross-domain): nadi da talchhat (sediment) jama hona —
+har saal kinna jama hovega pehlan hi bound ho sakda hai je
+srot (source) te samay (iterations) dono bound hon. Compiler
+mapping: `a = a + k` / `a = a + i` accumulator, `0 <= i < bound`
+loop, proven counter increment, literal init, `a` hor kitte touch
+nahi — max = init + bound*k (ya init + bound*(bound-1)/2) fit
+hove taan checked-add trap branch provably dead, hata ditta.
+Proof na hove (init max de nede, borrow, hor assignment) taan
+check bilkul pehlan wangu rehnda hai; proof.nirmal overflow
+entry hale SIGILL trap karda hai, safety suite pass.
+
+100M x `s = s + 1`, -O2, 9 runs, shared VM, exit 42 sab da:
+Nirmal old (checked) 0.2574/0.2920s, 15,920 B · Nirmal proof
+**0.2076/0.2224s**, 15,920 B (~19% min / ~24% median tez) ·
+C clang 0.0009/0.0013 · C gcc 0.0008/0.0012 · Rust checked_add
+0.0016/0.0023, 3,663,592 B. **Haar sach:** C/Rust loop nu
+constant vich collapse kar dinde ne; Nirmal loop hale collapse
+nahi hunda (alloca slots + trap structure SCEV rokda hai).
+Faisla: proof rakho (asal fayda, safety ghatti nahi), agli
+strategy loop-collapse/SCEV-friendly IR (photon mapping:
+zero-rest-mass data flow = value bina slot/store de seedha
+register vich; mind mapping: compiler prediction = proof).
+Zig not measured (toolchain unavailable). Light-speed ton tez
+koi claim nahi — inspiration sirf measurable test bani.
