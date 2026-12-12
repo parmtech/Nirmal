@@ -1,0 +1,92 @@
+# Nirmal performance — teacher log: best, low, experiments
+
+Owner rule: **bina number de koi speed claim nahi.** Eh file teacher wangu
+har strategy/algorithm experiment likhdi hai — ki try kitta, number ki
+aaya, faisla ki hoya — taan ke best-of-best hi agge vartiye, andaza nahi.
+Speed, memory, power, reliability pehle ne (owner focus); har experiment
+ehna chaaran te parkheya janda hai.
+
+ਪੰਜਾਬੀ ਵਿੱਚ: ਜਿਹੜੀ ਚਾਲ ਸਭ ਤੋਂ ਤੇਜ਼ ਤੇ ਸੁਰੱਖਿਅਤ ਸਾਬਤ ਹੋਵੇ, ਉਹੀ ਰੱਖੋ;
+ਜਿਹੜੀ ਹੌਲੀ ਪਵੇ, ਉਹਦਾ ਕਾਰਨ ਲਿਖ ਕੇ ਛੱਡੋ — ਮੁੜ ਉਹੀ ਗ਼ਲਤੀ ਨਾ ਹੋਵੇ।
+
+## Hun tak de number (sach, caveat naal)
+
+### E1. Hosted workload vs C/Rust/Zig (2026-12-12, `benchmarks/README.md`)
+10M loop + fib(28), ikko jawab exit 226, median run 9:
+Nirmal **0.0122s** / C 0.0111 / Rust 0.0112 / Zig 0.0165.
+Binary Nirmal **15,920 B** sab to chhota (C 15,968, Rust 3.67 MB, Zig 1.02 MB).
+Front-end `check`/`emit-ir` ~**1.6 ms**; compile kul 0.098s (clang link samet).
+- **Best:** binary size, front-end speed, overflow trap ON hoke vi C de
+  ~10% andar (C/Rust/Zig de check band si).
+- **Low:** run C/Rust to ~10% pichhe — wajah zyadatar har i32 operation te
+  overflow trap check hai. Eh surakhya di keemat hai, lukao nahi.
+- Caveat: ik workload, ik machine, garam cache. Wadda claim nahi.
+
+### E2. Scheduler policy Nirmal vs C (2026-12-12, N3 smoke run)
+Policy median **Nirmal 4.311 ns/tick vs C 4.543 ns/tick** (9×200k ticks,
+checksum identical). Hosted policy only; context-switch/IRQ shamil nahi.
+- **Best:** saf policy code vich Nirmal C to pichhe nahi — LLVM codegen
+  apna kam karda hai.
+- **Low:** asal kernel tick (switch+IRQ+IPI) hale measure nahi hoya.
+
+### E3. Kernel size (2026-12-12, N3)
+memory-O2 text **5.8 KB**, console-ram-O2 **33.9 KB**. Shell user image
+1 page (4096 B) vich 4067 B tak bhar gaya si — lexicon vadhan te 2-page
+image karna peya (PR #14).
+- **Best:** chhota text = cache vich fit, boot tez.
+- **Low:** fixed-size image/frame budget har feature naal takraunda hai;
+  size budget pehla likho, feature baad vich.
+
+## Strategy faisle (best-of-best chune hoye)
+
+| Faisla | Kyun best hai | Keemat / low side |
+| --- | --- | --- |
+| LLVM backend, apna codegen nahi | C/Rust/Zig wali optimization muft; takkar language design vich hai | clang link compile time vich; LLVM version pin lazmi |
+| Overflow/divide trap hamesha ON | galti chup-chaap jawab nahi bigad di; reliability | ~10% run cost (E1); hot loop vich check hoist karna agla experiment |
+| Zero-cost abstraction rule | jo vartya nahi, kharcha nahi; borrow = native pointer (design) | compiler complexity; galat design = chhupa kharcha |
+| No GC, no runtime, no AI raste vich | deterministic, memory control, hardware seedha | ownership checker banana painda hai (v0.4) |
+| Immutable ਲਿਖਤ, `{ptr,i32}` view | copy bina pass, sasta | 2GB hadd, length i32 — usize karna ABI to pehla |
+| Exports sirf i32→i32 (hun) | simple ABI, test saukha | aggregate pass/return nahi; mangling provisional |
+| `--single-core` unsafe storage | kernel islands hun chal peye | concurrency model nahi; SMP layi badalna pavega |
+| Round-robin scheduler | simple, parkheya, policy alag file vich | priority/deadline nahi; asal load te kamzor |
+| W^X + IPI/TLB shootdown, lock-free handler | surakhya + bounded wait, zero-alloc | handler vich lock banned — design sakht |
+| Dialect alias table (data, code nahi) | navi boli = nava data, compiler nahi chhedna | table vaddi hoyi taan lookup cost measure karna pavega |
+
+## Low-performance jagah (lukao nahi, theek karo)
+
+1. **Trap check har operation te** — loop-invariant check bahar kaddho
+   (hoist), range analysis naal pakke-safe check hatao. Target: E1 gap
+   10% → 3% andar, surakhya ghate bina. Experiment E4.
+2. **Compile time clang-bound hai** — front-end 1.6 ms hai, baaki link.
+   Incremental/object cache experiment; dawa sirf number naal.
+3. **RSS number dhokha dinda hai** — chhote binary te `ru_maxrss`
+   kernel accounting hai. Lambe workload te VmHWM naal asal memory napo.
+4. **Text length i32, exports i32** — waddi data te ABI todna pavega;
+   modules to pehla freeze karo, baad vich mehnga hai.
+5. **Fixed budgets** (shell image, frames/process) — har feature to
+   pehla size hisaab; budget tode taan design badlo, chup na raho.
+6. **Benchmark suite chhota hai** — text, array/storage, call-heavy,
+   boot time, dialect lookup; CI vich regression report.
+
+## Experiment protocol (har vaar ehna hi)
+
+1. Hypothesis ik line: "eh badlav X nu Y% tez / Z byte chhota karega."
+2. Ikko workload, ikko machine, median (run ≥7), jawab/checksum ikko —
+   galat jawab wali speed speed nahi.
+3. Chaar number lazmi: runtime, memory (RSS/VmHWM), binary size,
+   compile time. Reliability: test suite pass, trap behaviour ohi.
+4. C/Rust/Zig naal tulna jithe mumkin; ohna de check/flags saaf likho.
+5. Faisla likho: rakheya / chhaddeya + wajah. Chhaddeya experiment vi
+   is file vich rahe — teacher ohi hai jo galti dobara na karave.
+6. Number is file + `benchmarks/README.md` vich; STATUS vich sirf
+   pakka number, ik line.
+
+## Agle experiments (queue)
+
+- E4: trap-check hoist/range-analysis — E1 dubara, gap napo.
+- E5: wadda suite (text/array/call/boot) + CI regression job.
+- E6: dialect alias lookup cost (table size vs ns/lookup, clarification
+  path samet) — boli samajh speed di keemat na bane.
+- E7: kernel tick asal cost (switch+IRQ+IPI ack) vs policy-only E2.
+- E8: formatter/LSP diagnostics da kharcha — sahi program te zero,
+  galti wale te kinna (owner focus: sahi raste te bojh nahi).
