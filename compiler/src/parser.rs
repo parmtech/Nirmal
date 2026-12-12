@@ -3,14 +3,87 @@
 use crate::{lex, Kind, Token};
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Ty {
+    I8,
+    I16,
     I32,
+    I64,
+    U8,
+    U16,
+    U32,
+    U64,
+    // Pointer-width integers. The only current target is x86-64, so these
+    // lower to i64; they stay distinct types (no implicit conversion).
+    Isize,
+    Usize,
+    F32,
+    F64,
+    Char,
     Bool,
     Text,
     Unit,
 }
+
+impl Ty {
+    /// (signed, width in bits) for integer types.
+    pub fn int_info(self) -> Option<(bool, u32)> {
+        Some(match self {
+            Ty::I8 => (true, 8),
+            Ty::I16 => (true, 16),
+            Ty::I32 => (true, 32),
+            Ty::I64 | Ty::Isize => (true, 64),
+            Ty::U8 => (false, 8),
+            Ty::U16 => (false, 16),
+            Ty::U32 => (false, 32),
+            Ty::U64 | Ty::Usize => (false, 64),
+            Ty::F32 | Ty::F64 | Ty::Char | Ty::Bool | Ty::Text | Ty::Unit => return None,
+        })
+    }
+    pub fn is_int(self) -> bool {
+        self.int_info().is_some()
+    }
+    pub fn is_float(self) -> bool {
+        matches!(self, Ty::F32 | Ty::F64)
+    }
+    /// Types that support + - * / % and ordering comparisons.
+    pub fn is_numeric(self) -> bool {
+        self.is_int() || self.is_float()
+    }
+    /// Inclusive literal range for integer types.
+    pub fn int_range(self) -> Option<(i128, i128)> {
+        let (signed, width) = self.int_info()?;
+        Some(if signed {
+            (-(1i128 << (width - 1)), (1i128 << (width - 1)) - 1)
+        } else {
+            (0, (1i128 << width) - 1)
+        })
+    }
+    pub fn spelling(self) -> &'static str {
+        match self {
+            Ty::I8 => "ਪੂਰਨ੮",
+            Ty::I16 => "ਪੂਰਨ੧੬",
+            Ty::I32 => "ਪੂਰਨ੩੨",
+            Ty::I64 => "ਪੂਰਨ੬੪",
+            Ty::U8 => "ਕੁਦਰਤੀ੮",
+            Ty::U16 => "ਕੁਦਰਤੀ੧੬",
+            Ty::U32 => "ਕੁਦਰਤੀ੩੨",
+            Ty::U64 => "ਕੁਦਰਤੀ੬੪",
+            Ty::Isize => "ਪੂਰਨਆਕਾਰ",
+            Ty::Usize => "ਕੁਦਰਤੀਆਕਾਰ",
+            Ty::F32 => "ਦਸ਼ਮਲਵ੩੨",
+            Ty::F64 => "ਦਸ਼ਮਲਵ੬੪",
+            Ty::Char => "ਅੱਖਰ",
+            Ty::Bool => "ਤਰਕ",
+            Ty::Text => "ਲਿਖਤ",
+            Ty::Unit => "ਖਾਲੀ",
+        }
+    }
+}
 #[derive(Debug, PartialEq, Eq)]
 pub enum Expr {
-    Int(i64),
+    Int(i128),
+    /// IEEE-754 binary64 bit pattern; narrowed to ਦਸ਼ਮਲਵ੩੨ in context.
+    Float(u64),
+    Char(char),
     Bool(bool),
     Text(String),
     Name(String),
@@ -64,8 +137,33 @@ fn reserved(word: &str) -> bool {
             | "ਜਾਰੀ"
             | "ਸੱਚ"
             | "ਝੂਠ"
+            | "ਪੂਰਨ੮"
+            | "ਪੂਰਨ8"
+            | "ਪੂਰਨ੧੬"
+            | "ਪੂਰਨ16"
             | "ਪੂਰਨ੩੨"
             | "ਪੂਰਨ32"
+            | "ਪੂਰਨ੬੪"
+            | "ਪੂਰਨ64"
+            | "ਕੁਦਰਤੀ੮"
+            | "ਕੁਦਰਤੀ8"
+            | "ਕੁਦਰਤੀ੧੬"
+            | "ਕੁਦਰਤੀ16"
+            | "ਕੁਦਰਤੀ੩੨"
+            | "ਕੁਦਰਤੀ32"
+            | "ਕੁਦਰਤੀ੬੪"
+            | "ਕੁਦਰਤੀ64"
+            | "ਪੂਰਨਆਕਾਰ"
+            | "ਕੁਦਰਤੀਆਕਾਰ"
+            | "ਦਸ਼ਮਲਵ੩੨"
+            | "ਦਸ਼ਮਲਵ32"
+            | "ਦਸ਼ਮਲਵ੬੪"
+            | "ਦਸ਼ਮਲਵ64"
+            // ਅੱਖਰ is NOT reserved: it is an ordinary Punjabi word and
+            // existing code names a function ਅੱਖਰ (kernel/user.nirmal).
+            // It is a type only in type position.
+            | "ਜਾਂਚਬਦਲੀ"
+            | "ਪਰਖਬਦਲੀ"
             | "ਤਰਕ"
             | "ਲਿਖਤ"
             | "ਖਾਲੀ"
@@ -126,8 +224,33 @@ impl Parser {
         }
     }
     fn ty(&mut self) -> Result<Ty, String> {
-        if self.eat("ਪੂਰਨ੩੨") || self.eat("ਪੂਰਨ32") {
-            Ok(Ty::I32)
+        // Gurmukhi and ASCII width spellings resolve to the same primitive.
+        let int_ty = [
+            (Ty::I8, "ਪੂਰਨ੮", "ਪੂਰਨ8"),
+            (Ty::I16, "ਪੂਰਨ੧੬", "ਪੂਰਨ16"),
+            (Ty::I32, "ਪੂਰਨ੩੨", "ਪੂਰਨ32"),
+            (Ty::I64, "ਪੂਰਨ੬੪", "ਪੂਰਨ64"),
+            (Ty::U8, "ਕੁਦਰਤੀ੮", "ਕੁਦਰਤੀ8"),
+            (Ty::U16, "ਕੁਦਰਤੀ੧੬", "ਕੁਦਰਤੀ16"),
+            (Ty::U32, "ਕੁਦਰਤੀ੩੨", "ਕੁਦਰਤੀ32"),
+            (Ty::U64, "ਕੁਦਰਤੀ੬੪", "ਕੁਦਰਤੀ64"),
+        ]
+        .into_iter()
+        .find(|(_, g, a)| self.at(g) || self.at(a))
+        .map(|(ty, _, _)| ty);
+        if let Some(ty) = int_ty {
+            self.pos += 1;
+            Ok(ty)
+        } else if self.eat("ਪੂਰਨਆਕਾਰ") {
+            Ok(Ty::Isize)
+        } else if self.eat("ਕੁਦਰਤੀਆਕਾਰ") {
+            Ok(Ty::Usize)
+        } else if self.eat("ਦਸ਼ਮਲਵ੩੨") || self.eat("ਦਸ਼ਮਲਵ32") {
+            Ok(Ty::F32)
+        } else if self.eat("ਦਸ਼ਮਲਵ੬੪") || self.eat("ਦਸ਼ਮਲਵ64") {
+            Ok(Ty::F64)
+        } else if self.eat("ਅੱਖਰ") {
+            Ok(Ty::Char)
         } else if self.eat("ਤਰਕ") {
             Ok(Ty::Bool)
         } else if self.eat("ਲਿਖਤ") {
@@ -287,12 +410,31 @@ impl Parser {
             let n = *n;
             self.pos += 1;
             Expr::Int(n)
+        } else if let Some(Kind::Float(bits)) = self.peek() {
+            let bits = *bits;
+            self.pos += 1;
+            Expr::Float(bits)
+        } else if let Some(Kind::Char(c)) = self.peek() {
+            let c = *c;
+            self.pos += 1;
+            Expr::Char(c)
         } else if let Some(Kind::Text(text)) = self.peek() {
             let text = text.clone();
             self.pos += 1;
             Expr::Text(text)
         } else {
-            let n = self.name()?;
+            // ਜਾਂਚਬਦਲੀ/ਪਰਖਬਦਲੀ are reserved so users cannot declare them,
+            // but they are callable as the checked-conversion intrinsic.
+            let n = if self.at("ਜਾਂਚਬਦਲੀ") || self.at("ਪਰਖਬਦਲੀ") {
+                let n = match self.peek() {
+                    Some(Kind::Word(w)) => w.clone(),
+                    _ => unreachable!(),
+                };
+                self.pos += 1;
+                n
+            } else {
+                self.name()?
+            };
             if self.eat("(") {
                 let mut a = Vec::new();
                 if !self.at(")") {

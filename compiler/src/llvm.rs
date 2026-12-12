@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! LLVM lowering for the checked Nirmal subset. Symbol names are derived
 //! from source order, so source identifiers never become LLVM syntax.
-use crate::check::{builtin, check_module, entry_index, Builtin};
+use crate::check::{builtin, check_module, entry_index, is_checked_conversion, Builtin};
 use crate::parser::{Expr, Function, Stmt, Storage, Ty};
 use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write};
@@ -11,9 +11,6 @@ const PRELUDE: &str = r#"target triple = "x86_64-unknown-linux-gnu"
 %text = type { ptr, i32 }
 
 declare void @llvm.trap()
-declare { i32, i1 } @llvm.sadd.with.overflow.i32(i32, i32)
-declare { i32, i1 } @llvm.ssub.with.overflow.i32(i32, i32)
-declare { i32, i1 } @llvm.smul.with.overflow.i32(i32, i32)
 "#;
 
 // Compare bytes, not pointer identity. A zero-length view may have a
@@ -84,7 +81,16 @@ pub fn emit_module(
     let signatures: Signatures = functions
         .iter()
         .enumerate()
-        .map(|(i, f)| (f.name.as_str(), (i, f.result)))
+        .map(|(i, f)| {
+            (
+                f.name.as_str(),
+                (
+                    i,
+                    f.params.iter().map(|(_, t)| *t).collect::<Vec<_>>(),
+                    f.result,
+                ),
+            )
+        })
         .collect();
     let mut aliases = HashSet::new();
     let mut exposed = HashSet::new();
@@ -101,7 +107,7 @@ pub fn emit_module(
         {
             return Err("export alias must match [A-Za-z_][A-Za-z_0-9]*".into());
         }
-        let &(index, _) = signatures
+        let &(index, _, _) = signatures
             .get(name)
             .ok_or_else(|| format!("unknown export function '{name}'"))?;
         let f = &functions[index];
@@ -114,6 +120,15 @@ pub fn emit_module(
     }
     let entry = entry.map(|name| entry_index(functions, name)).transpose()?;
     let mut ir = PRELUDE.to_owned();
+    for width in [8, 16, 32, 64] {
+        for op in ["sadd", "ssub", "smul", "uadd", "usub", "umul"] {
+            writeln!(
+                ir,
+                "declare {{ i{width}, i1 }} @llvm.{op}.with.overflow.i{width}(i{width}, i{width})"
+            )
+            .unwrap();
+        }
+    }
     let mut arrays = Arrays::new();
     for (id, item) in storage.iter().enumerate() {
         let len = item.len;
@@ -183,11 +198,34 @@ pub fn emit_module(
 }
 
 fn ty(t: Ty) -> &'static str {
-    match t {
-        Ty::I32 => "i32",
-        Ty::Bool => "i1",
-        Ty::Unit => "void",
-        Ty::Text => "%text",
+    match t.int_info() {
+        Some((_, 8)) => "i8",
+        Some((_, 16)) => "i16",
+        Some((_, 32)) => "i32",
+        Some((_, _)) => "i64",
+        // Floats lower at native width (float/double, no boxing);
+        // ਅੱਖਰ is a 4-byte Unicode scalar in an i32.
+        None => match t {
+            Ty::F32 => "float",
+            Ty::F64 => "double",
+            Ty::Char => "i32",
+            Ty::Bool => "i1",
+            Ty::Unit => "void",
+            _ => "%text",
+        },
+    }
+}
+
+/// LLVM integer constants are signed decimal; wrap unsigned values above
+/// the signed maximum into their two's-complement spelling.
+fn constant(t: Ty, value: i128) -> String {
+    let (_, width) = t.int_info().expect("integer constant");
+    let modulus = 1i128 << width;
+    let wrapped = value.rem_euclid(modulus);
+    if wrapped >= (1i128 << (width - 1)) {
+        (wrapped - modulus).to_string()
+    } else {
+        wrapped.to_string()
     }
 }
 
@@ -199,7 +237,7 @@ impl fmt::Display for Value {
     }
 }
 
-type Signatures<'a> = HashMap<&'a str, (usize, Ty)>;
+type Signatures<'a> = HashMap<&'a str, (usize, Vec<Ty>, Ty)>;
 type Arrays<'a> = HashMap<&'a str, (usize, usize)>; // symbol index, size in i32 cells
 type LoopTargets = Option<(usize, usize)>; // condition, exit
 
@@ -213,6 +251,7 @@ struct Lowering<'a, 'pool> {
     next: usize,
     current: usize,
     needs_trap: bool,
+    result: Ty,
 }
 
 impl<'a, 'pool> Lowering<'a, 'pool> {
@@ -231,6 +270,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             next: 1,
             current: 0,
             needs_trap: false,
+            result: Ty::Unit,
         }
     }
 
@@ -256,6 +296,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     }
 
     fn function(mut self, id: usize, f: &'a Function, ir: &mut String, internal: bool) {
+        self.result = f.result;
         let linkage = if internal { "internal " } else { "" };
         let mut args = Vec::new();
         for (i, (name, kind)) in f.params.iter().enumerate() {
@@ -298,20 +339,20 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         let mut declared = Vec::new();
         for stmt in stmts {
             match stmt {
-                Stmt::Bind(_, name, _, expr) => {
-                    let value = self.expr(expr);
+                Stmt::Bind(_, name, annotation, expr) => {
+                    let value = self.expr_ctx(expr, *annotation);
                     self.bind(name, value);
                     declared.push(name.as_str());
                 }
                 Stmt::Store(name, index, rhs) => {
                     // Index first and exactly once, even for effectful calls.
                     let address = self.address(name, index);
-                    let value = self.expr(rhs);
+                    let value = self.expr_ctx(rhs, Some(Ty::I32));
                     self.line(format!("store {value}, ptr {address}, align 4"));
                 }
                 Stmt::Assign(name, expr) => {
-                    let value = self.expr(expr);
-                    let (_, id) = self.locals[name.as_str()];
+                    let (kind, id) = self.locals[name.as_str()];
+                    let value = self.expr_ctx(expr, Some(kind));
                     self.line(format!("store {value}, ptr %slot{id}"));
                 }
                 Stmt::Eval(expr) => {
@@ -319,7 +360,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 }
                 Stmt::Return(value) => {
                     if let Some(expr) = value {
-                        let value = self.expr(expr);
+                        let value = self.expr_ctx(expr, Some(self.result));
                         self.line(format!("ret {value}"));
                     } else {
                         self.line("ret void");
@@ -456,10 +497,128 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         }
     }
 
+    /// Exact native-width float constant via bitcast of the IEEE bits.
+    fn float_value(&mut self, kind: Ty, value: f64) -> Value {
+        if kind == Ty::F32 {
+            let bits = (value as f32).to_bits() as i32;
+            Value(Ty::F32, self.temp(format!("bitcast i32 {bits} to float")))
+        } else {
+            let bits = value.to_bits() as i64;
+            Value(Ty::F64, self.temp(format!("bitcast i64 {bits} to double")))
+        }
+    }
+
+    /// ਜਾਂਚਬਦਲੀ lowering. Every check is a branch to the trap block
+    /// before the conversion instruction executes, so no undefined
+    /// conversion ever runs: NaN/infinity/out-of-range float-to-int
+    /// (v0.3-15) and surrogate/out-of-range int-to-ਅੱਖਰ (v0.3-14) trap.
+    fn convert(&mut self, value: Value, target: Ty) -> Value {
+        let from = value.0;
+        if from.is_float() && target.is_int() {
+            let (signed, width) = target.int_info().unwrap();
+            // Truncation toward zero: valid iff lo-1 < x < hi+1, with
+            // exact power-of-two bounds. NaN fails both ordered tests.
+            let bound = (1u128 << (width - 1)) as f64;
+            let (lo, hi) = if signed {
+                (-bound - 1.0, bound)
+            } else {
+                (-1.0, bound * 2.0)
+            };
+            let lo_v = self.float_value(from, lo);
+            let hi_v = self.float_value(from, hi);
+            let above = self.temp(format!("fcmp ogt {value}, {}", lo_v.1));
+            let below = self.temp(format!("fcmp olt {value}, {}", hi_v.1));
+            let valid = self.temp(format!("and i1 {above}, {below}"));
+            let invalid = self.temp(format!("xor i1 {valid}, true"));
+            self.trap_if(invalid);
+            let op = if signed { "fptosi" } else { "fptoui" };
+            return Value(target, self.temp(format!("{op} {value} to {}", ty(target))));
+        }
+        if from.is_int() && target.is_float() {
+            let (signed, _) = from.int_info().unwrap();
+            let op = if signed { "sitofp" } else { "uitofp" };
+            return Value(target, self.temp(format!("{op} {value} to {}", ty(target))));
+        }
+        if from.is_float() && target.is_float() {
+            if from == target {
+                return value;
+            }
+            if target == Ty::F64 {
+                return Value(target, self.temp(format!("fpext {value} to double")));
+            }
+            // Checked narrowing: a finite value must stay finite.
+            let max = self.float_value(from, f64::from(f32::MAX));
+            let neg_max = self.float_value(from, -f64::from(f32::MAX));
+            let above = self.temp(format!("fcmp ogt {value}, {}", max.1));
+            let below = self.temp(format!("fcmp olt {value}, {}", neg_max.1));
+            let invalid = self.temp(format!("or i1 {above}, {below}"));
+            self.trap_if(invalid);
+            return Value(target, self.temp(format!("fptrunc {value} to float")));
+        }
+        // Integer <-> ਅੱਖਰ through an i64 range check.
+        let wide = if from == Ty::Char {
+            self.temp(format!("zext {value} to i64"))
+        } else {
+            let (signed, width) = from.int_info().unwrap();
+            if width == 64 {
+                value.1.clone()
+            } else if signed {
+                self.temp(format!("sext {value} to i64"))
+            } else {
+                self.temp(format!("zext {value} to i64"))
+            }
+        };
+        if target == Ty::Char {
+            let in_range = self.temp(format!("icmp ult i64 {wide}, 1114112"));
+            let below_surrogates = self.temp(format!("icmp ult i64 {wide}, 55296"));
+            let above_surrogates = self.temp(format!("icmp ugt i64 {wide}, 57343"));
+            let not_surrogate = self.temp(format!("or i1 {below_surrogates}, {above_surrogates}"));
+            let valid = self.temp(format!("and i1 {in_range}, {not_surrogate}"));
+            let invalid = self.temp(format!("xor i1 {valid}, true"));
+            self.trap_if(invalid);
+            return Value(Ty::Char, self.temp(format!("trunc i64 {wide} to i32")));
+        }
+        // ਅੱਖਰ to integer: the scalar is non-negative and below 0x110000,
+        // so only narrow targets need a range check.
+        let (_, width) = target.int_info().unwrap();
+        if width < 32 {
+            let limit = 1i64 << width;
+            let valid = self.temp(format!("icmp ult i64 {wide}, {limit}"));
+            let invalid = self.temp(format!("xor i1 {valid}, true"));
+            self.trap_if(invalid);
+        }
+        if width == 64 {
+            Value(target, wide)
+        } else {
+            Value(
+                target,
+                self.temp(format!("trunc i64 {wide} to {}", ty(target))),
+            )
+        }
+    }
+
     fn expr(&mut self, expr: &'a Expr) -> Value {
+        self.expr_ctx(expr, None)
+    }
+
+    // Mirrors the checker's literal adoption: integer literals take the
+    // expected integer type, defaulting to ਪੂਰਨ੩੨. Arithmetic lowers at the
+    // operand's native LLVM width (i8 stays i8) with no widening or boxing.
+    fn expr_ctx(&mut self, expr: &'a Expr, expected: Option<Ty>) -> Value {
         match expr {
             Expr::Bool(b) => Value(Ty::Bool, b.to_string()),
-            Expr::Int(n) => Value(Ty::I32, n.to_string()),
+            Expr::Int(n) => {
+                if let Some(kind) = expected.filter(|t| t.is_float()) {
+                    return self.float_value(kind, *n as f64);
+                }
+                let kind = expected.filter(|t| t.is_int()).unwrap_or(Ty::I32);
+                Value(kind, constant(kind, *n))
+            }
+            Expr::Float(bits) => {
+                let kind = expected.filter(|t| t.is_float()).unwrap_or(Ty::F64);
+                self.float_value(kind, f64::from_bits(*bits))
+            }
+            Expr::Char(c) => Value(Ty::Char, (*c as u32).to_string()),
             Expr::Text(text) => self.literal(text),
             Expr::Index(name, index) => {
                 let address = self.address(name, index);
@@ -473,13 +632,43 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 Value(kind, self.temp(format!("load {}, ptr %slot{id}", ty(kind))))
             }
             Expr::Call(name, args) => {
-                let values: Vec<_> = args.iter().map(|arg| self.expr(arg)).collect();
+                if is_checked_conversion(name) {
+                    let target = expected.expect("checked conversion target");
+                    let value = self.expr(&args[0]);
+                    return self.convert(value, target);
+                }
+                // Decide the signature first so argument literals adopt the
+                // parameter type, exactly as in the checker.
+                let declared = self.signatures.get(name.as_str()).cloned();
+                let byte_intrinsic = name == "ਬਾਈਟ"
+                    && args.first().is_some_and(|a| {
+                        matches!(a, Expr::Text(_))
+                            || matches!(a, Expr::Name(n)
+                                if self.locals.get(n.as_str()).is_some_and(|(t, _)| *t == Ty::Text))
+                            || matches!(a, Expr::Call(f, _)
+                                if f == "ਪੜ੍ਹੋ" && !self.signatures.contains_key(f.as_str())
+                                    || self.signatures.get(f.as_str()).is_some_and(|(_, _, r)| *r == Ty::Text))
+                    });
+                let params: Option<Vec<Ty>> = if byte_intrinsic {
+                    Some(vec![Ty::Text, Ty::I32])
+                } else if let Some((_, params, _)) = &declared {
+                    Some(params.clone())
+                } else {
+                    builtin(name, &[], false)
+                        .map(|b| b.signature().0.iter().map(|(_, t)| *t).collect())
+                };
+                let values: Vec<_> = args
+                    .iter()
+                    .enumerate()
+                    .map(|(i, arg)| {
+                        self.expr_ctx(arg, params.as_ref().and_then(|p| p.get(i).copied()))
+                    })
+                    .collect();
                 let types: Vec<_> = values.iter().map(|v| v.0).collect();
-                if let Some(op) = builtin(name, &types, self.signatures.contains_key(name.as_str()))
-                {
+                if let Some(op) = builtin(name, &types, declared.is_some()) {
                     return self.text_call(op, &values);
                 }
-                let (index, result) = self.signatures[name.as_str()];
+                let (index, _, result) = declared.expect("checked call");
                 let params: Vec<_> = values.iter().map(ToString::to_string).collect();
                 let call = format!(
                     "call {} @nirmal_fn_{index}({})",
@@ -494,23 +683,59 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 }
             }
             Expr::Unary(op, inner) => {
-                // The positive magnitude is outside i32 for the minimum literal.
-                if op == "-" && matches!(inner.as_ref(), Expr::Int(2147483648)) {
-                    return Value(Ty::I32, i32::MIN.to_string());
+                if op == "-" {
+                    if let Expr::Int(magnitude) = inner.as_ref() {
+                        if let Some(kind) = expected.filter(|t| t.is_float()) {
+                            return self.float_value(kind, -(*magnitude as f64));
+                        }
+                        let kind = expected.filter(|t| t.is_int()).unwrap_or(Ty::I32);
+                        return Value(kind, constant(kind, -magnitude));
+                    }
+                    if let Expr::Float(bits) = inner.as_ref() {
+                        let kind = expected.filter(|t| t.is_float()).unwrap_or(Ty::F64);
+                        return self.float_value(kind, -f64::from_bits(*bits));
+                    }
                 }
-                let value = self.expr(inner);
+                let value = self.expr_ctx(inner, expected);
                 match op.as_str() {
                     "!" => Value(Ty::Bool, self.temp(format!("xor {value}, true"))),
-                    "-" => self.checked("ssub", Value(Ty::I32, "0".into()), value),
+                    "-" if value.0.is_float() => {
+                        let kind = value.0;
+                        Value(kind, self.temp(format!("fneg {value}")))
+                    }
+                    "-" => {
+                        let kind = value.0;
+                        self.checked("sub", Value(kind, "0".into()), value)
+                    }
                     _ => unreachable!("checked unary operator"),
                 }
             }
             Expr::Binary(op, left, right) => {
-                let lhs = self.expr(left);
                 if op == "&&" || op == "||" {
+                    let lhs = self.expr(left);
                     return self.logical(op == "&&", lhs, right);
                 }
-                let rhs = self.expr(right);
+                let arithmetic = matches!(op.as_str(), "+" | "-" | "*" | "/" | "%");
+                let literal_side = |e: &Expr| {
+                    matches!(e, Expr::Int(_) | Expr::Float(_))
+                        || matches!(e, Expr::Unary(o, a) if o == "-" && matches!(**a, Expr::Int(_) | Expr::Float(_)))
+                };
+                // A literal is a bare constant, so evaluating the other
+                // operand first to learn its type has no observable effect.
+                let (lhs, rhs) = if literal_side(left) && !literal_side(right) {
+                    let rhs = self.expr(right);
+                    let lhs = self.expr_ctx(left, Some(rhs.0));
+                    (lhs, rhs)
+                } else {
+                    let operand = if arithmetic {
+                        expected.filter(|t| t.is_numeric())
+                    } else {
+                        None
+                    };
+                    let lhs = self.expr_ctx(left, operand);
+                    let rhs = self.expr_ctx(right, Some(lhs.0));
+                    (lhs, rhs)
+                };
                 if lhs.0 == Ty::Text {
                     self.texts.compare = true;
                     let equal = self.temp(format!("call i1 @text_equal({lhs}, {rhs})"));
@@ -523,19 +748,45 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         },
                     );
                 }
+                if lhs.0.is_float() {
+                    // Plain IEEE operations: no fast-math flags, so no
+                    // reassociation or contraction. Equality is ordered
+                    // (NaN == NaN is false, v0.3-16); != is unordered.
+                    let instruction = match op.as_str() {
+                        "+" => format!("fadd {lhs}, {}", rhs.1),
+                        "-" => format!("fsub {lhs}, {}", rhs.1),
+                        "*" => format!("fmul {lhs}, {}", rhs.1),
+                        "/" => format!("fdiv {lhs}, {}", rhs.1),
+                        "%" => format!("frem {lhs}, {}", rhs.1),
+                        "==" => format!("fcmp oeq {lhs}, {}", rhs.1),
+                        "!=" => format!("fcmp une {lhs}, {}", rhs.1),
+                        "<" => format!("fcmp olt {lhs}, {}", rhs.1),
+                        "<=" => format!("fcmp ole {lhs}, {}", rhs.1),
+                        ">" => format!("fcmp ogt {lhs}, {}", rhs.1),
+                        ">=" => format!("fcmp oge {lhs}, {}", rhs.1),
+                        _ => unreachable!("checked binary operator"),
+                    };
+                    let kind = if arithmetic { lhs.0 } else { Ty::Bool };
+                    return Value(kind, self.temp(instruction));
+                }
                 match op.as_str() {
-                    "+" => self.checked("sadd", lhs, rhs),
-                    "-" => self.checked("ssub", lhs, rhs),
-                    "*" => self.checked("smul", lhs, rhs),
+                    "+" => self.checked("add", lhs, rhs),
+                    "-" => self.checked("sub", lhs, rhs),
+                    "*" => self.checked("mul", lhs, rhs),
                     "/" | "%" => self.divide(op == "%", lhs, rhs),
                     op => {
-                        let pred = match op {
-                            "==" => "eq",
-                            "!=" => "ne",
-                            "<" => "slt",
-                            "<=" => "sle",
-                            ">" => "sgt",
-                            ">=" => "sge",
+                        let signed = lhs.0.int_info().is_some_and(|(s, _)| s);
+                        let pred = match (op, signed) {
+                            ("==", _) => "eq",
+                            ("!=", _) => "ne",
+                            ("<", true) => "slt",
+                            ("<=", true) => "sle",
+                            (">", true) => "sgt",
+                            (">=", true) => "sge",
+                            ("<", false) => "ult",
+                            ("<=", false) => "ule",
+                            (">", false) => "ugt",
+                            (">=", false) => "uge",
                             _ => unreachable!("checked binary operator"),
                         };
                         Value(Ty::Bool, self.temp(format!("icmp {pred} {lhs}, {}", rhs.1)))
@@ -575,31 +826,48 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         self.label(safe);
     }
 
+    // Overflow traps at the operand's native width via the matching
+    // signed/unsigned LLVM intrinsic; no widening, no runtime helper.
     fn checked(&mut self, op: &str, lhs: Value, rhs: Value) -> Value {
+        let kind = lhs.0;
+        let (signed, width) = kind.int_info().expect("checked integer arithmetic");
+        let sign = if signed { "s" } else { "u" };
         let pair = self.temp(format!(
-            "call {{ i32, i1 }} @llvm.{op}.with.overflow.i32({lhs}, {rhs})"
+            "call {{ i{width}, i1 }} @llvm.{sign}{op}.with.overflow.i{width}({lhs}, {rhs})"
         ));
-        let overflow = self.temp(format!("extractvalue {{ i32, i1 }} {pair}, 1"));
+        let overflow = self.temp(format!("extractvalue {{ i{width}, i1 }} {pair}, 1"));
         self.trap_if(overflow);
         Value(
-            Ty::I32,
-            self.temp(format!("extractvalue {{ i32, i1 }} {pair}, 0")),
+            kind,
+            self.temp(format!("extractvalue {{ i{width}, i1 }} {pair}, 0")),
         )
     }
 
     fn divide(&mut self, remainder: bool, lhs: Value, rhs: Value) -> Value {
-        // Branch before sdiv/srem so neither operation can execute on invalid input.
+        // Branch before dividing so no division executes on invalid input:
+        // zero divisor always traps; signed MIN / -1 traps too.
+        let kind = lhs.0;
+        let (signed, _) = kind.int_info().expect("checked integer division");
         let zero = self.temp(format!("icmp eq {rhs}, 0"));
-        let min = self.temp(format!("icmp eq {lhs}, -2147483648"));
-        let neg_one = self.temp(format!("icmp eq {rhs}, -1"));
-        let overflow = self.temp(format!("and i1 {min}, {neg_one}"));
-        let invalid = self.temp(format!("or i1 {zero}, {overflow}"));
+        let invalid = if signed {
+            let (min, _) = kind.int_range().expect("integer type");
+            let is_min = self.temp(format!("icmp eq {lhs}, {}", constant(kind, min)));
+            let neg_one = self.temp(format!("icmp eq {rhs}, -1"));
+            let overflow = self.temp(format!("and i1 {is_min}, {neg_one}"));
+            self.temp(format!("or i1 {zero}, {overflow}"))
+        } else {
+            zero
+        };
         self.trap_if(invalid);
-        let op = if remainder { "srem" } else { "sdiv" };
-        Value(Ty::I32, self.temp(format!("{op} {lhs}, {}", rhs.1)))
+        let op = match (signed, remainder) {
+            (true, false) => "sdiv",
+            (true, true) => "srem",
+            (false, false) => "udiv",
+            (false, true) => "urem",
+        };
+        Value(kind, self.temp(format!("{op} {lhs}, {}", rhs.1)))
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -619,6 +887,60 @@ mod tests {
         assert!(ir.contains(r#"[5 x i8] c"\E0\A8\A8\22\5C""#));
         assert!(!ir.contains("[0 x i8]"));
         assert!(ir.find("icmp ult i64").unwrap() < ir.find("getelementptr inbounds").unwrap());
+    }
+
+    #[test]
+    fn integer_widths_lower_at_native_width_without_widening() {
+        let fs = parse(
+            "ਕੰਮ f(a: ਪੂਰਨ੮, b: ਕੁਦਰਤੀ੬੪, c: ਪੂਰਨਆਕਾਰ) -> ਕੁਦਰਤੀ੮ {
+                ਰੱਖ x: ਕੁਦਰਤੀ੮ = 200;
+                ਰੱਖ y = b / 3;
+                ਰੱਖ z = c + 1;
+                ਵਾਪਸ x + 55;
+            }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        // i8 arithmetic is i8, u64 division is udiv i64, isize is i64.
+        assert!(
+            ir.contains("define i8 @nirmal_fn_0(i8 %arg0, i64 %arg1, i64 %arg2)"),
+            "{ir}"
+        );
+        assert!(ir.contains("@llvm.uadd.with.overflow.i8(i8"), "{ir}");
+        assert!(ir.contains("udiv i64"), "{ir}");
+        assert!(ir.contains("@llvm.sadd.with.overflow.i64(i64"), "{ir}");
+        assert!(!ir.contains("sext i8"), "{ir}");
+        assert!(!ir.contains("zext i8"), "{ir}");
+    }
+
+    #[test]
+    fn floats_and_char_lower_at_native_width() {
+        let fs = parse(
+            "ਕੰਮ f(a: ਦਸ਼ਮਲਵ੩੨, b: ਦਸ਼ਮਲਵ੬੪, c: ਅੱਖਰ) -> ਪੂਰਨ੩੨ {
+                ਰੱਖ x: ਦਸ਼ਮਲਵ੩੨ = a * 2.0;
+                ਰੱਖ y = b / 0.0;
+                ਜੇ y == y { ਵਾਪਸ 1; }
+                ਰੱਖ n: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(x);
+                ਵਾਪਸ n + ਜਾਂਚਬਦਲੀ(c);
+            }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(
+            ir.contains("define i32 @nirmal_fn_0(float %arg0, double %arg1, i32 %arg2)"),
+            "{ir}"
+        );
+        assert!(ir.contains("fmul float"), "{ir}");
+        assert!(ir.contains("fdiv double"), "{ir}");
+        // v0.3-16: ordered equality, NaN == NaN is false. No fast-math.
+        assert!(ir.contains("fcmp oeq double"), "{ir}");
+        assert!(!ir.contains("fast"), "{ir}");
+        // v0.3-15: range/NaN check branches to trap before fptosi.
+        assert!(
+            ir.find("fcmp ogt float").unwrap() < ir.find("fptosi float").unwrap(),
+            "{ir}"
+        );
+        assert!(ir.contains("call void @llvm.trap()"), "{ir}");
     }
 
     #[test]

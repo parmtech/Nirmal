@@ -9,12 +9,12 @@ v0.2-07	examples/EXAMPLES-AND-RULES-v0.2.md	2147483647 + 1 as signed 32-bit	cove
 v0.2-08	examples/EXAMPLES-AND-RULES-v0.2.md	Missing return in non-unit function	covered	missing-return.nirmal -
 v0.2-09	examples/EXAMPLES-AND-RULES-v0.2.md	Gurmukhi and ASCII digits in one literal	covered	mixed-digits.nirmal -
 v0.2-10	examples/EXAMPLES-AND-RULES-v0.2.md	ਰੋਕ outside a loop	covered	stray-break.nirmal -
-v0.3-01	spec/DATA-TYPES-v0.3.md	Signed 8-bit literal 127 accepted.	deferred	-
-v0.3-02	spec/DATA-TYPES-v0.3.md	Signed 8-bit literal 128 rejected.	deferred	-
-v0.3-03	spec/DATA-TYPES-v0.3.md	Signed 8-bit literal -128 accepted.	deferred	-
-v0.3-04	spec/DATA-TYPES-v0.3.md	Unsigned 8-bit literal -1 rejected.	deferred	-
+v0.3-01	spec/DATA-TYPES-v0.3.md	Signed 8-bit literal 127 accepted.	covered	check::tests::v03_integer_widths_and_literal_ranges
+v0.3-02	spec/DATA-TYPES-v0.3.md	Signed 8-bit literal 128 rejected.	covered	check::tests::v03_integer_widths_and_literal_ranges
+v0.3-03	spec/DATA-TYPES-v0.3.md	Signed 8-bit literal -128 accepted.	covered	check::tests::v03_integer_widths_and_literal_ranges
+v0.3-04	spec/DATA-TYPES-v0.3.md	Unsigned 8-bit literal -1 rejected.	covered	check::tests::v03_integer_widths_and_literal_ranges
 v0.3-05	spec/DATA-TYPES-v0.3.md	Signed 32-bit minimum literal accepted.	covered	functions.nirmal ਹੱਦਾਂ
-v0.3-06	spec/DATA-TYPES-v0.3.md	Mixed signed and unsigned addition rejected without explicit conversion.	deferred	-
+v0.3-06	spec/DATA-TYPES-v0.3.md	Mixed signed and unsigned addition rejected without explicit conversion.	covered	check::tests::v03_no_implicit_width_or_signedness_conversion
 v0.3-07	spec/DATA-TYPES-v0.3.md	Integer condition rejected.	covered	condition.nirmal -
 v0.3-08	spec/DATA-TYPES-v0.3.md	Safe signed overflow traps.	covered	traps.nirmal add
 v0.3-09	spec/DATA-TYPES-v0.3.md	Divide by zero traps.	covered	traps.nirmal divide_zero
@@ -22,11 +22,11 @@ v0.3-10	spec/DATA-TYPES-v0.3.md	Signed minimum / -1 traps.	covered	traps.nirmal 
 v0.3-11	spec/DATA-TYPES-v0.3.md	Short-circuit skips invalid division.	covered	short-circuit.nirmal ਜ਼ੀਰੋ
 v0.3-12	spec/DATA-TYPES-v0.3.md	Array index equal to length traps.	covered	storage_effects_and_bounds_in_both_build_modes (read_length and write_length)
 v0.3-13	spec/DATA-TYPES-v0.3.md	Invalid UTF-8 rejected by checked text construction.	covered	compiler/tests/text_values.rs rejects malformed UTF-8 on input. kernel/console_test.py checks the same validation in ring 3. Text can originate from literals or checked line input.
-v0.3-14	spec/DATA-TYPES-v0.3.md	Surrogate rejected as Unicode scalar.	deferred	-
-v0.3-15	spec/DATA-TYPES-v0.3.md	NaN checked conversion to integer fails.	deferred	-
-v0.3-16	spec/DATA-TYPES-v0.3.md	Float NaN equality false.	deferred	-
+v0.3-14	spec/DATA-TYPES-v0.3.md	Surrogate rejected as Unicode scalar.	covered	lexer rejects '\u{D800}' char literal (lib::tests::float_and_char_literals); runtime ਜਾਂਚਬਦਲੀ(0xD800) traps (float.nirmal surrogate_char)
+v0.3-15	spec/DATA-TYPES-v0.3.md	NaN checked conversion to integer fails.	covered	float.nirmal nan_to_int traps (SIGILL); inf/out-of-range also trap; conversion spelling ਜਾਂਚਬਦਲੀ is proposed, failure traps until ਨਤੀਜਾ (v0.5)
+v0.3-16	spec/DATA-TYPES-v0.3.md	Float NaN equality false.	covered	float.nirmal ਮੁੱਖ (NaN == NaN false, != true, ordered fcmp, no fast-math)
 v0.3-17	spec/DATA-TYPES-v0.3.md	Gurmukhi and ASCII width spellings resolve to same primitive.	covered	parser::tests::addition
-v0.3-18	spec/DATA-TYPES-v0.3.md	Pointer-width integer matches target pointer width.	deferred	-
+v0.3-18	spec/DATA-TYPES-v0.3.md	Pointer-width integer matches target pointer width.	covered	check::tests::v03_pointer_width_types_are_distinct_64_bit + numeric.nirmal ਮੁੱਖ (x86-64 i64 lowering)
 v0.3-19	spec/DATA-TYPES-v0.3.md	C-layout fixture matches target ABI.	deferred	-
 v0.3-20	spec/DATA-TYPES-v0.3.md	Freestanding primitive-only program has no heap dependency.	covered	object_has_machine_code_and_no_host_dependencies
 v0.4-01	spec/MEMORY-OWNERSHIP-v0.4.md	Read after move rejected.	deferred	-
