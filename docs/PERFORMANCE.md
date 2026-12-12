@@ -461,3 +461,31 @@ Nirmal **0.5286s**, C 0.5438, Rust 0.5314, Zig **0.4164**.
 Nirmal C/Rust barabar; Zig agge — sambhav FMA contraction.
 Nirmal vich fast-math/contraction jaan-bujh ke nahi (IEEE exact),
 FMA layi pehla semantics faisla, chup-chaap nahi.
+
+### E14. Safe + tez: bounds proof to agge (2026-12-12, N2, owner sawal)
+Parkheya, number naal:
+- **SIMD/vectorization:** pehla hi hai — array asm vich Nirmal te C
+  dono `paddw/pmulhuw` xmm, ikko jeha. Hor kuch nahi chahida.
+- **Loop unroll / O3 / march=native (chhota array):** 0.0074 base,
+  0.0074 unroll, 0.0080 native, 0.0070 native+unroll, 0.0075 O3 —
+  noise, koi pakka fayda nahi. **Chhaddeya.**
+- **Wadda array (65536 cell, 1600 pass):** Nirmal **0.1144s** vs
+  C **0.0578s** — bounds check gaya hai, hun asal rok har add te
+  overflow trap hai jo reduction vectorization rokda hai. C vich
+  overflow UB hai, taan oh reassociate kar lainda hai.
+- **Checked-once / wide accumulator (best agla):** i64 accumulator
+  naal C variant **0.0311s** — Nirmal to 3.7x, C i32 to 1.9x tez.
+  Safety proof: N i32 da sum i64 vich exact hai (N <= 65536 storage
+  hadd), ant vich ik vaari range check/trap. Eh slice-sum intrinsic
+  jaan range-type accumulator naal language vich aa sakda hai —
+  har add check di jagah ik proof + ik check.
+- **Range types / iterator-zip:** ohi proof hor saaf roop vich;
+  iterator index hi nahi dinda taan bounds sawal hi nahi uthda.
+  Language design faisla (N1/owner), compiler proof usi te chalega.
+- **Prefetch:** cache-resident workload te fayda nahi; wadda
+  streaming data aaye taan parkhange, hun dawa nahi.
+- **Hardware bounds/MPK:** hosted Linux te lagu nahi (MPK memory
+  protection hai, bounds check nahi; CHERI hardware nahi hai).
+  Sach: software proof hi rasta hai.
+Faisla: checked-once wide accumulator sab ton wadda safe+tez kadam
+hai; dashboard choose paaya hai.
