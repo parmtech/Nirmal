@@ -58,6 +58,7 @@ struct TextSupport<'a> {
     alloc: bool,
     free: bool,
     thread: bool,
+    fma: bool,
 }
 
 /// Emit a freestanding module with an optional exported i32 entry point.
@@ -185,6 +186,9 @@ pub fn emit_module(
     }
     if texts.read {
         ir.push_str("declare ptr @nirmal_read(ptr)\n");
+    }
+    if texts.fma {
+        ir.push_str("declare double @llvm.fma.f64(double, double, double)\n");
     }
     // Allocator dependency is opt-in (v0.4-18): declared only when
     // ਯਾਦਵੰਡ/ਯਾਦਛੱਡੋ is actually used.
@@ -954,6 +958,16 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 Value(
                     Ty::I32,
                     self.temp(format!("call i32 @nirmal_write(ptr {base}, i32 {size})")),
+                )
+            }
+            Builtin::Fma => {
+                self.texts.fma = true;
+                Value(
+                    Ty::F64,
+                    self.temp(format!(
+                        "call double @llvm.fma.f64({}, {}, {})",
+                        args[0], args[1], args[2]
+                    )),
                 )
             }
             Builtin::Read => {

@@ -3,8 +3,10 @@
 use crate::parser::{valid_storage_name, EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
 use std::collections::{HashMap, HashSet};
 
-/// Bound the total data reserved for zeroed arrays to 256 KiB per module.
-pub const MAX_STORAGE_CELLS: usize = 65_536;
+/// Owner rule (2026-12-12): sirf hardware di hadd, Nirmal di apni
+/// koi hadd nahi. Eh sirf compiler resource guard hai (16M cell),
+/// language di hadd nahi; wadda data allocation naal lao.
+pub const MAX_STORAGE_CELLS: usize = 16_777_216;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Builtin {
@@ -12,6 +14,7 @@ pub(crate) enum Builtin {
     Length,
     Write,
     Read,
+    Fma,
 }
 
 /// The checker and code generator must agree on which calls are intrinsic.
@@ -23,6 +26,9 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
         "ਲੰਬਾਈ" if !declared => Some(Builtin::Length),
         "ਲਿਖੋ" if !declared => Some(Builtin::Write),
         "ਪੜ੍ਹੋ" if !declared => Some(Builtin::Read),
+        // ਫਮਾ(a,b,c) = a*b+c ik rounding naal (owner approved
+        // 2026-12-12). Explicit hai, contraction chup-chaap nahi.
+        "ਫਮਾ" if !declared => Some(Builtin::Fma),
         _ => None,
     }
 }
@@ -219,6 +225,7 @@ impl Builtin {
             Self::Byte => (&[("text", Ty::Text), ("index", Ty::I32)], Ty::I32),
             Self::Length | Self::Write => (&[("text", Ty::Text)], Ty::I32),
             Self::Read => (&[], Ty::Text),
+            Self::Fma => (&[("a", Ty::F64), ("b", Ty::F64), ("c", Ty::F64)], Ty::F64),
         }
     }
 }
@@ -1984,11 +1991,11 @@ mod tests {
         ਅਸੁਰੱਖਿਅਤ ਬਦਲ b: [ਪੂਰਨ32; 1];",
         )
         .unwrap();
-        check_source("ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 65536];").unwrap();
+        check_source("ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1048576];").unwrap();
         for source in [
             "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 0];",
-            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 65537];",
-            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 65536]; ਅਸੁਰੱਖਿਅਤ ਬਦਲ b: [ਪੂਰਨ੩੨; 1];",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 16777217];",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 16777216]; ਅਸੁਰੱਖਿਅਤ ਬਦਲ b: [ਪੂਰਨ੩੨; 1];",
         ] {
             assert!(
                 check_source(source).unwrap_err().contains("storage length"),
