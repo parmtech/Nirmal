@@ -1550,3 +1550,15 @@ IR 3714 -> 3214 B, `icmp uge` 2 -> 0, overflow calls 5 -> 3
 (bache 3 asal checked adds ne), native -O2 exit 212 expected barabar.
 Tests: lib 97 -> 98 pass (nava c16 test: proven + oversized +
 second-write-kill + underflow-range cases).
+
+### C16 slice 2. Step/decrement counter proof + compile-speed baseline (2026-12-12)
+`j = j + k` (k>=1, bound-1+k <= i32::MAX) te reverse `k = k - k`
+(lower-bound cond, min-k >= i32::MIN) proven step, checked
+add/sub gaya. Reverse index: cond `k >= 0` + init <= len-1 +
+sirf decrement writes = range 0..=init, bounds guard gaya.
+Counter analysis ikko walk vich dono direction (compile time
+vadhda nahi). Fixture step4+reverse: icmp uge 2 -> 0, native
+-O2 exit 255 expected barabar, lib tests 104 pass.
+Compile-speed baseline (owner bar): 3000 function, 506 KB
+source emit-ir ~1.0-1.2 s user time, max RSS 22.7 MB
+(shared CPU throttling karke real time vadh; user time asal).

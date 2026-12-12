@@ -823,7 +823,8 @@ struct Lowering<'a, 'pool> {
     in_tail: bool,
     structs: &'a [StructDecl],
     enums: &'a [EnumDecl],
-    proven_increment: Option<*const Stmt>,
+    proven_increment: Option<(*const Stmt, i128)>,
+    decrement_counters: Vec<(&'a str, i128)>,
     proven_index: Option<(&'a str, i128)>,
     proven_guarded: Vec<*const Stmt>,
     proven_accum: Vec<(*const Stmt, bool)>,
@@ -872,21 +873,30 @@ fn proven_index_bound(cond: &Expr) -> Option<(&str, i128)> {
     lower.then_some((name, bound))
 }
 
-/// Non-negative counter proof (C16). A name with exactly one binding
-/// in the whole function, initialised to a non-negative literal,
-/// whose every assignment anywhere is `x = x + 1`, which is never
-/// borrowed, deref/field-assigned or a parameter, is >= 0 at every
-/// point after its binding: the checked (or separately proven)
-/// increment traps rather than wraps, so it can never cross below
-/// zero. This supplies the lower bound that `0 <= j && j < N`
-/// states explicitly, so plain `j < N` loops get the same bounds
-/// proof. Any doubt excludes the name.
-fn proven_nonneg_counters(f: &Function) -> Vec<&str> {
-    // name -> (binds, init_nonneg, ok)
-    let mut vars: HashMap<&str, (usize, bool, bool)> = HashMap::new();
-    fn borrows<'a>(expr: &'a Expr, vars: &mut HashMap<&'a str, (usize, bool, bool)>) {
+/// Counter proofs (C16), one walk for both directions so compile
+/// time does not grow a pass. A name with exactly one binding in
+/// the whole function, initialised to a non-negative literal,
+/// never borrowed, deref/field-assigned or a parameter:
+/// - if every assignment anywhere is `x = x + k` (k >= 1), it is
+///   >= 0 at every point after its binding (the checked or proven
+///   increment traps rather than wraps): the lower bound that
+///   `0 <= j && j < N` states explicitly, so plain `j < N` loops
+///   get the same bounds proof;
+/// - if every assignment anywhere is `x = x - k` (k >= 1), it is
+///   <= its initial value everywhere: with a `k >= 0` loop
+///   condition the index range is 0..=init (reverse loops).
+/// Any doubt excludes the name from that direction.
+fn proven_counters(f: &Function) -> (Vec<&str>, Vec<(&str, i128)>) {
+    // name -> (binds, init, inc_ok, dec_ok)
+    type Info = (usize, Option<i128>, bool, bool);
+    let mut vars: HashMap<&str, Info> = HashMap::new();
+    fn borrows<'a>(expr: &'a Expr, vars: &mut HashMap<&'a str, Info>) {
         match expr {
-            Expr::Borrow(owner, _) => vars.entry(owner.as_str()).or_insert((0, false, true)).2 = false,
+            Expr::Borrow(owner, _) => {
+                let e = vars.entry(owner.as_str()).or_insert((0, None, true, true));
+                e.2 = false;
+                e.3 = false;
+            }
             Expr::Binary(_, l, r) => { borrows(l, vars); borrows(r, vars); }
             Expr::Unary(_, e) | Expr::Index(_, e, _) | Expr::Field(e, _) => borrows(e, vars),
             Expr::Call(_, args, _) | Expr::QualifiedCall(_, _, args, _) => {
@@ -897,29 +907,43 @@ fn proven_nonneg_counters(f: &Function) -> Vec<&str> {
             _ => {}
         }
     }
-    fn walk<'a>(stmts: &'a [Stmt], vars: &mut HashMap<&'a str, (usize, bool, bool)>) {
+    fn walk<'a>(stmts: &'a [Stmt], vars: &mut HashMap<&'a str, Info>) {
         for stmt in stmts {
             match stmt {
                 Stmt::Bind(_, name, annotation, expr, _) => {
                     borrows(expr, vars);
-                    let e = vars.entry(name.as_str()).or_insert((0, false, true));
+                    let e = vars.entry(name.as_str()).or_insert((0, None, true, true));
                     e.0 += 1;
-                    e.1 = matches!(expr, Expr::Int(v) if *v >= 0)
-                        && matches!(annotation, None | Some(Ty::I32));
+                    e.1 = match expr {
+                        Expr::Int(v)
+                            if *v >= 0 && matches!(annotation, None | Some(Ty::I32)) =>
+                        {
+                            Some(*v)
+                        }
+                        _ => None,
+                    };
                 }
                 Stmt::Assign(name, expr, _) => {
                     borrows(expr, vars);
-                    let inc = matches!(expr, Expr::Binary(op, l, r)
-                        if op == "+"
-                            && matches!(l.as_ref(), Expr::Name(n, _) if n == name)
-                            && matches!(r.as_ref(), Expr::Int(1)));
-                    if !inc {
-                        vars.entry(name.as_str()).or_insert((0, false, true)).2 = false;
+                    let step = |want: &str| {
+                        matches!(expr, Expr::Binary(op, l, r)
+                            if op == want
+                                && matches!(l.as_ref(), Expr::Name(n, _) if n == name)
+                                && matches!(r.as_ref(), Expr::Int(k) if *k >= 1))
+                    };
+                    let e = vars.entry(name.as_str()).or_insert((0, None, true, true));
+                    if !step("+") {
+                        e.2 = false;
+                    }
+                    if !step("-") {
+                        e.3 = false;
                     }
                 }
                 Stmt::DerefAssign(name, expr) | Stmt::FieldAssign(name, _, expr) => {
                     borrows(expr, vars);
-                    vars.entry(name.as_str()).or_insert((0, false, true)).2 = false;
+                    let e = vars.entry(name.as_str()).or_insert((0, None, true, true));
+                    e.2 = false;
+                    e.3 = false;
                 }
                 Stmt::Store(_, index, value, _) => { borrows(index, vars); borrows(value, vars); }
                 Stmt::Return(Some(expr), _) | Stmt::Eval(expr) => borrows(expr, vars),
@@ -932,7 +956,10 @@ fn proven_nonneg_counters(f: &Function) -> Vec<&str> {
                     borrows(expr, vars);
                     for (_, binding, body) in arms {
                         if let Some(name) = binding {
-                            vars.entry(name.as_str()).or_insert((0, false, true)).2 = false;
+                            let e =
+                                vars.entry(name.as_str()).or_insert((0, None, true, true));
+                            e.2 = false;
+                            e.3 = false;
                         }
                         walk(body, vars);
                     }
@@ -942,34 +969,81 @@ fn proven_nonneg_counters(f: &Function) -> Vec<&str> {
         }
     }
     walk(&f.body, &mut vars);
-    vars.into_iter()
-        .filter(|(name, (binds, nonneg, ok))| {
-            *binds == 1 && *nonneg && *ok && !f.params.iter().any(|(p, _)| p == name)
-        })
-        .map(|(name, _)| name)
-        .collect()
+    let mut nonneg = Vec::new();
+    let mut decrement = Vec::new();
+    for (name, (binds, init, inc_ok, dec_ok)) in vars {
+        if binds != 1 || f.params.iter().any(|(p, _)| p == name) {
+            continue;
+        }
+        if let Some(init) = init {
+            if inc_ok {
+                nonneg.push(name);
+            }
+            if dec_ok {
+                decrement.push((name, init));
+            }
+        }
+    }
+    (nonneg, decrement)
 }
 
-fn proven_loop_increment(cond: &Expr, body: &[Stmt]) -> Option<*const Stmt> {
-    let (name, bound, _) = upper_bound(cond)?;
-    let bound = bound - 1;
-    if bound >= i32::MAX as i128 {
+/// Lower bound of a loop condition: `n > b`, `n >= b`, `b < n` or
+/// `b <= n` gives the minimum value of n inside the body.
+fn lower_bound(cond: &Expr) -> Option<(&str, i128)> {
+    let Expr::Binary(op, left, right) = cond else {
         return None;
+    };
+    match (op.as_str(), left.as_ref(), right.as_ref()) {
+        (">", Expr::Name(n, _), Expr::Int(b)) => Some((n.as_str(), b + 1)),
+        (">=", Expr::Name(n, _), Expr::Int(b)) => Some((n.as_str(), *b)),
+        ("<", Expr::Int(b), Expr::Name(n, _)) => Some((n.as_str(), b + 1)),
+        ("<=", Expr::Int(b), Expr::Name(n, _)) => Some((n.as_str(), *b)),
+        _ => None,
     }
+}
+
+/// The one direct counter step in a loop body that provably
+/// cannot overflow/underflow, as (statement, signed delta):
+/// `n = n + k` under `n < bound` with bound - 1 + k <= i32::MAX,
+/// or `n = n - k` under a lower-bound condition with
+/// min_in_body - k >= i32::MIN (C16 step/decrement). Nothing else
+/// in the body may change or borrow n (touches check below).
+fn proven_loop_increment(cond: &Expr, body: &[Stmt]) -> Option<(*const Stmt, i128)> {
+    // (name, operator, extreme value of n inside the body)
+    let (name, want_op, extreme) = if let Some((name, bound, _)) = upper_bound(cond) {
+        (name, "+", bound - 1)
+    } else if let Some((name, min)) = lower_bound(cond) {
+        (name, "-", min)
+    } else {
+        return None;
+    };
     let mut increment = None;
+    let mut delta = 0_i128;
     for stmt in body {
         if let Stmt::Assign(target, expr, _) = stmt {
             if target == name {
-                let Expr::Binary(plus, lhs, rhs) = expr else {
+                let Expr::Binary(op, lhs, rhs) = expr else {
                     return None;
                 };
-                if plus != "+"
+                let Expr::Int(k) = rhs.as_ref() else {
+                    return None;
+                };
+                if op != want_op
                     || !matches!(lhs.as_ref(), Expr::Name(n, _) if n == name)
-                    || !matches!(rhs.as_ref(), Expr::Int(1))
+                    || *k < 1
                     || increment.is_some()
                 {
                     return None;
                 }
+                let fits = if want_op == "+" {
+                    extreme.checked_add(*k).is_some_and(|v| v <= i32::MAX as i128)
+                } else {
+                    extreme.checked_sub(*k).is_some_and(|v| v >= i32::MIN as i128)
+                };
+                if !fits {
+                    return None;
+                }
+                delta = if want_op == "+" { *k } else { -*k };
                 increment = Some(stmt as *const Stmt);
             }
         }
@@ -1015,7 +1089,7 @@ fn proven_loop_increment(cond: &Expr, body: &[Stmt]) -> Option<*const Stmt> {
     if touches(body, name, increment) {
         return None;
     }
-    Some(increment)
+    Some((increment, delta))
 }
 
 /// Guarded-counter proof. A variable whose only writes are a literal
@@ -1388,6 +1462,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             proven_guarded: Vec::new(),
             proven_accum: Vec::new(),
             nonneg_counters: Vec::new(),
+            decrement_counters: Vec::new(),
         }
     }
 
@@ -1417,7 +1492,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         self.params = f.params.iter().map(|(_, t)| *t).collect();
         self.proven_guarded = guarded_counter_increments(f);
         self.proven_accum = proven_accumulators(f);
-        self.nonneg_counters = proven_nonneg_counters(f);
+        (self.nonneg_counters, self.decrement_counters) = proven_counters(f);
         // Interrupt handlers keep external linkage so a vector table
         // can reference them, and use the x86 interrupt calling
         // convention — never the ordinary call ABI (v0.6-15).
@@ -1564,10 +1639,19 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     let (kind, id, _) = self.locals[name.as_str()];
                     // Loop-counter range proof (see proven_loop_increment):
                     // this exact n = n + 1 cannot overflow.
-                    let value = if self.proven_increment == Some(stmt as *const Stmt)
-                        || self.proven_guarded.contains(&(stmt as *const Stmt)) {
+                    let proven_delta = match self.proven_increment {
+                        Some((s, delta)) if std::ptr::eq(s, stmt) => Some(delta),
+                        _ if self.proven_guarded.contains(&(stmt as *const Stmt)) => Some(1),
+                        _ => None,
+                    };
+                    let value = if let Some(delta) = proven_delta {
                         let current = self.temp(format!("load {}, ptr %slot{id}", ty(kind)));
-                        Value(kind, self.temp(format!("add {} {current}, 1", ty(kind))))
+                        let step = if delta >= 0 {
+                            format!("add {} {current}, {delta}", ty(kind))
+                        } else {
+                            format!("sub {} {current}, {}", ty(kind), -delta)
+                        };
+                        Value(kind, self.temp(step))
                     } else if let Some((_, subtract)) = self
                         .proven_accum
                         .iter()
@@ -1762,10 +1846,26 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     let previous_index = self.proven_index;
                     self.proven_increment = proven_loop_increment(cond, body);
                     self.proven_index = if self.proven_increment.is_some() {
-                        proven_index_bound(cond).or_else(|| {
-                            let (name, bound, _) = upper_bound(cond)?;
-                            self.nonneg_counters.contains(&name).then_some((name, bound))
-                        })
+                        proven_index_bound(cond)
+                            .or_else(|| {
+                                let (name, bound, _) = upper_bound(cond)?;
+                                self.nonneg_counters
+                                    .contains(&name)
+                                    .then_some((name, bound))
+                            })
+                            .or_else(|| {
+                                // Reverse loop: condition gives
+                                // n >= min >= 0 in the body and the
+                                // decrement proof gives n <= init.
+                                let (name, min) = lower_bound(cond)?;
+                                if min < 0 {
+                                    return None;
+                                }
+                                self.decrement_counters
+                                    .iter()
+                                    .find(|(n, _)| *n == name)
+                                    .map(|(_, init)| (name, init + 1))
+                            })
                     } else {
                         None
                     };
@@ -3740,6 +3840,65 @@ mod tests {
         let ir = emit(&fs, None).unwrap();
         assert!(!ir.contains("call { i64, i1 }"), "{ir}");
         assert!(ir.contains("sub nsw i64"), "{ir}");
+    }
+
+    #[test]
+    fn c16_step_and_decrement_counter_proofs() {
+        let emit_src = |body: &str| {
+            let module = parse_module(&format!(
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਨੇ: [ਪੂਰਨ੩੨; 1024];\n{body}"
+            ))
+            .unwrap();
+            emit_module(
+                &module.functions,
+                &module.storage,
+                &module.structs,
+                &module.enums,
+                None,
+                &[],
+            )
+            .unwrap()
+        };
+        // Step 4 forward + decrement reverse: no bounds guard,
+        // no checked step; only the accumulator adds stay checked.
+        let ir = emit_src(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ j = 0; ਬਦਲ ਕੁੱਲ = 0; \
+             ਜਦਤੱਕ j < 1024 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[j]; j = j + 4; } \
+             ਬਦਲ k = 1023; \
+             ਜਦਤੱਕ k >= 0 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[k]; k = k - 1; } ਵਾਪਸ ਕੁੱਲ; }",
+        );
+        assert!(!ir.contains("icmp uge"), "{ir}");
+        assert!(ir.contains("add i32"), "{ir}");
+        assert!(ir.contains("sub i32"), "{ir}");
+        assert_eq!(ir.matches("call { i32, i1 }").count(), 2, "{ir}");
+        // Decrement init beyond the storage: guard stays.
+        let ir = emit_src(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ k = 2000; ਬਦਲ ਕੁੱਲ = 0; \
+             ਜਦਤੱਕ k >= 0 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[k]; k = k - 1; } ਵਾਪਸ ਕੁੱਲ; }",
+        );
+        assert!(ir.contains("icmp uge"), "{ir}");
+        // A non-decrement write kills the reverse proof.
+        let ir = emit_src(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ k = 1023; ਬਦਲ ਕੁੱਲ = 0; \
+             ਜਦਤੱਕ k >= 0 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[k]; k = k - 1; } k = 5; ਵਾਪਸ ਕੁੱਲ; }",
+        );
+        assert!(ir.contains("icmp uge"), "{ir}");
+        // Step that can overflow at the bound: checked add stays.
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ i = 0; \
+             ਜਦਤੱਕ i < 2147483647 { i = i + 4; } ਵਾਪਸ i; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(ir.contains("call { i32, i1 }"), "{ir}");
+        // Step that fits exactly: no checked add.
+        let fs = parse(
+            "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ i = 0; \
+             ਜਦਤੱਕ i < 2147483644 { i = i + 4; } ਵਾਪਸ i; }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        assert!(!ir.contains("call { i32, i1 }"), "{ir}");
     }
 
     fn loop_storage_is_reserved_once() {
