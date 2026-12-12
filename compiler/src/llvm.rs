@@ -569,10 +569,19 @@ pub fn emit_module(
     let mut arrays = Arrays::new();
     for (id, item) in storage.iter().enumerate() {
         let len = item.len;
-        arrays.insert(item.name.as_str(), (id, len));
+        arrays.insert(item.name.as_str(), (id, len, item.elem));
+        let align = match item.elem.int_info() {
+            Some((_, w)) => w / 8,
+            None => match item.elem {
+                Ty::F32 | Ty::Char => 4,
+                Ty::F64 | Ty::Text => 8,
+                _ => 1,
+            },
+        };
         writeln!(
             ir,
-            "@state_{id} = internal global [{len} x i32] zeroinitializer, align 4"
+            "@state_{id} = internal global [{len} x {}] zeroinitializer, align {align}",
+            ty(item.elem)
         )
         .unwrap();
     }
@@ -795,7 +804,7 @@ fn symbol(name: &str, id: usize) -> String {
         format!("nirmal_fn_{id}")
     }
 }
-type Arrays<'a> = HashMap<&'a str, (usize, usize)>; // symbol index, size in i32 cells
+type Arrays<'a> = HashMap<&'a str, (usize, usize, Ty)>; // symbol index, cells, element type
 type LoopTargets = Option<(usize, usize, usize)>; // condition, exit, scope depth
 /// Owned binding in a lexical scope: (name, type, slot, live flag).
 type Owned<'a> = (&'a str, Ty, usize, Option<usize>);
@@ -1631,9 +1640,10 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 }
                 Stmt::Store(name, index, rhs, _) => {
                     // Index first and exactly once, even for effectful calls.
+                    let elem = self.arrays[name.as_str()].2;
                     let address = self.address(name, index);
-                    let value = self.expr_ctx(rhs, Some(Ty::I32));
-                    self.line(format!("store {value}, ptr {address}, align 4"));
+                    let value = self.expr_ctx(rhs, Some(elem));
+                    self.line(format!("store {value}, ptr {address}"));
                 }
                 Stmt::Assign(name, expr, _) => {
                     let (kind, id, _) = self.locals[name.as_str()];
@@ -1904,7 +1914,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     }
 
     fn address(&mut self, name: &str, index: &'a Expr) -> String {
-        let (id, len) = self.arrays[name];
+        let (id, len, elem) = self.arrays[name];
         // C16 offset proof: `j + C` / `C + j` for the proven loop
         // counter (0 <= j < bound) with C >= 0 and bound + C <= len
         // is inside the storage and the add itself cannot overflow
@@ -2067,7 +2077,8 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             self.trap_if(invalid);
         }
         self.temp(format!(
-            "getelementptr inbounds [{len} x i32], ptr @state_{id}, i32 0, {value}"
+            "getelementptr inbounds [{len} x {}], ptr @state_{id}, i32 0, {value}",
+            ty(elem)
         ))
     }
 
@@ -2585,10 +2596,11 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             ),
             Expr::Text(text) => self.literal(text),
             Expr::Index(name, index, _) => {
+                let elem = self.arrays[name.as_str()].2;
                 let address = self.address(name, index);
                 Value(
-                    Ty::I32,
-                    self.temp(format!("load i32, ptr {address}, align 4")),
+                    elem,
+                    self.temp(format!("load {}, ptr {address}", ty(elem))),
                 )
             }
             Expr::Name(name, _) => {
@@ -3287,7 +3299,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         // native address, bounds-checked like plain indexing.
         let (inner, address) = match &args[0] {
             Expr::Index(storage, index, _) if self.arrays.contains_key(storage.as_str()) => {
-                (Ty::I32, self.address(storage, index))
+                (self.arrays[storage.as_str()].2, self.address(storage, index))
             }
             _ => {
                 let ptr = self.expr(&args[0]);

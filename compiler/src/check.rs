@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Static checks for the single-module integer, bool, text and unit subset.
 use crate::parser::{valid_storage_name, EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// Bound the total data reserved for zeroed arrays to 256 KiB per module.
 /// Storage cells are bounded only by the i32 index type (the
@@ -457,13 +457,14 @@ pub fn check_module(
     structs: &[StructDecl],
     enums: &[EnumDecl],
 ) -> Result<(), String> {
-    let mut arrays = HashSet::new();
+    let mut arrays: std::collections::HashMap<&str, Ty> =
+        std::collections::HashMap::new();
     let mut remaining = MAX_STORAGE_CELLS;
     for array in storage {
         if !valid_storage_name(&array.name) {
             return Err(format!("invalid storage name '{}'", array.name));
         }
-        if !arrays.insert(array.name.as_str()) {
+        if arrays.insert(array.name.as_str(), array.elem).is_some() {
             return Err(format!("duplicate storage '{}'", array.name));
         }
         if array.len == 0 || array.len > remaining {
@@ -477,7 +478,7 @@ pub fn check_module(
     // Struct declarations: nominal, scalar fields only in this
     // subset (copyable aggregate, native layout, no allocation).
     for decl in structs {
-        if arrays.contains(decl.name.as_str()) {
+        if arrays.contains_key(decl.name.as_str()) {
             return Err(format!("struct '{}' conflicts with storage", decl.name));
         }
         for (field, ty) in &decl.fields {
@@ -493,7 +494,7 @@ pub fn check_module(
     // Enum declarations: nominal tagged unions, scalar payloads
     // only in this subset (copyable, native tagged layout).
     for decl in enums {
-        if arrays.contains(decl.name.as_str()) {
+        if arrays.contains_key(decl.name.as_str()) {
             return Err(format!("enum '{}' conflicts with storage", decl.name));
         }
         for (variant, payload) in &decl.variants {
@@ -518,7 +519,7 @@ pub fn check_module(
     }
     let mut signatures = HashMap::new();
     for f in functions {
-        if arrays.contains(f.name.as_str()) {
+        if arrays.contains_key(f.name.as_str()) {
             return Err(format!("function '{}' conflicts with storage", f.name));
         }
         if structs.iter().any(|d| d.name == f.name) {
@@ -623,7 +624,7 @@ struct Binding {
 
 struct Body<'a> {
     signatures: &'a HashMap<&'a str, &'a Function>,
-    arrays: &'a HashSet<&'a str>,
+    arrays: &'a std::collections::HashMap<&'a str, Ty>,
     locals: HashMap<&'a str, Binding>,
     result: Ty,
     depth: usize,
@@ -710,7 +711,7 @@ impl<'a> Body<'a> {
     }
 
     fn declare(&mut self, name: &'a str, ty: Ty, mutable: bool, span: usize) -> Result<(), String> {
-        if self.arrays.contains(name) {
+        if self.arrays.contains_key(name) {
             return Err(format!("local '{name}' shadows storage at byte {span}"));
         }
         if ty == Ty::Unit {
@@ -740,7 +741,7 @@ impl<'a> Body<'a> {
     }
 
     fn lookup(&self, name: &str, span: usize) -> Result<&Binding, String> {
-        if self.arrays.contains(name) {
+        if self.arrays.contains_key(name) {
             return Err(format!("storage '{name}' requires an index at byte {span}"));
         }
         self.locals
@@ -937,7 +938,7 @@ impl<'a> Body<'a> {
         // unsynchronized, so it stays rejected. A raw pointer
         // operand proves nothing and needs ਅਸੁਰੱਖਿਅਤ as before.
         let (inner, exclusive) = match &args[0] {
-            Expr::Index(storage, index, cell_span) if self.arrays.contains(storage.as_str()) => {
+            Expr::Index(storage, index, cell_span) if self.arrays.contains_key(storage.as_str()) => {
                 if matches!(hw, Hardware::VolatileRead | Hardware::VolatileWrite) {
                     return Err(format!(
                         "volatile access to shared storage '{storage}' is unsynchronized and prohibited in safe code (v0.4-19): use ਪਰਮਾਣੂਪੜ੍ਹੋ/ਪਰਮਾਣੂਲਿਖੋ/ਪਰਮਾਣੂਵਧਾਓ at byte {cell_span}"
@@ -948,7 +949,7 @@ impl<'a> Body<'a> {
                     Ty::I32,
                     self.expr_ctx(index, Some(Ty::I32))?,
                 )?;
-                (Ty::I32, true)
+                (self.arrays[storage.as_str()], true)
             }
             _ => {
                 self.require_unsafe(&format!("hardware intrinsic '{name}'"))?;
@@ -1293,7 +1294,7 @@ impl<'a> Body<'a> {
                 "unsynchronized storage access to '{name}' is prohibited in safe code once the module spawns threads (v0.4-19): use ਪਰਮਾਣੂਪੜ੍ਹੋ/ਪਰਮਾਣੂਲਿਖੋ/ਪਰਮਾਣੂਵਧਾਓ on the storage cell at byte {span}"
             ));
         }
-        if !self.arrays.contains(name) {
+        if !self.arrays.contains_key(name) {
             return Err(format!("unknown storage '{name}' at byte {span}"));
         }
         // Even constant indices use the same runtime bounds guard as variables.
@@ -1430,7 +1431,8 @@ impl<'a> Body<'a> {
                 }
                 Stmt::Store(name, index, value, span) => {
                     self.index(name, index, *span)?;
-                    expect_span(name, Ty::I32, self.expr_ctx(value, Some(Ty::I32))?, *span)?;
+                    let elem = self.arrays[name.as_str()];
+                    expect_span(name, elem, self.expr_ctx(value, Some(elem))?, *span)?;
                 }
                 Stmt::Return(value, span) => {
                     if let Some(expr) = value {
@@ -1940,7 +1942,7 @@ impl<'a> Body<'a> {
             Expr::Borrow(owner, exclusive, reborrow) => self.borrow(owner, *exclusive, *reborrow),
             Expr::Index(name, index, span) => {
                 self.index(name, index, *span)?;
-                Ok(Ty::I32)
+                Ok(self.arrays[name.as_str()])
             }
             Expr::Call(name, args, span) => {
                 // Indirect call through a ਕੰਮਪਤਾ local/parameter.
@@ -2128,7 +2130,7 @@ impl<'a> Body<'a> {
                     }
                     match &args[0] {
                         Expr::Index(storage, index, cell_span)
-                            if self.arrays.contains(storage.as_str()) =>
+                            if self.arrays.contains_key(storage.as_str()) =>
                         {
                             expect(
                                 "storage index",
@@ -2673,6 +2675,7 @@ mod tests {
             let array = Storage {
                 name: name.into(),
                 len,
+                elem: Ty::I32,
             };
             assert!(check_module(&[], &[array], &[], &[]).is_err());
         }

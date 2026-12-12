@@ -154,3 +154,12 @@ typed-storage emitter-ahead gaps (5) remain.
 Bootstrap byte-identical: source 479,419 B, stage1 213,656 B,
 stage2 221,352 B, IR 1,338,034 B, SHA-256 prefix `52821633`,
 self-emit stage1 119 ms / stage2 104 ms.
+
+## E93 typed storage stage0 (2026-12-12)
+
+Stage0 storage element type: any scalar (integer widths,
+float, `ਤਰਕ`, `ਅੱਖਰ`, `ਲਿਖਤ`); aggregates/references/
+pointers rejected. Checker index/store/atomic-cell type =
+element type; LLVM global `[N x elem]`. Differential
+349 cases mismatch 0, known_gap 0. Bootstrap unchanged
+byte-identical SHA prefix `52821633` (emitter untouched).
