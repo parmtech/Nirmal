@@ -143,6 +143,21 @@ uppar lai jaangiyaan. Ikko IR, clang flags badal ke, run median 9:
   (LLVM aap karda hai, divmod saboot), cache-blocking (array aaye
   taan), branchless select (E4 agla), BOLT/PGO (toolchain), mimalloc
   wargi allocation strategy (allocator aaye taan).
+
+### Q-sim. Quantum nakal classical te (2026-12-12, N2, `benchmarks/quantum_sim.py`)
+- **Grover statevector nakal: speed layi REJECTED.** Jawab sahi
+  (p=1.000) par scan to 140x-1600x holi (E9 number). Quantum fayda
+  quantum hardware da hai; nakal sikhan/parkhan layi hai.
+- **MPS/tensor-network nakal: low-entanglement layi RAKHEYA.**
+  GHZ wargi halat chi=2 naal exact hai: n=100 te MPS 6,400 B vs
+  statevector 2e22 GB. Memory O(n*chi^2), O(2^n) nahi. Par
+  volume-law entanglement te chi exponential vadhega te eh vi haar
+  javega — oh hadd saaf hai.
+- Nirmal vich hale array/module nahi, taan eh simulation language
+  vich hale nahi ban sakdi; pehla array + float array ops, phir MPS
+  library experiment. Hardware best-use da asal rasta hun LLVM
+  vectorization + branchless + cache hai (E4/E5/E9), quantum nakal
+  nahi.
 ---
 
 ## E4. Raw-pointer counter + recursive fib(32) (2026-12-12, N1 v0.4)
