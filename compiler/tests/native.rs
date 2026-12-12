@@ -665,6 +665,46 @@ mod linux {
         fs::write(&ll, &ir).unwrap();
         success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
         assert_eq!(run(&built).code(), Some(42));
+        // E86 prefix-name printing: "%t"/"%v"/"%L"/"L" +
+        // leading base36 digit ikko slice call vich (write
+        // call 315,806 -> 265,583 self-emit te, -15.9%).
+        // IR byte-barabar purane emitter naal verify kita
+        // si (self-source input). Waddi temp ginati wala
+        // program: 1400 statement, temp counter 1296 paar.
+        let mut prog = String::from("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ a = 0; ");
+        for _ in 0..1400 {
+            prog.push_str("a = a + 1; ");
+        }
+        prog.push_str("ਜੇ a == 1400 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n");
+        fs::write(&input, &prog).unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("%t"), "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
+        // E87 type+space ikko literal call: ਕਿਸਮਥਾਂਛਾਪੋ
+        // (write call 266,831 -> 258,391 self-emit te,
+        // -3.16%; space call 10,616 -> 2,176). IR
+        // byte-barabar purane emitter naal verify kita si
+        // (self-source input). Widths/float/bool type naam
+        // saare raah.
+        fs::write(
+            &input,
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ a: ਪੂਰਨ੬੪ = 20; \
+             ਬਦਲ b: ਦਸ਼ਮਲਵ੬੪ = 22.5; ਬਦਲ c: ਪੂਰਨ੮ = 1; \
+             ਜੇ a == 20 && c == 1 && b > 22.0 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+        assert_eq!(emitted.status.code(), Some(42));
+        let ir = String::from_utf8(emitted.stdout).unwrap();
+        assert!(ir.contains("i64 "), "{ir}");
+        assert!(ir.contains("double "), "{ir}");
+        fs::write(&ll, &ir).unwrap();
+        success(Command::new("clang").arg("-O2").arg(&ll).arg("-o").arg(&built));
+        assert_eq!(run(&built).code(), Some(42));
         // Expression subset: (2 + 3) * 4 + 28 = 48, same
         // observable behavior as the stage0 build.
         fs::write(&input, "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ (੨ + 3) * 4 + 28; }\n").unwrap();
