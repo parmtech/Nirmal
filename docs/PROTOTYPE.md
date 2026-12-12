@@ -2,6 +2,14 @@
 
 This document describes the executable subset of the v0.8 roadmap. Earlier RFCs are design history. The [fixture manifest](../compiler/tests/fixtures/manifest.tsv) and [test driver](../compiler/tests/native.rs) are the runnable contract. Syntax is deliberate and deterministic. Free-form spoken input remains outside the compiler.
 
+> **Reality note (2026-12-12):** implemented subset is file to wadda ho
+> gaya hai — integer widths, float, ਅੱਖਰ, borrow/raw pointer, struct,
+> enum/match, ਨਤੀਜਾ/ਚੋਣਵਾਂ, modules, volatile/atomic MMIO, C-layout,
+> destructor. Sach layi [STATUS.md](../STATUS.md) (conformance score othe
+> hai), shabad layi [GLOSSARY.md](GLOSSARY.md), te chalde example layi
+> `compiler/tests/fixtures/` dekho. Eh file purane core subset da
+> reference hai; navein feature da varnan STATUS + fixture vich hai.
+
 ## Reading a program
 
 | Source | Meaning |
