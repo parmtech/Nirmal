@@ -48,6 +48,10 @@ sum42.nirmal:3:14: ਗ਼ਲਤੀ[E103]: 'ਨਤੀਜਾ' ਬਦਲਿਆ ਨ�
 | E108 | argument ginti galat | `argument count` |
 | E109 | kujh hor auna chahida si | `expected …` |
 | E110 | storage naa/index galat | `unknown storage`, `requires an index` |
+| E111 | udhaar/move niyam tuttya | `borrow conflicts`, `moved value`, `returning a reference to local` |
+| E112 | kachcha pointer / unsafe | `raw pointer dereference`, `outside unsafe`, `mutation through shared pointer` |
+| E113 | roop/khetar galat | `non-exhaustive match`, `has no variant/field`, `payload` |
+| E114 | module galat | `missing import`, `unknown function in module` |
 
 Nava error = nava code + Punjabi wajah + sujhaav + fixture test.
 Code ik vaar ban gaya taan matlab nahi badalda; docs/LSP usi code
