@@ -1053,13 +1053,35 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     fn address(&mut self, name: &str, index: &'a Expr) -> String {
         let (id, len) = self.arrays[name];
         let value = self.expr(index);
-        // Bounds proof: index is the loop counter of `0 <= j && j < N`
-        // (or `j <= N`) with N within this storage, and the increment
-        // proof guarantees nothing else changes j in the body.
-        let proven = matches!(index, Expr::Name(n, _)
-        if self.proven_index.is_some_and(|(name, bound)| {
-            name == n.as_str() && bound >= 0 && bound <= len as i128
-        }));
+        // Bounds proof, any of: index is the loop counter of
+        // `0 <= j && j < N` (or `j <= N`) with N within this storage
+        // (increment proof guarantees nothing else changes j); a
+        // constant inside the storage; `j % M` for that counter
+        // (j >= 0 proven, so the remainder is in 0..M) with M within
+        // the storage; or `x & MASK` with MASK within the storage
+        // (bitwise-and with a non-negative mask never exceeds it,
+        // whatever x is). Everything else keeps the runtime guard.
+        let counter = |n: &str| {
+            self.proven_index
+                .is_some_and(|(name, bound)| name == n && bound >= 0)
+        };
+        let proven = match index {
+            Expr::Name(n, _) => self
+                .proven_index
+                .is_some_and(|(name, bound)| {
+                    name == n.as_str() && bound >= 0 && bound <= len as i128
+                }),
+            Expr::Int(v) => *v >= 0 && *v < len as i128,
+            Expr::Binary(op, lhs, rhs) if op == "%" => matches!(
+                (lhs.as_ref(), rhs.as_ref()),
+                (Expr::Name(n, _), Expr::Int(m))
+                    if counter(n) && *m > 0 && *m <= len as i128
+            ),
+            Expr::Binary(op, _, rhs) if op == "&" => {
+                matches!(rhs.as_ref(), Expr::Int(mask) if *mask >= 0 && *mask < len as i128)
+            }
+            _ => false,
+        };
         if !proven {
             // One unsigned test catches both negative and oversized
             // i32 indices. Only form the inbounds pointer in the
@@ -1725,7 +1747,10 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         return value;
                     }
                 }
-                let arithmetic = matches!(op.as_str(), "+" | "-" | "*" | "/" | "%");
+                let arithmetic = matches!(
+                    op.as_str(),
+                    "+" | "-" | "*" | "/" | "%" | "&" | "|" | "^" | "<<" | ">>"
+                );
                 let literal_side = |e: &Expr| {
                     matches!(e, Expr::Int(_) | Expr::Float(_))
                         || matches!(e, Expr::Unary(o, a) if o == "-" && matches!(**a, Expr::Int(_) | Expr::Float(_)))
@@ -1824,6 +1849,26 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     "-" => self.checked("sub", lhs, rhs),
                     "*" => self.checked("mul", lhs, rhs),
                     "/" | "%" => self.divide(op == "%", lhs, rhs),
+                    "&" => Value(lhs.0, self.temp(format!("and {lhs}, {}", rhs.1))),
+                    "|" => Value(lhs.0, self.temp(format!("or {lhs}, {}", rhs.1))),
+                    "^" => Value(lhs.0, self.temp(format!("xor {lhs}, {}", rhs.1))),
+                    "<<" | ">>" => {
+                        // Shift counts must be within width (v0.3):
+                        // one unsigned test rejects negative and
+                        // oversized counts; trap, never wrap the count.
+                        let (signed, width) = lhs.0.int_info().expect("checked shift");
+                        let invalid = self.temp(format!("icmp uge {rhs}, {width}"));
+                        self.trap_if(invalid);
+                        let instruction = match (op.as_str(), signed) {
+                            ("<<", _) => "shl",
+                            (">>", true) => "ashr",
+                            _ => "lshr",
+                        };
+                        Value(
+                            lhs.0,
+                            self.temp(format!("{instruction} {lhs}, {}", rhs.1)),
+                        )
+                    }
                     op => {
                         let signed = lhs.0.int_info().is_some_and(|(s, _)| s);
                         let pred = match (op, signed) {
@@ -2456,6 +2501,44 @@ mod tests {
         )
         .unwrap();
         assert!(ir.contains("icmp uge"), "{ir}");
+        // Constant, counter-modulo and mask indices are proven;
+        // oversized variants keep the guard.
+        for (source, proven) in [
+            ("ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਖਾਨੇ[7]; }", true),
+            ("ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਖਾਨੇ[1024]; }", false),
+            ("ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਖਾਨੇ[x & 1023]; }", true),
+            ("ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਖਾਨੇ[x & 1024]; }", false),
+            (
+                "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ j = 0; ਬਦਲ ਕੁੱਲ = 0;\n\
+                 ਜਦਤੱਕ 0 <= j && j < 4096 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[j % 1024]; j = j + 1; }\n\
+                 ਵਾਪਸ ਕੁੱਲ; }",
+                true,
+            ),
+            (
+                "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ j = 0; ਬਦਲ ਕੁੱਲ = 0;\n\
+                 ਜਦਤੱਕ 0 <= j && j < 4096 { ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[j % 2048]; j = j + 1; }\n\
+                 ਵਾਪਸ ਕੁੱਲ; }",
+                false,
+            ),
+            // Modulo without the non-negative counter proof: a
+            // negative remainder is possible, guard stays.
+            ("ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਖਾਨੇ[x % 1024]; }", false),
+        ] {
+            let module = parse_module(&format!(
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਨੇ: [ਪੂਰਨ੩੨; 1024];\n{source}"
+            ))
+            .unwrap();
+            let ir = emit_module(
+                &module.functions,
+                &module.storage,
+                &module.structs,
+                &module.enums,
+                None,
+                &[],
+            )
+            .unwrap();
+            assert_eq!(!ir.contains("icmp uge"), proven, "{source}\n{ir}");
+        }
     }
 
     fn loop_storage_is_reserved_once() {

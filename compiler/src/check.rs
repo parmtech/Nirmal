@@ -1753,7 +1753,10 @@ impl<'a> Body<'a> {
                     expect(op, Ty::Bool, self.expr(rhs)?)?;
                     return Ok(Ty::Bool);
                 }
-                let arithmetic = matches!(op.as_str(), "+" | "-" | "*" | "/" | "%");
+                let arithmetic = matches!(
+                    op.as_str(),
+                    "+" | "-" | "*" | "/" | "%" | "&" | "|" | "^" | "<<" | ">>"
+                );
                 let ordering = matches!(op.as_str(), "<" | "<=" | ">" | ">=");
                 let equality = matches!(op.as_str(), "==" | "!=");
                 if !arithmetic && !ordering && !equality {
@@ -1822,6 +1825,12 @@ impl<'a> Body<'a> {
                 let right = self.expr_ctx(rhs, Some(left))?;
                 if equality && left == Ty::Unit {
                     return Err("cannot compare values of unit type".into());
+                }
+                if matches!(op.as_str(), "&" | "|" | "^" | "<<" | ">>") && !left.is_int() {
+                    return Err(format!(
+                        "type mismatch for {op}: expected an integer type, found {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
+                        spelling(left)
+                    ));
                 }
                 if arithmetic && !left.is_numeric() {
                     return Err(format!(

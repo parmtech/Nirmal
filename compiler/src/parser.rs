@@ -1120,15 +1120,15 @@ impl Parser {
             height = 1;
             Expr::Borrow(name, exclusive)
         } else if self.eat("*") {
-            let (arg, h) = self.expression(7, d + 1)?;
+            let (arg, h) = self.expression(110, d + 1)?;
             height = h + 1;
             Expr::Unary("*".into(), Box::new(arg))
         } else if self.eat("-") {
-            let (arg, h) = self.expression(7, d + 1)?;
+            let (arg, h) = self.expression(110, d + 1)?;
             height = h + 1;
             Expr::Unary("-".into(), Box::new(arg))
         } else if self.eat("!") {
-            let (arg, h) = self.expression(7, d + 1)?;
+            let (arg, h) = self.expression(110, d + 1)?;
             height = h + 1;
             Expr::Unary("!".into(), Box::new(arg))
         } else if self.eat("(") {
@@ -1277,19 +1277,26 @@ impl Parser {
         }
         while let Some(Kind::Symbol(s)) = self.peek() {
             let p = match s.as_str() {
-                "||" => 1,
-                "&&" => 2,
-                "==" | "!=" => 3,
-                "<" | "<=" | ">" | ">=" => 4,
-                "+" | "-" => 5,
-                "*" | "/" | "%" => 6,
+                // Bitwise precedence is explicit and unlike C:
+                // & ^ | bind tighter than comparisons, shifts
+                // tighter than addition (PROPOSED, v0.3).
+                "||" => 10,
+                "&&" => 20,
+                "==" | "!=" => 30,
+                "<" | "<=" | ">" | ">=" => 40,
+                "|" => 50,
+                "^" => 60,
+                "&" => 70,
+                "+" | "-" => 80,
+                "<<" | ">>" => 90,
+                "*" | "/" | "%" => 100,
                 _ => break,
             };
             let op = s.clone();
             if p < min {
                 break;
             }
-            if p == 4 {
+            if p == 40 {
                 if compared {
                     return Err(self.err("chained comparison"));
                 }
