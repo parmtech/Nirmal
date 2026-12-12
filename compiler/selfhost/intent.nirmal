@@ -53,7 +53,7 @@
 }
 
 ਕੰਮ ਨਕਾਰਸ਼ਬਦ(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਵਾਪਸ ਸਾਰਣੀਵਿੱਚ("ਨਾ ਨਹੀਂ ਨਈਂ ਨਈ ਨਹੀਓਂ ਕਦੇਨਾ ਬਿਲਕੁਲਨਾ ਮਤ na nahi nahin nai mat not never don't dont نہ نہیں نئیں مت नहीं ना मत ਹਰਗਿਜ਼ hargiz हरगिज़ ہرگز naa", s, start, len);
+    ਵਾਪਸ ਸਾਰਣੀਵਿੱਚ("ਨਾ ਨਹੀਂ ਨਈਂ ਨਈ ਨਹੀਓਂ ਕਦੇਨਾ ਬਿਲਕੁਲਨਾ ਮਤ na nahi nahin nai mat not never don't dont نہ نہیں نئیں مت नहीं ना मत ਹਰਗਿਜ਼ hargiz हरगिज़ ہرگز naa ਨਾਂਹ ਮਨ੍ਹਾ naah manha ناہ منع नाह मना", s, start, len);
 }
 
 // Joined negation: prefix + known verb/ਕਰ suffix ikko token vich.
@@ -427,6 +427,19 @@
     ਜੇ ਹੱਲ("na kholiyo report.txt", "report.txt") != 3000 { fail = fail + 1; }
     ਜੇ ਹੱਲ("na vikhaiyo report.txt", "report.txt") != 3100 { fail = fail + 1; }
     ਜੇ ਹੱਲ("na mitaiyo report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    // E131 naanh/manha prohibition: Blocked, act kadey nahi.
+    ਜੇ ਹੱਲ("ਨਾਂਹ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਮਨ੍ਹਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("naah khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("manha khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ناہ کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("منع کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("नाह खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("मना खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਨਾਂਹ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("manha mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਨਾਂਹ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("naah dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
     // Clause scope: dooji clause da positive chalda hai.
     ਜੇ ਹੱਲ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ report.txt", "report.txt") != 101 { fail = fail + 1; }
     // Ambiguity clarify, unknown abstain, guess nahi.
