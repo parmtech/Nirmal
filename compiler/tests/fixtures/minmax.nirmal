@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+// Branchless min/max ਘੱਟੋਘੱਟ/ਵੱਧੋਵੱਧ (aliases ਛੋਟਾ/ਵੱਡਾ, PROPOSED, E29):
+// native width, signedness respected, float IEEE minimum/maximum
+// (NaN propagates). Type from context or first argument, never
+// guessed across width/signedness.
+ਕੰਮ ਪਰਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਘੱਟੋਘੱਟ(7, 3) != 3 { ਵਾਪਸ 1; }
+    ਜੇ ਵੱਧੋਵੱਧ(7, 3) != 7 { ਵਾਪਸ 2; }
+    ਜੇ ਛੋਟਾ(0 - 5, 2) != 0 - 5 { ਵਾਪਸ 3; }
+    ਜੇ ਵੱਡਾ(0 - 5, 2) != 2 { ਵਾਪਸ 4; }
+    ਬਦਲ ਬ: ਕੁਦਰਤੀ੮ = 200;
+    ਜੇ ਘੱਟੋਘੱਟ(ਬ, 255) != 200 { ਵਾਪਸ 5; }
+    ਜੇ ਵੱਧੋਵੱਧ(ਬ, 255) != 255 { ਵਾਪਸ 6; }
+    ਬਦਲ ਅ: ਪੂਰਨ੬੪ = 5000000000;
+    ਜੇ ਵੱਧੋਵੱਧ(ਅ, 42) != 5000000000 { ਵਾਪਸ 7; }
+    ਬਦਲ ਫ: ਦਸ਼ਮਲਵ੬੪ = 1.5;
+    ਜੇ ਘੱਟੋਘੱਟ(ਫ, 2.5) != 1.5 { ਵਾਪਸ 8; }
+    ਜੇ ਵੱਧੋਵੱਧ(ਫ, 2.5) != 2.5 { ਵਾਪਸ 9; }
+    // Clamp by composition, no extra intrinsic needed.
+    ਜੇ ਘੱਟੋਘੱਟ(ਵੱਧੋਵੱਧ(15, 0), 10) != 10 { ਵਾਪਸ 10; }
+    ਵਾਪਸ 42;
+}
