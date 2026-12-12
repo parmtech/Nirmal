@@ -7,7 +7,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 Conformance (`docs/CONFORMANCE.tsv`, 130 cases): **122 covered, 4 partial, 4 deferred.**
 Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring. Bacha: per-boli native verification (01/02/03/17 deferred) — fixture pass coverage da daava nahi.
-License: Apache-2.0. Repo: 128 files. Koi stable release nahi — experimental hai.
+License: Apache-2.0. Koi stable release nahi — experimental hai.
 
 ## Baneya hai (evidence naal)
 
