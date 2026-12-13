@@ -113,7 +113,7 @@ def manifest(path):
         raise ValueError("invalid retrieval date")
     if not re.fullmatch(r"[a-f0-9]{64}", string(m["payload_sha256"], "payload SHA-256", 64)):
         raise ValueError("invalid payload SHA-256")
-    if m["format"] not in {"npud-jsonl-v1", "wiktextract-jsonl", "wikidata-lexeme-jsonl"}:
+    if m["format"] not in {"npud-jsonl-v1", "wiktextract-jsonl", "wikidata-lexeme-jsonl", "wikidata-lexeme-dump-jsonl"}:
         raise ValueError("unsupported source format")
     if m["scope"] != "local_research_only":
         raise ValueError("only local research staging is supported")
@@ -124,6 +124,9 @@ def manifest(path):
     # of arbitrary user-supplied bytes or a human/legal certification.
     if m["format"] == "wikidata-lexeme-jsonl":
         from npud_wikidata import validate_manifest
+        validate_manifest(m)
+    elif m["format"] == "wikidata-lexeme-dump-jsonl":
+        from npud_wikidata_dump import validate_manifest
         validate_manifest(m)
     elif m["license_id"] not in LICENSES or m["rights_review"] != "reviewed_for_local_staging":
         raise ValueError("license evidence and local-use review required")
@@ -184,10 +187,10 @@ def adapt(record, m, line):
     """Keep exact original bytes; only project explicitly supported fields."""
     if not isinstance(record, dict):
         raise ValueError("JSONL entry must be an object")
-    wikidata = m["format"] == "wikidata-lexeme-jsonl"
+    wikidata = m["format"] in {"wikidata-lexeme-jsonl", "wikidata-lexeme-dump-jsonl"}
     if wikidata:
         from npud_wikidata import project, source_language_tag
-        record = project(record)
+        record = project(record, require_revision=m["format"] == "wikidata-lexeme-jsonl")
     wiki = m["format"] == "wiktextract-jsonl"
     if wiki and "redirect" in record and "lang_code" not in record:
         return None, "redirect"

@@ -11,7 +11,7 @@
       "license_evidence_url": "https://www.wikidata.org/wiki/Wikidata:Licensing",
       "license_id": "CC0-1.0",
       "rights_note": "Official structured Lexeme data is CC0. Pilot retrieves structured entity JSON only, no media or referenced works. No human or linguistic certification.",
-      "status": "verified_200_lexeme_research_batch",
+      "status": "verified_600_lexeme_cumulative_research_snapshot",
       "verified_pilot": {
         "run_id": 49089327346,
         "lexemes": 6,
@@ -31,6 +31,25 @@
         "payload_sha256": "519d871a688d26e22ae20d9d4d5dc9482b500f3f74b47338da4786932749b79b",
         "discovery_sha256": "f492871f1e00da9f54c038bf66fdfd70167faca3dd81ecc0f1a1ada1dd54d710",
         "scope": "bounded research snapshot, not editorial dictionary"
+      },
+      "verified_catalog": {
+        "run_id": 49097486484,
+        "artifact_id": 16669197865,
+        "returned_ids": 3780,
+        "lexemes": 600,
+        "senses": 1503,
+        "indexed_form_records": 13033,
+        "distinct_lookup_keys": 8692,
+        "payload_sha256": "a4a6ef45235ed885ac9d005669b5619bca8198f6a49ff0718a13edf421fc5e1e",
+        "catalog_sha256": "c5c5e32d3518d15803211a0e6ee3f9db08032281708c9aa29732aa55cca8feb5"
+      },
+      "dated_dump": {
+        "date": "2026-12-09",
+        "url": "https://dumps.wikimedia.org/wikidatawiki/entities/20261209/wikidata-20261209-lexemes.json.bz2",
+        "compressed_bytes": 498895044,
+        "publisher_sha1": "6fcc19b0ae5eb9bdd5d6e1fd4e391dd738c11cfc",
+        "checksum_url": "https://dumps.wikimedia.org/wikidatawiki/entities/20261209/wikidata-20261209-sha1sums.txt",
+        "status": "acquisition_pending"
       }
     },
     {

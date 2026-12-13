@@ -1,0 +1,49 @@
+name: Nirmal dated Wikidata lexeme dump
+on:
+  push:
+    branches: ['codex/npud-dated-lexeme-dump-20261213']
+    paths: ['dictionary/npud_wikidata_dump.py', '.github/workflows/wikidata-dump.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  dump-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Retrieve pinned previous catalog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: parmtech/Nirmal
+        run: gh run download 49097486484 -n wikidata-cc0-catalog-4858987a0be42f8f8ef11dd33ccc4d72e79c8a43 -D "$RUNNER_TEMP/npud-prior-catalog"
+      - name: Download dated lexeme-only dump once
+        run: |
+          set -euo pipefail
+          curl --fail --show-error --silent --location --proto '=https' --max-redirs 3 --connect-timeout 30 --max-time 600 --max-filesize 498895044 --user-agent 'NirmalLexiconResearch/0.9 (https://github.com/parmtech/Nirmal)' 'https://dumps.wikimedia.org/wikidatawiki/entities/20261209/wikidata-20261209-lexemes.json.bz2' -o "$RUNNER_TEMP/npud-lexemes.json.bz2"
+          test "$(wc -c < "$RUNNER_TEMP/npud-lexemes.json.bz2")" -eq 498895044
+          echo "6fcc19b0ae5eb9bdd5d6e1fd4e391dd738c11cfc  $RUNNER_TEMP/npud-lexemes.json.bz2" | sha1sum -c -
+      - name: Scan full pinned dump and stage Punjabi entities
+        run: |
+          set -euo pipefail
+          python3 dictionary/npud_wikidata_dump.py "$RUNNER_TEMP/npud-lexemes.json.bz2" "$RUNNER_TEMP/npud-dump-output" --prior-catalog "$RUNNER_TEMP/npud-prior-catalog/raw/catalog.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"npud-dump-output"
+          d=json.loads((p/"dump-report.json").read_text())
+          print("::notice title=Verified dated Wikidata dump::"+json.dumps({k:v for k,v in d.items() if k not in {"sense_records_by_gloss_language","indexed_form_records_by_script"}},sort_keys=True))
+          print("::notice title=Dump form and gloss breakdown::"+json.dumps({k:d[k] for k in ("sense_records_by_gloss_language","indexed_form_records_by_script")},sort_keys=True))
+          for q in json.loads((p/"quarantine.json").read_text())[:20]:
+              print("::notice title=Quarantined dump record::"+json.dumps(q,ensure_ascii=True).replace("%","%25"))
+          PY
+      - name: Preserve only Punjabi structured CC0 subset and receipts
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: wikidata-cc0-dump-${{ github.sha }}
+          path: ${{ runner.temp }}/npud-dump-output/
+          retention-days: 90
+          if-no-files-found: error

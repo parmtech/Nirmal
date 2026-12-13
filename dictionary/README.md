@@ -245,3 +245,33 @@ dictionary CI remains offline. No rights claim beyond the structured CC0
 policy, no permanent publication, no automatic lexical/semantic approval,
 and no mutation of the original 341 senses, 14 lexical holds or 332 corpus
 holds. Counts of keys or forms are not counts of unique words.
+
+## v0.9 — pinned dated bulk lexeme dump
+
+The v0.8 live catalog (3,780 IDs) and cumulative 600-lexeme research
+snapshot are verified in run 49097486484. To avoid thousands of further
+individual requests, the new workflow downloads one dated lexeme-only
+dump (2026-12-09) instead of the entire Wikidata item graph. Exact published
+size 498895044 bytes and SHA-1 are pinned from the official directory and
+checksum listing:
+https://dumps.wikimedia.org/wikidatawiki/entities/20261209/ .
+The scanner verifies the publisher's checksum and computes SHA-256 locally.
+
+    python3 dictionary/npud_wikidata_dump.py /local/wikidata-20261209-lexemes.json.bz2 /local/new-dump-output --prior-catalog /local/previous/raw/catalog.json
+
+The official one-entity-per-line JSON array is streamed through bzip2.
+Array framing and separators must be complete. All entities are counted;
+only exact Q58635 Punjabi lexemes are retained, with original line bytes,
+line number, hash, offsets, and source IDs. Missing dump revision IDs stay
+missing rather than invented. Unindexable Punjabi records are quarantined,
+not discarded. The pinned prior discovery is used for a set comparison:
+a dated dump is not necessarily the same inventory as the live Dec 13
+catalog. Report complete scan separately from complete indexing.
+
+A narrow dump-source manifest route uses the official structured CC0
+policy (https://www.wikidata.org/wiki/Wikidata:Database_download).
+The acquisition branch workflow makes one bounded download, does not
+upload the entire world dump, and retains the Punjabi subset plus source
+receipts and staging DB only on success. Offline tests use compressed
+synthetic arrays. Existing 341 editorial senses, held records, compiler
+and kernel remain untouched. No linguistic approval or execution authority.
