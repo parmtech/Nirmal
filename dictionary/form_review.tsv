@@ -1,0 +1,97 @@
+# surface|decision|candidate_locators|form_kind|editorial_note
+bai|needs_review||ambiguous_particle|Address/discourse use depends on local register; review needed.
+bana|candidate_link|seed:40|inflected_form|Observed bare verb stem; mood and action require context.
+bhaal|candidate_link|seed:17|inflected_form|Observed bare verb stem; mood and action require context.
+delete|candidate_link|ext:delete-loan|code_switch_component|Borrowed or code-switched component, not deletion authority.
+es|candidate_link|ext:is|oblique_variant|Oblique demonstrative candidate.
+ethe|candidate_link|seed:179|orthographic_variant|Here; location must be provided by context.
+falaana|candidate_link|seed:241|roman_variant|Placeholder, not a specific target or an unknown-word marker.
+haiga|needs_review|ext:hona|regional_inflection|Possible colloquial copular form; exact register/construction needs review.
+hove|candidate_link|ext:hona|inflected_form|Possible subjunctive/conditional form; not a direct instruction.
+hunne|candidate_link|seed:171|roman_variant|Candidate spelling, temporal sense remains ambiguous.
+kaddh|candidate_link|seed:24|inflected_form|Observed bare verb stem; mood and action require context.
+karke|candidate_link|ext:karke-part,ext:karke-cause|ambiguous_form|Conjunctive and causal uses remain separate.
+keha|candidate_link|seed:31|inflected_form|Past reporting form; speaker identity is context-dependent.
+khoj|candidate_link|seed:16|inflected_form|Observed bare verb stem; mood and action require context.
+kirpa|candidate_link|ext:kirpa|lexical_component|Standalone noun, also part of a polite request.
+labh|candidate_link|seed:15|inflected_form|Observed bare verb stem; mood and action require context.
+likh|candidate_link|seed:26|inflected_form|Observed bare verb stem; mood and action require context.
+met|candidate_link|seed:11|inflected_form|Observed bare verb stem; mood and action require context.
+ohne|candidate_link|ext:us-ne|actor_form|Colloquial actor-marked expression; not evidence of command authority.
+open|candidate_link|ext:open-loan|code_switch_component|Borrowed or code-switched component, not a whole command.
+os|candidate_link|ext:us|oblique_variant|Oblique demonstrative candidate; not speaker or location identity.
+othe|candidate_link|seed:180|orthographic_variant|There; location must be provided by context.
+parh|candidate_link|seed:25|inflected_form|Observed bare verb stem; mood and action require context.
+pya|needs_review|ext:paena|regional_inflection|Possible inflection or auxiliary; context and regional usage unresolved.
+rakh|candidate_link|seed:21|inflected_form|Observed bare verb stem; mood and action require context.
+reha|candidate_link|ext:rehna-stay,ext:rehna-aspect|ambiguous_form|Lexical and auxiliary readings retained; not a direct command.
+wali|candidate_link|ext:wala|inflected_form|Feminine agreement form; relation depends on surrounding noun.
+آکھیا|candidate_link|ext:aakhna|inflected_form|Past reporting form; sentence role requires context.
+اس|candidate_link|ext:is,ext:us|ambiguous_form|Unvowelled spelling may represent proximal or distal form.
+اساں|candidate_link|seed:190|oblique_variant|First-person plural-related form; regional case/actor use needs review.
+اسنوں|candidate_link|seed:197|script_variant|Object form candidate.
+اوس|candidate_link|ext:us|oblique_variant|Oblique demonstrative candidate; not speaker or location identity.
+اوسنوں|candidate_link|seed:198|orthographic_variant|Distal object form candidate.
+اوپن|candidate_link|ext:open-loan|code_switch_component|Borrowed or code-switched component, not a whole command.
+اے|candidate_link|seed:194,ext:hona|ambiguous_form|Possible demonstrative or copular use; both lexical candidates retained.
+بنا|candidate_link|seed:40|inflected_form|Observed bare verb stem; mood and action require context.
+بھال|candidate_link|seed:17|inflected_form|Observed bare verb stem; mood and action require context.
+تساں|candidate_link|seed:192|oblique_variant|Second-person-related variants; do not infer actor/imperative status.
+تسی|candidate_link|seed:192|oblique_variant|Second-person-related variants; do not infer actor/imperative status.
+دیواں|candidate_link|seed:19|inflected_form|First-person subjunctive-like form; not an imperative label.
+لبھ|candidate_link|seed:15|inflected_form|Observed bare verb stem; mood and action require context.
+لکھ|candidate_link|seed:26|inflected_form|Observed bare verb stem; mood and action require context.
+میٹ|candidate_link|seed:11|inflected_form|Observed bare verb stem; mood and action require context.
+نہ|candidate_link|seed:204|script_variant|Negative form; scope must be resolved separately.
+پڑھ|candidate_link|seed:25|inflected_form|Observed bare verb stem; mood and action require context.
+پیّا|needs_review|ext:paena|regional_inflection|Possible inflection or auxiliary; context and regional usage unresolved.
+ڈیلیٹ|candidate_link|ext:delete-loan|code_switch_component|Borrowed or code-switched component, not deletion authority.
+ڈے|needs_review|seed:19|regional_inflection|Possible regional give/auxiliary form; native review needed.
+کریساں|needs_review|seed:18|regional_inflection|Possible future/person form; native semantic review needed.
+کلھ|candidate_link|seed:166,seed:167|script_variant|Both past and future senses retained; timing not inferred.
+کڈھ|candidate_link|seed:24|inflected_form|Observed bare verb stem; mood and action require context.
+کھوج|candidate_link|seed:16|inflected_form|Observed bare verb stem; mood and action require context.
+کھولھو|needs_review|seed:267|orthographic_variant|Corrected corpus spelling needs independent Shahmukhi review.
+کے|needs_review||ambiguous_particle|May be a conjunctive, relational or code-switched form; do not assign one sense.
+ہنڑ|candidate_link|seed:170|script_variant|Observed spelling of a now-like form; not a verified timing value.
+ہووے|candidate_link|ext:hona|inflected_form|Possible subjunctive/conditional form; not a direct instruction.
+ਅਸਾਂ|candidate_link|seed:190|oblique_variant|First-person plural-related form; regional case/actor use needs review.
+ਆਖਿਆ|candidate_link|ext:aakhna|inflected_form|Past reporting form; sentence role requires context.
+ਇਸ|candidate_link|ext:is|oblique_variant|Oblique demonstrative candidate.
+ਏ|candidate_link|seed:194,ext:hona|ambiguous_form|Possible demonstrative or copular use; both lexical candidates retained.
+ਏਥੇ|candidate_link|seed:179|orthographic_variant|Here; location must be provided by context.
+ਏਸ|candidate_link|ext:is|oblique_variant|Oblique demonstrative candidate.
+ਏਹ|candidate_link|seed:194|orthographic_variant|Colloquial written demonstrative.
+ਓਥੇ|candidate_link|seed:180|orthographic_variant|There; location must be provided by context.
+ਓਪਨ|candidate_link|ext:open-loan|code_switch_component|Borrowed or code-switched component, not a whole command.
+ਓਸ|candidate_link|ext:us|oblique_variant|Oblique demonstrative candidate; not speaker or location identity.
+ਓਸਨੂੰ|candidate_link|seed:198|orthographic_variant|Distal object form candidate.
+ਓਹ|candidate_link|seed:193|orthographic_variant|Demonstrative form; not a resolved referent.
+ਓਹਨੂੰ|candidate_link|seed:198|orthographic_variant|Demonstrative object form; context determines the referent.
+ਓਹਨੇ|candidate_link|ext:us-ne|actor_form|Colloquial actor-marked expression; not evidence of command authority.
+ਕਰਕੇ|candidate_link|ext:karke-part,ext:karke-cause|ambiguous_form|Conjunctive and causal uses remain separate.
+ਕਰੇਸਾਂ|needs_review|seed:18|regional_inflection|Possible future/person form; native semantic review needed.
+ਕਿਰਪਾ|candidate_link|ext:kirpa|lexical_component|Standalone noun, also part of a polite request.
+ਕਿਹਾ|candidate_link|seed:31|inflected_form|Past reporting form; speaker identity is context-dependent.
+ਕੇ|needs_review||ambiguous_particle|May be a conjunctive, relational or code-switched form; do not assign one sense.
+ਕੱਢ|candidate_link|seed:24|inflected_form|Observed bare verb stem; mood and action require context.
+ਖੋਜ|candidate_link|seed:16|inflected_form|Observed bare verb stem; mood and action require context.
+ਖੋਲੋ|candidate_link|seed:267|orthographic_variant|Polite/open form candidate; exact spelling and register pending review.
+ਡਿਲੀਟ|candidate_link|ext:delete-loan|code_switch_component|Borrowed or code-switched component, not deletion authority.
+ਡੇ|needs_review|seed:19|regional_inflection|Possible regional give/auxiliary form; native review needed.
+ਤੁਸਾਂ|candidate_link|seed:192|oblique_variant|Second-person-related variants; do not infer actor/imperative status.
+ਤੁਸੀ|candidate_link|seed:192|oblique_variant|Second-person-related variants; do not infer actor/imperative status.
+ਦੇਵਾਂ|candidate_link|seed:19|inflected_form|First-person subjunctive-like form; not an imperative label.
+ਪਿਆ|needs_review|ext:paena|regional_inflection|Possible inflection or auxiliary; context and regional usage unresolved.
+ਪੜ੍ਹ|candidate_link|seed:25|inflected_form|Observed bare verb stem; mood and action require context.
+ਬਈ|needs_review||ambiguous_particle|Address/discourse use depends on local register; review needed.
+ਬਣਾ|candidate_link|seed:40|inflected_form|Observed bare verb stem; mood and action require context.
+ਭਾਲ|candidate_link|seed:17|inflected_form|Observed bare verb stem; mood and action require context.
+ਮੇਟ|candidate_link|seed:11|inflected_form|Observed bare verb stem; mood and action require context.
+ਰਿਹਾ|candidate_link|ext:rehna-stay,ext:rehna-aspect|ambiguous_form|Lexical and auxiliary readings retained; not a direct command.
+ਰੱਖ|candidate_link|seed:21|inflected_form|Observed bare verb stem; mood and action require context.
+ਲਿਖ|candidate_link|seed:26|inflected_form|Observed bare verb stem; mood and action require context.
+ਲੱਭ|candidate_link|seed:15|inflected_form|Observed bare verb stem; mood and action require context.
+ਵਾਲੀ|candidate_link|ext:wala|inflected_form|Feminine agreement form; relation depends on surrounding noun.
+ਹੈਗਾ|needs_review|ext:hona|regional_inflection|Possible colloquial copular form; exact register/construction needs review.
+ਹੋਵੇ|candidate_link|ext:hona|inflected_form|Possible subjunctive/conditional form; not a direct instruction.

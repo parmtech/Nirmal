@@ -1,0 +1,63 @@
+# key|headword|Roman candidates|Shahmukhi candidates|pos|domain|English gloss|original Punjabi gloss
+hona|ਹੋਣਾ|hona|ہونا|verb|state|be, exist or happen|ਕਿਸੇ ਹਾਲਤ ਵਿੱਚ ਹੋਣਾ ਜਾਂ ਕਿਸੇ ਘਟਨਾ ਦਾ ਵਾਪਰਨਾ।
+rehna-stay|ਰਹਿਣਾ|rehna,rahina|رہنا|verb|state|stay or remain|ਕਿਸੇ ਥਾਂ ਜਾਂ ਹਾਲਤ ਵਿੱਚ ਟਿਕੇ ਰਹਿਣਾ।
+rehna-aspect|ਰਹਿਣਾ|rehna|رہنا|verb|grammar|continue, or form part of a continuing-action construction|ਚੱਲ ਰਹੀ ਕਿਰਿਆ ਜਾਂ ਹਾਲਤ ਦੀ ਲਗਾਤਾਰਤਾ ਦਰਸਾਉਣ ਵਿੱਚ ਵਰਤਿਆ ਜਾਣ ਵਾਲਾ ਕਿਰਿਆ ਰੂਪ।
+aakhna|ਆਖਣਾ|aakhna,akhna|آکھنا|verb|communication|say or tell|ਕੋਈ ਗੱਲ ਬੋਲ ਕੇ ਦੱਸਣੀ।
+kirpa|ਕਿਰਪਾ|kirpa|کرپا|noun|politeness|kindness or favour|ਮਿਹਰ ਜਾਂ ਦਇਆ ਦਾ ਭਾਵ; ਬੇਨਤੀ ਵਿੱਚ ਵੀ ਵਰਤਿਆ ਜਾਂਦਾ ਹੈ।
+wala|ਵਾਲਾ|wala,vala|والا|adjective|grammar|associated with or characterized by|ਕਿਸੇ ਚੀਜ਼, ਕੰਮ, ਥਾਂ ਜਾਂ ਗੁਣ ਨਾਲ ਸਬੰਧ ਦਰਸਾਉਣ ਵਾਲਾ ਸ਼ਬਦ।
+is|ਇਸ|is|اس|pronoun|grammar|this, oblique or dependent form|ਇਹ ਦਾ ਉਹ ਰੂਪ ਜੋ ਕਾਰਕ ਜਾਂ ਸਬੰਧ ਦਰਸਾਉਣ ਵਾਲੇ ਸ਼ਬਦ ਨਾਲ ਆਉਂਦਾ ਹੈ।
+us|ਉਸ|us|اس|pronoun|grammar|that, oblique or dependent form|ਉਹ ਦਾ ਉਹ ਰੂਪ ਜੋ ਕਾਰਕ ਜਾਂ ਸਬੰਧ ਦਰਸਾਉਣ ਵਾਲੇ ਸ਼ਬਦ ਨਾਲ ਆਉਂਦਾ ਹੈ।
+us-ne|ਉਸ ਨੇ|us ne|اس نے|phrase|grammar|that person as the actor in a suitable clause|ਕਿਸੇ ਦੱਸੇ ਹੋਏ ਵਿਅਕਤੀ ਨੂੰ ਕਿਰਿਆ ਦੇ ਕਰਤਾ ਵਜੋਂ ਦਰਸਾਉਣ ਵਾਲਾ ਰੂਪ।
+karke-part|ਕਰਕੇ|karke|کر کے|verb|grammar|having done, conjunctive form of do|ਕੋਈ ਕੰਮ ਕਰਨ ਤੋਂ ਬਾਅਦ ਦੂਜੀ ਕਿਰਿਆ ਨਾਲ ਜੋੜਨ ਵਾਲਾ ਰੂਪ।
+karke-cause|ਕਰਕੇ|karke|کر کے|postposition|grammar|because of, depending on context|ਕਿਸੇ ਕਾਰਨ ਜਾਂ ਵਜ੍ਹਾ ਕਰਕੇ ਹੋਈ ਗੱਲ ਦਾ ਸਬੰਧ ਦਰਸਾਉਂਦਾ ਹੈ।
+open-loan|ਓਪਨ|open|اوپن|loanword|computing|English-derived stem used in open-related expressions|ਅੰਗਰੇਜ਼ੀ ਤੋਂ ਆਇਆ ਰੂਪ ਜੋ ਓਪਨ ਕਰਨਾ ਵਰਗੇ ਪ੍ਰਗਟਾਵਿਆਂ ਵਿੱਚ ਆਉਂਦਾ ਹੈ।
+delete-loan|ਡਿਲੀਟ|delete|ڈیلیٹ|loanword|computing|English-derived stem used in deletion-related expressions|ਅੰਗਰੇਜ਼ੀ ਤੋਂ ਆਇਆ ਰੂਪ ਜੋ ਡਿਲੀਟ ਕਰਨਾ ਵਰਗੇ ਪ੍ਰਗਟਾਵਿਆਂ ਵਿੱਚ ਆਉਂਦਾ ਹੈ।
+paena|ਪੈਣਾ|paina,paena||verb|state|fall or come to lie, depending on context|ਡਿੱਗਣਾ ਜਾਂ ਕਿਸੇ ਥਾਂ ਜਾਂ ਹਾਲਤ ਵਿੱਚ ਪੈ ਜਾਣਾ; ਹੋਰ ਕਿਰਿਆਵਾਂ ਨਾਲ ਭਾਵ ਬਦਲ ਸਕਦਾ ਹੈ।
+roti|ਰੋਟੀ|roti|روٹی|noun|food|flatbread, or a meal in context|ਆਟੇ ਦੀ ਪਕਾਈ ਹੋਈ ਰੋਟੀ; ਪ੍ਰਸੰਗ ਅਨੁਸਾਰ ਖਾਣੇ ਲਈ ਵੀ ਕਿਹਾ ਜਾਂਦਾ ਹੈ।
+dudh|ਦੁੱਧ|dudh,duddh|دودھ|noun|food|milk|ਦੁੱਧ ਦੇਣ ਵਾਲੇ ਜੀਵਾਂ ਤੋਂ ਮਿਲਣ ਵਾਲਾ ਤਰਲ ਪਦਾਰਥ।
+cha-tea|ਚਾਹ|chah,cha||noun|food|tea|ਚਾਹ ਦੀ ਪੱਤੀ ਤੋਂ ਬਣਾਇਆ ਜਾਣ ਵਾਲਾ ਪੀਣ ਵਾਲਾ ਪਦਾਰਥ।
+cha-desire|ਚਾਹ|chah,cha|چاہ|noun|emotion|wish or desire|ਕਿਸੇ ਚੀਜ਼ ਨੂੰ ਪ੍ਰਾਪਤ ਕਰਨ ਜਾਂ ਕੋਈ ਕੰਮ ਕਰਨ ਦੀ ਇੱਛਾ।
+loon|ਲੂਣ|loon,lun|لون|noun|food|salt|ਖਾਣੇ ਵਿੱਚ ਸਲੂਣਾ ਸੁਆਦ ਲਿਆਉਣ ਲਈ ਵਰਤਿਆ ਜਾਣ ਵਾਲਾ ਪਦਾਰਥ।
+khand|ਖੰਡ|khand|کھنڈ|noun|food|sugar|ਮਿੱਠਾਸ ਲਈ ਵਰਤਿਆ ਜਾਣ ਵਾਲਾ ਦਾਣੇਦਾਰ ਪਦਾਰਥ।
+chaul|ਚੌਲ|chaul|چاول|noun|food|rice grains|ਝੋਨੇ ਤੋਂ ਤਿਆਰ ਕੀਤੇ ਖਾਣਯੋਗ ਦਾਣੇ।
+dal|ਦਾਲ|dal,daal|دال|noun|food|pulse or cooked lentils|ਦਾਲਾਂ ਦੇ ਦਾਣੇ ਜਾਂ ਉਨ੍ਹਾਂ ਤੋਂ ਬਣਿਆ ਖਾਣਾ।
+sabzi|ਸਬਜ਼ੀ|sabzi|سبزی|noun|food|vegetable or cooked vegetable dish|ਖਾਣਯੋਗ ਸਬਜ਼ੀ ਜਾਂ ਉਸ ਤੋਂ ਤਿਆਰ ਕੀਤਾ ਖਾਣਾ।
+kapra|ਕੱਪੜਾ|kapra,kappra|کپڑا|noun|daily_life|cloth or garment|ਪਹਿਨਣ ਜਾਂ ਹੋਰ ਵਰਤੋਂ ਲਈ ਤਿਆਰ ਕੀਤੀ ਬੁਣੀ ਜਾਂ ਬਣੀ ਸਮੱਗਰੀ।
+jutti|ਜੁੱਤੀ|jutti|جتی|noun|daily_life|shoe or footwear|ਪੈਰ ਵਿੱਚ ਪਹਿਨੀ ਜਾਣ ਵਾਲੀ ਚੀਜ਼।
+kandh|ਕੰਧ|kandh|کندھ|noun|home|wall|ਕਮਰੇ ਜਾਂ ਥਾਂ ਦੀ ਹੱਦ ਬਣਾਉਣ ਵਾਲੀ ਖੜ੍ਹੀ ਬਣਤਰ।
+chhat|ਛੱਤ|chhat|چھت|noun|home|roof or ceiling|ਇਮਾਰਤ ਜਾਂ ਕਮਰੇ ਨੂੰ ਉੱਪਰੋਂ ਢੱਕਣ ਵਾਲੀ ਬਣਤਰ।
+mez|ਮੇਜ਼|mez|میز|noun|home|table|ਚੀਜ਼ਾਂ ਰੱਖਣ ਜਾਂ ਕੰਮ ਕਰਨ ਲਈ ਸਮਤਲ ਉੱਪਰਲਾ ਹਿੱਸਾ ਵਾਲਾ ਫਰਨੀਚਰ।
+kursi|ਕੁਰਸੀ|kursi|کرسی|noun|home|chair|ਇੱਕ ਵਿਅਕਤੀ ਦੇ ਬੈਠਣ ਲਈ ਬਣਿਆ ਫਰਨੀਚਰ।
+manja|ਮੰਜਾ|manja|منجا|noun|home|cot or bed|ਬੈਠਣ ਜਾਂ ਲੇਟਣ ਲਈ ਬਣਿਆ ਮੰਜਾ।
+rasoi|ਰਸੋਈ|rasoi|رسوئی|noun|home|kitchen|ਖਾਣਾ ਬਣਾਉਣ ਲਈ ਵਰਤੀ ਜਾਂਦੀ ਥਾਂ।
+gilas|ਗਿਲਾਸ|gilas,glass|گلاس|noun|home|drinking glass|ਤਰਲ ਪਦਾਰਥ ਪੀਣ ਲਈ ਵਰਤਿਆ ਜਾਣ ਵਾਲਾ ਬਰਤਨ।
+bartan|ਬਰਤਨ|bartan|برتن|noun|home|vessel or utensil|ਖਾਣਾ ਬਣਾਉਣ, ਰੱਖਣ ਜਾਂ ਪਰੋਸਣ ਲਈ ਵਰਤੀ ਜਾਣ ਵਾਲੀ ਚੀਜ਼।
+meenh|ਮੀਂਹ|meenh,minh||noun|nature|rain|ਬੱਦਲਾਂ ਤੋਂ ਧਰਤੀ ਉੱਤੇ ਡਿੱਗਦੀਆਂ ਪਾਣੀ ਦੀਆਂ ਬੂੰਦਾਂ।
+baddal|ਬੱਦਲ|baddal,badal|بادل|noun|nature|cloud|ਅਸਮਾਨ ਵਿੱਚ ਪਾਣੀ ਦੀਆਂ ਬਾਰੀਕ ਬੂੰਦਾਂ ਜਾਂ ਬਰਫ਼ ਦੇ ਕਣਾਂ ਦਾ ਸਮੂਹ।
+school|ਸਕੂਲ|school,skool|سکول|noun|education|school|ਪੜ੍ਹਾਈ ਅਤੇ ਸਿੱਖਿਆ ਦੇਣ ਵਾਲੀ ਸੰਸਥਾ।
+bazar|ਬਾਜ਼ਾਰ|bazar,bazaar|بازار|noun|commerce|market|ਖਰੀਦੋ-ਫ਼ਰੋਖ਼ਤ ਕਰਨ ਵਾਲੀਆਂ ਦੁਕਾਨਾਂ ਜਾਂ ਲੋਕਾਂ ਦੀ ਥਾਂ।
+paisa|ਪੈਸਾ|paisa|پیسہ|noun|commerce|money or a small monetary unit|ਖਰੀਦੋ-ਫ਼ਰੋਖ਼ਤ ਵਿੱਚ ਵਰਤਿਆ ਜਾਣ ਵਾਲਾ ਧਨ ਜਾਂ ਛੋਟੀ ਮੁਦਰਾ ਇਕਾਈ।
+rupaya|ਰੁਪਇਆ|rupaya,rupaiya|روپیہ|noun|commerce|rupee|ਕਈ ਦੇਸ਼ਾਂ ਵਿੱਚ ਵਰਤੀ ਜਾਂਦੀ ਮੁਦਰਾ ਦੀ ਇਕਾਈ।
+gaddi|ਗੱਡੀ|gaddi|گڈی|noun|transport|vehicle or carriage|ਸਫ਼ਰ ਜਾਂ ਸਮਾਨ ਲਿਜਾਣ ਲਈ ਵਰਤੀ ਜਾਂਦੀ ਸਵਾਰੀ।
+bus|ਬੱਸ|bus,bass|بس|noun|transport|bus|ਇੱਕੋ ਵਾਰ ਕਈ ਯਾਤਰੀਆਂ ਨੂੰ ਲਿਜਾਣ ਵਾਲਾ ਸੜਕੀ ਵਾਹਨ।
+rail|ਰੇਲ|rail|ریل|noun|transport|train or railway, in context|ਪਟੜੀ ਉੱਤੇ ਚੱਲਣ ਵਾਲੀ ਸਵਾਰੀ ਜਾਂ ਉਸ ਨਾਲ ਸਬੰਧਤ ਪ੍ਰਬੰਧ।
+khet|ਖੇਤ|khet|کھیت|noun|agriculture|field|ਫ਼ਸਲ ਉਗਾਉਣ ਲਈ ਵਰਤੀ ਜਾਂਦੀ ਜ਼ਮੀਨ।
+kisan|ਕਿਸਾਨ|kisan,kisaan|کسان|noun|people|farmer|ਖੇਤੀ ਕਰਨ ਵਾਲਾ ਵਿਅਕਤੀ।
+dukan|ਦੁਕਾਨ|dukan,dukaan|دکان|noun|commerce|shop|ਸਮਾਨ ਜਾਂ ਸੇਵਾਵਾਂ ਵੇਚਣ ਦੀ ਥਾਂ।
+adhyapak|ਅਧਿਆਪਕ|adhyapak||noun|education|teacher|ਦੂਜਿਆਂ ਨੂੰ ਸਿੱਖਿਆ ਦੇਣ ਵਾਲਾ ਵਿਅਕਤੀ।
+vidyarthi|ਵਿਦਿਆਰਥੀ|vidyarthi||noun|education|student|ਪੜ੍ਹਾਈ ਜਾਂ ਸਿੱਖਿਆ ਪ੍ਰਾਪਤ ਕਰਨ ਵਾਲਾ ਵਿਅਕਤੀ।
+davai|ਦਵਾਈ|davai,dawai|دوائی|noun|health|medicine|ਬਿਮਾਰੀ ਜਾਂ ਲੱਛਣ ਦੇ ਇਲਾਜ ਲਈ ਵਰਤਿਆ ਜਾਣ ਵਾਲਾ ਪਦਾਰਥ।
+doctor|ਡਾਕਟਰ|doctor,daktar|ڈاکٹر|noun|health|doctor, in healthcare context|ਸਿਹਤ ਦੀ ਜਾਂਚ ਅਤੇ ਇਲਾਜ ਕਰਨ ਵਾਲਾ ਯੋਗ ਚਿਕਿਤਸਕ।
+mariz|ਮਰੀਜ਼|mariz,mareez|مریض|noun|health|patient|ਸਿਹਤ ਦੀ ਸਮੱਸਿਆ ਲਈ ਦੇਖਭਾਲ ਜਾਂ ਇਲਾਜ ਪ੍ਰਾਪਤ ਕਰਨ ਵਾਲਾ ਵਿਅਕਤੀ।
+hospital|ਹਸਪਤਾਲ|haspatal,hospital|ہسپتال|noun|health|hospital|ਮਰੀਜ਼ਾਂ ਦੀ ਜਾਂਚ, ਇਲਾਜ ਅਤੇ ਦੇਖਭਾਲ ਲਈ ਬਣੀ ਸੰਸਥਾ।
+daurna|ਦੌੜਨਾ|daurna|دوڑنا|verb|motion|run on foot|ਪੈਰਾਂ ਨਾਲ ਤੇਜ਼ੀ ਨਾਲ ਅੱਗੇ ਵਧਣਾ।
+turna|ਤੁਰਨਾ|turna|ترنا|verb|motion|walk or set out|ਪੈਦਲ ਚੱਲਣਾ ਜਾਂ ਕਿਸੇ ਥਾਂ ਵੱਲ ਰਵਾਨਾ ਹੋਣਾ।
+chukna|ਚੁੱਕਣਾ|chukna,chukkna|چکنا|verb|action|lift or pick up|ਕਿਸੇ ਚੀਜ਼ ਨੂੰ ਹੇਠੋਂ ਉੱਪਰ ਚੁੱਕਣਾ।
+dhona|ਧੋਣਾ|dhona|دھونا|verb|action|wash|ਪਾਣੀ ਜਾਂ ਹੋਰ ਢੁੱਕਵੇਂ ਪਦਾਰਥ ਨਾਲ ਮੈਲ ਦੂਰ ਕਰਨੀ।
+pakauna|ਪਕਾਉਣਾ|pakauna|پکاؤنا|verb|food|cook|ਖਾਣੇ ਨੂੰ ਗਰਮੀ ਦੇ ਕੇ ਤਿਆਰ ਕਰਨਾ।
+katna|ਕੱਟਣਾ|katna,kattna|کٹنا|verb|action|cut|ਕਿਸੇ ਚੀਜ਼ ਨੂੰ ਵੰਡਣਾ ਜਾਂ ਉਸਦਾ ਹਿੱਸਾ ਵੱਖਰਾ ਕਰਨਾ।
+khedna|ਖੇਡਣਾ|khedna|کھیڈنا|verb|action|play a game|ਮਨੋਰੰਜਨ ਜਾਂ ਮੁਕਾਬਲੇ ਦੀ ਖੇਡ ਵਿੱਚ ਹਿੱਸਾ ਲੈਣਾ।
+launa|ਲਾਉਣਾ|launa|لاؤنا|verb|action|apply, attach or put, in context|ਕਿਸੇ ਚੀਜ਼ ਨੂੰ ਕਿਸੇ ਥਾਂ ਲਗਾਉਣਾ; ਭਾਵ ਪ੍ਰਸੰਗ ਅਨੁਸਾਰ ਬਦਲਦਾ ਹੈ।
+utarna|ਉਤਾਰਨਾ|utarna|اتارنا|verb|action|take down or remove something worn|ਕਿਸੇ ਚੀਜ਼ ਨੂੰ ਉੱਪਰੋਂ ਹੇਠਾਂ ਲਿਆਉਣਾ ਜਾਂ ਪਹਿਨੀ ਚੀਜ਼ ਲਾਹੁਣੀ।
+pehnna|ਪਹਿਨਣਾ|pehnna,pahinna|پہننا|verb|action|wear or put on|ਕੱਪੜਾ ਜਾਂ ਹੋਰ ਪਹਿਨਣ ਵਾਲੀ ਚੀਜ਼ ਸਰੀਰ ਉੱਤੇ ਪਾਉਣੀ।
+udeekna|ਉਡੀਕਣਾ|udeekna,udikna|اڈیکنا|verb|time|wait|ਕਿਸੇ ਵਿਅਕਤੀ, ਚੀਜ਼ ਜਾਂ ਘਟਨਾ ਦੀ ਉਡੀਕ ਕਰਨੀ।

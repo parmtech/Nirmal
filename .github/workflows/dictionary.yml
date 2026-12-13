@@ -23,6 +23,9 @@ jobs:
           python3 dictionary/npud.py summary > results/dictionary-summary.json
           python3 dictionary/npud.py export-jsonl > results/dictionary.jsonl
           python3 dictionary/npud.py audit-corpus > results/corpus-gaps.json
+          python3 dictionary/npud_expansion.py summary > results/expanded-summary.json
+          python3 dictionary/npud_expansion.py export-jsonl > results/expanded-dictionary.jsonl
+          python3 dictionary/npud_expansion.py audit-corpus > results/expanded-corpus-review.json
           python3 - <<'PY'
           import json
           from pathlib import Path
@@ -30,6 +33,10 @@ jobs:
           audit=json.loads(Path("results/corpus-gaps.json").read_text())
           print("::notice title=Dictionary seed::" + json.dumps(summary, ensure_ascii=False, sort_keys=True))
           print("::notice title=Corpus token gap audit::" + json.dumps({k:v for k,v in audit.items() if k!="gaps"}, sort_keys=True))
+          expanded=json.loads(Path("results/expanded-summary.json").read_text())
+          review=json.loads(Path("results/expanded-corpus-review.json").read_text())
+          print("::notice title=Dictionary v0.3 expansion::" + json.dumps(expanded, ensure_ascii=False, sort_keys=True))
+          print("::notice title=Corpus form review v0.3::" + json.dumps({k:v for k,v in review.items() if k not in {"remaining_gaps", "review_evidence"}}, sort_keys=True))
           PY
       - name: Preserve dictionary and lexical gap evidence
         if: always()

@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "revision": "0.3.0",
+  "production_approved": false,
+  "source_id": "npud_expansion_v03",
+  "source_kind": "original_editorial",
+  "review_source_id": "npud_corpus_form_review_v03",
+  "base_commit": "2d718aae77b14d4c81ee28474d94bb9db4b9ef3f",
+  "external_records": 0,
+  "files": {
+    "expansion.tsv": {
+      "sha256": "019d48f6ce21c3c0981367d45f2ffe2c8c90e049e9f3e3912bafc1effce9e52f",
+      "git_blob": "308339343206565fdf8fee1f41d0da5b02a57e7d"
+    },
+    "form_review.tsv": {
+      "sha256": "3415b398ac855824bff4903a6305f1fbc3bdf333368f9fe8ba727ca78b25dca3",
+      "git_blob": "a56617e7d62746c856bed491e0b25c0e5a33e211"
+    }
+  },
+  "corpus": {
+    "path": "compiler/tests/fixtures/dialect-forms-2752.tsv",
+    "sha256": "504807e1f16ba2475abd7a5f7d9c0919e85ed93c2681e51dbfd0aacfbb181507",
+    "git_blob": "e4e58124f6931269bf301532d85f23a643177e28",
+    "rows": 2752
+  },
+  "counts": {
+    "new_senses": 62,
+    "reviewed_keys": 96,
+    "candidate_links": 82,
+    "held_keys": 14
+  },
+  "notes": "Original editorial glosses and candidate links, based on existing project seed and corpus. No independent regional certification. Held forms remain excluded from lexical matching."
+}
