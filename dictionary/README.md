@@ -172,3 +172,43 @@ network acquisition must remain a failure, never replaced by synthetic data.
 
 ### Source-pilot compatibility follow-up
 The first bounded real-source run 49089227488 failed; its raw job logs could not be retrieved through the connector. The exact root cause is therefore not confirmed. Inspection of the actual L8370 documentation reveals source-defined representation tags longer than standard BCP 47 subtags (e.g. pnb-x-Q112887037). Preserve these as source metadata for Wikidata representations and glosses, without reclassifying them as dialects. Added regression and bounded diagnostic annotations for acquisition failures. No synthetic fallback or automatic real-source success claim.
+
+## v0.7 — bounded source discovery, lexical batch and coverage audit
+
+The successful six-lexeme source pilot is recorded in PR #382 and Actions
+run 49089327346. Its data is independent of the 341 original editorial
+senses. The next bounded acquisition queries Wikidata's official Punjabi
+lexeme language item Q58635 and retrieves at most 200 distinct lexemes,
+including the six pilot IDs. This is a deterministic bounded selection
+from a live query result, not a representative sample or full source dump.
+
+    python3 dictionary/npud_wikidata_batch.py /local/new-batch-directory --limit 200
+
+The query model follows the official Punjabi documentation:
+https://www.wikidata.org/wiki/Wikidata:Lexicographical_data/Documentation/Languages/pa/modeling .
+License and API guidance:
+https://www.wikidata.org/wiki/Wikidata:Licensing
+and https://www.wikidata.org/wiki/Wikidata:Data_access .
+Only structured CC0 data is retrieved. Sequential batches contain at most
+20 entities, below the documented 50-entity API limit; bounded response
+sizes and timeouts apply. No credentials, downloads of cited media, parallel
+bursts or automatic retries. A missing or mismatched entity or failed
+request aborts the acquisition. Large-scale full collection should use an
+appropriate dump or data export rather than unbounded API requests.
+
+Raw decoded response JSON bytes and request URLs are retained with SHA-256
+and source revision receipts. Source IDs are deduplicated before staging;
+distinct senses are not merged. A record that fails the existing importer
+projection is listed in quarantine.json and remains in its original source
+response. Only accepted records go into the pinned JSONL and separate SQLite
+research database. The known six-lexeme pilot and two cross-script lookups
+must still pass. A successful run publishes a 14-day CI artifact, not a
+permanent repository dataset.
+
+The report distinguishes source lexemes, source senses, indexed form
+records, unique Wikidata form IDs and distinct normalized lookup keys.
+It measures overlaps with the original 341-sense dictionary and token
+matches on the 2,752-row editorial corpus, not semantic correctness or
+language coverage. Source-only matches and evidence for the 14 held keys
+do not promote a record or change any runtime intent, permission, compiler
+or kernel behavior. All 332 corpus holdouts remain unchanged.
