@@ -184,6 +184,29 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     trapped = subprocess.run([str(work / "array-overflow")], cwd=work, env=env, capture_output=True, timeout=10)
     assert trapped.returncode == -signal.SIGILL, (trapped.returncode, trapped.stderr)
 
+    residues = work / "residues.nirmal"
+    residues.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ i=0; ਬਦਲ ਕੁੱਲ=0; "
+        "ਜਦਤੱਕ i < 12 { ਕੁੱਲ=ਕੁੱਲ+i%5; i=i+1; } ਵਾਪਸ ਕੁੱਲ; }\n",
+        encoding="utf-8",
+    )
+    residue_ir = compile("emit-ir", residues, None, "--entry", "ਮੁੱਖ").stdout
+    assert b"@llvm.sadd.with.overflow.i32" not in residue_ir
+    compile("build", residues, work / "residues", "-O2")
+    execute(work / "residues", 21)
+
+    residue_overflow = work / "residue-overflow.nirmal"
+    residue_overflow.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ i=500000000; ਬਦਲ ਕੁੱਲ=900000000; "
+        "ਜਦਤੱਕ i < 500000003 { ਕੁੱਲ=ਕੁੱਲ+i%900000000; i=i+1; } ਵਾਪਸ ਕੁੱਲ; }\n",
+        encoding="utf-8",
+    )
+    residue_overflow_ir = compile("emit-ir", residue_overflow, None, "--entry", "ਮੁੱਖ").stdout
+    assert b"@llvm.sadd.with.overflow.i32" in residue_overflow_ir
+    compile("build", residue_overflow, work / "residue-overflow", "-O2")
+    trapped = subprocess.run([str(work / "residue-overflow")], cwd=work, env=env, capture_output=True, timeout=10)
+    assert trapped.returncode == -signal.SIGILL, (trapped.returncode, trapped.stderr)
+
     # Rebuild the compiler core with the installed Nirmal tool.
     local=work/"emitter.nirmal";shutil.copy2(root/"compiler/selfhost/emitter.nirmal",local)
     rebuilt=work/"rebuilt-emitter"

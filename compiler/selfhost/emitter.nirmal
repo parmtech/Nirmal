@@ -4604,8 +4604,8 @@
 // Loop-counter/accumulator proof (stage0 proven_accumulators +
 // proven_loop_increment mirror, E75): function body token
 // pre-scan naal sirf oh checked add/sub trap dead hunda hai
-// jithe proof pakka hove — accumulator s = s +/- i ja s = s
-// +/- k direct top-level (nested nahi) i < bound loop vich,
+// jithe proof pakka hove — direct top-level accumulation
+// of i, a literal, or i % positive literal in i < bound loops,
 // s/i ikko literal bind, hor koi write/borrow nahi, i da ikko
 // write i = i + 1, closed-form total type vich fit; counter
 // i = i + 1 (i < bound) ja i = i - 1 (i > bound) ikko write.
@@ -4866,9 +4866,16 @@
                     ਬਦਲ ਓਮੁੱਲ = 0;
                     ਜੇ ਟੋਕਨਕਿਸਮ[i + 4] == 0
                         && ਨਾਂਬਰਾਬਰ(s, ਟੋਕਨਸ਼ੁਰੂ[i + 4], ਟੋਕਨਲੰਬ[i + 4],
-                            ਟੋਕਨਸ਼ੁਰੂ[c0], ਟੋਕਨਲੰਬ[c0])
-                        && ਟੋਕਨਚਿੰਨ੍ਹ(i + 5, 59) {
-                        ਓਕਿਸਮ = 0;
+                            ਟੋਕਨਸ਼ੁਰੂ[c0], ਟੋਕਨਲੰਬ[c0]) {
+                        ਜੇ ਟੋਕਨਚਿੰਨ੍ਹ(i + 5, 59) { ਓਕਿਸਮ = 0; }
+                        ਨਹੀਂਤਾਂ ਜੇ ਟੋਕਨਚਿੰਨ੍ਹ(i + 5, 37)
+                            && ਸਬੂਤਅੰਕ(i + 6) > 0
+                            && ਟੋਕਨਚਿੰਨ੍ਹ(i + 7, 59) {
+                            // A nonnegative counter mod k stays in [0,k-1].
+                            // The proof below bounds every accumulator prefix.
+                            ਓਕਿਸਮ = 1;
+                            ਓਮੁੱਲ = ਸਬੂਤਅੰਕ(i + 6) - 1;
+                        }
                     }
                     ਜੇ ਟੋਕਨਕਿਸਮ[i + 4] == 1 && ਟੋਕਨਮੁੱਲ[i + 4] >= 0
                         && ਟੋਕਨਚਿੰਨ੍ਹ(i + 5, 59) {
