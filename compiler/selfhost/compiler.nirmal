@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: Apache-2.0
+// Installed self-hosted compiler driver. Compiler policy is Nirmal.
+// Private POSIX shim supplies argv, subprocesses and output publication.
+ਬਾਹਰੀ ਕੰਮ nh_begin() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_byte(b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_sibling() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_stage(out: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_slot(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_run(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_readbyte(slot: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_publish(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_show(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+
+ਕੰਮ ਦਲੀਲਪਾਓ(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(s) == 0 || nh_begin() != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਜੇ nh_byte(ਬਾਈਟ(s, i)) != 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਸਾਥੀ(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਵਾਪਸ ਦਲੀਲਪਾਓ(s) && nh_sibling() == 0;
+}
+ਕੰਮ ਵਰਤੋਂ() {
+    ਲਿਖੋ("nirmal-self 0.1 (experimental Nirmal driver)\n");
+    ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--single-core] [-O0|-O2|-O3] [-o NEW_FILE] [--clang PATH]\n");
+    ਲਿਖੋ("Native target: x86-64 Linux. LLVM/Clang backend. Output files must not already exist.\n");
+    ਲਿਖੋ("emit-obj/build require -o; check has no output. Float flags: --fma-contract --float-reassoc.\n");
+}
+ਕੰਮ ਏਲਫ(slot: ਪੂਰਨ੩੨, object: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ nh_readbyte(slot,0) != 127 || nh_readbyte(slot,1) != 69
+        || nh_readbyte(slot,2) != 76 || nh_readbyte(slot,3) != 70
+        || nh_readbyte(slot,4) != 2 || nh_readbyte(slot,5) != 1
+        || nh_readbyte(slot,6) != 1 || nh_readbyte(slot,17) != 0
+        || nh_readbyte(slot,18) != 62 || nh_readbyte(slot,19) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ t = nh_readbyte(slot,16);
+    ਜੇ object { ਵਾਪਸ t == 1; }
+    ਵਾਪਸ t == 2 || t == 3;
+}
+ਕੰਮ ਚਾਲਕ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() == 2 {
+        ਜੇ ਦਲੀਲ(1) == "--help" || ਦਲੀਲ(1) == "-h" { ਵਰਤੋਂ(); ਵਾਪਸ 0; }
+        ਜੇ ਦਲੀਲ(1) == "--version" { ਲਿਖੋ("nirmal-self 0.1\n"); ਵਾਪਸ 0; }
+    }
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() < 3 { ਵਾਪਸ 2; }
+    ਰੱਖ action = ਦਲੀਲ(1);
+    ਜੇ action != "check" && action != "emit-ir" && action != "emit-obj" && action != "build" { ਵਾਪਸ 2; }
+    ਜੇ ਸਾਥੀ("nirmal-emitter") == ਝੂਠ { ਵਾਪਸ 1; }
+    ਬਦਲ count = 0;
+    ਬਦਲ out = -1;
+    ਬਦਲ entry = -1;
+    ਬਦਲ cc = -1;
+    ਬਦਲ opt = -1;
+    ਬਦਲ single = ਝੂਠ;
+    ਬਦਲ fma = ਝੂਠ;
+    ਬਦਲ reassoc = ਝੂਠ;
+    ਬਦਲ i = 2;
+    ਜਦਤੱਕ i < ਦਲੀਲਗਿਣਤੀ() {
+        ਰੱਖ a = ਦਲੀਲ(i);
+        ਜੇ ਲੰਬਾਈ(a) == 0 { ਵਾਪਸ 2; }
+        ਜੇ a == "-o" || a == "--entry" || a == "--clang" {
+            ਜੇ i+1 >= ਦਲੀਲਗਿਣਤੀ() || ਲੰਬਾਈ(ਦਲੀਲ(i+1)) == 0 { ਵਾਪਸ 2; }
+            ਜੇ a == "-o" {
+                ਜੇ out >= 0 || action == "check" { ਵਾਪਸ 2; }
+                out = i+1;
+            } ਨਹੀਂਤਾਂ ਜੇ a == "--entry" {
+                ਜੇ entry >= 0 || action == "check" { ਵਾਪਸ 2; }
+                entry = i+1;
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ cc >= 0 { ਵਾਪਸ 2; }
+                cc = i+1;
+            }
+            i = i+2;
+        } ਨਹੀਂਤਾਂ ਜੇ a == "-O0" || a == "-O2" || a == "-O3" {
+            ਜੇ opt >= 0 || (action != "build" && action != "emit-obj") { ਵਾਪਸ 2; }
+            opt = i;
+            i = i+1;
+        } ਨਹੀਂਤਾਂ ਜੇ a == "--single-core" {
+            ਜੇ single { ਵਾਪਸ 2; }
+            single = ਸੱਚ;
+            i = i+1;
+        } ਨਹੀਂਤਾਂ ਜੇ a == "--fma-contract" {
+            ਜੇ fma || action == "check" { ਵਾਪਸ 2; }
+            fma = ਸੱਚ;
+            i = i+1;
+        } ਨਹੀਂਤਾਂ ਜੇ a == "--float-reassoc" {
+            ਜੇ reassoc || action == "check" { ਵਾਪਸ 2; }
+            reassoc = ਸੱਚ;
+            i = i+1;
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ ਬਾਈਟ(a,0) == 45 { ਵਾਪਸ 2; }
+            ਜੇ ਦਲੀਲਪਾਓ(a) == ਝੂਠ { ਵਾਪਸ 1; }
+            count = count+1;
+            i = i+1;
+        }
+    }
+    ਜੇ count == 0 || ((action == "build" || action == "emit-obj") && out < 0) { ਵਾਪਸ 2; }
+    ਜੇ ਦਲੀਲਪਾਓ("--driver-strict") == ਝੂਠ { ਵਾਪਸ 1; }
+    ਜੇ single && ਦਲੀਲਪਾਓ("--single-core") == ਝੂਠ { ਵਾਪਸ 1; }
+    ਜੇ entry >= 0 || action == "build" {
+        ਜੇ ਦਲੀਲਪਾਓ("--entry") == ਝੂਠ { ਵਾਪਸ 1; }
+        ਜੇ entry >= 0 {
+            ਜੇ ਦਲੀਲਪਾਓ(ਦਲੀਲ(entry)) == ਝੂਠ { ਵਾਪਸ 1; }
+        } ਨਹੀਂਤਾਂ ਜੇ ਦਲੀਲਪਾਓ("ਮੁੱਖ") == ਝੂਠ { ਵਾਪਸ 1; }
+    } ਨਹੀਂਤਾਂ ਜੇ ਦਲੀਲਪਾਓ("--driver-library") == ਝੂਠ { ਵਾਪਸ 1; }
+    ਜੇ fma && ਦਲੀਲਪਾਓ("--fma-contract") == ਝੂਠ { ਵਾਪਸ 1; }
+    ਜੇ reassoc && ਦਲੀਲਪਾਓ("--float-reassoc") == ਝੂਠ { ਵਾਪਸ 1; }
+    ਜੇ nh_stage(out) != 0 { ਵਾਪਸ 1; }
+    // Emitter exit 42 is required before using private IR.
+    ਜੇ nh_run(0) != 42 { ਵਾਪਸ 1; }
+    ਜੇ cc >= 0 {
+        ਜੇ ਦਲੀਲਪਾਓ(ਦਲੀਲ(cc)) == ਝੂਠ { ਵਾਪਸ 1; }
+    } ਨਹੀਂਤਾਂ ਜੇ ਦਲੀਲਪਾਓ("clang") == ਝੂਠ { ਵਾਪਸ 1; }
+    ਜੇ ਦਲੀਲਪਾਓ("--target=x86_64-unknown-linux-gnu") == ਝੂਠ { ਵਾਪਸ 1; }
+    ਜੇ opt >= 0 {
+        ਜੇ ਦਲੀਲਪਾਓ(ਦਲੀਲ(opt)) == ਝੂਠ { ਵਾਪਸ 1; }
+    } ਨਹੀਂਤਾਂ ਜੇ ਦਲੀਲਪਾਓ("-O0") == ਝੂਠ { ਵਾਪਸ 1; }
+    ਜੇ ਦਲੀਲਪਾਓ("-x") == ਝੂਠ || ਦਲੀਲਪਾਓ("ir") == ਝੂਠ || nh_slot(0) != 0 { ਵਾਪਸ 1; }
+    ਜੇ action == "build" {
+        ਜੇ ਦਲੀਲਪਾਓ("-x") == ਝੂਠ || ਦਲੀਲਪਾਓ("none") == ਝੂਠ
+            || ਸਾਥੀ("nirmal-host-io.o") == ਝੂਠ || ਦਲੀਲਪਾਓ("-pthread") == ਝੂਠ
+            || ਦਲੀਲਪਾਓ("-lm") == ਝੂਠ { ਵਾਪਸ 1; }
+    } ਨਹੀਂਤਾਂ ਜੇ ਦਲੀਲਪਾਓ("-c") == ਝੂਠ { ਵਾਪਸ 1; }
+    ਜੇ ਦਲੀਲਪਾਓ("-o") == ਝੂਠ || nh_slot(1) != 0 { ਵਾਪਸ 1; }
+    ਜੇ nh_run(-1) != 0 || ਏਲਫ(1, action != "build") == ਝੂਠ { ਵਾਪਸ 1; }
+    ਜੇ action == "check" { ਵਾਪਸ 0; }
+    ਜੇ action == "emit-ir" {
+        ਜੇ out < 0 { ਵਾਪਸ nh_show(0); }
+        ਵਾਪਸ nh_publish(0);
+    }
+    ਵਾਪਸ nh_publish(1);
+}
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ result = ਚਾਲਕ();
+    ਜੇ result == 2 { ਵਰਤੋਂ(); }
+    ਵਾਪਸ result;
+}

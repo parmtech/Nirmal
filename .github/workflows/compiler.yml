@@ -180,6 +180,12 @@ jobs:
         run: |
           ulimit -c 0
           sh compiler/selfhost/bootstrap.sh compiler/target/release/nirmal results/bootstrap 2>&1 | tee results/bootstrap.log
+      - name: Build and verify Nirmal-written installed compiler driver
+        run: |
+          set -euo pipefail
+          sh compiler/selfhost/build-self-driver.sh results/bootstrap results/self-compiler
+          python3 compiler/selfhost/test_self_driver.py results/self-compiler "$PWD" | tee results/self-driver.log
+          grep '^SELF_DRIVER_PASS ' results/self-driver.log | sed 's/^/::notice title=Nirmal installed compiler::/'
       - name: Save differential and bootstrap evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

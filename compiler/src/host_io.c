@@ -51,7 +51,10 @@ static int flush_write(void) {
     return ok;
 }
 
-static void flush_write_at_exit(void) { (void)flush_write(); }
+// A buffered-output failure must not leave a successful compiler exit code.
+static void flush_write_at_exit(void) {
+    if (!flush_write()) _Exit(74);
+}
 
 int32_t nirmal_write(const uint8_t *data, int32_t len) {
     if (len < 0 || (!data && len)) return -1;
