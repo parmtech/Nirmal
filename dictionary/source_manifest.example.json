@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "source_id": "replace-with-source-id",
+  "edition": "replace-with-edition",
+  "title": "Replace with exact source title",
+  "source_kind": "external",
+  "format": "wiktextract-jsonl",
+  "origin_url": "https://example.invalid/source",
+  "retrieved_on": "2026-12-13",
+  "license_id": "unknown",
+  "license_evidence": "https://example.invalid/evidence",
+  "attribution": "Replace with exact attribution",
+  "rights_review": "pending",
+  "rights_review_ref": "pending",
+  "allowed_languages": [
+    "pa"
+  ],
+  "gloss_language": "en",
+  "payload_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "scope": "local_research_only"
+}

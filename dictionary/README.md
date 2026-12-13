@@ -81,3 +81,55 @@ indexed keys plus 14 held keys with in-memory results. The workflow publishes
 the generated SQLite and JSONL as CI evidence, not as a production release.
 No arbitrary external database should be treated as a trusted source.
 No external dictionary import, formal compiler change, or execution grant.
+
+## v0.5 — multi-source local staging
+
+The existing 341 bilingual editorial senses remain unchanged. The new
+npud_import.py stages separately acquired source files in a local indexed
+SQLite database outside this repository. It never changes the pinned dictionary,
+command aliases or executable resolver. No external lexical dataset is committed,
+downloaded by CI or certified by this change.
+
+Supported input adapters: normalized NPUD JSONL and documented Wiktextract JSONL
+(word, lang_code, pos, senses, forms). Each source has a manifest with
+exact edition, original URL, retrieval date, license ID, license evidence,
+attribution, human local-use review reference, language codes and SHA-256.
+The manifest example is intentionally blocked until completed with actual
+evidence; the tool checks metadata and declared policy, not legal rights.
+Only explicitly allowed local-use reviews and supported licenses are accepted.
+Unknown licenses, malformed rows and hash mismatches abort atomically.
+
+    python3 dictionary/npud_import.py sha256 /local/source.jsonl
+    python3 dictionary/npud_import.py build /local/staging.sqlite3 \
+        --source /local/manifest-a.json /local/source-a.jsonl \
+        --source /local/manifest-b.json /local/source-b.jsonl
+    python3 dictionary/npud_import.py summary /local/staging.sqlite3
+    python3 dictionary/npud_import.py lookup /local/staging.sqlite3 'ਕੱਲ੍ਹ' --language pa
+
+Normalized input record schema (synthetic example, not source data):
+    {"record_id":"page-1-entry-1","language_code":"pa","headword":"ਪਰਖ","pos":"noun","senses":[{"sense_id":"1","glosses":[{"language_code":"en","text":"Synthetic test gloss"}]}],"forms":[{"text":"parakh","tags":["romanization"]}]}
+
+- Local JSONL is processed line by line with a bounded line size, exact byte hash,
+  transactional source import and non-overwrite publication. The exact accepted
+  record bytes, source locator, source manifest and per-record digest are retained.
+- Identifiers distinguish source, edition, pinned payload, record and sense.
+  Reimporting identical pinned files is deterministic; a changed snapshot is a
+  new source identity. Distinct source senses are never silently merged.
+- Language tracks pa, pnb, hno, hnd and skr are separate. A spelling or script
+  never determines a dialect. Entry-level source forms do not imply a specific
+  sense. Missing glosses remain missing; source tags are evidence, not authority.
+- Lookup keeps original editorial matches separate from external review
+  candidates, including evidence for already-held forms. No source can promote
+  a held form, supply runtime permissions or produce an OS service call.
+- Tests use only generated synthetic records, including a 10,000-entry streaming
+  probe, multi-source ambiguity, language isolation, exact provenance, rights/hash
+  rejection, malformed-input rollback, SQL parameterization and no overwrite.
+  Staged databases are trusted local outputs; never open an arbitrary database
+  as a trusted lexical source.
+
+source_candidates.json records candidate sources and public format/license
+references checked on 2026-12-13. Kaikki's language download is marked
+deprecated and may contain postprocessing/merged data; exact artifact rights
+remain to be verified. PanLex needs a separate translation-to-record conversion.
+Historical dictionaries need edition-specific acquisition and rights review.
+No output of this staging tool is authorized for publication by its manifest.

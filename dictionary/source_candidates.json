@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "status": "research_only_not_imported",
+  "checked_on": "2026-12-13",
+  "sources": [
+    {
+      "candidate_id": "kaikki-enwiktionary-pa",
+      "title": "Kaikki Punjabi / Wiktextract",
+      "format": "wiktextract-jsonl",
+      "catalog_url": "https://kaikki.org/dictionary/Punjabi/index.html",
+      "raw_download_catalog": "https://kaikki.org/dictionary/rawdata.html",
+      "format_documentation": "https://github.com/tatuylonen/wiktextract",
+      "reported_snapshot": "2026-10-01 English Wiktionary dump; extraction 2026-10-30",
+      "reported_distinct_word_forms": 9533,
+      "reported_language_download": "36.3 MB postprocessed JSONL; deprecated",
+      "license_evidence_url": "https://foundation.wikimedia.org/wiki/Legal:Wikimedia_Developer_App_Guidelines/Frequently_asked_questions",
+      "rights_note": "Most Wikimedia text is CC BY-SA 4.0 and GFDL; per-artifact review needed, including merged material and attribution. No automatic Apache relicensing.",
+      "status": "not_acquired_not_imported"
+    },
+    {
+      "candidate_id": "panlex",
+      "title": "PanLex lexical translations",
+      "catalog_url": "https://panlex.org/",
+      "license_evidence_url": "https://dev.panlex.org/assimilation-principle/",
+      "rights_note": "PanLex states its assimilated data is released CC0; verify exact export and preserve source metadata. Translation relationships are not dictionary definitions.",
+      "format": "requires conversion to npud-jsonl-v1; native dump adapter pending",
+      "status": "not_acquired_not_imported"
+    },
+    {
+      "candidate_id": "historical-review-1",
+      "title": "Punjabi University Punjabi-English dictionary",
+      "status": "edition_acquisition_and_rights_review_pending"
+    },
+    {
+      "candidate_id": "historical-review-2",
+      "title": "Bhai Maya Singh historical dictionary",
+      "status": "edition_acquisition_and_rights_review_pending"
+    },
+    {
+      "candidate_id": "historical-review-3",
+      "title": "Mahan Kosh",
+      "status": "edition_acquisition_and_rights_review_pending"
+    },
+    {
+      "candidate_id": "historical-review-4",
+      "title": "Waddi Punjabi Lughat",
+      "status": "edition_acquisition_and_rights_review_pending"
+    },
+    {
+      "candidate_id": "historical-review-5",
+      "title": "Western Punjabi and Jatki dictionaries",
+      "status": "edition_acquisition_and_rights_review_pending"
+    }
+  ]
+}
