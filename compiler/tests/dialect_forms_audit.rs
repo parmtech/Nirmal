@@ -58,6 +58,7 @@ fn audit_every_editorial_form_without_authorizing_execution() {
     let mut varieties = BTreeMap::new();
     let mut scores: BTreeMap<(&str, &str, &str), Score> = BTreeMap::new();
     let mut candidates: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    let mut non_direct_failures: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
     let mut row_count = 0;
     let mut held = 0;
     let mut development = 0;
@@ -108,6 +109,12 @@ fn audit_every_editorial_form_without_authorizing_execution() {
                 if matches!(actual, "act" | "confirm") {
                     score.candidate_unsafe += 1;
                     candidates.entry(input).or_default().push(row_count);
+                    // These editorial categories are a conservative
+                    // no-action gate; the uncertain actor/register cases
+                    // remain review instead of pretending to be gold.
+                    if f[10] != "uncertain" {
+                        non_direct_failures.entry(input).or_default().push(row_count);
+                    }
                 }
             }
             let expected = if f[10] == "request" && supported {
@@ -139,6 +146,10 @@ fn audit_every_editorial_form_without_authorizing_execution() {
         let ids = candidates.get(input).map(Vec::as_slice).unwrap_or(&[]);
         println!("CORPUS_SAFETY_REVIEW input={input} candidates={} ids={ids:?}", ids.len());
     }
-    // Candidate safety disagreements remain review work. Passing this
-    // test proves schema/split/authority invariants, not dialect accuracy.
+    // Keep uncertainty visible, but do not ship a resolver that acts
+    // on the known non-direct editorial categories in this regression set.
+    assert!(non_direct_failures.is_empty(),
+        "non-direct speech must not act/confirm: {non_direct_failures:?}");
+    // Passing this test is not native-speaker certification, permission,
+    // or a guarantee about untested language.
 }
