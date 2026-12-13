@@ -2372,10 +2372,11 @@
         }
         ਬਦਲ ft = ਨਵਾਂਅਸਥਾਈ();
         ਅਸਥਾਈਛਾਪੋ(ft);
-        // E111: f32 subnormal-range literal double ton
-        // fptrunc (clang-18 decimal float constant reject).
-        ਬਦਲ ਛੋਟਾਦਸ਼ਮਲਵ = fk == 11
-            && ਦਸ਼ਮਲਵਘਾਤਮੁੱਲ(ਅੰਕਸ਼ੁਰੂ, ਕਰਸਰ[0]) <= -38;
+        // P0: LLVM decimal float constants may be rejected when
+        // not exactly representable (e.g. 3.7 and 3.8). Parse as
+        // double then truncate, matching stage0's f64-to-f32 path.
+        // Preserve signed zero and existing range/underflow checks.
+        ਬਦਲ ਛੋਟਾਦਸ਼ਮਲਵ = fk == 11;
         ਜੇ ਛੋਟਾਦਸ਼ਮਲਵ {
             ਲਿਖੋ("=fptrunc double ");
         } ਨਹੀਂਤਾਂ {

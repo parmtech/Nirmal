@@ -1,7 +1,9 @@
 // v0.6-20 E111 release/acquire message passing: producer
 // relaxed-stores data, release-stores flag; consumer
-// acquire-loads flag (bounded spin), then relaxed load must
-// observe data 42. Same result -O0/-O2/-O3. Mock only.
+// acquire-loads flag, then relaxed load must observe data 42.
+// The native harness enforces a 5-second wall-clock deadline; a
+// CPU iteration count cannot bound producer scheduling on CI.
+// Same result -O0/-O2/-O3. Mock only.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈੱਲ: [ਪੂਰਨ੩੨; 2];
 ਕੰਮ ਭੇਜੋ() {
     ਪਰਮਾਣੂਲਿਖੋ(ਸੈੱਲ[0], 42, ਢਿੱਲਾ);
@@ -9,10 +11,9 @@
 }
 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
     ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਭੇਜੋ);
-    ਬਦਲ spins = 0;
     ਜਦਤੱਕ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਸੈੱਲ[1], ਗ੍ਰਹਿਣ) != 1 {
-        spins = spins + 1;
-        ਜੇ spins > 10000000 { ਵਾਪਸ 1; }
+        // Wait for release/acquire publication, not a scheduling guess.
+        // Run this fixture through the harness, never without a timeout.
     }
     ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਸੈੱਲ[0], ਢਿੱਲਾ) != 42 { ਵਾਪਸ 2; }
     ਜੇ ਧਾਗਾਉਡੀਕੋ(a) != 0 { ਵਾਪਸ 3; }

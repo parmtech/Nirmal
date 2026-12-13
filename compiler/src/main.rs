@@ -456,15 +456,17 @@ fn compile(opts: &Options) -> Result<(), String> {
         .iter()
         .map(|(name, alias)| (name.as_str(), alias.as_str()))
         .collect();
-    llvm::set_fma_contract(opts.fma_contract);
-    llvm::set_float_reassoc(opts.float_reassoc);
-    let mut ir = llvm::emit_module(
+    let mut ir = llvm::emit_module_with_options(
         &module.functions,
         &module.storage,
         &module.structs,
         &module.enums,
         entry.as_deref(),
         &exports,
+        llvm::CodegenOptions {
+            fma_contract: opts.fma_contract,
+            float_reassoc: opts.float_reassoc,
+        },
     )?;
     if opts.action == Action::Build {
         ir.push_str(if ir.contains("declare i32 @nirmal_argc(") {

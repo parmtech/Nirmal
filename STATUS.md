@@ -99,7 +99,7 @@ License: Apache-2.0. Koi stable release nahi — experimental hai.
   (v0.6-05..11). ਰਜਿਸਟਰਪੜ੍ਹੋ (alias ਰਜਿਸਟਰਪੜ੍ਹ, PROPOSED): x86-64 GPR read
   sirf ਅਸੁਰੱਖਿਅਤ andar, invalid register operand static diagnose (v0.6-04).
   Syntax PROPOSED. Bacha: DMA ownership.
-- Natural Punjabi interface (v0.9/v0.10) — design only, compiler to alag rakho. Owner requirement 2026-12-12: duniya bhar di Punjabi de saare roop/boliyaan, ikko gall de saare tareeke ikko canonical matlab den; sure na hove taan clarification ("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?"), guess banned; system logical/galti-mukt (deterministic, validated intent to bina execution nahi).
+- Natural Punjabi interface (v0.9/v0.10) — implemented typed-intent subset, comprehensive language/speech understanding and native-speaker coverage pending; compiler to alag rakho. Owner requirement 2026-12-12: duniya bhar di Punjabi de saare roop/boliyaan, ikko gall de saare tareeke ikko canonical matlab den; sure na hove taan clarification ("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?"), guess banned; system logical/galti-mukt (deterministic, validated intent to bina execution nahi).
 - Full virtual memory (ASLR, COW, page-fault demand paging), driver model, GUI/mobile/server. W^X bootstrap + IPI/TLB shootdown ban chuke ne (upar dekho).
 
 ## Agla queue (blueprint order vich)
@@ -112,7 +112,7 @@ License: Apache-2.0. Koi stable release nahi — experimental hai.
 ## Rules jo nahi todne
 
 - Formal Gurmukhi compiler, natural Punjabi layer, kernel/OS — teenon alag.
-- LLVM backend hi rakho; self-hosting hun nahi; stable ABI da vaada hun nahi.
+- LLVM backend hi rakho; self-hosted emitter subset di parity/bootstrap evidence rakho, poora compiler self-hosted claim bina proof nahi; stable ABI da vaada hun nahi.
 - **Owner focus:** fast acting, memory-rich/efficient, powerful, reliable — machine/hardware level C/Rust/Zig wargi power/performance. Har feature eh test pass kare; speed da claim sirf benchmark number naal.
 - **Sirf hardware limitation hai, baki koi nahi:** Nirmal apni koi hadd na lave — na size, na speed, na feature, na boli di. Je koi hadd hai taan oh hardware di hai (memory, CPU, device) ya safety/proof di; software di banayi hadd mile taan oh bug hai, theek karo ya wajah likho.
 - **Ghatt resources, wadh results:** har cheez vich fast + reliable + secure + safe ikko vaar — ghatt memory/CPU/size vich wadh kam. Ik cheez tez karke dooji kamzor karna jeet nahi; har badlav chaar number naal parkho: runtime, memory, size, safety test.

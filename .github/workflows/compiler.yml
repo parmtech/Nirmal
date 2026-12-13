@@ -1,9 +1,9 @@
 name: Nirmal compiler tests
 on:
   push:
-    paths: ['compiler/**', 'kernel/**', 'benchmarks/**', '.github/workflows/compiler.yml']
+    paths: ['compiler/**', 'kernel/**', 'benchmarks/**', 'docs/**', 'STATUS.md', 'README.md', '.github/workflows/compiler.yml']
   pull_request:
-    paths: ['compiler/**', 'kernel/**', 'benchmarks/**', '.github/workflows/compiler.yml']
+    paths: ['compiler/**', 'kernel/**', 'benchmarks/**', 'docs/**', 'STATUS.md', 'README.md', '.github/workflows/compiler.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -166,11 +166,15 @@ jobs:
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
           "$NIRMAL_CLANG" --version
+      - name: Experimental target guard unit tests
+        run: |
+          cd compiler/selfhost
+          python3 -m unittest -v test_target_guard.py
       - name: Differential stage0 vs selfhost emitter (mismatch fails)
         run: |
           ulimit -c 0
           mkdir -p results
-          python3 compiler/selfhost/differential.py 2>&1 | tee results/differential.log
+          NIRMAL_DIAGNOSTICS_DIR="$PWD/results/diagnostics" python3 compiler/selfhost/differential.py 2>&1 | tee results/differential.log
           grep -q 'known_gap=0 mismatch=0' results/differential.log
       - name: Bootstrap byte-identical proof (stage1 vs stage2 IR)
         run: |

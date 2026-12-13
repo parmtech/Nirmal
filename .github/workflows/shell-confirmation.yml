@@ -1,0 +1,35 @@
+name: Nirmal shell confirmation safety
+on:
+  push:
+    paths: ['kernel/**', '.github/workflows/shell-confirmation.yml']
+  pull_request:
+    paths: ['kernel/**', '.github/workflows/shell-confirmation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  shell-confirmation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang-18]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Confirmation must be consumed or canceled by next input
+        env:
+          CC: ${{ matrix.cc }}
+        run: |
+          set -euo pipefail
+          for opt in -O0 -O2; do
+            "$CC" -std=c11 "$opt" -Wall -Wextra -Werror -DHOST_SHELL \
+              kernel/shell.c kernel/shell_confirmation_test.c -o "$RUNNER_TEMP/shell-confirmation"
+            "$RUNNER_TEMP/shell-confirmation"
+          done
+          "$CC" -std=c11 -g -O1 -Wall -Wextra -Werror -DHOST_SHELL \
+            -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie \
+            kernel/shell.c kernel/shell_confirmation_test.c -o "$RUNNER_TEMP/shell-confirmation-sanitized"
+          "$RUNNER_TEMP/shell-confirmation-sanitized"

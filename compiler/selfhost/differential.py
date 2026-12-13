@@ -159,8 +159,8 @@ emitter IR clang --target=aarch64-linux-gnu ate
 riscv64-linux-gnu -O2 -c compile-only, ELF e_machine
 verify (183/243). x86-specific register rsp/rbp ate
 x86_intrcc interrupt program cross case vicho bahar ne,
-ohna da cross compile fail hona hi expected hai (native
-compile theek). host_io.c cross compile nahi hunda
+explicit retarget guard rejects them; raw clang acceptance
+is not an architecture support claim. host_io.c cross compile nahi hunda
 (sysroot headers missing), eh sirf IR verify hai.
 E117: IR verifier + opt pipeline section — opt tool
 nahi, clang equivalent: representative 17 program +
@@ -442,6 +442,8 @@ import sys
 import threading
 import tempfile
 import time
+
+from target_guard import UnsupportedRetarget, require_portable_ir
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "compiler/tests/fixtures"
@@ -3867,9 +3869,9 @@ def main():
     # target te janda hai. x86-specific intrinsic wale
     # program (register rsp/rbp llvm.read_register,
     # interrupt x86_intrcc) cross case vicho bahar ne:
-    # ohna da native compile theek ate cross compile
-    # fail hona expected hai, eh vi ginati vich verify
-    # hunda hai. host_io.c cross compile nahi hunda
+    # Native object must succeed; explicit policy must reject retargeting.
+    # Raw clang can accept x86_intrcc on AArch64, so its exit status alone
+    # cannot establish support. host_io.c cross compile nahi hunda
     # (sysroot libc headers missing), is layi eh sirf
     # emitter IR da compile-only verify hai, cross run
     # da dawa nahi. Target support na mile taan compile
@@ -3884,6 +3886,17 @@ def main():
         if len(head) < 20 or head[:4] != b"\x7fELF":
             return None
         return int.from_bytes(head[18:20], "little")
+    def _checked_cross_object(ir, ll, target, obj):
+        try:
+            require_portable_ir(ir, target)
+        except UnsupportedRetarget as exc:
+            return "policy-reject", str(exc)
+        except ValueError as exc:
+            return "invalid-ir", str(exc)
+        rc, _ = run([CLANG, f"--target={target}", "-O2", "-c",
+                     str(ll), "-o", str(obj)])
+        return rc, ""
+
     def _synth_cross_cases(item):
         nonlocal match, stage0_only
         name, (src_text, _expect) = item
@@ -3899,11 +3912,9 @@ def main():
             cases.append((f"cross/{name}/{target}", src,
                           False, None))
             obj = cdir / f"out-{target}.o"
-            c_rc = None
+            c_rc, reason = None, "missing emitted IR"
             if ll.exists():
-                c_rc, _ = run([CLANG, f"--target={target}",
-                               "-O2", "-c", str(ll),
-                               "-o", str(obj)])
+                c_rc, reason = _checked_cross_object(ir, ll, target, obj)
             if c_rc == 0 and _elf_machine(obj) == machine:
                 with tally_lock:
                     match += 1
@@ -3913,12 +3924,14 @@ def main():
                 mismatches.append(
                     f"cross/{name}/{target}: compile rc="
                     f"{c_rc} e_machine={_elf_machine(obj)} "
-                    f"expected {machine}")
+                    f"expected {machine} reason={reason}")
     with concurrent.futures.ThreadPoolExecutor(
             max_workers=JOBS) as pool:
         list(pool.map(_synth_cross_cases,
                       opt_cases.items()))
-    # x86-specific: native theek, cross fail expected.
+    # x86-specific: validate the real native object and fail closed
+    # at both supported CLI boundaries and the experimental probe guard.
+    # Do not count an LLVM crash/timeout as a successful rejection.
     def _synth_cross_x86(item):
         nonlocal match, stage0_only
         name, fixture = item
@@ -3927,31 +3940,42 @@ def main():
         src = FIXTURES / fixture
         e_rc, ir = run([str(emitter), str(src)])
         ll = cdir / "out.ll"
+        native = cdir / "native.o"
         if e_rc == 42 and ir:
             ll.write_bytes(ir)
         n_rc = None
         if ll.exists():
             n_rc, _ = run([CLANG, "-O2", "-c", str(ll),
-                           "-o", str(cdir / "native.o")])
+                           "-o", str(native)])
+        expected = {"register": "register read",
+                    "interrupt": "x86 interrupt calling convention"}[name]
         for target in cross_targets:
             cases.append((f"cross-x86/{name}/{target}",
                           src, False, None))
-            c_rc = None
+            obj = cdir / f"out-{target}.o"
+            stage_obj = cdir / f"stage0-{target}.o"
+            c_rc, reason = None, "missing emitted IR"
             if ll.exists():
-                c_rc, _ = run([CLANG, f"--target={target}",
-                               "-O2", "-c", str(ll),
-                               "-o",
-                               str(cdir / f"out-{target}.o")])
-            if n_rc == 0 and c_rc not in (0, None):
+                c_rc, reason = _checked_cross_object(ir, ll, target, obj)
+            s_rc, _ = run([str(stage0), "emit-obj", str(src),
+                           "--target", target, "-o", str(stage_obj)])
+            emit_rc, _ = run([str(emitter), str(src), "--target", target])
+            if (n_rc == 0 and _elf_machine(native) == 62
+                    and c_rc == "policy-reject" and expected in reason
+                    and not obj.exists()
+                    and isinstance(s_rc, int) and s_rc > 0
+                    and not stage_obj.exists() and emit_rc == 1):
                 with tally_lock:
                     match += 1
             else:
                 with tally_lock:
                     stage0_only += 1
                 mismatches.append(
-                    f"cross-x86/{name}/{target}: native rc="
-                    f"{n_rc} cross rc={c_rc} (native 0, "
-                    f"cross fail expected si)")
+                    f"cross-x86/{name}/{target}: native rc={n_rc} "
+                    f"native_machine={_elf_machine(native)} "
+                    f"guard={c_rc} reason={reason} "
+                    f"stage0_target_rc={s_rc} emitter_target_rc={emit_rc} "
+                    f"cross_object={obj.exists()} stage0_object={stage_obj.exists()}")
     with concurrent.futures.ThreadPoolExecutor(
             max_workers=JOBS) as pool:
         list(pool.map(_synth_cross_x86,
@@ -4785,6 +4809,16 @@ def main():
         "    ਵਾਪਸ 3;\n}\n",
         encoding="utf-8")
     float_ok = 0
+    float_bad = 0
+
+    def float_command(cmd):
+        # Keep compiler/linker failures distinct from program exits.
+        try:
+            p = subprocess.run(cmd, capture_output=True, timeout=30)
+            return p.returncode, p.stdout, p.stderr
+        except subprocess.TimeoutExpired:
+            return "timeout", b"", b"command timed out"
+
     for name, flags, want_rc, needles, absent in [
             ("plain", [], 7, [], [b"llvm.fma", b"reassoc"]),
             ("fma", ["--fma-contract"], 42,
@@ -4796,20 +4830,27 @@ def main():
             ("both", ["--fma-contract", "--float-reassoc"],
              42, [b"llvm.fma.f64"], [])]:
         s_bin = float_dir / f"s-{name}"
-        src_rc, _ = run([str(stage0), "build", str(float_src),
-                         "--single-core", "-O2"] + flags +
-                        ["-o", str(s_bin)])
-        e_rc, e_ir = run([str(emitter), str(float_src)] + flags)
+        src_rc, _, src_err = float_command(
+            [str(stage0), "build", str(float_src),
+             "--single-core", "-O2"] + flags + ["-o", str(s_bin)])
+        e_rc, e_ir, e_err = float_command(
+            [str(emitter), str(float_src)] + flags)
         ll = float_dir / f"e-{name}.ll"
         ll.write_bytes(e_ir)
         host = ([str(HOST_IO_O)] if HOST_IO_O else
                 [str(ROOT / "compiler/src/host_io.c"),
                  "-I", str(ROOT / "compiler/src")])
         e_bin = float_dir / f"e-{name}"
-        clang_rc, _ = run([CLANG, "-O2", str(ll)] + host +
-                          ["-o", str(e_bin)])
-        s_run = run([str(s_bin)])[0] if src_rc == 0 else -1
-        e_run = run([str(e_bin)])[0] if clang_rc == 0 else -1
+        # Stage0 also links libm when LLVM FMA is present. The
+        # backend may lower FMA to fma/fmaf on non-FMA hardware.
+        math_lib = ["-lm"] if b"@llvm.fma" in e_ir else []
+        clang_rc, _, clang_err = ("not-run", b"", b"emitter failed")
+        if e_rc == 42 and e_ir:
+            clang_rc, _, clang_err = float_command(
+                [CLANG, "-O2", str(ll)] + host + math_lib +
+                ["-o", str(e_bin)])
+        s_run = run([str(s_bin)])[0] if src_rc == 0 else "not-run"
+        e_run = run([str(e_bin)])[0] if clang_rc == 0 else "not-run"
         ir_ok = all(n in e_ir for n in needles) and \
             all(n not in e_ir for n in absent)
         if (src_rc == 0 and e_rc == 42 and clang_rc == 0
@@ -4820,12 +4861,25 @@ def main():
                           False, None))
             match += 1
         else:
+            float_bad += 1
             stage0_only += 1
+            errors = b"\n".join((src_err, e_err, clang_err))
             mismatches.append(
-                f"floatflag/{name}: stage0 rc={s_run} "
-                f"emitter rc={e_run} want={want_rc} "
-                f"ir_ok={ir_ok}")
-    print(f"floatflag_cases={float_ok} floatflag_bad=0")
+                f"floatflag/{name}: stage0 build={src_rc} run={s_run} "
+                f"emitter emit={e_rc} clang={clang_rc} run={e_run} "
+                f"want={want_rc} ir_ok={ir_ok} "
+                f"stderr={errors[:1200]!r}")
+            # CI artifacts preserve exact failing source and emitted IR.
+            diag = os.environ.get("NIRMAL_DIAGNOSTICS_DIR")
+            if diag:
+                dest = pathlib.Path(diag) / ("floatflag-" + name)
+                dest.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(float_src, dest / "source.nirmal")
+                (dest / "emitter.ll").write_bytes(e_ir)
+                (dest / "stage0.stderr").write_bytes(src_err)
+                (dest / "emitter.stderr").write_bytes(e_err)
+                (dest / "clang.stderr").write_bytes(clang_err)
+    print(f"floatflag_cases={float_ok} floatflag_bad={float_bad}")
 
     # E118 compile-time benchmark: representative 17
     # program + self-source, stage0 emit-ir vs emitter,

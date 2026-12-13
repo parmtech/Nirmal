@@ -201,6 +201,12 @@
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < ਲੰਬਾਈ(text) {
         ਜੇ ਬਾਈਟ(text, i) == 34 { ਵਾਪਸ 4000; }
+        // UTF-8 left/right curly double quote (Rust resolver parity).
+        ਜੇ i + 2 < ਲੰਬਾਈ(text) && ਬਾਈਟ(text, i) == 226
+            && ਬਾਈਟ(text, i + 1) == 128
+            && (ਬਾਈਟ(text, i + 2) == 156 || ਬਾਈਟ(text, i + 2) == 157) {
+            ਵਾਪਸ 4000;
+        }
         i = i + 1;
     }
     ਜੇ ਕੋਈਸ਼ਬਦ("ਕਿਹਾ ਆਖਿਆ ਕਹਿੰਦਾ ਕਹਿੰਦੀ ਮਜ਼ਾਕ said keha akhya kehnda kehndi mazak کہا कहा", text, count) {
@@ -218,6 +224,9 @@
         } ਨਹੀਂਤਾਂ { ਰੋਕ; }
     }
     ਜੇ last > 0 && ਬਾਈਟ(text, last - 1) == 63 { ਵਾਪਸ 4000; }
+    // Shahmukhi question mark U+061F (UTF-8 D8 9F).
+    ਜੇ last >= 2 && ਬਾਈਟ(text, last - 2) == 216
+        && ਬਾਈਟ(text, last - 1) == 159 { ਵਾਪਸ 4000; }
     // Self-correction: sirf aakhri marker to baad wala intent.
     ਬਦਲ start = 0;
     i = 0;
@@ -283,6 +292,32 @@
         ਵਾਪਸ 4000;
     } ਨਹੀਂਤਾਂ {
         ਵਾਪਸ 2000;
+    }
+    // Conservative raw path check, matching the Rust resolver.
+    // A filename that is unknown or altered by the tokenizer must
+    // never resolve to another file merely because context is unique.
+    i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(text) {
+        ਬਦਲ b = ਬਾਈਟ(text, i);
+        ਜੇ b == 32 || b == 9 || b == 10 || b == 13 {
+            i = i + 1;
+        } ਨਹੀਂਤਾਂ {
+            ਬਦਲ ws = i;
+            ਬਦਲ pathlike = ਝੂਠ;
+            ਬਦਲ boundary = ਝੂਠ;
+            ਜਦਤੱਕ i < ਲੰਬਾਈ(text) {
+                ਬਦਲ c = ਬਾਈਟ(text, i);
+                ਜੇ c == 32 || c == 9 || c == 10 || c == 13 { ਰੋਕ; }
+                ਜੇ c == 46 || c == 47 || c == 92 { pathlike = ਸੱਚ; }
+                ਜੇ c == 44 || c == 59 { boundary = ਸੱਚ; }
+                i = i + 1;
+            }
+            ਜੇ pathlike {
+                ਜੇ ਹਵਾਲਾਹੈ(text, ws, i - ws, refs, refcount) == ਝੂਠ
+                    || boundary || ਵਿਰਾਮਚਿੰਨ੍ਹ(ਬਾਈਟ(text, ws))
+                    || ਵਿਰਾਮਚਿੰਨ੍ਹ(ਬਾਈਟ(text, i - 1)) { ਵਾਪਸ 2000; }
+            }
+        }
     }
     // Explicit referent byte-exact; pehla correction to baad,
     // phir saare shabad.
@@ -597,6 +632,19 @@
     ਜੇ ਹੱਲ("ਖੋਲ੍ਹ", "a.txt b.txt") != 2000 { fail = fail + 1; }
     ਜੇ ਹੱਲ("ਖੋਲ੍ਹ b.txt", "a.txt b.txt") != 2 { fail = fail + 1; }
     ਜੇ ਹੱਲ("ਇਹਨੂੰ ਖੋਲ੍ਹ", "report.txt") != 1 { fail = fail + 1; }
+    // P0: explicit unknown/altered filename cannot select a different file.
+    ਜੇ ਹੱਲ("open missing.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("missing.txt ਖੋਲ੍ਹ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਵਿਖਾ Report.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("open report.txt missing.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("open ../missing.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("open .hidden", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("open report.txt.", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("delete missing.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("open .hidden", ".hidden hidden") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("کھولو report.txt؟", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("“open report.txt”", "report.txt") != 4000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("open report.txt”", "report.txt") != 4000 { fail = fail + 1; }
     // Byte-exact referent: na-report.txt negation nahi.
     ਜੇ ਹੱਲ("ਖੋਲ੍ਹ na-report.txt", "na-report.txt") != 1 { fail = fail + 1; }
     // Correction, reported, sawaal, shart, taali.
