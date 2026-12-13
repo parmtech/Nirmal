@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "revision": "0.4.0",
+  "source_id": "npud_pa_gloss_completion_v04",
+  "source_kind": "original_editorial",
+  "production_approved": false,
+  "external_records": 0,
+  "base_commit": "56254094b8ee7ecf258a63380c79dc592ec12986",
+  "files": {
+    "seed_pa_gloss_completion.tsv": {
+      "sha256": "97d170db2accdd8100f215395a113a9eb9937e021dd202cc3474d9c7a22285bf",
+      "git_blob": "8548531fd9e269150e0b3aa7300a80df09621fa5"
+    }
+  },
+  "base_seed_sha256": "4a7a8b039356d1c2ee08b9e20fe11d7be6bbed1d646bcf693535e7377509390d",
+  "counts": {
+    "new_glosses": 201,
+    "total_senses": 341,
+    "total_punjabi_glosses": 341
+  },
+  "notes": "Original Punjabi explanations for missing seed senses only. No lexical IDs, English source glosses, spellings, native review status or execution authority changed."
+}

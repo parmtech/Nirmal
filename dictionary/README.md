@@ -56,3 +56,28 @@ exact token matching with the pinned seed, not native-language accuracy.
 No corpus labels or command resolver tables have been changed. The 332
 linguistic-review corpus rows remain held. No third-party data imported.
 Source hashes in expansion_sources.json and code pins enforce byte identity.
+
+## v0.4 — complete bilingual editorial view and indexed offline snapshot
+
+The 201 previously missing Punjabi explanations are original editorial glosses
+in a separate pinned overlay. All 341 existing senses now have English and
+Punjabi glosses; none of the earlier IDs, original source definitions,
+spellings, review labels or lexical matching behavior changes. The overlay
+keeps its own source provenance. The previous v0.2 and v0.3 interfaces remain
+available, and the 14 unresolved lexical keys and 332 corpus holdouts remain
+under review. This is not independent language certification.
+
+    python3 dictionary/npud_complete.py summary
+    python3 dictionary/npud_complete.py lookup 'ਖਾਣਾ'
+    python3 dictionary/npud_complete.py export-jsonl
+    python3 dictionary/npud_complete.py build-sqlite npud-v0.4.sqlite3
+    python3 dictionary/npud_complete.py sqlite-lookup npud-v0.4.sqlite3 'ਕੱਲ੍ਹ'
+
+SQLite uses indexed normalized-form lookup and separate sense/form/review
+tables. Snapshot creation refuses to overwrite existing files and publishes
+only after integrity/foreign-key checks. Lookup opens a trusted generated
+snapshot read-only and returns all candidates. Tests compare all 1,226
+indexed keys plus 14 held keys with in-memory results. The workflow publishes
+the generated SQLite and JSONL as CI evidence, not as a production release.
+No arbitrary external database should be treated as a trusted source.
+No external dictionary import, formal compiler change, or execution grant.
