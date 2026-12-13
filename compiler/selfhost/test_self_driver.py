@@ -56,14 +56,23 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     bad.write_text("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਝੂਠ; }\n",encoding="utf-8")
     for mode in ("check","emit-ir","emit-obj","build"):
         target=None if mode=="check" else work/("bad-"+mode)
-        compile(mode,bad,target,ok=False)
+        rejected=compile(mode,bad,target,ok=False)
+        assert rejected.stdout==b""
+        assert rejected.stderr.startswith("ਗ਼ਲਤੀ: invalid function body near expanded source byte ".encode()), rejected.stderr
+        assert len(rejected.stderr.splitlines())==1, rejected.stderr
         if target:assert not target.exists()
     unused=work/"unused.nirmal"
     unused.write_text("ਕੰਮ ਅਣਵਰਤਿਆ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਝੂਠ; }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",encoding="utf-8")
-    compile("build",unused,work/"unused",ok=False)
+    rejected=compile("build",unused,work/"unused",ok=False)
+    assert b"invalid function body" in rejected.stderr and not (work/"unused").exists()
+    missing_return=work/"missing-return.nirmal"
+    missing_return.write_text("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 42; }\n",encoding="utf-8")
+    assert b"missing return in function body" in compile("check",missing_return,ok=False).stderr
+    assert b"could not read source" in compile("check",work/"missing.nirmal",ok=False).stderr
+    assert b"entry function is missing" in compile("build",good,work/"missing-entry","--entry","absent",ok=False).stderr
     storage=work/"storage.nirmal"
     storage.write_text("ਅਸੁਰੱਖਿਅਤ ਬਦਲ cell: [ਪੂਰਨ੩੨; 1];\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { cell[0] = 42; ਵਾਪਸ cell[0]; } }\n",encoding="utf-8")
-    compile("build",storage,work/"storage-no",ok=False)
+    assert b"requires an explicit --single-core" in compile("build",storage,work/"storage-no",ok=False).stderr
     compile("build",storage,work/"storage-ok","--single-core")
     execute(work/"storage-ok")
     # Rebuild the compiler core with the installed Nirmal tool.
