@@ -572,12 +572,11 @@ mod linux {
         // load sirf 12 (332 B) — oh slice nahi banya.
         assert!(!ir.contains("inbounds"), "{ir}");
         assert!(ir.contains("getelementptr i32,ptr @g0,i32 "), "{ir}");
-        // E83 named types: %x text, %o i32 overflow pair.
-        // Checked sites 576 self-emit vich, saare i32, dono
-        // extractvalue hamesha; literal { i32, i1 } / { ptr,
-        // i32 } hun nahi chhapda. Defs 35 B bina shart ne.
-        assert!(ir.starts_with("%x=type{ptr,i32}\n%o=type{i32,i1}\n"), "{ir}");
-        assert!(!ir.contains("{ i32, i1 }"), "{ir}");
+        // Text can use a named type. LLVM overflow intrinsics require
+        // a literal result type at the call and both field extractions.
+        assert!(ir.starts_with("%x=type{ptr,i32}\n"), "{ir}");
+        assert!(ir.contains("call { i32,i1 } @llvm.sadd.with.overflow.i32("), "{ir}");
+        assert_eq!(ir.matches("extractvalue { i32,i1 }").count(), 2, "{ir}");
         assert!(!ir.contains("{ ptr, i32 }"), "{ir}");
         // E84 space/helper-naam compaction: call naam
         // measure — user @fN pehlan hi, intrinsic/runtime
@@ -1529,7 +1528,7 @@ mod linux {
         let emitted = Command::new(&emitter).arg(&input).output().unwrap();
         assert_eq!(emitted.status.code(), Some(42), "proof emit");
         let ir = String::from_utf8(emitted.stdout).unwrap();
-        assert!(!ir.contains("=call %o"), "{ir}");
+        assert!(!ir.contains(".with.overflow."), "{ir}");
         assert!(!ir.contains("icmp uge i32"), "{ir}");
         assert!(!ir.contains("call void @llvm.trap()"), "{ir}");
         fs::write(&ll, &ir).unwrap();
@@ -1614,7 +1613,7 @@ mod linux {
             assert_eq!(emitted.status.code(), Some(42), "loop proof emit: {proven}");
             let ir = String::from_utf8(emitted.stdout.clone()).unwrap();
             assert!(ir.contains("nsw"), "{ir}");
-            assert!(!ir.contains("=call %o"), "{ir}");
+            assert!(!ir.contains(".with.overflow."), "{ir}");
             assert!(!ir.contains("=call {i64,i1}"), "{ir}");
             fs::write(&ll, &emitted.stdout).unwrap();
             success(
@@ -1648,7 +1647,7 @@ mod linux {
             // E120: constant-operand trap range-icmp form,
             // non-constant intrinsic form; dono trap karde ne.
             assert!(
-                ir.contains("=call %o") || ir.contains("icmp sgt i32"),
+                ir.contains("@llvm.sadd.with.overflow.i32(") || ir.contains("icmp sgt i32"),
                 "{ir}"
             );
             fs::write(&ll, &emitted.stdout).unwrap();
