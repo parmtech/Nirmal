@@ -4809,6 +4809,16 @@ def main():
         "    ਵਾਪਸ 3;\n}\n",
         encoding="utf-8")
     float_ok = 0
+    float_bad = 0
+
+    def float_command(cmd):
+        # Keep compiler/linker failures distinct from program exits.
+        try:
+            p = subprocess.run(cmd, capture_output=True, timeout=30)
+            return p.returncode, p.stdout, p.stderr
+        except subprocess.TimeoutExpired:
+            return "timeout", b"", b"command timed out"
+
     for name, flags, want_rc, needles, absent in [
             ("plain", [], 7, [], [b"llvm.fma", b"reassoc"]),
             ("fma", ["--fma-contract"], 42,
@@ -4820,20 +4830,27 @@ def main():
             ("both", ["--fma-contract", "--float-reassoc"],
              42, [b"llvm.fma.f64"], [])]:
         s_bin = float_dir / f"s-{name}"
-        src_rc, _ = run([str(stage0), "build", str(float_src),
-                         "--single-core", "-O2"] + flags +
-                        ["-o", str(s_bin)])
-        e_rc, e_ir = run([str(emitter), str(float_src)] + flags)
+        src_rc, _, src_err = float_command(
+            [str(stage0), "build", str(float_src),
+             "--single-core", "-O2"] + flags + ["-o", str(s_bin)])
+        e_rc, e_ir, e_err = float_command(
+            [str(emitter), str(float_src)] + flags)
         ll = float_dir / f"e-{name}.ll"
         ll.write_bytes(e_ir)
         host = ([str(HOST_IO_O)] if HOST_IO_O else
                 [str(ROOT / "compiler/src/host_io.c"),
                  "-I", str(ROOT / "compiler/src")])
         e_bin = float_dir / f"e-{name}"
-        clang_rc, _ = run([CLANG, "-O2", str(ll)] + host +
-                          ["-o", str(e_bin)])
-        s_run = run([str(s_bin)])[0] if src_rc == 0 else -1
-        e_run = run([str(e_bin)])[0] if clang_rc == 0 else -1
+        # Stage0 also links libm when LLVM FMA is present. The
+        # backend may lower FMA to fma/fmaf on non-FMA hardware.
+        math_lib = ["-lm"] if b"@llvm.fma" in e_ir else []
+        clang_rc, _, clang_err = ("not-run", b"", b"emitter failed")
+        if e_rc == 42 and e_ir:
+            clang_rc, _, clang_err = float_command(
+                [CLANG, "-O2", str(ll)] + host + math_lib +
+                ["-o", str(e_bin)])
+        s_run = run([str(s_bin)])[0] if src_rc == 0 else "not-run"
+        e_run = run([str(e_bin)])[0] if clang_rc == 0 else "not-run"
         ir_ok = all(n in e_ir for n in needles) and \
             all(n not in e_ir for n in absent)
         if (src_rc == 0 and e_rc == 42 and clang_rc == 0
@@ -4844,12 +4861,25 @@ def main():
                           False, None))
             match += 1
         else:
+            float_bad += 1
             stage0_only += 1
+            errors = b"\n".join((src_err, e_err, clang_err))
             mismatches.append(
-                f"floatflag/{name}: stage0 rc={s_run} "
-                f"emitter rc={e_run} want={want_rc} "
-                f"ir_ok={ir_ok}")
-    print(f"floatflag_cases={float_ok} floatflag_bad=0")
+                f"floatflag/{name}: stage0 build={src_rc} run={s_run} "
+                f"emitter emit={e_rc} clang={clang_rc} run={e_run} "
+                f"want={want_rc} ir_ok={ir_ok} "
+                f"stderr={errors[:1200]!r}")
+            # CI artifacts preserve exact failing source and emitted IR.
+            diag = os.environ.get("NIRMAL_DIAGNOSTICS_DIR")
+            if diag:
+                dest = pathlib.Path(diag) / ("floatflag-" + name)
+                dest.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(float_src, dest / "source.nirmal")
+                (dest / "emitter.ll").write_bytes(e_ir)
+                (dest / "stage0.stderr").write_bytes(src_err)
+                (dest / "emitter.stderr").write_bytes(e_err)
+                (dest / "clang.stderr").write_bytes(clang_err)
+    print(f"floatflag_cases={float_ok} floatflag_bad={float_bad}")
 
     # E118 compile-time benchmark: representative 17
     # program + self-source, stage0 emit-ir vs emitter,
