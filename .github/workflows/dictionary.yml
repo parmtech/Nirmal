@@ -1,0 +1,40 @@
+name: Nirmal offline Punjabi dictionary
+on:
+  push:
+    paths: ['dictionary/**', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/dictionary.yml']
+  pull_request:
+    paths: ['dictionary/**', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/dictionary.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dictionary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Validate exact seed, lookup and no-execution boundary
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s dictionary -p 'test_*.py' -v
+          mkdir -p results
+          python3 dictionary/npud.py summary > results/dictionary-summary.json
+          python3 dictionary/npud.py export-jsonl > results/dictionary.jsonl
+          python3 dictionary/npud.py audit-corpus > results/corpus-gaps.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          summary=json.loads(Path("results/dictionary-summary.json").read_text())
+          audit=json.loads(Path("results/corpus-gaps.json").read_text())
+          print("::notice title=Dictionary seed::" + json.dumps(summary, ensure_ascii=False, sort_keys=True))
+          print("::notice title=Corpus token gap audit::" + json.dumps({k:v for k,v in audit.items() if k!="gaps"}, sort_keys=True))
+          PY
+      - name: Preserve dictionary and lexical gap evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: npud-editorial-${{ github.sha }}
+          path: results/
+          retention-days: 14
