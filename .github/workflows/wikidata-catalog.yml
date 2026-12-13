@@ -1,0 +1,45 @@
+name: Nirmal Wikidata cumulative lexical catalog
+on:
+  push:
+    branches: ['codex/npud-wikidata-catalog-20261213']
+    paths: ['dictionary/npud_wikidata_catalog.py', '.github/workflows/wikidata-catalog.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source-catalog:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Retrieve previously verified source artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: parmtech/Nirmal
+        run: |
+          set -euo pipefail
+          gh run download 49097012701 -n wikidata-cc0-batch-83040c35089940915f6a9c07dfc09e501fe3ac60 -D "$RUNNER_TEMP/npud-previous"
+      - name: Reconcile previous source and acquire new distinct lexemes
+        run: |
+          set -euo pipefail
+          python3 dictionary/npud_wikidata_catalog.py "$RUNNER_TEMP/npud-catalog" --previous "$RUNNER_TEMP/npud-previous" --new-limit 400
+          python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"npud-catalog"
+          d=json.loads((p/"catalog-report.json").read_text())
+          print("::notice title=Verified cumulative Wikidata catalog::"+json.dumps({k:v for k,v in d.items() if k not in {"sense_records_by_gloss_language","indexed_form_records_by_script"}},sort_keys=True))
+          print("::notice title=Cumulative source breakdown::"+json.dumps({k:d[k] for k in ("sense_records_by_gloss_language","indexed_form_records_by_script")},sort_keys=True))
+          for q in json.loads((p/"quarantine.json").read_text())[:20]:
+              print("::notice title=Quarantined source record::"+json.dumps(q,ensure_ascii=True).replace("%","%25"))
+          PY
+      - name: Preserve cumulative structured CC0 research snapshot
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: wikidata-cc0-catalog-${{ github.sha }}
+          path: ${{ runner.temp }}/npud-catalog/
+          retention-days: 90
+          if-no-files-found: error

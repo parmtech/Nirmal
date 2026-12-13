@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "status": "research_only_not_imported",
+  "status": "original_editorial_and_separate_cc0_research_snapshots",
   "checked_on": "2026-12-13",
   "sources": [
     {
@@ -11,7 +11,7 @@
       "license_evidence_url": "https://www.wikidata.org/wiki/Wikidata:Licensing",
       "license_id": "CC0-1.0",
       "rights_note": "Official structured Lexeme data is CC0. Pilot retrieves structured entity JSON only, no media or referenced works. No human or linguistic certification.",
-      "status": "six_lexeme_pilot_verified_bounded_batch_pending",
+      "status": "verified_200_lexeme_research_batch",
       "verified_pilot": {
         "run_id": 49089327346,
         "lexemes": 6,
@@ -20,7 +20,18 @@
         "payload_sha256": "52ac1c184ced98712ca2aacd0f2c8b0a54e13b1a31d3000f49e1577cd3f62129",
         "artifact_id": 16665458313
       },
-      "batch_discovery": "https://www.wikidata.org/wiki/Wikidata:Lexicographical_data/Documentation/Languages/pa/modeling"
+      "batch_discovery": "https://www.wikidata.org/wiki/Wikidata:Lexicographical_data/Documentation/Languages/pa/modeling",
+      "verified_batch": {
+        "run_id": 49097012701,
+        "artifact_id": 16668763698,
+        "lexemes": 200,
+        "senses": 597,
+        "indexed_form_records": 3078,
+        "distinct_lookup_keys": 1915,
+        "payload_sha256": "519d871a688d26e22ae20d9d4d5dc9482b500f3f74b47338da4786932749b79b",
+        "discovery_sha256": "f492871f1e00da9f54c038bf66fdfd70167faca3dd81ecc0f1a1ada1dd54d710",
+        "scope": "bounded research snapshot, not editorial dictionary"
+      }
     },
     {
       "candidate_id": "kaikki-enwiktionary-pa",
