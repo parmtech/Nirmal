@@ -322,6 +322,7 @@ const REPORTED: &[&str] = &[
     "kehndi",
     "mazak",
     "کہا",
+    "آکھیا",
     "कहा",
 ];
 
@@ -329,9 +330,9 @@ const REPORTED: &[&str] = &[
 /// gall direct command nahi hai. Condition evaluate kite bina,
 /// jaan waqt aaye bina, act karna guess hai — abstain/clarify.
 const INTERROGATIVE: &[&str] = &["ਕੀ", "ki", "kya", "کی", "क्या"];
-const CONDITIONAL: &[&str] = &["ਜੇ", "ਜਦੋਂ", "je", "jadon", "agar", "if", "اگر", "अगर"];
+const CONDITIONAL: &[&str] = &["ਜੇ", "ਜਦੋਂ", "je", "jadon", "agar", "if", "جے", "اگر", "अगर"];
 const DEFERRED: &[&str] = &[
-    "ਕੱਲ੍ਹ", "ਪਰਸੋਂ", "ਬਾਅਦ", "kallh", "kal", "kall", "parson", "baad", "tomorrow", "later", "کل", "بعد",
+    "ਕੱਲ੍ਹ", "ਪਰਸੋਂ", "ਬਾਅਦ", "kallh", "kal", "kall", "parson", "baad", "tomorrow", "later", "کل", "کلھ", "بعد",
     // E147 udeeko/udeek wait forms (PROPOSED): hun act nahi, abstain.
     "ਉਡੀਕੋ", "ਉਡੀਕ", "udeeko", "udeek", "wait", "اُڈیکو", "اُڈیک", "उडीको", "उडीक",
     // E148 pher/pher later-then forms (PROPOSED): waqt pakka nahi, abstain.
@@ -389,6 +390,15 @@ const DEFERRED: &[&str] = &[
     // E174 aunde/aunda upcoming-time forms (PROPOSED): samah aaya nahi, abstain.
     "ਆਉਂਦੇ", "ਆਉਂਦਾ", "aunde", "aunda", "آؤندے", "آؤندا", "आउंदे", "आउंदा",
 ];
+
+// Corpus audit: conservative non-direct speech guards. These words can
+// signal progressive, completed or future statements; they do not
+// grant authority to perform an action. Regional labels remain proposed.
+const NON_DIRECT: &[&str] = &["ਰਿਹਾ", "ਰਿਹੀ", "ਰਹੇ", "ਰਹੀਆਂ", "riha", "raha", "rahi", "rahe", "reha", "rehi", "رہا", "رہی", "رہے", "ਪਿਆ", "ਪਈ", "pya", "piya", "پیّا", "پیا", "ਕਰੇਸਾਂ", "کریساں", "karesan", "karesaan"];
+// A leading subject/copy of an unclear construction from the editorial
+// corpus needs clarification before it can be treated as an instruction.
+// Do not blacklist ordinary second-person pronouns or polite requests.
+const AMBIGUOUS_LEADING: &[&str] = &["ਅਸਾਂ", "اساں", "ਹੈਗਾ", "haiga"];
 
 /// Pronouns that need a unique context referent (v0.10-04:
 /// ਇਹਨੂੰ/ਏਹਨੂੰ forms do not change intent or arguments).
@@ -558,8 +568,10 @@ pub fn resolve(text: &str, referents: &[&str]) -> Resolution {
     let trimmed = text.trim_end();
     if trimmed.ends_with('?')
         || trimmed.ends_with('\u{61f}')
+        || all_words.first().is_some_and(|w| AMBIGUOUS_LEADING.contains(w))
         || all_words.iter().any(|w| {
             INTERROGATIVE.contains(w) || CONDITIONAL.contains(w) || DEFERRED.contains(w)
+                || NON_DIRECT.contains(w)
         })
     {
         let candidates = vec!["ਖੋਲ੍ਹ".into(), "ਵਿਖਾ".into(), "ਮਿਟਾ".into()];
@@ -783,6 +795,39 @@ mod tests {
                 referent: "b.txt".into()
             }
         );
+    }
+
+    #[test]
+    fn non_direct_speech_corpus_regressions() {
+        let refs = ["report.txt"];
+        for text in [
+            "جے ہووے تاں فائل کھول دے",
+            "جے report.txt مٹا دے",
+            "report.txt کلھ وکھا دے",
+            "کلھ report.txt مٹا دے",
+            "اوس آکھیا report.txt کھول دے",
+            "اوس آکھیا report.txt مٹا دے",
+            "ਇਹਨੂੰ ਖੋਲ੍ਹ ਰਿਹਾ",
+            "ਇਹਨੂੰ ਖੋਲ ਪਿਆ",
+            "ehnu khol pya",
+            "ایہنوں کھول پیّا",
+            "ਇਸਨੂੰ ਖੋਲ੍ਹ ਕਰੇਸਾਂ",
+            "ایہنوں کھول کریساں",
+            "ਅਸਾਂ ਇਹਨੂੰ ਵਖਾ ਛੱਡ",
+            "اساں ایہنوں وکھا ڈے",
+            "ਹੈਗਾ ਇਹਨੂੰ ਵਿਖਾ ਦੇ",
+            "haiga ehnu vikha de",
+        ] {
+            let got = resolve(text, &refs);
+            assert!(matches!(got, Resolution::Abstain { .. }), "{text}: {got:?}");
+            assert!(canonical_call(&got).is_none(), "{text}");
+        }
+        // Valid explicit addressee remains possible; not every subject
+        // pronoun is a statement. The editorial uncertain cases stay review.
+        assert!(matches!(resolve("ਤੁਸੀਂ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦਿਓ", &refs),
+            Resolution::Act { intent: Intent::Open, .. }));
+        assert!(matches!(resolve("ایہنوں کھول دے", &refs),
+            Resolution::Act { intent: Intent::Open, .. }));
     }
 
     #[test]
