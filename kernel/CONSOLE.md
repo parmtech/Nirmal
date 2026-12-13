@@ -96,8 +96,10 @@ erasure or authentication. Keep personal data out of test images.
   read. It also accepts both ways to encode the dotted Punjabi F in
   the supported `ਫ਼ਾਈਲ` spellings. No network or AI service is involved.
 - Dialect/completive forms map to the same canonical operation:
-  `ਵਖਾਓ` (list), `ਪੜ੍ਹ ਲਓ` / `ਪੜ੍ਹ ਲਵੋ` (read), `ਮਿਟਾ ਦਿਓ` / `ਹਟਾਓ`
-  (delete). An unknown spelling never guesses: the shell asks
+  `ਵਖਾਓ` (list), `ਪੜ੍ਹ ਲਓ` / `ਪੜ੍ਹ ਲਵੋ` (read), `ਮਿਟਾ ਦਿਓ`
+  (delete). `ਹਟਾਓ` / `ਹਟਾ ਦਿਓ` / `ਹਟਾ ਲਓ` are not delete aliases;
+  they ask for clarification with no side effects. Use an explicit move
+  or delete command only when that operation is intended. An unknown spelling never guesses: the shell asks
   `ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ? ਮਦਦ ਲਿਖੋ` and executes nothing. Negation
   (`ਨਾ` / `ਨਹੀਂ` / `ਮਤ`) anywhere in the command words also asks
   instead of executing. Delete is two-step: the first identical

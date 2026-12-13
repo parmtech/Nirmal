@@ -6,7 +6,7 @@
 // clause-scoped negation, byte-exact referent. Result packed:
 // kind*1000 + intent*100 + (referent index + 1); kind 0 act,
 // 1 confirm, 2 clarify, 3 blocked, 4 abstain; intent 0 open,
-// 1 show, 2 delete. Per-boli native verification hale pending —
+// 1 show, 2 delete, 3 remove (no executable route). Per-boli native verification hale pending —
 // fixture-proven subset hai, coverage da daava nahi.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸ਼ਬਦਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 64];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸ਼ਬਦਲੰਬ: [ਪੂਰਨ੩੨; 64];
@@ -46,8 +46,11 @@
     ਜੇ ਸਾਰਣੀਵਿੱਚ("ਵਿਖਾ ਦਿਖਾ ਵਿਖਾਓ ਦਿਖਾਓ ਵਿਖਾਇਓ ਵਿਖਾਈਂ ਵਿਖਾਉਣਾ ਦਿਖਾਉਣਾ ਵਖਾ vikha dikha vikhana dikhana vikhaiyo dikhaiyo show وکھا وکھانا दिखाओ दिखाना دکھا دکھانا", s, start, len) {
         mask = mask | 2;
     }
-    ਜੇ ਸਾਰਣੀਵਿੱਚ("ਡਿਲੀਟ ਮਿਟਾ ਮਿਟਾਓ ਮਿਟਾਇਓ ਮਿਟਾਈਂ ਮਿਟਾਉਣਾ ਹਟਾਉਣਾ ਹਟਾ ਹਟਾਓ delete mita hata mitana hatana mitaiyo ڈیلیٹ مٹا ہٹا مٹانا ہٹانا मिटाना हटाना", s, start, len) {
+    ਜੇ ਸਾਰਣੀਵਿੱਚ("ਡਿਲੀਟ ਮਿਟਾ ਮਿਟਾਓ ਮਿਟਾਇਓ ਮਿਟਾਈਂ ਮਿਟਾਉਣਾ delete mita mitana mitaiyo ڈیلیٹ مٹا مٹانا मिटाना", s, start, len) {
         mask = mask | 4;
+    }
+    ਜੇ ਸਾਰਣੀਵਿੱਚ("ਹਟਾ ਹਟਾਓ ਹਟਾਉਣਾ hata hatana hatao ہٹا ہٹانا ہٹاؤ हटा हटाना हटाओ remove", s, start, len) {
+        mask = mask | 8;
     }
     ਵਾਪਸ mask;
 }
@@ -188,9 +191,11 @@
 }
 
 ਕੰਮ ਮਾਸਕਇਰਾਦਾ(mask: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਜੇ mask == 1 { ਵਾਪਸ 0; }
-    ਜੇ mask == 2 { ਵਾਪਸ 1; }
-    ਵਾਪਸ 2;
+    // Lowest set bit, same as the Rust resolver's trailing_zeros.
+    ਜੇ (mask & 1) != 0 { ਵਾਪਸ 0; }
+    ਜੇ (mask & 2) != 0 { ਵਾਪਸ 1; }
+    ਜੇ (mask & 4) != 0 { ਵਾਪਸ 2; }
+    ਵਾਪਸ 3;
 }
 
 ਕੰਮ ਹੱਲ(text: ਲਿਖਤ, refs: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
@@ -281,14 +286,14 @@
         mask = mask | cmask;
         ਜੇ cneg {
             ਜੇ cmask == 0 { orphan = ਸੱਚ; }
-            ਨਹੀਂਤਾਂ ਜੇ cmask == 1 || cmask == 2 || cmask == 4 {
+            ਨਹੀਂਤਾਂ ਜੇ cmask == 1 || cmask == 2 || cmask == 4 || cmask == 8 {
                 negated = negated | cmask;
             } ਨਹੀਂਤਾਂ { ambiguous = ਸੱਚ; }
         }
     }
-    ਬਦਲ positive = mask & (7 - negated);
+    ਬਦਲ positive = mask & (15 - negated);
     ਬਦਲ intent = -1;
-    ਜੇ (positive == 1 || positive == 2 || positive == 4)
+    ਜੇ (positive == 1 || positive == 2 || positive == 4 || positive == 8)
         && ambiguous == ਝੂਠ {
         ਜੇ orphan { ਵਾਪਸ 3000 + ਮਾਸਕਇਰਾਦਾ(positive) * 100; }
         intent = ਮਾਸਕਇਰਾਦਾ(positive);
@@ -356,6 +361,8 @@
     ਜੇ foundcount == 1 { refidx = found; }
     ਨਹੀਂਤਾਂ ਜੇ foundcount == 0 && refcount == 1 { refidx = 0; }
     ਨਹੀਂਤਾਂ { ਵਾਪਸ 2000; }
+    // Generic remove has no service route. Clarification, not deletion.
+    ਜੇ intent == 3 { ਵਾਪਸ 2000; }
     ਜੇ intent == 2 {
         ਵਾਪਸ 1000 + intent * 100 + refidx + 1;
     }
@@ -657,6 +664,23 @@
     ਜੇ ਹੱਲ("haiga ehnu vikha de", "report.txt") != 4000 { fail = fail + 1; }
     ਜੇ ਹੱਲ("ਤੁਸੀਂ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦਿਓ", "report.txt") != 1 { fail = fail + 1; }
     ਜੇ ਹੱਲ("ایہنوں کھول دے", "report.txt") != 1 { fail = fail + 1; }
+    // Remove is not delete; no generic remove service exists.
+    ਜੇ ਹੱਲ("ਹਟਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਹਟਾਓ report.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ehnu hata de", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ہٹا دے", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("हटा दो", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("remove report.txt", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਨਾ ਹਟਾ", "report.txt") != 3300 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਨਾ ਹਟਾਉਣਾ", "report.txt") != 3300 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("na hata", "report.txt") != 3300 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਨਾਹਟਾ", "report.txt") != 3300 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("نہ ہٹا", "report.txt") != 3300 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("मत हटाना", "report.txt") != 3300 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("do not remove report.txt", "report.txt") != 3300 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਹਟਾ ਦੇ, ਮਿਟਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਨਾ ਮਿਟਾ, ਹਟਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਮਿਟਾ ਦੇ", "report.txt") != 1201 { fail = fail + 1; }
     // P0: explicit unknown/altered filename cannot select a different file.
     ਜੇ ਹੱਲ("open missing.txt", "report.txt") != 2000 { fail = fail + 1; }
     ਜੇ ਹੱਲ("missing.txt ਖੋਲ੍ਹ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }

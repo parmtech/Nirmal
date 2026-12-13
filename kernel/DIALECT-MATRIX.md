@@ -6,7 +6,7 @@ honest coverage record. It does **not** claim all dialects are
 covered: forms below are standard/completive variants, and formal
 native-speaker verification per boli is still pending.
 
-## Current lexicon (126 entries, `shell.nirmal`, shell 221 commands)
+## Current lexicon (`shell.nirmal`; regression tests in `shell_test.c`)
 
 | Op | Meaning | Forms |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ native-speaker verification per boli is still pending.
 | 2 | new file | ਫਾਈਲ ਬਣਾਓ, ਫ਼ਾਈਲ ਬਣਾਓ, ਫ਼ਾਈਲ ਬਣਾਓ, ਬਣਾਓ, ਬਣਾ ਦਿਓ, ਬਣਾ ਲਓ, ਬਣਾ ਲਵੋ, ਨਵੀਂ ਫਾਈਲ ਬਣਾਓ, ਨਵੀਂ ਫਾਈਲ ਬਣਾ ਦਿਓ, ਨਵੀਂ ਫਾਈਲ ਬਣਾ ਲਓ, new |
 | 3 | write | ਫਾਈਲ ਲਿਖੋ, ਫ਼ਾਈਲ ਲਿਖੋ, ਫ਼ਾਈਲ ਲਿਖੋ, ਲਿਖੋ, ਲਿਖ ਦਿਓ, ਲਿਖ ਲਓ, ਲਿਖ ਲਵੋ, ਫਾਈਲ ਲਿਖ ਦਿਓ, ਲਿਖ ਲੈ, ਫਾਈਲ ਲਿਖ ਲਓ, write |
 | 4 | read | ਫਾਈਲ ਖੋਲ੍ਹੋ, ਫ਼ਾਈਲ ਖੋਲ੍ਹੋ, ਫ਼ਾਈਲ ਖੋਲ੍ਹੋ, ਖੋਲ੍ਹੋ, ਪੜ੍ਹੋ, ਪੜ੍ਹ ਲਓ, ਪੜ੍ਹ ਲਵੋ, ਖੋਲ੍ਹ ਦਿਓ, ਪੜ੍ਹ ਦਿਓ, ਖੋਲ੍ਹ ਲਓ, ਖੋਲ੍ਹ ਲਵੋ, ਪੜ੍ਹ ਲੈ, cat |
-| 5 | delete | ਮਿਟਾਓ, ਫਾਈਲ ਮਿਟਾਓ, ਫ਼ਾਈਲ ਮਿਟਾਓ, ਫ਼ਾਈਲ ਮਿਟਾਓ, ਮਿਟਾ ਦਿਓ, ਹਟਾਓ, ਹਟਾ ਦਿਓ, ਮਿਟਾ ਲਓ, ਮਿਟਾ ਲਵੋ, ਹਟਾ ਲਓ, ਮਿਟਾ ਲੈ, rm |
+| 5 | delete | ਮਿਟਾਓ, ਫਾਈਲ ਮਿਟਾਓ, ਫ਼ਾਈਲ ਮਿਟਾਓ, ਫ਼ਾਈਲ ਮਿਟਾਓ, ਮਿਟਾ ਦਿਓ, ਮਿਟਾ ਲਓ, ਮਿਟਾ ਲਵੋ, ਮਿਟਾ ਲੈ, rm |
 | 6 | mkdir | ਫੋਲਡਰ ਬਣਾਓ, ਫੋਲਡਰ ਬਣਾ ਦਿਓ, ਫੋਲਡਰ ਬਣਾ ਲਓ, ਫੋਲਡਰ ਬਣਾ ਲਵੋ, ਫੋਲਡਰ ਬਣਾ ਲੈ, ਨਵਾਂ ਫੋਲਡਰ ਬਣਾਓ, ਨਵਾਂ ਫੋਲਡਰ ਬਣਾ ਦਿਓ, mkdir |
 | 7 | help | ਮਦਦ, ਮਦਦ ਕਰੋ, ਸਹਾਇਤਾ, ਸਹਾਇਤਾ ਕਰੋ, ਮਦਦ ਕਰ ਦਿਓ, ਸਹਾਇਤਾ ਕਰ ਦਿਓ, ਮਦਦ ਦਿਓ, ਸਹਾਇਤਾ ਦਿਓ, help |
 | 8 | exit | ਬੰਦ ਕਰੋ, ਬਾਹਰ, ਬਾਹਰ ਜਾਓ, ਬੰਦ ਕਰ ਦਿਓ, ਬੰਦ ਕਰ ਲਓ, ਬੰਦ ਕਰ ਲਵੋ, ਬਾਹਰ ਜਾ ਦਿਓ, ਬਾਹਰ ਜਾ ਲਓ, exit |
@@ -25,11 +25,12 @@ native-speaker verification per boli is still pending.
 
 Variant classes present: dotted-F encodings (ਫ਼ / ਫ਼ / ਫ), completive
 forms (ਦਿਖਾ ਦਿਓ, ਬਣਾ ਦਿਓ, ਲਿਖ ਦਿਓ, ਖੋਲ੍ਹ ਦਿਓ, ਮਿਟਾ ਦਿਓ,
-ਕਾਪੀ ਕਰ ਦਿਓ, ਬੰਦ ਕਰ ਦਿਓ), short forms (ਵਖਾਓ, ਹਟਾਓ, ਬਾਹਰ),
+ਕਾਪੀ ਕਰ ਦਿਓ, ਬੰਦ ਕਰ ਦਿਓ), short forms (ਵਖਾਓ, ਬਾਹਰ),
 synonyms (ਨਾਂ/ਨਾਮ, ਨਕਲ/ਕਾਪੀ, ਲਿਜਾਓ/ਹਿਲਾਓ).
 
-## Safety rules already enforced (shell test, 173 commands)
+## Safety rules covered by shell regression tests
 
+- Remove/dismiss (`ਹਟਾਓ`, `ਹਟਾ ਦਿਓ`, `ਹਟਾ ਲਓ`) → clarification, never delete. No generic remove operation exists in the prototype.
 - Unknown spelling → clarification, executes nothing. Never guesses.
 - Negation (ਨਾ / ਨਹੀਂ / ਮਤ) anywhere in command words → asks,
   executes nothing.
