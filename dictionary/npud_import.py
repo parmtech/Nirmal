@@ -113,15 +113,20 @@ def manifest(path):
         raise ValueError("invalid retrieval date")
     if not re.fullmatch(r"[a-f0-9]{64}", string(m["payload_sha256"], "payload SHA-256", 64)):
         raise ValueError("invalid payload SHA-256")
-    if m["format"] not in {"npud-jsonl-v1", "wiktextract-jsonl"}:
+    if m["format"] not in {"npud-jsonl-v1", "wiktextract-jsonl", "wikidata-lexeme-jsonl"}:
         raise ValueError("unsupported source format")
     if m["scope"] != "local_research_only":
         raise ValueError("only local research staging is supported")
     if m["source_kind"] not in {"external", "synthetic_test"}:
         raise ValueError("unsupported source kind")
-    if m["license_id"] not in LICENSES or m["rights_review"] != "reviewed_for_local_staging":
+    # Narrow documented CC0 route for the structured Wikidata lexeme
+    # format only. This verifies the declared policy, not the authenticity
+    # of arbitrary user-supplied bytes or a human/legal certification.
+    if m["format"] == "wikidata-lexeme-jsonl":
+        from npud_wikidata import validate_manifest
+        validate_manifest(m)
+    elif m["license_id"] not in LICENSES or m["rights_review"] != "reviewed_for_local_staging":
         raise ValueError("license evidence and local-use review required")
-    # This validates a human attestation, not legal rights themselves.
     langs = strings(m["allowed_languages"], "allowed languages")
     if not langs or len(set(langs)) != len(langs) or not set(langs) <= LANGUAGES:
         raise ValueError("unsupported or duplicate target language codes")
@@ -179,6 +184,10 @@ def adapt(record, m, line):
     """Keep exact original bytes; only project explicitly supported fields."""
     if not isinstance(record, dict):
         raise ValueError("JSONL entry must be an object")
+    wikidata = m["format"] == "wikidata-lexeme-jsonl"
+    if wikidata:
+        from npud_wikidata import project, source_language_tag
+        record = project(record)
     wiki = m["format"] == "wiktextract-jsonl"
     if wiki and "redirect" in record and "lang_code" not in record:
         return None, "redirect"
@@ -205,7 +214,10 @@ def adapt(record, m, line):
             glosses = s.get("glosses", [])
             if not isinstance(glosses, list):
                 raise ValueError("invalid gloss list")
-            glosses = [{"language_code": code(t["language_code"], "gloss language"),
+            # Wikidata uses source-defined representation tags, including
+            # long private-use QID subtags. Preserve them verbatim.
+            glosses = [{"language_code": (source_language_tag(t["language_code"]) if wikidata
+                                         else code(t["language_code"], "gloss language")),
                         "text": string(t["text"], "source gloss")} for t in glosses]
         if loc in seen:
             raise ValueError("duplicate sense locator")
@@ -306,7 +318,8 @@ def build(path, specs):
                 reports = [import_one(db, m, p) for m, p in specs]
                 meta = {"schema_version": 1, "revision": REVISION, "scope": "local_research_only",
                         "production_approved": False, "execution_authority": False,
-                        "rights_review_is_human_attestation": True, "sources": reports}
+                        "rights_review_policy": "declared local-use review or documented structured CC0 policy; no legal certification",
+                        "sources": reports}
                 db.executemany("INSERT INTO metadata VALUES (?,?)",
                                ((k, compact(v)) for k,v in sorted(meta.items())))
             if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or db.execute("PRAGMA foreign_key_check").fetchall():

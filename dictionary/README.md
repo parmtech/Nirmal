@@ -133,3 +133,42 @@ deprecated and may contain postprocessing/merged data; exact artifact rights
 remain to be verified. PanLex needs a separate translation-to-record conversion.
 Historical dictionaries need edition-specific acquisition and rights review.
 No output of this staging tool is authorized for publication by its manifest.
+
+## v0.6 — first external structured-source pilot
+
+Wikidata's structured Lexeme namespace is released under CC0:
+https://www.wikidata.org/wiki/Wikidata:Licensing . Model and access documentation:
+https://www.wikidata.org/wiki/Wikidata:Lexicographical_data/Documentation ,
+https://www.mediawiki.org/wiki/Extension:WikibaseLexeme/Data_Model ,
+https://www.wikidata.org/wiki/Wikidata:Data_access (see also the Wikidata
+Data_access page). Six public example IDs (L8370 plus the five Punjabi examples
+listed at https://www.wikidata.org/wiki/Wikidata:Showcase_lexemes) are used in
+a bounded source pilot. It retrieves only structured lexeme entities, not
+audio, images, cited books or wiki prose. Use one read-only request at a time
+with a project-identifying User-Agent, fixed time/size limits and no retries
+on failure.
+
+    python3 dictionary/npud_wikidata.py /local/new-pilot-directory
+
+The converter preserves exact API response bytes and hashes separately from
+the canonical full-entity JSONL, retains lexeme/form/sense IDs, grammatical
+feature QIDs, representation language tags and source revision IDs.
+Punjabi language Q58635 is explicitly mapped to the Punjabi track, with
+multiple scripts on a single lexeme. A lemma's script does not assign a
+dialect or a speaker. Unsupported representations remain in the source.
+Lexical category QIDs are retained rather than guessed. Missing glosses remain
+missing. The narrow documented CC0 manifest route does not attest human
+review or accept other sources' licenses by analogy.
+
+The dedicated pilot workflow is explicitly bounded to its pilot branch or
+manual dispatch; ordinary dictionary CI stays offline and uses synthetic
+fixtures. Only a successful pilot uploads CC0 source evidence, manifests,
+SQLite staging and reports as short-lived GitHub artifacts. This is a
+source-specific exception for public structured CC0 data, not permission to
+publish arbitrary external research files. No external source automatically
+changes the 341 bilingual editorial senses, promotes a held form, changes
+compiler tables, or receives execution or production authority. A failed
+network acquisition must remain a failure, never replaced by synthetic data.
+
+### Source-pilot compatibility follow-up
+The first bounded real-source run 49089227488 failed; its raw job logs could not be retrieved through the connector. The exact root cause is therefore not confirmed. Inspection of the actual L8370 documentation reveals source-defined representation tags longer than standard BCP 47 subtags (e.g. pnb-x-Q112887037). Preserve these as source metadata for Wikidata representations and glosses, without reclassifying them as dialects. Added regression and bounded diagnostic annotations for acquisition failures. No synthetic fallback or automatic real-source success claim.
