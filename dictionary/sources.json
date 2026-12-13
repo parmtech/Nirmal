@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "dataset": "NPUD original editorial seed",
+  "revision": "0.2.0",
+  "production_approved": false,
+  "files": {
+    "seed.tsv": {
+      "sha256": "4a7a8b039356d1c2ee08b9e20fe11d7be6bbed1d646bcf693535e7377509390d",
+      "git_blob": "5a8ea9faea47ce80743e85de6aa1237112c192fc"
+    },
+    "seed_pa_glosses.tsv": {
+      "sha256": "b3d29dcaf84e2fde3bbc5072df9ac530127b2d6399b63406ad6a3891ee569246",
+      "git_blob": "0b5571a25b990e36941900316deecab464b8b0af"
+    }
+  },
+  "sources": [
+    {
+      "id": "npud_seed",
+      "kind": "original_editorial",
+      "origin": "Nirmal-Punjabi-Unified-Dictionary-v0.1.zip / NPUD-v0.1/data",
+      "rights_status": "original draft, no third-party bulk import",
+      "review_status": "editorial_draft",
+      "language_code": "pa",
+      "regional_labels": "unassigned",
+      "records": 279
+    }
+  ],
+  "external_samples_included": 0,
+  "excluded_external_samples": 51,
+  "notes": "Imported original seed and gloss bytes only. External sample definitions and comparative transcriptions require separate provenance and redistribution review. Scripts are independent of regional varieties."
+}
