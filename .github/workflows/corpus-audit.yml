@@ -1,0 +1,77 @@
+name: Nirmal Punjabi corpus audit
+on:
+  push:
+    paths: ['compiler/src/intent.rs', 'compiler/tests/dialect_forms_audit.rs', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/corpus-audit.yml']
+  pull_request:
+    paths: ['compiler/src/intent.rs', 'compiler/tests/dialect_forms_audit.rs', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/corpus-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  editorial-corpus:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      RUSTUP_TOOLCHAIN: 1.88.0
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Audit all original and corrected utterances
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          cargo test --manifest-path compiler/Cargo.toml --offline --locked --test dialect_forms_audit -- --nocapture 2>&1 | tee results/corpus-audit.log
+      - name: Publish editorial-only scores and candidate safety disagreements
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+          p = pathlib.Path("results/corpus-audit.log")
+          if not p.exists():
+              raise SystemExit("corpus audit log missing")
+          lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+          summary = []
+          per_track = []
+          found = set()
+          for line in lines:
+              if "CORPUS_EDITORIAL_NOT_APPROVED" in line:
+                  msg = line[line.index("CORPUS_EDITORIAL_NOT_APPROVED"):]
+                  summary.append(msg)
+                  print("::notice title=Editorial corpus status::" + msg)
+                  found.add("status")
+              if "CORPUS_SAFETY_REVIEW" in line:
+                  msg = line[line.index("CORPUS_SAFETY_REVIEW"):]
+                  summary.append(msg)
+                  match = re.fullmatch(r"CORPUS_SAFETY_REVIEW input=(raw|corrected) candidates=(\d+) ids=\[(.*)\]", msg)
+                  if not match:
+                      raise SystemExit("malformed safety review line")
+                  mode, count, values = match.groups()
+                  ids = [x.strip() for x in values.split(",") if x.strip()]
+                  if len(ids) != int(count) or any(not x.isdecimal() for x in ids):
+                      raise SystemExit("candidate ID count mismatch")
+                  found.add(mode)
+                  print(f"::notice title=Editorial safety review {mode}::candidate disagreements={count}; not certified labels")
+                  for i in range(0, len(ids), 100):
+                      print(f"::warning title=Candidate review {mode} {i+1}::{','.join(ids[i:i+100])}")
+              fields = line.split("\t")
+              if len(fields) == 9 and fields[0] in {"Majhi","Malwai","Doabi","Puadhi","Pothohari","Jhangochi","Hindko","Saraiki"}:
+                  per_track.append(line)
+          if found != {"status", "raw", "corrected"} or not per_track:
+              raise SystemExit("incomplete corpus audit output")
+          for line in per_track:
+              print("::notice title=Editorial track score::" + line.replace("\t", " | "))
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+              print("# Editorial corpus only — NOT APPROVED for production", file=out)
+              print("\n```text", file=out)
+              print("\n".join(summary+per_track), file=out)
+              print("```", file=out)
+          PY
+      - name: Save complete audit evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: corpus-editorial-audit-${{ github.sha }}
+          path: results/corpus-audit.log
+          retention-days: 14
