@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Linked only into hosted Linux builds that use the text I/O services.
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
 #include "utf8.h"
 #include <errno.h>
 #include <signal.h>
@@ -25,7 +28,9 @@ static uint8_t write_buffer[WRITE_CAPACITY];
 static uint32_t write_used;
 static int write_ready;
 
-static int flush_write(void) {
+// Caller holds stdout's POSIX stdio lock. Do not call this directly
+// without the lock, including during exit.
+static int flush_write_unlocked(void) {
     uint32_t done = 0;
     while (done < write_used) {
         ssize_t n = write(STDOUT_FILENO, write_buffer + done,
@@ -39,14 +44,28 @@ static int flush_write(void) {
     return ok;
 }
 
+static int flush_write(void) {
+    flockfile(stdout);
+    int ok = flush_write_unlocked();
+    funlockfile(stdout);
+    return ok;
+}
+
 static void flush_write_at_exit(void) { (void)flush_write(); }
 
 int32_t nirmal_write(const uint8_t *data, int32_t len) {
     if (len < 0 || (!data && len)) return -1;
     if (!len) return 0;
+    // Serialize the custom buffer and one-time signal/exit registration.
+    // flockfile is provided by the existing hosted libc; no new link
+    // dependency is needed for otherwise single-threaded applications.
+    flockfile(stdout);
     if (!write_ready) {
-        if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) return -1;
-        if (atexit(flush_write_at_exit) != 0) return -1;
+        if (signal(SIGPIPE, SIG_IGN) == SIG_ERR ||
+            atexit(flush_write_at_exit) != 0) {
+            funlockfile(stdout);
+            return -1;
+        }
         write_ready = 1;
     }
     int32_t done = 0;
@@ -57,8 +76,12 @@ int32_t nirmal_write(const uint8_t *data, int32_t len) {
         memcpy(write_buffer + write_used, data + done, chunk);
         write_used += chunk;
         done += (int32_t)chunk;
-        if (write_used == WRITE_CAPACITY && !flush_write()) return -1;
+        if (write_used == WRITE_CAPACITY && !flush_write_unlocked()) {
+            funlockfile(stdout);
+            return -1;
+        }
     }
+    funlockfile(stdout);
     return len;
 }
 
@@ -67,21 +90,30 @@ static _Noreturn void input_error(const char *reason) {
     exit(65);
 }
 
+static _Noreturn void locked_input_error(const char *reason) {
+    funlockfile(stdin);
+    input_error(reason);
+}
+
 const uint8_t *nirmal_read(int32_t *byte_len) {
     // One extra byte permits exactly MAX_LINE data bytes followed by CRLF.
     uint8_t line[MAX_LINE + 1];
     uint32_t n = 0;
     if (!byte_len) input_error("invalid length pointer");
     (void)flush_write();
+    // A whole logical line and its arena allocation are one operation.
+    // This prevents interleaved fgetc calls and overlapping text views.
+    // Never hold both stdin and stdout locks simultaneously.
+    flockfile(stdin);
     for (;;) {
         int c = fgetc(stdin);
         if (c == EOF) {
             if (ferror(stdin)) {
-                if (errno != EINTR) input_error("input error");
+                if (errno != EINTR) locked_input_error("input error");
                 clearerr(stdin);
                 continue;
             }
-            if (!n) input_error("end of input");
+            if (!n) locked_input_error("end of input");
             break;
         }
         if (c == '\n') {
@@ -89,18 +121,22 @@ const uint8_t *nirmal_read(int32_t *byte_len) {
             break;
         }
         if (n >= MAX_LINE && (n > MAX_LINE || c != '\r'))
-            input_error("line exceeds 4096 bytes");
+            locked_input_error("line exceeds 4096 bytes");
         line[n++] = (uint8_t)c;
     }
-    if (n > MAX_LINE) input_error("line exceeds 4096 bytes");
-    if (!nirmal_utf8(line, n)) input_error("invalid UTF-8");
-    if (n > TEXT_CAPACITY - used) input_error("text storage exhausted");
+    if (n > MAX_LINE) locked_input_error("line exceeds 4096 bytes");
+    if (!nirmal_utf8(line, n)) locked_input_error("invalid UTF-8");
+    if (n > TEXT_CAPACITY - used) locked_input_error("text storage exhausted");
     *byte_len = (int32_t)n;
-    if (!n) return (const uint8_t *)"";
+    if (!n) {
+        funlockfile(stdin);
+        return (const uint8_t *)"";
+    }
     // Values are immutable views. The arena never moves or reuses bytes.
     uint8_t *result = storage + used;
     memcpy(result, line, n);
     used += n;
+    funlockfile(stdin);
     return result;
 }
 
@@ -240,7 +276,7 @@ int32_t nirmal_write_file(const uint8_t *path, int32_t path_len,
     return bad ? -1 : len;
 }
 
-// File append (ਫਾਈਲਜੋੜੋ, E109). O_APPEND|O_CREAT|O_NOFOLLOW:
+// File append (ਫਾਈਲਜੋੜੋ, E109). O_APPEND|O_CREAT|O_NOFOLLOW|O_NONBLOCK:
 // creates a 0644 file when missing, appends at the current
 // end otherwise, rejects symlink/directory/non-regular
 // destinations. Returns bytes appended, or -1 on any
@@ -257,7 +293,9 @@ int32_t nirmal_append_file(const uint8_t *path, int32_t path_len,
     memcpy(name, path, (size_t)path_len);
     name[path_len] = '\0';
     if (strlen(name) != (size_t)path_len) return -1;
-    int fd = open(name, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW, 0644);
+    // A FIFO must be rejected, not wait indefinitely for a reader before
+    // fstat. O_NONBLOCK has no effect on regular-file writes.
+    int fd = open(name, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_NONBLOCK, 0644);
     if (fd < 0) return -1;
     struct stat st;
     int bad = fstat(fd, &st) != 0 || !S_ISREG(st.st_mode);
