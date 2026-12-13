@@ -3866,6 +3866,46 @@ mod linux {
                 "cli reject {args:?} rc"
             );
         }
+        // E174 float flag: --fma-contract a*b+c llvm.fma
+        // (f64+f32), --float-reassoc fadd/fmul reassoc,
+        // default saaf, duplicate flag rc1 reject.
+        fs::write(
+            &input,
+            "ਕੰਮ ਕੰਮ੧(x: ਦਸ਼ਮਲਵ੬੪, y: ਦਸ਼ਮਲਵ੬੪, z: ਦਸ਼ਮਲਵ੬੪) -> ਦਸ਼ਮਲਵ੬੪ { ਵਾਪਸ x * y + z; }\n\
+             ਕੰਮ ਕੰਮ੩(x: ਦਸ਼ਮਲਵ੩੨, y: ਦਸ਼ਮਲਵ੩੨) -> ਦਸ਼ਮਲਵ੩੨ { ਵਾਪਸ x * y + x; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਕੰਮ੧(2.0, 3.0, 4.0); ਰੱਖ u: ਦਸ਼ਮਲਵ੩੨ = 1.5; ਰੱਖ v = ਕੰਮ੩(u, u); ਜੇ r == 10.0 && v > 3.7 { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
+        )
+        .unwrap();
+        for (args, rc, needle, absent) in [
+            (vec![], 42, "fmul", "llvm.fma"),
+            (vec!["--fma-contract"], 42, "llvm.fma.f64", "reassoc"),
+            (vec!["--float-reassoc"], 42, "reassoc", "llvm.fma"),
+            (
+                vec!["--fma-contract", "--fma-contract"],
+                1,
+                "",
+                "llvm.fma.f64",
+            ),
+        ] {
+            let emitted = Command::new(&emitter)
+                .arg(&input)
+                .args(&args)
+                .output()
+                .unwrap();
+            assert_eq!(
+                emitted.status.code(),
+                Some(rc),
+                "floatflag {args:?} rc"
+            );
+            let ir = String::from_utf8_lossy(&emitted.stdout);
+            if !needle.is_empty() {
+                assert!(ir.contains(needle), "floatflag {args:?} needle");
+            }
+            assert!(!ir.contains(absent), "floatflag {args:?} absent");
+            if args == ["--fma-contract"] {
+                assert!(ir.contains("llvm.fma.f32"), "floatflag f32");
+            }
+        }
         // i64/u64 literals E56: full-range context literals with
         // lexicographic bound check in the self-hosted emitter.
         fs::write(

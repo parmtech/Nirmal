@@ -4816,6 +4816,51 @@ Bootstrap byte-identical sha256 ec6b59f4, IR
 Cargo lib 110 + bin 11 + conformance 4 + dialect
 6 + native 22/22 + text 4 pass (E173 native assert
 add).
+
+### E174. Float flag semantics (2026-12-13, C06)
+
+Stage0 --fma-contract (E25) a*b±c llvm.fma.f64/f32
+karda hai sirf jad expected float jaan literal hint
+hove ate pehla operand Name/Float hove;
+--float-reassoc (E26) fadd/fmul te reassoc flag
+paunda hai, fsub/fdiv/frem saaf, nnan/ninf nahi.
+Emitter vich dono flag hai hi nahi san (E173
+cli_gap). Hun dono opt-in flag emitter vich ne:
+duplicate flag rc1 dono-reject, flag file ton
+pehlan rc1 dono-reject, help usage update.
+FMA pending-mul mechanism hai: ਗੁਣਾ pehla simple
+a*b (naam/float literal, paren samet) fmul rok ke
+pending rakhda hai jad agge +/- ja paren-band
+hove, ਜੋੜ llvm.fma bananda hai (sub te c fneg
+pehlan, stage0 mirror); chain a*b*c, unary,
+call-arg, compare, right-mul a*b+c*d saare flush
+karke plain fmul rehnde ne, (a*b)+c contract
+hunda hai depth-stack preserve naal. Stage0 ton
+vadha sach: literal/expected hint bina vi
+contract hai (vk pakka float hai, inferred decl
+x*y+z vi fma banda hai; stage0 plain rakhda hai)
+— opt-in rounding badal hai, chup-chaap nahi.
+Reassoc sirf user fadd/fmul te hai, literal
+materialization fadd saaf rehnda hai. Value
+fixture 1-ulp farak: plain exit 7, fma exit 42,
+reassoc exit 7, dono exit 42, stage0 barabar.
+Bench 30-run interleaved clang -O2 -march=native:
+reassoc reduction median 101.17 -> 7.95 ms
+(vectorize), fma dependency loop median 93.08 ->
+111.15 ms slow (sum chain fma latency, speed
+daava nahi, semantics parity hi maksad hai).
+Differential cli fma/reassoc gap ton match,
+float-both match, fma-dup/reassoc-dup/fma-first
+reject, floatflag section 4 case; cases 1258,
+match 861, both-reject 397, known-gap 0,
+mismatch 0, cli_cases=27 cli_gap=4,
+floatflag_cases=4.
+Bootstrap byte-identical sha256 a9b6c609, IR
+1,405,774 B, source 643,628 B, stage2 250,288 B.
+Cargo lib 110 + bin 11 + conformance 4 + dialect
+6 + native 22/22 + text 4 pass (E174 native assert
+add; native ik sync test load vich flaky fail
+hoya, ikalla rerun pass).
 - E165 deferred basant/hunaal season har script stage0+selfhost, corpus 450 -> 462, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E166 deferred hafta/mahina duration har script stage0+selfhost, corpus 462 -> 474, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E167 deferred saal/varha duration har script stage0+selfhost, corpus 474 -> 486, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.

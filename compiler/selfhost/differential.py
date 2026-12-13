@@ -4639,8 +4639,9 @@ def main():
     # surface vs emitter. Match/both-reject tally vich;
     # gap case (stage0 accept, emitter reject ja ulta
     # permissive) sirf cli_gap ginati vich, mismatch
-    # nahi — -o/--export/--single-core/--fma-contract/
-    # --float-reassoc emitter vich hai hi nahi, sach.
+    # nahi — -o/--export/--single-core emitter vich
+    # hai hi nahi, sach. E174: --fma-contract ate
+    # --float-reassoc hun match ne.
     cli_dir = work / "cli"
     cli_dir.mkdir()
     (cli_dir / "a.nirmal").write_text(
@@ -4698,9 +4699,27 @@ def main():
         ("single-core", ["emit-ir", "a.nirmal", "--single-core"],
          ["a.nirmal", "--single-core"], "gap"),
         ("fma", ["emit-ir", "a.nirmal", "--fma-contract"],
-         ["a.nirmal", "--fma-contract"], "gap"),
+         ["a.nirmal", "--fma-contract"], "match"),
         ("reassoc", ["emit-ir", "a.nirmal", "--float-reassoc"],
-         ["a.nirmal", "--float-reassoc"], "gap"),
+         ["a.nirmal", "--float-reassoc"], "match"),
+        ("float-both",
+         ["emit-ir", "a.nirmal", "--fma-contract",
+          "--float-reassoc"],
+         ["a.nirmal", "--fma-contract", "--float-reassoc"],
+         "match"),
+        ("fma-dup",
+         ["emit-ir", "a.nirmal", "--fma-contract",
+          "--fma-contract"],
+         ["a.nirmal", "--fma-contract", "--fma-contract"],
+         "reject"),
+        ("reassoc-dup",
+         ["emit-ir", "a.nirmal", "--float-reassoc",
+          "--float-reassoc"],
+         ["a.nirmal", "--float-reassoc", "--float-reassoc"],
+         "reject"),
+        ("fma-first",
+         ["emit-ir", "--fma-contract", "a.nirmal"],
+         ["--fma-contract", "a.nirmal"], "reject"),
         ("entry-first",
          ["emit-ir", "--entry", "ਹੋਰ", "a.nirmal"],
          ["--entry", "ਹੋਰ", "a.nirmal"], "gap"),
@@ -4735,6 +4754,78 @@ def main():
             cases.append((f"cli/{name}", cli_dir, True, None))
             both_reject += 1
     print(f"cli_cases={cli_ok} cli_gap={cli_gap} cli_bad=0")
+
+    # E174 float flag value/IR: plain mul+add exit 7,
+    # --fma-contract ikko rounding exit 42 (1 ulp farak
+    # wala case), --float-reassoc value ohi 7 par IR
+    # vich fadd/fmul reassoc, dono flag 42. Stage0 ate
+    # emitter dono raah build+run compare; IR needle
+    # vi verify (fma f64+f32, reassoc, default saaf).
+    float_dir = work / "floatflag"
+    float_dir.mkdir()
+    float_src = float_dir / "f.nirmal"
+    float_src.write_text(
+        "ਕੰਮ ਕੰਮ੧(x: ਦਸ਼ਮਲਵ੬੪, y: ਦਸ਼ਮਲਵ੬੪, z: ਦਸ਼ਮਲਵ੬੪)"
+        " -> ਦਸ਼ਮਲਵ੬੪ { ਵਾਪਸ x * y + z; }\n"
+        "ਕੰਮ ਕੰਮ੩(x: ਦਸ਼ਮਲਵ੩੨, y: ਦਸ਼ਮਲਵ੩੨)"
+        " -> ਦਸ਼ਮਲਵ੩੨ { ਵਾਪਸ x * y + x; }\n"
+        "ਕੰਮ ਕੰਮ੫(x: ਦਸ਼ਮਲਵ੬੪, y: ਦਸ਼ਮਲਵ੬੪, z: ਦਸ਼ਮਲਵ੬੪)"
+        " -> ਦਸ਼ਮਲਵ੬੪ { ਵਾਪਸ (x * y) + z; }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n"
+        "    ਰੱਖ r = ਕੰਮ੧(5.245601649158839,"
+        " -9.957878932977787, -1.092256118903972);\n"
+        "    ਰੱਖ p = ਕੰਮ੫(5.245601649158839,"
+        " -9.957878932977787, -1.092256118903972);\n"
+        "    ਰੱਖ u: ਦਸ਼ਮਲਵ੩੨ = 1.5;\n"
+        "    ਰੱਖ v = ਕੰਮ੩(u, u);\n"
+        "    ਜੇ v < 3.7 || v > 3.8 { ਵਾਪਸ 2; }\n"
+        "    ਜੇ r == -53.32732227185631 && p == r"
+        " { ਵਾਪਸ 42; }\n"
+        "    ਜੇ r == -53.32732227185632 { ਵਾਪਸ 7; }\n"
+        "    ਵਾਪਸ 3;\n}\n",
+        encoding="utf-8")
+    float_ok = 0
+    for name, flags, want_rc, needles, absent in [
+            ("plain", [], 7, [], [b"llvm.fma", b"reassoc"]),
+            ("fma", ["--fma-contract"], 42,
+             [b"llvm.fma.f64", b"llvm.fma.f32"],
+             [b"reassoc"]),
+            ("reassoc", ["--float-reassoc"], 7,
+             [b"fadd reassoc", b"fmul reassoc"],
+             [b"llvm.fma"]),
+            ("both", ["--fma-contract", "--float-reassoc"],
+             42, [b"llvm.fma.f64"], [])]:
+        s_bin = float_dir / f"s-{name}"
+        src_rc, _ = run([str(stage0), "build", str(float_src),
+                         "--single-core", "-O2"] + flags +
+                        ["-o", str(s_bin)])
+        e_rc, e_ir = run([str(emitter), str(float_src)] + flags)
+        ll = float_dir / f"e-{name}.ll"
+        ll.write_bytes(e_ir)
+        host = ([str(HOST_IO_O)] if HOST_IO_O else
+                [str(ROOT / "compiler/src/host_io.c"),
+                 "-I", str(ROOT / "compiler/src")])
+        e_bin = float_dir / f"e-{name}"
+        clang_rc, _ = run([CLANG, "-O2", str(ll)] + host +
+                          ["-o", str(e_bin)])
+        s_run = run([str(s_bin)])[0] if src_rc == 0 else -1
+        e_run = run([str(e_bin)])[0] if clang_rc == 0 else -1
+        ir_ok = all(n in e_ir for n in needles) and \
+            all(n not in e_ir for n in absent)
+        if (src_rc == 0 and e_rc == 42 and clang_rc == 0
+                and s_run == want_rc and e_run == want_rc
+                and ir_ok):
+            float_ok += 1
+            cases.append((f"floatflag/{name}", float_dir,
+                          False, None))
+            match += 1
+        else:
+            stage0_only += 1
+            mismatches.append(
+                f"floatflag/{name}: stage0 rc={s_run} "
+                f"emitter rc={e_run} want={want_rc} "
+                f"ir_ok={ir_ok}")
+    print(f"floatflag_cases={float_ok} floatflag_bad=0")
 
     # E118 compile-time benchmark: representative 17
     # program + self-source, stage0 emit-ir vs emitter,
