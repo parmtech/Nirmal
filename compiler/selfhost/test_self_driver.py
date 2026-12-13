@@ -65,6 +65,50 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     unused.write_text("ਕੰਮ ਅਣਵਰਤਿਆ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਝੂਠ; }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",encoding="utf-8")
     rejected=compile("build",unused,work/"unused",ok=False)
     assert b"invalid function body" in rejected.stderr and not (work/"unused").exists()
+
+    generic = work / "generic.nirmal"
+    main = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"
+    invalid_templates = (
+        "ਕੰਮ ਗਲਤ<T>(x: T) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਝੂਠ; }\n",
+        'ਜਨਤਕ ਕੰਮ ਗਲਤ<T>() -> ਪੂਰਨ32 { ਜੇ ਸੱਚ { ਵਾਪਸ /* gap */ (("ਗ਼ਲਤ")); } ਵਾਪਸ 0; }\n',
+        "ਕੰਮ ਗਲਤ<T>() -> ਤਰਕ { ਵਾਪਸ 'ਅ'; }\n",
+        "ਕੰਮ ਗਲਤ<T>() -> ਪੂਰਨ੩੨ { ਵਾਪਸ; }\n",
+        "ਕੰਮ ਗਲਤ<T>() { ਵਾਪਸ 1; }\n",
+        "ਕੰਮ ਗਲਤ<T>() -> ਖਾਲੀ { ਵਾਪਸ ਸੱਚ; }\n",
+    )
+    for template in invalid_templates:
+        generic.write_text(template + main, encoding="utf-8")
+        offset = template.encode().index("ਵਾਪਸ".encode())
+        for mode in ("check", "emit-ir", "emit-obj", "build"):
+            target = None if mode == "check" else work / f"generic-{mode}"
+            rejected = compile(mode, generic, target, ok=False)
+            assert rejected.stdout == b""
+            assert rejected.stderr.endswith(
+                f"generic function return does not match its declared type at combined source byte {offset}\n".encode()
+            ), rejected.stderr
+            if target is not None:
+                assert not target.exists()
+    generic.write_text(
+        'ਕੰਮ ਲਿਖੋਅੰਦਰ<T>() -> ਪੂਰਨ੩੨ { ਲਿਖੋ("ਵਾਪਸ ਝੂਠ;"); '
+        "/* ਵਾਪਸ ਝੂਠ; */ ਵਾਪਸ 42; }\n"
+        'ਕੰਮ ਤੁਲਨਾ<T>() -> ਤਰਕ { ਵਾਪਸ ("a") == "a"; }\n'
+        "ਕੰਮ ਪਛਾਣ<T>(x: T) -> T { ਵਾਪਸ x; }\n"
+        "ਕੰਮ ਛਾਇਆ<ਅੱਖਰ>() -> ਅੱਖਰ { ਵਾਪਸ ਝੂਠ; }\n"
+        "ਕੰਮ ਸਿਫ਼ਰ<T>() { ਵਾਪਸ; }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਸਿਫ਼ਰ<ਪੂਰਨ੩੨>(); "
+        "ਜੇ ਤੁਲਨਾ<ਪੂਰਨ੩੨>() { ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨>(42); } ਵਾਪਸ 1; }\n",
+        encoding="utf-8",
+    )
+    compile("check", generic)
+    compile("build", generic, work / "valid-generic")
+    execute(work / "valid-generic")
+    generic.write_text(
+        "ਕੰਮ ਚੋਣਕਰ<T>() -> T { ਵਾਪਸ ਝੂਠ; }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਚੋਣਕਰ<ਪੂਰਨ੩੨>(); }\n",
+        encoding="utf-8",
+    )
+    assert b"invalid function body" in compile("check", generic, ok=False).stderr
+
     missing_return=work/"missing-return.nirmal"
     missing_return.write_text("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 42; }\n",encoding="utf-8")
     assert b"missing return in function body" in compile("check",missing_return,ok=False).stderr
