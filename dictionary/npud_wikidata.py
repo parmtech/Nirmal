@@ -63,7 +63,7 @@ def multilingual(value):
     return out
 
 
-def project(entity):
+def project(entity, require_revision=True):
     """Preserve lexeme identity, source category, sense IDs and form tags.
 
     The source JSONL retains the entire structured entity, including claims.
@@ -78,8 +78,12 @@ def project(entity):
         raise ValueError("pilot requires Punjabi language Q58635")
     category = qid(entity.get("lexicalCategory"))
     revision = entity.get("lastrevid")
-    if type(revision) is not int or revision <= 0:
-        raise ValueError("missing source revision")
+    if revision is None and not require_revision:
+        # Some official JSON dumps omit per-entity revision metadata.
+        # Do not manufacture a revision; preserve original dump bytes.
+        pass
+    elif type(revision) is not int or revision <= 0:
+        raise ValueError("missing or invalid source revision")
     lemmas = multilingual(entity.get("lemmas"))
     if not lemmas:
         raise ValueError("lexeme without lemmas")
