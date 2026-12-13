@@ -18,7 +18,8 @@ jobs:
       - name: Validate exact seed, lookup and no-execution boundary
         run: |
           set -euo pipefail
-          python3 -m unittest discover -s dictionary -p 'test_*.py' -v
+          python3 -m unittest discover -s dictionary -p 'test_*.py' -v 2>&1 | tee /tmp/npud-tests.log
+          grep '^NPUD_STAGING_SCALE ' /tmp/npud-tests.log | sed 's/^/::notice title=Multi-source synthetic scale::/'
           mkdir -p results
           python3 dictionary/npud.py summary > results/dictionary-summary.json
           python3 dictionary/npud.py export-jsonl > results/dictionary.jsonl
