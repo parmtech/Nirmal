@@ -25,3 +25,34 @@ Lookup uses NFC, lexical casefold and whitespace normalization only on dictionar
 Keep separate sources with license, edition, retrieval date, hash, record locator, language/variety and review status. Verify rights and acquisition before importing. Proposed sources include Punjabi University Patiala's Punjabi-English dictionary, Bhai Maya Singh's historical dictionary, Western Punjabi/Jatki dictionaries, Waddi Punjabi Lughat, Mahan Kosh, Wiktionary/Wiktextract, PanLex and independently consented regional material. No claim that these have been imported or redistribution permission granted. Preserve source-specific evidence and licenses, keep dialect and script distinct, preserve all senses, and use independently reviewed held-out examples. Hindko and Saraiki have distinct tracks, not silently collapsed. Keep external imports out of the Apache source tree until appropriate rights are confirmed.
 
 Next: review unmatched corpus tokens (including inflected forms), expand original Punjabi definitions and everyday vocabulary, design provenance-aware multi-source importer, independent regional review, and only then a separate read-only adapter for the natural-language layer. Never auto-promote dictionary records into executable command aliases. The seed remains pinned; later revisions must have documented migration and tests.
+
+## v0.3 — original editorial expansion and corpus-form review
+
+The v0.2 seed API remains unchanged, including 279 IDs and input pins.
+The separate expanded lookup adds 62 original word-sense records with
+Punjabi explanatory glosses, bringing the proposed collection to 341 senses,
+333 headwords and 140 Punjabi glosses. New topics include grammar, household,
+food, transport, education, agriculture, everyday verbs and computing loans.
+All new forms/definitions are editorial candidates, not independently
+verified regional dictionary entries.
+
+A pinned review table addresses all 96 distinct unmatched keys from the
+2,752-row corpus (raw/corrected union): 82 candidate lexical links and 14
+explicit linguistic-review holds. Bare verb stems link to lemmas, but do not
+grant intent, mood, referent or execution authority. Polysemy and uncertain
+regional forms are retained, not guessed. The 14 held spellings are excluded
+from active lookup and visible in the review metadata.
+
+    python3 dictionary/npud_expansion.py summary
+    python3 dictionary/npud_expansion.py lookup 'ਲੱਭ'
+    python3 dictionary/npud_expansion.py lookup 'ਕਰੇਸਾਂ'
+    python3 dictionary/npud_expansion.py export-jsonl
+    python3 dictionary/npud_expansion.py audit-corpus
+    python3 -m unittest discover -s dictionary -p 'test_*.py' -v
+
+The expanded corpus report retains every reviewed form's observed row IDs,
+occurrences, original surfaces and candidate sense locators. It compares
+exact token matching with the pinned seed, not native-language accuracy.
+No corpus labels or command resolver tables have been changed. The 332
+linguistic-review corpus rows remain held. No third-party data imported.
+Source hashes in expansion_sources.json and code pins enforce byte identity.
