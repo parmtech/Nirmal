@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: Apache-2.0
+// Generic POSIX services; no compiler grammar or option parsing.
+#define _XOPEN_SOURCE 700
+#include <errno.h>
+#include <fcntl.h>
+#include <spawn.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+extern char **environ;
+extern const uint8_t *nirmal_arg(int32_t, int32_t *);
+
+/* Private selfhost public-name hashes; verified against emitted IR. */
+#define nh_begin pub2914340
+#define nh_byte pub1110518
+#define nh_sibling pub1313965
+#define nh_stage pub23607443
+#define nh_slot pub1707140
+#define nh_run pub7050956
+#define nh_readbyte pub27327632
+#define nh_publish pub28545236
+#define nh_show pub1702787
+
+static char **args;
+static size_t argc_, cap, length, capacity;
+static char *directory, *destination, *slots[2];
+
+static void clear_args(void) {
+    for (size_t i=0;i<argc_;++i) free(args[i]);
+    free(args); args=NULL; argc_=cap=length=capacity=0;
+}
+static void cleanup(void) {
+    clear_args();
+    for (int i=0;i<2;++i) {
+        if (slots[i]) { unlink(slots[i]); free(slots[i]); slots[i]=NULL; }
+    }
+    if (directory) { rmdir(directory); free(directory); directory=NULL; }
+    free(destination); destination=NULL;
+}
+static int error(const char *what) { perror(what); return 1; }
+static char *join(const char *a,const char *b) {
+    size_t x=strlen(a), y=strlen(b);
+    if (x>SIZE_MAX-y-2) return NULL;
+    char *p=malloc(x+y+2);
+    if(p){ memcpy(p,a,x); p[x]='/'; memcpy(p+x+1,b,y+1); }
+    return p;
+}
+int32_t nh_begin(void) {
+    if (argc_+2>cap) {
+        if(cap>SIZE_MAX/2/sizeof(*args)) return 1;
+        size_t n=cap?cap*2:16;
+        char **p=realloc(args,n*sizeof(*args));
+        if(!p)return 1;
+        args=p;cap=n;
+    }
+    char *p=malloc(32);if(!p)return 1;
+    p[0]=0;args[argc_++]=p;args[argc_]=NULL;length=0;capacity=32;
+    return 0;
+}
+int32_t nh_byte(int32_t b) {
+    if(!argc_||b<=0||b>255)return 1;
+    if(length+2>capacity){
+        if(capacity>SIZE_MAX/2)return 1;
+        char *p=realloc(args[argc_-1],capacity*2);
+        if(!p)return 1;
+        args[argc_-1]=p;capacity*=2;
+    }
+    args[argc_-1][length++]=(char)b;args[argc_-1][length]=0;return 0;
+}
+static int replace_last(char *p){
+    if(!p||!argc_){free(p);return 1;}
+    free(args[argc_-1]);args[argc_-1]=p;length=strlen(p);capacity=length+1;return 0;
+}
+int32_t nh_sibling(void){
+    if(!argc_||!length||strchr(args[argc_-1],'/')||!strcmp(args[argc_-1],".")||!strcmp(args[argc_-1],".."))return 1;
+    size_t n=256;char *self=NULL;
+    for(;;){
+        char *p=realloc(self,n);
+        if(!p){free(self);return 1;}self=p;
+        ssize_t k=readlink("/proc/self/exe",self,n-1);
+        if(k<0){free(self);return error("readlink");}
+        if((size_t)k<n-1){self[k]=0;break;}
+        if(n>SIZE_MAX/2){free(self);return 1;}n*=2;
+    }
+    char *slash=strrchr(self,'/');
+    if(!slash){free(self);return 1;}
+    *slash=0;char *p=join(self,args[argc_-1]);free(self);
+    return replace_last(p);
+}
+int32_t nh_stage(int32_t out){
+    if(directory)return 1;
+    char *parent=NULL;
+    if(out>=0){
+        int32_t n=0;const uint8_t *raw=nirmal_arg(out,&n);
+        if(n<=0||memchr(raw,0,(size_t)n))return 1;
+        char *name=malloc((size_t)n+1);if(!name)return 1;
+        memcpy(name,raw,(size_t)n);name[n]=0;
+        char *slash=strrchr(name,'/');const char *base=slash?slash+1:name;
+        if(!*base||!strcmp(base,".")||!strcmp(base,"..")){free(name);return 1;}
+        char *part=slash?strndup(name,(size_t)(slash-name)):strdup(".");
+        if(part&&!*part){free(part);part=strdup("/");}
+        if(part)parent=realpath(part,NULL);
+        free(part);
+        if(parent)destination=join(parent,base);
+        free(name);
+        if(!parent||!destination){free(parent);return 1;}
+        struct stat st;
+        if(lstat(destination,&st)==0){fprintf(stderr,"refusing to overwrite output\n");free(parent);return 1;}
+        if(errno!=ENOENT){free(parent);return error("output");}
+    }else parent=strdup("/tmp");
+    if(!parent)return 1;
+    char *pattern=join(parent,".nirmal-self-XXXXXX");free(parent);
+    if(!pattern)return 1;
+    if(!mkdtemp(pattern)){free(pattern);return error("mkdtemp");}
+    directory=pattern;
+    slots[0]=join(directory,"input.ll");slots[1]=join(directory,"product");
+    if(!slots[0]||!slots[1]){cleanup();return 1;}
+    if(atexit(cleanup)!=0){cleanup();return 1;}
+    return 0;
+}
+int32_t nh_slot(int32_t slot){
+    if(slot<0||slot>1||!slots[slot]||nh_begin())return 1;
+    return replace_last(strdup(slots[slot]));
+}
+int32_t nh_run(int32_t slot){
+    if(!argc_||!args[0][0]||slot< -1||slot>1)return 1;
+    posix_spawn_file_actions_t actions;
+    int rc=posix_spawn_file_actions_init(&actions);
+    if(rc){errno=rc;error("spawn init");return -1;}
+    if(slot>=0){
+        if(!slots[slot])rc=EINVAL;
+        else rc=posix_spawn_file_actions_addopen(&actions,STDOUT_FILENO,slots[slot],O_WRONLY|O_CREAT|O_EXCL,0600);
+    }
+    pid_t child=0;
+    if(!rc)rc=posix_spawnp(&child,args[0],&actions,NULL,args,environ);
+    posix_spawn_file_actions_destroy(&actions);
+    clear_args();
+    if(rc){errno=rc;error("spawn");return -1;}
+    int status;
+    while(waitpid(child,&status,0)<0){if(errno==EINTR)continue;return -1;}
+    return WIFEXITED(status)?WEXITSTATUS(status):-1;
+}
+int32_t nh_readbyte(int32_t slot,int32_t offset){
+    if(slot<0||slot>1||offset<0||!slots[slot])return -1;
+    int fd=open(slots[slot],O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+    if(fd<0)return -1;
+    struct stat st;unsigned char byte;ssize_t n=-1;
+    if(fstat(fd,&st)==0&&S_ISREG(st.st_mode)){
+        do { n=pread(fd,&byte,1,offset); } while(n<0&&errno==EINTR);
+    }
+    close(fd);return n==1?byte:-1;
+}
+int32_t nh_publish(int32_t slot){
+    if(slot<0||slot>1||!slots[slot]||!destination)return 1;
+    struct stat st;
+    if(lstat(slots[slot],&st)||!S_ISREG(st.st_mode))return 1;
+    // Atomic create-only publication, including races.
+    if(link(slots[slot],destination))return error("publish");
+    return 0;
+}
+int32_t nh_show(int32_t slot){
+    if(slot<0||slot>1||!slots[slot])return 1;
+    int fd=open(slots[slot],O_RDONLY|O_NOFOLLOW|O_NONBLOCK);if(fd<0)return 1;
+    struct stat st;
+    if(fstat(fd,&st)||!S_ISREG(st.st_mode)){close(fd);return 1;}
+    char buf[16384];int result=0;
+    for(;;){
+        ssize_t n=read(fd,buf,sizeof(buf));
+        if(n<0&&errno==EINTR)continue;
+        if(n<0){result=1;break;}if(!n)break;
+        ssize_t off=0;
+        while(off<n){
+            ssize_t k=write(STDOUT_FILENO,buf+off,(size_t)(n-off));
+            if(k<0&&errno==EINTR)continue;
+            if(k<=0){result=1;break;}off+=k;
+        }
+        if(result)break;
+    }
+    if(close(fd))result=1;
+    return result;
+}
