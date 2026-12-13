@@ -166,6 +166,10 @@ jobs:
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
           "$NIRMAL_CLANG" --version
+      - name: Experimental target guard unit tests
+        run: |
+          cd compiler/selfhost
+          python3 -m unittest -v test_target_guard.py
       - name: Differential stage0 vs selfhost emitter (mismatch fails)
         run: |
           ulimit -c 0
