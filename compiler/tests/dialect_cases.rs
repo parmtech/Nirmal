@@ -278,5 +278,6 @@ fn name(intent: Intent) -> &'static str {
         Intent::Open => "open",
         Intent::Show => "show",
         Intent::Delete => "delete",
+        Intent::Remove => "remove",
     }
 }

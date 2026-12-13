@@ -13,6 +13,8 @@ pub enum Intent {
     Open,
     Show,
     Delete,
+    /// Remove/detach/hide is context-dependent, never an alias for Delete.
+    Remove,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -106,23 +108,19 @@ const VERBS: &[(Intent, &[&str])] = &[
             "ਮਿਟਾਇਓ",
             "ਮਿਟਾਈਂ",
             "ਮਿਟਾਉਣਾ",
-            "ਹਟਾਉਣਾ",
             "mitaiyo",
             "mitana",
-            "hatana",
             "مٹانا",
-            "ہٹانا",
             "मिटाना",
-            "हटाना",
-            "ਹਟਾ",
-            "ਹਟਾਓ",
             "delete",
             "mita",
-            "hata",
             "ڈیلیٹ",
             "مٹا",
-            "ہٹا",
         ],
+    ),
+    (
+        Intent::Remove,
+        &["ਹਟਾ", "ਹਟਾਓ", "ਹਟਾਉਣਾ", "hata", "hatana", "hatao", "ہٹا", "ہٹانا", "ہٹاؤ", "हटा", "हटाना", "हटाओ", "remove"],
     ),
 ];
 
@@ -468,13 +466,14 @@ fn question_for(text: &str, candidates: &[String]) -> String {
 /// authorization and a fresh confirmation before any destructive action.
 pub fn canonical_call(resolution: &Resolution) -> Option<String> {
     let (intent, referent) = match resolution {
-        Resolution::Act { intent, referent } if *intent != Intent::Delete => (intent, referent),
+        Resolution::Act { intent, referent }
+            if matches!(*intent, Intent::Open | Intent::Show) => (intent, referent),
         _ => return None,
     };
     let name = match intent {
         Intent::Open => "open",
         Intent::Show => "show",
-        Intent::Delete => "delete",
+        Intent::Delete | Intent::Remove => return None,
     };
     Some(format!("{name}({referent:?})"))
 }
@@ -645,7 +644,7 @@ pub fn resolve(text: &str, referents: &[&str]) -> Resolution {
     }
     let positive = mask & !negated_mask;
     let intent = match positive {
-        1 | 2 | 4 if !ambiguous_negation => {
+        1 | 2 | 4 | 8 if !ambiguous_negation => {
             if orphan_negation {
                 return Resolution::Blocked {
                     intent: VERBS[positive.trailing_zeros() as usize].0,
@@ -725,7 +724,15 @@ pub fn resolve(text: &str, referents: &[&str]) -> Resolution {
     };
     let _ = PRONOUNS; // pronoun presence never changes the result:
                       // unique context resolves, else clarify above.
-    if intent == Intent::Delete {
+    if intent == Intent::Remove {
+        // There is no generic remove executor yet. Do not offer delete
+        // confirmation: the user must specify the intended operation.
+        let candidates = vec!["ਹੋਰ ਥਾਂ ਲਿਜਾਣਾ / move".into(), "ਵਿਖਾਈ ਤੋਂ ਹਟਾਉਣਾ / hide or dismiss".into()];
+        Resolution::Clarify {
+            question: question_for(text, &candidates),
+            candidates,
+        }
+    } else if intent == Intent::Delete {
         Resolution::Confirm {
             intent,
             question: format!("{referent} ਮਿਟਾਵਾਂ? {}", question_for(text, &[])),
@@ -831,6 +838,23 @@ mod tests {
     }
 
     #[test]
+    fn remove_is_not_delete_and_has_no_execution_authority() {
+        let refs = ["report.txt"];
+        for text in ["ਹਟਾ ਦੇ", "ਹਟਾਓ report.txt", "ehnu hata de", "ہٹا دے", "हटा दो", "remove report.txt"] {
+            let got = resolve(text, &refs);
+            assert!(matches!(got, Resolution::Clarify { .. }), "{text}: {got:?}");
+            assert!(canonical_call(&got).is_none(), "{text}");
+        }
+        for text in ["ਨਾ ਹਟਾ", "ਨਾ ਹਟਾਉਣਾ", "na hata", "ਨਾਹਟਾ", "نہ ہٹا", "मत हटाना", "do not remove report.txt"] {
+            assert_eq!(resolve(text, &refs), Resolution::Blocked { intent: Intent::Remove }, "{text}");
+        }
+        assert!(matches!(resolve("ਹਟਾ ਦੇ, ਮਿਟਾ ਦੇ", &refs), Resolution::Clarify { .. }));
+        assert!(matches!(resolve("ਨਾ ਮਿਟਾ, ਹਟਾ ਦੇ", &refs), Resolution::Clarify { .. }));
+        assert!(matches!(resolve("ਮਿਟਾ ਦੇ", &refs), Resolution::Confirm { intent: Intent::Delete, .. }));
+        assert!(canonical_call(&Resolution::Act { intent: Intent::Remove, referent: "report.txt".into() }).is_none());
+    }
+
+    #[test]
     fn explicit_path_mismatch_and_unconfirmed_delete_fail_closed() {
         let files = ["report.txt"];
         for text in [
@@ -901,7 +925,7 @@ mod tests {
             ("a.txt نہیں وکھانا", Intent::Show),
             ("a.txt नहीं दिखाना", Intent::Show),
             ("a.txt ਨਹੀਂ ਮਿਟਾਉਣਾ", Intent::Delete),
-            ("a.txt ਨਾ ਹਟਾਉਣਾ", Intent::Delete),
+            ("a.txt ਨਾ ਹਟਾਉਣਾ", Intent::Remove),
             ("a.txt nahi mitana", Intent::Delete),
             ("a.txt نہیں مٹانا", Intent::Delete),
             ("a.txt नहीं मिटाना", Intent::Delete),

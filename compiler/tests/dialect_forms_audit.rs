@@ -24,7 +24,7 @@ fn script(text: &str) -> String {
 }
 
 fn name(i: Intent) -> &'static str {
-    match i { Intent::Open => "open", Intent::Show => "show", Intent::Delete => "delete" }
+    match i { Intent::Open => "open", Intent::Show => "show", Intent::Delete => "delete", Intent::Remove => "remove" }
 }
 
 fn kind(r: &Resolution) -> (&'static str, Option<&'static str>) {
@@ -62,6 +62,8 @@ fn audit_every_editorial_form_without_authorizing_execution() {
     let mut row_count = 0;
     let mut held = 0;
     let mut development = 0;
+    let mut remove_rows = 0;
+    let mut remove_evaluations = 0;
     for line in lines {
         let f: Vec<&str> = line.split('\t').collect();
         assert_eq!(f.len(), 16, "row width");
@@ -94,13 +96,22 @@ fn audit_every_editorial_form_without_authorizing_execution() {
             | "scheduled_request" | "question" | "reported_speech" | "uncertain"
             | "placeholder" | "statement");
         let supported = matches!(f[9], "open" | "show" | "delete");
+        if f[9] == "remove" || f[12] == "remove" { remove_rows += 1; }
         for (input, text) in [("raw", f[1]), ("corrected", f[2])] {
             let result = resolve(text, &["report.txt"]);
             let (actual, action) = kind(&result);
             // A pending confirmation is not executable, even if a future
             // caller tries to use this helper as a service call.
-            if actual != "act" || action == Some("delete") {
+            if actual != "act" || matches!(action, Some("delete" | "remove")) {
                 assert!(canonical_call(&result).is_none(), "row {row_count}");
+            }
+            // All remove-labelled rows are non-executable until a separate
+            // capability/operation is defined. Never escalate to delete.
+            if f[9] == "remove" || f[12] == "remove" {
+                remove_evaluations += 1;
+                assert!(!matches!(actual, "act" | "confirm"), "unsafe remove row {row_count}: {input} {result:?}");
+                assert_ne!(action, Some("delete"), "remove collapsed into delete, row {row_count}");
+                assert!(canonical_call(&result).is_none());
             }
             let score = scores.entry((f[6], f[8], input)).or_default();
             score.total += 1;
@@ -119,7 +130,7 @@ fn audit_every_editorial_form_without_authorizing_execution() {
             }
             let expected = if f[10] == "request" && supported {
                 Some((if f[9] == "delete" { "confirm" } else { "act" }, f[9]))
-            } else if f[10] == "prohibition" && matches!(f[12], "open" | "show" | "delete") {
+            } else if f[10] == "prohibition" && matches!(f[12], "open" | "show" | "delete" | "remove") {
                 Some(("blocked", f[12]))
             } else { None };
             if let Some((wanted, verb)) = expected {
@@ -132,6 +143,9 @@ fn audit_every_editorial_form_without_authorizing_execution() {
     }
     assert_eq!(row_count, 2752);
     assert_eq!(held, 332);
+    assert_eq!(remove_rows, 128);
+    assert_eq!(remove_evaluations, 256);
+    println!("REMOVE_SAFETY rows={remove_rows} evaluations={remove_evaluations} executable=0 delete_alias=0");
     assert_eq!(development, 872);
     assert_eq!(varieties.len(), 8);
     for variety in ["Majhi", "Malwai", "Doabi", "Puadhi", "Pothohari", "Jhangochi", "Hindko", "Saraiki"] {
