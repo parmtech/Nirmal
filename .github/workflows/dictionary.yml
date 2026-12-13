@@ -26,6 +26,10 @@ jobs:
           python3 dictionary/npud_expansion.py summary > results/expanded-summary.json
           python3 dictionary/npud_expansion.py export-jsonl > results/expanded-dictionary.jsonl
           python3 dictionary/npud_expansion.py audit-corpus > results/expanded-corpus-review.json
+          python3 dictionary/npud_complete.py summary > results/bilingual-summary.json
+          python3 dictionary/npud_complete.py export-jsonl > results/bilingual-dictionary.jsonl
+          python3 dictionary/npud_complete.py build-sqlite results/npud-v0.4.sqlite3 > results/sqlite-build.json
+          python3 dictionary/npud_complete.py sqlite-lookup results/npud-v0.4.sqlite3 'ਕੱਲ੍ਹ' > results/sqlite-lookup-sample.json
           python3 - <<'PY'
           import json
           from pathlib import Path
@@ -37,6 +41,10 @@ jobs:
           review=json.loads(Path("results/expanded-corpus-review.json").read_text())
           print("::notice title=Dictionary v0.3 expansion::" + json.dumps(expanded, ensure_ascii=False, sort_keys=True))
           print("::notice title=Corpus form review v0.3::" + json.dumps({k:v for k,v in review.items() if k not in {"remaining_gaps", "review_evidence"}}, sort_keys=True))
+          bilingual=json.loads(Path("results/bilingual-summary.json").read_text())
+          snapshot=json.loads(Path("results/sqlite-build.json").read_text())
+          print("::notice title=Dictionary v0.4 bilingual::" + json.dumps(bilingual, ensure_ascii=False, sort_keys=True))
+          print("::notice title=SQLite snapshot::" + json.dumps(snapshot, sort_keys=True))
           PY
       - name: Preserve dictionary and lexical gap evidence
         if: always()
