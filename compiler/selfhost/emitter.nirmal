@@ -5060,12 +5060,9 @@
         L2 = L2 + 1;
     }
 }
-// E83 named pair type: i32 checked-arith pair { i32, i1 }
-// har site te 3 vaar (call + 2 extractvalue) chhapda si;
-// %o alias 9 B/site bachaunda hai. Hor widths literal hi
-// rehnde ne (self-emit vich saare 576 site i32 san).
+// LLVM overflow intrinsics require a literal result struct.
+// Use the same type in the call and both extractvalue instructions.
 ਕੰਮ ਜੋੜਾਕਿਸਮਛਾਪੋ(vk: ਪੂਰਨ੩੨) {
-    ਜੇ vk == 0 || vk == 9 { ਲਿਖੋ("%o"); ਵਾਪਸ; }
     ਲਿਖੋ("{ ");
     ਕਿਸਮਨਾਂਛਾਪੋ(vk);
     ਲਿਖੋ(",i1 }");
@@ -9938,10 +9935,7 @@
             ਜਾਂਚਕੰਮ = ਜਾਂਚਕੰਮ + 1;
         }
     }
-    // E83 named types: %x text { ptr, i32 }, %o i32
-    // overflow pair { i32, i1 }. Def use ton pehlan lazmi
-    // hai, is layi bina shart module shuru vich (35 B);
-    // har occurrence 11/9 B bachaunda hai.
+    // E83 named type: %x text { ptr, i32 }.
     // E146: droppable storage element reject — global
     // owner da drop kadey nahi chalda, overwrite double
     // ownership banda hai (stage0 reject; typed storage
@@ -9954,7 +9948,7 @@
         }
         ਭਜਾਂਚ = ਭਜਾਂਚ + 1;
     }
-    ਲਿਖੋ("%x=type{ptr,i32}\n%o=type{i32,i1}\n");
+    ਲਿਖੋ("%x=type{ptr,i32}\n");
     ਬਦਲ gi = 0;
     ਜਦਤੱਕ gi < ਭੰਡਾਰਗਿਣਤੀ[0] {
         ਲਿਖੋ("@g");

@@ -13,6 +13,12 @@ from stage2's IR; stage3 emits IR. PASS only if every emit exits
 42 and stage1/stage2/stage3 IR is byte-identical (fixed point —
 stage0 is involved only in building stage1).
 
+The self-hosted emitter uses literal LLVM result structs for checked
+arithmetic intrinsics. LLVM 19 rejects a named result struct, so the
+emitter uses the literal type in the intrinsic call and both field
+extractions. The overflow flag still controls the trap. Set
+`NIRMAL_CLANG=clang-19` to run the same proof with that backend.
+
 Measured 2026-12-13 (shared VM, noisy):
 
 - PASS bootstrap byte-identical (stage1 = stage2 = stage3)
