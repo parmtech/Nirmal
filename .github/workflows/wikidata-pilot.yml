@@ -1,0 +1,36 @@
+name: Nirmal Wikidata CC0 source pilot
+on:
+  push:
+    branches: ['codex/npud-wikidata-pilot-20261213']
+    paths: ['dictionary/npud_wikidata.py', 'dictionary/npud_import.py', '.github/workflows/wikidata-pilot.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Fetch six public structured Punjabi lexemes and validate actual import
+        run: |
+          set -euo pipefail
+          python3 dictionary/npud_wikidata.py "$RUNNER_TEMP/npud-wikidata-pilot"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"npud-wikidata-pilot"/"pilot-report.json"
+          d=json.loads(p.read_text())
+          print("::notice title=Real Wikidata CC0 pilot::" + json.dumps({k:v for k,v in d.items() if k!="source_receipts"},sort_keys=True))
+          for r in d["source_receipts"]:
+              print("::notice title=Source receipt::" + json.dumps(r,sort_keys=True))
+          PY
+      - name: Retain only successful CC0 structured source pilot evidence
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: wikidata-cc0-lexeme-pilot-${{ github.sha }}
+          path: ${{ runner.temp }}/npud-wikidata-pilot/
+          retention-days: 14
+          if-no-files-found: error

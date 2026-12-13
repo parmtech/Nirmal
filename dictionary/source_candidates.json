@@ -4,6 +4,16 @@
   "checked_on": "2026-12-13",
   "sources": [
     {
+      "candidate_id": "wikidata-structured-lexemes",
+      "title": "Wikidata structured Lexeme namespace",
+      "format": "wikidata-lexeme-jsonl",
+      "catalog_url": "https://www.wikidata.org/wiki/Wikidata:Showcase_lexemes",
+      "license_evidence_url": "https://www.wikidata.org/wiki/Wikidata:Licensing",
+      "license_id": "CC0-1.0",
+      "rights_note": "Official structured Lexeme data is CC0. Pilot retrieves structured entity JSON only, no media or referenced works. No human or linguistic certification.",
+      "status": "bounded_pilot_pending"
+    },
+    {
       "candidate_id": "kaikki-enwiktionary-pa",
       "title": "Kaikki Punjabi / Wiktextract",
       "format": "wiktextract-jsonl",
