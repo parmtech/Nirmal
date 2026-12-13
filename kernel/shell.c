@@ -56,6 +56,11 @@ static uint8_t pending_delete[64];
 static unsigned pending_delete_len;
 static int execute(unsigned char *s) {
     struct request req={0};
+    // Confirmation is single-use and valid only for the next input.
+    // Preserve the preceding path for comparison, but invalidate its
+    // authority before any blank/negated/unknown/malformed early return.
+    unsigned previous_delete_len=pending_delete_len;
+    pending_delete_len=0;
     s=spaces(s);
     if (!*s) return 0;
     if (negated(s)) {
@@ -87,7 +92,6 @@ static int execute(unsigned char *s) {
         }
     }
     if (*spaces(s)) return -22;
-    if (op!=5) pending_delete_len=0;
     if (op==7) {
         print("ਫਾਈਲਾਂ ਵਿਖਾਓ | ਫੋਲਡਰ ਬਣਾਓ | ਫਾਈਲ ਬਣਾਓ | ਲਿਖੋ\n");
         print("ਪੜ੍ਹੋ | ਮਿਟਾਓ | ਚਲਾਓ | ਜਾਣਕਾਰੀ | ਬੰਦ ਕਰੋ\n");
@@ -120,7 +124,7 @@ static int execute(unsigned char *s) {
     // second confirms. Any other command clears the pending delete,
     // so a stray repeat later can never execute an old intent.
     if (op==5) {
-        int same=pending_delete_len==req.plen;
+        int same=previous_delete_len==req.plen;
         for (unsigned i=0;same && i<req.plen;++i) same=pending_delete[i]==req.path[i];
         if (!same) {
             for (unsigned i=0;i<req.plen;++i) pending_delete[i]=req.path[i];
@@ -149,6 +153,7 @@ static int execute(unsigned char *s) {
 
 void shell_main(void) {
     unsigned char input[256];
+    pending_delete_len=0; // no confirmation may survive a shell session
     print("ਨਿਰਮਲ K5.1 | ਮਦਦ | help\n");
     for (;;) {
         print("ਨਿਰਮਲ> ");
@@ -157,6 +162,8 @@ void shell_main(void) {
         if (n>=0 && n<(long)sizeof input) {
             input[n]=0;
             rc=execute(input);
+        } else {
+            pending_delete_len=0; // failed/oversized input also cancels
         }
         if (rc==1) {
             print("ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ\n");
