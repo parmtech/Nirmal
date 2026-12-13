@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Installed selfhost driver end-to-end test, with no Rust invocation."""
+import ctypes
 import os
 from pathlib import Path
+import signal
 import shutil
 import subprocess
 import sys
@@ -119,6 +121,69 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     assert b"requires an explicit --single-core" in compile("build",storage,work/"storage-no",ok=False).stderr
     compile("build",storage,work/"storage-ok","--single-core")
     execute(work/"storage-ok")
+
+    array = root / "benchmarks" / "src" / "array.nirmal"
+    array_source = array.read_text(encoding="utf-8")
+    array_ir = compile("emit-ir", array, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
+    assert b"br i1 false" in array_ir
+    assert b"@llvm.sadd.with.overflow.i32" not in array_ir
+    compile("build", array, work / "array", "--single-core", "-O2")
+    execute(work / "array", 8)
+
+    full_sum = work / "array-full.nirmal"
+    full_sum.write_text(array_source.replace("ਵਾਪਸ ਕੁੱਲ % 251;", "ਵਾਪਸ ਕੁੱਲ;"), encoding="utf-8")
+    full_ir = work / "array-full.ll"
+    compile("emit-ir", full_sum, full_ir, "--entry", "ਮੁੱਖ", "--single-core")
+    full_library = work / "array-full.so"
+    subprocess.run([clang, "-O2", "-shared", "-fPIC", str(full_ir), "-o", str(full_library)],
+                   env=env, capture_output=True, check=True, timeout=120)
+    full_entry = ctypes.CDLL(str(full_library)).nirmal_entry
+    full_entry.argtypes = []
+    full_entry.restype = ctypes.c_int32
+    assert full_entry() == 479910000
+
+    reachable = work / "array-reachable.nirmal"
+    reachable.write_text(
+        array_source.replace("1024", "4").replace("10000 {", "2 {")
+        .replace("1000000000 {", "10 {").replace("% 1000003;", "% 7;"),
+        encoding="utf-8",
+    )
+    reachable_ir = compile("emit-ir", reachable, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
+    assert b"br i1 false" not in reachable_ir
+    assert b"@llvm.sadd.with.overflow.i32" in reachable_ir
+    compile("build", reachable, work / "array-reachable", "--single-core", "-O2")
+    execute(work / "array-reachable", 5)
+
+    exact_bound = work / "array-exact-bound.nirmal"
+    exact_bound.write_text(
+        reachable.read_text(encoding="utf-8").replace("ਜੇ ਕੁੱਲ > 10", "ਜੇ ਕੁੱਲ > ੭੬੮"),
+        encoding="utf-8",
+    )
+    exact_ir = compile("emit-ir", exact_bound, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
+    assert b"br i1 false" in exact_ir
+    assert b"@llvm.sadd.with.overflow.i32" not in exact_ir
+    compile("build", exact_bound, work / "array-exact-bound", "--single-core", "-O2")
+    execute(work / "array-exact-bound", 12)
+
+    shared = work / "array-shared.nirmal"
+    shared.write_text(array_source + "ਕੰਮ ਸਹਾਇਕ() { ਖਾਨੇ[0] = -1; }\n", encoding="utf-8")
+    shared_ir = compile("emit-ir", shared, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
+    assert b"br i1 false" not in shared_ir
+    assert b"@llvm.sadd.with.overflow.i32" in shared_ir
+
+    overflow = work / "array-overflow.nirmal"
+    overflow.write_text(
+        array_source.replace("1024", "4").replace("10000 {", "2 {")
+        .replace("i % 97;", "2147483647;")
+        .replace("            ਜੇ ਕੁੱਲ > 1000000000 { ਕੁੱਲ = ਕੁੱਲ % 1000003; }\n", ""),
+        encoding="utf-8",
+    )
+    overflow_ir = compile("emit-ir", overflow, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
+    assert b"@llvm.sadd.with.overflow.i32" in overflow_ir
+    compile("build", overflow, work / "array-overflow", "--single-core", "-O2")
+    trapped = subprocess.run([str(work / "array-overflow")], cwd=work, env=env, capture_output=True, timeout=10)
+    assert trapped.returncode == -signal.SIGILL, (trapped.returncode, trapped.stderr)
+
     # Rebuild the compiler core with the installed Nirmal tool.
     local=work/"emitter.nirmal";shutil.copy2(root/"compiler/selfhost/emitter.nirmal",local)
     rebuilt=work/"rebuilt-emitter"
