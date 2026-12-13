@@ -386,6 +386,8 @@ const DEFERRED: &[&str] = &[
     "ਪਹਿਲਾਂ", "ਮਗਰੋਂ", "pehlan", "magron", "پہلاں", "مگروں", "पहलां", "मगरों",
     // E173 pichhle/pichhla previous-time forms (PROPOSED): samah aaya nahi, abstain.
     "ਪਿਛਲੇ", "ਪਿਛਲਾ", "pichhle", "pichhla", "پچھلے", "پچھلا", "पिछले", "पिछला",
+    // E174 aunde/aunda upcoming-time forms (PROPOSED): samah aaya nahi, abstain.
+    "ਆਉਂਦੇ", "ਆਉਂਦਾ", "aunde", "aunda", "آؤندے", "آؤندا", "आउंदे", "आउंदा",
 ];
 
 /// Pronouns that need a unique context referent (v0.10-04:
@@ -1665,6 +1667,19 @@ mod tests {
             "a.txt pichhla vikha",
             "a.txt پچھلے وکھا",
             "a.txt पिछला दिखाना",
+            // E174 aunde/aunda upcoming-time har script: abstain (corpus 558 -> 570).
+            "a.txt ਆਉਂਦੇ ਖੋਲ੍ਹ",
+            "a.txt ਆਉਂਦਾ ਖੋਲ੍ਹ",
+            "a.txt aunde khol",
+            "a.txt aunda khol",
+            "a.txt آؤندے کھول",
+            "a.txt آؤندا کھول",
+            "a.txt ਆਉਂਦੇ ਮਿਟਾ",
+            "a.txt ਆਉਂਦਾ ਮਿਟਾ",
+            "a.txt aunde mitana",
+            "a.txt aunda vikha",
+            "a.txt آؤندے وکھا",
+            "a.txt आउंदा दिखाना",
             "ohne keha ehnu khol de",
             "oh kehnda a.txt mita de",
         ] {
