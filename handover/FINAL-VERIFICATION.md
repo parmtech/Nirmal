@@ -1,0 +1,2 @@
+# Final verification
+Snapshot 2026-12-13 AEDT. Main eb59e95a4e40870b9c1fd59eb7d23680a7b5a89f verified via Parmtech Remote API. Open PRs 369/368/335/317. Remote branches 374. Local worktrees 60, dirty preserved as patches. Workers notified (24 chats), verified stopped: NO - replies pending at snapshot, do not claim all stopped. Crons disabled listed in CODEX-HANDOVER. Inaccessible: worker chat internal state beyond replies; owner-supplied zips not uploaded (rights). Handover branch SHA recorded in owner report after push verification.

@@ -1,0 +1,438 @@
+branch	sha	protected
+c01/lexer	071c85f28dfbeee2bc0dd5e414089b259addaa43	False
+c02/parser	f74f26599d5a52c9d15a40eb48e1411502224063	False
+c02/selfhost-parser	1351d6ea252e03f9ea556fd836ddf331d06a52e6	False
+c03/ast	b889cdb8a884c5d2501746b69b55b77e4fa1fbdd	False
+c03/ast-arena	e53ac3cc56ba61208f8ff2e0c44c6057a4c85043	False
+c04/type-checker	64fca1b943b2d9779466296291fa20f648f2ccae	False
+c05/reborrow	81b6eb1ff637c1bb41758d46d6415760ae6027d4	False
+c06/array-storage-differential	a442cb7dd4ac2545d49146d07640f7361c3596b2	False
+c06/assign-target	7d02ea69a35a3301d2cd60e3c9dbde54d6efb1fd	False
+c06/atomic-raw-pointer	c2e20bcfe6a00ec655089a906b6ec3804c5303e3	False
+c06/atomic-store-fence	b971e27168b5e502e3ecdcd91377b1f9df86b776	False
+c06/bare-expr	297e59186b5dd68c164f56c7a9f152354e7c5019	False
+c06/branch-range-check	29e646ad394a9e1fc69d0b1b2004a1263370fe14	False
+c06/cli-arg	767303faaf4cecfa399de3630ff5212516fb8ffd	False
+c06/conformance-opt	52c1ca82714c17c179d48bbe4bb6d83acd7de6ae	False
+c06/dialect-alias-differential	afa3925bbfdcdaa88e6c1af385041030da3e6ed3	False
+c06/differential-speed	ad2d4a176359da98be43642b2a03183b16c66d54	False
+c06/emit-scaling	6f1799aedae17f7807c2cc7e994866996f5cc527	False
+c06/empty-blocks	81a24884454d4148cd0199894d70b8aa77af4824	False
+c06/expr-height	5860f72bc9a4b81913fdc27203e762d20f58b28c	False
+c06/file-io-differential	499bec40738bd1cc4320c240e06740dd8a44796d	False
+c06/filewrite-charcount	5458c0c952cc63986c9e32162cb2e82afa1147c3	False
+c06/float-flag	a8ccc50374424d4d515620056c94d6e132e5d0cc	False
+c06/fused-ax-b	e6bbc829425e23458647214fa209c15691963571	False
+c06/gep-zero	756a53d14b5c1847b58348c00956fa695a22b1a6	False
+c06/ident-length	48469d237c85c0c7db06b4d0abdf26119676dfda	False
+c06/int-width-differential	ff5adfdee5b4f2fd83d10d694b7d031a91b156ef	False
+c06/known-gap-close	17fb767f22cc1ef6e2cc076351eee91bb24cfb7a	False
+c06/literal-operand	797cb603acd553cbbf2eb47ffa578318975294e0	False
+c06/loop-metadata	13663f9dfe6efa94aacd99a9d971a0d6cde9f580	False
+c06/minmax-emitter	882b99597167c818f139eef02536fd39bb14dd76	False
+c06/modules-differential	3a6b0a7eb589914adeb2691815e6d5c8839c5fa5	False
+c06/move-gehara	6571e397403e71d8ed112a7ed20af7dc740f2304	False
+c06/numeric-literal	e72c5b670774b79ef73a8ec338f5b47a4a2578ee	False
+c06/operator-prec	9ba604e07fc47750c93bfd82d2256c33df6247b5	False
+c06/param-attrs	162fd2eb0be3d93699c6f494be8967e8ca814eaf	False
+c06/restore-mmio-assert	bda7728fc5f4a323e5cd95bb571ff41736340fb2	False
+c06/restrict-reject	25eadc3cbe2665ad7072d3d1d95f667b8b3ac123	False
+c06/sanitizer-differential	ab771f9085a576ede5874ca03269808311f3f31d	False
+c06/slice-find-starts-ends	bae6656b3e81c59f8c5b57c9a411b9ee3878106d	False
+c06/storage-linkage	cff5c43ecab6f23875323c2271d4f0a28f6df6a0	False
+c06/str-globals	484a9d2291eba470ad771bc0c646d2c1fcba2dff	False
+c06/synthetic-parallel	9f528a8ec9fccc7ac376ed595c52f307ea52ccb1	False
+c06/type-suffix-fusion	867453cd74257b843b7688362265c97b9a522f00	False
+c06/unused-function-elim	69329be1c8c027681eef32a86b6fca28bf14ec10	False
+c06/write-prefix	d4eafd5f4e66665f0afd6ad6aa209f9c60596817	False
+c07/codegen-widths	4b9937333e70466b87204930a3debcd6e223a9dc	False
+c08/float	6ded47551c77d8324d15430c841c8db1b55eba24	False
+c09/struct-enum-match	ade2ab0e5a50f78f04708da77fd9a7159f9fce2d	False
+c10/modules-fnptr-visibility	2c1e00de509ca4db009cc07ef458037912d7eec5	False
+c10/modules-multifile	d325c3bde82c66d2f4e24b9563ef75a45c197144	False
+c10/modules-private-visibility	5e80242ae0f7269a53722f709ddc557f3cb8e14d	False
+c11/generics	e5bf4d8b5985dafa148e474439337c7eeb4e6887	False
+c12/strings	1b5246c4f770fd48797856e080b6e49d8230f63b	False
+c13/hashmap-collections	e65928e02ea2b64351ebd4af30957232315f6d48	False
+c14/file-io	e7a4b803721b88819d79781826ce663378bcbc56	False
+c15/diagnostics	2cbb82435032997d8f49950a5f0f51fa96d90267	False
+c15/diagnostics-2	136d2fabcfa3d50ee288ba08f5d962eb75e1fa9b	False
+c16/optimizer-proof-2	eda9fddb4a709411c3899f9f89778ea9d6bf8e9f	False
+c16/step-decrement	c35bdacd45ccc375b359341dfab025afcc74ff25	False
+c17/linker-bootstrap	4bae37319a2e681d2832fb6723aef611b87f9b86	False
+c18/conformance-tests	5ac848bdb5fd20bdf0f54f14978f438864756a62	False
+c19/dialect-intent	5079041b4e4c70f28daf13cd31898a971dd3cadd	False
+c19/per-boli-verified-1	28cbc4faeaf108366a06a499692b8786ef3e9a40	False
+c20/float-exponent-fix	8af07365b79b7143e251776be576e2c71cdfe71b	False
+compiler/native-24d7009b	2fa626a1ef7ce2267e8fa57b1892f1dcba046a2a	False
+kernel/k2-f57eb747	5249d29bad14d7f0c51299b0861685aff5db3bce	False
+kernel/k3-07db4151	cdf3f097b287f7f0afdcad497d7aacac39872df4	False
+kernel/k4-9e4807d0	ec1607daf0aff9518346cfc19075deacfe46ab86	False
+kernel/k5-edbc101e	fddb2f288d1ae26ec7970e5d9b9039fd0519d81e	False
+kernel/k31-afe56c36	c0c501c862e51da49d9b3c3fb9a8641aac144831	False
+kernel/k51-1b3ac8cc	0a9943a2d8e1452a36c14e5687c8bdb8a5794c4a	False
+main	eb59e95a4e40870b9c1fd59eb7d23680a7b5a89f	False
+n1/append-builtin	0eb3bb13f5938d7ca6d2d63acb2e5dc6bda7e712	False
+n1/bitwise-not	c4408ce1ec6cba988480c3794ecafe98c505734e	False
+n1/bootstrap-proof	30d020f29ac571d17cf0d55940c4666ba43eb0dc	False
+n1/branch-call	04f2d272fcb75c50f6aa38d18723cf7c33921eae	False
+n1/compile-speed	0a7d53ecb48b20f8250cd64df60d3b562db87699	False
+n1/cross-module-generic	fa423c82d7eadb7a995fe31320fb7cc2b10d525d	False
+n1/e94-negation-mmio	8142c4f70ca69ba7ebab3ef66ce510a0c2524b4f	False
+n1/e112-heldout	e6290cdbef3c385bac8de65e7ea863d54d55eb33	False
+n1/e113-script-equiv	ae20bfe20a81be725c23e7725ef8765069209020	False
+n1/e114-referent	0ef88e91557786f704781701e6a69ced6bbd76a9	False
+n1/e115-boli2	175bb448f5e821f6568d9f2016a7dd5173a7a1c8	False
+n1/e120-negation	887345b26f86b242a9ed0a240c8da241ba92dc04	False
+n1/e121-partial	8636ecf52a82f11eb5c7a13a0fa9e288e34de583	False
+n1/e122-negation2	8c0a66fafa6cca1eb6eb59be50d5647f9f68ff1e	False
+n1/e123-partial	9213676225b648fbb5bd13c4e67ed7e97a06e1ff	False
+n1/e124-cas	e058aa1193cf601cec917d2bfa2303d5cecc9c90	False
+n1/e125-minmax	1aa69f397af8ff485d8bfbfb3059d01fc64d6f08	False
+n1/e126-negation	9323b34e083675c1db47f801f311e32c8f0d8f09	False
+n1/e129-weak-cas	f55716d2de17af0a17157f1360fd38809b3ce52d	False
+n1/e130-atomic-nand	5ab6a551bf66889c2245d42ee7354a8498d96608	False
+n1/e131-negation3	a6577d115da2268736bb05f97d0eaaf2fe3aaea7	False
+n1/e132-spin-hint	2ab8b43e7b785311198a328376f52f24bd9a4b83	False
+n1/e133-ordered-fence	7a0cdeda79a577b8b78d16de4733a2b465d07e72	False
+n1/e134-negation4	9b7239bfa64074d6caa4e6411b2c0c022bb57893	False
+n1/e135-negation5	5273a4f61e6f800623a0e71ac654d3c4178bd707	False
+n1/e136-negation6	192b5050bf17f66caed1308a094effc01f97f4ef	False
+n1/e137-negation7	f2ab8b66822872fe052ea2e03521071cd1ccd5ad	False
+n1/e138-negation8	4af2ac734ddc574ff48c368a5ad59f9a6270ff71	False
+n1/e139-negation9	09dc9c1a602830d0f01ff81c1ddce30e7743426f	False
+n1/e140-negation10	e67d33df5ed21a5b1e9e308d2017b61c1f2114c7	False
+n1/e142-rehndo	39edc2349ef6f94912b310ed1d30bec696416787	False
+n1/e143-baskaro	af2b24ff0253bc9a53b22efad7ce95805313f9bb	False
+n1/e144-bandkaro	5a3ebd81d554f4d79126860fb0bce3431d5aa5cb	False
+n1/e145-thammo	cc2155d3139533dac5f5a6752466d9f9cd18abdd	False
+n1/e146-negation	3bcbd72d4ba921531c0f24096368d5c9c5820d28	False
+n1/e147-udeek	9b6fefe1e62313ebd6dacaa064d29258111dd53e	False
+n1/e148-pher	7ad192c2676cf5126592ad629893eab75666f076	False
+n1/e149-aje	9e77dd8c84018a4559a2b3d1fc67dcbb11d11977	False
+n1/e150-agle	e0918ceadf33e171bf531687e8a9318a44560426	False
+n1/e151-shaam	ecb8c607aa93f7211bb68557a06fa1d17b42a19f	False
+n1/e152-raat	bc43d7100464525179eda9341849a008ec1fe3cd	False
+n1/e153-weekday	e95db77ce9cc35f9a5a52ca44c8a4e6cd9766b98	False
+n1/e154-weekday	c0f4667b03e0b49023e045f4fb10a05caef41c4b	False
+n1/e155-weekday	86be8574927b2ea2cb745588690d31e0647fc7ee	False
+n1/e156-aetvaar	3c6a0356d51c999208c372bc6243e7a3c5678997	False
+n1/e157-janvari	d0d70b266a3419a75abc037db48fde5a5108c30b	False
+n1/e158-maarch	5987c8f659a053e2e8eebc89fcc6d8f96e7a2ae7	False
+n1/e159-mayi	a7161974f09318bed4d5a91ba29389a3c4388f5c	False
+n1/e160-julaai	0ad7c66c3ec994d49f06ad015533100e05a7900f	False
+n1/e161-sitambar	7f5d880bc213d0300878f24c75273ffcfbb4f460	False
+n1/e162-navambar	acb1ac8526fe6340987a0871ea261b277c2602e2	False
+n1/e163-sardi	6ebd95252f9f053c3ec05f351ff168105254c0a4	False
+n1/e164-barsaat	4f907185102daa1d64d605c72fa7ebdbc3696985	False
+n1/e165-basanta	274dacbc0d6cebb5f4911f9c514bdd29d3f99e0c	False
+n1/e166-hafta	0521eccb1491fd8aa130f69ee5598ee53cc49dd0	False
+n1/e167-saal	67c1738eef82800af6a9e2e794252fdb246913b2	False
+n1/e168-ghanta	8e6f33478316f36361b733f4ae4ad223957191c7	False
+n1/e169-sakint	58f5c1fe6dab2b901ec4e8dfa8660e09889f5653	False
+n1/e170-din	6c437936508974cc6ded7ce58180de4a6d390dc9	False
+n1/e171-chir	98d411ab66489da4507b950bd7c8f2bd19f34810	False
+n1/e172-pehlan	1e487be10717ed45b708097ef6aa7e6929a4da61	False
+n1/e173-pichhle	6d73379ce6386cbb33dbbec836912540cdf13af9	False
+n1/e174-aunde	95bffa271eecaedb86772d13d2c17e0155016f84	False
+n1/e175-ajjkalh	5c7d228b3b14d89d854c86ec80012131168b8a27	False
+n1/emitter-gaps	f065ff0ff82acd37ae130c15f326e1b3afb2e510	False
+n1/finish-line	6d51f439c2beab5a12298c5a8c752820bbff8176	False
+n1/float-reassoc-docs	191ef90bd90d7d2e61fba02d3733aaa15dd9514a	False
+n1/generic-enum	8fe69aab5f58e875247804d875a4dab27c4155f5	False
+n1/generic-parity	6c130e68a669f0b218dfec0704a7ba504ee33a5a	False
+n1/generic-struct	ef92c0e338c3b38b2a497051474d6996776a8f3f	False
+n1/int-narrowing	03ed1f88225d467e6b155647ae22dc567d715f52	False
+n1/intent-selfhost	0a712d9dd95a22e75410c94802db153f4c763799	False
+n1/loop-proof	0ff48750f7196ad5367f2150a09feccdf3ca1c57	False
+n1/out-of-box	24ac8a89bffe2f32c80c4a2aad6f69d92ebfd2d8	False
+n1/proof-checks	f78bd258aa43da735fae6581963cc8f3f88bc03a	False
+n1/proof-elim-emitter	a5efa3f9f7b65bd1a70517c575314ade45979e23	False
+n1/selfhost-borrow	8469c7d7f6b37efe08ff18d3ba707b94d4642db1	False
+n1/selfhost-compiler	b7925fbb54a241239a316600daefa01ce2ef49a0	False
+n1/selfhost-enum	17ce4bf35c6a38035f18ad055a3f5fa31b95ee2e	False
+n1/selfhost-parity2	5c2e4cacd1a06cf9b897e586925026ad7070e3cc	False
+n1/selfhost-parity3	839527f7534736e1df658b74c43c8dc86576f8ac	False
+n1/selfhost-parity4	cbdaf9230744445f3fb30afa54d0ae9171940887	False
+n1/selfhost-parity5	f51ff761bf554eca4083a13cabbcad06ae9b7bfe	False
+n1/selfhost-typed	159bd3a92293868c1494a62c4df86a0d8cd853c9	False
+n1/stage1-speed	e4c07e6a104e8c01822a12383be57b1db7360b42	False
+n1/sync-o3	02b6db597f5224ab6edf5d71d38c8c1c4a3c178f	False
+n1/type-arg-inference	a924947a11e9d941be48a6a1492c3da87267e7a3	False
+n1/typed-storage	ce42431323fe2a7c30013b2d5253557285cc8345	False
+n1/v03-numeric	c7aa40a0364b64caa2d0c5df525785153c156dc3	False
+n1/v04-ownership	b9a35da2098687f5879d9125c4a9699fd1e3e602	False
+n1/v05-fnptr	89c60613485aa24afd061891552af3fa7c47cd0a	False
+n1/v05-move-borrow-calls	89e98af7a88b92e804568868402a2a33dfbb7438	False
+n1/v05-result-option	c943758ddc4bdd09923158c36cfc38c74eda9609	False
+n1/v05-separate	e2af0bb4f33e5077778cba81486b8a9936b7fc92	False
+n1/v05-struct-enum	ba9860686e2c93a0fcc776cd4c5749794bfa5659	False
+n1/v06-interrupt	6cf63ee797b467cd2d4808d3477820896fe37fd8	False
+n1/v06-register	4779b49cb21d491c0a7c027ad5d5233b8916e4e1	False
+n1/v010-heldout	dc3fea965e5ae6a27be702876e452fb81b37636a	False
+n1/v010-intent	8445643ce56350a2e2aa0578eb10572eed819321	False
+n1/v010-intent2	703b60a35dcf70a668cdc992e309245616cde8ac	False
+n2/array-bounds-proof	ce7683b27c675e14558221a6c21b2ea44f36d8b8	False
+n2/avx512-feature	b774be8e708ebc373387438620d20d4c8ad97f03	False
+n2/bench-suite-v2	54f80589ea9773a5743dd26bad78767dff6d03cf	False
+n2/benchmarks	4cdbb5af9915a7afb81e9e38d4ee20e7b1d0413b	False
+n2/check-span	c9e6633119f06880e78704f73dd2a6cf4e035865	False
+n2/ci-bench	cab3e33f61c87bc14e96b9238d4cd27c1638868d	False
+n2/compiler-tests	e24cf1d405201de6e37eb159faff53b4ea356848	False
+n2/conformance-guard	499ac5938e4d29527e2f28a8b882adaafb864d40	False
+n2/diag-codes-v04-v05	d9a39706db092e8ae6a2aa0fce3bc8abe0b62179	False
+n2/diagnostic-codes	bab5ff04f9c414484f75c4babedba66643ed6a5b	False
+n2/diagnostic-span	c1bd8e92ac7421ce57d24b2d58a6c1ecf78158d2	False
+n2/dialect-cases	c390c95d9ae14714a76cd77b47b721485cba6505	False
+n2/e4-trap-strategy	20eb8ead1931afcb170a8684fc8e2a84b2edab89	False
+n2/e9-strategies	93e9c59268c2d9af1372d0fd3672e1eb81a0f8d7	False
+n2/e10-branch-weights	ef42c610519db980b9a7f975a646b7b9b59f3cd2	False
+n2/e13-e15-combined	b468d0b6ee8a26d21ee4c500cfe0978201f2f024	False
+n2/e13-fma	679829c2540ccaaab4b7a5708802e4dd8e11035f	False
+n2/e14-safe-fast	0e5d14287f8d1f963ba44ed1b47c105a1baa7bd3	False
+n2/e15-techniques	bef300767f690cdd66cfe58f44119147f413a282	False
+n2/e16-e18-combined	e116bce06191d791820c31275b4cfe9aaa976dba	False
+n2/e16-inspiration	bba2c4e0a8ebd11f6608e6476a8783037926c921	False
+n2/e17-principles	18b999c3c610045ec57e64b6d0dc8ff7ee016757	False
+n2/e18-workloads	d7c4a69dfd8453d3485061d25140d6a01b915d94	False
+n2/e19-combination	c62e9fda4415c4a323370388787d1eb5ce6e58ff	False
+n2/e20-entanglement	f2ce1f58f6b336ee337085371d370c35a516b01a	False
+n2/e21-fastest	f9fd0a08175d96505b1f3be4408350228567d507	False
+n2/e22-float-chains	e6c6f6f633a8a03c43db4f663b1e902f4bd1e2da	False
+n2/e24-resources	160dcb489cf92c0be055cca4c3646b80b62b41a4	False
+n2/e24-resources-v2	80326504f7c94e8626c3d8810c3712904dbbcbe3	False
+n2/e25-outofbox	a20b8d259a329af7ee410eec229085786fffcb21	False
+n2/e26-brain	dabae01923d096ad25304e894e1bc8d6832e593b	False
+n2/e26-e27-combined	76842c8603cdb9e8f28c3f55dfe0cc235574a225	False
+n2/exponential-check-fix	e72c3ee4dbbe69a547549ab3578f449800ce351e	False
+n2/float-workload	07f307645c685eb520e5cfdf90b690f3c5987f52	False
+n2/fma-e20-e21-combined	8e01a59972a3a968ef53db4afe4924e4ddb820f2	False
+n2/fma-intrinsic	b3dda32870439c25af23da90c04c10fcd46e0ac6	False
+n2/fused-ax-b	db5d6605bd996fd6e13ed34624705037b7ca4749	False
+n2/guarded-counter-proof	ddf195195627721dd1fc1d6ce2bacd8869114562	False
+n2/hardware-limit-only	e83a69300b39796c2232c62678cc555892d450d1	False
+n2/identity-range-proof	1df0eb9ed440e98ec5c29fe669f9d121d995e0f7	False
+n2/loop-counter-proof	56563e1b4b52468962133a170d4f4dba28ddf619	False
+n2/minmax-fix	5591dbe6c02ce0b1c0a8ffbd0fb6adced02b2df6	False
+n2/perfect-combination	cb57896ac590978971b0f352962036c346cf0656	False
+n2/quantum-sim	6621dde6fd7977289940385ea1c7b932236a2a76	False
+n2/restore-v04-span	906c47b6b2e82108dc93a199e535edf9090cf5f0	False
+n2/selfhost-step1	cf8d000df1c04504f5be6e7ddc9578702a2da698	False
+n2/selfhost-step2	7b74f5cc819bd3233c26af1ee9588a72e52b7ce4	False
+n2/selfhost-step3	af892cf73c8e1e734ff51c8acf6847130d12923a	False
+n2/type-span	30db2c5f8f2497cf3f18246900995f7af46498d0	False
+n2/unique-design	17c3da3be67f9c957c8f1879627ba486ce181d62	False
+n2/unknown-local-span	c66c5a6382922a53138b45b2d9eda1bae4986d59	False
+n3/acpi-madt-kernel	b6109c6f2f353aba683edf3d8f4c9222ce1eb47f	False
+n3/acpi-rsdp	32a2b2682de4063f6c18f7c8761569a6f82b60a2	False
+n3/acpi-sdt	9db56b280cff726c857520fe9b095e0825dffb85	False
+n3/ahead	27fe8c52fd1fc59b5b5958d6f206e71199ddeff1	False
+n3/anneal-fast	8211d9cae674a383022c2d98f9a370963c71efb5	False
+n3/beat-rust	4208b3a12823805d8e99c2bf6691b1e46f8e7d41	False
+n3/beat-rust2	a9b8cbfa6cf089e9a594958673e95f4549247f6d	False
+n3/bee-waggle	0845e5987153f793aa1ed9c25339661fbfe19453	False
+n3/bench-all	8aa81cefd91b79413a15d189495ce80859483049	False
+n3/bench-rerun	3fc33549672b9fda763cac753b822bf12e49f171	False
+n3/best-systems	416dbaae323564e93207f0e218ec246985e854bf	False
+n3/boot-time	249e44dbe0e12b3018ccd5914dc1f3f16b0dc053	False
+n3/brain	d889fec1da33225b437b094c9a4bd70711f3f3cd	False
+n3/brain-kernel	bd4ae9ea393939edb9106ecbf4efa44f20b18670	False
+n3/catalogue	d3aedd85fc125ccb960d10a121380fecb7fa7753	False
+n3/cloud	4d5cd18060f87bfe7fe04c371cd6cef389ae04b6	False
+n3/codegen-audit	4bf6a07c5445572de70e260a9ae672b0b1be41d1	False
+n3/combinations	f078f0966a6aea01664d638234bafc1208a70835	False
+n3/concepts	f3a35a9b22793f7ac5755dbda073c9a132dc46c0	False
+n3/delete-confirm	af8e0ed21f0d3a5c9f29df5b9eb8f9fd61ba683b	False
+n3/dialect-copy	2372e44a9363d20aeb0f995587a027b29cff7052	False
+n3/dialect-copy2	8e83c3ac5ce2e7615a34d069a632bad48ebedb0f	False
+n3/dialect-copy3	b555653db86d869d6ee1d57e1cff02dd69eb3590	False
+n3/dialect-copy4	87062ec044a338f27594ac61d70099ada5b7a7fe	False
+n3/dialect-copy5	27664d1db186172a8c7e900a0e5ec7689fad9d0f	False
+n3/dialect-copy6	11b9e593b30bf52d6042a0ac86a5345f93b6a49e	False
+n3/dialect-create	b5b4ee0508b26005adeeda9789010734fc52690f	False
+n3/dialect-create2	b8dd613ce6c95937c62224c10dd0139e7da08ddb	False
+n3/dialect-delete	b79bdc9ada35dd440cd98fbc7315f0d17a8c0534	False
+n3/dialect-delete2	2ae3f8d1c2c8d131596d20613377b91e28e2107d	False
+n3/dialect-delete3	371441b743a700d7855a66a2efce6304eaf48b56	False
+n3/dialect-delete4	0791c69bfab4ddc14db80b5592c83649e7e4af05	False
+n3/dialect-delete5	cbfdfbdc025f27ac13f09e178ca87665325fbf4b	False
+n3/dialect-exit	ab311eaa815ec9a55d112be98926abdd612ed13b	False
+n3/dialect-exit2	22dc6dfc33f469799d7915f7c5b8c209ae006f17	False
+n3/dialect-exit4	c93d909dc19ae1565d62ec6c956fcc294ef360c7	False
+n3/dialect-exit5	3df6d0fc0d6ac1575ccab6c0254ff974636302fe	False
+n3/dialect-exit6	e61367e451b04e5d722de8a6727d270d2609383f	False
+n3/dialect-help	bba39ced993026737db145342eceb0a9d04b076e	False
+n3/dialect-help2	4176ec077625184f2329c963cdae7f93f49e40f7	False
+n3/dialect-help3	02ede0d097b74e59d17707e21e926ec8e78fc8a3	False
+n3/dialect-help4	2b833d3f5b459c9053f027feb6356480d7f7614e	False
+n3/dialect-help5	7533cfee9fc3061acd4c881510863707ceee6fb2	False
+n3/dialect-info	29d93470c88eb1cf1533de5b39961bd2b7002544	False
+n3/dialect-info2	90617f2c8f72c455d19f1ca375f7c088e5970551	False
+n3/dialect-info3	c37ff071705852e3b859f74fb1a1bcb582873c85	False
+n3/dialect-info4	0aba10d8d4f0796aeb986d05fbac5df995b1ea9a	False
+n3/dialect-info5	3dbf1601068d2a2eb4ca5d644e49e87f8f766ecd	False
+n3/dialect-list	d37d1de14ee2afa26a4ea39fc558cfed5f315fdd	False
+n3/dialect-list2	e72ff31bea6ca448b3d5db6f6c868c0d058697a6	False
+n3/dialect-list5	27d5c718634fda6b6adeb3f008b39b326b081909	False
+n3/dialect-list6	8c1f6e4fbbd5e41b179d6cda26b28a7f681a474d	False
+n3/dialect-list7	97cf327de22cd9f33dad31f040cee09ad780a7c9	False
+n3/dialect-matrix	3b1100da27ba7a2bbe337a23df789f175d368f7d	False
+n3/dialect-mkdir	efd1272e183f6686fad44c1c9b6738cc18d5bc60	False
+n3/dialect-mkdir2	6e3f75cf77396175778d8f815c263e666b9791e3	False
+n3/dialect-mkdir3	6f9187bef1c71cf23e5932ec518b7e22d1c1c646	False
+n3/dialect-mkdir4	ae861a8fb690d3353c4973e3b69471bd80dcab45	False
+n3/dialect-mkdir5	750de46af2c6306f29a3bd0dcfd5dea280678391	False
+n3/dialect-mkdir6	54763e59d85b6aff01a1d5ffeff8cf3040a06407	False
+n3/dialect-new5	314b147eede8ca7d9813b96aee2f645c221dc809	False
+n3/dialect-new6	7c7a4f6ddbcf115811394c8c1713dfb7e1faebc0	False
+n3/dialect-new7	d979f89e8ce52cb2dd886cce2ed72c99cc9a52fb	False
+n3/dialect-read	ce8c79b870f46df5ab8623fb5c9f62a677b61764	False
+n3/dialect-read2	7a334fdcd9f0749449abd2aefbc201ab9f30088d	False
+n3/dialect-read3	13e1a79fd7f470160e04bd33684cce12336047c6	False
+n3/dialect-read4	e0a3b02a8ba43b50983adc8b740bbd2b15227f56	False
+n3/dialect-read5	c7f3a414c28f5fbc1cd7c60c46877333e0a30ab4	False
+n3/dialect-rename	a380a76dabe10ac0fa361f84f7d69ab6c425bd53	False
+n3/dialect-rename2	fd9fc05b5ead03381cb322b99785b66996cd7184	False
+n3/dialect-rename3	2b25cfd31a96f0196c6065256585ba318e0f11b8	False
+n3/dialect-rename4	5e8e8b3aed1475e56f8d1b4d2f5b3bffc1725148	False
+n3/dialect-rename5	0ce8f09b8dc0f3af64de176211587baaf55c860a	False
+n3/dialect-rename6	ac9c4b6bdc46d005f4cf9d4c33e39cf4f8a8a3ec	False
+n3/dialect-run	4353b47c8c744d1ac51e771fb75ad4e9a3b25e9b	False
+n3/dialect-run2	4d1a71d8064acd3c492b673df877816dca6100c4	False
+n3/dialect-run3	52bdf3a2f1c9daf89fea73c7d922de883fbbe996	False
+n3/dialect-run4	4582ba3bc0cc1598fdb48a8781624947fd158b75	False
+n3/dialect-run5	760f5a2acea5a1d90f6c86e59ab34cc1ec77b0f3	False
+n3/dialect-run6b	cd6bc26df4231fccad7d98124980d30ff23f9d1d	False
+n3/dialect-run6	91738896ba737c1556c2976f1893a4d87d961f98	False
+n3/dialect-shell	3d055d94821024e0563641097a7edcaf924cfb94	False
+n3/dialect-thin	24d86f93ad1b9fcc09303684be0adb049a2ac913	False
+n3/dialect-write	2fcb3f2806472412dc871ef9a72a6bf3c4c53fa2	False
+n3/dialect-write2	67a01e6637e3cbcd521af465bf892cf85e9bcdd8	False
+n3/dialect-write5	6f9939580406b0f016580b6516e38e53f3739425	False
+n3/dialect-write6	eab158cbd4490166eece994fb0b36dc68f6857f8	False
+n3/dialect-write7	3ae31309d783d129cd624f029acf96966bd7f2ab	False
+n3/dma-cap	052216d7da76b5cc1c497d18aec4ec9b026ac275	False
+n3/eevdf-exp	d50fcf88aa25cfad718d469117c59d291f4dbfc9	False
+n3/entanglement	c26f5b85ad549a51d84ee0d410f5e817ca9b39b3	False
+n3/fastest-kernel	1313a97abaf9cfd6c382d1d90e47c1876b8ab15f	False
+n3/fault-guard	aacf92340276da9a38dd308bf7563f578a76aba3	False
+n3/frame-bench	9c964f4f0d46e7a71b8a7b8675c0958458c41434	False
+n3/frames-1ns	c6f65f9585536c1b347db43911e3c8ed2b1f0909	False
+n3/frames-01	87ba5ff8a677102753d1a53c5cd399517c053af9	False
+n3/frames-bitmap	270a22ce1067d831f5622b46626260cd1dea168b	False
+n3/frames-compare	043cda71f6e9ac53bc2581e0a5ccef0656d56b76	False
+n3/frames-docs-rebase	595ec1d6d78987212409282fd154a906f3017021	False
+n3/frames-memory	bc1725ca8e4adfdf0eb6b760b2c67517649f30df	False
+n3/frames-outbox	a27476f05ffb55d5e4ee151a4b67acb786c201a7	False
+n3/frames-scattered	74af3b7e411087563687d9fe9f8c3877192c520f	False
+n3/genetic	cc1126cc7a6b2a8a2830dd7f344b15f7d456c2da	False
+n3/hardware	c3ee3b4266006289256db8944b68254613242814	False
+n3/hardware-limits	bd266258169ecf35371c277e3ba428f80fa904fa	False
+n3/immune	dd1cdcfd37161a30fb286d34eb53928b27957541	False
+n3/immune2	9b79747e780b6fd3580bc4633c0b0a46f0c1c55b	False
+n3/inspiration	21b1315a054beb7ec3bbcf509faf70b4a876d8ce	False
+n3/ipi-latency	565293a974d5cab4c1ff8619b995989bcffc3024	False
+n3/kitchen	51cd7d5b770ee6bcc1f9d6d4d9955292a2f7fcb2	False
+n3/matrix66	54e9f36dac3f20f8643f17cf35b371ea34c7241c	False
+n3/matrix-owner-review	839d312a002b34584e8e3f2486157c30a83a479c	False
+n3/matrix-sync	dec0c68b5634d3cad51f1e79d1e5bd05a4035f75	False
+n3/matrix-sync2	356f0ab2e37c9f7544b620de0cdf7a3593c0cdc8	False
+n3/matrix-sync3	2eb54cd916fb23a3fcae1255f7ef8008d881acf2	False
+n3/matrix-sync4	bd9fbecb11db2ef34500f36a5c67727ad7cdaf27	False
+n3/matrix-sync5	3bc402b939084a14201518590077823341a8c5d1	False
+n3/matrix-sync6	f7e63eff5abb3d5e03cc44978bbc589299e57533	False
+n3/matrix-sync7	846d362dc069d6e7a0e12d8289313e8c57d82188	False
+n3/matrix-sync8	9d431adeee5331a8a1cafba2a730d174d2b17e4a	False
+n3/matrix-sync9	5cedfd1128f53603ded7ce7d91773dd60e11b8cc	False
+n3/matrix-sync10	b5a878ef867872895b24ea52b7fbc70a0d0dafae	False
+n3/matrix-sync11	a76b495ac11a0bd0401fa7f361e820ba924c28a0	False
+n3/matrix-sync12	bc348c225e0f587b1b1a73e94ebd3a8a9d6a8251	False
+n3/mmio-capability	279e3129082842818d7cb89a5eb174b32b9fa2e6	False
+n3/nature-techniques	e1ad4b6b1a1efc16700d4b5c20d304b5653cacac	False
+n3/overall-truth	f7c75add4448a5f2e0a16070a482f20eedb45788	False
+n3/per-boli	11c0aac85486b510decdfc47773962c34f8ebad0	False
+n3/percpu	59a2ad586a3eaccfb8c1f119ec5f232609286c7e	False
+n3/perfect-combo	94b60ffdff96235a6d5911ac03f84bee020b5dec	False
+n3/performance-doc	0f600972983a4b9f38c9bd339296902f8ed3c4ee	False
+n3/principles	aa741e56ef7938e8bf1bb3ddb9564305dbd2ec4e	False
+n3/reliability	ff8d951cb888143c0e9f44c1eac43586c0572d00	False
+n3/research-apply	48e92c3c171e5531d653198b6cfb4645eb6ba981	False
+n3/ring-prototype	8adbac8060f94d19e6fcf0079029e37656b19621	False
+n3/sched-opt	4115bb8b412610c57c717e2ebeb3034e19f79e09	False
+n3/shortcut	71e37c033a99b912cd862376ff34168d53778765	False
+n3/smp-ipi	fb87cf7d5b55051dbf0cc570d390df57057abeec	False
+n3/spinlock	81eca0ab8eef4718b1c0bac518b265f6c501119c	False
+n3/syscall-abi	1019b2913197e2b32e2ba7e0d5397c0cc9429394	False
+n3/tick-entry	f56244d3fa663c42ce9ff230b150cc8584c566bc	False
+n3/tick-entry2	445ec06ec6fb63f4c420fa8b5b9054ccd24e69a5	False
+n3/two-page-user	eeb9fd2fee860376b416a65253cd750d9fe90c52	False
+n3/workload-matrix	8696c7703a74cfecdaaadf8fc9e235937121b1be	False
+n3/world-best	06cf98a58d3ac55aba6944b57b4868ee6b9769fb	False
+n3/wx-kernel	70f5cb3f0a045a62e213023d092746902649af15	False
+n4/spec-banners	15e919f2e325de5d80c8cf89290d4e675a6da312	False
+n4/tools-docs	48377fb60478e8e70eda6fd05fe7c0652a4c4ab1	False
+research/kernel-readiness-audit-20261212	627784dbe48f194ab08170ad84a83e94fa467cb7	False
+research/natural-punjabi-01	19a8e9f6df7d6220965debf6e96d16dceb57fd7e	False
+
+# LOCAL WORKTREES
+dir	branch	head	dirty	stash	remote
+nirmal-c01	c01/lexer	5ff77812a4cf5d98c0a3d4937c547ff0e4b4aaa4	1	1	https://github.com/parmtech/Nirmal.git
+nirmal-c02	DETACHED	5ff77812a4cf5d98c0a3d4937c547ff0e4b4aaa4	2	0	/home/hatch/workspace/nirmal-n1
+nirmal-c03	c03/ast-arena	b8bb386cd9a8aedcaefcdd62bb671576ee339779	0	0	https://github.com/parmtech/Nirmal.git
+nirmal-c04	c16/optimizer-proof	1968c1c29f60aeee03adc6828a693c24832fa53b	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-c05	c05/reborrow	adc124e3187cbc2b32d040e6160d1ba7680a3cde	0	0	https://github.com/parmtech/Nirmal.git
+nirmal-c06	c06/single-core	eb59e95a4e40870b9c1fd59eb7d23680a7b5a89f	3	0	https://github.com/parmtech/Nirmal.git
+nirmal-c07	DETACHED	cf0170879f05d362f3ed314b498a15c6d88ac2de	0	0	https://github.com/parmtech/Nirmal.git
+nirmal-c08	c08/float	09c521dbc973665d5387ee017fb2e338a0389fab	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-c09	c09/struct-enum-match	22562daa03ed954ad06e171cd2a43b6000429aef	0	0	https://github.com/parmtech/Nirmal.git
+nirmal-c10	c10/modules-fnptr-visibility	b8c67b0f04582e840c9d53e8af5185ea2e403a34	0	0	https://github.com/parmtech/Nirmal.git
+nirmal-c11	c11/generics	99eb50f98d3af521ac7b135c4c4814f86dad86d5	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-c12	c12/strings	809d0198449fedbedcc9a41a7159daec57608430	0	0	https://github.com/parmtech/Nirmal.git
+nirmal-c13	c13/hashmap-collections	804fd8104a53321e3c413b167339adb43a00ffd6	0	0	https://github.com/parmtech/Nirmal.git
+nirmal-c14	c14/file-io	615d0339eca7b6a7413d078d0f4cb801dc29d5bd	0	0	https://github.com/parmtech/Nirmal.git
+nirmal-c15	c15/diagnostics-2	d35ba7a20f56ba5b6cb4d3fb2c90ef7313c47241	2	1	https://github.com/parmtech/Nirmal.git
+nirmal-c16wt	c16/optimizer-proof-2	aece7c1523f5a20600091e3a79c6c6bb8b998bc5	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-c18	c18/conformance-tests	5ff77812a4cf5d98c0a3d4937c547ff0e4b4aaa4	1	0	https://github.com/parmtech/Nirmal.git
+nirmal-c19	c19/dialect-intent	5ff77812a4cf5d98c0a3d4937c547ff0e4b4aaa4	5	0	https://github.com/parmtech/Nirmal.git
+nirmal-c20	c20/pr312	5bd00e638e22e97185f96b0d9eec1e28fbeb4c14	0	0	https://github.com/parmtech/Nirmal.git
+nirmal-e132wt	n1/e132-spin-hint	dff0796c74b08630fda2e8d33ccfa268ee5ce2a9	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1	n1/e176-hamesha	12d8af2d7c4d7eaf6d5bb298dc000b26a58a64d4	3	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-append	n1/append-builtin	9a7cc8b45ae2370b3f9e33bd4738b0d80954290c	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-boot	n1/bootstrap-proof	835cd139bc9f37cea37c5235eb8aea7f101da41c	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e112	n1/e112-heldout	f615905e3e01c22d8520430c9f56019f514ab465	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e113	n1/e113-script-equiv	0d97326a9c4936754e7df9970a55426cbfd37303	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e114	n1/e114-referent	4e43029e0ae3b926b4e9eacde15b2f503e7fa70f	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e115	n1/e115-boli2	fb3b78452956e9d3b95d806d404a2e7557254957	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e116	n1/v010-heldout	6a7b8ba3d503c12352cdcce4d27b0f11ce32e703	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e121	n1/e121-partial	ab228d0abc0d7d0d8d47aa617b2a86c53d7e74c5	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e122	n1/e122-negation2	9db919df686c807b70fc2a4c87c8b17314413b5a	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e123	n1/e123-partial	6a1c72e28b3654f1d3ac00cac96ce789d3875bf8	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e124	n1/e124-cas	a340330c95d252a087af1671ebd6ff9cc51b11bc	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e125	n1/e125-partial	56ad99b53fe16da7ac253c74af208257097b337b	9	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e127	n1/e127-weak-cas	dad47ebb7f0f06cb34f37d79614f645eee7a614e	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e130	n1/e130-atomic-nand	e13c9430ce70c2821b623ff25ffe250b0f3a9831	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e130m	n1/e130-merge	46c27386ac61595165c03c0ead1ce4f31146fff5	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e131	n1/e131-negation3	d49f0e0aeed3b3d76ad235012d047b5de90284a7	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e133	n1/e134-negation4	268855725fc261333c7e78682136ba3cedabc26c	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e135	n1/e135-negation5	7412f087cd67f3a4c252b091c5c01424f2362093	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e136	n1/e136-negation6	40578529d0bcff2b729ca15412dfa7b29649e722	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e138	n1/e138	c4822829ac2feb0d31ab7f2abf0a355f01ab8e3a	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e139	n1/e139-negation9	da7f72f761bf7ccd79b5d525a1a0568743b57121	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e140	n1/e140-negation10	71f8394d9d8c18c90b361c59c2df628dab5538e6	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e142	n1/e142-rehndo	c914539630fbf24eb7f952684fd77f0782b952eb	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e143	n1/e143-baskaro	9036cac2f3fe97e4fbffbd8b88760c11211606cf	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e144	n1/e144-bandkaro	14f305fd69931254e68c55a7925272508e6b48f3	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e145	n1/e145-thammo	19778042c8a698d1835d7d6a10b5d11bea5037d5	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e146	n1/e146-negation	a39c80d313946140e2262cc6fac60047baff6043	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e147	n1/e147-udeek	6929ef390c4c2c978ee533976898adb2e86597aa	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e149	n1/e149-aje	2625376e0b0aeebfb1da41b3b8b26a7fe8c31f84	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e150	n1/e150-agle	12bc432a66a661381ab974fd03e7232ea6b54697	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e153	n1/e153-weekday	3bbb54d4107a93d59c868b27eb10e25bda02343f	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e155	n1/e155-weekday	5b9c2ed4a153baadbc7779cf0dc4eec2699ec0de	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-e65	n1/selfhost-borrow	f04fd35bea7967d6216c89297a27f4e5e14d4aaa	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-enum	n1/generic-enum	a17e3579b37b0b0279ea25052c259e0765e4471b	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-infer	n1/type-arg-inference	8fe69aab5f58e875247804d875a4dab27c4155f5	9	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-loop	n1/loop-proof	5f5fd4146c5f7d334e055859d0e26409fb32fe92	4	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-next	n1/generic-parity	2814fc951c9d46a149b7862752b291d4b329b835	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-sync	n1/sync-o3	25cbf9849e6d9be9c1e7d63e0b5e33fc632f8f59	0	1	https://github.com/parmtech/Nirmal.git
+nirmal-n1-xmod	n1/finish-line	6cbb5f747015c7d8afad9947519e7b0e17d28010	0	1	https://github.com/parmtech/Nirmal.git

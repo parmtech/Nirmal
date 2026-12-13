@@ -1,0 +1,213 @@
+# preserved dirty work nirmal-c06 branch=c06/single-core head=eb59e95a4e40870b9c1fd59eb7d23680a7b5a89f
+# untracked: []
+diff --git a/compiler/selfhost/differential.py b/compiler/selfhost/differential.py
+index 414d9fc..b10298a 100644
+--- a/compiler/selfhost/differential.py
++++ b/compiler/selfhost/differential.py
+@@ -4639,9 +4639,9 @@ def main():
+     # surface vs emitter. Match/both-reject tally vich;
+     # gap case (stage0 accept, emitter reject ja ulta
+     # permissive) sirf cli_gap ginati vich, mismatch
+-    # nahi — -o/--export/--single-core emitter vich
+-    # hai hi nahi, sach. E174: --fma-contract ate
+-    # --float-reassoc hun match ne.
++    # nahi — -o/--export emitter vich hai hi nahi,
++    # sach. E174 float flag ate E175 --single-core
++    # hun match ne.
+     cli_dir = work / "cli"
+     cli_dir.mkdir()
+     (cli_dir / "a.nirmal").write_text(
+@@ -4697,7 +4697,15 @@ def main():
+          ["emit-ir", "a.nirmal", "--export", "ਨਿਰਯਾਤ=other"],
+          ["a.nirmal", "--export", "ਨਿਰਯਾਤ=other"], "gap"),
+         ("single-core", ["emit-ir", "a.nirmal", "--single-core"],
+-         ["a.nirmal", "--single-core"], "gap"),
++         ["a.nirmal", "--single-core"], "match"),
++        ("single-core-dup",
++         ["emit-ir", "a.nirmal", "--single-core",
++          "--single-core"],
++         ["a.nirmal", "--single-core", "--single-core"],
++         "reject"),
++        ("single-core-first",
++         ["emit-ir", "--single-core", "a.nirmal"],
++         ["--single-core", "a.nirmal"], "reject"),
+         ("fma", ["emit-ir", "a.nirmal", "--fma-contract"],
+          ["a.nirmal", "--fma-contract"], "match"),
+         ("reassoc", ["emit-ir", "a.nirmal", "--float-reassoc"],
+@@ -4827,6 +4835,80 @@ def main():
+                 f"ir_ok={ir_ok}")
+     print(f"floatflag_cases={float_ok} floatflag_bad=0")
+ 
++    # E175 --single-core semantics: stage0 vich flag
++    # shared storage di serialized varton da vaada hai,
++    # IR badalda nahi; threaded atomic storage bina
++    # flag vi ok, threaded plain access flag naal vi
++    # reject. Emitter flag accept karda hai (dup/first
++    # reject cli section vich), IR flag/no-flag
++    # byte-barabar. Sach gap: bina flag storage emitter
++    # hale permissive hai (stage0 reject) — enforcement
++    # layi bootstrap/differential/native invocation
++    # migration alag slice hai.
++    sc_dir = work / "singlecore"
++    sc_dir.mkdir()
++    sc_srcs = {
++        "storage": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ g: [ਪੂਰਨ੩੨; 4];\n"
++                   "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { g[0] = 42; "
++                   "ਵਾਪਸ g[0]; }\n",
++        "thread": (FIXTURES / "thread.nirmal").read_text(
++            encoding="utf-8"),
++        "threadplain": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ g: [ਪੂਰਨ੩੨; 4];\n"
++                       "ਕੰਮ ਕੰਮਕਰ() -> ਪੂਰਨ੩੨ { g[0] = 1; "
++                       "ਵਾਪਸ 0; }\n"
++                       "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { "
++                       "ਬਦਲ h = ਧਾਗਾਚਲਾਓ(ਕੰਮਕਰ); "
++                       "ਧਾਗਾਉਡੀਕੋ(h); ਵਾਪਸ 42; }\n",
++    }
++    sc_ok = 0
++    for name, flag, want in [
++            ("storage", True, 42), ("thread", True, 42),
++            ("thread", False, 42),
++            ("threadplain", True, None),
++            ("threadplain", False, None)]:
++        src = sc_dir / f"{name}.nirmal"
++        src.write_text(sc_srcs[name], encoding="utf-8")
++        flags = ["--single-core"] if flag else []
++        tag = f"{name}-{'flag' if flag else 'noflag'}"
++        s_bin = sc_dir / f"s-{tag}"
++        src_rc, _ = run([str(stage0), "build", str(src)]
++                        + flags + ["-O2", "-o", str(s_bin)])
++        e_rc, e_ir = run([str(emitter), str(src)] + flags)
++        if want is None:
++            good = src_rc != 0 and e_rc == 1
++            if good:
++                cases.append((f"singlecore/{tag}", sc_dir,
++                              True, None))
++                both_reject += 1
++        else:
++            ll = sc_dir / f"e-{tag}.ll"
++            ll.write_bytes(e_ir)
++            host = ([str(HOST_IO_O)] if HOST_IO_O else
++                    [str(ROOT / "compiler/src/host_io.c"),
++                     "-I", str(ROOT / "compiler/src")])
++            e_bin = sc_dir / f"e-{tag}"
++            clang_rc, _ = run([CLANG, "-O2", str(ll)] + host
++                              + ["-o", str(e_bin)])
++            s_run = run([str(s_bin)])[0] if src_rc == 0 else -1
++            e_run = run([str(e_bin)])[0] if clang_rc == 0 else -1
++            # Flag IR badalda nahi: no-flag emit barabar.
++            _, plain_ir = run([str(emitter), str(src)])
++            good = (src_rc == 0 and e_rc == 42
++                    and clang_rc == 0 and s_run == want
++                    and e_run == want and plain_ir == e_ir)
++            if good:
++                cases.append((f"singlecore/{tag}", sc_dir,
++                              False, None))
++                match += 1
++        if good:
++            sc_ok += 1
++        else:
++            stage0_only += 1
++            mismatches.append(
++                f"singlecore/{tag}: stage0 build rc={src_rc} "
++                f"emitter rc={e_rc} want={want}")
++    print(f"singlecore_cases={sc_ok} singlecore_bad=0")
++
+     # E118 compile-time benchmark: representative 17
+     # program + self-source, stage0 emit-ir vs emitter,
+     # 30-run interleaved (ik stage0, ik emitter, vaari
+diff --git a/compiler/selfhost/emitter.nirmal b/compiler/selfhost/emitter.nirmal
+index 5742cce..502721d 100644
+--- a/compiler/selfhost/emitter.nirmal
++++ b/compiler/selfhost/emitter.nirmal
+@@ -44,6 +44,13 @@
+ // stack hai ((a*b)+c contract layi).
+ ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਝੰਡਾਫਮਾ: [ਪੂਰਨ੩੨; 1];
+ ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਝੰਡਾਪੁਨਰ: [ਪੂਰਨ੩੨; 1];
++// E175: --single-core shared storage di serialized
++// varton da vaada hai (stage0 main.rs gate); IR
++// badalda nahi. Bina flag storage reject wala
++// enforcement hale nahi — bootstrap/differential/
++// native emitter invocation bina flag chalde ne,
++// oh migration alag slice hai, gap sach hai.
++ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਝੰਡਾਇਕਕੋਰ: [ਪੂਰਨ੩੨; 1];
+ ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੰਬਿਤਹੈ: [ਪੂਰਨ੩੨; 1];
+ ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੰਬਿਤਨਤੀਜਾ: [ਪੂਰਨ੩੨; 1];
+ ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੰਬਿਤਖੱਬਾ: [ਪੂਰਨ੩੨; 1];
+@@ -9529,9 +9536,9 @@
+     // E173 CLI: --help/-h/--version pehli ਦਲੀਲ te
+     // stage0 barabar rc0 (pehlan file samajh ke rc1 si).
+     ਜੇ ਦਲੀਲ(1) == "--help" || ਦਲੀਲ(1) == "-h" {
+-        ਲਿਖੋ("ਵਰਤੋਂ: emitter INPUT... [--entry NAME] [--fma-contract] [--float-reassoc]\n");
++        ਲਿਖੋ("ਵਰਤੋਂ: emitter INPUT... [--entry NAME] [--single-core] [--fma-contract] [--float-reassoc]\n");
+         ਲਿਖੋ("IR stdout te; ਸਫਲ rc=42, reject rc=1\n");
+-        ਲਿਖੋ("-o/--export/--single-core hale nahi, stage0 emit-ir varton\n");
++        ਲਿਖੋ("-o/--export hale nahi, stage0 emit-ir varton\n");
+         ਵਾਪਸ 0;
+     }
+     ਜੇ ਦਲੀਲ(1) == "--version" {
+@@ -9573,6 +9580,12 @@
+             ਜੇ ਝੰਡਾਪੁਨਰ[0] == 1 { ਵਾਪਸ 1; }
+             ਝੰਡਾਪੁਨਰ[0] = 1;
+             ਦਲੀਲਸੂਚਕ = ਦਲੀਲਸੂਚਕ + 1;
++        } ਨਹੀਂਤਾਂ ਜੇ ਪਹਿਲੀਫਾਈਲ != 0
++            && ਦਲੀਲਪਾਠ2 == "--single-core" {
++            // E175: duplicate stage0 reject karda hai.
++            ਜੇ ਝੰਡਾਇਕਕੋਰ[0] == 1 { ਵਾਪਸ 1; }
++            ਝੰਡਾਇਕਕੋਰ[0] = 1;
++            ਦਲੀਲਸੂਚਕ = ਦਲੀਲਸੂਚਕ + 1;
+         } ਨਹੀਂਤਾਂ {
+             // E173: pehli file ton baad dash wali ਦਲੀਲ
+             // unknown flag hai (stage0 unexpected option
+@@ -9599,8 +9612,9 @@
+             && ਬਾਈਟ(ਫਾਈਲਨਾਂ, 5) == 114 && ਬਾਈਟ(ਫਾਈਲਨਾਂ, 6) == 121 {
+             ਫਾਈਲਸੂਚਕ = ਫਾਈਲਸੂਚਕ + 2;
+         } ਨਹੀਂਤਾਂ ਜੇ ਫਾਈਲਨਾਂ == "--fma-contract"
+-            || ਫਾਈਲਨਾਂ == "--float-reassoc" {
+-            // E174: float flag file nahi hai.
++            || ਫਾਈਲਨਾਂ == "--float-reassoc"
++            || ਫਾਈਲਨਾਂ == "--single-core" {
++            // E174/E175: flag file nahi hai.
+             ਫਾਈਲਸੂਚਕ = ਫਾਈਲਸੂਚਕ + 1;
+         } ਨਹੀਂਤਾਂ {
+         ਰੱਖ ਫਾਈਲਪਾਠ = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(ਫਾਈਲਸੂਚਕ));
+diff --git a/compiler/tests/native.rs b/compiler/tests/native.rs
+index 9db91ea..732fb04 100644
+--- a/compiler/tests/native.rs
++++ b/compiler/tests/native.rs
+@@ -3906,6 +3906,36 @@ mod linux {
+                 assert!(ir.contains("llvm.fma.f32"), "floatflag f32");
+             }
+         }
++        // E175 --single-core: shared storage vaada flag
++        // accept, IR flag/no-flag byte-barabar, duplicate
++        // ate flag-first rc1 reject stage0 barabar.
++        fs::write(
++            &input,
++            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ g: [ਪੂਰਨ੩੨; 4];\n\
++             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { g[0] = 42; ਵਾਪਸ g[0]; }\n",
++        )
++        .unwrap();
++        let plain = Command::new(&emitter).arg(&input).output().unwrap();
++        assert_eq!(plain.status.code(), Some(42), "singlecore plain");
++        let flagged = Command::new(&emitter)
++            .arg(&input)
++            .arg("--single-core")
++            .output()
++            .unwrap();
++        assert_eq!(flagged.status.code(), Some(42), "singlecore flag");
++        assert_eq!(plain.stdout, flagged.stdout, "singlecore IR barabar");
++        let dup = Command::new(&emitter)
++            .arg(&input)
++            .args(["--single-core", "--single-core"])
++            .output()
++            .unwrap();
++        assert_eq!(dup.status.code(), Some(1), "singlecore dup reject");
++        let first = Command::new(&emitter)
++            .arg("--single-core")
++            .arg(&input)
++            .output()
++            .unwrap();
++        assert_eq!(first.status.code(), Some(1), "singlecore first reject");
+         // i64/u64 literals E56: full-range context literals with
+         // lexicographic bound check in the self-hosted emitter.
+         fs::write(

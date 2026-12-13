@@ -1,0 +1,2 @@
+# Dictionary status
+2752-form corpus in PR #317 draft, PROPOSED, production NOT APPROVED. Owner verified first 30 forms only. Round3 corrected file local sha256 3ba5ade26b1f25f327006cf7ccb93e7d1cb029e4537f0459526682f9b470fb36. Owner-supplied dictionary/handoff/fix-kit zips listed in ARTIFACT-MANIFEST.tsv, kept local (redistribution rights unverified, repo public). Roman is script not boli; keep mool/miyari/boli/lipi/arth/intent/execution separate; raw_original immutable, corrected_surface separate.

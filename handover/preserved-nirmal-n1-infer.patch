@@ -1,0 +1,1139 @@
+# preserved dirty work nirmal-n1-infer branch=n1/type-arg-inference head=8fe69aab5f58e875247804d875a4dab27c4155f5
+# untracked: []
+diff --git a/STATUS.md b/STATUS.md
+index a7cc65b..405e095 100644
+--- a/STATUS.md
++++ b/STATUS.md
+@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
+ 
+ ## Score
+ 
+-Conformance (`docs/CONFORMANCE.tsv`, 133 cases): **125 covered, 4 partial, 4 deferred.**
++Conformance (`docs/CONFORMANCE.tsv`, 134 cases): **126 covered, 4 partial, 4 deferred.**
+ Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring, C19 clause-scoped negation ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ" = show) + sawaal/shart/taali/reported-Roman abstain guard. Bacha: per-boli native verification (01/02/03/17 deferred) — fixture pass coverage da daava nahi.
+ License: Apache-2.0. Koi stable release nahi — experimental hai.
+ 
+@@ -82,10 +82,13 @@ License: Apache-2.0. Koi stable release nahi — experimental hai.
+   cost (boxing/dispatch nahi), syntax PROPOSED (v0.5-21). User generic
+   ਬਣਤਰ (E87): ਬਣਤਰ ਨਾਂ<T, U> { ... } + explicit ਨਾਂ<ਕਿਸਮ> type/
+   construction, parse-time monomorphize, bare use reject, syntax
+-  PROPOSED (v0.5-22). Bacha: generic ਚੋਣ declarations, type-argument
+-  inference, cross-module generic calls. Selfhost emitter parity
+-  E81/E87 done (source-expansion pre-pass, nested closure,
+-  bootstrap byte-identical).
++  PROPOSED (v0.5-22). Generic ਚੋਣ (E89) + type-argument inference
++  (E90: bare call/construction sirf exact-typed value ton — ਤਰਕ/
++  ਲਿਖਤ/ਅੱਖਰ literal, ordinary construction — direct parameter
++  position vich; ambiguity/conflict/underdetermined reject, guess
++  banned, v0.5-24). Bacha: cross-module generic calls. Selfhost
++  emitter parity E81/E87/E89/E90 done (source-expansion pre-pass,
++  nested closure, bootstrap byte-identical).
+ - C-layout fixture (v0.3-19 deferred; struct/ABI layout hale design hai).
+ - **Hardware subset chalda hai (v0.6):** ਅਸਥਿਰਪੜ੍ਹੋ/ਅਸਥਿਰਲਿਖੋ volatile MMIO,
+   ਪਰਮਾਣੂਪੜ੍ਹੋ/ਪਰਮਾਣੂਲਿਖੋ atomics named orders naal (ਢਿੱਲਾ/ਗ੍ਰਹਿਣ/ਰਿਹਾਈ/ਗ੍ਰਹਿਣਛੱਡ/ਕ੍ਰਮਬੱਧ,
+@@ -99,7 +102,7 @@ License: Apache-2.0. Koi stable release nahi — experimental hai.
+ 
+ ## Agla queue (blueprint order vich)
+ 
+-1. v0.5 generic ਚੋਣ + inference; v0.4 bacha destructor/allocation/concurrency + v0.3-19 C-layout struct/ABI naal.
++1. v0.5 cross-module generic calls; v0.4 bacha destructor/allocation/concurrency + v0.3-19 C-layout struct/ABI naal.
+ 2. User generic functions ho gaye (C11); agla generic types.
+ 3. Kernel hardening: page fault, typed MMIO ik driver vich (W^X/IPI/per-CPU ho chuke).
+ 4. Bharosa: formatter, LSP basic, fuzzing CI, wadda benchmark suite — bina number de koi speed claim nahi.
+diff --git a/compiler/selfhost/emitter.nirmal b/compiler/selfhost/emitter.nirmal
+index 3f660b0..e21a947 100644
+--- a/compiler/selfhost/emitter.nirmal
++++ b/compiler/selfhost/emitter.nirmal
+@@ -88,8 +88,8 @@
+ ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਚੋਣਲੰਬਾਈ: [ਪੂਰਨ੩੨; 256];
+ ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਚੋਣਰੂਪ: [ਪੂਰਨ੩੨; 256];
+ ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਚੋਣਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰੂਪਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 8192];
+-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰੂਪਲੰਬਾਈ: [ਪੂਰਨ੩੨; 8192];
++ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰੂਪਨਾਂਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 8192];
++ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰੂਪਨਾਂਲੰਬਾਈ: [ਪੂਰਨ੩੨; 8192];
+ ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰੂਪਕਿਸਮ: [ਪੂਰਨ੩੨; 8192];
+ ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਥਾਨਕਮਾਲਕ: [ਪੂਰਨ੩੨; 4096];
+ ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਥਾਨਕਹਿਲਿਆ: [ਪੂਰਨ੩੨; 4096];
+@@ -137,8 +137,10 @@
+ // Bare generic call, wrong argument count, duplicate
+ // template/function, generic ਰੁਕਾਵਟ/ਬਾਹਰੀ/ਸਫਾਈ, qualified
+ // (cross-module) generic call, dooje module ton call: error,
+-// guess nahi. Type-argument inference hale nahi (stage0
+-// vich vi deferred). Template na hove taan source bilkul
++// guess nahi. E90 type-argument inference: bare call/
++// construction exact-typed value ton (ਤਰਕ/ਲਿਖਤ/ਅੱਖਰ literal,
++// ordinary construction), direct parameter position; baki
++// sab error, explicit form. Template na hove taan source bilkul
+ // nahi badalda.
+ // E87 user generic struct parity: ਬਣਤਰ/ਢਾਂਚਾ/ਸੀਬਣਤਰ/ਸੀਢਾਂਚਾ
+ // ਨਾਂ<T, U> { ... } template (ਸਾਂਚਾਕਿਸਮ 1), explicit
+@@ -469,7 +471,7 @@
+ ਕੰਮ ਰੂਪਲੱਭੋ(s: ਲਿਖਤ, idx: ਪੂਰਨ੩੨, ਸ਼ੁਰੂ: ਪੂਰਨ੩੨, ਲੰਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+     ਬਦਲ i = 0;
+     ਜਦਤੱਕ i < ਚੋਣਰੂਪ[idx] {
+-        ਜੇ ਨਾਂਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, ਰੂਪਸ਼ੁਰੂ[idx * 32 + i], ਰੂਪਲੰਬਾਈ[idx * 32 + i]) { ਵਾਪਸ i; }
++        ਜੇ ਨਾਂਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, ਰੂਪਨਾਂਸ਼ੁਰੂ[idx * 32 + i], ਰੂਪਨਾਂਲੰਬਾਈ[idx * 32 + i]) { ਵਾਪਸ i; }
+         i = i + 1;
+     }
+     ਵਾਪਸ -1;
+@@ -1042,18 +1044,18 @@
+         ਚੋਣਗਿਣਤੀ[0] = ਨਵਾਂਸੂਚਕ + 1;
+         ਚੋਣਰੂਪ[ਨਵਾਂਸੂਚਕ] = 2;
+         ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਨਤੀਜਾ") {
+-            ਰੂਪਸ਼ੁਰੂ[ਨਵਾਂਸੂਚਕ * 32] = ਸ਼ਬਦਲੱਭੋ(s, "ਸਫਲ");
+-            ਰੂਪਲੰਬਾਈ[ਨਵਾਂਸੂਚਕ * 32] = ਲੰਬਾਈ("ਸਫਲ");
++            ਰੂਪਨਾਂਸ਼ੁਰੂ[ਨਵਾਂਸੂਚਕ * 32] = ਸ਼ਬਦਲੱਭੋ(s, "ਸਫਲ");
++            ਰੂਪਨਾਂਲੰਬਾਈ[ਨਵਾਂਸੂਚਕ * 32] = ਲੰਬਾਈ("ਸਫਲ");
+             ਰੂਪਕਿਸਮ[ਨਵਾਂਸੂਚਕ * 32] = ਪਹਿਲਾ;
+-            ਰੂਪਸ਼ੁਰੂ[ਨਵਾਂਸੂਚਕ * 32 + 1] = ਸ਼ਬਦਲੱਭੋ(s, "ਅਸਫਲ");
+-            ਰੂਪਲੰਬਾਈ[ਨਵਾਂਸੂਚਕ * 32 + 1] = ਲੰਬਾਈ("ਅਸਫਲ");
++            ਰੂਪਨਾਂਸ਼ੁਰੂ[ਨਵਾਂਸੂਚਕ * 32 + 1] = ਸ਼ਬਦਲੱਭੋ(s, "ਅਸਫਲ");
++            ਰੂਪਨਾਂਲੰਬਾਈ[ਨਵਾਂਸੂਚਕ * 32 + 1] = ਲੰਬਾਈ("ਅਸਫਲ");
+             ਰੂਪਕਿਸਮ[ਨਵਾਂਸੂਚਕ * 32 + 1] = ਦੂਜਾ2;
+         } ਨਹੀਂਤਾਂ {
+-            ਰੂਪਸ਼ੁਰੂ[ਨਵਾਂਸੂਚਕ * 32] = ਸ਼ਬਦਲੱਭੋ(s, "ਕੁਝ");
+-            ਰੂਪਲੰਬਾਈ[ਨਵਾਂਸੂਚਕ * 32] = ਲੰਬਾਈ("ਕੁਝ");
++            ਰੂਪਨਾਂਸ਼ੁਰੂ[ਨਵਾਂਸੂਚਕ * 32] = ਸ਼ਬਦਲੱਭੋ(s, "ਕੁਝ");
++            ਰੂਪਨਾਂਲੰਬਾਈ[ਨਵਾਂਸੂਚਕ * 32] = ਲੰਬਾਈ("ਕੁਝ");
+             ਰੂਪਕਿਸਮ[ਨਵਾਂਸੂਚਕ * 32] = ਪਹਿਲਾ;
+-            ਰੂਪਸ਼ੁਰੂ[ਨਵਾਂਸੂਚਕ * 32 + 1] = ਸ਼ਬਦਲੱਭੋ(s, "ਕੁਝਨਹੀਂ");
+-            ਰੂਪਲੰਬਾਈ[ਨਵਾਂਸੂਚਕ * 32 + 1] = ਲੰਬਾਈ("ਕੁਝਨਹੀਂ");
++            ਰੂਪਨਾਂਸ਼ੁਰੂ[ਨਵਾਂਸੂਚਕ * 32 + 1] = ਸ਼ਬਦਲੱਭੋ(s, "ਕੁਝਨਹੀਂ");
++            ਰੂਪਨਾਂਲੰਬਾਈ[ਨਵਾਂਸੂਚਕ * 32 + 1] = ਲੰਬਾਈ("ਕੁਝਨਹੀਂ");
+             ਰੂਪਕਿਸਮ[ਨਵਾਂਸੂਚਕ * 32 + 1] = -1;
+         }
+         ਵਾਪਸ 200 + ਨਵਾਂਸੂਚਕ;
+@@ -4650,7 +4652,27 @@
+             ਜੇ ਨਾਂਅੰਤ > 0 {
+                 ਬਦਲ ਅੰਦਰਲਾ = ਸਾਂਚਾਲੱਭੋ(s, p, ਨਾਂਅੰਤ - p);
+                 ਬਦਲ lt = ਸਾਂਚਾਛੱਡੋ(ਨਾਂਅੰਤ);
+-                ਜੇ ਅੰਦਰਲਾ >= 0 && ਸਰੋਤਬਾਈਟ(lt) == 60 {
++                ਜੇ ਅੰਦਰਲਾ >= 0 && p != ਸਾਂਚਾਨਾਂਸ਼ੁਰੂ[tmpl] && ਸਰੋਤਬਾਈਟ(lt) != 60 && ((ਸਾਂਚਾਕਿਸਮ[ਅੰਦਰਲਾ] == 0 && ਸਰੋਤਬਾਈਟ(lt) == 40) || (ਸਾਂਚਾਕਿਸਮ[ਅੰਦਰਲਾ] == 1 && ਸਰੋਤਬਾਈਟ(lt) == 123) || (ਸਾਂਚਾਕਿਸਮ[ਅੰਦਰਲਾ] == 2 && ਸਰੋਤਬਾਈਟ(lt) == 58 && ਸਰੋਤਬਾਈਟ(lt + 1) == 58)) {
++                    // E90 nested bare inference inside a template:
++                    // register the inferred instantiation (closure).
++                    ਬਦਲ ਪਿਛਲਾ = p - 1;
++                    ਜਦਤੱਕ ਪਿਛਲਾ >= 0 && (ਸਰੋਤਬਾਈਟ(ਪਿਛਲਾ) == 32 || ਸਰੋਤਬਾਈਟ(ਪਿਛਲਾ) == 10 || ਸਰੋਤਬਾਈਟ(ਪਿਛਲਾ) == 9 || ਸਰੋਤਬਾਈਟ(ਪਿਛਲਾ) == 13) { ਪਿਛਲਾ = ਪਿਛਲਾ - 1; }
++                    ਜੇ ਸਰੋਤਬਾਈਟ(ਪਿਛਲਾ) != 46 {
++                        ਜੇ ਸਾਂਚਾਕਿਸਮ[ਅੰਦਰਲਾ] >= 1 {
++                            ਬਦਲ ਚ = 0;
++                            ਜਦਤੱਕ ਚ < ਸਾਂਚਾਚੱਲਦੇਗਿਣਤੀ[0] {
++                                ਜੇ ਸਾਂਚਾਚੱਲਦੇ[ਚ] == ਅੰਦਰਲਾ { ਵਾਪਸ -1; }
++                                ਚ = ਚ + 1;
++                            }
++                        }
++                        ਜੇ ਸਾਂਚਾਕਿਸਮ[ਅੰਦਰਲਾ] == 2 {
++                            ਜੇ ਅਨੁਮਾਨਰੂਪਸੱਦੋ(s, ਅੰਦਰਲਾ, lt) == ਝੂਠ { ਵਾਪਸ -1; }
++                        } ਨਹੀਂਤਾਂ {
++                            ਜੇ ਅਨੁਮਾਨਕਾਲ(s, ਅੰਦਰਲਾ, lt) == ਝੂਠ { ਵਾਪਸ -1; }
++                        }
++                    }
++                    p = ਨਾਂਅੰਤ;
++                } ਨਹੀਂਤਾਂ ਜੇ ਅੰਦਰਲਾ >= 0 && ਸਰੋਤਬਾਈਟ(lt) == 60 {
+                     ਬਦਲ ਕੋਣਅੰਤ = ਸਾਂਚਾਕੋਣਅੰਤ(lt);
+                     ਜੇ ਕੋਣਅੰਤ < 0 { ਵਾਪਸ -1; }
+                     ਜੇ p != ਸਾਂਚਾਨਾਂਸ਼ੁਰੂ[tmpl] && (ਸਾਂਚਾਕਿਸਮ[ਅੰਦਰਲਾ] >= 1 || ਸਰੋਤਬਾਈਟ(ਸਾਂਚਾਛੱਡੋ(ਕੋਣਅੰਤ)) == 40) {
+@@ -4859,6 +4881,319 @@
+     ਜੇ ਡੂੰਘਾਈ != 0 { ਵਾਪਸ ਝੂਠ; }
+     ਵਾਪਸ ਸੱਚ;
+ }
++// E90 type-argument inference (stage0 mirror): bare generic
++// call / struct construction / enum construction infers type
++// arguments only from exact-typed values (ਤਰਕ/ਲਿਖਤ/ਅੱਖਰ
++// literal, ordinary struct/enum construction) in a direct
++// type-parameter position. Integer/float literal, variable,
++// call, wrapper position (ਜੋੜਾ<T>, &T): no proof, error,
++// explicit form required. Conflict/underdetermined: error.
++ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਨੁਮਾਨਪੈਟਰਨ: [ਪੂਰਨ੩੨; 64];
++ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਨੁਮਾਨਨਾਂਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 64];
++ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਨੁਮਾਨਨਾਂਲੰਬ: [ਪੂਰਨ੩੨; 64];
++ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਨੁਮਾਨਮੁੱਲਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 64];
++ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਨੁਮਾਨਮੁੱਲਅੰਤ: [ਪੂਰਨ੩੨; 64];
++ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਨੁਮਾਨਬੱਝਾ: [ਪੂਰਨ੩੨; 8];
++ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਨੁਮਾਨਬੱਝਾਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 8];
++ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਨੁਮਾਨਬੱਝਾਲੰਬ: [ਪੂਰਨ੩੨; 8];
++ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਨੁਮਾਨਕਿਸਮਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 1];
++ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਨੁਮਾਨਕਿਸਮਲੰਬ: [ਪੂਰਨ੩੨; 1];
++ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਨੁਮਾਨਮਿਸਾਲ: [ਪੂਰਨ੩੨; 1];
++ਕੰਮ ਅਨੁਮਾਨਛਾਂਟੋ(a: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
++    ਬਦਲ e = z;
++    ਜਦਤੱਕ e > a && (ਸਰੋਤਬਾਈਟ(e - 1) == 32 || ਸਰੋਤਬਾਈਟ(e - 1) == 10 || ਸਰੋਤਬਾਈਟ(e - 1) == 9 || ਸਰੋਤਬਾਈਟ(e - 1) == 13) { e = e - 1; }
++    ਵਾਪਸ e;
++}
++ਕੰਮ ਅਨੁਮਾਨਮੇਲ(pos: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
++    ਬਦਲ ਖੁੱਲ੍ਹਾ = ਸਰੋਤਬਾਈਟ(pos);
++    ਬਦਲ ਬੰਦ = 41;
++    ਜੇ ਖੁੱਲ੍ਹਾ == 123 { ਬੰਦ = 125; }
++    ਜੇ ਖੁੱਲ੍ਹਾ == 91 { ਬੰਦ = 93; }
++    ਬਦਲ ਡੂੰਘਾਈ = 0;
++    ਬਦਲ p = pos;
++    ਜਦਤੱਕ p < ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0] {
++        ਬਦਲ ਪਾਠਅੰਤ = ਸਾਂਚਾਪਾਠਅੰਤ(p);
++        ਜੇ ਪਾਠਅੰਤ > 0 { p = ਪਾਠਅੰਤ; }
++        ਨਹੀਂਤਾਂ ਜੇ ਸਰੋਤਬਾਈਟ(p) == 47 && ਸਰੋਤਬਾਈਟ(p + 1) == 47 {
++            ਜਦਤੱਕ p < ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0] && ਸਰੋਤਬਾਈਟ(p) != 10 { p = p + 1; }
++        } ਨਹੀਂਤਾਂ {
++            ਬਦਲ b = ਸਰੋਤਬਾਈਟ(p);
++            ਜੇ b == ਖੁੱਲ੍ਹਾ { ਡੂੰਘਾਈ = ਡੂੰਘਾਈ + 1; }
++            ਨਹੀਂਤਾਂ ਜੇ b == ਬੰਦ {
++                ਡੂੰਘਾਈ = ਡੂੰਘਾਈ - 1;
++                ਜੇ ਡੂੰਘਾਈ == 0 { ਵਾਪਸ p; }
++            }
++            p = p + 1;
++        }
++    }
++    ਵਾਪਸ -1;
++}
++ਕੰਮ ਅਨੁਮਾਨਵੰਡੋ(a: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
++    ਬਦਲ ਸ਼ੁਰੂ = ਸਾਂਚਾਛੱਡੋ(a);
++    ਜੇ ਸ਼ੁਰੂ >= ਅਨੁਮਾਨਛਾਂਟੋ(a, z) { ਵਾਪਸ 0; }
++    ਬਦਲ ਗਿਣਤੀ = 0;
++    ਬਦਲ ਡੂੰਘਾਈ = 0;
++    ਬਦਲ p = a;
++    ਜਦਤੱਕ p <= z {
++        ਬਦਲ b = -1;
++        ਜੇ p < z { b = ਸਰੋਤਬਾਈਟ(p); }
++        ਜੇ p == z || (b == 44 && ਡੂੰਘਾਈ == 0) {
++            ਜੇ ਗਿਣਤੀ >= 64 { ਵਾਪਸ -1; }
++            ਅਨੁਮਾਨਮੁੱਲਸ਼ੁਰੂ[ਗਿਣਤੀ] = ਸ਼ੁਰੂ;
++            ਅਨੁਮਾਨਮੁੱਲਅੰਤ[ਗਿਣਤੀ] = p;
++            ਗਿਣਤੀ = ਗਿਣਤੀ + 1;
++            ਸ਼ੁਰੂ = p + 1;
++        } ਨਹੀਂਤਾਂ ਜੇ b == 34 || b == 39 {
++            ਬਦਲ ਪਾਠਅੰਤ = ਸਾਂਚਾਪਾਠਅੰਤ(p);
++            ਜੇ ਪਾਠਅੰਤ < 0 { ਵਾਪਸ -1; }
++            p = ਪਾਠਅੰਤ - 1;
++        } ਨਹੀਂਤਾਂ ਜੇ b == 47 && ਸਰੋਤਬਾਈਟ(p + 1) == 47 {
++            ਜਦਤੱਕ p < z && ਸਰੋਤਬਾਈਟ(p) != 10 { p = p + 1; }
++            p = p - 1;
++        } ਨਹੀਂਤਾਂ ਜੇ b == 45 && ਸਰੋਤਬਾਈਟ(p + 1) == 62 { p = p + 1; }
++        ਨਹੀਂਤਾਂ ਜੇ b == 60 || b == 40 || b == 91 || b == 123 { ਡੂੰਘਾਈ = ਡੂੰਘਾਈ + 1; }
++        ਨਹੀਂਤਾਂ ਜੇ b == 62 || b == 41 || b == 93 || b == 125 { ਡੂੰਘਾਈ = ਡੂੰਘਾਈ - 1; }
++        p = p + 1;
++    }
++    ਜੇ ਡੂੰਘਾਈ != 0 { ਵਾਪਸ -1; }
++    ਵਾਪਸ ਗਿਣਤੀ;
++}
++ਕੰਮ ਅਨੁਮਾਨਸਿੱਧਾ(s: ਲਿਖਤ, tmpl: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
++    ਬਦਲ ਸ਼ੁਰੂ = ਸਾਂਚਾਛੱਡੋ(a);
++    ਬਦਲ ਅੰਤ = ਅਨੁਮਾਨਛਾਂਟੋ(a, z);
++    ਜੇ ਸਾਂਚਾਨਾਂਅੰਤ(ਸ਼ੁਰੂ) != ਅੰਤ { ਵਾਪਸ -1; }
++    ਵਾਪਸ ਸਾਂਚਾਪੈਰਾਮਲੱਭੋ(s, tmpl, ਸ਼ੁਰੂ, ਅੰਤ - ਸ਼ੁਰੂ);
++}
++ਕੰਮ ਅਨੁਮਾਨਕੋਲਨ(a: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
++    ਬਦਲ ਡੂੰਘਾਈ = 0;
++    ਬਦਲ p = a;
++    ਜਦਤੱਕ p < z {
++        ਬਦਲ b = ਸਰੋਤਬਾਈਟ(p);
++        ਜੇ b == 34 || b == 39 {
++            ਬਦਲ ਪਾਠਅੰਤ = ਸਾਂਚਾਪਾਠਅੰਤ(p);
++            ਜੇ ਪਾਠਅੰਤ < 0 { ਵਾਪਸ -1; }
++            p = ਪਾਠਅੰਤ - 1;
++        } ਨਹੀਂਤਾਂ ਜੇ b == 58 && ਸਰੋਤਬਾਈਟ(p + 1) != 58 && ਡੂੰਘਾਈ == 0 { ਵਾਪਸ p; }
++        ਨਹੀਂਤਾਂ ਜੇ b == 45 && ਸਰੋਤਬਾਈਟ(p + 1) == 62 { p = p + 1; }
++        ਨਹੀਂਤਾਂ ਜੇ b == 60 || b == 40 || b == 91 || b == 123 { ਡੂੰਘਾਈ = ਡੂੰਘਾਈ + 1; }
++        ਨਹੀਂਤਾਂ ਜੇ b == 62 || b == 41 || b == 93 || b == 125 { ਡੂੰਘਾਈ = ਡੂੰਘਾਈ - 1; }
++        p = p + 1;
++    }
++    ਵਾਪਸ -1;
++}
++ਕੰਮ ਅਨੁਮਾਨਪੈਟਰਨਭਰੋ(s: ਲਿਖਤ, tmpl: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
++    ਬਦਲ ਖੁੱਲ੍ਹਾ = 123;
++    ਜੇ ਸਾਂਚਾਕਿਸਮ[tmpl] == 0 { ਖੁੱਲ੍ਹਾ = 40; }
++    ਬਦਲ p = ਸਾਂਚਾਸ਼ੁਰੂ[tmpl];
++    ਬਦਲ ਲੱਭਿਆ = -1;
++    ਜਦਤੱਕ p < ਸਾਂਚਾਅੰਤ[tmpl] && ਲੱਭਿਆ < 0 {
++        ਬਦਲ ਪਾਠਅੰਤ = ਸਾਂਚਾਪਾਠਅੰਤ(p);
++        ਜੇ ਪਾਠਅੰਤ > 0 { p = ਪਾਠਅੰਤ; }
++        ਨਹੀਂਤਾਂ ਜੇ ਸਰੋਤਬਾਈਟ(p) == 47 && ਸਰੋਤਬਾਈਟ(p + 1) == 47 {
++            ਜਦਤੱਕ p < ਸਾਂਚਾਅੰਤ[tmpl] && ਸਰੋਤਬਾਈਟ(p) != 10 { p = p + 1; }
++        } ਨਹੀਂਤਾਂ ਜੇ ਸਰੋਤਬਾਈਟ(p) == ਖੁੱਲ੍ਹਾ { ਲੱਭਿਆ = p; }
++        ਨਹੀਂਤਾਂ { p = p + 1; }
++    }
++    ਜੇ ਲੱਭਿਆ < 0 { ਵਾਪਸ -1; }
++    ਬਦਲ ਬੰਦ = ਅਨੁਮਾਨਮੇਲ(ਲੱਭਿਆ);
++    ਜੇ ਬੰਦ < 0 { ਵਾਪਸ -1; }
++    ਬਦਲ ਗਿਣਤੀ = ਅਨੁਮਾਨਵੰਡੋ(ਲੱਭਿਆ + 1, ਬੰਦ);
++    ਜੇ ਗਿਣਤੀ < 0 { ਵਾਪਸ -1; }
++    ਬਦਲ i = 0;
++    ਜਦਤੱਕ i < ਗਿਣਤੀ {
++        ਬਦਲ a = ਅਨੁਮਾਨਮੁੱਲਸ਼ੁਰੂ[i];
++        ਬਦਲ z = ਅਨੁਮਾਨਮੁੱਲਅੰਤ[i];
++        ਬਦਲ ਨਾਂਸ਼ੁਰੂ = ਸਾਂਚਾਛੱਡੋ(a);
++        ਬਦਲ ਨਾਂਅੰਤ = ਸਾਂਚਾਨਾਂਅੰਤ(ਨਾਂਸ਼ੁਰੂ);
++        ਜੇ ਨਾਂਅੰਤ < 0 { ਵਾਪਸ -1; }
++        ਅਨੁਮਾਨਨਾਂਸ਼ੁਰੂ[i] = ਨਾਂਸ਼ੁਰੂ;
++        ਅਨੁਮਾਨਨਾਂਲੰਬ[i] = ਨਾਂਅੰਤ - ਨਾਂਸ਼ੁਰੂ;
++        ਜੇ ਸਾਂਚਾਕਿਸਮ[tmpl] == 2 {
++            ਬਦਲ q = ਸਾਂਚਾਛੱਡੋ(ਨਾਂਅੰਤ);
++            ਜੇ ਸਰੋਤਬਾਈਟ(q) == 40 {
++                ਬਦਲ pc = ਅਨੁਮਾਨਮੇਲ(q);
++                ਜੇ pc < 0 { ਵਾਪਸ -1; }
++                ਅਨੁਮਾਨਪੈਟਰਨ[i] = ਅਨੁਮਾਨਸਿੱਧਾ(s, tmpl, q + 1, pc);
++            } ਨਹੀਂਤਾਂ { ਅਨੁਮਾਨਪੈਟਰਨ[i] = -1; }
++        } ਨਹੀਂਤਾਂ {
++            ਬਦਲ ਕੋਲਨ = ਅਨੁਮਾਨਕੋਲਨ(a, z);
++            ਜੇ ਕੋਲਨ < 0 { ਵਾਪਸ -1; }
++            ਅਨੁਮਾਨਪੈਟਰਨ[i] = ਅਨੁਮਾਨਸਿੱਧਾ(s, tmpl, ਕੋਲਨ + 1, z);
++        }
++        i = i + 1;
++    }
++    ਵਾਪਸ ਗਿਣਤੀ;
++}
++ਕੰਮ ਅਨੁਮਾਨਸਹੀਕਿਸਮ(s: ਲਿਖਤ, a: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
++    ਬਦਲ ਸ਼ੁਰੂ = ਸਾਂਚਾਛੱਡੋ(a);
++    ਬਦਲ ਅੰਤ = ਅਨੁਮਾਨਛਾਂਟੋ(a, z);
++    ਜੇ ਸ਼ੁਰੂ >= ਅੰਤ { ਵਾਪਸ 0; }
++    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਅੰਤ - ਸ਼ੁਰੂ, "ਸੱਚ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਅੰਤ - ਸ਼ੁਰੂ, "ਝੂਠ") { ਵਾਪਸ 1; }
++    ਜੇ ਸਰੋਤਬਾਈਟ(ਸ਼ੁਰੂ) == 34 && ਸਾਂਚਾਪਾਠਅੰਤ(ਸ਼ੁਰੂ) == ਅੰਤ { ਵਾਪਸ 2; }
++    ਜੇ ਸਰੋਤਬਾਈਟ(ਸ਼ੁਰੂ) == 39 && ਸਾਂਚਾਪਾਠਅੰਤ(ਸ਼ੁਰੂ) == ਅੰਤ { ਵਾਪਸ 3; }
++    ਬਦਲ ਨਾਂਅੰਤ = ਸਾਂਚਾਨਾਂਅੰਤ(ਸ਼ੁਰੂ);
++    ਜੇ ਨਾਂਅੰਤ < 0 { ਵਾਪਸ 0; }
++    ਜੇ ਸਾਂਚਾਲੱਭੋ(s, ਸ਼ੁਰੂ, ਨਾਂਅੰਤ - ਸ਼ੁਰੂ) >= 0 { ਵਾਪਸ 0; }
++    ਬਦਲ ਐਲਾਨ = 0;
++    ਬਦਲ i = 0;
++    ਜਦਤੱਕ i < ਐਲਾਨਕਿਸਮਗਿਣਤੀ[0] {
++        ਜੇ ਨਾਂਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਨਾਂਅੰਤ - ਸ਼ੁਰੂ, ਐਲਾਨਕਿਸਮਸ਼ੁਰੂ[i], ਐਲਾਨਕਿਸਮਲੰਬ[i]) { ਐਲਾਨ = 1; }
++        i = i + 1;
++    }
++    ਜੇ ਐਲਾਨ == 0 { ਵਾਪਸ 0; }
++    ਬਦਲ q = ਸਾਂਚਾਛੱਡੋ(ਨਾਂਅੰਤ);
++    ਜੇ ਸਰੋਤਬਾਈਟ(q) == 123 {
++        ਜੇ ਅਨੁਮਾਨਮੇਲ(q) == ਅੰਤ - 1 {
++            ਅਨੁਮਾਨਕਿਸਮਸ਼ੁਰੂ[0] = ਸ਼ੁਰੂ;
++            ਅਨੁਮਾਨਕਿਸਮਲੰਬ[0] = ਨਾਂਅੰਤ - ਸ਼ੁਰੂ;
++            ਵਾਪਸ 4;
++        }
++        ਵਾਪਸ 0;
++    }
++    ਜੇ ਸਰੋਤਬਾਈਟ(q) == 58 && ਸਰੋਤਬਾਈਟ(q + 1) == 58 {
++        ਬਦਲ v = ਸਾਂਚਾਛੱਡੋ(q + 2);
++        ਬਦਲ ਰੂਪਅੰਤ = ਸਾਂਚਾਨਾਂਅੰਤ(v);
++        ਜੇ ਰੂਪਅੰਤ < 0 { ਵਾਪਸ 0; }
++        ਬਦਲ r = ਸਾਂਚਾਛੱਡੋ(ਰੂਪਅੰਤ);
++        ਜੇ r == ਅੰਤ {
++            ਅਨੁਮਾਨਕਿਸਮਸ਼ੁਰੂ[0] = ਸ਼ੁਰੂ;
++            ਅਨੁਮਾਨਕਿਸਮਲੰਬ[0] = ਨਾਂਅੰਤ - ਸ਼ੁਰੂ;
++            ਵਾਪਸ 4;
++        }
++        ਜੇ ਸਰੋਤਬਾਈਟ(r) == 40 && ਅਨੁਮਾਨਮੇਲ(r) == ਅੰਤ - 1 {
++            ਅਨੁਮਾਨਕਿਸਮਸ਼ੁਰੂ[0] = ਸ਼ੁਰੂ;
++            ਅਨੁਮਾਨਕਿਸਮਲੰਬ[0] = ਨਾਂਅੰਤ - ਸ਼ੁਰੂ;
++            ਵਾਪਸ 4;
++        }
++    }
++    ਵਾਪਸ 0;
++}
++ਕੰਮ ਅਨੁਮਾਨਕਿਸਮਲਿਖੋ(s: ਲਿਖਤ, ਕੋਡ: ਪੂਰਨ੩੨) -> ਤਰਕ {
++    ਬਦਲ ਸ਼ਬਦ = "ਤਰਕ";
++    ਜੇ ਕੋਡ == 2 { ਸ਼ਬਦ = "ਲਿਖਤ"; }
++    ਜੇ ਕੋਡ == 3 { ਸ਼ਬਦ = "ਅੱਖਰ"; }
++    ਜੇ ਕੋਡ == 4 {
++        ਬਦਲ i = 0;
++        ਜਦਤੱਕ i < ਅਨੁਮਾਨਕਿਸਮਲੰਬ[0] {
++            ਜੇ ਦਲੀਲਬਾਈਟ(ਸਰੋਤਬਾਈਟ(ਅਨੁਮਾਨਕਿਸਮਸ਼ੁਰੂ[0] + i)) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
++            i = i + 1;
++        }
++        ਵਾਪਸ ਸੱਚ;
++    }
++    ਬਦਲ i = 0;
++    ਜਦਤੱਕ i < ਲੰਬਾਈ(ਸ਼ਬਦ) {
++        ਜੇ ਦਲੀਲਬਾਈਟ(ਬਾਈਟ(ਸ਼ਬਦ, i)) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
++        i = i + 1;
++    }
++    ਵਾਪਸ ਸੱਚ;
++}
++ਕੰਮ ਅਨੁਮਾਨਬੰਨ੍ਹੋ(s: ਲਿਖਤ, tmpl: ਪੂਰਨ੩੨, ਜੋੜੇ: ਪੂਰਨ੩੨) -> ਤਰਕ {
++    ਬਦਲ k = 0;
++    ਜਦਤੱਕ k < 8 { ਅਨੁਮਾਨਬੱਝਾ[k] = 0; k = k + 1; }
++    ਬਦਲ i = 0;
++    ਜਦਤੱਕ i < ਜੋੜੇ {
++        ਬਦਲ ਪੈਟਰਨ = ਅਨੁਮਾਨਪੈਟਰਨ[i];
++        ਜੇ ਪੈਟਰਨ >= 0 {
++            ਬਦਲ ਕੋਡ = ਅਨੁਮਾਨਸਹੀਕਿਸਮ(s, ਅਨੁਮਾਨਮੁੱਲਸ਼ੁਰੂ[i], ਅਨੁਮਾਨਮੁੱਲਅੰਤ[i]);
++            ਜੇ ਕੋਡ > 0 {
++                ਬਦਲ ਸ਼ੁਰੂ = ਦਲੀਲਪਾਠਲੰਬਾਈ[0];
++                ਜੇ ਅਨੁਮਾਨਕਿਸਮਲਿਖੋ(s, ਕੋਡ) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
++                ਬਦਲ ਲੰਬ = ਦਲੀਲਪਾਠਲੰਬਾਈ[0] - ਸ਼ੁਰੂ;
++                ਜੇ ਅਨੁਮਾਨਬੱਝਾ[ਪੈਟਰਨ] == 1 {
++                    ਜੇ ਅਨੁਮਾਨਬੱਝਾਲੰਬ[ਪੈਟਰਨ] != ਲੰਬ { ਵਾਪਸ ਝੂਠ; }
++                    ਬਦਲ j = 0;
++                    ਜਦਤੱਕ j < ਲੰਬ {
++                        ਜੇ ਦਲੀਲਪਾਠ[ਅਨੁਮਾਨਬੱਝਾਸ਼ੁਰੂ[ਪੈਟਰਨ] + j] != ਦਲੀਲਪਾਠ[ਸ਼ੁਰੂ + j] { ਵਾਪਸ ਝੂਠ; }
++                        j = j + 1;
++                    }
++                } ਨਹੀਂਤਾਂ {
++                    ਅਨੁਮਾਨਬੱਝਾ[ਪੈਟਰਨ] = 1;
++                    ਅਨੁਮਾਨਬੱਝਾਸ਼ੁਰੂ[ਪੈਟਰਨ] = ਸ਼ੁਰੂ;
++                    ਅਨੁਮਾਨਬੱਝਾਲੰਬ[ਪੈਟਰਨ] = ਲੰਬ;
++                }
++            }
++        }
++        i = i + 1;
++    }
++    k = 0;
++    ਜਦਤੱਕ k < ਸਾਂਚਾਪੈਰਾਮਗਿਣਤੀ[tmpl] {
++        ਜੇ ਅਨੁਮਾਨਬੱਝਾ[k] == 0 { ਵਾਪਸ ਝੂਠ; }
++        ਅਸਥਾਈਦਲੀਲਸ਼ੁਰੂ[k] = ਅਨੁਮਾਨਬੱਝਾਸ਼ੁਰੂ[k];
++        ਅਸਥਾਈਦਲੀਲਲੰਬ[k] = ਅਨੁਮਾਨਬੱਝਾਲੰਬ[k];
++        k = k + 1;
++    }
++    ਵਾਪਸ ਸੱਚ;
++}
++ਕੰਮ ਅਨੁਮਾਨਦਰਜ(s: ਲਿਖਤ, tmpl: ਪੂਰਨ੩੨) -> ਤਰਕ {
++    ਬਦਲ inst = ਸਾਂਚਾਮਿਸਾਲਜੋੜੋ(s, tmpl, ਸਾਂਚਾਪੈਰਾਮਗਿਣਤੀ[tmpl], 1);
++    ਜੇ inst < 0 { ਵਾਪਸ ਝੂਠ; }
++    ਅਨੁਮਾਨਮਿਸਾਲ[0] = inst;
++    ਵਾਪਸ ਸੱਚ;
++}
++ਕੰਮ ਅਨੁਮਾਨਕਾਲ(s: ਲਿਖਤ, tmpl: ਪੂਰਨ੩੨, ਖੁੱਲ੍ਹਾ: ਪੂਰਨ੩੨) -> ਤਰਕ {
++    ਬਦਲ ਬੰਦ = ਅਨੁਮਾਨਮੇਲ(ਖੁੱਲ੍ਹਾ);
++    ਜੇ ਬੰਦ < 0 { ਵਾਪਸ ਝੂਠ; }
++    ਬਦਲ ਪੈਟਰਨਗਿਣਤੀ = ਅਨੁਮਾਨਪੈਟਰਨਭਰੋ(s, tmpl);
++    ਜੇ ਪੈਟਰਨਗਿਣਤੀ < 0 { ਵਾਪਸ ਝੂਠ; }
++    ਜੇ ਸਾਂਚਾਕਿਸਮ[tmpl] == 1 {
++        ਬਦਲ ਜੋੜੇ = ਅਨੁਮਾਨਵੰਡੋ(ਖੁੱਲ੍ਹਾ + 1, ਬੰਦ);
++        ਜੇ ਜੋੜੇ < 0 { ਵਾਪਸ ਝੂਠ; }
++        ਬਦਲ i = 0;
++        ਜਦਤੱਕ i < ਜੋੜੇ {
++            ਬਦਲ a = ਅਨੁਮਾਨਮੁੱਲਸ਼ੁਰੂ[i];
++            ਬਦਲ z = ਅਨੁਮਾਨਮੁੱਲਅੰਤ[i];
++            ਬਦਲ ਨਾਂਸ਼ੁਰੂ = ਸਾਂਚਾਛੱਡੋ(a);
++            ਬਦਲ ਨਾਂਅੰਤ = ਸਾਂਚਾਨਾਂਅੰਤ(ਨਾਂਸ਼ੁਰੂ);
++            ਬਦਲ ਕੋਲਨ = ਅਨੁਮਾਨਕੋਲਨ(a, z);
++            ਜੇ ਨਾਂਅੰਤ < 0 || ਕੋਲਨ < 0 { ਵਾਪਸ ਝੂਠ; }
++            ਬਦਲ ਪੈਟਰਨ = -1;
++            ਬਦਲ j = 0;
++            ਜਦਤੱਕ j < ਪੈਟਰਨਗਿਣਤੀ {
++                ਜੇ ਨਾਂਬਰਾਬਰ(s, ਨਾਂਸ਼ੁਰੂ, ਨਾਂਅੰਤ - ਨਾਂਸ਼ੁਰੂ, ਅਨੁਮਾਨਨਾਂਸ਼ੁਰੂ[j], ਅਨੁਮਾਨਨਾਂਲੰਬ[j]) { ਪੈਟਰਨ = ਅਨੁਮਾਨਪੈਟਰਨ[j]; }
++                j = j + 1;
++            }
++            ਅਨੁਮਾਨਪੈਟਰਨ[i] = ਪੈਟਰਨ;
++            ਅਨੁਮਾਨਮੁੱਲਸ਼ੁਰੂ[i] = ਕੋਲਨ + 1;
++            i = i + 1;
++        }
++        ਜੇ ਅਨੁਮਾਨਬੰਨ੍ਹੋ(s, tmpl, ਜੋੜੇ) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
++        ਵਾਪਸ ਅਨੁਮਾਨਦਰਜ(s, tmpl);
++    }
++    ਬਦਲ ਜੋੜੇ = ਅਨੁਮਾਨਵੰਡੋ(ਖੁੱਲ੍ਹਾ + 1, ਬੰਦ);
++    ਜੇ ਜੋੜੇ < 0 || ਜੋੜੇ != ਪੈਟਰਨਗਿਣਤੀ { ਵਾਪਸ ਝੂਠ; }
++    ਜੇ ਅਨੁਮਾਨਬੰਨ੍ਹੋ(s, tmpl, ਜੋੜੇ) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
++    ਵਾਪਸ ਅਨੁਮਾਨਦਰਜ(s, tmpl);
++}
++ਕੰਮ ਅਨੁਮਾਨਰੂਪ(s: ਲਿਖਤ, tmpl: ਪੂਰਨ੩੨, ਅਨੁਮਾਨਰੂਪਸ਼ੁਰੂ: ਪੂਰਨ੩੨, ਅਨੁਮਾਨਰੂਪਲੰਬ: ਪੂਰਨ੩੨, ਅਨੁਮਾਨਪੇਲਸ਼ੁਰੂ: ਪੂਰਨ੩੨, ਅਨੁਮਾਨਪੇਲਅੰਤ: ਪੂਰਨ੩੨) -> ਤਰਕ {
++    ਬਦਲ ਗਿਣਤੀ = ਅਨੁਮਾਨਪੈਟਰਨਭਰੋ(s, tmpl);
++    ਜੇ ਗਿਣਤੀ < 0 { ਵਾਪਸ ਝੂਠ; }
++    ਬਦਲ ਪੈਟਰਨ = -2;
++    ਬਦਲ i = 0;
++    ਜਦਤੱਕ i < ਗਿਣਤੀ {
++        ਜੇ ਨਾਂਬਰਾਬਰ(s, ਅਨੁਮਾਨਰੂਪਸ਼ੁਰੂ, ਅਨੁਮਾਨਰੂਪਲੰਬ, ਅਨੁਮਾਨਨਾਂਸ਼ੁਰੂ[i], ਅਨੁਮਾਨਨਾਂਲੰਬ[i]) { ਪੈਟਰਨ = ਅਨੁਮਾਨਪੈਟਰਨ[i]; }
++        i = i + 1;
++    }
++    ਜੇ ਪੈਟਰਨ == -2 { ਵਾਪਸ ਝੂਠ; }
++    ਅਨੁਮਾਨਪੈਟਰਨ[0] = ਪੈਟਰਨ;
++    ਅਨੁਮਾਨਮੁੱਲਸ਼ੁਰੂ[0] = ਅਨੁਮਾਨਪੇਲਸ਼ੁਰੂ;
++    ਅਨੁਮਾਨਮੁੱਲਅੰਤ[0] = ਅਨੁਮਾਨਪੇਲਅੰਤ;
++    ਬਦਲ ਜੋੜੇ = 0;
++    ਜੇ ਅਨੁਮਾਨਪੇਲਸ਼ੁਰੂ >= 0 { ਜੋੜੇ = 1; }
++    ਜੇ ਅਨੁਮਾਨਬੰਨ੍ਹੋ(s, tmpl, ਜੋੜੇ) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
++    ਵਾਪਸ ਅਨੁਮਾਨਦਰਜ(s, tmpl);
++}
++ਕੰਮ ਅਨੁਮਾਨਰੂਪਸੱਦੋ(s: ਲਿਖਤ, tmpl: ਪੂਰਨ੩੨, ਕੋਲਨ: ਪੂਰਨ੩੨) -> ਤਰਕ {
++    ਬਦਲ v = ਸਾਂਚਾਛੱਡੋ(ਕੋਲਨ + 2);
++    ਬਦਲ ਰੂਪਅੰਤ = ਸਾਂਚਾਨਾਂਅੰਤ(v);
++    ਜੇ ਰੂਪਅੰਤ < 0 { ਵਾਪਸ ਝੂਠ; }
++    ਬਦਲ q = ਸਾਂਚਾਛੱਡੋ(ਰੂਪਅੰਤ);
++    ਜੇ ਸਰੋਤਬਾਈਟ(q) == 40 {
++        ਬਦਲ ਬੰਦ = ਅਨੁਮਾਨਮੇਲ(q);
++        ਜੇ ਬੰਦ < 0 { ਵਾਪਸ ਝੂਠ; }
++        ਵਾਪਸ ਅਨੁਮਾਨਰੂਪ(s, tmpl, v, ਰੂਪਅੰਤ - v, q + 1, ਬੰਦ);
++    }
++    ਵਾਪਸ ਅਨੁਮਾਨਰੂਪ(s, tmpl, v, ਰੂਪਅੰਤ - v, -1, -1);
++}
+ ਕੰਮ ਸਾਂਚਾਕਾਲਇਕੱਠੇ(s: ਲਿਖਤ) -> ਤਰਕ {
+     ਬਦਲ p = 0;
+     ਬਦਲ ਮੋਡਸ਼ੁਰੂ = -1;
+@@ -4917,7 +5252,30 @@
+                                 ਜੇ ਨਾਂਬਰਾਬਰ(s, p, ਲੰਬ, ਛਾਇਆਨਾਂਸ਼ੁਰੂ[ਛ], ਛਾਇਆਨਾਂਲੰਬ[ਛ]) { ਛਾਇਆ = 1; }
+                                 ਛ = ਛ + 1;
+                             }
+-                            ਜੇ ਛਾਇਆ == 0 && ਪਿਛਲਾਬਾਈਟ != 46 && (ਸਰੋਤਬਾਈਟ(lt) != 58 || ਸਰੋਤਬਾਈਟ(lt + 1) == 58) { ਵਾਪਸ ਝੂਠ; }
++                            ਜੇ ਛਾਇਆ == 0 && ਪਿਛਲਾਬਾਈਟ != 46 && ਸਾਂਚਾਕਿਸਮ[tmpl] == 1 && ਸਰੋਤਬਾਈਟ(lt) == 123 {
++                                // E90 bare struct construction inference.
++                                ਜੇ ਸਾਂਚਾਮੋਡਸ਼ੁਰੂ[tmpl] < 0 && ਮੋਡਸ਼ੁਰੂ >= 0 { ਵਾਪਸ ਝੂਠ; }
++                                ਜੇ ਸਾਂਚਾਮੋਡਸ਼ੁਰੂ[tmpl] >= 0 && ਮੋਡਸ਼ੁਰੂ < 0 { ਵਾਪਸ ਝੂਠ; }
++                                ਜੇ ਸਾਂਚਾਮੋਡਸ਼ੁਰੂ[tmpl] >= 0 && ਨਾਂਬਰਾਬਰ(s, ਮੋਡਸ਼ੁਰੂ, ਮੋਡਲੰਬ, ਸਾਂਚਾਮੋਡਸ਼ੁਰੂ[tmpl], ਸਾਂਚਾਮੋਡਲੰਬ[tmpl]) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
++                                ਜੇ ਅਨੁਮਾਨਕਾਲ(s, tmpl, lt) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
++                            } ਨਹੀਂਤਾਂ ਜੇ ਛਾਇਆ == 0 && ਪਿਛਲਾਬਾਈਟ != 46 && ਸਾਂਚਾਕਿਸਮ[tmpl] == 2 && ਸਰੋਤਬਾਈਟ(lt) == 58 && ਸਰੋਤਬਾਈਟ(lt + 1) == 58 {
++                                // E90 bare enum construction inference.
++                                ਜੇ ਸਾਂਚਾਮੋਡਸ਼ੁਰੂ[tmpl] < 0 && ਮੋਡਸ਼ੁਰੂ >= 0 { ਵਾਪਸ ਝੂਠ; }
++                                ਜੇ ਸਾਂਚਾਮੋਡਸ਼ੁਰੂ[tmpl] >= 0 && ਮੋਡਸ਼ੁਰੂ < 0 { ਵਾਪਸ ਝੂਠ; }
++                                ਜੇ ਸਾਂਚਾਮੋਡਸ਼ੁਰੂ[tmpl] >= 0 && ਨਾਂਬਰਾਬਰ(s, ਮੋਡਸ਼ੁਰੂ, ਮੋਡਲੰਬ, ਸਾਂਚਾਮੋਡਸ਼ੁਰੂ[tmpl], ਸਾਂਚਾਮੋਡਲੰਬ[tmpl]) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
++                                ਜੇ ਅਨੁਮਾਨਰੂਪਸੱਦੋ(s, tmpl, lt) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
++                            } ਨਹੀਂਤਾਂ ਜੇ ਛਾਇਆ == 0 && ਪਿਛਲਾਬਾਈਟ != 46 && (ਸਰੋਤਬਾਈਟ(lt) != 58 || ਸਰੋਤਬਾਈਟ(lt + 1) == 58) { ਵਾਪਸ ਝੂਠ; }
++                            ਪਿਛਲਾਬਾਈਟ = 97;
++                            ਪਿਛਲਾਸ਼ਬਦਸ਼ੁਰੂ = p;
++                            ਪਿਛਲਾਸ਼ਬਦਲੰਬ = ਲੰਬ;
++                            p = ਨਾਂਅੰਤ;
++                        } ਨਹੀਂਤਾਂ ਜੇ tmpl >= 0 && ਸਾਂਚਾਕਿਸਮ[tmpl] == 0 && ਸਰੋਤਬਾਈਟ(lt) == 40 {
++                            // E90 bare generic call inference.
++                            ਜੇ ਪਿਛਲਾਬਾਈਟ == 46 || (p >= 2 && ਸਰੋਤਬਾਈਟ(p - 1) == 58 && ਸਰੋਤਬਾਈਟ(p - 2) == 58) { ਵਾਪਸ ਝੂਠ; }
++                            ਜੇ ਸਾਂਚਾਮੋਡਸ਼ੁਰੂ[tmpl] < 0 && ਮੋਡਸ਼ੁਰੂ >= 0 { ਵਾਪਸ ਝੂਠ; }
++                            ਜੇ ਸਾਂਚਾਮੋਡਸ਼ੁਰੂ[tmpl] >= 0 && ਮੋਡਸ਼ੁਰੂ < 0 { ਵਾਪਸ ਝੂਠ; }
++                            ਜੇ ਸਾਂਚਾਮੋਡਸ਼ੁਰੂ[tmpl] >= 0 && ਨਾਂਬਰਾਬਰ(s, ਮੋਡਸ਼ੁਰੂ, ਮੋਡਲੰਬ, ਸਾਂਚਾਮੋਡਸ਼ੁਰੂ[tmpl], ਸਾਂਚਾਮੋਡਲੰਬ[tmpl]) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
++                            ਜੇ ਅਨੁਮਾਨਕਾਲ(s, tmpl, lt) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
+                             ਪਿਛਲਾਬਾਈਟ = 97;
+                             ਪਿਛਲਾਸ਼ਬਦਸ਼ੁਰੂ = p;
+                             ਪਿਛਲਾਸ਼ਬਦਲੰਬ = ਲੰਬ;
+@@ -5028,7 +5386,19 @@
+                 } ਨਹੀਂਤਾਂ {
+                     ਬਦਲ ਅੰਦਰਲਾ = ਸਾਂਚਾਲੱਭੋ(s, p, ਲੰਬ);
+                     ਬਦਲ ਪੈਰਾਮ = ਸਾਂਚਾਪੈਰਾਮਲੱਭੋ(s, tmpl, p, ਲੰਬ);
+-                    ਜੇ ਅੰਦਰਲਾ >= 0 && ਸਰੋਤਬਾਈਟ(lt) == 60 {
++                    ਜੇ ਅੰਦਰਲਾ >= 0 && ਸਰੋਤਬਾਈਟ(lt) != 60 && ਪਿਛਲਾਬਾਈਟ != 46 && ((ਸਾਂਚਾਕਿਸਮ[ਅੰਦਰਲਾ] == 0 && ਸਰੋਤਬਾਈਟ(lt) == 40) || (ਸਾਂਚਾਕਿਸਮ[ਅੰਦਰਲਾ] == 1 && ਸਰੋਤਬਾਈਟ(lt) == 123) || (ਸਾਂਚਾਕਿਸਮ[ਅੰਦਰਲਾ] == 2 && ਸਰੋਤਬਾਈਟ(lt) == 58 && ਸਰੋਤਬਾਈਟ(lt + 1) == 58)) {
++                        // E90 nested bare inference rewrite.
++                        ਜੇ ਸਾਂਚਾਕਿਸਮ[ਅੰਦਰਲਾ] == 2 {
++                            ਜੇ ਅਨੁਮਾਨਰੂਪਸੱਦੋ(s, ਅੰਦਰਲਾ, lt) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
++                        } ਨਹੀਂਤਾਂ {
++                            ਜੇ ਅਨੁਮਾਨਕਾਲ(s, ਅੰਦਰਲਾ, lt) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
++                        }
++                        ਜੇ ਮੰਗਲਲਿਖੋ(ਅਨੁਮਾਨਮਿਸਾਲ[0]) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
++                        ਪਿਛਲਾਸ਼ੁਰੂ = p;
++                        ਪਿਛਲਾਲੰਬ = ਲੰਬ;
++                        ਪਿਛਲਾਬਾਈਟ = 97;
++                        p = ਨਾਂਅੰਤ;
++                    } ਨਹੀਂਤਾਂ ਜੇ ਅੰਦਰਲਾ >= 0 && ਸਰੋਤਬਾਈਟ(lt) == 60 {
+                         ਬਦਲ ਕੋਣਅੰਤ = ਸਾਂਚਾਕੋਣਅੰਤ(lt);
+                         ਜੇ ਕੋਣਅੰਤ < 0 { ਵਾਪਸ ਝੂਠ; }
+                         ਜੇ ਸਾਂਚਾਕਿਸਮ[ਅੰਦਰਲਾ] >= 1 || ਸਰੋਤਬਾਈਟ(ਸਾਂਚਾਛੱਡੋ(ਕੋਣਅੰਤ)) == 40 {
+@@ -5106,7 +5476,16 @@
+                 ਜੇ ਨਾਂਅੰਤ > 0 {
+                     ਬਦਲ tmpl = ਸਾਂਚਾਲੱਭੋ(s, p, ਨਾਂਅੰਤ - p);
+                     ਬਦਲ lt = ਸਾਂਚਾਛੱਡੋ(ਨਾਂਅੰਤ);
+-                    ਜੇ tmpl >= 0 && ਸਰੋਤਬਾਈਟ(lt) == 60 {
++                    ਜੇ tmpl >= 0 && ਸਰੋਤਬਾਈਟ(lt) != 60 && ((ਸਾਂਚਾਕਿਸਮ[tmpl] == 0 && ਸਰੋਤਬਾਈਟ(lt) == 40) || (ਸਾਂਚਾਕਿਸਮ[tmpl] == 1 && ਸਰੋਤਬਾਈਟ(lt) == 123) || (ਸਾਂਚਾਕਿਸਮ[tmpl] == 2 && ਸਰੋਤਬਾਈਟ(lt) == 58 && ਸਰੋਤਬਾਈਟ(lt + 1) == 58)) {
++                        // E90 bare inference rewrite to mangled name.
++                        ਜੇ ਸਾਂਚਾਕਿਸਮ[tmpl] == 2 {
++                            ਜੇ ਅਨੁਮਾਨਰੂਪਸੱਦੋ(s, tmpl, lt) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
++                        } ਨਹੀਂਤਾਂ {
++                            ਜੇ ਅਨੁਮਾਨਕਾਲ(s, tmpl, lt) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
++                        }
++                        ਜੇ ਮੰਗਲਲਿਖੋ(ਅਨੁਮਾਨਮਿਸਾਲ[0]) == ਝੂਠ { ਵਾਪਸ ਝੂਠ; }
++                        p = ਨਾਂਅੰਤ;
++                    } ਨਹੀਂਤਾਂ ਜੇ tmpl >= 0 && ਸਰੋਤਬਾਈਟ(lt) == 60 {
+                         ਬਦਲ ਕੋਣਅੰਤ = ਸਾਂਚਾਕੋਣਅੰਤ(lt);
+                         ਜੇ ਕੋਣਅੰਤ < 0 { ਵਾਪਸ ਝੂਠ; }
+                         ਜੇ ਸਾਂਚਾਕਿਸਮ[tmpl] >= 1 || ਸਰੋਤਬਾਈਟ(ਸਾਂਚਾਛੱਡੋ(ਕੋਣਅੰਤ)) == 40 {
+@@ -5327,8 +5706,8 @@
+                     ਜੇ ਰਗਿਣਤੀ >= 32 { ਵਾਪਸ 1; }
+                     ਬਦਲ ਰਨਾਂਸ਼ੁਰੂ = ਨਾਂਪੜ੍ਹੋ(s);
+                     ਜੇ ਰਨਾਂਸ਼ੁਰੂ < 0 { ਵਾਪਸ 1; }
+-                    ਰੂਪਸ਼ੁਰੂ[cidx4 * 32 + ਰਗਿਣਤੀ] = ਰਨਾਂਸ਼ੁਰੂ;
+-                    ਰੂਪਲੰਬਾਈ[cidx4 * 32 + ਰਗਿਣਤੀ] = ਨਾਂਲੰਬਾਈ[0];
++                    ਰੂਪਨਾਂਸ਼ੁਰੂ[cidx4 * 32 + ਰਗਿਣਤੀ] = ਰਨਾਂਸ਼ੁਰੂ;
++                    ਰੂਪਨਾਂਲੰਬਾਈ[cidx4 * 32 + ਰਗਿਣਤੀ] = ਨਾਂਲੰਬਾਈ[0];
+                     ਰੂਪਕਿਸਮ[cidx4 * 32 + ਰਗਿਣਤੀ] = -1;
+                     ਖਾਲੀਥਾਂ(s);
+                     ਜੇ ਝਾਕੋ(s) == 40 {
+diff --git a/compiler/src/check.rs b/compiler/src/check.rs
+index 7a6252e..3cbd745 100644
+--- a/compiler/src/check.rs
++++ b/compiler/src/check.rs
+@@ -3154,12 +3154,12 @@ mod tests {
+              ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { ਵਾਪਸ ਵੱਡਾ<ਤਰਕ>(ਸੱਚ, ਝੂਠ); }",
+             "type",
+         );
+-        // Bare generic name without type arguments is not a call
+-        // to anything: never guessed.
++        // Bare generic call with a context-typed integer literal:
++        // width would be a guess, so inference rejects (E90).
+         reject(
+             "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }
+              ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਛਾਣ(42); }",
+-            "unknown",
++            "cannot infer",
+         );
+     }
+ 
+@@ -3244,11 +3244,12 @@ mod tests {
+             "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T) } ਕੰਮ f(h: ਹਾਲਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+             "never guessed",
+         );
+-        // Bare generic enum construction is never guessed.
++        // Bare generic enum construction with a context-typed
++        // integer payload: inference rejects, never guessed.
+         reject(
+             "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T) }\
+              ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਹਾਲਤ::ਮਿਲਿਆ(42); ਵਾਪਸ 42; }",
+-            "never guessed",
++            "cannot infer",
+         );
+         // Wrong type-argument count.
+         reject(
+@@ -3270,6 +3271,80 @@ mod tests {
+         );
+     }
+ 
++
++    #[test]
++    fn e90_type_argument_inference() {
++        // E90: bare generic call / struct / enum construction
++        // infers type arguments only from exact-typed values
++        // (ਤਰਕ/ਲਿਖਤ/ਅੱਖਰ literal, ordinary construction) in a
++        // direct type-parameter position.
++        valid(
++            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\
++             ਚੋਣ ਨਿਸ਼ਾਨ { ਹਾਂ, ਨਾਂ }\
++             ਬਣਤਰ ਜੋੜਾ<T, U> { ਪਹਿਲਾ: T, ਦੂਜਾ: U }\
++             ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T), ਖਾਲੀਰੂਪ }\
++             ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\
++             ਕੰਮ ਪਹਿਲਾਚੁਣ<T, U>(ਅ: T, ਬ: U) -> T { ਵਾਪਸ ਅ; }\
++             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\
++                 ਰੱਖ a = ਪਛਾਣ(ਸੱਚ);\
++                 ਰੱਖ b = ਪਹਿਲਾਚੁਣ(\"ਪਾਠ\", 'ਅ');\
++                 ਰੱਖ c = ਜੋੜਾ { ਪਹਿਲਾ: ਸੱਚ, ਦੂਜਾ: 'ਅ' };\
++                 ਰੱਖ d = ਹਾਲਤ::ਮਿਲਿਆ(ਸੱਚ);\
++                 ਰੱਖ f = ਪਛਾਣ(ਨਿਸ਼ਾਨ::ਹਾਂ);\
++                 ਰੱਖ e = ਪਛਾਣ(ਬਿੰਦੂ { x: 42 });\
++                 ਜੇ a && c.ਪਹਿਲਾ && e.x == 42 { ਵਾਪਸ 42; }\
++                 ਵਾਪਸ 0;\
++             }",
++        );
++        // Same parameter bound twice with the same exact type.
++        valid(
++            "ਕੰਮ ਵੱਡਾ<T>(ਅ: T, ਬ: T) -> T { ਵਾਪਸ ਅ; }\
++             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਵੱਡਾ(ਸੱਚ, ਝੂਠ) { ਵਾਪਸ 42; } ਵਾਪਸ 0; }",
++        );
++        // Conflicting exact types for one parameter reject.
++        reject(
++            "ਕੰਮ ਵੱਡਾ<T>(ਅ: T, ਬ: T) -> T { ਵਾਪਸ ਅ; }\
++             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਵੱਡਾ(ਸੱਚ, \"ਪਾਠ\") { ਵਾਪਸ 42; } ਵਾਪਸ 0; }",
++            "conflicting",
++        );
++        // Variable argument carries no syntactic proof: reject.
++        reject(
++            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\
++             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਤਰਕ = ਸੱਚ; ਜੇ ਪਛਾਣ(x) { ਵਾਪਸ 42; } ਵਾਪਸ 0; }",
++            "cannot infer",
++        );
++        // Float literal is context-typed: reject.
++        reject(
++            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\
++             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = ਪਛਾਣ(1.5); ਵਾਪਸ 42; }",
++            "cannot infer",
++        );
++        // Wrapper position does not bind: reject, explicit works.
++        reject(
++            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T }\
++             ਕੰਮ ਪਹਿਲਾਲਓ<T>(p: ਜੋੜਾ<T>) -> T { ਵਾਪਸ p.ਪਹਿਲਾ; }\
++             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਪਹਿਲਾਲਓ(ਜੋੜਾ<ਤਰਕ> { ਪਹਿਲਾ: ਸੱਚ }) { ਵਾਪਸ 42; } ਵਾਪਸ 0; }",
++            "cannot infer",
++        );
++        // Underdetermined second parameter rejects.
++        reject(
++            "ਕੰਮ ਪਹਿਲਾਚੁਣ<T, U>(ਅ: T, ਬ: U) -> T { ਵਾਪਸ ਅ; }\
++             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਪਹਿਲਾਚੁਣ(ਸੱਚ, 42) { ਵਾਪਸ 42; } ਵਾਪਸ 0; }",
++            "cannot infer",
++        );
++        // Payload-less variant cannot infer.
++        reject(
++            "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T), ਖਾਲੀਰੂਪ }\
++             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਹਾਲਤ::ਖਾਲੀਰੂਪ; ਵਾਪਸ 42; }",
++            "cannot infer",
++        );
++        // Bare generic struct type position stays explicit.
++        reject(
++            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T } ਕੰਮ f(p: ਜੋੜਾ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
++            "never guessed",
++        );
++    }
++
+     #[test]
+     fn v04_raw_pointer_unsafe_subset() {
+         // v0.4-13: valid unsafe pointer operation. Creation from
+diff --git a/compiler/src/parser.rs b/compiler/src/parser.rs
+index dfbfc4f..6c1ff03 100644
+--- a/compiler/src/parser.rs
++++ b/compiler/src/parser.rs
+@@ -620,8 +620,11 @@ pub(crate) fn valid_storage_name(name: &str) -> bool {
+ /// the type parameters substituted, producing one ordinary
+ /// function per distinct type-argument list. Zero runtime cost,
+ /// no boxing, no dispatch; the checker and LLVM lowering only
+-/// ever see concrete types. Type arguments are explicit — never
+-/// guessed (dialect rule: sure na hove taan guess banned).
++/// ever see concrete types. Type arguments are explicit, or
++/// inferred (E90) only from an exact-typed value (ਤਰਕ/ਲਿਖਤ/ਅੱਖਰ
++/// literal, ordinary struct/enum construction) bound to a
++/// direct type-parameter position; ambiguity, conflict or an
++/// underdetermined parameter rejects — never guessed.
+ struct GenericFn {
+     name: String,
+     type_params: Vec<String>,
+@@ -634,7 +637,8 @@ struct GenericFn {
+ /// at parse time: ਨਾਂ<ਕਿਸਮ, ...> in type position and in
+ /// construction re-parses the template with substitution,
+ /// producing one ordinary struct per distinct type-argument
+-/// list. Explicit type arguments only — never guessed.
++/// list. Explicit type arguments, or E90 exact-value inference
++/// at construction; bare type use is never guessed.
+ struct GenericStruct {
+     name: String,
+     type_params: Vec<String>,
+@@ -646,8 +650,9 @@ struct GenericStruct {
+ /// at parse time: ਨਾਂ<ਕਿਸਮ, ...> in type position and
+ /// ਨਾਂ<ਕਿਸਮ, ...>::ਰੂਪ(...) construction re-parse the template
+ /// with substitution, producing one ordinary ਚੋਣ per distinct
+-/// type-argument list. Explicit type arguments only — never
+-/// guessed.
++/// type-argument list. Explicit type arguments, or E90
++/// exact-value inference at construction; bare type use is
++/// never guessed.
+ struct GenericEnum {
+     name: String,
+     type_params: Vec<String>,
+@@ -1474,6 +1479,212 @@ impl Parser {
+             .position(|d| d.name == mangled)
+             .ok_or_else(|| self.err("generic enum instantiation produced no enum"))
+     }
++
++    /// E90 type-argument inference. A type parameter is bound
++    /// only by an exact-typed value in a direct parameter
++    /// position: ਤਰਕ/ਲਿਖਤ/ਅੱਖਰ literals and ordinary (non-
++    /// generic) struct/enum constructions have one exact type.
++    /// Integer/float literals are context-typed (width would be
++    /// a guess), variables and calls carry no syntactic proof,
++    /// and wrapper positions (ਜੋੜਾ<T>, &T) do not bind: those
++    /// uses stay explicit. Conflict or any unbound parameter
++    /// rejects with the explicit form named.
++    fn exact_ty(&self, e: &Expr) -> Option<Ty> {
++        match e {
++            Expr::Bool(_) => Some(Ty::Bool),
++            Expr::Text(_) => Some(Ty::Text),
++            Expr::Char(_) => Some(Ty::Char),
++            Expr::StructLit(name, _) if !name.contains('<') => self
++                .structs
++                .iter()
++                .position(|d| &d.name == name)
++                .map(|i| Ty::Struct(i as u8)),
++            Expr::Variant(name, _, _) if !name.contains('<') => self
++                .enums
++                .iter()
++                .position(|d| &d.name == name)
++                .map(|i| Ty::Enum(i as u8)),
++            _ => None,
++        }
++    }
++    /// Token text at an index, for template signature scans.
++    fn tok_text(&self, i: usize) -> Option<&str> {
++        match self.t.get(i).map(|t| &t.kind) {
++            Some(Kind::Word(w) | Kind::Symbol(w)) => Some(w),
++            _ => None,
++        }
++    }
++    /// Split the token range [a, b) at top-level commas.
++    fn split_top(&self, a: usize, b: usize) -> Vec<(usize, usize)> {
++        let mut parts = Vec::new();
++        let mut depth = 0isize;
++        let mut start = a;
++        for i in a..b {
++            match self.tok_text(i) {
++                Some("<" | "(" | "[" | "{") => depth += 1,
++                Some(">" | ")" | "]" | "}") => depth -= 1,
++                Some(">>") => depth -= 2,
++                Some(",") if depth == 0 => {
++                    parts.push((start, i));
++                    start = i + 1;
++                }
++                _ => {}
++            }
++        }
++        if start < b {
++            parts.push((start, b));
++        }
++        parts
++    }
++    /// Direct-parameter index of a type token range: Some(k)
++    /// when the range is exactly the k-th type parameter name.
++    fn direct_param(&self, params: &[String], a: usize, b: usize) -> Option<usize> {
++        if b - a == 1 {
++            if let Some(w) = self.tok_text(a) {
++                return params.iter().position(|p| p == w);
++            }
++        }
++        None
++    }
++    /// Matching close token for the opener at index i.
++    fn match_close(&self, i: usize) -> Option<usize> {
++        let (open, close) = match self.tok_text(i)? {
++            "(" => ("(", ")"),
++            "{" => ("{", "}"),
++            "<" => ("<", ">"),
++            _ => return None,
++        };
++        let mut depth = 0isize;
++        let mut j = i;
++        while j < self.t.len() {
++            match self.tok_text(j) {
++                Some(x) if x == open => depth += 1,
++                Some(x) if x == close => {
++                    depth -= 1;
++                    if depth == 0 {
++                        return Some(j);
++                    }
++                }
++                Some(">>") if close == ">" => {
++                    depth -= 2;
++                    if depth <= 0 {
++                        return Some(j);
++                    }
++                }
++                _ => {}
++            }
++            j += 1;
++        }
++        None
++    }
++    /// Bind type parameters from (pattern, value) pairs.
++    fn infer_bind(
++        &self,
++        name: &str,
++        params: &[String],
++        pairs: &[(Option<usize>, &Expr)],
++    ) -> Result<Vec<Ty>, String> {
++        let mut bound: Vec<Option<Ty>> = vec![None; params.len()];
++        for (pattern, value) in pairs {
++            if let (Some(k), Some(ty)) = (pattern, self.exact_ty(value)) {
++                match bound[*k] {
++                    None => bound[*k] = Some(ty),
++                    Some(prev) if prev == ty => {}
++                    Some(_) => {
++                        return Err(self.err(&format!(
++                            "cannot infer type arguments for '{name}': conflicting exact types for '{}'; write {name}<...> explicitly, never guessed",
++                            params[*k]
++                        )));
++                    }
++                }
++            }
++        }
++        let mut out = Vec::new();
++        for (k, slot) in bound.into_iter().enumerate() {
++            match slot {
++                Some(ty) => out.push(ty),
++                None => {
++                    return Err(self.err(&format!(
++                        "cannot infer type argument '{}' for '{name}' from an exact-typed value; write {name}<...> explicitly, never guessed",
++                        params[k]
++                    )));
++                }
++            }
++        }
++        Ok(out)
++    }
++    /// Inference patterns for a generic function template: one
++    /// entry per declared parameter, Some(k) when its declared
++    /// type is exactly the k-th type parameter.
++    fn fn_patterns(&self, template: usize) -> Vec<Option<usize>> {
++        let g = &self.generic_fns[template];
++        let mut i = g.start;
++        // Skip to the parameter list '(' after ਨਾਂ<...>.
++        while i < self.t.len() && self.tok_text(i) != Some("(") {
++            i += 1;
++        }
++        let Some(close) = self.match_close(i) else {
++            return Vec::new();
++        };
++        if close == i + 1 {
++            return Vec::new();
++        }
++        self.split_top(i + 1, close)
++            .into_iter()
++            .map(|(a, b)| {
++                let colon = (a..b).find(|&j| self.tok_text(j) == Some(":"));
++                match colon {
++                    Some(c) => self.direct_param(&g.type_params, c + 1, b),
++                    None => None,
++                }
++            })
++            .collect()
++    }
++    /// Inference patterns for a generic struct template: field
++    /// name -> direct type-parameter index, if any.
++    fn struct_patterns(&self, template: usize) -> Vec<(String, Option<usize>)> {
++        let g = &self.generic_structs[template];
++        let mut i = g.start;
++        while i < self.t.len() && self.tok_text(i) != Some("{") {
++            i += 1;
++        }
++        let Some(close) = self.match_close(i) else {
++            return Vec::new();
++        };
++        if close == i + 1 {
++            return Vec::new();
++        }
++        self.split_top(i + 1, close)
++            .into_iter()
++            .filter_map(|(a, b)| {
++                let field = self.tok_text(a)?.to_string();
++                let colon = (a..b).find(|&j| self.tok_text(j) == Some(":"))?;
++                Some((field, self.direct_param(&g.type_params, colon + 1, b)))
++            })
++            .collect()
++    }
++    /// Inference pattern for one generic enum variant payload.
++    fn enum_pattern(&self, template: usize, variant: &str) -> Option<Option<usize>> {
++        let g = &self.generic_enums[template];
++        let mut i = g.start;
++        while i < self.t.len() && self.tok_text(i) != Some("{") {
++            i += 1;
++        }
++        let close = self.match_close(i)?;
++        if close == i + 1 {
++            return None;
++        }
++        for (a, b) in self.split_top(i + 1, close) {
++            if self.tok_text(a) == Some(variant) {
++                if a + 1 < b && self.tok_text(a + 1) == Some("(") {
++                    let pc = self.match_close(a + 1)?;
++                    return Some(self.direct_param(&g.type_params, a + 2, pc));
++                }
++                return Some(None);
++            }
++        }
++        None
++    }
+     fn extern_decl(&mut self) -> Result<Function, String> {
+         // ਬਾਹਰੀ canonical, ਬਾਹਰਲਾ dialect alias (PROPOSED, v0.5-20).
+         if !self.eat("ਬਾਹਰੀ") && !self.eat("ਬਾਹਰਲਾ") {
+@@ -1796,9 +2007,34 @@ impl Parser {
+                     Expr::Variant(mangled, variant, None)
+                 }
+             } else if self.at("::") && self.generic_enums.iter().any(|g| g.name == n) {
+-                return Err(self.err(&format!(
+-                    "generic enum '{n}' needs explicit type arguments {n}<...>::ਰੂਪ; never guessed"
+-                )));
++                // Bare generic enum construction (E90): infer
++                // type arguments from the exact-typed payload,
++                // or reject naming the explicit form.
++                self.pos += 1;
++                let variant = self.name()?;
++                let template = self
++                    .generic_enums
++                    .iter()
++                    .position(|g| g.name == n)
++                    .unwrap();
++                let pattern = self.enum_pattern(template, &variant);
++                let arg = if self.eat("(") {
++                    let (arg, h) = self.expression(0, d + 1)?;
++                    height = height.max(h + 1);
++                    self.need(")")?;
++                    Some(arg)
++                } else {
++                    None
++                };
++                let pairs: Vec<(Option<usize>, &Expr)> = match (&pattern, &arg) {
++                    (Some(p), Some(a)) => vec![(*p, a)],
++                    _ => Vec::new(),
++                };
++                let params = self.generic_enums[template].type_params.clone();
++                let type_args = self.infer_bind(&n, &params, &pairs)?;
++                let index = self.instantiate_enum(&n, &type_args)?;
++                let mangled = self.enums[index].name.clone();
++                Expr::Variant(mangled, variant, arg.map(Box::new))
+             } else if self.at("<")
+                 && self.generic_structs.iter().any(|g| g.name == n)
+             {
+@@ -1858,6 +2094,82 @@ impl Parser {
+                 }
+                 self.need(")")?;
+                 Expr::Call(mangled, a, span)
++            } else if self.at("{")
++                && self.generic_structs.iter().any(|g| g.name == n)
++            {
++                // Bare generic struct construction (E90): infer
++                // type arguments from exact-typed field values,
++                // or reject naming the explicit form.
++                self.pos += 1;
++                let mut inits = Vec::new();
++                while !self.eat("}") {
++                    let field = self.name()?;
++                    self.need(":")?;
++                    let (value, h) = self.expression(0, d + 1)?;
++                    height = height.max(h + 1);
++                    inits.push((field, value));
++                    if !self.eat(",") {
++                        self.need("}")?;
++                        break;
++                    }
++                }
++                let template = self
++                    .generic_structs
++                    .iter()
++                    .position(|g| g.name == n)
++                    .unwrap();
++                let patterns = self.struct_patterns(template);
++                let pairs: Vec<(Option<usize>, &Expr)> = inits
++                    .iter()
++                    .map(|(field, value)| {
++                        let pattern = patterns
++                            .iter()
++                            .find(|(f, _)| f == field)
++                            .and_then(|(_, p)| *p);
++                        (pattern, value)
++                    })
++                    .collect();
++                let params = self.generic_structs[template].type_params.clone();
++                let type_args = self.infer_bind(&n, &params, &pairs)?;
++                let index = self.instantiate_struct(&n, &type_args)?;
++                let mangled = self.structs[index].name.clone();
++                Expr::StructLit(mangled, inits)
++            } else if self.at("(") && self.generic_fns.iter().any(|g| g.name == n) {
++                // Bare generic call (E90): infer type arguments
++                // from exact-typed arguments, or reject naming
++                // the explicit form. Never guessed.
++                self.pos += 1;
++                let mut a = Vec::new();
++                if !self.at(")") {
++                    loop {
++                        let (arg, h) = self.expression(0, d + 1)?;
++                        height = height.max(h + 1);
++                        a.push(arg);
++                        if !self.eat(",") {
++                            break;
++                        }
++                    }
++                }
++                self.need(")")?;
++                let template = self
++                    .generic_fns
++                    .iter()
++                    .position(|g| g.name == n)
++                    .unwrap();
++                let patterns = self.fn_patterns(template);
++                if patterns.len() != a.len() {
++                    return Err(self.err(&format!(
++                        "generic function '{n}' takes {} argument(s), got {}",
++                        patterns.len(),
++                        a.len()
++                    )));
++                }
++                let pairs: Vec<(Option<usize>, &Expr)> =
++                    patterns.into_iter().zip(a.iter()).collect();
++                let params = self.generic_fns[template].type_params.clone();
++                let type_args = self.infer_bind(&n, &params, &pairs)?;
++                let mangled = self.instantiate(&n, &type_args)?;
++                Expr::Call(mangled, a, span)
+             } else if matches!(n.as_str(), "ਆਕਾਰ" | "ਮਾਪ" | "ਸਥਿਤੀ" | "ਥਾਂ") && self.at("(")
+             {
+                 // Layout query (PROPOSED): ਆਕਾਰ(ਨਾਂ) / ਸਥਿਤੀ(ਨਾਂ, ਖੇਤਰ).
+diff --git a/compiler/tests/native.rs b/compiler/tests/native.rs
+index ddd09d7..7bdda1d 100644
+--- a/compiler/tests/native.rs
++++ b/compiler/tests/native.rs
+@@ -1746,6 +1746,69 @@ mod linux {
+             let emitted = Command::new(&emitter).arg(&input).output().unwrap();
+             assert_eq!(emitted.status.code(), Some(1), "user generic enum reject");
+         }
++        // Type-argument inference E90: bare generic call /
++        // struct / enum construction infers only from exact-
++        // typed values (ਤਰਕ/ਲਿਖਤ literal, ordinary construction)
++        // in a direct type-parameter position, stage0 + emitter.
++        fs::write(
++            &input,
++            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n\
++             ਚੋਣ ਨਿਸ਼ਾਨ { ਹਾਂ, ਨਾਂ }\n\
++             ਬਣਤਰ ਜੋੜਾ<T, U> { ਪਹਿਲਾ: T, ਦੂਜਾ: U }\n\
++             ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T), ਖਾਲੀਰੂਪ }\n\
++             ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n\
++             ਕੰਮ ਪਹਿਲਾਚੁਣ<T, U>(ਅ: T, ਬ: U) -> T { ਵਾਪਸ ਅ; }\n\
++             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\
++                 ਰੱਖ a = ਪਛਾਣ(ਸੱਚ);\
++                 ਰੱਖ b = ਪਹਿਲਾਚੁਣ(ਸੱਚ, \"ਪਾਠ\");\
++                 ਰੱਖ c = ਜੋੜਾ { ਪਹਿਲਾ: ਸੱਚ, ਦੂਜਾ: ਝੂਠ };\
++                 ਰੱਖ d = ਹਾਲਤ::ਮਿਲਿਆ(ਸੱਚ);\
++                 ਰੱਖ e = ਪਛਾਣ(ਬਿੰਦੂ { x: 42 });\
++                 ਰੱਖ f = ਪਛਾਣ(ਨਿਸ਼ਾਨ::ਹਾਂ);\
++                 ਜੇ a && b && c.ਪਹਿਲਾ && e.x == 42 { ਵਾਪਸ 42; }\
++                 ਵਾਪਸ 0;\
++             }\n",
++        )
++        .unwrap();
++        let emitted = Command::new(&emitter).arg(&input).output().unwrap();
++        assert_eq!(emitted.status.code(), Some(42), "inference emit");
++        fs::write(&ll, &emitted.stdout).unwrap();
++        success(
++            Command::new("clang")
++                .arg("-O2")
++                .arg(&ll)
++                .arg(&host_io)
++                .arg("-I")
++                .arg(&include)
++                .arg("-o")
++                .arg(&built),
++        );
++        assert_eq!(run(&built).code(), Some(42), "inference run");
++        // Ambiguity/conflict/underdetermined/wrapper all reject:
++        // integer literal (width guess), variable (no syntactic
++        // proof), conflicting exact types, unbound parameter,
++        // wrapper position, payload-less variant.
++        for bad in [
++            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n\
++             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਛਾਣ(42); }\n",
++            "ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n\
++             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਤਰਕ = ਸੱਚ; ਜੇ ਪਛਾਣ(x) { ਵਾਪਸ 42; } ਵਾਪਸ 0; }\n",
++            "ਕੰਮ ਵੱਡਾ<T>(ਅ: T, ਬ: T) -> T { ਵਾਪਸ ਅ; }\n\
++             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਵੱਡਾ(ਸੱਚ, \"ਪਾਠ\") { ਵਾਪਸ 42; } ਵਾਪਸ 0; }\n",
++            "ਕੰਮ ਪਹਿਲਾਚੁਣ<T, U>(ਅ: T, ਬ: U) -> T { ਵਾਪਸ ਅ; }\n\
++             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਪਹਿਲਾਚੁਣ(ਸੱਚ, 42) { ਵਾਪਸ 42; } ਵਾਪਸ 0; }\n",
++            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T }\n\
++             ਕੰਮ ਪਹਿਲਾਲਓ<T>(p: ਜੋੜਾ<T>) -> T { ਵਾਪਸ p.ਪਹਿਲਾ; }\n\
++             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਪਹਿਲਾਲਓ(ਜੋੜਾ<ਤਰਕ> { ਪਹਿਲਾ: ਸੱਚ }) { ਵਾਪਸ 42; } ਵਾਪਸ 0; }\n",
++            "ਚੋਣ ਹਾਲਤ<T> { ਮਿਲਿਆ(T), ਖਾਲੀਰੂਪ }\n\
++             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਹਾਲਤ::ਖਾਲੀਰੂਪ; ਵਾਪਸ 42; }\n",
++            "ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T }\n\
++             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c = ਜੋੜਾ { ਪਹਿਲਾ: 42 }; ਵਾਪਸ 42; }\n",
++        ] {
++            fs::write(&input, bad).unwrap();
++            let emitted = Command::new(&emitter).arg(&input).output().unwrap();
++            assert_eq!(emitted.status.code(), Some(1), "inference reject");
++        }
+         // Threads/atomics parity E53: ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ pthread,
+         // ਪਰਮਾਣੂਵਧਾਓ atomicrmw, ਪਰਮਾਣੂਪੜ੍ਹੋ load atomic in the
+         // self-hosted emitter; 4x10000 no lost updates, exit 42.
+diff --git a/docs/CONFORMANCE.tsv b/docs/CONFORMANCE.tsv
+index 2620551..739d24b 100644
+--- a/docs/CONFORMANCE.tsv
++++ b/docs/CONFORMANCE.tsv
+@@ -132,3 +132,4 @@ v0.10-20	spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md	Clarification question itself
+ v0.5-21	spec/FUNCTIONS-MODULES-v0.5.md	User generic function monomorphized per explicit type arguments; wrong type argument rejected.	covered	generics.nirmal ਮੁੱਖ exit 42 + check::tests::c11_user_generic_functions + selfhost emitter E81 native user-generics emit/run/reject
+ v0.5-22	spec/FUNCTIONS-MODULES-v0.5.md	User generic struct monomorphized per explicit type arguments in type and construction; bare use never guessed.	covered	check::tests::e87_user_generic_structs + selfhost emitter E87 native generic-struct emit/run/reject
+ v0.5-23	spec/FUNCTIONS-MODULES-v0.5.md	User generic enum monomorphized per explicit type arguments in type and variant construction; bare use never guessed.	covered	check::tests::e89_user_generic_enums + selfhost emitter E89 native generic-enum emit/run/reject
++v0.5-24	spec/FUNCTIONS-MODULES-v0.5.md	Type-argument inference from exact-typed values only; ambiguity/conflict/underdetermined rejected, never guessed.	covered	check::tests::e90_type_argument_inference + selfhost emitter E90 native inference emit/run/reject
+diff --git a/docs/PERFORMANCE.md b/docs/PERFORMANCE.md
+index 755de53..4b8d098 100644
+--- a/docs/PERFORMANCE.md
++++ b/docs/PERFORMANCE.md
+@@ -2285,3 +2285,4 @@ Bootstrap byte-identical sha256
+ Agla candidate: "\\n" ikalla 19,058 call (number/
+ temp suffix pattern), "," 4,613; emitter peak RSS
+ 8,600 KiB baseline.
++- Type-argument inference E90 (N1): bare generic call/struct/enum construction stage0 + emitter, exact-typed value (ਤਰਕ/ਲਿਖਤ/ਅੱਖਰ literal, ordinary construction) direct parameter position ton infer, ambiguity/conflict/underdetermined/wrapper reject dono stage, nested bare template andar closure, bootstrap byte-identical sha256 90b1d56e, IR 1,069,381 B, source 368,376 B, stage1 178,976 B, stage2 186,960 B, self-emit 34/33 ms. Conformance 126/4/4 of 134 (v0.5-24).
+diff --git a/docs/SELF-HOSTING.md b/docs/SELF-HOSTING.md
+index 622381b..1af0b90 100644
+--- a/docs/SELF-HOSTING.md
++++ b/docs/SELF-HOSTING.md
+@@ -118,3 +118,4 @@ har stage proof naal; complete da daava sirf bootstrap proof te.
+ - Prefix-name write-call compaction E86 (C06): write call measure 315,806/self-emit (1-2 B 78.1%, sab ton wadda caller ਨਾਮਅੰਕਛਾਪੋ 50,050); ਉਪਸਰਗਨਾਮਛਾਪੋ prefix+leading-digit ikko slice call (%t/%v/%L/L), pair table source dedup; write call 265,583 (-15.9%), ikko-input IR byte-identical proof, time p25/p10/min halka behtar median noise, source -1,255 B, self-emit IR +0.42% cost sach, bootstrap byte-identical sha256 a1f235f3.
+ - Type+space write-call compaction E87 (C06): 1-2 B caller measure — "\\n" 19,058, " " 10,616, transition "i32"+" " 6,822 sab ton wadda; ਕਿਸਮਥਾਂਛਾਪੋ type+space ikko literal, 53 site, write call 266,831 -> 258,391 (-3.16%), space call 10,616 -> 2,176, time median -3.1% (60-run interleaved), ikko-input IR byte-identical proof, peak RSS 8,600 KiB barabar, self-emit IR +0.15% cost sach, bootstrap byte-identical sha256 9cebb6b8.
+ - User generic enum E89 (N1): ਚੋਣ/ਚੁਣਾਅ ਨਾਂ<T, U> template stage0 + emitter source-expansion (ਸਾਂਚਾਕਿਸਮ 2), explicit ਨਾਂ<ਕਿਸਮ> type + ਨਾਂ<ਕਿਸਮ>::ਰੂਪ(...) construction, bare/wrong-count/duplicate/recursive/qualified reject dono stage, bootstrap byte-identical sha256 5c042b1d, IR 983,782 B, source 340,035 B, stage1 166,040 B, self-emit 32/30 ms.
++- Type-argument inference E90 (N1): bare generic call/struct/enum construction stage0 + emitter, exact-typed value (ਤਰਕ/ਲਿਖਤ/ਅੱਖਰ literal, ordinary construction) direct parameter position ton infer, ambiguity/conflict/underdetermined/wrapper reject dono stage, nested bare template andar closure, bootstrap byte-identical sha256 90b1d56e, IR 1,069,381 B, source 368,376 B, stage1 178,976 B, stage2 186,960 B, self-emit 34/33 ms. Conformance 126/4/4 of 134 (v0.5-24).
+diff --git a/docs/spec/FUNCTIONS-MODULES-v0.5.md b/docs/spec/FUNCTIONS-MODULES-v0.5.md
+index ce8bc97..53a4a83 100644
+--- a/docs/spec/FUNCTIONS-MODULES-v0.5.md
++++ b/docs/spec/FUNCTIONS-MODULES-v0.5.md
+@@ -1,5 +1,5 @@
+ # Nirmal — Functions, modules and errors v0.5
+-Status: draft RFC. **Functions implemented ne; modules subset + user generic functions implemented ne (C11, 2026-12-12): ਕੰਮ ਨਾਂ<T, U>(...) -> ... with explicit type arguments ਨਾਂ<ਕਿਸਮ, ...>(args), parse-time monomorphization into one concrete function per instantiation, checked with concrete types, zero runtime cost; syntax PROPOSED (v0.5-21). Generic ਬਣਤਰ (E87, v0.5-22) + generic ਚੋਣ declarations (E89, v0.5-23: ਚੋਣ/ਚੁਣਾਅ ਨਾਂ<T, U> { ... }, explicit ਨਾਂ<ਕਿਸਮ, ...> type + ਨਾਂ<ਕਿਸਮ, ...>::ਰੂਪ(...) construction, parse-time monomorphization, bare use never guessed; syntax PROPOSED) implemented ne; type-argument inference and cross-module generic calls deferred ne. Built-in generic ਨਤੀਜਾ<T,E> / ਚੋਣਵਾਂ<T> scalar payloads naal implemented 2026-12-12 (monomorphized tagged union, instantiation from context). Modules subset implemented 2026-12-12: ਮੋਡੀਊਲ (alias ਇਕਾਈ), ਵਰਤ (alias ਲਿਆਓ), ਜਨਤਕ (alias ਸਾਂਝਾ), qualified calls, private/missing-import/cyclic/duplicate-normalized rejected (v0.5-11..15), whole-program linking, CLI takes several INPUT files. Separate compilation implemented 2026-12-12 (v0.5-20): ਬਾਹਰੀ ਕੰਮ ਮੋਡੀਊਲ::ਨਾਂ(params) -> result; interface declaration (alias ਬਾਹਰਲਾ, syntax PROPOSED), qualified names map to a stable hex link symbol in every object, per-module emit-obj links with the same observable behavior as whole-program; signature mismatch against a present definition is an error. Function pointers implemented 2026-12-12: ਕੰਮਪਤਾ(params) -> result (alias ਕਾਰਜਪਤਾ), scalar signatures <=4 params packed in type, exact-match only, invalid signature rejected (v0.5-16), native indirect call, never null; syntax PROPOSED. Struct subset implemented 2026-12-12: ਬਣਤਰ (alias ਢਾਂਚਾ) scalar fields, construction all fields exactly once, field access/assign, by-value pass/return, native LLVM struct layout. Enum/match subset implemented 2026-12-12: ਚੋਣ (alias ਚੁਣਾਅ) scalar-payload variants, ਨਾਂ::ਰੂਪ(ਮੁੱਲ) construction, ਮਿਲਾਨ (alias ਚੁਣੋ) exhaustive match with payload binding, non-exhaustive rejected (v0.5-17/18), native LLVM { i8, iN } tagged struct + switch; syntax PROPOSED.** Sach: [STATUS.md](../../STATUS.md). Apache-2.0. Extends v0.1–v0.4 without replacing accepted semantics. All new syntax is provisional.
++Status: draft RFC. **Functions implemented ne; modules subset + user generic functions implemented ne (C11, 2026-12-12): ਕੰਮ ਨਾਂ<T, U>(...) -> ... with explicit type arguments ਨਾਂ<ਕਿਸਮ, ...>(args), parse-time monomorphization into one concrete function per instantiation, checked with concrete types, zero runtime cost; syntax PROPOSED (v0.5-21). Generic ਬਣਤਰ (E87, v0.5-22) + generic ਚੋਣ declarations (E89, v0.5-23: ਚੋਣ/ਚੁਣਾਅ ਨਾਂ<T, U> { ... }, explicit ਨਾਂ<ਕਿਸਮ, ...> type + ਨਾਂ<ਕਿਸਮ, ...>::ਰੂਪ(...) construction, parse-time monomorphization, bare use never guessed; syntax PROPOSED) implemented ne; type-argument inference implemented hai (E90, v0.5-24: bare generic call/struct/enum construction infers only from exact-typed values — ਤਰਕ/ਲਿਖਤ/ਅੱਖਰ literals, ordinary struct/enum constructions — in direct type-parameter positions; integer/float literals, variables, calls and wrapper positions carry no proof and reject naming the explicit form; conflict/underdetermined reject, never guessed); cross-module generic calls deferred ne. Built-in generic ਨਤੀਜਾ<T,E> / ਚੋਣਵਾਂ<T> scalar payloads naal implemented 2026-12-12 (monomorphized tagged union, instantiation from context). Modules subset implemented 2026-12-12: ਮੋਡੀਊਲ (alias ਇਕਾਈ), ਵਰਤ (alias ਲਿਆਓ), ਜਨਤਕ (alias ਸਾਂਝਾ), qualified calls, private/missing-import/cyclic/duplicate-normalized rejected (v0.5-11..15), whole-program linking, CLI takes several INPUT files. Separate compilation implemented 2026-12-12 (v0.5-20): ਬਾਹਰੀ ਕੰਮ ਮੋਡੀਊਲ::ਨਾਂ(params) -> result; interface declaration (alias ਬਾਹਰਲਾ, syntax PROPOSED), qualified names map to a stable hex link symbol in every object, per-module emit-obj links with the same observable behavior as whole-program; signature mismatch against a present definition is an error. Function pointers implemented 2026-12-12: ਕੰਮਪਤਾ(params) -> result (alias ਕਾਰਜਪਤਾ), scalar signatures <=4 params packed in type, exact-match only, invalid signature rejected (v0.5-16), native indirect call, never null; syntax PROPOSED. Struct subset implemented 2026-12-12: ਬਣਤਰ (alias ਢਾਂਚਾ) scalar fields, construction all fields exactly once, field access/assign, by-value pass/return, native LLVM struct layout. Enum/match subset implemented 2026-12-12: ਚੋਣ (alias ਚੁਣਾਅ) scalar-payload variants, ਨਾਂ::ਰੂਪ(ਮੁੱਲ) construction, ਮਿਲਾਨ (alias ਚੁਣੋ) exhaustive match with payload binding, non-exhaustive rejected (v0.5-17/18), native LLVM { i8, iN } tagged struct + switch; syntax PROPOSED.** Sach: [STATUS.md](../../STATUS.md). Apache-2.0. Extends v0.1–v0.4 without replacing accepted semantics. All new syntax is provisional.
+ 
+ ## 1. Functions
+ The existing keyword ਕੰਮ introduces a named function. Parameter types are explicit, return type follows ->, omitted return means ਖਾਲੀ. Arguments are positional and evaluated left to right exactly once; arity and types checked statically. No implicit narrowing, coercion, default arguments or overload resolution in the initial subset. Non-unit functions return a value on every reachable normal path. Recursion is allowed; no guaranteed tail-call elimination. Stack requirements remain target-dependent. By-value calls move non-copy values; shared/exclusive borrows obey v0.4. Public signatures must not leak inaccessible types. Function pointers carry a complete signature and ABI; indirect calls are type checked. Closures and variadics deferred.

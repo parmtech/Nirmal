@@ -1,0 +1,298 @@
+# preserved dirty work nirmal-n1-e125 branch=n1/e125-partial head=56ad99b53fe16da7ac253c74af208257097b337b
+# untracked: ['compiler/tests/fixtures/atomic-minmax.nirmal']
+diff --git a/compiler/selfhost/emitter.nirmal b/compiler/selfhost/emitter.nirmal
+index b4f27dc..e36dc69 100644
+--- a/compiler/selfhost/emitter.nirmal
++++ b/compiler/selfhost/emitter.nirmal
+@@ -2557,6 +2557,10 @@
+     ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਜਾਂ") { ਪਰਮਾਣੂਹੈ = ਸੱਚ; }
+     ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਬਿੱਟਵੱਖ") { ਪਰਮਾਣੂਹੈ = ਸੱਚ; }
+     ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਵੱਖ") { ਪਰਮਾਣੂਹੈ = ਸੱਚ; }
++    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਘੱਟੋਘੱਟ") { ਪਰਮਾਣੂਹੈ = ਸੱਚ; }
++    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਛੋਟਾ") { ਪਰਮਾਣੂਹੈ = ਸੱਚ; }
++    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਵੱਧੋਵੱਧ") { ਪਰਮਾਣੂਹੈ = ਸੱਚ; }
++    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਵੱਡਾ") { ਪਰਮਾਣੂਹੈ = ਸੱਚ; }
+     ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਤੁਲਨਾਬਦਲੋ") { ਪਰਮਾਣੂਹੈ = ਸੱਚ; }
+     ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਤੁਲਨਾਬਦਲ") { ਪਰਮਾਣੂਹੈ = ਸੱਚ; }
+     ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਪੜ੍ਹੋ") { ਪਰਮਾਣੂਹੈ = ਸੱਚ; }
+@@ -2569,13 +2573,15 @@
+         // E121 exchange: atomicrmw xchg, previous value result.
+         ਬਦਲ ਬਦਲੋਹੈ = ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਬਦਲੋ");
+         ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਬਦਲ") { ਬਦਲੋਹੈ = ਸੱਚ; }
+-        // E123 rmw op code: 0 add, 1 xchg, 2 sub, 3 and, 4 or, 5 xor.
++        // E123/E125 rmw op: 0 add,1 xchg,2 sub,3 and,4 or,5 xor,6 min,7 max.
+         ਬਦਲ ਕਾਰਵਾਈ = 0;
+         ਜੇ ਬਦਲੋਹੈ { ਕਾਰਵਾਈ = 1; }
+         ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਘਟਾਓ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਘਟਾ") { ਕਾਰਵਾਈ = 2; }
+         ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਬਿੱਟਅਤੇ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਅਤੇ") { ਕਾਰਵਾਈ = 3; }
+         ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਬਿੱਟਜਾਂ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਜਾਂ") { ਕਾਰਵਾਈ = 4; }
+         ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਬਿੱਟਵੱਖ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਵੱਖ") { ਕਾਰਵਾਈ = 5; }
++        ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਘੱਟੋਘੱਟ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਛੋਟਾ") { ਕਾਰਵਾਈ = 6; }
++        ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਵੱਧੋਵੱਧ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਵੱਡਾ") { ਕਾਰਵਾਈ = 7; }
+         ਬਦਲ ਆਰਐਮਡਬਲਯੂਹੈ = ਵਧਾਓਹੈ || ਬਦਲੋਹੈ || ਕਾਰਵਾਈ >= 2;
+         // E124 compare-exchange: cmpxchg, previous value result.
+         ਬਦਲ ਤੁਲਨਾਹੈ = ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਪਰਮਾਣੂਤੁਲਨਾਬਦਲੋ");
+@@ -2680,6 +2686,12 @@
+                 ਜੇ ਕਾਰਵਾਈ == 3 { ਲਿਖੋ("=atomicrmw and ptr "); }
+                 ਜੇ ਕਾਰਵਾਈ == 4 { ਲਿਖੋ("=atomicrmw or ptr "); }
+                 ਜੇ ਕਾਰਵਾਈ == 5 { ਲਿਖੋ("=atomicrmw xor ptr "); }
++                ਜੇ ਕਾਰਵਾਈ == 6 {
++                    ਜੇ ਦਸਤਖਤਕਿਸਮ(ਅੰਦਰਕਿਸਮ) { ਲਿਖੋ("=atomicrmw min ptr "); } ਨਹੀਂਤਾਂ { ਲਿਖੋ("=atomicrmw umin ptr "); }
++                }
++                ਜੇ ਕਾਰਵਾਈ == 7 {
++                    ਜੇ ਦਸਤਖਤਕਿਸਮ(ਅੰਦਰਕਿਸਮ) { ਲਿਖੋ("=atomicrmw max ptr "); } ਨਹੀਂਤਾਂ { ਲਿਖੋ("=atomicrmw umax ptr "); }
++                }
+                 ਜੇ ਕਾਰਵਾਈ == 0 { ਲਿਖੋ("=atomicrmw add ptr "); }
+                 ਅਸਥਾਈਛਾਪੋ(ਪਤਾ3);
+                 ਲਿਖੋ(",");
+diff --git a/compiler/src/check.rs b/compiler/src/check.rs
+index d22907a..f102ec5 100644
+--- a/compiler/src/check.rs
++++ b/compiler/src/check.rs
+@@ -359,6 +359,8 @@ pub(crate) enum Hardware {
+     AtomicAnd,
+     AtomicOr,
+     AtomicXor,
++    AtomicMin,
++    AtomicMax,
+     AtomicCompareExchange,
+     Fence,
+     RegisterRead,
+@@ -408,6 +410,10 @@ pub(crate) fn hardware(name: &str) -> Option<Hardware> {
+         "ਪਰਮਾਣੂਬਿੱਟਅਤੇ" | "ਪਰਮਾਣੂਅਤੇ" => Hardware::AtomicAnd,
+         "ਪਰਮਾਣੂਬਿੱਟਜਾਂ" | "ਪਰਮਾਣੂਜਾਂ" => Hardware::AtomicOr,
+         "ਪਰਮਾਣੂਬਿੱਟਵੱਖ" | "ਪਰਮਾਣੂਵੱਖ" => Hardware::AtomicXor,
++        // E125 PROPOSED spellings: atomicrmw min/max; signedness
++        // from the operand type (smin/smax vs umin/umax), never guessed.
++        "ਪਰਮਾਣੂਘੱਟੋਘੱਟ" | "ਪਰਮਾਣੂਛੋਟਾ" => Hardware::AtomicMin,
++        "ਪਰਮਾਣੂਵੱਧੋਵੱਧ" | "ਪਰਮਾਣੂਵੱਡਾ" => Hardware::AtomicMax,
+         // E124 PROPOSED spelling: strong compare-exchange
+         // (cmpxchg), previous value result; success iff the
+         // previous value equals the expected argument.
+@@ -929,7 +935,7 @@ impl<'a> Body<'a> {
+             Hardware::VolatileWrite | Hardware::AtomicLoad => 2,
+             Hardware::AtomicStore | Hardware::AtomicAdd | Hardware::AtomicExchange
+             | Hardware::AtomicSub | Hardware::AtomicAnd | Hardware::AtomicOr
+-            | Hardware::AtomicXor => 3,
++            | Hardware::AtomicXor | Hardware::AtomicMin | Hardware::AtomicMax => 3,
+             Hardware::AtomicCompareExchange => 4,
+             Hardware::Fence => 0,
+             Hardware::RegisterRead => 1,
+@@ -1003,7 +1009,8 @@ impl<'a> Body<'a> {
+             hw,
+             Hardware::VolatileWrite | Hardware::AtomicStore | Hardware::AtomicAdd
+             | Hardware::AtomicExchange | Hardware::AtomicSub | Hardware::AtomicAnd
+-            | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicCompareExchange
++            | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicMin
++            | Hardware::AtomicMax | Hardware::AtomicCompareExchange
+         );
+         if write && !exclusive {
+             return Err(format!(
+@@ -1023,7 +1030,8 @@ impl<'a> Body<'a> {
+             hw,
+             Hardware::AtomicLoad | Hardware::AtomicStore | Hardware::AtomicAdd
+                 | Hardware::AtomicExchange | Hardware::AtomicSub | Hardware::AtomicAnd
+-                | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicCompareExchange
++                | Hardware::AtomicOr | Hardware::AtomicXor | Hardware::AtomicMin
++                | Hardware::AtomicMax | Hardware::AtomicCompareExchange
+         ) {
+             let order_arg = &args[args.len() - 1];
+             let order_name = match order_arg {
+@@ -1056,6 +1064,7 @@ impl<'a> Body<'a> {
+         // and volatile writes return ਖਾਲੀ.
+         Ok(if matches!(hw, Hardware::AtomicAdd | Hardware::AtomicExchange | Hardware::AtomicSub
+             | Hardware::AtomicAnd | Hardware::AtomicOr | Hardware::AtomicXor
++            | Hardware::AtomicMin | Hardware::AtomicMax
+             | Hardware::AtomicCompareExchange) || !write {
+             inner
+         } else {
+diff --git a/compiler/src/llvm.rs b/compiler/src/llvm.rs
+index fd96fa3..eb6bb2e 100644
+--- a/compiler/src/llvm.rs
++++ b/compiler/src/llvm.rs
+@@ -3362,7 +3362,8 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
+                 Value(Ty::Unit, String::new())
+             }
+             Hardware::AtomicAdd | Hardware::AtomicExchange | Hardware::AtomicSub
+-            | Hardware::AtomicAnd | Hardware::AtomicOr | Hardware::AtomicXor => {
++            | Hardware::AtomicAnd | Hardware::AtomicOr | Hardware::AtomicXor
++            | Hardware::AtomicMin | Hardware::AtomicMax => {
+                 // One native atomicrmw at the operand width; the
+                 // previous value is the result (fetch-add / E121
+                 // exchange ਪਰਮਾਣੂਬਦਲੋ).
+@@ -3371,13 +3372,28 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
+                     Expr::Name(n, _) => atomic_order(n).expect("checked atomic order"),
+                     _ => unreachable!("checked atomic order"),
+                 };
++                let signed = inner.int_info().map(|(s, _)| s).unwrap_or(true);
+                 let op = match hw {
+                     Hardware::AtomicAdd => "add",
+                     Hardware::AtomicExchange => "xchg",
+                     Hardware::AtomicSub => "sub",
+                     Hardware::AtomicAnd => "and",
+                     Hardware::AtomicOr => "or",
+-                    _ => "xor",
++                    Hardware::AtomicXor => "xor",
++                    Hardware::AtomicMin => {
++                        if signed {
++                            "min"
++                        } else {
++                            "umin"
++                        }
++                    }
++                    _ => {
++                        if signed {
++                            "max"
++                        } else {
++                            "umax"
++                        }
++                    }
+                 };
+                 Value(
+                     inner,
+diff --git a/compiler/src/parser.rs b/compiler/src/parser.rs
+index e5cca1a..bed3583 100644
+--- a/compiler/src/parser.rs
++++ b/compiler/src/parser.rs
+@@ -613,6 +613,10 @@ fn reserved(word: &str) -> bool {
+             | "ਪਰਮਾਣੂਜਾਂ"
+             | "ਪਰਮਾਣੂਬਿੱਟਵੱਖ"
+             | "ਪਰਮਾਣੂਵੱਖ"
++            | "ਪਰਮਾਣੂਘੱਟੋਘੱਟ"
++            | "ਪਰਮਾਣੂਛੋਟਾ"
++            | "ਪਰਮਾਣੂਵੱਧੋਵੱਧ"
++            | "ਪਰਮਾਣੂਵੱਡਾ"
+             | "ਪਰਮਾਣੂਤੁਲਨਾਬਦਲੋ"
+             | "ਪਰਮਾਣੂਤੁਲਨਾਬਦਲ"
+             | "ਧਾਗਾਚਲਾਓ"
+@@ -2170,6 +2174,8 @@ impl Parser {
+                         | "ਪਰਮਾਣੂਬਿੱਟਅਤੇ" | "ਪਰਮਾਣੂਅਤੇ"
+                         | "ਪਰਮਾਣੂਬਿੱਟਜਾਂ" | "ਪਰਮਾਣੂਜਾਂ"
+                         | "ਪਰਮਾਣੂਬਿੱਟਵੱਖ" | "ਪਰਮਾਣੂਵੱਖ"
++                        | "ਪਰਮਾਣੂਘੱਟੋਘੱਟ" | "ਪਰਮਾਣੂਛੋਟਾ"
++                        | "ਪਰਮਾਣੂਵੱਧੋਵੱਧ" | "ਪਰਮਾਣੂਵੱਡਾ"
+                         | "ਪਰਮਾਣੂਤੁਲਨਾਬਦਲੋ" | "ਪਰਮਾਣੂਤੁਲਨਾਬਦਲ"
+                         | "ਧਾਗਾਚਲਾਓ" | "ਕੰਮਚਲਾਓ" | "ਧਾਗਾਉਡੀਕੋ" | "ਧਾਗਾਉਡੀਕ"
+                         | "ਡੀਐਮਏਸੌਂਪੋ" | "ਯੰਤਰਸੌਂਪੋ" | "ਡੀਐਮਏਮੁਕੰਮਲ" | "ਯੰਤਰਮੁਕੰਮਲ"
+diff --git a/compiler/tests/fixtures/manifest.tsv b/compiler/tests/fixtures/manifest.tsv
+index 108134b..5650652 100644
+--- a/compiler/tests/fixtures/manifest.tsv
++++ b/compiler/tests/fixtures/manifest.tsv
+@@ -52,6 +52,7 @@ sync.nirmal	ਮੁੱਖ	exit	42
+ exchange.nirmal	ਮੁੱਖ	exit	42
+ atomic-rmw.nirmal	ਮੁੱਖ	exit	42
+ atomic-cas.nirmal	ਮੁੱਖ	exit	42
++atomic-minmax.nirmal	ਮੁੱਖ	exit	42
+ sync-mp.nirmal	ਮੁੱਖ	exit	42
+ bitwise.nirmal	ਪਰਖ	exit	42
+ bitwise.nirmal	shift_wide	signal	SIGILL
+diff --git a/compiler/tests/native.rs b/compiler/tests/native.rs
+index fbedd13..59783ea 100644
+--- a/compiler/tests/native.rs
++++ b/compiler/tests/native.rs
+@@ -3120,6 +3120,9 @@ mod linux {
+             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਰੱਖ v = ਪਰਮਾਣੂਤੁਲਨਾਬਦਲੋ(p, 1, 2, ਕ੍ਰਮਬੱਧ); ਵਾਪਸ 42; }\n",
+             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਤੁਲਨਾਬਦਲੋ(p, 1, 2, ਅਣਜਾਣ); } ਵਾਪਸ 42; }\n",
+             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਤੁਲਨਾਬਦਲੋ(p, 1, ਕ੍ਰਮਬੱਧ); } ਵਾਪਸ 42; }\n",
++            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ y = 1; ਰੱਖ q: *ਪੂਰਨ੩੨ = &y; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਘੱਟੋਘੱਟ(q, 2, ਕ੍ਰਮਬੱਧ); } ਵਾਪਸ 42; }\n",
++            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਰੱਖ v = ਪਰਮਾਣੂਵੱਧੋਵੱਧ(p, 2, ਕ੍ਰਮਬੱਧ); ਵਾਪਸ 42; }\n",
++            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਘੱਟੋਘੱਟ(p, 2, ਅਣਜਾਣ); } ਵਾਪਸ 42; }\n",
+             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਰਿਹਾਈ); } }\n",
+             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x; ਅਸੁਰੱਖਿਅਤ { ਪਰਮਾਣੂਲਿਖੋ(p, 2, ਗ੍ਰਹਿਣ); } ਵਾਪਸ 42; }\n",
+             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ f: ਦਸ਼ਮਲਵ੬੪ = 1.5; ਰੱਖ p: *ਬਦਲ ਦਸ਼ਮਲਵ੬੪ = &ਬਦਲ f; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਕ੍ਰਮਬੱਧ); } ਵਾਪਸ 42; }\n",
+@@ -3138,7 +3141,7 @@ mod linux {
+         // KNOWN_GAPS in differential.py is now empty.
+         for fixture in [
+             "alloc", "quota", "partition", "hardware", "sync", "exchange", "atomic-rmw",
+-            "atomic-cas",
++            "atomic-cas", "atomic-minmax",
+             "register", "reborrow", "float",
+         ] {
+             let src = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+@@ -3216,7 +3219,7 @@ mod linux {
+         // -O0/-O2/-O3, repeatedly (thread scheduling varies).
+         // Real device MMIO is not claimed; conformance stays partial.
+         for opt in ["-O0", "-O2", "-O3"] {
+-            for fixture in ["sync.nirmal", "mmio-mock.nirmal", "sync-mp.nirmal", "exchange.nirmal", "atomic-rmw.nirmal", "atomic-cas.nirmal"] {
++            for fixture in ["sync.nirmal", "mmio-mock.nirmal", "sync-mp.nirmal", "exchange.nirmal", "atomic-rmw.nirmal", "atomic-cas.nirmal", "atomic-minmax.nirmal"] {
+                 let dir = TempDir::new();
+                 let program = dir.0.join("sync");
+                 success(compiler("build", fixture).args([opt, "-o"]).arg(&program));
+diff --git a/docs/CONFORMANCE.tsv b/docs/CONFORMANCE.tsv
+index 2c4117c..d763f49 100644
+--- a/docs/CONFORMANCE.tsv
++++ b/docs/CONFORMANCE.tsv
+@@ -88,7 +88,7 @@ v0.6-16	spec/HARDWARE-ABI-v0.6.md	Emulator interrupt entry and return preserve r
+ v0.6-17	spec/HARDWARE-ABI-v0.6.md	Startup zeroes designated BSS storage.	covered	kernel/start.s poisons then clears BSS before consuming the page tables and allocator
+ v0.6-18	spec/HARDWARE-ABI-v0.6.md	Linker section placement matches declared layout.	covered	kernel/layout.ld and kernel/smoke.sh
+ v0.6-19	spec/HARDWARE-ABI-v0.6.md	DMA buffer cannot be safely reused while transferred to device, once abstraction implemented.	covered	check::tests::v06_dma_buffer_ownership_transfer + dma.nirmal exit 42 (ਡੀਐਮਏ<T> move-only token; owner read/assign/re-borrow reject while transferred, completion returns &ਬਦਲ)
+-v0.6-20	spec/HARDWARE-ABI-v0.6.md	Debug/release preserve defined synchronization and observable device effects.	partial	sync.nirmal O0/O2 x5 exit 42 (seq_cst fetch-add threads, fence, acquire load, read-back volatile writes) + hardware/thread/dma fixtures both opt levels; E94 mock-device register sequence O0/O2 x5 exit 42; E113 selfhost emitter IR clang O0/O2 sync differential 10 match exit 42 (atomic thread/volatile/fence/add orders/storage cell, stage0 barabar); real device MMIO pending, partial; E111 sync+mmio-mock+release/acquire message-passing O0/O2/O3 x5 exit 42; E121 parmanu-badlo atomic exchange (PROPOSED) stage0+emitter spinlock/raw O0/O2/O3 x5 exit 42, shared-ptr/unsafe/order reject; E123 parmanu-ghatao/bitt-ate/bitt-jan/bitt-vakhh atomicrmw sub/and/or/xor (PROPOSED) stage0+emitter threads/raw O0/O2/O3 x5 exit 42, shared-ptr/unsafe/order reject; E124 parmanu-tulna-badlo compare-exchange (PROPOSED) stage0+emitter CAS-retry 2 thread x2000=4000 + raw success/failure/all-orders O0/O2/O3 x5 exit 42, shared-ptr/unsafe/order/arg-count reject
++v0.6-20	spec/HARDWARE-ABI-v0.6.md	Debug/release preserve defined synchronization and observable device effects.	partial	sync.nirmal O0/O2 x5 exit 42 (seq_cst fetch-add threads, fence, acquire load, read-back volatile writes) + hardware/thread/dma fixtures both opt levels; E94 mock-device register sequence O0/O2 x5 exit 42; E113 selfhost emitter IR clang O0/O2 sync differential 10 match exit 42 (atomic thread/volatile/fence/add orders/storage cell, stage0 barabar); real device MMIO pending, partial; E111 sync+mmio-mock+release/acquire message-passing O0/O2/O3 x5 exit 42; E121 parmanu-badlo atomic exchange (PROPOSED) stage0+emitter spinlock/raw O0/O2/O3 x5 exit 42, shared-ptr/unsafe/order reject; E123 parmanu-ghatao/bitt-ate/bitt-jan/bitt-vakhh atomicrmw sub/and/or/xor (PROPOSED) stage0+emitter threads/raw O0/O2/O3 x5 exit 42, shared-ptr/unsafe/order reject; E124 parmanu-tulna-badlo compare-exchange (PROPOSED) stage0+emitter CAS-retry 2 thread x2000=4000 + raw success/failure/all-orders O0/O2/O3 x5 exit 42, shared-ptr/unsafe/order/arg-count reject; E125 parmanu-ghhatto-ghhatt/vaddho-vaddh atomicrmw min/max (PROPOSED) stage0+emitter signed/unsigned + thread race O0/O2/O3 x5 exit 42, shared-ptr/unsafe/order reject
+ v0.7-01	spec/KERNEL-OS-v0.7.md	Freestanding arithmetic object has no hosted runtime dependency.	covered	object_has_machine_code_and_no_host_dependencies
+ v0.7-02	spec/KERNEL-OS-v0.7.md	Kernel links with explicit entry and section layout.	covered	kernel/layout.ld and kernel/smoke.sh
+ v0.7-03	spec/KERNEL-OS-v0.7.md	Emulator boots and prints known serial marker.	covered	kernel/smoke.sh serial comparisons at O0 and O2
+diff --git a/docs/PERFORMANCE.md b/docs/PERFORMANCE.md
+index 941a128..253e15f 100644
+--- a/docs/PERFORMANCE.md
++++ b/docs/PERFORMANCE.md
+@@ -3429,3 +3429,14 @@ dono stage. Shared-pointer, bina-unsafe, unknown-order,
+ wrong-arg-count reject. Real device MMIO hale pending,
+ conformance partial 127/8/0 of 135 barkarar, covered
+ daava nahi. Release publish nahi.
++### E125. Atomic min/max parmanu-ghhatto-ghhatt/vaddho-vaddh (2026-12-13, N1)
++
++v0.6-20 partial agge: parmanu-ghhatto-ghhatt / parmanu-vaddho-vaddh
++(PROPOSED spellings, aliases chhota/vadda) atomicrmw min/max
++stage0 + selfhost emitter parity, previous value result.
++Signedness operand type ton (smin/smax vs umin/umax), guess
++kadey nahi. 2 thread fetch-max race 2000 + fetch-min race 0,
++signed negative + unsigned raw fixture O0/O2/O3 x5 exit 42
++dono stage. Shared-pointer, bina-unsafe, unknown-order reject.
++Real device MMIO hale pending, conformance partial 127/8/0
++of 135 barkarar, covered daava nahi. Release publish nahi.
+
+# UNTRACKED FILE compiler/tests/fixtures/atomic-minmax.nirmal sha256=c662dd1841ef91c3bf57cc3b51f204317f95f9d579fbbcebcb6fd0429d3d9195
+// E125 v0.6-20: parmanu-ghhatto-ghhatt/vaddho-vaddh
+// (PROPOSED spellings) atomicrmw min/max stage0 + selfhost
+// emitter parity. Previous value is the result; signedness
+// from the operand type (smin/smax vs umin/umax).
+// Two threads race fetch-max to 2000 and fetch-min to 0;
+// exit 42 only if every value is exact.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੱਡਾ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਛੋਟਾ: [ਪੂਰਨ੩੨; 1];
+ਕੰਮ ਕੰਮਕਰੋ() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 2000 {
+        i = i + 1;
+        ਪਰਮਾਣੂਵੱਧੋਵੱਧ(ਵੱਡਾ[0], i, ਕ੍ਰਮਬੱਧ);
+        ਪਰਮਾਣੂਘੱਟੋਘੱਟ(ਛੋਟਾ[0], 2000 - i, ਕ੍ਰਮਬੱਧ);
+    }
+}
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ x = 50;
+    ਰੱਖ p: *ਬਦਲ ਪੂਰਨ੩੨ = &ਬਦਲ x;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜੇ ਪਰਮਾਣੂਘੱਟੋਘੱਟ(p, 42, ਕ੍ਰਮਬੱਧ) != 50 { ਵਾਪਸ 1; }
+        ਜੇ ਪਰਮਾਣੂਛੋਟਾ(p, 99, ਢਿੱਲਾ) != 42 { ਵਾਪਸ 2; }
+        ਜੇ ਪਰਮਾਣੂਵੱਧੋਵੱਧ(p, 7, ਕ੍ਰਮਬੱਧ) != 42 { ਵਾਪਸ 3; }
+        ਜੇ ਪਰਮਾਣੂਵੱਡਾ(p, 42, ਗ੍ਰਹਿਣਛੱਡ) != 42 { ਵਾਪਸ 4; }
+        ਜੇ ਪਰਮਾਣੂਘੱਟੋਘੱਟ(p, -5, ਕ੍ਰਮਬੱਧ) != 42 { ਵਾਪਸ 5; }
+        ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(p, ਗ੍ਰਹਿਣ) != -5 { ਵਾਪਸ 6; }
+        ਜੇ ਪਰਮਾਣੂਵੱਧੋਵੱਧ(p, 42, ਕ੍ਰਮਬੱਧ) != -5 { ਵਾਪਸ 7; }
+    }
+    ਬਦਲ u: ਕੁਦਰਤੀ੩੨ = 10;
+    ਰੱਖ q: *ਬਦਲ ਕੁਦਰਤੀ੩੨ = &ਬਦਲ u;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜੇ ਪਰਮਾਣੂਵੱਧੋਵੱਧ(q, 42, ਕ੍ਰਮਬੱਧ) != 10 { ਵਾਪਸ 8; }
+        ਜੇ ਪਰਮਾਣੂਘੱਟੋਘੱਟ(q, 100, ਕ੍ਰਮਬੱਧ) != 42 { ਵਾਪਸ 9; }
+        ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(q, ਗ੍ਰਹਿਣ) != 42 { ਵਾਪਸ 10; }
+    }
+    ਪਰਮਾਣੂਲਿਖੋ(ਛੋਟਾ[0], 2000, ਕ੍ਰਮਬੱਧ);
+    ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਕੰਮਕਰੋ);
+    ਰੱਖ b = ਧਾਗਾਚਲਾਓ(ਕੰਮਕਰੋ);
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(a) != 0 { ਵਾਪਸ 11; }
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(b) != 0 { ਵਾਪਸ 12; }
+    ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਵੱਡਾ[0], ਗ੍ਰਹਿਣ) != 2000 { ਵਾਪਸ 13; }
+    ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਛੋਟਾ[0], ਗ੍ਰਹਿਣ) != 0 { ਵਾਪਸ 14; }
+    ਵਾਪਸ x;
+}

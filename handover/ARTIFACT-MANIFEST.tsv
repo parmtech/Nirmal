@@ -1,0 +1,27 @@
+path	bytes	sha256	location
+nirmal-per-boli-bache-list.txt	10193	4830864fdd2eeb2cd42dd2792fa36b7d1169ec3872307e0d5abb9d3c69e6c30f	local workspace (not uploaded: owner-supplied/dataset rights unverified)
+nirmal-per-boli-dataset-31-130.tsv	22569	1400eac69816bffffdf2c96a24572d528d01f7d35bf0aa1c4b164ca591d91e00	local workspace (not uploaded: owner-supplied/dataset rights unverified)
+nirmal-per-boli-forms-2000.tsv	558480	cfd7faa0af6a357c770111ed515c2377b55d645ff359c53d661090e1ff14ab2c	local workspace (not uploaded: owner-supplied/dataset rights unverified)
+nirmal-per-boli-forms-2560-dict.tsv	753506	3ba5ade26b1f25f327006cf7ccb93e7d1cb029e4537f0459526682f9b470fb36	local workspace (not uploaded: owner-supplied/dataset rights unverified)
+proactivity/nirmal-dictionary-review/Nirmal-2752-forms-corrected-PROPOSED.tsv	762353	0ac8da93ac65eea29ffa6ae8c66fb6553743043e4df1b3049c7ffd058b9a89a7	local workspace (not uploaded: owner-supplied/dataset rights unverified)
+proactivity/nirmal-round3-gate/Nirmal-Round-3-Change-Log.tsv	1028392	bbaad512754a339905af52f3078cb2fd087c8afe15f0a855b81af98bb776a123	local workspace (not uploaded: owner-supplied/dataset rights unverified)
+proactivity/nirmal-round3-gate/Nirmal-Round-3-Corrected.tsv	753506	3ba5ade26b1f25f327006cf7ccb93e7d1cb029e4537f0459526682f9b470fb36	local workspace (not uploaded: owner-supplied/dataset rights unverified)
+proactivity/nirmal-round3-gate/Nirmal-Round-3-Manifest-Validation.md	2295	3172ba12c0f17899f1405fa0783953c49127de54b72dfbd25bb22a4e89804f43	local workspace (not uploaded: owner-supplied/dataset rights unverified)
+proactivity/nirmal-round3/2752-round3-sudhaari.tsv	753506	3ba5ade26b1f25f327006cf7ccb93e7d1cb029e4537f0459526682f9b470fb36	local workspace (not uploaded: owner-supplied/dataset rights unverified)
+user/files/Nirmal-Muse-AI-Master-Prompt_1__1_eoys.txt	10651	f9d136c733686545888ff926cd8f361e8cdf84f17ea5948c2ca8ad28e8686215	local workspace (not uploaded: owner-supplied/dataset rights unverified)
+user/files/Nirmal-Muse-AI-Master-Prompt_3_fc4e.txt	10651	f9d136c733686545888ff926cd8f361e8cdf84f17ea5948c2ca8ad28e8686215	local workspace (not uploaded: owner-supplied/dataset rights unverified)
+user/files/Nirmal-Muse-Consolidated-Fix-Kit-v0.4_6_2dru.zip	621984	c256f77195e58fdba22b56dad0fa375f0862dbb195ca51884f7623b325cb22df	local workspace (not uploaded: owner-supplied/dataset rights unverified)
+user/files/Nirmal-Muse-Punjabi-Handoff-v0.2_2_cdco.zip	646296	02165cd096fa82bf949be0beb2f6e789b74a4424daff5e3d376f04e347748046	local workspace (not uploaded: owner-supplied/dataset rights unverified)
+user/files/Nirmal-Muse-Punjabi-Handoff-v0.2_4_ormt.zip	646296	02165cd096fa82bf949be0beb2f6e789b74a4424daff5e3d376f04e347748046	local workspace (not uploaded: owner-supplied/dataset rights unverified)
+user/files/Nirmal-Punjabi-Unified-Dictionary-v0.1_0_jy45.zip	160919	abdf79f376728e1f4b7ff6d57080241913285274b43e6af28432a3fd594ea434	local workspace (not uploaded: owner-supplied/dataset rights unverified)
+user/files/Nirmal-Round-2-Review-for-Muse_5_0tx0.txt	98755	41ce8ac24c4276dd8ad7ce6b8e8fe040c365c9db603c3bad800721c005c61c26	local workspace (not uploaded: owner-supplied/dataset rights unverified)
+handover/preserved-nirmal-c01.patch	27618	16acd36689e701184ab733f80c7bd73a678fe03c745c76392de484a0eafd6389	this branch
+handover/preserved-nirmal-c02.patch	17884	3ed4a7e98c4b98dc9b3458c807426992540f5bc828fcaa7ce02b6ae9fd455a21	this branch
+handover/preserved-nirmal-c06.patch	9497	8896638f7f2a23bfd4496894fc1f4a8c2891df7057afbbadcda75a7f6deeba2d	this branch
+handover/preserved-nirmal-c15.patch	7579	b428a27cb4b7176c2a819f2d054b2c9a269380a10d37eebb39da10759009e95e	this branch
+handover/preserved-nirmal-c18.patch	4542	ae22a9cd7ea4c007f2e68fb88c56a119a3724baa53018cb5c6f1371c499973eb	this branch
+handover/preserved-nirmal-c19.patch	571647	e5cb7494b790ff07ccd3d9b770fa815664725ed609f0052cb14b53cd601bb961	this branch
+handover/preserved-nirmal-n1.patch	6395	e141db7e56dc95c9d5ad525a535517df628c867a63aea46cd2d5ca51b7312302	this branch
+handover/preserved-nirmal-n1-e125.patch	18506	5892d14969bbbb883d01b87d49967de89f46d2270291d44d9140bd52123facca	this branch
+handover/preserved-nirmal-n1-infer.patch	59027	d36dcbaba5a0eee4e5b6710521fe60740828adac7a75b8a0aedfb0a8b06f4888	this branch
+handover/preserved-nirmal-n1-loop.patch	88474	1b281034d37926d0746dd3df63fc92e83d6299870604bd2ca0e5ca60a0a4581a	this branch
