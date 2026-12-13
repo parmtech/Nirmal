@@ -212,3 +212,36 @@ matches on the 2,752-row editorial corpus, not semantic correctness or
 language coverage. Source-only matches and evidence for the 14 held keys
 do not promote a record or change any runtime intent, permission, compiler
 or kernel behavior. All 332 corpus holdouts remain unchanged.
+
+## v0.8 — cumulative source catalog and incremental acquisition
+
+Verified previous batch: Actions run 49097012701, artifact 16668763698,
+200 source lexemes, 597 senses, 3,078 form records. The cumulative tool
+reconciles the pinned previous payload with every saved original response
+and revision receipt before reusing it. The previous artifact must be
+available; there is no synthetic or silent fresh-data fallback.
+
+    python3 dictionary/npud_wikidata_catalog.py /local/new-catalog-directory --previous /local/previous-batch --new-limit 400
+
+Discover up to 10,001 distinct Punjabi Q58635 lexeme IDs from the official
+query endpoint. The result is a catalog of IDs, not a dictionary; reaching
+the query limit is explicitly reported as truncation. Select no more than
+400 previously unseen IDs for sequential requests of at most 20 entities,
+reusing the prior 200 without refreshing them. Thus the result is a
+cumulative research snapshot containing revisions acquired at different
+times, not a transactionally current source dump. If more records remain,
+use an appropriate bulk dump/export instead of unbounded API requests.
+Wikidata source guidance: https://www.wikidata.org/wiki/Wikidata:Data_access .
+Punjabi Q58635 covers both sides of Punjab according to the source's
+lexeme language model; Saraiki and Hindko remain distinct tracks:
+https://www.wikidata.org/wiki/Wikidata:Lexicographical_data/Documentation/Lexeme_languages .
+No dialect is inferred from a script.
+
+The successful run retains the catalog, plan, prior raw evidence, new raw
+receipts, quarantined rows, accepted JSONL, SQLite and coverage report.
+The workflow requests 90-day artifact retention, subject to GitHub policy.
+It is bounded to its acquisition branch or manual dispatch. Normal
+dictionary CI remains offline. No rights claim beyond the structured CC0
+policy, no permanent publication, no automatic lexical/semantic approval,
+and no mutation of the original 341 senses, 14 lexical holds or 332 corpus
+holds. Counts of keys or forms are not counts of unique words.
