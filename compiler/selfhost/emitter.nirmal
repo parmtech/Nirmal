@@ -33,6 +33,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਖ਼ਤਚਾਲਕ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਇਕਕੇਂਦਰਚਾਲਕ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਾਇਬਰੇਰੀਚਾਲਕ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਾਂਚਪੜਾਅ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬੇਸਅੰਕ: [ਪੂਰਨ੩੨; 32];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਰਤੋਂਝੰਡੇ: [ਪੂਰਨ੩੨; 16];
 // E126: statement-context call result discard flag;
@@ -9602,6 +9603,7 @@
         }
     }
     ਜੇ ਪਹਿਲੀਫਾਈਲ == 0 { ਵਾਪਸ 1; }
+    ਜਾਂਚਪੜਾਅ[0] = 1;
     ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(ਪਹਿਲੀਫਾਈਲ));
     ਜੇ ਲੰਬਾਈ(s) == 0 { ਵਾਪਸ 1; }
     ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0] = 0;
@@ -9638,6 +9640,7 @@
         ਫਾਈਲਸੂਚਕ = ਫਾਈਲਸੂਚਕ + 1;
         }
     }
+    ਜਾਂਚਪੜਾਅ[0] = 2;
     ਜੇ ਟਿੱਪਣੀਸਾਫ਼() == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ ਸਾਂਚਾਵਿਸਤਾਰ(s) == ਝੂਠ { ਵਾਪਸ 1; }
     ਪਾਠਗਿਣਤੀ[0] = 0;
@@ -9738,6 +9741,7 @@
     ਭੰਡਾਰਕੁੱਲਆਕਾਰ[0] = 0;
     ਬਣਤਰਗਿਣਤੀ[0] = 0;
     ਚੋਣਗਿਣਤੀ[0] = 0;
+    ਜਾਂਚਪੜਾਅ[0] = 3;
     ਕਿਸਮਅਗਾਊਂਇਕੱਠੇ(s);
     ਖਾਲੀਥਾਂ(s);
     ਜਦਤੱਕ ਕਰਸਰ[0] < ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0] {
@@ -9928,9 +9932,13 @@
         ਜੇ ਮੋਡੀਊਲਹਾਲਤ[ਚੱਕਰਮੋਡ] == 0 && ਚੱਕਰਜਾਂਚ(s, ਚੱਕਰਮੋਡ) { ਵਾਪਸ 1; }
         ਚੱਕਰਮੋਡ = ਚੱਕਰਮੋਡ + 1;
     }
+    ਜਾਂਚਪੜਾਅ[0] = 4;
     ਜੇ ਪਹੁੰਚਜਾਂਚ(s) == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ ਸਖ਼ਤਚਾਲਕ[0] == 1 {
-        ਜੇ ਭੰਡਾਰਗਿਣਤੀ[0] > 0 && ਧਾਗਾਹੈ[0] == 0 && ਇਕਕੇਂਦਰਚਾਲਕ[0] == 0 { ਵਾਪਸ 1; }
+        ਜੇ ਭੰਡਾਰਗਿਣਤੀ[0] > 0 && ਧਾਗਾਹੈ[0] == 0 && ਇਕਕੇਂਦਰਚਾਲਕ[0] == 0 {
+            ਜਾਂਚਪੜਾਅ[0] = 5;
+            ਵਾਪਸ 1;
+        }
         // Check unused/private function bodies, too.
         ਬਦਲ ਜਾਂਚਕੰਮ = 0;
         ਜਦਤੱਕ ਜਾਂਚਕੰਮ < ਕੰਮਗਿਣਤੀ[0] {
@@ -9946,6 +9954,7 @@
     // owner da drop kadey nahi chalda, overwrite double
     // ownership banda hai (stage0 reject; typed storage
     // emitter-ahead barkarar, sirf droppable band).
+    ਜਾਂਚਪੜਾਅ[0] = 3;
     ਬਦਲ ਭਜਾਂਚ = 0;
     ਜਦਤੱਕ ਭਜਾਂਚ < ਭੰਡਾਰਗਿਣਤੀ[0] {
         ਜੇ ਭੰਡਾਰਕਿਸਮ[ਭਜਾਂਚ] >= 100 && ਭੰਡਾਰਕਿਸਮ[ਭਜਾਂਚ] < 200
@@ -10109,7 +10118,11 @@
         ਜੇ r == 1 && ਕੰਮਵਾਪਸੀ[idx] == 3 {
             ਸਫਾਈਸੀਮਾ(0);
             ਲਿਖੋ("ret void\n");
-        } ਨਹੀਂਤਾਂ ਜੇ r != 2 { ਵਾਪਸ 1; }
+        } ਨਹੀਂਤਾਂ ਜੇ r != 2 {
+            ਜਾਂਚਪੜਾਅ[0] = 6;
+            ਜੇ r == 1 { ਜਾਂਚਪੜਾਅ[0] = 7; }
+            ਵਾਪਸ 1;
+        }
         ਜੇ ਜਾਲਸਾਂਝਾ[0] >= 0 {
             ਲੇਬਲਪਰਿਭਾਸ਼ਾ(ਜਾਲਸਾਂਝਾ[0]);
             ਲਿਖੋ("call void @llvm.trap()\nunreachable\n");
@@ -10131,19 +10144,37 @@
     ਵਾਪਸ 42;
 }
 
-// E172 error output: pehlan reject te emitter chup si
-// (stderr 0B, stdout partial IR), stage0 stderr te
-// file:line:col + code + hint dinda hai. Language vich
-// stderr builtin hai hi nahi, is layi wrapper rc==1 te
-// stdout akheer vich ikko generic Punjabi error comment
-// line paunda hai (partial IR pehlan hi use joga nahi,
-// consumer rc check karda hai). Asal wajah/position
-// emitter kol hai hi nahi — stage0 check wal ishara
-// sach hai, exact copy da daava nahi.
+// The installed driver relays this final record to stderr on rejection.
+// The cursor is in the combined, expanded source, so report a byte offset
+// near the rejection without attributing it to a particular original file.
+ਕੰਮ ਚਾਲਕਗ਼ਲਤੀ() {
+    ਲਿਖੋ("\n; nirmal-diagnostic: ਗ਼ਲਤੀ: ");
+    ਜੇ ਜਾਂਚਪੜਾਅ[0] == 1 {
+        ਲਿਖੋ("could not read source, source was empty, or source exceeded the size limit");
+    } ਨਹੀਂਤਾਂ ਜੇ ਜਾਂਚਪੜਾਅ[0] == 2 {
+        ਲਿਖੋ("invalid token, comment, or generic expansion");
+    } ਨਹੀਂਤਾਂ ਜੇ ਜਾਂਚਪੜਾਅ[0] == 3 {
+        ਲਿਖੋ("invalid declaration or module");
+    } ਨਹੀਂਤਾਂ ਜੇ ਜਾਂਚਪੜਾਅ[0] == 4 {
+        ਲਿਖੋ("entry function is missing or has an invalid signature");
+    } ਨਹੀਂਤਾਂ ਜੇ ਜਾਂਚਪੜਾਅ[0] == 5 {
+        ਲਿਖੋ("nonthreaded storage requires an explicit --single-core promise");
+    } ਨਹੀਂਤਾਂ ਜੇ ਜਾਂਚਪੜਾਅ[0] == 6 || ਜਾਂਚਪੜਾਅ[0] == 7 {
+        ਜੇ ਜਾਂਚਪੜਾਅ[0] == 7 { ਲਿਖੋ("missing return in function body"); }
+        ਨਹੀਂਤਾਂ { ਲਿਖੋ("invalid function body"); }
+        ਲਿਖੋ(" near expanded source byte ");
+        ਸੰਖਿਆਛਾਪੋ(ਕਰਸਰ[0]);
+    } ਨਹੀਂਤਾਂ {
+        ਲਿਖੋ("invalid emitter arguments");
+    }
+    ਲਿਖੋ("\n");
+}
+
 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
     ਬਦਲ rc = ਚਲਾਓ();
     ਜੇ rc == 1 {
-        ਲਿਖੋ("; ਗ਼ਲਤੀ: ਪ੍ਰੋਗਰਾਮ ਰੱਦ ਹੋਇਆ — ਅਸਲ ਵਜ੍ਹਾ stage0 check ਨਾਲ ਵੇਖੋ\n");
+        ਜੇ ਸਖ਼ਤਚਾਲਕ[0] == 1 { ਚਾਲਕਗ਼ਲਤੀ(); }
+        ਨਹੀਂਤਾਂ { ਲਿਖੋ("; ਗ਼ਲਤੀ: ਪ੍ਰੋਗਰਾਮ ਰੱਦ ਹੋਇਆ — ਅਸਲ ਵਜ੍ਹਾ stage0 check ਨਾਲ ਵੇਖੋ\n"); }
     }
     ਵਾਪਸ rc;
 }

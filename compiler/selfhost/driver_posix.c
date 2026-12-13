@@ -127,6 +127,38 @@ int32_t nh_slot(int32_t slot){
     if(slot<0||slot>1||!slots[slot]||nh_begin())return 1;
     return replace_last(strdup(slots[slot]));
 }
+
+/* A rejected emitter can leave partial IR. Only relay its final diagnostic. */
+static void report_emitter_rejection(const char *path) {
+    static const char prefix[] = "; nirmal-diagnostic: ";
+    char tail[512];
+    ssize_t size = 0;
+    int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    if (fd >= 0) {
+        struct stat st;
+        if (fstat(fd, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 0) {
+            off_t start = st.st_size > (off_t)sizeof(tail)
+                ? st.st_size - (off_t)sizeof(tail) : 0;
+            do {
+                size = pread(fd, tail, (size_t)(st.st_size - start), start);
+            } while (size < 0 && errno == EINTR);
+        }
+        close(fd);
+    }
+    if (size > 1 && tail[size - 1] == '\n') {
+        ssize_t start = size - 1;
+        while (start > 0 && tail[start - 1] != '\n') --start;
+        size_t length = (size_t)(size - start);
+        size_t prefix_length = sizeof(prefix) - 1;
+        if (start > 0 && length > prefix_length &&
+            memcmp(tail + start, prefix, prefix_length) == 0) {
+            fwrite(tail + start + prefix_length, 1, length - prefix_length, stderr);
+            return;
+        }
+    }
+    fputs("nirmal-self: emitter rejected the source without a diagnostic\n", stderr);
+}
+
 int32_t nh_run(int32_t slot){
     if(!argc_||!args[0][0]||slot< -1||slot>1)return 1;
     posix_spawn_file_actions_t actions;
@@ -143,7 +175,11 @@ int32_t nh_run(int32_t slot){
     if(rc){errno=rc;error("spawn");return -1;}
     int status;
     while(waitpid(child,&status,0)<0){if(errno==EINTR)continue;return -1;}
-    return WIFEXITED(status)?WEXITSTATUS(status):-1;
+    int code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    if (slot == 0 && code == 1) report_emitter_rejection(slots[slot]);
+    if (slot == 0 && code != 1 && code != 42)
+        fprintf(stderr, "nirmal-self: emitter exited unexpectedly (%d)\n", code);
+    return code;
 }
 int32_t nh_readbyte(int32_t slot,int32_t offset){
     if(slot<0||slot>1||offset<0||!slots[slot])return -1;
