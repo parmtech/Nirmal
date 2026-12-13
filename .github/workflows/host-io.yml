@@ -1,0 +1,25 @@
+name: Nirmal hosted I/O safety
+on:
+  push:
+    paths: ['compiler/src/host_io.c', 'compiler/src/utf8.h', 'compiler/tests/host_io_concurrency*', '.github/workflows/host-io.yml']
+  pull_request:
+    paths: ['compiler/src/host_io.c', 'compiler/src/utf8.h', 'compiler/tests/host_io_concurrency*', '.github/workflows/host-io.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host-io:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang-18]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Concurrent hosted runtime and non-regular append regression
+        env:
+          CC: ${{ matrix.cc }}
+        run: bash compiler/tests/host_io_concurrency.sh
