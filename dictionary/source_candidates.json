@@ -11,7 +11,16 @@
       "license_evidence_url": "https://www.wikidata.org/wiki/Wikidata:Licensing",
       "license_id": "CC0-1.0",
       "rights_note": "Official structured Lexeme data is CC0. Pilot retrieves structured entity JSON only, no media or referenced works. No human or linguistic certification.",
-      "status": "bounded_pilot_pending"
+      "status": "six_lexeme_pilot_verified_bounded_batch_pending",
+      "verified_pilot": {
+        "run_id": 49089327346,
+        "lexemes": 6,
+        "senses": 42,
+        "indexed_form_records": 882,
+        "payload_sha256": "52ac1c184ced98712ca2aacd0f2c8b0a54e13b1a31d3000f49e1577cd3f62129",
+        "artifact_id": 16665458313
+      },
+      "batch_discovery": "https://www.wikidata.org/wiki/Wikidata:Lexicographical_data/Documentation/Languages/pa/modeling"
     },
     {
       "candidate_id": "kaikki-enwiktionary-pa",

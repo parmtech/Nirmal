@@ -1,0 +1,39 @@
+name: Nirmal Wikidata bounded lexical batch
+on:
+  push:
+    branches: ['codex/npud-wikidata-batch-20261213']
+    paths: ['dictionary/npud_wikidata_batch.py', 'dictionary/npud_wikidata.py', 'dictionary/npud_import.py', '.github/workflows/wikidata-batch.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-batch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Acquire bounded official CC0 lexeme batch
+        run: |
+          set -euo pipefail
+          python3 dictionary/npud_wikidata_batch.py "$RUNNER_TEMP/npud-wikidata-batch" --limit 200
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"npud-wikidata-batch"
+          d=json.loads((p/"batch-report.json").read_text())
+          metrics={k:v for k,v in d.items() if k not in {"sense_records_by_gloss_language","indexed_form_records_by_script"}}
+          print("::notice title=Real Wikidata lexical batch::"+json.dumps(metrics,sort_keys=True))
+          print("::notice title=Source form and gloss breakdown::"+json.dumps({k:d[k] for k in ("sense_records_by_gloss_language","indexed_form_records_by_script")},sort_keys=True))
+          q=json.loads((p/"quarantine.json").read_text())
+          for row in q[:20]:
+              print("::notice title=Quarantined source record::"+json.dumps(row,ensure_ascii=True).replace("%","%25"))
+          PY
+      - name: Retain successful structured CC0 research snapshot
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: wikidata-cc0-batch-${{ github.sha }}
+          path: ${{ runner.temp }}/npud-wikidata-batch/
+          retention-days: 14
+          if-no-files-found: error
