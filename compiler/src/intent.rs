@@ -400,20 +400,18 @@ const AMBIGUOUS_LEADING: &[&str] = &["ਅਸਾਂ", "اساں", "ਹੈਗਾ",
 
 /// Pronouns that need a unique context referent (v0.10-04:
 /// ਇਹਨੂੰ/ਏਹਨੂੰ forms do not change intent or arguments).
-const PRONOUNS: &[&str] = &[
-    "ਇਹਨੂੰ",
-    "ਏਹਨੂੰ",
-    "ਇਹਨੂ",
-    "ਉਹਨੂੰ",
-    "ਓਹਨੂੰ",
-    "ehnu",
-    "ohnu",
-    "ایہنوں",
-    "اوہنوں",
-    "ਇਹ",
-    "ਓਹ",
-    "ਉਹ",
-];
+// Conservative, non-authorizing grammar words for implicit references.
+// A singleton candidate is not evidence that an unknown name denotes it.
+// This is a tested resolver subset, not a dictionary or regional certification.
+const IMPLICIT_CONTEXT_WORDS: &[&str] = &["ਇਹਨੂੰ", "ਏਹਨੂੰ", "ਇਹਨੂ", "ਉਹਨੂੰ", "ਓਹਨੂੰ", "ਇਸਨੂੰ", "ਓਸਨੂੰ", "ਏਸਨੂੰ", "ਇਹ", "ਏਹ", "ਏਸ", "ਓਸ", "ਇਸ", "ਏ", "ਉਹ", "ਓਹ", "ehnu", "ohnu", "eh", "oh", "es", "os", "ایہنوں", "اوہنوں", "اسنوں", "اوسنوں", "اے", "اوہ", "اس", "اوس", "this", "that", "ਇਹਦਾ", "ਉਹਦਾ", "यह", "इसे", "वो", "वह", "ਫਾਈਲ", "ਫਾਇਲ", "ਫ਼ਾਈਲ", "ਫ਼ਾਈਲ", "فائل", "file", "फ़ाइल", "फाइल", "ਦੇ", "ਦਿਓ", "ਦਿਉ", "ਦੇਓ", "ਕਰ", "ਕਰੋ", "ਕਰੀਂ", "ਕਰਕੇ", "ਦੋ", "de", "deo", "dio", "kar", "karo", "karke", "کر", "کرو", "دے", "دو", "ڈے", "ਛੱਡ", "چھڈ", "ਡੇ", "ਵਾਲੀ", "ਵਾਲਾ", "wali", "wala", "ਨੂੰ", "nu", "ਨੂ", "ਕਿਰਪਾ", "ਮਿਹਰਬਾਨੀ", "ਮਹਿਰਬਾਨੀ", "kirpa", "meharbani", "mehrbani", "مہربانی", "کے", "ਹੁਣ", "ਹੁਣੇ", "hun", "hunne", "ہنڑ", "ਜੀ", "ਸਾਹਿਬ", "please", "bai", "ਬਈ", "ਤੁਸੀਂ", "दो", "दीजिए"];
+
+fn implicit_context_word(word: &str) -> bool {
+    IMPLICIT_CONTEXT_WORDS.contains(&word)
+        || VERBS.iter().any(|(_, aliases)| aliases.contains(&word))
+        || NEGATION.contains(&word)
+        || CORRECTION.contains(&word)
+        || joined_negation(word)
+}
 
 fn tokens(text: &str) -> Vec<&str> {
     text.split_whitespace()
@@ -444,6 +442,8 @@ fn clause_words(text: &str) -> Vec<(&str, usize)> {
 fn question_for(text: &str, candidates: &[String]) -> String {
     let base = if text.chars().any(|c| ('\u{600}'..='\u{6ff}').contains(&c)) {
         "تہاڈا مطلب ایہ سی؟"
+    } else if text.chars().any(|c| ('\u{0a00}'..='\u{0a7f}').contains(&c)) {
+        "ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?"
     } else if text.chars().any(|c| c.is_ascii_alphabetic()) {
         "tuhada matlab eh si?"
     } else {
@@ -684,7 +684,9 @@ pub fn resolve(text: &str, referents: &[&str]) -> Resolution {
     // rather than guessing. Plain unnamed requests still use context.
     let unresolved_path = text.split_whitespace().any(|raw| {
         let path_like = raw.contains('.') || raw.contains('/') || raw.contains('\\');
-        if !path_like { return false; }
+        // Exact referent tokens also need this check even when the
+        // name has no extension (e.g. report! and report).
+        if !path_like && !referents.contains(&raw) { return false; }
         let parsed = clause_words(raw);
         !referents.contains(&raw) || parsed.len() != 1 || parsed[0].0 != raw
     });
@@ -713,7 +715,9 @@ pub fn resolve(text: &str, referents: &[&str]) -> Resolution {
     }
     let referent = match (explicit, explicit_count) {
         (Some(one), 1) => one.to_string(),
-        (None, 0) if referents.len() == 1 => referents[0].to_string(),
+        (None, 0) if referents.len() == 1
+            && !referents[0].is_empty()
+            && all_words.iter().all(|word| implicit_context_word(word)) => referents[0].to_string(),
         _ => {
             let candidates: Vec<String> = referents.iter().map(|r| r.to_string()).collect();
             return Resolution::Clarify {
@@ -722,8 +726,6 @@ pub fn resolve(text: &str, referents: &[&str]) -> Resolution {
             };
         }
     };
-    let _ = PRONOUNS; // pronoun presence never changes the result:
-                      // unique context resolves, else clarify above.
     if intent == Intent::Remove {
         // There is no generic remove executor yet. Do not offer delete
         // confirmation: the user must specify the intended operation.
@@ -766,17 +768,13 @@ mod tests {
                 "{text}"
             );
         }
-        for text in ["ਓਹ ਵਾਲੀ ਫਾਇਲ ਵਿਖਾ", "ਪਿਛਲੀ ਵਾਲੀ ਦਿਖਾ"]
-        {
-            assert_eq!(
-                resolve(text, &["report.txt"]),
-                Resolution::Act {
-                    intent: Intent::Show,
-                    referent: "report.txt".into()
-                },
-                "{text}"
-            );
-        }
+        assert_eq!(
+            resolve("ਓਹ ਵਾਲੀ ਫਾਇਲ ਵਿਖਾ", &["report.txt"]),
+            Resolution::Act { intent: Intent::Show, referent: "report.txt".into() }
+        );
+        // History is not represented by a list of accessible names.
+        // Do not silently treat the only available file as the previous one.
+        assert!(matches!(resolve("ਪਿਛਲੀ ਵਾਲੀ ਦਿਖਾ", &["report.txt"]), Resolution::Clarify { .. }));
     }
 
     #[test]
@@ -852,6 +850,45 @@ mod tests {
         assert!(matches!(resolve("ਨਾ ਮਿਟਾ, ਹਟਾ ਦੇ", &refs), Resolution::Clarify { .. }));
         assert!(matches!(resolve("ਮਿਟਾ ਦੇ", &refs), Resolution::Confirm { intent: Intent::Delete, .. }));
         assert!(canonical_call(&Resolution::Act { intent: Intent::Remove, referent: "report.txt".into() }).is_none());
+    }
+
+    #[test]
+    fn singleton_context_does_not_invent_an_unknown_referent() {
+        let refs = ["report.txt"];
+        for text in [
+            "open invoices", "show missing", "delete invoices",
+            "ਖਾਤਾ ਖੋਲ੍ਹ ਦੇ", "ਫਲਾਣਾ ਵਿਖਾ ਦੇ", "ਹਿਸਾਬ ਮਿਟਾ ਦੇ",
+            "ehnu khol account", "کھاتا کھول دے", "खाता खोलो",
+            "ਏਥੇ ਵਾਲੀ ਫਾਈਲ ਖੋਲ੍ਹ ਦੇ", "ਓਥੇ ਵਾਲੀ ਵਿਖਾ ਦੇ",
+            "ਪਿਛਲੀ ਵਾਲੀ ਦਿਖਾ", "open invoices actually show",
+            "ਤੁਸਾਂ ਇਹਨੂੰ ਵਖਾ ਦੇ", "ਤੁਸੀ ਇਹਨੂੰ ਦਿਖਾ ਦੇ",
+        ] {
+            let result = resolve(text, &refs);
+            assert!(matches!(result, Resolution::Clarify { .. }), "{text}: {result:?}");
+            assert!(canonical_call(&result).is_none(), "{text}");
+        }
+        assert!(matches!(resolve("open", &[""]), Resolution::Clarify { .. }));
+        assert_eq!(resolve("open invoices", &["invoices", "report.txt"]),
+            Resolution::Act { intent: Intent::Open, referent: "invoices".into() });
+        assert!(matches!(resolve("open report!", &["report", "report!"]), Resolution::Clarify { .. }));
+        assert!(matches!(resolve("open notes,", &["notes,"]), Resolution::Clarify { .. }));
+        assert_eq!(resolve("ਕਿਰਪਾ ਕਰਕੇ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ", &refs),
+            Resolution::Act { intent: Intent::Open, referent: "report.txt".into() });
+        assert!(matches!(resolve("ਤੁਸੀਂ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦਿਓ", &refs), Resolution::Act { intent: Intent::Open, .. }));
+        let Resolution::Clarify { question, .. } = resolve("ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ", &["a.txt", "b.txt"]) else { panic!("clarify expected") };
+        assert!(question.starts_with("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?"));
+        assert!(question_for("ਖਾਤਾ ਖੋਲ੍ਹ report.txt", &[]).starts_with("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?"));
+    }
+
+    #[test]
+    fn implicit_context_vocabulary_matches_selfhost() {
+        // The source-only Nirmal counterpart has a separate static table.
+        // Guard the exact ordered list against drift until generation is shared.
+        let source = include_str!("../selfhost/intent.nirmal");
+        let marker = "// IMPLICIT_CONTEXT_WORDS_PARITY\n    ਵਾਪਸ ਸਾਰਣੀਵਿੱਚ(\"";
+        let table = source.split_once(marker).expect("selfhost context marker").1
+            .split_once("\", s, start, len)").expect("selfhost context end").0;
+        assert_eq!(table.split_whitespace().collect::<Vec<_>>(), IMPLICIT_CONTEXT_WORDS);
     }
 
     #[test]

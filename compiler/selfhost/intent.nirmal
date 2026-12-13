@@ -190,6 +190,17 @@
     ਵਾਪਸ ਝੂਠ;
 }
 
+// Context-only grammar vocabulary; unknown words cannot select the
+// only file by accident. The Rust unit test checks table parity.
+ਕੰਮ ਸੰਦਰਭਸ਼ਬਦ(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    // IMPLICIT_CONTEXT_WORDS_PARITY
+    ਵਾਪਸ ਸਾਰਣੀਵਿੱਚ("ਇਹਨੂੰ ਏਹਨੂੰ ਇਹਨੂ ਉਹਨੂੰ ਓਹਨੂੰ ਇਸਨੂੰ ਓਸਨੂੰ ਏਸਨੂੰ ਇਹ ਏਹ ਏਸ ਓਸ ਇਸ ਏ ਉਹ ਓਹ ehnu ohnu eh oh es os ایہنوں اوہنوں اسنوں اوسنوں اے اوہ اس اوس this that ਇਹਦਾ ਉਹਦਾ यह इसे वो वह ਫਾਈਲ ਫਾਇਲ ਫ਼ਾਈਲ ਫ਼ਾਈਲ فائل file फ़ाइल फाइल ਦੇ ਦਿਓ ਦਿਉ ਦੇਓ ਕਰ ਕਰੋ ਕਰੀਂ ਕਰਕੇ ਦੋ de deo dio kar karo karke کر کرو دے دو ڈے ਛੱਡ چھڈ ਡੇ ਵਾਲੀ ਵਾਲਾ wali wala ਨੂੰ nu ਨੂ ਕਿਰਪਾ ਮਿਹਰਬਾਨੀ ਮਹਿਰਬਾਨੀ kirpa meharbani mehrbani مہربانی کے ਹੁਣ ਹੁਣੇ hun hunne ہنڑ ਜੀ ਸਾਹਿਬ please bai ਬਈ ਤੁਸੀਂ दो दीजिए", s, start, len)
+        || ਕਿਰਿਆਮਾਸਕ(s, start, len) != 0
+        || ਨਕਾਰਸ਼ਬਦ(s, start, len)
+        || ਜੁੜਿਆਨਕਾਰ(s, start, len)
+        || ਸਾਰਣੀਵਿੱਚ("ਸਗੋਂ ਬਲਕਿ actually sorry ਮਾਫ਼ بلکہ", s, start, len);
+}
+
 ਕੰਮ ਮਾਸਕਇਰਾਦਾ(mask: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     // Lowest set bit, same as the Rust resolver's trailing_zeros.
     ਜੇ (mask & 1) != 0 { ਵਾਪਸ 0; }
@@ -323,7 +334,7 @@
                 ਜੇ c == 44 || c == 59 { boundary = ਸੱਚ; }
                 i = i + 1;
             }
-            ਜੇ pathlike {
+            ਜੇ pathlike || ਹਵਾਲਾਹੈ(text, ws, i - ws, refs, refcount) {
                 ਜੇ ਹਵਾਲਾਹੈ(text, ws, i - ws, refs, refcount) == ਝੂਠ
                     || boundary || ਵਿਰਾਮਚਿੰਨ੍ਹ(ਬਾਈਟ(text, ws))
                     || ਵਿਰਾਮਚਿੰਨ੍ਹ(ਬਾਈਟ(text, i - 1)) { ਵਾਪਸ 2000; }
@@ -359,7 +370,14 @@
     }
     ਬਦਲ refidx = -1;
     ਜੇ foundcount == 1 { refidx = found; }
-    ਨਹੀਂਤਾਂ ਜੇ foundcount == 0 && refcount == 1 { refidx = 0; }
+    ਨਹੀਂਤਾਂ ਜੇ foundcount == 0 && refcount == 1 {
+        ਬਦਲ w = 0;
+        ਜਦਤੱਕ w < count {
+            ਜੇ ਸੰਦਰਭਸ਼ਬਦ(text, ਸ਼ਬਦਸ਼ੁਰੂ[w], ਸ਼ਬਦਲੰਬ[w]) == ਝੂਠ { ਵਾਪਸ 2000; }
+            w = w + 1;
+        }
+        refidx = 0;
+    }
     ਨਹੀਂਤਾਂ { ਵਾਪਸ 2000; }
     // Generic remove has no service route. Clarification, not deletion.
     ਜੇ intent == 3 { ਵਾਪਸ 2000; }
@@ -372,15 +390,22 @@
 // Clarification script: 2 Shahmukhi, 1 Roman, 0 Gurmukhi.
 ਕੰਮ ਸਕਰਿਪਟ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਬਦਲ roman = ਝੂਠ;
+    ਬਦਲ gurmukhi = ਝੂਠ;
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
         ਬਦਲ b = ਬਾਈਟ(s, i);
         ਜੇ b >= 216 && b <= 219 { ਵਾਪਸ 2; }
+        // U+0A00..U+0A7F: E0 A8/A9 xx.
+        ਜੇ b == 224 && i + 2 < ਲੰਬਾਈ(s) {
+            ਬਦਲ second = ਬਾਈਟ(s, i + 1);
+            ਜੇ second == 168 || second == 169 { gurmukhi = ਸੱਚ; }
+        }
         ਜੇ (b >= 65 && b <= 90) || (b >= 97 && b <= 122) {
             roman = ਸੱਚ;
         }
         i = i + 1;
     }
+    ਜੇ gurmukhi { ਵਾਪਸ 0; }
     ਜੇ roman { ਵਾਪਸ 1; }
     ਵਾਪਸ 0;
 }
@@ -681,6 +706,27 @@
     ਜੇ ਹੱਲ("ਹਟਾ ਦੇ, ਮਿਟਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
     ਜੇ ਹੱਲ("ਨਾ ਮਿਟਾ, ਹਟਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
     ਜੇ ਹੱਲ("ਮਿਟਾ ਦੇ", "report.txt") != 1201 { fail = fail + 1; }
+    // Unknown plain names, unsupported history/location, and unclear actors.
+    ਜੇ ਹੱਲ("open invoices", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("show missing", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("delete invoices", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਖਾਤਾ ਖੋਲ੍ਹ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਫਲਾਣਾ ਵਿਖਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਹਿਸਾਬ ਮਿਟਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ehnu khol account", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("کھاتا کھول دے", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("खाता खोलो", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਏਥੇ ਵਾਲੀ ਫਾਈਲ ਖੋਲ੍ਹ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਓਥੇ ਵਾਲੀ ਵਿਖਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਪਿਛਲੀ ਵਾਲੀ ਦਿਖਾ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("open invoices actually show", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਤੁਸਾਂ ਇਹਨੂੰ ਵਖਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਤੁਸੀ ਇਹਨੂੰ ਦਿਖਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("open invoices", "invoices report.txt") != 1 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("open report!", "report report!") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("open notes,", "notes,") != 2000 { fail = fail + 1; }
+    ਜੇ ਹੱਲ("ਕਿਰਪਾ ਕਰਕੇ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ", "report.txt") != 1 { fail = fail + 1; }
+    ਜੇ ਸਕਰਿਪਟ("ਖੋਲ੍ਹ report.txt") != 0 { fail = fail + 1; }
     // P0: explicit unknown/altered filename cannot select a different file.
     ਜੇ ਹੱਲ("open missing.txt", "report.txt") != 2000 { fail = fail + 1; }
     ਜੇ ਹੱਲ("missing.txt ਖੋਲ੍ਹ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
