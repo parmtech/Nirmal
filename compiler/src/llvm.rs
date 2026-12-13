@@ -10,23 +10,37 @@ use crate::check::{
 use crate::parser::{EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::{self, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::cell::Cell;
 
-/// Opt-in FMA contraction (`--fma-contract`): `a*b+c` ikko
-/// rounding naal llvm.fma banda hai. Default OFF — plain IEEE
-/// mul+add exact rehnda hai, chup-chaap contraction nahi (E12/E13).
-static FMA_CONTRACT: AtomicBool = AtomicBool::new(false);
-pub fn set_fma_contract(on: bool) {
-    FMA_CONTRACT.store(on, Ordering::Relaxed);
+/// Immutable options for a single LLVM lowering invocation. The defaults
+/// preserve ordinary IEEE evaluation order; opt-in flags may change rounding.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CodegenOptions {
+    pub fma_contract: bool,
+    pub float_reassoc: bool,
 }
 
-/// Opt-in float reassociation (`--float-reassoc`): fadd/fmul te
-/// `reassoc` flag, taan jo reduction vectorize ho sake. Default
-/// OFF — exact IEEE order. Sirf reassoc, nnan/ninf bilkul nahi:
-/// NaN/Inf semantics barkarar, sirf rounding order badal sakda.
-static FLOAT_REASSOC: AtomicBool = AtomicBool::new(false);
+// Compatibility for callers of the original setters. State is thread-local
+// and snapshotted once at emit_module entry, never read during lowering.
+// New embedding code should call emit_module_with_options directly.
+std::thread_local! {
+    static LEGACY_OPTIONS: Cell<CodegenOptions> = const {
+        Cell::new(CodegenOptions { fma_contract: false, float_reassoc: false })
+    };
+}
+pub fn set_fma_contract(on: bool) {
+    LEGACY_OPTIONS.with(|cell| {
+        let mut options = cell.get();
+        options.fma_contract = on;
+        cell.set(options);
+    });
+}
 pub fn set_float_reassoc(on: bool) {
-    FLOAT_REASSOC.store(on, Ordering::Relaxed);
+    LEGACY_OPTIONS.with(|cell| {
+        let mut options = cell.get();
+        options.float_reassoc = on;
+        cell.set(options);
+    });
 }
 
 const PRELUDE: &str = r#"target triple = "x86_64-unknown-linux-gnu"
@@ -492,6 +506,21 @@ pub fn emit_module(
     entry: Option<&str>,
     exports: &[(&str, &str)],
 ) -> Result<String, String> {
+    let options = LEGACY_OPTIONS.with(|cell| cell.get());
+    emit_module_with_options(functions, storage, structs, enums, entry, exports, options)
+}
+
+/// Compile with an explicit immutable configuration, independent of any
+/// other compilation or legacy setter on this thread.
+pub fn emit_module_with_options(
+    functions: &[Function],
+    storage: &[Storage],
+    structs: &[StructDecl],
+    enums: &[EnumDecl],
+    entry: Option<&str>,
+    exports: &[(&str, &str)],
+    options: CodegenOptions,
+) -> Result<String, String> {
     check_module(functions, storage, structs, enums)?;
     // Partition specialization: clone each partitioned worker per
     // literal id with the id substituted, so the masked offset
@@ -594,7 +623,7 @@ pub fn emit_module(
         .collect();
     let mut texts = TextSupport::default();
     for (id, f) in functions.iter().enumerate() {
-        Lowering::new(&signatures, &arrays, &mut texts, structs, enums, &drop_fns).function(
+        Lowering::new(&signatures, &arrays, &mut texts, structs, enums, &drop_fns, options).function(
             id,
             f,
             &mut ir,
@@ -818,6 +847,7 @@ type LoopTargets = Option<(usize, usize, usize)>; // condition, exit, scope dept
 type Owned<'a> = (&'a str, Ty, usize, Option<usize>);
 
 struct Lowering<'a, 'pool> {
+    options: CodegenOptions,
     signatures: &'a Signatures<'a>,
     arrays: &'a Arrays<'a>,
     texts: &'pool mut TextSupport<'a>,
@@ -1456,8 +1486,10 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         structs: &'a [StructDecl],
         enums: &'a [EnumDecl],
         drop_fns: &'a HashMap<u8, String>,
+        options: CodegenOptions,
     ) -> Self {
         Self {
+            options,
             signatures,
             arrays,
             texts,
@@ -2969,7 +3001,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 }
                 // Fused a*x+b range check: one trap branch instead of
                 // two overflow intrinsics (Collatz 3*n+1 shape).
-                if (op == "+" || op == "-") && FMA_CONTRACT.load(Ordering::Relaxed) {
+                if (op == "+" || op == "-") && self.options.fma_contract {
                     if let Some(value) = self.contract_fma(op, left, right, expected) {
                         return value;
                     }
@@ -3068,7 +3100,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     // Plain IEEE operations: no fast-math flags, so no
                     // reassociation or contraction. Equality is ordered
                     // (NaN == NaN is false, v0.3-16); != is unordered.
-                    let reassoc = if FLOAT_REASSOC.load(Ordering::Relaxed)
+                    let reassoc = if self.options.float_reassoc
                         && matches!(op.as_str(), "+" | "*")
                     {
                         " reassoc"
@@ -3530,13 +3562,10 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    // Global opt-in flags: eh dono tests ikko vaari na chalan.
-    static FLAG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     use crate::parser::{parse, parse_module};
 
     #[test]
     fn fma_contract_is_opt_in_only() {
-        let _guard = FLAG_LOCK.lock().unwrap();
         // Default exact IEEE mul+add; --fma-contract naal hi
         // llvm.fma (rounding ik vaari), NaN semantics barkarar.
         let fs = parse(
@@ -3550,6 +3579,52 @@ mod tests {
         let ir = emit(&fs, None).unwrap();
         set_fma_contract(false);
         assert!(ir.contains("call double @llvm.fma.f64"), "{ir}");
+    }
+
+    #[test]
+    fn codegen_options_are_invocation_local() {
+        let source = "ਕੰਮ f(x: ਦਸ਼ਮਲਵ੬੪) -> ਦਸ਼ਮਲਵ੬੪ { ਵਾਪਸ x * 1.5 + 0.5; } ਕੰਮ g(x: ਦਸ਼ਮਲਵ੬੪, y: ਦਸ਼ਮਲਵ੬੪) -> ਦਸ਼ਮਲਵ੬੪ { ਵਾਪਸ x + y; }";
+        let fs = parse(source).unwrap();
+        let explicit = |options| emit_module_with_options(&fs, &[], &[], &[], None, &[], options).unwrap();
+        let plain = CodegenOptions::default();
+        let opted = CodegenOptions { fma_contract: true, float_reassoc: true };
+        let baseline = explicit(plain);
+        let optimized = explicit(opted);
+        assert!(!baseline.contains("llvm.fma") && !baseline.contains("reassoc"));
+        assert!(optimized.contains("call double @llvm.fma.f64"));
+        assert!(optimized.contains("fadd reassoc double"));
+        assert_eq!(explicit(plain), baseline);
+
+        // Arrange the old setters in an order that deterministically
+        // exposed process-global leakage: A sets true, B sets false,
+        // then both compile. Each must keep its own settings.
+        let ready = std::sync::Barrier::new(2);
+        let go = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            let a = scope.spawn(|| {
+                set_fma_contract(true);
+                set_float_reassoc(true);
+                ready.wait();
+                go.wait();
+                let own = parse(source).unwrap();
+                let actual = emit(&own, None).unwrap();
+                // Explicit default must override even opted-in legacy state.
+                let safe = emit_module_with_options(&own, &[], &[], &[], None, &[], plain).unwrap();
+                (actual, safe)
+            });
+            let b = scope.spawn(|| {
+                ready.wait();
+                set_fma_contract(false);
+                set_float_reassoc(false);
+                go.wait();
+                let own = parse(source).unwrap();
+                emit(&own, None).unwrap()
+            });
+            let (actual, safe) = a.join().unwrap();
+            assert_eq!(actual, optimized);
+            assert_eq!(safe, baseline);
+            assert_eq!(b.join().unwrap(), baseline);
+        });
     }
 
     #[test]
@@ -3569,7 +3644,6 @@ mod tests {
 
     #[test]
     fn float_reassoc_is_opt_in_only() {
-        let _guard = FLAG_LOCK.lock().unwrap();
         let fs = parse(
             "ਕੰਮ f(x: ਦਸ਼ਮਲਵ੬੪, y: ਦਸ਼ਮਲਵ੬੪) -> ਦਸ਼ਮਲਵ੬੪ { ਵਾਪਸ x + y; }",
         )
@@ -3646,7 +3720,6 @@ mod tests {
 
     #[test]
     fn floats_and_char_lower_at_native_width() {
-        let _guard = FLAG_LOCK.lock().unwrap();
         let fs = parse(
             "ਕੰਮ f(a: ਦਸ਼ਮਲਵ੩੨, b: ਦਸ਼ਮਲਵ੬੪, c: ਅੱਖਰ) -> ਪੂਰਨ੩੨ {
                 ਰੱਖ x: ਦਸ਼ਮਲਵ੩੨ = a * 2.0;

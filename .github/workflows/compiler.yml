@@ -1,9 +1,9 @@
 name: Nirmal compiler tests
 on:
   push:
-    paths: ['compiler/**', 'kernel/**', 'benchmarks/**', '.github/workflows/compiler.yml']
+    paths: ['compiler/**', 'kernel/**', 'benchmarks/**', 'docs/**', 'STATUS.md', 'README.md', '.github/workflows/compiler.yml']
   pull_request:
-    paths: ['compiler/**', 'kernel/**', 'benchmarks/**', '.github/workflows/compiler.yml']
+    paths: ['compiler/**', 'kernel/**', 'benchmarks/**', 'docs/**', 'STATUS.md', 'README.md', '.github/workflows/compiler.yml']
   workflow_dispatch:
 permissions:
   contents: read

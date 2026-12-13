@@ -452,14 +452,13 @@ fn question_for(text: &str, candidates: &[String]) -> String {
     format!("{base} {}", numbered.join(" "))
 }
 
-/// Identical allowlisted service call har variant layi
-/// (v0.10-18): same intent + byte-exact referent = same call.
+/// Non-destructive canonical service-call representation (v0.10-18).
+/// This is not a capability grant. Pending confirmation and destructive
+/// intents never produce a call: the separate executor must validate
+/// authorization and a fresh confirmation before any destructive action.
 pub fn canonical_call(resolution: &Resolution) -> Option<String> {
     let (intent, referent) = match resolution {
-        Resolution::Act { intent, referent } => (intent, referent),
-        Resolution::Confirm {
-            intent, referent, ..
-        } => (intent, referent),
+        Resolution::Act { intent, referent } if *intent != Intent::Delete => (intent, referent),
         _ => return None,
     };
     let name = match intent {
@@ -545,6 +544,7 @@ pub fn resolve(text: &str, referents: &[&str]) -> Resolution {
     // Reported speech / quotation: direct command nahi (v0.10-10).
     if text.contains('"')
         || text.contains('\u{201c}')
+        || text.contains('\u{201d}')
         || all_words.iter().any(|w| REPORTED.contains(w))
     {
         return Resolution::Abstain {
@@ -666,6 +666,24 @@ pub fn resolve(text: &str, referents: &[&str]) -> Resolution {
             };
         }
     };
+    // A path-like raw token must identify a permitted referent byte for
+    // byte. Do not let a misspelled or punctuation-altered filename fall
+    // through to the unique-context shortcut (or to another named file).
+    // This deliberately clarifies unsupported punctuation/path syntax
+    // rather than guessing. Plain unnamed requests still use context.
+    let unresolved_path = text.split_whitespace().any(|raw| {
+        let path_like = raw.contains('.') || raw.contains('/') || raw.contains('\\');
+        if !path_like { return false; }
+        let parsed = clause_words(raw);
+        !referents.contains(&raw) || parsed.len() != 1 || parsed[0].0 != raw
+    });
+    if unresolved_path {
+        let candidates: Vec<String> = referents.iter().map(|r| r.to_string()).collect();
+        return Resolution::Clarify {
+            question: question_for(text, &candidates),
+            candidates,
+        };
+    }
     // Explicit referent: byte-exact token match only.
     let find_explicit = |pool: &[&str]| {
         let mut found: Option<&str> = None;
@@ -765,6 +783,39 @@ mod tests {
                 referent: "b.txt".into()
             }
         );
+    }
+
+    #[test]
+    fn explicit_path_mismatch_and_unconfirmed_delete_fail_closed() {
+        let files = ["report.txt"];
+        for text in [
+            "open missing.txt",
+            "missing.txt ਖੋਲ੍ਹ ਦੇ",
+            "ਵਿਖਾ Report.txt",
+            "open report.txt missing.txt",
+            "open ../missing.txt",
+            "open .hidden",
+            "open report.txt.",
+            "delete missing.txt",
+        ] {
+            let result = resolve(text, &files);
+            assert!(matches!(result, Resolution::Clarify { .. }), "{text}");
+            assert!(canonical_call(&result).is_none(), "{text}");
+        }
+        // Even a dot-prefixed name present in the context must not alias
+        // the trimmed token or a different file in this prototype.
+        assert!(matches!(
+            resolve("open .hidden", &[".hidden", "hidden"]),
+            Resolution::Clarify { .. }
+        ));
+        assert_eq!(canonical_call(&resolve("open report.txt", &files)).as_deref(), Some("open(\"report.txt\")"));
+        let confirm = resolve("delete report.txt", &files);
+        assert!(matches!(confirm, Resolution::Confirm { .. }));
+        assert!(canonical_call(&confirm).is_none());
+        assert!(canonical_call(&Resolution::Act { intent: Intent::Delete, referent: "report.txt".into() }).is_none());
+        for text in ["کھولو report.txt؟", "“open report.txt”", "open report.txt”"] {
+            assert!(matches!(resolve(text, &files), Resolution::Abstain { .. }), "{text}");
+        }
     }
 
     #[test]
