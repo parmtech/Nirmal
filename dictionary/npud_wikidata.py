@@ -42,12 +42,21 @@ def qid(value):
     return value
 
 
+def source_language_tag(value):
+    # Source tags are metadata, not verified BCP 47 or dialect IDs.
+    # Wikidata uses private-use labels such as pnb-x-Q112887037.
+    value = staging.string(value, "source language tag", 128)
+    if not re.fullmatch(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", value):
+        raise ValueError("invalid source language tag")
+    return value
+
+
 def multilingual(value):
     if not isinstance(value, dict):
         raise ValueError("invalid multilingual text")
     out = []
     for lang, term in sorted(value.items()):
-        staging.code(lang, "source representation language")
+        source_language_tag(lang)
         if not isinstance(term, dict) or term.get("language") != lang:
             raise ValueError("representation language mismatch")
         out.append((lang, staging.string(term.get("value"), "source text", 8192)))
@@ -148,9 +157,13 @@ def pilot(output):
     raw_dir.mkdir()
     entities, receipts = [], []
     for lid in PILOT_IDS:
-        entity, receipt = fetch_entity(lid, raw_dir)
+        try:
+            entity, receipt = fetch_entity(lid, raw_dir)
+        except Exception as exc:
+            raise ValueError(f"source fetch or validation failed for {lid}: {exc}") from exc
         entities.append(entity)
         receipts.append(receipt)
+        print(f"NPUD_FETCH_OK {lid} revision={receipt['lastrevid']} bytes={receipt['response_bytes']}", flush=True)
         time.sleep(0.4)
     # The exact API response bytes are retained separately. JSONL contains
     # full lexeme entities (canonical serialization, not raw HTTP bytes).
@@ -196,7 +209,13 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("output", type=Path)
     args = p.parse_args()
-    npud.emit_json(pilot(args.output))
+    try:
+        npud.emit_json(pilot(args.output))
+    except Exception as exc:
+        # Expose a bounded one-line failure reason in Actions annotations.
+        msg = f"{type(exc).__name__}: {exc}".replace("\r", " ").replace("\n", " ")[:1200]
+        print("::error title=Wikidata pilot failed::" + msg.replace("%", "%25"), flush=True)
+        raise
 
 
 if __name__ == "__main__":

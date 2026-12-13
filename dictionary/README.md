@@ -169,3 +169,6 @@ publish arbitrary external research files. No external source automatically
 changes the 341 bilingual editorial senses, promotes a held form, changes
 compiler tables, or receives execution or production authority. A failed
 network acquisition must remain a failure, never replaced by synthetic data.
+
+### Source-pilot compatibility follow-up
+The first bounded real-source run 49089227488 failed; its raw job logs could not be retrieved through the connector. The exact root cause is therefore not confirmed. Inspection of the actual L8370 documentation reveals source-defined representation tags longer than standard BCP 47 subtags (e.g. pnb-x-Q112887037). Preserve these as source metadata for Wikidata representations and glosses, without reclassifying them as dialects. Added regression and bounded diagnostic annotations for acquisition failures. No synthetic fallback or automatic real-source success claim.

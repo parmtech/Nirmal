@@ -69,6 +69,24 @@ class WikidataTests(unittest.TestCase):
                 self.assertEqual(len(x["candidate_senses"]),2)
                 self.assertFalse(result["production_approved"])
 
+    def test_source_private_use_tags_preserved(self):
+        e=entity()
+        tag="pnb-x-Q112887037"
+        e["forms"][0]["representations"][tag]={"language":tag,"value":"پرکھ"}
+        e["senses"][0]["glosses"][tag]={"language":tag,"value":"پرکھ"}
+        p=wd.project(e)
+        self.assertTrue(any("source-language:"+tag in f["tags"] for f in p["forms"]))
+        self.assertTrue(any(g["language_code"]==tag for g in p["senses"][0]["glosses"]))
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            db=root/"test.sqlite3"
+            imp.build(db,[package(root,e)])
+            record=imp.lookup(db,"پرکھ","pa")["external_review_candidates"][0]
+            self.assertTrue(any("source-language:"+tag in f["source_tags"] for f in record["matched_forms"]))
+            self.assertTrue(any(g["language_code"]==tag for g in record["candidate_senses"][0]["glosses"]))
+        with self.assertRaises(ValueError):
+            wd.source_language_tag("pnb x Q123")
+
     def test_wrong_language_and_form_identity_rejected(self):
         for key,value in (("language","Q1860"),("lastrevid",None),("type","item")):
             e=entity()

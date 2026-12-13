@@ -184,8 +184,9 @@ def adapt(record, m, line):
     """Keep exact original bytes; only project explicitly supported fields."""
     if not isinstance(record, dict):
         raise ValueError("JSONL entry must be an object")
-    if m["format"] == "wikidata-lexeme-jsonl":
-        from npud_wikidata import project
+    wikidata = m["format"] == "wikidata-lexeme-jsonl"
+    if wikidata:
+        from npud_wikidata import project, source_language_tag
         record = project(record)
     wiki = m["format"] == "wiktextract-jsonl"
     if wiki and "redirect" in record and "lang_code" not in record:
@@ -213,7 +214,10 @@ def adapt(record, m, line):
             glosses = s.get("glosses", [])
             if not isinstance(glosses, list):
                 raise ValueError("invalid gloss list")
-            glosses = [{"language_code": code(t["language_code"], "gloss language"),
+            # Wikidata uses source-defined representation tags, including
+            # long private-use QID subtags. Preserve them verbatim.
+            glosses = [{"language_code": (source_language_tag(t["language_code"]) if wikidata
+                                         else code(t["language_code"], "gloss language")),
                         "text": string(t["text"], "source gloss")} for t in glosses]
         if loc in seen:
             raise ValueError("duplicate sense locator")
