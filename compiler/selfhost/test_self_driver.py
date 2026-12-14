@@ -70,6 +70,41 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
 
     generic = work / "generic.nirmal"
     main = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"
+    bad_signatures = (
+        ("(x T) -> T", "T)"),
+        ("(x: T y: T) -> T", "y:"),
+        ("(x: T,)", ")"),
+        ("(x:)", ")"),
+        ("(x: ਚੋਣਵਾਂ<T,>)", ">)"),
+        ("(x: ਕੰਮਪਤਾ(T,))", "))"),
+        ("(ਜੇ: T)", "ਜੇ"),
+        ("() ->", "{"),
+        ("() T", "T {"),
+    )
+    for signature, marker in bad_signatures:
+        template = f"ਕੰਮ ਗਲਤ<T>{signature} {{ ਵਾਪਸ; }}\n"
+        # Ignore the type parameter <T> when locating the reported byte.
+        start = template.index(">")
+        offset = len(template[:template.index(marker, start)].encode())
+        generic.write_text(template + main, encoding="utf-8")
+        for mode in ("check", "emit-ir", "emit-obj", "build"):
+            target = None if mode == "check" else work / f"generic-signature-{mode}"
+            rejected = compile(mode, generic, target, ok=False)
+            assert rejected.stdout == b""
+            assert rejected.stderr == (
+                f"ਗ਼ਲਤੀ: invalid generic function signature near combined source byte {offset}\n".encode()
+            ), (signature, rejected.stderr)
+            if target is not None:
+                assert not target.exists()
+
+    generic.write_text(
+        "ਕੰਮ ਸਿਰਲੇਖ<T>(a: &ਬਦਲ T, b: *T, c: ਕੰਮਪਤਾ(T, ਪੂਰਨ੩੨) -> T) "
+        "-> ਚੋਣਵਾਂ<ਨਤੀਜਾ<T, ਪੂਰਨ੩੨>> // { is part of this comment\n"
+        "{ ਵਾਪਸ; }\n" + main,
+        encoding="utf-8",
+    )
+    compile("check", generic)
+
     invalid_templates = (
         "ਕੰਮ ਗਲਤ<T>(x: T) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਝੂਠ; }\n",
         'ਜਨਤਕ ਕੰਮ ਗਲਤ<T>() -> ਪੂਰਨ32 { ਜੇ ਸੱਚ { ਵਾਪਸ /* gap */ (("ਗ਼ਲਤ")); } ਵਾਪਸ 0; }\n',
