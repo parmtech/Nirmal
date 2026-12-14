@@ -105,6 +105,36 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     )
     compile("check", generic)
 
+    unknown_signatures = (
+        "ਕੰਮ ਗਲਤ<T>(x: ਅਣਜਾਣ) -> T { ਵਾਪਸ x; }\n",
+        "ਕੰਮ ਗਲਤ<T>(x: ਕੰਮਪਤਾ(T) -> ਅਣਜਾਣ) -> T { ਵਾਪਸ; }\n",
+        "ਕੰਮ ਗਲਤ<T>() -> ਚੋਣਵਾਂ<ਅਣਜਾਣ> { ਵਾਪਸ; }\n",
+        "ਕੰਮ ਅਣਜਾਣ<T>() { ਵਾਪਸ; }\n"
+        "ਕੰਮ ਗਲਤ<T>(x: ਅਣਜਾਣ) -> T { ਵਾਪਸ x; }\n",
+    )
+    for template in unknown_signatures:
+        generic.write_text(template + main, encoding="utf-8")
+        offset = template.encode().rindex("ਅਣਜਾਣ".encode())
+        for mode in ("check", "emit-ir", "emit-obj", "build"):
+            target = None if mode == "check" else work / f"unknown-generic-type-{mode}"
+            rejected = compile(mode, generic, target, ok=False)
+            assert rejected.stdout == b""
+            assert rejected.stderr == (
+                f"ਗ਼ਲਤੀ: unknown type in generic function signature at combined source byte {offset}\n".encode()
+            ), rejected.stderr
+            if target is not None:
+                assert not target.exists()
+
+    generic.write_text(
+        "ਕੰਮ ਭਵਿੱਖ<T, // > inside the comment\n U>(a: ਬਿੰਦੂ, b: ਡੱਬਾ<T>, c: U) "
+        "-> ਰੰਗ { ਵਾਪਸ; }\n"
+        "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n"
+        "ਬਣਤਰ ਡੱਬਾ<T> { x: T }\n"
+        "ਚੋਣ ਰੰਗ { ਲਾਲ, ਨੀਲਾ }\n" + main,
+        encoding="utf-8",
+    )
+    compile("check", generic)
+
     invalid_templates = (
         "ਕੰਮ ਗਲਤ<T>(x: T) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਝੂਠ; }\n",
         'ਜਨਤਕ ਕੰਮ ਗਲਤ<T>() -> ਪੂਰਨ32 { ਜੇ ਸੱਚ { ਵਾਪਸ /* gap */ (("ਗ਼ਲਤ")); } ਵਾਪਸ 0; }\n',
