@@ -71,6 +71,40 @@ with tempfile.TemporaryDirectory() as folder:
     result = run('--shared', path, facts)
     assert (result.returncode, result.stdout, result.stderr) == (0, b'42\n-42\n!3\n', b''), result
 
+    for model, status, stdout in (
+        (shared, 2, b''),
+        ('remember v0 52; together v0 v1 v2; dream v2;', 4, b''),
+        ('remember v0 52; either v1 10 11; minus v2 v0 v1; dream v2;', 4, b''),
+        ('remember v0 52; remember v1 10; minus v2 v0 v1; remember v2 41; dream v2;', 3, b''),
+        ('remember v0 -2147483648; remember v1 1; minus v2 v0 v1; dream v2;', 3, b''),
+        ('remember v63 52; remember v1 10; minus v2 v63 v1; dream v2;', 0, b'42\n'),
+    ):
+        path.write_text(model, encoding='utf-8')
+        verified = run('--verify', path)
+        plain = run(path)
+        expected_run = (status, stdout, b'')
+        for result in (verified, plain):
+            assert (result.returncode, result.stdout, result.stderr) == expected_run, result
+
+    # A longer graph exercises the optimized propagation path. Shuffling all
+    # statements preserves the outcome, including checked unrepresentability.
+    checked_orders = 0
+    for anchor, delta in ((52, 1), (52, -1), (-limit, 1), (limit - 1, -1)):
+        for length in (18, 60):
+            links = [f'minus v{i} v{0 if i == 2 else i - 1} v1;'
+                     for i in range(2, length + 2)]
+            target = anchor - length * delta
+            status = 0 if -limit <= target < limit else 3
+            stdout = f'{target}\n'.encode() if status == 0 else b''
+            lines = [f'dream v{length + 1};', f'remember v0 {anchor};',
+                     f'remember v1 {delta};', *links]
+            for _ in range(12):
+                rng.shuffle(lines)
+                path.write_text(' '.join(lines), encoding='utf-8')
+                for result in (run('--verify', path), run(path)):
+                    assert (result.returncode, result.stdout, result.stderr) == (status, stdout, b''), result
+                checked_orders += 1
+
     path.write_bytes(b'remember v0 52; remember v1 10; minus v2 v0 v1; dream v2;\n\xff')
     invalid_utf8 = run('--batch', path)
     assert (invalid_utf8.returncode, invalid_utf8.stdout) == (2, b''), invalid_utf8
@@ -78,5 +112,9 @@ with tempfile.TemporaryDirectory() as folder:
         failed_write = subprocess.run([image, here / 'examples/difference.dream'],
                                       stdout=full, capture_output=False, timeout=5)
     assert failed_write.returncode == 74, failed_write
+    with open('/dev/full', 'wb') as full:
+        verified_write = subprocess.run([image, '--verify', here / 'examples/difference.dream'],
+                                        stdout=full, timeout=5)
+    assert verified_write.returncode == 74, verified_write
 
-print(f'Dreamer passed {len(models) + len(syntax) + len(cases)} batch cases and all I/O checks.')
+print(f'Dreamer passed {len(models) + len(syntax) + len(cases)} batch cases, {checked_orders} verified rule orders, and all I/O checks.')

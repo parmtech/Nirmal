@@ -45,6 +45,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ chain: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ scanned: [ਪੂਰਨ੬੪; 8];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ nextrow: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ verify_mode: [ਤਰਕ; 1];
 
 ਕੰਮ spaces(s: ਲਿਖਤ) -> ਤਰਕ {
     ਰੱਖ start = cursor[0];
@@ -218,6 +219,7 @@
 }
 
 ਕੰਮ settle(count: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ verify_mode[0] { ਵਾਪਸ settle_reference(count); }
     ਬਦਲ path = 0;
     ਜੇ count >= 16 && count <= 62 { path = solve_path(count); }
     ਜੇ path != 0 { ਵਾਪਸ path > 0; }
@@ -1021,6 +1023,7 @@
     }
     ਜੇ argc == 3 {
         ਜੇ ਦਲੀਲ(1) == "--batch" { ਵਾਪਸ batch(dream_read_arg(2), ਝੂਠ); }
+        ਜੇ ਦਲੀਲ(1) == "--verify" { ਵਾਪਸ verify_model(dream_read_arg(2)); }
         ਵਾਪਸ 2;
     }
     ਜੇ argc != 2 { ਵਾਪਸ 2; }
@@ -1176,3 +1179,56 @@
 ਬਾਹਰੀ ਕੰਮ dream_read_arg(index: ਪੂਰਨ੩੨) -> ਲਿਖਤ;
 
 ਬਾਹਰੀ ਕੰਮ dream_first_bit(bits: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨;
+
+
+// A plain forward pass checks every settled equation. Repeat only when a
+// new slot was bound. At most 64 slots can become known in one solve.
+ਕੰਮ settle_reference(count: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ progress = ਸੱਚ;
+    ਜਦਤੱਕ progress {
+        progress = ਝੂਠ;
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < count {
+            ਰੱਖ relation = relation_word[i & 127];
+            ਰੱਖ a = relation & 63;
+            ਰੱਖ b = (relation >> 6) & 63;
+            ਰੱਖ c = (relation >> 12) & 63;
+            ਰੱਖ known = known_bits[0];
+            ਰੱਖ has_a = (known & slot_mask(a)) != 0;
+            ਰੱਖ has_b = (known & slot_mask(b)) != 0;
+            ਰੱਖ has_c = (known & slot_mask(c)) != 0;
+            ਬਦਲ result = 0;
+
+            ਜੇ has_a && has_b {
+                ਰੱਖ sum = value[a & 63] + value[b & 63];
+                ਜੇ has_c {
+                    ਜੇ sum != value[c & 63] { ਵਾਪਸ ਝੂਠ; }
+                } ਨਹੀਂਤਾਂ { result = bind(c, sum); }
+            } ਨਹੀਂਤਾਂ ਜੇ has_c && has_a {
+                result = bind(b, value[c & 63] - value[a & 63]);
+            } ਨਹੀਂਤਾਂ ਜੇ has_c && has_b {
+                result = bind(a, value[c & 63] - value[b & 63]);
+            }
+            ਜੇ result < 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ result > 0 { progress = ਸੱਚ; }
+            i = i + 1;
+        }
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Both evaluations see the same text. Passing an empty previous model
+// prevents the suffix cache from being used on either evaluation.
+ਕੰਮ verify_model(source: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ fast_status = dream(source, "");
+    ਰੱਖ fast_answer = answer[0];
+    verify_mode[0] = ਸੱਚ;
+    ਰੱਖ check_status = dream(source, "");
+    verify_mode[0] = ਝੂਠ;
+    ਜੇ fast_status != check_status { ਵਾਪਸ 70; }
+    ਜੇ check_status != 0 { ਵਾਪਸ check_status; }
+    ਰੱਖ checked_answer = answer[0];
+    ਜੇ fast_answer != checked_answer { ਵਾਪਸ 70; }
+    show(checked_answer);
+    ਵਾਪਸ 0;
+}

@@ -37,6 +37,30 @@ dream v2;
 
 For a single model, exit status 2 means invalid input, 3 means contradictory constraints, 4 means the goal has no single determined answer, and 74 means output failed. Batch output expresses model failures as `!2`, `!3`, or `!4` without dropping the remaining models. Whole-file input failures can still fail the command. The experimental packed streaming mode can encounter a read error after earlier output. Ordinary input keeps eager UTF-8 validation.
 
+## Verify a model before publishing its answer
+
+Pass `--verify` for a single-model file.
+
+```sh
+"$output/dreamer" --verify compiler/dreamer/examples/difference.dream
+```
+
+Dreamer validates and solves the same input twice. The normal route can use
+its path and worklist optimizations. The reference route scans the equations
+in order and repeats after each pass that binds another slot. It checks fully
+known equations directly and uses the same signed 32-bit range check when
+binding new values. There are at most 64 new slots in a reference solve.
+
+A successful verification prints the value only if both routes report the
+same status and the same value. Status 70 with empty standard output means
+the two routes disagreed. Matching invalid-input, contradiction, and
+undetermined statuses retain their existing meanings. Verification shares
+the parser, checked binding, and alternative exploration with the normal
+route. It cross-checks propagation and does not certify correctness outside
+the supported rule model. The extra solve is enabled by `--verify` for
+single-model files. Batch and shared modes use their existing execution
+paths.
+
 ## Build and verify on Linux x86-64
 
 With Clang 18, LLD, GNU strip, Python 3 and a Nirmal stage-0 binary on hand, build the self-hosted emitter and then Dreamer. The stage-0 path below follows the repository README.
