@@ -21,6 +21,25 @@ likheya janda hai, andaza nahi lagda.
 (`total += i % 97`, i32) + recursive `fib(28)`, jawab exit code vich.
 Saare exit code ikko (226) hon te hi tulna sahi hai; script eh check karda hai.
 
+Each fixture has a fixed expected exit code. The runner checks every timed
+execution and the separate RSS execution against that code, including
+when only Nirmal is available. It also checks that each compile sample
+produces a fresh executable. A failed sample exits the runner nonzero and
+omits that tool's timing row. Missing optional compilers are reported.
+`--workload all --json` emits one JSON document with a `workloads` map.
+
+| Workload | Expected exit |
+|---|---:|
+| Loop and Fibonacci | 226 |
+| Function calls | 175 |
+| Collatz branches | 94 |
+| Integer division and remainder | 154 |
+| Array traversal | 8 |
+| Floating point | 107 |
+
+These values check the fixtures' small exit-code checksums. Use full
+results and separate trap tests for claims about semantic equivalence.
+
 ## Method / caveats
 
 - Nirmal `build -O2` (LLVM IR → clang), C `clang -O2`, Rust `rustc -O`,
