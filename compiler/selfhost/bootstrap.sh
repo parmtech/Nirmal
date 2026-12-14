@@ -56,10 +56,12 @@ emit() { # $1 = emitter binary, $2 = IR file; exit 42 is success
 emit "$out/stage1" "$out/stage1.ll"
 stage1_emit_ms=$emit_ms
 
-# Stage2: clang links stage1's IR with the host runtime.
+# Stage2: clang links stage1's IR with the host runtime. Use the same
+# measured unroll budget for both packaged emitter generations. This
+# affects the emitter executable only.
 start=$(now_ms)
 # shellcheck disable=SC2086 # linker_arg is one optional flag
-"$clang" -O2 $linker_arg "$out/stage1.ll" \
+"$clang" -O2 -mllvm -unroll-threshold=100 $linker_arg "$out/stage1.ll" \
     "$compiler/src/host_io.c" -I "$compiler/src" -o "$out/stage2"
 link_ms=$(( $(now_ms) - start ))
 
@@ -69,7 +71,7 @@ stage2_emit_ms=$emit_ms
 # Stage3: fixed-point check, no stage0 involvement past stage1.
 start=$(now_ms)
 # shellcheck disable=SC2086 # linker_arg is one optional flag
-"$clang" -O2 $linker_arg "$out/stage2.ll" \
+"$clang" -O2 -mllvm -unroll-threshold=100 $linker_arg "$out/stage2.ll" \
     "$compiler/src/host_io.c" -I "$compiler/src" -o "$out/stage3"
 link3_ms=$(( $(now_ms) - start ))
 
