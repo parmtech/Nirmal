@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Exercise subtraction in all directions and preserve checked failure behavior."""
+from pathlib import Path
+import random
+import subprocess
+import sys
+import tempfile
+
+image = Path(sys.argv[1]).resolve()
+here = Path(__file__).resolve().parent
+limit = 2**31
+
+def run(*args, **kwargs):
+    return subprocess.run([image, *args], capture_output=True, timeout=15, **kwargs)
+
+example = run(here / 'examples/difference.dream')
+assert (example.returncode, example.stdout, example.stderr) == (0, b'42\n', b''), example
+
+rng = random.Random(30649)
+edges = [-limit, -limit + 1, -1, 0, 1, limit - 2, limit - 1]
+pairs = [(a, b) for a in edges for b in edges]
+pairs.extend((rng.randrange(-limit, limit), rng.randrange(-limit, limit)) for _ in range(256))
+models = []
+expected = []
+for keyword in ('minus', 'ਘਟਾਓ'):
+    for a, b in pairs:
+        cases = (
+            (f'remember v0 {a}; remember v1 {b};', 'v2', a - b),
+            (f'remember v2 {a}; remember v1 {b};', 'v0', a + b),
+            (f'remember v0 {a}; remember v2 {b};', 'v1', a - b),
+        )
+        for facts, goal, value in cases:
+            models.append(f'{facts} {keyword} v2 v0 v1; dream {goal};')
+            expected.append(str(value) if -limit <= value < limit else '!3')
+
+syntax = [
+    'minusv2 v0 v1; dream v2;',
+    'ਘਟਾਓv2 v0 v1; dream v2;',
+    'ਘਟਾਟ v2 v0 v1; dream v2;',
+    'minus v2 v0 v0; dream v2;',
+    'minus v2 v0; dream v2;',
+    'minus v2 v0 v64; dream v2;',
+]
+shared = 'column v0; column v1; ਘਟਾਓ v2 v0 v1; dream v2;'
+cases = [
+    ('remember v0 52; remember v1 10; together v0 v1 v2; dream v2;', b'42\n'),
+    ('remember v0 52; remember v1 10; minus v2 v0 v1; remember v2 41; dream v2;', b'!3\n'),
+    ('remember v0 52; either v1 10 11; minus v2 v0 v1; dream v2;', b'!4\n'),
+    ('remember v0 52; either v1 10 11; remember v2 42; minus v2 v0 v1; dream v1;', b'10\n'),
+    ('minus v2 v0 v1; dream v2;', b'!4\n'),
+]
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder) / 'rules.dream'
+    path.write_text('\n'.join(models + syntax + [model for model, _ in cases]) + '\n', encoding='utf-8')
+    out = ''.join(f'{value}\n' for value in expected + ['!2'] * len(syntax)).encode()
+    out += b''.join(value for _, value in cases)
+    batch = run('--batch', path)
+    assert (batch.returncode, batch.stdout, batch.stderr) == (0, out, b''), batch
+
+    # Consecutive models with the same rule suffix may reuse its normalized
+    # relation words, but each model must still solve with its own facts.
+    suffix = ' '.join(f'ਘਟਾਓ v{i} v{0 if i == 2 else i - 1} v1;' for i in range(2, 11))
+    path.write_text(''.join(f'dream v10; remember v0 {n}; remember v1 1; {suffix}\n'
+                            for n in (52, 51, -1)), encoding='utf-8')
+    cached = run('--batch', path)
+    assert (cached.returncode, cached.stdout, cached.stderr) == (0, b'43\n42\n-10\n', b''), cached
+
+    facts = Path(folder) / 'facts'
+    path.write_text(shared, encoding='utf-8')
+    facts.write_bytes(b'52 10\n10 52\n-2147483648 1\n')
+    result = run('--shared', path, facts)
+    assert (result.returncode, result.stdout, result.stderr) == (0, b'42\n-42\n!3\n', b''), result
+
+    path.write_bytes(b'remember v0 52; remember v1 10; minus v2 v0 v1; dream v2;\n\xff')
+    invalid_utf8 = run('--batch', path)
+    assert (invalid_utf8.returncode, invalid_utf8.stdout) == (2, b''), invalid_utf8
+    with open('/dev/full', 'wb') as full:
+        failed_write = subprocess.run([image, here / 'examples/difference.dream'],
+                                      stdout=full, capture_output=False, timeout=5)
+    assert failed_write.returncode == 74, failed_write
+
+print(f'Dreamer passed {len(models) + len(syntax) + len(cases)} batch cases and all I/O checks.')

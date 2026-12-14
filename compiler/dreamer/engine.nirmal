@@ -1,0 +1,1178 @@
+ਬਾਹਰੀ ਕੰਮ dream_digit_word(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ dream_stream_next(remaining: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ dream_chunk_add(low: ਪੂਰਨ੬੪, high: ਪੂਰਨ੬੪, size: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ dream_chunk_flush() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ dream_facts_open(index: ਪੂਰਨ੩੨, fields: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ dream_fact_value(row: ਪੂਰਨ੩੨, column: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ dream_fact_pair(row: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ dream_sendline(low: ਪੂਰਨ੬੪, high: ਪੂਰਨ੬੪, size: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ dream_text_release(before: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ dream_stream_store(row: ਪੂਰਨ੩੨, low: ਪੂਰਨ੬੪, high: ਪੂਰਨ੬੪, words: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ dream_stream_commit(header: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+// SPDX-License-Identifier: Apache-2.0
+// Dreamer opens finite alternatives, propagates equalities in both
+// directions, and publishes a value only when it agrees across dreams.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cursor: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ invalid: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ known_bits: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ value: [ਪੂਰਨ੬੪; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ answer: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cached_tail: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ related: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relation_word: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ varied: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ first: [ਪੂਰਨ੬੪; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ second: [ਪੂਰਨ੬੪; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ columns: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ columnkind: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ columnslot: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ choiceindex: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ parsedgoal: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ parsedcount: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ parsedchoices: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ direct_enabled: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ chunk_enabled: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rulelink: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ incidence: [ਪੂਰਨ੬੪; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ live_rules: [ਪੂਰਨ੬੪; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_bits: [ਪੂਰਨ੬੪; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ path_next: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ indexed: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ guaranteed_bits: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ plan_word: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ plancount: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ planned: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ chain: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ scanned: [ਪੂਰਨ੬੪; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ nextrow: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ spaces(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ start = cursor[0];
+    ਬਦਲ current = start;
+    ਬਦਲ byte = ਬਾਈਟ(s, current);
+    ਰੱਖ whitespace: ਪੂਰਨ੬੪ = 4294977024;
+    ਬਦਲ offset: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(byte & 63);
+    ਜਦਤੱਕ byte >= 0 && byte <= 32 && ((whitespace >> offset) & 1) != 0 {
+        current = current + 1;
+        byte = ਬਾਈਟ(s, current);
+        offset = ਜਾਂਚਬਦਲੀ(byte & 63);
+    }
+    cursor[0] = current;
+    ਵਾਪਸ current != start;
+}
+
+ਕੰਮ digit(b: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ b >= 48 && b <= 57; }
+
+ਕੰਮ word(s: ਲਿਖਤ, op: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(op);
+    ਜੇ ਟੁਕੜਾ(s, cursor[0], n) != op { ਵਾਪਸ ਝੂਠ; }
+    cursor[0] = cursor[0] + n;
+    ਜੇ !spaces(s) { invalid[0] = 1; }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ slot(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ i = cursor[0];
+    ਰੱਖ word = dream_digit_word(s,i - 1);
+    ਰੱਖ tag: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ((word >> 8) & 255);
+    ਰੱਖ a: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ((word >> 16) & 255);
+    ਰੱਖ b: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ((word >> 24) & 255);
+    ਜੇ tag != 118 || !digit(a) { invalid[0] = 1; ਵਾਪਸ 0; }
+    ਬਦਲ n = a - 48;
+    cursor[0] = i + 2;
+    ਜੇ digit(b) {
+        ਜੇ n == 0 { invalid[0] = 1; ਵਾਪਸ 0; }
+        n = 10 * n + b - 48;
+        cursor[0] = i + 3;
+    }
+    ਜੇ n >= 64 { invalid[0] = 1; ਵਾਪਸ 0; }
+    ਵਾਪਸ n;
+}
+
+ਕੰਮ rawnumber(s: ਲਿਖਤ) -> ਪੂਰਨ੬੪ {
+    ਰੱਖ minus = ਬਾਈਟ(s, cursor[0]) == 45;
+    ਜੇ minus { cursor[0] = cursor[0] + 1; }
+    ਬਦਲ b = ਬਾਈਟ(s, cursor[0]);
+    ਜੇ !digit(b) { invalid[0] = 1; ਵਾਪਸ 0; }
+    ਬਦਲ n: ਪੂਰਨ੬੪ = 0;
+    ਜਦਤੱਕ digit(b) {
+        ਰੱਖ d: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(b - 48);
+        n = n * 10 + d;
+        ਜੇ n > 2147483648 { invalid[0] = 1; ਵਾਪਸ 0; }
+        cursor[0] = cursor[0] + 1;
+        b = ਬਾਈਟ(s, cursor[0]);
+    }
+    ਜੇ minus { ਵਾਪਸ 0 - n; }
+    ਜੇ n == 2147483648 { invalid[0] = 1; ਵਾਪਸ 0; }
+    ਵਾਪਸ n;
+}
+
+ਕੰਮ number(s: ਲਿਖਤ) -> ਪੂਰਨ੬੪ {
+    ਜੇ !spaces(s) { invalid[0] = 1; ਵਾਪਸ 0; }
+    ਵਾਪਸ rawnumber(s);
+}
+
+ਕੰਮ finish(s: ਲਿਖਤ) -> ਤਰਕ {
+    spaces(s);
+    ਜੇ ਬਾਈਟ(s, cursor[0]) != 59 { ਵਾਪਸ ਝੂਠ; }
+    cursor[0] = cursor[0] + 1;
+    spaces(s);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// -1 is a rejected dream, 0 is no new fact, 1 is a derived fact.
+ਕੰਮ bind(i: ਪੂਰਨ੩੨, n: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ n < -2147483648 || n > 2147483647 { ਵਾਪਸ -1; }
+    ਜੇ (known_bits[0] & slot_mask(i)) != 0 {
+        ਜੇ value[i & 63] == n { ਵਾਪਸ 0; }
+        ਵਾਪਸ -1;
+    }
+    ਰੱਖ new_mask_123 = slot_mask(i);
+    ਰੱਖ merged_mask_123 = (known_bits[0] | new_mask_123);
+    ਰੱਖ zero_index_123 = 0;
+    known_bits[zero_index_123 & 0] = merged_mask_123;
+    value[i & 63] = n;
+    ਵਾਪਸ 1;
+}
+
+// Each rule participates in three bounded incidence lists. An encoded
+// link of zero is the end of a list.
+ਕੰਮ addedge(slot: ਪੂਰਨ੩੨, rule: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨) {
+    ਰੱਖ cell = ((slot & 63) << 1) | ((rule >> 6) & 1);
+    ਰੱਖ bit = slot_mask(rule);
+    ਰੱਖ merged = incidence[cell & 127] | bit;
+    incidence[cell & 127] = merged;
+}
+
+ਕੰਮ index_rules(count: ਪੂਰਨ੩੨) {
+    ਬਦਲ i = 0;
+    ਰੱਖ zero: ਪੂਰਨ੬੪ = 0;
+    ਜਦਤੱਕ i < 128 {
+        incidence[i & 127] = zero;
+        i = i + 1;
+    }
+    pending_bits[0] = zero;
+    ਰੱਖ second_zero: ਪੂਰਨ੬੪ = 0;
+    pending_bits[1] = second_zero;
+    i = 0;
+    ਜਦਤੱਕ i < count {
+        ਰੱਖ lane = (i >> 6) & 1;
+        ਰੱਖ bit = slot_mask(i);
+        ਜੇ (live_rules[lane & 1] & bit) != 0 {
+            ਰੱਖ word = relation_word[i & 127];
+            ਰੱਖ a = word & 63;
+            ਰੱਖ b = (word >> 6) & 63;
+            ਰੱਖ c = (word >> 12) & 63;
+            ਰੱਖ known = known_bits[0];
+            ਬਦਲ missing = 0;
+            ਜੇ (known & slot_mask(a)) == 0 {
+                addedge(a,i,0);
+                missing = missing + 1;
+            }
+            ਜੇ (known & slot_mask(b)) == 0 {
+                addedge(b,i,1);
+                missing = missing + 1;
+            }
+            ਜੇ (known & slot_mask(c)) == 0 {
+                addedge(c,i,2);
+                missing = missing + 1;
+            }
+            ਜੇ missing <= 1 {
+                ਰੱਖ ready = pending_bits[lane & 1] | bit;
+                pending_bits[lane & 1] = ready;
+            }
+        }
+        i = i + 1;
+    }
+}
+
+ਕੰਮ wake(slot: ਪੂਰਨ੩੨) {
+    ਰੱਖ cell = (slot & 63) << 1;
+    ਬਦਲ lane = 0;
+    ਜਦਤੱਕ lane < 2 {
+        ਰੱਖ merged = pending_bits[lane & 1] | (incidence[(cell + lane) & 127] & live_rules[lane & 1]);
+        pending_bits[lane & 1] = merged;
+        lane = lane + 1;
+    }
+}
+
+ਕੰਮ settle_events(count: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ lane = 0;
+    ਜਦਤੱਕ pending_bits[0] != 0 || pending_bits[1] != 0 {
+        lane = 0;
+        ਜੇ pending_bits[0] == 0 { lane = 1; }
+        ਰੱਖ live = pending_bits[lane & 1];
+        ਰੱਖ bit = live_bit(live);
+        ਰੱਖ cleared = live ^ slot_mask(bit);
+        pending_bits[lane & 1] = cleared;
+        ਰੱਖ step = settle_step(lane * 64 + bit);
+        ਜੇ step < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ step > 0 {
+            ਰੱਖ full: ਪੂਰਨ੬੪ = -1;
+            ਰੱਖ retired = live_rules[lane & 1] & (full ^ slot_mask(bit));
+            live_rules[lane & 1] = retired;
+            ਜੇ step < 65 { wake(step - 1); }
+        }
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ settle(count: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ path = 0;
+    ਜੇ count >= 16 && count <= 62 { path = solve_path(count); }
+    ਜੇ path != 0 { ਵਾਪਸ path > 0; }
+    ਬਦਲ passes = 0;
+    ਬਦਲ pending_start = 0;
+    ਬਦਲ progress = ਸੱਚ;
+    ਬਦਲ reverse = ਝੂਠ;
+    ਜਦਤੱਕ progress {
+        progress = ਝੂਠ;
+        ਰੱਖ bottom = pending_start;
+        ਰੱਖ seed = reverse && count >= 16 && passes == 1;
+        ਜੇ seed {
+            ਰੱਖ empty: ਪੂਰਨ੬੪ = 0;
+            live_rules[0] = empty;
+            ਰੱਖ empty_low: ਪੂਰਨ੬੪ = 0;
+            live_rules[1] = empty_low;
+        }
+        ਬਦਲ unresolved = ਝੂਠ;
+        ਬਦਲ offset = 0;
+        ਜਦਤੱਕ offset < count - bottom {
+            ਬਦਲ j = bottom + offset;
+            ਜੇ reverse { j = count - 1 - offset; }
+            ਰੱਖ step = settle_step(j);
+            ਜੇ step == 0 {
+                unresolved = ਸੱਚ;
+                ਜੇ seed {
+                    ਰੱਖ lane = (j >> 6) & 1;
+                    ਰੱਖ live = live_rules[lane & 1] | slot_mask(j);
+                    live_rules[lane & 1] = live;
+                }
+            }
+            ਜੇ step < 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ step > 0 {
+                ਜੇ step < 65 { progress = ਸੱਚ; }
+                ਜੇ j == pending_start { pending_start = pending_start + 1; }
+            }
+            offset = offset + 1;
+        }
+        ਜੇ !unresolved { ਵਾਪਸ ਸੱਚ; }
+        reverse = !reverse;
+        passes = passes + 1;
+        // The linear sweep is cheap when rules already follow the facts.
+        // Reserve the queue for models that keep propagating after two sweeps.
+        ਜੇ progress && count >= 16 && passes == 2 {
+            index_rules(count);
+            ਵਾਪਸ settle_events(count);
+        }
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ closed(count: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ required = related[0];
+    ਵਾਪਸ (known_bits[0] & required) == required;
+}
+
+ਕੰਮ report(count: ਪੂਰਨ੩੨, goal: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ (known_bits[0] & slot_mask(goal)) == 0 { ਵਾਪਸ 4; }
+    ਜੇ !closed(count) { ਵਾਪਸ 4; }
+    ਰੱਖ n = value[goal & 63];
+    ਰੱਖ previous = answer[0];
+    ਜੇ previous != 2147483648 && n != previous { ਵਾਪਸ 4; }
+    answer[0] = n;
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ rewind(checkpoint: ਪੂਰਨ੬੪) {
+    ਰੱਖ zero_index_241 = 0;
+    known_bits[zero_index_241 & 0] = checkpoint;
+}
+
+ਕੰਮ explore(count: ਪੂਰਨ੩੨, goal: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨, choices: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ depth == choices { ਵਾਪਸ report(count, goal); }
+    ਰੱਖ i = varied[depth & 7];
+    ਰੱਖ a = first[depth & 7];
+    ਰੱਖ b = second[depth & 7];
+    ਜੇ (known_bits[0] & slot_mask(i)) != 0 {
+        ਰੱਖ n = value[i & 63];
+        ਜੇ n != a && n != b { ਵਾਪਸ 3; }
+        ਵਾਪਸ explore(count, goal, depth + 1, choices);
+    }
+
+    ਰੱਖ checkpoint = known_bits[0];
+    ਰੱਖ needs_settle = (related[0] & slot_mask(i)) != 0;
+    ਬਦਲ left = 3;
+    ਜੇ bind(i, a) >= 0 && (!needs_settle || settle(count)) {
+        left = explore(count, goal, depth + 1, choices);
+    }
+    rewind(checkpoint);
+    ਜੇ left == 4 || a == b { ਵਾਪਸ left; }
+
+    ਬਦਲ right = 3;
+    ਜੇ bind(i, b) >= 0 && (!needs_settle || settle(count)) {
+        right = explore(count, goal, depth + 1, choices);
+    }
+    rewind(checkpoint);
+    ਜੇ right == 4 || left == 3 { ਵਾਪਸ right; }
+    ਵਾਪਸ left;
+}
+
+
+
+ਕੰਮ reset() {
+    rewind(0);
+    cursor[0] = 0;
+    invalid[0] = 0;
+}
+
+ਕੰਮ parse(s: ਲਿਖਤ, shared: ਤਰਕ, previous: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    reset();
+    columns[0] = 0;
+    indexed[0] = 0;
+    ਰੱਖ metadata = cached_tail[0];
+    ਰੱਖ prior_start = metadata >> 8;
+    ਰੱਖ prior_count = metadata & 255;
+    cached_tail[0] = 0;
+    ਬਦਲ tail_start = -1;
+    ਜੇ ਲੰਬਾਈ(s) == 0 || ਲੰਬਾਈ(s) > 16384 { ਵਾਪਸ 2; }
+    ਬਦਲ relation_slots: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ goal = -1;
+    ਬਦਲ count = 0;
+    ਬਦਲ choices = 0;
+    ਬਦਲ conflict = ਝੂਠ;
+    spaces(s);
+    ਜਦਤੱਕ cursor[0] < ਲੰਬਾਈ(s) {
+        ਰੱਖ start = cursor[0];
+        ਰੱਖ opcode = rule_keyword(s);
+        ਜੇ opcode != 3 && opcode != 8 { tail_start = -1; }
+        ਜੇ opcode == 1 {
+            ਜੇ goal >= 0 { ਵਾਪਸ 2; }
+            goal = slot(s);
+        } ਨਹੀਂਤਾਂ ਜੇ opcode == 2 {
+            ਰੱਖ i = slot(s);
+            ਰੱਖ n = number(s);
+            ਜੇ bind(i, n) < 0 { conflict = ਸੱਚ; }
+        } ਨਹੀਂਤਾਂ ਜੇ opcode == 3 || opcode == 8 {
+            ਬਦਲ reused = ਝੂਠ;
+            ਜੇ count == 0 {
+                tail_start = start;
+                ਜੇ prior_count >= 8 && prior_start < ਲੰਬਾਈ(previous) {
+                    ਰੱਖ width = ਲੰਬਾਈ(s) - start;
+                    ਜੇ width == ਲੰਬਾਈ(previous) - prior_start {
+                        reused = ਟੁਕੜਾ(s,start,width) == ਟੁਕੜਾ(previous,prior_start,width);
+                    }
+                }
+            }
+            ਜੇ reused {
+                count = prior_count;
+                ਰੱਖ saved_slots = related[0];
+                relation_slots = saved_slots;
+                // A cursor one past the line marks an already validated suffix.
+                ਰੱਖ beyond = ਲੰਬਾਈ(s) + 1;
+                cursor[0] = beyond;
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ count >= 128 { ਵਾਪਸ 2; }
+                ਰੱਖ c = slot(s);
+                ਜੇ !spaces(s) { ਵਾਪਸ 2; }
+                ਰੱਖ a = slot(s);
+                ਜੇ !spaces(s) { ਵਾਪਸ 2; }
+                ਰੱਖ b = slot(s);
+                ਜੇ a == b || a == c || b == c { ਵਾਪਸ 2; }
+                // c = a - b is the same checked relation as a = c + b.
+                ਜੇ opcode == 8 {
+                    relation_word[count & 127] = c | (b << 6) | (a << 12);
+                } ਨਹੀਂਤਾਂ {
+                    relation_word[count & 127] = a | (b << 6) | (c << 12);
+                }
+                relation_slots = relation_slots | slot_mask(a) | slot_mask(b) | slot_mask(c);
+                count = count + 1;
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ opcode == 4 {
+            ਜੇ choices >= 8 { ਵਾਪਸ 2; }
+            varied[choices & 7] = slot(s);
+            first[choices & 7] = number(s);
+            second[choices & 7] = number(s);
+            choices = choices + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ shared {
+            ਬਦਲ kind = 0;
+            ਜੇ opcode == 5 { kind = 1; }
+            ਨਹੀਂਤਾਂ ਜੇ opcode == 6 { kind = 2; }
+            ਨਹੀਂਤਾਂ ਜੇ opcode == 7 { kind = 3; }
+            ਨਹੀਂਤਾਂ { ਵਾਪਸ 2; }
+            ਰੱਖ c = columns[0];
+            ਜੇ c >= 64 { ਵਾਪਸ 2; }
+            ਰੱਖ i = slot(s);
+            columnkind[c & 63] = kind;
+            columnslot[c & 63] = i;
+            ਜੇ kind == 2 {
+                ਜੇ choices >= 8 { ਵਾਪਸ 2; }
+                choiceindex[c & 63] = choices;
+                varied[choices & 7] = i;
+                choices = choices + 1;
+            }
+            columns[0] = c + 1;
+        } ਨਹੀਂਤਾਂ { ਵਾਪਸ 2; }
+        ਜੇ invalid[0] != 0 || (cursor[0] <= ਲੰਬਾਈ(s) && !finish(s)) { ਵਾਪਸ 2; }
+    }
+    ਜੇ goal < 0 { ਵਾਪਸ 2; }
+    related[0] = relation_slots;
+    ਜੇ tail_start >= 0 && count >= 8 && !shared {
+        cached_tail[0] = (tail_start << 8) | count;
+    }
+    ਜੇ conflict || !settle(count) { ਵਾਪਸ 3; }
+    parsedgoal[0] = goal;
+    parsedcount[0] = count;
+    parsedchoices[0] = choices;
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ run_goal() -> ਪੂਰਨ੩੨ {
+    answer[0] = 2147483648;
+    ਰੱਖ count = parsedcount[0];
+    ਰੱਖ goal = parsedgoal[0];
+    ਰੱਖ choices = parsedchoices[0];
+    ਵਾਪਸ explore(count, goal, 0, choices);
+}
+
+ਕੰਮ dream(s: ਲਿਖਤ, previous: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ status = parse(s, ਝੂਠ, previous);
+    ਜੇ status != 0 { ਵਾਪਸ status; }
+    ਵਾਪਸ run_goal();
+}
+
+// A prebuilt handler for total = candidate + goal with one optional
+// fixed candidate. Everything else uses the full relation solver.
+ਕੰਮ direct_rule() -> ਤਰਕ {
+    ਜੇ known_bits[0] != 0 || parsedcount[0] != 1 || parsedchoices[0] != 1 || columns[0] != 3 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ columnkind[0] != 1 || columnkind[1] != 2 || columnkind[2] != 3 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ total = columnslot[0];
+    ਰੱਖ part = columnslot[1];
+    ਰੱਖ goal = parsedgoal[0];
+    ਜੇ ((relation_word[0] >> 12) & 63) != total || columnslot[2] != part { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ a = ((relation_word[0] >> 0) & 63);
+    ਰੱਖ b = ((relation_word[0] >> 6) & 63);
+    ਵਾਪਸ (a == part && b == goal) || (b == part && a == goal);
+}
+
+ਕੰਮ direct_answer(n: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    answer[0] = n;
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ direct_values(total: ਪੂਰਨ੬੪, a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪, lock: ਪੂਰਨ੬੪, fixed: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ left: ਪੂਰਨ੬੪ = total - a;
+    ਰੱਖ right: ਪੂਰਨ੬੪ = total - b;
+    ਰੱਖ one = (lock == 0 || a == fixed) && left >= -2147483648 && left <= 2147483647;
+    ਰੱਖ two = (lock == 0 || b == fixed) && right >= -2147483648 && right <= 2147483647;
+    ਜੇ !one && !two { ਵਾਪਸ 3; }
+    ਜੇ one && two && left != right { ਵਾਪਸ 4; }
+    ਜੇ one { ਵਾਪਸ direct_answer(left); }
+    ਵਾਪਸ direct_answer(right);
+}
+
+ਕੰਮ rowspace(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ b == 32 || b == 9 || b == 13;
+}
+
+// Keep the byte offset in this frame while scanning the five fields.
+// The newline is a row boundary, never whitespace between fields.
+ਕੰਮ scan_row(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = start;
+    ਬਦਲ next_drop = start + 32768;
+    ਬਦਲ field = 0;
+    ਬਦਲ b = ਬਾਈਟ(s, i);
+    ਜਦਤੱਕ field < 5 {
+        ਰੱਖ before = i;
+        ਜਦਤੱਕ rowspace(b) {
+            i = i + 1;
+            b = ਬਾਈਟ(s, i);
+            ਜੇ i >= next_drop {
+                dream_text_release(i);
+                next_drop = i + 32768;
+            }
+        }
+        ਜੇ field > 0 && i == before { ਵਾਪਸ 2; }
+        ਰੱਖ minus = b == 45;
+        ਜੇ minus {
+            i = i + 1;
+            b = ਬਾਈਟ(s, i);
+        }
+        ਜੇ !digit(b) { ਵਾਪਸ 2; }
+        ਬਦਲ n: ਪੂਰਨ੬੪ = 0;
+        ਬਦਲ words = ਸੱਚ;
+        ਜਦਤੱਕ words {
+            ਰੱਖ packed = dream_digit_word(s,i);
+            ਰੱਖ high: ਪੂਰਨ੬੪ = 4042322160;
+            ਰੱਖ ascii_high: ਪੂਰਨ੬੪ = 808464432;
+            ਰੱਖ bias: ਪੂਰਨ੬੪ = 101058054;
+            ਜੇ (packed & high) == ascii_high && ((packed + bias) & high) == ascii_high {
+                ਰੱਖ mask: ਪੂਰਨ੬੪ = 252645135;
+                ਰੱਖ digits = packed & mask;
+                ਰੱਖ pairmask: ਪੂਰਨ੬੪ = 16711935;
+                ਰੱਖ pairs = (digits & pairmask) * 10 + ((digits >> 8) & pairmask);
+                ਰੱਖ group = (pairs & 255) * 100 + ((pairs >> 16) & 255);
+                n = n * 10000 + group;
+                ਜੇ n > 2147483648 { ਵਾਪਸ 2; }
+                i = i + 4;
+                ਜੇ i >= next_drop {
+                    dream_text_release(i);
+                    next_drop = i + 32768;
+                }
+            } ਨਹੀਂਤਾਂ {
+                words = ਝੂਠ;
+                b = ਬਾਈਟ(s,i);
+            }
+        }
+        ਜਦਤੱਕ digit(b) {
+            ਰੱਖ group = (b - 48);
+            ਰੱਖ wide: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(group);
+            n = n * 10 + wide;
+            i = i + 1;
+            b = ਬਾਈਟ(s, i);
+            ਜੇ n > 2147483648 { ਵਾਪਸ 2; }
+            ਜੇ i >= next_drop {
+                dream_text_release(i);
+                next_drop = i + 32768;
+            }
+        }
+        ਜੇ minus { n = 0 - n; }
+        ਨਹੀਂਤਾਂ ਜੇ n == 2147483648 { ਵਾਪਸ 2; }
+        scanned[field & 7] = n;
+        field = field + 1;
+    }
+    ਜਦਤੱਕ rowspace(b) {
+        i = i + 1;
+        b = ਬਾਈਟ(s, i);
+        ਜੇ i >= next_drop {
+            dream_text_release(i);
+            next_drop = i + 32768;
+        }
+    }
+    ਜੇ i < ਲੰਬਾਈ(s) && b != 10 { ਵਾਪਸ 2; }
+    ਰੱਖ lock = scanned[3];
+    ਜੇ lock != 0 && lock != 1 { ਵਾਪਸ 2; }
+    nextrow[0] = i + 1;
+    ਰੱਖ total = scanned[0];
+    ਰੱਖ a = scanned[1];
+    ਰੱਖ c = scanned[2];
+    ਰੱਖ fixed = scanned[4];
+    ਵਾਪਸ direct_values(total, a, c, lock, fixed);
+}
+
+// Build a direction for every relation using only known root facts
+// and mandatory columns. The order stores relation data, not code.
+ਕੰਮ plan_step(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, dest: ਪੂਰਨ੩੨, direction: ਪੂਰਨ੩੨) {
+    ਰੱਖ at = plancount[0];
+    // Two six-bit operands, then a six-bit slot and one direction bit.
+    plan_word[at & 127] = a | (b << 6) | ((dest | direction) << 12);
+    plancount[0] = at + 1;
+    ਰੱਖ new_mask_497 = slot_mask(dest);
+    ਰੱਖ merged_mask_497 = (guaranteed_bits[0] | new_mask_497);
+    ਰੱਖ zero_index_497 = 0;
+    guaranteed_bits[zero_index_497 & 0] = merged_mask_497;
+}
+
+ਕੰਮ prepare_plan() {
+    ਰੱਖ count = parsedcount[0];
+    ਜੇ count < 16 || parsedchoices[0] != 0 { ਵਾਪਸ; }
+    ਰੱਖ zero_index_503 = 0;
+    ਰੱਖ write_mask_503 = known_bits[0];
+    guaranteed_bits[zero_index_503 & 0] = write_mask_503;
+    ਰੱਖ cols = columns[0];
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < cols {
+        ਜੇ columnkind[i & 63] == 1 {
+            ਰੱਖ slot = columnslot[i & 63];
+            ਰੱਖ new_mask_509 = slot_mask(slot);
+            ਰੱਖ merged_mask_509 = (guaranteed_bits[0] | new_mask_509);
+            ਰੱਖ zero_index_509 = 0;
+            guaranteed_bits[zero_index_509 & 0] = merged_mask_509;
+        }
+        i = i + 1;
+    }
+
+    ਬਦਲ last = -1;
+    ਬਦਲ backward = ਝੂਠ;
+    ਜਦਤੱਕ plancount[0] < count && last != plancount[0] {
+        last = plancount[0];
+        i = 0;
+        ਜਦਤੱਕ i < count {
+            ਬਦਲ at = i;
+            ਜੇ backward { at = count - 1 - i; }
+            ਜੇ (relation_word[at & 127] & 262144) == 0 {
+                ਰੱਖ a = ((relation_word[at & 127] >> 0) & 63);
+                ਰੱਖ b = ((relation_word[at & 127] >> 6) & 63);
+                ਰੱਖ c = ((relation_word[at & 127] >> 12) & 63);
+                ਰੱਖ before = plancount[0];
+                ਜੇ (guaranteed_bits[0] & slot_mask(a)) != 0 && (guaranteed_bits[0] & slot_mask(b)) != 0 {
+                    plan_step(a,b,c,0);
+                } ਨਹੀਂਤਾਂ ਜੇ (guaranteed_bits[0] & slot_mask(c)) != 0 && (guaranteed_bits[0] & slot_mask(a)) != 0 {
+                    plan_step(c,a,b,64);
+                } ਨਹੀਂਤਾਂ ਜੇ (guaranteed_bits[0] & slot_mask(c)) != 0 && (guaranteed_bits[0] & slot_mask(b)) != 0 {
+                    plan_step(c,b,a,64);
+                }
+                ਜੇ plancount[0] != before { relation_word[at & 127] = relation_word[at & 127] | 262144; }
+            }
+            i = i + 1;
+        }
+        backward = !backward;
+    }
+    ਰੱਖ goal = parsedgoal[0];
+    ਜੇ plancount[0] == count && (guaranteed_bits[0] & slot_mask(goal)) != 0 { planned[0] = 1; }
+}
+
+// Recognize a simple path adding the same row value at every step.
+// The endpoints bound all intermediate sums, since the path is monotone.
+ਕੰਮ recognize_chain() {
+    ਜੇ planned[0] == 0 || known_bits[0] != 0 || columns[0] != 2 { ਵਾਪਸ; }
+    ਜੇ columnkind[0] != 1 || columnkind[1] != 1 { ਵਾਪਸ; }
+    ਬਦਲ current = columnslot[0];
+    ਰੱਖ delta = columnslot[1];
+    ਜੇ current == delta { ਵਾਪਸ; }
+    ਰੱਖ current_mask = slot_mask(current);
+    ਰੱਖ delta_mask = slot_mask(delta);
+    ਰੱਖ merged_mask_554 = (current_mask | delta_mask);
+    ਰੱਖ zero_index_554 = 0;
+    guaranteed_bits[zero_index_554 & 0] = merged_mask_554;
+    ਬਦਲ i = 0;
+    ਰੱਖ count = plancount[0];
+    ਜਦਤੱਕ i < count {
+        ਰੱਖ step = plan_word[i & 127];
+        ਰੱਖ a = step & 63;
+        ਰੱਖ b = (step >> 6) & 63;
+        ਰੱਖ nextslot = step >> 12;
+        ਜੇ nextslot >= 64 || (guaranteed_bits[0] & slot_mask(nextslot)) != 0 { ਵਾਪਸ; }
+        ਜੇ !((a == current && b == delta) || (b == current && a == delta)) { ਵਾਪਸ; }
+        ਰੱਖ new_mask_564 = slot_mask(nextslot);
+        ਰੱਖ merged_mask_564 = (guaranteed_bits[0] | new_mask_564);
+        ਰੱਖ zero_index_564 = 0;
+        guaranteed_bits[zero_index_564 & 0] = merged_mask_564;
+        current = nextslot;
+        i = i + 1;
+    }
+    ਜੇ current == parsedgoal[0] { chain[0] = 1; }
+}
+
+ਕੰਮ chain_endpoint(start: ਪੂਰਨ੬੪, delta: ਪੂਰਨ੬੪, count: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਰੱਖ steps: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(count);
+    ਵਾਪਸ start + steps * delta;
+}
+
+ਕੰਮ checked_chain_endpoint(n: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ n < -2147483648 || n > 2147483647 { ਵਾਪਸ 3; }
+    ਵਾਪਸ direct_answer(n);
+}
+
+ਕੰਮ chain_value(start: ਪੂਰਨ੬੪, delta: ਪੂਰਨ੬੪, count: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ checked_chain_endpoint(chain_endpoint(start, delta, count));
+}
+
+ਕੰਮ run_chain() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ a = columnslot[0];
+    ਰੱਖ d = columnslot[1];
+    ਰੱਖ start = value[a & 63];
+    ਰੱਖ delta = value[d & 63];
+    ਰੱਖ count = plancount[0];
+    ਵਾਪਸ chain_value(start, delta, count);
+}
+
+ਕੰਮ run_plan() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਰੱਖ count = plancount[0];
+    ਜਦਤੱਕ i < count {
+        ਰੱਖ step = plan_word[i & 127];
+        ਰੱਖ a = step & 63;
+        ਰੱਖ b = (step >> 6) & 63;
+        ਰੱਖ dest = step >> 12;
+        ਰੱਖ x = value[a & 63];
+        ਰੱਖ y = value[b & 63];
+        ਬਦਲ n: ਪੂਰਨ੬੪ = x + y;
+        ਜੇ dest >= 64 { n = x - y; }
+        ਜੇ bind(dest & 63,n) < 0 { ਵਾਪਸ 3; }
+        i = i + 1;
+    }
+    ਰੱਖ goal = parsedgoal[0];
+    ਰੱਖ n = value[goal & 63];
+    ਵਾਪਸ direct_answer(n);
+}
+
+ਕੰਮ row(s: ਲਿਖਤ, checkpoint: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(s) == 0 { ਵਾਪਸ 2; }
+    rewind(checkpoint);
+    ਰੱਖ row_index = 0;
+    cursor[row_index & 0] = row_index;
+    invalid[row_index & 0] = row_index;
+    spaces(s);
+    ਬਦਲ conflict = ਝੂਠ;
+    ਬਦਲ c = 0;
+    ਰੱਖ count = columns[0];
+    ਜਦਤੱਕ c < count {
+        ਜੇ c > 0 && !spaces(s) { ਵਾਪਸ 2; }
+        ਰੱਖ a = rawnumber(s);
+        ਰੱਖ kind = columnkind[c & 63];
+        ਰੱਖ i = columnslot[c & 63];
+        ਜੇ kind == 1 {
+            ਜੇ bind(i, a) < 0 { conflict = ਸੱਚ; }
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ b = number(s);
+            ਜੇ kind == 2 {
+                ਰੱਖ j = choiceindex[c & 63];
+                first[j & 7] = a;
+                second[j & 7] = b;
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ a != 0 && a != 1 { ਵਾਪਸ 2; }
+                ਜੇ a == 1 && bind(i, b) < 0 { conflict = ਸੱਚ; }
+            }
+        }
+        ਜੇ invalid[0] != 0 { ਵਾਪਸ 2; }
+        c = c + 1;
+    }
+    spaces(s);
+    ਜੇ cursor[0] != ਲੰਬਾਈ(s) { ਵਾਪਸ 2; }
+    ਰੱਖ relations = parsedcount[0];
+    ਜੇ conflict { ਵਾਪਸ 3; }
+    ਜੇ chain[0] != 0 { ਵਾਪਸ run_chain(); }
+    ਜੇ planned[0] != 0 { ਵਾਪਸ run_plan(); }
+    ਜੇ !settle(relations) { ਵਾਪਸ 3; }
+    ਵਾਪਸ run_goal();
+}
+
+// Prepend digits to the newline. At most twelve ASCII bytes are
+// needed for the signed 32-bit result and its line ending.
+ਕੰਮ decimal_pair(n: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਰੱਖ doubled: ਪੂਰਨ੬੪ = 2 * n;
+    ਰੱਖ i: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(doubled);
+    ਰੱਖ table = "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899";
+    ਰੱਖ high: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਬਾਈਟ(table,i));
+    ਰੱਖ low: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਬਾਈਟ(table,i+1));
+    ਵਾਪਸ high + 256 * low;
+}
+
+ਕੰਮ show(n: ਪੂਰਨ੬੪) {
+    ਜੇ n < -2147483648 || n > 2147483647 { show_status(3); ਵਾਪਸ; }
+    ਬਦਲ pending = n;
+    ਜੇ pending < 0 { pending = 0 - pending; }
+    ਰੱਖ mask: ਪੂਰਨ੬੪ = 72057594037927935;
+    ਬਦਲ low: ਪੂਰਨ੬੪ = 10;
+    ਬਦਲ high: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ length = 1;
+    ਰੱਖ mask2: ਪੂਰਨ੬੪ = 281474976710655;
+    ਜਦਤੱਕ pending >= 100 {
+        ਰੱਖ quotient = (pending * 1374389535) >> 37;
+        ਰੱਖ remainder = pending - quotient * 100;
+        ਰੱਖ tens = (remainder * 205) >> 11;
+        ਰੱਖ units = remainder - tens * 10;
+        ਰੱਖ pair = (tens + 48) | ((units + 48) << 8);
+        high = (high << 16) | (low >> 48);
+        low = ((low & mask2) << 16) | pair;
+        length = length + 2;
+        pending = quotient;
+    }
+    ਬਦਲ more = ਸੱਚ;
+    ਜਦਤੱਕ more {
+        high = (high << 8) | (low >> 56);
+        ਰੱਖ quotient = (pending * 3435973837) >> 35;
+        ਰੱਖ remainder = pending - quotient * 10;
+        low = ((low & mask) << 8) | (remainder + 48);
+        length = length + 1;
+        pending = quotient;
+        more = pending != 0;
+    }
+    ਜੇ n < 0 {
+        high = (high << 8) | (low >> 56);
+        low = ((low & mask) << 8) | 45;
+        length = length + 1;
+    }
+    ਜੇ chunk_enabled[0] != 0 { dream_chunk_add(low, high, length); }
+    ਨਹੀਂਤਾਂ { dream_sendline(low, high, length); }
+}
+
+ਕੰਮ show_status(status: ਪੂਰਨ੩੨) {
+    ਬਦਲ emitted = status;
+    ਜੇ chunk_enabled[0] == 0 && status != 2 && status != 3 { emitted = 4; }
+    ਰੱਖ wide: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(emitted);
+    ਰੱਖ packet: ਪੂਰਨ੬੪ = 667681 + 256 * wide;
+    ਜੇ chunk_enabled[0] != 0 { dream_chunk_add(packet, 0, 3); }
+    ਨਹੀਂਤਾਂ { dream_sendline(packet, 0, 3); }
+}
+// Each line is a complete independent Dreamer request. Empty or
+// malformed lines report !2. A final newline is only a terminator.
+ਕੰਮ scan_batch(s: ਲਿਖਤ, size: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ pos = 0;
+    ਬਦਲ first_row = ਸੱਚ;
+    ਬਦਲ interval = 32768;
+    ਜੇ size >= 8192 && size <= 32768 { interval = 4096; }
+    ਬਦਲ next_release = interval;
+    ਜਦਤੱਕ pos < size {
+        ਰੱਖ status = scan_row(s, pos);
+        ਜੇ status == 2 {
+            // Recover just this bad row and resume at the next newline.
+            dream_text_release(0 - pos - 1);
+            ਬਦਲ found = ਝੂਠ;
+            ਜਦਤੱਕ pos < size && !found {
+                ਬਦਲ limit = pos + 32768;
+                ਜੇ limit > size { limit = size; }
+                ਜਦਤੱਕ pos < limit && ਬਾਈਟ(s, pos) != 10 {
+                    pos = pos + 1;
+                }
+                ਜੇ pos < size && ਬਾਈਟ(s, pos) == 10 {
+                    pos = pos + 1;
+                    found = ਸੱਚ;
+                } ਨਹੀਂਤਾਂ {
+                    dream_text_release(pos);
+                }
+            }
+        } ਨਹੀਂਤਾਂ { pos = nextrow[0]; }
+        ਜੇ status == 0 { ਰੱਖ result = answer[0]; show(result); }
+        ਨਹੀਂਤਾਂ { show_status(status); }
+        ਜੇ pos >= next_release {
+            dream_text_release(pos);
+            next_release = pos + interval;
+        }
+        ਜੇ first_row {
+            first_row = ਝੂਠ;
+            ਜੇ dream_chunk_flush() < 0 { ਵਾਪਸ 74; }
+        }
+    }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ batch(s: ਲਿਖਤ, shared: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ size = ਲੰਬਾਈ(s);
+    ਜੇ size == 0 || size > 1048576 { ਵਾਪਸ 2; }
+    ਜੇ shared && direct_enabled[0] != 0 { ਵਾਪਸ scan_batch(s, size); }
+    ਰੱਖ checkpoint = known_bits[0];
+    ਬਦਲ pos = 0;
+    ਬਦਲ next_release = 16384;
+    ਬਦਲ previous: ਲਿਖਤ = "";
+    ਜਦਤੱਕ pos < size {
+        ਰੱਖ rest = ਟੁਕੜਾ(s, pos, size - pos);
+        ਰੱਖ end = ਲੱਭੋ(rest, "\n");
+        ਬਦਲ width = size - pos;
+        ਜੇ end >= 0 { width = end; }
+        ਰੱਖ line = ਟੁਕੜਾ(rest, 0, width);
+        ਬਦਲ status = 0;
+        ਜੇ shared { status = row(line, checkpoint); }
+        ਨਹੀਂਤਾਂ {
+            status = dream(line, previous);
+            previous = line;
+        }
+        ਜੇ status == 0 { ਰੱਖ result = answer[0]; show(result); }
+        ਨਹੀਂਤਾਂ { show_status(status); }
+        pos = pos + width + 1;
+        ਜੇ pos >= next_release && pos <= size {
+            dream_text_release(pos);
+            previous = "";
+            next_release = pos + 16384;
+        }
+    }
+    ਵਾਪਸ 0;
+}
+
+// The facts file supplies five signed little-endian words per row.
+// The shared Dreamer rules are still loaded and verified separately.
+ਕੰਮ facts() -> ਪੂਰਨ੩੨ {
+    ਜੇ !direct_rule() { ਵਾਪਸ 2; }
+    ਰੱਖ rows = dream_facts_open(3, 5);
+    ਜੇ rows <= 0 { ਵਾਪਸ 2; }
+    ਜੇ rows >= 16000 { chunk_enabled[0] = 1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < rows {
+        ਰੱਖ total = dream_fact_value(i, 0);
+        ਰੱਖ a = dream_fact_value(i, 1);
+        ਰੱਖ b = dream_fact_value(i, 2);
+        ਰੱਖ lock = dream_fact_value(i, 3);
+        ਰੱਖ fixed = dream_fact_value(i, 4);
+        ਬਦਲ outcome = 2;
+        ਜੇ lock == 0 || lock == 1 {
+            outcome = direct_values(total, a, b, lock, fixed);
+        }
+        ਜੇ outcome == 0 { ਰੱਖ result = answer[0]; show(result); }
+        ਨਹੀਂਤਾਂ { show_status(outcome); }
+        i = i + 1;
+    }
+    ਜੇ chunk_enabled[0] != 0 && dream_chunk_flush() < 0 { ਵਾਪਸ 74; }
+    ਵਾਪਸ 0;
+}
+
+// The explicit chain input route reads two checked 32-bit words
+// per row: the initial value and the step of a proven monotone chain.
+// Result records are an i32 value followed by an i32 status,
+// both little endian. Errors carry a zero value.
+ਕੰਮ send_result_word(n: ਪੂਰਨ੬੪) {
+    ਜੇ chunk_enabled[0] != 0 { dream_chunk_add(n, 0, 8); }
+    ਨਹੀਂਤਾਂ { dream_sendline(n, 0, 8); }
+}
+
+ਕੰਮ fact_endpoint(row: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਰੱਖ packed = dream_fact_pair(row);
+    ਰੱਖ magnitude: ਪੂਰਨ੬੪ = 2147483647;
+    ਰੱਖ sign: ਪੂਰਨ੬੪ = 2147483648;
+    ਰੱਖ start: ਪੂਰਨ੬੪ = (packed & magnitude) - (packed & sign);
+    ਰੱਖ delta: ਪੂਰਨ੬੪ = packed >> 32;
+    ਵਾਪਸ chain_endpoint(start, delta, count);
+}
+
+ਕੰਮ packed_result_word(row: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਰੱਖ n = fact_endpoint(row, count);
+    ਰੱਖ bias: ਪੂਰਨ੬੪ = 2147483648;
+    ਜੇ ((n + bias) >> 32) != 0 { ਵਾਪਸ 12884901888; }
+    ਰੱਖ mask: ਪੂਰਨ੬੪ = 4294967295;
+    ਵਾਪਸ n & mask;
+}
+
+ਕੰਮ write_packed_rows(rows: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜੇ chunk_enabled[0] != 0 {
+        ਜਦਤੱਕ i + 1 < rows {
+            ਰੱਖ low = packed_result_word(i, count);
+            ਰੱਖ high = packed_result_word(i + 1, count);
+            ਜੇ dream_chunk_add(low, high, 16) < 0 { ਵਾਪਸ 74; }
+            i = i + 2;
+        }
+    }
+    ਜਦਤੱਕ i < rows {
+        send_result_word(packed_result_word(i, count));
+        i = i + 1;
+    }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ write_stream(rows: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ remaining = rows;
+    ਬਦਲ header = 1;
+    ਜਦਤੱਕ remaining > 0 {
+        ਰੱਖ loaded = dream_stream_next(remaining);
+        ਜੇ loaded <= 0 || loaded > remaining { ਵਾਪਸ 2; }
+        ਬਦਲ at = 0;
+        ਜਦਤੱਕ at + 1 < loaded {
+            ਰੱਖ low = packed_result_word(at, count);
+            ਰੱਖ high = packed_result_word(at + 1, count);
+            ਜੇ dream_stream_store(at, low, high, 2) < 0 { ਵਾਪਸ 2; }
+            at = at + 2;
+        }
+        ਜੇ at < loaded {
+            ਰੱਖ last = packed_result_word(at, count);
+            ਜੇ dream_stream_store(at, last, 0, 1) < 0 { ਵਾਪਸ 2; }
+        }
+        ਜੇ dream_stream_commit(header) < 0 { ਵਾਪਸ 74; }
+        header = 0;
+        remaining = remaining - loaded;
+    }
+    ਜੇ dream_stream_next(0) != 0 { ਵਾਪਸ 2; }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ chain_facts(binary_result: ਤਰਕ, streamed: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ chain[0] == 0 { ਵਾਪਸ 2; }
+    ਬਦਲ width = 2;
+    ਜੇ streamed { width = -2; }
+    ਰੱਖ rows = dream_facts_open(3, width);
+    ਜੇ rows <= 0 { ਵਾਪਸ 2; }
+    ਜੇ rows >= 16000 { chunk_enabled[0] = 1; }
+    ਰੱਖ count = plancount[0];
+    ਜੇ streamed { ਵਾਪਸ write_stream(rows, count); }
+    ਜੇ binary_result {
+        ਰੱਖ header: ਪੂਰਨ੬੪ = 2204699021892;
+        send_result_word(header);
+        ਰੱਖ write_status = write_packed_rows(rows, count);
+        ਜੇ write_status != 0 { ਵਾਪਸ write_status; }
+    } ਨਹੀਂਤਾਂ {
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < rows {
+            ਰੱਖ outcome = checked_chain_endpoint(fact_endpoint(i, count));
+            ਜੇ outcome == 0 { ਰੱਖ result = answer[0]; show(result); }
+            ਨਹੀਂਤਾਂ { show_status(outcome); }
+            i = i + 1;
+        }
+    }
+    ਜੇ chunk_enabled[0] != 0 && dream_chunk_flush() < 0 { ਵਾਪਸ 74; }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ argc = ਦਲੀਲਗਿਣਤੀ();
+    ਜੇ argc == 4 {
+        ਰੱਖ option = ਦਲੀਲ(1);
+        ਬਦਲ mode = 0;
+        ਜੇ option == "--chain-stream" { mode = 3; }
+        ਨਹੀਂਤਾਂ ਜੇ option == "--chain-results" { mode = 4; }
+        ਨਹੀਂਤਾਂ ਜੇ option == "--chain-facts" { mode = 5; }
+        ਨਹੀਂਤਾਂ ਜੇ option == "--facts" { mode = 2; }
+        ਨਹੀਂਤਾਂ ਜੇ option == "--shared" { mode = 1; }
+        ਜੇ mode == 0 { ਵਾਪਸ 2; }
+        ਰੱਖ status = parse(dream_read_arg(2), ਸੱਚ, "");
+        ਜੇ status != 0 { ਵਾਪਸ status; }
+        ਜੇ mode == 2 { ਵਾਪਸ facts(); }
+        ਜੇ mode == 1 {
+            ਜੇ columns[0] == 0 { ਵਾਪਸ 2; }
+            ਜੇ direct_rule() {
+                direct_enabled[0] = 1;
+                ਵਾਪਸ batch(dream_read_arg(3), ਸੱਚ);
+            }
+        }
+        prepare_plan();
+        recognize_chain();
+        ਜੇ mode == 1 { ਵਾਪਸ batch(dream_read_arg(3), ਸੱਚ); }
+        ਵਾਪਸ chain_facts(mode != 5, mode == 3);
+    }
+    ਜੇ argc == 3 {
+        ਜੇ ਦਲੀਲ(1) == "--batch" { ਵਾਪਸ batch(dream_read_arg(2), ਝੂਠ); }
+        ਵਾਪਸ 2;
+    }
+    ਜੇ argc != 2 { ਵਾਪਸ 2; }
+    ਰੱਖ status = dream(dream_read_arg(1), "");
+    ਜੇ status == 0 { ਰੱਖ result = answer[0]; show(result); }
+    ਵਾਪਸ status;
+}
+
+
+// -1 reports conflict. Zero means more input is needed. A
+// successful step reports the new slot plus one, or 65 if complete.
+ਕੰਮ settle_step(j: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ c = ((relation_word[j & 127] >> 12) & 63);
+    ਰੱਖ a = ((relation_word[j & 127] >> 0) & 63);
+    ਰੱਖ b = ((relation_word[j & 127] >> 6) & 63);
+    ਬਦਲ step = 0;
+    ਬਦਲ changed = 0;
+    ਜੇ (known_bits[0] & slot_mask(a)) != 0 && (known_bits[0] & slot_mask(b)) != 0 {
+        changed = c;
+        step = bind(c, value[a & 63] + value[b & 63]);
+    } ਨਹੀਂਤਾਂ ਜੇ (known_bits[0] & slot_mask(c)) != 0 && (known_bits[0] & slot_mask(a)) != 0 {
+        changed = b;
+        step = bind(b, value[c & 63] - value[a & 63]);
+    } ਨਹੀਂਤਾਂ ਜੇ (known_bits[0] & slot_mask(c)) != 0 && (known_bits[0] & slot_mask(b)) != 0 {
+        changed = a;
+        step = bind(a, value[c & 63] - value[b & 63]);
+    } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0; }
+    ਜੇ step > 0 { ਵਾਪਸ changed + 1; }
+    ਜੇ step == 0 { ਵਾਪਸ 65; }
+    ਵਾਪਸ step;
+}
+
+// Use all 64 slots, including the high bit. Values still live in the
+// existing indexed array and are readable only while the mask marks them.
+ਕੰਮ slot_mask(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਰੱਖ one: ਪੂਰਨ੬੪ = 1;
+    ਰੱਖ bit: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(slot & 63);
+    ਵਾਪਸ one << bit;
+}
+
+ਕੰਮ rule_keyword(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ at = cursor[0];
+    ਰੱਖ prefix = dream_digit_word(s,at);
+    ਬਦਲ width = 0;
+    ਬਦਲ opcode = 0;
+    ਬਦਲ ending: ਪੂਰਨ੬੪ = 0;
+    ਜੇ prefix == 1634038372 {
+        width = 5;
+        opcode = 1;
+        ending = 1835099506;
+    }
+    ਨਹੀਂਤਾਂ ਜੇ prefix == 1701668210 {
+        width = 8;
+        opcode = 2;
+        ending = 1919246957;
+    }
+    ਨਹੀਂਤਾਂ ਜੇ prefix == 1701277556 {
+        width = 8;
+        opcode = 3;
+        ending = 1919248500;
+    }
+    ਨਹੀਂਤਾਂ ਜੇ prefix == 1752459621 {
+        width = 6;
+        opcode = 4;
+        ending = 1919248500;
+    }
+    ਨਹੀਂਤਾਂ ਜੇ prefix == 1970040675 {
+        width = 6;
+        opcode = 5;
+        ending = 1852667244;
+    }
+    ਨਹੀਂਤਾਂ ਜੇ prefix == 1869572195 {
+        width = 6;
+        opcode = 6;
+        ending = 1702063983;
+    }
+    ਨਹੀਂਤਾਂ ਜੇ prefix == 1769238639 {
+        width = 8;
+        opcode = 7;
+        ending = 1818324591;
+    }
+    ਨਹੀਂਤਾਂ ਜੇ prefix == 1970170221 {
+        width = 5;
+        opcode = 8;
+        ending = 1937075817;
+    }
+    ਨਹੀਂਤਾਂ ਜੇ prefix == 3768101088 {
+        ਰੱਖ unicode_width = ਲੰਬਾਈ("ਘਟਾਓ");
+        ਜੇ ਟੁਕੜਾ(s, at, unicode_width) != "ਘਟਾਓ" { ਵਾਪਸ 0; }
+        cursor[0] = at + unicode_width;
+        ਜੇ !spaces(s) { invalid[0] = 1; }
+        ਵਾਪਸ 8;
+    }
+    ਜੇ width == 0 { ਵਾਪਸ 0; }
+    ਜੇ dream_digit_word(s,at + width - 4) != ending { ਵਾਪਸ 0; }
+    cursor[0] = at + width;
+    ਜੇ !spaces(s) { invalid[0] = 1; }
+    ਵਾਪਸ opcode;
+}
+
+ਕੰਮ live_bit(bits: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ dream_first_bit(bits);
+}
+
+// Zero defers to general inference, positive completes the path, and
+// negative reports a checked contradiction in a validated path.
+ਕੰਮ solve_path(count: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ first_edge = relation_word[0];
+    ਰੱਖ second_edge = relation_word[1];
+    ਰੱਖ common = known_bits[0] & (slot_mask(first_edge) | slot_mask(first_edge >> 6)) &
+                (slot_mask(second_edge) | slot_mask(second_edge >> 6));
+    ਜੇ common == 0 { ਵਾਪਸ 0; }
+    ਰੱਖ delta_slot = live_bit(common);
+    ਜੇ common != slot_mask(delta_slot) { ਵਾਪਸ 0; }
+    ਬਦਲ index = 0;
+    ਬਦਲ sources: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ destinations: ਪੂਰਨ੬੪ = 0;
+    index = 0;
+    ਜਦਤੱਕ index < count {
+        ਰੱਖ word = relation_word[index & 127];
+        ਬਦਲ from = word & 63;
+        ਰੱਖ second_slot = (word >> 6) & 63;
+        ਜੇ from == delta_slot { from = second_slot; }
+        ਨਹੀਂਤਾਂ ਜੇ second_slot != delta_slot { ਵਾਪਸ 0; }
+        ਰੱਖ dest = (word >> 12) & 63;
+        ਜੇ dest == delta_slot { ਵਾਪਸ 0; }
+        ਰੱਖ out = slot_mask(from);
+        ਰੱਖ incoming = slot_mask(dest);
+        ਜੇ (sources & out) != 0 || (destinations & incoming) != 0 { ਵਾਪਸ 0; }
+        sources = sources | out;
+        destinations = destinations | incoming;
+        path_next[from & 63] = dest;
+        index = index + 1;
+    }
+    ਰੱਖ heads = sources & (sources ^ destinations);
+    ਜੇ heads == 0 || (known_bits[0] & heads) == 0 { ਵਾਪਸ 0; }
+    ਰੱਖ head = live_bit(heads);
+    ਜੇ heads != slot_mask(head) { ਵਾਪਸ 0; }
+    ਬਦਲ current = head;
+    ਰੱਖ delta = value[delta_slot & 63];
+    ਬਦਲ expected = value[head & 63];
+    index = 0;
+    ਜਦਤੱਕ index < count && (sources & slot_mask(current)) != 0 {
+        current = path_next[current & 63];
+        expected = expected + delta;
+        ਜੇ bind(current,expected) < 0 { ਵਾਪਸ -1; }
+        index = index + 1;
+    }
+    ਜੇ index != count { ਵਾਪਸ 0; }
+    ਵਾਪਸ 1;
+}
+
+ਬਾਹਰੀ ਕੰਮ dream_read_arg(index: ਪੂਰਨ੩੨) -> ਲਿਖਤ;
+
+ਬਾਹਰੀ ਕੰਮ dream_first_bit(bits: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨;

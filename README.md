@@ -68,6 +68,12 @@ line input and output. The guest supplies its own I/O hooks.
 
 A named entry must take zero arguments and return `ਪੂਰਨ੩੨`. The shell observes its low eight bits. Clang defaults to `clang` on PATH. Set `NIRMAL_CLANG` to a different executable if needed. `--linker` (or `NIRMAL_LINKER`) selects the linker, e.g. `lld`; repeat `--link-arg` for extra link-step arguments. `compiler/selfhost/bootstrap.sh` runs the stage1/stage2 byte-identical bootstrap proof in one command.
 
+## Dreamer
+
+Dreamer runs a finite, checked rule model from a `.dream` file. See the
+[Dreamer diagram, examples and build instructions](compiler/dreamer/README.md)
+for how this relates to the Nirmal compiler and its native executables.
+
 ## Kernel development
 
 [The frame allocator](kernel/frames.nirmal) uses zeroed, fixed-length storage. Its declarations require the explicit `--single-core` option. This option is available for all four commands. Callers must serialize access. Repeat `--export NAME=ALIAS` for separate callbacks with distinct names.
