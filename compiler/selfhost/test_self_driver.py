@@ -194,6 +194,61 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     assert b"missing return in function body" in compile("check",missing_return,ok=False).stderr
     assert b"could not read source" in compile("check",work/"missing.nirmal",ok=False).stderr
     assert b"entry function is missing" in compile("build",good,work/"missing-entry","--entry","absent",ok=False).stderr
+    affine = work / "affine-call.nirmal"
+    leaf = "ਕੰਮ inc(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਰੱਖ y=x; ਵਾਪਸ y+1; }\n"
+    affine.write_text(
+        leaf + "ਕੰਮ pair(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਰੱਖ y=inc(x)+inc(x); ਵਾਪਸ y; }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ pair(ਦਲੀਲਗਿਣਤੀ()); }\n",
+        encoding="utf-8",
+    )
+    affine_ir = compile("emit-ir", affine, None, "--entry", "ਮੁੱਖ").stdout
+    entry_ir = affine_ir.split(b"@nirmal_entry() noredzone nounwind {", 1)[1].split(b"}", 1)[0]
+    assert b"icmp ugt i32 " in entry_ir and b",1073741822\n" in entry_ir
+    assert b"=mul i32 " in entry_ir and b"call i32 @f" not in entry_ir
+    affine_output = work / "affine"
+    compile("build", affine, affine_output, "-O2")
+    execute(affine_output, 4)
+    with_args = subprocess.run([str(affine_output), "extra", "arguments"], cwd=work, env=env)
+    assert with_args.returncode == 8
+    affine_ll = work / "affine-call.ll"
+    affine_ll.write_bytes(affine_ir)
+    affine_library = work / "affine-call.so"
+    host = root / "compiler" / "src"
+    subprocess.run(
+        [clang, "-O2", "-shared", "-fPIC", affine_ll, host / "host_io.c",
+         "-I", host, "-pthread", "-lm", "-o", affine_library],
+        env=env, capture_output=True, check=True, timeout=120,
+    )
+    boundary_call = (
+        "import ctypes, sys\n"
+        "lib = ctypes.CDLL(sys.argv[1])\n"
+        "lib.nirmal_set_args.argtypes = [ctypes.c_int32, ctypes.c_void_p]\n"
+        "lib.nirmal_set_args(int(sys.argv[2]), None)\n"
+        "print(lib.nirmal_entry())\n"
+    )
+    for count, expected in ((1073741822, b"2147483646\n"), (1073741823, None)):
+        boundary = subprocess.run(
+            [sys.executable, "-c", boundary_call, str(affine_library), str(count)],
+            env=env, capture_output=True, timeout=10,
+        )
+        if expected is None:
+            assert boundary.returncode == -signal.SIGILL
+        else:
+            assert (boundary.returncode, boundary.stdout) == (0, expected)
+
+    # A printing helper must remain a call. An unchecked function body
+    # must still reject even if the entry point would not call it.
+    affine.write_text(affine.read_text(encoding="utf-8").replace(
+        "ਰੱਖ y=x; ਵਾਪਸ y+1;", 'ਲਿਖੋ("a"); ਰੱਖ y=x; ਵਾਪਸ y+1;'
+    ), encoding="utf-8")
+    with_effect = work / "affine-effect"
+    compile("build", affine, with_effect, "-O2")
+    assert execute(with_effect, 4).stdout == b"aa"
+    affine.write_text(affine.read_text(encoding="utf-8")
+                      + "ਕੰਮ unused() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਝੂਠ; }\n", encoding="utf-8")
+    target = work / "affine-rejected"
+    compile("build", affine, target, "-O2", ok=False)
+    assert not target.exists()
     storage=work/"storage.nirmal"
     storage.write_text("ਅਸੁਰੱਖਿਅਤ ਬਦਲ cell: [ਪੂਰਨ੩੨; 1];\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { cell[0] = 42; ਵਾਪਸ cell[0]; } }\n",encoding="utf-8")
     assert b"requires an explicit --single-core" in compile("build",storage,work/"storage-no",ok=False).stderr
