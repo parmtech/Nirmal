@@ -169,6 +169,19 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     compile("check", generic)
     compile("build", generic, work / "valid-generic")
     execute(work / "valid-generic")
+    # The first two names share a normalized hash bucket. Also check
+    # nukta variants of different and equal byte lengths.
+    generic.write_text(
+        "ਕੰਮ ਪਛਾਣ3<T>(a: T) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\n"
+        "ਕੰਮ ਪਛਾਣ40<T>(a: T) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }\n"
+        "ਕੰਮ ਖ਼ਾਸ<T>(a: T) -> T { ਵਾਪਸ a; }\n"
+        "ਕੰਮ ਖ਼ਾਜ਼() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ "
+        "ਪਛਾਣ3<ਪੂਰਨ੩੨>(1) + ਪਛਾਣ40<ਪੂਰਨ੩੨>(2) + ਖ਼ਾਸ<ਪੂਰਨ੩੨>(38) + ਖ਼ਾਜ਼(); }\n",
+        encoding="utf-8",
+    )
+    compile("build", generic, work / "generic-name-collision")
+    execute(work / "generic-name-collision")
     generic.write_text(
         "ਕੰਮ ਚੋਣਕਰ<T>() -> T { ਵਾਪਸ ਝੂਠ; }\n"
         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਚੋਣਕਰ<ਪੂਰਨ੩੨>(); }\n",
