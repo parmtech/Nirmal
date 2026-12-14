@@ -725,6 +725,21 @@
     ਵਾਪਸ -1;
 }
 ਕੰਮ ਨਾਂਬਰਾਬਰ(s: ਲਿਖਤ, a: ਪੂਰਨ੩੨, al: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, bl: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    // Equal bytes denote equal names. At a differing byte, an ASCII
+    // character cannot become any other character under nukta expansion.
+    ਜੇ al == bl {
+        ਬਦਲ n = 0;
+        ਜਦਤੱਕ n < al {
+            ਰੱਖ ab = ਸਰੋਤਬਾਈਟ(a + n);
+            ਰੱਖ bb = ਸਰੋਤਬਾਈਟ(b + n);
+            ਜੇ ab != bb {
+                ਜੇ ab < 128 || bb < 128 { ਵਾਪਸ ਝੂਠ; }
+                ਰੋਕ;
+            }
+            n = n + 1;
+        }
+        ਜੇ n == al { ਵਾਪਸ ਸੱਚ; }
+    }
     ਬਦਲ ia = a;
     ਬਦਲ ib = b;
     ਬਦਲ pa = 0;
