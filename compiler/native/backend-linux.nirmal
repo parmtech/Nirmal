@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: Apache-2.0
+// Freestanding Linux input/output for the native code generator.
+ਬਾਹਰੀ ਕੰਮ native_arg(argv: ਪੂਰਨ੬੪, index: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਬਾਹਰੀ ਕੰਮ native_map(size: ਪੂਰਨ੬੪) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਬਾਹਰੀ ਕੰਮ native_text(pointer: *ਬਦਲ ਕੁਦਰਤੀ੮, length: ਪੂਰਨ੩੨) -> ਲਿਖਤ;
+ਬਾਹਰੀ ਕੰਮ native_address(pointer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ native_pointer(address: ਪੂਰਨ੬੪) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਬਾਹਰੀ ਕੰਮ native_open(path: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ native_read(fd: ਪੂਰਨ੩੨, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ native_write(fd: ਪੂਰਨ੩੨, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ native_close(fd: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ backend_address: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ backend_size: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ write_at(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, offset: ਪੂਰਨ੩੨, count: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ native_write(1, buffer + offset, count); }
+}
+
+ਕੰਮ backend_flush() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ address = backend_address[0];
+    ਰੱਖ buffer = native_pointer(address);
+    ਬਦਲ sent = 0;
+    ਜਦਤੱਕ sent < backend_size[0] {
+        ਰੱਖ remaining: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(backend_size[0] - sent);
+        ਰੱਖ count = write_at(buffer, sent, remaining);
+        ਜੇ count == -4 { ਜਾਰੀ; } // EINTR
+        ਜੇ count <= 0 || count > remaining { ਵਾਪਸ 1; }
+        sent = sent + ਜਾਂਚਬਦਲੀ(count);
+    }
+    backend_size[0] = 0;
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ backend_put(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ backend_size[0] == 32768 && backend_flush() != 0 { ਵਾਪਸ -1; }
+    ਰੱਖ address = backend_address[0];
+    ਰੱਖ buffer = native_pointer(address);
+    ਅਸੁਰੱਖਿਅਤ {
+        ਰੱਖ destination = buffer + backend_size[0];
+        *destination = ਜਾਂਚਬਦਲੀ(byte);
+    }
+    backend_size[0] = backend_size[0] + 1;
+    ਵਾਪਸ byte;
+}
+
+ਕੰਮ argument_text(pointer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਲਿਖਤ {
+    ਜੇ pointer == ਖਾਲੀਪਤਾ { ਵਾਪਸ ""; }
+    ਬਦਲ length = 0;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ length < 4096 {
+            ਰੱਖ byte = pointer + length;
+            ਜੇ *byte == 0 { ਵਾਪਸ native_text(pointer, length); }
+            length = length + 1;
+        }
+    }
+    ਵਾਪਸ "";
+}
+
+ਕੰਮ read_ir(path: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਲਿਖਤ {
+    ਰੱਖ limit = 268435456;
+    ਬਦਲ fd = native_open(path);
+    ਜਦਤੱਕ fd == -4 { fd = native_open(path); } // EINTR
+    ਜੇ fd < 0 { ਵਾਪਸ ""; }
+    ਰੱਖ buffer = native_map(ਜਾਂਚਬਦਲੀ(limit));
+    ਜੇ buffer == ਖਾਲੀਪਤਾ {
+        ਰੱਖ closed = native_close(fd);
+        ਵਾਪਸ "";
+    }
+    ਬਦਲ length = 0;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ length < limit {
+            ਰੱਖ destination = buffer + length;
+            ਰੱਖ remaining: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(limit - length);
+            ਰੱਖ count = native_read(fd, destination, remaining);
+            ਜੇ count == -4 { ਜਾਰੀ; }
+            ਜੇ count == 0 {
+                ਜੇ native_close(fd) != 0 { ਵਾਪਸ ""; }
+                ਵਾਪਸ native_text(buffer, length);
+            }
+            ਜੇ count < 0 || count > remaining {
+                ਰੱਖ closed = native_close(fd);
+                ਵਾਪਸ "";
+            }
+            length = length + ਜਾਂਚਬਦਲੀ(count);
+        }
+    }
+    ਰੱਖ closed = native_close(fd);
+    ਵਾਪਸ "";
+}
+
+ਜਨਤਕ ਕੰਮ native_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ argc < 2 || argc > 4 { ਵਾਪਸ 2; }
+    ਰੱਖ input = native_arg(argv, 1);
+    ਬਦਲ flag = "";
+    ਬਦਲ extension = "";
+    ਜੇ argc >= 3 { flag = argument_text(native_arg(argv, 2)); }
+    ਜੇ argc == 4 { extension = argument_text(native_arg(argv, 3)); }
+    ਰੱਖ mode = backend_mode(argc, argument_text(input), flag, extension);
+    ਜੇ mode < 0 { ਵਾਪਸ 2; }
+    ਰੱਖ buffer = native_map(32768);
+    ਜੇ buffer == ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; }
+    backend_address[0] = native_address(buffer);
+    ਜੇ mode >= 3 { ਵਾਪਸ backend_run(mode, ""); }
+    ਵਾਪਸ backend_run(mode, read_ir(input));
+}

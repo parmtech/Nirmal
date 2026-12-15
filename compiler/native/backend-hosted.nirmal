@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+// Hosted generator for the first freestanding native backend build.
+ਬਾਹਰੀ ਕੰਮ native_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ native_flush(stream: *ਬਦਲ ਪੂਰਨ੮) -> ਪੂਰਨ੩੨;
+
+ਕੰਮ backend_put(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ native_byte(byte); }
+
+ਕੰਮ backend_flush() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ streams: *ਬਦਲ ਪੂਰਨ੮ = ਖਾਲੀਪਤਾ;
+    ਵਾਪਸ native_flush(streams);
+}
+
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ mode = backend_mode(ਦਲੀਲਗਿਣਤੀ(), ਦਲੀਲ(1), ਦਲੀਲ(2), ਦਲੀਲ(3));
+    ਜੇ mode < 0 || mode >= 3 { ਵਾਪਸ backend_run(mode, ""); }
+    ਵਾਪਸ backend_run(mode, ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(1)));
+}

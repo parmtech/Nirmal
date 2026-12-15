@@ -145,6 +145,10 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     assert not (work/"INJECTED").exists()
     # The experimental native path must work with no tools on PATH.
     native_env = dict(env, PATH="")
+    native_backend = installed / "nirmal-native"
+    assert subprocess.check_output(["nm", "-u", native_backend]) == b""
+    assert b"INTERP" not in subprocess.check_output(["readelf", "-Wl", native_backend])
+    assert b"NEEDED" not in subprocess.check_output(["readelf", "-Wd", native_backend])
     native_obj = work / "native-exports.o"
     object_args = ["emit-obj", callbacks, "--native", *exports, "-o", native_obj]
     compiled = subprocess.run([driver, *object_args], cwd=work, env=native_env,
@@ -169,6 +173,20 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     compiled = subprocess.run([driver, *object_args[:-1], rebuilt_obj], cwd=work, env=native_env,
                               capture_output=True, timeout=10)
     assert compiled.returncode == 0 and rebuilt_obj.read_bytes() == object_bytes
+    # The generated object exceeds the backend's syscall output buffer.
+    long_export_ir = work / "native-long-export.ll"
+    long_alias = b"a" * 40000
+    long_export_ir.write_bytes(exported_ir.replace(b"nirmal_export_plus_two", b"nirmal_export_" + long_alias))
+    long_object = work / "native-long-export.o"
+    with long_object.open("wb") as output:
+        buffered = subprocess.run([native_backend, long_export_ir, "--emit-object"], cwd=work,
+                                  env=native_env, stdout=output, stderr=subprocess.PIPE, timeout=10)
+    assert buffered.returncode == 0, buffered.stderr
+    assert b"nirmal_export_" + long_alias + b"\0" in long_object.read_bytes()
+    with open("/dev/full", "wb") as full:
+        failed_output = subprocess.run([native_backend, long_export_ir, "--emit-object"], cwd=work,
+                                       env=native_env, stdout=full, stderr=subprocess.PIPE, timeout=10)
+    assert failed_output.returncode == 1
     host_source = work / "native-consumer.c"
     host_source.write_text(
         "extern int nirmal_export_plus_two(int);\n"

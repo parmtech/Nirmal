@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 // Native Linux x86-64 backend for i32 emitter IR with structured branches.
-ਬਾਹਰੀ ਕੰਮ native_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
-ਬਾਹਰੀ ਕੰਮ native_flush(stream: *ਬਦਲ ਪੂਰਨ੮) -> ਪੂਰਨ੩੨;
 
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ code: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ code_length: [ਪੂਰਨ੩੨; 1];
@@ -86,8 +84,8 @@
 ਕੰਮ elf_le(value: ਪੂਰਨ੬੪, width: ਪੂਰਨ੩੨) {
     ਬਦਲ bits = value;
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < width {
-        ਜੇ native_byte(ਜਾਂਚਬਦਲੀ(bits & 255)) < 0 { bad_output[0] = ਸੱਚ; }
+    ਜਦਤੱਕ i < width && !bad_output[0] {
+        ਜੇ backend_put(ਜਾਂਚਬਦਲੀ(bits & 255)) < 0 { bad_output[0] = ਸੱਚ; }
         bits = bits >> 8;
         i = i + 1;
     }
@@ -1024,8 +1022,7 @@
 }
 
 ਕੰਮ finish_output() -> ਪੂਰਨ੩੨ {
-    ਰੱਖ streams: *ਬਦਲ ਪੂਰਨ੮ = ਖਾਲੀਪਤਾ;
-    ਜੇ native_flush(streams) != 0 || bad_output[0] { ਵਾਪਸ 1; }
+    ਜੇ bad_output[0] || backend_flush() != 0 { ਵਾਪਸ 1; }
     ਵਾਪਸ 0;
 }
 
@@ -1257,12 +1254,17 @@
     ਵਾਪਸ runtime_export(names, name, start);
 }
 
-ਕੰਮ write_link_runtime() -> ਪੂਰਨ੩੨ {
-    ਰੱਖ names = "_startlink_linux_arglink_linux_bufferlink_linux_openlink_linux_readlink_linux_writelink_linux_closememsetpub7960271";
+ਕੰਮ write_runtime(native: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ names = "_startlink_linux_arglink_linux_bufferlink_linux_openlink_linux_readlink_linux_writelink_linux_closememsetpub7960271";
+    ਬਦਲ main_name = "pub7960271"; // Public ABI for link_main(i32, i64).
+    ਜੇ native {
+        names = "_startlink_linux_arglink_linux_bufferlink_linux_openlink_linux_readlink_linux_writelink_linux_closememsetnative_mapnative_textnative_addressnative_pointermemcpypub11565587";
+        main_name = "pub11565587"; // Public ABI for native_main(i32, i64).
+    }
     // Linux supplies argc and argv on an aligned initial stack.
     emit(2374795, 3); // mov edi,[rsp]
     emit(34971356488, 5); // lea rsi,[rsp+8]
-    emit(232, 1); // call link_main via the sole relocation
+    emit(232, 1); // call the Nirmal entry via the sole relocation
     call_site[0] = code_length[0];
     emit(0, 4);
     emit(51081, 2); // mov edi,eax
@@ -1313,7 +1315,41 @@
     emit(195, 1);
     ਜੇ !runtime_export(names, "memset", start) { ਵਾਪਸ 2; }
 
-    ਰੱਖ main_name = "pub7960271"; // Public ABI for link_main(i32, i64).
+    ਜੇ native {
+        start = code_length[0];
+        emit(16681288, 3); // mov rsi,rdi (mmap length)
+        emit(65329, 2); // xor edi,edi
+        emit(954, 5); // mov edx,3
+        emit(2275905, 6); // mov r10d,34
+        emit(281474976692289, 6); // mov r8d,-1
+        emit(13185349, 3); // xor r9d,r9d
+        emit(2488, 5); // mov eax,9
+        emit(1295, 2); // syscall
+        emit(12617032, 3); // test rax,rax
+        emit(633, 2); // jns over the zero result for syscall errors
+        emit(49201, 2); // xor eax,eax
+        emit(195, 1);
+        ਜੇ !runtime_export(names, "native_map", start) { ਵਾਪਸ 2; }
+
+        start = code_length[0];
+        emit(16288072, 3); // mov rax,rdi
+        emit(62089, 2); // mov edx,esi (length of the {ptr,i32} result)
+        emit(195, 1);
+        ਜੇ !runtime_export(names, "native_text", start) { ਵਾਪਸ 2; }
+
+        start = code_length[0];
+        emit(16288072, 3); // mov rax,rdi
+        emit(195, 1);
+        ਜੇ !runtime_export(names, "native_address", start) { ਵਾਪਸ 2; }
+        ਜੇ !runtime_export(names, "native_pointer", start) { ਵਾਪਸ 2; }
+
+        start = code_length[0];
+        emit(16288072, 3); // mov rax,rdi (return the destination)
+        emit(13732168, 3); // mov rcx,rdx
+        emit(10810364, 3); // cld; rep movsb
+        emit(195, 1);
+        ਜੇ !runtime_export(names, "memcpy", start) { ਵਾਪਸ 2; }
+    }
     import_at[0] = ਲੰਬਾਈ(names) - ਲੰਬਾਈ(main_name);
     import_length[0] = ਲੰਬਾਈ(main_name);
     import_used[0] = ਸੱਚ;
@@ -1326,17 +1362,25 @@
     ਵਾਪਸ write_object(names);
 }
 
-ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
-    ਰੱਖ argc = ਦਲੀਲਗਿਣਤੀ();
-    ਜੇ argc == 2 && ਦਲੀਲ(1) == "--write-link-runtime" { ਵਾਪਸ write_link_runtime(); }
-    ਜੇ argc >= 3 && ਦਲੀਲ(2) == "--emit-object" {
-        ਰੱਖ with_entry = argc == 4 && ਦਲੀਲ(3) == "--with-entry";
-        ਜੇ argc != 3 && !with_entry { ਵਾਪਸ 2; }
-        ਰੱਖ ir = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(1));
-        ਜੇ !translate_object(ir, with_entry) { ਵਾਪਸ 2; }
+ਕੰਮ backend_mode(argc: ਪੂਰਨ੩੨, input: ਲਿਖਤ, flag: ਲਿਖਤ, extension: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ argc == 2 {
+        ਜੇ input == "--write-link-runtime" { ਵਾਪਸ 3; }
+        ਜੇ input == "--write-native-runtime" { ਵਾਪਸ 4; }
+        ਵਾਪਸ 0;
+    }
+    ਜੇ flag == "--emit-object" {
+        ਜੇ argc == 3 { ਵਾਪਸ 1; }
+        ਜੇ argc == 4 && extension == "--with-entry" { ਵਾਪਸ 2; }
+    }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ backend_run(mode: ਪੂਰਨ੩੨, ir: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ mode == 3 || mode == 4 { ਵਾਪਸ write_runtime(mode == 4); }
+    ਜੇ mode == 1 || mode == 2 {
+        ਜੇ !translate_object(ir, mode == 2) { ਵਾਪਸ 2; }
         ਵਾਪਸ write_object(ir);
     }
-    ਜੇ argc != 2 { ਵਾਪਸ 2; }
-    ਜੇ !translate(ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(1))) { ਵਾਪਸ 2; }
+    ਜੇ mode != 0 || !translate(ir) { ਵਾਪਸ 2; }
     ਵਾਪਸ write_elf();
 }

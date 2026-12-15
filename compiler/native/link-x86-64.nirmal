@@ -32,11 +32,13 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ object_undefined: [ਤਰਕ; 2049];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_offset: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_source: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_symbol: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_addend: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_local_value: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_local_segment: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_seen: [ਤਰਕ; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ro_relocation_seen: [ਤਰਕ; 262144];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ object_local_segment: [ਪੂਰਨ੩੨; 2049];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ object_local_value: [ਪੂਰਨ੩੨; 2049];
 // Section indices are ELF-local. Segment identifiers are text=1, rodata=2, bss=3.
@@ -46,6 +48,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ llvm_text_index: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ llvm_symtab: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ llvm_rela: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ llvm_ro_rela: [ਪੂਰਨ੩੨; 1];
 
 ਕੰਮ load_input(path: *ਬਦਲ ਕੁਦਰਤੀ੮, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਤਰਕ {
     ਜੇ path == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; }
@@ -188,17 +191,23 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ record_relocation(at: ਪੂਰਨ੩੨, symbol: ਪੂਰਨ੩੨, segment: ਪੂਰਨ੩੨,
+ਕੰਮ record_relocation(source: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨, symbol: ਪੂਰਨ੩੨, segment: ਪੂਰਨ੩੨,
                       value: ਪੂਰਨ੩੨, addend: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ relocation_count[0] >= 4096 || at < 0 || at > 262140 { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ byte = 0;
     ਜਦਤੱਕ byte < 4 {
-        ਜੇ relocation_seen[at + byte] { ਵਾਪਸ ਝੂਠ; }
-        relocation_seen[at + byte] = ਸੱਚ;
+        ਜੇ source == 1 {
+            ਜੇ relocation_seen[at + byte] { ਵਾਪਸ ਝੂਠ; }
+            relocation_seen[at + byte] = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ ro_relocation_seen[at + byte] { ਵਾਪਸ ਝੂਠ; }
+            ro_relocation_seen[at + byte] = ਸੱਚ;
+        }
         byte = byte + 1;
     }
     ਰੱਖ index = relocation_count[0];
     relocation_offset[index] = at;
+    relocation_source[index] = source;
     relocation_symbol[index] = symbol;
     relocation_local_segment[index] = segment;
     relocation_local_value[index] = value;
@@ -219,7 +228,7 @@
             word(cursor + 20, 4) != 4294967295 ||
             input_bytes[text + offset - 1] != 232 ||
             word(text + offset, 4) != 0 ||
-            !record_relocation(base + offset, object_symbol[symbol], 0, 0, -4) {
+            !record_relocation(1, base + offset, object_symbol[symbol], 0, 0, -4) {
             ਵਾਪਸ ਝੂਠ;
         }
         cursor = cursor + 24;
@@ -373,6 +382,7 @@
     llvm_text_index[0] = 0;
     llvm_symtab[0] = 0;
     llvm_rela[0] = 0;
+    llvm_ro_rela[0] = 0;
     ਬਦਲ seen_stack = ਝੂਠ;
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < count {
@@ -395,6 +405,9 @@
             // Keep all fixed-width constants; deduplication is optional.
             ਜੇ kind != 1 || flags != 18 || word(at + 56, 8) != 4 ||
                 size % 4 != 0 || !copy_llvm_section(i, 2, at, ਜਾਂਚਬਦਲੀ(size)) { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".rodata.cst16") {
+            ਜੇ kind != 1 || flags != 18 || word(at + 56, 8) != 16 ||
+                size % 16 != 0 || !copy_llvm_section(i, 2, at, ਜਾਂਚਬਦਲੀ(size)) { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".bss") {
             ਜੇ kind != 8 || flags != 3 ||
                 !copy_llvm_section(i, 3, at, ਜਾਂਚਬਦਲੀ(size)) { ਵਾਪਸ ਝੂਠ; }
@@ -404,6 +417,9 @@
         } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".rela.text") {
             ਜੇ kind != 4 || flags != 64 || llvm_rela[0] != 0 { ਵਾਪਸ ਝੂਠ; }
             llvm_rela[0] = i;
+        } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".rela.rodata") {
+            ਜੇ kind != 4 || flags != 64 || llvm_ro_rela[0] != 0 { ਵਾਪਸ ਝੂਠ; }
+            llvm_ro_rela[0] = i;
         } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".note.GNU-stack") {
             ਜੇ kind != 1 || flags != 0 || size != 0 || seen_stack { ਵਾਪਸ ਝੂਠ; }
             seen_stack = ਸੱਚ;
@@ -483,7 +499,7 @@
 }
 
 ਕੰਮ read_llvm_relocations(at: ਪੂਰਨ੩੨, size: ਪੂਰਨ੩੨, symbols: ਪੂਰਨ੩੨,
-                          base: ਪੂਰਨ੩੨, text_size: ਪੂਰਨ੩੨) -> ਤਰਕ {
+                          source: ਪੂਰਨ੩੨, base: ਪੂਰਨ੩੨, source_size: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ cursor = at;
     ਜਦਤੱਕ cursor < at + size {
         ਰੱਖ offset = field(cursor, 8);
@@ -491,7 +507,7 @@
         ਰੱਖ kind = word(cursor + 8, 4);
         ਰੱਖ low = word(cursor + 16, 4);
         ਰੱਖ high = word(cursor + 20, 4);
-        ਜੇ offset < 0 || offset > text_size - 4 || symbol < 1 || symbol >= symbols ||
+        ਜੇ offset < 0 || offset > source_size - 4 || symbol < 1 || symbol >= symbols ||
             (kind != 2 && kind != 4) || (object_symbol[symbol] < 0 && object_local_segment[symbol] == 0) {
             ਵਾਪਸ ਝੂਠ;
         }
@@ -500,12 +516,28 @@
             ਜੇ high != 4294967295 { ਵਾਪਸ ਝੂਠ; }
             addend = low - 4294967296;
         } ਨਹੀਂਤਾਂ ਜੇ high != 0 { ਵਾਪਸ ਝੂਠ; }
-        ਜੇ (kind == 4 && addend != -4) ||
-            !record_relocation(base + offset, object_symbol[symbol], object_local_segment[symbol],
+        ਜੇ (kind == 4 && (source != 1 || addend != -4)) ||
+            !record_relocation(source, base + offset, object_symbol[symbol], object_local_segment[symbol],
                                object_local_value[symbol], ਜਾਂਚਬਦਲੀ(addend)) { ਵਾਪਸ ਝੂਠ; }
         cursor = cursor + 24;
     }
     ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ merge_llvm_relocations(headers: ਪੂਰਨ੩੨, sections: ਪੂਰਨ੩੨, index: ਪੂਰਨ੩੨,
+                           symbols: ਪੂਰਨ੩੨, segment: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ index == 0 { ਵਾਪਸ ਸੱਚ; }
+    ਰੱਖ at = headers + index * 64;
+    ਰੱਖ offset = field(at + 24, 8);
+    ਰੱਖ size = field(at + 32, 8);
+    ਰੱਖ source = field(at + 44, 4);
+    ਜੇ source < 1 || source >= sections || object_section_segment[source] != segment {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ size >= 0 && size % 24 == 0 && fits(offset, size) &&
+        field(at + 40, 4) == llvm_symtab[0] && word(at + 56, 8) == 24 &&
+        read_llvm_relocations(offset, size, symbols, segment,
+                              object_section_base[source], object_section_size[source]);
 }
 
 ਕੰਮ merge_llvm_object() -> ਤਰਕ {
@@ -542,15 +574,8 @@
         !read_llvm_symbols(symtab, bytes / 24, locals, strtab, strtab + str_size, count) {
         ਵਾਪਸ ਝੂਠ;
     }
-    ਜੇ llvm_rela[0] == 0 { ਵਾਪਸ ਸੱਚ; }
-    ਰੱਖ rela = headers + llvm_rela[0] * 64;
-    ਰੱਖ offset = field(rela + 24, 8);
-    ਰੱਖ size = field(rela + 32, 8);
-    ਰੱਖ text = llvm_text_index[0];
-    ਵਾਪਸ size >= 0 && size % 24 == 0 && fits(offset, size) &&
-        field(rela + 40, 4) == llvm_symtab[0] && field(rela + 44, 4) == text &&
-        word(rela + 56, 8) == 24 &&
-        read_llvm_relocations(offset, size, bytes / 24, object_section_base[text], object_section_size[text]);
+    ਵਾਪਸ merge_llvm_relocations(headers, count, llvm_rela[0], bytes / 24, 1) &&
+        merge_llvm_relocations(headers, count, llvm_ro_rela[0], bytes / 24, 2);
 }
 
 ਕੰਮ resolve_calls() -> ਤਰਕ {
@@ -578,7 +603,8 @@
             target = symbol_value[id] - 1;
             segment = symbol_segment[id];
         }
-        ਰੱਖ source: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(segment_base[1] + at);
+        ਰੱਖ source_segment = relocation_source[i];
+        ਰੱਖ source: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(segment_base[source_segment] + at);
         ਰੱਖ destination: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(segment_base[segment] + target);
         ਰੱਖ addend: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(relocation_addend[i]);
         ਰੱਖ delta = destination + addend - source;
@@ -586,7 +612,8 @@
         ਬਦਲ displacement: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(delta);
         ਬਦਲ byte = 0;
         ਜਦਤੱਕ byte < 4 {
-            output_code[at + byte] = displacement & 255;
+            ਜੇ source_segment == 1 { output_code[at + byte] = displacement & 255; }
+            ਨਹੀਂਤਾਂ { rodata[at + byte] = displacement & 255; }
             displacement = displacement >> 8;
             byte = byte + 1;
         }

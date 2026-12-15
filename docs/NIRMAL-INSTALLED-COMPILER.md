@@ -80,9 +80,10 @@ dynamic relocations. It rejects malformed tables, duplicate definitions,
 unresolved calls, and a missing `_start` before publishing output. Generic
 ELF objects, archives, dynamic linking and additional sections and relocation
 types are outside this preview. The linker also accepts the LLVM object
-layout used to build itself, including `.rodata`, four-byte mergeable constants,
-zero-fill `.bss`,
-local and section symbols, and `R_X86_64_PC32` relocations. The resulting
+layout used to build itself and the native backend, including `.rodata`,
+four- and sixteen-byte mergeable constants, zero-fill `.bss`,
+local and section symbols, and `R_X86_64_PC32` relocations in text and
+read-only data. The resulting
 ELF assigns RX, R, and RW mappings to code, constants, and zero-fill storage.
 The installed linker uses Linux system calls
 for binary input and output. Its startup, syscall and zero-fill object is
@@ -93,9 +94,12 @@ The installed linker is linked by a Nirmal-written seed linker. A build
 without a seed uses the system linker once to create a temporary seed.
 To build the linker from an existing trusted installation, set
 `NIRMAL_NATIVE_LINKER` to its `nirmal-link` executable when running
-`build-self-driver.sh`. The linker build still uses LLVM to generate the
-ELF object for its Nirmal source. The installed compiler driver and other
-kit components keep their existing build dependencies.
+`build-self-driver.sh`. Set `NIRMAL_NATIVE_BACKEND` to its matching
+`nirmal-native` to generate the two freestanding runtime objects. Without
+a native backend seed, the build uses a temporary hosted generator for
+those objects. LLVM still generates the machine-code objects for the backend
+and linker sources. The installed compiler driver and other kit components
+retain their existing build dependencies.
 
 The object probe compiled a one-argument `(x & 255) + 2` callback. Clang
 linked each object to the same separately compiled consumer. All executables
@@ -112,6 +116,21 @@ Zig used `ReleaseSafe -fstrip`.
 | Clang 18.1.8 | 36.317 | 0.754 | 1,016 |
 | Rust 1.88 | 29.821 | 0.769 | 752 |
 | Zig 0.15.2 | 219.834 | 0.742 | 896 |
+
+The syscall-based native backend reran the same callback probe with the
+previous hosted backend and the same peer flags and sample counts. Both
+Nirmal backends emitted identical 736-byte objects. The installed native
+backend was 46,816 bytes, compared with 70,184 bytes for the hosted backend.
+
+| Tool | Object build (ms) | Linked run (ms) | Object (B) |
+| --- | ---: | ---: | ---: |
+| Nirmal native, system calls | 2.848 | 0.746 | 736 |
+| Nirmal native, prior hosted backend | 3.588 | 0.758 | 736 |
+| Nirmal LLVM | 31.769 | 0.752 | 616 |
+| GCC 14.2 | 22.888 | 0.707 | 1,096 |
+| Clang 18.1.8 | 32.922 | 0.723 | 1,016 |
+| Rust 1.88 | 30.001 | 0.796 | 752 |
+| Zig 0.15.2 | 239.688 | 0.746 | 896 |
 
 The relocation probe compiled a callback that called a separately built
 Nirmal provider. Clang linked every variant to the same provider and C
@@ -182,8 +201,9 @@ input.
 | Rust LLD 20.1.5 | 6.731 | 0.304 | 29,336 |
 The preview does not accept optimization or Clang flags.
 
-The native backend executable is built with the existing LLVM toolchain
-when preparing the installed kit. When the installed kit builds a supported
+The native backend executable is built from an LLVM object using Nirmal's
+linker. It reads IR and writes binaries through Linux system calls and has
+no libc or dynamic-loader dependency at runtime. When the installed kit builds a supported
 program using `--native`, it launches its Nirmal emitter and its Nirmal backend.
 The output ELF is generated directly, including its program headers and
 machine code. Driver tests build programs through LLVM and the native backend,
