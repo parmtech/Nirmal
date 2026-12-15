@@ -445,6 +445,24 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         ("forward", "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ g(x); }\n"
                     "ਕੰਮ g(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + 2; }", "ਵਾਪਸ f(40);", 42),
         ("entry-first", "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }", "ਵਾਪਸ f(42);", 42),
+        ("wide-add", "ਕੰਮ f(x: ਪੂਰਨ੬੪, y: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ { ਵਾਪਸ x + y; }",
+         "ਰੱਖ x: ਪੂਰਨ੬੪ = 4294967316; ਰੱਖ y: ਪੂਰਨ੬੪ = 22; ਰੱਖ z = f(x,y); "
+         "ਜੇ z == 4294967338 { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(z & 255); } ਨਹੀਂਤਾਂ { ਵਾਪਸ 1; }", 42),
+        ("wide-mixed", "ਕੰਮ f(a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੬੪, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੬੪, g: ਪੂਰਨ੬੪)"
+         " -> ਪੂਰਨ੬੪ { ਜੇ b + d == 4 { ਵਾਪਸ a + c + e + g; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0; } }",
+         "ਰੱਖ a: ਪੂਰਨ੬੪ = 4294967296; ਰੱਖ c: ਪੂਰਨ੬੪ = 20; "
+         "ਰੱਖ e: ਪੂਰਨ੬੪ = 20; ਰੱਖ g: ਪੂਰਨ੬੪ = 2; ਰੱਖ z = f(a,1,c,3,e,g); "
+         "ਜੇ z == 4294967338 { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(z & 255); } ਨਹੀਂਤਾਂ { ਵਾਪਸ 1; }", 42),
+        ("wide-min", "ਕੰਮ f(x: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ { ਵਾਪਸ x; }",
+         "ਰੱਖ x: ਪੂਰਨ੬੪ = -9223372036854775808; "
+         "ਜੇ f(x) == -9223372036854775808 { ਵਾਪਸ 42; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 1; }", 42),
+        ("wide-overflow", "ਕੰਮ f(x: ਪੂਰਨ੬੪, y: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ { ਵਾਪਸ x * y; }",
+         "ਰੱਖ x: ਪੂਰਨ੬੪ = -9223372036854775808; ਰੱਖ y: ਪੂਰਨ੬੪ = -1; "
+         "ਵਾਪਸ ਜਾਂਚਬਦਲੀ(f(x,y));", -signal.SIGILL),
+        ("wide-narrowing", "ਕੰਮ f() -> ਪੂਰਨ੬੪ { ਵਾਪਸ 4294967338; }",
+         "ਵਾਪਸ ਜਾਂਚਬਦਲੀ(f());", -signal.SIGILL),
+        ("wide-sign", "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x); }",
+         "ਵਾਪਸ ਜਾਂਚਬਦਲੀ(f(-2147483606) & 255);", 42),
         ("recursive", "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਜੇ x < 1 { ਵਾਪਸ 0; }"
                       " ਨਹੀਂਤਾਂ { ਵਾਪਸ x + f(x - 1); } }", "ਵਾਪਸ f(8);", 36),
     ):
@@ -477,6 +495,34 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         refused = subprocess.run([installed / "nirmal-native", invalid_call], cwd=work,
                                  env=native_env, capture_output=True, timeout=10)
         assert refused.returncode == 2 and refused.stdout == b""
+
+    wide_start = work / "wide-entry.nirmal"
+    wide_start.write_text(
+        "ਬਾਹਰੀ ਕੰਮ f(x: ਪੂਰਨ੬੪, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪;\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਪੂਰਨ੬੪ = 4294967316; ਰੱਖ z = f(x,22); "
+        "ਜੇ z == 4294967338 { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(z & 255); } ਨਹੀਂਤਾਂ { ਵਾਪਸ 1; } }\n",
+        encoding="utf-8",
+    )
+    wide_obj = work / "wide-entry.o"
+    binding = ("--entry", "ਮੁੱਖ", "--extern-symbol", "f=wide_provider")
+    run("emit-obj", wide_start, "--native", *binding, "-o", wide_obj)
+    provider_src = work / "wide-provider.c"
+    provider_src.write_text("long wide_provider(long x, int y) { return x + y; }\n")
+    provider_obj = work / "wide-provider.o"
+    subprocess.run([clang, "-O2", "-ffreestanding", "-fno-ident", "-fno-addrsig",
+                    "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
+                    "-c", provider_src, "-o", provider_obj], check=True, timeout=15)
+    wide_binary = work / "wide-linked"
+    run("link", wide_obj, provider_obj, "-o", wide_binary)
+    execute(wide_binary, 42)
+    wide_ir = compile("emit-ir", wide_start, None, *binding).stdout
+    assert wide_ir.count(b"declare i64 @wide_provider(i64,i32)") == 1
+    mismatched_ir = work / "wide-mismatch.ll"
+    mismatched_ir.write_bytes(wide_ir.replace(b"declare i64 @wide_provider(i64,i32)",
+                                            b"declare i64 @wide_provider(i32,i32)"))
+    refused = subprocess.run([native_backend, mismatched_ir, "--emit-object", "--with-entry"],
+                             cwd=work, env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and refused.stdout == b""
 
     unsupported = good
     compile("check", unsupported)

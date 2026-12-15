@@ -44,19 +44,21 @@ The loop exit uses the condition's state, so a store inside the body alone
 cannot make a local readable on the zero-iteration path. Overflow guards
 can appear before, within, or after these structures. Combining ordinary
 branches with loops, nesting, early loop exits, and unsupported IR fail before
-publication. Direct calls between functions in one input module support up to
-six signed i32 parameters and an i32 return, including forward and recursive
-calls. The backend resolves targets and verifies arity before publishing the
-ELF. Direct executable output still requires every call target to be defined
-within its input.
+publication. Signed i64 locals and values support checked addition,
+subtraction and multiplication, bitwise AND/OR/XOR, comparisons, and checked
+narrowing to i32. Direct calls support up to six i32 or i64 parameters and an
+i32 or i64 result, including forward and recursive calls. The backend verifies
+parameter and result widths before publishing the ELF. The process entry and
+the existing callback export syntax still use i32 results. Direct executable
+output requires every call target to be defined within its input.
 
 `nirmal-self emit-obj SOURCE --native --export FUNCTION=ALIAS -o LIB.o`
 emits an x86-64 ELF relocatable object directly. This mode exports internal
 functions. Each export uses the
 existing one-argument signed i32 callback ABI and appears as
 `nirmal_export_ALIAS` in the symbol table. Internal calls are resolved
-within `.text`. A referenced external function declared as returning i32
-with up to six i32 parameters receives an undefined ELF symbol and an
+within `.text`. A referenced external function with an i32 or i64 result
+and up to six i32 or i64 parameters receives an undefined ELF symbol and an
 `R_X86_64_PLT32` relocation for each call. For example,
 `--extern-symbol callback=nirmal_export_ALIASED_PROVIDER` imports an export
 from another object. The system linker resolves the reference when given
@@ -299,3 +301,18 @@ each iteration, while the optimizing compilers could inline the function.
 | Clang 18.1.8 | 71.552 | 1.540 | 14,472 |
 | Rust 1.88 | 120.566 | 1.778 | 344,816 |
 | Zig 0.15.2 | 499.414 | 1.292 | 29,672 |
+
+The wide-integer probe made 100,001 calls to an i64 function inside a loop.
+Every executable returned 160. Build and run times are medians of seven
+builds and 41 runs. Peak build RSS is the median per-build high-water mark
+reported by Linux `wait4` from a small standalone harness. The optimized
+backends could inline the function.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 2.715 | 1,052 | 0.953 | 978 |
+| Nirmal LLVM | 80.474 | 82,852 | 0.855 | 22,520 |
+| GCC 14.2 | 46.370 | 14,976 | 0.832 | 14,384 |
+| Clang 18.1.8 | 77.383 | 93,104 | 0.758 | 14,472 |
+| Rust 1.88 | 102.525 | 94,184 | 0.995 | 344,816 |
+| Zig 0.15.2 | 472.223 | 103,724 | 0.263 | 30,088 |
