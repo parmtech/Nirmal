@@ -92,7 +92,11 @@ smp_image() {
         cc "${flags[@]}" "-$opt" -c "kernel/$unit.c" -o "$out/$unit-$opt.o"
     done
     as --64 --defsym K2_MEMORY=1 --defsym K3_SMP=1 kernel/start.s -o "$base-start.o"
-    as --64 kernel/ap.s -o "$base-trampoline.o"
+    if [[ -n "$native_kit" ]]; then
+        "$native_kit/nirmal-native" --write-ap-trampoline > "$base-trampoline.o"
+    else
+        as --64 kernel/ap.s -o "$base-trampoline.o"
+    fi
     link_kernel "$base" "$base-start.o" "$base-trampoline.o" "$base.o" \
         "$out/ap-$opt.o" "$out/job-$opt.o" "$out/frames-$opt.o" \
         "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"

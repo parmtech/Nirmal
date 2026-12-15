@@ -203,3 +203,170 @@
     export_offset[storage_export[0] - 1] = storage_size[0];
     ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 1, 16);
 }
+
+ਕੰਮ emit_ap_literal(value: ਪੂਰਨ੬੪, width: ਪੂਰਨ੩੨) {
+    ਜੇ literal_size[0] > 65536 - width { bad_output[0] = ਸੱਚ; ਵਾਪਸ; }
+    ਬਦਲ bits = value;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < width {
+        literal_bytes[literal_size[0]] = ਜਾਂਚਬਦਲੀ(bits & 255);
+        literal_size[0] = literal_size[0] + 1;
+        bits = bits >> 8;
+        i = i + 1;
+    }
+}
+
+ਕੰਮ record_section_relocation(source_ro: ਤਰਕ, at: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨,
+                             kind: ਪੂਰਨ੩੨, addend: ਪੂਰਨ੩੨) {
+    ਰੱਖ slot = section_reloc_count[0];
+    ਜੇ slot >= 32 { bad_output[0] = ਸੱਚ; ਵਾਪਸ; }
+    section_reloc_source_ro[slot] = source_ro;
+    section_reloc_at[slot] = at;
+    section_reloc_to[slot] = target;
+    section_reloc_kind[slot] = kind;
+    section_reloc_addend[slot] = addend;
+    section_reloc_count[0] = slot + 1;
+    ਜੇ source_ro { section_reloc_ro_count[0] = section_reloc_ro_count[0] + 1; }
+}
+
+ਕੰਮ ap_call(import_index: ਪੂਰਨ੩੨) {
+    ਰੱਖ index = call_count[0];
+    emit(232, 1);
+    call_site[index] = code_length[0];
+    call_target[index] = import_index;
+    call_external[index] = ਸੱਚ;
+    call_count[0] = index + 1;
+    relocation_count[0] = relocation_count[0] + 1;
+    emit(0, 4);
+}
+
+ਕੰਮ write_ap_trampoline() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ exports = "ipi_entryap_stubap_stub_endap_stack_guard";
+    ਰੱਖ names = "ipi_entryap_stubap_stub_endap_stack_guardpml4ap_onlineap_workeripi_handle";
+    storage_size[0] = 4096 + 32768; // Unmapped guard followed by the private AP stack.
+    object_ro_alignment[0] = 8;
+    text_section_symbol[0] = ਸੱਚ;
+
+    // Protected-mode code remains at its linked identity address.
+    emit(1095782, 4); // mov ax,0x10 (flat data selector)
+    emit(55438, 2); // mov ds,ax
+    emit(49294, 2); // mov es,ax
+    emit(53390, 2); // mov ss,ax
+    emit(57486, 2); // mov fs,ax
+    emit(59534, 2); // mov gs,ax
+    emit(14688271, 3); // mov eax,cr4
+    emit(401421, 5); // or eax,0x620 (PAE, OSFXSR, OSXMMEXCPT)
+    emit(14688783, 3); // mov cr4,eax
+    emit(184, 1); // mov eax,pml4
+    record_section_relocation(ਝੂਠ, code_length[0], 2, 10, 0);
+    emit(0, 4);
+    emit(14164495, 3); // mov cr3,eax
+    emit(824633753785, 5); // mov ecx,0xc0000080 (EFER)
+    emit(12815, 2); // rdmsr
+    emit(589837, 5); // or eax,0x900 (LME and NX)
+    emit(12303, 2); // wrmsr
+    emit(12591119, 3); // mov eax,cr0
+    emit(687194764069, 5); // and eax,0x9ffffff3 (clear CD, NW, EM, TS)
+    emit(549772591885, 5); // or eax,0x80010003 (PG, WP, MP, PE)
+    emit(12591631, 3); // mov cr0,eax
+    emit(234, 1); // far jmp 0x08:ap_long
+    ਰੱਖ long_jump = code_length[0];
+    emit(0, 4);
+    emit(8, 2);
+    record_section_relocation(ਝੂਠ, long_jump, 0, 10, code_length[0]);
+
+    emit(2461000, 3); // lea rsp,[rip+ap_stack_top]
+    ਜੇ !emit_storage_displacement(storage_size[0], ਝੂਠ) { ਵਾਪਸ 2; }
+    emit(60721, 2); // xor ebp,ebp
+    emit(58331, 2); // fninit
+    emit(1420815, 3); // ldmxcsr [rip+ap_mxcsr]
+    ਜੇ !emit_storage_displacement(32, ਸੱਚ) { ਵਾਪਸ 2; }
+    emit(440, 5); // mov eax,1
+    emit(41487, 2); // cpuid
+    emit(1633217, 3); // shr ebx,24
+    emit(129923, 3); // cmp ebx,1
+    emit(117, 1); // jne ap_stop
+    ਰੱਖ wrong_cpu = code_length[0];
+    emit(0, 1);
+    // Publish only after entering long mode on the private stack.
+    emit(440, 5); // mov eax,1
+    emit(1415, 2); // xchg [rip+ap_online],eax
+    record_section_relocation(ਝੂਠ, code_length[0], 3, 2, -4);
+    emit(0, 4);
+    emit(49285, 2); // test eax,eax
+    emit(117, 1); // jnz ap_stop
+    ਰੱਖ already_online = code_length[0];
+    emit(0, 1);
+    ap_call(2); // ap_worker
+    ਰੱਖ ap_stop = code_length[0];
+    patch_short_branch(wrong_cpu, ap_stop);
+    patch_short_branch(already_online, ap_stop);
+    emit(250, 1); // cli
+    emit(244, 1); // hlt
+    emit(235, 1); // jmp ap_stop
+    ਰੱਖ stop_again = code_length[0];
+    emit(0, 1);
+    patch_short_branch(stop_again, ap_stop);
+
+    ਰੱਖ ipi = code_length[0];
+    emit(375110390096, 5); // push rax, rcx, rdx, rsi, rdi
+    ਬਦਲ reg: ਪੂਰਨ੬੪ = 0;
+    ਜਦਤੱਕ reg < 4 {
+        emit(65, 1); emit(80 + reg, 1); // push r8 through r11
+        reg = reg + 1;
+    }
+    ap_call(3); // ipi_handle
+    ਜਦਤੱਕ reg > 0 {
+        reg = reg - 1;
+        emit(65, 1); emit(88 + reg, 1); // pop r11 through r8
+    }
+    emit(379456216671, 5); // pop rdi, rsi, rdx, rcx, rax
+    emit(53064, 2); // iretq
+    ਜੇ !runtime_export(names, "ipi_entry", ipi) { ਵਾਪਸ 2; }
+
+    // Accessed bits are preset so that the GDT can remain read-only.
+    emit_ap_literal(0, 8);
+    emit_ap_literal(49428545226735615, 8); // 0x08: 64-bit code
+    emit_ap_literal(58426948388454399, 8); // 0x10: flat data
+    emit_ap_literal(58435744481476607, 8); // 0x18: flat 32-bit code
+    emit_ap_literal(8064, 4); // MXCSR reset value
+    ਰੱਖ ap_stub = literal_size[0];
+    // This is the only code copied to the low SIPI page. GDTR is CS-relative.
+    emit_ap_literal(1165650492666, 6); // cli; cld; CS override; 32-bit lgdt
+    emit_ap_literal(6934, 3); // memory operand [ap_gdtr - ap_stub]
+    emit_ap_literal(12591119, 3); // mov eax,cr0
+    emit_ap_literal(29918054, 4); // or eax,1
+    emit_ap_literal(12591631, 3); // mov cr0,eax
+    emit_ap_literal(60006, 2); // 32-bit far jmp 0x18:ap_protected
+    record_section_relocation(ਸੱਚ, literal_size[0], 0, 10, 0);
+    emit_ap_literal(0, 4);
+    emit_ap_literal(24, 2);
+    emit_ap_literal(31, 2); // GDTR limit: four eight-byte descriptors minus one
+    record_section_relocation(ਸੱਚ, literal_size[0], 1, 10, 0);
+    emit_ap_literal(0, 4);
+
+    readonly_export[0] = export_count[0] + 1;
+    ਜੇ !runtime_export(names, "ap_stub", code_length[0]) ||
+        !runtime_export(names, "ap_stub_end", code_length[0]) ||
+        !runtime_export(names, "ap_stack_guard", code_length[0]) { ਵਾਪਸ 2; }
+    readonly_export[1] = readonly_export[0] + 1;
+    export_offset[readonly_export[0] - 1] = ap_stub;
+    export_offset[readonly_export[1] - 1] = literal_size[0];
+    storage_export[0] = export_count[0];
+    export_offset[storage_export[0] - 1] = 0;
+
+    import_count[0] = 4;
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("pml4");
+    import_length[1] = ਲੰਬਾਈ("ap_online");
+    import_length[2] = ਲੰਬਾਈ("ap_worker");
+    import_length[3] = ਲੰਬਾਈ("ipi_handle");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ;
+        i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 1, 4096);
+}

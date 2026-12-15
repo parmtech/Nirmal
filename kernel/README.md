@@ -67,6 +67,14 @@ versus 2.056 ms for GNU `as`, and the ring-3 object took 0.573 ms versus
 2.175 ms. The native objects were 1,024 and 1,184 bytes versus 1,232
 and 1,360 bytes.
 
+The native backend also generates the secondary CPU startup object,
+including its movable real-mode stub, long-mode entry, guarded stack
+and IPI handler. The suite compares its code, read-only data, symbols
+and relocations with the GNU reference. The two-CPU test and both
+migration kernels link to byte-identical images. Across 31 alternating
+builds assembly took a median 1.829 ms versus 0.519 ms for the native
+writer. The object files were 1,968 and 1,608 bytes respectively.
+
 Over 31 alternating links with identical kernel objects, the median
 boot marker link took 0.778 ms versus 1.855 ms for GNU `ld`. The memory
 probe took 1.746 ms versus 2.100 ms, and the disk console took 3.350 ms
