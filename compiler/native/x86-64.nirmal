@@ -3613,17 +3613,22 @@
 // Linux x86-64 process services for the freestanding driver. Arguments
 // enter in SysV registers. Only the four-argument wait requires moving rcx.
 ਕੰਮ write_driver_process_system() -> ਪੂਰਨ੩੨ {
-    ਰੱਖ names = "driver_argv_offsetdriver_fcntldriver_pipe2driver_forkdriver_dup2driver_execvedriver_exitdriver_wait4";
+    ਰੱਖ names = "driver_argv_offsetdriver_store_pointerdriver_fcntldriver_pipe2driver_forkdriver_dup2driver_execvedriver_exitdriver_wait4driver_self_exe";
     emit(61577, 2); // mov eax,esi
     emit(3338964296, 4); // lea rax,[rdi+rax*8]
     emit(195, 1);
-    ਜੇ !runtime_export(names, "driver_argv_offset", 0) ||
+    ਜੇ !runtime_export(names, "driver_argv_offset", 0) { ਵਾਪਸ 2; }
+    ਬਦਲ start = code_length[0];
+    emit(61577, 2); // mov eax,esi
+    emit(3340011848, 4); // mov [rdi+rax*8],rdx
+    emit(195, 1);
+    ਜੇ !runtime_export(names, "driver_store_pointer", start) ||
         !runtime_syscall(names, "driver_fcntl", 72) ||
         !runtime_syscall(names, "driver_pipe2", 293) ||
         !runtime_syscall(names, "driver_fork", 57) ||
         !runtime_syscall(names, "driver_dup2", 33) ||
         !runtime_syscall(names, "driver_execve", 59) { ਵਾਪਸ 2; }
-    ਬਦਲ start = code_length[0];
+    start = code_length[0];
     emit(15544, 5); // mov eax,60
     emit(185533711, 4); // syscall; ud2
     ਜੇ !runtime_export(names, "driver_exit", start) { ਵਾਪਸ 2; }
@@ -3631,7 +3636,17 @@
     emit(13273417, 3); // mov r10,rcx
     emit(15800, 5); // mov eax,61
     emit(12780815, 3); // syscall; ret
-    ਜੇ bad_output[0] || !runtime_export(names, "driver_wait4", start) { ਵਾਪਸ 2; }
+    ਜੇ !runtime_export(names, "driver_wait4", start) { ਵਾਪਸ 2; }
+
+    start = code_length[0];
+    emit(15894856, 3); // mov rdx,rsi (buffer capacity)
+    emit(16681288, 3); // mov rsi,rdi (destination)
+    emit(138251592, 7); // lea rdi,[rip+8] (path follows the return)
+    emit(22968, 5); // mov eax,89 (readlink)
+    emit(12780815, 3); // syscall; ret
+    emit(7310238724270485551, 8); // "/proc/se"
+    emit(111567768086124, 7); // "lf/exe\0"
+    ਜੇ bad_output[0] || !runtime_export(names, "driver_self_exe", start) { ਵਾਪਸ 2; }
     ਵਾਪਸ write_object(names, "_start", ਝੂਠ);
 }
 

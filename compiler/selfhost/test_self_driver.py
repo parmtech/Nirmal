@@ -1300,12 +1300,24 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     assert result.returncode == 0, result.stderr
     process_system.write_bytes(result.stdout)
     driver_process = root / "compiler/native/driver-process-linux.nirmal"
+    driver_arguments = root / "compiler/native/driver-arguments-linux.nirmal"
     launcher = work / "native process launcher.nirmal"
     launcher.write_text(
         "ਬਾਹਰੀ ਕੰਮ driver_argv_offset(argv: ਪੂਰਨ੬੪, index: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;\n"
         "ਬਾਹਰੀ ਕੰਮ arg_at(argv: ਪੂਰਨ੬੪, index: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;\n"
         "ਬਾਹਰੀ ਕੰਮ driver_launch(path: *ਬਦਲ ਕੁਦਰਤੀ੮, argv: *ਬਦਲ ਕੁਦਰਤੀ੮, "
         "environment: *ਬਦਲ ਕੁਦਰਤੀ੮, output: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ nh_begin() -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ nh_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ nh_sibling() -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ pointer_address(pointer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੬੪;\n"
+        "ਬਾਹਰੀ ਕੰਮ driver_reset_arguments();\n"
+        "ਬਾਹਰੀ ਕੰਮ driver_arguments() -> *ਬਦਲ ਕੁਦਰਤੀ੮;\n"
+        "ਕੰਮ queue_argument(raw: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਤਰਕ { "
+        "ਜੇ nh_begin() != 0 { ਵਾਪਸ ਝੂਠ; } ਬਦਲ index = 0; ਅਸੁਰੱਖਿਅਤ { "
+        "ਜਦਤੱਕ index < 131072 { ਰੱਖ ptr = raw + index; "
+        "ਰੱਖ byte: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(*ptr); ਜੇ byte == 0 { ਵਾਪਸ ਸੱਚ; } "
+        "ਜੇ nh_byte(byte) != 0 { ਵਾਪਸ ਝੂਠ; } index = index + 1; } } ਵਾਪਸ ਝੂਠ; }\n"
         "ਕੰਮ probe_fd(raw: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ { "
         "ਬਦਲ offset = 0; ਬਦਲ value = 0; ਅਸੁਰੱਖਿਅਤ { ਜਦਤੱਕ offset < 8 { "
         "ਰੱਖ at = raw + offset; ਰੱਖ byte: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(*at); "
@@ -1313,9 +1325,18 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         "value = value * 10 + byte - 48; offset = offset + 1; } } ਵਾਪਸ -1; }\n"
         "ਜਨਤਕ ਕੰਮ native_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ { "
         "ਜੇ argc < 3 { ਵਾਪਸ 201; } ਰੱਖ option = arg_at(argv, 1); ਰੱਖ output = probe_fd(option); "
-        "ਰੱਖ path = arg_at(argv, 2); ਰੱਖ child_argv = driver_argv_offset(argv, 2); "
+        "ਜੇ nh_byte(65) != 1 { ਵਾਪਸ 202; } "
+        "ਬਦਲ sibling = ਝੂਠ; ਅਸੁਰੱਖਿਅਤ { ਜੇ *option == 108 { sibling = ਸੱਚ; } } "
+        "ਰੱਖ first = arg_at(argv, 2); ਜੇ !queue_argument(first) { ਵਾਪਸ 203; } "
+        "ਜੇ sibling && nh_sibling() != 0 { ਵਾਪਸ 206; } "
+        "ਬਦਲ index = 3; ਜਦਤੱਕ index < argc { ਰੱਖ value = arg_at(argv, index); "
+        "ਜੇ !queue_argument(value) { ਵਾਪਸ 203; } index = index + 1; } "
+        "ਜੇ nh_byte(0) != 1 || nh_byte(256) != 1 { ਵਾਪਸ 204; } "
+        "ਰੱਖ child_argv = driver_arguments(); ਰੱਖ vector = pointer_address(child_argv); "
+        "ਰੱਖ path = arg_at(vector, 0); "
         "ਰੱਖ env_index = argc + 1; ਰੱਖ environment = driver_argv_offset(argv, env_index); "
         "ਰੱਖ code = driver_launch(path, child_argv, environment, output); "
+        "driver_reset_arguments(); ਜੇ driver_arguments() != ਖਾਲੀਪਤਾ { ਵਾਪਸ 205; } "
         "ਜੇ code < 0 { ਵਾਪਸ 200; } ਵਾਪਸ code; }\n",
         encoding="utf-8",
     )
@@ -1330,7 +1351,15 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
             "process_close": "link_linux_close", "process_read": "link_linux_read",
             "process_write": "link_linux_write",
         },
-        launcher: {"arg_at": "link_linux_arg", "driver_argv_offset": "driver_argv_offset"},
+        driver_arguments: {
+            "arguments_map": "native_map", "arguments_unmap": "emitter_unmap",
+            "arguments_address": "native_address", "arguments_pointer": "native_pointer",
+            "driver_store_pointer": "driver_store_pointer", "driver_self_exe": "driver_self_exe",
+        },
+        launcher: {
+            "arg_at": "link_linux_arg", "driver_argv_offset": "driver_argv_offset",
+            "pointer_address": "native_address",
+        },
     }
     process_objects = []
     for source, externs in bindings.items():
@@ -1360,6 +1389,13 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         result = subprocess.run([process_bin, "inherit", *child], env=rebuild_env,
                                 capture_output=True, timeout=10)
         assert result.returncode == expected, (child, result.returncode, result.stderr)
+    result = subprocess.run(
+        [process_bin, "inherit", "/bin/sh", "-c",
+         'test "$#" -eq 2 && test -z "$1" && test "${#2}" -eq 131071',
+         "probe", "", "a" * 131071],
+        env=rebuild_env, capture_output=True, timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
     process_output = work / "native process output"
     with process_output.open("wb") as sink:
         fd = sink.fileno()
@@ -1375,6 +1411,17 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         capture_output=True, timeout=15,
     )
     assert result.returncode == 42 and result.stdout == emitter_module.read_bytes(), result.stderr
+    sibling_name = "native sibling with spaces"
+    shutil.copy2(native_emitter, work / sibling_name)
+    result = subprocess.run(
+        [process_bin, "local", sibling_name, self_source], cwd=root, env=rebuild_env,
+        capture_output=True, timeout=15,
+    )
+    assert result.returncode == 42 and result.stdout == emitter_module.read_bytes(), result.stderr
+    for rejected in ("", ".", "..", "../native sibling with spaces"):
+        result = subprocess.run([process_bin, "local", rejected], env=rebuild_env,
+                                capture_output=True, timeout=10)
+        assert result.returncode == 206, (rejected, result)
     result = subprocess.run([process_bin, "inherit", "/bin/sh", "-c", "exit 42"],
                             env=rebuild_env, preexec_fn=lambda: os.close(1), timeout=10)
     assert result.returncode == 42, result.stderr

@@ -1110,3 +1110,19 @@ and Zig used their standard library process APIs.
 | Clang 18.1.8 | 1.500 | 384 | 14,568 |
 | Rust 1.88 | 1.863 | 976 | 398,064 |
 | Zig 0.15.2 | 0.996 | 384 | 33,600 |
+
+The native argument module implements the driver's `nh_begin`,
+`nh_byte`, and `nh_sibling` interfaces. It builds stable
+NUL-terminated arguments, including empty values. Sibling lookup uses
+the running executable's directory and rejects empty names, slash,
+`.`, and `..`. The test forwards the argument vector through the
+native process module, including a 131,071-byte value, and launches
+the emitter from a sibling path containing spaces.
+
+The launcher with native argument assembly and sibling lookup included
+measured 1.082 ms and 384 KiB median peak RSS in a new 101-run comparison
+on the same `/bin/true` workload. Its executable was 15,341 bytes.
+In that comparison GCC, Clang, Rust and Zig measured 1.644, 1.716,
+1.979 and 1.113 ms respectively, with median peak RSS of 384, 384,
+1,072 and 384 KiB. The installed CLI's private staging and atomic file
+publication still use the existing POSIX bridge.
