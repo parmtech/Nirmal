@@ -1033,3 +1033,17 @@ continues after this call with the returned status. The option also
 produces a complete 870,824-byte emitter object. In the local probe
 with the temporary host provider, the emitter returned 42 to a
 Nirmal caller and reproduced all 1,521,270 bytes of its own IR.
+
+Native `--driver-library` objects can export several public functions
+and keep private helpers in the same module. The installed test links
+a separate Nirmal caller to a provider with scalar and pointer
+returns and a caller-owned 32-bit output slot. The whole emitter
+object produced with `--hosted-entry` still matches the earlier
+870,824-byte object byte for byte.
+
+In a 15-run local comparison, Nirmal took a median of 1.264 ms and
+640 KiB peak RSS to produce a 1,104-byte four-function provider
+object. Clang 18 used 30.398 ms and 81,436 KiB peak RSS for the same
+input IR and produced a 928-byte object. The unchanged emitter
+workload used a median of 295.550 ms and 3,072 KiB peak RSS, compared
+with 323.311 ms and 3,072 KiB for the previous backend in that run.

@@ -993,17 +993,12 @@
     } ਨਹੀਂਤਾਂ {
         ਰੱਖ pointer = slot_id(address, 116);
         ਜੇ pointer < 0 { ਵਾਪਸ ਝੂਠ; }
-        ਜੇ element == 2 && slot_kind[pointer] == 33 {
-            ਜੇ !emit_storage_address(pointer, 33) { ਵਾਪਸ ਝੂਠ; }
-            ਜੇ store { emit(648, 2); } // mov [rdx],al
-            ਨਹੀਂਤਾਂ { emit(177679, 3); } // movzx eax,byte [rdx]
-            ਵਾਪਸ ਸੱਚ;
-        }
         ਬਦਲ kind = 11;
         ਬਦਲ fixed_kind = 13;
         ਜੇ element == 8 { kind = 12; fixed_kind = 14; }
         ਨਹੀਂਤਾਂ ਜੇ element == 1 { kind = 15; fixed_kind = 16; }
         ਨਹੀਂਤਾਂ ਜੇ element == 2 { kind = 29; fixed_kind = 30; }
+        ਜੇ (element == 2 || element == 4) && slot_kind[pointer] == 33 { kind = 33; }
         ਜੇ slot_kind[pointer] == fixed_kind { offset = slot_offset[pointer]; }
         ਨਹੀਂਤਾਂ ਜੇ !emit_storage_address(pointer, kind) { ਵਾਪਸ ਝੂਠ; }
     }
@@ -1159,6 +1154,16 @@
     ਰੱਖ comma = find_byte(rhs, start, 44);
     ਰੱਖ pointer = ਟੁਕੜਾ(rhs, start, comma - start);
     ਰੱਖ id = slot_id(pointer, 116);
+    ਜੇ begins(pointer, "%v") {
+        ਰੱਖ local = slot_id(pointer, 118);
+        ਜੇ local < 0 || slot_kind[local] != 2 ||
+            ਟੁਕੜਾ(rhs, comma, ਲੰਬਾਈ(rhs) - comma) != ",i32 0" ||
+            !reserve_slot(result, 33) { ਵਾਪਸ ਝੂਠ; }
+        emit(612666696, 4); // lea rax,[rsp+disp32]
+        emit(ਜਾਂਚਬਦਲੀ(slot_offset[local]), 4);
+        store_integer(slot_offset[result], ਸੱਚ);
+        ਵਾਪਸ ਸੱਚ;
+    }
     ਜੇ (id < 0 || slot_kind[id] != 33) && !begins(pointer, "%p") {
         ਵਾਪਸ emit_literal_index(rhs, result);
     }
@@ -2595,32 +2600,34 @@
     ਵਾਪਸ -1;
 }
 
-ਕੰਮ compile_helper(ir: ਲਿਖਤ, name_start: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਰੱਖ suffix = ") noredzone nounwind {\nentry:\n";
-    ਰੱਖ opening = find_byte(ir, name_start, 40);
-    ਰੱਖ id = storage_decimal(ir, name_start, opening, 1023);
-    ਜੇ id < 0 || function_defined[id] { ਵਾਪਸ -1; }
-    ਰੱਖ closing = find_byte(ir, opening + 1, 41);
-    ਜੇ ਟੁਕੜਾ(ir, closing, ਲੰਬਾਈ(suffix)) != suffix { ਵਾਪਸ -1; }
-    reset_function_state();
-    is_helper[0] = ਸੱਚ;
-    return_kind[0] = result;
-    function_defined[id] = ਸੱਚ;
-    function_offset[id] = code_length[0];
-    begin_frame();
+// Internal and public functions use the same machine ABI. The IR prints
+// parameter attributes only for internal definitions.
+ਕੰਮ compile_function_parameters(ir: ਲਿਖਤ, opening: ਪੂਰਨ੩੨, closing: ਪੂਰਨ੩੨,
+                                 public_abi: ਤਰਕ) -> ਪੂਰਨ੩੨ {
     ਬਦਲ at = opening + 1;
     ਬਦਲ types = 0;
     ਬਦਲ registers = 0;
     ਜਦਤੱਕ at < closing {
-        ਰੱਖ wide = ਟੁਕੜਾ(ir, at, 12) == "i64 noundef ";
-        ਰੱਖ boolean = ਟੁਕੜਾ(ir, at, 19) == "i1 noundef zeroext ";
-        ਰੱਖ string = ਟੁਕੜਾ(ir, at, 11) == "%x noundef ";
-        ਰੱਖ pointer = ਟੁਕੜਾ(ir, at, 12) == "ptr noundef ";
+        ਬਦਲ wide = ਟੁਕੜਾ(ir, at, 12) == "i64 noundef ";
+        ਬਦਲ boolean = ਟੁਕੜਾ(ir, at, 19) == "i1 noundef zeroext ";
+        ਬਦਲ string = ਟੁਕੜਾ(ir, at, 11) == "%x noundef ";
+        ਬਦਲ pointer = ਟੁਕੜਾ(ir, at, 12) == "ptr noundef ";
         ਬਦਲ name = at + 12;
         ਜੇ boolean { name = at + 19; }
         ਨਹੀਂਤਾਂ ਜੇ string { name = at + 11; }
-        ਜੇ param_count[0] >= 9 ||
-            (!wide && !boolean && !string && !pointer && ਟੁਕੜਾ(ir, at, 12) != "i32 noundef ") { ਵਾਪਸ -1; }
+        ਬਦਲ integer = ਟੁਕੜਾ(ir, at, 12) == "i32 noundef ";
+        ਜੇ public_abi {
+            wide = ਟੁਕੜਾ(ir, at, 4) == "i64 ";
+            boolean = ਟੁਕੜਾ(ir, at, 3) == "i1 ";
+            string = ਟੁਕੜਾ(ir, at, 3) == "%x ";
+            pointer = ਟੁਕੜਾ(ir, at, 4) == "ptr ";
+            integer = ਟੁਕੜਾ(ir, at, 4) == "i32 ";
+            name = at + 4;
+            ਜੇ boolean || string { name = at + 3; }
+        }
+        ਜੇ param_count[0] >= 9 || (!wide && !boolean && !string && !pointer && !integer) {
+            ਵਾਪਸ -1;
+        }
         ਰੱਖ comma = find_byte(ir, name, 44);
         ਬਦਲ end = comma;
         ਜੇ end > closing { end = closing; }
@@ -2668,7 +2675,25 @@
             ਜੇ at == closing { ਵਾਪਸ -1; }
         }
     }
-    function_params[id] = param_count[0] | types;
+    ਵਾਪਸ param_count[0] | types;
+}
+
+ਕੰਮ compile_helper(ir: ਲਿਖਤ, name_start: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ suffix = ") noredzone nounwind {\nentry:\n";
+    ਰੱਖ opening = find_byte(ir, name_start, 40);
+    ਰੱਖ id = storage_decimal(ir, name_start, opening, 1023);
+    ਜੇ id < 0 || function_defined[id] { ਵਾਪਸ -1; }
+    ਰੱਖ closing = find_byte(ir, opening + 1, 41);
+    ਜੇ ਟੁਕੜਾ(ir, closing, ਲੰਬਾਈ(suffix)) != suffix { ਵਾਪਸ -1; }
+    reset_function_state();
+    is_helper[0] = ਸੱਚ;
+    return_kind[0] = result;
+    function_defined[id] = ਸੱਚ;
+    function_offset[id] = code_length[0];
+    begin_frame();
+    ਰੱਖ types = compile_function_parameters(ir, opening, closing, ਝੂਠ);
+    ਜੇ types < 0 { ਵਾਪਸ -1; }
+    function_params[id] = types;
     function_result[id] = result;
     ਰੱਖ end = translate_body(ir, closing + ਲੰਬਾਈ(suffix));
     function_size[id] = code_length[0] - function_offset[id];
@@ -2910,38 +2935,49 @@
     ਵਾਪਸ args_at + ਲੰਬਾਈ(tail);
 }
 
-ਕੰਮ read_driver_entry(ir: ਲਿਖਤ, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਰੱਖ prefix = "define i32 @";
-    ਰੱਖ signature = "(i32 %p0,i64 %p1) noredzone nounwind {\nentry:\n";
-    ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(prefix)) != prefix { ਵਾਪਸ -1; }
-    ਰੱਖ name_at = at + ਲੰਬਾਈ(prefix);
+ਕੰਮ public_result_kind(ir: ਲਿਖਤ, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਟੁਕੜਾ(ir, at, 12) == "define i32 @" { ਵਾਪਸ 0; }
+    ਜੇ ਟੁਕੜਾ(ir, at, 12) == "define i64 @" { ਵਾਪਸ 1; }
+    ਜੇ ਟੁਕੜਾ(ir, at, 11) == "define i1 @" { ਵਾਪਸ 2; }
+    ਜੇ ਟੁਕੜਾ(ir, at, 13) == "define void @" { ਵਾਪਸ 3; }
+    ਜੇ ਟੁਕੜਾ(ir, at, 11) == "define %x @" { ਵਾਪਸ 4; }
+    ਜੇ ਟੁਕੜਾ(ir, at, 12) == "define ptr @" { ਵਾਪਸ 5; }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ read_public_function(ir: ਲਿਖਤ, at: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ suffix = ") noredzone nounwind {\nentry:\n";
+    ਬਦਲ prefix = 12;
+    ਜੇ result == 2 || result == 4 { prefix = 11; }
+    ਜੇ result == 3 { prefix = 13; }
+    ਰੱਖ name_at = at + prefix;
     ਰੱਖ opening = find_byte(ir, name_at, 40);
     ਰੱਖ name = ਟੁਕੜਾ(ir, name_at, opening - name_at);
-    ਜੇ (name != "pub7960271" && name != "pub11565587") ||
-        find_import(ir, name) >= 0 || ਟੁਕੜਾ(ir, opening, ਲੰਬਾਈ(signature)) != signature {
+    ਰੱਖ closing = find_byte(ir, opening + 1, 41);
+    ਰੱਖ index = export_count[0];
+    ਜੇ index == 1024 || ਲੰਬਾਈ(name) > 11 || ਟੁਕੜਾ(name, 0, 3) != "pub" ||
+        storage_decimal(name, 3, ਲੰਬਾਈ(name), 33000321) < 0 ||
+        find_import(ir, name) >= 0 || ਟੁਕੜਾ(ir, closing, ਲੰਬਾਈ(suffix)) != suffix {
         ਵਾਪਸ -1;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < index {
+        ਜੇ ਟੁਕੜਾ(ir, export_at[i], export_length[i]) == name { ਵਾਪਸ -1; }
+        i = i + 1;
     }
     reset_function_state();
     is_helper[0] = ਸੱਚ;
+    return_kind[0] = result;
     ਰੱਖ start = code_length[0];
     begin_frame();
-    param_count[0] = 2;
-    param_kind[0] = 0;
-    param_kind[1] = 1;
-    param_offset[0] = 0;
-    param_offset[1] = 4;
-    slots_used[0] = 3;
-    emit_argument_register(0, ਸੱਚ, ਝੂਠ);
-    store_integer(0, ਝੂਠ);
-    emit_argument_register(1, ਸੱਚ, ਸੱਚ);
-    store_integer(4, ਸੱਚ);
-    ਰੱਖ end = translate_body(ir, opening + ਲੰਬਾਈ(signature));
+    ਜੇ compile_function_parameters(ir, opening, closing, ਸੱਚ) < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ end = translate_body(ir, closing + ਲੰਬਾਈ(suffix));
     ਜੇ end < 0 { ਵਾਪਸ -1; }
-    export_at[0] = name_at;
-    export_length[0] = ਲੰਬਾਈ(name);
-    export_offset[0] = start;
-    export_size[0] = code_length[0] - start;
-    export_count[0] = 1;
+    export_at[index] = name_at;
+    export_length[index] = ਲੰਬਾਈ(name);
+    export_offset[index] = start;
+    export_size[index] = code_length[0] - start;
+    export_count[0] = index + 1;
     ਵਾਪਸ end;
 }
 
@@ -3063,8 +3099,13 @@
     ਬਦਲ declarations = ਸੱਚ;
     ਜਦਤੱਕ declarations {
         ਰੱਖ kind = helper_kind(ir, at);
+        ਬਦਲ public_kind = -1;
+        ਜੇ driver_library && kind < 0 { public_kind = public_result_kind(ir, at); }
         ਜੇ kind >= 0 {
             at = compile_helper(ir, at + ਲੰਬਾਈ(helper_prefix(kind)), kind);
+            ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ public_kind >= 0 {
+            at = read_public_function(ir, at, public_kind);
             ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ ਜੇ import_result_kind(ir, at) >= 0 {
             at = find_byte(ir, at, 10) + 1;
@@ -3075,9 +3116,8 @@
         } ਨਹੀਂਤਾਂ { declarations = ਝੂਠ; }
     }
     ਜੇ driver_library {
-        at = read_driver_entry(ir, at);
-        ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
-        ਵਾਪਸ finish_text_builtins(ir, at) && number_imports(ir) && patch_calls();
+        ਵਾਪਸ export_count[0] > 0 && finish_text_builtins(ir, at) &&
+            number_imports(ir) && patch_calls();
     }
     ਜਦਤੱਕ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(export_prefix)) == export_prefix {
         at = read_export(ir, at);

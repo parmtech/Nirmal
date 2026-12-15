@@ -1166,6 +1166,49 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     run("link", second_kit / "native-runtime.o", caller_obj, hosted_obj, "-o", hosted_bin, env=native_env)
     execute(hosted_bin, 43)
 
+    # A runtime provider exports several functions from one object, including
+    # pointer returns and a caller-owned i32 out parameter.
+    provider_source = work / "multi-export-runtime.nirmal"
+    provider_source.write_text(
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ count: [ਪੂਰਨ੩੨; 1];\n"
+        "ਜਨਤਕ ਕੰਮ host_count() -> ਪੂਰਨ੩੨ { ਵਾਪਸ count[0]; }\n"
+        "ਕੰਮ identity(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ n; }\n"
+        "ਜਨਤਕ ਕੰਮ host_reset(n: ਪੂਰਨ੩੨) { count[0] = identity(n); }\n"
+        "ਜਨਤਕ ਕੰਮ host_echo(p: *ਬਦਲ ਕੁਦਰਤੀ੮) -> *ਬਦਲ ਕੁਦਰਤੀ੮ { ਵਾਪਸ p; }\n"
+        "ਜਨਤਕ ਕੰਮ host_set(out: *ਬਦਲ ਪੂਰਨ੩੨) { ਅਸੁਰੱਖਿਅਤ { *out = 42; } }\n",
+        encoding="utf-8",
+    )
+    provider_caller = work / "multi-export-caller.nirmal"
+    provider_caller.write_text(
+        "ਬਾਹਰੀ ਕੰਮ host_count() -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ host_reset(n: ਪੂਰਨ੩੨);\n"
+        "ਬਾਹਰੀ ਕੰਮ host_set(out: &ਬਦਲ ਪੂਰਨ੩੨);\n"
+        "ਬਾਹਰੀ ਕੰਮ host_echo(p: *ਬਦਲ ਕੁਦਰਤੀ੮) -> *ਬਦਲ ਕੁਦਰਤੀ੮;\n"
+        "ਬਾਹਰੀ ਕੰਮ arg_at(argv: ਪੂਰਨ੬੪, index: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;\n"
+        "ਜਨਤਕ ਕੰਮ native_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ { "
+        "ਰੱਖ pointer = arg_at(argv, 0); ਜੇ host_echo(pointer) != pointer { ਵਾਪਸ 2; } "
+        "ਬਦਲ value = 0; host_set(&ਬਦਲ value); host_reset(value); ਵਾਪਸ host_count(); }\n",
+        encoding="utf-8",
+    )
+    for source, bindings in ((provider_source, []),
+                             (provider_caller, ["--extern-symbol", "arg_at=link_linux_arg"])):
+        result = subprocess.run(
+            [second_kit / "nirmal-emitter", source, "--driver-strict", "--single-core", "--driver-library",
+             *bindings],
+            env=native_env, capture_output=True, timeout=10,
+        )
+        assert result.returncode == 42, result.stdout
+        module = source.with_suffix(".ll")
+        module.write_bytes(result.stdout)
+        result = subprocess.run([rebuilt_backend, module, "--emit-object", "--driver-library"],
+                                env=native_env, capture_output=True, timeout=10)
+        assert result.returncode == 0, result.stderr
+        source.with_suffix(".o").write_bytes(result.stdout)
+    provider_bin = provider_caller.with_suffix(".native")
+    run("link", second_kit / "native-runtime.o", provider_caller.with_suffix(".o"),
+        provider_source.with_suffix(".o"), "-o", provider_bin, env=native_env)
+    execute(provider_bin)
+
     text_ops = (
         "ਕੰਮ less(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { "
         "ਜੇ a < b { ਵਾਪਸ 1; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0; } }\n"
