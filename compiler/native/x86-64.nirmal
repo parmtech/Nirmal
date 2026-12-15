@@ -1278,7 +1278,7 @@
 
     start = code_length[0];
     emit(65329, 2); // xor edi,edi
-    emit(68157630, 5); // mov esi,266240 (input limit plus ELF header)
+    emit(136315070, 5); // mov esi,532480 (text, rodata and header/page padding)
     emit(954, 5); // mov edx,3 (PROT_READ | PROT_WRITE)
     emit(2275905, 6); // mov r10d,34 (MAP_PRIVATE | MAP_ANONYMOUS)
     emit(281474976692289, 6); // mov r8d,-1

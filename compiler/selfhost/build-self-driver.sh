@@ -24,7 +24,8 @@ status=0
 wait "$host_io_job"
 test "$status" -eq 0
 candidate=$(mktemp "$out/.nirmal-self.XXXXXX")
-trap 'rm -f -- "$candidate"' EXIT
+owned_seed=
+trap 'rm -f -- "$candidate"; if [ -n "$owned_seed" ]; then rm -f -- "$owned_seed"; fi' EXIT
 "$clang" -Os "$out/driver.ll" "$out/driver-posix.o" "$out/nirmal-host-io.o" -o "$candidate"
 if ! "$candidate" --check-host-abi "$here/driver_posix.c" "$out/driver.ll"; then
     printf 'Nirmal driver host ABI mismatch\n' >&2
@@ -43,7 +44,16 @@ status=0
     > "$out/native-link.ll" || status=$?
 test "$status" = 42
 "$out/nirmal-native" --write-link-runtime > "$out/native-link-runtime.o"
-"$clang" -O2 -ffreestanding -fno-stack-protector -nostdlib -static \
-    -Wl,--build-id=none,-e,_start "$out/native-link.ll" "$out/native-link-runtime.o" -o "$out/nirmal-link"
+"$clang" -O2 -ffreestanding -fno-stack-protector -fno-asynchronous-unwind-tables \
+    -fno-unwind-tables -fno-addrsig -c "$out/native-link.ll" -o "$out/native-link.o"
+linker_seed=${NIRMAL_NATIVE_LINKER:-}
+if [ -z "$linker_seed" ]; then
+    owned_seed=$(mktemp "$out/.native-link-seed.XXXXXX")
+    "$clang" -nostdlib -static -Wl,--build-id=none,-e,_start \
+        "$out/native-link-runtime.o" "$out/native-link.o" -o "$owned_seed"
+    linker_seed=$owned_seed
+fi
+"$linker_seed" "$out/native-link-runtime.o" "$out/native-link.o" > "$out/nirmal-link"
+chmod u+x "$out/nirmal-link"
 ln -- "$candidate" "$out/nirmal-self"
 echo "SELF_DRIVER_BUILD_OK"

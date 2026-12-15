@@ -307,6 +307,30 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     assert subprocess.check_output(["nm", "-u", linker]) == b""
     assert b"INTERP" not in subprocess.check_output(["readelf", "-Wl", linker])
     assert b"NEEDED" not in subprocess.check_output(["readelf", "-Wd", linker])
+    self_linked = work / "self-linked native linker"
+    built = subprocess.run([driver, "link", kit / "native-link-runtime.o", kit / "native-link.o",
+                            "-o", self_linked], cwd=work, env=native_env, capture_output=True, timeout=10)
+    assert built.returncode == 0, built.stderr
+    assert self_linked.read_bytes() == linker.read_bytes()
+    program_headers = subprocess.check_output(["readelf", "-Wl", self_linked])
+    load_permissions = [line.split()[6:-1] for line in program_headers.splitlines()
+                        if line.split() and line.split()[0] == b"LOAD"]
+    assert load_permissions == [[b"R", b"E"], [b"R"], [b"RW"]]
+    reproduced = subprocess.run([self_linked, bridge_obj, native_obj, import_obj], cwd=work,
+                                env=native_env, capture_output=True, timeout=10)
+    assert reproduced.returncode == 0 and reproduced.stdout == linked_bytes
+    llvm_obj = bytearray((kit / "native-link.o").read_bytes())
+    shoff = int.from_bytes(llvm_obj[40:48], "little")
+    shnum = int.from_bytes(llvm_obj[60:62], "little")
+    rela_header = next(shoff + i * 64 for i in range(1, shnum)
+                       if int.from_bytes(llvm_obj[shoff+i*64+4:shoff+i*64+8], "little") == 4)
+    rela_offset = int.from_bytes(llvm_obj[rela_header+24:rela_header+32], "little")
+    llvm_obj[rela_offset+20:rela_offset+24] = (2147483647).to_bytes(4, "little")
+    bad_llvm_addend = work / "invalid LLVM relocation addend.o"
+    bad_llvm_addend.write_bytes(llvm_obj)
+    refused_llvm = subprocess.run([linker, kit / "native-link-runtime.o", bad_llvm_addend],
+                                  cwd=work, env=native_env, capture_output=True, timeout=10)
+    assert refused_llvm.returncode == 2 and refused_llvm.stdout == b""
     with open("/dev/full", "wb") as full:
         failed_write = subprocess.run([linker, bridge_obj, native_obj, import_obj], cwd=work,
                                       env=native_env, stdout=full, stderr=subprocess.PIPE, timeout=10)
