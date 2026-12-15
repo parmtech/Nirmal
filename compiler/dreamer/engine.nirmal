@@ -450,11 +450,16 @@
 }
 
 ਕੰਮ run_goal() -> ਪੂਰਨ੩੨ {
-    answer[0] = 2147483648;
-    ਰੱਖ count = parsedcount[0];
     ਰੱਖ goal = parsedgoal[0];
     ਰੱਖ choices = parsedchoices[0];
-    ਵਾਪਸ explore(count, goal, 0, choices);
+    // A single world has no other answer to reconcile with this one.
+    ਜੇ choices == 0 {
+        ਜੇ !closed(goal) { ਵਾਪਸ 4; }
+        answer[0] = value[goal & 63];
+        ਵਾਪਸ 0;
+    }
+    answer[0] = 2147483648;
+    ਵਾਪਸ explore(parsedcount[0], goal, 0, choices);
 }
 
 ਕੰਮ dream(s: ਲਿਖਤ, previous: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
