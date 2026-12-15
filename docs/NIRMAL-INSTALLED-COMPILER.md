@@ -963,3 +963,16 @@ The native tools regenerated identical objects under the larger limits.
 | Nirmal seed backend | 16.184 | 1,024 | 295,144 |
 | Nirmal rebuilt backend | 135.712 | 1,408 | 295,144 |
 | Clang 18.1.8 | 2,787.627 | 104,280 | 177,744 |
+
+Native lowering supports the temporary i32 out parameter in the hosted
+argument and file-read ABI and can construct a text descriptor from
+the returned pointer and length. Construction traps on a negative
+length or a null pointer paired with a positive length. A null pointer
+with zero length uses a read-only byte sentinel, which preserves the
+`-1` result of indexing an empty string. The installed tests call a
+freestanding argument provider and cover each of these cases.
+
+The existing nine-argument probe kept the same 919-byte executable.
+Across 21 paired builds, the median build time was 2.975 ms before
+and 2.971 ms after the change. Both runs used 1,048 KiB of median
+peak build RSS.

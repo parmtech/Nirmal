@@ -27,6 +27,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_readonly: [ਤਰਕ; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_bytes: [ਕੁਦਰਤੀ੮; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_size: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ empty_text_offset: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_offset: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_length: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_defined: [ਤਰਕ; 2048];
@@ -202,7 +203,8 @@
     slot_offset[id] = slots_used[0] * 4;
     slot_kind[id] = kind;
     slots_used[0] = slots_used[0] + 1;
-    ਜੇ (kind >= 6 && kind < 17) || kind == 24 || kind == 29 || (kind >= 33 && kind <= 35) { slots_used[0] = slots_used[0] + 1; }
+    ਜੇ (kind >= 6 && kind < 17) || kind == 24 || kind == 29 || (kind >= 33 && kind <= 35) ||
+        kind == 39 { slots_used[0] = slots_used[0] + 1; }
     ਜੇ kind == 26 || kind == 36 { slots_used[0] = slots_used[0] + 3; }
     ਵਾਪਸ ਸੱਚ;
 }
@@ -828,15 +830,28 @@
         }
         ਵਾਪਸ literal_slot(result, 19, id);
     }
+    ਰੱਖ pointer_base = "insertvalue %x undef,ptr ";
+    ਜੇ begins(rhs, pointer_base) {
+        ਰੱਖ start = ਲੰਬਾਈ(pointer_base);
+        ਰੱਖ comma = find_byte(rhs, start, 44);
+        ਜੇ ਟੁਕੜਾ(rhs, comma, length - comma) != ",0" ||
+            !emit_pointer(ਟੁਕੜਾ(rhs, start, comma - start)) || !reserve_slot(result, 39) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        store_integer(slot_offset[result], ਸੱਚ);
+        ਵਾਪਸ ਸੱਚ;
+    }
     ਜੇ begins(rhs, "insertvalue %x ") {
         ਰੱਖ comma = find_byte(rhs, 15, 44);
         ਰੱਖ end = find_byte(rhs, comma + 1, 44);
         ਰੱਖ id = slot_id(ਟੁਕੜਾ(rhs, 15, comma - 15), 116);
-        ਜੇ id < 0 || slot_kind[id] != 19 || ਟੁਕੜਾ(rhs, comma, 5) != ",i32 " ||
-            ਟੁਕੜਾ(rhs, end, length - end) != ",1" ||
-            storage_decimal(rhs, comma + 5, end, 65536) != literal_length[slot_offset[id]] {
-            ਵਾਪਸ ਝੂਠ;
+        ਜੇ id < 0 || ਟੁਕੜਾ(rhs, comma, 5) != ",i32 " ||
+            ਟੁਕੜਾ(rhs, end, length - end) != ",1" { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ slot_kind[id] == 39 {
+            ਵਾਪਸ complete_text(result, id, ਟੁਕੜਾ(rhs, comma + 5, end - comma - 5));
         }
+        ਜੇ slot_kind[id] != 19 ||
+            storage_decimal(rhs, comma + 5, end, 65536) != literal_length[slot_offset[id]] { ਵਾਪਸ ਝੂਠ; }
         ਵਾਪਸ literal_slot(result, 20, slot_offset[id]);
     }
     ਜੇ begins(rhs, "load %x,ptr ") {
@@ -871,6 +886,32 @@
         ਵਾਪਸ ਝੂਠ;
     }
     store_eax(result);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ complete_text(result: ਪੂਰਨ੩੨, pointer: ਪੂਰਨ੩੨, length: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !emit_operand(length) || !reserve_slot(result, 26) { ਵਾਪਸ ਝੂਠ; }
+    emit(49285, 2); // test eax,eax
+    ਜੇ !emit_trap_jump(34831) { ਵਾਪਸ ਝੂਠ; } // js
+    store_eax_at(slot_offset[result] + 8);
+    emit(49545, 2); // mov ecx,eax
+    load_integer(slot_offset[pointer], ਸੱਚ);
+    emit(12617032, 3); // test rax,rax
+    ਰੱਖ nonnull = emit_builtin_jump(133);
+    emit(51589, 2); // test ecx,ecx
+    ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ ਝੂਠ; } // jne
+    // Byte indexing can read a sentinel at offset zero for an empty view.
+    ਜੇ empty_text_offset[0] == 0 {
+        ਰੱਖ offset = literal_size[0];
+        ਜੇ offset >= 65536 { ਵਾਪਸ ਝੂਠ; }
+        literal_bytes[offset] = 0;
+        literal_size[0] = offset + 1;
+        empty_text_offset[0] = offset + 1;
+    }
+    emit(363848, 3); // lea rax,[rip+disp32]
+    ਜੇ !emit_storage_displacement(empty_text_offset[0] - 1, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    patch_displacement(nonnull, code_length[0]);
+    store_integer(slot_offset[result], ਸੱਚ);
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -1088,6 +1129,11 @@
     }
     ਰੱਖ value = slot_id(operand, 116);
     ਜੇ value < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ slot_kind[value] == 2 {
+        emit(612666696, 4); // lea rax,[rsp+disp32]
+        emit(ਜਾਂਚਬਦਲੀ(slot_offset[value] + outgoing_frame[0]), 4);
+        ਵਾਪਸ ਸੱਚ;
+    }
     ਜੇ slot_kind[value] == 23 {
         emit(363848, 3); // lea rax,[rip+disp32]
         ਵਾਪਸ emit_storage_displacement(literal_offset[slot_offset[value]], ਸੱਚ);
@@ -1273,7 +1319,15 @@
     ਰੱਖ name = ਟੁਕੜਾ(line, 0, equal);
     ਰੱਖ rhs = ਟੁਕੜਾ(line, equal + 1, length - equal - 1);
     ਜੇ rhs == "alloca ptr" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 34); }
-    ਜੇ rhs == "alloca i32" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 1); }
+    ਜੇ rhs == "alloca i32" {
+        ਜੇ !begins(name, "%t") { ਵਾਪਸ reserve_slot(slot_id(name, 118), 1); }
+        // The hosted text ABI uses a temporary i32 out parameter.
+        ਰੱਖ slot = slot_id(name, 116);
+        ਜੇ !reserve_slot(slot, 2) { ਵਾਪਸ ਝੂਠ; }
+        emit(49201, 2); // xor eax,eax
+        store_eax(slot);
+        ਵਾਪਸ ਸੱਚ;
+    }
     ਜੇ rhs == "alloca i64" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 6); }
     ਜੇ rhs == "alloca i1" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 17); }
     ਜੇ rhs == "alloca i8" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 31); }
@@ -1362,7 +1416,10 @@
         ਬਦਲ width = 4;
         ਜੇ wide { address_kind = 7; kind = 8; width = 8; }
         ਰੱਖ address = ਟੁਕੜਾ(rhs, 13, ਲੰਬਾਈ(rhs) - 13);
-        ਜੇ begins(address, "@g") || begins(address, "%t") {
+        ਰੱਖ temporary = slot_id(address, 116);
+        ਜੇ !wide && temporary >= 0 && slot_kind[temporary] == 2 {
+            load_eax(temporary);
+        } ਨਹੀਂਤਾਂ ਜੇ begins(address, "@g") || begins(address, "%t") {
             ਜੇ !emit_storage_memory(address, width, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ {
             ਰੱਖ source = slot_id(address, 118);

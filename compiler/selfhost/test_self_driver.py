@@ -938,7 +938,12 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         "    long result = 1;\n"
         '    __asm__ volatile ("syscall" : "+a"(result) : "D"(1L), "S"(data), "d"((long)len) '
         ': "rcx", "r11", "memory");\n'
-        "    return (int)result;\n}\n",
+        "    return (int)result;\n}\n"
+        "const unsigned char *nirmal_arg(int index, int *len) {\n"
+        "    static const unsigned char byte = 42;\n"
+        "    *len = index == 1 ? -1 : index == 3 ? 0 : 1;\n"
+        "    return index >= 2 ? (const unsigned char *)0 : &byte;\n"
+        "}\n",
         encoding="utf-8",
     )
     write_obj = write_probe.with_suffix(".o")
@@ -950,6 +955,18 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
                     "-fno-addrsig", "-c", write_provider, "-o", write_provider_obj], check=True, timeout=15)
     run("link", write_obj, write_provider_obj, "-o", write_exe, env=native_env)
     assert execute(write_exe).stdout == b"**"
+
+    for index, expected in ((0, 42), (1, -signal.SIGILL), (2, -signal.SIGILL), (3, 255)):
+        arg_probe = work / f"native-hosted-arg-{index}.nirmal"
+        arg_probe.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਰੱਖ text = ਦਲੀਲ({index}); ਵਾਪਸ ਬਾਈਟ(text, 0) & 255; }}\n",
+            encoding="utf-8",
+        )
+        arg_obj = arg_probe.with_suffix(".o")
+        arg_exe = arg_probe.with_suffix(".native")
+        run("emit-obj", arg_probe, "--native", "--entry", "ਮੁੱਖ", "-o", arg_obj, env=native_env)
+        run("link", arg_obj, write_provider_obj, "-o", arg_exe, env=native_env)
+        execute(arg_exe, expected)
 
     for i, malformed in enumerate((
         good_text_ir.replace(b'[0 x i8] c""', b'[1 x i8] c""', 1),
