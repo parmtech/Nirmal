@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+// Apply the Dreamer Linux ABI and optimization attributes to emitted IR.
+ਕੰਮ begins(line: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਤਰਕ {
+    ਵਾਪਸ ਟੁਕੜਾ(line, 0, ਲੰਬਾਈ(prefix)) == prefix;
+}
+
+ਕੰਮ number_end(line: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ pos = start;
+    ਜਦਤੱਕ pos < ਲੰਬਾਈ(line) && ਬਾਈਟ(line, pos) >= 48 && ਬਾਈਟ(line, pos) <= 57 {
+        pos = pos + 1;
+    }
+    ਵਾਪਸ pos;
+}
+
+ਕੰਮ find_byte(line: ਲਿਖਤ, start: ਪੂਰਨ੩੨, byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ pos = start;
+    ਜਦਤੱਕ pos < ਲੰਬਾਈ(line) && ਬਾਈਟ(line, pos) != byte { pos = pos + 1; }
+    ਵਾਪਸ pos;
+}
+
+ਕੰਮ show_definition(line: ਲਿਖਤ) {
+    ਰੱਖ end = ਲੰਬਾਈ(line);
+    ਜੇ line == "define i32 @nirmal_entry() noredzone nounwind {" {
+        ਲਿਖੋ("define i32 @nirmal_entry() noredzone nounwind minsize {");
+        ਵਾਪਸ;
+    }
+    ਰੱਖ symbol = find_byte(line, 0, 64);
+    ਜੇ ਟੁਕੜਾ(line, symbol, 2) != "@f" ||
+        ਟੁਕੜਾ(line, end - 11, 11) != " nounwind {" {
+        ਲਿਖੋ(line);
+        ਵਾਪਸ;
+    }
+    ਰੱਖ start = symbol + 2;
+    ਰੱਖ stop = number_end(line, start);
+    ਜੇ stop <= start || stop - start > 3 || ਬਾਈਟ(line, stop) != 40 {
+        ਲਿਖੋ(line);
+        ਵਾਪਸ;
+    }
+    ਬਦਲ index = 0;
+    ਬਦਲ digit = start;
+    ਜਦਤੱਕ digit < stop {
+        index = index * 10 + ਬਾਈਟ(line, digit) - 48;
+        digit = digit + 1;
+    }
+    ਲਿਖੋ(ਟੁਕੜਾ(line, 0, end - 2));
+    ਜੇ index == 11 || (index >= 13 && index <= 31) ||
+        (index >= 35 && index <= 37) || (index >= 43 && index <= 59) ||
+        index == 61 || index == 63 {
+        ਲਿਖੋ(" minsize");
+    }
+    ਜੇ index == 36 || index == 46 || index == 47 || index == 48 ||
+        index == 49 || index == 59 || index == 61 || index == 63 {
+        ਲਿਖੋ(" noinline");
+    }
+    ਜੇ index == 66 || index == 67 { ਲਿਖੋ(" cold noinline minsize"); }
+    ਜੇ index == 54 || index == 60 || index == 62 { ਲਿਖੋ(" alwaysinline"); }
+    ਲਿਖੋ(" {");
+}
+
+ਕੰਮ cold_index(line: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ begins(line, "@g21=internal global [") { ਵਾਪਸ 1; }
+    ਜੇ begins(line, "@g22=internal global [") { ਵਾਪਸ 2; }
+    ਜੇ begins(line, "@g23=internal global [") { ਵਾਪਸ 4; }
+    ਜੇ begins(line, "@g24=internal global [") { ਵਾਪਸ 8; }
+    ਜੇ begins(line, "@g27=internal global [") { ਵਾਪਸ 16; }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ main_lower(ir: ਲਿਖਤ, primitives: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ prefix = "declare i32 @pub";
+    ਰੱਖ suffix = "(%x,i32) noredzone nounwind";
+    ਰੱਖ marker = "DREAM_NEWLINE_SYMBOL";
+    ਬਦਲ word_count = 0;
+    ਬਦਲ bit_count = 0;
+    ਬਦਲ cold_mask = 0;
+    ਬਦਲ newline: ਲਿਖਤ = "";
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
+        ਰੱਖ stop = find_byte(ir, at, 10);
+        ਰੱਖ line = ਟੁਕੜਾ(ir, at, stop - at);
+        ਰੱਖ end = ਲੰਬਾਈ(line);
+        ਜੇ line == "declare i64 @pub31910572(%x,i32) noredzone nounwind" {
+            word_count = word_count + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ line == "declare i32 @pub24199841(i64) noredzone nounwind" {
+            bit_count = bit_count + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ begins(line, prefix) {
+            ਰੱਖ digit = ਲੰਬਾਈ(prefix);
+            ਰੱਖ last = number_end(line, digit);
+            ਜੇ last > digit && ਟੁਕੜਾ(line, last, end - last) == suffix {
+                ਜੇ ਲੰਬਾਈ(newline) != 0 { ਵਾਪਸ 2; }
+                newline = ਟੁਕੜਾ(line, digit - 3, last - digit + 3);
+            } ਨਹੀਂਤਾਂ { ਲਿਖੋ(line); }
+        } ਨਹੀਂਤਾਂ ਜੇ begins(line, "define ") {
+            show_definition(line);
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ cold = cold_index(line);
+            ਜੇ cold != 0 {
+                ਰੱਖ digits = number_end(line, 22);
+                ਰੱਖ comma = find_byte(line, digits, 44);
+                ਰੱਖ width = ਟੁਕੜਾ(line, digits, comma - digits);
+                ਜੇ digits == 22 ||
+                    (width != " x i32] zeroinitializer" && width != " x i64] zeroinitializer") ||
+                    ਟੁਕੜਾ(line, comma, 7) != ",align " ||
+                    number_end(line, comma + 7) != end || comma + 7 >= end ||
+                    (cold_mask & cold) != 0 { ਵਾਪਸ 2; }
+                cold_mask = cold_mask | cold;
+                ਲਿਖੋ(ਟੁਕੜਾ(line, 0, comma));
+                ਲਿਖੋ(",section \".bss.dream_cold\"");
+                ਲਿਖੋ(ਟੁਕੜਾ(line, comma, end - comma));
+            } ਨਹੀਂਤਾਂ { ਲਿਖੋ(line); }
+        }
+        ਜੇ stop < ਲੰਬਾਈ(ir) { ਲਿਖੋ("\n"); }
+        at = stop + 1;
+    }
+    ਜੇ word_count != 1 || bit_count != 1 || cold_mask != 31 ||
+        ਲੰਬਾਈ(newline) == 0 { ਵਾਪਸ 2; }
+
+    ਬਦਲ split = 0;
+    ਜਦਤੱਕ split < ਲੰਬਾਈ(primitives) &&
+        ਟੁਕੜਾ(primitives, split, ਲੰਬਾਈ(marker)) != marker {
+        split = split + 1;
+    }
+    ਜੇ split == ਲੰਬਾਈ(primitives) { ਵਾਪਸ 2; }
+    ਲਿਖੋ(ਟੁਕੜਾ(primitives, 0, split));
+    ਲਿਖੋ(newline);
+    ਰੱਖ after = split + ਲੰਬਾਈ(marker);
+    ਲਿਖੋ(ਟੁਕੜਾ(primitives, after, ਲੰਬਾਈ(primitives) - after));
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 3 { ਵਾਪਸ 2; }
+    ਰੱਖ ir = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(1));
+    ਰੱਖ primitives = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(2));
+    ਜੇ ਲੰਬਾਈ(ir) == 0 || ਲੰਬਾਈ(primitives) == 0 { ਵਾਪਸ 2; }
+    ਵਾਪਸ main_lower(ir, primitives);
+}

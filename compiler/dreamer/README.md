@@ -63,7 +63,7 @@ paths.
 
 ## Build and verify on Linux x86-64
 
-With Clang 18, LLD, GNU strip, Python 3 and a Nirmal stage-0 binary on hand, build the self-hosted emitter and then Dreamer. The stage-0 path below follows the repository README.
+With Clang 18, LLD, GNU strip and a Nirmal stage-0 binary on hand, build the self-hosted emitter and then Dreamer. Python 3 is used for the test suite. The stage-0 path below follows the repository README.
 
 ```sh
 output=$(mktemp -d)
@@ -74,4 +74,4 @@ NIRMAL_CLANG=clang-18 compiler/dreamer/build.sh "$output/stage3" "$output/dreame
 python3 compiler/dreamer/test_dreamer.py "$output/dreamer"
 ```
 
-The engine is written in Nirmal. Its small Linux host and startup assembly provide the platform ABI. The build script expects the documented self-hosted emitter ABI and a matching Clang and LLD. It emits Dreamer as a standalone x86-64 Linux binary. The language fixture includes the matching compiled [Nirmal example](examples/difference.nirmal).
+The engine and the build step that prepares its LLVM IR are written in Nirmal. The Linux host and startup assembly provide the platform ABI. The build script expects the documented self-hosted emitter ABI and a matching Clang and LLD. It emits Dreamer as a standalone x86-64 Linux binary. The language fixture includes the matching compiled [Nirmal example](examples/difference.nirmal).

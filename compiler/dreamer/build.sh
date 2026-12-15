@@ -11,13 +11,23 @@ emitter=$1
 out=$2
 work=$(mktemp -d "$(dirname -- "$out")/.dreamer-build.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-status=0
-"$emitter" "$here/engine.nirmal" --driver-strict --single-core --entry 'ਮੁੱਖ' > "$work/raw.ll" || status=$?
-if [ "$status" -ne 42 ]; then
-    cat "$work/raw.ll" >&2
+emit() {
+    status=0
+    "$emitter" "$1" --driver-strict --single-core --entry 'ਮੁੱਖ' > "$2" || status=$?
+    if [ "$status" -ne 42 ]; then
+        cat "$2" >&2
+        exit 1
+    fi
+}
+
+emit "$here/lower-linux.nirmal" "$work/lower.ll"
+"$clang" -O2 -fuse-ld=lld "$work/lower.ll" "$here/../src/host_io.c" \
+    -I "$here/../src" -o "$work/lower"
+emit "$here/engine.nirmal" "$work/raw.ll"
+if ! "$work/lower" "$work/raw.ll" "$here/linux-primitives.ll.in" > "$work/engine.ll"; then
+    printf 'Dreamer emitter ABI or Linux primitive template mismatch\n' >&2
     exit 1
 fi
-python3 "$here/lower-linux.py" "$work/raw.ll" "$work/engine.ll"
 "$clang" --target=x86_64-unknown-linux-gnu -Oz -flto -ffreestanding -fno-stack-protector -fPIE \
     -DFACTS_OPEN=pub22476608 -DFACTS_VALUE=pub25540253 -DFACTS_PAIR=pub14558262 \
     -DPACK_SYMBOL=pub17367506 -DCHUNK_ADD=pub15728989 -DCHUNK_FLUSH=pub8057153 \
