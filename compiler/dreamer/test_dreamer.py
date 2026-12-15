@@ -65,6 +65,18 @@ with tempfile.TemporaryDirectory() as folder:
     cached = run('--batch', path)
     assert (cached.returncode, cached.stdout, cached.stderr) == (0, b'43\n42\n-10\n', b''), cached
 
+    path.write_text(
+        'dream v2; remember v0 40; remember v1 2; together v2 v0 v1;\n'
+        'dream v2; remember v0 41; remember v1 2; together v2 v0 v1;\n'
+        'dream v2; remember v0 2147483647; remember v1 2; together v2 v0 v1;\n'
+        'dream v2; remember v0 41; remember v1 2; minus v2 v0 v1;\n'
+        'dream v2; remember v0 41; remember v1 2; minus v2 v0;\n'
+        'dream v2; remember v0 42; remember v1 2; minus v2 v0 v1;\n',
+        encoding='utf-8')
+    cached_short = run('--batch', path)
+    assert (cached_short.returncode, cached_short.stdout, cached_short.stderr) == (
+        0, b'42\n43\n!3\n39\n!2\n40\n', b''), cached_short
+
     facts = Path(folder) / 'facts'
     path.write_text(shared, encoding='utf-8')
     facts.write_bytes(b'52 10\n10 52\n-2147483648 1\n')

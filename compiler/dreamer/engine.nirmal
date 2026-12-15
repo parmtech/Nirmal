@@ -379,7 +379,7 @@
             ਬਦਲ reused = ਝੂਠ;
             ਜੇ count == 0 {
                 tail_start = start;
-                ਜੇ prior_count >= 8 && prior_start < ਲੰਬਾਈ(previous) {
+                ਜੇ prior_count != 0 && prior_start < ਲੰਬਾਈ(previous) {
                     ਰੱਖ width = ਲੰਬਾਈ(s) - start;
                     ਜੇ width == ਲੰਬਾਈ(previous) - prior_start {
                         reused = ਟੁਕੜਾ(s,start,width) == ਟੁਕੜਾ(previous,prior_start,width);
@@ -439,7 +439,7 @@
     }
     ਜੇ goal < 0 { ਵਾਪਸ 2; }
     related[0] = relation_slots;
-    ਜੇ tail_start >= 0 && count >= 8 && !shared {
+    ਜੇ tail_start >= 0 && !shared {
         cached_tail[0] = (tail_start << 8) | count;
     }
     ਜੇ conflict || !settle(count) { ਵਾਪਸ 3; }

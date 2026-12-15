@@ -441,7 +441,7 @@ int64_t FACTS_VALUE(int32_t row, int32_t column) {
     return facts[row*columns+column];
 }
 
-int64_t FACTS_PAIR(int32_t row) {
+__attribute__((always_inline)) int64_t FACTS_PAIR(int32_t row) {
     if (row<0 || row>=rows || columns!=2) return 0;
     int64_t packed;
     __builtin_memcpy(&packed,facts+2*row,sizeof(packed));

@@ -39,6 +39,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--dreamer', required=True, type=Path)
     parser.add_argument('--baseline', type=Path)
+    parser.add_argument('--previous-candidate', type=Path)
     parser.add_argument('--zig', default='zig')
     parser.add_argument('--clang', default='clang')
     parser.add_argument('--out', required=True, type=Path)
@@ -74,6 +75,8 @@ def main():
             peers['Dreamer'] = args.dreamer.resolve()
             if args.baseline:
                 peers['Previous Dreamer'] = args.baseline.resolve()
+            if args.previous_candidate:
+                peers['Previous compact Dreamer'] = args.previous_candidate.resolve()
             binaries[kind] = peers
         probe = root / 'peak-probe'
         subprocess.run(['gcc', '-std=c11', '-O2', HERE / 'peak_probe.c', '-o', probe], check=True)

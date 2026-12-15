@@ -18,6 +18,7 @@ jobs:
       NIRMAL_LINKER: lld
       RUSTUP_TOOLCHAIN: 1.88.0
       BASELINE: c97bc2537a9979b90e1dfd2dc19c4e4bd2ff5ac0
+      PREVIOUS_CANDIDATE: d096ad3b754a14d18aecf2ee775c856c1ec9a377
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -42,13 +43,17 @@ jobs:
           python3 compiler/dreamer/test_dreamer.py results/dreamer
           git worktree add --detach "$RUNNER_TEMP/dreamer-baseline" "$BASELINE"
           "$RUNNER_TEMP/dreamer-baseline/compiler/dreamer/build.sh" "$RUNNER_TEMP/bootstrap/stage3" results/dreamer-baseline
+          git worktree add --detach "$RUNNER_TEMP/dreamer-previous" "$PREVIOUS_CANDIDATE"
+          "$RUNNER_TEMP/dreamer-previous/compiler/dreamer/build.sh" "$RUNNER_TEMP/bootstrap/stage3" results/dreamer-previous
       - name: Benchmark stock peers and both Dreamer builds
         run: |
           python3 benchmarks/dreamer/compare.py --dreamer results/dreamer \
-            --baseline results/dreamer-baseline --clang "$NIRMAL_CLANG" --zig "$ZIG_BIN" \
+            --baseline results/dreamer-baseline --previous-candidate results/dreamer-previous \
+            --clang "$NIRMAL_CLANG" --zig "$ZIG_BIN" \
             --out results/matched-linux.json
           python3 benchmarks/dreamer/compare.py --dreamer results/dreamer \
-            --baseline results/dreamer-baseline --clang "$NIRMAL_CLANG" --zig "$ZIG_BIN" \
+            --baseline results/dreamer-baseline --previous-candidate results/dreamer-previous \
+            --clang "$NIRMAL_CLANG" --zig "$ZIG_BIN" \
             --seed 468113 --out results/matched-linux-repeat.json
           python3 benchmarks/dreamer/assess.py results/matched-linux.json \
             results/matched-linux-repeat.json --out results/summary.md
