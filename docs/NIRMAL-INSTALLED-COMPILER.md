@@ -751,3 +751,24 @@ fold the constants.
 | Clang 18.1.8 | 68.377 | 89,236 | 0.700 | 14,472 |
 | Rust 1.88 | 101.793 | 85,708 | 1.007 | 344,816 |
 | Zig 0.15.2 | 109.669 | 97,016 | 0.265 | 4,856 |
+
+The native backend now lowers checked unsigned byte addition,
+subtraction and multiplication. The LLVM overflow pair's value is
+truncated to eight bits and its overflow flag is preserved. The
+installed tests compare native and LLVM results at the byte limits,
+including overflow and underflow traps. A separate private-IR test
+covers the wrapping semantics of a plain byte addition.
+
+The checked-add smoke test returned 42. Each peer used checked byte
+addition or an explicit overflow check. Median timings use seven
+builds and 41 runs and include process startup. The constant inputs
+allow compilers to fold the calculation.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 2.376 | 1,052 | 0.251 | 389 |
+| Nirmal LLVM | 75.446 | 81,364 | 0.786 | 22,520 |
+| GCC 14.2 | 32.804 | 13,312 | 0.683 | 14,384 |
+| Clang 18.1.8 | 73.149 | 90,284 | 0.743 | 14,472 |
+| Rust 1.88 | 95.889 | 94,512 | 0.954 | 344,816 |
+| Zig 0.15.2 | 101.772 | 97,000 | 0.248 | 4,856 |

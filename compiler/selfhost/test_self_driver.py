@@ -1124,6 +1124,37 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     compare_ir = compile("emit-ir", source, None, "--single-core", "--entry", "ਮੁੱਖ").stdout
     assert b"icmp ne i8 " in compare_ir
 
+    for index, (operator, left, right, expected) in enumerate((
+        ("+", 40, 2, 42), ("+", 254, 1, 255), ("+", 255, 1, -signal.SIGILL),
+        ("-", 255, 213, 42), ("-", 1, 1, 0), ("-", 0, 1, -signal.SIGILL),
+        ("*", 15, 17, 255), ("*", 16, 16, -signal.SIGILL), ("*", 0, 255, 0),
+    )):
+        source = work / f"native-byte-arithmetic-{index}.nirmal"
+        source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਬਦਲ left: ਕੁਦਰਤੀ੮ = {left}; ਬਦਲ right: ਕੁਦਰਤੀ੮ = {right}; "
+            f"ਰੱਖ value: ਕੁਦਰਤੀ੮ = left {operator} right; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(value); }}\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "--single-core", "-o", direct, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    raw_byte_add = work / "native-proven-byte-add.ll"
+    raw_byte_add.write_bytes(
+        b"%x=type{ptr,i32}\ndefine i32 @nirmal_entry() noredzone nounwind {\nentry:\n"
+        b"%t0=add i8 255,43\n%t1=zext i8 %t0 to i32\nret i32 %t1\n}\n"
+        + compare_ir[compare_ir.index(b"define i32 @main("):]
+    )
+    emitted = subprocess.run([native_backend, raw_byte_add], env=native_env, capture_output=True, timeout=10)
+    assert emitted.returncode == 0
+    raw_exe = raw_byte_add.with_suffix(".elf")
+    raw_exe.write_bytes(emitted.stdout)
+    raw_exe.chmod(0o700)
+    execute(raw_exe)
+
     pointer_provider = work / "native-pointer-provider.c"
     pointer_provider.write_text(
         "#include <stdint.h>\n"

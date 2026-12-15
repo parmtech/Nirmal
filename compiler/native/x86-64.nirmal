@@ -966,6 +966,37 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
+ਕੰਮ emit_byte_pair(rhs: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨, separator: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ comma = find_byte(rhs, start, 44);
+    ਰੱਖ right = comma + ਲੰਬਾਈ(separator);
+    ਜੇ right >= end || ਟੁਕੜਾ(rhs, comma, ਲੰਬਾਈ(separator)) != separator ||
+        !emit_byte_operand(ਟੁਕੜਾ(rhs, start, comma - start)) { ਵਾਪਸ ਝੂਠ; }
+    emit(49545, 2); // mov ecx,eax
+    ਵਾਪਸ emit_byte_operand(ਟੁਕੜਾ(rhs, right, end - right));
+}
+
+ਕੰਮ emit_checked_byte_arithmetic(rhs: ਲਿਖਤ, result: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ op_at = ਲੰਬਾਈ("call { i8,i1 } @llvm.u");
+    ਰੱਖ operation = ਟੁਕੜਾ(rhs, op_at, 3);
+    ਰੱਖ signature = ".with.overflow.i8(i8 ";
+    ਰੱਖ end = ਲੰਬਾਈ(rhs) - 1;
+    ਜੇ (operation != "add" && operation != "sub" && operation != "mul") ||
+        ਟੁਕੜਾ(rhs, op_at + 3, ਲੰਬਾਈ(signature)) != signature || ਬਾਈਟ(rhs, end) != 41 ||
+        !emit_byte_pair(rhs, op_at + 3 + ਲੰਬਾਈ(signature), end, ",i8 ") ||
+        !reserve_slot(result, 38) { ਵਾਪਸ ਝੂਠ; }
+    slots_used[0] = slots_used[0] + 1;
+    // An unsigned 32-bit compare also detects subtraction underflow.
+    emit_binary_opcode(binary_opcode(operation));
+    emit(63873, 2); // cmp ecx,imm32
+    emit(255, 4);
+    emit(12621583, 3); // seta al
+    emit(12629519, 3); // movzx eax,al
+    store_eax_at(slot_offset[result] + 4);
+    emit(12695055, 3); // movzx eax,cl
+    store_eax_at(slot_offset[result]);
+    ਵਾਪਸ ਸੱਚ;
+}
+
 ਕੰਮ emit_pointer(operand: ਲਿਖਤ) -> ਤਰਕ {
     ਜੇ operand == "null" {
         emit(49201, 2); // xor eax,eax
@@ -1251,13 +1282,7 @@
                 !emit_boolean_pair(rhs, split + 4) { ਵਾਪਸ ਝੂਠ; }
             emit(49465, 2); // cmp ecx,eax
         } ਨਹੀਂਤਾਂ ਜੇ ਟੁਕੜਾ(rhs, split, 4) == " i8 " {
-            ਰੱਖ start = split + 4;
-            ਰੱਖ comma = find_byte(rhs, start, 44);
-            ਜੇ comma >= ਲੰਬਾਈ(rhs) || !emit_byte_operand(ਟੁਕੜਾ(rhs, start, comma - start)) {
-                ਵਾਪਸ ਝੂਠ;
-            }
-            emit(49545, 2); // mov ecx,eax
-            ਜੇ !emit_byte_operand(ਟੁਕੜਾ(rhs, comma + 1, ਲੰਬਾਈ(rhs) - comma - 1)) { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ !emit_byte_pair(rhs, split + 4, ਲੰਬਾਈ(rhs), ",") { ਵਾਪਸ ਝੂਠ; }
             emit(49464, 2); // cmp cl,al
         } ਨਹੀਂਤਾਂ {
             ਰੱਖ wide = ਟੁਕੜਾ(rhs, split, 5) == " i64 ";
@@ -1290,6 +1315,8 @@
         ਵਾਪਸ emit_checked_arithmetic(rhs, result, ਝੂਠ);
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call { i64,i1 } @llvm.s") {
         ਵਾਪਸ emit_checked_arithmetic(rhs, result, ਸੱਚ);
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call { i8,i1 } @llvm.u") {
+        ਵਾਪਸ emit_checked_byte_arithmetic(rhs, result);
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call i32 @") || begins(rhs, "call i64 @") {
         ਰੱਖ wide = begins(rhs, "call i64 @");
         ਬਦਲ result_kind = 0;
@@ -1314,12 +1341,15 @@
         ਰੱਖ end = find_byte(rhs, start, 32);
         ਜੇ ਟੁਕੜਾ(rhs, end, ਲੰਬਾਈ(rhs) - end) != " to i32" ||
             !emit_integer(ਟੁਕੜਾ(rhs, start, end - start), ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
-    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "extractvalue { i32,i1 } ") || begins(rhs, "extractvalue { i64,i1 } ") {
-        ਰੱਖ start = ਲੰਬਾਈ("extractvalue { i32,i1 } ");
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "extractvalue { i32,i1 } ") || begins(rhs, "extractvalue { i64,i1 } ") ||
+        begins(rhs, "extractvalue { i8,i1 } ") {
+        ਬਦਲ start = ਲੰਬਾਈ("extractvalue { i32,i1 } ");
         ਰੱਖ wide = begins(rhs, "extractvalue { i64,i1 } ");
+        ਰੱਖ byte = begins(rhs, "extractvalue { i8,i1 } ");
         ਬਦਲ pair_kind = 5;
         ਬਦਲ flag_offset = 4;
         ਜੇ wide { pair_kind = 9; flag_offset = 8; }
+        ਜੇ byte { pair_kind = 38; start = start - 1; }
         ਰੱਖ comma = find_byte(rhs, start, 44);
         ਰੱਖ field = ਟੁਕੜਾ(rhs, comma, ਲੰਬਾਈ(rhs) - comma);
         ਜੇ field != ",0" && field != ",1" { ਵਾਪਸ ਝੂਠ; }
@@ -1333,6 +1363,7 @@
             slot_offset[result] = slot_offset[result] + flag_offset;
             kind = 4;
         } ਨਹੀਂਤਾਂ ਜੇ wide { kind = 8; }
+        ਨਹੀਂਤਾਂ ਜੇ byte { kind = 25; }
         slot_kind[result] = kind;
         ਵਾਪਸ ਸੱਚ;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i64 ") || begins(rhs, "srem i64 ") {
@@ -1348,6 +1379,14 @@
         ਰੱਖ space = find_byte(rhs, 0, 32);
         ਰੱਖ operation = ਟੁਕੜਾ(rhs, 0, space);
         ਰੱਖ opcode = binary_opcode(operation);
+        ਜੇ ਟੁਕੜਾ(rhs, space, 4) == " i8 " {
+            ਜੇ opcode < 0 || !emit_byte_pair(rhs, space + 4, ਲੰਬਾਈ(rhs), ",") ||
+                !reserve_slot(result, 25) { ਵਾਪਸ ਝੂਠ; }
+            emit_binary_opcode(opcode);
+            emit(12695055, 3); // movzx eax,cl
+            store_eax(result);
+            ਵਾਪਸ ਸੱਚ;
+        }
         ਰੱਖ signed_proof = ਟੁਕੜਾ(rhs, space, 4) == " nsw";
         ਬਦਲ type_at = space;
         ਜੇ signed_proof {
