@@ -53,12 +53,15 @@ with a separate initialization state. Consecutive one-arm conditionals
 retain their updates to preexisting locals and hide arm-only values. Inside the loop, a
 conditional with one or two arms can rejoin the next iteration without
 publishing values defined only in one arm. An arm can return directly
-from the function, with the remaining arm continuing. Loop exits
+from the function, with the remaining arm continuing. Nested conditional
+arms can return through the function's shared epilogue. Loop exits
 that leave the function running through an arbitrary jump remain outside
 this subset. Signed i64 locals and values support checked addition,
 subtraction and multiplication, bitwise AND/OR/XOR, comparisons, and checked
 narrowing to i32. Both integer widths support left and right shifts, with
-out-of-range counts trapping before the machine shift. Internal calls support up to six i32, i64 or i1 parameters,
+out-of-range counts trapping before the machine shift. Signed division and
+remainder support both widths. A zero divisor or signed overflow traps
+before the machine divide. Internal calls support up to six i32, i64 or i1 parameters,
 with an i32, i64, i1 or void result. This includes forward and recursive calls.
 The backend verifies parameter and result types before publishing the ELF. The process entry and
 the existing callback export syntax still use i32 results. Direct executable
@@ -596,3 +599,17 @@ runs. The short run includes process startup.
 | Clang 18.1.8 | 64.443 | 91,068 | 0.733 | 14,472 |
 | Rust 1.88 | 108.522 | 94,380 | 1.038 | 344,816 |
 | Zig 0.15.2 | 121.531 | 97,080 | 0.242 | 4,856 |
+
+The nested-return probe chose among six returns and produced 42 in the
+timed case. The peer builds could fold the constant call. Build and run
+times are medians of seven builds and 41 runs, with process startup
+included.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 2.576 | 1,052 | 0.266 | 543 |
+| Nirmal LLVM | 66.925 | 81,200 | 0.763 | 22,520 |
+| GCC 14.2 | 31.406 | 13,056 | 0.747 | 14,384 |
+| Clang 18.1.8 | 62.689 | 89,360 | 0.713 | 14,472 |
+| Rust 1.88 | 86.199 | 83,664 | 0.900 | 344,816 |
+| Zig 0.15.2 | 91.383 | 97,184 | 0.254 | 4,856 |

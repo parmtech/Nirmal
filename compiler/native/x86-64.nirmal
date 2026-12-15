@@ -445,6 +445,23 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
+ਕੰਮ emit_wide_division(remainder: ਤਰਕ) -> ਤਰਕ {
+    // Exchange the two operands, then guard both invalid IDIV inputs.
+    emit(37192, 2); // xchg rax,rcx
+    emit(13206856, 3); // test rcx,rcx
+    ਜੇ !emit_trap_jump(33807) { ਵਾਪਸ ਝੂਠ; }
+    emit(47688, 2); // mov rdx,INT64_MIN
+    emit(-9223372036854775808, 8);
+    emit(13646152, 3); // cmp rax,rdx
+    emit(2677, 2); // jne past the four-byte cmp and six-byte je
+    emit(4294542152, 4); // cmp rcx,-1
+    ਜੇ !emit_trap_jump(33807) { ਵਾਪਸ ਝੂਠ; }
+    emit(39240, 2); // cqo
+    emit(16381768, 3); // idiv rcx
+    ਜੇ remainder { emit(13666632, 3); } // mov rax,rdx
+    ਵਾਪਸ ਸੱਚ;
+}
+
 ਕੰਮ comparison_code(predicate: ਲਿਖਤ) -> ਪੂਰਨ੬੪ {
     ਜੇ predicate == "eq" { ਵਾਪਸ 148; }
     ਜੇ predicate == "ne" { ਵਾਪਸ 149; }
@@ -1229,6 +1246,11 @@
         } ਨਹੀਂਤਾਂ ਜੇ wide { kind = 8; }
         slot_kind[result] = kind;
         ਵਾਪਸ ਸੱਚ;
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i64 ") || begins(rhs, "srem i64 ") {
+        ਜੇ !emit_integer_pair(rhs, 9, ਸੱਚ) || !emit_wide_division(begins(rhs, "srem i64 ")) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        kind = 8;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i32 ") || begins(rhs, "srem i32 ") {
         ਜੇ !emit_pair(rhs, 9) || !emit_division(begins(rhs, "srem i32 ")) {
             ਵਾਪਸ ਝੂਠ;
@@ -1714,7 +1736,7 @@
             ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, label_end - end - 1));
             ਬਦਲ nested = emit_conditional_region(ir, line, label_end + 1, block, following, depth);
             ਜੇ nested == 0 {
-                nested = emit_two_arm_region(ir, line, label_end + 1, following, limit, join, depth);
+                nested = emit_two_arm_region(ir, line, label_end + 1, following, limit, join, depth, ਝੂਠ);
             }
             ਜੇ nested < 0 || nested > limit { ਵਾਪਸ -1; }
             ਜੇ nested > 0 {
@@ -1744,7 +1766,8 @@
 }
 
 ਕੰਮ emit_two_arm_region(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨,
-                         limit: ਪੂਰਨ੩੨, parent_join: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+                         limit: ਪੂਰਨ੩੨, parent_join: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨,
+                         nested_returns_only: ਤਰਕ) -> ਪੂਰਨ੩੨ {
     ਜੇ depth >= 8 { ਵਾਪਸ -1; }
     ਰੱਖ first = find_byte(line, 6, 44);
     ਰੱਖ second = find_byte(line, first + 7, 44);
@@ -1759,11 +1782,14 @@
     ਜੇ otherwise <= rhs_at || otherwise == limit { ਵਾਪਸ 0; }
     ਬਦਲ previous = rhs_at;
     ਬਦਲ next = find_byte(ir, previous, 10) + 1;
+    ਬਦਲ returns = 0;
     ਜਦਤੱਕ next < otherwise {
+        ਜੇ ਟੁਕੜਾ(ir, previous, 4) == "ret " { returns = returns + 1; }
         previous = next;
         next = find_byte(ir, next, 10) + 1;
     }
     ਰੱਖ tail = ਟੁਕੜਾ(ir, previous, otherwise - previous - 1);
+    ਜੇ nested_returns_only && (returns == 0 || !begins(tail, "ret ")) { ਵਾਪਸ 0; }
     ਰੱਖ false_at = find_byte(ir, otherwise, 10) + 1;
     ਬਦਲ join = -1;
     ਬਦਲ join_at = -1;
@@ -1914,8 +1940,12 @@
             // conditional can use its own snapshot, as can a conditional after
             // the loop exit has restored the pre-loop state.
             ਰੱਖ settled_split = has_split[0] && !pending_arm[0] && !join_pending[0];
-            ਜੇ short == 0 && (settled_split || loop_state[0] >= 2) {
-                short = emit_two_arm_region(ir, line, next_end + 1, following, ਲੰਬਾਈ(ir), -1, 0);
+            ਜੇ short == 0 && !pending_arm[0] && !join_pending[0] {
+                // Preserve the ordinary path for simple branches. A first
+                // arm with nested returns needs the region lowering too.
+                ਰੱਖ nested_returns_only = !settled_split && loop_state[0] < 2;
+                short = emit_two_arm_region(ir, line, next_end + 1, following, ਲੰਬਾਈ(ir), -1, 0,
+                                             nested_returns_only);
             }
             ਜੇ short < 0 { ਵਾਪਸ -1; }
             ਜੇ short > 0 {
@@ -1940,6 +1970,12 @@
             }
             ਜੇ has_split[0] {
                 ਜੇ !emit_join_edge(target, following) { ਵਾਪਸ -1; }
+            } ਨਹੀਂਤਾਂ ਜੇ loop_state[0] == 0 && target >= 0 && target == following &&
+                !used_label[target] && (!has_trap_label[0] || trap_label[0] != target) &&
+                !has_loop_back_edge(ir, label_end + 1, target) {
+                // A forward edge to the next block needs no machine jump.
+                // A real loop header is also targeted by its later back edge.
+                used_label[target] = ਸੱਚ;
             } ਨਹੀਂਤਾਂ ਜੇ !emit_loop_edge(target, following) { ਵਾਪਸ -1; }
             block = following;
             at = label_end + 1;

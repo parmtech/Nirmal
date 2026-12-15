@@ -1368,6 +1368,48 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         for candidate in (direct, linked, reference):
             execute(candidate, expected)
 
+    nested_returns = (
+        "ਕੰਮ classify(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+        "ਜੇ a >= 0 { ਜੇ a > 5 { ਜੇ b > 1 { ਵਾਪਸ 42; } ਵਾਪਸ 7; } "
+        "ਨਹੀਂਤਾਂ { ਜੇ b == 0 { ਵਾਪਸ 9; } ਵਾਪਸ 11; } } "
+        "ਜੇ b < 0 { ਵਾਪਸ 13; } ਵਾਪਸ 17; }\n"
+    )
+    for a, b, expected in ((8, 2, 42), (8, 1, 7), (5, 0, 9), (5, 1, 11), (-1, -1, 13), (-1, 0, 17)):
+        source = work / f"native-nested-returns-{expected}.nirmal"
+        source.write_text(nested_returns + f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ classify({a},{b}); }}\n",
+                          encoding="utf-8")
+        direct = work / f"nested-return-native-{expected}"
+        obj = work / f"nested-return-{expected}.o"
+        linked = work / f"nested-return-linked-{expected}"
+        reference = work / f"nested-return-llvm-{expected}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    for name, op, value, divisor, expected in (
+        ("quotient", "/", 4294967338, 3, (4294967338 // 3) & 255),
+        ("remainder", "%", -4294967303, 10, 253),
+        ("minimum", "/", -9223372036854775808, 1, 0),
+        ("zero", "/", 4294967338, 0, -signal.SIGILL),
+        ("overflow", "/", -9223372036854775808, -1, -signal.SIGILL),
+        ("remainder-overflow", "%", -9223372036854775808, -1, -signal.SIGILL),
+    ):
+        source = work / f"native-i64-div-{name}.nirmal"
+        source.write_text(
+            f"ਕੰਮ f(x: ਪੂਰਨ੬੪, y: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {{ ਵਾਪਸ x {op} y; }}\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਰੱਖ x: ਪੂਰਨ੬੪ = {value}; "
+            f"ਰੱਖ y: ਪੂਰਨ੬੪ = {divisor}; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(f(x,y) & 255); }}\n", encoding="utf-8",
+        )
+        direct = work / f"native-i64-div-{name}"
+        reference = work / f"llvm-i64-div-{name}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
     array = root / "benchmarks" / "src" / "array.nirmal"
     array_source = array.read_text(encoding="utf-8")
     array_ir = compile("emit-ir", array, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
