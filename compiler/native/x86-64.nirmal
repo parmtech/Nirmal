@@ -2821,10 +2821,10 @@
     ਵਾਪਸ "define i32 @main(i32 %argc,ptr %argv) nounwind {\nentry:\n%has=icmp eq ptr @nirmal_set_args,null\nbr i1 %has,label %skip,label %set\nset:\ncall void @nirmal_set_args(i32 %argc,ptr %argv)\nbr label %skip\nskip:\n%r=call i32 @nirmal_entry()\nret i32 %r\n}\n";
 }
 
-ਕੰਮ compile_entry(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, inline_frame: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+ਕੰਮ compile_entry(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, inline_frame: ਤਰਕ, hosted: ਤਰਕ) -> ਪੂਰਨ੩੨ {
     reset_function_state();
     ਜੇ inline_frame {
-        is_helper[0] = ਝੂਠ;
+        is_helper[0] = hosted;
         entry_offset[0] = code_length[0];
         begin_frame();
     }
@@ -2855,7 +2855,7 @@
             at = compile_helper(ir, at + ਲੰਬਾਈ(helper_prefix(kind)), kind);
         } ਨਹੀਂਤਾਂ ਜੇ !entry_seen && ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(entry)) == entry {
             entry_seen = ਸੱਚ;
-            at = compile_entry(ir, at + ਲੰਬਾਈ(entry), has_helpers[0]);
+            at = compile_entry(ir, at + ਲੰਬਾਈ(entry), has_helpers[0], ਝੂਠ);
         } ਨਹੀਂਤਾਂ {
             ਜੇ !entry_seen || ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(tail)) != tail { ਵਾਪਸ ਝੂਠ; }
             ਵਾਪਸ finish_text_builtins(ir, at + ਲੰਬਾਈ(tail)) && patch_calls();
@@ -3031,7 +3031,15 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ translate_object(ir: ਲਿਖਤ, with_entry: ਤਰਕ, driver_library: ਤਰਕ) -> ਤਰਕ {
+ਕੰਮ object_entry_name(hosted: ਤਰਕ) -> ਲਿਖਤ {
+    ਜੇ hosted { ਵਾਪਸ "native_hosted_entry"; }
+    ਵਾਪਸ "_start";
+}
+
+ਕੰਮ translate_object(ir: ਲਿਖਤ, mode: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ hosted = mode == 6;
+    ਰੱਖ with_entry = mode == 2 || hosted;
+    ਰੱਖ driver_library = mode == 5;
     ਰੱਖ type_prefix = "%x=type{ptr,i32}\n";
     ਰੱਖ export_prefix = "\ndefine i32 @nirmal_export_";
     ਰੱਖ entry = entry_ir_head();
@@ -3046,7 +3054,9 @@
         ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
     }
     ਜੇ !read_imports(ir, at) { ਵਾਪਸ ਝੂਠ; }
-    ਜੇ (with_entry || driver_library) && find_import(ir, "_start") >= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ (with_entry || driver_library) && find_import(ir, object_entry_name(hosted)) >= 0 {
+        ਵਾਪਸ ਝੂਠ;
+    }
     // Entry objects embed the freestanding frame in .text.
     has_helpers[0] = with_entry;
     ਬਦਲ entry_seen = ਝੂਠ;
@@ -3060,7 +3070,7 @@
             at = find_byte(ir, at, 10) + 1;
         } ਨਹੀਂਤਾਂ ਜੇ with_entry && !entry_seen && ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(entry)) == entry {
             entry_seen = ਸੱਚ;
-            at = compile_entry(ir, at + ਲੰਬਾਈ(entry), ਸੱਚ);
+            at = compile_entry(ir, at + ਲੰਬਾਈ(entry), ਸੱਚ, hosted);
             ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ { declarations = ਝੂਠ; }
     }
@@ -3236,7 +3246,7 @@
     elf_zeros(16);
 }
 
-ਕੰਮ write_object(ir: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+ਕੰਮ write_object(ir: ਲਿਖਤ, entry_name: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਰੱਖ text_end = 64 + code_length[0];
     ਰੱਖ symtab = align8(text_end + literal_size[0]);
     ਬਦਲ defined_count = export_count[0];
@@ -3258,7 +3268,7 @@
         strtab_size = strtab_size + export_length[i] + 1;
         i = i + 1;
     }
-    ਜੇ entry_size[0] != 0 { strtab_size = strtab_size + ਲੰਬਾਈ("_start") + 1; }
+    ਜੇ entry_size[0] != 0 { strtab_size = strtab_size + ਲੰਬਾਈ(entry_name) + 1; }
     i = 0;
     ਜਦਤੱਕ i < import_count[0] {
         ਜੇ import_used[i] { strtab_size = strtab_size + import_length[i] + 1; }
@@ -3315,7 +3325,7 @@
         elf_le(1, 2); // .text section
         elf_le(ਜਾਂਚਬਦਲੀ(entry_offset[0]), 8);
         elf_le(ਜਾਂਚਬਦਲੀ(entry_size[0]), 8);
-        str_at = str_at + ਲੰਬਾਈ("_start") + 1;
+        str_at = str_at + ਲੰਬਾਈ(entry_name) + 1;
     }
     i = 0;
     ਜਦਤੱਕ i < import_count[0] {
@@ -3352,7 +3362,7 @@
         elf_name(ਟੁਕੜਾ(ir, export_at[i], export_length[i]));
         i = i + 1;
     }
-    ਜੇ entry_size[0] != 0 { elf_name("_start"); }
+    ਜੇ entry_size[0] != 0 { elf_name(entry_name); }
     i = 0;
     ਜਦਤੱਕ i < import_count[0] {
         ਜੇ import_used[i] { elf_name(ਟੁਕੜਾ(ir, import_at[i], import_length[i])); }
@@ -3514,7 +3524,7 @@
     call_count[0] = 1;
     relocation_count[0] = 1;
     ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
-    ਵਾਪਸ write_object(names);
+    ਵਾਪਸ write_object(names, "_start");
 }
 
 ਕੰਮ backend_mode(argc: ਪੂਰਨ੩੨, input: ਲਿਖਤ, flag: ਲਿਖਤ, extension: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
@@ -3527,15 +3537,16 @@
         ਜੇ argc == 3 { ਵਾਪਸ 1; }
         ਜੇ argc == 4 && extension == "--with-entry" { ਵਾਪਸ 2; }
         ਜੇ argc == 4 && extension == "--driver-library" { ਵਾਪਸ 5; }
+        ਜੇ argc == 4 && extension == "--hosted-entry" { ਵਾਪਸ 6; }
     }
     ਵਾਪਸ -1;
 }
 
 ਕੰਮ backend_run(mode: ਪੂਰਨ੩੨, ir: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਜੇ mode == 3 || mode == 4 { ਵਾਪਸ write_runtime(mode == 4); }
-    ਜੇ mode == 1 || mode == 2 || mode == 5 {
-        ਜੇ !translate_object(ir, mode == 2, mode == 5) { ਵਾਪਸ 2; }
-        ਵਾਪਸ write_object(ir);
+    ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 {
+        ਜੇ !translate_object(ir, mode) { ਵਾਪਸ 2; }
+        ਵਾਪਸ write_object(ir, object_entry_name(mode == 6));
     }
     ਜੇ mode != 0 || !translate(ir) { ਵਾਪਸ 2; }
     ਵਾਪਸ write_elf();

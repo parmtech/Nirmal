@@ -1020,3 +1020,16 @@ before linking any host provider.
 | --- | ---: | ---: | ---: |
 | Nirmal native | 274.118 | 3,072 | 870,808 |
 | Clang 18.1.8 | 5,013.909 | 119,024 | 443,216 |
+
+For a Linux runtime that owns process startup, use
+`nirmal-native input.ll --emit-object --hosted-entry`. It exports
+`native_hosted_entry` as an ordinary zero-argument System V function
+returning the Nirmal exit status. The runtime can initialize its
+arguments and handle output before exiting. Existing `--with-entry`
+objects still use the kernel entry convention.
+
+The installed suite links a Nirmal caller and checks that execution
+continues after this call with the returned status. The option also
+produces a complete 870,824-byte emitter object. In the local probe
+with the temporary host provider, the emitter returned 42 to a
+Nirmal caller and reproduced all 1,521,270 bytes of its own IR.

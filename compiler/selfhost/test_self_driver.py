@@ -1121,6 +1121,51 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     )
     assert emitter_object.returncode == 0 and emitter_object.stdout.startswith(b"\x7fELF"), emitter_object.stderr
 
+    # The hosted object delegates process startup and exit to a Nirmal caller.
+    rebuilt_backend = second_kit / "nirmal-native"
+    hosted_object = subprocess.run(
+        [rebuilt_backend, emitter_module, "--emit-object", "--hosted-entry"],
+        env=native_env, capture_output=True, timeout=30,
+    )
+    assert hosted_object.returncode == 0, hosted_object.stderr
+    assert b"\0native_hosted_entry\0" in hosted_object.stdout and b"\0_start\0" not in hosted_object.stdout
+
+    hosted_ir = work / "hosted-entry.ll"
+    hosted_obj = work / "hosted-entry.o"
+    result = subprocess.run(
+        [second_kit / "nirmal-emitter", mixed_stacked_args, "--driver-strict", "--entry", "ਮੁੱਖ"],
+        env=native_env, capture_output=True, timeout=10,
+    )
+    assert result.returncode == 42, result.stderr
+    hosted_ir.write_bytes(result.stdout)
+    result = subprocess.run([rebuilt_backend, hosted_ir, "--emit-object", "--hosted-entry"],
+                            env=native_env, capture_output=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    hosted_obj.write_bytes(result.stdout)
+    caller = work / "hosted-entry-caller.nirmal"
+    caller.write_text(
+        "ਬਾਹਰੀ ਕੰਮ entry() -> ਪੂਰਨ੩੨;\n"
+        "ਜਨਤਕ ਕੰਮ native_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ { "
+        "ਰੱਖ status = entry(); ਵਾਪਸ status + 1; }\n",
+        encoding="utf-8",
+    )
+    caller_ir = caller.with_suffix(".ll")
+    result = subprocess.run(
+        [second_kit / "nirmal-emitter", caller, "--driver-strict", "--single-core", "--driver-library",
+         "--extern-symbol", "entry=native_hosted_entry"],
+        env=native_env, capture_output=True, timeout=10,
+    )
+    assert result.returncode == 42, result.stderr
+    caller_ir.write_bytes(result.stdout)
+    result = subprocess.run([rebuilt_backend, caller_ir, "--emit-object", "--driver-library"],
+                            env=native_env, capture_output=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    caller_obj = caller.with_suffix(".o")
+    caller_obj.write_bytes(result.stdout)
+    hosted_bin = caller.with_suffix(".native")
+    run("link", second_kit / "native-runtime.o", caller_obj, hosted_obj, "-o", hosted_bin, env=native_env)
+    execute(hosted_bin, 43)
+
     text_ops = (
         "ਕੰਮ less(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { "
         "ਜੇ a < b { ਵਾਪਸ 1; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0; } }\n"
