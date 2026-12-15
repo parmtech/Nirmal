@@ -9,6 +9,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_kind: [ਪੂਰਨ੩੨; 9216];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_offset: [ਪੂਰਨ੩੨; 9216];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_defined: [ਤਰਕ; 9216];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ double_immediates: [ਪੂਰਨ੬੪; 9216];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_slots_used: [ਪੂਰਨ੩੨; 1];
 // Separate hash ranges for 1,024 addresses, 8,192 values, and 2,048 labels.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_keys: [ਪੂਰਨ੩੨; 11264];
@@ -215,7 +216,7 @@
     slot_kind[id] = kind;
     slots_used[0] = slots_used[0] + 1;
     ਜੇ (kind >= 6 && kind < 17) || kind == 24 || kind == 29 || (kind >= 33 && kind <= 35) ||
-        kind == 39 { slots_used[0] = slots_used[0] + 1; }
+        kind == 39 || (kind >= 43 && kind <= 45) { slots_used[0] = slots_used[0] + 1; }
     ਜੇ kind == 26 || kind == 36 { slots_used[0] = slots_used[0] + 3; }
     ਵਾਪਸ ਸੱਚ;
 }
@@ -1240,8 +1241,311 @@
     }
 }
 
+// Floating locals and SSA values use their own slot kinds. Equal-width
+// integer stores and loads cannot initialize or read these slots.
+ਕੰਮ float_access(offset: ਪੂਰਨ੩੨, register: ਪੂਰਨ੩੨, wide: ਤਰਕ, store: ਤਰਕ) {
+    ਰੱਖ where = offset + outgoing_frame[0];
+    ਬਦਲ prefix: ਪੂਰਨ੬੪ = 243; // F3: scalar single
+    ਜੇ wide { prefix = 242; } // F2: scalar double
+    emit(prefix, 1);
+    emit(15, 1);
+    ਜੇ store { emit(17, 1); }
+    ਨਹੀਂਤਾਂ { emit(16, 1); }
+    ਰੱਖ reg: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(register * 8);
+    ਜੇ where < 128 {
+        emit(68 + reg, 1);
+        emit(36, 1);
+        emit(ਜਾਂਚਬਦਲੀ(where), 1);
+    } ਨਹੀਂਤਾਂ {
+        emit(132 + reg, 1);
+        emit(36, 1);
+        emit(ਜਾਂਚਬਦਲੀ(where), 4);
+    }
+}
+
+ਕੰਮ float_move_from_integer(wide: ਤਰਕ, register: ਪੂਰਨ੩੨) {
+    emit(102, 1);
+    ਜੇ wide { emit(72, 1); }
+    emit(28175, 2); // movd/movq xmm,eax/rax
+    ਰੱਖ target: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(register);
+    emit(192 + target * 8, 1);
+}
+ਕੰਮ float_move_to_integer(wide: ਤਰਕ) {
+    emit(102, 1);
+    ਜੇ wide { emit(72, 1); }
+    emit(12615183, 3); // movd/movq eax/rax,xmm0
+}
+
+ਕੰਮ float_constant(bits: ਪੂਰਨ੬੪, register: ਪੂਰਨ੩੨, wide: ਤਰਕ) {
+    emit(47176, 2); // movabs rax, imm64
+    emit(bits, 8);
+    float_move_from_integer(ਸੱਚ, register);
+    ਰੱਖ target: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(register);
+    ਜੇ !wide {
+        emit(5902322, 3); // cvtsd2ss xmm,xmm
+        emit(192 + target * 9, 1);
+    }
+}
+
+ਕੰਮ float_operand(operand: ਲਿਖਤ, register: ਪੂਰਨ੩੨, wide: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ begins(operand, "%t") {
+        ਰੱਖ id = slot_id(operand, 116);
+        ਬਦਲ kind = 42;
+        ਜੇ wide { kind = 45; }
+        ਜੇ id < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ wide && slot_kind[id] == 46 {
+            float_constant(double_immediates[id], register, ਸੱਚ);
+            ਵਾਪਸ ਸੱਚ;
+        }
+        ਜੇ slot_kind[id] != kind { ਵਾਪਸ ਝੂਠ; }
+        float_access(slot_offset[id], register, wide, ਝੂਠ);
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਬਦਲ bits: ਪੂਰਨ੬੪ = 0;
+    ਜੇ begins(operand, "0x") {
+        ਜੇ ਲੰਬਾਈ(operand) != 18 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ i = 2;
+        ਜਦਤੱਕ i < 18 {
+            ਰੱਖ digit = literal_digit(ਬਾਈਟ(operand, i));
+            ਜੇ digit < 0 { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ nibble: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(digit);
+            bits = (bits << 4) | nibble;
+            i = i + 1;
+        }
+    } ਨਹੀਂਤਾਂ {
+        bits = decimal_binary64(operand);
+        ਜੇ bits == 9221120237041090560 { ਵਾਪਸ ਝੂਠ; }
+    }
+    float_constant(bits, register, wide);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ float_save(id: ਪੂਰਨ੩੨, wide: ਤਰਕ) -> ਤਰਕ {
+    ਬਦਲ kind = 42;
+    ਜੇ wide { kind = 45; }
+    ਜੇ !reserve_slot(id, kind) { ਵਾਪਸ ਝੂਠ; }
+    float_access(slot_offset[id], 0, wide, ਸੱਚ);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ float_memory(line: ਲਿਖਤ, id: ਪੂਰਨ੩੨, store: ਤਰਕ) -> ਤਰਕ {
+    ਬਦਲ start = 10;
+    ਜੇ store { start = 12; }
+    ਰੱਖ wide = begins(line, "store double ") || begins(line, "load double,ptr ");
+    ਜੇ wide { start = start + 1; }
+    ਬਦਲ at = start + 5;
+    ਜੇ store {
+        ਰੱਖ comma = find_byte(line, start, 44);
+        ਜੇ ਟੁਕੜਾ(line, comma, 5) != ",ptr " ||
+            !float_operand(ਟੁਕੜਾ(line, start, comma - start), 0, wide) { ਵਾਪਸ ਝੂਠ; }
+        at = comma + 5;
+    } ਨਹੀਂਤਾਂ ਜੇ ਟੁਕੜਾ(line, start, 5) != ",ptr " { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ local = slot_id(ਟੁਕੜਾ(line, at, ਲੰਬਾਈ(line) - at), 118);
+    ਬਦਲ kind = 41;
+    ਜੇ wide { kind = 44; }
+    ਜੇ local < 0 || (slot_kind[local] != kind && (!store || slot_kind[local] != kind - 1)) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    float_access(slot_offset[local], 0, wide, store);
+    ਜੇ store { slot_kind[local] = kind; ਵਾਪਸ ਸੱਚ; }
+    ਵਾਪਸ float_save(id, wide);
+}
+
+ਕੰਮ float_pair(rhs: ਲਿਖਤ, start: ਪੂਰਨ੩੨, wide: ਤਰਕ) -> ਤਰਕ {
+    ਰੱਖ comma = find_byte(rhs, start, 44);
+    ਜੇ comma >= ਲੰਬਾਈ(rhs) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ float_operand(ਟੁਕੜਾ(rhs, start, comma - start), 0, wide) &&
+        float_operand(ਟੁਕੜਾ(rhs, comma + 1, ਲੰਬਾਈ(rhs) - comma - 1), 1, wide);
+}
+
+ਕੰਮ float_arithmetic(rhs: ਲਿਖਤ, id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ op = ਟੁਕੜਾ(rhs, 0, 5);
+    ਬਦਲ opcode: ਪੂਰਨ੬੪ = 88; // add
+    ਜੇ op == "fsub " { opcode = 92; }
+    ਨਹੀਂਤਾਂ ਜੇ op == "fmul " { opcode = 89; }
+    ਨਹੀਂਤਾਂ ਜੇ op == "fdiv " { opcode = 94; }
+    ਨਹੀਂਤਾਂ ਜੇ op != "fadd " { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ wide = ਟੁਕੜਾ(rhs, 5, 7) == "double ";
+    ਜੇ !wide && ਟੁਕੜਾ(rhs, 5, 6) != "float " { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ start = 11;
+    ਜੇ wide { start = 12; }
+    // Store emitter f64 literals as immutable bits in the compiler, not
+    // in the generated program's stack frame. Each use loads the immediate.
+    ਰੱਖ literal_prefix = "fadd double -0.000000e+00,";
+    ਜੇ begins(rhs, literal_prefix) && ਬਾਈਟ(rhs, ਲੰਬਾਈ(literal_prefix)) != 37 &&
+        ਟੁਕੜਾ(rhs, ਲੰਬਾਈ(literal_prefix), 2) != "0x" {
+        ਰੱਖ value = ਟੁਕੜਾ(rhs, ਲੰਬਾਈ(literal_prefix), ਲੰਬਾਈ(rhs) - ਲੰਬਾਈ(literal_prefix));
+        ਰੱਖ bits = decimal_binary64(value);
+        ਜੇ bits == 9221120237041090560 { ਵਾਪਸ ਝੂਠ; }
+        double_immediates[id] = bits;
+        ਵਾਪਸ literal_slot(id, 46, 0);
+    }
+    ਜੇ !float_pair(rhs, start, wide) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ wide { emit(242, 1); }
+    ਨਹੀਂਤਾਂ { emit(243, 1); }
+    emit(15, 1);
+    emit(opcode, 1);
+    emit(193, 1); // xmm0,xmm1
+    ਵਾਪਸ float_save(id, wide);
+}
+
+ਕੰਮ float_negate(rhs: ਲਿਖਤ, id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ wide = begins(rhs, "fneg double ");
+    ਜੇ !wide && !begins(rhs, "fneg float ") { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ start = 11;
+    ਜੇ wide { start = 12; }
+    ਜੇ !float_operand(ਟੁਕੜਾ(rhs, start, ਲੰਬਾਈ(rhs) - start), 0, wide) { ਵਾਪਸ ਝੂਠ; }
+    float_move_to_integer(wide);
+    ਜੇ wide { emit(72, 1); }
+    emit(16300559, 3); // btc eax/rax,imm8
+    ਜੇ wide { emit(63, 1); }
+    ਨਹੀਂਤਾਂ { emit(31, 1); }
+    float_move_from_integer(wide, 0);
+    ਵਾਪਸ float_save(id, wide);
+}
+
+ਕੰਮ float_bitcast(rhs: ਲਿਖਤ, id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ from_float = begins(rhs, "bitcast float ");
+    ਰੱਖ from_double = begins(rhs, "bitcast double ");
+    ਰੱਖ from_i64 = begins(rhs, "bitcast i64 ");
+    ਜੇ !from_float && !from_double && !from_i64 && !begins(rhs, "bitcast i32 ") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ start = 12;
+    ਜੇ from_float { start = 14; }
+    ਜੇ from_double { start = 15; }
+    ਰੱਖ end = find_byte(rhs, start, 32);
+    ਰੱਖ operand = ਟੁਕੜਾ(rhs, start, end - start);
+    ਰੱਖ tail = ਟੁਕੜਾ(rhs, end, ਲੰਬਾਈ(rhs) - end);
+    ਜੇ from_float || from_double {
+        ਬਦਲ expected = " to i32";
+        ਬਦਲ kind = 3;
+        ਜੇ from_double { expected = " to i64"; kind = 8; }
+        ਜੇ tail != expected || !float_operand(operand, 0, from_double) || !reserve_slot(id, kind) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        float_move_to_integer(from_double);
+        store_integer(slot_offset[id], from_double);
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਬਦਲ expected = " to float";
+    ਜੇ from_i64 { expected = " to double"; }
+    ਜੇ tail != expected || !emit_integer(operand, from_i64) { ਵਾਪਸ ਝੂਠ; }
+    float_move_from_integer(from_i64, 0);
+    ਵਾਪਸ float_save(id, from_i64);
+}
+
+ਕੰਮ float_compare_flags(wide: ਤਰਕ) {
+    ਜੇ wide { emit(102, 1); }
+    emit(12660239, 3); // ucomiss/ucomisd xmm0,xmm1
+}
+
+ਕੰਮ float_set(opcode: ਪੂਰਨ੬੪, register: ਪੂਰਨ੬੪) {
+    emit(15, 1);
+    emit(opcode, 1);
+    emit(192 + register, 1);
+}
+
+ਕੰਮ float_compare(rhs: ਲਿਖਤ, id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ op = ਟੁਕੜਾ(rhs, 5, 3);
+    ਬਦਲ predicate: ਪੂਰਨ੬੪ = 0;
+    ਜੇ op == "oeq" { predicate = 148; }
+    ਨਹੀਂਤਾਂ ਜੇ op == "une" { predicate = 149; }
+    ਨਹੀਂਤਾਂ ਜੇ op == "olt" { predicate = 146; }
+    ਨਹੀਂਤਾਂ ਜੇ op == "ole" { predicate = 150; }
+    ਨਹੀਂਤਾਂ ਜੇ op == "oge" { predicate = 147; }
+    ਨਹੀਂਤਾਂ ਜੇ op == "ogt" { predicate = 151; }
+    ਨਹੀਂਤਾਂ ਜੇ op == "uno" { predicate = 154; }
+    ਨਹੀਂਤਾਂ ਜੇ op == "ord" { predicate = 155; }
+    ਨਹੀਂਤਾਂ { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ wide = ਟੁਕੜਾ(rhs, 8, 8) == " double ";
+    ਜੇ !wide && ਟੁਕੜਾ(rhs, 8, 7) != " float " { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ start = 15;
+    ਜੇ wide { start = 16; }
+    ਜੇ !float_pair(rhs, start, wide) || !reserve_slot(id, 4) { ਵਾਪਸ ਝੂਠ; }
+    float_compare_flags(wide);
+    float_set(predicate, 0); // al
+    ਜੇ op == "oeq" || op == "olt" || op == "ole" {
+        float_set(155, 2); // setnp dl: exclude unordered
+        emit(53280, 2); // and al,dl
+    } ਨਹੀਂਤਾਂ ਜੇ op == "une" {
+        float_set(154, 2); // setp dl: include unordered
+        emit(53256, 2); // or al,dl
+    }
+    emit(12629519, 3); // movzx eax,al
+    store_eax(id);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ float_convert(rhs: ਲਿਖਤ, id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ narrow = begins(rhs, "fptrunc double ");
+    ਬਦਲ start = 12;
+    ਬਦਲ tail = " to double";
+    ਬਦਲ prefix: ਪੂਰਨ੬੪ = 243;
+    ਜੇ narrow { start = 15; tail = " to float"; prefix = 242; }
+    ਨਹੀਂਤਾਂ ਜੇ !begins(rhs, "fpext float ") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ end = find_byte(rhs, start, 32);
+    ਜੇ ਟੁਕੜਾ(rhs, end, ਲੰਬਾਈ(rhs) - end) != tail ||
+        !float_operand(ਟੁਕੜਾ(rhs, start, end - start), 0, narrow) { ਵਾਪਸ ਝੂਠ; }
+    emit(prefix, 1);
+    emit(12605967, 3); // cvtss2sd/cvtsd2ss xmm0,xmm0
+    ਵਾਪਸ float_save(id, !narrow);
+}
+
+ਕੰਮ float_to_int(rhs: ਲਿਖਤ, id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ wide = begins(rhs, "fptosi double ");
+    ਜੇ !wide && !begins(rhs, "fptosi float ") { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ start = 13;
+    ਜੇ wide { start = 14; }
+    ਰੱਖ end = find_byte(rhs, start, 32);
+    ਰੱਖ target = ਟੁਕੜਾ(rhs, end, ਲੰਬਾਈ(rhs) - end);
+    ਰੱਖ large = target == " to i64";
+    ਜੇ !large && target != " to i32" { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !float_operand(ਟੁਕੜਾ(rhs, start, end - start), 0, wide) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ large {
+        // Trap on NaN and values outside [-2^63, 2^63).
+        float_constant(-4332462841530417152, 1, wide); // -2^63
+        float_compare_flags(wide);
+        ਜੇ !emit_trap_jump(33295) { ਵਾਪਸ ਝੂਠ; } // jb, also unordered
+        float_constant(4890909195324358656, 1, wide); // +2^63
+        float_compare_flags(wide);
+        ਜੇ !emit_trap_jump(33551) { ਵਾਪਸ ਝੂਠ; } // jae
+    }
+    ਜੇ wide { emit(242, 1); }
+    ਨਹੀਂਤਾਂ { emit(243, 1); }
+    emit(3224112968, 4); // REX.W, cvttsd2si/cvttss2si rax,xmm0
+    ਬਦਲ kind = 8;
+    ਜੇ !large {
+        emit(13132616, 3); // movsxd rcx,eax
+        emit(12663112, 3); // cmp rcx,rax
+        ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ ਝੂਠ; } // jne
+        kind = 3;
+    }
+    ਜੇ !reserve_slot(id, kind) { ਵਾਪਸ ਝੂਠ; }
+    store_integer(slot_offset[id], large);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ int_to_float(rhs: ਲਿਖਤ, id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ source64 = begins(rhs, "sitofp i64 ");
+    ਜੇ !source64 && !begins(rhs, "sitofp i32 ") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ end = find_byte(rhs, 11, 32);
+    ਰੱਖ target = ਟੁਕੜਾ(rhs, end, ਲੰਬਾਈ(rhs) - end);
+    ਰੱਖ wide = target == " to double";
+    ਜੇ !wide && target != " to float" { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !emit_integer(ਟੁਕੜਾ(rhs, 11, end - 11), source64) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ wide { emit(242, 1); }
+    ਨਹੀਂਤਾਂ { emit(243, 1); }
+    ਜੇ source64 { emit(72, 1); }
+    emit(12593679, 3); // cvtsi2sd/cvtsi2ss xmm0,rax/eax
+    ਵਾਪਸ float_save(id, wide);
+}
+
 ਕੰਮ emit_store(line: ਲਿਖਤ) -> ਤਰਕ {
     ਰੱਖ length = ਲੰਬਾਈ(line);
+    ਜੇ begins(line, "store float ") || begins(line, "store double ") {
+        ਵਾਪਸ float_memory(line, 0, ਸੱਚ);
+    }
     ਜੇ begins(line, "store %x ") {
         ਰੱਖ comma = find_byte(line, 9, 44);
         ਜੇ ਟੁਕੜਾ(line, comma, 5) != ",ptr " { ਵਾਪਸ ਝੂਠ; }
@@ -1359,6 +1663,8 @@
     ਜੇ rhs == "alloca i64" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 6); }
     ਜੇ rhs == "alloca i1" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 17); }
     ਜੇ rhs == "alloca i8" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 31); }
+    ਜੇ rhs == "alloca float" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 40); }
+    ਜੇ rhs == "alloca double" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 43); }
     ਜੇ rhs == "alloca %x" {
         ਰੱਖ local = slot_id(name, 118);
         ਜੇ local < 0 || slot_defined[local] { ਵਾਪਸ ਝੂਠ; }
@@ -1368,6 +1674,18 @@
     }
     ਰੱਖ result = slot_id(name, 116);
     ਜੇ result < 0 || slot_defined[result] { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ begins(rhs, "load float,ptr ") || begins(rhs, "load double,ptr ") {
+        ਵਾਪਸ float_memory(rhs, result, ਝੂਠ);
+    }
+    ਜੇ begins(rhs, "fcmp ") { ਵਾਪਸ float_compare(rhs, result); }
+    ਜੇ begins(rhs, "fneg ") { ਵਾਪਸ float_negate(rhs, result); }
+    ਜੇ begins(rhs, "bitcast ") { ਵਾਪਸ float_bitcast(rhs, result); }
+    ਜੇ begins(rhs, "fadd ") || begins(rhs, "fsub ") || begins(rhs, "fmul ") || begins(rhs, "fdiv ") {
+        ਵਾਪਸ float_arithmetic(rhs, result);
+    }
+    ਜੇ begins(rhs, "fptrunc ") || begins(rhs, "fpext ") { ਵਾਪਸ float_convert(rhs, result); }
+    ਜੇ begins(rhs, "fptosi ") { ਵਾਪਸ float_to_int(rhs, result); }
+    ਜੇ begins(rhs, "sitofp ") { ਵਾਪਸ int_to_float(rhs, result); }
     ਜੇ begins(rhs, "insertvalue %x ") || begins(rhs, "load %x,ptr ") ||
         begins(rhs, "extractvalue %x ") { ਵਾਪਸ literal_instruction(rhs, result); }
     ਜੇ begins(rhs, "getelementptr i8,ptr ") && ਟੁਕੜਾ(rhs, 21, 2) != "@g" {

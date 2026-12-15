@@ -14,7 +14,7 @@ emit_linker_ir() {
 
 emit_backend_ir() {
     status=0
-    "$1" "$2/native/x86-64.nirmal" "$2/native/backend-linux.nirmal" \
+    "$1" "$2/native/decimal-float.nirmal" "$2/native/x86-64.nirmal" "$2/native/backend-linux.nirmal" \
         --driver-strict --single-core --driver-library \
         --extern-symbol native_arg=link_linux_arg --extern-symbol native_open=link_linux_open \
         --extern-symbol native_read=link_linux_read --extern-symbol native_write=link_linux_write \

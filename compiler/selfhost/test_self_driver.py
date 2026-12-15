@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Installed selfhost driver end-to-end test, with no Rust invocation."""
 import ctypes
+from decimal import Decimal, localcontext
 import os
 from pathlib import Path
 import re
 import signal
+import struct
 import shutil
 import subprocess
 import sys
@@ -1320,6 +1322,94 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     overflow_binary = native_work / "overflow probe"
     native_cli_run("build", overflow_source, "-o", overflow_binary)
     execute(overflow_binary, -signal.SIGILL)
+
+    float_benchmark = root / "benchmarks/src/float.nirmal"
+    float_native = native_work / "floating benchmark"
+    float_reference = native_work / "floating reference"
+    native_cli_run("build", float_benchmark, "-o", float_native)
+    compile("build", float_benchmark, float_reference, "-O2")
+    execute(float_reference, 107)
+    execute(float_native, 107)
+
+    single_float = native_work / "binary32.nirmal"
+    single_float.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { "
+        "ਰੱਖ rounded: ਦਸ਼ਮਲਵ੩੨ = 16777217.0; ਰੱਖ expected: ਦਸ਼ਮਲਵ੩੨ = 16777216.0; "
+        "ਜੇ rounded != expected { ਵਾਪਸ 1; } "
+        "ਰੱਖ a: ਦਸ਼ਮਲਵ੩੨ = 5.0; ਰੱਖ b: ਦਸ਼ਮਲਵ੩੨ = 2.0; "
+        "ਰੱਖ c: ਦਸ਼ਮਲਵ੩੨ = -a / b; ਰੱਖ d: ਦਸ਼ਮਲਵ੬੪ = ਜਾਂਚਬਦਲੀ(c); "
+        "ਜੇ d != -2.5 { ਵਾਪਸ 2; } "
+        "ਰੱਖ count: ਪੂਰਨ੬੪ = 42; ਰੱਖ converted: ਦਸ਼ਮਲਵ੩੨ = ਜਾਂਚਬਦਲੀ(count); "
+        "ਵਾਪਸ ਜਾਂਚਬਦਲੀ(converted); }\n",
+        encoding="utf-8",
+    )
+    single_binary = native_work / "binary32"
+    native_cli_run("build", single_float, "-o", single_binary)
+    execute(single_binary)
+    float_trap = native_work / "float to int overflow.nirmal"
+    for expression in ("2147483648.0", "0.0 / 0.0"):
+        float_trap.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਰੱਖ value: ਦਸ਼ਮਲਵ੬੪ = {expression}; "
+            "ਵਾਪਸ ਜਾਂਚਬਦਲੀ(value); }\n", encoding="utf-8",
+        )
+        target_trap = native_work / ("nan-trap" if "/" in expression else "float-overflow")
+        native_cli_run("build", float_trap, "-o", target_trap)
+        execute(target_trap, -signal.SIGILL)
+
+    # Verify binary values, including exact midpoints and the sticky tail.
+    # Use the normal emitter module wrapper so the native backend lowers
+    # these hand-written instructions through its usual entry point.
+    float_header, float_tail = cli_ir.split(b"ret i32 42\n", 1)
+    raw_float = native_work / "float bits.ll"
+    raw_binary = native_work / "float bits"
+
+    def verify_float_ir(lines, expected):
+        payload = "\n".join(lines) + "\n"
+        raw_float.write_bytes(float_header + payload.encode() + float_tail)
+        result = subprocess.run([native_driver_two / "nirmal-native", raw_float],
+                                env=native_env, capture_output=True, timeout=15)
+        assert result.returncode == 0, (lines, result.stderr)
+        raw_binary.write_bytes(result.stdout)
+        raw_binary.chmod(0o700)
+        execute(raw_binary, expected)
+
+    with localcontext() as context:
+        context.prec = 1500
+        midpoint = Decimal(2) ** -1075
+        tail = Decimal(1).scaleb(-1480)
+        underflow_edges = [format(value, "e") for value in (midpoint - tail, midpoint, midpoint + tail)]
+    for literal in (
+        "0.0", "-0.0", "1.00000000000000011102230246251565404236316680908203125",
+        "1.000000000000000111022302462515654042363166809082031251",
+        "9007199254740993.0", "1.7976931348623157e308", "2.225073858507201e-308",
+        "2.2250738585072014e-308", "5e-324", *underflow_edges,
+    ):
+        bits = struct.unpack("<q", struct.pack("<d", float(literal)))[0]
+        verify_float_ir([
+            f"%t0=fadd double -0.000000e+00,{literal}",
+            "%t1=bitcast double %t0 to i64",
+            f"%t2=icmp eq i64 %t1,{bits}",
+            "%t3=select i1 %t2,i32 42,i32 1",
+            "ret i32 %t3",
+        ], 42)
+    for predicate, expected in (("oeq", 0), ("olt", 0), ("ole", 0), ("oge", 0), ("ogt", 0),
+                                ("une", 1), ("ord", 0), ("uno", 1)):
+        verify_float_ir([
+            f"%t0=fcmp {predicate} double 0x7FF8000000000000,1.0e+00",
+            "%t1=select i1 %t0,i32 1,i32 0",
+            "ret i32 %t1",
+        ], expected)
+    verify_float_ir([
+        "%t0=fptosi double -9223372036854775808.0 to i64",
+        "%t1=icmp eq i64 %t0,-9223372036854775808",
+        "%t2=select i1 %t1,i32 42,i32 1",
+        "ret i32 %t2",
+    ], 42)
+    verify_float_ir([
+        "%t0=fptosi double 9223372036854775808.0 to i64",
+        "%t1=trunc i64 %t0 to i32",
+        "ret i32 %t1",
+    ], -signal.SIGILL)
 
     cli_bad = native_work / "invalid source.nirmal"
     cli_bad.write_text("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅਣਜਾਣ; }\n", encoding="utf-8")

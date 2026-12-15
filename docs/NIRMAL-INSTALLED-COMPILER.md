@@ -1171,3 +1171,27 @@ The small program measures startup and fixed compiler costs.
 | Clang 18.1.8 | 64.165 | 87,724 | 14,472 | 0.834 |
 | Rust 1.88 | 102.834 | 85,016 | 344,816 | 1.136 |
 | Zig 0.15.2 | 116.796 | 97,124 | 4,856 | 0.252 |
+
+### Native floating-point expressions
+
+The Linux x86-64 backend lowers local binary32 and binary64 expressions
+with scalar SSE2. It handles arithmetic, signed conversion, ordered and
+unordered comparison, and bit-preserving negation. Decimal constants are
+rounded to binary64 with integer arithmetic. Binary32 literals follow the
+emitter's existing binary64-to-binary32 conversion path. Integer
+conversion retains NaN and out-of-range traps. Floating-point calling
+conventions, unsigned conversions and remainder remain open.
+
+The installed suite checks conversion limits, decimal rounding,
+subnormal midpoints, unordered comparison, and the 50-million-iteration
+float benchmark. A separate local comparison checked 526 decimal bit
+patterns against Python's binary64 parser. The native benchmark and the
+reference executables all returned 107.
+
+In one paired run, rematerializing binary64 literals cut the native
+benchmark from 849 to 741 bytes and the median runtime from 755.147 to
+716.114 ms. Median build time was 1.836 ms and median build peak RSS
+932 KiB. Runtime medians for the same benchmark were 93.385 ms with GCC,
+173.470 ms with Clang, 175.057 ms with Rust, and 152.541 ms with Zig.
+The native executable is smaller, and its runtime remains slower on
+this workload.
