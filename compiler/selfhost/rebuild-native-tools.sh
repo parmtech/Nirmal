@@ -9,12 +9,13 @@ compiler=$(dirname "$here")
 seed=$(CDPATH= cd -- "$1" && pwd)
 parent=$(CDPATH= cd -- "$(dirname -- "$2")" && pwd)
 output="$parent/$(basename -- "$2")"
+emitter="${3:-$seed/nirmal-emitter}"
 test ! -e "$output"
 test ! -L "$output"
 
 stage=$(mktemp -d "$parent/.native-tools.XXXXXX")
 trap 'if test -n "$stage"; then rm -rf -- "$stage"; fi' EXIT
-cp -- "$seed/nirmal-emitter" "$stage/nirmal-emitter"
+cp -- "$emitter" "$stage/nirmal-emitter"
 emit_linker_ir "$stage/nirmal-emitter" "$compiler" "$stage/native-link.ll"
 emit_backend_ir "$stage/nirmal-emitter" "$compiler" "$stage/native.ll"
 "$seed/nirmal-native" --write-link-runtime > "$stage/native-link-runtime.o"

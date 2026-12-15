@@ -1209,6 +1209,87 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         provider_source.with_suffix(".o"), "-o", provider_bin, env=native_env)
     execute(provider_bin)
 
+    argv_source = work / "native-emitter-argv.nirmal"
+    argv_source.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { "
+        'ਜੇ ਦਲੀਲਗਿਣਤੀ() != 4 || ਦਲੀਲ(1) != "ਪੰਜਾਬੀ" || ਦਲੀਲ(3) != "𐀀" { ਵਾਪਸ 2; } '
+        "ਜੇ ਲੰਬਾਈ(ਦਲੀਲ(2)) != 0 || ਲੰਬਾਈ(ਦਲੀਲ(-1)) != 0 || ਲੰਬਾਈ(ਦਲੀਲ(4)) != 0 "
+        "{ ਵਾਪਸ 3; } ਵਾਪਸ 42; }\n",
+        encoding="utf-8",
+    )
+    argv_module = argv_source.with_suffix(".ll")
+    result = subprocess.run(
+        [second_kit / "nirmal-emitter", argv_source, "--driver-strict", "--entry", "ਮੁੱਖ"],
+        env=native_env, capture_output=True, timeout=10,
+    )
+    assert result.returncode == 42, result.stdout
+    argv_module.write_bytes(result.stdout)
+    result = subprocess.run([rebuilt_backend, argv_module, "--emit-object", "--hosted-entry"],
+                            env=native_env, capture_output=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    argv_object = argv_source.with_suffix(".o")
+    argv_object.write_bytes(result.stdout)
+    emitter_rebuild = root / "compiler/selfhost/rebuild-native-emitter.sh"
+    emitter_one = work / "native emitter one"
+    emitter_two = work / "native emitter two"
+    for args in ((second_kit, emitter_one),
+                 (second_kit, emitter_two, emitter_one / "nirmal-emitter")):
+        result = subprocess.run([emitter_rebuild, *args], env=rebuild_env,
+                                capture_output=True, timeout=60)
+        assert result.returncode == 0, (result.stdout, result.stderr)
+    for name in ("nirmal-emitter", "emitter.o", "emitter.ll", "emitter-linux.ll",
+                 "emitter-linux.o", "emitter-start.o", "emitter-system.o"):
+        assert (emitter_one / name).read_bytes() == (emitter_two / name).read_bytes(), name
+    assert (emitter_one / "emitter.ll").read_bytes() == emitter_module.read_bytes()
+    native_emitter = emitter_two / "nirmal-emitter"
+    complete_native_tools = work / "native tools with native emitter"
+    result = subprocess.run([rebuild, second_kit, complete_native_tools, native_emitter],
+                            env=rebuild_env, capture_output=True, timeout=60)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    for name in ("native-link.ll", "native.ll", "native-link.o", "native.o", "nirmal-link", "nirmal-native"):
+        assert (complete_native_tools / name).read_bytes() == (second_kit / name).read_bytes(), name
+    assert (complete_native_tools / "nirmal-emitter").read_bytes() == native_emitter.read_bytes()
+    result = subprocess.run([native_emitter, root / "compiler/selfhost/compiler.nirmal", "--driver-strict"],
+                            env=rebuild_env, capture_output=True, timeout=15)
+    assert result.returncode == 42, result.stdout[-300:]
+    assert result.stdout == driver_ir.read_bytes()
+    native_driver_ir = work / "native-driver.ll"
+    native_driver_ir.write_bytes(result.stdout)
+    result = subprocess.run(
+        [complete_native_tools / "nirmal-native", native_driver_ir, "--emit-object", "--hosted-entry"],
+        env=rebuild_env, capture_output=True, timeout=15,
+    )
+    assert result.returncode == 0 and result.stdout.startswith(b"\x7fELF"), result.stderr
+    runtime_objects = [emitter_two / name for name in
+                       ("emitter-start.o", "emitter-system.o", "emitter-linux.o")]
+    argv_bin = argv_source.with_suffix(".native")
+    run("link", *runtime_objects, argv_object, "-o", argv_bin, env=native_env)
+    execute(argv_bin, 2)
+    for rejected in (b"", b"\xc0\x80", b"\xed\xa0\x80", b"\xf4\x90\x80\x80", b"\xe2\x82"):
+        result = subprocess.run([argv_bin, "ਪੰਜਾਬੀ", rejected, "𐀀"],
+                                env=native_env, capture_output=True, timeout=10)
+        assert result.returncode == 42, (rejected, result.returncode, result.stderr)
+
+    self_source = root / "compiler/selfhost/emitter.nirmal"
+    with open("/dev/full", "wb") as full:
+        result = subprocess.run([native_emitter, self_source], stdout=full, stderr=subprocess.PIPE,
+                                env=rebuild_env, timeout=15)
+    assert result.returncode == 74, result.stderr
+    reader, writer = os.pipe()
+    os.close(reader)
+    with os.fdopen(writer, "wb") as sink:
+        result = subprocess.run([native_emitter, self_source], stdout=sink, stderr=subprocess.PIPE,
+                                env=rebuild_env, timeout=15)
+    assert result.returncode == 74, result.stderr
+    for bad_case in (work / "does not exist.nirmal", work / "bad utf8.nirmal", work):
+        if bad_case.name == "bad utf8.nirmal":
+            bad_case.write_bytes(b"\xed\xa0\x80")
+        args = [bad_case, "--driver-strict"]
+        results = [subprocess.run([program, *args], env=rebuild_env, capture_output=True, timeout=10)
+                   for program in (second_kit / "nirmal-emitter", native_emitter)]
+        assert results[0].returncode != 42
+        assert (results[0].returncode, results[0].stdout) == (results[1].returncode, results[1].stdout)
+
     text_ops = (
         "ਕੰਮ less(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { "
         "ਜੇ a < b { ਵਾਪਸ 1; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0; } }\n"

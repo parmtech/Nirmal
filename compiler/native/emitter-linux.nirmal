@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: Apache-2.0
+// Text, arguments and file I/O for the freestanding Linux emitter.
+ਬਾਹਰੀ ਕੰਮ linux_arg(argv: ਪੂਰਨ੬੪, index: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਬਾਹਰੀ ਕੰਮ emitter_entry() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ native_open(path: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ native_read(fd: ਪੂਰਨ੩੨, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ native_write(fd: ਪੂਰਨ੩੨, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ native_close(fd: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ native_map(size: ਪੂਰਨ੬੪) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਬਾਹਰੀ ਕੰਮ native_unmap(address: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ native_block_sigpipe() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ native_address(pointer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ native_pointer(address: ਪੂਰਨ੬੪) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਬਾਹਰੀ ਕੰਮ copy_bytes(dst: *ਬਦਲ ਕੁਦਰਤੀ੮, src: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ argument_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ argument_vector: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ path_address: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ output_address: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ output_length: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ output_failed: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ host_byte(pointer: *ਬਦਲ ਕੁਦਰਤੀ੮, offset: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਅਸੁਰੱਖਿਅਤ {
+        ਰੱਖ byte = pointer + offset;
+        ਵਾਪਸ ਜਾਂਚਬਦਲੀ(*byte);
+    }
+}
+
+ਕੰਮ utf8_valid(pointer: *ਬਦਲ ਕੁਦਰਤੀ੮, length: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ pos = 0;
+    ਜਦਤੱਕ pos < length {
+        ਰੱਖ lead = host_byte(pointer, pos);
+        ਜੇ lead < 128 {
+            pos = pos + 1;
+            ਜਾਰੀ;
+        }
+        ਜੇ lead < 194 || lead > 244 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ count = 2;
+        ਜੇ lead >= 224 { count = 3; }
+        ਜੇ lead >= 240 { count = 4; }
+        ਜੇ count > length - pos { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ second = host_byte(pointer, pos + 1);
+        ਜੇ second < 128 || second > 191 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ (lead == 224 && second < 160) || (lead == 237 && second > 159) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ (lead == 240 && second < 144) || (lead == 244 && second > 143) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ count >= 3 {
+            ਰੱਖ third = host_byte(pointer, pos + 2);
+            ਜੇ third < 128 || third > 191 { ਵਾਪਸ ਝੂਠ; }
+        }
+        ਜੇ count == 4 {
+            ਰੱਖ fourth = host_byte(pointer, pos + 3);
+            ਜੇ fourth < 128 || fourth > 191 { ਵਾਪਸ ਝੂਠ; }
+        }
+        pos = pos + count;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ argument_length(pointer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ length = 0;
+    // Linux x86-64 limits each argument to 32 pages of 4096 bytes,
+    // including the terminator.
+    ਜਦਤੱਕ length < 131072 {
+        ਜੇ host_byte(pointer, length) == 0 { ਵਾਪਸ length; }
+        length = length + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+ਜਨਤਕ ਕੰਮ nirmal_argc() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ argument_count[0];
+}
+
+ਜਨਤਕ ਕੰਮ nirmal_arg(index: ਪੂਰਨ੩੨, out: *ਬਦਲ ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮ {
+    ਅਸੁਰੱਖਿਅਤ { *out = 0; }
+    ਜੇ index < 0 || index >= argument_count[0] { ਵਾਪਸ ਖਾਲੀਪਤਾ; }
+    ਰੱਖ argv = argument_vector[0];
+    ਰੱਖ pointer = linux_arg(argv, index);
+    ਜੇ pointer == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਖਾਲੀਪਤਾ; }
+    ਰੱਖ length = argument_length(pointer);
+    ਜੇ length <= 0 || !utf8_valid(pointer, length) { ਵਾਪਸ ਖਾਲੀਪਤਾ; }
+    ਅਸੁਰੱਖਿਅਤ { *out = length; }
+    ਵਾਪਸ pointer;
+}
+
+ਕੰਮ write_at(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, offset: ਪੂਰਨ੩੨, count: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ native_write(1, buffer + offset, count); }
+}
+
+ਕੰਮ flush_output() -> ਤਰਕ {
+    ਜੇ output_failed[0] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ address = output_address[0];
+    ਰੱਖ buffer = native_pointer(address);
+    ਬਦਲ written = 0;
+    ਜਦਤੱਕ written < output_length[0] {
+        ਰੱਖ remaining: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(output_length[0] - written);
+        ਰੱਖ count = write_at(buffer, written, remaining);
+        ਜੇ count == -4 { ਜਾਰੀ; } // EINTR
+        ਜੇ count <= 0 || count > remaining {
+            ਰੱਖ failed = 1;
+            output_failed[0] = failed;
+            ਵਾਪਸ ਝੂਠ;
+        }
+        written = written + ਜਾਂਚਬਦਲੀ(count);
+    }
+    ਰੱਖ empty = 0;
+    output_length[0] = empty;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ append_chunk(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, used: ਪੂਰਨ੩੨, data: *ਬਦਲ ਕੁਦਰਤੀ੮,
+                  copied: ਪੂਰਨ੩੨, size: ਪੂਰਨ੬੪) {
+    ਅਸੁਰੱਖਿਅਤ {
+        ਰੱਖ dst = buffer + used;
+        ਰੱਖ src = data + copied;
+        ਰੱਖ destination = copy_bytes(dst, src, size);
+    }
+}
+
+ਜਨਤਕ ਕੰਮ nirmal_write(data: *ਬਦਲ ਕੁਦਰਤੀ੮, length: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ length < 0 || output_failed[0] != 0 { ਵਾਪਸ -1; }
+    ਜੇ length == 0 { ਵਾਪਸ 0; }
+    ਜੇ data == ਖਾਲੀਪਤਾ { ਵਾਪਸ -1; }
+    ਰੱਖ address = output_address[0];
+    ਰੱਖ buffer = native_pointer(address);
+    ਬਦਲ copied = 0;
+    ਜਦਤੱਕ copied < length {
+        ਰੱਖ used = output_length[0];
+        ਰੱਖ room = 65536 - used;
+        ਬਦਲ chunk = length - copied;
+        ਜੇ chunk > room { chunk = room; }
+        ਰੱਖ size: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(chunk);
+        append_chunk(buffer, used, data, copied, size);
+        ਰੱਖ next = used + chunk;
+        output_length[0] = next;
+        copied = copied + chunk;
+        ਜੇ output_length[0] == 65536 && !flush_output() { ਵਾਪਸ -1; }
+    }
+    ਵਾਪਸ length;
+}
+
+// Copy the length-delimited path into the reused NUL-terminated scratch page.
+ਕੰਮ open_input(path: *ਬਦਲ ਕੁਦਰਤੀ੮, length: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ path == ਖਾਲੀਪਤਾ || length <= 0 || length > 4096 { ਵਾਪਸ -1; }
+    ਰੱਖ address = path_address[0];
+    ਰੱਖ name = native_pointer(address);
+    ਬਦਲ index = 0;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ index < length {
+            ਰੱਖ src = path + index;
+            ਰੱਖ byte = *src;
+            ਜੇ byte == 0 { ਵਾਪਸ -1; }
+            ਰੱਖ dst = name + index;
+            *dst = byte;
+            index = index + 1;
+        }
+        ਰੱਖ end = name + length;
+        *end = 0;
+    }
+    ਬਦਲ fd = native_open(name);
+    ਜਦਤੱਕ fd == -4 { fd = native_open(name); } // EINTR
+    ਵਾਪਸ fd;
+}
+
+ਕੰਮ read_input(fd: ਪੂਰਨ੩੨, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, limit: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ length = 0;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ length < limit {
+            ਰੱਖ target = buffer + length;
+            ਰੱਖ remaining: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(limit - length);
+            ਰੱਖ count = native_read(fd, target, remaining);
+            ਜੇ count == -4 { ਜਾਰੀ; } // EINTR
+            ਜੇ count == 0 { ਵਾਪਸ length; }
+            ਜੇ count < 0 || count > remaining { ਵਾਪਸ -1; }
+            length = length + ਜਾਂਚਬਦਲੀ(count);
+        }
+    }
+    ਵਾਪਸ -1;
+}
+
+ਜਨਤਕ ਕੰਮ nirmal_read_file(path: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੩੨, out: *ਬਦਲ ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮ {
+    ਅਸੁਰੱਖਿਅਤ { *out = 0; }
+    ਰੱਖ fd = open_input(path, size);
+    ਜੇ fd < 0 { ਵਾਪਸ ਖਾਲੀਪਤਾ; }
+    ਰੱਖ limit: ਪੂਰਨ੩੨ = 268435456;
+    ਰੱਖ map_size: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(limit);
+    ਰੱਖ buffer = native_map(map_size);
+    ਜੇ buffer == ਖਾਲੀਪਤਾ {
+        ਰੱਖ status = native_close(fd);
+        ਵਾਪਸ ਖਾਲੀਪਤਾ;
+    }
+    ਰੱਖ length = read_input(fd, buffer, limit);
+    ਰੱਖ closed = native_close(fd);
+    ਜੇ length <= 0 || closed != 0 || !utf8_valid(buffer, length) {
+        ਰੱਖ released = native_unmap(buffer, map_size);
+        ਵਾਪਸ ਖਾਲੀਪਤਾ;
+    }
+    // Text is a program-lifetime view. Keep only the pages the view uses.
+    ਰੱਖ keep = ((length + 4095) / 4096) * 4096;
+    ਜੇ keep < limit {
+        ਰੱਖ tail_size: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(limit - keep);
+        ਅਸੁਰੱਖਿਅਤ {
+            ਰੱਖ tail = buffer + keep;
+            ਰੱਖ released = native_unmap(tail, tail_size);
+        }
+    }
+    ਅਸੁਰੱਖਿਅਤ { *out = length; }
+    ਵਾਪਸ buffer;
+}
+
+ਜਨਤਕ ਕੰਮ native_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    argument_count[0] = argc;
+    argument_vector[0] = argv;
+    ਜੇ native_block_sigpipe() != 0 { ਵਾਪਸ 74; }
+    ਰੱਖ out = native_map(65536);
+    ਰੱਖ path = native_map(8192);
+    ਜੇ out == ਖਾਲੀਪਤਾ || path == ਖਾਲੀਪਤਾ { ਵਾਪਸ 74; }
+    ਰੱਖ out_address = native_address(out);
+    output_address[0] = out_address;
+    ਰੱਖ name_address = native_address(path);
+    path_address[0] = name_address;
+    ਰੱਖ status = emitter_entry();
+    ਜੇ !flush_output() { ਵਾਪਸ 74; }
+    ਵਾਪਸ status;
+}

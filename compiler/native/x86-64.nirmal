@@ -2945,7 +2945,16 @@
     ਵਾਪਸ -1;
 }
 
-ਕੰਮ read_public_function(ir: ਲਿਖਤ, at: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+ਕੰਮ emitter_runtime_symbol(name: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਜੇ name == "pub7159482" { ਵਾਪਸ "nirmal_argc"; }
+    ਜੇ name == "pub7216972" { ਵਾਪਸ "nirmal_arg"; }
+    ਜੇ name == "pub31355315" { ਵਾਪਸ "nirmal_write"; }
+    ਜੇ name == "pub26664926" { ਵਾਪਸ "nirmal_read_file"; }
+    ਵਾਪਸ name;
+}
+
+ਕੰਮ read_public_function(ir: ਲਿਖਤ, at: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨,
+                         emitter_runtime: ਤਰਕ) -> ਪੂਰਨ੩੨ {
     ਰੱਖ suffix = ") noredzone nounwind {\nentry:\n";
     ਬਦਲ prefix = 12;
     ਜੇ result == 2 || result == 4 { prefix = 11; }
@@ -2955,6 +2964,15 @@
     ਰੱਖ name = ਟੁਕੜਾ(ir, name_at, opening - name_at);
     ਰੱਖ closing = find_byte(ir, opening + 1, 41);
     ਰੱਖ index = export_count[0];
+    ਜੇ emitter_runtime {
+        ਰੱਖ alias = emitter_runtime_symbol(name);
+        ਰੱਖ signature = ਟੁਕੜਾ(ir, opening, closing - opening + 1);
+        ਜੇ (alias == "nirmal_argc" && (result != 0 || signature != "()")) ||
+            (alias == "nirmal_arg" && (result != 5 || signature != "(i32 %p0,ptr %p1)")) ||
+            (alias == "nirmal_write" && (result != 0 || signature != "(ptr %p0,i32 %p1)")) ||
+            (alias == "nirmal_read_file" && (result != 5 || signature != "(ptr %p0,i32 %p1,ptr %p2)")) ||
+            find_import(ir, alias) >= 0 { ਵਾਪਸ -1; }
+    }
     ਜੇ index == 1024 || ਲੰਬਾਈ(name) > 11 || ਟੁਕੜਾ(name, 0, 3) != "pub" ||
         storage_decimal(name, 3, ਲੰਬਾਈ(name), 33000321) < 0 ||
         find_import(ir, name) >= 0 || ਟੁਕੜਾ(ir, closing, ਲੰਬਾਈ(suffix)) != suffix {
@@ -3075,7 +3093,7 @@
 ਕੰਮ translate_object(ir: ਲਿਖਤ, mode: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਰੱਖ hosted = mode == 6;
     ਰੱਖ with_entry = mode == 2 || hosted;
-    ਰੱਖ driver_library = mode == 5;
+    ਰੱਖ driver_library = mode == 5 || mode == 7;
     ਰੱਖ type_prefix = "%x=type{ptr,i32}\n";
     ਰੱਖ export_prefix = "\ndefine i32 @nirmal_export_";
     ਰੱਖ entry = entry_ir_head();
@@ -3105,7 +3123,7 @@
             at = compile_helper(ir, at + ਲੰਬਾਈ(helper_prefix(kind)), kind);
             ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ ਜੇ public_kind >= 0 {
-            at = read_public_function(ir, at, public_kind);
+            at = read_public_function(ir, at, public_kind, mode == 7);
             ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ ਜੇ import_result_kind(ir, at) >= 0 {
             at = find_byte(ir, at, 10) + 1;
@@ -3286,7 +3304,13 @@
     elf_zeros(16);
 }
 
-ਕੰਮ write_object(ir: ਲਿਖਤ, entry_name: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+ਕੰਮ object_export_name(ir: ਲਿਖਤ, index: ਪੂਰਨ੩੨, emitter_runtime: ਤਰਕ) -> ਲਿਖਤ {
+    ਰੱਖ name = ਟੁਕੜਾ(ir, export_at[index], export_length[index]);
+    ਜੇ emitter_runtime { ਵਾਪਸ emitter_runtime_symbol(name); }
+    ਵਾਪਸ name;
+}
+
+ਕੰਮ write_object(ir: ਲਿਖਤ, entry_name: ਲਿਖਤ, emitter_runtime: ਤਰਕ) -> ਪੂਰਨ੩੨ {
     ਰੱਖ text_end = 64 + code_length[0];
     ਰੱਖ symtab = align8(text_end + literal_size[0]);
     ਬਦਲ defined_count = export_count[0];
@@ -3305,7 +3329,7 @@
     ਬਦਲ strtab_size = 1;
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < export_count[0] {
-        strtab_size = strtab_size + export_length[i] + 1;
+        strtab_size = strtab_size + ਲੰਬਾਈ(object_export_name(ir, i, emitter_runtime)) + 1;
         i = i + 1;
     }
     ਜੇ entry_size[0] != 0 { strtab_size = strtab_size + ਲੰਬਾਈ(entry_name) + 1; }
@@ -3355,7 +3379,7 @@
         elf_le(1, 2); // .text section
         elf_le(ਜਾਂਚਬਦਲੀ(export_offset[i]), 8);
         elf_le(ਜਾਂਚਬਦਲੀ(export_size[i]), 8);
-        str_at = str_at + export_length[i] + 1;
+        str_at = str_at + ਲੰਬਾਈ(object_export_name(ir, i, emitter_runtime)) + 1;
         i = i + 1;
     }
     ਜੇ entry_size[0] != 0 {
@@ -3399,7 +3423,7 @@
     elf_le(0, 1);
     i = 0;
     ਜਦਤੱਕ i < export_count[0] {
-        elf_name(ਟੁਕੜਾ(ir, export_at[i], export_length[i]));
+        elf_name(object_export_name(ir, i, emitter_runtime));
         i = i + 1;
     }
     ਜੇ entry_size[0] != 0 { elf_name(entry_name); }
@@ -3564,13 +3588,33 @@
     call_count[0] = 1;
     relocation_count[0] = 1;
     ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
-    ਵਾਪਸ write_object(names, "_start");
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ);
+}
+
+// The hosted emitter needs two Linux interfaces beyond the native
+// backend runtime: release an input mapping and block SIGPIPE.
+ਕੰਮ write_emitter_system() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ names = "emitter_unmapemitter_block_sigpipe";
+    ਜੇ !runtime_syscall(names, "emitter_unmap", 11) { ਵਾਪਸ 2; }
+    ਰੱਖ start = code_length[0];
+    emit(149717832, 4); // sub rsp,8
+    emit(604292936, 4); // mov qword [rsp],4096 (SIGPIPE bit)
+    emit(4096, 4);
+    emit(65329, 2); // xor edi,edi (SIG_BLOCK)
+    emit(15108424, 3); // mov rsi,rsp
+    emit(53809, 2); // xor edx,edx (no old mask)
+    emit(571969, 6); // mov r10d,8 (kernel sigset size)
+    emit(3768, 5); // mov eax,14 (rt_sigprocmask)
+    emit(54897260567725327, 7); // syscall; add rsp,8; ret
+    ਜੇ bad_output[0] || !runtime_export(names, "emitter_block_sigpipe", start) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ);
 }
 
 ਕੰਮ backend_mode(argc: ਪੂਰਨ੩੨, input: ਲਿਖਤ, flag: ਲਿਖਤ, extension: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਜੇ argc == 2 {
         ਜੇ input == "--write-link-runtime" { ਵਾਪਸ 3; }
         ਜੇ input == "--write-native-runtime" { ਵਾਪਸ 4; }
+        ਜੇ input == "--write-emitter-system" { ਵਾਪਸ 8; }
         ਵਾਪਸ 0;
     }
     ਜੇ flag == "--emit-object" {
@@ -3578,15 +3622,17 @@
         ਜੇ argc == 4 && extension == "--with-entry" { ਵਾਪਸ 2; }
         ਜੇ argc == 4 && extension == "--driver-library" { ਵਾਪਸ 5; }
         ਜੇ argc == 4 && extension == "--hosted-entry" { ਵਾਪਸ 6; }
+        ਜੇ argc == 4 && extension == "--emitter-runtime" { ਵਾਪਸ 7; }
     }
     ਵਾਪਸ -1;
 }
 
 ਕੰਮ backend_run(mode: ਪੂਰਨ੩੨, ir: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਜੇ mode == 3 || mode == 4 { ਵਾਪਸ write_runtime(mode == 4); }
-    ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 {
+    ਜੇ mode == 8 { ਵਾਪਸ write_emitter_system(); }
+    ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 || mode == 7 {
         ਜੇ !translate_object(ir, mode) { ਵਾਪਸ 2; }
-        ਵਾਪਸ write_object(ir, object_entry_name(mode == 6));
+        ਵਾਪਸ write_object(ir, object_entry_name(mode == 6), mode == 7);
     }
     ਜੇ mode != 0 || !translate(ir) { ਵਾਪਸ 2; }
     ਵਾਪਸ write_elf();

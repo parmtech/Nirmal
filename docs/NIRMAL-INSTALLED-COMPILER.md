@@ -1047,3 +1047,38 @@ object. Clang 18 used 30.398 ms and 81,436 KiB peak RSS for the same
 input IR and produced a 928-byte object. The unchanged emitter
 workload used a median of 295.550 ms and 3,072 KiB peak RSS, compared
 with 323.311 ms and 3,072 KiB for the previous backend in that run.
+
+### Freestanding emitter rebuild
+
+On Linux x86-64, start with a trusted kit containing `nirmal-emitter`,
+`nirmal-native`, and `nirmal-link`. Use fresh destinations so failed
+builds cannot replace an existing kit.
+
+```sh
+compiler/selfhost/rebuild-native-emitter.sh /path/to/seed /path/to/emitter-one
+compiler/selfhost/rebuild-native-emitter.sh /path/to/seed /path/to/emitter-two \
+    /path/to/emitter-one/nirmal-emitter
+cmp /path/to/emitter-one/nirmal-emitter /path/to/emitter-two/nirmal-emitter
+compiler/selfhost/rebuild-native-tools.sh /path/to/seed /path/to/native-kit \
+    /path/to/emitter-two/nirmal-emitter
+```
+
+The emitter has a Nirmal Linux runtime for arguments, bounded whole-file
+reads, UTF-8 checks, and buffered stdout. The native backend emits the
+Linux syscalls used by startup and I/O. A failing write exits with status
+74, including a closed pipe. This rebuild uses ordinary shell utilities
+for file staging. The installed suite performs both emitter generations
+and rebuilds the backend and linker using the new emitter with compiler
+tools absent from PATH.
+
+The freestanding emitter regenerates the same IR as the existing
+emitter. It can also produce the general driver's IR and the native
+backend can compile that IR into a 28,072-byte relinkable object. The
+general driver still needs its POSIX process and file-management
+functions before it can link and run fully natively.
+
+In 15 alternating self-emits of the same emitter source on one machine,
+the native executable measured 756,674 bytes, 602.250 ms median, and
+3,428 KiB median peak RSS. The existing Clang-built emitter measured
+263,640 bytes, 70.598 ms median, and 3,352 KiB median peak RSS. The
+new path remains available as an opt-in rebuild.
