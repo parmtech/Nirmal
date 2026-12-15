@@ -53,8 +53,9 @@ the existing callback export syntax still use i32 results. Direct executable
 output requires every call target to be defined within its input.
 
 Module-level i32 and i64 storage declared with `--single-core` supports
-loads and stores at element zero and dynamically indexed accesses. Native
-code checks each generated indexed address before using it. A separate
+loads and stores at constant and dynamic indices. An in-range constant
+index folds to a RIP-relative memory operand. Dynamic indices are checked
+before the backend forms the address. A separate
 read/write, non-executable segment supplies the zero-initialized storage
 without adding its bytes to the executable. Relocatable output represents
 the same storage in `.bss`, with section-relative `R_X86_64_PC32`
@@ -340,3 +341,18 @@ measurement. These short run times mostly measure process startup.
 | Clang 18.1.8 | 65.461 | 89,836 | 0.756 | 14,472 |
 | Rust 1.88 | 89.749 | 93,700 | 0.969 | 344,816 |
 | Zig 0.15.2 | 106.345 | 97,108 | 0.228 | 4,856 |
+
+A separate loop accumulated into a fixed storage element one million times.
+All outputs returned 128. The native fast path folds the in-range constant
+index into the memory access. The peer builds used volatile accesses to
+preserve the loop. Measurements use the same seven builds and 41 runs.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native storage baseline | 2.360 | 1,052 | 4.212 | 649 |
+| Nirmal native folded storage address | 2.528 | 1,052 | 3.870 | 562 |
+| Nirmal LLVM | 72.964 | 83,068 | 1.061 | 22,544 |
+| GCC 14.2 | 30.620 | 14,592 | 0.986 | 14,384 |
+| Clang 18.1.8 | 58.504 | 92,180 | 1.018 | 14,472 |
+| Rust 1.88 | 92.069 | 97,720 | 1.238 | 344,816 |
+| Zig 0.15.2 | 94.489 | 97,104 | 0.533 | 4,856 |

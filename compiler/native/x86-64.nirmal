@@ -534,22 +534,17 @@
     ਵਾਪਸ end + 1;
 }
 
-ਕੰਮ emit_storage_base(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+ਕੰਮ emit_storage_displacement(offset: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਰੱਖ relocation = storage_relocation_count[0];
     ਜੇ relocation >= 4096 { ਵਾਪਸ ਝੂਠ; }
-    emit(1412424, 3); // lea rdx,[rip+disp32]
     storage_relocation_site[relocation] = code_length[0];
-    storage_relocation_offset[relocation] = storage_offset[id];
+    storage_relocation_offset[relocation] = offset;
     storage_relocation_count[0] = relocation + 1;
     emit(0, 4);
     ਵਾਪਸ ਸੱਚ;
 }
 
 ਕੰਮ emit_storage_address(name: ਲਿਖਤ, wide: ਤਰਕ) -> ਤਰਕ {
-    ਜੇ begins(name, "@g") {
-        ਰੱਖ id = storage_id(name, wide);
-        ਵਾਪਸ id >= 0 && emit_storage_base(id);
-    }
     ਰੱਖ pointer = slot_id(name, 116);
     ਬਦਲ kind = 11;
     ਜੇ wide { kind = 12; }
@@ -565,21 +560,56 @@
     ਰੱਖ split = find_byte(rhs, 22, 44);
     ਜੇ ਟੁਕੜਾ(rhs, split, 5) != ",i32 " { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ id = storage_id(ਟੁਕੜਾ(rhs, 22, split - 22), wide);
-    ਜੇ id < 0 || !emit_operand(ਟੁਕੜਾ(rhs, split + 5, ਲੰਬਾਈ(rhs) - split - 5)) {
-        ਵਾਪਸ ਝੂਠ;
-    }
-    emit(61, 1); // cmp eax,element-count
-    emit(ਜਾਂਚਬਦਲੀ(storage_length[id]), 4);
-    // Unsigned comparison also traps negative signed indices.
-    ਜੇ !emit_trap_jump(33551) || !emit_storage_base(id) { ਵਾਪਸ ਝੂਠ; }
-    ਜੇ wide {
-        emit(3255078216, 4); // lea rax,[rdx+rax*8]
-        ਜੇ !reserve_slot(result, 12) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ id < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ index = ਟੁਕੜਾ(rhs, split + 5, ਲੰਬਾਈ(rhs) - split - 5);
+    ਰੱਖ known = storage_decimal(index, 0, ਲੰਬਾਈ(index), storage_length[id] - 1);
+    ਬਦਲ kind = 11;
+    ਬਦਲ width = 4;
+    ਜੇ wide { kind = 12; width = 8; }
+    ਜੇ known >= 0 {
+        // Constant element addresses need no machine instruction or stack slot.
+        slot_defined[result] = ਸੱਚ;
+        slot_kind[result] = kind + 2;
+        slot_offset[result] = storage_offset[id] + known * width;
+        ਵਾਪਸ ਸੱਚ;
     } ਨਹੀਂਤਾਂ {
-        emit(2181336392, 4); // lea rax,[rdx+rax*4]
-        ਜੇ !reserve_slot(result, 11) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !emit_operand(index) { ਵਾਪਸ ਝੂਠ; }
+        emit(61, 1); // cmp eax,element-count
+        emit(ਜਾਂਚਬਦਲੀ(storage_length[id]), 4);
+        // Unsigned comparison also traps negative signed indices.
+        ਜੇ !emit_trap_jump(33551) { ਵਾਪਸ ਝੂਠ; }
+        emit(1412424, 3); // lea rdx,[rip+disp32]
+        ਜੇ !emit_storage_displacement(storage_offset[id]) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ wide { emit(3255078216, 4); } // lea rax,[rdx+rax*8]
+        ਨਹੀਂਤਾਂ { emit(2181336392, 4); } // lea rax,[rdx+rax*4]
     }
+    ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
     store_integer(slot_offset[result], ਸੱਚ);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ emit_storage_memory(address: ਲਿਖਤ, wide: ਤਰਕ, store: ਤਰਕ) -> ਤਰਕ {
+    ਬਦਲ offset = -1;
+    ਜੇ begins(address, "@g") {
+        ਰੱਖ id = storage_id(address, wide);
+        ਜੇ id < 0 { ਵਾਪਸ ਝੂਠ; }
+        offset = storage_offset[id];
+    } ਨਹੀਂਤਾਂ {
+        ਰੱਖ pointer = slot_id(address, 116);
+        ਜੇ pointer < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ fixed_kind = 13;
+        ਜੇ wide { fixed_kind = 14; }
+        ਜੇ slot_kind[pointer] == fixed_kind { offset = slot_offset[pointer]; }
+        ਨਹੀਂਤਾਂ ਜੇ !emit_storage_address(address, wide) { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਜੇ wide { emit(72, 1); }
+    ਜੇ store { emit(137, 1); } // mov r/m,eax
+    ਨਹੀਂਤਾਂ { emit(139, 1); } // mov eax,r/m
+    ਜੇ offset >= 0 {
+        emit(5, 1); // [rip+disp32]
+        ਵਾਪਸ emit_storage_displacement(offset);
+    }
+    emit(2, 1); // [rdx]
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -593,11 +623,8 @@
         ਜੇ ਟੁਕੜਾ(line, comma, 5) != ",ptr " { ਵਾਪਸ ਝੂਠ; }
         ਰੱਖ address = ਟੁਕੜਾ(line, comma + 5, length - comma - 5);
         ਜੇ begins(address, "@g") || begins(address, "%t") {
-            ਜੇ !emit_integer(ਟੁਕੜਾ(line, 10, comma - 10), wide) ||
-                !emit_storage_address(address, wide) { ਵਾਪਸ ਝੂਠ; }
-            ਜੇ wide { emit(72, 1); }
-            emit(649, 2); // mov [rdx],eax
-            ਵਾਪਸ ਸੱਚ;
+            ਵਾਪਸ emit_integer(ਟੁਕੜਾ(line, 10, comma - 10), wide) &&
+                emit_storage_memory(address, wide, ਸੱਚ);
         }
         ਰੱਖ id = slot_id(address, 118);
         ਜੇ id < 0 || (slot_kind[id] != address_kind && slot_kind[id] != address_kind + 1) ||
@@ -623,9 +650,7 @@
         ਜੇ wide { address_kind = 7; kind = 8; }
         ਰੱਖ address = ਟੁਕੜਾ(rhs, 13, ਲੰਬਾਈ(rhs) - 13);
         ਜੇ begins(address, "@g") || begins(address, "%t") {
-            ਜੇ !emit_storage_address(address, wide) { ਵਾਪਸ ਝੂਠ; }
-            ਜੇ wide { emit(72, 1); }
-            emit(651, 2); // mov eax,[rdx]
+            ਜੇ !emit_storage_memory(address, wide, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ {
             ਰੱਖ source = slot_id(address, 118);
             ਜੇ source < 0 || slot_kind[source] != address_kind { ਵਾਪਸ ਝੂਠ; }

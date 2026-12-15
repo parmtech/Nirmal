@@ -753,7 +753,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         "ਕੰਮ f(idx: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { "
         "ਰੱਖ initial = words[0] + ਜਾਂਚਬਦਲੀ(longs[0]); "
         "words[idx] = 40; longs[idx] = 4294967298; "
-        "ਵਾਪਸ initial + words[idx] + ਜਾਂਚਬਦਲੀ(longs[idx] & 255); } }\n"
+        "ਵਾਪਸ initial + words[idx] + ਜਾਂਚਬਦਲੀ(longs[1] & 255); } }\n"
     )
     for index, result in ((1, 42), (2, -signal.SIGILL), (-1, -signal.SIGILL)):
         source = work / f"native-storage-{index}.nirmal"
