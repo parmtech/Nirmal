@@ -24,7 +24,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     env.pop("RUSTUP_TOOLCHAIN",None)
     env.pop("RUSTC",None)
     env.pop("CARGO",None)
-    def run(*args,ok=True):
+    def run(*args,ok=True,env=env):
         p=subprocess.run([str(driver),*map(str,args)],cwd=work,env=env,capture_output=True,timeout=120)
         assert (p.returncode==0)==ok,(args,p.returncode,p.stdout[-300:],p.stderr[-300:])
         return p
@@ -744,6 +744,47 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     assert b"requires an explicit --single-core" in compile("build",storage,work/"storage-no",ok=False).stderr
     compile("build",storage,work/"storage-ok","--single-core")
     execute(work/"storage-ok")
+
+    # Keep both integer widths and two differently aligned storage objects
+    # live across calls. The initial reads exercise loader zero-fill.
+    storage_source = (
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ words: [ਪੂਰਨ੩੨; 3];\n"
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ longs: [ਪੂਰਨ੬੪; 2];\n"
+        "ਕੰਮ f(idx: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { "
+        "ਰੱਖ initial = words[0] + ਜਾਂਚਬਦਲੀ(longs[0]); "
+        "words[idx] = 40; longs[idx] = 4294967298; "
+        "ਵਾਪਸ initial + words[idx] + ਜਾਂਚਬਦਲੀ(longs[idx] & 255); } }\n"
+    )
+    for index, result in ((1, 42), (2, -signal.SIGILL), (-1, -signal.SIGILL)):
+        source = work / f"native-storage-{index}.nirmal"
+        source.write_text(storage_source +
+                          f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({index}); }}\n", encoding="utf-8")
+        direct = work / f"native-storage-direct-{index}"
+        obj = work / f"native-storage-{index}.o"
+        linked = work / f"native-storage-linked-{index}"
+        reference = work / f"llvm-storage-{index}"
+        run("build", source, "--native", "--single-core", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--single-core", "--entry", "ਮੁੱਖ", "-o", obj,
+            env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, result)
+        assert b"NOBITS" in subprocess.check_output(["readelf", "-WS", obj])
+        assert b"R_X86_64_PC32" in subprocess.check_output(["readelf", "-Wr", obj])
+        for candidate in (direct, linked):
+            assert b"RWE" not in subprocess.check_output(["readelf", "-Wl", candidate])
+        if index == -1:
+            # Deliberately weaken the input IR's guard. Address generation must
+            # still trap on the negative index before it forms the pointer.
+            unchecked = work / "storage-weakened-guard.ll"
+            llvm_ir = compile("emit-ir", source, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
+            assert b"icmp uge i32" in llvm_ir
+            unchecked.write_bytes(llvm_ir.replace(b"icmp uge i32", b"icmp eq i32"))
+            guarded = work / "native-storage-own-guard"
+            guarded.write_bytes(subprocess.check_output([native_backend, unchecked], env=native_env))
+            guarded.chmod(0o700)
+            execute(guarded, -signal.SIGILL)
 
     array = root / "benchmarks" / "src" / "array.nirmal"
     array_source = array.read_text(encoding="utf-8")

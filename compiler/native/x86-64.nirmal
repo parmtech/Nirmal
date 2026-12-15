@@ -7,6 +7,14 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_kind: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_offset: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_defined: [ਤਰਕ; 2048];
+// Private module storage lives in one zero-filled ELF section.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_size: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_length: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_offset: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_wide: [ਤਰਕ; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_site: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_offset: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slots_used: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_sites: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_count: [ਪੂਰਨ੩੨; 1];
@@ -480,6 +488,101 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
+ਕੰਮ storage_decimal(name: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨, max: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ start >= end || (end - start > 1 && ਬਾਈਟ(name, start) == 48) { ਵਾਪਸ -1; }
+    ਬਦਲ value = 0;
+    ਬਦਲ at = start;
+    ਜਦਤੱਕ at < end {
+        ਰੱਖ digit = ਬਾਈਟ(name, at) - 48;
+        ਜੇ digit < 0 || digit > 9 { ਵਾਪਸ -1; }
+        value = value * 10 + digit;
+        ਜੇ value > max { ਵਾਪਸ -1; }
+        at = at + 1;
+    }
+    ਵਾਪਸ value;
+}
+
+ਕੰਮ storage_id(name: ਲਿਖਤ, wide: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ !begins(name, "@g") { ਵਾਪਸ -1; }
+    ਰੱਖ id = storage_decimal(name, 2, ਲੰਬਾਈ(name), 1023);
+    ਜੇ id < 0 || storage_length[id] == 0 || storage_wide[id] != wide { ਵਾਪਸ -1; }
+    ਵਾਪਸ id;
+}
+
+ਕੰਮ read_storage(ir: ਲਿਖਤ, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ end = find_byte(ir, at, 10);
+    ਰੱਖ equal = find_byte(ir, at + 2, 61);
+    ਰੱਖ prefix = "=internal global [";
+    ਜੇ equal >= end || ਟੁਕੜਾ(ir, equal, ਲੰਬਾਈ(prefix)) != prefix { ਵਾਪਸ -1; }
+    ਰੱਖ id = storage_decimal(ir, at + 2, equal, 1023);
+    ਜੇ id < 0 || storage_length[id] != 0 { ਵਾਪਸ -1; }
+    ਰੱਖ start = equal + ਲੰਬਾਈ(prefix);
+    ਰੱਖ split = find_byte(ir, start, 32);
+    ਜੇ split >= end { ਵਾਪਸ -1; }
+    ਰੱਖ suffix = ਟੁਕੜਾ(ir, split, end - split);
+    ਰੱਖ wide = suffix == " x i64] zeroinitializer,align 8";
+    ਬਦਲ width = 4;
+    ਜੇ wide { width = 8; }
+    ਨਹੀਂਤਾਂ ਜੇ suffix != " x i32] zeroinitializer,align 4" { ਵਾਪਸ -1; }
+    ਰੱਖ length = storage_decimal(ir, start, split, 16777216 / width);
+    ਰੱਖ offset = ((storage_size[0] + width - 1) / width) * width;
+    ਜੇ length <= 0 || length > (16777216 - offset) / width { ਵਾਪਸ -1; }
+    storage_length[id] = length;
+    storage_offset[id] = offset;
+    storage_wide[id] = wide;
+    storage_size[0] = offset + length * width;
+    ਵਾਪਸ end + 1;
+}
+
+ਕੰਮ emit_storage_base(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ relocation = storage_relocation_count[0];
+    ਜੇ relocation >= 4096 { ਵਾਪਸ ਝੂਠ; }
+    emit(1412424, 3); // lea rdx,[rip+disp32]
+    storage_relocation_site[relocation] = code_length[0];
+    storage_relocation_offset[relocation] = storage_offset[id];
+    storage_relocation_count[0] = relocation + 1;
+    emit(0, 4);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ emit_storage_address(name: ਲਿਖਤ, wide: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ begins(name, "@g") {
+        ਰੱਖ id = storage_id(name, wide);
+        ਵਾਪਸ id >= 0 && emit_storage_base(id);
+    }
+    ਰੱਖ pointer = slot_id(name, 116);
+    ਬਦਲ kind = 11;
+    ਜੇ wide { kind = 12; }
+    ਜੇ pointer < 0 || slot_kind[pointer] != kind { ਵਾਪਸ ਝੂਠ; }
+    emit(613714760, 4); // mov rdx,[rsp+disp32]
+    emit(ਜਾਂਚਬਦਲੀ(slot_offset[pointer]), 4);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ emit_storage_index(rhs: ਲਿਖਤ, result: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ wide = begins(rhs, "getelementptr i64,ptr ");
+    ਜੇ !wide && !begins(rhs, "getelementptr i32,ptr ") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ split = find_byte(rhs, 22, 44);
+    ਜੇ ਟੁਕੜਾ(rhs, split, 5) != ",i32 " { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ id = storage_id(ਟੁਕੜਾ(rhs, 22, split - 22), wide);
+    ਜੇ id < 0 || !emit_operand(ਟੁਕੜਾ(rhs, split + 5, ਲੰਬਾਈ(rhs) - split - 5)) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    emit(61, 1); // cmp eax,element-count
+    emit(ਜਾਂਚਬਦਲੀ(storage_length[id]), 4);
+    // Unsigned comparison also traps negative signed indices.
+    ਜੇ !emit_trap_jump(33551) || !emit_storage_base(id) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ wide {
+        emit(3255078216, 4); // lea rax,[rdx+rax*8]
+        ਜੇ !reserve_slot(result, 12) { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ {
+        emit(2181336392, 4); // lea rax,[rdx+rax*4]
+        ਜੇ !reserve_slot(result, 11) { ਵਾਪਸ ਝੂਠ; }
+    }
+    store_integer(slot_offset[result], ਸੱਚ);
+    ਵਾਪਸ ਸੱਚ;
+}
+
 ਕੰਮ instruction(line: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਤਰਕ {
     ਰੱਖ length = ਲੰਬਾਈ(line);
     ਜੇ begins(line, "store i32 ") || begins(line, "store i64 ") {
@@ -488,7 +591,15 @@
         ਜੇ wide { address_kind = 6; }
         ਰੱਖ comma = find_byte(line, 10, 44);
         ਜੇ ਟੁਕੜਾ(line, comma, 5) != ",ptr " { ਵਾਪਸ ਝੂਠ; }
-        ਰੱਖ id = slot_id(ਟੁਕੜਾ(line, comma + 5, length - comma - 5), 118);
+        ਰੱਖ address = ਟੁਕੜਾ(line, comma + 5, length - comma - 5);
+        ਜੇ begins(address, "@g") || begins(address, "%t") {
+            ਜੇ !emit_integer(ਟੁਕੜਾ(line, 10, comma - 10), wide) ||
+                !emit_storage_address(address, wide) { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ wide { emit(72, 1); }
+            emit(649, 2); // mov [rdx],eax
+            ਵਾਪਸ ਸੱਚ;
+        }
+        ਰੱਖ id = slot_id(address, 118);
         ਜੇ id < 0 || (slot_kind[id] != address_kind && slot_kind[id] != address_kind + 1) ||
             !emit_integer(ਟੁਕੜਾ(line, 10, comma - 10), wide) { ਵਾਪਸ ਝੂਠ; }
         store_integer(slot_offset[id], wide);
@@ -504,14 +615,22 @@
     ਜੇ rhs == "alloca i64" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 6); }
     ਰੱਖ result = slot_id(name, 116);
     ਜੇ result < 0 || slot_defined[result] { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ begins(rhs, "getelementptr ") { ਵਾਪਸ emit_storage_index(rhs, result); }
     ਬਦਲ kind = 3;
     ਜੇ begins(rhs, "load i32,ptr ") || begins(rhs, "load i64,ptr ") {
         ਰੱਖ wide = begins(rhs, "load i64,ptr ");
         ਬਦਲ address_kind = 2;
         ਜੇ wide { address_kind = 7; kind = 8; }
-        ਰੱਖ source = slot_id(ਟੁਕੜਾ(rhs, 13, ਲੰਬਾਈ(rhs) - 13), 118);
-        ਜੇ source < 0 || slot_kind[source] != address_kind { ਵਾਪਸ ਝੂਠ; }
-        load_integer(slot_offset[source], wide);
+        ਰੱਖ address = ਟੁਕੜਾ(rhs, 13, ਲੰਬਾਈ(rhs) - 13);
+        ਜੇ begins(address, "@g") || begins(address, "%t") {
+            ਜੇ !emit_storage_address(address, wide) { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ wide { emit(72, 1); }
+            emit(651, 2); // mov eax,[rdx]
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ source = slot_id(address, 118);
+            ਜੇ source < 0 || slot_kind[source] != address_kind { ਵਾਪਸ ਝੂਠ; }
+            load_integer(slot_offset[source], wide);
+        }
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "icmp ") {
         ਰੱਖ split = find_byte(rhs, 5, 32);
         ਰੱਖ condition = comparison_code(ਟੁਕੜਾ(rhs, 5, split - 5));
@@ -1021,6 +1140,10 @@
     ਰੱਖ tail = hosted_ir_tail();
     ਜੇ !begins(ir, type_prefix) { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ at = ਲੰਬਾਈ(type_prefix);
+    ਜਦਤੱਕ ਟੁਕੜਾ(ir, at, 2) == "@g" {
+        at = read_storage(ir, at);
+        ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
+    }
     has_helpers[0] = contains_helpers(ir, at, helper, wide_helper);
     ਬਦਲ entry_seen = ਝੂਠ;
     ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
@@ -1142,6 +1265,7 @@
         ਜੇ import_used[i] {
             import_symbol_count[0] = import_symbol_count[0] + 1;
             import_symbol[i] = defined_count + import_symbol_count[0];
+            ਜੇ storage_size[0] != 0 { import_symbol[i] = import_symbol[i] + 1; }
         }
         i = i + 1;
     }
@@ -1158,6 +1282,10 @@
     ਰੱਖ entry = entry_ir_head();
     ਜੇ !begins(ir, type_prefix) { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ at = ਲੰਬਾਈ(type_prefix);
+    ਜਦਤੱਕ ਟੁਕੜਾ(ir, at, 2) == "@g" {
+        at = read_storage(ir, at);
+        ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
+    }
     ਜੇ !read_imports(ir, at, import_prefix, wide_import) { ਵਾਪਸ ਝੂਠ; }
     ਜੇ with_entry && find_import(ir, "_start") >= 0 { ਵਾਪਸ ਝੂਠ; }
     // Entry objects embed the freestanding frame in .text.
@@ -1208,21 +1336,33 @@
     ਰੱਖ frame = slots_used[0] * 4;
     ਬਦਲ prologue = 0;
     ਜੇ !has_helpers[0] && frame != 0 { prologue = 7; }
-    ਰੱਖ file_size: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(176 + prologue + code_length[0]);
-    // Relocation-free ELF64 PIE with one RX load and a non-executable stack.
+    ਬਦਲ headers = 2;
+    ਜੇ storage_size[0] != 0 { headers = 3; }
+    ਰੱਖ code_start = 64 + headers * 56;
+    ਰੱਖ code_end = code_start + prologue + code_length[0];
+    ਰੱਖ file_size: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(code_end);
+    ਰੱਖ storage_start = ((code_end + 4095) / 4096) * 4096;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < storage_relocation_count[0] {
+        ਰੱਖ site = storage_relocation_site[i];
+        ਰੱਖ next = code_start + prologue + site + 4;
+        patch_i32(site, storage_start + storage_relocation_offset[i] - next);
+        i = i + 1;
+    }
+    // Relocation-free ELF64 PIE with RX code and optional zero-filled RW storage.
     elf_le(1179403647, 4);
     elf_le(65794, 4);
     elf_le(0, 8);
     elf_le(3, 2);
     elf_le(62, 2);
     elf_le(1, 4);
-    elf_le(ਜਾਂਚਬਦਲੀ(176 + entry_offset[0]), 8);
+    elf_le(ਜਾਂਚਬਦਲੀ(code_start + entry_offset[0]), 8);
     elf_le(64, 8);
     elf_le(0, 8);
     elf_le(0, 4);
     elf_le(64, 2);
     elf_le(56, 2);
-    elf_le(2, 2);
+    elf_le(ਜਾਂਚਬਦਲੀ(headers), 2);
     elf_le(0, 6);
 
     elf_le(1, 4);
@@ -1233,6 +1373,17 @@
     elf_le(file_size, 8);
     elf_le(file_size, 8);
     elf_le(4096, 8);
+
+    ਜੇ storage_size[0] != 0 {
+        elf_le(1, 4);
+        elf_le(6, 4);
+        elf_le(ਜਾਂਚਬਦਲੀ(storage_start), 8);
+        elf_le(ਜਾਂਚਬਦਲੀ(storage_start), 8);
+        elf_le(ਜਾਂਚਬਦਲੀ(storage_start), 8);
+        elf_le(0, 8);
+        elf_le(ਜਾਂਚਬਦਲੀ(storage_size[0]), 8);
+        elf_le(4096, 8);
+    }
 
     elf_le(1685382481, 4);
     elf_le(6, 4);
@@ -1292,9 +1443,12 @@
     ਰੱਖ symtab = align8(text_end);
     ਬਦਲ defined_count = export_count[0];
     ਜੇ entry_size[0] != 0 { defined_count = defined_count + 1; }
-    ਰੱਖ symtab_size = (defined_count + import_symbol_count[0] + 1) * 24;
+    ਰੱਖ has_storage = storage_size[0] != 0;
+    ਬਦਲ local_symbols = 1;
+    ਜੇ has_storage { local_symbols = 2; }
+    ਰੱਖ symtab_size = (defined_count + import_symbol_count[0] + local_symbols) * 24;
     ਰੱਖ relocations = symtab + symtab_size;
-    ਰੱਖ relocation_size = relocation_count[0] * 24;
+    ਰੱਖ relocation_size = (relocation_count[0] + storage_relocation_count[0]) * 24;
     ਰੱਖ strtab = relocations + relocation_size;
     ਬਦਲ strtab_size = 1;
     ਬਦਲ i = 0;
@@ -1311,6 +1465,7 @@
     ਰੱਖ shstrtab = strtab + strtab_size;
     ਬਦਲ shstrtab_size = 49;
     ਬਦਲ section_count = 6;
+    ਜੇ has_storage { section_count = section_count + 1; shstrtab_size = shstrtab_size + 5; }
     ਜੇ relocation_size != 0 {
         shstrtab_size = shstrtab_size + 11;
         section_count = section_count + 1;
@@ -1330,11 +1485,18 @@
     elf_le(0, 4);
     elf_le(64, 2);
     elf_le(ਜਾਂਚਬਦਲੀ(section_count), 2);
-    elf_le(5, 2);
+    elf_le(ਜਾਂਚਬਦਲੀ(4 + local_symbols), 2);
 
     write_code_bytes();
     elf_zeros(symtab - text_end);
     elf_zeros(24); // Null symbol.
+    ਜੇ has_storage {
+        elf_le(0, 4);
+        elf_le(3, 1); // STB_LOCAL | STT_SECTION
+        elf_le(0, 1);
+        elf_le(5, 2); // .bss
+        elf_zeros(16);
+    }
     ਬਦਲ str_at = 1;
     i = 0;
     ਜਦਤੱਕ i < export_count[0] {
@@ -1377,6 +1539,13 @@
         }
         i = i + 1;
     }
+    i = 0;
+    ਜਦਤੱਕ i < storage_relocation_count[0] {
+        elf_le(ਜਾਂਚਬਦਲੀ(storage_relocation_site[i]), 8);
+        elf_le(4294967298, 8); // Section symbol 1, R_X86_64_PC32
+        elf_le(ਜਾਂਚਬਦਲੀ(storage_relocation_offset[i] - 4), 8);
+        i = i + 1;
+    }
     elf_le(0, 1);
     i = 0;
     ਜਦਤੱਕ i < export_count[0] {
@@ -1396,13 +1565,19 @@
     elf_name(".strtab");
     elf_name(".shstrtab");
     ਜੇ relocation_size != 0 { elf_name(".rela.text"); }
+    ਜੇ has_storage { elf_name(".bss"); }
     elf_zeros(sections - shstrtab - shstrtab_size);
 
     elf_zeros(64); // Null section.
     object_section(1, 1, 6, 64, code_length[0], 0, 0, 16, 0);
     object_section(7, 1, 0, text_end, 0, 0, 0, 1, 0);
-    object_section(23, 2, 0, symtab, symtab_size, 4, 1, 8, 24);
+    object_section(23, 2, 0, symtab, symtab_size, 4, local_symbols, 8, 24);
     object_section(31, 3, 0, strtab, strtab_size, 0, 0, 1, 0);
+    ਜੇ has_storage {
+        ਬਦਲ bss_name = 49;
+        ਜੇ relocation_size != 0 { bss_name = 60; }
+        object_section(bss_name, 8, 3, align8(text_end), storage_size[0], 0, 0, 8, 0);
+    }
     object_section(39, 3, 0, shstrtab, shstrtab_size, 0, 0, 1, 0);
     ਜੇ relocation_size != 0 {
         object_section(49, 4, 64, relocations, relocation_size, 3, 1, 8, 24);

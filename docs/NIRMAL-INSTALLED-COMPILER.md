@@ -52,6 +52,15 @@ parameter and result widths before publishing the ELF. The process entry and
 the existing callback export syntax still use i32 results. Direct executable
 output requires every call target to be defined within its input.
 
+Module-level i32 and i64 storage declared with `--single-core` supports
+loads and stores at element zero and dynamically indexed accesses. Native
+code checks each generated indexed address before using it. A separate
+read/write, non-executable segment supplies the zero-initialized storage
+without adding its bytes to the executable. Relocatable output represents
+the same storage in `.bss`, with section-relative `R_X86_64_PC32`
+relocations for the Nirmal linker. This feature covers private storage and
+does not add a general pointer ABI or local array literals.
+
 `nirmal-self emit-obj SOURCE --native --export FUNCTION=ALIAS -o LIB.o`
 emits an x86-64 ELF relocatable object directly. This mode exports internal
 functions. Each export uses the
@@ -316,3 +325,18 @@ backends could inline the function.
 | Clang 18.1.8 | 77.383 | 93,104 | 0.758 | 14,472 |
 | Rust 1.88 | 102.525 | 94,184 | 0.995 | 344,816 |
 | Zig 0.15.2 | 472.223 | 103,724 | 0.263 | 30,088 |
+
+A small storage probe wrote and read one dynamically indexed i32 element
+and returned 42. GCC, Clang, Rust and Zig used their standard optimized
+builds with equivalent volatile storage accesses. Build and run times are
+medians of seven builds and 41 runs. Peak build RSS uses the same `wait4`
+measurement. These short run times mostly measure process startup.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 3.241 | 1,052 | 0.239 | 550 |
+| Nirmal LLVM | 76.182 | 81,352 | 0.855 | 22,520 |
+| GCC 14.2 | 34.724 | 12,800 | 0.742 | 14,384 |
+| Clang 18.1.8 | 65.461 | 89,836 | 0.756 | 14,472 |
+| Rust 1.88 | 89.749 | 93,700 | 0.969 | 344,816 |
+| Zig 0.15.2 | 106.345 | 97,108 | 0.228 | 4,856 |
