@@ -150,6 +150,13 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         ("slots", "ਰੱਖ x = 40; ਰੱਖ y = x | 2; ਵਾਪਸ y;", 42),
         ("signed", "ਰੱਖ x = -18; ਵਾਪਸ x & 255;", 238),
         ("xor", "ਰੱਖ x = 170; ਵਾਪਸ x ^ 128;", 42),
+        ("add", "ਰੱਖ x = 40; ਵਾਪਸ x + 2;", 42),
+        ("sub", "ਰੱਖ x = 49; ਵਾਪਸ x - 7;", 42),
+        ("mul", "ਰੱਖ x = 21; ਵਾਪਸ x * 2;", 42),
+        ("guards", "ਰੱਖ x = 20; ਰੱਖ y = x + 1; ਵਾਪਸ y * 2;", 42),
+        ("overflow", "ਰੱਖ x = 2147483647; ਵਾਪਸ x + 1;", -signal.SIGILL),
+        ("underflow", "ਰੱਖ x = -2147483648; ਵਾਪਸ x - 1;", -signal.SIGILL),
+        ("mul-overflow", "ਰੱਖ x = 1073741824; ਵਾਪਸ x * 2;", -signal.SIGILL),
     ):
         source = work / f"native-{name}.nirmal"
         source.write_text(f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {body} }}\n", encoding="utf-8")
@@ -168,7 +175,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
 
     unsupported = work / "native-unsupported.nirmal"
     unsupported.write_text(
-        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 40; ਵਾਪਸ x + 2; }\n", encoding="utf-8"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 42; ਰੱਖ y = 2; ਵਾਪਸ x / y; }\n", encoding="utf-8"
     )
     rejected_output = work / "native-unsupported"
     rejected = run("build", unsupported, "--native", "-o", rejected_output, ok=False)

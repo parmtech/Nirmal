@@ -33,8 +33,9 @@ CI: exact-head debug/release/native/QEMU, existing differential suite and bootst
 `nirmal-self build INPUT --native -o NEW_FILE` sends the checked emitter IR
 to a Nirmal-written x86-64 backend. It writes a freestanding position-independent
 Linux executable when the entry contains a straight-line i32 return, local
-i32 loads and stores, and supported integer operations. Unsupported IR,
-including calls and checked arithmetic control flow, fails before publication.
+i32 loads and stores, and supported integer operations. Checked arithmetic
+that branches to a shared overflow trap is supported. Other control flow,
+calls, and unsupported IR fail before publication.
 The preview does not accept optimization or Clang flags.
 
 The native backend executable is built with the existing LLVM toolchain
@@ -42,5 +43,5 @@ when preparing the installed kit. When the installed kit builds a supported
 program using `--native`, it launches its Nirmal emitter and its Nirmal backend.
 The output ELF is generated directly, including its program headers and
 machine code. Driver tests build programs through LLVM and the native backend,
-compare their execution results, verify the executable permissions, and
+compare their exit status and overflow traps, verify the executable permissions, and
 exercise a native build with an empty PATH.
