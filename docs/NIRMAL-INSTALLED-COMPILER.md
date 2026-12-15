@@ -801,3 +801,23 @@ executable byte-for-byte identical.
 | Fourteen branches | Clang 18.1.8 | 79.734 | 89,596 | 0.752 | 14,472 |
 | Fourteen branches | Rust 1.88 | 108.974 | 87,208 | 1.183 | 344,816 |
 | Fourteen branches | Zig 0.15.2 | 125.622 | 97,108 | 0.273 | 4,856 |
+
+The backend keeps store lowering in a separate function so compiling the
+backend itself stays within the per-function temporary-name limit at
+that point. Native consecutive loops now take independent control-flow
+snapshots. The installed tests cover two live loops, either loop
+skipped, and overflow in the second loop.
+
+The consecutive-loop probe builds 42 by adding 2 six times, then
+adding 5 six times. The previous native backend rejected this shape.
+Median timings use seven builds and 41 runs and include startup.
+The peer compilers can fold the constant loops.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 2.662 | 1,052 | 0.232 | 551 |
+| Nirmal LLVM | 69.169 | 81,552 | 0.821 | 22,520 |
+| GCC 14.2 | 31.146 | 13,184 | 0.726 | 14,384 |
+| Clang 18.1.8 | 66.057 | 89,816 | 0.745 | 14,472 |
+| Rust 1.88 | 106.791 | 93,216 | 0.947 | 344,816 |
+| Zig 0.15.2 | 109.566 | 97,072 | 0.238 | 4,856 |

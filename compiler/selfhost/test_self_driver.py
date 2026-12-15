@@ -1663,6 +1663,24 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         execute(direct, expected)
         execute(reference, expected)
 
+    for first, second, initial, expected in (
+        (6, 6, 0, 42), (0, 6, 0, 30), (6, 0, 0, 12),
+        (0, 1, 2147483647, -signal.SIGILL),
+    ):
+        source = work / f"native-sequential-loop-{first}-{second}.nirmal"
+        source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਬਦਲ value = {initial}; ਬਦਲ i = 0; "
+            f"ਜਦਤੱਕ i < {first} {{ value = value + 2; i = i + 1; }} ਬਦਲ j = 0; "
+            f"ਜਦਤੱਕ j < {second} {{ value = value + 5; j = j + 1; }} ਵਾਪਸ value; }}\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
     long_chain = work / "native-large-code.nirmal"
     count = 640
     long_chain.write_text(

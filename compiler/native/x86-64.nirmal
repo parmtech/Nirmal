@@ -1078,7 +1078,7 @@
     }
 }
 
-ਕੰਮ instruction(line: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਤਰਕ {
+ਕੰਮ emit_store(line: ਲਿਖਤ) -> ਤਰਕ {
     ਰੱਖ length = ਲੰਬਾਈ(line);
     ਜੇ begins(line, "store %x ") {
         ਰੱਖ comma = find_byte(line, 9, 44);
@@ -1113,7 +1113,6 @@
         slot_kind[dest] = 35;
         ਵਾਪਸ ਸੱਚ;
     }
-    ਜੇ begins(line, "call void @") { ਵਾਪਸ emit_call(line, ir, 3); }
     ਜੇ begins(line, "store i8 ") {
         ਰੱਖ comma = find_byte(line, 9, 44);
         ਜੇ ਟੁਕੜਾ(line, comma, 5) != ",ptr " ||
@@ -1161,7 +1160,13 @@
         slot_kind[id] = address_kind + 1;
         ਵਾਪਸ ਸੱਚ;
     }
+    ਵਾਪਸ ਝੂਠ;
+}
 
+ਕੰਮ instruction(line: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ begins(line, "store ") { ਵਾਪਸ emit_store(line); }
+    ਜੇ begins(line, "call void @") { ਵਾਪਸ emit_call(line, ir, 3); }
+    ਰੱਖ length = ਲੰਬਾਈ(line);
     ਰੱਖ equal = find_byte(line, 0, 61);
     ਜੇ equal >= length { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ name = ਟੁਕੜਾ(line, 0, equal);
@@ -2236,27 +2241,26 @@
             ਰੱਖ label_end = find_byte(ir, end + 1, 10);
             ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, label_end - end - 1));
             ਰੱਖ target = slot_id(ਟੁਕੜਾ(line, 9, ਲੰਬਾਈ(line) - 9), 76);
-            ਜੇ has_split[0] && !pending_arm[0] && !join_pending[0] && !join_done[0] &&
-                loop_state[0] == 0 && target >= 0 && target == following &&
-                has_loop_back_edge(ir, label_end + 1, target) {
-                // The true arm returned. The remaining path can start a loop
-                // using its own snapshot, without merging a returned arm.
-                has_split[0] = ਝੂਠ;
-            }
-            ਜੇ loop_state[0] == 2 && target >= 0 && target == following &&
-                !used_label[target] && has_loop_back_edge(ir, label_end + 1, target) {
+            ਰੱਖ forward = target >= 0 && target == following && !used_label[target] &&
+                (!has_trap_label[0] || trap_label[0] != target);
+            ਜੇ loop_state[0] == 2 && forward && has_loop_back_edge(ir, label_end + 1, target) {
                 at = emit_inner_loop(ir, label_end + 1, target, 0);
                 ਜੇ at < 0 { ਵਾਪਸ -1; }
                 block = short_join_label[0];
             } ਨਹੀਂਤਾਂ {
-                ਜੇ has_split[0] && !join_done[0] {
+                ਜੇ forward && !pending_arm[0] && !join_pending[0] &&
+                    (loop_state[0] == 0 || loop_state[0] == 3) {
+                    ਜੇ has_loop_back_edge(ir, label_end + 1, target) {
+                        // A new loop takes its own snapshot after the previous region.
+                        has_split[0] = ਝੂਠ;
+                        join_done[0] = ਝੂਠ;
+                        loop_state[0] = 0;
+                        ਜੇ !emit_loop_edge(target, following) { ਵਾਪਸ -1; }
+                    } ਨਹੀਂਤਾਂ ਜੇ has_split[0] && !join_done[0] {
+                        ਜੇ !emit_join_edge(target, following) { ਵਾਪਸ -1; }
+                    } ਨਹੀਂਤਾਂ { used_label[target] = ਸੱਚ; }
+                } ਨਹੀਂਤਾਂ ਜੇ has_split[0] && !join_done[0] {
                     ਜੇ !emit_join_edge(target, following) { ਵਾਪਸ -1; }
-                } ਨਹੀਂਤਾਂ ਜੇ loop_state[0] == 0 && target >= 0 && target == following &&
-                    !used_label[target] && (!has_trap_label[0] || trap_label[0] != target) &&
-                    !has_loop_back_edge(ir, label_end + 1, target) {
-                    // A forward edge to the next block needs no machine jump.
-                    // A real loop header is also targeted by its later back edge.
-                    used_label[target] = ਸੱਚ;
                 } ਨਹੀਂਤਾਂ ਜੇ !emit_loop_edge(target, following) { ਵਾਪਸ -1; }
                 block = following;
                 at = label_end + 1;
