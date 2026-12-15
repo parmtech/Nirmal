@@ -356,3 +356,23 @@ preserve the loop. Measurements use the same seven builds and 41 runs.
 | Clang 18.1.8 | 58.504 | 92,180 | 1.018 | 14,472 |
 | Rust 1.88 | 92.069 | 97,720 | 1.238 | 344,816 |
 | Zig 0.15.2 | 94.489 | 97,104 | 0.533 | 4,856 |
+
+The next run used compact stack addressing and shared the existing stack
+slots for the fields of checked arithmetic results. The compiler still
+checks the same overflow flags. The source and measurement procedure were
+the same as in the one-million-update loop above.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native folded storage address | 3.062 | 1,052 | 4.282 | 562 |
+| Nirmal native compact stack accesses | 2.448 | 1,052 | 3.688 | 462 |
+| Nirmal LLVM | 75.810 | 82,800 | 1.244 | 22,544 |
+| GCC 14.2 | 36.686 | 14,592 | 1.105 | 14,384 |
+| Clang 18.1.8 | 67.638 | 92,036 | 1.139 | 14,472 |
+| Rust 1.88 | 129.778 | 99,416 | 1.411 | 344,816 |
+| Zig 0.15.2 | 118.233 | 97,060 | 0.593 | 4,856 |
+
+An alternating 101-run check measured the same loop at 3.961 ms before
+and 3.369 ms after the stack change. The earlier wide-integer call probe
+also improved from 0.985 ms to 0.924 ms, with its executable shrinking from
+978 to 759 bytes. All those runs returned their expected exit status.

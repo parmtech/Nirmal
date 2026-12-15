@@ -745,6 +745,15 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     compile("build",storage,work/"storage-ok","--single-core")
     execute(work/"storage-ok")
 
+    # Exercise the final positive disp8 stack slot and the first disp32 slot.
+    stack_source = work / "native-stack-displacements.nirmal"
+    stack_binary = work / "native-stack-displacements"
+    locals_source = " ".join(f"ਬਦਲ a{i}: ਪੂਰਨ੩੨ = {i};" for i in range(40))
+    stack_source.write_text(f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {locals_source} "
+                            "ਵਾਪਸ a31 + a32 - a39 + 18; }\n", encoding="utf-8")
+    run("build", stack_source, "--native", "-o", stack_binary, env=native_env)
+    execute(stack_binary)
+
     # Keep both integer widths and two differently aligned storage objects
     # live across calls. The initial reads exercise loader zero-fill.
     storage_source = (

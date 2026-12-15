@@ -153,13 +153,23 @@
 }
 
 ਕੰਮ load_eax_at(offset: ਪੂਰਨ੩੨) {
-    emit(2393227, 3); // 8b 84 24: mov eax,[rsp+disp32]
-    emit(ਜਾਂਚਬਦਲੀ(offset), 4);
+    ਜੇ offset < 128 {
+        emit(2376843, 3); // 8b 44 24: mov eax,[rsp+disp8]
+        emit(ਜਾਂਚਬਦਲੀ(offset), 1);
+    } ਨਹੀਂਤਾਂ {
+        emit(2393227, 3); // 8b 84 24: mov eax,[rsp+disp32]
+        emit(ਜਾਂਚਬਦਲੀ(offset), 4);
+    }
 }
 
 ਕੰਮ store_eax_at(offset: ਪੂਰਨ੩੨) {
-    emit(2393225, 3); // 89 84 24: mov [rsp+disp32],eax
-    emit(ਜਾਂਚਬਦਲੀ(offset), 4);
+    ਜੇ offset < 128 {
+        emit(2376841, 3); // 89 44 24: mov [rsp+disp8],eax
+        emit(ਜਾਂਚਬਦਲੀ(offset), 1);
+    } ਨਹੀਂਤਾਂ {
+        emit(2393225, 3); // 89 84 24: mov [rsp+disp32],eax
+        emit(ਜਾਂਚਬਦਲੀ(offset), 4);
+    }
 }
 
 ਕੰਮ load_eax(id: ਪੂਰਨ੩੨) {
@@ -711,13 +721,16 @@
         ਜੇ field != ",0" && field != ",1" { ਵਾਪਸ ਝੂਠ; }
         ਰੱਖ pair = slot_id(ਟੁਕੜਾ(rhs, start, comma - start), 116);
         ਜੇ pair < 0 || slot_kind[pair] != pair_kind { ਵਾਪਸ ਝੂਠ; }
+        // Both fields are immutable within the lifetime of the SSA value.
+        // Its extracts can share the existing slots, including on loop edges.
+        slot_defined[result] = ਸੱਚ;
+        slot_offset[result] = slot_offset[pair];
         ਜੇ field == ",1" {
-            load_eax_at(slot_offset[pair] + flag_offset);
+            slot_offset[result] = slot_offset[result] + flag_offset;
             kind = 4;
-        } ਨਹੀਂਤਾਂ {
-            load_integer(slot_offset[pair], wide);
-            ਜੇ wide { kind = 8; }
-        }
+        } ਨਹੀਂਤਾਂ ਜੇ wide { kind = 8; }
+        slot_kind[result] = kind;
+        ਵਾਪਸ ਸੱਚ;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i32 ") || begins(rhs, "srem i32 ") {
         ਜੇ !emit_pair(rhs, 9) || !emit_division(begins(rhs, "srem i32 ")) {
             ਵਾਪਸ ਝੂਠ;
