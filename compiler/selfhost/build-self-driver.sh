@@ -17,8 +17,12 @@ set +e
 rc=$?
 set -e
 test "$rc" = 42
-"$clang" -O2 -c "$compiler/src/host_io.c" -I "$compiler/src" -o "$out/nirmal-host-io.o"
-"$clang" -std=c11 -Wall -Wextra -Werror -O2 -c "$here/driver_posix.c" -o "$out/driver-posix.o"
+"$clang" -O2 -c "$compiler/src/host_io.c" -I "$compiler/src" -o "$out/nirmal-host-io.o" &
+host_io_job=$!
+status=0
+"$clang" -std=c11 -Wall -Wextra -Werror -O2 -c "$here/driver_posix.c" -o "$out/driver-posix.o" || status=$?
+wait "$host_io_job"
+test "$status" -eq 0
 candidate=$(mktemp "$out/.nirmal-self.XXXXXX")
 trap 'rm -f -- "$candidate"' EXIT
 "$clang" -Os "$out/driver.ll" "$out/driver-posix.o" "$out/nirmal-host-io.o" -o "$candidate"
