@@ -33,8 +33,9 @@ CI: exact-head debug/release/native/QEMU, existing differential suite and bootst
 `nirmal-self build INPUT --native -o NEW_FILE` sends the checked emitter IR
 to a Nirmal-written x86-64 backend. It writes a freestanding position-independent
 Linux executable when the entry contains a straight-line i32 return, local
-i32 loads and stores, and supported integer operations. Checked arithmetic
-that branches to a shared overflow trap is supported. Signed division and
+i32 loads and stores, and supported integer operations. Signed i32 addition,
+subtraction and multiplication support two runtime operands and branch to
+the shared trap on overflow. Signed division and
 remainder trap on a zero divisor and on the signed minimum divided by −1.
 Other control flow,
 calls, and unsupported IR fail before publication.
@@ -64,3 +65,18 @@ the run times primarily measure process startup and output layout.
 | Clang 18.1.8 | 82.252 | 0.751 | 14,472 |
 | Rust 1.88 | 115.429 | 1.072 | 344,816 |
 | Zig 0.15.2 | 523.100 | 0.306 | 29,288 |
+
+A second probe used checked multiplication, addition, and subtraction with
+locals `x = -6` and `y = -7` and returned `x * y + x - y`. Each executable
+returned 43. The same modes and sample counts give the following medians.
+As in the division probe, the locals are compile-time constants and the
+run times mostly measure process startup.
+
+| Tool | Build (ms) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: |
+| Nirmal native | 4.411 | 0.268 | 559 |
+| Nirmal LLVM | 121.830 | 0.881 | 22,520 |
+| GCC 14.2 | 50.256 | 0.758 | 14,384 |
+| Clang 18.1.8 | 92.313 | 0.789 | 14,472 |
+| Rust 1.88 | 139.629 | 1.096 | 344,816 |
+| Zig 0.15.2 | 602.871 | 0.280 | 29,288 |

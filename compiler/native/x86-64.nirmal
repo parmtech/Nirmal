@@ -79,14 +79,22 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ load_eax(id: ਪੂਰਨ੩੨) {
+ਕੰਮ load_eax_at(offset: ਪੂਰਨ੩੨) {
     emit(2393227, 3); // 8b 84 24: mov eax,[rsp+disp32]
-    emit(ਜਾਂਚਬਦਲੀ(slot_offset[id]), 4);
+    emit(ਜਾਂਚਬਦਲੀ(offset), 4);
+}
+
+ਕੰਮ store_eax_at(offset: ਪੂਰਨ੩੨) {
+    emit(2393225, 3); // 89 84 24: mov [rsp+disp32],eax
+    emit(ਜਾਂਚਬਦਲੀ(offset), 4);
+}
+
+ਕੰਮ load_eax(id: ਪੂਰਨ੩੨) {
+    load_eax_at(slot_offset[id]);
 }
 
 ਕੰਮ store_eax(id: ਪੂਰਨ੩੨) {
-    emit(2393225, 3); // 89 84 24: mov [rsp+disp32],eax
-    emit(ਜਾਂਚਬਦਲੀ(slot_offset[id]), 4);
+    store_eax_at(slot_offset[id]);
 }
 
 ਕੰਮ emit_operand(operand: ਲਿਖਤ) -> ਤਰਕ {
@@ -189,6 +197,42 @@
     ਵਾਪਸ -1;
 }
 
+ਕੰਮ emit_binary_opcode(opcode: ਪੂਰਨ੬੪) {
+    ਜੇ opcode > 65535 { emit(opcode, 3); }
+    ਨਹੀਂਤਾਂ { emit(opcode, 2); }
+}
+
+ਕੰਮ emit_checked_arithmetic(rhs: ਲਿਖਤ, result: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ prefix = "call { i32,i1 } @llvm.s";
+    ਰੱਖ op_at = ਲੰਬਾਈ(prefix);
+    ਰੱਖ operation = ਟੁਕੜਾ(rhs, op_at, 3);
+    ਜੇ operation != "add" && operation != "sub" && operation != "mul" {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ signature = ".with.overflow.i32(i32 ";
+    ਜੇ ਟੁਕੜਾ(rhs, op_at + 3, ਲੰਬਾਈ(signature)) != signature { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ start = op_at + 3 + ਲੰਬਾਈ(signature);
+    ਰੱਖ length = ਲੰਬਾਈ(rhs);
+    ਰੱਖ comma = find_byte(rhs, start, 44);
+    ਜੇ comma + 6 >= length || ਟੁਕੜਾ(rhs, comma, 5) != ",i32 " ||
+        ਬਾਈਟ(rhs, length - 1) != 41 ||
+        !emit_operand(ਟੁਕੜਾ(rhs, start, comma - start)) { ਵਾਪਸ ਝੂਠ; }
+    emit(49545, 2); // mov ecx,eax
+    ਜੇ !emit_operand(ਟੁਕੜਾ(rhs, comma + 5, length - comma - 6)) ||
+        !reserve_slot(result, 5) { ਵਾਪਸ ਝੂਠ; }
+
+    // Store the wrapped i32 and the i1 overflow flag in adjacent slots.
+    // SETO must read the flags from the signed arithmetic instruction.
+    slots_used[0] = slots_used[0] + 1;
+    emit_binary_opcode(binary_opcode(operation));
+    emit(12619791, 3); // seto al
+    emit(12629519, 3); // movzx eax,al
+    store_eax_at(slot_offset[result] + 4);
+    emit(51337, 2); // mov eax,ecx
+    store_eax(result);
+    ਵਾਪਸ ਸੱਚ;
+}
+
 ਕੰਮ instruction(line: ਲਿਖਤ) -> ਤਰਕ {
     ਰੱਖ length = ਲੰਬਾਈ(line);
     ਜੇ begins(line, "store i32 ") {
@@ -235,6 +279,19 @@
         }
         emit(51337, 2); // mov eax,ecx
         kind = 4;
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call { i32,i1 } @llvm.s") {
+        ਵਾਪਸ emit_checked_arithmetic(rhs, result);
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "extractvalue { i32,i1 } ") {
+        ਰੱਖ start = ਲੰਬਾਈ("extractvalue { i32,i1 } ");
+        ਰੱਖ comma = find_byte(rhs, start, 44);
+        ਰੱਖ field = ਟੁਕੜਾ(rhs, comma, ਲੰਬਾਈ(rhs) - comma);
+        ਜੇ field != ",0" && field != ",1" { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ pair = slot_id(ਟੁਕੜਾ(rhs, start, comma - start), 116);
+        ਜੇ pair < 0 || slot_kind[pair] != 5 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ field == ",1" {
+            load_eax_at(slot_offset[pair] + 4);
+            kind = 4;
+        } ਨਹੀਂਤਾਂ { load_eax(pair); }
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i32 ") || begins(rhs, "srem i32 ") {
         ਜੇ !emit_pair(rhs, 9) || !emit_division(begins(rhs, "srem i32 ")) {
             ਵਾਪਸ ਝੂਠ;
@@ -244,8 +301,7 @@
         ਰੱਖ opcode = binary_opcode(ਟੁਕੜਾ(rhs, 0, space));
         ਜੇ opcode < 0 || ਟੁਕੜਾ(rhs, space, 5) != " i32 " ||
             !emit_pair(rhs, space + 5) { ਵਾਪਸ ਝੂਠ; }
-        ਜੇ opcode > 65535 { emit(opcode, 3); }
-        ਨਹੀਂਤਾਂ { emit(opcode, 2); }
+        emit_binary_opcode(opcode);
         emit(51337, 2); // mov eax,ecx
     }
     ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
