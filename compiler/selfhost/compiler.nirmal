@@ -10,6 +10,7 @@
 ਬਾਹਰੀ ਕੰਮ nh_readbyte(slot: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_publish(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_show(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_native() -> ਪੂਰਨ੩੨;
 
 ਕੰਮ ਦਲੀਲਪਾਓ(s: ਲਿਖਤ) -> ਤਰਕ {
     ਜੇ ਲੰਬਾਈ(s) == 0 || nh_begin() != 0 { ਵਾਪਸ ਝੂਠ; }
@@ -25,10 +26,15 @@
 }
 ਕੰਮ ਵਰਤੋਂ() {
     ਲਿਖੋ("nirmal-self 0.1 (experimental Nirmal driver)\n");
-    ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--export NAME=ALIAS] [--extern-symbol NAME=SYMBOL] [--single-core] [-O0|-O2|-O3] [-o NEW_FILE] [--clang PATH] [--native]\n");
+    ਜੇ nh_native() != 0 {
+        ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--export NAME=ALIAS] [--extern-symbol NAME=SYMBOL] [--single-core] [-o NEW_FILE]\n");
+    } ਨਹੀਂਤਾਂ {
+        ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--export NAME=ALIAS] [--extern-symbol NAME=SYMBOL] [--single-core] [-O0|-O2|-O3] [-o NEW_FILE] [--clang PATH] [--native]\n");
+    }
     ਲਿਖੋ("Target: x86-64 Linux. Native objects support --entry and --export. Output files must not already exist.\n");
     ਲਿਖੋ("link OBJECT... -o NEW_FILE links Nirmal native objects into a static executable.\n");
-    ਲਿਖੋ("emit-obj/build require -o; check has no output. Float flags: --fma-contract --float-reassoc.\n");
+    ਲਿਖੋ("emit-obj/build require -o. Check has no output.\n");
+    ਜੇ nh_native() == 0 { ਲਿਖੋ("Float flags: --fma-contract --float-reassoc.\n"); }
 }
 ਕੰਮ ਏਲਫ(slot: ਪੂਰਨ੩੨, object: ਤਰਕ) -> ਤਰਕ {
     ਜੇ nh_readbyte(slot,0) != 127 || nh_readbyte(slot,1) != 69
@@ -110,7 +116,7 @@
             opt = i;
             i = i+1;
         } ਨਹੀਂਤਾਂ ਜੇ a == "--native" {
-            ਜੇ native || (action != "build" && action != "emit-obj") { ਵਾਪਸ 2; }
+            ਜੇ native { ਵਾਪਸ 2; }
             native = ਸੱਚ;
             i = i + 1;
         } ਨਹੀਂਤਾਂ ਜੇ a == "--single-core" {
@@ -133,6 +139,7 @@
         }
     }
     ਜੇ count == 0 || ((action == "build" || action == "emit-obj") && out < 0) { ਵਾਪਸ 2; }
+    ਜੇ nh_native() != 0 { native = ਸੱਚ; }
     ਰੱਖ native_object = native && action == "emit-obj";
     ਜੇ native && (cc >= 0 || opt >= 0 || fma || reassoc) {
         ਵਾਪਸ 2;
@@ -151,6 +158,11 @@
     // Emitter exit 42 is required before using private IR.
     ਜੇ nh_run(0, 0) != 42 { ਵਾਪਸ 1; }
     ਜੇ native {
+        ਜੇ action == "check" { ਵਾਪਸ 0; }
+        ਜੇ action == "emit-ir" {
+            ਜੇ out < 0 { ਵਾਪਸ nh_show(0); }
+            ਵਾਪਸ nh_publish(0);
+        }
         ਜੇ !ਸਾਥੀ("nirmal-native") || nh_slot(0) != 0 { ਵਾਪਸ 1; }
         ਜੇ native_object {
             ਜੇ !ਦਲੀਲਪਾਓ("--emit-object") { ਵਾਪਸ 1; }
@@ -241,7 +253,7 @@
         }
         at = end + 1;
     }
-    ਜੇ found != 9 { ਵਾਪਸ 1; }
+    ਜੇ found != 10 { ਵਾਪਸ 1; }
     ਵਾਪਸ 0;
 }
 

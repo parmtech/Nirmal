@@ -4,6 +4,7 @@
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 compiler=$(dirname "$here")
+. "$here/native-tool-ir.sh"
 seed=$(CDPATH= cd -- "$1" && pwd)
 parent=$(CDPATH= cd -- "$(dirname -- "$2")" && pwd)
 output="$parent/$(basename -- "$2")"
@@ -19,14 +20,8 @@ emit_ir() {
     test "$status" = 42
 }
 emit_ir "$here/emitter.nirmal" > "$stage/emitter.ll"
-emit_ir "$compiler/native/emitter-linux.nirmal" --driver-strict --single-core --driver-library \
-    --extern-symbol linux_arg=link_linux_arg --extern-symbol emitter_entry=native_hosted_entry \
-    --extern-symbol native_open=link_linux_open --extern-symbol native_read=link_linux_read \
-    --extern-symbol native_write=link_linux_write --extern-symbol native_close=link_linux_close \
-    --extern-symbol native_unmap=emitter_unmap --extern-symbol native_block_sigpipe=emitter_block_sigpipe \
-    --extern-symbol native_map=native_map --extern-symbol native_address=native_address \
-    --extern-symbol native_pointer=native_pointer --extern-symbol copy_bytes=memcpy \
-    > "$stage/emitter-linux.ll"
+emit_linux_host_ir "$emitter" "$compiler" "$compiler/native/emitter-main-linux.nirmal" \
+    "$stage/emitter-linux.ll" --extern-symbol emitter_entry=native_hosted_entry
 "$seed/nirmal-native" "$stage/emitter.ll" --emit-object --hosted-entry > "$stage/emitter.o"
 "$seed/nirmal-native" "$stage/emitter-linux.ll" --emit-object --emitter-runtime > "$stage/emitter-linux.o"
 "$seed/nirmal-native" --write-native-runtime > "$stage/emitter-start.o"

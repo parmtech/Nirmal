@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Text, arguments and file I/O for the freestanding Linux emitter.
 ਬਾਹਰੀ ਕੰਮ linux_arg(argv: ਪੂਰਨ੬੪, index: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
-ਬਾਹਰੀ ਕੰਮ emitter_entry() -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ native_open(path: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ native_read(fd: ਪੂਰਨ੩੨, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
 ਬਾਹਰੀ ਕੰਮ native_write(fd: ਪੂਰਨ੩੨, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
@@ -209,7 +208,7 @@
     ਵਾਪਸ buffer;
 }
 
-ਜਨਤਕ ਕੰਮ native_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+ਕੰਮ initialize_host(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
     argument_count[0] = argc;
     argument_vector[0] = argv;
     ਜੇ native_block_sigpipe() != 0 { ਵਾਪਸ 74; }
@@ -220,7 +219,10 @@
     output_address[0] = out_address;
     ਰੱਖ name_address = native_address(path);
     path_address[0] = name_address;
-    ਰੱਖ status = emitter_entry();
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ finish_host(status: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ !flush_output() { ਵਾਪਸ 74; }
     ਵਾਪਸ status;
 }

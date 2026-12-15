@@ -1260,6 +1260,91 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         env=rebuild_env, capture_output=True, timeout=15,
     )
     assert result.returncode == 0 and result.stdout.startswith(b"\x7fELF"), result.stderr
+    # Rebuild the complete CLI with only the trusted Nirmal toolchain.
+    driver_rebuild = root / "compiler/selfhost/rebuild-native-driver.sh"
+    native_driver_one = work / "native installed driver one"
+    native_driver_two = work / "native installed driver two"
+    for seed, destination in ((complete_native_tools, native_driver_one),
+                              (native_driver_one, native_driver_two)):
+        result = subprocess.run([driver_rebuild, seed, destination], env=rebuild_env,
+                                capture_output=True, timeout=90)
+        assert result.returncode == 0, (result.stdout, result.stderr)
+    for name in ("nirmal-self", "nirmal-emitter", "nirmal-native", "nirmal-link"):
+        binary = (native_driver_two / name).read_bytes()
+        assert (native_driver_one / name).read_bytes() == binary, name
+        assert binary.startswith(b"\x7fELF\x02\x01"), name
+        phoff = int.from_bytes(binary[32:40], "little")
+        phsize = int.from_bytes(binary[54:56], "little")
+        phcount = int.from_bytes(binary[56:58], "little")
+        assert phsize == 56 and phcount > 0, name
+        assert all(
+            int.from_bytes(binary[phoff + i * phsize:phoff + i * phsize + 4], "little") not in (2, 3)
+            for i in range(phcount)
+        ), name  # Neither PT_DYNAMIC nor PT_INTERP.
+    assert (native_driver_two / "driver.ll").read_bytes() == driver_ir.read_bytes()
+
+    native_cli = native_driver_two / "nirmal-self"
+    native_work = work / "native products ਪੰਜਾਬੀ"
+    native_work.mkdir()
+    cli_source = native_work / "source ਪੰਜਾਬੀ.nirmal"
+    cli_source.write_text("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n", encoding="utf-8")
+
+    def native_cli_run(*args, status=0):
+        result = subprocess.run([native_cli, *args], cwd=native_work, env=native_env,
+                                capture_output=True, timeout=20)
+        assert result.returncode == status, (args, result.returncode, result.stderr)
+        return result
+
+    native_cli_run("check", cli_source)
+    assert b"--clang" not in native_cli_run("--help").stdout
+    native_cli_run("check", cli_source, "--clang", clang, status=2)
+    native_cli_run("--check-host-abi", bridge, native_driver_two / "driver.ll")
+    cli_ir = native_cli_run("emit-ir", cli_source, "--entry", "ਮੁੱਖ").stdout
+    assert b"ret i32 42" in cli_ir
+    native_cli_run("emit-ir", cli_source, "--entry", "ਮੁੱਖ", "-o", "saved IR.ll")
+    assert (native_work / "saved IR.ll").read_bytes() == cli_ir
+    cli_binary = native_work / "native ਖੇਡ"
+    native_cli_run("build", cli_source, "-o", cli_binary)
+    execute(cli_binary)
+    cli_object = native_work / "native ਖੇਡ.o"
+    native_cli_run("emit-obj", cli_source, "--entry", "ਮੁੱਖ", "-o", cli_object)
+    cli_linked = native_work / "linked ਖੇਡ"
+    native_cli_run("link", cli_object, "-o", cli_linked)
+    execute(cli_linked)
+    overflow_source = native_work / "overflow.nirmal"
+    overflow_source.write_text(
+        "ਕੰਮ ਵਧਾਓ(value: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ value + 1; }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਵਧਾਓ(2147483647); }\n",
+        encoding="utf-8",
+    )
+    overflow_binary = native_work / "overflow probe"
+    native_cli_run("build", overflow_source, "-o", overflow_binary)
+    execute(overflow_binary, -signal.SIGILL)
+
+    cli_bad = native_work / "invalid source.nirmal"
+    cli_bad.write_text("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅਣਜਾਣ; }\n", encoding="utf-8")
+    result = native_cli_run("build", cli_bad, "-o", "rejected", status=1)
+    assert b"invalid function body" in result.stderr and not (native_work / "rejected").exists()
+    target = native_work / "protected"
+    target.write_bytes(b"existing output")
+    target_link = native_work / "protected-link"
+    target_link.symlink_to(target)
+    native_cli_run("build", cli_source, "-o", target, status=1)
+    native_cli_run("build", cli_source, "-o", target_link, status=1)
+    assert target.read_bytes() == b"existing output" and target_link.is_symlink()
+
+    contested = native_work / "contested output"
+    contenders = [
+        subprocess.Popen([native_cli, "build", cli_source, "-o", contested], cwd=native_work,
+                         env=native_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        for _ in range(2)
+    ]
+    for contender in contenders:
+        contender.communicate(timeout=20)
+    assert sorted(contender.returncode for contender in contenders) == [0, 1]
+    execute(contested)
+    assert not list(native_work.glob(".nirmal-self-*"))
+
     runtime_objects = [emitter_two / name for name in
                        ("emitter-start.o", "emitter-system.o", "emitter-linux.o")]
     argv_bin = argv_source.with_suffix(".native")

@@ -1124,5 +1124,50 @@ measured 1.082 ms and 384 KiB median peak RSS in a new 101-run comparison
 on the same `/bin/true` workload. Its executable was 15,341 bytes.
 In that comparison GCC, Clang, Rust and Zig measured 1.644, 1.716,
 1.979 and 1.113 ms respectively, with median peak RSS of 384, 384,
-1,072 and 384 KiB. The installed CLI's private staging and atomic file
-publication still use the existing POSIX bridge.
+1,072 and 384 KiB. The hosted CLI's private staging and atomic file publication use its
+existing POSIX bridge. The freestanding driver has its own path below.
+
+
+### Freestanding installed compiler
+
+On Linux x86-64, use the trusted Nirmal seed kit to rebuild all four
+executables:
+
+```sh
+compiler/selfhost/rebuild-native-driver.sh /path/to/seed /path/to/nirmal-kit
+/path/to/nirmal-kit/nirmal-self check example.nirmal
+/path/to/nirmal-kit/nirmal-self build example.nirmal -o example
+```
+
+The kit contains `nirmal-self`, `nirmal-emitter`, `nirmal-native`, and
+`nirmal-link`. The script refreshes the backend from the seed before
+building the driver. It uses ordinary shell utilities to assemble the
+kit. The four executables have no ELF interpreter or dynamic section.
+`check` and `emit-ir` use the Nirmal frontend. `emit-obj`, `build`,
+and `link` use the supported native backend and linker surface. The
+existing hosted path remains available for the larger LLVM backend
+surface.
+
+The native driver opens a private staging directory with separate
+descriptors for it and the output parent. It creates artifacts
+exclusively, verifies regular files, and creates final outputs with
+`linkat` so concurrent builds cannot overwrite each other. It relays
+the frontend's diagnostic and removes its staging files on normal
+return. The installed suite rebuilds the entire kit twice, compares
+the executables byte for byte, and exercises the compiler with an
+empty PATH. It checks success for the five CLI actions, rejection of
+invalid input, checked overflow, existing files and symlinks, and a
+race over the same output filename.
+
+The following is a nine-run comparison compiling a program that exits
+with status 42. Build measurements include the driver and subprocesses.
+The small program measures startup and fixed compiler costs.
+
+| Compiler | Median build (ms) | Median build peak RSS (KiB) | Output (B) | Median run (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal freestanding | 1.382 | 868 | 192 | 0.234 |
+| Nirmal hosted driver, native backend | 2.559 | 920 | 192 | 0.251 |
+| GCC 14.2 | 34.266 | 12,416 | 14,384 | 0.890 |
+| Clang 18.1.8 | 64.165 | 87,724 | 14,472 | 0.834 |
+| Rust 1.88 | 102.834 | 85,016 | 344,816 | 1.136 |
+| Zig 0.15.2 | 116.796 | 97,124 | 4,856 | 0.252 |

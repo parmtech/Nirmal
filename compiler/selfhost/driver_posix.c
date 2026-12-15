@@ -25,6 +25,9 @@ extern const uint8_t *nirmal_arg(int32_t, int32_t *);
 #define nh_readbyte pub27327632
 #define nh_publish pub28545236
 #define nh_show pub1702787
+#define nh_native pub520115
+
+int32_t nh_native(void) { return 0; }
 
 static char **args;
 static size_t argc_, cap, length, capacity;
