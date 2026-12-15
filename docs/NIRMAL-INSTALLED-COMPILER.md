@@ -898,3 +898,27 @@ object from the same input.
 This is a fixed point for the code generator. The installed build still
 uses Clang to build the ordinary driver and linker, and the Nirmal
 emitter used by this test comes from the bootstrap kit.
+
+Both native tools now reproduce from source using an existing Nirmal
+emitter, backend and linker on Linux x86-64. Run the same script for each
+generation with a fresh output path under an existing directory.
+
+```sh
+compiler/selfhost/rebuild-native-tools.sh /path/to/seed-kit /path/to/generation-one
+compiler/selfhost/rebuild-native-tools.sh /path/to/generation-one /path/to/generation-two
+```
+
+The script copies the existing emitter, emits both tools' IR from
+Nirmal source, compiles their relocatable objects, emits both
+freestanding runtime objects, and links the tools. The installed suite
+runs two generations with a shell-utilities-only PATH and compares
+the IR, objects, runtimes and executables byte for byte. Loop lowering
+now handles checked work before a continue and successive loops inside
+a one-arm conditional, including the linker's read and output paths.
+
+The rebuilt linker executable was 73,873 bytes and the backend was
+266,963 bytes. Across seven source rebuilds of both tools, the
+Clang-built Nirmal seed kit took a median of 75.873 ms with a median
+peak RSS of 2,688 KiB. The fully native seed kit took 274.785 ms and
+2,816 KiB and produced the same executables. The emitter and general
+compiler driver still have their own bootstrap and host dependencies.

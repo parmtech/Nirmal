@@ -4,6 +4,7 @@
 set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 compiler=$(dirname "$here")
+. "$here/native-tool-ir.sh"
 bootstrap=$1
 out=$2
 clang=${NIRMAL_CLANG:-clang}
@@ -45,13 +46,7 @@ if [ -z "$backend_seed" ]; then
     "$clang" -O2 "$owned_backend_ir" "$out/nirmal-host-io.o" -o "$owned_backend"
     backend_seed=$owned_backend
 fi
-status=0
-"$out/nirmal-emitter" "$compiler/native/link-x86-64.nirmal" --driver-strict --single-core --driver-library \
-    --extern-symbol link_buffer=link_linux_buffer --extern-symbol link_arg_at=link_linux_arg \
-    --extern-symbol link_open=link_linux_open --extern-symbol link_read=link_linux_read \
-    --extern-symbol link_write=link_linux_write --extern-symbol link_close=link_linux_close \
-    > "$out/native-link.ll" || status=$?
-test "$status" = 42
+emit_linker_ir "$out/nirmal-emitter" "$compiler" "$out/native-link.ll"
 "$backend_seed" --write-link-runtime > "$out/native-link-runtime.o"
 "$clang" -O2 -ffreestanding -fno-stack-protector -fno-asynchronous-unwind-tables \
     -fno-unwind-tables -fno-addrsig -c "$out/native-link.ll" -o "$out/native-link.o"
@@ -64,15 +59,7 @@ if [ -z "$linker_seed" ]; then
 fi
 "$linker_seed" "$out/native-link-runtime.o" "$out/native-link.o" > "$out/nirmal-link"
 chmod u+x "$out/nirmal-link"
-status=0
-"$out/nirmal-emitter" "$compiler/native/x86-64.nirmal" "$compiler/native/backend-linux.nirmal" \
-    --driver-strict --single-core --driver-library \
-    --extern-symbol native_arg=link_linux_arg --extern-symbol native_open=link_linux_open \
-    --extern-symbol native_read=link_linux_read --extern-symbol native_write=link_linux_write \
-    --extern-symbol native_close=link_linux_close --extern-symbol native_map=native_map \
-    --extern-symbol native_text=native_text --extern-symbol native_address=native_address \
-    --extern-symbol native_pointer=native_pointer > "$out/native.ll" || status=$?
-test "$status" = 42
+emit_backend_ir "$out/nirmal-emitter" "$compiler" "$out/native.ll"
 "$backend_seed" --write-native-runtime > "$out/native-runtime.o"
 "$clang" -O2 -ffreestanding -fno-stack-protector -fno-asynchronous-unwind-tables \
     -fno-unwind-tables -fno-addrsig -c "$out/native.ll" -o "$out/native.o"

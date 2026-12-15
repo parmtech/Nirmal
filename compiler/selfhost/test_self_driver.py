@@ -1021,16 +1021,23 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     assert executed.returncode == 42, executed.stderr
     execute(driver_bin, 7)
 
-    # The native backend must compile and link its own driver, then reproduce it.
-    backend_args = [kit / "native.ll", "--emit-object", "--driver-library"]
-    first = subprocess.run([native_backend, *backend_args], env=native_env, capture_output=True, timeout=30)
-    assert first.returncode == 0 and first.stdout.startswith(b"\x7fELF"), first.stderr
-    generated_obj = work / "native-rebuilt.o"
-    generated_obj.write_bytes(first.stdout)
-    generated_backend = work / "native-rebuilt"
-    run("link", kit / "native-runtime.o", generated_obj, "-o", generated_backend, env=native_env)
-    second = subprocess.run([generated_backend, *backend_args], env=native_env, capture_output=True, timeout=30)
-    assert second.returncode == 0 and second.stdout == first.stdout, second.stderr
+    # Rebuild both tools from source with no compiler tools on PATH.
+    shell_tools = work / "shell tools"
+    shell_tools.mkdir()
+    for name in ("basename", "chmod", "cp", "dirname", "mktemp", "mv", "rm"):
+        executable = shutil.which(name, path=env["PATH"])
+        assert executable, name
+        (shell_tools / name).symlink_to(executable)
+    rebuild = root / "compiler/selfhost/rebuild-native-tools.sh"
+    first_kit = work / "native rebuild one"
+    second_kit = work / "native rebuild two"
+    rebuild_env = dict(native_env, PATH=str(shell_tools))
+    for seed, generation in ((kit, first_kit), (first_kit, second_kit)):
+        stage = subprocess.run([rebuild, seed, generation], env=rebuild_env, capture_output=True, timeout=60)
+        assert stage.returncode == 0, (stage.stdout, stage.stderr)
+    for name in ("native-link.ll", "native.ll", "native-link.o", "native.o",
+                 "native-link-runtime.o", "native-runtime.o", "nirmal-link", "nirmal-native"):
+        assert (first_kit / name).read_bytes() == (second_kit / name).read_bytes(), name
 
     text_ops = (
         "ਕੰਮ less(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { "
@@ -1776,6 +1783,39 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
             f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਬਦਲ value = {initial}; ਬਦਲ i = 0; "
             f"ਜਦਤੱਕ i < 10 {{ i = i + 1; ਜੇ i < {skip} {{ ਜਾਰੀ; }} "
             "value = value + 7; } ਵਾਪਸ value & 255; }\n", encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    for skip, initial, expected in (
+        (4, 0, 42), (10, 2147483647, 255), (9, 2147483647, -signal.SIGILL),
+    ):
+        source = work / f"native-loop-continue-body-{skip}.nirmal"
+        source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਬਦਲ value = {initial}; ਬਦਲ i = 0; "
+            f"ਜਦਤੱਕ i < 10 {{ ਜੇ i < {skip} {{ i = i + 1; ਜਾਰੀ; }} "
+            "value = value + 7; i = i + 1; } ਵਾਪਸ value & 255; }\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    for active, expected in (("ਸੱਚ", 42), ("ਝੂਠ", 0)):
+        source = work / f"native-one-arm-loops-{active}.nirmal"
+        source.write_text(
+            "ਕੰਮ f(active: ਤਰਕ) -> ਪੂਰਨ੩੨ { ਬਦਲ value = 0; ਜੇ active { "
+            "ਬਦਲ i = 0; ਜਦਤੱਕ i < 6 { value = value + 2; i = i + 1; } "
+            "ਬਦਲ j = 0; ਜਦਤੱਕ j < 6 { value = value + 5; j = j + 1; } "
+            "} ਵਾਪਸ value; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({active}); }}\n", encoding="utf-8",
         )
         direct = source.with_suffix(".native")
         reference = source.with_suffix(".llvm")

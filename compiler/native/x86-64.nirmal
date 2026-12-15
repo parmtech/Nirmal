@@ -1804,6 +1804,21 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
+ਕੰਮ loop_condition_exits_to(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨, join: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ at = start;
+    ਜਦਤੱਕ at < limit {
+        ਰੱਖ end = find_byte(ir, at, 10);
+        ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
+        ਜੇ begins(line, "br i1 ") {
+            ਰੱਖ comma = find_byte(line, find_byte(line, 6, 44) + 7, 44);
+            ਜੇ comma + 7 < ਲੰਬਾਈ(line) && ਟੁਕੜਾ(line, comma, 7) == ",label " &&
+                slot_id(ਟੁਕੜਾ(line, comma + 7, ਲੰਬਾਈ(line) - comma - 7), 76) == join { ਵਾਪਸ ਸੱਚ; }
+        }
+        at = end + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
 ਕੰਮ emit_conditional_region(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨,
                           current: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ depth >= 32 { ਵਾਪਸ -1; }
@@ -1844,15 +1859,21 @@
         }
         at = end + 1;
     }
-    ਜੇ tail < 0 || !begins(previous, "br label ") ||
-        slot_id(ਟੁਕੜਾ(previous, 9, ਲੰਬਾਈ(previous) - 9), 76) != join { ਵਾਪਸ 0; }
+    ਜੇ tail < 0 || !begins(previous, "br label ") { ਵਾਪਸ 0; }
+    ਰੱਖ last_target = slot_id(ਟੁਕੜਾ(previous, 9, ਲੰਬਾਈ(previous) - 9), 76);
+    ਰੱਖ ends_in_loop = last_target != join;
+    ਜੇ ends_in_loop {
+        ਜੇ last_target < 0 { ਵਾਪਸ 0; }
+        ਰੱਖ header = region_label_at(ir, rhs_at, tail, last_target);
+        ਜੇ header < 0 || !loop_condition_exits_to(ir, header, tail, join) { ਵਾਪਸ 0; }
+    }
     ਰੱਖ phi_at = find_byte(ir, tail, 10) + 1;
     ਰੱਖ phi_end = find_byte(ir, phi_at, 10);
     ਰੱਖ phi = ਟੁਕੜਾ(ir, phi_at, phi_end - phi_at);
     ਰੱਖ eq = find_byte(phi, 0, 61);
     ਰੱਖ prefix = "=phi i1 [";
     ਰੱਖ has_phi = ਟੁਕੜਾ(phi, eq, ਲੰਬਾਈ(prefix)) == prefix;
-    ਜੇ (!has_phi && skip_true) || (has_phi && tail == limit) { ਵਾਪਸ 0; }
+    ਜੇ (!has_phi && skip_true) || (has_phi && (tail == limit || ends_in_loop)) { ਵਾਪਸ 0; }
     // A local join cannot consume a pending outer edge or a loop exit.
     ਜੇ (pending_arm[0] || loop_state[0] == 2) && join == arm_label[0] {
         ਵਾਪਸ 0;
@@ -1908,9 +1929,17 @@
             } ਨਹੀਂਤਾਂ {
                 // The live arm after a nested return can have a local join.
                 ਰੱਖ label_end = find_byte(ir, end + 1, 10);
-                ਜੇ !enter_region_fallthrough(ir, end + 1, label_end, tail, target, join) { ਵਾਪਸ -1; }
-                block = target;
-                at = label_end + 1;
+                ਰੱਖ next_label = label_definition(ਟੁਕੜਾ(ir, end + 1, label_end - end - 1));
+                ਜੇ target >= 0 && target == next_label && has_loop_back_edge(ir, label_end + 1, target, tail) {
+                    at = emit_inner_loop(ir, label_end + 1, target, tail, join, depth + 1);
+                    ਜੇ at < 0 { ਵਾਪਸ -1; }
+                    block = short_join_label[0];
+                    ਜੇ at == tail && block == join { branched = ਸੱਚ; }
+                } ਨਹੀਂਤਾਂ {
+                    ਜੇ !enter_region_fallthrough(ir, end + 1, label_end, tail, target, join) { ਵਾਪਸ -1; }
+                    block = target;
+                    at = label_end + 1;
+                }
             }
         } ਨਹੀਂਤਾਂ ਜੇ begins(next, "br i1 ") {
             ਰੱਖ label_end = find_byte(ir, end + 1, 10);
@@ -2301,12 +2330,34 @@
     ਵਾਪਸ emit_return();
 }
 
+ਕੰਮ is_loop_continue_edge(line: ਲਿਖਤ) -> ਤਰਕ {
+    ਵਾਪਸ begins(line, "br label ") &&
+        slot_id(ਟੁਕੜਾ(line, 9, ਲੰਬਾਈ(line) - 9), 76) == loop_header_label[0];
+}
+
+ਕੰਮ emit_continue_body(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, other_at: ਪੂਰਨ੩੨, first: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 2048 {
+        short_saved_kind[i] = ਜਾਂਚਬਦਲੀ(slot_kind[i]);
+        i = i + 1;
+    }
+    ਜੇ emit_region_arm(ir, start, other_at, first, loop_header_label[0], 1) != 1 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    emit(233, 1); // jmp loop header
+    ਰੱਖ jump = code_length[0];
+    emit(0, 4);
+    patch_displacement(jump, loop_header_offset[0]);
+    i = 0;
+    ਜਦਤੱਕ i < 2048 {
+        slot_kind[i] = ਜਾਂਚਬਦਲੀ(short_saved_kind[i]);
+        i = i + 1;
+    }
+    ਵਾਪਸ !bad_output[0];
+}
+
 ਕੰਮ emit_loop_continue(ir: ਲਿਖਤ, line: ਲਿਖਤ, start: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ loop_state[0] != 2 || following < 0 || used_label[following] { ਵਾਪਸ 0; }
-    ਰੱਖ end = find_byte(ir, start, 10);
-    ਰੱਖ edge = ਟੁਕੜਾ(ir, start, end - start);
-    ਜੇ !begins(edge, "br label ") ||
-        slot_id(ਟੁਕੜਾ(edge, 9, ਲੰਬਾਈ(edge) - 9), 76) != loop_header_label[0] { ਵਾਪਸ 0; }
     ਰੱਖ first = find_byte(line, 6, 44);
     ਰੱਖ second = find_byte(line, first + 7, 44);
     ਜੇ second + 7 >= ਲੰਬਾਈ(line) || ਟੁਕੜਾ(line, first, 7) != ",label " ||
@@ -2317,18 +2368,29 @@
     ਬਦਲ other = no;
     ਬਦਲ predicate: ਪੂਰਨ੬੪ = 133; // jne loop header
     ਜੇ following == no { other = yes; predicate = 132; }
-    ਰੱਖ other_end = find_byte(ir, end + 1, 10);
-    ਜੇ used_label[other] || label_definition(ਟੁਕੜਾ(ir, end + 1, other_end - end - 1)) != other ||
+    ਜੇ used_label[other] ||
         (has_trap_label[0] && (following == trap_label[0] || other == trap_label[0])) { ਵਾਪਸ 0; }
+    ਰੱਖ other_at = region_label_at(ir, start, ਲੰਬਾਈ(ir), other);
+    ਜੇ other_at <= start { ਵਾਪਸ 0; }
+    ਬਦਲ tail_at = other_at - 2;
+    ਜਦਤੱਕ tail_at >= start && ਬਾਈਟ(ir, tail_at) != 10 { tail_at = tail_at - 1; }
+    tail_at = tail_at + 1;
+    ਜੇ !is_loop_continue_edge(ਟੁਕੜਾ(ir, tail_at, other_at - tail_at - 1)) { ਵਾਪਸ 0; }
     ਜੇ !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
     emit(49285, 2); // test eax,eax
-    ਰੱਖ jump = emit_builtin_jump(predicate);
-    patch_displacement(jump, loop_header_offset[0]);
-    ਜੇ bad_output[0] { ਵਾਪਸ -1; }
     used_label[following] = ਸੱਚ;
+    ਜੇ tail_at == start {
+        ਰੱਖ jump = emit_builtin_jump(predicate);
+        patch_displacement(jump, loop_header_offset[0]);
+    } ਨਹੀਂਤਾਂ {
+        ਰੱਖ skip = emit_builtin_jump(predicate ^ 1);
+        ਜੇ !emit_continue_body(ir, start, other_at, following) { ਵਾਪਸ -1; }
+        patch_displacement(skip, code_length[0]);
+    }
+    ਜੇ bad_output[0] { ਵਾਪਸ -1; }
     used_label[other] = ਸੱਚ;
     short_join_label[0] = other;
-    ਵਾਪਸ other_end + 1;
+    ਵਾਪਸ find_byte(ir, other_at, 10) + 1;
 }
 
 ਕੰਮ translate_body(ir: ਲਿਖਤ, start_at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
