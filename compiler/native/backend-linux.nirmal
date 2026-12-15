@@ -101,6 +101,6 @@
     ਰੱਖ buffer = native_map(32768);
     ਜੇ buffer == ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; }
     backend_address[0] = native_address(buffer);
-    ਜੇ mode >= 3 { ਵਾਪਸ backend_run(mode, ""); }
+    ਜੇ mode == 3 || mode == 4 { ਵਾਪਸ backend_run(mode, ""); }
     ਵਾਪਸ backend_run(mode, read_ir(input));
 }

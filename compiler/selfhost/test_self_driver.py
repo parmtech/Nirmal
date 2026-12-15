@@ -355,7 +355,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
                                       env=native_env, stdout=full, stderr=subprocess.PIPE, timeout=10)
     assert failed_write.returncode == 1
     oversized = work / "oversized.o"
-    oversized.write_bytes((work / "entry.o").read_bytes().ljust(262145, b"\0"))
+    oversized.write_bytes((work / "entry.o").read_bytes().ljust(524289, b"\0"))
     invalid_input = subprocess.run([linker, oversized, native_obj], cwd=work,
                                    env=native_env, capture_output=True, timeout=10)
     assert invalid_input.returncode == 2 and invalid_input.stdout == b""
@@ -990,6 +990,47 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     compile("build", mixed_stacked_args, reference, "-O2")
     for candidate in (direct, linked, reference):
         execute(candidate)
+
+    # Exercise the freestanding wrapper, external text return, and signed byte offsets.
+    driver_probe = work / "native-driver-library.nirmal"
+    driver_probe.write_text(
+        "ਬਾਹਰੀ ਕੰਮ arg(argv: ਪੂਰਨ੬੪, index: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;\n"
+        "ਬਾਹਰੀ ਕੰਮ view(pointer: *ਬਦਲ ਕੁਦਰਤੀ੮, length: ਪੂਰਨ੩੨) -> ਲਿਖਤ;\n"
+        "ਜਨਤਕ ਕੰਮ native_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ { "
+        "ਜੇ argc != 2 { ਵਾਪਸ 7; } ਰੱਖ base = arg(argv, 1); "
+        "ਅਸੁਰੱਖਿਅਤ { ਰੱਖ end = base + 2; ਰੱਖ at = end + (-1); "
+        "*at = 42; ਰੱਖ text = view(at, 1); ਵਾਪਸ ਬਾਈਟ(text, 0); } }\n",
+        encoding="utf-8",
+    )
+    driver_module = driver_probe.with_suffix(".ll")
+    library_ir = subprocess.run(
+        [installed / "nirmal-emitter", driver_probe, "--driver-strict", "--single-core", "--driver-library",
+         "--extern-symbol", "arg=link_linux_arg", "--extern-symbol", "view=native_text"],
+        env=native_env, capture_output=True, timeout=10,
+    )
+    assert library_ir.returncode == 42, library_ir.stderr
+    driver_module.write_bytes(library_ir.stdout)
+    driver_object = subprocess.run([native_backend, driver_module, "--emit-object", "--driver-library"],
+                                   env=native_env, capture_output=True, timeout=10)
+    assert driver_object.returncode == 0, driver_object.stderr
+    driver_obj_path = driver_probe.with_suffix(".o")
+    driver_obj_path.write_bytes(driver_object.stdout)
+    driver_bin = driver_probe.with_suffix(".native")
+    run("link", kit / "native-runtime.o", driver_obj_path, "-o", driver_bin, env=native_env)
+    executed = subprocess.run([driver_bin, "xx"], env=native_env, capture_output=True, timeout=10)
+    assert executed.returncode == 42, executed.stderr
+    execute(driver_bin, 7)
+
+    # The native backend must compile and link its own driver, then reproduce it.
+    backend_args = [kit / "native.ll", "--emit-object", "--driver-library"]
+    first = subprocess.run([native_backend, *backend_args], env=native_env, capture_output=True, timeout=30)
+    assert first.returncode == 0 and first.stdout.startswith(b"\x7fELF"), first.stderr
+    generated_obj = work / "native-rebuilt.o"
+    generated_obj.write_bytes(first.stdout)
+    generated_backend = work / "native-rebuilt"
+    run("link", kit / "native-runtime.o", generated_obj, "-o", generated_backend, env=native_env)
+    second = subprocess.run([generated_backend, *backend_args], env=native_env, capture_output=True, timeout=30)
+    assert second.returncode == 0 and second.stdout == first.stdout, second.stderr
 
     text_ops = (
         "ਕੰਮ less(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { "
@@ -1719,6 +1760,22 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
             "} ਨਹੀਂਤਾਂ ਜੇ fallback { value = 23; } ਵਾਪਸ value; }\n"
             f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ choose({active}, {fallback}, {count}); }}\n",
             encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    for skip, initial, expected in (
+        (5, 0, 42), (11, 2147483647, 255), (10, 2147483647, -signal.SIGILL),
+    ):
+        source = work / f"native-loop-continue-{skip}.nirmal"
+        source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਬਦਲ value = {initial}; ਬਦਲ i = 0; "
+            f"ਜਦਤੱਕ i < 10 {{ i = i + 1; ਜੇ i < {skip} {{ ਜਾਰੀ; }} "
+            "value = value + 7; } ਵਾਪਸ value & 255; }\n", encoding="utf-8",
         )
         direct = source.with_suffix(".native")
         reference = source.with_suffix(".llvm")

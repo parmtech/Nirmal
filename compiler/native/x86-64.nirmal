@@ -85,7 +85,8 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_at: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_length: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_target: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_offset: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_size: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_at: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_length: [ਪੂਰਨ੩੨; 1024];
@@ -939,6 +940,12 @@
     } ਨਹੀਂਤਾਂ {
         ਰੱਖ pointer = slot_id(address, 116);
         ਜੇ pointer < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ element == 2 && slot_kind[pointer] == 33 {
+            ਜੇ !emit_storage_address(pointer, 33) { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ store { emit(648, 2); } // mov [rdx],al
+            ਨਹੀਂਤਾਂ { emit(177679, 3); } // movzx eax,byte [rdx]
+            ਵਾਪਸ ਸੱਚ;
+        }
         ਬਦਲ kind = 11;
         ਬਦਲ fixed_kind = 13;
         ਜੇ element == 8 { kind = 12; fixed_kind = 14; }
@@ -1075,6 +1082,26 @@
     ਰੱਖ value = slot_id(operand, 116);
     ਜੇ value < 0 || slot_kind[value] != 33 { ਵਾਪਸ ਝੂਠ; }
     load_integer(slot_offset[value], ਸੱਚ);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ emit_pointer_index(rhs: ਲਿਖਤ, result: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ start = ਲੰਬਾਈ("getelementptr i8,ptr ");
+    ਰੱਖ comma = find_byte(rhs, start, 44);
+    ਰੱਖ pointer = ਟੁਕੜਾ(rhs, start, comma - start);
+    ਰੱਖ id = slot_id(pointer, 116);
+    ਜੇ (id < 0 || slot_kind[id] != 33) && !begins(pointer, "%p") {
+        ਵਾਪਸ emit_literal_index(rhs, result);
+    }
+    ਰੱਖ wide = ਟੁਕੜਾ(rhs, comma, 5) == ",i64 ";
+    ਜੇ (!wide && ਟੁਕੜਾ(rhs, comma, 5) != ",i32 ") || !emit_pointer(pointer) { ਵਾਪਸ ਝੂਠ; }
+    emit(12683592, 3); // mov rcx,rax
+    ਰੱਖ offset_at = comma + 5;
+    ਜੇ !emit_integer(ਟੁਕੜਾ(rhs, offset_at, ਲੰਬਾਈ(rhs) - offset_at), wide) ||
+        !reserve_slot(result, 33) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !wide { emit(12608328, 3); } // movsxd rax,eax
+    emit(13107528, 3); // add rax,rcx
+    store_integer(slot_offset[result], ਸੱਚ);
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -1249,7 +1276,7 @@
     ਜੇ begins(rhs, "insertvalue %x ") || begins(rhs, "load %x,ptr ") ||
         begins(rhs, "extractvalue %x ") { ਵਾਪਸ literal_instruction(rhs, result); }
     ਜੇ begins(rhs, "getelementptr i8,ptr ") && ਟੁਕੜਾ(rhs, 21, 2) != "@g" {
-        ਵਾਪਸ emit_literal_index(rhs, result);
+        ਵਾਪਸ emit_pointer_index(rhs, result);
     }
     ਜੇ begins(rhs, "getelementptr ") { ਵਾਪਸ emit_storage_index(rhs, result); }
     ਜੇ begins(rhs, "shl ") || begins(rhs, "lshr ") || begins(rhs, "ashr ") {
@@ -2274,6 +2301,36 @@
     ਵਾਪਸ emit_return();
 }
 
+ਕੰਮ emit_loop_continue(ir: ਲਿਖਤ, line: ਲਿਖਤ, start: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ loop_state[0] != 2 || following < 0 || used_label[following] { ਵਾਪਸ 0; }
+    ਰੱਖ end = find_byte(ir, start, 10);
+    ਰੱਖ edge = ਟੁਕੜਾ(ir, start, end - start);
+    ਜੇ !begins(edge, "br label ") ||
+        slot_id(ਟੁਕੜਾ(edge, 9, ਲੰਬਾਈ(edge) - 9), 76) != loop_header_label[0] { ਵਾਪਸ 0; }
+    ਰੱਖ first = find_byte(line, 6, 44);
+    ਰੱਖ second = find_byte(line, first + 7, 44);
+    ਜੇ second + 7 >= ਲੰਬਾਈ(line) || ਟੁਕੜਾ(line, first, 7) != ",label " ||
+        ਟੁਕੜਾ(line, second, 7) != ",label " { ਵਾਪਸ 0; }
+    ਰੱਖ yes = slot_id(ਟੁਕੜਾ(line, first + 7, second - first - 7), 76);
+    ਰੱਖ no = slot_id(ਟੁਕੜਾ(line, second + 7, ਲੰਬਾਈ(line) - second - 7), 76);
+    ਜੇ yes < 0 || no < 0 || yes == no || (following != yes && following != no) { ਵਾਪਸ 0; }
+    ਬਦਲ other = no;
+    ਬਦਲ predicate: ਪੂਰਨ੬੪ = 133; // jne loop header
+    ਜੇ following == no { other = yes; predicate = 132; }
+    ਰੱਖ other_end = find_byte(ir, end + 1, 10);
+    ਜੇ used_label[other] || label_definition(ਟੁਕੜਾ(ir, end + 1, other_end - end - 1)) != other ||
+        (has_trap_label[0] && (following == trap_label[0] || other == trap_label[0])) { ਵਾਪਸ 0; }
+    ਜੇ !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
+    emit(49285, 2); // test eax,eax
+    ਰੱਖ jump = emit_builtin_jump(predicate);
+    patch_displacement(jump, loop_header_offset[0]);
+    ਜੇ bad_output[0] { ਵਾਪਸ -1; }
+    used_label[following] = ਸੱਚ;
+    used_label[other] = ਸੱਚ;
+    short_join_label[0] = other;
+    ਵਾਪਸ other_end + 1;
+}
+
 ਕੰਮ translate_body(ir: ਲਿਖਤ, start_at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     function_body_at[0] = start_at;
     text_stores_scanned[0] = ਝੂਠ;
@@ -2322,7 +2379,10 @@
             ਜੇ end + 1 >= ਲੰਬਾਈ(ir) { ਵਾਪਸ -1; }
             ਰੱਖ next_end = find_byte(ir, end + 1, 10);
             ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, next_end - end - 1));
-            ਬਦਲ short = emit_conditional_region(ir, line, next_end + 1, block, following, ਲੰਬਾਈ(ir), 0);
+            ਬਦਲ short = emit_loop_continue(ir, line, next_end + 1, following);
+            ਜੇ short == 0 {
+                short = emit_conditional_region(ir, line, next_end + 1, block, following, ਲੰਬਾਈ(ir), 0);
+            }
             // A resolved split has no outstanding edge patches. A subsequent
             // conditional can use its own snapshot, as can a conditional after
             // the loop exit has restored the pre-loop state.
@@ -2690,9 +2750,45 @@
     // Publish the callee itself as the ELF symbol at the same ABI.
     export_at[i] = name_at;
     export_length[i] = length;
-    export_target[i] = target;
+    export_offset[i] = function_offset[target];
+    export_size[i] = function_size[target];
     export_count[0] = i + 1;
     ਵਾਪਸ args_at + ਲੰਬਾਈ(tail);
+}
+
+ਕੰਮ read_driver_entry(ir: ਲਿਖਤ, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ prefix = "define i32 @";
+    ਰੱਖ signature = "(i32 %p0,i64 %p1) noredzone nounwind {\nentry:\n";
+    ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(prefix)) != prefix { ਵਾਪਸ -1; }
+    ਰੱਖ name_at = at + ਲੰਬਾਈ(prefix);
+    ਰੱਖ opening = find_byte(ir, name_at, 40);
+    ਰੱਖ name = ਟੁਕੜਾ(ir, name_at, opening - name_at);
+    ਜੇ (name != "pub7960271" && name != "pub11565587") ||
+        find_import(ir, name) >= 0 || ਟੁਕੜਾ(ir, opening, ਲੰਬਾਈ(signature)) != signature {
+        ਵਾਪਸ -1;
+    }
+    reset_function_state();
+    is_helper[0] = ਸੱਚ;
+    ਰੱਖ start = code_length[0];
+    begin_frame();
+    param_count[0] = 2;
+    param_kind[0] = 0;
+    param_kind[1] = 1;
+    param_offset[0] = 0;
+    param_offset[1] = 4;
+    slots_used[0] = 3;
+    emit_argument_register(0, ਸੱਚ, ਝੂਠ);
+    store_integer(0, ਝੂਠ);
+    emit_argument_register(1, ਸੱਚ, ਸੱਚ);
+    store_integer(4, ਸੱਚ);
+    ਰੱਖ end = translate_body(ir, opening + ਲੰਬਾਈ(signature));
+    ਜੇ end < 0 { ਵਾਪਸ -1; }
+    export_at[0] = name_at;
+    export_length[0] = ਲੰਬਾਈ(name);
+    export_offset[0] = start;
+    export_size[0] = code_length[0] - start;
+    export_count[0] = 1;
+    ਵਾਪਸ end;
 }
 
 ਕੰਮ read_import(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -2734,6 +2830,7 @@
     ਜੇ ਟੁਕੜਾ(ir, at, 13) == "declare i32 @" { ਵਾਪਸ 0; }
     ਜੇ ਟੁਕੜਾ(ir, at, 13) == "declare i64 @" { ਵਾਪਸ 1; }
     ਜੇ ਟੁਕੜਾ(ir, at, 14) == "declare void @" { ਵਾਪਸ 3; }
+    ਜੇ ਟੁਕੜਾ(ir, at, 12) == "declare %x @" { ਵਾਪਸ 4; }
     ਜੇ ਟੁਕੜਾ(ir, at, 13) == "declare ptr @" { ਵਾਪਸ 5; }
     ਵਾਪਸ -1;
 }
@@ -2745,6 +2842,7 @@
         ਰੱਖ result = import_result_kind(ir, at);
         ਬਦਲ prefix_length = 13;
         ਜੇ result == 3 { prefix_length = 14; }
+        ਜੇ result == 4 { prefix_length = 12; }
         ਜੇ result >= 0 && !read_import(ir, at + prefix_length, end, result) { ਵਾਪਸ ਝੂਠ; }
         at = end + 1;
     }
@@ -2772,7 +2870,7 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ translate_object(ir: ਲਿਖਤ, with_entry: ਤਰਕ) -> ਤਰਕ {
+ਕੰਮ translate_object(ir: ਲਿਖਤ, with_entry: ਤਰਕ, driver_library: ਤਰਕ) -> ਤਰਕ {
     ਰੱਖ type_prefix = "%x=type{ptr,i32}\n";
     ਰੱਖ export_prefix = "\ndefine i32 @nirmal_export_";
     ਰੱਖ entry = entry_ir_head();
@@ -2787,7 +2885,7 @@
         ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
     }
     ਜੇ !read_imports(ir, at) { ਵਾਪਸ ਝੂਠ; }
-    ਜੇ with_entry && find_import(ir, "_start") >= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ (with_entry || driver_library) && find_import(ir, "_start") >= 0 { ਵਾਪਸ ਝੂਠ; }
     // Entry objects embed the freestanding frame in .text.
     has_helpers[0] = with_entry;
     ਬਦਲ entry_seen = ਝੂਠ;
@@ -2804,6 +2902,11 @@
             at = compile_entry(ir, at + ਲੰਬਾਈ(entry), ਸੱਚ);
             ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ { declarations = ਝੂਠ; }
+    }
+    ਜੇ driver_library {
+        at = read_driver_entry(ir, at);
+        ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਵਾਪਸ finish_text_builtins(ir, at) && number_imports(ir) && patch_calls();
     }
     ਜਦਤੱਕ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(export_prefix)) == export_prefix {
         at = read_export(ir, at);
@@ -3035,13 +3138,12 @@
     ਬਦਲ str_at = 1;
     i = 0;
     ਜਦਤੱਕ i < export_count[0] {
-        ਰੱਖ target = export_target[i];
         elf_le(ਜਾਂਚਬਦਲੀ(str_at), 4);
         elf_le(18, 1); // STB_GLOBAL | STT_FUNC
         elf_le(0, 1);
         elf_le(1, 2); // .text section
-        elf_le(ਜਾਂਚਬਦਲੀ(function_offset[target]), 8);
-        elf_le(ਜਾਂਚਬਦਲੀ(function_size[target]), 8);
+        elf_le(ਜਾਂਚਬਦਲੀ(export_offset[i]), 8);
+        elf_le(ਜਾਂਚਬਦਲੀ(export_size[i]), 8);
         str_at = str_at + export_length[i] + 1;
         i = i + 1;
     }
@@ -3132,9 +3234,8 @@
     ਜੇ ਟੁਕੜਾ(names, at, ਲੰਬਾਈ(name)) != name { ਵਾਪਸ ਝੂਠ; }
     export_at[index] = at;
     export_length[index] = ਲੰਬਾਈ(name);
-    export_target[index] = index;
-    function_offset[index] = start;
-    function_size[index] = code_length[0] - start;
+    export_offset[index] = start;
+    export_size[index] = code_length[0] - start;
     export_count[0] = index + 1;
     ਵਾਪਸ ਸੱਚ;
 }
@@ -3264,14 +3365,15 @@
     ਜੇ flag == "--emit-object" {
         ਜੇ argc == 3 { ਵਾਪਸ 1; }
         ਜੇ argc == 4 && extension == "--with-entry" { ਵਾਪਸ 2; }
+        ਜੇ argc == 4 && extension == "--driver-library" { ਵਾਪਸ 5; }
     }
     ਵਾਪਸ -1;
 }
 
 ਕੰਮ backend_run(mode: ਪੂਰਨ੩੨, ir: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਜੇ mode == 3 || mode == 4 { ਵਾਪਸ write_runtime(mode == 4); }
-    ਜੇ mode == 1 || mode == 2 {
-        ਜੇ !translate_object(ir, mode == 2) { ਵਾਪਸ 2; }
+    ਜੇ mode == 1 || mode == 2 || mode == 5 {
+        ਜੇ !translate_object(ir, mode == 2, mode == 5) { ਵਾਪਸ 2; }
         ਵਾਪਸ write_object(ir);
     }
     ਜੇ mode != 0 || !translate(ir) { ਵਾਪਸ 2; }

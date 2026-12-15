@@ -7,7 +7,7 @@
 ਬਾਹਰੀ ਕੰਮ link_write(fd: ਪੂਰਨ੩੨, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
 ਬਾਹਰੀ ਕੰਮ link_close(fd: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ input_bytes: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ input_bytes: [ਪੂਰਨ੩੨; 524288];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ input_size: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ output_code: [ਪੂਰਨ੩੨; 262144];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ output_size: [ਪੂਰਨ੩੨; 1];
@@ -58,9 +58,9 @@
     ਅਸੁਰੱਖਿਅਤ {
         ਬਦਲ length = 0;
         ਬਦਲ done = ਝੂਠ;
-        ਜਦਤੱਕ !done && length < 262145 {
+        ਜਦਤੱਕ !done && length < 524289 {
             ਰੱਖ destination = buffer + length;
-            ਰੱਖ remaining: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(262145 - length);
+            ਰੱਖ remaining: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(524289 - length);
             ਰੱਖ count = link_read(fd, destination, remaining);
             ਜੇ count == -4 { ਜਾਰੀ; } // EINTR
             ਜੇ count < 0 || count > remaining {
@@ -103,7 +103,7 @@
 
 ਕੰਮ field(at: ਪੂਰਨ੩੨, width: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਰੱਖ value = word(at, width);
-    ਜੇ value < 0 || value > 262144 { ਵਾਪਸ -1; }
+    ਜੇ value < 0 || value > 524288 { ਵਾਪਸ -1; }
     ਵਾਪਸ ਜਾਂਚਬਦਲੀ(value);
 }
 

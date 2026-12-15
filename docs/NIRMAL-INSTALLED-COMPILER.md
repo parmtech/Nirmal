@@ -867,3 +867,34 @@ process startup. Peer compilers can fold the constant arguments.
 | Clang 18.1.8 | 84.451 | 89,544 | 0.765 | 14,472 |
 | Rust 1.88 | 114.157 | 84,632 | 1.059 | 344,816 |
 | Zig 0.15.2 | 125.164 | 97,024 | 0.264 | 4,856 |
+
+The native backend accepts the fixed Linux tool drivers' public entry
+signature via `--emit-object --driver-library`. Its raw byte pointer
+arithmetic sign-extends 32-bit indices. Byte loads and stores through
+those pointers and pointer-and-length returns from the freestanding
+runtime use the same calling convention as the runtime. The installed
+tests link and run a driver using these operations and check the loop
+continue path both when it skips overflow and when an iteration traps.
+
+A native object may be larger than its text section. The native linker
+accepts input objects up to 512 KiB while keeping its existing text and
+data section limits. The backend compiled its own driver to a
+286,392-byte object. The Nirmal linker linked it with the freestanding
+runtime into a 262,867-byte executable. That executable regenerated
+the object byte for byte from the same Nirmal-emitted IR. The installed
+suite repeats this build and object comparison.
+
+Median timings below are from seven object builds of the same backend
+IR. The seed executable was built with Clang. The rebuilt executable
+used Nirmal's object emitter and linker. Clang emitted an optimized
+object from the same input.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Object (B) |
+| --- | ---: | ---: | ---: |
+| Nirmal seed backend | 12.470 | 1,024 | 286,392 |
+| Nirmal rebuilt backend | 104.263 | 1,204 | 286,392 |
+| Clang 18.1.8 | 2,323.192 | 103,392 | 173,152 |
+
+This is a fixed point for the code generator. The installed build still
+uses Clang to build the ordinary driver and linker, and the Nirmal
+emitter used by this test comes from the bootstrap kit.
