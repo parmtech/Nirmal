@@ -34,7 +34,9 @@ CI: exact-head debug/release/native/QEMU, existing differential suite and bootst
 to a Nirmal-written x86-64 backend. It writes a freestanding position-independent
 Linux executable when the entry contains a straight-line i32 return, local
 i32 loads and stores, and supported integer operations. Checked arithmetic
-that branches to a shared overflow trap is supported. Other control flow,
+that branches to a shared overflow trap is supported. Signed division and
+remainder trap on a zero divisor and on the signed minimum divided by −1.
+Other control flow,
 calls, and unsupported IR fail before publication.
 The preview does not accept optimization or Clang flags.
 
@@ -45,3 +47,20 @@ The output ELF is generated directly, including its program headers and
 machine code. Driver tests build programs through LLVM and the native backend,
 compare their exit status and overflow traps, verify the executable permissions, and
 exercise a native build with an empty PATH.
+
+One Linux x86-64 process-startup probe used signed `-85 / -2` with the
+operands stored in local variables. All six executables returned 42. The
+median covers seven builds and 41 runs per tool, with the tools interleaved
+in each round. GCC and Clang used `-O2 -s`, Rust used `opt-level=2` and
+stripped symbols, Zig used `ReleaseSafe -fstrip`, and the Nirmal LLVM path
+used `-O2`. Optimizing backends can fold this division to a constant, so
+the run times primarily measure process startup and output layout.
+
+| Tool | Build (ms) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: |
+| Nirmal native | 3.985 | 0.281 | 460 |
+| Nirmal LLVM | 76.740 | 0.854 | 22,520 |
+| GCC 14.2 | 38.805 | 0.823 | 14,384 |
+| Clang 18.1.8 | 82.252 | 0.751 | 14,472 |
+| Rust 1.88 | 115.429 | 1.072 | 344,816 |
+| Zig 0.15.2 | 523.100 | 0.306 | 29,288 |

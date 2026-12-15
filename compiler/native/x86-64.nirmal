@@ -12,6 +12,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_sites: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ trap_label: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ has_trap_label: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ used_label: [ਤਰਕ; 1024];
 
 ਕੰਮ begins(line: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਤਰਕ {
@@ -122,6 +123,46 @@
     ਵਾਪਸ emit_operand(ਟੁਕੜਾ(rhs, split + 1, ਲੰਬਾਈ(rhs) - split - 1));
 }
 
+ਕੰਮ emit_boolean_pair(rhs: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ split = find_byte(rhs, start, 44);
+    ਜੇ split >= ਲੰਬਾਈ(rhs) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ left = slot_id(ਟੁਕੜਾ(rhs, start, split - start), 116);
+    ਰੱਖ right = slot_id(ਟੁਕੜਾ(rhs, split + 1, ਲੰਬਾਈ(rhs) - split - 1), 116);
+    ਜੇ left < 0 || right < 0 || slot_kind[left] != 4 || slot_kind[right] != 4 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    load_eax(left);
+    emit(49545, 2); // mov ecx,eax
+    load_eax(right);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ emit_trap_jump(opcode: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਜੇ guard_count[0] >= 1024 { ਵਾਪਸ ਝੂਠ; }
+    emit(opcode, 2);
+    guard_sites[guard_count[0]] = code_length[0];
+    emit(0, 4);
+    guard_count[0] = guard_count[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ emit_division(remainder: ਤਰਕ) -> ਤਰਕ {
+    // ECX holds the dividend and EAX the divisor. Preserve the language
+    // trap for an invalid divisor even without an explicit IR guard.
+    emit(145, 1); // xchg eax,ecx
+    emit(51589, 2); // test ecx,ecx
+    ਜੇ !emit_trap_jump(33807) { ਵਾਪਸ ਝੂਠ; } // je rel32
+    emit(61, 1); // cmp eax,INT32_MIN
+    emit(2147483648, 4);
+    emit(2421, 2); // jne past the three-byte cmp and six-byte je
+    emit(16775555, 3); // cmp ecx,-1
+    ਜੇ !emit_trap_jump(33807) { ਵਾਪਸ ਝੂਠ; }
+    emit(153, 1); // cdq
+    emit(63991, 2); // idiv ecx
+    ਜੇ remainder { emit(53385, 2); } // mov eax,edx
+    ਵਾਪਸ ਸੱਚ;
+}
+
 ਕੰਮ comparison_code(predicate: ਲਿਖਤ) -> ਪੂਰਨ੬੪ {
     ਜੇ predicate == "eq" { ਵਾਪਸ 148; }
     ਜੇ predicate == "ne" { ਵਾਪਸ 149; }
@@ -184,6 +225,20 @@
         emit(192, 1);
         emit(12629519, 3); // movzx eax,al
         kind = 4;
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "and i1 ") || begins(rhs, "or i1 ") {
+        ਜੇ begins(rhs, "and i1 ") {
+            ਜੇ !emit_boolean_pair(rhs, 7) { ਵਾਪਸ ਝੂਠ; }
+            emit(49441, 2); // and ecx,eax
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ !emit_boolean_pair(rhs, 6) { ਵਾਪਸ ਝੂਠ; }
+            emit(49417, 2); // or ecx,eax
+        }
+        emit(51337, 2); // mov eax,ecx
+        kind = 4;
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i32 ") || begins(rhs, "srem i32 ") {
+        ਜੇ !emit_pair(rhs, 9) || !emit_division(begins(rhs, "srem i32 ")) {
+            ਵਾਪਸ ਝੂਠ;
+        }
     } ਨਹੀਂਤਾਂ {
         ਰੱਖ space = find_byte(rhs, 0, 32);
         ਰੱਖ opcode = binary_opcode(ਟੁਕੜਾ(rhs, 0, space));
@@ -214,8 +269,9 @@
     ਰੱਖ fail = slot_id(fail_name, 76);
     ਰੱਖ next = slot_id(next_name, 76);
     ਜੇ fail < 0 || next < 0 || next == fail || used_label[next] ||
-        used_label[fail] || guard_count[0] >= 1024 ||
-        (guard_count[0] != 0 && fail != trap_label[0]) { ਵਾਪਸ ਝੂਠ; }
+        used_label[fail] || (has_trap_label[0] && fail != trap_label[0]) {
+        ਵਾਪਸ ਝੂਠ;
+    }
     ਜੇ ਲੰਬਾਈ(following) != ਲੰਬਾਈ(next_name) ||
         ਟੁਕੜਾ(next_name, 1, ਲੰਬਾਈ(next_name) - 1) != ਟੁਕੜਾ(following, 0, ਲੰਬਾਈ(following) - 1) ||
         ਬਾਈਟ(following, ਲੰਬਾਈ(following) - 1) != 58 { ਵਾਪਸ ਝੂਠ; }
@@ -223,11 +279,9 @@
     ਜੇ condition < 0 || slot_kind[condition] != 4 { ਵਾਪਸ ਝੂਠ; }
     load_eax(condition);
     emit(49285, 2); // test eax,eax
-    emit(34063, 2); // jne rel32
-    guard_sites[guard_count[0]] = code_length[0];
-    emit(0, 4);
-    guard_count[0] = guard_count[0] + 1;
+    ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ ਝੂਠ; } // jne rel32
     trap_label[0] = fail;
+    has_trap_label[0] = ਸੱਚ;
     used_label[next] = ਸੱਚ;
     ਵਾਪਸ ਸੱਚ;
 }
@@ -257,7 +311,7 @@
         ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
         ਜੇ begins(line, "ret i32 ") {
             ਬਦਲ after = end + 1;
-            ਜੇ guard_count[0] != 0 {
+            ਜੇ has_trap_label[0] {
                 ਰੱਖ trap_end = find_byte(ir, after, 10);
                 ਰੱਖ label = ਟੁਕੜਾ(ir, after, trap_end - after);
                 // The emitted label begins with L and ends in a colon.

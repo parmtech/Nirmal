@@ -157,6 +157,14 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         ("overflow", "ਰੱਖ x = 2147483647; ਵਾਪਸ x + 1;", -signal.SIGILL),
         ("underflow", "ਰੱਖ x = -2147483648; ਵਾਪਸ x - 1;", -signal.SIGILL),
         ("mul-overflow", "ਰੱਖ x = 1073741824; ਵਾਪਸ x * 2;", -signal.SIGILL),
+        ("div-constant", "ਰੱਖ x = 84; ਵਾਪਸ x / 2;", 42),
+        ("div-variable", "ਰੱਖ x = -85; ਰੱਖ y = -2; ਵਾਪਸ x / y;", 42),
+        ("rem-negative", "ਰੱਖ x = -85; ਰੱਖ y = 2; ਵਾਪਸ x % y;", 255),
+        ("rem-negative-divisor", "ਰੱਖ x = 85; ਰੱਖ y = -2; ਵਾਪਸ x % y;", 1),
+        ("div-zero", "ਰੱਖ x = 42; ਰੱਖ y = 0; ਵਾਪਸ x / y;", -signal.SIGILL),
+        ("rem-zero", "ਰੱਖ x = 42; ਰੱਖ y = 0; ਵਾਪਸ x % y;", -signal.SIGILL),
+        ("div-overflow", "ਰੱਖ x = -2147483648; ਰੱਖ y = -1; ਵਾਪਸ x / y;", -signal.SIGILL),
+        ("rem-overflow", "ਰੱਖ x = -2147483648; ਰੱਖ y = -1; ਵਾਪਸ x % y;", -signal.SIGILL),
     ):
         source = work / f"native-{name}.nirmal"
         source.write_text(f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {body} }}\n", encoding="utf-8")
@@ -175,8 +183,10 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
 
     unsupported = work / "native-unsupported.nirmal"
     unsupported.write_text(
-        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 42; ਰੱਖ y = 2; ਵਾਪਸ x / y; }\n", encoding="utf-8"
+        "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ f(42); }\n", encoding="utf-8"
     )
+    compile("check", unsupported)
     rejected_output = work / "native-unsupported"
     rejected = run("build", unsupported, "--native", "-o", rejected_output, ok=False)
     assert b"native backend does not support this IR" in rejected.stderr
