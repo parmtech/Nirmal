@@ -443,6 +443,10 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         ("overflow", "ਕੰਮ f(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }", "ਵਾਪਸ f(2147483647,1);", -signal.SIGILL),
         ("six", "ਕੰਮ f(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, g: ਪੂਰਨ੩੨)"
                 " -> ਪੂਰਨ੩੨ { ਵਾਪਸ a - b + c - d + e - g; }", "ਵਾਪਸ f(50,7,6,5,4,6);", 42),
+        ("nine", "ਕੰਮ f(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, "
+                 "g: ਪੂਰਨ੩੨, h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, j: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ "
+                 "{ ਵਾਪਸ a - b + c - d + e - g + h - i + j; }",
+         "ਰੱਖ start = 50; ਰੱਖ last = 4; ਵਾਪਸ f(start,7,6,5,4,6,1,5,last);", 42),
         ("forward", "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ g(x); }\n"
                     "ਕੰਮ g(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + 2; }", "ਵਾਪਸ f(40);", 42),
         ("entry-first", "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }", "ਵਾਪਸ f(42);", 42),
@@ -955,16 +959,37 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     rejected = subprocess.run([native_backend, bad_text_call], env=native_env, capture_output=True, timeout=10)
     assert rejected.returncode == 2 and not rejected.stdout
 
-    too_many_text_args = work / "native-text-too-many-registers.nirmal"
-    too_many_text_args.write_text(
+    stacked_text_args = work / "native-text-stacked-arguments.nirmal"
+    stacked_text_args.write_text(
         'ਕੰਮ f(a: ਲਿਖਤ, b: ਲਿਖਤ, c: ਲਿਖਤ, d: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(a) + d; }\n'
         'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ f("x","y","z",41); }\n', encoding="utf-8",
     )
-    compile("build", too_many_text_args, work / "llvm-text-stacked", "-O2")
+    compile("build", stacked_text_args, work / "llvm-text-stacked", "-O2")
     execute(work / "llvm-text-stacked")
     native_stacked = work / "native-text-stacked"
-    run("build", too_many_text_args, "--native", "-o", native_stacked, env=native_env, ok=False)
-    assert not native_stacked.exists()
+    run("build", stacked_text_args, "--native", "-o", native_stacked, env=native_env)
+    execute(native_stacked)
+
+    mixed_stacked_args = work / "native-mixed-stacked-arguments.nirmal"
+    mixed_stacked_args.write_text(
+        "ਕੰਮ f(a: ਪੂਰਨ੩੨,b: ਪੂਰਨ੩੨,c: ਪੂਰਨ੩੨,d: ਪੂਰਨ੩੨,e: ਪੂਰਨ੩੨,"
+        "text: ਲਿਖਤ, sixth: ਪੂਰਨ੩੨, ok: ਤਰਕ, wide: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ { "
+        "ਜੇ !ok || wide != 4294967338 { ਵਾਪਸ 7; } "
+        "ਵਾਪਸ a+b+c+d+e+sixth+ਲੰਬਾਈ(text); }\n"
+        'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ text = "ਪੰਜਾਬੀ"; ਰੱਖ wide: ਪੂਰਨ੬੪ = 4294967338; '
+        "ਵਾਪਸ f(1,2,3,4,5,text,9,ਸੱਚ,wide); }\n",
+        encoding="utf-8",
+    )
+    direct = work / "mixed-stacked-native"
+    reference = work / "mixed-stacked-llvm"
+    obj = work / "mixed-stacked.o"
+    linked = work / "mixed-stacked-linked"
+    run("build", mixed_stacked_args, "--native", "-o", direct, env=native_env)
+    run("emit-obj", mixed_stacked_args, "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+    run("link", obj, "-o", linked, env=native_env)
+    compile("build", mixed_stacked_args, reference, "-O2")
+    for candidate in (direct, linked, reference):
+        execute(candidate)
 
     text_ops = (
         "ਕੰਮ less(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { "
@@ -1717,6 +1742,17 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     assert text_section and int(text_section[1], 16) > 16384
     run("link", large_obj, "-o", large_exe, env=native_env)
     execute(large_exe)
+
+    many_calls = work / "native-many-calls.nirmal"
+    many_calls.write_text(
+        "ਕੰਮ leaf() { }\n"
+        + "".join(f"ਕੰਮ batch{i}() {{ " + "leaf(); " * 350 + "}\n" for i in range(3))
+        + "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { batch0(); batch1(); batch2(); ਵਾਪਸ 42; }\n",
+        encoding="utf-8",
+    )
+    many_calls_exe = many_calls.with_suffix(".native")
+    run("build", many_calls, "--native", "-o", many_calls_exe, env=native_env)
+    execute(many_calls_exe)
 
     over_limit = work / "native-code-over-limit.ll"
     large_ir = compile("emit-ir", long_chain, None, "--entry", "ਮੁੱਖ").stdout

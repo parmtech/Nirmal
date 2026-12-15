@@ -55,22 +55,25 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_defined: [ਤਰਕ; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_offset: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_size: [ਪੂਰਨ੩੨; 1024];
-// Signatures pack argument count followed by i64, i1, text and pointer masks.
+// Signatures pack a four-bit count followed by three bits per argument kind.
 // Result kinds: i32, i64, i1, void, text, pointer.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_params: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_result: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_site: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_target: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_params: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_result: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_text_builtin: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_site: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_target: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_params: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_result: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_text_builtin: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_builtin_defined: [ਤਰਕ; 3];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_builtin_offset: [ਪੂਰਨ੩੨; 3];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_external: [ਤਰਕ; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_external: [ਤਰਕ; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_count: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_kind: [ਪੂਰਨ੩੨; 6];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_offset: [ਪੂਰਨ੩੨; 6];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_kind: [ਪੂਰਨ੩੨; 9];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_offset: [ਪੂਰਨ੩੨; 9];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ outgoing_frame: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ incoming_site: [ਪੂਰਨ੩੨; 18];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ incoming_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ return_kind: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ is_helper: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ has_helpers: [ਤਰਕ; 1];
@@ -203,7 +206,8 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ load_eax_at(offset: ਪੂਰਨ੩੨) {
+ਕੰਮ load_eax_at(local_offset: ਪੂਰਨ੩੨) {
+    ਰੱਖ offset = local_offset + outgoing_frame[0];
     ਜੇ offset < 128 {
         emit(2376843, 3); // 8b 44 24: mov eax,[rsp+disp8]
         emit(ਜਾਂਚਬਦਲੀ(offset), 1);
@@ -325,6 +329,40 @@
     ਵਾਪਸ -1;
 }
 
+ਕੰਮ call_stack_words(rhs: ਲਿਖਤ, start: ਪੂਰਨ੩੨, closing: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = start;
+    ਬਦਲ registers = 0;
+    ਬਦਲ words = 0;
+    ਬਦਲ count = 0;
+    ਜਦਤੱਕ at < closing {
+        ਜੇ count >= 9 { ਵਾਪਸ -1; }
+        ਬਦਲ size = 1;
+        ਜੇ ਟੁਕੜਾ(rhs, at, 3) == "%x " { size = 2; }
+        ਜੇ registers + size <= 6 { registers = registers + size; }
+        ਨਹੀਂਤਾਂ { words = words + size; }
+        at = find_byte(rhs, at, 44) + 1;
+        count = count + 1;
+    }
+    ਵਾਪਸ words;
+}
+
+ਕੰਮ emit_outgoing_argument(register: ਪੂਰਨ੩੨, word: ਪੂਰਨ੩੨, wide: ਤਰਕ) {
+    ਜੇ register >= 0 { emit_argument_register(register, ਝੂਠ, wide); }
+    ਨਹੀਂਤਾਂ { store_integer(word * 8, wide); }
+}
+
+ਕੰਮ emit_incoming_argument(register: ਪੂਰਨ੩੨, wide: ਤਰਕ) {
+    ਜੇ register >= 0 {
+        emit_argument_register(register, ਸੱਚ, wide);
+        ਵਾਪਸ;
+    }
+    ਜੇ wide { emit(72, 1); }
+    emit(2393227, 3); // mov eax,[rsp+disp32]
+    incoming_site[incoming_count[0]] = code_length[0];
+    incoming_count[0] = incoming_count[0] + 1;
+    emit(0, 4);
+}
+
 ਕੰਮ emit_call(rhs: ਲਿਖਤ, ir: ਲਿਖਤ, result: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ start = ਲੰਬਾਈ("call i32 @");
     ਜੇ result == 2 { start = ਲੰਬਾਈ("call i1 @"); }
@@ -333,7 +371,7 @@
     ਰੱਖ length = ਲੰਬਾਈ(rhs);
     ਰੱਖ opening = find_byte(rhs, start, 40);
     ਜੇ opening >= length || ਬਾਈਟ(rhs, length - 1) != 41 ||
-        call_count[0] >= 1024 { ਵਾਪਸ ਝੂਠ; }
+        call_count[0] >= 2048 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ name = ਟੁਕੜਾ(rhs, start, opening - start);
     ਬਦਲ target = find_import(ir, name);
     ਰੱਖ external = target >= 0;
@@ -348,17 +386,25 @@
     }
     ਜੇ target < 0 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ closing = length - 1;
+    ਰੱਖ words = call_stack_words(rhs, opening + 1, closing);
+    ਜੇ words < 0 || (external && words != 0) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ frame = ((words + 1) / 2) * 16;
+    ਜੇ frame != 0 {
+        emit(15499592, 3); // sub rsp,imm32
+        emit(ਜਾਂਚਬਦਲੀ(frame), 4);
+        outgoing_frame[0] = frame;
+    }
     ਬਦਲ at = opening + 1;
     ਬਦਲ count = 0;
     ਬਦਲ registers = 0;
-    ਬਦਲ widths = 0;
+    ਬਦਲ word = 0;
+    ਬਦਲ types = 0;
     ਜਦਤੱਕ at < closing {
         ਰੱਖ wide = ਟੁਕੜਾ(rhs, at, 4) == "i64 ";
         ਰੱਖ boolean = ਟੁਕੜਾ(rhs, at, 3) == "i1 ";
         ਰੱਖ string = ਟੁਕੜਾ(rhs, at, 3) == "%x ";
         ਰੱਖ pointer = ਟੁਕੜਾ(rhs, at, 4) == "ptr ";
-        ਜੇ registers >= 6 ||
-            (!wide && !boolean && !string && !pointer && ਟੁਕੜਾ(rhs, at, 4) != "i32 ") {
+        ਜੇ !wide && !boolean && !string && !pointer && ਟੁਕੜਾ(rhs, at, 4) != "i32 " {
             ਵਾਪਸ ਝੂਠ;
         }
         ਬਦਲ value = at + 4;
@@ -368,22 +414,32 @@
         ਜੇ end > closing { end = closing; }
         ਜੇ end <= value { ਵਾਪਸ ਝੂਠ; }
         ਰੱਖ operand = ਟੁਕੜਾ(rhs, value, end - value);
+        ਬਦਲ register = -1;
+        ਬਦਲ size = 1;
+        ਜੇ string { size = 2; }
+        ਜੇ registers + size <= 6 { register = registers; }
+        ਬਦਲ kind = 0;
         ਜੇ string {
-            ਜੇ external || registers >= 5 || !emit_text_part(operand, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
-            emit_argument_register(registers, ਝੂਠ, ਸੱਚ);
-            registers = registers + 1;
+            ਜੇ external || !emit_text_part(operand, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+            emit_outgoing_argument(register, word, ਸੱਚ);
             ਜੇ !emit_text_part(operand, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
-            widths = widths | (4096 << count);
+            ਜੇ register >= 0 { register = register + 1; }
+            ਨਹੀਂਤਾਂ { word = word + 1; }
+            kind = 4;
         } ਨਹੀਂਤਾਂ ਜੇ boolean {
             ਜੇ !emit_boolean(operand) { ਵਾਪਸ ਝੂਠ; }
-            widths = widths | (64 << count);
+            kind = 2;
         } ਨਹੀਂਤਾਂ ਜੇ pointer {
             ਜੇ !emit_pointer(operand) { ਵਾਪਸ ਝੂਠ; }
-            widths = widths | (262144 << count);
-        } ਨਹੀਂਤਾਂ ਜੇ !emit_integer(operand, wide) { ਵਾਪਸ ਝੂਠ; }
-        emit_argument_register(registers, ਝੂਠ, wide || pointer);
-        registers = registers + 1;
-        ਜੇ wide { widths = widths | (1 << count); }
+            kind = 5;
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ !emit_integer(operand, wide) { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ wide { kind = 1; }
+        }
+        emit_outgoing_argument(register, word, wide || pointer);
+        ਜੇ register >= 0 { registers = registers + size; }
+        ਨਹੀਂਤਾਂ { word = word + 1; }
+        types = types | (kind << (count * 3 + 4));
         count = count + 1;
         ਜੇ end == closing { at = closing; }
         ਨਹੀਂਤਾਂ {
@@ -391,7 +447,7 @@
             ਜੇ at == closing { ਵਾਪਸ ਝੂਠ; }
         }
     }
-    ਰੱਖ signature = count + widths * 8;
+    ਰੱਖ signature = count | types;
     ਜੇ external {
         ਜੇ signature != import_params[target] || result != import_result[target] {
             ਵਾਪਸ ਝੂਠ;
@@ -402,6 +458,11 @@
     emit(232, 1); // call rel32
     call_site[call_count[0]] = code_length[0];
     emit(0, 4);
+    ਜੇ frame != 0 {
+        emit(12878152, 3); // add rsp,imm32
+        emit(ਜਾਂਚਬਦਲੀ(frame), 4);
+        outgoing_frame[0] = 0;
+    }
     call_target[call_count[0]] = target;
     call_params[call_count[0]] = signature;
     call_result[call_count[0]] = result;
@@ -1509,8 +1570,8 @@
             ਰੱਖ args = call_params[i];
             ਰੱਖ result = call_result[i];
             // One descriptor and two i32 values, or two descriptors.
-            ਜੇ (builtin == 1 && (args != 32771 || result != 4)) ||
-                (builtin == 2 && (args != 98306 || result != 0)) { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ (builtin == 1 && (args != 67 || result != 4)) ||
+                (builtin == 2 && (args != 578 || result != 0)) { ਵਾਪਸ ਝੂਠ; }
             patch_displacement(call_site[i], text_builtin_offset[builtin]);
         } ਨਹੀਂਤਾਂ ਜੇ !call_external[i] {
             ਜੇ !function_defined[target] || function_params[target] != call_params[i] ||
@@ -1625,6 +1686,8 @@
     local_name_epoch[0] = local_name_epoch[0] + 1;
     slots_used[0] = 0;
     param_count[0] = 0;
+    outgoing_frame[0] = 0;
+    incoming_count[0] = 0;
     return_kind[0] = 0;
     return_count[0] = 0;
     guard_count[0] = 0;
@@ -1668,6 +1731,14 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
+ਕੰਮ patch_incoming(frame: ਪੂਰਨ੩੨) {
+    ਬਦਲ word = 0;
+    ਜਦਤੱਕ word < incoming_count[0] {
+        patch_i32(incoming_site[word], frame + 8 + word * 8);
+        word = word + 1;
+    }
+}
+
 ਕੰਮ end_function() -> ਤਰਕ {
     ਜੇ bad_output[0] { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ aligned = ((slots_used[0] * 4 + 15) / 16) * 16;
@@ -1676,6 +1747,7 @@
         // so subsequent calls also start from an aligned stack.
         ਰੱਖ frame = aligned + 8;
         patch_i32(frame_site[0], frame);
+        patch_incoming(frame);
         ਰੱਖ epilogue = code_length[0];
         emit(12878152, 3); // add rsp,imm32
         emit(ਜਾਂਚਬਦਲੀ(frame), 4);
@@ -2325,7 +2397,7 @@
     function_offset[id] = code_length[0];
     begin_frame();
     ਬਦਲ at = opening + 1;
-    ਬਦਲ widths = 0;
+    ਬਦਲ types = 0;
     ਬਦਲ registers = 0;
     ਜਦਤੱਕ at < closing {
         ਰੱਖ wide = ਟੁਕੜਾ(ir, at, 12) == "i64 noundef ";
@@ -2335,7 +2407,7 @@
         ਬਦਲ name = at + 12;
         ਜੇ boolean { name = at + 19; }
         ਨਹੀਂਤਾਂ ਜੇ string { name = at + 11; }
-        ਜੇ registers >= 6 ||
+        ਜੇ param_count[0] >= 9 ||
             (!wide && !boolean && !string && !pointer && ਟੁਕੜਾ(ir, at, 12) != "i32 noundef ") { ਵਾਪਸ -1; }
         ਰੱਖ comma = find_byte(ir, name, 44);
         ਬਦਲ end = comma;
@@ -2347,36 +2419,36 @@
         param_offset[param_count[0]] = offset;
         param_kind[param_count[0]] = 0;
         slots_used[0] = slots_used[0] + 1;
+        ਬਦਲ size = 1;
+        ਜੇ string { size = 2; }
+        ਬਦਲ register = -1;
+        ਜੇ registers + size <= 6 { register = registers; }
         ਜੇ string {
-            ਜੇ registers >= 5 { ਵਾਪਸ -1; }
-            emit_argument_register(registers, ਸੱਚ, ਸੱਚ);
+            emit_incoming_argument(register, ਸੱਚ);
             store_integer(offset, ਸੱਚ);
-            registers = registers + 1;
-            emit_argument_register(registers, ਸੱਚ, ਝੂਠ);
+            ਜੇ register >= 0 { register = register + 1; }
+            emit_incoming_argument(register, ਝੂਠ);
             store_eax_at(offset + 8);
             param_kind[param_count[0]] = 4;
-            widths = widths | (4096 << param_count[0]);
             slots_used[0] = slots_used[0] + 3;
         } ਨਹੀਂਤਾਂ {
-            emit_argument_register(registers, ਸੱਚ, wide || pointer);
+            emit_incoming_argument(register, wide || pointer);
             ਜੇ boolean {
                 param_kind[param_count[0]] = 2;
-                widths = widths | (64 << param_count[0]);
                 emit(123011, 3); // and eax,1
             }
             ਜੇ wide {
                 param_kind[param_count[0]] = 1;
-                widths = widths | (1 << param_count[0]);
                 slots_used[0] = slots_used[0] + 1;
             }
             ਜੇ pointer {
                 param_kind[param_count[0]] = 5;
-                widths = widths | (262144 << param_count[0]);
                 slots_used[0] = slots_used[0] + 1;
             }
             store_integer(offset, wide || pointer);
         }
-        registers = registers + 1;
+        ਜੇ register >= 0 { registers = registers + size; }
+        types = types | (param_kind[param_count[0]] << (param_count[0] * 3 + 4));
         param_count[0] = param_count[0] + 1;
         ਜੇ end == closing { at = closing; }
         ਨਹੀਂਤਾਂ {
@@ -2384,7 +2456,7 @@
             ਜੇ at == closing { ਵਾਪਸ -1; }
         }
     }
-    function_params[id] = param_count[0] + widths * 8;
+    function_params[id] = param_count[0] | types;
     function_result[id] = result;
     ਰੱਖ end = translate_body(ir, closing + ਲੰਬਾਈ(suffix));
     function_size[id] = code_length[0] - function_offset[id];
@@ -2635,13 +2707,13 @@
     }
     ਬਦਲ at = opening + 1;
     ਬਦਲ count = 0;
-    ਬਦਲ widths = 0;
+    ਬਦਲ types = 0;
     ਜਦਤੱਕ at < closing {
         ਰੱਖ wide = ਟੁਕੜਾ(ir, at, 3) == "i64";
         ਰੱਖ pointer = ਟੁਕੜਾ(ir, at, 3) == "ptr";
         ਜੇ count >= 6 || (!wide && !pointer && ਟੁਕੜਾ(ir, at, 3) != "i32") { ਵਾਪਸ ਝੂਠ; }
-        ਜੇ wide { widths = widths | (1 << count); }
-        ਜੇ pointer { widths = widths | (262144 << count); }
+        ਜੇ wide { types = types | (1 << (count * 3 + 4)); }
+        ਜੇ pointer { types = types | (5 << (count * 3 + 4)); }
         at = at + 3;
         count = count + 1;
         ਜੇ at != closing {
@@ -2652,7 +2724,7 @@
     ਰੱਖ index = import_count[0];
     import_at[index] = start;
     import_length[index] = opening - start;
-    import_params[index] = count + widths * 8;
+    import_params[index] = count | types;
     import_result[index] = result;
     import_count[0] = index + 1;
     ਵਾਪਸ ਸੱਚ;

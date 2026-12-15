@@ -63,8 +63,9 @@ subtraction and multiplication, bitwise AND/OR/XOR, comparisons, and checked
 narrowing to i32. Both integer widths support left and right shifts, with
 out-of-range counts trapping before the machine shift. Signed division and
 remainder support both widths. A zero divisor or signed overflow traps
-before the machine divide. Internal calls support up to six i32, i64 or i1 parameters,
-with an i32, i64, i1 or void result. This includes forward and recursive calls.
+before the machine divide. Internal calls support up to nine logical
+parameters, including integers, Booleans, text and pointers. This
+includes forward and recursive calls.
 The backend verifies parameter and result types before publishing the ELF. The process entry and
 the existing callback export syntax still use i32 results. Direct executable
 output requires every call target to be defined within its input.
@@ -74,10 +75,10 @@ and single-assignment locals initialized from literals. Text bytes live in
 a separate read-only, non-executable ELF segment or in relocatable
 `.rodata`. Dynamic byte indices preserve the language's `-1` result for
 out-of-range indices, including empty text. Passing or returning
-text values uses an internal pointer-and-length pair. Each pair consumes
-two argument registers and returns in RAX/RDX. Calls that require passing
-arguments on the stack and public exports with text arguments remain
-outside this subset. Native text slicing checks that start and end fall on
+text values uses an internal pointer-and-length pair. Each pair occupies
+two argument registers or two stack words and returns in RAX/RDX. Public
+exports with text arguments remain outside this subset. Native text
+slicing checks that start and end fall on
 UTF-8 boundaries. Invalid or empty slices return empty text. Native
 ordering compares unsigned bytes up to the common length, then compares
 the lengths if those bytes are equal.
@@ -839,3 +840,30 @@ startup. Optimizing peers can fold the constant input.
 | Clang 18.1.8 | 62.387 | 90,492 | 0.736 | 14,472 |
 | Rust 1.88 | 102.555 | 91,304 | 1.070 | 344,816 |
 | Zig 0.15.2 | 106.962 | 97,012 | 0.255 | 4,856 |
+
+The native backend now passes internal arguments through the stack once
+their register class is full. A text pair moves to the stack as a unit
+when fewer than two registers remain. Call sites keep the stack aligned,
+and the callee resolves its incoming stack offsets after sizing its local
+frame. The installed tests cover nine integer arguments, mixed
+register and stack arguments, and a call borrowing one remaining
+register after a text pair moves to the stack.
+
+The backend now holds up to 2,048 call sites per module. The installed
+suite builds and runs a probe with more than 1,024 calls. On the existing
+640-function probe, old and new executables matched byte for byte. The
+median build times of 21 paired builds were 5.038 ms and 4.759 ms, with
+1,308 KiB peak build RSS for both.
+
+The nine-argument probe returned 42. The previous native backend
+rejected it. Median timings use seven builds and 41 runs and include
+process startup. Peer compilers can fold the constant arguments.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 2.752 | 1,052 | 0.259 | 919 |
+| Nirmal LLVM | 81.578 | 81,064 | 0.888 | 22,520 |
+| GCC 14.2 | 42.740 | 12,800 | 0.763 | 14,384 |
+| Clang 18.1.8 | 84.451 | 89,544 | 0.765 | 14,472 |
+| Rust 1.88 | 114.157 | 84,632 | 1.059 | 344,816 |
+| Zig 0.15.2 | 125.164 | 97,024 | 0.264 | 4,856 |
