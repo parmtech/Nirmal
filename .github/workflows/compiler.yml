@@ -179,6 +179,18 @@ jobs:
         run: |
           ulimit -c 0
           sh compiler/selfhost/bootstrap.sh compiler/target/release/nirmal results/bootstrap 2>&1 | tee results/bootstrap.log
+      - name: Rebootstrap from the Nirmal emitter
+        run: |
+          set -euo pipefail
+          PATH=/usr/bin:/bin sh compiler/selfhost/bootstrap.sh --from-emitter \
+            "$PWD/results/bootstrap/stage3" results/bootstrap-from-emitter 2>&1 | tee results/bootstrap-from-emitter.log
+          cmp results/bootstrap/stage3.ll results/bootstrap-from-emitter/stage3.ll
+          cmp results/bootstrap/stage3 results/bootstrap-from-emitter/stage3
+          if PATH=/usr/bin:/bin sh compiler/selfhost/bootstrap.sh --from-emitter /bin/false results/bootstrap-bad-seed > results/bootstrap-bad-seed.log 2>&1; then
+            echo "invalid emitter was accepted" >&2
+            exit 1
+          fi
+          test ! -e results/bootstrap-bad-seed/stage3
       - name: Build and verify Nirmal-written installed compiler driver
         run: |
           set -euo pipefail

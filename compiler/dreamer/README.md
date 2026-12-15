@@ -74,4 +74,10 @@ NIRMAL_CLANG=clang-18 compiler/dreamer/build.sh "$output/stage3" "$output/dreame
 python3 compiler/dreamer/test_dreamer.py "$output/dreamer"
 ```
 
+If you already have a trusted native Nirmal emitter, build all three
+bootstrap generations from that seed with
+`sh compiler/selfhost/bootstrap.sh --from-emitter /path/to/nirmal-emitter "$output"`.
+The fixed-point check compares the emitted IR before publishing the stages.
+Clang and the hosted C runtime are still needed to link the emitter.
+
 The engine and the build step that prepares its LLVM IR are written in Nirmal. The Linux host and startup assembly provide the platform ABI. The build script expects the documented self-hosted emitter ABI and a matching Clang and LLD. It emits Dreamer as a standalone x86-64 Linux binary. The language fixture includes the matching compiled [Nirmal example](examples/difference.nirmal).
