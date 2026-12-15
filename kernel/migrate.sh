@@ -8,9 +8,9 @@ migration_images() {
     local -a objects=()
     for cpu in 0 1; do
         base="$out/queue$cpu-$opt"
-        "$compiler" emit-obj kernel/queues.nirmal --single-core \
+        kernel_payload "$opt" kernel/queues.nirmal "$base.o" --single-core \
             --export "ਪਾਓ=push$cpu" --export "ਕੱਢੋ=pop$cpu" \
-            --export "ਗਿਣੋ=count$cpu" --export "ਵੰਡੋ=share$cpu" "-$opt" -o "$base.o"
+            --export "ਗਿਣੋ=count$cpu" --export "ਵੰਡੋ=share$cpu"
         nm -u "$base.o" > "$base.undefined"
         test ! -s "$base.undefined"
         objdump -dr "$base.o" > "$base.disasm"

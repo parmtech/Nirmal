@@ -32,16 +32,20 @@ The full command fails on a missing emulator, timeout or unexpected guest exit.
 ### Native backend boot probes
 
 With the [freestanding Nirmal kit](../docs/NIRMAL-INSTALLED-COMPILER.md),
-run the serial and checked-overflow boots with Nirmal-generated objects:
+run the kernel probes with Nirmal-generated payload objects:
 
 ```sh
 bash kernel/smoke.sh --native-boot /path/to/nirmal-kit /path/to/boot-results
 ```
 
-QEMU checks the exact `NIRMAL_BOOT_OK` serial marker and a guest
-`#UD` at the generated checked-add instruction. Rust and Clang are
-absent from the payload build. GNU assembler, linker, and objcopy
-still build the Multiboot shim and final image.
+The 15 boots check memory and IRQ handling, invalid boot-map rejection,
+task switching and weights, work sharing across two CPUs, live migration,
+ring-3 process isolation, the exact `NIRMAL_BOOT_OK` marker, and a guest
+`#UD` at the generated checked-add instruction. The native backend
+generates the allocator, timer, scheduler, job, queue, user and serial
+payload objects. The C kernel supervisors keep their existing O0
+profile. GNU assembler, linker, and objcopy build the Multiboot shim and
+final images. Console and disk-storage probes use the regular suite.
 
 ## Boot contract
 

@@ -12,10 +12,9 @@ memory_images() {
     local -a bare=(-ffreestanding -fno-stack-protector -fno-pie -fno-builtin
                    -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
     local -a defs
-    "$compiler" emit-obj kernel/frames.nirmal --single-core --entry ਮੁੱਖ \
-        --export ਪੇਸ਼=offer --export ਛੱਡ=release --export ਗਿਣਤੀ=count \
-        "-$opt" -o "$out/frames-$opt.o"
-    "$compiler" emit-obj kernel/timer.nirmal --single-core --export ਧੜਕਣ=tick "-$opt" -o "$out/timer-$opt.o"
+    kernel_payload "$opt" kernel/frames.nirmal "$out/frames-$opt.o" --single-core --entry ਮੁੱਖ \
+        --export ਪੇਸ਼=offer --export ਛੱਡ=release --export ਗਿਣਤੀ=count
+    kernel_payload "$opt" kernel/timer.nirmal "$out/timer-$opt.o" --single-core --export ਧੜਕਣ=tick
     nm -u "$out/timer-$opt.o" > "$out/timer-$opt.undefined"
     test ! -s "$out/timer-$opt.undefined"
     objdump -dr "$out/timer-$opt.o" > "$out/timer-$opt.disasm"

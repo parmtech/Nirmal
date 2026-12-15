@@ -6,7 +6,7 @@ user_images() {
     local -a flags=(-std=c11 -Wall -Wextra -Werror)
     local -a bare=(-ffreestanding -fno-stack-protector -fno-pie -fno-builtin
                    -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
-    "$compiler" emit-obj kernel/user.nirmal --export ਅੱਖਰ=user_byte "-$opt" -o "$user.o"
+    kernel_payload "$opt" kernel/user.nirmal "$user.o" --export ਅੱਖਰ=user_byte
     as --64 kernel/user.s -o "$user-entry.o"
     ld -m elf_x86_64 -nostdlib -z noexecstack -z max-page-size=4096 --build-id=none \
         -T kernel/user.ld -o "$user.elf64" "$user-entry.o" "$user.o"
