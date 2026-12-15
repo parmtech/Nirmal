@@ -714,3 +714,23 @@ includes process startup, and allows peers to fold the constant input.
 | Clang 18.1.8 | 78.408 | 91,000 | 0.752 | 14,472 |
 | Rust 1.88 | 103.108 | 86,248 | 1.068 | 344,816 |
 | Zig 0.15.2 | 126.631 | 97,068 | 0.304 | 4,856 |
+
+Native code generation supports an inner counting loop within the body
+of an outer loop, including a short-circuit condition. The inner loop
+has its own exit patch and initialization state. The installed suite
+covers repeated entry to the inner loop, both zero-iteration paths, and
+overflow in an executed iteration.
+
+The nested-loop probe returned 42 after six outer and seven inner
+iterations. The previous backend rejected it. Median timings use seven
+builds and 41 runs and include process startup. Optimizing peers can
+fold the constant loop.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 3.215 | 1,052 | 0.221 | 561 |
+| Nirmal LLVM | 79.030 | 82,360 | 0.773 | 22,520 |
+| GCC 14.2 | 35.620 | 13,312 | 0.721 | 14,384 |
+| Clang 18.1.8 | 64.962 | 90,000 | 0.707 | 14,472 |
+| Rust 1.88 | 93.043 | 91,432 | 0.950 | 344,816 |
+| Zig 0.15.2 | 114.423 | 96,996 | 0.243 | 4,856 |

@@ -1552,6 +1552,26 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     refused = subprocess.run([native_backend, uninitialized_text], env=native_env, capture_output=True, timeout=10)
     assert refused.returncode == 2 and not refused.stdout
 
+    for outer, inner, start, expected in (
+        (6, 7, 0, 42),
+        (0, 7, 2147483647, 255),
+        (6, 0, 2147483647, 255),
+        (1, 1, 2147483647, -signal.SIGILL),
+    ):
+        source = work / f"native-inner-loop-{outer}-{inner}.nirmal"
+        source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਬਦਲ total = {start}; ਬਦਲ i = 0; "
+            f"ਜਦਤੱਕ i < {outer} {{ ਬਦਲ j = 0; ਜਦਤੱਕ j < {inner} && i < {outer} {{ "
+            "total = total + 1; j = j + 1; } i = i + 1; } ਵਾਪਸ total & 255; }\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
     long_chain = work / "native-large-code.nirmal"
     count = 640
     long_chain.write_text(

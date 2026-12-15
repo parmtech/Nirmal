@@ -2008,6 +2008,86 @@
     ਵਾਪਸ ਝੂਠ;
 }
 
+// Lower a loop inside an active body without overwriting the enclosing
+// loop's pending exit or its snapshot of initialized locals.
+ਕੰਮ emit_inner_loop(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, header: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ depth >= 8 || used_label[header] ||
+        (has_trap_label[0] && header == trap_label[0]) { ਵਾਪਸ -1; }
+    ਬਦਲ back = start;
+    ਬਦਲ exit_at = -1;
+    ਜਦਤੱਕ back < ਲੰਬਾਈ(ir) && exit_at < 0 {
+        ਰੱਖ end = find_byte(ir, back, 10);
+        ਰੱਖ line = ਟੁਕੜਾ(ir, back, end - back);
+        ਜੇ line == "}" { ਵਾਪਸ -1; }
+        ਜੇ begins(line, "br label ") && slot_id(ਟੁਕੜਾ(line, 9, ਲੰਬਾਈ(line) - 9), 76) == header {
+            exit_at = end + 1;
+        }
+        back = end + 1;
+    }
+    ਜੇ exit_at < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ exit_end = find_byte(ir, exit_at, 10);
+    ਰੱਖ exit_label = label_definition(ਟੁਕੜਾ(ir, exit_at, exit_end - exit_at));
+    ਜੇ exit_label < 0 || exit_label == header || used_label[exit_label] ||
+        (has_trap_label[0] && exit_label == trap_label[0]) { ਵਾਪਸ -1; }
+    used_label[header] = ਸੱਚ;
+    ਰੱਖ header_code = code_length[0];
+    ਬਦਲ at = start;
+    ਬਦਲ block = header;
+    ਜਦਤੱਕ at < exit_at {
+        ਰੱਖ end = find_byte(ir, at, 10);
+        ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
+        ਜੇ begins(line, "br i1 ") {
+            ਰੱਖ first = find_byte(line, 6, 44);
+            ਰੱਖ second = find_byte(line, first + 7, 44);
+            ਰੱਖ next_end = find_byte(ir, end + 1, 10);
+            ਜੇ second + 7 >= ਲੰਬਾਈ(line) || next_end >= exit_at ||
+                ਟੁਕੜਾ(line, first, 7) != ",label " || ਟੁਕੜਾ(line, second, 7) != ",label " { ਵਾਪਸ -1; }
+            ਰੱਖ yes = slot_id(ਟੁਕੜਾ(line, first + 7, second - first - 7), 76);
+            ਰੱਖ no = slot_id(ਟੁਕੜਾ(line, second + 7, ਲੰਬਾਈ(line) - second - 7), 76);
+            ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, next_end - end - 1));
+            ਜੇ no == exit_label {
+                ਜੇ yes < 0 || yes != following || yes == no || used_label[yes] ||
+                    (has_trap_label[0] && yes == trap_label[0]) ||
+                    !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
+                emit(49285, 2); // test eax,eax
+                ਰੱਖ skip = emit_builtin_jump(132); // je loop exit
+                ਰੱਖ saved = depth * 2048;
+                ਬਦਲ i = 0;
+                ਜਦਤੱਕ i < 2048 {
+                    short_saved_kind[saved + i] = slot_kind[i];
+                    i = i + 1;
+                }
+                used_label[yes] = ਸੱਚ;
+                ਜੇ emit_region_arm(ir, next_end + 1, exit_at, yes, header, depth + 1) != 1 {
+                    ਵਾਪਸ -1;
+                }
+                emit(233, 1); // jmp to the inner header
+                ਰੱਖ jump = code_length[0];
+                emit(0, 4);
+                patch_displacement(jump, header_code);
+                patch_displacement(skip, code_length[0]);
+                ਜੇ bad_output[0] { ਵਾਪਸ -1; }
+                i = 0;
+                ਜਦਤੱਕ i < 2048 {
+                    slot_kind[i] = short_saved_kind[saved + i];
+                    i = i + 1;
+                }
+                used_label[exit_label] = ਸੱਚ;
+                short_join_label[0] = exit_label;
+                ਵਾਪਸ exit_end + 1;
+            }
+            ਰੱਖ next = emit_conditional_region(ir, line, next_end + 1, block, following, exit_at, depth);
+            ਜੇ next <= 0 || next >= exit_at { ਵਾਪਸ -1; }
+            block = short_join_label[0];
+            at = next;
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ !instruction(line, ir) { ਵਾਪਸ -1; }
+            at = end + 1;
+        }
+    }
+    ਵਾਪਸ -1;
+}
+
 ਕੰਮ emit_return_value(line: ਲਿਖਤ) -> ਤਰਕ {
     ਜੇ return_kind[0] == 3 {
         ਜੇ line != "ret void" { ਵਾਪਸ ਝੂਠ; }
@@ -2114,17 +2194,24 @@
                 // using its own snapshot, without merging a returned arm.
                 has_split[0] = ਝੂਠ;
             }
-            ਜੇ has_split[0] {
-                ਜੇ !emit_join_edge(target, following) { ਵਾਪਸ -1; }
-            } ਨਹੀਂਤਾਂ ਜੇ loop_state[0] == 0 && target >= 0 && target == following &&
-                !used_label[target] && (!has_trap_label[0] || trap_label[0] != target) &&
-                !has_loop_back_edge(ir, label_end + 1, target) {
-                // A forward edge to the next block needs no machine jump.
-                // A real loop header is also targeted by its later back edge.
-                used_label[target] = ਸੱਚ;
-            } ਨਹੀਂਤਾਂ ਜੇ !emit_loop_edge(target, following) { ਵਾਪਸ -1; }
-            block = following;
-            at = label_end + 1;
+            ਜੇ loop_state[0] == 2 && target >= 0 && target == following &&
+                !used_label[target] && has_loop_back_edge(ir, label_end + 1, target) {
+                at = emit_inner_loop(ir, label_end + 1, target, 0);
+                ਜੇ at < 0 { ਵਾਪਸ -1; }
+                block = short_join_label[0];
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ has_split[0] {
+                    ਜੇ !emit_join_edge(target, following) { ਵਾਪਸ -1; }
+                } ਨਹੀਂਤਾਂ ਜੇ loop_state[0] == 0 && target >= 0 && target == following &&
+                    !used_label[target] && (!has_trap_label[0] || trap_label[0] != target) &&
+                    !has_loop_back_edge(ir, label_end + 1, target) {
+                    // A forward edge to the next block needs no machine jump.
+                    // A real loop header is also targeted by its later back edge.
+                    used_label[target] = ਸੱਚ;
+                } ਨਹੀਂਤਾਂ ਜੇ !emit_loop_edge(target, following) { ਵਾਪਸ -1; }
+                block = following;
+                at = label_end + 1;
+            }
         } ਨਹੀਂਤਾਂ {
             // The emitter's loop induction proof indents its nsw instruction.
             ਬਦਲ start = at;
