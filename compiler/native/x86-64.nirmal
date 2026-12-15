@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Native Linux x86-64 backend for i32 emitter IR with guards and one if/else.
+// Native Linux x86-64 backend for i32 emitter IR with structured branches.
 ਬਾਹਰੀ ਕੰਮ native_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ native_flush(stream: *ਬਦਲ ਪੂਰਨ੮) -> ਪੂਰਨ੩੨;
 
@@ -24,6 +24,10 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ join_done: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ join_label: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ join_jump: [ਪੂਰਨ੩੨; 1];
+// States: absent, in header, in body, past exit.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ loop_state: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ loop_header_label: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ loop_header_offset: [ਪੂਰਨ੩੨; 1];
 
 ਕੰਮ begins(line: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਤਰਕ {
     ਵਾਪਸ ਟੁਕੜਾ(line, 0, ਲੰਬਾਈ(prefix)) == prefix;
@@ -325,15 +329,44 @@
         }
     } ਨਹੀਂਤਾਂ {
         ਰੱਖ space = find_byte(rhs, 0, 32);
-        ਰੱਖ opcode = binary_opcode(ਟੁਕੜਾ(rhs, 0, space));
-        ਜੇ opcode < 0 || ਟੁਕੜਾ(rhs, space, 5) != " i32 " ||
-            !emit_pair(rhs, space + 5) { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ operation = ਟੁਕੜਾ(rhs, 0, space);
+        ਰੱਖ opcode = binary_opcode(operation);
+        ਰੱਖ signed_proof = ਟੁਕੜਾ(rhs, space, 4) == " nsw";
+        ਬਦਲ type_at = space;
+        ਜੇ signed_proof {
+            ਜੇ operation != "add" && operation != "sub" && operation != "mul" {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            type_at = space + 4;
+        }
+        ਜੇ opcode < 0 || ਟੁਕੜਾ(rhs, type_at, 5) != " i32 " ||
+            !emit_pair(rhs, type_at + 5) { ਵਾਪਸ ਝੂਠ; }
         emit_binary_opcode(opcode);
+        // Keep the language overflow trap even for a proven loop increment.
+        ਜੇ signed_proof && !emit_trap_jump(32783) { ਵਾਪਸ ਝੂਠ; } // jo rel32
         emit(51337, 2); // mov eax,ecx
     }
     ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
     store_eax(result);
     ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ save_slots() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 2048 {
+        saved_kind[i] = slot_kind[i];
+        i = i + 1;
+    }
+}
+
+ਕੰਮ restore_slots(keep_current: ਤਰਕ) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 2048 {
+        ਰੱਖ current = slot_kind[i];
+        slot_kind[i] = saved_kind[i];
+        ਜੇ keep_current { saved_kind[i] = current; }
+        i = i + 1;
+    }
 }
 
 ਕੰਮ emit_conditional(line: ਲਿਖਤ, following: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -364,25 +397,24 @@
         used_label[no] = ਸੱਚ;
         ਵਾਪਸ ਸੱਚ;
     }
-    ਜੇ following != yes || has_split[0] ||
+    ਜੇ following != yes || has_split[0] || loop_state[0] >= 2 ||
         (has_trap_label[0] && (yes == trap_label[0] || no == trap_label[0])) {
         ਵਾਪਸ ਝੂਠ;
     }
-    // The true arm falls through; the false arm begins at its own label.
-    // Keep the entry state so the false arm only sees dominating values.
+    // The true edge falls through. Save the state at the condition so the
+    // other edge cannot read values defined only after the condition.
     emit(33807, 2); // je rel32
     arm_jump[0] = code_length[0];
     emit(0, 4);
     arm_label[0] = no;
-    has_split[0] = ਸੱਚ;
-    pending_arm[0] = ਸੱਚ;
+    ਜੇ loop_state[0] == 1 { loop_state[0] = 2; }
+    ਨਹੀਂਤਾਂ {
+        has_split[0] = ਸੱਚ;
+        pending_arm[0] = ਸੱਚ;
+    }
     used_label[yes] = ਸੱਚ;
     used_label[no] = ਸੱਚ;
-    ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 2048 {
-        saved_kind[i] = slot_kind[i];
-        i = i + 1;
-    }
+    save_slots();
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -408,14 +440,7 @@
     ਜੇ label != arm_label[0] || bad_output[0] { ਵਾਪਸ ਝੂਠ; }
     patch_displacement(arm_jump[0], code_length[0]);
     pending_arm[0] = ਝੂਠ;
-    ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 2048 {
-        ਰੱਖ true_kind = slot_kind[i];
-        slot_kind[i] = saved_kind[i];
-        // Save the true arm's state only if it reaches the join.
-        ਜੇ join_pending[0] { saved_kind[i] = true_kind; }
-        i = i + 1;
-    }
+    restore_slots(join_pending[0]);
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -465,6 +490,32 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
+ਕੰਮ emit_loop_edge(target: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ target < 0 || (has_trap_label[0] && target == trap_label[0]) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ loop_state[0] == 0 {
+        ਜੇ target != following || used_label[target] { ਵਾਪਸ ਝੂਠ; }
+        used_label[target] = ਸੱਚ;
+        loop_header_label[0] = target;
+        loop_header_offset[0] = code_length[0];
+        loop_state[0] = 1;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ loop_state[0] != 2 || target != loop_header_label[0] ||
+        following != arm_label[0] { ਵਾਪਸ ਝੂਠ; }
+    emit(233, 1); // jmp rel32 to the loop header
+    ਰੱਖ back_edge = code_length[0];
+    emit(0, 4);
+    ਜੇ bad_output[0] { ਵਾਪਸ ਝੂਠ; }
+    patch_displacement(back_edge, loop_header_offset[0]);
+    patch_displacement(arm_jump[0], code_length[0]);
+    loop_state[0] = 3;
+    // The exit is also reachable without any iteration.
+    restore_slots(ਝੂਠ);
+    ਵਾਪਸ ਸੱਚ;
+}
+
 ਕੰਮ translate(ir: ਲਿਖਤ) -> ਤਰਕ {
     ਰੱਖ head = "%x=type{ptr,i32}\ndefine i32 @nirmal_entry() noredzone nounwind {\nentry:\n";
     ਰੱਖ tail = "define i32 @main(i32 %argc,ptr %argv) nounwind {\nentry:\n%has=icmp eq ptr @nirmal_set_args,null\nbr i1 %has,label %skip,label %set\nset:\ncall void @nirmal_set_args(i32 %argc,ptr %argv)\nbr label %skip\nskip:\n%r=call i32 @nirmal_entry()\nret i32 %r\n}\ndeclare extern_weak void @nirmal_set_args(i32,ptr)\n";
@@ -474,6 +525,7 @@
         ਰੱਖ end = find_byte(ir, at, 10);
         ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
         ਜੇ begins(line, "ret i32 ") {
+            ਜੇ loop_state[0] == 1 || loop_state[0] == 2 { ਵਾਪਸ ਝੂਠ; }
             ਜੇ !emit_operand(ਟੁਕੜਾ(line, 8, ਲੰਬਾਈ(line) - 8)) { ਵਾਪਸ ਝੂਠ; }
             emit(51081, 2); // Move the result to the exit syscall argument.
             emit(15544, 5); // mov eax,60
@@ -525,10 +577,15 @@
             ਰੱਖ label_end = find_byte(ir, end + 1, 10);
             ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, label_end - end - 1));
             ਰੱਖ target = slot_id(ਟੁਕੜਾ(line, 9, ਲੰਬਾਈ(line) - 9), 76);
-            ਜੇ !emit_join_edge(target, following) { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ has_split[0] {
+                ਜੇ !emit_join_edge(target, following) { ਵਾਪਸ ਝੂਠ; }
+            } ਨਹੀਂਤਾਂ ਜੇ !emit_loop_edge(target, following) { ਵਾਪਸ ਝੂਠ; }
             at = label_end + 1;
         } ਨਹੀਂਤਾਂ {
-            ਜੇ !instruction(line) { ਵਾਪਸ ਝੂਠ; }
+            // The emitter's loop induction proof indents its nsw instruction.
+            ਬਦਲ start = at;
+            ਜਦਤੱਕ start < end && ਬਾਈਟ(ir, start) == 32 { start = start + 1; }
+            ਜੇ !instruction(ਟੁਕੜਾ(ir, start, end - start)) { ਵਾਪਸ ਝੂਠ; }
             at = end + 1;
         }
     }

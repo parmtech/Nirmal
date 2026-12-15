@@ -185,6 +185,11 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         ("join-ignores-dead-arm", "ਬਦਲ x = 2147483647; ਜੇ x < 30 { x = x + 1; } ਨਹੀਂਤਾਂ { x = 42; } ਵਾਪਸ x;", 42),
         ("join-traps", "ਬਦਲ x = 2147483647; ਜੇ x > 30 { x = x + 1; } ਨਹੀਂਤਾਂ { x = 42; } ਵਾਪਸ x;", -signal.SIGILL),
         ("join-then-traps", "ਬਦਲ x = 1; ਜੇ x < 2 { x = 2147483647; } ਨਹੀਂਤਾਂ { x = 2; } ਵਾਪਸ x + 1;", -signal.SIGILL),
+        ("while-zero", "ਬਦਲ x = 2147483647; ਬਦਲ i = 1; ਜਦਤੱਕ i < 1 { x = x + 1; i = i + 1; } ਵਾਪਸ x & 255;", 255),
+        ("while-many", "ਬਦਲ i = 20; ਜਦਤੱਕ i < 42 { i = i + 1; } ਵਾਪਸ i;", 42),
+        ("while-descending", "ਬਦਲ i = 64; ਜਦਤੱਕ i > 42 { i = i - 1; } ਵਾਪਸ i;", 42),
+        ("while-traps", "ਬਦਲ x = 2147483647; ਬਦਲ i = 0; ਜਦਤੱਕ i < 1 { x = x + 1; i = i + 1; } ਵਾਪਸ x;", -signal.SIGILL),
+        ("while-arithmetic", "ਬਦਲ x = 84; ਬਦਲ i = 0; ਜਦਤੱਕ i < 2 { x = x / 2; i = i + 1; } ਵਾਪਸ x * 2;", 42),
     ):
         source = work / f"native-{name}.nirmal"
         source.write_text(f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {body} }}\n", encoding="utf-8")
@@ -255,6 +260,26 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     malformed_join = work / "uninitialized-join.ll"
     malformed_join.write_bytes(b"".join(line for line in lines if line not in stores))
     refused = subprocess.run([installed / "nirmal-native", malformed_join], cwd=work,
+                             env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and refused.stdout == b""
+
+    # A store inside the body cannot initialize an address on the zero-trip exit.
+    loop_source = work / "uninitialized-loop.nirmal"
+    loop_source.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ i = 1; ਬਦਲ x = 3; "
+        "ਜਦਤੱਕ i < 1 { x = 42; i = i + 1; } ਵਾਪਸ x; }\n", encoding="utf-8"
+    )
+    loop_ir = subprocess.run(
+        [installed / "nirmal-emitter", loop_source, "--driver-strict", "--entry", "ਮੁੱਖ"],
+        cwd=work, env=native_env, capture_output=True, timeout=10
+    )
+    assert loop_ir.returncode == 42, loop_ir.stderr
+    lines = loop_ir.stdout.splitlines(keepends=True)
+    entry_stores = [line for line in lines if line.startswith(b"store i32 3,ptr ")]
+    assert len(entry_stores) == 1
+    malformed_loop = work / "uninitialized-loop.ll"
+    malformed_loop.write_bytes(b"".join(line for line in lines if line != entry_stores[0]))
+    refused = subprocess.run([installed / "nirmal-native", malformed_loop], cwd=work,
                              env=native_env, capture_output=True, timeout=10)
     assert refused.returncode == 2 and refused.stdout == b""
     old=exe.read_bytes()

@@ -39,9 +39,12 @@ the shared trap on overflow. Signed division and
 remainder trap on a zero divisor and on the signed minimum divided by −1.
 A single `ਜੇ`/`ਨਹੀਂਤਾਂ` can return from either arm or rejoin at a shared
 continuation. At the join, a local is readable only if all incoming paths
-initialized it. Overflow guards can appear before, within, or after the
-conditional. Nested branches, loops, general calls, and unsupported IR
-fail before publication.
+initialized it. A single `ਜਦਤੱਕ` loop with a straight-line body also works.
+The loop exit uses the condition's state, so a store inside the body alone
+cannot make a local readable on the zero-iteration path. Overflow guards
+can appear before, within, or after these structures. Combining ordinary
+branches with loops, nesting, early loop exits, general calls, and unsupported
+IR fail before publication.
 The preview does not accept optimization or Clang flags.
 
 The native backend executable is built with the existing LLVM toolchain
@@ -111,3 +114,19 @@ every executable returned 42.
 | Clang 18.1.8 | 82.677 | 0.888 | 14,472 |
 | Rust 1.88 | 92.000 | 1.256 | 344,816 |
 | Zig 0.15.2 | 619.204 | 0.294 | 29,288 |
+
+The loop probe evaluated `acc = ((acc ^ i) & 16383) * 3` for one million
+iterations starting with `acc = 0`. Every executable returned the same low
+byte, 0. The bound keeps the arithmetic in i32 for every tool. The same
+sample counts and build modes apply, with Rust overflow checking enabled.
+The native path emits short-lived values to stack slots and is slower than
+the optimizing backends on this loop.
+
+| Tool | Build (ms) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: |
+| Nirmal native | 4.122 | 4.924 | 575 |
+| Nirmal LLVM | 99.107 | 1.866 | 22,520 |
+| GCC 14.2 | 43.313 | 1.971 | 14,384 |
+| Clang 18.1.8 | 89.878 | 1.863 | 14,472 |
+| Rust 1.88 | 119.077 | 2.031 | 344,816 |
+| Zig 0.15.2 | 632.898 | 1.413 | 29,672 |
