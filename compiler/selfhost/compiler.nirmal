@@ -6,7 +6,7 @@
 ਬਾਹਰੀ ਕੰਮ nh_sibling() -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_stage(out: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_slot(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
-ਬਾਹਰੀ ਕੰਮ nh_run(slot: ਪੂਰਨ੩੨, executable: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_run(slot: ਪੂਰਨ੩੨, output_mode: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_readbyte(slot: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_publish(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_show(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
@@ -26,7 +26,7 @@
 ਕੰਮ ਵਰਤੋਂ() {
     ਲਿਖੋ("nirmal-self 0.1 (experimental Nirmal driver)\n");
     ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--export NAME=ALIAS] [--extern-symbol NAME=SYMBOL] [--single-core] [-O0|-O2|-O3] [-o NEW_FILE] [--clang PATH] [--native]\n");
-    ਲਿਖੋ("Native target: x86-64 Linux. LLVM/Clang backend. Output files must not already exist.\n");
+    ਲਿਖੋ("Target: x86-64 Linux. Native object output requires --export and omits --entry. Output files must not already exist.\n");
     ਲਿਖੋ("emit-obj/build require -o; check has no output. Float flags: --fma-contract --float-reassoc.\n");
 }
 ਕੰਮ ਏਲਫ(slot: ਪੂਰਨ੩੨, object: ਤਰਕ) -> ਤਰਕ {
@@ -85,7 +85,7 @@
             opt = i;
             i = i+1;
         } ਨਹੀਂਤਾਂ ਜੇ a == "--native" {
-            ਜੇ native || action != "build" { ਵਾਪਸ 2; }
+            ਜੇ native || (action != "build" && action != "emit-obj") { ਵਾਪਸ 2; }
             native = ਸੱਚ;
             i = i + 1;
         } ਨਹੀਂਤਾਂ ਜੇ a == "--single-core" {
@@ -108,7 +108,10 @@
         }
     }
     ਜੇ count == 0 || ((action == "build" || action == "emit-obj") && out < 0) { ਵਾਪਸ 2; }
-    ਜੇ native && (cc >= 0 || opt >= 0 || fma || reassoc) { ਵਾਪਸ 2; }
+    ਰੱਖ native_object = native && action == "emit-obj";
+    ਜੇ native && (cc >= 0 || opt >= 0 || fma || reassoc || (native_object && entry >= 0)) {
+        ਵਾਪਸ 2;
+    }
     ਜੇ ਦਲੀਲਪਾਓ("--driver-strict") == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ single && ਦਲੀਲਪਾਓ("--single-core") == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ entry >= 0 || action == "build" {
@@ -123,8 +126,11 @@
     // Emitter exit 42 is required before using private IR.
     ਜੇ nh_run(0, 0) != 42 { ਵਾਪਸ 1; }
     ਜੇ native {
-        ਜੇ !ਸਾਥੀ("nirmal-native") || nh_slot(0) != 0 || nh_run(1, 1) != 0 ||
-            !ਏਲਫ(1, ਝੂਠ) { ਵਾਪਸ 1; }
+        ਜੇ !ਸਾਥੀ("nirmal-native") || nh_slot(0) != 0 { ਵਾਪਸ 1; }
+        ਜੇ native_object {
+            ਜੇ !ਦਲੀਲਪਾਓ("--emit-object") || nh_run(1, 2) != 0 { ਵਾਪਸ 1; }
+        } ਨਹੀਂਤਾਂ ਜੇ nh_run(1, 1) != 0 { ਵਾਪਸ 1; }
+        ਜੇ !ਏਲਫ(1, native_object) { ਵਾਪਸ 1; }
         ਵਾਪਸ nh_publish(1);
     }
     ਜੇ cc >= 0 {

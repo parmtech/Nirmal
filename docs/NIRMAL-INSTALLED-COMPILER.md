@@ -48,6 +48,32 @@ publication. Direct calls between functions in one input module support up to
 six signed i32 parameters and an i32 return, including forward and recursive
 calls. The backend resolves targets and verifies arity before publishing the
 ELF. External calls and other function signatures remain outside this preview.
+
+`nirmal-self emit-obj SOURCE --native --export FUNCTION=ALIAS -o LIB.o`
+emits an x86-64 ELF relocatable object directly. This mode exports internal
+functions. Each export uses the
+existing one-argument signed i32 callback ABI and appears as
+`nirmal_export_ALIAS` in the symbol table. Internal calls are already
+resolved within `.text`; the object has no undefined symbols and carries a
+non-executable GNU stack note. The object mode accepts library inputs.
+Producing an entry object, emitting external relocations, and linking these
+objects with a Nirmal-written linker remain future steps.
+
+The object probe compiled a one-argument `(x & 255) + 2` callback. Clang
+linked each object to the same separately compiled consumer. All executables
+returned 42. The build column measures object emission only and the run column
+includes process startup. Each number is the median of seven object builds
+or 41 runs. The LLVM, GCC, Clang, and Rust builds used level-two optimization;
+Zig used `ReleaseSafe -fstrip`.
+
+| Tool | Object build (ms) | Linked run (ms) | Object (B) |
+| --- | ---: | ---: | ---: |
+| Nirmal native | 3.582 | 0.750 | 736 |
+| Nirmal LLVM | 32.690 | 0.738 | 616 |
+| GCC 14.2 | 20.476 | 0.777 | 1,096 |
+| Clang 18.1.8 | 36.317 | 0.754 | 1,016 |
+| Rust 1.88 | 29.821 | 0.769 | 752 |
+| Zig 0.15.2 | 219.834 | 0.742 | 896 |
 The preview does not accept optimization or Clang flags.
 
 The native backend executable is built with the existing LLVM toolchain

@@ -145,6 +145,47 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     assert not (work/"INJECTED").exists()
     # The experimental native path must work with no tools on PATH.
     native_env = dict(env, PATH="")
+    native_obj = work / "native-exports.o"
+    object_args = ["emit-obj", callbacks, "--native", *exports, "-o", native_obj]
+    compiled = subprocess.run([driver, *object_args], cwd=work, env=native_env,
+                              capture_output=True, timeout=10)
+    assert compiled.returncode == 0, compiled.stderr
+    object_bytes = native_obj.read_bytes()
+    assert object_bytes[:7] == b"\x7fELF\x02\x01\x01"
+    assert object_bytes[16:20] == b"\x01\x00\x3e\x00"
+    assert native_obj.stat().st_mode & 0o111 == 0
+    assert subprocess.check_output(["nm", "-u", native_obj]) == b""
+    symbols = subprocess.check_output(["nm", "-g", "--defined-only", native_obj])
+    assert {line.split()[-1] for line in symbols.splitlines()} == {
+        b"nirmal_export_plus_two", b"nirmal_export_minus_two"
+    }
+    native_lib = work / "native-exports.so"
+    subprocess.run([clang, "-shared", native_obj, "-o", native_lib], check=True, timeout=15)
+    native_api = ctypes.CDLL(str(native_lib))
+    for argument in range(-128, 128):
+        assert native_api.nirmal_export_plus_two(argument) == api.nirmal_export_plus_two(argument) == argument + 2
+        assert native_api.nirmal_export_minus_two(argument) == api.nirmal_export_minus_two(argument) == argument - 2
+    rebuilt_obj = work / "repeated-native-exports.o"
+    compiled = subprocess.run([driver, *object_args[:-1], rebuilt_obj], cwd=work, env=native_env,
+                              capture_output=True, timeout=10)
+    assert compiled.returncode == 0 and rebuilt_obj.read_bytes() == object_bytes
+    host_source = work / "native-consumer.c"
+    host_source.write_text(
+        "extern int nirmal_export_plus_two(int);\n"
+        "int main(void) { return nirmal_export_plus_two(40); }\n"
+    )
+    host_obj = work / "native-consumer.o"
+    subprocess.run([clang, "-c", host_source, "-o", host_obj], check=True, timeout=15)
+    linked = work / "native-object-linked"
+    subprocess.run([clang, host_obj, native_obj, "-o", linked], check=True, timeout=15)
+    execute(linked, 42)
+    run(*object_args, ok=False)
+    assert native_obj.read_bytes() == object_bytes
+    no_exports = work / "native-no-exports.o"
+    rejected_obj = run("emit-obj", callbacks, "--native", "-o", no_exports, ok=False)
+    assert b"native backend does not support this IR" in rejected_obj.stderr
+    assert not no_exports.exists()
+
     for name, body, expected in (
         ("literal", "ਵਾਪਸ 42;", 42),
         ("slots", "ਰੱਖ x = 40; ਰੱਖ y = x | 2; ਵਾਪਸ y;", 42),
