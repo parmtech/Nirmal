@@ -26,7 +26,7 @@
 ਕੰਮ ਵਰਤੋਂ() {
     ਲਿਖੋ("nirmal-self 0.1 (experimental Nirmal driver)\n");
     ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--export NAME=ALIAS] [--extern-symbol NAME=SYMBOL] [--single-core] [-O0|-O2|-O3] [-o NEW_FILE] [--clang PATH] [--native]\n");
-    ਲਿਖੋ("Target: x86-64 Linux. Native object output requires --export and omits --entry. Output files must not already exist.\n");
+    ਲਿਖੋ("Target: x86-64 Linux. Native objects support --entry and --export. Output files must not already exist.\n");
     ਲਿਖੋ("emit-obj/build require -o; check has no output. Float flags: --fma-contract --float-reassoc.\n");
 }
 ਕੰਮ ਏਲਫ(slot: ਪੂਰਨ੩੨, object: ਤਰਕ) -> ਤਰਕ {
@@ -109,7 +109,7 @@
     }
     ਜੇ count == 0 || ((action == "build" || action == "emit-obj") && out < 0) { ਵਾਪਸ 2; }
     ਰੱਖ native_object = native && action == "emit-obj";
-    ਜੇ native && (cc >= 0 || opt >= 0 || fma || reassoc || (native_object && entry >= 0)) {
+    ਜੇ native && (cc >= 0 || opt >= 0 || fma || reassoc) {
         ਵਾਪਸ 2;
     }
     ਜੇ ਦਲੀਲਪਾਓ("--driver-strict") == ਝੂਠ { ਵਾਪਸ 1; }
@@ -128,7 +128,9 @@
     ਜੇ native {
         ਜੇ !ਸਾਥੀ("nirmal-native") || nh_slot(0) != 0 { ਵਾਪਸ 1; }
         ਜੇ native_object {
-            ਜੇ !ਦਲੀਲਪਾਓ("--emit-object") || nh_run(1, 2) != 0 { ਵਾਪਸ 1; }
+            ਜੇ !ਦਲੀਲਪਾਓ("--emit-object") { ਵਾਪਸ 1; }
+            ਜੇ entry >= 0 && !ਦਲੀਲਪਾਓ("--with-entry") { ਵਾਪਸ 1; }
+            ਜੇ nh_run(1, 2) != 0 { ਵਾਪਸ 1; }
         } ਨਹੀਂਤਾਂ ਜੇ nh_run(1, 1) != 0 { ਵਾਪਸ 1; }
         ਜੇ !ਏਲਫ(1, native_object) { ਵਾਪਸ 1; }
         ਵਾਪਸ nh_publish(1);

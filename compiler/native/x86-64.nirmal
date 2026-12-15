@@ -41,6 +41,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ is_helper: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ has_helpers: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ entry_offset: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ entry_size: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ frame_site: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ return_sites: [ਪੂਰਨ੩੨; 2];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ return_count: [ਪੂਰਨ੩੨; 1];
@@ -831,11 +832,31 @@
     ਵਾਪਸ ਝੂਠ;
 }
 
+ਕੰਮ entry_ir_head() -> ਲਿਖਤ {
+    ਵਾਪਸ "define i32 @nirmal_entry() noredzone nounwind {\nentry:\n";
+}
+
+ਕੰਮ hosted_ir_tail() -> ਲਿਖਤ {
+    ਵਾਪਸ "define i32 @main(i32 %argc,ptr %argv) nounwind {\nentry:\n%has=icmp eq ptr @nirmal_set_args,null\nbr i1 %has,label %skip,label %set\nset:\ncall void @nirmal_set_args(i32 %argc,ptr %argv)\nbr label %skip\nskip:\n%r=call i32 @nirmal_entry()\nret i32 %r\n}\ndeclare extern_weak void @nirmal_set_args(i32,ptr)\n";
+}
+
+ਕੰਮ compile_entry(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, inline_frame: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ inline_frame {
+        reset_function_state();
+        is_helper[0] = ਝੂਠ;
+        entry_offset[0] = code_length[0];
+        begin_frame();
+    }
+    ਰੱਖ end = translate_body(ir, start);
+    entry_size[0] = code_length[0] - entry_offset[0];
+    ਵਾਪਸ end;
+}
+
 ਕੰਮ translate(ir: ਲਿਖਤ) -> ਤਰਕ {
     ਰੱਖ type_prefix = "%x=type{ptr,i32}\n";
     ਰੱਖ helper = "define internal noundef i32 @f";
-    ਰੱਖ entry = "define i32 @nirmal_entry() noredzone nounwind {\nentry:\n";
-    ਰੱਖ tail = "define i32 @main(i32 %argc,ptr %argv) nounwind {\nentry:\n%has=icmp eq ptr @nirmal_set_args,null\nbr i1 %has,label %skip,label %set\nset:\ncall void @nirmal_set_args(i32 %argc,ptr %argv)\nbr label %skip\nskip:\n%r=call i32 @nirmal_entry()\nret i32 %r\n}\ndeclare extern_weak void @nirmal_set_args(i32,ptr)\n";
+    ਰੱਖ entry = entry_ir_head();
+    ਰੱਖ tail = hosted_ir_tail();
     ਜੇ !begins(ir, type_prefix) { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ at = ਲੰਬਾਈ(type_prefix);
     has_helpers[0] = contains_helpers(ir, at, helper);
@@ -845,13 +866,7 @@
             at = compile_helper(ir, at + ਲੰਬਾਈ(helper));
         } ਨਹੀਂਤਾਂ ਜੇ !entry_seen && ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(entry)) == entry {
             entry_seen = ਸੱਚ;
-            ਜੇ has_helpers[0] {
-                reset_function_state();
-                is_helper[0] = ਝੂਠ;
-                entry_offset[0] = code_length[0];
-                begin_frame();
-            }
-            at = translate_body(ir, at + ਲੰਬਾਈ(entry));
+            at = compile_entry(ir, at + ਲੰਬਾਈ(entry), has_helpers[0]);
         } ਨਹੀਂਤਾਂ {
             ਜੇ !entry_seen || ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(ir) - at) != tail { ਵਾਪਸ ਝੂਠ; }
             ਵਾਪਸ patch_calls();
@@ -945,6 +960,8 @@
 }
 
 ਕੰਮ number_imports(ir: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ defined_count = export_count[0];
+    ਜੇ entry_size[0] != 0 { defined_count = defined_count + 1; }
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < import_count[0] {
         ਰੱਖ at = import_at[i];
@@ -954,22 +971,26 @@
         }
         ਜੇ import_used[i] {
             import_symbol_count[0] = import_symbol_count[0] + 1;
-            import_symbol[i] = export_count[0] + import_symbol_count[0];
+            import_symbol[i] = defined_count + import_symbol_count[0];
         }
         i = i + 1;
     }
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ translate_object(ir: ਲਿਖਤ) -> ਤਰਕ {
+ਕੰਮ translate_object(ir: ਲਿਖਤ, with_entry: ਤਰਕ) -> ਤਰਕ {
     ਰੱਖ type_prefix = "%x=type{ptr,i32}\n";
     ਰੱਖ helper = "define internal noundef i32 @f";
     ਰੱਖ import_prefix = "declare i32 @";
     ਰੱਖ export_prefix = "\ndefine i32 @nirmal_export_";
-    ਰੱਖ tail = "declare extern_weak void @nirmal_set_args(i32,ptr)\n";
+    ਰੱਖ entry = entry_ir_head();
     ਜੇ !begins(ir, type_prefix) { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ at = ਲੰਬਾਈ(type_prefix);
     ਜੇ !read_imports(ir, at, import_prefix) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ with_entry && find_import(ir, "_start") >= 0 { ਵਾਪਸ ਝੂਠ; }
+    // Entry objects embed the freestanding frame in .text.
+    has_helpers[0] = with_entry;
+    ਬਦਲ entry_seen = ਝੂਠ;
     ਬਦਲ declarations = ਸੱਚ;
     ਜਦਤੱਕ declarations {
         ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(helper)) == helper {
@@ -977,15 +998,20 @@
             ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(import_prefix)) == import_prefix {
             at = find_byte(ir, at, 10) + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ with_entry && !entry_seen && ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(entry)) == entry {
+            entry_seen = ਸੱਚ;
+            at = compile_entry(ir, at + ਲੰਬਾਈ(entry), ਸੱਚ);
+            ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ { declarations = ਝੂਠ; }
     }
     ਜਦਤੱਕ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(export_prefix)) == export_prefix {
         at = read_export(ir, at);
         ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
     }
-    ਜੇ export_count[0] == 0 || ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(ir) - at) != tail {
-        ਵਾਪਸ ਝੂਠ;
-    }
+    ਜੇ (with_entry && !entry_seen) || (!with_entry && export_count[0] == 0) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ tail = "declare extern_weak void @nirmal_set_args(i32,ptr)\n";
+    ਜੇ entry_seen && export_count[0] == 0 { tail = hosted_ir_tail(); }
+    ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(ir) - at) != tail { ਵਾਪਸ ਝੂਠ; }
     ਵਾਪਸ number_imports(ir) && patch_calls();
 }
 
@@ -1089,7 +1115,9 @@
 ਕੰਮ write_object(ir: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਰੱਖ text_end = 64 + code_length[0];
     ਰੱਖ symtab = align8(text_end);
-    ਰੱਖ symtab_size = (export_count[0] + import_symbol_count[0] + 1) * 24;
+    ਬਦਲ defined_count = export_count[0];
+    ਜੇ entry_size[0] != 0 { defined_count = defined_count + 1; }
+    ਰੱਖ symtab_size = (defined_count + import_symbol_count[0] + 1) * 24;
     ਰੱਖ relocations = symtab + symtab_size;
     ਰੱਖ relocation_size = relocation_count[0] * 24;
     ਰੱਖ strtab = relocations + relocation_size;
@@ -1099,6 +1127,7 @@
         strtab_size = strtab_size + export_length[i] + 1;
         i = i + 1;
     }
+    ਜੇ entry_size[0] != 0 { strtab_size = strtab_size + ਲੰਬਾਈ("_start") + 1; }
     i = 0;
     ਜਦਤੱਕ i < import_count[0] {
         ਜੇ import_used[i] { strtab_size = strtab_size + import_length[i] + 1; }
@@ -1144,6 +1173,15 @@
         str_at = str_at + export_length[i] + 1;
         i = i + 1;
     }
+    ਜੇ entry_size[0] != 0 {
+        elf_le(ਜਾਂਚਬਦਲੀ(str_at), 4);
+        elf_le(18, 1); // STB_GLOBAL | STT_FUNC
+        elf_le(0, 1);
+        elf_le(1, 2); // .text section
+        elf_le(ਜਾਂਚਬਦਲੀ(entry_offset[0]), 8);
+        elf_le(ਜਾਂਚਬਦਲੀ(entry_size[0]), 8);
+        str_at = str_at + ਲੰਬਾਈ("_start") + 1;
+    }
     i = 0;
     ਜਦਤੱਕ i < import_count[0] {
         ਜੇ import_used[i] {
@@ -1170,6 +1208,7 @@
         elf_name(ਟੁਕੜਾ(ir, export_at[i], export_length[i]));
         i = i + 1;
     }
+    ਜੇ entry_size[0] != 0 { elf_name("_start"); }
     i = 0;
     ਜਦਤੱਕ i < import_count[0] {
         ਜੇ import_used[i] { elf_name(ਟੁਕੜਾ(ir, import_at[i], import_length[i])); }
@@ -1197,12 +1236,15 @@
 }
 
 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
-    ਜੇ ਦਲੀਲਗਿਣਤੀ() == 3 && ਦਲੀਲ(2) == "--emit-object" {
+    ਰੱਖ argc = ਦਲੀਲਗਿਣਤੀ();
+    ਜੇ argc >= 3 && ਦਲੀਲ(2) == "--emit-object" {
+        ਰੱਖ with_entry = argc == 4 && ਦਲੀਲ(3) == "--with-entry";
+        ਜੇ argc != 3 && !with_entry { ਵਾਪਸ 2; }
         ਰੱਖ ir = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(1));
-        ਜੇ !translate_object(ir) { ਵਾਪਸ 2; }
+        ਜੇ !translate_object(ir, with_entry) { ਵਾਪਸ 2; }
         ਵਾਪਸ write_object(ir);
     }
-    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 2 { ਵਾਪਸ 2; }
+    ਜੇ argc != 2 { ਵਾਪਸ 2; }
     ਜੇ !translate(ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(1))) { ਵਾਪਸ 2; }
     ਵਾਪਸ write_elf();
 }

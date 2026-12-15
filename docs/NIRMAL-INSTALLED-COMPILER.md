@@ -61,8 +61,16 @@ with up to six i32 parameters receives an undefined ELF symbol and an
 `--extern-symbol callback=nirmal_export_ALIASED_PROVIDER` imports an export
 from another object. The system linker resolves the reference when given
 both objects. The output carries a non-executable GNU stack note.
-Producing an entry object and linking objects with a Nirmal-written linker
-remain future steps.
+
+`nirmal-self emit-obj PROGRAM --native --entry ਮੁੱਖ -o START.o`
+exports a freestanding Linux `_start`. It enters the selected zero-argument
+i32 function with an aligned stack and uses its result for the Linux exit
+syscall. It can call separately built native objects and can include
+`--export` callbacks in the same object. For example, the system linker can
+link `ld -pie --no-dynamic-linker -e _start START.o LIB.o -o PROGRAM`
+without C startup or libc. Argument and environment access require runtime
+support beyond this entry mode. A Nirmal-written object linker remains a
+future step.
 
 The object probe compiled a one-argument `(x & 255) + 2` callback. Clang
 linked each object to the same separately compiled consumer. All executables
@@ -93,6 +101,22 @@ object probe above.
 | Clang 18.1.8 | 34.873 | 0.894 | 1,160 |
 | Rust 1.88 | 38.442 | 0.874 | 896 |
 | Zig 0.15.2 | 85.703 | 0.856 | 1,048 |
+
+The entry probe statically linked each implementation against the same
+separately compiled native provider with GNU ld. Every executable returned
+42 without a dynamic loader. The other backends shared one prebuilt startup
+stub, included in the entry-object size. The native object contains its own
+startup. Object times exclude the shared stub build and the link.
+The sample counts match the object probe above.
+
+| Tool | Object build (ms) | Linked run (ms) | Entry objects (B) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 5.714 | 0.270 | 752 | 4,856 |
+| Nirmal LLVM | 41.336 | 0.277 | 1,552 | 9,048 |
+| GCC 14.2 | 24.299 | 0.295 | 1,864 | 9,040 |
+| Clang 18.1.8 | 43.416 | 0.247 | 1,776 | 9,096 |
+| Rust 1.88 | 32.713 | 0.275 | 1,504 | 9,160 |
+| Zig 0.15.2 | 74.069 | 0.300 | 1,656 | 8,936 |
 The preview does not accept optimization or Clang flags.
 
 The native backend executable is built with the existing LLVM toolchain

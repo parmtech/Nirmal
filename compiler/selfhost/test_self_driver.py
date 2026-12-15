@@ -237,6 +237,39 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
                              cwd=work, env=native_env, capture_output=True, timeout=10)
     assert refused.returncode == 2 and refused.stdout == b""
 
+    # Link a freestanding native entry object with a separately compiled library.
+    for label, extra in (("entry", ()), ("entry-with-export", ("--export", "f=entry_callback"))):
+        entry_obj = work / f"{label}.o"
+        built = subprocess.run(
+            [driver, "emit-obj", importer, "--native", "--entry", "ਮੁੱਖ", *imports, *extra, "-o", entry_obj],
+            cwd=work, env=native_env, capture_output=True, timeout=10
+        )
+        assert built.returncode == 0, built.stderr
+        symbols = subprocess.check_output(["nm", "-g", "--defined-only", entry_obj])
+        expected_symbols = {b"_start", b"nirmal_export_entry_callback"} if extra else {b"_start"}
+        assert {line.split()[-1] for line in symbols.splitlines()} == expected_symbols
+        executable = work / label
+        subprocess.run(["ld", "-pie", "--no-dynamic-linker", "-e", "_start",
+                        entry_obj, native_obj, "-o", executable], check=True, timeout=15)
+        execute(executable, 42)
+        segments = subprocess.check_output(["readelf", "-Wl", executable])
+        assert b"INTERP" not in segments
+        stack = next(line for line in segments.splitlines() if b"GNU_STACK" in line)
+        assert stack.split()[-2] == b"RW"
+        assert b"NEEDED" not in subprocess.check_output(["readelf", "-Wd", executable])
+    standalone_source = work / "native-standalone.nirmal"
+    standalone_source.write_text("ਕੰਮ ਸ਼ੁਰੂ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n", encoding="utf-8")
+    standalone_obj = work / "native-standalone.o"
+    built = subprocess.run(
+        [driver, "emit-obj", standalone_source, "--native", "--entry", "ਸ਼ੁਰੂ", "-o", standalone_obj],
+        cwd=work, env=native_env, capture_output=True, timeout=10
+    )
+    assert built.returncode == 0, built.stderr
+    standalone = work / "native-standalone"
+    subprocess.run(["ld", "-static", "-e", "_start", standalone_obj, "-o", standalone],
+                   check=True, timeout=15)
+    execute(standalone, 42)
+
     for name, body, expected in (
         ("literal", "ਵਾਪਸ 42;", 42),
         ("slots", "ਰੱਖ x = 40; ਰੱਖ y = x | 2; ਵਾਪਸ y;", 42),
