@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 from time import perf_counter_ns
 
-from fixtures import models
+from fixtures import models, packed_models
 
 HERE = Path(__file__).resolve().parent
 
@@ -60,25 +60,32 @@ def main():
     }
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
-        binaries = {name: root / name for name in versions}
-        for name, cc in (('GCC', 'gcc'), ('Clang', args.clang)):
-            subprocess.run([cc, '-std=c11', '-O2', HERE / 'rules.c', '-o', binaries[name]], check=True)
-        subprocess.run(['rustc', '--edition=2021', '-O', HERE / 'rules.rs', '-o', binaries['Rust']], check=True)
-        subprocess.run([args.zig, 'build-exe', '-O', 'ReleaseFast', HERE / 'rules.zig',
-                        '--cache-dir', root / 'zig-cache', f'-femit-bin={binaries["Zig"]}'], check=True)
-        for path in binaries.values():
-            subprocess.run(['strip', '--strip-all', '--remove-section=.comment', path], check=True)
+        binaries = {}
+        for kind, stem in (('rules', 'rules'), ('packed', 'chains')):
+            peers = {name: root / f'{name}-{kind}' for name in versions}
+            for name, cc in (('GCC', 'gcc'), ('Clang', args.clang)):
+                subprocess.run([cc, '-std=c11', '-O2', HERE / f'{stem}.c', '-o', peers[name]], check=True)
+            subprocess.run(['rustc', '--edition=2021', '-O', HERE / f'{stem}.rs', '-o', peers['Rust']], check=True)
+            subprocess.run([args.zig, 'build-exe', '-O', 'ReleaseFast', HERE / f'{stem}.zig',
+                            '--cache-dir', root / f'zig-cache-{kind}', f'-femit-bin={peers["Zig"]}'], check=True)
+            for path in peers.values():
+                subprocess.run(['strip', '--strip-all', '--remove-section=.comment', path], check=True)
+            peers['Dreamer'] = args.dreamer.resolve()
+            if args.baseline:
+                peers['Previous Dreamer'] = args.baseline.resolve()
+            binaries[kind] = peers
         probe = root / 'peak-probe'
         subprocess.run(['gcc', '-std=c11', '-O2', HERE / 'peak_probe.c', '-o', probe], check=True)
-        binaries['Dreamer'] = args.dreamer.resolve()
-        if args.baseline:
-            binaries['Previous Dreamer'] = args.baseline.resolve()
         report['artifacts'] = {
-            name: {'stripped_bytes': p.stat().st_size, 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()}
-            for name, p in binaries.items()
+            kind: {
+                name: {'stripped_bytes': p.stat().st_size, 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()}
+                for name, p in peers.items()
+            } for kind, peers in binaries.items()
         }
-        input_path = root / 'rules'
-        for fixture, (payload, expected) in models().items():
+        input_path = root / 'input'
+        cases = [(n, 'rules', payload, want) for n, (payload, want) in models().items()]
+        cases.extend((n, 'packed', payload, want) for n, payload, want in packed_models())
+        for fixture, kind, payload, expected in cases:
             for mode in ('ordinary', 'sealed'):
                 fd = None
                 inherited = ()
@@ -92,8 +99,9 @@ def main():
                     path = f'/proc/self/fd/{fd}'
                     inherited = (fd,)
                 try:
-                    commands = {n: [p, '--batch', path] if 'Dreamer' in n else [p, path]
-                                for n, p in binaries.items()}
+                    mode_args = ['--chain-stream', HERE / 'reverse.dream'] if kind == 'packed' else ['--batch']
+                    commands = {n: [p, *mode_args, path] if 'Dreamer' in n else [p, path]
+                                for n, p in binaries[kind].items()}
                     timings = {n: [] for n in commands}
                     peaks = {n: [] for n in commands}
                     for _ in range(args.runs):

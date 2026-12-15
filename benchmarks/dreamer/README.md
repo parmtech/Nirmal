@@ -19,5 +19,5 @@ For a local replay, supply built Dreamer executables and the stock tools.
 
 The local smoke evidence uses two launches per fixture. The default run
 in CI uses 21 launches per fixture. Peak probing is separate from timing.
-The wider historical archive also includes packed workloads and experimental
-artifacts. Its reconstruction instructions are stored alongside the parts.
+The suite covers ordinary and sealed rule and packed-chain workloads. The historical archive includes experimental
+artifacts. Its reconstruction instructions are in [the archive](../../research/dreamer-archive/README.md).

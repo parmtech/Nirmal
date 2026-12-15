@@ -48,3 +48,23 @@ def lines(records,want):
     expected = ('\n'.join(want)+'\n').encode()
     assert len(source)<=1048576
     return source,expected
+
+
+def packed_models():
+    """Generate checked packed-chain inputs and expected little-endian output."""
+    from struct import pack
+
+    rng = random.Random(71207)
+    signed_edges = (LOW, LOW + 1, -1, 0, 1, HIGH - 1, HIGH)
+    pairs = [(a, b) for a in signed_edges for b in signed_edges]
+    pairs.extend((rng.randrange(LOW, HIGH + 1), rng.randrange(-1000000, 1000001))
+                 for _ in range(24000 - len(pairs)))
+    for count in (24000, 120000):
+        payload = bytearray(b'DRMF\x01\x02\x00\x00')
+        expected = bytearray(b'DRMR\x01\x02\x00\x00')
+        for _ in range(count // len(pairs)):
+            for a, b in pairs:
+                payload.extend(pack('<ii', a, b))
+                result = a + 60 * b
+                expected.extend(pack('<ii', result, 0) if LOW <= result <= HIGH else pack('<ii', 0, 3))
+        yield f'packed-{count}', bytes(payload), bytes(expected)
