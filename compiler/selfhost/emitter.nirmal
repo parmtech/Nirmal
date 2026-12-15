@@ -61,6 +61,10 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਸਪੌਨਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੰਮਵਰਤਿਆ: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪ੍ਰਵੇਸ਼ਨਾਂ: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_argument: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_split: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_function: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪ੍ਰਵੇਸ਼ਲੰਬਾਈ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕਿਨਾਰਾਤੋਂ: [ਪੂਰਨ੩੨; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕਿਨਾਰਾਵੱਲ: [ਪੂਰਨ੩੨; 65536];
@@ -7928,6 +7932,11 @@
         }
         i = i + 1;
     }
+    i = 0;
+    ਜਦਤੱਕ i < export_count[0] {
+        ਕੰਮਵਰਤਿਆ[export_function[i]] = 1;
+        i = i + 1;
+    }
     // Reachability uses raw-byte buckets as well as the normalized
     // buckets populated while parsing declarations.
     i = 0;
@@ -9881,14 +9890,110 @@
         }
     }
 }
+// Preserve argv spans instead of copying alias strings.
+ਕੰਮ export_option(argument: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ export_count[0] >= 2048 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ spec = ਦਲੀਲ(argument);
+    ਰੱਖ length = ਲੰਬਾਈ(spec);
+    ਬਦਲ split = 0;
+    ਜਦਤੱਕ split < length && ਬਾਈਟ(spec, split) != 61 { split = split + 1; }
+    ਜੇ split == 0 || split >= length - 1 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ offset = split + 1;
+    ਜਦਤੱਕ offset < length {
+        ਰੱਖ byte = ਬਾਈਟ(spec, offset);
+        ਜੇ !(byte == 95 || (byte >= 65 && byte <= 90) ||
+            (byte >= 97 && byte <= 122) ||
+            (offset > split + 1 && byte >= 48 && byte <= 57)) { ਵਾਪਸ ਝੂਠ; }
+        offset = offset + 1;
+    }
+    ਰੱਖ alias = ਟੁਕੜਾ(spec, split + 1, length - split - 1);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < export_count[0] {
+        ਰੱਖ previous = ਦਲੀਲ(export_argument[i]);
+        ਰੱਖ alias_start = export_split[i] + 1;
+        ਜੇ alias == ਟੁਕੜਾ(previous, alias_start, ਲੰਬਾਈ(previous) - alias_start) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਰੱਖ slot = export_count[0];
+    export_argument[slot] = argument;
+    export_split[slot] = split;
+    export_count[0] = slot + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ resolve_exports(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < export_count[0] {
+        ਰੱਖ spec = ਦਲੀਲ(export_argument[i]);
+        ਰੱਖ length = export_split[i];
+        // Reuse the normalized lookup with a temporary span in the source arena.
+        ਰੱਖ start = ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0];
+        ਜੇ length > 16777216 - start { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ separator = -1;
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < length {
+            ਰੱਖ byte = ਬਾਈਟ(spec, j);
+            ਜੇ byte == 58 && j + 1 < length && ਬਾਈਟ(spec, j + 1) == 58 {
+                ਜੇ separator >= 0 || j == 0 || j + 2 == length { ਵਾਪਸ ਝੂਠ; }
+                separator = j;
+            }
+            ਸਰੋਤਬਾਈਟਾਂ[start + j] = byte;
+            j = j + 1;
+        }
+        ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0] = start + length;
+        ਬਦਲ target = -1;
+        ਜੇ separator < 0 {
+            ਰੱਖ hash = ਸਧਾਰਨਹੈਸ਼(s, start, length);
+            ਬਦਲ candidate = ਸਧਾਰਨਬਾਲਟੀ[hash % 1024];
+            ਜਦਤੱਕ candidate >= 0 && target < 0 {
+                ਜੇ ਕੰਮਮੋਡੀਊਲਸ਼ੁਰੂ[candidate] < 0 && ਕੰਮਸਧਾਰਨਹੈਸ਼[candidate] == hash &&
+                    ਨਾਂਬਰਾਬਰ(s, start, length, ਕੰਮਸ਼ੁਰੂ[candidate], ਕੰਮਲੰਬਾਈ[candidate]) {
+                    target = candidate;
+                }
+                candidate = ਕੰਮਸਧਾਰਨਅਗਲਾ[candidate];
+            }
+        } ਨਹੀਂਤਾਂ {
+            target = ਕੰਮਲੱਭੋ(s, start, separator, start + separator + 2, length - separator - 2);
+        }
+        ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0] = start;
+        ਜੇ target < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ ਕੰਮਪੈਰਾਮ[target] != 1 || ਕੰਮਪੈਰਾਮਕਿਸਮ[target * 256] != 0 ||
+            ਕੰਮਵਾਪਸੀ[target] != 0 || ਕੰਮਰੁਕਾਵਟ[target] == 1 { ਵਾਪਸ ਝੂਠ; }
+        j = 0;
+        ਜਦਤੱਕ j < i {
+            ਜੇ export_function[j] == target { ਵਾਪਸ ਝੂਠ; }
+            j = j + 1;
+        }
+        export_function[i] = target;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ emit_exports(s: ਲਿਖਤ) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < export_count[0] {
+        ਰੱਖ spec = ਦਲੀਲ(export_argument[i]);
+        ਰੱਖ alias_start = export_split[i] + 1;
+        ਲਿਖੋ("\ndefine i32 @nirmal_export_");
+        ਲਿਖੋ(ਟੁਕੜਾ(spec, alias_start, ਲੰਬਾਈ(spec) - alias_start));
+        ਲਿਖੋ("(i32 %arg) noredzone nounwind {\n  %result = call i32 ");
+        ਕੰਮਨਾਂਛਾਪੋ(s, export_function[i]);
+        ਲਿਖੋ("(i32 %arg)\n  ret i32 %result\n}\n");
+        i = i + 1;
+    }
+}
+
 ਕੰਮ ਚਲਾਓ() -> ਪੂਰਨ੩੨ {
     ਜੇ ਦਲੀਲਗਿਣਤੀ() < 2 { ਵਾਪਸ 1; }
     // E173 CLI: --help/-h/--version pehli ਦਲੀਲ te
     // stage0 barabar rc0 (pehlan file samajh ke rc1 si).
     ਜੇ ਦਲੀਲ(1) == "--help" || ਦਲੀਲ(1) == "-h" {
-        ਲਿਖੋ("ਵਰਤੋਂ: emitter INPUT... [--entry NAME] [--fma-contract] [--float-reassoc]\n");
+        ਲਿਖੋ("ਵਰਤੋਂ: emitter INPUT... [--entry NAME] [--export NAME=ALIAS] [--fma-contract] [--float-reassoc]\n");
         ਲਿਖੋ("IR stdout te; ਸਫਲ rc=42, reject rc=1\n");
-        ਲਿਖੋ("-o/--export/--single-core hale nahi, stage0 emit-ir varton\n");
+        ਲਿਖੋ("-o ਲਈ nirmal-self emit-ir ਵਰਤੋ\n");
         ਵਾਪਸ 0;
     }
     ਜੇ ਦਲੀਲ(1) == "--version" {
@@ -9896,6 +10001,7 @@
         ਵਾਪਸ 0;
     }
     ਪ੍ਰਵੇਸ਼ਲੰਬਾਈ[0] = 0;
+    export_count[0] = 0;
     ਬਦਲ ਪਹਿਲੀਫਾਈਲ = 0;
     ਬਦਲ ਦਲੀਲਸੂਚਕ = 1;
     ਜਦਤੱਕ ਦਲੀਲਸੂਚਕ < ਦਲੀਲਗਿਣਤੀ() {
@@ -9918,6 +10024,9 @@
                 ਪ੍ਰਵੇਸ਼ਸੂਚਕ = ਪ੍ਰਵੇਸ਼ਸੂਚਕ + 1;
             }
             ਪ੍ਰਵੇਸ਼ਲੰਬਾਈ[0] = ਲੰਬਾਈ(ਪ੍ਰਵੇਸ਼ਪਾਠ);
+            ਦਲੀਲਸੂਚਕ = ਦਲੀਲਸੂਚਕ + 2;
+        } ਨਹੀਂਤਾਂ ਜੇ ਦਲੀਲਪਾਠ2 == "--export" {
+            ਜੇ ਦਲੀਲਸੂਚਕ + 1 >= ਦਲੀਲਗਿਣਤੀ() || !export_option(ਦਲੀਲਸੂਚਕ + 1) { ਵਾਪਸ 1; }
             ਦਲੀਲਸੂਚਕ = ਦਲੀਲਸੂਚਕ + 2;
         } ਨਹੀਂਤਾਂ ਜੇ ਪਹਿਲੀਫਾਈਲ != 0 && ਦਲੀਲਪਾਠ2 == "--driver-strict" {
             ਜੇ ਸਖ਼ਤਚਾਲਕ[0] == 1 { ਵਾਪਸ 1; }
@@ -9967,6 +10076,8 @@
             && ਬਾਈਟ(ਫਾਈਲਨਾਂ, 1) == 45 && ਬਾਈਟ(ਫਾਈਲਨਾਂ, 2) == 101
             && ਬਾਈਟ(ਫਾਈਲਨਾਂ, 3) == 110 && ਬਾਈਟ(ਫਾਈਲਨਾਂ, 4) == 116
             && ਬਾਈਟ(ਫਾਈਲਨਾਂ, 5) == 114 && ਬਾਈਟ(ਫਾਈਲਨਾਂ, 6) == 121 {
+            ਫਾਈਲਸੂਚਕ = ਫਾਈਲਸੂਚਕ + 2;
+        } ਨਹੀਂਤਾਂ ਜੇ ਫਾਈਲਨਾਂ == "--export" {
             ਫਾਈਲਸੂਚਕ = ਫਾਈਲਸੂਚਕ + 2;
         } ਨਹੀਂਤਾਂ ਜੇ ਫਾਈਲਨਾਂ == "--fma-contract"
             || ਫਾਈਲਨਾਂ == "--float-reassoc"
@@ -10293,6 +10404,8 @@
         ਜੇ ਮੋਡੀਊਲਹਾਲਤ[ਚੱਕਰਮੋਡ] == 0 && ਚੱਕਰਜਾਂਚ(s, ਚੱਕਰਮੋਡ) { ਵਾਪਸ 1; }
         ਚੱਕਰਮੋਡ = ਚੱਕਰਮੋਡ + 1;
     }
+    ਜਾਂਚਪੜਾਅ[0] = 11;
+    ਜੇ resolve_exports(s) == ਝੂਠ { ਵਾਪਸ 1; }
     ਜਾਂਚਪੜਾਅ[0] = 4;
     ਜੇ ਪਹੁੰਚਜਾਂਚ(s) == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ ਸਖ਼ਤਚਾਲਕ[0] == 1 {
@@ -10495,9 +10608,11 @@
         ਜੇ ਪ੍ਰਵੇਸ਼ਹੈ(s, mi) { ਮੁੱਖਹੈ = 1; }
         mi = mi + 1;
     }
-    ਜੇ ਮੁੱਖਹੈ == 1 {
+    // Export-bearing IR can be linked by a freestanding caller.
+    ਜੇ ਮੁੱਖਹੈ == 1 && export_count[0] == 0 {
         ਲਿਖੋ("define i32 @main(i32 %argc,ptr %argv) nounwind {\nentry:\n%has=icmp eq ptr @nirmal_set_args,null\nbr i1 %has,label %skip,label %set\nset:\ncall void @nirmal_set_args(i32 %argc,ptr %argv)\nbr label %skip\nskip:\n%r=call i32 @nirmal_entry()\nret i32 %r\n}\n");
     }
+    emit_exports(s);
     ਅੰਤਘੋਸ਼ਣਾਵਾਂ();
     ਵਾਪਸ 42;
 }
@@ -10531,6 +10646,8 @@
     } ਨਹੀਂਤਾਂ ਜੇ ਜਾਂਚਪੜਾਅ[0] == 10 {
         ਲਿਖੋ("unknown type in generic function signature at combined source byte ");
         ਸੰਖਿਆਛਾਪੋ(ਕਰਸਰ[0]);
+    } ਨਹੀਂਤਾਂ ਜੇ ਜਾਂਚਪੜਾਅ[0] == 11 {
+        ਲਿਖੋ("invalid export target or duplicate function");
     } ਨਹੀਂਤਾਂ {
         ਲਿਖੋ("invalid emitter arguments");
     }

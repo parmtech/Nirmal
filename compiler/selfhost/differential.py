@@ -4663,7 +4663,7 @@ def main():
     # surface vs emitter. Match/both-reject tally vich;
     # gap case (stage0 accept, emitter reject ja ulta
     # permissive) sirf cli_gap ginati vich, mismatch
-    # nahi — -o/--export/--single-core emitter vich
+    # nahi — -o/--single-core emitter flag surface vich
     # hai hi nahi, sach. E174: --fma-contract ate
     # --float-reassoc hun match ne.
     cli_dir = work / "cli"
@@ -4719,7 +4719,16 @@ def main():
          ["a.nirmal", "-o", "out.ll"], "gap"),
         ("export",
          ["emit-ir", "a.nirmal", "--export", "ਨਿਰਯਾਤ=other"],
-         ["a.nirmal", "--export", "ਨਿਰਯਾਤ=other"], "gap"),
+         ["a.nirmal", "--export", "ਨਿਰਯਾਤ=other"], "match"),
+        ("export-invalid-signature",
+         ["emit-ir", "a.nirmal", "--export", "ਹੋਰ=other"],
+         ["a.nirmal", "--export", "ਹੋਰ=other"], "reject"),
+        ("export-invalid-alias",
+         ["emit-ir", "a.nirmal", "--export", "ਨਿਰਯਾਤ=1other"],
+         ["a.nirmal", "--export", "ਨਿਰਯਾਤ=1other"], "reject"),
+        ("export-duplicate-target",
+         ["emit-ir", "a.nirmal", "--export", "ਨਿਰਯਾਤ=one", "--export", "ਨਿਰਯਾਤ=two"],
+         ["a.nirmal", "--export", "ਨਿਰਯਾਤ=one", "--export", "ਨਿਰਯਾਤ=two"], "reject"),
         ("single-core", ["emit-ir", "a.nirmal", "--single-core"],
          ["a.nirmal", "--single-core"], "gap"),
         ("fma", ["emit-ir", "a.nirmal", "--fma-contract"],

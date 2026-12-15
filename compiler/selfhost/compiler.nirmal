@@ -25,7 +25,7 @@
 }
 ਕੰਮ ਵਰਤੋਂ() {
     ਲਿਖੋ("nirmal-self 0.1 (experimental Nirmal driver)\n");
-    ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--single-core] [-O0|-O2|-O3] [-o NEW_FILE] [--clang PATH]\n");
+    ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--export NAME=ALIAS] [--single-core] [-O0|-O2|-O3] [-o NEW_FILE] [--clang PATH]\n");
     ਲਿਖੋ("Native target: x86-64 Linux. LLVM/Clang backend. Output files must not already exist.\n");
     ਲਿਖੋ("emit-obj/build require -o; check has no output. Float flags: --fma-contract --float-reassoc.\n");
 }
@@ -73,6 +73,11 @@
                 cc = i+1;
             }
             i = i+2;
+        } ਨਹੀਂਤਾਂ ਜੇ a == "--export" {
+            ਜੇ (action != "emit-ir" && action != "emit-obj") ||
+                i + 1 >= ਦਲੀਲਗਿਣਤੀ() || ਲੰਬਾਈ(ਦਲੀਲ(i + 1)) == 0 { ਵਾਪਸ 2; }
+            ਜੇ !ਦਲੀਲਪਾਓ(a) || !ਦਲੀਲਪਾਓ(ਦਲੀਲ(i + 1)) { ਵਾਪਸ 1; }
+            i = i + 2;
         } ਨਹੀਂਤਾਂ ਜੇ a == "-O0" || a == "-O2" || a == "-O3" {
             ਜੇ opt >= 0 || (action != "build" && action != "emit-obj") { ਵਾਪਸ 2; }
             opt = i;

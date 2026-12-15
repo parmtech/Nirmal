@@ -61,6 +61,56 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     obj=work/"output.o"
     compile("emit-obj",good,obj,"-O2")
     assert obj.read_bytes()[:4]==b"\x7fELF"
+    # Keep private callbacks reachable and expose predictable native symbols.
+    callbacks = work / "callbacks.nirmal"
+    callbacks.write_text(
+        "ਕੰਮ ਅੰਦਰਲਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + 1; }\n"
+        "ਕੰਮ ਨਤੀਜਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅੰਦਰਲਾ(x) + 1; }\n"
+        "ਕੰਮ ਦੂਜਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x - 2; }\n"
+        "ਕੰਮ ਗ਼ਲਤ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }\n", encoding="utf-8")
+    exports = ("--export", "ਨਤੀਜਾ=plus_two", "--export", "ਦੂਜਾ=minus_two")
+    exported_ir = compile("emit-ir", callbacks, None, *exports).stdout
+    assert b"define i32 @nirmal_export_plus_two" in exported_ir
+    assert b"define i32 @nirmal_export_minus_two" in exported_ir
+    assert b"define i32 @nirmal_entry" not in exported_ir
+    exported_obj = work / "exports.o"
+    compile("emit-obj", callbacks, exported_obj, *exports, "-O2")
+    exported_lib = work / "exports.so"
+    subprocess.run([clang, "-shared", exported_obj, "-o", exported_lib], check=True, timeout=15)
+    api = ctypes.CDLL(str(exported_lib))
+    assert api.nirmal_export_plus_two(40) == 42
+    assert api.nirmal_export_minus_two(44) == 42
+
+    module = work / "module-exports.nirmal"
+    module.write_text(
+        "ਮੋਡੀਊਲ ਹਿਸਾਬ;\nਕੰਮ ਕੱਢੋ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + 2; }\n",
+        encoding="utf-8",
+    )
+    module_ir = compile("emit-ir", module, None, "--export", "ਹਿਸਾਬ::ਕੱਢੋ=module_callback").stdout
+    assert b"define i32 @nirmal_export_module_callback" in module_ir
+    assert b"define i32 @nirmal_export_module_callback" not in (
+        compile("emit-ir", module, None, "--export", "ਕੱਢੋ=module_callback", ok=False).stdout
+    )
+
+    # The existing kernel bootstrap needs both its entry and a callback.
+    boot = root / "kernel/boot.nirmal"
+    boot_flags = ("--entry", "ਮੁੱਖ", "--export", "ਸੁਨੇਹਾ=boot_byte")
+    boot_ir = compile("emit-ir", boot, None, *boot_flags).stdout
+    assert b"define i32 @nirmal_entry(" in boot_ir
+    assert b"define i32 @nirmal_export_boot_byte(" in boot_ir
+    assert b"define i32 @main(" not in boot_ir
+    boot_obj = work / "boot.o"
+    compile("emit-obj", boot, boot_obj, *boot_flags, "-O2")
+    assert subprocess.check_output(["nm", "-u", boot_obj]) == b""
+
+    for i, invalid in enumerate((
+        ("ਨਤੀਜਾ",), ("ਨਤੀਜਾ=1bad",), ("ਅਣਜਾਣ=probe",), ("ਗ਼ਲਤ=probe",),
+        ("ਨਤੀਜਾ=same", "ਦੂਜਾ=same"), ("ਨਤੀਜਾ=first", "ਨਤੀਜਾ=second"),
+    )):
+        target = work / f"bad-export-{i}.o"
+        flags = [part for spec in invalid for part in ("--export", spec)]
+        rejected = compile("emit-obj", callbacks, target, *flags, ok=False)
+        assert rejected.stdout == b"" and not target.exists()
     exe=work/"binary ; $(touch INJECTED)"
     compile("build",good,exe,"-O2")
     assert execute(exe).stdout=="ਸਤਿ\n".encode()
