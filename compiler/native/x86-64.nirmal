@@ -3610,11 +3610,37 @@
     ਵਾਪਸ write_object(names, "_start", ਝੂਠ);
 }
 
+// Linux x86-64 process services for the freestanding driver. Arguments
+// enter in SysV registers. Only the four-argument wait requires moving rcx.
+ਕੰਮ write_driver_process_system() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ names = "driver_argv_offsetdriver_fcntldriver_pipe2driver_forkdriver_dup2driver_execvedriver_exitdriver_wait4";
+    emit(61577, 2); // mov eax,esi
+    emit(3338964296, 4); // lea rax,[rdi+rax*8]
+    emit(195, 1);
+    ਜੇ !runtime_export(names, "driver_argv_offset", 0) ||
+        !runtime_syscall(names, "driver_fcntl", 72) ||
+        !runtime_syscall(names, "driver_pipe2", 293) ||
+        !runtime_syscall(names, "driver_fork", 57) ||
+        !runtime_syscall(names, "driver_dup2", 33) ||
+        !runtime_syscall(names, "driver_execve", 59) { ਵਾਪਸ 2; }
+    ਬਦਲ start = code_length[0];
+    emit(15544, 5); // mov eax,60
+    emit(185533711, 4); // syscall; ud2
+    ਜੇ !runtime_export(names, "driver_exit", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(13273417, 3); // mov r10,rcx
+    emit(15800, 5); // mov eax,61
+    emit(12780815, 3); // syscall; ret
+    ਜੇ bad_output[0] || !runtime_export(names, "driver_wait4", start) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ);
+}
+
 ਕੰਮ backend_mode(argc: ਪੂਰਨ੩੨, input: ਲਿਖਤ, flag: ਲਿਖਤ, extension: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਜੇ argc == 2 {
         ਜੇ input == "--write-link-runtime" { ਵਾਪਸ 3; }
         ਜੇ input == "--write-native-runtime" { ਵਾਪਸ 4; }
         ਜੇ input == "--write-emitter-system" { ਵਾਪਸ 8; }
+        ਜੇ input == "--write-driver-process-system" { ਵਾਪਸ 9; }
         ਵਾਪਸ 0;
     }
     ਜੇ flag == "--emit-object" {
@@ -3630,6 +3656,7 @@
 ਕੰਮ backend_run(mode: ਪੂਰਨ੩੨, ir: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਜੇ mode == 3 || mode == 4 { ਵਾਪਸ write_runtime(mode == 4); }
     ਜੇ mode == 8 { ਵਾਪਸ write_emitter_system(); }
+    ਜੇ mode == 9 { ਵਾਪਸ write_driver_process_system(); }
     ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 || mode == 7 {
         ਜੇ !translate_object(ir, mode) { ਵਾਪਸ 2; }
         ਵਾਪਸ write_object(ir, object_entry_name(mode == 6), mode == 7);

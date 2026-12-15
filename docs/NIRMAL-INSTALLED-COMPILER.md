@@ -1082,3 +1082,31 @@ the native executable measured 756,674 bytes, 602.250 ms median, and
 3,428 KiB median peak RSS. The existing Clang-built emitter measured
 263,640 bytes, 70.598 ms median, and 3,352 KiB median peak RSS. The
 new path remains available as an opt-in rebuild.
+
+### Native driver subprocesses
+
+The Linux x86-64 backend can emit the driver's process syscall object
+with `--write-driver-process-system`. The process module in
+`compiler/native/driver-process-linux.nirmal` runs an explicit
+executable path with the caller's argument vector, inherited environment
+and optional stdout redirection. A close-on-exec pipe distinguishes an
+exec error from a child that exits with status 127. The installed suite
+covers both cases, signal termination, a missing executable, a closed
+standard descriptor, invalid redirection, and execution of the native
+emitter from a path containing spaces.
+
+The installed driver still uses its existing POSIX bridge for the CLI.
+The native process module is ready for the driver's argument assembly
+and staged file operations.
+
+A 101-run comparison launched `/bin/true` with each small launcher on
+one machine. The C launchers used `posix_spawn` and `waitpid`. Rust
+and Zig used their standard library process APIs.
+
+| Launcher | Median run (ms) | Median peak RSS (KiB) | Executable (B) |
+| --- | ---: | ---: | ---: |
+| Nirmal native | 0.957 | 384 | 6,453 |
+| GCC 14.2 | 1.495 | 384 | 14,488 |
+| Clang 18.1.8 | 1.500 | 384 | 14,568 |
+| Rust 1.88 | 1.863 | 976 | 398,064 |
+| Zig 0.15.2 | 0.996 | 384 | 33,600 |

@@ -1290,6 +1290,98 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         assert results[0].returncode != 42
         assert (results[0].returncode, results[0].stdout) == (results[1].returncode, results[1].stdout)
 
+    # The native process ABI inherits argv and environment, supports file
+    # redirection, and distinguishes failure to exec from a child's exit code.
+    process_kit = complete_native_tools
+    process_backend = process_kit / "nirmal-native"
+    process_system = work / "driver-process-system.o"
+    result = subprocess.run([process_backend, "--write-driver-process-system"],
+                            env=rebuild_env, capture_output=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    process_system.write_bytes(result.stdout)
+    driver_process = root / "compiler/native/driver-process-linux.nirmal"
+    launcher = work / "native process launcher.nirmal"
+    launcher.write_text(
+        "ਬਾਹਰੀ ਕੰਮ driver_argv_offset(argv: ਪੂਰਨ੬੪, index: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;\n"
+        "ਬਾਹਰੀ ਕੰਮ arg_at(argv: ਪੂਰਨ੬੪, index: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;\n"
+        "ਬਾਹਰੀ ਕੰਮ driver_launch(path: *ਬਦਲ ਕੁਦਰਤੀ੮, argv: *ਬਦਲ ਕੁਦਰਤੀ੮, "
+        "environment: *ਬਦਲ ਕੁਦਰਤੀ੮, output: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n"
+        "ਕੰਮ probe_fd(raw: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ { "
+        "ਬਦਲ offset = 0; ਬਦਲ value = 0; ਅਸੁਰੱਖਿਅਤ { ਜਦਤੱਕ offset < 8 { "
+        "ਰੱਖ at = raw + offset; ਰੱਖ byte: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(*at); "
+        "ਜੇ byte == 0 { ਵਾਪਸ value; } ਜੇ byte < 48 || byte > 57 { ਵਾਪਸ -1; } "
+        "value = value * 10 + byte - 48; offset = offset + 1; } } ਵਾਪਸ -1; }\n"
+        "ਜਨਤਕ ਕੰਮ native_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ { "
+        "ਜੇ argc < 3 { ਵਾਪਸ 201; } ਰੱਖ option = arg_at(argv, 1); ਰੱਖ output = probe_fd(option); "
+        "ਰੱਖ path = arg_at(argv, 2); ਰੱਖ child_argv = driver_argv_offset(argv, 2); "
+        "ਰੱਖ env_index = argc + 1; ਰੱਖ environment = driver_argv_offset(argv, env_index); "
+        "ਰੱਖ code = driver_launch(path, child_argv, environment, output); "
+        "ਜੇ code < 0 { ਵਾਪਸ 200; } ਵਾਪਸ code; }\n",
+        encoding="utf-8",
+    )
+    syscall_bindings = (
+        "driver_fcntl", "driver_pipe2", "driver_fork", "driver_dup2", "driver_execve",
+        "driver_exit", "driver_wait4",
+    )
+    bindings = {
+        driver_process: {
+            **{name: name for name in syscall_bindings},
+            "process_map": "native_map", "process_unmap": "emitter_unmap",
+            "process_close": "link_linux_close", "process_read": "link_linux_read",
+            "process_write": "link_linux_write",
+        },
+        launcher: {"arg_at": "link_linux_arg", "driver_argv_offset": "driver_argv_offset"},
+    }
+    process_objects = []
+    for source, externs in bindings.items():
+        flags = [arg for name, symbol in externs.items() for arg in ("--extern-symbol", f"{name}={symbol}")]
+        result = subprocess.run(
+            [native_emitter, source, "--driver-strict", "--single-core", "--driver-library", *flags],
+            env=rebuild_env, capture_output=True, timeout=15,
+        )
+        assert result.returncode == 42, result.stdout[-300:]
+        module = work / source.with_suffix(".ll").name
+        module.write_bytes(result.stdout)
+        result = subprocess.run([process_backend, module, "--emit-object", "--driver-library"],
+                                env=rebuild_env, capture_output=True, timeout=10)
+        assert result.returncode == 0, result.stderr
+        obj = module.with_suffix(".o")
+        obj.write_bytes(result.stdout)
+        process_objects.append(obj)
+    process_bin = launcher.with_suffix(".native")
+    run("link", process_kit / "native-runtime.o", emitter_two / "emitter-system.o",
+        process_system, *process_objects, "-o", process_bin, env=native_env)
+    for child, expected in (
+        (["/bin/sh", "-c", "exit 42"], 42),
+        (["/bin/sh", "-c", "exit 127"], 127),
+        ([work / "missing executable"], 200),
+        (["/bin/sh", "-c", 'kill -TERM "$$"'], 200),
+    ):
+        result = subprocess.run([process_bin, "inherit", *child], env=rebuild_env,
+                                capture_output=True, timeout=10)
+        assert result.returncode == expected, (child, result.returncode, result.stderr)
+    process_output = work / "native process output"
+    with process_output.open("wb") as sink:
+        fd = sink.fileno()
+        result = subprocess.run(
+            [process_bin, str(fd), "/bin/sh", "-c", 'printf "%s" "$NIRMAL_PROCESS_VALUE"'],
+            env=dict(rebuild_env, NIRMAL_PROCESS_VALUE="ਪੰਜਾਬੀ"),
+            pass_fds=(fd,), capture_output=True, timeout=10,
+        )
+    assert result.returncode == 0 and result.stdout == b"", result
+    assert process_output.read_text(encoding="utf-8") == "ਪੰਜਾਬੀ"
+    result = subprocess.run(
+        [process_bin, "inherit", native_emitter, self_source], env=rebuild_env,
+        capture_output=True, timeout=15,
+    )
+    assert result.returncode == 42 and result.stdout == emitter_module.read_bytes(), result.stderr
+    result = subprocess.run([process_bin, "inherit", "/bin/sh", "-c", "exit 42"],
+                            env=rebuild_env, preexec_fn=lambda: os.close(1), timeout=10)
+    assert result.returncode == 42, result.stderr
+    result = subprocess.run([process_bin, "12345", "/bin/sh", "-c", "exit 42"],
+                            env=rebuild_env, capture_output=True, timeout=10)
+    assert result.returncode == 200, result.stderr
+
     text_ops = (
         "ਕੰਮ less(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { "
         "ਜੇ a < b { ਵਾਪਸ 1; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0; } }\n"
