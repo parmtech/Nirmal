@@ -13,6 +13,9 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_keys: [ਪੂਰਨ੩੨; 3072];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_epochs: [ਪੂਰਨ੩੨; 3072];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_epoch: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_body_at: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_stores_scanned: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_store_count: [ਕੁਦਰਤੀ੮; 1024];
 // Private module storage lives in one zero-filled ELF section.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_size: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_length: [ਪੂਰਨ੩੨; 1024];
@@ -153,6 +156,7 @@
         ਜੇ local_name_epochs[at] != epoch {
             local_name_keys[at] = index;
             local_name_epochs[at] = epoch;
+            ਜੇ bank == 0 { text_store_count[slot] = 0; }
             ਵਾਪਸ slot;
         }
         ਜੇ local_name_keys[at] == index { ਵਾਪਸ slot; }
@@ -194,7 +198,7 @@
     slot_kind[id] = kind;
     slots_used[0] = slots_used[0] + 1;
     ਜੇ (kind >= 6 && kind < 17) || kind == 24 || kind == 29 || (kind >= 33 && kind <= 35) { slots_used[0] = slots_used[0] + 1; }
-    ਜੇ kind == 26 { slots_used[0] = slots_used[0] + 3; }
+    ਜੇ kind == 26 || kind == 36 { slots_used[0] = slots_used[0] + 3; }
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -776,6 +780,15 @@
         ਜੇ source < 0 { ਵਾਪਸ ਝੂਠ; }
         ਜੇ slot_kind[source] == 22 { ਵਾਪਸ literal_slot(result, 20, slot_offset[source]); }
         ਜੇ slot_kind[source] == 27 { ਵਾਪਸ literal_slot(result, 26, slot_offset[source]); }
+        ਜੇ slot_kind[source] == 37 && reserve_slot(result, 26) {
+            ਰੱਖ from = slot_offset[source];
+            ਰੱਖ to = slot_offset[result];
+            load_integer(from, ਸੱਚ);
+            store_integer(to, ਸੱਚ);
+            load_eax_at(from + 8);
+            store_eax_at(to + 8);
+            ਵਾਪਸ ਸੱਚ;
+        }
         ਵਾਪਸ ਝੂਠ;
     }
     ਰੱਖ comma = find_byte(rhs, 16, 44);
@@ -1010,6 +1023,29 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
+ਕੰਮ scan_text_stores(ir: ਲਿਖਤ) {
+    ਜੇ text_stores_scanned[0] { ਵਾਪਸ; }
+    text_stores_scanned[0] = ਸੱਚ;
+    ਬਦਲ at = function_body_at[0];
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
+        ਰੱਖ end = find_byte(ir, at, 10);
+        ਜਦਤੱਕ at < end && ਬਾਈਟ(ir, at) == 32 { at = at + 1; }
+        ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
+        ਜੇ line == "}" { ਵਾਪਸ; }
+        ਜੇ begins(line, "store %x ") {
+            ਰੱਖ comma = find_byte(line, 9, 44);
+            ਜੇ ਟੁਕੜਾ(line, comma, 5) == ",ptr " {
+                ਰੱਖ name_at = comma + 5;
+                ਰੱਖ slot = slot_id(ਟੁਕੜਾ(line, name_at, ਲੰਬਾਈ(line) - name_at), 118);
+                ਜੇ slot >= 0 && text_store_count[slot] < 2 {
+                    text_store_count[slot] = ਜਾਂਚਬਦਲੀ(text_store_count[slot] + 1);
+                }
+            }
+        }
+        at = end + 1;
+    }
+}
+
 ਕੰਮ instruction(line: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਤਰਕ {
     ਰੱਖ length = ਲੰਬਾਈ(line);
     ਜੇ begins(line, "store %x ") {
@@ -1017,8 +1053,18 @@
         ਜੇ ਟੁਕੜਾ(line, comma, 5) != ",ptr " { ਵਾਪਸ ਝੂਠ; }
         ਰੱਖ operand = ਟੁਕੜਾ(line, 9, comma - 9);
         ਰੱਖ dest = slot_id(ਟੁਕੜਾ(line, comma + 5, length - comma - 5), 118);
-        // One static assignment keeps the descriptor immutable across branches.
-        ਜੇ dest < 0 || slot_kind[dest] != 21 || slot_offset[dest] != -1 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ dest < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ slot_kind[dest] == 36 || slot_kind[dest] == 37 {
+            ਰੱਖ target = slot_offset[dest];
+            ਜੇ !emit_text_part(operand, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+            store_integer(target, ਸੱਚ);
+            ਜੇ !emit_text_part(operand, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+            store_eax_at(target + 8);
+            slot_kind[dest] = 37;
+            ਵਾਪਸ ਸੱਚ;
+        }
+        // Keep the immutable descriptor path for singly assigned locals.
+        ਜੇ slot_kind[dest] != 21 || slot_offset[dest] != -1 { ਵਾਪਸ ਝੂਠ; }
         ਰੱਖ offset = text_offset(operand);
         ਜੇ offset >= 0 { ਵਾਪਸ literal_slot(dest, 27, offset); }
         ਰੱਖ source = slot_id(operand, 116);
@@ -1096,6 +1142,8 @@
     ਜੇ rhs == "alloca %x" {
         ਰੱਖ local = slot_id(name, 118);
         ਜੇ local < 0 || slot_defined[local] { ਵਾਪਸ ਝੂਠ; }
+        scan_text_stores(ir);
+        ਜੇ text_store_count[local] > 1 { ਵਾਪਸ reserve_slot(local, 36); }
         ਵਾਪਸ literal_slot(local, 21, -1);
     }
     ਰੱਖ result = slot_id(name, 116);
@@ -1447,6 +1495,7 @@
     ਜੇ (left == 17 && right == 18) || (left == 18 && right == 17) { ਵਾਪਸ 17; }
     ਜੇ (left == 31 && right == 32) || (left == 32 && right == 31) { ਵਾਪਸ 31; }
     ਜੇ (left == 34 && right == 35) || (left == 35 && right == 34) { ਵਾਪਸ 34; }
+    ਜੇ (left == 36 && right == 37) || (left == 37 && right == 36) { ਵਾਪਸ 36; }
     ਵਾਪਸ 0;
 }
 
@@ -1985,6 +2034,8 @@
 }
 
 ਕੰਮ translate_body(ir: ਲਿਖਤ, start_at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    function_body_at[0] = start_at;
+    text_stores_scanned[0] = ਝੂਠ;
     ਬਦਲ at = start_at;
     ਬਦਲ block = -1;
     ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {

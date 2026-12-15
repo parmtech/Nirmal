@@ -1524,6 +1524,34 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         execute(direct, expected)
         execute(reference, expected)
 
+    initial_text = "ਸਤਿ"
+    updated_text = "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ"
+    for flag in ("ਸੱਚ", "ਝੂਠ"):
+        source = work / f"native-mutable-text-{flag}.nirmal"
+        source.write_text(
+            "ਕੰਮ choose(change: ਤਰਕ, update: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { "
+            f'ਬਦਲ value = "{initial_text}"; ਰੱਖ original = value; '
+            'ਜੇ change { value = "ਅ"; value = update; } '
+            "ਵਾਪਸ ਲੰਬਾਈ(original) + ਲੰਬਾਈ(value); }\n"
+            f'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ choose({flag}, "{updated_text}"); }}\n',
+            encoding="utf-8",
+        )
+        expected = len(initial_text.encode()) + len((updated_text if flag == "ਸੱਚ" else initial_text).encode())
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    uninitialized_text = work / "native-mutable-text-uninitialized.ll"
+    text_ir = compile("emit-ir", source, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
+    changed_ir, removed = re.subn(rb"(?m)^store %x %t[0-9a-z]+,ptr %v[0-9a-z]+\n", b"", text_ir, count=1)
+    assert removed == 1
+    uninitialized_text.write_bytes(changed_ir)
+    refused = subprocess.run([native_backend, uninitialized_text], env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and not refused.stdout
+
     long_chain = work / "native-large-code.nirmal"
     count = 640
     long_chain.write_text(

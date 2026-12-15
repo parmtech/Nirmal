@@ -693,3 +693,24 @@ Medians use seven builds and 41 runs, including startup.
 | Clang 18.1.8 | 63.918 | 89,536 | 0.738 | 14,472 |
 | Rust 1.88 | 98.819 | 84,092 | 0.977 | 344,816 |
 | Zig 0.15.2 | 106.273 | 97,000 | 0.230 | 4,856 |
+
+Native text locals with multiple assignments now use stack descriptors.
+A load copies the pointer and byte length into a stable value so a later
+assignment leaves earlier values intact. The single-assignment path
+continues to use immutable descriptors. Missing initialization is
+rejected before producing an object. The installed suite checks both
+paths through a Punjabi text reassignment and compares them with LLVM.
+
+A Punjabi text reassignment probe returned 42. The previous native
+backend rejected the probe. Its earlier nested-branch object still
+matches byte for byte. The table uses seven builds and 41 runs,
+includes process startup, and allows peers to fold the constant input.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 2.863 | 1,052 | 0.274 | 4,147 |
+| Nirmal LLVM | 92.283 | 81,212 | 0.901 | 22,520 |
+| GCC 14.2 | 39.459 | 13,312 | 0.794 | 14,384 |
+| Clang 18.1.8 | 78.408 | 91,000 | 0.752 | 14,472 |
+| Rust 1.88 | 103.108 | 86,248 | 1.068 | 344,816 |
+| Zig 0.15.2 | 126.631 | 97,068 | 0.304 | 4,856 |
