@@ -197,6 +197,12 @@ jobs:
           sh compiler/selfhost/build-self-driver.sh results/bootstrap results/self-compiler
           python3 compiler/selfhost/test_self_driver.py results/self-compiler "$PWD" | tee results/self-driver.log
           grep '^SELF_DRIVER_PASS ' results/self-driver.log | sed 's/^/::notice title=Nirmal installed compiler::/'
+      - name: Boot native-compiled Nirmal payloads
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
+          sh compiler/selfhost/rebuild-native-driver.sh results/self-compiler results/native-compiler
+          bash kernel/smoke.sh --native-boot results/native-compiler results/kernel-native
       - name: Save differential and bootstrap evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

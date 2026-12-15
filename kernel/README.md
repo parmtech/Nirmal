@@ -29,6 +29,20 @@ Use the `--build-only` option when the emulator is unavailable. This runs
 the hosted models, builds the images and explicitly reports the skipped boots.
 The full command fails on a missing emulator, timeout or unexpected guest exit.
 
+### Native backend boot probes
+
+With the [freestanding Nirmal kit](../docs/NIRMAL-INSTALLED-COMPILER.md),
+run the serial and checked-overflow boots with Nirmal-generated objects:
+
+```sh
+bash kernel/smoke.sh --native-boot /path/to/nirmal-kit /path/to/boot-results
+```
+
+QEMU checks the exact `NIRMAL_BOOT_OK` serial marker and a guest
+`#UD` at the generated checked-add instruction. Rust and Clang are
+absent from the payload build. GNU assembler, linker, and objcopy
+still build the Multiboot shim and final image.
+
 ## Boot contract
 
 The [Multiboot v1 specification](https://courses.cs.washington.edu/courses/cse451/25wi/documentation/multiboot.pdf)
