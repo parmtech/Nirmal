@@ -50,7 +50,9 @@ can appear before, within, or after these structures. A loop can also start
 on the remaining path after the other branch returns. A resolved
 conditional or completed loop can be followed by another conditional
 with a separate initialization state. Consecutive one-arm conditionals
-retain their updates to preexisting locals and hide arm-only values. Inside the loop, a
+retain their updates to preexisting locals and hide arm-only values. A
+nested conditional can share its parent's continuation. Only values
+available on every reaching path are visible at that continuation. Inside the loop, a
 conditional with one or two arms can rejoin the next iteration without
 publishing values defined only in one arm. An arm can return directly
 from the function, with the remaining arm continuing. Nested conditional
@@ -613,3 +615,17 @@ included.
 | Clang 18.1.8 | 62.689 | 89,360 | 0.713 | 14,472 |
 | Rust 1.88 | 86.199 | 83,664 | 0.900 | 344,816 |
 | Zig 0.15.2 | 91.383 | 97,184 | 0.254 | 4,856 |
+
+The nested-join probe selected a value through two conditionals with
+shared continuations and returned 42. The peer programs used equivalent
+volatile storage. These are medians of seven builds and 41 runs,
+including startup.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 3.134 | 1,052 | 0.247 | 1,229 |
+| Nirmal LLVM | 71.701 | 81,584 | 0.898 | 22,520 |
+| GCC 14.2 | 37.443 | 13,696 | 0.792 | 14,384 |
+| Clang 18.1.8 | 69.268 | 90,876 | 0.778 | 14,472 |
+| Rust 1.88 | 103.149 | 93,848 | 1.105 | 344,816 |
+| Zig 0.15.2 | 132.734 | 96,952 | 0.263 | 4,856 |

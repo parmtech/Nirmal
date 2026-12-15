@@ -1410,6 +1410,82 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         execute(direct, expected)
         execute(reference, expected)
 
+    joined_branches = (
+        "ਕੰਮ select(index: ਪੂਰਨ੩੨, incoming: ਤਰਕ, wide: ਤਰਕ) -> ਪੂਰਨ੩੨ { ਬਦਲ result = 0; "
+        "ਜੇ wide { ਜੇ incoming { result = 11; } ਨਹੀਂਤਾਂ { result = 13; } "
+        "ਜੇ index == 4 { result = result + 31; } "
+        "ਨਹੀਂਤਾਂ ਜੇ incoming { result = result + 17; } ਨਹੀਂਤਾਂ { result = result + 19; } "
+        "ਵਾਪਸ result; } "
+        "ਜੇ incoming { ਜੇ index == 0 { result = 2; } ਨਹੀਂਤਾਂ ਜੇ index == 1 { result = 3; } "
+        "ਨਹੀਂਤਾਂ ਜੇ index == 2 { result = 5; } ਨਹੀਂਤਾਂ { result = 7; } } "
+        "ਨਹੀਂਤਾਂ { ਜੇ index == 0 { result = 23; } ਨਹੀਂਤਾਂ ਜੇ index == 1 { result = 29; } "
+        "ਨਹੀਂਤਾਂ ਜੇ index == 2 { result = 31; } ਨਹੀਂਤਾਂ { result = 37; } } ਵਾਪਸ result + 1; }\n"
+    )
+    for index, incoming, wide, expected in (
+        (4, "ਸੱਚ", "ਸੱਚ", 42), (4, "ਝੂਠ", "ਸੱਚ", 44), (3, "ਸੱਚ", "ਸੱਚ", 28),
+        (3, "ਝੂਠ", "ਸੱਚ", 32), (1, "ਸੱਚ", "ਝੂਠ", 4), (3, "ਝੂਠ", "ਝੂਠ", 38),
+        (0, "ਝੂਠ", "ਝੂਠ", 24), (2, "ਸੱਚ", "ਝੂਠ", 6),
+    ):
+        source = work / f"native-joined-branches-{expected}.nirmal"
+        source.write_text(joined_branches +
+                          f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ select({index},{incoming},{wide}); }}\n",
+                          encoding="utf-8")
+        direct = work / f"joined-branches-native-{expected}"
+        obj = work / f"joined-branches-{expected}.o"
+        linked = work / f"joined-branches-linked-{expected}"
+        reference = work / f"joined-branches-llvm-{expected}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    shared_join = (
+        "ਕੰਮ width(kind: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ limit = 10; "
+        "ਜੇ kind == 2 { limit = 9; } ਨਹੀਂਤਾਂ ਜੇ kind == 3 { limit = 11; } "
+        "ਨਹੀਂਤਾਂ ਜੇ kind == 4 { limit = 12; } ਵਾਪਸ limit; }\n"
+    )
+    for kind, expected in ((0, 10), (2, 9), (3, 11), (4, 12), (5, 10)):
+        source = work / f"native-shared-parent-join-{kind}.nirmal"
+        source.write_text(shared_join + f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ width({kind}); }}\n",
+                          encoding="utf-8")
+        direct = work / f"shared-parent-join-native-{kind}"
+        reference = work / f"shared-parent-join-llvm-{kind}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    for flag, selector, expected in (("ਝੂਠ", 1, 3), ("ਸੱਚ", 1, 42), ("ਸੱਚ", 2, 17), ("ਸੱਚ", 3, 23)):
+        source = work / f"native-join-in-one-arm-{expected}.nirmal"
+        source.write_text(
+            "ਕੰਮ f(flag: ਤਰਕ, selector: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ value = 3; "
+            "ਜੇ flag { ਜੇ selector == 1 { value = 42; } "
+            "ਨਹੀਂਤਾਂ ਜੇ selector == 2 { value = 17; } ਨਹੀਂਤਾਂ { value = 23; } } ਵਾਪਸ value; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({flag},{selector}); }}\n", encoding="utf-8",
+        )
+        direct = work / f"join-in-one-arm-native-{expected}"
+        reference = work / f"join-in-one-arm-llvm-{expected}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    for flag, expected in (("ਸੱਚ", 42), ("ਝੂਠ", 3)):
+        source = work / f"native-return-within-one-arm-{expected}.nirmal"
+        source.write_text(
+            "ਕੰਮ f(flag: ਤਰਕ, code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ value = 3; "
+            "ਜੇ flag { ਜੇ code == 1 { ਵਾਪਸ 42; } ਨਹੀਂਤਾਂ { value = 7; } } ਵਾਪਸ value; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({flag},1); }}\n", encoding="utf-8",
+        )
+        direct = work / f"return-within-one-arm-native-{expected}"
+        reference = work / f"return-within-one-arm-llvm-{expected}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
     array = root / "benchmarks" / "src" / "array.nirmal"
     array_source = array.read_text(encoding="utf-8")
     array_ir = compile("emit-ir", array, None, "--entry", "ਮੁੱਖ", "--single-core").stdout

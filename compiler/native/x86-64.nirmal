@@ -1557,7 +1557,7 @@
 // Short-circuit expressions merge a Boolean. A one-arm if merges control
 // only. Within the evaluated arm, guards can exit to trap.
 ਕੰਮ emit_conditional_region(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨,
-                          current: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+                          current: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ depth >= 8 { ਵਾਪਸ -1; }
     ਰੱਖ saved = depth * 2048;
     ਰੱਖ first = find_byte(line, 6, 44);
@@ -1582,10 +1582,10 @@
     ਬਦਲ right = following;
     ਬਦਲ tail = -1;
     ਬਦਲ previous = "";
-    ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) && tail < 0 {
+    ਜਦਤੱਕ at <= limit && at < ਲੰਬਾਈ(ir) && tail < 0 {
         ਰੱਖ end = find_byte(ir, at, 10);
         ਰੱਖ next = ਟੁਕੜਾ(ir, at, end - at);
-        ਜੇ next == "}" || begins(next, "ret ") || begins(next, "define ") {
+        ਜੇ next == "}" || begins(next, "define ") {
             ਵਾਪਸ 0;
         }
         ਰੱਖ label = label_definition(next);
@@ -1604,7 +1604,7 @@
     ਰੱਖ eq = find_byte(phi, 0, 61);
     ਰੱਖ prefix = "=phi i1 [";
     ਰੱਖ has_phi = ਟੁਕੜਾ(phi, eq, ਲੰਬਾਈ(prefix)) == prefix;
-    ਜੇ !has_phi && skip_true { ਵਾਪਸ 0; }
+    ਜੇ (!has_phi && skip_true) || (has_phi && tail == limit) { ਵਾਪਸ 0; }
     // A local join cannot consume a pending outer edge or a loop exit.
     ਜੇ (pending_arm[0] || loop_state[0] == 2) && join == arm_label[0] {
         ਵਾਪਸ 0;
@@ -1660,11 +1660,15 @@
         } ਨਹੀਂਤਾਂ ਜੇ begins(next, "br i1 ") {
             ਰੱਖ label_end = find_byte(ir, end + 1, 10);
             ਰੱਖ fall = label_definition(ਟੁਕੜਾ(ir, end + 1, label_end - end - 1));
-            ਰੱਖ nested = emit_conditional_region(ir, next, label_end + 1, block, fall, depth + 1);
+            ਬਦਲ nested = emit_conditional_region(ir, next, label_end + 1, block, fall, tail, depth + 1);
+            ਜੇ nested == 0 {
+                nested = emit_two_arm_region(ir, next, label_end + 1, fall, tail, join, depth + 1, ਝੂਠ);
+            }
             ਜੇ nested < 0 || nested > tail { ਵਾਪਸ -1; }
             ਜੇ nested > 0 {
                 block = short_join_label[0];
                 at = nested;
+                ਜੇ at == tail && block == join { branched = ਸੱਚ; }
             } ਨਹੀਂਤਾਂ {
                 ਰੱਖ no_comma = find_byte(next, find_byte(next, 6, 44) + 7, 44);
                 ਰੱਖ false_label = slot_id(ਟੁਕੜਾ(next, no_comma + 7, ਲੰਬਾਈ(next) - no_comma - 7), 76);
@@ -1689,8 +1693,10 @@
         slot_kind[i] = short_saved_kind[saved + i];
         i = i + 1;
     }
-    used_label[join] = ਸੱਚ;
     short_join_label[0] = join;
+    // The outer region owns a shared continuation at this boundary.
+    ਜੇ tail == limit { ਵਾਪਸ tail; }
+    used_label[join] = ਸੱਚ;
     ਜੇ has_phi {
         ਜੇ !reserve_slot(result, 4) { ਵਾਪਸ -1; }
         store_eax(result);
@@ -1734,7 +1740,7 @@
         ਜੇ begins(line, "br i1 ") {
             ਰੱਖ label_end = find_byte(ir, end + 1, 10);
             ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, label_end - end - 1));
-            ਬਦਲ nested = emit_conditional_region(ir, line, label_end + 1, block, following, depth);
+            ਬਦਲ nested = emit_conditional_region(ir, line, label_end + 1, block, following, limit, depth);
             ਜੇ nested == 0 {
                 nested = emit_two_arm_region(ir, line, label_end + 1, following, limit, join, depth, ਝੂਠ);
             }
@@ -1765,9 +1771,32 @@
     ਵਾਪਸ -1;
 }
 
+ਕੰਮ region_is_nested(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ previous = start;
+    ਬਦਲ next = find_byte(ir, previous, 10) + 1;
+    ਜਦਤੱਕ next < limit {
+        ਰੱਖ candidate = ਟੁਕੜਾ(ir, previous, next - previous - 1);
+        ਜੇ begins(candidate, "ret ") { ਵਾਪਸ ਸੱਚ; }
+        ਨਹੀਂਤਾਂ ਜੇ begins(candidate, "br i1 ") {
+            ਰੱਖ first_comma = find_byte(candidate, 6, 44);
+            ਰੱਖ second_comma = find_byte(candidate, first_comma + 7, 44);
+            ਜੇ second_comma + 7 < ਲੰਬਾਈ(candidate) &&
+                ਟੁਕੜਾ(candidate, first_comma, 7) == ",label " {
+                ਰੱਖ yes_label = slot_id(ਟੁਕੜਾ(candidate, first_comma + 7, second_comma - first_comma - 7), 76);
+                ਰੱਖ next_end = find_byte(ir, next, 10);
+                ਰੱਖ fallthrough = label_definition(ਟੁਕੜਾ(ir, next, next_end - next));
+                ਜੇ yes_label >= 0 && yes_label == fallthrough { ਵਾਪਸ ਸੱਚ; }
+            }
+        }
+        previous = next;
+        next = find_byte(ir, next, 10) + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
 ਕੰਮ emit_two_arm_region(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨,
                          limit: ਪੂਰਨ੩੨, parent_join: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨,
-                         nested_returns_only: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+                         nested_only: ਤਰਕ) -> ਪੂਰਨ੩੨ {
     ਜੇ depth >= 8 { ਵਾਪਸ -1; }
     ਰੱਖ first = find_byte(line, 6, 44);
     ਰੱਖ second = find_byte(line, first + 7, 44);
@@ -1782,14 +1811,11 @@
     ਜੇ otherwise <= rhs_at || otherwise == limit { ਵਾਪਸ 0; }
     ਬਦਲ previous = rhs_at;
     ਬਦਲ next = find_byte(ir, previous, 10) + 1;
-    ਬਦਲ returns = 0;
     ਜਦਤੱਕ next < otherwise {
-        ਜੇ ਟੁਕੜਾ(ir, previous, 4) == "ret " { returns = returns + 1; }
         previous = next;
         next = find_byte(ir, next, 10) + 1;
     }
     ਰੱਖ tail = ਟੁਕੜਾ(ir, previous, otherwise - previous - 1);
-    ਜੇ nested_returns_only && (returns == 0 || !begins(tail, "ret ")) { ਵਾਪਸ 0; }
     ਰੱਖ false_at = find_byte(ir, otherwise, 10) + 1;
     ਬਦਲ join = -1;
     ਬਦਲ join_at = -1;
@@ -1800,6 +1826,9 @@
         join_at = region_label_at(ir, false_at, limit, join);
         ਜੇ join_at < 0 || (join_at == limit && join != parent_join) { ਵਾਪਸ 0; }
     } ਨਹੀਂਤਾਂ ਜੇ !begins(tail, "ret ") { ਵਾਪਸ 0; }
+
+    ਜੇ nested_only && !region_is_nested(ir, rhs_at, otherwise) &&
+        (join_at < 0 || !region_is_nested(ir, false_at, join_at)) { ਵਾਪਸ 0; }
 
     ਜੇ !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
     emit(49285, 2); // test eax,eax
@@ -1935,17 +1964,17 @@
             ਜੇ end + 1 >= ਲੰਬਾਈ(ir) { ਵਾਪਸ -1; }
             ਰੱਖ next_end = find_byte(ir, end + 1, 10);
             ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, next_end - end - 1));
-            ਬਦਲ short = emit_conditional_region(ir, line, next_end + 1, block, following, 0);
+            ਬਦਲ short = emit_conditional_region(ir, line, next_end + 1, block, following, ਲੰਬਾਈ(ir), 0);
             // A resolved split has no outstanding edge patches. A subsequent
             // conditional can use its own snapshot, as can a conditional after
             // the loop exit has restored the pre-loop state.
             ਰੱਖ settled_split = has_split[0] && !pending_arm[0] && !join_pending[0];
             ਜੇ short == 0 && !pending_arm[0] && !join_pending[0] {
-                // Preserve the ordinary path for simple branches. A first
-                // arm with nested returns needs the region lowering too.
-                ਰੱਖ nested_returns_only = !settled_split && loop_state[0] < 2;
+                // Keep the simple path for a first branch with no nested
+                // control flow. Nested arms use independent snapshots.
+                ਰੱਖ nested_only = !settled_split && loop_state[0] < 2;
                 short = emit_two_arm_region(ir, line, next_end + 1, following, ਲੰਬਾਈ(ir), -1, 0,
-                                             nested_returns_only);
+                                             nested_only);
             }
             ਜੇ short < 0 { ਵਾਪਸ -1; }
             ਜੇ short > 0 {
