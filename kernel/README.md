@@ -53,8 +53,10 @@ validates one page per request. The native linker resolves the kernel
 objects into an ELF64 image with separate RX and RW segments within the
 first 2 MiB, then writes the Multiboot ELF32 wrapper with the same segment
 addresses, bytes and permissions. Symbol tables remain in the link input
-objects. GNU tools still assemble the Multiboot shim and link the shell
-guest. The kernel supervisors and shell adapter still use C.
+objects. GNU tools still assemble the Multiboot and several kernel
+entry shims. The kernel supervisors and shell adapter still use C.
+The native boot build compiles those C objects for the kernel's ABI,
+with compiler-inserted CET instrumentation disabled.
 
 Over 31 alternating links with identical kernel objects, the median
 boot marker link took 0.778 ms versus 1.855 ms for GNU `ld`. The memory
@@ -62,13 +64,20 @@ probe took 1.746 ms versus 2.100 ms, and the disk console took 3.350 ms
 versus 2.762 ms. The native disk-console ELF64 was 81,992 bytes versus
 88,632 bytes. These times include startup and file I/O.
 
-The native linker also links the process-isolation probe, calculator and
-greeting app for ring 3. Each executable has one read-only executable
-segment at `0x800000`, limited to two pages. The kernel supplies the
-private zeroed data page for the greeting app separately. The native
-backend also generates the calculator and greeting entry object and
-emits the kernel entry symbol directly. GNU tools still assemble the
-process probe and shell entry shims and link the shell app.
+The native linker links all four ring-3 programs and embeds their ELF
+files directly into the kernel's read-only executable segment. It shares
+the guest ELF validation with the kernel loader. Each guest executable
+has one read-only executable segment at `0x800000`, limited to two pages.
+The kernel supplies the private zeroed data page separately. The native
+backend generates the calculator, greeting and shell entry objects and
+emits the kernel entry symbol directly. GNU `as` still builds the process
+probe entry shim.
+
+In 31 alternating comparisons with the same guest ELF files and kernel
+objects, direct embedding plus linking took 2.287 ms versus 4.088 ms for
+the process image and 3.178 ms versus 6.063 ms for the disk console. The
+earlier path assembled an intermediate object with GNU `.incbin` before
+linking. Both paths produced byte-identical kernel images.
 
 In 31 alternating builds, the median time for the native entry object was
 0.521 ms versus 2.256 ms for GNU `as`. The console shim took 0.550 ms versus
@@ -85,6 +94,7 @@ section and symbol tables. Object files retain the disassembly metadata.
 | Process probe | 0.882 ms | 2.387 ms | 5,605 B | 6,648 B |
 | Calculator | 0.668 ms | 1.995 ms | 4,301 B | 4,752 B |
 | Greeting | 1.257 ms | 2.463 ms | 9,997 B | 10,896 B |
+| Shell | 1.108 ms | 2.446 ms | 11,799 B | 12,704 B |
 
 Across 51 alternating conversions of the same boot ELF64, the native
 wrapper took a median 0.634 ms versus 1.942 ms for GNU `objcopy`, including

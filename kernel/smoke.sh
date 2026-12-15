@@ -13,6 +13,10 @@ elif [[ $# -gt 1 || ( $# -eq 1 && $1 != --build-only ) ]]; then
     echo "usage: bash kernel/smoke.sh [--build-only | --native-boot KIT OUT]" >&2
     exit 2
 fi
+# The Multiboot entry has its own ABI and does not enable CPU CET.
+kernel_c_flags=(-ffreestanding -fno-stack-protector -fno-pie -fno-builtin
+                -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
+if [[ -n "$native_kit" ]]; then kernel_c_flags+=(-fcf-protection=none); fi
 mkdir -p "$out"
 source kernel/memory.sh
 source kernel/scheduler.sh
@@ -54,7 +58,12 @@ link_kernel() {
     local base=$1
     shift
     if [[ -n "$native_kit" ]]; then
-        "$native_kit/nirmal-link" --kernel64 "$@" > "$base.elf64"
+        local status=0
+        "$native_kit/nirmal-link" --kernel64 "$@" > "$base.elf64" || status=$?
+        if (( status != 0 )); then
+            printf 'Native kernel link failed for %s (status %d)\n' "$base" "$status" >&2
+            return "$status"
+        fi
         readelf -hlW "$base.elf64" > "$base.elf64.txt"
     else
         ld -m elf_x86_64 -nostdlib -z noexecstack -z max-page-size=4096 --build-id=none -T kernel/layout.ld \

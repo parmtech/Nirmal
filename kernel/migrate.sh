@@ -3,8 +3,6 @@
 migration_images() {
     local opt=$1 cpu base unit
     local -a flags=(-std=c11 -Wall -Wextra -Werror)
-    local -a bare=(-ffreestanding -fno-stack-protector -fno-pie -fno-builtin
-                   -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
     local -a objects=()
     for cpu in 0 1; do
         base="$out/queue$cpu-$opt"
@@ -20,7 +18,7 @@ migration_images() {
     "$out/queues-$opt-test" | tee -a "$out/status.log"
     for cpu in 0 1; do
         base="$out/migrate$cpu-$opt"
-        cc "${flags[@]}" "${bare[@]}" "-DFIRST_CPU=$cpu" "-$opt" -c kernel/migrate.c -o "$base.o"
+        cc "${flags[@]}" "${kernel_c_flags[@]}" "-DFIRST_CPU=$cpu" "-$opt" -c kernel/migrate.c -o "$base.o"
         link_kernel "$base" "$out/smp-$opt-start.o" "$out/smp-$opt-trampoline.o" \
             "$out/switch.o" "$base.o" "${objects[@]}" "$out/ap-$opt.o" \
             "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"

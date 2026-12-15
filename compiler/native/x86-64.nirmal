@@ -3839,16 +3839,26 @@
     emit(185565389, 4); // int 0x80; ud2 if exit unexpectedly returns
 }
 
-ਕੰਮ write_guest_start() -> ਪੂਰਨ੩੨ {
-    ਰੱਖ names = "_startnirmal_entry";
-    emit(232, 1); // call nirmal_entry
+ਕੰਮ write_guest_start(shell: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ entry = "nirmal_entry";
+    ਬਦਲ names = "_startnirmal_entry";
+    ਜੇ shell {
+        entry = "shell_main";
+        names = "_startshell_main";
+        emit(252, 1); // cld
+    }
+    emit(232, 1); // call the guest entry
     call_site[0] = code_length[0];
     emit(0, 4);
-    emit(51081, 2); // mov edi,eax (exit status)
-    guest_exit();
+    ਜੇ shell {
+        emit(2831, 2); // ud2: shell_main terminates through the guest syscall
+    } ਨਹੀਂਤਾਂ {
+        emit(51081, 2); // mov edi,eax (exit status)
+        guest_exit();
+    }
     ਜੇ !runtime_export(names, "_start", 0) { ਵਾਪਸ 2; }
     import_at[0] = ਲੰਬਾਈ("_start");
-    import_length[0] = ਲੰਬਾਈ("nirmal_entry");
+    import_length[0] = ਲੰਬਾਈ(entry);
     import_used[0] = ਸੱਚ;
     import_count[0] = 1;
     call_external[0] = ਸੱਚ;
@@ -4082,6 +4092,7 @@
         ਜੇ input == "--write-native-memory" { ਵਾਪਸ 11; }
         ਜੇ input == "--write-guest-start" { ਵਾਪਸ 12; }
         ਜੇ input == "--write-guest-console" { ਵਾਪਸ 13; }
+        ਜੇ input == "--write-shell-start" { ਵਾਪਸ 15; }
         ਵਾਪਸ 0;
     }
     ਜੇ flag == "--emit-object" {
@@ -4096,7 +4107,7 @@
 }
 
 ਕੰਮ backend_is_generator(mode: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਵਾਪਸ mode == 3 || mode == 4 || (mode >= 8 && mode <= 13);
+    ਵਾਪਸ mode == 3 || mode == 4 || (mode >= 8 && mode <= 13) || mode == 15;
 }
 
 ਕੰਮ backend_run(mode: ਪੂਰਨ੩੨, ir: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
@@ -4105,7 +4116,7 @@
     ਜੇ mode == 9 { ਵਾਪਸ write_driver_process_system(); }
     ਜੇ mode == 10 { ਵਾਪਸ write_driver_file_system(); }
     ਜੇ mode == 11 { ਵਾਪਸ write_native_memory(); }
-    ਜੇ mode == 12 { ਵਾਪਸ write_guest_start(); }
+    ਜੇ mode == 12 || mode == 15 { ਵਾਪਸ write_guest_start(mode == 15); }
     ਜੇ mode == 13 { ਵਾਪਸ write_guest_console(); }
     ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 || mode == 7 || mode == 14 {
         ਜੇ !translate_object(ir, mode) { ਵਾਪਸ 2; }

@@ -23,8 +23,6 @@ native_map() {
 memory_images() {
     local opt=$1 mode image base unit
     local -a cflags=(-std=c11 -Wall -Wextra -Werror)
-    local -a bare=(-ffreestanding -fno-stack-protector -fno-pie -fno-builtin
-                   -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
     local -a defs
     kernel_payload "$opt" kernel/frames.nirmal "$out/frames-$opt.o" --single-core --entry ਮੁੱਖ \
         --export ਪੇਸ਼=offer --export ਛੱਡ=release --export ਗਿਣਤੀ=count
@@ -43,11 +41,11 @@ memory_images() {
     for mode in empty sparse full; do
         "$out/frames-$opt-test" "$mode" | tee -a "$out/status.log"
     done
-    cc "${cflags[@]}" "${bare[@]}" "-$opt" -c kernel/memory.c -o "$out/memory-$opt.o"
+    cc "${cflags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/memory.c -o "$out/memory-$opt.o"
     if [[ -n "$native_kit" ]]; then
         native_map "$opt"
     else
-        cc "${cflags[@]}" "${bare[@]}" "-$opt" -c kernel/map.c -o "$out/map-$opt.o"
+        cc "${cflags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/map.c -o "$out/map-$opt.o"
     fi
     for image in memory badmap; do
         base="$out/$image-$opt"

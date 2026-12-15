@@ -2,43 +2,6 @@
 // Validate the fixed ring-3 ELF64 format before writing either code frame.
 ਬਾਹਰੀ ਕੰਮ loader_copy(dst: *ਬਦਲ ਕੁਦਰਤੀ੮, src: *ਬਦਲ ਕੁਦਰਤੀ੮, count: ਪੂਰਨ੬੪) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
 ਬਾਹਰੀ ਕੰਮ loader_fill(dst: *ਬਦਲ ਕੁਦਰਤੀ੮, value: ਪੂਰਨ੩੨, count: ਪੂਰਨ੬੪) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
-ਕੰਮ read_little(data: *ਬਦਲ ਕੁਦਰਤੀ੮, at: ਪੂਰਨ੩੨, width: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
-    ਬਦਲ value: ਪੂਰਨ੬੪ = 0;
-    ਬਦਲ index = 0;
-    ਅਸੁਰੱਖਿਅਤ {
-        ਜਦਤੱਕ index < width {
-            ਰੱਖ pointer = data + (at + index);
-            ਰੱਖ byte: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(*pointer);
-            ਰੱਖ shift: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(index * 8);
-            value = value | (byte << shift);
-            index = index + 1;
-        }
-    }
-    ਵਾਪਸ value;
-}
-
-ਕੰਮ valid_elf_header(data: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਤਰਕ {
-    // ELF64, little endian, current version, System V ABI.
-    ਜੇ read_little(data, 0, 8) != 282584257676671 || read_little(data, 8, 8) != 0 {
-        ਵਾਪਸ ਝੂਠ;
-    }
-    // ET_EXEC for x86-64. Section tables play no role in loading.
-    ਵਾਪਸ read_little(data, 16, 2) == 2 && read_little(data, 18, 2) == 62 &&
-        read_little(data, 20, 4) == 1 && read_little(data, 24, 8) == 8388608 &&
-        read_little(data, 32, 8) == 64 && read_little(data, 48, 4) == 0 &&
-        read_little(data, 52, 2) == 64 && read_little(data, 54, 2) == 56 &&
-        read_little(data, 56, 2) == 1;
-}
-
-ਕੰਮ valid_load_header(data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪, count: ਪੂਰਨ੬੪) -> ਤਰਕ {
-    // One PT_LOAD, PF_R | PF_X, at file offset 4096 and address 0x800000.
-    ਵਾਪਸ read_little(data, 64, 4) == 1 && read_little(data, 68, 4) == 5 &&
-        read_little(data, 72, 8) == 4096 && read_little(data, 80, 8) == 8388608 &&
-        read_little(data, 88, 8) == 8388608 && read_little(data, 104, 8) == count &&
-        read_little(data, 112, 8) == 4096 && count > 0 && count <= 8192 &&
-        size >= 4096 && count <= size - 4096;
-}
-
 ਕੰਮ fill_code_frame(data: *ਬਦਲ ਕੁਦਰਤੀ੮, frame: *ਬਦਲ ਕੁਦਰਤੀ੮,
                     offset: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) {
     ਬਦਲ available = count - offset;
@@ -60,12 +23,9 @@
 
 ਜਨਤਕ ਕੰਮ load_user(data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪,
                    first: *ਬਦਲ ਕੁਦਰਤੀ੮, second: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
-    ਜੇ data == ਖਾਲੀਪਤਾ || first == ਖਾਲੀਪਤਾ || second == ਖਾਲੀਪਤਾ || size < 120 {
-        ਵਾਪਸ 0;
-    }
-    ਜੇ !valid_elf_header(data) { ਵਾਪਸ 0; }
-    ਰੱਖ count = read_little(data, 96, 8);
-    ਜੇ !valid_load_header(data, size, count) { ਵਾਪਸ 0; }
+    ਜੇ first == ਖਾਲੀਪਤਾ || second == ਖਾਲੀਪਤਾ { ਵਾਪਸ 0; }
+    ਰੱਖ count = guest_elf_size(data, size);
+    ਜੇ count == 0 { ਵਾਪਸ 0; }
     ਰੱਖ bytes: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(count);
     fill_code_frame(data, first, 0, bytes);
     fill_code_frame(data, second, 4096, bytes);

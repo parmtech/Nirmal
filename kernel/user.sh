@@ -5,8 +5,7 @@ user_images() {
     local opt=$1 first base unit user="$out/user-$1"
     local -a flags=(-std=c11 -Wall -Wextra -Werror)
     local -a loader_objects=("$out/loader-$opt.o")
-    local -a bare=(-ffreestanding -fno-stack-protector -fno-pie -fno-builtin
-                   -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
+    local -a user_image=("$user-image.o")
     kernel_payload "$opt" kernel/user.nirmal "$user.o" --export ਅੱਖਰ=user_byte
     as --64 kernel/user.s -o "$user-entry.o"
     if [[ -n "$native_kit" ]]; then
@@ -23,7 +22,8 @@ user_images() {
     if [[ -z "$native_kit" ]]; then grep -Eq 'GLOBAL.* nirmal_export_user_byte$' "$user.txt"; fi
     if [[ -n "$native_kit" ]]; then
         local status=0
-        "$native_kit/nirmal-emitter" kernel/loader.nirmal --driver-strict --single-core --driver-library \
+        "$native_kit/nirmal-emitter" compiler/native/guest-elf.nirmal kernel/loader.nirmal \
+            --driver-strict --single-core --driver-library \
             --extern-symbol loader_copy=native_copy_bytes --extern-symbol loader_fill=native_fill_bytes \
             > "$out/loader-$opt.ll" || status=$?
         [[ "$status" == 42 ]]
@@ -35,11 +35,14 @@ user_images() {
         objcopy --redefine-sym pub32177886=load_user --redefine-sym pub21537221=user_range \
             "$out/loader-nirmal-$opt.o" "$out/loader-$opt.o"
     else
-        cc "${flags[@]}" "${bare[@]}" "-$opt" -c kernel/loader.c -o "$out/loader-$opt.o"
+        cc "${flags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/loader.c -o "$out/loader-$opt.o"
     fi
     cc "${flags[@]}" -O2 -no-pie kernel/loader_test.c "${loader_objects[@]}" -o "$out/loader-$opt-test"
     "$out/loader-$opt-test" "$user.elf64" | tee -a "$out/status.log"
-    as --64 -o "$user-image.o" - <<ASM
+    if [[ -n "$native_kit" ]]; then
+        user_image=(--embed-user "$user.elf64")
+    else
+        as --64 -o "$user-image.o" - <<ASM
 .section .rodata, "a"
 .global user_elf, user_elf_end
 user_elf:
@@ -47,14 +50,15 @@ user_elf:
 user_elf_end:
 .section .note.GNU-stack,"",@progbits
 ASM
+    fi
     as --64 --defsym K2_MEMORY=1 --defsym K4_USER=1 kernel/start.s -o "$user-start.o"
     as --64 kernel/rings.s -o "$out/rings-asm.o"
-    cc "${flags[@]}" "${bare[@]}" "-$opt" -c kernel/rings.c -o "$out/rings-$opt.o"
-    cc "${flags[@]}" "${bare[@]}" "-$opt" -c kernel/guest.c -o "$out/guest-$opt.o"
+    cc "${flags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/rings.c -o "$out/rings-$opt.o"
+    cc "${flags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/guest.c -o "$out/guest-$opt.o"
     for first in 1 2; do
         base="$out/process$first-$opt"
-        cc "${flags[@]}" "${bare[@]}" "-DFIRST_PID=$first" "-$opt" -c kernel/process.c -o "$base.o"
-        link_kernel "$base" "$user-start.o" "$user-image.o" "$out/rings-asm.o" \
+        cc "${flags[@]}" "${kernel_c_flags[@]}" "-DFIRST_PID=$first" "-$opt" -c kernel/process.c -o "$base.o"
+        link_kernel "$base" "$user-start.o" "${user_image[@]}" "$out/rings-asm.o" \
             "$out/rings-$opt.o" "$out/guest-$opt.o" "$base.o" "${loader_objects[@]}" "$out/frames-$opt.o" \
             "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
         if [[ -z "$native_kit" ]]; then

@@ -72,7 +72,7 @@ def check_rejection(linker, original):
 
 
 def check_guest_images(linker, directory):
-    for name in ("user", "calc", "greet"):
+    for name in ("user", "shell", "calc", "greet"):
         image = (directory / f"{name}-O0.elf64").read_bytes()
         assert struct.unpack_from("<QQQ", image, 24) == (0x800000, 64, 0)
         assert struct.unpack_from("<HH", image, 54) == (56, 1)
@@ -101,7 +101,17 @@ def check_guest_images(linker, directory):
             bad.write_bytes(changed)
             result = subprocess.run([linker, "--guest64", entry, greeting, runtime, bad], capture_output=True)
             assert result.returncode == 2 and not result.stdout, offset
-    print("Native guest layout and link rejections verified for user, calculator and greeting.")
+        entry_object = (directory / "shell-entry.o").read_bytes()
+        header = section_headers(entry_object)[b".rela.text"]
+        offset = struct.unpack_from("<Q", entry_object, header + 24)[0]
+        changed = bytearray(entry_object)
+        struct.pack_into("<I", changed, offset + 8, 10)
+        struct.pack_into("<q", changed, offset + 16, 1 << 24)
+        bad.write_bytes(changed)
+        result = subprocess.run([linker, "--guest64", bad, directory / "adapter.o",
+                                 directory / "words-O0.o"], capture_output=True)
+        assert result.returncode == 2 and not result.stdout
+    print("Native guest layout and link rejections verified for all four programs.")
 
 
 def check_kernel_link(linker, directory):
@@ -139,6 +149,43 @@ def check_kernel_link(linker, directory):
     print("Native kernel link is reproducible and rejects malformed or unrepresentable inputs.")
 
 
+def check_embedded_guests(linker, directory):
+    app_names = ("shell", "calc", "greet")
+    for kernel, guests in (("process1", ("user",)), ("process2", ("user",)),
+                           ("console-ram", app_names), ("console-disk", app_names)):
+        image = (directory / f"{kernel}-O0.elf64").read_bytes()
+        kind, flags, offset, _, _, size, _, _ = struct.unpack_from("<II6Q", image, 64)
+        assert (kind, flags) == (1, 5)
+        expected = b"".join((directory / f"{guest}-O0.elf64").read_bytes() for guest in guests)
+        assert expected in image[offset : offset + size], kernel
+
+    startup = directory / "boot-native-start.o"
+    payload = directory / "boot-native.o"
+    guest = directory / "user-O0.elf64"
+    cmd = [linker, "--kernel64", startup, payload, "--embed-user"]
+    for extra in ([], [payload], [guest, "--embed-user", guest]):
+        result = subprocess.run([*cmd, *extra], capture_output=True)
+        assert result.returncode == 2 and not result.stdout, extra
+    with tempfile.TemporaryDirectory() as scratch:
+        bad = Path(scratch) / "malformed.elf64"
+        original = guest.read_bytes()
+        for data in (original[:4096], original[:68] + b"\x07" + original[69:]):
+            bad.write_bytes(data)
+            result = subprocess.run([*cmd, bad], capture_output=True)
+            assert result.returncode == 2 and not result.stdout
+        obj = directory / "user-O0.o"
+        valid = subprocess.run([*cmd, guest, obj], capture_output=True)
+        assert valid.returncode == 0 and valid.stdout
+        renamed = Path(scratch) / "conflicting-symbol.o"
+        symbol = b"\x00nirmal_export_user_byte\x00"
+        original = obj.read_bytes()
+        assert original.count(symbol) == 1
+        renamed.write_bytes(original.replace(symbol, b"\x00user_elf".ljust(len(symbol), b"\x00")))
+        result = subprocess.run([*cmd, guest, renamed], capture_output=True)
+        assert result.returncode == 2 and not result.stdout
+    print("Embedded guest bytes stay in RX segments. Malformed images and duplicate bindings are rejected.")
+
+
 def main():
     linker, directory = sys.argv[1], Path(sys.argv[2])
     checked = 0
@@ -151,6 +198,7 @@ def main():
     print(f"Native Multiboot metadata and segments match for {checked} images. Rejections passed.")
     check_guest_images(linker, directory)
     check_kernel_link(linker, directory)
+    check_embedded_guests(linker, directory)
 
 
 if __name__ == "__main__":

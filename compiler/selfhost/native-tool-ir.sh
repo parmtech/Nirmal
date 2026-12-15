@@ -4,7 +4,8 @@
 
 emit_linker_ir() {
     status=0
-    "$1" "$2/native/link-x86-64.nirmal" --driver-strict --single-core --driver-library \
+    "$1" "$2/native/guest-elf.nirmal" "$2/native/link-x86-64.nirmal" \
+        --driver-strict --single-core --driver-library \
         --extern-symbol link_buffer=link_linux_buffer --extern-symbol link_arg_at=link_linux_arg \
         --extern-symbol link_open=link_linux_open --extern-symbol link_read=link_linux_read \
         --extern-symbol link_write=link_linux_write --extern-symbol link_close=link_linux_close \

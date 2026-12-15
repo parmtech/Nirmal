@@ -3,8 +3,6 @@
 scheduler_images() {
     local opt=$1 variant base unit
     local -a flags=(-std=c11 -Wall -Wextra -Werror)
-    local -a bare=(-ffreestanding -fno-stack-protector -fno-pie -fno-builtin
-                   -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
     local -a mode=()
     kernel_payload "$opt" kernel/scheduler.nirmal "$out/scheduler-$opt.o" --single-core \
         --export ਜੋੜ=add --export ਕਦਮ=step --export ਧੜਕਣ=sched_tick --export ਜਗਾਓ=wake \
@@ -32,7 +30,7 @@ scheduler_images() {
     for variant in rr weighted; do
         base="$out/$variant-$opt"
         if [[ "$variant" == weighted ]]; then mode=(-DWEIGHTED); fi
-        cc "${flags[@]}" "${bare[@]}" "${mode[@]}" "-$opt" -c kernel/tasks.c -o "$base.o"
+        cc "${flags[@]}" "${kernel_c_flags[@]}" "${mode[@]}" "-$opt" -c kernel/tasks.c -o "$base.o"
         link_kernel "$base" "$out/tasks-start.o" "$out/switch.o" "$base.o" \
             "$out/scheduler-$opt.o" "$out/frames-$opt.o" "$out/map-$opt.o" \
             "$out/memory-$opt.o" "$out/timer-$opt.o"
@@ -72,8 +70,7 @@ scheduler_boots() {
 
 smp_image() {
     local opt=$1 unit base="$out/smp-$1"
-    local -a flags=(-std=c11 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector
-                   -fno-pie -fno-builtin -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
+    local -a flags=(-std=c11 -Wall -Wextra -Werror "${kernel_c_flags[@]}")
     cc -std=c11 -Wall -Wextra -Werror -O2 -no-pie kernel/mmio_test.c -o "$out/mmio-$opt-test"
     cc -std=c11 -Wall -Wextra -Werror -O2 -no-pie kernel/acpi_test.c -o "$out/acpi-$opt-test"
     "$out/acpi-$opt-test" | tee -a "$out/status.log"
