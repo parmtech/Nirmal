@@ -44,8 +44,9 @@ ring-3 process isolation, Punjabi console and disk persistence, the exact
 `NIRMAL_BOOT_OK` marker, and a guest `#UD` at the generated checked-add
 instruction. The native backend generates the allocator, timer, scheduler,
 job, queue, user, serial, shell recognizer, calculator and greeting payload
-objects. In this mode, `loader.nirmal` validates ELF images and loads code
-pages, and `app_io.nirmal` handles the greeting app's bounded console
+objects. In this mode, `map.nirmal` validates the Multiboot memory map and
+seeds the frame allocator. `loader.nirmal` validates ELF images and loads
+code pages, and `app_io.nirmal` handles the greeting app's bounded console
 I/O and UTF-8 validation. A small x86-64 shim connects it to the ring-3
 syscall interface. Writes split at user-page boundaries, as the kernel
 validates one page per request. The kernel supervisors and shell adapter
@@ -57,6 +58,12 @@ of 35.495 ms, compared with 145.659 ms for the GCC-built C loader and
 108.861 ms for Clang. All three returned the same checksum and had the
 same measured peak RSS of 640 KiB. The Nirmal loader object was 7,616
 bytes compared with 2,072 and 1,728 bytes.
+
+In nine alternating runs that seeded 4,096 copies of the same six-record
+64 MiB memory map using a common allocator callback, the native map decoder
+took a median of 262.055 ms, compared with 132.753 ms for GCC and
+128.686 ms for Clang. All three offered the same frames. The native map
+object was 15,520 bytes, compared with 2,528 and 2,304 bytes.
 
 ## Boot contract
 
@@ -79,7 +86,8 @@ writable non-executable. No bootstrap page is both writable and executable.
 
 ## How a frame reaches Nirmal
 
-1. [map.c](map.c) bounds-checks the header and variable-length records
+1. [map.nirmal](map.nirmal) in the native build, or [map.c](map.c) in the
+   legacy build, bounds-checks the header and variable-length records
    against the 2 MiB alias. The decoder requires the map flag. It rejects
    unsupported flags, nonempty loader modules, out-of-range boot strings,
    malformed lengths, overflowing ranges and more than 256 records. An error

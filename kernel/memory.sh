@@ -6,6 +6,20 @@ host_map() {
     "$out/map-test" | tee -a "$out/status.log"
 }
 
+native_map() {
+    local opt=$1 status=0
+    "$native_kit/nirmal-emitter" kernel/map.nirmal --driver-strict --single-core --driver-library \
+        --extern-symbol map_offer=nirmal_export_offer > "$out/map-$opt.ll" || status=$?
+    [[ "$status" == 42 ]]
+    "$native_kit/nirmal-native" "$out/map-$opt.ll" --emit-object --driver-library \
+        > "$out/map-nirmal-$opt.o"
+    # Keep the established C ABI for the remaining memory supervisor.
+    objcopy --redefine-sym pub10921702=seed_memory "$out/map-nirmal-$opt.o" "$out/map-$opt.o"
+    cc -std=c11 -Wall -Wextra -Werror -O2 -no-pie kernel/map_test.c "$out/map-$opt.o" \
+        -o "$out/map-$opt-test"
+    "$out/map-$opt-test" | tee -a "$out/status.log"
+}
+
 memory_images() {
     local opt=$1 mode image base unit
     local -a cflags=(-std=c11 -Wall -Wextra -Werror)
@@ -29,9 +43,12 @@ memory_images() {
     for mode in empty sparse full; do
         "$out/frames-$opt-test" "$mode" | tee -a "$out/status.log"
     done
-    for unit in memory map; do
-        cc "${cflags[@]}" "${bare[@]}" "-$opt" -c "kernel/$unit.c" -o "$out/$unit-$opt.o"
-    done
+    cc "${cflags[@]}" "${bare[@]}" "-$opt" -c kernel/memory.c -o "$out/memory-$opt.o"
+    if [[ -n "$native_kit" ]]; then
+        native_map "$opt"
+    else
+        cc "${cflags[@]}" "${bare[@]}" "-$opt" -c kernel/map.c -o "$out/map-$opt.o"
+    fi
     for image in memory badmap; do
         base="$out/$image-$opt"
         defs=(--defsym K2_MEMORY=1)

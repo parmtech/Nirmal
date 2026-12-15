@@ -91,6 +91,14 @@ static void rounding_and_precedence(void) {
     assert(accepted[FIRST] && accepted[FIRST + 2] && accepted[FIRST + 4]);
 
     setup();
+    record(base, 3 * page, 1, 0);
+    record(base + 4 * page, 3 * page, 1, 0);
+    // One reservation crosses a gap and vetoes parts of both usable regions.
+    record(base + 2 * page - 1, 2 * page + 2, 2, 0);
+    assert(seed_memory(low, INFO) == 3);
+    assert(accepted[FIRST] && accepted[FIRST + 5] && accepted[FIRST + 6]);
+
+    setup();
     record(0, base + page - 1, 1, 0);
     record(base + 2 * page + 1, page, 1, 0);
     record((uint64_t)FRAME_LIMIT * page, page, 1, 0);
