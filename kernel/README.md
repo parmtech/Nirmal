@@ -56,6 +56,22 @@ the ELF64 file used for diagnostics. GNU tools still assemble the
 Multiboot shim and link the kernel ELF64. The kernel supervisors and
 shell adapter still use C.
 
+The native linker also links the process-isolation probe, calculator and
+greeting app for ring 3. Each executable has one read-only executable
+segment at `0x800000`, limited to two pages. The kernel supplies the
+private zeroed data page for the greeting app separately. GNU tools still
+assemble the guest entry shims and link the shell app.
+
+Over 31 alternating links of each set of identical guest objects, the
+median times include startup and file I/O. The native guest images omit
+section and symbol tables. Object files retain the disassembly metadata.
+
+| Guest | Nirmal link | GNU link | Nirmal image | GNU image |
+| --- | ---: | ---: | ---: | ---: |
+| Process probe | 0.882 ms | 2.387 ms | 5,605 B | 6,648 B |
+| Calculator | 0.668 ms | 1.995 ms | 4,301 B | 4,752 B |
+| Greeting | 1.257 ms | 2.463 ms | 9,997 B | 10,896 B |
+
 Across 51 alternating conversions of the same boot ELF64, the native
 wrapper took a median 0.634 ms versus 1.942 ms for GNU `objcopy`, including
 startup and file I/O. The 13 native boot images totalled 573,737 bytes

@@ -8,13 +8,18 @@ user_images() {
                    -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
     kernel_payload "$opt" kernel/user.nirmal "$user.o" --export ਅੱਖਰ=user_byte
     as --64 kernel/user.s -o "$user-entry.o"
-    ld -m elf_x86_64 -nostdlib -z noexecstack -z max-page-size=4096 --build-id=none \
-        -T kernel/user.ld -o "$user.elf64" "$user-entry.o" "$user.o"
-    nm -u "$user.elf64" > "$user.undefined"
-    test ! -s "$user.undefined"
+    if [[ -n "$native_kit" ]]; then
+        "$native_kit/nirmal-link" --guest64 "$user-entry.o" "$user.o" > "$user.elf64"
+        objdump -dr "$user-entry.o" "$user.o" > "$user.disasm"
+    else
+        ld -m elf_x86_64 -nostdlib -z noexecstack -z max-page-size=4096 --build-id=none \
+            -T kernel/user.ld -o "$user.elf64" "$user-entry.o" "$user.o"
+        nm -u "$user.elf64" > "$user.undefined"
+        test ! -s "$user.undefined"
+        objdump -dr "$user.elf64" > "$user.disasm"
+    fi
     readelf -hlsW "$user.elf64" > "$user.txt"
-    grep -Eq 'GLOBAL.* nirmal_export_user_byte$' "$user.txt"
-    objdump -dr "$user.elf64" > "$user.disasm"
+    if [[ -z "$native_kit" ]]; then grep -Eq 'GLOBAL.* nirmal_export_user_byte$' "$user.txt"; fi
     if [[ -n "$native_kit" ]]; then
         local status=0
         "$native_kit/nirmal-emitter" kernel/loader.nirmal --driver-strict --single-core --driver-library \

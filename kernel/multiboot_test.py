@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Check that native Multiboot images preserve the linked memory layout."""
+"""Check native Multiboot metadata and the ring-3 image contract."""
 
 from pathlib import Path
 import struct
@@ -59,16 +59,56 @@ def check_rejection(linker, original):
             assert subprocess.run(command, stdout=full).returncode == 1
 
 
+def check_guest_images(linker, directory):
+    for name in ("user", "calc", "greet"):
+        image = (directory / f"{name}-O0.elf64").read_bytes()
+        assert struct.unpack_from("<QQQ", image, 24) == (0x800000, 64, 0)
+        assert struct.unpack_from("<HH", image, 54) == (56, 1)
+        kind, flags, offset, virtual, physical, filesz, memsz, align = struct.unpack_from(
+            "<II6Q", image, 64
+        )
+        assert (kind, flags, offset, virtual, physical, align) == (1, 5, 4096, 0x800000, 0x800000, 4096)
+        assert 0 < filesz == memsz <= 8192 and len(image) == offset + filesz
+
+    entry = directory / "calc-entry.o"
+    calc = directory / "sum-O0.o"
+    greeting = directory / "greeting-O0.o"
+    runtime = directory / "app-io.o"
+    shim = directory / "app-io-shim.o"
+    for objects in ([entry], [calc, entry], [entry, calc, calc], [entry, greeting, runtime]):
+        result = subprocess.run([linker, "--guest64", *objects], capture_output=True)
+        assert result.returncode == 2 and not result.stdout, objects
+    original = shim.read_bytes()
+    table = struct.unpack_from("<Q", original, 40)[0]
+    count, names = struct.unpack_from("<HH", original, 60)
+    strings_at = struct.unpack_from("<Q", original, table + names * 64 + 24)[0]
+    sections = {}
+    for i in range(count):
+        section = table + i * 64
+        at = strings_at + struct.unpack_from("<I", original, section)[0]
+        sections[original[at : original.index(0, at)]] = section
+    with tempfile.TemporaryDirectory() as scratch:
+        bad = Path(scratch) / "bad-guest.o"
+        for section, size in ((b".data", 1), (b".bss", 4097)):
+            changed = bytearray(original)
+            struct.pack_into("<Q", changed, sections[section] + 32, size)
+            bad.write_bytes(changed)
+            result = subprocess.run([linker, "--guest64", entry, greeting, runtime, bad], capture_output=True)
+            assert result.returncode == 2 and not result.stdout, section
+    print("Native guest layout and link rejections verified for user, calculator and greeting.")
+
+
 def main():
-    linker, directory = sys.argv[1:]
+    linker, directory = sys.argv[1], Path(sys.argv[2])
     checked = 0
-    for image in sorted(Path(directory).glob("*.elf")):
+    for image in sorted(directory.glob("*.elf")):
         original = image.with_suffix(".elf64").read_bytes()
         check_layout(original, image.read_bytes())
         checked += 1
     assert checked
-    check_rejection(linker, (Path(directory) / "boot-native.elf64").read_bytes())
+    check_rejection(linker, (directory / "boot-native.elf64").read_bytes())
     print(f"Native Multiboot metadata and segments match for {checked} images. Rejections passed.")
+    check_guest_images(linker, directory)
 
 
 if __name__ == "__main__":

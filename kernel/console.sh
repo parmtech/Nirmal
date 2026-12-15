@@ -30,16 +30,25 @@ console_images() {
     done
     ld "${ldflags[@]}" -T kernel/shell.ld -o "$out/shell-$opt.elf64" \
         "$out/shell-entry.o" "$out/adapter.o" "$out/words-$opt.o"
-    ld "${ldflags[@]}" -T kernel/user.ld -o "$out/calc-$opt.elf64" \
-        "$out/calc-entry.o" "$out/sum-$opt.o"
-    ld "${ldflags[@]}" -T kernel/shell.ld -o "$out/greet-$opt.elf64" \
-        "$out/calc-entry.o" "$out/greeting-$opt.o" "${app_io[@]}"
+    if [[ -n "$native_kit" ]]; then
+        "$native_kit/nirmal-link" --guest64 "$out/calc-entry.o" "$out/sum-$opt.o" > "$out/calc-$opt.elf64"
+        "$native_kit/nirmal-link" --guest64 "$out/calc-entry.o" "$out/greeting-$opt.o" "${app_io[@]}" > "$out/greet-$opt.elf64"
+        objdump -dr "$out/calc-entry.o" "$out/sum-$opt.o" > "$out/calc-$opt.disasm"
+        objdump -dr "$out/calc-entry.o" "$out/greeting-$opt.o" "${app_io[@]}" > "$out/greet-$opt.disasm"
+    else
+        ld "${ldflags[@]}" -T kernel/user.ld -o "$out/calc-$opt.elf64" \
+            "$out/calc-entry.o" "$out/sum-$opt.o"
+        ld "${ldflags[@]}" -T kernel/shell.ld -o "$out/greet-$opt.elf64" \
+            "$out/calc-entry.o" "$out/greeting-$opt.o" "${app_io[@]}"
+    fi
     for unit in shell calc greet; do
         base="$out/$unit-$opt"
-        nm -u "$base.elf64" > "$base.undefined"
-        test ! -s "$base.undefined"
+        if [[ -z "$native_kit" || "$unit" == shell ]]; then
+            nm -u "$base.elf64" > "$base.undefined"
+            test ! -s "$base.undefined"
+            objdump -dr "$base.elf64" > "$base.disasm"
+        fi
         readelf -hlsW "$base.elf64" > "$base.txt"
-        objdump -dr "$base.elf64" > "$base.disasm"
         "$out/loader-$opt-test" "$base.elf64" | tee -a "$out/status.log"
     done
     as --64 -o "$out/apps-$opt.o" - <<ASM

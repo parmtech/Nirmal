@@ -17,6 +17,8 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ segment_base: [ਪੂਰਨ੩੨; 4];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ program_headers: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_alignment: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rodata_alignment: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ guest_image: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ output_cursor: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ entry_value: [ਪੂਰਨ੩੨; 1];
 
@@ -362,6 +364,7 @@
         }
         output_size[0] = base + size;
     } ਨਹੀਂਤਾਂ ਜੇ segment == 2 {
+        ਜੇ alignment > rodata_alignment[0] { rodata_alignment[0] = alignment; }
         base = align_up(rodata_size[0], alignment);
         ਜੇ size > 262144 - base { ਵਾਪਸ ਝੂਠ; }
         ਬਦਲ i = 0;
@@ -398,10 +401,14 @@
         ਜੇ word(at + 16, 8) != 0 || size < 0 || size > 67108864 { ਵਾਪਸ ਝੂਠ; }
         ਜੇ i == 0 {
             ਜੇ word(at, 8) != 0 || flags != 0 || size != 0 { ਵਾਪਸ ਝੂਠ; }
-        } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".text") {
-            ਜੇ kind != 1 || flags != 6 || llvm_text_index[0] != 0 ||
-                !copy_llvm_section(i, 1, at, ਜਾਂਚਬਦਲੀ(size)) { ਵਾਪਸ ਝੂਠ; }
-            llvm_text_index[0] = i;
+        } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".text") ||
+            (guest_image[0] && section_name(at, strings, names_end, ".text.entry")) {
+            ਜੇ kind != 1 || flags != 6 { ਵਾਪਸ ਝੂਠ; }
+            // GNU assembler emits an empty .text before the entry section.
+            ਜੇ !guest_image[0] || size != 0 {
+                ਜੇ llvm_text_index[0] != 0 || !copy_llvm_section(i, 1, at, ਜਾਂਚਬਦਲੀ(size)) { ਵਾਪਸ ਝੂਠ; }
+                llvm_text_index[0] = i;
+            }
         } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".rodata") {
             ਜੇ kind != 1 || flags != 2 ||
                 !copy_llvm_section(i, 2, at, ਜਾਂਚਬਦਲੀ(size)) { ਵਾਪਸ ਝੂਠ; }
@@ -419,10 +426,13 @@
         } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".bss") {
             ਜੇ kind != 8 || flags != 3 ||
                 !copy_llvm_section(i, 3, at, ਜਾਂਚਬਦਲੀ(size)) { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ guest_image[0] && section_name(at, strings, names_end, ".data") {
+            ਜੇ kind != 1 || flags != 3 || size != 0 { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".symtab") {
             ਜੇ kind != 2 || flags != 0 || llvm_symtab[0] != 0 { ਵਾਪਸ ਝੂਠ; }
             llvm_symtab[0] = i;
-        } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".rela.text") {
+        } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".rela.text") ||
+            (guest_image[0] && section_name(at, strings, names_end, ".rela.text.entry")) {
             ਜੇ kind != 4 || flags != 64 || llvm_rela[0] != 0 { ਵਾਪਸ ਝੂਠ; }
             llvm_rela[0] = i;
         } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".rela.rodata") {
@@ -462,8 +472,8 @@
         }
         object_symbol[i] = -1;
         object_local_segment[i] = 0;
-        ਜੇ bind == 0 && kind == 4 && index == 65521 {
-            // STT_FILE is metadata and cannot be a relocation target.
+        ਜੇ bind == 0 && index == 65521 && (kind == 4 || (guest_image[0] && kind == 0 && size == 0)) {
+            // Metadata and assembler constants already folded into instructions.
             i = i + 1;
             ਜਾਰੀ;
         }
@@ -496,7 +506,9 @@
                 symbol_value[id] = address + 1;
                 symbol_segment[id] = segment;
                 ਜੇ matches(start, str_end, "_start") {
-                    ਜੇ segment != 1 || size == 0 { ਵਾਪਸ ਝੂਠ; }
+                    ਜੇ segment != 1 || (size == 0 && (!guest_image[0] || value != 0 || object_section_size[index] == 0)) {
+                        ਵਾਪਸ ਝੂਠ;
+                    }
                     entry_value[0] = address + 1;
                 }
             }
@@ -592,10 +604,19 @@
     ਜੇ rodata_size[0] != 0 { program_headers[0] = program_headers[0] + 1; }
     ਜੇ bss_size[0] != 0 { program_headers[0] = program_headers[0] + 1; }
     ਜੇ text_alignment[0] < 16 { text_alignment[0] = 16; }
-    segment_base[1] = align_up(64 + program_headers[0] * 56, text_alignment[0]);
-    ਰੱਖ text_end = segment_base[1] + output_size[0];
-    segment_base[2] = align_up(text_end, 4096);
-    segment_base[3] = align_up(segment_base[2] + rodata_size[0], 4096);
+    ਜੇ guest_image[0] {
+        ਜੇ entry_value[0] != 1 || bss_size[0] > 4096 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ rodata_alignment[0] == 0 { rodata_alignment[0] = 1; }
+        segment_base[1] = 8388608;
+        segment_base[2] = align_up(segment_base[1] + output_size[0], rodata_alignment[0]);
+        segment_base[3] = 8396800;
+        ਜੇ segment_base[2] + rodata_size[0] > segment_base[3] { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ {
+        segment_base[1] = align_up(64 + program_headers[0] * 56, text_alignment[0]);
+        ਰੱਖ text_end = segment_base[1] + output_size[0];
+        segment_base[2] = align_up(text_end, 4096);
+        segment_base[3] = align_up(segment_base[2] + rodata_size[0], 4096);
+    }
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < symbol_count[0] {
         ਜੇ symbol_value[i] == 0 { ਵਾਪਸ ਝੂਠ; }
@@ -659,11 +680,11 @@
     ਵਾਪਸ 0;
 }
 
-ਕੰਮ write_segment(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, base: ਪੂਰਨ੩੨, size: ਪੂਰਨ੩੨,
-                  memory: ਪੂਰਨ੩੨, flags: ਪੂਰਨ੩੨) {
+ਕੰਮ write_segment(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, offset: ਪੂਰਨ੩੨, base: ਪੂਰਨ੩੨,
+                  size: ਪੂਰਨ੩੨, memory: ਪੂਰਨ੩੨, flags: ਪੂਰਨ੩੨) {
     elf_le(buffer, 1, 4); // PT_LOAD
     elf_le(buffer, ਜਾਂਚਬਦਲੀ(flags), 4);
-    elf_le(buffer, ਜਾਂਚਬਦਲੀ(base), 8);
+    elf_le(buffer, ਜਾਂਚਬਦਲੀ(offset), 8);
     elf_le(buffer, ਜਾਂਚਬਦਲੀ(base), 8);
     elf_le(buffer, ਜਾਂਚਬਦਲੀ(base), 8);
     elf_le(buffer, ਜਾਂਚਬਦਲੀ(size), 8);
@@ -671,54 +692,62 @@
     elf_le(buffer, 4096, 8);
 }
 
-ਕੰਮ write_executable(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
-    ਰੱਖ text_end = segment_base[1] + output_size[0];
-    // Linux static PIE with separate permissions for code, constants and BSS.
+ਕੰਮ write_executable_header(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, kind: ਪੂਰਨ੬੪,
+                           entry: ਪੂਰਨ੬੪, count: ਪੂਰਨ੬੪) {
     elf_le(buffer, 1179403647, 4);
     elf_le(buffer, 65794, 4);
     elf_le(buffer, 0, 8);
-    elf_le(buffer, 3, 2);
+    elf_le(buffer, kind, 2);
     elf_le(buffer, 62, 2);
     elf_le(buffer, 1, 4);
-    elf_le(buffer, ਜਾਂਚਬਦਲੀ(segment_base[1] + entry_value[0] - 1), 8);
+    elf_le(buffer, entry, 8);
     elf_le(buffer, 64, 8);
     elf_le(buffer, 0, 12);
     elf_le(buffer, 64, 2);
     elf_le(buffer, 56, 2);
-    elf_le(buffer, ਜਾਂਚਬਦਲੀ(program_headers[0]), 2);
+    elf_le(buffer, count, 2);
     elf_le(buffer, 0, 6);
+}
 
-    write_segment(buffer, 0, text_end, text_end, 5);
+ਕੰਮ write_executable(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ text_end = segment_base[1] + output_size[0];
+    // Linux static PIE with separate permissions for code, constants and BSS.
+    write_executable_header(buffer, 3, ਜਾਂਚਬਦਲੀ(segment_base[1] + entry_value[0] - 1),
+                            ਜਾਂਚਬਦਲੀ(program_headers[0]));
+    write_segment(buffer, 0, 0, text_end, text_end, 5);
     ਜੇ rodata_size[0] != 0 {
-        write_segment(buffer, segment_base[2], rodata_size[0], rodata_size[0], 4);
+        write_segment(buffer, segment_base[2], segment_base[2], rodata_size[0], rodata_size[0], 4);
     }
-    ਜੇ bss_size[0] != 0 { write_segment(buffer, segment_base[3], 0, bss_size[0], 6); }
+    ਜੇ bss_size[0] != 0 { write_segment(buffer, segment_base[3], segment_base[3], 0, bss_size[0], 6); }
 
     elf_le(buffer, 1685382481, 4);
     elf_le(buffer, 6, 4);
     elf_le(buffer, 0, 40);
     elf_le(buffer, 16, 8);
 
-    ਜਦਤੱਕ output_cursor[0] < segment_base[1] { elf_le(buffer, 0, 1); }
+    write_image_bytes(buffer, segment_base[1], segment_base[2]);
+    ਵਾਪਸ flush_output(buffer);
+}
+
+ਕੰਮ write_image_bytes(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, text_at: ਪੂਰਨ੩੨, ro_at: ਪੂਰਨ੩੨) {
+    ਜਦਤੱਕ output_cursor[0] < text_at { elf_le(buffer, 0, 1); }
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < output_size[0] {
         elf_le(buffer, ਜਾਂਚਬਦਲੀ(output_code[i]), 1);
         i = i + 1;
     }
     ਜੇ rodata_size[0] != 0 {
-        ਜਦਤੱਕ output_cursor[0] < segment_base[2] { elf_le(buffer, 0, 1); }
+        ਜਦਤੱਕ output_cursor[0] < ro_at { elf_le(buffer, 0, 1); }
         i = 0;
         ਜਦਤੱਕ i < rodata_size[0] {
             elf_le(buffer, ਜਾਂਚਬਦਲੀ(rodata[i]), 1);
             i = i + 1;
         }
     }
-    ਵਾਪਸ flush_output(buffer);
 }
 
-ਕੰਮ is_multiboot_option(arg: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਤਰਕ {
+ਕੰਮ option_matches(arg: *ਬਦਲ ਕੁਦਰਤੀ੮, name: ਲਿਖਤ) -> ਤਰਕ {
     ਜੇ arg == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; }
-    ਰੱਖ name = "--multiboot32";
     ਬਦਲ i = 0;
     ਅਸੁਰੱਖਿਅਤ {
         ਜਦਤੱਕ i < ਲੰਬਾਈ(name) {
@@ -728,6 +757,17 @@
         }
         ਵਾਪਸ *(arg + i) == 0;
     }
+}
+
+ਕੰਮ write_guest(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ ro_offset = segment_base[2] - 8388608;
+    ਬਦਲ size = output_size[0];
+    ਜੇ rodata_size[0] != 0 { size = ro_offset + rodata_size[0]; }
+    // The kernel supplies one private BSS page per process at 0x802000.
+    write_executable_header(buffer, 2, 8388608, 1);
+    write_segment(buffer, 4096, 8388608, size, size, 5);
+    write_image_bytes(buffer, 4096, 4096 + ro_offset);
+    ਵਾਪਸ flush_output(buffer);
 }
 
 ਕੰਮ multiboot_segment(at: ਪੂਰਨ੩੨, flags: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -793,11 +833,16 @@
     ਜੇ argc < 2 { ਵਾਪਸ 2; }
     ਰੱਖ buffer = link_buffer();
     ਜੇ buffer == ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; }
-    ਜੇ is_multiboot_option(link_arg_at(argv, 1)) {
+    ਰੱਖ option = link_arg_at(argv, 1);
+    ਜੇ option_matches(option, "--multiboot32") {
         ਜੇ argc != 3 || !load_input(link_arg_at(argv, 2), buffer, ਸੱਚ) { ਵਾਪਸ 2; }
         ਵਾਪਸ write_multiboot32(buffer);
     }
     ਬਦਲ i = 1;
+    ਜੇ option_matches(option, "--guest64") {
+        guest_image[0] = ਸੱਚ;
+        i = 2;
+    }
     ਜਦਤੱਕ i < argc {
         ਜੇ !load_input(link_arg_at(argv, i), buffer, ਝੂਠ) { ਵਾਪਸ 2; }
         ਜੇ word(62, 2) == 5 {
@@ -806,5 +851,6 @@
         i = i + 1;
     }
     ਜੇ !resolve_calls() { ਵਾਪਸ 2; }
+    ਜੇ guest_image[0] { ਵਾਪਸ write_guest(buffer); }
     ਵਾਪਸ write_executable(buffer);
 }
