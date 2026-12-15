@@ -1108,6 +1108,19 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
                  "native-link-runtime.o", "native-runtime.o", "nirmal-link", "nirmal-native"):
         assert (first_kit / name).read_bytes() == (second_kit / name).read_bytes(), name
 
+    emitter_ir = subprocess.run(
+        [second_kit / "nirmal-emitter", root / "compiler/selfhost/emitter.nirmal"],
+        env=native_env, capture_output=True, timeout=30,
+    )
+    assert emitter_ir.returncode == 42, emitter_ir.stderr
+    emitter_module = work / "native-emitter.ll"
+    emitter_module.write_bytes(emitter_ir.stdout)
+    emitter_object = subprocess.run(
+        [second_kit / "nirmal-native", emitter_module, "--emit-object", "--with-entry"],
+        env=native_env, capture_output=True, timeout=30,
+    )
+    assert emitter_object.returncode == 0 and emitter_object.stdout.startswith(b"\x7fELF"), emitter_object.stderr
+
     text_ops = (
         "ਕੰਮ less(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { "
         "ਜੇ a < b { ਵਾਪਸ 1; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0; } }\n"
@@ -1926,6 +1939,33 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         compile("build", source, reference, "-O2")
         execute(direct, expected)
         execute(reference, expected)
+
+    nested_tail = work / "native-tail-loop.nirmal"
+    nested_tail.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ i = 0; ਬਦਲ value = 0; ਜਦਤੱਕ i < 6 { "
+        "i = i + 1; ਬਦਲ j = 0; ਜਦਤੱਕ j < 7 { j = j + 1; value = value + 1; } } "
+        "ਵਾਪਸ value; }\n", encoding="utf-8",
+    )
+    tail_native = nested_tail.with_suffix(".native")
+    tail_llvm = nested_tail.with_suffix(".llvm")
+    run("build", nested_tail, "--native", "-o", tail_native, env=native_env)
+    compile("build", nested_tail, tail_llvm, "-O2")
+    execute(tail_native)
+    execute(tail_llvm)
+
+    relocated = work / "native-many-data-relocations.nirmal"
+    relocated.write_text(
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ cell: [ਪੂਰਨ੩੨; 1];\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { "
+        + "cell[0] = 42; " * 4200 + "ਵਾਪਸ cell[0]; } }\n",
+        encoding="utf-8",
+    )
+    relocated_obj = relocated.with_suffix(".o")
+    relocated_exe = relocated.with_suffix(".native")
+    run("emit-obj", relocated, "--native", "--single-core", "--entry", "ਮੁੱਖ", "-o", relocated_obj,
+        env=native_env)
+    run("link", relocated_obj, "-o", relocated_exe, env=native_env)
+    execute(relocated_exe)
 
     long_chain = work / "native-large-code.nirmal"
     count = 640

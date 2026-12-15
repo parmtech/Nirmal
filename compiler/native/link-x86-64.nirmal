@@ -31,12 +31,12 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ object_symbol: [ਪੂਰਨ੩੨; 2049];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ object_undefined: [ਤਰਕ; 2049];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_count: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_offset: [ਪੂਰਨ੩੨; 4096];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_source: [ਪੂਰਨ੩੨; 4096];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_symbol: [ਪੂਰਨ੩੨; 4096];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_addend: [ਪੂਰਨ੩੨; 4096];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_local_value: [ਪੂਰਨ੩੨; 4096];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_local_segment: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_offset: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_source: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_symbol: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_addend: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_local_value: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_local_segment: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_seen: [ਤਰਕ; 1048576];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ro_relocation_seen: [ਤਰਕ; 262144];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ object_local_segment: [ਪੂਰਨ੩੨; 2049];
@@ -195,7 +195,7 @@
                       value: ਪੂਰਨ੩੨, addend: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ limit = 262144;
     ਜੇ source == 1 { limit = 1048576; }
-    ਜੇ relocation_count[0] >= 4096 || at < 0 || at > limit - 4 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ relocation_count[0] >= 16384 || at < 0 || at > limit - 4 { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ byte = 0;
     ਜਦਤੱਕ byte < 4 {
         ਜੇ source == 1 {

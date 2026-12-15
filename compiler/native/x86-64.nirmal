@@ -23,10 +23,10 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_length: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_offset: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_type: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_site: [ਪੂਰਨ੩੨; 4096];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_offset: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_site: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_offset: [ਪੂਰਨ੩੨; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_count: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_readonly: [ਤਰਕ; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_readonly: [ਤਰਕ; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_bytes: [ਕੁਦਰਤੀ੮; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_size: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ empty_text_offset: [ਪੂਰਨ੩੨; 1];
@@ -928,7 +928,7 @@
 
 ਕੰਮ emit_storage_displacement(offset: ਪੂਰਨ੩੨, readonly: ਤਰਕ) -> ਤਰਕ {
     ਰੱਖ relocation = storage_relocation_count[0];
-    ਜੇ relocation >= 4096 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ relocation >= 8192 { ਵਾਪਸ ਝੂਠ; }
     storage_relocation_site[relocation] = code_length[0];
     storage_relocation_offset[relocation] = offset;
     storage_relocation_readonly[relocation] = readonly;
@@ -2289,6 +2289,16 @@
         ਜੇ line == "}" { ਵਾਪਸ ਝੂਠ; }
         ਜੇ begins(line, "br label ") &&
             slot_id(ਟੁਕੜਾ(line, 9, ਲੰਬਾਈ(line) - 9), 76) == header { ਵਾਪਸ ਸੱਚ; }
+        ਜੇ begins(line, "br i1 ") {
+            ਰੱਖ first = find_byte(line, 6, 44);
+            ਰੱਖ second = find_byte(line, first + 7, 44);
+            ਜੇ second + 7 < ਲੰਬਾਈ(line) && ਟੁਕੜਾ(line, first, 7) == ",label " &&
+                ਟੁਕੜਾ(line, second, 7) == ",label " &&
+                (slot_id(ਟੁਕੜਾ(line, first + 7, second - first - 7), 76) == header ||
+                 slot_id(ਟੁਕੜਾ(line, second + 7, ਲੰਬਾਈ(line) - second - 7), 76) == header) {
+                ਵਾਪਸ ਸੱਚ;
+            }
+        }
         at = end + 1;
     }
     ਵਾਪਸ ਝੂਠ;
@@ -2316,7 +2326,9 @@
     ਰੱਖ shared_exit = exit_at == limit;
     ਬਦਲ exit_label = continuation;
     ਜੇ !shared_exit { exit_label = label_definition(ਟੁਕੜਾ(ir, exit_at, exit_end - exit_at)); }
-    ਜੇ exit_label < 0 || exit_label == header || used_label[exit_label] ||
+    ਰੱਖ tail_nested = !shared_exit && limit == ਲੰਬਾਈ(ir) &&
+        loop_state[0] == 2 && exit_label == arm_label[0];
+    ਜੇ exit_label < 0 || exit_label == header || (used_label[exit_label] && !tail_nested) ||
         (has_trap_label[0] && exit_label == trap_label[0]) { ਵਾਪਸ -1; }
     used_label[header] = ਸੱਚ;
     ਰੱਖ header_code = code_length[0];
@@ -2334,8 +2346,9 @@
             ਰੱਖ yes = slot_id(ਟੁਕੜਾ(line, first + 7, second - first - 7), 76);
             ਰੱਖ no = slot_id(ਟੁਕੜਾ(line, second + 7, ਲੰਬਾਈ(line) - second - 7), 76);
             ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, next_end - end - 1));
-            ਜੇ no == exit_label {
-                ਜੇ yes < 0 || yes != following || yes == no || used_label[yes] ||
+            ਜੇ no == exit_label || (tail_nested && no == loop_header_label[0]) {
+                ਜੇ (tail_nested && no != loop_header_label[0]) ||
+                    yes < 0 || yes != following || yes == no || used_label[yes] ||
                     (has_trap_label[0] && yes == trap_label[0]) ||
                     !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
                 emit(49285, 2); // test eax,eax
@@ -2349,9 +2362,17 @@
                 ਰੱਖ jump = code_length[0];
                 emit(0, 4);
                 patch_displacement(jump, header_code);
-                patch_displacement(skip, code_length[0]);
+                ਜੇ tail_nested {
+                    // Ending the inner loop starts the next outer iteration.
+                    patch_displacement(skip, loop_header_offset[0]);
+                    patch_displacement(arm_jump[0], code_length[0]);
+                    loop_state[0] = 3;
+                    restore_slots(32, ਝੂਠ);
+                } ਨਹੀਂਤਾਂ {
+                    patch_displacement(skip, code_length[0]);
+                    restore_slots(depth, ਝੂਠ);
+                }
                 ਜੇ bad_output[0] { ਵਾਪਸ -1; }
-                restore_slots(depth, ਝੂਠ);
                 short_join_label[0] = exit_label;
                 ਜੇ shared_exit { ਵਾਪਸ limit; }
                 used_label[exit_label] = ਸੱਚ;

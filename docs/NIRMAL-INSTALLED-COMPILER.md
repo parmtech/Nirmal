@@ -991,3 +991,32 @@ The old and new Clang-built native backends both emitted the same
 299,824-byte object from the same backend IR. Over 21 paired
 runs the median object build time decreased from 18.444 ms to
 14.952 ms. Median peak RSS was 1,024 KiB before and 1,152 KiB after.
+
+Native nested loops support a tail-position inner loop whose exit
+directly takes the outer loop's next iteration. The installed suite
+compares its output with LLVM. The backend now records up to 8,192
+storage relocations per object, and the linker can resolve up to
+16,384 relocations across its inputs. A regression object contains
+more than 4,096 data relocations and runs after native linking.
+
+The Nirmal backend can now produce a complete relocatable object
+from the Nirmal emitter's own IR. This is checked in the installed
+suite using the rebuilt native tools. The object measured 870,808
+bytes, including 723,263 bytes of machine code and 5,299 relocations.
+
+For a separate local probe, the Nirmal linker joined that emitter
+object with a temporary freestanding C provider for the hosted
+argument, file-read and output interfaces. The resulting executable
+emitted its own source with exit status 42 and produced the same
+1,521,270 bytes of IR as the hosted bootstrap emitter. The production
+Nirmal host adapter and general driver rebuild remain open.
+
+Median timings below use seven object builds of the same emitter IR.
+Native used the Nirmal-built backend. Clang used the existing
+optimized bootstrap flags. The table measures object generation
+before linking any host provider.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Object (B) |
+| --- | ---: | ---: | ---: |
+| Nirmal native | 274.118 | 3,072 | 870,808 |
+| Clang 18.1.8 | 5,013.909 | 119,024 | 443,216 |
