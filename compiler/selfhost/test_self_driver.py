@@ -956,6 +956,18 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     run("link", write_obj, write_provider_obj, "-o", write_exe, env=native_env)
     assert execute(write_exe).stdout == b"**"
 
+    discarded_result = work / "native-discarded-results.nirmal"
+    discarded_result.write_text(
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ cell: [ਪੂਰਨ੩੨; 1];\n"
+        "ਕੰਮ set() -> ਤਰਕ { ਅਸੁਰੱਖਿਅਤ { cell[0] = 30; } ਵਾਪਸ ਸੱਚ; }\n"
+        'ਕੰਮ add() -> ਲਿਖਤ { ਅਸੁਰੱਖਿਅਤ { cell[0] = cell[0] + 12; } ਵਾਪਸ "done"; }\n'
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { set(); add(); ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ cell[0]; } }\n",
+        encoding="utf-8",
+    )
+    discarded_exe = discarded_result.with_suffix(".native")
+    run("build", discarded_result, "--native", "--single-core", "-o", discarded_exe, env=native_env)
+    execute(discarded_exe)
+
     for index, expected in ((0, 42), (1, -signal.SIGILL), (2, -signal.SIGILL), (3, 255)):
         arg_probe = work / f"native-hosted-arg-{index}.nirmal"
         arg_probe.write_text(
@@ -1934,13 +1946,43 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     many_calls = work / "native-many-calls.nirmal"
     many_calls.write_text(
         "ਕੰਮ leaf() { }\n"
-        + "".join(f"ਕੰਮ batch{i}() {{ " + "leaf(); " * 350 + "}\n" for i in range(3))
-        + "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { batch0(); batch1(); batch2(); ਵਾਪਸ 42; }\n",
+        + "".join(f"ਕੰਮ batch{i}() {{ " + "leaf(); " * 350 + "}\n" for i in range(7))
+        + "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { "
+        + "".join(f"batch{i}(); " for i in range(7))
+        + "ਵਾਪਸ 42; }\n",
         encoding="utf-8",
     )
     many_calls_exe = many_calls.with_suffix(".native")
     run("build", many_calls, "--native", "-o", many_calls_exe, env=native_env)
     execute(many_calls_exe)
+
+    def base36(index):
+        digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+        result = ""
+        while index:
+            index, digit = divmod(index, 36)
+            result = digits[digit] + result
+        return result or "0"
+
+    dense_ir = work / "native-many-local-names.ll"
+    arm_count = 1100
+    operations = [
+        f"%t{base36(i)}=add i32 {42 if i == 0 else '%t' + base36(i - 1)},0\n"
+        for i in range(4500)
+    ]
+    edges = "".join(f"br label %L{base36(i)}\nL{base36(i)}:\n" for i in range(arm_count))
+    prefix = "%x=type{ptr,i32}\ndefine i32 @nirmal_entry() noredzone nounwind {\nentry:\n"
+    tail = good_text_ir[good_text_ir.index(b"define i32 @main("):]
+    dense_ir.write_bytes((prefix + edges + "".join(operations) + "ret i32 %t"
+                          + base36(len(operations) - 1) + "\n}\n").encode() + tail)
+    assembled = subprocess.run([native_backend, dense_ir, "--emit-object", "--with-entry"],
+                               env=native_env, capture_output=True, timeout=15)
+    assert assembled.returncode == 0, assembled.stderr
+    dense_obj = dense_ir.with_suffix(".o")
+    dense_obj.write_bytes(assembled.stdout)
+    dense_exe = dense_ir.with_suffix(".native")
+    run("link", dense_obj, "-o", dense_exe, env=native_env)
+    execute(dense_exe)
 
     over_limit = work / "native-code-over-limit.ll"
     large_ir = compile("emit-ir", long_chain, None, "--entry", "ਮੁੱਖ").stdout

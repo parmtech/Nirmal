@@ -976,3 +976,18 @@ The existing nine-argument probe kept the same 919-byte executable.
 Across 21 paired builds, the median build time was 2.975 ms before
 and 2.971 ms after the change. Both runs used 1,048 KiB of median
 peak build RSS.
+
+The native backend maps the names it encounters in a function to dense
+slots and snapshots only those slots at branches. Each snapshot
+records its slot count so a value first encountered in one branch
+cannot appear initialized in another. The backend now accepts 8,192
+temporary names and 2,048 label names per function, along with 8,192
+call sites per module. Installed tests cover 4,500 temporaries and
+1,100 labels in a single function, and more than 2,000 module calls.
+They also check calls whose Boolean and text results are discarded
+while their side effects remain visible.
+
+The old and new Clang-built native backends both emitted the same
+299,824-byte object from the same backend IR. Over 21 paired
+runs the median object build time decreased from 18.444 ms to
+14.952 ms. Median peak RSS was 1,024 KiB before and 1,152 KiB after.

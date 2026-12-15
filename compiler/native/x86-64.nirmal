@@ -6,16 +6,18 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ code: [ਕੁਦਰਤੀ੮; 1048576];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ code_length: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bad_output: [ਤਰਕ; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_kind: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_offset: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_defined: [ਤਰਕ; 2048];
-// Separate address, value, and label names into fixed-size function-local tables.
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_keys: [ਪੂਰਨ੩੨; 3072];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_epochs: [ਪੂਰਨ੩੨; 3072];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_kind: [ਪੂਰਨ੩੨; 9216];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_offset: [ਪੂਰਨ੩੨; 9216];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_defined: [ਤਰਕ; 9216];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_slots_used: [ਪੂਰਨ੩੨; 1];
+// Separate hash ranges for 1,024 addresses, 8,192 values, and 2,048 labels.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_keys: [ਪੂਰਨ੩੨; 11264];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_epochs: [ਪੂਰਨ੩੨; 11264];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_slots: [ਪੂਰਨ੩੨; 11264];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_epoch: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_body_at: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_stores_scanned: [ਤਰਕ; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_store_count: [ਕੁਦਰਤੀ੮; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_store_count: [ਕੁਦਰਤੀ੮; 9216];
 // Private module storage lives in one zero-filled ELF section.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_size: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_length: [ਪੂਰਨ੩੨; 1024];
@@ -36,11 +38,11 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ trap_label: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ has_trap_label: [ਤਰਕ; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ used_label: [ਤਰਕ; 1024];
-// Thirty-two snapshots of 2,048 slot kinds. Each kind fits in one byte.
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ short_saved_kind: [ਕੁਦਰਤੀ੮; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ used_label: [ਤਰਕ; 2048];
+// Thirty-two nested snapshots and one for legacy branches and loops.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ snapshot_kind: [ਕੁਦਰਤੀ੮; 304128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ snapshot_size: [ਪੂਰਨ੩੨; 33];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ short_join_label: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ saved_kind: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ has_split: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_arm: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ arm_label: [ਪੂਰਨ੩੨; 1];
@@ -60,14 +62,14 @@
 // Result kinds: i32, i64, i1, void, text, pointer.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_params: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_result: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_site: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_target: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_params: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_result: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_text_builtin: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_site: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_target: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_params: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_result: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_text_builtin: [ਪੂਰਨ੩੨; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_builtin_defined: [ਤਰਕ; 3];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_builtin_offset: [ਪੂਰਨ੩੨; 3];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_external: [ਤਰਕ; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_external: [ਤਰਕ; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_kind: [ਪੂਰਨ੩੨; 9];
@@ -152,21 +154,34 @@
     ਵਾਪਸ index;
 }
 
-ਕੰਮ local_name_slot(index: ਪੂਰਨ੩੨, bank: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+ਕੰਮ local_name_slot(index: ਪੂਰਨ੩੨, bank: ਪੂਰਨ੩੨, capacity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ index < 0 { ਵਾਪਸ -1; }
     ਰੱਖ epoch = local_name_epoch[0];
-    ਬਦਲ slot = index & 1023;
+    ਰੱਖ mask = capacity - 1;
+    ਬਦਲ slot = index & mask;
     ਬਦਲ probes = 0;
-    ਜਦਤੱਕ probes < 1024 {
+    ਜਦਤੱਕ probes < capacity {
         ਰੱਖ at = bank + slot;
         ਜੇ local_name_epochs[at] != epoch {
             local_name_keys[at] = index;
             local_name_epochs[at] = epoch;
-            ਜੇ bank == 0 { text_store_count[slot] = 0; }
-            ਵਾਪਸ slot;
+            ਜੇ bank == 9216 {
+                used_label[slot] = ਝੂਠ;
+                ਵਾਪਸ slot;
+            }
+            ਰੱਖ id = local_slots_used[0];
+            local_name_slots[at] = id;
+            local_slots_used[0] = id + 1;
+            slot_kind[id] = 0;
+            slot_defined[id] = ਝੂਠ;
+            ਜੇ bank == 0 { text_store_count[id] = 0; }
+            ਵਾਪਸ id;
         }
-        ਜੇ local_name_keys[at] == index { ਵਾਪਸ slot; }
-        slot = (slot + 1) & 1023;
+        ਜੇ local_name_keys[at] == index {
+            ਜੇ bank == 9216 { ਵਾਪਸ slot; }
+            ਵਾਪਸ local_name_slots[at];
+        }
+        slot = (slot + 1) & mask;
         probes = probes + 1;
     }
     bad_output[0] = ਸੱਚ;
@@ -180,13 +195,9 @@
     }
     ਰੱਖ index = base36_id(name, 2, ਲੰਬਾਈ(name));
     ਜੇ prefix == 112 { ਵਾਪਸ index; } // ABI parameter ordinal
-    ਜੇ prefix == 116 {
-        ਰੱਖ slot = local_name_slot(index, 1024);
-        ਜੇ slot < 0 { ਵਾਪਸ -1; }
-        ਵਾਪਸ slot + 1024;
-    }
-    ਜੇ prefix == 76 { ਵਾਪਸ local_name_slot(index, 2048); }
-    ਵਾਪਸ local_name_slot(index, 0);
+    ਜੇ prefix == 116 { ਵਾਪਸ local_name_slot(index, 1024, 8192); }
+    ਜੇ prefix == 76 { ਵਾਪਸ local_name_slot(index, 9216, 2048); }
+    ਵਾਪਸ local_name_slot(index, 0, 1024);
 }
 
 ਕੰਮ label_definition(line: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
@@ -194,7 +205,7 @@
     ਜੇ length < 3 || ਬਾਈਟ(line, 0) != 76 || ਬਾਈਟ(line, length - 1) != 58 {
         ਵਾਪਸ -1;
     }
-    ਵਾਪਸ local_name_slot(base36_id(line, 1, length - 1), 2048);
+    ਵਾਪਸ local_name_slot(base36_id(line, 1, length - 1), 9216, 2048);
 }
 
 ਕੰਮ reserve_slot(id: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -374,7 +385,7 @@
     ਰੱਖ length = ਲੰਬਾਈ(rhs);
     ਰੱਖ opening = find_byte(rhs, start, 40);
     ਜੇ opening >= length || ਬਾਈਟ(rhs, length - 1) != 41 ||
-        call_count[0] >= 2048 { ਵਾਪਸ ਝੂਠ; }
+        call_count[0] >= 8192 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ name = ਟੁਕੜਾ(rhs, start, opening - start);
     ਬਦਲ target = find_import(ir, name);
     ਰੱਖ external = target >= 0;
@@ -1309,10 +1320,22 @@
     ਵਾਪਸ ਝੂਠ;
 }
 
+ਕੰਮ discarded_call_kind(line: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ begins(line, "call i32 @") { ਵਾਪਸ 0; }
+    ਜੇ begins(line, "call i64 @") { ਵਾਪਸ 1; }
+    ਜੇ begins(line, "call i1 @") { ਵਾਪਸ 2; }
+    ਜੇ begins(line, "call void @") { ਵਾਪਸ 3; }
+    ਜੇ begins(line, "call %x @") { ਵਾਪਸ 4; }
+    ਜੇ begins(line, "call ptr @") { ਵਾਪਸ 5; }
+    ਵਾਪਸ -1;
+}
+
 ਕੰਮ instruction(line: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਤਰਕ {
     ਜੇ begins(line, "store ") { ਵਾਪਸ emit_store(line); }
-    ਜੇ begins(line, "call i32 @") { ਵਾਪਸ emit_call(line, ir, 0); }
-    ਜੇ begins(line, "call void @") { ਵਾਪਸ emit_call(line, ir, 3); }
+    ਜੇ begins(line, "call ") {
+        ਰੱਖ kind = discarded_call_kind(line);
+        ਵਾਪਸ kind >= 0 && emit_call(line, ir, kind);
+    }
     ਰੱਖ length = ਲੰਬਾਈ(line);
     ਰੱਖ equal = find_byte(line, 0, 61);
     ਜੇ equal >= length { ਵਾਪਸ ਝੂਠ; }
@@ -1574,20 +1597,44 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ save_slots() {
+// Slots are assigned monotonically. Values discovered after a snapshot
+// were unavailable on its edge, while address allocations remain unique.
+ਕੰਮ save_slots(depth: ਪੂਰਨ੩੨) {
+    ਰੱਖ base = depth * 9216;
+    ਰੱਖ size = local_slots_used[0];
+    snapshot_size[depth] = size;
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 2048 {
-        saved_kind[i] = slot_kind[i];
+    ਜਦਤੱਕ i < size {
+        snapshot_kind[base + i] = ਜਾਂਚਬਦਲੀ(slot_kind[i]);
         i = i + 1;
     }
 }
 
-ਕੰਮ restore_slots(keep_current: ਤਰਕ) {
+ਕੰਮ restore_slots(depth: ਪੂਰਨ੩੨, keep_current: ਤਰਕ) {
+    ਰੱਖ base = depth * 9216;
+    ਰੱਖ size = snapshot_size[depth];
+    ਰੱਖ current_size = local_slots_used[0];
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 2048 {
+    ਜਦਤੱਕ i < current_size {
         ਰੱਖ current = slot_kind[i];
-        slot_kind[i] = saved_kind[i];
-        ਜੇ keep_current { saved_kind[i] = current; }
+        ਬਦਲ restored = 0;
+        ਜੇ i < size { restored = ਜਾਂਚਬਦਲੀ(snapshot_kind[base + i]); }
+        slot_kind[i] = restored;
+        ਜੇ keep_current { snapshot_kind[base + i] = ਜਾਂਚਬਦਲੀ(current); }
+        i = i + 1;
+    }
+    ਜੇ keep_current { snapshot_size[depth] = current_size; }
+}
+
+ਕੰਮ merge_slots(depth: ਪੂਰਨ੩੨, merge: ਤਰਕ) {
+    ਰੱਖ base = depth * 9216;
+    ਰੱਖ size = snapshot_size[depth];
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < local_slots_used[0] {
+        ਬਦਲ saved = 0;
+        ਜੇ i < size { saved = ਜਾਂਚਬਦਲੀ(snapshot_kind[base + i]); }
+        ਜੇ !merge { slot_kind[i] = saved; }
+        ਨਹੀਂਤਾਂ { slot_kind[i] = merge_branch_kind(saved, slot_kind[i]); }
         i = i + 1;
     }
 }
@@ -1635,7 +1682,7 @@
     }
     used_label[yes] = ਸੱਚ;
     used_label[no] = ਸੱਚ;
-    save_slots();
+    save_slots(32);
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -1694,7 +1741,7 @@
     ਜੇ label != arm_label[0] || bad_output[0] { ਵਾਪਸ ਝੂਠ; }
     patch_displacement(arm_jump[0], code_length[0]);
     pending_arm[0] = ਝੂਠ;
-    restore_slots(join_pending[0]);
+    restore_slots(32, join_pending[0]);
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -1716,15 +1763,7 @@
     patch_displacement(join_jump[0], code_length[0]);
     join_pending[0] = ਝੂਠ;
     join_done[0] = ਸੱਚ;
-    ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 2048 {
-        ਰੱਖ true_kind = saved_kind[i];
-        ਜੇ !merge { slot_kind[i] = true_kind; }
-        ਨਹੀਂਤਾਂ ਜੇ true_kind != slot_kind[i] {
-            slot_kind[i] = merge_branch_kind(true_kind, slot_kind[i]);
-        }
-        i = i + 1;
-    }
+    merge_slots(32, merge);
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -1775,7 +1814,7 @@
     patch_displacement(arm_jump[0], code_length[0]);
     loop_state[0] = 3;
     // The exit is also reachable without any iteration.
-    restore_slots(ਝੂਠ);
+    restore_slots(32, ਝੂਠ);
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -1794,17 +1833,7 @@
     join_pending[0] = ਝੂਠ;
     join_done[0] = ਝੂਠ;
     loop_state[0] = 0;
-    ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 2048 {
-        slot_kind[i] = 0;
-        slot_defined[i] = ਝੂਠ;
-        i = i + 1;
-    }
-    i = 0;
-    ਜਦਤੱਕ i < 1024 {
-        used_label[i] = ਝੂਠ;
-        i = i + 1;
-    }
+    local_slots_used[0] = 0;
 }
 
 ਕੰਮ begin_frame() {
@@ -1892,7 +1921,6 @@
 ਕੰਮ emit_conditional_region(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨,
                           current: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ depth >= 32 { ਵਾਪਸ -1; }
-    ਰੱਖ saved = depth * 2048;
     ਰੱਖ first = find_byte(line, 6, 44);
     ਰੱਖ second = find_byte(line, first + 7, 44);
     ਜੇ second + 7 >= ਲੰਬਾਈ(line) || ਟੁਕੜਾ(line, first, 7) != ",label " ||
@@ -1978,11 +2006,7 @@
     ਜੇ skip_true { condition = 133; }
     ਰੱਖ skip = emit_builtin_jump(condition);
 
-    ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 2048 {
-        short_saved_kind[saved + i] = ਜਾਂਚਬਦਲੀ(slot_kind[i]);
-        i = i + 1;
-    }
+    save_slots(depth);
     used_label[following] = ਸੱਚ;
     at = rhs_at;
     ਬਦਲ block = following;
@@ -2042,11 +2066,7 @@
 
     // The skipped arm still has the left-hand Boolean in EAX for a phi.
     patch_displacement(skip, code_length[0]);
-    i = 0;
-    ਜਦਤੱਕ i < 2048 {
-        slot_kind[i] = ਜਾਂਚਬਦਲੀ(short_saved_kind[saved + i]);
-        i = i + 1;
-    }
+    restore_slots(depth, ਝੂਠ);
     short_join_label[0] = join;
     // The outer region owns a shared continuation at this boundary.
     ਜੇ tail == limit { ਵਾਪਸ tail; }
@@ -2228,12 +2248,7 @@
     ਜੇ !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
     emit(49285, 2); // test eax,eax
     ਰੱਖ skip_true = emit_builtin_jump(132); // je false arm
-    ਰੱਖ saved = depth * 2048;
-    ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 2048 {
-        short_saved_kind[saved + i] = ਜਾਂਚਬਦਲੀ(slot_kind[i]);
-        i = i + 1;
-    }
+    save_slots(depth);
     used_label[yes] = ਸੱਚ;
     ਰੱਖ true_flow = emit_region_arm(ir, rhs_at, otherwise, yes, join, depth + 1);
     ਜੇ true_flow < 0 || bad_output[0] { ਵਾਪਸ -1; }
@@ -2246,13 +2261,7 @@
     }
     patch_displacement(skip_true, code_length[0]);
 
-    i = 0;
-    ਜਦਤੱਕ i < 2048 {
-        ਰੱਖ true_kind = slot_kind[i];
-        slot_kind[i] = ਜਾਂਚਬਦਲੀ(short_saved_kind[saved + i]);
-        short_saved_kind[saved + i] = ਜਾਂਚਬਦਲੀ(true_kind);
-        i = i + 1;
-    }
+    restore_slots(depth, true_flow != 0);
     ਜੇ true_flow == 0 {
         short_join_label[0] = no;
         // The enclosing branch owns this label and merges the live state.
@@ -2265,13 +2274,7 @@
     ਰੱਖ false_flow = emit_region_arm(ir, false_at, join_at, no, join, depth + 1);
     ਜੇ false_flow < 0 || bad_output[0] { ਵਾਪਸ -1; }
     patch_displacement(skip_false, code_length[0]);
-    i = 0;
-    ਜਦਤੱਕ i < 2048 {
-        ਰੱਖ true_kind: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(short_saved_kind[saved + i]);
-        ਜੇ false_flow == 0 { slot_kind[i] = true_kind; }
-        ਨਹੀਂਤਾਂ { slot_kind[i] = merge_branch_kind(true_kind, slot_kind[i]); }
-        i = i + 1;
-    }
+    merge_slots(depth, false_flow != 0);
     short_join_label[0] = join;
     ਜੇ join_at == limit { ਵਾਪਸ join_at; }
     used_label[join] = ਸੱਚ;
@@ -2337,12 +2340,7 @@
                     !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
                 emit(49285, 2); // test eax,eax
                 ਰੱਖ skip = emit_builtin_jump(132); // je loop exit
-                ਰੱਖ saved = depth * 2048;
-                ਬਦਲ i = 0;
-                ਜਦਤੱਕ i < 2048 {
-                    short_saved_kind[saved + i] = ਜਾਂਚਬਦਲੀ(slot_kind[i]);
-                    i = i + 1;
-                }
+                save_slots(depth);
                 used_label[yes] = ਸੱਚ;
                 ਜੇ emit_region_arm(ir, next_end + 1, exit_at, yes, header, depth + 1) != 1 {
                     ਵਾਪਸ -1;
@@ -2353,11 +2351,7 @@
                 patch_displacement(jump, header_code);
                 patch_displacement(skip, code_length[0]);
                 ਜੇ bad_output[0] { ਵਾਪਸ -1; }
-                i = 0;
-                ਜਦਤੱਕ i < 2048 {
-                    slot_kind[i] = ਜਾਂਚਬਦਲੀ(short_saved_kind[saved + i]);
-                    i = i + 1;
-                }
+                restore_slots(depth, ਝੂਠ);
                 short_join_label[0] = exit_label;
                 ਜੇ shared_exit { ਵਾਪਸ limit; }
                 used_label[exit_label] = ਸੱਚ;
@@ -2413,11 +2407,7 @@
 }
 
 ਕੰਮ emit_continue_body(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, other_at: ਪੂਰਨ੩੨, first: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 2048 {
-        short_saved_kind[i] = ਜਾਂਚਬਦਲੀ(slot_kind[i]);
-        i = i + 1;
-    }
+    save_slots(0);
     ਜੇ emit_region_arm(ir, start, other_at, first, loop_header_label[0], 1) != 1 {
         ਵਾਪਸ ਝੂਠ;
     }
@@ -2425,11 +2415,7 @@
     ਰੱਖ jump = code_length[0];
     emit(0, 4);
     patch_displacement(jump, loop_header_offset[0]);
-    i = 0;
-    ਜਦਤੱਕ i < 2048 {
-        slot_kind[i] = ਜਾਂਚਬਦਲੀ(short_saved_kind[i]);
-        i = i + 1;
-    }
+    restore_slots(0, ਝੂਠ);
     ਵਾਪਸ !bad_output[0];
 }
 
@@ -2549,10 +2535,16 @@
             ਰੱਖ target = slot_id(ਟੁਕੜਾ(line, 9, ਲੰਬਾਈ(line) - 9), 76);
             ਰੱਖ forward = target >= 0 && target == following && !used_label[target] &&
                 (!has_trap_label[0] || trap_label[0] != target);
-            ਜੇ loop_state[0] == 2 && forward && has_loop_back_edge(ir, label_end + 1, target, ਲੰਬਾਈ(ir)) {
-                at = emit_inner_loop(ir, label_end + 1, target, ਲੰਬਾਈ(ir), -1, 0);
-                ਜੇ at < 0 { ਵਾਪਸ -1; }
-                block = short_join_label[0];
+            ਜੇ loop_state[0] == 2 && forward {
+                ਜੇ has_loop_back_edge(ir, label_end + 1, target, ਲੰਬਾਈ(ir)) {
+                    at = emit_inner_loop(ir, label_end + 1, target, ਲੰਬਾਈ(ir), -1, 0);
+                    ਜੇ at < 0 { ਵਾਪਸ -1; }
+                    block = short_join_label[0];
+                } ਨਹੀਂਤਾਂ {
+                    used_label[target] = ਸੱਚ;
+                    block = target;
+                    at = label_end + 1;
+                }
             } ਨਹੀਂਤਾਂ {
                 ਜੇ forward && !pending_arm[0] && !join_pending[0] &&
                     (loop_state[0] == 0 || loop_state[0] == 3) {
