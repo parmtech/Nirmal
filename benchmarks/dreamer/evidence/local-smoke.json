@@ -1,0 +1,2201 @@
+{
+  "system": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "cpu_affinity": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "toolchains": {
+    "GCC": "gcc (Debian 14.2.0-19) 14.2.0",
+    "Clang": "Debian clang version 18.1.8 (++20240731024826+3b5b5c1ec4a3-1~exp1~20240731144843.145)",
+    "Rust": "rustc 1.88.0 (6b00bc388 2025-06-23)",
+    "Zig": "0.15.2"
+  },
+  "runs": 2,
+  "workloads": {
+    "single-ordinary": {
+      "GCC": {
+        "complete_ms": [
+          1.580156,
+          1.913665
+        ],
+        "median_ms": 1.7469104999999998,
+        "max_ms": 1.913665,
+        "peak_rss_kib": [
+          708,
+          708,
+          708,
+          708,
+          704
+        ],
+        "max_peak_rss_kib": 708
+      },
+      "Clang": {
+        "complete_ms": [
+          0.885415,
+          1.407037
+        ],
+        "median_ms": 1.146226,
+        "max_ms": 1.407037,
+        "peak_rss_kib": [
+          712,
+          712,
+          712,
+          712,
+          712
+        ],
+        "max_peak_rss_kib": 712
+      },
+      "Rust": {
+        "complete_ms": [
+          2.306553,
+          1.52258
+        ],
+        "median_ms": 1.9145665,
+        "max_ms": 2.306553,
+        "peak_rss_kib": [
+          1084,
+          1140,
+          1132,
+          1124,
+          1036
+        ],
+        "max_peak_rss_kib": 1140
+      },
+      "Zig": {
+        "complete_ms": [
+          0.375543,
+          0.879492
+        ],
+        "median_ms": 0.6275175000000001,
+        "max_ms": 0.879492,
+        "peak_rss_kib": [
+          80,
+          80,
+          80,
+          80,
+          80
+        ],
+        "max_peak_rss_kib": 80
+      },
+      "Dreamer": {
+        "complete_ms": [
+          0.659047,
+          0.606317
+        ],
+        "median_ms": 0.632682,
+        "max_ms": 0.659047,
+        "peak_rss_kib": [
+          44,
+          44,
+          40,
+          40,
+          40
+        ],
+        "max_peak_rss_kib": 44
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          0.300059,
+          0.695291
+        ],
+        "median_ms": 0.497675,
+        "max_ms": 0.695291,
+        "peak_rss_kib": [
+          40,
+          44,
+          44,
+          40,
+          40
+        ],
+        "max_peak_rss_kib": 44
+      }
+    },
+    "single-sealed": {
+      "GCC": {
+        "complete_ms": [
+          1.403767,
+          1.478764
+        ],
+        "median_ms": 1.4412655,
+        "max_ms": 1.478764,
+        "peak_rss_kib": [
+          708,
+          704,
+          708,
+          708,
+          708
+        ],
+        "max_peak_rss_kib": 708
+      },
+      "Clang": {
+        "complete_ms": [
+          2.924779,
+          1.997151
+        ],
+        "median_ms": 2.460965,
+        "max_ms": 2.924779,
+        "peak_rss_kib": [
+          712,
+          712,
+          712,
+          712,
+          712
+        ],
+        "max_peak_rss_kib": 712
+      },
+      "Rust": {
+        "complete_ms": [
+          2.028217,
+          2.243219
+        ],
+        "median_ms": 2.135718,
+        "max_ms": 2.243219,
+        "peak_rss_kib": [
+          1132,
+          1120,
+          1040,
+          1020,
+          1024
+        ],
+        "max_peak_rss_kib": 1132
+      },
+      "Zig": {
+        "complete_ms": [
+          0.398136,
+          0.806588
+        ],
+        "median_ms": 0.602362,
+        "max_ms": 0.806588,
+        "peak_rss_kib": [
+          80,
+          80,
+          84,
+          80,
+          80
+        ],
+        "max_peak_rss_kib": 84
+      },
+      "Dreamer": {
+        "complete_ms": [
+          0.388521,
+          0.608431
+        ],
+        "median_ms": 0.49847600000000003,
+        "max_ms": 0.608431,
+        "peak_rss_kib": [
+          44,
+          40,
+          40,
+          40,
+          40
+        ],
+        "max_peak_rss_kib": 44
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          0.289334,
+          0.405047
+        ],
+        "median_ms": 0.34719049999999996,
+        "max_ms": 0.405047,
+        "peak_rss_kib": [
+          44,
+          44,
+          44,
+          40,
+          40
+        ],
+        "max_peak_rss_kib": 44
+      }
+    },
+    "forward-60-ordinary": {
+      "GCC": {
+        "complete_ms": [
+          2.983517,
+          2.276233
+        ],
+        "median_ms": 2.629875,
+        "max_ms": 2.983517,
+        "peak_rss_kib": [
+          716,
+          716,
+          716,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 716
+      },
+      "Clang": {
+        "complete_ms": [
+          1.304964,
+          1.328559
+        ],
+        "median_ms": 1.3167615000000001,
+        "max_ms": 1.328559,
+        "peak_rss_kib": [
+          720,
+          720,
+          720,
+          720,
+          720
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Rust": {
+        "complete_ms": [
+          1.854887,
+          1.774096
+        ],
+        "median_ms": 1.8144915,
+        "max_ms": 1.854887,
+        "peak_rss_kib": [
+          1136,
+          1128,
+          1148,
+          1140,
+          1136
+        ],
+        "max_peak_rss_kib": 1148
+      },
+      "Zig": {
+        "complete_ms": [
+          1.199296,
+          0.640484
+        ],
+        "median_ms": 0.91989,
+        "max_ms": 1.199296,
+        "peak_rss_kib": [
+          80,
+          84,
+          84,
+          80,
+          80
+        ],
+        "max_peak_rss_kib": 84
+      },
+      "Dreamer": {
+        "complete_ms": [
+          0.617474,
+          0.952867
+        ],
+        "median_ms": 0.7851705,
+        "max_ms": 0.952867,
+        "peak_rss_kib": [
+          52,
+          56,
+          56,
+          56,
+          72
+        ],
+        "max_peak_rss_kib": 72
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          0.416223,
+          0.475101
+        ],
+        "median_ms": 0.445662,
+        "max_ms": 0.475101,
+        "peak_rss_kib": [
+          96,
+          56,
+          52,
+          52,
+          56
+        ],
+        "max_peak_rss_kib": 96
+      }
+    },
+    "forward-60-sealed": {
+      "GCC": {
+        "complete_ms": [
+          1.573296,
+          1.680536
+        ],
+        "median_ms": 1.626916,
+        "max_ms": 1.680536,
+        "peak_rss_kib": [
+          716,
+          716,
+          716,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 716
+      },
+      "Clang": {
+        "complete_ms": [
+          1.110272,
+          1.566975
+        ],
+        "median_ms": 1.3386235,
+        "max_ms": 1.566975,
+        "peak_rss_kib": [
+          720,
+          720,
+          720,
+          720,
+          720
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Rust": {
+        "complete_ms": [
+          2.119023,
+          1.798563
+        ],
+        "median_ms": 1.958793,
+        "max_ms": 2.119023,
+        "peak_rss_kib": [
+          1128,
+          1148,
+          1060,
+          1048,
+          1144
+        ],
+        "max_peak_rss_kib": 1148
+      },
+      "Zig": {
+        "complete_ms": [
+          0.681099,
+          0.48768
+        ],
+        "median_ms": 0.5843895,
+        "max_ms": 0.681099,
+        "peak_rss_kib": [
+          84,
+          84,
+          80,
+          80,
+          80
+        ],
+        "max_peak_rss_kib": 84
+      },
+      "Dreamer": {
+        "complete_ms": [
+          1.08214,
+          0.408832
+        ],
+        "median_ms": 0.7454860000000001,
+        "max_ms": 1.08214,
+        "peak_rss_kib": [
+          92,
+          60,
+          80,
+          76,
+          84
+        ],
+        "max_peak_rss_kib": 92
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          0.680088,
+          0.600569
+        ],
+        "median_ms": 0.6403285000000001,
+        "max_ms": 0.680088,
+        "peak_rss_kib": [
+          92,
+          80,
+          56,
+          52,
+          80
+        ],
+        "max_peak_rss_kib": 92
+      }
+    },
+    "forward-450-ordinary": {
+      "GCC": {
+        "complete_ms": [
+          5.620265,
+          5.73065
+        ],
+        "median_ms": 5.6754575,
+        "max_ms": 5.73065,
+        "peak_rss_kib": [
+          716,
+          716,
+          716,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 716
+      },
+      "Clang": {
+        "complete_ms": [
+          5.175158,
+          5.76371
+        ],
+        "median_ms": 5.469434,
+        "max_ms": 5.76371,
+        "peak_rss_kib": [
+          720,
+          720,
+          720,
+          720,
+          720
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Rust": {
+        "complete_ms": [
+          2.625982,
+          2.473634
+        ],
+        "median_ms": 2.549808,
+        "max_ms": 2.625982,
+        "peak_rss_kib": [
+          1056,
+          1100,
+          1152,
+          1040,
+          1056
+        ],
+        "max_peak_rss_kib": 1152
+      },
+      "Zig": {
+        "complete_ms": [
+          2.530123,
+          2.630964
+        ],
+        "median_ms": 2.5805435,
+        "max_ms": 2.630964,
+        "peak_rss_kib": [
+          512,
+          512,
+          512,
+          512,
+          512
+        ],
+        "max_peak_rss_kib": 512
+      },
+      "Dreamer": {
+        "complete_ms": [
+          1.916339,
+          1.819865
+        ],
+        "median_ms": 1.868102,
+        "max_ms": 1.916339,
+        "peak_rss_kib": [
+          84,
+          92,
+          84,
+          128,
+          56
+        ],
+        "max_peak_rss_kib": 128
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          1.319526,
+          1.398244
+        ],
+        "median_ms": 1.358885,
+        "max_ms": 1.398244,
+        "peak_rss_kib": [
+          60,
+          60,
+          84,
+          60,
+          56
+        ],
+        "max_peak_rss_kib": 84
+      }
+    },
+    "forward-450-sealed": {
+      "GCC": {
+        "complete_ms": [
+          5.558784,
+          5.313806
+        ],
+        "median_ms": 5.436294999999999,
+        "max_ms": 5.558784,
+        "peak_rss_kib": [
+          716,
+          716,
+          716,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 716
+      },
+      "Clang": {
+        "complete_ms": [
+          6.574634,
+          4.647549
+        ],
+        "median_ms": 5.6110915,
+        "max_ms": 6.574634,
+        "peak_rss_kib": [
+          720,
+          720,
+          720,
+          720,
+          720
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Rust": {
+        "complete_ms": [
+          3.229746,
+          4.032067
+        ],
+        "median_ms": 3.6309065,
+        "max_ms": 4.032067,
+        "peak_rss_kib": [
+          1100,
+          1052,
+          1100,
+          1052,
+          1056
+        ],
+        "max_peak_rss_kib": 1100
+      },
+      "Zig": {
+        "complete_ms": [
+          1.702118,
+          2.904544
+        ],
+        "median_ms": 2.303331,
+        "max_ms": 2.904544,
+        "peak_rss_kib": [
+          512,
+          512,
+          512,
+          512,
+          512
+        ],
+        "max_peak_rss_kib": 512
+      },
+      "Dreamer": {
+        "complete_ms": [
+          1.153217,
+          1.923205
+        ],
+        "median_ms": 1.538211,
+        "max_ms": 1.923205,
+        "peak_rss_kib": [
+          60,
+          60,
+          80,
+          80,
+          68
+        ],
+        "max_peak_rss_kib": 80
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          1.161059,
+          2.285747
+        ],
+        "median_ms": 1.7234030000000002,
+        "max_ms": 2.285747,
+        "peak_rss_kib": [
+          60,
+          76,
+          96,
+          60,
+          56
+        ],
+        "max_peak_rss_kib": 96
+      }
+    },
+    "reverse-60-ordinary": {
+      "GCC": {
+        "complete_ms": [
+          1.378965,
+          1.4423
+        ],
+        "median_ms": 1.4106325,
+        "max_ms": 1.4423,
+        "peak_rss_kib": [
+          716,
+          716,
+          716,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 716
+      },
+      "Clang": {
+        "complete_ms": [
+          2.05401,
+          1.643251
+        ],
+        "median_ms": 1.8486305,
+        "max_ms": 2.05401,
+        "peak_rss_kib": [
+          720,
+          716,
+          720,
+          720,
+          720
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Rust": {
+        "complete_ms": [
+          1.982117,
+          1.237767
+        ],
+        "median_ms": 1.609942,
+        "max_ms": 1.982117,
+        "peak_rss_kib": [
+          1152,
+          1136,
+          1056,
+          1036,
+          1148
+        ],
+        "max_peak_rss_kib": 1152
+      },
+      "Zig": {
+        "complete_ms": [
+          2.987063,
+          0.908189
+        ],
+        "median_ms": 1.947626,
+        "max_ms": 2.987063,
+        "peak_rss_kib": [
+          80,
+          80,
+          80,
+          80,
+          84
+        ],
+        "max_peak_rss_kib": 84
+      },
+      "Dreamer": {
+        "complete_ms": [
+          0.88146,
+          1.468724
+        ],
+        "median_ms": 1.175092,
+        "max_ms": 1.468724,
+        "peak_rss_kib": [
+          96,
+          56,
+          92,
+          60,
+          52
+        ],
+        "max_peak_rss_kib": 96
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          0.499258,
+          0.445357
+        ],
+        "median_ms": 0.4723075,
+        "max_ms": 0.499258,
+        "peak_rss_kib": [
+          52,
+          88,
+          76,
+          92,
+          76
+        ],
+        "max_peak_rss_kib": 92
+      }
+    },
+    "reverse-60-sealed": {
+      "GCC": {
+        "complete_ms": [
+          1.654447,
+          2.204361
+        ],
+        "median_ms": 1.929404,
+        "max_ms": 2.204361,
+        "peak_rss_kib": [
+          716,
+          716,
+          716,
+          720,
+          716
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Clang": {
+        "complete_ms": [
+          1.497332,
+          1.302204
+        ],
+        "median_ms": 1.399768,
+        "max_ms": 1.497332,
+        "peak_rss_kib": [
+          720,
+          720,
+          720,
+          720,
+          720
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Rust": {
+        "complete_ms": [
+          1.271624,
+          1.029562
+        ],
+        "median_ms": 1.1505930000000002,
+        "max_ms": 1.271624,
+        "peak_rss_kib": [
+          1056,
+          1152,
+          1124,
+          1148,
+          1140
+        ],
+        "max_peak_rss_kib": 1152
+      },
+      "Zig": {
+        "complete_ms": [
+          0.663273,
+          0.574085
+        ],
+        "median_ms": 0.618679,
+        "max_ms": 0.663273,
+        "peak_rss_kib": [
+          80,
+          80,
+          80,
+          80,
+          80
+        ],
+        "max_peak_rss_kib": 80
+      },
+      "Dreamer": {
+        "complete_ms": [
+          0.632607,
+          0.464395
+        ],
+        "median_ms": 0.548501,
+        "max_ms": 0.632607,
+        "peak_rss_kib": [
+          52,
+          60,
+          72,
+          92,
+          56
+        ],
+        "max_peak_rss_kib": 92
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          0.556743,
+          0.377735
+        ],
+        "median_ms": 0.46723899999999996,
+        "max_ms": 0.556743,
+        "peak_rss_kib": [
+          52,
+          80,
+          84,
+          64,
+          60
+        ],
+        "max_peak_rss_kib": 84
+      }
+    },
+    "reverse-450-ordinary": {
+      "GCC": {
+        "complete_ms": [
+          9.411716,
+          4.560563
+        ],
+        "median_ms": 6.9861395,
+        "max_ms": 9.411716,
+        "peak_rss_kib": [
+          716,
+          716,
+          716,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 716
+      },
+      "Clang": {
+        "complete_ms": [
+          5.481938,
+          4.016658
+        ],
+        "median_ms": 4.749298,
+        "max_ms": 5.481938,
+        "peak_rss_kib": [
+          720,
+          720,
+          720,
+          720,
+          720
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Rust": {
+        "complete_ms": [
+          2.525812,
+          3.143046
+        ],
+        "median_ms": 2.834429,
+        "max_ms": 3.143046,
+        "peak_rss_kib": [
+          1140,
+          1052,
+          1040,
+          1052,
+          1100
+        ],
+        "max_peak_rss_kib": 1140
+      },
+      "Zig": {
+        "complete_ms": [
+          1.936014,
+          1.744327
+        ],
+        "median_ms": 1.8401705,
+        "max_ms": 1.936014,
+        "peak_rss_kib": [
+          512,
+          512,
+          512,
+          512,
+          512
+        ],
+        "max_peak_rss_kib": 512
+      },
+      "Dreamer": {
+        "complete_ms": [
+          3.045495,
+          1.655449
+        ],
+        "median_ms": 2.350472,
+        "max_ms": 3.045495,
+        "peak_rss_kib": [
+          60,
+          56,
+          80,
+          96,
+          80
+        ],
+        "max_peak_rss_kib": 96
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          1.177122,
+          1.729459
+        ],
+        "median_ms": 1.4532905,
+        "max_ms": 1.729459,
+        "peak_rss_kib": [
+          68,
+          88,
+          92,
+          56,
+          60
+        ],
+        "max_peak_rss_kib": 92
+      }
+    },
+    "reverse-450-sealed": {
+      "GCC": {
+        "complete_ms": [
+          5.100937,
+          6.290679
+        ],
+        "median_ms": 5.6958079999999995,
+        "max_ms": 6.290679,
+        "peak_rss_kib": [
+          716,
+          716,
+          720,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Clang": {
+        "complete_ms": [
+          5.685733,
+          6.693432
+        ],
+        "median_ms": 6.1895825,
+        "max_ms": 6.693432,
+        "peak_rss_kib": [
+          720,
+          720,
+          720,
+          720,
+          720
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Rust": {
+        "complete_ms": [
+          5.872448,
+          8.318957
+        ],
+        "median_ms": 7.0957025,
+        "max_ms": 8.318957,
+        "peak_rss_kib": [
+          1040,
+          1048,
+          1052,
+          1052,
+          1100
+        ],
+        "max_peak_rss_kib": 1100
+      },
+      "Zig": {
+        "complete_ms": [
+          2.853523,
+          3.952888
+        ],
+        "median_ms": 3.4032055000000003,
+        "max_ms": 3.952888,
+        "peak_rss_kib": [
+          512,
+          512,
+          512,
+          512,
+          512
+        ],
+        "max_peak_rss_kib": 512
+      },
+      "Dreamer": {
+        "complete_ms": [
+          1.674943,
+          1.656815
+        ],
+        "median_ms": 1.6658789999999999,
+        "max_ms": 1.674943,
+        "peak_rss_kib": [
+          60,
+          56,
+          92,
+          80,
+          60
+        ],
+        "max_peak_rss_kib": 92
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          2.662401,
+          5.702964
+        ],
+        "median_ms": 4.1826825,
+        "max_ms": 5.702964,
+        "peak_rss_kib": [
+          56,
+          56,
+          64,
+          96,
+          60
+        ],
+        "max_peak_rss_kib": 96
+      }
+    },
+    "shuffled-60-ordinary": {
+      "GCC": {
+        "complete_ms": [
+          1.705914,
+          1.34571
+        ],
+        "median_ms": 1.525812,
+        "max_ms": 1.705914,
+        "peak_rss_kib": [
+          720,
+          716,
+          716,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Clang": {
+        "complete_ms": [
+          1.616115,
+          3.983384
+        ],
+        "median_ms": 2.7997495,
+        "max_ms": 3.983384,
+        "peak_rss_kib": [
+          720,
+          720,
+          720,
+          724,
+          716
+        ],
+        "max_peak_rss_kib": 724
+      },
+      "Rust": {
+        "complete_ms": [
+          2.034601,
+          1.502985
+        ],
+        "median_ms": 1.768793,
+        "max_ms": 2.034601,
+        "peak_rss_kib": [
+          1128,
+          1048,
+          1048,
+          1132,
+          1056
+        ],
+        "max_peak_rss_kib": 1132
+      },
+      "Zig": {
+        "complete_ms": [
+          2.35178,
+          0.519908
+        ],
+        "median_ms": 1.4358440000000001,
+        "max_ms": 2.35178,
+        "peak_rss_kib": [
+          84,
+          80,
+          80,
+          80,
+          84
+        ],
+        "max_peak_rss_kib": 84
+      },
+      "Dreamer": {
+        "complete_ms": [
+          2.769206,
+          0.510033
+        ],
+        "median_ms": 1.6396195,
+        "max_ms": 2.769206,
+        "peak_rss_kib": [
+          96,
+          68,
+          76,
+          52,
+          52
+        ],
+        "max_peak_rss_kib": 96
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          1.010658,
+          2.099383
+        ],
+        "median_ms": 1.5550205,
+        "max_ms": 2.099383,
+        "peak_rss_kib": [
+          84,
+          76,
+          100,
+          52,
+          56
+        ],
+        "max_peak_rss_kib": 100
+      }
+    },
+    "shuffled-60-sealed": {
+      "GCC": {
+        "complete_ms": [
+          1.975328,
+          2.0837
+        ],
+        "median_ms": 2.029514,
+        "max_ms": 2.0837,
+        "peak_rss_kib": [
+          716,
+          716,
+          716,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 716
+      },
+      "Clang": {
+        "complete_ms": [
+          1.763546,
+          1.301979
+        ],
+        "median_ms": 1.5327625,
+        "max_ms": 1.763546,
+        "peak_rss_kib": [
+          720,
+          720,
+          724,
+          720,
+          720
+        ],
+        "max_peak_rss_kib": 724
+      },
+      "Rust": {
+        "complete_ms": [
+          1.226216,
+          1.53659
+        ],
+        "median_ms": 1.381403,
+        "max_ms": 1.53659,
+        "peak_rss_kib": [
+          1064,
+          1124,
+          1144,
+          1048,
+          1132
+        ],
+        "max_peak_rss_kib": 1144
+      },
+      "Zig": {
+        "complete_ms": [
+          0.962797,
+          1.189912
+        ],
+        "median_ms": 1.0763545,
+        "max_ms": 1.189912,
+        "peak_rss_kib": [
+          84,
+          84,
+          80,
+          84,
+          84
+        ],
+        "max_peak_rss_kib": 84
+      },
+      "Dreamer": {
+        "complete_ms": [
+          0.44742,
+          0.622161
+        ],
+        "median_ms": 0.5347905,
+        "max_ms": 0.622161,
+        "peak_rss_kib": [
+          80,
+          68,
+          52,
+          80,
+          80
+        ],
+        "max_peak_rss_kib": 80
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          1.001519,
+          0.551165
+        ],
+        "median_ms": 0.7763420000000001,
+        "max_ms": 1.001519,
+        "peak_rss_kib": [
+          84,
+          80,
+          52,
+          68,
+          92
+        ],
+        "max_peak_rss_kib": 92
+      }
+    },
+    "shuffled-450-ordinary": {
+      "GCC": {
+        "complete_ms": [
+          7.019284,
+          5.020657
+        ],
+        "median_ms": 6.0199704999999994,
+        "max_ms": 7.019284,
+        "peak_rss_kib": [
+          716,
+          716,
+          716,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 716
+      },
+      "Clang": {
+        "complete_ms": [
+          4.840803,
+          6.566496
+        ],
+        "median_ms": 5.7036495,
+        "max_ms": 6.566496,
+        "peak_rss_kib": [
+          720,
+          716,
+          720,
+          716,
+          720
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Rust": {
+        "complete_ms": [
+          4.245127,
+          8.940358
+        ],
+        "median_ms": 6.5927425,
+        "max_ms": 8.940358,
+        "peak_rss_kib": [
+          1156,
+          1040,
+          1140,
+          1100,
+          1052
+        ],
+        "max_peak_rss_kib": 1156
+      },
+      "Zig": {
+        "complete_ms": [
+          2.046219,
+          6.293507
+        ],
+        "median_ms": 4.169862999999999,
+        "max_ms": 6.293507,
+        "peak_rss_kib": [
+          512,
+          512,
+          512,
+          512,
+          512
+        ],
+        "max_peak_rss_kib": 512
+      },
+      "Dreamer": {
+        "complete_ms": [
+          1.873159,
+          2.843888
+        ],
+        "median_ms": 2.3585235,
+        "max_ms": 2.843888,
+        "peak_rss_kib": [
+          72,
+          68,
+          60,
+          92,
+          64
+        ],
+        "max_peak_rss_kib": 92
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          1.787236,
+          2.076609
+        ],
+        "median_ms": 1.9319225,
+        "max_ms": 2.076609,
+        "peak_rss_kib": [
+          84,
+          80,
+          60,
+          56,
+          128
+        ],
+        "max_peak_rss_kib": 128
+      }
+    },
+    "shuffled-450-sealed": {
+      "GCC": {
+        "complete_ms": [
+          7.832308,
+          6.437993
+        ],
+        "median_ms": 7.1351505,
+        "max_ms": 7.832308,
+        "peak_rss_kib": [
+          716,
+          716,
+          716,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 716
+      },
+      "Clang": {
+        "complete_ms": [
+          6.592957,
+          7.079138
+        ],
+        "median_ms": 6.8360475,
+        "max_ms": 7.079138,
+        "peak_rss_kib": [
+          720,
+          720,
+          720,
+          720,
+          720
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Rust": {
+        "complete_ms": [
+          5.152214,
+          5.043702
+        ],
+        "median_ms": 5.097958,
+        "max_ms": 5.152214,
+        "peak_rss_kib": [
+          1140,
+          1156,
+          1068,
+          1156,
+          1156
+        ],
+        "max_peak_rss_kib": 1156
+      },
+      "Zig": {
+        "complete_ms": [
+          3.374792,
+          1.861658
+        ],
+        "median_ms": 2.618225,
+        "max_ms": 3.374792,
+        "peak_rss_kib": [
+          512,
+          512,
+          512,
+          512,
+          512
+        ],
+        "max_peak_rss_kib": 512
+      },
+      "Dreamer": {
+        "complete_ms": [
+          2.340133,
+          1.306947
+        ],
+        "median_ms": 1.82354,
+        "max_ms": 2.340133,
+        "peak_rss_kib": [
+          56,
+          88,
+          56,
+          128,
+          56
+        ],
+        "max_peak_rss_kib": 128
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          2.429978,
+          3.06567
+        ],
+        "median_ms": 2.747824,
+        "max_ms": 3.06567,
+        "peak_rss_kib": [
+          96,
+          60,
+          60,
+          64,
+          84
+        ],
+        "max_peak_rss_kib": 96
+      }
+    },
+    "repeated-60-ordinary": {
+      "GCC": {
+        "complete_ms": [
+          8.326507,
+          2.668015
+        ],
+        "median_ms": 5.497261,
+        "max_ms": 8.326507,
+        "peak_rss_kib": [
+          716,
+          716,
+          716,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 716
+      },
+      "Clang": {
+        "complete_ms": [
+          3.995883,
+          2.161486
+        ],
+        "median_ms": 3.0786845,
+        "max_ms": 3.995883,
+        "peak_rss_kib": [
+          720,
+          720,
+          716,
+          716,
+          720
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Rust": {
+        "complete_ms": [
+          3.348925,
+          2.363389
+        ],
+        "median_ms": 2.856157,
+        "max_ms": 3.348925,
+        "peak_rss_kib": [
+          1136,
+          1048,
+          1160,
+          1048,
+          1160
+        ],
+        "max_peak_rss_kib": 1160
+      },
+      "Zig": {
+        "complete_ms": [
+          1.379064,
+          3.922002
+        ],
+        "median_ms": 2.6505330000000002,
+        "max_ms": 3.922002,
+        "peak_rss_kib": [
+          128,
+          128,
+          128,
+          128,
+          128
+        ],
+        "max_peak_rss_kib": 128
+      },
+      "Dreamer": {
+        "complete_ms": [
+          0.933267,
+          0.946056
+        ],
+        "median_ms": 0.9396614999999999,
+        "max_ms": 0.946056,
+        "peak_rss_kib": [
+          88,
+          88,
+          68,
+          52,
+          64
+        ],
+        "max_peak_rss_kib": 88
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          0.71482,
+          1.280347
+        ],
+        "median_ms": 0.9975835,
+        "max_ms": 1.280347,
+        "peak_rss_kib": [
+          56,
+          68,
+          80,
+          52,
+          80
+        ],
+        "max_peak_rss_kib": 80
+      }
+    },
+    "repeated-60-sealed": {
+      "GCC": {
+        "complete_ms": [
+          3.924075,
+          2.527975
+        ],
+        "median_ms": 3.226025,
+        "max_ms": 3.924075,
+        "peak_rss_kib": [
+          716,
+          716,
+          716,
+          720,
+          716
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Clang": {
+        "complete_ms": [
+          2.140801,
+          2.165242
+        ],
+        "median_ms": 2.1530215000000004,
+        "max_ms": 2.165242,
+        "peak_rss_kib": [
+          720,
+          720,
+          720,
+          720,
+          716
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Rust": {
+        "complete_ms": [
+          1.931152,
+          1.968332
+        ],
+        "median_ms": 1.949742,
+        "max_ms": 1.968332,
+        "peak_rss_kib": [
+          1072,
+          1152,
+          1136,
+          1072,
+          1052
+        ],
+        "max_peak_rss_kib": 1152
+      },
+      "Zig": {
+        "complete_ms": [
+          0.657204,
+          0.948696
+        ],
+        "median_ms": 0.80295,
+        "max_ms": 0.948696,
+        "peak_rss_kib": [
+          128,
+          128,
+          128,
+          128,
+          128
+        ],
+        "max_peak_rss_kib": 128
+      },
+      "Dreamer": {
+        "complete_ms": [
+          0.810674,
+          2.77801
+        ],
+        "median_ms": 1.794342,
+        "max_ms": 2.77801,
+        "peak_rss_kib": [
+          64,
+          56,
+          56,
+          52,
+          76
+        ],
+        "max_peak_rss_kib": 76
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          0.904238,
+          0.870974
+        ],
+        "median_ms": 0.887606,
+        "max_ms": 0.904238,
+        "peak_rss_kib": [
+          92,
+          52,
+          68,
+          128,
+          52
+        ],
+        "max_peak_rss_kib": 128
+      }
+    },
+    "repeated-450-ordinary": {
+      "GCC": {
+        "complete_ms": [
+          10.52983,
+          8.342381
+        ],
+        "median_ms": 9.4361055,
+        "max_ms": 10.52983,
+        "peak_rss_kib": [
+          716,
+          716,
+          716,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 716
+      },
+      "Clang": {
+        "complete_ms": [
+          8.48849,
+          7.521562
+        ],
+        "median_ms": 8.005026,
+        "max_ms": 8.48849,
+        "peak_rss_kib": [
+          720,
+          720,
+          720,
+          720,
+          720
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Rust": {
+        "complete_ms": [
+          4.182297,
+          3.807491
+        ],
+        "median_ms": 3.9948940000000004,
+        "max_ms": 4.182297,
+        "peak_rss_kib": [
+          1076,
+          1124,
+          1172,
+          1180,
+          1084
+        ],
+        "max_peak_rss_kib": 1180
+      },
+      "Zig": {
+        "complete_ms": [
+          3.654001,
+          6.912669
+        ],
+        "median_ms": 5.283335,
+        "max_ms": 6.912669,
+        "peak_rss_kib": [
+          1024,
+          1024,
+          1024,
+          1024,
+          1024
+        ],
+        "max_peak_rss_kib": 1024
+      },
+      "Dreamer": {
+        "complete_ms": [
+          5.700425,
+          2.326198
+        ],
+        "median_ms": 4.0133115,
+        "max_ms": 5.700425,
+        "peak_rss_kib": [
+          52,
+          52,
+          128,
+          52,
+          68
+        ],
+        "max_peak_rss_kib": 128
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          2.548707,
+          4.883873
+        ],
+        "median_ms": 3.71629,
+        "max_ms": 4.883873,
+        "peak_rss_kib": [
+          56,
+          72,
+          92,
+          132,
+          88
+        ],
+        "max_peak_rss_kib": 132
+      }
+    },
+    "repeated-450-sealed": {
+      "GCC": {
+        "complete_ms": [
+          7.345829,
+          7.049885
+        ],
+        "median_ms": 7.197857,
+        "max_ms": 7.345829,
+        "peak_rss_kib": [
+          716,
+          716,
+          716,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 716
+      },
+      "Clang": {
+        "complete_ms": [
+          9.071442,
+          8.274384
+        ],
+        "median_ms": 8.672913,
+        "max_ms": 9.071442,
+        "peak_rss_kib": [
+          720,
+          720,
+          720,
+          720,
+          720
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Rust": {
+        "complete_ms": [
+          3.565428,
+          4.136308
+        ],
+        "median_ms": 3.8508679999999997,
+        "max_ms": 4.136308,
+        "peak_rss_kib": [
+          1064,
+          1076,
+          1160,
+          1180,
+          1164
+        ],
+        "max_peak_rss_kib": 1180
+      },
+      "Zig": {
+        "complete_ms": [
+          3.00545,
+          3.147512
+        ],
+        "median_ms": 3.0764810000000002,
+        "max_ms": 3.147512,
+        "peak_rss_kib": [
+          1024,
+          1024,
+          1024,
+          1024,
+          1024
+        ],
+        "max_peak_rss_kib": 1024
+      },
+      "Dreamer": {
+        "complete_ms": [
+          1.849385,
+          2.069825
+        ],
+        "median_ms": 1.9596049999999998,
+        "max_ms": 2.069825,
+        "peak_rss_kib": [
+          72,
+          52,
+          64,
+          128,
+          52
+        ],
+        "max_peak_rss_kib": 128
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          1.748203,
+          2.329643
+        ],
+        "median_ms": 2.038923,
+        "max_ms": 2.329643,
+        "peak_rss_kib": [
+          64,
+          52,
+          80,
+          128,
+          52
+        ],
+        "max_peak_rss_kib": 128
+      }
+    },
+    "choices-450-ordinary": {
+      "GCC": {
+        "complete_ms": [
+          4.398386,
+          4.713619
+        ],
+        "median_ms": 4.5560025,
+        "max_ms": 4.713619,
+        "peak_rss_kib": [
+          716,
+          716,
+          716,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 716
+      },
+      "Clang": {
+        "complete_ms": [
+          5.41025,
+          4.502621
+        ],
+        "median_ms": 4.9564354999999995,
+        "max_ms": 5.41025,
+        "peak_rss_kib": [
+          720,
+          720,
+          720,
+          720,
+          720
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Rust": {
+        "complete_ms": [
+          2.965901,
+          2.755055
+        ],
+        "median_ms": 2.860478,
+        "max_ms": 2.965901,
+        "peak_rss_kib": [
+          1100,
+          1152,
+          1060,
+          1128,
+          1100
+        ],
+        "max_peak_rss_kib": 1152
+      },
+      "Zig": {
+        "complete_ms": [
+          2.020605,
+          2.196969
+        ],
+        "median_ms": 2.1087870000000004,
+        "max_ms": 2.196969,
+        "peak_rss_kib": [
+          512,
+          512,
+          512,
+          512,
+          512
+        ],
+        "max_peak_rss_kib": 512
+      },
+      "Dreamer": {
+        "complete_ms": [
+          1.623101,
+          2.306498
+        ],
+        "median_ms": 1.9647994999999998,
+        "max_ms": 2.306498,
+        "peak_rss_kib": [
+          76,
+          60,
+          72,
+          96,
+          56
+        ],
+        "max_peak_rss_kib": 96
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          1.61647,
+          1.27554
+        ],
+        "median_ms": 1.446005,
+        "max_ms": 1.61647,
+        "peak_rss_kib": [
+          76,
+          60,
+          88,
+          56,
+          96
+        ],
+        "max_peak_rss_kib": 96
+      }
+    },
+    "choices-450-sealed": {
+      "GCC": {
+        "complete_ms": [
+          7.882428,
+          6.655805
+        ],
+        "median_ms": 7.2691165,
+        "max_ms": 7.882428,
+        "peak_rss_kib": [
+          716,
+          716,
+          716,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 716
+      },
+      "Clang": {
+        "complete_ms": [
+          5.368533,
+          14.838643
+        ],
+        "median_ms": 10.103588,
+        "max_ms": 14.838643,
+        "peak_rss_kib": [
+          720,
+          720,
+          720,
+          720,
+          720
+        ],
+        "max_peak_rss_kib": 720
+      },
+      "Rust": {
+        "complete_ms": [
+          4.183038,
+          5.365999
+        ],
+        "median_ms": 4.7745185,
+        "max_ms": 5.365999,
+        "peak_rss_kib": [
+          1148,
+          1140,
+          1156,
+          1048,
+          1100
+        ],
+        "max_peak_rss_kib": 1156
+      },
+      "Zig": {
+        "complete_ms": [
+          4.019909,
+          2.010801
+        ],
+        "median_ms": 3.015355,
+        "max_ms": 4.019909,
+        "peak_rss_kib": [
+          512,
+          512,
+          512,
+          512,
+          512
+        ],
+        "max_peak_rss_kib": 512
+      },
+      "Dreamer": {
+        "complete_ms": [
+          4.03341,
+          5.684551
+        ],
+        "median_ms": 4.8589804999999995,
+        "max_ms": 5.684551,
+        "peak_rss_kib": [
+          76,
+          60,
+          96,
+          56,
+          88
+        ],
+        "max_peak_rss_kib": 96
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          1.32609,
+          3.449775
+        ],
+        "median_ms": 2.3879325,
+        "max_ms": 3.449775,
+        "peak_rss_kib": [
+          92,
+          60,
+          84,
+          92,
+          76
+        ],
+        "max_peak_rss_kib": 92
+      }
+    },
+    "steady-8000-ordinary": {
+      "GCC": {
+        "complete_ms": [
+          7.036922,
+          4.724304
+        ],
+        "median_ms": 5.880613,
+        "max_ms": 7.036922,
+        "peak_rss_kib": [
+          712,
+          712,
+          712,
+          712,
+          712
+        ],
+        "max_peak_rss_kib": 712
+      },
+      "Clang": {
+        "complete_ms": [
+          5.525705,
+          4.838244
+        ],
+        "median_ms": 5.181974500000001,
+        "max_ms": 5.525705,
+        "peak_rss_kib": [
+          716,
+          716,
+          716,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 716
+      },
+      "Rust": {
+        "complete_ms": [
+          4.003262,
+          3.57639
+        ],
+        "median_ms": 3.789826,
+        "max_ms": 4.003262,
+        "peak_rss_kib": [
+          1140,
+          1148,
+          1096,
+          1096,
+          1136
+        ],
+        "max_peak_rss_kib": 1148
+      },
+      "Zig": {
+        "complete_ms": [
+          2.725549,
+          2.58206
+        ],
+        "median_ms": 2.6538044999999997,
+        "max_ms": 2.725549,
+        "peak_rss_kib": [
+          512,
+          512,
+          512,
+          512,
+          512
+        ],
+        "max_peak_rss_kib": 512
+      },
+      "Dreamer": {
+        "complete_ms": [
+          2.033951,
+          2.137982
+        ],
+        "median_ms": 2.0859665,
+        "max_ms": 2.137982,
+        "peak_rss_kib": [
+          108,
+          100,
+          96,
+          68,
+          80
+        ],
+        "max_peak_rss_kib": 108
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          1.954323,
+          2.711649
+        ],
+        "median_ms": 2.332986,
+        "max_ms": 2.711649,
+        "peak_rss_kib": [
+          80,
+          96,
+          64,
+          64,
+          104
+        ],
+        "max_peak_rss_kib": 104
+      }
+    },
+    "steady-8000-sealed": {
+      "GCC": {
+        "complete_ms": [
+          9.631355,
+          5.890154
+        ],
+        "median_ms": 7.760754499999999,
+        "max_ms": 9.631355,
+        "peak_rss_kib": [
+          708,
+          712,
+          712,
+          716,
+          712
+        ],
+        "max_peak_rss_kib": 716
+      },
+      "Clang": {
+        "complete_ms": [
+          6.927583,
+          9.223256
+        ],
+        "median_ms": 8.075419499999999,
+        "max_ms": 9.223256,
+        "peak_rss_kib": [
+          716,
+          712,
+          716,
+          716,
+          716
+        ],
+        "max_peak_rss_kib": 716
+      },
+      "Rust": {
+        "complete_ms": [
+          4.470109,
+          4.548205
+        ],
+        "median_ms": 4.509157,
+        "max_ms": 4.548205,
+        "peak_rss_kib": [
+          1152,
+          1088,
+          1136,
+          1056,
+          1096
+        ],
+        "max_peak_rss_kib": 1152
+      },
+      "Zig": {
+        "complete_ms": [
+          3.030575,
+          7.243906
+        ],
+        "median_ms": 5.1372405,
+        "max_ms": 7.243906,
+        "peak_rss_kib": [
+          512,
+          512,
+          512,
+          512,
+          512
+        ],
+        "max_peak_rss_kib": 512
+      },
+      "Dreamer": {
+        "complete_ms": [
+          2.503718,
+          4.24322
+        ],
+        "median_ms": 3.373469,
+        "max_ms": 4.24322,
+        "peak_rss_kib": [
+          112,
+          64,
+          64,
+          100,
+          108
+        ],
+        "max_peak_rss_kib": 112
+      },
+      "Previous Dreamer": {
+        "complete_ms": [
+          1.798385,
+          2.47151
+        ],
+        "median_ms": 2.1349475,
+        "max_ms": 2.47151,
+        "peak_rss_kib": [
+          64,
+          84,
+          64,
+          92,
+          84
+        ],
+        "max_peak_rss_kib": 92
+      }
+    }
+  },
+  "artifacts": {
+    "GCC": {
+      "stripped_bytes": 14448,
+      "sha256": "720936689d403a67395fcf22372ae4dcb6c9817ccdcae560967c8d27033b4a16"
+    },
+    "Clang": {
+      "stripped_bytes": 14464,
+      "sha256": "40418ad00b5d53d5cdc946876b0242dbb0f0aff48c54a3400ce2980ec75be4ca"
+    },
+    "Rust": {
+      "stripped_bytes": 373344,
+      "sha256": "edf666a6702da19d689b7d83e125f31c187f68b1c8c8ea6d1f2a926f7cb3c188"
+    },
+    "Zig": {
+      "stripped_bytes": 37832,
+      "sha256": "83f1343f51f5b3737b6082d56bb373eabe1da7a35d2ea3dc3254d6a1006049c7"
+    },
+    "Dreamer": {
+      "stripped_bytes": 15976,
+      "sha256": "d1921f0f480df7a009eedf5bc53677120c18a2c78d8900802b880162bfbe7239"
+    },
+    "Previous Dreamer": {
+      "stripped_bytes": 15160,
+      "sha256": "98628b0305d89a56e3e8549f30982159c1117231451d584154f9ed200f73c8da"
+    }
+  }
+}

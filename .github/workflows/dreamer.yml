@@ -1,0 +1,53 @@
+name: Dreamer tests and matched benchmarks
+
+on:
+  push:
+    branches: ['codex/dreamer-language-foundation']
+    paths: ['compiler/dreamer/**', 'benchmarks/dreamer/**', '.github/workflows/dreamer.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  matched-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NIRMAL_CLANG: clang-18
+      NIRMAL_LINKER: lld
+      RUSTUP_TOOLCHAIN: 1.88.0
+      BASELINE: 3877d389b9fcf9d331b06b27b1cbc20c047bf2d8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          python3 -m venv "$RUNNER_TEMP/zig-venv"
+          "$RUNNER_TEMP/zig-venv/bin/pip" install ziglang==0.15.2
+          printf 'ZIG_BIN=%s\n' "$("$RUNNER_TEMP/zig-venv/bin/python" -c 'import pathlib,ziglang; print(pathlib.Path(ziglang.__file__).with_name("zig"))')" >> "$GITHUB_ENV"
+      - name: Bootstrap and verify Dreamer
+        run: |
+          mkdir -p results
+          cargo build --manifest-path compiler/Cargo.toml --locked --release
+          sh compiler/selfhost/bootstrap.sh compiler/target/release/nirmal "$RUNNER_TEMP/bootstrap"
+          compiler/dreamer/build.sh "$RUNNER_TEMP/bootstrap/stage3" results/dreamer
+          compiler/dreamer/build.sh "$RUNNER_TEMP/bootstrap/stage3" "$RUNNER_TEMP/dreamer-repeat"
+          cmp results/dreamer "$RUNNER_TEMP/dreamer-repeat"
+          python3 compiler/dreamer/test_dreamer.py results/dreamer
+          git worktree add --detach "$RUNNER_TEMP/dreamer-baseline" "$BASELINE"
+          "$RUNNER_TEMP/dreamer-baseline/compiler/dreamer/build.sh" "$RUNNER_TEMP/bootstrap/stage3" results/dreamer-baseline
+      - name: Benchmark stock peers and both Dreamer builds
+        run: |
+          python3 benchmarks/dreamer/compare.py --dreamer results/dreamer \
+            --baseline results/dreamer-baseline --clang "$NIRMAL_CLANG" --zig "$ZIG_BIN" \
+            --out results/matched-linux.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: dreamer-matched-linux
+          path: results/
