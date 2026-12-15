@@ -36,7 +36,8 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ trap_label: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ has_trap_label: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ used_label: [ਤਰਕ; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ short_saved_kind: [ਪੂਰਨ੩੨; 16384];
+// Thirty-two snapshots of 2,048 slot kinds. Each kind fits in one byte.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ short_saved_kind: [ਕੁਦਰਤੀ੮; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ short_join_label: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ saved_kind: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ has_split: [ਤਰਕ; 1];
@@ -1701,7 +1702,7 @@
 
 ਕੰਮ emit_conditional_region(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨,
                           current: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਜੇ depth >= 8 { ਵਾਪਸ -1; }
+    ਜੇ depth >= 32 { ਵਾਪਸ -1; }
     ਰੱਖ saved = depth * 2048;
     ਰੱਖ first = find_byte(line, 6, 44);
     ਰੱਖ second = find_byte(line, first + 7, 44);
@@ -1784,7 +1785,7 @@
 
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 2048 {
-        short_saved_kind[saved + i] = slot_kind[i];
+        short_saved_kind[saved + i] = ਜਾਂਚਬਦਲੀ(slot_kind[i]);
         i = i + 1;
     }
     used_label[following] = ਸੱਚ;
@@ -1840,7 +1841,7 @@
     patch_displacement(skip, code_length[0]);
     i = 0;
     ਜਦਤੱਕ i < 2048 {
-        slot_kind[i] = short_saved_kind[saved + i];
+        slot_kind[i] = ਜਾਂਚਬਦਲੀ(short_saved_kind[saved + i]);
         i = i + 1;
     }
     short_join_label[0] = join;
@@ -1955,7 +1956,7 @@
 ਕੰਮ emit_two_arm_region(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨,
                          limit: ਪੂਰਨ੩੨, parent_join: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨,
                          nested_only: ਤਰਕ) -> ਪੂਰਨ੩੨ {
-    ਜੇ depth >= 8 { ਵਾਪਸ -1; }
+    ਜੇ depth >= 32 { ਵਾਪਸ -1; }
     ਰੱਖ first = find_byte(line, 6, 44);
     ਰੱਖ second = find_byte(line, first + 7, 44);
     ਜੇ second + 7 >= ਲੰਬਾਈ(line) || ਟੁਕੜਾ(line, first, 7) != ",label " ||
@@ -1996,7 +1997,7 @@
     ਰੱਖ saved = depth * 2048;
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 2048 {
-        short_saved_kind[saved + i] = slot_kind[i];
+        short_saved_kind[saved + i] = ਜਾਂਚਬਦਲੀ(slot_kind[i]);
         i = i + 1;
     }
     used_label[yes] = ਸੱਚ;
@@ -2014,8 +2015,8 @@
     i = 0;
     ਜਦਤੱਕ i < 2048 {
         ਰੱਖ true_kind = slot_kind[i];
-        slot_kind[i] = short_saved_kind[saved + i];
-        short_saved_kind[saved + i] = true_kind;
+        slot_kind[i] = ਜਾਂਚਬਦਲੀ(short_saved_kind[saved + i]);
+        short_saved_kind[saved + i] = ਜਾਂਚਬਦਲੀ(true_kind);
         i = i + 1;
     }
     ਜੇ true_flow == 0 {
@@ -2032,7 +2033,7 @@
     patch_displacement(skip_false, code_length[0]);
     i = 0;
     ਜਦਤੱਕ i < 2048 {
-        ਰੱਖ true_kind = short_saved_kind[saved + i];
+        ਰੱਖ true_kind: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(short_saved_kind[saved + i]);
         ਜੇ false_flow == 0 { slot_kind[i] = true_kind; }
         ਨਹੀਂਤਾਂ { slot_kind[i] = merge_branch_kind(true_kind, slot_kind[i]); }
         i = i + 1;
@@ -2059,7 +2060,7 @@
 // Lower a loop inside an active body without overwriting the enclosing
 // loop's pending exit or its snapshot of initialized locals.
 ਕੰਮ emit_inner_loop(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, header: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਜੇ depth >= 8 || used_label[header] ||
+    ਜੇ depth >= 32 || used_label[header] ||
         (has_trap_label[0] && header == trap_label[0]) { ਵਾਪਸ -1; }
     ਬਦਲ back = start;
     ਬਦਲ exit_at = -1;
@@ -2102,7 +2103,7 @@
                 ਰੱਖ saved = depth * 2048;
                 ਬਦਲ i = 0;
                 ਜਦਤੱਕ i < 2048 {
-                    short_saved_kind[saved + i] = slot_kind[i];
+                    short_saved_kind[saved + i] = ਜਾਂਚਬਦਲੀ(slot_kind[i]);
                     i = i + 1;
                 }
                 used_label[yes] = ਸੱਚ;
@@ -2117,7 +2118,7 @@
                 ਜੇ bad_output[0] { ਵਾਪਸ -1; }
                 i = 0;
                 ਜਦਤੱਕ i < 2048 {
-                    slot_kind[i] = short_saved_kind[saved + i];
+                    slot_kind[i] = ਜਾਂਚਬਦਲੀ(short_saved_kind[saved + i]);
                     i = i + 1;
                 }
                 used_label[exit_label] = ਸੱਚ;
@@ -2248,7 +2249,7 @@
                 ਜੇ at < 0 { ਵਾਪਸ -1; }
                 block = short_join_label[0];
             } ਨਹੀਂਤਾਂ {
-                ਜੇ has_split[0] {
+                ਜੇ has_split[0] && !join_done[0] {
                     ਜੇ !emit_join_edge(target, following) { ਵਾਪਸ -1; }
                 } ਨਹੀਂਤਾਂ ਜੇ loop_state[0] == 0 && target >= 0 && target == following &&
                     !used_label[target] && (!has_trap_label[0] || trap_label[0] != target) &&

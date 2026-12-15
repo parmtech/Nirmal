@@ -1576,6 +1576,45 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         execute(direct, expected)
         execute(reference, expected)
 
+    for first, second, early, expected in (
+        ("ਸੱਚ", "ਝੂਠ", "ਝੂਠ", 42), ("ਝੂਠ", "ਝੂਠ", "ਝੂਠ", 17),
+        ("ਸੱਚ", "ਸੱਚ", "ਸੱਚ", 23), ("ਸੱਚ", "ਸੱਚ", "ਝੂਠ", 8),
+    ):
+        source = work / f"native-forward-after-join-{expected}.nirmal"
+        source.write_text(
+            "ਕੰਮ choose(first: ਤਰਕ, second: ਤਰਕ, early: ਤਰਕ) -> ਪੂਰਨ੩੨ { ਬਦਲ value = 0; "
+            "ਜੇ first { value = 42; } ਨਹੀਂਤਾਂ { value = 17; } "
+            "ਜੇ second { ਜੇ early { ਵਾਪਸ 23; } ਵਾਪਸ 8; } ਨਹੀਂਤਾਂ { } ਵਾਪਸ value; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ choose({first}, {second}, {early}); }}\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    for depth, value, expected in ((14, 42, 42), (14, 9, 10), (32, 42, 42), (33, 42, None)):
+        source = work / f"native-branch-depth-{depth}-{value}.nirmal"
+        source.write_text(
+            "ਕੰਮ choose(value: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+            + "".join(f"ਜੇ value >= {level} {{ " for level in range(1, depth + 1))
+            + "ਵਾਪਸ 42; "
+            + "".join(f"}} ਨਹੀਂਤਾਂ {{ ਵਾਪਸ {level}; }} " for level in range(depth, 0, -1))
+            + f"}}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ choose({value}); }}\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        run("build", source, "--native", "-o", direct, ok=expected is not None, env=native_env)
+        if expected is None:
+            assert not direct.exists()
+        else:
+            reference = source.with_suffix(".llvm")
+            compile("build", source, reference, "-O2")
+            execute(direct, expected)
+            execute(reference, expected)
+
     initial_text = "ਸਤਿ"
     updated_text = "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ"
     for flag in ("ਸੱਚ", "ਝੂਠ"):

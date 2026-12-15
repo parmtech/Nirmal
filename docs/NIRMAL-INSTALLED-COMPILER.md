@@ -772,3 +772,32 @@ allow compilers to fold the calculation.
 | Clang 18.1.8 | 73.149 | 90,284 | 0.743 | 14,472 |
 | Rust 1.88 | 95.889 | 94,512 | 0.954 | 344,816 |
 | Zig 0.15.2 | 101.772 | 97,000 | 0.248 | 4,856 |
+
+A forward edge after a completed join now uses its current slot state.
+It can follow a nested branch with early returns. The installed suite
+checks both original branch values and both early return paths. The
+same suite tests all 32 levels of structured branching now supported
+by the backend. The 33rd level is rejected before an executable is
+published. Thirty-two byte-wide state snapshots occupy the same
+reserved storage as the previous eight word-wide snapshots.
+
+The following probes measure a forward edge after a completed join
+and fourteen nested branches. Both returned 42. Peer compilers can
+fold the input. Median timings use seven builds and 41 runs, including
+process startup. The byte-wide snapshots left the first probe's
+executable byte-for-byte identical.
+
+| Probe | Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Forward edge | Nirmal native | 2.464 | 1,052 | 0.237 | 419 |
+| Forward edge | Nirmal LLVM | 69.736 | 81,408 | 0.757 | 22,520 |
+| Forward edge | GCC 14.2 | 29.863 | 12,928 | 0.651 | 14,384 |
+| Forward edge | Clang 18.1.8 | 61.985 | 89,480 | 0.680 | 14,472 |
+| Forward edge | Rust 1.88 | 89.079 | 85,704 | 0.900 | 344,816 |
+| Forward edge | Zig 0.15.2 | 96.065 | 97,020 | 0.221 | 4,856 |
+| Fourteen branches | Nirmal native | 4.816 | 1,052 | 0.299 | 997 |
+| Fourteen branches | Nirmal LLVM | 93.475 | 81,296 | 0.918 | 22,520 |
+| Fourteen branches | GCC 14.2 | 47.031 | 13,056 | 0.815 | 14,384 |
+| Fourteen branches | Clang 18.1.8 | 79.734 | 89,596 | 0.752 | 14,472 |
+| Fourteen branches | Rust 1.88 | 108.974 | 87,208 | 1.183 | 344,816 |
+| Fourteen branches | Zig 0.15.2 | 125.622 | 97,108 | 0.273 | 4,856 |
