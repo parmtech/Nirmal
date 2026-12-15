@@ -89,12 +89,13 @@ def check_guest_images(linker, directory):
         sections[original[at : original.index(0, at)]] = section
     with tempfile.TemporaryDirectory() as scratch:
         bad = Path(scratch) / "bad-guest.o"
-        for section, size in ((b".data", 1), (b".bss", 4097)):
+        bss = sections[b".bss"]
+        for offset, field, value in ((bss + 4, "I", 1), (bss + 32, "Q", 4097)):
             changed = bytearray(original)
-            struct.pack_into("<Q", changed, sections[section] + 32, size)
+            struct.pack_into("<" + field, changed, offset, value)
             bad.write_bytes(changed)
             result = subprocess.run([linker, "--guest64", entry, greeting, runtime, bad], capture_output=True)
-            assert result.returncode == 2 and not result.stdout, section
+            assert result.returncode == 2 and not result.stdout, offset
     print("Native guest layout and link rejections verified for user, calculator and greeting.")
 
 

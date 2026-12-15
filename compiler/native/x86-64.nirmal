@@ -3405,13 +3405,14 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ object_entry_name(hosted: ਤਰਕ) -> ਲਿਖਤ {
-    ਜੇ hosted { ਵਾਪਸ "native_hosted_entry"; }
+ਕੰਮ object_entry_name(mode: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ mode == 6 { ਵਾਪਸ "native_hosted_entry"; }
+    ਜੇ mode == 14 { ਵਾਪਸ "nirmal_entry"; }
     ਵਾਪਸ "_start";
 }
 
 ਕੰਮ translate_object(ir: ਲਿਖਤ, mode: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਰੱਖ hosted = mode == 6;
+    ਰੱਖ hosted = mode == 6 || mode == 14;
     ਰੱਖ with_entry = mode == 2 || hosted;
     ਰੱਖ driver_library = mode == 5 || mode == 7;
     ਰੱਖ type_prefix = "%x=type{ptr,i32}\n";
@@ -3428,7 +3429,7 @@
         ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
     }
     ਜੇ !read_imports(ir, at) { ਵਾਪਸ ਝੂਠ; }
-    ਜੇ (with_entry || driver_library) && find_import(ir, object_entry_name(hosted)) >= 0 {
+    ਜੇ (with_entry || driver_library) && find_import(ir, object_entry_name(mode)) >= 0 {
         ਵਾਪਸ ਝੂਠ;
     }
     // Entry objects embed the freestanding frame in .text.
@@ -3630,7 +3631,8 @@
     ਵਾਪਸ name;
 }
 
-ਕੰਮ write_object(ir: ਲਿਖਤ, entry_name: ਲਿਖਤ, emitter_runtime: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+ਕੰਮ write_object(ir: ਲਿਖਤ, entry_name: ਲਿਖਤ, emitter_runtime: ਤਰਕ,
+                  text_alignment: ਪੂਰਨ੩੨, bss_alignment: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਰੱਖ text_end = 64 + code_length[0];
     ਰੱਖ symtab = align8(text_end + literal_size[0]);
     ਬਦਲ defined_count = export_count[0];
@@ -3764,14 +3766,14 @@
     elf_zeros(sections - shstrtab - shstrtab_size);
 
     elf_zeros(64); // Null section.
-    object_section(1, 1, 6, 64, code_length[0], 0, 0, 16, 0);
+    object_section(1, 1, 6, 64, code_length[0], 0, 0, text_alignment, 0);
     object_section(7, 1, 0, text_end, 0, 0, 0, 1, 0);
     object_section(23, 2, 0, symtab, symtab_size, 4, local_symbols, 8, 24);
     object_section(31, 3, 0, strtab, strtab_size, 0, 0, 1, 0);
     ਬਦਲ section_name = 49;
     ਜੇ relocation_size != 0 { section_name = 60; }
     ਜੇ has_storage {
-        object_section(section_name, 8, 3, symtab, storage_size[0], 0, 0, 8, 0);
+        object_section(section_name, 8, 3, symtab, storage_size[0], 0, 0, bss_alignment, 0);
         section_name = section_name + 5;
     }
     ਜੇ has_literal { object_section(section_name, 1, 2, text_end, literal_size[0], 0, 0, 1, 0); }
@@ -3828,7 +3830,63 @@
     ਰੱਖ start = code_length[0];
     memory_fill_bytes();
     ਜੇ bad_output[0] || !runtime_export(names, "native_fill_bytes", start) { ਵਾਪਸ 2; }
-    ਵਾਪਸ write_object(names, "_start", ਝੂਠ);
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
+}
+
+ਕੰਮ guest_exit() {
+    emit(184, 1); // mov eax,3 (the kernel's guest exit request)
+    emit(3, 4);
+    emit(185565389, 4); // int 0x80; ud2 if exit unexpectedly returns
+}
+
+ਕੰਮ write_guest_start() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ names = "_startnirmal_entry";
+    emit(232, 1); // call nirmal_entry
+    call_site[0] = code_length[0];
+    emit(0, 4);
+    emit(51081, 2); // mov edi,eax (exit status)
+    guest_exit();
+    ਜੇ !runtime_export(names, "_start", 0) { ਵਾਪਸ 2; }
+    import_at[0] = ਲੰਬਾਈ("_start");
+    import_length[0] = ਲੰਬਾਈ("nirmal_entry");
+    import_used[0] = ਸੱਚ;
+    import_count[0] = 1;
+    call_external[0] = ਸੱਚ;
+    call_target[0] = 0;
+    call_count[0] = 1;
+    relocation_count[0] = 1;
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
+}
+
+ਕੰਮ write_guest_console() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ names = "console_requestconsole_addressconsole_linesconsole_input_error";
+    emit(16288072, 3); // mov rax,rdi (request number)
+    emit(16222536, 3); // mov rdi,rsi (first argument)
+    emit(14059848, 3); // mov rsi,rdx (second argument)
+    emit(12812493, 3); // int 0x80; ret
+    ਜੇ !runtime_export(names, "console_request", 0) { ਵਾਪਸ 2; }
+    ਬਦਲ start = code_length[0];
+    emit(16288072, 3); // mov rax,rdi
+    emit(195, 1);
+    ਜੇ !runtime_export(names, "console_address", start) { ਵਾਪਸ 2; }
+
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+input_lines]
+    storage_relocation_site[0] = code_length[0];
+    storage_relocation_offset[0] = 0;
+    storage_relocation_count[0] = 1;
+    storage_size[0] = 8 * 255; // eight stable 255-byte input slots in private BSS
+    emit(0, 4);
+    emit(195, 1);
+    ਜੇ !runtime_export(names, "console_lines", start) { ਵਾਪਸ 2; }
+
+    start = code_length[0];
+    emit(191, 1); // mov edi,65 (invalid input)
+    emit(65, 4);
+    guest_exit();
+    ਜੇ bad_output[0] || !runtime_export(names, "console_input_error", start) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 1, 16);
 }
 
 ਕੰਮ write_runtime(native: ਤਰਕ) -> ਪੂਰਨ੩੨ {
@@ -3928,7 +3986,7 @@
     call_count[0] = 1;
     relocation_count[0] = 1;
     ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
-    ਵਾਪਸ write_object(names, "_start", ਝੂਠ);
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
 }
 
 // The hosted emitter needs two Linux interfaces beyond the native
@@ -3947,7 +4005,7 @@
     emit(3768, 5); // mov eax,14 (rt_sigprocmask)
     emit(54897260567725327, 7); // syscall; add rsp,8; ret
     ਜੇ bad_output[0] || !runtime_export(names, "emitter_block_sigpipe", start) { ਵਾਪਸ 2; }
-    ਵਾਪਸ write_object(names, "_start", ਝੂਠ);
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
 }
 
 // Linux x86-64 process services for the freestanding driver. Arguments
@@ -3987,7 +4045,7 @@
     emit(7310238724270485551, 8); // "/proc/se"
     emit(111567768086124, 7); // "lf/exe\0"
     ਜੇ bad_output[0] || !runtime_export(names, "driver_self_exe", start) { ਵਾਪਸ 2; }
-    ਵਾਪਸ write_object(names, "_start", ਝੂਠ);
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
 }
 
 // Linux moves the fourth syscall argument from rcx to r10.
@@ -4011,7 +4069,7 @@
         !runtime_syscall_four(names, "file_pread", 17) ||
         !runtime_syscall(names, "file_random", 318) ||
         !runtime_syscall(names, "file_euid", 107) || bad_output[0] { ਵਾਪਸ 2; }
-    ਵਾਪਸ write_object(names, "_start", ਝੂਠ);
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
 }
 
 ਕੰਮ backend_mode(argc: ਪੂਰਨ੩੨, input: ਲਿਖਤ, flag: ਲਿਖਤ, extension: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
@@ -4022,6 +4080,8 @@
         ਜੇ input == "--write-driver-process-system" { ਵਾਪਸ 9; }
         ਜੇ input == "--write-driver-file-system" { ਵਾਪਸ 10; }
         ਜੇ input == "--write-native-memory" { ਵਾਪਸ 11; }
+        ਜੇ input == "--write-guest-start" { ਵਾਪਸ 12; }
+        ਜੇ input == "--write-guest-console" { ਵਾਪਸ 13; }
         ਵਾਪਸ 0;
     }
     ਜੇ flag == "--emit-object" {
@@ -4030,8 +4090,13 @@
         ਜੇ argc == 4 && extension == "--driver-library" { ਵਾਪਸ 5; }
         ਜੇ argc == 4 && extension == "--hosted-entry" { ਵਾਪਸ 6; }
         ਜੇ argc == 4 && extension == "--emitter-runtime" { ਵਾਪਸ 7; }
+        ਜੇ argc == 4 && extension == "--kernel-entry" { ਵਾਪਸ 14; }
     }
     ਵਾਪਸ -1;
+}
+
+ਕੰਮ backend_is_generator(mode: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ mode == 3 || mode == 4 || (mode >= 8 && mode <= 13);
 }
 
 ਕੰਮ backend_run(mode: ਪੂਰਨ੩੨, ir: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
@@ -4040,9 +4105,11 @@
     ਜੇ mode == 9 { ਵਾਪਸ write_driver_process_system(); }
     ਜੇ mode == 10 { ਵਾਪਸ write_driver_file_system(); }
     ਜੇ mode == 11 { ਵਾਪਸ write_native_memory(); }
-    ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 || mode == 7 {
+    ਜੇ mode == 12 { ਵਾਪਸ write_guest_start(); }
+    ਜੇ mode == 13 { ਵਾਪਸ write_guest_console(); }
+    ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 || mode == 7 || mode == 14 {
         ਜੇ !translate_object(ir, mode) { ਵਾਪਸ 2; }
-        ਵਾਪਸ write_object(ir, object_entry_name(mode == 6), mode == 7);
+        ਵਾਪਸ write_object(ir, object_entry_name(mode), mode == 7, 16, 8);
     }
     ਜੇ mode != 0 || !translate(ir) { ਵਾਪਸ 2; }
     ਵਾਪਸ write_elf();

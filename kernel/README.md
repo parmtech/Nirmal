@@ -47,8 +47,8 @@ job, queue, user, serial, shell recognizer, calculator and greeting payload
 objects. In this mode, `map.nirmal` validates the Multiboot memory map and
 seeds the frame allocator. `loader.nirmal` validates ELF images and loads
 code pages, and `app_io.nirmal` handles the greeting app's bounded console
-I/O and UTF-8 validation. A small x86-64 shim connects it to the ring-3
-syscall interface. Writes split at user-page boundaries, as the kernel
+I/O and UTF-8 validation. The native backend generates the x86-64 shim
+for its ring-3 syscall interface. Writes split at user-page boundaries, as the kernel
 validates one page per request. The native linker writes the Multiboot
 ELF32 wrapper with the same segment addresses, payload bytes and page
 permissions as the linked ELF64 image. Section and symbol tables stay in
@@ -59,8 +59,16 @@ shell adapter still use C.
 The native linker also links the process-isolation probe, calculator and
 greeting app for ring 3. Each executable has one read-only executable
 segment at `0x800000`, limited to two pages. The kernel supplies the
-private zeroed data page for the greeting app separately. GNU tools still
-assemble the guest entry shims and link the shell app.
+private zeroed data page for the greeting app separately. The native
+backend also generates the calculator and greeting entry object and
+emits the kernel entry symbol directly. GNU tools still assemble the
+process probe and shell entry shims and link the shell app.
+
+In 31 alternating builds, the median time for the native entry object was
+0.521 ms versus 2.256 ms for GNU `as`. The console shim took 0.550 ms versus
+2.385 ms. The two native objects were 712 and 920 bytes, compared with 920
+and 1,024 bytes. The linked calculator and greeting executables matched
+the previous native builds byte for byte.
 
 Over 31 alternating links of each set of identical guest objects, the
 median times include startup and file I/O. The native guest images omit

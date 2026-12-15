@@ -19,15 +19,15 @@ console_images() {
             > "$out/app-io.ll" || status=$?
         [[ "$status" == 42 ]]
         "$native_kit/nirmal-native" "$out/app-io.ll" --emit-object --emitter-runtime > "$out/app-io.o"
-        as --64 kernel/app_io.s -o "$out/app-io-shim.o"
+        "$native_kit/nirmal-native" --write-guest-console > "$out/app-io-shim.o"
+        "$native_kit/nirmal-native" --write-guest-start > "$out/calc-entry.o"
         app_io+=("$out/app-io-shim.o")
     else
         cc "${ccflags[@]}" "${bare[@]}" -Os -c kernel/app_io.c -o "$out/app-io.o"
+        as --64 kernel/calc.s -o "$out/calc-entry.o"
     fi
     cc "${ccflags[@]}" "${bare[@]}" -Os -c kernel/shell.c -o "$out/adapter.o"
-    for unit in shell calc; do
-        as --64 "kernel/$unit.s" -o "$out/$unit-entry.o"
-    done
+    as --64 kernel/shell.s -o "$out/shell-entry.o"
     ld "${ldflags[@]}" -T kernel/shell.ld -o "$out/shell-$opt.elf64" \
         "$out/shell-entry.o" "$out/adapter.o" "$out/words-$opt.o"
     if [[ -n "$native_kit" ]]; then

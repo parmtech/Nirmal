@@ -33,14 +33,11 @@ kernel_payload() {
     local ir="${object%.o}.ll"
     local -a mode=()
     for argument in "$@"; do
-        if [[ "$argument" == --entry ]]; then mode=(--hosted-entry); fi
+        if [[ "$argument" == --entry ]]; then mode=(--kernel-entry); fi
     done
     "$native_kit/nirmal-emitter" "$source" --driver-strict "$@" > "$ir" || rc=$?
     [[ "$rc" == 42 ]]
     "$native_kit/nirmal-native" "$ir" --emit-object "${mode[@]}" > "$object"
-    if (( ${#mode[@]} != 0 )); then
-        objcopy --redefine-sym native_hosted_entry=nirmal_entry "$object"
-    fi
 }
 
 boot_elf() {

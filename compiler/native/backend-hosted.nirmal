@@ -12,6 +12,6 @@
 
 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
     ਰੱਖ mode = backend_mode(ਦਲੀਲਗਿਣਤੀ(), ਦਲੀਲ(1), ਦਲੀਲ(2), ਦਲੀਲ(3));
-    ਜੇ mode < 0 || mode == 3 || mode == 4 || mode == 8 || mode == 9 || mode == 10 || mode == 11 { ਵਾਪਸ backend_run(mode, ""); }
+    ਜੇ mode < 0 || backend_is_generator(mode) { ਵਾਪਸ backend_run(mode, ""); }
     ਵਾਪਸ backend_run(mode, ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(1)));
 }
