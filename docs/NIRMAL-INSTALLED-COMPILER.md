@@ -37,10 +37,11 @@ i32 loads and stores, and supported integer operations. Signed i32 addition,
 subtraction and multiplication support two runtime operands and branch to
 the shared trap on overflow. Signed division and
 remainder trap on a zero divisor and on the signed minimum divided by −1.
-A single `ਜੇ`/`ਨਹੀਂਤਾਂ` with a return in each arm also works. Overflow
-guards can appear before the condition and inside either arm. Nested branches,
-branches that rejoin, loops, general calls, and unsupported IR fail before
-publication.
+A single `ਜੇ`/`ਨਹੀਂਤਾਂ` can return from either arm or rejoin at a shared
+continuation. At the join, a local is readable only if all incoming paths
+initialized it. Overflow guards can appear before, within, or after the
+conditional. Nested branches, loops, general calls, and unsupported IR
+fail before publication.
 The preview does not accept optimization or Clang flags.
 
 The native backend executable is built with the existing LLVM toolchain
@@ -96,3 +97,17 @@ capture process startup because the optimizing backends can fold the branch.
 | Clang 18.1.8 | 80.234 | 0.837 | 14,472 |
 | Rust 1.88 | 107.349 | 1.087 | 344,816 |
 | Zig 0.15.2 | 514.272 | 0.311 | 29,288 |
+
+The shared-continuation probe used the same two values and arithmetic as
+the terminal probe. Both arms assigned a common local and the continuation
+returned that local. The tool modes and sample counts stayed the same, and
+every executable returned 42.
+
+| Tool | Build (ms) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: |
+| Nirmal native | 4.062 | 0.269 | 580 |
+| Nirmal LLVM | 87.439 | 0.866 | 22,520 |
+| GCC 14.2 | 36.345 | 0.885 | 14,384 |
+| Clang 18.1.8 | 82.677 | 0.888 | 14,472 |
+| Rust 1.88 | 92.000 | 1.256 | 344,816 |
+| Zig 0.15.2 | 619.204 | 0.294 | 29,288 |

@@ -178,6 +178,13 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         ("branch-skips-overflow", "ਰੱਖ x = 2147483647; ਜੇ x < 40 { ਵਾਪਸ x + 1; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 42; }", 42),
         ("branch-traps", "ਰੱਖ x = 2147483647; ਜੇ x < 40 { ਵਾਪਸ 7; } ਨਹੀਂਤਾਂ { ਵਾਪਸ x + 1; }", -signal.SIGILL),
         ("branch-mutation", "ਬਦਲ x = 40; ਜੇ x > 40 { x = 7; ਵਾਪਸ x; } ਨਹੀਂਤਾਂ { ਵਾਪਸ x + 2; }", 42),
+        ("join-true", "ਬਦਲ x = 20; ਜੇ x < 30 { x = x + 22; } ਨਹੀਂਤਾਂ { x = x - 20; } ਵਾਪਸ x;", 42),
+        ("join-false", "ਬਦਲ x = 20; ਜੇ x > 30 { x = x - 20; } ਨਹੀਂਤਾਂ { x = x + 22; } ਵਾਪਸ x;", 42),
+        ("join-after-true-return", "ਬਦਲ x = 20; ਜੇ x > 30 { ਵਾਪਸ 7; } ਨਹੀਂਤਾਂ { x = x + 22; } ਵਾਪਸ x;", 42),
+        ("join-after-false-return", "ਬਦਲ x = 20; ਜੇ x < 30 { x = x + 22; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 7; } ਵਾਪਸ x;", 42),
+        ("join-ignores-dead-arm", "ਬਦਲ x = 2147483647; ਜੇ x < 30 { x = x + 1; } ਨਹੀਂਤਾਂ { x = 42; } ਵਾਪਸ x;", 42),
+        ("join-traps", "ਬਦਲ x = 2147483647; ਜੇ x > 30 { x = x + 1; } ਨਹੀਂਤਾਂ { x = 42; } ਵਾਪਸ x;", -signal.SIGILL),
+        ("join-then-traps", "ਬਦਲ x = 1; ਜੇ x < 2 { x = 2147483647; } ਨਹੀਂਤਾਂ { x = 2; } ਵਾਪਸ x + 1;", -signal.SIGILL),
     ):
         source = work / f"native-{name}.nirmal"
         source.write_text(f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {body} }}\n", encoding="utf-8")
@@ -222,6 +229,32 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     malformed_ir = work / "non-dominating-branch.ll"
     malformed_ir.write_bytes(branch_ir.stdout.replace(b"ret i32 42\n", b"ret i32 " + lhs + b"\n"))
     refused = subprocess.run([installed / "nirmal-native", malformed_ir], cwd=work,
+                             env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and refused.stdout == b""
+
+    # With neither an entry store nor a false-arm store, the join must
+    # refuse to read the potentially uninitialized address.
+    join_source = work / "uninitialized-join.nirmal"
+    join_source.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c = 1; ਬਦਲ x = 3; "
+        "ਜੇ c > 2 { x = 42; } ਨਹੀਂਤਾਂ { x = 7; } ਵਾਪਸ x; }\n", encoding="utf-8"
+    )
+    join_ir = subprocess.run(
+        [installed / "nirmal-emitter", join_source, "--driver-strict", "--entry", "ਮੁੱਖ"],
+        cwd=work, env=native_env, capture_output=True, timeout=10
+    )
+    assert join_ir.returncode == 42, join_ir.stderr
+    lines = join_ir.stdout.splitlines(keepends=True)
+    stores = [line for line in lines if line.startswith((b"store i32 3,ptr ", b"store i32 7,ptr "))]
+    assert len(stores) == 2 and stores[0].split(b",")[1] == stores[1].split(b",")[1]
+    accepted_ir = work / "initialized-join.ll"
+    accepted_ir.write_bytes(b"".join(line for line in lines if line != stores[0]))
+    accepted = subprocess.run([installed / "nirmal-native", accepted_ir], cwd=work,
+                              env=native_env, capture_output=True, timeout=10)
+    assert accepted.returncode == 0 and accepted.stdout.startswith(b"\x7fELF")
+    malformed_join = work / "uninitialized-join.ll"
+    malformed_join.write_bytes(b"".join(line for line in lines if line not in stores))
+    refused = subprocess.run([installed / "nirmal-native", malformed_join], cwd=work,
                              env=native_env, capture_output=True, timeout=10)
     assert refused.returncode == 2 and refused.stdout == b""
     old=exe.read_bytes()

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Native Linux x86-64 backend for i32 emitter IR with guards and terminal arms.
+// Native Linux x86-64 backend for i32 emitter IR with guards and one if/else.
 ਬਾਹਰੀ ਕੰਮ native_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ native_flush(stream: *ਬਦਲ ਪੂਰਨ੮) -> ਪੂਰਨ੩੨;
 
@@ -20,6 +20,10 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_arm: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ arm_label: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ arm_jump: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ join_pending: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ join_done: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ join_label: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ join_jump: [ਪੂਰਨ੩੨; 1];
 
 ਕੰਮ begins(line: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਤਰਕ {
     ਵਾਪਸ ਟੁਕੜਾ(line, 0, ਲੰਬਾਈ(prefix)) == prefix;
@@ -364,7 +368,7 @@
         (has_trap_label[0] && (yes == trap_label[0] || no == trap_label[0])) {
         ਵਾਪਸ ਝੂਠ;
     }
-    // The true arm falls through and exits before the false arm begins.
+    // The true arm falls through; the false arm begins at its own label.
     // Keep the entry state so the false arm only sees dominating values.
     emit(33807, 2); // je rel32
     arm_jump[0] = code_length[0];
@@ -400,15 +404,64 @@
     }
 }
 
-ਕੰਮ enter_false_arm(label: ਲਿਖਤ) -> ਤਰਕ {
-    ਜੇ label_definition(label) != arm_label[0] || bad_output[0] { ਵਾਪਸ ਝੂਠ; }
+ਕੰਮ enter_false_arm(label: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ label != arm_label[0] || bad_output[0] { ਵਾਪਸ ਝੂਠ; }
     patch_displacement(arm_jump[0], code_length[0]);
     pending_arm[0] = ਝੂਠ;
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 2048 {
+        ਰੱਖ true_kind = slot_kind[i];
         slot_kind[i] = saved_kind[i];
+        // Save the true arm's state only if it reaches the join.
+        ਜੇ join_pending[0] { saved_kind[i] = true_kind; }
         i = i + 1;
     }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ enter_join(merge: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ bad_output[0] { ਵਾਪਸ ਝੂਠ; }
+    patch_displacement(join_jump[0], code_length[0]);
+    join_pending[0] = ਝੂਠ;
+    join_done[0] = ਸੱਚ;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 2048 {
+        ਰੱਖ true_kind = saved_kind[i];
+        ਜੇ !merge { slot_kind[i] = true_kind; }
+        ਨਹੀਂਤਾਂ ਜੇ true_kind != slot_kind[i] {
+            // An address stays usable if both arms have it. A load still
+            // requires initialization on both arms. Arm-only SSA is hidden.
+            ਜੇ (true_kind == 1 && slot_kind[i] == 2) ||
+                (true_kind == 2 && slot_kind[i] == 1) { slot_kind[i] = 1; }
+            ਨਹੀਂਤਾਂ { slot_kind[i] = 0; }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ emit_join_edge(target: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !has_split[0] || join_done[0] || target < 0 ||
+        (has_trap_label[0] && target == trap_label[0]) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ pending_arm[0] {
+        ਜੇ used_label[target] { ਵਾਪਸ ਝੂਠ; }
+        emit(233, 1); // jmp rel32
+        join_jump[0] = code_length[0];
+        emit(0, 4);
+        join_label[0] = target;
+        join_pending[0] = ਸੱਚ;
+        used_label[target] = ਸੱਚ;
+        ਵਾਪਸ enter_false_arm(following);
+    }
+    ਜੇ target != following { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ join_pending[0] {
+        ਜੇ target != join_label[0] { ਵਾਪਸ ਝੂਠ; }
+        ਵਾਪਸ enter_join(ਸੱਚ);
+    }
+    // The true arm returned. The false arm alone reaches this label.
+    ਜੇ used_label[target] { ਵਾਪਸ ਝੂਠ; }
+    used_label[target] = ਸੱਚ;
+    join_done[0] = ਸੱਚ;
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -429,7 +482,16 @@
             ਜੇ pending_arm[0] {
                 emit(2831, 2); // ud2 if the exit syscall returns
                 ਰੱਖ label_end = find_byte(ir, after, 10);
-                ਜੇ !enter_false_arm(ਟੁਕੜਾ(ir, after, label_end - after)) {
+                ਜੇ !enter_false_arm(label_definition(ਟੁਕੜਾ(ir, after, label_end - after))) {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+                at = label_end + 1;
+            } ਨਹੀਂਤਾਂ ਜੇ join_pending[0] {
+                // The false arm returned. Only the true arm reaches the join.
+                emit(2831, 2);
+                ਰੱਖ label_end = find_byte(ir, after, 10);
+                ਜੇ label_definition(ਟੁਕੜਾ(ir, after, label_end - after)) != join_label[0] ||
+                    !enter_join(ਝੂਠ) {
                     ਵਾਪਸ ਝੂਠ;
                 }
                 at = label_end + 1;
@@ -458,6 +520,13 @@
             ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, next_end - end - 1));
             ਜੇ !emit_conditional(line, following) { ਵਾਪਸ ਝੂਠ; }
             at = next_end + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ begins(line, "br label ") {
+            ਜੇ end + 1 >= ਲੰਬਾਈ(ir) { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ label_end = find_byte(ir, end + 1, 10);
+            ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, label_end - end - 1));
+            ਰੱਖ target = slot_id(ਟੁਕੜਾ(line, 9, ਲੰਬਾਈ(line) - 9), 76);
+            ਜੇ !emit_join_edge(target, following) { ਵਾਪਸ ਝੂਠ; }
+            at = label_end + 1;
         } ਨਹੀਂਤਾਂ {
             ਜੇ !instruction(line) { ਵਾਪਸ ਝੂਠ; }
             at = end + 1;
