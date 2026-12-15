@@ -824,6 +824,45 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     refused = subprocess.run([native_backend, wrong_width], env=native_env, capture_output=True, timeout=10)
     assert refused.returncode == 2 and not refused.stdout
 
+    mixed_abi = (
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ cells: [ਤਰਕ; 2];\n"
+        "ਕੰਮ set(x: ਤਰਕ) { ਅਸੁਰੱਖਿਅਤ { cells[1] = x; } }\n"
+        "ਕੰਮ choose(a: ਤਰਕ, b: ਪੂਰਨ੬੪, c: ਪੂਰਨ੩੨, d: ਤਰਕ, e: ਪੂਰਨ੬੪, f: ਤਰਕ) -> ਤਰਕ { "
+        "ਜੇ b + e == 4294967298 { ਵਾਪਸ !a == f; } ਨਹੀਂਤਾਂ { ਵਾਪਸ d; } }\n"
+    )
+    for boolean, expected in (("ਸੱਚ", 42), ("ਝੂਠ", 1)):
+        source = work / f"native-mixed-abi-{boolean}.nirmal"
+        source.write_text(mixed_abi +
+                          "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { "
+                          "ਰੱਖ b: ਪੂਰਨ੬੪ = 4294967296; ਰੱਖ e: ਪੂਰਨ੬੪ = 2; "
+                          f"set(choose(ਝੂਠ,b,13,ਝੂਠ,e,{boolean})); "
+                          "ਅਸੁਰੱਖਿਅਤ { ਜੇ cells[1] { ਵਾਪਸ 42; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 1; } } }\n",
+                          encoding="utf-8")
+        direct = work / f"native-mixed-direct-{expected}"
+        obj = work / f"native-mixed-abi-{expected}.o"
+        linked = work / f"native-mixed-linked-{expected}"
+        reference = work / f"llvm-mixed-abi-{expected}"
+        run("build", source, "--single-core", "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--single-core", "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    valid_abi = compile("emit-ir", source, None, "--single-core", "--entry", "ਮੁੱਖ").stdout
+    assert b"call void @f0(i1 " in valid_abi and b"define internal void @f0(" in valid_abi
+    invalid_abis = (
+        valid_abi.replace(b"call void @f0(i1 ", b"call void @f0(i32 ", 1),
+        valid_abi.replace(b"define internal void @f0(", b"define internal noundef i32 @f0(", 1)
+                 .replace(b"ret void\n", b"ret i32 0\n", 1),
+    )
+    for i, invalid_abi in enumerate(invalid_abis):
+        malformed = work / f"native-bad-abi-{i}.ll"
+        malformed.write_bytes(invalid_abi)
+        rejected = subprocess.run([native_backend, malformed, "--emit-object", "--with-entry"],
+                                  env=native_env, capture_output=True, timeout=10)
+        assert rejected.returncode == 2 and not rejected.stdout
+
     array = root / "benchmarks" / "src" / "array.nirmal"
     array_source = array.read_text(encoding="utf-8")
     array_ir = compile("emit-ir", array, None, "--entry", "ਮੁੱਖ", "--single-core").stdout

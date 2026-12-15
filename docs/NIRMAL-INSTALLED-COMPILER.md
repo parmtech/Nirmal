@@ -46,9 +46,9 @@ can appear before, within, or after these structures. Combining ordinary
 branches with loops, nesting, early loop exits, and unsupported IR fail before
 publication. Signed i64 locals and values support checked addition,
 subtraction and multiplication, bitwise AND/OR/XOR, comparisons, and checked
-narrowing to i32. Direct calls support up to six i32 or i64 parameters and an
-i32 or i64 result, including forward and recursive calls. The backend verifies
-parameter and result widths before publishing the ELF. The process entry and
+narrowing to i32. Internal calls support up to six i32, i64 or i1 parameters,
+with an i32, i64, i1 or void result. This includes forward and recursive calls.
+The backend verifies parameter and result types before publishing the ELF. The process entry and
 the existing callback export syntax still use i32 results. Direct executable
 output requires every call target to be defined within its input.
 
@@ -393,3 +393,18 @@ known at compile time. Build and run measurements use seven builds and
 | Clang 18.1.8 | 70.818 | 91,120 | 0.762 | 14,472 |
 | Rust 1.88 | 108.902 | 93,280 | 0.994 | 344,816 |
 | Zig 0.15.2 | 127.852 | 97,088 | 0.285 | 4,856 |
+
+A mixed-call probe passed six i32, i64 and i1 arguments to a Boolean
+function, then passed its result to a void function that stored the value.
+Every build returned 42. The optimized peer compilers were free to inline
+calls and fold constant arguments. Build and run times are medians of
+seven builds and 41 runs, including process startup.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 2.719 | 1,052 | 0.213 | 831 |
+| Nirmal LLVM | 73.903 | 81,696 | 0.781 | 22,520 |
+| GCC 14.2 | 35.444 | 14,336 | 0.716 | 14,384 |
+| Clang 18.1.8 | 72.271 | 92,248 | 0.681 | 14,472 |
+| Rust 1.88 | 101.507 | 91,020 | 0.914 | 344,816 |
+| Zig 0.15.2 | 118.301 | 97,108 | 0.255 | 4,856 |

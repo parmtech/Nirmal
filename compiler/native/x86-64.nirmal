@@ -37,18 +37,20 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_defined: [ਤਰਕ; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_offset: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_size: [ਪੂਰਨ੩੨; 1024];
+// Signatures pack argument count, an i64 mask, then an i1 mask.
+// Result kinds: i32, i64, i1, void.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_params: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_wide_result: [ਤਰਕ; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_result: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_site: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_target: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_params: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_wide_result: [ਤਰਕ; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_result: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_external: [ਤਰਕ; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_count: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_wide: [ਤਰਕ; 6];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_kind: [ਪੂਰਨ੩੨; 6];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_offset: [ਪੂਰਨ੩੨; 6];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ return_wide: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ return_kind: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ is_helper: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ has_helpers: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ entry_offset: [ਪੂਰਨ੩੨; 1];
@@ -64,7 +66,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_at: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_length: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_params: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_wide_result: [ਤਰਕ; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_result: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_used: [ਤਰਕ; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_symbol: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_symbol_count: [ਪੂਰਨ੩੨; 1];
@@ -194,8 +196,10 @@
     ਜੇ ਬਾਈਟ(operand, 0) == 37 {
         ਜੇ ਬਾਈਟ(operand, 1) == 112 {
             ਰੱਖ parameter = slot_id(operand, 112);
+            ਬਦਲ kind = 0;
+            ਜੇ wide { kind = 1; }
             ਜੇ parameter < 0 || parameter >= param_count[0] ||
-                param_wide[parameter] != wide { ਵਾਪਸ ਝੂਠ; }
+                param_kind[parameter] != kind { ਵਾਪਸ ਝੂਠ; }
             load_integer(param_offset[parameter], wide);
             ਵਾਪਸ ਸੱਚ;
         }
@@ -272,8 +276,10 @@
     ਵਾਪਸ -1;
 }
 
-ਕੰਮ emit_call(rhs: ਲਿਖਤ, ir: ਲਿਖਤ, wide_result: ਤਰਕ) -> ਤਰਕ {
-    ਰੱਖ start = ਲੰਬਾਈ("call i32 @");
+ਕੰਮ emit_call(rhs: ਲਿਖਤ, ir: ਲਿਖਤ, result: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ start = ਲੰਬਾਈ("call i32 @");
+    ਜੇ result == 2 { start = ਲੰਬਾਈ("call i1 @"); }
+    ਨਹੀਂਤਾਂ ਜੇ result == 3 { start = ਲੰਬਾਈ("call void @"); }
     ਰੱਖ length = ਲੰਬਾਈ(rhs);
     ਰੱਖ opening = find_byte(rhs, start, 40);
     ਜੇ opening >= length || ਬਾਈਟ(rhs, length - 1) != 41 ||
@@ -291,13 +297,19 @@
     ਬਦਲ widths = 0;
     ਜਦਤੱਕ at < closing {
         ਰੱਖ wide = ਟੁਕੜਾ(rhs, at, 4) == "i64 ";
-        ਜੇ count >= 6 || (!wide && ਟੁਕੜਾ(rhs, at, 4) != "i32 ") { ਵਾਪਸ ਝੂਠ; }
-        ਰੱਖ comma = find_byte(rhs, at + 4, 44);
+        ਰੱਖ boolean = ਟੁਕੜਾ(rhs, at, 3) == "i1 ";
+        ਜੇ count >= 6 || (!wide && !boolean && ਟੁਕੜਾ(rhs, at, 4) != "i32 ") { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ value = at + 4;
+        ਜੇ boolean { value = at + 3; }
+        ਰੱਖ comma = find_byte(rhs, value, 44);
         ਬਦਲ end = comma;
         ਜੇ end > closing { end = closing; }
-        ਜੇ end <= at + 4 || !emit_integer(ਟੁਕੜਾ(rhs, at + 4, end - at - 4), wide) {
-            ਵਾਪਸ ਝੂਠ;
-        }
+        ਜੇ end <= value { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ operand = ਟੁਕੜਾ(rhs, value, end - value);
+        ਜੇ boolean {
+            ਜੇ !emit_boolean(operand) { ਵਾਪਸ ਝੂਠ; }
+            widths = widths | (64 << count);
+        } ਨਹੀਂਤਾਂ ਜੇ !emit_integer(operand, wide) { ਵਾਪਸ ਝੂਠ; }
         emit_argument_register(count, ਝੂਠ, wide);
         ਜੇ wide { widths = widths | (1 << count); }
         count = count + 1;
@@ -309,7 +321,7 @@
     }
     ਰੱਖ signature = count + widths * 8;
     ਜੇ external {
-        ਜੇ signature != import_params[target] || wide_result != import_wide_result[target] {
+        ਜੇ signature != import_params[target] || result != import_result[target] {
             ਵਾਪਸ ਝੂਠ;
         }
         import_used[target] = ਸੱਚ;
@@ -320,7 +332,7 @@
     emit(0, 4);
     call_target[call_count[0]] = target;
     call_params[call_count[0]] = signature;
-    call_wide_result[call_count[0]] = wide_result;
+    call_result[call_count[0]] = result;
     call_external[call_count[0]] = external;
     call_count[0] = call_count[0] + 1;
     ਵਾਪਸ ਸੱਚ;
@@ -346,6 +358,14 @@
     }
     ਜੇ operand == "true" || operand == "1" {
         emit(440, 5); // mov eax,1
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ ਬਾਈਟ(operand, 0) == 37 && ਬਾਈਟ(operand, 1) == 112 {
+        ਰੱਖ parameter = slot_id(operand, 112);
+        ਜੇ parameter < 0 || parameter >= param_count[0] || param_kind[parameter] != 2 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        load_eax_at(param_offset[parameter]);
         ਵਾਪਸ ਸੱਚ;
     }
     ਰੱਖ id = slot_id(operand, 116);
@@ -642,6 +662,7 @@
 
 ਕੰਮ instruction(line: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਤਰਕ {
     ਰੱਖ length = ਲੰਬਾਈ(line);
+    ਜੇ begins(line, "call void @") { ਵਾਪਸ emit_call(line, ir, 3); }
     ਜੇ begins(line, "store i1 ") {
         ਰੱਖ comma = find_byte(line, 9, 44);
         ਜੇ ਟੁਕੜਾ(line, comma, 5) != ",ptr " ||
@@ -754,8 +775,12 @@
         ਵਾਪਸ emit_checked_arithmetic(rhs, result, ਸੱਚ);
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call i32 @") || begins(rhs, "call i64 @") {
         ਰੱਖ wide = begins(rhs, "call i64 @");
-        ਜੇ !emit_call(rhs, ir, wide) { ਵਾਪਸ ਝੂਠ; }
-        ਜੇ wide { kind = 8; }
+        ਬਦਲ result_kind = 0;
+        ਜੇ wide { kind = 8; result_kind = 1; }
+        ਜੇ !emit_call(rhs, ir, result_kind) { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call i1 @") {
+        ਜੇ !emit_call(rhs, ir, 2) { ਵਾਪਸ ਝੂਠ; }
+        kind = 4;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sext ") || begins(rhs, "zext ") {
         ਵਾਪਸ emit_extension(rhs, result);
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "trunc i64 ") {
@@ -900,7 +925,7 @@
         ਰੱਖ target = call_target[i];
         ਜੇ !call_external[i] {
             ਜੇ !function_defined[target] || function_params[target] != call_params[i] ||
-                function_wide_result[target] != call_wide_result[i] {
+                function_result[target] != call_result[i] {
                 ਵਾਪਸ ਝੂਠ;
             }
             patch_displacement(call_site[i], function_offset[target]);
@@ -1005,7 +1030,7 @@
 ਕੰਮ reset_function_state() {
     slots_used[0] = 0;
     param_count[0] = 0;
-    return_wide[0] = ਝੂਠ;
+    return_kind[0] = 0;
     return_count[0] = 0;
     guard_count[0] = 0;
     has_trap_label[0] = ਝੂਠ;
@@ -1078,11 +1103,19 @@
     ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
         ਰੱਖ end = find_byte(ir, at, 10);
         ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
-        ਜੇ begins(line, "ret i32 ") || begins(line, "ret i64 ") {
+        ਜੇ begins(line, "ret ") {
             ਜੇ loop_state[0] == 1 || loop_state[0] == 2 { ਵਾਪਸ -1; }
-            ਰੱਖ wide = begins(line, "ret i64 ");
-            ਜੇ wide != return_wide[0] || !emit_integer(ਟੁਕੜਾ(line, 8, ਲੰਬਾਈ(line) - 8), wide) {
-                ਵਾਪਸ -1;
+            ਜੇ return_kind[0] == 3 {
+                ਜੇ line != "ret void" { ਵਾਪਸ -1; }
+            } ਨਹੀਂਤਾਂ ਜੇ return_kind[0] == 2 {
+                ਜੇ !begins(line, "ret i1 ") ||
+                    !emit_boolean(ਟੁਕੜਾ(line, 7, ਲੰਬਾਈ(line) - 7)) { ਵਾਪਸ -1; }
+            } ਨਹੀਂਤਾਂ {
+                ਰੱਖ wide = return_kind[0] == 1;
+                ਬਦਲ prefix = "ret i32 ";
+                ਜੇ wide { prefix = "ret i64 "; }
+                ਜੇ !begins(line, prefix) ||
+                    !emit_integer(ਟੁਕੜਾ(line, 8, ਲੰਬਾਈ(line) - 8), wide) { ਵਾਪਸ -1; }
             }
             ਜੇ !emit_return() { ਵਾਪਸ -1; }
             ਬਦਲ after = end + 1;
@@ -1142,7 +1175,7 @@
     ਵਾਪਸ -1;
 }
 
-ਕੰਮ compile_helper(ir: ਲਿਖਤ, name_start: ਪੂਰਨ੩੨, wide_result: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+ਕੰਮ compile_helper(ir: ਲਿਖਤ, name_start: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਰੱਖ suffix = ") noredzone nounwind {\nentry:\n";
     ਰੱਖ opening = find_byte(ir, name_start, 40);
     ਰੱਖ id = base36_id(ir, name_start, opening);
@@ -1151,7 +1184,7 @@
     ਜੇ ਟੁਕੜਾ(ir, closing, ਲੰਬਾਈ(suffix)) != suffix { ਵਾਪਸ -1; }
     reset_function_state();
     is_helper[0] = ਸੱਚ;
-    return_wide[0] = wide_result;
+    return_kind[0] = result;
     function_defined[id] = ਸੱਚ;
     function_offset[id] = code_length[0];
     begin_frame();
@@ -1159,8 +1192,10 @@
     ਬਦਲ widths = 0;
     ਜਦਤੱਕ at < closing {
         ਰੱਖ wide = ਟੁਕੜਾ(ir, at, 12) == "i64 noundef ";
-        ਰੱਖ name = at + 12;
-        ਜੇ param_count[0] >= 6 || (!wide && ਟੁਕੜਾ(ir, at, 12) != "i32 noundef ") {
+        ਰੱਖ boolean = ਟੁਕੜਾ(ir, at, 19) == "i1 noundef zeroext ";
+        ਬਦਲ name = at + 12;
+        ਜੇ boolean { name = at + 19; }
+        ਜੇ param_count[0] >= 6 || (!wide && !boolean && ਟੁਕੜਾ(ir, at, 12) != "i32 noundef ") {
             ਵਾਪਸ -1;
         }
         ਰੱਖ comma = find_byte(ir, name, 44);
@@ -1172,9 +1207,15 @@
         emit_argument_register(param_count[0], ਸੱਚ, wide);
         ਰੱਖ offset = slots_used[0] * 4;
         param_offset[param_count[0]] = offset;
-        param_wide[param_count[0]] = wide;
+        param_kind[param_count[0]] = 0;
         slots_used[0] = slots_used[0] + 1;
+        ਜੇ boolean {
+            param_kind[param_count[0]] = 2;
+            widths = widths | (64 << param_count[0]);
+            emit(123011, 3); // and eax,1
+        }
         ਜੇ wide {
+            param_kind[param_count[0]] = 1;
             widths = widths | (1 << param_count[0]);
             slots_used[0] = slots_used[0] + 1;
         }
@@ -1187,17 +1228,34 @@
         }
     }
     function_params[id] = param_count[0] + widths * 8;
-    function_wide_result[id] = wide_result;
+    function_result[id] = result;
     ਰੱਖ end = translate_body(ir, closing + ਲੰਬਾਈ(suffix));
     function_size[id] = code_length[0] - function_offset[id];
     ਵਾਪਸ end;
 }
 
-ਕੰਮ contains_helpers(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, helper: ਲਿਖਤ, wide: ਲਿਖਤ) -> ਤਰਕ {
+ਕੰਮ helper_prefix(kind: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ kind == 0 { ਵਾਪਸ "define internal noundef i32 @f"; }
+    ਜੇ kind == 1 { ਵਾਪਸ "define internal noundef i64 @f"; }
+    ਜੇ kind == 2 { ਵਾਪਸ "define internal noundef zeroext i1 @f"; }
+    ਵਾਪਸ "define internal void @f";
+}
+
+ਕੰਮ helper_kind(ir: ਲਿਖਤ, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਟੁਕੜਾ(ir, at, 16) != "define internal " { ਵਾਪਸ -1; }
+    ਬਦਲ kind = 0;
+    ਜਦਤੱਕ kind < 4 {
+        ਰੱਖ prefix = helper_prefix(kind);
+        ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(prefix)) == prefix { ਵਾਪਸ kind; }
+        kind = kind + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ contains_helpers(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ at = start;
     ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
-        ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(helper)) == helper ||
-            ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(wide)) == wide { ਵਾਪਸ ਸੱਚ; }
+        ਜੇ helper_kind(ir, at) >= 0 { ਵਾਪਸ ਸੱਚ; }
         at = find_byte(ir, at, 10) + 1;
     }
     ਵਾਪਸ ਝੂਠ;
@@ -1225,8 +1283,6 @@
 
 ਕੰਮ translate(ir: ਲਿਖਤ) -> ਤਰਕ {
     ਰੱਖ type_prefix = "%x=type{ptr,i32}\n";
-    ਰੱਖ helper = "define internal noundef i32 @f";
-    ਰੱਖ wide_helper = "define internal noundef i64 @f";
     ਰੱਖ entry = entry_ir_head();
     ਰੱਖ tail = hosted_ir_tail();
     ਜੇ !begins(ir, type_prefix) { ਵਾਪਸ ਝੂਠ; }
@@ -1235,13 +1291,12 @@
         at = read_storage(ir, at);
         ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
     }
-    has_helpers[0] = contains_helpers(ir, at, helper, wide_helper);
+    has_helpers[0] = contains_helpers(ir, at);
     ਬਦਲ entry_seen = ਝੂਠ;
     ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
-        ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(helper)) == helper {
-            at = compile_helper(ir, at + ਲੰਬਾਈ(helper), ਝੂਠ);
-        } ਨਹੀਂਤਾਂ ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(wide_helper)) == wide_helper {
-            at = compile_helper(ir, at + ਲੰਬਾਈ(wide_helper), ਸੱਚ);
+        ਰੱਖ kind = helper_kind(ir, at);
+        ਜੇ kind >= 0 {
+            at = compile_helper(ir, at + ਲੰਬਾਈ(helper_prefix(kind)), kind);
         } ਨਹੀਂਤਾਂ ਜੇ !entry_seen && ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(entry)) == entry {
             entry_seen = ਸੱਚ;
             at = compile_entry(ir, at + ਲੰਬਾਈ(entry), has_helpers[0]);
@@ -1279,7 +1334,7 @@
     ਰੱਖ args_at = find_byte(ir, target_at, 40);
     ਰੱਖ target = base36_id(ir, target_at, args_at);
     ਜੇ target < 0 || !function_defined[target] || function_params[target] != 1 ||
-        function_wide_result[target] ||
+        function_result[target] != 0 ||
         ਟੁਕੜਾ(ir, args_at, ਲੰਬਾਈ(tail)) != tail { ਵਾਪਸ -1; }
     ਰੱਖ length = opening - name_at;
     ਰੱਖ name = ਟੁਕੜਾ(ir, name_at, length);
@@ -1326,7 +1381,8 @@
     import_at[index] = start;
     import_length[index] = opening - start;
     import_params[index] = count + widths * 8;
-    import_wide_result[index] = wide_result;
+    import_result[index] = 0;
+    ਜੇ wide_result { import_result[index] = 1; }
     import_count[0] = index + 1;
     ਵਾਪਸ ਸੱਚ;
 }
@@ -1365,8 +1421,6 @@
 
 ਕੰਮ translate_object(ir: ਲਿਖਤ, with_entry: ਤਰਕ) -> ਤਰਕ {
     ਰੱਖ type_prefix = "%x=type{ptr,i32}\n";
-    ਰੱਖ helper = "define internal noundef i32 @f";
-    ਰੱਖ wide_helper = "define internal noundef i64 @f";
     ਰੱਖ import_prefix = "declare i32 @";
     ਰੱਖ wide_import = "declare i64 @";
     ਰੱਖ export_prefix = "\ndefine i32 @nirmal_export_";
@@ -1384,11 +1438,9 @@
     ਬਦਲ entry_seen = ਝੂਠ;
     ਬਦਲ declarations = ਸੱਚ;
     ਜਦਤੱਕ declarations {
-        ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(helper)) == helper {
-            at = compile_helper(ir, at + ਲੰਬਾਈ(helper), ਝੂਠ);
-            ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
-        } ਨਹੀਂਤਾਂ ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(wide_helper)) == wide_helper {
-            at = compile_helper(ir, at + ਲੰਬਾਈ(wide_helper), ਸੱਚ);
+        ਰੱਖ kind = helper_kind(ir, at);
+        ਜੇ kind >= 0 {
+            at = compile_helper(ir, at + ਲੰਬਾਈ(helper_prefix(kind)), kind);
             ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(import_prefix)) == import_prefix ||
             ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(wide_import)) == wide_import {
