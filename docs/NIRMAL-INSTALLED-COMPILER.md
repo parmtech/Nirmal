@@ -56,8 +56,11 @@ Native code also supports byte length and byte indexing of text literals
 and single-assignment locals initialized from literals. Text bytes live in
 a separate read-only, non-executable ELF segment or in relocatable
 `.rodata`. Dynamic byte indices preserve the language's `-1` result for
-out-of-range indices, including empty text. Support for passing or
-returning text values is a separate step.
+out-of-range indices, including empty text. Passing or returning
+text values uses an internal pointer-and-length pair. Each pair consumes
+two argument registers and returns in RAX/RDX. Calls that require passing
+arguments on the stack and public exports with text arguments remain
+outside this subset.
 
 Module-level i1, i32 and i64 storage declared with `--single-core` supports
 loads and stores at constant and dynamic indices. An in-range constant
@@ -429,3 +432,18 @@ for the read-only text segment. The short run includes process startup.
 | Clang 18.1.8 | 62.754 | 90,356 | 0.671 | 14,472 |
 | Rust 1.88 | 82.796 | 94,124 | 0.882 | 344,816 |
 | Zig 0.15.2 | 99.556 | 96,944 | 0.215 | 4,856 |
+
+A text-call probe returned a Gurmukhi literal through one function, passed it
+into another, then added its byte length and a UTF-8 continuation byte.
+All binaries returned 186. The peer compilers were free to inline and fold
+the calls. Build and run times are medians of seven builds and 41 runs. Run
+time includes process startup.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 2.461 | 1,052 | 0.241 | 4,117 |
+| Nirmal LLVM | 72.951 | 81,856 | 0.891 | 22,520 |
+| GCC 14.2 | 31.283 | 14,080 | 0.757 | 14,384 |
+| Clang 18.1.8 | 68.011 | 92,060 | 0.774 | 14,472 |
+| Rust 1.88 | 107.776 | 96,100 | 1.038 | 344,816 |
+| Zig 0.15.2 | 107.041 | 97,068 | 0.248 | 4,928 |

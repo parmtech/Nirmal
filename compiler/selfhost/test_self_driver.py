@@ -916,6 +916,55 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         rejected = subprocess.run([native_backend, bad_text], env=native_env, capture_output=True, timeout=10)
         assert rejected.returncode == 2 and not rejected.stdout
 
+    text_calls = (
+        "ਕੰਮ choose(flag: ਪੂਰਨ੩੨, a: ਲਿਖਤ, wide: ਪੂਰਨ੬੪, b: ਲਿਖਤ) -> ਲਿਖਤ { "
+        "ਜੇ flag == 0 { ਵਾਪਸ a; } ਨਹੀਂਤਾਂ { ਵਾਪਸ b; } }\n"
+        "ਕੰਮ count_bytes(text: ਲਿਖਤ, index: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+        "ਵਾਪਸ (ਲੰਬਾਈ(text) + ਬਾਈਟ(text,index)) & 255; }\n"
+    )
+    for name, flag, index, expected in (
+        ("first", 0, 1, 186),
+        ("second", 1, 2, 153),
+        ("past-end", 0, 18, 17),
+        ("negative", 0, -1, 17),
+        ("empty", 1, 0, 255),
+    ):
+        source = work / f"text-call-{name}.nirmal"
+        alternative = "" if name == "empty" else "ਖ"
+        source.write_text(
+            text_calls + "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ wide: ਪੂਰਨ੬੪ = 4294967296; "
+            f'ਰੱਖ message = choose({flag},"ਪੰਜਾਬੀ",wide,"{alternative}"); '
+            f"ਵਾਪਸ count_bytes(message,{index}); }}\n", encoding="utf-8",
+        )
+        direct = work / f"text-call-direct-{name}"
+        obj = work / f"text-call-{name}.o"
+        linked = work / f"text-call-linked-{name}"
+        reference = work / f"text-call-llvm-{name}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    text_call_ir = compile("emit-ir", source, None, "--entry", "ਮੁੱਖ").stdout
+    bad_text_call = work / "native-text-call-wrong-width.ll"
+    assert b"call %x @f0(i32 1," in text_call_ir
+    bad_text_call.write_bytes(text_call_ir.replace(b"call %x @f0(i32 1,", b"call %x @f0(i64 1,", 1))
+    rejected = subprocess.run([native_backend, bad_text_call], env=native_env, capture_output=True, timeout=10)
+    assert rejected.returncode == 2 and not rejected.stdout
+
+    too_many_text_args = work / "native-text-too-many-registers.nirmal"
+    too_many_text_args.write_text(
+        'ਕੰਮ f(a: ਲਿਖਤ, b: ਲਿਖਤ, c: ਲਿਖਤ, d: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(a) + d; }\n'
+        'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ f("x","y","z",41); }\n', encoding="utf-8",
+    )
+    compile("build", too_many_text_args, work / "llvm-text-stacked", "-O2")
+    execute(work / "llvm-text-stacked")
+    native_stacked = work / "native-text-stacked"
+    run("build", too_many_text_args, "--native", "-o", native_stacked, env=native_env, ok=False)
+    assert not native_stacked.exists()
+
     array = root / "benchmarks" / "src" / "array.nirmal"
     array_source = array.read_text(encoding="utf-8")
     array_ir = compile("emit-ir", array, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
