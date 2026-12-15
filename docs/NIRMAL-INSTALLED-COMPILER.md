@@ -821,3 +821,21 @@ The peer compilers can fold the constant loops.
 | Clang 18.1.8 | 66.057 | 89,816 | 0.745 | 14,472 |
 | Rust 1.88 | 106.791 | 93,216 | 0.947 | 344,816 |
 | Zig 0.15.2 | 109.566 | 97,072 | 0.238 | 4,856 |
+
+The native backend now lowers a loop in a conditional arm when the loop
+exits directly at the branch's common continuation. The loop keeps its
+own state until the continuation. Installed tests exercise the running
+and zero-iteration loop, both outcomes in the other arm, and overflow.
+
+The branch-loop probe returned 42. The previous native backend rejected
+this shape. Median timings use seven builds and 41 runs, including process
+startup. Optimizing peers can fold the constant input.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 2.703 | 1,052 | 0.267 | 574 |
+| Nirmal LLVM | 69.355 | 81,576 | 0.822 | 22,520 |
+| GCC 14.2 | 32.684 | 13,440 | 0.781 | 14,384 |
+| Clang 18.1.8 | 62.387 | 90,492 | 0.736 | 14,472 |
+| Rust 1.88 | 102.555 | 91,304 | 1.070 | 344,816 |
+| Zig 0.15.2 | 106.962 | 97,012 | 0.255 | 4,856 |

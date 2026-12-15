@@ -1898,9 +1898,16 @@
             // After an early return, the live arm can have its own
             // continuation immediately before the containing arm's join.
             ਰੱਖ label_end = find_byte(ir, end + 1, 10);
-            ਜੇ !enter_region_fallthrough(ir, end + 1, label_end, limit, target, join) { ਵਾਪਸ -1; }
-            block = target;
-            at = label_end + 1;
+            ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, label_end - end - 1));
+            ਜੇ target == following && has_loop_back_edge(ir, label_end + 1, target, limit) {
+                at = emit_inner_loop(ir, label_end + 1, target, limit, join, depth);
+                ਜੇ at < 0 { ਵਾਪਸ -1; }
+                block = short_join_label[0];
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ !enter_region_fallthrough(ir, end + 1, label_end, limit, target, join) { ਵਾਪਸ -1; }
+                block = target;
+                at = label_end + 1;
+            }
         } ਨਹੀਂਤਾਂ ਜੇ begins(line, "br i1 ") {
             ਰੱਖ label_end = find_byte(ir, end + 1, 10);
             ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, label_end - end - 1));
@@ -1958,6 +1965,26 @@
     ਵਾਪਸ ਝੂਠ;
 }
 
+// If the true arm ends in a loop back edge, its forward exit is the join.
+ਕੰਮ region_exit_label(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, otherwise: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = start;
+    ਰੱਖ false_at = find_byte(ir, otherwise, 10) + 1;
+    ਜਦਤੱਕ at < otherwise {
+        ਰੱਖ end = find_byte(ir, at, 10);
+        ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
+        ਜੇ begins(line, "br i1 ") {
+            ਰੱਖ comma = find_byte(line, find_byte(line, 6, 44) + 7, 44);
+            ਜੇ comma + 7 < ਲੰਬਾਈ(line) && ਟੁਕੜਾ(line, comma, 7) == ",label " {
+                ਰੱਖ target = slot_id(ਟੁਕੜਾ(line, comma + 7, ਲੰਬਾਈ(line) - comma - 7), 76);
+                ਜੇ target >= 0 && (!has_trap_label[0] || target != trap_label[0]) &&
+                    region_label_at(ir, false_at, limit, target) >= 0 { ਵਾਪਸ target; }
+            }
+        }
+        at = end + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
 ਕੰਮ emit_two_arm_region(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨,
                          limit: ਪੂਰਨ੩੨, parent_join: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨,
                          nested_only: ਤਰਕ) -> ਪੂਰਨ੩੨ {
@@ -1987,6 +2014,10 @@
     ਬਦਲ join_at = -1;
     ਜੇ begins(tail, "br label ") {
         join = slot_id(ਟੁਕੜਾ(tail, 9, ਲੰਬਾਈ(tail) - 9), 76);
+        ਜੇ join >= 0 {
+            ਰੱਖ header = region_label_at(ir, rhs_at, otherwise, join);
+            ਜੇ header >= 0 { join = region_exit_label(ir, find_byte(ir, header, 10) + 1, otherwise, limit); }
+        }
         ਜੇ join < 0 || join == yes || join == no || used_label[join] ||
             (has_trap_label[0] && trap_label[0] == join) { ਵਾਪਸ 0; }
         join_at = region_label_at(ir, false_at, limit, join);
@@ -2049,9 +2080,9 @@
     ਵਾਪਸ find_byte(ir, join_at, 10) + 1;
 }
 
-ਕੰਮ has_loop_back_edge(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, header: ਪੂਰਨ੩੨) -> ਤਰਕ {
+ਕੰਮ has_loop_back_edge(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, header: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ at = start;
-    ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
+    ਜਦਤੱਕ at < limit {
         ਰੱਖ end = find_byte(ir, at, 10);
         ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
         ਜੇ line == "}" { ਵਾਪਸ ਝੂਠ; }
@@ -2064,12 +2095,13 @@
 
 // Lower a loop inside an active body without overwriting the enclosing
 // loop's pending exit or its snapshot of initialized locals.
-ਕੰਮ emit_inner_loop(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, header: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+ਕੰਮ emit_inner_loop(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, header: ਪੂਰਨ੩੨,
+                    limit: ਪੂਰਨ੩੨, continuation: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ depth >= 32 || used_label[header] ||
         (has_trap_label[0] && header == trap_label[0]) { ਵਾਪਸ -1; }
     ਬਦਲ back = start;
     ਬਦਲ exit_at = -1;
-    ਜਦਤੱਕ back < ਲੰਬਾਈ(ir) && exit_at < 0 {
+    ਜਦਤੱਕ back < limit && exit_at < 0 {
         ਰੱਖ end = find_byte(ir, back, 10);
         ਰੱਖ line = ਟੁਕੜਾ(ir, back, end - back);
         ਜੇ line == "}" { ਵਾਪਸ -1; }
@@ -2080,7 +2112,9 @@
     }
     ਜੇ exit_at < 0 { ਵਾਪਸ -1; }
     ਰੱਖ exit_end = find_byte(ir, exit_at, 10);
-    ਰੱਖ exit_label = label_definition(ਟੁਕੜਾ(ir, exit_at, exit_end - exit_at));
+    ਰੱਖ shared_exit = exit_at == limit;
+    ਬਦਲ exit_label = continuation;
+    ਜੇ !shared_exit { exit_label = label_definition(ਟੁਕੜਾ(ir, exit_at, exit_end - exit_at)); }
     ਜੇ exit_label < 0 || exit_label == header || used_label[exit_label] ||
         (has_trap_label[0] && exit_label == trap_label[0]) { ਵਾਪਸ -1; }
     used_label[header] = ਸੱਚ;
@@ -2126,8 +2160,9 @@
                     slot_kind[i] = ਜਾਂਚਬਦਲੀ(short_saved_kind[saved + i]);
                     i = i + 1;
                 }
-                used_label[exit_label] = ਸੱਚ;
                 short_join_label[0] = exit_label;
+                ਜੇ shared_exit { ਵਾਪਸ limit; }
+                used_label[exit_label] = ਸੱਚ;
                 ਵਾਪਸ exit_end + 1;
             }
             ਰੱਖ next = emit_conditional_region(ir, line, next_end + 1, block, following, exit_at, depth);
@@ -2243,14 +2278,14 @@
             ਰੱਖ target = slot_id(ਟੁਕੜਾ(line, 9, ਲੰਬਾਈ(line) - 9), 76);
             ਰੱਖ forward = target >= 0 && target == following && !used_label[target] &&
                 (!has_trap_label[0] || trap_label[0] != target);
-            ਜੇ loop_state[0] == 2 && forward && has_loop_back_edge(ir, label_end + 1, target) {
-                at = emit_inner_loop(ir, label_end + 1, target, 0);
+            ਜੇ loop_state[0] == 2 && forward && has_loop_back_edge(ir, label_end + 1, target, ਲੰਬਾਈ(ir)) {
+                at = emit_inner_loop(ir, label_end + 1, target, ਲੰਬਾਈ(ir), -1, 0);
                 ਜੇ at < 0 { ਵਾਪਸ -1; }
                 block = short_join_label[0];
             } ਨਹੀਂਤਾਂ {
                 ਜੇ forward && !pending_arm[0] && !join_pending[0] &&
                     (loop_state[0] == 0 || loop_state[0] == 3) {
-                    ਜੇ has_loop_back_edge(ir, label_end + 1, target) {
+                    ਜੇ has_loop_back_edge(ir, label_end + 1, target, ਲੰਬਾਈ(ir)) {
                         // A new loop takes its own snapshot after the previous region.
                         has_split[0] = ਝੂਠ;
                         join_done[0] = ਝੂਠ;

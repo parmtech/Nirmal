@@ -1681,6 +1681,27 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         execute(direct, expected)
         execute(reference, expected)
 
+    for active, fallback, count, initial, expected in (
+        ("ਸੱਚ", "ਝੂਠ", 6, 0, 42), ("ਸੱਚ", "ਸੱਚ", 0, 0, 0),
+        ("ਝੂਠ", "ਸੱਚ", 6, 0, 23), ("ਝੂਠ", "ਝੂਠ", 6, 0, 0),
+        ("ਸੱਚ", "ਝੂਠ", 1, 2147483647, -signal.SIGILL),
+    ):
+        source = work / f"native-branch-loop-{active}-{fallback}-{count}.nirmal"
+        source.write_text(
+            "ਕੰਮ choose(active: ਤਰਕ, fallback: ਤਰਕ, count: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+            f"ਬਦਲ value = {initial}; ਜੇ active {{ ਬਦਲ i = 0; "
+            "ਜਦਤੱਕ i < count { value = value + 7; i = i + 1; } "
+            "} ਨਹੀਂਤਾਂ ਜੇ fallback { value = 23; } ਵਾਪਸ value; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ choose({active}, {fallback}, {count}); }}\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
     long_chain = work / "native-large-code.nirmal"
     count = 640
     long_chain.write_text(
