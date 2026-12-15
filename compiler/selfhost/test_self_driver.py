@@ -172,6 +172,12 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         ("rem-zero", "ਰੱਖ x = 42; ਰੱਖ y = 0; ਵਾਪਸ x % y;", -signal.SIGILL),
         ("div-overflow", "ਰੱਖ x = -2147483648; ਰੱਖ y = -1; ਵਾਪਸ x / y;", -signal.SIGILL),
         ("rem-overflow", "ਰੱਖ x = -2147483648; ਰੱਖ y = -1; ਵਾਪਸ x % y;", -signal.SIGILL),
+        ("branch-true", "ਰੱਖ x = 20; ਜੇ x < 40 { ਵਾਪਸ x + 22; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 7; }", 42),
+        ("branch-false", "ਰੱਖ x = 20; ਜੇ x > 40 { ਵਾਪਸ 7; } ਨਹੀਂਤਾਂ { ਵਾਪਸ x + 22; }", 42),
+        ("branch-two-guards", "ਰੱਖ x = 20; ਰੱਖ y = 2; ਜੇ x > 40 { ਵਾਪਸ x * y; } ਨਹੀਂਤਾਂ { ਵਾਪਸ x + y; }", 22),
+        ("branch-skips-overflow", "ਰੱਖ x = 2147483647; ਜੇ x < 40 { ਵਾਪਸ x + 1; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 42; }", 42),
+        ("branch-traps", "ਰੱਖ x = 2147483647; ਜੇ x < 40 { ਵਾਪਸ 7; } ਨਹੀਂਤਾਂ { ਵਾਪਸ x + 1; }", -signal.SIGILL),
+        ("branch-mutation", "ਬਦਲ x = 40; ਜੇ x > 40 { x = 7; ਵਾਪਸ x; } ਨਹੀਂਤਾਂ { ਵਾਪਸ x + 2; }", 42),
     ):
         source = work / f"native-{name}.nirmal"
         source.write_text(f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {body} }}\n", encoding="utf-8")
@@ -198,6 +204,26 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     rejected = run("build", unsupported, "--native", "-o", rejected_output, ok=False)
     assert b"native backend does not support this IR" in rejected.stderr
     assert not rejected_output.exists()
+
+    # The private IR reader must reject a false arm that reads an SSA value
+    # defined only on the true arm, and must publish no partial ELF.
+    branch_source = work / "non-dominating-branch.nirmal"
+    branch_source.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 20; "
+        "ਜੇ x > 40 { ਵਾਪਸ x | 7; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 42; } }\n", encoding="utf-8"
+    )
+    branch_ir = subprocess.run(
+        [installed / "nirmal-emitter", branch_source, "--driver-strict", "--entry", "ਮੁੱਖ"],
+        cwd=work, env=native_env, capture_output=True, timeout=10
+    )
+    assert branch_ir.returncode == 42, branch_ir.stderr
+    lhs = next(line.split(b"=", 1)[0] for line in branch_ir.stdout.splitlines() if b"=or i32 " in line)
+    assert branch_ir.stdout.count(b"ret i32 42\n") == 1
+    malformed_ir = work / "non-dominating-branch.ll"
+    malformed_ir.write_bytes(branch_ir.stdout.replace(b"ret i32 42\n", b"ret i32 " + lhs + b"\n"))
+    refused = subprocess.run([installed / "nirmal-native", malformed_ir], cwd=work,
+                             env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and refused.stdout == b""
     old=exe.read_bytes()
     compile("build",good,exe,ok=False)
     assert exe.read_bytes()==old

@@ -32,13 +32,15 @@ CI: exact-head debug/release/native/QEMU, existing differential suite and bootst
 
 `nirmal-self build INPUT --native -o NEW_FILE` sends the checked emitter IR
 to a Nirmal-written x86-64 backend. It writes a freestanding position-independent
-Linux executable when the entry contains a straight-line i32 return, local
+Linux executable when the entry uses i32 returns, local
 i32 loads and stores, and supported integer operations. Signed i32 addition,
 subtraction and multiplication support two runtime operands and branch to
 the shared trap on overflow. Signed division and
 remainder trap on a zero divisor and on the signed minimum divided by −1.
-Other control flow,
-calls, and unsupported IR fail before publication.
+A single `ਜੇ`/`ਨਹੀਂਤਾਂ` with a return in each arm also works. Overflow
+guards can appear before the condition and inside either arm. Nested branches,
+branches that rejoin, loops, general calls, and unsupported IR fail before
+publication.
 The preview does not accept optimization or Clang flags.
 
 The native backend executable is built with the existing LLVM toolchain
@@ -80,3 +82,17 @@ run times mostly measure process startup.
 | Clang 18.1.8 | 92.313 | 0.789 | 14,472 |
 | Rust 1.88 | 139.629 | 1.096 | 344,816 |
 | Zig 0.15.2 | 602.871 | 0.280 | 29,288 |
+
+The terminal-branch probe used `x = 20` and `y = 22`, adding them when
+`x < y` and subtracting otherwise. Each executable returned 42. The same
+tool modes and sample counts apply. These measurements again primarily
+capture process startup because the optimizing backends can fold the branch.
+
+| Tool | Build (ms) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: |
+| Nirmal native | 3.722 | 0.295 | 539 |
+| Nirmal LLVM | 80.617 | 0.932 | 22,520 |
+| GCC 14.2 | 38.088 | 0.845 | 14,384 |
+| Clang 18.1.8 | 80.234 | 0.837 | 14,472 |
+| Rust 1.88 | 107.349 | 1.087 | 344,816 |
+| Zig 0.15.2 | 514.272 | 0.311 | 29,288 |

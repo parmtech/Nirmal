@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Native Linux x86-64 backend for i32 emitter IR with shared trap guards.
+// Native Linux x86-64 backend for i32 emitter IR with guards and terminal arms.
 ਬਾਹਰੀ ਕੰਮ native_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ native_flush(stream: *ਬਦਲ ਪੂਰਨ੮) -> ਪੂਰਨ੩੨;
 
@@ -8,12 +8,18 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bad_output: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_kind: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_offset: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_defined: [ਤਰਕ; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slots_used: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_sites: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ trap_label: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ has_trap_label: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ used_label: [ਤਰਕ; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ saved_kind: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ has_split: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_arm: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ arm_label: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ arm_jump: [ਪੂਰਨ੩੨; 1];
 
 ਕੰਮ begins(line: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਤਰਕ {
     ਵਾਪਸ ਟੁਕੜਾ(line, 0, ਲੰਬਾਈ(prefix)) == prefix;
@@ -50,15 +56,13 @@
     }
 }
 
-// %v names denote addresses and %t names denote SSA values.
-ਕੰਮ slot_id(name: ਲਿਖਤ, prefix: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਜੇ ਲੰਬਾਈ(name) < 3 || ਬਾਈਟ(name, 0) != 37 || ਬਾਈਟ(name, 1) != prefix {
+ਕੰਮ base36_id(name: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ start >= end || (end - start > 1 && ਬਾਈਟ(name, start) == 48) {
         ਵਾਪਸ -1;
     }
-    ਜੇ ਲੰਬਾਈ(name) > 3 && ਬਾਈਟ(name, 2) == 48 { ਵਾਪਸ -1; }
     ਬਦਲ index = 0;
-    ਬਦਲ at = 2;
-    ਜਦਤੱਕ at < ਲੰਬਾਈ(name) {
+    ਬਦਲ at = start;
+    ਜਦਤੱਕ at < end {
         ਬਦਲ digit = ਬਾਈਟ(name, at);
         ਜੇ digit >= 48 && digit <= 57 { digit = digit - 48; }
         ਨਹੀਂਤਾਂ ਜੇ digit >= 97 && digit <= 122 { digit = digit - 87; }
@@ -67,12 +71,31 @@
         ਜੇ index >= 1024 { ਵਾਪਸ -1; }
         at = at + 1;
     }
+    ਵਾਪਸ index;
+}
+
+// %v names denote addresses and %t names denote SSA values.
+ਕੰਮ slot_id(name: ਲਿਖਤ, prefix: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(name) < 3 || ਬਾਈਟ(name, 0) != 37 || ਬਾਈਟ(name, 1) != prefix {
+        ਵਾਪਸ -1;
+    }
+    ਰੱਖ index = base36_id(name, 2, ਲੰਬਾਈ(name));
+    ਜੇ index < 0 { ਵਾਪਸ -1; }
     ਜੇ prefix == 116 { ਵਾਪਸ index + 1024; }
     ਵਾਪਸ index;
 }
 
+ਕੰਮ label_definition(line: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ length = ਲੰਬਾਈ(line);
+    ਜੇ length < 3 || ਬਾਈਟ(line, 0) != 76 || ਬਾਈਟ(line, length - 1) != 58 {
+        ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ base36_id(line, 1, length - 1);
+}
+
 ਕੰਮ reserve_slot(id: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਜੇ id < 0 || slot_kind[id] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ id < 0 || slot_defined[id] { ਵਾਪਸ ਝੂਠ; }
+    slot_defined[id] = ਸੱਚ;
     slot_offset[id] = slots_used[0] * 4;
     slot_kind[id] = kind;
     slots_used[0] = slots_used[0] + 1;
@@ -252,7 +275,7 @@
     ਰੱਖ rhs = ਟੁਕੜਾ(line, equal + 1, length - equal - 1);
     ਜੇ rhs == "alloca i32" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 1); }
     ਰੱਖ result = slot_id(name, 116);
-    ਜੇ result < 0 || slot_kind[result] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ result < 0 || slot_defined[result] { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ kind = 3;
     ਜੇ begins(rhs, "load i32,ptr ") {
         ਰੱਖ source = slot_id(ਟੁਕੜਾ(rhs, 13, ਲੰਬਾਈ(rhs) - 13), 118);
@@ -309,10 +332,7 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-// Accept only the emitter's guard shape: true goes to the shared
-// trap, false falls directly through to the following block.
-// Keeping all other control flow out preserves straight-line slot analysis.
-ਕੰਮ emit_guard(line: ਲਿਖਤ, following: ਲਿਖਤ) -> ਤਰਕ {
+ਕੰਮ emit_conditional(line: ਲਿਖਤ, following: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਰੱਖ first = find_byte(line, 6, 44);
     ਜੇ first + 7 >= ਲੰਬਾਈ(line) { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ second = find_byte(line, first + 7, 44);
@@ -320,41 +340,76 @@
         ਟੁਕੜਾ(line, first, 7) != ",label " || ਟੁਕੜਾ(line, second, 7) != ",label " {
         ਵਾਪਸ ਝੂਠ;
     }
-    ਰੱਖ fail_name = ਟੁਕੜਾ(line, first + 7, second - first - 7);
-    ਰੱਖ next_name = ਟੁਕੜਾ(line, second + 7, ਲੰਬਾਈ(line) - second - 7);
-    ਰੱਖ fail = slot_id(fail_name, 76);
-    ਰੱਖ next = slot_id(next_name, 76);
-    ਜੇ fail < 0 || next < 0 || next == fail || used_label[next] ||
-        used_label[fail] || (has_trap_label[0] && fail != trap_label[0]) {
+    ਰੱਖ yes = slot_id(ਟੁਕੜਾ(line, first + 7, second - first - 7), 76);
+    ਰੱਖ no = slot_id(ਟੁਕੜਾ(line, second + 7, ਲੰਬਾਈ(line) - second - 7), 76);
+    ਜੇ yes < 0 || no < 0 || yes == no || used_label[yes] || used_label[no] {
         ਵਾਪਸ ਝੂਠ;
     }
-    ਜੇ ਲੰਬਾਈ(following) != ਲੰਬਾਈ(next_name) ||
-        ਟੁਕੜਾ(next_name, 1, ਲੰਬਾਈ(next_name) - 1) != ਟੁਕੜਾ(following, 0, ਲੰਬਾਈ(following) - 1) ||
-        ਬਾਈਟ(following, ਲੰਬਾਈ(following) - 1) != 58 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ condition = slot_id(ਟੁਕੜਾ(line, 6, first - 6), 116);
     ਜੇ condition < 0 || slot_kind[condition] != 4 { ਵਾਪਸ ਝੂਠ; }
     load_eax(condition);
     emit(49285, 2); // test eax,eax
-    ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ ਝੂਠ; } // jne rel32
-    trap_label[0] = fail;
-    has_trap_label[0] = ਸੱਚ;
-    used_label[next] = ਸੱਚ;
+    ਜੇ following == no {
+        // A guard's true edge must target the one shared trap.
+        ਜੇ has_trap_label[0] && (yes != trap_label[0] || no == trap_label[0]) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ ਝੂਠ; } // jne rel32
+        trap_label[0] = yes;
+        has_trap_label[0] = ਸੱਚ;
+        used_label[no] = ਸੱਚ;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ following != yes || has_split[0] ||
+        (has_trap_label[0] && (yes == trap_label[0] || no == trap_label[0])) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    // The true arm falls through and exits before the false arm begins.
+    // Keep the entry state so the false arm only sees dominating values.
+    emit(33807, 2); // je rel32
+    arm_jump[0] = code_length[0];
+    emit(0, 4);
+    arm_label[0] = no;
+    has_split[0] = ਸੱਚ;
+    pending_arm[0] = ਸੱਚ;
+    used_label[yes] = ਸੱਚ;
+    used_label[no] = ਸੱਚ;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 2048 {
+        saved_kind[i] = slot_kind[i];
+        i = i + 1;
+    }
     ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ patch_displacement(at: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨) {
+    ਬਦਲ displacement = target - at - 4;
+    ਬਦਲ byte = 0;
+    ਜਦਤੱਕ byte < 4 {
+        code[at + byte] = displacement & 255;
+        displacement = displacement >> 8;
+        byte = byte + 1;
+    }
 }
 
 ਕੰਮ patch_guards(trap_offset: ਪੂਰਨ੩੨) {
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < guard_count[0] {
-        ਰੱਖ at = guard_sites[i];
-        ਬਦਲ displacement = trap_offset - at - 4;
-        ਬਦਲ byte = 0;
-        ਜਦਤੱਕ byte < 4 {
-            code[at + byte] = displacement & 255;
-            displacement = displacement >> 8;
-            byte = byte + 1;
-        }
+        patch_displacement(guard_sites[i], trap_offset);
         i = i + 1;
     }
+}
+
+ਕੰਮ enter_false_arm(label: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ label_definition(label) != arm_label[0] || bad_output[0] { ਵਾਪਸ ਝੂਠ; }
+    patch_displacement(arm_jump[0], code_length[0]);
+    pending_arm[0] = ਝੂਠ;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 2048 {
+        slot_kind[i] = saved_kind[i];
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
 }
 
 ਕੰਮ translate(ir: ਲਿਖਤ) -> ਤਰਕ {
@@ -366,48 +421,42 @@
         ਰੱਖ end = find_byte(ir, at, 10);
         ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
         ਜੇ begins(line, "ret i32 ") {
-            ਬਦਲ after = end + 1;
-            ਜੇ has_trap_label[0] {
-                ਰੱਖ trap_end = find_byte(ir, after, 10);
-                ਰੱਖ label = ਟੁਕੜਾ(ir, after, trap_end - after);
-                // The emitted label begins with L and ends in a colon.
-                ਜੇ ਲੰਬਾਈ(label) < 3 || ਬਾਈਟ(label, 0) != 76 ||
-                    ਬਾਈਟ(label, ਲੰਬਾਈ(label) - 1) != 58 { ਵਾਪਸ ਝੂਠ; }
-                ਬਦਲ label_id = 0;
-                ਬਦਲ i = 1;
-                ਜੇ ਲੰਬਾਈ(label) > 3 && ਬਾਈਟ(label, 1) == 48 { ਵਾਪਸ ਝੂਠ; }
-                ਜਦਤੱਕ i < ਲੰਬਾਈ(label) - 1 {
-                    ਬਦਲ digit = ਬਾਈਟ(label, i);
-                    ਜੇ digit >= 48 && digit <= 57 { digit = digit - 48; }
-                    ਨਹੀਂਤਾਂ ਜੇ digit >= 97 && digit <= 122 { digit = digit - 87; }
-                    ਨਹੀਂਤਾਂ { ਵਾਪਸ ਝੂਠ; }
-                    label_id = label_id * 36 + digit;
-                    ਜੇ label_id >= 1024 { ਵਾਪਸ ਝੂਠ; }
-                    i = i + 1;
-                }
-                ਰੱਖ trap_body = "call void @llvm.trap()\nunreachable\n";
-                ਜੇ label_id != trap_label[0] ||
-                    ਟੁਕੜਾ(ir, trap_end + 1, ਲੰਬਾਈ(trap_body)) != trap_body {
-                    ਵਾਪਸ ਝੂਠ;
-                }
-                after = trap_end + 1 + ਲੰਬਾਈ(trap_body);
-            }
-            ਜੇ ਟੁਕੜਾ(ir, after, 2) != "}\n" ||
-                ਟੁਕੜਾ(ir, after + 2, ਲੰਬਾਈ(ir) - after - 2) != tail ||
-                !emit_operand(ਟੁਕੜਾ(line, 8, ਲੰਬਾਈ(line) - 8)) { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ !emit_operand(ਟੁਕੜਾ(line, 8, ਲੰਬਾਈ(line) - 8)) { ਵਾਪਸ ਝੂਠ; }
             emit(51081, 2); // Move the result to the exit syscall argument.
             emit(15544, 5); // mov eax,60
             emit(1295, 2); // syscall
-            ਰੱਖ trap_offset = code_length[0];
-            emit(2831, 2); // ud2
-            ਜੇ bad_output[0] { ਵਾਪਸ ਝੂਠ; }
-            patch_guards(trap_offset);
-            ਵਾਪਸ ਸੱਚ;
-        }
-        ਜੇ begins(line, "br i1 ") {
+            ਬਦਲ after = end + 1;
+            ਜੇ pending_arm[0] {
+                emit(2831, 2); // ud2 if the exit syscall returns
+                ਰੱਖ label_end = find_byte(ir, after, 10);
+                ਜੇ !enter_false_arm(ਟੁਕੜਾ(ir, after, label_end - after)) {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+                at = label_end + 1;
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ has_trap_label[0] {
+                    ਰੱਖ trap_end = find_byte(ir, after, 10);
+                    ਰੱਖ label = ਟੁਕੜਾ(ir, after, trap_end - after);
+                    ਰੱਖ trap_body = "call void @llvm.trap()\nunreachable\n";
+                    ਜੇ label_definition(label) != trap_label[0] ||
+                        ਟੁਕੜਾ(ir, trap_end + 1, ਲੰਬਾਈ(trap_body)) != trap_body {
+                        ਵਾਪਸ ਝੂਠ;
+                    }
+                    after = trap_end + 1 + ਲੰਬਾਈ(trap_body);
+                }
+                ਜੇ ਟੁਕੜਾ(ir, after, 2) != "}\n" ||
+                    ਟੁਕੜਾ(ir, after + 2, ਲੰਬਾਈ(ir) - after - 2) != tail { ਵਾਪਸ ਝੂਠ; }
+                ਰੱਖ trap_offset = code_length[0];
+                emit(2831, 2); // ud2
+                ਜੇ bad_output[0] { ਵਾਪਸ ਝੂਠ; }
+                patch_guards(trap_offset);
+                ਵਾਪਸ ਸੱਚ;
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ begins(line, "br i1 ") {
             ਜੇ end + 1 >= ਲੰਬਾਈ(ir) { ਵਾਪਸ ਝੂਠ; }
             ਰੱਖ next_end = find_byte(ir, end + 1, 10);
-            ਜੇ !emit_guard(line, ਟੁਕੜਾ(ir, end + 1, next_end - end - 1)) { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, next_end - end - 1));
+            ਜੇ !emit_conditional(line, following) { ਵਾਪਸ ਝੂਠ; }
             at = next_end + 1;
         } ਨਹੀਂਤਾਂ {
             ਜੇ !instruction(line) { ਵਾਪਸ ਝੂਠ; }
