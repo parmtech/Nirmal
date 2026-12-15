@@ -31,7 +31,8 @@ emit_linux_host_ir() {
     destination=$4
     shift 4
     status=0
-    "$emitter" "$compiler_dir/native/emitter-linux.nirmal" "$startup" \
+    "$emitter" "$compiler_dir/native/utf8-memory.nirmal" \
+        "$compiler_dir/native/emitter-linux.nirmal" "$startup" \
         --driver-strict --single-core --driver-library "$@" \
         --extern-symbol linux_arg=link_linux_arg \
         --extern-symbol native_open=link_linux_open --extern-symbol native_read=link_linux_read \

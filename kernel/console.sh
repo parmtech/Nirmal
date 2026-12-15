@@ -6,11 +6,24 @@ console_images() {
     local -a bare=(-ffreestanding -fno-stack-protector -fno-pie -fno-builtin
                    -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
     local -a ldflags=(-m elf_x86_64 -nostdlib -z noexecstack -z max-page-size=4096 --build-id=none)
-    local -a defs=() disk=()
+    local -a defs=() disk=() app_io=("$out/app-io.o")
     kernel_payload "$opt" kernel/shell.nirmal "$out/words-$opt.o" --single-core --export ਸਮਝੋ=op
     kernel_payload "$opt" kernel/calc.nirmal "$out/sum-$opt.o" --entry ਮੁੱਖ
     kernel_payload "$opt" kernel/greet.nirmal "$out/greeting-$opt.o" --entry ਮੁੱਖ
-    cc "${ccflags[@]}" "${bare[@]}" -Os -c kernel/app_io.c -o "$out/app-io.o"
+    if [[ -n "$native_kit" ]]; then
+        local status=0
+        "$native_kit/nirmal-emitter" compiler/native/utf8-memory.nirmal kernel/app_io.nirmal \
+            --driver-strict --single-core --driver-library \
+            --extern-symbol console_request=console_request --extern-symbol console_address=console_address \
+            --extern-symbol console_lines=console_lines --extern-symbol console_input_error=console_input_error \
+            > "$out/app-io.ll" || status=$?
+        [[ "$status" == 42 ]]
+        "$native_kit/nirmal-native" "$out/app-io.ll" --emit-object --emitter-runtime > "$out/app-io.o"
+        as --64 kernel/app_io.s -o "$out/app-io-shim.o"
+        app_io+=("$out/app-io-shim.o")
+    else
+        cc "${ccflags[@]}" "${bare[@]}" -Os -c kernel/app_io.c -o "$out/app-io.o"
+    fi
     cc "${ccflags[@]}" "${bare[@]}" -Os -c kernel/shell.c -o "$out/adapter.o"
     for unit in shell calc; do
         as --64 "kernel/$unit.s" -o "$out/$unit-entry.o"
@@ -20,7 +33,7 @@ console_images() {
     ld "${ldflags[@]}" -T kernel/user.ld -o "$out/calc-$opt.elf64" \
         "$out/calc-entry.o" "$out/sum-$opt.o"
     ld "${ldflags[@]}" -T kernel/shell.ld -o "$out/greet-$opt.elf64" \
-        "$out/calc-entry.o" "$out/greeting-$opt.o" "$out/app-io.o"
+        "$out/calc-entry.o" "$out/greeting-$opt.o" "${app_io[@]}"
     for unit in shell calc greet; do
         base="$out/$unit-$opt"
         nm -u "$base.elf64" > "$base.undefined"

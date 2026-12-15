@@ -3268,6 +3268,7 @@
     ਜੇ name == "pub7216972" { ਵਾਪਸ "nirmal_arg"; }
     ਜੇ name == "pub31355315" { ਵਾਪਸ "nirmal_write"; }
     ਜੇ name == "pub26664926" { ਵਾਪਸ "nirmal_read_file"; }
+    ਜੇ name == "pub7756057" { ਵਾਪਸ "nirmal_read"; }
     ਵਾਪਸ name;
 }
 
@@ -3288,6 +3289,7 @@
         ਜੇ (alias == "nirmal_argc" && (result != 0 || signature != "()")) ||
             (alias == "nirmal_arg" && (result != 5 || signature != "(i32 %p0,ptr %p1)")) ||
             (alias == "nirmal_write" && (result != 0 || signature != "(ptr %p0,i32 %p1)")) ||
+            (alias == "nirmal_read" && (result != 5 || signature != "(ptr %p0)")) ||
             (alias == "nirmal_read_file" && (result != 5 || signature != "(ptr %p0,i32 %p1,ptr %p2)")) ||
             find_import(ir, alias) >= 0 { ਵਾਪਸ -1; }
     }
@@ -3801,6 +3803,34 @@
     ਵਾਪਸ runtime_export(names, name, start);
 }
 
+ਕੰਮ memory_fill_bytes() {
+    emit(16288073, 3); // mov r8,rdi (save the return pointer)
+    emit(13732168, 3); // mov rcx,rdx
+    emit(61577, 2); // mov eax,esi
+    emit(11203580, 3); // cld; rep stosb
+    emit(12618060, 3); // mov rax,r8
+    emit(195, 1);
+}
+
+ਕੰਮ memory_copy_bytes() {
+    emit(16288072, 3); // mov rax,rdi (return the destination)
+    emit(13732168, 3); // mov rcx,rdx
+    emit(10810364, 3); // cld; rep movsb
+    emit(195, 1);
+}
+
+// Bounded spans are checked by the caller. This object needs only the
+// SysV call convention and has no Linux process-entry dependencies.
+ਕੰਮ write_native_memory() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ names = "native_copy_bytesnative_fill_bytes";
+    memory_copy_bytes();
+    ਜੇ !runtime_export(names, "native_copy_bytes", 0) { ਵਾਪਸ 2; }
+    ਰੱਖ start = code_length[0];
+    memory_fill_bytes();
+    ਜੇ bad_output[0] || !runtime_export(names, "native_fill_bytes", start) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ);
+}
+
 ਕੰਮ write_runtime(native: ਤਰਕ) -> ਪੂਰਨ੩੨ {
     ਬਦਲ names = "_startlink_linux_arglink_linux_bufferlink_linux_openlink_linux_readlink_linux_writelink_linux_closememsetpub7960271";
     ਬਦਲ main_name = "pub7960271"; // Public ABI for link_main(i32, i64).
@@ -3854,12 +3884,7 @@
 
     // LLVM can lower a zero-fill loop to the SysV memset ABI.
     start = code_length[0];
-    emit(16288073, 3); // mov r8,rdi (save the return pointer)
-    emit(13732168, 3); // mov rcx,rdx
-    emit(61577, 2); // mov eax,esi
-    emit(11203580, 3); // cld; rep stosb
-    emit(12618060, 3); // mov rax,r8
-    emit(195, 1);
+    memory_fill_bytes();
     ਜੇ !runtime_export(names, "memset", start) { ਵਾਪਸ 2; }
 
     ਜੇ native {
@@ -3891,10 +3916,7 @@
         ਜੇ !runtime_export(names, "native_pointer", start) { ਵਾਪਸ 2; }
 
         start = code_length[0];
-        emit(16288072, 3); // mov rax,rdi (return the destination)
-        emit(13732168, 3); // mov rcx,rdx
-        emit(10810364, 3); // cld; rep movsb
-        emit(195, 1);
+        memory_copy_bytes();
         ਜੇ !runtime_export(names, "memcpy", start) { ਵਾਪਸ 2; }
     }
     import_at[0] = ਲੰਬਾਈ(names) - ਲੰਬਾਈ(main_name);
@@ -3999,6 +4021,7 @@
         ਜੇ input == "--write-emitter-system" { ਵਾਪਸ 8; }
         ਜੇ input == "--write-driver-process-system" { ਵਾਪਸ 9; }
         ਜੇ input == "--write-driver-file-system" { ਵਾਪਸ 10; }
+        ਜੇ input == "--write-native-memory" { ਵਾਪਸ 11; }
         ਵਾਪਸ 0;
     }
     ਜੇ flag == "--emit-object" {
@@ -4016,6 +4039,7 @@
     ਜੇ mode == 8 { ਵਾਪਸ write_emitter_system(); }
     ਜੇ mode == 9 { ਵਾਪਸ write_driver_process_system(); }
     ਜੇ mode == 10 { ਵਾਪਸ write_driver_file_system(); }
+    ਜੇ mode == 11 { ਵਾਪਸ write_native_memory(); }
     ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 || mode == 7 {
         ਜੇ !translate_object(ir, mode) { ਵਾਪਸ 2; }
         ਵਾਪਸ write_object(ir, object_entry_name(mode == 6), mode == 7);

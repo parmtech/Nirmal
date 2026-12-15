@@ -15,7 +15,22 @@ user_images() {
     readelf -hlsW "$user.elf64" > "$user.txt"
     grep -Eq 'GLOBAL.* nirmal_export_user_byte$' "$user.txt"
     objdump -dr "$user.elf64" > "$user.disasm"
-    cc "${flags[@]}" "${bare[@]}" "-$opt" -c kernel/loader.c -o "$out/loader-$opt.o"
+    if [[ -n "$native_kit" ]]; then
+        local status=0
+        "$native_kit/nirmal-emitter" kernel/loader.nirmal --driver-strict --single-core --driver-library \
+            --extern-symbol loader_copy=native_copy_bytes --extern-symbol loader_fill=native_fill_bytes \
+            > "$out/loader-$opt.ll" || status=$?
+        [[ "$status" == 42 ]]
+        "$native_kit/nirmal-native" "$out/loader-$opt.ll" --emit-object --driver-library \
+            > "$out/loader-nirmal-$opt.o"
+        "$native_kit/nirmal-native" --write-native-memory > "$out/loader-memory-$opt.o"
+        ld -r -m elf_x86_64 -o "$out/loader-$opt.o" "$out/loader-nirmal-$opt.o" "$out/loader-memory-$opt.o"
+        # Keep the established C ABI for the remaining kernel supervisors.
+        objcopy --redefine-sym pub32177886=load_user --redefine-sym pub21537221=user_range \
+            "$out/loader-$opt.o"
+    else
+        cc "${flags[@]}" "${bare[@]}" "-$opt" -c kernel/loader.c -o "$out/loader-$opt.o"
+    fi
     cc "${flags[@]}" -O2 -no-pie kernel/loader_test.c "$out/loader-$opt.o" -o "$out/loader-$opt-test"
     "$out/loader-$opt-test" "$user.elf64" | tee -a "$out/status.log"
     as --64 -o "$user-image.o" - <<ASM

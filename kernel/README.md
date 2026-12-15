@@ -44,9 +44,19 @@ ring-3 process isolation, Punjabi console and disk persistence, the exact
 `NIRMAL_BOOT_OK` marker, and a guest `#UD` at the generated checked-add
 instruction. The native backend generates the allocator, timer, scheduler,
 job, queue, user, serial, shell recognizer, calculator and greeting payload
-objects. Console writes split at user-page boundaries, as the syscall
-validates one page per request. The C kernel supervisors and guest adapters
-and the GNU tools for the Multiboot shim and final images are still used.
+objects. In this mode, `loader.nirmal` validates ELF images and loads code
+pages, and `app_io.nirmal` handles the greeting app's bounded console
+I/O and UTF-8 validation. A small x86-64 shim connects it to the ring-3
+syscall interface. Writes split at user-page boundaries, as the kernel
+validates one page per request. The kernel supervisors and shell adapter
+still use C. GNU tools build the Multiboot shim and final images.
+
+In nine alternating runs that loaded the same greeting ELF 20,000 times,
+the Nirmal loader using native bulk copy and fill had a median runtime
+of 35.495 ms, compared with 145.659 ms for the GCC-built C loader and
+108.861 ms for Clang. All three returned the same checksum and had the
+same measured peak RSS of 640 KiB. The Nirmal loader object was 7,616
+bytes compared with 2,072 and 1,728 bytes.
 
 ## Boot contract
 

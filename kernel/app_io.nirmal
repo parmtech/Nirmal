@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: Apache-2.0
+// Ring-3 console text for native-compiled applications. The syscall ABI
+// validates at most 128 output bytes inside one user-owned page.
+ਬਾਹਰੀ ਕੰਮ console_request(service: ਪੂਰਨ੬੪, data: *ਬਦਲ ਕੁਦਰਤੀ੮, length: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ console_address(data: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ console_lines() -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਬਾਹਰੀ ਕੰਮ console_input_error();
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ lines_used: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ print_console_bytes(data: *ਬਦਲ ਕੁਦਰਤੀ੮, length: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ done = 0;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ done < length {
+            ਰੱਖ current = data + done;
+            ਰੱਖ address = console_address(current);
+            ਰੱਖ page: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(address & 4095);
+            ਬਦਲ chunk = length - done;
+            ਜੇ chunk > 128 { chunk = 128; }
+            ਜੇ chunk > 4096 - page { chunk = 4096 - page; }
+            ਰੱਖ request: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(chunk);
+            ਜੇ console_request(1, current, request) != request { ਵਾਪਸ -1; }
+            done = done + chunk;
+        }
+    }
+    ਵਾਪਸ length;
+}
+
+ਜਨਤਕ ਕੰਮ nirmal_write(data: *ਬਦਲ ਕੁਦਰਤੀ੮, length: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ length == 0 { ਵਾਪਸ 0; }
+    ਜੇ length < 0 || data == ਖਾਲੀਪਤਾ { ਵਾਪਸ -1; }
+    ਵਾਪਸ print_console_bytes(data, length);
+}
+
+ਕੰਮ read_console_line(index: ਪੂਰਨ੩੨, out: *ਬਦਲ ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮ {
+    ਰੱਖ base = console_lines();
+    ਅਸੁਰੱਖਿਅਤ {
+        ਰੱਖ data = base + index * 255;
+        ਰੱਖ received = console_request(4, data, 255);
+        ਜੇ received < 0 || received > 255 {
+            console_input_error();
+            ਵਾਪਸ ਖਾਲੀਪਤਾ;
+        }
+        ਰੱਖ length: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(received);
+        ਜੇ !utf8_valid(data, length) {
+            console_input_error();
+            ਵਾਪਸ ਖਾਲੀਪਤਾ;
+        }
+        *out = length;
+        ਵਾਪਸ data;
+    }
+}
+
+ਜਨਤਕ ਕੰਮ nirmal_read(out: *ਬਦਲ ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮ {
+    ਰੱਖ index = lines_used[0];
+    ਜੇ index >= 8 {
+        console_input_error();
+        ਵਾਪਸ ਖਾਲੀਪਤਾ;
+    }
+    ਰੱਖ next = index + 1;
+    lines_used[0] = next;
+    ਵਾਪਸ read_console_line(index, out);
+}
