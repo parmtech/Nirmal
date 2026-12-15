@@ -9,6 +9,10 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_kind: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_offset: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_defined: [ਤਰਕ; 2048];
+// Separate address, value, and label names into fixed-size function-local tables.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_keys: [ਪੂਰਨ੩੨; 3072];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_epochs: [ਪੂਰਨ੩੨; 3072];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_epoch: [ਪੂਰਨ੩੨; 1];
 // Private module storage lives in one zero-filled ELF section.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_size: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_length: [ਪੂਰਨ੩੨; 1024];
@@ -131,11 +135,32 @@
         ਜੇ digit >= 48 && digit <= 57 { digit = digit - 48; }
         ਨਹੀਂਤਾਂ ਜੇ digit >= 97 && digit <= 122 { digit = digit - 87; }
         ਨਹੀਂਤਾਂ { ਵਾਪਸ -1; }
+        // Reject a name that would overflow the signed accumulator.
+        ਜੇ index > 59652323 || (index == 59652323 && digit > 19) { ਵਾਪਸ -1; }
         index = index * 36 + digit;
-        ਜੇ index >= 1024 { ਵਾਪਸ -1; }
         at = at + 1;
     }
     ਵਾਪਸ index;
+}
+
+ਕੰਮ local_name_slot(index: ਪੂਰਨ੩੨, bank: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ index < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ epoch = local_name_epoch[0];
+    ਬਦਲ slot = index & 1023;
+    ਬਦਲ probes = 0;
+    ਜਦਤੱਕ probes < 1024 {
+        ਰੱਖ at = bank + slot;
+        ਜੇ local_name_epochs[at] != epoch {
+            local_name_keys[at] = index;
+            local_name_epochs[at] = epoch;
+            ਵਾਪਸ slot;
+        }
+        ਜੇ local_name_keys[at] == index { ਵਾਪਸ slot; }
+        slot = (slot + 1) & 1023;
+        probes = probes + 1;
+    }
+    bad_output[0] = ਸੱਚ;
+    ਵਾਪਸ -1;
 }
 
 // %v names denote addresses and %t names denote SSA values.
@@ -144,9 +169,13 @@
         ਵਾਪਸ -1;
     }
     ਰੱਖ index = base36_id(name, 2, ਲੰਬਾਈ(name));
-    ਜੇ index < 0 { ਵਾਪਸ -1; }
-    ਜੇ prefix == 116 { ਵਾਪਸ index + 1024; }
-    ਵਾਪਸ index;
+    ਜੇ prefix == 116 {
+        ਰੱਖ slot = local_name_slot(index, 1024);
+        ਜੇ slot < 0 { ਵਾਪਸ -1; }
+        ਵਾਪਸ slot + 1024;
+    }
+    ਜੇ prefix == 76 { ਵਾਪਸ local_name_slot(index, 2048); }
+    ਵਾਪਸ local_name_slot(index, 0);
 }
 
 ਕੰਮ label_definition(line: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
@@ -154,7 +183,7 @@
     ਜੇ length < 3 || ਬਾਈਟ(line, 0) != 76 || ਬਾਈਟ(line, length - 1) != 58 {
         ਵਾਪਸ -1;
     }
-    ਵਾਪਸ base36_id(line, 1, length - 1);
+    ਵਾਪਸ local_name_slot(base36_id(line, 1, length - 1), 2048);
 }
 
 ਕੰਮ reserve_slot(id: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -1489,6 +1518,7 @@
 }
 
 ਕੰਮ reset_function_state() {
+    local_name_epoch[0] = local_name_epoch[0] + 1;
     slots_used[0] = 0;
     param_count[0] = 0;
     return_kind[0] = 0;
@@ -2274,8 +2304,8 @@
 }
 
 ਕੰਮ compile_entry(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, inline_frame: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    reset_function_state();
     ਜੇ inline_frame {
-        reset_function_state();
         is_helper[0] = ਝੂਠ;
         entry_offset[0] = code_length[0];
         begin_frame();

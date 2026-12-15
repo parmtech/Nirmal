@@ -653,3 +653,25 @@ each tool's chosen output for the same source behavior.
 | Clang 18.1.8 | 169.024 | 93,836 | 0.910 | 14,472 |
 | Rust 1.88 | 221.866 | 111,648 | 1.105 | 344,816 |
 | Zig 0.15.2 | 227.343 | 98,436 | 0.297 | 4,856 |
+
+The native backend now maps module-wide temporary names, local addresses,
+and labels to separate per-function tables. Each table can hold 1,024
+distinct names. Numerically large names and hash collisions are accepted
+within those bounds. The installed tests rename all three kinds of
+identifiers to colliding values above the old limit and compare the
+resulting object byte for byte. An identifier that overflows signed
+32-bit parsing is rejected without an object.
+
+On a matched rerun of the 640-function chain, both native versions
+produced the same executable. The benchmark uses the same seven-build,
+41-run procedure.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native, function-local names | 4.654 | 1,308 | 0.243 | 22,599 |
+| Nirmal native, previous | 4.813 | 1,308 | 0.263 | 22,599 |
+| Nirmal LLVM | 126.312 | 86,044 | 0.852 | 22,520 |
+| GCC 14.2 | 66.168 | 18,176 | 0.675 | 14,384 |
+| Clang 18.1.8 | 136.311 | 93,912 | 0.707 | 14,472 |
+| Rust 1.88 | 177.954 | 111,744 | 0.934 | 344,816 |
+| Zig 0.15.2 | 179.531 | 98,488 | 0.220 | 4,856 |

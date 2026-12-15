@@ -1486,6 +1486,30 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         execute(direct, expected)
         execute(reference, expected)
 
+    # The emitter numbers names across the module. High and colliding
+    # names must still refer to distinct values within each function.
+    private_ir = compile("emit-ir", source, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
+    def sparse_name(match):
+        number = int(match[2], 36) * 1024 + 1024
+        digits = b"0123456789abcdefghijklmnopqrstuvwxyz"
+        encoded = b""
+        while number:
+            number, digit = divmod(number, 36)
+            encoded = digits[digit:digit + 1] + encoded
+        return match[1] + encoded
+    normal_names = work / "native-normal-names.ll"
+    sparse_names = work / "native-sparse-names.ll"
+    normal_names.write_bytes(private_ir)
+    sparse_names.write_bytes(re.sub(rb"(%[tvL]|^L)([0-9a-z]+)(?=[,):=\n ])", sparse_name, private_ir,
+                                    flags=re.MULTILINE))
+    normal = subprocess.run([native_backend, normal_names], env=native_env, capture_output=True, timeout=10)
+    sparse = subprocess.run([native_backend, sparse_names], env=native_env, capture_output=True, timeout=10)
+    assert normal.returncode == sparse.returncode == 0 and sparse.stdout == normal.stdout
+    overlong_name = work / "native-overlong-name.ll"
+    overlong_name.write_bytes(private_ir.replace(b"%v0", b"%vzzzzzzzz"))
+    refused = subprocess.run([native_backend, overlong_name], env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and not refused.stdout
+
     long_chain = work / "native-large-code.nirmal"
     count = 640
     long_chain.write_text(
