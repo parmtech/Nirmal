@@ -66,10 +66,16 @@ def main():
     ]
     rows = []
     holds = 0
+    stock_losses = []
     for fixture in first['workloads']:
         notes = classify(reports, fixture)
         holds += bool(notes)
         data = [r['workloads'][fixture] for r in reports]
+        if not all(
+            run[CANDIDATE]['median_ms'] < min(run[name]['median_ms'] for name in PEERS)
+            for run in data
+        ):
+            stock_losses.append(fixture)
         old_runtime = median(r[BASELINE]['median_ms'] for r in data)
         new_runtime = median(r[CANDIDATE]['median_ms'] for r in data)
         fastest = min(PEERS, key=lambda n: median(r[n]['median_ms'] for r in data))
@@ -84,10 +90,14 @@ def main():
     max_time = max(row['max_ms'] for row in steady)
     max_rss = max(row['max_peak_rss_kib'] for row in steady)
     ceilings = after < 10000 and max_time < 1.5 and max_rss < 150
-    verdict = 'HOLD' if holds or after > before or not ceilings else 'Ready for review'
+    verdict = 'HOLD' if holds or stock_losses or after > before or not ceilings else 'Ready for review'
     summary = [
         '# Dreamer comparison', '',
-        f'**{verdict}.** {holds} workloads have a repeatable regression flag.', '',
+        f'**{verdict}.** {holds} workloads have a repeatable regression flag.',
+        f'Beat every stock peer in every run order on {len(rows) - len(stock_losses)}/{len(rows)} workloads.',
+        *(['Workloads without a repeated stock lead: ' + ', '.join(stock_losses) + '.']
+          if stock_losses else []),
+        '',
         f'Executable size {before:,} → {after:,} bytes. Smallest stock rules peer {best_size:,} bytes.',
         *([f'Smallest peer after applying the same section-header removal: {min(matched_sizes):,} bytes.']
           if matched_sizes else []),
