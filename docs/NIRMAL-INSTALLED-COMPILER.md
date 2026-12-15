@@ -49,7 +49,8 @@ cannot make a local readable on the zero-iteration path. Overflow guards
 can appear before, within, or after these structures. A loop can also start
 on the remaining path after the other branch returns. A resolved
 conditional or completed loop can be followed by another conditional
-with a separate initialization state. Inside the loop, a
+with a separate initialization state. Consecutive one-arm conditionals
+retain their updates to preexisting locals and hide arm-only values. Inside the loop, a
 conditional with one or two arms can rejoin the next iteration without
 publishing values defined only in one arm. An arm can return directly
 from the function, with the remaining arm continuing. Loop exits
@@ -581,3 +582,17 @@ run includes process startup.
 | Clang 18.1.8 | 67.044 | 92,232 | 0.732 | 14,472 |
 | Rust 1.88 | 108.580 | 94,516 | 0.976 | 344,816 |
 | Zig 0.15.2 | 107.927 | 97,072 | 0.248 | 4,928 |
+
+The one-arm branch probe used a sequence drawn from the backend's
+stack-slot allocator and returned 42. The peer programs retained
+equivalent volatile accesses. These are medians of seven builds and 41
+runs. The short run includes process startup.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 2.791 | 1,052 | 0.244 | 929 |
+| Nirmal LLVM | 75.934 | 81,668 | 0.823 | 22,520 |
+| GCC 14.2 | 32.434 | 13,824 | 0.784 | 14,384 |
+| Clang 18.1.8 | 64.443 | 91,068 | 0.733 | 14,472 |
+| Rust 1.88 | 108.522 | 94,380 | 1.038 | 344,816 |
+| Zig 0.15.2 | 121.531 | 97,080 | 0.242 | 4,856 |

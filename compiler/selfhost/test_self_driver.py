@@ -1346,6 +1346,28 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         execute(direct, expected)
         execute(reference, expected)
 
+    slot_probe = (
+        "ਕੰਮ reserve(kind: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਜੇ kind < 0 { ਵਾਪਸ 1; } "
+        "ਬਦਲ slots = 1; "
+        "ਜੇ (kind >= 6 && kind < 17) || kind == 24 || kind == 29 || (kind >= 33 && kind <= 35) "
+        "{ slots = slots + 1; } "
+        "ਜੇ kind == 26 { slots = slots + 3; } ਵਾਪਸ slots + 40; }\n"
+    )
+    for kind, expected in ((-1, 1), (5, 41), (8, 42), (17, 41), (24, 42), (26, 44), (33, 42), (36, 41)):
+        source = work / f"native-one-arm-{kind}.nirmal"
+        source.write_text(slot_probe + f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ reserve({kind}); }}\n",
+                          encoding="utf-8")
+        direct = work / f"one-arm-native-{kind}"
+        obj = work / f"one-arm-{kind}.o"
+        linked = work / f"one-arm-linked-{kind}"
+        reference = work / f"one-arm-llvm-{kind}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
     array = root / "benchmarks" / "src" / "array.nirmal"
     array_source = array.read_text(encoding="utf-8")
     array_ir = compile("emit-ir", array, None, "--entry", "ਮੁੱਖ", "--single-core").stdout

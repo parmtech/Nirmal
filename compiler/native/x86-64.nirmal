@@ -1532,8 +1532,8 @@
 }
 
 // An inline conditional region has one evaluated arm and a bypass edge.
-// Short-circuit expressions merge a Boolean. A one-arm if in a loop body
-// merges control only. Within the evaluated arm, guards can exit to trap.
+// Short-circuit expressions merge a Boolean. A one-arm if merges control
+// only. Within the evaluated arm, guards can exit to trap.
 ਕੰਮ emit_conditional_region(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨,
                           current: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ depth >= 8 { ਵਾਪਸ -1; }
@@ -1582,7 +1582,11 @@
     ਰੱਖ eq = find_byte(phi, 0, 61);
     ਰੱਖ prefix = "=phi i1 [";
     ਰੱਖ has_phi = ਟੁਕੜਾ(phi, eq, ਲੰਬਾਈ(prefix)) == prefix;
-    ਜੇ !has_phi && (skip_true || loop_state[0] != 2) { ਵਾਪਸ 0; }
+    ਜੇ !has_phi && skip_true { ਵਾਪਸ 0; }
+    // A local join cannot consume a pending outer edge or a loop exit.
+    ਜੇ (pending_arm[0] || loop_state[0] == 2) && join == arm_label[0] {
+        ਵਾਪਸ 0;
+    }
     ਬਦਲ result = -1;
     ਬਦਲ value = "";
     ਜੇ has_phi {
