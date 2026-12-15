@@ -39,17 +39,18 @@ the shared trap on overflow. Signed division and
 remainder trap on a zero divisor and on the signed minimum divided by −1.
 A single `ਜੇ`/`ਨਹੀਂਤਾਂ` can return from either arm or rejoin at a shared
 continuation. At the join, a local is readable only if all incoming paths
-initialized it. A single `ਜਦਤੱਕ` loop with a straight-line body also works. A single
-short-circuit `&&` or `||` expression can merge the bypass value and the
-value of its evaluated right operand, including in a loop condition.
+initialized it. A single `ਜਦਤੱਕ` loop with a straight-line body also works. Nested
+short-circuit `&&` and `||` expressions can merge the bypass value and the
+value of their evaluated right operand, including in a loop condition.
 The right operand can contain checked arithmetic. Its temporary values
 remain local to that operand.
 The loop exit uses the condition's state, so a store inside the body alone
 cannot make a local readable on the zero-iteration path. Overflow guards
 can appear before, within, or after these structures. A loop can also start
-on the remaining path after the other branch returns. Nested ordinary
-branches inside a loop, early loop exits, and unsupported IR fail before
-publication. Signed i64 locals and values support checked addition,
+on the remaining path after the other branch returns. Inside the loop, a
+one-arm conditional can rejoin the next iteration without publishing
+values defined only in its body. Two-arm loop conditions with a shared
+continuation and early loop exits remain outside this subset. Signed i64 locals and values support checked addition,
 subtraction and multiplication, bitwise AND/OR/XOR, comparisons, and checked
 narrowing to i32. Both integer widths support left and right shifts, with
 out-of-range counts trapping before the machine shift. Internal calls support up to six i32, i64 or i1 parameters,
@@ -534,3 +535,17 @@ includes process startup.
 | Clang 18.1.8 | 67.022 | 91,872 | 0.720 | 14,472 |
 | Rust 1.88 | 105.344 | 98,828 | 1.002 | 344,816 |
 | Zig 0.15.2 | 110.624 | 97,080 | 0.246 | 4,856 |
+
+A 100,000-iteration conditional-loop probe added to one array element
+during 33,333 iterations and returned 159. Peer builds used equivalent
+volatile storage. These are medians of seven builds and 41 runs, with
+process startup included.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 2.906 | 1,052 | 0.606 | 618 |
+| Nirmal LLVM | 83.017 | 82,916 | 0.827 | 22,544 |
+| GCC 14.2 | 39.672 | 14,592 | 0.765 | 14,384 |
+| Clang 18.1.8 | 63.023 | 92,764 | 0.755 | 14,472 |
+| Rust 1.88 | 106.216 | 98,492 | 0.973 | 344,816 |
+| Zig 0.15.2 | 117.733 | 97,012 | 0.261 | 4,856 |

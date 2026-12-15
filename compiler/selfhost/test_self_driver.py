@@ -1204,6 +1204,51 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     run("build", many_helpers, "--native", "-o", many_binary, env=native_env)
     execute(many_binary)
 
+    loop_condition = (
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ total: [ਪੂਰਨ੩੨; 1];\n"
+        "ਕੰਮ run(limit: ਪੂਰਨ੩੨, threshold: ਪੂਰਨ੩੨, delta: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+        "ਬਦਲ i = 0; ਅਸੁਰੱਖਿਅਤ { ਜਦਤੱਕ i < limit { "
+        "ਜੇ i < threshold { total[0] = total[0] + delta; } "
+        "i = i + 1; } ਵਾਪਸ total[0] & 255; } }\n"
+    )
+    for name, limit, threshold, delta, expected in (
+        ("zero", 0, 10, 3, 0),
+        ("none", 12, 0, 3, 0),
+        ("some", 12, 7, 3, 21),
+        ("all", 12, 12, 3, 36),
+        ("skip-overflow", 2, 1, 2147483647, 255),
+        ("take-overflow", 2, 2, 2147483647, -signal.SIGILL),
+    ):
+        source = work / f"native-loop-conditional-{name}.nirmal"
+        source.write_text(
+            loop_condition +
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ run({limit},{threshold},{delta}); }}\n", encoding="utf-8",
+        )
+        direct = work / f"loop-conditional-native-{name}"
+        obj = work / f"loop-conditional-{name}.o"
+        linked = work / f"loop-conditional-linked-{name}"
+        reference = work / f"loop-conditional-llvm-{name}"
+        run("build", source, "--native", "--single-core", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--single-core", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    for value, expected in ((0, 1), (1, 42), (5, -signal.SIGILL)):
+        source = work / f"native-nested-short-{value}.nirmal"
+        source.write_text(
+            "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਜੇ x > 0 && (x < 5 || x + 2147483647 > 0) "
+            "{ ਵਾਪਸ 42; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 1; } }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({value}); }}\n", encoding="utf-8",
+        )
+        direct = work / f"nested-short-native-{value}"
+        reference = work / f"nested-short-llvm-{value}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
     array = root / "benchmarks" / "src" / "array.nirmal"
     array_source = array.read_text(encoding="utf-8")
     array_ir = compile("emit-ir", array, None, "--entry", "ਮੁੱਖ", "--single-core").stdout

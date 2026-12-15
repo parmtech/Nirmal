@@ -27,7 +27,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ trap_label: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ has_trap_label: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ used_label: [ਤਰਕ; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ short_saved_kind: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ short_saved_kind: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ short_join_label: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ saved_kind: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ has_split: [ਤਰਕ; 1];
@@ -1531,11 +1531,13 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-// A short-circuit expression branches around one RHS block and merges
-// its value with the constant from the bypass edge. Overflow guards may
-// split the RHS into more blocks, but those guards can only exit to trap.
-ਕੰਮ emit_short_condition(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨,
-                          current: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+// An inline conditional region has one evaluated arm and a bypass edge.
+// Short-circuit expressions merge a Boolean. A one-arm if in a loop body
+// merges control only. Within the evaluated arm, guards can exit to trap.
+ਕੰਮ emit_conditional_region(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨,
+                          current: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ depth >= 8 { ਵਾਪਸ -1; }
+    ਰੱਖ saved = depth * 2048;
     ਰੱਖ first = find_byte(line, 6, 44);
     ਰੱਖ second = find_byte(line, first + 7, 44);
     ਜੇ second + 7 >= ਲੰਬਾਈ(line) || ਟੁਕੜਾ(line, first, 7) != ",label " ||
@@ -1552,11 +1554,12 @@
         ਵਾਪਸ 0;
     }
 
-    // Preflight without changing code or compiler state. Ordinary branches
-    // and guards continue through the existing paths when no phi is present.
+    // Distinguish a join from the usual branch and trap paths before
+    // emitting any instructions.
     ਬਦਲ at = rhs_at;
     ਬਦਲ right = following;
     ਬਦਲ tail = -1;
+    ਬਦਲ previous = "";
     ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) && tail < 0 {
         ਰੱਖ end = find_byte(ir, at, 10);
         ਰੱਖ next = ਟੁਕੜਾ(ir, at, end - at);
@@ -1565,37 +1568,45 @@
         }
         ਰੱਖ label = label_definition(next);
         ਜੇ label == join { tail = at; }
-        ਨਹੀਂਤਾਂ ਜੇ label >= 0 { right = label; }
+        ਨਹੀਂਤਾਂ {
+            ਜੇ label >= 0 { right = label; }
+            previous = next;
+        }
         at = end + 1;
     }
-    ਜੇ tail < 0 { ਵਾਪਸ 0; }
+    ਜੇ tail < 0 || !begins(previous, "br label ") ||
+        slot_id(ਟੁਕੜਾ(previous, 9, ਲੰਬਾਈ(previous) - 9), 76) != join { ਵਾਪਸ 0; }
     ਰੱਖ phi_at = find_byte(ir, tail, 10) + 1;
     ਰੱਖ phi_end = find_byte(ir, phi_at, 10);
     ਰੱਖ phi = ਟੁਕੜਾ(ir, phi_at, phi_end - phi_at);
     ਰੱਖ eq = find_byte(phi, 0, 61);
     ਰੱਖ prefix = "=phi i1 [";
-    ਜੇ ਟੁਕੜਾ(phi, eq, ਲੰਬਾਈ(prefix)) != prefix { ਵਾਪਸ 0; }
-
-    ਰੱਖ result = slot_id(ਟੁਕੜਾ(phi, 0, eq), 116);
-    ਰੱਖ constant_at = eq + ਲੰਬਾਈ(prefix);
-    ਬਦਲ expected = 48;
-    ਜੇ skip_true { expected = 49; }
-    ਜੇ result < 0 || slot_defined[result] || ਬਾਈਟ(phi, constant_at) != expected ||
-        ਬਾਈਟ(phi, constant_at + 1) != 44 { ਵਾਪਸ -1; }
-    ਰੱਖ direct_end = find_byte(phi, constant_at + 2, 93);
-    ਰੱਖ direct = ਟੁਕੜਾ(phi, constant_at + 2, direct_end - constant_at - 2);
-    ਜੇ current < 0 {
-        ਜੇ direct != "%entry" { ਵਾਪਸ -1; }
-    } ਨਹੀਂਤਾਂ ਜੇ slot_id(direct, 76) != current { ਵਾਪਸ -1; }
-    ਜੇ ਟੁਕੜਾ(phi, direct_end, 3) != "],[" { ਵਾਪਸ -1; }
-    ਰੱਖ value_at = direct_end + 3;
-    ਰੱਖ comma = find_byte(phi, value_at, 44);
-    ਰੱਖ value_end = find_byte(phi, comma + 1, 93);
-    ਜੇ value_end != ਲੰਬਾਈ(phi) - 1 ||
-        slot_id(ਟੁਕੜਾ(phi, comma + 1, value_end - comma - 1), 76) != right {
-        ਵਾਪਸ -1;
+    ਰੱਖ has_phi = ਟੁਕੜਾ(phi, eq, ਲੰਬਾਈ(prefix)) == prefix;
+    ਜੇ !has_phi && (skip_true || loop_state[0] != 2) { ਵਾਪਸ 0; }
+    ਬਦਲ result = -1;
+    ਬਦਲ value = "";
+    ਜੇ has_phi {
+        result = slot_id(ਟੁਕੜਾ(phi, 0, eq), 116);
+        ਰੱਖ constant_at = eq + ਲੰਬਾਈ(prefix);
+        ਬਦਲ expected = 48;
+        ਜੇ skip_true { expected = 49; }
+        ਜੇ result < 0 || slot_defined[result] || ਬਾਈਟ(phi, constant_at) != expected ||
+            ਬਾਈਟ(phi, constant_at + 1) != 44 { ਵਾਪਸ -1; }
+        ਰੱਖ direct_end = find_byte(phi, constant_at + 2, 93);
+        ਰੱਖ direct = ਟੁਕੜਾ(phi, constant_at + 2, direct_end - constant_at - 2);
+        ਜੇ current < 0 {
+            ਜੇ direct != "%entry" { ਵਾਪਸ -1; }
+        } ਨਹੀਂਤਾਂ ਜੇ slot_id(direct, 76) != current { ਵਾਪਸ -1; }
+        ਜੇ ਟੁਕੜਾ(phi, direct_end, 3) != "],[" { ਵਾਪਸ -1; }
+        ਰੱਖ value_at = direct_end + 3;
+        ਰੱਖ comma = find_byte(phi, value_at, 44);
+        ਰੱਖ value_end = find_byte(phi, comma + 1, 93);
+        ਜੇ value_end != ਲੰਬਾਈ(phi) - 1 ||
+            slot_id(ਟੁਕੜਾ(phi, comma + 1, value_end - comma - 1), 76) != right {
+            ਵਾਪਸ -1;
+        }
+        value = ਟੁਕੜਾ(phi, value_at, comma - value_at);
     }
-    ਰੱਖ value = ਟੁਕੜਾ(phi, value_at, comma - value_at);
     ਜੇ !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
     emit(49285, 2); // test eax,eax
     ਬਦਲ condition: ਪੂਰਨ੬੪ = 132;
@@ -1604,11 +1615,12 @@
 
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 2048 {
-        short_saved_kind[i] = slot_kind[i];
+        short_saved_kind[saved + i] = slot_kind[i];
         i = i + 1;
     }
     used_label[following] = ਸੱਚ;
     at = rhs_at;
+    ਬਦਲ block = following;
     ਬਦਲ branched = ਝੂਠ;
     ਜਦਤੱਕ at < tail {
         ਰੱਖ end = find_byte(ir, at, 10);
@@ -1622,32 +1634,43 @@
         } ਨਹੀਂਤਾਂ ਜੇ begins(next, "br i1 ") {
             ਰੱਖ label_end = find_byte(ir, end + 1, 10);
             ਰੱਖ fall = label_definition(ਟੁਕੜਾ(ir, end + 1, label_end - end - 1));
-            ਰੱਖ no_comma = find_byte(next, find_byte(next, 6, 44) + 7, 44);
-            ਰੱਖ false_label = slot_id(ਟੁਕੜਾ(next, no_comma + 7, ਲੰਬਾਈ(next) - no_comma - 7), 76);
-            ਜੇ fall < 0 || fall != false_label || fall == join ||
-                !emit_conditional(next, fall) || trap_label[0] == join {
-                ਵਾਪਸ -1;
+            ਰੱਖ nested = emit_conditional_region(ir, next, label_end + 1, block, fall, depth + 1);
+            ਜੇ nested < 0 || nested > tail { ਵਾਪਸ -1; }
+            ਜੇ nested > 0 {
+                block = short_join_label[0];
+                at = nested;
+            } ਨਹੀਂਤਾਂ {
+                ਰੱਖ no_comma = find_byte(next, find_byte(next, 6, 44) + 7, 44);
+                ਰੱਖ false_label = slot_id(ਟੁਕੜਾ(next, no_comma + 7, ਲੰਬਾਈ(next) - no_comma - 7), 76);
+                ਜੇ fall < 0 || fall != false_label || fall == join ||
+                    !emit_conditional(next, fall) || trap_label[0] == join {
+                    ਵਾਪਸ -1;
+                }
+                block = fall;
+                at = label_end + 1;
             }
-            at = label_end + 1;
         } ਨਹੀਂਤਾਂ {
             ਜੇ !instruction(next, ir) { ਵਾਪਸ -1; }
             at = end + 1;
         }
     }
-    ਜੇ !branched || !emit_boolean(value) || bad_output[0] { ਵਾਪਸ -1; }
+    ਜੇ !branched || (has_phi && !emit_boolean(value)) || bad_output[0] { ਵਾਪਸ -1; }
 
-    // The skipped arm still has the left-hand Boolean in EAX.
+    // The skipped arm still has the left-hand Boolean in EAX for a phi.
     patch_displacement(skip, code_length[0]);
     i = 0;
     ਜਦਤੱਕ i < 2048 {
-        slot_kind[i] = short_saved_kind[i];
+        slot_kind[i] = short_saved_kind[saved + i];
         i = i + 1;
     }
-    ਜੇ !reserve_slot(result, 4) { ਵਾਪਸ -1; }
-    store_eax(result);
     used_label[join] = ਸੱਚ;
     short_join_label[0] = join;
-    ਵਾਪਸ phi_end + 1;
+    ਜੇ has_phi {
+        ਜੇ !reserve_slot(result, 4) { ਵਾਪਸ -1; }
+        store_eax(result);
+        ਵਾਪਸ phi_end + 1;
+    }
+    ਵਾਪਸ phi_at;
 }
 
 ਕੰਮ has_loop_back_edge(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, header: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -1730,7 +1753,7 @@
             ਜੇ end + 1 >= ਲੰਬਾਈ(ir) { ਵਾਪਸ -1; }
             ਰੱਖ next_end = find_byte(ir, end + 1, 10);
             ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, next_end - end - 1));
-            ਰੱਖ short = emit_short_condition(ir, line, next_end + 1, block, following);
+            ਰੱਖ short = emit_conditional_region(ir, line, next_end + 1, block, following, 0);
             ਜੇ short < 0 { ਵਾਪਸ -1; }
             ਜੇ short > 0 {
                 at = short;
