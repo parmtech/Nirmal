@@ -39,7 +39,8 @@ if [ -z "$backend_seed" ]; then
     owned_backend=$(mktemp "$out/.native-backend-seed.XXXXXX")
     owned_backend_ir=$(mktemp "$out/.native-backend-seed.XXXXXX.ll")
     status=0
-    "$out/nirmal-emitter" "$compiler/native/decimal-float.nirmal" "$compiler/native/x86-64.nirmal" "$compiler/native/backend-hosted.nirmal" \
+    "$out/nirmal-emitter" "$compiler/native/decimal-float.nirmal" "$compiler/native/x86-64.nirmal" \
+        "$compiler/native/kernel-shims-x86-64.nirmal" "$compiler/native/backend-hosted.nirmal" \
         --driver-strict --single-core --extern-symbol native_byte=putchar --extern-symbol native_flush=fflush \
         > "$owned_backend_ir" || status=$?
     test "$status" = 42

@@ -20,6 +20,43 @@ def section_headers(blob):
     return sections
 
 
+def shim_layout(blob):
+    sections = section_headers(blob)
+    table = struct.unpack_from("<Q", blob, 40)[0]
+    names_by_index = {(header - table) // 64: name for name, header in sections.items()}
+    text, size = struct.unpack_from("<QQ", blob, sections[b".text"] + 24)
+    symtab, symsize = struct.unpack_from("<QQ", blob, sections[b".symtab"] + 24)
+    strings = struct.unpack_from("<Q", blob, sections[b".strtab"] + 24)[0]
+    symbols = []
+    exports = {}
+    for pos in range(symtab, symtab + symsize, 24):
+        at, info, _, index, value, _ = struct.unpack_from("<IBBHQQ", blob, pos)
+        name = blob[strings + at : blob.index(0, strings + at)]
+        section = names_by_index.get(index, b"")
+        symbols.append(name or section)
+        if info >> 4 and index:
+            exports[name] = (section, value)
+    rela, relasize = struct.unpack_from("<QQ", blob, sections[b".rela.text"] + 24)
+    relocations = []
+    for pos in range(rela, rela + relasize, 24):
+        offset, info, addend = struct.unpack_from("<QQq", blob, pos)
+        relocations.append((offset, info & 0xFFFFFFFF, symbols[info >> 32], addend))
+    bss = sections.get(b".bss")
+    bss_layout = (0, 1) if bss is None else (
+        struct.unpack_from("<Q", blob, bss + 32)[0], struct.unpack_from("<Q", blob, bss + 48)[0]
+    )
+    return blob[text : text + size], exports, relocations, bss_layout
+
+
+def check_context_shims(directory):
+    with tempfile.TemporaryDirectory() as scratch:
+        legacy = Path(scratch) / "legacy.o"
+        for source, generated in (("switch.s", "switch.o"), ("rings.s", "rings-asm.o")):
+            subprocess.run(["as", "--64", Path("kernel") / source, "-o", legacy], check=True)
+            assert shim_layout((directory / generated).read_bytes()) == shim_layout(legacy.read_bytes()), source
+    print("Scheduler and ring-3 machine code, symbol addresses, relocations and BSS match GNU assembly.")
+
+
 def check_layout(original, image):
     assert original[:7] == b"\x7fELF\x02\x01\x01"
     assert image[:7] == b"\x7fELF\x01\x01\x01"
@@ -199,6 +236,7 @@ def main():
     check_guest_images(linker, directory)
     check_kernel_link(linker, directory)
     check_embedded_guests(linker, directory)
+    check_context_shims(directory)
 
 
 if __name__ == "__main__":

@@ -91,6 +91,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_length: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_offset: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_size: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_export: [ਪੂਰਨ੩੨; 1]; // One-based index of a BSS export.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_at: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_length: [ਪੂਰਨ੩੨; 1024];
@@ -3696,9 +3697,15 @@
     i = 0;
     ਜਦਤੱਕ i < export_count[0] {
         elf_le(ਜਾਂਚਬਦਲੀ(str_at), 4);
-        elf_le(18, 1); // STB_GLOBAL | STT_FUNC
-        elf_le(0, 1);
-        elf_le(1, 2); // .text section
+        ਜੇ storage_export[0] == i + 1 {
+            elf_le(17, 1); // STB_GLOBAL | STT_OBJECT
+            elf_le(0, 1);
+            elf_le(5, 2); // .bss section
+        } ਨਹੀਂਤਾਂ {
+            elf_le(18, 1); // STB_GLOBAL | STT_FUNC
+            elf_le(0, 1);
+            elf_le(1, 2); // .text section
+        }
         elf_le(ਜਾਂਚਬਦਲੀ(export_offset[i]), 8);
         elf_le(ਜਾਂਚਬਦਲੀ(export_size[i]), 8);
         str_at = str_at + ਲੰਬਾਈ(object_export_name(ir, i, emitter_runtime)) + 1;
@@ -4093,6 +4100,8 @@
         ਜੇ input == "--write-guest-start" { ਵਾਪਸ 12; }
         ਜੇ input == "--write-guest-console" { ਵਾਪਸ 13; }
         ਜੇ input == "--write-shell-start" { ਵਾਪਸ 15; }
+        ਜੇ input == "--write-kernel-switch" { ਵਾਪਸ 16; }
+        ਜੇ input == "--write-kernel-rings" { ਵਾਪਸ 17; }
         ਵਾਪਸ 0;
     }
     ਜੇ flag == "--emit-object" {
@@ -4107,7 +4116,7 @@
 }
 
 ਕੰਮ backend_is_generator(mode: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਵਾਪਸ mode == 3 || mode == 4 || (mode >= 8 && mode <= 13) || mode == 15;
+    ਵਾਪਸ mode == 3 || mode == 4 || (mode >= 8 && mode <= 13) || (mode >= 15 && mode <= 17);
 }
 
 ਕੰਮ backend_run(mode: ਪੂਰਨ੩੨, ir: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
@@ -4118,6 +4127,8 @@
     ਜੇ mode == 11 { ਵਾਪਸ write_native_memory(); }
     ਜੇ mode == 12 || mode == 15 { ਵਾਪਸ write_guest_start(mode == 15); }
     ਜੇ mode == 13 { ਵਾਪਸ write_guest_console(); }
+    ਜੇ mode == 16 { ਵਾਪਸ write_kernel_switch(); }
+    ਜੇ mode == 17 { ਵਾਪਸ write_kernel_rings(); }
     ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 || mode == 7 || mode == 14 {
         ਜੇ !translate_object(ir, mode) { ਵਾਪਸ 2; }
         ਵਾਪਸ write_object(ir, object_entry_name(mode), mode == 7, 16, 8);

@@ -52,7 +52,11 @@ user_elf_end:
 ASM
     fi
     as --64 --defsym K2_MEMORY=1 --defsym K4_USER=1 kernel/start.s -o "$user-start.o"
-    as --64 kernel/rings.s -o "$out/rings-asm.o"
+    if [[ -n "$native_kit" ]]; then
+        "$native_kit/nirmal-native" --write-kernel-rings > "$out/rings-asm.o"
+    else
+        as --64 kernel/rings.s -o "$out/rings-asm.o"
+    fi
     cc "${flags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/rings.c -o "$out/rings-$opt.o"
     cc "${flags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/guest.c -o "$out/guest-$opt.o"
     for first in 1 2; do

@@ -58,6 +58,15 @@ entry shims. The kernel supervisors and shell adapter still use C.
 The native boot build compiles those C objects for the kernel's ABI,
 with compiler-inserted CET instrumentation disabled.
 
+The native backend writes the scheduler context switch and the ring-3
+entry and trap handlers directly. The boot suite compares their machine
+code, exported symbol offsets, relocations and BSS layout against the
+GNU-assembled references before running the QEMU cases.
+Across 31 alternating builds the median scheduler object took 0.569 ms
+versus 2.056 ms for GNU `as`, and the ring-3 object took 0.573 ms versus
+2.175 ms. The native objects were 1,024 and 1,184 bytes versus 1,232
+and 1,360 bytes.
+
 Over 31 alternating links with identical kernel objects, the median
 boot marker link took 0.778 ms versus 1.855 ms for GNU `ld`. The memory
 probe took 1.746 ms versus 2.100 ms, and the disk console took 3.350 ms

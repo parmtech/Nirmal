@@ -26,7 +26,11 @@ scheduler_images() {
         test "$(wc -l < "$out/scheduler.csv")" -eq 19
     fi
     as --64 --defsym K2_MEMORY=1 --defsym K3_SCHED=1 kernel/start.s -o "$out/tasks-start.o"
-    as --64 kernel/switch.s -o "$out/switch.o"
+    if [[ -n "$native_kit" ]]; then
+        "$native_kit/nirmal-native" --write-kernel-switch > "$out/switch.o"
+    else
+        as --64 kernel/switch.s -o "$out/switch.o"
+    fi
     for variant in rr weighted; do
         base="$out/$variant-$opt"
         if [[ "$variant" == weighted ]]; then mode=(-DWEIGHTED); fi

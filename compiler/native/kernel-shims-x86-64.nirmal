@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: Apache-2.0
+// Interrupt and trap stack ABI shared with kernel/context.h and kernel/rings.h.
+
+ਕੰਮ push_context_registers() {
+    emit(93833598751059, 6); // push rbx, rcx, rdx, rsi, rdi, rbp in order
+    ਬਦਲ reg: ਪੂਰਨ੬੪ = 0;
+    ਜਦਤੱਕ reg < 8 {
+        emit(65, 1); // REX.B
+        emit(80 + reg, 1); // push r8 through r15
+        reg = reg + 1;
+    }
+}
+
+ਕੰਮ pop_context_registers() {
+    ਬਦਲ reg: ਪੂਰਨ੬੪ = 8;
+    ਜਦਤੱਕ reg > 0 {
+        reg = reg - 1;
+        emit(65, 1); // REX.B
+        emit(88 + reg, 1); // pop r15 through r8
+    }
+    emit(24870237276888925, 7); // pop rbp, rdi, rsi, rdx, rcx, rbx, rax
+}
+
+ਕੰਮ patch_short_branch(at: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨) {
+    ਰੱਖ delta = target - at - 1;
+    ਜੇ at < 0 || at >= code_length[0] || delta < -128 || delta > 127 {
+        bad_output[0] = ਸੱਚ;
+        ਵਾਪਸ;
+    }
+    code[at] = ਜਾਂਚਬਦਲੀ(delta & 255);
+}
+
+ਕੰਮ write_kernel_switch() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ exports = "k3_irqk3_requestk3_busyk3_loop_startk3_loop_endk3_spurious";
+    ਰੱਖ names = "k3_irqk3_requestk3_busyk3_loop_startk3_loop_endk3_spuriousk3_dispatch";
+    emit(80, 1); // push rax
+    emit(440, 5); // mov eax,1 (timer IRQ)
+    emit(235, 1); // jmp save_context
+    ਰੱਖ irq_to_save = code_length[0];
+    emit(0, 1);
+    ਜੇ !runtime_export(names, "k3_irq", 0) { ਵਾਪਸ 2; }
+
+    ਰੱਖ request = code_length[0];
+    emit(80, 1); // push rax
+    emit(49201, 2); // xor eax,eax (software request)
+    patch_short_branch(irq_to_save, code_length[0]);
+    // The hardware frame and 15 saved registers maintain stack alignment.
+    push_context_registers();
+    emit(252, 1); // cld
+    emit(8605434184, 7); // sub rsp,512
+    emit(154697338696, 5); // fxsave64 [rsp]
+    emit(15173960, 3); // mov rdi,rsp
+    emit(50825, 2); // mov esi,eax
+    emit(13775173, 3); // xor r10d,r10d (clobber canary after saving)
+    emit(3236892518, 4); // pxor xmm0,xmm0 (clobber SIMD canary)
+    emit(232, 1); // call k3_dispatch
+    call_site[0] = code_length[0];
+    emit(0, 4);
+    emit(12880200, 3); // mov rsp,rax (selected context)
+    emit(154831556424, 5); // fxrstor64 [rsp]
+    emit(8602812744, 7); // add rsp,512
+    pop_context_registers();
+    emit(53064, 2); // iretq
+    ਜੇ !runtime_export(names, "k3_request", request) { ਵਾਪਸ 2; }
+
+    ਰੱਖ busy = code_length[0];
+    emit(16419137, 3); // mov r10d,edi
+    emit(3345878886, 4); // movd xmm0,edi
+    emit(14364997, 3); // xor r11d,r11d
+    emit(251, 1); // sti
+    ਰੱਖ loop_start = code_length[0];
+    emit(12844873, 3); // inc r11
+    emit(16003, 3); // cmp dword [rsi],0
+    emit(116, 1); // je loop_start
+    ਰੱਖ again = code_length[0];
+    emit(0, 1);
+    patch_short_branch(again, loop_start);
+    ਰੱਖ loop_end = code_length[0];
+    emit(250, 1); // cli
+    emit(3229486950, 4); // movd eax,xmm0
+    emit(63545, 2); // cmp eax,edi
+    emit(117, 1); // jne bad_restore
+    ਰੱਖ simd_bad = code_length[0];
+    emit(0, 1);
+    emit(16398657, 3); // cmp r10d,edi
+    emit(117, 1); // jne bad_restore
+    ਰੱਖ gpr_bad = code_length[0];
+    emit(0, 1);
+    emit(14190924, 3); // mov rax,r11
+    emit(195, 1); // ret
+    patch_short_branch(simd_bad, code_length[0]);
+    patch_short_branch(gpr_bad, code_length[0]);
+    emit(49201, 2); // xor eax,eax
+    emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "k3_busy", busy) ||
+        !runtime_export(names, "k3_loop_start", loop_start) ||
+        !runtime_export(names, "k3_loop_end", loop_end) { ਵਾਪਸ 2; }
+
+    ਰੱਖ spurious = code_length[0];
+    emit(53064, 2); // iretq; a spurious xAPIC interrupt needs no EOI
+    ਜੇ !runtime_export(names, "k3_spurious", spurious) { ਵਾਪਸ 2; }
+
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("k3_dispatch");
+    import_used[0] = ਸੱਚ;
+    import_count[0] = 1;
+    call_external[0] = ਸੱਚ;
+    call_target[0] = 0;
+    call_count[0] = 1;
+    relocation_count[0] = 1;
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
+}
+
+ਕੰਮ write_kernel_rings() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ names = "user_enterrings_udrings_gprings_pfrings_callrings_stack_top";
+    // Preserve the SysV caller and remember its supervisor stack.
+    emit(23997203149575068, 7); // pushfq; push rbx, rbp, r12, r13
+    emit(1463899713, 4); // push r14, r15
+    emit(8873869640, 7); // sub rsp,528 (FXSAVE area and saved frame pointer)
+    emit(154697338696, 5); // fxsave64 [rsp]
+    emit(2199639591240, 8); // mov [rsp+512],rdi
+    emit(2459976, 3); // mov [rip+kernel_rsp],rsp
+    ਜੇ !emit_storage_displacement(0, ਝੂਠ) { ਵਾਪਸ 2; }
+    emit(263065416, 4); // fxrstor64 [rdi]
+    emit(2340966, 4); // mov ax,0x23 (user data selector)
+    emit(55438, 2); // mov ds,ax
+    emit(49294, 2); // mov es,ax
+    emit(57486, 2); // mov fs,ax
+    emit(59534, 2); // mov gs,ax
+    emit(8600915272, 7); // lea rsp,[rdi+512]
+    pop_context_registers();
+    emit(281314120, 4); // add rsp,16 (skip saved vector and error code)
+    emit(53064, 2); // iretq to ring 3
+    ਜੇ !runtime_export(names, "user_enter", 0) { ਵਾਪਸ 2; }
+
+    // Normalize the trap stack: #GP and #PF already have error codes.
+    ਰੱਖ ud = code_length[0];
+    emit(107610218, 4); // push 0; push 6
+    emit(235, 1); // jmp from_user
+    ਰੱਖ ud_to_user = code_length[0];
+    emit(0, 1);
+    ਜੇ !runtime_export(names, "rings_ud", ud) { ਵਾਪਸ 2; }
+    ਰੱਖ gp = code_length[0];
+    emit(3434, 2); // push 13
+    emit(235, 1); // jmp from_user
+    ਰੱਖ gp_to_user = code_length[0];
+    emit(0, 1);
+    ਜੇ !runtime_export(names, "rings_gp", gp) { ਵਾਪਸ 2; }
+    ਰੱਖ pf = code_length[0];
+    emit(3690, 2); // push 14
+    emit(235, 1); // jmp from_user
+    ਰੱਖ pf_to_user = code_length[0];
+    emit(0, 1);
+    ਜੇ !runtime_export(names, "rings_pf", pf) { ਵਾਪਸ 2; }
+    ਰੱਖ syscall = code_length[0];
+    emit(2154299498, 7); // push 0; push 128 (INT 0x80)
+    patch_short_branch(ud_to_user, code_length[0]);
+    patch_short_branch(gp_to_user, code_length[0]);
+    patch_short_branch(pf_to_user, code_length[0]);
+
+    emit(29790505304934, 6); // cmp word [rsp+24],0x1b (user code selector)
+    emit(117, 1); // jne kernel_fault: never attribute a kernel fault to a guest
+    ਰੱਖ kernel_fault_branch = code_length[0];
+    emit(0, 1);
+    emit(252, 1); // cld
+    emit(80, 1); // push rax
+    push_context_registers();
+    emit(1095782, 4); // mov ax,0x10 (kernel data selector)
+    emit(53390, 2); // mov ss,ax
+    emit(55438, 2); // mov ds,ax
+    emit(49294, 2); // mov es,ax
+    emit(57486, 2); // mov fs,ax
+    emit(59534, 2); // mov gs,ax
+    emit(1411912, 3); // mov rdx,[rip+kernel_rsp]
+    ਜੇ !emit_storage_displacement(0, ਝੂਠ) { ਵਾਪਸ 2; }
+    emit(8602159944, 7); // mov rdi,[rdx+512] (supervisor-owned user frame)
+    emit(128847688, 4); // fxsave64 [rdi]
+    emit(8603009352, 7); // add rdi,512
+    emit(15108424, 3); // mov rsi,rsp
+    emit(5817, 5); // mov ecx,22 (GPRs, vector, error, five hardware words)
+    emit(10832115, 3); // rep movsq
+    emit(13928776, 3); // mov rsp,rdx
+    emit(154831556424, 5); // fxrstor64 [rsp]
+    emit(8871248200, 7); // add rsp,528
+    emit(6647697060311162689, 8); // pop r15, r14, r13, r12
+    emit(3281869661, 4); // pop rbp, rbx; popfq; ret
+
+    ਰੱਖ kernel_fault = code_length[0];
+    patch_short_branch(kernel_fault_branch, kernel_fault);
+    emit(8376, 5); // mov eax,0x20 (fatal QEMU status)
+    emit(4110087399, 4); // out 0xf4,eax; cli; hlt
+    emit(235, 1); // jmp kernel_fault
+    ਰੱਖ fatal_repeat = code_length[0];
+    emit(0, 1);
+    patch_short_branch(fatal_repeat, kernel_fault);
+    ਜੇ bad_output[0] || !runtime_export(names, "rings_call", syscall) ||
+        !runtime_export(names, "rings_stack_top", code_length[0]) { ਵਾਪਸ 2; }
+
+    // Saved supervisor RSP, padding, then a 16 KiB trap stack.
+    storage_size[0] = 16 + 16384;
+    storage_export[0] = export_count[0];
+    export_offset[storage_export[0] - 1] = storage_size[0];
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 1, 16);
+}
