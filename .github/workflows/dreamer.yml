@@ -2,7 +2,7 @@ name: Dreamer tests and matched benchmarks
 
 on:
   push:
-    branches: ['codex/dreamer-language-foundation']
+    branches: ['codex/dreamer-*']
     paths: ['compiler/dreamer/**', 'benchmarks/dreamer/**', '.github/workflows/dreamer.yml']
   workflow_dispatch:
 
@@ -17,7 +17,7 @@ jobs:
       NIRMAL_CLANG: clang-18
       NIRMAL_LINKER: lld
       RUSTUP_TOOLCHAIN: 1.88.0
-      BASELINE: 3877d389b9fcf9d331b06b27b1cbc20c047bf2d8
+      BASELINE: c97bc2537a9979b90e1dfd2dc19c4e4bd2ff5ac0
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -47,6 +47,12 @@ jobs:
           python3 benchmarks/dreamer/compare.py --dreamer results/dreamer \
             --baseline results/dreamer-baseline --clang "$NIRMAL_CLANG" --zig "$ZIG_BIN" \
             --out results/matched-linux.json
+          python3 benchmarks/dreamer/compare.py --dreamer results/dreamer \
+            --baseline results/dreamer-baseline --clang "$NIRMAL_CLANG" --zig "$ZIG_BIN" \
+            --seed 468113 --out results/matched-linux-repeat.json
+          python3 benchmarks/dreamer/assess.py results/matched-linux.json \
+            results/matched-linux-repeat.json --out results/summary.md
+          cat results/summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: dreamer-matched-linux

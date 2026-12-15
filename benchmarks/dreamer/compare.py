@@ -43,10 +43,11 @@ def main():
     parser.add_argument('--clang', default='clang')
     parser.add_argument('--out', required=True, type=Path)
     parser.add_argument('--runs', type=int, default=21)
+    parser.add_argument('--seed', type=int, default=173296)
     args = parser.parse_args()
     if args.runs < 1:
         parser.error('--runs must be at least 1')
-    rng = random.Random(173296)
+    rng = random.Random(args.seed)
     versions = {
         name: subprocess.check_output([cc, flag], text=True).splitlines()[0]
         for name, cc, flag in (
@@ -56,7 +57,7 @@ def main():
     }
     report = {
         'system': platform.platform(), 'cpu_affinity': sorted(os.sched_getaffinity(0)),
-        'toolchains': versions, 'runs': args.runs, 'workloads': {},
+        'toolchains': versions, 'runs': args.runs, 'seed': args.seed, 'workloads': {},
     }
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)

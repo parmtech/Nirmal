@@ -519,12 +519,6 @@ int32_t PACK_SYMBOL(int64_t low, int64_t high, int32_t length) {
 }
 
 __attribute__((always_inline)) int32_t CHUNK_ADD(int64_t low, int64_t high, int32_t length) {
-    if (length == 16 && !failed && used <= sizeof(output) - 16) {
-        __builtin_memcpy(output + used, &low, sizeof(low));
-        __builtin_memcpy(output + used + sizeof(low), &high, sizeof(high));
-        used += 16;
-        return 16;
-    }
     return PACK_SYMBOL(low,high,length);
 }
 

@@ -91,18 +91,39 @@
 }
 
 ਕੰਮ rawnumber(s: ਲਿਖਤ) -> ਪੂਰਨ੬੪ {
-    ਰੱਖ minus = ਬਾਈਟ(s, cursor[0]) == 45;
-    ਜੇ minus { cursor[0] = cursor[0] + 1; }
-    ਬਦਲ b = ਬਾਈਟ(s, cursor[0]);
-    ਜੇ !digit(b) { invalid[0] = 1; ਵਾਪਸ 0; }
+    ਬਦਲ current = cursor[0];
+    ਰੱਖ minus = ਬਾਈਟ(s, current) == 45;
+    ਜੇ minus { current = current + 1; }
+    ਰੱਖ start = current;
     ਬਦਲ n: ਪੂਰਨ੬੪ = 0;
+    ਜਦਤੱਕ ਸੱਚ {
+        ਰੱਖ word = dream_digit_word(s, current);
+        ਰੱਖ nybbles: ਪੂਰਨ੬੪ = 4042322160;
+        ਰੱਖ ascii_high: ਪੂਰਨ੬੪ = 808464432;
+        ਜੇ (word & nybbles) != ascii_high || ((word + 101058054) & nybbles) != ascii_high { ਰੋਕ; }
+        ਰੱਖ digits = word & 252645135;
+        ਰੱਖ packed = (digits & 16711935) * 10 + ((digits >> 8) & 16711935);
+        ਰੱਖ group = (packed & 255) * 100 + ((packed >> 16) & 255);
+        ਰੱਖ next = n * 10000 + group;
+        // Scalar replay preserves the exact rejection point on overflow.
+        ਜੇ next > 2147483648 { ਰੋਕ; }
+        n = next;
+        current = current + 4;
+    }
+    ਬਦਲ b = ਬਾਈਟ(s, current);
     ਜਦਤੱਕ digit(b) {
         ਰੱਖ d: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(b - 48);
         n = n * 10 + d;
-        ਜੇ n > 2147483648 { invalid[0] = 1; ਵਾਪਸ 0; }
-        cursor[0] = cursor[0] + 1;
-        b = ਬਾਈਟ(s, cursor[0]);
+        ਜੇ n > 2147483648 {
+            cursor[0] = current;
+            invalid[0] = 1;
+            ਵਾਪਸ 0;
+        }
+        current = current + 1;
+        b = ਬਾਈਟ(s, current);
     }
+    cursor[0] = current;
+    ਜੇ current == start { invalid[0] = 1; ਵਾਪਸ 0; }
     ਜੇ minus { ਵਾਪਸ 0 - n; }
     ਜੇ n == 2147483648 { invalid[0] = 1; ਵਾਪਸ 0; }
     ਵਾਪਸ n;
@@ -271,14 +292,13 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ closed(count: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਰੱਖ required = related[0];
+ਕੰਮ closed(goal: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ required = related[0] | slot_mask(goal);
     ਵਾਪਸ (known_bits[0] & required) == required;
 }
 
 ਕੰਮ report(count: ਪੂਰਨ੩੨, goal: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਜੇ (known_bits[0] & slot_mask(goal)) == 0 { ਵਾਪਸ 4; }
-    ਜੇ !closed(count) { ਵਾਪਸ 4; }
+    ਜੇ !closed(goal) { ਵਾਪਸ 4; }
     ਰੱਖ n = value[goal & 63];
     ਰੱਖ previous = answer[0];
     ਜੇ previous != 2147483648 && n != previous { ਵਾਪਸ 4; }
@@ -762,9 +782,11 @@
     ਬਦਲ high: ਪੂਰਨ੬੪ = 0;
     ਬਦਲ length = 1;
     ਰੱਖ mask2: ਪੂਰਨ੬੪ = 281474976710655;
-    ਜਦਤੱਕ pending >= 100 {
-        ਰੱਖ quotient = (pending * 1374389535) >> 37;
-        ਰੱਖ remainder = pending - quotient * 100;
+    ਜਦਤੱਕ pending >= 10 {
+        // pending is the magnitude of an admitted signed 32-bit value.
+        ਰੱਖ quotient = ((pending & 4294967295) * 1374389535) >> 37;
+        // The exact quotient leaves a remainder in 0..99.
+        ਰੱਖ remainder = (pending - quotient * 100) & 127;
         ਰੱਖ tens = (remainder * 205) >> 11;
         ਰੱਖ units = remainder - tens * 10;
         ਰੱਖ pair = (tens + 48) | ((units + 48) << 8);
@@ -773,15 +795,10 @@
         length = length + 2;
         pending = quotient;
     }
-    ਬਦਲ more = ਸੱਚ;
-    ਜਦਤੱਕ more {
+    ਜੇ pending != 0 || length == 1 {
         high = (high << 8) | (low >> 56);
-        ਰੱਖ quotient = (pending * 3435973837) >> 35;
-        ਰੱਖ remainder = pending - quotient * 10;
-        low = ((low & mask) << 8) | (remainder + 48);
+        low = ((low & mask) << 8) | (pending + 48);
         length = length + 1;
-        pending = quotient;
-        more = pending != 0;
     }
     ਜੇ n < 0 {
         high = (high << 8) | (low >> 56);
@@ -851,11 +868,8 @@
     ਬਦਲ next_release = 16384;
     ਬਦਲ previous: ਲਿਖਤ = "";
     ਜਦਤੱਕ pos < size {
-        ਰੱਖ rest = ਟੁਕੜਾ(s, pos, size - pos);
-        ਰੱਖ end = ਲੱਭੋ(rest, "\n");
-        ਬਦਲ width = size - pos;
-        ਜੇ end >= 0 { width = end; }
-        ਰੱਖ line = ਟੁਕੜਾ(rest, 0, width);
+        ਰੱਖ width = dream_line_width(s, pos);
+        ਰੱਖ line = ਟੁਕੜਾ(s, pos, width);
         ਬਦਲ status = 0;
         ਜੇ shared { status = row(line, checkpoint); }
         ਨਹੀਂਤਾਂ {
@@ -911,17 +925,16 @@
 
 ਕੰਮ fact_endpoint(row: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
     ਰੱਖ packed = dream_fact_pair(row);
-    ਰੱਖ magnitude: ਪੂਰਨ੬੪ = 2147483647;
-    ਰੱਖ sign: ਪੂਰਨ੬੪ = 2147483648;
-    ਰੱਖ start: ਪੂਰਨ੬੪ = (packed & magnitude) - (packed & sign);
+    // Sign-extend the low little-endian word, keeping the high word separate.
+    ਰੱਖ start: ਪੂਰਨ੬੪ = (packed << 32) >> 32;
     ਰੱਖ delta: ਪੂਰਨ੬੪ = packed >> 32;
     ਵਾਪਸ chain_endpoint(start, delta, count);
 }
 
 ਕੰਮ packed_result_word(row: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
     ਰੱਖ n = fact_endpoint(row, count);
-    ਰੱਖ bias: ਪੂਰਨ੬੪ = 2147483648;
-    ਜੇ ((n + bias) >> 32) != 0 { ਵਾਪਸ 12884901888; }
+    // A signed 32-bit result round-trips through sign extension.
+    ਜੇ n != ((n << 32) >> 32) { ਵਾਪਸ 12884901888; }
     ਰੱਖ mask: ਪੂਰਨ੬੪ = 4294967295;
     ਵਾਪਸ n & mask;
 }
@@ -1232,3 +1245,5 @@
     show(checked_answer);
     ਵਾਪਸ 0;
 }
+
+ਬਾਹਰੀ ਕੰਮ dream_line_width(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;

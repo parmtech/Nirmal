@@ -21,3 +21,20 @@ The local smoke evidence uses two launches per fixture. The default run
 in CI uses 21 launches per fixture. Peak probing is separate from timing.
 The suite covers ordinary and sealed rule and packed-chain workloads. The historical archive includes experimental
 artifacts. Its reconstruction instructions are in [the archive](../../research/dreamer-archive/README.md).
+
+## Protect gains while testing a candidate
+
+The candidate workflow builds the previously verified Dreamer revision as
+its baseline and runs both binaries with GCC, Clang, Rust and Zig. It
+repeats the matched suite with a different randomized launch order.
+The step summary and downloadable raw reports show runtime and peak RSS
+for each workload alongside artifact sizes. Ordinary and sealed rule
+models and packed chains stay in the suite together.
+
+A repeated slowdown of more than 5%, a repeated peak-RSS increase, or a
+repeated loss of a stock-peer lead flags the candidate. Individual
+observations remain available in the raw files. The report also holds
+a candidate that grows the executable or misses the strict limits for
+the 8,000 ordinary model case. A GitHub job passing its build and output
+checks is separate from the performance decision. No candidate is
+merged by this workflow.
