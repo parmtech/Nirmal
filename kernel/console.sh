@@ -7,9 +7,9 @@ console_images() {
                    -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
     local -a ldflags=(-m elf_x86_64 -nostdlib -z noexecstack -z max-page-size=4096 --build-id=none)
     local -a defs=() disk=()
-    "$compiler" emit-obj kernel/shell.nirmal --single-core --export ਸਮਝੋ=op "-$opt" -o "$out/words-$opt.o"
-    "$compiler" emit-obj kernel/calc.nirmal --entry ਮੁੱਖ "-$opt" -o "$out/sum-$opt.o"
-    "$compiler" emit-obj kernel/greet.nirmal --entry ਮੁੱਖ "-$opt" -o "$out/greeting-$opt.o"
+    kernel_payload "$opt" kernel/shell.nirmal "$out/words-$opt.o" --single-core --export ਸਮਝੋ=op
+    kernel_payload "$opt" kernel/calc.nirmal "$out/sum-$opt.o" --entry ਮੁੱਖ
+    kernel_payload "$opt" kernel/greet.nirmal "$out/greeting-$opt.o" --entry ਮੁੱਖ
     cc "${ccflags[@]}" "${bare[@]}" -Os -c kernel/app_io.c -o "$out/app-io.o"
     cc "${ccflags[@]}" "${bare[@]}" -Os -c kernel/shell.c -o "$out/adapter.o"
     for unit in shell calc; do

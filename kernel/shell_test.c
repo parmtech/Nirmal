@@ -58,6 +58,7 @@ long service(long number, void *address, unsigned length) {
     assert(!quits);
     if (number == PRINT) {
         assert(address && length && length <= 128 && used + length <= sizeof transcript);
+        assert(((uintptr_t)address & 4095u) + length <= 4096u);
         memcpy(transcript + used, address, length);
         used += length;
         return length;
@@ -122,6 +123,10 @@ static void run(const struct step *steps, unsigned size) {
 #define TEXT128 NAME64 NAME64
 
 int main(void) {
+    static _Alignas(4096) uint8_t pages[4097];
+    assert(print_chunk(pages + 4095, 42) == 1);
+    assert(print_chunk(pages, 256) == 128);
+    assert(print_chunk(pages + 4096, 1) == 1);
     static const struct step language[] = {
         {"", "", 0}, {"    ", "", 0}, {"ਮਦਦ", HELP, 0}, {"help", HELP, 0},
         {"ਫਾਈਲਾਂ ਵਿਖਾਓ", EMPTY, 0}, {"ਫ਼ਾਈਲਾਂ ਵਿਖਾਓ", EMPTY, 0},

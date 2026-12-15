@@ -3327,7 +3327,7 @@
     ਰੱਖ declaration = ਟੁਕੜਾ(ir, start, end - start);
     ਜੇ (result == 0 && (declaration == "nirmal_write(ptr,i32)" || declaration == "nirmal_argc()")) ||
         (result == 5 && (declaration == "nirmal_read_file(ptr,i32,ptr)" ||
-                         declaration == "nirmal_arg(i32,ptr)")) {
+                         declaration == "nirmal_arg(i32,ptr)" || declaration == "nirmal_read(ptr)")) {
         suffix = ")";
     }
     ਰੱਖ closing = end - ਲੰਬਾਈ(suffix);

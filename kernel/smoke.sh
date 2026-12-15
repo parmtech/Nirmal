@@ -108,6 +108,7 @@ if [[ -n "$native_kit" ]]; then
     smp_image O0
     migration_images O0
     user_images O0
+    console_images O0
     build_image boot native
     build_image trap native
     memory_boots O0
@@ -115,12 +116,13 @@ if [[ -n "$native_kit" ]]; then
     smp_boot O0
     migration_boots O0
     user_boots O0
+    python3 -B kernel/console_test.py O0 "$out" | tee -a "$out/status.log"
     printf 'NIRMAL_BOOT_OK\n' > "$out/expected.txt"
     boot_image boot-native boot-native 33
     cmp "$out/expected.txt" "$out/boot-native.serial"
     boot_image trap-native trap-native 35
     [[ ! -s "$out/trap-native.serial" ]]
-    echo "15 native-payload boots passed (memory, scheduler, SMP, migration, ring 3, serial, overflow)" |
+    echo "23 native-payload boots passed (memory, scheduler, SMP, migration, ring 3, console, storage, serial, overflow)" |
         tee -a "$out/status.log"
     exit 0
 fi

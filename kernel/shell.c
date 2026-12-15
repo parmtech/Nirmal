@@ -14,7 +14,12 @@ static long service(long nr,void *addr,unsigned length) {
 static void print(const char *s) {
     unsigned n=0;
     while (s[n]) ++n;
-    service(PRINT,(void *)s,n);
+    while (n) {
+        unsigned chunk=print_chunk(s,n);
+        if (service(PRINT,(void *)s,chunk)!=chunk) return;
+        s+=chunk;
+        n-=chunk;
+    }
 }
 static int equal(const uint8_t *arg,unsigned n,const char *literal) {
     unsigned i=0;

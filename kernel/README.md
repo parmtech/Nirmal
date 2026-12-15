@@ -38,14 +38,15 @@ run the kernel probes with Nirmal-generated payload objects:
 bash kernel/smoke.sh --native-boot /path/to/nirmal-kit /path/to/boot-results
 ```
 
-The 15 boots check memory and IRQ handling, invalid boot-map rejection,
+The 23 boots check memory and IRQ handling, invalid boot-map rejection,
 task switching and weights, work sharing across two CPUs, live migration,
-ring-3 process isolation, the exact `NIRMAL_BOOT_OK` marker, and a guest
-`#UD` at the generated checked-add instruction. The native backend
-generates the allocator, timer, scheduler, job, queue, user and serial
-payload objects. The C kernel supervisors keep their existing O0
-profile. GNU assembler, linker, and objcopy build the Multiboot shim and
-final images. Console and disk-storage probes use the regular suite.
+ring-3 process isolation, Punjabi console and disk persistence, the exact
+`NIRMAL_BOOT_OK` marker, and a guest `#UD` at the generated checked-add
+instruction. The native backend generates the allocator, timer, scheduler,
+job, queue, user, serial, shell recognizer, calculator and greeting payload
+objects. Console writes split at user-page boundaries, as the syscall
+validates one page per request. The C kernel supervisors and guest adapters
+and the GNU tools for the Multiboot shim and final images are still used.
 
 ## Boot contract
 
