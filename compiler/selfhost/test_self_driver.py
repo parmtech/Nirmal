@@ -911,6 +911,22 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
             assert data in direct.read_bytes()
 
     good_text_ir = compile("emit-ir", source, None, "--single-core", "--entry", "ਮੁੱਖ").stdout
+    literal_input = work / "native-sparse-literal.ll"
+    literal_input.write_bytes(good_text_ir)
+    baseline_literal = subprocess.run([native_backend, literal_input, "--emit-object", "--with-entry"],
+                                      env=native_env, capture_output=True, timeout=10)
+    assert baseline_literal.returncode == 0
+    for label, accepted in ((2047, True), (2048, False)):
+        renamed, replacements = re.subn(rb"@s0\b", b"@s" + str(label).encode(), good_text_ir)
+        assert replacements >= 2
+        literal_input.write_bytes(renamed)
+        emitted = subprocess.run([native_backend, literal_input, "--emit-object", "--with-entry"],
+                                 env=native_env, capture_output=True, timeout=10)
+        if accepted:
+            assert emitted.returncode == 0 and emitted.stdout == baseline_literal.stdout
+        else:
+            assert emitted.returncode == 2 and not emitted.stdout
+
     for i, malformed in enumerate((
         good_text_ir.replace(b'[0 x i8] c""', b'[1 x i8] c""', 1),
         good_text_ir.replace(b'[0 x i8] c""', b'[1 x i8] c"\\Q0"', 1),
@@ -1175,6 +1191,23 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     rejected = subprocess.run([native_backend, boolean_as_byte], env=native_env,
                               capture_output=True, timeout=10)
     assert rejected.returncode == 2 and not rejected.stdout
+
+    large_storage = work / "native-large-zero-fill.nirmal"
+    large_storage.write_text(
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ source: [ਕੁਦਰਤੀ੮; 33554432];\n"
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ result: [ਪੂਰਨ੩੨; 1];\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { source[33554431] = 42; "
+        "result[0] = ਜਾਂਚਬਦਲੀ(source[33554431]); ਵਾਪਸ result[0]; } }\n",
+        encoding="utf-8",
+    )
+    storage_obj = large_storage.with_suffix(".o")
+    storage_exe = large_storage.with_suffix(".native")
+    run("emit-obj", large_storage, "--native", "--single-core", "--entry", "ਮੁੱਖ", "-o", storage_obj,
+        env=native_env)
+    run("link", storage_obj, "-o", storage_exe, env=native_env)
+    execute(storage_exe)
+    storage_data = subprocess.check_output(["readelf", "-SW", storage_obj])
+    assert re.search(rb"\.bss\s+NOBITS\s+\S+\s+\S+\s+2000004\b", storage_data)
 
     for index, (operator, left, right, expected) in enumerate((
         ("<", 127, 128, 42), ("<", 255, 0, 7),

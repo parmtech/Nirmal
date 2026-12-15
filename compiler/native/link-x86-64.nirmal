@@ -368,7 +368,7 @@
         rodata_size[0] = base + size;
     } ਨਹੀਂਤਾਂ {
         base = align_up(bss_size[0], alignment);
-        ਜੇ size > 16777216 - base { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ size > 67108864 - base { ਵਾਪਸ ਝੂਠ; }
         bss_size[0] = base + size;
     }
     object_section_segment[index] = segment;
@@ -391,7 +391,7 @@
         ਰੱਖ kind = word(at + 4, 4);
         ਰੱਖ flags = word(at + 8, 8);
         ਰੱਖ size = word(at + 32, 8);
-        ਜੇ word(at + 16, 8) != 0 || size < 0 || size > 16777216 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ word(at + 16, 8) != 0 || size < 0 || size > 67108864 { ਵਾਪਸ ਝੂਠ; }
         ਜੇ i == 0 {
             ਜੇ word(at, 8) != 0 || flags != 0 || size != 0 { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".text") {

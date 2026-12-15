@@ -922,3 +922,22 @@ Clang-built Nirmal seed kit took a median of 75.873 ms with a median
 peak RSS of 2,688 KiB. The fully native seed kit took 274.785 ms and
 2,816 KiB and produced the same executables. The emitter and general
 compiler driver still have their own bootstrap and host dependencies.
+
+The emitter now stores its source and expansion buffers as unsigned
+bytes. Both retain their 16 MiB source capacity. The native backend and
+linker allow up to 64 MiB of zero-filled storage so the emitter's two
+buffers and metadata can fit in a native image. A 32 MiB regression
+probe links a relocatable object and reads and writes at the far end
+of the byte buffer and in a second global beyond it. The literal table
+also accepts sparse identifiers up to 2,047, which covers the emitter's
+highest literal ID in this build.
+
+The old and new Clang-linked emitters produced byte-identical IR for
+the same emitter source. The new emitter completed three bootstrap
+generations with identical IR. Median timing and per-process peak RSS
+below use 21 paired runs on that input.
+
+| Emitter | Emit (ms) | Peak RSS (KiB) | Zero-fill storage (B) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Word-wide source buffers | 79.121 | 5,456 | 144,818,272 | 260,336 |
+| Byte-wide source buffers | 73.319 | 3,352 | 44,154,976 | 263,640 |

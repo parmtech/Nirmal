@@ -27,9 +27,9 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_readonly: [ਤਰਕ; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_bytes: [ਕੁਦਰਤੀ੮; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_size: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_offset: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_length: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_defined: [ਤਰਕ; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_offset: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_length: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_defined: [ਤਰਕ; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slots_used: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_sites: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_count: [ਪੂਰਨ੩੨; 1];
@@ -717,9 +717,10 @@
     ਨਹੀਂਤਾਂ ਜੇ suffix == " x i1] zeroinitializer,align 1" ||
         suffix == " x i8] zeroinitializer,align 1" { width = 1; }
     ਨਹੀਂਤਾਂ ਜੇ suffix != " x i32] zeroinitializer,align 4" { ਵਾਪਸ -1; }
-    ਰੱਖ length = storage_decimal(ir, start, split, 16777216 / width);
+    ਰੱਖ storage_limit = 67108864;
+    ਰੱਖ length = storage_decimal(ir, start, split, storage_limit / width);
     ਰੱਖ offset = ((storage_size[0] + width - 1) / width) * width;
-    ਜੇ length <= 0 || length > (16777216 - offset) / width { ਵਾਪਸ -1; }
+    ਜੇ length <= 0 || length > (storage_limit - offset) / width { ਵਾਪਸ -1; }
     storage_length[id] = length;
     storage_offset[id] = offset;
     storage_type[id] = width;
@@ -739,7 +740,7 @@
     ਰੱਖ equal = find_byte(ir, at + 2, 61);
     ਰੱਖ prefix = "=private unnamed_addr constant [";
     ਜੇ equal >= end || ਟੁਕੜਾ(ir, equal, ਲੰਬਾਈ(prefix)) != prefix { ਵਾਪਸ -1; }
-    ਰੱਖ id = storage_decimal(ir, at + 2, equal, 1023);
+    ਰੱਖ id = storage_decimal(ir, at + 2, equal, 2047);
     ਜੇ id < 0 || literal_defined[id] { ਵਾਪਸ -1; }
     ਰੱਖ length_at = equal + ਲੰਬਾਈ(prefix);
     ਰੱਖ split = find_byte(ir, length_at, 32);
@@ -821,7 +822,7 @@
     ਜੇ begins(rhs, base) {
         ਰੱਖ start = ਲੰਬਾਈ(base);
         ਰੱਖ comma = find_byte(rhs, start, 44);
-        ਰੱਖ id = storage_decimal(rhs, start, comma, 1023);
+        ਰੱਖ id = storage_decimal(rhs, start, comma, 2047);
         ਜੇ ਟੁਕੜਾ(rhs, comma, length - comma) != ",0" || id < 0 || !literal_defined[id] {
             ਵਾਪਸ ਝੂਠ;
         }
