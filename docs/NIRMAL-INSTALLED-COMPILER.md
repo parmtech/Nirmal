@@ -629,3 +629,27 @@ including startup.
 | Clang 18.1.8 | 69.268 | 90,876 | 0.778 | 14,472 |
 | Rust 1.88 | 103.149 | 93,848 | 1.105 | 344,816 |
 | Zig 0.15.2 | 132.734 | 96,952 | 0.263 | 4,856 |
+
+The native emitter now holds up to 256 KiB of machine code per object,
+matching the native linker's text-section limit. The code buffer stores
+one byte per instruction byte. An over-limit input produces no partial
+object. Native branches also preserve the live continuation when a
+nested true path returns early and the false path rejoins its enclosing
+branch. The installed tests cover all three resulting paths.
+
+A chain of 640 functions returned 42 and produced a 22,423-byte native
+text section, beyond the previous 16 KiB limit. An existing small
+nested-join probe still produced a byte-identical object. The table uses
+median timings from seven builds and 41 runs, including process startup.
+Peak build RSS is the median of the per-build peaks. Optimizing peers
+could fold the call chain, so the executable sizes and run times reflect
+each tool's chosen output for the same source behavior.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 6.601 | 1,308 | 0.310 | 22,599 |
+| Nirmal LLVM | 168.500 | 86,244 | 0.959 | 22,520 |
+| GCC 14.2 | 78.559 | 18,176 | 0.929 | 14,384 |
+| Clang 18.1.8 | 169.024 | 93,836 | 0.910 | 14,472 |
+| Rust 1.88 | 221.866 | 111,648 | 1.105 | 344,816 |
+| Zig 0.15.2 | 227.343 | 98,436 | 0.297 | 4,856 |

@@ -1472,12 +1472,12 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         execute(direct, expected)
         execute(reference, expected)
 
-    for flag, expected in (("ਸੱਚ", 42), ("ਝੂਠ", 3)):
+    for flag, selector, expected in (("ਸੱਚ", 1, 42), ("ਸੱਚ", 2, 7), ("ਝੂਠ", 1, 3)):
         source = work / f"native-return-within-one-arm-{expected}.nirmal"
         source.write_text(
             "ਕੰਮ f(flag: ਤਰਕ, code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ value = 3; "
             "ਜੇ flag { ਜੇ code == 1 { ਵਾਪਸ 42; } ਨਹੀਂਤਾਂ { value = 7; } } ਵਾਪਸ value; }\n"
-            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({flag},1); }}\n", encoding="utf-8",
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({flag},{selector}); }}\n", encoding="utf-8",
         )
         direct = work / f"return-within-one-arm-native-{expected}"
         reference = work / f"return-within-one-arm-llvm-{expected}"
@@ -1485,6 +1485,32 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         compile("build", source, reference, "-O2")
         execute(direct, expected)
         execute(reference, expected)
+
+    long_chain = work / "native-large-code.nirmal"
+    count = 640
+    long_chain.write_text(
+        "".join(f"ਕੰਮ f{i}() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f{i+1}(); }}\n" for i in range(count - 1)) +
+        f"ਕੰਮ f{count-1}() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ 42; }}\n" +
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ f0(); }\n", encoding="utf-8",
+    )
+    large_obj = work / "native-large-code.o"
+    large_exe = work / "native-large-code"
+    run("emit-obj", long_chain, "--native", "--entry", "ਮੁੱਖ", "-o", large_obj, env=native_env)
+    sections = subprocess.check_output(["readelf", "-SW", large_obj])
+    text_section = re.search(rb"\.text\s+PROGBITS\s+\S+\s+\S+\s+([0-9a-f]+)", sections)
+    assert text_section and int(text_section[1], 16) > 16384
+    run("link", large_obj, "-o", large_exe, env=native_env)
+    execute(large_exe)
+
+    over_limit = work / "native-code-over-limit.ll"
+    large_ir = compile("emit-ir", long_chain, None, "--entry", "ਮੁੱਖ").stdout
+    tail = large_ir[large_ir.index(b"define i32 @main("):]
+    over_limit.write_bytes(
+        b"%x=type{ptr,i32}\ndefine i32 @nirmal_entry() noredzone nounwind {\nentry:\n%v0=alloca i32\n"
+        + b"store i32 42,ptr %v0\n" * 30000 + b"ret i32 42\n}\n" + tail
+    )
+    refused = subprocess.run([native_backend, over_limit], env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and not refused.stdout
 
     array = root / "benchmarks" / "src" / "array.nirmal"
     array_source = array.read_text(encoding="utf-8")

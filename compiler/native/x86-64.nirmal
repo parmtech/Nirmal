@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Native Linux x86-64 backend for integer emitter IR with structured branches.
 
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ code: [ਪੂਰਨ੩੨; 16384];
+// Match the native linker's text-section limit. A byte per instruction
+// byte leaves untouched pages uncommitted on small programs.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ code: [ਕੁਦਰਤੀ੮; 262144];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ code_length: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bad_output: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_kind: [ਪੂਰਨ੩੨; 2048];
@@ -94,7 +96,7 @@
 }
 
 ਕੰਮ emit(value: ਪੂਰਨ੬੪, width: ਪੂਰਨ੩੨) {
-    ਜੇ code_length[0] > 16384 - width {
+    ਜੇ code_length[0] > 262144 - width {
         bad_output[0] = ਸੱਚ;
         ਵਾਪਸ;
     }
@@ -1348,10 +1350,14 @@
 }
 
 ਕੰਮ patch_i32(at: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) {
+    ਜੇ at < 0 || at > code_length[0] - 4 {
+        bad_output[0] = ਸੱਚ;
+        ਵਾਪਸ;
+    }
     ਬਦਲ bits = value;
     ਬਦਲ byte = 0;
     ਜਦਤੱਕ byte < 4 {
-        code[at + byte] = bits & 255;
+        code[at + byte] = ਜਾਂਚਬਦਲੀ(bits & 255);
         bits = bits >> 8;
         byte = byte + 1;
     }
@@ -1556,6 +1562,15 @@
 // An inline conditional region has one evaluated arm and a bypass edge.
 // Short-circuit expressions merge a Boolean. A one-arm if merges control
 // only. Within the evaluated arm, guards can exit to trap.
+ਕੰਮ enter_region_fallthrough(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨,
+                             limit: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨, join: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ end >= limit || target < 0 || target == join || used_label[target] ||
+        (has_trap_label[0] && target == trap_label[0]) ||
+        label_definition(ਟੁਕੜਾ(ir, start, end - start)) != target { ਵਾਪਸ ਝੂਠ; }
+    used_label[target] = ਸੱਚ;
+    ਵਾਪਸ ਸੱਚ;
+}
+
 ਕੰਮ emit_conditional_region(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨,
                           current: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ depth >= 8 { ਵਾਪਸ -1; }
@@ -1652,11 +1667,18 @@
         ਰੱਖ end = find_byte(ir, at, 10);
         ਰੱਖ next = ਟੁਕੜਾ(ir, at, end - at);
         ਜੇ begins(next, "br label ") {
-            ਜੇ end + 1 != tail || slot_id(ਟੁਕੜਾ(next, 9, ਲੰਬਾਈ(next) - 9), 76) != join {
-                ਵਾਪਸ -1;
+            ਰੱਖ target = slot_id(ਟੁਕੜਾ(next, 9, ਲੰਬਾਈ(next) - 9), 76);
+            ਜੇ end + 1 == tail {
+                ਜੇ target != join { ਵਾਪਸ -1; }
+                branched = ਸੱਚ;
+                at = tail;
+            } ਨਹੀਂਤਾਂ {
+                // The live arm after a nested return can have a local join.
+                ਰੱਖ label_end = find_byte(ir, end + 1, 10);
+                ਜੇ !enter_region_fallthrough(ir, end + 1, label_end, tail, target, join) { ਵਾਪਸ -1; }
+                block = target;
+                at = label_end + 1;
             }
-            branched = ਸੱਚ;
-            at = end + 1;
         } ਨਹੀਂਤਾਂ ਜੇ begins(next, "br i1 ") {
             ਰੱਖ label_end = find_byte(ir, end + 1, 10);
             ਰੱਖ fall = label_definition(ਟੁਕੜਾ(ir, end + 1, label_end - end - 1));
@@ -1733,11 +1755,19 @@
             ਵਾਪਸ 0;
         }
         ਜੇ begins(line, "br label ") {
-            ਜੇ end + 1 != limit || join < 0 ||
-                slot_id(ਟੁਕੜਾ(line, 9, ਲੰਬਾਈ(line) - 9), 76) != join { ਵਾਪਸ -1; }
-            ਵਾਪਸ 1;
-        }
-        ਜੇ begins(line, "br i1 ") {
+            ਰੱਖ target = slot_id(ਟੁਕੜਾ(line, 9, ਲੰਬਾਈ(line) - 9), 76);
+            ਜੇ target < 0 { ਵਾਪਸ -1; }
+            ਜੇ end + 1 == limit {
+                ਜੇ target != join { ਵਾਪਸ -1; }
+                ਵਾਪਸ 1;
+            }
+            // After an early return, the live arm can have its own
+            // continuation immediately before the containing arm's join.
+            ਰੱਖ label_end = find_byte(ir, end + 1, 10);
+            ਜੇ !enter_region_fallthrough(ir, end + 1, label_end, limit, target, join) { ਵਾਪਸ -1; }
+            block = target;
+            at = label_end + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ begins(line, "br i1 ") {
             ਰੱਖ label_end = find_byte(ir, end + 1, 10);
             ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, label_end - end - 1));
             ਬਦਲ nested = emit_conditional_region(ir, line, label_end + 1, block, following, limit, depth);
@@ -2195,7 +2225,7 @@
             ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(expected)) != expected { ਵਾਪਸ ਝੂਠ; }
         ਬਦਲ symbol = "h1";
         ਜੇ kind == 2 { symbol = "h5"; }
-        ਜੇ find_import(ir, symbol) >= 0 || code_length[0] > 16384 - 256 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ find_import(ir, symbol) >= 0 || code_length[0] > 262144 - 256 { ਵਾਪਸ ਝੂਠ; }
         text_builtin_defined[kind] = ਸੱਚ;
         text_builtin_offset[kind] = code_length[0];
         ਜੇ kind == 1 { emit_text_slice(); }
