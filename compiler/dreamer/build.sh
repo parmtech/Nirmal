@@ -23,8 +23,10 @@ emit() {
 }
 
 (
-    emit "$work/lower.ll" "$here/lower-linux.nirmal" "$here/pack-elf.nirmal" "$here/write-start.nirmal"
-    "$clang" -O0 -fuse-ld=lld "$work/lower.ll" "$here/elf-stdio.ll" "$here/../src/host_io.c" \
+    emit "$work/lower.ll" "$here/lower-linux.nirmal" "$here/pack-elf.nirmal" "$here/write-start.nirmal" \
+        --extern-symbol elf_input_byte=getchar --extern-symbol elf_output_byte=putchar \
+        --extern-symbol elf_seek=lseek --extern-symbol elf_flush=fflush
+    "$clang" -O0 -fuse-ld=lld "$work/lower.ll" "$here/../src/host_io.c" \
         -I "$here/../src" -o "$work/lower"
 ) &
 lower_job=$!

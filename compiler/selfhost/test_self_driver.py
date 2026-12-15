@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     work=Path(tmp)
     installed=work/"installed"
     installed.mkdir()
-    for name in ("nirmal-self","nirmal-emitter","nirmal-host-io.o"):
+    for name in ("nirmal-self","nirmal-emitter","nirmal-host-io.o","nirmal-native"):
         shutil.copy2(kit/name,installed/name)
     driver=installed/"nirmal-self"
     env=dict(os.environ,PATH="/usr/bin:/bin")
@@ -111,10 +111,69 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         flags = [part for spec in invalid for part in ("--export", spec)]
         rejected = compile("emit-obj", callbacks, target, *flags, ok=False)
         assert rejected.stdout == b"" and not target.exists()
+    foreign = work / "foreign-symbol.nirmal"
+    foreign.write_text(
+        "ਬਾਹਰੀ ਕੰਮ ਖਾਲੀਕਰ(stream: *ਬਦਲ ਪੂਰਨ੮) -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ ਅੱਖਰਲਿਖ(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n"
+        "    ਰੱਖ stream: *ਬਦਲ ਪੂਰਨ੮ = ਖਾਲੀਪਤਾ;\n"
+        "    ਜੇ ਅੱਖਰਲਿਖ(42) != 42 || ਖਾਲੀਕਰ(stream) != 0 { ਵਾਪਸ 1; }\n"
+        "    ਵਾਪਸ 42;\n"
+        "}\n", encoding="utf-8",
+    )
+    bindings = ("--extern-symbol", "ਖਾਲੀਕਰ=fflush", "--extern-symbol", "ਅੱਖਰਲਿਖ=putchar")
+    bound_ir = compile("emit-ir", foreign, None, "--entry", "ਮੁੱਖ", *bindings).stdout
+    assert b"declare i32 @fflush(ptr)" in bound_ir
+    assert b"declare i32 @putchar(i32)" in bound_ir
+    bound = work / "foreign-bound"
+    compile("build", foreign, bound, *bindings, "-O2")
+    assert execute(bound).stdout == b"*"
+
+    for i, invalid in enumerate((
+        ("ਮੁੱਖ=puts",), ("ਨਹੀਂਹੈ=puts",), ("ਅੱਖਰਲਿਖ=0invalid",),
+        ("ਅੱਖਰਲਿਖ=nirmal_write",), ("ਅੱਖਰਲਿਖ=f17",), ("ਅੱਖਰਲਿਖ=malloc",),
+        ("ਅੱਖਰਲਿਖ=putchar", "ਅੱਖਰਲਿਖ=getchar"), ("ਅੱਖਰਲਿਖ=putchar", "ਖਾਲੀਕਰ=putchar"),
+    )):
+        target = work / f"bad-foreign-{i}.o"
+        args = [part for spec in invalid for part in ("--extern-symbol", spec)]
+        rejected = compile("emit-obj", foreign, target, *args, ok=False)
+        assert rejected.stdout == b"" and not target.exists()
+
     exe=work/"binary ; $(touch INJECTED)"
     compile("build",good,exe,"-O2")
     assert execute(exe).stdout=="ਸਤਿ\n".encode()
     assert not (work/"INJECTED").exists()
+    # The experimental native path must work with no tools on PATH.
+    native_env = dict(env, PATH="")
+    for name, body, expected in (
+        ("literal", "ਵਾਪਸ 42;", 42),
+        ("slots", "ਰੱਖ x = 40; ਰੱਖ y = x | 2; ਵਾਪਸ y;", 42),
+        ("signed", "ਰੱਖ x = -18; ਵਾਪਸ x & 255;", 238),
+        ("xor", "ਰੱਖ x = 170; ਵਾਪਸ x ^ 128;", 42),
+    ):
+        source = work / f"native-{name}.nirmal"
+        source.write_text(f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {body} }}\n", encoding="utf-8")
+        native = work / f"native-{name}"
+        reference = work / f"llvm-{name}"
+        compiled = subprocess.run([driver, "build", source, "--native", "-o", native],
+                                  cwd=work, env=native_env, capture_output=True, timeout=10)
+        assert compiled.returncode == 0, compiled.stderr
+        compile("build", source, reference)
+        assert execute(native, expected).stdout == execute(reference, expected).stdout
+        header = native.read_bytes()[:176]
+        assert header[:7] == b"\x7fELF\x02\x01\x01"
+        assert header[16:20] == b"\x03\x00\x3e\x00"
+        assert header[64:72] == b"\x01\x00\x00\x00\x05\x00\x00\x00"
+        assert header[120:128] == b"\x51\xe5\x74\x64\x06\x00\x00\x00"
+
+    unsupported = work / "native-unsupported.nirmal"
+    unsupported.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 40; ਵਾਪਸ x + 2; }\n", encoding="utf-8"
+    )
+    rejected_output = work / "native-unsupported"
+    rejected = run("build", unsupported, "--native", "-o", rejected_output, ok=False)
+    assert b"native backend does not support this IR" in rejected.stderr
+    assert not rejected_output.exists()
     old=exe.read_bytes()
     compile("build",good,exe,ok=False)
     assert exe.read_bytes()==old

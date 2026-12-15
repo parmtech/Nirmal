@@ -30,5 +30,10 @@ if ! "$candidate" --check-host-abi "$here/driver_posix.c" "$out/driver.ll"; then
     printf 'Nirmal driver host ABI mismatch\n' >&2
     exit 1
 fi
+status=0
+"$out/nirmal-emitter" "$compiler/native/x86-64.nirmal" --driver-strict --single-core \
+    --extern-symbol native_byte=putchar --extern-symbol native_flush=fflush > "$out/native.ll" || status=$?
+test "$status" -eq 42
+"$clang" -O2 "$out/native.ll" "$out/nirmal-host-io.o" -o "$out/nirmal-native"
 ln -- "$candidate" "$out/nirmal-self"
 echo "SELF_DRIVER_BUILD_OK"

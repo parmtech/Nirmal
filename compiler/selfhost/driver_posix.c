@@ -159,14 +159,15 @@ static void report_emitter_rejection(const char *path) {
     fputs("nirmal-self: emitter rejected the source without a diagnostic\n", stderr);
 }
 
-int32_t nh_run(int32_t slot){
-    if(!argc_||!args[0][0]||slot< -1||slot>1)return 1;
+int32_t nh_run(int32_t slot,int32_t executable){
+    if(!argc_||!args[0][0]||slot< -1||slot>1||
+       (executable!=0 && (executable!=1 || slot!=1)))return 1;
     posix_spawn_file_actions_t actions;
     int rc=posix_spawn_file_actions_init(&actions);
     if(rc){errno=rc;error("spawn init");return -1;}
     if(slot>=0){
         if(!slots[slot])rc=EINVAL;
-        else rc=posix_spawn_file_actions_addopen(&actions,STDOUT_FILENO,slots[slot],O_WRONLY|O_CREAT|O_EXCL,0600);
+        else rc=posix_spawn_file_actions_addopen(&actions,STDOUT_FILENO,slots[slot],O_WRONLY|O_CREAT|O_EXCL,executable ? 0700 : 0600);
     }
     pid_t child=0;
     if(!rc)rc=posix_spawnp(&child,args[0],&actions,NULL,args,environ);
@@ -179,6 +180,8 @@ int32_t nh_run(int32_t slot){
     if (slot == 0 && code == 1) report_emitter_rejection(slots[slot]);
     if (slot == 0 && code != 1 && code != 42)
         fprintf(stderr, "nirmal-self: emitter exited unexpectedly (%d)\n", code);
+    if (executable && code == 2)
+        fputs("nirmal-self: native backend does not support this IR\n", stderr);
     return code;
 }
 int32_t nh_readbyte(int32_t slot,int32_t offset){

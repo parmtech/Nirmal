@@ -6,7 +6,7 @@
 ਬਾਹਰੀ ਕੰਮ nh_sibling() -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_stage(out: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_slot(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
-ਬਾਹਰੀ ਕੰਮ nh_run(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_run(slot: ਪੂਰਨ੩੨, executable: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_readbyte(slot: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_publish(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_show(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
@@ -25,7 +25,7 @@
 }
 ਕੰਮ ਵਰਤੋਂ() {
     ਲਿਖੋ("nirmal-self 0.1 (experimental Nirmal driver)\n");
-    ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--export NAME=ALIAS] [--single-core] [-O0|-O2|-O3] [-o NEW_FILE] [--clang PATH]\n");
+    ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--export NAME=ALIAS] [--extern-symbol NAME=SYMBOL] [--single-core] [-O0|-O2|-O3] [-o NEW_FILE] [--clang PATH] [--native]\n");
     ਲਿਖੋ("Native target: x86-64 Linux. LLVM/Clang backend. Output files must not already exist.\n");
     ਲਿਖੋ("emit-obj/build require -o; check has no output. Float flags: --fma-contract --float-reassoc.\n");
 }
@@ -56,6 +56,7 @@
     ਬਦਲ single = ਝੂਠ;
     ਬਦਲ fma = ਝੂਠ;
     ਬਦਲ reassoc = ਝੂਠ;
+    ਬਦਲ native = ਝੂਠ;
     ਬਦਲ i = 2;
     ਜਦਤੱਕ i < ਦਲੀਲਗਿਣਤੀ() {
         ਰੱਖ a = ਦਲੀਲ(i);
@@ -73,8 +74,9 @@
                 cc = i+1;
             }
             i = i+2;
-        } ਨਹੀਂਤਾਂ ਜੇ a == "--export" {
-            ਜੇ (action != "emit-ir" && action != "emit-obj") ||
+        } ਨਹੀਂਤਾਂ ਜੇ a == "--export" || a == "--extern-symbol" {
+            ਜੇ (a == "--export" && action != "emit-ir" && action != "emit-obj") ||
+                (a == "--extern-symbol" && action == "check") ||
                 i + 1 >= ਦਲੀਲਗਿਣਤੀ() || ਲੰਬਾਈ(ਦਲੀਲ(i + 1)) == 0 { ਵਾਪਸ 2; }
             ਜੇ !ਦਲੀਲਪਾਓ(a) || !ਦਲੀਲਪਾਓ(ਦਲੀਲ(i + 1)) { ਵਾਪਸ 1; }
             i = i + 2;
@@ -82,6 +84,10 @@
             ਜੇ opt >= 0 || (action != "build" && action != "emit-obj") { ਵਾਪਸ 2; }
             opt = i;
             i = i+1;
+        } ਨਹੀਂਤਾਂ ਜੇ a == "--native" {
+            ਜੇ native || action != "build" { ਵਾਪਸ 2; }
+            native = ਸੱਚ;
+            i = i + 1;
         } ਨਹੀਂਤਾਂ ਜੇ a == "--single-core" {
             ਜੇ single { ਵਾਪਸ 2; }
             single = ਸੱਚ;
@@ -102,6 +108,7 @@
         }
     }
     ਜੇ count == 0 || ((action == "build" || action == "emit-obj") && out < 0) { ਵਾਪਸ 2; }
+    ਜੇ native && (cc >= 0 || opt >= 0 || fma || reassoc) { ਵਾਪਸ 2; }
     ਜੇ ਦਲੀਲਪਾਓ("--driver-strict") == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ single && ਦਲੀਲਪਾਓ("--single-core") == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ entry >= 0 || action == "build" {
@@ -114,7 +121,12 @@
     ਜੇ reassoc && ਦਲੀਲਪਾਓ("--float-reassoc") == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ nh_stage(out) != 0 { ਵਾਪਸ 1; }
     // Emitter exit 42 is required before using private IR.
-    ਜੇ nh_run(0) != 42 { ਵਾਪਸ 1; }
+    ਜੇ nh_run(0, 0) != 42 { ਵਾਪਸ 1; }
+    ਜੇ native {
+        ਜੇ !ਸਾਥੀ("nirmal-native") || nh_slot(0) != 0 || nh_run(1, 1) != 0 ||
+            !ਏਲਫ(1, ਝੂਠ) { ਵਾਪਸ 1; }
+        ਵਾਪਸ nh_publish(1);
+    }
     ਜੇ cc >= 0 {
         ਜੇ ਦਲੀਲਪਾਓ(ਦਲੀਲ(cc)) == ਝੂਠ { ਵਾਪਸ 1; }
     } ਨਹੀਂਤਾਂ ਜੇ ਦਲੀਲਪਾਓ("clang") == ਝੂਠ { ਵਾਪਸ 1; }
@@ -129,7 +141,7 @@
             || ਦਲੀਲਪਾਓ("-lm") == ਝੂਠ { ਵਾਪਸ 1; }
     } ਨਹੀਂਤਾਂ ਜੇ ਦਲੀਲਪਾਓ("-c") == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ ਦਲੀਲਪਾਓ("-o") == ਝੂਠ || nh_slot(1) != 0 { ਵਾਪਸ 1; }
-    ਜੇ nh_run(-1) != 0 || ਏਲਫ(1, action != "build") == ਝੂਠ { ਵਾਪਸ 1; }
+    ਜੇ nh_run(-1, 0) != 0 || ਏਲਫ(1, action != "build") == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ action == "check" { ਵਾਪਸ 0; }
     ਜੇ action == "emit-ir" {
         ਜੇ out < 0 { ਵਾਪਸ nh_show(0); }

@@ -3,8 +3,19 @@
 // program headers fit in this buffer. Segment contents are streamed.
 ਬਾਹਰੀ ਕੰਮ elf_input_byte() -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ elf_output_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
-ਬਾਹਰੀ ਕੰਮ elf_input_size() -> ਪੂਰਨ੬੪;
-ਬਾਹਰੀ ਕੰਮ elf_finish() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ elf_seek(fd: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੬੪, origin: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ elf_flush(stream: *ਬਦਲ ਪੂਰਨ੮) -> ਪੂਰਨ੩੨;
+
+ਕੰਮ elf_input_size() -> ਪੂਰਨ੬੪ {
+    ਰੱਖ length = elf_seek(0, 0, 2);
+    ਜੇ elf_seek(0, 0, 0) != 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ length;
+}
+
+ਕੰਮ elf_finish() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ streams: *ਬਦਲ ਪੂਰਨ੮ = ਖਾਲੀਪਤਾ;
+    ਵਾਪਸ elf_flush(streams);
+}
 
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ elf_header: [ਪੂਰਨ੩੨; 232];
 

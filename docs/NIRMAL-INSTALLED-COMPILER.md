@@ -20,10 +20,27 @@ unroll threshold of 100. The measured Clang 18 and 19 packages retain the
 same fixed-point IR. This setting applies to building the shipped emitter.
 Programs built by the installed driver keep their selected optimization level.
 
-The installed driver reports emitter rejections on stderr. Generic definition return diagnostics point to the return keyword in the combined source before expansion. Other function-body diagnostics include an approximate byte offset after generic expansion. Original-file line and column mapping remains future work. A failure or invalid ELF is never published. The hosted stdout flush must not report successful exit after failed writes. Output currently requires a new path. The `emit-ir` and `emit-obj` commands accept repeatable `--export NAME=ALIAS` for one-argument `ਪੂਰਨ੩੨ → ਪੂਰਨ੩੨` callbacks. The driver rejects invalid aliases, duplicate targets and incompatible signatures before publishing output. Overwrite, extra link arguments, non-x86 targets and full stage0 CLI/diagnostic parity remain unimplemented. The direct emitter retains its existing output convention for bootstrap and differential coverage. LLVM validation is not proof that all type, ownership or language rules are complete.
+The installed driver reports emitter rejections on stderr. Generic definition return diagnostics point to the return keyword in the combined source before expansion. Other function-body diagnostics include an approximate byte offset after generic expansion. Original-file line and column mapping remains future work. A failure or invalid ELF is never published. The hosted stdout flush must not report successful exit after failed writes. Output currently requires a new path. The `emit-ir` and `emit-obj` commands accept repeatable `--export NAME=ALIAS` for one-argument `ਪੂਰਨ੩੨ → ਪੂਰਨ੩੨` callbacks. The driver rejects invalid aliases, duplicate targets and incompatible signatures before publishing output. Overwrite, extra link arguments, non-x86 targets and full stage0 CLI/diagnostic parity remain unimplemented. For a declared external function, `--extern-symbol NAME=SYMBOL` binds its Nirmal name to an exact linker symbol. Duplicate bindings, defined functions, non-identifier aliases, and compiler-owned symbols are rejected. The signature of an external function must match the library ABI. `emit-ir`, `emit-obj` and `build` accept the option. The direct emitter retains its existing output convention for bootstrap and differential coverage. LLVM validation is not proof that all type, ownership or language rules are complete.
 
 Under `--single-core`, the installed emitter can prove a bounded i32 array reduction in a single leaf entry function. It verifies that the array prefix is initialized with nonnegative residues, the reduction reads only the initialized prefix, the loop bounds are constant, and the body contains no intervening writes or calls. If the upper bound on every prefix sum fits i32 and stays below or equal to the conditional modulo threshold when one is present, it emits a non-overflowing add and a constant false branch. The bounds checks and ordinary parser and type checks still run. Other shapes retain the ordinary checked path.
 
 The scalar loop proof also handles accumulation of `counter % divisor` for a positive literal divisor and a proven nonnegative, increasing counter. It bounds each remainder and every prefix sum before removing an accumulator overflow check.
 
 CI: exact-head debug/release/native/QEMU, existing differential suite and bootstrap fixed point, then stage3 compiles compiler.nirmal. An isolated installed kit must check source, emit IR/object, build/run, reject invalid and unused invalid functions, enforce storage flag, refuse overwrite, handle path characters literally and rebuild the emitter. The kit is experimental, not a production release. No claim of 100% self-hosting until remaining parity, runtime and driver issues are proven. The hosted shim and LLVM/Clang are explicit dependencies.
+
+## Native backend preview
+
+`nirmal-self build INPUT --native -o NEW_FILE` sends the checked emitter IR
+to a Nirmal-written x86-64 backend. It writes a freestanding position-independent
+Linux executable when the entry contains a straight-line i32 return, local
+i32 loads and stores, and supported integer operations. Unsupported IR,
+including calls and checked arithmetic control flow, fails before publication.
+The preview does not accept optimization or Clang flags.
+
+The native backend executable is built with the existing LLVM toolchain
+when preparing the installed kit. When the installed kit builds a supported
+program using `--native`, it launches its Nirmal emitter and its Nirmal backend.
+The output ELF is generated directly, including its program headers and
+machine code. Driver tests build programs through LLVM and the native backend,
+compare their execution results, verify the executable permissions, and
+exercise a native build with an empty PATH.

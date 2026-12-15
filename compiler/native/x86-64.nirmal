@@ -1,0 +1,248 @@
+// SPDX-License-Identifier: Apache-2.0
+// Native Linux x86-64 backend for straight-line i32 emitter IR.
+ਬਾਹਰੀ ਕੰਮ native_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ native_flush(stream: *ਬਦਲ ਪੂਰਨ੮) -> ਪੂਰਨ੩੨;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ code: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ code_length: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bad_output: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_kind: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_offset: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ slots_used: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ begins(line: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਤਰਕ {
+    ਵਾਪਸ ਟੁਕੜਾ(line, 0, ਲੰਬਾਈ(prefix)) == prefix;
+}
+
+ਕੰਮ find_byte(line: ਲਿਖਤ, start: ਪੂਰਨ੩੨, byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = start;
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(line) && ਬਾਈਟ(line, at) != byte { at = at + 1; }
+    ਵਾਪਸ at;
+}
+
+ਕੰਮ emit(value: ਪੂਰਨ੬੪, width: ਪੂਰਨ੩੨) {
+    ਜੇ code_length[0] > 16384 - width {
+        bad_output[0] = ਸੱਚ;
+        ਵਾਪਸ;
+    }
+    ਬਦਲ bits = value;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < width {
+        code[code_length[0]] = ਜਾਂਚਬਦਲੀ(bits & 255);
+        code_length[0] = code_length[0] + 1;
+        bits = bits >> 8;
+        i = i + 1;
+    }
+}
+
+ਕੰਮ elf_le(value: ਪੂਰਨ੬੪, width: ਪੂਰਨ੩੨) {
+    ਬਦਲ bits = value;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < width {
+        ਜੇ native_byte(ਜਾਂਚਬਦਲੀ(bits & 255)) < 0 { bad_output[0] = ਸੱਚ; }
+        bits = bits >> 8;
+        i = i + 1;
+    }
+}
+
+// %v names denote addresses and %t names denote SSA values.
+ਕੰਮ slot_id(name: ਲਿਖਤ, prefix: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(name) < 3 || ਬਾਈਟ(name, 0) != 37 || ਬਾਈਟ(name, 1) != prefix {
+        ਵਾਪਸ -1;
+    }
+    ਜੇ ਲੰਬਾਈ(name) > 3 && ਬਾਈਟ(name, 2) == 48 { ਵਾਪਸ -1; }
+    ਬਦਲ index = 0;
+    ਬਦਲ at = 2;
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(name) {
+        ਬਦਲ digit = ਬਾਈਟ(name, at);
+        ਜੇ digit >= 48 && digit <= 57 { digit = digit - 48; }
+        ਨਹੀਂਤਾਂ ਜੇ digit >= 97 && digit <= 122 { digit = digit - 87; }
+        ਨਹੀਂਤਾਂ { ਵਾਪਸ -1; }
+        index = index * 36 + digit;
+        ਜੇ index >= 1024 { ਵਾਪਸ -1; }
+        at = at + 1;
+    }
+    ਜੇ prefix == 116 { ਵਾਪਸ index + 1024; }
+    ਵਾਪਸ index;
+}
+
+ਕੰਮ reserve_slot(id: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ id < 0 || slot_kind[id] != 0 { ਵਾਪਸ ਝੂਠ; }
+    slot_offset[id] = slots_used[0] * 4;
+    slot_kind[id] = kind;
+    slots_used[0] = slots_used[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ load_eax(id: ਪੂਰਨ੩੨) {
+    emit(2393227, 3); // 8b 84 24: mov eax,[rsp+disp32]
+    emit(ਜਾਂਚਬਦਲੀ(slot_offset[id]), 4);
+}
+
+ਕੰਮ store_eax(id: ਪੂਰਨ੩੨) {
+    emit(2393225, 3); // 89 84 24: mov [rsp+disp32],eax
+    emit(ਜਾਂਚਬਦਲੀ(slot_offset[id]), 4);
+}
+
+ਕੰਮ emit_operand(operand: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਬਾਈਟ(operand, 0) == 37 {
+        ਰੱਖ id = slot_id(operand, 116);
+        ਜੇ id < 0 || slot_kind[id] != 3 { ਵਾਪਸ ਝੂਠ; }
+        load_eax(id);
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਬਦਲ at = 0;
+    ਰੱਖ negative = ਬਾਈਟ(operand, 0) == 45;
+    ਜੇ negative { at = 1; }
+    ਜੇ at >= ਲੰਬਾਈ(operand) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ value: ਪੂਰਨ੬੪ = 0;
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(operand) {
+        ਰੱਖ digit = ਬਾਈਟ(operand, at) - 48;
+        ਜੇ digit < 0 || digit > 9 { ਵਾਪਸ ਝੂਠ; }
+        value = value * 10 + ਜਾਂਚਬਦਲੀ(digit);
+        ਜੇ value > 2147483648 { ਵਾਪਸ ਝੂਠ; }
+        at = at + 1;
+    }
+    ਜੇ negative { value = 0 - value; }
+    ਨਹੀਂਤਾਂ ਜੇ value == 2147483648 { ਵਾਪਸ ਝੂਠ; }
+    emit(184, 1); // mov eax,imm32
+    emit(value, 4);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ binary_opcode(op: ਲਿਖਤ) -> ਪੂਰਨ੬੪ {
+    // Save the left operand in ECX. Emit the operation with ECX as
+    // destination and then move that result back to EAX.
+    ਜੇ op == "and" { ਵਾਪਸ 49441; }
+    ਜੇ op == "or" { ਵਾਪਸ 49417; }
+    ਜੇ op == "xor" { ਵਾਪਸ 49457; }
+    ਜੇ op == "add" { ਵਾਪਸ 49409; }
+    ਜੇ op == "sub" { ਵਾਪਸ 49449; }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ instruction(line: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ length = ਲੰਬਾਈ(line);
+    ਜੇ begins(line, "store i32 ") {
+        ਰੱਖ comma = find_byte(line, 10, 44);
+        ਜੇ ਟੁਕੜਾ(line, comma, 5) != ",ptr " { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ id = slot_id(ਟੁਕੜਾ(line, comma + 5, length - comma - 5), 118);
+        ਜੇ id < 0 || (slot_kind[id] != 1 && slot_kind[id] != 2) ||
+            !emit_operand(ਟੁਕੜਾ(line, 10, comma - 10)) { ਵਾਪਸ ਝੂਠ; }
+        store_eax(id);
+        slot_kind[id] = 2;
+        ਵਾਪਸ ਸੱਚ;
+    }
+
+    ਰੱਖ equal = find_byte(line, 0, 61);
+    ਜੇ equal >= length { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ name = ਟੁਕੜਾ(line, 0, equal);
+    ਰੱਖ rhs = ਟੁਕੜਾ(line, equal + 1, length - equal - 1);
+    ਜੇ rhs == "alloca i32" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 1); }
+    ਰੱਖ result = slot_id(name, 116);
+    ਜੇ result < 0 || slot_kind[result] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ begins(rhs, "load i32,ptr ") {
+        ਰੱਖ source = slot_id(ਟੁਕੜਾ(rhs, 13, ਲੰਬਾਈ(rhs) - 13), 118);
+        ਜੇ source < 0 || slot_kind[source] != 2 { ਵਾਪਸ ਝੂਠ; }
+        load_eax(source);
+    } ਨਹੀਂਤਾਂ {
+        ਰੱਖ space = find_byte(rhs, 0, 32);
+        ਰੱਖ opcode = binary_opcode(ਟੁਕੜਾ(rhs, 0, space));
+        ਜੇ opcode < 0 || ਟੁਕੜਾ(rhs, space, 5) != " i32 " { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ start = space + 5;
+        ਰੱਖ separator = find_byte(rhs, start, 44);
+        ਜੇ separator == ਲੰਬਾਈ(rhs) ||
+            !emit_operand(ਟੁਕੜਾ(rhs, start, separator - start)) { ਵਾਪਸ ਝੂਠ; }
+        emit(49545, 2); // mov ecx,eax
+        ਜੇ !emit_operand(ਟੁਕੜਾ(rhs, separator + 1, ਲੰਬਾਈ(rhs) - separator - 1)) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        emit(opcode, 2);
+        emit(51337, 2); // mov eax,ecx
+    }
+    ਜੇ !reserve_slot(result, 3) { ਵਾਪਸ ਝੂਠ; }
+    store_eax(result);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ translate(ir: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ head = "%x=type{ptr,i32}\ndefine i32 @nirmal_entry() noredzone nounwind {\nentry:\n";
+    ਰੱਖ tail = "define i32 @main(i32 %argc,ptr %argv) nounwind {\nentry:\n%has=icmp eq ptr @nirmal_set_args,null\nbr i1 %has,label %skip,label %set\nset:\ncall void @nirmal_set_args(i32 %argc,ptr %argv)\nbr label %skip\nskip:\n%r=call i32 @nirmal_entry()\nret i32 %r\n}\ndeclare extern_weak void @nirmal_set_args(i32,ptr)\n";
+    ਜੇ !begins(ir, head) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ at = ਲੰਬਾਈ(head);
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
+        ਰੱਖ end = find_byte(ir, at, 10);
+        ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
+        ਜੇ begins(line, "ret i32 ") {
+            ਜੇ ਟੁਕੜਾ(ir, end + 1, 2) != "}\n" ||
+                ਟੁਕੜਾ(ir, end + 3, ਲੰਬਾਈ(ir) - end - 3) != tail ||
+                !emit_operand(ਟੁਕੜਾ(line, 8, ਲੰਬਾਈ(line) - 8)) { ਵਾਪਸ ਝੂਠ; }
+            emit(51081, 2); // Move the result to the exit syscall argument.
+            emit(15544, 5); // mov eax,60
+            emit(185533711, 4); // syscall; ud2
+            ਵਾਪਸ !bad_output[0];
+        }
+        ਜੇ !instruction(line) { ਵਾਪਸ ਝੂਠ; }
+        at = end + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਕੰਮ write_elf() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ frame = slots_used[0] * 4;
+    ਬਦਲ prologue = 0;
+    ਜੇ frame != 0 { prologue = 7; }
+    ਰੱਖ file_size: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(176 + prologue + code_length[0]);
+    // Relocation-free ELF64 PIE with one RX load and a non-executable stack.
+    elf_le(1179403647, 4);
+    elf_le(65794, 4);
+    elf_le(0, 8);
+    elf_le(3, 2);
+    elf_le(62, 2);
+    elf_le(1, 4);
+    elf_le(176, 8);
+    elf_le(64, 8);
+    elf_le(0, 8);
+    elf_le(0, 4);
+    elf_le(64, 2);
+    elf_le(56, 2);
+    elf_le(2, 2);
+    elf_le(0, 6);
+
+    elf_le(1, 4);
+    elf_le(5, 4);
+    elf_le(0, 8);
+    elf_le(0, 8);
+    elf_le(0, 8);
+    elf_le(file_size, 8);
+    elf_le(file_size, 8);
+    elf_le(4096, 8);
+
+    elf_le(1685382481, 4);
+    elf_le(6, 4);
+    elf_le(0, 8);
+    elf_le(0, 8);
+    elf_le(0, 8);
+    elf_le(0, 8);
+    elf_le(0, 8);
+    elf_le(16, 8);
+
+    ਜੇ frame != 0 {
+        elf_le(15499592, 3); // sub rsp,imm32
+        elf_le(ਜਾਂਚਬਦਲੀ(frame), 4);
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < code_length[0] {
+        elf_le(ਜਾਂਚਬਦਲੀ(code[i]), 1);
+        i = i + 1;
+    }
+    ਰੱਖ streams: *ਬਦਲ ਪੂਰਨ੮ = ਖਾਲੀਪਤਾ;
+    ਜੇ native_flush(streams) != 0 || bad_output[0] { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 2 { ਵਾਪਸ 2; }
+    ਜੇ !translate(ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(1))) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_elf();
+}
