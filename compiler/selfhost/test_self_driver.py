@@ -1510,6 +1510,20 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     refused = subprocess.run([native_backend, overlong_name], env=native_env, capture_output=True, timeout=10)
     assert refused.returncode == 2 and not refused.stdout
 
+    for flag, selector, expected in (("ਸੱਚ", 1, 23), ("ਸੱਚ", 2, 17), ("ਸੱਚ", 3, 42), ("ਝੂਠ", 2, 42)):
+        source = work / f"native-parent-false-join-{flag}-{selector}.nirmal"
+        source.write_text(
+            "ਕੰਮ select(active: ਤਰਕ, key: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ value = 42; "
+            "ਜੇ active { ਜੇ key == 1 { value = 23; } ਨਹੀਂਤਾਂ ਜੇ key == 2 { ਵਾਪਸ 17; } } ਵਾਪਸ value; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ select({flag}, {selector}); }}\n", encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
     long_chain = work / "native-large-code.nirmal"
     count = 640
     long_chain.write_text(

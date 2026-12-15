@@ -169,6 +169,7 @@
         ਵਾਪਸ -1;
     }
     ਰੱਖ index = base36_id(name, 2, ਲੰਬਾਈ(name));
+    ਜੇ prefix == 112 { ਵਾਪਸ index; } // ABI parameter ordinal
     ਜੇ prefix == 116 {
         ਰੱਖ slot = local_name_slot(index, 1024);
         ਜੇ slot < 0 { ਵਾਪਸ -1; }
@@ -1868,7 +1869,8 @@
         used_label[yes] || used_label[no] ||
         (has_trap_label[0] && (trap_label[0] == yes || trap_label[0] == no)) { ਵਾਪਸ 0; }
     ਰੱਖ otherwise = region_label_at(ir, rhs_at, limit, no);
-    ਜੇ otherwise <= rhs_at || otherwise == limit { ਵਾਪਸ 0; }
+    ਰੱਖ shared_false = otherwise == limit && no == parent_join;
+    ਜੇ otherwise <= rhs_at || (otherwise == limit && !shared_false) { ਵਾਪਸ 0; }
     ਬਦਲ previous = rhs_at;
     ਬਦਲ next = find_byte(ir, previous, 10) + 1;
     ਜਦਤੱਕ next < otherwise {
@@ -1876,6 +1878,7 @@
         next = find_byte(ir, next, 10) + 1;
     }
     ਰੱਖ tail = ਟੁਕੜਾ(ir, previous, otherwise - previous - 1);
+    ਜੇ shared_false && !begins(tail, "ret ") { ਵਾਪਸ 0; }
     ਰੱਖ false_at = find_byte(ir, otherwise, 10) + 1;
     ਬਦਲ join = -1;
     ਬਦਲ join_at = -1;
@@ -1918,12 +1921,15 @@
         short_saved_kind[saved + i] = true_kind;
         i = i + 1;
     }
-    used_label[no] = ਸੱਚ;
     ਜੇ true_flow == 0 {
         short_join_label[0] = no;
+        // The enclosing branch owns this label and merges the live state.
+        ਜੇ shared_false { ਵਾਪਸ limit; }
+        used_label[no] = ਸੱਚ;
         ਵਾਪਸ false_at;
     }
 
+    used_label[no] = ਸੱਚ;
     ਰੱਖ false_flow = emit_region_arm(ir, false_at, join_at, no, join, depth + 1);
     ਜੇ false_flow < 0 || bad_output[0] { ਵਾਪਸ -1; }
     patch_displacement(skip_false, code_length[0]);

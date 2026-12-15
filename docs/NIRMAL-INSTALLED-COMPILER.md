@@ -675,3 +675,21 @@ produced the same executable. The benchmark uses the same seven-build,
 | Clang 18.1.8 | 136.311 | 93,912 | 0.707 | 14,472 |
 | Rust 1.88 | 177.954 | 111,744 | 0.934 | 344,816 |
 | Zig 0.15.2 | 179.531 | 98,488 | 0.220 | 4,856 |
+
+A nested branch can now return on its true path and continue at its
+parent's join on its false path. Four installed tests cover the return,
+both paths into that join, and the skipped outer branch. Parameter
+names retain their ABI ordinals independently of the local-name tables.
+
+The nested-branch probe returned 42. The previous native backend
+rejected this source. Peer compilers can fold the constant arguments.
+Medians use seven builds and 41 runs, including startup.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 2.772 | 1,052 | 0.262 | 425 |
+| Nirmal LLVM | 74.773 | 81,256 | 0.821 | 22,520 |
+| GCC 14.2 | 35.860 | 13,056 | 0.773 | 14,384 |
+| Clang 18.1.8 | 63.918 | 89,536 | 0.738 | 14,472 |
+| Rust 1.88 | 98.819 | 84,092 | 0.977 | 344,816 |
+| Zig 0.15.2 | 106.273 | 97,000 | 0.230 | 4,856 |
