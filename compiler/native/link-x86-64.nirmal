@@ -7,9 +7,9 @@
 ਬਾਹਰੀ ਕੰਮ link_write(fd: ਪੂਰਨ੩੨, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
 ਬਾਹਰੀ ਕੰਮ link_close(fd: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ input_bytes: [ਪੂਰਨ੩੨; 524288];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ input_bytes: [ਪੂਰਨ੩੨; 2097152];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ input_size: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ output_code: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ output_code: [ਪੂਰਨ੩੨; 1048576];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ output_size: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ rodata: [ਪੂਰਨ੩੨; 262144];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ rodata_size: [ਪੂਰਨ੩੨; 1];
@@ -37,7 +37,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_addend: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_local_value: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_local_segment: [ਪੂਰਨ੩੨; 4096];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_seen: [ਤਰਕ; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_seen: [ਤਰਕ; 1048576];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ro_relocation_seen: [ਤਰਕ; 262144];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ object_local_segment: [ਪੂਰਨ੩੨; 2049];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ object_local_value: [ਪੂਰਨ੩੨; 2049];
@@ -58,9 +58,9 @@
     ਅਸੁਰੱਖਿਅਤ {
         ਬਦਲ length = 0;
         ਬਦਲ done = ਝੂਠ;
-        ਜਦਤੱਕ !done && length < 524289 {
+        ਜਦਤੱਕ !done && length < 2097153 {
             ਰੱਖ destination = buffer + length;
-            ਰੱਖ remaining: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(524289 - length);
+            ਰੱਖ remaining: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(2097153 - length);
             ਰੱਖ count = link_read(fd, destination, remaining);
             ਜੇ count == -4 { ਜਾਰੀ; } // EINTR
             ਜੇ count < 0 || count > remaining {
@@ -103,7 +103,7 @@
 
 ਕੰਮ field(at: ਪੂਰਨ੩੨, width: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਰੱਖ value = word(at, width);
-    ਜੇ value < 0 || value > 524288 { ਵਾਪਸ -1; }
+    ਜੇ value < 0 || value > 2097152 { ਵਾਪਸ -1; }
     ਵਾਪਸ ਜਾਂਚਬਦਲੀ(value);
 }
 
@@ -193,7 +193,9 @@
 
 ਕੰਮ record_relocation(source: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨, symbol: ਪੂਰਨ੩੨, segment: ਪੂਰਨ੩੨,
                       value: ਪੂਰਨ੩੨, addend: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਜੇ relocation_count[0] >= 4096 || at < 0 || at > 262140 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ limit = 262144;
+    ਜੇ source == 1 { limit = 1048576; }
+    ਜੇ relocation_count[0] >= 4096 || at < 0 || at > limit - 4 { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ byte = 0;
     ਜਦਤੱਕ byte < 4 {
         ਜੇ source == 1 {
@@ -325,7 +327,7 @@
 
     ਰੱਖ base = align_up(output_size[0], 16);
     ਰੱਖ symbols = symtab_size / 24;
-    ਜੇ text_size > 262144 - base ||
+    ਜੇ text_size > 1048576 - base ||
         !read_symbols(symtab, symbols, strtab, strtab + strtab_size, base, text_size) ||
         !read_relocations(relocations, relocation_size, symbols, base, text, text_size) {
         ਵਾਪਸ ਝੂਠ;
@@ -350,7 +352,7 @@
     ਜੇ segment == 1 {
         ਜੇ alignment > text_alignment[0] { text_alignment[0] = alignment; }
         base = align_up(output_size[0], alignment);
-        ਜੇ size > 262144 - base { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ size > 1048576 - base { ਵਾਪਸ ਝੂਠ; }
         ਬਦਲ i = 0;
         ਜਦਤੱਕ i < size {
             output_code[base + i] = input_bytes[offset + i];

@@ -3,7 +3,7 @@
 
 // Match the native linker's text-section limit. A byte per instruction
 // byte leaves untouched pages uncommitted on small programs.
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ code: [ਕੁਦਰਤੀ੮; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ code: [ਕੁਦਰਤੀ੮; 1048576];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ code_length: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bad_output: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_kind: [ਪੂਰਨ੩੨; 2048];
@@ -108,7 +108,7 @@
 }
 
 ਕੰਮ emit(value: ਪੂਰਨ੬੪, width: ਪੂਰਨ੩੨) {
-    ਜੇ code_length[0] > 262144 - width {
+    ਜੇ code_length[0] > 1048576 - width {
         bad_output[0] = ਸੱਚ;
         ਵਾਪਸ;
     }
@@ -1072,6 +1072,12 @@
         emit(49201, 2); // xor eax,eax
         ਵਾਪਸ ਸੱਚ;
     }
+    ਜੇ begins(operand, "@s") {
+        ਰੱਖ literal = storage_decimal(operand, 2, ਲੰਬਾਈ(operand), 2047);
+        ਜੇ literal < 0 || !literal_defined[literal] { ਵਾਪਸ ਝੂਠ; }
+        emit(363848, 3); // lea rax,[rip+disp32]
+        ਵਾਪਸ emit_storage_displacement(literal_offset[literal], ਸੱਚ);
+    }
     ਜੇ ਬਾਈਟ(operand, 1) == 112 {
         ਰੱਖ parameter = slot_id(operand, 112);
         ਜੇ parameter < 0 || parameter >= param_count[0] || param_kind[parameter] != 5 {
@@ -1081,7 +1087,12 @@
         ਵਾਪਸ ਸੱਚ;
     }
     ਰੱਖ value = slot_id(operand, 116);
-    ਜੇ value < 0 || slot_kind[value] != 33 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ value < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ slot_kind[value] == 23 {
+        emit(363848, 3); // lea rax,[rip+disp32]
+        ਵਾਪਸ emit_storage_displacement(literal_offset[slot_offset[value]], ਸੱਚ);
+    }
+    ਜੇ slot_kind[value] != 33 && slot_kind[value] != 28 { ਵਾਪਸ ਝੂਠ; }
     load_integer(slot_offset[value], ਸੱਚ);
     ਵਾਪਸ ਸੱਚ;
 }
@@ -1254,6 +1265,7 @@
 
 ਕੰਮ instruction(line: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਤਰਕ {
     ਜੇ begins(line, "store ") { ਵਾਪਸ emit_store(line); }
+    ਜੇ begins(line, "call i32 @") { ਵਾਪਸ emit_call(line, ir, 0); }
     ਜੇ begins(line, "call void @") { ਵਾਪਸ emit_call(line, ir, 3); }
     ਰੱਖ length = ਲੰਬਾਈ(line);
     ਰੱਖ equal = find_byte(line, 0, 61);
@@ -2295,9 +2307,16 @@
                 ਵਾਪਸ exit_end + 1;
             }
             ਰੱਖ next = emit_conditional_region(ir, line, next_end + 1, block, following, exit_at, depth);
-            ਜੇ next <= 0 || next >= exit_at { ਵਾਪਸ -1; }
-            block = short_join_label[0];
-            at = next;
+            ਜੇ next < 0 || next >= exit_at { ਵਾਪਸ -1; }
+            ਜੇ next > 0 {
+                block = short_join_label[0];
+                at = next;
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ following < 0 || following != no || !emit_conditional(line, following) ||
+                    trap_label[0] == exit_label { ਵਾਪਸ -1; }
+                block = following;
+                at = next_end + 1;
+            }
         } ਨਹੀਂਤਾਂ {
             ਜੇ !instruction(line, ir) { ਵਾਪਸ -1; }
             at = end + 1;
@@ -2676,18 +2695,20 @@
 ਕੰਮ finish_text_builtins(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ at = start;
     ਬਦਲ kind = text_builtin_kind(ir, at);
-    ਜਦਤੱਕ kind > 0 {
-        ਰੱਖ expected = text_builtin_ir(kind);
-        ਜੇ text_builtin_defined[kind] ||
-            ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(expected)) != expected { ਵਾਪਸ ਝੂਠ; }
-        ਬਦਲ symbol = "h1";
-        ਜੇ kind == 2 { symbol = "h5"; }
-        ਜੇ find_import(ir, symbol) >= 0 || code_length[0] > 262144 - 256 { ਵਾਪਸ ਝੂਠ; }
-        text_builtin_defined[kind] = ਸੱਚ;
-        text_builtin_offset[kind] = code_length[0];
-        ਜੇ kind == 1 { emit_text_slice(); }
-        ਨਹੀਂਤਾਂ { emit_text_compare(); }
-        at = at + ਲੰਬਾਈ(expected);
+    ਜਦਤੱਕ kind > 0 || (import_count[0] > 0 && import_result_kind(ir, at) >= 0) {
+        ਜੇ kind > 0 {
+            ਰੱਖ expected = text_builtin_ir(kind);
+            ਜੇ text_builtin_defined[kind] ||
+                ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(expected)) != expected { ਵਾਪਸ ਝੂਠ; }
+            ਬਦਲ symbol = "h1";
+            ਜੇ kind == 2 { symbol = "h5"; }
+            ਜੇ find_import(ir, symbol) >= 0 || code_length[0] > 1048576 - 256 { ਵਾਪਸ ਝੂਠ; }
+            text_builtin_defined[kind] = ਸੱਚ;
+            text_builtin_offset[kind] = code_length[0];
+            ਜੇ kind == 1 { emit_text_slice(); }
+            ਨਹੀਂਤਾਂ { emit_text_compare(); }
+            at = at + ਲੰਬਾਈ(expected);
+        } ਨਹੀਂਤਾਂ { at = find_byte(ir, at, 10) + 1; }
         kind = text_builtin_kind(ir, at);
     }
     ਵਾਪਸ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(ir) - at) == "declare extern_weak void @nirmal_set_args(i32,ptr)\n";
@@ -2855,11 +2876,18 @@
 }
 
 ਕੰਮ read_import(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਰੱਖ suffix = ") noredzone nounwind";
+    ਬਦਲ suffix = ") noredzone nounwind";
     ਰੱਖ opening = find_byte(ir, start, 40);
     ਜੇ opening >= end || import_count[0] >= 1024 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ name = ਟੁਕੜਾ(ir, start, opening - start);
     ਜੇ !export_name_valid(name) || find_import(ir, name) >= 0 { ਵਾਪਸ ਝੂਠ; }
+    // The emitter's hosted declarations omit noredzone and nounwind.
+    ਰੱਖ declaration = ਟੁਕੜਾ(ir, start, end - start);
+    ਜੇ (result == 0 && (declaration == "nirmal_write(ptr,i32)" || declaration == "nirmal_argc()")) ||
+        (result == 5 && (declaration == "nirmal_read_file(ptr,i32,ptr)" ||
+                         declaration == "nirmal_arg(i32,ptr)")) {
+        suffix = ")";
+    }
     ਰੱਖ closing = end - ਲੰਬਾਈ(suffix);
     ਜੇ closing <= opening || ਟੁਕੜਾ(ir, closing, ਲੰਬਾਈ(suffix)) != suffix {
         ਵਾਪਸ ਝੂਠ;
@@ -3337,7 +3365,7 @@
 
     start = code_length[0];
     emit(65329, 2); // xor edi,edi
-    emit(136315070, 5); // mov esi,532480 (text, rodata and header/page padding)
+    emit(537919678, 5); // mov esi,2101248 (2 MiB input plus a guard byte, rounded to pages)
     emit(954, 5); // mov edx,3 (PROT_READ | PROT_WRITE)
     emit(2275905, 6); // mov r10d,34 (MAP_PRIVATE | MAP_ANONYMOUS)
     emit(281474976692289, 6); // mov r8d,-1

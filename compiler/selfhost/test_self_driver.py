@@ -355,7 +355,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
                                       env=native_env, stdout=full, stderr=subprocess.PIPE, timeout=10)
     assert failed_write.returncode == 1
     oversized = work / "oversized.o"
-    oversized.write_bytes((work / "entry.o").read_bytes().ljust(524289, b"\0"))
+    oversized.write_bytes((work / "entry.o").read_bytes().ljust(2097153, b"\0"))
     invalid_input = subprocess.run([linker, oversized, native_obj], cwd=work,
                                    env=native_env, capture_output=True, timeout=10)
     assert invalid_input.returncode == 2 and invalid_input.stdout == b""
@@ -926,6 +926,30 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
             assert emitted.returncode == 0 and emitted.stdout == baseline_literal.stdout
         else:
             assert emitted.returncode == 2 and not emitted.stdout
+
+    write_probe = work / "native-hosted-write.nirmal"
+    write_probe.write_text(
+        'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਲਿਖੋ("*"); ਰੱਖ t = ਟੁਕੜਾ("x*",1,1); ਲਿਖੋ(t); ਵਾਪਸ 42; }\n',
+        encoding="utf-8",
+    )
+    write_provider = work / "native-hosted-write-provider.c"
+    write_provider.write_text(
+        "int nirmal_write(const unsigned char *data, int len) {\n"
+        "    long result = 1;\n"
+        '    __asm__ volatile ("syscall" : "+a"(result) : "D"(1L), "S"(data), "d"((long)len) '
+        ': "rcx", "r11", "memory");\n'
+        "    return (int)result;\n}\n",
+        encoding="utf-8",
+    )
+    write_obj = write_probe.with_suffix(".o")
+    write_provider_obj = write_provider.with_suffix(".o")
+    write_exe = write_probe.with_suffix(".native")
+    run("emit-obj", write_probe, "--native", "--entry", "ਮੁੱਖ", "-o", write_obj, env=native_env)
+    subprocess.run([clang, "-O2", "-fPIE", "-ffreestanding", "-fno-ident",
+                    "-fno-asynchronous-unwind-tables", "-fno-unwind-tables",
+                    "-fno-addrsig", "-c", write_provider, "-o", write_provider_obj], check=True, timeout=15)
+    run("link", write_obj, write_provider_obj, "-o", write_exe, env=native_env)
+    assert execute(write_exe).stdout == b"**"
 
     for i, malformed in enumerate((
         good_text_ir.replace(b'[0 x i8] c""', b'[1 x i8] c""', 1),
@@ -1857,6 +1881,23 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         execute(direct, expected)
         execute(reference, expected)
 
+    for active, initial, expected in (
+        ("ਸੱਚ", 0, 42), ("ਝੂਠ", 2147483647, 0), ("ਸੱਚ", 2147483647, -signal.SIGILL),
+    ):
+        source = work / f"native-loop-header-guard-{active}-{initial}.nirmal"
+        source.write_text(
+            "ਕੰਮ f(active: ਤਰਕ, start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ value = 0; "
+            "ਜੇ active { ਬਦਲ i = start; ਜਦਤੱਕ i + 1 <= 6 { value = value + 7; i = i + 1; } } "
+            f"ਵਾਪਸ value; }}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({active}, {initial}); }}\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
     long_chain = work / "native-large-code.nirmal"
     count = 640
     long_chain.write_text(
@@ -1889,7 +1930,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     tail = large_ir[large_ir.index(b"define i32 @main("):]
     over_limit.write_bytes(
         b"%x=type{ptr,i32}\ndefine i32 @nirmal_entry() noredzone nounwind {\nentry:\n%v0=alloca i32\n"
-        + b"store i32 42,ptr %v0\n" * 30000 + b"ret i32 42\n}\n" + tail
+        + b"store i32 42,ptr %v0\n" * 130000 + b"ret i32 42\n}\n" + tail
     )
     refused = subprocess.run([native_backend, over_limit], env=native_env, capture_output=True, timeout=10)
     assert refused.returncode == 2 and not refused.stdout

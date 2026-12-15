@@ -941,3 +941,25 @@ below use 21 paired runs on that input.
 | --- | ---: | ---: | ---: | ---: |
 | Word-wide source buffers | 79.121 | 5,456 | 144,818,272 | 260,336 |
 | Byte-wide source buffers | 73.319 | 3,352 | 44,154,976 | 263,640 |
+
+Native relocatable output now permits up to 1 MiB of text per module,
+and the linker accepts object files up to 2 MiB. Text and read-only
+data relocation bounds are checked separately. The installed suite
+rejects over-capacity code and objects without producing output.
+
+The emitter's exact hosted declarations for byte output, file reads and
+argument access are recognized as imports. The native backend can pass
+either a literal address or a pointer extracted from a text descriptor
+to a byte-output call whose integer result is discarded. The installed
+suite links a write provider and checks both forms. An inner loop's
+header can also branch to an overflow trap. Tests cover a skipped loop,
+a normal iteration path, and overflow during the header check.
+
+Median times from seven object builds of the same backend IR follow.
+The native tools regenerated identical objects under the larger limits.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Object (B) |
+| --- | ---: | ---: | ---: |
+| Nirmal seed backend | 16.184 | 1,024 | 295,144 |
+| Nirmal rebuilt backend | 135.712 | 1,408 | 295,144 |
+| Clang 18.1.8 | 2,787.627 | 104,280 | 177,744 |
