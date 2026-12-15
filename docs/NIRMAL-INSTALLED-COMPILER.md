@@ -60,7 +60,10 @@ out-of-range indices, including empty text. Passing or returning
 text values uses an internal pointer-and-length pair. Each pair consumes
 two argument registers and returns in RAX/RDX. Calls that require passing
 arguments on the stack and public exports with text arguments remain
-outside this subset.
+outside this subset. Native text slicing checks that start and end fall on
+UTF-8 boundaries. Invalid or empty slices return empty text. Native
+ordering compares unsigned bytes up to the common length, then compares
+the lengths if those bytes are equal.
 
 Module-level i1, i32 and i64 storage declared with `--single-core` supports
 loads and stores at constant and dynamic indices. An in-range constant
@@ -447,3 +450,17 @@ time includes process startup.
 | Clang 18.1.8 | 68.011 | 92,060 | 0.774 | 14,472 |
 | Rust 1.88 | 107.776 | 96,100 | 1.038 | 344,816 |
 | Zig 0.15.2 | 107.041 | 97,068 | 0.248 | 4,928 |
+
+A text slice and order probe compared a six-byte Gurmukhi prefix with
+another word. Every build returned 42. Peers could fold the constant
+operands. The seven builds and 41 runs use the same measurement procedure.
+The short run includes startup.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 2.385 | 1,052 | 0.264 | 4,123 |
+| Nirmal LLVM | 77.829 | 81,972 | 0.860 | 22,520 |
+| GCC 14.2 | 39.750 | 13,056 | 0.746 | 14,384 |
+| Clang 18.1.8 | 90.653 | 90,472 | 0.725 | 14,472 |
+| Rust 1.88 | 110.230 | 94,604 | 0.951 | 344,816 |
+| Zig 0.15.2 | 109.597 | 97,020 | 0.228 | 4,856 |

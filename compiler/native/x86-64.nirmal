@@ -51,6 +51,9 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_target: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_params: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_result: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_text_builtin: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_builtin_defined: [ਤਰਕ; 3];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_builtin_offset: [ਪੂਰਨ੩੨; 3];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_external: [ਤਰਕ; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_count: [ਪੂਰਨ੩੨; 1];
@@ -292,11 +295,17 @@
     ਰੱਖ opening = find_byte(rhs, start, 40);
     ਜੇ opening >= length || ਬਾਈਟ(rhs, length - 1) != 41 ||
         call_count[0] >= 1024 { ਵਾਪਸ ਝੂਠ; }
-    ਬਦਲ target = find_import(ir, ਟੁਕੜਾ(rhs, start, opening - start));
+    ਰੱਖ name = ਟੁਕੜਾ(rhs, start, opening - start);
+    ਬਦਲ target = find_import(ir, name);
     ਰੱਖ external = target >= 0;
+    ਬਦਲ builtin = 0;
     ਜੇ !external {
-        ਜੇ ਬਾਈਟ(rhs, start) != 102 { ਵਾਪਸ ਝੂਠ; }
-        target = base36_id(rhs, start + 1, opening);
+        ਜੇ name == "h1" { builtin = 1; target = 0; }
+        ਨਹੀਂਤਾਂ ਜੇ name == "h5" { builtin = 2; target = 0; }
+        ਨਹੀਂਤਾਂ {
+            ਜੇ ਬਾਈਟ(rhs, start) != 102 { ਵਾਪਸ ਝੂਠ; }
+            target = base36_id(rhs, start + 1, opening);
+        }
     }
     ਜੇ target < 0 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ closing = length - 1;
@@ -353,6 +362,7 @@
     call_params[call_count[0]] = signature;
     call_result[call_count[0]] = result;
     call_external[call_count[0]] = external;
+    call_text_builtin[call_count[0]] = builtin;
     call_count[0] = call_count[0] + 1;
     ਵਾਪਸ ਸੱਚ;
 }
@@ -1166,7 +1176,16 @@
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < call_count[0] {
         ਰੱਖ target = call_target[i];
-        ਜੇ !call_external[i] {
+        ਰੱਖ builtin = call_text_builtin[i];
+        ਜੇ builtin != 0 {
+            ਜੇ !text_builtin_defined[builtin] { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ args = call_params[i];
+            ਰੱਖ result = call_result[i];
+            // One descriptor and two i32 values, or two descriptors.
+            ਜੇ (builtin == 1 && (args != 32771 || result != 4)) ||
+                (builtin == 2 && (args != 98306 || result != 0)) { ਵਾਪਸ ਝੂਠ; }
+            patch_displacement(call_site[i], text_builtin_offset[builtin]);
+        } ਨਹੀਂਤਾਂ ਜੇ !call_external[i] {
             ਜੇ !function_defined[target] || function_params[target] != call_params[i] ||
                 function_result[target] != call_result[i] {
                 ਵਾਪਸ ਝੂਠ;
@@ -1498,6 +1517,113 @@
     ਵਾਪਸ end;
 }
 
+// These leaf routines lower the emitter's exact text helper definitions.
+// Both receive descriptors in System V integer-register pairs.
+ਕੰਮ emit_text_slice() {
+    emit(53893, 2); // test edx,edx
+    ਰੱਖ negative = emit_builtin_jump(136); // js empty
+    emit(51589, 2); // test ecx,ecx
+    ਰੱਖ zero = emit_builtin_jump(142); // jle empty
+    emit(62009, 2); // cmp edx,esi
+    ਰੱਖ end = emit_builtin_jump(131); // jae empty
+    emit(54825, 2); // sub esi,edx: bytes remaining after start
+    emit(61753, 2); // cmp ecx,esi
+    ਰੱਖ over = emit_builtin_jump(135); // ja empty
+    emit(386174280, 4); // lea rax,[rdi+rdx]
+    emit(4234, 2); // mov dl,[rax]
+    emit(12640896, 3); // and dl,0xc0
+    emit(8452736, 3); // cmp dl,0x80
+    ਰੱਖ first = emit_builtin_jump(132); // je empty
+    emit(61753, 2); // cmp ecx,esi
+    ਰੱਖ whole = emit_builtin_jump(132); // je make, no end byte to read
+    emit(529546, 3); // mov dl,[rax+rcx]
+    emit(12640896, 3); // and dl,0xc0
+    emit(8452736, 3); // cmp dl,0x80
+    ਰੱਖ last = emit_builtin_jump(132); // je empty
+    patch_displacement(whole, code_length[0]);
+    emit(51849, 2); // mov edx,ecx
+    emit(195, 1); // ret
+    ਰੱਖ empty = code_length[0];
+    patch_displacement(negative, empty);
+    patch_displacement(zero, empty);
+    patch_displacement(end, empty);
+    patch_displacement(over, empty);
+    patch_displacement(first, empty);
+    patch_displacement(last, empty);
+    // Keep a readable byte for the guarded index-zero load on empty text.
+    emit(16288072, 3); // mov rax,rdi
+    emit(53809, 2); // xor edx,edx
+    emit(195, 1); // ret
+}
+
+ਕੰਮ emit_text_compare() {
+    emit(15763777, 3); // mov r8d,esi
+    emit(13207873, 3); // mov r9d,ecx
+    emit(52793, 2); // cmp esi,ecx
+    emit(13517327, 3); // cmovb ecx,esi: compare only the common length
+    emit(16681288, 3); // mov rsi,rdi
+    emit(14125384, 3); // mov rdi,rdx
+    emit(51589, 2); // test ecx,ecx
+    ਰੱਖ no_bytes = emit_builtin_jump(132); // je length
+    emit(42739, 2); // repe cmpsb: compare unsigned [rsi] against [rdi]
+    ਰੱਖ byte_less = emit_builtin_jump(130); // jb less
+    ਰੱਖ byte_greater = emit_builtin_jump(135); // ja greater
+    patch_displacement(no_bytes, code_length[0]);
+    emit(13121861, 3); // cmp r8d,r9d
+    ਰੱਖ length_less = emit_builtin_jump(130); // jb less
+    ਰੱਖ length_greater = emit_builtin_jump(135); // ja greater
+    emit(49201, 2); // xor eax,eax
+    emit(195, 1); // ret
+    patch_displacement(byte_less, code_length[0]);
+    patch_displacement(length_less, code_length[0]);
+    emit(1099511627704, 5); // mov eax,-1
+    emit(195, 1); // ret
+    patch_displacement(byte_greater, code_length[0]);
+    patch_displacement(length_greater, code_length[0]);
+    emit(440, 5); // mov eax,1
+    emit(195, 1); // ret
+}
+
+ਕੰਮ emit_builtin_jump(condition: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    emit(15, 1);
+    emit(condition, 1);
+    ਰੱਖ site = code_length[0];
+    emit(0, 4);
+    ਵਾਪਸ site;
+}
+
+ਕੰਮ text_builtin_ir(kind: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ kind == 1 { ਵਾਪਸ "define internal noundef %x @h1(%x noundef %a,i32 noundef %start,i32 noundef %len) noredzone nounwind {\nentry:\n%ap=extractvalue %x %a,0\n%an=extractvalue %x %a,1\n%s64=sext i32 %start to i64\n%l64=sext i32 %len to i64\n%n64=zext i32 %an to i64\n%e64=add i64 %s64,%l64\n%sok=icmp sge i64 %s64,0\n%lok=icmp sge i64 %l64,0\n%eok=icmp ule i64 %e64,%n64\n%range=and i1 %sok,%lok\n%valid=and i1 %range,%eok\nbr i1 %valid,label %bounds,label %empty\nbounds:\n%zero=icmp eq i32 %len,0\nbr i1 %zero,label %empty,label %startbyte\nstartbyte:\n%sp=getelementptr i8,ptr %ap,i64 %s64\n%sb=load i8,ptr %sp\n%stag=and i8 %sb,-64\n%scont=icmp eq i8 %stag,-128\nbr i1 %scont,label %empty,label %endcheck\nendcheck:\n%elt=icmp ult i64 %e64,%n64\nbr i1 %elt,label %endbyte,label %make\nendbyte:\n%ep=getelementptr i8,ptr %ap,i64 %e64\n%eb=load i8,ptr %ep\n%etag=and i8 %eb,-64\n%econt=icmp eq i8 %etag,-128\nbr i1 %econt,label %empty,label %make\nmake:\n%view=insertvalue %x zeroinitializer,ptr %sp,0\n%result=insertvalue %x %view,i32 %len,1\nret %x %result\nempty:\nret %x zeroinitializer\n}\n"; }
+    ਵਾਪਸ "define internal noundef i32 @h5(%x noundef %a,%x noundef %b) noredzone nounwind {\nentry:\n%ap=extractvalue %x %a,0\n%an=extractvalue %x %a,1\n%bp=extractvalue %x %b,0\n%bn=extractvalue %x %b,1\n%short=icmp ult i32 %an,%bn\n%min=select i1 %short,i32 %an,i32 %bn\n%min64=zext i32 %min to i64\nbr label %test\ntest:\n%j=phi i64 [ 0,%entry ],[ %next,%advance ]\n%full=icmp eq i64 %j,%min64\nbr i1 %full,label %len,label %compare\ncompare:\n%ax=getelementptr i8,ptr %ap,i64 %j\n%bx=getelementptr i8,ptr %bp,i64 %j\n%av=load i8,ptr %ax\n%bv=load i8,ptr %bx\n%lt=icmp ult i8 %av,%bv\nbr i1 %lt,label %less,label %gtcheck\ngtcheck:\n%gt=icmp ugt i8 %av,%bv\nbr i1 %gt,label %greater,label %advance\nadvance:\n%next=add nuw i64 %j,1\nbr label %test\nlen:\n%llt=icmp ult i32 %an,%bn\nbr i1 %llt,label %less,label %lgtcheck\nlgtcheck:\n%lgt=icmp ugt i32 %an,%bn\nbr i1 %lgt,label %greater,label %equal\nless:\nret i32 -1\ngreater:\nret i32 1\nequal:\nret i32 0\n}\n";
+}
+
+ਕੰਮ text_builtin_kind(ir: ਲਿਖਤ, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ line = ਟੁਕੜਾ(ir, at, 31);
+    ਜੇ line == "define internal noundef %x @h1(" { ਵਾਪਸ 1; }
+    ਜੇ ਟੁਕੜਾ(ir, at, 32) == "define internal noundef i32 @h5(" { ਵਾਪਸ 2; }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ finish_text_builtins(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ at = start;
+    ਬਦਲ kind = text_builtin_kind(ir, at);
+    ਜਦਤੱਕ kind > 0 {
+        ਰੱਖ expected = text_builtin_ir(kind);
+        ਜੇ text_builtin_defined[kind] ||
+            ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(expected)) != expected { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ symbol = "h1";
+        ਜੇ kind == 2 { symbol = "h5"; }
+        ਜੇ find_import(ir, symbol) >= 0 || code_length[0] > 16384 - 256 { ਵਾਪਸ ਝੂਠ; }
+        text_builtin_defined[kind] = ਸੱਚ;
+        text_builtin_offset[kind] = code_length[0];
+        ਜੇ kind == 1 { emit_text_slice(); }
+        ਨਹੀਂਤਾਂ { emit_text_compare(); }
+        at = at + ਲੰਬਾਈ(expected);
+        kind = text_builtin_kind(ir, at);
+    }
+    ਵਾਪਸ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(ir) - at) == "declare extern_weak void @nirmal_set_args(i32,ptr)\n";
+}
+
 ਕੰਮ helper_prefix(kind: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
     ਜੇ kind == 0 { ਵਾਪਸ "define internal noundef i32 @f"; }
     ਜੇ kind == 1 { ਵਾਪਸ "define internal noundef i64 @f"; }
@@ -1520,7 +1646,7 @@
 ਕੰਮ contains_helpers(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ at = start;
     ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
-        ਜੇ helper_kind(ir, at) >= 0 { ਵਾਪਸ ਸੱਚ; }
+        ਜੇ helper_kind(ir, at) >= 0 || text_builtin_kind(ir, at) > 0 { ਵਾਪਸ ਸੱਚ; }
         at = find_byte(ir, at, 10) + 1;
     }
     ਵਾਪਸ ਝੂਠ;
@@ -1531,7 +1657,7 @@
 }
 
 ਕੰਮ hosted_ir_tail() -> ਲਿਖਤ {
-    ਵਾਪਸ "define i32 @main(i32 %argc,ptr %argv) nounwind {\nentry:\n%has=icmp eq ptr @nirmal_set_args,null\nbr i1 %has,label %skip,label %set\nset:\ncall void @nirmal_set_args(i32 %argc,ptr %argv)\nbr label %skip\nskip:\n%r=call i32 @nirmal_entry()\nret i32 %r\n}\ndeclare extern_weak void @nirmal_set_args(i32,ptr)\n";
+    ਵਾਪਸ "define i32 @main(i32 %argc,ptr %argv) nounwind {\nentry:\n%has=icmp eq ptr @nirmal_set_args,null\nbr i1 %has,label %skip,label %set\nset:\ncall void @nirmal_set_args(i32 %argc,ptr %argv)\nbr label %skip\nskip:\n%r=call i32 @nirmal_entry()\nret i32 %r\n}\n";
 }
 
 ਕੰਮ compile_entry(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, inline_frame: ਤਰਕ) -> ਪੂਰਨ੩੨ {
@@ -1570,8 +1696,8 @@
             entry_seen = ਸੱਚ;
             at = compile_entry(ir, at + ਲੰਬਾਈ(entry), has_helpers[0]);
         } ਨਹੀਂਤਾਂ {
-            ਜੇ !entry_seen || ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(ir) - at) != tail { ਵਾਪਸ ਝੂਠ; }
-            ਵਾਪਸ patch_calls();
+            ਜੇ !entry_seen || ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(tail)) != tail { ਵਾਪਸ ਝੂਠ; }
+            ਵਾਪਸ finish_text_builtins(ir, at + ਲੰਬਾਈ(tail)) && patch_calls();
         }
         ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
     }
@@ -1730,10 +1856,12 @@
         ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
     }
     ਜੇ (with_entry && !entry_seen) || (!with_entry && export_count[0] == 0) { ਵਾਪਸ ਝੂਠ; }
-    ਬਦਲ tail = "declare extern_weak void @nirmal_set_args(i32,ptr)\n";
-    ਜੇ entry_seen && export_count[0] == 0 { tail = hosted_ir_tail(); }
-    ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(ir) - at) != tail { ਵਾਪਸ ਝੂਠ; }
-    ਵਾਪਸ number_imports(ir) && patch_calls();
+    ਜੇ entry_seen && export_count[0] == 0 {
+        ਰੱਖ tail = hosted_ir_tail();
+        ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(tail)) != tail { ਵਾਪਸ ਝੂਠ; }
+        at = at + ਲੰਬਾਈ(tail);
+    }
+    ਵਾਪਸ finish_text_builtins(ir, at) && number_imports(ir) && patch_calls();
 }
 
 ਕੰਮ write_code_bytes() {

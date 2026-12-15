@@ -965,6 +965,61 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     run("build", too_many_text_args, "--native", "-o", native_stacked, env=native_env, ok=False)
     assert not native_stacked.exists()
 
+    text_ops = (
+        "ਕੰਮ less(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { "
+        "ਜੇ a < b { ਵਾਪਸ 1; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0; } }\n"
+        "ਕੰਮ greater(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { "
+        "ਜੇ a > b { ਵਾਪਸ 2; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0; } }\n"
+        "ਕੰਮ sliced(a: ਲਿਖਤ, b: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+        "ਰੱਖ t = ਟੁਕੜਾ(a,start,len); "
+        "ਵਾਪਸ ਲੰਬਾਈ(t)*4 + less(t,b) + greater(t,b); }\n"
+    )
+    for name, first, second, start, length, expected in (
+        ("exact", "ਪੰਜਾਬੀ", "ਪੰ", 0, 6, 24),
+        ("suffix", "AਖB", "ਖ", 1, 3, 12),
+        ("prefix-less", "ਪੰਜਾਬੀ", "ਪੰਖ", 0, 6, 25),
+        ("byte-less", "Aਖ", "Bਖ", 0, 4, 17),
+        ("byte-greater", "Bਖ", "Aਖ", 0, 4, 18),
+        ("length-greater", "Bਖ", "B", 0, 4, 18),
+        ("utf8-start", "ਖB", "x", 1, 3, 1),
+        ("utf8-end", "ਖB", "x", 0, 2, 1),
+        ("overflow", "ਸ", "x", 2147483647, 2147483647, 1),
+        ("negative", "abc", "", -1, 1, 0),
+        ("zero", "", "", 0, 0, 0),
+    ):
+        source = work / f"text-ops-{name}.nirmal"
+        source.write_text(
+            text_ops + f'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ sliced("{first}","{second}",{start},{length}); }}\n',
+            encoding="utf-8",
+        )
+        direct = work / f"text-ops-native-{name}"
+        obj = work / f"text-ops-{name}.o"
+        linked = work / f"text-ops-linked-{name}"
+        reference = work / f"text-ops-llvm-{name}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    empty_view = work / "native-text-empty-view.nirmal"
+    empty_view.write_text(
+        'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਟੁਕੜਾ("ਖ",1,1); ਵਾਪਸ ਬਾਈਟ(a,0) & 255; }\n',
+        encoding="utf-8",
+    )
+    direct = work / "native-empty-view"
+    run("build", empty_view, "--native", "-o", direct, env=native_env)
+    execute(direct, 255)
+
+    original = compile("emit-ir", source, None, "--entry", "ਮੁੱਖ").stdout
+    altered = work / "native-text-altered-helper.ll"
+    assert b"%eok=icmp ule i64 %e64,%n64" in original
+    altered.write_bytes(original.replace(b"%eok=icmp ule i64 %e64,%n64",
+                                         b"%eok=icmp ult i64 %e64,%n64", 1))
+    rejected = subprocess.run([native_backend, altered], env=native_env, capture_output=True, timeout=10)
+    assert rejected.returncode == 2 and not rejected.stdout
+
     array = root / "benchmarks" / "src" / "array.nirmal"
     array_source = array.read_text(encoding="utf-8")
     array_ir = compile("emit-ir", array, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
