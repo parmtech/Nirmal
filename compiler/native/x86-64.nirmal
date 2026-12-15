@@ -11,7 +11,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_size: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_length: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_offset: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_width: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_type: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_site: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_offset: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_count: [ਪੂਰਨ੩੨; 1];
@@ -161,7 +161,7 @@
     slot_offset[id] = slots_used[0] * 4;
     slot_kind[id] = kind;
     slots_used[0] = slots_used[0] + 1;
-    ਜੇ (kind >= 6 && kind < 17) || kind == 24 { slots_used[0] = slots_used[0] + 1; }
+    ਜੇ (kind >= 6 && kind < 17) || kind == 24 || kind == 29 { slots_used[0] = slots_used[0] + 1; }
     ਜੇ kind == 26 { slots_used[0] = slots_used[0] + 3; }
     ਵਾਪਸ ਸੱਚ;
 }
@@ -576,7 +576,7 @@
 ਕੰਮ storage_id(name: ਲਿਖਤ, width: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ !begins(name, "@g") { ਵਾਪਸ -1; }
     ਰੱਖ id = storage_decimal(name, 2, ਲੰਬਾਈ(name), 1023);
-    ਜੇ id < 0 || storage_length[id] == 0 || storage_width[id] != width { ਵਾਪਸ -1; }
+    ਜੇ id < 0 || storage_length[id] == 0 || storage_type[id] != width { ਵਾਪਸ -1; }
     ਵਾਪਸ id;
 }
 
@@ -593,14 +593,16 @@
     ਰੱਖ suffix = ਟੁਕੜਾ(ir, split, end - split);
     ਬਦਲ width = 4;
     ਜੇ suffix == " x i64] zeroinitializer,align 8" { width = 8; }
-    ਨਹੀਂਤਾਂ ਜੇ suffix == " x i1] zeroinitializer,align 1" { width = 1; }
+    ਨਹੀਂਤਾਂ ਜੇ suffix == " x i1] zeroinitializer,align 1" ||
+        suffix == " x i8] zeroinitializer,align 1" { width = 1; }
     ਨਹੀਂਤਾਂ ਜੇ suffix != " x i32] zeroinitializer,align 4" { ਵਾਪਸ -1; }
     ਰੱਖ length = storage_decimal(ir, start, split, 16777216 / width);
     ਰੱਖ offset = ((storage_size[0] + width - 1) / width) * width;
     ਜੇ length <= 0 || length > (16777216 - offset) / width { ਵਾਪਸ -1; }
     storage_length[id] = length;
     storage_offset[id] = offset;
-    storage_width[id] = width;
+    storage_type[id] = width;
+    ਜੇ suffix == " x i8] zeroinitializer,align 1" { storage_type[id] = 2; }
     storage_size[0] = offset + length * width;
     ਵਾਪਸ end + 1;
 }
@@ -763,12 +765,14 @@
     ਬਦਲ start = 22;
     ਬਦਲ kind = 11;
     ਬਦਲ width = 4;
-    ਜੇ begins(rhs, "getelementptr i64,ptr ") { kind = 12; width = 8; }
-    ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "getelementptr i1,ptr ") { start = 21; kind = 15; width = 1; }
+    ਬਦਲ element = 4;
+    ਜੇ begins(rhs, "getelementptr i64,ptr ") { kind = 12; width = 8; element = 8; }
+    ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "getelementptr i1,ptr ") { start = 21; kind = 15; width = 1; element = 1; }
+    ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "getelementptr i8,ptr ") { start = 21; kind = 29; width = 1; element = 2; }
     ਨਹੀਂਤਾਂ ਜੇ !begins(rhs, "getelementptr i32,ptr ") { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ split = find_byte(rhs, start, 44);
     ਜੇ ਟੁਕੜਾ(rhs, split, 5) != ",i32 " { ਵਾਪਸ ਝੂਠ; }
-    ਰੱਖ id = storage_id(ਟੁਕੜਾ(rhs, start, split - start), width);
+    ਰੱਖ id = storage_id(ਟੁਕੜਾ(rhs, start, split - start), element);
     ਜੇ id < 0 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ index = ਟੁਕੜਾ(rhs, split + 5, ਲੰਬਾਈ(rhs) - split - 5);
     ਰੱਖ known = storage_decimal(index, 0, ਲੰਬਾਈ(index), storage_length[id] - 1);
@@ -776,7 +780,8 @@
         // Constant element addresses need no machine instruction or stack slot.
         slot_defined[result] = ਸੱਚ;
         slot_kind[result] = kind + 2;
-        ਜੇ width == 1 { slot_kind[result] = 16; }
+        ਜੇ element == 1 { slot_kind[result] = 16; }
+        ਨਹੀਂਤਾਂ ਜੇ element == 2 { slot_kind[result] = 30; }
         slot_offset[result] = storage_offset[id] + known * width;
         ਵਾਪਸ ਸੱਚ;
     } ਨਹੀਂਤਾਂ {
@@ -796,10 +801,10 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ emit_storage_memory(address: ਲਿਖਤ, width: ਪੂਰਨ੩੨, store: ਤਰਕ) -> ਤਰਕ {
+ਕੰਮ emit_storage_memory(address: ਲਿਖਤ, element: ਪੂਰਨ੩੨, store: ਤਰਕ) -> ਤਰਕ {
     ਬਦਲ offset = -1;
     ਜੇ begins(address, "@g") {
-        ਰੱਖ id = storage_id(address, width);
+        ਰੱਖ id = storage_id(address, element);
         ਜੇ id < 0 { ਵਾਪਸ ਝੂਠ; }
         offset = storage_offset[id];
     } ਨਹੀਂਤਾਂ {
@@ -807,16 +812,17 @@
         ਜੇ pointer < 0 { ਵਾਪਸ ਝੂਠ; }
         ਬਦਲ kind = 11;
         ਬਦਲ fixed_kind = 13;
-        ਜੇ width == 8 { kind = 12; fixed_kind = 14; }
-        ਨਹੀਂਤਾਂ ਜੇ width == 1 { kind = 15; fixed_kind = 16; }
+        ਜੇ element == 8 { kind = 12; fixed_kind = 14; }
+        ਨਹੀਂਤਾਂ ਜੇ element == 1 { kind = 15; fixed_kind = 16; }
+        ਨਹੀਂਤਾਂ ਜੇ element == 2 { kind = 29; fixed_kind = 30; }
         ਜੇ slot_kind[pointer] == fixed_kind { offset = slot_offset[pointer]; }
         ਨਹੀਂਤਾਂ ਜੇ !emit_storage_address(pointer, kind) { ਵਾਪਸ ਝੂਠ; }
     }
-    ਜੇ width == 1 {
+    ਜੇ element < 4 {
         ਜੇ store { emit(136, 1); } // mov r/m8,al
         ਨਹੀਂਤਾਂ { emit(46607, 2); } // movzx eax,r/m8
     } ਨਹੀਂਤਾਂ {
-        ਜੇ width == 8 { emit(72, 1); }
+        ਜੇ element == 8 { emit(72, 1); }
         ਜੇ store { emit(137, 1); } // mov r/m,eax
         ਨਹੀਂਤਾਂ { emit(139, 1); } // mov eax,r/m
     }
@@ -875,6 +881,24 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
+ਕੰਮ emit_byte_operand(operand: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਬਾਈਟ(operand, 0) == 37 {
+        ਰੱਖ source = slot_id(operand, 116);
+        ਜੇ source < 0 || slot_kind[source] != 25 { ਵਾਪਸ ਝੂਠ; }
+        load_eax(source);
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਬਦਲ value = -1;
+    ਜੇ ਬਾਈਟ(operand, 0) == 45 {
+        ਰੱਖ magnitude = storage_decimal(operand, 1, ਲੰਬਾਈ(operand), 128);
+        ਜੇ magnitude > 0 { value = 256 - magnitude; }
+    } ਨਹੀਂਤਾਂ { value = storage_decimal(operand, 0, ਲੰਬਾਈ(operand), 255); }
+    ਜੇ value < 0 { ਵਾਪਸ ਝੂਠ; }
+    emit(184, 1); // mov eax,byte
+    emit(ਜਾਂਚਬਦਲੀ(value), 4);
+    ਵਾਪਸ ਸੱਚ;
+}
+
 ਕੰਮ instruction(line: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਤਰਕ {
     ਰੱਖ length = ਲੰਬਾਈ(line);
     ਜੇ begins(line, "store %x ") {
@@ -891,6 +915,20 @@
         ਵਾਪਸ literal_slot(dest, 22, slot_offset[source]);
     }
     ਜੇ begins(line, "call void @") { ਵਾਪਸ emit_call(line, ir, 3); }
+    ਜੇ begins(line, "store i8 ") {
+        ਰੱਖ comma = find_byte(line, 9, 44);
+        ਜੇ ਟੁਕੜਾ(line, comma, 5) != ",ptr " ||
+            !emit_byte_operand(ਟੁਕੜਾ(line, 9, comma - 9)) { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ address = ਟੁਕੜਾ(line, comma + 5, length - comma - 5);
+        ਜੇ begins(address, "@g") || begins(address, "%t") {
+            ਵਾਪਸ emit_storage_memory(address, 2, ਸੱਚ);
+        }
+        ਰੱਖ id = slot_id(address, 118);
+        ਜੇ id < 0 || (slot_kind[id] != 31 && slot_kind[id] != 32) { ਵਾਪਸ ਝੂਠ; }
+        store_eax(id);
+        slot_kind[id] = 32;
+        ਵਾਪਸ ਸੱਚ;
+    }
     ਜੇ begins(line, "store i1 ") {
         ਰੱਖ comma = find_byte(line, 9, 44);
         ਜੇ ਟੁਕੜਾ(line, comma, 5) != ",ptr " ||
@@ -932,6 +970,7 @@
     ਜੇ rhs == "alloca i32" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 1); }
     ਜੇ rhs == "alloca i64" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 6); }
     ਜੇ rhs == "alloca i1" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 17); }
+    ਜੇ rhs == "alloca i8" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 31); }
     ਜੇ rhs == "alloca %x" {
         ਰੱਖ local = slot_id(name, 118);
         ਜੇ local < 0 || slot_defined[local] { ਵਾਪਸ ਝੂਠ; }
@@ -941,20 +980,51 @@
     ਜੇ result < 0 || slot_defined[result] { ਵਾਪਸ ਝੂਠ; }
     ਜੇ begins(rhs, "insertvalue %x ") || begins(rhs, "load %x,ptr ") ||
         begins(rhs, "extractvalue %x ") { ਵਾਪਸ literal_instruction(rhs, result); }
-    ਜੇ begins(rhs, "getelementptr i8,ptr ") { ਵਾਪਸ emit_literal_index(rhs, result); }
+    ਜੇ begins(rhs, "getelementptr i8,ptr ") && ਟੁਕੜਾ(rhs, 21, 2) != "@g" {
+        ਵਾਪਸ emit_literal_index(rhs, result);
+    }
     ਜੇ begins(rhs, "getelementptr ") { ਵਾਪਸ emit_storage_index(rhs, result); }
     ਬਦਲ kind = 3;
     ਜੇ begins(rhs, "load i8,ptr ") {
-        ਰੱਖ pointer = slot_id(ਟੁਕੜਾ(rhs, 12, ਲੰਬਾਈ(rhs) - 12), 116);
-        ਜੇ pointer < 0 || !emit_storage_address(pointer, 24) { ਵਾਪਸ ਝੂਠ; }
-        emit(177679, 3); // movzx eax,byte [rdx]
+        ਰੱਖ address = ਟੁਕੜਾ(rhs, 12, ਲੰਬਾਈ(rhs) - 12);
+        ਰੱਖ pointer = slot_id(address, 116);
+        ਜੇ pointer >= 0 && slot_kind[pointer] == 24 {
+            ਜੇ !emit_storage_address(pointer, 24) { ਵਾਪਸ ਝੂਠ; }
+            emit(177679, 3); // movzx eax,byte [rdx]
+        } ਨਹੀਂਤਾਂ ਜੇ begins(address, "@g") || begins(address, "%t") {
+            ਜੇ !emit_storage_memory(address, 2, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ local = slot_id(address, 118);
+            ਜੇ local < 0 || slot_kind[local] != 32 { ਵਾਪਸ ਝੂਠ; }
+            load_eax(local);
+        }
+        kind = 25;
+    } ਨਹੀਂਤਾਂ ਜੇ (begins(rhs, "trunc i32 ") || begins(rhs, "trunc i64 ")) &&
+        ਟੁਕੜਾ(rhs, ਲੰਬਾਈ(rhs) - 6, 6) == " to i8" {
+        ਜੇ !emit_integer(ਟੁਕੜਾ(rhs, 10, ਲੰਬਾਈ(rhs) - 16), begins(rhs, "trunc i64 ")) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        emit(12629519, 3); // movzx eax,al
         kind = 25;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "zext i8 ") {
         ਰੱਖ end = find_byte(rhs, 8, 32);
-        ਰੱਖ source = slot_id(ਟੁਕੜਾ(rhs, 8, end - 8), 116);
-        ਜੇ source < 0 || slot_kind[source] != 25 ||
-            ਟੁਕੜਾ(rhs, end, ਲੰਬਾਈ(rhs) - end) != " to i32" { ਵਾਪਸ ਝੂਠ; }
-        ਵਾਪਸ literal_slot(result, 3, slot_offset[source]);
+        ਰੱਖ target = ਟੁਕੜਾ(rhs, end, ਲੰਬਾਈ(rhs) - end);
+        ਰੱਖ operand = ਟੁਕੜਾ(rhs, 8, end - 8);
+        ਰੱਖ source = slot_id(operand, 116);
+        ਜੇ target == " to i32" && source >= 0 && slot_kind[source] == 25 {
+            ਵਾਪਸ literal_slot(result, 3, slot_offset[source]);
+        }
+        ਜੇ !emit_byte_operand(operand) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ target == " to i128" {
+            ਜੇ !reserve_slot(result, 10) { ਵਾਪਸ ਝੂਠ; }
+            slots_used[0] = slots_used[0] + 2;
+            store_integer(slot_offset[result], ਸੱਚ);
+            emit(49201, 2); // xor eax,eax
+            store_integer(slot_offset[result] + 8, ਸੱਚ);
+            ਵਾਪਸ ਸੱਚ;
+        }
+        ਜੇ target == " to i64" { kind = 8; }
+        ਨਹੀਂਤਾਂ ਜੇ target != " to i32" { ਵਾਪਸ ਝੂਠ; }
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "select i1 ") {
         ਜੇ !emit_i32_select(rhs) { ਵਾਪਸ ਝੂਠ; }
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "load i1,ptr ") {
@@ -1233,6 +1303,8 @@
                 (true_kind == 7 && slot_kind[i] == 6) { slot_kind[i] = 6; }
             ਨਹੀਂਤਾਂ ਜੇ (true_kind == 17 && slot_kind[i] == 18) ||
                 (true_kind == 18 && slot_kind[i] == 17) { slot_kind[i] = 17; }
+            ਨਹੀਂਤਾਂ ਜੇ (true_kind == 31 && slot_kind[i] == 32) ||
+                (true_kind == 32 && slot_kind[i] == 31) { slot_kind[i] = 31; }
             ਨਹੀਂਤਾਂ { slot_kind[i] = 0; }
         }
         i = i + 1;

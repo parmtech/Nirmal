@@ -69,7 +69,7 @@ UTF-8 boundaries. Invalid or empty slices return empty text. Native
 ordering compares unsigned bytes up to the common length, then compares
 the lengths if those bytes are equal.
 
-Module-level i1, i32 and i64 storage declared with `--single-core` supports
+Module-level i1, i8, i32 and i64 storage declared with `--single-core` supports
 loads and stores at constant and dynamic indices. An in-range constant
 index folds to a RIP-relative memory operand. Dynamic indices are checked
 before the backend forms the address. A separate
@@ -78,7 +78,9 @@ without adding its bytes to the executable. Relocatable output represents
 the same storage in `.bss`, with section-relative `R_X86_64_PC32`
 relocations for the Nirmal linker. Each i1 element occupies one byte. Boolean
 locals, logical operations and equality comparisons use normalized i1
-values. This feature covers private storage and
+values. Unsigned byte storage has separate type checks from Boolean
+storage. Checked narrowing traps outside 0–255, and widening
+zero-extends the byte. This feature covers private storage and
 does not add a general pointer ABI or local array literals.
 
 `nirmal-self emit-obj SOURCE --native --export FUNCTION=ALIAS -o LIB.o`
@@ -482,3 +484,17 @@ their byte reads as volatile. The short run includes process startup.
 | Clang 18.1.8 | 66.178 | 92,384 | 0.683 | 14,472 |
 | Rust 1.88 | 110.762 | 94,688 | 0.936 | 344,816 |
 | Zig 0.15.2 | 107.588 | 97,064 | 0.223 | 4,928 |
+
+The unsigned-byte probe allocated a 65,536-element zero-filled byte array,
+performed checked narrowing and widening, and returned 42. Peer compilers
+kept equivalent byte reads and writes volatile. Build and run times are
+medians of seven builds and 41 runs, including process startup.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 3.299 | 1,052 | 0.219 | 1,389 |
+| Nirmal LLVM | 66.549 | 81,040 | 0.762 | 22,520 |
+| GCC 14.2 | 33.793 | 14,080 | 0.697 | 14,384 |
+| Clang 18.1.8 | 58.035 | 90,912 | 0.677 | 14,472 |
+| Rust 1.88 | 81.260 | 93,960 | 0.940 | 344,816 |
+| Zig 0.15.2 | 103.963 | 96,968 | 0.264 | 4,856 |

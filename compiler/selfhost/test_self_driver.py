@@ -1068,6 +1068,40 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     rejected = subprocess.run([native_backend, invalid_short], env=native_env, capture_output=True, timeout=10)
     assert rejected.returncode == 2 and not rejected.stdout
 
+    byte_source = (
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ bytes: [ਕੁਦਰਤੀ੮; 65536];\n"
+        "ਕੰਮ f(index: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { "
+        "bytes[0] = 128; bytes[2] = 255; ਬਦਲ narrow: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(value); "
+        "bytes[index] = narrow; ਰੱਖ wide: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(bytes[2]); "
+        "ਵਾਪਸ (ਜਾਂਚਬਦਲੀ(bytes[0]) + ਜਾਂਚਬਦਲੀ(bytes[index]) + ਜਾਂਚਬਦਲੀ(wide)) & 255; } }\n"
+    )
+    for index, value, expected in (
+        (1, 171, 42), (65535, 171, 42), (65536, 171, -signal.SIGILL),
+        (-1, 171, -signal.SIGILL), (1, 256, -signal.SIGILL), (1, -1, -signal.SIGILL),
+    ):
+        source = work / f"native-unsigned-byte-{index}-{value}.nirmal"
+        source.write_text(byte_source + f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({index},{value}); }}\n",
+                          encoding="utf-8")
+        direct = work / f"byte-native-{index}-{value}"
+        obj = work / f"byte-{index}-{value}.o"
+        linked = work / f"byte-linked-{index}-{value}"
+        reference = work / f"byte-llvm-{index}-{value}"
+        run("build", source, "--native", "--single-core", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--single-core", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    byte_ir = compile("emit-ir", source, None, "--single-core", "--entry", "ਮੁੱਖ").stdout
+    assert b"[65536 x i8] zeroinitializer" in byte_ir
+    boolean_as_byte = work / "native-byte-type-mismatch.ll"
+    boolean_as_byte.write_bytes(byte_ir.replace(b"[65536 x i8] zeroinitializer",
+                                               b"[65536 x i1] zeroinitializer", 1))
+    rejected = subprocess.run([native_backend, boolean_as_byte], env=native_env,
+                              capture_output=True, timeout=10)
+    assert rejected.returncode == 2 and not rejected.stdout
+
     array = root / "benchmarks" / "src" / "array.nirmal"
     array_source = array.read_text(encoding="utf-8")
     array_ir = compile("emit-ir", array, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
