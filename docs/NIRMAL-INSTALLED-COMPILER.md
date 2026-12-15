@@ -48,9 +48,11 @@ The loop exit uses the condition's state, so a store inside the body alone
 cannot make a local readable on the zero-iteration path. Overflow guards
 can appear before, within, or after these structures. A loop can also start
 on the remaining path after the other branch returns. Inside the loop, a
-one-arm conditional can rejoin the next iteration without publishing
-values defined only in its body. Two-arm loop conditions with a shared
-continuation and early loop exits remain outside this subset. Signed i64 locals and values support checked addition,
+conditional with one or two arms can rejoin the next iteration without
+publishing values defined only in one arm. An arm can return directly
+from the function, with the remaining arm continuing. Loop exits
+that leave the function running through an arbitrary jump remain outside
+this subset. Signed i64 locals and values support checked addition,
 subtraction and multiplication, bitwise AND/OR/XOR, comparisons, and checked
 narrowing to i32. Both integer widths support left and right shifts, with
 out-of-range counts trapping before the machine shift. Internal calls support up to six i32, i64 or i1 parameters,
@@ -549,3 +551,17 @@ process startup included.
 | Clang 18.1.8 | 63.023 | 92,764 | 0.755 | 14,472 |
 | Rust 1.88 | 106.216 | 98,492 | 0.973 | 344,816 |
 | Zig 0.15.2 | 117.733 | 97,012 | 0.261 | 4,856 |
+
+The two-arm loop probe ran 100,000 iterations, adding three or five
+according to the loop index. All builds returned 182. The peer programs
+used equivalent volatile storage. These medians use seven builds and
+41 runs with process startup included.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 2.433 | 1,052 | 0.703 | 697 |
+| Nirmal LLVM | 75.830 | 82,832 | 0.840 | 22,544 |
+| GCC 14.2 | 33.332 | 14,592 | 0.702 | 14,384 |
+| Clang 18.1.8 | 64.545 | 92,612 | 0.730 | 14,472 |
+| Rust 1.88 | 90.544 | 95,344 | 1.010 | 344,816 |
+| Zig 0.15.2 | 108.779 | 97,128 | 0.340 | 4,856 |

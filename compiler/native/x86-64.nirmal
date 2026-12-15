@@ -67,7 +67,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ entry_offset: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ entry_size: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ frame_site: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ return_sites: [ਪੂਰਨ੩੨; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ return_sites: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ return_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_at: [ਪੂਰਨ੩੨; 1024];
@@ -1380,6 +1380,18 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
+ਕੰਮ merge_branch_kind(left: ਪੂਰਨ੩੨, right: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ left == right { ਵਾਪਸ left; }
+    // A local address survives the join but its contents must be initialized
+    // on both edges. An SSA value defined on just one edge is hidden.
+    ਜੇ (left == 1 && right == 2) || (left == 2 && right == 1) { ਵਾਪਸ 1; }
+    ਜੇ (left == 6 && right == 7) || (left == 7 && right == 6) { ਵਾਪਸ 6; }
+    ਜੇ (left == 17 && right == 18) || (left == 18 && right == 17) { ਵਾਪਸ 17; }
+    ਜੇ (left == 31 && right == 32) || (left == 32 && right == 31) { ਵਾਪਸ 31; }
+    ਜੇ (left == 34 && right == 35) || (left == 35 && right == 34) { ਵਾਪਸ 34; }
+    ਵਾਪਸ 0;
+}
+
 ਕੰਮ enter_join(merge: ਤਰਕ) -> ਤਰਕ {
     ਜੇ bad_output[0] { ਵਾਪਸ ਝੂਠ; }
     patch_displacement(join_jump[0], code_length[0]);
@@ -1390,19 +1402,7 @@
         ਰੱਖ true_kind = saved_kind[i];
         ਜੇ !merge { slot_kind[i] = true_kind; }
         ਨਹੀਂਤਾਂ ਜੇ true_kind != slot_kind[i] {
-            // An address stays usable if both arms have it. A load still
-            // requires initialization on both arms. Arm-only SSA is hidden.
-            ਜੇ (true_kind == 1 && slot_kind[i] == 2) ||
-                (true_kind == 2 && slot_kind[i] == 1) { slot_kind[i] = 1; }
-            ਨਹੀਂਤਾਂ ਜੇ (true_kind == 6 && slot_kind[i] == 7) ||
-                (true_kind == 7 && slot_kind[i] == 6) { slot_kind[i] = 6; }
-            ਨਹੀਂਤਾਂ ਜੇ (true_kind == 17 && slot_kind[i] == 18) ||
-                (true_kind == 18 && slot_kind[i] == 17) { slot_kind[i] = 17; }
-            ਨਹੀਂਤਾਂ ਜੇ (true_kind == 31 && slot_kind[i] == 32) ||
-                (true_kind == 32 && slot_kind[i] == 31) { slot_kind[i] = 31; }
-            ਨਹੀਂਤਾਂ ਜੇ (true_kind == 34 && slot_kind[i] == 35) ||
-                (true_kind == 35 && slot_kind[i] == 34) { slot_kind[i] = 34; }
-            ਨਹੀਂਤਾਂ { slot_kind[i] = 0; }
+            slot_kind[i] = merge_branch_kind(true_kind, slot_kind[i]);
         }
         i = i + 1;
     }
@@ -1493,7 +1493,7 @@
 
 ਕੰਮ emit_return() -> ਤਰਕ {
     ਜੇ is_helper[0] {
-        ਜੇ return_count[0] >= 2 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ return_count[0] >= 1024 { ਵਾਪਸ ਝੂਠ; }
         emit(233, 1); // jmp to the common stack epilogue
         return_sites[return_count[0]] = code_length[0];
         emit(0, 4);
@@ -1673,6 +1673,154 @@
     ਵਾਪਸ phi_at;
 }
 
+ਕੰਮ region_label_at(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨, label: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = start;
+    ਜਦਤੱਕ at <= limit && at < ਲੰਬਾਈ(ir) {
+        ਰੱਖ end = find_byte(ir, at, 10);
+        ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
+        ਜੇ line == "}" { ਵਾਪਸ -1; }
+        ਜੇ label_definition(line) == label { ਵਾਪਸ at; }
+        at = end + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+// An arm returns 1 when it reaches its common continuation, 0 if it
+// returns from the function, or -1 for an unsupported edge.
+ਕੰਮ emit_region_arm(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨, first: ਪੂਰਨ੩੨,
+                    join: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = start;
+    ਬਦਲ block = first;
+    ਜਦਤੱਕ at < limit {
+        ਰੱਖ end = find_byte(ir, at, 10);
+        ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
+        ਜੇ begins(line, "ret ") {
+            ਜੇ end + 1 != limit || !emit_return_value(line) { ਵਾਪਸ -1; }
+            // The exit syscall used by the entry function may return on error.
+            ਜੇ !is_helper[0] { emit(2831, 2); }
+            ਵਾਪਸ 0;
+        }
+        ਜੇ begins(line, "br label ") {
+            ਜੇ end + 1 != limit || join < 0 ||
+                slot_id(ਟੁਕੜਾ(line, 9, ਲੰਬਾਈ(line) - 9), 76) != join { ਵਾਪਸ -1; }
+            ਵਾਪਸ 1;
+        }
+        ਜੇ begins(line, "br i1 ") {
+            ਰੱਖ label_end = find_byte(ir, end + 1, 10);
+            ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, label_end - end - 1));
+            ਬਦਲ nested = emit_conditional_region(ir, line, label_end + 1, block, following, depth);
+            ਜੇ nested == 0 {
+                nested = emit_two_arm_region(ir, line, label_end + 1, following, limit, join, depth);
+            }
+            ਜੇ nested < 0 || nested > limit { ਵਾਪਸ -1; }
+            ਜੇ nested > 0 {
+                block = short_join_label[0];
+                at = nested;
+            } ਨਹੀਂਤਾਂ {
+                ਰੱਖ first_comma = find_byte(line, 6, 44);
+                ਰੱਖ second_comma = find_byte(line, first_comma + 7, 44);
+                ਰੱਖ no = slot_id(ਟੁਕੜਾ(line, second_comma + 7, ਲੰਬਾਈ(line) - second_comma - 7), 76);
+                ਜੇ following < 0 || following != no || label_end >= limit ||
+                    !emit_conditional(line, following) || trap_label[0] == join {
+                    ਵਾਪਸ -1;
+                }
+                block = following;
+                at = label_end + 1;
+            }
+        } ਨਹੀਂਤਾਂ {
+            ਬਦਲ code_at = at;
+            ਜਦਤੱਕ code_at < end && ਬਾਈਟ(ir, code_at) == 32 { code_at = code_at + 1; }
+            ਜੇ !instruction(ਟੁਕੜਾ(ir, code_at, end - code_at), ir) { ਵਾਪਸ -1; }
+            at = end + 1;
+        }
+    }
+    // A nested conditional can end at the same join as its containing arm.
+    ਜੇ at == limit && join >= 0 && block == join { ਵਾਪਸ 1; }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ emit_two_arm_region(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨,
+                         limit: ਪੂਰਨ੩੨, parent_join: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ depth >= 8 { ਵਾਪਸ -1; }
+    ਰੱਖ first = find_byte(line, 6, 44);
+    ਰੱਖ second = find_byte(line, first + 7, 44);
+    ਜੇ second + 7 >= ਲੰਬਾਈ(line) || ਟੁਕੜਾ(line, first, 7) != ",label " ||
+        ਟੁਕੜਾ(line, second, 7) != ",label " { ਵਾਪਸ 0; }
+    ਰੱਖ yes = slot_id(ਟੁਕੜਾ(line, first + 7, second - first - 7), 76);
+    ਰੱਖ no = slot_id(ਟੁਕੜਾ(line, second + 7, ਲੰਬਾਈ(line) - second - 7), 76);
+    ਜੇ yes < 0 || no < 0 || yes == no || following != yes ||
+        used_label[yes] || used_label[no] ||
+        (has_trap_label[0] && (trap_label[0] == yes || trap_label[0] == no)) { ਵਾਪਸ 0; }
+    ਰੱਖ otherwise = region_label_at(ir, rhs_at, limit, no);
+    ਜੇ otherwise <= rhs_at || otherwise == limit { ਵਾਪਸ 0; }
+    ਬਦਲ previous = rhs_at;
+    ਬਦਲ next = find_byte(ir, previous, 10) + 1;
+    ਜਦਤੱਕ next < otherwise {
+        previous = next;
+        next = find_byte(ir, next, 10) + 1;
+    }
+    ਰੱਖ tail = ਟੁਕੜਾ(ir, previous, otherwise - previous - 1);
+    ਰੱਖ false_at = find_byte(ir, otherwise, 10) + 1;
+    ਬਦਲ join = -1;
+    ਬਦਲ join_at = -1;
+    ਜੇ begins(tail, "br label ") {
+        join = slot_id(ਟੁਕੜਾ(tail, 9, ਲੰਬਾਈ(tail) - 9), 76);
+        ਜੇ join < 0 || join == yes || join == no || used_label[join] ||
+            (has_trap_label[0] && trap_label[0] == join) { ਵਾਪਸ 0; }
+        join_at = region_label_at(ir, false_at, limit, join);
+        ਜੇ join_at < 0 || (join_at == limit && join != parent_join) { ਵਾਪਸ 0; }
+    } ਨਹੀਂਤਾਂ ਜੇ !begins(tail, "ret ") { ਵਾਪਸ 0; }
+
+    ਜੇ !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
+    emit(49285, 2); // test eax,eax
+    ਰੱਖ skip_true = emit_builtin_jump(132); // je false arm
+    ਰੱਖ saved = depth * 2048;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 2048 {
+        short_saved_kind[saved + i] = slot_kind[i];
+        i = i + 1;
+    }
+    used_label[yes] = ਸੱਚ;
+    ਰੱਖ true_flow = emit_region_arm(ir, rhs_at, otherwise, yes, join, depth + 1);
+    ਜੇ true_flow < 0 || bad_output[0] { ਵਾਪਸ -1; }
+    ਬਦਲ skip_false = -1;
+    ਜੇ true_flow == 1 {
+        emit(233, 1); // jmp past the false arm
+        skip_false = code_length[0];
+        emit(0, 4);
+        ਜੇ bad_output[0] { ਵਾਪਸ -1; }
+    }
+    patch_displacement(skip_true, code_length[0]);
+
+    i = 0;
+    ਜਦਤੱਕ i < 2048 {
+        ਰੱਖ true_kind = slot_kind[i];
+        slot_kind[i] = short_saved_kind[saved + i];
+        short_saved_kind[saved + i] = true_kind;
+        i = i + 1;
+    }
+    used_label[no] = ਸੱਚ;
+    ਜੇ true_flow == 0 {
+        short_join_label[0] = no;
+        ਵਾਪਸ false_at;
+    }
+
+    ਰੱਖ false_flow = emit_region_arm(ir, false_at, join_at, no, join, depth + 1);
+    ਜੇ false_flow < 0 || bad_output[0] { ਵਾਪਸ -1; }
+    patch_displacement(skip_false, code_length[0]);
+    i = 0;
+    ਜਦਤੱਕ i < 2048 {
+        ਰੱਖ true_kind = short_saved_kind[saved + i];
+        ਜੇ false_flow == 0 { slot_kind[i] = true_kind; }
+        ਨਹੀਂਤਾਂ { slot_kind[i] = merge_branch_kind(true_kind, slot_kind[i]); }
+        i = i + 1;
+    }
+    short_join_label[0] = join;
+    ਜੇ join_at == limit { ਵਾਪਸ join_at; }
+    used_label[join] = ਸੱਚ;
+    ਵਾਪਸ find_byte(ir, join_at, 10) + 1;
+}
+
 ਕੰਮ has_loop_back_edge(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, header: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ at = start;
     ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
@@ -1686,6 +1834,31 @@
     ਵਾਪਸ ਝੂਠ;
 }
 
+ਕੰਮ emit_return_value(line: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ return_kind[0] == 3 {
+        ਜੇ line != "ret void" { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ return_kind[0] == 5 {
+        ਜੇ !begins(line, "ret ptr ") ||
+            !emit_pointer(ਟੁਕੜਾ(line, 8, ਲੰਬਾਈ(line) - 8)) { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ return_kind[0] == 4 {
+        ਜੇ !begins(line, "ret %x ") { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ operand = ਟੁਕੜਾ(line, 7, ਲੰਬਾਈ(line) - 7);
+        ਜੇ !emit_text_part(operand, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+        emit(49801, 2); // mov edx,eax
+        ਜੇ !emit_text_part(operand, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ return_kind[0] == 2 {
+        ਜੇ !begins(line, "ret i1 ") ||
+            !emit_boolean(ਟੁਕੜਾ(line, 7, ਲੰਬਾਈ(line) - 7)) { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ {
+        ਰੱਖ wide = return_kind[0] == 1;
+        ਬਦਲ prefix = "ret i32 ";
+        ਜੇ wide { prefix = "ret i64 "; }
+        ਜੇ !begins(line, prefix) ||
+            !emit_integer(ਟੁਕੜਾ(line, 8, ਲੰਬਾਈ(line) - 8), wide) { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਵਾਪਸ emit_return();
+}
+
 ਕੰਮ translate_body(ir: ਲਿਖਤ, start_at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ at = start_at;
     ਬਦਲ block = -1;
@@ -1694,28 +1867,7 @@
         ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
         ਜੇ begins(line, "ret ") {
             ਜੇ loop_state[0] == 1 || loop_state[0] == 2 { ਵਾਪਸ -1; }
-            ਜੇ return_kind[0] == 3 {
-                ਜੇ line != "ret void" { ਵਾਪਸ -1; }
-            } ਨਹੀਂਤਾਂ ਜੇ return_kind[0] == 5 {
-                ਜੇ !begins(line, "ret ptr ") ||
-                    !emit_pointer(ਟੁਕੜਾ(line, 8, ਲੰਬਾਈ(line) - 8)) { ਵਾਪਸ -1; }
-            } ਨਹੀਂਤਾਂ ਜੇ return_kind[0] == 4 {
-                ਜੇ !begins(line, "ret %x ") { ਵਾਪਸ -1; }
-                ਰੱਖ operand = ਟੁਕੜਾ(line, 7, ਲੰਬਾਈ(line) - 7);
-                ਜੇ !emit_text_part(operand, ਝੂਠ) { ਵਾਪਸ -1; }
-                emit(49801, 2); // mov edx,eax
-                ਜੇ !emit_text_part(operand, ਸੱਚ) { ਵਾਪਸ -1; }
-            } ਨਹੀਂਤਾਂ ਜੇ return_kind[0] == 2 {
-                ਜੇ !begins(line, "ret i1 ") ||
-                    !emit_boolean(ਟੁਕੜਾ(line, 7, ਲੰਬਾਈ(line) - 7)) { ਵਾਪਸ -1; }
-            } ਨਹੀਂਤਾਂ {
-                ਰੱਖ wide = return_kind[0] == 1;
-                ਬਦਲ prefix = "ret i32 ";
-                ਜੇ wide { prefix = "ret i64 "; }
-                ਜੇ !begins(line, prefix) ||
-                    !emit_integer(ਟੁਕੜਾ(line, 8, ਲੰਬਾਈ(line) - 8), wide) { ਵਾਪਸ -1; }
-            }
-            ਜੇ !emit_return() { ਵਾਪਸ -1; }
+            ਜੇ !emit_return_value(line) { ਵਾਪਸ -1; }
             ਬਦਲ after = end + 1;
             ਜੇ pending_arm[0] {
                 emit(2831, 2); // ud2 if the exit syscall returns
@@ -1753,7 +1905,10 @@
             ਜੇ end + 1 >= ਲੰਬਾਈ(ir) { ਵਾਪਸ -1; }
             ਰੱਖ next_end = find_byte(ir, end + 1, 10);
             ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, next_end - end - 1));
-            ਰੱਖ short = emit_conditional_region(ir, line, next_end + 1, block, following, 0);
+            ਬਦਲ short = emit_conditional_region(ir, line, next_end + 1, block, following, 0);
+            ਜੇ short == 0 && loop_state[0] == 2 {
+                short = emit_two_arm_region(ir, line, next_end + 1, following, ਲੰਬਾਈ(ir), -1, 0);
+            }
             ਜੇ short < 0 { ਵਾਪਸ -1; }
             ਜੇ short > 0 {
                 at = short;

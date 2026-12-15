@@ -3,6 +3,7 @@
 import ctypes
 import os
 from pathlib import Path
+import re
 import signal
 import shutil
 import subprocess
@@ -1244,6 +1245,57 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         )
         direct = work / f"nested-short-native-{value}"
         reference = work / f"nested-short-llvm-{value}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    two_arm_loop = (
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ total: [ਪੂਰਨ੩੨; 1];\n"
+        "ਕੰਮ run(limit: ਪੂਰਨ੩੨, threshold: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+        "ਬਦਲ i = 0; ਅਸੁਰੱਖਿਅਤ { ਜਦਤੱਕ i < limit { "
+        "ਜੇ i < threshold { total[0] = total[0] + 3; } "
+        "ਨਹੀਂਤਾਂ { total[0] = total[0] + 5; } "
+        "i = i + 1; } ਵਾਪਸ total[0] & 255; } }\n"
+    )
+    for name, limit, threshold, expected in (
+        ("zero", 0, 3, 0), ("true", 4, 10, 12), ("false", 4, 0, 20), ("both", 10, 3, 44),
+    ):
+        source = work / f"native-two-arm-loop-{name}.nirmal"
+        source.write_text(two_arm_loop +
+                          f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ run({limit},{threshold}); }}\n", encoding="utf-8")
+        direct = work / f"two-arm-native-{name}"
+        obj = work / f"two-arm-{name}.o"
+        linked = work / f"two-arm-linked-{name}"
+        reference = work / f"two-arm-llvm-{name}"
+        run("build", source, "--native", "--single-core", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--single-core", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    loop_ir = compile("emit-ir", source, None, "--single-core", "--entry", "ਮੁੱਖ").stdout
+    adds = re.findall(rb"(add i32 (%t[a-z0-9]+),[35])",
+                      loop_ir)
+    assert len(adds) == 2
+    invalid_cross_edge = work / "native-two-arm-cross-edge.ll"
+    invalid_cross_edge.write_bytes(loop_ir.replace(adds[1][0], adds[1][0].replace(adds[1][1], adds[0][1]), 1))
+    rejected = subprocess.run([native_backend, invalid_cross_edge], env=native_env,
+                              capture_output=True, timeout=10)
+    assert rejected.returncode == 2 and not rejected.stdout
+
+    for limit, expected in ((0, 0), (5, 19), (10, 29)):
+        source = work / f"native-loop-nested-return-{limit}.nirmal"
+        source.write_text(
+            "ਕੰਮ run(limit: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ total = 0; ਬਦਲ i = 0; "
+            "ਜਦਤੱਕ i < limit { ਜੇ i < 3 { total = total + 3; } "
+            "ਨਹੀਂਤਾਂ ਜੇ i < 7 { total = total + 5; } ਨਹੀਂਤਾਂ { ਵਾਪਸ total; } "
+            "i = i + 1; } ਵਾਪਸ total; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ run({limit}); }}\n", encoding="utf-8",
+        )
+        direct = work / f"loop-nested-return-native-{limit}"
+        reference = work / f"loop-nested-return-llvm-{limit}"
         run("build", source, "--native", "-o", direct, env=native_env)
         compile("build", source, reference, "-O2")
         execute(direct, expected)
