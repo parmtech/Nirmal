@@ -14,7 +14,7 @@ import subprocess
 import tempfile
 from time import perf_counter_ns
 
-from fixtures import models, packed_models
+from fixtures import models, packed_models, shared_models
 
 HERE = Path(__file__).resolve().parent
 
@@ -62,7 +62,7 @@ def main():
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         binaries = {}
-        for kind, stem in (('rules', 'rules'), ('packed', 'chains')):
+        for kind, stem in (('rules', 'rules'), ('packed', 'chains'), ('shared', 'jobs')):
             peers = {name: root / f'{name}-{kind}' for name in versions}
             for name, cc in (('GCC', 'gcc'), ('Clang', args.clang)):
                 subprocess.run([cc, '-std=c11', '-O2', HERE / f'{stem}.c', '-o', peers[name]], check=True)
@@ -83,9 +83,18 @@ def main():
                 for name, p in peers.items()
             } for kind, peers in binaries.items()
         }
+        # Keep timing the stock executables as built. For size, also
+        # measure copies with the same section-header removal as Dreamer.
+        compact = root / 'peer-without-sections'
+        for kind, peers in binaries.items():
+            for name in versions:
+                subprocess.run(['strip', '--strip-section-headers',
+                                '-o', compact, peers[name]], check=True)
+                report['artifacts'][kind][name]['without_section_headers_bytes'] = compact.stat().st_size
         input_path = root / 'input'
         cases = [(n, 'rules', payload, want) for n, (payload, want) in models().items()]
         cases.extend((n, 'packed', payload, want) for n, payload, want in packed_models())
+        cases.extend((n, 'shared', payload, want) for n, payload, want in shared_models())
         for fixture, kind, payload, expected in cases:
             for mode in ('ordinary', 'sealed'):
                 fd = None
@@ -100,7 +109,11 @@ def main():
                     path = f'/proc/self/fd/{fd}'
                     inherited = (fd,)
                 try:
-                    mode_args = ['--chain-stream', HERE / 'reverse.dream'] if kind == 'packed' else ['--batch']
+                    mode_args = {
+                        'rules': ['--batch'],
+                        'packed': ['--chain-stream', HERE / 'reverse.dream'],
+                        'shared': ['--shared', HERE / 'shared.dream'],
+                    }[kind]
                     commands = {n: [p, *mode_args, path] if 'Dreamer' in n else [p, path]
                                 for n, p in binaries[kind].items()}
                     timings = {n: [] for n in commands}

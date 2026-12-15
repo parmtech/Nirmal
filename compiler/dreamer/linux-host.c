@@ -81,6 +81,11 @@ static char **argv_;
 #ifndef OUTPUT_BYTES
 #define OUTPUT_BYTES 16384
 #endif
+#ifndef ORDINARY_OUTPUT_BYTES
+#define ORDINARY_OUTPUT_BYTES OUTPUT_BYTES
+#endif
+_Static_assert(ORDINARY_OUTPUT_BYTES >= 16 && ORDINARY_OUTPUT_BYTES <= OUTPUT_BYTES,
+               "ordinary output fits shared storage");
 #ifndef STREAM_WINDOW
 #define STREAM_WINDOW 16384
 #endif
@@ -94,6 +99,7 @@ static _Alignas(16) __attribute__((section(".bss.dream_output"))) union {
 #define output (storage.buffered)
 #define stream_window (storage.stream)
 static size_t used;
+static size_t output_limit;
 static int failed;
 
 void nirmal_set_args(int32_t argc, char **argv) {
@@ -343,8 +349,16 @@ static uint8_t *map_sealed_facts(long fd, size_t *count) {
 }
 static int32_t rows, columns;
 
-static long stream_fd = -1;
-static const uint8_t facts_header[8] = {'D','R','M','F',1,2,0,0};
+/* Store one plus the descriptor so the inactive state is zero. */
+static long stream_handle;
+enum { FACTS_HEADER_BYTES = 8 };
+
+static int has_facts_header(const uint8_t *data) {
+    uint64_t header;
+    __builtin_memcpy(&header, data, sizeof(header));
+    /* The packed format and this x86-64 host are both little endian. */
+    return header == UINT64_C(0x00000201464d5244);
+}
 
 static int read_exact(long fd, uint8_t *buffer, size_t length) {
     while (length) {
@@ -359,35 +373,29 @@ static int read_exact(long fd, uint8_t *buffer, size_t length) {
 __attribute__((minsize))
 static int32_t open_stream(long fd) {
     long length = system_call3(SYS_LSEEK,fd,0,2);
-    uint8_t header[sizeof(facts_header)];
+    uint8_t header[FACTS_HEADER_BYTES];
     if (length <= 8 || length > BINARY_LIMIT || length % 8 != 0 ||
         system_call3(SYS_LSEEK,fd,0,0) != 0 ||
-        !read_exact(fd,header,sizeof(header))) {
+        !read_exact(fd,header,sizeof(header)) || !has_facts_header(header)) {
         close_file(fd);
         return -1;
     }
-    for (size_t i=0; i<sizeof(header); ++i) {
-        if (header[i] != facts_header[i]) {
-            close_file(fd);
-            return -1;
-        }
-    }
-    stream_fd = fd;
+    stream_handle = fd + 1;
     return (int32_t)((length-8)/8);
 }
 
 int32_t STREAM_NEXT(int32_t remaining) {
-    if (stream_fd < 0 || remaining < 0 || remaining >= BINARY_LIMIT / 8) return -1;
+    if (!stream_handle || remaining < 0 || remaining >= BINARY_LIMIT / 8) return -1;
     if (remaining == 0) {
         uint8_t extra;
-        long result = retry_read(stream_fd,&extra,1);
-        close_file(stream_fd);
-        stream_fd = -1;
+        long result = retry_read(stream_handle - 1,&extra,1);
+        close_file(stream_handle - 1);
+        stream_handle = 0;
         return result == 0 ? 0 : -1;
     }
     size_t count = (size_t)remaining;
     if (count > STREAM_WINDOW/8) count = STREAM_WINDOW/8;
-    if (!read_exact(stream_fd,(uint8_t *)(stream_window + 2),count*8)) return -1;
+    if (!read_exact(stream_handle - 1,(uint8_t *)(stream_window + 2),count*8)) return -1;
     facts = stream_window + 2;
     columns = 2;
     rows = (int32_t)count;
@@ -399,7 +407,7 @@ int32_t FACTS_OPEN(int32_t index, int32_t fields) {
     if (fields != 2 && fields != 5 && fields != -2) return -1;
     int32_t length;
     const uint8_t *arg = nirmal_arg(index,&length);
-    if (!length || facts || stream_fd >= 0) return -1;
+    if (!length || facts || stream_handle) return -1;
     size_t count, mapping_size;
     const long flags = fields == -2 ? 0x80800 : 0x80000; /* O_NONBLOCK for streaming */
     long fd = system_call3(SYS_OPENAT,AT_CWD,(long)arg,flags);
@@ -413,14 +421,11 @@ int32_t FACTS_OPEN(int32_t index, int32_t fields) {
     } else {
         data = read_open_file(fd,BINARY_LIMIT+1,BINARY_LIMIT+1,&count,&mapping_size);
     }
-    size_t skip = fields == 2 ? 8 : 0;
+    size_t skip = fields == 2 ? FACTS_HEADER_BYTES : 0;
     size_t width = (size_t)fields * 4;
     if (!data) return -1;
-    int valid = count > skip && count <= BINARY_LIMIT && (count-skip) % width == 0;
-    if (valid) {
-        for (size_t i=0; i<skip; ++i) if (data[i] != facts_header[i]) valid = 0;
-    }
-    if (!valid) {
+    if (count <= skip || count > BINARY_LIMIT || (count-skip) % width != 0 ||
+        (skip && !has_facts_header(data))) {
         sealed_mapping = NULL;
         unmap_file(data,mapping_size);
         return -1;
@@ -469,7 +474,7 @@ int32_t CHUNK_FLUSH(void) {
 
 __attribute__((always_inline))
 int32_t STREAM_STORE(int32_t row, int64_t low, int64_t high, int32_t words) {
-    if (stream_fd < 0 || row < 0 || words < 1 || words > 2 || row > rows - words)
+    if (!stream_handle || row < 0 || words < 1 || words > 2 || row > rows - words)
         return -1;
     int32_t *dst = stream_window + 2 + 2*row;
     __builtin_memcpy(dst, &low, sizeof(low));
@@ -478,7 +483,7 @@ int32_t STREAM_STORE(int32_t row, int64_t low, int64_t high, int32_t words) {
 }
 
 int32_t STREAM_COMMIT(int32_t header) {
-    if (stream_fd < 0 || rows <= 0) return -1;
+    if (!stream_handle || rows <= 0) return -1;
     static const uint8_t result_header[] = {'D','R','M','R',1,2,0,0};
     if (header) {
         __builtin_memcpy(stream_window,result_header,sizeof(result_header));
@@ -493,13 +498,13 @@ int32_t nirmal_write(const uint8_t *data, int32_t length) {
     if (failed || length < 0 || (!data && length)) return -1;
     size_t left=(size_t)length;
     while (left) {
-        size_t available=sizeof(output)-used;
+        size_t available=output_limit-used;
         size_t part=left<available ? left : available;
         memcpy(output+used,data,part);
         used+=part;
         data+=part;
         left-=part;
-        if (used==sizeof(output) && CHUNK_FLUSH()<0) return -1;
+        if (used==output_limit && CHUNK_FLUSH()<0) return -1;
     }
     return length;
 }
@@ -510,7 +515,7 @@ int32_t PACK_SYMBOL(int64_t low, int64_t high, int32_t length) {
     if (failed || length < 1 || length > 16) return -1;
     /* Copy only into unused buffer space. Bytes beyond length are
        overwritten by the next append or excluded from the flush. */
-    if (used <= sizeof(output) - sizeof(words)) {
+    if (used <= output_limit - sizeof(words)) {
         __builtin_memcpy(output + used, words, sizeof(words));
         used += (size_t)length;
         return length;
@@ -524,6 +529,8 @@ __attribute__((always_inline)) int32_t CHUNK_ADD(int64_t low, int64_t high, int3
 
 extern int main(int argc, char **argv);
 int dreamer_entry(int argc, char **argv) {
+    /* Multi-input modes may emit long streams of results. */
+    output_limit = argc == 4 ? OUTPUT_BYTES : ORDINARY_OUTPUT_BYTES;
     /* Kernel sigaction layout on Linux x86-64. SIG_IGN is handler 1. */
     const unsigned long action[4] = {1,0,0,0};
     if (system_call4(SYS_SIGACTION,SIGPIPE_NUMBER,(long)action,0,8)<0) return 74;

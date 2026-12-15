@@ -21,13 +21,13 @@ python3 "$here/lower-linux.py" "$work/raw.ll" "$work/engine.ll"
 "$clang" --target=x86_64-unknown-linux-gnu -Oz -flto -ffreestanding -fno-stack-protector -fPIE \
     -DFACTS_OPEN=pub22476608 -DFACTS_VALUE=pub25540253 -DFACTS_PAIR=pub14558262 \
     -DPACK_SYMBOL=pub17367506 -DCHUNK_ADD=pub15728989 -DCHUNK_FLUSH=pub8057153 \
-    -DSTREAM_NEXT=pub19705571 -DSTREAM_WINDOW=32768 -DOUTPUT_BYTES=6144 \
+    -DSTREAM_NEXT=pub19705571 -DSTREAM_WINDOW=65536 -DOUTPUT_BYTES=16384 -DORDINARY_OUTPUT_BYTES=6144 \
     -DTEXT_RELEASE=pub21122939 -DSNAPSHOT_WINDOW=16384 -DSMALL_VALIDATION=4096 \
     -DSTREAM_STORE=pub29740856 -DSTREAM_COMMIT=pub19274294 \
     -I "$here/../src" -c "$here/linux-host.c" -o "$work/host.o"
 "$clang" --target=x86_64-unknown-linux-gnu -O2 -flto -ffreestanding -fno-stack-protector -fPIE \
-    -nostdlib -pie -fuse-ld=lld -Wl,-mllvm,-align-all-functions=1 -Wl,--threads=1,--no-dynamic-linker,-e,_start,--build-id=none \
+    -nostdlib -pie -fuse-ld=lld -Wl,-mllvm,-align-all-functions=1 -Wl,--icf=safe,--threads=1,--no-dynamic-linker,-e,_start,--build-id=none \
     -Xlinker -T -Xlinker "$here/x86_64-linux.ld" \
     "$work/engine.ll" "$here/start.s" "$work/host.o" -o "$work/dreamer"
-strip "$work/dreamer"
+strip --strip-section-headers "$work/dreamer"
 mv -fT -- "$work/dreamer" "$out"

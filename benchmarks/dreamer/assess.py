@@ -59,6 +59,11 @@ def main():
     sizes = first['artifacts']['rules']
     before, after = sizes[BASELINE]['stripped_bytes'], sizes[CANDIDATE]['stripped_bytes']
     best_size = min(sizes[n]['stripped_bytes'] for n in PEERS)
+    matched_sizes = [
+        details[name]['without_section_headers_bytes']
+        for details in first['artifacts'].values() for name in PEERS
+        if 'without_section_headers_bytes' in details[name]
+    ]
     rows = []
     holds = 0
     for fixture in first['workloads']:
@@ -83,7 +88,9 @@ def main():
     summary = [
         '# Dreamer comparison', '',
         f'**{verdict}.** {holds} workloads have a repeatable regression flag.', '',
-        f'Executable size {before:,} → {after:,} bytes. Smallest stock peer {best_size:,} bytes.',
+        f'Executable size {before:,} → {after:,} bytes. Smallest stock rules peer {best_size:,} bytes.',
+        *([f'Smallest peer after applying the same section-header removal: {min(matched_sizes):,} bytes.']
+          if matched_sizes else []),
         f'Ordinary 8,000-model maxima {max_time:.3f} ms and {max_rss} KiB.',
         f'Strict ceilings (<10,000 bytes, <1.5 ms, <150 KiB): {"passed" if ceilings else "pending"}.',
         '',

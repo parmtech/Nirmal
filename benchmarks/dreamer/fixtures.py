@@ -59,12 +59,31 @@ def packed_models():
     pairs = [(a, b) for a in signed_edges for b in signed_edges]
     pairs.extend((rng.randrange(LOW, HIGH + 1), rng.randrange(-1000000, 1000001))
                  for _ in range(24000 - len(pairs)))
-    for count in (24000, 120000):
+    for count in (1, 24000, 120000):
         payload = bytearray(b'DRMF\x01\x02\x00\x00')
         expected = bytearray(b'DRMR\x01\x02\x00\x00')
-        for _ in range(count // len(pairs)):
-            for a, b in pairs:
-                payload.extend(pack('<ii', a, b))
-                result = a + 60 * b
-                expected.extend(pack('<ii', result, 0) if LOW <= result <= HIGH else pack('<ii', 0, 3))
+        for i in range(count):
+            a, b = pairs[i % len(pairs)]
+            payload.extend(pack('<ii', a, b))
+            result = a + 60 * b
+            expected.extend(pack('<ii', result, 0) if LOW <= result <= HIGH else pack('<ii', 0, 3))
         yield f'packed-{count}', bytes(payload), bytes(expected)
+
+def shared_models():
+    """Generate five-field rows with valid, conflicting and ambiguous answers."""
+    rng = random.Random(64219)
+    rows, expected = [], []
+    for i in range(24000):
+        total, a, b = (rng.randrange(LOW, HIGH + 1) for _ in range(3))
+        lock = int(i % 5 != 0)
+        fixed = (a, b, 0)[i % 3]
+        rows.append(f'{total} {a} {b} {lock} {fixed}')
+        results = {
+            total - x for x in (a, b)
+            if (not lock or x == fixed) and LOW <= total - x <= HIGH
+        }
+        expected.append('!3' if not results else '!4' if len(results) > 1 else str(results.pop()))
+    for n in (1, 500, 8000, 24000):
+        name = f'shared-{n}'
+        payload, oracle = lines(rows[:n], expected[:n])
+        yield name, payload, oracle

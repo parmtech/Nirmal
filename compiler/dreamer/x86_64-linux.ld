@@ -1,15 +1,13 @@
 /* A relocation-free x86-64 Linux PIE with no dynamic interpreter. */
 ENTRY(_start)
 PHDRS {
-  read_only PT_LOAD FILEHDR PHDRS FLAGS(4);
-  code PT_LOAD FLAGS(5);
+  code PT_LOAD FILEHDR PHDRS FLAGS(5);
   writable PT_LOAD FLAGS(6);
   stack PT_GNU_STACK FLAGS(6);
 }
 SECTIONS {
   . = SIZEOF_HEADERS;
-  .rodata : { *(.rodata .rodata.*) } :read_only
-  . += CONSTANT(MAXPAGESIZE);
+  .rodata : { *(.rodata .rodata.*) } :code
   .text : { *(.text .text.*) } :code
   . += CONSTANT(MAXPAGESIZE);
   .data : { *(.data .data.*) } :writable
@@ -21,9 +19,9 @@ SECTIONS {
   } :writable
   .got : { *(.got .got.*) } :writable
   .plt : { *(.plt .plt.*) } :code
-  .rela.dyn : { *(.rela.dyn .rela.plt) } :read_only
-  .rel.dyn : { *(.rel.dyn .rel.plt) } :read_only
-  .relr.dyn : { *(.relr.dyn) } :read_only
+  .rela.dyn : { *(.rela.dyn .rela.plt) } :code
+  .rel.dyn : { *(.rel.dyn .rel.plt) } :code
+  .relr.dyn : { *(.relr.dyn) } :code
   ASSERT(SIZEOF(.got) + SIZEOF(.plt) + SIZEOF(.rela.dyn) + SIZEOF(.rel.dyn)
          + SIZEOF(.relr.dyn) == 0, "loader-free image requires zero runtime relocations")
   /DISCARD/ : { *(.dynamic .dynsym .dynstr .gnu.hash .hash .comment .eh_frame .eh_frame_hdr .note.gnu.build-id) }

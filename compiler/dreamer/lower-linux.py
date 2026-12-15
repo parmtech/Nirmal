@@ -14,8 +14,8 @@ for decl in (f'declare i64 @{word}(%x,i32) noredzone nounwind',
         raise SystemExit(f'Dreamer emitter ABI mismatch for {decl}')
     ir = ir.replace(decl, '')
 
-# Retain the measured Linux layout of solver routines and cold state.
-minsize = {11, *range(13, 32), 35, 36, 37, *range(43, 52), 57, 59, 61, 63}
+# Favor size in solver and output helpers while keeping the packed row loop hot.
+minsize = {11, *range(13, 32), 35, 36, 37, *range(43, 60), 61, 63}
 noinline = {36, 46, 47, 48, 49, 59, 61, 63}
 alwaysinline = {60, 62}
 
