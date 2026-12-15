@@ -39,7 +39,11 @@ the shared trap on overflow. Signed division and
 remainder trap on a zero divisor and on the signed minimum divided by −1.
 A single `ਜੇ`/`ਨਹੀਂਤਾਂ` can return from either arm or rejoin at a shared
 continuation. At the join, a local is readable only if all incoming paths
-initialized it. A single `ਜਦਤੱਕ` loop with a straight-line body also works.
+initialized it. A single `ਜਦਤੱਕ` loop with a straight-line body also works. A single
+short-circuit `&&` or `||` expression can merge the bypass value and the
+value of its evaluated right operand, including in a loop condition.
+The right operand can contain checked arithmetic. Its temporary values
+remain local to that operand.
 The loop exit uses the condition's state, so a store inside the body alone
 cannot make a local readable on the zero-iteration path. Overflow guards
 can appear before, within, or after these structures. Combining ordinary
@@ -464,3 +468,17 @@ The short run includes startup.
 | Clang 18.1.8 | 90.653 | 90,472 | 0.725 | 14,472 |
 | Rust 1.88 | 110.230 | 94,604 | 0.951 | 344,816 |
 | Zig 0.15.2 | 109.597 | 97,020 | 0.228 | 4,856 |
+
+The short-circuit scan traversed the bytes in a Gurmukhi string up to an
+ASCII delimiter. Each executable returned 18. The seven builds and 41
+runs use the same measurement procedure. The peer programs preserved
+their byte reads as volatile. The short run includes process startup.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 2.211 | 1,052 | 0.254 | 4,115 |
+| Nirmal LLVM | 69.585 | 82,060 | 0.780 | 22,520 |
+| GCC 14.2 | 34.484 | 14,464 | 0.663 | 14,384 |
+| Clang 18.1.8 | 66.178 | 92,384 | 0.683 | 14,472 |
+| Rust 1.88 | 110.762 | 94,688 | 0.936 | 344,816 |
+| Zig 0.15.2 | 107.588 | 97,064 | 0.223 | 4,928 |

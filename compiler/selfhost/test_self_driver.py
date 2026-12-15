@@ -1020,6 +1020,54 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     rejected = subprocess.run([native_backend, altered], env=native_env, capture_output=True, timeout=10)
     assert rejected.returncode == 2 and not rejected.stdout
 
+    for label, condition, argument, expected in (
+        ("and-skips", "x < 0 && x + 2147483647 > 0", 1, 1),
+        ("and-takes", "x > 0 && x + 2147483647 > 0", 1, -signal.SIGILL),
+        ("or-skips", "x > 0 || x + 2147483647 > 0", 1, 42),
+        ("or-takes", "x < 0 || x + 2147483647 > 0", 1, -signal.SIGILL),
+        ("and-evaluates", "x > 0 && x + 1 == 8", 7, 42),
+        ("or-evaluates", "x < 0 || x + 1 == 8", 7, 42),
+    ):
+        source = work / f"native-short-{label}.nirmal"
+        source.write_text(
+            f"ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {{ ਜੇ {condition} "
+            "{ ਵਾਪਸ 42; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 1; } }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({argument}); }}\n",
+            encoding="utf-8",
+        )
+        direct = work / f"short-native-{label}"
+        obj = work / f"short-{label}.o"
+        linked = work / f"short-linked-{label}"
+        reference = work / f"short-llvm-{label}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    for i, (literal, expected) in enumerate((("ਪੰਜਾਬੀ!", 18), ("!ਪੰਜਾਬੀ", 0), ("ਖ", 3), ("", 0))):
+        source = work / f"native-short-loop-{i}.nirmal"
+        source.write_text(
+            "ਕੰਮ scan(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਬਦਲ i = 0; "
+            "ਜਦਤੱਕ i < ਲੰਬਾਈ(s) && ਬਾਈਟ(s,i) != 33 { i = i + 1; } ਵਾਪਸ i; }\n"
+            f'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ scan("{literal}"); }}\n',
+            encoding="utf-8",
+        )
+        direct = work / f"short-loop-native-{i}"
+        reference = work / f"short-loop-llvm-{i}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    valid_short = compile("emit-ir", source, None, "--entry", "ਮੁੱਖ").stdout
+    assert b"phi i1 [0," in valid_short
+    invalid_short = work / "native-bad-short-circuit.ll"
+    invalid_short.write_bytes(valid_short.replace(b"phi i1 [0,", b"phi i1 [1,", 1))
+    rejected = subprocess.run([native_backend, invalid_short], env=native_env, capture_output=True, timeout=10)
+    assert rejected.returncode == 2 and not rejected.stdout
+
     array = root / "benchmarks" / "src" / "array.nirmal"
     array_source = array.read_text(encoding="utf-8")
     array_ir = compile("emit-ir", array, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
