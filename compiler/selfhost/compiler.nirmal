@@ -27,6 +27,7 @@
     ਲਿਖੋ("nirmal-self 0.1 (experimental Nirmal driver)\n");
     ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--export NAME=ALIAS] [--extern-symbol NAME=SYMBOL] [--single-core] [-O0|-O2|-O3] [-o NEW_FILE] [--clang PATH] [--native]\n");
     ਲਿਖੋ("Target: x86-64 Linux. Native objects support --entry and --export. Output files must not already exist.\n");
+    ਲਿਖੋ("link OBJECT... -o NEW_FILE links Nirmal native objects into a static executable.\n");
     ਲਿਖੋ("emit-obj/build require -o; check has no output. Float flags: --fma-contract --float-reassoc.\n");
 }
 ਕੰਮ ਏਲਫ(slot: ਪੂਰਨ੩੨, object: ਤਰਕ) -> ਤਰਕ {
@@ -39,6 +40,29 @@
     ਜੇ object { ਵਾਪਸ t == 1; }
     ਵਾਪਸ t == 2 || t == 3;
 }
+ਕੰਮ ਜੋੜੋਵਸਤੂਆਂ() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸਾਥੀ("nirmal-link") { ਵਾਪਸ 1; }
+    ਬਦਲ count = 0;
+    ਬਦਲ out = -1;
+    ਬਦਲ i = 2;
+    ਜਦਤੱਕ i < ਦਲੀਲਗਿਣਤੀ() {
+        ਰੱਖ value = ਦਲੀਲ(i);
+        ਜੇ value == "-o" {
+            ਜੇ out >= 0 || i + 1 >= ਦਲੀਲਗਿਣਤੀ() || ਲੰਬਾਈ(ਦਲੀਲ(i + 1)) == 0 { ਵਾਪਸ 2; }
+            out = i + 1;
+            i = i + 2;
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ ਲੰਬਾਈ(value) == 0 || ਬਾਈਟ(value, 0) == 45 { ਵਾਪਸ 2; }
+            ਜੇ !ਦਲੀਲਪਾਓ(value) { ਵਾਪਸ 1; }
+            count = count + 1;
+            i = i + 1;
+        }
+    }
+    ਜੇ count == 0 || out < 0 { ਵਾਪਸ 2; }
+    ਜੇ nh_stage(out) != 0 || nh_run(1, 3) != 0 || !ਏਲਫ(1, ਝੂਠ) { ਵਾਪਸ 1; }
+    ਵਾਪਸ nh_publish(1);
+}
+
 ਕੰਮ ਚਾਲਕ() -> ਪੂਰਨ੩੨ {
     ਜੇ ਦਲੀਲਗਿਣਤੀ() == 2 {
         ਜੇ ਦਲੀਲ(1) == "--help" || ਦਲੀਲ(1) == "-h" { ਵਰਤੋਂ(); ਵਾਪਸ 0; }
@@ -46,6 +70,7 @@
     }
     ਜੇ ਦਲੀਲਗਿਣਤੀ() < 3 { ਵਾਪਸ 2; }
     ਰੱਖ action = ਦਲੀਲ(1);
+    ਜੇ action == "link" { ਵਾਪਸ ਜੋੜੋਵਸਤੂਆਂ(); }
     ਜੇ action != "check" && action != "emit-ir" && action != "emit-obj" && action != "build" { ਵਾਪਸ 2; }
     ਜੇ ਸਾਥੀ("nirmal-emitter") == ਝੂਠ { ਵਾਪਸ 1; }
     ਬਦਲ count = 0;

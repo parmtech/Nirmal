@@ -69,8 +69,19 @@ syscall. It can call separately built native objects and can include
 `--export` callbacks in the same object. For example, the system linker can
 link `ld -pie --no-dynamic-linker -e _start START.o LIB.o -o PROGRAM`
 without C startup or libc. Argument and environment access require runtime
-support beyond this entry mode. A Nirmal-written object linker remains a
-future step.
+support beyond this entry mode.
+
+`nirmal-self link START.o LIB.o -o PROGRAM` uses the Nirmal-written linker.
+It accepts the native emitter's ELF64 object layout with RX `.text`, global
+function symbols, a GNU non-executable stack note, and optional
+`R_X86_64_PLT32` call relocations. It resolves calls across the input objects
+and writes a static position-independent executable, with no interpreter or
+dynamic relocations. It rejects malformed tables, duplicate definitions,
+unresolved calls, and a missing `_start` before publishing output. Generic
+ELF objects, archives, dynamic linking and additional sections and relocation
+types are outside this preview. The installed linker currently uses libc
+for binary input and output, and the linked executable needs neither libc
+nor a system linker at run time.
 
 The object probe compiled a one-argument `(x & 255) + 2` callback. Clang
 linked each object to the same separately compiled consumer. All executables
@@ -117,6 +128,18 @@ The sample counts match the object probe above.
 | Clang 18.1.8 | 43.416 | 0.247 | 1,776 | 9,096 |
 | Rust 1.88 | 32.713 | 0.275 | 1,504 | 9,160 |
 | Zig 0.15.2 | 74.069 | 0.300 | 1,656 | 8,936 |
+
+The linker probe gave every linker the same two native objects from the
+entry test. The output was a stripped static PIE with no program interpreter
+and returned 42 in every run. Link and runtime columns show medians of 21
+links and 41 runs, respectively. The runtime is mostly process startup.
+
+| Linker | Link (ms) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: |
+| Nirmal | 2.263 | 0.235 | 384 |
+| GNU ld 2.44 | 2.840 | 0.254 | 12,864 |
+| LLD 18.1.8 | 18.884 | 0.270 | 1,632 |
+| Rust LLD 20.1.5 | 7.406 | 0.275 | 1,696 |
 The preview does not accept optimization or Clang flags.
 
 The native backend executable is built with the existing LLVM toolchain

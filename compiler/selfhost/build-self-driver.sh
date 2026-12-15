@@ -35,5 +35,13 @@ status=0
     --extern-symbol native_byte=putchar --extern-symbol native_flush=fflush > "$out/native.ll" || status=$?
 test "$status" -eq 42
 "$clang" -O2 "$out/native.ll" "$out/nirmal-host-io.o" -o "$out/nirmal-native"
+status=0
+"$out/nirmal-emitter" "$compiler/native/link-x86-64.nirmal" --driver-strict --single-core \
+    --extern-symbol link_alloc=calloc --extern-symbol link_open=fopen \
+    --extern-symbol link_get=fgetc --extern-symbol link_error=ferror \
+    --extern-symbol link_close=fclose --extern-symbol link_put=putchar \
+    --extern-symbol link_flush=fflush > "$out/native-link.ll" || status=$?
+test "$status" = 42
+"$clang" -O2 "$out/native-link.ll" "$out/nirmal-host-io.o" -o "$out/nirmal-link"
 ln -- "$candidate" "$out/nirmal-self"
 echo "SELF_DRIVER_BUILD_OK"

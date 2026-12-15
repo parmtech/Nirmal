@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     work=Path(tmp)
     installed=work/"installed"
     installed.mkdir()
-    for name in ("nirmal-self","nirmal-emitter","nirmal-host-io.o","nirmal-native"):
+    for name in ("nirmal-self","nirmal-emitter","nirmal-host-io.o","nirmal-native","nirmal-link"):
         shutil.copy2(kit/name,installed/name)
     driver=installed/"nirmal-self"
     env=dict(os.environ,PATH="/usr/bin:/bin")
@@ -269,6 +269,56 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     subprocess.run(["ld", "-static", "-e", "_start", standalone_obj, "-o", standalone],
                    check=True, timeout=15)
     execute(standalone, 42)
+
+    bridge_source = work / "three native objects.nirmal"
+    bridge_source.write_text(
+        "ਬਾਹਰੀ ਕੰਮ consume(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ consume(36); }\n", encoding="utf-8"
+    )
+    bridge_obj = work / "three native objects.o"
+    built = subprocess.run(
+        [driver, "emit-obj", bridge_source, "--native", "--entry", "ਮੁੱਖ",
+         "--extern-symbol", "consume=nirmal_export_consumer", "-o", bridge_obj],
+        cwd=work, env=native_env, capture_output=True, timeout=10
+    )
+    assert built.returncode == 0, built.stderr
+    for label, inputs in (
+        ("native-linked-alone", [standalone_obj]),
+        ("native-linked-forward", [work / "entry.o", native_obj]),
+        ("native-linked-reverse", [native_obj, work / "entry.o"]),
+        ("native-linked-three", [bridge_obj, native_obj, import_obj]),
+    ):
+        target = work / label
+        result = subprocess.run([driver, "link", *inputs, "-o", target], cwd=work,
+                                env=native_env, capture_output=True, timeout=10)
+        assert result.returncode == 0, result.stderr
+        assert target.stat().st_mode & 0o100
+        execute(target, 42)
+        segments = subprocess.check_output(["readelf", "-Wl", target])
+        assert b"INTERP" not in segments
+        assert next(line for line in segments.splitlines() if b"GNU_STACK" in line).split()[-2] == b"RW"
+    linked_bytes = (work / "native-linked-three").read_bytes()
+    rebuilt = work / "native-linked-repeat"
+    run("link", bridge_obj, native_obj, import_obj, "-o", rebuilt)
+    assert rebuilt.read_bytes() == linked_bytes
+    run("link", bridge_obj, native_obj, import_obj, "-o", rebuilt, ok=False)
+    assert rebuilt.read_bytes() == linked_bytes
+
+    corrupt_obj = work / "invalid-section-range.o"
+    corrupted = bytearray((work / "entry.o").read_bytes())
+    sections = int.from_bytes(corrupted[40:48], "little")
+    text_size_at = sections + 64 + 32
+    corrupted[text_size_at:text_size_at + 8] = (2**32 - 1).to_bytes(8, "little")
+    corrupt_obj.write_bytes(corrupted)
+    for label, inputs in (
+        ("missing-symbol", [bridge_obj]),
+        ("missing-entry", [native_obj]),
+        ("duplicate-definition", [work / "entry.o", native_obj, native_obj]),
+        ("corrupt-section", [corrupt_obj, native_obj]),
+    ):
+        target = work / f"rejected-{label}"
+        refused = run("link", *inputs, "-o", target, ok=False)
+        assert b"native linker rejected" in refused.stderr and not target.exists()
 
     for name, body, expected in (
         ("literal", "ਵਾਪਸ 42;", 42),
