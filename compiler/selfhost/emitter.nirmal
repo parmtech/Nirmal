@@ -9903,6 +9903,9 @@
 }
 // Reject names owned by the emitter's runtime and generated symbols.
 ਕੰਮ foreign_name_allowed(alias: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ callback_prefix = "nirmal_export_";
+    ਜੇ ਲੰਬਾਈ(alias) > ਲੰਬਾਈ(callback_prefix) &&
+        ਟੁਕੜਾ(alias, 0, ਲੰਬਾਈ(callback_prefix)) == callback_prefix { ਵਾਪਸ ਸੱਚ; }
     ਜੇ alias == "main" || alias == "malloc" || alias == "free" ||
         alias == "pthread_create" || alias == "pthread_join" ||
         ਟੁਕੜਾ(alias, 0, 7) == "nirmal_" { ਵਾਪਸ ਝੂਠ; }
@@ -9940,13 +9943,25 @@
     }
     ਰੱਖ alias = ਟੁਕੜਾ(spec, split + 1, length - split - 1);
     ਜੇ foreign && !foreign_name_allowed(alias) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ callback_prefix = "nirmal_export_";
+    ਰੱਖ callback_length = ਲੰਬਾਈ(callback_prefix);
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < binding_count[0] {
         ਰੱਖ previous = ਦਲੀਲ(binding_argument[i]);
         ਰੱਖ alias_start = binding_split[i] + 1;
-        ਜੇ foreign_binding[i] == foreign &&
-            alias == ਟੁਕੜਾ(previous, alias_start, ਲੰਬਾਈ(previous) - alias_start) {
-            ਵਾਪਸ ਝੂਠ;
+        ਰੱਖ prior = ਟੁਕੜਾ(previous, alias_start, ਲੰਬਾਈ(previous) - alias_start);
+        ਜੇ foreign_binding[i] == foreign {
+            ਜੇ alias == prior { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ foreign {
+            ਜੇ ਟੁਕੜਾ(alias, 0, callback_length) == callback_prefix &&
+                ਟੁਕੜਾ(alias, callback_length, ਲੰਬਾਈ(alias) - callback_length) == prior {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ ਟੁਕੜਾ(prior, 0, callback_length) == callback_prefix &&
+                ਟੁਕੜਾ(prior, callback_length, ਲੰਬਾਈ(prior) - callback_length) == alias {
+                ਵਾਪਸ ਝੂਠ;
+            }
         }
         i = i + 1;
     }

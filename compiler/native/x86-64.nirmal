@@ -35,6 +35,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_site: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_target: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_params: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_external: [ਤਰਕ; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ is_helper: [ਤਰਕ; 1];
@@ -47,6 +48,14 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_at: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_length: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ export_target: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_at: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_length: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_params: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_used: [ਤਰਕ; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_symbol: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_symbol_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_count: [ਪੂਰਨ੩੨; 1];
 
 ਕੰਮ begins(line: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਤਰਕ {
     ਵਾਪਸ ਟੁਕੜਾ(line, 0, ਲੰਬਾਈ(prefix)) == prefix;
@@ -197,13 +206,27 @@
     }
 }
 
-ਕੰਮ emit_call(rhs: ਲਿਖਤ) -> ਤਰਕ {
-    ਰੱਖ start = ਲੰਬਾਈ("call i32 @f");
+ਕੰਮ find_import(ir: ਲਿਖਤ, name: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ ਟੁਕੜਾ(ir, import_at[i], import_length[i]) == name { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ emit_call(rhs: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ start = ਲੰਬਾਈ("call i32 @");
     ਰੱਖ length = ਲੰਬਾਈ(rhs);
     ਰੱਖ opening = find_byte(rhs, start, 40);
     ਜੇ opening >= length || ਬਾਈਟ(rhs, length - 1) != 41 ||
         call_count[0] >= 1024 { ਵਾਪਸ ਝੂਠ; }
-    ਰੱਖ target = base36_id(rhs, start, opening);
+    ਬਦਲ target = find_import(ir, ਟੁਕੜਾ(rhs, start, opening - start));
+    ਰੱਖ external = target >= 0;
+    ਜੇ !external {
+        ਜੇ ਬਾਈਟ(rhs, start) != 102 { ਵਾਪਸ ਝੂਠ; }
+        target = base36_id(rhs, start + 1, opening);
+    }
     ਜੇ target < 0 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ closing = length - 1;
     ਬਦਲ at = opening + 1;
@@ -224,11 +247,17 @@
             ਜੇ at == closing { ਵਾਪਸ ਝੂਠ; }
         }
     }
+    ਜੇ external {
+        ਜੇ count != import_params[target] { ਵਾਪਸ ਝੂਠ; }
+        import_used[target] = ਸੱਚ;
+        relocation_count[0] = relocation_count[0] + 1;
+    }
     emit(232, 1); // call rel32
     call_site[call_count[0]] = code_length[0];
     emit(0, 4);
     call_target[call_count[0]] = target;
     call_params[call_count[0]] = count;
+    call_external[call_count[0]] = external;
     call_count[0] = call_count[0] + 1;
     ਵਾਪਸ ਸੱਚ;
 }
@@ -343,7 +372,7 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ instruction(line: ਲਿਖਤ) -> ਤਰਕ {
+ਕੰਮ instruction(line: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਤਰਕ {
     ਰੱਖ length = ਲੰਬਾਈ(line);
     ਜੇ begins(line, "store i32 ") {
         ਰੱਖ comma = find_byte(line, 10, 44);
@@ -391,8 +420,8 @@
         kind = 4;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call { i32,i1 } @llvm.s") {
         ਵਾਪਸ emit_checked_arithmetic(rhs, result);
-    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call i32 @f") {
-        ਜੇ !emit_call(rhs) { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call i32 @") {
+        ਜੇ !emit_call(rhs, ir) { ਵਾਪਸ ਝੂਠ; }
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "extractvalue { i32,i1 } ") {
         ਰੱਖ start = ਲੰਬਾਈ("extractvalue { i32,i1 } ");
         ਰੱਖ comma = find_byte(rhs, start, 44);
@@ -517,10 +546,12 @@
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < call_count[0] {
         ਰੱਖ target = call_target[i];
-        ਜੇ !function_defined[target] || function_params[target] != call_params[i] {
-            ਵਾਪਸ ਝੂਠ;
+        ਜੇ !call_external[i] {
+            ਜੇ !function_defined[target] || function_params[target] != call_params[i] {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            patch_displacement(call_site[i], function_offset[target]);
         }
-        patch_displacement(call_site[i], function_offset[target]);
         i = i + 1;
     }
     ਵਾਪਸ ਸੱਚ;
@@ -743,7 +774,7 @@
             // The emitter's loop induction proof indents its nsw instruction.
             ਬਦਲ start = at;
             ਜਦਤੱਕ start < end && ਬਾਈਟ(ir, start) == 32 { start = start + 1; }
-            ਜੇ !instruction(ਟੁਕੜਾ(ir, start, end - start)) { ਵਾਪਸ -1; }
+            ਜੇ !instruction(ਟੁਕੜਾ(ir, start, end - start), ir) { ਵਾਪਸ -1; }
             at = end + 1;
         }
     }
@@ -858,6 +889,7 @@
         ਟੁਕੜਾ(ir, args_at, ਲੰਬਾਈ(tail)) != tail { ਵਾਪਸ -1; }
     ਰੱਖ length = opening - name_at;
     ਰੱਖ name = ਟੁਕੜਾ(ir, name_at, length);
+    ਜੇ find_import(ir, name) >= 0 { ਵਾਪਸ -1; }
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < export_count[0] {
         ਜੇ ਟੁਕੜਾ(ir, export_at[i], export_length[i]) == name { ਵਾਪਸ -1; }
@@ -872,16 +904,80 @@
     ਵਾਪਸ args_at + ਲੰਬਾਈ(tail);
 }
 
+ਕੰਮ read_import(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ suffix = ") noredzone nounwind";
+    ਰੱਖ opening = find_byte(ir, start, 40);
+    ਜੇ opening >= end || import_count[0] >= 1024 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ name = ਟੁਕੜਾ(ir, start, opening - start);
+    ਜੇ !export_name_valid(name) || find_import(ir, name) >= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ closing = end - ਲੰਬਾਈ(suffix);
+    ਜੇ closing <= opening || ਟੁਕੜਾ(ir, closing, ਲੰਬਾਈ(suffix)) != suffix {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ at = opening + 1;
+    ਬਦਲ count = 0;
+    ਜਦਤੱਕ at < closing {
+        ਜੇ count >= 6 || ਟੁਕੜਾ(ir, at, 3) != "i32" { ਵਾਪਸ ਝੂਠ; }
+        at = at + 3;
+        count = count + 1;
+        ਜੇ at != closing {
+            ਜੇ at + 1 >= closing || ਬਾਈਟ(ir, at) != 44 { ਵਾਪਸ ਝੂਠ; }
+            at = at + 1;
+        }
+    }
+    ਰੱਖ index = import_count[0];
+    import_at[index] = start;
+    import_length[index] = opening - start;
+    import_params[index] = count;
+    import_count[0] = index + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ read_imports(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, prefix: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ at = start;
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
+        ਰੱਖ end = find_byte(ir, at, 10);
+        ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(prefix)) == prefix &&
+            !read_import(ir, at + ਲੰਬਾਈ(prefix), end) { ਵਾਪਸ ਝੂਠ; }
+        at = end + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ number_imports(ir: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਰੱਖ at = import_at[i];
+        ਜੇ ਬਾਈਟ(ir, at) == 102 {
+            ਰੱਖ id = base36_id(ir, at + 1, at + import_length[i]);
+            ਜੇ id >= 0 && function_defined[id] { ਵਾਪਸ ਝੂਠ; }
+        }
+        ਜੇ import_used[i] {
+            import_symbol_count[0] = import_symbol_count[0] + 1;
+            import_symbol[i] = export_count[0] + import_symbol_count[0];
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
 ਕੰਮ translate_object(ir: ਲਿਖਤ) -> ਤਰਕ {
     ਰੱਖ type_prefix = "%x=type{ptr,i32}\n";
     ਰੱਖ helper = "define internal noundef i32 @f";
+    ਰੱਖ import_prefix = "declare i32 @";
     ਰੱਖ export_prefix = "\ndefine i32 @nirmal_export_";
     ਰੱਖ tail = "declare extern_weak void @nirmal_set_args(i32,ptr)\n";
     ਜੇ !begins(ir, type_prefix) { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ at = ਲੰਬਾਈ(type_prefix);
-    ਜਦਤੱਕ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(helper)) == helper {
-        at = compile_helper(ir, at + ਲੰਬਾਈ(helper));
-        ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !read_imports(ir, at, import_prefix) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ declarations = ਸੱਚ;
+    ਜਦਤੱਕ declarations {
+        ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(helper)) == helper {
+            at = compile_helper(ir, at + ਲੰਬਾਈ(helper));
+            ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(import_prefix)) == import_prefix {
+            at = find_byte(ir, at, 10) + 1;
+        } ਨਹੀਂਤਾਂ { declarations = ਝੂਠ; }
     }
     ਜਦਤੱਕ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(export_prefix)) == export_prefix {
         at = read_export(ir, at);
@@ -890,7 +986,7 @@
     ਜੇ export_count[0] == 0 || ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(ir) - at) != tail {
         ਵਾਪਸ ਝੂਠ;
     }
-    ਵਾਪਸ patch_calls();
+    ਵਾਪਸ number_imports(ir) && patch_calls();
 }
 
 ਕੰਮ write_code_bytes() {
@@ -993,16 +1089,28 @@
 ਕੰਮ write_object(ir: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਰੱਖ text_end = 64 + code_length[0];
     ਰੱਖ symtab = align8(text_end);
-    ਰੱਖ symtab_size = (export_count[0] + 1) * 24;
-    ਰੱਖ strtab = symtab + symtab_size;
+    ਰੱਖ symtab_size = (export_count[0] + import_symbol_count[0] + 1) * 24;
+    ਰੱਖ relocations = symtab + symtab_size;
+    ਰੱਖ relocation_size = relocation_count[0] * 24;
+    ਰੱਖ strtab = relocations + relocation_size;
     ਬਦਲ strtab_size = 1;
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < export_count[0] {
         strtab_size = strtab_size + export_length[i] + 1;
         i = i + 1;
     }
+    i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ import_used[i] { strtab_size = strtab_size + import_length[i] + 1; }
+        i = i + 1;
+    }
     ਰੱਖ shstrtab = strtab + strtab_size;
-    ਰੱਖ shstrtab_size = 49;
+    ਬਦਲ shstrtab_size = 49;
+    ਬਦਲ section_count = 6;
+    ਜੇ relocation_size != 0 {
+        shstrtab_size = shstrtab_size + 11;
+        section_count = section_count + 1;
+    }
     ਰੱਖ sections = align8(shstrtab + shstrtab_size);
 
     elf_le(1179403647, 4);
@@ -1017,7 +1125,7 @@
     elf_le(64, 2);
     elf_le(0, 4);
     elf_le(64, 2);
-    elf_le(6, 2);
+    elf_le(ਜਾਂਚਬਦਲੀ(section_count), 2);
     elf_le(5, 2);
 
     write_code_bytes();
@@ -1036,10 +1144,35 @@
         str_at = str_at + export_length[i] + 1;
         i = i + 1;
     }
+    i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ import_used[i] {
+            elf_le(ਜਾਂਚਬਦਲੀ(str_at), 4);
+            elf_le(18, 1); // STB_GLOBAL | STT_FUNC
+            elf_le(0, 19); // Undefined section, value and size.
+            str_at = str_at + import_length[i] + 1;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < call_count[0] {
+        ਜੇ call_external[i] {
+            ਰੱਖ index: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(import_symbol[call_target[i]]);
+            elf_le(ਜਾਂਚਬਦਲੀ(call_site[i]), 8);
+            elf_le((index << 32) | 4, 8); // R_X86_64_PLT32
+            elf_le(-4, 8); // PC-relative to the end of the call displacement.
+        }
+        i = i + 1;
+    }
     elf_le(0, 1);
     i = 0;
     ਜਦਤੱਕ i < export_count[0] {
         elf_name(ਟੁਕੜਾ(ir, export_at[i], export_length[i]));
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ import_used[i] { elf_name(ਟੁਕੜਾ(ir, import_at[i], import_length[i])); }
         i = i + 1;
     }
     elf_le(0, 1);
@@ -1048,6 +1181,7 @@
     elf_name(".symtab");
     elf_name(".strtab");
     elf_name(".shstrtab");
+    ਜੇ relocation_size != 0 { elf_name(".rela.text"); }
     elf_zeros(sections - shstrtab - shstrtab_size);
 
     elf_zeros(64); // Null section.
@@ -1056,6 +1190,9 @@
     object_section(23, 2, 0, symtab, symtab_size, 4, 1, 8, 24);
     object_section(31, 3, 0, strtab, strtab_size, 0, 0, 1, 0);
     object_section(39, 3, 0, shstrtab, shstrtab_size, 0, 0, 1, 0);
+    ਜੇ relocation_size != 0 {
+        object_section(49, 4, 64, relocations, relocation_size, 3, 1, 8, 24);
+    }
     ਵਾਪਸ finish_output();
 }
 

@@ -47,17 +47,22 @@ branches with loops, nesting, early loop exits, and unsupported IR fail before
 publication. Direct calls between functions in one input module support up to
 six signed i32 parameters and an i32 return, including forward and recursive
 calls. The backend resolves targets and verifies arity before publishing the
-ELF. External calls and other function signatures remain outside this preview.
+ELF. Direct executable output still requires every call target to be defined
+within its input.
 
 `nirmal-self emit-obj SOURCE --native --export FUNCTION=ALIAS -o LIB.o`
 emits an x86-64 ELF relocatable object directly. This mode exports internal
 functions. Each export uses the
 existing one-argument signed i32 callback ABI and appears as
-`nirmal_export_ALIAS` in the symbol table. Internal calls are already
-resolved within `.text`; the object has no undefined symbols and carries a
-non-executable GNU stack note. The object mode accepts library inputs.
-Producing an entry object, emitting external relocations, and linking these
-objects with a Nirmal-written linker remain future steps.
+`nirmal_export_ALIAS` in the symbol table. Internal calls are resolved
+within `.text`. A referenced external function declared as returning i32
+with up to six i32 parameters receives an undefined ELF symbol and an
+`R_X86_64_PLT32` relocation for each call. For example,
+`--extern-symbol callback=nirmal_export_ALIASED_PROVIDER` imports an export
+from another object. The system linker resolves the reference when given
+both objects. The output carries a non-executable GNU stack note.
+Producing an entry object and linking objects with a Nirmal-written linker
+remain future steps.
 
 The object probe compiled a one-argument `(x & 255) + 2` callback. Clang
 linked each object to the same separately compiled consumer. All executables
@@ -74,6 +79,20 @@ Zig used `ReleaseSafe -fstrip`.
 | Clang 18.1.8 | 36.317 | 0.754 | 1,016 |
 | Rust 1.88 | 29.821 | 0.769 | 752 |
 | Zig 0.15.2 | 219.834 | 0.742 | 896 |
+
+The relocation probe compiled a callback that called a separately built
+Nirmal provider. Clang linked every variant to the same provider and C
+consumer. All returned 41. The tool modes and sample counts match the
+object probe above.
+
+| Tool | Object build (ms) | Linked run (ms) | Object (B) |
+| --- | ---: | ---: | ---: |
+| Nirmal native | 4.115 | 0.856 | 832 |
+| Nirmal LLVM | 34.915 | 0.832 | 768 |
+| GCC 14.2 | 22.555 | 0.939 | 1,256 |
+| Clang 18.1.8 | 34.873 | 0.894 | 1,160 |
+| Rust 1.88 | 38.442 | 0.874 | 896 |
+| Zig 0.15.2 | 85.703 | 0.856 | 1,048 |
 The preview does not accept optimization or Clang flags.
 
 The native backend executable is built with the existing LLVM toolchain

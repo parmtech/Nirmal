@@ -186,6 +186,57 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     assert b"native backend does not support this IR" in rejected_obj.stderr
     assert not no_exports.exists()
 
+    importer = work / "native-importer.nirmal"
+    importer.write_text(
+        "ਬਾਹਰੀ ਕੰਮ minus(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ plus(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ unused(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n"
+        "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ plus(x) + plus(x) - minus(x); }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ f(36); }\n",
+        encoding="utf-8",
+    )
+    imports = ("--extern-symbol", "plus=nirmal_export_plus_two",
+               "--extern-symbol", "minus=nirmal_export_minus_two",
+               "--extern-symbol", "unused=unreferenced")
+    import_obj = work / "native-importer.o"
+    compiled = subprocess.run(
+        [driver, "emit-obj", importer, "--native", "--export", "f=consumer", *imports, "-o", import_obj],
+        cwd=work, env=native_env, capture_output=True, timeout=10
+    )
+    assert compiled.returncode == 0, compiled.stderr
+    undefined = subprocess.check_output(["nm", "-u", import_obj])
+    assert {line.split()[-1] for line in undefined.splitlines()} == {
+        b"nirmal_export_plus_two", b"nirmal_export_minus_two"
+    }
+    relocations = subprocess.check_output(["readelf", "-Wr", import_obj])
+    assert relocations.count(b"R_X86_64_PLT32") == 3
+    assert relocations.count(b"nirmal_export_plus_two - 4") == 2
+    assert relocations.count(b"nirmal_export_minus_two - 4") == 1
+    import_lib = work / "native-imports.so"
+    subprocess.run([clang, "-shared", "-Wl,-z,defs", import_obj, native_obj, "-o", import_lib],
+                   check=True, timeout=15)
+    imported_api = ctypes.CDLL(str(import_lib))
+    for argument in range(-128, 128):
+        assert imported_api.nirmal_export_consumer(argument) == argument + 6
+    missing = subprocess.run([clang, "-shared", "-Wl,-z,defs", import_obj, "-o", work / "missing-provider.so"],
+                             capture_output=True, timeout=15)
+    assert missing.returncode != 0 and b"nirmal_export_plus_two" in missing.stderr
+    no_link = work / "native-unresolved-executable"
+    refused = run("build", importer, "--native", *imports, "-o", no_link, ok=False)
+    assert b"native backend does not support this IR" in refused.stderr and not no_link.exists()
+    for collision in (("--export", "f=plus_two", *imports), (*imports, "--export", "f=plus_two")):
+        refused = compile("emit-ir", importer, None, *collision, ok=False)
+        assert refused.stdout == b"" and b"emitter rejected" in refused.stderr
+
+    import_ir = compile("emit-ir", importer, None, "--export", "f=consumer", *imports).stdout
+    assert import_ir.count(b"declare i32 @nirmal_export_plus_two(i32)") == 1
+    bad_import_ir = work / "native-wrong-import-arity.ll"
+    bad_import_ir.write_bytes(import_ir.replace(b"declare i32 @nirmal_export_plus_two(i32)",
+                                               b"declare i32 @nirmal_export_plus_two(i32,i32)"))
+    refused = subprocess.run([installed / "nirmal-native", bad_import_ir, "--emit-object"],
+                             cwd=work, env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and refused.stdout == b""
+
     for name, body, expected in (
         ("literal", "ਵਾਪਸ 42;", 42),
         ("slots", "ਰੱਖ x = 40; ਰੱਖ y = x | 2; ਵਾਪਸ y;", 42),
