@@ -1103,6 +1103,27 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
                               capture_output=True, timeout=10)
     assert rejected.returncode == 2 and not rejected.stdout
 
+    for index, (operator, left, right, expected) in enumerate((
+        ("<", 127, 128, 42), ("<", 255, 0, 7),
+        (">", 255, 128, 42), (">", 128, 255, 7),
+        ("<=", 255, 255, 42), (">=", 128, 127, 42),
+        ("==", 255, 255, 42), ("!=", 128, 128, 7),
+    )):
+        source = work / f"native-byte-compare-{index}.nirmal"
+        source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਬਦਲ left: ਕੁਦਰਤੀ੮ = {left}; ਬਦਲ right: ਕੁਦਰਤੀ੮ = {right}; "
+            f"ਜੇ left {operator} right {{ ਵਾਪਸ 42; }} ਨਹੀਂਤਾਂ {{ ਵਾਪਸ 7; }} }}\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "--single-core", "-o", direct, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+    compare_ir = compile("emit-ir", source, None, "--single-core", "--entry", "ਮੁੱਖ").stdout
+    assert b"icmp ne i8 " in compare_ir
+
     pointer_provider = work / "native-pointer-provider.c"
     pointer_provider.write_text(
         "#include <stdint.h>\n"

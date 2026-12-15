@@ -1250,6 +1250,15 @@
             ਜੇ (condition != 148 && condition != 149) ||
                 !emit_boolean_pair(rhs, split + 4) { ਵਾਪਸ ਝੂਠ; }
             emit(49465, 2); // cmp ecx,eax
+        } ਨਹੀਂਤਾਂ ਜੇ ਟੁਕੜਾ(rhs, split, 4) == " i8 " {
+            ਰੱਖ start = split + 4;
+            ਰੱਖ comma = find_byte(rhs, start, 44);
+            ਜੇ comma >= ਲੰਬਾਈ(rhs) || !emit_byte_operand(ਟੁਕੜਾ(rhs, start, comma - start)) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            emit(49545, 2); // mov ecx,eax
+            ਜੇ !emit_byte_operand(ਟੁਕੜਾ(rhs, comma + 1, ਲੰਬਾਈ(rhs) - comma - 1)) { ਵਾਪਸ ਝੂਠ; }
+            emit(49464, 2); // cmp cl,al
         } ਨਹੀਂਤਾਂ {
             ਰੱਖ wide = ਟੁਕੜਾ(rhs, split, 5) == " i64 ";
             ਜੇ (!wide && ਟੁਕੜਾ(rhs, split, 5) != " i32 ") ||

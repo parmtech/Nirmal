@@ -734,3 +734,20 @@ fold the constant loop.
 | Clang 18.1.8 | 64.962 | 90,000 | 0.707 | 14,472 |
 | Rust 1.88 | 93.043 | 91,432 | 0.950 | 344,816 |
 | Zig 0.15.2 | 114.423 | 96,996 | 0.243 | 4,856 |
+
+Native byte comparisons preserve eight-bit signedness and ordering.
+The installed suite compares unsigned byte values across 127, 128
+and 255 using all six source comparison operators. In the timed probe,
+255 compared greater than 128 and the executable returned 42. The
+previous native backend rejected the probe. Median timings use seven
+builds and 41 runs and include process startup. Peer compilers can
+fold the constants.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 3.041 | 1,052 | 0.240 | 283 |
+| Nirmal LLVM | 74.414 | 81,216 | 0.884 | 22,520 |
+| GCC 14.2 | 32.121 | 12,800 | 0.718 | 14,384 |
+| Clang 18.1.8 | 68.377 | 89,236 | 0.700 | 14,472 |
+| Rust 1.88 | 101.793 | 85,708 | 1.007 | 344,816 |
+| Zig 0.15.2 | 109.669 | 97,016 | 0.265 | 4,856 |
