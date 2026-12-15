@@ -17,17 +17,14 @@ set +e
 rc=$?
 set -e
 test "$rc" = 42
-python3 - "$here/driver_posix.c" "$out/driver.ll" <<'PY'
-import re,sys
-from pathlib import Path
-c=Path(sys.argv[1]).read_text()
-ir=Path(sys.argv[2]).read_text()
-aliases=re.findall(r"^#define nh_\w+ (pub\d+)$",c,re.M)
-assert len(aliases)==9 and len(set(aliases))==9
-for name in aliases:
-    assert re.search(r"declare i32 @"+name+r"\(",ir),name
-PY
 "$clang" -O2 -c "$compiler/src/host_io.c" -I "$compiler/src" -o "$out/nirmal-host-io.o"
 "$clang" -std=c11 -Wall -Wextra -Werror -O2 -c "$here/driver_posix.c" -o "$out/driver-posix.o"
-"$clang" -O2 "$out/driver.ll" "$out/driver-posix.o" "$out/nirmal-host-io.o" -o "$out/nirmal-self"
+candidate=$(mktemp "$out/.nirmal-self.XXXXXX")
+trap 'rm -f -- "$candidate"' EXIT
+"$clang" -Os "$out/driver.ll" "$out/driver-posix.o" "$out/nirmal-host-io.o" -o "$candidate"
+if ! "$candidate" --check-host-abi "$here/driver_posix.c" "$out/driver.ll"; then
+    printf 'Nirmal driver host ABI mismatch\n' >&2
+    exit 1
+fi
+ln -- "$candidate" "$out/nirmal-self"
 echo "SELF_DRIVER_BUILD_OK"

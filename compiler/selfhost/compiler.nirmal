@@ -132,7 +132,73 @@
     }
     ਵਾਪਸ nh_publish(1);
 }
+ਕੰਮ abi_line_end(source: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = start;
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(source) && ਬਾਈਟ(source, at) != 10 { at = at + 1; }
+    ਵਾਪਸ at;
+}
+
+ਕੰਮ abi_bridge_alias(line: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਰੱਖ prefix = "#define nh_";
+    ਜੇ ਟੁਕੜਾ(line, 0, ਲੰਬਾਈ(prefix)) != prefix { ਵਾਪਸ ""; }
+    ਬਦਲ split = ਲੰਬਾਈ(prefix);
+    ਜਦਤੱਕ split < ਲੰਬਾਈ(line) && ਬਾਈਟ(line, split) != 32 { split = split + 1; }
+    ਰੱਖ start = split + 1;
+    ਜੇ split == ਲੰਬਾਈ(prefix) || ਟੁਕੜਾ(line, start, 3) != "pub" { ਵਾਪਸ ""; }
+    ਬਦਲ at = start + 3;
+    ਜੇ at >= ਲੰਬਾਈ(line) { ਵਾਪਸ ""; }
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(line) {
+        ਰੱਖ byte = ਬਾਈਟ(line, at);
+        ਜੇ byte < 48 || byte > 57 { ਵਾਪਸ ""; }
+        at = at + 1;
+    }
+    ਵਾਪਸ ਟੁਕੜਾ(line, start, at - start);
+}
+
+ਕੰਮ abi_declaration(ir: ਲਿਖਤ, alias: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ prefix = "declare i32 @";
+    ਰੱਖ start = ਲੰਬਾਈ(prefix);
+    ਰੱਖ width = ਲੰਬਾਈ(alias);
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
+        ਰੱਖ end = abi_line_end(ir, at);
+        ਜੇ ਟੁਕੜਾ(ir, at, start) == prefix &&
+            ਟੁਕੜਾ(ir, at + start, width) == alias && ਬਾਈਟ(ir, at + start + width) == 40 {
+            ਵਾਪਸ ਸੱਚ;
+        }
+        at = end + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਕੰਮ abi_check(bridge: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ found = 0;
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(bridge) {
+        ਰੱਖ end = abi_line_end(bridge, at);
+        ਰੱਖ alias = abi_bridge_alias(ਟੁਕੜਾ(bridge, at, end - at));
+        ਜੇ ਲੰਬਾਈ(alias) != 0 {
+            ਜੇ !abi_declaration(ir, alias) { ਵਾਪਸ 1; }
+            ਬਦਲ previous = 0;
+            ਜਦਤੱਕ previous < at {
+                ਰੱਖ stop = abi_line_end(bridge, previous);
+                ਜੇ abi_bridge_alias(ਟੁਕੜਾ(bridge, previous, stop - previous)) == alias {
+                    ਵਾਪਸ 1;
+                }
+                previous = stop + 1;
+            }
+            found = found + 1;
+        }
+        at = end + 1;
+    }
+    ਜੇ found != 9 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+
 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() == 4 && ਦਲੀਲ(1) == "--check-host-abi" {
+        ਵਾਪਸ abi_check(ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(2)), ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(3)));
+    }
     ਬਦਲ result = ਚਾਲਕ();
     ਜੇ result == 2 { ਵਰਤੋਂ(); }
     ਵਾਪਸ result;

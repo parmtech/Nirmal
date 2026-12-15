@@ -39,6 +39,20 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     good=work/"ਪਹਿਲੀ file.nirmal"
     good.write_text('ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਲਿਖੋ("ਸਤਿ\\n"); ਵਾਪਸ 42; }\n',encoding="utf-8")
     run("--version")
+    bridge = root / "compiler/selfhost/driver_posix.c"
+    driver_ir = kit / "driver.ll"
+    run("--check-host-abi", bridge, driver_ir)
+    duplicate_bridge = work / "duplicate-abi.c"
+    duplicate_bridge.write_bytes(
+        bridge.read_bytes().replace(b"#define nh_byte pub1110518",
+                                    b"#define nh_byte pub2914340", 1)
+    )
+    run("--check-host-abi", duplicate_bridge, driver_ir, ok=False)
+    missing_decl = work / "missing-abi.ll"
+    missing_decl.write_bytes(
+        driver_ir.read_bytes().replace(b"declare i32 @pub1110518(", b"declare i64 @pub1110518(", 1)
+    )
+    run("--check-host-abi", bridge, missing_decl, ok=False)
     compile("check",good)
     ir=work/"output.ll"
     compile("emit-ir",good,ir,"--entry","ਮੁੱਖ")
