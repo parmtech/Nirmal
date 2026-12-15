@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: Apache-2.0
+// Pack the statically linked x86-64 Dreamer PIE. The ELF header and three
+// program headers fit in this buffer. Segment contents are streamed.
+ਬਾਹਰੀ ਕੰਮ elf_input_byte() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ elf_output_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ elf_input_size() -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ elf_finish() -> ਪੂਰਨ੩੨;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ elf_header: [ਪੂਰਨ੩੨; 232];
+
+ਕੰਮ elf_read(at: ਪੂਰਨ੩੨, width: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਬਦਲ i = width - 1;
+    ਬਦਲ value: ਪੂਰਨ੬੪ = 0;
+    // Reject ELF fields that do not fit in a signed 64-bit value.
+    ਜੇ width == 8 && elf_header[at + 7] >= 128 { ਵਾਪਸ -1; }
+    ਜਦਤੱਕ i >= 0 {
+        value = value * 256 + ਜਾਂਚਬਦਲੀ(elf_header[at + i]);
+        i = i - 1;
+    }
+    ਵਾਪਸ value;
+}
+
+ਕੰਮ elf_clear(at: ਪੂਰਨ੩੨, width: ਪੂਰਨ੩੨) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < width {
+        elf_header[at + i] = 0;
+        i = i + 1;
+    }
+}
+
+ਕੰਮ pack_elf() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ file_size = elf_input_size();
+    ਜੇ file_size < 232 { ਵਾਪਸ 2; }
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < 232 {
+        ਰੱਖ byte = elf_input_byte();
+        ਜੇ byte < 0 { ਵਾਪਸ 2; }
+        elf_header[at] = byte;
+        at = at + 1;
+    }
+    // ELF64, little endian, System V, x86-64 static PIE. The linker
+    // script emits the RX load, RW zero-fill load and NX stack in order.
+    ਜੇ elf_read(0, 4) != 1179403647 || elf_read(4, 4) != 65794 ||
+        elf_read(16, 2) != 3 || elf_read(18, 2) != 62 ||
+        elf_read(20, 4) != 1 || elf_read(32, 8) != 64 ||
+        elf_read(52, 2) != 64 || elf_read(54, 2) != 56 ||
+        elf_read(56, 2) != 3 {
+        ਵਾਪਸ 2;
+    }
+    ਜੇ elf_read(64, 4) != 1 || elf_read(68, 4) != 5 ||
+        elf_read(72, 8) != 0 || elf_read(80, 8) != 0 ||
+        elf_read(112, 8) != 4096 {
+        ਵਾਪਸ 2;
+    }
+    ਰੱਖ end = elf_read(96, 8);
+    ਰੱਖ entry = elf_read(24, 8);
+    ਜੇ end < 232 || end > file_size || elf_read(104, 8) != end ||
+        entry < 232 || entry >= end {
+        ਵਾਪਸ 2;
+    }
+    ਰੱਖ section_at = elf_read(40, 8);
+    ਰੱਖ section_count = elf_read(60, 2);
+    ਜੇ section_at < end || section_at > file_size ||
+        elf_read(58, 2) != 64 || section_count < 1 ||
+        section_count * 64 > file_size - section_at ||
+        elf_read(62, 2) >= section_count {
+        ਵਾਪਸ 2;
+    }
+    ਰੱਖ data_at = elf_read(128, 8);
+    ਰੱਖ data_va = elf_read(136, 8);
+    ਰੱਖ data_size = elf_read(160, 8);
+    ਜੇ elf_read(120, 4) != 1 || elf_read(124, 4) != 6 ||
+        data_at < end || data_at > section_at || data_va < end ||
+        elf_read(152, 8) != 0 || data_size <= 0 ||
+        elf_read(168, 8) != 4096 || data_at % 4096 != data_va % 4096 {
+        ਵਾਪਸ 2;
+    }
+    ਜੇ elf_read(176, 4) != 1685382481 || elf_read(180, 4) != 6 ||
+        elf_read(184, 8) != 0 || elf_read(192, 8) != 0 ||
+        elf_read(208, 8) != 0 || elf_read(216, 8) != 0 {
+        ਵਾਪਸ 2;
+    }
+
+    // Clear the section-table fields. For the zero-file-size segment,
+    // only the page offset participates in the ELF alignment rule.
+    elf_clear(40, 8);
+    elf_clear(58, 6);
+    elf_clear(128, 8);
+    elf_header[128] = ਜਾਂਚਬਦਲੀ(data_at % 256);
+    elf_header[129] = ਜਾਂਚਬਦਲੀ((data_at / 256) % 16);
+    at = 0;
+    ਜਦਤੱਕ at < 232 {
+        ਜੇ elf_output_byte(elf_header[at]) < 0 { ਵਾਪਸ 1; }
+        at = at + 1;
+    }
+    ਬਦਲ remaining = end - 232;
+    ਜਦਤੱਕ remaining > 0 {
+        ਰੱਖ byte = elf_input_byte();
+        ਜੇ byte < 0 || elf_output_byte(byte) < 0 { ਵਾਪਸ 1; }
+        remaining = remaining - 1;
+    }
+    ਜੇ elf_finish() != 0 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}

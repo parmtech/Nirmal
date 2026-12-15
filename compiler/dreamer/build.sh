@@ -12,17 +12,19 @@ out=$2
 work=$(mktemp -d "$(dirname -- "$out")/.dreamer-build.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 emit() {
+    ir_output=$1
+    shift
     status=0
-    "$emitter" "$1" --driver-strict --single-core --entry 'ਮੁੱਖ' > "$2" || status=$?
+    "$emitter" "$@" --driver-strict --single-core --entry 'ਮੁੱਖ' > "$ir_output" || status=$?
     if [ "$status" -ne 42 ]; then
-        cat "$2" >&2
+        cat "$ir_output" >&2
         exit 1
     fi
 }
 
 (
-    emit "$here/lower-linux.nirmal" "$work/lower.ll"
-    "$clang" -O0 -fuse-ld=lld "$work/lower.ll" "$here/../src/host_io.c" \
+    emit "$work/lower.ll" "$here/lower-linux.nirmal" "$here/pack-elf.nirmal" "$here/write-start.nirmal"
+    "$clang" -O0 -fuse-ld=lld "$work/lower.ll" "$here/elf-stdio.ll" "$here/../src/host_io.c" \
         -I "$here/../src" -o "$work/lower"
 ) &
 lower_job=$!
@@ -35,7 +37,7 @@ lower_job=$!
     -I "$here/../src" -c "$here/linux-host.c" -o "$work/host.o" &
 host_job=$!
 status=0
-emit "$here/engine.nirmal" "$work/raw.ll" &
+emit "$work/raw.ll" "$here/engine.nirmal" &
 engine_job=$!
 wait "$lower_job" || status=1
 wait "$host_job" || status=1
@@ -45,9 +47,14 @@ if ! "$work/lower" "$work/raw.ll" "$here/linux-primitives.ll.in" > "$work/engine
     printf 'Dreamer emitter ABI or Linux primitive template mismatch\n' >&2
     exit 1
 fi
+"$work/lower" --write-start-object > "$work/start.o"
 "$clang" --target=x86_64-unknown-linux-gnu -O2 -flto -ffreestanding -fno-stack-protector -fPIE \
     -nostdlib -pie -fuse-ld=lld -Wl,-mllvm,-align-all-functions=1 -Wl,--icf=safe,--threads=1,--no-dynamic-linker,-e,_start,--build-id=none \
     -Xlinker -T -Xlinker "$here/x86_64-linux.ld" \
-    "$work/engine.ll" "$here/start.s" "$work/host.o" -o "$work/dreamer"
-strip --strip-section-headers "$work/dreamer"
+    "$work/engine.ll" "$work/start.o" "$work/host.o" -o "$work/linked"
+if ! "$work/lower" --pack-elf < "$work/linked" > "$work/dreamer"; then
+    printf 'Unexpected Dreamer executable layout\n' >&2
+    exit 1
+fi
+chmod --reference="$work/linked" "$work/dreamer"
 mv -fT -- "$work/dreamer" "$out"
