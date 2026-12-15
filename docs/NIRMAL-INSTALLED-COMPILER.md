@@ -43,8 +43,11 @@ initialized it. A single `ਜਦਤੱਕ` loop with a straight-line body also w
 The loop exit uses the condition's state, so a store inside the body alone
 cannot make a local readable on the zero-iteration path. Overflow guards
 can appear before, within, or after these structures. Combining ordinary
-branches with loops, nesting, early loop exits, general calls, and unsupported
-IR fail before publication.
+branches with loops, nesting, early loop exits, and unsupported IR fail before
+publication. Direct calls between functions in one input module support up to
+six signed i32 parameters and an i32 return, including forward and recursive
+calls. The backend resolves targets and verifies arity before publishing the
+ELF. External calls and other function signatures remain outside this preview.
 The preview does not accept optimization or Clang flags.
 
 The native backend executable is built with the existing LLVM toolchain
@@ -130,3 +133,17 @@ the optimizing backends on this loop.
 | Clang 18.1.8 | 89.878 | 1.863 | 14,472 |
 | Rust 1.88 | 119.077 | 2.031 | 344,816 |
 | Zig 0.15.2 | 632.898 | 1.413 | 29,672 |
+
+The call probe moved the same loop recurrence into a two-argument internal
+function. All outputs again returned 0. The modes and sample counts were
+the same as for the loop probe. The native backend emitted an actual call
+each iteration, while the optimizing compilers could inline the function.
+
+| Tool | Build (ms) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: |
+| Nirmal native | 3.423 | 7.230 | 708 |
+| Nirmal LLVM | 87.295 | 1.577 | 22,520 |
+| GCC 14.2 | 40.100 | 1.797 | 14,384 |
+| Clang 18.1.8 | 71.552 | 1.540 | 14,472 |
+| Rust 1.88 | 120.566 | 1.778 | 344,816 |
+| Zig 0.15.2 | 499.414 | 1.292 | 29,672 |

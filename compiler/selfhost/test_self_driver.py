@@ -206,11 +206,49 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         assert header[64:72] == b"\x01\x00\x00\x00\x05\x00\x00\x00"
         assert header[120:128] == b"\x51\xe5\x74\x64\x06\x00\x00\x00"
 
-    unsupported = work / "native-unsupported.nirmal"
-    unsupported.write_text(
-        "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }\n"
-        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ f(42); }\n", encoding="utf-8"
+    for name, helper, entry, expected in (
+        ("no-args", "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "ਵਾਪਸ f();", 42),
+        ("checked", "ਕੰਮ f(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }", "ਵਾਪਸ f(20,22);", 42),
+        ("overflow", "ਕੰਮ f(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }", "ਵਾਪਸ f(2147483647,1);", -signal.SIGILL),
+        ("six", "ਕੰਮ f(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, g: ਪੂਰਨ੩੨)"
+                " -> ਪੂਰਨ੩੨ { ਵਾਪਸ a - b + c - d + e - g; }", "ਵਾਪਸ f(50,7,6,5,4,6);", 42),
+        ("forward", "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ g(x); }\n"
+                    "ਕੰਮ g(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + 2; }", "ਵਾਪਸ f(40);", 42),
+        ("entry-first", "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }", "ਵਾਪਸ f(42);", 42),
+        ("recursive", "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਜੇ x < 1 { ਵਾਪਸ 0; }"
+                      " ਨਹੀਂਤਾਂ { ਵਾਪਸ x + f(x - 1); } }", "ਵਾਪਸ f(8);", 36),
+    ):
+        source = work / f"native-call-{name}.nirmal"
+        entry_source = f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {entry} }}\n"
+        helper_source = helper + "\n"
+        order = (entry_source, helper_source) if name == "entry-first" else (helper_source, entry_source)
+        source.write_text("".join(order), encoding="utf-8")
+        native = work / f"native-call-{name}"
+        reference = work / f"llvm-call-{name}"
+        compiled = subprocess.run([driver, "build", source, "--native", "-o", native],
+                                  cwd=work, env=native_env, capture_output=True, timeout=10)
+        assert compiled.returncode == 0, (name, compiled.stderr)
+        compile("build", source, reference)
+        assert execute(native, expected).stdout == execute(reference, expected).stdout
+        entry_at = int.from_bytes(native.read_bytes()[24:32], "little")
+        if name == "entry-first":
+            assert entry_at == 176
+        else:
+            assert entry_at > 176
+
+    call_ir = subprocess.run(
+        [installed / "nirmal-emitter", work / "native-call-checked.nirmal", "--driver-strict", "--entry", "ਮੁੱਖ"],
+        cwd=work, env=native_env, capture_output=True, timeout=10
     )
+    assert call_ir.returncode == 42 and call_ir.stdout.count(b"@f0(i32 20,i32 22)") == 1
+    for name, call in (("arity", b"@f0(i32 20)"), ("target", b"@fz(i32 20,i32 22)")):
+        invalid_call = work / f"invalid-{name}.ll"
+        invalid_call.write_bytes(call_ir.stdout.replace(b"@f0(i32 20,i32 22)", call))
+        refused = subprocess.run([installed / "nirmal-native", invalid_call], cwd=work,
+                                 env=native_env, capture_output=True, timeout=10)
+        assert refused.returncode == 2 and refused.stdout == b""
+
+    unsupported = good
     compile("check", unsupported)
     rejected_output = work / "native-unsupported"
     rejected = run("build", unsupported, "--native", "-o", rejected_output, ok=False)
