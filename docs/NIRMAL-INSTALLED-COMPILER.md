@@ -52,14 +52,16 @@ parameter and result widths before publishing the ELF. The process entry and
 the existing callback export syntax still use i32 results. Direct executable
 output requires every call target to be defined within its input.
 
-Module-level i32 and i64 storage declared with `--single-core` supports
+Module-level i1, i32 and i64 storage declared with `--single-core` supports
 loads and stores at constant and dynamic indices. An in-range constant
 index folds to a RIP-relative memory operand. Dynamic indices are checked
 before the backend forms the address. A separate
 read/write, non-executable segment supplies the zero-initialized storage
 without adding its bytes to the executable. Relocatable output represents
 the same storage in `.bss`, with section-relative `R_X86_64_PC32`
-relocations for the Nirmal linker. This feature covers private storage and
+relocations for the Nirmal linker. Each i1 element occupies one byte. Boolean
+locals, logical operations and equality comparisons use normalized i1
+values. This feature covers private storage and
 does not add a general pointer ABI or local array literals.
 
 `nirmal-self emit-obj SOURCE --native --export FUNCTION=ALIAS -o LIB.o`
@@ -376,3 +378,18 @@ An alternating 101-run check measured the same loop at 3.961 ms before
 and 3.369 ms after the stack change. The earlier wide-integer call probe
 also improved from 0.985 ms to 0.924 ms, with its executable shrinking from
 978 to 759 bytes. All those runs returned their expected exit status.
+
+A Boolean probe read a zero-initialized element, negated it, stored it at a
+checked index and returned 42 after reloading it. The standard peer
+builds used equivalent volatile memory operations, with the target index
+known at compile time. Build and run measurements use seven builds and
+41 runs. The short run includes process startup.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 3.381 | 1,052 | 0.245 | 558 |
+| Nirmal LLVM | 85.170 | 81,508 | 0.856 | 22,520 |
+| GCC 14.2 | 38.368 | 13,952 | 0.743 | 14,384 |
+| Clang 18.1.8 | 70.818 | 91,120 | 0.762 | 14,472 |
+| Rust 1.88 | 108.902 | 93,280 | 0.994 | 344,816 |
+| Zig 0.15.2 | 127.852 | 97,088 | 0.285 | 4,856 |

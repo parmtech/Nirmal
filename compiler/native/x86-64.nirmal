@@ -11,7 +11,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_size: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_length: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_offset: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_wide: [ਤਰਕ; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_width: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_site: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_offset: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_count: [ਪੂਰਨ੩੨; 1];
@@ -148,7 +148,7 @@
     slot_offset[id] = slots_used[0] * 4;
     slot_kind[id] = kind;
     slots_used[0] = slots_used[0] + 1;
-    ਜੇ kind >= 6 { slots_used[0] = slots_used[0] + 1; }
+    ਜੇ kind >= 6 && kind < 17 { slots_used[0] = slots_used[0] + 1; }
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -339,18 +339,28 @@
     ਵਾਪਸ emit_integer_pair(rhs, start, ਝੂਠ);
 }
 
+ਕੰਮ emit_boolean(operand: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ operand == "false" || operand == "0" {
+        emit(49201, 2); // xor eax,eax
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ operand == "true" || operand == "1" {
+        emit(440, 5); // mov eax,1
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਰੱਖ id = slot_id(operand, 116);
+    ਜੇ id < 0 || slot_kind[id] != 4 { ਵਾਪਸ ਝੂਠ; }
+    load_eax(id);
+    ਵਾਪਸ ਸੱਚ;
+}
+
 ਕੰਮ emit_boolean_pair(rhs: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਰੱਖ split = find_byte(rhs, start, 44);
-    ਜੇ split >= ਲੰਬਾਈ(rhs) { ਵਾਪਸ ਝੂਠ; }
-    ਰੱਖ left = slot_id(ਟੁਕੜਾ(rhs, start, split - start), 116);
-    ਰੱਖ right = slot_id(ਟੁਕੜਾ(rhs, split + 1, ਲੰਬਾਈ(rhs) - split - 1), 116);
-    ਜੇ left < 0 || right < 0 || slot_kind[left] != 4 || slot_kind[right] != 4 {
+    ਜੇ split >= ਲੰਬਾਈ(rhs) || !emit_boolean(ਟੁਕੜਾ(rhs, start, split - start)) {
         ਵਾਪਸ ਝੂਠ;
     }
-    load_eax(left);
     emit(49545, 2); // mov ecx,eax
-    load_eax(right);
-    ਵਾਪਸ ਸੱਚ;
+    ਵਾਪਸ emit_boolean(ਟੁਕੜਾ(rhs, split + 1, ਲੰਬਾਈ(rhs) - split - 1));
 }
 
 ਕੰਮ emit_trap_jump(opcode: ਪੂਰਨ੬੪) -> ਤਰਕ {
@@ -512,10 +522,10 @@
     ਵਾਪਸ value;
 }
 
-ਕੰਮ storage_id(name: ਲਿਖਤ, wide: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+ਕੰਮ storage_id(name: ਲਿਖਤ, width: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ !begins(name, "@g") { ਵਾਪਸ -1; }
     ਰੱਖ id = storage_decimal(name, 2, ਲੰਬਾਈ(name), 1023);
-    ਜੇ id < 0 || storage_length[id] == 0 || storage_wide[id] != wide { ਵਾਪਸ -1; }
+    ਜੇ id < 0 || storage_length[id] == 0 || storage_width[id] != width { ਵਾਪਸ -1; }
     ਵਾਪਸ id;
 }
 
@@ -530,16 +540,16 @@
     ਰੱਖ split = find_byte(ir, start, 32);
     ਜੇ split >= end { ਵਾਪਸ -1; }
     ਰੱਖ suffix = ਟੁਕੜਾ(ir, split, end - split);
-    ਰੱਖ wide = suffix == " x i64] zeroinitializer,align 8";
     ਬਦਲ width = 4;
-    ਜੇ wide { width = 8; }
+    ਜੇ suffix == " x i64] zeroinitializer,align 8" { width = 8; }
+    ਨਹੀਂਤਾਂ ਜੇ suffix == " x i1] zeroinitializer,align 1" { width = 1; }
     ਨਹੀਂਤਾਂ ਜੇ suffix != " x i32] zeroinitializer,align 4" { ਵਾਪਸ -1; }
     ਰੱਖ length = storage_decimal(ir, start, split, 16777216 / width);
     ਰੱਖ offset = ((storage_size[0] + width - 1) / width) * width;
     ਜੇ length <= 0 || length > (16777216 - offset) / width { ਵਾਪਸ -1; }
     storage_length[id] = length;
     storage_offset[id] = offset;
-    storage_wide[id] = wide;
+    storage_width[id] = width;
     storage_size[0] = offset + length * width;
     ਵਾਪਸ end + 1;
 }
@@ -554,32 +564,31 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ emit_storage_address(name: ਲਿਖਤ, wide: ਤਰਕ) -> ਤਰਕ {
-    ਰੱਖ pointer = slot_id(name, 116);
-    ਬਦਲ kind = 11;
-    ਜੇ wide { kind = 12; }
-    ਜੇ pointer < 0 || slot_kind[pointer] != kind { ਵਾਪਸ ਝੂਠ; }
+ਕੰਮ emit_storage_address(pointer: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ slot_kind[pointer] != kind { ਵਾਪਸ ਝੂਠ; }
     emit(613714760, 4); // mov rdx,[rsp+disp32]
     emit(ਜਾਂਚਬਦਲੀ(slot_offset[pointer]), 4);
     ਵਾਪਸ ਸੱਚ;
 }
 
 ਕੰਮ emit_storage_index(rhs: ਲਿਖਤ, result: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਰੱਖ wide = begins(rhs, "getelementptr i64,ptr ");
-    ਜੇ !wide && !begins(rhs, "getelementptr i32,ptr ") { ਵਾਪਸ ਝੂਠ; }
-    ਰੱਖ split = find_byte(rhs, 22, 44);
+    ਬਦਲ start = 22;
+    ਬਦਲ kind = 11;
+    ਬਦਲ width = 4;
+    ਜੇ begins(rhs, "getelementptr i64,ptr ") { kind = 12; width = 8; }
+    ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "getelementptr i1,ptr ") { start = 21; kind = 15; width = 1; }
+    ਨਹੀਂਤਾਂ ਜੇ !begins(rhs, "getelementptr i32,ptr ") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ split = find_byte(rhs, start, 44);
     ਜੇ ਟੁਕੜਾ(rhs, split, 5) != ",i32 " { ਵਾਪਸ ਝੂਠ; }
-    ਰੱਖ id = storage_id(ਟੁਕੜਾ(rhs, 22, split - 22), wide);
+    ਰੱਖ id = storage_id(ਟੁਕੜਾ(rhs, start, split - start), width);
     ਜੇ id < 0 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ index = ਟੁਕੜਾ(rhs, split + 5, ਲੰਬਾਈ(rhs) - split - 5);
     ਰੱਖ known = storage_decimal(index, 0, ਲੰਬਾਈ(index), storage_length[id] - 1);
-    ਬਦਲ kind = 11;
-    ਬਦਲ width = 4;
-    ਜੇ wide { kind = 12; width = 8; }
     ਜੇ known >= 0 {
         // Constant element addresses need no machine instruction or stack slot.
         slot_defined[result] = ਸੱਚ;
         slot_kind[result] = kind + 2;
+        ਜੇ width == 1 { slot_kind[result] = 16; }
         slot_offset[result] = storage_offset[id] + known * width;
         ਵਾਪਸ ਸੱਚ;
     } ਨਹੀਂਤਾਂ {
@@ -590,31 +599,39 @@
         ਜੇ !emit_trap_jump(33551) { ਵਾਪਸ ਝੂਠ; }
         emit(1412424, 3); // lea rdx,[rip+disp32]
         ਜੇ !emit_storage_displacement(storage_offset[id]) { ਵਾਪਸ ਝੂਠ; }
-        ਜੇ wide { emit(3255078216, 4); } // lea rax,[rdx+rax*8]
-        ਨਹੀਂਤਾਂ { emit(2181336392, 4); } // lea rax,[rdx+rax*4]
+        ਜੇ width == 8 { emit(3255078216, 4); } // lea rax,[rdx+rax*8]
+        ਨਹੀਂਤਾਂ ਜੇ width == 4 { emit(2181336392, 4); } // lea rax,[rdx+rax*4]
+        ਨਹੀਂਤਾਂ { emit(33852744, 4); } // lea rax,[rdx+rax]
     }
     ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
     store_integer(slot_offset[result], ਸੱਚ);
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ emit_storage_memory(address: ਲਿਖਤ, wide: ਤਰਕ, store: ਤਰਕ) -> ਤਰਕ {
+ਕੰਮ emit_storage_memory(address: ਲਿਖਤ, width: ਪੂਰਨ੩੨, store: ਤਰਕ) -> ਤਰਕ {
     ਬਦਲ offset = -1;
     ਜੇ begins(address, "@g") {
-        ਰੱਖ id = storage_id(address, wide);
+        ਰੱਖ id = storage_id(address, width);
         ਜੇ id < 0 { ਵਾਪਸ ਝੂਠ; }
         offset = storage_offset[id];
     } ਨਹੀਂਤਾਂ {
         ਰੱਖ pointer = slot_id(address, 116);
         ਜੇ pointer < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ kind = 11;
         ਬਦਲ fixed_kind = 13;
-        ਜੇ wide { fixed_kind = 14; }
+        ਜੇ width == 8 { kind = 12; fixed_kind = 14; }
+        ਨਹੀਂਤਾਂ ਜੇ width == 1 { kind = 15; fixed_kind = 16; }
         ਜੇ slot_kind[pointer] == fixed_kind { offset = slot_offset[pointer]; }
-        ਨਹੀਂਤਾਂ ਜੇ !emit_storage_address(address, wide) { ਵਾਪਸ ਝੂਠ; }
+        ਨਹੀਂਤਾਂ ਜੇ !emit_storage_address(pointer, kind) { ਵਾਪਸ ਝੂਠ; }
     }
-    ਜੇ wide { emit(72, 1); }
-    ਜੇ store { emit(137, 1); } // mov r/m,eax
-    ਨਹੀਂਤਾਂ { emit(139, 1); } // mov eax,r/m
+    ਜੇ width == 1 {
+        ਜੇ store { emit(136, 1); } // mov r/m8,al
+        ਨਹੀਂਤਾਂ { emit(46607, 2); } // movzx eax,r/m8
+    } ਨਹੀਂਤਾਂ {
+        ਜੇ width == 8 { emit(72, 1); }
+        ਜੇ store { emit(137, 1); } // mov r/m,eax
+        ਨਹੀਂਤਾਂ { emit(139, 1); } // mov eax,r/m
+    }
     ਜੇ offset >= 0 {
         emit(5, 1); // [rip+disp32]
         ਵਾਪਸ emit_storage_displacement(offset);
@@ -625,16 +642,31 @@
 
 ਕੰਮ instruction(line: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਤਰਕ {
     ਰੱਖ length = ਲੰਬਾਈ(line);
+    ਜੇ begins(line, "store i1 ") {
+        ਰੱਖ comma = find_byte(line, 9, 44);
+        ਜੇ ਟੁਕੜਾ(line, comma, 5) != ",ptr " ||
+            !emit_boolean(ਟੁਕੜਾ(line, 9, comma - 9)) { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ address = ਟੁਕੜਾ(line, comma + 5, length - comma - 5);
+        ਜੇ begins(address, "@g") || begins(address, "%t") {
+            ਵਾਪਸ emit_storage_memory(address, 1, ਸੱਚ);
+        }
+        ਰੱਖ id = slot_id(address, 118);
+        ਜੇ id < 0 || (slot_kind[id] != 17 && slot_kind[id] != 18) { ਵਾਪਸ ਝੂਠ; }
+        store_eax(id);
+        slot_kind[id] = 18;
+        ਵਾਪਸ ਸੱਚ;
+    }
     ਜੇ begins(line, "store i32 ") || begins(line, "store i64 ") {
         ਰੱਖ wide = begins(line, "store i64 ");
         ਬਦਲ address_kind = 1;
-        ਜੇ wide { address_kind = 6; }
+        ਬਦਲ width = 4;
+        ਜੇ wide { address_kind = 6; width = 8; }
         ਰੱਖ comma = find_byte(line, 10, 44);
         ਜੇ ਟੁਕੜਾ(line, comma, 5) != ",ptr " { ਵਾਪਸ ਝੂਠ; }
         ਰੱਖ address = ਟੁਕੜਾ(line, comma + 5, length - comma - 5);
         ਜੇ begins(address, "@g") || begins(address, "%t") {
             ਵਾਪਸ emit_integer(ਟੁਕੜਾ(line, 10, comma - 10), wide) &&
-                emit_storage_memory(address, wide, ਸੱਚ);
+                emit_storage_memory(address, width, ਸੱਚ);
         }
         ਰੱਖ id = slot_id(address, 118);
         ਜੇ id < 0 || (slot_kind[id] != address_kind && slot_kind[id] != address_kind + 1) ||
@@ -650,17 +682,29 @@
     ਰੱਖ rhs = ਟੁਕੜਾ(line, equal + 1, length - equal - 1);
     ਜੇ rhs == "alloca i32" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 1); }
     ਜੇ rhs == "alloca i64" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 6); }
+    ਜੇ rhs == "alloca i1" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 17); }
     ਰੱਖ result = slot_id(name, 116);
     ਜੇ result < 0 || slot_defined[result] { ਵਾਪਸ ਝੂਠ; }
     ਜੇ begins(rhs, "getelementptr ") { ਵਾਪਸ emit_storage_index(rhs, result); }
     ਬਦਲ kind = 3;
-    ਜੇ begins(rhs, "load i32,ptr ") || begins(rhs, "load i64,ptr ") {
+    ਜੇ begins(rhs, "load i1,ptr ") {
+        ਰੱਖ address = ਟੁਕੜਾ(rhs, 12, ਲੰਬਾਈ(rhs) - 12);
+        ਜੇ begins(address, "@g") || begins(address, "%t") {
+            ਜੇ !emit_storage_memory(address, 1, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ source = slot_id(address, 118);
+            ਜੇ source < 0 || slot_kind[source] != 18 { ਵਾਪਸ ਝੂਠ; }
+            load_eax(source);
+        }
+        kind = 4;
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "load i32,ptr ") || begins(rhs, "load i64,ptr ") {
         ਰੱਖ wide = begins(rhs, "load i64,ptr ");
         ਬਦਲ address_kind = 2;
-        ਜੇ wide { address_kind = 7; kind = 8; }
+        ਬਦਲ width = 4;
+        ਜੇ wide { address_kind = 7; kind = 8; width = 8; }
         ਰੱਖ address = ਟੁਕੜਾ(rhs, 13, ਲੰਬਾਈ(rhs) - 13);
         ਜੇ begins(address, "@g") || begins(address, "%t") {
-            ਜੇ !emit_storage_memory(address, wide, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ !emit_storage_memory(address, width, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ {
             ਰੱਖ source = slot_id(address, 118);
             ਜੇ source < 0 || slot_kind[source] != address_kind { ਵਾਪਸ ਝੂਠ; }
@@ -673,6 +717,10 @@
         ਜੇ ਟੁਕੜਾ(rhs, split, 6) == " i128 " {
             ਜੇ (condition != 148 && condition != 149) ||
                 !emit_i128_compare(rhs, split + 6) { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ ਟੁਕੜਾ(rhs, split, 4) == " i1 " {
+            ਜੇ (condition != 148 && condition != 149) ||
+                !emit_boolean_pair(rhs, split + 4) { ਵਾਪਸ ਝੂਠ; }
+            emit(49465, 2); // cmp ecx,eax
         } ਨਹੀਂਤਾਂ {
             ਰੱਖ wide = ਟੁਕੜਾ(rhs, split, 5) == " i64 ";
             ਜੇ (!wide && ਟੁਕੜਾ(rhs, split, 5) != " i32 ") ||
@@ -684,6 +732,11 @@
         emit(condition, 1); // setcc al
         emit(192, 1);
         emit(12629519, 3); // movzx eax,al
+        kind = 4;
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "xor i1 ") {
+        ਜੇ !emit_boolean_pair(rhs, 7) { ਵਾਪਸ ਝੂਠ; }
+        emit(49457, 2); // xor ecx,eax
+        emit(51337, 2); // mov eax,ecx
         kind = 4;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "and i1 ") || begins(rhs, "or i1 ") {
         ਜੇ begins(rhs, "and i1 ") {
@@ -793,9 +846,7 @@
     ਜੇ yes < 0 || no < 0 || yes == no || used_label[yes] || used_label[no] {
         ਵਾਪਸ ਝੂਠ;
     }
-    ਰੱਖ condition = slot_id(ਟੁਕੜਾ(line, 6, first - 6), 116);
-    ਜੇ condition < 0 || slot_kind[condition] != 4 { ਵਾਪਸ ਝੂਠ; }
-    load_eax(condition);
+    ਜੇ !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ ਝੂਠ; }
     emit(49285, 2); // test eax,eax
     ਜੇ following == no {
         // A guard's true edge must target the one shared trap.
@@ -891,6 +942,8 @@
                 (true_kind == 2 && slot_kind[i] == 1) { slot_kind[i] = 1; }
             ਨਹੀਂਤਾਂ ਜੇ (true_kind == 6 && slot_kind[i] == 7) ||
                 (true_kind == 7 && slot_kind[i] == 6) { slot_kind[i] = 6; }
+            ਨਹੀਂਤਾਂ ਜੇ (true_kind == 17 && slot_kind[i] == 18) ||
+                (true_kind == 18 && slot_kind[i] == 17) { slot_kind[i] = 17; }
             ਨਹੀਂਤਾਂ { slot_kind[i] = 0; }
         }
         i = i + 1;

@@ -795,6 +795,35 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
             guarded.chmod(0o700)
             execute(guarded, -signal.SIGILL)
 
+    bool_storage = (
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ flags: [ਤਰਕ; 3];\n"
+        "ਕੰਮ f(idx: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { "
+        "flags[0] = ਸੱਚ; flags[2] = ਸੱਚ; "
+        "ਬਦਲ value: ਤਰਕ = flags[0]; flags[idx] = !value; "
+        "ਜੇ flags[2] { ਵਾਪਸ 42; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 9; } } }\n"
+    )
+    for index, expected in ((1, 42), (2, 9), (3, -signal.SIGILL), (-1, -signal.SIGILL)):
+        source = work / f"boolean-storage-{index}.nirmal"
+        source.write_text(bool_storage +
+                          f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({index}); }}\n", encoding="utf-8")
+        native = work / f"boolean-native-{index}"
+        obj = work / f"boolean-storage-{index}.o"
+        linked = work / f"boolean-linked-{index}"
+        reference = work / f"boolean-llvm-{index}"
+        run("build", source, "--single-core", "--native", "-o", native, env=native_env)
+        run("emit-obj", source, "--single-core", "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        for candidate in (native, linked, reference):
+            execute(candidate, expected)
+
+    wrong_width = work / "boolean-wrong-element-width.ll"
+    llvm_ir = compile("emit-ir", source, None, "--single-core", "--entry", "ਮੁੱਖ").stdout
+    assert b"load i1,ptr @g0" in llvm_ir
+    wrong_width.write_bytes(llvm_ir.replace(b"load i1,ptr @g0", b"load i32,ptr @g0"))
+    refused = subprocess.run([native_backend, wrong_width], env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and not refused.stdout
+
     array = root / "benchmarks" / "src" / "array.nirmal"
     array_source = array.read_text(encoding="utf-8")
     array_ir = compile("emit-ir", array, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
