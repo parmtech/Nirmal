@@ -36,12 +36,14 @@ status=0
 test "$status" -eq 42
 "$clang" -O2 "$out/native.ll" "$out/nirmal-host-io.o" -o "$out/nirmal-native"
 status=0
-"$out/nirmal-emitter" "$compiler/native/link-x86-64.nirmal" --driver-strict --single-core \
-    --extern-symbol link_alloc=calloc --extern-symbol link_open=fopen \
-    --extern-symbol link_get=fgetc --extern-symbol link_error=ferror \
-    --extern-symbol link_close=fclose --extern-symbol link_put=putchar \
-    --extern-symbol link_flush=fflush > "$out/native-link.ll" || status=$?
+"$out/nirmal-emitter" "$compiler/native/link-x86-64.nirmal" --driver-strict --single-core --driver-library \
+    --extern-symbol link_buffer=link_linux_buffer --extern-symbol link_arg_at=link_linux_arg \
+    --extern-symbol link_open=link_linux_open --extern-symbol link_read=link_linux_read \
+    --extern-symbol link_write=link_linux_write --extern-symbol link_close=link_linux_close \
+    > "$out/native-link.ll" || status=$?
 test "$status" = 42
-"$clang" -O2 "$out/native-link.ll" "$out/nirmal-host-io.o" -o "$out/nirmal-link"
+"$out/nirmal-native" --write-link-runtime > "$out/native-link-runtime.o"
+"$clang" -O2 -ffreestanding -fno-stack-protector -nostdlib -static \
+    -Wl,--build-id=none,-e,_start "$out/native-link.ll" "$out/native-link-runtime.o" -o "$out/nirmal-link"
 ln -- "$candidate" "$out/nirmal-self"
 echo "SELF_DRIVER_BUILD_OK"

@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Merge Nirmal-written x86-64 ELF objects and resolve their direct calls.
-ਬਾਹਰੀ ਕੰਮ link_alloc(count: ਪੂਰਨ੬੪, width: ਪੂਰਨ੬੪) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
-ਬਾਹਰੀ ਕੰਮ link_open(path: *ਬਦਲ ਕੁਦਰਤੀ੮, mode: *ਬਦਲ ਕੁਦਰਤੀ੮) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
-ਬਾਹਰੀ ਕੰਮ link_get(stream: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨;
-ਬਾਹਰੀ ਕੰਮ link_error(stream: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨;
-ਬਾਹਰੀ ਕੰਮ link_close(stream: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨;
-ਬਾਹਰੀ ਕੰਮ link_put(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
-ਬਾਹਰੀ ਕੰਮ link_flush(stream: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ link_buffer() -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਬਾਹਰੀ ਕੰਮ link_arg_at(argv: ਪੂਰਨ੬੪, index: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਬਾਹਰੀ ਕੰਮ link_open(path: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ link_read(fd: ਪੂਰਨ੩੨, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ link_write(fd: ਪੂਰਨ੩੨, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ link_close(fd: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ input_bytes: [ਪੂਰਨ੩੨; 262144];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ input_size: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ output_code: [ਪੂਰਨ੩੨; 262144];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ output_size: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ output_failed: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ output_cursor: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ entry_value: [ਪੂਰਨ੩੨; 1];
 
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ names: [ਪੂਰਨ੩੨; 65536];
@@ -29,34 +28,36 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_symbol: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_seen: [ਤਰਕ; 262144];
 
-ਕੰਮ load_input(path: ਲਿਖਤ, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਤਰਕ {
-    ਰੱਖ length = ਲੰਬਾਈ(path);
-    ਜੇ length == 0 || length >= 4096 { ਵਾਪਸ ਝੂਠ; }
+ਕੰਮ load_input(path: *ਬਦਲ ਕੁਦਰਤੀ੮, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਤਰਕ {
+    ਜੇ path == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ fd = link_open(path);
+    ਜਦਤੱਕ fd == -4 { fd = link_open(path); } // EINTR
+    ਜੇ fd < 0 { ਵਾਪਸ ਝੂਠ; }
     ਅਸੁਰੱਖਿਅਤ {
+        ਬਦਲ length = 0;
+        ਬਦਲ done = ਝੂਠ;
+        ਜਦਤੱਕ !done && length < 262145 {
+            ਰੱਖ destination = buffer + length;
+            ਰੱਖ remaining: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(262145 - length);
+            ਰੱਖ count = link_read(fd, destination, remaining);
+            ਜੇ count == -4 { ਜਾਰੀ; } // EINTR
+            ਜੇ count < 0 || count > remaining {
+                ਰੱਖ closed = link_close(fd);
+                ਵਾਪਸ ਝੂਠ;
+            }
+            length = length + ਜਾਂਚਬਦਲੀ(count);
+            done = count == 0;
+        }
+        ਰੱਖ closed = link_close(fd);
+        ਜੇ !done || closed != 0 { ਵਾਪਸ ਝੂਠ; }
         ਬਦਲ i = 0;
         ਜਦਤੱਕ i < length {
-            ਰੱਖ byte = ਬਾਈਟ(path, i);
-            ਜੇ byte == 0 { ਵਾਪਸ ਝੂਠ; }
-            ਰੱਖ destination = buffer + i;
-            *destination = ਜਾਂਚਬਦਲੀ(byte);
+            ਰੱਖ source = buffer + i;
+            input_bytes[i] = ਜਾਂਚਬਦਲੀ(*source);
             i = i + 1;
         }
-        ਰੱਖ terminator = buffer + length;
-        *terminator = 0;
-        ਰੱਖ mode = buffer + 4096;
-        ਰੱਖ stream = link_open(buffer, mode);
-        ਜੇ stream == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; }
-        i = 0;
-        ਬਦਲ byte = link_get(stream);
-        ਜਦਤੱਕ byte >= 0 && i < 262144 {
-            input_bytes[i] = byte;
-            i = i + 1;
-            byte = link_get(stream);
-        }
-        ਰੱਖ failed = link_error(stream);
-        ਰੱਖ closed = link_close(stream);
-        input_size[0] = i;
-        ਵਾਪਸ byte < 0 && failed == 0 && closed == 0;
+        input_size[0] = length;
+        ਵਾਪਸ ਸੱਚ;
     }
 }
 
@@ -316,70 +317,81 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ elf_le(value: ਪੂਰਨ੬੪, width: ਪੂਰਨ੩੨) {
+ਕੰਮ elf_le(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, value: ਪੂਰਨ੬੪, width: ਪੂਰਨ੩੨) {
     ਬਦਲ bits = value;
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < width {
-        ਜੇ link_put(ਜਾਂਚਬਦਲੀ(bits & 255)) < 0 { output_failed[0] = ਸੱਚ; }
-        bits = bits >> 8;
-        i = i + 1;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ i < width {
+            ਰੱਖ destination = buffer + output_cursor[0];
+            *destination = ਜਾਂਚਬਦਲੀ(bits & 255);
+            output_cursor[0] = output_cursor[0] + 1;
+            bits = bits >> 8;
+            i = i + 1;
+        }
     }
 }
 
-ਕੰਮ write_executable() -> ਪੂਰਨ੩੨ {
-    ਰੱਖ file_size: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(176 + output_size[0]);
-    // Linux static PIE: one RX segment and an explicitly non-executable stack.
-    elf_le(1179403647, 4);
-    elf_le(65794, 4);
-    elf_le(0, 8);
-    elf_le(3, 2);
-    elf_le(62, 2);
-    elf_le(1, 4);
-    elf_le(ਜਾਂਚਬਦਲੀ(176 + entry_value[0] - 1), 8);
-    elf_le(64, 8);
-    elf_le(0, 12);
-    elf_le(64, 2);
-    elf_le(56, 2);
-    elf_le(2, 2);
-    elf_le(0, 6);
-
-    elf_le(1, 4);
-    elf_le(5, 4);
-    elf_le(0, 24);
-    elf_le(file_size, 8);
-    elf_le(file_size, 8);
-    elf_le(4096, 8);
-
-    elf_le(1685382481, 4);
-    elf_le(6, 4);
-    elf_le(0, 40);
-    elf_le(16, 8);
-
-    ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < output_size[0] {
-        elf_le(ਜਾਂਚਬਦਲੀ(output_code[i]), 1);
-        i = i + 1;
+ਕੰਮ flush_output(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ sent = 0;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ sent < output_cursor[0] {
+            ਰੱਖ source = buffer + sent;
+            ਰੱਖ remaining: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(output_cursor[0] - sent);
+            ਰੱਖ count = link_write(1, source, remaining);
+            ਜੇ count == -4 { ਜਾਰੀ; } // EINTR
+            ਜੇ count <= 0 || count > remaining { ਵਾਪਸ 1; }
+            sent = sent + ਜਾਂਚਬਦਲੀ(count);
+        }
     }
-    ਰੱਖ streams: *ਬਦਲ ਕੁਦਰਤੀ੮ = ਖਾਲੀਪਤਾ;
-    ਜੇ link_flush(streams) != 0 || output_failed[0] { ਵਾਪਸ 1; }
     ਵਾਪਸ 0;
 }
 
-ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
-    ਜੇ ਦਲੀਲਗਿਣਤੀ() < 2 { ਵਾਪਸ 2; }
-    ਰੱਖ buffer = link_alloc(4099, 1);
-    ਜੇ buffer == ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; }
-    ਅਸੁਰੱਖਿਅਤ {
-        ਰੱਖ first = buffer + 4096;
-        ਰੱਖ second = buffer + 4097;
-        *first = 114; // "rb"
-        *second = 98;
+ਕੰਮ write_executable(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ file_size: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(176 + output_size[0]);
+    // Linux static PIE: one RX segment and an explicitly non-executable stack.
+    elf_le(buffer, 1179403647, 4);
+    elf_le(buffer, 65794, 4);
+    elf_le(buffer, 0, 8);
+    elf_le(buffer, 3, 2);
+    elf_le(buffer, 62, 2);
+    elf_le(buffer, 1, 4);
+    elf_le(buffer, ਜਾਂਚਬਦਲੀ(176 + entry_value[0] - 1), 8);
+    elf_le(buffer, 64, 8);
+    elf_le(buffer, 0, 12);
+    elf_le(buffer, 64, 2);
+    elf_le(buffer, 56, 2);
+    elf_le(buffer, 2, 2);
+    elf_le(buffer, 0, 6);
+
+    elf_le(buffer, 1, 4);
+    elf_le(buffer, 5, 4);
+    elf_le(buffer, 0, 24);
+    elf_le(buffer, file_size, 8);
+    elf_le(buffer, file_size, 8);
+    elf_le(buffer, 4096, 8);
+
+    elf_le(buffer, 1685382481, 4);
+    elf_le(buffer, 6, 4);
+    elf_le(buffer, 0, 40);
+    elf_le(buffer, 16, 8);
+
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < output_size[0] {
+        elf_le(buffer, ਜਾਂਚਬਦਲੀ(output_code[i]), 1);
+        i = i + 1;
     }
+    ਵਾਪਸ flush_output(buffer);
+}
+
+ਜਨਤਕ ਕੰਮ link_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ argc < 2 { ਵਾਪਸ 2; }
+    ਰੱਖ buffer = link_buffer();
+    ਜੇ buffer == ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; }
     ਬਦਲ i = 1;
-    ਜਦਤੱਕ i < ਦਲੀਲਗਿਣਤੀ() {
-        ਜੇ !load_input(ਦਲੀਲ(i), buffer) || !merge_object() { ਵਾਪਸ 2; }
+    ਜਦਤੱਕ i < argc {
+        ਜੇ !load_input(link_arg_at(argv, i), buffer) || !merge_object() { ਵਾਪਸ 2; }
         i = i + 1;
     }
     ਜੇ !resolve_calls() { ਵਾਪਸ 2; }
-    ਵਾਪਸ write_executable();
+    ਵਾਪਸ write_executable(buffer);
 }

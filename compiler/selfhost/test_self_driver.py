@@ -303,6 +303,19 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     assert rebuilt.read_bytes() == linked_bytes
     run("link", bridge_obj, native_obj, import_obj, "-o", rebuilt, ok=False)
     assert rebuilt.read_bytes() == linked_bytes
+    linker = installed / "nirmal-link"
+    assert subprocess.check_output(["nm", "-u", linker]) == b""
+    assert b"INTERP" not in subprocess.check_output(["readelf", "-Wl", linker])
+    assert b"NEEDED" not in subprocess.check_output(["readelf", "-Wd", linker])
+    with open("/dev/full", "wb") as full:
+        failed_write = subprocess.run([linker, bridge_obj, native_obj, import_obj], cwd=work,
+                                      env=native_env, stdout=full, stderr=subprocess.PIPE, timeout=10)
+    assert failed_write.returncode == 1
+    oversized = work / "oversized.o"
+    oversized.write_bytes((work / "entry.o").read_bytes().ljust(262145, b"\0"))
+    invalid_input = subprocess.run([linker, oversized, native_obj], cwd=work,
+                                   env=native_env, capture_output=True, timeout=10)
+    assert invalid_input.returncode == 2 and invalid_input.stdout == b""
 
     corrupt_obj = work / "invalid-section-range.o"
     corrupted = bytearray((work / "entry.o").read_bytes())

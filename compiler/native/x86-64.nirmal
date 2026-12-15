@@ -1235,8 +1235,100 @@
     ਵਾਪਸ finish_output();
 }
 
+ਕੰਮ runtime_export(names: ਲਿਖਤ, name: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ index = export_count[0];
+    ਬਦਲ at = 0;
+    ਜੇ index > 0 { at = export_at[index - 1] + export_length[index - 1]; }
+    ਜੇ ਟੁਕੜਾ(names, at, ਲੰਬਾਈ(name)) != name { ਵਾਪਸ ਝੂਠ; }
+    export_at[index] = at;
+    export_length[index] = ਲੰਬਾਈ(name);
+    export_target[index] = index;
+    function_offset[index] = start;
+    function_size[index] = code_length[0] - start;
+    export_count[0] = index + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ runtime_syscall(names: ਲਿਖਤ, name: ਲਿਖਤ, number: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਰੱਖ start = code_length[0];
+    emit(184, 1); // mov eax,imm32
+    emit(number, 4);
+    emit(12780815, 3); // syscall; ret
+    ਵਾਪਸ runtime_export(names, name, start);
+}
+
+ਕੰਮ write_link_runtime() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ names = "_startlink_linux_arglink_linux_bufferlink_linux_openlink_linux_readlink_linux_writelink_linux_closememsetpub7960271";
+    // Linux supplies argc and argv on an aligned initial stack.
+    emit(2374795, 3); // mov edi,[rsp]
+    emit(34971356488, 5); // lea rsi,[rsp+8]
+    emit(232, 1); // call link_main via the sole relocation
+    call_site[0] = code_length[0];
+    emit(0, 4);
+    emit(51081, 2); // mov edi,eax
+    emit(15544, 5); // mov eax,60
+    emit(185533711, 4); // syscall; ud2
+    ਜੇ !runtime_export(names, "_start", 0) { ਵਾਪਸ 2; }
+
+    ਬਦਲ start = code_length[0];
+    emit(61577, 2); // mov eax,esi
+    emit(3338963784, 4); // mov rax,[rdi+rax*8]
+    emit(195, 1);
+    ਜੇ !runtime_export(names, "link_linux_arg", start) { ਵਾਪਸ 2; }
+
+    start = code_length[0];
+    emit(65329, 2); // xor edi,edi
+    emit(68157630, 5); // mov esi,266240 (input limit plus ELF header)
+    emit(954, 5); // mov edx,3 (PROT_READ | PROT_WRITE)
+    emit(2275905, 6); // mov r10d,34 (MAP_PRIVATE | MAP_ANONYMOUS)
+    emit(281474976692289, 6); // mov r8d,-1
+    emit(13185349, 3); // xor r9d,r9d
+    emit(2488, 5); // mov eax,9 (mmap)
+    emit(1295, 2); // syscall
+    emit(12617032, 3); // test rax,rax
+    emit(633, 2); // jns over the zero result for syscall errors
+    emit(49201, 2); // xor eax,eax
+    emit(195, 1);
+    ਜੇ !runtime_export(names, "link_linux_buffer", start) { ਵਾਪਸ 2; }
+
+    start = code_length[0];
+    emit(16681288, 3); // mov rsi,rdi (pathname)
+    emit(1099511602367, 5); // mov edi,-100 (AT_FDCWD)
+    emit(134742202, 5); // mov edx,0x80800 (read-only, CLOEXEC, NONBLOCK)
+    emit(13775173, 3); // xor r10d,r10d
+    emit(65976, 5); // mov eax,257 (openat)
+    emit(12780815, 3); // syscall; ret
+    ਜੇ !runtime_export(names, "link_linux_open", start) ||
+        !runtime_syscall(names, "link_linux_read", 0) ||
+        !runtime_syscall(names, "link_linux_write", 1) ||
+        !runtime_syscall(names, "link_linux_close", 3) { ਵਾਪਸ 2; }
+
+    // LLVM can lower a zero-fill loop to the SysV memset ABI.
+    start = code_length[0];
+    emit(16288073, 3); // mov r8,rdi (save the return pointer)
+    emit(13732168, 3); // mov rcx,rdx
+    emit(61577, 2); // mov eax,esi
+    emit(11203580, 3); // cld; rep stosb
+    emit(12618060, 3); // mov rax,r8
+    emit(195, 1);
+    ਜੇ !runtime_export(names, "memset", start) { ਵਾਪਸ 2; }
+
+    ਰੱਖ main_name = "pub7960271"; // Public ABI for link_main(i32, i64).
+    import_at[0] = ਲੰਬਾਈ(names) - ਲੰਬਾਈ(main_name);
+    import_length[0] = ਲੰਬਾਈ(main_name);
+    import_used[0] = ਸੱਚ;
+    import_count[0] = 1;
+    call_external[0] = ਸੱਚ;
+    call_target[0] = 0;
+    call_count[0] = 1;
+    relocation_count[0] = 1;
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names);
+}
+
 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
     ਰੱਖ argc = ਦਲੀਲਗਿਣਤੀ();
+    ਜੇ argc == 2 && ਦਲੀਲ(1) == "--write-link-runtime" { ਵਾਪਸ write_link_runtime(); }
     ਜੇ argc >= 3 && ਦਲੀਲ(2) == "--emit-object" {
         ਰੱਖ with_entry = argc == 4 && ਦਲੀਲ(3) == "--with-entry";
         ਜੇ argc != 3 && !with_entry { ਵਾਪਸ 2; }
