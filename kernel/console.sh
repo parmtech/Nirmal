@@ -79,8 +79,9 @@ ASM
             "$out/apps-$opt.o" "$out/rings-asm.o" "$out/rings-$opt.o" "$out/guest-$opt.o" \
             "$base.o" "$out/files-$opt.o" "${disk[@]}" "$out/loader-$opt.o" \
             "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
-        objcopy -O elf32-i386 "$base.elf64" "$base.elf"
+        boot_elf "$base"
         for image in "$base.elf64" "$base.elf"; do
+            if [[ "$image" == "$base.elf" && -n "$native_kit" ]]; then continue; fi
             nm -u "$image" > "$image.undefined"
             test ! -s "$image.undefined"
             readelf -hlsW "$image" > "$image.txt"

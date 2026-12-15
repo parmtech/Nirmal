@@ -56,8 +56,9 @@ memory_images() {
         as --64 "${defs[@]}" kernel/start.s -o "$base-start.o"
         ld -m elf_x86_64 -nostdlib -z noexecstack --build-id=none -T kernel/layout.ld \
             -o "$base.elf64" "$base-start.o" "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
-        objcopy -O elf32-i386 "$base.elf64" "$base.elf"
+        boot_elf "$base"
         for unit in "$base.elf64" "$base.elf"; do
+            if [[ "$unit" == "$base.elf" && -n "$native_kit" ]]; then continue; fi
             nm -u "$unit" > "$unit.undefined"
             test ! -s "$unit.undefined"
             readelf -hlsW "$unit" > "$unit.txt"

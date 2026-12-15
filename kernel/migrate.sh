@@ -25,8 +25,9 @@ migration_images() {
             -o "$base.elf64" "$out/smp-$opt-start.o" "$out/smp-$opt-trampoline.o" \
             "$out/switch.o" "$base.o" "${objects[@]}" "$out/ap-$opt.o" \
             "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
-        objcopy -O elf32-i386 "$base.elf64" "$base.elf"
+        boot_elf "$base"
         for unit in "$base.elf64" "$base.elf"; do
+            if [[ "$unit" == "$base.elf" && -n "$native_kit" ]]; then continue; fi
             nm -u "$unit" > "$unit.undefined"
             test ! -s "$unit.undefined"
             readelf -hlsW "$unit" > "$unit.txt"

@@ -50,7 +50,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ llvm_rela: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ llvm_ro_rela: [ਪੂਰਨ੩੨; 1];
 
-ਕੰਮ load_input(path: *ਬਦਲ ਕੁਦਰਤੀ੮, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਤਰਕ {
+ਕੰਮ load_input(path: *ਬਦਲ ਕੁਦਰਤੀ੮, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, boot_header_only: ਤਰਕ) -> ਤਰਕ {
     ਜੇ path == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ fd = link_open(path);
     ਜਦਤੱਕ fd == -4 { fd = link_open(path); } // EINTR
@@ -72,8 +72,10 @@
         }
         ਰੱਖ closed = link_close(fd);
         ਜੇ !done || closed != 0 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ copied = length;
+        ਜੇ boot_header_only && copied > 4108 { copied = 4108; }
         ਬਦਲ i = 0;
-        ਜਦਤੱਕ i < length {
+        ਜਦਤੱਕ i < copied {
             ਰੱਖ source = buffer + i;
             input_bytes[i] = ਜਾਂਚਬਦਲੀ(*source);
             i = i + 1;
@@ -714,13 +716,90 @@
     ਵਾਪਸ flush_output(buffer);
 }
 
+ਕੰਮ is_multiboot_option(arg: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਤਰਕ {
+    ਜੇ arg == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ name = "--multiboot32";
+    ਬਦਲ i = 0;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(name) {
+            ਰੱਖ byte: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(*(arg + i));
+            ਜੇ byte != ਬਾਈਟ(name, i) { ਵਾਪਸ ਝੂਠ; }
+            i = i + 1;
+        }
+        ਵਾਪਸ *(arg + i) == 0;
+    }
+}
+
+ਕੰਮ multiboot_segment(at: ਪੂਰਨ੩੨, flags: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ offset = field(at + 8, 8);
+    ਰੱਖ address = field(at + 16, 8);
+    ਰੱਖ size = field(at + 32, 8);
+    ਰੱਖ memory = field(at + 40, 8);
+    ਵਾਪਸ word(at, 4) == 1 && word(at + 4, 4) == ਜਾਂਚਬਦਲੀ(flags) &&
+        address >= 1048576 && offset == address - 1048576 + 4096 && (offset & 4095) == 0 &&
+        word(at + 24, 8) == word(at + 16, 8) && word(at + 48, 8) == 4096 &&
+        size > 0 && fits(offset, size) && memory >= size && memory <= 2097152 - address;
+}
+
+ਕੰਮ write_multiboot_segment(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, at: ਪੂਰਨ੩੨) {
+    elf_le(buffer, 1, 4);
+    ਬਦਲ field_at = at + 8;
+    ਜਦਤੱਕ field_at <= at + 40 {
+        elf_le(buffer, word(field_at, 8), 4);
+        field_at = field_at + 8;
+    }
+    elf_le(buffer, word(at + 4, 4), 4);
+    elf_le(buffer, 4096, 4);
+}
+
+ਕੰਮ write_multiboot32(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    // The fixed kernel layout contains one RX and one RW identity segment.
+    // Only ELF loader metadata changes. The 64-bit instructions stay intact.
+    ਜੇ !fits(4096, 12) || word(0, 8) != 282584257676671 || word(8, 8) != 0 ||
+        word(16, 2) != 2 || word(18, 2) != 62 || word(20, 4) != 1 ||
+        word(32, 8) != 64 || word(48, 4) != 0 || word(52, 2) != 64 ||
+        word(54, 2) != 56 || word(56, 2) != 2 ||
+        !multiboot_segment(64, 5) || !multiboot_segment(120, 6) { ਵਾਪਸ 2; }
+    ਰੱਖ entry = word(24, 8);
+    ਰੱਖ text_end = word(96, 8) + 1048576;
+    ਜੇ word(72, 8) != 4096 || word(96, 8) < 12 || word(96, 8) != word(104, 8) ||
+        entry < 1048588 || entry >= text_end || word(136, 8) < text_end ||
+        word(4096, 4) != 464367618 || word(4100, 4) != 3 || word(4104, 4) != 3830599675 {
+        ਵਾਪਸ 2;
+    }
+    ਰੱਖ payload_end = field(128, 8) + field(152, 8);
+
+    elf_le(buffer, 1179403647, 4); // ELF magic
+    elf_le(buffer, 65793, 4); // ELF32, little endian, current version
+    elf_le(buffer, 0, 8);
+    elf_le(buffer, 2, 2); // ET_EXEC
+    elf_le(buffer, 3, 2); // EM_386, the Multiboot entry mode
+    elf_le(buffer, 1, 4);
+    elf_le(buffer, entry, 4);
+    elf_le(buffer, 52, 4);
+    elf_le(buffer, 0, 8); // no section table
+    elf_le(buffer, 52, 2);
+    elf_le(buffer, 32, 2);
+    elf_le(buffer, 2, 2);
+    elf_le(buffer, 0, 6);
+    write_multiboot_segment(buffer, 64);
+    write_multiboot_segment(buffer, 120);
+    ਜਦਤੱਕ output_cursor[0] < 4096 { elf_le(buffer, 0, 1); }
+    output_cursor[0] = payload_end;
+    ਵਾਪਸ flush_output(buffer);
+}
+
 ਜਨਤਕ ਕੰਮ link_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
     ਜੇ argc < 2 { ਵਾਪਸ 2; }
     ਰੱਖ buffer = link_buffer();
     ਜੇ buffer == ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; }
+    ਜੇ is_multiboot_option(link_arg_at(argv, 1)) {
+        ਜੇ argc != 3 || !load_input(link_arg_at(argv, 2), buffer, ਸੱਚ) { ਵਾਪਸ 2; }
+        ਵਾਪਸ write_multiboot32(buffer);
+    }
     ਬਦਲ i = 1;
     ਜਦਤੱਕ i < argc {
-        ਜੇ !load_input(link_arg_at(argv, i), buffer) { ਵਾਪਸ 2; }
+        ਜੇ !load_input(link_arg_at(argv, i), buffer, ਝੂਠ) { ਵਾਪਸ 2; }
         ਜੇ word(62, 2) == 5 {
             ਜੇ !merge_object() { ਵਾਪਸ 2; }
         } ਨਹੀਂਤਾਂ ਜੇ !merge_llvm_object() { ਵਾਪਸ 2; }

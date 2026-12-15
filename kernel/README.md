@@ -49,8 +49,17 @@ seeds the frame allocator. `loader.nirmal` validates ELF images and loads
 code pages, and `app_io.nirmal` handles the greeting app's bounded console
 I/O and UTF-8 validation. A small x86-64 shim connects it to the ring-3
 syscall interface. Writes split at user-page boundaries, as the kernel
-validates one page per request. The kernel supervisors and shell adapter
-still use C. GNU tools build the Multiboot shim and final images.
+validates one page per request. The native linker writes the Multiboot
+ELF32 wrapper with the same segment addresses, payload bytes and page
+permissions as the linked ELF64 image. Section and symbol tables stay in
+the ELF64 file used for diagnostics. GNU tools still assemble the
+Multiboot shim and link the kernel ELF64. The kernel supervisors and
+shell adapter still use C.
+
+Across 51 alternating conversions of the same boot ELF64, the native
+wrapper took a median 0.634 ms versus 1.942 ms for GNU `objcopy`, including
+startup and file I/O. The 13 native boot images totalled 573,737 bytes
+versus 614,744 bytes for the GNU wrappers.
 
 In nine alternating runs that loaded the same greeting ELF 20,000 times,
 the Nirmal loader using native bulk copy and fill had a median runtime

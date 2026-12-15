@@ -37,8 +37,9 @@ scheduler_images() {
             -o "$base.elf64" "$out/tasks-start.o" "$out/switch.o" "$base.o" \
             "$out/scheduler-$opt.o" "$out/frames-$opt.o" "$out/map-$opt.o" \
             "$out/memory-$opt.o" "$out/timer-$opt.o"
-        objcopy -O elf32-i386 "$base.elf64" "$base.elf"
+        boot_elf "$base"
         for unit in "$base.elf64" "$base.elf"; do
+            if [[ "$unit" == "$base.elf" && -n "$native_kit" ]]; then continue; fi
             nm -u "$unit" > "$unit.undefined"
             test ! -s "$unit.undefined"
             readelf -hlsW "$unit" > "$unit.txt"
@@ -96,8 +97,9 @@ smp_image() {
         -o "$base.elf64" "$base-start.o" "$base-trampoline.o" "$base.o" \
         "$out/ap-$opt.o" "$out/job-$opt.o" "$out/frames-$opt.o" \
         "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
-    objcopy -O elf32-i386 "$base.elf64" "$base.elf"
+    boot_elf "$base"
     for unit in "$base.elf64" "$base.elf"; do
+        if [[ "$unit" == "$base.elf" && -n "$native_kit" ]]; then continue; fi
         nm -u "$unit" > "$unit.undefined"
         test ! -s "$unit.undefined"
         readelf -hlsW "$unit" > "$unit.txt"

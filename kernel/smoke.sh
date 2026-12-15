@@ -43,6 +43,16 @@ kernel_payload() {
     fi
 }
 
+boot_elf() {
+    local base=$1
+    if [[ -n "$native_kit" ]]; then
+        "$native_kit/nirmal-link" --multiboot32 "$base.elf64" > "$base.elf"
+    else
+        objcopy -O elf32-i386 "$base.elf64" "$base.elf"
+    fi
+    readelf -hlW "$base.elf" > "$base.elf.txt"
+}
+
 build_image() {
     local name=$1 opt=$2
     local base="$out/$name-$opt"
@@ -58,8 +68,9 @@ build_image() {
         -o "$base.elf64" "$base-start.o" "$base.o"
     # Only the loader-facing ELF metadata changes. All relocations have already
     # been applied by the 64-bit linker, including the long-mode code.
-    objcopy -O elf32-i386 "$base.elf64" "$base.elf"
+    boot_elf "$base"
     for binary in "$base.o" "$base.elf64" "$base.elf"; do
+        if [[ "$binary" == "$base.elf" && -n "$native_kit" ]]; then continue; fi
         nm -u "$binary" > "$binary.undefined"
         if [[ -s "$binary.undefined" ]]; then
             cat "$binary.undefined" >&2
@@ -74,9 +85,11 @@ build_image() {
     grep -Eq 'GLOBAL.* nirmal_entry$' "$base.o.txt"
     if [[ "$name" == boot ]]; then
         grep -Eq 'FUNC +GLOBAL.* nirmal_export_boot_byte$' "$base.o.txt"
-        grep -Eq 'FUNC +GLOBAL.* nirmal_export_boot_byte$' "$base.elf.txt"
+        grep -Eq 'FUNC +GLOBAL.* nirmal_export_boot_byte$' "$base.elf64.txt"
+        if [[ -z "$native_kit" ]]; then grep -Eq 'FUNC +GLOBAL.* nirmal_export_boot_byte$' "$base.elf.txt"; fi
     fi
-    grep -Eq 'GLOBAL.* _start$' "$base.elf.txt"
+    grep -Eq 'GLOBAL.* _start$' "$base.elf64.txt"
+    if [[ -z "$native_kit" ]]; then grep -Eq 'GLOBAL.* _start$' "$base.elf.txt"; fi
     objdump -dr "$base.o" > "$base.disasm"
     echo "$name-$opt linked, all symbols resolved" | tee -a "$out/status.log"
 }
@@ -111,6 +124,7 @@ if [[ -n "$native_kit" ]]; then
     console_images O0
     build_image boot native
     build_image trap native
+    python3 -B kernel/multiboot_test.py "$native_kit/nirmal-link" "$out" | tee -a "$out/status.log"
     memory_boots O0
     scheduler_boots O0
     smp_boot O0
