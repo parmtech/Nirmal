@@ -46,11 +46,13 @@ The right operand can contain checked arithmetic. Its temporary values
 remain local to that operand.
 The loop exit uses the condition's state, so a store inside the body alone
 cannot make a local readable on the zero-iteration path. Overflow guards
-can appear before, within, or after these structures. Combining ordinary
-branches with loops, nesting, early loop exits, and unsupported IR fail before
+can appear before, within, or after these structures. A loop can also start
+on the remaining path after the other branch returns. Nested ordinary
+branches inside a loop, early loop exits, and unsupported IR fail before
 publication. Signed i64 locals and values support checked addition,
 subtraction and multiplication, bitwise AND/OR/XOR, comparisons, and checked
-narrowing to i32. Internal calls support up to six i32, i64 or i1 parameters,
+narrowing to i32. Both integer widths support left and right shifts, with
+out-of-range counts trapping before the machine shift. Internal calls support up to six i32, i64 or i1 parameters,
 with an i32, i64, i1 or void result. This includes forward and recursive calls.
 The backend verifies parameter and result types before publishing the ELF. The process entry and
 the existing callback export syntax still use i32 results. Direct executable
@@ -518,3 +520,17 @@ times include startup. These are medians of seven builds and 41 runs.
 | Clang 18.1.8 | 66.550 | 91,668 | 0.705 | 14,472 |
 | Rust 1.88 | 96.578 | 87,240 | 0.994 | 344,816 |
 | Zig 0.15.2 | 107.957 | 96,988 | 0.244 | 4,856 |
+
+The early-return loop probe emitted four low bytes of a 64-bit input
+and returned 42. The peer builds retained equivalent volatile stores
+and loads. These are medians of seven builds and 41 runs. Run time
+includes process startup.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 2.539 | 1,052 | 0.245 | 1,190 |
+| Nirmal LLVM | 68.772 | 81,692 | 0.767 | 22,520 |
+| GCC 14.2 | 35.936 | 14,336 | 0.706 | 14,384 |
+| Clang 18.1.8 | 67.022 | 91,872 | 0.720 | 14,472 |
+| Rust 1.88 | 105.344 | 98,828 | 1.002 | 344,816 |
+| Zig 0.15.2 | 110.624 | 97,080 | 0.246 | 4,856 |

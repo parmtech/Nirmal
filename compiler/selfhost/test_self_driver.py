@@ -1151,6 +1151,59 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
                               env=native_env, capture_output=True, timeout=10)
     assert rejected.returncode == 2 and not rejected.stdout
 
+    late_loop = (
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ bytes: [ਪੂਰਨ੩੨; 4]; ਅਸੁਰੱਖਿਅਤ ਬਦਲ rejected: [ਪੂਰਨ੩੨; 1];\n"
+        "ਕੰਮ emit(value: ਪੂਰਨ੬੪, width: ਪੂਰਨ੩੨) { ਅਸੁਰੱਖਿਅਤ { "
+        "ਜੇ width > 4 { rejected[0] = 1; ਵਾਪਸ; } "
+        "ਬਦਲ bits = value; ਬਦਲ i = 0; "
+        "ਜਦਤੱਕ i < width { bytes[i] = ਜਾਂਚਬਦਲੀ(bits & 255); bits = bits >> 8; i = i + 1; } } }\n"
+    )
+    for width, expected in ((0, 32), (1, 36), (4, 42), (5, 33)):
+        source = work / f"native-late-loop-{width}.nirmal"
+        source.write_text(
+            late_loop + f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਰੱਖ v: ਪੂਰਨ੬੪ = 16909060; emit(v,{width}); "
+            "ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ bytes[0]+bytes[1]+bytes[2]+bytes[3]+rejected[0]+32; } }\n",
+            encoding="utf-8",
+        )
+        direct = work / f"late-loop-native-{width}"
+        obj = work / f"late-loop-{width}.o"
+        linked = work / f"late-loop-linked-{width}"
+        reference = work / f"late-loop-llvm-{width}"
+        run("build", source, "--native", "--single-core", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--single-core", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    for operation, value, shift, expected in (
+        ("left", 21, 1, 42), ("right", -4, 1, 254),
+        ("left", 1, 32, -signal.SIGILL), ("right", -4, -1, -signal.SIGILL),
+    ):
+        source = work / f"native-shift-{operation}-{shift}.nirmal"
+        operator = "<<" if operation == "left" else ">>"
+        source.write_text(
+            f"ਕੰਮ f(x: ਪੂਰਨ੩੨,s: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ (x {operator} s) & 255; }}\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({value},{shift}); }}\n",
+            encoding="utf-8",
+        )
+        native = work / f"shift-native-{operation}-{shift}"
+        reference = work / f"shift-llvm-{operation}-{shift}"
+        run("build", source, "--native", "-o", native, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(native, expected)
+        execute(reference, expected)
+
+    many_helpers = work / "native-decimal-function-ids.nirmal"
+    many_helpers.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ f115(); }\n" +
+        "".join(f"ਕੰਮ f{i}() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ {42 if i == 115 else 0}; }}\n" for i in range(116)),
+        encoding="utf-8",
+    )
+    many_binary = work / "native-decimal-function-ids"
+    run("build", many_helpers, "--native", "-o", many_binary, env=native_env)
+    execute(many_binary)
+
     array = root / "benchmarks" / "src" / "array.nirmal"
     array_source = array.read_text(encoding="utf-8")
     array_ir = compile("emit-ir", array, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
