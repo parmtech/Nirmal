@@ -33,19 +33,18 @@ scheduler_images() {
         base="$out/$variant-$opt"
         if [[ "$variant" == weighted ]]; then mode=(-DWEIGHTED); fi
         cc "${flags[@]}" "${bare[@]}" "${mode[@]}" "-$opt" -c kernel/tasks.c -o "$base.o"
-        ld -m elf_x86_64 -nostdlib -z noexecstack --build-id=none -T kernel/layout.ld \
-            -o "$base.elf64" "$out/tasks-start.o" "$out/switch.o" "$base.o" \
+        link_kernel "$base" "$out/tasks-start.o" "$out/switch.o" "$base.o" \
             "$out/scheduler-$opt.o" "$out/frames-$opt.o" "$out/map-$opt.o" \
             "$out/memory-$opt.o" "$out/timer-$opt.o"
-        boot_elf "$base"
-        for unit in "$base.elf64" "$base.elf"; do
-            if [[ "$unit" == "$base.elf" && -n "$native_kit" ]]; then continue; fi
-            nm -u "$unit" > "$unit.undefined"
-            test ! -s "$unit.undefined"
-            readelf -hlsW "$unit" > "$unit.txt"
-            grep -Eq 'GLOBAL.* nirmal_export_step$' "$unit.txt"
-            grep -Eq 'GLOBAL.* k3_dispatch$' "$unit.txt"
-        done
+        if [[ -z "$native_kit" ]]; then
+            for unit in "$base.elf64" "$base.elf"; do
+                nm -u "$unit" > "$unit.undefined"
+                test ! -s "$unit.undefined"
+                readelf -hlsW "$unit" > "$unit.txt"
+                grep -Eq 'GLOBAL.* nirmal_export_step$' "$unit.txt"
+                grep -Eq 'GLOBAL.* k3_dispatch$' "$unit.txt"
+            done
+        fi
         echo "$variant-$opt linked, all symbols resolved" | tee -a "$out/status.log"
     done
 }
@@ -93,19 +92,18 @@ smp_image() {
     done
     as --64 --defsym K2_MEMORY=1 --defsym K3_SMP=1 kernel/start.s -o "$base-start.o"
     as --64 kernel/ap.s -o "$base-trampoline.o"
-    ld -m elf_x86_64 -nostdlib -z noexecstack --build-id=none -T kernel/layout.ld \
-        -o "$base.elf64" "$base-start.o" "$base-trampoline.o" "$base.o" \
+    link_kernel "$base" "$base-start.o" "$base-trampoline.o" "$base.o" \
         "$out/ap-$opt.o" "$out/job-$opt.o" "$out/frames-$opt.o" \
         "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
-    boot_elf "$base"
-    for unit in "$base.elf64" "$base.elf"; do
-        if [[ "$unit" == "$base.elf" && -n "$native_kit" ]]; then continue; fi
-        nm -u "$unit" > "$unit.undefined"
-        test ! -s "$unit.undefined"
-        readelf -hlsW "$unit" > "$unit.txt"
-        grep -Eq 'GLOBAL.* nirmal_export_job$' "$unit.txt"
-        grep -Eq 'GLOBAL.* ap_worker$' "$unit.txt"
-    done
+    if [[ -z "$native_kit" ]]; then
+        for unit in "$base.elf64" "$base.elf"; do
+            nm -u "$unit" > "$unit.undefined"
+            test ! -s "$unit.undefined"
+            readelf -hlsW "$unit" > "$unit.txt"
+            grep -Eq 'GLOBAL.* nirmal_export_job$' "$unit.txt"
+            grep -Eq 'GLOBAL.* ap_worker$' "$unit.txt"
+        done
+    fi
     echo "smp-$opt linked, all symbols resolved" | tee -a "$out/status.log"
 }
 

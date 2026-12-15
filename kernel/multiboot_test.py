@@ -8,6 +8,18 @@ import sys
 import tempfile
 
 
+def section_headers(blob):
+    table = struct.unpack_from("<Q", blob, 40)[0]
+    count, names = struct.unpack_from("<HH", blob, 60)
+    strings_at = struct.unpack_from("<Q", blob, table + names * 64 + 24)[0]
+    sections = {}
+    for i in range(count):
+        section = table + i * 64
+        at = strings_at + struct.unpack_from("<I", blob, section)[0]
+        sections[blob[at : blob.index(0, at)]] = section
+    return sections
+
+
 def check_layout(original, image):
     assert original[:7] == b"\x7fELF\x02\x01\x01"
     assert image[:7] == b"\x7fELF\x01\x01\x01"
@@ -79,14 +91,7 @@ def check_guest_images(linker, directory):
         result = subprocess.run([linker, "--guest64", *objects], capture_output=True)
         assert result.returncode == 2 and not result.stdout, objects
     original = shim.read_bytes()
-    table = struct.unpack_from("<Q", original, 40)[0]
-    count, names = struct.unpack_from("<HH", original, 60)
-    strings_at = struct.unpack_from("<Q", original, table + names * 64 + 24)[0]
-    sections = {}
-    for i in range(count):
-        section = table + i * 64
-        at = strings_at + struct.unpack_from("<I", original, section)[0]
-        sections[original[at : original.index(0, at)]] = section
+    sections = section_headers(original)
     with tempfile.TemporaryDirectory() as scratch:
         bad = Path(scratch) / "bad-guest.o"
         bss = sections[b".bss"]
@@ -97,6 +102,41 @@ def check_guest_images(linker, directory):
             result = subprocess.run([linker, "--guest64", entry, greeting, runtime, bad], capture_output=True)
             assert result.returncode == 2 and not result.stdout, offset
     print("Native guest layout and link rejections verified for user, calculator and greeting.")
+
+
+def check_kernel_link(linker, directory):
+    startup = directory / "boot-native-start.o"
+    payload = directory / "boot-native.o"
+    expected = (directory / "boot-native.elf64").read_bytes()
+    cmd = [linker, "--kernel64"]
+    result = subprocess.run([*cmd, startup, payload], capture_output=True)
+    assert result.returncode == 0 and result.stdout == expected
+    for objects in ([startup], [payload, startup], [startup, startup, payload]):
+        result = subprocess.run([*cmd, *objects], capture_output=True)
+        assert result.returncode == 2 and not result.stdout, objects
+
+    original = startup.read_bytes()
+    sections = section_headers(original)
+    multiboot, rela = [struct.unpack_from("<Q", original, sections[name] + 24)[0]
+                       for name in (b".multiboot", b".rela.text.boot")]
+    first_target = struct.unpack_from("<Q", original, rela)[0]
+    edits = (
+        (multiboot + 8, "I", 0),  # invalid Multiboot checksum
+        (rela, "Q", 0xFFFF),  # relocation outside .text.boot
+        (rela + 8, "I", 42),  # unsupported relocation kind
+        (rela + 16, "q", -(1 << 31)),  # kernel address cannot fit unsigned 32-bit
+        (rela + 24, "Q", first_target + 1),  # overlapping relocation writes
+        (sections[b".bss"] + 32, "Q", 0x200000),  # exceeds boot mapping
+    )
+    with tempfile.TemporaryDirectory() as scratch:
+        bad = Path(scratch) / "invalid-start.o"
+        for offset, kind, value in edits:
+            mutated = bytearray(original)
+            struct.pack_into("<" + kind, mutated, offset, value)
+            bad.write_bytes(mutated)
+            result = subprocess.run([*cmd, bad, payload], capture_output=True)
+            assert result.returncode == 2 and not result.stdout, (offset, value)
+    print("Native kernel link is reproducible and rejects malformed or unrepresentable inputs.")
 
 
 def main():
@@ -110,6 +150,7 @@ def main():
     check_rejection(linker, (directory / "boot-native.elf64").read_bytes())
     print(f"Native Multiboot metadata and segments match for {checked} images. Rejections passed.")
     check_guest_images(linker, directory)
+    check_kernel_link(linker, directory)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,8 @@ console_images() {
                    -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
     local -a ldflags=(-m elf_x86_64 -nostdlib -z noexecstack -z max-page-size=4096 --build-id=none)
     local -a defs=() disk=() app_io=("$out/app-io.o")
+    local -a loader_objects=("$out/loader-$opt.o")
+    if [[ -n "$native_kit" ]]; then loader_objects+=("$out/loader-memory-$opt.o"); fi
     kernel_payload "$opt" kernel/shell.nirmal "$out/words-$opt.o" --single-core --export ਸਮਝੋ=op
     kernel_payload "$opt" kernel/calc.nirmal "$out/sum-$opt.o" --entry ਮੁੱਖ
     kernel_payload "$opt" kernel/greet.nirmal "$out/greeting-$opt.o" --entry ਮੁੱਖ
@@ -84,19 +86,19 @@ ASM
         base="$out/console-$mode-$opt"
         if [[ $mode == disk ]]; then defs=(-DDISK); disk=("$out/volume-$opt.o"); fi
         cc "${ccflags[@]}" "${bare[@]}" "${defs[@]}" "-$opt" -c kernel/console.c -o "$base.o"
-        ld "${ldflags[@]}" -T kernel/layout.ld -o "$base.elf64" "$out/console-start.o" \
+        link_kernel "$base" "$out/console-start.o" \
             "$out/apps-$opt.o" "$out/rings-asm.o" "$out/rings-$opt.o" "$out/guest-$opt.o" \
-            "$base.o" "$out/files-$opt.o" "${disk[@]}" "$out/loader-$opt.o" \
+            "$base.o" "$out/files-$opt.o" "${disk[@]}" "${loader_objects[@]}" \
             "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
-        boot_elf "$base"
-        for image in "$base.elf64" "$base.elf"; do
-            if [[ "$image" == "$base.elf" && -n "$native_kit" ]]; then continue; fi
-            nm -u "$image" > "$image.undefined"
-            test ! -s "$image.undefined"
-            readelf -hlsW "$image" > "$image.txt"
-            grep -Eq 'GLOBAL.* console_probe$' "$image.txt"
-            if grep -Eq 'GLOBAL.* (nirmal_export_op|shell_main)$' "$image.txt"; then return 1; fi
-        done
+        if [[ -z "$native_kit" ]]; then
+            for image in "$base.elf64" "$base.elf"; do
+                nm -u "$image" > "$image.undefined"
+                test ! -s "$image.undefined"
+                readelf -hlsW "$image" > "$image.txt"
+                grep -Eq 'GLOBAL.* console_probe$' "$image.txt"
+                if grep -Eq 'GLOBAL.* (nirmal_export_op|shell_main)$' "$image.txt"; then return 1; fi
+            done
+        fi
         echo "console-$mode-$opt linked, all symbols resolved" | tee -a "$out/status.log"
     done
 }

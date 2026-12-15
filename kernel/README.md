@@ -49,12 +49,18 @@ seeds the frame allocator. `loader.nirmal` validates ELF images and loads
 code pages, and `app_io.nirmal` handles the greeting app's bounded console
 I/O and UTF-8 validation. The native backend generates the x86-64 shim
 for its ring-3 syscall interface. Writes split at user-page boundaries, as the kernel
-validates one page per request. The native linker writes the Multiboot
-ELF32 wrapper with the same segment addresses, payload bytes and page
-permissions as the linked ELF64 image. Section and symbol tables stay in
-the ELF64 file used for diagnostics. GNU tools still assemble the
-Multiboot shim and link the kernel ELF64. The kernel supervisors and
-shell adapter still use C.
+validates one page per request. The native linker resolves the kernel
+objects into an ELF64 image with separate RX and RW segments within the
+first 2 MiB, then writes the Multiboot ELF32 wrapper with the same segment
+addresses, bytes and permissions. Symbol tables remain in the link input
+objects. GNU tools still assemble the Multiboot shim and link the shell
+guest. The kernel supervisors and shell adapter still use C.
+
+Over 31 alternating links with identical kernel objects, the median
+boot marker link took 0.778 ms versus 1.855 ms for GNU `ld`. The memory
+probe took 1.746 ms versus 2.100 ms, and the disk console took 3.350 ms
+versus 2.762 ms. The native disk-console ELF64 was 81,992 bytes versus
+88,632 bytes. These times include startup and file I/O.
 
 The native linker also links the process-isolation probe, calculator and
 greeting app for ring 3. Each executable has one read-only executable

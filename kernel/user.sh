@@ -4,6 +4,7 @@
 user_images() {
     local opt=$1 first base unit user="$out/user-$1"
     local -a flags=(-std=c11 -Wall -Wextra -Werror)
+    local -a loader_objects=("$out/loader-$opt.o")
     local -a bare=(-ffreestanding -fno-stack-protector -fno-pie -fno-builtin
                    -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
     kernel_payload "$opt" kernel/user.nirmal "$user.o" --export ਅੱਖਰ=user_byte
@@ -29,14 +30,14 @@ user_images() {
         "$native_kit/nirmal-native" "$out/loader-$opt.ll" --emit-object --driver-library \
             > "$out/loader-nirmal-$opt.o"
         "$native_kit/nirmal-native" --write-native-memory > "$out/loader-memory-$opt.o"
-        ld -r -m elf_x86_64 -o "$out/loader-$opt.o" "$out/loader-nirmal-$opt.o" "$out/loader-memory-$opt.o"
+        loader_objects+=("$out/loader-memory-$opt.o")
         # Keep the established C ABI for the remaining kernel supervisors.
         objcopy --redefine-sym pub32177886=load_user --redefine-sym pub21537221=user_range \
-            "$out/loader-$opt.o"
+            "$out/loader-nirmal-$opt.o" "$out/loader-$opt.o"
     else
         cc "${flags[@]}" "${bare[@]}" "-$opt" -c kernel/loader.c -o "$out/loader-$opt.o"
     fi
-    cc "${flags[@]}" -O2 -no-pie kernel/loader_test.c "$out/loader-$opt.o" -o "$out/loader-$opt-test"
+    cc "${flags[@]}" -O2 -no-pie kernel/loader_test.c "${loader_objects[@]}" -o "$out/loader-$opt-test"
     "$out/loader-$opt-test" "$user.elf64" | tee -a "$out/status.log"
     as --64 -o "$user-image.o" - <<ASM
 .section .rodata, "a"
@@ -53,20 +54,19 @@ ASM
     for first in 1 2; do
         base="$out/process$first-$opt"
         cc "${flags[@]}" "${bare[@]}" "-DFIRST_PID=$first" "-$opt" -c kernel/process.c -o "$base.o"
-        ld -m elf_x86_64 -nostdlib -z noexecstack --build-id=none -T kernel/layout.ld \
-            -o "$base.elf64" "$user-start.o" "$user-image.o" "$out/rings-asm.o" \
-            "$out/rings-$opt.o" "$out/guest-$opt.o" "$base.o" "$out/loader-$opt.o" "$out/frames-$opt.o" \
+        link_kernel "$base" "$user-start.o" "$user-image.o" "$out/rings-asm.o" \
+            "$out/rings-$opt.o" "$out/guest-$opt.o" "$base.o" "${loader_objects[@]}" "$out/frames-$opt.o" \
             "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
-        boot_elf "$base"
-        for unit in "$base.elf64" "$base.elf"; do
-            if [[ "$unit" == "$base.elf" && -n "$native_kit" ]]; then continue; fi
-            nm -u "$unit" > "$unit.undefined"
-            test ! -s "$unit.undefined"
-            readelf -hlsW "$unit" > "$unit.txt"
-            grep -Eq 'GLOBAL.* user_enter$' "$unit.txt"
-            grep -Eq 'GLOBAL.* load_user$' "$unit.txt"
-            if grep -q 'nirmal_export_user_byte' "$unit.txt"; then return 1; fi
-        done
+        if [[ -z "$native_kit" ]]; then
+            for unit in "$base.elf64" "$base.elf"; do
+                nm -u "$unit" > "$unit.undefined"
+                test ! -s "$unit.undefined"
+                readelf -hlsW "$unit" > "$unit.txt"
+                grep -Eq 'GLOBAL.* user_enter$' "$unit.txt"
+                grep -Eq 'GLOBAL.* load_user$' "$unit.txt"
+                if grep -q 'nirmal_export_user_byte' "$unit.txt"; then return 1; fi
+            done
+        fi
         echo "process$first-$opt linked, all symbols resolved" | tee -a "$out/status.log"
     done
 }

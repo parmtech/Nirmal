@@ -54,17 +54,16 @@ memory_images() {
         defs=(--defsym K2_MEMORY=1)
         if [[ "$image" == badmap ]]; then defs+=(--defsym K2_BADMAP=1); fi
         as --64 "${defs[@]}" kernel/start.s -o "$base-start.o"
-        ld -m elf_x86_64 -nostdlib -z noexecstack --build-id=none -T kernel/layout.ld \
-            -o "$base.elf64" "$base-start.o" "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
-        boot_elf "$base"
-        for unit in "$base.elf64" "$base.elf"; do
-            if [[ "$unit" == "$base.elf" && -n "$native_kit" ]]; then continue; fi
-            nm -u "$unit" > "$unit.undefined"
-            test ! -s "$unit.undefined"
-            readelf -hlsW "$unit" > "$unit.txt"
-            grep -Eq 'GLOBAL.* nirmal_export_release$' "$unit.txt"
-            grep -Eq 'GLOBAL.* _start$' "$unit.txt"
-        done
+        link_kernel "$base" "$base-start.o" "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
+        if [[ -z "$native_kit" ]]; then
+            for unit in "$base.elf64" "$base.elf"; do
+                nm -u "$unit" > "$unit.undefined"
+                test ! -s "$unit.undefined"
+                readelf -hlsW "$unit" > "$unit.txt"
+                grep -Eq 'GLOBAL.* nirmal_export_release$' "$unit.txt"
+                grep -Eq 'GLOBAL.* _start$' "$unit.txt"
+            done
+        fi
         grep -Eq 'Machine:.*X86-64' "$base.elf64.txt"
         grep -Eq 'Class:.*ELF32' "$base.elf.txt"
         echo "$image-$opt linked, all symbols resolved" | tee -a "$out/status.log"

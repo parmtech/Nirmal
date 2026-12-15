@@ -21,20 +21,19 @@ migration_images() {
     for cpu in 0 1; do
         base="$out/migrate$cpu-$opt"
         cc "${flags[@]}" "${bare[@]}" "-DFIRST_CPU=$cpu" "-$opt" -c kernel/migrate.c -o "$base.o"
-        ld -m elf_x86_64 -nostdlib -z noexecstack --build-id=none -T kernel/layout.ld \
-            -o "$base.elf64" "$out/smp-$opt-start.o" "$out/smp-$opt-trampoline.o" \
+        link_kernel "$base" "$out/smp-$opt-start.o" "$out/smp-$opt-trampoline.o" \
             "$out/switch.o" "$base.o" "${objects[@]}" "$out/ap-$opt.o" \
             "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
-        boot_elf "$base"
-        for unit in "$base.elf64" "$base.elf"; do
-            if [[ "$unit" == "$base.elf" && -n "$native_kit" ]]; then continue; fi
-            nm -u "$unit" > "$unit.undefined"
-            test ! -s "$unit.undefined"
-            readelf -hlsW "$unit" > "$unit.txt"
-            grep -Eq 'GLOBAL.* nirmal_export_share0$' "$unit.txt"
-            grep -Eq 'GLOBAL.* nirmal_export_share1$' "$unit.txt"
-            grep -Eq 'GLOBAL.* k3_dispatch$' "$unit.txt"
-        done
+        if [[ -z "$native_kit" ]]; then
+            for unit in "$base.elf64" "$base.elf"; do
+                nm -u "$unit" > "$unit.undefined"
+                test ! -s "$unit.undefined"
+                readelf -hlsW "$unit" > "$unit.txt"
+                grep -Eq 'GLOBAL.* nirmal_export_share0$' "$unit.txt"
+                grep -Eq 'GLOBAL.* nirmal_export_share1$' "$unit.txt"
+                grep -Eq 'GLOBAL.* k3_dispatch$' "$unit.txt"
+            done
+        fi
         echo "migrate$cpu-$opt linked, all symbols resolved" | tee -a "$out/status.log"
     done
 }

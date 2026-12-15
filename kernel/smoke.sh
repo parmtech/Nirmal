@@ -50,6 +50,19 @@ boot_elf() {
     readelf -hlW "$base.elf" > "$base.elf.txt"
 }
 
+link_kernel() {
+    local base=$1
+    shift
+    if [[ -n "$native_kit" ]]; then
+        "$native_kit/nirmal-link" --kernel64 "$@" > "$base.elf64"
+        readelf -hlW "$base.elf64" > "$base.elf64.txt"
+    else
+        ld -m elf_x86_64 -nostdlib -z noexecstack -z max-page-size=4096 --build-id=none -T kernel/layout.ld \
+            -o "$base.elf64" "$@"
+    fi
+    boot_elf "$base"
+}
+
 build_image() {
     local name=$1 opt=$2
     local base="$out/$name-$opt"
@@ -61,13 +74,9 @@ build_image() {
     fi
     kernel_payload "$opt" "kernel/$name.nirmal" "$base.o" --entry ਮੁੱਖ "${exports[@]}"
     as --64 "${asm_options[@]}" kernel/start.s -o "$base-start.o"
-    ld -m elf_x86_64 -nostdlib -z noexecstack --build-id=none -T kernel/layout.ld \
-        -o "$base.elf64" "$base-start.o" "$base.o"
-    # Only the loader-facing ELF metadata changes. All relocations have already
-    # been applied by the 64-bit linker, including the long-mode code.
-    boot_elf "$base"
+    link_kernel "$base" "$base-start.o" "$base.o"
     for binary in "$base.o" "$base.elf64" "$base.elf"; do
-        if [[ "$binary" == "$base.elf" && -n "$native_kit" ]]; then continue; fi
+        if [[ "$binary" != "$base.o" && -n "$native_kit" ]]; then continue; fi
         nm -u "$binary" > "$binary.undefined"
         if [[ -s "$binary.undefined" ]]; then
             cat "$binary.undefined" >&2
@@ -82,11 +91,15 @@ build_image() {
     grep -Eq 'GLOBAL.* nirmal_entry$' "$base.o.txt"
     if [[ "$name" == boot ]]; then
         grep -Eq 'FUNC +GLOBAL.* nirmal_export_boot_byte$' "$base.o.txt"
-        grep -Eq 'FUNC +GLOBAL.* nirmal_export_boot_byte$' "$base.elf64.txt"
-        if [[ -z "$native_kit" ]]; then grep -Eq 'FUNC +GLOBAL.* nirmal_export_boot_byte$' "$base.elf.txt"; fi
+        if [[ -z "$native_kit" ]]; then
+            grep -Eq 'FUNC +GLOBAL.* nirmal_export_boot_byte$' "$base.elf64.txt"
+            grep -Eq 'FUNC +GLOBAL.* nirmal_export_boot_byte$' "$base.elf.txt"
+        fi
     fi
-    grep -Eq 'GLOBAL.* _start$' "$base.elf64.txt"
-    if [[ -z "$native_kit" ]]; then grep -Eq 'GLOBAL.* _start$' "$base.elf.txt"; fi
+    if [[ -z "$native_kit" ]]; then
+        grep -Eq 'GLOBAL.* _start$' "$base.elf64.txt"
+        grep -Eq 'GLOBAL.* _start$' "$base.elf.txt"
+    fi
     objdump -dr "$base.o" > "$base.disasm"
     echo "$name-$opt linked, all symbols resolved" | tee -a "$out/status.log"
 }
