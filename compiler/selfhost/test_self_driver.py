@@ -863,6 +863,59 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
                                   env=native_env, capture_output=True, timeout=10)
         assert rejected.returncode == 2 and not rejected.stdout
 
+    # The tail contains a UTF-8 continuation byte, a newline, quote and backslash.
+    text_literal = 'ਇੱਕ\\n\\"\\\\'
+    decoded = 'ਇੱਕ\n"\\'.encode()
+    for name, literal, data, index in (
+        ("first", text_literal, decoded, 0),
+        ("continuation", text_literal, decoded, 1),
+        ("last", text_literal, decoded, len(decoded) - 1),
+        ("past-end", text_literal, decoded, len(decoded)),
+        ("negative", text_literal, decoded, -1),
+        ("empty", "", b"", 0),
+    ):
+        source = work / f"native-text-{name}.nirmal"
+        source.write_text(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ cells: [ਪੂਰਨ੩੨; 1];\n"
+            f'ਕੰਮ byte_at(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {{ ਰੱਖ t = "{literal}"; '
+            "ਅਸੁਰੱਖਿਅਤ { cells[0] = ਲੰਬਾਈ(t); "
+            "ਵਾਪਸ (cells[0] + ਬਾਈਟ(t,i)) & 255; } }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ byte_at({index}); }}\n", encoding="utf-8",
+        )
+        direct = work / f"text-direct-{name}"
+        obj = work / f"text-{name}.o"
+        linked = work / f"text-linked-{name}"
+        reference = work / f"text-llvm-{name}"
+        run("build", source, "--single-core", "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--single-core", "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        expected = (len(data) + (data[index] if 0 <= index < len(data) else -1)) & 255
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+        assert b".rodata" in subprocess.check_output(["readelf", "-Wr", obj])
+        for executable in (direct, linked):
+            elf = executable.read_bytes()
+            count = int.from_bytes(elf[56:58], "little")
+            perms = [int.from_bytes(elf[at + 4:at + 8], "little")
+                     for at in range(64, 64 + count * 56, 56)
+                     if elf[at:at + 4] == b"\x01\0\0\0"]
+            assert perms == [5, 4, 6], (executable, perms)
+        if data:
+            assert data in obj.read_bytes()
+            assert data in direct.read_bytes()
+
+    good_text_ir = compile("emit-ir", source, None, "--single-core", "--entry", "ਮੁੱਖ").stdout
+    for i, malformed in enumerate((
+        good_text_ir.replace(b'[0 x i8] c""', b'[1 x i8] c""', 1),
+        good_text_ir.replace(b'[0 x i8] c""', b'[1 x i8] c"\\Q0"', 1),
+    )):
+        bad_text = work / f"bad-native-text-{i}.ll"
+        assert malformed != good_text_ir
+        bad_text.write_bytes(malformed)
+        rejected = subprocess.run([native_backend, bad_text], env=native_env, capture_output=True, timeout=10)
+        assert rejected.returncode == 2 and not rejected.stdout
+
     array = root / "benchmarks" / "src" / "array.nirmal"
     array_source = array.read_text(encoding="utf-8")
     array_ir = compile("emit-ir", array, None, "--entry", "ਮੁੱਖ", "--single-core").stdout

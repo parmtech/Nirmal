@@ -403,11 +403,13 @@
                 !copy_llvm_section(i, 2, at, ਜਾਂਚਬਦਲੀ(size)) { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".rodata.cst4") ||
             section_name(at, strings, names_end, ".rodata.cst8") ||
-            section_name(at, strings, names_end, ".rodata.cst16") {
+            section_name(at, strings, names_end, ".rodata.cst16") ||
+            section_name(at, strings, names_end, ".rodata.cst32") {
             // Keep all fixed-width constants; deduplication is optional.
             ਬਦਲ width: ਪੂਰਨ੬੪ = 4;
             ਜੇ section_name(at, strings, names_end, ".rodata.cst8") { width = 8; }
             ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".rodata.cst16") { width = 16; }
+            ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".rodata.cst32") { width = 32; }
             ਜੇ kind != 1 || flags != 18 || word(at + 56, 8) != width ||
                 size % width != 0 || !copy_llvm_section(i, 2, at, ਜਾਂਚਬਦਲੀ(size)) { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".bss") {

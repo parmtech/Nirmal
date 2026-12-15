@@ -52,6 +52,13 @@ The backend verifies parameter and result types before publishing the ELF. The p
 the existing callback export syntax still use i32 results. Direct executable
 output requires every call target to be defined within its input.
 
+Native code also supports byte length and byte indexing of text literals
+and single-assignment locals initialized from literals. Text bytes live in
+a separate read-only, non-executable ELF segment or in relocatable
+`.rodata`. Dynamic byte indices preserve the language's `-1` result for
+out-of-range indices, including empty text. Support for passing or
+returning text values is a separate step.
+
 Module-level i1, i32 and i64 storage declared with `--single-core` supports
 loads and stores at constant and dynamic indices. An in-range constant
 index folds to a RIP-relative memory operand. Dynamic indices are checked
@@ -408,3 +415,17 @@ seven builds and 41 runs, including process startup.
 | Clang 18.1.8 | 72.271 | 92,248 | 0.681 | 14,472 |
 | Rust 1.88 | 101.507 | 91,020 | 0.914 | 344,816 |
 | Zig 0.15.2 | 118.301 | 97,108 | 0.255 | 4,856 |
+
+The UTF-8 probe read the first byte of a Gurmukhi literal and added its
+byte length. Every program returned 243. Build and run times are medians
+of seven builds and 41 runs. The native executable includes page padding
+for the read-only text segment. The short run includes process startup.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 2.311 | 1,052 | 0.214 | 4,115 |
+| Nirmal LLVM | 65.973 | 81,288 | 0.772 | 22,520 |
+| GCC 14.2 | 29.325 | 13,312 | 0.659 | 14,384 |
+| Clang 18.1.8 | 62.754 | 90,356 | 0.671 | 14,472 |
+| Rust 1.88 | 82.796 | 94,124 | 0.882 | 344,816 |
+| Zig 0.15.2 | 99.556 | 96,944 | 0.215 | 4,856 |
