@@ -1102,6 +1102,55 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
                               capture_output=True, timeout=10)
     assert rejected.returncode == 2 and not rejected.stdout
 
+    pointer_provider = work / "native-pointer-provider.c"
+    pointer_provider.write_text(
+        "#include <stdint.h>\n"
+        "static uint8_t cell;\n"
+        "uint8_t *probe_get(int32_t which) { if (which == 2) return (uint8_t *)(uintptr_t)0x100000000ULL; "
+        "return which ? &cell : 0; }\n"
+        "void probe_write(uint8_t *p, int32_t value) { *p = (uint8_t)value; }\n"
+        "int32_t probe_read(uint8_t *p) { return *p; }\n"
+    )
+    provider_obj = work / "native-pointer-provider.o"
+    subprocess.run([clang, "-O2", "-fPIE", "-ffreestanding", "-fno-ident",
+                    "-fno-asynchronous-unwind-tables", "-fno-unwind-tables", "-fno-addrsig",
+                    "-c", pointer_provider, "-o", provider_obj], check=True, timeout=15)
+    pointer_bindings = ("--extern-symbol", "get=probe_get", "--extern-symbol", "write_value=probe_write",
+                        "--extern-symbol", "read_value=probe_read")
+    for which, expected in ((0, 1), (1, 42), (2, 42)):
+        source = work / f"native-pointer-{which}.nirmal"
+        non_null = "write_value(p,42); ਵਾਪਸ read_value(p);" if which < 2 else "ਵਾਪਸ 42;"
+        source.write_text(
+            "ਬਾਹਰੀ ਕੰਮ get(which: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;\n"
+            "ਬਾਹਰੀ ਕੰਮ write_value(p: *ਬਦਲ ਕੁਦਰਤੀ੮, value: ਪੂਰਨ੩੨);\n"
+            "ਬਾਹਰੀ ਕੰਮ read_value(p: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨;\n"
+            "ਕੰਮ forward(p: *ਬਦਲ ਕੁਦਰਤੀ੮) -> *ਬਦਲ ਕੁਦਰਤੀ੮ { ਵਾਪਸ p; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਰੱਖ p = forward(get({which})); "
+            f"ਜੇ p == ਖਾਲੀਪਤਾ {{ ਵਾਪਸ 1; }} ਨਹੀਂਤਾਂ {{ {non_null} }} }}\n",
+            encoding="utf-8",
+        )
+        native_obj = work / f"pointer-native-{which}.o"
+        llvm_obj = work / f"pointer-llvm-{which}.o"
+        native_exe = work / f"pointer-native-{which}"
+        reference = work / f"pointer-llvm-{which}"
+        run("emit-obj", source, "--native", "--entry", "ਮੁੱਖ", *pointer_bindings, "-o", native_obj,
+            env=native_env)
+        run("link", native_obj, provider_obj, "-o", native_exe, env=native_env)
+        compile("emit-obj", source, llvm_obj, "--entry", "ਮੁੱਖ", *pointer_bindings, "-O2")
+        subprocess.run([clang, llvm_obj, provider_obj, "-o", reference], check=True, timeout=15)
+        execute(native_exe, expected)
+        execute(reference, expected)
+
+    pointer_calls = work / "native-pointer-1.nirmal"
+    pointer_ir = compile("emit-ir", pointer_calls, None, "--entry", "ਮੁੱਖ", *pointer_bindings).stdout
+    assert b"declare void @probe_write(ptr,i32)" in pointer_ir
+    bad_pointer = work / "native-bad-pointer-declaration.ll"
+    bad_pointer.write_bytes(pointer_ir.replace(b"declare void @probe_write(ptr,i32)",
+                                                b"declare void @probe_write(i64,i32)", 1))
+    rejected = subprocess.run([native_backend, bad_pointer, "--emit-object", "--with-entry"],
+                              env=native_env, capture_output=True, timeout=10)
+    assert rejected.returncode == 2 and not rejected.stdout
+
     array = root / "benchmarks" / "src" / "array.nirmal"
     array_source = array.read_text(encoding="utf-8")
     array_ir = compile("emit-ir", array, None, "--entry", "ਮੁੱਖ", "--single-core").stdout

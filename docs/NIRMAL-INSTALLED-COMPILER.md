@@ -93,7 +93,11 @@ and up to six i32 or i64 parameters receives an undefined ELF symbol and an
 `R_X86_64_PLT32` relocation for each call. For example,
 `--extern-symbol callback=nirmal_export_ALIASED_PROVIDER` imports an export
 from another object. The system linker resolves the reference when given
-both objects. The output carries a non-executable GNU stack note.
+both objects. Native objects also support declared pointer and void calls.
+A pointer occupies one general-purpose register and has its own checked
+signature type, including in internal calls. This subset includes pointer
+locals, null, and pointer equality and inequality. Memory access through
+a general native pointer is a separate feature. The output carries a non-executable GNU stack note.
 
 `nirmal-self emit-obj PROGRAM --native --entry ਮੁੱਖ -o START.o`
 exports a freestanding Linux `_start`. It enters the selected zero-argument
@@ -498,3 +502,19 @@ medians of seven builds and 41 runs, including process startup.
 | Clang 18.1.8 | 58.035 | 90,912 | 0.677 | 14,472 |
 | Rust 1.88 | 81.260 | 93,960 | 0.940 | 344,816 |
 | Zig 0.15.2 | 103.963 | 96,968 | 0.264 | 4,856 |
+
+The pointer ABI probe called a compiled provider to obtain a mutable byte
+pointer, passed it through an internal function, checked for null, and
+called the provider to set and read the byte. All binaries returned 42.
+The provider object was built once and shared across the comparisons.
+Build times include building the caller and linking the provider. Run
+times include startup. These are medians of seven builds and 41 runs.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 6.225 | 1,052 | 0.231 | 532 |
+| Nirmal LLVM | 75.411 | 82,868 | 0.764 | 22,688 |
+| GCC 14.2 | 38.021 | 13,696 | 0.692 | 14,384 |
+| Clang 18.1.8 | 66.550 | 91,668 | 0.705 | 14,472 |
+| Rust 1.88 | 96.578 | 87,240 | 0.994 | 344,816 |
+| Zig 0.15.2 | 107.957 | 96,988 | 0.244 | 4,856 |
