@@ -1301,6 +1301,51 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         execute(direct, expected)
         execute(reference, expected)
 
+    early_returns = (
+        "ਕੰਮ check(text: ਲਿਖਤ, marker: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+        "ਜੇ ਲੰਬਾਈ(text) < 3 || ਬਾਈਟ(text,0) != 37 || ਬਾਈਟ(text,1) != marker { ਵਾਪਸ 1; } "
+        "ਰੱਖ digit = ਬਾਈਟ(text,2) - 48; "
+        "ਜੇ digit < 0 { ਵਾਪਸ 2; } "
+        "ਜੇ marker == 116 { ਵਾਪਸ digit + 40; } ਵਾਪਸ digit; }\n"
+    )
+    for name, value, marker, expected in (
+        ("too-short", "%", 116, 1),
+        ("wrong-marker", "%v2", 116, 1),
+        ("negative-digit", "%t/", 116, 2),
+        ("tagged", "%t2", 116, 42),
+        ("untagged", "%v7", 118, 7),
+    ):
+        source = work / f"native-sequential-{name}.nirmal"
+        source.write_text(
+            early_returns + f'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ check("{value}",{marker}); }}\n',
+            encoding="utf-8",
+        )
+        direct = work / f"sequential-native-{name}"
+        obj = work / f"sequential-{name}.o"
+        linked = work / f"sequential-linked-{name}"
+        reference = work / f"sequential-llvm-{name}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    for limit, expected in ((0, 1), (7, 42)):
+        source = work / f"native-post-loop-conditional-{limit}.nirmal"
+        source.write_text(
+            "ਕੰਮ f(limit: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ i = 0; "
+            "ਜਦਤੱਕ i < limit { i = i + 1; } "
+            "ਜੇ i != 7 { ਵਾਪਸ 1; } ਵਾਪਸ i * 6; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({limit}); }}\n", encoding="utf-8",
+        )
+        direct = work / f"post-loop-native-{limit}"
+        reference = work / f"post-loop-llvm-{limit}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
     array = root / "benchmarks" / "src" / "array.nirmal"
     array_source = array.read_text(encoding="utf-8")
     array_ir = compile("emit-ir", array, None, "--entry", "ਮੁੱਖ", "--single-core").stdout

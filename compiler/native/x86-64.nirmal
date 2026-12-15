@@ -1906,7 +1906,11 @@
             ਰੱਖ next_end = find_byte(ir, end + 1, 10);
             ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, next_end - end - 1));
             ਬਦਲ short = emit_conditional_region(ir, line, next_end + 1, block, following, 0);
-            ਜੇ short == 0 && loop_state[0] == 2 {
+            // A resolved split has no outstanding edge patches. A subsequent
+            // conditional can use its own snapshot, as can a conditional after
+            // the loop exit has restored the pre-loop state.
+            ਰੱਖ settled_split = has_split[0] && !pending_arm[0] && !join_pending[0];
+            ਜੇ short == 0 && (settled_split || loop_state[0] >= 2) {
                 short = emit_two_arm_region(ir, line, next_end + 1, following, ਲੰਬਾਈ(ir), -1, 0);
             }
             ਜੇ short < 0 { ਵਾਪਸ -1; }

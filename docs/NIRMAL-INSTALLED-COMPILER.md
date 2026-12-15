@@ -47,7 +47,9 @@ remain local to that operand.
 The loop exit uses the condition's state, so a store inside the body alone
 cannot make a local readable on the zero-iteration path. Overflow guards
 can appear before, within, or after these structures. A loop can also start
-on the remaining path after the other branch returns. Inside the loop, a
+on the remaining path after the other branch returns. A resolved
+conditional or completed loop can be followed by another conditional
+with a separate initialization state. Inside the loop, a
 conditional with one or two arms can rejoin the next iteration without
 publishing values defined only in one arm. An arm can return directly
 from the function, with the remaining arm continuing. Loop exits
@@ -565,3 +567,17 @@ used equivalent volatile storage. These medians use seven builds and
 | Clang 18.1.8 | 64.545 | 92,612 | 0.730 | 14,472 |
 | Rust 1.88 | 90.544 | 95,344 | 1.010 | 344,816 |
 | Zig 0.15.2 | 108.779 | 97,128 | 0.340 | 4,856 |
+
+The sequential-return probe checked a short text token with three
+successive conditions and returned 42. Peer builds retained volatile
+byte reads. Times are medians of seven builds and 41 runs. The short
+run includes process startup.
+
+| Tool | Build (ms) | Peak build RSS (KiB) | Run (ms) | Executable (B) |
+| --- | ---: | ---: | ---: | ---: |
+| Nirmal native | 3.018 | 1,052 | 0.278 | 4,099 |
+| Nirmal LLVM | 71.191 | 81,500 | 0.899 | 22,520 |
+| GCC 14.2 | 35.583 | 14,208 | 0.727 | 14,384 |
+| Clang 18.1.8 | 67.044 | 92,232 | 0.732 | 14,472 |
+| Rust 1.88 | 108.580 | 94,516 | 0.976 | 344,816 |
+| Zig 0.15.2 | 107.927 | 97,072 | 0.248 | 4,928 |
