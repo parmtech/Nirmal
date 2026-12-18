@@ -257,17 +257,14 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     compact.write_text(leaf + ordinary + entry, encoding="utf-8")
     assert b"module asm" not in compile("emit-ir", compact).stdout
     compact_ir = compile("emit-ir", compact, None, "--compact-x86").stdout
-    compact_symbol = re.search(rb"declare i32 @(pub\d+)\(i32\) noredzone nounwind", compact_ir)
+    compact_symbol = re.search(rb"define available_externally i32 @(pub\d+)\(i32 %p0\)", compact_ir)
     assert compact_symbol and b"addl $3,%eax" in compact_ir and b"1: ud2" in compact_ir
     assert compact_ir.count(b"module asm") == 1
-    checked_body = re.search(rb"define available_externally i32 @(f\d+)", compact_ir)
-    assert checked_body
     assert re.search(rb"define i32 @pub\d+\(i32", compact_ir), "multiplication must use LLVM"
     compact_obj = work / "compact-o0.o"
     compile("emit-obj", compact, compact_obj, "--compact-x86", "-O0")
     compact_symbols = subprocess.check_output(["nm", "--defined-only", compact_obj], env=env)
-    assert b" T " + compact_symbol[1] + b"\n" in compact_symbols
-    assert checked_body[1] not in [line.split()[-1] for line in compact_symbols.splitlines()]
+    assert compact_symbols.count(b" T " + compact_symbol[1] + b"\n") == 1
     compact_exe = work / "compact"
     compile("build", compact, compact_exe, "--compact-x86", "-O2")
     execute(compact_exe)
@@ -303,7 +300,8 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         "ਜਨਤਕ ਕੰਮ decrement(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x-3; }\n"
         "ਜਨਤਕ ਕੰਮ addpair(x: ਪੂਰਨ੩੨,y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x+y; }\n"
         "ਜਨਤਕ ਕੰਮ subpair(x: ਪੂਰਨ੩੨,y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x-y; }\n"
-        "ਜਨਤਕ ਕੰਮ reversed(x: ਪੂਰਨ੩੨,y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ y-x; }\n",
+        "ਜਨਤਕ ਕੰਮ reversed(x: ਪੂਰਨ੩੨,y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ y-x; }\n"
+        "ਜਨਤਕ ਕੰਮ sumthrough(x: ਪੂਰਨ੩੨,y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ addpair(x,y); }\n",
         encoding="utf-8",
     )
     forms_ir = compile("emit-ir", compact_forms, None, "--compact-x86").stdout
@@ -315,6 +313,15 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     assert forms_symbols.keys() == {b"subl $3", b"addl %esi", b"subl %esi"}
     assert forms_ir.count(b"module asm") == 3
     assert re.search(rb"define i32 @pub\d+\(i32 %p0,i32 %p1\)", forms_ir)
+    # The real public assembly entry remains present. Its checked IR body
+    # should let LLVM eliminate the call from the other function at -O2.
+    forms_obj = work / "compact-forms.o"
+    compile("emit-obj", compact_forms, forms_obj, "--compact-x86", "-O2")
+    object_code = subprocess.check_output(["objdump", "-dr", forms_obj], env=env)
+    addpair = forms_symbols[b"addl %esi"].encode()
+    assert re.findall(rb"^define available_externally i32 @(pub\d+)\(", forms_ir, re.M) == [addpair]
+    assert b"<" + addpair + b">:" in object_code
+    assert not re.search(rb"R_X86_64_\w+\s+" + addpair + rb"\b", object_code)
     forms_ll = work / "compact-forms.ll"
     forms_ll.write_bytes(forms_ir)
     forms_so = work / "compact-forms.so"

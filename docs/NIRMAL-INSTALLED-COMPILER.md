@@ -26,8 +26,10 @@ whose complete body adds or subtracts a positive integer literal from its
 single i32 parameter, or adds or subtracts its two i32 parameters in declaration
 order. The normal checker still validates the function, and the generated
 assembly traps on signed overflow. Clang assembles and links the result through
-the existing driver. Other function bodies use the ordinary LLVM path. The
-ordinary IR and the default build remain available without the flag.
+the existing driver. For functions referenced in the same compilation, LLVM
+can inline the checked definition while the assembly supplies the public entry
+in the object. Other function bodies use the ordinary LLVM path. The default
+build remains available without the flag.
 
 The installed driver reports emitter rejections on stderr. Generic definition return diagnostics point to the return keyword in the combined source before expansion. Other function-body diagnostics include an approximate byte offset after generic expansion. Original-file line and column mapping remains future work. A failure or invalid ELF is never published. The hosted stdout flush must not report successful exit after failed writes. Output currently requires a new path; overwrite, extra link args, arbitrary exports, non-x86 targets and full stage0 CLI/diagnostic parity remain unimplemented. The direct emitter retains its existing output convention for bootstrap and differential coverage. LLVM validation is not proof that all type, ownership or language rules are complete.
 
