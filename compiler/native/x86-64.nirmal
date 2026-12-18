@@ -3307,11 +3307,22 @@
     ਜੇ emitter_runtime {
         ਰੱਖ alias = emitter_runtime_symbol(name);
         ਰੱਖ signature = ਟੁਕੜਾ(ir, opening, closing - opening + 1);
+        // Direct i32 parameters may be SSA %t names instead of %p names.
+        ਰੱਖ sig_len = ਲੰਬਾਈ(signature);
         ਜੇ (alias == "nirmal_argc" && (result != 0 || signature != "()")) ||
-            (alias == "nirmal_arg" && (result != 5 || signature != "(i32 %p0,ptr %p1)")) ||
-            (alias == "nirmal_write" && (result != 0 || signature != "(ptr %p0,i32 %p1)")) ||
+            (alias == "nirmal_arg" && (result != 5 ||
+                (signature != "(i32 %p0,ptr %p1)" &&
+                 !(begins(signature, "(i32 %t") &&
+                   ਟੁਕੜਾ(signature, sig_len - 9, 9) == ",ptr %p1)")))) ||
+            (alias == "nirmal_write" && (result != 0 ||
+                (signature != "(ptr %p0,i32 %p1)" &&
+                 !(begins(signature, "(ptr %p0,i32 %t") &&
+                   ਟੁਕੜਾ(signature, sig_len - 1, 1) == ")")))) ||
             (alias == "nirmal_read" && (result != 5 || signature != "(ptr %p0)")) ||
-            (alias == "nirmal_read_file" && (result != 5 || signature != "(ptr %p0,i32 %p1,ptr %p2)")) ||
+            (alias == "nirmal_read_file" && (result != 5 ||
+                (signature != "(ptr %p0,i32 %p1,ptr %p2)" &&
+                 !(begins(signature, "(ptr %p0,i32 %t") &&
+                   ਟੁਕੜਾ(signature, sig_len - 9, 9) == ",ptr %p2)")))) ||
             find_import(ir, alias) >= 0 { ਵਾਪਸ -1; }
     }
     ਜੇ index == 1024 || ਲੰਬਾਈ(name) > 11 || ਟੁਕੜਾ(name, 0, 3) != "pub" ||
