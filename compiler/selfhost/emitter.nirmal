@@ -32,6 +32,7 @@
 // Installed driver opts into whole-module validation.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਖ਼ਤਚਾਲਕ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਛੋਟਾਐਕਸ੮੬: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਛਾਂਟਚਾਲਕ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਇਕਕੇਂਦਰਚਾਲਕ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਾਇਬਰੇਰੀਚਾਲਕ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਾਂਚਪੜਾਅ: [ਪੂਰਨ੩੨; 1];
@@ -10134,6 +10135,10 @@
             ਜੇ ਛੋਟਾਐਕਸ੮੬[0] == 1 { ਵਾਪਸ 1; }
             ਛੋਟਾਐਕਸ੮੬[0] = 1;
             ਦਲੀਲਸੂਚਕ = ਦਲੀਲਸੂਚਕ + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਛੋਟਾਐਕਸ੮੬[0] == 1 && ਦਲੀਲਪਾਠ2 == "--driver-trim-compact" {
+            ਜੇ ਛਾਂਟਚਾਲਕ[0] == 1 { ਵਾਪਸ 1; }
+            ਛਾਂਟਚਾਲਕ[0] = 1;
+            ਦਲੀਲਸੂਚਕ = ਦਲੀਲਸੂਚਕ + 1;
         } ਨਹੀਂਤਾਂ ਜੇ ਪਹਿਲੀਫਾਈਲ != 0
             && ਦਲੀਲਪਾਠ2 == "--fma-contract" {
             // E174: duplicate stage0 reject karda hai.
@@ -10176,6 +10181,7 @@
             || ਫਾਈਲਨਾਂ == "--driver-strict"
             || ਫਾਈਲਨਾਂ == "--single-core"
             || ਫਾਈਲਨਾਂ == "--driver-compact-x86"
+            || ਫਾਈਲਨਾਂ == "--driver-trim-compact"
             || ਫਾਈਲਨਾਂ == "--driver-library" {
             // E174: float flag file nahi hai.
             ਫਾਈਲਸੂਚਕ = ਫਾਈਲਸੂਚਕ + 1;
@@ -10577,6 +10583,7 @@
     }
     ਕਰਸਰ[0] = 0;
     ਅਸਥਾਈ[0] = 0;
+    ਬਦਲ ਛਾਂਟਹੈ = ਝੂਠ;
     ਬਦਲ f = 0;
     ਜਦਤੱਕ f < ਕੰਮਗਿਣਤੀ[0] {
         ਬਦਲ ਭੰਡਾਰਚੱਲਦਾ = ਸੱਚ;
@@ -10643,6 +10650,11 @@
             ਨਹੀਂਤਾਂ ਜੇ ਲੜੀ < 0 { ਛੋਟਾਰੂਪ = 2; ਛੋਟਾਮੁੱਲ = 0 - ਲੜੀ; }
         }
         ਰੱਖ ਜੋੜਯੋਗ = ਛੋਟਾਰੂਪ > 0 && ਅੰਦਰਕਾਲ[idx] == 1;
+        ਰੱਖ ਛਾਂਟਯੋਗ = ਛਾਂਟਚਾਲਕ[0] == 1 && ਛੋਟਾਰੂਪ > 0 && ਜੋੜਯੋਗ == ਝੂਠ;
+        ਜੇ ਛਾਂਟਯੋਗ {
+            ਲਿਖੋ("; nirmal: validation-only begin\n");
+            ਛਾਂਟਹੈ = ਸੱਚ;
+        }
         ਲਿਖੋ("define ");
         // E134: private @fN internal linkage — clang
         // inline/IPCP kar sakda hai (binary -2.4%,
@@ -10715,6 +10727,7 @@
             ਲਿਖੋ("call void @llvm.trap()\nunreachable\n");
         }
         ਲਿਖੋ("}\n");
+        ਜੇ ਛਾਂਟਯੋਗ { ਲਿਖੋ("; nirmal: validation-only end\n"); }
         ਜੇ ਛੋਟਾਰੂਪ > 0 { ਛੋਟਾਗਣਿਤਛਾਪੋ(s, idx, ਛੋਟਾਰੂਪ, ਛੋਟਾਮੁੱਲ, ਜੋੜਯੋਗ == ਝੂਠ); }
         ਜੇ ਸਖ਼ਤਚਾਲਕ[0] == 1 && ਅੰਦਰੂਨੀ { ਜੋੜਸਾਰ(s, idx); }
         f = f + 1;
@@ -10730,6 +10743,7 @@
         ਲਿਖੋ("define i32 @main(i32 %argc,ptr %argv) nounwind {\nentry:\n%has=icmp eq ptr @nirmal_set_args,null\nbr i1 %has,label %skip,label %set\nset:\ncall void @nirmal_set_args(i32 %argc,ptr %argv)\nbr label %skip\nskip:\n%r=call i32 @nirmal_entry()\nret i32 %r\n}\n");
     }
     ਅੰਤਘੋਸ਼ਣਾਵਾਂ();
+    ਜੇ ਛਾਂਟਹੈ { ਵਾਪਸ 43; }
     ਵਾਪਸ 42;
 }
 
