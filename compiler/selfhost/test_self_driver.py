@@ -304,6 +304,15 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     marker_exe = work / "compact-marker"
     compile("build", marker, marker_exe, "--compact-x86", "-O2")
     assert execute(marker_exe).stdout == (marker_text + "\n").encode()
+    bad_leaf = work / "compact-bad-leaf.nirmal"
+    bad_leaf.write_text(
+        "ਜਨਤਕ ਕੰਮ badleaf(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x+ਝੂਠ; }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+        encoding="utf-8",
+    )
+    bad_leaf_exe = work / "compact-bad-leaf"
+    compile("build", bad_leaf, bad_leaf_exe, "--compact-x86", "-O2", ok=False)
+    assert not bad_leaf_exe.exists()
     compact_forms = work / "compact-forms.nirmal"
     compact_forms.write_text(
         "ਜਨਤਕ ਕੰਮ decrement(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x-3; }\n"
