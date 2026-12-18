@@ -1351,7 +1351,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
             line = body.split("\n", 1)[0]
             ret = "ret void"
             for ty, val in (("i32","0"),("i64","0"),("i1","0"),("%x","zeroinitializer"),("ptr","null")):
-                if f"noundef {ty} @f" in line or f"define {ty} @nirmal_entry" in line:
+                if f" {ty} @f" in line or f"define {ty} @nirmal_entry" in line:
                     ret = f"ret {ty} {val}"; break
             return line + "\nentry:\n" + ret + "\n}\n"
         def trial(n):
