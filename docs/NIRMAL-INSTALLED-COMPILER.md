@@ -38,12 +38,13 @@ i32. Every intermediate value lies between the argument and the final value,
 so one checked update preserves all overflow cases. A chain that changes
 direction or contains other work continues through LLVM.
 
-Compact object and executable builds discard unreferenced validation-only
-definitions before calling Clang. The emitter checks the complete body first,
-then marks the definitions that the Nirmal driver may omit from its private
-LLVM input. Public assembly entries and IR used for local inlining are kept.
-The emit-ir command still provides the full checked IR. An input too large
-for the driver's text reader falls back to the complete private IR.
+Compact object and executable builds filter unreferenced validation-only
+IR within the packaged emitter's output buffer. The emitter still checks
+each complete body. Public assembly entries and IR used for local inlining
+reach LLVM, and emit-ir still provides the full checked IR. An emitter rebuilt
+against the ordinary application runtime may include marked definitions in
+its output. The marker strings are LLVM comments, so that full IR remains
+valid. Application builds use the ordinary runtime.
 
 The installed driver reports emitter rejections on stderr. Generic definition return diagnostics point to the return keyword in the combined source before expansion. Other function-body diagnostics include an approximate byte offset after generic expansion. Original-file line and column mapping remains future work. A failure or invalid ELF is never published. The hosted stdout flush must not report successful exit after failed writes. Output currently requires a new path; overwrite, extra link args, arbitrary exports, non-x86 targets and full stage0 CLI/diagnostic parity remain unimplemented. The direct emitter retains its existing output convention for bootstrap and differential coverage. LLVM validation is not proof that all type, ownership or language rules are complete.
 

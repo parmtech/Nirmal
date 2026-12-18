@@ -32,10 +32,10 @@ size() { wc -c < "$1" | tr -d ' '; }
 # also proves that path end to end.
 start=$(now_ms)
 if [ -n "${NIRMAL_LINKER:-}" ]; then
-    "$stage0" build "$here/emitter.nirmal" --single-core -O2 \
+    "$stage0" build "$here/emitter.nirmal" --single-core -O2 --link-arg -DNIRMAL_EMITTER_SINK \
         --linker "$NIRMAL_LINKER" -o "$out/stage1"
 else
-    "$stage0" build "$here/emitter.nirmal" --single-core -O2 \
+    "$stage0" build "$here/emitter.nirmal" --single-core -O2 --link-arg -DNIRMAL_EMITTER_SINK \
         -o "$out/stage1"
 fi
 stage1_ms=$(( $(now_ms) - start ))
@@ -62,7 +62,7 @@ stage1_emit_ms=$emit_ms
 start=$(now_ms)
 # shellcheck disable=SC2086 # linker_arg is one optional flag
 "$clang" -O2 -mllvm -unroll-threshold=100 -mllvm -inline-threshold=100 $linker_arg "$out/stage1.ll" \
-    "$compiler/src/host_io.c" -I "$compiler/src" -o "$out/stage2"
+    -DNIRMAL_EMITTER_SINK "$compiler/src/host_io.c" -I "$compiler/src" -o "$out/stage2"
 link_ms=$(( $(now_ms) - start ))
 
 emit "$out/stage2" "$out/stage2.ll"
@@ -72,7 +72,7 @@ stage2_emit_ms=$emit_ms
 start=$(now_ms)
 # shellcheck disable=SC2086 # linker_arg is one optional flag
 "$clang" -O2 -mllvm -unroll-threshold=100 -mllvm -inline-threshold=100 $linker_arg "$out/stage2.ll" \
-    "$compiler/src/host_io.c" -I "$compiler/src" -o "$out/stage3"
+    -DNIRMAL_EMITTER_SINK "$compiler/src/host_io.c" -I "$compiler/src" -o "$out/stage3"
 link3_ms=$(( $(now_ms) - start ))
 
 emit "$out/stage3" "$out/stage3.ll"

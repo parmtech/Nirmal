@@ -23,40 +23,6 @@
 ਕੰਮ ਸਾਥੀ(s: ਲਿਖਤ) -> ਤਰਕ {
     ਵਾਪਸ ਦਲੀਲਪਾਓ(s) && nh_sibling() == 0;
 }
-// The emitter has checked every body before writing a successful stage.
-// Omit only its explicitly marked, unreferenced validation definitions.
-ਕੰਮ ਛਾਂਟੋ(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
-    ਰੱਖ ir = ਫਾਈਲਪੜ੍ਹੋ(path);
-    ਰੱਖ size = ਲੰਬਾਈ(ir);
-    // The host reader caps file size. The caller can use the complete IR
-    // if a very large input cannot be read back into a text value.
-    ਜੇ size == 0 { ਵਾਪਸ 2; }
-    ਬਦਲ line = 0;
-    ਬਦਲ keep = 0;
-    ਬਦਲ dropping = ਝੂਠ;
-    ਬਦਲ found = ਝੂਠ;
-    ਜਦਤੱਕ line < size {
-        ਬਦਲ end = line;
-        ਜਦਤੱਕ end < size && ਬਾਈਟ(ir,end) != 10 { end = end + 1; }
-        ਜੇ ਬਾਈਟ(ir,line) == 59 {
-            ਰੱਖ marker = ਟੁਕੜਾ(ir,line,end-line);
-            ਜੇ marker == "; nirmal: validation-only begin" {
-                ਜੇ dropping { ਵਾਪਸ 1; }
-                ਜੇ line > keep { ਲਿਖੋ(ਟੁਕੜਾ(ir,keep,line-keep)); }
-                dropping = ਸੱਚ;
-            } ਨਹੀਂਤਾਂ ਜੇ marker == "; nirmal: validation-only end" {
-                ਜੇ dropping == ਝੂਠ { ਵਾਪਸ 1; }
-                dropping = ਝੂਠ;
-                found = ਸੱਚ;
-                keep = end + 1;
-            }
-        }
-        line = end + 1;
-    }
-    ਜੇ dropping || found == ਝੂਠ { ਵਾਪਸ 1; }
-    ਜੇ keep < size { ਲਿਖੋ(ਟੁਕੜਾ(ir,keep,size-keep)); }
-    ਵਾਪਸ 0;
-}
 ਕੰਮ ਵਰਤੋਂ() {
     ਲਿਖੋ("nirmal-self 0.1 (experimental Nirmal driver)\n");
     ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--single-core] [-O0|-O2|-O3] [-o NEW_FILE] [--clang PATH]\n");
@@ -151,15 +117,7 @@
     ਰੱਖ trim = compact && (action == "build" || action == "emit-obj");
     ਜੇ trim && ਦਲੀਲਪਾਓ("--driver-trim-compact") == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ nh_stage(out) != 0 { ਵਾਪਸ 1; }
-    ਰੱਖ emitted = nh_run(0);
-    ਜੇ emitted != 42 && (emitted != 43 || trim == ਝੂਠ) { ਵਾਪਸ 1; }
-    ਬਦਲ input = 0;
-    ਜੇ emitted == 43 {
-        ਜੇ ਸਾਥੀ("nirmal-self") == ਝੂਠ || ਦਲੀਲਪਾਓ("--internal-trim-compact") == ਝੂਠ || nh_slot(0) != 0 { ਵਾਪਸ 1; }
-        ਰੱਖ trimmed = nh_run(2);
-        ਜੇ trimmed == 0 { input = 2; }
-        ਨਹੀਂਤਾਂ ਜੇ trimmed != 2 { ਵਾਪਸ 1; }
-    }
+    ਜੇ nh_run(0) != 42 { ਵਾਪਸ 1; }
     ਜੇ cc >= 0 {
         ਜੇ ਦਲੀਲਪਾਓ(ਦਲੀਲ(cc)) == ਝੂਠ { ਵਾਪਸ 1; }
     } ਨਹੀਂਤਾਂ ਜੇ ਦਲੀਲਪਾਓ("clang") == ਝੂਠ { ਵਾਪਸ 1; }
@@ -167,7 +125,7 @@
     ਜੇ opt >= 0 {
         ਜੇ ਦਲੀਲਪਾਓ(ਦਲੀਲ(opt)) == ਝੂਠ { ਵਾਪਸ 1; }
     } ਨਹੀਂਤਾਂ ਜੇ ਦਲੀਲਪਾਓ("-O0") == ਝੂਠ { ਵਾਪਸ 1; }
-    ਜੇ ਦਲੀਲਪਾਓ("-x") == ਝੂਠ || ਦਲੀਲਪਾਓ("ir") == ਝੂਠ || nh_slot(input) != 0 { ਵਾਪਸ 1; }
+    ਜੇ ਦਲੀਲਪਾਓ("-x") == ਝੂਠ || ਦਲੀਲਪਾਓ("ir") == ਝੂਠ || nh_slot(0) != 0 { ਵਾਪਸ 1; }
     ਜੇ action == "build" {
         ਜੇ ਦਲੀਲਪਾਓ("-x") == ਝੂਠ || ਦਲੀਲਪਾਓ("none") == ਝੂਠ
             || ਸਾਥੀ("nirmal-host-io.o") == ਝੂਠ || ਦਲੀਲਪਾਓ("-pthread") == ਝੂਠ
@@ -183,9 +141,6 @@
     ਵਾਪਸ nh_publish(1);
 }
 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
-    ਜੇ ਦਲੀਲਗਿਣਤੀ() == 3 && ਦਲੀਲ(1) == "--internal-trim-compact" {
-        ਵਾਪਸ ਛਾਂਟੋ(ਦਲੀਲ(2));
-    }
     ਬਦਲ result = ਚਾਲਕ();
     ਜੇ result == 2 { ਵਰਤੋਂ(); }
     ਵਾਪਸ result;

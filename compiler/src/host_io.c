@@ -27,6 +27,11 @@ enum { WRITE_CAPACITY = 64 * 1024 };
 static uint8_t write_buffer[WRITE_CAPACITY];
 static uint32_t write_used;
 static int write_ready;
+#ifdef NIRMAL_EMITTER_SINK
+static int discard_output;
+static const char begin_validation[] = "; nirmal: validation-only begin\n";
+static const char end_validation[] = "; nirmal: validation-only end\n";
+#endif
 
 // Caller holds stdout's POSIX stdio lock. Do not call this directly
 // without the lock, including during exit.
@@ -63,6 +68,22 @@ int32_t nirmal_write(const uint8_t *data, int32_t len) {
     // flockfile is provided by the existing hosted libc; no new link
     // dependency is needed for otherwise single-threaded applications.
     flockfile(stdout);
+#ifdef NIRMAL_EMITTER_SINK
+    if ((size_t)len == sizeof(begin_validation)-1 &&
+        memcmp(data, begin_validation, sizeof(begin_validation)-1) == 0) {
+        discard_output = 1;
+        funlockfile(stdout);
+        return len;
+    }
+    if (discard_output) {
+        if ((size_t)len == sizeof(end_validation)-1 &&
+            memcmp(data, end_validation, sizeof(end_validation)-1) == 0) {
+            discard_output = 0;
+        }
+        funlockfile(stdout);
+        return len;
+    }
+#endif
     if (!write_ready) {
         if (signal(SIGPIPE, SIG_IGN) == SIG_ERR ||
             atexit(flush_write_at_exit) != 0) {

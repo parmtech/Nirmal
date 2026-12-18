@@ -28,8 +28,7 @@ extern const uint8_t *nirmal_arg(int32_t, int32_t *);
 
 static char **args;
 static size_t argc_, cap, length, capacity;
-enum { SLOT_COUNT = 3 };
-static char *directory, *destination, *slots[SLOT_COUNT];
+static char *directory, *destination, *slots[2];
 
 static void clear_args(void) {
     for (size_t i=0;i<argc_;++i) free(args[i]);
@@ -37,7 +36,7 @@ static void clear_args(void) {
 }
 static void cleanup(void) {
     clear_args();
-    for (int i=0;i<SLOT_COUNT;++i) {
+    for (int i=0;i<2;++i) {
         if (slots[i]) { unlink(slots[i]); free(slots[i]); slots[i]=NULL; }
     }
     if (directory) { rmdir(directory); free(directory); directory=NULL; }
@@ -120,13 +119,12 @@ int32_t nh_stage(int32_t out){
     if(!mkdtemp(pattern)){free(pattern);return error("mkdtemp");}
     directory=pattern;
     slots[0]=join(directory,"input.ll");slots[1]=join(directory,"product");
-    slots[2]=join(directory,"backend.ll");
-    if(!slots[0]||!slots[1]||!slots[2]){cleanup();return 1;}
+    if(!slots[0]||!slots[1]){cleanup();return 1;}
     if(atexit(cleanup)!=0){cleanup();return 1;}
     return 0;
 }
 int32_t nh_slot(int32_t slot){
-    if(slot<0||slot>=SLOT_COUNT||!slots[slot]||nh_begin())return 1;
+    if(slot<0||slot>1||!slots[slot]||nh_begin())return 1;
     return replace_last(strdup(slots[slot]));
 }
 
@@ -162,7 +160,7 @@ static void report_emitter_rejection(const char *path) {
 }
 
 int32_t nh_run(int32_t slot){
-    if(!argc_||!args[0][0]||slot< -1||slot>=SLOT_COUNT)return 1;
+    if(!argc_||!args[0][0]||slot< -1||slot>1)return 1;
     posix_spawn_file_actions_t actions;
     int rc=posix_spawn_file_actions_init(&actions);
     if(rc){errno=rc;error("spawn init");return -1;}
@@ -179,7 +177,7 @@ int32_t nh_run(int32_t slot){
     while(waitpid(child,&status,0)<0){if(errno==EINTR)continue;return -1;}
     int code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
     if (slot == 0 && code == 1) report_emitter_rejection(slots[slot]);
-    if (slot == 0 && code != 1 && code != 42 && code != 43)
+    if (slot == 0 && code != 1 && code != 42)
         fprintf(stderr, "nirmal-self: emitter exited unexpectedly (%d)\n", code);
     return code;
 }
