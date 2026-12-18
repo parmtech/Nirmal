@@ -1340,7 +1340,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         [second_kit / "nirmal-native", emitter_module, "--emit-object", "--with-entry"],
         env=native_env, capture_output=True, timeout=30,
     )
-    assert emitter_object.returncode == 0 and emitter_object.stdout.startswith(b"\x7fELF"), emitter_object.stderr
+    assert emitter_object.returncode == 0 and emitter_object.stdout.startswith(b"\x7fELF"), (emitter_object.returncode, emitter_object.stderr, len(emitter_object.stdout))
 
     # The hosted object delegates process startup and exit to a Nirmal caller.
     rebuilt_backend = second_kit / "nirmal-native"
