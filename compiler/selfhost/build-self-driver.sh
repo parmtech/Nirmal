@@ -23,7 +23,7 @@ from pathlib import Path
 c=Path(sys.argv[1]).read_text()
 ir=Path(sys.argv[2]).read_text()
 aliases=re.findall(r"^#define nh_\w+ (pub\d+)$",c,re.M)
-assert len(aliases)==9 and len(set(aliases))==9
+assert len(aliases)==10 and len(set(aliases))==10
 for name in aliases:
     assert re.search(r"declare i32 @"+name+r"\(",ir),name
 PY
