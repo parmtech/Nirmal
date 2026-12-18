@@ -190,6 +190,20 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     )
     assert b"invalid function body" in compile("check", generic, ok=False).stderr
 
+    # A direct scalar parameter needs no stack slot.
+    # Taking its address still needs addressable storage.
+    direct = work / "direct-scalars.nirmal"
+    body = "ਕੰਮ ਜੋੜ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਰੱਖ y = x + 1; ਵਾਪਸ y+y; }\n"
+    call = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜੋੜ(20); }\n"
+    direct.write_text(body + call, encoding="utf-8")
+    assert compile("emit-ir", direct).stdout.count(b"=alloca ") == 1
+    compile("build", direct, work / "direct-scalars", "-O0")
+    execute(work / "direct-scalars")
+    direct.write_text(body.replace("x + 1", "*(&x) + 1") + call, encoding="utf-8")
+    assert compile("emit-ir", direct).stdout.count(b"=alloca ") == 2
+    compile("build", direct, work / "borrowed-scalar", "-O0")
+    execute(work / "borrowed-scalar")
+
     missing_return=work/"missing-return.nirmal"
     missing_return.write_text("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 42; }\n",encoding="utf-8")
     assert b"missing return in function body" in compile("check",missing_return,ok=False).stderr
@@ -257,7 +271,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     compact.write_text(leaf + ordinary + entry, encoding="utf-8")
     assert b"module asm" not in compile("emit-ir", compact).stdout
     compact_ir = compile("emit-ir", compact, None, "--compact-x86").stdout
-    compact_symbol = re.search(rb"define available_externally i32 @(pub\d+)\(i32 %p0\)", compact_ir)
+    compact_symbol = re.search(rb"define available_externally i32 @(pub\d+)\(i32 %[pt]\w+\)", compact_ir)
     assert compact_symbol and b"addl $3,%eax" in compact_ir and b"1: ud2" in compact_ir
     assert compact_ir.count(b"module asm") == 1
     assert re.search(rb"define i32 @pub\d+\(i32", compact_ir), "multiplication must use LLVM"
@@ -335,7 +349,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
             forms_symbols[asm[2]] = asm[1].decode()
     assert forms_symbols.keys() == {b"subl $3", b"addl %esi", b"subl %esi", b"addl $7", b"subl $7"}
     assert forms_ir.count(b"module asm") == 5
-    assert re.search(rb"define i32 @pub\d+\(i32 %p0,i32 %p1\)", forms_ir)
+    assert re.search(rb"define i32 @pub\d+\(i32 %[pt]\w+,i32 %[pt]\w+\)", forms_ir)
     # The real public assembly entry remains present. Its checked IR body
     # should let LLVM eliminate the call from the other function at -O2.
     forms_obj = work / "compact-forms.o"
@@ -376,7 +390,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         "print(f(*args))\n"
     )
     min_i32, max_i32 = -(2**31), 2**31 - 1
-    alternating, wide = re.findall(rb"^define i32 @(pub\d+)\(i32 %p0\)", forms_ir, re.M)
+    alternating, wide = re.findall(rb"^define i32 @(pub\d+)\(i32 %[pt]\w+\)", forms_ir, re.M)
     forms_symbols[b"alternating"] = alternating.decode()
     forms_symbols[b"wide"] = wide.decode()
     boundaries = {

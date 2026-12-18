@@ -2906,7 +2906,7 @@ mod linux {
         assert_eq!(emitted.status.code(), Some(42), "internal emit");
         let ir = String::from_utf8_lossy(&emitted.stdout);
         assert!(
-            ir.contains("define internal noundef i32 @f0(i32 noundef %p0)")
+            ir.contains("define internal noundef i32 @f0(i32 noundef %")
                 && ir.contains("define i32 @pub")
                 && ir.contains("define i32 @nirmal_entry()"),
             "internal linkage form: {ir}"
