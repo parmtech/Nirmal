@@ -38,6 +38,14 @@ i32. Every intermediate value lies between the argument and the final value,
 so one checked update preserves all overflow cases. A chain that changes
 direction or contains other work continues through LLVM.
 
+An unreferenced compact leaf with a body consisting of exactly the
+five tokens of a two-operand return can be checked directly by its
+validated signature and exact token pattern. The checked assembly is
+then emitted without generating a validation-only LLVM body.
+Referenced leaves and other function shapes still use the ordinary
+checker and LLVM emission. Functions without a loop keep their tokens
+for leaf recognition and skip the loop-only binding and write analysis.
+
 Compact object and executable builds filter unreferenced validation-only
 IR within the packaged emitter's output buffer. The emitter still checks
 each complete body. Public assembly entries and IR used for local inlining
