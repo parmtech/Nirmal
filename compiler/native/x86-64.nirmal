@@ -4226,6 +4226,7 @@
                 shown = shown + 1;
             }
             backend_put(10);
+            backend_flush();
             ਵਾਪਸ 2;
         }
         ਵਾਪਸ write_object(ir, object_entry_name(mode), mode == 7, 16, 8);
