@@ -18,6 +18,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_epoch: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_body_at: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ fail_at: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fail_code: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_stores_scanned: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_store_count: [ਕੁਦਰਤੀ੮; 9216];
 // Private module storage lives in one zero-filled ELF section.
@@ -2353,7 +2354,7 @@
         ਜੇ begins(next, "br label ") {
             ਰੱਖ target = slot_id(ਟੁਕੜਾ(next, 9, ਲੰਬਾਈ(next) - 9), 76);
             ਜੇ end + 1 == tail {
-                ਜੇ target != join { ਵਾਪਸ -1; }
+                ਜੇ target != join { fail_code[0] = 2; ਵਾਪਸ -1; }
                 branched = ਸੱਚ;
                 at = tail;
             } ਨਹੀਂਤਾਂ {
@@ -2439,14 +2440,14 @@
         ਰੱਖ end = find_byte(ir, at, 10);
         ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
         ਜੇ begins(line, "ret ") {
-            ਜੇ end + 1 != limit || !emit_return_value(line) { ਵਾਪਸ -1; }
+            ਜੇ end + 1 != limit || !emit_return_value(line) { fail_code[0] = 8; ਵਾਪਸ -1; }
             // The exit syscall used by the entry function may return on error.
             ਜੇ !is_helper[0] { emit(2831, 2); }
             ਵਾਪਸ 0;
         }
         ਜੇ begins(line, "br label ") {
             ਰੱਖ target = slot_id(ਟੁਕੜਾ(line, 9, ਲੰਬਾਈ(line) - 9), 76);
-            ਜੇ target < 0 { ਵਾਪਸ -1; }
+            ਜੇ target < 0 { fail_code[0] = 1; ਵਾਪਸ -1; }
             ਜੇ end + 1 == limit {
                 ਜੇ target != join { ਵਾਪਸ -1; }
                 ਵਾਪਸ 1;
@@ -2457,10 +2458,10 @@
             ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, label_end - end - 1));
             ਜੇ target == following && has_loop_back_edge(ir, label_end + 1, target, limit) {
                 at = emit_inner_loop(ir, label_end + 1, target, limit, join, depth);
-                ਜੇ at < 0 { ਵਾਪਸ -1; }
+                ਜੇ at < 0 { fail_code[0] = 3; ਵਾਪਸ -1; }
                 block = short_join_label[0];
             } ਨਹੀਂਤਾਂ {
-                ਜੇ !enter_region_fallthrough(ir, end + 1, label_end, limit, target, join) { ਵਾਪਸ -1; }
+                ਜੇ !enter_region_fallthrough(ir, end + 1, label_end, limit, target, join) { fail_code[0] = 4; ਵਾਪਸ -1; }
                 block = target;
                 at = label_end + 1;
             }
@@ -2471,7 +2472,7 @@
             ਜੇ nested == 0 {
                 nested = emit_two_arm_region(ir, line, label_end + 1, following, limit, join, depth, ਝੂਠ);
             }
-            ਜੇ nested < 0 || nested > limit { ਵਾਪਸ -1; }
+            ਜੇ nested < 0 || nested > limit { fail_code[0] = 5; ਵਾਪਸ -1; }
             ਜੇ nested > 0 {
                 block = short_join_label[0];
                 at = nested;
@@ -4239,6 +4240,8 @@
     ਜੇ mode == 18 { ਵਾਪਸ write_ap_trampoline(); }
     ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 || mode == 7 || mode == 14 {
         ਜੇ !translate_object(ir, mode) {
+            backend_put(48 + fail_code[0]);
+            backend_put(32);
             ਬਦਲ at = fail_at[0];
             ਜੇ at < 100000 { ਵਾਪਸ 2; }
             ਬਦਲ shown = 0;
