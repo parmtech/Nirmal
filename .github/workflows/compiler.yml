@@ -195,7 +195,12 @@ jobs:
         run: |
           set -euo pipefail
           sh compiler/selfhost/build-self-driver.sh results/bootstrap results/self-compiler
-          python3 compiler/selfhost/test_self_driver.py results/self-compiler "$PWD" | tee results/self-driver.log
+          if ! python3 compiler/selfhost/test_self_driver.py results/self-compiler "$PWD" > results/self-driver.log 2>&1; then
+            tail -c 3500 results/self-driver.log | sed 's/%/%25/g; s/\r/%0D/g' | awk 'BEGIN{ORS="%0A"} {print}' | sed 's/^/::error title=self-driver failure::/'
+            cat results/self-driver.log
+            exit 1
+          fi
+          cat results/self-driver.log
           grep '^SELF_DRIVER_PASS ' results/self-driver.log | sed 's/^/::notice title=Nirmal installed compiler::/'
       - name: Boot native-compiled Nirmal payloads
         run: |
