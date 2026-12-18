@@ -194,7 +194,7 @@ jobs:
       - name: Build and verify Nirmal-written installed compiler driver
         run: |
           set -euo pipefail
-          if ! sh compiler/selfhost/build-self-driver.sh results/bootstrap results/self-compiler > results/build-self-driver.log 2>&1; then
+          if ! sh -x compiler/selfhost/build-self-driver.sh results/bootstrap results/self-compiler > results/build-self-driver.log 2>&1; then
             tail -c 3500 results/build-self-driver.log | sed 's/%/%25/g; s/\r/%0D/g' | awk 'BEGIN{ORS="%0A"} {print}' | sed 's/^/::error title=build-self-driver failure::/'
             cat results/build-self-driver.log
             exit 1
