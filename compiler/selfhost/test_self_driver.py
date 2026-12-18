@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Installed selfhost driver end-to-end test, with no Rust invocation."""
 import ctypes
+from decimal import Decimal, localcontext
 import os
 from pathlib import Path
 import re
 import signal
+import struct
 import shutil
 import subprocess
 import sys
@@ -18,14 +20,14 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     work=Path(tmp)
     installed=work/"installed"
     installed.mkdir()
-    for name in ("nirmal-self","nirmal-emitter","nirmal-host-io.o"):
+    for name in ("nirmal-self","nirmal-emitter","nirmal-host-io.o","nirmal-native","nirmal-link"):
         shutil.copy2(kit/name,installed/name)
     driver=installed/"nirmal-self"
     env=dict(os.environ,PATH="/usr/bin:/bin")
     env.pop("RUSTUP_TOOLCHAIN",None)
     env.pop("RUSTC",None)
     env.pop("CARGO",None)
-    def run(*args,ok=True):
+    def run(*args,ok=True,env=env):
         p=subprocess.run([str(driver),*map(str,args)],cwd=work,env=env,capture_output=True,timeout=120)
         assert (p.returncode==0)==ok,(args,p.returncode,p.stdout[-300:],p.stderr[-300:])
         return p
@@ -40,6 +42,20 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     good=work/"ਪਹਿਲੀ file.nirmal"
     good.write_text('ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਲਿਖੋ("ਸਤਿ\\n"); ਵਾਪਸ 42; }\n',encoding="utf-8")
     run("--version")
+    bridge = root / "compiler/selfhost/driver_posix.c"
+    driver_ir = kit / "driver.ll"
+    run("--check-host-abi", bridge, driver_ir)
+    duplicate_bridge = work / "duplicate-abi.c"
+    duplicate_bridge.write_bytes(
+        bridge.read_bytes().replace(b"#define nh_byte pub1110518",
+                                    b"#define nh_byte pub2914340", 1)
+    )
+    run("--check-host-abi", duplicate_bridge, driver_ir, ok=False)
+    missing_decl = work / "missing-abi.ll"
+    missing_decl.write_bytes(
+        driver_ir.read_bytes().replace(b"declare i32 @pub1110518(", b"declare i64 @pub1110518(", 1)
+    )
+    run("--check-host-abi", bridge, missing_decl, ok=False)
     compile("check",good)
     ir=work/"output.ll"
     compile("emit-ir",good,ir,"--entry","ਮੁੱਖ")
@@ -48,10 +64,545 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     obj=work/"output.o"
     compile("emit-obj",good,obj,"-O2")
     assert obj.read_bytes()[:4]==b"\x7fELF"
+    # Keep private callbacks reachable and expose predictable native symbols.
+    callbacks = work / "callbacks.nirmal"
+    callbacks.write_text(
+        "ਕੰਮ ਅੰਦਰਲਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + 1; }\n"
+        "ਕੰਮ ਨਤੀਜਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅੰਦਰਲਾ(x) + 1; }\n"
+        "ਕੰਮ ਦੂਜਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x - 2; }\n"
+        "ਕੰਮ ਗ਼ਲਤ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }\n", encoding="utf-8")
+    exports = ("--export", "ਨਤੀਜਾ=plus_two", "--export", "ਦੂਜਾ=minus_two")
+    exported_ir = compile("emit-ir", callbacks, None, *exports).stdout
+    assert b"define i32 @nirmal_export_plus_two" in exported_ir
+    assert b"define i32 @nirmal_export_minus_two" in exported_ir
+    assert b"define i32 @nirmal_entry" not in exported_ir
+    exported_obj = work / "exports.o"
+    compile("emit-obj", callbacks, exported_obj, *exports, "-O2")
+    exported_lib = work / "exports.so"
+    subprocess.run([clang, "-shared", exported_obj, "-o", exported_lib], check=True, timeout=15)
+    api = ctypes.CDLL(str(exported_lib))
+    assert api.nirmal_export_plus_two(40) == 42
+    assert api.nirmal_export_minus_two(44) == 42
+
+    module = work / "module-exports.nirmal"
+    module.write_text(
+        "ਮੋਡੀਊਲ ਹਿਸਾਬ;\nਕੰਮ ਕੱਢੋ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + 2; }\n",
+        encoding="utf-8",
+    )
+    module_ir = compile("emit-ir", module, None, "--export", "ਹਿਸਾਬ::ਕੱਢੋ=module_callback").stdout
+    assert b"define i32 @nirmal_export_module_callback" in module_ir
+    assert b"define i32 @nirmal_export_module_callback" not in (
+        compile("emit-ir", module, None, "--export", "ਕੱਢੋ=module_callback", ok=False).stdout
+    )
+
+    # The existing kernel bootstrap needs both its entry and a callback.
+    boot = root / "kernel/boot.nirmal"
+    boot_flags = ("--entry", "ਮੁੱਖ", "--export", "ਸੁਨੇਹਾ=boot_byte")
+    boot_ir = compile("emit-ir", boot, None, *boot_flags).stdout
+    assert b"define i32 @nirmal_entry(" in boot_ir
+    assert b"define i32 @nirmal_export_boot_byte(" in boot_ir
+    assert b"define i32 @main(" not in boot_ir
+    boot_obj = work / "boot.o"
+    compile("emit-obj", boot, boot_obj, *boot_flags, "-O2")
+    assert subprocess.check_output(["nm", "-u", boot_obj]) == b""
+
+    for i, invalid in enumerate((
+        ("ਨਤੀਜਾ",), ("ਨਤੀਜਾ=1bad",), ("ਅਣਜਾਣ=probe",), ("ਗ਼ਲਤ=probe",),
+        ("ਨਤੀਜਾ=same", "ਦੂਜਾ=same"), ("ਨਤੀਜਾ=first", "ਨਤੀਜਾ=second"),
+    )):
+        target = work / f"bad-export-{i}.o"
+        flags = [part for spec in invalid for part in ("--export", spec)]
+        rejected = compile("emit-obj", callbacks, target, *flags, ok=False)
+        assert rejected.stdout == b"" and not target.exists()
+    foreign = work / "foreign-symbol.nirmal"
+    foreign.write_text(
+        "ਬਾਹਰੀ ਕੰਮ ਖਾਲੀਕਰ(stream: *ਬਦਲ ਪੂਰਨ੮) -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ ਅੱਖਰਲਿਖ(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n"
+        "    ਰੱਖ stream: *ਬਦਲ ਪੂਰਨ੮ = ਖਾਲੀਪਤਾ;\n"
+        "    ਜੇ ਅੱਖਰਲਿਖ(42) != 42 || ਖਾਲੀਕਰ(stream) != 0 { ਵਾਪਸ 1; }\n"
+        "    ਵਾਪਸ 42;\n"
+        "}\n", encoding="utf-8",
+    )
+    bindings = ("--extern-symbol", "ਖਾਲੀਕਰ=fflush", "--extern-symbol", "ਅੱਖਰਲਿਖ=putchar")
+    bound_ir = compile("emit-ir", foreign, None, "--entry", "ਮੁੱਖ", *bindings).stdout
+    assert b"declare i32 @fflush(ptr)" in bound_ir
+    assert b"declare i32 @putchar(i32)" in bound_ir
+    bound = work / "foreign-bound"
+    compile("build", foreign, bound, *bindings, "-O2")
+    assert execute(bound).stdout == b"*"
+
+    for i, invalid in enumerate((
+        ("ਮੁੱਖ=puts",), ("ਨਹੀਂਹੈ=puts",), ("ਅੱਖਰਲਿਖ=0invalid",),
+        ("ਅੱਖਰਲਿਖ=nirmal_write",), ("ਅੱਖਰਲਿਖ=f17",), ("ਅੱਖਰਲਿਖ=malloc",),
+        ("ਅੱਖਰਲਿਖ=putchar", "ਅੱਖਰਲਿਖ=getchar"), ("ਅੱਖਰਲਿਖ=putchar", "ਖਾਲੀਕਰ=putchar"),
+    )):
+        target = work / f"bad-foreign-{i}.o"
+        args = [part for spec in invalid for part in ("--extern-symbol", spec)]
+        rejected = compile("emit-obj", foreign, target, *args, ok=False)
+        assert rejected.stdout == b"" and not target.exists()
+
     exe=work/"binary ; $(touch INJECTED)"
     compile("build",good,exe,"-O2")
     assert execute(exe).stdout=="ਸਤਿ\n".encode()
     assert not (work/"INJECTED").exists()
+    # The experimental native path must work with no tools on PATH.
+    native_env = dict(env, PATH="")
+    native_backend = installed / "nirmal-native"
+    assert subprocess.check_output(["nm", "-u", native_backend]) == b""
+    assert b"INTERP" not in subprocess.check_output(["readelf", "-Wl", native_backend])
+    assert b"NEEDED" not in subprocess.check_output(["readelf", "-Wd", native_backend])
+    native_obj = work / "native-exports.o"
+    object_args = ["emit-obj", callbacks, "--native", *exports, "-o", native_obj]
+    compiled = subprocess.run([driver, *object_args], cwd=work, env=native_env,
+                              capture_output=True, timeout=10)
+    assert compiled.returncode == 0, compiled.stderr
+    object_bytes = native_obj.read_bytes()
+    assert object_bytes[:7] == b"\x7fELF\x02\x01\x01"
+    assert object_bytes[16:20] == b"\x01\x00\x3e\x00"
+    assert native_obj.stat().st_mode & 0o111 == 0
+    assert subprocess.check_output(["nm", "-u", native_obj]) == b""
+    symbols = subprocess.check_output(["nm", "-g", "--defined-only", native_obj])
+    assert {line.split()[-1] for line in symbols.splitlines()} == {
+        b"nirmal_export_plus_two", b"nirmal_export_minus_two"
+    }
+    native_lib = work / "native-exports.so"
+    subprocess.run([clang, "-shared", native_obj, "-o", native_lib], check=True, timeout=15)
+    native_api = ctypes.CDLL(str(native_lib))
+    for argument in range(-128, 128):
+        assert native_api.nirmal_export_plus_two(argument) == api.nirmal_export_plus_two(argument) == argument + 2
+        assert native_api.nirmal_export_minus_two(argument) == api.nirmal_export_minus_two(argument) == argument - 2
+    rebuilt_obj = work / "repeated-native-exports.o"
+    compiled = subprocess.run([driver, *object_args[:-1], rebuilt_obj], cwd=work, env=native_env,
+                              capture_output=True, timeout=10)
+    assert compiled.returncode == 0 and rebuilt_obj.read_bytes() == object_bytes
+    # The generated object exceeds the backend's syscall output buffer.
+    long_export_ir = work / "native-long-export.ll"
+    long_alias = b"a" * 40000
+    long_export_ir.write_bytes(exported_ir.replace(b"nirmal_export_plus_two", b"nirmal_export_" + long_alias))
+    long_object = work / "native-long-export.o"
+    with long_object.open("wb") as output:
+        buffered = subprocess.run([native_backend, long_export_ir, "--emit-object"], cwd=work,
+                                  env=native_env, stdout=output, stderr=subprocess.PIPE, timeout=10)
+    assert buffered.returncode == 0, buffered.stderr
+    assert b"nirmal_export_" + long_alias + b"\0" in long_object.read_bytes()
+    with open("/dev/full", "wb") as full:
+        failed_output = subprocess.run([native_backend, long_export_ir, "--emit-object"], cwd=work,
+                                       env=native_env, stdout=full, stderr=subprocess.PIPE, timeout=10)
+    assert failed_output.returncode == 1
+    host_source = work / "native-consumer.c"
+    host_source.write_text(
+        "extern int nirmal_export_plus_two(int);\n"
+        "int main(void) { return nirmal_export_plus_two(40); }\n"
+    )
+    host_obj = work / "native-consumer.o"
+    subprocess.run([clang, "-c", host_source, "-o", host_obj], check=True, timeout=15)
+    linked = work / "native-object-linked"
+    subprocess.run([clang, host_obj, native_obj, "-o", linked], check=True, timeout=15)
+    execute(linked, 42)
+    run(*object_args, ok=False)
+    assert native_obj.read_bytes() == object_bytes
+    no_exports = work / "native-no-exports.o"
+    rejected_obj = run("emit-obj", callbacks, "--native", "-o", no_exports, ok=False)
+    assert b"native backend does not support this IR" in rejected_obj.stderr
+    assert not no_exports.exists()
+
+    importer = work / "native-importer.nirmal"
+    importer.write_text(
+        "ਬਾਹਰੀ ਕੰਮ minus(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ plus(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ unused(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n"
+        "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ plus(x) + plus(x) - minus(x); }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ f(36); }\n",
+        encoding="utf-8",
+    )
+    imports = ("--extern-symbol", "plus=nirmal_export_plus_two",
+               "--extern-symbol", "minus=nirmal_export_minus_two",
+               "--extern-symbol", "unused=unreferenced")
+    import_obj = work / "native-importer.o"
+    compiled = subprocess.run(
+        [driver, "emit-obj", importer, "--native", "--export", "f=consumer", *imports, "-o", import_obj],
+        cwd=work, env=native_env, capture_output=True, timeout=10
+    )
+    assert compiled.returncode == 0, compiled.stderr
+    undefined = subprocess.check_output(["nm", "-u", import_obj])
+    assert {line.split()[-1] for line in undefined.splitlines()} == {
+        b"nirmal_export_plus_two", b"nirmal_export_minus_two"
+    }
+    relocations = subprocess.check_output(["readelf", "-Wr", import_obj])
+    assert relocations.count(b"R_X86_64_PLT32") == 3
+    assert relocations.count(b"nirmal_export_plus_two - 4") == 2
+    assert relocations.count(b"nirmal_export_minus_two - 4") == 1
+    import_lib = work / "native-imports.so"
+    subprocess.run([clang, "-shared", "-Wl,-z,defs", import_obj, native_obj, "-o", import_lib],
+                   check=True, timeout=15)
+    imported_api = ctypes.CDLL(str(import_lib))
+    for argument in range(-128, 128):
+        assert imported_api.nirmal_export_consumer(argument) == argument + 6
+    missing = subprocess.run([clang, "-shared", "-Wl,-z,defs", import_obj, "-o", work / "missing-provider.so"],
+                             capture_output=True, timeout=15)
+    assert missing.returncode != 0 and b"nirmal_export_plus_two" in missing.stderr
+    no_link = work / "native-unresolved-executable"
+    refused = run("build", importer, "--native", *imports, "-o", no_link, ok=False)
+    assert b"native backend does not support this IR" in refused.stderr and not no_link.exists()
+    for collision in (("--export", "f=plus_two", *imports), (*imports, "--export", "f=plus_two")):
+        refused = compile("emit-ir", importer, None, *collision, ok=False)
+        assert refused.stdout == b"" and b"emitter rejected" in refused.stderr
+
+    import_ir = compile("emit-ir", importer, None, "--export", "f=consumer", *imports).stdout
+    assert import_ir.count(b"declare i32 @nirmal_export_plus_two(i32)") == 1
+    bad_import_ir = work / "native-wrong-import-arity.ll"
+    bad_import_ir.write_bytes(import_ir.replace(b"declare i32 @nirmal_export_plus_two(i32)",
+                                               b"declare i32 @nirmal_export_plus_two(i32,i32)"))
+    refused = subprocess.run([installed / "nirmal-native", bad_import_ir, "--emit-object"],
+                             cwd=work, env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and refused.stdout == b""
+
+    # Link a freestanding native entry object with a separately compiled library.
+    for label, extra in (("entry", ()), ("entry-with-export", ("--export", "f=entry_callback"))):
+        entry_obj = work / f"{label}.o"
+        built = subprocess.run(
+            [driver, "emit-obj", importer, "--native", "--entry", "ਮੁੱਖ", *imports, *extra, "-o", entry_obj],
+            cwd=work, env=native_env, capture_output=True, timeout=10
+        )
+        assert built.returncode == 0, built.stderr
+        symbols = subprocess.check_output(["nm", "-g", "--defined-only", entry_obj])
+        expected_symbols = {b"_start", b"nirmal_export_entry_callback"} if extra else {b"_start"}
+        assert {line.split()[-1] for line in symbols.splitlines()} == expected_symbols
+        executable = work / label
+        subprocess.run(["ld", "-pie", "--no-dynamic-linker", "-e", "_start",
+                        entry_obj, native_obj, "-o", executable], check=True, timeout=15)
+        execute(executable, 42)
+        segments = subprocess.check_output(["readelf", "-Wl", executable])
+        assert b"INTERP" not in segments
+        stack = next(line for line in segments.splitlines() if b"GNU_STACK" in line)
+        assert stack.split()[-2] == b"RW"
+        assert b"NEEDED" not in subprocess.check_output(["readelf", "-Wd", executable])
+    standalone_source = work / "native-standalone.nirmal"
+    standalone_source.write_text("ਕੰਮ ਸ਼ੁਰੂ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n", encoding="utf-8")
+    standalone_obj = work / "native-standalone.o"
+    built = subprocess.run(
+        [driver, "emit-obj", standalone_source, "--native", "--entry", "ਸ਼ੁਰੂ", "-o", standalone_obj],
+        cwd=work, env=native_env, capture_output=True, timeout=10
+    )
+    assert built.returncode == 0, built.stderr
+    standalone = work / "native-standalone"
+    subprocess.run(["ld", "-static", "-e", "_start", standalone_obj, "-o", standalone],
+                   check=True, timeout=15)
+    execute(standalone, 42)
+
+    bridge_source = work / "three native objects.nirmal"
+    bridge_source.write_text(
+        "ਬਾਹਰੀ ਕੰਮ consume(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ consume(36); }\n", encoding="utf-8"
+    )
+    bridge_obj = work / "three native objects.o"
+    built = subprocess.run(
+        [driver, "emit-obj", bridge_source, "--native", "--entry", "ਮੁੱਖ",
+         "--extern-symbol", "consume=nirmal_export_consumer", "-o", bridge_obj],
+        cwd=work, env=native_env, capture_output=True, timeout=10
+    )
+    assert built.returncode == 0, built.stderr
+    for label, inputs in (
+        ("native-linked-alone", [standalone_obj]),
+        ("native-linked-forward", [work / "entry.o", native_obj]),
+        ("native-linked-reverse", [native_obj, work / "entry.o"]),
+        ("native-linked-three", [bridge_obj, native_obj, import_obj]),
+    ):
+        target = work / label
+        result = subprocess.run([driver, "link", *inputs, "-o", target], cwd=work,
+                                env=native_env, capture_output=True, timeout=10)
+        assert result.returncode == 0, result.stderr
+        assert target.stat().st_mode & 0o100
+        execute(target, 42)
+        segments = subprocess.check_output(["readelf", "-Wl", target])
+        assert b"INTERP" not in segments
+        assert next(line for line in segments.splitlines() if b"GNU_STACK" in line).split()[-2] == b"RW"
+    linked_bytes = (work / "native-linked-three").read_bytes()
+    rebuilt = work / "native-linked-repeat"
+    run("link", bridge_obj, native_obj, import_obj, "-o", rebuilt)
+    assert rebuilt.read_bytes() == linked_bytes
+    run("link", bridge_obj, native_obj, import_obj, "-o", rebuilt, ok=False)
+    assert rebuilt.read_bytes() == linked_bytes
+    linker = installed / "nirmal-link"
+    assert subprocess.check_output(["nm", "-u", linker]) == b""
+    assert b"INTERP" not in subprocess.check_output(["readelf", "-Wl", linker])
+    assert b"NEEDED" not in subprocess.check_output(["readelf", "-Wd", linker])
+    self_linked = work / "self-linked native linker"
+    built = subprocess.run([driver, "link", kit / "native-link-runtime.o", kit / "native-link.o",
+                            "-o", self_linked], cwd=work, env=native_env, capture_output=True, timeout=10)
+    assert built.returncode == 0, built.stderr
+    assert self_linked.read_bytes() == linker.read_bytes()
+    program_headers = subprocess.check_output(["readelf", "-Wl", self_linked])
+    load_permissions = [line.split()[6:-1] for line in program_headers.splitlines()
+                        if line.split() and line.split()[0] == b"LOAD"]
+    assert load_permissions == [[b"R", b"E"], [b"R"], [b"RW"]]
+    reproduced = subprocess.run([self_linked, bridge_obj, native_obj, import_obj], cwd=work,
+                                env=native_env, capture_output=True, timeout=10)
+    assert reproduced.returncode == 0 and reproduced.stdout == linked_bytes
+    llvm_obj = bytearray((kit / "native-link.o").read_bytes())
+    shoff = int.from_bytes(llvm_obj[40:48], "little")
+    shnum = int.from_bytes(llvm_obj[60:62], "little")
+    rela_header = next(shoff + i * 64 for i in range(1, shnum)
+                       if int.from_bytes(llvm_obj[shoff+i*64+4:shoff+i*64+8], "little") == 4)
+    rela_offset = int.from_bytes(llvm_obj[rela_header+24:rela_header+32], "little")
+    llvm_obj[rela_offset+20:rela_offset+24] = (2147483647).to_bytes(4, "little")
+    bad_llvm_addend = work / "invalid LLVM relocation addend.o"
+    bad_llvm_addend.write_bytes(llvm_obj)
+    refused_llvm = subprocess.run([linker, kit / "native-link-runtime.o", bad_llvm_addend],
+                                  cwd=work, env=native_env, capture_output=True, timeout=10)
+    assert refused_llvm.returncode == 2 and refused_llvm.stdout == b""
+    with open("/dev/full", "wb") as full:
+        failed_write = subprocess.run([linker, bridge_obj, native_obj, import_obj], cwd=work,
+                                      env=native_env, stdout=full, stderr=subprocess.PIPE, timeout=10)
+    assert failed_write.returncode == 1
+    oversized = work / "oversized.o"
+    oversized.write_bytes((work / "entry.o").read_bytes().ljust(2097153, b"\0"))
+    invalid_input = subprocess.run([linker, oversized, native_obj], cwd=work,
+                                   env=native_env, capture_output=True, timeout=10)
+    assert invalid_input.returncode == 2 and invalid_input.stdout == b""
+
+    corrupt_obj = work / "invalid-section-range.o"
+    corrupted = bytearray((work / "entry.o").read_bytes())
+    sections = int.from_bytes(corrupted[40:48], "little")
+    text_size_at = sections + 64 + 32
+    corrupted[text_size_at:text_size_at + 8] = (2**32 - 1).to_bytes(8, "little")
+    corrupt_obj.write_bytes(corrupted)
+    for label, inputs in (
+        ("missing-symbol", [bridge_obj]),
+        ("missing-entry", [native_obj]),
+        ("duplicate-definition", [work / "entry.o", native_obj, native_obj]),
+        ("corrupt-section", [corrupt_obj, native_obj]),
+    ):
+        target = work / f"rejected-{label}"
+        refused = run("link", *inputs, "-o", target, ok=False)
+        assert b"native linker rejected" in refused.stderr and not target.exists()
+
+    for name, body, expected in (
+        ("literal", "ਵਾਪਸ 42;", 42),
+        ("slots", "ਰੱਖ x = 40; ਰੱਖ y = x | 2; ਵਾਪਸ y;", 42),
+        ("signed", "ਰੱਖ x = -18; ਵਾਪਸ x & 255;", 238),
+        ("xor", "ਰੱਖ x = 170; ਵਾਪਸ x ^ 128;", 42),
+        ("add", "ਰੱਖ x = 40; ਵਾਪਸ x + 2;", 42),
+        ("sub", "ਰੱਖ x = 49; ਵਾਪਸ x - 7;", 42),
+        ("mul", "ਰੱਖ x = 21; ਵਾਪਸ x * 2;", 42),
+        ("guards", "ਰੱਖ x = 20; ਰੱਖ y = x + 1; ਵਾਪਸ y * 2;", 42),
+        ("overflow", "ਰੱਖ x = 2147483647; ਵਾਪਸ x + 1;", -signal.SIGILL),
+        ("underflow", "ਰੱਖ x = -2147483648; ਵਾਪਸ x - 1;", -signal.SIGILL),
+        ("mul-overflow", "ਰੱਖ x = 1073741824; ਵਾਪਸ x * 2;", -signal.SIGILL),
+        ("variable-add", "ਰੱਖ x = -10; ਰੱਖ y = 52; ਵਾਪਸ x + y;", 42),
+        ("variable-sub", "ਰੱਖ x = 19; ਰੱਖ y = -23; ਵਾਪਸ x - y;", 42),
+        ("variable-mul", "ਰੱਖ x = -6; ਰੱਖ y = -7; ਵਾਪਸ x * y;", 42),
+        ("variable-chain", "ਰੱਖ x = -6; ਰੱਖ y = -7; ਰੱਖ z = x * y; ਵਾਪਸ z + x - y;", 43),
+        ("variable-add-overflow", "ਰੱਖ x = 2147483647; ਰੱਖ y = 1; ਵਾਪਸ x + y;", -signal.SIGILL),
+        ("variable-sub-overflow", "ਰੱਖ x = -2147483648; ਰੱਖ y = 1; ਵਾਪਸ x - y;", -signal.SIGILL),
+        ("variable-mul-overflow", "ਰੱਖ x = -2147483648; ਰੱਖ y = -1; ਵਾਪਸ x * y;", -signal.SIGILL),
+        ("div-constant", "ਰੱਖ x = 84; ਵਾਪਸ x / 2;", 42),
+        ("div-variable", "ਰੱਖ x = -85; ਰੱਖ y = -2; ਵਾਪਸ x / y;", 42),
+        ("rem-negative", "ਰੱਖ x = -85; ਰੱਖ y = 2; ਵਾਪਸ x % y;", 255),
+        ("rem-negative-divisor", "ਰੱਖ x = 85; ਰੱਖ y = -2; ਵਾਪਸ x % y;", 1),
+        ("div-zero", "ਰੱਖ x = 42; ਰੱਖ y = 0; ਵਾਪਸ x / y;", -signal.SIGILL),
+        ("rem-zero", "ਰੱਖ x = 42; ਰੱਖ y = 0; ਵਾਪਸ x % y;", -signal.SIGILL),
+        ("div-overflow", "ਰੱਖ x = -2147483648; ਰੱਖ y = -1; ਵਾਪਸ x / y;", -signal.SIGILL),
+        ("rem-overflow", "ਰੱਖ x = -2147483648; ਰੱਖ y = -1; ਵਾਪਸ x % y;", -signal.SIGILL),
+        ("branch-true", "ਰੱਖ x = 20; ਜੇ x < 40 { ਵਾਪਸ x + 22; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 7; }", 42),
+        ("branch-false", "ਰੱਖ x = 20; ਜੇ x > 40 { ਵਾਪਸ 7; } ਨਹੀਂਤਾਂ { ਵਾਪਸ x + 22; }", 42),
+        ("branch-two-guards", "ਰੱਖ x = 20; ਰੱਖ y = 2; ਜੇ x > 40 { ਵਾਪਸ x * y; } ਨਹੀਂਤਾਂ { ਵਾਪਸ x + y; }", 22),
+        ("branch-skips-overflow", "ਰੱਖ x = 2147483647; ਜੇ x < 40 { ਵਾਪਸ x + 1; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 42; }", 42),
+        ("branch-traps", "ਰੱਖ x = 2147483647; ਜੇ x < 40 { ਵਾਪਸ 7; } ਨਹੀਂਤਾਂ { ਵਾਪਸ x + 1; }", -signal.SIGILL),
+        ("branch-mutation", "ਬਦਲ x = 40; ਜੇ x > 40 { x = 7; ਵਾਪਸ x; } ਨਹੀਂਤਾਂ { ਵਾਪਸ x + 2; }", 42),
+        ("join-true", "ਬਦਲ x = 20; ਜੇ x < 30 { x = x + 22; } ਨਹੀਂਤਾਂ { x = x - 20; } ਵਾਪਸ x;", 42),
+        ("join-false", "ਬਦਲ x = 20; ਜੇ x > 30 { x = x - 20; } ਨਹੀਂਤਾਂ { x = x + 22; } ਵਾਪਸ x;", 42),
+        ("join-after-true-return", "ਬਦਲ x = 20; ਜੇ x > 30 { ਵਾਪਸ 7; } ਨਹੀਂਤਾਂ { x = x + 22; } ਵਾਪਸ x;", 42),
+        ("join-after-false-return", "ਬਦਲ x = 20; ਜੇ x < 30 { x = x + 22; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 7; } ਵਾਪਸ x;", 42),
+        ("join-ignores-dead-arm", "ਬਦਲ x = 2147483647; ਜੇ x < 30 { x = x + 1; } ਨਹੀਂਤਾਂ { x = 42; } ਵਾਪਸ x;", 42),
+        ("join-traps", "ਬਦਲ x = 2147483647; ਜੇ x > 30 { x = x + 1; } ਨਹੀਂਤਾਂ { x = 42; } ਵਾਪਸ x;", -signal.SIGILL),
+        ("join-then-traps", "ਬਦਲ x = 1; ਜੇ x < 2 { x = 2147483647; } ਨਹੀਂਤਾਂ { x = 2; } ਵਾਪਸ x + 1;", -signal.SIGILL),
+        ("while-zero", "ਬਦਲ x = 2147483647; ਬਦਲ i = 1; ਜਦਤੱਕ i < 1 { x = x + 1; i = i + 1; } ਵਾਪਸ x & 255;", 255),
+        ("while-many", "ਬਦਲ i = 20; ਜਦਤੱਕ i < 42 { i = i + 1; } ਵਾਪਸ i;", 42),
+        ("while-descending", "ਬਦਲ i = 64; ਜਦਤੱਕ i > 42 { i = i - 1; } ਵਾਪਸ i;", 42),
+        ("while-traps", "ਬਦਲ x = 2147483647; ਬਦਲ i = 0; ਜਦਤੱਕ i < 1 { x = x + 1; i = i + 1; } ਵਾਪਸ x;", -signal.SIGILL),
+        ("while-arithmetic", "ਬਦਲ x = 84; ਬਦਲ i = 0; ਜਦਤੱਕ i < 2 { x = x / 2; i = i + 1; } ਵਾਪਸ x * 2;", 42),
+    ):
+        source = work / f"native-{name}.nirmal"
+        source.write_text(f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {body} }}\n", encoding="utf-8")
+        native = work / f"native-{name}"
+        reference = work / f"llvm-{name}"
+        compiled = subprocess.run([driver, "build", source, "--native", "-o", native],
+                                  cwd=work, env=native_env, capture_output=True, timeout=10)
+        assert compiled.returncode == 0, compiled.stderr
+        compile("build", source, reference)
+        assert execute(native, expected).stdout == execute(reference, expected).stdout
+        header = native.read_bytes()[:176]
+        assert header[:7] == b"\x7fELF\x02\x01\x01"
+        assert header[16:20] == b"\x03\x00\x3e\x00"
+        assert header[64:72] == b"\x01\x00\x00\x00\x05\x00\x00\x00"
+        assert header[120:128] == b"\x51\xe5\x74\x64\x06\x00\x00\x00"
+
+    for name, helper, entry, expected in (
+        ("no-args", "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "ਵਾਪਸ f();", 42),
+        ("checked", "ਕੰਮ f(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }", "ਵਾਪਸ f(20,22);", 42),
+        ("overflow", "ਕੰਮ f(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }", "ਵਾਪਸ f(2147483647,1);", -signal.SIGILL),
+        ("six", "ਕੰਮ f(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, g: ਪੂਰਨ੩੨)"
+                " -> ਪੂਰਨ੩੨ { ਵਾਪਸ a - b + c - d + e - g; }", "ਵਾਪਸ f(50,7,6,5,4,6);", 42),
+        ("nine", "ਕੰਮ f(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, "
+                 "g: ਪੂਰਨ੩੨, h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, j: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ "
+                 "{ ਵਾਪਸ a - b + c - d + e - g + h - i + j; }",
+         "ਰੱਖ start = 50; ਰੱਖ last = 4; ਵਾਪਸ f(start,7,6,5,4,6,1,5,last);", 42),
+        ("forward", "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ g(x); }\n"
+                    "ਕੰਮ g(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + 2; }", "ਵਾਪਸ f(40);", 42),
+        ("entry-first", "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }", "ਵਾਪਸ f(42);", 42),
+        ("wide-add", "ਕੰਮ f(x: ਪੂਰਨ੬੪, y: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ { ਵਾਪਸ x + y; }",
+         "ਰੱਖ x: ਪੂਰਨ੬੪ = 4294967316; ਰੱਖ y: ਪੂਰਨ੬੪ = 22; ਰੱਖ z = f(x,y); "
+         "ਜੇ z == 4294967338 { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(z & 255); } ਨਹੀਂਤਾਂ { ਵਾਪਸ 1; }", 42),
+        ("wide-mixed", "ਕੰਮ f(a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੬੪, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੬੪, g: ਪੂਰਨ੬੪)"
+         " -> ਪੂਰਨ੬੪ { ਜੇ b + d == 4 { ਵਾਪਸ a + c + e + g; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0; } }",
+         "ਰੱਖ a: ਪੂਰਨ੬੪ = 4294967296; ਰੱਖ c: ਪੂਰਨ੬੪ = 20; "
+         "ਰੱਖ e: ਪੂਰਨ੬੪ = 20; ਰੱਖ g: ਪੂਰਨ੬੪ = 2; ਰੱਖ z = f(a,1,c,3,e,g); "
+         "ਜੇ z == 4294967338 { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(z & 255); } ਨਹੀਂਤਾਂ { ਵਾਪਸ 1; }", 42),
+        ("wide-min", "ਕੰਮ f(x: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ { ਵਾਪਸ x; }",
+         "ਰੱਖ x: ਪੂਰਨ੬੪ = -9223372036854775808; "
+         "ਜੇ f(x) == -9223372036854775808 { ਵਾਪਸ 42; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 1; }", 42),
+        ("wide-overflow", "ਕੰਮ f(x: ਪੂਰਨ੬੪, y: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ { ਵਾਪਸ x * y; }",
+         "ਰੱਖ x: ਪੂਰਨ੬੪ = -9223372036854775808; ਰੱਖ y: ਪੂਰਨ੬੪ = -1; "
+         "ਵਾਪਸ ਜਾਂਚਬਦਲੀ(f(x,y));", -signal.SIGILL),
+        ("wide-narrowing", "ਕੰਮ f() -> ਪੂਰਨ੬੪ { ਵਾਪਸ 4294967338; }",
+         "ਵਾਪਸ ਜਾਂਚਬਦਲੀ(f());", -signal.SIGILL),
+        ("wide-sign", "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x); }",
+         "ਵਾਪਸ ਜਾਂਚਬਦਲੀ(f(-2147483606) & 255);", 42),
+        ("recursive", "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਜੇ x < 1 { ਵਾਪਸ 0; }"
+                      " ਨਹੀਂਤਾਂ { ਵਾਪਸ x + f(x - 1); } }", "ਵਾਪਸ f(8);", 36),
+    ):
+        source = work / f"native-call-{name}.nirmal"
+        entry_source = f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {entry} }}\n"
+        helper_source = helper + "\n"
+        order = (entry_source, helper_source) if name == "entry-first" else (helper_source, entry_source)
+        source.write_text("".join(order), encoding="utf-8")
+        native = work / f"native-call-{name}"
+        reference = work / f"llvm-call-{name}"
+        compiled = subprocess.run([driver, "build", source, "--native", "-o", native],
+                                  cwd=work, env=native_env, capture_output=True, timeout=10)
+        assert compiled.returncode == 0, (name, compiled.stderr)
+        compile("build", source, reference)
+        assert execute(native, expected).stdout == execute(reference, expected).stdout
+        entry_at = int.from_bytes(native.read_bytes()[24:32], "little")
+        if name == "entry-first":
+            assert entry_at == 176
+        else:
+            assert entry_at > 176
+
+    call_ir = subprocess.run(
+        [installed / "nirmal-emitter", work / "native-call-checked.nirmal", "--driver-strict", "--entry", "ਮੁੱਖ"],
+        cwd=work, env=native_env, capture_output=True, timeout=10
+    )
+    assert call_ir.returncode == 42 and call_ir.stdout.count(b"@f0(i32 20,i32 22)") == 1
+    for name, call in (("arity", b"@f0(i32 20)"), ("target", b"@fz(i32 20,i32 22)")):
+        invalid_call = work / f"invalid-{name}.ll"
+        invalid_call.write_bytes(call_ir.stdout.replace(b"@f0(i32 20,i32 22)", call))
+        refused = subprocess.run([installed / "nirmal-native", invalid_call], cwd=work,
+                                 env=native_env, capture_output=True, timeout=10)
+        assert refused.returncode == 2 and refused.stdout == b""
+
+    wide_start = work / "wide-entry.nirmal"
+    wide_start.write_text(
+        "ਬਾਹਰੀ ਕੰਮ f(x: ਪੂਰਨ੬੪, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪;\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x: ਪੂਰਨ੬੪ = 4294967316; ਰੱਖ z = f(x,22); "
+        "ਜੇ z == 4294967338 { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(z & 255); } ਨਹੀਂਤਾਂ { ਵਾਪਸ 1; } }\n",
+        encoding="utf-8",
+    )
+    wide_obj = work / "wide-entry.o"
+    binding = ("--entry", "ਮੁੱਖ", "--extern-symbol", "f=wide_provider")
+    run("emit-obj", wide_start, "--native", *binding, "-o", wide_obj)
+    provider_src = work / "wide-provider.c"
+    provider_src.write_text("long wide_provider(long x, int y) { return x + y; }\n")
+    provider_obj = work / "wide-provider.o"
+    subprocess.run([clang, "-O2", "-ffreestanding", "-fno-ident", "-fno-addrsig",
+                    "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
+                    "-c", provider_src, "-o", provider_obj], check=True, timeout=15)
+    wide_binary = work / "wide-linked"
+    run("link", wide_obj, provider_obj, "-o", wide_binary)
+    execute(wide_binary, 42)
+    wide_ir = compile("emit-ir", wide_start, None, *binding).stdout
+    assert wide_ir.count(b"declare i64 @wide_provider(i64,i32)") == 1
+    mismatched_ir = work / "wide-mismatch.ll"
+    mismatched_ir.write_bytes(wide_ir.replace(b"declare i64 @wide_provider(i64,i32)",
+                                            b"declare i64 @wide_provider(i32,i32)"))
+    refused = subprocess.run([native_backend, mismatched_ir, "--emit-object", "--with-entry"],
+                             cwd=work, env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and refused.stdout == b""
+
+    unsupported = good
+    compile("check", unsupported)
+    rejected_output = work / "native-unsupported"
+    rejected = run("build", unsupported, "--native", "-o", rejected_output, ok=False)
+    assert b"native backend does not support this IR" in rejected.stderr
+    assert not rejected_output.exists()
+
+    # The private IR reader must reject a false arm that reads an SSA value
+    # defined only on the true arm, and must publish no partial ELF.
+    branch_source = work / "non-dominating-branch.nirmal"
+    branch_source.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 20; "
+        "ਜੇ x > 40 { ਵਾਪਸ x | 7; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 42; } }\n", encoding="utf-8"
+    )
+    branch_ir = subprocess.run(
+        [installed / "nirmal-emitter", branch_source, "--driver-strict", "--entry", "ਮੁੱਖ"],
+        cwd=work, env=native_env, capture_output=True, timeout=10
+    )
+    assert branch_ir.returncode == 42, branch_ir.stderr
+    lhs = next(line.split(b"=", 1)[0] for line in branch_ir.stdout.splitlines() if b"=or i32 " in line)
+    assert branch_ir.stdout.count(b"ret i32 42\n") == 1
+    malformed_ir = work / "non-dominating-branch.ll"
+    malformed_ir.write_bytes(branch_ir.stdout.replace(b"ret i32 42\n", b"ret i32 " + lhs + b"\n"))
+    refused = subprocess.run([installed / "nirmal-native", malformed_ir], cwd=work,
+                             env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and refused.stdout == b""
+
+    # With neither an entry store nor a false-arm store, the join must
+    # refuse to read the potentially uninitialized address.
+    join_source = work / "uninitialized-join.nirmal"
+    join_source.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c = 1; ਬਦਲ x = 3; "
+        "ਜੇ c > 2 { x = 42; } ਨਹੀਂਤਾਂ { x = 7; } ਵਾਪਸ x; }\n", encoding="utf-8"
+    )
+    join_ir = subprocess.run(
+        [installed / "nirmal-emitter", join_source, "--driver-strict", "--entry", "ਮੁੱਖ"],
+        cwd=work, env=native_env, capture_output=True, timeout=10
+    )
+    assert join_ir.returncode == 42, join_ir.stderr
+    lines = join_ir.stdout.splitlines(keepends=True)
+    stores = [line for line in lines if line.startswith((b"store i32 3,ptr ", b"store i32 7,ptr "))]
+    assert len(stores) == 2 and stores[0].split(b",")[1] == stores[1].split(b",")[1]
+    accepted_ir = work / "initialized-join.ll"
+    accepted_ir.write_bytes(b"".join(line for line in lines if line != stores[0]))
+    accepted = subprocess.run([installed / "nirmal-native", accepted_ir], cwd=work,
+                              env=native_env, capture_output=True, timeout=10)
+    assert accepted.returncode == 0 and accepted.stdout.startswith(b"\x7fELF")
+    malformed_join = work / "uninitialized-join.ll"
+    malformed_join.write_bytes(b"".join(line for line in lines if line not in stores))
+    refused = subprocess.run([installed / "nirmal-native", malformed_join], cwd=work,
+                             env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and refused.stdout == b""
+
+    # A store inside the body cannot initialize an address on the zero-trip exit.
+    loop_source = work / "uninitialized-loop.nirmal"
+    loop_source.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ i = 1; ਬਦਲ x = 3; "
+        "ਜਦਤੱਕ i < 1 { x = 42; i = i + 1; } ਵਾਪਸ x; }\n", encoding="utf-8"
+    )
+    loop_ir = subprocess.run(
+        [installed / "nirmal-emitter", loop_source, "--driver-strict", "--entry", "ਮੁੱਖ"],
+        cwd=work, env=native_env, capture_output=True, timeout=10
+    )
+    assert loop_ir.returncode == 42, loop_ir.stderr
+    lines = loop_ir.stdout.splitlines(keepends=True)
+    entry_stores = [line for line in lines if line.startswith(b"store i32 3,ptr ")]
+    assert len(entry_stores) == 1
+    malformed_loop = work / "uninitialized-loop.ll"
+    malformed_loop.write_bytes(b"".join(line for line in lines if line != entry_stores[0]))
+    refused = subprocess.run([installed / "nirmal-native", malformed_loop], cwd=work,
+                             env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and refused.stdout == b""
     old=exe.read_bytes()
     compile("build",good,exe,ok=False)
     assert exe.read_bytes()==old
@@ -419,6 +970,1771 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     assert b"requires an explicit --single-core" in compile("build",storage,work/"storage-no",ok=False).stderr
     compile("build",storage,work/"storage-ok","--single-core")
     execute(work/"storage-ok")
+
+    # Exercise the final positive disp8 stack slot and the first disp32 slot.
+    stack_source = work / "native-stack-displacements.nirmal"
+    stack_binary = work / "native-stack-displacements"
+    locals_source = " ".join(f"ਬਦਲ a{i}: ਪੂਰਨ੩੨ = {i};" for i in range(40))
+    stack_source.write_text(f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {locals_source} "
+                            "ਵਾਪਸ a31 + a32 - a39 + 18; }\n", encoding="utf-8")
+    run("build", stack_source, "--native", "-o", stack_binary, env=native_env)
+    execute(stack_binary)
+
+    # Keep both integer widths and two differently aligned storage objects
+    # live across calls. The initial reads exercise loader zero-fill.
+    storage_source = (
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ words: [ਪੂਰਨ੩੨; 3];\n"
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ longs: [ਪੂਰਨ੬੪; 2];\n"
+        "ਕੰਮ f(idx: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { "
+        "ਰੱਖ initial = words[0] + ਜਾਂਚਬਦਲੀ(longs[0]); "
+        "words[idx] = 40; longs[idx] = 4294967298; "
+        "ਵਾਪਸ initial + words[idx] + ਜਾਂਚਬਦਲੀ(longs[1] & 255); } }\n"
+    )
+    for index, result in ((1, 42), (2, -signal.SIGILL), (-1, -signal.SIGILL)):
+        source = work / f"native-storage-{index}.nirmal"
+        source.write_text(storage_source +
+                          f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({index}); }}\n", encoding="utf-8")
+        direct = work / f"native-storage-direct-{index}"
+        obj = work / f"native-storage-{index}.o"
+        linked = work / f"native-storage-linked-{index}"
+        reference = work / f"llvm-storage-{index}"
+        run("build", source, "--native", "--single-core", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--single-core", "--entry", "ਮੁੱਖ", "-o", obj,
+            env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, result)
+        assert b"NOBITS" in subprocess.check_output(["readelf", "-WS", obj])
+        assert b"R_X86_64_PC32" in subprocess.check_output(["readelf", "-Wr", obj])
+        for candidate in (direct, linked):
+            assert b"RWE" not in subprocess.check_output(["readelf", "-Wl", candidate])
+        if index == -1:
+            # Deliberately weaken the input IR's guard. Address generation must
+            # still trap on the negative index before it forms the pointer.
+            unchecked = work / "storage-weakened-guard.ll"
+            llvm_ir = compile("emit-ir", source, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
+            assert b"icmp uge i32" in llvm_ir
+            unchecked.write_bytes(llvm_ir.replace(b"icmp uge i32", b"icmp eq i32"))
+            guarded = work / "native-storage-own-guard"
+            guarded.write_bytes(subprocess.check_output([native_backend, unchecked], env=native_env))
+            guarded.chmod(0o700)
+            execute(guarded, -signal.SIGILL)
+
+    bool_storage = (
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ flags: [ਤਰਕ; 3];\n"
+        "ਕੰਮ f(idx: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { "
+        "flags[0] = ਸੱਚ; flags[2] = ਸੱਚ; "
+        "ਬਦਲ value: ਤਰਕ = flags[0]; flags[idx] = !value; "
+        "ਜੇ flags[2] { ਵਾਪਸ 42; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 9; } } }\n"
+    )
+    for index, expected in ((1, 42), (2, 9), (3, -signal.SIGILL), (-1, -signal.SIGILL)):
+        source = work / f"boolean-storage-{index}.nirmal"
+        source.write_text(bool_storage +
+                          f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({index}); }}\n", encoding="utf-8")
+        native = work / f"boolean-native-{index}"
+        obj = work / f"boolean-storage-{index}.o"
+        linked = work / f"boolean-linked-{index}"
+        reference = work / f"boolean-llvm-{index}"
+        run("build", source, "--single-core", "--native", "-o", native, env=native_env)
+        run("emit-obj", source, "--single-core", "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        for candidate in (native, linked, reference):
+            execute(candidate, expected)
+
+    wrong_width = work / "boolean-wrong-element-width.ll"
+    llvm_ir = compile("emit-ir", source, None, "--single-core", "--entry", "ਮੁੱਖ").stdout
+    assert b"load i1,ptr @g0" in llvm_ir
+    wrong_width.write_bytes(llvm_ir.replace(b"load i1,ptr @g0", b"load i32,ptr @g0"))
+    refused = subprocess.run([native_backend, wrong_width], env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and not refused.stdout
+
+    mixed_abi = (
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ cells: [ਤਰਕ; 2];\n"
+        "ਕੰਮ set(x: ਤਰਕ) { ਅਸੁਰੱਖਿਅਤ { cells[1] = x; } }\n"
+        "ਕੰਮ choose(a: ਤਰਕ, b: ਪੂਰਨ੬੪, c: ਪੂਰਨ੩੨, d: ਤਰਕ, e: ਪੂਰਨ੬੪, f: ਤਰਕ) -> ਤਰਕ { "
+        "ਜੇ b + e == 4294967298 { ਵਾਪਸ !a == f; } ਨਹੀਂਤਾਂ { ਵਾਪਸ d; } }\n"
+    )
+    for boolean, expected in (("ਸੱਚ", 42), ("ਝੂਠ", 1)):
+        source = work / f"native-mixed-abi-{boolean}.nirmal"
+        source.write_text(mixed_abi +
+                          "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { "
+                          "ਰੱਖ b: ਪੂਰਨ੬੪ = 4294967296; ਰੱਖ e: ਪੂਰਨ੬੪ = 2; "
+                          f"set(choose(ਝੂਠ,b,13,ਝੂਠ,e,{boolean})); "
+                          "ਅਸੁਰੱਖਿਅਤ { ਜੇ cells[1] { ਵਾਪਸ 42; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 1; } } }\n",
+                          encoding="utf-8")
+        direct = work / f"native-mixed-direct-{expected}"
+        obj = work / f"native-mixed-abi-{expected}.o"
+        linked = work / f"native-mixed-linked-{expected}"
+        reference = work / f"llvm-mixed-abi-{expected}"
+        run("build", source, "--single-core", "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--single-core", "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    valid_abi = compile("emit-ir", source, None, "--single-core", "--entry", "ਮੁੱਖ").stdout
+    assert b"call void @f0(i1 " in valid_abi and b"define internal void @f0(" in valid_abi
+    invalid_abis = (
+        valid_abi.replace(b"call void @f0(i1 ", b"call void @f0(i32 ", 1),
+        valid_abi.replace(b"define internal void @f0(", b"define internal noundef i32 @f0(", 1)
+                 .replace(b"ret void\n", b"ret i32 0\n", 1),
+    )
+    for i, invalid_abi in enumerate(invalid_abis):
+        malformed = work / f"native-bad-abi-{i}.ll"
+        malformed.write_bytes(invalid_abi)
+        rejected = subprocess.run([native_backend, malformed, "--emit-object", "--with-entry"],
+                                  env=native_env, capture_output=True, timeout=10)
+        assert rejected.returncode == 2 and not rejected.stdout
+
+    # The tail contains a UTF-8 continuation byte, a newline, quote and backslash.
+    text_literal = 'ਇੱਕ\\n\\"\\\\'
+    decoded = 'ਇੱਕ\n"\\'.encode()
+    for name, literal, data, index in (
+        ("first", text_literal, decoded, 0),
+        ("continuation", text_literal, decoded, 1),
+        ("last", text_literal, decoded, len(decoded) - 1),
+        ("past-end", text_literal, decoded, len(decoded)),
+        ("negative", text_literal, decoded, -1),
+        ("empty", "", b"", 0),
+    ):
+        source = work / f"native-text-{name}.nirmal"
+        source.write_text(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ cells: [ਪੂਰਨ੩੨; 1];\n"
+            f'ਕੰਮ byte_at(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {{ ਰੱਖ t = "{literal}"; '
+            "ਅਸੁਰੱਖਿਅਤ { cells[0] = ਲੰਬਾਈ(t); "
+            "ਵਾਪਸ (cells[0] + ਬਾਈਟ(t,i)) & 255; } }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ byte_at({index}); }}\n", encoding="utf-8",
+        )
+        direct = work / f"text-direct-{name}"
+        obj = work / f"text-{name}.o"
+        linked = work / f"text-linked-{name}"
+        reference = work / f"text-llvm-{name}"
+        run("build", source, "--single-core", "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--single-core", "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        expected = (len(data) + (data[index] if 0 <= index < len(data) else -1)) & 255
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+        assert b".rodata" in subprocess.check_output(["readelf", "-Wr", obj])
+        for executable in (direct, linked):
+            elf = executable.read_bytes()
+            count = int.from_bytes(elf[56:58], "little")
+            perms = [int.from_bytes(elf[at + 4:at + 8], "little")
+                     for at in range(64, 64 + count * 56, 56)
+                     if elf[at:at + 4] == b"\x01\0\0\0"]
+            assert perms == [5, 4, 6], (executable, perms)
+        if data:
+            assert data in obj.read_bytes()
+            assert data in direct.read_bytes()
+
+    good_text_ir = compile("emit-ir", source, None, "--single-core", "--entry", "ਮੁੱਖ").stdout
+    literal_input = work / "native-sparse-literal.ll"
+    literal_input.write_bytes(good_text_ir)
+    baseline_literal = subprocess.run([native_backend, literal_input, "--emit-object", "--with-entry"],
+                                      env=native_env, capture_output=True, timeout=10)
+    assert baseline_literal.returncode == 0
+    for label, accepted in ((2047, True), (2048, False)):
+        renamed, replacements = re.subn(rb"@s0\b", b"@s" + str(label).encode(), good_text_ir)
+        assert replacements >= 2
+        literal_input.write_bytes(renamed)
+        emitted = subprocess.run([native_backend, literal_input, "--emit-object", "--with-entry"],
+                                 env=native_env, capture_output=True, timeout=10)
+        if accepted:
+            assert emitted.returncode == 0 and emitted.stdout == baseline_literal.stdout
+        else:
+            assert emitted.returncode == 2 and not emitted.stdout
+
+    write_probe = work / "native-hosted-write.nirmal"
+    write_probe.write_text(
+        'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਲਿਖੋ("*"); ਰੱਖ t = ਟੁਕੜਾ("x*",1,1); ਲਿਖੋ(t); ਵਾਪਸ 42; }\n',
+        encoding="utf-8",
+    )
+    write_provider = work / "native-hosted-write-provider.c"
+    write_provider.write_text(
+        "int nirmal_write(const unsigned char *data, int len) {\n"
+        "    long result = 1;\n"
+        '    __asm__ volatile ("syscall" : "+a"(result) : "D"(1L), "S"(data), "d"((long)len) '
+        ': "rcx", "r11", "memory");\n'
+        "    return (int)result;\n}\n"
+        "const unsigned char *nirmal_arg(int index, int *len) {\n"
+        "    static const unsigned char byte = 42;\n"
+        "    *len = index == 1 ? -1 : index == 3 ? 0 : 1;\n"
+        "    return index >= 2 ? (const unsigned char *)0 : &byte;\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    write_obj = write_probe.with_suffix(".o")
+    write_provider_obj = write_provider.with_suffix(".o")
+    write_exe = write_probe.with_suffix(".native")
+    run("emit-obj", write_probe, "--native", "--entry", "ਮੁੱਖ", "-o", write_obj, env=native_env)
+    subprocess.run([clang, "-O2", "-fPIE", "-ffreestanding", "-fno-ident",
+                    "-fno-asynchronous-unwind-tables", "-fno-unwind-tables",
+                    "-fno-addrsig", "-c", write_provider, "-o", write_provider_obj], check=True, timeout=15)
+    run("link", write_obj, write_provider_obj, "-o", write_exe, env=native_env)
+    assert execute(write_exe).stdout == b"**"
+
+    discarded_result = work / "native-discarded-results.nirmal"
+    discarded_result.write_text(
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ cell: [ਪੂਰਨ੩੨; 1];\n"
+        "ਕੰਮ set() -> ਤਰਕ { ਅਸੁਰੱਖਿਅਤ { cell[0] = 30; } ਵਾਪਸ ਸੱਚ; }\n"
+        'ਕੰਮ add() -> ਲਿਖਤ { ਅਸੁਰੱਖਿਅਤ { cell[0] = cell[0] + 12; } ਵਾਪਸ "done"; }\n'
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { set(); add(); ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ cell[0]; } }\n",
+        encoding="utf-8",
+    )
+    discarded_exe = discarded_result.with_suffix(".native")
+    run("build", discarded_result, "--native", "--single-core", "-o", discarded_exe, env=native_env)
+    execute(discarded_exe)
+
+    for index, expected in ((0, 42), (1, -signal.SIGILL), (2, -signal.SIGILL), (3, 255)):
+        arg_probe = work / f"native-hosted-arg-{index}.nirmal"
+        arg_probe.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਰੱਖ text = ਦਲੀਲ({index}); ਵਾਪਸ ਬਾਈਟ(text, 0) & 255; }}\n",
+            encoding="utf-8",
+        )
+        arg_obj = arg_probe.with_suffix(".o")
+        arg_exe = arg_probe.with_suffix(".native")
+        run("emit-obj", arg_probe, "--native", "--entry", "ਮੁੱਖ", "-o", arg_obj, env=native_env)
+        run("link", arg_obj, write_provider_obj, "-o", arg_exe, env=native_env)
+        execute(arg_exe, expected)
+
+    for i, malformed in enumerate((
+        good_text_ir.replace(b'[0 x i8] c""', b'[1 x i8] c""', 1),
+        good_text_ir.replace(b'[0 x i8] c""', b'[1 x i8] c"\\Q0"', 1),
+    )):
+        bad_text = work / f"bad-native-text-{i}.ll"
+        assert malformed != good_text_ir
+        bad_text.write_bytes(malformed)
+        rejected = subprocess.run([native_backend, bad_text], env=native_env, capture_output=True, timeout=10)
+        assert rejected.returncode == 2 and not rejected.stdout
+
+    text_calls = (
+        "ਕੰਮ choose(flag: ਪੂਰਨ੩੨, a: ਲਿਖਤ, wide: ਪੂਰਨ੬੪, b: ਲਿਖਤ) -> ਲਿਖਤ { "
+        "ਜੇ flag == 0 { ਵਾਪਸ a; } ਨਹੀਂਤਾਂ { ਵਾਪਸ b; } }\n"
+        "ਕੰਮ count_bytes(text: ਲਿਖਤ, index: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+        "ਵਾਪਸ (ਲੰਬਾਈ(text) + ਬਾਈਟ(text,index)) & 255; }\n"
+    )
+    for name, flag, index, expected in (
+        ("first", 0, 1, 186),
+        ("second", 1, 2, 153),
+        ("past-end", 0, 18, 17),
+        ("negative", 0, -1, 17),
+        ("empty", 1, 0, 255),
+    ):
+        source = work / f"text-call-{name}.nirmal"
+        alternative = "" if name == "empty" else "ਖ"
+        source.write_text(
+            text_calls + "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ wide: ਪੂਰਨ੬੪ = 4294967296; "
+            f'ਰੱਖ message = choose({flag},"ਪੰਜਾਬੀ",wide,"{alternative}"); '
+            f"ਵਾਪਸ count_bytes(message,{index}); }}\n", encoding="utf-8",
+        )
+        direct = work / f"text-call-direct-{name}"
+        obj = work / f"text-call-{name}.o"
+        linked = work / f"text-call-linked-{name}"
+        reference = work / f"text-call-llvm-{name}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    text_call_ir = compile("emit-ir", source, None, "--entry", "ਮੁੱਖ").stdout
+    bad_text_call = work / "native-text-call-wrong-width.ll"
+    assert b"call %x @f0(i32 1," in text_call_ir
+    bad_text_call.write_bytes(text_call_ir.replace(b"call %x @f0(i32 1,", b"call %x @f0(i64 1,", 1))
+    rejected = subprocess.run([native_backend, bad_text_call], env=native_env, capture_output=True, timeout=10)
+    assert rejected.returncode == 2 and not rejected.stdout
+
+    stacked_text_args = work / "native-text-stacked-arguments.nirmal"
+    stacked_text_args.write_text(
+        'ਕੰਮ f(a: ਲਿਖਤ, b: ਲਿਖਤ, c: ਲਿਖਤ, d: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(a) + d; }\n'
+        'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ f("x","y","z",41); }\n', encoding="utf-8",
+    )
+    compile("build", stacked_text_args, work / "llvm-text-stacked", "-O2")
+    execute(work / "llvm-text-stacked")
+    native_stacked = work / "native-text-stacked"
+    run("build", stacked_text_args, "--native", "-o", native_stacked, env=native_env)
+    execute(native_stacked)
+
+    mixed_stacked_args = work / "native-mixed-stacked-arguments.nirmal"
+    mixed_stacked_args.write_text(
+        "ਕੰਮ f(a: ਪੂਰਨ੩੨,b: ਪੂਰਨ੩੨,c: ਪੂਰਨ੩੨,d: ਪੂਰਨ੩੨,e: ਪੂਰਨ੩੨,"
+        "text: ਲਿਖਤ, sixth: ਪੂਰਨ੩੨, ok: ਤਰਕ, wide: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ { "
+        "ਜੇ !ok || wide != 4294967338 { ਵਾਪਸ 7; } "
+        "ਵਾਪਸ a+b+c+d+e+sixth+ਲੰਬਾਈ(text); }\n"
+        'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ text = "ਪੰਜਾਬੀ"; ਰੱਖ wide: ਪੂਰਨ੬੪ = 4294967338; '
+        "ਵਾਪਸ f(1,2,3,4,5,text,9,ਸੱਚ,wide); }\n",
+        encoding="utf-8",
+    )
+    direct = work / "mixed-stacked-native"
+    reference = work / "mixed-stacked-llvm"
+    obj = work / "mixed-stacked.o"
+    linked = work / "mixed-stacked-linked"
+    run("build", mixed_stacked_args, "--native", "-o", direct, env=native_env)
+    run("emit-obj", mixed_stacked_args, "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+    run("link", obj, "-o", linked, env=native_env)
+    compile("build", mixed_stacked_args, reference, "-O2")
+    for candidate in (direct, linked, reference):
+        execute(candidate)
+
+    # Exercise the freestanding wrapper, external text return, and signed byte offsets.
+    driver_probe = work / "native-driver-library.nirmal"
+    driver_probe.write_text(
+        "ਬਾਹਰੀ ਕੰਮ arg(argv: ਪੂਰਨ੬੪, index: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;\n"
+        "ਬਾਹਰੀ ਕੰਮ view(pointer: *ਬਦਲ ਕੁਦਰਤੀ੮, length: ਪੂਰਨ੩੨) -> ਲਿਖਤ;\n"
+        "ਜਨਤਕ ਕੰਮ native_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ { "
+        "ਜੇ argc != 2 { ਵਾਪਸ 7; } ਰੱਖ base = arg(argv, 1); "
+        "ਅਸੁਰੱਖਿਅਤ { ਰੱਖ end = base + 2; ਰੱਖ at = end + (-1); "
+        "*at = 42; ਰੱਖ text = view(at, 1); ਵਾਪਸ ਬਾਈਟ(text, 0); } }\n",
+        encoding="utf-8",
+    )
+    driver_module = driver_probe.with_suffix(".ll")
+    library_ir = subprocess.run(
+        [installed / "nirmal-emitter", driver_probe, "--driver-strict", "--single-core", "--driver-library",
+         "--extern-symbol", "arg=link_linux_arg", "--extern-symbol", "view=native_text"],
+        env=native_env, capture_output=True, timeout=10,
+    )
+    assert library_ir.returncode == 42, library_ir.stderr
+    driver_module.write_bytes(library_ir.stdout)
+    driver_object = subprocess.run([native_backend, driver_module, "--emit-object", "--driver-library"],
+                                   env=native_env, capture_output=True, timeout=10)
+    assert driver_object.returncode == 0, driver_object.stderr
+    driver_obj_path = driver_probe.with_suffix(".o")
+    driver_obj_path.write_bytes(driver_object.stdout)
+    driver_bin = driver_probe.with_suffix(".native")
+    run("link", kit / "native-runtime.o", driver_obj_path, "-o", driver_bin, env=native_env)
+    executed = subprocess.run([driver_bin, "xx"], env=native_env, capture_output=True, timeout=10)
+    assert executed.returncode == 42, executed.stderr
+    execute(driver_bin, 7)
+
+    # Rebuild both tools from source with no compiler tools on PATH.
+    shell_tools = work / "shell tools"
+    shell_tools.mkdir()
+    for name in ("basename", "chmod", "cp", "dirname", "mktemp", "mv", "rm"):
+        executable = shutil.which(name, path=env["PATH"])
+        assert executable, name
+        (shell_tools / name).symlink_to(executable)
+    rebuild = root / "compiler/selfhost/rebuild-native-tools.sh"
+    first_kit = work / "native rebuild one"
+    second_kit = work / "native rebuild two"
+    rebuild_env = dict(native_env, PATH=str(shell_tools))
+    for seed, generation in ((kit, first_kit), (first_kit, second_kit)):
+        stage = subprocess.run([rebuild, seed, generation], env=rebuild_env, capture_output=True, timeout=60)
+        assert stage.returncode == 0, (stage.stdout, stage.stderr)
+    for name in ("native-link.ll", "native.ll", "native-link.o", "native.o",
+                 "native-link-runtime.o", "native-runtime.o", "nirmal-link", "nirmal-native"):
+        assert (first_kit / name).read_bytes() == (second_kit / name).read_bytes(), name
+
+    emitter_ir = subprocess.run(
+        [second_kit / "nirmal-emitter", root / "compiler/selfhost/emitter.nirmal"],
+        env=native_env, capture_output=True, timeout=30,
+    )
+    assert emitter_ir.returncode == 42, emitter_ir.stderr
+    emitter_module = work / "native-emitter.ll"
+    emitter_module.write_bytes(emitter_ir.stdout)
+    emitter_object = subprocess.run(
+        [second_kit / "nirmal-native", emitter_module, "--emit-object", "--with-entry"],
+        env=native_env, capture_output=True, timeout=30,
+    )
+    assert emitter_object.returncode == 0 and emitter_object.stdout.startswith(b"\x7fELF"), emitter_object.stderr
+
+    # The hosted object delegates process startup and exit to a Nirmal caller.
+    rebuilt_backend = second_kit / "nirmal-native"
+    hosted_object = subprocess.run(
+        [rebuilt_backend, emitter_module, "--emit-object", "--hosted-entry"],
+        env=native_env, capture_output=True, timeout=30,
+    )
+    assert hosted_object.returncode == 0, hosted_object.stderr
+    assert b"\0native_hosted_entry\0" in hosted_object.stdout and b"\0_start\0" not in hosted_object.stdout
+
+    hosted_ir = work / "hosted-entry.ll"
+    hosted_obj = work / "hosted-entry.o"
+    result = subprocess.run(
+        [second_kit / "nirmal-emitter", mixed_stacked_args, "--driver-strict", "--entry", "ਮੁੱਖ"],
+        env=native_env, capture_output=True, timeout=10,
+    )
+    assert result.returncode == 42, result.stderr
+    hosted_ir.write_bytes(result.stdout)
+    result = subprocess.run([rebuilt_backend, hosted_ir, "--emit-object", "--hosted-entry"],
+                            env=native_env, capture_output=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    hosted_obj.write_bytes(result.stdout)
+    caller = work / "hosted-entry-caller.nirmal"
+    caller.write_text(
+        "ਬਾਹਰੀ ਕੰਮ entry() -> ਪੂਰਨ੩੨;\n"
+        "ਜਨਤਕ ਕੰਮ native_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ { "
+        "ਰੱਖ status = entry(); ਵਾਪਸ status + 1; }\n",
+        encoding="utf-8",
+    )
+    caller_ir = caller.with_suffix(".ll")
+    result = subprocess.run(
+        [second_kit / "nirmal-emitter", caller, "--driver-strict", "--single-core", "--driver-library",
+         "--extern-symbol", "entry=native_hosted_entry"],
+        env=native_env, capture_output=True, timeout=10,
+    )
+    assert result.returncode == 42, result.stderr
+    caller_ir.write_bytes(result.stdout)
+    result = subprocess.run([rebuilt_backend, caller_ir, "--emit-object", "--driver-library"],
+                            env=native_env, capture_output=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    caller_obj = caller.with_suffix(".o")
+    caller_obj.write_bytes(result.stdout)
+    hosted_bin = caller.with_suffix(".native")
+    run("link", second_kit / "native-runtime.o", caller_obj, hosted_obj, "-o", hosted_bin, env=native_env)
+    execute(hosted_bin, 43)
+
+    # A runtime provider exports several functions from one object, including
+    # pointer returns and a caller-owned i32 out parameter.
+    provider_source = work / "multi-export-runtime.nirmal"
+    provider_source.write_text(
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ count: [ਪੂਰਨ੩੨; 1];\n"
+        "ਜਨਤਕ ਕੰਮ host_count() -> ਪੂਰਨ੩੨ { ਵਾਪਸ count[0]; }\n"
+        "ਕੰਮ identity(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ n; }\n"
+        "ਜਨਤਕ ਕੰਮ host_reset(n: ਪੂਰਨ੩੨) { count[0] = identity(n); }\n"
+        "ਜਨਤਕ ਕੰਮ host_echo(p: *ਬਦਲ ਕੁਦਰਤੀ੮) -> *ਬਦਲ ਕੁਦਰਤੀ੮ { ਵਾਪਸ p; }\n"
+        "ਜਨਤਕ ਕੰਮ host_set(out: *ਬਦਲ ਪੂਰਨ੩੨) { ਅਸੁਰੱਖਿਅਤ { *out = 42; } }\n",
+        encoding="utf-8",
+    )
+    provider_caller = work / "multi-export-caller.nirmal"
+    provider_caller.write_text(
+        "ਬਾਹਰੀ ਕੰਮ host_count() -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ host_reset(n: ਪੂਰਨ੩੨);\n"
+        "ਬਾਹਰੀ ਕੰਮ host_set(out: &ਬਦਲ ਪੂਰਨ੩੨);\n"
+        "ਬਾਹਰੀ ਕੰਮ host_echo(p: *ਬਦਲ ਕੁਦਰਤੀ੮) -> *ਬਦਲ ਕੁਦਰਤੀ੮;\n"
+        "ਬਾਹਰੀ ਕੰਮ arg_at(argv: ਪੂਰਨ੬੪, index: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;\n"
+        "ਜਨਤਕ ਕੰਮ native_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ { "
+        "ਰੱਖ pointer = arg_at(argv, 0); ਜੇ host_echo(pointer) != pointer { ਵਾਪਸ 2; } "
+        "ਬਦਲ value = 0; host_set(&ਬਦਲ value); host_reset(value); ਵਾਪਸ host_count(); }\n",
+        encoding="utf-8",
+    )
+    for source, bindings in ((provider_source, []),
+                             (provider_caller, ["--extern-symbol", "arg_at=link_linux_arg"])):
+        result = subprocess.run(
+            [second_kit / "nirmal-emitter", source, "--driver-strict", "--single-core", "--driver-library",
+             *bindings],
+            env=native_env, capture_output=True, timeout=10,
+        )
+        assert result.returncode == 42, result.stdout
+        module = source.with_suffix(".ll")
+        module.write_bytes(result.stdout)
+        result = subprocess.run([rebuilt_backend, module, "--emit-object", "--driver-library"],
+                                env=native_env, capture_output=True, timeout=10)
+        assert result.returncode == 0, result.stderr
+        source.with_suffix(".o").write_bytes(result.stdout)
+    provider_bin = provider_caller.with_suffix(".native")
+    run("link", second_kit / "native-runtime.o", provider_caller.with_suffix(".o"),
+        provider_source.with_suffix(".o"), "-o", provider_bin, env=native_env)
+    execute(provider_bin)
+
+    argv_source = work / "native-emitter-argv.nirmal"
+    argv_source.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { "
+        'ਜੇ ਦਲੀਲਗਿਣਤੀ() != 4 || ਦਲੀਲ(1) != "ਪੰਜਾਬੀ" || ਦਲੀਲ(3) != "𐀀" { ਵਾਪਸ 2; } '
+        "ਜੇ ਲੰਬਾਈ(ਦਲੀਲ(2)) != 0 || ਲੰਬਾਈ(ਦਲੀਲ(-1)) != 0 || ਲੰਬਾਈ(ਦਲੀਲ(4)) != 0 "
+        "{ ਵਾਪਸ 3; } ਵਾਪਸ 42; }\n",
+        encoding="utf-8",
+    )
+    argv_module = argv_source.with_suffix(".ll")
+    result = subprocess.run(
+        [second_kit / "nirmal-emitter", argv_source, "--driver-strict", "--entry", "ਮੁੱਖ"],
+        env=native_env, capture_output=True, timeout=10,
+    )
+    assert result.returncode == 42, result.stdout
+    argv_module.write_bytes(result.stdout)
+    result = subprocess.run([rebuilt_backend, argv_module, "--emit-object", "--hosted-entry"],
+                            env=native_env, capture_output=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    argv_object = argv_source.with_suffix(".o")
+    argv_object.write_bytes(result.stdout)
+    emitter_rebuild = root / "compiler/selfhost/rebuild-native-emitter.sh"
+    emitter_one = work / "native emitter one"
+    emitter_two = work / "native emitter two"
+    for args in ((second_kit, emitter_one),
+                 (second_kit, emitter_two, emitter_one / "nirmal-emitter")):
+        result = subprocess.run([emitter_rebuild, *args], env=rebuild_env,
+                                capture_output=True, timeout=60)
+        assert result.returncode == 0, (result.stdout, result.stderr)
+    for name in ("nirmal-emitter", "emitter.o", "emitter.ll", "emitter-linux.ll",
+                 "emitter-linux.o", "emitter-start.o", "emitter-system.o"):
+        assert (emitter_one / name).read_bytes() == (emitter_two / name).read_bytes(), name
+    assert (emitter_one / "emitter.ll").read_bytes() == emitter_module.read_bytes()
+    native_emitter = emitter_two / "nirmal-emitter"
+    complete_native_tools = work / "native tools with native emitter"
+    result = subprocess.run([rebuild, second_kit, complete_native_tools, native_emitter],
+                            env=rebuild_env, capture_output=True, timeout=60)
+    assert result.returncode == 0, (result.stdout, result.stderr)
+    for name in ("native-link.ll", "native.ll", "native-link.o", "native.o", "nirmal-link", "nirmal-native"):
+        assert (complete_native_tools / name).read_bytes() == (second_kit / name).read_bytes(), name
+    assert (complete_native_tools / "nirmal-emitter").read_bytes() == native_emitter.read_bytes()
+    result = subprocess.run([native_emitter, root / "compiler/selfhost/compiler.nirmal", "--driver-strict"],
+                            env=rebuild_env, capture_output=True, timeout=15)
+    assert result.returncode == 42, result.stdout[-300:]
+    assert result.stdout == driver_ir.read_bytes()
+    native_driver_ir = work / "native-driver.ll"
+    native_driver_ir.write_bytes(result.stdout)
+    result = subprocess.run(
+        [complete_native_tools / "nirmal-native", native_driver_ir, "--emit-object", "--hosted-entry"],
+        env=rebuild_env, capture_output=True, timeout=15,
+    )
+    assert result.returncode == 0 and result.stdout.startswith(b"\x7fELF"), result.stderr
+    # Rebuild the complete CLI with only the trusted Nirmal toolchain.
+    driver_rebuild = root / "compiler/selfhost/rebuild-native-driver.sh"
+    native_driver_one = work / "native installed driver one"
+    native_driver_two = work / "native installed driver two"
+    for seed, destination in ((complete_native_tools, native_driver_one),
+                              (native_driver_one, native_driver_two)):
+        result = subprocess.run([driver_rebuild, seed, destination], env=rebuild_env,
+                                capture_output=True, timeout=90)
+        assert result.returncode == 0, (result.stdout, result.stderr)
+    for name in ("nirmal-self", "nirmal-emitter", "nirmal-native", "nirmal-link"):
+        binary = (native_driver_two / name).read_bytes()
+        assert (native_driver_one / name).read_bytes() == binary, name
+        assert binary.startswith(b"\x7fELF\x02\x01"), name
+        phoff = int.from_bytes(binary[32:40], "little")
+        phsize = int.from_bytes(binary[54:56], "little")
+        phcount = int.from_bytes(binary[56:58], "little")
+        assert phsize == 56 and phcount > 0, name
+        assert all(
+            int.from_bytes(binary[phoff + i * phsize:phoff + i * phsize + 4], "little") not in (2, 3)
+            for i in range(phcount)
+        ), name  # Neither PT_DYNAMIC nor PT_INTERP.
+    assert (native_driver_two / "driver.ll").read_bytes() == driver_ir.read_bytes()
+
+    native_cli = native_driver_two / "nirmal-self"
+    native_work = work / "native products ਪੰਜਾਬੀ"
+    native_work.mkdir()
+    cli_source = native_work / "source ਪੰਜਾਬੀ.nirmal"
+    cli_source.write_text("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n", encoding="utf-8")
+
+    def native_cli_run(*args, status=0):
+        result = subprocess.run([native_cli, *args], cwd=native_work, env=native_env,
+                                capture_output=True, timeout=20)
+        assert result.returncode == status, (args, result.returncode, result.stderr)
+        return result
+
+    native_cli_run("check", cli_source)
+    assert b"--clang" not in native_cli_run("--help").stdout
+    native_cli_run("check", cli_source, "--clang", clang, status=2)
+    native_cli_run("--check-host-abi", bridge, native_driver_two / "driver.ll")
+    cli_ir = native_cli_run("emit-ir", cli_source, "--entry", "ਮੁੱਖ").stdout
+    assert b"ret i32 42" in cli_ir
+    native_cli_run("emit-ir", cli_source, "--entry", "ਮੁੱਖ", "-o", "saved IR.ll")
+    assert (native_work / "saved IR.ll").read_bytes() == cli_ir
+    cli_binary = native_work / "native ਖੇਡ"
+    native_cli_run("build", cli_source, "-o", cli_binary)
+    execute(cli_binary)
+    cli_object = native_work / "native ਖੇਡ.o"
+    native_cli_run("emit-obj", cli_source, "--entry", "ਮੁੱਖ", "-o", cli_object)
+    cli_linked = native_work / "linked ਖੇਡ"
+    native_cli_run("link", cli_object, "-o", cli_linked)
+    execute(cli_linked)
+    overflow_source = native_work / "overflow.nirmal"
+    overflow_source.write_text(
+        "ਕੰਮ ਵਧਾਓ(value: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ value + 1; }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਵਧਾਓ(2147483647); }\n",
+        encoding="utf-8",
+    )
+    overflow_binary = native_work / "overflow probe"
+    native_cli_run("build", overflow_source, "-o", overflow_binary)
+    execute(overflow_binary, -signal.SIGILL)
+
+    float_benchmark = root / "benchmarks/src/float.nirmal"
+    float_native = native_work / "floating benchmark"
+    float_reference = native_work / "floating reference"
+    native_cli_run("build", float_benchmark, "-o", float_native)
+    compile("build", float_benchmark, float_reference, "-O2")
+    execute(float_reference, 107)
+    execute(float_native, 107)
+
+    single_float = native_work / "binary32.nirmal"
+    single_float.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { "
+        "ਰੱਖ rounded: ਦਸ਼ਮਲਵ੩੨ = 16777217.0; ਰੱਖ expected: ਦਸ਼ਮਲਵ੩੨ = 16777216.0; "
+        "ਜੇ rounded != expected { ਵਾਪਸ 1; } "
+        "ਰੱਖ a: ਦਸ਼ਮਲਵ੩੨ = 5.0; ਰੱਖ b: ਦਸ਼ਮਲਵ੩੨ = 2.0; "
+        "ਰੱਖ c: ਦਸ਼ਮਲਵ੩੨ = -a / b; ਰੱਖ d: ਦਸ਼ਮਲਵ੬੪ = ਜਾਂਚਬਦਲੀ(c); "
+        "ਜੇ d != -2.5 { ਵਾਪਸ 2; } "
+        "ਰੱਖ count: ਪੂਰਨ੬੪ = 42; ਰੱਖ converted: ਦਸ਼ਮਲਵ੩੨ = ਜਾਂਚਬਦਲੀ(count); "
+        "ਵਾਪਸ ਜਾਂਚਬਦਲੀ(converted); }\n",
+        encoding="utf-8",
+    )
+    single_binary = native_work / "binary32"
+    native_cli_run("build", single_float, "-o", single_binary)
+    execute(single_binary)
+    float_trap = native_work / "float to int overflow.nirmal"
+    for expression in ("2147483648.0", "0.0 / 0.0"):
+        float_trap.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਰੱਖ value: ਦਸ਼ਮਲਵ੬੪ = {expression}; "
+            "ਵਾਪਸ ਜਾਂਚਬਦਲੀ(value); }\n", encoding="utf-8",
+        )
+        target_trap = native_work / ("nan-trap" if "/" in expression else "float-overflow")
+        native_cli_run("build", float_trap, "-o", target_trap)
+        execute(target_trap, -signal.SIGILL)
+
+    # Verify binary values, including exact midpoints and the sticky tail.
+    # Use the normal emitter module wrapper so the native backend lowers
+    # these hand-written instructions through its usual entry point.
+    float_header, float_tail = cli_ir.split(b"ret i32 42\n", 1)
+    raw_float = native_work / "float bits.ll"
+    raw_binary = native_work / "float bits"
+
+    def verify_float_ir(lines, expected):
+        payload = "\n".join(lines) + "\n"
+        raw_float.write_bytes(float_header + payload.encode() + float_tail)
+        result = subprocess.run([native_driver_two / "nirmal-native", raw_float],
+                                env=native_env, capture_output=True, timeout=15)
+        assert result.returncode == 0, (lines, result.stderr)
+        raw_binary.write_bytes(result.stdout)
+        raw_binary.chmod(0o700)
+        execute(raw_binary, expected)
+
+    with localcontext() as context:
+        context.prec = 1500
+        midpoint = Decimal(2) ** -1075
+        tail = Decimal(1).scaleb(-1480)
+        underflow_edges = [format(value, "e") for value in (midpoint - tail, midpoint, midpoint + tail)]
+    for literal in (
+        "0.0", "-0.0", "1.00000000000000011102230246251565404236316680908203125",
+        "1.000000000000000111022302462515654042363166809082031251",
+        "9007199254740993.0", "1.7976931348623157e308", "2.225073858507201e-308",
+        "2.2250738585072014e-308", "5e-324", *underflow_edges,
+    ):
+        bits = struct.unpack("<q", struct.pack("<d", float(literal)))[0]
+        verify_float_ir([
+            f"%t0=fadd double -0.000000e+00,{literal}",
+            "%t1=bitcast double %t0 to i64",
+            f"%t2=icmp eq i64 %t1,{bits}",
+            "%t3=select i1 %t2,i32 42,i32 1",
+            "ret i32 %t3",
+        ], 42)
+    for predicate, expected in (("oeq", 0), ("olt", 0), ("ole", 0), ("oge", 0), ("ogt", 0),
+                                ("une", 1), ("ord", 0), ("uno", 1)):
+        verify_float_ir([
+            f"%t0=fcmp {predicate} double 0x7FF8000000000000,1.0e+00",
+            "%t1=select i1 %t0,i32 1,i32 0",
+            "ret i32 %t1",
+        ], expected)
+    verify_float_ir([
+        "%t0=fptosi double -9223372036854775808.0 to i64",
+        "%t1=icmp eq i64 %t0,-9223372036854775808",
+        "%t2=select i1 %t1,i32 42,i32 1",
+        "ret i32 %t2",
+    ], 42)
+    verify_float_ir([
+        "%t0=fptosi double 9223372036854775808.0 to i64",
+        "%t1=trunc i64 %t0 to i32",
+        "ret i32 %t1",
+    ], -signal.SIGILL)
+
+    cli_bad = native_work / "invalid source.nirmal"
+    cli_bad.write_text("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅਣਜਾਣ; }\n", encoding="utf-8")
+    result = native_cli_run("build", cli_bad, "-o", "rejected", status=1)
+    assert b"invalid function body" in result.stderr and not (native_work / "rejected").exists()
+    target = native_work / "protected"
+    target.write_bytes(b"existing output")
+    target_link = native_work / "protected-link"
+    target_link.symlink_to(target)
+    native_cli_run("build", cli_source, "-o", target, status=1)
+    native_cli_run("build", cli_source, "-o", target_link, status=1)
+    assert target.read_bytes() == b"existing output" and target_link.is_symlink()
+
+    contested = native_work / "contested output"
+    contenders = [
+        subprocess.Popen([native_cli, "build", cli_source, "-o", contested], cwd=native_work,
+                         env=native_env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        for _ in range(2)
+    ]
+    for contender in contenders:
+        contender.communicate(timeout=20)
+    assert sorted(contender.returncode for contender in contenders) == [0, 1]
+    execute(contested)
+    assert not list(native_work.glob(".nirmal-self-*"))
+
+    runtime_objects = [emitter_two / name for name in
+                       ("emitter-start.o", "emitter-system.o", "emitter-linux.o")]
+    argv_bin = argv_source.with_suffix(".native")
+    run("link", *runtime_objects, argv_object, "-o", argv_bin, env=native_env)
+    execute(argv_bin, 2)
+    for rejected in (b"", b"\xc0\x80", b"\xed\xa0\x80", b"\xf4\x90\x80\x80", b"\xe2\x82"):
+        result = subprocess.run([argv_bin, "ਪੰਜਾਬੀ", rejected, "𐀀"],
+                                env=native_env, capture_output=True, timeout=10)
+        assert result.returncode == 42, (rejected, result.returncode, result.stderr)
+
+    self_source = root / "compiler/selfhost/emitter.nirmal"
+    with open("/dev/full", "wb") as full:
+        result = subprocess.run([native_emitter, self_source], stdout=full, stderr=subprocess.PIPE,
+                                env=rebuild_env, timeout=15)
+    assert result.returncode == 74, result.stderr
+    reader, writer = os.pipe()
+    os.close(reader)
+    with os.fdopen(writer, "wb") as sink:
+        result = subprocess.run([native_emitter, self_source], stdout=sink, stderr=subprocess.PIPE,
+                                env=rebuild_env, timeout=15)
+    assert result.returncode == 74, result.stderr
+    for bad_case in (work / "does not exist.nirmal", work / "bad utf8.nirmal", work):
+        if bad_case.name == "bad utf8.nirmal":
+            bad_case.write_bytes(b"\xed\xa0\x80")
+        args = [bad_case, "--driver-strict"]
+        results = [subprocess.run([program, *args], env=rebuild_env, capture_output=True, timeout=10)
+                   for program in (second_kit / "nirmal-emitter", native_emitter)]
+        assert results[0].returncode != 42
+        assert (results[0].returncode, results[0].stdout) == (results[1].returncode, results[1].stdout)
+
+    # The native process ABI inherits argv and environment, supports file
+    # redirection, and distinguishes failure to exec from a child's exit code.
+    process_kit = complete_native_tools
+    process_backend = process_kit / "nirmal-native"
+    process_system = work / "driver-process-system.o"
+    result = subprocess.run([process_backend, "--write-driver-process-system"],
+                            env=rebuild_env, capture_output=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    process_system.write_bytes(result.stdout)
+    driver_process = root / "compiler/native/driver-process-linux.nirmal"
+    driver_arguments = root / "compiler/native/driver-arguments-linux.nirmal"
+    launcher = work / "native process launcher.nirmal"
+    launcher.write_text(
+        "ਬਾਹਰੀ ਕੰਮ driver_argv_offset(argv: ਪੂਰਨ੬੪, index: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;\n"
+        "ਬਾਹਰੀ ਕੰਮ arg_at(argv: ਪੂਰਨ੬੪, index: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;\n"
+        "ਬਾਹਰੀ ਕੰਮ driver_launch(path: *ਬਦਲ ਕੁਦਰਤੀ੮, argv: *ਬਦਲ ਕੁਦਰਤੀ੮, "
+        "environment: *ਬਦਲ ਕੁਦਰਤੀ੮, output: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ nh_begin() -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ nh_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ nh_sibling() -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ pointer_address(pointer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੬੪;\n"
+        "ਬਾਹਰੀ ਕੰਮ driver_reset_arguments();\n"
+        "ਬਾਹਰੀ ਕੰਮ driver_arguments() -> *ਬਦਲ ਕੁਦਰਤੀ੮;\n"
+        "ਕੰਮ queue_argument(raw: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਤਰਕ { "
+        "ਜੇ nh_begin() != 0 { ਵਾਪਸ ਝੂਠ; } ਬਦਲ index = 0; ਅਸੁਰੱਖਿਅਤ { "
+        "ਜਦਤੱਕ index < 131072 { ਰੱਖ ptr = raw + index; "
+        "ਰੱਖ byte: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(*ptr); ਜੇ byte == 0 { ਵਾਪਸ ਸੱਚ; } "
+        "ਜੇ nh_byte(byte) != 0 { ਵਾਪਸ ਝੂਠ; } index = index + 1; } } ਵਾਪਸ ਝੂਠ; }\n"
+        "ਕੰਮ probe_fd(raw: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ { "
+        "ਬਦਲ offset = 0; ਬਦਲ value = 0; ਅਸੁਰੱਖਿਅਤ { ਜਦਤੱਕ offset < 8 { "
+        "ਰੱਖ at = raw + offset; ਰੱਖ byte: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(*at); "
+        "ਜੇ byte == 0 { ਵਾਪਸ value; } ਜੇ byte < 48 || byte > 57 { ਵਾਪਸ -1; } "
+        "value = value * 10 + byte - 48; offset = offset + 1; } } ਵਾਪਸ -1; }\n"
+        "ਜਨਤਕ ਕੰਮ native_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ { "
+        "ਜੇ argc < 3 { ਵਾਪਸ 201; } ਰੱਖ option = arg_at(argv, 1); ਰੱਖ output = probe_fd(option); "
+        "ਜੇ nh_byte(65) != 1 { ਵਾਪਸ 202; } "
+        "ਬਦਲ sibling = ਝੂਠ; ਅਸੁਰੱਖਿਅਤ { ਜੇ *option == 108 { sibling = ਸੱਚ; } } "
+        "ਰੱਖ first = arg_at(argv, 2); ਜੇ !queue_argument(first) { ਵਾਪਸ 203; } "
+        "ਜੇ sibling && nh_sibling() != 0 { ਵਾਪਸ 206; } "
+        "ਬਦਲ index = 3; ਜਦਤੱਕ index < argc { ਰੱਖ value = arg_at(argv, index); "
+        "ਜੇ !queue_argument(value) { ਵਾਪਸ 203; } index = index + 1; } "
+        "ਜੇ nh_byte(0) != 1 || nh_byte(256) != 1 { ਵਾਪਸ 204; } "
+        "ਰੱਖ child_argv = driver_arguments(); ਰੱਖ vector = pointer_address(child_argv); "
+        "ਰੱਖ path = arg_at(vector, 0); "
+        "ਰੱਖ env_index = argc + 1; ਰੱਖ environment = driver_argv_offset(argv, env_index); "
+        "ਰੱਖ code = driver_launch(path, child_argv, environment, output); "
+        "driver_reset_arguments(); ਜੇ driver_arguments() != ਖਾਲੀਪਤਾ { ਵਾਪਸ 205; } "
+        "ਜੇ code < 0 { ਵਾਪਸ 200; } ਵਾਪਸ code; }\n",
+        encoding="utf-8",
+    )
+    syscall_bindings = (
+        "driver_fcntl", "driver_pipe2", "driver_fork", "driver_dup2", "driver_execve",
+        "driver_exit", "driver_wait4",
+    )
+    bindings = {
+        driver_process: {
+            **{name: name for name in syscall_bindings},
+            "process_map": "native_map", "process_unmap": "emitter_unmap",
+            "process_close": "link_linux_close", "process_read": "link_linux_read",
+            "process_write": "link_linux_write",
+        },
+        driver_arguments: {
+            "arguments_map": "native_map", "arguments_unmap": "emitter_unmap",
+            "arguments_address": "native_address", "arguments_pointer": "native_pointer",
+            "driver_store_pointer": "driver_store_pointer", "driver_self_exe": "driver_self_exe",
+        },
+        launcher: {
+            "arg_at": "link_linux_arg", "driver_argv_offset": "driver_argv_offset",
+            "pointer_address": "native_address",
+        },
+    }
+    process_objects = []
+    for source, externs in bindings.items():
+        flags = [arg for name, symbol in externs.items() for arg in ("--extern-symbol", f"{name}={symbol}")]
+        result = subprocess.run(
+            [native_emitter, source, "--driver-strict", "--single-core", "--driver-library", *flags],
+            env=rebuild_env, capture_output=True, timeout=15,
+        )
+        assert result.returncode == 42, result.stdout[-300:]
+        module = work / source.with_suffix(".ll").name
+        module.write_bytes(result.stdout)
+        result = subprocess.run([process_backend, module, "--emit-object", "--driver-library"],
+                                env=rebuild_env, capture_output=True, timeout=10)
+        assert result.returncode == 0, result.stderr
+        obj = module.with_suffix(".o")
+        obj.write_bytes(result.stdout)
+        process_objects.append(obj)
+    process_bin = launcher.with_suffix(".native")
+    run("link", process_kit / "native-runtime.o", emitter_two / "emitter-system.o",
+        process_system, *process_objects, "-o", process_bin, env=native_env)
+    for child, expected in (
+        (["/bin/sh", "-c", "exit 42"], 42),
+        (["/bin/sh", "-c", "exit 127"], 127),
+        ([work / "missing executable"], 200),
+        (["/bin/sh", "-c", 'kill -TERM "$$"'], 200),
+    ):
+        result = subprocess.run([process_bin, "inherit", *child], env=rebuild_env,
+                                capture_output=True, timeout=10)
+        assert result.returncode == expected, (child, result.returncode, result.stderr)
+    result = subprocess.run(
+        [process_bin, "inherit", "/bin/sh", "-c",
+         'test "$#" -eq 2 && test -z "$1" && test "${#2}" -eq 131071',
+         "probe", "", "a" * 131071],
+        env=rebuild_env, capture_output=True, timeout=10,
+    )
+    assert result.returncode == 0, result.stderr
+    process_output = work / "native process output"
+    with process_output.open("wb") as sink:
+        fd = sink.fileno()
+        result = subprocess.run(
+            [process_bin, str(fd), "/bin/sh", "-c", 'printf "%s" "$NIRMAL_PROCESS_VALUE"'],
+            env=dict(rebuild_env, NIRMAL_PROCESS_VALUE="ਪੰਜਾਬੀ"),
+            pass_fds=(fd,), capture_output=True, timeout=10,
+        )
+    assert result.returncode == 0 and result.stdout == b"", result
+    assert process_output.read_text(encoding="utf-8") == "ਪੰਜਾਬੀ"
+    result = subprocess.run(
+        [process_bin, "inherit", native_emitter, self_source], env=rebuild_env,
+        capture_output=True, timeout=15,
+    )
+    assert result.returncode == 42 and result.stdout == emitter_module.read_bytes(), result.stderr
+    sibling_name = "native sibling with spaces"
+    shutil.copy2(native_emitter, work / sibling_name)
+    result = subprocess.run(
+        [process_bin, "local", sibling_name, self_source], cwd=root, env=rebuild_env,
+        capture_output=True, timeout=15,
+    )
+    assert result.returncode == 42 and result.stdout == emitter_module.read_bytes(), result.stderr
+    for rejected in ("", ".", "..", "../native sibling with spaces"):
+        result = subprocess.run([process_bin, "local", rejected], env=rebuild_env,
+                                capture_output=True, timeout=10)
+        assert result.returncode == 206, (rejected, result)
+    result = subprocess.run([process_bin, "inherit", "/bin/sh", "-c", "exit 42"],
+                            env=rebuild_env, preexec_fn=lambda: os.close(1), timeout=10)
+    assert result.returncode == 42, result.stderr
+    result = subprocess.run([process_bin, "12345", "/bin/sh", "-c", "exit 42"],
+                            env=rebuild_env, capture_output=True, timeout=10)
+    assert result.returncode == 200, result.stderr
+
+    text_ops = (
+        "ਕੰਮ less(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { "
+        "ਜੇ a < b { ਵਾਪਸ 1; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0; } }\n"
+        "ਕੰਮ greater(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { "
+        "ਜੇ a > b { ਵਾਪਸ 2; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0; } }\n"
+        "ਕੰਮ sliced(a: ਲਿਖਤ, b: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+        "ਰੱਖ t = ਟੁਕੜਾ(a,start,len); "
+        "ਵਾਪਸ ਲੰਬਾਈ(t)*4 + less(t,b) + greater(t,b); }\n"
+    )
+    for name, first, second, start, length, expected in (
+        ("exact", "ਪੰਜਾਬੀ", "ਪੰ", 0, 6, 24),
+        ("suffix", "AਖB", "ਖ", 1, 3, 12),
+        ("prefix-less", "ਪੰਜਾਬੀ", "ਪੰਖ", 0, 6, 25),
+        ("byte-less", "Aਖ", "Bਖ", 0, 4, 17),
+        ("byte-greater", "Bਖ", "Aਖ", 0, 4, 18),
+        ("length-greater", "Bਖ", "B", 0, 4, 18),
+        ("utf8-start", "ਖB", "x", 1, 3, 1),
+        ("utf8-end", "ਖB", "x", 0, 2, 1),
+        ("overflow", "ਸ", "x", 2147483647, 2147483647, 1),
+        ("negative", "abc", "", -1, 1, 0),
+        ("zero", "", "", 0, 0, 0),
+    ):
+        source = work / f"text-ops-{name}.nirmal"
+        source.write_text(
+            text_ops + f'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ sliced("{first}","{second}",{start},{length}); }}\n',
+            encoding="utf-8",
+        )
+        direct = work / f"text-ops-native-{name}"
+        obj = work / f"text-ops-{name}.o"
+        linked = work / f"text-ops-linked-{name}"
+        reference = work / f"text-ops-llvm-{name}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    empty_view = work / "native-text-empty-view.nirmal"
+    empty_view.write_text(
+        'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਟੁਕੜਾ("ਖ",1,1); ਵਾਪਸ ਬਾਈਟ(a,0) & 255; }\n',
+        encoding="utf-8",
+    )
+    direct = work / "native-empty-view"
+    run("build", empty_view, "--native", "-o", direct, env=native_env)
+    execute(direct, 255)
+
+    original = compile("emit-ir", source, None, "--entry", "ਮੁੱਖ").stdout
+    altered = work / "native-text-altered-helper.ll"
+    assert b"%eok=icmp ule i64 %e64,%n64" in original
+    altered.write_bytes(original.replace(b"%eok=icmp ule i64 %e64,%n64",
+                                         b"%eok=icmp ult i64 %e64,%n64", 1))
+    rejected = subprocess.run([native_backend, altered], env=native_env, capture_output=True, timeout=10)
+    assert rejected.returncode == 2 and not rejected.stdout
+
+    for label, condition, argument, expected in (
+        ("and-skips", "x < 0 && x + 2147483647 > 0", 1, 1),
+        ("and-takes", "x > 0 && x + 2147483647 > 0", 1, -signal.SIGILL),
+        ("or-skips", "x > 0 || x + 2147483647 > 0", 1, 42),
+        ("or-takes", "x < 0 || x + 2147483647 > 0", 1, -signal.SIGILL),
+        ("and-evaluates", "x > 0 && x + 1 == 8", 7, 42),
+        ("or-evaluates", "x < 0 || x + 1 == 8", 7, 42),
+    ):
+        source = work / f"native-short-{label}.nirmal"
+        source.write_text(
+            f"ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {{ ਜੇ {condition} "
+            "{ ਵਾਪਸ 42; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 1; } }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({argument}); }}\n",
+            encoding="utf-8",
+        )
+        direct = work / f"short-native-{label}"
+        obj = work / f"short-{label}.o"
+        linked = work / f"short-linked-{label}"
+        reference = work / f"short-llvm-{label}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    for i, (literal, expected) in enumerate((("ਪੰਜਾਬੀ!", 18), ("!ਪੰਜਾਬੀ", 0), ("ਖ", 3), ("", 0))):
+        source = work / f"native-short-loop-{i}.nirmal"
+        source.write_text(
+            "ਕੰਮ scan(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਬਦਲ i = 0; "
+            "ਜਦਤੱਕ i < ਲੰਬਾਈ(s) && ਬਾਈਟ(s,i) != 33 { i = i + 1; } ਵਾਪਸ i; }\n"
+            f'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ scan("{literal}"); }}\n',
+            encoding="utf-8",
+        )
+        direct = work / f"short-loop-native-{i}"
+        reference = work / f"short-loop-llvm-{i}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    valid_short = compile("emit-ir", source, None, "--entry", "ਮੁੱਖ").stdout
+    assert b"phi i1 [0," in valid_short
+    invalid_short = work / "native-bad-short-circuit.ll"
+    invalid_short.write_bytes(valid_short.replace(b"phi i1 [0,", b"phi i1 [1,", 1))
+    rejected = subprocess.run([native_backend, invalid_short], env=native_env, capture_output=True, timeout=10)
+    assert rejected.returncode == 2 and not rejected.stdout
+
+    byte_source = (
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ bytes: [ਕੁਦਰਤੀ੮; 65536];\n"
+        "ਕੰਮ f(index: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { "
+        "bytes[0] = 128; bytes[2] = 255; ਬਦਲ narrow: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(value); "
+        "bytes[index] = narrow; ਰੱਖ wide: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(bytes[2]); "
+        "ਵਾਪਸ (ਜਾਂਚਬਦਲੀ(bytes[0]) + ਜਾਂਚਬਦਲੀ(bytes[index]) + ਜਾਂਚਬਦਲੀ(wide)) & 255; } }\n"
+    )
+    for index, value, expected in (
+        (1, 171, 42), (65535, 171, 42), (65536, 171, -signal.SIGILL),
+        (-1, 171, -signal.SIGILL), (1, 256, -signal.SIGILL), (1, -1, -signal.SIGILL),
+    ):
+        source = work / f"native-unsigned-byte-{index}-{value}.nirmal"
+        source.write_text(byte_source + f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({index},{value}); }}\n",
+                          encoding="utf-8")
+        direct = work / f"byte-native-{index}-{value}"
+        obj = work / f"byte-{index}-{value}.o"
+        linked = work / f"byte-linked-{index}-{value}"
+        reference = work / f"byte-llvm-{index}-{value}"
+        run("build", source, "--native", "--single-core", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--single-core", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    byte_ir = compile("emit-ir", source, None, "--single-core", "--entry", "ਮੁੱਖ").stdout
+    assert b"[65536 x i8] zeroinitializer" in byte_ir
+    boolean_as_byte = work / "native-byte-type-mismatch.ll"
+    boolean_as_byte.write_bytes(byte_ir.replace(b"[65536 x i8] zeroinitializer",
+                                               b"[65536 x i1] zeroinitializer", 1))
+    rejected = subprocess.run([native_backend, boolean_as_byte], env=native_env,
+                              capture_output=True, timeout=10)
+    assert rejected.returncode == 2 and not rejected.stdout
+
+    large_storage = work / "native-large-zero-fill.nirmal"
+    large_storage.write_text(
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ source: [ਕੁਦਰਤੀ੮; 33554432];\n"
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ result: [ਪੂਰਨ੩੨; 1];\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { source[33554431] = 42; "
+        "result[0] = ਜਾਂਚਬਦਲੀ(source[33554431]); ਵਾਪਸ result[0]; } }\n",
+        encoding="utf-8",
+    )
+    storage_obj = large_storage.with_suffix(".o")
+    storage_exe = large_storage.with_suffix(".native")
+    run("emit-obj", large_storage, "--native", "--single-core", "--entry", "ਮੁੱਖ", "-o", storage_obj,
+        env=native_env)
+    run("link", storage_obj, "-o", storage_exe, env=native_env)
+    execute(storage_exe)
+    storage_data = subprocess.check_output(["readelf", "-SW", storage_obj])
+    assert re.search(rb"\.bss\s+NOBITS\s+\S+\s+\S+\s+2000004\b", storage_data)
+
+    for index, (operator, left, right, expected) in enumerate((
+        ("<", 127, 128, 42), ("<", 255, 0, 7),
+        (">", 255, 128, 42), (">", 128, 255, 7),
+        ("<=", 255, 255, 42), (">=", 128, 127, 42),
+        ("==", 255, 255, 42), ("!=", 128, 128, 7),
+    )):
+        source = work / f"native-byte-compare-{index}.nirmal"
+        source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਬਦਲ left: ਕੁਦਰਤੀ੮ = {left}; ਬਦਲ right: ਕੁਦਰਤੀ੮ = {right}; "
+            f"ਜੇ left {operator} right {{ ਵਾਪਸ 42; }} ਨਹੀਂਤਾਂ {{ ਵਾਪਸ 7; }} }}\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "--single-core", "-o", direct, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+    compare_ir = compile("emit-ir", source, None, "--single-core", "--entry", "ਮੁੱਖ").stdout
+    assert b"icmp ne i8 " in compare_ir
+
+    for index, (operator, left, right, expected) in enumerate((
+        ("+", 40, 2, 42), ("+", 254, 1, 255), ("+", 255, 1, -signal.SIGILL),
+        ("-", 255, 213, 42), ("-", 1, 1, 0), ("-", 0, 1, -signal.SIGILL),
+        ("*", 15, 17, 255), ("*", 16, 16, -signal.SIGILL), ("*", 0, 255, 0),
+    )):
+        source = work / f"native-byte-arithmetic-{index}.nirmal"
+        source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਬਦਲ left: ਕੁਦਰਤੀ੮ = {left}; ਬਦਲ right: ਕੁਦਰਤੀ੮ = {right}; "
+            f"ਰੱਖ value: ਕੁਦਰਤੀ੮ = left {operator} right; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(value); }}\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "--single-core", "-o", direct, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    raw_byte_add = work / "native-proven-byte-add.ll"
+    raw_byte_add.write_bytes(
+        b"%x=type{ptr,i32}\ndefine i32 @nirmal_entry() noredzone nounwind {\nentry:\n"
+        b"%t0=add i8 255,43\n%t1=zext i8 %t0 to i32\nret i32 %t1\n}\n"
+        + compare_ir[compare_ir.index(b"define i32 @main("):]
+    )
+    emitted = subprocess.run([native_backend, raw_byte_add], env=native_env, capture_output=True, timeout=10)
+    assert emitted.returncode == 0
+    raw_exe = raw_byte_add.with_suffix(".elf")
+    raw_exe.write_bytes(emitted.stdout)
+    raw_exe.chmod(0o700)
+    execute(raw_exe)
+
+    pointer_provider = work / "native-pointer-provider.c"
+    pointer_provider.write_text(
+        "#include <stdint.h>\n"
+        "static uint8_t cell;\n"
+        "uint8_t *probe_get(int32_t which) { if (which == 2) return (uint8_t *)(uintptr_t)0x100000000ULL; "
+        "return which ? &cell : 0; }\n"
+        "void probe_write(uint8_t *p, int32_t value) { *p = (uint8_t)value; }\n"
+        "int32_t probe_read(uint8_t *p) { return *p; }\n"
+    )
+    provider_obj = work / "native-pointer-provider.o"
+    subprocess.run([clang, "-O2", "-fPIE", "-ffreestanding", "-fno-ident",
+                    "-fno-asynchronous-unwind-tables", "-fno-unwind-tables", "-fno-addrsig",
+                    "-c", pointer_provider, "-o", provider_obj], check=True, timeout=15)
+    pointer_bindings = ("--extern-symbol", "get=probe_get", "--extern-symbol", "write_value=probe_write",
+                        "--extern-symbol", "read_value=probe_read")
+    for which, expected in ((0, 1), (1, 42), (2, 42)):
+        source = work / f"native-pointer-{which}.nirmal"
+        non_null = "write_value(p,42); ਵਾਪਸ read_value(p);" if which < 2 else "ਵਾਪਸ 42;"
+        source.write_text(
+            "ਬਾਹਰੀ ਕੰਮ get(which: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;\n"
+            "ਬਾਹਰੀ ਕੰਮ write_value(p: *ਬਦਲ ਕੁਦਰਤੀ੮, value: ਪੂਰਨ੩੨);\n"
+            "ਬਾਹਰੀ ਕੰਮ read_value(p: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨;\n"
+            "ਕੰਮ forward(p: *ਬਦਲ ਕੁਦਰਤੀ੮) -> *ਬਦਲ ਕੁਦਰਤੀ੮ { ਵਾਪਸ p; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਰੱਖ p = forward(get({which})); "
+            f"ਜੇ p == ਖਾਲੀਪਤਾ {{ ਵਾਪਸ 1; }} ਨਹੀਂਤਾਂ {{ {non_null} }} }}\n",
+            encoding="utf-8",
+        )
+        native_obj = work / f"pointer-native-{which}.o"
+        llvm_obj = work / f"pointer-llvm-{which}.o"
+        native_exe = work / f"pointer-native-{which}"
+        reference = work / f"pointer-llvm-{which}"
+        run("emit-obj", source, "--native", "--entry", "ਮੁੱਖ", *pointer_bindings, "-o", native_obj,
+            env=native_env)
+        run("link", native_obj, provider_obj, "-o", native_exe, env=native_env)
+        compile("emit-obj", source, llvm_obj, "--entry", "ਮੁੱਖ", *pointer_bindings, "-O2")
+        subprocess.run([clang, llvm_obj, provider_obj, "-o", reference], check=True, timeout=15)
+        execute(native_exe, expected)
+        execute(reference, expected)
+
+    pointer_calls = work / "native-pointer-1.nirmal"
+    pointer_ir = compile("emit-ir", pointer_calls, None, "--entry", "ਮੁੱਖ", *pointer_bindings).stdout
+    assert b"declare void @probe_write(ptr,i32)" in pointer_ir
+    bad_pointer = work / "native-bad-pointer-declaration.ll"
+    bad_pointer.write_bytes(pointer_ir.replace(b"declare void @probe_write(ptr,i32)",
+                                                b"declare void @probe_write(i64,i32)", 1))
+    rejected = subprocess.run([native_backend, bad_pointer, "--emit-object", "--with-entry"],
+                              env=native_env, capture_output=True, timeout=10)
+    assert rejected.returncode == 2 and not rejected.stdout
+
+    late_loop = (
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ bytes: [ਪੂਰਨ੩੨; 4]; ਅਸੁਰੱਖਿਅਤ ਬਦਲ rejected: [ਪੂਰਨ੩੨; 1];\n"
+        "ਕੰਮ emit(value: ਪੂਰਨ੬੪, width: ਪੂਰਨ੩੨) { ਅਸੁਰੱਖਿਅਤ { "
+        "ਜੇ width > 4 { rejected[0] = 1; ਵਾਪਸ; } "
+        "ਬਦਲ bits = value; ਬਦਲ i = 0; "
+        "ਜਦਤੱਕ i < width { bytes[i] = ਜਾਂਚਬਦਲੀ(bits & 255); bits = bits >> 8; i = i + 1; } } }\n"
+    )
+    for width, expected in ((0, 32), (1, 36), (4, 42), (5, 33)):
+        source = work / f"native-late-loop-{width}.nirmal"
+        source.write_text(
+            late_loop + f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਰੱਖ v: ਪੂਰਨ੬੪ = 16909060; emit(v,{width}); "
+            "ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ bytes[0]+bytes[1]+bytes[2]+bytes[3]+rejected[0]+32; } }\n",
+            encoding="utf-8",
+        )
+        direct = work / f"late-loop-native-{width}"
+        obj = work / f"late-loop-{width}.o"
+        linked = work / f"late-loop-linked-{width}"
+        reference = work / f"late-loop-llvm-{width}"
+        run("build", source, "--native", "--single-core", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--single-core", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    for operation, value, shift, expected in (
+        ("left", 21, 1, 42), ("right", -4, 1, 254),
+        ("left", 1, 32, -signal.SIGILL), ("right", -4, -1, -signal.SIGILL),
+    ):
+        source = work / f"native-shift-{operation}-{shift}.nirmal"
+        operator = "<<" if operation == "left" else ">>"
+        source.write_text(
+            f"ਕੰਮ f(x: ਪੂਰਨ੩੨,s: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ (x {operator} s) & 255; }}\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({value},{shift}); }}\n",
+            encoding="utf-8",
+        )
+        native = work / f"shift-native-{operation}-{shift}"
+        reference = work / f"shift-llvm-{operation}-{shift}"
+        run("build", source, "--native", "-o", native, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(native, expected)
+        execute(reference, expected)
+
+    many_helpers = work / "native-decimal-function-ids.nirmal"
+    many_helpers.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ f115(); }\n" +
+        "".join(f"ਕੰਮ f{i}() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ {42 if i == 115 else 0}; }}\n" for i in range(116)),
+        encoding="utf-8",
+    )
+    many_binary = work / "native-decimal-function-ids"
+    run("build", many_helpers, "--native", "-o", many_binary, env=native_env)
+    execute(many_binary)
+
+    loop_condition = (
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ total: [ਪੂਰਨ੩੨; 1];\n"
+        "ਕੰਮ run(limit: ਪੂਰਨ੩੨, threshold: ਪੂਰਨ੩੨, delta: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+        "ਬਦਲ i = 0; ਅਸੁਰੱਖਿਅਤ { ਜਦਤੱਕ i < limit { "
+        "ਜੇ i < threshold { total[0] = total[0] + delta; } "
+        "i = i + 1; } ਵਾਪਸ total[0] & 255; } }\n"
+    )
+    for name, limit, threshold, delta, expected in (
+        ("zero", 0, 10, 3, 0),
+        ("none", 12, 0, 3, 0),
+        ("some", 12, 7, 3, 21),
+        ("all", 12, 12, 3, 36),
+        ("skip-overflow", 2, 1, 2147483647, 255),
+        ("take-overflow", 2, 2, 2147483647, -signal.SIGILL),
+    ):
+        source = work / f"native-loop-conditional-{name}.nirmal"
+        source.write_text(
+            loop_condition +
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ run({limit},{threshold},{delta}); }}\n", encoding="utf-8",
+        )
+        direct = work / f"loop-conditional-native-{name}"
+        obj = work / f"loop-conditional-{name}.o"
+        linked = work / f"loop-conditional-linked-{name}"
+        reference = work / f"loop-conditional-llvm-{name}"
+        run("build", source, "--native", "--single-core", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--single-core", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    for value, expected in ((0, 1), (1, 42), (5, -signal.SIGILL)):
+        source = work / f"native-nested-short-{value}.nirmal"
+        source.write_text(
+            "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਜੇ x > 0 && (x < 5 || x + 2147483647 > 0) "
+            "{ ਵਾਪਸ 42; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 1; } }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({value}); }}\n", encoding="utf-8",
+        )
+        direct = work / f"nested-short-native-{value}"
+        reference = work / f"nested-short-llvm-{value}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    two_arm_loop = (
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ total: [ਪੂਰਨ੩੨; 1];\n"
+        "ਕੰਮ run(limit: ਪੂਰਨ੩੨, threshold: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+        "ਬਦਲ i = 0; ਅਸੁਰੱਖਿਅਤ { ਜਦਤੱਕ i < limit { "
+        "ਜੇ i < threshold { total[0] = total[0] + 3; } "
+        "ਨਹੀਂਤਾਂ { total[0] = total[0] + 5; } "
+        "i = i + 1; } ਵਾਪਸ total[0] & 255; } }\n"
+    )
+    for name, limit, threshold, expected in (
+        ("zero", 0, 3, 0), ("true", 4, 10, 12), ("false", 4, 0, 20), ("both", 10, 3, 44),
+    ):
+        source = work / f"native-two-arm-loop-{name}.nirmal"
+        source.write_text(two_arm_loop +
+                          f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ run({limit},{threshold}); }}\n", encoding="utf-8")
+        direct = work / f"two-arm-native-{name}"
+        obj = work / f"two-arm-{name}.o"
+        linked = work / f"two-arm-linked-{name}"
+        reference = work / f"two-arm-llvm-{name}"
+        run("build", source, "--native", "--single-core", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--single-core", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "--single-core", "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    loop_ir = compile("emit-ir", source, None, "--single-core", "--entry", "ਮੁੱਖ").stdout
+    adds = re.findall(rb"(add i32 (%t[a-z0-9]+),[35])",
+                      loop_ir)
+    assert len(adds) == 2
+    invalid_cross_edge = work / "native-two-arm-cross-edge.ll"
+    invalid_cross_edge.write_bytes(loop_ir.replace(adds[1][0], adds[1][0].replace(adds[1][1], adds[0][1]), 1))
+    rejected = subprocess.run([native_backend, invalid_cross_edge], env=native_env,
+                              capture_output=True, timeout=10)
+    assert rejected.returncode == 2 and not rejected.stdout
+
+    for limit, expected in ((0, 0), (5, 19), (10, 29)):
+        source = work / f"native-loop-nested-return-{limit}.nirmal"
+        source.write_text(
+            "ਕੰਮ run(limit: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ total = 0; ਬਦਲ i = 0; "
+            "ਜਦਤੱਕ i < limit { ਜੇ i < 3 { total = total + 3; } "
+            "ਨਹੀਂਤਾਂ ਜੇ i < 7 { total = total + 5; } ਨਹੀਂਤਾਂ { ਵਾਪਸ total; } "
+            "i = i + 1; } ਵਾਪਸ total; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ run({limit}); }}\n", encoding="utf-8",
+        )
+        direct = work / f"loop-nested-return-native-{limit}"
+        reference = work / f"loop-nested-return-llvm-{limit}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    early_returns = (
+        "ਕੰਮ check(text: ਲਿਖਤ, marker: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+        "ਜੇ ਲੰਬਾਈ(text) < 3 || ਬਾਈਟ(text,0) != 37 || ਬਾਈਟ(text,1) != marker { ਵਾਪਸ 1; } "
+        "ਰੱਖ digit = ਬਾਈਟ(text,2) - 48; "
+        "ਜੇ digit < 0 { ਵਾਪਸ 2; } "
+        "ਜੇ marker == 116 { ਵਾਪਸ digit + 40; } ਵਾਪਸ digit; }\n"
+    )
+    for name, value, marker, expected in (
+        ("too-short", "%", 116, 1),
+        ("wrong-marker", "%v2", 116, 1),
+        ("negative-digit", "%t/", 116, 2),
+        ("tagged", "%t2", 116, 42),
+        ("untagged", "%v7", 118, 7),
+    ):
+        source = work / f"native-sequential-{name}.nirmal"
+        source.write_text(
+            early_returns + f'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ check("{value}",{marker}); }}\n',
+            encoding="utf-8",
+        )
+        direct = work / f"sequential-native-{name}"
+        obj = work / f"sequential-{name}.o"
+        linked = work / f"sequential-linked-{name}"
+        reference = work / f"sequential-llvm-{name}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    for limit, expected in ((0, 1), (7, 42)):
+        source = work / f"native-post-loop-conditional-{limit}.nirmal"
+        source.write_text(
+            "ਕੰਮ f(limit: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ i = 0; "
+            "ਜਦਤੱਕ i < limit { i = i + 1; } "
+            "ਜੇ i != 7 { ਵਾਪਸ 1; } ਵਾਪਸ i * 6; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({limit}); }}\n", encoding="utf-8",
+        )
+        direct = work / f"post-loop-native-{limit}"
+        reference = work / f"post-loop-llvm-{limit}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    slot_probe = (
+        "ਕੰਮ reserve(kind: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਜੇ kind < 0 { ਵਾਪਸ 1; } "
+        "ਬਦਲ slots = 1; "
+        "ਜੇ (kind >= 6 && kind < 17) || kind == 24 || kind == 29 || (kind >= 33 && kind <= 35) "
+        "{ slots = slots + 1; } "
+        "ਜੇ kind == 26 { slots = slots + 3; } ਵਾਪਸ slots + 40; }\n"
+    )
+    for kind, expected in ((-1, 1), (5, 41), (8, 42), (17, 41), (24, 42), (26, 44), (33, 42), (36, 41)):
+        source = work / f"native-one-arm-{kind}.nirmal"
+        source.write_text(slot_probe + f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ reserve({kind}); }}\n",
+                          encoding="utf-8")
+        direct = work / f"one-arm-native-{kind}"
+        obj = work / f"one-arm-{kind}.o"
+        linked = work / f"one-arm-linked-{kind}"
+        reference = work / f"one-arm-llvm-{kind}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    nested_returns = (
+        "ਕੰਮ classify(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+        "ਜੇ a >= 0 { ਜੇ a > 5 { ਜੇ b > 1 { ਵਾਪਸ 42; } ਵਾਪਸ 7; } "
+        "ਨਹੀਂਤਾਂ { ਜੇ b == 0 { ਵਾਪਸ 9; } ਵਾਪਸ 11; } } "
+        "ਜੇ b < 0 { ਵਾਪਸ 13; } ਵਾਪਸ 17; }\n"
+    )
+    for a, b, expected in ((8, 2, 42), (8, 1, 7), (5, 0, 9), (5, 1, 11), (-1, -1, 13), (-1, 0, 17)):
+        source = work / f"native-nested-returns-{expected}.nirmal"
+        source.write_text(nested_returns + f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ classify({a},{b}); }}\n",
+                          encoding="utf-8")
+        direct = work / f"nested-return-native-{expected}"
+        obj = work / f"nested-return-{expected}.o"
+        linked = work / f"nested-return-linked-{expected}"
+        reference = work / f"nested-return-llvm-{expected}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    for name, op, value, divisor, expected in (
+        ("quotient", "/", 4294967338, 3, (4294967338 // 3) & 255),
+        ("remainder", "%", -4294967303, 10, 253),
+        ("minimum", "/", -9223372036854775808, 1, 0),
+        ("zero", "/", 4294967338, 0, -signal.SIGILL),
+        ("overflow", "/", -9223372036854775808, -1, -signal.SIGILL),
+        ("remainder-overflow", "%", -9223372036854775808, -1, -signal.SIGILL),
+    ):
+        source = work / f"native-i64-div-{name}.nirmal"
+        source.write_text(
+            f"ਕੰਮ f(x: ਪੂਰਨ੬੪, y: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {{ ਵਾਪਸ x {op} y; }}\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਰੱਖ x: ਪੂਰਨ੬੪ = {value}; "
+            f"ਰੱਖ y: ਪੂਰਨ੬੪ = {divisor}; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(f(x,y) & 255); }}\n", encoding="utf-8",
+        )
+        direct = work / f"native-i64-div-{name}"
+        reference = work / f"llvm-i64-div-{name}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    joined_branches = (
+        "ਕੰਮ select(index: ਪੂਰਨ੩੨, incoming: ਤਰਕ, wide: ਤਰਕ) -> ਪੂਰਨ੩੨ { ਬਦਲ result = 0; "
+        "ਜੇ wide { ਜੇ incoming { result = 11; } ਨਹੀਂਤਾਂ { result = 13; } "
+        "ਜੇ index == 4 { result = result + 31; } "
+        "ਨਹੀਂਤਾਂ ਜੇ incoming { result = result + 17; } ਨਹੀਂਤਾਂ { result = result + 19; } "
+        "ਵਾਪਸ result; } "
+        "ਜੇ incoming { ਜੇ index == 0 { result = 2; } ਨਹੀਂਤਾਂ ਜੇ index == 1 { result = 3; } "
+        "ਨਹੀਂਤਾਂ ਜੇ index == 2 { result = 5; } ਨਹੀਂਤਾਂ { result = 7; } } "
+        "ਨਹੀਂਤਾਂ { ਜੇ index == 0 { result = 23; } ਨਹੀਂਤਾਂ ਜੇ index == 1 { result = 29; } "
+        "ਨਹੀਂਤਾਂ ਜੇ index == 2 { result = 31; } ਨਹੀਂਤਾਂ { result = 37; } } ਵਾਪਸ result + 1; }\n"
+    )
+    for index, incoming, wide, expected in (
+        (4, "ਸੱਚ", "ਸੱਚ", 42), (4, "ਝੂਠ", "ਸੱਚ", 44), (3, "ਸੱਚ", "ਸੱਚ", 28),
+        (3, "ਝੂਠ", "ਸੱਚ", 32), (1, "ਸੱਚ", "ਝੂਠ", 4), (3, "ਝੂਠ", "ਝੂਠ", 38),
+        (0, "ਝੂਠ", "ਝੂਠ", 24), (2, "ਸੱਚ", "ਝੂਠ", 6),
+    ):
+        source = work / f"native-joined-branches-{expected}.nirmal"
+        source.write_text(joined_branches +
+                          f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ select({index},{incoming},{wide}); }}\n",
+                          encoding="utf-8")
+        direct = work / f"joined-branches-native-{expected}"
+        obj = work / f"joined-branches-{expected}.o"
+        linked = work / f"joined-branches-linked-{expected}"
+        reference = work / f"joined-branches-llvm-{expected}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        run("emit-obj", source, "--native", "--entry", "ਮੁੱਖ", "-o", obj, env=native_env)
+        run("link", obj, "-o", linked, env=native_env)
+        compile("build", source, reference, "-O2")
+        for candidate in (direct, linked, reference):
+            execute(candidate, expected)
+
+    shared_join = (
+        "ਕੰਮ width(kind: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ limit = 10; "
+        "ਜੇ kind == 2 { limit = 9; } ਨਹੀਂਤਾਂ ਜੇ kind == 3 { limit = 11; } "
+        "ਨਹੀਂਤਾਂ ਜੇ kind == 4 { limit = 12; } ਵਾਪਸ limit; }\n"
+    )
+    for kind, expected in ((0, 10), (2, 9), (3, 11), (4, 12), (5, 10)):
+        source = work / f"native-shared-parent-join-{kind}.nirmal"
+        source.write_text(shared_join + f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ width({kind}); }}\n",
+                          encoding="utf-8")
+        direct = work / f"shared-parent-join-native-{kind}"
+        reference = work / f"shared-parent-join-llvm-{kind}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    for flag, selector, expected in (("ਝੂਠ", 1, 3), ("ਸੱਚ", 1, 42), ("ਸੱਚ", 2, 17), ("ਸੱਚ", 3, 23)):
+        source = work / f"native-join-in-one-arm-{expected}.nirmal"
+        source.write_text(
+            "ਕੰਮ f(flag: ਤਰਕ, selector: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ value = 3; "
+            "ਜੇ flag { ਜੇ selector == 1 { value = 42; } "
+            "ਨਹੀਂਤਾਂ ਜੇ selector == 2 { value = 17; } ਨਹੀਂਤਾਂ { value = 23; } } ਵਾਪਸ value; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({flag},{selector}); }}\n", encoding="utf-8",
+        )
+        direct = work / f"join-in-one-arm-native-{expected}"
+        reference = work / f"join-in-one-arm-llvm-{expected}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    for flag, selector, expected in (("ਸੱਚ", 1, 42), ("ਸੱਚ", 2, 7), ("ਝੂਠ", 1, 3)):
+        source = work / f"native-return-within-one-arm-{expected}.nirmal"
+        source.write_text(
+            "ਕੰਮ f(flag: ਤਰਕ, code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ value = 3; "
+            "ਜੇ flag { ਜੇ code == 1 { ਵਾਪਸ 42; } ਨਹੀਂਤਾਂ { value = 7; } } ਵਾਪਸ value; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({flag},{selector}); }}\n", encoding="utf-8",
+        )
+        direct = work / f"return-within-one-arm-native-{expected}"
+        reference = work / f"return-within-one-arm-llvm-{expected}"
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    # The emitter numbers names across the module. High and colliding
+    # names must still refer to distinct values within each function.
+    private_ir = compile("emit-ir", source, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
+    def sparse_name(match):
+        number = int(match[2], 36) * 1024 + 1024
+        digits = b"0123456789abcdefghijklmnopqrstuvwxyz"
+        encoded = b""
+        while number:
+            number, digit = divmod(number, 36)
+            encoded = digits[digit:digit + 1] + encoded
+        return match[1] + encoded
+    normal_names = work / "native-normal-names.ll"
+    sparse_names = work / "native-sparse-names.ll"
+    normal_names.write_bytes(private_ir)
+    sparse_names.write_bytes(re.sub(rb"(%[tvL]|^L)([0-9a-z]+)(?=[,):=\n ])", sparse_name, private_ir,
+                                    flags=re.MULTILINE))
+    normal = subprocess.run([native_backend, normal_names], env=native_env, capture_output=True, timeout=10)
+    sparse = subprocess.run([native_backend, sparse_names], env=native_env, capture_output=True, timeout=10)
+    assert normal.returncode == sparse.returncode == 0 and sparse.stdout == normal.stdout
+    overlong_name = work / "native-overlong-name.ll"
+    overlong_name.write_bytes(private_ir.replace(b"%v0", b"%vzzzzzzzz"))
+    refused = subprocess.run([native_backend, overlong_name], env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and not refused.stdout
+
+    for flag, selector, expected in (("ਸੱਚ", 1, 23), ("ਸੱਚ", 2, 17), ("ਸੱਚ", 3, 42), ("ਝੂਠ", 2, 42)):
+        source = work / f"native-parent-false-join-{flag}-{selector}.nirmal"
+        source.write_text(
+            "ਕੰਮ select(active: ਤਰਕ, key: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ value = 42; "
+            "ਜੇ active { ਜੇ key == 1 { value = 23; } ਨਹੀਂਤਾਂ ਜੇ key == 2 { ਵਾਪਸ 17; } } ਵਾਪਸ value; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ select({flag}, {selector}); }}\n", encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    for first, second, early, expected in (
+        ("ਸੱਚ", "ਝੂਠ", "ਝੂਠ", 42), ("ਝੂਠ", "ਝੂਠ", "ਝੂਠ", 17),
+        ("ਸੱਚ", "ਸੱਚ", "ਸੱਚ", 23), ("ਸੱਚ", "ਸੱਚ", "ਝੂਠ", 8),
+    ):
+        source = work / f"native-forward-after-join-{expected}.nirmal"
+        source.write_text(
+            "ਕੰਮ choose(first: ਤਰਕ, second: ਤਰਕ, early: ਤਰਕ) -> ਪੂਰਨ੩੨ { ਬਦਲ value = 0; "
+            "ਜੇ first { value = 42; } ਨਹੀਂਤਾਂ { value = 17; } "
+            "ਜੇ second { ਜੇ early { ਵਾਪਸ 23; } ਵਾਪਸ 8; } ਨਹੀਂਤਾਂ { } ਵਾਪਸ value; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ choose({first}, {second}, {early}); }}\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    for depth, value, expected in ((14, 42, 42), (14, 9, 10), (32, 42, 42), (33, 42, None)):
+        source = work / f"native-branch-depth-{depth}-{value}.nirmal"
+        source.write_text(
+            "ਕੰਮ choose(value: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+            + "".join(f"ਜੇ value >= {level} {{ " for level in range(1, depth + 1))
+            + "ਵਾਪਸ 42; "
+            + "".join(f"}} ਨਹੀਂਤਾਂ {{ ਵਾਪਸ {level}; }} " for level in range(depth, 0, -1))
+            + f"}}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ choose({value}); }}\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        run("build", source, "--native", "-o", direct, ok=expected is not None, env=native_env)
+        if expected is None:
+            assert not direct.exists()
+        else:
+            reference = source.with_suffix(".llvm")
+            compile("build", source, reference, "-O2")
+            execute(direct, expected)
+            execute(reference, expected)
+
+    initial_text = "ਸਤਿ"
+    updated_text = "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ"
+    for flag in ("ਸੱਚ", "ਝੂਠ"):
+        source = work / f"native-mutable-text-{flag}.nirmal"
+        source.write_text(
+            "ਕੰਮ choose(change: ਤਰਕ, update: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { "
+            f'ਬਦਲ value = "{initial_text}"; ਰੱਖ original = value; '
+            'ਜੇ change { value = "ਅ"; value = update; } '
+            "ਵਾਪਸ ਲੰਬਾਈ(original) + ਲੰਬਾਈ(value); }\n"
+            f'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ choose({flag}, "{updated_text}"); }}\n',
+            encoding="utf-8",
+        )
+        expected = len(initial_text.encode()) + len((updated_text if flag == "ਸੱਚ" else initial_text).encode())
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    uninitialized_text = work / "native-mutable-text-uninitialized.ll"
+    text_ir = compile("emit-ir", source, None, "--entry", "ਮੁੱਖ", "--single-core").stdout
+    changed_ir, removed = re.subn(rb"(?m)^store %x %t[0-9a-z]+,ptr %v[0-9a-z]+\n", b"", text_ir, count=1)
+    assert removed == 1
+    uninitialized_text.write_bytes(changed_ir)
+    refused = subprocess.run([native_backend, uninitialized_text], env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and not refused.stdout
+
+    for outer, inner, start, expected in (
+        (6, 7, 0, 42),
+        (0, 7, 2147483647, 255),
+        (6, 0, 2147483647, 255),
+        (1, 1, 2147483647, -signal.SIGILL),
+    ):
+        source = work / f"native-inner-loop-{outer}-{inner}.nirmal"
+        source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਬਦਲ total = {start}; ਬਦਲ i = 0; "
+            f"ਜਦਤੱਕ i < {outer} {{ ਬਦਲ j = 0; ਜਦਤੱਕ j < {inner} && i < {outer} {{ "
+            "total = total + 1; j = j + 1; } i = i + 1; } ਵਾਪਸ total & 255; }\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    for first, second, initial, expected in (
+        (6, 6, 0, 42), (0, 6, 0, 30), (6, 0, 0, 12),
+        (0, 1, 2147483647, -signal.SIGILL),
+    ):
+        source = work / f"native-sequential-loop-{first}-{second}.nirmal"
+        source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਬਦਲ value = {initial}; ਬਦਲ i = 0; "
+            f"ਜਦਤੱਕ i < {first} {{ value = value + 2; i = i + 1; }} ਬਦਲ j = 0; "
+            f"ਜਦਤੱਕ j < {second} {{ value = value + 5; j = j + 1; }} ਵਾਪਸ value; }}\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    for active, fallback, count, initial, expected in (
+        ("ਸੱਚ", "ਝੂਠ", 6, 0, 42), ("ਸੱਚ", "ਸੱਚ", 0, 0, 0),
+        ("ਝੂਠ", "ਸੱਚ", 6, 0, 23), ("ਝੂਠ", "ਝੂਠ", 6, 0, 0),
+        ("ਸੱਚ", "ਝੂਠ", 1, 2147483647, -signal.SIGILL),
+    ):
+        source = work / f"native-branch-loop-{active}-{fallback}-{count}.nirmal"
+        source.write_text(
+            "ਕੰਮ choose(active: ਤਰਕ, fallback: ਤਰਕ, count: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+            f"ਬਦਲ value = {initial}; ਜੇ active {{ ਬਦਲ i = 0; "
+            "ਜਦਤੱਕ i < count { value = value + 7; i = i + 1; } "
+            "} ਨਹੀਂਤਾਂ ਜੇ fallback { value = 23; } ਵਾਪਸ value; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ choose({active}, {fallback}, {count}); }}\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    for skip, initial, expected in (
+        (5, 0, 42), (11, 2147483647, 255), (10, 2147483647, -signal.SIGILL),
+    ):
+        source = work / f"native-loop-continue-{skip}.nirmal"
+        source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਬਦਲ value = {initial}; ਬਦਲ i = 0; "
+            f"ਜਦਤੱਕ i < 10 {{ i = i + 1; ਜੇ i < {skip} {{ ਜਾਰੀ; }} "
+            "value = value + 7; } ਵਾਪਸ value & 255; }\n", encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    for skip, initial, expected in (
+        (4, 0, 42), (10, 2147483647, 255), (9, 2147483647, -signal.SIGILL),
+    ):
+        source = work / f"native-loop-continue-body-{skip}.nirmal"
+        source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਬਦਲ value = {initial}; ਬਦਲ i = 0; "
+            f"ਜਦਤੱਕ i < 10 {{ ਜੇ i < {skip} {{ i = i + 1; ਜਾਰੀ; }} "
+            "value = value + 7; i = i + 1; } ਵਾਪਸ value & 255; }\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    for active, expected in (("ਸੱਚ", 42), ("ਝੂਠ", 0)):
+        source = work / f"native-one-arm-loops-{active}.nirmal"
+        source.write_text(
+            "ਕੰਮ f(active: ਤਰਕ) -> ਪੂਰਨ੩੨ { ਬਦਲ value = 0; ਜੇ active { "
+            "ਬਦਲ i = 0; ਜਦਤੱਕ i < 6 { value = value + 2; i = i + 1; } "
+            "ਬਦਲ j = 0; ਜਦਤੱਕ j < 6 { value = value + 5; j = j + 1; } "
+            "} ਵਾਪਸ value; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({active}); }}\n", encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    for active, initial, expected in (
+        ("ਸੱਚ", 0, 42), ("ਝੂਠ", 2147483647, 0), ("ਸੱਚ", 2147483647, -signal.SIGILL),
+    ):
+        source = work / f"native-loop-header-guard-{active}-{initial}.nirmal"
+        source.write_text(
+            "ਕੰਮ f(active: ਤਰਕ, start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ value = 0; "
+            "ਜੇ active { ਬਦਲ i = start; ਜਦਤੱਕ i + 1 <= 6 { value = value + 7; i = i + 1; } } "
+            f"ਵਾਪਸ value; }}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f({active}, {initial}); }}\n",
+            encoding="utf-8",
+        )
+        direct = source.with_suffix(".native")
+        reference = source.with_suffix(".llvm")
+        run("build", source, "--native", "-o", direct, env=native_env)
+        compile("build", source, reference, "-O2")
+        execute(direct, expected)
+        execute(reference, expected)
+
+    nested_tail = work / "native-tail-loop.nirmal"
+    nested_tail.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ i = 0; ਬਦਲ value = 0; ਜਦਤੱਕ i < 6 { "
+        "i = i + 1; ਬਦਲ j = 0; ਜਦਤੱਕ j < 7 { j = j + 1; value = value + 1; } } "
+        "ਵਾਪਸ value; }\n", encoding="utf-8",
+    )
+    tail_native = nested_tail.with_suffix(".native")
+    tail_llvm = nested_tail.with_suffix(".llvm")
+    run("build", nested_tail, "--native", "-o", tail_native, env=native_env)
+    compile("build", nested_tail, tail_llvm, "-O2")
+    execute(tail_native)
+    execute(tail_llvm)
+
+    relocated = work / "native-many-data-relocations.nirmal"
+    relocated.write_text(
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ cell: [ਪੂਰਨ੩੨; 1];\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { "
+        + "cell[0] = 42; " * 4200 + "ਵਾਪਸ cell[0]; } }\n",
+        encoding="utf-8",
+    )
+    relocated_obj = relocated.with_suffix(".o")
+    relocated_exe = relocated.with_suffix(".native")
+    run("emit-obj", relocated, "--native", "--single-core", "--entry", "ਮੁੱਖ", "-o", relocated_obj,
+        env=native_env)
+    run("link", relocated_obj, "-o", relocated_exe, env=native_env)
+    execute(relocated_exe)
+
+    long_chain = work / "native-large-code.nirmal"
+    count = 640
+    long_chain.write_text(
+        "".join(f"ਕੰਮ f{i}() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ f{i+1}(); }}\n" for i in range(count - 1)) +
+        f"ਕੰਮ f{count-1}() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ 42; }}\n" +
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ f0(); }\n", encoding="utf-8",
+    )
+    large_obj = work / "native-large-code.o"
+    large_exe = work / "native-large-code"
+    run("emit-obj", long_chain, "--native", "--entry", "ਮੁੱਖ", "-o", large_obj, env=native_env)
+    sections = subprocess.check_output(["readelf", "-SW", large_obj])
+    text_section = re.search(rb"\.text\s+PROGBITS\s+\S+\s+\S+\s+([0-9a-f]+)", sections)
+    assert text_section and int(text_section[1], 16) > 16384
+    run("link", large_obj, "-o", large_exe, env=native_env)
+    execute(large_exe)
+
+    many_calls = work / "native-many-calls.nirmal"
+    many_calls.write_text(
+        "ਕੰਮ leaf() { }\n"
+        + "".join(f"ਕੰਮ batch{i}() {{ " + "leaf(); " * 350 + "}\n" for i in range(7))
+        + "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { "
+        + "".join(f"batch{i}(); " for i in range(7))
+        + "ਵਾਪਸ 42; }\n",
+        encoding="utf-8",
+    )
+    many_calls_exe = many_calls.with_suffix(".native")
+    run("build", many_calls, "--native", "-o", many_calls_exe, env=native_env)
+    execute(many_calls_exe)
+
+    def base36(index):
+        digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+        result = ""
+        while index:
+            index, digit = divmod(index, 36)
+            result = digits[digit] + result
+        return result or "0"
+
+    dense_ir = work / "native-many-local-names.ll"
+    arm_count = 1100
+    operations = [
+        f"%t{base36(i)}=add i32 {42 if i == 0 else '%t' + base36(i - 1)},0\n"
+        for i in range(4500)
+    ]
+    edges = "".join(f"br label %L{base36(i)}\nL{base36(i)}:\n" for i in range(arm_count))
+    prefix = "%x=type{ptr,i32}\ndefine i32 @nirmal_entry() noredzone nounwind {\nentry:\n"
+    tail = good_text_ir[good_text_ir.index(b"define i32 @main("):]
+    dense_ir.write_bytes((prefix + edges + "".join(operations) + "ret i32 %t"
+                          + base36(len(operations) - 1) + "\n}\n").encode() + tail)
+    assembled = subprocess.run([native_backend, dense_ir, "--emit-object", "--with-entry"],
+                               env=native_env, capture_output=True, timeout=15)
+    assert assembled.returncode == 0, assembled.stderr
+    dense_obj = dense_ir.with_suffix(".o")
+    dense_obj.write_bytes(assembled.stdout)
+    dense_exe = dense_ir.with_suffix(".native")
+    run("link", dense_obj, "-o", dense_exe, env=native_env)
+    execute(dense_exe)
+
+    over_limit = work / "native-code-over-limit.ll"
+    large_ir = compile("emit-ir", long_chain, None, "--entry", "ਮੁੱਖ").stdout
+    tail = large_ir[large_ir.index(b"define i32 @main("):]
+    over_limit.write_bytes(
+        b"%x=type{ptr,i32}\ndefine i32 @nirmal_entry() noredzone nounwind {\nentry:\n%v0=alloca i32\n"
+        + b"store i32 42,ptr %v0\n" * 130000 + b"ret i32 42\n}\n" + tail
+    )
+    refused = subprocess.run([native_backend, over_limit], env=native_env, capture_output=True, timeout=10)
+    assert refused.returncode == 2 and not refused.stdout
 
     array = root / "benchmarks" / "src" / "array.nirmal"
     array_source = array.read_text(encoding="utf-8")

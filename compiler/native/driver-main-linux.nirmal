@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+ਬਾਹਰੀ ਕੰਮ driver_entry() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ driver_set_environment(argv: ਪੂਰਨ੬੪, argc: ਪੂਰਨ੩੨);
+ਬਾਹਰੀ ਕੰਮ driver_cleanup();
+
+ਜਨਤਕ ਕੰਮ native_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ ready = initialize_host(argc, argv);
+    ਜੇ ready != 0 { ਵਾਪਸ ready; }
+    driver_set_environment(argv, argc);
+    ਰੱਖ result = driver_entry();
+    driver_cleanup();
+    ਵਾਪਸ finish_host(result);
+}

@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: Apache-2.0
+// Synchronous process launch for the freestanding Linux x86-64 driver.
+ਬਾਹਰੀ ਕੰਮ driver_fcntl(fd: ਪੂਰਨ੩੨, cmd: ਪੂਰਨ੩੨, minimum: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ driver_pipe2(pair: *ਬਦਲ ਕੁਦਰਤੀ੮, flags: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ driver_fork() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ driver_dup2(old: ਪੂਰਨ੩੨, new: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ driver_execve(path: *ਬਦਲ ਕੁਦਰਤੀ੮, argv: *ਬਦਲ ਕੁਦਰਤੀ੮,
+                        environment: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ driver_exit(status: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ driver_wait4(pid: ਪੂਰਨ੩੨, status: &ਬਦਲ ਪੂਰਨ੩੨, options: ਪੂਰਨ੩੨,
+                       usage: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ process_map(length: ਪੂਰਨ੬੪) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਬਾਹਰੀ ਕੰਮ process_unmap(pointer: *ਬਦਲ ਕੁਦਰਤੀ੮, length: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ process_close(fd: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ process_read(fd: ਪੂਰਨ੩੨, pointer: *ਬਦਲ ਕੁਦਰਤੀ੮, length: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ process_write(fd: ਪੂਰਨ੩੨, pointer: *ਬਦਲ ਕੁਦਰਤੀ੮, length: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
+
+ਕੰਮ pipe_byte(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, offset: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਅਸੁਰੱਖਿਅਤ {
+        ਰੱਖ pointer = buffer + offset;
+        ਵਾਪਸ ਜਾਂਚਬਦਲੀ(*pointer);
+    }
+}
+
+ਕੰਮ pipe_descriptor(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, offset: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ byte0 = pipe_byte(buffer, offset);
+    ਰੱਖ byte1 = pipe_byte(buffer, offset + 1);
+    ਰੱਖ byte2 = pipe_byte(buffer, offset + 2);
+    ਰੱਖ byte3 = pipe_byte(buffer, offset + 3);
+    ਵਾਪਸ byte0 | (byte1 << 8) | (byte2 << 16) | (byte3 << 24);
+}
+
+ਕੰਮ checked_fcntl(fd: ਪੂਰਨ੩੨, command: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ result = driver_fcntl(fd, command, value);
+    ਜਦਤੱਕ result == -4 { result = driver_fcntl(fd, command, value); } // EINTR
+    ਵਾਪਸ result;
+}
+
+// Leave the error channel clear of stdin/stdout/stderr even when the
+// caller entered with one of those descriptors closed.
+ਕੰਮ move_pipe_descriptor(fd: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ fd >= 3 { ਵਾਪਸ fd; }
+    ਰੱਖ replacement = checked_fcntl(fd, 1030, 3); // F_DUPFD_CLOEXEC
+    ਰੱਖ closed = process_close(fd);
+    ਵਾਪਸ replacement;
+}
+
+ਕੰਮ notify_spawn_failure(fd: ਪੂਰਨ੩੨, bytes: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ written = process_write(fd, bytes, 1);
+    ਜਦਤੱਕ written == -4 { written = process_write(fd, bytes, 1); } // EINTR
+    ਵਾਪਸ driver_exit(127);
+}
+
+ਕੰਮ launch_child(path: *ਬਦਲ ਕੁਦਰਤੀ੮, argv: *ਬਦਲ ਕੁਦਰਤੀ੮, environment: *ਬਦਲ ਕੁਦਰਤੀ੮,
+                output: ਪੂਰਨ੩੨, error_fd: ਪੂਰਨ੩੨, bytes: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਜੇ output == 1 {
+        ਜੇ checked_fcntl(1, 2, 0) < 0 { ਵਾਪਸ notify_spawn_failure(error_fd, bytes); } // F_SETFD
+    } ਨਹੀਂਤਾਂ ਜੇ output >= 0 {
+        ਬਦਲ duplicated = driver_dup2(output, 1);
+        ਜਦਤੱਕ duplicated == -4 { duplicated = driver_dup2(output, 1); } // EINTR
+        ਜੇ duplicated < 0 { ਵਾਪਸ notify_spawn_failure(error_fd, bytes); }
+        ਰੱਖ closed = process_close(output);
+    }
+    ਰੱਖ failed = driver_execve(path, argv, environment);
+    ਵਾਪਸ notify_spawn_failure(error_fd, bytes);
+}
+
+ਕੰਮ await_child(child: ਪੂਰਨ੩੨, error_fd: ਪੂਰਨ੩੨, bytes: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ received = process_read(error_fd, bytes, 1);
+    ਜਦਤੱਕ received == -4 { received = process_read(error_fd, bytes, 1); } // EINTR
+    ਰੱਖ closed = process_close(error_fd);
+    ਬਦਲ status = 0;
+    ਬਦਲ waited = driver_wait4(child, &ਬਦਲ status, 0, ਖਾਲੀਪਤਾ);
+    ਜਦਤੱਕ waited == -4 { waited = driver_wait4(child, &ਬਦਲ status, 0, ਖਾਲੀਪਤਾ); } // EINTR
+    ਜੇ waited != child || received != 0 || (status & 127) != 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ (status >> 8) & 255;
+}
+
+// execve closes the error pipe only after a successful image replacement.
+// This keeps an exec failure distinct from a genuine child exit status 127.
+ਜਨਤਕ ਕੰਮ driver_launch(path: *ਬਦਲ ਕੁਦਰਤੀ੮, argv: *ਬਦਲ ਕੁਦਰਤੀ੮,
+                         environment: *ਬਦਲ ਕੁਦਰਤੀ੮, output: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ path == ਖਾਲੀਪਤਾ || argv == ਖਾਲੀਪਤਾ || output < -1 { ਵਾਪਸ -1; }
+    ਜੇ output >= 0 && checked_fcntl(output, 1, 0) < 0 { ਵਾਪਸ -1; } // F_GETFD
+    ਰੱਖ bytes = process_map(4096);
+    ਜੇ bytes == ਖਾਲੀਪਤਾ { ਵਾਪਸ -1; }
+    ਜੇ driver_pipe2(bytes, 524288) < 0 { // O_CLOEXEC
+        ਰੱਖ released = process_unmap(bytes, 4096);
+        ਵਾਪਸ -1;
+    }
+    ਰੱਖ read_fd = move_pipe_descriptor(pipe_descriptor(bytes, 0));
+    ਰੱਖ write_fd = move_pipe_descriptor(pipe_descriptor(bytes, 4));
+    ਬਦਲ result = -1;
+    ਜੇ read_fd >= 0 && write_fd >= 0 {
+        ਰੱਖ child = driver_fork();
+        ਜੇ child == 0 {
+            ਰੱਖ read_closed = process_close(read_fd);
+            ਵਾਪਸ launch_child(path, argv, environment, output, write_fd, bytes);
+        }
+        ਰੱਖ write_closed = process_close(write_fd);
+        ਜੇ child > 0 { result = await_child(child, read_fd, bytes); }
+        ਨਹੀਂਤਾਂ { ਰੱਖ read_closed = process_close(read_fd); }
+    } ਨਹੀਂਤਾਂ {
+        ਜੇ write_fd >= 0 { ਰੱਖ write_closed = process_close(write_fd); }
+        ਜੇ read_fd >= 0 { ਰੱਖ read_closed = process_close(read_fd); }
+    }
+    ਰੱਖ released = process_unmap(bytes, 4096);
+    ਵਾਪਸ result;
+}
