@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: Apache-2.0
+// Exact decimal to binary64 conversion for the native backend. Base 2^30
+// limbs keep each multiply/add within signed 64-bit arithmetic.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ decimal_limbs: [ਪੂਰਨ੩੨; 352];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ decimal_length: [ਪੂਰਨ੩੨; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ decimal_sticky: [ਤਰਕ; 1];
+
+ਕੰਮ decimal_seed() {
+    ਰੱਖ zero = 0;
+    ਰੱਖ one = 1;
+    decimal_length[0] = one;
+    decimal_length[1] = one;
+    decimal_limbs[0] = zero;
+    decimal_limbs[176] = one;
+    ਰੱਖ clear = ਝੂਠ;
+    decimal_sticky[0] = clear;
+}
+
+ਕੰਮ decimal_scale(side: ਪੂਰਨ੩੨, radix: ਪੂਰਨ੬੪, digit: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਰੱਖ base = side * 176;
+    ਰੱਖ length = decimal_length[side];
+    ਬਦਲ carry = digit;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < length {
+        ਰੱਖ limb: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(decimal_limbs[base + i]);
+        ਰੱਖ value = limb * radix + carry;
+        decimal_limbs[base + i] = ਜਾਂਚਬਦਲੀ(value & 1073741823);
+        carry = value >> 30;
+        i = i + 1;
+    }
+    ਜੇ carry != 0 {
+        ਜੇ length >= 176 { ਵਾਪਸ ਝੂਠ; }
+        decimal_limbs[base + length] = ਜਾਂਚਬਦਲੀ(carry);
+        decimal_length[side] = length + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ decimal_half_divisor() {
+    ਰੱਖ length = decimal_length[1];
+    ਬਦਲ i = length - 1;
+    ਬਦਲ carry = 0;
+    ਜਦਤੱਕ i >= 0 {
+        ਰੱਖ limb = decimal_limbs[176 + i];
+        decimal_limbs[176 + i] = (limb >> 1) | carry;
+        carry = (limb & 1) << 29;
+        i = i - 1;
+    }
+    ਜੇ length > 1 && decimal_limbs[175 + length] == 0 {
+        decimal_length[1] = length - 1;
+    }
+}
+
+ਕੰਮ decimal_compare() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ left = decimal_length[0];
+    ਰੱਖ right = decimal_length[1];
+    ਜੇ left != right { ਵਾਪਸ left - right; }
+    ਬਦਲ i = left - 1;
+    ਜਦਤੱਕ i >= 0 {
+        ਰੱਖ a = decimal_limbs[i];
+        ਰੱਖ b = decimal_limbs[176 + i];
+        ਜੇ a != b { ਵਾਪਸ a - b; }
+        i = i - 1;
+    }
+    ਵਾਪਸ 0;
+}
+
+// The caller establishes numerator >= divisor.
+ਕੰਮ decimal_subtract() {
+    ਰੱਖ left = decimal_length[0];
+    ਰੱਖ right = decimal_length[1];
+    ਬਦਲ borrow = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < left {
+        ਬਦਲ value = decimal_limbs[i] - borrow;
+        ਜੇ i < right { value = value - decimal_limbs[176 + i]; }
+        borrow = 0;
+        ਜੇ value < 0 { value = value + 1073741824; borrow = 1; }
+        decimal_limbs[i] = value;
+        i = i + 1;
+    }
+    ਬਦਲ used = left;
+    ਜਦਤੱਕ used > 1 && decimal_limbs[used - 1] == 0 { used = used - 1; }
+    decimal_length[0] = used;
+}
+
+ਕੰਮ decimal_power(text: ਲਿਖਤ, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = at;
+    ਰੱਖ negative = ਬਾਈਟ(text, i) == 45;
+    ਜੇ negative || ਬਾਈਟ(text, i) == 43 { i = i + 1; }
+    ਰੱਖ length = ਲੰਬਾਈ(text);
+    ਜੇ i == length { ਵਾਪਸ -2147483648; }
+    ਬਦਲ power = 0;
+    ਜਦਤੱਕ i < length {
+        ਰੱਖ digit = ਬਾਈਟ(text, i) - 48;
+        ਜੇ digit < 0 || digit > 9 { ਵਾਪਸ -2147483648; }
+        // Beyond the IR input limit, the exponent dominates mantissa length.
+        ਜੇ power < 30000000 { power = power * 10 + digit; }
+        ਨਹੀਂਤਾਂ { power = 300000000; }
+        i = i + 1;
+    }
+    ਜੇ negative { ਵਾਪਸ 0 - power; }
+    ਵਾਪਸ power;
+}
+
+ਕੰਮ decimal_round(exponent: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਬਦਲ power = exponent;
+    ਜੇ power < -1075 { ਵਾਪਸ 0; }
+    decimal_subtract();
+    ਜੇ power == -1075 {
+        ਜੇ decimal_limbs[0] != 0 || decimal_length[0] != 1 || decimal_sticky[0] { ਵਾਪਸ 1; }
+        ਵਾਪਸ 0;
+    }
+    ਬਦਲ digits = 53;
+    ਜੇ power < -1022 { digits = power + 1075; }
+    ਬਦਲ mantissa: ਪੂਰਨ੬੪ = 1;
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < digits {
+        ਜੇ !decimal_scale(0, 2, 0) { ਵਾਪਸ 9221120237041090560; }
+        mantissa = mantissa * 2;
+        ਜੇ decimal_compare() >= 0 {
+            decimal_subtract();
+            mantissa = mantissa + 1;
+        }
+        i = i + 1;
+    }
+    ਜੇ !decimal_scale(0, 2, 0) { ਵਾਪਸ 9221120237041090560; }
+    ਰੱਖ relation = decimal_compare();
+    ਜੇ relation > 0 || (relation == 0 && ((mantissa & 1) != 0 || decimal_sticky[0])) {
+        mantissa = mantissa + 1;
+    }
+    ਜੇ power < -1022 { ਵਾਪਸ mantissa; }
+    ਜੇ mantissa == 9007199254740992 {
+        mantissa = mantissa >> 1;
+        power = power + 1;
+    }
+    ਜੇ power > 1023 { ਵਾਪਸ 9221120237041090560; }
+    ਰੱਖ field: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(power + 1023);
+    ਵਾਪਸ (field << 52) | (mantissa & 4503599627370495);
+}
+
+ਕੰਮ decimal_normalize() -> ਪੂਰਨ੬੪ {
+    ਬਦਲ power = 0;
+    ਜੇ decimal_compare() >= 0 {
+        ਜਦਤੱਕ decimal_compare() >= 0 {
+            ਜੇ !decimal_scale(1, 2, 0) { ਵਾਪਸ 9221120237041090560; }
+            power = power + 1;
+        }
+        decimal_half_divisor();
+        power = power - 1;
+    } ਨਹੀਂਤਾਂ {
+        ਜਦਤੱਕ decimal_compare() < 0 {
+            ਜੇ !decimal_scale(0, 2, 0) { ਵਾਪਸ 9221120237041090560; }
+            power = power - 1;
+        }
+    }
+    ਵਾਪਸ decimal_round(power);
+}
+
+// Return a quiet-NaN sentinel for invalid syntax or overflow. For decimal
+// literals this pattern cannot be a valid result. Retaining 1100 significant
+// digits and a sticky bit is sufficient: binary64 rounding midpoints are
+// dyadic fractions and terminate with fewer than 800 significant decimals.
+ਕੰਮ decimal_binary64(text: ਲਿਖਤ) -> ਪੂਰਨ੬੪ {
+    decimal_seed();
+    ਬਦਲ sign: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ i = 0;
+    ਜੇ ਬਾਈਟ(text, 0) == 45 { sign = -9223372036854775808; i = 1; }
+    ਨਹੀਂਤਾਂ ਜੇ ਬਾਈਟ(text, 0) == 43 { i = 1; }
+    ਰੱਖ length = ਲੰਬਾਈ(text);
+    ਬਦਲ end = i;
+    ਜਦਤੱਕ end < length && ਬਾਈਟ(text, end) != 101 && ਬਾਈਟ(text, end) != 69 { end = end + 1; }
+    ਬਦਲ point = -1;
+    ਬਦਲ digits = 0;
+    ਬਦਲ first = -1;
+    ਬਦਲ saved = 0;
+    ਜਦਤੱਕ i < end {
+        ਰੱਖ byte = ਬਾਈਟ(text, i);
+        ਜੇ byte == 46 {
+            ਜੇ point >= 0 { ਵਾਪਸ 9221120237041090560; }
+            point = digits;
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ digit = byte - 48;
+            ਜੇ digit < 0 || digit > 9 { ਵਾਪਸ 9221120237041090560; }
+            ਜੇ first < 0 && digit != 0 { first = digits; }
+            ਜੇ first >= 0 {
+                ਜੇ saved < 1100 {
+                    ਰੱਖ wide: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(digit);
+                    ਜੇ !decimal_scale(0, 10, wide) { ਵਾਪਸ 9221120237041090560; }
+                    saved = saved + 1;
+                } ਨਹੀਂਤਾਂ ਜੇ digit != 0 {
+                    ਰੱਖ nonzero = ਸੱਚ;
+                    decimal_sticky[0] = nonzero;
+                }
+            }
+            digits = digits + 1;
+        }
+        i = i + 1;
+    }
+    ਜੇ digits == 0 { ਵਾਪਸ 9221120237041090560; }
+    ਬਦਲ exponent = 0;
+    ਜੇ i < length {
+        exponent = decimal_power(text, i + 1);
+        ਜੇ exponent == -2147483648 { ਵਾਪਸ 9221120237041090560; }
+    }
+    ਜੇ first < 0 { ਵਾਪਸ sign; }
+    ਜੇ point < 0 { point = digits; }
+    ਰੱਖ scientific = exponent + point - first - 1;
+    ਜੇ scientific < -324 { ਵਾਪਸ sign; }
+    ਜੇ scientific > 308 { ਵਾਪਸ 9221120237041090560; }
+    ਬਦਲ scale = scientific + 1 - saved;
+    ਜਦਤੱਕ scale > 0 {
+        ਜੇ !decimal_scale(0, 10, 0) { ਵਾਪਸ 9221120237041090560; }
+        scale = scale - 1;
+    }
+    ਜਦਤੱਕ scale < 0 {
+        ਜੇ !decimal_scale(1, 10, 0) { ਵਾਪਸ 9221120237041090560; }
+        scale = scale + 1;
+    }
+    ਰੱਖ result = decimal_normalize();
+    ਜੇ result == 9221120237041090560 { ਵਾਪਸ result; }
+    ਵਾਪਸ result | sign;
+}
