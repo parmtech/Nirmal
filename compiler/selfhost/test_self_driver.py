@@ -1373,7 +1373,17 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
             if trial(mid) == 0: lo = mid + 1
             else: hi = mid
         bad = helpers[lo-1] if lo else ""
-        raise AssertionError(f"native bisect base={base} helpers={len(helpers)} first_bad_index={lo-1} define={bad.splitlines()[0] if bad else ''} body_head={bad[:600]!r}")
+        # Trial with only the bad helper original, everything else stubbed.
+        seen = 0; out = [head]
+        for d in defines:
+            if d in helpers:
+                out.append(d if seen == lo-1 else stub(d)); seen += 1
+            else:
+                out.append(d)
+        probe = work / "bisect.ll"; probe.write_text("".join(out))
+        only = subprocess.run([second_kit / "nirmal-native", probe, "--emit-object", "--with-entry"],
+                              env=native_env, capture_output=True, timeout=30)
+        raise AssertionError(f"native bisect base={base} helpers={len(helpers)} first_bad_index={lo-1} only_bad_rc={only.returncode} bad_lines={bad.count(chr(10))} bad_calls={bad.count('call ')} define={bad.splitlines()[0] if bad else ''} body_head={bad[:400]!r}")
     assert emitter_object.stdout.startswith(b"\x7fELF")
 
     # The hosted object delegates process startup and exit to a Nirmal caller.
