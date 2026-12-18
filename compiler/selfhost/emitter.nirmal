@@ -10583,7 +10583,6 @@
     }
     ਕਰਸਰ[0] = 0;
     ਅਸਥਾਈ[0] = 0;
-    ਬਦਲ ਛਾਂਟਹੈ = ਝੂਠ;
     ਬਦਲ f = 0;
     ਜਦਤੱਕ f < ਕੰਮਗਿਣਤੀ[0] {
         ਬਦਲ ਭੰਡਾਰਚੱਲਦਾ = ਸੱਚ;
@@ -10651,10 +10650,7 @@
         }
         ਰੱਖ ਜੋੜਯੋਗ = ਛੋਟਾਰੂਪ > 0 && ਅੰਦਰਕਾਲ[idx] == 1;
         ਰੱਖ ਛਾਂਟਯੋਗ = ਛਾਂਟਚਾਲਕ[0] == 1 && ਛੋਟਾਰੂਪ > 0 && ਜੋੜਯੋਗ == ਝੂਠ;
-        ਜੇ ਛਾਂਟਯੋਗ {
-            ਲਿਖੋ("; nirmal: validation-only begin\n");
-            ਛਾਂਟਹੈ = ਸੱਚ;
-        }
+        ਜੇ ਛਾਂਟਯੋਗ { ਲਿਖੋ("; nirmal: validation-only begin\n"); }
         ਲਿਖੋ("define ");
         // E134: private @fN internal linkage — clang
         // inline/IPCP kar sakda hai (binary -2.4%,
@@ -10718,6 +10714,7 @@
             ਸਫਾਈਸੀਮਾ(0);
             ਲਿਖੋ("ret void\n");
         } ਨਹੀਂਤਾਂ ਜੇ r != 2 {
+            ਜੇ ਛਾਂਟਯੋਗ { ਲਿਖੋ("; nirmal: validation-only end\n"); }
             ਜਾਂਚਪੜਾਅ[0] = 6;
             ਜੇ r == 1 { ਜਾਂਚਪੜਾਅ[0] = 7; }
             ਵਾਪਸ 1;
@@ -10743,7 +10740,6 @@
         ਲਿਖੋ("define i32 @main(i32 %argc,ptr %argv) nounwind {\nentry:\n%has=icmp eq ptr @nirmal_set_args,null\nbr i1 %has,label %skip,label %set\nset:\ncall void @nirmal_set_args(i32 %argc,ptr %argv)\nbr label %skip\nskip:\n%r=call i32 @nirmal_entry()\nret i32 %r\n}\n");
     }
     ਅੰਤਘੋਸ਼ਣਾਵਾਂ();
-    ਜੇ ਛਾਂਟਹੈ { ਵਾਪਸ 43; }
     ਵਾਪਸ 42;
 }
 

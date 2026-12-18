@@ -295,6 +295,15 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     compact_rejected = work / "compact-rejected"
     compile("build", compact, compact_rejected, "--compact-x86", "-O2", ok=False)
     assert not compact_rejected.exists()
+    marker = work / "compact-marker.nirmal"
+    marker_text = "; nirmal: validation-only begin"
+    marker.write_text(
+        leaf + f'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਲਿਖੋ("{marker_text}\\n"); ਵਾਪਸ 42; }}\n',
+        encoding="utf-8",
+    )
+    marker_exe = work / "compact-marker"
+    compile("build", marker, marker_exe, "--compact-x86", "-O2")
+    assert execute(marker_exe).stdout == (marker_text + "\n").encode()
     compact_forms = work / "compact-forms.nirmal"
     compact_forms.write_text(
         "ਜਨਤਕ ਕੰਮ decrement(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x-3; }\n"
