@@ -17,6 +17,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_slots: [ਪੂਰਨ੩੨; 11264];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_epoch: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_body_at: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fail_at: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_stores_scanned: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_store_count: [ਕੁਦਰਤੀ੮; 9216];
 // Private module storage lives in one zero-filled ELF section.
@@ -2818,6 +2819,7 @@
     ਬਦਲ at = start_at;
     ਬਦਲ block = -1;
     ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
+        fail_at[0] = at;
         ਰੱਖ end = find_byte(ir, at, 10);
         ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
         ਜੇ begins(line, "ret ") {
@@ -4216,7 +4218,12 @@
     ਜੇ mode == 17 { ਵਾਪਸ write_kernel_rings(); }
     ਜੇ mode == 18 { ਵਾਪਸ write_ap_trampoline(); }
     ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 || mode == 7 || mode == 14 {
-        ਜੇ !translate_object(ir, mode) { ਵਾਪਸ 2; }
+        ਜੇ !translate_object(ir, mode) {
+            ਲਿਖੋ("native fail near: ");
+            ਲਿਖੋ(ਟੁਕੜਾ(ir, fail_at[0], 240));
+            ਲਿਖੋ("\n");
+            ਵਾਪਸ 2;
+        }
         ਵਾਪਸ write_object(ir, object_entry_name(mode), mode == 7, 16, 8);
     }
     ਜੇ mode != 0 || !translate(ir) { ਵਾਪਸ 2; }
