@@ -20,6 +20,14 @@ unroll threshold of 100. The measured Clang 18 and 19 packages retain the
 same fixed-point IR. This setting applies to building the shipped emitter.
 Programs built by the installed driver keep their selected optimization level.
 
+The installed Linux x86-64 driver accepts the experimental `--compact-x86`
+flag for IR, object, and executable builds. It lowers a public i32 function
+whose complete body returns its single i32 parameter plus a positive integer
+literal. The normal checker still validates the function, and the generated
+assembly traps on signed overflow. Clang assembles and links the result through
+the existing driver. Other function bodies use the ordinary LLVM path. The
+ordinary IR and the default build remain available without the flag.
+
 The installed driver reports emitter rejections on stderr. Generic definition return diagnostics point to the return keyword in the combined source before expansion. Other function-body diagnostics include an approximate byte offset after generic expansion. Original-file line and column mapping remains future work. A failure or invalid ELF is never published. The hosted stdout flush must not report successful exit after failed writes. Output currently requires a new path; overwrite, extra link args, arbitrary exports, non-x86 targets and full stage0 CLI/diagnostic parity remain unimplemented. The direct emitter retains its existing output convention for bootstrap and differential coverage. LLVM validation is not proof that all type, ownership or language rules are complete.
 
 Under `--single-core`, the installed emitter can prove a bounded i32 array reduction in a single leaf entry function. It verifies that the array prefix is initialized with nonnegative residues, the reduction reads only the initialized prefix, the loop bounds are constant, and the body contains no intervening writes or calls. If the upper bound on every prefix sum fits i32 and stays below or equal to the conditional modulo threshold when one is present, it emits a non-overflowing add and a constant false branch. The bounds checks and ordinary parser and type checks still run. Other shapes retain the ordinary checked path.

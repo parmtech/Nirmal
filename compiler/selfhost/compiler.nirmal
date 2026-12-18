@@ -28,6 +28,7 @@
     ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--single-core] [-O0|-O2|-O3] [-o NEW_FILE] [--clang PATH]\n");
     ਲਿਖੋ("Native target: x86-64 Linux. LLVM/Clang backend. Output files must not already exist.\n");
     ਲਿਖੋ("emit-obj/build require -o; check has no output. Float flags: --fma-contract --float-reassoc.\n");
+    ਲਿਖੋ("Experimental Linux x86-64 checked leaf lowering: --compact-x86.\n");
 }
 ਕੰਮ ਏਲਫ(slot: ਪੂਰਨ੩੨, object: ਤਰਕ) -> ਤਰਕ {
     ਜੇ nh_readbyte(slot,0) != 127 || nh_readbyte(slot,1) != 69
@@ -56,6 +57,7 @@
     ਬਦਲ single = ਝੂਠ;
     ਬਦਲ fma = ਝੂਠ;
     ਬਦਲ reassoc = ਝੂਠ;
+    ਬਦਲ compact = ਝੂਠ;
     ਬਦਲ i = 2;
     ਜਦਤੱਕ i < ਦਲੀਲਗਿਣਤੀ() {
         ਰੱਖ a = ਦਲੀਲ(i);
@@ -89,6 +91,10 @@
             ਜੇ reassoc || action == "check" { ਵਾਪਸ 2; }
             reassoc = ਸੱਚ;
             i = i+1;
+        } ਨਹੀਂਤਾਂ ਜੇ a == "--compact-x86" {
+            ਜੇ compact || action == "check" { ਵਾਪਸ 2; }
+            compact = ਸੱਚ;
+            i = i+1;
         } ਨਹੀਂਤਾਂ {
             ਜੇ ਬਾਈਟ(a,0) == 45 { ਵਾਪਸ 2; }
             ਜੇ ਦਲੀਲਪਾਓ(a) == ਝੂਠ { ਵਾਪਸ 1; }
@@ -107,6 +113,7 @@
     } ਨਹੀਂਤਾਂ ਜੇ ਦਲੀਲਪਾਓ("--driver-library") == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ fma && ਦਲੀਲਪਾਓ("--fma-contract") == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ reassoc && ਦਲੀਲਪਾਓ("--float-reassoc") == ਝੂਠ { ਵਾਪਸ 1; }
+    ਜੇ compact && ਦਲੀਲਪਾਓ("--driver-compact-x86") == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ nh_stage(out) != 0 { ਵਾਪਸ 1; }
     // Emitter exit 42 is required before using private IR.
     ਜੇ nh_run(0) != 42 { ਵਾਪਸ 1; }
