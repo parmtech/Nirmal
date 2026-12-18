@@ -1,0 +1,81 @@
+
+; Return a zero word unless all four bytes are inside the text object.
+define internal i64 @pub31910572(%x %text,i32 %start) alwaysinline noredzone nounwind {
+entry:
+  %length = extractvalue %x %text,1
+  %sizeok = icmp sge i32 %length,4
+  %last = sub i32 %length,4
+  %inrange = icmp ule i32 %start,%last
+  %ok = and i1 %sizeok,%inrange
+  br i1 %ok,label %load_word,label %tail
+load_word:
+  %base = extractvalue %x %text,0
+  %offset = zext i32 %start to i64
+  %pointer = getelementptr i8,ptr %base,i64 %offset
+  %value = load i32,ptr %pointer,align 1
+  %word = zext i32 %value to i64
+  ret i64 %word
+tail:
+  ret i64 0
+}
+
+declare i64 @llvm.cttz.i64(i64,i1 immarg)
+
+; Bit 63 leaves the first set bit unchanged and defines the zero case.
+define internal i32 @pub24199841(i64 %bits) alwaysinline noredzone nounwind {
+entry:
+  %nonzero = or i64 %bits, -9223372036854775808
+  %offset = call i64 @llvm.cttz.i64(i64 %nonzero, i1 true)
+  %result = trunc i64 %offset to i32
+  ret i32 %result
+}
+
+declare i32 @llvm.cttz.i32(i32,i1 immarg)
+; Return the width up to the first newline, or the number of remaining bytes.
+define internal i32 @DREAM_NEWLINE_SYMBOL(%x %text,i32 %start) alwaysinline noredzone nounwind {
+entry:
+  %length = extractvalue %x %text,1
+  %data = extractvalue %x %text,0
+  %nonnegative = icmp sge i32 %start,0
+  %inside = icmp sle i32 %start,%length
+  %valid = and i1 %nonnegative,%inside
+  br i1 %valid,label %vector_test,label %invalid
+vector_test:
+  %offset = phi i32 [ %start,%entry ], [ %next,%vector_advance ]
+  %remaining = sub i32 %length,%offset
+  %has_vector = icmp uge i32 %remaining,32
+  br i1 %has_vector,label %vector_read,label %tail_test
+vector_read:
+  %pointer = getelementptr i8,ptr %data,i32 %offset
+  %bytes = load <32 x i8>,ptr %pointer,align 1
+  %equals = icmp eq <32 x i8> %bytes,<i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10, i8 10>
+  %mask = bitcast <32 x i1> %equals to i32
+  %any = icmp ne i32 %mask,0
+  br i1 %any,label %vector_hit,label %vector_advance
+vector_hit:
+  %lane_raw = call i32 @llvm.cttz.i32(i32 %mask,i1 true)
+  %lane = add i32 %lane_raw,0
+  %absolute = add i32 %offset,%lane
+  %width = sub i32 %absolute,%start
+  ret i32 %width
+vector_advance:
+  %next = add i32 %offset,32
+  br label %vector_test
+tail_test:
+  %index = phi i32 [ %offset,%vector_test ], [ %following,%tail_advance ]
+  %has_byte = icmp slt i32 %index,%length
+  br i1 %has_byte,label %tail_read,label %tail_done
+tail_read:
+  %address = getelementptr i8,ptr %data,i32 %index
+  %byte = load i8,ptr %address,align 1
+  %newline = icmp eq i8 %byte,10
+  br i1 %newline,label %tail_done,label %tail_advance
+tail_advance:
+  %following = add i32 %index,1
+  br label %tail_test
+tail_done:
+  %rest = sub i32 %index,%start
+  ret i32 %rest
+invalid:
+  ret i32 0
+}
