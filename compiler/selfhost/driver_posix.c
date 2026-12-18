@@ -25,6 +25,9 @@ extern const uint8_t *nirmal_arg(int32_t, int32_t *);
 #define nh_readbyte pub27327632
 #define nh_publish pub28545236
 #define nh_show pub1702787
+#define nh_native pub520115
+
+int32_t nh_native(void) { return 0; }
 
 static char **args;
 static size_t argc_, cap, length, capacity;
@@ -159,14 +162,17 @@ static void report_emitter_rejection(const char *path) {
     fputs("nirmal-self: emitter rejected the source without a diagnostic\n", stderr);
 }
 
-int32_t nh_run(int32_t slot){
-    if(!argc_||!args[0][0]||slot< -1||slot>1)return 1;
+/* Modes: ordinary output, native executable, native object, native link. */
+int32_t nh_run(int32_t slot,int32_t output_mode){
+    if(!argc_||!args[0][0]||slot< -1||slot>1||
+       output_mode<0||output_mode>3||(output_mode!=0&&slot!=1))return 1;
     posix_spawn_file_actions_t actions;
     int rc=posix_spawn_file_actions_init(&actions);
     if(rc){errno=rc;error("spawn init");return -1;}
     if(slot>=0){
         if(!slots[slot])rc=EINVAL;
-        else rc=posix_spawn_file_actions_addopen(&actions,STDOUT_FILENO,slots[slot],O_WRONLY|O_CREAT|O_EXCL,0600);
+        else rc=posix_spawn_file_actions_addopen(&actions,STDOUT_FILENO,slots[slot],O_WRONLY|O_CREAT|O_EXCL,
+                                               (output_mode == 1 || output_mode == 3) ? 0700 : 0600);
     }
     pid_t child=0;
     if(!rc)rc=posix_spawnp(&child,args[0],&actions,NULL,args,environ);
@@ -179,6 +185,12 @@ int32_t nh_run(int32_t slot){
     if (slot == 0 && code == 1) report_emitter_rejection(slots[slot]);
     if (slot == 0 && code != 1 && code != 42)
         fprintf(stderr, "nirmal-self: emitter exited unexpectedly (%d)\n", code);
+    if (code == 2) {
+        if (output_mode == 3)
+            fputs("nirmal-self: native linker rejected the objects or could not resolve their symbols\n", stderr);
+        else if (output_mode != 0)
+            fputs("nirmal-self: native backend does not support this IR\n", stderr);
+    }
     return code;
 }
 int32_t nh_readbyte(int32_t slot,int32_t offset){
