@@ -6,10 +6,11 @@
 ਬਾਹਰੀ ਕੰਮ nh_sibling() -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_stage(out: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_slot(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
-ਬਾਹਰੀ ਕੰਮ nh_run(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_run(slot: ਪੂਰਨ੩੨, output_mode: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_readbyte(slot: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_publish(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_show(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_native() -> ਪੂਰਨ੩੨;
 
 ਕੰਮ ਦਲੀਲਪਾਓ(s: ਲਿਖਤ) -> ਤਰਕ {
     ਜੇ ਲੰਬਾਈ(s) == 0 || nh_begin() != 0 { ਵਾਪਸ ਝੂਠ; }
@@ -25,10 +26,15 @@
 }
 ਕੰਮ ਵਰਤੋਂ() {
     ਲਿਖੋ("nirmal-self 0.1 (experimental Nirmal driver)\n");
-    ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--single-core] [-O0|-O2|-O3] [-o NEW_FILE] [--clang PATH]\n");
-    ਲਿਖੋ("Native target: x86-64 Linux. LLVM/Clang backend. Output files must not already exist.\n");
-    ਲਿਖੋ("emit-obj/build require -o; check has no output. Float flags: --fma-contract --float-reassoc.\n");
-    ਲਿਖੋ("Experimental Linux x86-64 checked leaf lowering: --compact-x86.\n");
+    ਜੇ nh_native() != 0 {
+        ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--export NAME=ALIAS] [--extern-symbol NAME=SYMBOL] [--single-core] [-o NEW_FILE]\n");
+    } ਨਹੀਂਤਾਂ {
+        ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--export NAME=ALIAS] [--extern-symbol NAME=SYMBOL] [--single-core] [-O0|-O2|-O3] [-o NEW_FILE] [--clang PATH] [--native]\n");
+    }
+    ਲਿਖੋ("Target: x86-64 Linux. Native objects support --entry and --export. Output files must not already exist.\n");
+    ਲਿਖੋ("link OBJECT... -o NEW_FILE links Nirmal native objects into a static executable.\n");
+    ਲਿਖੋ("emit-obj/build require -o. Check has no output.\n");
+    ਜੇ nh_native() == 0 { ਲਿਖੋ("Float flags: --fma-contract --float-reassoc. Experimental checked leaf lowering: --compact-x86.\n"); }
 }
 ਕੰਮ ਏਲਫ(slot: ਪੂਰਨ੩੨, object: ਤਰਕ) -> ਤਰਕ {
     ਜੇ nh_readbyte(slot,0) != 127 || nh_readbyte(slot,1) != 69
@@ -40,6 +46,29 @@
     ਜੇ object { ਵਾਪਸ t == 1; }
     ਵਾਪਸ t == 2 || t == 3;
 }
+ਕੰਮ ਜੋੜੋਵਸਤੂਆਂ() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸਾਥੀ("nirmal-link") { ਵਾਪਸ 1; }
+    ਬਦਲ count = 0;
+    ਬਦਲ out = -1;
+    ਬਦਲ i = 2;
+    ਜਦਤੱਕ i < ਦਲੀਲਗਿਣਤੀ() {
+        ਰੱਖ value = ਦਲੀਲ(i);
+        ਜੇ value == "-o" {
+            ਜੇ out >= 0 || i + 1 >= ਦਲੀਲਗਿਣਤੀ() || ਲੰਬਾਈ(ਦਲੀਲ(i + 1)) == 0 { ਵਾਪਸ 2; }
+            out = i + 1;
+            i = i + 2;
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ ਲੰਬਾਈ(value) == 0 || ਬਾਈਟ(value, 0) == 45 { ਵਾਪਸ 2; }
+            ਜੇ !ਦਲੀਲਪਾਓ(value) { ਵਾਪਸ 1; }
+            count = count + 1;
+            i = i + 1;
+        }
+    }
+    ਜੇ count == 0 || out < 0 { ਵਾਪਸ 2; }
+    ਜੇ nh_stage(out) != 0 || nh_run(1, 3) != 0 || !ਏਲਫ(1, ਝੂਠ) { ਵਾਪਸ 1; }
+    ਵਾਪਸ nh_publish(1);
+}
+
 ਕੰਮ ਚਾਲਕ() -> ਪੂਰਨ੩੨ {
     ਜੇ ਦਲੀਲਗਿਣਤੀ() == 2 {
         ਜੇ ਦਲੀਲ(1) == "--help" || ਦਲੀਲ(1) == "-h" { ਵਰਤੋਂ(); ਵਾਪਸ 0; }
@@ -47,6 +76,7 @@
     }
     ਜੇ ਦਲੀਲਗਿਣਤੀ() < 3 { ਵਾਪਸ 2; }
     ਰੱਖ action = ਦਲੀਲ(1);
+    ਜੇ action == "link" { ਵਾਪਸ ਜੋੜੋਵਸਤੂਆਂ(); }
     ਜੇ action != "check" && action != "emit-ir" && action != "emit-obj" && action != "build" { ਵਾਪਸ 2; }
     ਜੇ ਸਾਥੀ("nirmal-emitter") == ਝੂਠ { ਵਾਪਸ 1; }
     ਬਦਲ count = 0;
@@ -58,6 +88,7 @@
     ਬਦਲ fma = ਝੂਠ;
     ਬਦਲ reassoc = ਝੂਠ;
     ਬਦਲ compact = ਝੂਠ;
+    ਬਦਲ native = ਝੂਠ;
     ਬਦਲ i = 2;
     ਜਦਤੱਕ i < ਦਲੀਲਗਿਣਤੀ() {
         ਰੱਖ a = ਦਲੀਲ(i);
@@ -75,10 +106,20 @@
                 cc = i+1;
             }
             i = i+2;
+        } ਨਹੀਂਤਾਂ ਜੇ a == "--export" || a == "--extern-symbol" {
+            ਜੇ (a == "--export" && action != "emit-ir" && action != "emit-obj") ||
+                (a == "--extern-symbol" && action == "check") ||
+                i + 1 >= ਦਲੀਲਗਿਣਤੀ() || ਲੰਬਾਈ(ਦਲੀਲ(i + 1)) == 0 { ਵਾਪਸ 2; }
+            ਜੇ !ਦਲੀਲਪਾਓ(a) || !ਦਲੀਲਪਾਓ(ਦਲੀਲ(i + 1)) { ਵਾਪਸ 1; }
+            i = i + 2;
         } ਨਹੀਂਤਾਂ ਜੇ a == "-O0" || a == "-O2" || a == "-O3" {
             ਜੇ opt >= 0 || (action != "build" && action != "emit-obj") { ਵਾਪਸ 2; }
             opt = i;
             i = i+1;
+        } ਨਹੀਂਤਾਂ ਜੇ a == "--native" {
+            ਜੇ native { ਵਾਪਸ 2; }
+            native = ਸੱਚ;
+            i = i + 1;
         } ਨਹੀਂਤਾਂ ਜੇ a == "--single-core" {
             ਜੇ single { ਵਾਪਸ 2; }
             single = ਸੱਚ;
@@ -103,6 +144,11 @@
         }
     }
     ਜੇ count == 0 || ((action == "build" || action == "emit-obj") && out < 0) { ਵਾਪਸ 2; }
+    ਜੇ nh_native() != 0 { native = ਸੱਚ; }
+    ਰੱਖ native_object = native && action == "emit-obj";
+    ਜੇ native && (cc >= 0 || opt >= 0 || fma || reassoc) {
+        ਵਾਪਸ 2;
+    }
     ਜੇ ਦਲੀਲਪਾਓ("--driver-strict") == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ single && ਦਲੀਲਪਾਓ("--single-core") == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ entry >= 0 || action == "build" {
@@ -117,7 +163,23 @@
     ਰੱਖ trim = compact && (action == "build" || action == "emit-obj");
     ਜੇ trim && ਦਲੀਲਪਾਓ("--driver-trim-compact") == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ nh_stage(out) != 0 { ਵਾਪਸ 1; }
-    ਜੇ nh_run(0) != 42 { ਵਾਪਸ 1; }
+    // Emitter exit 42 is required before using private IR.
+    ਜੇ nh_run(0, 0) != 42 { ਵਾਪਸ 1; }
+    ਜੇ native {
+        ਜੇ action == "check" { ਵਾਪਸ 0; }
+        ਜੇ action == "emit-ir" {
+            ਜੇ out < 0 { ਵਾਪਸ nh_show(0); }
+            ਵਾਪਸ nh_publish(0);
+        }
+        ਜੇ !ਸਾਥੀ("nirmal-native") || nh_slot(0) != 0 { ਵਾਪਸ 1; }
+        ਜੇ native_object {
+            ਜੇ !ਦਲੀਲਪਾਓ("--emit-object") { ਵਾਪਸ 1; }
+            ਜੇ entry >= 0 && !ਦਲੀਲਪਾਓ("--with-entry") { ਵਾਪਸ 1; }
+            ਜੇ nh_run(1, 2) != 0 { ਵਾਪਸ 1; }
+        } ਨਹੀਂਤਾਂ ਜੇ nh_run(1, 1) != 0 { ਵਾਪਸ 1; }
+        ਜੇ !ਏਲਫ(1, native_object) { ਵਾਪਸ 1; }
+        ਵਾਪਸ nh_publish(1);
+    }
     ਜੇ cc >= 0 {
         ਜੇ ਦਲੀਲਪਾਓ(ਦਲੀਲ(cc)) == ਝੂਠ { ਵਾਪਸ 1; }
     } ਨਹੀਂਤਾਂ ਜੇ ਦਲੀਲਪਾਓ("clang") == ਝੂਠ { ਵਾਪਸ 1; }
@@ -132,7 +194,7 @@
             || ਦਲੀਲਪਾਓ("-lm") == ਝੂਠ { ਵਾਪਸ 1; }
     } ਨਹੀਂਤਾਂ ਜੇ ਦਲੀਲਪਾਓ("-c") == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ ਦਲੀਲਪਾਓ("-o") == ਝੂਠ || nh_slot(1) != 0 { ਵਾਪਸ 1; }
-    ਜੇ nh_run(-1) != 0 || ਏਲਫ(1, action != "build") == ਝੂਠ { ਵਾਪਸ 1; }
+    ਜੇ nh_run(-1, 0) != 0 || ਏਲਫ(1, action != "build") == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ action == "check" { ਵਾਪਸ 0; }
     ਜੇ action == "emit-ir" {
         ਜੇ out < 0 { ਵਾਪਸ nh_show(0); }
@@ -140,7 +202,73 @@
     }
     ਵਾਪਸ nh_publish(1);
 }
+ਕੰਮ abi_line_end(source: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = start;
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(source) && ਬਾਈਟ(source, at) != 10 { at = at + 1; }
+    ਵਾਪਸ at;
+}
+
+ਕੰਮ abi_bridge_alias(line: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਰੱਖ prefix = "#define nh_";
+    ਜੇ ਟੁਕੜਾ(line, 0, ਲੰਬਾਈ(prefix)) != prefix { ਵਾਪਸ ""; }
+    ਬਦਲ split = ਲੰਬਾਈ(prefix);
+    ਜਦਤੱਕ split < ਲੰਬਾਈ(line) && ਬਾਈਟ(line, split) != 32 { split = split + 1; }
+    ਰੱਖ start = split + 1;
+    ਜੇ split == ਲੰਬਾਈ(prefix) || ਟੁਕੜਾ(line, start, 3) != "pub" { ਵਾਪਸ ""; }
+    ਬਦਲ at = start + 3;
+    ਜੇ at >= ਲੰਬਾਈ(line) { ਵਾਪਸ ""; }
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(line) {
+        ਰੱਖ byte = ਬਾਈਟ(line, at);
+        ਜੇ byte < 48 || byte > 57 { ਵਾਪਸ ""; }
+        at = at + 1;
+    }
+    ਵਾਪਸ ਟੁਕੜਾ(line, start, at - start);
+}
+
+ਕੰਮ abi_declaration(ir: ਲਿਖਤ, alias: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ prefix = "declare i32 @";
+    ਰੱਖ start = ਲੰਬਾਈ(prefix);
+    ਰੱਖ width = ਲੰਬਾਈ(alias);
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
+        ਰੱਖ end = abi_line_end(ir, at);
+        ਜੇ ਟੁਕੜਾ(ir, at, start) == prefix &&
+            ਟੁਕੜਾ(ir, at + start, width) == alias && ਬਾਈਟ(ir, at + start + width) == 40 {
+            ਵਾਪਸ ਸੱਚ;
+        }
+        at = end + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਕੰਮ abi_check(bridge: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ found = 0;
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(bridge) {
+        ਰੱਖ end = abi_line_end(bridge, at);
+        ਰੱਖ alias = abi_bridge_alias(ਟੁਕੜਾ(bridge, at, end - at));
+        ਜੇ ਲੰਬਾਈ(alias) != 0 {
+            ਜੇ !abi_declaration(ir, alias) { ਵਾਪਸ 1; }
+            ਬਦਲ previous = 0;
+            ਜਦਤੱਕ previous < at {
+                ਰੱਖ stop = abi_line_end(bridge, previous);
+                ਜੇ abi_bridge_alias(ਟੁਕੜਾ(bridge, previous, stop - previous)) == alias {
+                    ਵਾਪਸ 1;
+                }
+                previous = stop + 1;
+            }
+            found = found + 1;
+        }
+        at = end + 1;
+    }
+    ਜੇ found != 10 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+
 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() == 4 && ਦਲੀਲ(1) == "--check-host-abi" {
+        ਵਾਪਸ abi_check(ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(2)), ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(3)));
+    }
     ਬਦਲ result = ਚਾਲਕ();
     ਜੇ result == 2 { ਵਰਤੋਂ(); }
     ਵਾਪਸ result;

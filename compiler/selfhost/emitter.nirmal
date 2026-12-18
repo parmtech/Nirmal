@@ -63,6 +63,13 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਸਪੌਨਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੰਮਵਰਤਿਆ: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪ੍ਰਵੇਸ਼ਨਾਂ: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ binding_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ binding_argument: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ binding_split: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ binding_target: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ foreign_binding: [ਤਰਕ; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ foreign_alias: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ has_exports: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪ੍ਰਵੇਸ਼ਲੰਬਾਈ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕਿਨਾਰਾਤੋਂ: [ਪੂਰਨ੩੨; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕਿਨਾਰਾਵੱਲ: [ਪੂਰਨ੩੨; 65536];
@@ -209,7 +216,7 @@
 // 1MiB -> 4MiB si); 8/16MiB file stage0 accept
 // karda si, emitter reject si. Static i32 array
 // BSS hai, file size/RSS sirf chhoohi page da.
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਰੋਤਬਾਈਟਾਂ: [ਪੂਰਨ੩੨; 16777216];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਰੋਤਬਾਈਟਾਂ: [ਕੁਦਰਤੀ੮; 16777216];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਰੋਤਲੰਬਾਈਕੁੱਲ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਸੁਰੱਖਿਅਤਡੂੰਘਾਈ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਥਿਰਝੰਡਾ: [ਪੂਰਨ੩੨; 65536];
@@ -248,7 +255,7 @@
 // machinery naal concrete ਚੋਣ ਨਾਂ__gN; bare type use, wrong
 // count, duplicate, recursive: error, guess nahi. Qualified
 // cross-module use E91 (upar).
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਨਵਾਂਸਰੋਤ: [ਪੂਰਨ੩੨; 16777216];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਨਵਾਂਸਰੋਤ: [ਕੁਦਰਤੀ੮; 16777216];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਨਵੀਂਲੰਬਾਈ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਾਂਚਾਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਾਂਚਾਨਾਂਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 512];
@@ -392,7 +399,7 @@
 }
 ਕੰਮ ਸਰੋਤਬਾਈਟ(ਸਥਿਤੀ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ ਸਥਿਤੀ < 0 || ਸਥਿਤੀ >= ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0] { ਵਾਪਸ -1; }
-    ਵਾਪਸ ਸਰੋਤਬਾਈਟਾਂ[ਸਥਿਤੀ];
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(ਸਰੋਤਬਾਈਟਾਂ[ਸਥਿਤੀ]);
 }
 ਕੰਮ ਝਾਕੋ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਜੇ ਕਰਸਰ[0] >= ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0] { ਵਾਪਸ -1; }
@@ -1246,6 +1253,14 @@
     ਵਾਪਸ h;
 }
 ਕੰਮ ਕੰਮਨਾਂਛਾਪੋ(s: ਲਿਖਤ, idx: ਪੂਰਨ੩੨) {
+    ਜੇ ਕੰਮਬਾਹਰੀ[idx] == 1 && foreign_alias[idx] > 0 {
+        ਰੱਖ slot = foreign_alias[idx] - 1;
+        ਰੱਖ spec = ਦਲੀਲ(binding_argument[slot]);
+        ਰੱਖ begin = binding_split[slot] + 1;
+        ਲਿਖੋ("@");
+        ਲਿਖੋ(ਟੁਕੜਾ(spec, begin, ਲੰਬਾਈ(spec) - begin));
+        ਵਾਪਸ;
+    }
     ਜੇ ਪ੍ਰਵੇਸ਼ਹੈ(s, idx) {
         ਲਿਖੋ("@nirmal_entry");
     } ਨਹੀਂਤਾਂ ਜੇ ਕੰਮਬਾਹਰੀ[idx] == 1 || ਕੰਮਜਨਤਕ[idx] == 1 {
@@ -8250,6 +8265,11 @@
         }
         i = i + 1;
     }
+    i = 0;
+    ਜਦਤੱਕ i < binding_count[0] {
+        ਕੰਮਵਰਤਿਆ[binding_target[i]] = 1;
+        i = i + 1;
+    }
     // Reachability uses raw-byte buckets as well as the normalized
     // buckets populated while parsing declarations.
     i = 0;
@@ -9789,8 +9809,8 @@
     ਵਾਪਸ ਸੱਚ;
 }
 ਕੰਮ ਨਵਾਂਬਾਈਟ(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਜੇ ਨਵੀਂਲੰਬਾਈ[0] >= 16777216 { ਵਾਪਸ ਝੂਠ; }
-    ਨਵਾਂਸਰੋਤ[ਨਵੀਂਲੰਬਾਈ[0]] = b;
+    ਜੇ ਨਵੀਂਲੰਬਾਈ[0] >= 16777216 || b < 0 || b > 255 { ਵਾਪਸ ਝੂਠ; }
+    ਨਵਾਂਸਰੋਤ[ਨਵੀਂਲੰਬਾਈ[0]] = ਜਾਂਚਬਦਲੀ(b);
     ਨਵੀਂਲੰਬਾਈ[0] = ਨਵੀਂਲੰਬਾਈ[0] + 1;
     ਵਾਪਸ ਸੱਚ;
 }
@@ -10203,14 +10223,160 @@
         }
     }
 }
+// Reject names owned by the emitter's runtime and generated symbols.
+ਕੰਮ foreign_name_allowed(alias: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ callback_prefix = "nirmal_export_";
+    ਜੇ ਲੰਬਾਈ(alias) > ਲੰਬਾਈ(callback_prefix) &&
+        ਟੁਕੜਾ(alias, 0, ਲੰਬਾਈ(callback_prefix)) == callback_prefix { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ alias == "main" || alias == "malloc" || alias == "free" ||
+        alias == "pthread_create" || alias == "pthread_join" ||
+        ਟੁਕੜਾ(alias, 0, 7) == "nirmal_" { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ start = 0;
+    ਰੱਖ first = ਬਾਈਟ(alias, 0);
+    ਜੇ first == 102 || first == 103 || first == 104 || first == 115 || first == 97 {
+        start = 1;
+    }
+    ਜੇ ਟੁਕੜਾ(alias, 0, 3) == "pub" { start = 3; }
+    ਜੇ ਟੁਕੜਾ(alias, 0, 4) == "drop" { start = 4; }
+    ਜੇ start == 0 || start >= ਲੰਬਾਈ(alias) { ਵਾਪਸ ਸੱਚ; }
+    ਜਦਤੱਕ start < ਲੰਬਾਈ(alias) {
+        ਰੱਖ byte = ਬਾਈਟ(alias, start);
+        ਜੇ byte < 48 || byte > 57 { ਵਾਪਸ ਸੱਚ; }
+        start = start + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+// Preserve argv spans instead of copying alias strings.
+ਕੰਮ symbol_option(argument: ਪੂਰਨ੩੨, foreign: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ binding_count[0] >= 2048 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ spec = ਦਲੀਲ(argument);
+    ਰੱਖ length = ਲੰਬਾਈ(spec);
+    ਬਦਲ split = 0;
+    ਜਦਤੱਕ split < length && ਬਾਈਟ(spec, split) != 61 { split = split + 1; }
+    ਜੇ split == 0 || split >= length - 1 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ offset = split + 1;
+    ਜਦਤੱਕ offset < length {
+        ਰੱਖ byte = ਬਾਈਟ(spec, offset);
+        ਜੇ !(byte == 95 || (byte >= 65 && byte <= 90) ||
+            (byte >= 97 && byte <= 122) ||
+            (offset > split + 1 && byte >= 48 && byte <= 57)) { ਵਾਪਸ ਝੂਠ; }
+        offset = offset + 1;
+    }
+    ਰੱਖ alias = ਟੁਕੜਾ(spec, split + 1, length - split - 1);
+    ਜੇ foreign && !foreign_name_allowed(alias) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ callback_prefix = "nirmal_export_";
+    ਰੱਖ callback_length = ਲੰਬਾਈ(callback_prefix);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < binding_count[0] {
+        ਰੱਖ previous = ਦਲੀਲ(binding_argument[i]);
+        ਰੱਖ alias_start = binding_split[i] + 1;
+        ਰੱਖ prior = ਟੁਕੜਾ(previous, alias_start, ਲੰਬਾਈ(previous) - alias_start);
+        ਜੇ foreign_binding[i] == foreign {
+            ਜੇ alias == prior { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ foreign {
+            ਜੇ ਟੁਕੜਾ(alias, 0, callback_length) == callback_prefix &&
+                ਟੁਕੜਾ(alias, callback_length, ਲੰਬਾਈ(alias) - callback_length) == prior {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ ਟੁਕੜਾ(prior, 0, callback_length) == callback_prefix &&
+                ਟੁਕੜਾ(prior, callback_length, ਲੰਬਾਈ(prior) - callback_length) == alias {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        }
+        i = i + 1;
+    }
+    ਰੱਖ slot = binding_count[0];
+    binding_argument[slot] = argument;
+    binding_split[slot] = split;
+    foreign_binding[slot] = foreign;
+    ਜੇ !foreign { has_exports[0] = ਸੱਚ; }
+    binding_count[0] = slot + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ resolve_bindings(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < binding_count[0] {
+        ਰੱਖ spec = ਦਲੀਲ(binding_argument[i]);
+        ਰੱਖ length = binding_split[i];
+        // Reuse the normalized lookup with a temporary span in the source arena.
+        ਰੱਖ start = ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0];
+        ਜੇ length > 16777216 - start { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ separator = -1;
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < length {
+            ਰੱਖ byte = ਬਾਈਟ(spec, j);
+            ਜੇ byte == 58 && j + 1 < length && ਬਾਈਟ(spec, j + 1) == 58 {
+                ਜੇ separator >= 0 || j == 0 || j + 2 == length { ਵਾਪਸ ਝੂਠ; }
+                separator = j;
+            }
+            ਸਰੋਤਬਾਈਟਾਂ[start + j] = ਜਾਂਚਬਦਲੀ(byte);
+            j = j + 1;
+        }
+        ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0] = start + length;
+        ਬਦਲ target = -1;
+        ਜੇ separator < 0 {
+            ਰੱਖ hash = ਸਧਾਰਨਹੈਸ਼(s, start, length);
+            ਬਦਲ candidate = ਸਧਾਰਨਬਾਲਟੀ[hash % 1024];
+            ਜਦਤੱਕ candidate >= 0 && target < 0 {
+                ਜੇ ਕੰਮਮੋਡੀਊਲਸ਼ੁਰੂ[candidate] < 0 && ਕੰਮਸਧਾਰਨਹੈਸ਼[candidate] == hash &&
+                    ਨਾਂਬਰਾਬਰ(s, start, length, ਕੰਮਸ਼ੁਰੂ[candidate], ਕੰਮਲੰਬਾਈ[candidate]) {
+                    target = candidate;
+                }
+                candidate = ਕੰਮਸਧਾਰਨਅਗਲਾ[candidate];
+            }
+        } ਨਹੀਂਤਾਂ {
+            target = ਕੰਮਲੱਭੋ(s, start, separator, start + separator + 2, length - separator - 2);
+        }
+        ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0] = start;
+        ਜੇ target < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ foreign_binding[i] {
+            ਜੇ ਕੰਮਬਾਹਰੀ[target] != 1 || foreign_alias[target] != 0 ||
+                ਕੰਮਰੁਕਾਵਟ[target] == 1 { ਵਾਪਸ ਝੂਠ; }
+            foreign_alias[target] = i + 1;
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ ਕੰਮਪੈਰਾਮ[target] != 1 || ਕੰਮਪੈਰਾਮਕਿਸਮ[target * 256] != 0 ||
+                ਕੰਮਵਾਪਸੀ[target] != 0 || ਕੰਮਰੁਕਾਵਟ[target] == 1 { ਵਾਪਸ ਝੂਠ; }
+            j = 0;
+            ਜਦਤੱਕ j < i {
+                ਜੇ !foreign_binding[j] && binding_target[j] == target { ਵਾਪਸ ਝੂਠ; }
+                j = j + 1;
+            }
+        }
+        binding_target[i] = target;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ emit_exports(s: ਲਿਖਤ) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < binding_count[0] {
+        ਜੇ foreign_binding[i] {
+            i = i + 1;
+            ਜਾਰੀ;
+        }
+        ਰੱਖ spec = ਦਲੀਲ(binding_argument[i]);
+        ਰੱਖ alias_start = binding_split[i] + 1;
+        ਲਿਖੋ("\ndefine i32 @nirmal_export_");
+        ਲਿਖੋ(ਟੁਕੜਾ(spec, alias_start, ਲੰਬਾਈ(spec) - alias_start));
+        ਲਿਖੋ("(i32 %arg) noredzone nounwind {\n  %result = call i32 ");
+        ਕੰਮਨਾਂਛਾਪੋ(s, binding_target[i]);
+        ਲਿਖੋ("(i32 %arg)\n  ret i32 %result\n}\n");
+        i = i + 1;
+    }
+}
+
 ਕੰਮ ਚਲਾਓ() -> ਪੂਰਨ੩੨ {
     ਜੇ ਦਲੀਲਗਿਣਤੀ() < 2 { ਵਾਪਸ 1; }
     // E173 CLI: --help/-h/--version pehli ਦਲੀਲ te
     // stage0 barabar rc0 (pehlan file samajh ke rc1 si).
     ਜੇ ਦਲੀਲ(1) == "--help" || ਦਲੀਲ(1) == "-h" {
-        ਲਿਖੋ("ਵਰਤੋਂ: emitter INPUT... [--entry NAME] [--fma-contract] [--float-reassoc]\n");
+        ਲਿਖੋ("ਵਰਤੋਂ: emitter INPUT... [--entry NAME] [--export NAME=ALIAS] [--extern-symbol NAME=SYMBOL] [--fma-contract] [--float-reassoc]\n");
         ਲਿਖੋ("IR stdout te; ਸਫਲ rc=42, reject rc=1\n");
-        ਲਿਖੋ("-o/--export/--single-core hale nahi, stage0 emit-ir varton\n");
+        ਲਿਖੋ("-o ਲਈ nirmal-self emit-ir ਵਰਤੋ\n");
         ਵਾਪਸ 0;
     }
     ਜੇ ਦਲੀਲ(1) == "--version" {
@@ -10218,6 +10384,8 @@
         ਵਾਪਸ 0;
     }
     ਪ੍ਰਵੇਸ਼ਲੰਬਾਈ[0] = 0;
+    binding_count[0] = 0;
+    has_exports[0] = ਝੂਠ;
     ਬਦਲ ਪਹਿਲੀਫਾਈਲ = 0;
     ਬਦਲ ਦਲੀਲਸੂਚਕ = 1;
     ਜਦਤੱਕ ਦਲੀਲਸੂਚਕ < ਦਲੀਲਗਿਣਤੀ() {
@@ -10240,6 +10408,10 @@
                 ਪ੍ਰਵੇਸ਼ਸੂਚਕ = ਪ੍ਰਵੇਸ਼ਸੂਚਕ + 1;
             }
             ਪ੍ਰਵੇਸ਼ਲੰਬਾਈ[0] = ਲੰਬਾਈ(ਪ੍ਰਵੇਸ਼ਪਾਠ);
+            ਦਲੀਲਸੂਚਕ = ਦਲੀਲਸੂਚਕ + 2;
+        } ਨਹੀਂਤਾਂ ਜੇ ਦਲੀਲਪਾਠ2 == "--export" || ਦਲੀਲਪਾਠ2 == "--extern-symbol" {
+            ਜੇ ਦਲੀਲਸੂਚਕ + 1 >= ਦਲੀਲਗਿਣਤੀ() ||
+                !symbol_option(ਦਲੀਲਸੂਚਕ + 1, ਦਲੀਲਪਾਠ2 == "--extern-symbol") { ਵਾਪਸ 1; }
             ਦਲੀਲਸੂਚਕ = ਦਲੀਲਸੂਚਕ + 2;
         } ਨਹੀਂਤਾਂ ਜੇ ਪਹਿਲੀਫਾਈਲ != 0 && ਦਲੀਲਪਾਠ2 == "--driver-strict" {
             ਜੇ ਸਖ਼ਤਚਾਲਕ[0] == 1 { ਵਾਪਸ 1; }
@@ -10298,6 +10470,8 @@
             && ਬਾਈਟ(ਫਾਈਲਨਾਂ, 3) == 110 && ਬਾਈਟ(ਫਾਈਲਨਾਂ, 4) == 116
             && ਬਾਈਟ(ਫਾਈਲਨਾਂ, 5) == 114 && ਬਾਈਟ(ਫਾਈਲਨਾਂ, 6) == 121 {
             ਫਾਈਲਸੂਚਕ = ਫਾਈਲਸੂਚਕ + 2;
+        } ਨਹੀਂਤਾਂ ਜੇ ਫਾਈਲਨਾਂ == "--export" || ਫਾਈਲਨਾਂ == "--extern-symbol" {
+            ਫਾਈਲਸੂਚਕ = ਫਾਈਲਸੂਚਕ + 2;
         } ਨਹੀਂਤਾਂ ਜੇ ਫਾਈਲਨਾਂ == "--fma-contract"
             || ਫਾਈਲਨਾਂ == "--float-reassoc"
             || ਫਾਈਲਨਾਂ == "--driver-strict"
@@ -10317,7 +10491,7 @@
         ਜੇ ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0] + ਲੰਬਾਈ(ਫਾਈਲਪਾਠ) + 1 > 16777216 { ਵਾਪਸ 1; }
         ਬਦਲ bi = 0;
         ਜਦਤੱਕ bi < ਲੰਬਾਈ(ਫਾਈਲਪਾਠ) {
-            ਸਰੋਤਬਾਈਟਾਂ[ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0]] = ਬਾਈਟ(ਫਾਈਲਪਾਠ, bi);
+            ਸਰੋਤਬਾਈਟਾਂ[ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0]] = ਜਾਂਚਬਦਲੀ(ਬਾਈਟ(ਫਾਈਲਪਾਠ, bi));
             ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0] = ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0] + 1;
             bi = bi + 1;
         }
@@ -10625,6 +10799,8 @@
         ਜੇ ਮੋਡੀਊਲਹਾਲਤ[ਚੱਕਰਮੋਡ] == 0 && ਚੱਕਰਜਾਂਚ(s, ਚੱਕਰਮੋਡ) { ਵਾਪਸ 1; }
         ਚੱਕਰਮੋਡ = ਚੱਕਰਮੋਡ + 1;
     }
+    ਜਾਂਚਪੜਾਅ[0] = 11;
+    ਜੇ resolve_bindings(s) == ਝੂਠ { ਵਾਪਸ 1; }
     ਜਾਂਚਪੜਾਅ[0] = 4;
     ਜੇ ਪਹੁੰਚਜਾਂਚ(s) == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ ਛੋਟਾਐਕਸ੮੬[0] == 1 {
@@ -10888,9 +11064,11 @@
         ਜੇ ਪ੍ਰਵੇਸ਼ਹੈ(s, mi) { ਮੁੱਖਹੈ = 1; }
         mi = mi + 1;
     }
-    ਜੇ ਮੁੱਖਹੈ == 1 {
+    // Export-bearing IR can be linked by a freestanding caller.
+    ਜੇ ਮੁੱਖਹੈ == 1 && !has_exports[0] {
         ਲਿਖੋ("define i32 @main(i32 %argc,ptr %argv) nounwind {\nentry:\n%has=icmp eq ptr @nirmal_set_args,null\nbr i1 %has,label %skip,label %set\nset:\ncall void @nirmal_set_args(i32 %argc,ptr %argv)\nbr label %skip\nskip:\n%r=call i32 @nirmal_entry()\nret i32 %r\n}\n");
     }
+    emit_exports(s);
     ਅੰਤਘੋਸ਼ਣਾਵਾਂ();
     ਵਾਪਸ 42;
 }
@@ -10924,6 +11102,8 @@
     } ਨਹੀਂਤਾਂ ਜੇ ਜਾਂਚਪੜਾਅ[0] == 10 {
         ਲਿਖੋ("unknown type in generic function signature at combined source byte ");
         ਸੰਖਿਆਛਾਪੋ(ਕਰਸਰ[0]);
+    } ਨਹੀਂਤਾਂ ਜੇ ਜਾਂਚਪੜਾਅ[0] == 11 {
+        ਲਿਖੋ("invalid symbol binding or duplicate function");
     } ਨਹੀਂਤਾਂ {
         ਲਿਖੋ("invalid emitter arguments");
     }
