@@ -1,0 +1,1049 @@
+// SPDX-License-Identifier: Apache-2.0
+// Merge Nirmal-written x86-64 ELF objects and resolve their direct calls.
+ਬਾਹਰੀ ਕੰਮ link_buffer() -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਬਾਹਰੀ ਕੰਮ link_arg_at(argv: ਪੂਰਨ੬੪, index: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਬਾਹਰੀ ਕੰਮ link_open(path: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ link_read(fd: ਪੂਰਨ੩੨, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ link_write(fd: ਪੂਰਨ੩੨, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ link_close(fd: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ input_bytes: [ਪੂਰਨ੩੨; 2097152];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ input_size: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ output_code: [ਪੂਰਨ੩੨; 1048576];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ output_size: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rodata: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rodata_size: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ kernel_data: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ kernel_data_size: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bss_size: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ segment_base: [ਪੂਰਨ੩੨; 5];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ program_headers: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_alignment: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rodata_alignment: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ guest_image: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ kernel_image: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ multiboot_seen: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ weak_guard: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ boot_code_end: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ embedded_start: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ embedded_size: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ output_cursor: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ entry_value: [ਪੂਰਨ੩੨; 1];
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ names: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ names_size: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ symbol_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ symbol_name: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ symbol_length: [ਪੂਰਨ੩੨; 4096];
+// A definition is represented by its output offset plus one.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ symbol_value: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ symbol_segment: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ object_symbol: [ਪੂਰਨ੩੨; 2049];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ object_undefined: [ਤਰਕ; 2049];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_offset: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_source: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_kind: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_symbol: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_addend: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_local_value: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_local_segment: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_seen: [ਤਰਕ; 1048576];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ro_relocation_seen: [ਤਰਕ; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ object_local_segment: [ਪੂਰਨ੩੨; 2049];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ object_local_value: [ਪੂਰਨ੩੨; 2049];
+// Section indices are ELF-local. Segments: text=1, rodata=2, bss=3, kernel data=4.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ object_section_segment: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ object_section_base: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ object_section_size: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ llvm_text_index: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ llvm_symtab: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ llvm_rela: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ llvm_ro_rela: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ read_input(path: *ਬਦਲ ਕੁਦਰਤੀ੮, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਤਰਕ {
+    ਜੇ path == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ fd = link_open(path);
+    ਜਦਤੱਕ fd == -4 { fd = link_open(path); } // EINTR
+    ਜੇ fd < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਅਸੁਰੱਖਿਅਤ {
+        ਬਦਲ length = 0;
+        ਬਦਲ done = ਝੂਠ;
+        ਜਦਤੱਕ !done && length < 2097153 {
+            ਰੱਖ destination = buffer + length;
+            ਰੱਖ remaining: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(2097153 - length);
+            ਰੱਖ count = link_read(fd, destination, remaining);
+            ਜੇ count == -4 { ਜਾਰੀ; } // EINTR
+            ਜੇ count < 0 || count > remaining {
+                ਰੱਖ closed = link_close(fd);
+                ਵਾਪਸ ਝੂਠ;
+            }
+            length = length + ਜਾਂਚਬਦਲੀ(count);
+            done = count == 0;
+        }
+        ਰੱਖ closed = link_close(fd);
+        ਜੇ !done || closed != 0 { ਵਾਪਸ ਝੂਠ; }
+        input_size[0] = length;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ load_input(path: *ਬਦਲ ਕੁਦਰਤੀ੮, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, boot_header_only: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ !read_input(path, buffer) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ copied = input_size[0];
+    ਜੇ boot_header_only && copied > 4108 { copied = 4108; }
+    ਅਸੁਰੱਖਿਅਤ {
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < copied {
+            ਰੱਖ source = buffer + i;
+            input_bytes[i] = ਜਾਂਚਬਦਲੀ(*source);
+            i = i + 1;
+        }
+        ਵਾਪਸ ਸੱਚ;
+    }
+}
+
+ਕੰਮ embed_guest(path: *ਬਦਲ ਕੁਦਰਤੀ੮, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ embedded_size[slot] != 0 || !read_input(path, buffer) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ size = input_size[0];
+    ਰੱਖ start = rodata_size[0];
+    ਜੇ size > 262144 - start || guest_elf_size(buffer, ਜਾਂਚਬਦਲੀ(size)) == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਅਸੁਰੱਖਿਅਤ {
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < size {
+            ਰੱਖ source = buffer + i;
+            rodata[start + i] = ਜਾਂਚਬਦਲੀ(*source);
+            i = i + 1;
+        }
+    }
+    embedded_start[slot] = start;
+    embedded_size[slot] = size;
+    rodata_size[0] = start + size;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ fits(offset: ਪੂਰਨ੩੨, size: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ offset >= 0 && size >= 0 && offset <= input_size[0] &&
+        size <= input_size[0] - offset;
+}
+
+ਕੰਮ word(at: ਪੂਰਨ੩੨, width: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ !fits(at, width) || (width == 8 && input_bytes[at + 7] >= 128) {
+        ਵਾਪਸ -1;
+    }
+    ਬਦਲ i = width;
+    ਬਦਲ value: ਪੂਰਨ੬੪ = 0;
+    ਜਦਤੱਕ i > 0 {
+        i = i - 1;
+        value = value * 256 + ਜਾਂਚਬਦਲੀ(input_bytes[at + i]);
+    }
+    ਵਾਪਸ value;
+}
+
+ਕੰਮ field(at: ਪੂਰਨ੩੨, width: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ value = word(at, width);
+    ਜੇ value < 0 || value > 2097152 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(value);
+}
+
+ਕੰਮ matches(at: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨, name: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ at < 0 || at >= end || ਲੰਬਾਈ(name) >= end - at { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(name) {
+        ਜੇ input_bytes[at + i] != ਬਾਈਟ(name, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ input_bytes[at + i] == 0;
+}
+
+ਕੰਮ same_symbol(id: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨, length: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ symbol_length[id] != length { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < length {
+        ਜੇ names[symbol_name[id] + i] != input_bytes[at + i] { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ intern_symbol(at: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 0 || at >= end { ਵਾਪਸ -1; }
+    ਬਦਲ cursor = at;
+    ਜਦਤੱਕ cursor < end && input_bytes[cursor] != 0 {
+        ਰੱਖ c = input_bytes[cursor];
+        ਜੇ c != 95 && (c < 65 || c > 90) && (c < 97 || c > 122) &&
+            (cursor == at || c < 48 || c > 57) { ਵਾਪਸ -1; }
+        cursor = cursor + 1;
+    }
+    ਜੇ cursor == end || cursor == at { ਵਾਪਸ -1; }
+    ਰੱਖ length = cursor - at;
+    ਬਦਲ id = 0;
+    ਜਦਤੱਕ id < symbol_count[0] {
+        ਜੇ same_symbol(id, at, length) { ਵਾਪਸ id; }
+        id = id + 1;
+    }
+    ਜੇ id >= 4096 || length > 65536 - names_size[0] { ਵਾਪਸ -1; }
+    symbol_name[id] = names_size[0];
+    symbol_length[id] = length;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < length {
+        names[names_size[0] + i] = input_bytes[at + i];
+        i = i + 1;
+    }
+    names_size[0] = names_size[0] + length;
+    symbol_count[0] = id + 1;
+    ਵਾਪਸ id;
+}
+
+ਕੰਮ read_symbols(symtab: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨, strtab: ਪੂਰਨ੩੨,
+                 str_end: ਪੂਰਨ੩੨, base: ਪੂਰਨ੩੨, text_size: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ count < 1 || count > 2049 || input_bytes[strtab] != 0 ||
+        word(symtab, 8) != 0 || word(symtab + 8, 8) != 0 ||
+        word(symtab + 16, 8) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < count {
+        ਰੱਖ at = symtab + i * 24;
+        ਰੱਖ name = field(at, 4);
+        ਰੱਖ section = field(at + 6, 2);
+        ਰੱਖ value = field(at + 8, 8);
+        ਰੱਖ size = field(at + 16, 8);
+        ਜੇ name < 1 || name >= str_end - strtab || word(at + 4, 2) != 18 ||
+            value < 0 || size < 0 || (section != 0 && section != 1) { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ start = strtab + name;
+        ਜੇ input_bytes[start - 1] != 0 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ id = intern_symbol(start, str_end);
+        ਜੇ id < 0 { ਵਾਪਸ ਝੂਠ; }
+        object_symbol[i] = id;
+        ਰੱਖ undefined = section == 0;
+        object_undefined[i] = undefined;
+        ਜੇ section == 0 {
+            ਜੇ value != 0 || size != 0 { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ symbol_value[id] != 0 || value >= text_size ||
+                size == 0 || size > text_size - value { ਵਾਪਸ ਝੂਠ; }
+            symbol_value[id] = base + value + 1;
+            symbol_segment[id] = 1;
+            ਜੇ matches(start, str_end, "_start") { entry_value[0] = symbol_value[id]; }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ record_relocation(source_kind: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨, symbol: ਪੂਰਨ੩੨, segment: ਪੂਰਨ੩੨,
+                      value: ਪੂਰਨ੩੨, addend: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ source = source_kind & 3;
+    ਰੱਖ kind = source_kind >> 2;
+    ਬਦਲ width = 4;
+    ਜੇ kind == 1 { width = 8; }
+    ਬਦਲ limit = 262144;
+    ਜੇ source == 1 { limit = 1048576; }
+    ਜੇ relocation_count[0] >= 16384 || at < 0 || at > limit - width { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ byte = 0;
+    ਜਦਤੱਕ byte < width {
+        ਜੇ source == 1 {
+            ਜੇ relocation_seen[at + byte] { ਵਾਪਸ ਝੂਠ; }
+            relocation_seen[at + byte] = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ ro_relocation_seen[at + byte] { ਵਾਪਸ ਝੂਠ; }
+            ro_relocation_seen[at + byte] = ਸੱਚ;
+        }
+        byte = byte + 1;
+    }
+    ਰੱਖ index = relocation_count[0];
+    relocation_offset[index] = at;
+    relocation_source[index] = source;
+    relocation_kind[index] = kind;
+    relocation_symbol[index] = symbol;
+    relocation_local_segment[index] = segment;
+    relocation_local_value[index] = value;
+    relocation_addend[index] = addend;
+    relocation_count[0] = index + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ read_relocations(at: ਪੂਰਨ੩੨, bytes: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨,
+                     base: ਪੂਰਨ੩੨, text: ਪੂਰਨ੩੨, text_size: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ cursor = at;
+    ਜਦਤੱਕ cursor < at + bytes {
+        ਰੱਖ offset = field(cursor, 8);
+        ਰੱਖ symbol = field(cursor + 12, 4);
+        ਜੇ offset < 1 || offset > text_size - 4 ||
+            symbol < 1 || symbol >= count || !object_undefined[symbol] ||
+            word(cursor + 8, 4) != 4 || word(cursor + 16, 4) != 4294967292 ||
+            word(cursor + 20, 4) != 4294967295 ||
+            input_bytes[text + offset - 1] != 232 ||
+            word(text + offset, 4) != 0 ||
+            !record_relocation(1, base + offset, object_symbol[symbol], 0, 0, -4) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        cursor = cursor + 24;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ align_up(value: ਪੂਰਨ੩੨, alignment: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ((value + alignment - 1) / alignment) * alignment;
+}
+
+ਕੰਮ section(at: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨, flags: ਪੂਰਨ੩੨, link: ਪੂਰਨ੩੨,
+            info: ਪੂਰਨ੩੨, alignment: ਪੂਰਨ੩੨, element: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ word(at + 4, 4) == ਜਾਂਚਬਦਲੀ(kind) &&
+        word(at + 8, 8) == ਜਾਂਚਬਦਲੀ(flags) && word(at + 16, 8) == 0 &&
+        word(at + 40, 4) == ਜਾਂਚਬਦਲੀ(link) && word(at + 44, 4) == ਜਾਂਚਬਦਲੀ(info) &&
+        word(at + 48, 8) == ਜਾਂਚਬਦਲੀ(alignment) && word(at + 56, 8) == ਜਾਂਚਬਦਲੀ(element);
+}
+
+ਕੰਮ section_name(at: ਪੂਰਨ੩੨, strings: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨, name: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ offset = field(at, 4);
+    ਜੇ offset < 1 || offset >= end - strings { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ matches(strings + offset, end, name);
+}
+
+ਕੰਮ merge_object() -> ਤਰਕ {
+    ਜੇ input_size[0] < 64 || word(0, 4) != 1179403647 || word(4, 4) != 65794 ||
+        word(8, 8) != 0 || word(16, 2) != 1 || word(18, 2) != 62 ||
+        word(20, 4) != 1 || word(24, 8) != 0 || word(32, 8) != 0 ||
+        word(48, 4) != 0 || word(52, 2) != 64 || word(54, 4) != 0 ||
+        word(58, 2) != 64 || word(62, 2) != 5 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ count = field(60, 2);
+    ਰੱਖ headers = field(40, 8);
+    ਜੇ (count != 6 && count != 7) || headers < 64 ||
+        !fits(headers, count * 64) || headers + count * 64 != input_size[0] {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ n = 0;
+    ਜਦਤੱਕ n < 64 {
+        ਜੇ input_bytes[headers + n] != 0 { ਵਾਪਸ ਝੂਠ; }
+        n = n + 1;
+    }
+    ਰੱਖ text_header = headers + 64;
+    ਰੱਖ stack_header = headers + 128;
+    ਰੱਖ sym_header = headers + 192;
+    ਰੱਖ strings_header = headers + 256;
+    ਰੱਖ section_names_header = headers + 320;
+    ਰੱਖ rela_header = headers + 384;
+
+    ਰੱਖ text = field(text_header + 24, 8);
+    ਰੱਖ text_size = field(text_header + 32, 8);
+    ਰੱਖ symtab = field(sym_header + 24, 8);
+    ਰੱਖ symtab_size = field(sym_header + 32, 8);
+    ਰੱਖ strtab = field(strings_header + 24, 8);
+    ਰੱਖ strtab_size = field(strings_header + 32, 8);
+    ਰੱਖ shstrtab = field(section_names_header + 24, 8);
+    ਰੱਖ shstrtab_size = field(section_names_header + 32, 8);
+    ਜੇ text != 64 || text_size <= 0 || symtab != align_up(text + text_size, 8) ||
+        symtab_size < 24 || symtab_size % 24 != 0 || strtab_size < 1 ||
+        shstrtab_size < 1 || !fits(shstrtab, shstrtab_size) ||
+        headers != align_up(shstrtab + shstrtab_size, 8) ||
+        shstrtab != strtab + strtab_size || !fits(strtab, strtab_size) ||
+        !fits(symtab, symtab_size) || !fits(text, text_size) { ਵਾਪਸ ਝੂਠ; }
+
+    ਰੱਖ relocations = symtab + symtab_size;
+    ਬਦਲ relocation_size = 0;
+    ਜੇ count == 7 {
+        relocation_size = field(rela_header + 32, 8);
+        ਜੇ relocation_size <= 0 || relocation_size % 24 != 0 ||
+            field(rela_header + 24, 8) != relocations ||
+            !section(rela_header, 4, 64, 3, 1, 8, 24) ||
+            !section_name(rela_header, shstrtab, shstrtab + shstrtab_size, ".rela.text") {
+            ਵਾਪਸ ਝੂਠ;
+        }
+    }
+    ਜੇ strtab != relocations + relocation_size ||
+        !section(text_header, 1, 6, 0, 0, 16, 0) ||
+        !section(stack_header, 1, 0, 0, 0, 1, 0) ||
+        !section(sym_header, 2, 0, 4, 1, 8, 24) ||
+        !section(strings_header, 3, 0, 0, 0, 1, 0) ||
+        !section(section_names_header, 3, 0, 0, 0, 1, 0) ||
+        field(stack_header + 24, 8) != text + text_size ||
+        word(stack_header + 32, 8) != 0 || input_bytes[shstrtab] != 0 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ names_end = shstrtab + shstrtab_size;
+    ਜੇ !section_name(text_header, shstrtab, names_end, ".text") ||
+        !section_name(stack_header, shstrtab, names_end, ".note.GNU-stack") ||
+        !section_name(sym_header, shstrtab, names_end, ".symtab") ||
+        !section_name(strings_header, shstrtab, names_end, ".strtab") ||
+        !section_name(section_names_header, shstrtab, names_end, ".shstrtab") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+
+    ਰੱਖ base = align_up(output_size[0], 16);
+    ਰੱਖ symbols = symtab_size / 24;
+    ਜੇ text_size > 1048576 - base ||
+        !read_symbols(symtab, symbols, strtab, strtab + strtab_size, base, text_size) ||
+        !read_relocations(relocations, relocation_size, symbols, base, text, text_size) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    n = 0;
+    ਜਦਤੱਕ n < text_size {
+        output_code[base + n] = input_bytes[text + n];
+        n = n + 1;
+    }
+    output_size[0] = base + text_size;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ copy_llvm_section(index: ਪੂਰਨ੩੨, segment: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨, size: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ alignment = field(at + 48, 8);
+    ਰੱਖ offset = field(at + 24, 8);
+    ਜੇ alignment < 1 || alignment > 4096 || (alignment & (alignment - 1)) != 0 ||
+        offset < 0 || size < 0 || (segment != 3 && !fits(offset, size)) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ base = 0;
+    ਜੇ segment == 1 {
+        ਜੇ alignment > text_alignment[0] { text_alignment[0] = alignment; }
+        base = align_up(output_size[0], alignment);
+        ਜੇ size > 1048576 - base { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < size {
+            output_code[base + i] = input_bytes[offset + i];
+            i = i + 1;
+        }
+        output_size[0] = base + size;
+    } ਨਹੀਂਤਾਂ ਜੇ segment == 2 {
+        ਜੇ alignment > rodata_alignment[0] { rodata_alignment[0] = alignment; }
+        base = align_up(rodata_size[0], alignment);
+        ਜੇ size > 262144 - base { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < size {
+            rodata[base + i] = input_bytes[offset + i];
+            i = i + 1;
+        }
+        rodata_size[0] = base + size;
+    } ਨਹੀਂਤਾਂ ਜੇ segment == 4 {
+        base = align_up(kernel_data_size[0], alignment);
+        ਜੇ size > 262144 - base { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < size {
+            kernel_data[base + i] = input_bytes[offset + i];
+            i = i + 1;
+        }
+        kernel_data_size[0] = base + size;
+    } ਨਹੀਂਤਾਂ {
+        base = align_up(bss_size[0], alignment);
+        ਜੇ size > 67108864 - base { ਵਾਪਸ ਝੂਠ; }
+        bss_size[0] = base + size;
+    }
+    object_section_segment[index] = segment;
+    object_section_base[index] = base;
+    object_section_size[index] = size;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ read_llvm_sections(headers: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨, strings: ਪੂਰਨ੩੨,
+                        names_end: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    llvm_text_index[0] = 0;
+    llvm_symtab[0] = 0;
+    llvm_rela[0] = 0;
+    llvm_ro_rela[0] = 0;
+    ਰੱਖ bare = guest_image[0] || kernel_image[0];
+    ਬਦਲ seen_stack = ਝੂਠ;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < count {
+        object_section_segment[i] = 0;
+        ਰੱਖ at = headers + i * 64;
+        ਰੱਖ kind = word(at + 4, 4);
+        ਰੱਖ flags = word(at + 8, 8);
+        ਰੱਖ size = word(at + 32, 8);
+        ਜੇ word(at + 16, 8) != 0 || size < 0 || size > 67108864 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ i == 0 {
+            ਜੇ word(at, 8) != 0 || flags != 0 || size != 0 { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ kernel_image[0] && section_name(at, strings, names_end, ".multiboot") {
+            ਰੱਖ offset = field(at + 24, 8);
+            ਜੇ multiboot_seen[0] || output_size[0] != 16 || kind != 1 || flags != 2 || size != 12 ||
+                !fits(offset, 12) || word(offset, 4) != 464367618 || word(offset + 4, 4) != 3 ||
+                word(offset + 8, 4) != 3830599675 { ਵਾਪਸ ਝੂਠ; }
+            ਬਦਲ byte = 0;
+            ਜਦਤੱਕ byte < 12 { output_code[byte] = input_bytes[offset + byte]; byte = byte + 1; }
+            multiboot_seen[0] = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ ਜੇ kernel_image[0] && section_name(at, strings, names_end, ".text.boot") {
+            ਜੇ !multiboot_seen[0] || output_size[0] != 16 || llvm_text_index[0] != 0 || kind != 1 ||
+                flags != 6 || size == 0 || !copy_llvm_section(i, 1, at, ਜਾਂਚਬਦਲੀ(size)) { ਵਾਪਸ ਝੂਠ; }
+            llvm_text_index[0] = i;
+            boot_code_end[0] = output_size[0];
+        } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".text") ||
+            (guest_image[0] && section_name(at, strings, names_end, ".text.entry")) {
+            ਜੇ kind != 1 || flags != 6 { ਵਾਪਸ ਝੂਠ; }
+            // GNU assembler emits an empty .text before the entry section.
+            ਜੇ !bare || size != 0 {
+                ਜੇ llvm_text_index[0] != 0 || !copy_llvm_section(i, 1, at, ਜਾਂਚਬਦਲੀ(size)) { ਵਾਪਸ ਝੂਠ; }
+                llvm_text_index[0] = i;
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".rodata") {
+            ਜੇ kind != 1 || flags != 2 ||
+                !copy_llvm_section(i, 2, at, ਜਾਂਚਬਦਲੀ(size)) { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ bare && (section_name(at, strings, names_end, ".rodata.str1.1") ||
+            section_name(at, strings, names_end, ".rodata.str1.8")) {
+            // Keep one-byte strings in original order so the object addends stay valid.
+            ਜੇ kind != 1 || flags != 50 || word(at + 56, 8) != 1 ||
+                !copy_llvm_section(i, 2, at, ਜਾਂਚਬਦਲੀ(size)) { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".rodata.cst4") ||
+            section_name(at, strings, names_end, ".rodata.cst8") ||
+            section_name(at, strings, names_end, ".rodata.cst16") ||
+            section_name(at, strings, names_end, ".rodata.cst32") {
+            // Keep all fixed-width constants; deduplication is optional.
+            ਬਦਲ width: ਪੂਰਨ੬੪ = 4;
+            ਜੇ section_name(at, strings, names_end, ".rodata.cst8") { width = 8; }
+            ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".rodata.cst16") { width = 16; }
+            ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".rodata.cst32") { width = 32; }
+            ਜੇ kind != 1 || flags != 18 || word(at + 56, 8) != width ||
+                size % width != 0 || !copy_llvm_section(i, 2, at, ਜਾਂਚਬਦਲੀ(size)) { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".bss") {
+            ਜੇ kind != 8 || flags != 3 ||
+                !copy_llvm_section(i, 3, at, ਜਾਂਚਬਦਲੀ(size)) { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ bare && section_name(at, strings, names_end, ".data") {
+            ਜੇ kind != 1 || flags != 3 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ size != 0 && (!kernel_image[0] || !copy_llvm_section(i, 4, at, ਜਾਂਚਬਦਲੀ(size))) { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ bare && section_name(at, strings, names_end, ".comment") {
+            ਜੇ kind != 1 || flags != 48 || !fits(field(at + 24, 8), ਜਾਂਚਬਦਲੀ(size)) { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".symtab") {
+            ਜੇ kind != 2 || flags != 0 || llvm_symtab[0] != 0 { ਵਾਪਸ ਝੂਠ; }
+            llvm_symtab[0] = i;
+        } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".rela.text") ||
+            (guest_image[0] && section_name(at, strings, names_end, ".rela.text.entry")) ||
+            (kernel_image[0] && section_name(at, strings, names_end, ".rela.text.boot")) {
+            ਜੇ kind != 4 || flags != 64 || llvm_rela[0] != 0 { ਵਾਪਸ ਝੂਠ; }
+            llvm_rela[0] = i;
+        } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".rela.rodata") {
+            ਜੇ kind != 4 || flags != 64 || llvm_ro_rela[0] != 0 { ਵਾਪਸ ਝੂਠ; }
+            llvm_ro_rela[0] = i;
+        } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".note.GNU-stack") {
+            ਜੇ kind != 1 || flags != 0 || size != 0 || seen_stack { ਵਾਪਸ ਝੂਠ; }
+            seen_stack = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".strtab") ||
+            section_name(at, strings, names_end, ".shstrtab") {
+            ਜੇ kind != 3 || flags != 0 { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ section_name(at, strings, names_end, ".llvm_addrsig") {
+            ਜੇ kind != 1879002115 || flags != 2147483648 { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ seen_stack && (kernel_image[0] || llvm_text_index[0] != 0) && llvm_symtab[0] != 0;
+}
+
+ਕੰਮ read_llvm_symbols(symtab: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨, locals: ਪੂਰਨ੩੨,
+                     strtab: ਪੂਰਨ੩੨, str_end: ਪੂਰਨ੩੨, sections: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ count < 1 || count > 2049 || locals < 1 || locals > count ||
+        input_bytes[strtab] != 0 || word(symtab, 8) != 0 ||
+        word(symtab + 8, 8) != 0 || word(symtab + 16, 8) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < count {
+        ਰੱਖ at = symtab + i * 24;
+        ਰੱਖ info = input_bytes[at + 4];
+        ਰੱਖ bind = info >> 4;
+        ਰੱਖ kind = info & 15;
+        ਰੱਖ index = field(at + 6, 2);
+        ਰੱਖ value = word(at + 8, 8);
+        ਰੱਖ size = word(at + 16, 8);
+        ਰੱਖ weak = kernel_image[0] && bind == 2 && index == 0;
+        ਜੇ index < 0 || value < 0 || size < 0 || input_bytes[at + 5] != 0 ||
+            (i < locals && bind != 0) || (i >= locals && bind != 1 && !weak) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        object_symbol[i] = -1;
+        object_local_segment[i] = 0;
+        ਜੇ bind == 0 && index == 65521 &&
+            (kind == 4 || ((guest_image[0] || kernel_image[0]) && kind == 0 && size == 0)) {
+            // Metadata and assembler constants already folded into instructions.
+            i = i + 1;
+            ਜਾਰੀ;
+        }
+        ਬਦਲ segment = 0;
+        ਬਦਲ address = 0;
+        ਜੇ index == 0 {
+            ਜੇ (bind != 1 && !weak) || (kind != 0 && kind != 2) || value != 0 || size != 0 {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ index >= sections { ਵਾਪਸ ਝੂਠ; }
+            segment = object_section_segment[index];
+            ਰੱਖ section_size: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(object_section_size[index]);
+            ਜੇ segment == 0 || kind > 3 || value > section_size ||
+                size > section_size - value { ਵਾਪਸ ਝੂਠ; }
+            address = object_section_base[index] + ਜਾਂਚਬਦਲੀ(value);
+        }
+        ਜੇ bind == 0 {
+            object_local_segment[i] = segment;
+            object_local_value[i] = address;
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ name = field(at, 4);
+            ਜੇ name < 1 || name >= str_end - strtab { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ start = strtab + name;
+            ਜੇ weak && !matches(start, str_end, "ap_stack_guard") { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ weak { weak_guard[0] = ਸੱਚ; }
+            ਰੱਖ id = intern_symbol(start, str_end);
+            ਜੇ id < 0 { ਵਾਪਸ ਝੂਠ; }
+            object_symbol[i] = id;
+            ਜੇ segment != 0 {
+                ਜੇ symbol_value[id] != 0 { ਵਾਪਸ ਝੂਠ; }
+                symbol_value[id] = address + 1;
+                symbol_segment[id] = segment;
+                ਜੇ matches(start, str_end, "_start") {
+                    ਜੇ segment != 1 || (size == 0 && ((!guest_image[0] && !kernel_image[0]) ||
+                        value != 0 || object_section_size[index] == 0)) {
+                        ਵਾਪਸ ਝੂਠ;
+                    }
+                    entry_value[0] = address + 1;
+                }
+            }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ read_llvm_relocations(at: ਪੂਰਨ੩੨, size: ਪੂਰਨ੩੨, symbols: ਪੂਰਨ੩੨,
+                          source: ਪੂਰਨ੩੨, base: ਪੂਰਨ੩੨, source_size: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ cursor = at;
+    ਜਦਤੱਕ cursor < at + size {
+        ਰੱਖ offset = field(cursor, 8);
+        ਰੱਖ symbol = field(cursor + 12, 4);
+        ਰੱਖ kind_word = word(cursor + 8, 4);
+        ਜੇ kind_word != 2 && kind_word != 4 &&
+            ((!kernel_image[0] && !guest_image[0]) || (kind_word != 1 && kind_word != 10 && kind_word != 11)) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਬਦਲ kind: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(kind_word);
+        ਬਦਲ width = 4;
+        ਜੇ kind == 1 { width = 8; }
+        ਰੱਖ low = word(cursor + 16, 4);
+        ਰੱਖ high = word(cursor + 20, 4);
+        ਜੇ offset < 0 || offset > source_size - width || symbol < 1 || symbol >= symbols ||
+            (object_symbol[symbol] < 0 && object_local_segment[symbol] == 0) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਬਦਲ addend: ਪੂਰਨ੬੪ = low;
+        ਜੇ low >= 2147483648 {
+            ਜੇ high != 4294967295 { ਵਾਪਸ ਝੂਠ; }
+            addend = low - 4294967296;
+        } ਨਹੀਂਤਾਂ ਜੇ high != 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ kind == 4 && (source != 1 || addend != -4) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ kind == 2 || kind == 4 { kind = 0; }
+        ਜੇ !record_relocation(source + 4 * kind, base + offset, object_symbol[symbol], object_local_segment[symbol],
+                               object_local_value[symbol], ਜਾਂਚਬਦਲੀ(addend)) { ਵਾਪਸ ਝੂਠ; }
+        cursor = cursor + 24;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ merge_llvm_relocations(headers: ਪੂਰਨ੩੨, sections: ਪੂਰਨ੩੨, index: ਪੂਰਨ੩੨,
+                           symbols: ਪੂਰਨ੩੨, segment: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ index == 0 { ਵਾਪਸ ਸੱਚ; }
+    ਰੱਖ at = headers + index * 64;
+    ਰੱਖ offset = field(at + 24, 8);
+    ਰੱਖ size = field(at + 32, 8);
+    ਰੱਖ source = field(at + 44, 4);
+    ਜੇ source < 1 || source >= sections || object_section_segment[source] != segment {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ size >= 0 && size % 24 == 0 && fits(offset, size) &&
+        field(at + 40, 4) == llvm_symtab[0] && word(at + 56, 8) == 24 &&
+        read_llvm_relocations(offset, size, symbols, segment,
+                              object_section_base[source], object_section_size[source]);
+}
+
+ਕੰਮ merge_llvm_object() -> ਤਰਕ {
+    ਜੇ input_size[0] < 64 || word(0, 4) != 1179403647 || word(4, 4) != 65794 ||
+        word(8, 8) != 0 || word(16, 2) != 1 || word(18, 2) != 62 ||
+        word(20, 4) != 1 || word(24, 8) != 0 || word(32, 8) != 0 ||
+        word(48, 4) != 0 || word(52, 2) != 64 || word(54, 4) != 0 ||
+        word(58, 2) != 64 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ count = field(60, 2);
+    ਰੱਖ headers = field(40, 8);
+    ਰੱਖ names_index = field(62, 2);
+    ਜੇ count < 5 || count > 64 || names_index < 1 || names_index >= count ||
+        headers < 64 || !fits(headers, count * 64) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ shstr = headers + names_index * 64;
+    ਰੱਖ strings = field(shstr + 24, 8);
+    ਰੱਖ strings_size = field(shstr + 32, 8);
+    ਜੇ word(shstr + 4, 4) != 3 || strings_size < 1 || !fits(strings, strings_size) ||
+        input_bytes[strings] != 0 || !read_llvm_sections(headers, count, strings, strings + strings_size) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ sym_header = headers + llvm_symtab[0] * 64;
+    ਰੱਖ symtab = field(sym_header + 24, 8);
+    ਰੱਖ bytes = field(sym_header + 32, 8);
+    ਰੱਖ str_index = field(sym_header + 40, 4);
+    ਰੱਖ locals = field(sym_header + 44, 4);
+    ਜੇ bytes < 24 || bytes % 24 != 0 || !fits(symtab, bytes) ||
+        str_index < 1 || str_index >= count || word(sym_header + 56, 8) != 24 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ str_header = headers + str_index * 64;
+    ਰੱਖ strtab = field(str_header + 24, 8);
+    ਰੱਖ str_size = field(str_header + 32, 8);
+    ਜੇ word(str_header + 4, 4) != 3 || str_size < 1 || !fits(strtab, str_size) ||
+        !read_llvm_symbols(symtab, bytes / 24, locals, strtab, strtab + str_size, count) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ merge_llvm_relocations(headers, count, llvm_rela[0], bytes / 24, 1) &&
+        merge_llvm_relocations(headers, count, llvm_ro_rela[0], bytes / 24, 2);
+}
+
+ਕੰਮ stored_symbol(id: ਪੂਰਨ੩੨, name: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ symbol_length[id] != ਲੰਬਾਈ(name) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(name) {
+        ਜੇ names[symbol_name[id] + i] != ਬਾਈਟ(name, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ define_kernel_symbol(id: ਪੂਰਨ੩੨) {
+    ਜੇ stored_symbol(id, "bss_start") { symbol_value[id] = segment_base[3] + 1; }
+    ਨਹੀਂਤਾਂ ਜੇ stored_symbol(id, "bss_end") { symbol_value[id] = segment_base[3] + bss_size[0] + 1; }
+    ਨਹੀਂਤਾਂ ਜੇ stored_symbol(id, "wx_data_start") { symbol_value[id] = segment_base[4] + 1; }
+    ਨਹੀਂਤਾਂ ਜੇ stored_symbol(id, "nirmal_start") { symbol_value[id] = 1048576 + boot_code_end[0] + 1; }
+    ਨਹੀਂਤਾਂ ਜੇ stored_symbol(id, "nirmal_end") { symbol_value[id] = 1048576 + output_size[0] + 1; }
+    ਨਹੀਂਤਾਂ ਜੇ weak_guard[0] && stored_symbol(id, "ap_stack_guard") { symbol_value[id] = 1; }
+}
+
+ਕੰਮ bind_guest_symbol(id: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨, first: ਲਿਖਤ, last: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ embedded_size[slot] == 0 { ਵਾਪਸ 0; }
+    ਬਦਲ offset = embedded_start[slot];
+    ਜੇ stored_symbol(id, last) { offset = offset + embedded_size[slot]; }
+    ਨਹੀਂਤਾਂ ਜੇ !stored_symbol(id, first) { ਵਾਪਸ 0; }
+    ਜੇ symbol_value[id] != 0 { ਵਾਪਸ -1; }
+    symbol_segment[id] = 2;
+    symbol_value[id] = offset + 1;
+    ਵਾਪਸ 1;
+}
+
+ਕੰਮ resolve_guest_symbol(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ result = bind_guest_symbol(id, 0, "user_elf", "user_elf_end");
+    ਜੇ result == 0 { result = bind_guest_symbol(id, 1, "shell_elf", "shell_end"); }
+    ਜੇ result == 0 { result = bind_guest_symbol(id, 2, "calc_elf", "calc_end"); }
+    ਜੇ result == 0 { result = bind_guest_symbol(id, 3, "greet_elf", "greet_end"); }
+    ਵਾਪਸ result >= 0;
+}
+
+ਕੰਮ kernel_layout() -> ਤਰਕ {
+    ਜੇ !multiboot_seen[0] || boot_code_end[0] <= 16 || entry_value[0] != 17 || bss_size[0] == 0 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ rodata_alignment[0] == 0 { rodata_alignment[0] = 1; }
+    segment_base[1] = 1048576;
+    segment_base[2] = align_up(segment_base[1] + output_size[0], rodata_alignment[0]);
+    segment_base[4] = align_up(segment_base[2] + rodata_size[0], 4096);
+    segment_base[3] = align_up(segment_base[4] + kernel_data_size[0], 4096);
+    bss_size[0] = align_up(bss_size[0], 16);
+    ਵਾਪਸ bss_size[0] <= 2097152 - segment_base[3];
+}
+
+ਕੰਮ resolve_calls() -> ਤਰਕ {
+    ਜੇ entry_value[0] == 0 { ਵਾਪਸ ਝੂਠ; }
+    program_headers[0] = 2;
+    ਜੇ rodata_size[0] != 0 { program_headers[0] = program_headers[0] + 1; }
+    ਜੇ bss_size[0] != 0 { program_headers[0] = program_headers[0] + 1; }
+    ਜੇ text_alignment[0] < 16 { text_alignment[0] = 16; }
+    ਜੇ guest_image[0] {
+        ਜੇ entry_value[0] != 1 || bss_size[0] > 4096 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ rodata_alignment[0] == 0 { rodata_alignment[0] = 1; }
+        segment_base[1] = 8388608;
+        segment_base[2] = align_up(segment_base[1] + output_size[0], rodata_alignment[0]);
+        segment_base[3] = 8396800;
+        ਜੇ segment_base[2] + rodata_size[0] > segment_base[3] { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ kernel_image[0] {
+        ਜੇ !kernel_layout() { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ {
+        segment_base[1] = align_up(64 + program_headers[0] * 56, text_alignment[0]);
+        ਰੱਖ text_end = segment_base[1] + output_size[0];
+        segment_base[2] = align_up(text_end, 4096);
+        segment_base[3] = align_up(segment_base[2] + rodata_size[0], 4096);
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < symbol_count[0] {
+        ਜੇ kernel_image[0] && !resolve_guest_symbol(i) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ kernel_image[0] && symbol_value[i] == 0 { define_kernel_symbol(i); }
+        ਜੇ symbol_value[i] == 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < relocation_count[0] {
+        ਰੱਖ at = relocation_offset[i];
+        ਰੱਖ id = relocation_symbol[i];
+        ਬਦਲ target = relocation_local_value[i];
+        ਬਦਲ segment = relocation_local_segment[i];
+        ਜੇ id >= 0 {
+            target = symbol_value[id] - 1;
+            segment = symbol_segment[id];
+        }
+        ਰੱਖ source_segment = relocation_source[i];
+        ਰੱਖ source: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(segment_base[source_segment] + at);
+        ਰੱਖ destination: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(segment_base[segment] + target);
+        ਰੱਖ addend: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(relocation_addend[i]);
+        ਰੱਖ kind = relocation_kind[i];
+        ਬਦਲ displacement = destination + addend;
+        ਜੇ guest_image[0] && kind != 0 && (displacement < 8388608 || displacement > 8400896) { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ width = 4;
+        ਜੇ kind == 0 { displacement = displacement - source; }
+        ਜੇ kind == 1 { width = 8; }
+        ਨਹੀਂਤਾਂ ਜੇ kind == 10 {
+            ਜੇ displacement < 0 || displacement > 4294967295 { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ displacement < -2147483648 || displacement > 2147483647 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ byte = 0;
+        ਜਦਤੱਕ byte < width {
+            ਰੱਖ value: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(displacement & 255);
+            ਜੇ source_segment == 1 { output_code[at + byte] = value; }
+            ਨਹੀਂਤਾਂ { rodata[at + byte] = value; }
+            displacement = displacement >> 8;
+            byte = byte + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ elf_le(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, value: ਪੂਰਨ੬੪, width: ਪੂਰਨ੩੨) {
+    ਬਦਲ bits = value;
+    ਬਦਲ i = 0;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ i < width {
+            ਰੱਖ destination = buffer + output_cursor[0];
+            *destination = ਜਾਂਚਬਦਲੀ(bits & 255);
+            output_cursor[0] = output_cursor[0] + 1;
+            bits = bits >> 8;
+            i = i + 1;
+        }
+    }
+}
+
+ਕੰਮ flush_output(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ sent = 0;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ sent < output_cursor[0] {
+            ਰੱਖ source = buffer + sent;
+            ਰੱਖ remaining: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(output_cursor[0] - sent);
+            ਰੱਖ count = link_write(1, source, remaining);
+            ਜੇ count == -4 { ਜਾਰੀ; } // EINTR
+            ਜੇ count <= 0 || count > remaining { ਵਾਪਸ 1; }
+            sent = sent + ਜਾਂਚਬਦਲੀ(count);
+        }
+    }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ write_segment(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, offset: ਪੂਰਨ੩੨, base: ਪੂਰਨ੩੨,
+                  size: ਪੂਰਨ੩੨, memory: ਪੂਰਨ੩੨, flags: ਪੂਰਨ੩੨) {
+    elf_le(buffer, 1, 4); // PT_LOAD
+    elf_le(buffer, ਜਾਂਚਬਦਲੀ(flags), 4);
+    elf_le(buffer, ਜਾਂਚਬਦਲੀ(offset), 8);
+    elf_le(buffer, ਜਾਂਚਬਦਲੀ(base), 8);
+    elf_le(buffer, ਜਾਂਚਬਦਲੀ(base), 8);
+    elf_le(buffer, ਜਾਂਚਬਦਲੀ(size), 8);
+    elf_le(buffer, ਜਾਂਚਬਦਲੀ(memory), 8);
+    elf_le(buffer, 4096, 8);
+}
+
+ਕੰਮ write_executable_header(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, kind: ਪੂਰਨ੬੪,
+                           entry: ਪੂਰਨ੬੪, count: ਪੂਰਨ੬੪) {
+    elf_le(buffer, 1179403647, 4);
+    elf_le(buffer, 65794, 4);
+    elf_le(buffer, 0, 8);
+    elf_le(buffer, kind, 2);
+    elf_le(buffer, 62, 2);
+    elf_le(buffer, 1, 4);
+    elf_le(buffer, entry, 8);
+    elf_le(buffer, 64, 8);
+    elf_le(buffer, 0, 12);
+    elf_le(buffer, 64, 2);
+    elf_le(buffer, 56, 2);
+    elf_le(buffer, count, 2);
+    elf_le(buffer, 0, 6);
+}
+
+ਕੰਮ write_executable(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ text_end = segment_base[1] + output_size[0];
+    // Linux static PIE with separate permissions for code, constants and BSS.
+    write_executable_header(buffer, 3, ਜਾਂਚਬਦਲੀ(segment_base[1] + entry_value[0] - 1),
+                            ਜਾਂਚਬਦਲੀ(program_headers[0]));
+    write_segment(buffer, 0, 0, text_end, text_end, 5);
+    ਜੇ rodata_size[0] != 0 {
+        write_segment(buffer, segment_base[2], segment_base[2], rodata_size[0], rodata_size[0], 4);
+    }
+    ਜੇ bss_size[0] != 0 { write_segment(buffer, segment_base[3], segment_base[3], 0, bss_size[0], 6); }
+
+    elf_le(buffer, 1685382481, 4);
+    elf_le(buffer, 6, 4);
+    elf_le(buffer, 0, 40);
+    elf_le(buffer, 16, 8);
+
+    write_image_bytes(buffer, segment_base[1], segment_base[2]);
+    ਵਾਪਸ flush_output(buffer);
+}
+
+ਕੰਮ write_image_bytes(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, text_at: ਪੂਰਨ੩੨, ro_at: ਪੂਰਨ੩੨) {
+    ਜਦਤੱਕ output_cursor[0] < text_at { elf_le(buffer, 0, 1); }
+    ਅਸੁਰੱਖਿਅਤ {
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < output_size[0] {
+            ਰੱਖ destination = buffer + (text_at + i);
+            *destination = ਜਾਂਚਬਦਲੀ(output_code[i]);
+            i = i + 1;
+        }
+        output_cursor[0] = text_at + i;
+        ਜੇ rodata_size[0] != 0 {
+            ਜਦਤੱਕ output_cursor[0] < ro_at { elf_le(buffer, 0, 1); }
+            i = 0;
+            ਜਦਤੱਕ i < rodata_size[0] {
+                ਰੱਖ destination = buffer + (ro_at + i);
+                *destination = ਜਾਂਚਬਦਲੀ(rodata[i]);
+                i = i + 1;
+            }
+            output_cursor[0] = ro_at + i;
+        }
+    }
+}
+
+ਕੰਮ option_matches(arg: *ਬਦਲ ਕੁਦਰਤੀ੮, name: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ arg == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(name) {
+            ਰੱਖ byte: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(*(arg + i));
+            ਜੇ byte != ਬਾਈਟ(name, i) { ਵਾਪਸ ਝੂਠ; }
+            i = i + 1;
+        }
+        ਵਾਪਸ *(arg + i) == 0;
+    }
+}
+
+ਕੰਮ guest_option(arg: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਜੇ option_matches(arg, "--embed-user") { ਵਾਪਸ 0; }
+    ਜੇ option_matches(arg, "--embed-shell") { ਵਾਪਸ 1; }
+    ਜੇ option_matches(arg, "--embed-calc") { ਵਾਪਸ 2; }
+    ਜੇ option_matches(arg, "--embed-greet") { ਵਾਪਸ 3; }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ write_guest(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ ro_offset = segment_base[2] - 8388608;
+    ਬਦਲ size = output_size[0];
+    ਜੇ rodata_size[0] != 0 { size = ro_offset + rodata_size[0]; }
+    // The kernel supplies one private BSS page per process at 0x802000.
+    write_executable_header(buffer, 2, 8388608, 1);
+    write_segment(buffer, 4096, 8388608, size, size, 5);
+    write_image_bytes(buffer, 4096, 4096 + ro_offset);
+    ਵਾਪਸ flush_output(buffer);
+}
+
+ਕੰਮ write_kernel(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ ro_offset = segment_base[2] - 1048576;
+    ਰੱਖ code_size = ro_offset + rodata_size[0];
+    ਰੱਖ data_base = segment_base[4];
+    ਰੱਖ data_at = data_base - 1048576 + 4096;
+    write_executable_header(buffer, 2, 1048592, 2);
+    write_segment(buffer, 4096, 1048576, code_size, code_size, 5);
+    write_segment(buffer, data_at, data_base, kernel_data_size[0], segment_base[3] - data_base + bss_size[0], 6);
+    write_image_bytes(buffer, 4096, 4096 + ro_offset);
+    ਜਦਤੱਕ output_cursor[0] < data_at { elf_le(buffer, 0, 1); }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < kernel_data_size[0] {
+        elf_le(buffer, ਜਾਂਚਬਦਲੀ(kernel_data[i]), 1);
+        i = i + 1;
+    }
+    ਵਾਪਸ flush_output(buffer);
+}
+
+ਕੰਮ multiboot_segment(at: ਪੂਰਨ੩੨, flags: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ offset = field(at + 8, 8);
+    ਰੱਖ address = field(at + 16, 8);
+    ਰੱਖ size = field(at + 32, 8);
+    ਰੱਖ memory = field(at + 40, 8);
+    ਵਾਪਸ word(at, 4) == 1 && word(at + 4, 4) == ਜਾਂਚਬਦਲੀ(flags) &&
+        address >= 1048576 && offset == address - 1048576 + 4096 && (offset & 4095) == 0 &&
+        word(at + 24, 8) == word(at + 16, 8) && word(at + 48, 8) == 4096 &&
+        size > 0 && fits(offset, size) && memory >= size && memory <= 2097152 - address;
+}
+
+ਕੰਮ write_multiboot_segment(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, at: ਪੂਰਨ੩੨) {
+    elf_le(buffer, 1, 4);
+    ਬਦਲ field_at = at + 8;
+    ਜਦਤੱਕ field_at <= at + 40 {
+        elf_le(buffer, word(field_at, 8), 4);
+        field_at = field_at + 8;
+    }
+    elf_le(buffer, word(at + 4, 4), 4);
+    elf_le(buffer, 4096, 4);
+}
+
+ਕੰਮ write_multiboot32(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    // The fixed kernel layout contains one RX and one RW identity segment.
+    // Only ELF loader metadata changes. The 64-bit instructions stay intact.
+    ਜੇ !fits(4096, 12) || word(0, 8) != 282584257676671 || word(8, 8) != 0 ||
+        word(16, 2) != 2 || word(18, 2) != 62 || word(20, 4) != 1 ||
+        word(32, 8) != 64 || word(48, 4) != 0 || word(52, 2) != 64 ||
+        word(54, 2) != 56 || word(56, 2) != 2 ||
+        !multiboot_segment(64, 5) || !multiboot_segment(120, 6) { ਵਾਪਸ 2; }
+    ਰੱਖ entry = word(24, 8);
+    ਰੱਖ text_end = word(96, 8) + 1048576;
+    ਜੇ word(72, 8) != 4096 || word(96, 8) < 12 || word(96, 8) != word(104, 8) ||
+        entry < 1048588 || entry >= text_end || word(136, 8) < text_end ||
+        word(4096, 4) != 464367618 || word(4100, 4) != 3 || word(4104, 4) != 3830599675 {
+        ਵਾਪਸ 2;
+    }
+    ਰੱਖ payload_end = field(128, 8) + field(152, 8);
+
+    elf_le(buffer, 1179403647, 4); // ELF magic
+    elf_le(buffer, 65793, 4); // ELF32, little endian, current version
+    elf_le(buffer, 0, 8);
+    elf_le(buffer, 2, 2); // ET_EXEC
+    elf_le(buffer, 3, 2); // EM_386, the Multiboot entry mode
+    elf_le(buffer, 1, 4);
+    elf_le(buffer, entry, 4);
+    elf_le(buffer, 52, 4);
+    elf_le(buffer, 0, 8); // no section table
+    elf_le(buffer, 52, 2);
+    elf_le(buffer, 32, 2);
+    elf_le(buffer, 2, 2);
+    elf_le(buffer, 0, 6);
+    write_multiboot_segment(buffer, 64);
+    write_multiboot_segment(buffer, 120);
+    ਜਦਤੱਕ output_cursor[0] < 4096 { elf_le(buffer, 0, 1); }
+    output_cursor[0] = payload_end;
+    ਵਾਪਸ flush_output(buffer);
+}
+
+ਜਨਤਕ ਕੰਮ link_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ argc < 2 { ਵਾਪਸ 2; }
+    ਰੱਖ buffer = link_buffer();
+    ਜੇ buffer == ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; }
+    ਰੱਖ option = link_arg_at(argv, 1);
+    ਜੇ option_matches(option, "--multiboot32") {
+        ਜੇ argc != 3 || !load_input(link_arg_at(argv, 2), buffer, ਸੱਚ) { ਵਾਪਸ 2; }
+        ਵਾਪਸ write_multiboot32(buffer);
+    }
+    ਬਦਲ i = 1;
+    ਜੇ option_matches(option, "--guest64") {
+        guest_image[0] = ਸੱਚ;
+        i = 2;
+    } ਨਹੀਂਤਾਂ ਜੇ option_matches(option, "--kernel64") {
+        kernel_image[0] = ਸੱਚ;
+        output_size[0] = 16; // Multiboot header plus padding to the entry point.
+        kernel_data_size[0] = 1; // Keep the RW load segment even without initialized data.
+        i = 2;
+    }
+    ਜਦਤੱਕ i < argc {
+        ਰੱਖ arg = link_arg_at(argv, i);
+        ਬਦਲ slot = -1;
+        ਜੇ kernel_image[0] { slot = guest_option(arg); }
+        ਜੇ slot >= 0 {
+            i = i + 1;
+            ਜੇ i >= argc || !embed_guest(link_arg_at(argv, i), buffer, slot) { ਵਾਪਸ 2; }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ !load_input(arg, buffer, ਝੂਠ) { ਵਾਪਸ 2; }
+            ਜੇ word(62, 2) == 5 {
+                ਜੇ !merge_object() { ਵਾਪਸ 2; }
+            } ਨਹੀਂਤਾਂ ਜੇ !merge_llvm_object() { ਵਾਪਸ 2; }
+        }
+        i = i + 1;
+    }
+    ਜੇ !resolve_calls() { ਵਾਪਸ 2; }
+    ਜੇ guest_image[0] { ਵਾਪਸ write_guest(buffer); }
+    ਜੇ kernel_image[0] { ਵਾਪਸ write_kernel(buffer); }
+    ਵਾਪਸ write_executable(buffer);
+}
