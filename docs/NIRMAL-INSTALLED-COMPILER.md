@@ -31,6 +31,13 @@ can inline the checked definition while the assembly supplies the public entry
 in the object. Other function bodies use the ordinary LLVM path. The default
 build remains available without the flag.
 
+Compact lowering also handles a straight-line leaf that copies its i32
+parameter to a local variable, updates that local with positive literals in
+one direction, and returns it. The sum of the magnitudes must fit positive
+i32. Every intermediate value lies between the argument and the final value,
+so one checked update preserves all overflow cases. A chain that changes
+direction or contains other work continues through LLVM.
+
 The installed driver reports emitter rejections on stderr. Generic definition return diagnostics point to the return keyword in the combined source before expansion. Other function-body diagnostics include an approximate byte offset after generic expansion. Original-file line and column mapping remains future work. A failure or invalid ELF is never published. The hosted stdout flush must not report successful exit after failed writes. Output currently requires a new path; overwrite, extra link args, arbitrary exports, non-x86 targets and full stage0 CLI/diagnostic parity remain unimplemented. The direct emitter retains its existing output convention for bootstrap and differential coverage. LLVM validation is not proof that all type, ownership or language rules are complete.
 
 Under `--single-core`, the installed emitter can prove a bounded i32 array reduction in a single leaf entry function. It verifies that the array prefix is initialized with nonnegative residues, the reduction reads only the initialized prefix, the loop bounds are constant, and the body contains no intervening writes or calls. If the upper bound on every prefix sum fits i32 and stays below or equal to the conditional modulo threshold when one is present, it emits a non-overflowing add and a constant false branch. The bounds checks and ordinary parser and type checks still run. Other shapes retain the ordinary checked path.
