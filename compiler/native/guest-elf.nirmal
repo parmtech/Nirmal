@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: Apache-2.0
+// Shared validation for the linker and the kernel guest loader.
+ਕੰਮ guest_elf_word(data: *ਬਦਲ ਕੁਦਰਤੀ੮, at: ਪੂਰਨ੩੨, width: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਬਦਲ value: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ index = 0;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ index < width {
+            ਰੱਖ pointer = data + (at + index);
+            ਰੱਖ byte: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(*pointer);
+            ਰੱਖ shift: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(index * 8);
+            value = value | (byte << shift);
+            index = index + 1;
+        }
+    }
+    ਵਾਪਸ value;
+}
+
+ਕੰਮ guest_elf_header(data: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਤਰਕ {
+    // ELF64, little endian, current version, System V ABI.
+    ਜੇ guest_elf_word(data, 0, 8) != 282584257676671 || guest_elf_word(data, 8, 8) != 0 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    // ET_EXEC for x86-64. Section tables play no role in loading.
+    ਵਾਪਸ guest_elf_word(data, 16, 2) == 2 && guest_elf_word(data, 18, 2) == 62 &&
+        guest_elf_word(data, 20, 4) == 1 && guest_elf_word(data, 24, 8) == 8388608 &&
+        guest_elf_word(data, 32, 8) == 64 && guest_elf_word(data, 48, 4) == 0 &&
+        guest_elf_word(data, 52, 2) == 64 && guest_elf_word(data, 54, 2) == 56 &&
+        guest_elf_word(data, 56, 2) == 1;
+}
+
+ਕੰਮ guest_elf_load_header(data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪, count: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    // One PT_LOAD, PF_R | PF_X, at file offset 4096 and address 0x800000.
+    ਵਾਪਸ guest_elf_word(data, 64, 4) == 1 && guest_elf_word(data, 68, 4) == 5 &&
+        guest_elf_word(data, 72, 8) == 4096 && guest_elf_word(data, 80, 8) == 8388608 &&
+        guest_elf_word(data, 88, 8) == 8388608 && guest_elf_word(data, 104, 8) == count &&
+        guest_elf_word(data, 112, 8) == 4096 && count > 0 && count <= 8192 &&
+        size >= 4096 && count <= size - 4096;
+}
+
+ਕੰਮ guest_elf_size(data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ data == ਖਾਲੀਪਤਾ || size < 120 || !guest_elf_header(data) { ਵਾਪਸ 0; }
+    ਰੱਖ count = guest_elf_word(data, 96, 8);
+    ਜੇ !guest_elf_load_header(data, size, count) { ਵਾਪਸ 0; }
+    ਵਾਪਸ count;
+}
