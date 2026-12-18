@@ -41,9 +41,9 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ trap_label: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ has_trap_label: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ used_label: [ਤਰਕ; 2048];
-// Thirty-two nested snapshots and one for legacy branches and loops.
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ snapshot_kind: [ਕੁਦਰਤੀ੮; 304128];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ snapshot_size: [ਪੂਰਨ੩੨; 33];
+// Sixty-four nested snapshots and one for legacy branches and loops.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ snapshot_kind: [ਕੁਦਰਤੀ੮; 599040];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ snapshot_size: [ਪੂਰਨ੩੨; 65];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ short_join_label: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ has_split: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_arm: [ਤਰਕ; 1];
@@ -2256,7 +2256,7 @@
 
 ਕੰਮ emit_conditional_region(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨,
                           current: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਜੇ depth >= 32 { ਵਾਪਸ -1; }
+    ਜੇ depth >= 64 { ਵਾਪਸ -1; }
     ਰੱਖ first = find_byte(line, 6, 44);
     ਰੱਖ second = find_byte(line, first + 7, 44);
     ਜੇ second + 7 >= ਲੰਬਾਈ(line) || ਟੁਕੜਾ(line, first, 7) != ",label " ||
@@ -2542,7 +2542,7 @@
 ਕੰਮ emit_two_arm_region(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨,
                          limit: ਪੂਰਨ੩੨, parent_join: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨,
                          nested_only: ਤਰਕ) -> ਪੂਰਨ੩੨ {
-    ਜੇ depth >= 32 { ਵਾਪਸ -1; }
+    ਜੇ depth >= 64 { ਵਾਪਸ -1; }
     ਰੱਖ first = find_byte(line, 6, 44);
     ਰੱਖ second = find_byte(line, first + 7, 44);
     ਜੇ second + 7 >= ਲੰਬਾਈ(line) || ਟੁਕੜਾ(line, first, 7) != ",label " ||
@@ -2644,7 +2644,7 @@
 // loop's pending exit or its snapshot of initialized locals.
 ਕੰਮ emit_inner_loop(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, header: ਪੂਰਨ੩੨,
                     limit: ਪੂਰਨ੩੨, continuation: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਜੇ depth >= 32 || used_label[header] ||
+    ਜੇ depth >= 64 || used_label[header] ||
         (has_trap_label[0] && header == trap_label[0]) { ਵਾਪਸ -1; }
     ਬਦਲ back = start;
     ਬਦਲ exit_at = -1;
