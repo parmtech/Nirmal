@@ -2472,7 +2472,7 @@
             ਜੇ nested == 0 {
                 nested = emit_two_arm_region(ir, line, label_end + 1, following, limit, join, depth, ਝੂਠ);
             }
-            ਜੇ nested < 0 || nested > limit { fail_code[0] = 5; ਵਾਪਸ -1; }
+            ਜੇ nested < 0 || nested > limit { ਜੇ fail_code[0] == 0 { fail_code[0] = 5; } ਵਾਪਸ -1; }
             ਜੇ nested > 0 {
                 block = short_join_label[0];
                 at = nested;
