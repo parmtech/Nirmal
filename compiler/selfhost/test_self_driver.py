@@ -1383,7 +1383,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         probe = work / "bisect.ll"; probe.write_text("".join(out))
         only = subprocess.run([second_kit / "nirmal-native", probe, "--emit-object", "--with-entry"],
                               env=native_env, capture_output=True, timeout=30)
-        snippet = only.stdout.decode(errors="replace").split("\n")[0]
+        snippet = only.stdout.decode(errors="replace").split("\n")[0][2:]
         pos = bad.find(snippet)
         raise AssertionError(f"native bisect line={bad[:pos].count(chr(10)) if pos>=0 else -1} snippet={snippet!r} context={bad[max(0,pos-300):pos+500]!r}")
 
