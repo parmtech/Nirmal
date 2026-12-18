@@ -29,6 +29,108 @@ Use the `--build-only` option when the emulator is unavailable. This runs
 the hosted models, builds the images and explicitly reports the skipped boots.
 The full command fails on a missing emulator, timeout or unexpected guest exit.
 
+### Native backend boot probes
+
+With the [freestanding Nirmal kit](../docs/NIRMAL-INSTALLED-COMPILER.md),
+run the kernel probes with Nirmal-generated payload objects:
+
+```sh
+bash kernel/smoke.sh --native-boot /path/to/nirmal-kit /path/to/boot-results
+```
+
+The 23 boots check memory and IRQ handling, invalid boot-map rejection,
+task switching and weights, work sharing across two CPUs, live migration,
+ring-3 process isolation, Punjabi console and disk persistence, the exact
+`NIRMAL_BOOT_OK` marker, and a guest `#UD` at the generated checked-add
+instruction. The native backend generates the allocator, timer, scheduler,
+job, queue, user, serial, shell recognizer, calculator and greeting payload
+objects. In this mode, `map.nirmal` validates the Multiboot memory map and
+seeds the frame allocator. `loader.nirmal` validates ELF images and loads
+code pages, and `app_io.nirmal` handles the greeting app's bounded console
+I/O and UTF-8 validation. The native backend generates the x86-64 shim
+for its ring-3 syscall interface. Writes split at user-page boundaries, as the kernel
+validates one page per request. The native linker resolves the kernel
+objects into an ELF64 image with separate RX and RW segments within the
+first 2 MiB, then writes the Multiboot ELF32 wrapper with the same segment
+addresses, bytes and permissions. Symbol tables remain in the link input
+objects. GNU tools still assemble the Multiboot and several kernel
+entry shims. The kernel supervisors and shell adapter still use C.
+The native boot build compiles those C objects for the kernel's ABI,
+with compiler-inserted CET instrumentation disabled.
+
+The native backend writes the scheduler context switch and the ring-3
+entry and trap handlers directly. The boot suite compares their machine
+code, exported symbol offsets, relocations and BSS layout against the
+GNU-assembled references before running the QEMU cases.
+Across 31 alternating builds the median scheduler object took 0.569 ms
+versus 2.056 ms for GNU `as`, and the ring-3 object took 0.573 ms versus
+2.175 ms. The native objects were 1,024 and 1,184 bytes versus 1,232
+and 1,360 bytes.
+
+The native backend also generates the secondary CPU startup object,
+including its movable real-mode stub, long-mode entry, guarded stack
+and IPI handler. The suite compares its code, read-only data, symbols
+and relocations with the GNU reference. The two-CPU test and both
+migration kernels link to byte-identical images. Across 31 alternating
+builds assembly took a median 1.829 ms versus 0.519 ms for the native
+writer. The object files were 1,968 and 1,608 bytes respectively.
+
+Over 31 alternating links with identical kernel objects, the median
+boot marker link took 0.778 ms versus 1.855 ms for GNU `ld`. The memory
+probe took 1.746 ms versus 2.100 ms, and the disk console took 3.350 ms
+versus 2.762 ms. The native disk-console ELF64 was 81,992 bytes versus
+88,632 bytes. These times include startup and file I/O.
+
+The native linker links all four ring-3 programs and embeds their ELF
+files directly into the kernel's read-only executable segment. It shares
+the guest ELF validation with the kernel loader. Each guest executable
+has one read-only executable segment at `0x800000`, limited to two pages.
+The kernel supplies the private zeroed data page separately. The native
+backend generates the calculator, greeting and shell entry objects and
+emits the kernel entry symbol directly. GNU `as` still builds the process
+probe entry shim.
+
+In 31 alternating comparisons with the same guest ELF files and kernel
+objects, direct embedding plus linking took 2.287 ms versus 4.088 ms for
+the process image and 3.178 ms versus 6.063 ms for the disk console. The
+earlier path assembled an intermediate object with GNU `.incbin` before
+linking. Both paths produced byte-identical kernel images.
+
+In 31 alternating builds, the median time for the native entry object was
+0.521 ms versus 2.256 ms for GNU `as`. The console shim took 0.550 ms versus
+2.385 ms. The two native objects were 712 and 920 bytes, compared with 920
+and 1,024 bytes. The linked calculator and greeting executables matched
+the previous native builds byte for byte.
+
+Over 31 alternating links of each set of identical guest objects, the
+median times include startup and file I/O. The native guest images omit
+section and symbol tables. Object files retain the disassembly metadata.
+
+| Guest | Nirmal link | GNU link | Nirmal image | GNU image |
+| --- | ---: | ---: | ---: | ---: |
+| Process probe | 0.882 ms | 2.387 ms | 5,605 B | 6,648 B |
+| Calculator | 0.668 ms | 1.995 ms | 4,301 B | 4,752 B |
+| Greeting | 1.257 ms | 2.463 ms | 9,997 B | 10,896 B |
+| Shell | 1.108 ms | 2.446 ms | 11,799 B | 12,704 B |
+
+Across 51 alternating conversions of the same boot ELF64, the native
+wrapper took a median 0.634 ms versus 1.942 ms for GNU `objcopy`, including
+startup and file I/O. The 13 native boot images totalled 573,737 bytes
+versus 614,744 bytes for the GNU wrappers.
+
+In nine alternating runs that loaded the same greeting ELF 20,000 times,
+the Nirmal loader using native bulk copy and fill had a median runtime
+of 35.495 ms, compared with 145.659 ms for the GCC-built C loader and
+108.861 ms for Clang. All three returned the same checksum and had the
+same measured peak RSS of 640 KiB. The Nirmal loader object was 7,616
+bytes compared with 2,072 and 1,728 bytes.
+
+In nine alternating runs that seeded 4,096 copies of the same six-record
+64 MiB memory map using a common allocator callback, the native map decoder
+took a median of 262.055 ms, compared with 132.753 ms for GCC and
+128.686 ms for Clang. All three offered the same frames. The native map
+object was 15,520 bytes, compared with 2,528 and 2,304 bytes.
+
 ## Boot contract
 
 The [Multiboot v1 specification](https://courses.cs.washington.edu/courses/cse451/25wi/documentation/multiboot.pdf)
@@ -50,7 +152,8 @@ writable non-executable. No bootstrap page is both writable and executable.
 
 ## How a frame reaches Nirmal
 
-1. [map.c](map.c) bounds-checks the header and variable-length records
+1. [map.nirmal](map.nirmal) in the native build, or [map.c](map.c) in the
+   legacy build, bounds-checks the header and variable-length records
    against the 2 MiB alias. The decoder requires the map flag. It rejects
    unsupported flags, nonempty loader modules, out-of-range boot strings,
    malformed lengths, overflowing ranges and more than 256 records. An error

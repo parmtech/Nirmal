@@ -3,14 +3,12 @@
 migration_images() {
     local opt=$1 cpu base unit
     local -a flags=(-std=c11 -Wall -Wextra -Werror)
-    local -a bare=(-ffreestanding -fno-stack-protector -fno-pie -fno-builtin
-                   -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
     local -a objects=()
     for cpu in 0 1; do
         base="$out/queue$cpu-$opt"
-        "$compiler" emit-obj kernel/queues.nirmal --single-core \
+        kernel_payload "$opt" kernel/queues.nirmal "$base.o" --single-core \
             --export "ਪਾਓ=push$cpu" --export "ਕੱਢੋ=pop$cpu" \
-            --export "ਗਿਣੋ=count$cpu" --export "ਵੰਡੋ=share$cpu" "-$opt" -o "$base.o"
+            --export "ਗਿਣੋ=count$cpu" --export "ਵੰਡੋ=share$cpu"
         nm -u "$base.o" > "$base.undefined"
         test ! -s "$base.undefined"
         objdump -dr "$base.o" > "$base.disasm"
@@ -20,20 +18,20 @@ migration_images() {
     "$out/queues-$opt-test" | tee -a "$out/status.log"
     for cpu in 0 1; do
         base="$out/migrate$cpu-$opt"
-        cc "${flags[@]}" "${bare[@]}" "-DFIRST_CPU=$cpu" "-$opt" -c kernel/migrate.c -o "$base.o"
-        ld -m elf_x86_64 -nostdlib -z noexecstack --build-id=none -T kernel/layout.ld \
-            -o "$base.elf64" "$out/smp-$opt-start.o" "$out/smp-$opt-trampoline.o" \
+        cc "${flags[@]}" "${kernel_c_flags[@]}" "-DFIRST_CPU=$cpu" "-$opt" -c kernel/migrate.c -o "$base.o"
+        link_kernel "$base" "$out/smp-$opt-start.o" "$out/smp-$opt-trampoline.o" \
             "$out/switch.o" "$base.o" "${objects[@]}" "$out/ap-$opt.o" \
             "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
-        objcopy -O elf32-i386 "$base.elf64" "$base.elf"
-        for unit in "$base.elf64" "$base.elf"; do
-            nm -u "$unit" > "$unit.undefined"
-            test ! -s "$unit.undefined"
-            readelf -hlsW "$unit" > "$unit.txt"
-            grep -Eq 'GLOBAL.* nirmal_export_share0$' "$unit.txt"
-            grep -Eq 'GLOBAL.* nirmal_export_share1$' "$unit.txt"
-            grep -Eq 'GLOBAL.* k3_dispatch$' "$unit.txt"
-        done
+        if [[ -z "$native_kit" ]]; then
+            for unit in "$base.elf64" "$base.elf"; do
+                nm -u "$unit" > "$unit.undefined"
+                test ! -s "$unit.undefined"
+                readelf -hlsW "$unit" > "$unit.txt"
+                grep -Eq 'GLOBAL.* nirmal_export_share0$' "$unit.txt"
+                grep -Eq 'GLOBAL.* nirmal_export_share1$' "$unit.txt"
+                grep -Eq 'GLOBAL.* k3_dispatch$' "$unit.txt"
+            done
+        fi
         echo "migrate$cpu-$opt linked, all symbols resolved" | tee -a "$out/status.log"
     done
 }

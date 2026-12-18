@@ -5,17 +5,72 @@ export LC_ALL=C
 cd "$(dirname "$0")/.."
 compiler=${NIRMALC:-compiler/target/release/nirmal}
 out=kernel/build
+native_kit=
+if [[ $# == 3 && $1 == --native-boot ]]; then
+    native_kit=$(cd "$2" && pwd)
+    out=$3
+elif [[ $# -gt 1 || ( $# -eq 1 && $1 != --build-only ) ]]; then
+    echo "usage: bash kernel/smoke.sh [--build-only | --native-boot KIT OUT]" >&2
+    exit 2
+fi
+# The Multiboot entry has its own ABI and does not enable CPU CET.
+kernel_c_flags=(-ffreestanding -fno-stack-protector -fno-pie -fno-builtin
+                -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
+if [[ -n "$native_kit" ]]; then kernel_c_flags+=(-fcf-protection=none); fi
 mkdir -p "$out"
 source kernel/memory.sh
 source kernel/scheduler.sh
 source kernel/migrate.sh
 source kernel/user.sh
 source kernel/console.sh
-if [[ $# -gt 1 || ( $# -eq 1 && $1 != --build-only ) ]]; then
-    echo "usage: bash kernel/smoke.sh [--build-only]" >&2
-    exit 2
-fi
 : > "$out/status.log"
+
+# Both boot paths share the same images and assertions. A native entry
+# returns through the kernel's SysV call, with no Linux start stub.
+kernel_payload() {
+    local opt=$1 source=$2 object=$3 argument rc=0
+    shift 3
+    if [[ -z "$native_kit" ]]; then
+        "$compiler" emit-obj "$source" "$@" "-$opt" -o "$object"
+        return
+    fi
+    local ir="${object%.o}.ll"
+    local -a mode=()
+    for argument in "$@"; do
+        if [[ "$argument" == --entry ]]; then mode=(--kernel-entry); fi
+    done
+    "$native_kit/nirmal-emitter" "$source" --driver-strict "$@" > "$ir" || rc=$?
+    [[ "$rc" == 42 ]]
+    "$native_kit/nirmal-native" "$ir" --emit-object "${mode[@]}" > "$object"
+}
+
+boot_elf() {
+    local base=$1
+    if [[ -n "$native_kit" ]]; then
+        "$native_kit/nirmal-link" --multiboot32 "$base.elf64" > "$base.elf"
+    else
+        objcopy -O elf32-i386 "$base.elf64" "$base.elf"
+    fi
+    readelf -hlW "$base.elf" > "$base.elf.txt"
+}
+
+link_kernel() {
+    local base=$1
+    shift
+    if [[ -n "$native_kit" ]]; then
+        local status=0
+        "$native_kit/nirmal-link" --kernel64 "$@" > "$base.elf64" || status=$?
+        if (( status != 0 )); then
+            printf 'Native kernel link failed for %s (status %d)\n' "$base" "$status" >&2
+            return "$status"
+        fi
+        readelf -hlW "$base.elf64" > "$base.elf64.txt"
+    else
+        ld -m elf_x86_64 -nostdlib -z noexecstack -z max-page-size=4096 --build-id=none -T kernel/layout.ld \
+            -o "$base.elf64" "$@"
+    fi
+    boot_elf "$base"
+}
 
 build_image() {
     local name=$1 opt=$2
@@ -26,14 +81,11 @@ build_image() {
     else
         asm_options=(--defsym VERIFY_TRAP=1)
     fi
-    "$compiler" emit-obj "kernel/$name.nirmal" --entry ਮੁੱਖ "${exports[@]}" "-$opt" -o "$base.o"
+    kernel_payload "$opt" "kernel/$name.nirmal" "$base.o" --entry ਮੁੱਖ "${exports[@]}"
     as --64 "${asm_options[@]}" kernel/start.s -o "$base-start.o"
-    ld -m elf_x86_64 -nostdlib -z noexecstack --build-id=none -T kernel/layout.ld \
-        -o "$base.elf64" "$base-start.o" "$base.o"
-    # Only the loader-facing ELF metadata changes. All relocations have already
-    # been applied by the 64-bit linker, including the long-mode code.
-    objcopy -O elf32-i386 "$base.elf64" "$base.elf"
+    link_kernel "$base" "$base-start.o" "$base.o"
     for binary in "$base.o" "$base.elf64" "$base.elf"; do
+        if [[ "$binary" != "$base.o" && -n "$native_kit" ]]; then continue; fi
         nm -u "$binary" > "$binary.undefined"
         if [[ -s "$binary.undefined" ]]; then
             cat "$binary.undefined" >&2
@@ -48,9 +100,15 @@ build_image() {
     grep -Eq 'GLOBAL.* nirmal_entry$' "$base.o.txt"
     if [[ "$name" == boot ]]; then
         grep -Eq 'FUNC +GLOBAL.* nirmal_export_boot_byte$' "$base.o.txt"
-        grep -Eq 'FUNC +GLOBAL.* nirmal_export_boot_byte$' "$base.elf.txt"
+        if [[ -z "$native_kit" ]]; then
+            grep -Eq 'FUNC +GLOBAL.* nirmal_export_boot_byte$' "$base.elf64.txt"
+            grep -Eq 'FUNC +GLOBAL.* nirmal_export_boot_byte$' "$base.elf.txt"
+        fi
     fi
-    grep -Eq 'GLOBAL.* _start$' "$base.elf.txt"
+    if [[ -z "$native_kit" ]]; then
+        grep -Eq 'GLOBAL.* _start$' "$base.elf64.txt"
+        grep -Eq 'GLOBAL.* _start$' "$base.elf.txt"
+    fi
     objdump -dr "$base.o" > "$base.disasm"
     echo "$name-$opt linked, all symbols resolved" | tee -a "$out/status.log"
 }
@@ -72,6 +130,35 @@ boot_image() {
         return 1
     fi
 }
+
+if [[ -n "$native_kit" ]]; then
+    host_map
+    # The C supervisors keep their O0 profile. Native Nirmal payloads
+    # have one codegen profile and no LLVM optimization level.
+    memory_images O0
+    scheduler_images O0
+    smp_image O0
+    migration_images O0
+    user_images O0
+    console_images O0
+    build_image boot native
+    build_image trap native
+    python3 -B kernel/multiboot_test.py "$native_kit/nirmal-link" "$out" | tee -a "$out/status.log"
+    memory_boots O0
+    scheduler_boots O0
+    smp_boot O0
+    migration_boots O0
+    user_boots O0
+    python3 -B kernel/console_test.py O0 "$out" | tee -a "$out/status.log"
+    printf 'NIRMAL_BOOT_OK\n' > "$out/expected.txt"
+    boot_image boot-native boot-native 33
+    cmp "$out/expected.txt" "$out/boot-native.serial"
+    boot_image trap-native trap-native 35
+    [[ ! -s "$out/trap-native.serial" ]]
+    echo "23 native-payload boots passed (memory, scheduler, SMP, migration, ring 3, console, storage, serial, overflow)" |
+        tee -a "$out/status.log"
+    exit 0
+fi
 
 host_map
 for opt in O0 O2; do

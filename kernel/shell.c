@@ -11,10 +11,19 @@ static long service(long nr,void *addr,unsigned length) {
     return nr;
 }
 #endif
+static void print_bytes(const void *data, unsigned n) {
+    const uint8_t *s=data;
+    while (n) {
+        unsigned chunk=print_chunk(s,n);
+        if (service(PRINT,(void *)s,chunk)!=chunk) return;
+        s+=chunk;
+        n-=chunk;
+    }
+}
 static void print(const char *s) {
     unsigned n=0;
     while (s[n]) ++n;
-    service(PRINT,(void *)s,n);
+    print_bytes(s,n);
 }
 static int equal(const uint8_t *arg,unsigned n,const char *literal) {
     unsigned i=0;
@@ -142,7 +151,7 @@ static int execute(unsigned char *s) {
             if (!req.ordinal) print("ਖਾਲੀ\n");
             return 0;
         }
-        if (rc) service(PRINT,req.text,rc);
+        if (rc) print_bytes(req.text,(unsigned)rc);
         if (op!=1) break;
         ++req.ordinal;
     }

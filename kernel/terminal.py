@@ -11,9 +11,9 @@ from volume_init import initialize
 BUILD = Path(__file__).resolve().parent / "build"
 
 
-def qemu_command(opt, disk=None):
+def qemu_command(opt, disk=None, build=BUILD):
     mode = "disk" if disk is not None else "ram"
-    image = BUILD / f"console-{mode}-{opt}.elf"
+    image = build / f"console-{mode}-{opt}.elf"
     if not image.is_file():
         raise FileNotFoundError(f"Missing {image}. Extract the build or run bash kernel/smoke.sh --build-only.")
     qemu = shutil.which("qemu-system-x86_64")
