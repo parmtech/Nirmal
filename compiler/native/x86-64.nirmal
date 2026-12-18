@@ -2961,13 +2961,22 @@
         ਰੱਖ comma = find_byte(ir, name, 44);
         ਬਦਲ end = comma;
         ਜੇ end > closing { end = closing; }
-        ਜੇ end <= name || slot_id(ਟੁਕੜਾ(ir, name, end - name), 112) != param_count[0] {
+        // Direct i32 parameters may arrive as SSA %t names with no
+        // alloca/store/load in the body; reserve their value slot here.
+        ਰੱਖ ssa = integer && end - name >= 3 && ਬਾਈਟ(ir, name) == 37 &&
+            ਬਾਈਟ(ir, name + 1) == 116;
+        ਬਦਲ ssa_id = -1;
+        ਜੇ ssa { ssa_id = slot_id(ਟੁਕੜਾ(ir, name, end - name), 116); }
+        ਜੇ end <= name || (!ssa &&
+            slot_id(ਟੁਕੜਾ(ir, name, end - name), 112) != param_count[0]) {
             ਵਾਪਸ -1;
         }
-        ਰੱਖ offset = slots_used[0] * 4;
+        ਜੇ ssa && !reserve_slot(ssa_id, 3) { ਵਾਪਸ -1; }
+        ਬਦਲ offset = slots_used[0] * 4;
+        ਜੇ ssa { offset = slot_offset[ssa_id]; }
         param_offset[param_count[0]] = offset;
         param_kind[param_count[0]] = 0;
-        slots_used[0] = slots_used[0] + 1;
+        ਜੇ !ssa { slots_used[0] = slots_used[0] + 1; }
         ਬਦਲ size = 1;
         ਜੇ string { size = 2; }
         ਬਦਲ register = -1;
