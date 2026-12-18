@@ -1340,7 +1340,41 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         [second_kit / "nirmal-native", emitter_module, "--emit-object", "--with-entry"],
         env=native_env, capture_output=True, timeout=30,
     )
-    assert emitter_object.returncode == 0 and emitter_object.stdout.startswith(b"\x7fELF"), (emitter_object.returncode, emitter_object.stderr, len(emitter_object.stdout))
+    if emitter_object.returncode != 0:
+        # Bisect: stub helper bodies after N, keep signatures and calls.
+        text = emitter_module.read_text()
+        head, sep, rest = text.partition("define internal ")
+        chunks = ("define internal " + rest).split("\ndefine ")
+        helpers = []
+        tail = ""
+        for i, chunk in enumerate(chunks):
+            body = chunk if i == 0 else "define " + chunk
+            if body.startswith("define i32 @nirmal_entry"):
+                tail = "\n".join(chunks[i:]) if i == 0 else "\ndefine ".join([body] + chunks[i+1:])
+                break
+            helpers.append(body)
+        def stub(body):
+            line = body.split("\n", 1)[0]
+            ret = "ret void"
+            for ty, val in (("i32","0"),("i64","0"),("i1","0"),("%x","zeroinitializer"),("ptr","null")):
+                if f"noundef {ty} @f" in line or f" {ty} @f" in line:
+                    ret = f"ret {ty} {val}"; break
+            return line + "\nentry:\n" + ret + "\n}\n"
+        def trial(n):
+            ir = head + "\n".join(h if i < n else stub(h) for i, h in enumerate(helpers)) + "\n" + tail
+            probe = work / "bisect.ll"; probe.write_text(ir)
+            r = subprocess.run([second_kit / "nirmal-native", probe, "--emit-object", "--with-entry"],
+                               env=native_env, capture_output=True, timeout=30)
+            return r.returncode
+        lo, hi = 0, len(helpers)
+        base = trial(0)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if trial(mid) == 0: lo = mid + 1
+            else: hi = mid
+        bad = helpers[lo-1] if lo else ""
+        raise AssertionError(f"native bisect base={base} helpers={len(helpers)} first_bad_index={lo-1} define={bad.splitlines()[0] if bad else ''} body_head={bad[:600]!r}")
+    assert emitter_object.stdout.startswith(b"\x7fELF")
 
     # The hosted object delegates process startup and exit to a Nirmal caller.
     rebuilt_backend = second_kit / "nirmal-native"

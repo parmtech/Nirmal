@@ -4218,12 +4218,7 @@
     ਜੇ mode == 17 { ਵਾਪਸ write_kernel_rings(); }
     ਜੇ mode == 18 { ਵਾਪਸ write_ap_trampoline(); }
     ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 || mode == 7 || mode == 14 {
-        ਜੇ !translate_object(ir, mode) {
-            ਲਿਖੋ("native fail near: ");
-            ਲਿਖੋ(ਟੁਕੜਾ(ir, fail_at[0], 240));
-            ਲਿਖੋ("\n");
-            ਵਾਪਸ 2;
-        }
+        ਜੇ !translate_object(ir, mode) { ਵਾਪਸ 2; }
         ਵਾਪਸ write_object(ir, object_entry_name(mode), mode == 7, 16, 8);
     }
     ਜੇ mode != 0 || !translate(ir) { ਵਾਪਸ 2; }
