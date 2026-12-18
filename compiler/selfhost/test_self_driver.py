@@ -1343,25 +1343,25 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     if emitter_object.returncode != 0:
         # Bisect: stub helper bodies after N, keep signatures and calls.
         text = emitter_module.read_text()
-        head, sep, rest = text.partition("define internal ")
-        chunks = ("define internal " + rest).split("\ndefine ")
-        helpers = []
-        tail = ""
-        for i, chunk in enumerate(chunks):
-            body = chunk if i == 0 else "define " + chunk
-            if body.startswith("define i32 @nirmal_entry"):
-                tail = "\n".join(chunks[i:]) if i == 0 else "\ndefine ".join([body] + chunks[i+1:])
-                break
-            helpers.append(body)
+        parts = re.split(r"(?m)(?=^define )", text)
+        head = parts[0]
+        defines = parts[1:]
+        helpers = [d for d in defines if d.startswith("define internal ") and "@f" in d.split("(",1)[0]]
         def stub(body):
             line = body.split("\n", 1)[0]
             ret = "ret void"
             for ty, val in (("i32","0"),("i64","0"),("i1","0"),("%x","zeroinitializer"),("ptr","null")):
-                if f"noundef {ty} @f" in line or f" {ty} @f" in line:
+                if f"noundef {ty} @f" in line:
                     ret = f"ret {ty} {val}"; break
             return line + "\nentry:\n" + ret + "\n}\n"
         def trial(n):
-            ir = head + "\n".join(h if i < n else stub(h) for i, h in enumerate(helpers)) + "\n" + tail
+            seen = 0; out = [head]
+            for d in defines:
+                if d in helpers:
+                    out.append(d if seen < n else stub(d)); seen += 1
+                else:
+                    out.append(d)
+            ir = "".join(out)
             probe = work / "bisect.ll"; probe.write_text(ir)
             r = subprocess.run([second_kit / "nirmal-native", probe, "--emit-object", "--with-entry"],
                                env=native_env, capture_output=True, timeout=30)
