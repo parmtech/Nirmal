@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+ਬਾਹਰੀ ਕੰਮ emitter_entry() -> ਪੂਰਨ੩੨;
+
+ਜਨਤਕ ਕੰਮ native_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ ready = initialize_host(argc, argv);
+    ਜੇ ready != 0 { ਵਾਪਸ ready; }
+    ਰੱਖ result = emitter_entry();
+    ਵਾਪਸ finish_host(result);
+}
