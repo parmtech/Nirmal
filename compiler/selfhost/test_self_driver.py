@@ -3,6 +3,7 @@
 import ctypes
 import os
 from pathlib import Path
+import re
 import signal
 import shutil
 import subprocess
@@ -249,6 +250,54 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     target = work / "affine-rejected"
     compile("build", affine, target, "-O2", ok=False)
     assert not target.exists()
+    compact = work / "compact.nirmal"
+    leaf = "ਜਨਤਕ ਕੰਮ bump(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x+3; }\n"
+    ordinary = "ਜਨਤਕ ਕੰਮ other(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x-1; }\n"
+    entry = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ bump(other(40)); }\n"
+    compact.write_text(leaf + ordinary + entry, encoding="utf-8")
+    assert b"module asm" not in compile("emit-ir", compact).stdout
+    compact_ir = compile("emit-ir", compact, None, "--compact-x86").stdout
+    compact_symbol = re.search(rb"declare i32 @(pub\d+)\(i32\) noredzone nounwind", compact_ir)
+    assert compact_symbol and b"addl $3,%eax" in compact_ir and b"1: ud2" in compact_ir
+    assert compact_ir.count(b"module asm") == 1
+    checked_body = re.search(rb"define available_externally i32 @(f\d+)", compact_ir)
+    assert checked_body
+    assert re.search(rb"define i32 @pub\d+\(i32", compact_ir), "subtraction must use LLVM"
+    compact_obj = work / "compact-o0.o"
+    compile("emit-obj", compact, compact_obj, "--compact-x86", "-O0")
+    compact_symbols = subprocess.check_output(["nm", "--defined-only", compact_obj], env=env)
+    assert b" T " + compact_symbol[1] + b"\n" in compact_symbols
+    assert checked_body[1] not in [line.split()[-1] for line in compact_symbols.splitlines()]
+    compact_exe = work / "compact"
+    compile("build", compact, compact_exe, "--compact-x86", "-O2")
+    execute(compact_exe)
+    compact_ll = work / "compact.ll"
+    compact_ll.write_bytes(compact_ir)
+    compact_so = work / "compact.so"
+    subprocess.run([clang, "-O2", "-shared", "-fPIC", compact_ll, "-o", compact_so],
+                   env=env, capture_output=True, check=True, timeout=120)
+    call_compact = (
+        "import ctypes, sys\n"
+        "f = getattr(ctypes.CDLL(sys.argv[1]), sys.argv[2])\n"
+        "f.argtypes = [ctypes.c_int32]\n"
+        "print(f(int(sys.argv[3])))\n"
+    )
+    for value, wanted in ((-2147483648, -2147483645), (2147483644, 2147483647),
+                          (2147483645, None)):
+        result = subprocess.run(
+            [sys.executable, "-c", call_compact, str(compact_so),
+             compact_symbol[1].decode(), str(value)],
+            capture_output=True, env=env, timeout=10,
+        )
+        if wanted is None:
+            assert result.returncode == -signal.SIGILL
+        else:
+            assert (result.returncode, result.stdout) == (0, f"{wanted}\n".encode())
+    compact.write_text(leaf + entry.replace("other(40)", "39")
+                       + "ਕੰਮ unused() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਝੂਠ; }\n", encoding="utf-8")
+    compact_rejected = work / "compact-rejected"
+    compile("build", compact, compact_rejected, "--compact-x86", "-O2", ok=False)
+    assert not compact_rejected.exists()
     storage=work/"storage.nirmal"
     storage.write_text("ਅਸੁਰੱਖਿਅਤ ਬਦਲ cell: [ਪੂਰਨ੩੨; 1];\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { cell[0] = 42; ਵਾਪਸ cell[0]; } }\n",encoding="utf-8")
     assert b"requires an explicit --single-core" in compile("build",storage,work/"storage-no",ok=False).stderr

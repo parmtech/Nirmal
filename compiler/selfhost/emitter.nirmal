@@ -31,6 +31,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕਰਸਰ: [ਪੂਰਨ੩੨; 1];
 // Installed driver opts into whole-module validation.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਖ਼ਤਚਾਲਕ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਛੋਟਾਐਕਸ੮੬: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਇਕਕੇਂਦਰਚਾਲਕ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਾਇਬਰੇਰੀਚਾਲਕ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਾਂਚਪੜਾਅ: [ਪੂਰਨ੩੨; 1];
@@ -4695,6 +4696,41 @@
 }
 ਕੰਮ ਜੋੜਟੋਕਨਨਾਂ(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨, ਸ਼ੁਰੂ: ਪੂਰਨ੩੨, ਲੰਬ: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਵਾਪਸ ਟੋਕਨਕਿਸਮ[i] == 0 && ਨਾਂਬਰਾਬਰ(s, ਟੋਕਨਸ਼ੁਰੂ[i], ਟੋਕਨਲੰਬ[i], ਸ਼ੁਰੂ, ਲੰਬ);
+}
+// Recognize the entire checked leaf body: return parameter + positive literal.
+// The ordinary block checker still checks and emits the body before the
+// assembly definition is emitted.
+ਕੰਮ ਛੋਟਾਜੋੜ(s: ਲਿਖਤ, idx: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਛੋਟਾਐਕਸ੮੬[0] == 0 || ਕੰਮਜਨਤਕ[idx] != 1
+        || ਕੰਮਰੁਕਾਵਟ[idx] != 0 || ਕੰਮਸਫਾਈ[idx] != 0 || ਪ੍ਰਵੇਸ਼ਹੈ(s, idx)
+        || ਮੋਡੀਊਲਗਿਣਤੀ[0] != 0 || ਕੰਮਪੈਰਾਮ[idx] != 1 || ਕੰਮਵਾਪਸੀ[idx] != 0
+        || ਕੰਮਪੈਰਾਮਕਿਸਮ[idx * 256] != 0 || ਜੋੜਟੋਕਨਅੰਤ[0] != 5 { ਵਾਪਸ 0; }
+    ਜੇ ਟੋਕਨਸ਼ਬਦ(s, 0, "ਵਾਪਸ") == ਝੂਠ
+        || ਜੋੜਟੋਕਨਨਾਂ(s, 1, ਸਥਾਨਕਸ਼ੁਰੂ[0], ਸਥਾਨਕਲੰਬਾਈ[0]) == ਝੂਠ
+        || ਟੋਕਨਚਿੰਨ੍ਹ(2, 43) == ਝੂਠ || ਟੋਕਨਕਿਸਮ[3] != 1
+        || ਟੋਕਨਚਿੰਨ੍ਹ(4, 59) == ਝੂਠ { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਟੋਕਨਮੁੱਲ[3];
+}
+// System V x86-64 passes the signed i32 parameter in EDI and returns
+// it in EAX. ADD's overflow flag implements the checked signed addition.
+ਕੰਮ ਛੋਟਾਜੋੜਛਾਪੋ(s: ਲਿਖਤ, idx: ਪੂਰਨ੩੨, ਵਾਧਾ: ਪੂਰਨ੩੨) {
+    ਰੱਖ hash = ਨਾਂਹੈਸ਼(s, ਕੰਮਸ਼ੁਰੂ[idx], ਕੰਮਲੰਬਾਈ[idx]);
+    ਲਿਖੋ("declare i32 @pub");
+    ਸੰਖਿਆਛਾਪੋ(hash);
+    ਲਿਖੋ("(i32) noredzone nounwind\n");
+    ਲਿਖੋ("module asm \".pushsection .text,\\22ax\\22,@progbits\\0A.globl pub");
+    ਸੰਖਿਆਛਾਪੋ(hash);
+    ਲਿਖੋ("\\0A.type pub");
+    ਸੰਖਿਆਛਾਪੋ(hash);
+    ਲਿਖੋ(",@function\\0Apub");
+    ਸੰਖਿਆਛਾਪੋ(hash);
+    ਲਿਖੋ(":\\0Amovl %edi,%eax\\0Aaddl $");
+    ਸੰਖਿਆਛਾਪੋ(ਵਾਧਾ);
+    ਲਿਖੋ(",%eax\\0Ajo 1f\\0Aret\\0A1: ud2\\0A.size pub");
+    ਸੰਖਿਆਛਾਪੋ(hash);
+    ਲਿਖੋ(",.-pub");
+    ਸੰਖਿਆਛਾਪੋ(hash);
+    ਲਿਖੋ("\\0A.popsection\"\n");
 }
 // Reuse the proof scanner's tokens after the ordinary body checker
 // succeeds. Recognize a single immutable binding, then its return.
@@ -10033,6 +10069,10 @@
             ਜੇ ਲਾਇਬਰੇਰੀਚਾਲਕ[0] == 1 { ਵਾਪਸ 1; }
             ਲਾਇਬਰੇਰੀਚਾਲਕ[0] = 1;
             ਦਲੀਲਸੂਚਕ = ਦਲੀਲਸੂਚਕ + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਸਖ਼ਤਚਾਲਕ[0] == 1 && ਦਲੀਲਪਾਠ2 == "--driver-compact-x86" {
+            ਜੇ ਛੋਟਾਐਕਸ੮੬[0] == 1 { ਵਾਪਸ 1; }
+            ਛੋਟਾਐਕਸ੮੬[0] = 1;
+            ਦਲੀਲਸੂਚਕ = ਦਲੀਲਸੂਚਕ + 1;
         } ਨਹੀਂਤਾਂ ਜੇ ਪਹਿਲੀਫਾਈਲ != 0
             && ਦਲੀਲਪਾਠ2 == "--fma-contract" {
             // E174: duplicate stage0 reject karda hai.
@@ -10074,6 +10114,7 @@
             || ਫਾਈਲਨਾਂ == "--float-reassoc"
             || ਫਾਈਲਨਾਂ == "--driver-strict"
             || ਫਾਈਲਨਾਂ == "--single-core"
+            || ਫਾਈਲਨਾਂ == "--driver-compact-x86"
             || ਫਾਈਲਨਾਂ == "--driver-library" {
             // E174: float flag file nahi hai.
             ਫਾਈਲਸੂਚਕ = ਫਾਈਲਸੂਚਕ + 1;
@@ -10524,6 +10565,7 @@
             ਲਿਖੋ(") noredzone nounwind\n");
             f = f + 1;
         } ਨਹੀਂਤਾਂ {
+        ਰੱਖ ਛੋਟਾਵਾਧਾ = ਛੋਟਾਜੋੜ(s, idx);
         ਲਿਖੋ("define ");
         // E134: private @fN internal linkage — clang
         // inline/IPCP kar sakda hai (binary -2.4%,
@@ -10531,13 +10573,19 @@
         // Public/entry/interrupt/drop external barkarar:
         // ohna de symbol bahar ton link hunde ne.
         ਬਦਲ ਅੰਦਰੂਨੀ = ਕੰਮਜਨਤਕ[idx] == 0 && ਕੰਮਰੁਕਾਵਟ[idx] == 0 && ਕੰਮਸਫਾਈ[idx] == 0 && ਪ੍ਰਵੇਸ਼ਹੈ(s, idx) == ਝੂਠ;
-        ਜੇ ਅੰਦਰੂਨੀ { ਲਿਖੋ("internal "); }
+        // Keep the checked body in IR for validation. LLVM never writes
+        // available_externally definitions into an object, even at -O0.
+        ਜੇ ਛੋਟਾਵਾਧਾ > 0 { ਲਿਖੋ("available_externally "); }
+        ਨਹੀਂਤਾਂ ਜੇ ਅੰਦਰੂਨੀ { ਲਿਖੋ("internal "); }
         ਜੇ ਕੰਮਰੁਕਾਵਟ[idx] == 1 { ਲਿਖੋ("x86_intrcc "); }
         // E138: param/return attribute sirf internal
         // define te, bahar wala caller promise nahi.
         ਜੇ ਅੰਦਰੂਨੀ { ਵਿਸ਼ੇਸ਼ਤਾਛਾਪੋ(ਕੰਮਵਾਪਸੀ[idx], ਸੱਚ); }
         ਕਿਸਮਥਾਂਛਾਪੋ(ਕੰਮਵਾਪਸੀ[idx]);
-        ਕੰਮਨਾਂਛਾਪੋ(s, idx);
+        ਜੇ ਛੋਟਾਵਾਧਾ > 0 {
+            ਲਿਖੋ("@f");
+            ਸੰਖਿਆਛਾਪੋ(idx);
+        } ਨਹੀਂਤਾਂ { ਕੰਮਨਾਂਛਾਪੋ(s, idx); }
         ਲਿਖੋ("(");
         ਬਦਲ i = 0;
         ਜਦਤੱਕ i < ਕੰਮਪੈਰਾਮ[idx] {
@@ -10589,6 +10637,7 @@
             ਲਿਖੋ("call void @llvm.trap()\nunreachable\n");
         }
         ਲਿਖੋ("}\n");
+        ਜੇ ਛੋਟਾਵਾਧਾ > 0 { ਛੋਟਾਜੋੜਛਾਪੋ(s, idx, ਛੋਟਾਵਾਧਾ); }
         ਜੇ ਸਖ਼ਤਚਾਲਕ[0] == 1 && ਅੰਦਰੂਨੀ { ਜੋੜਸਾਰ(s, idx); }
         f = f + 1;
         }
