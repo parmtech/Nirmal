@@ -301,17 +301,22 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         "ਜਨਤਕ ਕੰਮ addpair(x: ਪੂਰਨ੩੨,y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x+y; }\n"
         "ਜਨਤਕ ਕੰਮ subpair(x: ਪੂਰਨ੩੨,y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x-y; }\n"
         "ਜਨਤਕ ਕੰਮ reversed(x: ਪੂਰਨ੩੨,y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ y-x; }\n"
-        "ਜਨਤਕ ਕੰਮ sumthrough(x: ਪੂਰਨ੩੨,y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ addpair(x,y); }\n",
+        "ਜਨਤਕ ਕੰਮ sumthrough(x: ਪੂਰਨ੩੨,y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ addpair(x,y); }\n"
+        "ਜਨਤਕ ਕੰਮ up(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ y=x; y=y+3; y=y+4; ਵਾਪਸ y; }\n"
+        "ਜਨਤਕ ਕੰਮ down(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ y=x; y=y-3; y=y-4; ਵਾਪਸ y; }\n"
+        "ਜਨਤਕ ਕੰਮ alternating(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ y=x; y=y+7; y=y-7; ਵਾਪਸ y; }\n"
+        "ਜਨਤਕ ਕੰਮ wide(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ y=x; y=y+900000000; "
+        "y=y+900000000; y=y+900000000; ਵਾਪਸ y; }\n",
         encoding="utf-8",
     )
     forms_ir = compile("emit-ir", compact_forms, None, "--compact-x86").stdout
     forms_symbols = {}
     for body in forms_ir.splitlines():
-        asm = re.search(rb"\.globl (pub\d+).*?\\0A(subl \$3|addl %esi|subl %esi),%eax", body)
+        asm = re.search(rb"\.globl (pub\d+).*?\\0A(subl \$3|addl %esi|subl %esi|addl \$7|subl \$7),%eax", body)
         if asm:
             forms_symbols[asm[2]] = asm[1].decode()
-    assert forms_symbols.keys() == {b"subl $3", b"addl %esi", b"subl %esi"}
-    assert forms_ir.count(b"module asm") == 3
+    assert forms_symbols.keys() == {b"subl $3", b"addl %esi", b"subl %esi", b"addl $7", b"subl $7"}
+    assert forms_ir.count(b"module asm") == 5
     assert re.search(rb"define i32 @pub\d+\(i32 %p0,i32 %p1\)", forms_ir)
     # The real public assembly entry remains present. Its checked IR body
     # should let LLVM eliminate the call from the other function at -O2.
@@ -335,12 +340,19 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         "print(f(*args))\n"
     )
     min_i32, max_i32 = -(2**31), 2**31 - 1
+    alternating, wide = re.findall(rb"^define i32 @(pub\d+)\(i32 %p0\)", forms_ir, re.M)
+    forms_symbols[b"alternating"] = alternating.decode()
+    forms_symbols[b"wide"] = wide.decode()
     boundaries = {
         b"subl $3": [((min_i32 + 3,), min_i32), ((min_i32 + 2,), None), ((max_i32,), max_i32 - 3)],
         b"addl %esi": [((max_i32 - 1, 1), max_i32), ((min_i32, 1), min_i32 + 1),
                        ((max_i32, 1), None), ((min_i32, -1), None)],
         b"subl %esi": [((min_i32 + 1, 1), min_i32), ((max_i32 - 1, -1), max_i32),
                        ((min_i32, 1), None), ((max_i32, -1), None)],
+        b"addl $7": [((max_i32 - 7,), max_i32), ((max_i32 - 6,), None), ((min_i32,), min_i32 + 7)],
+        b"subl $7": [((min_i32 + 7,), min_i32), ((min_i32 + 6,), None), ((max_i32,), max_i32 - 7)],
+        b"alternating": [((max_i32 - 7,), max_i32 - 7), ((max_i32,), None)],
+        b"wide": [((min_i32,), min_i32 + 2700000000), ((0,), None)],
     }
     for form, inputs in boundaries.items():
         for args, wanted in inputs:
