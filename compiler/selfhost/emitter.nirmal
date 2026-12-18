@@ -4697,35 +4697,55 @@
 ਕੰਮ ਜੋੜਟੋਕਨਨਾਂ(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨, ਸ਼ੁਰੂ: ਪੂਰਨ੩੨, ਲੰਬ: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਵਾਪਸ ਟੋਕਨਕਿਸਮ[i] == 0 && ਨਾਂਬਰਾਬਰ(s, ਟੋਕਨਸ਼ੁਰੂ[i], ਟੋਕਨਲੰਬ[i], ਸ਼ੁਰੂ, ਲੰਬ);
 }
-// Recognize the entire checked leaf body: return parameter + positive literal.
+// Recognize the entire checked leaf body: return the first i32
+// parameter plus or minus a positive literal or the second parameter.
 // The ordinary block checker still checks and emits the body before the
 // assembly definition is emitted.
-ਕੰਮ ਛੋਟਾਜੋੜ(s: ਲਿਖਤ, idx: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+ਕੰਮ ਛੋਟਾਗਣਿਤ(s: ਲਿਖਤ, idx: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ ਛੋਟਾਐਕਸ੮੬[0] == 0 || ਕੰਮਜਨਤਕ[idx] != 1
         || ਕੰਮਰੁਕਾਵਟ[idx] != 0 || ਕੰਮਸਫਾਈ[idx] != 0 || ਪ੍ਰਵੇਸ਼ਹੈ(s, idx)
-        || ਮੋਡੀਊਲਗਿਣਤੀ[0] != 0 || ਕੰਮਪੈਰਾਮ[idx] != 1 || ਕੰਮਵਾਪਸੀ[idx] != 0
+        || ਮੋਡੀਊਲਗਿਣਤੀ[0] != 0 || ਕੰਮਵਾਪਸੀ[idx] != 0
+        || ਕੰਮਪੈਰਾਮ[idx] < 1 || ਕੰਮਪੈਰਾਮ[idx] > 2
         || ਕੰਮਪੈਰਾਮਕਿਸਮ[idx * 256] != 0 || ਜੋੜਟੋਕਨਅੰਤ[0] != 5 { ਵਾਪਸ 0; }
     ਜੇ ਟੋਕਨਸ਼ਬਦ(s, 0, "ਵਾਪਸ") == ਝੂਠ
         || ਜੋੜਟੋਕਨਨਾਂ(s, 1, ਸਥਾਨਕਸ਼ੁਰੂ[0], ਸਥਾਨਕਲੰਬਾਈ[0]) == ਝੂਠ
-        || ਟੋਕਨਚਿੰਨ੍ਹ(2, 43) == ਝੂਠ || ਟੋਕਨਕਿਸਮ[3] != 1
         || ਟੋਕਨਚਿੰਨ੍ਹ(4, 59) == ਝੂਠ { ਵਾਪਸ 0; }
-    ਵਾਪਸ ਟੋਕਨਮੁੱਲ[3];
+    ਰੱਖ ਜੋੜਹੈ = ਟੋਕਨਚਿੰਨ੍ਹ(2, 43);
+    ਜੇ ਜੋੜਹੈ == ਝੂਠ && ਟੋਕਨਚਿੰਨ੍ਹ(2, 45) == ਝੂਠ { ਵਾਪਸ 0; }
+    ਜੇ ਕੰਮਪੈਰਾਮ[idx] == 1 && ਟੋਕਨਕਿਸਮ[3] == 1 && ਟੋਕਨਮੁੱਲ[3] > 0 {
+        ਜੇ ਜੋੜਹੈ { ਵਾਪਸ 1; }
+        ਵਾਪਸ 2;
+    }
+    ਜੇ ਕੰਮਪੈਰਾਮ[idx] == 2 && ਕੰਮਪੈਰਾਮਕਿਸਮ[idx * 256 + 1] == 0
+        && ਜੋੜਟੋਕਨਨਾਂ(s, 3, ਸਥਾਨਕਸ਼ੁਰੂ[1], ਸਥਾਨਕਲੰਬਾਈ[1]) {
+        ਜੇ ਜੋੜਹੈ { ਵਾਪਸ 3; }
+        ਵਾਪਸ 4;
+    }
+    ਵਾਪਸ 0;
 }
-// System V x86-64 passes the signed i32 parameter in EDI and returns
-// it in EAX. ADD's overflow flag implements the checked signed addition.
-ਕੰਮ ਛੋਟਾਜੋੜਛਾਪੋ(s: ਲਿਖਤ, idx: ਪੂਰਨ੩੨, ਵਾਧਾ: ਪੂਰਨ੩੨) {
+// System V x86-64 passes the i32 operands in EDI and ESI and returns
+// in EAX. ADD and SUB set OF exactly on signed overflow.
+ਕੰਮ ਛੋਟਾਗਣਿਤਛਾਪੋ(s: ਲਿਖਤ, idx: ਪੂਰਨ੩੨, ਰੂਪ: ਪੂਰਨ੩੨, ਮੁੱਲ: ਪੂਰਨ੩੨) {
     ਰੱਖ hash = ਨਾਂਹੈਸ਼(s, ਕੰਮਸ਼ੁਰੂ[idx], ਕੰਮਲੰਬਾਈ[idx]);
     ਲਿਖੋ("declare i32 @pub");
     ਸੰਖਿਆਛਾਪੋ(hash);
-    ਲਿਖੋ("(i32) noredzone nounwind\n");
+    ਲਿਖੋ("(i32");
+    ਜੇ ਰੂਪ >= 3 { ਲਿਖੋ(",i32"); }
+    ਲਿਖੋ(") noredzone nounwind\n");
     ਲਿਖੋ("module asm \".pushsection .text,\\22ax\\22,@progbits\\0A.globl pub");
     ਸੰਖਿਆਛਾਪੋ(hash);
     ਲਿਖੋ("\\0A.type pub");
     ਸੰਖਿਆਛਾਪੋ(hash);
     ਲਿਖੋ(",@function\\0Apub");
     ਸੰਖਿਆਛਾਪੋ(hash);
-    ਲਿਖੋ(":\\0Amovl %edi,%eax\\0Aaddl $");
-    ਸੰਖਿਆਛਾਪੋ(ਵਾਧਾ);
+    ਲਿਖੋ(":\\0Amovl %edi,%eax\\0A");
+    ਜੇ ਰੂਪ == 1 || ਰੂਪ == 3 { ਲਿਖੋ("addl "); }
+    ਨਹੀਂਤਾਂ { ਲਿਖੋ("subl "); }
+    ਜੇ ਰੂਪ >= 3 { ਲਿਖੋ("%esi"); }
+    ਨਹੀਂਤਾਂ {
+        ਲਿਖੋ("$");
+        ਸੰਖਿਆਛਾਪੋ(ਮੁੱਲ);
+    }
     ਲਿਖੋ(",%eax\\0Ajo 1f\\0Aret\\0A1: ud2\\0A.size pub");
     ਸੰਖਿਆਛਾਪੋ(hash);
     ਲਿਖੋ(",.-pub");
@@ -10565,7 +10585,9 @@
             ਲਿਖੋ(") noredzone nounwind\n");
             f = f + 1;
         } ਨਹੀਂਤਾਂ {
-        ਰੱਖ ਛੋਟਾਵਾਧਾ = ਛੋਟਾਜੋੜ(s, idx);
+        ਰੱਖ ਛੋਟਾਰੂਪ = ਛੋਟਾਗਣਿਤ(s, idx);
+        ਬਦਲ ਛੋਟਾਮੁੱਲ = 0;
+        ਜੇ ਛੋਟਾਰੂਪ == 1 || ਛੋਟਾਰੂਪ == 2 { ਛੋਟਾਮੁੱਲ = ਟੋਕਨਮੁੱਲ[3]; }
         ਲਿਖੋ("define ");
         // E134: private @fN internal linkage — clang
         // inline/IPCP kar sakda hai (binary -2.4%,
@@ -10575,14 +10597,14 @@
         ਬਦਲ ਅੰਦਰੂਨੀ = ਕੰਮਜਨਤਕ[idx] == 0 && ਕੰਮਰੁਕਾਵਟ[idx] == 0 && ਕੰਮਸਫਾਈ[idx] == 0 && ਪ੍ਰਵੇਸ਼ਹੈ(s, idx) == ਝੂਠ;
         // Keep the checked body in IR for validation. LLVM never writes
         // available_externally definitions into an object, even at -O0.
-        ਜੇ ਛੋਟਾਵਾਧਾ > 0 { ਲਿਖੋ("available_externally "); }
+        ਜੇ ਛੋਟਾਰੂਪ > 0 { ਲਿਖੋ("available_externally "); }
         ਨਹੀਂਤਾਂ ਜੇ ਅੰਦਰੂਨੀ { ਲਿਖੋ("internal "); }
         ਜੇ ਕੰਮਰੁਕਾਵਟ[idx] == 1 { ਲਿਖੋ("x86_intrcc "); }
         // E138: param/return attribute sirf internal
         // define te, bahar wala caller promise nahi.
         ਜੇ ਅੰਦਰੂਨੀ { ਵਿਸ਼ੇਸ਼ਤਾਛਾਪੋ(ਕੰਮਵਾਪਸੀ[idx], ਸੱਚ); }
         ਕਿਸਮਥਾਂਛਾਪੋ(ਕੰਮਵਾਪਸੀ[idx]);
-        ਜੇ ਛੋਟਾਵਾਧਾ > 0 {
+        ਜੇ ਛੋਟਾਰੂਪ > 0 {
             ਲਿਖੋ("@f");
             ਸੰਖਿਆਛਾਪੋ(idx);
         } ਨਹੀਂਤਾਂ { ਕੰਮਨਾਂਛਾਪੋ(s, idx); }
@@ -10637,7 +10659,7 @@
             ਲਿਖੋ("call void @llvm.trap()\nunreachable\n");
         }
         ਲਿਖੋ("}\n");
-        ਜੇ ਛੋਟਾਵਾਧਾ > 0 { ਛੋਟਾਜੋੜਛਾਪੋ(s, idx, ਛੋਟਾਵਾਧਾ); }
+        ਜੇ ਛੋਟਾਰੂਪ > 0 { ਛੋਟਾਗਣਿਤਛਾਪੋ(s, idx, ਛੋਟਾਰੂਪ, ਛੋਟਾਮੁੱਲ); }
         ਜੇ ਸਖ਼ਤਚਾਲਕ[0] == 1 && ਅੰਦਰੂਨੀ { ਜੋੜਸਾਰ(s, idx); }
         f = f + 1;
         }
