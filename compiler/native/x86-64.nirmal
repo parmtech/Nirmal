@@ -4220,6 +4220,7 @@
     ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 || mode == 7 || mode == 14 {
         ਜੇ !translate_object(ir, mode) {
             ਬਦਲ at = fail_at[0];
+            ਜੇ at < 100000 { ਵਾਪਸ 2; }
             ਬਦਲ shown = 0;
             ਜਦਤੱਕ shown < 240 && at + shown < ਲੰਬਾਈ(ir) {
                 backend_put(ਬਾਈਟ(ir, at + shown));
