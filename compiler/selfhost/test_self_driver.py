@@ -490,8 +490,15 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     )
     residue_ir = compile("emit-ir", residues, None, "--entry", "ਮੁੱਖ").stdout
     assert b"@llvm.sadd.with.overflow.i32" not in residue_ir
+    assert b"br i1 false" in residue_ir and b"store i32 21," in residue_ir
     compile("build", residues, work / "residues", "-O2")
     execute(work / "residues", 21)
+
+    workload = root / "benchmarks" / "src" / "workload.nirmal"
+    workload_ir = compile("emit-ir", workload, None, "--entry", "ਮੁੱਖ").stdout
+    assert b"br i1 false" in workload_ir and b"store i32 479999278," in workload_ir
+    compile("build", workload, work / "workload", "-O2")
+    execute(work / "workload", 226)
 
     residue_overflow = work / "residue-overflow.nirmal"
     residue_overflow.write_text(
@@ -504,6 +511,28 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     compile("build", residue_overflow, work / "residue-overflow", "-O2")
     trapped = subprocess.run([str(work / "residue-overflow")], cwd=work, env=env, capture_output=True, timeout=10)
     assert trapped.returncode == -signal.SIGILL, (trapped.returncode, trapped.stderr)
+
+    reordered = work / "residue-reordered.nirmal"
+    reordered.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਕੁੱਲ=-1; ਬਦਲ i=0; "
+        "ਜਦਤੱਕ i < 4 { i=i+1; ਕੁੱਲ=ਕੁੱਲ-i%3; } ਵਾਪਸ ਕੁੱਲ+i+43; }\n",
+        encoding="utf-8",
+    )
+    reordered_ir = compile("emit-ir", reordered, None, "--entry", "ਮੁੱਖ").stdout
+    assert b"br i1 false" in reordered_ir and b"store i32 -5," in reordered_ir
+    compile("build", reordered, work / "residue-reordered", "-O2")
+    execute(work / "residue-reordered", 42)
+
+    observed = work / "residue-observed.nirmal"
+    observed.write_text(
+        'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ i=0; ਬਦਲ ਕੁੱਲ=0; '
+        'ਜਦਤੱਕ i < 2 { ਕੁੱਲ=ਕੁੱਲ+i%5; ਲਿਖੋ("x"); i=i+1; } ਵਾਪਸ ਕੁੱਲ; }\n',
+        encoding="utf-8",
+    )
+    observed_ir = compile("emit-ir", observed, None, "--entry", "ਮੁੱਖ").stdout
+    assert b"br i1 false" not in observed_ir
+    compile("build", observed, work / "residue-observed", "-O2")
+    assert execute(work / "residue-observed", 1).stdout == b"xx"
 
     # Rebuild the compiler core with the installed Nirmal tool.
     local=work/"emitter.nirmal";shutil.copy2(root/"compiler/selfhost/emitter.nirmal",local)
