@@ -321,7 +321,25 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     # The real public assembly entry remains present. Its checked IR body
     # should let LLVM eliminate the call from the other function at -O2.
     forms_obj = work / "compact-forms.o"
-    compile("emit-obj", compact_forms, forms_obj, "--compact-x86", "-O2")
+    backend_ir = work / "backend.ll"
+    capture_clang = work / "capture-clang"
+    capture_clang.write_text(
+        f"#!{sys.executable}\n"
+        "import os, sys\n"
+        "from pathlib import Path\n"
+        "args = sys.argv[1:]\n"
+        f"Path({str(backend_ir)!r}).write_bytes(Path(args[args.index('ir') + 1]).read_bytes())\n"
+        f"os.execv({clang!r}, [{clang!r}, *args])\n",
+        encoding="utf-8",
+    )
+    capture_clang.chmod(0o700)
+    run("emit-obj", compact_forms, "--clang", capture_clang, "--compact-x86", "-O2", "-o", forms_obj)
+    passed_to_clang = backend_ir.read_bytes()
+    assert b"validation-only" not in passed_to_clang
+    assert len(passed_to_clang) < len(forms_ir)
+    assert passed_to_clang.count(b"module asm") == 5
+    assert len(re.findall(rb"^define available_externally ", passed_to_clang, re.M)) == 1
+    assert len(re.findall(rb"^define available_externally ", forms_ir, re.M)) == 5
     object_code = subprocess.check_output(["objdump", "-dr", forms_obj], env=env)
     addpair = forms_symbols[b"addl %esi"].encode()
     assert re.findall(rb"^define available_externally i32 @(pub\d+)\(", forms_ir, re.M) == [addpair]
