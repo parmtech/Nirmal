@@ -252,8 +252,8 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     assert not target.exists()
     compact = work / "compact.nirmal"
     leaf = "ਜਨਤਕ ਕੰਮ bump(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x+3; }\n"
-    ordinary = "ਜਨਤਕ ਕੰਮ other(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x-1; }\n"
-    entry = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ bump(other(40)); }\n"
+    ordinary = "ਜਨਤਕ ਕੰਮ other(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x*1; }\n"
+    entry = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ bump(other(39)); }\n"
     compact.write_text(leaf + ordinary + entry, encoding="utf-8")
     assert b"module asm" not in compile("emit-ir", compact).stdout
     compact_ir = compile("emit-ir", compact, None, "--compact-x86").stdout
@@ -262,7 +262,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     assert compact_ir.count(b"module asm") == 1
     checked_body = re.search(rb"define available_externally i32 @(f\d+)", compact_ir)
     assert checked_body
-    assert re.search(rb"define i32 @pub\d+\(i32", compact_ir), "subtraction must use LLVM"
+    assert re.search(rb"define i32 @pub\d+\(i32", compact_ir), "multiplication must use LLVM"
     compact_obj = work / "compact-o0.o"
     compile("emit-obj", compact, compact_obj, "--compact-x86", "-O0")
     compact_symbols = subprocess.check_output(["nm", "--defined-only", compact_obj], env=env)
@@ -293,11 +293,58 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
             assert result.returncode == -signal.SIGILL
         else:
             assert (result.returncode, result.stdout) == (0, f"{wanted}\n".encode())
-    compact.write_text(leaf + entry.replace("other(40)", "39")
+    compact.write_text(leaf + entry.replace("other(39)", "39")
                        + "ਕੰਮ unused() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਝੂਠ; }\n", encoding="utf-8")
     compact_rejected = work / "compact-rejected"
     compile("build", compact, compact_rejected, "--compact-x86", "-O2", ok=False)
     assert not compact_rejected.exists()
+    compact_forms = work / "compact-forms.nirmal"
+    compact_forms.write_text(
+        "ਜਨਤਕ ਕੰਮ decrement(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x-3; }\n"
+        "ਜਨਤਕ ਕੰਮ addpair(x: ਪੂਰਨ੩੨,y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x+y; }\n"
+        "ਜਨਤਕ ਕੰਮ subpair(x: ਪੂਰਨ੩੨,y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x-y; }\n"
+        "ਜਨਤਕ ਕੰਮ reversed(x: ਪੂਰਨ੩੨,y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ y-x; }\n",
+        encoding="utf-8",
+    )
+    forms_ir = compile("emit-ir", compact_forms, None, "--compact-x86").stdout
+    forms_symbols = {}
+    for body in forms_ir.splitlines():
+        asm = re.search(rb"\.globl (pub\d+).*?\\0A(subl \$3|addl %esi|subl %esi),%eax", body)
+        if asm:
+            forms_symbols[asm[2]] = asm[1].decode()
+    assert forms_symbols.keys() == {b"subl $3", b"addl %esi", b"subl %esi"}
+    assert forms_ir.count(b"module asm") == 3
+    assert re.search(rb"define i32 @pub\d+\(i32 %p0,i32 %p1\)", forms_ir)
+    forms_ll = work / "compact-forms.ll"
+    forms_ll.write_bytes(forms_ir)
+    forms_so = work / "compact-forms.so"
+    subprocess.run([clang, "-O2", "-shared", "-fPIC", forms_ll, "-o", forms_so],
+                   env=env, capture_output=True, check=True, timeout=120)
+    call_form = (
+        "import ctypes, sys\n"
+        "f = getattr(ctypes.CDLL(sys.argv[1]), sys.argv[2])\n"
+        "args = list(map(int, sys.argv[3:]))\n"
+        "f.argtypes = [ctypes.c_int32] * len(args)\n"
+        "print(f(*args))\n"
+    )
+    min_i32, max_i32 = -(2**31), 2**31 - 1
+    boundaries = {
+        b"subl $3": [((min_i32 + 3,), min_i32), ((min_i32 + 2,), None), ((max_i32,), max_i32 - 3)],
+        b"addl %esi": [((max_i32 - 1, 1), max_i32), ((min_i32, 1), min_i32 + 1),
+                       ((max_i32, 1), None), ((min_i32, -1), None)],
+        b"subl %esi": [((min_i32 + 1, 1), min_i32), ((max_i32 - 1, -1), max_i32),
+                       ((min_i32, 1), None), ((max_i32, -1), None)],
+    }
+    for form, inputs in boundaries.items():
+        for args, wanted in inputs:
+            result = subprocess.run(
+                [sys.executable, "-c", call_form, str(forms_so), forms_symbols[form],
+                 *map(str, args)], capture_output=True, env=env, timeout=10,
+            )
+            if wanted is None:
+                assert result.returncode == -signal.SIGILL
+            else:
+                assert (result.returncode, result.stdout) == (0, f"{wanted}\n".encode())
     storage=work/"storage.nirmal"
     storage.write_text("ਅਸੁਰੱਖਿਅਤ ਬਦਲ cell: [ਪੂਰਨ੩੨; 1];\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { cell[0] = 42; ਵਾਪਸ cell[0]; } }\n",encoding="utf-8")
     assert b"requires an explicit --single-core" in compile("build",storage,work/"storage-no",ok=False).stderr

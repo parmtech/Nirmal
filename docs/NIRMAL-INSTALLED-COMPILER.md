@@ -22,8 +22,9 @@ Programs built by the installed driver keep their selected optimization level.
 
 The installed Linux x86-64 driver accepts the experimental `--compact-x86`
 flag for IR, object, and executable builds. It lowers a public i32 function
-whose complete body returns its single i32 parameter plus a positive integer
-literal. The normal checker still validates the function, and the generated
+whose complete body adds or subtracts a positive integer literal from its
+single i32 parameter, or adds or subtracts its two i32 parameters in declaration
+order. The normal checker still validates the function, and the generated
 assembly traps on signed overflow. Clang assembles and links the result through
 the existing driver. Other function bodies use the ordinary LLVM path. The
 ordinary IR and the default build remain available without the flag.
