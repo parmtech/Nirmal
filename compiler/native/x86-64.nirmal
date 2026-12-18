@@ -2018,7 +2018,7 @@
     }
     used_label[yes] = ਸੱਚ;
     used_label[no] = ਸੱਚ;
-    save_slots(32);
+    save_slots(64);
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -2077,7 +2077,7 @@
     ਜੇ label != arm_label[0] || bad_output[0] { ਵਾਪਸ ਝੂਠ; }
     patch_displacement(arm_jump[0], code_length[0]);
     pending_arm[0] = ਝੂਠ;
-    restore_slots(32, join_pending[0]);
+    restore_slots(64, join_pending[0]);
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -2099,7 +2099,7 @@
     patch_displacement(join_jump[0], code_length[0]);
     join_pending[0] = ਝੂਠ;
     join_done[0] = ਸੱਚ;
-    merge_slots(32, merge);
+    merge_slots(64, merge);
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -2150,7 +2150,7 @@
     patch_displacement(arm_jump[0], code_length[0]);
     loop_state[0] = 3;
     // The exit is also reachable without any iteration.
-    restore_slots(32, ਝੂਠ);
+    restore_slots(64, ਝੂਠ);
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -2432,8 +2432,10 @@
 ਕੰਮ emit_region_arm(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨, first: ਪੂਰਨ੩੨,
                     join: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ at = start;
+    fail_at[0] = start;
     ਬਦਲ block = first;
     ਜਦਤੱਕ at < limit {
+        fail_at[0] = at;
         ਰੱਖ end = find_byte(ir, at, 10);
         ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
         ਜੇ begins(line, "ret ") {
@@ -2703,7 +2705,7 @@
                     patch_displacement(skip, loop_header_offset[0]);
                     patch_displacement(arm_jump[0], code_length[0]);
                     loop_state[0] = 3;
-                    restore_slots(32, ਝੂਠ);
+                    restore_slots(64, ਝੂਠ);
                 } ਨਹੀਂਤਾਂ {
                     patch_displacement(skip, code_length[0]);
                     restore_slots(depth, ਝੂਠ);
