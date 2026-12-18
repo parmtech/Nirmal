@@ -66,6 +66,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕਿਨਾਰਾਤੋਂ: [ਪੂਰਨ੩੨; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕਿਨਾਰਾਵੱਲ: [ਪੂਰਨ੩੨; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕਿਨਾਰਾਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅੰਦਰਕਾਲ: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੰਮਹੈਸ਼: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੰਮਸਧਾਰਨਹੈਸ਼: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਹੈਸ਼ਬਾਲਟੀ: [ਪੂਰਨ੩੨; 1024];
@@ -4725,13 +4726,15 @@
 }
 // System V x86-64 passes the i32 operands in EDI and ESI and returns
 // in EAX. ADD and SUB set OF exactly on signed overflow.
-ਕੰਮ ਛੋਟਾਗਣਿਤਛਾਪੋ(s: ਲਿਖਤ, idx: ਪੂਰਨ੩੨, ਰੂਪ: ਪੂਰਨ੩੨, ਮੁੱਲ: ਪੂਰਨ੩੨) {
+ਕੰਮ ਛੋਟਾਗਣਿਤਛਾਪੋ(s: ਲਿਖਤ, idx: ਪੂਰਨ੩੨, ਰੂਪ: ਪੂਰਨ੩੨, ਮੁੱਲ: ਪੂਰਨ੩੨, ਘੋਸ਼ਣਾ: ਤਰਕ) {
     ਰੱਖ hash = ਨਾਂਹੈਸ਼(s, ਕੰਮਸ਼ੁਰੂ[idx], ਕੰਮਲੰਬਾਈ[idx]);
-    ਲਿਖੋ("declare i32 @pub");
-    ਸੰਖਿਆਛਾਪੋ(hash);
-    ਲਿਖੋ("(i32");
-    ਜੇ ਰੂਪ >= 3 { ਲਿਖੋ(",i32"); }
-    ਲਿਖੋ(") noredzone nounwind\n");
+    ਜੇ ਘੋਸ਼ਣਾ {
+        ਲਿਖੋ("declare i32 @pub");
+        ਸੰਖਿਆਛਾਪੋ(hash);
+        ਲਿਖੋ("(i32");
+        ਜੇ ਰੂਪ >= 3 { ਲਿਖੋ(",i32"); }
+        ਲਿਖੋ(") noredzone nounwind\n");
+    }
     ਲਿਖੋ("module asm \".pushsection .text,\\22ax\\22,@progbits\\0A.globl pub");
     ਸੰਖਿਆਛਾਪੋ(hash);
     ਲਿਖੋ("\\0A.type pub");
@@ -10458,6 +10461,13 @@
     }
     ਜਾਂਚਪੜਾਅ[0] = 4;
     ਜੇ ਪਹੁੰਚਜਾਂਚ(s) == ਝੂਠ { ਵਾਪਸ 1; }
+    ਜੇ ਛੋਟਾਐਕਸ੮੬[0] == 1 {
+        ਬਦਲ ਕਿਨਾਰਾ = 0;
+        ਜਦਤੱਕ ਕਿਨਾਰਾ < ਕਿਨਾਰਾਗਿਣਤੀ[0] {
+            ਅੰਦਰਕਾਲ[ਕਿਨਾਰਾਵੱਲ[ਕਿਨਾਰਾ]] = 1;
+            ਕਿਨਾਰਾ = ਕਿਨਾਰਾ + 1;
+        }
+    }
     ਜੇ ਸਖ਼ਤਚਾਲਕ[0] == 1 {
         ਜੇ ਭੰਡਾਰਗਿਣਤੀ[0] > 0 && ਧਾਗਾਹੈ[0] == 0 && ਇਕਕੇਂਦਰਚਾਲਕ[0] == 0 {
             ਜਾਂਚਪੜਾਅ[0] = 5;
@@ -10586,6 +10596,7 @@
             f = f + 1;
         } ਨਹੀਂਤਾਂ {
         ਰੱਖ ਛੋਟਾਰੂਪ = ਛੋਟਾਗਣਿਤ(s, idx);
+        ਰੱਖ ਜੋੜਯੋਗ = ਛੋਟਾਰੂਪ > 0 && ਅੰਦਰਕਾਲ[idx] == 1;
         ਬਦਲ ਛੋਟਾਮੁੱਲ = 0;
         ਜੇ ਛੋਟਾਰੂਪ == 1 || ਛੋਟਾਰੂਪ == 2 { ਛੋਟਾਮੁੱਲ = ਟੋਕਨਮੁੱਲ[3]; }
         ਲਿਖੋ("define ");
@@ -10595,8 +10606,9 @@
         // Public/entry/interrupt/drop external barkarar:
         // ohna de symbol bahar ton link hunde ne.
         ਬਦਲ ਅੰਦਰੂਨੀ = ਕੰਮਜਨਤਕ[idx] == 0 && ਕੰਮਰੁਕਾਵਟ[idx] == 0 && ਕੰਮਸਫਾਈ[idx] == 0 && ਪ੍ਰਵੇਸ਼ਹੈ(s, idx) == ਝੂਠ;
-        // Keep the checked body in IR for validation. LLVM never writes
-        // available_externally definitions into an object, even at -O0.
+        // Expose the checked definition to LLVM for local references only.
+        // The reachability edges conservatively include function pointers.
+        // Only the assembly defines the public symbol in the object.
         ਜੇ ਛੋਟਾਰੂਪ > 0 { ਲਿਖੋ("available_externally "); }
         ਨਹੀਂਤਾਂ ਜੇ ਅੰਦਰੂਨੀ { ਲਿਖੋ("internal "); }
         ਜੇ ਕੰਮਰੁਕਾਵਟ[idx] == 1 { ਲਿਖੋ("x86_intrcc "); }
@@ -10604,7 +10616,7 @@
         // define te, bahar wala caller promise nahi.
         ਜੇ ਅੰਦਰੂਨੀ { ਵਿਸ਼ੇਸ਼ਤਾਛਾਪੋ(ਕੰਮਵਾਪਸੀ[idx], ਸੱਚ); }
         ਕਿਸਮਥਾਂਛਾਪੋ(ਕੰਮਵਾਪਸੀ[idx]);
-        ਜੇ ਛੋਟਾਰੂਪ > 0 {
+        ਜੇ ਛੋਟਾਰੂਪ > 0 && ਜੋੜਯੋਗ == ਝੂਠ {
             ਲਿਖੋ("@f");
             ਸੰਖਿਆਛਾਪੋ(idx);
         } ਨਹੀਂਤਾਂ { ਕੰਮਨਾਂਛਾਪੋ(s, idx); }
@@ -10659,7 +10671,7 @@
             ਲਿਖੋ("call void @llvm.trap()\nunreachable\n");
         }
         ਲਿਖੋ("}\n");
-        ਜੇ ਛੋਟਾਰੂਪ > 0 { ਛੋਟਾਗਣਿਤਛਾਪੋ(s, idx, ਛੋਟਾਰੂਪ, ਛੋਟਾਮੁੱਲ); }
+        ਜੇ ਛੋਟਾਰੂਪ > 0 { ਛੋਟਾਗਣਿਤਛਾਪੋ(s, idx, ਛੋਟਾਰੂਪ, ਛੋਟਾਮੁੱਲ, ਜੋੜਯੋਗ == ਝੂਠ); }
         ਜੇ ਸਖ਼ਤਚਾਲਕ[0] == 1 && ਅੰਦਰੂਨੀ { ਜੋੜਸਾਰ(s, idx); }
         f = f + 1;
         }
