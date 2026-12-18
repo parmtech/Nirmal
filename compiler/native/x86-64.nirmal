@@ -2568,16 +2568,23 @@
     ਰੱਖ false_at = find_byte(ir, otherwise, 10) + 1;
     ਬਦਲ join = -1;
     ਬਦਲ join_at = -1;
+    ਬਦਲ continue_join = ਝੂਠ;
     ਜੇ begins(tail, "br label ") {
         join = slot_id(ਟੁਕੜਾ(tail, 9, ਲੰਬਾਈ(tail) - 9), 76);
-        ਜੇ join >= 0 {
+        // A true arm ending in a loop continue has no join after the
+        // false arm; the false arm is the continuation.
+        continue_join = loop_state[0] == 2 && join == loop_header_label[0];
+        ਜੇ join >= 0 && !continue_join {
             ਰੱਖ header = region_label_at(ir, rhs_at, otherwise, join);
             ਜੇ header >= 0 { join = region_exit_label(ir, find_byte(ir, header, 10) + 1, otherwise, limit); }
         }
-        ਜੇ join < 0 || join == yes || join == no || used_label[join] ||
+        ਜੇ join < 0 || join == yes || join == no ||
+            (!continue_join && used_label[join]) ||
             (has_trap_label[0] && trap_label[0] == join) { ਵਾਪਸ 0; }
-        join_at = region_label_at(ir, false_at, limit, join);
-        ਜੇ join_at < 0 || (join_at == limit && join != parent_join) { ਵਾਪਸ 0; }
+        ਜੇ !continue_join {
+            join_at = region_label_at(ir, false_at, limit, join);
+            ਜੇ join_at < 0 || (join_at == limit && join != parent_join) { ਵਾਪਸ 0; }
+        }
     } ਨਹੀਂਤਾਂ ਜੇ !begins(tail, "ret ") { ਵਾਪਸ 0; }
 
     ਜੇ nested_only && !region_is_nested(ir, rhs_at, otherwise) &&
@@ -2591,7 +2598,13 @@
     ਰੱਖ true_flow = emit_region_arm(ir, rhs_at, otherwise, yes, join, depth + 1);
     ਜੇ true_flow < 0 || bad_output[0] { ਵਾਪਸ -1; }
     ਬਦਲ skip_false = -1;
-    ਜੇ true_flow == 1 {
+    ਜੇ true_flow == 1 && continue_join {
+        emit(233, 1); // jmp loop header
+        ਰੱਖ jump = code_length[0];
+        emit(0, 4);
+        patch_displacement(jump, loop_header_offset[0]);
+        ਜੇ bad_output[0] { ਵਾਪਸ -1; }
+    } ਨਹੀਂਤਾਂ ਜੇ true_flow == 1 {
         emit(233, 1); // jmp past the false arm
         skip_false = code_length[0];
         emit(0, 4);
@@ -2599,7 +2612,12 @@
     }
     patch_displacement(skip_true, code_length[0]);
 
-    restore_slots(depth, true_flow != 0);
+    restore_slots(depth, true_flow != 0 && !continue_join);
+    ਜੇ continue_join {
+        short_join_label[0] = no;
+        used_label[no] = ਸੱਚ;
+        ਵਾਪਸ false_at;
+    }
     ਜੇ true_flow == 0 {
         short_join_label[0] = no;
         // The enclosing branch owns this label and merges the live state.
