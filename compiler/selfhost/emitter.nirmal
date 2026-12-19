@@ -3524,7 +3524,7 @@
         ਜੇ ਅਕਾਰਵਾਈ == 7 {
             ਬਦਲ ਅਨਤੀਜਾ = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(ਅਨਤੀਜਾ);
-            ਲਿਖੋ("=call i64 asm sideeffect \"rdtsc; shl $$32, %%rdx; or %%rdx, %%rax; mov %%rax, $0\",\"=r,~{rax},~{rdx}\"()\n");
+            ਲਿਖੋ("=call i64 asm sideeffect \"rdtsc; shl $$32, %rdx; or %rdx, %rax; mov %rax, $0\",\"=r,~{rax},~{rdx}\"()\n");
             ਆਖਰੀਕਿਸਮ[0] = 10;
             ਵਾਪਸ ਅਨਤੀਜਾ;
         }

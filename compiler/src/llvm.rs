@@ -3458,7 +3458,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 return Value(
                     Ty::U64,
                     self.temp(
-                        "call i64 asm sideeffect \"rdtsc; shl $$32, %%rdx; or %%rdx, %%rax; mov %%rax, $0\", \"=r,~{rax},~{rdx}\"()"
+                        "call i64 asm sideeffect \"rdtsc; shl $$32, %rdx; or %rdx, %rax; mov %rax, $0\", \"=r,~{rax},~{rdx}\"()"
                             .to_string(),
                     ),
                 );
