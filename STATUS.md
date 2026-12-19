@@ -1,6 +1,6 @@
 # Nirmal — STATUS
 
-Last verified: 2026-12-12. Eh file sach dasdi hai: ki baneya hai, ki adhoora hai, ki sirf design hai.
+Last verified: 2026-12-19. Eh file sach dasdi hai: ki baneya hai, ki adhoora hai, ki sirf design hai.
 Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.tsv` sach ne.
 
 ## Score
@@ -8,6 +8,17 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 Conformance (`docs/CONFORMANCE.tsv`, 135 cases): **127 covered, 8 partial, 0 deferred.**
 Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring, C19 clause-scoped negation ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ" = show) + sawaal/shart/taali/reported-Roman abstain guard. Bacha: per-boli native verification (01/02/03/17 partial harness, native pending) — fixture pass coverage da daava nahi.
 License: Apache-2.0. Koi stable release nahi — experimental hai.
+
+2026-12-19 nu dreamer branch main vich land ho gayi (PR #408-#410,
+#414; slices 4-7 #414 vich combined, #411-#413 superseded close):
+Nirmal-written emitter/driver, native x86-64 backend + linker,
+freestanding driver, Dreamer engine + benchmark harness, kernel
+payloads. Native backend hun SSA i32 parameters, 63-deep nested
+regions, loop-continue two-arm regions te inner-loop final back
+edge handle karda hai; emitter IR native object vich compile hunda
+hai te self-driver CI (test + differential + shell-confirmation)
+green hai. Bulk dreamer evidence JSON te archive main vich nahi
+lande — oh dreamer branch te hi ne, summary/index main vich hai.
 
 ## Baneya hai (evidence naal)
 
