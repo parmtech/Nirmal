@@ -3717,7 +3717,7 @@ def main():
                    "pair-partition-mix-rev",
                    "pair-interrupt-context",
                    "pair-plain-storage",
-                   "box-arity-few", "box-arity-many", "box-two-param", "box-four-param", "box-text-worker", "box-text-capture", "box-unknown", "box-local-shadow", "box-partition-mix", "box-partition-mix-rev", "box-interrupt-context", "box-plain-storage"}
+                   "box-arity-few", "box-arity-many", "box-two-param", "box-four-param", "box-text-worker", "box-text-capture", "box-unknown", "box-local-shadow", "box-partition-mix", "box-partition-mix-rev", "box-interrupt-context", "box-plain-storage", "box4-arity-few", "box4-arity-many", "box4-bool-capture", "box-plain-storage"}
     def _synth_sync_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item
