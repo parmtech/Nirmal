@@ -501,6 +501,61 @@ fn specialize_partitions(functions: &[Function]) -> Vec<Function> {
 
 /// Storage is module-private and zeroed once. The embedding system must
 /// serialize every call, including callbacks entered from native code.
+/// SysV AMD64 eightbyte classification for C-layout aggregate
+/// exports (docs/C-ABI-DESIGN.md). INTEGER wins over SSE in a
+/// merged eightbyte; size > 16 is MEMORY. Bool/text/other
+/// fields are not classifiable in this subset (None).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AbiClass {
+    Integer,
+    Sse,
+    Memory,
+}
+
+pub(crate) fn classify_c_struct(
+    decl: &crate::parser::StructDecl,
+) -> Option<Vec<AbiClass>> {
+    if !decl.c_layout || decl.has_drop {
+        return None;
+    }
+    let (size, _, offsets) = decl.c_layout_info();
+    if size > 16 {
+        return Some(vec![AbiClass::Memory]);
+    }
+    let mut classes = vec![AbiClass::Sse; ((size + 7) / 8) as usize];
+    for ((_, field), offset) in decl.fields.iter().zip(offsets) {
+        let class = match field {
+            Ty::F32 | Ty::F64 => AbiClass::Sse,
+            Ty::Char => AbiClass::Integer,
+            t if t.is_int() => AbiClass::Integer,
+            _ => return None,
+        };
+        let slot = (offset / 8) as usize;
+        if class == AbiClass::Integer {
+            classes[slot] = AbiClass::Integer;
+        }
+    }
+    Some(classes)
+}
+
+fn exportable(t: Ty, structs: &[crate::parser::StructDecl]) -> bool {
+    t.is_int()
+        || t.is_float()
+        || t == Ty::Char
+        || t == Ty::Bool
+        || t == Ty::Text
+        || matches!(t, Ty::Struct(i) if structs.get(i as usize).is_some_and(|d| classify_c_struct(d).is_some()))
+}
+
+fn export_ty(t: Ty) -> &'static str {
+    // ਤਰਕ crosses as C _Bool (i8), never LLVM i1.
+    if t == Ty::Bool {
+        "i8"
+    } else {
+        ty(t)
+    }
+}
+
 pub fn emit_module(
     functions: &[Function],
     storage: &[Storage],
@@ -571,12 +626,11 @@ pub fn emit_module_with_options(
         // excluded (i1 is not the C _Bool ABI), as do text, struct,
         // enum, reference, raw-pointer, fn-pointer and DMA types —
         // their C ABI is not defined yet and must not be guessed.
-        let exportable = |t: Ty| t.is_int() || t.is_float() || t == Ty::Char;
-        if !(f.result == Ty::Unit || exportable(f.result))
-            || !f.params.iter().all(|(_, t)| exportable(*t))
+        if !(f.result == Ty::Unit || exportable(f.result, structs))
+            || !f.params.iter().all(|(_, t)| exportable(*t, structs))
         {
             return Err(format!(
-                "export '{name}' requires scalar parameters and a scalar or unit result"
+                "export '{name}' requires scalar, ਤਰਕ, ਲਿਖਤ or C-layout aggregate parameters and result (docs/C-ABI-DESIGN.md); enum/reference/raw-pointer/fn-pointer/DMA/plain-ਬਣਤਰ stay rejected"
             ));
         }
         callbacks.push((index, alias));
@@ -740,13 +794,13 @@ pub fn emit_module_with_options(
         let f = &functions[id];
         // The legacy i32->i32 wrapper keeps its exact %arg spelling:
         // the native backend pattern-matches that wrapper, and other
-        // scalar signatures fail closed there until it learns them.
+        // signatures fail closed there until it learns them.
         let legacy = f.result == Ty::I32 && matches!(f.params.as_slice(), [(_, Ty::I32)]);
         let named = |i: usize, t: Ty| {
             if legacy {
-                format!("{} %arg", ty(t))
+                format!("{} %arg", export_ty(t))
             } else {
-                format!("{} %arg{i}", ty(t))
+                format!("{} %arg{i}", export_ty(t))
             }
         };
         let params: Vec<String> = f
@@ -755,37 +809,82 @@ pub fn emit_module_with_options(
             .enumerate()
             .map(|(i, (_, t))| named(i, *t))
             .collect();
-        let args: Vec<String> = f
-            .params
-            .iter()
-            .enumerate()
-            .map(|(i, (_, t))| named(i, *t))
-            .collect();
         writeln!(
             ir,
             "\ndefine {} @nirmal_export_{alias}({}) noredzone nounwind {{",
-            ty(f.result),
+            export_ty(f.result),
             params.join(", ")
         )
         .unwrap();
+        // Boundary conversions (docs/C-ABI-DESIGN.md): ਤਰਕ is
+        // C _Bool i8 outside, i1 inside (nonzero is true);
+        // ਲਿਖਤ is {ptr, i32} borrowed-for-call, validated
+        // (len >= 0; null only with len 0) or trap.
+        let mut args: Vec<String> = Vec::new();
+        let mut block = 0usize;
+        for (i, (_, t)) in f.params.iter().enumerate() {
+            match t {
+                Ty::Bool => {
+                    writeln!(ir, "  %bool{i} = icmp ne i8 %arg{i}, 0").unwrap();
+                    args.push(format!("i1 %bool{i}"));
+                }
+                Ty::Text => {
+                    writeln!(ir, "  %tlen{i} = extractvalue %text %arg{i}, 1").unwrap();
+                    writeln!(ir, "  %tptr{i} = extractvalue %text %arg{i}, 0").unwrap();
+                    writeln!(ir, "  %badlen{i} = icmp slt i32 %tlen{i}, 0").unwrap();
+                    writeln!(ir, "  %isnull{i} = icmp eq ptr %tptr{i}, null").unwrap();
+                    writeln!(ir, "  %haslen{i} = icmp sgt i32 %tlen{i}, 0").unwrap();
+                    writeln!(ir, "  %badnull{i} = and i1 %isnull{i}, %haslen{i}").unwrap();
+                    writeln!(ir, "  %bad{i} = or i1 %badlen{i}, %badnull{i}").unwrap();
+                    writeln!(ir, "  br i1 %bad{i}, label %trap{block}, label %ok{block}")
+                        .unwrap();
+                    writeln!(ir, "trap{block}:").unwrap();
+                    writeln!(ir, "  call void @llvm.trap()").unwrap();
+                    writeln!(ir, "  unreachable").unwrap();
+                    writeln!(ir, "ok{block}:").unwrap();
+                    block += 1;
+                    args.push(format!("%text %arg{i}"));
+                }
+                _ => args.push(named(i, *t)),
+            }
+        }
         if f.result == Ty::Unit {
+            writeln!(ir, "  call void @{}({})", symbol(&f.name), args.join(", ")).unwrap();
+            writeln!(ir, "  ret void\n}}").unwrap();
+        } else {
             writeln!(
                 ir,
-                "  call void @{}({})\n  ret void\n}}",
+                "  %result = call {} @{}({})",
+                ty(f.result),
                 symbol(&f.name),
                 args.join(", ")
             )
             .unwrap();
-        } else {
-            writeln!(
-                ir,
-                "  %result = call {} @{}({})\n  ret {} %result\n}}",
-                ty(f.result),
-                symbol(&f.name),
-                args.join(", "),
-                ty(f.result)
-            )
-            .unwrap();
+            match f.result {
+                Ty::Bool => {
+                    writeln!(ir, "  %out = zext i1 %result to i8").unwrap();
+                    writeln!(ir, "  ret i8 %out\n}}").unwrap();
+                }
+                Ty::Text => {
+                    writeln!(ir, "  %rlen = extractvalue %text %result, 1").unwrap();
+                    writeln!(ir, "  %rptr = extractvalue %text %result, 0").unwrap();
+                    writeln!(ir, "  %rbadlen = icmp slt i32 %rlen, 0").unwrap();
+                    writeln!(ir, "  %risnull = icmp eq ptr %rptr, null").unwrap();
+                    writeln!(ir, "  %rhaslen = icmp sgt i32 %rlen, 0").unwrap();
+                    writeln!(ir, "  %rbadnull = and i1 %risnull, %rhaslen").unwrap();
+                    writeln!(ir, "  %rbad = or i1 %rbadlen, %rbadnull").unwrap();
+                    writeln!(ir, "  br i1 %rbad, label %trap{block}, label %ok{block}")
+                        .unwrap();
+                    writeln!(ir, "trap{block}:").unwrap();
+                    writeln!(ir, "  call void @llvm.trap()").unwrap();
+                    writeln!(ir, "  unreachable").unwrap();
+                    writeln!(ir, "ok{block}:").unwrap();
+                    writeln!(ir, "  ret %text %result\n}}").unwrap();
+                }
+                _ => {
+                    writeln!(ir, "  ret {} %result\n}}", ty(f.result)).unwrap();
+                }
+            }
         }
     }
     Ok(ir)
@@ -3680,6 +3779,41 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
 }
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn cabi_classification_table() {
+        // SysV eightbyte table (docs/C-ABI-DESIGN.md).
+        let cases: &[(&str, Option<Vec<AbiClass>>)] = &[
+            ("ਸੀਬਣਤਰ A { x: ਪੂਰਨ੬੪ }", Some(vec![AbiClass::Integer])),
+            ("ਸੀਬਣਤਰ A { x: ਦਸ਼ਮਲਵ੬੪ }", Some(vec![AbiClass::Sse])),
+            (
+                "ਸੀਬਣਤਰ A { x: ਪੂਰਨ੩੨, y: ਦਸ਼ਮਲਵ੬੪ }",
+                Some(vec![AbiClass::Integer, AbiClass::Sse]),
+            ),
+            (
+                "ਸੀਬਣਤਰ A { x: ਦਸ਼ਮਲਵ੩੨, y: ਪੂਰਨ੩੨ }",
+                Some(vec![AbiClass::Integer]),
+            ),
+            (
+                "ਸੀਬਣਤਰ A { x: ਪੂਰਨ੬੪, y: ਪੂਰਨ੬੪, z: ਪੂਰਨ੬੪ }",
+                Some(vec![AbiClass::Memory]),
+            ),
+            ("ਬਣਤਰ A { x: ਪੂਰਨ੬੪ }", None),
+            ("ਸੀਬਣਤਰ A { x: ਤਰਕ }", None),
+            ("ਸੀਬਣਤਰ A { x: ਲਿਖਤ }", None),
+        ];
+        for (source, want) in cases {
+            let module = parse_module(&format!(
+                "{source}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ ਵਾਪਸ 42; }}"
+            ))
+            .unwrap();
+            assert_eq!(
+                classify_c_struct(&module.structs[0]),
+                *want,
+                "{source}"
+            );
+        }
+    }
+
     use super::*;
     use crate::parser::{parse, parse_module};
 

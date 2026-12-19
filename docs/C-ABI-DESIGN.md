@@ -1,11 +1,16 @@
-# C ABI aggregate / bool / text export — design (not implemented)
+# C ABI aggregate / bool / text export — implemented subset
 
-Status: **design only, fail closed.** Today exports are scalar
-only (integer widths, `ਦਸ਼ਮਲਵ੩੨/੬੪`, `ਅੱਖਰ`, unit result);
-`ਤਰਕ`, text, struct, enum, reference, raw-pointer, fn-pointer
-and DMA exports are rejected because their C ABI is undefined
-(STATUS.md). This document defines the ABI before any of them
-is implemented. Nothing here is a stability promise.
+Status: **implemented subset, fail closed outside it.**
+Exports: scalars, `ਤਰਕ` (C `_Bool`), `ਲਿਖਤ`
+(`{const char*, int32_t}` borrowed-for-call, validated), and
+`ਸੀਬਣਤਰ` C-layout aggregates with scalar int/float/`ਅੱਖਰ`
+fields (SysV classification table in `classify_c_struct`,
+C-fixture differential at -O0/-O2 in native.rs
+`cabi_bool_text_aggregate_c_differential`). Plain `ਬਣਤਰ`,
+bool/text inside aggregates, enum, reference, raw-pointer,
+fn-pointer and DMA exports stay rejected. Native backend
+export stays i32->i32 only. Nothing here is a stability
+promise.
 
 Target: x86-64 System V AMD64 ABI (the only native target
 today). Other targets need their own annex; no guessing.
@@ -44,10 +49,10 @@ SysV classification per eightbyte (INTEGER / SSE / MEMORY):
 - otherwise each eightbyte classified by merging field
   classes (INTEGER wins over SSE; MEMORY anywhere => MEMORY).
 - all-INTEGER => registers in order; SSE eightbytes => xmm.
-Implementation must include a classification unit-test table
-and a C-fixture differential (C caller <-> Nirmal callee and
-reverse) at -O0/-O2 before the checker accepts any aggregate
-export. Enums (tagged unions) stay rejected until their tag
+Classification unit-test table (`cabi_classification_table`)
+and C-fixture differential (C caller -> Nirmal callee, bool/
+text/aggregate <=16B and >16B MEMORY) at -O0/-O2 gate this
+subset in CI. Enums (tagged unions) stay rejected until their tag
 + payload layout is given a C form here; references and DMA
 tokens never cross (no C meaning).
 
@@ -57,9 +62,10 @@ Exports keep stable `nirmal_x<hex-of-UTF8-name>`; a C-facing
 alias name is an explicit export annotation (future syntax),
 never derived by transliteration guessing.
 
-## Fail-closed rules until implemented
+## Fail-closed rules outside the subset
 
-Checker keeps rejecting bool/text/aggregate/enum/reference/
-raw/fn-pointer/DMA exports with the existing diagnostic.
+Export validation keeps rejecting plain-ਬਣਤਰ/enum/reference/
+raw/fn-pointer/DMA exports, and aggregates containing
+bool/text fields.
 Native backend export stays i32->i32 wrapper only; other
 scalar signatures fail closed there (LLVM path only).

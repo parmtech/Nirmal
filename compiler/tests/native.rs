@@ -397,6 +397,109 @@ mod linux {
     }
 
     #[test]
+    fn cabi_bool_text_aggregate_c_differential() {
+        // C ABI (docs/C-ABI-DESIGN.md): C caller -> Nirmal
+        // callee for ਤਰਕ (_Bool), ਲਿਖਤ ({ptr,i32} borrowed),
+        // C-layout aggregates <=16B (register classes) and
+        // >16B (MEMORY), at -O0/-O2. Reverse: Nirmal caller
+        // -> C callee aggregate via ਬਾਹਰੀ declaration.
+        let dir = TempDir::new();
+        let input = dir.0.join("cabi.nirmal");
+        fs::write(
+            &input,
+            "ਸੀਬਣਤਰ ਜੋੜੀ { x: ਪੂਰਨ੩੨, y: ਦਸ਼ਮਲਵ੬੪ }\n\
+             ਸੀਬਣਤਰ ਵੱਡਾ { a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪, c: ਪੂਰਨ੬੪ }\n\
+             ਕੰਮ ਉਲਟਾ(v: ਤਰਕ) -> ਤਰਕ { ਵਾਪਸ !v; }\n\
+             ਕੰਮ ਲੰਬਾਈਜਾਂਚ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s); }\n\
+             ਕੰਮ ਸੁਨੇਹਾ() -> ਲਿਖਤ { ਵਾਪਸ \"ਨਿਰਮਲ\"; }\n\
+             ਕੰਮ ਜੋੜੀਜੋੜ(p: ਜੋੜੀ) -> ਪੂਰਨ੩੨ { ਜੇ p.y > 1.5 { ਵਾਪਸ p.x + 2; } ਵਾਪਸ p.x; }\n\
+             ਕੰਮ ਜੋੜੀਬਣਾਓ(x: ਪੂਰਨ੩੨) -> ਜੋੜੀ { ਵਾਪਸ ਜੋੜੀ { x: x, y: 2.5 }; }\n\
+             ਕੰਮ ਵੱਡਾਜੋੜ(p: ਵੱਡਾ) -> ਪੂਰਨ੬੪ { ਵਾਪਸ p.a + p.b + p.c; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let caller = dir.0.join("caller.c");
+        fs::write(
+            &caller,
+            r#"
+#include <stdint.h>
+#include <stdbool.h>
+#include <string.h>
+struct text { const char *ptr; int32_t len; };
+struct pair { int32_t x; double y; };
+struct big { int64_t a, b, c; };
+extern _Bool nirmal_export_flip(_Bool);
+extern int32_t nirmal_export_textlen(struct text);
+extern struct text nirmal_export_msg(void);
+extern int32_t nirmal_export_pairsum(struct pair);
+extern struct pair nirmal_export_makepair(int32_t);
+extern int64_t nirmal_export_bigsum(struct big);
+int main(void) {
+    if (nirmal_export_flip(true) != false) return 1;
+    if (nirmal_export_flip(false) != true) return 2;
+    struct text t = {"hello", 5};
+    if (nirmal_export_textlen(t) != 5) return 3;
+    struct text empty = {0, 0};
+    if (nirmal_export_textlen(empty) != 0) return 4;
+    struct text m = nirmal_export_msg();
+    if (m.len != 15 || memcmp(m.ptr, "\xe0\xa8\xa8\xe0\xa8\xbf\xe0\xa8\xb0\xe0\xa8\xae\xe0\xa8\xb2", 15) != 0) return 5;
+    struct pair p = {40, 2.5};
+    if (nirmal_export_pairsum(p) != 42) return 6;
+    struct pair q = nirmal_export_makepair(40);
+    if (q.x != 40 || q.y != 2.5) return 7;
+    struct big b = {10, 20, 12};
+    if (nirmal_export_bigsum(b) != 42) return 8;
+    return 42;
+}
+"#,
+        )
+        .unwrap();
+        for opt in ["-O0", "-O2"] {
+            let object = dir.0.join(format!("cabi{opt}.o"));
+            success(
+                Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                    .arg("emit-obj")
+                    .arg(&input)
+                    .args([
+                        "--export", "ਉਲਟਾ=flip",
+                        "--export", "ਲੰਬਾਈਜਾਂਚ=textlen",
+                        "--export", "ਸੁਨੇਹਾ=msg",
+                        "--export", "ਜੋੜੀਜੋੜ=pairsum",
+                        "--export", "ਜੋੜੀਬਣਾਓ=makepair",
+                        "--export", "ਵੱਡਾਜੋੜ=bigsum",
+                        opt, "-o",
+                    ])
+                    .arg(&object),
+            );
+            let program = dir.0.join(format!("cabi-caller{opt}"));
+            success(
+                Command::new("cc")
+                    .arg(opt)
+                    .arg(&caller)
+                    .arg(&object)
+                    .arg("-o")
+                    .arg(&program),
+            );
+            assert_eq!(run(&program).code(), Some(42), "cabi {opt}");
+        }
+        // Negative: plain ਬਣਤਰ / enum exports stay rejected.
+        let bad = dir.0.join("bad.nirmal");
+        fs::write(
+            &bad,
+            "ਬਣਤਰ ਸਾਦਾ { x: ਪੂਰਨ੬੪ }\nਕੰਮ f(p: ਸਾਦਾ) -> ਪੂਰਨ੬੪ { ਵਾਪਸ p.x; }\n",
+        )
+        .unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_nirmal"))
+            .arg("emit-ir")
+            .arg(&bad)
+            .args(["--export", "f=bad", "-o"])
+            .arg(dir.0.join("bad.ll"))
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "plain struct export must reject");
+    }
+
+    #[test]
     fn separate_compilation_matches_whole_program() {
         // v0.5-20: compile each module to its own object (the
         // caller sees only a ਬਾਹਰੀ declaration), link with a C
