@@ -503,6 +503,160 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
                                  env=native_env, capture_output=True, timeout=10)
         assert refused.returncode == 2 and refused.stdout == b""
 
+    # Native closure-pair parity (v0.12-44): the Nirmal-written
+    # backend compiles the closure fixture and these shapes to a
+    # native ELF whose exit/stdout match the LLVM reference. The
+    # pair is {code pointer, capture}; the indirect call extracts
+    # both and passes the capture first.
+    closure_fixture = root / "compiler/tests/fixtures/closure.nirmal"
+    closure_native = work / "native-closure-fixture"
+    compiled = subprocess.run([driver, "build", closure_fixture, "--native",
+                               "-o", closure_native],
+                              cwd=work, env=native_env, capture_output=True, timeout=10)
+    assert compiled.returncode == 0, compiled.stderr
+    execute(closure_native, 42)
+    closure_obj = work / "native-closure-fixture.o"
+    run("emit-obj", closure_fixture, "--native", "--entry", "ਮੁੱਖ",
+        "-o", closure_obj, env=native_env)
+    closure_linked = work / "native-closure-linked"
+    run("link", closure_obj, "-o", closure_linked, env=native_env)
+    execute(closure_linked, 42)
+    for name, source_text in (
+        ("five-params",
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 37; "
+         "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = "
+         "ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨, g: ਪੂਰਨ੩੨) "
+         "-> ਪੂਰਨ੩੨ { ਵਾਪਸ x + a + b + e + f + g; }; ਵਾਪਸ c(1, 1, 1, 1, 1); }\n"),
+        ("text-capture-stack-arg",
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = \"ਪੰਜਾਬੀ\"; "
+         "ਰੱਖ c: ਬੰਦਕੰਮ<ਲਿਖਤ>(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = "
+         "ਬੰਦਕੰਮ [s: ਲਿਖਤ] (a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨, g: ਪੂਰਨ੩੨) "
+         "-> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + a + b + e + f + g; }; "
+         "ਵਾਪਸ c(20, 1, 1, 1, 1); }\n"),
+        ("pair-stack-argument",
+         "ਕੰਮ ਲਾਗੂ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨, g: ਪੂਰਨ੩੨, "
+         "c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ "
+         "{ ਵਾਪਸ a + b + e + f + g + c(1); }\n"
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; "
+         "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = "
+         "ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; "
+         "ਵਾਪਸ ਲਾਗੂ(1, 1, 1, 1, 17, c); }\n"),
+        ("text-pair-stack-argument",
+         "ਕੰਮ ਲਾਗੂ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨, "
+         "c: ਬੰਦਕੰਮ<ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ "
+         "{ ਵਾਪਸ a + b + e + f + c(20); }\n"
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = \"ਪੰਜਾਬੀ\"; "
+         "ਰੱਖ c: ਬੰਦਕੰਮ<ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = "
+         "ਬੰਦਕੰਮ [s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + y; }; "
+         "ਵਾਪਸ ਲਾਗੂ(1, 1, 1, 1, c); }\n"),
+        ("unit-i64-bool-results",
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; "
+         "ਰੱਖ u: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>() -> ਖਾਲੀ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] () { }; u(); "
+         "ਰੱਖ d: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ = "
+         "ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ "
+         "{ ਰੱਖ z: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(x); ਵਾਪਸ z + y; }; "
+         "ਜੇ d(22) != 42 { ਵਾਪਸ 1; } "
+         "ਰੱਖ e: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਤਰਕ = "
+         "ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ x == y; }; "
+         "ਜੇ e(20) { ਵਾਪਸ 42; } ਵਾਪਸ 2; }\n"),
+        ("loop-reassign",
+         "ਕੰਮ ਜੋੜੋ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }\n"
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ i = 0; ਬਦਲ sum = 0; "
+         "ਬਦਲ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜੋ, 0); "
+         "ਜਦਤੱਕ i < 3 { c = ਬੰਦਕੰਮ(ਜੋੜੋ, i); sum = sum + c(10); i = i + 1; } "
+         "ਵਾਪਸ sum + 9; }\n"),
+        ("branch-join",
+         "ਕੰਮ ਜੋੜੋ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }\n"
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 2; "
+         "ਬਦਲ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜੋ, 0); "
+         "ਜੇ x > 1 { c = ਬੰਦਕੰਮ(ਜੋੜੋ, 20); } ਨਹੀਂਤਾਂ { c = ਬੰਦਕੰਮ(ਜੋੜੋ, 1); } "
+         "ਵਾਪਸ c(22); }\n"),
+        ("nested",
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; "
+         "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = "
+         "ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
+         "ਰੱਖ d: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = "
+         "ਬੰਦਕੰਮ [y: ਪੂਰਨ੩੨] (z: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ y + z; }; "
+         "ਵਾਪਸ x + d(0); }; ਵਾਪਸ c(22); }\n"),
+        ("forward-worker",
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { "
+         "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜੋ, 20); "
+         "ਵਾਪਸ c(22); }\n"
+         "ਕੰਮ ਜੋੜੋ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }\n"),
+    ):
+        source = work / f"native-closure-{name}.nirmal"
+        source.write_text(source_text, encoding="utf-8")
+        native = work / f"native-closure-{name}"
+        reference = work / f"llvm-closure-{name}"
+        compiled = subprocess.run([driver, "build", source, "--native", "-o", native],
+                                  cwd=work, env=native_env, capture_output=True, timeout=10)
+        assert compiled.returncode == 0, (name, compiled.stderr)
+        compile("build", source, reference)
+        assert execute(native, 42).stdout == execute(reference, 42).stdout
+
+    # Shapes outside the native closure subset fail closed with no
+    # output published: a plain function pointer (not a pair), a
+    # public worker address, and a float-parameter closure.
+    for name, source in (
+        ("fnptr", None),
+        ("public-worker",
+         "ਜਨਤਕ ਕੰਮ ਜੋੜੋ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }\n"
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { "
+         "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜੋ, 20); "
+         "ਵਾਪਸ c(22); }\n"),
+        ("float-param",
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; "
+         "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਦਸ਼ਮਲਵ੬੪) -> ਪੂਰਨ੩੨ = "
+         "ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਦਸ਼ਮਲਵ੬੪) -> ਪੂਰਨ੩੨ "
+         "{ ਜੇ y == 22.0 { ਵਾਪਸ x + 22; } ਵਾਪਸ 1; }; ਵਾਪਸ c(22.0); }\n"),
+    ):
+        if source is None:
+            source = root / "compiler/tests/fixtures/fnptr.nirmal"
+        else:
+            path = work / f"native-closure-reject-{name}.nirmal"
+            path.write_text(source, encoding="utf-8")
+            source = path
+        rejected = work / f"native-closure-reject-{name}"
+        refused = run("build", source, "--native", "-o", rejected,
+                      ok=False, env=native_env)
+        assert b"native backend does not support this IR" in refused.stderr, name
+        assert not rejected.exists(), name
+
+    # Malformed closure IR is refused by the backend itself, with
+    # no partial ELF on stdout.
+    closure_ir = subprocess.run(
+        [installed / "nirmal-emitter", closure_fixture, "--driver-strict",
+         "--entry", "ਮੁੱਖ"],
+        cwd=work, env=native_env, capture_output=True, timeout=10)
+    assert closure_ir.returncode == 42, closure_ir.stderr
+    assert b"insertvalue { ptr,i32 } undef,ptr @f" in closure_ir.stdout
+    assert b"insertvalue { ptr,%x } undef,ptr @f" in closure_ir.stdout
+    assert re.search(rb"call i32 %t[0-9a-z]+\(i32 ", closure_ir.stdout)
+    pair_lines = closure_ir.stdout.splitlines(keepends=True)
+    complete_at = next(i for i, line in enumerate(pair_lines)
+                       if b"insertvalue { ptr,i32 }" in line
+                       and line.rstrip().endswith(b",1"))
+    for name, mutated in (
+        ("unknown-worker", re.sub(
+            rb"(insertvalue \{ ptr,i32 \} undef,ptr @f)\d+",
+            rb"\g<1>999", closure_ir.stdout, count=1)),
+        ("public-worker", re.sub(
+            rb"insertvalue \{ ptr,i32 \} undef,ptr @f\d+",
+            b"insertvalue { ptr,i32 } undef,ptr @pub123",
+            closure_ir.stdout, count=1)),
+        ("callee-is-capture", re.sub(
+            rb"(extractvalue \{ ptr,i32 \} %t[0-9a-z]+),0",
+            rb"\g<1>,1", closure_ir.stdout, count=1)),
+        ("missing-capture-insert",
+         b"".join(pair_lines[:complete_at] + pair_lines[complete_at + 1:])),
+    ):
+        assert mutated != closure_ir.stdout, name
+        malformed = work / f"native-closure-malformed-{name}.ll"
+        malformed.write_bytes(mutated)
+        refused = subprocess.run([native_backend, malformed], cwd=work,
+                                 env=native_env, capture_output=True, timeout=10)
+        assert refused.returncode == 2 and refused.stdout == b"", name
+
     wide_start = work / "wide-entry.nirmal"
     wide_start.write_text(
         "ਬਾਹਰੀ ਕੰਮ f(x: ਪੂਰਨ੬੪, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪;\n"
@@ -1137,7 +1291,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     baseline_literal = subprocess.run([native_backend, literal_input, "--emit-object", "--with-entry"],
                                       env=native_env, capture_output=True, timeout=10)
     assert baseline_literal.returncode == 0
-    for label, accepted in ((2047, True), (2048, False)):
+    for label, accepted in ((4095, True), (4096, False)):
         renamed, replacements = re.subn(rb"@s0\b", b"@s" + str(label).encode(), good_text_ir)
         assert replacements >= 2
         literal_input.write_bytes(renamed)

@@ -31,12 +31,15 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_offset: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_readonly: [ਤਰਕ; 16384];
+// Literal ids are first-occurrence indices in the source, so the
+// table must cover occurrence count, not unique strings: the
+// self-hosted emitter alone passed 2048 occurrences with v0.12-39.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_bytes: [ਕੁਦਰਤੀ੮; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_size: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ empty_text_offset: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_offset: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_length: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_defined: [ਤਰਕ; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_offset: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_length: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_defined: [ਤਰਕ; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slots_used: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_sites: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_count: [ਪੂਰਨ੩੨; 1];
@@ -63,7 +66,11 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_offset: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_size: [ਪੂਰਨ੩੨; 1024];
 // Signatures pack a four-bit count followed by three bits per argument kind.
-// Result kinds: i32, i64, i1, void, text, pointer.
+// Argument kinds: i32, i64, i1, void(unused), text, pointer,
+// closure pair with an i32 capture, closure pair with a text capture.
+// Result kinds: i32, i64, i1, void, text, pointer. A closure pair is
+// never a result: the checker rejects closure results and externs, and
+// this backend has no pair result kind, so such IR fails closed.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_params: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_result: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_site: [ਪੂਰਨ੩੨; 16384];
@@ -75,11 +82,22 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_builtin_offset: [ਪੂਰਨ੩੨; 3];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_external: [ਤਰਕ; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_count: [ਪੂਰਨ੩੨; 1];
+// Closure-pair construction (v0.12-44) takes the address of an internal
+// worker with a RIP-relative lea whose displacement is patched once
+// every function is defined, exactly like a direct call site. The
+// capture kind (0 = i32, 4 = text) is recorded so patching can reject
+// a worker whose first parameter is not the capture type.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ address_site: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ address_target: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ address_capture: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ address_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_kind: [ਪੂਰਨ੩੨; 9];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_offset: [ਪੂਰਨ੩੨; 9];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ outgoing_frame: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ incoming_site: [ਪੂਰਨ੩੨; 18];
+// Nine parameters of at most three words each (a text-capture
+// closure pair) bound the stack-argument patch sites.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ incoming_site: [ਪੂਰਨ੩੨; 27];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ incoming_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ return_kind: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ is_helper: [ਤਰਕ; 1];
@@ -233,6 +251,18 @@
     ਜੇ (kind >= 6 && kind < 17) || kind == 24 || kind == 29 || (kind >= 33 && kind <= 35) ||
         kind == 39 || (kind >= 43 && kind <= 45) { slots_used[0] = slots_used[0] + 1; }
     ਜੇ kind == 26 || kind == 36 { slots_used[0] = slots_used[0] + 3; }
+    // Closure pairs (v0.12-44): slot kinds 47/49/50/54 hold
+    // {code pointer, i32 capture} in 16 bytes; 48/51/52/55 hold
+    // {code pointer, text descriptor} in 24 bytes. 49/51 are
+    // uninitialized pair allocas, 50/52 initialized ones, and
+    // 54/55 are pairs whose capture insert has not happened yet,
+    // so a partial pair can never be stored, loaded or called.
+    ਜੇ kind == 47 || kind == 49 || kind == 50 || kind == 54 {
+        slots_used[0] = slots_used[0] + 3;
+    }
+    ਜੇ kind == 48 || kind == 51 || kind == 52 || kind == 55 {
+        slots_used[0] = slots_used[0] + 5;
+    }
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -367,13 +397,91 @@
     ਜਦਤੱਕ at < closing {
         ਜੇ count >= 9 { ਵਾਪਸ -1; }
         ਬਦਲ size = 1;
+        ਬਦਲ value = at;
         ਜੇ ਟੁਕੜਾ(rhs, at, 3) == "%x " { size = 2; }
+        // A closure pair is one argument occupying two words
+        // (code pointer + i32 capture) or three (code pointer +
+        // text descriptor); its type spelling contains a comma,
+        // so the operand search must start after the type.
+        ਨਹੀਂਤਾਂ ਜੇ ਟੁਕੜਾ(rhs, at, 12) == "{ ptr,i32 } " {
+            size = 2;
+            value = at + 12;
+        }
+        ਨਹੀਂਤਾਂ ਜੇ ਟੁਕੜਾ(rhs, at, 11) == "{ ptr,%x } " {
+            size = 3;
+            value = at + 11;
+        }
         ਜੇ registers + size <= 6 { registers = registers + size; }
         ਨਹੀਂਤਾਂ { words = words + size; }
-        at = find_byte(rhs, at, 44) + 1;
+        at = find_byte(rhs, value, 44) + 1;
         count = count + 1;
     }
     ਵਾਪਸ words;
+}
+
+// Closure-pair helpers (v0.12-44). A complete pair SSA value has
+// slot kind 47 (i32 capture) or 48 (text capture) and layout
+// code pointer at +0, capture at +8 (a text descriptor occupies
+// +8/+16). Extracting field 0 yields slot kind 53, a code pointer
+// that only an indirect call may consume: it is not a general
+// pointer, so store/return/arithmetic on it fail closed.
+ਕੰਮ emit_closure_part(operand: ਲਿਖਤ, text_capture: ਤਰਕ,
+                      part: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ id = slot_id(operand, 116);
+    ਬਦਲ kind = 47;
+    ਜੇ text_capture { kind = 48; }
+    ਜੇ id < 0 || slot_kind[id] != kind { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ offset = slot_offset[id];
+    ਜੇ part == 0 {
+        load_integer(offset, ਸੱਚ);
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ part == 1 && text_capture {
+        load_integer(offset + 8, ਸੱਚ);
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ part == 1 {
+        load_eax_at(offset + 8);
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ part == 2 && text_capture {
+        load_eax_at(offset + 16);
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਕੰਮ copy_closure(from_offset: ਪੂਰਨ੩੨, to_offset: ਪੂਰਨ੩੨,
+                 text_capture: ਤਰਕ) {
+    load_integer(from_offset, ਸੱਚ);
+    store_integer(to_offset, ਸੱਚ);
+    ਜੇ text_capture {
+        load_integer(from_offset + 8, ਸੱਚ);
+        store_integer(to_offset + 8, ਸੱਚ);
+        load_eax_at(from_offset + 16);
+        store_eax_at(to_offset + 16);
+    } ਨਹੀਂਤਾਂ {
+        load_eax_at(from_offset + 8);
+        store_eax_at(to_offset + 8);
+    }
+}
+
+// The frame offset of a complete pair operand: an SSA value, or a
+// parameter being stored into its alloca at function entry.
+ਕੰਮ closure_source_offset(operand: ਲਿਖਤ, text_capture: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਬਾਈਟ(operand, 1) == 112 {
+        ਰੱਖ parameter = slot_id(operand, 112);
+        ਬਦਲ kind = 6;
+        ਜੇ text_capture { kind = 7; }
+        ਜੇ parameter < 0 || parameter >= param_count[0] ||
+            param_kind[parameter] != kind { ਵਾਪਸ -1; }
+        ਵਾਪਸ param_offset[parameter];
+    }
+    ਰੱਖ id = slot_id(operand, 116);
+    ਬਦਲ kind = 47;
+    ਜੇ text_capture { kind = 48; }
+    ਜੇ id < 0 || slot_kind[id] != kind { ਵਾਪਸ -1; }
+    ਵਾਪਸ slot_offset[id];
 }
 
 ਕੰਮ emit_outgoing_argument(register: ਪੂਰਨ੩੨, word: ਪੂਰਨ੩੨, wide: ਤਰਕ) {
@@ -394,27 +502,39 @@
 }
 
 ਕੰਮ emit_call(rhs: ਲਿਖਤ, ir: ਲਿਖਤ, result: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਬਦਲ start = ਲੰਬਾਈ("call i32 @");
-    ਜੇ result == 2 { start = ਲੰਬਾਈ("call i1 @"); }
-    ਨਹੀਂਤਾਂ ਜੇ result == 3 { start = ਲੰਬਾਈ("call void @"); }
-    ਨਹੀਂਤਾਂ ਜੇ result == 4 { start = ਲੰਬਾਈ("call %x @"); }
+    ਬਦਲ start = ਲੰਬਾਈ("call i32 ");
+    ਜੇ result == 2 { start = ਲੰਬਾਈ("call i1 "); }
+    ਨਹੀਂਤਾਂ ਜੇ result == 3 { start = ਲੰਬਾਈ("call void "); }
+    ਨਹੀਂਤਾਂ ਜੇ result == 4 { start = ਲੰਬਾਈ("call %x "); }
     ਰੱਖ length = ਲੰਬਾਈ(rhs);
     ਰੱਖ opening = find_byte(rhs, start, 40);
     ਜੇ opening >= length || ਬਾਈਟ(rhs, length - 1) != 41 ||
         call_count[0] >= 16384 { ਵਾਪਸ ਝੂਠ; }
-    ਰੱਖ name = ਟੁਕੜਾ(rhs, start, opening - start);
-    ਬਦਲ target = find_import(ir, name);
-    ਰੱਖ external = target >= 0;
+    // The callee is either a direct @name or, for a closure pair
+    // (v0.12-44), an extracted code pointer %tN of slot kind 53.
+    // Any other callee shape (a general pointer, a capture, a
+    // parameter) fails closed instead of calling through it.
+    ਬਦਲ callee = -1;
+    ਬਦਲ target = -1;
+    ਬਦਲ external = ਝੂਠ;
     ਬਦਲ builtin = 0;
-    ਜੇ !external {
-        ਜੇ name == "h1" { builtin = 1; target = 0; }
-        ਨਹੀਂਤਾਂ ਜੇ name == "h5" { builtin = 2; target = 0; }
-        ਨਹੀਂਤਾਂ {
-            ਜੇ ਬਾਈਟ(rhs, start) != 102 { ਵਾਪਸ ਝੂਠ; }
-            target = storage_decimal(rhs, start + 1, opening, 1023);
+    ਜੇ ਬਾਈਟ(rhs, start) == 37 {
+        callee = slot_id(ਟੁਕੜਾ(rhs, start, opening - start), 116);
+        ਜੇ callee < 0 || slot_kind[callee] != 53 { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ ਬਾਈਟ(rhs, start) == 64 {
+        ਰੱਖ name = ਟੁਕੜਾ(rhs, start + 1, opening - start - 1);
+        target = find_import(ir, name);
+        external = target >= 0;
+        ਜੇ !external {
+            ਜੇ name == "h1" { builtin = 1; target = 0; }
+            ਨਹੀਂਤਾਂ ਜੇ name == "h5" { builtin = 2; target = 0; }
+            ਨਹੀਂਤਾਂ {
+                ਜੇ ਬਾਈਟ(rhs, start + 1) != 102 { ਵਾਪਸ ਝੂਠ; }
+                target = storage_decimal(rhs, start + 2, opening, 1023);
+            }
         }
-    }
-    ਜੇ target < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ target < 0 { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ closing = length - 1;
     ਰੱਖ words = call_stack_words(rhs, opening + 1, closing);
     ਜੇ words < 0 || (external && words != 0) { ਵਾਪਸ ਝੂਠ; }
@@ -434,11 +554,16 @@
         ਰੱਖ boolean = ਟੁਕੜਾ(rhs, at, 3) == "i1 ";
         ਰੱਖ string = ਟੁਕੜਾ(rhs, at, 3) == "%x ";
         ਰੱਖ pointer = ਟੁਕੜਾ(rhs, at, 4) == "ptr ";
-        ਜੇ !wide && !boolean && !string && !pointer && ਟੁਕੜਾ(rhs, at, 4) != "i32 " {
+        ਰੱਖ pair = ਟੁਕੜਾ(rhs, at, 12) == "{ ptr,i32 } ";
+        ਰੱਖ text_pair = ਟੁਕੜਾ(rhs, at, 11) == "{ ptr,%x } ";
+        ਜੇ !wide && !boolean && !string && !pointer && !pair &&
+            !text_pair && ਟੁਕੜਾ(rhs, at, 4) != "i32 " {
             ਵਾਪਸ ਝੂਠ;
         }
         ਬਦਲ value = at + 4;
         ਜੇ boolean || string { value = at + 3; }
+        ਜੇ pair { value = at + 12; }
+        ਜੇ text_pair { value = at + 11; }
         ਰੱਖ comma = find_byte(rhs, value, 44);
         ਬਦਲ end = comma;
         ਜੇ end > closing { end = closing; }
@@ -446,10 +571,31 @@
         ਰੱਖ operand = ਟੁਕੜਾ(rhs, value, end - value);
         ਬਦਲ register = -1;
         ਬਦਲ size = 1;
-        ਜੇ string { size = 2; }
+        ਜੇ string || pair { size = 2; }
+        ਜੇ text_pair { size = 3; }
         ਜੇ registers + size <= 6 { register = registers; }
         ਬਦਲ kind = 0;
-        ਜੇ string {
+        ਬਦਲ handled = ਝੂਠ;
+        ਜੇ pair || text_pair {
+            // A closure pair crosses only the internal ABI: an
+            // extern/import callee can never receive one.
+            ਜੇ external { ਵਾਪਸ ਝੂਠ; }
+            ਬਦਲ part = 0;
+            ਬਦਲ part_register = register;
+            ਜਦਤੱਕ part < size {
+                ਜੇ !emit_closure_part(operand, text_pair, part) {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+                ਰੱਖ part_wide = part == 0 || (text_pair && part == 1);
+                emit_outgoing_argument(part_register, word, part_wide);
+                ਜੇ part_register >= 0 { part_register = part_register + 1; }
+                ਨਹੀਂਤਾਂ { word = word + 1; }
+                part = part + 1;
+            }
+            kind = 6;
+            ਜੇ text_pair { kind = 7; }
+            handled = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ ਜੇ string {
             ਜੇ external || !emit_text_part(operand, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
             emit_outgoing_argument(register, word, ਸੱਚ);
             ਜੇ !emit_text_part(operand, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
@@ -466,9 +612,13 @@
             ਜੇ !emit_integer(operand, wide) { ਵਾਪਸ ਝੂਠ; }
             ਜੇ wide { kind = 1; }
         }
-        emit_outgoing_argument(register, word, wide || pointer);
-        ਜੇ register >= 0 { registers = registers + size; }
-        ਨਹੀਂਤਾਂ { word = word + 1; }
+        ਜੇ !handled {
+            emit_outgoing_argument(register, word, wide || pointer);
+            ਜੇ register >= 0 { registers = registers + size; }
+            ਨਹੀਂਤਾਂ { word = word + 1; }
+        } ਨਹੀਂਤਾਂ ਜੇ register >= 0 {
+            registers = registers + size;
+        }
         types = types | (kind << (count * 3 + 4));
         count = count + 1;
         ਜੇ end == closing { at = closing; }
@@ -478,6 +628,19 @@
         }
     }
     ਰੱਖ signature = count | types;
+    ਜੇ callee >= 0 {
+        // Arguments are in place; rax is free. The code pointer
+        // slot is read after the outgoing frame adjustment, which
+        // load_eax_at already accounts for.
+        load_integer(slot_offset[callee], ਸੱਚ);
+        emit(53503, 2); // call rax
+        ਜੇ frame != 0 {
+            emit(12878152, 3); // add rsp,imm32
+            emit(ਜਾਂਚਬਦਲੀ(frame), 4);
+            outgoing_frame[0] = 0;
+        }
+        ਵਾਪਸ ਸੱਚ;
+    }
     ਜੇ external {
         ਜੇ signature != import_params[target] || result != import_result[target] {
             ਵਾਪਸ ਝੂਠ;
@@ -769,7 +932,7 @@
     ਰੱਖ equal = find_byte(ir, at + 2, 61);
     ਰੱਖ prefix = "=private unnamed_addr constant [";
     ਜੇ equal >= end || ਟੁਕੜਾ(ir, equal, ਲੰਬਾਈ(prefix)) != prefix { ਵਾਪਸ -1; }
-    ਰੱਖ id = storage_decimal(ir, at + 2, equal, 2047);
+    ਰੱਖ id = storage_decimal(ir, at + 2, equal, 4095);
     ਜੇ id < 0 || literal_defined[id] { ਵਾਪਸ -1; }
     ਰੱਖ length_at = equal + ਲੰਬਾਈ(prefix);
     ਰੱਖ split = find_byte(ir, length_at, 32);
@@ -851,7 +1014,7 @@
     ਜੇ begins(rhs, base) {
         ਰੱਖ start = ਲੰਬਾਈ(base);
         ਰੱਖ comma = find_byte(rhs, start, 44);
-        ਰੱਖ id = storage_decimal(rhs, start, comma, 2047);
+        ਰੱਖ id = storage_decimal(rhs, start, comma, 4095);
         ਜੇ ਟੁਕੜਾ(rhs, comma, length - comma) != ",0" || id < 0 || !literal_defined[id] {
             ਵਾਪਸ ਝੂਠ;
         }
@@ -940,6 +1103,104 @@
     patch_displacement(nonnull, code_length[0]);
     store_integer(slot_offset[result], ਸੱਚ);
     ਵਾਪਸ ਸੱਚ;
+}
+
+
+// Closure-pair instructions (v0.12-44): construction by two
+// insertvalue steps, whole-pair load from an initialized alloca,
+// and field extracts. Every other pair shape fails closed: a
+// partial pair (capture not yet inserted), an uninitialized
+// alloca load, a non-internal worker address (@pub/@drop/extern/
+// entry), a wrong capture type, or an unknown field.
+ਕੰਮ closure_instruction(rhs: ਲਿਖਤ, result: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ length = ਲੰਬਾਈ(rhs);
+    ਰੱਖ text_capture = begins(rhs, "insertvalue { ptr,%x } ") ||
+        begins(rhs, "load { ptr,%x },ptr ") ||
+        begins(rhs, "extractvalue { ptr,%x } ");
+    ਬਦਲ complete = 47;
+    ਬਦਲ partial = 54;
+    ਬਦਲ init = 50;
+    ਜੇ text_capture { complete = 48; partial = 55; init = 52; }
+    ਜੇ begins(rhs, "insertvalue { ptr,i32 } undef,ptr @") ||
+        begins(rhs, "insertvalue { ptr,%x } undef,ptr @") {
+        ਬਦਲ start = ਲੰਬਾਈ("insertvalue { ptr,i32 } undef,ptr @");
+        ਜੇ text_capture {
+            start = ਲੰਬਾਈ("insertvalue { ptr,%x } undef,ptr @");
+        }
+        ਰੱਖ comma = find_byte(rhs, start, 44);
+        ਜੇ ਟੁਕੜਾ(rhs, comma, length - comma) != ",0" ||
+            ਬਾਈਟ(rhs, start) != 102 ||
+            address_count[0] >= 4096 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ target = storage_decimal(rhs, start + 1, comma, 1023);
+        ਜੇ target < 0 || !reserve_slot(result, partial) { ਵਾਪਸ ਝੂਠ; }
+        emit(363848, 3); // lea rax,[rip+disp32]
+        address_site[address_count[0]] = code_length[0];
+        emit(0, 4);
+        address_target[address_count[0]] = target;
+        address_capture[address_count[0]] = 0;
+        ਜੇ text_capture { address_capture[address_count[0]] = 4; }
+        address_count[0] = address_count[0] + 1;
+        store_integer(slot_offset[result], ਸੱਚ);
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ begins(rhs, "insertvalue { ptr,i32 } ") ||
+        begins(rhs, "insertvalue { ptr,%x } ") {
+        ਬਦਲ start = 24;
+        ਜੇ text_capture { start = 23; }
+        ਰੱਖ comma = find_byte(rhs, start, 44);
+        ਰੱਖ source = slot_id(ਟੁਕੜਾ(rhs, start, comma - start), 116);
+        ਬਦਲ capture_at = comma + 5;
+        ਜੇ text_capture {
+            ਜੇ ਟੁਕੜਾ(rhs, comma, 4) != ",%x " { ਵਾਪਸ ਝੂਠ; }
+            capture_at = comma + 4;
+        } ਨਹੀਂਤਾਂ ਜੇ ਟੁਕੜਾ(rhs, comma, 5) != ",i32 " { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ source < 0 || slot_kind[source] != partial ||
+            ਟੁਕੜਾ(rhs, length - 2, 2) != ",1" ||
+            length - 2 <= capture_at ||
+            !reserve_slot(result, complete) { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ capture = ਟੁਕੜਾ(rhs, capture_at, length - 2 - capture_at);
+        load_integer(slot_offset[source], ਸੱਚ);
+        store_integer(slot_offset[result], ਸੱਚ);
+        ਜੇ text_capture {
+            ਜੇ !emit_text_part(capture, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+            store_integer(slot_offset[result] + 8, ਸੱਚ);
+            ਜੇ !emit_text_part(capture, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+            store_eax_at(slot_offset[result] + 16);
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ !emit_integer(capture, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+            store_eax_at(slot_offset[result] + 8);
+        }
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ begins(rhs, "load { ptr,i32 },ptr ") ||
+        begins(rhs, "load { ptr,%x },ptr ") {
+        ਬਦਲ start = 21;
+        ਜੇ text_capture { start = 20; }
+        ਰੱਖ source = slot_id(ਟੁਕੜਾ(rhs, start, length - start), 118);
+        ਜੇ source < 0 || slot_kind[source] != init ||
+            !reserve_slot(result, complete) { ਵਾਪਸ ਝੂਠ; }
+        copy_closure(slot_offset[source], slot_offset[result],
+                     text_capture);
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ begins(rhs, "extractvalue { ptr,i32 } ") ||
+        begins(rhs, "extractvalue { ptr,%x } ") {
+        ਬਦਲ start = 25;
+        ਜੇ text_capture { start = 24; }
+        ਰੱਖ comma = find_byte(rhs, start, 44);
+        ਰੱਖ source = slot_id(ਟੁਕੜਾ(rhs, start, comma - start), 116);
+        ਰੱਖ field = ਟੁਕੜਾ(rhs, comma, length - comma);
+        ਜੇ source < 0 || slot_kind[source] != complete { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ field == ",0" {
+            ਵਾਪਸ literal_slot(result, 53, slot_offset[source]);
+        }
+        ਜੇ field != ",1" { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ text_capture {
+            ਵਾਪਸ literal_slot(result, 26, slot_offset[source] + 8);
+        }
+        ਵਾਪਸ literal_slot(result, 3, slot_offset[source] + 8);
+    }
+    ਵਾਪਸ ਝੂਠ;
 }
 
 ਕੰਮ emit_storage_displacement(offset: ਪੂਰਨ੩੨, readonly: ਤਰਕ) -> ਤਰਕ {
@@ -1136,7 +1397,7 @@
         ਵਾਪਸ ਸੱਚ;
     }
     ਜੇ begins(operand, "@s") {
-        ਰੱਖ literal = storage_decimal(operand, 2, ਲੰਬਾਈ(operand), 2047);
+        ਰੱਖ literal = storage_decimal(operand, 2, ਲੰਬਾਈ(operand), 4095);
         ਜੇ literal < 0 || !literal_defined[literal] { ਵਾਪਸ ਝੂਠ; }
         emit(363848, 3); // lea rax,[rip+disp32]
         ਵਾਪਸ emit_storage_displacement(literal_offset[literal], ਸੱਚ);
@@ -1558,6 +1819,28 @@
 
 ਕੰਮ emit_store(line: ਲਿਖਤ) -> ਤਰਕ {
     ਰੱਖ length = ਲੰਬਾਈ(line);
+    ਜੇ begins(line, "store { ptr,i32 } ") ||
+        begins(line, "store { ptr,%x } ") {
+        ਰੱਖ text_capture = begins(line, "store { ptr,%x } ");
+        ਬਦਲ start = 18;
+        ਜੇ text_capture { start = 17; }
+        ਰੱਖ comma = find_byte(line, start, 44);
+        ਜੇ ਟੁਕੜਾ(line, comma, 5) != ",ptr " { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ from = closure_source_offset(
+            ਟੁਕੜਾ(line, start, comma - start), text_capture);
+        ਰੱਖ dest = slot_id(
+            ਟੁਕੜਾ(line, comma + 5, length - comma - 5), 118);
+        ਬਦਲ uninit = 49;
+        ਬਦਲ init = 50;
+        ਜੇ text_capture { uninit = 51; init = 52; }
+        ਜੇ from < 0 || dest < 0 ||
+            (slot_kind[dest] != uninit && slot_kind[dest] != init) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        copy_closure(from, slot_offset[dest], text_capture);
+        slot_kind[dest] = init;
+        ਵਾਪਸ ਸੱਚ;
+    }
     ਜੇ begins(line, "store float ") || begins(line, "store double ") {
         ਵਾਪਸ float_memory(line, 0, ਸੱਚ);
     }
@@ -1645,12 +1928,14 @@
 }
 
 ਕੰਮ discarded_call_kind(line: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
-    ਜੇ begins(line, "call i32 @") { ਵਾਪਸ 0; }
-    ਜੇ begins(line, "call i64 @") { ਵਾਪਸ 1; }
-    ਜੇ begins(line, "call i1 @") { ਵਾਪਸ 2; }
-    ਜੇ begins(line, "call void @") { ਵਾਪਸ 3; }
-    ਜੇ begins(line, "call %x @") { ਵਾਪਸ 4; }
-    ਜੇ begins(line, "call ptr @") { ਵਾਪਸ 5; }
+    // Direct (@name) and closure-indirect (%tN) callees alike;
+    // emit_call validates the callee shape itself.
+    ਜੇ begins(line, "call i32 ") { ਵਾਪਸ 0; }
+    ਜੇ begins(line, "call i64 ") { ਵਾਪਸ 1; }
+    ਜੇ begins(line, "call i1 ") { ਵਾਪਸ 2; }
+    ਜੇ begins(line, "call void ") { ਵਾਪਸ 3; }
+    ਜੇ begins(line, "call %x ") { ਵਾਪਸ 4; }
+    ਜੇ begins(line, "call ptr ") { ਵਾਪਸ 5; }
     ਵਾਪਸ -1;
 }
 
@@ -1666,6 +1951,12 @@
     ਰੱਖ name = ਟੁਕੜਾ(line, 0, equal);
     ਰੱਖ rhs = ਟੁਕੜਾ(line, equal + 1, length - equal - 1);
     ਜੇ rhs == "alloca ptr" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 34); }
+    ਜੇ rhs == "alloca { ptr,i32 }" {
+        ਵਾਪਸ reserve_slot(slot_id(name, 118), 49);
+    }
+    ਜੇ rhs == "alloca { ptr,%x }" {
+        ਵਾਪਸ reserve_slot(slot_id(name, 118), 51);
+    }
     ਜੇ rhs == "alloca i32" {
         ਜੇ !begins(name, "%t") { ਵਾਪਸ reserve_slot(slot_id(name, 118), 1); }
         // The hosted text ABI uses a temporary i32 out parameter.
@@ -1703,6 +1994,10 @@
     ਜੇ begins(rhs, "sitofp ") { ਵਾਪਸ int_to_float(rhs, result); }
     ਜੇ begins(rhs, "insertvalue %x ") || begins(rhs, "load %x,ptr ") ||
         begins(rhs, "extractvalue %x ") { ਵਾਪਸ literal_instruction(rhs, result); }
+    ਜੇ begins(rhs, "insertvalue { ptr,") || begins(rhs, "load { ptr,") ||
+        begins(rhs, "extractvalue { ptr,") {
+        ਵਾਪਸ closure_instruction(rhs, result);
+    }
     ਜੇ begins(rhs, "getelementptr i8,ptr ") && ਟੁਕੜਾ(rhs, 21, 2) != "@g" {
         ਵਾਪਸ emit_pointer_index(rhs, result);
     }
@@ -1842,18 +2137,18 @@
         ਵਾਪਸ emit_checked_arithmetic(rhs, result, ਸੱਚ);
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call { i8,i1 } @llvm.u") {
         ਵਾਪਸ emit_checked_byte_arithmetic(rhs, result);
-    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call i32 @") || begins(rhs, "call i64 @") {
-        ਰੱਖ wide = begins(rhs, "call i64 @");
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call i32 ") || begins(rhs, "call i64 ") {
+        ਰੱਖ wide = begins(rhs, "call i64 ");
         ਬਦਲ result_kind = 0;
         ਜੇ wide { kind = 8; result_kind = 1; }
         ਜੇ !emit_call(rhs, ir, result_kind) { ਵਾਪਸ ਝੂਠ; }
-    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call i1 @") {
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call i1 ") {
         ਜੇ !emit_call(rhs, ir, 2) { ਵਾਪਸ ਝੂਠ; }
         kind = 4;
-    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call ptr @") {
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call ptr ") {
         ਜੇ !emit_call(rhs, ir, 5) { ਵਾਪਸ ਝੂਠ; }
         kind = 33;
-    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call %x @") {
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call %x ") {
         ਜੇ !emit_call(rhs, ir, 4) || !reserve_slot(result, 26) { ਵਾਪਸ ਝੂਠ; }
         store_integer(slot_offset[result], ਸੱਚ);
         emit(53385, 2); // mov eax,edx
@@ -2064,6 +2359,21 @@
         }
         i = i + 1;
     }
+    // Closure worker addresses: the worker must be defined in
+    // this object and its first parameter must be the capture
+    // type recorded at construction.
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < address_count[0] {
+        ਰੱਖ target = address_target[j];
+        ਜੇ !function_defined[target] { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ signature = function_params[target];
+        ਜੇ (signature & 15) < 1 ||
+            ((signature >> 4) & 7) != address_capture[j] {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        patch_displacement(address_site[j], function_offset[target]);
+        j = j + 1;
+    }
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -2093,6 +2403,8 @@
     ਜੇ (left == 31 && right == 32) || (left == 32 && right == 31) { ਵਾਪਸ 31; }
     ਜੇ (left == 34 && right == 35) || (left == 35 && right == 34) { ਵਾਪਸ 34; }
     ਜੇ (left == 36 && right == 37) || (left == 37 && right == 36) { ਵਾਪਸ 36; }
+    ਜੇ (left == 49 && right == 50) || (left == 50 && right == 49) { ਵਾਪਸ 49; }
+    ਜੇ (left == 51 && right == 52) || (left == 52 && right == 51) { ਵਾਪਸ 51; }
     ਵਾਪਸ 0;
 }
 
@@ -2974,9 +3286,13 @@
         ਬਦਲ boolean = ਟੁਕੜਾ(ir, at, 19) == "i1 noundef zeroext ";
         ਬਦਲ string = ਟੁਕੜਾ(ir, at, 11) == "%x noundef ";
         ਬਦਲ pointer = ਟੁਕੜਾ(ir, at, 12) == "ptr noundef ";
+        ਬਦਲ pair = ਟੁਕੜਾ(ir, at, 20) == "{ ptr,i32 } noundef ";
+        ਬਦਲ text_pair = ਟੁਕੜਾ(ir, at, 19) == "{ ptr,%x } noundef ";
         ਬਦਲ name = at + 12;
         ਜੇ boolean { name = at + 19; }
         ਨਹੀਂਤਾਂ ਜੇ string { name = at + 11; }
+        ਨਹੀਂਤਾਂ ਜੇ pair { name = at + 20; }
+        ਨਹੀਂਤਾਂ ਜੇ text_pair { name = at + 19; }
         ਬਦਲ integer = ਟੁਕੜਾ(ir, at, 12) == "i32 noundef ";
         ਜੇ public_abi {
             wide = ਟੁਕੜਾ(ir, at, 4) == "i64 ";
@@ -2984,10 +3300,15 @@
             string = ਟੁਕੜਾ(ir, at, 3) == "%x ";
             pointer = ਟੁਕੜਾ(ir, at, 4) == "ptr ";
             integer = ਟੁਕੜਾ(ir, at, 4) == "i32 ";
+            pair = ਟੁਕੜਾ(ir, at, 12) == "{ ptr,i32 } ";
+            text_pair = ਟੁਕੜਾ(ir, at, 11) == "{ ptr,%x } ";
             name = at + 4;
             ਜੇ boolean || string { name = at + 3; }
+            ਜੇ pair { name = at + 12; }
+            ਜੇ text_pair { name = at + 11; }
         }
-        ਜੇ param_count[0] >= 9 || (!wide && !boolean && !string && !pointer && !integer) {
+        ਜੇ param_count[0] >= 9 || (!wide && !boolean && !string &&
+            !pointer && !integer && !pair && !text_pair) {
             ਵਾਪਸ -1;
         }
         ਰੱਖ comma = find_byte(ir, name, 44);
@@ -3010,10 +3331,39 @@
         param_kind[param_count[0]] = 0;
         ਜੇ !ssa { slots_used[0] = slots_used[0] + 1; }
         ਬਦਲ size = 1;
-        ਜੇ string { size = 2; }
+        ਜੇ string || pair { size = 2; }
+        ਜੇ text_pair { size = 3; }
         ਬਦਲ register = -1;
         ਜੇ registers + size <= 6 { register = registers; }
-        ਜੇ string {
+        ਜੇ pair || text_pair {
+            // Internal closure-pair ABI (v0.12-44): the pair's
+            // words arrive in consecutive registers, or all on
+            // the stack when they do not fit, matching emit_call.
+            ਬਦਲ part = 0;
+            ਬਦਲ part_register = register;
+            ਜਦਤੱਕ part < size {
+                ਰੱਖ part_wide = part == 0 || (text_pair && part == 1);
+                emit_incoming_argument(part_register, part_wide);
+                ਜੇ part == 0 { store_integer(offset, ਸੱਚ); }
+                ਨਹੀਂਤਾਂ ਜੇ part == 1 && text_pair {
+                    store_integer(offset + 8, ਸੱਚ);
+                } ਨਹੀਂਤਾਂ ਜੇ part == 1 {
+                    store_eax_at(offset + 8);
+                } ਨਹੀਂਤਾਂ {
+                    store_eax_at(offset + 16);
+                }
+                ਜੇ part_register >= 0 {
+                    part_register = part_register + 1;
+                }
+                part = part + 1;
+            }
+            param_kind[param_count[0]] = 6;
+            slots_used[0] = slots_used[0] + 3;
+            ਜੇ text_pair {
+                param_kind[param_count[0]] = 7;
+                slots_used[0] = slots_used[0] + 2;
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ string {
             emit_incoming_argument(register, ਸੱਚ);
             store_integer(offset, ਸੱਚ);
             ਜੇ register >= 0 { register = register + 1; }

@@ -5,23 +5,123 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 148 cases): **142 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 187 cases): **181 covered, 6 partial, 0 deferred.**
+Five/six-capture owned spawn (v0.12-46, CI pending): ਸੌਂਪਚਲਾਓ੫/ਸੌਂਪਚਲਾਓ੬ (alias ਮੁੱਲਚਲਾਓ੫/ਮੁੱਲਚਲਾਓ੬, PROPOSED) panj/chhe owned ਪੂਰਨ੩੨ capture ikko malloc box (20/24 byte) vich, v0.12-32 wala hi heap-box raah, trampoline load karke box exactly ik vaar free karda hai, checker fail-closed, box5-spawn fixture exit 42, emitter parity differential;
+native-backend closure-pair parity (v0.12-44, CI pending): Nirmal-written x86-64 backend hun {code pointer, capture} pair construct/copy/pass (register ja stack words) te capture-first indirect call karda hai, partial pair/public-extern worker/float-8-16-bit shapes fail-closed reject;
+Droppable-element container ਸਫਾਈਸੂਚੀ landed (v0.12-45, CI pending): concrete ਮਾਲਕਬਲਾਕ move-only heap-block owner (registry-guarded ਸਫਾਈ destructor, exactly-once free, observable drop count/tag) in a resizing 16-instance handle Vec over the static heap — push/set consume the element, overwrite/remove/pop/clear/free drop stored elements exactly once; generic droppable Vec/HashMap still checker-rejected and not claimed.
+  ਯਾਦਛੱਡੋ sirf ਅਸੁਰੱਖਿਅਤ andar. Concurrency subset (v0.4-19): ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ native threads + ਪਰਮਾਣੂਵਧਾਓ fetch-add; threaded module vich plain/volatile storage access reject, storage sirf atomics naal (safe code, --single-core lod nahi). Owned-capture spawn (v0.12-22): ਸੌਂਪਚਲਾਓ(ਕੰਮ, value) (alias ਮੁੱਲਚਲਾਓ, spellings PROPOSED) ik owned ਪੂਰਨ੩੨ capture by-value thread nu dinda hai (pthread arg register, koi allocation/borrow nahi); checker fail-closed — text/ref/raw/droppable capture, galat wor
+Resizing text-key HashMap ਲਿਖਤਵਧਦੀਨਕਸ਼ਾ<V> landed (v0.12-41, CI pending): 8-instance handle API, cap 16 doubling resize+rehash to 32768 ceiling, tombstones, ਲਿਖਤ keys by byte equality (borrowed views — caller keeps key bytes alive; owned key copy not claimed), scalar/text/plain-struct values, droppable/ਸੀਬਣਤਰ V checker-rejected, fail-closed invalid/wrong-size-V/double-free/full-table; hosted allocation backing, no freestanding/kernel claim.
+Formatter slice 5 (v0.12-35): declaration/match item-per-line canonicalization, fail-closed to slice 4, idempotent. Formatter slice 6 (v0.12-43, CI pending): comment attachment canonicalization + preservation — every comment classified leading/trailing/inline/detached/dangling from line context (trivia model in the formatter; the lexer drops comments before the parser, so the AST carries none), a block-comment run at a split boundary moves with the following statement/declaration/item/arm only when a classifiable token follows on the line and otherwise attaches trailing (`x = 1; /*c*/` stays, `x: T, /*c*/ }` keeps the comment on the item line), blank lines next to an own-line comment group cap at one with leading groups kept glued and detached groups kept detached, leading blank lines removed, block-comment interior blanks untouched, and the exact comment/literal text sequence verified against the slice-1 text with fail-closed fallback. Full AST re-print, line joining/wrapping, splitting
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
 recorded (v0.12-01..03). Phase 4 lib/alloc (allocator/arena/
 Vec/HashMap/HashSet multi-instance resize, i32) + lib/std hosted
-slice (args/file/path/IO) landed (v0.12-04..06); generic-over-T
-containers not claimed. Phase 5 hosted hooks landed:
+slice (args/file/path/IO) landed (v0.12-04..06); generic bounded
+ਸੂਚੀ<T> cap-16 by-value landed (v0.12-18); ਆਕਾਰ(T) for
+scalar/text/plain-struct/generic types + resizing
+ਵਧਦੀਸੂਚੀ<T> for integer/ਅੱਖਰ scalar T landed (v0.12-24;
+plain ਬਣਤਰ layout defined field order/natural alignment,
+text/struct/droppable resizing Vec not claimed); generic bounded
+ਸੀਮਤਨਕਸ਼ਾ<K, V> HashMap cap-16 by-value (integer/ਅੱਖਰ keys,
+scalar/text/struct values, fail-closed full/missing/corrupt)
+added (v0.12-28; resizing generic HashMap and text/struct
+keys not claimed); keys not claimed); text/struct Vec extension (v0.12-30):
+raw-storage-copy resizing ਵਧਦੀਸੂਚੀ<T> for ਲਿਖਤ/struct T
+recorded blocked at v0.12-30 (scalar-only pointers/storage,
+no cast, ਜਾਂਚਬਦਲੀ numeric-only — bits unreachable; the
+pointer half is lifted by v0.12-36 below and the cast
+by v0.12-38, struct storage still absent), bounded
+alternative landed instead: chunked ਵੱਡੀਸੂਚੀ<T> cap-256
+by-value for copyable text/struct T (droppable T
+checker-rejected) plus concrete resizing ਲਿਖਤਵਧਦੀਸੂਚੀ
+over [ਲਿਖਤ; 8192] storage; droppable elements not
+claimed. Resizing generic struct/text Vec
+ਪਤਾਵਧਦੀਸੂਚੀ<T> landed (v0.12-38, CI pending): ਜਾਂਚਬਦਲੀ
+pointer cast (exclusive raw <-> exclusive raw,
+exclusive raw <-> ਕੁਦਰਤੀਆਕਾਰ, unsafe-only, checker+
+LLVM+emitter parity) turns ਯਾਦਵੰਡ's *ਬਦਲ ਕੁਦਰਤੀ੮ into
+*ਬਦਲ T; 16-instance handle API mirroring scalar
+ਵਧਦੀਸੂਚੀ<T>, cap 4 doubling whole-value copy,
+fail-closed invalid/wrong-size-T/double-free/full-table,
+droppable/ਸੀਬਣਤਰ/ਚੋਣ T checker-rejected. Backing is
+hosted ਯਾਦਵੰਡ allocation, not the static heap, so no
+freestanding/kernel claim for this form; resizing
+text/struct HashMap still not claimed. Resizing generic HashMap
+ਵਧਦੀਨਕਸ਼ਾ<K, V> (integer/ਅੱਖਰ scalar key/value over
+heap cells, doubling resize+rehash, tombstones,
+fail-closed) plus bounded text-key ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>
+cap-16 by-value (byte equality + lib/core djb2 byte
+hash, scalar/text/struct values, droppable rejected)
+landed (v0.12-34; resizing text/struct/droppable
+entries and resizing text-key map not claimed). Phase 5 hosted hooks landed: Phase 5 hosted hooks landed:
 env/time/random/process builtins + lib/std wrappers,
-fail-closed, emitter parity (v0.12-07); multi-argument
-process spawning not claimed. C ABI bool/text/C-layout aggregate export implemented with
-classification table + C-fixture differential (v0.11-05 covered).
-Versioning/stability policy Ramanpreet ne 2026-12-19 nu approve
-kiti; published policy `docs/STABILITY.md` hai (koi stable
-release/vaada nahi). Conformance row v0.11-06 merged-policy
-evidence (PR #431 merged fb36ea7b, green CI) verify karke row
-v0.11-06 covered hai.
+fail-closed, emitter parity (v0.12-07). Bounded
+multi-argument process spawning landed:
+`ਹੁਕਮਚਲਾਓ੪(path, arg1, arg2, arg3, arg4)` (spelling
+PROPOSED, up to four argv entries, trailing empty =
+absent, empty-before-non-empty gap = -1 no spawn, no
+shell/PATH/splitting; v0.12-15); variadic/argv-aggregate
+and empty argv entries not claimed. Networking loopback slice landed: TCP 127.0.0.1-only hooks + lib/net, fail-closed, emitter parity (v0.12-13); DNS/TLS/UDP/IPv6/non-loopback not claimed. Package manager slice 1 landed: nirmal new + pkg check, offline local path deps, deterministic nirmal.lock (v0.12-14). Package build integration slice 2 (v0.12-40, CI pending): nirmal pkg build/run resolve the same offline graph, verify-or-write the lockfile with stale-lock fail-closed (re-lock is the explicit pkg check step), link the root entry module with every dependency entry module through the existing module linker/build pipeline (root first, deps sorted by name; ਮੋਡੀਊਲ declaration + unique module names required with deps), default output target/<name>, pkg run forwards args after -- and propagates the exit code; no registry/network/publishing, version ranges, workspaces/features/dev-deps/scripts, pkg test, separate compilation or incremental rebuild claimed. Aggregate fields landed:
+raw-pointer/text/nested struct fields with ownership
+rules (v0.12-08); generic container API not yet claimed. C ABI bool/text/C-layout aggregate export implemented with
+classification table + C-fixture differential (v0.11-05 covered);
+reverse Nirmal->C aggregate calls landed (v0.12-19, eightbyte
+coercion <=16B, byval/sret >16B, C-fixture differential);
+packed-shape export coercion landed (v0.12-20, export wrapper
+mirrors the reverse eightbyte coercion for {ਪੂਰਨ੩੨,ਪੂਰਨ੩੨}/
+{ਦਸ਼ਮਲਵ੩੨,ਦਸ਼ਮਲਵ੩੨}/{ਦਸ਼ਮਲਵ੩੨,ਪੂਰਨ੩੨} param+result,
+C-caller differential); emitter aggregate export landed (v0.12-23, differential cabi-export C-caller both IRs); emitter reverse parity landed (v0.12-33, differential cabi-reverse C-callee both IRs).
+LSP slice 5 landed: `nirmal lsp` stdio JSON-RPC, hand-written
+zero-dependency, diagnostics (v0.12-12) plus single-document
+hover/definition/completion (v0.12-17), plus cross-file
+hover/definition resolving top-level declarations in sibling
+`.nirmal` files in the open document's directory, read from
+disk, capped at 128 files / 1 MiB each, ambiguous duplicates
+and directory escapes fail closed to null (v0.12-21), plus
+field/variant/qualified hover/definition — struct field
+`x.field` when the receiver type is lexically determinable
+(annotation, struct-literal/call-return inference, copy/field
+chain), enum variant `ਚੋਣ::ਰੂਪ` including generic
+`ਚੋਣ<ਕਿਸਮ>::ਰੂਪ`, and qualified `ਮੋਡੀਊਲ::ਨਾਂ` /
+`ਮੋਡੀਊਲ::ਚੋਣ::ਰੂਪ` for the own or an imported sibling
+module with private/missing/ambiguous failing closed to null
+(v0.12-26), plus member completion after `.`/`::` — the
+fields of a lexically determinable receiver struct type,
+the variants of an enum (generic and qualified included),
+and the items of the own or an imported sibling module
+(public only across a module boundary, `ਬਾਹਰੀ` interface
+names as fallback), prefix-filtered with `.`/`:` trigger
+characters and failing closed to an empty list on
+unknown/ambiguous/private/missing-import (v0.12-31);
+ordinary cross-file completion,
+subdirectory/module following beyond the sibling scan,
+ਮਿਲਾਨ arm variant resolution, built-in ਨਤੀਜਾ/ਚੋਣਵਾਂ variants
+and an editor session not claimed. Formatter slice 4
+added (CI green 559e1fa6): brace-depth re-indentation
+(4 spaces/level, v0.12-16) plus token-aware spacing —
+binary operators spaced, unary/borrow prefixes and
+generic angles tight, comma/semicolon/colon/dot/`::`
+canonical, literal and comment contents verbatim,
+interior whitespace and blank lines collapsed, exactly
+one trailing newline (v0.12-25) — plus
+statement/declaration-per-line splitting: a new line
+after a top-level (outside parentheses/brackets, any
+brace depth) `;`-terminated statement/declaration and
+after a `}` followed by a statement/declaration, at
+the segment's brace indent, literal/comment-safe,
+continuations (`} ਨਹੀਂਤਾਂ {`, `};`/`},`/`})`, operator
+after `}`, trailing line comment, empty `;;`) never
+split, idempotent (v0.12-29, CI green 559e1fa6); unbalanced
+braces/parens/brackets, unterminated literal/comment
+or an unrecognized character falls back to the slice-3
+fail-safe (slice-1 normalization only), and an
+unclassifiable boundary keeps the slice-3 rendering;
+Formatter slice 5 (v0.12-35): declaration/match item-per-line canonicalization, fail-closed to slice 4, idempotent. Full AST re-print, line joining/wrapping, splitting
+after `{`, comma-separated items and continuation-line
+alignment not claimed. Versioning/stability policy Ramanpreet approved 2026-12-19,
+published `docs/STABILITY.md` (PR #431/#432, row v0.11-06
+covered; no stable release declared).
 Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring, C19 clause-scoped negation ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ" = show) + sawaal/shart/taali/reported-Roman abstain guard. Bacha: per-boli native verification (01/02/03/17 partial harness, native pending) — fixture pass coverage da daava nahi.
 License: Apache-2.0. Koi stable release nahi — experimental hai.
 
@@ -39,7 +139,7 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
 ## Baneya hai (evidence naal)
 
 - **Compiler (Rust):** Gurmukhi source → LLVM IR → Clang native x86-64 Linux program.
-  Commands: `check`, `emit-ir`, `emit-obj`, `build`.
+  Commands: `check`, `fmt`, `lsp`, `emit-ir`, `emit-obj`, `build`.
   Functions, immutable UTF-8 text (ਲਿਖਤ), input/output, Gurmukhi digits chalde ne.
   Integer widths ਪੂਰਨ੮/੧੬/੩੨/੬੪ + ਕੁਦਰਤੀ੮/੧੬/੩੨/੬੪ + ਪੂਰਨਆਕਾਰ/ਕੁਦਰਤੀਆਕਾਰ
   (x86-64 te 64-bit) native LLVM width te, literal range-check, koi implicit
@@ -56,7 +156,7 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
   (i1 live-flag, non-droppable te zero cost). Allocation ਯਾਦਵੰਡ (alias ਥਾਂਵੰਡ,
   syntax PROPOSED): ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> result, zero/PTRDIFF_MAX-to-vadda/
   allocator-null failure explicit ਕੁਝਨਹੀਂ variant hai (trap/silent null nahi),
-  ਯਾਦਛੱਡੋ sirf ਅਸੁਰੱਖਿਅਤ andar. Concurrency subset (v0.4-19): ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ native threads + ਪਰਮਾਣੂਵਧਾਓ fetch-add; threaded module vich plain/volatile storage access reject, storage sirf atomics naal (safe code, --single-core lod nahi). DMA ownership (v0.6-19): ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ T) -> ਡੀਐਮਏ<T> move-only token (aliases ਯੰਤਰਸੌਂਪੋ/ਯੰਤਰਬਫਰ, syntax PROPOSED); token jinda hunde owner read/assign/re-borrow reject, ਡੀਐਮਏਮੁਕੰਮਲ completion (acquire fence) &ਬਦਲ T vapas dinda hai; device programming/mapping/cache maintenance platform obligation hai.
+  ਯਾਦਛੱਡੋ sirf ਅਸੁਰੱਖਿਅਤ andar. Concurrency subset (v0.4-19): ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ native threads + ਪਰਮਾਣੂਵਧਾਓ fetch-add; threaded module vich plain/volatile storage access reject, storage sirf atomics naal (safe code, --single-core lod nahi). Owned-capture spawn (v0.12-22): ਸੌਂਪਚਲਾਓ(ਕੰਮ, value) (alias ਮੁੱਲਚਲਾਓ, spellings PROPOSED) ik owned ਪੂਰਨ੩੨ capture by-value thread nu dinda hai (pthread arg register, koi allocation/borrow nahi); checker fail-closed — text/ref/raw/droppable capture, galat worker shape, interrupt context, te ਵੰਡਚਲਾਓ naal mixing reject; value-spawn fixture exit 42 O0/O2 CI, emitter parity differential match (KNOWN_GAPS khaali, known_gap=0), native parity claim nahi. Multi-capture owned spawn (v0.12-27): ਸੌਂਪਚਲਾਓ੨(ਕੰਮ, a, b) (alias ਮੁੱਲਚਲਾਓ੨, spellings PROPOSED, digit suffix ਹੁਕਮਚਲਾਓ੪ precedent) do owned ਪੂਰਨ੩੨ capture by-value thread nu dinda hai — dono spawner vich evaluate, ikko pthread arg word vich pack (pahla hethle 32 bit, dooja utle 32 bit, negative bit-exact), generated trampoline unpack karda hai, koi allocation/borrow nahi; checker fail-closed v0.12-22 barabar (galat worker shape, text/ref/bool capture kise vi position, interrupt context direct+transitive, ਵੰਡਚਲਾਓ naal mixing dono order, namesake har spelling layi alag); pair-spawn fixture exit 42 O0/O2 CI (i32 extremes dono position), emitter parity differential match (KNOWN_GAPS khaali, known_gap=0), native parity claim nahi. Three/four-capture owned spawn (v0.12-32): ਸੌਂਪਚਲਾਓ੩/ਸੌਂਪਚਲਾਓ੪ (alias ਮੁੱਲਚਲਾਓ੩/ਮੁੱਲਚਲਾਓ੪, PROPOSED) tin/char owned ਪੂਰਨ੩੨ capture ikko malloc box vich, trampoline load karke box exactly ik vaar free karda hai, checker fail-closed, box-spawn fixture exit 42, emitter parity. Owned text capture spawn (v0.12-37): ਸੌਂਪਚਲਾਓਲਿਖਤ heap-boxed text byte copy, trampoline frees box once after worker. Closures slice 1 (v0.12-39) landed; 5+-capture/owned ref transfer bacha hai. DMA ownership (v0.6-19): ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ T) -> ਡੀਐਮਏ<T> move-only token (aliases ਯੰਤਰਸੌਂਪੋ/ਯੰਤਰਬਫਰ, syntax PROPOSED); token jinda hunde owner read/assign/re-borrow reject, ਡੀਐਮਏਮੁਕੰਮਲ completion (acquire fence) &ਬਦਲ T vapas dinda hai; device programming/mapping/cache maintenance platform obligation hai.
   Checked conversion ਜਾਂਚਬਦਲੀ (alias ਪਰਖਬਦਲੀ) — spelling PROPOSED hai,
   target context to aunda hai, guess nahi; NaN/inf/out-of-range trap karda
   hai jado tak ਨਤੀਜਾ (v0.5) value vich failure na deve.
@@ -68,7 +168,16 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
 - **Diagnostics:** stable codes ਗ਼ਲਤੀ[E001–E004, E101–E118] + Punjabi ਸੁਝਾਅ hints +
   file:line:akhar span/caret (checker errors samet, PR #12/#16 merged;
   `docs/DIAGNOSTICS.md`). Phase 2 corpus test har 22 code di
-  reachability + Punjabi hint CI vich prove karda hai. Formatter/LSP agla kadam hai.
+  reachability + Punjabi hint CI vich prove karda hai. Formatter slice 1+2+3+4
+  (v0.12-11, v0.12-16, v0.12-25, v0.12-29 CI green 559e1fa6:
+  whitespace normalization + brace-depth re-indentation +
+  token-aware spacing + statement/declaration-per-line
+  splitting, unbalanced file te slice-1 fallback) te LSP
+  slice 1+2+3+4+5 (v0.12-12 diagnostics, v0.12-17 single-document
+  hover/definition/completion, v0.12-21 sibling-file
+  hover/definition, v0.12-26 field/variant/qualified
+  hover/definition, v0.12-31 member completion) ban gaye ne; AST re-print
+  formatter agla kadam hai.
 - **Fuzz CI (Phase 2):** `.github/workflows/fuzz.yml` deterministic
   seed 20261219, 300 case x check+emit-ir (token soup, mutated
   fixtures, random bytes); panic/signal/timeout/rc>1 te fail,
@@ -150,6 +259,19 @@ Not scoped out — CI can prove these, they stay Phase 2 work:
   bookkeeping nahi). Raw pointers *T / *ਬਦਲ T + ਅਸੁਰੱਖਿਅਤ { } unsafe block
   vi chalde ne: deref/arithmetic/raw-to-reference sirf unsafe andar,
   ਖਾਲੀਪਤਾ null, native ptr codegen (docs/PERFORMANCE.md experiment 1).
+  v0.12-36 (CI pending): raw inner hun scalar ton vadh ke
+  ਲਿਖਤ ate plain ਬਣਤਰ (non-droppable, non-ਸੀਬਣਤਰ) vi hai —
+  *ਬਣਤਰ/*ਬਦਲ ਬਣਤਰ/*ਲਿਖਤ/*ਬਦਲ ਲਿਖਤ spelling, aggregate/text
+  local da address-of, whole-value deref load/store ate
+  pointer arithmetic sirf unsafe andar, fail-closed
+  (droppable/ਸੀਬਣਤਰ/ਚੋਣ/reference inner reject; safe
+  &ਬਣਤਰ/&ਲਿਖਤ haje vi reject), checker+LLVM+emitter parity
+  differential synthetic cases naal (known_gap=0), fixture
+  raw-aggregate-pointer exit 42. C ABI aggregate/text raw
+  pointer ate native parity claim nahi; resizing generic
+  struct/text Vec v0.12-38 vich ਪਤਾਵਧਦੀਸੂਚੀ<T> naal
+  aaya (upar vekho), resizing text/struct HashMap haje
+  claim nahi.
   Reborrow (C05, syntax PROPOSED): &*r / &ਬਦਲ *r child borrow,
   parent suspended while child lives, shared+shared coexist,
   exclusive parameter reborrowed repeatedly without move,

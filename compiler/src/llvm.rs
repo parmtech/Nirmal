@@ -4,12 +4,14 @@
 use crate::check::{
     asm_template, atomic_order, builtin, check_module, entry_index, hardware, is_alloc,
     is_checked_conversion,
-    is_dma_complete, is_dma_transfer, is_free, is_join, is_lock_acquire, is_lock_op, is_lock_release, is_lock_try, is_partition_spawn, is_prefetch, is_quota_alloc, is_spawn, is_spin_hint, partitioned_spawns,
+    is_dma_complete, is_dma_transfer, is_free, is_join, is_lock_acquire, is_lock_op, is_lock_release, is_lock_try, is_pair_spawn, is_partition_spawn, is_prefetch, is_quota_alloc, is_spawn, is_spin_hint, is_text_spawn, is_value_spawn, partitioned_spawns, value_spawn_captures,
     minmax, register_name, Builtin,
     Hardware,
 };
-use crate::parser::{EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use crate::parser::{
+    layout_info, struct_layout_info, EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty,
+};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::{self, Write};
 use std::cell::Cell;
 
@@ -323,9 +325,28 @@ struct TextSupport<'a> {
     fileappend: bool,
     args: bool,
     hosted: bool,
+    net: bool,
     alloc: bool,
     free: bool,
     thread: bool,
+    /// Two-capture spawn trampolines to emit (v0.12-27):
+    /// worker symbol -> worker returns ਪੂਰਨ੩੨. One
+    /// trampoline per worker however many spawn sites.
+    pair_spawns: BTreeMap<String, bool>,
+    /// Three-to-six-capture spawn trampolines
+    /// (v0.12-32 three/four, v0.12-46 five/six):
+    /// worker symbol -> (capture count, returns ਪੂਰਨ੩੨).
+    /// Captures ride a heap box; the trampoline loads
+    /// them and frees the box exactly once. One
+    /// trampoline per worker however many spawn sites
+    /// (a worker's parameter count fixes the count).
+    box_spawns: BTreeMap<String, (usize, bool)>,
+    /// Owned-text spawn trampolines (v0.12-37): worker
+    /// symbol -> worker returns ਪੂਰਨ੩੨. The box holds
+    /// an i32 length and the copied bytes; the
+    /// trampoline frees it after the worker returns.
+    text_spawns: BTreeMap<String, bool>,
+    memcpy: bool,
     prefetch: bool,
     spin_hint: bool,
     fma: bool,
@@ -368,6 +389,9 @@ fn subst_param(expr: &mut Expr, param: &str, id: i128) {
             .iter_mut()
             .for_each(|(_, e)| subst_param(e, param, id)),
         Expr::Field(base, _) => subst_param(base, param, id),
+        Expr::ClosurePair(_, captures, _) => {
+            captures.iter_mut().for_each(|c| subst_param(c, param, id))
+        }
         Expr::QualifiedCall(_, _, args, _) => {
             args.iter_mut().for_each(|a| subst_param(a, param, id))
         }
@@ -460,6 +484,9 @@ fn specialize_partitions(functions: &[Function]) -> Vec<Function> {
             }
             Expr::StructLit(_, inits) => inits.iter_mut().for_each(|(_, e)| retarget(e)),
             Expr::Field(base, _) => retarget(base),
+            Expr::ClosurePair(_, captures, _) => {
+                captures.iter_mut().for_each(retarget)
+            }
             Expr::QualifiedCall(_, _, args, _) => args.iter_mut().for_each(retarget),
             _ => {}
         }
@@ -516,7 +543,20 @@ pub(crate) enum AbiClass {
 pub(crate) fn classify_c_struct(
     decl: &crate::parser::StructDecl,
 ) -> Option<Vec<AbiClass>> {
-    if !decl.c_layout || decl.has_drop {
+    // An empty aggregate has no standard C form (GNU empty
+    // structs are size 0 with different passing rules):
+    // fail closed, never guessed.
+    if !decl.c_layout || decl.has_drop || decl.fields.is_empty() {
+        return None;
+    }
+    // Non-scalar fields (raw/text/nested) are never C-ABI
+    // classifiable in this subset, at any size: fail closed
+    // before the MEMORY shortcut below.
+    if decl
+        .fields
+        .iter()
+        .any(|(_, t)| !(t.is_int() || t.is_float() || *t == Ty::Char))
+    {
         return None;
     }
     let (size, _, offsets) = decl.c_layout_info();
@@ -545,7 +585,7 @@ fn exportable(t: Ty, structs: &[crate::parser::StructDecl]) -> bool {
         || t == Ty::Char
         || t == Ty::Bool
         || t == Ty::Text
-        || matches!(t, Ty::Struct(i) if structs.get(i as usize).is_some_and(|d| classify_c_struct(d).is_some_and(|c| !c.contains(&AbiClass::Memory))))
+        || matches!(t, Ty::Struct(i) if structs.get(i as usize).is_some_and(|d| classify_c_struct(d).is_some()))
 }
 
 fn export_ty(t: Ty) -> &'static str {
@@ -554,6 +594,57 @@ fn export_ty(t: Ty) -> &'static str {
         "i8"
     } else {
         ty(t)
+    }
+}
+
+/// Reverse direction (Nirmal caller -> C callee through a ਬਾਹਰੀ
+/// declaration, docs/C-ABI-DESIGN.md): the eightbyte classes of
+/// a C-layout aggregate parameter/result, or None for every
+/// other type (plain ਬਣਤਰ and scalars keep the ordinary
+/// Nirmal-to-Nirmal extern ABI; only ਸੀਬਣਤਰ crosses to C).
+fn c_aggregate(t: Ty, structs: &[StructDecl]) -> Option<Vec<AbiClass>> {
+    match t {
+        Ty::Struct(i) => structs.get(i as usize).and_then(classify_c_struct),
+        _ => None,
+    }
+}
+
+fn is_memory(classes: &[AbiClass]) -> bool {
+    classes.contains(&AbiClass::Memory)
+}
+
+/// One SysV eightbyte as an LLVM scalar: INTEGER rides a GP
+/// register as i64, SSE rides an XMM register as double. The
+/// raw struct type must never cross a <=16B C boundary: LLVM
+/// passes first-class struct elements one register each, which
+/// disagrees with eightbyte packing for shapes like
+/// {ਪੂਰਨ੩੨, ਪੂਰਨ੩੨} (one INTEGER eightbyte), {ਦਸ਼ਮਲਵ੩੨, ਦਸ਼ਮਲਵ੩੨}
+/// (one SSE eightbyte) or {ਦਸ਼ਮਲਵ੩੨, ਪੂਰਨ੩੨} (INTEGER wins).
+fn eightbyte_ty(class: AbiClass) -> &'static str {
+    match class {
+        AbiClass::Integer => "i64",
+        AbiClass::Sse => "double",
+        AbiClass::Memory => unreachable!("MEMORY aggregates cross byval/sret"),
+    }
+}
+
+/// Coerced LLVM return type for a <=16B C aggregate result:
+/// one eightbyte is a scalar, two are a two-scalar struct
+/// (element registers then match the eightbyte classes).
+fn coerced_result_ty(classes: &[AbiClass]) -> String {
+    match classes {
+        [one] => eightbyte_ty(*one).to_owned(),
+        [first, second] => {
+            format!("{{ {}, {} }}", eightbyte_ty(*first), eightbyte_ty(*second))
+        }
+        _ => unreachable!("classify_c_struct yields 1, 2 or MEMORY eightbytes"),
+    }
+}
+
+fn c_align(t: Ty, structs: &[StructDecl]) -> u64 {
+    match t {
+        Ty::Struct(i) => structs[i as usize].c_layout_info().1,
+        _ => 1,
     }
 }
 
@@ -598,6 +689,7 @@ pub fn emit_module_with_options(
                     f.params.iter().map(|(_, t)| *t).collect::<Vec<_>>(),
                     f.result,
                     symbol(&f.name),
+                    f.extern_decl,
                 ),
             )
         })
@@ -617,7 +709,7 @@ pub fn emit_module_with_options(
         {
             return Err("export alias must match [A-Za-z_][A-Za-z_0-9]*".into());
         }
-        let &(index, _, _, _) = signatures
+        let &(index, _, _, _, _) = signatures
             .get(name)
             .ok_or_else(|| format!("unknown export function '{name}'"))?;
         let f = &functions[index];
@@ -726,6 +818,19 @@ pub fn emit_module_with_options(
         ir.push_str("declare i32 @nirmal_random_byte()\n");
         ir.push_str("declare i32 @nirmal_pid()\n");
         ir.push_str("declare i32 @nirmal_process_run(ptr, i32, ptr, i32)\n");
+        ir.push_str(
+            "declare i32 @nirmal_process_run4(ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32)\n",
+        );
+    }
+    if texts.net {
+        ir.push_str("declare i32 @nirmal_net_listen(i32)\n");
+        ir.push_str("declare i32 @nirmal_net_port(i32)\n");
+        ir.push_str("declare i32 @nirmal_net_accept(i32, i32)\n");
+        ir.push_str("declare i32 @nirmal_net_connect(i32, i32)\n");
+        ir.push_str("declare i32 @nirmal_net_send(i32, ptr, i32, i32)\n");
+        ir.push_str("declare i32 @nirmal_net_recv(i32, i32, i32)\n");
+        ir.push_str("declare i32 @nirmal_net_byte(i32)\n");
+        ir.push_str("declare i32 @nirmal_net_close(i32)\n");
     }
     if texts.fma {
         ir.push_str("declare double @llvm.fma.f64(double, double, double)\n");
@@ -748,6 +853,120 @@ pub fn emit_module_with_options(
     if texts.thread {
         ir.push_str("declare i32 @pthread_create(ptr, ptr, ptr, ptr)\n");
         ir.push_str("declare i32 @pthread_join(i64, ptr)\n");
+    }
+    // Two-capture spawn trampolines (v0.12-27): the packed
+    // pthread argument word is unpacked bit-exactly (low
+    // 32 bits = first capture, high 32 = second) into the
+    // worker's two ਪੂਰਨ੩੨ parameters. A ਪੂਰਨ੩੨ worker
+    // result rides back sign-extended as the pthread
+    // return pointer (join discards it, as for plain and
+    // one-capture spawn); ਖਾਲੀ returns null.
+    for (sym, returns_i32) in &texts.pair_spawns {
+        writeln!(
+            ir,
+            "\ndefine internal ptr @{sym}_pairspawn(ptr %arg) noredzone nounwind {{"
+        )
+        .unwrap();
+        writeln!(ir, "  %packed = ptrtoint ptr %arg to i64").unwrap();
+        writeln!(ir, "  %a = trunc i64 %packed to i32").unwrap();
+        writeln!(ir, "  %high = lshr i64 %packed, 32").unwrap();
+        writeln!(ir, "  %b = trunc i64 %high to i32").unwrap();
+        if *returns_i32 {
+            writeln!(ir, "  %result = call i32 @{sym}(i32 %a, i32 %b)").unwrap();
+            writeln!(ir, "  %wide = sext i32 %result to i64").unwrap();
+            writeln!(ir, "  %ret = inttoptr i64 %wide to ptr").unwrap();
+            writeln!(ir, "  ret ptr %ret").unwrap();
+        } else {
+            writeln!(ir, "  call void @{sym}(i32 %a, i32 %b)").unwrap();
+            writeln!(ir, "  ret ptr null").unwrap();
+        }
+        writeln!(ir, "}}").unwrap();
+    }
+    // Three-to-six-capture spawn trampolines
+    // (v0.12-32 three/four, v0.12-46 five/six):
+    // the pthread argument is the heap box holding the
+    // captures as consecutive i32 slots. The trampoline
+    // loads every capture, frees the box exactly once
+    // (before the worker runs, so join-or-not cannot
+    // leak or double-free it), then calls the worker.
+    // A ਪੂਰਨ੩੨ result rides back sign-extended as the
+    // pthread return pointer (join discards it, as for
+    // the narrower forms); ਖਾਲੀ returns null.
+    for (sym, (captures, returns_i32)) in &texts.box_spawns {
+        writeln!(
+            ir,
+            "\ndefine internal ptr @{sym}_boxspawn(ptr %arg) noredzone nounwind {{"
+        )
+        .unwrap();
+        let names = ["%a", "%b", "%c", "%d", "%e", "%f"];
+        for (i, name) in names.iter().take(*captures).enumerate() {
+            if i == 0 {
+                writeln!(ir, "  {name} = load i32, ptr %arg, align 4").unwrap();
+            } else {
+                writeln!(
+                    ir,
+                    "  %slot{i} = getelementptr i32, ptr %arg, i64 {i}"
+                )
+                .unwrap();
+                writeln!(ir, "  {name} = load i32, ptr %slot{i}, align 4").unwrap();
+            }
+        }
+        writeln!(ir, "  call void @free(ptr %arg)").unwrap();
+        let params = names[..*captures]
+            .iter()
+            .map(|n| format!("i32 {n}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        if *returns_i32 {
+            writeln!(ir, "  %result = call i32 @{sym}({params})").unwrap();
+            writeln!(ir, "  %wide = sext i32 %result to i64").unwrap();
+            writeln!(ir, "  %ret = inttoptr i64 %wide to ptr").unwrap();
+            writeln!(ir, "  ret ptr %ret").unwrap();
+        } else {
+            writeln!(ir, "  call void @{sym}({params})").unwrap();
+            writeln!(ir, "  ret ptr null").unwrap();
+        }
+        writeln!(ir, "}}").unwrap();
+    }
+    if texts.memcpy {
+        ir.push_str("declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)\n");
+    }
+    // Owned-text spawn trampolines (v0.12-37): the
+    // pthread argument is the heap box (i32 byte length
+    // at offset 0, copied bytes at offset 8). The
+    // trampoline builds a ਲਿਖਤ view over the box bytes,
+    // calls the worker, and only then frees the box
+    // exactly once — the view stays valid for the whole
+    // worker call, joined or not, and the checker's
+    // no-escape scan proves it cannot outlive the free.
+    // A ਪੂਰਨ੩੨ result rides back sign-extended as the
+    // pthread return pointer; ਖਾਲੀ returns null.
+    for (sym, returns_i32) in &texts.text_spawns {
+        writeln!(
+            ir,
+            "\ndefine internal ptr @{sym}_textspawn(ptr %arg) noredzone nounwind {{"
+        )
+        .unwrap();
+        writeln!(ir, "  %len = load i32, ptr %arg, align 4").unwrap();
+        writeln!(ir, "  %bytes = getelementptr i8, ptr %arg, i64 8").unwrap();
+        writeln!(
+            ir,
+            "  %view0 = insertvalue %text zeroinitializer, ptr %bytes, 0"
+        )
+        .unwrap();
+        writeln!(ir, "  %view = insertvalue %text %view0, i32 %len, 1").unwrap();
+        if *returns_i32 {
+            writeln!(ir, "  %result = call i32 @{sym}(%text %view)").unwrap();
+            writeln!(ir, "  call void @free(ptr %arg)").unwrap();
+            writeln!(ir, "  %wide = sext i32 %result to i64").unwrap();
+            writeln!(ir, "  %ret = inttoptr i64 %wide to ptr").unwrap();
+            writeln!(ir, "  ret ptr %ret").unwrap();
+        } else {
+            writeln!(ir, "  call void @{sym}(%text %view)").unwrap();
+            writeln!(ir, "  call void @free(ptr %arg)").unwrap();
+            writeln!(ir, "  ret ptr null").unwrap();
+        }
+        writeln!(ir, "}}").unwrap();
     }
     if texts.prefetch {
         ir.push_str("declare void @llvm.prefetch(ptr, i32, i32, i32)\n");
@@ -814,19 +1033,75 @@ pub fn emit_module_with_options(
                 format!("{} %arg{i}", export_ty(t))
             }
         };
-        let params: Vec<String> = f
-            .params
-            .iter()
-            .enumerate()
-            .map(|(i, (_, t))| named(i, *t))
-            .collect();
+        // C-layout aggregates (SysV, docs/C-ABI-DESIGN.md),
+        // mirroring the reverse ਬਾਹਰੀ lowering exactly:
+        // >16B MEMORY parameter crosses as ptr byval, result
+        // as hidden sret pointer; <=16B crosses as coerced
+        // eightbytes (INTEGER i64 / SSE double), never the
+        // raw LLVM struct type — first-class struct passing
+        // assigns one register per element, which disagrees
+        // with eightbyte packing for packed shapes such as
+        // {ਪੂਰਨ੩੨, ਪੂਰਨ੩੨}, {ਦਸ਼ਮਲਵ੩੨, ਦਸ਼ਮਲਵ੩੨} and
+        // {ਦਸ਼ਮਲਵ੩੨, ਪੂਰਨ੩੨}.
+        let memory = |t: Ty| {
+            matches!(t, Ty::Struct(i) if structs.get(i as usize).is_some_and(|d| classify_c_struct(d).is_some_and(|c| c.contains(&AbiClass::Memory))))
+        };
+        // Eightbyte classes of a <=16B C aggregate, else None.
+        let coerced = |t: Ty| match c_aggregate(t, structs) {
+            Some(classes) if !is_memory(&classes) => Some(classes),
+            _ => None,
+        };
+        let align_of = |t: Ty| match t {
+            Ty::Struct(i) => structs[i as usize].c_layout_info().1,
+            _ => 1,
+        };
+        let sret = memory(f.result);
+        let result_classes = coerced(f.result);
+        let result_ty = match &result_classes {
+            Some(classes) => coerced_result_ty(classes),
+            None if sret => "void".to_owned(),
+            None => export_ty(f.result).to_owned(),
+        };
+        let mut params: Vec<String> = Vec::new();
+        if sret {
+            params.push(format!(
+                "ptr sret({}) align {} %sret",
+                ty(f.result),
+                align_of(f.result)
+            ));
+        }
+        for (i, (_, t)) in f.params.iter().enumerate() {
+            if memory(*t) {
+                params.push(format!(
+                    "ptr byval({}) align {} %arg{i}",
+                    ty(*t),
+                    align_of(*t)
+                ));
+            } else if let Some(classes) = coerced(*t) {
+                for (j, class) in classes.iter().enumerate() {
+                    params.push(format!("{} %arg{i}_{j}", eightbyte_ty(*class)));
+                }
+            } else {
+                params.push(named(i, *t));
+            }
+        }
         writeln!(
             ir,
-            "\ndefine {} @nirmal_export_{alias}({}) noredzone nounwind {{",
-            export_ty(f.result),
+            "\ndefine {result_ty} @nirmal_export_{alias}({}) noredzone nounwind {{",
             params.join(", ")
         )
         .unwrap();
+        // Eightbyte pack/unpack buffers live in the entry
+        // block (before any trap branch a text parameter may
+        // add), zeroed at each use so padding is defined.
+        for (i, (_, t)) in f.params.iter().enumerate() {
+            if coerced(*t).is_some() {
+                writeln!(ir, "  %pbuf{i} = alloca [16 x i8], align 8").unwrap();
+            }
+        }
+        if result_classes.is_some() {
+            writeln!(ir, "  %rbuf = alloca [16 x i8], align 8").unwrap();
+        }
         // Boundary conversions (docs/C-ABI-DESIGN.md): ਤਰਕ is
         // C _Bool i8 outside, i1 inside (nonzero is true);
         // ਲਿਖਤ is {ptr, i32} borrowed-for-call, validated
@@ -855,6 +1130,57 @@ pub fn emit_module_with_options(
                     writeln!(ir, "ok{block}:").unwrap();
                     block += 1;
                     args.push(format!("%text %arg{i}"));
+                }
+                t if memory(*t) => {
+                    writeln!(
+                        ir,
+                        "  %mem{i} = load {}, ptr %arg{i}, align {}",
+                        ty(*t),
+                        align_of(*t)
+                    )
+                    .unwrap();
+                    args.push(format!("{} %mem{i}", ty(*t)));
+                }
+                t if coerced(*t).is_some() => {
+                    // Unpack the coerced eightbytes through the
+                    // zeroed buffer into the internal struct
+                    // value (mirror of the reverse call pack).
+                    // Bytes past the struct size in the final
+                    // eightbyte are caller padding and are
+                    // dropped by the struct load.
+                    let classes = coerced(*t).unwrap();
+                    writeln!(
+                        ir,
+                        "  store [16 x i8] zeroinitializer, ptr %pbuf{i}, align 8"
+                    )
+                    .unwrap();
+                    for (j, class) in classes.iter().enumerate() {
+                        let ptr = if j == 0 {
+                            format!("%pbuf{i}")
+                        } else {
+                            writeln!(
+                                ir,
+                                "  %pptr{i}_{j} = getelementptr inbounds i8, ptr %pbuf{i}, i64 {}",
+                                j * 8
+                            )
+                            .unwrap();
+                            format!("%pptr{i}_{j}")
+                        };
+                        writeln!(
+                            ir,
+                            "  store {} %arg{i}_{j}, ptr {ptr}, align 8",
+                            eightbyte_ty(*class)
+                        )
+                        .unwrap();
+                    }
+                    writeln!(
+                        ir,
+                        "  %mem{i} = load {}, ptr %pbuf{i}, align {}",
+                        ty(*t),
+                        align_of(*t)
+                    )
+                    .unwrap();
+                    args.push(format!("{} %mem{i}", ty(*t)));
                 }
                 _ => args.push(named(i, *t)),
             }
@@ -892,6 +1218,78 @@ pub fn emit_module_with_options(
                     writeln!(ir, "ok{block}:").unwrap();
                     writeln!(ir, "  ret %text %result\n}}").unwrap();
                 }
+                t if memory(t) => {
+                    writeln!(
+                        ir,
+                        "  store {} %result, ptr %sret, align {}",
+                        ty(f.result),
+                        align_of(f.result)
+                    )
+                    .unwrap();
+                    writeln!(ir, "  ret void\n}}").unwrap();
+                }
+                t if coerced(t).is_some() => {
+                    // Pack the internal struct value into the
+                    // coerced eightbytes through the zeroed
+                    // buffer (mirror of the reverse result
+                    // unpack), so tail padding returned to C
+                    // is defined zero, never uninitialized.
+                    let classes = coerced(t).unwrap();
+                    writeln!(ir, "  store [16 x i8] zeroinitializer, ptr %rbuf, align 8")
+                        .unwrap();
+                    writeln!(
+                        ir,
+                        "  store {} %result, ptr %rbuf, align {}",
+                        ty(f.result),
+                        align_of(f.result)
+                    )
+                    .unwrap();
+                    let mut words: Vec<String> = Vec::new();
+                    for (j, class) in classes.iter().enumerate() {
+                        let ptr = if j == 0 {
+                            "%rbuf".to_owned()
+                        } else {
+                            writeln!(
+                                ir,
+                                "  %rptr{j} = getelementptr inbounds i8, ptr %rbuf, i64 {}",
+                                j * 8
+                            )
+                            .unwrap();
+                            format!("%rptr{j}")
+                        };
+                        writeln!(
+                            ir,
+                            "  %rword{j} = load {}, ptr {ptr}, align 8",
+                            eightbyte_ty(*class)
+                        )
+                        .unwrap();
+                        words.push(format!("{} %rword{j}", eightbyte_ty(*class)));
+                    }
+                    match classes.as_slice() {
+                        [_] => {
+                            writeln!(ir, "  ret {}\n}}", words[0]).unwrap();
+                        }
+                        [_, _] => {
+                            let coerced_ty = coerced_result_ty(&classes);
+                            writeln!(
+                                ir,
+                                "  %rout0 = insertvalue {coerced_ty} undef, {}, 0",
+                                words[0]
+                            )
+                            .unwrap();
+                            writeln!(
+                                ir,
+                                "  %rout = insertvalue {coerced_ty} %rout0, {}, 1",
+                                words[1]
+                            )
+                            .unwrap();
+                            writeln!(ir, "  ret {coerced_ty} %rout\n}}").unwrap();
+                        }
+                        _ => unreachable!(
+                            "classify_c_struct yields 1, 2 or MEMORY eightbytes"
+                        ),
+                    }
+                }
                 _ => {
                     writeln!(ir, "  ret {} %result\n}}", ty(f.result)).unwrap();
                 }
@@ -901,7 +1299,7 @@ pub fn emit_module_with_options(
     Ok(ir)
 }
 
-const STRUCT_NAMES: [&str; 16] = [
+const STRUCT_NAMES: [&str; 64] = [
     "%nirmal_struct_0",
     "%nirmal_struct_1",
     "%nirmal_struct_2",
@@ -918,9 +1316,57 @@ const STRUCT_NAMES: [&str; 16] = [
     "%nirmal_struct_13",
     "%nirmal_struct_14",
     "%nirmal_struct_15",
+    "%nirmal_struct_16",
+    "%nirmal_struct_17",
+    "%nirmal_struct_18",
+    "%nirmal_struct_19",
+    "%nirmal_struct_20",
+    "%nirmal_struct_21",
+    "%nirmal_struct_22",
+    "%nirmal_struct_23",
+    "%nirmal_struct_24",
+    "%nirmal_struct_25",
+    "%nirmal_struct_26",
+    "%nirmal_struct_27",
+    "%nirmal_struct_28",
+    "%nirmal_struct_29",
+    "%nirmal_struct_30",
+    "%nirmal_struct_31",
+    "%nirmal_struct_32",
+    "%nirmal_struct_33",
+    "%nirmal_struct_34",
+    "%nirmal_struct_35",
+    "%nirmal_struct_36",
+    "%nirmal_struct_37",
+    "%nirmal_struct_38",
+    "%nirmal_struct_39",
+    "%nirmal_struct_40",
+    "%nirmal_struct_41",
+    "%nirmal_struct_42",
+    "%nirmal_struct_43",
+    "%nirmal_struct_44",
+    "%nirmal_struct_45",
+    "%nirmal_struct_46",
+    "%nirmal_struct_47",
+    "%nirmal_struct_48",
+    "%nirmal_struct_49",
+    "%nirmal_struct_50",
+    "%nirmal_struct_51",
+    "%nirmal_struct_52",
+    "%nirmal_struct_53",
+    "%nirmal_struct_54",
+    "%nirmal_struct_55",
+    "%nirmal_struct_56",
+    "%nirmal_struct_57",
+    "%nirmal_struct_58",
+    "%nirmal_struct_59",
+    "%nirmal_struct_60",
+    "%nirmal_struct_61",
+    "%nirmal_struct_62",
+    "%nirmal_struct_63",
 ];
 
-const ENUM_NAMES: [&str; 16] = [
+const ENUM_NAMES: [&str; 64] = [
     "%nirmal_enum_0",
     "%nirmal_enum_1",
     "%nirmal_enum_2",
@@ -937,6 +1383,54 @@ const ENUM_NAMES: [&str; 16] = [
     "%nirmal_enum_13",
     "%nirmal_enum_14",
     "%nirmal_enum_15",
+    "%nirmal_enum_16",
+    "%nirmal_enum_17",
+    "%nirmal_enum_18",
+    "%nirmal_enum_19",
+    "%nirmal_enum_20",
+    "%nirmal_enum_21",
+    "%nirmal_enum_22",
+    "%nirmal_enum_23",
+    "%nirmal_enum_24",
+    "%nirmal_enum_25",
+    "%nirmal_enum_26",
+    "%nirmal_enum_27",
+    "%nirmal_enum_28",
+    "%nirmal_enum_29",
+    "%nirmal_enum_30",
+    "%nirmal_enum_31",
+    "%nirmal_enum_32",
+    "%nirmal_enum_33",
+    "%nirmal_enum_34",
+    "%nirmal_enum_35",
+    "%nirmal_enum_36",
+    "%nirmal_enum_37",
+    "%nirmal_enum_38",
+    "%nirmal_enum_39",
+    "%nirmal_enum_40",
+    "%nirmal_enum_41",
+    "%nirmal_enum_42",
+    "%nirmal_enum_43",
+    "%nirmal_enum_44",
+    "%nirmal_enum_45",
+    "%nirmal_enum_46",
+    "%nirmal_enum_47",
+    "%nirmal_enum_48",
+    "%nirmal_enum_49",
+    "%nirmal_enum_50",
+    "%nirmal_enum_51",
+    "%nirmal_enum_52",
+    "%nirmal_enum_53",
+    "%nirmal_enum_54",
+    "%nirmal_enum_55",
+    "%nirmal_enum_56",
+    "%nirmal_enum_57",
+    "%nirmal_enum_58",
+    "%nirmal_enum_59",
+    "%nirmal_enum_60",
+    "%nirmal_enum_61",
+    "%nirmal_enum_62",
+    "%nirmal_enum_63",
 ];
 
 fn ty(t: Ty) -> &'static str {
@@ -962,6 +1456,19 @@ fn ty(t: Ty) -> &'static str {
             Ty::Char => "i32",
             Ty::Bool => "i1",
             Ty::Unit => "void",
+            // Closure pair/triple {worker ptr, captures...}
+            // (v0.12-39, two captures v0.12-42).
+            Ty::Closure(_) => match t.closure_sig() {
+                Some((captures, _, _)) => match captures.as_slice() {
+                    [Ty::Text] => "{ ptr, %text }",
+                    [Ty::I32, Ty::I32] => "{ ptr, i32, i32 }",
+                    [Ty::I32, Ty::Text] => "{ ptr, i32, %text }",
+                    [Ty::Text, Ty::I32] => "{ ptr, %text, i32 }",
+                    [Ty::Text, Ty::Text] => "{ ptr, %text, %text }",
+                    _ => "{ ptr, i32 }",
+                },
+                None => "{ ptr, i32 }",
+            },
             _ => "%text",
         },
     }
@@ -988,7 +1495,7 @@ impl fmt::Display for Value {
     }
 }
 
-type Signatures<'a> = HashMap<&'a str, (usize, Vec<Ty>, Ty, String)>;
+type Signatures<'a> = HashMap<&'a str, (usize, Vec<Ty>, Ty, String, bool)>;
 
 /// Stable link symbol (v0.5-20, Phase 2): every function name —
 /// qualified ਮੋਡੀਊਲ::ਕੰਮ or not — maps to hex of its UTF-8 bytes,
@@ -1021,6 +1528,7 @@ struct Lowering<'a, 'pool> {
     current: usize,
     needs_trap: bool,
     result: Ty,
+    current_name: &'a str,
     /// Current function parameter types + tail position flag:
     /// a return-position call with identical signature lowers to
     /// musttail (guaranteed TCO, Erlang/BEAM-style deep recursion
@@ -1265,6 +1773,7 @@ fn proven_loop_increment(cond: &Expr, body: &[Stmt]) -> Option<(*const Stmt, i12
                 Expr::Index(_, e, _) => expr_touches(e, name),
                 Expr::StructLit(_, fields) => fields.iter().any(|(_, e)| expr_touches(e, name)),
                 Expr::Field(e, _) => expr_touches(e, name),
+                Expr::ClosurePair(_, es, _) => es.iter().any(|e| expr_touches(e, name)),
                 Expr::Variant(_, _, Some(e)) => expr_touches(e, name),
                 Expr::QualifiedCall(_, _, args, _) => args.iter().any(|a| expr_touches(a, name)),
                 _ => false,
@@ -1327,6 +1836,7 @@ fn guarded_counter_increments(f: &Function) -> Vec<*const Stmt> {
                 fields.iter().for_each(|(_, e)| expr_borrows(e, vars))
             }
             Expr::Field(e, _) => expr_borrows(e, vars),
+            Expr::ClosurePair(_, es, _) => es.iter().for_each(|e| expr_borrows(e, vars)),
             Expr::Variant(_, _, Some(e)) => expr_borrows(e, vars),
             Expr::QualifiedCall(_, _, args, _) => {
                 args.iter().for_each(|a| expr_borrows(a, vars))
@@ -1661,6 +2171,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             current: 0,
             needs_trap: false,
             result: Ty::Unit,
+            current_name: "",
             params: Vec::new(),
             in_tail: false,
             structs,
@@ -1695,7 +2206,19 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         name
     }
 
+    /// Entry-block slot for a C-aggregate call temporary
+    /// (byval copy, sret result, eightbyte packing buffer).
+    /// Reuse across calls is safe: arguments are fully
+    /// evaluated before the store, and an sret/coerced result
+    /// is loaded back before any other call can run.
+    fn temp_slot(&mut self, llvm_ty: &str, align: u64) -> usize {
+        let slot = self.id();
+        writeln!(self.allocas, "  %slot{slot} = alloca {llvm_ty}, align {align}").unwrap();
+        slot
+    }
+
     fn function(mut self, id: usize, f: &'a Function, ir: &mut String, internal: bool) {
+        self.current_name = f.name.as_str();
         self.result = f.result;
         self.params = f.params.iter().map(|(_, t)| *t).collect();
         self.proven_guarded = guarded_counter_increments(f);
@@ -1707,11 +2230,41 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         if f.extern_decl {
             // Separate compilation (v0.5-20): interface only; the
             // definition is another object with the same symbol.
-            let params: Vec<&str> = f.params.iter().map(|(_, t)| ty(*t)).collect();
+            // A ਸੀਬਣਤਰ aggregate crosses to a C callee with the
+            // SysV form (docs/C-ABI-DESIGN.md): <=16B as coerced
+            // eightbytes, >16B MEMORY as ptr byval / hidden sret.
+            // Every other type keeps the Nirmal extern ABI.
+            let mut params: Vec<String> = Vec::new();
+            let result_classes = c_aggregate(f.result, self.structs);
+            let result_ty = match &result_classes {
+                Some(classes) if is_memory(classes) => {
+                    params.push(format!(
+                        "ptr sret({}) align {}",
+                        ty(f.result),
+                        c_align(f.result, self.structs)
+                    ));
+                    "void".to_owned()
+                }
+                Some(classes) => coerced_result_ty(classes),
+                None => ty(f.result).to_owned(),
+            };
+            for (_, t) in &f.params {
+                match c_aggregate(*t, self.structs) {
+                    Some(classes) if is_memory(&classes) => params.push(format!(
+                        "ptr byval({}) align {}",
+                        ty(*t),
+                        c_align(*t, self.structs)
+                    )),
+                    Some(classes) => {
+                        params.extend(classes.iter().map(|c| eightbyte_ty(*c).to_owned()))
+                    }
+                    None => params.push(ty(*t).to_owned()),
+                }
+            }
             writeln!(
                 ir,
                 "\ndeclare {} @{}({}) noredzone nounwind",
-                ty(f.result),
+                result_ty,
                 symbol(&f.name),
                 params.join(", ")
             )
@@ -1949,7 +2502,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         self.in_tail = no_live_drop
                             && matches!(expr, Expr::Call(name, _, _)
                                 if self.signatures.get(name.as_str()).is_some_and(
-                                    |(_, params, result, _)| *params == self.params && *result == self.result));
+                                    |(_, params, result, _, _)| *params == self.params && *result == self.result));
                         let value = self.expr_ctx(expr, Some(self.result));
                         self.in_tail = false;
                         // Returned owner moves out; every other live
@@ -2499,6 +3052,76 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     )),
                 )
             }
+            Builtin::ProcessRun4 => {
+                self.texts.hosted = true;
+                // Five text views (path + arg1..arg4), each
+                // passed as its own ptr/len pair so argv
+                // boundaries survive to execve unchanged.
+                let mut parts = Vec::new();
+                for arg in &args[..5] {
+                    let base = self.temp(format!("extractvalue {}, 0", arg));
+                    let size = self.temp(format!("extractvalue {}, 1", arg));
+                    parts.push(format!("ptr {base}, i32 {size}"));
+                }
+                Value(
+                    Ty::I32,
+                    self.temp(format!(
+                        "call i32 @nirmal_process_run4({})",
+                        parts.join(", ")
+                    )),
+                )
+            }
+            Builtin::NetListen | Builtin::NetPort | Builtin::NetByte
+            | Builtin::NetClose => {
+                self.texts.net = true;
+                let hook = match op {
+                    Builtin::NetListen => "nirmal_net_listen",
+                    Builtin::NetPort => "nirmal_net_port",
+                    Builtin::NetByte => "nirmal_net_byte",
+                    _ => "nirmal_net_close",
+                };
+                Value(
+                    Ty::I32,
+                    self.temp(format!("call i32 @{hook}(i32 {})", args[0].1)),
+                )
+            }
+            Builtin::NetAccept | Builtin::NetConnect => {
+                self.texts.net = true;
+                let hook = if matches!(op, Builtin::NetAccept) {
+                    "nirmal_net_accept"
+                } else {
+                    "nirmal_net_connect"
+                };
+                Value(
+                    Ty::I32,
+                    self.temp(format!(
+                        "call i32 @{hook}(i32 {}, i32 {})",
+                        args[0].1, args[1].1
+                    )),
+                )
+            }
+            Builtin::NetSend => {
+                self.texts.net = true;
+                let base = self.temp(format!("extractvalue {}, 0", args[1]));
+                let size = self.temp(format!("extractvalue {}, 1", args[1]));
+                Value(
+                    Ty::I32,
+                    self.temp(format!(
+                        "call i32 @nirmal_net_send(i32 {}, ptr {base}, i32 {size}, i32 {})",
+                        args[0].1, args[2].1
+                    )),
+                )
+            }
+            Builtin::NetRecv => {
+                self.texts.net = true;
+                Value(
+                    Ty::I32,
+                    self.temp(format!(
+                        "call i32 @nirmal_net_recv(i32 {}, i32 {}, i32 {})",
+                        args[0].1, args[1].1, args[2].1
+                    )),
+                )
+            }
             Builtin::Read => {
                 self.texts.read = true;
                 // Reserve the out parameter once, including for calls in loops.
@@ -2534,6 +3157,28 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     /// out-of-range int-to-int narrowing (E70) trap.
     fn convert(&mut self, value: Value, target: Ty) -> Value {
         let from = value.0;
+        // v0.12-38 pointer cast (checker: exclusive raw <->
+        // exclusive raw, exclusive raw <-> ਕੁਦਰਤੀਆਕਾਰ,
+        // unsafe-only). Raw pointers are plain native ptr, so
+        // raw->raw is a no-op retag; the address forms are
+        // ptrtoint/inttoptr at native width. No trap: the
+        // cast proves nothing, the unsafe caller owns the
+        // obligations.
+        if from.is_raw() && target.is_raw() {
+            return Value(target, value.1);
+        }
+        if from.is_raw() && target == Ty::Usize {
+            return Value(
+                target,
+                self.temp(format!("ptrtoint {value} to i64")),
+            );
+        }
+        if from == Ty::Usize && target.is_raw() {
+            return Value(
+                target,
+                self.temp(format!("inttoptr i64 {} to ptr", value.1)),
+            );
+        }
         if from.is_float() && target.is_int() {
             let (signed, width) = target.int_info().unwrap();
             // Truncation toward zero: valid iff lo-1 < x < hi+1, with
@@ -2803,26 +3448,27 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     )),
                 )
             }
-            Expr::LayoutSize(name) => {
-                let decl = self
-                    .structs
-                    .iter()
-                    .find(|d| &d.name == name)
+            Expr::LayoutSize(ty) => {
+                // Same defined layout the checker validated
+                // (v0.12-24): field order, natural alignment.
+                let (size, _) = layout_info(*ty, self.structs, self.enums)
                     .expect("checked layout query");
-                Value(Ty::Usize, decl.c_layout_info().0.to_string())
+                Value(Ty::Usize, size.to_string())
             }
-            Expr::LayoutOffset(name, field) => {
-                let decl = self
-                    .structs
-                    .iter()
-                    .find(|d| &d.name == name)
-                    .expect("checked layout query");
-                let index = decl
+            Expr::LayoutOffset(ty, field) => {
+                let Ty::Struct(index) = ty else {
+                    unreachable!("checked layout offset")
+                };
+                let decl = &self.structs[*index as usize];
+                let field_index = decl
                     .fields
                     .iter()
                     .position(|(f, _)| f == field)
                     .expect("checked field");
-                Value(Ty::Usize, decl.c_layout_info().2[index].to_string())
+                let (_, _, offsets) =
+                    struct_layout_info(*index as usize, self.structs, self.enums)
+                        .expect("checked layout query");
+                Value(Ty::Usize, offsets[field_index].to_string())
             }
             Expr::StructLit(name, inits) => {
                 let (index, decl) = self
@@ -2880,7 +3526,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 // code pointer, no trampoline or dispatch table.
                 if let Some(want) = expected.filter(|t| t.is_fn_ptr()) {
                     if !self.locals.contains_key(name.as_str()) {
-                        let (_, _, _, sym) = &self.signatures[name.as_str()];
+                        let (_, _, _, sym, _) = &self.signatures[name.as_str()];
                         return Value(want, format!("@{sym}"));
                     }
                 }
@@ -2899,6 +3545,37 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 };
                 Value(kind, self.temp(format!("load {}, ptr %slot{id}", ty(kind))))
             }
+            Expr::ClosurePair(worker, captures, _) => {
+                // ਬੰਦਕੰਮ(worker, captures...) (v0.12-39,
+                // two captures v0.12-42): the pair/triple
+                // {worker code pointer, capture values in
+                // order}; no allocation, no dispatch table.
+                // The closure type is the checked context.
+                // Captures evaluate left to right before
+                // the value is assembled.
+                let kind = expected.expect("checked closure context");
+                let (capture_tys, _, _) =
+                    kind.closure_sig().expect("checked closure type");
+                let (_, _, _, sym, _) = &self.signatures[worker.as_str()];
+                let sym = sym.clone();
+                let mut values = Vec::new();
+                for (capture, capture_ty) in captures.iter().zip(capture_tys.iter()) {
+                    values.push(self.expr_ctx(capture, Some(*capture_ty)));
+                    self.clear_move(capture);
+                }
+                let mut value = self.temp(format!(
+                    "insertvalue {} zeroinitializer, ptr @{sym}, 0",
+                    ty(kind)
+                ));
+                for (i, capture_value) in values.iter().enumerate() {
+                    value = self.temp(format!(
+                        "insertvalue {} {value}, {capture_value}, {}",
+                        ty(kind),
+                        i + 1
+                    ));
+                }
+                Value(kind, value)
+            }
             Expr::Call(name, args, _) => {
                 // musttail applies only to this call itself,
                 // never to calls nested in its arguments.
@@ -2907,6 +3584,42 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 // Indirect call through a ਕੰਮਪਤਾ local/parameter:
                 // one native indirect call at the exact signature.
                 if let Some((kind, slot, _)) = self.locals.get(name.as_str()).copied() {
+                    // Indirect call through a ਬੰਦਕੰਮ closure
+                    // local/parameter (v0.12-39, two
+                    // captures v0.12-42): load the
+                    // pair/triple, extract worker + captures,
+                    // call with the captures first in order.
+                    // Never musttail.
+                    if let Some((capture_tys, params, result)) = kind.closure_sig() {
+                        let pair = self.temp(format!("load {}, ptr %slot{slot}", ty(kind)));
+                        let callee = self.temp(format!("extractvalue {} {pair}, 0", ty(kind)));
+                        let mut values = Vec::new();
+                        for (i, capture_ty) in capture_tys.iter().enumerate() {
+                            let capture = self.temp(format!(
+                                "extractvalue {} {pair}, {}",
+                                ty(kind),
+                                i + 1
+                            ));
+                            values.push(Value(*capture_ty, capture));
+                        }
+                        values.extend(
+                            args.iter()
+                                .enumerate()
+                                .map(|(i, arg)| self.expr_ctx(arg, params.get(i).copied())),
+                        );
+                        for arg in args {
+                            self.clear_move(arg);
+                        }
+                        let params: Vec<_> = values.iter().map(ToString::to_string).collect();
+                        let call =
+                            format!("call {} {}({})", ty(result), callee, params.join(", "));
+                        return if result == Ty::Unit {
+                            self.line(call);
+                            Value(Ty::Unit, String::new())
+                        } else {
+                            Value(result, self.temp(call))
+                        };
+                    }
                     if let Some((params, result)) = kind.fn_sig() {
                         let callee = self.temp(format!("load ptr, ptr %slot{slot}"));
                         let values: Vec<_> = args
@@ -3002,7 +3715,21 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         Expr::Name(target, _) => target.as_str(),
                         _ => unreachable!("checked spawn target"),
                     };
-                    let sym = self.signatures[target].3.clone();
+                    let qualified = self
+                        .current_name
+                        .rsplit_once("::")
+                        .map(|(module, _)| format!("{module}::{target}"));
+                    let sym = self
+                        .signatures
+                        .get(target)
+                        .or_else(|| {
+                            qualified
+                                .as_deref()
+                                .and_then(|q| self.signatures.get(q))
+                        })
+                        .expect("checked spawn target")
+                        .3
+                        .clone();
                     let slot = self.id();
                     self.line(format!("%slot{slot} = alloca i64, align 8"));
                     let status = self.temp(format!(
@@ -3010,6 +3737,179 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     ));
                     let failed = self.temp(format!("icmp ne i32 {status}, 0"));
                     self.trap_if(failed);
+                    return Value(
+                        Ty::U64,
+                        self.temp(format!("load i64, ptr %slot{slot}, align 8")),
+                    );
+                }
+                if is_value_spawn(name) && !self.signatures.contains_key(name.as_str()) {
+                    // Owned-capture spawn (v0.12-22): the
+                    // ਪੂਰਨ੩੨ capture is evaluated here, sign-
+                    // extended and handed over in the pthread
+                    // argument register; the worker's ਪੂਰਨ੩੨
+                    // parameter reads it back. No allocation,
+                    // no trampoline, nothing borrowed crosses.
+                    // Two-capture form ਸੌਂਪਚਲਾਓ੨ (v0.12-27):
+                    // both captures are evaluated here, left
+                    // to right, zero-extended and packed into
+                    // the one pthread argument word (first in
+                    // the low 32 bits, second in the high 32,
+                    // bit-exact for negative values); the
+                    // worker's generated trampoline unpacks
+                    // them. Still no allocation, nothing
+                    // borrowed crosses.
+                    // Three/four-capture forms ਸੌਂਪਚਲਾਓ੩ /
+                    // ਸੌਂਪਚਲਾਓ੪ (v0.12-32): captures are
+                    // evaluated here, left to right, then
+                    // stored into one fresh malloc box
+                    // (12/16 bytes, consecutive i32 slots)
+                    // whose pointer is the pthread
+                    // argument; the worker's trampoline
+                    // loads them and frees the box exactly
+                    // once. Allocation failure traps
+                    // before any spawn; creation failure
+                    // frees the box, then traps.
+                    // Five/six-capture forms ਸੌਂਪਚਲਾਓ੫ /
+                    // ਸੌਂਪਚਲਾਓ੬ (v0.12-46) take the same
+                    // heap-box path below (captures >= 3):
+                    // one malloc box of 20/24 bytes,
+                    // consecutive i32 slots, trampoline
+                    // loads and frees exactly once.
+                    // Owned-text form ਸੌਂਪਚਲਾਓਲਿਖਤ
+                    // (v0.12-37): the ਲਿਖਤ capture is
+                    // evaluated here and its bytes copied
+                    // into one fresh malloc box (i32
+                    // length at offset 0, bytes at offset
+                    // 8); the worker's trampoline views
+                    // the box bytes and frees the box
+                    // after the worker returns. A forged
+                    // view (negative length, or null with
+                    // nonzero length) traps before any
+                    // allocation, like the C-ABI text
+                    // boundary. Creation failure frees
+                    // the box, then traps.
+                    // Creation failure traps, like plain spawn.
+                    self.texts.thread = true;
+                    let target = match &args[0] {
+                        Expr::Name(target, _) => target.as_str(),
+                        _ => unreachable!("checked value-spawn target"),
+                    };
+                    let qualified = self
+                        .current_name
+                        .rsplit_once("::")
+                        .map(|(module, _)| format!("{module}::{target}"));
+                    let signature = self
+                        .signatures
+                        .get(target)
+                        .or_else(|| {
+                            qualified
+                                .as_deref()
+                                .and_then(|q| self.signatures.get(q))
+                        })
+                        .expect("checked value-spawn target");
+                    let sym = signature.3.clone();
+                    let returns_i32 = signature.2 == Ty::I32;
+                    let captures = value_spawn_captures(name);
+                    // (start symbol, pthread argument,
+                    // heap box to free if creation fails)
+                    let (start, argptr, boxptr) = if is_text_spawn(name) {
+                        let text = self.expr_ctx(&args[1], Some(Ty::Text));
+                        let src = self.temp(format!("extractvalue %text {}, 0", text.1));
+                        let len = self.temp(format!("extractvalue %text {}, 1", text.1));
+                        let neg = self.temp(format!("icmp slt i32 {len}, 0"));
+                        let is_null = self.temp(format!("icmp eq ptr {src}, null"));
+                        let has_len = self.temp(format!("icmp sgt i32 {len}, 0"));
+                        let bad_null = self.temp(format!("and i1 {is_null}, {has_len}"));
+                        let bad = self.temp(format!("or i1 {neg}, {bad_null}"));
+                        self.trap_if(bad);
+                        self.texts.alloc = true;
+                        self.texts.free = true;
+                        self.texts.memcpy = true;
+                        let len64 = self.temp(format!("zext i32 {len} to i64"));
+                        let size = self.temp(format!("add i64 {len64}, 8"));
+                        let boxptr = self.temp(format!("call ptr @malloc(i64 {size})"));
+                        let null = self.temp(format!("icmp eq ptr {boxptr}, null"));
+                        self.trap_if(null);
+                        self.line(format!("store i32 {len}, ptr {boxptr}, align 4"));
+                        let dest = self.temp(format!(
+                            "getelementptr i8, ptr {boxptr}, i64 8"
+                        ));
+                        self.line(format!(
+                            "call void @llvm.memcpy.p0.p0.i64(ptr align 1 {dest}, ptr align 1 {src}, i64 {len64}, i1 false)"
+                        ));
+                        self.texts.text_spawns.insert(sym.clone(), returns_i32);
+                        (format!("{sym}_textspawn"), boxptr.clone(), Some(boxptr))
+                    } else if captures >= 3 {
+                        let values: Vec<String> = args[1..]
+                            .iter()
+                            .map(|arg| self.expr_ctx(arg, Some(Ty::I32)).1)
+                            .collect();
+                        self.texts.alloc = true;
+                        self.texts.free = true;
+                        let boxptr = self.temp(format!(
+                            "call ptr @malloc(i64 {})",
+                            captures * 4
+                        ));
+                        let null = self.temp(format!("icmp eq ptr {boxptr}, null"));
+                        self.trap_if(null);
+                        for (i, value) in values.iter().enumerate() {
+                            let cell = if i == 0 {
+                                boxptr.clone()
+                            } else {
+                                self.temp(format!(
+                                    "getelementptr i32, ptr {boxptr}, i64 {i}"
+                                ))
+                            };
+                            self.line(format!(
+                                "store i32 {value}, ptr {cell}, align 4"
+                            ));
+                        }
+                        self.texts
+                            .box_spawns
+                            .insert(sym.clone(), (captures, returns_i32));
+                        (format!("{sym}_boxspawn"), boxptr.clone(), Some(boxptr))
+                    } else if is_pair_spawn(name) {
+                        let first = self.expr_ctx(&args[1], Some(Ty::I32));
+                        let second = self.expr_ctx(&args[2], Some(Ty::I32));
+                        let low = self.temp(format!("zext i32 {} to i64", first.1));
+                        let high = self.temp(format!("zext i32 {} to i64", second.1));
+                        let shifted = self.temp(format!("shl i64 {high}, 32"));
+                        let packed = self.temp(format!("or i64 {low}, {shifted}"));
+                        self.texts
+                            .pair_spawns
+                            .insert(sym.clone(), returns_i32);
+                        let argptr =
+                            self.temp(format!("inttoptr i64 {packed} to ptr"));
+                        (format!("{sym}_pairspawn"), argptr, None)
+                    } else {
+                        let capture = self.expr_ctx(&args[1], Some(Ty::I32));
+                        let wide = self.temp(format!("sext i32 {} to i64", capture.1));
+                        let argptr = self.temp(format!("inttoptr i64 {wide} to ptr"));
+                        (sym, argptr, None)
+                    };
+                    let slot = self.id();
+                    self.line(format!("%slot{slot} = alloca i64, align 8"));
+                    let status = self.temp(format!(
+                        "call i32 @pthread_create(ptr %slot{slot}, ptr null, ptr @{start}, ptr {argptr})"
+                    ));
+                    let failed = self.temp(format!("icmp ne i32 {status}, 0"));
+                    if let Some(boxptr) = boxptr {
+                        // Creation failed: no trampoline
+                        // will run, so free the box here —
+                        // exactly once on this path too —
+                        // then trap like plain spawn.
+                        self.needs_trap = true;
+                        let (free_id, safe_id) = (self.id(), self.id());
+                        self.line(format!(
+                            "br i1 {failed}, label %bb{free_id}, label %bb{safe_id}"
+                        ));
+                        self.label(free_id);
+                        self.line(format!("call void @free(ptr {boxptr})"));
+                        self.line("br label %trap".to_string());
+                        self.label(safe_id);
+                    } else {
+                        self.trap_if(failed);
+                    }
                     return Value(
                         Ty::U64,
                         self.temp(format!("load i64, ptr %slot{slot}, align 8")),
@@ -3190,11 +4090,11 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                                 if self.locals.get(n.as_str()).is_some_and(|(t, _, _)| *t == Ty::Text))
                             || matches!(a, Expr::Call(f, _, _)
                                 if f == "ਪੜ੍ਹੋ" && !self.signatures.contains_key(f.as_str())
-                                    || self.signatures.get(f.as_str()).is_some_and(|(_, _, r, _)| *r == Ty::Text))
+                                    || self.signatures.get(f.as_str()).is_some_and(|(_, _, r, _, _)| *r == Ty::Text))
                     });
                 let params: Option<Vec<Ty>> = if byte_intrinsic {
                     Some(vec![Ty::Text, Ty::I32])
-                } else if let Some((_, params, _, _)) = &declared {
+                } else if let Some((_, params, _, _, _)) = &declared {
                     Some(params.clone())
                 } else {
                     builtin(name, &[], false)
@@ -3211,16 +4111,164 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 if let Some(op) = builtin(name, &types, declared.is_some()) {
                     return self.text_call(op, &values);
                 }
-                let (_, _, result, sym) = declared.expect("checked call");
+                let (_, param_tys, result, sym, extern_decl) = declared.expect("checked call");
                 for arg in args {
                     self.clear_move(arg);
                 }
-                let params: Vec<_> = values.iter().map(ToString::to_string).collect();
-                let tail = if tail_self { "musttail " } else { "" };
-                let call = format!("{tail}call {} @{sym}({})", ty(result), params.join(", "));
-                if result == Ty::Unit {
+                // Reverse C aggregate call (ਬਾਹਰੀ callee with a
+                // ਸੀਬਣਤਰ parameter/result): mirror the declare
+                // above — <=16B packed into coerced eightbytes
+                // through a zeroed 16B buffer (padding defined,
+                // never uninitialized), >16B MEMORY byval copy /
+                // sret slot. Never musttail: the IR signature
+                // differs from the caller's and a temp slot is
+                // live across the call.
+                let structs = self.structs;
+                let param_classes: Vec<Option<Vec<AbiClass>>> = param_tys
+                    .iter()
+                    .map(|t| {
+                        if extern_decl {
+                            c_aggregate(*t, structs)
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
+                let result_classes = if extern_decl {
+                    c_aggregate(result, structs)
+                } else {
+                    None
+                };
+                if result_classes.is_none() && param_classes.iter().all(|c| c.is_none()) {
+                    let params: Vec<_> = values.iter().map(ToString::to_string).collect();
+                    let tail = if tail_self { "musttail " } else { "" };
+                    let call = format!("{tail}call {} @{sym}({})", ty(result), params.join(", "));
+                    return if result == Ty::Unit {
+                        self.line(call);
+                        Value(Ty::Unit, String::new())
+                    } else {
+                        Value(result, self.temp(call))
+                    };
+                }
+                let mut call_args: Vec<String> = Vec::new();
+                let mut sret_slot = None;
+                if let Some(classes) = &result_classes {
+                    if is_memory(classes) {
+                        let align = c_align(result, structs);
+                        let slot = self.temp_slot(ty(result), align);
+                        call_args.push(format!(
+                            "ptr sret({}) align {align} %slot{slot}",
+                            ty(result)
+                        ));
+                        sret_slot = Some(slot);
+                    }
+                }
+                for (value, (t, classes)) in
+                    values.iter().zip(param_tys.iter().zip(&param_classes))
+                {
+                    match classes {
+                        None => call_args.push(value.to_string()),
+                        Some(classes) if is_memory(classes) => {
+                            let align = c_align(*t, structs);
+                            let slot = self.temp_slot(ty(*t), align);
+                            self.line(format!(
+                                "store {value}, ptr %slot{slot}, align {align}"
+                            ));
+                            call_args.push(format!(
+                                "ptr byval({}) align {align} %slot{slot}",
+                                ty(*t)
+                            ));
+                        }
+                        Some(classes) => {
+                            let slot = self.temp_slot("[16 x i8]", 8);
+                            self.line(format!(
+                                "store [16 x i8] zeroinitializer, ptr %slot{slot}, align 8"
+                            ));
+                            self.line(format!(
+                                "store {value}, ptr %slot{slot}, align {}",
+                                c_align(*t, structs)
+                            ));
+                            for (j, class) in classes.iter().enumerate() {
+                                let ptr = if j == 0 {
+                                    format!("%slot{slot}")
+                                } else {
+                                    self.temp(format!(
+                                        "getelementptr inbounds i8, ptr %slot{slot}, i64 {}",
+                                        j * 8
+                                    ))
+                                };
+                                let word = self.temp(format!(
+                                    "load {}, ptr {ptr}, align 8",
+                                    eightbyte_ty(*class)
+                                ));
+                                call_args
+                                    .push(format!("{} {word}", eightbyte_ty(*class)));
+                            }
+                        }
+                    }
+                }
+                let result_ty = match &result_classes {
+                    Some(classes) if is_memory(classes) => "void".to_owned(),
+                    Some(classes) => coerced_result_ty(classes),
+                    None => ty(result).to_owned(),
+                };
+                let call = format!("call {result_ty} @{sym}({})", call_args.join(", "));
+                if let Some(slot) = sret_slot {
+                    self.line(call);
+                    Value(
+                        result,
+                        self.temp(format!(
+                            "load {}, ptr %slot{slot}, align {}",
+                            ty(result),
+                            c_align(result, structs)
+                        )),
+                    )
+                } else if result == Ty::Unit {
                     self.line(call);
                     Value(Ty::Unit, String::new())
+                } else if let Some(classes) = &result_classes {
+                    let raw = self.temp(call);
+                    let slot = self.temp_slot("[16 x i8]", 8);
+                    self.line(format!(
+                        "store [16 x i8] zeroinitializer, ptr %slot{slot}, align 8"
+                    ));
+                    match classes.as_slice() {
+                        [one] => {
+                            self.line(format!(
+                                "store {} {raw}, ptr %slot{slot}, align 8",
+                                eightbyte_ty(*one)
+                            ));
+                        }
+                        [first, second] => {
+                            let coerced = coerced_result_ty(classes);
+                            let a = self
+                                .temp(format!("extractvalue {coerced} {raw}, 0"));
+                            self.line(format!(
+                                "store {} {a}, ptr %slot{slot}, align 8",
+                                eightbyte_ty(*first)
+                            ));
+                            let ptr = self.temp(format!(
+                                "getelementptr inbounds i8, ptr %slot{slot}, i64 8"
+                            ));
+                            let b = self
+                                .temp(format!("extractvalue {coerced} {raw}, 1"));
+                            self.line(format!(
+                                "store {} {b}, ptr {ptr}, align 8",
+                                eightbyte_ty(*second)
+                            ));
+                        }
+                        _ => unreachable!(
+                            "classify_c_struct yields 1, 2 or MEMORY eightbytes"
+                        ),
+                    }
+                    Value(
+                        result,
+                        self.temp(format!(
+                            "load {}, ptr %slot{slot}, align {}",
+                            ty(result),
+                            c_align(result, structs)
+                        )),
+                    )
                 } else {
                     Value(result, self.temp(call))
                 }
@@ -3878,6 +4926,21 @@ mod tests {
             ("ਬਣਤਰ A { x: ਪੂਰਨ੬੪ }", None),
             ("ਸੀਬਣਤਰ A { x: ਤਰਕ }", None),
             ("ਸੀਬਣਤਰ A { x: ਲਿਖਤ }", None),
+            // One packed eightbyte each: the shapes raw LLVM
+            // struct passing would get wrong (reverse calls
+            // coerce these to a single i64/double).
+            (
+                "ਸੀਬਣਤਰ A { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }",
+                Some(vec![AbiClass::Integer]),
+            ),
+            (
+                "ਸੀਬਣਤਰ A { x: ਦਸ਼ਮਲਵ੩੨, y: ਦਸ਼ਮਲਵ੩੨ }",
+                Some(vec![AbiClass::Sse]),
+            ),
+            (
+                "ਸੀਬਣਤਰ A { x: ਅੱਖਰ, y: ਪੂਰਨ੬੪ }",
+                Some(vec![AbiClass::Integer, AbiClass::Integer]),
+            ),
         ];
         for (source, want) in cases {
             let module = parse_module(&format!(
@@ -3892,8 +4955,414 @@ mod tests {
         }
     }
 
+    #[test]
+    fn cabi_reverse_extern_aggregate_ir() {
+        // Nirmal caller -> C callee (ਬਾਹਰੀ): <=16B aggregates
+        // cross as coerced eightbytes, never the raw struct
+        // type; >16B MEMORY crosses byval/sret. The C-fixture
+        // differential is native.rs cabi_reverse_c_differential.
+        let module = parse_module(
+            "ਸੀਬਣਤਰ ਜੋੜੀ { x: ਪੂਰਨ੩੨, y: ਦਸ਼ਮਲਵ੬੪ }\n\
+             ਸੀਬਣਤਰ ਦੋ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਸੀਬਣਤਰ ਵੱਡਾ { a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪, c: ਪੂਰਨ੬੪ }\n\
+             ਬਾਹਰੀ ਕੰਮ cpair(p: ਜੋੜੀ) -> ਪੂਰਨ੩੨;\n\
+             ਬਾਹਰੀ ਕੰਮ cmake(x: ਪੂਰਨ੩੨) -> ਦੋ;\n\
+             ਬਾਹਰੀ ਕੰਮ cbig(p: ਵੱਡਾ) -> ਪੂਰਨ੬੪;\n\
+             ਬਾਹਰੀ ਕੰਮ cmakebig(x: ਪੂਰਨ੬੪) -> ਵੱਡਾ;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n\
+                 ਰੱਖ p = ਜੋੜੀ { x: 40, y: 2.5 };\n\
+                 ਰੱਖ d = cmake(20);\n\
+                 ਰੱਖ b = cmakebig(40);\n\
+                 ਜੇ cpair(p) != 42 { ਵਾਪਸ 1; }\n\
+                 ਜੇ d.x + d.y != 42 { ਵਾਪਸ 2; }\n\
+                 ਜੇ cbig(b) != 42 { ਵਾਪਸ 3; }\n\
+                 ਵਾਪਸ 42;\n\
+             }",
+        )
+        .unwrap();
+        let ir = emit_module(
+            &module.functions,
+            &module.storage,
+            &module.structs,
+            &module.enums,
+            None,
+            &[],
+        )
+        .unwrap();
+        assert!(
+            ir.contains(&format!(
+                "declare i32 @{}(i64, double) noredzone nounwind",
+                symbol("cpair")
+            )),
+            "{ir}"
+        );
+        assert!(
+            ir.contains(&format!(
+                "declare i64 @{}(i32) noredzone nounwind",
+                symbol("cmake")
+            )),
+            "{ir}"
+        );
+        assert!(
+            ir.contains(&format!(
+                "declare i64 @{}(ptr byval(%nirmal_struct_2) align 8) noredzone nounwind",
+                symbol("cbig")
+            )),
+            "{ir}"
+        );
+        assert!(
+            ir.contains(&format!(
+                "declare void @{}(ptr sret(%nirmal_struct_2) align 8, i64) noredzone nounwind",
+                symbol("cmakebig")
+            )),
+            "{ir}"
+        );
+        assert!(ir.contains("byval(%nirmal_struct_2) align 8 %slot"), "{ir}");
+        assert!(ir.contains("sret(%nirmal_struct_2) align 8 %slot"), "{ir}");
+        assert!(ir.contains("store [16 x i8] zeroinitializer"), "{ir}");
+        // No raw <=16B struct type in any declare/call signature.
+        assert!(!ir.contains("%nirmal_struct_0)"), "{ir}");
+        assert!(!ir.contains("%nirmal_struct_1)"), "{ir}");
+    }
+
+    #[test]
+    fn cabi_packed_export_aggregate_ir() {
+        // C caller -> Nirmal callee (export wrapper, v0.12-20):
+        // <=16B aggregates cross as coerced eightbytes, never
+        // the raw struct type — packed {i32,i32} and
+        // {float,i32} as one i64, {float,float} as one
+        // double, {i32,double} as {i64,double}, 12B
+        // {i32,i32,i32} as two i64 — while >16B MEMORY stays
+        // byval/sret. The C-fixture differential is native.rs
+        // cabi_packed_export_c_differential.
+        let module = parse_module(
+            "ਸੀਬਣਤਰ pair { x: ਪੂਰਨ੩੨, y: ਦਸ਼ਮਲਵ੬੪ }\n\
+             ਸੀਬਣਤਰ two { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਸੀਬਣਤਰ floats { x: ਦਸ਼ਮਲਵ੩੨, y: ਦਸ਼ਮਲਵ੩੨ }\n\
+             ਸੀਬਣਤਰ mixed { x: ਦਸ਼ਮਲਵ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਸੀਬਣਤਰ triple { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨ }\n\
+             ਸੀਬਣਤਰ big { a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪, c: ਪੂਰਨ੬੪ }\n\
+             ਕੰਮ pairsum(p: pair) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x; }\n\
+             ਕੰਮ makepair(x: ਪੂਰਨ੩੨) -> pair { ਵਾਪਸ pair { x: x, y: 2.5 }; }\n\
+             ਕੰਮ twosum(p: two) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x + p.y; }\n\
+             ਕੰਮ maketwo(x: ਪੂਰਨ੩੨) -> two { ਵਾਪਸ two { x: x, y: 22 }; }\n\
+             ਕੰਮ floatsum(p: floats) -> ਪੂਰਨ੩੨ { ਜੇ p.x > p.y { ਵਾਪਸ 1; } ਵਾਪਸ 42; }\n\
+             ਕੰਮ makefloats(x: ਦਸ਼ਮਲਵ੩੨) -> floats { ਵਾਪਸ floats { x: x, y: x }; }\n\
+             ਕੰਮ mixedsum(p: mixed) -> ਪੂਰਨ੩੨ { ਜੇ p.x > 1.5 { ਵਾਪਸ p.y + 2; } ਵਾਪਸ p.y; }\n\
+             ਕੰਮ makemixed(x: ਪੂਰਨ੩੨) -> mixed { ਰੱਖ fx: ਦਸ਼ਮਲਵ੩੨ = 2.5; ਵਾਪਸ mixed { x: fx, y: x }; }\n\
+             ਕੰਮ triplesum(p: triple) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x + p.y + p.z; }\n\
+             ਕੰਮ maketriple(x: ਪੂਰਨ੩੨) -> triple { ਵਾਪਸ triple { x: x, y: 1, z: 1 }; }\n\
+             ਕੰਮ bigsum(p: big) -> ਪੂਰਨ੬੪ { ਵਾਪਸ p.a + p.b + p.c; }\n\
+             ਕੰਮ makebig(x: ਪੂਰਨ੬੪) -> big { ਵਾਪਸ big { a: x, b: 1, c: 1 }; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+        )
+        .unwrap();
+        let ir = emit_module(
+            &module.functions,
+            &module.storage,
+            &module.structs,
+            &module.enums,
+            None,
+            &[
+                ("pairsum", "pairsum"),
+                ("makepair", "makepair"),
+                ("twosum", "twosum"),
+                ("maketwo", "maketwo"),
+                ("floatsum", "floatsum"),
+                ("makefloats", "makefloats"),
+                ("mixedsum", "mixedsum"),
+                ("makemixed", "makemixed"),
+                ("triplesum", "triplesum"),
+                ("maketriple", "maketriple"),
+                ("bigsum", "bigsum"),
+                ("makebig", "makebig"),
+            ],
+        )
+        .unwrap();
+        for want in [
+            "define i32 @nirmal_export_pairsum(i64 %arg0_0, double %arg0_1)",
+            "define { i64, double } @nirmal_export_makepair(i32 %arg0)",
+            "define i32 @nirmal_export_twosum(i64 %arg0_0)",
+            "define i64 @nirmal_export_maketwo(i32 %arg0)",
+            "define i32 @nirmal_export_floatsum(double %arg0_0)",
+            "define double @nirmal_export_makefloats(float %arg0)",
+            "define i32 @nirmal_export_mixedsum(i64 %arg0_0)",
+            "define i64 @nirmal_export_makemixed(i32 %arg0)",
+            "define i32 @nirmal_export_triplesum(i64 %arg0_0, i64 %arg0_1)",
+            "define { i64, i64 } @nirmal_export_maketriple(i32 %arg0)",
+            "define i64 @nirmal_export_bigsum(ptr byval(%nirmal_struct_5) align 8 %arg0)",
+            "define void @nirmal_export_makebig(ptr sret(%nirmal_struct_5) align 8 %sret, i64 %arg0)",
+        ] {
+            assert!(ir.contains(want), "missing {want}\n{ir}");
+        }
+        // Pack/unpack goes through the zeroed buffer, and no
+        // raw <=16B struct type appears in a wrapper signature.
+        assert!(ir.contains("store [16 x i8] zeroinitializer, ptr %pbuf0"), "{ir}");
+        assert!(ir.contains("store [16 x i8] zeroinitializer, ptr %rbuf"), "{ir}");
+        for line in ir.lines().filter(|l| l.contains("@nirmal_export_")) {
+            for raw in ["%nirmal_struct_0", "%nirmal_struct_1", "%nirmal_struct_2", "%nirmal_struct_3", "%nirmal_struct_4"] {
+                assert!(!line.contains(raw), "raw struct in export wrapper: {line}");
+            }
+        }
+    }
+
     use super::*;
     use crate::parser::{parse, parse_module};
+
+    #[test]
+    fn v01227_pair_spawn_packing_and_trampoline() {
+        // Two captures pack into the pthread argument word
+        // (first low, second high, zero-extended so negative
+        // values stay bit-exact); one trampoline per worker
+        // unpacks them, however many spawn sites, and a
+        // ਪੂਰਨ੩੨ worker result returns sign-extended.
+        let fs = parse(
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a + b; } \
+             ਕੰਮ u(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 0 - 8; \
+             ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 50, x); \
+             ਰੱਖ h2 = ਮੁੱਲਚਲਾਓ੨(w, x, 50); \
+             ਰੱਖ h3 = ਸੌਂਪਚਲਾਓ੨(u, 1, 2); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 2; } \
+             ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h3); }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        for needle in [
+            "zext i32",
+            "shl i64",
+            ", 32",
+            "or i64",
+            "_pairspawn(ptr %arg)",
+            "%packed = ptrtoint ptr %arg to i64",
+            "%a = trunc i64 %packed to i32",
+            "%high = lshr i64 %packed, 32",
+            "%b = trunc i64 %high to i32",
+            "(i32 %a, i32 %b)",
+            "%wide = sext i32 %result to i64",
+            "ret ptr null",
+            "declare i32 @pthread_create(ptr, ptr, ptr, ptr)",
+        ] {
+            assert!(ir.contains(needle), "missing {needle}:\n{ir}");
+        }
+        // Exactly one trampoline define per worker (w is
+        // spawned twice), and every pair spawn starts the
+        // trampoline, never the two-parameter worker.
+        assert_eq!(ir.matches("_pairspawn(ptr %arg)").count(), 2, "{ir}");
+        assert_eq!(ir.matches("_pairspawn, ptr").count(), 3, "{ir}");
+        // The one-capture form emits no trampoline.
+        let single = parse(
+            "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); \
+             ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+        )
+        .unwrap();
+        let ir = emit(&single, None).unwrap();
+        assert!(!ir.contains("_pairspawn"), "{ir}");
+    }
+
+    #[test]
+    fn v01232_box_spawn_boxing_and_trampoline() {
+        // Three/four captures ride one malloc box
+        // (12/16 bytes, consecutive i32 slots); the
+        // per-worker trampoline loads them, frees the
+        // box exactly once, then calls the worker.
+        // Allocation failure traps before spawn;
+        // creation failure frees the box then traps.
+        let fs = parse(
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a + b + c; } \
+             ਕੰਮ u(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 0 - 8; \
+             ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 50, x, 1); \
+             ਰੱਖ h2 = ਮੁੱਲਚਲਾਓ੩(w, x, 50, 2); \
+             ਰੱਖ h3 = ਸੌਂਪਚਲਾਓ੪(u, 1, 2, 3, 4); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 2; } \
+             ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h3); }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        for needle in [
+            "declare ptr @malloc(i64)",
+            "declare void @free(ptr)",
+            "call ptr @malloc(i64 12)",
+            "call ptr @malloc(i64 16)",
+            "icmp eq ptr",
+            ", null",
+            "store i32",
+            "getelementptr i32, ptr",
+            "_boxspawn(ptr %arg)",
+            "%a = load i32, ptr %arg, align 4",
+            "call void @free(ptr %arg)",
+            "(i32 %a, i32 %b, i32 %c)",
+            "(i32 %a, i32 %b, i32 %c, i32 %d)",
+            "%wide = sext i32 %result to i64",
+            "ret ptr null",
+            "declare i32 @pthread_create(ptr, ptr, ptr, ptr)",
+        ] {
+            assert!(ir.contains(needle), "missing {needle}:\n{ir}");
+        }
+        // One trampoline per worker (w spawned twice);
+        // every box spawn starts the trampoline. Free
+        // sites: two trampolines + three creation-
+        // failure paths = five, never more.
+        assert_eq!(ir.matches("_boxspawn(ptr %arg)").count(), 2, "{ir}");
+        assert_eq!(ir.matches("_boxspawn, ptr").count(), 3, "{ir}");
+        assert_eq!(ir.matches("call void @free(ptr").count(), 5, "{ir}");
+        // Narrower forms emit no box.
+        let pair = parse(
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); \
+             ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+        )
+        .unwrap();
+        let ir = emit(&pair, None).unwrap();
+        assert!(!ir.contains("_boxspawn"), "{ir}");
+        assert!(!ir.contains("@malloc"), "{ir}");
+    }
+
+    #[test]
+    fn v01246_box5_spawn_boxing_and_trampoline() {
+        // Five/six captures ride one malloc box
+        // (20/24 bytes, consecutive i32 slots), same
+        // heap-box path as v0.12-32; the per-worker
+        // trampoline loads them, frees the box exactly
+        // once, then calls the worker. Allocation
+        // failure traps before spawn; creation failure
+        // frees the box then traps.
+        let fs = parse(
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a + b + c + d + e; } \
+             ਕੰਮ u(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 0 - 8; \
+             ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 50, x, 1, 2, 3); \
+             ਰੱਖ h2 = ਮੁੱਲਚਲਾਓ੫(w, x, 50, 2, 3, 4); \
+             ਰੱਖ h3 = ਸੌਂਪਚਲਾਓ੬(u, 1, 2, 3, 4, 5, 6); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 2; } \
+             ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h3); }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        for needle in [
+            "declare ptr @malloc(i64)",
+            "declare void @free(ptr)",
+            "call ptr @malloc(i64 20)",
+            "call ptr @malloc(i64 24)",
+            "icmp eq ptr",
+            ", null",
+            "store i32",
+            "getelementptr i32, ptr",
+            "_boxspawn(ptr %arg)",
+            "%a = load i32, ptr %arg, align 4",
+            "%e = load i32, ptr %slot4, align 4",
+            "%f = load i32, ptr %slot5, align 4",
+            "call void @free(ptr %arg)",
+            "(i32 %a, i32 %b, i32 %c, i32 %d, i32 %e)",
+            "(i32 %a, i32 %b, i32 %c, i32 %d, i32 %e, i32 %f)",
+            "%wide = sext i32 %result to i64",
+            "ret ptr null",
+            "declare i32 @pthread_create(ptr, ptr, ptr, ptr)",
+        ] {
+            assert!(ir.contains(needle), "missing {needle}:\n{ir}");
+        }
+        // One trampoline per worker (w spawned twice);
+        // every box5 spawn starts the trampoline. Free
+        // sites: two trampolines + three creation-
+        // failure paths = five, never more.
+        assert_eq!(ir.matches("_boxspawn(ptr %arg)").count(), 2, "{ir}");
+        assert_eq!(ir.matches("_boxspawn, ptr").count(), 3, "{ir}");
+        assert_eq!(ir.matches("call void @free(ptr").count(), 5, "{ir}");
+        // The four-capture form keeps its 16-byte box
+        // and four-parameter trampoline call.
+        let four = parse(
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3, 4); \
+             ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+        )
+        .unwrap();
+        let ir = emit(&four, None).unwrap();
+        assert!(ir.contains("call ptr @malloc(i64 16)"), "{ir}");
+        assert!(!ir.contains("call ptr @malloc(i64 20)"), "{ir}");
+        assert!(
+            ir.contains("(i32 %a, i32 %b, i32 %c, i32 %d)"),
+            "{ir}"
+        );
+    }
+
+    #[test]
+    fn v01237_text_spawn_boxing_and_trampoline() {
+        // The text bytes are copied into one malloc box
+        // (i32 length at offset 0, bytes at offset 8);
+        // the per-worker trampoline views the box bytes,
+        // calls the worker, and frees the box exactly
+        // once after the worker returns.
+        let fs = parse(
+            "ਕੰਮ w(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s); } \
+             ਕੰਮ u(s: ਲਿਖਤ) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ t: ਲਿਖਤ = \"ਨਿਰਮਲ\"; \
+             ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, t); \
+             ਰੱਖ h2 = ਮੁੱਲਚਲਾਓਲਿਖਤ(w, \"\"); \
+             ਰੱਖ h3 = ਸੌਂਪਚਲਾਓਲਿਖਤ(u, \"x\"); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 2; } \
+             ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h3); }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        for needle in [
+            "declare ptr @malloc(i64)",
+            "declare void @free(ptr)",
+            "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
+            "extractvalue %text",
+            "icmp slt i32",
+            "zext i32",
+            "add i64",
+            ", 8",
+            "call ptr @malloc(i64 %",
+            "icmp eq ptr",
+            "store i32",
+            "getelementptr i8, ptr",
+            "call void @llvm.memcpy.p0.p0.i64(ptr align 1",
+            "_textspawn(ptr %arg)",
+            "%len = load i32, ptr %arg, align 4",
+            "%bytes = getelementptr i8, ptr %arg, i64 8",
+            "insertvalue %text zeroinitializer, ptr %bytes, 0",
+            "insertvalue %text %view0, i32 %len, 1",
+            "(%text %view)",
+            "call void @free(ptr %arg)",
+            "%wide = sext i32 %result to i64",
+            "ret ptr null",
+            "declare i32 @pthread_create(ptr, ptr, ptr, ptr)",
+        ] {
+            assert!(ir.contains(needle), "missing {needle}:\n{ir}");
+        }
+        // One trampoline per worker (w spawned twice);
+        // every text spawn starts the trampoline. Free
+        // sites: two trampolines + three creation-
+        // failure paths = five, never more. In each
+        // trampoline the free comes after the worker
+        // call, never before it.
+        assert_eq!(ir.matches("_textspawn(ptr %arg)").count(), 2, "{ir}");
+        assert_eq!(ir.matches("_textspawn, ptr").count(), 3, "{ir}");
+        assert_eq!(ir.matches("call void @free(ptr").count(), 5, "{ir}");
+        for trampoline in ir.split("_textspawn(ptr %arg)").skip(1) {
+            let body = trampoline.split("\n}").next().unwrap();
+            let call = body.find("(%text %view)").unwrap();
+            let free = body.find("call void @free(ptr %arg)").unwrap();
+            assert!(call < free, "free before worker return:\n{body}");
+        }
+        // Narrower forms emit no text box.
+        let single = parse(
+            "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); \
+             ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+        )
+        .unwrap();
+        let ir = emit(&single, None).unwrap();
+        assert!(!ir.contains("_textspawn"), "{ir}");
+        assert!(!ir.contains("@llvm.memcpy"), "{ir}");
+    }
 
     #[test]
     fn fma_contract_is_opt_in_only() {
@@ -4099,6 +5568,50 @@ mod tests {
         assert!(ir.contains("load ptr, ptr %slot"), "{ir}");
         assert!(ir.contains("store i32"), "{ir}");
         // No allocation or runtime borrow bookkeeping.
+        assert!(!ir.contains("malloc"), "{ir}");
+    }
+
+    #[test]
+    fn v01236_raw_aggregate_text_pointer_ir() {
+        // Whole-value load/store at the aggregate/text LLVM
+        // type and getelementptr at the inner stride; the
+        // pointer itself stays a plain native ptr.
+        let module = parse_module(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਬਦਲ b = ਬਿੰਦੂ { x: 40, y: 1 }; \
+                 ਬਦਲ t = \"ਅ\"; \
+                 ਅਸੁਰੱਖਿਅਤ { \
+                     ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ = &ਬਦਲ b; \
+                     *p = ਬਿੰਦੂ { x: 40, y: 2 }; \
+                     ਰੱਖ r = p + 1; \
+                     ਰੱਖ s = r - 1; \
+                     ਰੱਖ v = *s; \
+                     ਰੱਖ tp: *ਬਦਲ ਲਿਖਤ = &ਬਦਲ t; \
+                     *tp = \"ਪੰ\"; \
+                     ਰੱਖ u = *tp; \
+                     ਵਾਪਸ v.x + v.y + ਲੰਬਾਈ(u) - 6; \
+                 } \
+             }",
+        )
+        .unwrap();
+        let ir = emit_module(
+            &module.functions,
+            &module.storage,
+            &module.structs,
+            &module.enums,
+            Some("ਮੁੱਖ"),
+            &[],
+        )
+        .unwrap();
+        assert!(ir.contains("store %nirmal_struct_0"), "{ir}");
+        assert!(ir.contains("load %nirmal_struct_0, ptr"), "{ir}");
+        assert!(
+            ir.contains("getelementptr %nirmal_struct_0, ptr"),
+            "{ir}"
+        );
+        assert!(ir.contains("store %text"), "{ir}");
+        assert!(ir.contains("load %text, ptr"), "{ir}");
         assert!(!ir.contains("malloc"), "{ir}");
     }
 
@@ -4518,6 +6031,41 @@ mod tests {
     }
 
     #[test]
+    fn v01238_pointer_cast_lowering() {
+        // v0.12-38: *ਬਦਲ ਕੁਦਰਤੀ੮ -> *ਬਦਲ ਬਿੰਦੂ is a no-op
+        // retag (plain ptr), address bits round-trip through
+        // ptrtoint/inttoptr, cast back feeds ਯਾਦਛੱਡੋ.
+        let m = crate::parser::parse_module(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }
+             ਕੰਮ f(n: ਕੁਦਰਤੀਆਕਾਰ) -> ਪੂਰਨ੩੨ {
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(n);
+                 ਮਿਲਾਨ r {
+                     ਕੁਝ(p) => {
+                         ਅਸੁਰੱਖਿਅਤ {
+                             ਰੱਖ q: *ਬਦਲ ਬਿੰਦੂ = ਜਾਂਚਬਦਲੀ(p);
+                             *q = ਬਿੰਦੂ { x: 40, y: 2 };
+                             ਰੱਖ bits: ਕੁਦਰਤੀਆਕਾਰ = ਜਾਂਚਬਦਲੀ(q);
+                             ਰੱਖ back: *ਬਦਲ ਬਿੰਦੂ = ਜਾਂਚਬਦਲੀ(bits);
+                             ਰੱਖ v = *back;
+                             ਰੱਖ raw: *ਬਦਲ ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(back);
+                             ਯਾਦਛੱਡੋ(raw);
+                             ਵਾਪਸ v.x + v.y;
+                         }
+                     }
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; }
+                 }
+             }",
+        )
+        .unwrap();
+        let ir = emit_module(&m.functions, &m.storage, &m.structs, &m.enums, None, &[]).unwrap();
+        assert!(ir.contains("ptrtoint ptr"), "{ir}");
+        assert!(ir.contains("inttoptr i64"), "{ir}");
+        assert!(ir.contains("call void @free(ptr"), "{ir}");
+        // Whole-value struct store through the cast pointer.
+        assert!(ir.contains("%nirmal_struct_0 = type { i32, i32 }"), "{ir}");
+    }
+
+    #[test]
     fn nested_short_circuit_keeps_checked_rhs_in_its_own_block() {
         let fs = parse(
             "ਕੰਮ f(x: ਪੂਰਨ32) -> ਤਰਕ {
@@ -4530,5 +6078,83 @@ mod tests {
         assert!(ir.find("label %trap").unwrap() < ir.find("srem i32").unwrap());
         assert!(ir.contains("call { i32, i1 } @llvm.smul.with.overflow.i32"));
         assert!(ir.contains("call void @llvm.trap()"));
+    }
+
+    #[test]
+    fn v01239_closure_pair_ir() {
+        // Pair construction + indirect call capture-first,
+        // i32 and ਲਿਖਤ captures; no allocation.
+        let module = parse_module(
+            "ਕੰਮ ਜੋੜੋ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; \
+             ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; \
+             ਰੱਖ d: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜੋ, 20); \
+             ਰੱਖ s = \"ਪੰਜਾਬੀ\"; \
+             ਰੱਖ e: ਬੰਦਕੰਮ<ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + y; }; \
+             ਜੇ c(2) != 22 { ਵਾਪਸ 1; } ਜੇ e(24) != 42 { ਵਾਪਸ 2; } \
+             ਵਾਪਸ d(22); }",
+        )
+        .unwrap();
+        let ir = emit_module(
+            &module.functions,
+            &module.storage,
+            &module.structs,
+            &module.enums,
+            Some("ਮੁੱਖ"),
+            &[],
+        )
+        .unwrap();
+        assert!(ir.contains("insertvalue { ptr, i32 } zeroinitializer, ptr @"), "{ir}");
+        assert!(ir.contains("insertvalue { ptr, %text } zeroinitializer, ptr @"), "{ir}");
+        assert!(ir.contains("load { ptr, i32 }, ptr"), "{ir}");
+        assert!(ir.contains("extractvalue { ptr, i32 }"), "{ir}");
+        assert!(ir.contains("extractvalue { ptr, %text }"), "{ir}");
+        assert!(!ir.contains("malloc"), "{ir}");
+    }
+
+    #[test]
+    fn v01242_closure_triple_ir() {
+        // Triple construction + indirect call captures
+        // first in order, all four ਪੂਰਨ੩੨/ਲਿਖਤ
+        // combinations; no allocation.
+        let module = parse_module(
+            "ਕੰਮ ਜੋੜੋ(x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; \
+             ਰੱਖ a: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; \
+             ਰੱਖ b: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜੋ, 20, 1); \
+             ਰੱਖ s = \"ਪੰਜਾਬੀ\"; ਰੱਖ t = \"ਅ\"; \
+             ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + y; }; \
+             ਰੱਖ d: ਬੰਦਕੰਮ<ਲਿਖਤ, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [s: ਲਿਖਤ, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + z + y; }; \
+             ਰੱਖ e: ਬੰਦਕੰਮ<ਲਿਖਤ, ਲਿਖਤ>() -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [s: ਲਿਖਤ, t: ਲਿਖਤ] () -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + ਲੰਬਾਈ(t); }; \
+             ਜੇ a(21) != 42 { ਵਾਪਸ 1; } ਜੇ c(24) != 42 { ਵਾਪਸ 2; } \
+             ਜੇ d(23) != 42 { ਵਾਪਸ 3; } ਜੇ e() != 21 { ਵਾਪਸ 4; } \
+             ਵਾਪਸ b(21); }",
+        )
+        .unwrap();
+        let ir = emit_module(
+            &module.functions,
+            &module.storage,
+            &module.structs,
+            &module.enums,
+            Some("ਮੁੱਖ"),
+            &[],
+        )
+        .unwrap();
+        for triple in [
+            "{ ptr, i32, i32 }",
+            "{ ptr, i32, %text }",
+            "{ ptr, %text, i32 }",
+            "{ ptr, %text, %text }",
+        ] {
+            assert!(
+                ir.contains(&format!("insertvalue {triple} zeroinitializer, ptr @")),
+                "{triple} missing in {ir}"
+            );
+            assert!(ir.contains(&format!("load {triple}, ptr")), "{ir}");
+            assert!(ir.contains(&format!("extractvalue {triple}")), "{ir}");
+        }
+        // Second capture is inserted/extracted at index 2.
+        assert!(ir.contains(", 2"), "{ir}");
+        assert!(!ir.contains("malloc"), "{ir}");
     }
 }

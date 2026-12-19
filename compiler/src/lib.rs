@@ -510,7 +510,11 @@ mod tests {
 }
 
 pub mod check;
+pub mod diagnostic;
+pub mod fmt;
 pub mod intent;
 pub mod llvm;
+pub mod lsp;
+pub mod pkg;
 pub mod modules;
 pub mod parser;

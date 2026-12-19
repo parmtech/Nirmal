@@ -422,25 +422,55 @@ int32_t nirmal_random_byte(void) {
 
 int32_t nirmal_pid(void) { return (int32_t)getpid(); }
 
-// Run path with at most one argument (empty arg = none).
-// No shell and no PATH search: path is execve'd as given,
-// so callers pass an explicit path. Returns the exit code
-// 0..255, -1 when the child could not be spawned/exec'd
-// (reported over a CLOEXEC pipe, never confused with a
-// real exit 127), or -2 when killed by a signal. The
-// child inherits stdio and the environment.
-int32_t nirmal_process_run(const uint8_t *path, int32_t path_len,
-                           const uint8_t *arg, int32_t arg_len) {
-    if (!path || path_len <= 0 || path_len > 4096 || arg_len < 0 ||
-        arg_len > 4096 || (!arg && arg_len))
+// Run path with bounded explicit argv entries. No shell
+// and no PATH search: path is execve'd as given, so
+// callers pass an explicit path, and each argument is one
+// argv entry exactly as given (spaces/metacharacters are
+// data, never split or interpreted). Returns the exit
+// code 0..255, -1 when the child could not be
+// spawned/exec'd (reported over a CLOEXEC pipe, never
+// confused with a real exit 127) or when any input is
+// invalid, or -2 when killed by a signal. The child
+// inherits stdio and the environment.
+//
+// Validation, all before fork (fail closed, no spawn):
+// path must be 1..4096 bytes, each argument 0..4096
+// bytes, no embedded NUL in path or any argument (a text
+// view can carry one even though literals cannot), and
+// no null pointer with a non-zero length. Trailing empty
+// arguments are absent; an empty argument before a
+// non-empty one is a gap and is rejected (-1) rather
+// than silently shifting later arguments, so an empty
+// argv entry cannot be passed in this subset.
+static int32_t process_run_slots(const uint8_t *path, int32_t path_len,
+                                 const uint8_t *const *args,
+                                 const int32_t *arg_lens, int slots) {
+    if (!path || path_len <= 0 || path_len > 4096 || slots < 0 ||
+        slots > 4)
         return -1;
-    char name[4097], argument[4097];
+    int argc = 0;
+    int seen_empty = 0;
+    for (int i = 0; i < slots; i++) {
+        if (arg_lens[i] < 0 || arg_lens[i] > 4096 ||
+            (!args[i] && arg_lens[i]))
+            return -1;
+        if (arg_lens[i] == 0) {
+            seen_empty = 1;
+        } else {
+            if (seen_empty) return -1;
+            argc = i + 1;
+        }
+    }
+    char name[4097];
+    char arguments[4][4097];
     memcpy(name, path, (size_t)path_len);
     name[path_len] = '\0';
     if (strlen(name) != (size_t)path_len) return -1;
-    memcpy(argument, arg, (size_t)arg_len);
-    argument[arg_len] = '\0';
-    if (strlen(argument) != (size_t)arg_len) return -1;
+    for (int i = 0; i < argc; i++) {
+        memcpy(arguments[i], args[i], (size_t)arg_lens[i]);
+        arguments[i][arg_lens[i]] = '\0';
+        if (strlen(arguments[i]) != (size_t)arg_lens[i]) return -1;
+    }
     (void)flush_write();
     int pipefd[2];
     if (pipe2(pipefd, O_CLOEXEC) != 0) return -1;
@@ -452,10 +482,10 @@ int32_t nirmal_process_run(const uint8_t *path, int32_t path_len,
     }
     if (pid == 0) {
         close(pipefd[0]);
-        char *argv[3];
+        char *argv[6];
         argv[0] = name;
-        argv[1] = arg_len ? argument : NULL;
-        argv[2] = NULL;
+        for (int i = 0; i < argc; i++) argv[i + 1] = arguments[i];
+        argv[argc + 1] = NULL;
         execve(name, argv, environ);
         int saved = errno;
         ssize_t ignored = write(pipefd[1], &saved, sizeof(saved));
@@ -483,4 +513,259 @@ int32_t nirmal_process_run(const uint8_t *path, int32_t path_len,
     if (WIFEXITED(status)) return WEXITSTATUS(status);
     if (WIFSIGNALED(status)) return -2;
     return -1;
+}
+
+// ਹੁਕਮਚਲਾਓ(path, arg): at most one argument, empty = none.
+int32_t nirmal_process_run(const uint8_t *path, int32_t path_len,
+                           const uint8_t *arg, int32_t arg_len) {
+    const uint8_t *args[1] = {arg};
+    const int32_t lens[1] = {arg_len};
+    return process_run_slots(path, path_len, args, lens, 1);
+}
+
+// ਹੁਕਮਚਲਾਓ੪(path, arg1, arg2, arg3, arg4) (v0.12-15,
+// spelling PROPOSED): up to four arguments, trailing
+// empty = absent, empty-before-non-empty = -1 no spawn.
+int32_t nirmal_process_run4(const uint8_t *path, int32_t path_len,
+                            const uint8_t *arg1, int32_t arg1_len,
+                            const uint8_t *arg2, int32_t arg2_len,
+                            const uint8_t *arg3, int32_t arg3_len,
+                            const uint8_t *arg4, int32_t arg4_len) {
+    const uint8_t *args[4] = {arg1, arg2, arg3, arg4};
+    const int32_t lens[4] = {arg1_len, arg2_len, arg3_len, arg4_len};
+    return process_run_slots(path, path_len, args, lens, 4);
+}
+
+// Networking loopback hooks (v0.12-13, spellings PROPOSED):
+// TCP on 127.0.0.1 only. There is deliberately no address
+// parameter, no DNS, no TLS, no UDP and no IPv6 in this
+// slice, so nothing here can reach a non-loopback peer.
+// Fail-closed explicit results: invalid fd/port/length/
+// timeout, timeout expiry and every socket error are -1
+// (errno is not exposed); receive EOF is 0. A descriptor is
+// accepted only when it is a SOCK_STREAM socket whose local
+// address is 127.0.0.1, so ਜਾਲਬੰਦਕਰੋ cannot close stdio or
+// an unrelated inherited descriptor. Timeouts are bounded
+// 0..3600000 ms like ਸੌਂਵੋ; 0 polls once. Send/recv payloads
+// are bounded to 65536 bytes per call.
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/socket.h>
+
+enum { NET_MAX_PAYLOAD = 64 * 1024, NET_MAX_TIMEOUT_MS = 3600000 };
+// Single shared receive buffer (like the text arena and the
+// lib/std path buffer): ਜਾਲਬਾਈਟ reads the last successful
+// receive, the next receive replaces it, and a failed or
+// EOF receive clears it. Not thread-safe: concurrent
+// receives need external synchronization (documented).
+static uint8_t net_buffer[NET_MAX_PAYLOAD];
+static int32_t net_received;
+
+static int net_timeout_ok(int32_t timeout_ms) {
+    return timeout_ms >= 0 && timeout_ms <= NET_MAX_TIMEOUT_MS;
+}
+
+static int64_t net_now_ms(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return -1;
+    return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+// Wait until fd is ready for events or the deadline passes.
+// Returns 1 ready, 0 timeout, -1 error. EINTR resumes with
+// the remaining interval; the deadline never extends.
+static int net_wait_until(int fd, short events, int64_t deadline_ms) {
+    for (;;) {
+        int64_t now = net_now_ms();
+        if (now < 0) return -1;
+        int64_t remain = deadline_ms - now;
+        struct pollfd pfd;
+        pfd.fd = fd;
+        pfd.events = events;
+        pfd.revents = 0;
+        int rc = poll(&pfd, 1, remain > 0 ? (int)remain : 0);
+        if (rc < 0 && errno == EINTR) continue;
+        if (rc < 0) return -1;
+        if (rc == 0) return 0;
+        if (pfd.revents & POLLNVAL) return -1;
+        if (pfd.revents & (events | POLLERR | POLLHUP)) return 1;
+        if (remain <= 0) return 0;
+    }
+}
+
+static int net_deadline(int32_t timeout_ms, int64_t *deadline_ms) {
+    int64_t now = net_now_ms();
+    if (now < 0) return 0;
+    *deadline_ms = now + timeout_ms;
+    return 1;
+}
+
+// Only a stream socket bound/connected on 127.0.0.1 is a
+// net descriptor in this slice; anything else is invalid.
+static int net_socket_ok(int32_t fd) {
+    if (fd < 0) return 0;
+    int type = 0;
+    socklen_t type_len = sizeof(type);
+    if (getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &type_len) != 0 ||
+        type != SOCK_STREAM)
+        return 0;
+    struct sockaddr_in addr;
+    socklen_t addr_len = sizeof(addr);
+    if (getsockname(fd, (struct sockaddr *)&addr, &addr_len) != 0 ||
+        addr_len != sizeof(addr) || addr.sin_family != AF_INET ||
+        addr.sin_addr.s_addr != htonl(INADDR_LOOPBACK))
+        return 0;
+    return 1;
+}
+
+static void net_loopback_addr(struct sockaddr_in *addr, int32_t port) {
+    memset(addr, 0, sizeof(*addr));
+    addr->sin_family = AF_INET;
+    addr->sin_port = htons((uint16_t)port);
+    addr->sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+}
+
+// Listener fd bound to 127.0.0.1:port (0 = ephemeral, read
+// it back with nirmal_net_port), or -1. No SO_REUSEADDR:
+// a port already in use fails closed.
+int32_t nirmal_net_listen(int32_t port) {
+    if (port < 0 || port > 65535) return -1;
+    int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return -1;
+    struct sockaddr_in addr;
+    net_loopback_addr(&addr, port);
+    if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0 ||
+        listen(fd, 16) != 0) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+// Bound local port of a net descriptor, or -1.
+int32_t nirmal_net_port(int32_t fd) {
+    if (!net_socket_ok(fd)) return -1;
+    struct sockaddr_in addr;
+    socklen_t addr_len = sizeof(addr);
+    if (getsockname(fd, (struct sockaddr *)&addr, &addr_len) != 0 ||
+        addr_len != sizeof(addr))
+        return -1;
+    int32_t port = ntohs(addr.sin_port);
+    return port > 0 ? port : -1;
+}
+
+// Connection fd accepted within timeout_ms, or -1 on
+// timeout/invalid/error. The peer address is not exposed:
+// the listener is loopback-only by construction.
+int32_t nirmal_net_accept(int32_t fd, int32_t timeout_ms) {
+    if (!net_socket_ok(fd) || !net_timeout_ok(timeout_ms)) return -1;
+    int64_t deadline;
+    if (!net_deadline(timeout_ms, &deadline)) return -1;
+    if (net_wait_until(fd, POLLIN, deadline) != 1) return -1;
+    int conn = accept4(fd, NULL, NULL, SOCK_CLOEXEC);
+    return conn >= 0 ? conn : -1;
+}
+
+// Connected fd to 127.0.0.1:port within timeout_ms, or -1.
+// Nonblocking connect + poll, so a silent peer cannot block
+// past the deadline; the fd is blocking again on return.
+int32_t nirmal_net_connect(int32_t port, int32_t timeout_ms) {
+    if (port < 1 || port > 65535 || !net_timeout_ok(timeout_ms))
+        return -1;
+    int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    if (fd < 0) return -1;
+    int flags = fcntl(fd, F_GETFL, 0);
+    if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) != 0) {
+        close(fd);
+        return -1;
+    }
+    struct sockaddr_in addr;
+    net_loopback_addr(&addr, port);
+    int rc = connect(fd, (struct sockaddr *)&addr, sizeof(addr));
+    if (rc != 0) {
+        int64_t deadline;
+        if (errno != EINPROGRESS || !net_deadline(timeout_ms, &deadline) ||
+            net_wait_until(fd, POLLOUT, deadline) != 1) {
+            close(fd);
+            return -1;
+        }
+        int error = 0;
+        socklen_t error_len = sizeof(error);
+        if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &error_len) != 0 ||
+            error != 0) {
+            close(fd);
+            return -1;
+        }
+    }
+    if (fcntl(fd, F_SETFL, flags) != 0 || !net_socket_ok(fd)) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+// Send all len bytes (1..65536) within timeout_ms; returns
+// len, or -1. On -1 a prefix may already have been sent:
+// the caller cannot assume nothing reached the peer.
+// MSG_NOSIGNAL: a closed peer is -1, never a SIGPIPE death.
+int32_t nirmal_net_send(int32_t fd, const uint8_t *data, int32_t len,
+                        int32_t timeout_ms) {
+    if (!net_socket_ok(fd) || !data || len < 1 ||
+        len > NET_MAX_PAYLOAD || !net_timeout_ok(timeout_ms))
+        return -1;
+    int64_t deadline;
+    if (!net_deadline(timeout_ms, &deadline)) return -1;
+    int32_t done = 0;
+    while (done < len) {
+        if (net_wait_until(fd, POLLOUT, deadline) != 1) return -1;
+        ssize_t n = send(fd, data + done, (size_t)(len - done),
+                         MSG_NOSIGNAL | MSG_DONTWAIT);
+        if (n < 0 && (errno == EINTR || errno == EAGAIN ||
+                      errno == EWOULDBLOCK))
+            continue;
+        if (n <= 0) return -1;
+        done += (int32_t)n;
+    }
+    return len;
+}
+
+// One bounded receive (max 1..65536) within timeout_ms:
+// bytes received (>0, may be fewer than max; read them with
+// nirmal_net_byte), 0 on orderly EOF, -1 on timeout,
+// invalid input or error. A failed/EOF receive clears the
+// shared buffer so stale bytes are never readable.
+int32_t nirmal_net_recv(int32_t fd, int32_t max, int32_t timeout_ms) {
+    net_received = 0;
+    if (!net_socket_ok(fd) || max < 1 || max > NET_MAX_PAYLOAD ||
+        !net_timeout_ok(timeout_ms))
+        return -1;
+    int64_t deadline;
+    if (!net_deadline(timeout_ms, &deadline)) return -1;
+    for (;;) {
+        if (net_wait_until(fd, POLLIN, deadline) != 1) return -1;
+        ssize_t n = recv(fd, net_buffer, (size_t)max, MSG_DONTWAIT);
+        if (n < 0 && (errno == EINTR || errno == EAGAIN ||
+                      errno == EWOULDBLOCK))
+            continue;
+        if (n < 0) return -1;
+        net_received = (int32_t)n;
+        return (int32_t)n;
+    }
+}
+
+// Byte i of the last successful receive, or -1.
+int32_t nirmal_net_byte(int32_t index) {
+    if (index < 0 || index >= net_received) return -1;
+    return net_buffer[index];
+}
+
+// Close a net descriptor: 0, or -1 when fd is not a
+// loopback stream socket (then nothing is closed) or the
+// close itself fails. Double close is -1 unless the fd
+// number has been reused by a new net socket meanwhile;
+// the plain i32 fd carries no ownership proof (documented).
+int32_t nirmal_net_close(int32_t fd) {
+    if (!net_socket_ok(fd)) return -1;
+    return close(fd) == 0 ? 0 : -1;
 }
