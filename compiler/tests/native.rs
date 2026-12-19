@@ -4743,6 +4743,8 @@ fn export_validates_signatures_labels_and_flags_before_emission() {
 ਕੰਮ flag(x: ਤਰਕ) -> ਪੂਰਨ32 { ਵਾਪਸ 1; }
 ਕੰਮ result(x: ਪੂਰਨ32) -> ਤਰਕ { ਵਾਪਸ ਸੱਚ; }
 ਕੰਮ unit(x: ਪੂਰਨ32) {}
+ਕੰਮ wide(x: ਪੂਰਨ੬੪, y: ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੬੪ { ਵਾਪਸ x; }
+ਕੰਮ scaled(x: ਦਸ਼ਮਲਵ੬੪) -> ਦਸ਼ਮਲਵ੬੪ { ਵਾਪਸ x; }
 ",
     )
     .unwrap();
@@ -4756,6 +4758,20 @@ fn export_validates_signatures_labels_and_flags_before_emission() {
     };
     let ir = success(compile("emit-ir").args(["--export", "ਸੁਨੇਹਾ=_Ok2", "--entry", "ਮੁੱਖ"]));
     assert!(ir.contains("@nirmal_export__Ok2(i32") && ir.contains("@nirmal_entry()"));
+    // Phase 2 exports beyond i32->i32: multi-param, wide/unsigned,
+    // float, zero-param and unit-result scalar signatures export at
+    // native LLVM width.
+    let ir = success(compile("emit-ir").args([
+        "--export", "pair=pair", "--export", "wide=wide",
+        "--export", "scaled=scaled", "--export", "ਮੁੱਖ=main_fn",
+        "--export", "unit=unit",
+    ]));
+    assert!(ir.contains("define i32 @nirmal_export_pair(i32 %arg0, i32 %arg1)"), "{ir}");
+    assert!(ir.contains("define i64 @nirmal_export_wide(i64 %arg0, i8 %arg1)"), "{ir}");
+    assert!(ir.contains("define double @nirmal_export_scaled(double %arg0)"), "{ir}");
+    assert!(ir.contains("define i32 @nirmal_export_main_fn()"), "{ir}");
+    assert!(ir.contains("define void @nirmal_export_unit(i32 %arg0)"), "{ir}");
+    assert!(ir.contains("ret void"), "{ir}");
     let reject = |action: &str, args: &[&str]| {
         let result = compile(action).args(args).output().unwrap();
         assert!(
@@ -4768,11 +4784,8 @@ fn export_validates_signatures_labels_and_flags_before_emission() {
     };
     for spec in [
         "missing=x",
-        "ਮੁੱਖ=x",
-        "pair=x",
         "flag=x",
         "result=x",
-        "unit=x",
         "ਸੁਨੇਹਾ",
         "=x",
         "ਸੁਨੇਹਾ=",

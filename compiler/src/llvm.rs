@@ -335,8 +335,10 @@ pub fn emit(functions: &[Function], entry: Option<&str>) -> Result<String, Strin
     emit_with_export(functions, entry, None)
 }
 
-/// Optional restricted C ABI for one i32 -> i32 callback. Only a validated
-/// ASCII suffix reaches LLVM syntax. Source identifiers never enter the IR.
+/// Optional restricted C ABI callback: scalar parameters (integer
+/// widths, floats, ਅੱਖਰ) and a scalar or unit result at native LLVM
+/// width. Only a validated ASCII suffix reaches LLVM syntax. Source
+/// identifiers never enter the IR.
 pub fn emit_with_export(
     functions: &[Function],
     entry: Option<&str>,
@@ -562,9 +564,18 @@ pub fn emit_module_with_options(
             .get(name)
             .ok_or_else(|| format!("unknown export function '{name}'"))?;
         let f = &functions[index];
-        if f.result != Ty::I32 || !matches!(f.params.as_slice(), [(_, Ty::I32)]) {
+        // Phase 2 exports beyond i32->i32: any number of scalar
+        // parameters (integer widths, ਦਸ਼ਮਲਵ੩੨/੬੪, ਅੱਖਰ) and a scalar
+        // or unit result, lowered at native LLVM width. ਤਰਕ stays
+        // excluded (i1 is not the C _Bool ABI), as do text, struct,
+        // enum, reference, raw-pointer, fn-pointer and DMA types —
+        // their C ABI is not defined yet and must not be guessed.
+        let exportable = |t: Ty| t.is_int() || t.is_float() || t == Ty::Char;
+        if !(f.result == Ty::Unit || exportable(f.result))
+            || !f.params.iter().all(|(_, t)| exportable(*t))
+        {
             return Err(format!(
-                "export '{name}' requires one ਪੂਰਨ੩੨ parameter and a ਪੂਰਨ੩੨ result"
+                "export '{name}' requires scalar parameters and a scalar or unit result"
             ));
         }
         callbacks.push((index, alias));
@@ -725,17 +736,45 @@ pub fn emit_module_with_options(
         .unwrap();
     }
     for (id, alias) in callbacks {
+        let f = &functions[id];
+        let params: Vec<String> = f
+            .params
+            .iter()
+            .enumerate()
+            .map(|(i, (_, t))| format!("{} %arg{i}", ty(*t)))
+            .collect();
+        let args: Vec<String> = f
+            .params
+            .iter()
+            .enumerate()
+            .map(|(i, (_, t))| format!("{} %arg{i}", ty(*t)))
+            .collect();
         writeln!(
             ir,
-            "\ndefine i32 @nirmal_export_{alias}(i32 %arg) noredzone nounwind {{"
+            "\ndefine {} @nirmal_export_{alias}({}) noredzone nounwind {{",
+            ty(f.result),
+            params.join(", ")
         )
         .unwrap();
-        writeln!(
-            ir,
-            "  %result = call i32 @{}(i32 %arg)\n  ret i32 %result\n}}",
-            symbol(&functions[id].name, id)
-        )
-        .unwrap();
+        if f.result == Ty::Unit {
+            writeln!(
+                ir,
+                "  call void @{}({})\n  ret void\n}}",
+                symbol(&f.name, id),
+                args.join(", ")
+            )
+            .unwrap();
+        } else {
+            writeln!(
+                ir,
+                "  %result = call {} @{}({})\n  ret {} %result\n}}",
+                ty(f.result),
+                symbol(&f.name, id),
+                args.join(", "),
+                ty(f.result)
+            )
+            .unwrap();
+        }
     }
     Ok(ir)
 }

@@ -4671,6 +4671,10 @@ def main():
     (cli_dir / "a.nirmal").write_text(
         "ਕੰਮ ਹੋਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 7; }\n"
         "ਕੰਮ ਨਿਰਯਾਤ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + 1; }\n"
+        "ਕੰਮ ਵੱਡਾ(x: ਪੂਰਨ੬੪, y: ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੬੪ { ਵਾਪਸ x; }\n"
+        "ਕੰਮ ਮਾਪ(x: ਦਸ਼ਮਲਵ੬੪) -> ਦਸ਼ਮਲਵ੬੪ { ਵਾਪਸ x; }\n"
+        "ਕੰਮ ਖਾਲੀ(x: ਪੂਰਨ੩੨) {}\n"
+        "ਕੰਮ ਝੰਡਾ(x: ਤਰਕ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\n"
         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਨਿਰਯਾਤ(41); }\n",
         encoding="utf-8")
     (cli_dir / "--e1234").write_text(
@@ -4720,9 +4724,21 @@ def main():
         ("export",
          ["emit-ir", "a.nirmal", "--export", "ਨਿਰਯਾਤ=other"],
          ["a.nirmal", "--export", "ਨਿਰਯਾਤ=other"], "match"),
-        ("export-invalid-signature",
+        ("export-wide",
+         ["emit-ir", "a.nirmal", "--export", "ਵੱਡਾ=wide"],
+         ["a.nirmal", "--export", "ਵੱਡਾ=wide"], "match"),
+        ("export-float",
+         ["emit-ir", "a.nirmal", "--export", "ਮਾਪ=scaled"],
+         ["a.nirmal", "--export", "ਮਾਪ=scaled"], "match"),
+        ("export-unit",
+         ["emit-ir", "a.nirmal", "--export", "ਖਾਲੀ=unitfn"],
+         ["a.nirmal", "--export", "ਖਾਲੀ=unitfn"], "match"),
+        ("export-zero-param",
          ["emit-ir", "a.nirmal", "--export", "ਹੋਰ=other"],
-         ["a.nirmal", "--export", "ਹੋਰ=other"], "reject"),
+         ["a.nirmal", "--export", "ਹੋਰ=other"], "match"),
+        ("export-invalid-signature",
+         ["emit-ir", "a.nirmal", "--export", "ਝੰਡਾ=other"],
+         ["a.nirmal", "--export", "ਝੰਡਾ=other"], "reject"),
         ("export-invalid-alias",
          ["emit-ir", "a.nirmal", "--export", "ਨਿਰਯਾਤ=1other"],
          ["a.nirmal", "--export", "ਨਿਰਯਾਤ=1other"], "reject"),

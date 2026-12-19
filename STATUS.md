@@ -88,7 +88,13 @@ Not scoped out — CI can prove these, they stay Phase 2 work:
 - **v0.7-20** (debug/release kernel behavior under emulator): O0/O2
   objects are built with the release compiler today; debug-compiler
   kernel evidence at O0/O2 is CI-provable and still owed.
-- Exports sirf i32→i32; symbol naam `nirmal_fn_N` provisional; text view `{ptr, i32}`.
+- Exports scalar signatures tak vadhe (Phase 2): koi vi ginti scalar
+  parameters (integer widths, ਦਸ਼ਮਲਵ੩੨/੬੪, ਅੱਖਰ) + scalar/unit result,
+  native LLVM width, stage0 + selfhost emitter parity (differential
+  export-wide/float/unit/zero-param cases). ਤਰਕ (i1 ≠ C _Bool ABI),
+  text/struct/enum/reference/raw-pointer/fn-pointer/DMA exports hale
+  reject — ohna da C ABI defined nahi, guess banned. Symbol naam
+  `nirmal_fn_N` provisional; text view `{ptr, i32}`.
 - `--single-core` plain storage layi workaround hai; threaded storage atomic-only hai (v0.4-19), captures/channels/locks hale design ne.
 
 ## Sirf design hai (baneya nahi)
