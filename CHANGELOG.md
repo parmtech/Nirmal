@@ -5,6 +5,9 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- LSP slice 2: single-document hover, go-to-definition
+  and completion in `nirmal lsp` (v0.12-17); cross-file
+  and field/variant resolution not claimed.
 - Bounded multi-argument process spawning
   `ਹੁਕਮਚਲਾਓ੪(path, arg1, arg2, arg3, arg4)` (spelling
   PROPOSED) + `lib/std` wrapper `ਹੁਕਮਚਲਾਓ੪ਮਿਆਰੀ`:

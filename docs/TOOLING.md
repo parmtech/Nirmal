@@ -1,6 +1,6 @@
 # Nirmal tooling plan — formatter ਤੇ LSP
 
-Status: **formatter slice 1+2 te LSP slice 1 ban gaye ne.**
+Status: **formatter slice 1+2 te LSP slice 1+2 ban gaye ne.**
 Formatter (`nirmal fmt [--check]`): slice 1 whitespace
 normalization (CRLF→LF, trailing whitespace, leading
 tabs→4 spaces, blank-line collapse, final newline) +
@@ -17,11 +17,15 @@ means no partial re-indentation — slice-1 normalization
 only, never a panic. Continuation-line alignment and
 token spacing hale nahi ne.
 LSP (`nirmal lsp`, stdio JSON-RPC, haath-likhya,
-zero dependency): sirf diagnostics — `initialize`/`initialized`,
+zero dependency): diagnostics — `initialize`/`initialized`,
 `shutdown`/`exit`, full-sync `didOpen`/`didChange`/`didClose` →
-`publishDiagnostics` (Punjabi message, stable code, sahi span).
-Hover/completion/go-to-definition hale nahi ne te capabilities
-vich advertise vi nahi hunde. AST re-print formatter hale nahi;
+`publishDiagnostics` (Punjabi message, stable code, sahi span) —
+te slice 2 vich ik open document layi `textDocument/hover`
+(declaration signature markdown vich), `textDocument/definition`
+(usi file vich declaration di jagah) te `textDocument/completion`
+(keywords + top-level naan + enclosing function de locals/params,
+prefix-filtered). Capabilities vich sirf ehna implemented
+cheezan da hi advertise hunda hai. AST re-print formatter hale nahi;
 VS Code syntax highlighting ban gaya hai (`editors/vscode/`),
 par extension hale LSP server launch nahi karda.
 Sach layi
@@ -38,7 +42,7 @@ Sach layi
    Bina span de na formatter sahi chalega, na LSP laal line sahi jagah lavega.
    Span/caret ban chuka hai (DIAGNOSTICS.md); hun formatter agla hai.
 2. **Formatter `nirmal fmt`.** AST to dobara print karo, haath naal regex nahi.
-3. **LSP basic `nirmal lsp` — slice 1 ban gaya** (diagnostics only). Hover/completion baad vich, hale claim nahi.
+3. **LSP basic `nirmal lsp` — slice 1+2 ban gaye** (diagnostics, phir hover/definition/completion ik document layi).
 4. **Editor extension** (VS Code) — basic syntax highlighting ban gaya hai (`editors/vscode/`); LSP server baad vich, laal line odo aavegi.
 
 ## Formatter design
@@ -73,18 +77,44 @@ Sach layi
   sakda hai jo whole-program `check` vich nahi aunda, te
   `--single-core` storage gate vi `check` wangu hi report hunda
   hai (LSP layi ohda koi flag nahi).
-- Dooja version (hale nahi, claim nahi): hover (type dasse:
-  ਪੂਰਨ੩੨/ਤਰਕ/ਲਿਖਤ), go-to-definition (ik file de andar),
-  document symbols (ਕੰਮ list).
-- Completion sab to baad; modules/ownership freeze hon to pehla
-  completion da vaada na karo.
+- Dooja version ban gaya hai (slice 2): hover, go-to-definition
+  te completion, sirf ik open document de andar. Declaration
+  lookup lexical hai (AST kol declaration spans nahi ne): top-level
+  ਕੰਮ/ਬਣਤਰ/ਚੋਣ/shared storage, te enclosing function de
+  ਰੱਖ/ਬਦਲ bindings te parameters jo cursor to pehla declare hoye
+  hon. Hover declaration line/signature markdown code block vich
+  dinda hai — inferred type nahi dasda. Definition usi document
+  vich declaration name di location dinda hai. Completion
+  canonical keywords/types, top-level naan te ohna locals/params
+  nu prefix naal filter karke dinda hai (har item naal
+  CompletionItem kind te detail/signature). Unknown document ja
+  malformed params te hover/definition `null`, completion khaali
+  list — panic kade nahi. Positions UTF-16 code units ne;
+  Gurmukhi combining marks identifier da hissa ne, taan cursor
+  matra utte hove taan vi poora naan milda hai.
+- Slice 2 diyaan haddan (claim nahi): dooji file/module vich
+  definition nahi janda; field (`.` to baad), enum variant ja
+  qualified naan (`::` to baad) resolve nahi hunde — hover/
+  definition `null`, completion khaali. ਮਿਲਾਨ arm bindings
+  locals vich nahi aunde. Jo document lex hi nahi hunda, ohde
+  layi koi declaration nahi milda (hover/definition `null`,
+  completion sirf keywords). String/char literal de andar hover/
+  completion nahi; comment de andar wala naan galti naal match
+  ho sakda hai. Document symbols (ਕੰਮ list), references te
+  rename hale nahi ne te advertise vi nahi hunde.
 - Dependency faisla ho gaya: chhota haath-likhya JSON-RPC
   (`compiler/src/lsp.rs`), `compiler/Cargo.toml` vich zero
   dependency barkarar. Koi crate nahi laya gaya.
 - Acceptance: `immutable.nirmal` wala case CI unit tests vich
   hai (`lsp::tests::diagnostics_for_immutable_source`: E103,
   Punjabi wajah, exact span; theek karke full `didChange` bhejo
-  taan diagnostics khaali; clean file te vi khaali). Asli editor
+  taan diagnostics khaali; clean file te vi khaali). Slice 2 de
+  unit tests: `hover_function_returns_signature`,
+  `definition_returns_declaration_location`,
+  `completion_filters_by_prefix`,
+  `hover_unknown_identifier_is_null` te
+  `gurmukhi_position_hover_and_definition` (combining mark utte
+  cursor, haath naal ginne UTF-16 positions). Asli editor
   session vich laal nishan hale verify nahi hoya — oh daava
   nahi hai, VS Code extension nu server launch karna sikhauna
   agla kadam hai.

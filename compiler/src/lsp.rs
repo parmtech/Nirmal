@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! LSP slice 1 (docs/TOOLING.md): stdio JSON-RPC, hand-written,
+//! LSP slices 1+2 (docs/TOOLING.md): stdio JSON-RPC, hand-written,
 //! zero dependencies (`compiler/Cargo.toml` stays empty).
-//! Diagnostics only: `initialize`/`initialized`, `shutdown`/`exit`,
-//! and full-sync `textDocument/didOpen`/`didChange`/`didClose`
-//! answered with `textDocument/publishDiagnostics`. Hover,
-//! completion and go-to-definition are NOT implemented and are
-//! not advertised in the capabilities.
+//! Slice 1: `initialize`/`initialized`, `shutdown`/`exit`, and
+//! full-sync `textDocument/didOpen`/`didChange`/`didClose`
+//! answered with `textDocument/publishDiagnostics`. Slice 2 adds
+//! `textDocument/hover`, `textDocument/definition` and
+//! `textDocument/completion` for the single open document, and
+//! only those three are advertised beyond slice 1. Declaration
+//! lookup is lexical (the AST carries no declaration spans): it
+//! finds top-level functions/structs/enums/storage plus
+//! `ਰੱਖ`/`ਬਦਲ` bindings and parameters of the enclosing
+//! function, declared before the cursor. It does not resolve
+//! other files, fields, enum variants, or `ਮਿਲਾਨ` arm bindings,
+//! and a document that does not lex yields no declarations
+//! (hover/definition `null`, completion keywords only).
 //!
 //! The check itself is the existing one, exactly as the CLI
 //! `check` path runs it for one document: `parser::parse_module`,
@@ -29,7 +37,7 @@
 //! An unknown request method gets `-32601`; unknown
 //! notifications (e.g. `$/cancelRequest`) are ignored, per LSP.
 use crate::diagnostic::{is_combining, Diagnostic};
-use crate::{check, modules, parser};
+use crate::{check, lex, modules, normalize_name, parser, Kind, Token};
 use std::collections::HashMap;
 use std::io::{BufRead, Read, Write};
 
@@ -510,6 +518,658 @@ fn publish_cleared(uri: &str) -> String {
 }
 
 // ------------------------------------------------------------------
+// Slice 2: hover, definition, completion (single open document).
+// Positions arrive as (line, UTF-16 character); everything below
+// converts to byte offsets first and fails closed (`None`) on a
+// position outside the document or inside a surrogate pair.
+// ------------------------------------------------------------------
+
+/// Canonical keywords and type names offered by completion, with
+/// the detail shown beside them. Dialect aliases are not offered;
+/// the canonical spelling is the one completion should teach.
+const KEYWORDS: &[(&str, &str)] = &[
+    ("ਕੰਮ", "keyword"),
+    ("ਰੱਖ", "keyword"),
+    ("ਬਦਲ", "keyword"),
+    ("ਜੇ", "keyword"),
+    ("ਨਹੀਂਤਾਂ", "keyword"),
+    ("ਜਦਤੱਕ", "keyword"),
+    ("ਵਾਪਸ", "keyword"),
+    ("ਰੋਕ", "keyword"),
+    ("ਜਾਰੀ", "keyword"),
+    ("ਸੱਚ", "keyword"),
+    ("ਝੂਠ", "keyword"),
+    ("ਬਣਤਰ", "keyword"),
+    ("ਸੀਬਣਤਰ", "keyword"),
+    ("ਚੋਣ", "keyword"),
+    ("ਮਿਲਾਨ", "keyword"),
+    ("ਮੋਡੀਊਲ", "keyword"),
+    ("ਵਰਤ", "keyword"),
+    ("ਜਨਤਕ", "keyword"),
+    ("ਰੁਕਾਵਟ", "keyword"),
+    ("ਸਫਾਈ", "keyword"),
+    ("ਬਾਹਰੀ", "keyword"),
+    ("ਅਸੁਰੱਖਿਅਤ", "keyword"),
+    ("ਖਾਲੀਪਤਾ", "keyword"),
+    ("ਪੂਰਨ੮", "type"),
+    ("ਪੂਰਨ੧੬", "type"),
+    ("ਪੂਰਨ੩੨", "type"),
+    ("ਪੂਰਨ੬੪", "type"),
+    ("ਕੁਦਰਤੀ੮", "type"),
+    ("ਕੁਦਰਤੀ੧੬", "type"),
+    ("ਕੁਦਰਤੀ੩੨", "type"),
+    ("ਕੁਦਰਤੀ੬੪", "type"),
+    ("ਪੂਰਨਆਕਾਰ", "type"),
+    ("ਕੁਦਰਤੀਆਕਾਰ", "type"),
+    ("ਦਸ਼ਮਲਵ੩੨", "type"),
+    ("ਦਸ਼ਮਲਵ੬੪", "type"),
+    ("ਅੱਖਰ", "type"),
+    ("ਤਰਕ", "type"),
+    ("ਲਿਖਤ", "type"),
+    ("ਖਾਲੀ", "type"),
+    ("ਕੰਮਪਤਾ", "type"),
+];
+
+fn is_keyword(word: &str) -> bool {
+    KEYWORDS.iter().any(|(keyword, _)| *keyword == word)
+        || matches!(
+            word,
+            "ਢਾਂਚਾ"
+                | "ਸੀਢਾਂਚਾ"
+                | "ਚੁਣਾਅ"
+                | "ਚੁਣੋ"
+                | "ਇਕਾਈ"
+                | "ਲਿਆਓ"
+                | "ਸਾਂਝਾ"
+                | "ਵਿਘਨ"
+                | "ਛੱਡੋ"
+                | "ਬਾਹਰਲਾ"
+        )
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DeclKind {
+    Function,
+    Struct,
+    Enum,
+    Storage,
+    Local,
+    Parameter,
+}
+
+impl DeclKind {
+    /// LSP CompletionItemKind numbers.
+    fn completion_kind(self) -> usize {
+        match self {
+            DeclKind::Function => 3,
+            DeclKind::Local | DeclKind::Parameter | DeclKind::Storage => 6,
+            DeclKind::Enum => 13,
+            DeclKind::Struct => 22,
+        }
+    }
+}
+
+/// One declaration found by scanning the document's tokens.
+struct Decl {
+    /// Normalized name (lexer spelling), for comparison.
+    name: String,
+    /// Name as written in the source, for completion labels.
+    label: String,
+    kind: DeclKind,
+    name_start: usize,
+    name_end: usize,
+    /// Declaration line/signature, whitespace collapsed.
+    signature: String,
+    /// Byte range of the enclosing function (signature through
+    /// body) for parameters and locals; `None` at top level.
+    scope: Option<(usize, usize)>,
+}
+
+fn word_of(token: &Token) -> Option<&str> {
+    match &token.kind {
+        Kind::Word(word) => Some(word),
+        _ => None,
+    }
+}
+
+fn is_symbol(token: &Token, symbol: &str) -> bool {
+    matches!(&token.kind, Kind::Symbol(text) if text == symbol)
+}
+
+/// Index of the token closing the bracket opened at `open`.
+fn match_bracket(tokens: &[Token], open: usize, left: &str, right: &str) -> Option<usize> {
+    let mut depth = 0_usize;
+    for (i, token) in tokens.iter().enumerate().skip(open) {
+        if is_symbol(token, left) {
+            depth += 1;
+        } else if is_symbol(token, right) {
+            depth = depth.checked_sub(1)?;
+            if depth == 0 {
+                return Some(i);
+            }
+        }
+    }
+    None
+}
+
+/// Source slice as one line, capped so a whole struct/enum
+/// declaration cannot flood a hover popup.
+fn signature_of(source: &str, start: usize, end: usize) -> String {
+    let slice = source.get(start..end).unwrap_or("");
+    let collapsed = slice.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.chars().count() > 400 {
+        let capped: String = collapsed.chars().take(400).collect();
+        format!("{capped} …")
+    } else {
+        collapsed
+    }
+}
+
+fn make_decl(
+    source: &str,
+    tokens: &[Token],
+    name_idx: usize,
+    kind: DeclKind,
+    signature: String,
+    scope: Option<(usize, usize)>,
+) -> Option<Decl> {
+    let token = tokens.get(name_idx)?;
+    let name = word_of(token)?.to_owned();
+    if is_keyword(&name) {
+        return None;
+    }
+    Some(Decl {
+        label: source.get(token.start..token.end)?.to_owned(),
+        name,
+        kind,
+        name_start: token.start,
+        name_end: token.end,
+        signature,
+        scope,
+    })
+}
+
+/// Parameters of the function whose `(` is at `open_paren`:
+/// top-level comma segments whose first word is followed by `:`.
+fn parameters(
+    source: &str,
+    tokens: &[Token],
+    open_paren: usize,
+    scope: (usize, usize),
+    decls: &mut Vec<Decl>,
+) {
+    let Some(close) = match_bracket(tokens, open_paren, "(", ")") else {
+        return;
+    };
+    let mut segment_start = open_paren + 1;
+    let mut depth = 0_i64;
+    let mut segments = Vec::new();
+    for i in open_paren + 1..close {
+        if let Kind::Symbol(symbol) = &tokens[i].kind {
+            // `>>` closing nested generics is one token; count
+            // its characters so depth stays honest.
+            for c in symbol.chars() {
+                match c {
+                    '(' | '[' | '{' | '<' => depth += 1,
+                    ')' | ']' | '}' | '>' => depth -= 1,
+                    _ => {}
+                }
+            }
+            if symbol == "," && depth == 0 {
+                segments.push((segment_start, i));
+                segment_start = i + 1;
+            }
+        }
+    }
+    segments.push((segment_start, close));
+    for (start, end) in segments {
+        if start >= end {
+            continue;
+        }
+        let Some(name) = word_of(&tokens[start]) else {
+            continue;
+        };
+        if is_keyword(name) || start + 1 >= end || !is_symbol(&tokens[start + 1], ":") {
+            continue;
+        }
+        let signature = signature_of(source, tokens[start].start, tokens[end - 1].end);
+        if let Some(decl) = make_decl(
+            source,
+            tokens,
+            start,
+            DeclKind::Parameter,
+            signature,
+            Some(scope),
+        ) {
+            decls.push(decl);
+        }
+    }
+}
+
+/// Every declaration the token scan can see, in source order.
+/// A document that does not lex has no declarations: callers
+/// answer `null`/keywords-only rather than guessing.
+fn declarations(source: &str) -> (Vec<Token>, Vec<Decl>) {
+    let Ok(tokens) = lex(source) else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut decls: Vec<Decl> = Vec::new();
+    // Byte ranges of functions seen so far; functions do not
+    // nest, so the innermost range containing a token is its
+    // enclosing function.
+    let mut functions: Vec<(usize, usize)> = Vec::new();
+    let enclosing = |functions: &[(usize, usize)], byte: usize| {
+        functions
+            .iter()
+            .rev()
+            .find(|(start, end)| *start <= byte && byte < *end)
+            .copied()
+    };
+    for i in 0..tokens.len() {
+        let Some(word) = word_of(&tokens[i]) else {
+            continue;
+        };
+        let next_word = tokens.get(i + 1).and_then(word_of);
+        match word {
+            // ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਨਾਂ: [ਕਿਸਮ; ਲੰਬਾਈ]; — shared storage,
+            // top level only (an unsafe block has `{` next).
+            "ਅਸੁਰੱਖਿਅਤ"
+                if next_word == Some("ਬਦਲ")
+                    && enclosing(&functions, tokens[i].start).is_none() =>
+            {
+                // The `;` inside `[ਕਿਸਮ; ਲੰਬਾਈ]` is not the
+                // end; the declaration ends at `];`.
+                let semi = (i + 3..tokens.len()).find(|j| {
+                    is_symbol(&tokens[*j], ";")
+                        && *j > 0
+                        && is_symbol(&tokens[j - 1], "]")
+                });
+                if let Some(semi) = semi {
+                    let signature = signature_of(source, tokens[i].start, tokens[semi].start);
+                    if let Some(decl) =
+                        make_decl(source, &tokens, i + 2, DeclKind::Storage, signature, None)
+                    {
+                        decls.push(decl);
+                    }
+                }
+            }
+            "ਬਣਤਰ" | "ਢਾਂਚਾ" | "ਸੀਬਣਤਰ" | "ਸੀਢਾਂਚਾ" | "ਚੋਣ" | "ਚੁਣਾਅ" => {
+                let kind = if matches!(word, "ਚੋਣ" | "ਚੁਣਾਅ") {
+                    DeclKind::Enum
+                } else {
+                    DeclKind::Struct
+                };
+                // Signature runs to the closing brace of the
+                // body (generic `<...>` before `{` included);
+                // without a body, just the declaration line.
+                let open = (i + 2..tokens.len())
+                    .find(|j| is_symbol(&tokens[*j], "{") || is_symbol(&tokens[*j], ";"));
+                let end = match open {
+                    Some(open) if is_symbol(&tokens[open], "{") => {
+                        match match_bracket(&tokens, open, "{", "}") {
+                            Some(close) => tokens[close].end,
+                            None => tokens[open].start,
+                        }
+                    }
+                    Some(semi) => tokens[semi].start,
+                    None => tokens.get(i + 1).map_or(tokens[i].end, |t| t.end),
+                };
+                let signature = signature_of(source, tokens[i].start, end);
+                if let Some(decl) = make_decl(source, &tokens, i + 1, kind, signature, None) {
+                    decls.push(decl);
+                }
+            }
+            "ਕੰਮ" => {
+                // ਬਾਹਰੀ ਕੰਮ ਮੋਡੀਊਲ::ਨਾਂ(...) names the function
+                // after `::`; otherwise the word after ਕੰਮ.
+                let mut name_idx = i + 1;
+                if tokens.get(i + 2).is_some_and(|t| is_symbol(t, "::"))
+                    && tokens.get(i + 3).and_then(word_of).is_some()
+                {
+                    name_idx = i + 3;
+                }
+                if tokens.get(name_idx).and_then(word_of).is_none() {
+                    continue;
+                }
+                // Signature start extends over modifiers
+                // (ਜਨਤਕ/ਰੁਕਾਵਟ/ਬਾਹਰੀ/ਸਫਾਈ and aliases).
+                let mut start_idx = i;
+                while start_idx > 0 {
+                    match tokens.get(start_idx - 1).and_then(word_of) {
+                        Some(
+                            "ਜਨਤਕ" | "ਸਾਂਝਾ" | "ਰੁਕਾਵਟ" | "ਵਿਘਨ" | "ਬਾਹਰੀ" | "ਬਾਹਰਲਾ"
+                            | "ਸਫਾਈ" | "ਛੱਡੋ",
+                        ) => start_idx -= 1,
+                        _ => break,
+                    }
+                }
+                let open_paren = (name_idx + 1..tokens.len()).find(|j| {
+                    is_symbol(&tokens[*j], "(")
+                        || is_symbol(&tokens[*j], "{")
+                        || is_symbol(&tokens[*j], ";")
+                });
+                let open_paren = open_paren.filter(|j| is_symbol(&tokens[*j], "("));
+                let after_params = match open_paren {
+                    Some(open) => match_bracket(&tokens, open, "(", ")").map_or(open + 1, |c| c + 1),
+                    None => name_idx + 1,
+                };
+                // Body `{` or declaration `;` after the
+                // parameters (the return type holds neither).
+                let boundary = (after_params..tokens.len())
+                    .find(|j| is_symbol(&tokens[*j], "{") || is_symbol(&tokens[*j], ";"));
+                let (signature_end, span_end, body) = match boundary {
+                    Some(j) if is_symbol(&tokens[j], "{") => {
+                        let close = match_bracket(&tokens, j, "{", "}");
+                        (
+                            tokens[j].start,
+                            close.map_or(source.len(), |c| tokens[c].end),
+                            true,
+                        )
+                    }
+                    Some(j) => (tokens[j].start, tokens[j].end, false),
+                    None => (source.len(), source.len(), false),
+                };
+                let span = (tokens[start_idx].start, span_end);
+                let signature = signature_of(source, span.0, signature_end);
+                if let Some(decl) =
+                    make_decl(source, &tokens, name_idx, DeclKind::Function, signature, None)
+                {
+                    decls.push(decl);
+                }
+                if let Some(open) = open_paren {
+                    parameters(source, &tokens, open, span, &mut decls);
+                }
+                if body {
+                    functions.push(span);
+                }
+            }
+            // ਰੱਖ/ਬਦਲ ਨਾਂ [: ਕਿਸਮ] = ... — a local binding.
+            // `&ਬਦਲ`/`*ਬਦਲ` are types, and the storage form
+            // above owns `ਅਸੁਰੱਖਿਅਤ ਬਦਲ`; neither is a binding.
+            "ਰੱਖ" | "ਬਦਲ" => {
+                let previous = if i == 0 { None } else { Some(&tokens[i - 1]) };
+                let type_position = previous.is_some_and(|t| {
+                    is_symbol(t, "&") || is_symbol(t, "*") || word_of(t) == Some("ਅਸੁਰੱਖਿਅਤ")
+                });
+                let after_name = tokens.get(i + 2);
+                let binding = after_name
+                    .is_some_and(|t| is_symbol(t, ":") || is_symbol(t, "="));
+                let Some(scope) = enclosing(&functions, tokens[i].start) else {
+                    continue;
+                };
+                if type_position || !binding {
+                    continue;
+                }
+                let equals = (i + 2..tokens.len())
+                    .find(|j| is_symbol(&tokens[*j], "=") || is_symbol(&tokens[*j], ";"));
+                let end = equals.map_or(tokens[i].end, |j| tokens[j].start);
+                let signature = signature_of(source, tokens[i].start, end);
+                if let Some(decl) = make_decl(
+                    source,
+                    &tokens,
+                    i + 1,
+                    DeclKind::Local,
+                    signature,
+                    Some(scope),
+                ) {
+                    decls.push(decl);
+                }
+            }
+            _ => {}
+        }
+    }
+    (tokens, decls)
+}
+
+/// Byte offset of an LSP position, or `None` when the line or
+/// UTF-16 character is outside the document (including a
+/// character landing inside a surrogate pair).
+fn byte_offset(source: &str, line: usize, character: usize) -> Option<usize> {
+    let mut starts = vec![0_usize];
+    for (i, c) in source.char_indices() {
+        if c == '\n' {
+            starts.push(i + 1);
+        }
+    }
+    let line_start = *starts.get(line)?;
+    let mut line_end = starts
+        .get(line + 1)
+        .map_or(source.len(), |next| next - 1);
+    if line_end > line_start && source.as_bytes().get(line_end - 1) == Some(&b'\r') {
+        line_end -= 1;
+    }
+    let mut units = 0_usize;
+    for (i, c) in source[line_start..line_end].char_indices() {
+        if units == character {
+            return Some(line_start + i);
+        }
+        if units < character && character < units + c.len_utf16() {
+            return None;
+        }
+        units += c.len_utf16();
+    }
+    if units == character {
+        Some(line_end)
+    } else {
+        None
+    }
+}
+
+fn ident_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || is_combining(c)
+}
+
+/// Identifier at a byte offset (start, end), expanding over
+/// Gurmukhi combining marks on both sides so a cursor on a
+/// matra still names the whole word. `None` off an identifier.
+fn ident_at(source: &str, byte: usize) -> Option<(usize, usize)> {
+    if byte > source.len() || !source.is_char_boundary(byte) {
+        return None;
+    }
+    let mut start = byte;
+    while let Some(c) = source[..start].chars().next_back() {
+        if !ident_char(c) {
+            break;
+        }
+        start -= c.len_utf8();
+    }
+    let mut end = byte;
+    while let Some(c) = source[end..].chars().next() {
+        if !ident_char(c) {
+            break;
+        }
+        end += c.len_utf8();
+    }
+    if start == end {
+        None
+    } else {
+        Some((start, end))
+    }
+}
+
+/// Whether a byte sits inside a string/char literal, where an
+/// identifier-looking run is data, not a name.
+fn inside_literal(tokens: &[Token], byte: usize) -> bool {
+    tokens.iter().any(|token| {
+        matches!(token.kind, Kind::Text(_) | Kind::Char(_))
+            && token.start <= byte
+            && byte < token.end
+    })
+}
+
+/// The declaration an identifier at `cursor` refers to: the
+/// declaration itself under the cursor, else the nearest
+/// parameter/local of the enclosing function declared before
+/// the cursor, else a top-level declaration. Anything else is
+/// unknown and answers `None`, never a guess.
+fn lookup<'a>(decls: &'a [Decl], name: &str, cursor: usize) -> Option<&'a Decl> {
+    let name = normalize_name(name);
+    let named = |decl: &&Decl| decl.name == name;
+    if let Some(decl) = decls
+        .iter()
+        .filter(named)
+        .find(|decl| decl.name_start <= cursor && cursor <= decl.name_end)
+    {
+        return Some(decl);
+    }
+    let local = decls
+        .iter()
+        .filter(named)
+        .filter(|decl| match decl.scope {
+            Some((start, end)) => start <= cursor && cursor < end && decl.name_start < cursor,
+            None => false,
+        })
+        .max_by_key(|decl| decl.name_start);
+    if local.is_some() {
+        return local;
+    }
+    decls.iter().filter(named).find(|decl| decl.scope.is_none())
+}
+
+fn range_json(source: &str, byte: usize) -> Json {
+    let (line, start, end) = span(source, byte);
+    obj(vec![
+        (
+            "start",
+            obj(vec![("line", count(line)), ("character", count(start))]),
+        ),
+        (
+            "end",
+            obj(vec![("line", count(line)), ("character", count(end))]),
+        ),
+    ])
+}
+
+/// A name right after `.`/`::` is a field or variant, which
+/// slice 2 does not resolve; answering with a same-named local
+/// or top-level declaration would be a wrong guess.
+fn member_position(source: &str, start: usize) -> bool {
+    let before = &source[..start];
+    before.ends_with('.') || before.ends_with(':')
+}
+
+fn hover_result(source: &str, byte: usize) -> Json {
+    let (tokens, decls) = declarations(source);
+    let Some((start, end)) = ident_at(source, byte) else {
+        return Json::Null;
+    };
+    if inside_literal(&tokens, start) || member_position(source, start) {
+        return Json::Null;
+    }
+    let Some(decl) = lookup(&decls, &source[start..end], byte) else {
+        return Json::Null;
+    };
+    let value = format!(
+        "```nirmal\n{}\n```",
+        decl.signature.replace("```", "")
+    );
+    obj(vec![
+        (
+            "contents",
+            obj(vec![("kind", text("markdown")), ("value", text(&value))]),
+        ),
+        ("range", range_json(source, start)),
+    ])
+}
+
+fn definition_result(uri: &str, source: &str, byte: usize) -> Json {
+    let (tokens, decls) = declarations(source);
+    let Some((start, end)) = ident_at(source, byte) else {
+        return Json::Null;
+    };
+    if inside_literal(&tokens, start) || member_position(source, start) {
+        return Json::Null;
+    }
+    let Some(decl) = lookup(&decls, &source[start..end], byte) else {
+        return Json::Null;
+    };
+    obj(vec![
+        ("uri", text(uri)),
+        ("range", range_json(source, decl.name_start)),
+    ])
+}
+
+fn completion_result(source: &str, byte: usize) -> Json {
+    let empty = || {
+        obj(vec![
+            ("isIncomplete", Json::Bool(false)),
+            ("items", Json::Arr(Vec::new())),
+        ])
+    };
+    if byte > source.len() || !source.is_char_boundary(byte) {
+        return empty();
+    }
+    // Prefix: identifier characters immediately before the
+    // cursor (the rest of a word after the cursor is the
+    // client's to replace, not part of the filter).
+    let mut prefix_start = byte;
+    while let Some(c) = source[..prefix_start].chars().next_back() {
+        if !ident_char(c) {
+            break;
+        }
+        prefix_start -= c.len_utf8();
+    }
+    let prefix = normalize_name(&source[prefix_start..byte]);
+    // Field/variant completion after `.`/`::` is not
+    // implemented; offering keywords there would be wrong.
+    let before = &source[..prefix_start];
+    if before.ends_with('.') || before.ends_with(':') {
+        return empty();
+    }
+    let (tokens, decls) = declarations(source);
+    if inside_literal(&tokens, byte) {
+        return empty();
+    }
+    // Locals/parameters of the enclosing function declared
+    // before the cursor first, then top-level names, then
+    // keywords; one item per label, nearest meaning wins.
+    let mut items: Vec<Json> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    let mut offer = |label: &str, kind: usize, detail: &str, items: &mut Vec<Json>| {
+        let normalized = normalize_name(label);
+        if !normalized.starts_with(&prefix) || seen.contains(&normalized) {
+            return;
+        }
+        seen.push(normalized);
+        items.push(obj(vec![
+            ("label", text(label)),
+            ("kind", count(kind)),
+            ("detail", text(detail)),
+        ]));
+    };
+    for decl in decls.iter().filter(|decl| match decl.scope {
+        Some((start, end)) => start <= byte && byte < end && decl.name_start < byte,
+        None => false,
+    }) {
+        offer(&decl.label, decl.kind.completion_kind(), &decl.signature, &mut items);
+    }
+    for decl in decls.iter().filter(|decl| decl.scope.is_none()) {
+        offer(&decl.label, decl.kind.completion_kind(), &decl.signature, &mut items);
+    }
+    for (keyword, detail) in KEYWORDS {
+        // CompletionItemKind 14 = Keyword (types included).
+        offer(keyword, 14, detail, &mut items);
+    }
+    obj(vec![
+        ("isIncomplete", Json::Bool(false)),
+        ("items", Json::Arr(items)),
+    ])
+}
+
+/// A non-negative integer parameter exactly as written; a
+/// negative, fractional or huge position is malformed.
+fn as_usize(value: Option<&Json>) -> Option<usize> {
+    match value {
+        Some(Json::Num(raw))
+            if !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            raw.parse().ok()
+        }
+        _ => None,
+    }
+}
+
+// ------------------------------------------------------------------
 // Server state and message dispatch.
 // ------------------------------------------------------------------
 struct Server {
@@ -549,10 +1209,16 @@ fn initialize_result() -> Json {
             "capabilities",
             obj(vec![
                 // 1 = Full sync: didChange carries the whole text.
-                // Nothing else is advertised because nothing else
-                // is implemented (no hover/completion/definition).
+                // Slice 2 advertises exactly what it implements:
+                // hover, definition, completion (no resolve).
                 ("textDocumentSync", count(1)),
                 ("positionEncoding", text("utf-16")),
+                ("hoverProvider", Json::Bool(true)),
+                ("definitionProvider", Json::Bool(true)),
+                (
+                    "completionProvider",
+                    obj(vec![("resolveProvider", Json::Bool(false))]),
+                ),
             ]),
         ),
         (
@@ -648,6 +1314,22 @@ impl Server {
             "textDocument/didOpen" => self.did_open(&params),
             "textDocument/didChange" => self.did_change(&params),
             "textDocument/didClose" => self.did_close(&params),
+            // Slice 2 requests: an unknown document or malformed
+            // params answer null/empty (fail closed), never an
+            // error and never a panic. As notifications (no id)
+            // they are ignored, like any other notification.
+            "textDocument/hover" => match id {
+                Some(id) => vec![result_response(&id, self.hover(&params))],
+                None => Vec::new(),
+            },
+            "textDocument/definition" => match id {
+                Some(id) => vec![result_response(&id, self.definition(&params))],
+                None => Vec::new(),
+            },
+            "textDocument/completion" => match id {
+                Some(id) => vec![result_response(&id, self.completion(&params))],
+                None => Vec::new(),
+            },
             _ => match id {
                 Some(id) => vec![error_response(&id, -32601, "Method not found")],
                 None => Vec::new(),
@@ -708,6 +1390,45 @@ impl Server {
         };
         self.documents.remove(uri);
         vec![publish_cleared(uri)]
+    }
+
+    /// (uri, source, byte offset) for a position request, or
+    /// `None` for an unknown document or malformed params.
+    fn document_position(&self, params: &Json) -> Option<(String, String, usize)> {
+        let uri = params
+            .get("textDocument")
+            .and_then(|doc| doc.get("uri"))
+            .and_then(|v| v.as_str())?;
+        let source = self.documents.get(uri)?;
+        let position = params.get("position")?;
+        let line = as_usize(position.get("line"))?;
+        let character = as_usize(position.get("character"))?;
+        let byte = byte_offset(source, line, character)?;
+        Some((uri.to_owned(), source.clone(), byte))
+    }
+
+    fn hover(&self, params: &Json) -> Json {
+        match self.document_position(params) {
+            Some((_, source, byte)) => hover_result(&source, byte),
+            None => Json::Null,
+        }
+    }
+
+    fn definition(&self, params: &Json) -> Json {
+        match self.document_position(params) {
+            Some((uri, source, byte)) => definition_result(&uri, &source, byte),
+            None => Json::Null,
+        }
+    }
+
+    fn completion(&self, params: &Json) -> Json {
+        match self.document_position(params) {
+            Some((_, source, byte)) => completion_result(&source, byte),
+            None => obj(vec![
+                ("isIncomplete", Json::Bool(false)),
+                ("items", Json::Arr(Vec::new())),
+            ]),
+        }
     }
 }
 
@@ -855,7 +1576,7 @@ mod tests {
     }
 
     #[test]
-    fn initialize_response_advertises_diagnostics_only() {
+    fn initialize_response_advertises_slice2() {
         let mut server = Server::new();
         let replies = server.handle(&request(1, "initialize", obj(vec![])));
         assert_eq!(replies.len(), 1);
@@ -868,8 +1589,20 @@ mod tests {
             capabilities.get("positionEncoding").and_then(|v| v.as_str()),
             Some("utf-16")
         );
+        // Slice 2: exactly hover/definition/completion added.
+        assert_eq!(capabilities.get("hoverProvider"), Some(&Json::Bool(true)));
+        assert_eq!(
+            capabilities.get("definitionProvider"),
+            Some(&Json::Bool(true))
+        );
+        assert_eq!(
+            capabilities
+                .get("completionProvider")
+                .and_then(|provider| provider.get("resolveProvider")),
+            Some(&Json::Bool(false))
+        );
         // Not implemented, so not advertised.
-        for absent in ["hoverProvider", "completionProvider", "definitionProvider"] {
+        for absent in ["documentSymbolProvider", "referencesProvider", "renameProvider"] {
             assert!(capabilities.get(absent).is_none(), "{absent}");
         }
         assert_eq!(
@@ -1050,8 +1783,8 @@ mod tests {
             "-32002"
         );
         let mut server = initialized();
-        // Hover is not implemented: unknown method, -32601.
-        let replies = server.handle(&request(7, "textDocument/hover", obj(vec![])));
+        // Document symbols are not implemented: unknown method.
+        let replies = server.handle(&request(7, "textDocument/documentSymbol", obj(vec![])));
         let reply = parse_json(&replies[0]).unwrap();
         assert_eq!(num(reply.get("id")), "7");
         assert_eq!(
@@ -1108,5 +1841,283 @@ mod tests {
                 "{bad:?}"
             );
         }
+    }
+
+    // ---- Slice 2: hover / definition / completion ----
+
+    const SLICE2_SOURCE: &str = concat!(
+        "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n",
+        "ਚੋਣ ਰੰਗ { ਲਾਲ, ਹਰਾ }\n",
+        "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਭੰਡਾਰ: [ਪੂਰਨ੩੨; ੪];\n",
+        "ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {\n",
+        "    ਵਾਪਸ ਅ + ਬ;\n",
+        "}\n",
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n",
+        "    ਰੱਖ ਬਿੰਦੂਮੁੱਲ = ਬਿੰਦੂ { x: ੧, y: ੨ };\n",
+        "    ਰੱਖ ਰੰਗਮੁੱਲ = ਰੰਗ::ਲਾਲ;\n",
+        "    ਰੱਖ ਕੁੱਲ = ਜੋੜ(ਬਿੰਦੂਮੁੱਲ.x, ਭੰਡਾਰ[੦]);\n",
+        "    ਵਾਪਸ ਕੁੱਲ;\n",
+        "}\n"
+    );
+
+    fn position_params(uri: &str, line: usize, character: usize) -> Json {
+        obj(vec![
+            ("textDocument", obj(vec![("uri", text(uri))])),
+            (
+                "position",
+                obj(vec![("line", count(line)), ("character", count(character))]),
+            ),
+        ])
+    }
+
+    /// Send a request and return its `result`.
+    fn call(server: &mut Server, method: &str, params: Json) -> Json {
+        let replies = server.handle(&request(9, method, params));
+        assert_eq!(replies.len(), 1, "{method}");
+        let reply = parse_json(&replies[0]).unwrap();
+        assert!(reply.get("error").is_none(), "{method}: {reply:?}");
+        reply.get("result").unwrap().clone()
+    }
+
+    /// (line, UTF-16 character) of the `nth` occurrence of a
+    /// needle, for positions that are not the point of a test.
+    fn position_of(source: &str, needle: &str, nth: usize) -> (usize, usize) {
+        let byte = source
+            .match_indices(needle)
+            .nth(nth)
+            .map(|(i, _)| i)
+            .unwrap();
+        let line = source[..byte].matches('\n').count();
+        let line_start = source[..byte].rfind('\n').map_or(0, |i| i + 1);
+        let character: usize = source[line_start..byte]
+            .chars()
+            .map(|c| c.len_utf16())
+            .sum();
+        (line, character)
+    }
+
+    fn hover_value(result: &Json) -> &str {
+        result
+            .get("contents")
+            .and_then(|contents| contents.get("value"))
+            .and_then(|value| value.as_str())
+            .unwrap()
+    }
+
+    #[test]
+    fn hover_function_returns_signature() {
+        let mut server = initialized();
+        open(&mut server, "file:///slice2.nirmal", SLICE2_SOURCE);
+        // Hover the ਜੋੜ call (second occurrence) in ਮੁੱਖ.
+        let (line, character) = position_of(SLICE2_SOURCE, "ਜੋੜ", 1);
+        let result = call(
+            &mut server,
+            "textDocument/hover",
+            position_params("file:///slice2.nirmal", line, character + 1),
+        );
+        assert_eq!(
+            result
+                .get("contents")
+                .and_then(|contents| contents.get("kind"))
+                .and_then(|kind| kind.as_str()),
+            Some("markdown")
+        );
+        assert!(
+            hover_value(&result)
+                .contains("ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨"),
+            "{}",
+            hover_value(&result)
+        );
+        // Struct, enum and storage declarations hover too.
+        for (needle, nth, signature) in [
+            // Second ਬਿੰਦੂ is the construction in ਮੁੱਖ.
+            ("ਬਿੰਦੂ {", 1, "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }"),
+            ("ਰੰਗ::", 0, "ਚੋਣ ਰੰਗ { ਲਾਲ, ਹਰਾ }"),
+            ("ਭੰਡਾਰ[", 0, "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਭੰਡਾਰ: [ਪੂਰਨ੩੨; ੪]"),
+        ] {
+            let (line, character) = position_of(SLICE2_SOURCE, needle, nth);
+            let result = call(
+                &mut server,
+                "textDocument/hover",
+                position_params("file:///slice2.nirmal", line, character),
+            );
+            assert!(
+                hover_value(&result).contains(signature),
+                "{needle}: {}",
+                hover_value(&result)
+            );
+        }
+        // A parameter use hovers its parameter declaration.
+        let (line, character) = position_of(SLICE2_SOURCE, "ਅ +", 0);
+        let result = call(
+            &mut server,
+            "textDocument/hover",
+            position_params("file:///slice2.nirmal", line, character),
+        );
+        assert!(hover_value(&result).contains("ਅ: ਪੂਰਨ੩੨"), "{}", hover_value(&result));
+    }
+
+    #[test]
+    fn definition_returns_declaration_location() {
+        let mut server = initialized();
+        open(&mut server, "file:///slice2.nirmal", SLICE2_SOURCE);
+        let (line, character) = position_of(SLICE2_SOURCE, "ਜੋੜ", 1);
+        let result = call(
+            &mut server,
+            "textDocument/definition",
+            position_params("file:///slice2.nirmal", line, character + 1),
+        );
+        assert_eq!(
+            result.get("uri").and_then(|uri| uri.as_str()),
+            Some("file:///slice2.nirmal")
+        );
+        // Declaration name on line 3 (0-based): ਕੰਮ(3) + space,
+        // so ਜੋੜ spans UTF-16 characters 4..7.
+        let range = result.get("range").unwrap();
+        let start = range.get("start").unwrap();
+        let end = range.get("end").unwrap();
+        assert_eq!(num(start.get("line")), "3");
+        assert_eq!(num(start.get("character")), "4");
+        assert_eq!(num(end.get("line")), "3");
+        assert_eq!(num(end.get("character")), "7");
+    }
+
+    #[test]
+    fn completion_filters_by_prefix() {
+        let mut server = initialized();
+        // Cursor right after the typed prefix ਜੋ inside ਮੁੱਖ,
+        // after the ਕੁੱਲ binding above it.
+        let source = concat!(
+            "ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {\n",
+            "    ਵਾਪਸ ਅ;\n",
+            "}\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ ਕੁੱਲ = ੧;\n",
+            "    ਵਾਪਸ ਜੋ\n",
+            "}\n"
+        );
+        open(&mut server, "file:///complete.nirmal", source);
+        let (line, character) = position_of(source, "ਜੋ\n", 0);
+        let result = call(
+            &mut server,
+            "textDocument/completion",
+            // After ਜੋ: 2 UTF-16 units past its start.
+            position_params("file:///complete.nirmal", line, character + 2),
+        );
+        let items = result.get("items").and_then(|v| v.as_arr()).unwrap();
+        let labels: Vec<&str> = items
+            .iter()
+            .filter_map(|item| item.get("label").and_then(|v| v.as_str()))
+            .collect();
+        assert_eq!(labels, vec!["ਜੋੜ"]);
+        // Function kind (3) with its signature as detail.
+        assert_eq!(num(items[0].get("kind")), "3");
+        assert_eq!(
+            items[0].get("detail").and_then(|v| v.as_str()),
+            Some("ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨")
+        );
+        // Empty prefix: keywords, top-level names and the local
+        // in scope are all offered, each with a kind.
+        let (line, character) = position_of(source, "ਵਾਪਸ ਜੋ", 0);
+        let result = call(
+            &mut server,
+            "textDocument/completion",
+            position_params("file:///complete.nirmal", line, character),
+        );
+        let items = result.get("items").and_then(|v| v.as_arr()).unwrap();
+        let labels: Vec<&str> = items
+            .iter()
+            .filter_map(|item| item.get("label").and_then(|v| v.as_str()))
+            .collect();
+        for expected in ["ਕੰਮ", "ਰੱਖ", "ਪੂਰਨ੩੨", "ਜੋੜ", "ਮੁੱਖ", "ਕੁੱਲ"] {
+            assert!(labels.contains(&expected), "{expected}: {labels:?}");
+        }
+        // ਅ is a parameter of ਜੋੜ, not of ਮੁੱਖ: not offered here.
+        assert!(!labels.contains(&"ਅ"), "{labels:?}");
+        assert!(items.iter().all(|item| item.get("kind").is_some()
+            && item.get("detail").and_then(|v| v.as_str()).is_some()));
+    }
+
+    #[test]
+    fn hover_unknown_identifier_is_null() {
+        let mut server = initialized();
+        let source = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ ਅਣਜਾਣ;\n}\n";
+        open(&mut server, "file:///unknown.nirmal", source);
+        let (line, character) = position_of(source, "ਅਣਜਾਣ", 0);
+        for method in ["textDocument/hover", "textDocument/definition"] {
+            let result = call(
+                &mut server,
+                method,
+                position_params("file:///unknown.nirmal", line, character + 1),
+            );
+            assert_eq!(result, Json::Null, "{method}");
+            // Unknown document: null, not an error.
+            let result = call(
+                &mut server,
+                method,
+                position_params("file:///never-opened.nirmal", 0, 0),
+            );
+            assert_eq!(result, Json::Null, "{method}");
+            // Malformed params: null, never a panic.
+            for params in [
+                obj(vec![]),
+                position_params("file:///unknown.nirmal", 99, 0),
+                position_params("file:///unknown.nirmal", 1, 999),
+            ] {
+                assert_eq!(call(&mut server, method, params), Json::Null, "{method}");
+            }
+        }
+        // Completion for an unknown document is an empty list.
+        let result = call(
+            &mut server,
+            "textDocument/completion",
+            position_params("file:///never-opened.nirmal", 0, 0),
+        );
+        assert!(result
+            .get("items")
+            .and_then(|items| items.as_arr())
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn gurmukhi_position_hover_and_definition() {
+        // ਕੁੱਲ is ਕ + ੁ + ੱ + ਲ: combining marks are separate
+        // UTF-16 units (and multi-byte in UTF-8). Hard-coded
+        // positions, counted by hand, pin the conversion.
+        let mut server = initialized();
+        let source = concat!(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ ਕੁੱਲ = ੧;\n",
+            "    ਵਾਪਸ ਕੁੱਲ;\n",
+            "}\n"
+        );
+        open(&mut server, "file:///gurmukhi.nirmal", source);
+        // Line 2: 4 spaces, ਵਾਪਸ (4 units), space, then ਕੁੱਲ at
+        // characters 9..13; character 11 is the ੱ combining mark.
+        let result = call(
+            &mut server,
+            "textDocument/hover",
+            position_params("file:///gurmukhi.nirmal", 2, 11),
+        );
+        assert!(hover_value(&result).contains("ਰੱਖ ਕੁੱਲ"), "{}", hover_value(&result));
+        // The hover range covers the whole identifier.
+        let range = result.get("range").unwrap();
+        assert_eq!(num(range.get("start").unwrap().get("character")), "9");
+        assert_eq!(num(range.get("end").unwrap().get("character")), "13");
+        // Definition: the binding name on line 1, characters
+        // 8..12 (4 spaces, ਰੱਖ = 3 units, space).
+        let result = call(
+            &mut server,
+            "textDocument/definition",
+            position_params("file:///gurmukhi.nirmal", 2, 11),
+        );
+        let range = result.get("range").unwrap();
+        let start = range.get("start").unwrap();
+        let end = range.get("end").unwrap();
+        assert_eq!(num(start.get("line")), "1");
+        assert_eq!(num(start.get("character")), "8");
+        assert_eq!(num(end.get("line")), "1");
+        assert_eq!(num(end.get("character")), "12");
     }
 }
