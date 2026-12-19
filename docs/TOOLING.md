@@ -1,6 +1,6 @@
 # Nirmal tooling plan — formatter ਤੇ LSP
 
-Status: **formatter slice 1+2+3 te LSP slice 1+2+3 ban gaye ne.**
+Status: **formatter slice 1+2+3 te LSP slice 1+2+3+4 ban gaye ne.**
 Formatter (`nirmal fmt [--check]`): slice 1 whitespace
 normalization (CRLF→LF, trailing whitespace, leading
 tabs→4 spaces, blank-line collapse, final newline) +
@@ -46,7 +46,13 @@ te slice 2 vich ik open document layi `textDocument/hover`
 prefix-filtered). Slice 3 vich hover/definition (completion
 nahi) usi directory diyaan sibling `.nirmal` files vich vi
 top-level declaration labh lainde ne, jadon open document vich
-oh naan declare na hoya hove. Capabilities vich sirf ehna implemented
+oh naan declare na hoya hove. Slice 4 vich hover/definition
+(completion hale vi nahi) field (`x.field`, jadon receiver di
+struct type lexically pata lagge), enum variant
+(`ਚੋਣ::ਰੂਪ`, generic `ਚੋਣ<ਕਿਸਮ>::ਰੂਪ` samet) te qualified
+(`ਮੋਡੀਊਲ::ਨਾਂ`, `ਮੋਡੀਊਲ::ਚੋਣ::ਰੂਪ`) naan vi resolve karde
+ne; ambiguous ja unknown member/qualified naan `null` hai,
+guess kade nahi (v0.12-26, CI pending). Capabilities vich sirf ehna implemented
 cheezan da hi advertise hunda hai. AST re-print formatter hale nahi;
 VS Code syntax highlighting ban gaya hai (`editors/vscode/`),
 par extension hale LSP server launch nahi karda.
@@ -66,7 +72,7 @@ Sach layi
 2. **Formatter `nirmal fmt`.** Slice 1+2+3 ban gaye (whitespace,
    brace re-indentation, token-aware spacing); poora AST
    re-print hale agla kadam hai, haath naal regex nahi.
-3. **LSP basic `nirmal lsp` — slice 1+2+3 ban gaye** (diagnostics, phir hover/definition/completion ik document layi, phir hover/definition sibling files layi).
+3. **LSP basic `nirmal lsp` — slice 1+2+3+4 ban gaye** (diagnostics, phir hover/definition/completion ik document layi, phir hover/definition sibling files layi, phir field/variant/qualified hover/definition).
 4. **Editor extension** (VS Code) — basic syntax highlighting ban gaya hai (`editors/vscode/`); LSP server baad vich, laal line odo aavegi.
 
 ## Formatter design
@@ -144,11 +150,65 @@ Sach layi
   Non-`file://` URI (maslan `untitled:`) layi cross-file nahi,
   par single-document hover/definition ohhi chalda hai.
   Completion hale vi sirf open document layi hai.
-- Slice 2+3 diyaan haddan (claim nahi): subdirectory ja module
+- Chautha version ban gaya hai (slice 4, v0.12-26; CI
+  pending): hover te definition hun member te qualified naan
+  vi resolve karde ne, completion hale vi nahi (`.`/`::` to
+  baad completion khaali list hi hai). Token context faisla
+  karda hai, sirf naan nahi:
+  - Field (`x.field`): receiver di struct type lexically
+    pata lagni chahidi hai — parameter/local di nominal type
+    annotation (`p: ਬਿੰਦੂ`, `p: ਗਣਿਤ::ਬਿੰਦੂ`, generic
+    `p: ਡੱਬਾ<ਕਿਸਮ>`), struct-literal initializer
+    (`ਰੱਖ q = ਬਿੰਦੂ { ... };`), call da declared result type
+    (`ਰੱਖ s = ਬਣਾਓ();`, sidha `ਬਣਾਓ().x` vi), dooje binding
+    di copy, ja nominal field type raahi chain (`b.inner.x`).
+    Hover `ਬਿੰਦੂ.x: ਪੂਰਨ੩੨` dasda hai, definition field
+    declaration te janda hai; struct-literal construction
+    vich field naan (`ਬਿੰਦੂ { x: ੧ }`) te declaration site
+    wala field/variant naan vi ohhi member resolve karda hai.
+    Receiver type pata na lagge (unknown/scalar/reference/
+    array type, unknown call, index receiver `a[0].x`), field
+    struct vich na hove, ja iko struct naan do jagah declare
+    hoya hove (ambiguous) — sab `null`. Do structan vich iko
+    field naan hove taan receiver type hi sahi wala chunda hai.
+  - Enum variant (`ਰੰਗ::ਲਾਲ`, payload wala `ਰੰਗ::ਹਰਾ(੧)`,
+    generic `ਡੱਬਾ<ਪੂਰਨ੩੨>::ਭਰਿਆ(੧)` te bare
+    `ਡੱਬਾ::ਖਾਲੀਰੂਪ`): enum declaration open document ja iko
+    sibling file vich labhdi hai, hover `ਰੰਗ::ਲਾਲ` /
+    `ਰੰਗ::ਹਰਾ(ਪੂਰਨ੩੨)` dasda hai. Unknown variant/enum,
+    generic type-argument count mismatch, ja iko enum naan do
+    sibling files vich — `null`. Built-in `ਨਤੀਜਾ`/`ਚੋਣਵਾਂ`
+    variantan di koi source declaration nahi, oh `null` ne.
+  - Qualified (`ਗਣਿਤ::ਜੋੜ(...)`, `ਗਣਿਤ::ਬਿੰਦੂ { ... }`,
+    `ਗਣਿਤ::ਰੰਗ::ਲਾਲ`, generic `ਗਣਿਤ::ਪਛਾਣ<ਕਿਸਮ>(...)`):
+    module open document da apna (`ਮੋਡੀਊਲ ਪਰਖ;` vich
+    `ਪਰਖ::ਜੋੜ`) ja `ਵਰਤ` naal import kita hona chahida hai,
+    te defining file usi directory di sibling honi chahidi
+    hai jis vich `ਮੋਡੀਊਲ ਗਣਿਤ;` declare hoya hove. Function
+    `ਜਨਤਕ` hona chahida hai (struct/enum layi visibility
+    syntax nahi, import hi shart hai); private function,
+    missing import/module/item, do sibling files vich iko
+    module, ja qualifier jo module vi ho sakda hai te enum/
+    local declaration vi (ambiguous) — sab `null`. Explicit
+    type arguments declaration de type-parameter count naal
+    match karne chahide ne. `ਬਾਹਰੀ ਕੰਮ ਗਣਿਤ::ਜੋੜ(...);`
+    interface declaration defining file na hove taan vi
+    jawab dindi hai. Qualifier utte hover/definition
+    `ਮੋਡੀਊਲ ਗਣਿਤ;` declaration te janda hai.
+  Cross-file member/qualified resolution slice 3 wala hi
+  sibling scan vartdi hai (128 files / 1 MiB cap, traversal
+  band, hover vich declaring file da naan). Bare struct/enum
+  type sibling vich declare hoya hove taan ohde field/variant
+  vi resolve hunde ne, par iko type naan do siblings vich
+  ambiguous hai te `null` hai.
+- Slice 2+3+4 diyaan haddan (claim nahi): subdirectory ja module
   import follow nahi hunda — sirf usi directory diyaan sibling
-  files; field (`.` to baad), enum variant ja qualified naan
-  (`::` to baad) hale vi resolve nahi hunde — hover/definition
-  `null`, completion khaali. Sibling file je editor vich khulli
+  files; member completion (`.`/`::` to baad) hale vi nahi
+  hai — completion khaali list hai. Field receiver di type
+  lexically pata na lagge taan hover/definition `null` hai
+  (inferred type guess nahi hunda); ਮਿਲਾਨ arm vich variant/
+  binding resolve nahi hunda; built-in `ਨਤੀਜਾ`/`ਚੋਣਵਾਂ`
+  variant `null` ne. Sibling file je editor vich khulli
   hove taan ohda unsaved buffer nahi, disk wali copy parhi
   jandi hai. ਮਿਲਾਨ arm bindings locals vich nahi aunde. Jo
   document lex hi nahi hunda, ohde layi koi declaration nahi
@@ -179,7 +239,13 @@ Sach layi
   `cross_file_does_not_escape_document_directory`,
   `cross_file_ambiguous_sibling_declarations_are_null`,
   `cross_file_caps_file_count_and_size` te
-  `cross_file_member_position_still_null`. Asli editor
+  `cross_file_member_position_still_null`. Slice 4 de unit
+  tests (CI pending): `field_hover_and_definition_from_param_and_local`,
+  `field_unknown_or_ambiguous_is_null`,
+  `variant_hover_and_definition`,
+  `qualified_module_hover_and_definition`,
+  `qualified_private_missing_or_ambiguous_is_null` te
+  `cross_file_field_and_variant_resolution`. Asli editor
   session vich laal nishan hale verify nahi hoya — oh daava
   nahi hai, VS Code extension nu server launch karna sikhauna
   agla kadam hai.

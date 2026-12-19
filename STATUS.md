@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 166 cases): **160 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 167 cases): **161 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -34,16 +34,24 @@ packed-shape export coercion landed (v0.12-20, export wrapper
 mirrors the reverse eightbyte coercion for {ਪੂਰਨ੩੨,ਪੂਰਨ੩੨}/
 {ਦਸ਼ਮਲਵ੩੨,ਦਸ਼ਮਲਵ੩੨}/{ਦਸ਼ਮਲਵ੩੨,ਪੂਰਨ੩੨} param+result,
 C-caller differential); emitter aggregate export landed (v0.12-23, differential cabi-export C-caller both IRs); emitter reverse parity not claimed.
-LSP slice 2 landed: `nirmal lsp` stdio JSON-RPC, hand-written
+LSP slice 4 landed: `nirmal lsp` stdio JSON-RPC, hand-written
 zero-dependency, diagnostics (v0.12-12) plus single-document
 hover/definition/completion (v0.12-17), plus cross-file
 hover/definition resolving top-level declarations in sibling
 `.nirmal` files in the open document's directory, read from
 disk, capped at 128 files / 1 MiB each, ambiguous duplicates
-and directory escapes fail closed to null (v0.12-21);
-cross-file completion, subdirectory/module following,
-field/variant/qualified resolution and an editor session not
-claimed. Formatter slice 3 landed:
+and directory escapes fail closed to null (v0.12-21), plus
+field/variant/qualified hover/definition — struct field
+`x.field` when the receiver type is lexically determinable
+(annotation, struct-literal/call-return inference, copy/field
+chain), enum variant `ਚੋਣ::ਰੂਪ` including generic
+`ਚੋਣ<ਕਿਸਮ>::ਰੂਪ`, and qualified `ਮੋਡੀਊਲ::ਨਾਂ` /
+`ਮੋਡੀਊਲ::ਚੋਣ::ਰੂਪ` for the own or an imported sibling
+module with private/missing/ambiguous failing closed to null
+(v0.12-26, CI pending); member/cross-file completion,
+subdirectory/module following beyond the sibling scan,
+ਮਿਲਾਨ arm variant resolution, built-in ਨਤੀਜਾ/ਚੋਣਵਾਂ variants
+and an editor session not claimed. Formatter slice 3 landed:
 brace-depth re-indentation (4 spaces/level, v0.12-16)
 plus token-aware spacing — binary operators spaced,
 unary/borrow prefixes and generic angles tight,
@@ -106,10 +114,11 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
   reachability + Punjabi hint CI vich prove karda hai. Formatter slice 1+2
   (v0.12-11, v0.12-16: whitespace normalization + brace-depth
   re-indentation, unbalanced file te slice-1 fallback) te LSP
-  slice 1+2+3 (v0.12-12 diagnostics, v0.12-17 single-document
+  slice 1+2+3+4 (v0.12-12 diagnostics, v0.12-17 single-document
   hover/definition/completion, v0.12-21 sibling-file
-  hover/definition) ban gaye ne; AST re-print formatter agla
-  kadam hai.
+  hover/definition, v0.12-26 field/variant/qualified
+  hover/definition, CI pending) ban gaye ne; AST re-print
+  formatter agla kadam hai.
 - **Fuzz CI (Phase 2):** `.github/workflows/fuzz.yml` deterministic
   seed 20261219, 300 case x check+emit-ir (token soup, mutated
   fixtures, random bytes); panic/signal/timeout/rc>1 te fail,

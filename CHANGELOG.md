@@ -5,6 +5,14 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- LSP slice 4: field/variant/qualified hover and
+  go-to-definition in `nirmal lsp` — struct field `x.field`
+  when the receiver type is lexically determinable, enum
+  variant `ਚੋਣ::ਰੂਪ` (generic `ਚੋਣ<ਕਿਸਮ>::ਰੂਪ` included),
+  qualified `ਮੋਡੀਊਲ::ਨਾਂ` / `ਮੋਡੀਊਲ::ਚੋਣ::ਰੂਪ` for the
+  own or an imported sibling module; private, missing and
+  ambiguous names fail closed to null (v0.12-26, CI
+  pending); member completion not claimed.
 - Formatter slice 3: token-aware spacing normalization
   on top of slices 1+2 — binary operators spaced,
   unary/borrow prefixes and generic angles tight,

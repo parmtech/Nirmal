@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! LSP slices 1+2+3 (docs/TOOLING.md): stdio JSON-RPC,
+//! LSP slices 1+2+3+4 (docs/TOOLING.md): stdio JSON-RPC,
 //! hand-written, zero dependencies (`compiler/Cargo.toml` stays
 //! empty). Slice 1: `initialize`/`initialized`,
 //! `shutdown`/`exit`, and full-sync
@@ -12,16 +12,29 @@
 //! identifier with no declaration in the open document resolves
 //! to a top-level declaration in a sibling `.nirmal` file in
 //! the same directory as the open document's `file://` URI,
-//! read from disk at request time (see `sibling_lookup` for the
-//! caps and fail-closed rules). Declaration lookup is lexical
-//! (the AST carries no declaration spans): it finds top-level
+//! read from disk at request time (see `sibling_files` for the
+//! caps and fail-closed rules). Slice 4 extends
+//! hover/definition (still not completion) to member and
+//! qualified names: a struct field after `.` when the
+//! receiver's struct type is lexically determinable (type
+//! annotation, struct-literal or call-return inference, a copy
+//! or field chain), an enum variant `ਚੋਣ::ਰੂਪ` (including
+//! generic `ਚੋਣ<ਕਿਸਮ>::ਰੂਪ`), and a qualified
+//! `ਮੋਡੀਊਲ::ਨਾਂ` / `ਮੋਡੀਊਲ::ਚੋਣ::ਰੂਪ` name in the open
+//! document's own module or an imported (`ਵਰਤ`) sibling
+//! module, with private functions and missing imports failing
+//! closed. Declaration lookup is lexical (the AST carries no
+//! declaration spans): it finds top-level
 //! functions/structs/enums/storage plus `ਰੱਖ`/`ਬਦਲ` bindings
 //! and parameters of the enclosing function, declared before
-//! the cursor. It does not resolve fields, enum variants,
-//! qualified (`::`) names, subdirectories, or `ਮਿਲਾਨ` arm
-//! bindings, and a document that does not lex yields no
-//! declarations (hover/definition `null`, completion keywords
-//! only).
+//! the cursor, and the fields/variants inside struct/enum
+//! declaration bodies. It does not resolve subdirectories,
+//! `ਮਿਲਾਨ` arm bindings/variants, built-in `ਨਤੀਜਾ`/`ਚੋਣਵਾਂ`
+//! variants (no source declaration), or a field whose receiver
+//! type cannot be determined lexically; ambiguous or unknown
+//! member/qualified names answer `null`, never a guess. A
+//! document that does not lex yields no declarations
+//! (hover/definition `null`, completion keywords only).
 //!
 //! The check itself is the existing one, exactly as the CLI
 //! `check` path runs it for one document: `parser::parse_module`,
@@ -57,7 +70,7 @@ const MAX_MESSAGE: usize = 64 * 1024 * 1024;
 /// Deepest accepted JSON nesting; deeper input is malformed for
 /// our purposes, not a stack-overflow invitation.
 const MAX_DEPTH: usize = 128;
-/// Slice 3 caps: at most this many sibling `.nirmal` files are
+/// Slice 3+4 caps: at most this many sibling `.nirmal` files are
 /// scanned for one hover/definition request (in sorted filename
 /// order), and a sibling larger than this is skipped unread.
 /// Both caps fail closed: a declaration beyond them answers
@@ -535,9 +548,10 @@ fn publish_cleared(uri: &str) -> String {
 }
 
 // ------------------------------------------------------------------
-// Slices 2+3: hover, definition, completion. Completion stays
-// single-document; hover/definition fall back to sibling files
-// (slice 3 section below).
+// Slices 2+3+4: hover, definition, completion. Completion
+// stays single-document (member completion after `.`/`::` is
+// empty); hover/definition fall back to sibling files and
+// resolve field/variant/qualified names (resolver below).
 // Positions arrive as (line, UTF-16 character); everything below
 // converts to byte offsets first and fails closed (`None`) on a
 // position outside the document or inside a surrogate pair.
@@ -628,7 +642,42 @@ impl DeclKind {
     }
 }
 
+/// A nominal type named in the source, for slice 4 field
+/// resolution: `ਬਿੰਦੂ`, `ਡੱਬਾ<ਪੂਰਨ੩੨>` (type arguments are
+/// not retained; the declaration's members are what hover and
+/// definition need), or qualified `ਗਣਿਤ::ਬਿੰਦੂ`. Names are
+/// normalized. References, raw pointers, arrays, function
+/// pointers and scalar types are deliberately not `TypeRef`s:
+/// field access on them is not a struct field access, so it
+/// fails closed to `null` instead of guessing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TypeRef {
+    module: Option<String>,
+    name: String,
+}
+
+/// How a parameter/local binding's nominal type is known
+/// lexically (slice 4). Anything else (a scalar expression, a
+/// borrow, an index, an unknown call) records no source, so a
+/// field access on the binding answers `null`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum TypeSource {
+    /// Type annotation, or a struct-literal / variant
+    /// construction initializer.
+    Direct(TypeRef),
+    /// Initializer is a call (or variant construction) whose
+    /// head is this possibly-qualified name; the callee's
+    /// declared result type is the binding's type.
+    Call(TypeRef),
+    /// Initializer is exactly another binding's name.
+    Copy(String),
+    /// Initializer is a field chain on another source, e.g.
+    /// `ਰੱਖ q = p.inner;`.
+    Field(Box<TypeSource>, Vec<String>),
+}
+
 /// One declaration found by scanning the document's tokens.
+#[derive(Debug, Clone)]
 struct Decl {
     /// Normalized name (lexer spelling), for comparison.
     name: String,
@@ -642,6 +691,22 @@ struct Decl {
     /// Byte range of the enclosing function (signature through
     /// body) for parameters and locals; `None` at top level.
     scope: Option<(usize, usize)>,
+    /// Slice 4: exported from its module. Functions need
+    /// `ਜਨਤਕ`/`ਸਾਂਝਾ`; struct/enum declarations have no
+    /// visibility syntax and are exportable (the module linker
+    /// treats nominal types as public, import still required).
+    public: bool,
+    /// Slice 4: for a `ਬਾਹਰੀ ਕੰਮ ਮੋਡੀਊਲ::ਨਾਂ(...);` interface
+    /// declaration, the normalized module qualifier.
+    qualifier: Option<String>,
+    /// Slice 4: number of `<...>` type parameters declared.
+    type_params: usize,
+    /// Slice 4: a parameter/local binding's nominal type, when
+    /// lexically determinable.
+    type_source: Option<TypeSource>,
+    /// Slice 4: a function's declared nominal result type, when
+    /// it has one (`-> ਬਿੰਦੂ`, `-> ਗਣਿਤ::ਬਿੰਦੂ`, ...).
+    result_type: Option<TypeRef>,
 }
 
 fn word_of(token: &Token) -> Option<&str> {
@@ -669,6 +734,319 @@ fn match_bracket(tokens: &[Token], open: usize, left: &str, right: &str) -> Opti
         }
     }
     None
+}
+
+/// Index of the token opening the bracket closed at `close`.
+fn match_bracket_backward(
+    tokens: &[Token],
+    close: usize,
+    left: &str,
+    right: &str,
+) -> Option<usize> {
+    let mut depth = 0_usize;
+    for i in (0..=close).rev() {
+        if is_symbol(&tokens[i], right) {
+            depth += 1;
+        } else if is_symbol(&tokens[i], left) {
+            depth = depth.checked_sub(1)?;
+            if depth == 0 {
+                return Some(i);
+            }
+        }
+    }
+    None
+}
+
+/// Angle-bracket depth change of a symbol token. `>>` closes
+/// two generic argument lists at once; `->`/`=>` contain a `>`
+/// that closes nothing.
+fn angle_delta(symbol: &str) -> i64 {
+    match symbol {
+        "<" => 1,
+        ">" => -1,
+        ">>" => -2,
+        _ => 0,
+    }
+}
+
+/// Index of the token closing the `<` at `open`. A `>>` token
+/// may close this list and an enclosing one together, so the
+/// depth may overshoot below zero on the closing token.
+fn angle_close(tokens: &[Token], open: usize) -> Option<usize> {
+    if !is_symbol(tokens.get(open)?, "<") {
+        return None;
+    }
+    let mut depth = 0_i64;
+    for (i, token) in tokens.iter().enumerate().skip(open) {
+        if let Kind::Symbol(symbol) = &token.kind {
+            depth += angle_delta(symbol);
+            if depth <= 0 {
+                return Some(i);
+            }
+        }
+    }
+    None
+}
+
+/// Index of the `<` opening the generic list closed by the
+/// `>`/`>>` token at `close`.
+fn angle_open(tokens: &[Token], close: usize) -> Option<usize> {
+    match &tokens.get(close)?.kind {
+        Kind::Symbol(symbol) if matches!(symbol.as_str(), ">" | ">>") => {}
+        _ => return None,
+    }
+    let mut depth = 0_i64;
+    for i in (0..=close).rev() {
+        if let Kind::Symbol(symbol) = &tokens[i].kind {
+            depth -= angle_delta(symbol);
+            if depth <= 0 {
+                return Some(i);
+            }
+        }
+    }
+    None
+}
+
+/// Token ranges of the top-level comma segments in
+/// `tokens[start..end]`: commas inside `()`, `[]`, `{}` or a
+/// generic `<...>` do not split. Empty segments are kept so
+/// callers can reject them rather than guess.
+fn split_commas(tokens: &[Token], start: usize, end: usize) -> Vec<(usize, usize)> {
+    let mut segments = Vec::new();
+    let mut segment_start = start;
+    let mut depth = 0_i64;
+    for i in start..end.min(tokens.len()) {
+        if let Kind::Symbol(symbol) = &tokens[i].kind {
+            match symbol.as_str() {
+                "(" | "[" | "{" => depth += 1,
+                ")" | "]" | "}" => depth -= 1,
+                _ => depth += angle_delta(symbol),
+            }
+            if symbol == "," && depth == 0 {
+                segments.push((segment_start, i));
+                segment_start = i + 1;
+            }
+        }
+    }
+    segments.push((segment_start, end));
+    segments
+}
+
+/// Number of type arguments in the `<...>` list opened at
+/// `open` and closed at `close`, or `None` for an empty or
+/// malformed list.
+fn type_arg_count(tokens: &[Token], open: usize, close: usize) -> Option<usize> {
+    if close <= open + 1 {
+        return None;
+    }
+    let segments = split_commas(tokens, open + 1, close);
+    if segments.iter().any(|(start, end)| start >= end) {
+        return None;
+    }
+    Some(segments.len())
+}
+
+/// (type-parameter count, first token after the parameter
+/// list) for a declaration name at `name_idx`: `ਨਾਂ<T, U>` is
+/// (2, after `>`), a plain name is (0, name_idx + 1). A
+/// malformed list reports 0 parameters; a use written with
+/// explicit type arguments then mismatches and fails closed.
+fn generic_params_after(tokens: &[Token], name_idx: usize) -> (usize, usize) {
+    let open = name_idx + 1;
+    if tokens.get(open).is_some_and(|t| is_symbol(t, "<")) {
+        if let Some(close) = angle_close(tokens, open) {
+            if let Some(count) = type_arg_count(tokens, open, close) {
+                return (count, close + 1);
+            }
+        }
+    }
+    (0, open)
+}
+
+/// A nominal type written in exactly `tokens[start..end]`:
+/// `ਨਾਂ`, `ਨਾਂ<...>`, `ਮੋਡੀਊਲ::ਨਾਂ` or `ਮੋਡੀਊਲ::ਨਾਂ<...>`.
+/// Anything else (scalar keyword, reference, array, function
+/// pointer, longer expression) is `None`.
+fn parse_type_ref(tokens: &[Token], start: usize, end: usize) -> Option<TypeRef> {
+    if start >= end || end > tokens.len() {
+        return None;
+    }
+    let first = word_of(&tokens[start])?;
+    if is_keyword(first) {
+        return None;
+    }
+    let first = normalize_name(first);
+    if start + 1 == end {
+        return Some(TypeRef {
+            module: None,
+            name: first,
+        });
+    }
+    if is_symbol(&tokens[start + 1], "::") {
+        let second = tokens.get(start + 2).and_then(word_of)?;
+        if is_keyword(second) {
+            return None;
+        }
+        let rest = start + 3;
+        if rest == end
+            || (is_symbol(&tokens[rest], "<") && angle_close(tokens, rest) == Some(end - 1))
+        {
+            return Some(TypeRef {
+                module: Some(first),
+                name: normalize_name(second),
+            });
+        }
+        return None;
+    }
+    if is_symbol(&tokens[start + 1], "<") && angle_close(tokens, start + 1) == Some(end - 1) {
+        return Some(TypeRef {
+            module: None,
+            name: first,
+        });
+    }
+    None
+}
+
+/// A possibly-qualified, possibly-generic head starting at
+/// `start` (`ਨਾਂ`, `ਨਾਂ<...>`, `ਮੋਡੀਊਲ::ਨਾਂ`,
+/// `ਮੋਡੀਊਲ::ਨਾਂ<...>`), with the first token after it. The
+/// caller decides from that token whether the head is a
+/// struct construction (`{`), a call/variant (`(`), a variant
+/// qualifier (`::`) or a type.
+fn parse_head(tokens: &[Token], start: usize) -> Option<(TypeRef, usize)> {
+    let first = word_of(tokens.get(start)?)?;
+    if is_keyword(first) {
+        return None;
+    }
+    let first = normalize_name(first);
+    let (head, mut next) =
+        if tokens.get(start + 1).is_some_and(|t| is_symbol(t, "::"))
+            && tokens.get(start + 2).and_then(word_of).is_some()
+        {
+            let second = word_of(&tokens[start + 2])?;
+            if is_keyword(second) {
+                return None;
+            }
+            (
+                TypeRef {
+                    module: Some(first),
+                    name: normalize_name(second),
+                },
+                start + 3,
+            )
+        } else {
+            (
+                TypeRef {
+                    module: None,
+                    name: first,
+                },
+                start + 1,
+            )
+        };
+    if tokens.get(next).is_some_and(|t| is_symbol(t, "<")) {
+        next = angle_close(tokens, next)? + 1;
+    }
+    Some((head, next))
+}
+
+/// The head ending at token `end` (inclusive), with its first
+/// token index: the mirror of `parse_head` for receiver and
+/// qualifier patterns read backwards from a `.` or `::`.
+fn parse_head_backward(tokens: &[Token], end: usize) -> Option<(TypeRef, usize)> {
+    let token = tokens.get(end)?;
+    let name_idx = match &token.kind {
+        Kind::Word(_) => end,
+        Kind::Symbol(symbol) if matches!(symbol.as_str(), ">" | ">>") => {
+            angle_open(tokens, end)?.checked_sub(1)?
+        }
+        _ => return None,
+    };
+    let name = word_of(tokens.get(name_idx)?)?;
+    if is_keyword(name) {
+        return None;
+    }
+    if name_idx >= 2
+        && is_symbol(&tokens[name_idx - 1], "::")
+        && tokens.get(name_idx - 2).and_then(word_of).is_some()
+    {
+        let module = word_of(&tokens[name_idx - 2])?;
+        if is_keyword(module) {
+            return None;
+        }
+        return Some((
+            TypeRef {
+                module: Some(normalize_name(module)),
+                name: normalize_name(name),
+            },
+            name_idx - 2,
+        ));
+    }
+    Some((
+        TypeRef {
+            module: None,
+            name: normalize_name(name),
+        },
+        name_idx,
+    ))
+}
+
+/// The nominal type source of an initializer written in
+/// exactly `tokens[start..end]`, when it is lexically
+/// determinable: a struct-literal or variant construction, a
+/// call, a copy of another binding, or a field chain on one
+/// of those. Anything else is `None` (fail closed).
+fn init_type_source(tokens: &[Token], start: usize, end: usize) -> Option<TypeSource> {
+    if start >= end || end > tokens.len() {
+        return None;
+    }
+    // A parenthesized initializer keeps the inner meaning.
+    if is_symbol(&tokens[start], "(") {
+        if match_bracket(tokens, start, "(", ")") == Some(end - 1) {
+            return init_type_source(tokens, start + 1, end - 1);
+        }
+        return None;
+    }
+    let (head, next) = parse_head(tokens, start)?;
+    let (primary, mut pos) = if next < end && is_symbol(&tokens[next], "{") {
+        // Struct-literal construction: the head names the type.
+        let close = match_bracket(tokens, next, "{", "}")?;
+        (TypeSource::Direct(head), close + 1)
+    } else if next < end && is_symbol(&tokens[next], "(") {
+        let close = match_bracket(tokens, next, "(", ")")?;
+        (TypeSource::Call(head), close + 1)
+    } else if next == end {
+        match head.module {
+            // `ਚੋਣ::ਰੂਪ` with no payload constructs the enum.
+            Some(module) => (
+                TypeSource::Direct(TypeRef {
+                    module: None,
+                    name: module,
+                }),
+                next,
+            ),
+            // Exactly another binding's name: a copy.
+            None => (TypeSource::Copy(head.name), next),
+        }
+    } else {
+        return None;
+    };
+    let mut fields = Vec::new();
+    while pos < end && is_symbol(&tokens[pos], ".") {
+        let field = tokens.get(pos + 1).and_then(word_of)?;
+        if is_keyword(field) {
+            return None;
+        }
+        fields.push(normalize_name(field));
+        pos += 2;
+    }
+    if pos != end {
+        return None;
+    }
+    if fields.is_empty() {
+        Some(primary)
+    } else {
+        Some(TypeSource::Field(Box::new(primary), fields))
+    }
 }
 
 /// Source slice as one line, capped so a whole struct/enum
@@ -705,6 +1083,11 @@ fn make_decl(
         name_end: token.end,
         signature,
         scope,
+        public: false,
+        qualifier: None,
+        type_params: 0,
+        type_source: None,
+        result_type: None,
     })
 }
 
@@ -720,28 +1103,7 @@ fn parameters(
     let Some(close) = match_bracket(tokens, open_paren, "(", ")") else {
         return;
     };
-    let mut segment_start = open_paren + 1;
-    let mut depth = 0_i64;
-    let mut segments = Vec::new();
-    for i in open_paren + 1..close {
-        if let Kind::Symbol(symbol) = &tokens[i].kind {
-            // `>>` closing nested generics is one token; count
-            // its characters so depth stays honest.
-            for c in symbol.chars() {
-                match c {
-                    '(' | '[' | '{' | '<' => depth += 1,
-                    ')' | ']' | '}' | '>' => depth -= 1,
-                    _ => {}
-                }
-            }
-            if symbol == "," && depth == 0 {
-                segments.push((segment_start, i));
-                segment_start = i + 1;
-            }
-        }
-    }
-    segments.push((segment_start, close));
-    for (start, end) in segments {
+    for (start, end) in split_commas(tokens, open_paren + 1, close) {
         if start >= end {
             continue;
         }
@@ -752,7 +1114,7 @@ fn parameters(
             continue;
         }
         let signature = signature_of(source, tokens[start].start, tokens[end - 1].end);
-        if let Some(decl) = make_decl(
+        if let Some(mut decl) = make_decl(
             source,
             tokens,
             start,
@@ -760,6 +1122,11 @@ fn parameters(
             signature,
             Some(scope),
         ) {
+            // Slice 4: the annotated nominal type, if any, is
+            // what a field access on this parameter resolves
+            // through. A reference/array/scalar annotation
+            // records nothing and fails closed.
+            decl.type_source = parse_type_ref(tokens, start + 2, end).map(TypeSource::Direct);
             decls.push(decl);
         }
     }
@@ -834,7 +1201,13 @@ fn declarations(source: &str) -> (Vec<Token>, Vec<Decl>) {
                     None => tokens.get(i + 1).map_or(tokens[i].end, |t| t.end),
                 };
                 let signature = signature_of(source, tokens[i].start, end);
-                if let Some(decl) = make_decl(source, &tokens, i + 1, kind, signature, None) {
+                if let Some(mut decl) = make_decl(source, &tokens, i + 1, kind, signature, None)
+                {
+                    // Nominal types are exportable from their
+                    // module (no visibility syntax); a qualified
+                    // use still needs the import (slice 4).
+                    decl.public = true;
+                    decl.type_params = generic_params_after(&tokens, i + 1).0;
                     decls.push(decl);
                 }
             }
@@ -890,9 +1263,32 @@ fn declarations(source: &str) -> (Vec<Token>, Vec<Decl>) {
                 };
                 let span = (tokens[start_idx].start, span_end);
                 let signature = signature_of(source, span.0, signature_end);
-                if let Some(decl) =
+                if let Some(mut decl) =
                     make_decl(source, &tokens, name_idx, DeclKind::Function, signature, None)
                 {
+                    // Slice 4 qualified resolution: `ਜਨਤਕ`/
+                    // `ਸਾਂਝਾ` among the modifiers exports the
+                    // function; a qualified name here is a
+                    // `ਬਾਹਰੀ` interface declaration for that
+                    // module; the declared result type is what
+                    // a field access on a call resolves through.
+                    decl.public = (start_idx..i).any(|j| {
+                        matches!(word_of(&tokens[j]), Some("ਜਨਤਕ" | "ਸਾਂਝਾ"))
+                    });
+                    if name_idx == i + 3 {
+                        decl.qualifier =
+                            word_of(&tokens[i + 1]).map(normalize_name);
+                    }
+                    decl.type_params = generic_params_after(&tokens, name_idx).0;
+                    if tokens
+                        .get(after_params)
+                        .is_some_and(|t| is_symbol(t, "->"))
+                    {
+                        if let Some(boundary) = boundary {
+                            decl.result_type =
+                                parse_type_ref(&tokens, after_params + 1, boundary);
+                        }
+                    }
                     decls.push(decl);
                 }
                 if let Some(open) = open_paren {
@@ -923,7 +1319,7 @@ fn declarations(source: &str) -> (Vec<Token>, Vec<Decl>) {
                     .find(|j| is_symbol(&tokens[*j], "=") || is_symbol(&tokens[*j], ";"));
                 let end = equals.map_or(tokens[i].end, |j| tokens[j].start);
                 let signature = signature_of(source, tokens[i].start, end);
-                if let Some(decl) = make_decl(
+                if let Some(mut decl) = make_decl(
                     source,
                     &tokens,
                     i + 1,
@@ -931,6 +1327,48 @@ fn declarations(source: &str) -> (Vec<Token>, Vec<Decl>) {
                     signature,
                     Some(scope),
                 ) {
+                    // Slice 4: an explicit nominal annotation
+                    // is the binding's type (a reference/array/
+                    // scalar annotation records nothing and
+                    // fails closed, never the initializer's
+                    // guess); without one, the initializer's
+                    // lexical type source is used.
+                    let assign = (i + 2..tokens.len())
+                        .find(|j| is_symbol(&tokens[*j], "="));
+                    if after_name.is_some_and(|t| is_symbol(t, ":")) {
+                        if let Some(assign) = assign {
+                            decl.type_source = parse_type_ref(&tokens, i + 3, assign)
+                                .map(TypeSource::Direct);
+                        }
+                    } else if let Some(assign) = assign {
+                        // Initializer ends at the `;` at bracket
+                        // depth zero (a struct literal or call
+                        // argument list may contain commas and
+                        // nested brackets, never a bare `;`).
+                        let mut depth = 0_i64;
+                        let mut init_end = tokens.len();
+                        for j in assign + 1..tokens.len() {
+                            if let Kind::Symbol(symbol) = &tokens[j].kind {
+                                match symbol.as_str() {
+                                    "(" | "[" | "{" => depth += 1,
+                                    ")" | "]" | "}" => {
+                                        if depth == 0 {
+                                            init_end = j;
+                                            break;
+                                        }
+                                        depth -= 1;
+                                    }
+                                    ";" if depth == 0 => {
+                                        init_end = j;
+                                        break;
+                                    }
+                                    _ => {}
+                                }
+                            }
+                        }
+                        decl.type_source =
+                            init_type_source(&tokens, assign + 1, init_end);
+                    }
                     decls.push(decl);
                 }
             }
@@ -938,6 +1376,161 @@ fn declarations(source: &str) -> (Vec<Token>, Vec<Decl>) {
         }
     }
     (tokens, decls)
+}
+
+/// One struct field or enum variant inside a declaration body
+/// (slice 4). Members are kept apart from `Decl`s so a field
+/// or variant name never pollutes ordinary lookup or
+/// completion: `x` alone is not the field `ਬਿੰਦੂ.x`.
+#[derive(Debug, Clone)]
+struct MemberDecl {
+    /// Normalized member name, for comparison.
+    name: String,
+    name_start: usize,
+    /// Hover signature: `ਬਿੰਦੂ.x: ਪੂਰਨ੩੨` for a field,
+    /// `ਰੰਗ::ਲਾਲ` / `ਨਤੀਜਾ::ਸਫਲ(ਪੂਰਨ੩੨)` for a variant.
+    signature: String,
+    /// A field's nominal type, for chained field access
+    /// (`b.inner.x`); `None` for variants and for fields whose
+    /// type is not nominal.
+    type_ref: Option<TypeRef>,
+}
+
+/// One struct/enum declaration with its members (slice 4).
+#[derive(Debug, Clone)]
+struct TypeDecl {
+    /// Normalized type name, for comparison.
+    name: String,
+    kind: DeclKind,
+    type_params: usize,
+    members: Vec<MemberDecl>,
+}
+
+/// Every struct/enum declaration body the token scan can see,
+/// in source order, with fields/variants split at top-level
+/// commas (a generic field type's commas do not split). A
+/// declaration without a braced body contributes nothing
+/// here; its name still resolves through `declarations`.
+fn type_declarations(source: &str, tokens: &[Token]) -> Vec<TypeDecl> {
+    let mut types = Vec::new();
+    for i in 0..tokens.len() {
+        let Some(word) = word_of(&tokens[i]) else {
+            continue;
+        };
+        let kind = match word {
+            "ਬਣਤਰ" | "ਢਾਂਚਾ" | "ਸੀਬਣਤਰ" | "ਸੀਢਾਂਚਾ" => DeclKind::Struct,
+            "ਚੋਣ" | "ਚੁਣਾਅ" => DeclKind::Enum,
+            _ => continue,
+        };
+        let Some(name_token) = tokens.get(i + 1) else {
+            continue;
+        };
+        let Some(name) = word_of(name_token) else {
+            continue;
+        };
+        if is_keyword(name) {
+            continue;
+        }
+        let label = source
+            .get(name_token.start..name_token.end)
+            .unwrap_or(name)
+            .to_owned();
+        let (type_params, body) = generic_params_after(tokens, i + 1);
+        if !tokens.get(body).is_some_and(|t| is_symbol(t, "{")) {
+            continue;
+        }
+        let Some(close) = match_bracket(tokens, body, "{", "}") else {
+            continue;
+        };
+        let mut members = Vec::new();
+        for (start, end) in split_commas(tokens, body + 1, close) {
+            if start >= end {
+                continue;
+            }
+            let Some(member_name) = word_of(&tokens[start]) else {
+                continue;
+            };
+            if is_keyword(member_name) {
+                continue;
+            }
+            let segment = signature_of(source, tokens[start].start, tokens[end - 1].end);
+            let (signature, type_ref) = match kind {
+                DeclKind::Struct => {
+                    // `ਨਾਂ: ਕਿਸਮ` — anything else in a struct
+                    // body is not a field declaration.
+                    if start + 1 >= end || !is_symbol(&tokens[start + 1], ":") {
+                        continue;
+                    }
+                    (
+                        format!("{label}.{segment}"),
+                        parse_type_ref(tokens, start + 2, end),
+                    )
+                }
+                _ => {
+                    // `ਰੂਪ` or `ਰੂਪ(ਕਿਸਮ)` — anything else in
+                    // an enum body is not a variant declaration.
+                    let payload_ok = start + 1 == end
+                        || (is_symbol(&tokens[start + 1], "(")
+                            && match_bracket(tokens, start + 1, "(", ")") == Some(end - 1));
+                    if !payload_ok {
+                        continue;
+                    }
+                    (format!("{label}::{segment}"), None)
+                }
+            };
+            members.push(MemberDecl {
+                name: normalize_name(member_name),
+                name_start: tokens[start].start,
+                signature,
+                type_ref,
+            });
+        }
+        types.push(TypeDecl {
+            name: normalize_name(name),
+            kind,
+            type_params,
+            members,
+        });
+    }
+    types
+}
+
+/// A document's module header (slice 4): `ਮੋਡੀਊਲ ਨਾਂ;` (alias
+/// `ਇਕਾਈ`) followed by `ਵਰਤ ਨਾਂ;` imports (alias `ਲਿਆਓ`),
+/// exactly where the parser accepts them. Names are
+/// normalized. A malformed header records nothing beyond the
+/// well-formed prefix, so qualified resolution fails closed.
+#[derive(Debug, Clone, Default)]
+struct ModuleInfo {
+    /// (normalized name, name byte offset, hover signature).
+    name: Option<(String, usize, String)>,
+    imports: Vec<String>,
+}
+
+fn module_info(source: &str, tokens: &[Token]) -> ModuleInfo {
+    let mut info = ModuleInfo::default();
+    let mut i = 0;
+    let header = |tokens: &[Token], i: usize, keywords: &[&str]| -> Option<String> {
+        let word = word_of(tokens.get(i)?)?;
+        if !keywords.contains(&word) {
+            return None;
+        }
+        let name = word_of(tokens.get(i + 1)?)?;
+        if is_keyword(name) || !tokens.get(i + 2).is_some_and(|t| is_symbol(t, ";")) {
+            return None;
+        }
+        Some(normalize_name(name))
+    };
+    if let Some(name) = header(tokens, i, &["ਮੋਡੀਊਲ", "ਇਕਾਈ"]) {
+        let signature = signature_of(source, tokens[i].start, tokens[i + 2].start);
+        info.name = Some((name, tokens[i + 1].start, signature));
+        i += 3;
+    }
+    while let Some(import) = header(tokens, i, &["ਵਰਤ", "ਲਿਆਓ"]) {
+        info.imports.push(import);
+        i += 3;
+    }
+    info
 }
 
 /// Byte offset of an LSP position, or `None` when the line or
@@ -1059,49 +1652,58 @@ fn range_json(source: &str, byte: usize) -> Json {
     ])
 }
 
-/// A name right after `.`/`::` is a field or variant, which
-/// slices 2+3 do not resolve; answering with a same-named
-/// local, top-level or sibling declaration would be a wrong
-/// guess.
+/// A name right after `.`/`:` in raw text. Slice 4 resolves
+/// member positions from the token stream; this textual check
+/// only guards identifiers with no token (inside a comment),
+/// where answering with a same-named declaration would be a
+/// wrong guess.
 fn member_position(source: &str, start: usize) -> bool {
     let before = &source[..start];
     before.ends_with('.') || before.ends_with(':')
 }
 
 // ------------------------------------------------------------------
-// Slice 3: cross-file hover/definition. Only consulted when the
-// open document itself has no declaration for the identifier,
-// so single-document behaviour (including a local or top-level
+// Slices 3+4: cross-file hover/definition. For an ordinary
+// identifier siblings are only consulted when the open
+// document itself has no declaration for it, so
+// single-document behaviour (including a local or top-level
 // declaration shadowing a sibling of the same name) is exactly
-// slice 2. Siblings are the `.nirmal` files in the same
-// directory as the open document's `file://` URI, read from
-// disk at request time; only their top-level declarations
-// (functions/structs/enums/storage) resolve, never another
-// function's locals or parameters. Everything fails closed to
-// `null`: a non-`file://` URI, a missing/unreadable directory,
-// an unreadable/oversized/non-UTF-8/unlexable sibling, or the
-// same name declared top-level in two different sibling files
-// (ambiguous, so no guess). No path traversal beyond the
-// document directory: the directory is canonicalized, entries
-// come from listing it (single-component names only), and each
-// candidate is canonicalized and required to sit directly in
-// that directory, so a symlink escaping the directory is
-// skipped. Percent-encoded separators (`%2F`/`%5C`) and `.`/`..`
-// segments in the document URI are rejected outright. The scan
-// is capped (see MAX_SIBLING_FILES/MAX_SIBLING_BYTES) in sorted
-// filename order, so results are deterministic.
+// slice 2. Slice 4 member/qualified resolution consults the
+// same sibling scan for the owning struct/enum or the
+// qualified module. Siblings are the `.nirmal` files in the
+// same directory as the open document's `file://` URI, read
+// from disk at request time; only their top-level
+// declarations (functions/structs/enums/storage, plus struct
+// fields and enum variants inside those declarations and the
+// module header) resolve, never another function's locals or
+// parameters. Everything fails closed to `null`: a
+// non-`file://` URI, a missing/unreadable directory, an
+// unreadable/oversized/non-UTF-8/unlexable sibling, or the
+// same name declared in two different sibling files where the
+// resolution would have to guess between them. No path
+// traversal beyond the document directory: the directory is
+// canonicalized, entries come from listing it
+// (single-component names only), and each candidate is
+// canonicalized and required to sit directly in that
+// directory, so a symlink escaping the directory is skipped.
+// Percent-encoded separators (`%2F`/`%5C`) and `.`/`..`
+// segments in the document URI are rejected outright. The
+// scan is capped (see MAX_SIBLING_FILES/MAX_SIBLING_BYTES) in
+// sorted filename order, so results are deterministic.
 // ------------------------------------------------------------------
 
-/// A top-level declaration found in a sibling file.
-struct SiblingDecl {
+/// One sibling `.nirmal` file, scanned once per request that
+/// needs cross-file resolution.
+struct SiblingFile {
     /// `file://` URI of the sibling file.
     uri: String,
     /// Sibling filename, shown in cross-file hover.
     file_name: String,
     /// Sibling source, for computing the definition range.
     source: String,
-    name_start: usize,
-    signature: String,
+    decls: Vec<Decl>,
+    types: Vec<TypeDecl>,
+    module: ModuleInfo,
 }
 
 /// Percent-decode a URI path. A decoded `/` or `\` (i.e. an
@@ -1203,22 +1805,38 @@ fn read_sibling(path: &Path) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-/// The sibling declaration for `name`, or `None` (fail closed)
-/// when there is none or more than one sibling file declares
-/// it top-level. The open document's own file is excluded: its
-/// in-memory text already had first say via `lookup`, and an
-/// unsaved buffer must not be shadowed by its stale disk copy.
-fn sibling_lookup(uri: &str, name: &str) -> Option<SiblingDecl> {
-    let name = normalize_name(name);
-    let doc_path = file_uri_to_path(uri)?;
-    let doc_name = doc_path.file_name()?.to_str()?.to_owned();
-    let canonical_dir = fs::canonicalize(doc_path.parent()?).ok()?;
+/// Every sibling `.nirmal` file in the open document's
+/// directory that can be read, in sorted filename order,
+/// capped and traversal-checked as described above. The open
+/// document's own file is excluded: its in-memory text already
+/// had first say, and an unsaved buffer must not be shadowed
+/// by its stale disk copy. An unreadable directory (or a
+/// non-`file://` URI) yields no siblings, so cross-file
+/// resolution fails closed to `null`.
+fn sibling_files(uri: &str) -> Vec<SiblingFile> {
+    let mut files = Vec::new();
+    let Some(doc_path) = file_uri_to_path(uri) else {
+        return files;
+    };
+    let Some(doc_name) = doc_path.file_name().and_then(|n| n.to_str()) else {
+        return files;
+    };
+    let doc_name = doc_name.to_owned();
+    let Some(parent) = doc_path.parent() else {
+        return files;
+    };
+    let Ok(canonical_dir) = fs::canonicalize(parent) else {
+        return files;
+    };
     if !canonical_dir.is_dir() {
-        return None;
+        return files;
     }
     let doc_canonical = fs::canonicalize(&doc_path).ok();
     let mut names: Vec<String> = Vec::new();
-    for entry in fs::read_dir(&canonical_dir).ok()? {
+    let Ok(entries) = fs::read_dir(&canonical_dir) else {
+        return files;
+    };
+    for entry in entries {
         let Ok(entry) = entry else {
             continue;
         };
@@ -1233,7 +1851,6 @@ fn sibling_lookup(uri: &str, name: &str) -> Option<SiblingDecl> {
     }
     names.sort();
     names.truncate(MAX_SIBLING_FILES);
-    let mut found: Option<SiblingDecl> = None;
     for file_name in names {
         let candidate = canonical_dir.join(&file_name);
         // Canonicalizing resolves symlinks; requiring the
@@ -1252,47 +1869,1140 @@ fn sibling_lookup(uri: &str, name: &str) -> Option<SiblingDecl> {
         let Some(source) = read_sibling(&canonical) else {
             continue;
         };
-        let (_, decls) = declarations(&source);
-        let Some(decl) = decls
-            .iter()
-            .find(|decl| decl.scope.is_none() && decl.name == name)
-        else {
+        let Some(uri) = path_to_file_uri(&canonical) else {
             continue;
         };
-        if found.is_some() {
-            // A second sibling file declares the same name:
-            // ambiguous, so answer null instead of guessing
+        let (tokens, decls) = declarations(&source);
+        let types = type_declarations(&source, &tokens);
+        let module = module_info(&source, &tokens);
+        files.push(SiblingFile {
+            uri,
+            file_name,
+            source,
+            decls,
+            types,
+            module,
+        });
+    }
+    files
+}
+
+// ------------------------------------------------------------------
+// Slice 4: field / variant / qualified resolution, unified
+// with slices 2+3 ordinary lookup behind one `resolve` so
+// hover and definition always agree. The token context of the
+// identifier decides the meaning, never the name alone:
+//
+// - after `.`: a struct field. The receiver's struct type
+//   must be lexically determinable (annotation, struct-literal
+//   or call-return inference, copy/field chain, chained
+//   fields through nominal field types); otherwise `null`.
+// - after `::`: an enum variant (`ਚੋਣ::ਰੂਪ`,
+//   `ਚੋਣ<ਕਿਸਮ>::ਰੂਪ`, `ਮੋਡੀਊਲ::ਚੋਣ::ਰੂਪ`) or a qualified
+//   module item (`ਮੋਡੀਊਲ::ਨਾਂ`, generic arguments checked
+//   against the declaration's type-parameter count). A
+//   qualified module must be the open document's own module
+//   or imported with `ਵਰਤ`; a private function, a missing
+//   import/module/item, or a qualifier that could be both a
+//   module and an enum/local declaration is `null`.
+// - before `::`: the qualifier itself (an enum declaration,
+//   or the `ਮੋਡੀਊਲ ਨਾਂ;` declaration in the sibling module
+//   file).
+// - a field name in a struct-literal construction, and a
+//   field/variant name at its declaration site, resolve to
+//   that member.
+// - anything else: slice 2+3 ordinary lookup (enclosing
+//   locals/parameters, top-level declarations, then a unique
+//   sibling top-level declaration).
+//
+// Ambiguity always fails closed: duplicate type/member/item
+// declarations, the same type or module declared in two
+// sibling files, or a name that could mean two things answer
+// `null` rather than guessing. Member completion is still
+// not implemented; completion after `.`/`::` stays empty.
+// ------------------------------------------------------------------
+
+/// A resolved declaration: where it is and how hover shows it.
+struct Resolved {
+    uri: String,
+    /// Source of the declaring file, for the definition range.
+    source: String,
+    name_start: usize,
+    signature: String,
+    /// Sibling filename for cross-file hover; `None` when the
+    /// declaration is in the open document.
+    file_name: Option<String>,
+}
+
+/// Which file a nominal type name is written in, so a bare
+/// name inside a sibling struct's field type or a sibling
+/// function's result type resolves in that file's context
+/// first instead of whichever sibling happens to match.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TypeContext {
+    Open,
+    Sibling(usize),
+}
+
+enum TypeLoc {
+    Same(TypeDecl),
+    Sibling(usize, TypeDecl),
+}
+
+impl TypeLoc {
+    fn decl(&self) -> &TypeDecl {
+        match self {
+            TypeLoc::Same(decl) | TypeLoc::Sibling(_, decl) => decl,
+        }
+    }
+
+    fn context(&self) -> TypeContext {
+        match self {
+            TypeLoc::Same(_) => TypeContext::Open,
+            TypeLoc::Sibling(index, _) => TypeContext::Sibling(*index),
+        }
+    }
+}
+
+struct Resolver {
+    uri: String,
+    source: String,
+    tokens: Vec<Token>,
+    decls: Vec<Decl>,
+    types: Vec<TypeDecl>,
+    module: ModuleInfo,
+    /// Sibling scan, loaded only when a resolution actually
+    /// needs it (a same-document answer never touches disk).
+    siblings: Option<Vec<SiblingFile>>,
+}
+
+impl Resolver {
+    fn new(uri: &str, source: &str) -> Self {
+        let (tokens, decls) = declarations(source);
+        let types = type_declarations(source, &tokens);
+        let module = module_info(source, &tokens);
+        Resolver {
+            uri: uri.to_owned(),
+            source: source.to_owned(),
+            tokens,
+            decls,
+            types,
+            module,
+            siblings: None,
+        }
+    }
+
+    fn ensure_siblings(&mut self) {
+        if self.siblings.is_none() {
+            self.siblings = Some(sibling_files(&self.uri));
+        }
+    }
+
+    fn same(&self, name_start: usize, signature: String) -> Resolved {
+        Resolved {
+            uri: self.uri.clone(),
+            source: self.source.clone(),
+            name_start,
+            signature,
+            file_name: None,
+        }
+    }
+
+    fn sibling_resolved(
+        &mut self,
+        index: usize,
+        name_start: usize,
+        signature: String,
+    ) -> Resolved {
+        self.ensure_siblings();
+        let file = &self.siblings.as_ref().unwrap()[index];
+        Resolved {
+            uri: file.uri.clone(),
+            source: file.source.clone(),
+            name_start,
+            signature,
+            file_name: Some(file.file_name.clone()),
+        }
+    }
+
+    fn own_module(&self) -> Option<&str> {
+        self.module.name.as_ref().map(|(name, _, _)| name.as_str())
+    }
+
+    fn is_own_or_imported(&self, module: &str) -> bool {
+        self.own_module() == Some(module)
+            || self.module.imports.iter().any(|import| import == module)
+    }
+
+    /// Indices of sibling files declaring `ਮੋਡੀਊਲ module;`.
+    fn sibling_module_indices(&mut self, module: &str) -> Vec<usize> {
+        self.ensure_siblings();
+        self.siblings
+            .as_ref()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .filter(|(_, file)| {
+                file.module
+                    .name
+                    .as_ref()
+                    .is_some_and(|(name, _, _)| name == module)
+            })
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    /// Whether any enum declaration (open document or sibling)
+    /// is named `name`, unique or not: a qualifier that could
+    /// be an enum is never silently treated as only a module.
+    fn enum_named_exists(&mut self, name: &str) -> bool {
+        if self
+            .types
+            .iter()
+            .any(|decl| decl.kind == DeclKind::Enum && decl.name == name)
+        {
+            return true;
+        }
+        self.ensure_siblings();
+        self.siblings.as_ref().unwrap().iter().any(|file| {
+            file.types
+                .iter()
+                .any(|decl| decl.kind == DeclKind::Enum && decl.name == name)
+        })
+    }
+
+    /// Slice 2+3 ordinary lookup: enclosing local/parameter or
+    /// top-level declaration in the open document, else a
+    /// top-level declaration in exactly one sibling file.
+    fn ordinary(&mut self, name: &str, byte: usize) -> Option<Resolved> {
+        if let Some(decl) = lookup(&self.decls, name, byte) {
+            let (name_start, signature) = (decl.name_start, decl.signature.clone());
+            return Some(self.same(name_start, signature));
+        }
+        self.ensure_siblings();
+        let mut matches: Vec<(usize, usize, String)> = Vec::new();
+        for (index, file) in self.siblings.as_ref().unwrap().iter().enumerate() {
+            if let Some(decl) = file
+                .decls
+                .iter()
+                .find(|decl| decl.scope.is_none() && decl.name == name)
+            {
+                matches.push((index, decl.name_start, decl.signature.clone()));
+            }
+        }
+        if matches.len() != 1 {
+            // None, or the same name top-level in two sibling
+            // files: ambiguous, so null instead of guessing
             // which file the program means.
             return None;
         }
-        found = Some(SiblingDecl {
-            uri: path_to_file_uri(&canonical)?,
-            file_name,
-            source,
-            name_start: decl.name_start,
-            signature: decl.signature.clone(),
-        });
+        let (index, name_start, signature) = matches.pop().unwrap();
+        Some(self.sibling_resolved(index, name_start, signature))
     }
-    found
+
+    /// The unique struct/enum declaration a nominal type name
+    /// refers to, in the context it was written in. Duplicate
+    /// declarations of the name (including a struct and an
+    /// enum sharing it) are ambiguous and answer `None`, as
+    /// does a qualified name whose module is neither the
+    /// context file's own module nor imported by it.
+    fn type_decl(
+        &mut self,
+        type_ref: &TypeRef,
+        kind: Option<DeclKind>,
+        context: TypeContext,
+    ) -> Option<TypeLoc> {
+        let mut candidates: Vec<TypeLoc> = Vec::new();
+        match &type_ref.module {
+            Some(module) => {
+                let module = module.clone();
+                match context {
+                    TypeContext::Open if self.own_module() == Some(module.as_str()) => {
+                        candidates.extend(
+                            self.types
+                                .iter()
+                                .filter(|decl| decl.name == type_ref.name)
+                                .cloned()
+                                .map(TypeLoc::Same),
+                        );
+                    }
+                    TypeContext::Open
+                        if self.module.imports.iter().any(|i| i == &module) =>
+                    {
+                        let indices = self.sibling_module_indices(&module);
+                        if indices.len() != 1 {
+                            return None;
+                        }
+                        let index = indices[0];
+                        candidates.extend(
+                            self.siblings.as_ref().unwrap()[index]
+                                .types
+                                .iter()
+                                .filter(|decl| decl.name == type_ref.name)
+                                .cloned()
+                                .map(|decl| TypeLoc::Sibling(index, decl)),
+                        );
+                    }
+                    TypeContext::Sibling(index) => {
+                        self.ensure_siblings();
+                        let (own, imported) = {
+                            let file = &self.siblings.as_ref().unwrap()[index];
+                            (
+                                file.module
+                                    .name
+                                    .as_ref()
+                                    .is_some_and(|(name, _, _)| name == &module),
+                                file.module.imports.iter().any(|i| i == &module),
+                            )
+                        };
+                        if own {
+                            candidates.extend(
+                                self.siblings.as_ref().unwrap()[index]
+                                    .types
+                                    .iter()
+                                    .filter(|decl| decl.name == type_ref.name)
+                                    .cloned()
+                                    .map(|decl| TypeLoc::Sibling(index, decl)),
+                            );
+                        } else if imported {
+                            let indices = self.sibling_module_indices(&module);
+                            if indices.len() != 1 {
+                                return None;
+                            }
+                            let defining = indices[0];
+                            candidates.extend(
+                                self.siblings.as_ref().unwrap()[defining]
+                                    .types
+                                    .iter()
+                                    .filter(|decl| decl.name == type_ref.name)
+                                    .cloned()
+                                    .map(|decl| TypeLoc::Sibling(defining, decl)),
+                            );
+                        } else {
+                            return None;
+                        }
+                    }
+                    _ => return None,
+                }
+            }
+            None => match context {
+                TypeContext::Open => {
+                    candidates.extend(
+                        self.types
+                            .iter()
+                            .filter(|decl| decl.name == type_ref.name)
+                            .cloned()
+                            .map(TypeLoc::Same),
+                    );
+                    if candidates.is_empty() {
+                        self.ensure_siblings();
+                        for (index, file) in
+                            self.siblings.as_ref().unwrap().iter().enumerate()
+                        {
+                            candidates.extend(
+                                file.types
+                                    .iter()
+                                    .filter(|decl| decl.name == type_ref.name)
+                                    .cloned()
+                                    .map(|decl| TypeLoc::Sibling(index, decl)),
+                            );
+                        }
+                    }
+                }
+                TypeContext::Sibling(index) => {
+                    self.ensure_siblings();
+                    candidates.extend(
+                        self.siblings.as_ref().unwrap()[index]
+                            .types
+                            .iter()
+                            .filter(|decl| decl.name == type_ref.name)
+                            .cloned()
+                            .map(|decl| TypeLoc::Sibling(index, decl)),
+                    );
+                    if candidates.is_empty() {
+                        for (other, file) in
+                            self.siblings.as_ref().unwrap().iter().enumerate()
+                        {
+                            candidates.extend(
+                                file.types
+                                    .iter()
+                                    .filter(|decl| decl.name == type_ref.name)
+                                    .cloned()
+                                    .map(|decl| TypeLoc::Sibling(other, decl)),
+                            );
+                        }
+                    }
+                }
+            },
+        }
+        if candidates.len() != 1 {
+            return None;
+        }
+        let loc = candidates.pop().unwrap();
+        if kind.is_some_and(|kind| loc.decl().kind != kind) {
+            return None;
+        }
+        Some(loc)
+    }
+
+    /// A field/variant of a nominal type, with the member's
+    /// own nominal type (for chained field access) and the
+    /// context that type was written in.
+    fn member(
+        &mut self,
+        type_ref: &TypeRef,
+        name: &str,
+        kind: DeclKind,
+        context: TypeContext,
+    ) -> Option<(Resolved, Option<(TypeRef, TypeContext)>)> {
+        let loc = self.type_decl(type_ref, Some(kind), context)?;
+        let members: Vec<MemberDecl> = loc
+            .decl()
+            .members
+            .iter()
+            .filter(|member| member.name == name)
+            .cloned()
+            .collect();
+        if members.len() != 1 {
+            return None;
+        }
+        let member = members.into_iter().next().unwrap();
+        let resolved = match &loc {
+            TypeLoc::Same(_) => self.same(member.name_start, member.signature.clone()),
+            TypeLoc::Sibling(index, _) => {
+                self.sibling_resolved(*index, member.name_start, member.signature.clone())
+            }
+        };
+        let next = member.type_ref.map(|type_ref| (type_ref, loc.context()));
+        Some((resolved, next))
+    }
+
+    /// The nearest parameter/local binding named `name`
+    /// declared before `byte` in a scope containing it.
+    fn binding_before(&self, name: &str, byte: usize) -> Option<Decl> {
+        self.decls
+            .iter()
+            .filter(|decl| {
+                decl.name == name
+                    && decl.name_start < byte
+                    && matches!(decl.scope, Some((start, end)) if start <= byte && byte < end)
+            })
+            .max_by_key(|decl| decl.name_start)
+            .cloned()
+    }
+
+    fn apply_fields(
+        &mut self,
+        mut ty: (TypeRef, TypeContext),
+        fields: &[String],
+    ) -> Option<(TypeRef, TypeContext)> {
+        for field in fields {
+            let (_, next) = self.member(&ty.0, field, DeclKind::Struct, ty.1)?;
+            ty = next?;
+        }
+        Some(ty)
+    }
+
+    fn source_type(
+        &mut self,
+        source: &TypeSource,
+        decl: &Decl,
+        depth: usize,
+    ) -> Option<(TypeRef, TypeContext)> {
+        if depth > 16 {
+            return None;
+        }
+        match source {
+            TypeSource::Direct(type_ref) => Some((type_ref.clone(), TypeContext::Open)),
+            TypeSource::Copy(name) => {
+                let copied = self.binding_before(name, decl.name_start)?;
+                if copied.name_start >= decl.name_start {
+                    return None;
+                }
+                self.binding_type(&copied, depth + 1)
+            }
+            TypeSource::Call(head) => self.call_result_type(head),
+            TypeSource::Field(base, fields) => {
+                let ty = self.source_type(base, decl, depth + 1)?;
+                self.apply_fields(ty, fields)
+            }
+        }
+    }
+
+    fn binding_type(
+        &mut self,
+        decl: &Decl,
+        depth: usize,
+    ) -> Option<(TypeRef, TypeContext)> {
+        let source = decl.type_source.clone()?;
+        self.source_type(&source, decl, depth)
+    }
+
+    /// The nominal type a call/variant-construction head
+    /// produces: a function's declared result type, or the
+    /// enum type for `ਚੋਣ::ਰੂਪ(...)`. A qualified head whose
+    /// qualifier could be both an imported module and an enum
+    /// is ambiguous; a private or missing module function, an
+    /// unknown variant, and a scalar/reference result all
+    /// answer `None`.
+    fn call_result_type(
+        &mut self,
+        head: &TypeRef,
+    ) -> Option<(TypeRef, TypeContext)> {
+        let result_of = |decl: &Decl, context: TypeContext| {
+            decl.result_type.clone().map(|type_ref| (type_ref, context))
+        };
+        match &head.module {
+            Some(module) => {
+                let module = module.clone();
+                let externs: Vec<Decl> = self
+                    .decls
+                    .iter()
+                    .filter(|decl| {
+                        decl.kind == DeclKind::Function
+                            && decl.qualifier.as_deref() == Some(module.as_str())
+                            && decl.name == head.name
+                    })
+                    .cloned()
+                    .collect();
+                if externs.len() > 1 {
+                    return None;
+                }
+                if self.is_own_or_imported(&module) {
+                    if self.enum_named_exists(&module) {
+                        return None;
+                    }
+                    if self.own_module() == Some(module.as_str()) {
+                        let candidates: Vec<Decl> = self
+                            .decls
+                            .iter()
+                            .filter(|decl| {
+                                decl.kind == DeclKind::Function
+                                    && decl.scope.is_none()
+                                    && decl.qualifier.is_none()
+                                    && decl.name == head.name
+                            })
+                            .cloned()
+                            .collect();
+                        if candidates.len() == 1 {
+                            return result_of(&candidates[0], TypeContext::Open);
+                        }
+                        if candidates.len() > 1 {
+                            return None;
+                        }
+                    } else {
+                        let indices = self.sibling_module_indices(&module);
+                        if indices.len() > 1 {
+                            return None;
+                        }
+                        if indices.len() == 1 {
+                            let index = indices[0];
+                            let candidates: Vec<Decl> = self.siblings.as_ref().unwrap()
+                                [index]
+                                .decls
+                                .iter()
+                                .filter(|decl| {
+                                    decl.kind == DeclKind::Function
+                                        && decl.scope.is_none()
+                                        && decl.qualifier.is_none()
+                                        && decl.public
+                                        && decl.name == head.name
+                                })
+                                .cloned()
+                                .collect();
+                            if candidates.len() == 1 {
+                                return result_of(
+                                    &candidates[0],
+                                    TypeContext::Sibling(index),
+                                );
+                            }
+                            if candidates.len() > 1 {
+                                return None;
+                            }
+                        }
+                    }
+                    // No defining declaration found: a `ਬਾਹਰੀ`
+                    // interface declaration in the open document
+                    // still names the result type.
+                    if externs.len() == 1 {
+                        return result_of(&externs[0], TypeContext::Open);
+                    }
+                    None
+                } else if self.enum_named_exists(&module) {
+                    // Variant construction: the enum type itself.
+                    let enum_ref = TypeRef {
+                        module: None,
+                        name: module.clone(),
+                    };
+                    let loc = self.type_decl(&enum_ref, Some(DeclKind::Enum), TypeContext::Open)?;
+                    let variants = loc
+                        .decl()
+                        .members
+                        .iter()
+                        .filter(|member| member.name == head.name)
+                        .count();
+                    if variants != 1 {
+                        return None;
+                    }
+                    Some((enum_ref, loc.context()))
+                } else if externs.len() == 1 {
+                    result_of(&externs[0], TypeContext::Open)
+                } else {
+                    None
+                }
+            }
+            None => {
+                let candidates: Vec<Decl> = self
+                    .decls
+                    .iter()
+                    .filter(|decl| {
+                        decl.kind == DeclKind::Function
+                            && decl.scope.is_none()
+                            && decl.qualifier.is_none()
+                            && decl.name == head.name
+                    })
+                    .cloned()
+                    .collect();
+                if candidates.len() == 1 {
+                    return result_of(&candidates[0], TypeContext::Open);
+                }
+                if candidates.len() > 1 {
+                    return None;
+                }
+                self.ensure_siblings();
+                let mut matches: Vec<(usize, Decl)> = Vec::new();
+                for (index, file) in self.siblings.as_ref().unwrap().iter().enumerate() {
+                    matches.extend(
+                        file.decls
+                            .iter()
+                            .filter(|decl| {
+                                decl.kind == DeclKind::Function
+                                    && decl.scope.is_none()
+                                    && decl.qualifier.is_none()
+                                    && decl.name == head.name
+                            })
+                            .cloned()
+                            .map(|decl| (index, decl)),
+                    );
+                }
+                if matches.len() != 1 {
+                    return None;
+                }
+                let (index, decl) = matches.into_iter().next().unwrap();
+                result_of(&decl, TypeContext::Sibling(index))
+            }
+        }
+    }
+
+    /// The nominal type of the receiver expression ending at
+    /// token `end` (the token before the `.` of a field
+    /// access): a binding, a struct-literal construction, a
+    /// call, a parenthesized receiver, or a field chain on
+    /// one of those. An index receiver (`a[0].x`), a literal,
+    /// or anything whose type is not lexically determinable
+    /// answers `None`.
+    fn receiver_type(
+        &mut self,
+        mut end: usize,
+        cursor: usize,
+    ) -> Option<(TypeRef, TypeContext)> {
+        let mut fields: Vec<String> = Vec::new();
+        while end >= 2
+            && is_symbol(&self.tokens[end - 1], ".")
+            && word_of(&self.tokens[end]).is_some()
+        {
+            fields.push(normalize_name(word_of(&self.tokens[end]).unwrap()));
+            end -= 2;
+        }
+        fields.reverse();
+        let base = if let Some(word) = word_of(&self.tokens[end]) {
+            if is_keyword(word) {
+                return None;
+            }
+            let decl = self.binding_before(&normalize_name(word), cursor)?;
+            self.binding_type(&decl, 0)?
+        } else if is_symbol(&self.tokens[end], "}") {
+            // Struct-literal construction `ਬਿੰਦੂ { ... }.x`.
+            let open = match_bracket_backward(&self.tokens, end, "{", "}")?;
+            if open == 0 {
+                return None;
+            }
+            let (head, head_start) = parse_head_backward(&self.tokens, open - 1)?;
+            // A declaration or match body is not a literal:
+            // `ਬਣਤਰ ਬਿੰਦੂ { ... }`, `ਮਿਲਾਨ r { ... }`.
+            if head_start > 0
+                && matches!(
+                    self.tokens.get(head_start - 1).and_then(word_of),
+                    Some(
+                        "ਬਣਤਰ"
+                            | "ਢਾਂਚਾ"
+                            | "ਸੀਬਣਤਰ"
+                            | "ਸੀਢਾਂਚਾ"
+                            | "ਚੋਣ"
+                            | "ਚੁਣਾਅ"
+                            | "ਮਿਲਾਨ"
+                    )
+                )
+            {
+                return None;
+            }
+            (head, TypeContext::Open)
+        } else if is_symbol(&self.tokens[end], ")") {
+            let open = match_bracket_backward(&self.tokens, end, "(", ")")?;
+            let head = if open > 0 {
+                parse_head_backward(&self.tokens, open - 1).map(|(head, _)| head)
+            } else {
+                None
+            };
+            match head {
+                // A call `ਬਣਾਓ().x` / `ਗਣਿਤ::ਬਣਾਓ().x`.
+                Some(head) => self.call_result_type(&head)?,
+                // A parenthesized receiver `(p.inner).x`.
+                None if open + 1 < end => self.receiver_type(end - 1, cursor)?,
+                None => return None,
+            }
+        } else {
+            return None;
+        };
+        self.apply_fields(base, &fields)
+    }
+
+    /// A qualified module item `ਮੋਡੀਊਲ::ਨਾਂ`: a public
+    /// function, struct or enum in the open document's own
+    /// module or in the unique sibling file declaring the
+    /// imported module. Explicit type arguments must match
+    /// the declaration's type-parameter count. A `ਬਾਹਰੀ`
+    /// interface declaration in the open document is the
+    /// fallback when the defining file is not a sibling.
+    fn qualified_target(
+        &mut self,
+        module: &str,
+        name: &str,
+        generic_args: Option<usize>,
+    ) -> Option<Resolved> {
+        let generic_ok = |decl: &Decl| {
+            generic_args.map_or(true, |count| count == decl.type_params)
+        };
+        let item = |decl: &Decl| {
+            decl.scope.is_none()
+                && decl.qualifier.is_none()
+                && decl.name == name
+                && matches!(
+                    decl.kind,
+                    DeclKind::Function | DeclKind::Struct | DeclKind::Enum
+                )
+        };
+        if self.own_module() == Some(module) {
+            let candidates: Vec<Decl> =
+                self.decls.iter().filter(|decl| item(*decl)).cloned().collect();
+            if candidates.len() != 1 || !generic_ok(&candidates[0]) {
+                return None;
+            }
+            let decl = &candidates[0];
+            return Some(self.same(decl.name_start, decl.signature.clone()));
+        }
+        if !self.module.imports.iter().any(|import| import == module) {
+            return None;
+        }
+        let externs: Vec<Decl> = self
+            .decls
+            .iter()
+            .filter(|decl| {
+                decl.kind == DeclKind::Function
+                    && decl.qualifier.as_deref() == Some(module)
+                    && decl.name == name
+            })
+            .cloned()
+            .collect();
+        if externs.len() > 1 {
+            return None;
+        }
+        let indices = self.sibling_module_indices(module);
+        if indices.len() > 1 {
+            // Two sibling files declare the same module:
+            // ambiguous, so null instead of guessing.
+            return None;
+        }
+        if indices.len() == 1 {
+            let index = indices[0];
+            let candidates: Vec<Decl> = self.siblings.as_ref().unwrap()[index]
+                .decls
+                .iter()
+                .filter(|decl| item(*decl) && decl.public)
+                .cloned()
+                .collect();
+            if candidates.len() > 1 {
+                return None;
+            }
+            if candidates.len() == 1 {
+                let decl = &candidates[0];
+                if !generic_ok(decl) {
+                    return None;
+                }
+                let (name_start, signature) = (decl.name_start, decl.signature.clone());
+                return Some(self.sibling_resolved(index, name_start, signature));
+            }
+            // No public item by that name in the defining
+            // file (missing, or a private function): only a
+            // `ਬਾਹਰੀ` interface declaration can still answer.
+        }
+        if externs.len() == 1 && generic_ok(&externs[0]) {
+            let decl = &externs[0];
+            return Some(self.same(decl.name_start, decl.signature.clone()));
+        }
+        None
+    }
+
+    /// An enum variant, with explicit type arguments checked
+    /// against the enum declaration's type-parameter count.
+    fn variant_target(
+        &mut self,
+        enum_ref: &TypeRef,
+        variant: &str,
+        generic_args: Option<usize>,
+        context: TypeContext,
+    ) -> Option<Resolved> {
+        let loc = self.type_decl(enum_ref, Some(DeclKind::Enum), context)?;
+        if generic_args.is_some_and(|count| count != loc.decl().type_params) {
+            return None;
+        }
+        let members: Vec<MemberDecl> = loc
+            .decl()
+            .members
+            .iter()
+            .filter(|member| member.name == variant)
+            .cloned()
+            .collect();
+        if members.len() != 1 {
+            return None;
+        }
+        let member = members.into_iter().next().unwrap();
+        Some(match &loc {
+            TypeLoc::Same(_) => self.same(member.name_start, member.signature.clone()),
+            TypeLoc::Sibling(index, _) => {
+                self.sibling_resolved(*index, member.name_start, member.signature.clone())
+            }
+        })
+    }
+
+    /// Explicit type arguments written after the identifier
+    /// at `idx` (`ਨਾਂ<ਕਿਸਮ, ...>` in a call, construction,
+    /// variant or type position): `Some(Some(count))` for a
+    /// generic use, `Some(None)` when the `<` is a comparison
+    /// or absent, and `None` for a malformed generic use,
+    /// which fails closed.
+    fn generic_args_after(&self, idx: usize) -> Option<Option<usize>> {
+        let open = idx + 1;
+        if !self.tokens.get(open).is_some_and(|t| is_symbol(t, "<")) {
+            return Some(None);
+        }
+        let close = angle_close(&self.tokens, open)?;
+        let after = self.tokens.get(close + 1);
+        let generic_use = match after {
+            None => true,
+            Some(token) => match &token.kind {
+                Kind::Symbol(symbol) => matches!(
+                    symbol.as_str(),
+                    "(" | "{" | "::" | ";" | "," | ")" | ">" | ">>" | "=" | ":" | "."
+                ),
+                _ => false,
+            },
+        };
+        if !generic_use {
+            return Some(None);
+        }
+        type_arg_count(&self.tokens, open, close).map(Some)
+    }
+
+    /// The identifier at `idx` is right of a `::`: an enum
+    /// variant or a qualified module item, decided by what
+    /// the qualifier can mean. A qualifier that could be
+    /// both (an imported module and an enum/local
+    /// declaration of the same name) is ambiguous and
+    /// answers `None`.
+    fn resolve_qualified_rhs(
+        &mut self,
+        idx: usize,
+        name: &str,
+        cursor: usize,
+    ) -> Option<Resolved> {
+        let prev = idx.checked_sub(1)?;
+        if !is_symbol(&self.tokens[prev], "::") {
+            return None;
+        }
+        let before = prev.checked_sub(1)?;
+        // Generic enum variant: `ਚੋਣ<ਕਿਸਮ>::ਰੂਪ`,
+        // `ਮੋਡੀਊਲ::ਚੋਣ<ਕਿਸਮ>::ਰੂਪ`.
+        if matches!(
+            &self.tokens[before].kind,
+            Kind::Symbol(symbol) if matches!(symbol.as_str(), ">" | ">>")
+        ) {
+            let (enum_ref, _) = parse_head_backward(&self.tokens, before)?;
+            let open = angle_open(&self.tokens, before)?;
+            let args = type_arg_count(&self.tokens, open, before)?;
+            return self.variant_target(&enum_ref, name, Some(args), TypeContext::Open);
+        }
+        let qualifier = word_of(&self.tokens[before])?;
+        if is_keyword(qualifier) {
+            return None;
+        }
+        let qualifier = normalize_name(qualifier);
+        // Qualified enum variant: `ਮੋਡੀਊਲ::ਚੋਣ::ਰੂਪ`.
+        if before >= 2 && is_symbol(&self.tokens[before - 1], "::") {
+            let module = word_of(&self.tokens[before - 2])?;
+            if is_keyword(module) {
+                return None;
+            }
+            let enum_ref = TypeRef {
+                module: Some(normalize_name(module)),
+                name: qualifier,
+            };
+            return self.variant_target(&enum_ref, name, None, TypeContext::Open);
+        }
+        let generic_args = self.generic_args_after(idx)?;
+        let module_candidate = self.is_own_or_imported(&qualifier);
+        let enum_candidate = self.enum_named_exists(&qualifier);
+        let local_other = self.decls.iter().any(|decl| {
+            decl.name == qualifier
+                && decl.scope.is_none()
+                && decl.kind != DeclKind::Enum
+        }) || self.binding_before(&qualifier, cursor).is_some();
+        if module_candidate {
+            if enum_candidate || local_other {
+                return None;
+            }
+            return self.qualified_target(&qualifier, name, generic_args);
+        }
+        if enum_candidate {
+            if local_other || generic_args.is_some() {
+                return None;
+            }
+            let enum_ref = TypeRef {
+                module: None,
+                name: qualifier,
+            };
+            return self.variant_target(&enum_ref, name, None, TypeContext::Open);
+        }
+        // A `ਬਾਹਰੀ` interface declaration names the item even
+        // without the defining module present or imported.
+        let externs: Vec<Decl> = self
+            .decls
+            .iter()
+            .filter(|decl| {
+                decl.kind == DeclKind::Function
+                    && decl.qualifier.as_deref() == Some(qualifier.as_str())
+                    && decl.name == name
+            })
+            .cloned()
+            .collect();
+        if externs.len() == 1
+            && generic_args.map_or(true, |count| count == externs[0].type_params)
+        {
+            let decl = &externs[0];
+            return Some(self.same(decl.name_start, decl.signature.clone()));
+        }
+        None
+    }
+
+    /// The identifier at `idx` is a qualifier (before `::`,
+    /// or a generic enum name before `<...>::`): an imported
+    /// or own module resolves to its `ਮੋਡੀਊਲ ਨਾਂ;`
+    /// declaration, anything else falls back to ordinary
+    /// lookup (an enum/struct declaration, a sibling
+    /// top-level declaration). A name that could be both a
+    /// module and a local/enum declaration is ambiguous.
+    fn resolve_qualifier(
+        &mut self,
+        idx: usize,
+        name: &str,
+        cursor: usize,
+    ) -> Option<Resolved> {
+        if self.is_own_or_imported(name) {
+            let generic_qualifier = self
+                .tokens
+                .get(idx + 1)
+                .is_some_and(|t| is_symbol(t, "<"));
+            let local = self
+                .decls
+                .iter()
+                .any(|decl| decl.name == name && decl.scope.is_none())
+                || self.binding_before(name, cursor).is_some();
+            if generic_qualifier || local || self.enum_named_exists(name) {
+                return None;
+            }
+            if self.own_module() == Some(name) {
+                let (_, name_start, signature) = self.module.name.clone().unwrap();
+                return Some(self.same(name_start, signature));
+            }
+            let indices = self.sibling_module_indices(name);
+            if indices.len() != 1 {
+                return None;
+            }
+            let index = indices[0];
+            let (_, name_start, signature) = self.siblings.as_ref().unwrap()[index]
+                .module
+                .name
+                .clone()
+                .unwrap();
+            return Some(self.sibling_resolved(index, name_start, signature));
+        }
+        self.ordinary(name, cursor)
+    }
+
+    /// A field name in a struct-literal construction
+    /// (`ਬਿੰਦੂ { x: ੧ }`, `ਗਣਿਤ::ਬਿੰਦੂ { x: ੧ }`): the
+    /// outer `Some` means the pattern matched, so an unknown
+    /// struct or field answers `None` instead of falling back
+    /// to a same-named ordinary declaration.
+    fn literal_field(&mut self, idx: usize, name: &str) -> Option<Option<Resolved>> {
+        let prev_ok = idx > 0
+            && (is_symbol(&self.tokens[idx - 1], "{")
+                || is_symbol(&self.tokens[idx - 1], ","));
+        let next_ok = self
+            .tokens
+            .get(idx + 1)
+            .is_some_and(|t| is_symbol(t, ":"));
+        if !prev_ok || !next_ok {
+            return None;
+        }
+        // The enclosing unmatched `{`, without crossing a
+        // statement or bracket boundary that would make this
+        // a parameter or binding annotation instead.
+        let mut depth = 0_i64;
+        let mut brace = None;
+        for j in (0..idx).rev() {
+            if let Kind::Symbol(symbol) = &self.tokens[j].kind {
+                match symbol.as_str() {
+                    "}" | ")" | "]" => depth += 1,
+                    "{" if depth == 0 => {
+                        brace = Some(j);
+                        break;
+                    }
+                    "(" | "[" if depth == 0 => return None,
+                    ";" if depth == 0 => return None,
+                    "{" | "(" | "[" => depth -= 1,
+                    _ => {}
+                }
+            }
+        }
+        let brace = brace?;
+        if brace == 0 {
+            return Some(None);
+        }
+        let Some((head, head_start)) = parse_head_backward(&self.tokens, brace - 1)
+        else {
+            return Some(None);
+        };
+        if head_start > 0
+            && matches!(
+                self.tokens.get(head_start - 1).and_then(word_of),
+                Some(
+                    "ਬਣਤਰ"
+                        | "ਢਾਂਚਾ"
+                        | "ਸੀਬਣਤਰ"
+                        | "ਸੀਢਾਂਚਾ"
+                        | "ਚੋਣ"
+                        | "ਚੁਣਾਅ"
+                        | "ਮਿਲਾਨ"
+                )
+            )
+        {
+            // A declaration body: the declaration-site check
+            // in `resolve` already owns those names; anything
+            // reaching here is not a literal field.
+            return Some(None);
+        }
+        Some(
+            self.member(&head, name, DeclKind::Struct, TypeContext::Open)
+                .map(|(resolved, _)| resolved),
+        )
+    }
+
+    /// Resolve the identifier at `byte`, or `None` (hover/
+    /// definition `null`) for anything unknown, ambiguous or
+    /// not lexically determinable.
+    fn resolve(&mut self, byte: usize) -> Option<Resolved> {
+        let (start, end) = ident_at(&self.source, byte)?;
+        if inside_literal(&self.tokens, start) {
+            return None;
+        }
+        let name = normalize_name(&self.source[start..end]);
+        let Some(idx) = self.tokens.iter().position(|token| {
+            token.start == start && token.end == end && word_of(token).is_some()
+        }) else {
+            // No token: the identifier is inside a comment.
+            // Ordinary lookup may still answer (slice 2
+            // behaviour), but a member-looking name must not
+            // resolve to a same-named declaration.
+            if member_position(&self.source, start) {
+                return None;
+            }
+            return self.ordinary(&name, byte);
+        };
+        // A field/variant name at its declaration site.
+        for decl in &self.types {
+            for member in &decl.members {
+                if member.name_start == start {
+                    return Some(self.same(member.name_start, member.signature.clone()));
+                }
+            }
+        }
+        // A declaration name at its own site (including a
+        // `ਬਾਹਰੀ ਕੰਮ ਮੋਡੀਊਲ::ਨਾਂ;` interface name).
+        if let Some(decl) = self.decls.iter().find(|decl| decl.name_start == start) {
+            let (name_start, signature) = (decl.name_start, decl.signature.clone());
+            return Some(self.same(name_start, signature));
+        }
+        let prev_dot = idx > 0 && is_symbol(&self.tokens[idx - 1], ".");
+        let prev_colons = idx > 0 && is_symbol(&self.tokens[idx - 1], "::");
+        let next_colons = self
+            .tokens
+            .get(idx + 1)
+            .is_some_and(|t| is_symbol(t, "::"));
+        let next_generic_qualifier = self
+            .tokens
+            .get(idx + 1)
+            .is_some_and(|t| is_symbol(t, "<"))
+            && angle_close(&self.tokens, idx + 1).is_some_and(|close| {
+                self.tokens
+                    .get(close + 1)
+                    .is_some_and(|t| is_symbol(t, "::"))
+            });
+        if prev_dot {
+            if idx < 2 {
+                return None;
+            }
+            let ty = self.receiver_type(idx - 2, byte)?;
+            return self
+                .member(&ty.0, &name, DeclKind::Struct, ty.1)
+                .map(|(resolved, _)| resolved);
+        }
+        if prev_colons {
+            return self.resolve_qualified_rhs(idx, &name, byte);
+        }
+        if next_colons || next_generic_qualifier {
+            return self.resolve_qualifier(idx, &name, byte);
+        }
+        if let Some(result) = self.literal_field(idx, &name) {
+            return result;
+        }
+        self.ordinary(&name, byte)
+    }
 }
 
 fn hover_result(uri: &str, source: &str, byte: usize) -> Json {
-    let (tokens, decls) = declarations(source);
-    let Some((start, end)) = ident_at(source, byte) else {
+    let Some((start, _)) = ident_at(source, byte) else {
         return Json::Null;
     };
-    if inside_literal(&tokens, start) || member_position(source, start) {
+    let mut resolver = Resolver::new(uri, source);
+    let Some(resolved) = resolver.resolve(byte) else {
         return Json::Null;
-    }
-    let (signature, file_name) = match lookup(&decls, &source[start..end], byte) {
-        Some(decl) => (decl.signature.clone(), None),
-        None => match sibling_lookup(uri, &source[start..end]) {
-            Some(sibling) => (sibling.signature, Some(sibling.file_name)),
-            None => return Json::Null,
-        },
     };
-    let mut value = format!("```nirmal\n{}\n```", signature.replace("```", ""));
-    if let Some(file_name) = file_name {
+    let mut value = format!(
+        "```nirmal\n{}\n```",
+        resolved.signature.replace("```", "")
+    );
+    if let Some(file_name) = &resolved.file_name {
         // Cross-file hover names its file; same-document hover
         // stays exactly as slice 2 rendered it.
         value.push_str(&format!("\n\n`{}`", file_name.replace('`', "")));
@@ -1307,26 +3017,14 @@ fn hover_result(uri: &str, source: &str, byte: usize) -> Json {
 }
 
 fn definition_result(uri: &str, source: &str, byte: usize) -> Json {
-    let (tokens, decls) = declarations(source);
-    let Some((start, end)) = ident_at(source, byte) else {
+    let mut resolver = Resolver::new(uri, source);
+    let Some(resolved) = resolver.resolve(byte) else {
         return Json::Null;
     };
-    if inside_literal(&tokens, start) || member_position(source, start) {
-        return Json::Null;
-    }
-    if let Some(decl) = lookup(&decls, &source[start..end], byte) {
-        return obj(vec![
-            ("uri", text(uri)),
-            ("range", range_json(source, decl.name_start)),
-        ]);
-    }
-    match sibling_lookup(uri, &source[start..end]) {
-        Some(sibling) => obj(vec![
-            ("uri", text(&sibling.uri)),
-            ("range", range_json(&sibling.source, sibling.name_start)),
-        ]),
-        None => Json::Null,
-    }
+    obj(vec![
+        ("uri", text(&resolved.uri)),
+        ("range", range_json(&resolved.source, resolved.name_start)),
+    ])
 }
 
 fn completion_result(source: &str, byte: usize) -> Json {
@@ -1554,7 +3252,7 @@ impl Server {
             "textDocument/didOpen" => self.did_open(&params),
             "textDocument/didChange" => self.did_change(&params),
             "textDocument/didClose" => self.did_close(&params),
-            // Slice 2/3 requests: an unknown document or malformed
+            // Slice 2/3/4 requests: an unknown document or malformed
             // params answer null/empty (fail closed), never an
             // error and never a panic. As notifications (no id)
             // they are ignored, like any other notification.
@@ -2747,9 +4445,10 @@ mod tests {
 
     #[test]
     fn cross_file_member_position_still_null() {
-        // Field/variant/qualified resolution is still not
-        // claimed: a name after `.` or `::` stays null even
-        // when a sibling declares a top-level name like it.
+        // Slice 4 member resolution fails closed here: the
+        // receiver binding and the enum are both unknown, so
+        // a name after `.` or `::` stays null even when a
+        // sibling declares a top-level name like it.
         let dir = TempDir::new("cross-member");
         dir.write("lib.nirmal", SIBLING_FN);
         let main = concat!(
@@ -2773,5 +4472,443 @@ mod tests {
                 assert_eq!(result, Json::Null, "{method} nth={nth}");
             }
         }
+    }
+    // ---- Slice 4: field / variant / qualified resolution ----
+
+    fn hover_at(
+        server: &mut Server,
+        uri: &str,
+        source: &str,
+        needle: &str,
+        nth: usize,
+        offset: usize,
+    ) -> Json {
+        let (line, character) = position_of(source, needle, nth);
+        call(
+            server,
+            "textDocument/hover",
+            position_params(uri, line, character + offset),
+        )
+    }
+
+    fn definition_at(
+        server: &mut Server,
+        uri: &str,
+        source: &str,
+        needle: &str,
+        nth: usize,
+        offset: usize,
+    ) -> Json {
+        let (line, character) = position_of(source, needle, nth);
+        call(
+            server,
+            "textDocument/definition",
+            position_params(uri, line, character + offset),
+        )
+    }
+
+    fn assert_member_null(
+        server: &mut Server,
+        uri: &str,
+        source: &str,
+        needle: &str,
+        nth: usize,
+        offset: usize,
+    ) {
+        for method in ["textDocument/hover", "textDocument/definition"] {
+            let (line, character) = position_of(source, needle, nth);
+            let result = call(
+                server,
+                method,
+                position_params(uri, line, character + offset),
+            );
+            assert_eq!(result, Json::Null, "{method} {needle}");
+        }
+    }
+
+    fn assert_definition_range(
+        result: &Json,
+        uri: &str,
+        line: &str,
+        start: &str,
+        end: &str,
+    ) {
+        assert_eq!(result.get("uri").and_then(|uri| uri.as_str()), Some(uri));
+        let range = result.get("range").unwrap();
+        assert_eq!(num(range.get("start").unwrap().get("line")), line);
+        assert_eq!(num(range.get("start").unwrap().get("character")), start);
+        assert_eq!(num(range.get("end").unwrap().get("line")), line);
+        assert_eq!(num(range.get("end").unwrap().get("character")), end);
+    }
+
+    #[test]
+    fn field_hover_and_definition_from_param_and_local() {
+        // Receiver types come from a parameter annotation, a
+        // struct-literal initializer, a copy, a call result, a
+        // chained nominal field, and a call receiver directly.
+        // ਬਾਹਰ also has an `x` field: the receiver type, not
+        // the field name alone, decides the answer.
+        let source = concat!(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n",
+            "ਬਣਤਰ ਬਾਹਰ { inner: ਬਿੰਦੂ, x: ਤਰਕ }\n",
+            "ਕੰਮ ਬਣਾਓ() -> ਬਿੰਦੂ { ਵਾਪਸ ਬਿੰਦੂ { x: ੧, y: ੨ }; }\n",
+            "ਕੰਮ ਜੋੜ(p: ਬਿੰਦੂ, b: ਬਾਹਰ) -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ q = ਬਿੰਦੂ { x: ੩, y: ੪ };\n",
+            "    ਰੱਖ r = q;\n",
+            "    ਰੱਖ s = ਬਣਾਓ();\n",
+            "    ਵਾਪਸ p.x + q.y + r.x + s.y + b.inner.x + ਬਣਾਓ().x;\n",
+            "}\n"
+        );
+        let uri = "file:///field.nirmal";
+        let mut server = initialized();
+        open(&mut server, uri, source);
+        for (needle, offset, signature) in [
+            ("p.x", 2, "ਬਿੰਦੂ.x: ਪੂਰਨ੩੨"),
+            ("q.y", 2, "ਬਿੰਦੂ.y: ਪੂਰਨ੩੨"),
+            ("r.x", 2, "ਬਿੰਦੂ.x: ਪੂਰਨ੩੨"),
+            ("s.y", 2, "ਬਿੰਦੂ.y: ਪੂਰਨ੩੨"),
+            ("b.inner", 2, "ਬਾਹਰ.inner: ਬਿੰਦੂ"),
+            ("inner.x", 6, "ਬਿੰਦੂ.x: ਪੂਰਨ੩੨"),
+            ("ਬਣਾਓ().x", 7, "ਬਿੰਦੂ.x: ਪੂਰਨ੩੨"),
+            // Field name in the struct-literal construction.
+            ("q = ਬਿੰਦੂ { x:", 12, "ਬਿੰਦੂ.x: ਪੂਰਨ੩੨"),
+            // Field name at its declaration site.
+            ("ਬਣਤਰ ਬਿੰਦੂ { x:", 13, "ਬਿੰਦੂ.x: ਪੂਰਨ੩੨"),
+        ] {
+            let result = hover_at(&mut server, uri, source, needle, 0, offset);
+            assert!(
+                hover_value(&result).contains(signature),
+                "{needle}: {}",
+                hover_value(&result)
+            );
+        }
+        // Definition of p.x: the field name in the ਬਿੰਦੂ
+        // declaration, line 0, UTF-16 characters 13..14.
+        let result = definition_at(&mut server, uri, source, "p.x", 0, 2);
+        assert_definition_range(&result, uri, "0", "13", "14");
+        // Member completion is not claimed: after `p.` the
+        // completion list stays empty.
+        let (line, character) = position_of(source, "p.x", 0);
+        let result = call(
+            &mut server,
+            "textDocument/completion",
+            position_params(uri, line, character + 2),
+        );
+        assert!(result
+            .get("items")
+            .and_then(|items| items.as_arr())
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn field_unknown_or_ambiguous_is_null() {
+        // Duplicate struct declarations make the receiver type
+        // ambiguous; unknown/scalar/reference receiver types,
+        // an unknown call result, an unknown receiver binding
+        // and an unknown field all fail closed, even though a
+        // top-level function is named `x`.
+        let source = concat!(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n",
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਤਰਕ }\n",
+            "ਕੰਮ x() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ੧; }\n",
+            "ਕੰਮ ਵੇਖੋ(d: &ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ d.x; }\n",
+            "ਕੰਮ ਮੁੱਖ(a: ਬਿੰਦੂ, b: ਅਣਜਾਣ, c: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ s = ਅਣਜਾਣਕੰਮ();\n",
+            "    ਵਾਪਸ a.x + a.z + b.x + c.x + s.x + ਅਣਜਾਣ.x;\n",
+            "}\n"
+        );
+        let uri = "file:///field-null.nirmal";
+        let mut server = initialized();
+        open(&mut server, uri, source);
+        for (needle, offset) in [
+            ("a.x", 2),
+            ("a.z", 2),
+            ("b.x", 2),
+            ("c.x", 2),
+            ("d.x", 2),
+            ("s.x", 2),
+            ("ਅਣਜਾਣ.x", 6),
+        ] {
+            assert_member_null(&mut server, uri, source, needle, 0, offset);
+        }
+    }
+
+    #[test]
+    fn variant_hover_and_definition() {
+        let source = concat!(
+            "ਚੋਣ ਰੰਗ { ਲਾਲ, ਹਰਾ(ਪੂਰਨ੩੨) }\n",
+            "ਚੋਣ ਡੱਬਾ<T> { ਭਰਿਆ(T), ਖਾਲੀਰੂਪ }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ a = ਰੰਗ::ਲਾਲ;\n",
+            "    ਰੱਖ b = ਰੰਗ::ਹਰਾ(੧);\n",
+            "    ਰੱਖ c = ਡੱਬਾ<ਪੂਰਨ੩੨>::ਭਰਿਆ(੨);\n",
+            "    ਰੱਖ d = ਡੱਬਾ::ਖਾਲੀਰੂਪ;\n",
+            "    ਰੱਖ e = ਰੰਗ::ਨੀਲਾ;\n",
+            "    ਰੱਖ f = ਅਣਜਾਣ::ਲਾਲ;\n",
+            "    ਰੱਖ g = ਚੋਣਵਾਂ::ਕੁਝ(੧);\n",
+            "    ਰੱਖ h = ਡੱਬਾ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>::ਭਰਿਆ(੨);\n",
+            "    ਵਾਪਸ ੧;\n",
+            "}\n"
+        );
+        let uri = "file:///variant.nirmal";
+        let mut server = initialized();
+        open(&mut server, uri, source);
+        for (needle, offset, signature) in [
+            ("ਰੰਗ::ਲਾਲ", 5, "ਰੰਗ::ਲਾਲ"),
+            ("ਰੰਗ::ਹਰਾ", 5, "ਰੰਗ::ਹਰਾ(ਪੂਰਨ੩੨)"),
+            ("ਭਰਿਆ(੨);\n    ਰੱਖ d", 0, "ਡੱਬਾ::ਭਰਿਆ(T)"),
+            ("ਖਾਲੀਰੂਪ;", 0, "ਡੱਬਾ::ਖਾਲੀਰੂਪ"),
+            // Variant name at its declaration site.
+            ("ਚੋਣ ਰੰਗ { ਲਾਲ,", 10, "ਰੰਗ::ਲਾਲ"),
+        ] {
+            let result = hover_at(&mut server, uri, source, needle, 0, offset);
+            assert!(
+                hover_value(&result).contains(signature),
+                "{needle}: {}",
+                hover_value(&result)
+            );
+        }
+        // Definition of ਰੰਗ::ਲਾਲ: the variant name in the
+        // declaration, line 0, UTF-16 characters 10..13.
+        let result = definition_at(&mut server, uri, source, "ਰੰਗ::ਲਾਲ", 0, 5);
+        assert_definition_range(&result, uri, "0", "10", "13");
+        // Unknown variant, unknown enum, a built-in enum with
+        // no source declaration, and a generic type-argument
+        // count mismatch all fail closed.
+        for (needle, offset) in [
+            ("ਰੰਗ::ਨੀਲਾ", 5),
+            ("ਅਣਜਾਣ::ਲਾਲ", 7),
+            ("ਚੋਣਵਾਂ::ਕੁਝ", 8),
+            ("ਭਰਿਆ(੨);\n    ਵਾਪਸ", 0),
+        ] {
+            assert_member_null(&mut server, uri, source, needle, 0, offset);
+        }
+    }
+
+    #[test]
+    fn qualified_module_hover_and_definition() {
+        let dir = TempDir::new("qualified");
+        dir.write(
+            "math.nirmal",
+            concat!(
+                "ਮੋਡੀਊਲ ਗਣਿਤ;\n",
+                "ਜਨਤਕ ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {\n",
+                "    ਵਾਪਸ ਅ + ਬ;\n",
+                "}\n",
+                "ਜਨਤਕ ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T {\n",
+                "    ਵਾਪਸ ਮੁੱਲ;\n",
+                "}\n",
+                "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n",
+                "ਚੋਣ ਰੰਗ { ਲਾਲ, ਹਰਾ }\n",
+                "ਕੰਮ ਲੁਕਿਆ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ੧; }\n"
+            ),
+        );
+        let main = concat!(
+            "ਮੋਡੀਊਲ ਪਰਖ;\n",
+            "ਵਰਤ ਗਣਿਤ;\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ a = ਗਣਿਤ::ਜੋੜ(੧, ੨);\n",
+            "    ਰੱਖ b = ਗਣਿਤ::ਪਛਾਣ<ਪੂਰਨ੩੨>(੩);\n",
+            "    ਰੱਖ c = ਗਣਿਤ::ਬਿੰਦੂ { x: ੪ };\n",
+            "    ਰੱਖ d = ਗਣਿਤ::ਰੰਗ::ਲਾਲ;\n",
+            "    ਰੱਖ e = c.x;\n",
+            "    ਵਾਪਸ a + e;\n",
+            "}\n"
+        );
+        let main_uri = dir.uri("main.nirmal");
+        let math_uri = dir.uri("math.nirmal");
+        let mut server = initialized();
+        open(&mut server, &main_uri, main);
+        // Qualified function: definition in the sibling module
+        // file, line 1, ਜੋੜ at UTF-16 characters 9..12; hover
+        // shows the signature and names the file.
+        let result = definition_at(&mut server, &main_uri, main, "ਜੋੜ(੧", 0, 0);
+        assert_definition_range(&result, &math_uri, "1", "9", "12");
+        let result = hover_at(&mut server, &main_uri, main, "ਜੋੜ(੧", 0, 0);
+        let value = hover_value(&result);
+        assert!(
+            value.contains("ਜਨਤਕ ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨"),
+            "{value}"
+        );
+        assert!(value.contains("`math.nirmal`"), "{value}");
+        // The module qualifier itself resolves to the
+        // `ਮੋਡੀਊਲ ਗਣਿਤ;` declaration, line 0, characters 7..11.
+        let result = definition_at(&mut server, &main_uri, main, "ਗਣਿਤ::ਜੋੜ", 0, 0);
+        assert_definition_range(&result, &math_uri, "0", "7", "11");
+        let result = hover_at(&mut server, &main_uri, main, "ਗਣਿਤ::ਜੋੜ", 0, 0);
+        assert!(hover_value(&result).contains("ਮੋਡੀਊਲ ਗਣਿਤ"), "{}", hover_value(&result));
+        // Generic qualified function, qualified struct
+        // construction, the enum in `ਮੋਡੀਊਲ::ਚੋਣ::ਰੂਪ`, the
+        // variant itself, and a field through the qualified
+        // struct type.
+        for (needle, offset, signature) in [
+            ("ਪਛਾਣ<", 0, "ਜਨਤਕ ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T"),
+            ("ਬਿੰਦੂ {", 0, "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }"),
+            ("ਰੰਗ::ਲਾਲ", 0, "ਚੋਣ ਰੰਗ { ਲਾਲ, ਹਰਾ }"),
+            ("ਲਾਲ;", 0, "ਰੰਗ::ਲਾਲ"),
+            ("c.x", 2, "ਬਿੰਦੂ.x: ਪੂਰਨ੩੨"),
+        ] {
+            let result = hover_at(&mut server, &main_uri, main, needle, 0, offset);
+            let value = hover_value(&result);
+            assert!(value.contains(signature), "{needle}: {value}");
+            assert!(value.contains("`math.nirmal`"), "{needle}: {value}");
+        }
+        // Variant and field definitions land in the sibling.
+        let result = definition_at(&mut server, &main_uri, main, "ਲਾਲ;", 0, 0);
+        assert_definition_range(&result, &math_uri, "8", "10", "13");
+        let result = definition_at(&mut server, &main_uri, main, "c.x", 0, 2);
+        assert_definition_range(&result, &math_uri, "7", "13", "14");
+        // A qualified name in the open document's own module
+        // resolves without an import, private or not.
+        let own = concat!(
+            "ਮੋਡੀਊਲ ਪਰਖ;\n",
+            "ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਰਖ::ਜੋੜ(੧); }\n"
+        );
+        let own_uri = dir.uri("own.nirmal");
+        open(&mut server, &own_uri, own);
+        let result = definition_at(&mut server, &own_uri, own, "ਜੋੜ(੧", 0, 0);
+        assert_definition_range(&result, &own_uri, "1", "4", "7");
+    }
+
+    #[test]
+    fn qualified_private_missing_or_ambiguous_is_null() {
+        let dir = TempDir::new("qualified-null");
+        dir.write(
+            "math.nirmal",
+            concat!(
+                "ਮੋਡੀਊਲ ਗਣਿਤ;\n",
+                "ਜਨਤਕ ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ; }\n",
+                "ਜਨਤਕ ਕੰਮ ਪਛਾਣ<T>(ਮੁੱਲ: T) -> T { ਵਾਪਸ ਮੁੱਲ; }\n",
+                "ਕੰਮ ਲੁਕਿਆ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ੧; }\n"
+            ),
+        );
+        let main = concat!(
+            "ਮੋਡੀਊਲ ਪਰਖ;\n",
+            "ਵਰਤ ਗਣਿਤ;\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ a = ਗਣਿਤ::ਲੁਕਿਆ();\n",
+            "    ਰੱਖ b = ਗਣਿਤ::ਅਣਜਾਣਕੰਮ();\n",
+            "    ਰੱਖ c = ਗਣਿਤ::ਪਛਾਣ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(੧);\n",
+            "    ਰੱਖ d = ਹੋਰ::ਜੋੜ(੧);\n",
+            "    ਵਾਪਸ ੧;\n",
+            "}\n"
+        );
+        let main_uri = dir.uri("main.nirmal");
+        let mut server = initialized();
+        open(&mut server, &main_uri, main);
+        // Private function, unknown item, generic
+        // type-argument count mismatch, unimported module.
+        for needle in ["ਲੁਕਿਆ()", "ਅਣਜਾਣਕੰਮ()", "ਪਛਾਣ<", "ਹੋਰ::ਜੋੜ"] {
+            let offset = if needle == "ਹੋਰ::ਜੋੜ" { 5 } else { 0 };
+            assert_member_null(&mut server, &main_uri, main, needle, 0, offset);
+        }
+        // Missing import: the sibling module exists, but
+        // without `ਵਰਤ ਗਣਿਤ;` the qualified name is null.
+        let no_import = concat!(
+            "ਮੋਡੀਊਲ ਪਰਖ;\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(੧); }\n"
+        );
+        let no_import_uri = dir.uri("no-import.nirmal");
+        open(&mut server, &no_import_uri, no_import);
+        assert_member_null(&mut server, &no_import_uri, no_import, "ਜੋੜ(੧", 0, 0);
+        // Two sibling files declaring the same module are
+        // ambiguous, even when both declare the item.
+        let dir = TempDir::new("qualified-ambiguous-module");
+        for name in ["a.nirmal", "b.nirmal"] {
+            dir.write(
+                name,
+                concat!(
+                    "ਮੋਡੀਊਲ ਗਣਿਤ;\n",
+                    "ਜਨਤਕ ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ; }\n"
+                ),
+            );
+        }
+        let main = concat!(
+            "ਮੋਡੀਊਲ ਪਰਖ;\n",
+            "ਵਰਤ ਗਣਿਤ;\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗਣਿਤ::ਜੋੜ(੧); }\n"
+        );
+        let main_uri = dir.uri("main.nirmal");
+        open(&mut server, &main_uri, main);
+        assert_member_null(&mut server, &main_uri, main, "ਜੋੜ(੧", 0, 0);
+        // A qualifier that is both an imported module and a
+        // local enum is ambiguous for both meanings.
+        let dir = TempDir::new("qualified-ambiguous-qualifier");
+        dir.write(
+            "math.nirmal",
+            concat!(
+                "ਮੋਡੀਊਲ ਗਣਿਤ;\n",
+                "ਜਨਤਕ ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ; }\n"
+            ),
+        );
+        let main = concat!(
+            "ਮੋਡੀਊਲ ਪਰਖ;\n",
+            "ਵਰਤ ਗਣਿਤ;\n",
+            "ਚੋਣ ਗਣਿਤ { ਲਾਲ }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ a = ਗਣਿਤ::ਜੋੜ(੧);\n",
+            "    ਰੱਖ b = ਗਣਿਤ::ਲਾਲ;\n",
+            "    ਵਾਪਸ a;\n",
+            "}\n"
+        );
+        let main_uri = dir.uri("main.nirmal");
+        open(&mut server, &main_uri, main);
+        assert_member_null(&mut server, &main_uri, main, "ਜੋੜ(੧", 0, 0);
+        assert_member_null(&mut server, &main_uri, main, "ਲਾਲ;", 0, 0);
+    }
+
+    #[test]
+    fn cross_file_field_and_variant_resolution() {
+        // A bare struct/enum type declared in a sibling file
+        // (slice 3 universe) carries its fields/variants with
+        // it; the same type declared in two siblings is
+        // ambiguous and fails closed.
+        let main = concat!(
+            "ਕੰਮ ਮੁੱਖ(p: ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ a = ਰੰਗ::ਲਾਲ;\n",
+            "    ਵਾਪਸ p.x;\n",
+            "}\n"
+        );
+        let dir = TempDir::new("cross-member-ok");
+        dir.write(
+            "lib.nirmal",
+            concat!(
+                "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n",
+                "ਚੋਣ ਰੰਗ { ਲਾਲ, ਹਰਾ }\n"
+            ),
+        );
+        let main_uri = dir.uri("main.nirmal");
+        let lib_uri = dir.uri("lib.nirmal");
+        let mut server = initialized();
+        open(&mut server, &main_uri, main);
+        let result = hover_at(&mut server, &main_uri, main, "p.x", 0, 2);
+        let value = hover_value(&result);
+        assert!(value.contains("ਬਿੰਦੂ.x: ਪੂਰਨ੩੨"), "{value}");
+        assert!(value.contains("`lib.nirmal`"), "{value}");
+        let result = definition_at(&mut server, &main_uri, main, "p.x", 0, 2);
+        assert_definition_range(&result, &lib_uri, "0", "13", "14");
+        let result = hover_at(&mut server, &main_uri, main, "ਲਾਲ;", 0, 0);
+        let value = hover_value(&result);
+        assert!(value.contains("ਰੰਗ::ਲਾਲ"), "{value}");
+        assert!(value.contains("`lib.nirmal`"), "{value}");
+        let result = definition_at(&mut server, &main_uri, main, "ਲਾਲ;", 0, 0);
+        assert_definition_range(&result, &lib_uri, "1", "10", "13");
+
+        let dir = TempDir::new("cross-member-ambiguous");
+        for name in ["a.nirmal", "b.nirmal"] {
+            dir.write(
+                name,
+                concat!(
+                    "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n",
+                    "ਚੋਣ ਰੰਗ { ਲਾਲ }\n"
+                ),
+            );
+        }
+        let main_uri = dir.uri("main.nirmal");
+        open(&mut server, &main_uri, main);
+        assert_member_null(&mut server, &main_uri, main, "p.x", 0, 2);
+        assert_member_null(&mut server, &main_uri, main, "ਲਾਲ;", 0, 0);
     }
 }
