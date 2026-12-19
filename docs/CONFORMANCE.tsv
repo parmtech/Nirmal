@@ -138,3 +138,5 @@ v0.11-01	CORE-LIB.md	Owned text buffer + concat, all-or-nothing overflow	covered
 v0.11-02	CORE-LIB.md	Number format/parse ASCII+Gurmukhi digits, overflow invalid	covered	core_test exit 42 O0/O2 CI: 0/min/max format, Gurmukhi digit parse, empty/sign/space/plus/junk/overflow reject
 v0.11-03	CORE-LIB.md	Bounded list stable sort + binary/linear search	covered	core_test exit 42 O0/O2 CI: duplicates stable order, binary/linear hit+miss -1; core_bench CI sort1024x200 numbers recorded
 v0.11-04	CORE-LIB.md	Math/hash helpers explicit invalid results	covered	core_test exit 42 O0/O2 CI: abs-min -1, pow negative-exp 0, sqrt negative -1, gcd, djb2-style deterministic non-negative; no security-hash claim
+v0.11-05	C-ABI-DESIGN.md	C ABI aggregate/bool/text export design (SysV classification, fail closed)	partial	Design in docs/C-ABI-DESIGN.md; checker still rejects bool/text/aggregate/enum/reference/raw-pointer/fn-pointer/DMA exports until classification + C-fixture differential are implemented
+v0.11-06	VERSIONING-DRAFT.md	Versioning/stability policy	partial	DRAFT in docs/VERSIONING-DRAFT.md pending Ramanpreet approval; no stable promise published
