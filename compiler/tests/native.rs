@@ -5030,13 +5030,14 @@ int main(void) { return nirmal_entry(); }
         // char literal/type, mixed-digit reject, float-literal
         // width flexibility. Fixtures emit+run 42 via stage1;
         // KNOWN_GAPS in differential.py is now empty.
-        // v0.12-22 owned-capture spawn (value-spawn) and
-        // v0.12-27 two-capture pair-spawn emitter parity
+        // v0.12-22 owned-capture spawn (value-spawn),
+        // v0.12-27 two-capture pair-spawn and v0.12-32
+        // three/four-capture box-spawn emitter parity
         // join the same list.
         for fixture in [
             "alloc", "quota", "partition", "hardware", "sync", "exchange", "atomic-rmw",
             "atomic-cas", "atomic-minmax", "atomic-weak-cas", "atomic-nand", "ordered-fence", "spin-hint",
-            "register", "reborrow", "float", "value-spawn", "pair-spawn",
+            "register", "reborrow", "float", "value-spawn", "pair-spawn", "box-spawn",
         ] {
             let src = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("tests/fixtures")
@@ -5073,6 +5074,14 @@ int main(void) { return nirmal_entry(); }
             "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2, 3); ਵਾਪਸ 42; }\n",
             "ਕੰਮ w(a: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42; }\n",
             "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਮੁੱਲਚਲਾਓ੨(w, 1, \"x\"); ਵਾਪਸ 42; }\n",
+            // v0.12-32 box-spawn emitter rejects, stage0
+            // barabar: arity both ways, wrong-param
+            // worker, text capture either width.
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3, 4); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਮੁੱਲਚਲਾਓ੪(w, 1, 2, 3, \"x\"); ਵਾਪਸ 42; }\n",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਅੜਿੱਕਾ(ਅਣਜਾਣ); } ਵਾਪਸ 42; }\n",
         ] {
             fs::write(&input, bad).unwrap();

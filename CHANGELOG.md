@@ -5,6 +5,14 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Three/four-capture owned spawn `ਸੌਂਪਚਲਾਓ੩(ਕੰਮ, a, b, c)`
+  / `ਸੌਂਪਚਲਾਓ੪(ਕੰਮ, a, b, c, d)` (aliases
+  `ਮੁੱਲਚਲਾਓ੩`/`ਮੁੱਲਚਲਾਓ੪`, spellings PROPOSED): three/
+  four owned ਪੂਰਨ੩੨ captures heap-boxed in one malloc
+  box, trampoline loads them and frees the box exactly
+  once, checker fail-closed as v0.12-22/27, emitter
+  parity (v0.12-32); closures/5+-capture, owned
+  text/ref transfer and native parity not claimed.
 - LSP slice 5: member completion in `nirmal lsp` — after
   `.` the fields of the receiver's lexically determinable
   struct type, after `::` the variants of an enum

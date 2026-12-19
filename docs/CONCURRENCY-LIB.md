@@ -113,7 +113,71 @@ transitive interrupt-context ban stays checker-enforced
 (stage0), the emitter rejects direct use in a handler.
 Native backend parity not claimed.
 
-Not claimed: closures, three or more captures, text/ref/
+## Three/four-capture owned spawn (v0.12-32)
+
+`ਸੌਂਪਚਲਾਓ੩(ਕੰਮ, a, b, c)` (alias `ਮੁੱਲਚਲਾਓ੩`) and
+`ਸੌਂਪਚਲਾਓ੪(ਕੰਮ, a, b, c, d)` (alias `ਮੁੱਲਚਲਾਓ੪`,
+spellings PROPOSED) spawn a local
+`ਕੰਮ(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨[, ਪੂਰਨ੩੨]) ->
+ਖਾਲੀ/ਪੂਰਨ੩੨` handing it three/four owned `ਪੂਰਨ੩੨`
+captures by value, same digit-suffix precedent as
+v0.12-27. Three/four i32 captures (96/128 bits) cannot
+ride the one 64-bit pthread argument word, so they are
+heap-boxed: evaluated in the spawner, left to right,
+stored into one fresh `malloc` box (12/16 bytes,
+consecutive i32 slots) whose pointer is the pthread
+argument; a generated per-worker trampoline loads the
+captures, frees the box exactly once, then calls the
+worker. The box is therefore freed exactly once whether
+or not the handle is ever joined — join (`ਧਾਗਾਉਡੀਕੋ`)
+keeps its usual meaning and owns no cleanup. Allocation
+failure traps before any spawn; `pthread_create`
+failure frees the box and then traps, like plain
+spawn's creation-failure trap — no silent dead handle,
+no leaked or double-freed box. Nothing borrowed
+crosses. A `ਪੂਰਨ੩੨` worker result rides back
+sign-extended as the pthread return pointer; join
+discards it, as for the narrower forms.
+Checker-enforced, fail closed, mirroring v0.12-22/27:
+bare local function name only, unknown/interrupt/extern
+targets rejected, exactly three/four `ਪੂਰਨ੩੨`
+parameters, each capture itself `ਪੂਰਨ੩੨` (text view /
+reference / raw pointer / bool / droppable captures
+rejected in any position), banned in interrupt context
+directly and transitively (the box allocation must
+never run in a handler), and a function may not be both
+partition-spawned (`ਵੰਡਚਲਾਓ`) and value-spawned in any
+form or either order. A user function named
+`ਸੌਂਪਚਲਾਓ੩`/`ਸੌਂਪਚਲਾਓ੪` wins over the builtin, per
+spelling. The threaded-module atomic-only storage rule
+applies unchanged; directly calling a box-spawned
+function is an ordinary call.
+
+Evidence: `compiler/tests/fixtures/box-spawn.nirmal`
+exit 42 at -O0/-O2 in CI (runtime captures at the i32
+extremes in every position — a swapped slot or
+sign-mangled store changes the atomic cells — aliases
+`ਮੁੱਲਚਲਾਓ੩`/`ਮੁੱਲਚਲਾਓ੪`, `ਪੂਰਨ੩੨`-result worker,
+direct call), checker unit test
+`v01232_box_capture_spawn` (positive + negatives above),
+LLVM IR unit test `v01232_box_spawn_boxing_and_trampoline`
+(box size/slots, null-check trap, one trampoline per
+worker, exactly-once free sites). Selfhost emitter
+parity claimed: `emitter.nirmal` lowers all four
+spellings the same way (captures evaluated in the
+spawner, boxed, `@boxspawnN` trampoline emitted once
+per worker, allocation/creation failure traps with the
+box freed on the creation-failure path) with the
+worker-shape, interrupt/extern-target, local-shadow,
+namesake, partition-mixing and threaded-storage
+rejections above, and the differential run matches the
+fixture and the synthetic box-spawn cases with
+`known_gap=0 mismatch=0` (KNOWN_GAPS empty); the
+transitive interrupt-context ban stays checker-enforced
+(stage0), the emitter rejects direct use in a handler.
+Native backend parity not claimed.
+
+Not claimed: closures, five or more captures, text/ref/
 raw/struct/droppable owned transfer to threads, guard
 objects with automatic release, generic channel element
 types, cancellation. Plain spawn still takes a

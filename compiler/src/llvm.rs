@@ -4,7 +4,7 @@
 use crate::check::{
     asm_template, atomic_order, builtin, check_module, entry_index, hardware, is_alloc,
     is_checked_conversion,
-    is_dma_complete, is_dma_transfer, is_free, is_join, is_lock_acquire, is_lock_op, is_lock_release, is_lock_try, is_pair_spawn, is_partition_spawn, is_prefetch, is_quota_alloc, is_spawn, is_spin_hint, is_value_spawn, partitioned_spawns,
+    is_dma_complete, is_dma_transfer, is_free, is_join, is_lock_acquire, is_lock_op, is_lock_release, is_lock_try, is_pair_spawn, is_partition_spawn, is_prefetch, is_quota_alloc, is_spawn, is_spin_hint, is_value_spawn, partitioned_spawns, value_spawn_captures,
     minmax, register_name, Builtin,
     Hardware,
 };
@@ -333,6 +333,13 @@ struct TextSupport<'a> {
     /// worker symbol -> worker returns ਪੂਰਨ੩੨. One
     /// trampoline per worker however many spawn sites.
     pair_spawns: BTreeMap<String, bool>,
+    /// Three/four-capture spawn trampolines (v0.12-32):
+    /// worker symbol -> (capture count, returns ਪੂਰਨ੩੨).
+    /// Captures ride a heap box; the trampoline loads
+    /// them and frees the box exactly once. One
+    /// trampoline per worker however many spawn sites
+    /// (a worker's parameter count fixes the count).
+    box_spawns: BTreeMap<String, (usize, bool)>,
     prefetch: bool,
     spin_hint: bool,
     fma: bool,
@@ -858,6 +865,51 @@ pub fn emit_module_with_options(
             writeln!(ir, "  ret ptr %ret").unwrap();
         } else {
             writeln!(ir, "  call void @{sym}(i32 %a, i32 %b)").unwrap();
+            writeln!(ir, "  ret ptr null").unwrap();
+        }
+        writeln!(ir, "}}").unwrap();
+    }
+    // Three/four-capture spawn trampolines (v0.12-32):
+    // the pthread argument is the heap box holding the
+    // captures as consecutive i32 slots. The trampoline
+    // loads every capture, frees the box exactly once
+    // (before the worker runs, so join-or-not cannot
+    // leak or double-free it), then calls the worker.
+    // A ਪੂਰਨ੩੨ result rides back sign-extended as the
+    // pthread return pointer (join discards it, as for
+    // the narrower forms); ਖਾਲੀ returns null.
+    for (sym, (captures, returns_i32)) in &texts.box_spawns {
+        writeln!(
+            ir,
+            "\ndefine internal ptr @{sym}_boxspawn(ptr %arg) noredzone nounwind {{"
+        )
+        .unwrap();
+        let names = ["%a", "%b", "%c", "%d"];
+        for (i, name) in names.iter().take(*captures).enumerate() {
+            if i == 0 {
+                writeln!(ir, "  {name} = load i32, ptr %arg, align 4").unwrap();
+            } else {
+                writeln!(
+                    ir,
+                    "  %slot{i} = getelementptr i32, ptr %arg, i64 {i}"
+                )
+                .unwrap();
+                writeln!(ir, "  {name} = load i32, ptr %slot{i}, align 4").unwrap();
+            }
+        }
+        writeln!(ir, "  call void @free(ptr %arg)").unwrap();
+        let params = names[..*captures]
+            .iter()
+            .map(|n| format!("i32 {n}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        if *returns_i32 {
+            writeln!(ir, "  %result = call i32 @{sym}({params})").unwrap();
+            writeln!(ir, "  %wide = sext i32 %result to i64").unwrap();
+            writeln!(ir, "  %ret = inttoptr i64 %wide to ptr").unwrap();
+            writeln!(ir, "  ret ptr %ret").unwrap();
+        } else {
+            writeln!(ir, "  call void @{sym}({params})").unwrap();
             writeln!(ir, "  ret ptr null").unwrap();
         }
         writeln!(ir, "}}").unwrap();
@@ -3452,6 +3504,17 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     // worker's generated trampoline unpacks
                     // them. Still no allocation, nothing
                     // borrowed crosses.
+                    // Three/four-capture forms ਸੌਂਪਚਲਾਓ੩ /
+                    // ਸੌਂਪਚਲਾਓ੪ (v0.12-32): captures are
+                    // evaluated here, left to right, then
+                    // stored into one fresh malloc box
+                    // (12/16 bytes, consecutive i32 slots)
+                    // whose pointer is the pthread
+                    // argument; the worker's trampoline
+                    // loads them and frees the box exactly
+                    // once. Allocation failure traps
+                    // before any spawn; creation failure
+                    // frees the box, then traps.
                     // Creation failure traps, like plain spawn.
                     self.texts.thread = true;
                     let target = match &args[0] {
@@ -3473,7 +3536,39 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         .expect("checked value-spawn target");
                     let sym = signature.3.clone();
                     let returns_i32 = signature.2 == Ty::I32;
-                    let (start, wide) = if is_pair_spawn(name) {
+                    let captures = value_spawn_captures(name);
+                    // (start symbol, pthread argument,
+                    // heap box to free if creation fails)
+                    let (start, argptr, boxptr) = if captures >= 3 {
+                        let values: Vec<String> = args[1..]
+                            .iter()
+                            .map(|arg| self.expr_ctx(arg, Some(Ty::I32)).1)
+                            .collect();
+                        self.texts.alloc = true;
+                        self.texts.free = true;
+                        let boxptr = self.temp(format!(
+                            "call ptr @malloc(i64 {})",
+                            captures * 4
+                        ));
+                        let null = self.temp(format!("icmp eq ptr {boxptr}, null"));
+                        self.trap_if(null);
+                        for (i, value) in values.iter().enumerate() {
+                            let cell = if i == 0 {
+                                boxptr.clone()
+                            } else {
+                                self.temp(format!(
+                                    "getelementptr i32, ptr {boxptr}, i64 {i}"
+                                ))
+                            };
+                            self.line(format!(
+                                "store i32 {value}, ptr {cell}, align 4"
+                            ));
+                        }
+                        self.texts
+                            .box_spawns
+                            .insert(sym.clone(), (captures, returns_i32));
+                        (format!("{sym}_boxspawn"), boxptr.clone(), Some(boxptr))
+                    } else if is_pair_spawn(name) {
                         let first = self.expr_ctx(&args[1], Some(Ty::I32));
                         let second = self.expr_ctx(&args[2], Some(Ty::I32));
                         let low = self.temp(format!("zext i32 {} to i64", first.1));
@@ -3483,20 +3578,38 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         self.texts
                             .pair_spawns
                             .insert(sym.clone(), returns_i32);
-                        (format!("{sym}_pairspawn"), packed)
+                        let argptr =
+                            self.temp(format!("inttoptr i64 {packed} to ptr"));
+                        (format!("{sym}_pairspawn"), argptr, None)
                     } else {
                         let capture = self.expr_ctx(&args[1], Some(Ty::I32));
                         let wide = self.temp(format!("sext i32 {} to i64", capture.1));
-                        (sym, wide)
+                        let argptr = self.temp(format!("inttoptr i64 {wide} to ptr"));
+                        (sym, argptr, None)
                     };
                     let slot = self.id();
                     self.line(format!("%slot{slot} = alloca i64, align 8"));
-                    let argptr = self.temp(format!("inttoptr i64 {wide} to ptr"));
                     let status = self.temp(format!(
                         "call i32 @pthread_create(ptr %slot{slot}, ptr null, ptr @{start}, ptr {argptr})"
                     ));
                     let failed = self.temp(format!("icmp ne i32 {status}, 0"));
-                    self.trap_if(failed);
+                    if let Some(boxptr) = boxptr {
+                        // Creation failed: no trampoline
+                        // will run, so free the box here —
+                        // exactly once on this path too —
+                        // then trap like plain spawn.
+                        self.needs_trap = true;
+                        let (free_id, safe_id) = (self.id(), self.id());
+                        self.line(format!(
+                            "br i1 {failed}, label %bb{free_id}, label %bb{safe_id}"
+                        ));
+                        self.label(free_id);
+                        self.line(format!("call void @free(ptr {boxptr})"));
+                        self.line("br label %trap".to_string());
+                        self.label(safe_id);
+                    } else {
+                        self.trap_if(failed);
+                    }
                     return Value(
                         Ty::U64,
                         self.temp(format!("load i64, ptr %slot{slot}, align 8")),
@@ -4747,6 +4860,66 @@ mod tests {
         .unwrap();
         let ir = emit(&single, None).unwrap();
         assert!(!ir.contains("_pairspawn"), "{ir}");
+    }
+
+    #[test]
+    fn v01232_box_spawn_boxing_and_trampoline() {
+        // Three/four captures ride one malloc box
+        // (12/16 bytes, consecutive i32 slots); the
+        // per-worker trampoline loads them, frees the
+        // box exactly once, then calls the worker.
+        // Allocation failure traps before spawn;
+        // creation failure frees the box then traps.
+        let fs = parse(
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a + b + c; } \
+             ਕੰਮ u(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 0 - 8; \
+             ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 50, x, 1); \
+             ਰੱਖ h2 = ਮੁੱਲਚਲਾਓ੩(w, x, 50, 2); \
+             ਰੱਖ h3 = ਸੌਂਪਚਲਾਓ੪(u, 1, 2, 3, 4); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 2; } \
+             ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h3); }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        for needle in [
+            "declare ptr @malloc(i64)",
+            "declare void @free(ptr)",
+            "call ptr @malloc(i64 12)",
+            "call ptr @malloc(i64 16)",
+            "icmp eq ptr",
+            ", null",
+            "store i32",
+            "getelementptr i32, ptr",
+            "_boxspawn(ptr %arg)",
+            "%a = load i32, ptr %arg, align 4",
+            "call void @free(ptr %arg)",
+            "(i32 %a, i32 %b, i32 %c)",
+            "(i32 %a, i32 %b, i32 %c, i32 %d)",
+            "%wide = sext i32 %result to i64",
+            "ret ptr null",
+            "declare i32 @pthread_create(ptr, ptr, ptr, ptr)",
+        ] {
+            assert!(ir.contains(needle), "missing {needle}:\n{ir}");
+        }
+        // One trampoline per worker (w spawned twice);
+        // every box spawn starts the trampoline. Free
+        // sites: two trampolines + three creation-
+        // failure paths = five, never more.
+        assert_eq!(ir.matches("_boxspawn(ptr %arg)").count(), 2, "{ir}");
+        assert_eq!(ir.matches("_boxspawn, ptr").count(), 3, "{ir}");
+        assert_eq!(ir.matches("call void @free(ptr").count(), 5, "{ir}");
+        // Narrower forms emit no box.
+        let pair = parse(
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); \
+             ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+        )
+        .unwrap();
+        let ir = emit(&pair, None).unwrap();
+        assert!(!ir.contains("_boxspawn"), "{ir}");
+        assert!(!ir.contains("@malloc"), "{ir}");
     }
 
     #[test]
