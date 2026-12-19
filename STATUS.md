@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 180 cases): **174 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 181 cases): **175 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -56,7 +56,7 @@ multi-argument process spawning landed:
 PROPOSED, up to four argv entries, trailing empty =
 absent, empty-before-non-empty gap = -1 no spawn, no
 shell/PATH/splitting; v0.12-15); variadic/argv-aggregate
-and empty argv entries not claimed. Networking loopback slice landed: TCP 127.0.0.1-only hooks + lib/net, fail-closed, emitter parity (v0.12-13); DNS/TLS/UDP/IPv6/non-loopback not claimed. Package manager slice 1 landed: nirmal new + pkg check, offline local path deps, deterministic nirmal.lock (v0.12-14); no registry/network/build integration claimed. Aggregate fields landed:
+and empty argv entries not claimed. Networking loopback slice landed: TCP 127.0.0.1-only hooks + lib/net, fail-closed, emitter parity (v0.12-13); DNS/TLS/UDP/IPv6/non-loopback not claimed. Package manager slice 1 landed: nirmal new + pkg check, offline local path deps, deterministic nirmal.lock (v0.12-14). Package build integration slice 2 (v0.12-40, CI pending): nirmal pkg build/run resolve the same offline graph, verify-or-write the lockfile with stale-lock fail-closed (re-lock is the explicit pkg check step), link the root entry module with every dependency entry module through the existing module linker/build pipeline (root first, deps sorted by name; ਮੋਡੀਊਲ declaration + unique module names required with deps), default output target/<name>, pkg run forwards args after -- and propagates the exit code; no registry/network/publishing, version ranges, workspaces/features/dev-deps/scripts, pkg test, separate compilation or incremental rebuild claimed. Aggregate fields landed:
 raw-pointer/text/nested struct fields with ownership
 rules (v0.12-08); generic container API not yet claimed. C ABI bool/text/C-layout aggregate export implemented with
 classification table + C-fixture differential (v0.11-05 covered);

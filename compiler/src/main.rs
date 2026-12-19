@@ -16,6 +16,8 @@ const USAGE: &str = "Nirmal • ਨਿਰਮਲ
   nirmal lsp
   nirmal new DIR
   nirmal pkg check [DIR]
+  nirmal pkg build [DIR] [-o FILE] [-O0|-O2|-O3]
+  nirmal pkg run [DIR] [-O0|-O2|-O3] [-- ARGS...]
   nirmal emit-ir INPUT... [--entry NAME] [--export NAME=ALIAS]... [-o FILE]
   nirmal emit-obj INPUT... [--entry NAME] [--export NAME=ALIAS]... [-O0|-O2|-O3] [--target TRIPLE] [--target-feature FEATURE]... -o FILE
   nirmal build INPUT... [--entry NAME] [-O0|-O2|-O3] [--target TRIPLE] [--target-feature FEATURE]... [--linker NAME|PATH] [--link-arg ARG]... -o FILE
@@ -33,6 +35,13 @@ lsp speaks stdio JSON-RPC, diagnostics only (hover/completion not yet).
 new scaffolds a package (nirmal.toml, src/main.nirmal, .gitignore);
 pkg check validates the manifest, resolves local path dependencies
 offline (no registry, no network) and writes nirmal.lock.
+pkg build verifies nirmal.lock (a stale lock fails closed; run
+pkg check to re-lock), links the root entry module with every
+dependency entry module and builds target/<name> (or -o FILE);
+pkg run builds, then runs the program, forwarding ARGS after --
+and exiting with the program's exit code. With dependencies,
+every package entry source declares ਮੋਡੀਊਲ ਨਾਂ; and imports
+dependency modules with ਵਰਤ ਨਾਂ;.
 Supported target: x86_64-unknown-linux-gnu only (v0.6-03); unsupported
 targets/features are diagnosed, never silently ignored. Features:
 sse2, sse4.2, avx, avx2, avx512f, bmi2, popcnt, lzcnt, fma.";
@@ -67,6 +76,13 @@ enum Action {
     Build,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PkgCmd {
+    Check,
+    Build,
+    Run,
+}
+
 struct Options {
     action: Action,
     inputs: Vec<PathBuf>,
@@ -81,6 +97,8 @@ struct Options {
     features: Vec<&'static str>,
     linker: Option<String>,
     link_args: Vec<String>,
+    pkg_cmd: PkgCmd,
+    run_args: Vec<std::ffi::OsString>,
 }
 
 /// v0.6-03: unsupported target/feature diagnosed, never silently ignored.
@@ -149,35 +167,93 @@ fn options() -> Result<Option<Options>, String> {
         _ => return Err(USAGE.to_owned()),
     };
     if matches!(action, Action::New | Action::Pkg) {
-        // Package commands take a directory, not source inputs:
-        // `new DIR` (exactly one) or `pkg check [DIR]`.
-        let dir = match action {
-            Action::New => PathBuf::from(args.next().ok_or("missing package directory")?),
+        // Package commands take a directory, not source
+        // inputs: `new DIR`, `pkg check [DIR]`,
+        // `pkg build [DIR] [-o FILE] [-O0|-O2|-O3]`,
+        // `pkg run [DIR] [-O0|-O2|-O3] [-- ARGS...]`.
+        // Unknown or repeated options fail closed.
+        if action == Action::New {
+            let dir = PathBuf::from(args.next().ok_or("missing package directory")?);
+            if let Some(extra) = args.next() {
+                return Err(format!("unexpected argument {extra:?}\n{USAGE}"));
+            }
+            return Ok(Some(Options {
+                action,
+                inputs: vec![dir],
+                output: None,
+                entry: None,
+                exports: Vec::new(),
+                single_core: false,
+                fmt_check: false,
+                fma_contract: false,
+                float_reassoc: false,
+                optimization: "-O0",
+                features: Vec::new(),
+                linker: None,
+                link_args: Vec::new(),
+                pkg_cmd: PkgCmd::Check,
+                run_args: Vec::new(),
+            }));
+        }
+        let pkg_cmd = match args.next().as_deref().and_then(|v| v.to_str()) {
+            Some("check") => PkgCmd::Check,
+            Some("build") => PkgCmd::Build,
+            Some("run") => PkgCmd::Run,
             _ => {
-                match args.next().as_deref().and_then(|v| v.to_str()) {
-                    Some("check") => {}
-                    _ => return Err(format!("expected `nirmal pkg check [DIR]`\n{USAGE}")),
-                }
-                args.next().map(PathBuf::from).unwrap_or_else(|| ".".into())
+                return Err(format!(
+                    "expected `nirmal pkg check|build|run [DIR]`\n{USAGE}"
+                ))
             }
         };
-        if let Some(extra) = args.next() {
-            return Err(format!("unexpected argument {extra:?}\n{USAGE}"));
+        let mut dir: Option<PathBuf> = None;
+        let mut output = None;
+        let mut opt = None;
+        let mut run_args = Vec::new();
+        while let Some(arg) = args.next() {
+            match arg.to_str() {
+                Some("--") if pkg_cmd == PkgCmd::Run => {
+                    run_args.extend(args.by_ref());
+                    break;
+                }
+                Some("-o") if pkg_cmd == PkgCmd::Build && output.is_none() => {
+                    output =
+                        Some(PathBuf::from(args.next().ok_or("missing output file")?));
+                }
+                Some("-O0" | "-O2" | "-O3")
+                    if pkg_cmd != PkgCmd::Check && opt.is_none() =>
+                {
+                    opt = Some(match arg.to_str().unwrap() {
+                        "-O2" => "-O2",
+                        "-O3" => "-O3",
+                        _ => "-O0",
+                    });
+                }
+                Some(path) if !path.starts_with('-') && dir.is_none() => {
+                    dir = Some(PathBuf::from(path));
+                }
+                _ => {
+                    return Err(format!(
+                        "unexpected or repeated option {arg:?}\n{USAGE}"
+                    ))
+                }
+            }
         }
         return Ok(Some(Options {
             action,
-            inputs: vec![dir],
-            output: None,
+            inputs: vec![dir.unwrap_or_else(|| ".".into())],
+            output,
             entry: None,
             exports: Vec::new(),
             single_core: false,
             fmt_check: false,
             fma_contract: false,
             float_reassoc: false,
-            optimization: "-O0",
+            optimization: opt.unwrap_or("-O0"),
             features: Vec::new(),
             linker: None,
             link_args: Vec::new(),
+            pkg_cmd,
+            run_args,
         }));
     }
     if action == Action::Lsp {
@@ -200,6 +276,8 @@ fn options() -> Result<Option<Options>, String> {
             features: Vec::new(),
             linker: None,
             link_args: Vec::new(),
+            pkg_cmd: PkgCmd::Check,
+            run_args: Vec::new(),
         }));
     }
     let mut inputs = vec![PathBuf::from(args.next().ok_or("missing input file")?)];
@@ -302,6 +380,8 @@ fn options() -> Result<Option<Options>, String> {
         features,
         linker,
         link_args,
+        pkg_cmd: PkgCmd::Check,
+        run_args: Vec::new(),
     }))
 }
 
@@ -490,7 +570,7 @@ fn native(ir: &str, opts: &Options, out: &Path, runtime: Option<&Path>) -> Resul
     Ok(())
 }
 
-fn compile(opts: &Options) -> Result<(), String> {
+fn compile(opts: &Options) -> Result<ExitCode, String> {
     if opts.action == Action::Lsp {
         // Diagnostics-only LSP over stdio (compiler/src/lsp.rs).
         // Clean shutdown+exit succeeds; exit without shutdown
@@ -498,7 +578,7 @@ fn compile(opts: &Options) -> Result<(), String> {
         let stdin = io::stdin();
         let stdout = io::stdout();
         return match lsp::serve(stdin.lock(), stdout.lock())? {
-            true => Ok(()),
+            true => Ok(ExitCode::SUCCESS),
             false => Err("lsp: exit without shutdown".into()),
         };
     }
@@ -509,16 +589,70 @@ fn compile(opts: &Options) -> Result<(), String> {
             "created package '{name}' in {:?} (nirmal.toml, src/main.nirmal, .gitignore)",
             opts.inputs[0]
         );
-        return Ok(());
+        return Ok(ExitCode::SUCCESS);
     }
     if opts.action == Action::Pkg {
-        // Offline local-path resolution + deterministic lockfile.
-        let report = pkg::check_package(&opts.inputs[0])?;
-        println!(
-            "pkg check ok: '{}' ({} package(s) resolved, lockfile {:?})",
-            report.name, report.packages, report.lockfile
+        if opts.pkg_cmd == PkgCmd::Check {
+            // Offline local-path resolution + deterministic
+            // lockfile.
+            let report = pkg::check_package(&opts.inputs[0])?;
+            println!(
+                "pkg check ok: '{}' ({} package(s) resolved, lockfile {:?})",
+                report.name, report.packages, report.lockfile
+            );
+            return Ok(ExitCode::SUCCESS);
+        }
+        // Slice 2 (v0.12-40): resolve and verify the lock
+        // offline, then hand the root entry module and every
+        // dependency entry module to the existing
+        // whole-program build pipeline. No registry, no
+        // network, no shell; `pkg run` executes the built
+        // program directly and propagates its exit code.
+        let plan = pkg::prepare_build(&opts.inputs[0])?;
+        let output = opts.output.clone().unwrap_or_else(|| plan.output.clone());
+        if let Ok(canonical) = output.canonicalize() {
+            for input in &plan.inputs {
+                if input.canonicalize().ok().as_ref() == Some(&canonical) {
+                    return Err(format!(
+                        "refusing to overwrite package source {input:?} with the built program"
+                    ));
+                }
+            }
+        }
+        let build = Options {
+            action: Action::Build,
+            inputs: plan.inputs.clone(),
+            output: Some(output.clone()),
+            entry: Some("ਮੁੱਖ".into()),
+            exports: Vec::new(),
+            single_core: false,
+            fmt_check: false,
+            fma_contract: false,
+            float_reassoc: false,
+            optimization: opts.optimization,
+            features: Vec::new(),
+            linker: None,
+            link_args: Vec::new(),
+            pkg_cmd: PkgCmd::Check,
+            run_args: Vec::new(),
+        };
+        compile(&build)?;
+        // stderr, so `pkg run` program output stays clean.
+        eprintln!(
+            "pkg build ok: '{}' ({} package(s), program {:?})",
+            plan.name, plan.packages, output
         );
-        return Ok(());
+        if opts.pkg_cmd == PkgCmd::Build {
+            return Ok(ExitCode::SUCCESS);
+        }
+        let status = Command::new(&output)
+            .args(&opts.run_args)
+            .status()
+            .map_err(|e| format!("cannot run {output:?}: {e}"))?;
+        return match status.code() {
+            Some(code) => Ok(ExitCode::from(code as u8)),
+            None => Err(format!("pkg run: {output:?} terminated by a signal")),
+        };
     }
     if opts.action == Action::Fmt {
         // Formatter slice 1: whitespace normalization,
@@ -538,7 +672,7 @@ fn compile(opts: &Options) -> Result<(), String> {
             }
         }
         if dirty.is_empty() {
-            return Ok(());
+            return Ok(ExitCode::SUCCESS);
         }
         return Err(format!("fmt --check: not formatted: {}", dirty.join(", ")));
     }
@@ -620,7 +754,7 @@ fn compile(opts: &Options) -> Result<(), String> {
             MAIN
         });
     }
-    if let Some(out) = &opts.output {
+    let result = if let Some(out) = &opts.output {
         publish(&opts.inputs[0], out, |tmp| {
             if opts.action == Action::Ir {
                 fs::write(tmp, &ir).map_err(|e| e.to_string())
@@ -635,7 +769,8 @@ fn compile(opts: &Options) -> Result<(), String> {
             .lock()
             .write_all(ir.as_bytes())
             .map_err(|e| e.to_string())
-    }
+    };
+    result.map(|()| ExitCode::SUCCESS)
 }
 
 
@@ -656,7 +791,7 @@ fn run() -> ExitCode {
     match options() {
         Ok(None) => return ExitCode::SUCCESS,
         Ok(Some(opts)) => match compile(&opts) {
-            Ok(()) => return ExitCode::SUCCESS,
+            Ok(code) => return code,
             Err(e) => match opts.inputs.first() {
                 Some(input) => {
                     let source = fs::read_to_string(input).unwrap_or_default();

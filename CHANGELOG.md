@@ -5,6 +5,26 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Package build integration slice 2 (v0.12-40, CI
+  pending): `nirmal pkg build [DIR] [-o FILE]
+  [-O0|-O2|-O3]` and `nirmal pkg run [DIR] [-- ARGS...]`
+  over the slice-1 offline local-path graph — no public
+  registry, no network, no shell. Resolution is
+  deterministic (root entry first, dependency entries
+  sorted by package name) and fails closed on missing,
+  cyclic or conflicting dependencies; a missing
+  `nirmal.lock` is written, a stale one fails the build
+  until `nirmal pkg check` re-locks explicitly. With
+  dependencies every package entry source declares
+  `ਮੋਡੀਊਲ ਨਾਂ;` (unique across the graph) and imports
+  dependency modules with `ਵਰਤ ਨਾਂ;`; entry modules link
+  through the existing v0.5 module linker and native
+  build pipeline to `target/<name>` by default. `pkg run`
+  forwards arguments after `--` and exits with the
+  program's exit code. No version ranges/solver,
+  workspaces, features, dev-dependencies, scripts,
+  `pkg test`, separate compilation or incremental
+  rebuild claimed. See `docs/PACKAGE.md`.
 - Closures slice 1 (v0.12-39, CI pending): anonymous
   literal `ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ... }`
   (spelling PROPOSED) with one explicit capture copied

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Package manager slice 1 (Phase E): local-only, offline.
+//! Package manager slices 1-2 (Phase E): local-only, offline.
 //! `nirmal new DIR` scaffolds a package; `nirmal pkg check`
 //! validates `nirmal.toml`, resolves transitive local path
-//! dependencies, and writes a deterministic `nirmal.lock`.
+//! dependencies, and writes a deterministic `nirmal.lock`;
+//! `nirmal pkg build`/`pkg run` (slice 2, v0.12-40) verify
+//! that lockfile and hand the root entry module plus every
+//! dependency entry module to the existing build pipeline.
 //! There is no registry and no network: git/http/registry
 //! dependencies are rejected explicitly, never fetched.
 //! Zero new dependencies: the manifest parser is a strict
@@ -36,6 +39,7 @@ struct Resolved {
     name: String,
     version: String,
     dir: PathBuf,
+    entry: Option<String>,
     checksum: String,
     dependencies: Vec<String>,
 }
@@ -110,11 +114,18 @@ pub fn new_package(dir: &Path) -> Result<String, String> {
     Ok(name)
 }
 
-/// Validate the package at `root` (a directory holding
-/// `nirmal.toml`, or the manifest path itself), resolve its
-/// transitive local path dependencies, and write the
-/// deterministic lockfile `nirmal.lock` beside the manifest.
-pub fn check_package(root: &Path) -> Result<PkgReport, String> {
+struct Resolution {
+    root: PathBuf,
+    name: String,
+    resolved: BTreeMap<String, Resolved>,
+}
+
+/// Resolve the package at `root` (a directory holding
+/// `nirmal.toml`, or the manifest path itself) and its
+/// transitive local path dependencies. Missing, cyclic and
+/// conflicting dependencies fail closed with the requiring
+/// package named; nothing is fetched, ever.
+fn resolve(root: &Path) -> Result<Resolution, String> {
     let root_dir = if root.is_file() {
         root.parent()
             .ok_or_else(|| format!("invalid manifest path {root:?}"))?
@@ -136,14 +147,154 @@ pub fn check_package(root: &Path) -> Result<PkgReport, String> {
         stack: Vec::new(),
     };
     let name = resolver.visit(&canonical, None, None)?;
-    let lockfile = canonical.join("nirmal.lock");
-    let lock = render_lock(&canonical, &resolver.resolved);
-    fs::write(&lockfile, lock).map_err(|e| format!("{lockfile:?}: {e}"))?;
-    Ok(PkgReport {
+    Ok(Resolution {
+        root: canonical,
         name,
-        packages: resolver.resolved.len(),
+        resolved: resolver.resolved,
+    })
+}
+
+/// Validate the package at `root`, resolve its transitive
+/// local path dependencies, and write the deterministic
+/// lockfile `nirmal.lock` beside the manifest.
+pub fn check_package(root: &Path) -> Result<PkgReport, String> {
+    let resolution = resolve(root)?;
+    let lockfile = resolution.root.join("nirmal.lock");
+    fs::write(
+        &lockfile,
+        render_lock(&resolution.root, &resolution.resolved),
+    )
+    .map_err(|e| format!("{lockfile:?}: {e}"))?;
+    Ok(PkgReport {
+        name: resolution.name,
+        packages: resolution.resolved.len(),
         lockfile,
     })
+}
+
+#[derive(Debug)]
+pub struct BuildPlan {
+    pub name: String,
+    pub packages: usize,
+    pub lockfile: PathBuf,
+    /// Entry source of the root package first, then each
+    /// dependency's entry source sorted by package name:
+    /// the deterministic input list for the build pipeline.
+    pub inputs: Vec<PathBuf>,
+    /// Default output: `<root>/target/<name>`.
+    pub output: PathBuf,
+}
+
+/// Slice 2 (v0.12-40): resolve like `check_package`, verify
+/// the lockfile, and plan a whole-program build. A missing
+/// lockfile is written; a present but stale one (package
+/// contents changed since it was written) fails closed —
+/// re-locking is the explicit `nirmal pkg check` step, the
+/// build never silently re-locks. The driver feeds `inputs`
+/// to the existing module linker and native build pipeline;
+/// no registry, no network, no shell is involved here.
+pub fn prepare_build(root: &Path) -> Result<BuildPlan, String> {
+    let resolution = resolve(root)?;
+    let lockfile = resolution.root.join("nirmal.lock");
+    let lock = render_lock(&resolution.root, &resolution.resolved);
+    match fs::read_to_string(&lockfile) {
+        Ok(existing) if existing == lock => {}
+        Ok(_) => {
+            return Err(format!(
+                "stale lockfile {lockfile:?}: package contents changed since it was written — run `nirmal pkg check` to re-lock, then build again"
+            ))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            fs::write(&lockfile, &lock).map_err(|e| format!("{lockfile:?}: {e}"))?;
+        }
+        Err(e) => return Err(format!("{lockfile:?}: {e}")),
+    }
+    // Root first, then dependencies sorted by package name
+    // (BTreeMap order): the same tree always plans the same
+    // input list.
+    let mut ordered: Vec<&Resolved> = vec![&resolution.resolved[&resolution.name]];
+    ordered.extend(
+        resolution
+            .resolved
+            .values()
+            .filter(|package| package.name != resolution.name),
+    );
+    let mut inputs = Vec::new();
+    for (index, package) in ordered.iter().enumerate() {
+        inputs.push(entry_path(package, index == 0)?);
+    }
+    if ordered.len() > 1 {
+        check_module_declarations(&ordered, &inputs)?;
+    }
+    let target = resolution.root.join("target");
+    fs::create_dir_all(&target).map_err(|e| format!("{target:?}: {e}"))?;
+    Ok(BuildPlan {
+        output: target.join(&resolution.name),
+        name: resolution.name,
+        packages: resolution.resolved.len(),
+        lockfile,
+        inputs,
+    })
+}
+
+/// Entry source of one package: the manifest `entry` when
+/// declared; else the root builds `src/main.nirmal` (a
+/// lib-only root builds no program and fails closed) and a
+/// dependency contributes `src/lib.nirmal` when present,
+/// else `src/main.nirmal`. Existence was already validated
+/// during resolution.
+fn entry_path(package: &Resolved, is_root: bool) -> Result<PathBuf, String> {
+    if let Some(entry) = &package.entry {
+        return Ok(package.dir.join(entry));
+    }
+    if is_root {
+        let main = package.dir.join("src/main.nirmal");
+        if main.is_file() {
+            return Ok(main);
+        }
+        return Err(format!(
+            "package '{}' in {:?} has no executable entry: add entry = \"src/...\" to nirmal.toml, or create src/main.nirmal (src/lib.nirmal alone builds no program)",
+            package.name, package.dir
+        ));
+    }
+    let lib = package.dir.join("src/lib.nirmal");
+    if lib.is_file() {
+        Ok(lib)
+    } else {
+        Ok(package.dir.join("src/main.nirmal"))
+    }
+}
+
+/// With dependencies, entry sources link as modules (v0.5):
+/// every entry must declare `ਮੋਡੀਊਲ ਨਾਂ;` and module names
+/// must be unique across the package graph. Checked here so
+/// the error names the package, not just the file; import
+/// and visibility rules stay with the module linker.
+fn check_module_declarations(
+    ordered: &[&Resolved],
+    inputs: &[PathBuf],
+) -> Result<(), String> {
+    let mut seen: BTreeMap<String, &str> = BTreeMap::new();
+    for (package, input) in ordered.iter().zip(inputs) {
+        let source = fs::read_to_string(input)
+            .map_err(|e| format!("package '{}': {input:?}: {e}", package.name))?;
+        let module = crate::parser::parse_module(&source)
+            .map_err(|e| format!("package '{}' entry {input:?}: {e}", package.name))?;
+        let Some(name) = module.name else {
+            return Err(format!(
+                "package '{}' entry {input:?} has no ਮੋਡੀਊਲ declaration: with dependencies, every package entry links as a module — add `ਮੋਡੀਊਲ ਨਾਂ;` to the entry source and import dependency modules with `ਵਰਤ ਨਾਂ;`",
+                package.name
+            ));
+        };
+        let name = crate::normalize_name(&name);
+        if let Some(prior) = seen.insert(name.clone(), &package.name) {
+            return Err(format!(
+                "module '{name}' is declared by both package '{prior}' and package '{}': module names must be unique across the package graph",
+                package.name
+            ));
+        }
+    }
+    Ok(())
 }
 
 struct Resolver {
@@ -249,6 +400,7 @@ impl Resolver {
                 name: manifest.name.clone(),
                 version: manifest.version.clone(),
                 dir: canonical,
+                entry: manifest.entry.clone(),
                 checksum,
                 dependencies: names,
             },
@@ -289,7 +441,7 @@ fn relative_path(from: &Path, to: &Path) -> String {
 /// the same tree always produces byte-identical output.
 fn render_lock(root: &Path, resolved: &BTreeMap<String, Resolved>) -> String {
     let mut out = String::from(
-        "# nirmal.lock — generated by `nirmal pkg check`; do not edit.\n# Local path dependencies only; no registry, no network.\nversion = 1\n",
+        "# nirmal.lock — generated by `nirmal pkg`; do not edit.\n# Local path dependencies only; no registry, no network.\nversion = 1\n",
     );
     for package in resolved.values() {
         out.push_str("\n[[package]]\n");
@@ -949,6 +1101,279 @@ mod tests {
         assert!(check_package(&root.join("app"))
             .unwrap_err()
             .contains("unknown key 'wat'"));
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Package with a module-declaring entry source and no
+    /// manifest `entry` key, so build-entry defaults apply.
+    fn write_module_package(
+        dir: &Path,
+        name: &str,
+        dependencies: &str,
+        entry_rel: &str,
+        module: &str,
+    ) {
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(
+            dir.join("nirmal.toml"),
+            format!(
+                "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n\n[dependencies]\n{dependencies}"
+            ),
+        )
+        .unwrap();
+        fs::write(
+            dir.join(entry_rel),
+            format!(
+                "ਮੋਡੀਊਲ {module};\nਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{\n    ਵਾਪਸ 42;\n}}\n"
+            ),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn build_plan_orders_inputs_and_writes_then_verifies_lock() {
+        let root = temp_root("build-plan");
+        // libb has both entries; a dependency contributes
+        // src/lib.nirmal, never its src/main.nirmal.
+        write_module_package(&root.join("libb"), "libb", "", "src/lib.nirmal", "ਲਿਬਬ");
+        fs::write(
+            root.join("libb/src/main.nirmal"),
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ 1;\n}\n",
+        )
+        .unwrap();
+        write_module_package(
+            &root.join("liba"),
+            "liba",
+            "libb = { path = \"../libb\" }\n",
+            "src/lib.nirmal",
+            "ਲਿਬਾ",
+        );
+        write_module_package(
+            &root.join("app"),
+            "app",
+            "libb = { path = \"../libb\" }\nliba = { path = \"../liba\" }\n",
+            "src/main.nirmal",
+            "ਐਪ",
+        );
+        // No lockfile yet: the first build plan writes it.
+        assert!(!root.join("app/nirmal.lock").exists());
+        let plan = prepare_build(&root.join("app")).unwrap();
+        assert_eq!((plan.name.as_str(), plan.packages), ("app", 3));
+        let canonical = |rel: &str| {
+            root.join(rel)
+                .canonicalize()
+                .unwrap()
+        };
+        assert_eq!(
+            plan.inputs,
+            vec![
+                canonical("app").join("src/main.nirmal"),
+                canonical("liba").join("src/lib.nirmal"),
+                canonical("libb").join("src/lib.nirmal"),
+            ],
+            "root first, then dependencies sorted by package name"
+        );
+        assert_eq!(plan.output, canonical("app").join("target/app"));
+        assert!(root.join("app/target").is_dir());
+        assert!(root.join("app/nirmal.lock").is_file());
+        // A fresh lockfile verifies: planning again is the
+        // same plan, byte-identical lock untouched.
+        let lock = fs::read(root.join("app/nirmal.lock")).unwrap();
+        let again = prepare_build(&root.join("app")).unwrap();
+        assert_eq!(again.inputs, plan.inputs);
+        assert_eq!(again.output, plan.output);
+        assert_eq!(fs::read(root.join("app/nirmal.lock")).unwrap(), lock);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn build_plan_rejects_stale_or_tampered_lock() {
+        let root = temp_root("build-stale");
+        write_module_package(&root.join("liba"), "liba", "", "src/lib.nirmal", "ਲਿਬਾ");
+        write_module_package(
+            &root.join("app"),
+            "app",
+            "liba = { path = \"../liba\" }\n",
+            "src/main.nirmal",
+            "ਐਪ",
+        );
+        check_package(&root.join("app")).unwrap();
+        let locked = fs::read(root.join("app/nirmal.lock")).unwrap();
+        // Dependency contents changed after locking: the
+        // build fails closed and never silently re-locks.
+        fs::write(
+            root.join("liba/src/lib.nirmal"),
+            "ਮੋਡੀਊਲ ਲਿਬਾ;\nਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ 7;\n}\n",
+        )
+        .unwrap();
+        let err = prepare_build(&root.join("app")).unwrap_err();
+        assert!(
+            err.contains("stale lockfile") && err.contains("nirmal pkg check"),
+            "{err}"
+        );
+        assert_eq!(fs::read(root.join("app/nirmal.lock")).unwrap(), locked);
+        // Explicit re-lock, then the plan succeeds.
+        check_package(&root.join("app")).unwrap();
+        prepare_build(&root.join("app")).unwrap();
+        // A hand-edited lockfile is stale too.
+        let mut tampered = fs::read(root.join("app/nirmal.lock")).unwrap();
+        tampered.extend_from_slice(b"# tampered\n");
+        fs::write(root.join("app/nirmal.lock"), &tampered).unwrap();
+        let err = prepare_build(&root.join("app")).unwrap_err();
+        assert!(err.contains("stale lockfile"), "{err}");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn build_plan_missing_cycle_conflict_fail_closed() {
+        let root = temp_root("build-errors");
+        write_module_package(
+            &root.join("app"),
+            "app",
+            "nope = { path = \"../nope\" }\n",
+            "src/main.nirmal",
+            "ਐਪ",
+        );
+        let err = prepare_build(&root.join("app")).unwrap_err();
+        assert!(err.contains("missing dependency 'nope'"), "{err}");
+        assert!(!root.join("app/nirmal.lock").exists());
+        assert!(!root.join("app/target").exists());
+
+        write_module_package(
+            &root.join("a"),
+            "a",
+            "b = { path = \"../b\" }\n",
+            "src/lib.nirmal",
+            "ਏ",
+        );
+        write_module_package(
+            &root.join("b"),
+            "b",
+            "a = { path = \"../a\" }\n",
+            "src/lib.nirmal",
+            "ਬੀ",
+        );
+        write_module_package(
+            &root.join("app"),
+            "app",
+            "a = { path = \"../a\" }\n",
+            "src/main.nirmal",
+            "ਐਪ",
+        );
+        let err = prepare_build(&root.join("app")).unwrap_err();
+        assert!(err.contains("cycle") && err.contains("a -> b -> a"), "{err}");
+        assert!(!root.join("app/nirmal.lock").exists());
+        assert!(!root.join("app/target").exists());
+
+        write_module_package(&root.join("liba"), "liba", "", "src/lib.nirmal", "ਲਿਬਾ");
+        write_module_package(
+            &root.join("app"),
+            "app",
+            "liba = { path = \"../liba\", version = \"9.9.9\" }\n",
+            "src/main.nirmal",
+            "ਐਪ",
+        );
+        let err = prepare_build(&root.join("app")).unwrap_err();
+        assert!(
+            err.contains("'liba' conflicts") && err.contains("9.9.9"),
+            "{err}"
+        );
+        assert!(!root.join("app/nirmal.lock").exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn build_plan_requires_module_declarations_and_unique_modules() {
+        let root = temp_root("build-modules");
+        // Dependency entry without a ਮੋਡੀਊਲ declaration.
+        write_package(&root.join("liba"), "liba", "0.1.0", "");
+        write_module_package(
+            &root.join("app"),
+            "app",
+            "liba = { path = \"../liba\" }\n",
+            "src/main.nirmal",
+            "ਐਪ",
+        );
+        let err = prepare_build(&root.join("app")).unwrap_err();
+        assert!(
+            err.contains("package 'liba'") && err.contains("ਮੋਡੀਊਲ"),
+            "{err}"
+        );
+        // Root entry without one, dependency fixed.
+        write_module_package(&root.join("liba"), "liba", "", "src/lib.nirmal", "ਲਿਬਾ");
+        fs::remove_file(root.join("liba/src/main.nirmal")).unwrap();
+        write_package(
+            &root.join("app"),
+            "app",
+            "0.1.0",
+            "liba = { path = \"../liba\" }\n",
+        );
+        // The earlier plan already wrote a lock; re-lock so
+        // the module check, not staleness, is what fails.
+        check_package(&root.join("app")).unwrap();
+        let err = prepare_build(&root.join("app")).unwrap_err();
+        assert!(
+            err.contains("package 'app'") && err.contains("ਮੋਡੀਊਲ"),
+            "{err}"
+        );
+        // Same module name declared by root and dependency.
+        write_module_package(
+            &root.join("app"),
+            "app",
+            "liba = { path = \"../liba\" }\n",
+            "src/main.nirmal",
+            "ਲਿਬਾ",
+        );
+        check_package(&root.join("app")).unwrap();
+        let err = prepare_build(&root.join("app")).unwrap_err();
+        assert!(
+            err.contains("module 'ਲਿਬਾ'")
+                && err.contains("'app'")
+                && err.contains("'liba'"),
+            "{err}"
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn build_plan_single_package_and_lib_only_root() {
+        let root = temp_root("build-single");
+        // The scaffold builds as one file: no module
+        // declaration is required without dependencies.
+        let dir = root.join("my-app");
+        new_package(&dir).unwrap();
+        let plan = prepare_build(&dir).unwrap();
+        assert_eq!((plan.name.as_str(), plan.packages), ("my-app", 1));
+        assert_eq!(
+            plan.inputs,
+            vec![dir.canonicalize().unwrap().join("src/main.nirmal")]
+        );
+        assert_eq!(
+            plan.output,
+            dir.canonicalize().unwrap().join("target/my-app")
+        );
+        // A lib-only root passes pkg check but builds no
+        // program: fail closed, never guess an entry.
+        write_module_package(&root.join("libonly"), "libonly", "", "src/lib.nirmal", "ਲਿਬ");
+        check_package(&root.join("libonly")).unwrap();
+        let err = prepare_build(&root.join("libonly")).unwrap_err();
+        assert!(err.contains("no executable entry"), "{err}");
+        // An explicit manifest entry is honoured as-is.
+        fs::write(
+            root.join("libonly/nirmal.toml"),
+            "[package]\nname = \"libonly\"\nversion = \"0.1.0\"\nentry = \"src/lib.nirmal\"\n\n[dependencies]\n",
+        )
+        .unwrap();
+        check_package(&root.join("libonly")).unwrap();
+        let plan = prepare_build(&root.join("libonly")).unwrap();
+        assert_eq!(
+            plan.inputs,
+            vec![root
+                .join("libonly")
+                .canonicalize()
+                .unwrap()
+                .join("src/lib.nirmal")]
+        );
         fs::remove_dir_all(root).unwrap();
     }
 }
