@@ -725,3 +725,109 @@ checker test `alloc_resizing_text_key_map_ownership`
 (scalar/text/struct/ਤਰਕ value miniature valid;
 droppable and ਸੀਬਣਤਰ value rejected). Slice-8 CI
 result pending; no pass claimed here.
+
+## Droppable-element container ਸਫਾਈਸੂਚੀ (slice 8, v0.12-45)
+
+A generic droppable-element container is not claimed,
+because it is not expressible soundly in this subset:
+the checker rejects a droppable (ਸਫਾਈ) element on every
+storage route — nested by value in a container struct
+(`ਸੂਚੀ<T>` / `ਸੀਮਤਨਕਸ਼ਾ<K, V>` / `ਵੱਡੀਸੂਚੀ<T>`
+instantiation), as a storage element (`[ਸਾਧਨ; N]`:
+storage elements must be scalar), as an enum payload,
+and as a raw-pointer inner (`*ਬਦਲ T`, v0.12-36, which
+is what rejects `ਪਤਾਵਧਦੀਸੂਚੀ<T>` with droppable T).
+Generic lib code also cannot extract a `T`'s fields,
+fabricate a `T`, or name `T`'s destructor, so there is
+no sound generic drop glue to write. That needs compiler
+support (nested droppable fields or a droppable
+raw-pointer inner with defined cleanup), not lib code.
+
+What slice 8 lands instead is the largest sound subset:
+a concrete droppable element type plus a resizing
+container for it, both in `lib/alloc/alloc.nirmal`,
+spellings PROPOSED.
+
+- `ਮਾਲਕਬਲਾਕ { ਥਾਂ, ਮੁੱਲ }`: move-only owner of one
+  static-heap block (`ਥਾਂ` = `ਵੰਡਕਰੋ` offset, `ਮੁੱਲ` =
+  caller tag), constructed with
+  `ਮਾਲਕਬਲਾਕਬਣਾਓ(cells, value)`. Invalid size,
+  allocation failure, or a full live-owner registry
+  returns a disarmed owner (`ਥਾਂ = -1`) whose destructor
+  is a counted no-op. The `ਸਫਾਈ` destructor frees the
+  block exactly once: a module registry of live owner
+  offsets (cap 1024, stored offset+1) is consulted and
+  cleared before the free, so a disarmed owner, a
+  duplicate/forged owner for an already-freed offset,
+  and any second drop of the same offset are explicit
+  no-ops, never a double free. `ਮਾਲਕਸਫਾਈਗਿਣਤੀ()` /
+  `ਮਾਲਕਆਖਰਾਸਫਾਈਮੁੱਲ()` expose the count and tag of
+  successful destructor frees, so exactly-once is
+  observable in tests rather than asserted.
+- `ਸਫਾਈਸੂਚੀ`: resizing handle Vec of `ਮਾਲਕਬਲਾਕ`, 16
+  instances, initial capacity 4 doubling, over the
+  static heap (freestanding-safe like `ਵੈਕ`, unlike
+  slice 7). A slot stores only the plain `(ਥਾਂ, ਮੁੱਲ)`
+  pair; no droppable value is nested, copied, or stored.
+  API: `ਸਫਾਈਸੂਚੀਬਣਾਓ`, `ਸਫਾਈਸੂਚੀਪਾਓ`,
+  `ਸਫਾਈਸੂਚੀਰੱਖੋ`, `ਸਫਾਈਸੂਚੀਹਟਾਓ`,
+  `ਸਫਾਈਸੂਚੀਕੱਢੋ` (pop-drop),
+  `ਸਫਾਈਸੂਚੀਮਾਲਕਕੱਢੋ` (take last owner out),
+  `ਸਫਾਈਸੂਚੀਸਾਫ਼`, `ਸਫਾਈਸੂਚੀਛੱਡੋ`,
+  `ਸਫਾਈਸੂਚੀਗਿਣਤੀ`, `ਸਫਾਈਸੂਚੀਸਮਰੱਥਾਗਿਣਤੀ`,
+  `ਸਫਾਈਸੂਚੀਹੈ`, and scalar peeks
+  `ਸਫਾਈਸੂਚੀਮੁੱਲਲਓ` / `ਸਫਾਈਸੂਚੀਥਾਂਲਓ`. There is
+  deliberately no by-value get, which would duplicate a
+  move-only owner.
+- Exactly-once discipline: `ਪਾਓ`/`ਰੱਖੋ` take the element
+  by value and consume it either way. On success the
+  pair is written to the slot first and the moved-in
+  owner is disarmed (`ਥਾਂ = -1`), so ownership lives in
+  the slot and the scope-exit destructor is a no-op. On
+  failure (invalid handle, out of range, resize
+  allocation failure, capacity ceiling) the element is
+  not disarmed and drops exactly once as the call
+  returns ਝੂਠ, with the Vec unchanged. Overwrite drops
+  the old element exactly once after the slot holds the
+  new pair. Remove/pop shrink/shift before reconstructing
+  the owner to drop it. Clear sets length 0 before
+  dropping every element in reverse order (capacity
+  kept; clearing empty is ਸੱਚ, drops nothing). Free
+  deactivates the handle before dropping every element
+  in reverse order and freeing the region, so double
+  clear/free and use-after-free drop nothing. Take
+  clears the slot before returning a live owner;
+  empty/invalid returns a disarmed owner. Resize copies
+  plain pairs only — no element destructor runs.
+- Fail closed, never a trap: invalid/freed/corrupt
+  handle (range, active, region, power-of-two capacity
+  >= 4, `0 <= length <= capacity`) is ਝੂਠ/-1/fallback
+  with no drop performed on stored elements (a corrupt
+  handle leaks rather than guessing which pairs are
+  live). Full 16-instance table is explicit -1. Freed
+  handles may be reused (same discipline as `ਵੈਕ`), so a
+  stale handle can alias a later Vec.
+- Misuse not claimed: constructing `ਮਾਲਕਬਲਾਕ` by
+  literal (fields are implementation detail), freeing an
+  element's `ਥਾਂ` directly with `ਵੰਡਛੱਡੋ`, writing the
+  fields, or using the heap block after drop. The
+  registry makes a duplicate owner harmless, but a direct
+  `ਵੰਡਛੱਡੋ` followed by offset reuse cannot be detected.
+- Not claimed: generic droppable-element Vec/HashMap,
+  droppable keys, a droppable-element HashMap, C ABI,
+  native parity, and any speed claim.
+
+Tests: `alloc_test.nirmal` cases 551–638 (standalone
+owner drop and move, disarmed no-op, push/resize with no
+drop, heap use through the peeked offset, overwrite and
+failed-overwrite, remove/shift, pop-drop, take-out,
+invalid-handle push consuming its element, clear reverse
+order, empty clear/pop/take, disarmed element stored,
+repush after clear, free reverse order, double free /
+use-after-free, 40-owner resize and free, full
+16-instance table), checker test
+`v01245_droppable_container_concrete` (concrete
+move/disarm/reconstruct miniature valid; generic and
+concrete nested, storage-element, enum-payload, and
+raw-pointer-inner droppable forms rejected). Slice-8 CI
+result pending; no pass claimed here.

@@ -5292,6 +5292,93 @@ mod tests {
     }
 
     #[test]
+    fn v01245_droppable_container_concrete() {
+        // lib/alloc slice 8 (v0.12-45) ਸਫਾਈਸੂਚੀ shape: a
+        // concrete droppable owner (ਮਾਲਕਬਲਾਕ miniature)
+        // moves into a push, the plain (ਥਾਂ, ਮੁੱਲ) pair is
+        // stored in scalar storage, the moved-in owner is
+        // disarmed (ਥਾਂ = -1) so its scope-exit destructor
+        // is a no-op, and cleanup reconstructs the owner
+        // from the pair to drop it exactly once. Taking an
+        // element back out returns a live owner by value.
+        valid(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਨਾ: [ਪੂਰਨ੩੨; 2]; \
+             ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਾਫ਼ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1]; \
+             ਬਣਤਰ ਮਾਲਕਬਲਾਕ { ਥਾਂ: ਪੂਰਨ੩੨, ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਮਾਲਕਬਲਾਕ(ਆਪ: ਮਾਲਕਬਲਾਕ) { \
+                 ਜੇ ਆਪ.ਥਾਂ >= 0 { \
+                     ਸਾਫ਼ਗਿਣਤੀ[0] = ਸਾਫ਼ਗਿਣਤੀ[0] + 1; } } \
+             ਕੰਮ ਪਾਓ(e: ਮਾਲਕਬਲਾਕ) -> ਤਰਕ { \
+                 ਬਦਲ t = e; \
+                 ਖਾਨਾ[0] = t.ਥਾਂ; \
+                 ਖਾਨਾ[1] = t.ਮੁੱਲ; \
+                 t.ਥਾਂ = -1; \
+                 ਵਾਪਸ ਸੱਚ; } \
+             ਕੰਮ ਇਕਸਾਫ਼(offset: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) { \
+                 ਰੱਖ e = ਮਾਲਕਬਲਾਕ { ਥਾਂ: offset, ਮੁੱਲ: value }; \
+                 ਜੇ e.ਮੁੱਲ == value {} } \
+             ਕੰਮ ਮਾਲਕਕੱਢੋ() -> ਮਾਲਕਬਲਾਕ { \
+                 ਵਾਪਸ ਮਾਲਕਬਲਾਕ { ਥਾਂ: ਖਾਨਾ[0], ਮੁੱਲ: ਖਾਨਾ[1] }; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ e = ਮਾਲਕਬਲਾਕ { ਥਾਂ: 3, ਮੁੱਲ: 42 }; \
+                 ਜੇ e.ਮੁੱਲ != 42 { ਵਾਪਸ 1; } \
+                 ਜੇ !ਪਾਓ(e) { ਵਾਪਸ 2; } \
+                 ਰੱਖ taken = ਮਾਲਕਕੱਢੋ(); \
+                 ਵਾਪਸ taken.ਮੁੱਲ; }",
+        );
+        // The generic droppable-element forms stay rejected
+        // on every storage route, which is why slice 8 is
+        // concrete: nested by value in a generic or concrete
+        // container struct, storage element, enum payload,
+        // and raw-pointer inner (the ਪਤਾਵਧਦੀਸੂਚੀ<T> route).
+        for bad in [
+            // Generic bounded container instantiation.
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਬਣਤਰ ਸੂਚੀ<T> { a0: T, n: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ s: ਸੂਚੀ<ਸਾਧਨ> = ਸੂਚੀ<ਸਾਧਨ> { \
+                     a0: ਸਾਧਨ { ਮੁੱਲ: 1 }, n: 1 }; \
+                 ਵਾਪਸ s.n; }",
+            // Concrete nested container field.
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਬਣਤਰ ਡੱਬਾ { a: ਸਾਧਨ, n: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }",
+        ] {
+            reject(bad, "cannot be nested by value");
+        }
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਅਸੁਰੱਖਿਅਤ ਬਦਲ s: [ਸਾਧਨ; 4]; \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }",
+            "storage elements must be scalar",
+        );
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਚੋਣ ਡੱਬਾ { ਭਰਿਆ(ਸਾਧਨ), ਖਾਲੀ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }",
+            "unsupported payload type",
+        );
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਕੰਮ ਵੰਡੋ<T>(n: ਕੁਦਰਤੀਆਕਾਰ) -> *ਬਦਲ T { \
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(n); \
+                 ਮਿਲਾਨ r { \
+                     ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); } } \
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ ਖਾਲੀਪਤਾ; } \
+                 } } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ a: *ਬਦਲ ਸਾਧਨ = ਵੰਡੋ<ਸਾਧਨ>(4); \
+                 ਵਾਪਸ 42; }",
+            "plain ਬਣਤਰ",
+        );
+    }
+
+    #[test]
     fn v05_enum_match_subset() {
         // ਚੋਣ tagged union + ਮਿਲਾਨ exhaustive match; ਚੁਣਾਅ/ਮਿਲਾਨ
         // dialect aliases resolve to the same canonical meaning.

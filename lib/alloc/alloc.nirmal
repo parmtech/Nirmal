@@ -2424,3 +2424,318 @@
     ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<ਪੂਰਨ੩੨>(states);
     ਵਾਪਸ ਸੱਚ;
 }
+
+// ==== BEGIN s8-dropcont (v0.12-45) droppable-element
+// container: splice anchor = end of file, after
+// ਪਤਾਵਧਦੀਸੂਚੀਛੱਡੋ<T> above. No earlier line is edited. ====
+// ---- Droppable-element container: ਸਫਾਈਸੂਚੀ (slice 8,
+// v0.12-45) ----
+// Why concrete, not generic: a generic droppable-element
+// container is not expressible soundly in this subset, and
+// the checker says so on every storage route -- a droppable
+// (ਸਫਾਈ) T cannot nest by value in a container struct
+// (ਸੂਚੀ<T>/ਸੀਮਤਨਕਸ਼ਾ<K, V>/ਵੱਡੀਸੂਚੀ<T> instantiation
+// rejects), cannot be a storage element ([ਸਾਧਨ; N] rejects:
+// storage elements must be scalar), and cannot be a raw
+// pointer inner (*ਬਦਲ T rejects a droppable inner,
+// v0.12-36, which is what rejects ਪਤਾਵਧਦੀਸੂਚੀ<T> with a
+// droppable T). Generic code also cannot extract a T's
+// fields, fabricate a T, or name T's destructor, so there
+// is no sound generic drop glue to write in lib code.
+// What IS sound is a concrete droppable element type whose
+// plain representation the container can store and from
+// which it can reconstruct the owner exactly when cleanup
+// is due:
+//   ਮਾਲਕਬਲਾਕ -- a move-only owner of one static-heap block
+//   (ਥਾਂ = ਵੰਡਕਰੋ offset, ਮੁੱਲ = caller tag). Its ਸਫਾਈ
+//   destructor frees the block exactly once: a module
+//   registry of live owner offsets (stored offset+1, 0 =
+//   empty, cap 1024) is consulted and cleared before the
+//   free, so a disarmed owner (ਥਾਂ < 0), a duplicate/forged
+//   owner for an already-freed offset, and a second drop
+//   of the same offset are all explicit no-ops, never a
+//   double free. ਮਾਲਕਸਫਾਈਗਿਣਤੀ()/ਮਾਲਕਆਖਰਾਸਫਾਈਮੁੱਲ()
+//   expose the count/tag of the last successful destructor
+//   free so exactly-once is observable, not asserted.
+//   ਸਫਾਈਸੂਚੀ -- resizing handle Vec of ਮਾਲਕਬਲਾਕ, 16
+//   instances, initial capacity 4 doubling, over the static
+//   heap (freestanding-safe like ਵੈਕ, unlike slice 7). A
+//   slot stores only the plain (ਥਾਂ, ਮੁੱਲ) pair; no droppable
+//   value is ever nested, copied or stored. Ownership moves
+//   as: ਪਾਓ/ਰੱਖੋ take the element by value (move); on
+//   success the pair is written to the slot first and the
+//   moved-in owner is then disarmed (ਥਾਂ = -1) so its
+//   scope-exit destructor is a no-op -- ownership now lives
+//   in the slot. On failure (invalid handle, out of range,
+//   allocation failure at resize) the element is NOT
+//   disarmed, so it drops exactly once as the call returns
+//   ਝੂਠ: a failed push/set consumes and destroys its
+//   element, and the Vec is unchanged. ਰੱਖੋ success drops
+//   the overwritten element exactly once after the slot
+//   holds the new pair. ਹਟਾਓ/ਕੱਢੋ remove the pair and
+//   shrink/shift the Vec before reconstructing the owner
+//   to drop it. ਸਾਫ਼ sets length 0 before dropping every
+//   element in reverse order; ਛੱਡੋ deactivates the handle
+//   before dropping every element in reverse order and
+//   freeing the region, so double clear/free and
+//   use-after-free can never drop twice. ਮਾਲਕਕੱਢੋ moves
+//   the last element back out as a live owner (slot
+//   cleared first); empty/invalid returns a disarmed owner
+//   (ਥਾਂ = -1, ਮੁੱਲ = -1). Resize copies plain pairs only:
+//   no element destructor runs on resize, and a failed
+//   resize leaves the Vec unchanged (the pushed element
+//   drops, per above). Peek is scalar-only
+//   (ਮੁੱਲਲਓ/ਥਾਂਲਓ): there is deliberately no by-value get,
+//   which would duplicate a move-only owner.
+// Fail closed, never a trap: invalid/freed/corrupt handle
+// (range, active, region, power-of-two capacity >= 4,
+// 0 <= length <= capacity) is ਝੂਠ/-1/fallback with no drop
+// performed on stored elements (a corrupt handle leaks
+// rather than guessing which pairs are live). Full
+// 16-instance table and allocation failure are explicit
+// -1/ਝੂਠ. Freed handles may be reused (same discipline as
+// ਵੈਕ), so a stale handle can alias a later Vec; clearing
+// or freeing through a stale-but-reused handle drops the
+// new Vec's elements, which is handle misuse, as before.
+// Misuse not claimed: constructing ਮਾਲਕਬਲਾਕ by literal
+// (fields are implementation detail; use ਮਾਲਕਬਲਾਕਬਣਾਓ),
+// freeing an element's ਥਾਂ directly with ਵੰਡਛੱਡੋ, writing
+// ਥਾਂ/ਮੁੱਲ fields, or writing the heap block after the
+// element is dropped. The registry makes a duplicate
+// owner harmless, but a direct ਵੰਡਛੱਡੋ followed by reuse
+// of the offset cannot be detected. A disarmed element
+// (allocation/registry failure in ਮਾਲਕਬਲਾਕਬਣਾਓ, or the
+// empty ਮਾਲਕਕੱਢੋ result) may be pushed/stored; dropping
+// it is a counted no-op (no free, no count increment).
+// Generic droppable-element Vec/HashMap, droppable keys,
+// and a droppable-element HashMap are NOT claimed; they
+// need compiler drop glue (nested droppable fields or a
+// droppable raw-pointer inner with defined cleanup), not
+// lib code. Spellings PROPOSED.
+ਬਣਤਰ ਮਾਲਕਬਲਾਕ { ਥਾਂ: ਪੂਰਨ੩੨, ਮੁੱਲ: ਪੂਰਨ੩੨ }
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਾਲਕਰਜਿਸਟਰ: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਾਲਕਸਫਾਈਆਂ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਾਲਕਆਖਰਾ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਫਾਈਸੂਚੀਥਾਂ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਫਾਈਸੂਚੀਲੰਬਾਈ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਫਾਈਸੂਚੀਚਾਲੂ: [ਪੂਰਨ੩੨; 16];
+
+// Destructor: free the owned block exactly once. The
+// registry entry is cleared before the free, so any
+// duplicate owner for the same offset drops as a no-op.
+ਸਫਾਈ ਕੰਮ ਮਾਲਕਬਲਾਕ(ਆਪ: ਮਾਲਕਬਲਾਕ) {
+    ਜੇ ਆਪ.ਥਾਂ < 0 { ਵਾਪਸ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 1024 {
+        ਜੇ ਮਾਲਕਰਜਿਸਟਰ[i] == ਆਪ.ਥਾਂ + 1 {
+            ਮਾਲਕਰਜਿਸਟਰ[i] = 0;
+            ਜੇ ਵੰਡਛੱਡੋ(ਆਪ.ਥਾਂ) {
+                ਮਾਲਕਸਫਾਈਆਂ[0] = ਮਾਲਕਸਫਾਈਆਂ[0] + 1;
+                ਮਾਲਕਆਖਰਾ[0] = ਆਪ.ਮੁੱਲ;
+            }
+            ਵਾਪਸ;
+        }
+        i = i + 1;
+    }
+}
+// New owner of a cells-sized heap block tagged value, or
+// a disarmed owner (ਥਾਂ = -1) on invalid size, allocation
+// failure, or a full 1024-entry live-owner registry (the
+// block is freed again in that case, never leaked).
+ਜਨਤਕ ਕੰਮ ਮਾਲਕਬਲਾਕਬਣਾਓ(cells: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) -> ਮਾਲਕਬਲਾਕ {
+    ਜੇ cells <= 0 { ਵਾਪਸ ਮਾਲਕਬਲਾਕ { ਥਾਂ: -1, ਮੁੱਲ: value }; }
+    ਰੱਖ offset = ਵੰਡਕਰੋ(cells);
+    ਜੇ offset < 0 { ਵਾਪਸ ਮਾਲਕਬਲਾਕ { ਥਾਂ: -1, ਮੁੱਲ: value }; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 1024 && ਮਾਲਕਰਜਿਸਟਰ[i] != 0 { i = i + 1; }
+    ਜੇ i >= 1024 {
+        ਜੇ ਵੰਡਛੱਡੋ(offset) {}
+        ਵਾਪਸ ਮਾਲਕਬਲਾਕ { ਥਾਂ: -1, ਮੁੱਲ: value };
+    }
+    ਮਾਲਕਰਜਿਸਟਰ[i] = offset + 1;
+    ਵਾਪਸ ਮਾਲਕਬਲਾਕ { ਥਾਂ: offset, ਮੁੱਲ: value };
+}
+// Observable exactly-once evidence: how many destructor
+// frees have succeeded, and the ਮੁੱਲ tag of the last one.
+ਜਨਤਕ ਕੰਮ ਮਾਲਕਸਫਾਈਗਿਣਤੀ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਮਾਲਕਸਫਾਈਆਂ[0];
+}
+ਜਨਤਕ ਕੰਮ ਮਾਲਕਆਖਰਾਸਫਾਈਮੁੱਲ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਮਾਲਕਆਖਰਾ[0];
+}
+ਕੰਮ ਸਫਾਈਸੂਚੀਠੀਕ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ h < 0 || h >= 16 || ਸਫਾਈਸੂਚੀਚਾਲੂ[h] != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸਫਾਈਸੂਚੀਥਾਂ[h] < 0 || ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] < 4 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] > 131072 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] & (ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] - 1) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] >= 0
+        && ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] <= ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h];
+}
+// Drop one stored pair by reconstructing its owner; the
+// reconstructed owner drops exactly once at scope exit
+// (registry-guarded, so a stale pair cannot double-free).
+ਕੰਮ ਸਫਾਈਸੂਚੀਇਕਸਾਫ਼(offset: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) {
+    ਰੱਖ e = ਮਾਲਕਬਲਾਕ { ਥਾਂ: offset, ਮੁੱਲ: value };
+    ਜੇ e.ਮੁੱਲ == value {}
+}
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਬਣਾਓ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h = 0;
+    ਜਦਤੱਕ h < 16 && ਸਫਾਈਸੂਚੀਚਾਲੂ[h] == 1 { h = h + 1; }
+    ਜੇ h >= 16 { ਵਾਪਸ -1; }
+    ਰੱਖ offset = ਵੰਡਕਰੋ(8);
+    ਜੇ offset < 0 { ਵਾਪਸ -1; }
+    ਸਫਾਈਸੂਚੀਥਾਂ[h] = offset;
+    ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] = 0;
+    ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] = 4;
+    ਸਫਾਈਸੂਚੀਚਾਲੂ[h] = 1;
+    ਵਾਪਸ h;
+}
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਗਿਣਤੀ(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਠੀਕ(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h];
+}
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਸਮਰੱਥਾਗਿਣਤੀ(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਠੀਕ(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h];
+}
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਹੈ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਸਫਾਈਸੂਚੀਠੀਕ(h) && i >= 0 && i < ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h];
+}
+// Scalar peeks only; no by-value get duplicates an owner.
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਮੁੱਲਲਓ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, fallback: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਹੈ(h, i) { ਵਾਪਸ fallback; }
+    ਵਾਪਸ ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2 + 1];
+}
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਥਾਂਲਓ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, fallback: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਹੈ(h, i) { ਵਾਪਸ fallback; }
+    ਵਾਪਸ ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2];
+}
+// Append, consuming e either way: success transfers the
+// pair to the slot and disarms e; failure (invalid
+// handle, resize allocation failure, capacity ceiling)
+// leaves the Vec unchanged and e drops exactly once.
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਪਾਓ(h: ਪੂਰਨ੩੨, e: ਮਾਲਕਬਲਾਕ) -> ਤਰਕ {
+    ਬਦਲ t = e;
+    ਜੇ !ਸਫਾਈਸੂਚੀਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] >= ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] {
+        ਜੇ ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] > 65536 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ ਨਵੀਂਸਮਰੱਥਾ = ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] * 2;
+        ਰੱਖ ਨਵੀਂਥਾਂ = ਵੰਡਕਰੋ(ਨਵੀਂਸਮਰੱਥਾ * 2);
+        ਜੇ ਨਵੀਂਥਾਂ < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2 {
+            ਢੇਰ[ਨਵੀਂਥਾਂ + i] = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i];
+            i = i + 1;
+        }
+        ਜੇ !ਵੰਡਛੱਡੋ(ਸਫਾਈਸੂਚੀਥਾਂ[h]) {
+            ਜੇ ਵੰਡਛੱਡੋ(ਨਵੀਂਥਾਂ) {}
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਸਫਾਈਸੂਚੀਥਾਂ[h] = ਨਵੀਂਥਾਂ;
+        ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] = ਨਵੀਂਸਮਰੱਥਾ;
+    }
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2] = t.ਥਾਂ;
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2 + 1] = t.ਮੁੱਲ;
+    ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] = ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] + 1;
+    t.ਥਾਂ = -1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Overwrite, consuming e either way: success stores the
+// new pair, disarms e, then drops the old element exactly
+// once; failure drops e and leaves the old element live.
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਰੱਖੋ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, e: ਮਾਲਕਬਲਾਕ) -> ਤਰਕ {
+    ਬਦਲ t = e;
+    ਜੇ !ਸਫਾਈਸੂਚੀਹੈ(h, i) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ ਪੁਰਾਣੀਥਾਂ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2];
+    ਰੱਖ ਪੁਰਾਣਾਮੁੱਲ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2 + 1];
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2] = t.ਥਾਂ;
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2 + 1] = t.ਮੁੱਲ;
+    t.ਥਾਂ = -1;
+    ਸਫਾਈਸੂਚੀਇਕਸਾਫ਼(ਪੁਰਾਣੀਥਾਂ, ਪੁਰਾਣਾਮੁੱਲ);
+    ਵਾਪਸ ਸੱਚ;
+}
+// Remove at i and drop it exactly once; the Vec shifts
+// and shrinks before the destructor runs.
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਹਟਾਓ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਹੈ(h, i) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ ਪੁਰਾਣੀਥਾਂ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2];
+    ਰੱਖ ਪੁਰਾਣਾਮੁੱਲ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2 + 1];
+    ਬਦਲ j = i;
+    ਜਦਤੱਕ j + 1 < ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] {
+        ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + j * 2] = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + (j + 1) * 2];
+        ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + j * 2 + 1] = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + (j + 1) * 2 + 1];
+        j = j + 1;
+    }
+    ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] = ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] - 1;
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2] = -1;
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2 + 1] = 0;
+    ਸਫਾਈਸੂਚੀਇਕਸਾਫ਼(ਪੁਰਾਣੀਥਾਂ, ਪੁਰਾਣਾਮੁੱਲ);
+    ਵਾਪਸ ਸੱਚ;
+}
+// Pop the last element and drop it exactly once.
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਕੱਢੋ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਠੀਕ(h) || ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] = ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] - 1;
+    ਰੱਖ ਪੁਰਾਣੀਥਾਂ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2];
+    ਰੱਖ ਪੁਰਾਣਾਮੁੱਲ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2 + 1];
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2] = -1;
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2 + 1] = 0;
+    ਸਫਾਈਸੂਚੀਇਕਸਾਫ਼(ਪੁਰਾਣੀਥਾਂ, ਪੁਰਾਣਾਮੁੱਲ);
+    ਵਾਪਸ ਸੱਚ;
+}
+// Move the last element back out as a live owner; the
+// slot is cleared first. Empty/invalid: disarmed owner.
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਮਾਲਕਕੱਢੋ(h: ਪੂਰਨ੩੨) -> ਮਾਲਕਬਲਾਕ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਠੀਕ(h) || ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] == 0 {
+        ਵਾਪਸ ਮਾਲਕਬਲਾਕ { ਥਾਂ: -1, ਮੁੱਲ: -1 };
+    }
+    ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] = ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] - 1;
+    ਰੱਖ ਪੁਰਾਣੀਥਾਂ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2];
+    ਰੱਖ ਪੁਰਾਣਾਮੁੱਲ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2 + 1];
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2] = -1;
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2 + 1] = 0;
+    ਵਾਪਸ ਮਾਲਕਬਲਾਕ { ਥਾਂ: ਪੁਰਾਣੀਥਾਂ, ਮੁੱਲ: ਪੁਰਾਣਾਮੁੱਲ };
+}
+// Clear: length is 0 before any destructor runs, elements
+// drop in reverse order, capacity is kept. Clearing an
+// empty Vec is ਸੱਚ and drops nothing.
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਸਾਫ਼(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ n = ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h];
+    ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] = 0;
+    ਬਦਲ i = n - 1;
+    ਜਦਤੱਕ i >= 0 {
+        ਰੱਖ ਪੁਰਾਣੀਥਾਂ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2];
+        ਰੱਖ ਪੁਰਾਣਾਮੁੱਲ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2 + 1];
+        ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2] = -1;
+        ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2 + 1] = 0;
+        ਸਫਾਈਸੂਚੀਇਕਸਾਫ਼(ਪੁਰਾਣੀਥਾਂ, ਪੁਰਾਣਾਮੁੱਲ);
+        i = i - 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Free: the handle is deactivated before any destructor
+// runs, elements drop in reverse order, then the region
+// is freed. Double free / use-after-free is ਝੂਠ and drops
+// nothing.
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਛੱਡੋ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ region = ਸਫਾਈਸੂਚੀਥਾਂ[h];
+    ਰੱਖ n = ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h];
+    ਸਫਾਈਸੂਚੀਚਾਲੂ[h] = 0;
+    ਸਫਾਈਸੂਚੀਥਾਂ[h] = -1;
+    ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] = 0;
+    ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] = 0;
+    ਬਦਲ i = n - 1;
+    ਜਦਤੱਕ i >= 0 {
+        ਰੱਖ ਪੁਰਾਣੀਥਾਂ = ਢੇਰ[region + i * 2];
+        ਰੱਖ ਪੁਰਾਣਾਮੁੱਲ = ਢੇਰ[region + i * 2 + 1];
+        ਢੇਰ[region + i * 2] = -1;
+        ਢੇਰ[region + i * 2 + 1] = 0;
+        ਸਫਾਈਸੂਚੀਇਕਸਾਫ਼(ਪੁਰਾਣੀਥਾਂ, ਪੁਰਾਣਾਮੁੱਲ);
+        i = i - 1;
+    }
+    ਵਾਪਸ ਵੰਡਛੱਡੋ(region);
+}
+// ==== END s8-dropcont (v0.12-45) ====

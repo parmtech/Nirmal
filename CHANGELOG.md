@@ -5,6 +5,25 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Droppable-element container (v0.12-45, CI pending):
+  lib/alloc slice 8 `ਸਫਾਈਸੂਚੀ` (spellings PROPOSED), a
+  resizing 16-instance handle Vec over the static heap
+  for the concrete droppable element `ਮਾਲਕਬਲਾਕ`, a
+  move-only owner of one heap block whose registry-guarded
+  `ਸਫਾਈ` destructor frees it exactly once (disarmed and
+  duplicate owners are counted no-ops; drop count/tag are
+  observable). Push/set consume the element either way —
+  success transfers the plain (offset, tag) pair to the
+  slot and disarms the moved-in owner, failure drops the
+  element exactly once with the Vec unchanged — and
+  overwrite/remove/pop/clear/free drop stored elements
+  exactly once (reverse order on clear/free), take moves
+  an owner back out, peeks are scalar-only. Generic
+  droppable-element Vec/HashMap and droppable keys are
+  not claimed: the checker rejects droppable nesting,
+  storage elements, enum payloads and raw-pointer inners
+  on every route, so generic drop glue needs compiler
+  support, not lib code. See `docs/ALLOC-LIB.md`.
 - Native-backend closure-pair parity (v0.12-44, CI pending):
   the Nirmal-written x86-64 backend now compiles closures
   slice 1 from emitter IR — `{code pointer, i32 capture}`
