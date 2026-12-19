@@ -7361,7 +7361,8 @@ mod tests {
             // Call arity: captures are not call arguments.
             ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਵਾਪਸ c(1, 2); }", "argument"),
         ] {
-            reject(bad, needle);
+            let err = check_source(bad).unwrap_err();
+            assert!(err.contains(needle), "needle {needle:?} err {err}");
         }
     }
 }
