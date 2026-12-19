@@ -5,6 +5,28 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Resizing text-key HashMap (v0.12-41, CI pending):
+  lib/alloc slice 8 `ਲਿਖਤਵਧਦੀਨਕਸ਼ਾ<V>` (spelling
+  PROPOSED), the resizing counterpart of the bounded
+  `ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>`. 8-instance handle API mirroring
+  `ਵਧਦੀਨਕਸ਼ਾ<K, V>`
+  (`ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਬਣਾਓ/ਪਾਓ/ਲਓ/ਹੈ/ਹਟਾਓ/ਸਾਫ਼/ਗਿਣਤੀ/
+  ਸਮਰੱਥਾਗਿਣਤੀ/ਛੱਡੋ<V>`), initial capacity 16,
+  doubling resize+rehash at 70% load counting
+  tombstones to a 32768-slot ceiling, open addressing.
+  Keys are ਲਿਖਤ by byte equality (djb2 byte hash);
+  values are scalar (including ਤਰਕ), ਲਿਖਤ, or plain
+  ਬਣਤਰ, copied whole. Storage is three parallel
+  `ਯਾਦਵੰਡ` arrays (states/keys/values) coordinated on
+  resize with rollback; fail-closed invalid handle,
+  wrong-size V, corrupt slot state, allocation
+  failure, ceiling and full handle table. Keys are
+  borrowed views: the caller keeps key bytes alive
+  while an entry is in the map — owned key copying is
+  impossible at library level today and is not
+  claimed. Droppable/ਸੀਬਣਤਰ V is checker-rejected;
+  hosted-allocation backing, so no freestanding/kernel
+  claim. See `docs/ALLOC-LIB.md` slice 8.
 - Formatter slice 6 (v0.12-43, CI pending): comment
   attachment canonicalization + preservation on top
   of slices 1+2+3+4+5. Every comment is classified

@@ -5188,6 +5188,76 @@ mod tests {
     }
 
     #[test]
+    fn alloc_resizing_text_key_map_ownership() {
+        // lib/alloc slice 8 (v0.12-41) ਲਿਖਤਵਧਦੀਨਕਸ਼ਾ<V>
+        // shape: parallel *ਬਦਲ ਲਿਖਤ key array + *ਬਦਲ V
+        // value array over ਯਾਦਵੰਡ, whole-value slot
+        // store. A scalar, ਲਿਖਤ (borrowed view) or
+        // plain-struct value is valid; a droppable or
+        // ਸੀਬਣਤਰ value rejects at instantiation through
+        // the *ਬਦਲ V inner validation, so no value
+        // destructor is skipped or run twice.
+        valid(
+            "ਕੰਮ ਵੰਡੋ<T>(n: ਕੁਦਰਤੀਆਕਾਰ) -> *ਬਦਲ T { \
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(n); \
+                 ਮਿਲਾਨ r { \
+                     ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); } } \
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ ਖਾਲੀਪਤਾ; } \
+                 } } \
+             ਕੰਮ ਪਾਓ<V>(slot: ਪੂਰਨ੩੨, key: ਲਿਖਤ, value: V) -> ਤਰਕ { \
+                 ਰੱਖ keys = ਵੰਡੋ<ਲਿਖਤ>(256); \
+                 ਰੱਖ values = ਵੰਡੋ<V>(256); \
+                 ਜੇ keys == ਖਾਲੀਪਤਾ || values == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; } \
+                 ਅਸੁਰੱਖਿਅਤ { \
+                     ਰੱਖ kq = keys + slot; *kq = key; \
+                     ਰੱਖ vq = values + slot; *vq = value; \
+                 } \
+                 ਵਾਪਸ ਸੱਚ; } \
+             ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਜੇ ਪਾਓ<ਪੂਰਨ੩੨>(0, \"ਅ\", 42) && ਪਾਓ<ਲਿਖਤ>(1, \"ਅ\", \"ਨਿਰਮਲ\") \
+                     && ਪਾਓ<ਬਿੰਦੂ>(2, \"ਅ\", ਬਿੰਦੂ { x: 40, y: 2 }) \
+                     && ਪਾਓ<ਤਰਕ>(3, \"ਅ\", ਸੱਚ) { ਵਾਪਸ 42; } \
+                 ਵਾਪਸ 0; }",
+        );
+        for bad in [
+            // Droppable value.
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਕੰਮ ਵੰਡੋ<T>(n: ਕੁਦਰਤੀਆਕਾਰ) -> *ਬਦਲ T { \
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(n); \
+                 ਮਿਲਾਨ r { \
+                     ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); } } \
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ ਖਾਲੀਪਤਾ; } \
+                 } } \
+             ਕੰਮ ਪਾਓ<V>(slot: ਪੂਰਨ੩੨, key: ਲਿਖਤ, value: V) -> ਤਰਕ { \
+                 ਰੱਖ values = ਵੰਡੋ<V>(256); \
+                 ਜੇ values == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; } \
+                 ਅਸੁਰੱਖਿਅਤ { ਰੱਖ vq = values + slot; *vq = value; } \
+                 ਵਾਪਸ ਲੰਬਾਈ(key) >= 0; } \
+             ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { \
+                 ਵਾਪਸ ਪਾਓ<ਸਾਧਨ>(0, \"ਅ\", ਸਾਧਨ { ਮੁੱਲ: 1 }); }",
+            // ਸੀਬਣਤਰ value.
+            "ਸੀਬਣਤਰ ਜੋੜੀ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਵੰਡੋ<T>(n: ਕੁਦਰਤੀਆਕਾਰ) -> *ਬਦਲ T { \
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(n); \
+                 ਮਿਲਾਨ r { \
+                     ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); } } \
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ ਖਾਲੀਪਤਾ; } \
+                 } } \
+             ਕੰਮ ਪਾਓ<V>(slot: ਪੂਰਨ੩੨, key: ਲਿਖਤ, value: V) -> ਤਰਕ { \
+                 ਰੱਖ values = ਵੰਡੋ<V>(256); \
+                 ਜੇ values == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; } \
+                 ਅਸੁਰੱਖਿਅਤ { ਰੱਖ vq = values + slot; *vq = value; } \
+                 ਵਾਪਸ ਲੰਬਾਈ(key) >= 0; } \
+             ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { \
+                 ਵਾਪਸ ਪਾਓ<ਜੋੜੀ>(0, \"ਅ\", ਜੋੜੀ { x: 40, y: 2 }); }",
+        ] {
+            reject(bad, "plain ਬਣਤਰ");
+        }
+    }
+
+    #[test]
     fn v05_enum_match_subset() {
         // ਚੋਣ tagged union + ਮਿਲਾਨ exhaustive match; ਚੁਣਾਅ/ਮਿਲਾਨ
         // dialect aliases resolve to the same canonical meaning.

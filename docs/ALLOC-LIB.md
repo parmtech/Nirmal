@@ -462,8 +462,9 @@ byte equality and a byte hash. Spellings PROPOSED.
   full-slot count differing from the stored count;
   every operation validates all three) return the map
   unchanged / fallback / ਝੂਠ / -1. This is bounded, not
-  resizing: a resizing text-key map is not claimed in
-  this slice (see above).
+  resizing: a resizing text-key map was not claimed in
+  this slice (see above); slice 8 below
+  (v0.12-41) adds it.
 
 Tests: `alloc_test.nirmal` cases 233–340 (resizing
 ਪੂਰਨ੬੪ map 500 entries across rehashes, update/remove/
@@ -572,8 +573,10 @@ overflow nor wrap.
   but can never read/write out of bounds. Freed handles
   may be reused (same discipline as ਵੈਕ), so a stale
   handle can alias a later Vec.
-- Not claimed: resizing text/struct HashMap (slice 6
-  forms unchanged), `[struct; N]` storage, safe
+- Not claimed in this slice: resizing text/struct
+  HashMap (slice 6 forms unchanged; the resizing
+  text-key form lands in slice 8 below, v0.12-41),
+  `[struct; N]` storage, safe
   `&ਬਦਲ T` references, C ABI for the cast/Vec, native
   parity, and any speed claim.
 
@@ -592,4 +595,133 @@ forge, pointer-to-i32, text-value, droppable/ਸੀਬਣਤਰ
 inner, no-context, arity and free-of-struct-pointer
 rejects), LLVM test `v01238_pointer_cast_lowering`,
 differential `ptr-cast-*` cases above. Slice-7 CI
+result pending; no pass claimed here.
+
+## Resizing text-key HashMap ਲਿਖਤਵਧਦੀਨਕਸ਼ਾ<V> (slice 8, v0.12-41)
+
+`ਲਿਖਤਵਧਦੀਨਕਸ਼ਾ<V>` in `lib/alloc/alloc.nirmal`: the
+resizing counterpart of the bounded
+`ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>` (slice 6), built on the slice-7
+allocation pattern. Handle API mirrors
+`ਵਧਦੀਨਕਸ਼ਾ<K, V>`: 8 instances, handle = index (-1 on
+failure), initial capacity 16 slots, open addressing
+(+1 probing), doubling resize+rehash at 70% load
+counting tombstones, per-slot state 0 empty / 1 full /
+2 tombstone, capacity ceiling 32768 slots. API:
+`ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਬਣਾਓ<V>()`,
+`ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਾਓ<V>` (insert or update),
+`ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਲਓ<V>(h, key, fallback)`,
+`ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹੈ<V>`, `ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹਟਾਓ<V>`,
+`ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਸਾਫ਼<V>` (capacity kept),
+`ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਗਿਣਤੀ<V>`,
+`ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਸਮਰੱਥਾਗਿਣਤੀ<V>`,
+`ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਛੱਡੋ<V>`. Spellings PROPOSED. Storage
+is three parallel `ਯਾਦਵੰਡ` allocations per map (slot
+states, key views, values), coordinated on resize
+with rollback — if any of the three new allocations
+fails, the ones already made are freed and the map is
+unchanged and usable. Backing is hosted allocation,
+not the static heap, so this form is **not
+freestanding-safe** and makes no kernel claim; the
+bounded form keeps that property. No filler V is
+needed (contrast the bounded form): uninitialized
+key/value slots are never read, because only full
+slots are read and a slot's key and value are written
+before its state becomes full.
+
+- Keys are ਲਿਖਤ, identity by byte equality — equal
+  bytes under different views are the same key, a
+  prefix is a different key, `""` is valid. Hash is
+  the same djb2-style byte hash as the bounded form
+  (lib/core `ਕੋਰਹੈਸ਼` constants), folded by the
+  power-of-two capacity mask; deterministic, no
+  HashDoS or iteration-order claim.
+- **Key lifetime contract — borrowed views, stated
+  plainly.** Key views are copied by value into the
+  key array; the container never owns, frees or
+  writes the key bytes, and it cannot copy them:
+  there is no library-level way to build a ਲਿਖਤ view
+  over owned bytes (no pointer-to-ਲਿਖਤ construction;
+  the `ਜਾਂਚਬਦਲੀ` pointer cast is raw↔raw / raw↔usize
+  only), so owned-key copying is impossible in this
+  slice and is not claimed. The caller must keep
+  every inserted key's bytes alive and unmodified
+  while the entry is in the map (until remove/clear/
+  free, or an update of that key, which replaces the
+  stored view with the update call's view). Literals
+  and views into longer-lived text satisfy this; a
+  view into a buffer the caller then frees or
+  overwrites dangles, the checker cannot see it
+  (ਲਿਖਤ has no lifetime tracking), and lookups then
+  compare against whatever bytes the view now points
+  at — caller misuse in the same class as a stale
+  handle, never a silent container copy. Same
+  contract as bounded-map keys/values, stated here
+  because a resizing map typically outlives a bounded
+  by-value one.
+- Value V: any scalar (including ਤਰਕ), ਲਿਖਤ
+  (borrowed view, same lifetime contract), or a plain
+  (non-droppable, non-ਸੀਬਣਤਰ) ਬਣਤਰ, copied whole by
+  value on insert/update/resize/get; a ਲਿਖਤ or
+  raw-pointer struct field is a view/address copy,
+  never owned or written through. A droppable
+  (ਸਫਾਈ) or ਸੀਬਣਤਰ V is rejected by the checker at
+  instantiation (the `*ਬਦਲ V` helper types validate
+  the inner), so no value destructor is skipped or
+  run twice; destructor-correct droppable values are
+  not claimed. ਚੋਣ/reference/raw-pointer V has no
+  `*ਬਦਲ V` spelling and is not claimed.
+- Fail closed, never a trap: every operation
+  validates the handle (range, active, all three
+  array addresses non-null, stored `ਆਕਾਰ(V)` matches,
+  capacity a power of two in 16..=32768,
+  count/tombstones within capacity), a slot state
+  outside 0..=2 on a probe path fails the operation
+  closed, and resize/clear first audit the whole
+  table (states in range, full/tombstone counts
+  exact) and fail closed on a corrupt table with the
+  map unchanged. There is no public writable access
+  to the arrays, so corrupt state is reachable only
+  through unsafe misuse or a stale handle;
+  duplicate-key-behind-an-empty-slot detection is not
+  claimed (lookup stops at the first empty slot, as
+  in `ਵਧਦੀਨਕਸ਼ਾ`). Missing-key get/contains/remove, a
+  negative-length key, a resize the allocator cannot
+  serve or that would pass the 32768 ceiling (a put
+  of a new key then fails with the map unchanged;
+  updating an existing key still works), a full
+  8-instance handle table, and any operation on an
+  invalid handle are explicit ਝੂਠ/-1/fallback. Free
+  is exact (deactivated and addresses cleared before
+  release): double free, use-after-free and
+  wrong-size-V free are ਝੂਠ (the arrays leak rather
+  than freeing on a corrupt handle). A same-size
+  different V is misuse (reinterprets whole values,
+  never out of bounds), and freed handles may be
+  reused, so a stale handle can alias a later map —
+  both as in the earlier resizing forms.
+- Not claimed: owned/copied key bytes, droppable or
+  ਚੋਣ values, resizing struct-key HashMap,
+  freestanding/kernel backing, iteration, C ABI,
+  native parity, emitter compilation of lib/alloc,
+  and any speed claim.
+
+Tests: `alloc_test.nirmal` cases 406–550 (empty/
+prefix/byte-equal-different-view keys, update in
+place, missing-key explicit, same-hash collision
+chain k11–k66 with remove-from-middle past the
+tombstone and reinsert, multilingual keys, long key
+with prefix/last-byte negatives, instance isolation,
+500 distinct window-view keys across rehashes to
+capacity 1024 with update/remove-half/reinsert
+verification, clear-keeps-capacity and reuse,
+tombstone-heavy churn 100 fill / 90 remove / 200
+refill, text/struct/nested-struct/ਪੂਰਨ੬੪/ਤਰਕ values,
+invalid handles on every operation, wrong-size V
+fail-closed with the map unchanged,
+double-free/use-after-free, freed-handle reuse, full
+8-instance table with the 9th create explicit -1),
+checker test `alloc_resizing_text_key_map_ownership`
+(scalar/text/struct/ਤਰਕ value miniature valid;
+droppable and ਸੀਬਣਤਰ value rejected). Slice-8 CI
 result pending; no pass claimed here.
