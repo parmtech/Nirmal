@@ -1453,15 +1453,9 @@ fn ty(t: Ty) -> &'static str {
             // Closure pair {worker ptr, capture} (v0.12-39).
             Ty::Closure(_) => {
                 if matches!(t.closure_sig(), Some((Ty::Text, _, _))) {
-<<<<<<< s7-merged3/llvm2.rs
-                    "{ ptr, %text}"
-                } else {
-                    "{ ptr, i32}"
-=======
                     "{ ptr, %text }"
                 } else {
                     "{ ptr, i32 }"
->>>>>>> s7-closure/compiler/src/llvm.rs
                 }
             }
             _ => "%text",
