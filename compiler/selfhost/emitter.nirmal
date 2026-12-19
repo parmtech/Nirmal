@@ -10337,8 +10337,21 @@
                 ਕੰਮਰੁਕਾਵਟ[target] == 1 { ਵਾਪਸ ਝੂਠ; }
             foreign_alias[target] = i + 1;
         } ਨਹੀਂਤਾਂ {
-            ਜੇ ਕੰਮਪੈਰਾਮ[target] != 1 || ਕੰਮਪੈਰਾਮਕਿਸਮ[target * 256] != 0 ||
-                ਕੰਮਵਾਪਸੀ[target] != 0 || ਕੰਮਰੁਕਾਵਟ[target] == 1 { ਵਾਪਸ ਝੂਠ; }
+            // Phase 2 exports beyond i32->i32, stage0 barabar: scalar
+            // params (codes 0,4-15 except bool 1/text 2) + scalar ya
+            // unit (3) result. Bool/text/struct/enum/ref/raw/fn-ptr/
+            // DMA C ABI hale defined nahi, guess banned.
+            ਜੇ ਕੰਮਰੁਕਾਵਟ[target] == 1 { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ ਵਾਪਸੀਕੋਡ = ਕੰਮਵਾਪਸੀ[target];
+            ਜੇ ਵਾਪਸੀਕੋਡ != 3 && (ਵਾਪਸੀਕੋਡ == 1 || ਵਾਪਸੀਕੋਡ == 2 ||
+                ਵਾਪਸੀਕੋਡ > 15) { ਵਾਪਸ ਝੂਠ; }
+            ਬਦਲ ਪੈਰਾਮਸੂਚਕ = 0;
+            ਜਦਤੱਕ ਪੈਰਾਮਸੂਚਕ < ਕੰਮਪੈਰਾਮ[target] {
+                ਰੱਖ ਪੈਰਾਮਕੋਡ = ਕੰਮਪੈਰਾਮਕਿਸਮ[target * 256 + ਪੈਰਾਮਸੂਚਕ];
+                ਜੇ ਪੈਰਾਮਕੋਡ == 1 || ਪੈਰਾਮਕੋਡ == 2 || ਪੈਰਾਮਕੋਡ == 3 ||
+                    ਪੈਰਾਮਕੋਡ > 15 { ਵਾਪਸ ਝੂਠ; }
+                ਪੈਰਾਮਸੂਚਕ = ਪੈਰਾਮਸੂਚਕ + 1;
+            }
             j = 0;
             ਜਦਤੱਕ j < i {
                 ਜੇ !foreign_binding[j] && binding_target[j] == target { ਵਾਪਸ ਝੂਠ; }
@@ -10360,11 +10373,47 @@
         }
         ਰੱਖ spec = ਦਲੀਲ(binding_argument[i]);
         ਰੱਖ alias_start = binding_split[i] + 1;
-        ਲਿਖੋ("\ndefine i32 @nirmal_export_");
+        ਰੱਖ target = binding_target[i];
+        ਲਿਖੋ("\ndefine ");
+        ਕਿਸਮਨਾਂਛਾਪੋ(ਕੰਮਵਾਪਸੀ[target]);
+        ਲਿਖੋ(" @nirmal_export_");
         ਲਿਖੋ(ਟੁਕੜਾ(spec, alias_start, ਲੰਬਾਈ(spec) - alias_start));
-        ਲਿਖੋ("(i32 %arg) noredzone nounwind {\n  %result = call i32 ");
-        ਕੰਮਨਾਂਛਾਪੋ(s, binding_target[i]);
-        ਲਿਖੋ("(i32 %arg)\n  ret i32 %result\n}\n");
+        ਲਿਖੋ("(");
+        ਬਦਲ ਪੈਰਾਮਸੂਚਕ = 0;
+        ਜਦਤੱਕ ਪੈਰਾਮਸੂਚਕ < ਕੰਮਪੈਰਾਮ[target] {
+            ਜੇ ਪੈਰਾਮਸੂਚਕ > 0 { ਲਿਖੋ(", "); }
+            ਕਿਸਮਨਾਂਛਾਪੋ(ਕੰਮਪੈਰਾਮਕਿਸਮ[target * 256 + ਪੈਰਾਮਸੂਚਕ]);
+            ਲਿਖੋ(" %arg");
+            ਜੇ !(ਕੰਮਪੈਰਾਮ[target] == 1 && ਕੰਮਪੈਰਾਮਕਿਸਮ[target * 256] == 0 &&
+                ਕੰਮਵਾਪਸੀ[target] == 0) { ਸੰਖਿਆਛਾਪੋ(ਪੈਰਾਮਸੂਚਕ); }
+            ਪੈਰਾਮਸੂਚਕ = ਪੈਰਾਮਸੂਚਕ + 1;
+        }
+        ਲਿਖੋ(") noredzone nounwind {\n");
+        ਜੇ ਕੰਮਵਾਪਸੀ[target] == 3 {
+            ਲਿਖੋ("  call void ");
+        } ਨਹੀਂਤਾਂ {
+            ਲਿਖੋ("  %result = call ");
+            ਕਿਸਮਨਾਂਛਾਪੋ(ਕੰਮਵਾਪਸੀ[target]);
+            ਲਿਖੋ(" ");
+        }
+        ਕੰਮਨਾਂਛਾਪੋ(s, target);
+        ਲਿਖੋ("(");
+        ਪੈਰਾਮਸੂਚਕ = 0;
+        ਜਦਤੱਕ ਪੈਰਾਮਸੂਚਕ < ਕੰਮਪੈਰਾਮ[target] {
+            ਜੇ ਪੈਰਾਮਸੂਚਕ > 0 { ਲਿਖੋ(", "); }
+            ਕਿਸਮਨਾਂਛਾਪੋ(ਕੰਮਪੈਰਾਮਕਿਸਮ[target * 256 + ਪੈਰਾਮਸੂਚਕ]);
+            ਲਿਖੋ(" %arg");
+            ਜੇ !(ਕੰਮਪੈਰਾਮ[target] == 1 && ਕੰਮਪੈਰਾਮਕਿਸਮ[target * 256] == 0 &&
+                ਕੰਮਵਾਪਸੀ[target] == 0) { ਸੰਖਿਆਛਾਪੋ(ਪੈਰਾਮਸੂਚਕ); }
+            ਪੈਰਾਮਸੂਚਕ = ਪੈਰਾਮਸੂਚਕ + 1;
+        }
+        ਜੇ ਕੰਮਵਾਪਸੀ[target] == 3 {
+            ਲਿਖੋ(")\n  ret void\n}\n");
+        } ਨਹੀਂਤਾਂ {
+            ਲਿਖੋ(")\n  ret ");
+            ਕਿਸਮਨਾਂਛਾਪੋ(ਕੰਮਵਾਪਸੀ[target]);
+            ਲਿਖੋ(" %result\n}\n");
+        }
         i = i + 1;
     }
 }

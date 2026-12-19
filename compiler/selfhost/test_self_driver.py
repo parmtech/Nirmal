@@ -107,7 +107,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     assert subprocess.check_output(["nm", "-u", boot_obj]) == b""
 
     for i, invalid in enumerate((
-        ("ਨਤੀਜਾ",), ("ਨਤੀਜਾ=1bad",), ("ਅਣਜਾਣ=probe",), ("ਗ਼ਲਤ=probe",),
+        ("ਨਤੀਜਾ",), ("ਨਤੀਜਾ=1bad",), ("ਅਣਜਾਣ=probe",),
         ("ਨਤੀਜਾ=same", "ਦੂਜਾ=same"), ("ਨਤੀਜਾ=first", "ਨਤੀਜਾ=second"),
     )):
         target = work / f"bad-export-{i}.o"
