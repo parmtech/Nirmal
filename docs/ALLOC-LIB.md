@@ -21,11 +21,39 @@ Spellings PROPOSED.
   HashSet wrappers `ਸਮੂਹਪਾਓ/ਸਮੂਹਹੈ/ਸਮੂਹਹਟਾਓ` over a map
   handle. Deterministic hash; no HashDoS claim.
 
-Element/key/value are ਪੂਰਨ੩੨ in this slice. Generic-over-T
-containers need raw-pointer struct fields and text/aggregate
-ownership, which do not exist yet — recorded future work,
-not silently assumed. Destructor-correctness is trivial for
-ਪੂਰਨ੩੨ elements; droppable elements are not claimed.
+Element/key/value are ਪੂਰਨ੩੨ in this slice.
+
+## Aggregate fields + ownership (Phase 5)
+
+Struct fields may now be scalar, raw pointer (`*T`/`*ਬਦਲ T`,
+copyable, may be ਖਾਲੀਪਤਾ, deref only in ਅਸੁਰੱਖਿਅਤ), text
+(ਲਿਖਤ borrowed view: copying the aggregate copies the view,
+no ownership transfer, the aggregate never frees it), or
+another struct by value (nesting). Ownership rules, fail
+closed in checker and selfhost emitter:
+
+- Reference (`&T`), DMA, enum and unit fields are rejected;
+  their lifetime/ownership rules are not defined for
+  aggregates yet.
+- A droppable (ਸਫਾਈ) struct cannot be nested by value, so
+  destruction can never run twice through a copied outer
+  value. An outer ਸਫਾਈ owner may hold raw/text fields; its
+  destructor owns their cleanup, and the owner is move-only.
+- Recursive nesting (direct or indirect) is rejected
+  (infinite size); linked aggregates use a raw-pointer field.
+- Nested struct field inside a ਸੀਬਣਤਰ is rejected until the
+  inner C layout is defined there; raw (8/8) and text
+  (16/8) C-layout field sizes are defined, but raw/text
+  fields are never C-ABI export-classifiable (fail closed
+  at any size, including >16B).
+- Generic structs instantiate over text and over structs
+  (`ਜੋੜਾ<ਲਿਖਤ>`, `ਜੋੜਾ<ਅੰਦਰ>` in the fixture), which is
+  the enabling step for generic-over-T containers; the
+  container API itself (resizing Vec<T>/HashMap<K,V> with
+  destructor-correct elements) is the next slice and is
+  not claimed yet. Destructor-correctness for ਪੂਰਨ੩੨
+  elements remains trivial; droppable elements are not
+  claimed.
 
 Evidence: `alloc_test.nirmal` exit 42 at -O0/-O2 in CI
 (multi-instance isolation, vec resize to 1000, map resize/

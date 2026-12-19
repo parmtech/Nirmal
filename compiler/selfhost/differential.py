@@ -1032,6 +1032,9 @@ def main():
         "hosted-time": M % 'ਜੇ ਸਮਾਂ() < 1700000000 { ਵਾਪਸ 1; } ਰੱਖ t = ਇਕਸਾਰਨੈਨੋ(); ਜੇ t < 0 { ਵਾਪਸ 2; } ਜੇ ਸੌਂਵੋ(1) != 0 { ਵਾਪਸ 3; } ਜੇ ਇਕਸਾਰਨੈਨੋ() < t { ਵਾਪਸ 4; } ਜੇ ਸੌਂਵੋ(-1) != -1 { ਵਾਪਸ 5; } ਵਾਪਸ 42;',
         "hosted-random-pid": M % 'ਬਦਲ i = 0; ਜਦਤੱਕ i < 32 { ਰੱਖ b = ਬੇਤਰਤੀਬਬਾਈਟ(); ਜੇ b < 0 || b > 255 { ਵਾਪਸ 1; } i = i + 1; } ਜੇ ਪ੍ਰਕਿਰਿਆਪਛਾਣ() <= 0 { ਵਾਪਸ 2; } ਵਾਪਸ 42;',
         "hosted-process": M % 'ਜੇ ਹੁਕਮਚਲਾਓ("/bin/true", "") != 0 { ਵਾਪਸ 1; } ਜੇ ਹੁਕਮਚਲਾਓ("/bin/false", "") != 1 { ਵਾਪਸ 2; } ਜੇ ਹੁਕਮਚਲਾਓ("/nonexistent/nirmal-xyz", "") != -1 { ਵਾਪਸ 3; } ਵਾਪਸ 42;',
+        "aggregate-fields": 'ਬਣਤਰ ਅੰਦਰ { x: ਪੂਰਨ੩੨ }\n' + 'ਬਣਤਰ ਬਾਹਰ { s: ਲਿਖਤ, p: *ਬਦਲ ਕੁਦਰਤੀ੮, inner: ਅੰਦਰ }\n' + M % 'ਰੱਖ b = ਬਾਹਰ { s: "ਪੰ", p: ਖਾਲੀਪਤਾ, inner: ਅੰਦਰ { x: 36 } }; ਜੇ b.p != ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; } ਵਾਪਸ b.inner.x + ਲੰਬਾਈ(b.s);',
+        "aggregate-recursive": 'ਬਣਤਰ ਗੋਲ { next: ਗੋਲ }\n' + M % 'ਵਾਪਸ 42;',
+        "aggregate-ref-field": 'ਬਣਤਰ ਬੁਰਾ { r: &ਪੂਰਨ੩੨ }\n' + M % 'ਵਾਪਸ 42;',
         "hosted-env-arity": M % 'ਰੱਖ e = ਵਾਤਾਵਰਨ(); ਵਾਪਸ 42;',
         "hosted-sleep-type": M % 'ਰੱਖ s = ਸੌਂਵੋ("x"); ਵਾਪਸ 42;',
         "adjacent": M % 'ਲਿਖੋ("a" "b"); ਵਾਪਸ 42;',
@@ -1042,7 +1045,9 @@ def main():
                      "c1-80", "c1-85", "c1-9f", "char-del",
                      "char-c1", "raw-string", "esc-squote",
                      "esc-a", "multiline", "adjacent",
-                     "hosted-env-arity", "hosted-sleep-type"}
+                     "hosted-env-arity", "hosted-sleep-type",
+                     "aggregate-recursive",
+                     "aggregate-ref-field"}
     def _synth_string_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item

@@ -445,6 +445,10 @@ impl StructDecl {
                 Ty::Bool => (1, 1),
                 Ty::Char | Ty::F32 => (4, 4),
                 Ty::F64 => (8, 8),
+                // Raw pointer field: native pointer.
+                t if t.is_raw() => (8, 8),
+                // Text field: {ptr, i32} view, tail-padded to 16.
+                Ty::Text => (16, 8),
                 _ => {
                     let bytes = ty.int_info().map_or(8, |(_, w)| (w / 8) as u64);
                     (bytes, bytes)

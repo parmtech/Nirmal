@@ -823,20 +823,73 @@ pub fn check_module(
         }
         remaining -= array.len;
     }
-    // Struct declarations: nominal, scalar fields only in this
-    // subset (copyable aggregate, native layout, no allocation).
-    for decl in structs {
+    // Struct declarations: nominal aggregates. Fields may be
+    // scalar, raw pointer, text (borrowed view, no ownership
+    // transfer, never freed by the aggregate), or another
+    // struct (by-value nesting). References, DMA tokens, enums
+    // and unit fields stay rejected: their ownership/lifetime
+    // rules are not defined for aggregates yet. A droppable
+    // (ਸਫਾਈ) struct as a field is rejected so destruction can
+    // never run twice through a copied outer value; an outer
+    // ਸਫਾਈ owner may hold raw/text fields and its destructor
+    // owns their cleanup. Recursive nesting (direct or
+    // indirect) is rejected: infinite size, never guessed.
+    for (index, decl) in structs.iter().enumerate() {
         if arrays.contains_key(decl.name.as_str()) {
             return Err(format!("struct '{}' conflicts with storage", decl.name));
         }
         for (field, ty) in &decl.fields {
-            if !(ty.is_numeric() || matches!(ty, Ty::Bool | Ty::Char)) {
+            let ok = ty.is_numeric()
+                || matches!(ty, Ty::Bool | Ty::Char | Ty::Text)
+                || ty.is_raw()
+                || matches!(ty, Ty::Struct(i) if (*i as usize) < structs.len());
+            if !ok {
                 return Err(format!(
-                    "struct '{}' field '{field}' has unsupported type {} (scalar fields only in this subset)",
+                    "struct '{}' field '{field}' has unsupported type {} (scalar, raw-pointer, text or struct fields only in this subset)",
                     decl.name,
                     spelling(*ty)
                 ));
             }
+            if decl.c_layout && matches!(ty, Ty::Struct(_)) {
+                return Err(format!(
+                    "struct '{}' field '{field}': nested struct field in a ਸੀਬਣਤਰ is not supported yet (C layout of the inner aggregate is not defined here)",
+                    decl.name
+                ));
+            }
+            if let Ty::Struct(i) = ty {
+                if structs[*i as usize].has_drop {
+                    return Err(format!(
+                        "struct '{}' field '{field}' is droppable struct '{}': ਸਫਾਈ aggregates cannot be nested by value in this subset",
+                        decl.name, structs[*i as usize].name
+                    ));
+                }
+            }
+        }
+        // Cycle check: DFS from this struct over struct fields.
+        fn reaches(
+            structs: &[StructDecl],
+            from: usize,
+            target: usize,
+            seen: &mut [bool],
+        ) -> bool {
+            if seen[from] {
+                return false;
+            }
+            seen[from] = true;
+            structs[from].fields.iter().any(|(_, ty)| match ty {
+                Ty::Struct(i) => {
+                    *i as usize == target
+                        || reaches(structs, *i as usize, target, seen)
+                }
+                _ => false,
+            })
+        }
+        let mut seen = vec![false; structs.len()];
+        if reaches(structs, index, index, &mut seen) {
+            return Err(format!(
+                "struct '{}' is recursive by value (infinite size): use a raw-pointer field for linked aggregates",
+                decl.name
+            ));
         }
     }
     // Enum declarations: nominal tagged unions, scalar payloads
@@ -3615,7 +3668,36 @@ mod tests {
              ਕੰਮ f() { ਰੱਖ p = ਬਿੰਦੂ { x: 1 }; p.x = 2; }",
             "immutable",
         );
-        reject("ਬਣਤਰ ਬੁਰਾ { s: ਲਿਖਤ } ਕੰਮ f() {}", "scalar fields only");
+        // Phase 5: text/raw/nested struct fields are allowed
+        // (borrowed text view, copyable raw pointer, by-value
+        // nesting); reference/enum/unit/droppable/recursive
+        // fields fail closed.
+        valid(
+            "ਬਣਤਰ ਅੰਦਰ { x: ਪੂਰਨ੩੨ } \
+             ਬਣਤਰ ਬਾਹਰ { s: ਲਿਖਤ, p: *ਬਦਲ ਕੁਦਰਤੀ੮, inner: ਅੰਦਰ } \
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਰੱਖ b = ਬਾਹਰ { s: \"ਪੰ\", p: ਖਾਲੀਪਤਾ, inner: ਅੰਦਰ { x: 40 } }; \
+             ਵਾਪਸ b.inner.x + ਲੰਬਾਈ(b.s); }",
+        );
+        reject(
+            "ਬਣਤਰ ਬੁਰਾ { r: &ਪੂਰਨ੩੨ } ਕੰਮ f() {}",
+            "raw-pointer, text or struct fields only",
+        );
+        reject(
+            "ਚੋਣ ਰੰਗ { ਲਾਲ, ਨੀਲਾ } ਬਣਤਰ ਬੁਰਾ { c: ਰੰਗ } ਕੰਮ f() {}",
+            "raw-pointer, text or struct fields only",
+        );
+        reject(
+            "ਬਣਤਰ ਗੋਲ { next: ਗੋਲ } ਕੰਮ f() {}",
+            "recursive by value",
+        );
+        reject(
+            "ਬਣਤਰ ਪਹਿਲਾ { b: ਦੂਜਾ } ਬਣਤਰ ਦੂਜਾ { a: ਪਹਿਲਾ } ਕੰਮ f() {}",
+            "recursive by value",
+        );
+        reject(
+            "ਸੀਬਣਤਰ ਅੰਦਰ { x: ਪੂਰਨ੩੨ } ਸੀਬਣਤਰ ਬਾਹਰ { inner: ਅੰਦਰ } ਕੰਮ f() {}",
+            "nested struct field in a ਸੀਬਣਤਰ",
+        );
         reject(
             "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨ } ਕੰਮ f() {}",
             "duplicate field",
