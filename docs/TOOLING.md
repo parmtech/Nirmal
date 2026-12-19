@@ -1,10 +1,17 @@
 # Nirmal tooling plan — formatter ਤੇ LSP
 
-Status: **formatter slice 1 ban gaya hai** (`nirmal fmt [--check]`,
-whitespace normalization: CRLF→LF, trailing whitespace, leading
-tabs→4 spaces, blank-line collapse, final newline; idempotent,
-comments/literals preserved). AST re-print formatter te LSP hale
-nahi; VS Code syntax highlighting ban gaya hai (`editors/vscode/`).
+Status: **formatter slice 1 te LSP slice 1 ban gaye ne.**
+Formatter (`nirmal fmt [--check]`, whitespace normalization:
+CRLF→LF, trailing whitespace, leading tabs→4 spaces, blank-line
+collapse, final newline; idempotent, comments/literals
+preserved). LSP (`nirmal lsp`, stdio JSON-RPC, haath-likhya,
+zero dependency): sirf diagnostics — `initialize`/`initialized`,
+`shutdown`/`exit`, full-sync `didOpen`/`didChange`/`didClose` →
+`publishDiagnostics` (Punjabi message, stable code, sahi span).
+Hover/completion/go-to-definition hale nahi ne te capabilities
+vich advertise vi nahi hunde. AST re-print formatter hale nahi;
+VS Code syntax highlighting ban gaya hai (`editors/vscode/`),
+par extension hale LSP server launch nahi karda.
 Sach layi
 [STATUS.md](../STATUS.md) parho.
 
@@ -19,7 +26,7 @@ Sach layi
    Bina span de na formatter sahi chalega, na LSP laal line sahi jagah lavega.
    Span/caret ban chuka hai (DIAGNOSTICS.md); hun formatter agla hai.
 2. **Formatter `nirmal fmt`.** AST to dobara print karo, haath naal regex nahi.
-3. **LSP basic `nirmal lsp`.** Sirf diagnostics pehla; hover/completion baad vich.
+3. **LSP basic `nirmal lsp` — slice 1 ban gaya** (diagnostics only). Hover/completion baad vich, hale claim nahi.
 4. **Editor extension** (VS Code) — basic syntax highlighting ban gaya hai (`editors/vscode/`); LSP server baad vich, laal line odo aavegi.
 
 ## Formatter design
@@ -43,19 +50,32 @@ Sach layi
 
 - Transport: stdio JSON-RPC, ik hi binary `nirmal lsp`. Koi network nahi,
   koi AI nahi — compiler wangu offline te deterministic.
-- Pehla version sirf eh: `initialize`, `didOpen`/`didChange`/`didClose`,
-  `publishDiagnostics` (Punjabi message, sahi line/column span naal).
-- Dooja version: hover (type dasse: ਪੂਰਨ੩੨/ਤਰਕ/ਲਿਖਤ), go-to-definition
-  (ik file de andar), document symbols (ਕੰਮ list).
+- Pehla version ban gaya hai: `initialize`/`initialized`,
+  `shutdown`/`exit`, full-sync `didOpen`/`didChange`/`didClose`,
+  `publishDiagnostics` (Punjabi message + stable code + span;
+  positions UTF-16 code units, LSP default). Unknown request
+  method → `-32601`; malformed framing → server band (fail
+  closed, guess nahi); invalid JSON body → `-32700` parse error.
+  Ik document hi check hunda hai (CLI `check` wala hi pipeline):
+  multi-file module program vich missing-import diagnostic aa
+  sakda hai jo whole-program `check` vich nahi aunda, te
+  `--single-core` storage gate vi `check` wangu hi report hunda
+  hai (LSP layi ohda koi flag nahi).
+- Dooja version (hale nahi, claim nahi): hover (type dasse:
+  ਪੂਰਨ੩੨/ਤਰਕ/ਲਿਖਤ), go-to-definition (ik file de andar),
+  document symbols (ਕੰਮ list).
 - Completion sab to baad; modules/ownership freeze hon to pehla
   completion da vaada na karo.
-- Dependency faisla gate: hun `compiler/Cargo.toml` vich zero dependency hai.
-  LSP layi ya taan chhota haath-likhya JSON-RPC rakho, ya ik reviewed crate
-  lao te `Cargo.lock` vich pin karo — faisla likh ke, chup-chaap nahi.
-- Acceptance: editor vich `immutable.nirmal` kholo taan ਰੱਖ dobara
-  assign karan wali line te laal nishan + Punjabi wajah; theek karo taan
-  nishan aap ghayab. Test: LSP nu script naal didOpen bhej ke
-  diagnostics da exact jawab check karo (CI vich, editor bina).
+- Dependency faisla ho gaya: chhota haath-likhya JSON-RPC
+  (`compiler/src/lsp.rs`), `compiler/Cargo.toml` vich zero
+  dependency barkarar. Koi crate nahi laya gaya.
+- Acceptance: `immutable.nirmal` wala case CI unit tests vich
+  hai (`lsp::tests::diagnostics_for_immutable_source`: E103,
+  Punjabi wajah, exact span; theek karke full `didChange` bhejo
+  taan diagnostics khaali; clean file te vi khaali). Asli editor
+  session vich laal nishan hale verify nahi hoya — oh daava
+  nahi hai, VS Code extension nu server launch karna sikhauna
+  agla kadam hai.
 
 ## Ki NA karo
 

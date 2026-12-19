@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 152 cases): **146 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 153 cases): **147 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -19,7 +19,12 @@ process spawning not claimed. Aggregate fields landed:
 raw-pointer/text/nested struct fields with ownership
 rules (v0.12-08); generic container API not yet claimed. C ABI bool/text/C-layout aggregate export implemented with
 classification table + C-fixture differential (v0.11-05 covered).
-Versioning/stability policy Ramanpreet approved 2026-12-19,
+LSP slice 1 landed: `nirmal lsp` stdio JSON-RPC, hand-written
+zero-dependency, diagnostics only (initialize/shutdown/exit,
+full-sync didOpen/didChange/didClose -> publishDiagnostics
+with Punjabi message, stable code and span; v0.12-12);
+hover/completion/definition not claimed and an editor
+session is not yet verified. Versioning/stability policy Ramanpreet approved 2026-12-19,
 published `docs/STABILITY.md` (PR #431/#432, row v0.11-06
 covered; no stable release declared).
 Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring, C19 clause-scoped negation ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ" = show) + sawaal/shart/taali/reported-Roman abstain guard. Bacha: per-boli native verification (01/02/03/17 partial harness, native pending) — fixture pass coverage da daava nahi.
@@ -39,7 +44,7 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
 ## Baneya hai (evidence naal)
 
 - **Compiler (Rust):** Gurmukhi source → LLVM IR → Clang native x86-64 Linux program.
-  Commands: `check`, `emit-ir`, `emit-obj`, `build`.
+  Commands: `check`, `fmt`, `lsp`, `emit-ir`, `emit-obj`, `build`.
   Functions, immutable UTF-8 text (ਲਿਖਤ), input/output, Gurmukhi digits chalde ne.
   Integer widths ਪੂਰਨ੮/੧੬/੩੨/੬੪ + ਕੁਦਰਤੀ੮/੧੬/੩੨/੬੪ + ਪੂਰਨਆਕਾਰ/ਕੁਦਰਤੀਆਕਾਰ
   (x86-64 te 64-bit) native LLVM width te, literal range-check, koi implicit
@@ -68,7 +73,9 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
 - **Diagnostics:** stable codes ਗ਼ਲਤੀ[E001–E004, E101–E118] + Punjabi ਸੁਝਾਅ hints +
   file:line:akhar span/caret (checker errors samet, PR #12/#16 merged;
   `docs/DIAGNOSTICS.md`). Phase 2 corpus test har 22 code di
-  reachability + Punjabi hint CI vich prove karda hai. Formatter/LSP agla kadam hai.
+  reachability + Punjabi hint CI vich prove karda hai. Formatter slice 1
+  (v0.12-11) te LSP diagnostics slice 1 (v0.12-12) ban gaye ne; AST
+  re-print formatter te hover/completion agla kadam hai.
 - **Fuzz CI (Phase 2):** `.github/workflows/fuzz.yml` deterministic
   seed 20261219, 300 case x check+emit-ir (token soup, mutated
   fixtures, random bytes); panic/signal/timeout/rc>1 te fail,

@@ -22,3 +22,8 @@ been released yet, so everything below is unreleased.
 - lib/concurrency bounded channels + mutexes (v0.12-09).
 - lib/json validation + extraction (v0.12-10).
 - Formatter slice 1 `nirmal fmt [--check]` (v0.12-11).
+- LSP slice 1 `nirmal lsp`: stdio JSON-RPC (hand-written,
+  zero dependencies), diagnostics only — initialize/
+  shutdown/exit, full-sync didOpen/didChange/didClose ->
+  publishDiagnostics with Punjabi message, stable code and
+  span; hover/completion/definition not yet (v0.12-12).
