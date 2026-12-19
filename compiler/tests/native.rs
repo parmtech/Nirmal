@@ -434,21 +434,21 @@ extern struct text nirmal_export_msg(void);
 extern int32_t nirmal_export_pairsum(struct pair);
 extern struct pair nirmal_export_makepair(int32_t);
 extern int64_t nirmal_export_bigsum(struct big);
-int main(void) {
-    if (nirmal_export_flip(true) != false) return 1;
-    if (nirmal_export_flip(false) != true) return 2;
+int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
+    if (sel == 1 && nirmal_export_flip(true) != false) return 1;
+    if (sel == 1 && nirmal_export_flip(false) != true) return 2;
     struct text t = {"hello", 5};
-    if (nirmal_export_textlen(t) != 5) return 3;
+    if (sel == 2 && nirmal_export_textlen(t) != 5) return 3;
     struct text empty = {0, 0};
-    if (nirmal_export_textlen(empty) != 0) return 4;
-    struct text m = nirmal_export_msg();
-    if (m.len != 15 || memcmp(m.ptr, "\xe0\xa8\xa8\xe0\xa8\xbf\xe0\xa8\xb0\xe0\xa8\xae\xe0\xa8\xb2", 15) != 0) return 5;
+    if (sel == 2 && nirmal_export_textlen(empty) != 0) return 4;
+    struct text m = sel == 3 ? nirmal_export_msg() : t;
+    if (sel == 3 && (m.len != 15 || memcmp(m.ptr, "\xe0\xa8\xa8\xe0\xa8\xbf\xe0\xa8\xb0\xe0\xa8\xae\xe0\xa8\xb2", 15) != 0)) return 5;
     struct pair p = {40, 2.5};
-    if (nirmal_export_pairsum(p) != 42) return 6;
-    struct pair q = nirmal_export_makepair(40);
-    if (q.x != 40 || q.y != 2.5) return 7;
+    if (sel == 4 && nirmal_export_pairsum(p) != 42) return 6;
+    struct pair q = sel == 5 ? nirmal_export_makepair(40) : p;
+    if (sel == 5 && (q.x != 40 || q.y != 2.5)) return 7;
     struct big b = {10, 20, 12};
-    if (nirmal_export_bigsum(b) != 42) return 8;
+    if (sel == 6 && nirmal_export_bigsum(b) != 42) return 8;
     return 42;
 }
 "#,
@@ -480,14 +480,16 @@ int main(void) {
                     .arg("-o")
                     .arg(&program),
             );
-            let out = Command::new(&program).output().unwrap();
-            assert_eq!(
-                out.status.code(),
-                Some(42),
-                "cabi {opt}: stdout={} stderr={}",
-                String::from_utf8_lossy(&out.stdout),
-                String::from_utf8_lossy(&out.stderr)
-            );
+            for sel in ["1", "2", "3", "4", "5", "6"] {
+                let out = Command::new(&program).arg(sel).output().unwrap();
+                assert_eq!(
+                    out.status.code(),
+                    Some(42),
+                    "cabi {opt} case {sel}: stdout={} stderr={}",
+                    String::from_utf8_lossy(&out.stdout),
+                    String::from_utf8_lossy(&out.stderr)
+                );
+            }
         }
         // Negative: plain ਬਣਤਰ / enum exports stay rejected.
         let bad = dir.0.join("bad.nirmal");
@@ -4832,7 +4834,7 @@ int main(void) {
             r#"
 #include <stdint.h>
 extern int32_t nirmal_export_read(int32_t);
-int main(void) {
+int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
     const unsigned char expected[] = "ਨਿਰਮਲ ੧\nਖ਼ ਖ਼ 😀 // /* \\ \" \t\r";
     for (unsigned i = 0; i < sizeof expected - 1; ++i)
         if (nirmal_export_read(i) != expected[i]) return 1;
@@ -4910,7 +4912,7 @@ int main(void) {
             r#"
 #include <stdint.h>
 extern int32_t nirmal_export_boot_byte(int32_t);
-int main(void) {
+int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
     const int32_t values[] = {INT32_MIN, -70000, -1, 0, 1, 70000, INT32_MAX};
     for (unsigned i = 0; i < sizeof values / sizeof *values; ++i) {
         if (nirmal_export_boot_byte(values[i]) != -1 - values[i]) return i + 1;
