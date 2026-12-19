@@ -5,6 +5,38 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Formatter slice 6 (v0.12-43, CI pending): comment
+  attachment canonicalization + preservation on top
+  of slices 1+2+3+4+5. Every comment is classified
+  from line context — leading, trailing, inline,
+  detached (own-line with a blank line before its
+  code) or dangling (own-line before a closing `}`
+  or end of file) — in a trivia model inside the
+  formatter, since the lexer drops comments before
+  the parser and the AST carries none. At a split
+  boundary a block-comment run moves with the
+  following statement/declaration/item/arm only
+  when a classifiable token follows it on the line;
+  otherwise it attaches trailing (`x = 1; /*c*/`
+  stays on its line, `x: T, /*c*/ }` keeps the
+  comment on the item line with `}` on its own
+  line), so a split never strands a comment alone
+  on a line or moves it across a closer. Blank
+  lines next to an own-line comment group collapse
+  to at most one (leading groups stay glued to
+  their code, detached groups stay detached with
+  exactly one blank line, the code-to-code cap of
+  two is unchanged), blank lines before the first
+  line are removed, and blank lines inside a
+  multi-line block comment are never collapsed.
+  The formatted output is verified to carry the
+  exact comment and string/char literal text
+  sequence of the slice-1 text, in order, failing
+  closed to slice 1 otherwise. Idempotent. Full
+  AST re-print, parser comment retention, line
+  joining/wrapping, comment reordering/rewording
+  and doc-comment semantics are not claimed. See
+  `docs/TOOLING.md`.
 - Package build integration slice 2 (v0.12-40, CI
   pending): `nirmal pkg build [DIR] [-o FILE]
   [-O0|-O2|-O3]` and `nirmal pkg run [DIR] [-- ARGS...]`

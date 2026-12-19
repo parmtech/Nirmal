@@ -5,7 +5,8 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 181 cases): **175 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 182 cases): **176 covered, 6 partial, 0 deferred.**
+Formatter slice 5 (v0.12-35): declaration/match item-per-line canonicalization, fail-closed to slice 4, idempotent. Formatter slice 6 (v0.12-43, CI pending): comment attachment canonicalization + preservation — every comment classified leading/trailing/inline/detached/dangling from line context (trivia model in the formatter; the lexer drops comments before the parser, so the AST carries none), a block-comment run at a split boundary moves with the following statement/declaration/item/arm only when a classifiable token follows on the line and otherwise attaches trailing (`x = 1; /*c*/` stays, `x: T, /*c*/ }` keeps the comment on the item line), blank lines next to an own-line comment group cap at one with leading groups kept glued and detached groups kept detached, leading blank lines removed, block-comment interior blanks untouched, and the exact comment/literal text sequence verified against the slice-1 text with fail-closed fallback. Full AST re-print, line joining/wrapping, splitting
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance

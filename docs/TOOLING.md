@@ -1,6 +1,6 @@
 # Nirmal tooling plan — formatter ਤੇ LSP
 
-Status: **formatter slice 1+2+3+4+5 te LSP slice 1+2+3+4+5 ban gaye ne.**
+Status: **formatter slice 1+2+3+4+5+6 te LSP slice 1+2+3+4+5 ban gaye ne.**
 Formatter (`nirmal fmt [--check]`): slice 1 whitespace
 normalization (CRLF→LF, trailing whitespace, leading
 tabs→4 spaces, blank-line collapse, final newline) +
@@ -78,7 +78,41 @@ de vi nahi. Trailing line comment apne item naal
 rehnda hai; block comment agle item naal chala janda
 hai. Header line-an vich vandya hove ja agla item/arm
 usi line te pakka na pata lagge, othe slice-4 rendering
-hi rehndi hai (fail closed, guess nahi). Full AST
+hi rehndi hai (fail closed, guess nahi). Slice 6
+comment attachment canonicalization + preservation
+(v0.12-43, CI pending): har comment line context to
+classify hunda hai — leading (own-line group code to
+theek pehla, ja block comment code to pehla usi line
+te), trailing (code to baad usi line te, baad vich sirf
+closer ja kuch nahi), inline (dono passe code), detached
+(own-line, code to pehla blank line — section header),
+dangling (own-line, closing `}` ja file de ant to
+pehla). Eh trivia model formatter vich hai, kyunki lexer
+comments parser to pehla hi sutt dinda hai te parser AST
+kol comments nahi hunde. Split boundary te block-comment
+run agle statement/declaration/item/arm naal sirf tadon
+janda hai jadon usi line te pakka agla token hove; line
+te sirf comments reh jaan ja sirf closing `}` agge hove
+taan comment pichle statement/item naal trailing rehnda
+hai (`x = 1; /*c*/`, `x: T, /*c*/ }` vich `}` apni line
+te janda hai, comment nahi) — comment kade split karke
+ikko line te ikalla nahi rehnda, closer paar nahi janda.
+Own-line comment group de aas-paas blank line-an vad to
+vad ik rehndi hai (code-code vichkar slice-1 wala do da
+cap ohhi hai), file di pehli line to pehla blank line-an
+hat jandiyaan ne, te attachment barkarar rehnda hai:
+leading group code naal chipkiya rehnda hai (blank line
+insert nahi hundi), detached group theek ik blank line
+naal detached hi rehnda hai (code naal merge nahi hunda).
+Multi-line block comment de andar diyaan blank line-an
+comment interior ne, kade collapse nahi hundiyaan. Ant
+vich preservation check: formatted output vich comment
+texts (line/block kind samet) te string/char literal
+texts di exact sequence, usi order vich, slice-1 text
+naal milni lazmi hai; nahi taan slice-1 text hi wapas
+aunda hai (fail closed — slices 2-6 comment ja literal
+ghayab, duplicate, reorder ja rewrite nahi kar sakde).
+Full AST
 re-print hale nahi (parser AST kol comments nahi hunde,
 ohna to re-print karna comments ghayab kar devega; parse
 karke galat file reject vi nahi hundi): line joining/
@@ -128,11 +162,13 @@ Sach layi
    column, source line, Punjabi vich "ki galat hai + ki hona chahida si".
    Bina span de na formatter sahi chalega, na LSP laal line sahi jagah lavega.
    Span/caret ban chuka hai (DIAGNOSTICS.md); hun formatter agla hai.
-2. **Formatter `nirmal fmt`.** Slice 1+2+3+4+5 ban gaye (whitespace,
+2. **Formatter `nirmal fmt`.** Slice 1+2+3+4+5+6 ban gaye (whitespace,
    brace re-indentation, token-aware spacing,
    statement/declaration-per-line splitting v0.12-29,
    declaration/match item-per-line canonicalization
-   v0.12-35 CI pending); poora AST re-print hale agla
+   v0.12-35, comment attachment canonicalization +
+   comment/literal preservation check v0.12-43 CI
+   pending); poora AST re-print hale agla
    kadam hai, haath naal regex nahi.
 3. **LSP basic `nirmal lsp` — slice 1+2+3+4+5 ban gaye** (diagnostics, phir hover/definition/completion ik document layi, phir hover/definition sibling files layi, phir field/variant/qualified hover/definition, phir member completion).
 4. **Editor extension** (VS Code) — basic syntax highlighting ban gaya hai (`editors/vscode/`); LSP server baad vich, laal line odo aavegi.

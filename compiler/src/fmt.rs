@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Deterministic formatter slices 1+2+3+4+5 (Phase E).
+//! Deterministic formatter slices 1+2+3+4+5+6 (Phase E).
 //!
 //! Slice 1: whitespace normalization. CRLF/CR become LF,
 //! trailing whitespace is removed, leading tabs expand to
@@ -119,11 +119,55 @@
 //! that boundary keeps the slice-4 rendering (fail
 //! closed, never guess).
 //!
-//! This is still not an AST re-print (the parser AST
-//! carries no comments, so re-printing from it would
-//! drop them; no parse is attempted and invalid code
-//! is never rejected): lines are never joined or
-//! wrapped, a statement after an ordinary block `{`
+//! Slice 6: comment attachment canonicalization and
+//! preservation, the trivia step toward an AST
+//! re-print. Every comment is classified from its
+//! line context (see `comment_trivia`): leading
+//! (own-line group immediately before code, or a
+//! block comment before code on its line), trailing
+//! (code before it on its line and only closers or
+//! nothing after it), inline (code on both sides),
+//! detached (own-line, blank line before the code
+//! it precedes) or dangling (own-line before a
+//! closing brace or end of file). At a split
+//! boundary a block-comment run attaches leading to
+//! the following statement/declaration/item/arm
+//! only when a classifiable such token follows it
+//! on the same line; when only comments remain on
+//! the line, or only a closing `}` follows, the run
+//! attaches trailing to the preceding
+//! statement/item instead (`x = 1; /*c*/` and
+//! `x: T, /*c*/ }` keep the comment on that line,
+//! the `}` taking its own line), so a comment is
+//! never stranded on a line of its own by a split
+//! and never moves across a closer. Blank lines
+//! next to an own-line comment group collapse to
+//! at most one (the general slice-1 cap of two
+//! still applies between code lines), blank lines
+//! before the first line of the file are removed,
+//! and attachment itself is preserved: a leading
+//! group stays glued to its code (no blank line is
+//! inserted) and a detached group stays detached
+//! (exactly one blank line, never merged into the
+//! code and never widened). Blank lines inside a
+//! multi-line block comment are comment interior
+//! and are never collapsed. Finally the formatted
+//! output is verified against the slice-1 text:
+//! the exact sequence of comment texts and of
+//! string/char literal texts must be identical, in
+//! order, or the slice-1 text is returned instead
+//! (fail closed: slices 2-6 can never drop,
+//! duplicate, reorder or rewrite a comment or a
+//! literal, whatever boundary they split at).
+//!
+//! This is still not an AST re-print (the lexer drops
+//! comments before the parser, so the parser AST
+//! carries none and re-printing from it would drop
+//! them; slice 6 keeps the comment trivia model in
+//! the formatter instead, and no parse is attempted
+//! and invalid code is never rejected): lines are
+//! never joined or wrapped, a statement after an
+//! ordinary block `{`
 //! on the same line stays there (a block brace
 //! cannot be told from a struct-literal brace
 //! token-wise, so splitting there would guess),
@@ -142,15 +186,18 @@
 //! file, or a character outside the lexer's symbol set
 //! appears outside a literal/comment, the file is
 //! broken or unrecognized, so no partial re-indentation,
-//! spacing or splitting is attempted: the slice-4
-//! result is returned, which for such input is its own
-//! fail-safe, the slice-1 normalized text unchanged.
-//! The formatter never panics on such input.
+//! spacing or splitting is attempted: the slice-1
+//! normalized text is returned unchanged. The same
+//! fallback applies if the slice-6 preservation check
+//! finds any comment or literal text changed. The
+//! formatter never panics on such input.
 pub fn format_source(source: &str) -> String {
     let normalized = normalize_whitespace(source);
     match reindent_and_space(&normalized) {
-        Some(formatted) => formatted,
-        None => normalized,
+        Some(formatted) if comments_and_literals_preserved(&normalized, &formatted) => {
+            formatted
+        }
+        _ => normalized,
     }
 }
 
@@ -190,14 +237,15 @@ fn normalize_whitespace(source: &str) -> String {
     out
 }
 
-/// Slices 2+3+4+5: brace-depth re-indentation, token
-/// spacing, statement-per-line splitting and
+/// Slices 2+3+4+5+6: brace-depth re-indentation,
+/// token spacing, statement-per-line splitting,
 /// declaration/match item-per-line canonicalization
-/// of slice-1 output. `None` means the
+/// and comment attachment/blank-line rules, over
+/// slice-1 output. `None` means the
 /// braces/brackets/literals/comments do not balance
 /// (or an unrecognized character appears) and the
-/// caller must fall back to the slice-1 text (the
-/// slice-3 fail-safe; no partial splitting either).
+/// caller must fall back to the slice-1 text (no
+/// partial splitting either).
 fn reindent_and_space(normalized: &str) -> Option<String> {
     let mut out = String::with_capacity(normalized.len());
     let mut brace_depth: i64 = 0;
@@ -209,11 +257,51 @@ fn reindent_and_space(normalized: &str) -> Option<String> {
     // records the brace depth just inside its `{`, so
     // items are exactly the tokens at that depth.
     let mut contexts: Vec<Ctx> = Vec::new();
-    for line in normalized.lines() {
+    // Slice 6: lines that hold only own-line comments
+    // (a multi-line block comment counts on its first
+    // and last lines), from the trivia model. Blank
+    // lines next to such a line collapse to at most
+    // one; blank lines before the first line go away.
+    let trivia = comment_trivia(normalized)?;
+    let line_count = normalized.lines().count();
+    let mut own_line_comment = vec![false; line_count];
+    for comment in &trivia {
+        if comment.own_line
+            && matches!(
+                comment.attachment,
+                Attachment::Leading | Attachment::Detached | Attachment::Dangling
+            )
+        {
+            own_line_comment[comment.start_line] = true;
+            own_line_comment[comment.end_line] = true;
+        }
+    }
+    let mut pending_blanks = 0usize;
+    let mut prev_nonblank: Option<usize> = None;
+    for (line_no, line) in normalized.lines().enumerate() {
         if line.is_empty() {
-            out.push('\n');
+            if in_block_comment {
+                // Blank line inside a block comment is
+                // comment interior: preserve it exactly,
+                // never collapse it.
+                out.push('\n');
+            } else {
+                pending_blanks += 1;
+            }
             continue;
         }
+        if let Some(prev) = prev_nonblank {
+            let cap = if own_line_comment[prev] || own_line_comment[line_no] {
+                1
+            } else {
+                2
+            };
+            for _ in 0..pending_blanks.min(cap) {
+                out.push('\n');
+            }
+        }
+        pending_blanks = 0;
+        prev_nonblank = Some(line_no);
         let content = line.trim_start_matches([' ', '\t']);
         if in_block_comment {
             // Comment interior: preserve the line exactly
@@ -384,22 +472,38 @@ fn reindent_and_space(normalized: &str) -> Option<String> {
     if brace_depth != 0 || paren_depth != 0 || bracket_depth != 0 || in_block_comment {
         return None;
     }
+    if out.is_empty() {
+        // Empty or all-blank input: slice 1 already
+        // canonicalized it ("" or a single newline);
+        // the leading-blank rule must not eat that.
+        return Some(normalized.to_string());
+    }
     Some(out)
 }
 
-/// Slice 4: whether a new line starts after token
-/// `i`, given the paren/bracket depths after it.
-/// Only two boundaries split, and only at top level
-/// (outside parentheses and brackets, at any brace
-/// depth): after a `;` that ends a statement, and
-/// after a `}` followed by a new statement or
-/// declaration. Anything that could be a continuation
-/// — `} ਨਹੀਂਤਾਂ` (else), `};`/`},`/`})` (struct
+/// Slice 4 (+ slice 6 attachment): whether a new
+/// line starts after token `i`, given the
+/// paren/bracket depths after it. Only two
+/// boundaries split, and only at top level (outside
+/// parentheses and brackets, at any brace depth):
+/// after a `;` that ends a statement, and after a
+/// `}` followed by a new statement or declaration.
+/// Anything that could be a continuation —
+/// `} ਨਹੀਂਤਾਂ` (else), `};`/`},`/`})` (struct
 /// literal), an operator after `}`, a trailing line
 /// comment after `;`, an empty `;;` — does not split,
 /// keeping the slice-3 rendering of the line. Literal
-/// and comment tokens are never split points, so
-/// `;`/`}` inside them cannot split.
+/// tokens are never split points, so `;`/`}` inside
+/// them cannot split. Slice 6: a block-comment run
+/// after `;` attaches leading to the next statement
+/// only when a classifiable statement-start token
+/// follows it on the line; when only comments (and
+/// an optional line comment) remain, it attaches
+/// trailing and no split happens, and when only a
+/// closing `}` follows, it attaches trailing and
+/// the split happens after the comment run, before
+/// the `}` — a comment never ends up alone on a
+/// split-off line or across a closer.
 fn splits_after(
     tokens: &[Tok],
     i: usize,
@@ -410,24 +514,61 @@ fn splits_after(
         return false;
     }
     let next = &tokens[i + 1];
+    if tokens[i].kind == Kind::BlockComment {
+        // Slice 6 trailing attachment: `x = 1; /*c*/ }`
+        // splits after the comment run, before the
+        // closer, so the comment stays with its
+        // statement. (`} /*c*/ }` does not split here,
+        // matching `} }`; a declaration/match closing
+        // split is the caller's context rule.)
+        return next.symbol() == Some("}")
+            && (0..i)
+                .rev()
+                .find(|&k| tokens[k].kind != Kind::BlockComment)
+                .is_some_and(|k| tokens[k].symbol() == Some(";"));
+    }
     match tokens[i].symbol() {
-        Some(";") => match next.kind {
-            // A line comment stays trailing, and it
-            // consumes the rest of the line anyway.
-            Kind::LineComment => false,
-            Kind::Word | Kind::Number | Kind::Literal | Kind::BlockComment => {
-                true
+        Some(";") => {
+            // Slice 6: classify by the first token past
+            // any block-comment run. The run attaches
+            // leading only to a classifiable next
+            // statement; comments alone to end of line
+            // (or before a line comment) attach
+            // trailing with no split, and a following
+            // `}` is handled by the trailing split
+            // after the run, not here.
+            let after_comments = skip_block_comments(tokens, i + 1);
+            if next.kind == Kind::BlockComment {
+                return match after_comments {
+                    None => false,
+                    Some(j) => match tokens[j].kind {
+                        Kind::LineComment => false,
+                        Kind::Word | Kind::Number | Kind::Literal => true,
+                        Kind::Symbol => matches!(
+                            tokens[j].text.as_str(),
+                            "{" | "-" | "*" | "&" | "!" | "~" | "(" | "["
+                        ),
+                        Kind::BlockComment => false,
+                    },
+                };
             }
-            // A following statement may start with a
-            // block, a closing brace (split off onto
-            // its own line) or a unary prefix; any
-            // other symbol is a continuation or broken
-            // input, so do not guess.
-            Kind::Symbol => matches!(
-                next.text.as_str(),
-                "{" | "}" | "-" | "*" | "&" | "!" | "~" | "(" | "["
-            ),
-        },
+            match next.kind {
+                // A line comment stays trailing, and it
+                // consumes the rest of the line anyway.
+                Kind::LineComment => false,
+                Kind::Word | Kind::Number | Kind::Literal => true,
+                // A following statement may start with a
+                // block, a closing brace (split off onto
+                // its own line) or a unary prefix; any
+                // other symbol is a continuation or broken
+                // input, so do not guess.
+                Kind::Symbol => matches!(
+                    next.text.as_str(),
+                    "{" | "}" | "-" | "*" | "&" | "!" | "~" | "(" | "["
+                ),
+                Kind::BlockComment => false,
+            }
+        }
         Some("}") => {
             // Block comments before the next statement
             // move with it; look past them to classify.
@@ -645,8 +786,9 @@ fn decl_item_start(tokens: &[Tok], i: usize, kind: DeclKind) -> bool {
     }
 }
 
-/// Slice 5: whether a new line starts after token
-/// `i` for item canonicalization: after a recognized
+/// Slice 5 (+ slice 6 attachment): whether a new
+/// line starts after token `i` for item
+/// canonicalization: after a recognized
 /// declaration/match `{` when an item/arm starts on
 /// the same line, and after an item-separating comma
 /// directly inside a declaration when a classifiable
@@ -654,7 +796,13 @@ fn decl_item_start(tokens: &[Tok], i: usize, kind: DeclKind) -> bool {
 /// comma) follows on the same line. Commas inside
 /// parentheses/brackets, generic types, struct
 /// literals, calls and arrays, and a comma before a
-/// trailing line comment, never split.
+/// trailing line comment, never split. Slice 6: a
+/// block-comment run after the comma attaches
+/// leading only to a classifiable next item; before
+/// the closing `}` it attaches trailing to the item
+/// (no split at the comma — the closing-`}` split
+/// in the caller then puts `}` on its own line with
+/// the comment left on the item line).
 fn splits_after_item(
     tokens: &[Tok],
     i: usize,
@@ -686,11 +834,245 @@ fn splits_after_item(
                 return false;
             }
             decl_item_start(tokens, i + 1, kind)
-                || skip_block_comments(tokens, i + 1)
-                    .is_some_and(|next| tokens[next].symbol() == Some("}"))
+                || tokens[i + 1].symbol() == Some("}")
         }
         _ => false,
     }
+}
+
+/// Slice 6: how a comment attaches to the code
+/// around it, classified from line context only
+/// (the lexer drops comments, so the parser AST
+/// carries none; this trivia model is the
+/// formatter-side step toward an AST re-print).
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Attachment {
+    /// Own-line group immediately before a code
+    /// line, or a block comment before code on its
+    /// line: moves with the following
+    /// declaration/statement/item/arm.
+    Leading,
+    /// Code before it on its line and only closers
+    /// (`}`, `;`, `,`, `)`, `]`) or nothing after
+    /// it: stays with the preceding code.
+    Trailing,
+    /// Code on both sides on the same line.
+    Inline,
+    /// Own-line, with a blank line between it and
+    /// the code it precedes: a section header, kept
+    /// detached (exactly one blank line).
+    Detached,
+    /// Own-line before a closing brace or end of
+    /// file: belongs to the enclosing block.
+    Dangling,
+}
+
+/// One comment with its exact text, line span and
+/// attachment. `own_line` means no code before it
+/// on its first line and no code after it on its
+/// last line.
+struct CommentTrivia {
+    text: String,
+    block: bool,
+    own_line: bool,
+    start_line: usize,
+    end_line: usize,
+    attachment: Attachment,
+}
+
+struct Scanned {
+    comments: Vec<CommentTrivia>,
+    literals: Vec<String>,
+}
+
+/// Scan whole text for comments and string/char
+/// literals, mirroring the lexer in `lib.rs`: line
+/// comments to end of line, block comments
+/// non-nested, literals single-line with backslash
+/// escapes. Delimiters are ASCII and UTF-8
+/// continuation bytes never are, so byte scanning
+/// is exact. `None` for an unterminated block
+/// comment or literal (fail closed).
+fn scan_comments_and_literals(text: &str) -> Option<Scanned> {
+    let bytes = text.as_bytes();
+    // (start, end, start_line, end_line, block)
+    let mut raw: Vec<(usize, usize, usize, usize, bool)> = Vec::new();
+    let mut literals: Vec<String> = Vec::new();
+    let mut i = 0usize;
+    let mut line = 0usize;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\n' => {
+                line += 1;
+                i += 1;
+            }
+            b'/' if bytes.get(i + 1) == Some(&b'/') => {
+                let start = i;
+                while i < bytes.len() && bytes[i] != b'\n' {
+                    i += 1;
+                }
+                raw.push((start, i, line, line, false));
+            }
+            b'/' if bytes.get(i + 1) == Some(&b'*') => {
+                let (start, start_line) = (i, line);
+                i += 2;
+                loop {
+                    if i >= bytes.len() {
+                        return None;
+                    }
+                    if bytes[i] == b'*' && bytes.get(i + 1) == Some(&b'/') {
+                        i += 2;
+                        break;
+                    }
+                    if bytes[i] == b'\n' {
+                        line += 1;
+                    }
+                    i += 1;
+                }
+                raw.push((start, i, start_line, line, true));
+            }
+            b'"' | b'\'' => {
+                let (start, quote) = (i, bytes[i]);
+                i += 1;
+                loop {
+                    if i >= bytes.len() || bytes[i] == b'\n' {
+                        return None;
+                    }
+                    if bytes[i] == b'\\' {
+                        if bytes.get(i + 1).map_or(true, |&b| b == b'\n') {
+                            return None;
+                        }
+                        i += 2;
+                    } else if bytes[i] == quote {
+                        i += 1;
+                        break;
+                    } else {
+                        i += 1;
+                    }
+                }
+                literals.push(text[start..i].to_string());
+            }
+            _ => i += 1,
+        }
+    }
+    // Byte mask of comment interiors, so code on a
+    // line can be told from comment text on it.
+    let mut in_comment = vec![false; bytes.len()];
+    for &(start, end, _, _, _) in &raw {
+        in_comment[start..end].fill(true);
+    }
+    let is_code = |p: usize| {
+        !in_comment[p] && !matches!(bytes[p], b' ' | b'\t' | b'\r' | b'\n')
+    };
+    let is_closer = |p: usize| matches!(bytes[p], b'}' | b';' | b',' | b')' | b']');
+    // Line byte ranges, excluding the newline.
+    let mut line_ranges: Vec<(usize, usize)> = Vec::new();
+    let mut line_start = 0usize;
+    for (p, &b) in bytes.iter().enumerate() {
+        if b == b'\n' {
+            line_ranges.push((line_start, p));
+            line_start = p + 1;
+        }
+    }
+    if line_start < bytes.len() {
+        line_ranges.push((line_start, bytes.len()));
+    }
+    let has_code: Vec<bool> = line_ranges
+        .iter()
+        .map(|&(s, e)| (s..e).any(|p| is_code(p)))
+        .collect();
+    let closer_only: Vec<bool> = line_ranges
+        .iter()
+        .enumerate()
+        .map(|(n, &(s, e))| {
+            has_code[n] && (s..e).filter(|&p| is_code(p)).all(|p| is_closer(p))
+        })
+        .collect();
+    let mut comments = Vec::with_capacity(raw.len());
+    for &(start, end, start_line, end_line, block) in &raw {
+        let code_before = (line_ranges[start_line].0..start).any(|p| is_code(p));
+        let after = end..line_ranges[end_line].1;
+        let code_after = after.clone().any(|p| is_code(p));
+        let closer_after =
+            code_after && after.filter(|&p| is_code(p)).all(|p| is_closer(p));
+        let own_line = !code_before && !code_after;
+        let attachment = if code_before && code_after && !closer_after {
+            Attachment::Inline
+        } else if code_before {
+            Attachment::Trailing
+        } else if code_after {
+            if closer_after {
+                Attachment::Dangling
+            } else {
+                Attachment::Leading
+            }
+        } else {
+            // Own-line: look past blank lines and
+            // further comment-only lines to the next
+            // code line. Any blank line on the way
+            // detaches the group from that code.
+            let mut blank_between = false;
+            let mut next = end_line + 1;
+            loop {
+                if next >= line_ranges.len() {
+                    break Attachment::Dangling;
+                }
+                let (s, e) = line_ranges[next];
+                if text[s..e].trim().is_empty() {
+                    blank_between = true;
+                    next += 1;
+                } else if !has_code[next] {
+                    next += 1;
+                } else if closer_only[next] {
+                    break Attachment::Dangling;
+                } else if blank_between {
+                    break Attachment::Detached;
+                } else {
+                    break Attachment::Leading;
+                }
+            }
+        };
+        comments.push(CommentTrivia {
+            text: text[start..end].to_string(),
+            block,
+            own_line,
+            start_line,
+            end_line,
+            attachment,
+        });
+    }
+    Some(Scanned {
+        comments,
+        literals,
+    })
+}
+
+/// Slice 6 trivia for `text`, or `None` if a comment
+/// or literal is unterminated.
+fn comment_trivia(text: &str) -> Option<Vec<CommentTrivia>> {
+    scan_comments_and_literals(text).map(|scanned| scanned.comments)
+}
+
+/// Slice 6 preservation check: the exact sequence of
+/// comment texts (with line/block kind) and of
+/// string/char literal texts, in order, must be
+/// identical before and after formatting. Anything
+/// else — including an unscannable side — fails
+/// closed to the slice-1 text.
+fn comments_and_literals_preserved(before: &str, after: &str) -> bool {
+    let (Some(before), Some(after)) = (
+        scan_comments_and_literals(before),
+        scan_comments_and_literals(after),
+    ) else {
+        return false;
+    };
+    before.literals == after.literals
+        && before.comments.len() == after.comments.len()
+        && before
+            .comments
+            .iter()
+            .zip(&after.comments)
+            .all(|(a, b)| a.text == b.text && a.block == b.block)
 }
 
 /// Scan a line that begins inside a block comment for
@@ -1198,11 +1580,13 @@ mod tests {
 
     #[test]
     fn normalizes_whitespace_idempotently() {
+        // Slice 6: blank lines next to the trailing
+        // own-line comment collapse to one, not two.
         let input = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\r\n\tਵਾਪਸ 42;   \r\n}\r\n\r\n\r\n\r\n// ਅੰਤ";
         let once = format_source(input);
         assert_eq!(
             once,
-            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ 42;\n}\n\n\n// ਅੰਤ\n"
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ 42;\n}\n\n// ਅੰਤ\n"
         );
         assert_eq!(format_source(&once), once);
     }
@@ -1255,8 +1639,12 @@ mod tests {
 
     #[test]
     fn blank_lines_and_comment_lines_keep_depth() {
+        // The comment keeps the block indent; slice 6
+        // caps the blank run after it at one (it stays
+        // detached from the statement, never merged),
+        // while the single blank before it is kept.
         let input = "ਕੰਮ ਮੁੱਖ() {\n\n// ਟਿੱਪਣੀ\n\n\nਵਾਪਸ 42;\n}\n";
-        let expected = "ਕੰਮ ਮੁੱਖ() {\n\n    // ਟਿੱਪਣੀ\n\n\n    ਵਾਪਸ 42;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() {\n\n    // ਟਿੱਪਣੀ\n\n    ਵਾਪਸ 42;\n}\n";
         assert_eq!(format_source(input), expected);
         assert_eq!(format_source(expected), expected);
     }
@@ -1536,5 +1924,139 @@ mod tests {
         assert_eq!(format_source("ਬਣਤਰ ਖਾਲੀ{}\n"), "ਬਣਤਰ ਖਾਲੀ { }\n");
         let unclosed = "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨\n";
         assert_eq!(format_source(unclosed), unclosed);
+    }
+
+    #[test]
+    fn comment_attachment_at_split_boundaries() {
+        // Slice 6 trailing attachment: a block comment
+        // after `;` with only comments left on the line
+        // stays with its statement instead of being
+        // split onto a line of its own.
+        let input = "ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਰੱਖ x=1;/*ਅੰਤ*/\nਰੱਖ y=2;/*ਅੰਤ੨*/ // ਲਾਈਨ\nਵਾਪਸ x+y;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ x = 1; /*ਅੰਤ*/\n    ਰੱਖ y = 2; /*ਅੰਤ੨*/ // ਲਾਈਨ\n    ਵਾਪਸ x + y;\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+        // Before a closing `}` the comment attaches
+        // trailing and the split happens after it, so
+        // it never moves across the closer; the else
+        // continuation still does not split.
+        let input = "ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਜੇ ਸੱਚ{ਵਾਪਸ 1;/*ਅੰਤ*/}ਨਹੀਂਤਾਂ{ਵਾਪਸ 0;}\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਜੇ ਸੱਚ { ਵਾਪਸ 1; /*ਅੰਤ*/\n    } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0;\n    }\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+        // Leading attachment is unchanged: a comment
+        // before a classifiable next statement, item
+        // or arm moves with it, while one before the
+        // closing `}` of a declaration or match stays
+        // trailing on the last item/arm line.
+        let input = "ਰੱਖ x=1;/*ਅਗਲਾ*/ਰੱਖ y=2;\nਬਣਤਰ ਜੋੜਾ{x:ਪੂਰਨ੩੨,/*ਅਗਲਾ*/y:ਪੂਰਨ੩੨,/*ਅੰਤ*/}\n";
+        let expected = "ਰੱਖ x = 1;\n/*ਅਗਲਾ*/ ਰੱਖ y = 2;\nਬਣਤਰ ਜੋੜਾ {\n    x: ਪੂਰਨ੩੨,\n    /*ਅਗਲਾ*/ y: ਪੂਰਨ੩੨, /*ਅੰਤ*/\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+        let input = "ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਮਿਲਾਨ r{ਸਫਲ(x)=>{ਵਾਪਸ x;}/*ਅਗਲਾ*/ਕੁਝਨਹੀਂ=>{ਵਾਪਸ 0;}/*ਅੰਤ*/}\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਮਿਲਾਨ r {\n        ਸਫਲ(x) => { ਵਾਪਸ x;\n        }\n        /*ਅਗਲਾ*/ ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0;\n        } /*ਅੰਤ*/\n    }\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+        // A comment alone inside an empty declaration
+        // is dangling: it stays on the header line and
+        // the `}` takes its own line, idempotently.
+        let expected = "ਬਣਤਰ ਖਾਲੀ { /*c*/\n}\n";
+        assert_eq!(format_source("ਬਣਤਰ ਖਾਲੀ{/*c*/}\n"), expected);
+        assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn comment_blank_line_rules_preserve_attachment() {
+        // No blank lines before the first line; blank
+        // runs next to an own-line comment group cap
+        // at one; a leading group stays glued to its
+        // code and a detached group stays detached
+        // with exactly one blank line.
+        let input = "\n\n// ਸਿਰਲੇਖ\n\n\nਕੰਮ ਪਹਿਲਾ()->ਪੂਰਨ੩੨{ਵਾਪਸ 1;}\n\n\n// ਦੂਜਾ\nਕੰਮ ਦੂਜਾ()->ਪੂਰਨ੩੨{\n// ਅੰਦਰ\nਵਾਪਸ 2;\n\n\n// ਅੰਤ\n}\n";
+        let expected = "// ਸਿਰਲੇਖ\n\nਕੰਮ ਪਹਿਲਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1;\n}\n\n// ਦੂਜਾ\nਕੰਮ ਦੂਜਾ() -> ਪੂਰਨ੩੨ {\n    // ਅੰਦਰ\n    ਵਾਪਸ 2;\n\n    // ਅੰਤ\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+        // The general two-blank cap between code lines
+        // is unchanged, and a comment-only file loses
+        // only its leading blank lines.
+        assert_eq!(
+            format_source("ਰੱਖ a=1;\n\n\nਰੱਖ b=2;\n"),
+            "ਰੱਖ a = 1;\n\n\nਰੱਖ b = 2;\n"
+        );
+        assert_eq!(format_source("\n\n// ਸਿਰਫ਼\n"), "// ਸਿਰਫ਼\n");
+        // Blank lines inside a multi-line block comment
+        // are comment interior and are never collapsed.
+        let input = "ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\n/* ਸ਼ੁਰੂ\n\n\nਅੰਦਰ */\nਵਾਪਸ 42;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    /* ਸ਼ੁਰੂ\n\n\nਅੰਦਰ */\n    ਵਾਪਸ 42;\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn comment_trivia_classifies_attachment() {
+        use super::{comment_trivia, Attachment};
+        let source = "// ਅਗਵਾਈ\nਕੰਮ ਮੁੱਖ() { // ਪਿੱਛੇ\n    ਰੱਖ x = /*ਵਿਚਕਾਰ*/ 1; /*ਅੰਤ*/\n    // ਵੱਖਰਾ\n\n    ਵਾਪਸ x;\n    // ਲਟਕਦਾ\n}\n// ਫਾਈਲ ਅੰਤ\n";
+        let trivia = comment_trivia(source).expect("scannable");
+        let classified: Vec<(&str, Attachment)> = trivia
+            .iter()
+            .map(|c| (c.text.as_str(), c.attachment))
+            .collect();
+        assert_eq!(
+            classified,
+            vec![
+                ("// ਅਗਵਾਈ", Attachment::Leading),
+                ("// ਪਿੱਛੇ", Attachment::Trailing),
+                ("/*ਵਿਚਕਾਰ*/", Attachment::Inline),
+                ("/*ਅੰਤ*/", Attachment::Trailing),
+                ("// ਵੱਖਰਾ", Attachment::Detached),
+                ("// ਲਟਕਦਾ", Attachment::Dangling),
+                ("// ਫਾਈਲ ਅੰਤ", Attachment::Dangling),
+            ]
+        );
+        // Comment lookalikes inside literals are data,
+        // and comment markers inside comments do not
+        // start a second comment.
+        let trivia = comment_trivia(
+            "ਰੱਖ s = \"// ਨਹੀਂ\"; // ਹਾਂ /* ਨਹੀਂ\nਰੱਖ c: ਅੱਖਰ = '/'; /* ਹਾਂ */\n",
+        )
+        .expect("scannable");
+        let texts: Vec<&str> = trivia.iter().map(|c| c.text.as_str()).collect();
+        assert_eq!(texts, vec!["// ਹਾਂ /* ਨਹੀਂ", "/* ਹਾਂ */"]);
+        // Unterminated comment/literal fails closed.
+        assert!(comment_trivia("/* never ends").is_none());
+        assert!(comment_trivia("ਰੱਖ s = \"unterminated;").is_none());
+    }
+
+    #[test]
+    fn preservation_check_fails_closed() {
+        use super::comments_and_literals_preserved;
+        // Moving a comment across a split boundary is
+        // fine; dropping, reordering or rewriting a
+        // comment or a literal is not.
+        assert!(comments_and_literals_preserved(
+            "ਰੱਖ s=\"a\"; //x\n",
+            "ਰੱਖ s = \"a\";\n//x\n"
+        ));
+        assert!(!comments_and_literals_preserved(
+            "//x\nਰੱਖ a=1;\n",
+            "ਰੱਖ a=1;\n"
+        ));
+        assert!(!comments_and_literals_preserved("//x\n//y\n", "//y\n//x\n"));
+        assert!(!comments_and_literals_preserved(
+            "ਰੱਖ s=\"a\";\n",
+            "ਰੱਖ s=\"b\";\n"
+        ));
+        assert!(!comments_and_literals_preserved(
+            "ਰੱਖ c=';';\n",
+            "ਰੱਖ c=',';\n"
+        ));
+        assert!(!comments_and_literals_preserved("/*x*/\n", "/*x\n"));
+        // Broken input with comments still falls back
+        // to the slice-1 text, comments intact: no
+        // partial attachment or splitting.
+        let unclosed = "ਕੰਮ ਮੁੱਖ(){\nਰੱਖ x=1;/*c*/ਰੱਖ y=2;\n";
+        assert_eq!(format_source(unclosed), unclosed);
+        let unknown = "ਰੱਖ x=1; // c\nਰੱਖ y=b?c;\n";
+        assert_eq!(format_source(unknown), unknown);
     }
 }
