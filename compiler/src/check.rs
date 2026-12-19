@@ -3865,6 +3865,32 @@ mod tests {
     }
 
     #[test]
+    fn alloc_generic_bounded_vec_ownership() {
+        // lib/alloc slice 2 ਸੂਚੀ<T> shape (2-slot miniature):
+        // text elements are borrowed views copied by value;
+        // a droppable element type is rejected, never nested,
+        // so no element destructor is skipped or run twice.
+        valid(
+            "ਬਣਤਰ ਸੂਚੀ<T> { a0: T, a1: T, n: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਬਣਾਓ<T>(filler: T) -> ਸੂਚੀ<T> { \
+                 ਵਾਪਸ ਸੂਚੀ<T> { a0: filler, a1: filler, n: 0 }; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ s = ਬਣਾਓ<ਲਿਖਤ>(\"\"); \
+                 ਵਾਪਸ s.n + ਲੰਬਾਈ(s.a0); }",
+        );
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਬਣਤਰ ਸੂਚੀ<T> { a0: T, n: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ s: ਸੂਚੀ<ਸਾਧਨ> = ਸੂਚੀ<ਸਾਧਨ> { \
+                     a0: ਸਾਧਨ { ਮੁੱਲ: 1 }, n: 1 }; \
+                 ਵਾਪਸ s.n; }",
+            "cannot be nested by value",
+        );
+    }
+
+    #[test]
     fn v05_enum_match_subset() {
         // ਚੋਣ tagged union + ਮਿਲਾਨ exhaustive match; ਚੁਣਾਅ/ਮਿਲਾਨ
         // dialect aliases resolve to the same canonical meaning.

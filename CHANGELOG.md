@@ -5,6 +5,9 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Generic bounded Vec `ਸੂਚੀ<T>` (capacity 16, by-value,
+  fail-closed) in lib/alloc (v0.12-18); resizing generic
+  containers not claimed.
 - LSP slice 2: single-document hover, go-to-definition
   and completion in `nirmal lsp` (v0.12-17); cross-file
   and field/variant resolution not claimed.

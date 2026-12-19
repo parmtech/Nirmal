@@ -49,12 +49,11 @@ closed in checker and selfhost emitter:
 - These fields are the enabling step for generic-over-T
   containers; generic struct instantiation over text/struct
   in the selfhost emitter is a recorded differential gap
-  (KNOWN_GAPS), not parity. The
-  container API itself (resizing Vec<T>/HashMap<K,V> with
-  destructor-correct elements) is the next slice and is
-  not claimed yet. Destructor-correctness for ਪੂਰਨ੩੨
-  elements remains trivial; droppable elements are not
-  claimed.
+  (KNOWN_GAPS), not parity. Slice 2 below adds the bounded
+  generic ਸੂਚੀ<T>; a resizing Vec<T>/HashMap<K,V> with
+  destructor-correct elements is still not claimed.
+  Destructor-correctness for ਪੂਰਨ੩੨ elements remains
+  trivial; droppable elements are not claimed.
 
 Evidence: `alloc_test.nirmal` exit 42 at -O0/-O2 in CI
 (multi-instance isolation, vec resize to 1000, map resize/
@@ -65,3 +64,50 @@ median/min seconds printed. No speed claim without numbers.
 Differential parity: ordinary Nirmal source; stage0 build is
 the CI evidence, selfhost emitter compilation of lib/alloc
 is not yet claimed.
+
+## Generic bounded Vec ਸੂਚੀ<T> (slice 2)
+
+`ਬਣਤਰ ਸੂਚੀ<T>` in `lib/alloc/alloc.nirmal`: generic-over-T
+container beyond ਪੂਰਨ੩੨, fixed capacity 16
+(`ਸੂਚੀਸਮਰੱਥਾ()`), stored by value in the struct — no heap,
+no allocation, freestanding-safe. Spellings PROPOSED.
+
+- API (value semantics: mutating ops take the list by
+  value and return the updated value; the argument is
+  unchanged): `ਸੂਚੀਬਣਾਓ<T>(filler)` (filler fills unused
+  slots; generic code cannot fabricate a T, and filler is
+  never returned for index >= count), `ਸੂਚੀਪਾਓ<T>`,
+  `ਸੂਚੀਲਓ<T>(s, i, fallback)`, `ਸੂਚੀਹੈ<T>`,
+  `ਸੂਚੀਰੱਖੋ<T>`, `ਸੂਚੀਕੱਢੋ<T>`, `ਸੂਚੀਸਾਫ਼<T>`,
+  `ਸੂਚੀਗਿਣਤੀ<T>` (-1 on corrupt count).
+- Fail closed, never a trap: push when full, set/get/pop
+  out of range, and any operation on a hand-written count
+  outside 0..=16 return the value unchanged / the caller's
+  fallback / ਝੂਠ. Fields are implementation detail;
+  construct with `ਸੂਚੀਬਣਾਓ`.
+- Element ownership: T may be any copyable scalar, ਲਿਖਤ
+  (borrowed view: copying the list copies the view, the
+  container never owns or frees it; a popped/cleared slot's
+  stale view copy is unreachable through the API), a raw
+  pointer, or a copyable nested struct. A droppable
+  (ਸਫਾਈ) T is rejected by the checker (droppable
+  aggregates cannot nest by value), so no element
+  destructor is skipped or run twice;
+  destructor-correct droppable elements are not claimed.
+- Not a resizing heap Vec<T>: that remains blocked, not
+  guessed around — raw pointers exist only to scalar
+  types (no `*T` for text/struct T), there is no pointer
+  cast from `ਯਾਦਵੰਡ`'s `*ਬਦਲ ਕੁਦਰਤੀ੮`, no `ਆਕਾਰ(T)` for
+  plain/generic types (ਸੀਬਣਤਰ only), no array fields, and
+  no `&ਬਦਲ` struct reference for in-place mutation. The
+  heap Vec/HashMap above therefore stay ਪੂਰਨ੩੨; generic
+  HashMap<K,V> is likewise not claimed.
+
+Tests: `alloc_test.nirmal` exit-code cases 38–62 (Vec of
+ਲਿਖਤ / struct / ਪੂਰਨ੬੪, fill-to-capacity, full-push and
+out-of-range explicit, value semantics, corrupt-count
+fail-closed), run by the existing
+`lib_alloc_and_std_exit_42` native test at -O0/-O2;
+checker test `alloc_generic_bounded_vec_ownership`
+(text instantiation valid, droppable element rejected).
+Slice-2 CI result pending; no pass claimed here.

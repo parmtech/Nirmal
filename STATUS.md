@@ -5,14 +5,15 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 158 cases): **152 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 159 cases): **153 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
 recorded (v0.12-01..03). Phase 4 lib/alloc (allocator/arena/
 Vec/HashMap/HashSet multi-instance resize, i32) + lib/std hosted
-slice (args/file/path/IO) landed (v0.12-04..06); generic-over-T
-containers not claimed. Phase 5 hosted hooks landed:
+slice (args/file/path/IO) landed (v0.12-04..06); generic bounded
+ਸੂਚੀ<T> cap-16 by-value landed (v0.12-18), resizing generic
+containers not claimed (no *T/sizeof(T) yet). Phase 5 hosted hooks landed:
 env/time/random/process builtins + lib/std wrappers,
 fail-closed, emitter parity (v0.12-07). Bounded
 multi-argument process spawning landed:

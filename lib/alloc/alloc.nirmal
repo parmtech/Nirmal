@@ -4,10 +4,10 @@
 // multi-instance resizing Vec/HashMap/HashSet over ਪੂਰਨ੩੨.
 // No hosted allocation, no raw-pointer storage: regions are
 // heap offsets, so the same code is freestanding-safe and a
-// kernel can supply the heap discipline. Generic-over-T
-// containers need raw-pointer struct fields / text-aggregate
-// ownership, which do not exist yet; element/key/value are
-// ਪੂਰਨ੩੨ in this slice (recorded in docs/ALLOC-LIB.md).
+// kernel can supply the heap discipline. Heap Vec/HashMap
+// element/key/value are ਪੂਰਨ੩੨ in slice 1; slice 2 (below)
+// adds the generic bounded ਸੂਚੀ<T> value container. A
+// resizing heap Vec<T> remains blocked (docs/ALLOC-LIB.md).
 // Every failure is explicit ਝੂਠ/-1, never a trap or a guessed
 // handle. Spellings PROPOSED.
 ਮੋਡੀਊਲ ਵੰਡਘਰ;
@@ -347,4 +347,130 @@
 }
 ਜਨਤਕ ਕੰਮ ਸਮੂਹਹਟਾਓ(h: ਪੂਰਨ੩੨, key: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਵਾਪਸ ਨਕਸ਼ਾਹਟਾਓ(h, key);
+}
+
+// ---- Generic bounded Vec: ਸੂਚੀ<T> (slice 2) ----
+// Generic-over-T container beyond ਪੂਰਨ੩੨: T may be any
+// copyable scalar, ਲਿਖਤ (borrowed view, copied, never owned
+// or freed by the container), a raw pointer, or a copyable
+// nested struct. A droppable (ਸਫਾਈ) T is rejected by the
+// checker (droppable aggregates cannot nest by value), so
+// no element destructor is ever skipped or run twice;
+// destructor-correct droppable elements are NOT claimed.
+// Fixed capacity 16, stored by value in the struct: no
+// heap, no allocation, freestanding-safe. A resizing
+// heap Vec<T> is still blocked (no *T for non-scalar T, no
+// pointer cast from ਯਾਦਵੰਡ's *ਬਦਲ ਕੁਦਰਤੀ੮, no ਆਕਾਰ(T) for
+// plain/generic types, no array fields, no &ਬਦਲ struct);
+// recorded in docs/ALLOC-LIB.md, not guessed around.
+// Value semantics: every mutating operation takes the
+// ਸੂਚੀ<T> by value and returns the updated value; the
+// argument is unchanged. Full/out-of-range/corrupt-count
+// operations return the value unchanged (explicit via
+// ਸੂਚੀਗਿਣਤੀ/ਸੂਚੀਹੈ checks), never a trap. Fields are
+// implementation detail: construct with ਸੂਚੀਬਣਾਓ; a
+// hand-written count outside 0..=16 is corrupt and every
+// operation fails closed on it. Spellings PROPOSED.
+ਬਣਤਰ ਸੂਚੀ<T> { a0: T, a1: T, a2: T, a3: T, a4: T, a5: T, a6: T, a7: T, a8: T, a9: T, a10: T, a11: T, a12: T, a13: T, a14: T, a15: T, n: ਪੂਰਨ੩੨ }
+
+// ਸੂਚੀਬਣਾਓ(filler): empty list; filler fills the unused
+// slots because generic code cannot fabricate a T (no
+// default-value rule exists). Filler is never returned by
+// ਸੂਚੀਲਓ for an index >= count.
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਬਣਾਓ<T>(filler: T) -> ਸੂਚੀ<T> {
+    ਵਾਪਸ ਸੂਚੀ<T> { a0: filler, a1: filler, a2: filler, a3: filler, a4: filler, a5: filler, a6: filler, a7: filler, a8: filler, a9: filler, a10: filler, a11: filler, a12: filler, a13: filler, a14: filler, a15: filler, n: 0 };
+}
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ 16;
+}
+// Count, or -1 when the stored count is corrupt.
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਗਿਣਤੀ<T>(s: ਸੂਚੀ<T>) -> ਪੂਰਨ੩੨ {
+    ਜੇ s.n < 0 || s.n > 16 { ਵਾਪਸ -1; }
+    ਵਾਪਸ s.n;
+}
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਹੈ<T>(s: ਸੂਚੀ<T>, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ s.n >= 0 && s.n <= 16 && i >= 0 && i < s.n;
+}
+// Append; unchanged when full (count == 16) or corrupt.
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਪਾਓ<T>(s: ਸੂਚੀ<T>, v: T) -> ਸੂਚੀ<T> {
+    ਜੇ s.n < 0 || s.n >= 16 { ਵਾਪਸ s; }
+    ਬਦਲ t = s;
+    ਜੇ t.n == 0 { t.a0 = v; }
+    ਜੇ t.n == 1 { t.a1 = v; }
+    ਜੇ t.n == 2 { t.a2 = v; }
+    ਜੇ t.n == 3 { t.a3 = v; }
+    ਜੇ t.n == 4 { t.a4 = v; }
+    ਜੇ t.n == 5 { t.a5 = v; }
+    ਜੇ t.n == 6 { t.a6 = v; }
+    ਜੇ t.n == 7 { t.a7 = v; }
+    ਜੇ t.n == 8 { t.a8 = v; }
+    ਜੇ t.n == 9 { t.a9 = v; }
+    ਜੇ t.n == 10 { t.a10 = v; }
+    ਜੇ t.n == 11 { t.a11 = v; }
+    ਜੇ t.n == 12 { t.a12 = v; }
+    ਜੇ t.n == 13 { t.a13 = v; }
+    ਜੇ t.n == 14 { t.a14 = v; }
+    ਜੇ t.n == 15 { t.a15 = v; }
+    t.n = t.n + 1;
+    ਵਾਪਸ t;
+}
+// Element, or fallback when out of range / corrupt.
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਲਓ<T>(s: ਸੂਚੀ<T>, i: ਪੂਰਨ੩੨, fallback: T) -> T {
+    ਜੇ !ਸੂਚੀਹੈ<T>(s, i) { ਵਾਪਸ fallback; }
+    ਜੇ i == 0 { ਵਾਪਸ s.a0; }
+    ਜੇ i == 1 { ਵਾਪਸ s.a1; }
+    ਜੇ i == 2 { ਵਾਪਸ s.a2; }
+    ਜੇ i == 3 { ਵਾਪਸ s.a3; }
+    ਜੇ i == 4 { ਵਾਪਸ s.a4; }
+    ਜੇ i == 5 { ਵਾਪਸ s.a5; }
+    ਜੇ i == 6 { ਵਾਪਸ s.a6; }
+    ਜੇ i == 7 { ਵਾਪਸ s.a7; }
+    ਜੇ i == 8 { ਵਾਪਸ s.a8; }
+    ਜੇ i == 9 { ਵਾਪਸ s.a9; }
+    ਜੇ i == 10 { ਵਾਪਸ s.a10; }
+    ਜੇ i == 11 { ਵਾਪਸ s.a11; }
+    ਜੇ i == 12 { ਵਾਪਸ s.a12; }
+    ਜੇ i == 13 { ਵਾਪਸ s.a13; }
+    ਜੇ i == 14 { ਵਾਪਸ s.a14; }
+    ਜੇ i == 15 { ਵਾਪਸ s.a15; }
+    ਵਾਪਸ fallback;
+}
+// Replace; unchanged when out of range / corrupt.
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਰੱਖੋ<T>(s: ਸੂਚੀ<T>, i: ਪੂਰਨ੩੨, v: T) -> ਸੂਚੀ<T> {
+    ਜੇ !ਸੂਚੀਹੈ<T>(s, i) { ਵਾਪਸ s; }
+    ਬਦਲ t = s;
+    ਜੇ i == 0 { t.a0 = v; }
+    ਜੇ i == 1 { t.a1 = v; }
+    ਜੇ i == 2 { t.a2 = v; }
+    ਜੇ i == 3 { t.a3 = v; }
+    ਜੇ i == 4 { t.a4 = v; }
+    ਜੇ i == 5 { t.a5 = v; }
+    ਜੇ i == 6 { t.a6 = v; }
+    ਜੇ i == 7 { t.a7 = v; }
+    ਜੇ i == 8 { t.a8 = v; }
+    ਜੇ i == 9 { t.a9 = v; }
+    ਜੇ i == 10 { t.a10 = v; }
+    ਜੇ i == 11 { t.a11 = v; }
+    ਜੇ i == 12 { t.a12 = v; }
+    ਜੇ i == 13 { t.a13 = v; }
+    ਜੇ i == 14 { t.a14 = v; }
+    ਜੇ i == 15 { t.a15 = v; }
+    ਵਾਪਸ t;
+}
+// Pop last; unchanged when empty / corrupt. The stale slot
+// copy stays unreachable through this API (index >= count
+// is never returned); for ਲਿਖਤ that is a borrowed view, so
+// nothing is owned or freed here.
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਕੱਢੋ<T>(s: ਸੂਚੀ<T>) -> ਸੂਚੀ<T> {
+    ਜੇ s.n <= 0 || s.n > 16 { ਵਾਪਸ s; }
+    ਬਦਲ t = s;
+    t.n = t.n - 1;
+    ਵਾਪਸ t;
+}
+// Clear; unchanged when corrupt (fail closed, no repair).
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਸਾਫ਼<T>(s: ਸੂਚੀ<T>) -> ਸੂਚੀ<T> {
+    ਜੇ s.n < 0 || s.n > 16 { ਵਾਪਸ s; }
+    ਬਦਲ t = s;
+    t.n = 0;
+    ਵਾਪਸ t;
 }
