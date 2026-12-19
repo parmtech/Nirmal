@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     work=Path(tmp)
     installed=work/"installed"
     installed.mkdir()
-    for name in ("nirmal-self","nirmal-emitter","nirmal-host-io.o","nirmal-native","nirmal-link"):
+    for name in ("nirmal-self","nirmal-emitter","nirmal-host-io.o","nirmal-native","nirmal-link","nirmal-driver-posix.o"):
         shutil.copy2(kit/name,installed/name)
     driver=installed/"nirmal-self"
     env=dict(os.environ,PATH="/usr/bin:/bin")
@@ -2857,4 +2857,41 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     compile("build",local,rebuilt,"--single-core","-O2")
     p=subprocess.run([str(rebuilt),str(good)],cwd=work,env=env,capture_output=True,timeout=120)
     assert p.returncode==42 and b"define i32 @main" in p.stdout
-    print("SELF_DRIVER_PASS modes=4 rust_runtime_dependency=0 self_rebuild=1 safety=pass")
+    # Rebuild the Nirmal-written driver using the installed driver's
+    # public CLI and its prebuilt platform support object.
+    second=work/"generation2"
+    second.mkdir()
+    shutil.copy2(rebuilt,second/"nirmal-emitter")
+    shutil.copy2(installed/"nirmal-host-io.o",second/"nirmal-host-io.o")
+    shutil.copy2(installed/"nirmal-driver-posix.o",second/"nirmal-driver-posix.o")
+    driver_source=work/"compiler.nirmal"
+    shutil.copy2(root/"compiler/selfhost/compiler.nirmal",driver_source)
+    shim=work/"@driver shim.o"
+    shutil.copy2(installed/"nirmal-driver-posix.o",shim)
+    compile("build",driver_source,second/"nirmal-self","-O2","--link-object",shim.name)
+    def gen2(*args):
+        p=subprocess.run([str(second/"nirmal-self"),*map(str,args)],cwd=work,env=env,capture_output=True,timeout=120)
+        assert p.returncode==0,(args,p.returncode,p.stdout[-300:],p.stderr[-300:])
+        return p
+    gen2("--version")
+    gen2("check",good,"--clang",clang)
+    gen2("build",good,"--clang",clang,"-O2","-o",work/"generation2-app")
+    assert execute(work/"generation2-app").stdout=="ਸਤਿ\n".encode()
+    # Rebuild both Nirmal components again from generation2.
+    third=work/"generation3"
+    third.mkdir()
+    gen2("build",local,"--single-core","--clang",clang,"-O2","-o",third/"nirmal-emitter")
+    gen2("build",driver_source,"--clang",clang,"-O2","--link-object",second/"nirmal-driver-posix.o","-o",third/"nirmal-self")
+    for name in ("nirmal-host-io.o","nirmal-driver-posix.o"):
+        shutil.copy2(second/name,third/name)
+    p=subprocess.run([str(third/"nirmal-self"),"build",str(good),"--clang",clang,"-o",str(work/"generation3-app")],cwd=work,env=env,capture_output=True,timeout=120)
+    assert p.returncode==0,(p.stdout[-300:],p.stderr[-300:])
+    assert execute(work/"generation3-app").stdout=="ਸਤਿ\n".encode()
+    # Reject object options in check mode and response-file-like arguments
+    # which aren't explicit .o paths. A missing object cannot publish.
+    compile("check",good,None,"--link-object",shim.name,ok=False)
+    compile("build",good,work/"missing-link","--link-object","missing.o",ok=False)
+    assert not (work/"missing-link").exists()
+    compile("build",good,work/"bad-link","--link-object","@untrusted-args",ok=False)
+    assert not (work/"bad-link").exists()
+    print("SELF_DRIVER_PASS modes=4 rust_runtime_dependency=0 self_rebuild=2 safety=pass generations=3")

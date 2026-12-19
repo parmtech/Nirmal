@@ -54,7 +54,7 @@ against the ordinary application runtime may include marked definitions in
 its output. The marker strings are LLVM comments, so that full IR remains
 valid. Application builds use the ordinary runtime.
 
-The installed driver reports emitter rejections on stderr. Generic definition return diagnostics point to the return keyword in the combined source before expansion. Other function-body diagnostics include an approximate byte offset after generic expansion. Original-file line and column mapping remains future work. A failure or invalid ELF is never published. The hosted stdout flush must not report successful exit after failed writes. Output currently requires a new path. The `emit-ir` and `emit-obj` commands accept repeatable `--export NAME=ALIAS` for one-argument `ਪੂਰਨ੩੨ → ਪੂਰਨ੩੨` callbacks. The driver rejects invalid aliases, duplicate targets and incompatible signatures before publishing output. Overwrite, extra link arguments, non-x86 targets and full stage0 CLI/diagnostic parity remain unimplemented. For a declared external function, `--extern-symbol NAME=SYMBOL` binds its Nirmal name to an exact linker symbol. Duplicate bindings, defined functions, non-identifier aliases, and compiler-owned symbols are rejected. The signature of an external function must match the library ABI. `emit-ir`, `emit-obj` and `build` accept the option. The direct emitter retains its existing output convention for bootstrap and differential coverage. LLVM validation is not proof that all type, ownership or language rules are complete.
+The installed driver reports emitter rejections on stderr. Generic definition return diagnostics point to the return keyword in the combined source before expansion. Other function-body diagnostics include an approximate byte offset after generic expansion. Original-file line and column mapping remains future work. A failure or invalid ELF is never published. The hosted stdout flush must not report successful exit after failed writes. Output currently requires a new path. The `emit-ir` and `emit-obj` commands accept repeatable `--export NAME=ALIAS` for one-argument `ਪੂਰਨ੩੨ → ਪੂਰਨ੩੨` callbacks. The driver rejects invalid aliases, duplicate targets and incompatible signatures before publishing output. Overwrite, arbitrary extra link arguments (explicit `--link-object FILE.o` is supported, see below), non-x86 targets and full stage0 CLI/diagnostic parity remain unimplemented. For a declared external function, `--extern-symbol NAME=SYMBOL` binds its Nirmal name to an exact linker symbol. Duplicate bindings, defined functions, non-identifier aliases, and compiler-owned symbols are rejected. The signature of an external function must match the library ABI. `emit-ir`, `emit-obj` and `build` accept the option. The direct emitter retains its existing output convention for bootstrap and differential coverage. LLVM validation is not proof that all type, ownership or language rules are complete.
 
 Under `--single-core`, the installed emitter can prove a bounded i32 array reduction in a single leaf entry function. It verifies that the array prefix is initialized with nonnegative residues, the reduction reads only the initialized prefix, the loop bounds are constant, and the body contains no intervening writes or calls. If the upper bound on every prefix sum fits i32 and stays below or equal to the conditional modulo threshold when one is present, it emits a non-overflowing add and a constant false branch. The bounds checks and ordinary parser and type checks still run. Other shapes retain the ordinary checked path.
 
@@ -1229,3 +1229,19 @@ benchmark from 849 to 741 bytes and the median runtime from 755.147 to
 173.470 ms with Clang, 175.057 ms with Rust, and 152.541 ms with Zig.
 The native executable is smaller, and its runtime remains slower on
 this workload.
+
+## Whole installed kit self-rebuild
+
+The Nirmal driver accepts explicit repeated `--link-object FILE.o` options
+for `build` (clang path; native build rejects them). The Nirmal code
+constructs the linker argument vector and prefixes relative paths with
+`./` to avoid Clang option/response-file interpretation. This is not
+arbitrary `--link-arg` parity. The installed kit retains a prebuilt
+native OS support object (`nirmal-driver-posix.o`). CI rebuilds both the
+driver and emitter using the installed Nirmal compiler, then repeats with
+generation 2 to produce generation 3 and builds/runs a program with each.
+No Rust or C source compilation is needed by those rebuild steps; they
+reuse the already-built platform objects and use the LLVM/Clang backend.
+These are compiler generation tests, not a claim that the external
+backend or host I/O is written in Nirmal. Existing bootstrap and
+differential gates stay intact.
