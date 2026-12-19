@@ -375,7 +375,9 @@ mod linux {
                 "lib/alloc build {opt}: {}",
                 String::from_utf8_lossy(&built.stderr)
             );
-            assert_eq!(run(&alloc).code(), Some(42), "lib/alloc {opt}");
+            let alloc_code = run(&alloc).code();
+            eprintln!("lib/alloc {opt} exit={alloc_code:?}");
+            assert_eq!(alloc_code, Some(42), "lib/alloc {opt}");
             let std_prog = dir.0.join(format!("std{opt}"));
             let built = Command::new(env!("CARGO_BIN_EXE_nirmal"))
                 .arg("build")
