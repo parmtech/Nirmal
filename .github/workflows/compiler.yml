@@ -34,6 +34,10 @@ jobs:
             cc --version
             ld --version
           } | tee results/versions.txt
+      - name: TEMP cabi diagnostic
+        run: |
+          cargo test --manifest-path compiler/Cargo.toml --offline --locked --test native cabi_bool -- --nocapture > /tmp/cabi.log 2>&1 || true
+          tail -c 3000 /tmp/cabi.log | sed 's/%/%25/g; s/\r/%0D/g' | awk 'BEGIN{ORS="%0A"} {print}' | sed 's/^/::error title=cabi-diag::/'
       - name: Debug compiler and native fixtures at O0 and O2
         run: |
           ulimit -c 0
