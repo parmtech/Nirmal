@@ -1340,53 +1340,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         [second_kit / "nirmal-native", emitter_module, "--emit-object", "--with-entry"],
         env=native_env, capture_output=True, timeout=30,
     )
-    if emitter_object.returncode != 0:
-        # Bisect: stub helper bodies after N, keep signatures and calls.
-        text = emitter_module.read_text()
-        parts = re.split(r"(?m)(?=^define )", text)
-        head = parts[0]
-        defines = parts[1:]
-        helpers = [d for d in defines if (d.startswith("define internal ") and "@f" in d.split("(",1)[0]) or d.startswith("define i32 @nirmal_entry")]
-        def stub(body):
-            line = body.split("\n", 1)[0]
-            ret = "ret void"
-            for ty, val in (("i32","0"),("i64","0"),("i1","0"),("%x","zeroinitializer"),("ptr","null")):
-                if f" {ty} @f" in line or f"define {ty} @nirmal_entry" in line:
-                    ret = f"ret {ty} {val}"; break
-            return line + "\nentry:\n" + ret + "\n}\n"
-        def trial(n):
-            seen = 0; out = [head]
-            for d in defines:
-                if d in helpers:
-                    out.append(d if seen < n else stub(d)); seen += 1
-                else:
-                    out.append(d)
-            ir = "".join(out)
-            probe = work / "bisect.ll"; probe.write_text(ir)
-            r = subprocess.run([second_kit / "nirmal-native", probe, "--emit-object", "--with-entry"],
-                               env=native_env, capture_output=True, timeout=30)
-            return r.returncode
-        lo, hi = 0, len(helpers)
-        base = trial(0)
-        while lo < hi:
-            mid = (lo + hi) // 2
-            if trial(mid) == 0: lo = mid + 1
-            else: hi = mid
-        bad = helpers[lo-1] if lo else ""
-        # Trial with only the bad helper original, everything else stubbed.
-        seen = 0; out = [head]
-        for d in defines:
-            if d in helpers:
-                out.append(d if seen == lo-1 else stub(d)); seen += 1
-            else:
-                out.append(d)
-        probe = work / "bisect.ll"; probe.write_text("".join(out))
-        only = subprocess.run([second_kit / "nirmal-native", probe, "--emit-object", "--with-entry"],
-                              env=native_env, capture_output=True, timeout=30)
-        snippet = only.stdout.decode(errors="replace").split("\n")[0][2:]
-        pos = bad.find(snippet)
-        raise AssertionError(f"native bisect code={only.stdout[:2]!r} line={bad[:pos].count(chr(10)) if pos>=0 else -1} snippet={snippet!r} context={bad[max(0,pos-300):pos+2000]!r}")
-
+    assert emitter_object.returncode == 0 and emitter_object.stdout.startswith(b"\x7fELF"), (emitter_object.returncode, emitter_object.stderr, len(emitter_object.stdout))
 
     # The hosted object delegates process startup and exit to a Nirmal caller.
     rebuilt_backend = second_kit / "nirmal-native"
