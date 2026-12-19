@@ -1,4 +1,4 @@
-# Closures — slice 1 (v0.12-39) + slice 2 (v0.12-42)
+# Closures — slice 1 (v0.12-39), slice 2 two captures (v0.12-42), native-backend parity (v0.12-44)
 
 Spelling `ਬੰਦਕੰਮ` is **PROPOSED**, not owner-approved/stable.
 
@@ -103,11 +103,63 @@ position, and captures + parameters over six also reject.
   closure literal at exactly that offset duplicates in the
   emitter and rejects, while stage0 accepts. Known limitation.
 
+## Native-backend parity (v0.12-44)
+
+The Nirmal-written native x86-64 backend
+(`compiler/native/x86-64.nirmal`) now compiles the same closure
+subset from emitter IR, instead of rejecting it. The pair layout
+is the backend's internal ABI: `{code pointer, i32 capture}` in
+16 bytes, `{code pointer, text descriptor}` in 24 bytes. Pair
+construction takes the internal worker's address with a
+RIP-relative `lea` patched after all functions are defined (the
+worker must be defined in the same object and its first parameter
+must be the capture type); the capture insert completes the pair.
+A partial pair (capture not yet inserted) can never be stored,
+loaded, passed or called. Whole-pair alloca/store/load/copy and
+reassignment work, including loop and branch-join reassignment
+(an alloca initialized on only one join edge, or only inside a
+loop body, still refuses a later load). Passing a closure as a
+parameter uses consecutive argument registers, or all stack words
+when the pair does not fit in the remaining registers — the same
+all-or-stack rule as text descriptors — so a pair can cross the
+register/stack boundary in either direction. The indirect call
+extracts the code pointer and capture and calls capture-first
+(`call rax` after the arguments are in place); the extracted code
+pointer is a dedicated slot kind that only an indirect call may
+consume, never a general pointer.
+
+Evidence (CI pending): `compiler/selfhost/test_self_driver.py`
+builds `compiler/tests/fixtures/closure.nirmal` with
+`build --native` and via `emit-obj --native` + `link`, both exit
+42, plus native-vs-LLVM exit/stdout comparisons for five
+parameters, a text capture whose last call argument spills to the
+stack, i32- and text-capture pairs passed as stack arguments,
+unit/`ਪੂਰਨ੬੪`/`ਤਰਕ` results, loop and branch-join reassignment,
+a nested closure and a forward-defined worker. Fail-closed
+negatives in the same test: a plain `ਕੰਮਪਤਾ` function pointer, a
+`ਜਨਤਕ` (public) worker address and a float-parameter closure are
+refused with no output published, and malformed IR (unknown
+worker, public worker, capture used as callee, missing capture
+insert) is refused by the backend with no partial ELF.
+
+Native limits, all fail-closed rather than miscompiled: the
+worker must be an internal function in the same object (public,
+extern, entry and destructor worker addresses reject; a public
+function taking or returning a closure is not callable through
+the native path); indirect-call arguments/results are limited to
+the kinds the backend already supports (`ਪੂਰਨ੩੨`/`ਕੁਦਰਤੀ੩੨`,
+`ਪੂਰਨ੬੪`, `ਤਰਕ`, `ਖਾਲੀ`, plus the text capture), so float and
+8/16-bit parameter or result closures reject; a closure pair
+never crosses an extern/import boundary or a result position.
+Spawn capture trampolines and reverse C-ABI aggregate calls
+remain native-unsupported: spawn needs `pthread_create` from a
+hosted libc the freestanding native ELF does not link, and
+reverse aggregates need SysV eightbyte/byval/sret import
+signatures the backend's import reader does not accept — both
+reject instead of emitting wrong code.
+
 ## Not claimed
 
 Three or more captures, borrow capture, capture types other than
 `ਪੂਰਨ੩੨`/`ਲਿਖਤ`, text byte-copy/owned text, escaping/returning/
-storing closures, closure in struct/enum/storage, text/struct/
-enum/reference parameters or results, captures + parameters over
-six, generic closure instantiation, cross-module closure passing,
-C ABI, native-backend parity, sizeof closure.
+# Closures — slice 1 (v0.12-39), slice 2 two captures (v0.12-42), native-backend parity (v0.12-44)

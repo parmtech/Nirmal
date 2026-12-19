@@ -5,6 +5,20 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Native-backend closure-pair parity (v0.12-44, CI pending):
+  the Nirmal-written x86-64 backend now compiles closures
+  slice 1 from emitter IR — `{code pointer, i32 capture}`
+  (16 bytes) and `{code pointer, text descriptor}` (24
+  bytes) pair construction with a patched worker address,
+  whole-pair copy/reassignment (loop and branch-join
+  included), passing a closure as a parameter in registers
+  or stack words, and the capture-first indirect call.
+  Partial pairs, public/extern/entry worker addresses,
+  float and 8/16-bit indirect-call shapes, plain function
+  pointers and malformed pair IR fail closed with no output
+  published. Spawn capture trampolines (hosted `pthread`)
+  and reverse C-ABI aggregate calls remain
+  native-unsupported and reject. See `docs/CLOSURES.md`.
 - Closures slice 2 (v0.12-42, CI pending): two explicit
   captures in the anonymous literal
   `ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ... }`
