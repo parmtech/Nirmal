@@ -323,6 +323,7 @@ struct TextSupport<'a> {
     fileappend: bool,
     args: bool,
     hosted: bool,
+    net: bool,
     alloc: bool,
     free: bool,
     thread: bool,
@@ -736,6 +737,16 @@ pub fn emit_module_with_options(
         ir.push_str("declare i32 @nirmal_random_byte()\n");
         ir.push_str("declare i32 @nirmal_pid()\n");
         ir.push_str("declare i32 @nirmal_process_run(ptr, i32, ptr, i32)\n");
+    }
+    if texts.net {
+        ir.push_str("declare i32 @nirmal_net_listen(i32)\n");
+        ir.push_str("declare i32 @nirmal_net_port(i32)\n");
+        ir.push_str("declare i32 @nirmal_net_accept(i32, i32)\n");
+        ir.push_str("declare i32 @nirmal_net_connect(i32, i32)\n");
+        ir.push_str("declare i32 @nirmal_net_send(i32, ptr, i32, i32)\n");
+        ir.push_str("declare i32 @nirmal_net_recv(i32, i32, i32)\n");
+        ir.push_str("declare i32 @nirmal_net_byte(i32)\n");
+        ir.push_str("declare i32 @nirmal_net_close(i32)\n");
     }
     if texts.fma {
         ir.push_str("declare double @llvm.fma.f64(double, double, double)\n");
@@ -2552,6 +2563,57 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     Ty::I32,
                     self.temp(format!(
                         "call i32 @nirmal_process_run(ptr {path}, i32 {path_size}, ptr {base}, i32 {size})"
+                    )),
+                )
+            }
+            Builtin::NetListen | Builtin::NetPort | Builtin::NetByte
+            | Builtin::NetClose => {
+                self.texts.net = true;
+                let hook = match op {
+                    Builtin::NetListen => "nirmal_net_listen",
+                    Builtin::NetPort => "nirmal_net_port",
+                    Builtin::NetByte => "nirmal_net_byte",
+                    _ => "nirmal_net_close",
+                };
+                Value(
+                    Ty::I32,
+                    self.temp(format!("call i32 @{hook}(i32 {})", args[0].1)),
+                )
+            }
+            Builtin::NetAccept | Builtin::NetConnect => {
+                self.texts.net = true;
+                let hook = if matches!(op, Builtin::NetAccept) {
+                    "nirmal_net_accept"
+                } else {
+                    "nirmal_net_connect"
+                };
+                Value(
+                    Ty::I32,
+                    self.temp(format!(
+                        "call i32 @{hook}(i32 {}, i32 {})",
+                        args[0].1, args[1].1
+                    )),
+                )
+            }
+            Builtin::NetSend => {
+                self.texts.net = true;
+                let base = self.temp(format!("extractvalue {}, 0", args[1]));
+                let size = self.temp(format!("extractvalue {}, 1", args[1]));
+                Value(
+                    Ty::I32,
+                    self.temp(format!(
+                        "call i32 @nirmal_net_send(i32 {}, ptr {base}, i32 {size}, i32 {})",
+                        args[0].1, args[2].1
+                    )),
+                )
+            }
+            Builtin::NetRecv => {
+                self.texts.net = true;
+                Value(
+                    Ty::I32,
+                    self.temp(format!(
+                        "call i32 @nirmal_net_recv(i32 {}, i32 {}, i32 {})",
+                        args[0].1, args[1].1, args[2].1
                     )),
                 )
             }

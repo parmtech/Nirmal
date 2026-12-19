@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/net acceptance: TCP loopback roundtrip on an
+// ephemeral 127.0.0.1 port (listen/connect/accept,
+// send/recv both ways, EOF, close) plus invalid
+// fd/port/length/timeout negatives. Exit 42 only if
+// exact. No external network is touched.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਜਾਲ;
+// TCP is a byte stream: one receive may return fewer
+// bytes than sent, so accumulate until the whole
+// message arrived, checking bytes at their offset.
+ਕੰਮ ਲਓਸਾਰਾ(fd: ਪੂਰਨ੩੨, msg: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ total = 0;
+    ਜਦਤੱਕ total < ਲੰਬਾਈ(msg) {
+        ਰੱਖ got = ਜਾਲ::ਲਓਜਾਲ(fd, 64, 2000);
+        ਜੇ got <= 0 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < got {
+            ਜੇ ਜਾਲ::ਬਾਈਟਜਾਲ(i) != ਬਾਈਟ(msg, total + i) { ਵਾਪਸ ਝੂਠ; }
+            i = i + 1;
+        }
+        total = total + got;
+    }
+    ਵਾਪਸ total == ਲੰਬਾਈ(msg);
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    // Invalid input is an explicit -1, never a trap.
+    ਜੇ ਜਾਲ::ਸੁਣੋਜਾਲ(-1) != -1 || ਜਾਲ::ਸੁਣੋਜਾਲ(65536) != -1 { ਵਾਪਸ 1; }
+    ਜੇ ਜਾਲ::ਜੁੜੋਜਾਲ(0, 100) != -1 || ਜਾਲ::ਜੁੜੋਜਾਲ(65536, 100) != -1 { ਵਾਪਸ 2; }
+    ਜੇ ਜਾਲ::ਜੁੜੋਜਾਲ(80, -1) != -1 || ਜਾਲ::ਜੁੜੋਜਾਲ(80, 3600001) != -1 { ਵਾਪਸ 3; }
+    ਜੇ ਜਾਲ::ਪੋਰਟਜਾਲ(-1) != -1 || ਜਾਲ::ਮੰਨੋਜਾਲ(-1, 0) != -1 { ਵਾਪਸ 4; }
+    ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(-1, "x", 0) != -1 || ਜਾਲ::ਲਓਜਾਲ(-1, 64, 0) != -1 { ਵਾਪਸ 5; }
+    ਜੇ ਜਾਲ::ਬਾਈਟਜਾਲ(-1) != -1 || ਜਾਲ::ਬਾਈਟਜਾਲ(0) != -1 { ਵਾਪਸ 6; }
+    ਜੇ ਜਾਲ::ਬੰਦਜਾਲ(-1) != -1 { ਵਾਪਸ 7; }
+    // Stdio is not a net descriptor: refused, not closed.
+    ਜੇ ਜਾਲ::ਬੰਦਜਾਲ(1) != -1 || ਜਾਲ::ਪੋਰਟਜਾਲ(1) != -1 { ਵਾਪਸ 8; }
+    // Ephemeral loopback listener.
+    ਰੱਖ server = ਜਾਲ::ਸੁਣੋਜਾਲ(0);
+    ਜੇ server < 0 { ਵਾਪਸ 9; }
+    ਰੱਖ port = ਜਾਲ::ਪੋਰਟਜਾਲ(server);
+    ਜੇ port < 1 || port > 65535 { ਵਾਪਸ 10; }
+    // Bounded accept: no client yet is a -1 timeout,
+    // and invalid timeout/length never reach the socket.
+    ਜੇ ਜਾਲ::ਮੰਨੋਜਾਲ(server, 50) != -1 { ਵਾਪਸ 11; }
+    ਜੇ ਜਾਲ::ਮੰਨੋਜਾਲ(server, -1) != -1 || ਜਾਲ::ਮੰਨੋਜਾਲ(server, 3600001) != -1 { ਵਾਪਸ 12; }
+    ਜੇ ਜਾਲ::ਲਓਜਾਲ(server, 0, 0) != -1 || ਜਾਲ::ਲਓਜਾਲ(server, 65537, 0) != -1 { ਵਾਪਸ 13; }
+    ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(server, "", 0) != -1 { ਵਾਪਸ 14; }
+    // Connect + accept on loopback.
+    ਰੱਖ client = ਜਾਲ::ਜੁੜੋਜਾਲ(port, 2000);
+    ਜੇ client < 0 { ਵਾਪਸ 15; }
+    ਰੱਖ conn = ਜਾਲ::ਮੰਨੋਜਾਲ(server, 2000);
+    ਜੇ conn < 0 { ਵਾਪਸ 16; }
+    // Client -> server: exact bytes, Gurmukhi included.
+    ਰੱਖ msg = "ping-ਨਿਰਮਲ";
+    ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(client, msg, 2000) != ਲੰਬਾਈ(msg) { ਵਾਪਸ 17; }
+    ਜੇ !ਲਓਸਾਰਾ(conn, msg) { ਵਾਪਸ 18; }
+    ਜੇ ਜਾਲ::ਬਾਈਟਜਾਲ(64) != -1 { ਵਾਪਸ 20; }
+    // Receive timeout with nothing in flight is -1 and
+    // clears the shared buffer (no stale bytes).
+    ਜੇ ਜਾਲ::ਲਓਜਾਲ(conn, 0, 0) != -1 || ਜਾਲ::ਬਾਈਟਜਾਲ(0) != -1 { ਵਾਪਸ 32; }
+    ਜੇ ਜਾਲ::ਲਓਜਾਲ(conn, 64, 50) != -1 { ਵਾਪਸ 21; }
+    ਜੇ ਜਾਲ::ਬਾਈਟਜਾਲ(0) != -1 { ਵਾਪਸ 22; }
+    // Server -> client reply.
+    ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(conn, "pong", 2000) != 4 { ਵਾਪਸ 23; }
+    ਜੇ !ਲਓਸਾਰਾ(client, "pong") { ਵਾਪਸ 24; }
+    // Orderly EOF after the client closes.
+    ਜੇ ਜਾਲ::ਬੰਦਜਾਲ(client) != 0 { ਵਾਪਸ 26; }
+    ਜੇ ਜਾਲ::ਲਓਜਾਲ(conn, 64, 2000) != 0 { ਵਾਪਸ 27; }
+    ਜੇ ਜਾਲ::ਬੰਦਜਾਲ(conn) != 0 { ਵਾਪਸ 28; }
+    ਜੇ ਜਾਲ::ਬੰਦਜਾਲ(server) != 0 { ਵਾਪਸ 29; }
+    // Double close and connect to the closed port fail
+    // closed (the ephemeral port is not reused here).
+    ਜੇ ਜਾਲ::ਬੰਦਜਾਲ(server) != -1 { ਵਾਪਸ 30; }
+    ਜੇ ਜਾਲ::ਜੁੜੋਜਾਲ(port, 500) != -1 { ਵਾਪਸ 31; }
+    ਵਾਪਸ 42;
+}

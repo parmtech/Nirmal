@@ -349,6 +349,14 @@ fn needs_host_io(action: Action, ir: &str) -> bool {
                 || line.starts_with("declare i32 @nirmal_random_byte(")
                 || line.starts_with("declare i32 @nirmal_pid(")
                 || line.starts_with("declare i32 @nirmal_process_run(")
+                || line.starts_with("declare i32 @nirmal_net_listen(")
+                || line.starts_with("declare i32 @nirmal_net_port(")
+                || line.starts_with("declare i32 @nirmal_net_accept(")
+                || line.starts_with("declare i32 @nirmal_net_connect(")
+                || line.starts_with("declare i32 @nirmal_net_send(")
+                || line.starts_with("declare i32 @nirmal_net_recv(")
+                || line.starts_with("declare i32 @nirmal_net_byte(")
+                || line.starts_with("declare i32 @nirmal_net_close(")
         })
 }
 

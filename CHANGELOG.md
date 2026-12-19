@@ -5,6 +5,10 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Formatter slice 1 `nirmal fmt [--check]` (v0.12-11).
+- Networking loopback hooks (TCP 127.0.0.1 only) and
+  `lib/net` wrappers (conformance v0.12-13); DNS/TLS/UDP
+  not claimed.
 
 ### Added
 

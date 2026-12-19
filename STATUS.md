@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 153 cases): **147 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 154 cases): **148 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -15,7 +15,7 @@ slice (args/file/path/IO) landed (v0.12-04..06); generic-over-T
 containers not claimed. Phase 5 hosted hooks landed:
 env/time/random/process builtins + lib/std wrappers,
 fail-closed, emitter parity (v0.12-07); multi-argument
-process spawning not claimed. Aggregate fields landed:
+process spawning not claimed. Networking loopback slice landed: TCP 127.0.0.1-only hooks + lib/net, fail-closed, emitter parity (v0.12-13); DNS/TLS/UDP/IPv6/non-loopback not claimed. Aggregate fields landed:
 raw-pointer/text/nested struct fields with ownership
 rules (v0.12-08); generic container API not yet claimed. C ABI bool/text/C-layout aggregate export implemented with
 classification table + C-fixture differential (v0.11-05 covered).

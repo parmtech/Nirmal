@@ -1035,6 +1035,12 @@ def main():
         "aggregate-fields": 'ਬਣਤਰ ਅੰਦਰ { x: ਪੂਰਨ੩੨ }\n' + 'ਬਣਤਰ ਬਾਹਰ { s: ਲਿਖਤ, p: *ਬਦਲ ਕੁਦਰਤੀ੮, inner: ਅੰਦਰ }\n' + M % 'ਰੱਖ b = ਬਾਹਰ { s: "ਪੰ", p: ਖਾਲੀਪਤਾ, inner: ਅੰਦਰ { x: 36 } }; ਜੇ b.p != ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; } ਰੱਖ i = b.inner; ਵਾਪਸ i.x + ਲੰਬਾਈ(b.s);',
         "aggregate-recursive": 'ਬਣਤਰ ਗੋਲ { next: ਗੋਲ }\n' + M % 'ਵਾਪਸ 42;',
         "aggregate-ref-field": 'ਬਣਤਰ ਬੁਰਾ { r: &ਪੂਰਨ੩੨ }\n' + M % 'ਵਾਪਸ 42;',
+        # Networking loopback parity: ephemeral port,
+        # deterministic roundtrip bytes and negatives.
+        "hosted-net-loopback": M % 'ਰੱਖ s = ਜਾਲਸੁਣੋ(0); ਜੇ s < 0 { ਵਾਪਸ 1; } ਰੱਖ p = ਜਾਲਪੋਰਟ(s); ਜੇ p < 1 { ਵਾਪਸ 2; } ਜੇ ਜਾਲਮੰਨੋ(s, 50) != -1 { ਵਾਪਸ 3; } ਰੱਖ c = ਜਾਲਜੁੜੋ(p, 2000); ਜੇ c < 0 { ਵਾਪਸ 4; } ਰੱਖ a = ਜਾਲਮੰਨੋ(s, 2000); ਜੇ a < 0 { ਵਾਪਸ 5; } ਜੇ ਜਾਲਭੇਜੋ(c, "ping", 2000) != 4 { ਵਾਪਸ 6; } ਬਦਲ total = 0; ਜਦਤੱਕ total < 4 { ਰੱਖ n = ਜਾਲਲਓ(a, 64, 2000); ਜੇ n <= 0 { ਵਾਪਸ 7; } ਬਦਲ i = 0; ਜਦਤੱਕ i < n { ਜੇ ਜਾਲਬਾਈਟ(i) != ਬਾਈਟ("ping", total + i) { ਵਾਪਸ 8; } i = i + 1; } total = total + n; } ਜੇ ਜਾਲਬੰਦਕਰੋ(c) != 0 { ਵਾਪਸ 9; } ਜੇ ਜਾਲਲਓ(a, 64, 2000) != 0 { ਵਾਪਸ 10; } ਜੇ ਜਾਲਬੰਦਕਰੋ(a) != 0 || ਜਾਲਬੰਦਕਰੋ(s) != 0 { ਵਾਪਸ 11; } ਵਾਪਸ 42;',
+        "hosted-net-invalid": M % 'ਜੇ ਜਾਲਸੁਣੋ(-1) != -1 || ਜਾਲਸੁਣੋ(65536) != -1 { ਵਾਪਸ 1; } ਜੇ ਜਾਲਜੁੜੋ(0, 100) != -1 || ਜਾਲਜੁੜੋ(80, -1) != -1 { ਵਾਪਸ 2; } ਜੇ ਜਾਲਪੋਰਟ(-1) != -1 || ਜਾਲਮੰਨੋ(-1, 0) != -1 { ਵਾਪਸ 3; } ਜੇ ਜਾਲਭੇਜੋ(-1, "x", 0) != -1 || ਜਾਲਲਓ(-1, 64, 0) != -1 { ਵਾਪਸ 4; } ਜੇ ਜਾਲਬਾਈਟ(-1) != -1 || ਜਾਲਬੰਦਕਰੋ(-1) != -1 { ਵਾਪਸ 5; } ਜੇ ਜਾਲਬੰਦਕਰੋ(1) != -1 { ਵਾਪਸ 6; } ਵਾਪਸ 42;',
+        "hosted-net-arity": M % 'ਰੱਖ s = ਜਾਲਸੁਣੋ(); ਵਾਪਸ 42;',
+        "hosted-net-type": M % 'ਰੱਖ n = ਜਾਲਭੇਜੋ(1, 2, 100); ਵਾਪਸ 42;',
         "hosted-env-arity": M % 'ਰੱਖ e = ਵਾਤਾਵਰਨ(); ਵਾਪਸ 42;',
         "hosted-sleep-type": M % 'ਰੱਖ s = ਸੌਂਵੋ("x"); ਵਾਪਸ 42;',
         "adjacent": M % 'ਲਿਖੋ("a" "b"); ਵਾਪਸ 42;',
@@ -1046,6 +1052,7 @@ def main():
                      "char-c1", "raw-string", "esc-squote",
                      "esc-a", "multiline", "adjacent",
                      "hosted-env-arity", "hosted-sleep-type",
+                     "hosted-net-arity", "hosted-net-type",
                      "aggregate-recursive",
                      "aggregate-ref-field"}
     def _synth_string_cases(item):

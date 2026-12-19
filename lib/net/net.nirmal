@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/net slice 1 (v0.12-13, hosted): TCP loopback only
+// (127.0.0.1) over the networking hosted hooks, with
+// explicit failure results. No DNS, no TLS, no UDP, no
+// IPv6 and no non-loopback address exists in this slice:
+// the hooks take no address at all. Spellings PROPOSED.
+// Bounds are re-checked here so invalid port/timeout/
+// length is an explicit -1 before any socket is touched
+// (the hosted runtime checks again, fail closed).
+ਮੋਡੀਊਲ ਜਾਲ;
+
+// Listener fd on 127.0.0.1:port, or -1. Port 0 asks the
+// kernel for an ephemeral port; read it with ਪੋਰਟਜਾਲ.
+ਜਨਤਕ ਕੰਮ ਸੁਣੋਜਾਲ(port: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ port < 0 || port > 65535 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਲਸੁਣੋ(port);
+}
+// Bound local port of a net fd, or -1.
+ਜਨਤਕ ਕੰਮ ਪੋਰਟਜਾਲ(fd: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ fd < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਲਪੋਰਟ(fd);
+}
+// Connection fd accepted within timeout_ms
+// (0..3600000, 0 polls once), or -1 on timeout/error.
+ਜਨਤਕ ਕੰਮ ਮੰਨੋਜਾਲ(fd: ਪੂਰਨ੩੨, timeout_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ fd < 0 || timeout_ms < 0 || timeout_ms > 3600000 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਲਮੰਨੋ(fd, timeout_ms);
+}
+// Connected fd to 127.0.0.1:port within timeout_ms, or
+// -1. Port must be 1..65535 (0 is not a peer).
+ਜਨਤਕ ਕੰਮ ਜੁੜੋਜਾਲ(port: ਪੂਰਨ੩੨, timeout_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ port < 1 || port > 65535 || timeout_ms < 0 || timeout_ms > 3600000 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਲਜੁੜੋ(port, timeout_ms);
+}
+// Send all bytes of s (1..65536 bytes) within
+// timeout_ms; bytes sent, or -1 (a prefix may already
+// have been sent on failure). Empty/oversize is -1:
+// chunk longer text with ਟੁਕੜਾ.
+ਜਨਤਕ ਕੰਮ ਭੇਜੋਜਾਲ(fd: ਪੂਰਨ੩੨, s: ਲਿਖਤ, timeout_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ fd < 0 || ਲੰਬਾਈ(s) < 1 || ਲੰਬਾਈ(s) > 65536 || timeout_ms < 0 || timeout_ms > 3600000 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਲਭੇਜੋ(fd, s, timeout_ms);
+}
+// One bounded receive (max 1..65536) within timeout_ms:
+// bytes received (may be fewer than max; read them with
+// ਬਾਈਟਜਾਲ), 0 on orderly EOF, -1 on timeout/error. The
+// receive buffer is a single shared instance: the next
+// receive replaces it and a failed/EOF receive clears
+// it, so copy bytes out before receiving again. Not
+// thread-safe without external synchronization.
+ਜਨਤਕ ਕੰਮ ਲਓਜਾਲ(fd: ਪੂਰਨ੩੨, max: ਪੂਰਨ੩੨, timeout_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // Invalid input still clears the shared buffer (via
+    // the intrinsic's fail-closed path): no stale bytes.
+    ਜੇ fd < 0 || max < 1 || max > 65536 || timeout_ms < 0 || timeout_ms > 3600000 { ਵਾਪਸ ਜਾਲਲਓ(-1, 1, 0); }
+    ਵਾਪਸ ਜਾਲਲਓ(fd, max, timeout_ms);
+}
+// Byte i of the last successful receive, or -1.
+ਜਨਤਕ ਕੰਮ ਬਾਈਟਜਾਲ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਲਬਾਈਟ(i);
+}
+// Close a net fd: 0, or -1. A descriptor that is not a
+// loopback stream socket is refused and not closed, so
+// stdio and unrelated fds cannot be closed through here.
+ਜਨਤਕ ਕੰਮ ਬੰਦਜਾਲ(fd: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ fd < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਲਬੰਦਕਰੋ(fd);
+}

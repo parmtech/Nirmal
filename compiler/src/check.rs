@@ -37,6 +37,16 @@ pub(crate) enum Builtin {
     RandomByte,
     Pid,
     ProcessRun,
+    // Networking loopback hooks (v0.12-13, spellings
+    // PROPOSED): TCP on 127.0.0.1 only, fail-closed.
+    NetListen,
+    NetPort,
+    NetAccept,
+    NetConnect,
+    NetSend,
+    NetRecv,
+    NetByte,
+    NetClose,
 }
 
 /// The checker and code generator must agree on which calls are intrinsic.
@@ -96,6 +106,26 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
         "ਬੇਤਰਤੀਬਬਾਈਟ" | "ਅਚਾਨਕਬਾਈਟ" if !declared => Some(Builtin::RandomByte),
         "ਪ੍ਰਕਿਰਿਆਪਛਾਣ" | "ਪ੍ਰਕਿਰਿਆਨੰਬਰ" if !declared => Some(Builtin::Pid),
         "ਹੁਕਮਚਲਾਓ" | "ਹੁਕਮਚਲਾ" if !declared => Some(Builtin::ProcessRun),
+        // Networking loopback hooks (spellings PROPOSED,
+        // canonical + alias): ਜਾਲਸੁਣੋ(port) listener fd or
+        // -1 (port 0 = ephemeral, 127.0.0.1 only),
+        // ਜਾਲਪੋਰਟ(fd) bound port or -1, ਜਾਲਮੰਨੋ(fd,
+        // timeout_ms) connection fd or -1, ਜਾਲਜੁੜੋ(port,
+        // timeout_ms) fd or -1, ਜਾਲਭੇਜੋ(fd, text,
+        // timeout_ms) bytes sent or -1, ਜਾਲਲਓ(fd, max,
+        // timeout_ms) bytes received, 0 on EOF, -1 on
+        // timeout/error, ਜਾਲਬਾਈਟ(i) byte of the last
+        // receive or -1, ਜਾਲਬੰਦਕਰੋ(fd) 0 or -1. Invalid
+        // fd/port/length/timeout is an explicit -1, never
+        // a trap or a silent fallback (docs/NET-LIB.md).
+        "ਜਾਲਸੁਣੋ" | "ਜਾਲਸੁਣ" if !declared => Some(Builtin::NetListen),
+        "ਜਾਲਪੋਰਟ" | "ਜਾਲਨੰਬਰ" if !declared => Some(Builtin::NetPort),
+        "ਜਾਲਮੰਨੋ" | "ਜਾਲਕਬੂਲੋ" if !declared => Some(Builtin::NetAccept),
+        "ਜਾਲਜੁੜੋ" | "ਜਾਲਜੋੜੋ" if !declared => Some(Builtin::NetConnect),
+        "ਜਾਲਭੇਜੋ" | "ਜਾਲਘੱਲੋ" if !declared => Some(Builtin::NetSend),
+        "ਜਾਲਲਓ" | "ਜਾਲਪੜ੍ਹੋ" if !declared => Some(Builtin::NetRecv),
+        "ਜਾਲਬਾਈਟ" | "ਜਾਲਬਾਈਟਲਓ" if !declared => Some(Builtin::NetByte),
+        "ਜਾਲਬੰਦਕਰੋ" | "ਜਾਲਬੰਦ" if !declared => Some(Builtin::NetClose),
         _ => None,
     }
 }
@@ -560,6 +590,31 @@ impl Builtin {
             Self::SleepMs => (&[("ms", Ty::I32)], Ty::I32),
             Self::RandomByte | Self::Pid => (&[], Ty::I32),
             Self::ProcessRun => (&[("path", Ty::Text), ("arg", Ty::Text)], Ty::I32),
+            Self::NetListen => (&[("port", Ty::I32)], Ty::I32),
+            Self::NetPort | Self::NetClose => (&[("fd", Ty::I32)], Ty::I32),
+            Self::NetAccept => {
+                (&[("fd", Ty::I32), ("timeout_ms", Ty::I32)], Ty::I32)
+            }
+            Self::NetConnect => {
+                (&[("port", Ty::I32), ("timeout_ms", Ty::I32)], Ty::I32)
+            }
+            Self::NetSend => (
+                &[
+                    ("fd", Ty::I32),
+                    ("text", Ty::Text),
+                    ("timeout_ms", Ty::I32),
+                ],
+                Ty::I32,
+            ),
+            Self::NetRecv => (
+                &[
+                    ("fd", Ty::I32),
+                    ("max", Ty::I32),
+                    ("timeout_ms", Ty::I32),
+                ],
+                Ty::I32,
+            ),
+            Self::NetByte => (&[("index", Ty::I32)], Ty::I32),
         }
     }
 }
@@ -692,7 +747,15 @@ fn check_interrupt_contexts(
                 | Builtin::SleepMs
                 | Builtin::RandomByte
                 | Builtin::Pid
-                | Builtin::ProcessRun,
+                | Builtin::ProcessRun
+                | Builtin::NetListen
+                | Builtin::NetPort
+                | Builtin::NetAccept
+                | Builtin::NetConnect
+                | Builtin::NetSend
+                | Builtin::NetRecv
+                | Builtin::NetByte
+                | Builtin::NetClose,
             ) => Some("hosted IO/argv"),
             _ => None,
         }
@@ -3079,6 +3142,54 @@ mod tests {
             "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ s = ਸੌਂਵੋ(1); }",
             "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ b = ਬੇਤਰਤੀਬਬਾਈਟ(); }",
             "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ r = ਹੁਕਮਚਲਾਓ(\"/bin/true\", \"\"); }",
+        ] {
+            reject(bad, "hosted IO");
+        }
+    }
+
+    #[test]
+    fn net_hooks_signatures_and_interrupt_ban() {
+        // v0.12-13 networking loopback hooks: exact
+        // signatures, wrong arity/type rejected, all banned
+        // in interrupt context, user-declared namesake wins.
+        valid(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = ਜਾਲਸੁਣੋ(0); \
+             ਰੱਖ p = ਜਾਲਪੋਰਟ(s); ਰੱਖ c = ਜਾਲਜੁੜੋ(p, 100); \
+             ਰੱਖ a = ਜਾਲਮੰਨੋ(s, 100); \
+             ਰੱਖ n = ਜਾਲਭੇਜੋ(c, \"x\", 100); \
+             ਰੱਖ m = ਜਾਲਲਓ(a, 64, 100); ਰੱਖ b = ਜਾਲਬਾਈਟ(0); \
+             ਰੱਖ z = ਜਾਲਬੰਦਕਰੋ(c); ਵਾਪਸ n + m + b + z; }",
+        );
+        valid(
+            "ਕੰਮ ਜਾਲਸੁਣੋ(x: ਤਰਕ) -> ਤਰਕ { ਵਾਪਸ x; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਜਾਲਸੁਣੋ(ਸੱਚ) { ਵਾਪਸ 42; } ਵਾਪਸ 1; }",
+        );
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = ਜਾਲਸੁਣੋ(); ਵਾਪਸ s; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = ਜਾਲਸੁਣੋ(\"0\"); ਵਾਪਸ s; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ p = ਜਾਲਪੋਰਟ(1, 2); ਵਾਪਸ p; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਜਾਲਮੰਨੋ(1); ਵਾਪਸ a; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c = ਜਾਲਜੁੜੋ(80, \"x\"); ਵਾਪਸ c; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ n = ਜਾਲਭੇਜੋ(1, 2, 100); ਵਾਪਸ n; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ n = ਜਾਲਭੇਜੋ(1, \"x\"); ਵਾਪਸ n; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ m = ਜਾਲਲਓ(1, \"x\", 100); ਵਾਪਸ m; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਲਿਖਤ { ਵਾਪਸ ਜਾਲਲਓ(1, 64, 100); }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ b = ਜਾਲਬਾਈਟ(); ਵਾਪਸ b; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ z = ਜਾਲਬੰਦਕਰੋ(ਸੱਚ); ਵਾਪਸ z; }",
+        ] {
+            assert!(check_source(bad).is_err(), "{bad}");
+        }
+        for bad in [
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ s = ਜਾਲਸੁਣੋ(0); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ p = ਜਾਲਪੋਰਟ(1); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ a = ਜਾਲਮੰਨੋ(1, 0); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ c = ਜਾਲਜੁੜੋ(80, 0); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ n = ਜਾਲਭੇਜੋ(1, \"x\", 0); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ m = ਜਾਲਲਓ(1, 64, 0); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ b = ਜਾਲਬਾਈਟ(0); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ z = ਜਾਲਬੰਦਕਰੋ(1); }",
+            // transitive through a helper
+            "ਕੰਮ ਮਦਦ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜਾਲਸੁਣੋ(0); } ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ s = ਮਦਦ(); }",
         ] {
             reject(bad, "hosted IO");
         }

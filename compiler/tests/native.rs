@@ -400,6 +400,34 @@ mod linux {
         }
     }
 
+    #[test]
+    fn lib_net_loopback_exit_42() {
+        // v0.12-13: lib/net TCP loopback roundtrip on an
+        // ephemeral 127.0.0.1 port + invalid fd/port/
+        // length/timeout negatives, exit 42 at -O0/-O2.
+        // Runs in CI via cargo test (compiler.yml), the
+        // same wiring as lib/std above.
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        for opt in ["-O0", "-O2"] {
+            let dir = TempDir::new();
+            let prog = dir.0.join(format!("net{opt}"));
+            let built = Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("build")
+                .arg(root.join("lib/net/net_test.nirmal"))
+                .arg(root.join("lib/net/net.nirmal"))
+                .args(["--single-core", opt, "-o"])
+                .arg(&prog)
+                .output()
+                .unwrap();
+            assert!(
+                built.status.success(),
+                "lib/net build {opt}: {}",
+                String::from_utf8_lossy(&built.stderr)
+            );
+            assert_eq!(run(&prog).code(), Some(42), "lib/net {opt}");
+        }
+    }
+
     fn cabi_case(sel: &str) {
         // C ABI (docs/C-ABI-DESIGN.md): C caller -> Nirmal
         // callee for ਤਰਕ (_Bool), ਲਿਖਤ ({ptr,i32} borrowed),
