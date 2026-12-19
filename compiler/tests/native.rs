@@ -280,13 +280,18 @@ mod linux {
         for opt in ["-O0", "-O2"] {
             let dir = TempDir::new();
             let program = dir.0.join(format!("core{opt}"));
-            success(
-                Command::new(env!("CARGO_BIN_EXE_nirmal"))
-                    .arg("build")
-                    .arg(root.join("lib/core/core_test.nirmal"))
-                    .arg(root.join("lib/core/core.nirmal"))
-                    .args(["--single-core", opt, "-o"])
-                    .arg(&program),
+            let built = Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("build")
+                .arg(root.join("lib/core/core_test.nirmal"))
+                .arg(root.join("lib/core/core.nirmal"))
+                .args(["--single-core", opt, "-o"])
+                .arg(&program)
+                .output()
+                .unwrap();
+            assert!(
+                built.status.success(),
+                "lib/core build {opt}: {}",
+                String::from_utf8_lossy(&built.stderr)
             );
             assert_eq!(run(&program).code(), Some(42), "lib/core {opt}");
         }
