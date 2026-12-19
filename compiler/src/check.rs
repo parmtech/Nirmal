@@ -4277,6 +4277,42 @@ mod tests {
             "cannot be nested by value",
         );
     }
+    #[test]
+    fn alloc_generic_bounded_map_ownership() {
+        // lib/alloc slice 4 ਸੀਮਤਨਕਸ਼ਾ<K, V> shape (2-slot
+        // miniature): integer key + text value (borrowed
+        // view) by value is valid; a droppable key or value
+        // type is rejected, never nested, so no destructor
+        // is skipped or run twice.
+        valid(
+            "ਬਣਤਰ ਸੀਮਤਨਕਸ਼ਾ<K, V> { k0: K, v0: V, k1: K, v1: V, n: ਪੂਰਨ੩੨ } \\
+             ਕੰਮ ਬਣਾਓ<K, V>(fk: K, fv: V) -> ਸੀਮਤਨਕਸ਼ਾ<K, V> { \\
+                 ਵਾਪਸ ਸੀਮਤਨਕਸ਼ਾ<K, V> { k0: fk, v0: fv, k1: fk, v1: fv, n: 0 }; } \\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \\
+                 ਰੱਖ m = ਬਣਾਓ<ਪੂਰਨ੩੨, ਲਿਖਤ>(0, \"\"); \\
+                 ਵਾਪਸ m.n + m.k0 + ਲੰਬਾਈ(m.v0); }",
+        );
+        for bad in [
+            // Droppable value.
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \\
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \\
+             ਬਣਤਰ ਸੀਮਤਨਕਸ਼ਾ<K, V> { k0: K, v0: V, n: ਪੂਰਨ੩੨ } \\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \\
+                 ਰੱਖ m: ਸੀਮਤਨਕਸ਼ਾ<ਪੂਰਨ੩੨, ਸਾਧਨ> = ਸੀਮਤਨਕਸ਼ਾ<ਪੂਰਨ੩੨, ਸਾਧਨ> { \\
+                     k0: 1, v0: ਸਾਧਨ { ਮੁੱਲ: 1 }, n: 1 }; \\
+                 ਵਾਪਸ m.n; }",
+            // Droppable key.
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \\
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \\
+             ਬਣਤਰ ਸੀਮਤਨਕਸ਼ਾ<K, V> { k0: K, v0: V, n: ਪੂਰਨ੩੨ } \\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \\
+                 ਰੱਖ m: ਸੀਮਤਨਕਸ਼ਾ<ਸਾਧਨ, ਪੂਰਨ੩੨> = ਸੀਮਤਨਕਸ਼ਾ<ਸਾਧਨ, ਪੂਰਨ੩੨> { \\
+                     k0: ਸਾਧਨ { ਮੁੱਲ: 1 }, v0: 1, n: 1 }; \\
+                 ਵਾਪਸ m.n; }",
+        ] {
+            reject(bad, "cannot be nested by value");
+        }
+    }
 
     #[test]
     fn v05_enum_match_subset() {

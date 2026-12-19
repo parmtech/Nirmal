@@ -8,7 +8,8 @@
 // element/key/value are ਪੂਰਨ੩੨ in slice 1; slice 2 (below)
 // adds the generic bounded ਸੂਚੀ<T> value container, and
 // slice 3 the resizing ਵਧਦੀਸੂਚੀ<T> for integer/ਅੱਖਰ scalar
-// T over ਆਕਾਰ(T) (docs/ALLOC-LIB.md).
+// T over ਆਕਾਰ(T), and slice 4 the generic bounded
+// ਸੀਮਤਨਕਸ਼ਾ<K, V> HashMap (docs/ALLOC-LIB.md).
 // Every failure is explicit ਝੂਠ/-1, never a trap or a guessed
 // handle. Spellings PROPOSED.
 ਮੋਡੀਊਲ ਵੰਡਘਰ;
@@ -622,4 +623,302 @@
     ਜੇ !ਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ ਝੂਠ; }
     ਵਧਚਾਲੂ[h] = 0;
     ਵਾਪਸ ਵੰਡਛੱਡੋ(ਵਧਥਾਂ[h]);
+}
+
+// ---- Generic bounded HashMap: ਸੀਮਤਨਕਸ਼ਾ<K, V> (slice 4, v0.12-28) ----
+// Two-parameter generic container extending ਸੂਚੀ<T>:
+// fixed capacity 16, stored by value in the struct, no
+// heap, no allocation, freestanding-safe. The name is
+// distinct from the resizing heap ਨਕਸ਼ਾ* handle API above
+// (ਪੂਰਨ੩੨ key/value); this bounded form is the generic
+// one. Open addressing: the probe sequence starts at
+// hash(key) and steps +1 mod 16; lookup probes all 16
+// slots in that order (no early empty-stop), so a
+// hand-assembled state-consistent value cannot hide a
+// duplicate key behind an empty slot. Slot state per
+// slot: 0 empty, 1 full, 2 tombstone (removed; its stale
+// key/value copy is unreachable through this API, and the
+// slot is reused by a later insert). Value semantics:
+// mutating operations take the map by value and return
+// the updated value; the argument is unchanged.
+// Key restriction: K is an integer scalar or ਅੱਖਰ (the
+// types that round-trip losslessly through ਪੂਰਨ੬੪, as in
+// ਵਧਦੀਸੂਚੀ<T>). The hash and the round-trip proof both go
+// through ਜਾਂਚਬਦਲੀ to ਪੂਰਨ੬੪, so ਲਿਖਤ/struct/enum/ਤਰਕ K
+// does not type-check at instantiation, a key that
+// cannot round-trip exactly (e.g. a non-integral
+// ਦਸ਼ਮਲਵ੬੪) fails closed with the map unchanged /
+// ਝੂਠ / fallback, and ਕੁਦਰਤੀ੬੪/ਕੁਦਰਤੀਆਕਾਰ keys above
+// ਪੂਰਨ੬੪ max trap in the checked conversion, never wrap.
+// Text/struct keys are NOT claimed (no text hash/equality
+// rule for aggregates yet). V may be any copyable scalar,
+// ਲਿਖਤ (borrowed view, copied, never owned or freed by
+// the container), a raw pointer, or a copyable nested
+// struct, exactly as ਸੂਚੀ<T> elements. A droppable
+// (ਸਫਾਈ) K or V is rejected by the checker (droppable
+// aggregates cannot nest by value), so no destructor is
+// skipped or run twice; destructor-correct droppable
+// entries are not claimed. Enum K/V is likewise rejected
+// by the aggregate-field rules.
+// Fail closed, never a trap: put of a new key when full
+// (count == 16; updating an existing key still works),
+// get/contains/remove of a missing key, and any operation
+// on a corrupt value return the map unchanged / the
+// caller's fallback / ਝੂਠ / -1. Corrupt means a stored
+// count outside 0..=16, a slot state outside 0..=2, or a
+// full-slot count that differs from the stored count;
+// every operation validates all three. Fields are
+// implementation detail: construct with
+// ਸੀਮਤਨਕਸ਼ਾਬਣਾਓ. Deterministic hash; no HashDoS claim,
+// and no resizing/iteration-order claim. Spellings
+// PROPOSED.
+ਬਣਤਰ ਸੀਮਤਨਕਸ਼ਾ<K, V> { k0: K, k1: K, k2: K, k3: K, k4: K, k5: K, k6: K, k7: K, k8: K, k9: K, k10: K, k11: K, k12: K, k13: K, k14: K, k15: K, v0: V, v1: V, v2: V, v3: V, v4: V, v5: V, v6: V, v7: V, v8: V, v9: V, v10: V, v11: V, v12: V, v13: V, v14: V, v15: V, e0: ਪੂਰਨ੩੨, e1: ਪੂਰਨ੩੨, e2: ਪੂਰਨ੩੨, e3: ਪੂਰਨ੩੨, e4: ਪੂਰਨ੩੨, e5: ਪੂਰਨ੩੨, e6: ਪੂਰਨ੩੨, e7: ਪੂਰਨ੩੨, e8: ਪੂਰਨ੩੨, e9: ਪੂਰਨ੩੨, e10: ਪੂਰਨ੩੨, e11: ਪੂਰਨ੩੨, e12: ਪੂਰਨ੩੨, e13: ਪੂਰਨ੩੨, e14: ਪੂਰਨ੩੨, e15: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨ }
+
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਹਾਲਤ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i == 0 { ਵਾਪਸ m.e0; }
+    ਜੇ i == 1 { ਵਾਪਸ m.e1; }
+    ਜੇ i == 2 { ਵਾਪਸ m.e2; }
+    ਜੇ i == 3 { ਵਾਪਸ m.e3; }
+    ਜੇ i == 4 { ਵਾਪਸ m.e4; }
+    ਜੇ i == 5 { ਵਾਪਸ m.e5; }
+    ਜੇ i == 6 { ਵਾਪਸ m.e6; }
+    ਜੇ i == 7 { ਵਾਪਸ m.e7; }
+    ਜੇ i == 8 { ਵਾਪਸ m.e8; }
+    ਜੇ i == 9 { ਵਾਪਸ m.e9; }
+    ਜੇ i == 10 { ਵਾਪਸ m.e10; }
+    ਜੇ i == 11 { ਵਾਪਸ m.e11; }
+    ਜੇ i == 12 { ਵਾਪਸ m.e12; }
+    ਜੇ i == 13 { ਵਾਪਸ m.e13; }
+    ਜੇ i == 14 { ਵਾਪਸ m.e14; }
+    ਜੇ i == 15 { ਵਾਪਸ m.e15; }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਕੁੰਜੀ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, i: ਪੂਰਨ੩੨, fallback: K) -> K {
+    ਜੇ i == 0 { ਵਾਪਸ m.k0; }
+    ਜੇ i == 1 { ਵਾਪਸ m.k1; }
+    ਜੇ i == 2 { ਵਾਪਸ m.k2; }
+    ਜੇ i == 3 { ਵਾਪਸ m.k3; }
+    ਜੇ i == 4 { ਵਾਪਸ m.k4; }
+    ਜੇ i == 5 { ਵਾਪਸ m.k5; }
+    ਜੇ i == 6 { ਵਾਪਸ m.k6; }
+    ਜੇ i == 7 { ਵਾਪਸ m.k7; }
+    ਜੇ i == 8 { ਵਾਪਸ m.k8; }
+    ਜੇ i == 9 { ਵਾਪਸ m.k9; }
+    ਜੇ i == 10 { ਵਾਪਸ m.k10; }
+    ਜੇ i == 11 { ਵਾਪਸ m.k11; }
+    ਜੇ i == 12 { ਵਾਪਸ m.k12; }
+    ਜੇ i == 13 { ਵਾਪਸ m.k13; }
+    ਜੇ i == 14 { ਵਾਪਸ m.k14; }
+    ਜੇ i == 15 { ਵਾਪਸ m.k15; }
+    ਵਾਪਸ fallback;
+}
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਮੁੱਲ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, i: ਪੂਰਨ੩੨, fallback: V) -> V {
+    ਜੇ i == 0 { ਵਾਪਸ m.v0; }
+    ਜੇ i == 1 { ਵਾਪਸ m.v1; }
+    ਜੇ i == 2 { ਵਾਪਸ m.v2; }
+    ਜੇ i == 3 { ਵਾਪਸ m.v3; }
+    ਜੇ i == 4 { ਵਾਪਸ m.v4; }
+    ਜੇ i == 5 { ਵਾਪਸ m.v5; }
+    ਜੇ i == 6 { ਵਾਪਸ m.v6; }
+    ਜੇ i == 7 { ਵਾਪਸ m.v7; }
+    ਜੇ i == 8 { ਵਾਪਸ m.v8; }
+    ਜੇ i == 9 { ਵਾਪਸ m.v9; }
+    ਜੇ i == 10 { ਵਾਪਸ m.v10; }
+    ਜੇ i == 11 { ਵਾਪਸ m.v11; }
+    ਜੇ i == 12 { ਵਾਪਸ m.v12; }
+    ਜੇ i == 13 { ਵਾਪਸ m.v13; }
+    ਜੇ i == 14 { ਵਾਪਸ m.v14; }
+    ਜੇ i == 15 { ਵਾਪਸ m.v15; }
+    ਵਾਪਸ fallback;
+}
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਸਲਾਟਰੱਖੋ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, i: ਪੂਰਨ੩੨, key: K, value: V) -> ਸੀਮਤਨਕਸ਼ਾ<K, V> {
+    ਬਦਲ t = m;
+    ਜੇ i == 0 { t.k0 = key; }
+    ਜੇ i == 1 { t.k1 = key; }
+    ਜੇ i == 2 { t.k2 = key; }
+    ਜੇ i == 3 { t.k3 = key; }
+    ਜੇ i == 4 { t.k4 = key; }
+    ਜੇ i == 5 { t.k5 = key; }
+    ਜੇ i == 6 { t.k6 = key; }
+    ਜੇ i == 7 { t.k7 = key; }
+    ਜੇ i == 8 { t.k8 = key; }
+    ਜੇ i == 9 { t.k9 = key; }
+    ਜੇ i == 10 { t.k10 = key; }
+    ਜੇ i == 11 { t.k11 = key; }
+    ਜੇ i == 12 { t.k12 = key; }
+    ਜੇ i == 13 { t.k13 = key; }
+    ਜੇ i == 14 { t.k14 = key; }
+    ਜੇ i == 15 { t.k15 = key; }
+    ਜੇ i == 0 { t.v0 = value; }
+    ਜੇ i == 1 { t.v1 = value; }
+    ਜੇ i == 2 { t.v2 = value; }
+    ਜੇ i == 3 { t.v3 = value; }
+    ਜੇ i == 4 { t.v4 = value; }
+    ਜੇ i == 5 { t.v5 = value; }
+    ਜੇ i == 6 { t.v6 = value; }
+    ਜੇ i == 7 { t.v7 = value; }
+    ਜੇ i == 8 { t.v8 = value; }
+    ਜੇ i == 9 { t.v9 = value; }
+    ਜੇ i == 10 { t.v10 = value; }
+    ਜੇ i == 11 { t.v11 = value; }
+    ਜੇ i == 12 { t.v12 = value; }
+    ਜੇ i == 13 { t.v13 = value; }
+    ਜੇ i == 14 { t.v14 = value; }
+    ਜੇ i == 15 { t.v15 = value; }
+    ਜੇ i == 0 { t.e0 = 1; }
+    ਜੇ i == 1 { t.e1 = 1; }
+    ਜੇ i == 2 { t.e2 = 1; }
+    ਜੇ i == 3 { t.e3 = 1; }
+    ਜੇ i == 4 { t.e4 = 1; }
+    ਜੇ i == 5 { t.e5 = 1; }
+    ਜੇ i == 6 { t.e6 = 1; }
+    ਜੇ i == 7 { t.e7 = 1; }
+    ਜੇ i == 8 { t.e8 = 1; }
+    ਜੇ i == 9 { t.e9 = 1; }
+    ਜੇ i == 10 { t.e10 = 1; }
+    ਜੇ i == 11 { t.e11 = 1; }
+    ਜੇ i == 12 { t.e12 = 1; }
+    ਜੇ i == 13 { t.e13 = 1; }
+    ਜੇ i == 14 { t.e14 = 1; }
+    ਜੇ i == 15 { t.e15 = 1; }
+    ਵਾਪਸ t;
+}
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਹਾਲਤਰੱਖੋ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, i: ਪੂਰਨ੩੨, state: ਪੂਰਨ੩੨) -> ਸੀਮਤਨਕਸ਼ਾ<K, V> {
+    ਬਦਲ t = m;
+    ਜੇ i == 0 { t.e0 = state; }
+    ਜੇ i == 1 { t.e1 = state; }
+    ਜੇ i == 2 { t.e2 = state; }
+    ਜੇ i == 3 { t.e3 = state; }
+    ਜੇ i == 4 { t.e4 = state; }
+    ਜੇ i == 5 { t.e5 = state; }
+    ਜੇ i == 6 { t.e6 = state; }
+    ਜੇ i == 7 { t.e7 = state; }
+    ਜੇ i == 8 { t.e8 = state; }
+    ਜੇ i == 9 { t.e9 = state; }
+    ਜੇ i == 10 { t.e10 = state; }
+    ਜੇ i == 11 { t.e11 = state; }
+    ਜੇ i == 12 { t.e12 = state; }
+    ਜੇ i == 13 { t.e13 = state; }
+    ਜੇ i == 14 { t.e14 = state; }
+    ਜੇ i == 15 { t.e15 = state; }
+    ਵਾਪਸ t;
+}
+// Structural validity: count in range, every slot state
+// in 0..=2, and full slots exactly count many.
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਠੀਕ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>) -> ਤਰਕ {
+    ਜੇ m.n < 0 || m.n > 16 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ full = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਰੱਖ state = ਸੀਮਤਨਕਸ਼ਾਹਾਲਤ<K, V>(m, i);
+        ਜੇ state < 0 || state > 2 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ state == 1 { full = full + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ full == m.n;
+}
+// Exact-key proof, as ਵਧਦੀਸੂਚੀ<T>: key must survive
+// K -> ਪੂਰਨ੬੪ -> K, so hashing/equality see the same key.
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਕੁੰਜੀਠੀਕ<K>(key: K) -> ਤਰਕ {
+    ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(key);
+    ਰੱਖ back: K = ਜਾਂਚਬਦਲੀ(bits);
+    ਵਾਪਸ back == key;
+}
+// Shift/xor mix only: no multiplication, so ਪੂਰਨ੬੪ min/max
+// keys cannot overflow; the mask keeps the slot in 0..15
+// for negative keys too.
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਹੈਸ਼<K>(key: K) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(key);
+    h = h ^ (h >> 33);
+    h = h ^ (h >> 17);
+    h = h ^ (h >> 9);
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(h & 15);
+}
+// Slot of key in hash-probe order, or -1. Probes all 16
+// slots (bounded), skipping empty/tombstone slots.
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਸਲਾਟਲੱਭੋ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, key: K) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ slot = ਸੀਮਤਨਕਸ਼ਾਹੈਸ਼<K>(key);
+    ਬਦਲ probes = 0;
+    ਜਦਤੱਕ probes < 16 {
+        ਜੇ ਸੀਮਤਨਕਸ਼ਾਹਾਲਤ<K, V>(m, slot) == 1 && ਸੀਮਤਨਕਸ਼ਾਕੁੰਜੀ<K, V>(m, slot, key) == key {
+            ਵਾਪਸ slot;
+        }
+        slot = slot + 1;
+        ਜੇ slot >= 16 { slot = 0; }
+        probes = probes + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+// ਸੀਮਤਨਕਸ਼ਾਬਣਾਓ(fillerK, fillerV): empty map; fillers
+// fill the unused slots because generic code cannot
+// fabricate a K or V (no default-value rule exists).
+// Fillers are never returned by ਸੀਮਤਨਕਸ਼ਾਲਓ.
+ਜਨਤਕ ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਬਣਾਓ<K, V>(fillerK: K, fillerV: V) -> ਸੀਮਤਨਕਸ਼ਾ<K, V> {
+    ਵਾਪਸ ਸੀਮਤਨਕਸ਼ਾ<K, V> { k0: fillerK, k1: fillerK, k2: fillerK, k3: fillerK, k4: fillerK, k5: fillerK, k6: fillerK, k7: fillerK, k8: fillerK, k9: fillerK, k10: fillerK, k11: fillerK, k12: fillerK, k13: fillerK, k14: fillerK, k15: fillerK, v0: fillerV, v1: fillerV, v2: fillerV, v3: fillerV, v4: fillerV, v5: fillerV, v6: fillerV, v7: fillerV, v8: fillerV, v9: fillerV, v10: fillerV, v11: fillerV, v12: fillerV, v13: fillerV, v14: fillerV, v15: fillerV, e0: 0, e1: 0, e2: 0, e3: 0, e4: 0, e5: 0, e6: 0, e7: 0, e8: 0, e9: 0, e10: 0, e11: 0, e12: 0, e13: 0, e14: 0, e15: 0, n: 0 };
+}
+ਜਨਤਕ ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ 16;
+}
+// Count, or -1 when the stored value is corrupt.
+ਜਨਤਕ ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਗਿਣਤੀ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸੀਮਤਨਕਸ਼ਾਠੀਕ<K, V>(m) { ਵਾਪਸ -1; }
+    ਵਾਪਸ m.n;
+}
+ਜਨਤਕ ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਹੈ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, key: K) -> ਤਰਕ {
+    ਜੇ !ਸੀਮਤਨਕਸ਼ਾਠੀਕ<K, V>(m) || !ਸੀਮਤਨਕਸ਼ਾਕੁੰਜੀਠੀਕ<K>(key) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੀਮਤਨਕਸ਼ਾਸਲਾਟਲੱਭੋ<K, V>(m, key) >= 0;
+}
+// Value, or fallback when missing / corrupt / bad key.
+ਜਨਤਕ ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਲਓ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, key: K, fallback: V) -> V {
+    ਜੇ !ਸੀਮਤਨਕਸ਼ਾਠੀਕ<K, V>(m) || !ਸੀਮਤਨਕਸ਼ਾਕੁੰਜੀਠੀਕ<K>(key) { ਵਾਪਸ fallback; }
+    ਰੱਖ slot = ਸੀਮਤਨਕਸ਼ਾਸਲਾਟਲੱਭੋ<K, V>(m, key);
+    ਜੇ slot < 0 { ਵਾਪਸ fallback; }
+    ਵਾਪਸ ਸੀਮਤਨਕਸ਼ਾਮੁੱਲ<K, V>(m, slot, fallback);
+}
+// Insert or update. Unchanged when corrupt, when the key
+// cannot round-trip exactly, or when full and the key is
+// new; updating an existing key works even when full.
+ਜਨਤਕ ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਪਾਓ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, key: K, value: V) -> ਸੀਮਤਨਕਸ਼ਾ<K, V> {
+    ਜੇ !ਸੀਮਤਨਕਸ਼ਾਠੀਕ<K, V>(m) || !ਸੀਮਤਨਕਸ਼ਾਕੁੰਜੀਠੀਕ<K>(key) { ਵਾਪਸ m; }
+    ਰੱਖ found = ਸੀਮਤਨਕਸ਼ਾਸਲਾਟਲੱਭੋ<K, V>(m, key);
+    ਜੇ found >= 0 {
+        ਵਾਪਸ ਸੀਮਤਨਕਸ਼ਾਸਲਾਟਰੱਖੋ<K, V>(m, found, key, value);
+    }
+    ਜੇ m.n >= 16 { ਵਾਪਸ m; }
+    // First empty/tombstone slot in probe order; one must
+    // exist because count < 16 (validated above).
+    ਬਦਲ slot = ਸੀਮਤਨਕਸ਼ਾਹੈਸ਼<K>(key);
+    ਬਦਲ probes = 0;
+    ਜਦਤੱਕ probes < 16 && ਸੀਮਤਨਕਸ਼ਾਹਾਲਤ<K, V>(m, slot) == 1 {
+        slot = slot + 1;
+        ਜੇ slot >= 16 { slot = 0; }
+        probes = probes + 1;
+    }
+    ਜੇ probes >= 16 { ਵਾਪਸ m; }
+    ਬਦਲ t = ਸੀਮਤਨਕਸ਼ਾਸਲਾਟਰੱਖੋ<K, V>(m, slot, key, value);
+    t.n = t.n + 1;
+    ਵਾਪਸ t;
+}
+// Remove (tombstone); unchanged when missing / corrupt /
+// bad key. The stale key/value copy stays unreachable.
+ਜਨਤਕ ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਹਟਾਓ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, key: K) -> ਸੀਮਤਨਕਸ਼ਾ<K, V> {
+    ਜੇ !ਸੀਮਤਨਕਸ਼ਾਠੀਕ<K, V>(m) || !ਸੀਮਤਨਕਸ਼ਾਕੁੰਜੀਠੀਕ<K>(key) { ਵਾਪਸ m; }
+    ਰੱਖ slot = ਸੀਮਤਨਕਸ਼ਾਸਲਾਟਲੱਭੋ<K, V>(m, key);
+    ਜੇ slot < 0 { ਵਾਪਸ m; }
+    ਬਦਲ t = ਸੀਮਤਨਕਸ਼ਾਹਾਲਤਰੱਖੋ<K, V>(m, slot, 2);
+    t.n = t.n - 1;
+    ਵਾਪਸ t;
+}
+// Clear; unchanged when corrupt (fail closed, no repair).
+ਜਨਤਕ ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਸਾਫ਼<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>) -> ਸੀਮਤਨਕਸ਼ਾ<K, V> {
+    ਜੇ !ਸੀਮਤਨਕਸ਼ਾਠੀਕ<K, V>(m) { ਵਾਪਸ m; }
+    ਬਦਲ t = m;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        t = ਸੀਮਤਨਕਸ਼ਾਹਾਲਤਰੱਖੋ<K, V>(t, i, 0);
+        i = i + 1;
+    }
+    t.n = 0;
+    ਵਾਪਸ t;
 }

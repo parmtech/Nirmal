@@ -101,7 +101,8 @@ no allocation, freestanding-safe. Spellings PROPOSED.
   fields, and no `&ਬਦਲ` struct reference for in-place
   mutation. Slice 3 below adds the resizing Vec for
   integer/ਅੱਖਰ scalar T once `ਆਕਾਰ(T)` landed (v0.12-24);
-  generic HashMap<K,V> is likewise not claimed.
+  a resizing generic HashMap<K,V> is likewise not
+  claimed; slice 4 below adds the bounded form.
 
 Tests: `alloc_test.nirmal` exit-code cases 38–62 (Vec of
 ਲਿਖਤ / struct / ਪੂਰਨ੬੪, fill-to-capacity, full-push and
@@ -169,3 +170,82 @@ double-free/use-after-free), checker test
 `v01224_sizeof_plain_generic`, module test
 `v01224_cross_module_sizeof`, `sizeof.nirmal` fixture
 exit 42. Slice-3 CI result pending; no pass claimed here.
+
+## Generic bounded HashMap ਸੀਮਤਨਕਸ਼ਾ<K, V> (slice 4, v0.12-28)
+
+`ਬਣਤਰ ਸੀਮਤਨਕਸ਼ਾ<K, V>` in `lib/alloc/alloc.nirmal`:
+two-parameter generic container extending ਸੂਚੀ<T>, fixed
+capacity 16 (`ਸੀਮਤਨਕਸ਼ਾਸਮਰੱਥਾ()`), stored by value in the
+struct — no heap, no allocation, freestanding-safe. The
+name is distinct from the resizing heap `ਨਕਸ਼ਾ*` handle
+API (ਪੂਰਨ੩੨ key/value, slice 1); this bounded form is the
+generic one. Spellings PROPOSED.
+
+- API (value semantics: mutating ops take the map by
+  value and return the updated value; the argument is
+  unchanged): `ਸੀਮਤਨਕਸ਼ਾਬਣਾਓ<K, V>(fillerK, fillerV)`
+  (fillers fill unused slots; generic code cannot
+  fabricate a K or V, and fillers are never returned),
+  `ਸੀਮਤਨਕਸ਼ਾਪਾਓ<K, V>` (insert or update),
+  `ਸੀਮਤਨਕਸ਼ਾਲਓ<K, V>(m, key, fallback)`,
+  `ਸੀਮਤਨਕਸ਼ਾਹੈ<K, V>`, `ਸੀਮਤਨਕਸ਼ਾਹਟਾਓ<K, V>`,
+  `ਸੀਮਤਨਕਸ਼ਾਸਾਫ਼<K, V>`, `ਸੀਮਤਨਕਸ਼ਾਗਿਣਤੀ<K, V>`
+  (-1 on corrupt value).
+- Open addressing: probe sequence starts at hash(key),
+  steps +1 mod 16; lookup probes all 16 slots in that
+  order (no early empty-stop), so a hand-assembled
+  state-consistent value cannot hide a duplicate key
+  behind an empty slot. Per-slot state 0 empty / 1 full
+  / 2 tombstone; a removed slot's stale key/value copy
+  is unreachable through the API and the slot is reused
+  by a later insert. Deterministic shift/xor hash (no
+  multiplication, so ਪੂਰਨ੬੪ min/max keys cannot
+  overflow); no HashDoS, resizing or iteration-order
+  claim.
+- Key restriction: K is an integer scalar or ਅੱਖਰ — the
+  types that round-trip losslessly through ਪੂਰਨ੬੪, as in
+  ਵਧਦੀਸੂਚੀ<T>. Hash and the round-trip proof both go
+  through `ਜਾਂਚਬਦਲੀ` to ਪੂਰਨ੬੪, so ਲਿਖਤ/struct/enum/ਤਰਕ K
+  does not type-check at instantiation, a key that
+  cannot round-trip exactly (non-integral ਦਸ਼ਮਲਵ੬੪)
+  fails closed (map unchanged / ਝੂਠ / fallback), and
+  ਕੁਦਰਤੀ੬੪/ਕੁਦਰਤੀਆਕਾਰ keys above ਪੂਰਨ੬੪ max trap in the
+  checked conversion, never wrap. Text/struct keys are
+  not claimed (no text hash/equality rule for aggregates
+  yet).
+- Value ownership: V may be any copyable scalar, ਲਿਖਤ
+  (borrowed view: copying the map copies the view, the
+  container never owns or frees it), a raw pointer, or a
+  copyable nested struct, exactly as ਸੂਚੀ<T> elements. A
+  droppable (ਸਫਾਈ) K or V is rejected by the checker
+  (droppable aggregates cannot nest by value), so no
+  destructor is skipped or run twice;
+  destructor-correct droppable entries are not claimed.
+  Enum K/V is likewise rejected by the aggregate-field
+  rules.
+- Fail closed, never a trap: put of a new key when full
+  (count == 16; updating an existing key still works),
+  get/contains/remove of a missing key, and any
+  operation on a corrupt value return the map unchanged
+  / the caller's fallback / ਝੂਠ / -1. Corrupt means a
+  stored count outside 0..=16, a slot state outside
+  0..=2, or a full-slot count differing from the stored
+  count; every operation validates all three. Fields are
+  implementation detail; construct with
+  `ਸੀਮਤਨਕਸ਼ਾਬਣਾਓ`.
+- Not a resizing generic HashMap<K, V>: that remains
+  blocked for text/struct/droppable entries for the same
+  reasons as the resizing Vec (slice 2/3 notes above);
+  the resizing heap map remains ਪੂਰਨ੩੨-only (slice 1).
+
+Tests: `alloc_test.nirmal` exit-code cases 115–166 (text
+values, update-in-place, value semantics, remove/
+tombstone reinsert, zero/negative/ਅੱਖਰ/ਪੂਰਨ੬੪-extreme
+keys, struct value, fill-to-capacity, full new-key
+reject with update still working, remove-from-full
+tombstone reuse, clear, corrupt count/state/mismatch
+fail-closed, non-integral float key reject), checker
+test `alloc_generic_bounded_map_ownership` (integer key
++ text value valid, droppable key and droppable value
+rejected). Slice-4 CI result pending; no pass claimed
+here.
