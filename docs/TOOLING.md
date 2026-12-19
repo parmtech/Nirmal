@@ -1,6 +1,6 @@
 # Nirmal tooling plan — formatter ਤੇ LSP
 
-Status: **formatter slice 1+2+3+4 te LSP slice 1+2+3+4+5 ban gaye ne.**
+Status: **formatter slice 1+2+3+4+5 te LSP slice 1+2+3+4+5 ban gaye ne.**
 Formatter (`nirmal fmt [--check]`): slice 1 whitespace
 normalization (CRLF→LF, trailing whitespace, leading
 tabs→4 spaces, blank-line collapse, final newline) +
@@ -54,13 +54,39 @@ nahi). Block comment andar shuru hon wali line pehlan
 wangu bilkul as-is rehndi hai, split nahi hundi.
 Unbalanced/unknown file te slice-4 vi kuch nahi karda:
 slice-3 da fail-safe (slice-1 normalization only) hi
-lagda hai. Full AST re-print hale nahi: line joining/
-wrapping nahi, `{` to baad usi line te statement othe hi
-rehnda hai (block brace te struct-literal brace token-an
-to alag nahi pata lagde, split karna guess hovega),
-comma-separated items (match arms, fields, variants)
-split nahi hunde, te continuation-line alignment hale
-nahi hai.
+lagda hai. Slice 5 declaration/match item-per-line
+canonicalization (v0.12-35, CI pending): top-level
+struct/enum declaration jisda header ikko line te hove
+(`ਬਣਤਰ`/`ਢਾਂਚਾ`/`ਸੀਬਣਤਰ`/`ਸੀਢਾਂਚਾ`/`ਚੋਣ`/`ਚੁਣਾਅ`,
+generic type parameters samet) ik field/variant ik line
+te lainda hai — opening `{` to baad navi line, har
+item-separating comma to baad navi line, closing `}` vi
+apni line te, trailing comma jiven likhya hai tiven
+rehnda hai. `ਮਿਲਾਨ`/`ਚੁਣੋ` da pehla arm header line to
+alag line te chala janda hai te closing `}` vi apni
+line te (baad wale arm slice 4 naal `}` to baad pehlan
+hi split hunde ne; match arm-an vich comma grammar vich
+hai hi nahi). Context author line-an paar matching `}`
+tak track hunda hai, taan multi-line declaration andar
+ikko line te baithe item vi split ho jande ne. Comma
+sirf tadon split hunda hai jadon agle token usi line te
+pakka agla item dasde hon (struct: naan phir `:`; enum:
+naan phir `(`, `,`, `}` ja line da ant), taan generic
+type (`ਸੀਮਤਨਕਸ਼ਾ<K, V>`), call, array te struct-literal
+de comma kade split nahi hunde, literal/comment andar
+de vi nahi. Trailing line comment apne item naal
+rehnda hai; block comment agle item naal chala janda
+hai. Header line-an vich vandya hove ja agla item/arm
+usi line te pakka na pata lagge, othe slice-4 rendering
+hi rehndi hai (fail closed, guess nahi). Full AST
+re-print hale nahi (parser AST kol comments nahi hunde,
+ohna to re-print karna comments ghayab kar devega; parse
+karke galat file reject vi nahi hundi): line joining/
+wrapping nahi, declaration reordering nahi, aam block
+`{` to baad usi line te statement othe hi rehnda hai
+(block brace te struct-literal brace token-an to alag
+nahi pata lagde, split karna guess hovega), te
+continuation-line alignment hale nahi hai.
 LSP (`nirmal lsp`, stdio JSON-RPC, haath-likhya,
 zero dependency): diagnostics — `initialize`/`initialized`,
 `shutdown`/`exit`, full-sync `didOpen`/`didChange`/`didClose` →
@@ -102,11 +128,12 @@ Sach layi
    column, source line, Punjabi vich "ki galat hai + ki hona chahida si".
    Bina span de na formatter sahi chalega, na LSP laal line sahi jagah lavega.
    Span/caret ban chuka hai (DIAGNOSTICS.md); hun formatter agla hai.
-2. **Formatter `nirmal fmt`.** Slice 1+2+3+4 ban gaye (whitespace,
+2. **Formatter `nirmal fmt`.** Slice 1+2+3+4+5 ban gaye (whitespace,
    brace re-indentation, token-aware spacing,
-   statement/declaration-per-line splitting, v0.12-29 CI
-   pending); poora AST re-print hale agla kadam hai, haath
-   naal regex nahi.
+   statement/declaration-per-line splitting v0.12-29,
+   declaration/match item-per-line canonicalization
+   v0.12-35 CI pending); poora AST re-print hale agla
+   kadam hai, haath naal regex nahi.
 3. **LSP basic `nirmal lsp` — slice 1+2+3+4+5 ban gaye** (diagnostics, phir hover/definition/completion ik document layi, phir hover/definition sibling files layi, phir field/variant/qualified hover/definition, phir member completion).
 4. **Editor extension** (VS Code) — basic syntax highlighting ban gaya hai (`editors/vscode/`); LSP server baad vich, laal line odo aavegi.
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Deterministic formatter slices 1+2+3+4 (Phase E).
+//! Deterministic formatter slices 1+2+3+4+5 (Phase E).
 //!
 //! Slice 1: whitespace normalization. CRLF/CR become LF,
 //! trailing whitespace is removed, leading tabs expand to
@@ -83,15 +83,55 @@
 //! block comment are still preserved exactly and are
 //! not split.
 //!
-//! This is still not an AST re-print: lines are never
-//! joined or wrapped, a statement after `{` on the
-//! same line stays there (a block brace cannot be
-//! told from a struct-literal brace token-wise, so
-//! splitting there would guess), comma-separated
-//! items (match arms, fields, variants) are not
-//! split, and there is no continuation-line
-//! alignment. Idempotent by construction: after
-//! splitting, every split point is at a line end, and
+//! Slice 5: declaration/match item-per-line
+//! canonicalization on top of slices 1+2+3+4, for
+//! the subset whose brace is unambiguous token-wise.
+//! A top-level struct/enum declaration whose header
+//! fits on one author line (`ਬਣਤਰ`/`ਢਾਂਚਾ`/
+//! `ਸੀਬਣਤਰ`/`ਸੀਢਾਂਚਾ`/`ਚੋਣ`/`ਚੁਣਾਅ`, name,
+//! optional `<...>` type parameters, `{`) gets one
+//! field/variant per line: a new line after the
+//! opening `{`, after each item-separating comma,
+//! and before the closing `}` when it shares a line
+//! with an item, all at the item brace indent; a
+//! trailing comma is kept as written. A `ਮਿਲਾਨ`/
+//! `ਚੁਣੋ` whose opening brace is on the header line
+//! likewise puts a first arm sharing that line on
+//! its own line and the closing `}` on its own line
+//! when it shares a line with an arm body (later
+//! arms already split after `}` in slice 4; match
+//! arms have no commas in the grammar). The context
+//! is tracked across author lines until the matching
+//! `}`, so items sharing a line inside an already
+//! multi-line declaration split too. A comma only
+//! splits when the following tokens start a
+//! classifiable next item on the same line (struct:
+//! name then `:`; enum: name then `(`, `,`, `}` or
+//! the end of the line,
+//! block comments allowed between), or close the
+//! declaration, so commas inside generic types
+//! (`ਸੀਮਤਨਕਸ਼ਾ<K, V>`), calls, arrays and struct
+//! literals never split, and neither do commas
+//! inside literals/comments (single tokens). A
+//! trailing line comment stays with its item. When
+//! the header is split across lines, or the next
+//! item/arm cannot be classified on the same line,
+//! that boundary keeps the slice-4 rendering (fail
+//! closed, never guess).
+//!
+//! This is still not an AST re-print (the parser AST
+//! carries no comments, so re-printing from it would
+//! drop them; no parse is attempted and invalid code
+//! is never rejected): lines are never joined or
+//! wrapped, a statement after an ordinary block `{`
+//! on the same line stays there (a block brace
+//! cannot be told from a struct-literal brace
+//! token-wise, so splitting there would guess),
+//! struct-literal/call/array/generic comma items are
+//! not split, declarations are not reordered, and
+//! there is no continuation-line alignment.
+//! Idempotent by construction: after splitting,
+//! every split point is at a line end, and
 //! re-rendering already rendered tokens recomputes
 //! the same classification, spacing and indent.
 //!
@@ -102,7 +142,7 @@
 //! file, or a character outside the lexer's symbol set
 //! appears outside a literal/comment, the file is
 //! broken or unrecognized, so no partial re-indentation,
-//! spacing or splitting is attempted: the slice-3
+//! spacing or splitting is attempted: the slice-4
 //! result is returned, which for such input is its own
 //! fail-safe, the slice-1 normalized text unchanged.
 //! The formatter never panics on such input.
@@ -150,9 +190,10 @@ fn normalize_whitespace(source: &str) -> String {
     out
 }
 
-/// Slices 2+3+4: brace-depth re-indentation, token
-/// spacing and statement-per-line splitting of
-/// slice-1 output. `None` means the
+/// Slices 2+3+4+5: brace-depth re-indentation, token
+/// spacing, statement-per-line splitting and
+/// declaration/match item-per-line canonicalization
+/// of slice-1 output. `None` means the
 /// braces/brackets/literals/comments do not balance
 /// (or an unrecognized character appears) and the
 /// caller must fall back to the slice-1 text (the
@@ -163,6 +204,11 @@ fn reindent_and_space(normalized: &str) -> Option<String> {
     let mut paren_depth: i64 = 0;
     let mut bracket_depth: i64 = 0;
     let mut in_block_comment = false;
+    // Slice 5 contexts (recognized declaration/match
+    // braces not yet closed), innermost last. Each
+    // records the brace depth just inside its `{`, so
+    // items are exactly the tokens at that depth.
+    let mut contexts: Vec<Ctx> = Vec::new();
     for line in normalized.lines() {
         if line.is_empty() {
             out.push('\n');
@@ -174,22 +220,87 @@ fn reindent_and_space(normalized: &str) -> Option<String> {
             // (never split it), but still track balance
             // for the code that follows the closing
             // `*/`, if any.
-            in_block_comment = scan_preserved_line(
+            let (ends_in_comment, min_brace_depth) = scan_preserved_line(
                 content,
                 &mut brace_depth,
                 &mut paren_depth,
                 &mut bracket_depth,
             )?;
+            in_block_comment = ends_in_comment;
+            // A context whose brace closed in code after
+            // the comment ends here (the depth dipped
+            // below its interior, even if another brace
+            // reopened on the same line); one opened
+            // there is not recognized (fail closed).
+            contexts.retain(|ctx| ctx.depth <= min_brace_depth);
             out.push_str(line);
             out.push('\n');
             continue;
         }
         let (tokens, ends_in_block_comment) = tokenize_line(content)?;
-        // Slice 4 segments: (first token index, brace
+        // Slice 4+5 segments: (first token index, brace
         // depth before that token) for each output line
         // this author line splits into.
         let mut segments: Vec<(usize, i64)> = vec![(0, brace_depth)];
+        // Slice 5: `{` token index -> context it opens,
+        // filled in when a declaration/match keyword on
+        // this line is recognized.
+        let mut pending: Vec<Option<CtxKind>> = vec![None; tokens.len()];
         for (i, token) in tokens.iter().enumerate() {
+            let brace_before = brace_depth;
+            if token.kind == Kind::Word && paren_depth == 0 && bracket_depth == 0 {
+                if brace_depth == 0 {
+                    if let Some((brace, kind)) = decl_header_brace(&tokens, i) {
+                        // Only at a declaration boundary:
+                        // line start, or after `}`/`;`
+                        // (block comments transparent).
+                        let boundary = (0..i)
+                            .rev()
+                            .find(|&k| tokens[k].kind != Kind::BlockComment)
+                            .map_or(true, |k| {
+                                matches!(tokens[k].symbol(), Some("}" | ";"))
+                            });
+                        if boundary {
+                            pending[brace] = Some(CtxKind::Decl(kind));
+                        }
+                    }
+                }
+                if matches!(token.text.as_str(), "ਮਿਲਾਨ" | "ਚੁਣੋ")
+                    && !matches!(
+                        contexts.last().map(|ctx| ctx.kind),
+                        Some(CtxKind::Decl(_))
+                    )
+                {
+                    // A field/variant named like the
+                    // keyword (`x.ਮਿਲਾਨ`) is not a match.
+                    let field_name = (0..i)
+                        .rev()
+                        .find(|&k| tokens[k].kind != Kind::BlockComment)
+                        .is_some_and(|k| {
+                            matches!(tokens[k].symbol(), Some("." | "::"))
+                        });
+                    if !field_name {
+                        if let Some(brace) = match_header_brace(&tokens, i) {
+                            pending[brace] = Some(CtxKind::Match);
+                        }
+                    }
+                }
+            }
+            // Slice 5: the `}` closing a declaration or
+            // match gets its own line when it shares the
+            // line with an item/arm (but `{ }` stays
+            // inline, and a split already made after a
+            // trailing comma is not duplicated).
+            if token.symbol() == Some("}")
+                && i > 0
+                && tokens[i - 1].symbol() != Some("{")
+                && contexts
+                    .last()
+                    .is_some_and(|ctx| ctx.depth == brace_before)
+                && segments.last().map_or(true, |&(start, _)| start != i)
+            {
+                segments.push((i, brace_before));
+            }
             match token.symbol() {
                 Some("{") => brace_depth += 1,
                 Some("}") => brace_depth -= 1,
@@ -202,8 +313,35 @@ fn reindent_and_space(normalized: &str) -> Option<String> {
             if brace_depth < 0 || paren_depth < 0 || bracket_depth < 0 {
                 return None;
             }
+            if token.symbol() == Some("}")
+                && contexts
+                    .last()
+                    .is_some_and(|ctx| ctx.depth == brace_before)
+            {
+                contexts.pop();
+            }
+            let opened = if token.symbol() == Some("{") {
+                pending[i]
+            } else {
+                None
+            };
+            if let Some(kind) = opened {
+                contexts.push(Ctx {
+                    kind,
+                    depth: brace_depth,
+                });
+            }
             if i + 1 < tokens.len()
-                && splits_after(&tokens, i, paren_depth, bracket_depth)
+                && (splits_after(&tokens, i, paren_depth, bracket_depth)
+                    || splits_after_item(
+                        &tokens,
+                        i,
+                        opened,
+                        &contexts,
+                        brace_depth,
+                        paren_depth,
+                        bracket_depth,
+                    ))
             {
                 segments.push((i + 1, brace_depth));
             }
@@ -312,10 +450,254 @@ fn splits_after(
     }
 }
 
+/// Slice 5 declaration kinds: fields (`name: type`)
+/// versus variants (`name`, `name(type)`).
+#[derive(Clone, Copy, PartialEq)]
+enum DeclKind {
+    Struct,
+    Enum,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum CtxKind {
+    Decl(DeclKind),
+    Match,
+}
+
+/// A recognized declaration/match brace not yet
+/// closed; `depth` is the brace depth just inside
+/// its `{`, where its items/arms sit.
+struct Ctx {
+    kind: CtxKind,
+    depth: i64,
+}
+
+/// Index of the first token at or after `i` that is
+/// not a block comment, if any.
+fn skip_block_comments(tokens: &[Tok], mut i: usize) -> Option<usize> {
+    while tokens.get(i).is_some_and(|t| t.kind == Kind::BlockComment) {
+        i += 1;
+    }
+    if i < tokens.len() {
+        Some(i)
+    } else {
+        None
+    }
+}
+
+/// Slice 5: if token `i` starts a struct/enum
+/// declaration whose header fits on this line
+/// (keyword, name, optional `<...>` type parameters,
+/// `{`), the index of its `{` and its kind. Anything
+/// else — including a header split across lines —
+/// is not recognized and keeps the slice-4 rendering.
+fn decl_header_brace(tokens: &[Tok], i: usize) -> Option<(usize, DeclKind)> {
+    let kind = match tokens[i].text.as_str() {
+        "ਬਣਤਰ" | "ਢਾਂਚਾ" | "ਸੀਬਣਤਰ" | "ਸੀਢਾਂਚਾ" => DeclKind::Struct,
+        "ਚੋਣ" | "ਚੁਣਾਅ" => DeclKind::Enum,
+        _ => return None,
+    };
+    let name = skip_block_comments(tokens, i + 1)?;
+    if tokens[name].kind != Kind::Word {
+        return None;
+    }
+    let mut j = skip_block_comments(tokens, name + 1)?;
+    if tokens[j].symbol() == Some("<") {
+        // Type parameters are names separated by commas
+        // (parser `struct_decl`/`enum_decl`); scan to
+        // the matching `>`, counting nested angles.
+        let mut depth = 0i64;
+        loop {
+            match tokens.get(j) {
+                Some(t) if t.kind == Kind::Word || t.kind == Kind::Number => {}
+                Some(t) => match t.symbol() {
+                    Some("<") => depth += 1,
+                    Some(">") => depth -= 1,
+                    Some(">>") => depth -= 2,
+                    Some("," | "*" | "&" | "::" | "[" | "]" | ";") => {}
+                    _ if t.kind == Kind::BlockComment => {}
+                    _ => return None,
+                },
+                None => return None,
+            }
+            j += 1;
+            if depth == 0 {
+                break;
+            }
+            if depth < 0 {
+                return None;
+            }
+        }
+        j = skip_block_comments(tokens, j)?;
+    }
+    if tokens[j].symbol() == Some("{") {
+        Some((j, kind))
+    } else {
+        None
+    }
+}
+
+/// Whether tokens from `i` start a match arm on this
+/// line: `name =>` or `name(binding) =>`, block
+/// comments allowed between the parts.
+fn arm_start(tokens: &[Tok], i: usize) -> bool {
+    let Some(name) = skip_block_comments(tokens, i) else {
+        return false;
+    };
+    if tokens[name].kind != Kind::Word {
+        return false;
+    }
+    let Some(mut j) = skip_block_comments(tokens, name + 1) else {
+        return false;
+    };
+    if tokens[j].symbol() == Some("(") {
+        let Some(binding) = skip_block_comments(tokens, j + 1) else {
+            return false;
+        };
+        if tokens[binding].kind != Kind::Word {
+            return false;
+        }
+        let Some(close) = skip_block_comments(tokens, binding + 1) else {
+            return false;
+        };
+        if tokens[close].symbol() != Some(")") {
+            return false;
+        }
+        let Some(arrow) = skip_block_comments(tokens, close + 1) else {
+            return false;
+        };
+        j = arrow;
+    }
+    tokens[j].symbol() == Some("=>")
+}
+
+/// Slice 5: if token `i` is `ਮਿਲਾਨ`/`ਚੁਣੋ`, the index
+/// of its opening `{` on this line. The brace is the
+/// first `{` outside parentheses/brackets and any
+/// struct-literal brace in the scrutinee, and must be
+/// followed by an arm start, a `}` (empty match) or
+/// the end of the line; a `;` or enclosing `}` first
+/// means the header is not on this line and nothing
+/// is recognized (fail closed).
+fn match_header_brace(tokens: &[Tok], i: usize) -> Option<usize> {
+    let (mut paren, mut bracket, mut brace) = (0i64, 0i64, 0i64);
+    for j in i + 1..tokens.len() {
+        match tokens[j].symbol() {
+            Some("(") => paren += 1,
+            Some(")") => paren -= 1,
+            Some("[") => bracket += 1,
+            Some("]") => bracket -= 1,
+            Some("{") if paren == 0 && bracket == 0 && brace == 0 => {
+                match skip_block_comments(tokens, j + 1) {
+                    None => return Some(j),
+                    Some(next) if tokens[next].symbol() == Some("}") => {
+                        return Some(j)
+                    }
+                    Some(next) if arm_start(tokens, next) => return Some(j),
+                    // A struct literal in the scrutinee;
+                    // keep scanning for the match brace.
+                    Some(_) => brace += 1,
+                }
+            }
+            Some("{") => brace += 1,
+            Some("}") => {
+                if brace == 0 {
+                    return None;
+                }
+                brace -= 1;
+            }
+            Some(";") if paren == 0 && bracket == 0 && brace == 0 => {
+                return None
+            }
+            _ => {}
+        }
+        if paren < 0 || bracket < 0 {
+            return None;
+        }
+    }
+    None
+}
+
+/// Whether tokens from `i` start a declaration item
+/// on this line: a struct field (`name:`) or an enum
+/// variant (`name` followed by `(`, `,`, `}` or the
+/// end of the line — a payload type is always in
+/// parentheses, so a bare name inside enum braces
+/// can only be a variant), block comments allowed
+/// between the parts. A generic argument
+/// (`ਸੀਮਤਨਕਸ਼ਾ<K, V>`: `V` is followed by `>`) is
+/// therefore never an item.
+fn decl_item_start(tokens: &[Tok], i: usize, kind: DeclKind) -> bool {
+    let Some(name) = skip_block_comments(tokens, i) else {
+        return false;
+    };
+    if tokens[name].kind != Kind::Word {
+        return false;
+    }
+    let next = skip_block_comments(tokens, name + 1);
+    match kind {
+        DeclKind::Struct => {
+            next.is_some_and(|next| tokens[next].symbol() == Some(":"))
+        }
+        DeclKind::Enum => next.map_or(true, |next| {
+            matches!(tokens[next].symbol(), Some("(" | "," | "}"))
+        }),
+    }
+}
+
+/// Slice 5: whether a new line starts after token
+/// `i` for item canonicalization: after a recognized
+/// declaration/match `{` when an item/arm starts on
+/// the same line, and after an item-separating comma
+/// directly inside a declaration when a classifiable
+/// next item (or the closing `}` after a trailing
+/// comma) follows on the same line. Commas inside
+/// parentheses/brackets, generic types, struct
+/// literals, calls and arrays, and a comma before a
+/// trailing line comment, never split.
+fn splits_after_item(
+    tokens: &[Tok],
+    i: usize,
+    opened: Option<CtxKind>,
+    contexts: &[Ctx],
+    brace_depth: i64,
+    paren_depth: i64,
+    bracket_depth: i64,
+) -> bool {
+    if paren_depth != 0 || bracket_depth != 0 {
+        return false;
+    }
+    match tokens[i].symbol() {
+        Some("{") => match opened {
+            Some(CtxKind::Decl(kind)) => decl_item_start(tokens, i + 1, kind),
+            Some(CtxKind::Match) => arm_start(tokens, i + 1),
+            None => false,
+        },
+        Some(",") => {
+            let Some(ctx) = contexts.last() else {
+                return false;
+            };
+            let CtxKind::Decl(kind) = ctx.kind else {
+                return false;
+            };
+            if ctx.depth != brace_depth
+                || tokens[i + 1].kind == Kind::LineComment
+            {
+                return false;
+            }
+            decl_item_start(tokens, i + 1, kind)
+                || skip_block_comments(tokens, i + 1)
+                    .is_some_and(|next| tokens[next].symbol() == Some("}"))
+        }
+        _ => false,
+    }
+}
+
 /// Scan a line that begins inside a block comment for
 /// the net brace/paren/bracket change, ignoring
 /// delimiters in literals and comments. Returns
-/// whether the line ends still inside a block comment,
+/// whether the line ends still inside a block comment
+/// and the minimum brace depth reached on the line,
 /// or `None` for an unterminated literal, an
 /// unrecognized character, or a depth going negative.
 /// Only block comments carry state across lines; string
@@ -327,7 +709,7 @@ fn scan_preserved_line(
     brace_depth: &mut i64,
     paren_depth: &mut i64,
     bracket_depth: &mut i64,
-) -> Option<bool> {
+) -> Option<(bool, i64)> {
     #[derive(Clone, Copy, PartialEq)]
     enum Scan {
         Normal,
@@ -336,6 +718,7 @@ fn scan_preserved_line(
         BlockComment,
     }
     let mut scan = Scan::BlockComment;
+    let mut min_brace_depth = *brace_depth;
     let mut chars = content.chars().peekable();
     while let Some(c) = chars.next() {
         match scan {
@@ -383,10 +766,11 @@ fn scan_preserved_line(
         if *brace_depth < 0 || *paren_depth < 0 || *bracket_depth < 0 {
             return None;
         }
+        min_brace_depth = min_brace_depth.min(*brace_depth);
     }
     match scan {
-        Scan::Normal => Some(false),
-        Scan::BlockComment => Some(true),
+        Scan::Normal => Some((false, min_brace_depth)),
+        Scan::BlockComment => Some((true, min_brace_depth)),
         Scan::Str | Scan::Chr => None,
     }
 }
@@ -602,11 +986,16 @@ fn is_keyword(text: &str) -> bool {
             | "ਜਦਤੱਕ"
             | "ਨਹੀਂਤਾਂ"
             | "ਮਿਲਾਨ"
+            | "ਚੁਣੋ"
             | "ਰੱਖ"
             | "ਬਦਲ"
             | "ਕੰਮ"
             | "ਬਣਤਰ"
+            | "ਢਾਂਚਾ"
+            | "ਸੀਬਣਤਰ"
+            | "ਸੀਢਾਂਚਾ"
             | "ਚੋਣ"
+            | "ਚੁਣਾਅ"
             | "ਜਨਤਕ"
             | "ਮੋਡੀਊਲ"
             | "ਵਰਤ"
@@ -1051,5 +1440,101 @@ mod tests {
         assert_eq!(format_source(extra), extra);
         let unknown = "ਕੰਮ ਮੁੱਖ() {\n        ਰੱਖ x = 1; ਰੱਖ y = b ? c;\n}\n";
         assert_eq!(format_source(unknown), unknown);
+    }
+
+    #[test]
+    fn splits_declaration_items_per_line() {
+        // Slice 5: a one-line struct/enum declaration
+        // gets one field/variant per line, header `{`
+        // ending its line and `}` on its own line;
+        // generic type parameters stay on the header.
+        let input = "ਬਣਤਰ ਬਿੰਦੂ{x:ਪੂਰਨ੩੨,y:ਪੂਰਨ੩੨}\nਚੋਣ ਨਤੀਜਾ{ਸਫਲ(ਪੂਰਨ੩੨),ਅਸਫਲ(ਪੂਰਨ੩੨),ਕੁਝਨਹੀਂ}\nਬਣਤਰ ਸੂਚੀ<T>{a0:T,n:ਪੂਰਨ੩੨,}\n";
+        let expected = "ਬਣਤਰ ਬਿੰਦੂ {\n    x: ਪੂਰਨ੩੨,\n    y: ਪੂਰਨ੩੨\n}\nਚੋਣ ਨਤੀਜਾ {\n    ਸਫਲ(ਪੂਰਨ੩੨),\n    ਅਸਫਲ(ਪੂਰਨ੩੨),\n    ਕੁਝਨਹੀਂ\n}\nਬਣਤਰ ਸੂਚੀ<T> {\n    a0: T,\n    n: ਪੂਰਨ੩੨,\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+        // Single-item declarations canonicalize too, and
+        // the dialect/C-layout keywords are recognized.
+        let input = "ਬਣਤਰ ਸਾਧਨ{ਮੁੱਲ:ਪੂਰਨ੩੨}\nਸੀਬਣਤਰ ਰਿਕਾਰਡ{a:ਕੁਦਰਤੀ੮,b:ਪੂਰਨ੬੪}\nਢਾਂਚਾ ਜੋੜਾ{x:ਪੂਰਨ੩੨,y:ਪੂਰਨ੩੨}ਚੁਣਾਅ ਰੰਗ{ਲਾਲ,ਨੀਲਾ(ਪੂਰਨ੩੨)}\n";
+        let expected = "ਬਣਤਰ ਸਾਧਨ {\n    ਮੁੱਲ: ਪੂਰਨ੩੨\n}\nਸੀਬਣਤਰ ਰਿਕਾਰਡ {\n    a: ਕੁਦਰਤੀ੮,\n    b: ਪੂਰਨ੬੪\n}\nਢਾਂਚਾ ਜੋੜਾ {\n    x: ਪੂਰਨ੩੨,\n    y: ਪੂਰਨ੩੨\n}\nਚੁਣਾਅ ਰੰਗ {\n    ਲਾਲ,\n    ਨੀਲਾ(ਪੂਰਨ੩੨)\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn splits_items_sharing_lines_inside_multiline_declarations() {
+        // The declaration context is tracked across
+        // author lines: items sharing a line inside an
+        // already multi-line declaration split, and a
+        // closing `}` sharing the last item's line gets
+        // its own line. Already-canonical input is
+        // unchanged.
+        let input = "ਬਣਤਰ ਬਾਹਰ {\n    s: ਲਿਖਤ, p: *ਬਦਲ ਕੁਦਰਤੀ੮,\n    inner: ਬਿੰਦੂ }\nਚੋਣ ਰੰਗ {\n    ਲਾਲ(ਪੂਰਨ੩੨), ਨੀਲਾ\n}\n";
+        let expected = "ਬਣਤਰ ਬਾਹਰ {\n    s: ਲਿਖਤ,\n    p: *ਬਦਲ ਕੁਦਰਤੀ੮,\n    inner: ਬਿੰਦੂ\n}\nਚੋਣ ਰੰਗ {\n    ਲਾਲ(ਪੂਰਨ੩੨),\n    ਨੀਲਾ\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn declaration_commas_in_generic_types_do_not_split() {
+        // Only the item-separating comma splits: commas
+        // inside a generic field type or a variant
+        // payload type stay, as do struct-literal, call
+        // and array commas (not declarations).
+        let input = "ਬਣਤਰ ਨਕਸ਼ਾਧਾਰਕ{ਨਕਸ਼ਾ:ਸੀਮਤਨਕਸ਼ਾ<ਪੂਰਨ੩੨,ਪੂਰਨ੩੨>,n:ਪੂਰਨ੩੨}\nਚੋਣ ਡੱਬਾ{ਭਰਿਆ(ਸੀਮਤਨਕਸ਼ਾ<ਪੂਰਨ੩੨,ਪੂਰਨ੩੨>),ਖਾਲੀ}\nਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਬਦਲ p=ਬਿੰਦੂ{x:40,y:2};ਰੱਖ a=[1,2];\nਵਾਪਸ ਜੋੜ(p.x,a[0]);\n}\n";
+        let expected = "ਬਣਤਰ ਨਕਸ਼ਾਧਾਰਕ {\n    ਨਕਸ਼ਾ: ਸੀਮਤਨਕਸ਼ਾ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>,\n    n: ਪੂਰਨ੩੨\n}\nਚੋਣ ਡੱਬਾ {\n    ਭਰਿਆ(ਸੀਮਤਨਕਸ਼ਾ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>),\n    ਖਾਲੀ\n}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਬਦਲ p = ਬਿੰਦੂ { x: 40, y: 2 };\n    ਰੱਖ a = [1, 2];\n    ਵਾਪਸ ਜੋੜ(p.x, a[0]);\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn splits_match_arms_per_line() {
+        // A one-line match: the first arm leaves the
+        // header line, later arms split after `}`
+        // (slice 4), and the match `}` gets its own
+        // line. The scrutinee call comma never splits.
+        let input = "ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਮਿਲਾਨ ਵੰਡ(84,2){ਸਫਲ(x)=>{ਵਾਪਸ x;}ਅਸਫਲ(e)=>{ਵਾਪਸ e;}ਕੁਝਨਹੀਂ=>{ਵਾਪਸ 0;}}\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਮਿਲਾਨ ਵੰਡ(84, 2) {\n        ਸਫਲ(x) => { ਵਾਪਸ x;\n        }\n        ਅਸਫਲ(e) => { ਵਾਪਸ e;\n        }\n        ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0;\n        }\n    }\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+        // Already-canonical multi-line match is
+        // unchanged, closing braces on their own lines.
+        let canonical = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਮਿਲਾਨ r {\n        ਸਫਲ(x) => { ਵਾਪਸ x;\n        }\n        ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0;\n        }\n    }\n}\n";
+        assert_eq!(format_source(canonical), canonical);
+        // A match closing on the last arm's line splits
+        // before its `}`; the dialect alias works too.
+        let input = "ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਚੁਣੋ r{\nਸਫਲ(x)=>{ਵਾਪਸ x;}}\nਵਾਪਸ 0;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਚੁਣੋ r {\n        ਸਫਲ(x) => { ਵਾਪਸ x;\n        }\n    }\n    ਵਾਪਸ 0;\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn item_splitting_is_literal_and_comment_safe() {
+        // Commas/braces inside literals and comments
+        // never split; a block comment moves with the
+        // following item, and a trailing line comment
+        // stays with its item.
+        let input = "ਬਣਤਰ ਨੋਟ{s:ਲਿਖਤ,/* x: T, y: U */n:ਪੂਰਨ੩੨} // ਬਣਤਰ ਜਾਅਲੀ{a:ਪੂਰਨ੩੨,b:ਪੂਰਨ੩੨}\nਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਰੱਖ t=\"x: 1, y: 2\";ਰੱਖ c:ਅੱਖਰ=',';\nਵਾਪਸ 0;\n}\n";
+        let expected = "ਬਣਤਰ ਨੋਟ {\n    s: ਲਿਖਤ,\n    /* x: T, y: U */ n: ਪੂਰਨ੩੨\n} // ਬਣਤਰ ਜਾਅਲੀ{a:ਪੂਰਨ੩੨,b:ਪੂਰਨ੩੨}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ t = \"x: 1, y: 2\";\n    ਰੱਖ c: ਅੱਖਰ = ',';\n    ਵਾਪਸ 0;\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+        let input = "ਬਣਤਰ ਜੋੜਾ {\n    x: ਪੂਰਨ੩੨, // ਪਹਿਲਾ\n    y: ਪੂਰਨ੩੨\n}\n";
+        assert_eq!(format_source(input), input);
+    }
+
+    #[test]
+    fn item_splitting_fails_closed_when_unclassifiable() {
+        // A declaration header split across lines is not
+        // recognized: the slice-4 rendering is kept.
+        let input = "ਬਣਤਰ ਬਿੰਦੂ\n{ x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n";
+        let expected = "ਬਣਤਰ ਬਿੰਦੂ\n{ x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+        // An empty declaration/match stays inline, and
+        // unbalanced input still falls back to the
+        // slice-1 text with no partial item splitting.
+        assert_eq!(format_source("ਬਣਤਰ ਖਾਲੀ{}\n"), "ਬਣਤਰ ਖਾਲੀ { }\n");
+        let unclosed = "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨\n";
+        assert_eq!(format_source(unclosed), unclosed);
     }
 }

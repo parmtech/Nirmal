@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 175 cases): **169 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 176 cases): **170 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -98,7 +98,7 @@ braces/parens/brackets, unterminated literal/comment
 or an unrecognized character falls back to the slice-3
 fail-safe (slice-1 normalization only), and an
 unclassifiable boundary keeps the slice-3 rendering;
-full AST re-print, line joining/wrapping, splitting
+Formatter slice 5 (v0.12-35): declaration/match item-per-line canonicalization, fail-closed to slice 4, idempotent. Full AST re-print, line joining/wrapping, splitting
 after `{`, comma-separated items and continuation-line
 alignment not claimed. Versioning/stability policy Ramanpreet approved 2026-12-19,
 published `docs/STABILITY.md` (PR #431/#432, row v0.11-06

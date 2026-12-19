@@ -5,6 +5,25 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Formatter slice 5: declaration/match item-per-line
+  canonicalization on top of slices 1+2+3+4 — a
+  top-level struct/enum declaration whose header fits
+  on one line (`ਬਣਤਰ`/`ਢਾਂਚਾ`/`ਸੀਬਣਤਰ`/`ਸੀਢਾਂਚਾ`/
+  `ਚੋਣ`/`ਚੁਣਾਅ`, generic type parameters included)
+  gets one field/variant per line with the closing
+  `}` on its own line and any trailing comma kept; a
+  `ਮਿਲਾਨ`/`ਚੁਣੋ` first arm sharing the header line
+  and a closing `}` sharing an arm's line likewise
+  move to their own lines. Context is tracked across
+  author lines, literal/comment contents are verbatim
+  and never split points, generic/call/array/
+  struct-literal commas never split, and a header,
+  item or arm that cannot be classified on the line
+  keeps the slice-4 rendering (fail closed),
+  idempotent (v0.12-35, CI pending); full AST
+  re-print, declaration reordering, line
+  joining/wrapping and continuation-line alignment
+  not claimed.
 - Containers in lib/alloc (v0.12-34): resizing generic
   HashMap `ਵਧਦੀਨਕਸ਼ਾ<K, V>` for integer/ਅੱਖਰ scalar
   key/value over the ਵਧਦੀਸੂਚੀ<T> heap-cell encoding
