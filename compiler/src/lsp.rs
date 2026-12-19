@@ -1,19 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-//! LSP slices 1+2 (docs/TOOLING.md): stdio JSON-RPC, hand-written,
-//! zero dependencies (`compiler/Cargo.toml` stays empty).
-//! Slice 1: `initialize`/`initialized`, `shutdown`/`exit`, and
-//! full-sync `textDocument/didOpen`/`didChange`/`didClose`
-//! answered with `textDocument/publishDiagnostics`. Slice 2 adds
+//! LSP slices 1+2+3 (docs/TOOLING.md): stdio JSON-RPC,
+//! hand-written, zero dependencies (`compiler/Cargo.toml` stays
+//! empty). Slice 1: `initialize`/`initialized`,
+//! `shutdown`/`exit`, and full-sync
+//! `textDocument/didOpen`/`didChange`/`didClose` answered with
+//! `textDocument/publishDiagnostics`. Slice 2 adds
 //! `textDocument/hover`, `textDocument/definition` and
 //! `textDocument/completion` for the single open document, and
-//! only those three are advertised beyond slice 1. Declaration
-//! lookup is lexical (the AST carries no declaration spans): it
-//! finds top-level functions/structs/enums/storage plus
-//! `ਰੱਖ`/`ਬਦਲ` bindings and parameters of the enclosing
-//! function, declared before the cursor. It does not resolve
-//! other files, fields, enum variants, or `ਮਿਲਾਨ` arm bindings,
-//! and a document that does not lex yields no declarations
-//! (hover/definition `null`, completion keywords only).
+//! only those three are advertised beyond slice 1. Slice 3
+//! extends hover/definition (not completion) across files: an
+//! identifier with no declaration in the open document resolves
+//! to a top-level declaration in a sibling `.nirmal` file in
+//! the same directory as the open document's `file://` URI,
+//! read from disk at request time (see `sibling_lookup` for the
+//! caps and fail-closed rules). Declaration lookup is lexical
+//! (the AST carries no declaration spans): it finds top-level
+//! functions/structs/enums/storage plus `ਰੱਖ`/`ਬਦਲ` bindings
+//! and parameters of the enclosing function, declared before
+//! the cursor. It does not resolve fields, enum variants,
+//! qualified (`::`) names, subdirectories, or `ਮਿਲਾਨ` arm
+//! bindings, and a document that does not lex yields no
+//! declarations (hover/definition `null`, completion keywords
+//! only).
 //!
 //! The check itself is the existing one, exactly as the CLI
 //! `check` path runs it for one document: `parser::parse_module`,
@@ -39,7 +47,9 @@
 use crate::diagnostic::{is_combining, Diagnostic};
 use crate::{check, lex, modules, normalize_name, parser, Kind, Token};
 use std::collections::HashMap;
+use std::fs;
 use std::io::{BufRead, Read, Write};
+use std::path::{Path, PathBuf};
 
 /// Largest accepted message body. A source document bigger than
 /// this is refused, never truncated into a guessed parse.
@@ -47,6 +57,13 @@ const MAX_MESSAGE: usize = 64 * 1024 * 1024;
 /// Deepest accepted JSON nesting; deeper input is malformed for
 /// our purposes, not a stack-overflow invitation.
 const MAX_DEPTH: usize = 128;
+/// Slice 3 caps: at most this many sibling `.nirmal` files are
+/// scanned for one hover/definition request (in sorted filename
+/// order), and a sibling larger than this is skipped unread.
+/// Both caps fail closed: a declaration beyond them answers
+/// `null`, never a partial guess.
+const MAX_SIBLING_FILES: usize = 128;
+const MAX_SIBLING_BYTES: usize = 1024 * 1024;
 
 // ------------------------------------------------------------------
 // Minimal JSON value: enough for JSON-RPC, nothing more. Numbers
@@ -518,7 +535,9 @@ fn publish_cleared(uri: &str) -> String {
 }
 
 // ------------------------------------------------------------------
-// Slice 2: hover, definition, completion (single open document).
+// Slices 2+3: hover, definition, completion. Completion stays
+// single-document; hover/definition fall back to sibling files
+// (slice 3 section below).
 // Positions arrive as (line, UTF-16 character); everything below
 // converts to byte offsets first and fails closed (`None`) on a
 // position outside the document or inside a surrogate pair.
@@ -1041,14 +1060,223 @@ fn range_json(source: &str, byte: usize) -> Json {
 }
 
 /// A name right after `.`/`::` is a field or variant, which
-/// slice 2 does not resolve; answering with a same-named local
-/// or top-level declaration would be a wrong guess.
+/// slices 2+3 do not resolve; answering with a same-named
+/// local, top-level or sibling declaration would be a wrong
+/// guess.
 fn member_position(source: &str, start: usize) -> bool {
     let before = &source[..start];
     before.ends_with('.') || before.ends_with(':')
 }
 
-fn hover_result(source: &str, byte: usize) -> Json {
+// ------------------------------------------------------------------
+// Slice 3: cross-file hover/definition. Only consulted when the
+// open document itself has no declaration for the identifier,
+// so single-document behaviour (including a local or top-level
+// declaration shadowing a sibling of the same name) is exactly
+// slice 2. Siblings are the `.nirmal` files in the same
+// directory as the open document's `file://` URI, read from
+// disk at request time; only their top-level declarations
+// (functions/structs/enums/storage) resolve, never another
+// function's locals or parameters. Everything fails closed to
+// `null`: a non-`file://` URI, a missing/unreadable directory,
+// an unreadable/oversized/non-UTF-8/unlexable sibling, or the
+// same name declared top-level in two different sibling files
+// (ambiguous, so no guess). No path traversal beyond the
+// document directory: the directory is canonicalized, entries
+// come from listing it (single-component names only), and each
+// candidate is canonicalized and required to sit directly in
+// that directory, so a symlink escaping the directory is
+// skipped. Percent-encoded separators (`%2F`/`%5C`) and `.`/`..`
+// segments in the document URI are rejected outright. The scan
+// is capped (see MAX_SIBLING_FILES/MAX_SIBLING_BYTES) in sorted
+// filename order, so results are deterministic.
+// ------------------------------------------------------------------
+
+/// A top-level declaration found in a sibling file.
+struct SiblingDecl {
+    /// `file://` URI of the sibling file.
+    uri: String,
+    /// Sibling filename, shown in cross-file hover.
+    file_name: String,
+    /// Sibling source, for computing the definition range.
+    source: String,
+    name_start: usize,
+    signature: String,
+}
+
+/// Percent-decode a URI path. A decoded `/` or `\` (i.e. an
+/// encoded separator smuggling in extra path structure), a NUL,
+/// invalid hex, or non-UTF-8 bytes are all rejected.
+fn percent_decode_path(raw: &str) -> Option<String> {
+    let bytes = raw.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hi = bytes.get(i + 1).and_then(|b| (*b as char).to_digit(16))?;
+            let lo = bytes.get(i + 2).and_then(|b| (*b as char).to_digit(16))?;
+            let byte = (hi * 16 + lo) as u8;
+            if byte == b'/' || byte == b'\\' || byte == 0 {
+                return None;
+            }
+            out.push(byte);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// Filesystem path of a `file://` document URI, or `None` for
+/// any other scheme, a non-local authority, a query/fragment, a
+/// relative path, or `.`/`..` segments. The document itself
+/// need not exist on disk (unsaved buffer); its directory must.
+fn file_uri_to_path(uri: &str) -> Option<PathBuf> {
+    if uri.contains('?') || uri.contains('#') {
+        return None;
+    }
+    let rest = uri.strip_prefix("file:")?;
+    let raw_path = if let Some(after) = rest.strip_prefix("//") {
+        if after.starts_with('/') {
+            after
+        } else if after.starts_with("localhost/") {
+            // file://localhost/path is the only authority form
+            // naming this machine; anything else is not ours.
+            &after["localhost".len()..]
+        } else {
+            return None;
+        }
+    } else if rest.starts_with('/') {
+        rest
+    } else {
+        return None;
+    };
+    let path = percent_decode_path(raw_path)?;
+    if !path.starts_with('/') || path.contains('\\') || path.contains('\0') {
+        return None;
+    }
+    if path
+        .split('/')
+        .any(|segment| segment == "." || segment == "..")
+    {
+        return None;
+    }
+    Some(PathBuf::from(path))
+}
+
+/// `file://` URI for a sibling path, percent-encoding every
+/// byte outside the unreserved set and `/` (so spaces, `#`,
+/// Gurmukhi filenames, etc. round-trip through a client).
+fn path_to_file_uri(path: &Path) -> Option<String> {
+    let raw = path.to_str()?;
+    let mut uri = String::from("file://");
+    for byte in raw.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~' | b'/') {
+            uri.push(byte as char);
+        } else {
+            uri.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    Some(uri)
+}
+
+/// Read a sibling file as UTF-8 text, capped: a file over
+/// MAX_SIBLING_BYTES (by metadata, or by growing between the
+/// metadata check and the read) is skipped, as is any
+/// unreadable or non-UTF-8 file.
+fn read_sibling(path: &Path) -> Option<String> {
+    let metadata = fs::metadata(path).ok()?;
+    if !metadata.is_file() || metadata.len() > MAX_SIBLING_BYTES as u64 {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .ok()?
+        .take(MAX_SIBLING_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() > MAX_SIBLING_BYTES {
+        return None;
+    }
+    String::from_utf8(bytes).ok()
+}
+
+/// The sibling declaration for `name`, or `None` (fail closed)
+/// when there is none or more than one sibling file declares
+/// it top-level. The open document's own file is excluded: its
+/// in-memory text already had first say via `lookup`, and an
+/// unsaved buffer must not be shadowed by its stale disk copy.
+fn sibling_lookup(uri: &str, name: &str) -> Option<SiblingDecl> {
+    let name = normalize_name(name);
+    let doc_path = file_uri_to_path(uri)?;
+    let doc_name = doc_path.file_name()?.to_str()?.to_owned();
+    let canonical_dir = fs::canonicalize(doc_path.parent()?).ok()?;
+    if !canonical_dir.is_dir() {
+        return None;
+    }
+    let doc_canonical = fs::canonicalize(&doc_path).ok();
+    let mut names: Vec<String> = Vec::new();
+    for entry in fs::read_dir(&canonical_dir).ok()? {
+        let Ok(entry) = entry else {
+            continue;
+        };
+        // A non-UTF-8 filename cannot be named in a URI we
+        // hand back reliably; skip it rather than guess.
+        let Ok(file_name) = entry.file_name().into_string() else {
+            continue;
+        };
+        if file_name.ends_with(".nirmal") && file_name != doc_name {
+            names.push(file_name);
+        }
+    }
+    names.sort();
+    names.truncate(MAX_SIBLING_FILES);
+    let mut found: Option<SiblingDecl> = None;
+    for file_name in names {
+        let candidate = canonical_dir.join(&file_name);
+        // Canonicalizing resolves symlinks; requiring the
+        // result to sit directly in the document directory
+        // keeps the scan inside it (no traversal out, and no
+        // subdirectory files).
+        let Ok(canonical) = fs::canonicalize(&candidate) else {
+            continue;
+        };
+        if canonical.parent() != Some(canonical_dir.as_path()) {
+            continue;
+        }
+        if doc_canonical.as_ref() == Some(&canonical) {
+            continue;
+        }
+        let Some(source) = read_sibling(&canonical) else {
+            continue;
+        };
+        let (_, decls) = declarations(&source);
+        let Some(decl) = decls
+            .iter()
+            .find(|decl| decl.scope.is_none() && decl.name == name)
+        else {
+            continue;
+        };
+        if found.is_some() {
+            // A second sibling file declares the same name:
+            // ambiguous, so answer null instead of guessing
+            // which file the program means.
+            return None;
+        }
+        found = Some(SiblingDecl {
+            uri: path_to_file_uri(&canonical)?,
+            file_name,
+            source,
+            name_start: decl.name_start,
+            signature: decl.signature.clone(),
+        });
+    }
+    found
+}
+
+fn hover_result(uri: &str, source: &str, byte: usize) -> Json {
     let (tokens, decls) = declarations(source);
     let Some((start, end)) = ident_at(source, byte) else {
         return Json::Null;
@@ -1056,13 +1284,19 @@ fn hover_result(source: &str, byte: usize) -> Json {
     if inside_literal(&tokens, start) || member_position(source, start) {
         return Json::Null;
     }
-    let Some(decl) = lookup(&decls, &source[start..end], byte) else {
-        return Json::Null;
+    let (signature, file_name) = match lookup(&decls, &source[start..end], byte) {
+        Some(decl) => (decl.signature.clone(), None),
+        None => match sibling_lookup(uri, &source[start..end]) {
+            Some(sibling) => (sibling.signature, Some(sibling.file_name)),
+            None => return Json::Null,
+        },
     };
-    let value = format!(
-        "```nirmal\n{}\n```",
-        decl.signature.replace("```", "")
-    );
+    let mut value = format!("```nirmal\n{}\n```", signature.replace("```", ""));
+    if let Some(file_name) = file_name {
+        // Cross-file hover names its file; same-document hover
+        // stays exactly as slice 2 rendered it.
+        value.push_str(&format!("\n\n`{}`", file_name.replace('`', "")));
+    }
     obj(vec![
         (
             "contents",
@@ -1080,13 +1314,19 @@ fn definition_result(uri: &str, source: &str, byte: usize) -> Json {
     if inside_literal(&tokens, start) || member_position(source, start) {
         return Json::Null;
     }
-    let Some(decl) = lookup(&decls, &source[start..end], byte) else {
-        return Json::Null;
-    };
-    obj(vec![
-        ("uri", text(uri)),
-        ("range", range_json(source, decl.name_start)),
-    ])
+    if let Some(decl) = lookup(&decls, &source[start..end], byte) {
+        return obj(vec![
+            ("uri", text(uri)),
+            ("range", range_json(source, decl.name_start)),
+        ]);
+    }
+    match sibling_lookup(uri, &source[start..end]) {
+        Some(sibling) => obj(vec![
+            ("uri", text(&sibling.uri)),
+            ("range", range_json(&sibling.source, sibling.name_start)),
+        ]),
+        None => Json::Null,
+    }
 }
 
 fn completion_result(source: &str, byte: usize) -> Json {
@@ -1314,7 +1554,7 @@ impl Server {
             "textDocument/didOpen" => self.did_open(&params),
             "textDocument/didChange" => self.did_change(&params),
             "textDocument/didClose" => self.did_close(&params),
-            // Slice 2 requests: an unknown document or malformed
+            // Slice 2/3 requests: an unknown document or malformed
             // params answer null/empty (fail closed), never an
             // error and never a panic. As notifications (no id)
             // they are ignored, like any other notification.
@@ -1409,7 +1649,7 @@ impl Server {
 
     fn hover(&self, params: &Json) -> Json {
         match self.document_position(params) {
-            Some((_, source, byte)) => hover_result(&source, byte),
+            Some((uri, source, byte)) => hover_result(&uri, &source, byte),
             None => Json::Null,
         }
     }
@@ -2119,5 +2359,419 @@ mod tests {
         assert_eq!(num(start.get("character")), "8");
         assert_eq!(num(end.get("line")), "1");
         assert_eq!(num(end.get("character")), "12");
+    }
+
+    // ---- Slice 3: cross-file hover / definition ----
+
+    /// A unique temp directory, removed on drop. The stored
+    /// path is canonicalized so URIs built from it match the
+    /// canonical sibling URIs the server hands back.
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(label: &str) -> Self {
+            use std::sync::atomic::{AtomicUsize, Ordering};
+            static COUNTER: AtomicUsize = AtomicUsize::new(0);
+            let unique = COUNTER.fetch_add(1, Ordering::SeqCst);
+            let path = std::env::temp_dir().join(format!(
+                "nirmal-lsp-{}-{label}-{unique}",
+                std::process::id()
+            ));
+            fs::create_dir_all(&path).unwrap();
+            TempDir(fs::canonicalize(&path).unwrap())
+        }
+
+        fn write(&self, name: &str, contents: &str) {
+            fs::write(self.0.join(name), contents).unwrap();
+        }
+
+        fn uri(&self, name: &str) -> String {
+            path_to_file_uri(&self.0.join(name)).unwrap()
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    const SIBLING_FN: &str = concat!(
+        "// ਸਹਾਇਕ ਫਾਈਲ\n",
+        "ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {\n",
+        "    ਵਾਪਸ ਅ + ਬ;\n",
+        "}\n"
+    );
+    const MAIN_CALLS_SIBLING: &str = concat!(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n",
+        "    ਵਾਪਸ ਜੋੜ(੧, ੨);\n",
+        "}\n"
+    );
+
+    #[test]
+    fn cross_file_definition_resolves_sibling_function() {
+        // A space in the directory and a Gurmukhi sibling
+        // filename both percent-encode in the returned URI.
+        // The open document is never written to disk: an
+        // unsaved buffer still resolves against its directory.
+        let dir = TempDir::new("cross file");
+        dir.write("ਸਹਾਇਕ.nirmal", SIBLING_FN);
+        let main_uri = dir.uri("main.nirmal");
+        let mut server = initialized();
+        open(&mut server, &main_uri, MAIN_CALLS_SIBLING);
+        let (line, character) = position_of(MAIN_CALLS_SIBLING, "ਜੋੜ", 0);
+        let result = call(
+            &mut server,
+            "textDocument/definition",
+            position_params(&main_uri, line, character + 1),
+        );
+        let uri = result.get("uri").and_then(|uri| uri.as_str()).unwrap();
+        assert_eq!(uri, dir.uri("ਸਹਾਇਕ.nirmal"));
+        assert!(uri.contains("%20"), "{uri}");
+        assert!(!uri.contains(' '), "{uri}");
+        assert!(uri.ends_with(".nirmal"), "{uri}");
+        // Declaration name in the sibling: line 1 (after the
+        // comment), ਕੰਮ(3) + space, so ਜੋੜ spans 4..7.
+        let range = result.get("range").unwrap();
+        let start = range.get("start").unwrap();
+        let end = range.get("end").unwrap();
+        assert_eq!(num(start.get("line")), "1");
+        assert_eq!(num(start.get("character")), "4");
+        assert_eq!(num(end.get("line")), "1");
+        assert_eq!(num(end.get("character")), "7");
+        // Completion stays single-document in slice 3: the
+        // sibling name is not offered for the ਜੋ prefix.
+        let result = call(
+            &mut server,
+            "textDocument/completion",
+            position_params(&main_uri, line, character + 2),
+        );
+        let labels: Vec<&str> = result
+            .get("items")
+            .and_then(|items| items.as_arr())
+            .unwrap()
+            .iter()
+            .filter_map(|item| item.get("label").and_then(|v| v.as_str()))
+            .collect();
+        assert!(!labels.contains(&"ਜੋੜ"), "{labels:?}");
+    }
+
+    #[test]
+    fn cross_file_hover_resolves_sibling_declaration() {
+        let dir = TempDir::new("cross-hover");
+        dir.write(
+            "lib.nirmal",
+            concat!(
+                "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n",
+                "ਚੋਣ ਰੰਗ { ਲਾਲ, ਹਰਾ }\n",
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਭੰਡਾਰ: [ਪੂਰਨ੩੨; ੪];\n",
+                "ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {\n",
+                "    ਵਾਪਸ ਅ + ਬ;\n",
+                "}\n"
+            ),
+        );
+        let main = concat!(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ ਅ = ਬਿੰਦੂ { x: ੧, y: ੨ };\n",
+            "    ਰੱਖ ਬ = ਰੰਗ::ਲਾਲ;\n",
+            "    ਰੱਖ ਸ = ਜੋੜ(੧, ੨);\n",
+            "    ਵਾਪਸ ਭੰਡਾਰ[੦];\n",
+            "}\n"
+        );
+        let main_uri = dir.uri("main.nirmal");
+        let mut server = initialized();
+        open(&mut server, &main_uri, main);
+        for (needle, signature) in [
+            ("ਬਿੰਦੂ {", "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }"),
+            ("ਰੰਗ::", "ਚੋਣ ਰੰਗ { ਲਾਲ, ਹਰਾ }"),
+            ("ਜੋੜ(", "ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨"),
+            ("ਭੰਡਾਰ[", "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਭੰਡਾਰ: [ਪੂਰਨ੩੨; ੪]"),
+        ] {
+            let (line, character) = position_of(main, needle, 0);
+            let result = call(
+                &mut server,
+                "textDocument/hover",
+                position_params(&main_uri, line, character),
+            );
+            let value = hover_value(&result);
+            assert!(value.contains(signature), "{needle}: {value}");
+            // Cross-file hover names the declaring file.
+            assert!(value.contains("`lib.nirmal`"), "{needle}: {value}");
+        }
+    }
+
+    #[test]
+    fn cross_file_local_declaration_shadows_sibling() {
+        // Single-document behaviour wins: a local binding and a
+        // same-document top-level declaration both shadow a
+        // sibling declaration of the same name.
+        let dir = TempDir::new("cross-shadow");
+        dir.write("lib.nirmal", SIBLING_FN);
+        let mut server = initialized();
+        let local_main = concat!(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ ਜੋੜ = ੧;\n",
+            "    ਵਾਪਸ ਜੋੜ;\n",
+            "}\n"
+        );
+        let local_uri = dir.uri("main.nirmal");
+        open(&mut server, &local_uri, local_main);
+        let (line, character) = position_of(local_main, "ਜੋੜ;", 0);
+        let result = call(
+            &mut server,
+            "textDocument/hover",
+            position_params(&local_uri, line, character),
+        );
+        assert!(
+            hover_value(&result).contains("ਰੱਖ ਜੋੜ"),
+            "{}",
+            hover_value(&result)
+        );
+        let result = call(
+            &mut server,
+            "textDocument/definition",
+            position_params(&local_uri, line, character),
+        );
+        assert_eq!(
+            result.get("uri").and_then(|uri| uri.as_str()),
+            Some(local_uri.as_str())
+        );
+        // Top-level declaration in the open document shadows too.
+        let top_main = concat!(
+            "ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {\n",
+            "    ਵਾਪਸ ਅ;\n",
+            "}\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n",
+            "    ਵਾਪਸ ਜੋੜ(੧);\n",
+            "}\n"
+        );
+        let top_uri = dir.uri("other.nirmal");
+        open(&mut server, &top_uri, top_main);
+        let (line, character) = position_of(top_main, "ਜੋੜ(੧)", 0);
+        let result = call(
+            &mut server,
+            "textDocument/definition",
+            position_params(&top_uri, line, character),
+        );
+        assert_eq!(
+            result.get("uri").and_then(|uri| uri.as_str()),
+            Some(top_uri.as_str())
+        );
+        let range = result.get("range").unwrap();
+        assert_eq!(num(range.get("start").unwrap().get("line")), "0");
+    }
+
+    #[test]
+    fn cross_file_missing_or_unreadable_sibling_is_null() {
+        let dir = TempDir::new("cross-missing");
+        // Non-UTF-8 sibling and a directory wearing a .nirmal
+        // name: both skipped, never a panic or a guess.
+        fs::write(dir.0.join("bad.nirmal"), [0xff, 0xfe, 0xfd]).unwrap();
+        fs::create_dir(dir.0.join("dir.nirmal")).unwrap();
+        let main_uri = dir.uri("main.nirmal");
+        let mut server = initialized();
+        open(&mut server, &main_uri, MAIN_CALLS_SIBLING);
+        let (line, character) = position_of(MAIN_CALLS_SIBLING, "ਜੋੜ", 0);
+        for method in ["textDocument/hover", "textDocument/definition"] {
+            let result = call(
+                &mut server,
+                method,
+                position_params(&main_uri, line, character),
+            );
+            assert_eq!(result, Json::Null, "{method}");
+        }
+        // Document in a directory that does not exist on disk.
+        let missing_uri = path_to_file_uri(&dir.0.join("missing").join("main.nirmal")).unwrap();
+        open(&mut server, &missing_uri, MAIN_CALLS_SIBLING);
+        for method in ["textDocument/hover", "textDocument/definition"] {
+            let result = call(
+                &mut server,
+                method,
+                position_params(&missing_uri, line, character),
+            );
+            assert_eq!(result, Json::Null, "{method}");
+        }
+        // A non-file URI has no directory to scan, but its
+        // single-document declarations still resolve.
+        let untitled = "untitled:Untitled-1";
+        let source = concat!(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ ਕੁੱਲ = ੧;\n",
+            "    ਵਾਪਸ ਕੁੱਲ + ਜੋੜ(੧, ੨);\n",
+            "}\n"
+        );
+        open(&mut server, untitled, source);
+        let (line, character) = position_of(source, "ਜੋੜ", 0);
+        let result = call(
+            &mut server,
+            "textDocument/definition",
+            position_params(untitled, line, character),
+        );
+        assert_eq!(result, Json::Null);
+        let (line, character) = position_of(source, "ਕੁੱਲ +", 0);
+        let result = call(
+            &mut server,
+            "textDocument/hover",
+            position_params(untitled, line, character),
+        );
+        assert!(hover_value(&result).contains("ਰੱਖ ਕੁੱਲ"), "{}", hover_value(&result));
+    }
+
+    #[test]
+    fn cross_file_does_not_escape_document_directory() {
+        // URI parsing itself rejects traversal shapes.
+        for bad in [
+            "file:///tmp/%2e%2e%2fetc/passwd.nirmal",
+            "file:///tmp/../etc/passwd.nirmal",
+            "file:///tmp/./main.nirmal",
+            "file://example.com/tmp/main.nirmal",
+            "https://example.com/main.nirmal",
+            "file:relative/main.nirmal",
+            "file:///tmp/main.nirmal?query",
+        ] {
+            assert!(file_uri_to_path(bad).is_none(), "{bad}");
+        }
+        assert_eq!(
+            file_uri_to_path("file://localhost/tmp/main.nirmal"),
+            Some(PathBuf::from("/tmp/main.nirmal"))
+        );
+        // A declaration in the parent directory is not a
+        // sibling, and a symlink inside the directory pointing
+        // out of it is not followed.
+        let dir = TempDir::new("cross-escape");
+        dir.write("outside.nirmal", SIBLING_FN);
+        let proj = dir.0.join("proj");
+        fs::create_dir(&proj).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(dir.0.join("outside.nirmal"), proj.join("link.nirmal"))
+            .unwrap();
+        let main_uri = path_to_file_uri(&proj.join("main.nirmal")).unwrap();
+        let mut server = initialized();
+        open(&mut server, &main_uri, MAIN_CALLS_SIBLING);
+        let (line, character) = position_of(MAIN_CALLS_SIBLING, "ਜੋੜ", 0);
+        for method in ["textDocument/hover", "textDocument/definition"] {
+            let result = call(
+                &mut server,
+                method,
+                position_params(&main_uri, line, character),
+            );
+            assert_eq!(result, Json::Null, "{method}");
+        }
+    }
+
+    #[test]
+    fn cross_file_ambiguous_sibling_declarations_are_null() {
+        // Two sibling files declare the same top-level name:
+        // ambiguous, so null rather than picking one.
+        let dir = TempDir::new("cross-ambiguous");
+        dir.write("a.nirmal", SIBLING_FN);
+        dir.write(
+            "b.nirmal",
+            "ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ ਅ;\n}\n",
+        );
+        let main_uri = dir.uri("main.nirmal");
+        let mut server = initialized();
+        open(&mut server, &main_uri, MAIN_CALLS_SIBLING);
+        let (line, character) = position_of(MAIN_CALLS_SIBLING, "ਜੋੜ", 0);
+        for method in ["textDocument/hover", "textDocument/definition"] {
+            let result = call(
+                &mut server,
+                method,
+                position_params(&main_uri, line, character),
+            );
+            assert_eq!(result, Json::Null, "{method}");
+        }
+    }
+
+    #[test]
+    fn cross_file_caps_file_count_and_size() {
+        // File-count cap: the declaring file sorts after
+        // MAX_SIBLING_FILES empty siblings, so it is not
+        // scanned and the answer is null.
+        let dir = TempDir::new("cross-cap-count");
+        for i in 0..MAX_SIBLING_FILES {
+            dir.write(&format!("a{i:03}.nirmal"), "");
+        }
+        dir.write("zzz.nirmal", SIBLING_FN);
+        let main_uri = dir.uri("main.nirmal");
+        let mut server = initialized();
+        open(&mut server, &main_uri, MAIN_CALLS_SIBLING);
+        let (line, character) = position_of(MAIN_CALLS_SIBLING, "ਜੋੜ", 0);
+        let result = call(
+            &mut server,
+            "textDocument/definition",
+            position_params(&main_uri, line, character),
+        );
+        assert_eq!(result, Json::Null);
+        // Size cap: an oversized sibling is skipped unread,
+        // while a small sibling in the same directory still
+        // resolves.
+        let dir = TempDir::new("cross-cap-size");
+        let big = format!(
+            "ਕੰਮ ਵੱਡਾ() -> ਪੂਰਨ੩੨ {{\n    ਵਾਪਸ ੧;\n}}\n{}",
+            "//x\n".repeat(300_000)
+        );
+        assert!(big.len() > MAX_SIBLING_BYTES);
+        dir.write("big.nirmal", &big);
+        dir.write(
+            "small.nirmal",
+            "ਕੰਮ ਛੋਟਾ() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ ੨;\n}\n",
+        );
+        let main = concat!(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ ਅ = ਵੱਡਾ();\n",
+            "    ਵਾਪਸ ਛੋਟਾ();\n",
+            "}\n"
+        );
+        let main_uri = dir.uri("main.nirmal");
+        open(&mut server, &main_uri, main);
+        let (line, character) = position_of(main, "ਵੱਡਾ", 0);
+        let result = call(
+            &mut server,
+            "textDocument/hover",
+            position_params(&main_uri, line, character),
+        );
+        assert_eq!(result, Json::Null);
+        let (line, character) = position_of(main, "ਛੋਟਾ", 0);
+        let result = call(
+            &mut server,
+            "textDocument/hover",
+            position_params(&main_uri, line, character),
+        );
+        assert!(
+            hover_value(&result).contains("ਕੰਮ ਛੋਟਾ() -> ਪੂਰਨ੩੨"),
+            "{}",
+            hover_value(&result)
+        );
+    }
+
+    #[test]
+    fn cross_file_member_position_still_null() {
+        // Field/variant/qualified resolution is still not
+        // claimed: a name after `.` or `::` stays null even
+        // when a sibling declares a top-level name like it.
+        let dir = TempDir::new("cross-member");
+        dir.write("lib.nirmal", SIBLING_FN);
+        let main = concat!(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ ਅ = ਬਿੰਦੂਮੁੱਲ.ਜੋੜ;\n",
+            "    ਰੱਖ ਬ = ਰੰਗ::ਜੋੜ;\n",
+            "    ਵਾਪਸ ਅ;\n",
+            "}\n"
+        );
+        let main_uri = dir.uri("main.nirmal");
+        let mut server = initialized();
+        open(&mut server, &main_uri, main);
+        for nth in [0, 1] {
+            let (line, character) = position_of(main, "ਜੋੜ", nth);
+            for method in ["textDocument/hover", "textDocument/definition"] {
+                let result = call(
+                    &mut server,
+                    method,
+                    position_params(&main_uri, line, character),
+                );
+                assert_eq!(result, Json::Null, "{method} nth={nth}");
+            }
+        }
     }
 }

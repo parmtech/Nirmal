@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 161 cases): **155 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 162 cases): **156 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -34,8 +34,14 @@ C-caller differential); emitter aggregate export/reverse
 parity not claimed.
 LSP slice 2 landed: `nirmal lsp` stdio JSON-RPC, hand-written
 zero-dependency, diagnostics (v0.12-12) plus single-document
-hover/definition/completion (v0.12-17); cross-file definition,
-field/variant resolution and an editor session not claimed. Formatter slice 2 landed:
+hover/definition/completion (v0.12-17), plus cross-file
+hover/definition resolving top-level declarations in sibling
+`.nirmal` files in the open document's directory, read from
+disk, capped at 128 files / 1 MiB each, ambiguous duplicates
+and directory escapes fail closed to null (v0.12-21);
+cross-file completion, subdirectory/module following,
+field/variant/qualified resolution and an editor session not
+claimed. Formatter slice 2 landed:
 brace-depth re-indentation (4 spaces/level, braces in
 string/char literals and line/block comments ignored,
 unbalanced input falls back to slice-1 normalization
@@ -92,8 +98,10 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
   reachability + Punjabi hint CI vich prove karda hai. Formatter slice 1+2
   (v0.12-11, v0.12-16: whitespace normalization + brace-depth
   re-indentation, unbalanced file te slice-1 fallback) te LSP
-  diagnostics slice 1 (v0.12-12) ban gaye ne; AST re-print
-  formatter te hover/completion agla kadam hai.
+  slice 1+2+3 (v0.12-12 diagnostics, v0.12-17 single-document
+  hover/definition/completion, v0.12-21 sibling-file
+  hover/definition) ban gaye ne; AST re-print formatter agla
+  kadam hai.
 - **Fuzz CI (Phase 2):** `.github/workflows/fuzz.yml` deterministic
   seed 20261219, 300 case x check+emit-ir (token soup, mutated
   fixtures, random bytes); panic/signal/timeout/rc>1 te fail,

@@ -1,6 +1,6 @@
 # Nirmal tooling plan — formatter ਤੇ LSP
 
-Status: **formatter slice 1+2 te LSP slice 1+2 ban gaye ne.**
+Status: **formatter slice 1+2 te LSP slice 1+2+3 ban gaye ne.**
 Formatter (`nirmal fmt [--check]`): slice 1 whitespace
 normalization (CRLF→LF, trailing whitespace, leading
 tabs→4 spaces, blank-line collapse, final newline) +
@@ -24,7 +24,10 @@ te slice 2 vich ik open document layi `textDocument/hover`
 (declaration signature markdown vich), `textDocument/definition`
 (usi file vich declaration di jagah) te `textDocument/completion`
 (keywords + top-level naan + enclosing function de locals/params,
-prefix-filtered). Capabilities vich sirf ehna implemented
+prefix-filtered). Slice 3 vich hover/definition (completion
+nahi) usi directory diyaan sibling `.nirmal` files vich vi
+top-level declaration labh lainde ne, jadon open document vich
+oh naan declare na hoya hove. Capabilities vich sirf ehna implemented
 cheezan da hi advertise hunda hai. AST re-print formatter hale nahi;
 VS Code syntax highlighting ban gaya hai (`editors/vscode/`),
 par extension hale LSP server launch nahi karda.
@@ -42,7 +45,7 @@ Sach layi
    Bina span de na formatter sahi chalega, na LSP laal line sahi jagah lavega.
    Span/caret ban chuka hai (DIAGNOSTICS.md); hun formatter agla hai.
 2. **Formatter `nirmal fmt`.** AST to dobara print karo, haath naal regex nahi.
-3. **LSP basic `nirmal lsp` — slice 1+2 ban gaye** (diagnostics, phir hover/definition/completion ik document layi).
+3. **LSP basic `nirmal lsp` — slice 1+2+3 ban gaye** (diagnostics, phir hover/definition/completion ik document layi, phir hover/definition sibling files layi).
 4. **Editor extension** (VS Code) — basic syntax highlighting ban gaya hai (`editors/vscode/`); LSP server baad vich, laal line odo aavegi.
 
 ## Formatter design
@@ -92,16 +95,48 @@ Sach layi
   list — panic kade nahi. Positions UTF-16 code units ne;
   Gurmukhi combining marks identifier da hissa ne, taan cursor
   matra utte hove taan vi poora naan milda hai.
-- Slice 2 diyaan haddan (claim nahi): dooji file/module vich
-  definition nahi janda; field (`.` to baad), enum variant ja
-  qualified naan (`::` to baad) resolve nahi hunde — hover/
-  definition `null`, completion khaali. ਮਿਲਾਨ arm bindings
-  locals vich nahi aunde. Jo document lex hi nahi hunda, ohde
-  layi koi declaration nahi milda (hover/definition `null`,
-  completion sirf keywords). String/char literal de andar hover/
-  completion nahi; comment de andar wala naan galti naal match
-  ho sakda hai. Document symbols (ਕੰਮ list), references te
-  rename hale nahi ne te advertise vi nahi hunde.
+- Teeja version ban gaya hai (slice 3, v0.12-21): hover te
+  definition hun sibling files vich vi jande ne. Jadon open
+  document vich identifier di koi declaration na mile (local,
+  parameter ja top-level — oh hamesha pehla jitde ne, slice 2
+  wala behaviour bilkul ohhi hai), server open document de
+  `file://` URI wali directory diyaan `.nirmal` files disk to
+  parh ke ohna diyaan top-level declarations (ਕੰਮ/ਬਣਤਰ/ਚੋਣ/
+  shared storage) vich oh naan labhda hai; dooji file de locals/
+  parameters kade nahi. Definition sibling file da `file://`
+  URI (percent-encoded, Gurmukhi filename samet) te declaration
+  name di location dinda hai; hover signature naal declaring
+  file da naan vi dasda hai. Open document disk te hona lazmi
+  nahi (unsaved buffer chalega, sirf directory honi chahidi
+  hai), te open document di apni file scan vicho bahar hai taan
+  jo purani disk copy unsaved buffer nu shadow na kare.
+  Fail-closed haddan: scan sorted filename order vich vad to
+  vad 128 sibling files, har file vad to vad 1 MiB (vaddi file
+  bina parhe chhad ditti jandi hai); missing/unreadable
+  directory, unreadable/non-UTF-8/unlexable sibling, ja iko
+  naan do sibling files vich declare hoya hove (ambiguous) —
+  sab `null`, guess kade nahi. Directory to bahar traversal
+  nahi: directory canonicalize hundi hai, har candidate vi
+  canonicalize karke sidha usi directory vich hona lazmi hai
+  (bahar jaan wala symlink chhad ditta janda hai), te document
+  URI vich `%2F`/`%5C` ja `.`/`..` segment reject hunde ne.
+  Non-`file://` URI (maslan `untitled:`) layi cross-file nahi,
+  par single-document hover/definition ohhi chalda hai.
+  Completion hale vi sirf open document layi hai.
+- Slice 2+3 diyaan haddan (claim nahi): subdirectory ja module
+  import follow nahi hunda — sirf usi directory diyaan sibling
+  files; field (`.` to baad), enum variant ja qualified naan
+  (`::` to baad) hale vi resolve nahi hunde — hover/definition
+  `null`, completion khaali. Sibling file je editor vich khulli
+  hove taan ohda unsaved buffer nahi, disk wali copy parhi
+  jandi hai. ਮਿਲਾਨ arm bindings locals vich nahi aunde. Jo
+  document lex hi nahi hunda, ohde layi koi declaration nahi
+  milda (hover/definition `null`, completion sirf keywords).
+  String/char literal de andar hover/completion nahi; comment
+  de andar wala naan galti naal match ho sakda hai. Document
+  symbols (ਕੰਮ list), references te rename hale nahi ne te
+  advertise vi nahi hunde. Windows drive-letter URI
+  (`file:///C:/...`) da daava nahi.
 - Dependency faisla ho gaya: chhota haath-likhya JSON-RPC
   (`compiler/src/lsp.rs`), `compiler/Cargo.toml` vich zero
   dependency barkarar. Koi crate nahi laya gaya.
@@ -114,7 +149,16 @@ Sach layi
   `completion_filters_by_prefix`,
   `hover_unknown_identifier_is_null` te
   `gurmukhi_position_hover_and_definition` (combining mark utte
-  cursor, haath naal ginne UTF-16 positions). Asli editor
+  cursor, haath naal ginne UTF-16 positions). Slice 3 de unit
+  tests (temp directories vich asli sibling files likh ke):
+  `cross_file_definition_resolves_sibling_function`,
+  `cross_file_hover_resolves_sibling_declaration`,
+  `cross_file_local_declaration_shadows_sibling`,
+  `cross_file_missing_or_unreadable_sibling_is_null`,
+  `cross_file_does_not_escape_document_directory`,
+  `cross_file_ambiguous_sibling_declarations_are_null`,
+  `cross_file_caps_file_count_and_size` te
+  `cross_file_member_position_still_null`. Asli editor
   session vich laal nishan hale verify nahi hoya — oh daava
   nahi hai, VS Code extension nu server launch karna sikhauna
   agla kadam hai.
