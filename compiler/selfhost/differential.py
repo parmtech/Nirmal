@@ -1032,6 +1032,11 @@ def main():
         "hosted-time": M % 'ਜੇ ਸਮਾਂ() < 1700000000 { ਵਾਪਸ 1; } ਰੱਖ t = ਇਕਸਾਰਨੈਨੋ(); ਜੇ t < 0 { ਵਾਪਸ 2; } ਜੇ ਸੌਂਵੋ(1) != 0 { ਵਾਪਸ 3; } ਜੇ ਇਕਸਾਰਨੈਨੋ() < t { ਵਾਪਸ 4; } ਜੇ ਸੌਂਵੋ(-1) != -1 { ਵਾਪਸ 5; } ਵਾਪਸ 42;',
         "hosted-random-pid": M % 'ਬਦਲ i = 0; ਜਦਤੱਕ i < 32 { ਰੱਖ b = ਬੇਤਰਤੀਬਬਾਈਟ(); ਜੇ b < 0 || b > 255 { ਵਾਪਸ 1; } i = i + 1; } ਜੇ ਪ੍ਰਕਿਰਿਆਪਛਾਣ() <= 0 { ਵਾਪਸ 2; } ਵਾਪਸ 42;',
         "hosted-process": M % 'ਜੇ ਹੁਕਮਚਲਾਓ("/bin/true", "") != 0 { ਵਾਪਸ 1; } ਜੇ ਹੁਕਮਚਲਾਓ("/bin/false", "") != 1 { ਵਾਪਸ 2; } ਜੇ ਹੁਕਮਚਲਾਓ("/nonexistent/nirmal-xyz", "") != -1 { ਵਾਪਸ 3; } ਵਾਪਸ 42;',
+        # v0.12-15 multi-arg: /bin/test exit codes prove argv
+        # boundaries (no shell); gap/empty/no-PATH are -1.
+        "hosted-process4": M % 'ਜੇ ਹੁਕਮਚਲਾਓ੪("/bin/test", "a b", "=", "a b", "") != 0 { ਵਾਪਸ 1; } ਜੇ ਹੁਕਮਚਲਾਓ੪("/bin/test", "a b", "=", "a", "") != 1 { ਵਾਪਸ 2; } ਜੇ ਹੁਕਮਚਲਾ੪("/bin/test", "!", "a", "=", "b") != 0 { ਵਾਪਸ 3; } ਜੇ ਹੁਕਮਚਲਾਓ੪("/bin/true", "", "x", "", "") != -1 { ਵਾਪਸ 4; } ਜੇ ਹੁਕਮਚਲਾਓ੪("", "x", "", "", "") != -1 { ਵਾਪਸ 5; } ਜੇ ਹੁਕਮਚਲਾਓ੪("test", "a", "=", "a", "") != -1 { ਵਾਪਸ 6; } ਜੇ ਹੁਕਮਚਲਾਓ੪("/bin/true", "", "", "", "") != 0 { ਵਾਪਸ 7; } ਵਾਪਸ 42;', 
+        "hosted-process4-arity": M % 'ਰੱਖ r = ਹੁਕਮਚਲਾਓ੪("/bin/true", "", "", ""); ਵਾਪਸ 42;', 
+        "hosted-process4-type": M % 'ਰੱਖ r = ਹੁਕਮਚਲਾਓ੪("/bin/true", 1, "", "", ""); ਵਾਪਸ 42;', 
         "aggregate-fields": 'ਬਣਤਰ ਅੰਦਰ { x: ਪੂਰਨ੩੨ }\n' + 'ਬਣਤਰ ਬਾਹਰ { s: ਲਿਖਤ, p: *ਬਦਲ ਕੁਦਰਤੀ੮, inner: ਅੰਦਰ }\n' + M % 'ਰੱਖ b = ਬਾਹਰ { s: "ਪੰ", p: ਖਾਲੀਪਤਾ, inner: ਅੰਦਰ { x: 36 } }; ਜੇ b.p != ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; } ਰੱਖ i = b.inner; ਵਾਪਸ i.x + ਲੰਬਾਈ(b.s);',
         "aggregate-recursive": 'ਬਣਤਰ ਗੋਲ { next: ਗੋਲ }\n' + M % 'ਵਾਪਸ 42;',
         "aggregate-ref-field": 'ਬਣਤਰ ਬੁਰਾ { r: &ਪੂਰਨ੩੨ }\n' + M % 'ਵਾਪਸ 42;',
@@ -1053,6 +1058,8 @@ def main():
                      "esc-a", "multiline", "adjacent",
                      "hosted-env-arity", "hosted-sleep-type",
                      "hosted-net-arity", "hosted-net-type",
+                     "hosted-process4-arity",
+                     "hosted-process4-type",
                      "aggregate-recursive",
                      "aggregate-ref-field"}
     def _synth_string_cases(item):

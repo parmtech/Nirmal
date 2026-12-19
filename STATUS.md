@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 155 cases): **149 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 156 cases): **150 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -14,8 +14,13 @@ Vec/HashMap/HashSet multi-instance resize, i32) + lib/std hosted
 slice (args/file/path/IO) landed (v0.12-04..06); generic-over-T
 containers not claimed. Phase 5 hosted hooks landed:
 env/time/random/process builtins + lib/std wrappers,
-fail-closed, emitter parity (v0.12-07); multi-argument
-process spawning not claimed. Networking loopback slice landed: TCP 127.0.0.1-only hooks + lib/net, fail-closed, emitter parity (v0.12-13); DNS/TLS/UDP/IPv6/non-loopback not claimed. Package manager slice 1 landed: nirmal new + pkg check, offline local path deps, deterministic nirmal.lock (v0.12-14); no registry/network/build integration claimed. Aggregate fields landed:
+fail-closed, emitter parity (v0.12-07). Bounded
+multi-argument process spawning landed:
+`ਹੁਕਮਚਲਾਓ੪(path, arg1, arg2, arg3, arg4)` (spelling
+PROPOSED, up to four argv entries, trailing empty =
+absent, empty-before-non-empty gap = -1 no spawn, no
+shell/PATH/splitting; v0.12-15); variadic/argv-aggregate
+and empty argv entries not claimed. Networking loopback slice landed: TCP 127.0.0.1-only hooks + lib/net, fail-closed, emitter parity (v0.12-13); DNS/TLS/UDP/IPv6/non-loopback not claimed. Package manager slice 1 landed: nirmal new + pkg check, offline local path deps, deterministic nirmal.lock (v0.12-14); no registry/network/build integration claimed. Aggregate fields landed:
 raw-pointer/text/nested struct fields with ownership
 rules (v0.12-08); generic container API not yet claimed. C ABI bool/text/C-layout aggregate export implemented with
 classification table + C-fixture differential (v0.11-05 covered).

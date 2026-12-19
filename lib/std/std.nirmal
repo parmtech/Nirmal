@@ -168,3 +168,17 @@
     ਜੇ ਲੰਬਾਈ(path) == 0 { ਵਾਪਸ -1; }
     ਵਾਪਸ ਹੁਕਮਚਲਾਓ(path, arg);
 }
+// Bounded multi-arg form (v0.12-15, spelling PROPOSED):
+// up to four argv entries after argv[0]=path, boundaries
+// preserved (no shell, no PATH search, no splitting).
+// Trailing empty args are absent; an empty arg before a
+// non-empty one is a gap and returns -1 with no spawn,
+// so an empty argv entry cannot be passed. Exit code
+// 0..255, -1 spawn/exec/invalid, -2 signalled.
+ਜਨਤਕ ਕੰਮ ਹੁਕਮਚਲਾਓ੪ਮਿਆਰੀ(path: ਲਿਖਤ, arg1: ਲਿਖਤ, arg2: ਲਿਖਤ, arg3: ਲਿਖਤ, arg4: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(path) == 0 { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg1) == 0 && (ਲੰਬਾਈ(arg2) > 0 || ਲੰਬਾਈ(arg3) > 0 || ਲੰਬਾਈ(arg4) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg2) == 0 && (ਲੰਬਾਈ(arg3) > 0 || ਲੰਬਾਈ(arg4) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg3) == 0 && ਲੰਬਾਈ(arg4) > 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਹੁਕਮਚਲਾਓ੪(path, arg1, arg2, arg3, arg4);
+}

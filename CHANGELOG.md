@@ -5,6 +5,13 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Bounded multi-argument process spawning
+  `ਹੁਕਮਚਲਾਓ੪(path, arg1, arg2, arg3, arg4)` (spelling
+  PROPOSED) + `lib/std` wrapper `ਹੁਕਮਚਲਾਓ੪ਮਿਆਰੀ`:
+  up to four argv entries, boundaries preserved, no
+  shell/PATH search, trailing empty = absent,
+  empty-before-non-empty = -1 with no spawn
+  (conformance v0.12-15).
 - Package manager slice 1: `nirmal new`, `nirmal pkg check`,
   offline local path dependencies, deterministic `nirmal.lock`
   (conformance v0.12-14); no registry or network.

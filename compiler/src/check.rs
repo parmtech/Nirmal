@@ -37,6 +37,7 @@ pub(crate) enum Builtin {
     RandomByte,
     Pid,
     ProcessRun,
+    ProcessRun4,
     // Networking loopback hooks (v0.12-13, spellings
     // PROPOSED): TCP on 127.0.0.1 only, fail-closed.
     NetListen,
@@ -98,6 +99,15 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
         // ਬੇਤਰਤੀਬਬਾਈਟ() 0..255 or -1, ਪ੍ਰਕਿਰਿਆਪਛਾਣ() pid,
         // ਹੁਕਮਚਲਾਓ(path, arg) exit 0..255, -1 spawn failure,
         // -2 signalled. No shell, no PATH search: fail closed.
+        // ਹੁਕਮਚਲਾਓ੪(path, arg1, arg2, arg3, arg4) (v0.12-15,
+        // spelling PROPOSED) is the bounded multi-arg form:
+        // up to four argv entries after argv[0]=path, each a
+        // separate text view (boundaries preserved, never
+        // split or shell-joined). Trailing empty args are
+        // absent; an empty arg before a non-empty one is a
+        // gap and fails closed (-1, no spawn), so an empty
+        // argv entry cannot be passed (same limit as the
+        // one-arg form). No variadic form in this subset.
         "ਵਾਤਾਵਰਨ" | "ਮਾਹੌਲ" if !declared => Some(Builtin::EnvGet),
         "ਵਾਤਾਵਰਨਹੈ" | "ਮਾਹੌਲਹੈ" if !declared => Some(Builtin::EnvHas),
         "ਸਮਾਂ" | "ਵਕਤ" if !declared => Some(Builtin::TimeUnix),
@@ -106,6 +116,7 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
         "ਬੇਤਰਤੀਬਬਾਈਟ" | "ਅਚਾਨਕਬਾਈਟ" if !declared => Some(Builtin::RandomByte),
         "ਪ੍ਰਕਿਰਿਆਪਛਾਣ" | "ਪ੍ਰਕਿਰਿਆਨੰਬਰ" if !declared => Some(Builtin::Pid),
         "ਹੁਕਮਚਲਾਓ" | "ਹੁਕਮਚਲਾ" if !declared => Some(Builtin::ProcessRun),
+        "ਹੁਕਮਚਲਾਓ੪" | "ਹੁਕਮਚਲਾ੪" if !declared => Some(Builtin::ProcessRun4),
         // Networking loopback hooks (spellings PROPOSED,
         // canonical + alias): ਜਾਲਸੁਣੋ(port) listener fd or
         // -1 (port 0 = ephemeral, 127.0.0.1 only),
@@ -590,6 +601,16 @@ impl Builtin {
             Self::SleepMs => (&[("ms", Ty::I32)], Ty::I32),
             Self::RandomByte | Self::Pid => (&[], Ty::I32),
             Self::ProcessRun => (&[("path", Ty::Text), ("arg", Ty::Text)], Ty::I32),
+            Self::ProcessRun4 => (
+                &[
+                    ("path", Ty::Text),
+                    ("arg1", Ty::Text),
+                    ("arg2", Ty::Text),
+                    ("arg3", Ty::Text),
+                    ("arg4", Ty::Text),
+                ],
+                Ty::I32,
+            ),
             Self::NetListen => (&[("port", Ty::I32)], Ty::I32),
             Self::NetPort | Self::NetClose => (&[("fd", Ty::I32)], Ty::I32),
             Self::NetAccept => {
@@ -748,6 +769,7 @@ fn check_interrupt_contexts(
                 | Builtin::RandomByte
                 | Builtin::Pid
                 | Builtin::ProcessRun
+                | Builtin::ProcessRun4
                 | Builtin::NetListen
                 | Builtin::NetPort
                 | Builtin::NetAccept
@@ -3124,7 +3146,14 @@ mod tests {
              ਰੱਖ m: ਪੂਰਨ੬੪ = ਇਕਸਾਰਨੈਨੋ(); ਰੱਖ s = ਸੌਂਵੋ(1); \
              ਰੱਖ b = ਬੇਤਰਤੀਬਬਾਈਟ(); ਰੱਖ p = ਪ੍ਰਕਿਰਿਆਪਛਾਣ(); \
              ਰੱਖ r = ਹੁਕਮਚਲਾਓ(\"/bin/true\", \"\"); \
-             ਵਾਪਸ ਲੰਬਾਈ(e) + s + b + p + r; }",
+             ਰੱਖ r4 = ਹੁਕਮਚਲਾਓ੪(\"/bin/test\", \"a b\", \"=\", \"a b\", \"\"); \
+             ਰੱਖ r4a = ਹੁਕਮਚਲਾ੪(\"/bin/true\", \"\", \"\", \"\", \"\"); \
+             ਵਾਪਸ ਲੰਬਾਈ(e) + s + b + p + r + r4 + r4a; }",
+        );
+        // User-declared namesake wins over the intrinsic.
+        valid(
+            "ਕੰਮ ਹੁਕਮਚਲਾਓ੪(x: ਤਰਕ) -> ਤਰਕ { ਵਾਪਸ x; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਹੁਕਮਚਲਾਓ੪(ਸੱਚ) { ਵਾਪਸ 42; } ਵਾਪਸ 1; }",
         );
         for bad in [
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ e = ਵਾਤਾਵਰਨ(); ਵਾਪਸ 1; }",
@@ -3132,6 +3161,13 @@ mod tests {
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ t: ਪੂਰਨ੩੨ = ਸਮਾਂ(); ਵਾਪਸ t; }",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = ਸੌਂਵੋ(\"x\"); ਵਾਪਸ s; }",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਹੁਕਮਚਲਾਓ(\"/bin/true\"); ਵਾਪਸ r; }",
+            // v0.12-15 multi-arg: exact arity 5, all text.
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਹੁਕਮਚਲਾਓ੪(\"/bin/true\", \"\"); ਵਾਪਸ r; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਹੁਕਮਚਲਾਓ੪(\"/bin/true\", \"\", \"\", \"\"); ਵਾਪਸ r; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਹੁਕਮਚਲਾਓ੪(\"/bin/true\", \"\", \"\", \"\", \"\", \"\"); ਵਾਪਸ r; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਹੁਕਮਚਲਾਓ੪(\"/bin/true\", 1, \"\", \"\", \"\"); ਵਾਪਸ r; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਹੁਕਮਚਲਾਓ੪(1, \"\", \"\", \"\", \"\"); ਵਾਪਸ r; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਲਿਖਤ { ਵਾਪਸ ਹੁਕਮਚਲਾਓ੪(\"/bin/true\", \"\", \"\", \"\", \"\"); }",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ b = ਬੇਤਰਤੀਬਬਾਈਟ(1); ਵਾਪਸ b; }",
         ] {
             assert!(check_source(bad).is_err(), "{bad}");
@@ -3142,6 +3178,9 @@ mod tests {
             "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ s = ਸੌਂਵੋ(1); }",
             "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ b = ਬੇਤਰਤੀਬਬਾਈਟ(); }",
             "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ r = ਹੁਕਮਚਲਾਓ(\"/bin/true\", \"\"); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ r = ਹੁਕਮਚਲਾਓ੪(\"/bin/true\", \"\", \"\", \"\", \"\"); }",
+            // transitive through a helper
+            "ਕੰਮ ਮਦਦ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹੁਕਮਚਲਾਓ੪(\"/bin/true\", \"\", \"\", \"\", \"\"); } ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ r = ਮਦਦ(); }",
         ] {
             reject(bad, "hosted IO");
         }

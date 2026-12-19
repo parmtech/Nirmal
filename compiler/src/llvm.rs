@@ -737,6 +737,9 @@ pub fn emit_module_with_options(
         ir.push_str("declare i32 @nirmal_random_byte()\n");
         ir.push_str("declare i32 @nirmal_pid()\n");
         ir.push_str("declare i32 @nirmal_process_run(ptr, i32, ptr, i32)\n");
+        ir.push_str(
+            "declare i32 @nirmal_process_run4(ptr, i32, ptr, i32, ptr, i32, ptr, i32, ptr, i32)\n",
+        );
     }
     if texts.net {
         ir.push_str("declare i32 @nirmal_net_listen(i32)\n");
@@ -2563,6 +2566,25 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     Ty::I32,
                     self.temp(format!(
                         "call i32 @nirmal_process_run(ptr {path}, i32 {path_size}, ptr {base}, i32 {size})"
+                    )),
+                )
+            }
+            Builtin::ProcessRun4 => {
+                self.texts.hosted = true;
+                // Five text views (path + arg1..arg4), each
+                // passed as its own ptr/len pair so argv
+                // boundaries survive to execve unchanged.
+                let mut parts = Vec::new();
+                for arg in &args[..5] {
+                    let base = self.temp(format!("extractvalue {}, 0", arg));
+                    let size = self.temp(format!("extractvalue {}, 1", arg));
+                    parts.push(format!("ptr {base}, i32 {size}"));
+                }
+                Value(
+                    Ty::I32,
+                    self.temp(format!(
+                        "call i32 @nirmal_process_run4({})",
+                        parts.join(", ")
                     )),
                 )
             }

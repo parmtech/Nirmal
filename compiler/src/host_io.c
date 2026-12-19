@@ -422,25 +422,55 @@ int32_t nirmal_random_byte(void) {
 
 int32_t nirmal_pid(void) { return (int32_t)getpid(); }
 
-// Run path with at most one argument (empty arg = none).
-// No shell and no PATH search: path is execve'd as given,
-// so callers pass an explicit path. Returns the exit code
-// 0..255, -1 when the child could not be spawned/exec'd
-// (reported over a CLOEXEC pipe, never confused with a
-// real exit 127), or -2 when killed by a signal. The
-// child inherits stdio and the environment.
-int32_t nirmal_process_run(const uint8_t *path, int32_t path_len,
-                           const uint8_t *arg, int32_t arg_len) {
-    if (!path || path_len <= 0 || path_len > 4096 || arg_len < 0 ||
-        arg_len > 4096 || (!arg && arg_len))
+// Run path with bounded explicit argv entries. No shell
+// and no PATH search: path is execve'd as given, so
+// callers pass an explicit path, and each argument is one
+// argv entry exactly as given (spaces/metacharacters are
+// data, never split or interpreted). Returns the exit
+// code 0..255, -1 when the child could not be
+// spawned/exec'd (reported over a CLOEXEC pipe, never
+// confused with a real exit 127) or when any input is
+// invalid, or -2 when killed by a signal. The child
+// inherits stdio and the environment.
+//
+// Validation, all before fork (fail closed, no spawn):
+// path must be 1..4096 bytes, each argument 0..4096
+// bytes, no embedded NUL in path or any argument (a text
+// view can carry one even though literals cannot), and
+// no null pointer with a non-zero length. Trailing empty
+// arguments are absent; an empty argument before a
+// non-empty one is a gap and is rejected (-1) rather
+// than silently shifting later arguments, so an empty
+// argv entry cannot be passed in this subset.
+static int32_t process_run_slots(const uint8_t *path, int32_t path_len,
+                                 const uint8_t *const *args,
+                                 const int32_t *arg_lens, int slots) {
+    if (!path || path_len <= 0 || path_len > 4096 || slots < 0 ||
+        slots > 4)
         return -1;
-    char name[4097], argument[4097];
+    int argc = 0;
+    int seen_empty = 0;
+    for (int i = 0; i < slots; i++) {
+        if (arg_lens[i] < 0 || arg_lens[i] > 4096 ||
+            (!args[i] && arg_lens[i]))
+            return -1;
+        if (arg_lens[i] == 0) {
+            seen_empty = 1;
+        } else {
+            if (seen_empty) return -1;
+            argc = i + 1;
+        }
+    }
+    char name[4097];
+    char arguments[4][4097];
     memcpy(name, path, (size_t)path_len);
     name[path_len] = '\0';
     if (strlen(name) != (size_t)path_len) return -1;
-    memcpy(argument, arg, (size_t)arg_len);
-    argument[arg_len] = '\0';
-    if (strlen(argument) != (size_t)arg_len) return -1;
+    for (int i = 0; i < argc; i++) {
+        memcpy(arguments[i], args[i], (size_t)arg_lens[i]);
+        arguments[i][arg_lens[i]] = '\0';
+        if (strlen(arguments[i]) != (size_t)arg_lens[i]) return -1;
+    }
     (void)flush_write();
     int pipefd[2];
     if (pipe2(pipefd, O_CLOEXEC) != 0) return -1;
@@ -452,10 +482,10 @@ int32_t nirmal_process_run(const uint8_t *path, int32_t path_len,
     }
     if (pid == 0) {
         close(pipefd[0]);
-        char *argv[3];
+        char *argv[6];
         argv[0] = name;
-        argv[1] = arg_len ? argument : NULL;
-        argv[2] = NULL;
+        for (int i = 0; i < argc; i++) argv[i + 1] = arguments[i];
+        argv[argc + 1] = NULL;
         execve(name, argv, environ);
         int saved = errno;
         ssize_t ignored = write(pipefd[1], &saved, sizeof(saved));
@@ -483,6 +513,27 @@ int32_t nirmal_process_run(const uint8_t *path, int32_t path_len,
     if (WIFEXITED(status)) return WEXITSTATUS(status);
     if (WIFSIGNALED(status)) return -2;
     return -1;
+}
+
+// ਹੁਕਮਚਲਾਓ(path, arg): at most one argument, empty = none.
+int32_t nirmal_process_run(const uint8_t *path, int32_t path_len,
+                           const uint8_t *arg, int32_t arg_len) {
+    const uint8_t *args[1] = {arg};
+    const int32_t lens[1] = {arg_len};
+    return process_run_slots(path, path_len, args, lens, 1);
+}
+
+// ਹੁਕਮਚਲਾਓ੪(path, arg1, arg2, arg3, arg4) (v0.12-15,
+// spelling PROPOSED): up to four arguments, trailing
+// empty = absent, empty-before-non-empty = -1 no spawn.
+int32_t nirmal_process_run4(const uint8_t *path, int32_t path_len,
+                            const uint8_t *arg1, int32_t arg1_len,
+                            const uint8_t *arg2, int32_t arg2_len,
+                            const uint8_t *arg3, int32_t arg3_len,
+                            const uint8_t *arg4, int32_t arg4_len) {
+    const uint8_t *args[4] = {arg1, arg2, arg3, arg4};
+    const int32_t lens[4] = {arg1_len, arg2_len, arg3_len, arg4_len};
+    return process_run_slots(path, path_len, args, lens, 4);
 }
 
 // Networking loopback hooks (v0.12-13, spellings PROPOSED):
