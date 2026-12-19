@@ -20,3 +20,4 @@ been released yet, so everything below is unreleased.
   ownership rules (conformance v0.12-08).
 - C ABI >16-byte MEMORY aggregate export via byval/sret.
 - lib/concurrency bounded channels + mutexes (v0.12-09).
+- lib/json validation + extraction (v0.12-10).
