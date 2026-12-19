@@ -396,8 +396,7 @@ mod linux {
         }
     }
 
-    #[test]
-    fn cabi_bool_text_aggregate_c_differential() {
+    fn cabi_case(sel: &str) {
         // C ABI (docs/C-ABI-DESIGN.md): C caller -> Nirmal
         // callee for ਤਰਕ (_Bool), ਲਿਖਤ ({ptr,i32} borrowed),
         // C-layout aggregates <=16B (register classes) and
@@ -479,16 +478,14 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
                     .arg("-o")
                     .arg(&program),
             );
-            for sel in ["1", "2", "3", "4", "5"] {
-                let out = Command::new(&program).arg(sel).output().unwrap();
-                assert_eq!(
-                    out.status.code(),
-                    Some(42),
-                    "cabi {opt} case {sel}: stdout={} stderr={}",
-                    String::from_utf8_lossy(&out.stdout),
-                    String::from_utf8_lossy(&out.stderr)
-                );
-            }
+            let out = Command::new(&program).arg(sel).output().unwrap();
+            assert_eq!(
+                out.status.code(),
+                Some(42),
+                "cabi {opt} case {sel}: stdout={} stderr={}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
         }
         // Negative: plain ਬਣਤਰ / enum exports stay rejected.
         let bad = dir.0.join("bad.nirmal");
@@ -515,6 +512,27 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
             .output()
             .unwrap();
         assert!(!out.status.success(), "MEMORY aggregate export must reject");
+    }
+
+    #[test]
+    fn cabi_bool_c_differential() {
+        cabi_case("1");
+    }
+    #[test]
+    fn cabi_text_in_c_differential() {
+        cabi_case("2");
+    }
+    #[test]
+    fn cabi_text_out_c_differential() {
+        cabi_case("3");
+    }
+    #[test]
+    fn cabi_pair_in_c_differential() {
+        cabi_case("4");
+    }
+    #[test]
+    fn cabi_pair_out_c_differential() {
+        cabi_case("5");
     }
 
     #[test]
