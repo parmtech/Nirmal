@@ -5,6 +5,17 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Generic bounded HashMap `ਸੀਮਤਨਕਸ਼ਾ<K, V>` (capacity 16,
+  by-value, open addressing, fail-closed) in lib/alloc:
+  integer/ਅੱਖਰ keys, scalar/text/struct values, droppable
+  K/V rejected by the checker (v0.12-28); resizing generic
+  HashMap and text/struct keys not claimed.
+- Two-capture owned spawn `ਸੌਂਪਚਲਾਓ੨(ਕੰਮ, a, b)` (alias
+  `ਮੁੱਲਚਲਾਓ੨`, spellings PROPOSED): two owned ਪੂਰਨ੩੨
+  captures packed into the one pthread argument word,
+  checker fail-closed as v0.12-22, emitter parity
+  (v0.12-27); closures/3+-capture and native parity not
+  claimed.
 - LSP slice 4: field/variant/qualified hover and
   go-to-definition in `nirmal lsp` — struct field `x.field`
   when the receiver type is lexically determinable, enum
