@@ -3716,7 +3716,8 @@ def main():
                    "pair-local-shadow", "pair-partition-mix",
                    "pair-partition-mix-rev",
                    "pair-interrupt-context",
-                   "pair-plain-storage"}
+                   "pair-plain-storage",
+                   "box-arity-few", "box-arity-many", "box-two-param", "box-four-param", "box-text-worker", "box-text-capture", "box-unknown", "box-local-shadow", "box-partition-mix", "box-partition-mix-rev", "box-interrupt-context", "box-plain-storage"}
     def _synth_sync_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item
