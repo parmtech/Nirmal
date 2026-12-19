@@ -19,6 +19,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_body_at: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ fail_at: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ fail_code: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ loop_continue_offset: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_stores_scanned: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_store_count: [ਕੁਦਰਤੀ੮; 18432];
 // Private module storage lives in one zero-filled ELF section.
@@ -2574,7 +2575,7 @@
         join = slot_id(ਟੁਕੜਾ(tail, 9, ਲੰਬਾਈ(tail) - 9), 76);
         // A true arm ending in a loop continue has no join after the
         // false arm; the false arm is the continuation.
-        continue_join = loop_state[0] == 2 && join == loop_header_label[0];
+        continue_join = (loop_state[0] == 2 && join == loop_header_label[0]) || (parent_join >= 0 && join == parent_join);
         ਜੇ join >= 0 && !continue_join {
             ਰੱਖ header = region_label_at(ir, rhs_at, otherwise, join);
             ਜੇ header >= 0 { join = region_exit_label(ir, find_byte(ir, header, 10) + 1, otherwise, limit); }
@@ -2603,7 +2604,9 @@
         emit(233, 1); // jmp loop header
         ਰੱਖ jump = code_length[0];
         emit(0, 4);
-        patch_displacement(jump, loop_header_offset[0]);
+        ਬਦਲ target = loop_header_offset[0];
+        ਜੇ parent_join >= 0 && join == parent_join { target = loop_continue_offset[0]; }
+        patch_displacement(jump, target);
         ਜੇ bad_output[0] { ਵਾਪਸ -1; }
     } ਨਹੀਂਤਾਂ ਜੇ true_flow == 1 {
         emit(233, 1); // jmp past the false arm
@@ -2713,7 +2716,11 @@
                 ਰੱਖ skip = emit_builtin_jump(132); // je loop exit
                 save_slots(depth);
                 used_label[yes] = ਸੱਚ;
-                ਜੇ emit_region_arm(ir, next_end + 1, exit_at, yes, header, depth + 1) != 1 {
+                ਰੱਖ saved_continue = loop_continue_offset[0];
+                loop_continue_offset[0] = header_code;
+                ਰੱਖ arm_flow = emit_region_arm(ir, next_end + 1, exit_at, yes, header, depth + 1);
+                loop_continue_offset[0] = saved_continue;
+                ਜੇ arm_flow != 1 {
                     ਵਾਪਸ -1;
                 }
                 emit(233, 1); // jmp to the inner header
