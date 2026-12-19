@@ -4711,6 +4711,20 @@ def main():
         "ਕੰਮ pairfn(p: pair) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x; }\n"
         "ਬਣਤਰ plain { x: ਪੂਰਨ੬੪ }\n"
         "ਕੰਮ plainfn(p: plain) -> ਪੂਰਨ੬੪ { ਵਾਪਸ p.x; }\n"
+        "ਕੰਮ pairmake(x: ਪੂਰਨ੩੨) -> pair "
+        "{ ਵਾਪਸ pair { x: x, y: 2.5 }; }\n"
+        "ਸੀਬਣਤਰ two { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n"
+        "ਕੰਮ twofn(p: two, k: ਪੂਰਨ੩੨) -> two "
+        "{ ਵਾਪਸ two { x: p.x + k, y: p.y }; }\n"
+        "ਸੀਬਣਤਰ floats { x: ਦਸ਼ਮਲਵ੩੨, y: ਦਸ਼ਮਲਵ੩੨ }\n"
+        "ਕੰਮ floatsfn(p: floats) -> floats { ਵਾਪਸ p; }\n"
+        "ਸੀਬਣਤਰ mixed { x: ਦਸ਼ਮਲਵ੩੨, y: ਪੂਰਨ੩੨ }\n"
+        "ਕੰਮ mixedfn(p: mixed) -> mixed { ਵਾਪਸ p; }\n"
+        "ਸੀਬਣਤਰ triple { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨ }\n"
+        "ਕੰਮ triplefn(p: triple) -> triple { ਵਾਪਸ p; }\n"
+        "ਸੀਬਣਤਰ big { a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪, c: ਪੂਰਨ੬੪ }\n"
+        "ਕੰਮ bigfn(p: big, k: ਪੂਰਨ੬੪) -> big "
+        "{ ਵਾਪਸ big { a: p.a + k, b: p.b, c: p.c }; }\n"
         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਨਿਰਯਾਤ(41); }\n",
         encoding="utf-8")
     (cli_dir / "--e1234").write_text(
@@ -4778,9 +4792,39 @@ def main():
         ("export-text",
          ["emit-ir", "a.nirmal", "--export", "textfn=textfn"],
          ["a.nirmal", "--export", "textfn=textfn"], "match"),
-        ("export-aggregate-emitter-gap",
+        # v0.12-23: emitter C-layout aggregate export
+        # stage0 barabar (pehlan gap si). C-caller value
+        # saboot cabi-export section vich hai, ithe sirf
+        # dono-accept.
+        ("export-aggregate",
          ["emit-ir", "a.nirmal", "--export", "pairfn=pairfn"],
-         ["a.nirmal", "--export", "pairfn=pairfn"], "gap"),
+         ["a.nirmal", "--export", "pairfn=pairfn"], "match"),
+        ("export-aggregate-result",
+         ["emit-ir", "a.nirmal", "--export",
+          "pairmake=pairmake"],
+         ["a.nirmal", "--export", "pairmake=pairmake"],
+         "match"),
+        ("export-aggregate-packed",
+         ["emit-ir", "a.nirmal", "--export", "twofn=twofn"],
+         ["a.nirmal", "--export", "twofn=twofn"], "match"),
+        ("export-aggregate-floats",
+         ["emit-ir", "a.nirmal", "--export",
+          "floatsfn=floatsfn"],
+         ["a.nirmal", "--export", "floatsfn=floatsfn"],
+         "match"),
+        ("export-aggregate-mixed",
+         ["emit-ir", "a.nirmal", "--export",
+          "mixedfn=mixedfn"],
+         ["a.nirmal", "--export", "mixedfn=mixedfn"],
+         "match"),
+        ("export-aggregate-triple",
+         ["emit-ir", "a.nirmal", "--export",
+          "triplefn=triplefn"],
+         ["a.nirmal", "--export", "triplefn=triplefn"],
+         "match"),
+        ("export-aggregate-big",
+         ["emit-ir", "a.nirmal", "--export", "bigfn=bigfn"],
+         ["a.nirmal", "--export", "bigfn=bigfn"], "match"),
         ("export-invalid-signature",
          ["emit-ir", "a.nirmal", "--export", "plainfn=other"],
          ["a.nirmal", "--export", "plainfn=other"], "reject"),
@@ -4848,6 +4892,215 @@ def main():
             cases.append((f"cli/{name}", cli_dir, True, None))
             both_reject += 1
     print(f"cli_cases={cli_ok} cli_gap={cli_gap} cli_bad=0")
+
+    # v0.12-23 emitter C-layout aggregate export parity:
+    # ikko source stage0 emit-ir + emitter, dono IR C
+    # caller naal clang -O0/-O2 link+run, exit 42. Shape:
+    # {i32,double} do eightbyte, packed {i32,i32} ik
+    # INTEGER, {float,float} ik SSE, {float,i32} INTEGER
+    # jitda, 12B {i32,i32,i32} do INTEGER, >16B big
+    # byval+sret, scalar aggregate ton pehlan/baad.
+    # Emitter IR needle vi: coerced define line stage0
+    # naam barabar, raw <=16B struct boundary te nahi.
+    # Reject: plain/bool/text/raw/nested/empty/drop
+    # aggregate + enum export dono raah band.
+    cabi_dir = work / "cabi-export"
+    cabi_dir.mkdir()
+    cabi_src = cabi_dir / "agg.nirmal"
+    cabi_src.write_text(
+        "ਸੀਬਣਤਰ pair { x: ਪੂਰਨ੩੨, y: ਦਸ਼ਮਲਵ੬੪ }\n"
+        "ਸੀਬਣਤਰ two { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n"
+        "ਸੀਬਣਤਰ floats { x: ਦਸ਼ਮਲਵ੩੨, y: ਦਸ਼ਮਲਵ੩੨ }\n"
+        "ਸੀਬਣਤਰ mixed { x: ਦਸ਼ਮਲਵ੩੨, y: ਪੂਰਨ੩੨ }\n"
+        "ਸੀਬਣਤਰ triple { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨ }\n"
+        "ਸੀਬਣਤਰ big { a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪, c: ਪੂਰਨ੬੪ }\n"
+        "ਕੰਮ pairsum(p: pair) -> ਪੂਰਨ੩੨ "
+        "{ ਜੇ p.y > 2.0 { ਵਾਪਸ p.x + 2; } ਵਾਪਸ 0; }\n"
+        "ਕੰਮ makepair(x: ਪੂਰਨ੩੨) -> pair "
+        "{ ਵਾਪਸ pair { x: x, y: 2.5 }; }\n"
+        "ਕੰਮ twofn(p: two, k: ਪੂਰਨ੩੨) -> two "
+        "{ ਵਾਪਸ two { x: p.x + k, y: p.y }; }\n"
+        "ਕੰਮ floatsfn(p: floats) -> floats { ਵਾਪਸ p; }\n"
+        "ਕੰਮ mixedfn(p: mixed) -> mixed { ਵਾਪਸ p; }\n"
+        "ਕੰਮ triplefn(p: triple) -> triple { ਵਾਪਸ p; }\n"
+        "ਕੰਮ bigfn(p: big, k: ਪੂਰਨ੬੪) -> big "
+        "{ ਵਾਪਸ big { a: p.a + k, b: p.b, c: p.c }; }\n"
+        "ਕੰਮ afterfn(k: ਪੂਰਨ੩੨, p: two) -> ਪੂਰਨ੩੨ "
+        "{ ਵਾਪਸ k + p.x + p.y; }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+        encoding="utf-8")
+    cabi_c = cabi_dir / "caller.c"
+    cabi_c.write_text(
+        "#include <stdint.h>\n"
+        "struct Pair { int32_t x; double y; };\n"
+        "struct Two { int32_t x; int32_t y; };\n"
+        "struct Floats { float x; float y; };\n"
+        "struct Mixed { float x; int32_t y; };\n"
+        "struct Triple { int32_t x; int32_t y; int32_t z; };\n"
+        "struct Big { int64_t a; int64_t b; int64_t c; };\n"
+        "int32_t nirmal_export_pairsum(struct Pair p);\n"
+        "struct Pair nirmal_export_makepair(int32_t x);\n"
+        "struct Two nirmal_export_twofn(struct Two p,"
+        " int32_t k);\n"
+        "struct Floats nirmal_export_floatsfn"
+        "(struct Floats p);\n"
+        "struct Mixed nirmal_export_mixedfn"
+        "(struct Mixed p);\n"
+        "struct Triple nirmal_export_triplefn"
+        "(struct Triple p);\n"
+        "struct Big nirmal_export_bigfn(struct Big p,"
+        " int64_t k);\n"
+        "int32_t nirmal_export_afterfn(int32_t k,"
+        " struct Two p);\n"
+        "int main(void) {\n"
+        "  struct Pair p = {40, 2.5};\n"
+        "  if (nirmal_export_pairsum(p) != 42) return 1;\n"
+        "  struct Pair q = nirmal_export_makepair(40);\n"
+        "  if (q.x != 40 || q.y != 2.5) return 2;\n"
+        "  struct Two t = nirmal_export_twofn"
+        "((struct Two){20, 21}, 1);\n"
+        "  if (t.x + t.y != 42) return 3;\n"
+        "  struct Floats f = nirmal_export_floatsfn"
+        "((struct Floats){1.5f, 2.5f});\n"
+        "  if (f.x + f.y != 4.0f) return 4;\n"
+        "  struct Mixed m = nirmal_export_mixedfn"
+        "((struct Mixed){2.5f, 40});\n"
+        "  if (m.x != 2.5f || m.y != 40) return 5;\n"
+        "  struct Triple tr = nirmal_export_triplefn"
+        "((struct Triple){20, 21, 1});\n"
+        "  if (tr.x + tr.y + tr.z != 42) return 6;\n"
+        "  struct Big b = nirmal_export_bigfn"
+        "((struct Big){20, 21, 0}, 1);\n"
+        "  if (b.a + b.b + b.c != 42) return 7;\n"
+        "  if (nirmal_export_afterfn(1,"
+        " (struct Two){20, 21}) != 42) return 8;\n"
+        "  return 42;\n"
+        "}\n",
+        encoding="utf-8")
+    cabi_exports = ["pairsum", "makepair", "twofn",
+                    "floatsfn", "mixedfn", "triplefn",
+                    "bigfn", "afterfn"]
+    cabi_args = []
+    for cabi_name in cabi_exports:
+        cabi_args += ["--export", f"{cabi_name}={cabi_name}"]
+    cabi_needles = [
+        b"define i32 @nirmal_export_pairsum"
+        b"(i64 %arg0_0, double %arg0_1)",
+        b"define { i64, double } @nirmal_export_makepair"
+        b"(i32 %arg0)",
+        b"define i64 @nirmal_export_twofn"
+        b"(i64 %arg0_0, i32 %arg1)",
+        b"define double @nirmal_export_floatsfn"
+        b"(double %arg0_0)",
+        b"define i64 @nirmal_export_mixedfn(i64 %arg0_0)",
+        b"define { i64, i64 } @nirmal_export_triplefn"
+        b"(i64 %arg0_0, i64 %arg0_1)",
+        b"define void @nirmal_export_bigfn"
+        b"(ptr sret({ i64,i64,i64 }) align 8 %sret, "
+        b"ptr byval({ i64,i64,i64 }) align 8 %arg0, "
+        b"i64 %arg1)",
+        b"define i32 @nirmal_export_afterfn"
+        b"(i32 %arg0, i64 %arg1_0)",
+        b"store [16 x i8] zeroinitializer, ptr %pbuf0",
+        b"store [16 x i8] zeroinitializer, ptr %rbuf",
+    ]
+    cabi_ok = cabi_bad = 0
+    cabi_host = ([str(HOST_IO_O)] if HOST_IO_O else
+                 [str(ROOT / "compiler/src/host_io.c"),
+                  "-I", str(ROOT / "compiler/src")])
+    for cabi_label, cabi_cmd, cabi_want_rc in [
+            ("stage0",
+             [str(stage0), "emit-ir", str(cabi_src)]
+             + cabi_args, 0),
+            ("emitter",
+             [str(emitter), str(cabi_src)] + cabi_args, 42)]:
+        cabi_rc, cabi_ir = run(cabi_cmd)
+        cabi_ir_ok = bool(cabi_ir) and (
+            cabi_label == "stage0" or all(
+                needle in cabi_ir
+                for needle in cabi_needles))
+        for cabi_opt in ("-O0", "-O2"):
+            cabi_ll = cabi_dir / f"{cabi_label}.ll"
+            cabi_ll.write_bytes(cabi_ir)
+            cabi_bin = cabi_dir / f"{cabi_label}-{cabi_opt}"
+            cabi_clang_rc = "not-run"
+            cabi_run_rc = "not-run"
+            if cabi_rc == cabi_want_rc and cabi_ir_ok:
+                cabi_clang_rc, _ = run(
+                    [CLANG, cabi_opt, str(cabi_ll),
+                     str(cabi_c)] + cabi_host
+                    + ["-o", str(cabi_bin)])
+                if cabi_clang_rc == 0:
+                    cabi_run_rc, _ = run([str(cabi_bin)])
+            if cabi_run_rc == 42:
+                cabi_ok += 1
+                cases.append(
+                    (f"cabi-export/{cabi_label}{cabi_opt}",
+                     cabi_dir, False, None))
+                match += 1
+            else:
+                cabi_bad += 1
+                stage0_only += 1
+                mismatches.append(
+                    f"cabi-export/{cabi_label}{cabi_opt}: "
+                    f"emit={cabi_rc} ir_ok={cabi_ir_ok} "
+                    f"clang={cabi_clang_rc} "
+                    f"run={cabi_run_rc} want=42")
+    cabi_rejects = [
+        ("plain",
+         "ਬਣਤਰ plain { x: ਪੂਰਨ੬੪ }\n"
+         "ਕੰਮ f(p: plain) -> ਪੂਰਨ੬੪ { ਵਾਪਸ p.x; }\n"),
+        ("bool-field",
+         "ਸੀਬਣਤਰ b { x: ਤਰਕ }\n"
+         "ਕੰਮ f(p: b) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"),
+        ("text-field",
+         "ਸੀਬਣਤਰ b { x: ਲਿਖਤ }\n"
+         "ਕੰਮ f(p: b) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"),
+        ("raw-field",
+         "ਸੀਬਣਤਰ b { p: *ਬਦਲ ਕੁਦਰਤੀ੮, a: ਪੂਰਨ੬੪,"
+         " c: ਪੂਰਨ੬੪ }\n"
+         "ਕੰਮ f(p: b) -> ਪੂਰਨ੬੪ { ਵਾਪਸ p.a; }\n"),
+        ("nested",
+         "ਸੀਬਣਤਰ inner { x: ਪੂਰਨ੩੨ }\n"
+         "ਸੀਬਣਤਰ outer { inner: inner }\n"
+         "ਕੰਮ f(p: outer) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"),
+        ("empty",
+         "ਸੀਬਣਤਰ e {}\n"
+         "ਕੰਮ f(p: e) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"),
+        ("drop",
+         "ਸੀਬਣਤਰ d { x: ਪੂਰਨ੬੪ }\n"
+         "ਸਫਾਈ ਕੰਮ d(ਆਪ: d) {}\n"
+         "ਕੰਮ f(p: d) -> ਪੂਰਨ੬੪ { ਵਾਪਸ p.x; }\n"),
+        ("enum",
+         "ਚੋਣ e { A(ਪੂਰਨ੩੨), B }\n"
+         "ਕੰਮ f(p: e) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"),
+    ]
+    for cabi_name, cabi_body in cabi_rejects:
+        cabi_reject_src = cabi_dir / f"reject-{cabi_name}.nirmal"
+        cabi_reject_src.write_text(
+            cabi_body
+            + "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+            encoding="utf-8")
+        cabi_s_rc, _ = run(
+            [str(stage0), "emit-ir", str(cabi_reject_src),
+             "--export", "f=f"])
+        cabi_e_rc, _ = run(
+            [str(emitter), str(cabi_reject_src),
+             "--export", "f=f"])
+        if cabi_s_rc != 0 and cabi_e_rc == 1:
+            cabi_ok += 1
+            cases.append((f"cabi-export/reject-{cabi_name}",
+                          cabi_dir, True, None))
+            both_reject += 1
+        else:
+            cabi_bad += 1
+            stage0_only += 1
+            mismatches.append(
+                f"cabi-export/reject-{cabi_name}: "
+                f"stage0 rc={cabi_s_rc} "
+                f"emitter rc={cabi_e_rc}")
+    print(f"cabi_export_cases={cabi_ok} "
+          f"cabi_export_bad={cabi_bad}")
 
     # E174 float flag value/IR: plain mul+add exit 7,
     # --fma-contract ikko rounding exit 42 (1 ulp farak

@@ -9,6 +9,8 @@ C-fixture differentials at -O0/-O2 in native.rs
 `cabi_pair_in_c_differential`/`cabi_pair_out_c_differential`/
 `cabi_big_in_c_differential`/`cabi_big_out_c_differential`
 and packed shapes in `cabi_packed_export_c_differential`).
+The self-hosted emitter implements the same aggregate
+export subset (v0.12-23, see below).
 Plain `ਬਣਤਰ`,
 bool/text inside aggregates, enum, reference, raw-pointer,
 fn-pointer and DMA exports stay rejected. Native backend
@@ -111,11 +113,35 @@ C-fixture differential: native.rs
 `cabi_reverse_c_differential` at -O0/-O2. The export wrapper
 applies the same eightbyte coercion (see Aggregates above;
 packed-shape export is v0.12-20), so both directions now
-mirror the classification. The self-hosted
-emitter does not implement aggregate export or reverse
-aggregate calls yet (it rejects aggregate export; reverse
-fixtures are stage0-only), so no differential fixture covers
-this direction yet.
+mirror the classification.
+
+## Self-hosted emitter aggregate export (v0.12-23)
+
+The self-hosted emitter (`compiler/selfhost/emitter.nirmal`)
+implements the export direction above with the same
+classification and fail-closed rules: it records the
+`ਸੀਬਣਤਰ`/`ਸੀਢਾਂਚਾ` keyword per struct (plain `ਬਣਤਰ`
+stays rejected), rejects empty/droppable aggregates and
+bool/text/raw/nested/enum/reference fields, lowers
+<=16B aggregates as coerced eightbytes (INTEGER `i64` /
+SSE `double`, two-eightbyte result as a two-scalar LLVM
+struct) packed/unpacked through a zeroed 16-byte buffer,
+and >16B MEMORY aggregates as `ptr byval` parameters /
+hidden `ptr sret` result, with the C struct alignment.
+Wrapper parameter/result naming (`%argN_J`, `%sret`,
+`%pbufN`, `%rbuf`) mirrors stage0. Evidence:
+`compiler/selfhost/differential.py` cabi-export section —
+one source through stage0 `emit-ir` and the emitter, both
+IRs linked with the same C caller at clang -O0/-O2,
+exit 42 (packed/mixed/12B/big shapes, scalar before and
+after an aggregate), emitter IR define-line needles, and
+plain/bool/text/raw/nested/empty/drop/enum export
+rejects on both paths; plus the cli `export-aggregate*`
+match cases. Not claimed: emitter reverse (Nirmal->C)
+aggregate calls (the emitter still declares a `ਬਾਹਰੀ`
+aggregate with the raw struct type; reverse fixtures
+stay stage0-only), native-backend aggregate export, and
+generic `ਸੀਬਣਤਰ<T>` instantiation export (no fixture).
 
 ## Symbol naming
 

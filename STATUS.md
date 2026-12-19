@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 163 cases): **157 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 164 cases): **158 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -30,8 +30,7 @@ coercion <=16B, byval/sret >16B, C-fixture differential);
 packed-shape export coercion landed (v0.12-20, export wrapper
 mirrors the reverse eightbyte coercion for {ਪੂਰਨ੩੨,ਪੂਰਨ੩੨}/
 {ਦਸ਼ਮਲਵ੩੨,ਦਸ਼ਮਲਵ੩੨}/{ਦਸ਼ਮਲਵ੩੨,ਪੂਰਨ੩੨} param+result,
-C-caller differential); emitter aggregate export/reverse
-parity not claimed.
+C-caller differential); emitter aggregate export landed (v0.12-23, differential cabi-export C-caller both IRs); emitter reverse parity not claimed.
 LSP slice 2 landed: `nirmal lsp` stdio JSON-RPC, hand-written
 zero-dependency, diagnostics (v0.12-12) plus single-document
 hover/definition/completion (v0.12-17), plus cross-file
