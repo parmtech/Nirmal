@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // lib/std slice 1 (Phase 4, hosted): args, file IO and path
 // operations over the hosted runtime builtins, with explicit
-// failure results. Env/time/random have no host hook yet and
-// are NOT claimed here (docs/STD-LIB.md). Path join uses an
+// failure results. Env/time/random/process hooks landed
+// Phase 5 (docs/STD-LIB.md). Path join uses an
 // owned 4096-byte buffer (single instance, like lib/core).
 // Spellings PROPOSED.
 ਮੋਡੀਊਲ ਮਿਆਰੀ;
@@ -129,4 +129,42 @@
         i = i + 1;
     }
     ਵਾਪਸ ਸੱਚ;
+}
+
+// ---- Env / time / random / process (hosted hooks) ----
+// Empty name is rejected explicitly; ਵਾਤਾਵਰਨਹੈਮਿਆਰੀ
+// distinguishes missing from present-but-empty.
+ਜਨਤਕ ਕੰਮ ਵਾਤਾਵਰਨਮਿਆਰੀ(name: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਜੇ ਲੰਬਾਈ(name) == 0 { ਵਾਪਸ ""; }
+    ਵਾਪਸ ਵਾਤਾਵਰਨ(name);
+}
+ਜਨਤਕ ਕੰਮ ਵਾਤਾਵਰਨਹੈਮਿਆਰੀ(name: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(name) == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਵਾਤਾਵਰਨਹੈ(name);
+}
+// Unix seconds, -1 on clock failure.
+ਜਨਤਕ ਕੰਮ ਸਮਾਂਮਿਆਰੀ() -> ਪੂਰਨ੬੪ {
+    ਵਾਪਸ ਸਮਾਂ();
+}
+// Monotonic nanoseconds (durations only), -1 on failure.
+ਜਨਤਕ ਕੰਮ ਇਕਸਾਰਨੈਨੋਮਿਆਰੀ() -> ਪੂਰਨ੬੪ {
+    ਵਾਪਸ ਇਕਸਾਰਨੈਨੋ();
+}
+// 0 ok, -1 invalid (0..3600000 ms) or failure.
+ਜਨਤਕ ਕੰਮ ਸੌਂਵੋਮਿਆਰੀ(ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਸੌਂਵੋ(ms);
+}
+// Kernel CSPRNG byte 0..255, -1 on failure (no weak
+// fallback, ever).
+ਜਨਤਕ ਕੰਮ ਬੇਤਰਤੀਬਬਾਈਟਮਿਆਰੀ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਬੇਤਰਤੀਬਬਾਈਟ();
+}
+ਜਨਤਕ ਕੰਮ ਪ੍ਰਕਿਰਿਆਪਛਾਣਮਿਆਰੀ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਪ੍ਰਕਿਰਿਆਪਛਾਣ();
+}
+// Exit code 0..255, -1 spawn/exec failure, -2 signalled.
+// No shell, no PATH search; empty arg means no argument.
+ਜਨਤਕ ਕੰਮ ਹੁਕਮਚਲਾਓਮਿਆਰੀ(path: ਲਿਖਤ, arg: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(path) == 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਹੁਕਮਚਲਾਓ(path, arg);
 }

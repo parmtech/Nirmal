@@ -1026,6 +1026,14 @@ def main():
         "esc-squote": M % "ਲਿਖੋ(\"a\\'b\"); ਵਾਪਸ 42;",
         "esc-a": M % r'ਲਿਖੋ("a\ab"); ਵਾਪਸ 42;',
         "multiline": M % 'ਲਿਖੋ("a\nb"); ਵਾਪਸ 42;',
+        # Phase 5 hosted hooks parity: deterministic
+        # outcomes only (missing env, exit codes, ranges).
+        "hosted-env-missing": M % 'ਜੇ ਵਾਤਾਵਰਨਹੈ("NIRMAL_DIFF_MISSING_XYZ") { ਵਾਪਸ 1; } ਜੇ ਲੰਬਾਈ(ਵਾਤਾਵਰਨ("NIRMAL_DIFF_MISSING_XYZ")) != 0 { ਵਾਪਸ 2; } ਜੇ ਵਾਤਾਵਰਨਹੈ("A=B") { ਵਾਪਸ 3; } ਵਾਪਸ 42;',
+        "hosted-time": M % 'ਜੇ ਸਮਾਂ() < 1700000000 { ਵਾਪਸ 1; } ਰੱਖ t = ਇਕਸਾਰਨੈਨੋ(); ਜੇ t < 0 { ਵਾਪਸ 2; } ਜੇ ਸੌਂਵੋ(1) != 0 { ਵਾਪਸ 3; } ਜੇ ਇਕਸਾਰਨੈਨੋ() < t { ਵਾਪਸ 4; } ਜੇ ਸੌਂਵੋ(-1) != -1 { ਵਾਪਸ 5; } ਵਾਪਸ 42;',
+        "hosted-random-pid": M % 'ਬਦਲ i = 0; ਜਦਤੱਕ i < 32 { ਰੱਖ b = ਬੇਤਰਤੀਬਬਾਈਟ(); ਜੇ b < 0 || b > 255 { ਵਾਪਸ 1; } i = i + 1; } ਜੇ ਪ੍ਰਕਿਰਿਆਪਛਾਣ() <= 0 { ਵਾਪਸ 2; } ਵਾਪਸ 42;',
+        "hosted-process": M % 'ਜੇ ਹੁਕਮਚਲਾਓ("/bin/true", "") != 0 { ਵਾਪਸ 1; } ਜੇ ਹੁਕਮਚਲਾਓ("/bin/false", "") != 1 { ਵਾਪਸ 2; } ਜੇ ਹੁਕਮਚਲਾਓ("/nonexistent/nirmal-xyz", "") != -1 { ਵਾਪਸ 3; } ਵਾਪਸ 42;',
+        "hosted-env-arity": M % 'ਰੱਖ e = ਵਾਤਾਵਰਨ(); ਵਾਪਸ 42;',
+        "hosted-sleep-type": M % 'ਰੱਖ s = ਸੌਂਵੋ("x"); ਵਾਪਸ 42;',
         "adjacent": M % 'ਲਿਖੋ("a" "b"); ਵਾਪਸ 42;',
     }
     string_reject = {"uescape", "surrogate", "too-big",
@@ -1033,7 +1041,8 @@ def main():
                      "control-literal", "nul-literal", "concat",
                      "c1-80", "c1-85", "c1-9f", "char-del",
                      "char-c1", "raw-string", "esc-squote",
-                     "esc-a", "multiline", "adjacent"}
+                     "esc-a", "multiline", "adjacent",
+                     "hosted-env-arity", "hosted-sleep-type"}
     def _synth_string_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item

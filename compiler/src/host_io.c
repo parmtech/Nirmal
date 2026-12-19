@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Linked only into hosted Linux builds that use the text I/O services.
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE 1
+#endif
 #ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #endif
@@ -333,4 +336,151 @@ int32_t nirmal_append_file(const uint8_t *path, int32_t path_len,
     if (!bad && fsync(fd) != 0) bad = 1;
     if (close(fd) != 0) bad = 1;
     return bad ? -1 : len;
+}
+
+// Hosted hooks (Phase 5): env/time/random/process.
+// Fail-closed explicit results, never garbage: env ""/0 on
+// missing or invalid name, time -1 on clock failure, sleep
+// and random and process -1 on failure (-2 signalled).
+#include <time.h>
+#include <sys/random.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+
+static int env_name_ok(const uint8_t *name, int32_t len, char *buf) {
+    if (!name || len <= 0 || len > 1024) return 0;
+    memcpy(buf, name, (size_t)len);
+    buf[len] = '\0';
+    if (strlen(buf) != (size_t)len || strchr(buf, '=')) return 0;
+    return 1;
+}
+
+const uint8_t *nirmal_env(const uint8_t *name, int32_t name_len,
+                          int32_t *byte_len) {
+    *byte_len = 0;
+    char key[1025];
+    if (!env_name_ok(name, name_len, key)) return (const uint8_t *)"";
+    const char *value = getenv(key);
+    if (!value) return (const uint8_t *)"";
+    size_t n = strlen(value);
+    if (!n) return (const uint8_t *)"";
+    if (n > INT32_MAX || !nirmal_utf8((const uint8_t *)value, (uint32_t)n))
+        return (const uint8_t *)"";
+    // Copy: environ may be mutated by later setenv in C code;
+    // text views are immutable and program-lifetime.
+    uint8_t *copy = malloc(n);
+    if (!copy) return (const uint8_t *)"";
+    memcpy(copy, value, n);
+    *byte_len = (int32_t)n;
+    return copy;
+}
+
+int32_t nirmal_env_has(const uint8_t *name, int32_t name_len) {
+    char key[1025];
+    if (!env_name_ok(name, name_len, key)) return 0;
+    return getenv(key) ? 1 : 0;
+}
+
+int64_t nirmal_time_unix(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_REALTIME, &ts) != 0) return -1;
+    return (int64_t)ts.tv_sec;
+}
+
+int64_t nirmal_time_mono_ns(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return -1;
+    __int128 ns = (__int128)ts.tv_sec * 1000000000 + ts.tv_nsec;
+    if (ns > INT64_MAX) return -1;
+    return (int64_t)ns;
+}
+
+// 0 on success, -1 on invalid range (0..3600000 ms) or
+// failure. EINTR resumes with the remaining interval.
+int32_t nirmal_sleep_ms(int32_t ms) {
+    if (ms < 0 || ms > 3600000) return -1;
+    struct timespec req;
+    req.tv_sec = ms / 1000;
+    req.tv_nsec = (long)(ms % 1000) * 1000000L;
+    while (nanosleep(&req, &req) != 0) {
+        if (errno != EINTR) return -1;
+    }
+    return 0;
+}
+
+// Kernel CSPRNG byte 0..255, or -1. No fallback to rand():
+// a weak substitute would be a silent security downgrade.
+int32_t nirmal_random_byte(void) {
+    uint8_t byte;
+    ssize_t got;
+    do {
+        got = getrandom(&byte, 1, 0);
+    } while (got < 0 && errno == EINTR);
+    if (got != 1) return -1;
+    return byte;
+}
+
+int32_t nirmal_pid(void) { return (int32_t)getpid(); }
+
+// Run path with at most one argument (empty arg = none).
+// No shell and no PATH search: path is execve'd as given,
+// so callers pass an explicit path. Returns the exit code
+// 0..255, -1 when the child could not be spawned/exec'd
+// (reported over a CLOEXEC pipe, never confused with a
+// real exit 127), or -2 when killed by a signal. The
+// child inherits stdio and the environment.
+int32_t nirmal_process_run(const uint8_t *path, int32_t path_len,
+                           const uint8_t *arg, int32_t arg_len) {
+    if (!path || path_len <= 0 || path_len > 4096 || arg_len < 0 ||
+        arg_len > 4096 || (!arg && arg_len))
+        return -1;
+    char name[4097], argument[4097];
+    memcpy(name, path, (size_t)path_len);
+    name[path_len] = '\0';
+    if (strlen(name) != (size_t)path_len) return -1;
+    memcpy(argument, arg, (size_t)arg_len);
+    argument[arg_len] = '\0';
+    if (strlen(argument) != (size_t)arg_len) return -1;
+    (void)flush_write();
+    int pipefd[2];
+    if (pipe2(pipefd, O_CLOEXEC) != 0) return -1;
+    pid_t pid = fork();
+    if (pid < 0) {
+        close(pipefd[0]);
+        close(pipefd[1]);
+        return -1;
+    }
+    if (pid == 0) {
+        close(pipefd[0]);
+        char *argv[3];
+        argv[0] = name;
+        argv[1] = arg_len ? argument : NULL;
+        argv[2] = NULL;
+        execve(name, argv, environ);
+        int saved = errno;
+        ssize_t ignored = write(pipefd[1], &saved, sizeof(saved));
+        (void)ignored;
+        _Exit(127);
+    }
+    close(pipefd[1]);
+    int child_errno = 0;
+    size_t read_done = 0;
+    while (read_done < sizeof(child_errno)) {
+        ssize_t n = read(pipefd[0], (char *)&child_errno + read_done,
+                         sizeof(child_errno) - read_done);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        read_done += (size_t)n;
+    }
+    close(pipefd[0]);
+    int status;
+    pid_t waited;
+    do {
+        waited = waitpid(pid, &status, 0);
+    } while (waited < 0 && errno == EINTR);
+    if (waited != pid) return -1;
+    if (read_done == sizeof(child_errno)) return -1;
+    if (WIFEXITED(status)) return WEXITSTATUS(status);
+    if (WIFSIGNALED(status)) return -2;
+    return -1;
 }

@@ -322,6 +322,7 @@ struct TextSupport<'a> {
     filewrite: bool,
     fileappend: bool,
     args: bool,
+    hosted: bool,
     alloc: bool,
     free: bool,
     thread: bool,
@@ -715,6 +716,16 @@ pub fn emit_module_with_options(
     if texts.args {
         ir.push_str("declare i32 @nirmal_argc()\n");
         ir.push_str("declare ptr @nirmal_arg(i32, ptr)\n");
+    }
+    if texts.hosted {
+        ir.push_str("declare ptr @nirmal_env(ptr, i32, ptr)\n");
+        ir.push_str("declare i32 @nirmal_env_has(ptr, i32)\n");
+        ir.push_str("declare i64 @nirmal_time_unix()\n");
+        ir.push_str("declare i64 @nirmal_time_mono_ns()\n");
+        ir.push_str("declare i32 @nirmal_sleep_ms(i32)\n");
+        ir.push_str("declare i32 @nirmal_random_byte()\n");
+        ir.push_str("declare i32 @nirmal_pid()\n");
+        ir.push_str("declare i32 @nirmal_process_run(ptr, i32, ptr, i32)\n");
     }
     if texts.fma {
         ir.push_str("declare double @llvm.fma.f64(double, double, double)\n");
@@ -2418,6 +2429,73 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     Ty::I32,
                     self.temp(format!(
                         "call i32 @{hook}(ptr {path}, i32 {path_size}, ptr {base}, i32 {size})"
+                    )),
+                )
+            }
+            Builtin::EnvGet => {
+                self.texts.hosted = true;
+                let slot = self.id();
+                writeln!(self.allocas, "  %slot{slot} = alloca i32").unwrap();
+                let path = self.temp(format!("extractvalue {}, 0", args[0]));
+                let size = self.temp(format!("extractvalue {}, 1", args[0]));
+                let base = self.temp(format!(
+                    "call ptr @nirmal_env(ptr {path}, i32 {size}, ptr %slot{slot})"
+                ));
+                let len = self.temp(format!("load i32, ptr %slot{slot}"));
+                let view = self.temp(format!("insertvalue %text zeroinitializer, ptr {base}, 0"));
+                Value(
+                    Ty::Text,
+                    self.temp(format!("insertvalue %text {view}, i32 {len}, 1")),
+                )
+            }
+            Builtin::EnvHas => {
+                self.texts.hosted = true;
+                let path = self.temp(format!("extractvalue {}, 0", args[0]));
+                let size = self.temp(format!("extractvalue {}, 1", args[0]));
+                let hit = self.temp(format!(
+                    "call i32 @nirmal_env_has(ptr {path}, i32 {size})"
+                ));
+                Value(
+                    Ty::Bool,
+                    self.temp(format!("icmp ne i32 {hit}, 0")),
+                )
+            }
+            Builtin::TimeUnix => {
+                self.texts.hosted = true;
+                Value(Ty::I64, self.temp("call i64 @nirmal_time_unix()".into()))
+            }
+            Builtin::TimeMonoNs => {
+                self.texts.hosted = true;
+                Value(
+                    Ty::I64,
+                    self.temp("call i64 @nirmal_time_mono_ns()".into()),
+                )
+            }
+            Builtin::SleepMs => {
+                self.texts.hosted = true;
+                Value(
+                    Ty::I32,
+                    self.temp(format!("call i32 @nirmal_sleep_ms(i32 {})", args[0].1)),
+                )
+            }
+            Builtin::RandomByte => {
+                self.texts.hosted = true;
+                Value(Ty::I32, self.temp("call i32 @nirmal_random_byte()".into()))
+            }
+            Builtin::Pid => {
+                self.texts.hosted = true;
+                Value(Ty::I32, self.temp("call i32 @nirmal_pid()".into()))
+            }
+            Builtin::ProcessRun => {
+                self.texts.hosted = true;
+                let path = self.temp(format!("extractvalue {}, 0", args[0]));
+                let path_size = self.temp(format!("extractvalue {}, 1", args[0]));
+                let base = self.temp(format!("extractvalue {}, 0", args[1]));
+                let size = self.temp(format!("extractvalue {}, 1", args[1]));
+                Value(
+                    Ty::I32,
+                    self.temp(format!(
+                        "call i32 @nirmal_process_run(ptr {path}, i32 {path_size}, ptr {base}, i32 {size})"
                     )),
                 )
             }

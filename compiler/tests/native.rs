@@ -391,7 +391,11 @@ mod linux {
                 String::from_utf8_lossy(&built.stderr)
             );
             let data = dir.0.join("std-data.txt");
-            let out = Command::new(&std_prog).arg(&data).output().unwrap();
+            let out = Command::new(&std_prog)
+                .arg(&data)
+                .env("NIRMAL_STD_TEST", "ਨਿਰਮਲ")
+                .output()
+                .unwrap();
             assert_eq!(out.status.code(), Some(42), "lib/std {opt}");
         }
     }

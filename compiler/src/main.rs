@@ -305,6 +305,14 @@ fn needs_host_io(action: Action, ir: &str) -> bool {
                 || line.starts_with("declare i32 @nirmal_write_file(")
                 || line.starts_with("declare i32 @nirmal_append_file(")
                 || line.starts_with("declare i32 @nirmal_argc(")
+                || line.starts_with("declare ptr @nirmal_env(")
+                || line.starts_with("declare i32 @nirmal_env_has(")
+                || line.starts_with("declare i64 @nirmal_time_unix(")
+                || line.starts_with("declare i64 @nirmal_time_mono_ns(")
+                || line.starts_with("declare i32 @nirmal_sleep_ms(")
+                || line.starts_with("declare i32 @nirmal_random_byte(")
+                || line.starts_with("declare i32 @nirmal_pid(")
+                || line.starts_with("declare i32 @nirmal_process_run(")
         })
 }
 

@@ -27,6 +27,16 @@ pub(crate) enum Builtin {
     CharCount,
     FileWrite,
     FileAppend,
+    // Hosted runtime hooks (Phase 5, spellings PROPOSED):
+    // env/time/random/process, fail-closed explicit results.
+    EnvGet,
+    EnvHas,
+    TimeUnix,
+    TimeMonoNs,
+    SleepMs,
+    RandomByte,
+    Pid,
+    ProcessRun,
 }
 
 /// The checker and code generator must agree on which calls are intrinsic.
@@ -71,6 +81,21 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
         // Alias per dialect layer. Not atomic: a failure
         // mid-write may leave a partial append (documented).
         "ਫਾਈਲਜੋੜੋ" | "ਫਾਈਲਜੋੜ" if !declared => Some(Builtin::FileAppend),
+        // Hosted hooks (spellings PROPOSED, canonical + alias):
+        // ਵਾਤਾਵਰਨ(name) text ("" missing/invalid, ਵਾਤਾਵਰਨਹੈ
+        // distinguishes), ਸਮਾਂ() unix seconds i64 (-1 failure),
+        // ਇਕਸਾਰਨੈਨੋ() monotonic ns i64 (-1), ਸੌਂਵੋ(ms) 0/-1,
+        // ਬੇਤਰਤੀਬਬਾਈਟ() 0..255 or -1, ਪ੍ਰਕਿਰਿਆਪਛਾਣ() pid,
+        // ਹੁਕਮਚਲਾਓ(path, arg) exit 0..255, -1 spawn failure,
+        // -2 signalled. No shell, no PATH search: fail closed.
+        "ਵਾਤਾਵਰਨ" | "ਮਾਹੌਲ" if !declared => Some(Builtin::EnvGet),
+        "ਵਾਤਾਵਰਨਹੈ" | "ਮਾਹੌਲਹੈ" if !declared => Some(Builtin::EnvHas),
+        "ਸਮਾਂ" | "ਵਕਤ" if !declared => Some(Builtin::TimeUnix),
+        "ਇਕਸਾਰਨੈਨੋ" | "ਚੱਲਨੈਨੋ" if !declared => Some(Builtin::TimeMonoNs),
+        "ਸੌਂਵੋ" | "ਸੌਂ" if !declared => Some(Builtin::SleepMs),
+        "ਬੇਤਰਤੀਬਬਾਈਟ" | "ਅਚਾਨਕਬਾਈਟ" if !declared => Some(Builtin::RandomByte),
+        "ਪ੍ਰਕਿਰਿਆਪਛਾਣ" | "ਪ੍ਰਕਿਰਿਆਨੰਬਰ" if !declared => Some(Builtin::Pid),
+        "ਹੁਕਮਚਲਾਓ" | "ਹੁਕਮਚਲਾ" if !declared => Some(Builtin::ProcessRun),
         _ => None,
     }
 }
@@ -529,6 +554,12 @@ impl Builtin {
             Self::FileWrite | Self::FileAppend => {
                 (&[("path", Ty::Text), ("text", Ty::Text)], Ty::I32)
             }
+            Self::EnvGet => (&[("name", Ty::Text)], Ty::Text),
+            Self::EnvHas => (&[("name", Ty::Text)], Ty::Bool),
+            Self::TimeUnix | Self::TimeMonoNs => (&[], Ty::I64),
+            Self::SleepMs => (&[("ms", Ty::I32)], Ty::I32),
+            Self::RandomByte | Self::Pid => (&[], Ty::I32),
+            Self::ProcessRun => (&[("path", Ty::Text), ("arg", Ty::Text)], Ty::I32),
         }
     }
 }
@@ -653,7 +684,15 @@ fn check_interrupt_contexts(
                 | Builtin::FileWrite
                 | Builtin::FileAppend
                 | Builtin::Arg
-                | Builtin::ArgCount,
+                | Builtin::ArgCount
+                | Builtin::EnvGet
+                | Builtin::EnvHas
+                | Builtin::TimeUnix
+                | Builtin::TimeMonoNs
+                | Builtin::SleepMs
+                | Builtin::RandomByte
+                | Builtin::Pid
+                | Builtin::ProcessRun,
             ) => Some("hosted IO/argv"),
             _ => None,
         }
@@ -2939,6 +2978,40 @@ mod tests {
             "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਅਸੁਰੱਖਿਅਤ { ਅਸੈਂਬਲੀ(\"pause\"); } }",
             "inline assembly",
         );
+    }
+
+    #[test]
+    fn hosted_hooks_signatures_and_interrupt_ban() {
+        // Phase 5 hosted hooks: exact signatures, wrong
+        // arity/type rejected, all banned in interrupt
+        // context, user-declared namesake wins.
+        valid(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ e = ਵਾਤਾਵਰਨ(\"PATH\"); \
+             ਰੱਖ h: ਤਰਕ = ਵਾਤਾਵਰਨਹੈ(\"PATH\"); ਰੱਖ t: ਪੂਰਨ੬੪ = ਸਮਾਂ(); \
+             ਰੱਖ m: ਪੂਰਨ੬੪ = ਇਕਸਾਰਨੈਨੋ(); ਰੱਖ s = ਸੌਂਵੋ(1); \
+             ਰੱਖ b = ਬੇਤਰਤੀਬਬਾਈਟ(); ਰੱਖ p = ਪ੍ਰਕਿਰਿਆਪਛਾਣ(); \
+             ਰੱਖ r = ਹੁਕਮਚਲਾਓ(\"/bin/true\", \"\"); \
+             ਵਾਪਸ ਲੰਬਾਈ(e) + s + b + p + r; }",
+        );
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ e = ਵਾਤਾਵਰਨ(); ਵਾਪਸ 1; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ e = ਵਾਤਾਵਰਨ(1); ਵਾਪਸ 1; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ t: ਪੂਰਨ੩੨ = ਸਮਾਂ(); ਵਾਪਸ t; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = ਸੌਂਵੋ(\"x\"); ਵਾਪਸ s; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਹੁਕਮਚਲਾਓ(\"/bin/true\"); ਵਾਪਸ r; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ b = ਬੇਤਰਤੀਬਬਾਈਟ(1); ਵਾਪਸ b; }",
+        ] {
+            assert!(check_source(bad).is_err(), "{bad}");
+        }
+        for bad in [
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ e = ਵਾਤਾਵਰਨ(\"PATH\"); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ t = ਸਮਾਂ(); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ s = ਸੌਂਵੋ(1); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ b = ਬੇਤਰਤੀਬਬਾਈਟ(); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ r = ਹੁਕਮਚਲਾਓ(\"/bin/true\", \"\"); }",
+        ] {
+            reject(bad, "hosted IO");
+        }
     }
 
     #[test]
