@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 135 cases): **129 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 139 cases): **133 covered, 6 partial, 0 deferred.**
 Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring, C19 clause-scoped negation ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ" = show) + sawaal/shart/taali/reported-Roman abstain guard. Bacha: per-boli native verification (01/02/03/17 partial harness, native pending) — fixture pass coverage da daava nahi.
 License: Apache-2.0. Koi stable release nahi — experimental hai.
 
@@ -61,6 +61,12 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
 - **Benchmark pehla number** (`benchmarks/README.md`): 10M loop+fib28 run
   Nirmal 0.0122s / C 0.0111 / Rust 0.0112 / Zig 0.0165, binary 15,920 B
   sab to chhota, overflow trap on. Ik workload hai — wadda claim nahi. Teacher log: `docs/PERFORMANCE.md` (best/low + experiments).
+- **lib/core slice 1 (Phase 3/4 start):** `lib/core/core.nirmal` module ਕੋਰ —
+  owned text buffer + concat (all-or-nothing overflow), number format/parse
+  (ASCII + Gurmukhi digits, overflow invalid), bounded list stable sort +
+  binary/linear search, math/hash explicit invalid results; core_test exit 42
+  O0/O2 CI, core_bench numbers CI log vich (speed claim nahi). Single-instance
+  buffer limit + heap owned-text ownership design baki — docs/CORE-LIB.md.
 - Kernel da zyada hissa hale C/assembly hai; Nirmal islands ne (frames, queues, scheduler logic).
 
 ## Adhoora / partial
@@ -79,7 +85,7 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
 ### Phase 2 partial decisions (2026-12-19)
 
 Conformance score at decision time: 127 covered, 8 partial, 0 deferred
-(v0.7-20 + v0.7-12 baad vich covered hoye, hun 129/6/0).
+(v0.7-20 + v0.7-12 covered, lib/core v0.11-01..04 naal hun 133/6/0).
 Scope-out below means excluded from the Phase 2 exit gate with a stated
 reason — it does **not** turn a partial into covered, and no unproven
 claim is made. The TSV rows stay `partial` until real evidence lands.
@@ -100,7 +106,7 @@ Not scoped out — CI can prove these, they stay Phase 2 work:
 
 - **v0.7-12** (lock/interrupt context restrictions): resolved 2026-12-19 —
   general spinlock + checker-enforced interrupt-context restrictions +
-  negative tests + lock.nirmal CI evidence; row covered, score 129/6/0.
+  negative tests + lock.nirmal CI evidence; row covered.
   Selfhost emitter lock parity differential fixture naal hai.
 - **v0.7-20** (debug/release kernel behavior under emulator):
   resolved 2026-12-19 — CI test job hun debug compiler naal vi
