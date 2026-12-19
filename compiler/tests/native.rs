@@ -272,6 +272,32 @@ mod linux {
     }
 
     #[test]
+    fn lib_core_slice1_exit_42() {
+        // lib/core slice 1: owned text+concat, number
+        // format/parse, sort/search, math/hash incl.
+        // invalid-input negative cases, exit 42 O0/O2.
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        for opt in ["-O0", "-O2"] {
+            let dir = TempDir::new();
+            let program = dir.0.join(format!("core{opt}"));
+            let built = Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("build")
+                .arg(root.join("lib/core/core_test.nirmal"))
+                .arg(root.join("lib/core/core.nirmal"))
+                .args(["--single-core", opt, "-o"])
+                .arg(&program)
+                .output()
+                .unwrap();
+            assert!(
+                built.status.success(),
+                "lib/core build {opt}: {}",
+                String::from_utf8_lossy(&built.stderr)
+            );
+            assert_eq!(run(&program).code(), Some(42), "lib/core {opt}");
+        }
+    }
+
+    #[test]
     fn separate_compilation_matches_whole_program() {
         // v0.5-20: compile each module to its own object (the
         // caller sees only a ਬਾਹਰੀ declaration), link with a C

@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/core slice 1 (Phase 3/4 start): freestanding core library
+// in Nirmal. No allocation, no hosted IO: owned text lives in a
+// fixed caller-visible buffer (single instance, like C13
+// collections; multi-instance owned text needs the text/aggregate
+// ownership design, recorded in docs/CORE-LIB.md). Every invalid
+// input gives an explicit ਝੂਠ/-1 result, never a trap or silent
+// garbage, except documented arithmetic traps (ਘਾਤ overflow).
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕੋਰ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੋਰਬਫਰ: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੋਰਬਫਰਲੰਬਾਈ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੋਰਸੂਚੀਸਟੋਰ: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੋਰਸੂਚੀਗਿਣਤੀਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+
+// ---- Owned text buffer + concat ----
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਸਾਫ਼() {
+    ਕੋਰਬਫਰਲੰਬਾਈ[0] = 0;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਲੰਬਾਈ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਕੋਰਬਫਰਲੰਬਾਈ[0];
+}
+// Append s to the owned buffer (concat). All-or-nothing: if it
+// does not fit, returns ਝੂਠ and the buffer is unchanged.
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਜੋੜੋ(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ n < 0 || ਕੋਰਬਫਰਲੰਬਾਈ[0] > 4096 - n { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਕੋਰਬਫਰ[ਕੋਰਬਫਰਲੰਬਾਈ[0] + i] = ਬਾਈਟ(s, i);
+        i = i + 1;
+    }
+    ਕੋਰਬਫਰਲੰਬਾਈ[0] = ਕੋਰਬਫਰਲੰਬਾਈ[0] + n;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਬਾਈਟ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= ਕੋਰਬਫਰਲੰਬਾਈ[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਕੋਰਬਫਰ[i];
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਬਰਾਬਰ(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(s) != ਕੋਰਬਫਰਲੰਬਾਈ[0] { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਕੋਰਬਫਰਲੰਬਾਈ[0] {
+        ਜੇ ਕੋਰਬਫਰ[i] != ਬਾਈਟ(s, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// ---- Number format / parse ----
+// Format n as decimal ASCII into the owned buffer (clears it).
+// Handles ਪੂਰਨ੩੨ minimum. Always fits (<= 11 bytes).
+ਜਨਤਕ ਕੰਮ ਸੰਖਿਆਲਿਖਤ(n: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਲਿਖਤਸਾਫ਼();
+    ਬਦਲ v: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(n);
+    ਜੇ v < 0 {
+        ਜੇ !ਲਿਖਤਜੋੜੋ("-") { ਵਾਪਸ ਝੂਠ; }
+        v = 0 - v;
+    }
+    ਜੇ v == 0 { ਵਾਪਸ ਲਿਖਤਜੋੜੋ("0"); }
+    ਬਦਲ digits = 0;
+    ਬਦਲ t = v;
+    ਜਦਤੱਕ t > 0 {
+        digits = digits + 1;
+        t = t / 10;
+    }
+    ਬਦਲ pos = ਕੋਰਬਫਰਲੰਬਾਈ[0] + digits;
+    ਕੋਰਬਫਰਲੰਬਾਈ[0] = pos;
+    ਜਦਤੱਕ v > 0 {
+        pos = pos - 1;
+        ਬਦਲ d: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(v % 10);
+        ਕੋਰਬਫਰ[pos] = 48 + d;
+        v = v / 10;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Parse decimal integer: optional '-', ASCII or Gurmukhi digits
+// (੦-੯), nothing else. Validity and value are separate calls so
+// no sentinel is guessed: ਸੰਖਿਆਠੀਕ first, then ਸੰਖਿਆਮੁੱਲ.
+// Overflow beyond ਪੂਰਨ੩੨ is invalid, never wrapped.
+ਕੰਮ ਸੰਖਿਆਪਾਰਸ(s: ਲਿਖਤ, ਚਾਹੀਦਾ: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਬਦਲ i = 0;
+    ਬਦਲ neg = ਝੂਠ;
+    ਜੇ n > 0 && ਬਾਈਟ(s, 0) == 45 {
+        neg = ਸੱਚ;
+        i = 1;
+    }
+    ਜੇ i >= n { ਵਾਪਸ 0; }
+    ਬਦਲ v: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ any = ਝੂਠ;
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ d = -1;
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ b >= 48 && b <= 57 {
+            d = b - 48;
+            i = i + 1;
+        } ਨਹੀਂਤਾਂ {
+            // Gurmukhi digit: E0 A9 A6..AF
+            ਜੇ i + 2 < n && b == 224 && ਬਾਈਟ(s, i + 1) == 169 && ਬਾਈਟ(s, i + 2) >= 166 && ਬਾਈਟ(s, i + 2) <= 175 {
+                d = ਬਾਈਟ(s, i + 2) - 166;
+                i = i + 3;
+            } ਨਹੀਂਤਾਂ {
+                ਵਾਪਸ 0;
+            }
+        }
+        any = ਸੱਚ;
+        ਜੇ v > 2147483648 { ਵਾਪਸ 0; }
+        ਬਦਲ d64: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(d);
+        v = v * 10 + d64;
+        ਜੇ v > 2147483648 { ਵਾਪਸ 0; }
+    }
+    ਜੇ !any { ਵਾਪਸ 0; }
+    ਜੇ !neg && v > 2147483647 { ਵਾਪਸ 0; }
+    ਜੇ ਚਾਹੀਦਾ {
+        ਜੇ neg { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(0 - v); }
+        ਵਾਪਸ ਜਾਂਚਬਦਲੀ(v);
+    }
+    ਵਾਪਸ 1;
+}
+ਜਨਤਕ ਕੰਮ ਸੰਖਿਆਠੀਕ(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਵਾਪਸ ਸੰਖਿਆਪਾਰਸ(s, ਝੂਠ) == 1;
+}
+ਜਨਤਕ ਕੰਮ ਸੰਖਿਆਮੁੱਲ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਸੰਖਿਆਪਾਰਸ(s, ਸੱਚ);
+}
+
+// ---- Sort / search over a bounded list ----
+ਜਨਤਕ ਕੰਮ ਕੋਰਸੂਚੀਸਾਫ਼() {
+    ਕੋਰਸੂਚੀਗਿਣਤੀਸਟੋਰ[0] = 0;
+}
+ਜਨਤਕ ਕੰਮ ਕੋਰਸੂਚੀਪਾਓ(v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਕੋਰਸੂਚੀਗਿਣਤੀਸਟੋਰ[0] >= 1024 { ਵਾਪਸ ਝੂਠ; }
+    ਕੋਰਸੂਚੀਸਟੋਰ[ਕੋਰਸੂਚੀਗਿਣਤੀਸਟੋਰ[0]] = v;
+    ਕੋਰਸੂਚੀਗਿਣਤੀਸਟੋਰ[0] = ਕੋਰਸੂਚੀਗਿਣਤੀਸਟੋਰ[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਕੋਰਸੂਚੀਗਿਣਤੀ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਕੋਰਸੂਚੀਗਿਣਤੀਸਟੋਰ[0];
+}
+ਜਨਤਕ ਕੰਮ ਕੋਰਸੂਚੀਲਓ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= ਕੋਰਸੂਚੀਗਿਣਤੀਸਟੋਰ[0] { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਕੋਰਸੂਚੀਸਟੋਰ[i];
+}
+// Insertion sort ascending, in place, stable, no allocation.
+ਜਨਤਕ ਕੰਮ ਕ੍ਰਮਬੱਧਕਰੋ() {
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < ਕੋਰਸੂਚੀਗਿਣਤੀਸਟੋਰ[0] {
+        ਰੱਖ key = ਕੋਰਸੂਚੀਸਟੋਰ[i];
+        ਬਦਲ j = i - 1;
+        ਜਦਤੱਕ j >= 0 && ਕੋਰਸੂਚੀਸਟੋਰ[j] > key {
+            ਕੋਰਸੂਚੀਸਟੋਰ[j + 1] = ਕੋਰਸੂਚੀਸਟੋਰ[j];
+            j = j - 1;
+        }
+        ਕੋਰਸੂਚੀਸਟੋਰ[j + 1] = key;
+        i = i + 1;
+    }
+}
+// Binary search; list must be sorted (ਕ੍ਰਮਬੱਧਕਰੋ first).
+// Returns an index of v, or -1 when absent.
+ਜਨਤਕ ਕੰਮ ਦੋਹਰਾਲੱਭੋ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ lo = 0;
+    ਬਦਲ hi = ਕੋਰਸੂਚੀਗਿਣਤੀਸਟੋਰ[0] - 1;
+    ਜਦਤੱਕ lo <= hi {
+        ਰੱਖ mid = lo + (hi - lo) / 2;
+        ਜੇ ਕੋਰਸੂਚੀਸਟੋਰ[mid] == v { ਵਾਪਸ mid; }
+        ਜੇ ਕੋਰਸੂਚੀਸਟੋਰ[mid] < v {
+            lo = mid + 1;
+        } ਨਹੀਂਤਾਂ {
+            hi = mid - 1;
+        }
+    }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਰੇਖਾਲੱਭੋ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਕੋਰਸੂਚੀਗਿਣਤੀਸਟੋਰ[0] {
+        ਜੇ ਕੋਰਸੂਚੀਸਟੋਰ[i] == v { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+// ---- Math / hash ----
+// Absolute value; ਪੂਰਨ੩੨ minimum has no positive twin, so it
+// returns -1 explicitly instead of trapping or wrapping.
+ਜਨਤਕ ਕੰਮ ਕੋਰਨਿਰਪੇਖ(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ n == -2147483648 { ਵਾਪਸ -1; }
+    ਜੇ n < 0 { ਵਾਪਸ 0 - n; }
+    ਵਾਪਸ n;
+}
+// Integer power, exp >= 0 (negative exp returns 0 explicitly).
+// Overflow traps like all checked arithmetic, never wraps.
+ਜਨਤਕ ਕੰਮ ਕੋਰਘਾਤ(base: ਪੂਰਨ੩੨, exp: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ exp < 0 { ਵਾਪਸ 0; }
+    ਬਦਲ r = 1;
+    ਬਦਲ e = exp;
+    ਬਦਲ b = base;
+    ਜਦਤੱਕ e > 0 {
+        ਜੇ e % 2 == 1 { r = r * b; }
+        e = e / 2;
+        ਜੇ e > 0 { b = b * b; }
+    }
+    ਵਾਪਸ r;
+}
+// Floor square root; negative input returns -1 explicitly.
+ਜਨਤਕ ਕੰਮ ਕੋਰਜੜ੍ਹ(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ n < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ lo: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ hi: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(n);
+    ਜਦਤੱਕ lo < hi {
+        ਰੱਖ mid: ਪੂਰਨ੬੪ = (lo + hi + 1) / 2;
+        ਬਦਲ n64: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(n);
+        ਜੇ mid * mid <= n64 {
+            lo = mid;
+        } ਨਹੀਂਤਾਂ {
+            hi = mid - 1;
+        }
+    }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(lo);
+}
+// Greatest common divisor, always >= 0; gcd(0,0) = 0.
+ਜਨਤਕ ਕੰਮ ਕੋਰਭਾਗਸ਼ੇਸ਼(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ x: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(a);
+    ਬਦਲ y: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(b);
+    ਜੇ x < 0 { x = 0 - x; }
+    ਜੇ y < 0 { y = 0 - y; }
+    ਜਦਤੱਕ y != 0 {
+        ਰੱਖ t = x % y;
+        x = y;
+        y = t;
+    }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x);
+}
+// djb2-style over the text bytes, 31-bit state folded to a
+// non-negative ਪੂਰਨ੩੨; state stays bounded so checked
+// arithmetic never traps.
+// Deterministic, no seed: not a security hash, no HashDoS claim.
+ਜਨਤਕ ਕੰਮ ਕੋਰਹੈਸ਼(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h: ਪੂਰਨ੬੪ = 5381;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਬਦਲ b64: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਬਾਈਟ(s, i));
+        h = ((h * 33) ^ b64) & 2147483647;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(h);
+}

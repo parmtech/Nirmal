@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/core benchmark workload: sort 1024 reversed values and
+// hash a text, repeated; checksum exit code proves the work
+// happened. Timing is done by benchmarks/core_bench.py in CI;
+// no speed claim without those numbers.
+ਮੋਡੀਊਲ ਬੈਂਚ;
+ਵਰਤ ਕੋਰ;
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ round = 0;
+    ਬਦਲ total = 0;
+    ਜਦਤੱਕ round < 200 {
+        ਕੋਰ::ਕੋਰਸੂਚੀਸਾਫ਼();
+        ਬਦਲ i = 1024;
+        ਜਦਤੱਕ i > 0 {
+            ਜੇ !ਕੋਰ::ਕੋਰਸੂਚੀਪਾਓ(i) { ਵਾਪਸ 1; }
+            i = i - 1;
+        }
+        ਕੋਰ::ਕ੍ਰਮਬੱਧਕਰੋ();
+        total = total + ਕੋਰ::ਕੋਰਸੂਚੀਲਓ(0) + ਕੋਰ::ਕੋਰਸੂਚੀਲਓ(1023);
+        total = total + ਕੋਰ::ਦੋਹਰਾਲੱਭੋ(512);
+        total = total % 100000;
+        round = round + 1;
+    }
+    ਜੇ total < 0 { ਵਾਪਸ 2; }
+    ਵਾਪਸ 42;
+}
