@@ -51,7 +51,7 @@ SysV classification per eightbyte (INTEGER / SSE / MEMORY):
 - all-INTEGER => registers in order; SSE eightbytes => xmm.
 Classification unit-test table (`cabi_classification_table`)
 and C-fixture differential (C caller -> Nirmal callee, bool/
-text/aggregate <=16B and >16B MEMORY) at -O0/-O2 gate this
+text/aggregate <=16B; >16B MEMORY rejected until sret/byval) at -O0/-O2 gate this
 subset in CI. Enums (tagged unions) stay rejected until their tag
 + payload layout is given a C form here; references and DMA
 tokens never cross (no C meaning).

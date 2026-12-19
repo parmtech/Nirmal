@@ -544,7 +544,7 @@ fn exportable(t: Ty, structs: &[crate::parser::StructDecl]) -> bool {
         || t == Ty::Char
         || t == Ty::Bool
         || t == Ty::Text
-        || matches!(t, Ty::Struct(i) if structs.get(i as usize).is_some_and(|d| classify_c_struct(d).is_some()))
+        || matches!(t, Ty::Struct(i) if structs.get(i as usize).is_some_and(|d| classify_c_struct(d).is_some_and(|c| !c.contains(&AbiClass::Memory))))
 }
 
 fn export_ty(t: Ty) -> &'static str {

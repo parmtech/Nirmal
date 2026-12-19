@@ -466,7 +466,6 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
                         "--export", "ਸੁਨੇਹਾ=msg",
                         "--export", "ਜੋੜੀਜੋੜ=pairsum",
                         "--export", "ਜੋੜੀਬਣਾਓ=makepair",
-                        "--export", "ਵੱਡਾਜੋੜ=bigsum",
                         opt, "-o",
                     ])
                     .arg(&object),
@@ -480,7 +479,7 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
                     .arg("-o")
                     .arg(&program),
             );
-            for sel in ["1", "2", "3", "4", "5", "6"] {
+            for sel in ["1", "2", "3", "4", "5"] {
                 let out = Command::new(&program).arg(sel).output().unwrap();
                 assert_eq!(
                     out.status.code(),
@@ -506,6 +505,16 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
             .output()
             .unwrap();
         assert!(!out.status.success(), "plain struct export must reject");
+        // >16B MEMORY aggregate: rejected until sret/byval
+        // lowering exists, never guessed.
+        let out = Command::new(env!("CARGO_BIN_EXE_nirmal"))
+            .arg("emit-ir")
+            .arg(&input)
+            .args(["--export", "ਵੱਡਾਜੋੜ=bigsum", "-o"])
+            .arg(dir.0.join("big.ll"))
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "MEMORY aggregate export must reject");
     }
 
     #[test]
