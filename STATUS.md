@@ -17,8 +17,10 @@ env/time/random/process builtins + lib/std wrappers,
 fail-closed, emitter parity (v0.12-07); multi-argument
 process spawning not claimed. C ABI bool/text/C-layout aggregate export implemented with
 classification table + C-fixture differential (v0.11-05 covered).
-Versioning/stability DRAFT (`docs/VERSIONING-DRAFT.md`, pending
-Ramanpreet approval, no stable promise published) stays partial.
+Versioning/stability policy Ramanpreet ne 2026-12-19 nu approve
+kiti; published policy `docs/STABILITY.md` hai (koi stable
+release/vaada nahi). Conformance row v0.11-06 merged-policy
+evidence verify hon ton baad hi covered hovegi; hun partial hai.
 Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring, C19 clause-scoped negation ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ" = show) + sawaal/shart/taali/reported-Roman abstain guard. Bacha: per-boli native verification (01/02/03/17 partial harness, native pending) — fixture pass coverage da daava nahi.
 License: Apache-2.0. Koi stable release nahi — experimental hai.
 
