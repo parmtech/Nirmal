@@ -175,6 +175,7 @@ jobs:
           mkdir -p results
           NIRMAL_DIAGNOSTICS_DIR="$PWD/results/diagnostics" python3 compiler/selfhost/differential.py 2>&1 | tee results/differential.log
           grep -q 'known_gap=0 mismatch=0' results/differential.log
+          grep -E '^floatflag_cases=4 floatflag_bad=0$' results/differential.log >> "$GITHUB_STEP_SUMMARY"
       - name: Bootstrap byte-identical proof (stage1 vs stage2 IR)
         run: |
           ulimit -c 0
