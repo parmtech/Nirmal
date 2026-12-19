@@ -3608,7 +3608,9 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     )
                 }
             }
-            Hardware::Fence | Hardware::RegisterRead => unreachable!("handled above"),
+            Hardware::Fence | Hardware::RegisterRead | Hardware::InlineAsm => {
+                unreachable!("handled above")
+            }
         }
     }
 
