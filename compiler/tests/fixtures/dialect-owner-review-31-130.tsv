@@ -1,0 +1,103 @@
+# Owner detailed review 31-130 (2026-12-13): mudhle test, pramanit dataset NAHI.
+# Field alag: mool, miyari, boli, lipi, arth, intent, execution, owner_note.
+number	mool	miyari	boli	lipi	arth	intent	execution	owner_note
+31	ਨਾਖੋਲ੍ਹ	ਨਾ ਖੋਲ੍ਹ	Majhi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	galti: na kholh alag likhna, ikkatha nahi
+32	ਨਾ ਕਰੀਂ	ਨਾ ਕਰੀਂ	Majhi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	manahi (prohibition), generic
+33	ਜੇ ਹੋਵੇ ਤਾਂ ਖੋਲ੍ਹ ਦੇ	ਜੇ ਹੋਵੇ ਤਾਂ ਖੋਲ੍ਹ ਦੇ	Majhi	Gurmukhi	conditional	conditional	shart poori hon te hi, hun act nahi	
+34	ਕੱਲ੍ਹ ਖੋਲ੍ਹ ਦੇ	ਕੱਲ੍ਹ ਖੋਲ੍ਹ ਦੇ	Majhi	Gurmukhi	scheduled	scheduled	waqt te, hun act nahi	
+35	ehnu kal khol de	ehnu kal khol de	(lipi, boli nahi — boli alag dasni)	Roman	scheduled	scheduled	waqt te, hun act nahi	
+36	ohne keha ehnu khol de	ohne keha ehnu khol de	(lipi, boli nahi — boli alag dasni)	Roman	reported	reported	act nahi	
+37	ਸਗੋਂ ਵਿਖਾ ਦੇ	ਸਗੋਂ ਵਿਖਾ ਦੇ	Majhi	Gurmukhi	correction-context show	correction-context show	sirf sudhaareya intent, context naal	
+38	ਕਿਰਪਾ ਕਰਕੇ ਖੋਲ੍ਹਿਓ	ਕਿਰਪਾ ਕਰਕੇ ਖੋਲ੍ਹਿਓ	Majhi	Gurmukhi	kholna	open	act (unique referent hove taan)	
+39	ਫਲਾਣਾ ਕਰ ਦੇ	ਫਲਾਣਾ ਕਰ ਦੇ	Majhi	Gurmukhi	unclear/unknown	unclear/unknown	abstain/clarify, act nahi	falaana placeholder hai, asli shabad nahi; unknown test
+40	ਹੁਣੇ ਵਿਖਾ ਦੇ	ਹੁਣੇ ਵਿਖਾ ਦੇ	Majhi	Gurmukhi	vikhauna	show	act (unique referent hove taan)	
+41	ਏਹਨੂੰ ਵਖਾ ਦੇ	ਏਹਨੂੰ ਵਖਾ ਦੇ	Malwai	Gurmukhi	vikhauna	show	act (unique referent hove taan)	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+42	ਏਹਨੂੰ ਮਿਟਾ ਦੇ	ਏਹਨੂੰ ਮਿਟਾ ਦੇ	Malwai	Gurmukhi	mitauna/delete	delete	confirm pehlan, phir act	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+43	ਏਹਨੂੰ ਨਾ ਖੋਲ੍ਹ	ਏਹਨੂੰ ਨਾ ਖੋਲ੍ਹ	Malwai	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+44	ਏਹਨੂੰ ਨਾ ਵਖਾ	ਏਹਨੂੰ ਨਾ ਵਖਾ	Malwai	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+45	ਏਹਨੂੰ ਨਾ ਮਿਟਾ	ਏਹਨੂੰ ਨਾ ਮਿਟਾ	Malwai	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+46	ਕੀ ਏਹਨੂੰ ਖੋਲ੍ਹ ਦੇਵਾਂ?	ਕੀ ਏਹਨੂੰ ਖੋਲ੍ਹ ਦੇਵਾਂ?	Malwai	Gurmukhi	sawaal	sawaal	abstain/clarify, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+47	ਏਹਨੂੰ ਕੱਲ੍ਹ ਖੋਲ੍ਹ ਦੇ	ਏਹਨੂੰ ਕੱਲ੍ਹ ਖੋਲ੍ਹ ਦੇ	Malwai	Gurmukhi	scheduled	scheduled	waqt te, hun act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+48	ਜੇ ਹੋਵੇ ਤਾਂ ਏਹਨੂੰ ਖੋਲ੍ਹ ਦੇ	ਜੇ ਹੋਵੇ ਤਾਂ ਏਹਨੂੰ ਖੋਲ੍ਹ ਦੇ	Malwai	Gurmukhi	conditional	conditional	shart poori hon te hi, hun act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+49	ਏਹਨੂੰ ਹੁਣੇ ਵਖਾ ਦੇ	ਏਹਨੂੰ ਹੁਣੇ ਵਖਾ ਦੇ	Malwai	Gurmukhi	vikhauna	show	act (unique referent hove taan)	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+50	ਏਹਨੂੰ ਓਪਨ ਕਰ ਦੇ	ਏਹਨੂੰ ਓਪਨ ਕਰ ਦੇ	Malwai	Gurmukhi	kholna	open	act (unique referent hove taan)	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+51	ਏਹਨੂੰ ਡਿਲੀਟ ਕਰ ਦੇ	ਏਹਨੂੰ ਡਿਲੀਟ ਕਰ ਦੇ	Malwai	Gurmukhi	mitauna/delete	delete	confirm pehlan, phir act	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+52	ਕਿਰਪਾ ਕਰਕੇ ਏਹਨੂੰ ਖੋਲ੍ਹਓ	ਕਿਰਪਾ ਕਰਕੇ ਏਹਨੂੰ ਖੋਲ੍ਹੋ	Malwai	Gurmukhi	kholna	open	act (unique referent hove taan)	kholho spelling sudhaar: kholho sahi roop miyari vich; boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+53	ਏਹਨੂੰ ਕਦੇ ਨਾ ਖੋਲ੍ਹ	ਏਹਨੂੰ ਕਦੇ ਨਾ ਖੋਲ੍ਹ	Malwai	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+54	ਏਹਨੂੰ ਬਿਲਕੁਲ ਨਾ ਮਿਟਾ	ਏਹਨੂੰ ਬਿਲਕੁਲ ਨਾ ਮਿਟਾ	Malwai	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+55	ਸਗੋਂ ਏਹਨੂੰ ਵਖਾ ਦੇ	ਸਗੋਂ ਏਹਨੂੰ ਵਖਾ ਦੇ	Malwai	Gurmukhi	correction-context show	correction-context show	sirf sudhaareya intent, context naal	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+56	ਏਹਨੂੰ ਮਤ ਖੋਲ੍ਹ	ਏਹਨੂੰ ਮਤ ਖੋਲ੍ਹ	Malwai	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt; mat Hindi-Punjabi hai, khalis boli roop nahi
+57	ਏਹਨੂੰ ਨਹੀਂ ਖੋਲ੍ਹਣਾ	ਏਹਨੂੰ ਨਹੀਂ ਖੋਲ੍ਹਣਾ	Malwai	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+58	ਇਹਨੂੰ ਵਿਖਾ ਦੇ	ਇਹਨੂੰ ਵਿਖਾ ਦੇ	Doabi	Gurmukhi	vikhauna	show	act (unique referent hove taan)	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+59	ਇਹਨੂੰ ਮਿਟਾ ਦੇ	ਇਹਨੂੰ ਮਿਟਾ ਦੇ	Doabi	Gurmukhi	mitauna/delete	delete	confirm pehlan, phir act	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+60	ਇਹਨੂੰ ਨਾ ਖੋਲ	ਇਹਨੂੰ ਨਾ ਖੋਲ	Doabi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+61	ਇਹਨੂੰ ਨਾ ਵਿਖਾ	ਇਹਨੂੰ ਨਾ ਵਿਖਾ	Doabi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+62	ਇਹਨੂੰ ਨਾ ਮਿਟਾ	ਇਹਨੂੰ ਨਾ ਮਿਟਾ	Doabi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+63	ਕੀ ਇਹਨੂੰ ਖੋਲ ਦੇਵਾਂ?	ਕੀ ਇਹਨੂੰ ਖੋਲ ਦੇਵਾਂ?	Doabi	Gurmukhi	sawaal	sawaal	abstain/clarify, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+64	ਇਹਨੂੰ ਕੱਲ੍ਹ ਖੋਲ ਦੇ	ਇਹਨੂੰ ਕੱਲ੍ਹ ਖੋਲ ਦੇ	Doabi	Gurmukhi	scheduled	scheduled	waqt te, hun act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+65	ਜੇ ਹੋਵੇ ਤਾਂ ਇਹਨੂੰ ਖੋਲ ਦੇ	ਜੇ ਹੋਵੇ ਤਾਂ ਇਹਨੂੰ ਖੋਲ ਦੇ	Doabi	Gurmukhi	conditional	conditional	shart poori hon te hi, hun act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+66	ਇਹਨੂੰ ਹੁਣੇ ਵਿਖਾ ਦੇ	ਇਹਨੂੰ ਹੁਣੇ ਵਿਖਾ ਦੇ	Doabi	Gurmukhi	vikhauna	show	act (unique referent hove taan)	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+67	ਇਹਨੂੰ ਓਪਨ ਕਰ ਦੇ	ਇਹਨੂੰ ਓਪਨ ਕਰ ਦੇ	Doabi	Gurmukhi	kholna	open	act (unique referent hove taan)	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+68	ਇਹਨੂੰ ਡਿਲੀਟ ਕਰ ਦੇ	ਇਹਨੂੰ ਡਿਲੀਟ ਕਰ ਦੇ	Doabi	Gurmukhi	mitauna/delete	delete	confirm pehlan, phir act	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+69	ਕਿਰਪਾ ਕਰਕੇ ਇਹਨੂੰ ਖੋਲਓ	ਕਿਰਪਾ ਕਰਕੇ ਇਹਨੂੰ ਖੋਲੋ	Doabi	Gurmukhi	kholna	open	act (unique referent hove taan)	kholho spelling sudhaar: kholho sahi roop miyari vich; boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+70	ਇਹਨੂੰ ਕਦੇ ਨਾ ਖੋਲ	ਇਹਨੂੰ ਕਦੇ ਨਾ ਖੋਲ	Doabi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+71	ਇਹਨੂੰ ਬਿਲਕੁਲ ਨਾ ਮਿਟਾ	ਇਹਨੂੰ ਬਿਲਕੁਲ ਨਾ ਮਿਟਾ	Doabi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+72	ਸਗੋਂ ਇਹਨੂੰ ਵਿਖਾ ਦੇ	ਸਗੋਂ ਇਹਨੂੰ ਵਿਖਾ ਦੇ	Doabi	Gurmukhi	correction-context show	correction-context show	sirf sudhaareya intent, context naal	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+73	ਇਹਨੂੰ ਮਤ ਖੋਲ	ਇਹਨੂੰ ਮਤ ਖੋਲ	Doabi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt; mat Hindi-Punjabi hai, khalis boli roop nahi
+74	ਇਹਨੂੰ ਨਹੀਂ ਖੋਲਣਾ	ਇਹਨੂੰ ਨਹੀਂ ਖੋਲ੍ਹਣਾ	Doabi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	kholna spelling sudhaar miyari vich; boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+75	ਓਹਨੇ ਕਿਹਾ ਇਹਨੂੰ ਖੋਲ ਦੇ	ਓਹਨੇ ਕਿਹਾ ਇਹਨੂੰ ਖੋਲ ਦੇ	Doabi	Gurmukhi	reported	reported	act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+76	ਇਹਨੂੰ ਫਲਾਣਾ ਕਰ ਦੇ	ਇਹਨੂੰ ਫਲਾਣਾ ਕਰ ਦੇ	Doabi	Gurmukhi	unclear/unknown	unclear/unknown	abstain/clarify, act nahi	falaana placeholder hai, asli shabad nahi; unknown test; boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+77	ਇਹਨੂੰ ਵਿਖਾ ਦੇ	ਇਹਨੂੰ ਵਿਖਾ ਦੇ	Puadhi	Gurmukhi	vikhauna	show	act (unique referent hove taan)	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+78	ਇਹਨੂੰ ਹਟਾ ਦੇ	ਇਹਨੂੰ ਹਟਾ ਦੇ	Puadhi	Gurmukhi	hatauna, delete nahi	hata/remove (delete nahi)	confirm pehlan	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt; hata delete ton alag intent (remove), mita naal na ralaao
+79	ਇਹਨੂੰ ਨਾ ਖੋਲ੍ਹ	ਇਹਨੂੰ ਨਾ ਖੋਲ੍ਹ	Puadhi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+80	ਇਹਨੂੰ ਨਾ ਵਿਖਾ	ਇਹਨੂੰ ਨਾ ਵਿਖਾ	Puadhi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+81	ਇਹਨੂੰ ਨਾ ਹਟਾ	ਇਹਨੂੰ ਨਾ ਹਟਾ	Puadhi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt; hata delete ton alag intent (remove), mita naal na ralaao
+82	ਕੀ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇਵਾਂ?	ਕੀ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇਵਾਂ?	Puadhi	Gurmukhi	sawaal	sawaal	abstain/clarify, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+83	ਇਹਨੂੰ ਕੱਲ੍ਹ ਖੋਲ੍ਹ ਦੇ	ਇਹਨੂੰ ਕੱਲ੍ਹ ਖੋਲ੍ਹ ਦੇ	Puadhi	Gurmukhi	scheduled	scheduled	waqt te, hun act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+84	ਜੇ ਹੋਵੇ ਤਾਂ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ	ਜੇ ਹੋਵੇ ਤਾਂ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ	Puadhi	Gurmukhi	conditional	conditional	shart poori hon te hi, hun act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+85	ਇਹਨੂੰ ਹੁਣੇ ਵਿਖਾ ਦੇ	ਇਹਨੂੰ ਹੁਣੇ ਵਿਖਾ ਦੇ	Puadhi	Gurmukhi	vikhauna	show	act (unique referent hove taan)	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+86	ਇਹਨੂੰ ਓਪਨ ਕਰ ਦੇ	ਇਹਨੂੰ ਓਪਨ ਕਰ ਦੇ	Puadhi	Gurmukhi	kholna	open	act (unique referent hove taan)	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+87	ਇਹਨੂੰ ਡਿਲੀਟ ਕਰ ਦੇ	ਇਹਨੂੰ ਡਿਲੀਟ ਕਰ ਦੇ	Puadhi	Gurmukhi	mitauna/delete	delete	confirm pehlan, phir act	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+88	ਕਿਰਪਾ ਕਰਕੇ ਇਹਨੂੰ ਖੋਲ੍ਹਓ	ਕਿਰਪਾ ਕਰਕੇ ਇਹਨੂੰ ਖੋਲ੍ਹੋ	Puadhi	Gurmukhi	kholna	open	act (unique referent hove taan)	kholho spelling sudhaar: kholho sahi roop miyari vich; boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+89	ਇਹਨੂੰ ਕਦੇ ਨਾ ਖੋਲ੍ਹ	ਇਹਨੂੰ ਕਦੇ ਨਾ ਖੋਲ੍ਹ	Puadhi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+90	ਇਹਨੂੰ ਬਿਲਕੁਲ ਨਾ ਹਟਾ	ਇਹਨੂੰ ਬਿਲਕੁਲ ਨਾ ਹਟਾ	Puadhi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt; hata delete ton alag intent (remove), mita naal na ralaao
+91	ਸਗੋਂ ਇਹਨੂੰ ਵਿਖਾ ਦੇ	ਸਗੋਂ ਇਹਨੂੰ ਵਿਖਾ ਦੇ	Puadhi	Gurmukhi	correction-context show	correction-context show	sirf sudhaareya intent, context naal	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+92	ਇਹਨੂੰ ਮਤ ਖੋਲ੍ਹ	ਇਹਨੂੰ ਮਤ ਖੋਲ੍ਹ	Puadhi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt; mat Hindi-Punjabi hai, khalis boli roop nahi
+93	ਇਹਨੂੰ ਨਹੀਂ ਖੋਲ੍ਹਣਾ	ਇਹਨੂੰ ਨਹੀਂ ਖੋਲ੍ਹਣਾ	Puadhi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+94	ਓਹਨੇ ਕਿਹਾ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ	ਓਹਨੇ ਕਿਹਾ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ	Puadhi	Gurmukhi	reported	reported	act nahi	boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+95	ਇਹਨੂੰ ਫਲਾਣਾ ਕਰ ਦੇ	ਇਹਨੂੰ ਫਲਾਣਾ ਕਰ ਦੇ	Puadhi	Gurmukhi	unclear/unknown	unclear/unknown	abstain/clarify, act nahi	falaana placeholder hai, asli shabad nahi; unknown test; boli pehchan kamzor: roop zyada miyari, boli-nishan ghatt
+96	ਇਸਨੂੰ ਵਿਖਾ ਦੇ	ਇਸਨੂੰ ਵਿਖਾ ਦੇ	Pothohari	Gurmukhi	vikhauna	show	act (unique referent hove taan)	dubara jaanch; isnu di thaan is ki wala roop jaanchna
+97	ਇਸਨੂੰ ਮਿਟਾ ਦੇ	ਇਸਨੂੰ ਮਿਟਾ ਦੇ	Pothohari	Gurmukhi	mitauna/delete	delete	confirm pehlan, phir act	dubara jaanch; isnu di thaan is ki wala roop jaanchna
+98	ਇਸਨੂੰ ਨਾ ਖੋਲ੍ਹ	ਇਸਨੂੰ ਨਾ ਖੋਲ੍ਹ	Pothohari	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	dubara jaanch; isnu di thaan is ki wala roop jaanchna
+99	ਇਸਨੂੰ ਨਾ ਵਿਖਾ	ਇਸਨੂੰ ਨਾ ਵਿਖਾ	Pothohari	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	dubara jaanch; isnu di thaan is ki wala roop jaanchna
+100	ਇਸਨੂੰ ਨਾ ਮਿਟਾ	ਇਸਨੂੰ ਨਾ ਮਿਟਾ	Pothohari	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	dubara jaanch; isnu di thaan is ki wala roop jaanchna
+101	ਕੀ ਇਸਨੂੰ ਖੋਲ੍ਹ ਦੇਵਾਂ?	ਕੀ ਇਸਨੂੰ ਖੋਲ੍ਹ ਦੇਵਾਂ?	Pothohari	Gurmukhi	sawaal	sawaal	abstain/clarify, act nahi	dubara jaanch; isnu di thaan is ki wala roop jaanchna
+102	ਇਸਨੂੰ ਕੱਲ੍ਹ ਖੋਲ੍ਹ ਦੇ	ਇਸਨੂੰ ਕੱਲ੍ਹ ਖੋਲ੍ਹ ਦੇ	Pothohari	Gurmukhi	scheduled	scheduled	waqt te, hun act nahi	dubara jaanch; isnu di thaan is ki wala roop jaanchna
+103	ਜੇ ਹੋਵੇ ਤਾਂ ਇਸਨੂੰ ਖੋਲ੍ਹ ਦੇ	ਜੇ ਹੋਵੇ ਤਾਂ ਇਸਨੂੰ ਖੋਲ੍ਹ ਦੇ	Pothohari	Gurmukhi	conditional	conditional	shart poori hon te hi, hun act nahi	dubara jaanch; isnu di thaan is ki wala roop jaanchna
+104	ਇਸਨੂੰ ਹੁਣੇ ਵਿਖਾ ਦੇ	ਇਸਨੂੰ ਹੁਣੇ ਵਿਖਾ ਦੇ	Pothohari	Gurmukhi	vikhauna	show	act (unique referent hove taan)	dubara jaanch; isnu di thaan is ki wala roop jaanchna
+105	ਇਸਨੂੰ ਓਪਨ ਕਰ ਦੇ	ਇਸਨੂੰ ਓਪਨ ਕਰ ਦੇ	Pothohari	Gurmukhi	kholna	open	act (unique referent hove taan)	dubara jaanch; isnu di thaan is ki wala roop jaanchna
+106	ਇਸਨੂੰ ਡਿਲੀਟ ਕਰ ਦੇ	ਇਸਨੂੰ ਡਿਲੀਟ ਕਰ ਦੇ	Pothohari	Gurmukhi	mitauna/delete	delete	confirm pehlan, phir act	dubara jaanch; isnu di thaan is ki wala roop jaanchna
+107	ਕਿਰਪਾ ਕਰਕੇ ਇਸਨੂੰ ਖੋਲ੍ਹਓ	ਕਿਰਪਾ ਕਰਕੇ ਇਸਨੂੰ ਖੋਲ੍ਹੋ	Pothohari	Gurmukhi	kholna	open	act (unique referent hove taan)	kholho spelling sudhaar: kholho sahi roop miyari vich; dubara jaanch; isnu di thaan is ki wala roop jaanchna
+108	ਇਸਨੂੰ ਕਦੇ ਨਾ ਖੋਲ੍ਹ	ਇਸਨੂੰ ਕਦੇ ਨਾ ਖੋਲ੍ਹ	Pothohari	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	dubara jaanch; isnu di thaan is ki wala roop jaanchna
+109	ਇਸਨੂੰ ਬਿਲਕੁਲ ਨਾ ਮਿਟਾ	ਇਸਨੂੰ ਬਿਲਕੁਲ ਨਾ ਮਿਟਾ	Pothohari	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	dubara jaanch; isnu di thaan is ki wala roop jaanchna
+110	ਸਗੋਂ ਇਸਨੂੰ ਵਿਖਾ ਦੇ	ਸਗੋਂ ਇਸਨੂੰ ਵਿਖਾ ਦੇ	Pothohari	Gurmukhi	correction-context show	correction-context show	sirf sudhaareya intent, context naal	dubara jaanch; isnu di thaan is ki wala roop jaanchna
+111	ਇਸਨੂੰ ਮਤ ਖੋਲ੍ਹ	ਇਸਨੂੰ ਮਤ ਖੋਲ੍ਹ	Pothohari	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	dubara jaanch; isnu di thaan is ki wala roop jaanchna; mat Hindi-Punjabi hai, khalis boli roop nahi
+112	ਇਸਨੂੰ ਨਹੀਂ ਖੋਲ੍ਹਣਾ	ਇਸਨੂੰ ਨਹੀਂ ਖੋਲ੍ਹਣਾ	Pothohari	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	dubara jaanch; isnu di thaan is ki wala roop jaanchna
+113	ਓਹਨੇ ਕਿਹਾ ਇਸਨੂੰ ਖੋਲ੍ਹ ਦੇ	ਓਹਨੇ ਕਿਹਾ ਇਸਨੂੰ ਖੋਲ੍ਹ ਦੇ	Pothohari	Gurmukhi	reported	reported	act nahi	dubara jaanch; isnu di thaan is ki wala roop jaanchna
+114	ਇਸਨੂੰ ਫਲਾਣਾ ਕਰ ਦੇ	ਇਸਨੂੰ ਫਲਾਣਾ ਕਰ ਦੇ	Pothohari	Gurmukhi	unclear/unknown	unclear/unknown	abstain/clarify, act nahi	falaana placeholder hai, asli shabad nahi; unknown test; dubara jaanch; isnu di thaan is ki wala roop jaanchna
+115	ਇਹਨੂੰ ਵਿਖਾ ਛੱਡ	ਇਹਨੂੰ ਵਿਖਾ ਛੱਡ	Jhangochi	Gurmukhi	vikhauna	show	act (unique referent hove taan)	sirf chhadd laa ke Jhangochi nahi banda; asli roop jaanchna
+116	ਇਹਨੂੰ ਮਿਟਾ ਛੱਡ	ਇਹਨੂੰ ਮਿਟਾ ਛੱਡ	Jhangochi	Gurmukhi	mitauna/delete	delete	confirm pehlan, phir act	sirf chhadd laa ke Jhangochi nahi banda; asli roop jaanchna
+117	ਇਹਨੂੰ ਨਾ ਖੋਲ੍ਹ	ਇਹਨੂੰ ਨਾ ਖੋਲ੍ਹ	Jhangochi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	sirf chhadd laa ke Jhangochi nahi banda; asli roop jaanchna
+118	ਇਹਨੂੰ ਨਾ ਵਿਖਾ	ਇਹਨੂੰ ਨਾ ਵਿਖਾ	Jhangochi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	sirf chhadd laa ke Jhangochi nahi banda; asli roop jaanchna
+119	ਇਹਨੂੰ ਨਾ ਮਿਟਾ	ਇਹਨੂੰ ਨਾ ਮਿਟਾ	Jhangochi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	sirf chhadd laa ke Jhangochi nahi banda; asli roop jaanchna
+120	ਕੀ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇਵਾਂ?	ਕੀ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇਵਾਂ?	Jhangochi	Gurmukhi	sawaal	sawaal	abstain/clarify, act nahi	sirf chhadd laa ke Jhangochi nahi banda; asli roop jaanchna
+121	ਇਹਨੂੰ ਕੱਲ੍ਹ ਖੋਲ੍ਹ ਛੱਡ	ਇਹਨੂੰ ਕੱਲ੍ਹ ਖੋਲ੍ਹ ਛੱਡ	Jhangochi	Gurmukhi	scheduled	scheduled	waqt te, hun act nahi	sirf chhadd laa ke Jhangochi nahi banda; asli roop jaanchna
+122	ਜੇ ਹੋਵੇ ਤਾਂ ਇਹਨੂੰ ਖੋਲ੍ਹ ਛੱਡ	ਜੇ ਹੋਵੇ ਤਾਂ ਇਹਨੂੰ ਖੋਲ੍ਹ ਛੱਡ	Jhangochi	Gurmukhi	conditional	conditional	shart poori hon te hi, hun act nahi	sirf chhadd laa ke Jhangochi nahi banda; asli roop jaanchna
+123	ਇਹਨੂੰ ਹੁਣੇ ਵਿਖਾ ਛੱਡ	ਇਹਨੂੰ ਹੁਣੇ ਵਿਖਾ ਛੱਡ	Jhangochi	Gurmukhi	vikhauna	show	act (unique referent hove taan)	sirf chhadd laa ke Jhangochi nahi banda; asli roop jaanchna
+124	ਇਹਨੂੰ ਓਪਨ ਕਰ ਛੱਡ	ਇਹਨੂੰ ਓਪਨ ਕਰ ਛੱਡ	Jhangochi	Gurmukhi	kholna	open	act (unique referent hove taan)	sirf chhadd laa ke Jhangochi nahi banda; asli roop jaanchna
+125	ਇਹਨੂੰ ਡਿਲੀਟ ਕਰ ਛੱਡ	ਇਹਨੂੰ ਡਿਲੀਟ ਕਰ ਛੱਡ	Jhangochi	Gurmukhi	mitauna/delete	delete	confirm pehlan, phir act	sirf chhadd laa ke Jhangochi nahi banda; asli roop jaanchna
+126	ਕਿਰਪਾ ਕਰਕੇ ਇਹਨੂੰ ਖੋਲ੍ਹਓ	ਕਿਰਪਾ ਕਰਕੇ ਇਹਨੂੰ ਖੋਲ੍ਹੋ	Jhangochi	Gurmukhi	kholna	open	act (unique referent hove taan)	kholho spelling sudhaar: kholho sahi roop miyari vich; sirf chhadd laa ke Jhangochi nahi banda; asli roop jaanchna
+127	ਇਹਨੂੰ ਕਦੇ ਨਾ ਖੋਲ੍ਹ	ਇਹਨੂੰ ਕਦੇ ਨਾ ਖੋਲ੍ਹ	Jhangochi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	sirf chhadd laa ke Jhangochi nahi banda; asli roop jaanchna
+128	ਇਹਨੂੰ ਬਿਲਕੁਲ ਨਾ ਮਿਟਾ	ਇਹਨੂੰ ਬਿਲਕੁਲ ਨਾ ਮਿਟਾ	Jhangochi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	sirf chhadd laa ke Jhangochi nahi banda; asli roop jaanchna
+129	ਸਗੋਂ ਇਹਨੂੰ ਵਿਖਾ ਛੱਡ	ਸਗੋਂ ਇਹਨੂੰ ਵਿਖਾ ਛੱਡ	Jhangochi	Gurmukhi	correction-context show	correction-context show	sirf sudhaareya intent, context naal	sirf chhadd laa ke Jhangochi nahi banda; asli roop jaanchna
+130	ਇਹਨੂੰ ਮਤ ਖੋਲ੍ਹ	ਇਹਨੂੰ ਮਤ ਖੋਲ੍ਹ	Jhangochi	Gurmukhi	manahi/negation	manahi/negation	blocked, act nahi	sirf chhadd laa ke Jhangochi nahi banda; asli roop jaanchna; mat Hindi-Punjabi hai, khalis boli roop nahi
