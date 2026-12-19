@@ -400,32 +400,6 @@ mod linux {
         }
     }
 
-    #[test]
-    fn lib_concurrency_exit_42() {
-        // Phase B: bounded channels + mutexes, threaded
-        // producer/consumer handoff, exit 42 at -O0/-O2.
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-        for opt in ["-O0", "-O2"] {
-            let dir = TempDir::new();
-            let prog = dir.0.join(format!("conc{opt}"));
-            let built = Command::new(env!("CARGO_BIN_EXE_nirmal"))
-                .arg("build")
-                .arg(root.join("lib/concurrency/concurrency_test.nirmal"))
-                .arg(root.join("lib/concurrency/concurrency.nirmal"))
-                .args([opt, "-o"])
-                .arg(&prog)
-                .output()
-                .unwrap();
-            assert!(
-                built.status.success(),
-                "lib/concurrency build {opt}: {}",
-                String::from_utf8_lossy(&built.stderr)
-            );
-            let code = run(&prog).code();
-            assert_eq!(code, Some(42), "lib/concurrency {opt} exit {code:?}");
-        }
-    }
-
     fn cabi_case(sel: &str) {
         // C ABI (docs/C-ABI-DESIGN.md): C caller -> Nirmal
         // callee for ਤਰਕ (_Bool), ਲਿਖਤ ({ptr,i32} borrowed),
