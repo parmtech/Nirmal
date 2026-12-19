@@ -4312,7 +4312,67 @@ mod tests {
         ] {
             reject(bad, "cannot be nested by value");
         }
+    }    #[test]
+    fn alloc_chunked_vec_and_text_resize_blocker() {
+        // lib/alloc slice 5 (v0.12-30) ਵੱਡੀਸੂਚੀ<T> shape
+        // (2-chunk miniature of the 16-chunk cap-256 form):
+        // ਲਿਖਤ and copyable plain-struct elements nest by
+        // value through the ਸੂਚੀ<T> chunks; a droppable
+        // element is rejected transitively, never nested,
+        // so no destructor is skipped or run twice.
+        valid(
+            "ਬਣਤਰ ਸੂਚੀ<T> { a0: T, a1: T, n: ਪੂਰਨ੩੨ } \
+             ਬਣਤਰ ਵੱਡੀਸੂਚੀ<T> { c0: ਸੂਚੀ<T>, c1: ਸੂਚੀ<T>, n: ਪੂਰਨ੩੨ } \
+             ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ s: ਵੱਡੀਸੂਚੀ<ਲਿਖਤ> = ਵੱਡੀਸੂਚੀ<ਲਿਖਤ> { \
+                     c0: ਸੂਚੀ<ਲਿਖਤ> { a0: \"ਅ\", a1: \"\", n: 1 }, \
+                     c1: ਸੂਚੀ<ਲਿਖਤ> { a0: \"\", a1: \"\", n: 0 }, n: 1 }; \
+                 ਰੱਖ p: ਵੱਡੀਸੂਚੀ<ਬਿੰਦੂ> = ਵੱਡੀਸੂਚੀ<ਬਿੰਦੂ> { \
+                     c0: ਸੂਚੀ<ਬਿੰਦੂ> { a0: ਬਿੰਦੂ { x: 40, y: 2 }, \
+                         a1: ਬਿੰਦੂ { x: 0, y: 0 }, n: 1 }, \
+                     c1: ਸੂਚੀ<ਬਿੰਦੂ> { a0: ਬਿੰਦੂ { x: 0, y: 0 }, \
+                         a1: ਬਿੰਦੂ { x: 0, y: 0 }, n: 0 }, n: 1 }; \
+                 ਵਾਪਸ s.n + ਲੰਬਾਈ(s.c0.a0) + p.c0.a0.x + p.c0.a0.y; }",
+        );
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਬਣਤਰ ਸੂਚੀ<T> { a0: T, n: ਪੂਰਨ੩੨ } \
+             ਬਣਤਰ ਵੱਡੀਸੂਚੀ<T> { c0: ਸੂਚੀ<T>, n: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ s: ਵੱਡੀਸੂਚੀ<ਸਾਧਨ> = ਵੱਡੀਸੂਚੀ<ਸਾਧਨ> { \
+                     c0: ਸੂਚੀ<ਸਾਧਨ> { a0: ਸਾਧਨ { ਮੁੱਲ: 1 }, n: 1 }, \
+                     n: 1 }; \
+                 ਵਾਪਸ s.n; }",
+            "cannot be nested by value",
+        );
+        // The resizing-ਵਧਦੀਸੂਚੀ<T> blocker, pinned: no raw
+        // pointer to text/struct T and no struct storage,
+        // so raw storage copy of a generic T is impossible
+        // today; ਲਿਖਤ storage (the ਲਿਖਤਵਧਦੀਸੂਚੀ heap) is
+        // the one non-numeric scalar storage allowed.
+        reject(
+            "ਕੰਮ f(p: *ਬਦਲ ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }",
+            "raw pointer inner type must be a scalar",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ f(p: *ਬਦਲ ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }",
+            "raw pointer inner type must be a scalar",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਅਸੁਰੱਖਿਅਤ ਬਦਲ s: [ਬਿੰਦੂ; 4]; \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }",
+            "storage elements must be scalar",
+        );
+        valid(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ s: [ਲਿਖਤ; 4]; \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { s[0] = \"ਅ\"; ਵਾਪਸ ਲੰਬਾਈ(s[0]); }",
+        );
     }
+
 
     #[test]
     fn v05_enum_match_subset() {

@@ -5,6 +5,17 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Text/struct Vec extension in lib/alloc (v0.12-30):
+  raw-storage-copy resizing `ਵਧਦੀਸੂਚੀ<T>` for ਲਿਖਤ/struct
+  T recorded blocked (scalar-only raw pointers/storage,
+  no pointer cast, `ਜਾਂਚਬਦਲੀ` numeric-only), with checker
+  negatives pinning the blocker; bounded alternative
+  landed: chunked `ਵੱਡੀਸੂਚੀ<T>` (capacity 256, by-value,
+  fail-closed) for copyable text/plain-struct T with
+  droppable T rejected by the checker, plus concrete
+  resizing `ਲਿਖਤਵਧਦੀਸੂਚੀ` over `[ਲਿਖਤ; 8192]` storage.
+  Resizing generic struct Vec and droppable elements not
+  claimed.
 - Formatter slice 4: statement/declaration-per-line
   normalization on top of slices 1+2+3 — a new line
   after a top-level (outside parentheses/brackets, any
@@ -17,7 +28,7 @@ been released yet, so everything below is unreleased.
   idempotent; unbalanced/unknown input falls back to
   the slice-3 fail-safe (slice-1 normalization only)
   and an unclassifiable boundary keeps the slice-3
-  rendering (v0.12-29, CI pending); full AST re-print,
+  rendering (v0.12-29); full AST re-print,
   line joining/wrapping, splitting after `{` and
   continuation-line alignment not claimed.
 - Generic bounded HashMap `ਸੀਮਤਨਕਸ਼ਾ<K, V>` (capacity 16,

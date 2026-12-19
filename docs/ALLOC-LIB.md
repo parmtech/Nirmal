@@ -249,3 +249,91 @@ test `alloc_generic_bounded_map_ownership` (integer key
 + text value valid, droppable key and droppable value
 rejected). Slice-4 CI result pending; no pass claimed
 here.
+
+## Text/struct Vec extension (slice 5, v0.12-30)
+
+Extending the resizing `ਵਧਦੀਸੂਚੀ<T>` (slice 3) to ਲਿਖਤ or
+plain-struct T by raw storage copy is **not sound today and
+is not claimed**. Precise blocker, from the compiler
+sources: raw pointers and references take scalar inner
+types only (parser: "raw pointer inner type must be a
+scalar"; checker `raw_address` rejects ਲਿਖਤ/struct
+owners), so there is no `*T`, `&T` or `&ਬਦਲ T` for
+text/struct T and no address-of for a T value; `ਯਾਦਵੰਡ`
+returns `ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮>` with no pointer cast to
+`*ਬਦਲ T`; module storage elements must be scalar
+(integer/float/ਤਰਕ/ਅੱਖਰ/ਲਿਖਤ), so no `[T; N]` or
+`[struct; N]` heap exists; `ਜਾਂਚਬਦਲੀ` converts only
+numeric/ਅੱਖਰ pairs, so a ਲਿਖਤ {ptr, i32} view or a struct
+cannot be decomposed into heap cells or rebuilt from them;
+and `ਆਕਾਰ(T)` gives a byte size, not a way to read or
+write those bytes. The bits are unreachable, so encoding
+them into ਪੂਰਨ੬੪ cells cannot be claimed. Checker test
+`alloc_chunked_vec_and_text_resize_blocker` pins each
+negative (`*ਬਦਲ ਲਿਖਤ`, `*ਬਦਲ ਬਿੰਦੂ`, `[ਬਿੰਦੂ; 4]` storage
+all rejected; `[ਲਿਖਤ; 4]` storage valid). Unblocking a
+resizing generic struct Vec needs a language step first —
+scalar-only pointer/storage rules widened for plain
+aggregates, or a checked raw-copy intrinsic — recorded
+here, not guessed around.
+
+What is sound today is by-value copy, implemented as two
+containers. Spellings PROPOSED.
+
+- `ਬਣਤਰ ਵੱਡੀਸੂਚੀ<T>`: chunked bounded generic Vec,
+  capacity 256 (`ਵੱਡੀਸੂਚੀਸਮਰੱਥਾ()`), 16 `ਸੂਚੀ<T>` chunks
+  stored by value — no heap, no allocation,
+  freestanding-safe. API mirrors ਸੂਚੀ<T> with the
+  `ਵੱਡੀਸੂਚੀ` prefix (`ਵੱਡੀਸੂਚੀਬਣਾਓ<T>(filler)`,
+  `ਵੱਡੀਸੂਚੀਪਾਓ/ਲਓ/ਹੈ/ਰੱਖੋ/ਕੱਢੋ/ਸਾਫ਼/ਗਿਣਤੀ<T>`), same
+  value semantics (argument unchanged) and fail-closed
+  rules: push when full (count == 256), out-of-range
+  set/get/pop, and any operation on a corrupt value
+  return the value unchanged / fallback / ਝੂਠ / -1.
+  Corrupt means an outer count outside 0..=256 or any
+  chunk count differing from that chunk's exact share of
+  the outer count; every operation validates all 16
+  chunks. T may be any copyable scalar, ਲਿਖਤ (borrowed
+  view, copied, never owned or freed by the container; a
+  popped/cleared slot's stale view copy is unreachable
+  through the API), a raw pointer, or a copyable plain
+  struct. A droppable (ਸਫਾਈ) T is rejected by the
+  checker transitively through the chunk (droppable
+  aggregates cannot nest by value), so no element
+  destructor is skipped or run twice;
+  destructor-correct droppable elements are not claimed.
+  This is bounded, not resizing: capacity 256 is fixed.
+- `ਲਿਖਤਵਧਦੀਸੂਚੀ`: concrete (not generic) resizing Vec of
+  ਲਿਖਤ over dedicated `[ਲਿਖਤ; 8192]` module storage —
+  ਲਿਖਤ is the one non-numeric scalar storage element the
+  language allows, which is exactly why text can resize
+  and a generic struct cannot. 8 instances, handle =
+  index (-1 on failure), initial capacity 4, doubling
+  resize with copy of the borrowed views, first-fit
+  region reuse over its own block table. API mirrors
+  ਵਧਦੀਸੂਚੀ<T> without the type argument
+  (`ਲਿਖਤਵਧਦੀਸੂਚੀਬਣਾਓ/ਪਾਓ/ਲਓ/ਹੈ/ਰੱਖੋ/ਕੱਢੋ/ਸਾਫ਼/ਗਿਣਤੀ/
+  ਸਮਰੱਥਾਗਿਣਤੀ/ਛੱਡੋ`). Invalid handle/index, double free,
+  use-after-free, text-heap or block-table exhaustion are
+  explicit ਝੂਠ/-1/fallback with the Vec unchanged on a
+  failed push. The container copies views only; it never
+  owns, frees or writes the text bytes. Freed regions may
+  be reused by a later Vec (same discipline as ਵੈਕ), so a
+  stale handle can alias a later Vec and a freed region's
+  stale views may be overwritten. The generic
+  `ਵਧਦੀਸੂਚੀ<ਲਿਖਤ>` form still fails closed (ਬਣਾਓ -1);
+  this concrete form is the text resizing Vec.
+
+Tests: `alloc_test.nirmal` cases 167–232 (ਵੱਡੀਸੂਚੀ<ਲਿਖਤ>
+200 across chunk boundaries, set/value-semantics/pop/
+clear; ਵੱਡੀਸੂਚੀ<ਬਿੰਦੂ> fill to 256, full-push explicit,
+set/pop/repush; corrupt outer count and outer/chunk
+mismatch fail-closed; ਲਿਖਤਵਧਦੀਸੂਚੀ resize to 1000
+alternating texts, instance isolation, set/pop/clear,
+invalid handle, double-free/use-after-free, region
+reuse), checker test
+`alloc_chunked_vec_and_text_resize_blocker` (chunked
+text/struct miniature valid, droppable element rejected,
+raw-pointer-to-text/struct and struct-storage negatives,
+text storage valid). Slice-5 CI result pending; no pass
+claimed here.

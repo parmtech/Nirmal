@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 170 cases): **164 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 171 cases): **165 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -20,7 +20,15 @@ text/struct/droppable resizing Vec not claimed); generic bounded
 ਸੀਮਤਨਕਸ਼ਾ<K, V> HashMap cap-16 by-value (integer/ਅੱਖਰ keys,
 scalar/text/struct values, fail-closed full/missing/corrupt)
 added (v0.12-28; resizing generic HashMap and text/struct
-keys not claimed). Phase 5 hosted hooks landed:
+keys not claimed); keys not claimed); text/struct Vec extension (v0.12-30):
+raw-storage-copy resizing ਵਧਦੀਸੂਚੀ<T> for ਲਿਖਤ/struct T
+recorded blocked (scalar-only pointers/storage, no cast,
+ਜਾਂਚਬਦਲੀ numeric-only — bits unreachable), bounded
+alternative landed instead: chunked ਵੱਡੀਸੂਚੀ<T> cap-256
+by-value for copyable text/struct T (droppable T
+checker-rejected) plus concrete resizing ਲਿਖਤਵਧਦੀਸੂਚੀ
+over [ਲਿਖਤ; 8192] storage; resizing generic struct Vec
+and droppable elements not claimed. Phase 5 hosted hooks landed: Phase 5 hosted hooks landed:
 env/time/random/process builtins + lib/std wrappers,
 fail-closed, emitter parity (v0.12-07). Bounded
 multi-argument process spawning landed:
@@ -56,7 +64,7 @@ module with private/missing/ambiguous failing closed to null
 subdirectory/module following beyond the sibling scan,
 ਮਿਲਾਨ arm variant resolution, built-in ਨਤੀਜਾ/ਚੋਣਵਾਂ variants
 and an editor session not claimed. Formatter slice 4
-added (CI pending): brace-depth re-indentation
+added (CI green 559e1fa6): brace-depth re-indentation
 (4 spaces/level, v0.12-16) plus token-aware spacing —
 binary operators spaced, unary/borrow prefixes and
 generic angles tight, comma/semicolon/colon/dot/`::`
@@ -70,7 +78,7 @@ after a `}` followed by a statement/declaration, at
 the segment's brace indent, literal/comment-safe,
 continuations (`} ਨਹੀਂਤਾਂ {`, `};`/`},`/`})`, operator
 after `}`, trailing line comment, empty `;;`) never
-split, idempotent (v0.12-29, CI pending); unbalanced
+split, idempotent (v0.12-29, CI green 559e1fa6); unbalanced
 braces/parens/brackets, unterminated literal/comment
 or an unrecognized character falls back to the slice-3
 fail-safe (slice-1 normalization only), and an
@@ -127,7 +135,7 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
   file:line:akhar span/caret (checker errors samet, PR #12/#16 merged;
   `docs/DIAGNOSTICS.md`). Phase 2 corpus test har 22 code di
   reachability + Punjabi hint CI vich prove karda hai. Formatter slice 1+2+3+4
-  (v0.12-11, v0.12-16, v0.12-25, v0.12-29 CI pending:
+  (v0.12-11, v0.12-16, v0.12-25, v0.12-29 CI green 559e1fa6:
   whitespace normalization + brace-depth re-indentation +
   token-aware spacing + statement/declaration-per-line
   splitting, unbalanced file te slice-1 fallback) te LSP

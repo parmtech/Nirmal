@@ -8,8 +8,10 @@
 // element/key/value are ਪੂਰਨ੩੨ in slice 1; slice 2 (below)
 // adds the generic bounded ਸੂਚੀ<T> value container, and
 // slice 3 the resizing ਵਧਦੀਸੂਚੀ<T> for integer/ਅੱਖਰ scalar
-// T over ਆਕਾਰ(T), and slice 4 the generic bounded
-// ਸੀਮਤਨਕਸ਼ਾ<K, V> HashMap (docs/ALLOC-LIB.md).
+// T over ਆਕਾਰ(T), slice 4 the generic bounded
+// ਸੀਮਤਨਕਸ਼ਾ<K, V> HashMap, and slice 5 the chunked
+// bounded ਵੱਡੀਸੂਚੀ<T> (cap 256, text/struct T) plus the
+// concrete resizing ਲਿਖਤਵਧਦੀਸੂਚੀ (docs/ALLOC-LIB.md).
 // Every failure is explicit ਝੂਠ/-1, never a trap or a guessed
 // handle. Spellings PROPOSED.
 ਮੋਡੀਊਲ ਵੰਡਘਰ;
@@ -921,4 +923,295 @@
     }
     t.n = 0;
     ਵਾਪਸ t;
+}
+
+// ---- Text/struct Vec extension (slice 5, v0.12-30) ----
+// The resizing ਵਧਦੀਸੂਚੀ<T> above cannot be extended to
+// ਲਿਖਤ or plain-struct T by raw storage copy, and this
+// slice does not claim it can. Precise blocker, checked
+// in the compiler sources: raw pointers and references
+// take scalar inner types only (parser: "raw pointer
+// inner type must be a scalar"; checker raw_address
+// rejects ਲਿਖਤ/struct owners), so there is no *T, &T or
+// &ਬਦਲ T for text/struct T and no address-of for a T
+// value; ਯਾਦਵੰਡ returns ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> and there is
+// no pointer cast to *ਬਦਲ T; module storage elements
+// must be scalar (integer/float/ਤਰਕ/ਅੱਖਰ/ਲਿਖਤ), so no
+// [T; N] or [struct; N] heap exists; ਜਾਂਚਬਦਲੀ converts
+// only numeric/ਅੱਖਰ pairs, so a ਲਿਖਤ {ptr, i32} view or
+// a struct cannot be decomposed into heap cells or
+// rebuilt from them; and ਆਕਾਰ(T) gives a byte size, not
+// a way to read or write those bytes. Encoding text or
+// struct bits into ਪੂਰਨ੬੪ cells would therefore be
+// unsound to claim: the bits are unreachable. What is
+// sound today, and implemented below, is by-value copy
+// only: (a) ਵੱਡੀਸੂਚੀ<T>, a chunked bounded generic Vec
+// of capacity 256 (16 ਸੂਚੀ<T> chunks) for any copyable
+// T including ਲਿਖਤ and copyable plain structs, and
+// (b) ਲਿਖਤਵਧਦੀਸੂਚੀ, a concrete resizing Vec of ਲਿਖਤ
+// over dedicated [ਲਿਖਤ; 8192] module storage (ਲਿਖਤ is
+// the one non-numeric scalar storage element the
+// language allows), doubling with copy like ਵਧਦੀਸੂਚੀ.
+// A droppable (ਸਫਾਈ) T is rejected by the checker for
+// ਵੱਡੀਸੂਚੀ<T> exactly as for ਸੂਚੀ<T> (droppable
+// aggregates cannot nest by value, here transitively
+// through the chunk), so no element destructor is
+// skipped or run twice; destructor-correct droppable
+// elements and a resizing generic struct Vec remain
+// not claimed. ਲਿਖਤ elements are borrowed views in
+// both containers: the view is copied, the text bytes
+// are never owned, freed or written by the container,
+// and a popped/cleared/freed slot's stale view copy is
+// unreachable through the API. Spellings PROPOSED.
+ਬਣਤਰ ਵੱਡੀਸੂਚੀ<T> { c0: ਸੂਚੀ<T>, c1: ਸੂਚੀ<T>, c2: ਸੂਚੀ<T>, c3: ਸੂਚੀ<T>, c4: ਸੂਚੀ<T>, c5: ਸੂਚੀ<T>, c6: ਸੂਚੀ<T>, c7: ਸੂਚੀ<T>, c8: ਸੂਚੀ<T>, c9: ਸੂਚੀ<T>, c10: ਸੂਚੀ<T>, c11: ਸੂਚੀ<T>, c12: ਸੂਚੀ<T>, c13: ਸੂਚੀ<T>, c14: ਸੂਚੀ<T>, c15: ਸੂਚੀ<T>, n: ਪੂਰਨ੩੨ }
+
+// Chunk k of s (k in 0..15 at every call site; the
+// fallback chunk is unreachable there).
+ਕੰਮ ਵੱਡੀਸੂਚੀਖੰਡ<T>(s: ਵੱਡੀਸੂਚੀ<T>, k: ਪੂਰਨ੩੨) -> ਸੂਚੀ<T> {
+    ਜੇ k == 0 { ਵਾਪਸ s.c0; }
+    ਜੇ k == 1 { ਵਾਪਸ s.c1; }
+    ਜੇ k == 2 { ਵਾਪਸ s.c2; }
+    ਜੇ k == 3 { ਵਾਪਸ s.c3; }
+    ਜੇ k == 4 { ਵਾਪਸ s.c4; }
+    ਜੇ k == 5 { ਵਾਪਸ s.c5; }
+    ਜੇ k == 6 { ਵਾਪਸ s.c6; }
+    ਜੇ k == 7 { ਵਾਪਸ s.c7; }
+    ਜੇ k == 8 { ਵਾਪਸ s.c8; }
+    ਜੇ k == 9 { ਵਾਪਸ s.c9; }
+    ਜੇ k == 10 { ਵਾਪਸ s.c10; }
+    ਜੇ k == 11 { ਵਾਪਸ s.c11; }
+    ਜੇ k == 12 { ਵਾਪਸ s.c12; }
+    ਜੇ k == 13 { ਵਾਪਸ s.c13; }
+    ਜੇ k == 14 { ਵਾਪਸ s.c14; }
+    ਜੇ k == 15 { ਵਾਪਸ s.c15; }
+    ਵਾਪਸ s.c0;
+}
+// s with chunk k replaced (k in 0..15 at call sites).
+ਕੰਮ ਵੱਡੀਸੂਚੀਖੰਡਰੱਖੋ<T>(s: ਵੱਡੀਸੂਚੀ<T>, k: ਪੂਰਨ੩੨, chunk: ਸੂਚੀ<T>) -> ਵੱਡੀਸੂਚੀ<T> {
+    ਬਦਲ t = s;
+    ਜੇ k == 0 { t.c0 = chunk; }
+    ਜੇ k == 1 { t.c1 = chunk; }
+    ਜੇ k == 2 { t.c2 = chunk; }
+    ਜੇ k == 3 { t.c3 = chunk; }
+    ਜੇ k == 4 { t.c4 = chunk; }
+    ਜੇ k == 5 { t.c5 = chunk; }
+    ਜੇ k == 6 { t.c6 = chunk; }
+    ਜੇ k == 7 { t.c7 = chunk; }
+    ਜੇ k == 8 { t.c8 = chunk; }
+    ਜੇ k == 9 { t.c9 = chunk; }
+    ਜੇ k == 10 { t.c10 = chunk; }
+    ਜੇ k == 11 { t.c11 = chunk; }
+    ਜੇ k == 12 { t.c12 = chunk; }
+    ਜੇ k == 13 { t.c13 = chunk; }
+    ਜੇ k == 14 { t.c14 = chunk; }
+    ਜੇ k == 15 { t.c15 = chunk; }
+    ਵਾਪਸ t;
+}
+// Structural validity: outer count in 0..=256 and every
+// chunk count exactly the share of the outer count that
+// falls in that chunk (full chunks before, one partial,
+// empty after). A hand-written outer or chunk count
+// that disagrees is corrupt and fails closed everywhere.
+ਕੰਮ ਵੱਡੀਸੂਚੀਠੀਕ<T>(s: ਵੱਡੀਸੂਚੀ<T>) -> ਤਰਕ {
+    ਜੇ s.n < 0 || s.n > 256 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < 16 {
+        ਬਦਲ expected = s.n - k * 16;
+        ਜੇ expected > 16 { expected = 16; }
+        ਜੇ expected < 0 { expected = 0; }
+        ਜੇ ਸੂਚੀਗਿਣਤੀ<T>(ਵੱਡੀਸੂਚੀਖੰਡ<T>(s, k)) != expected { ਵਾਪਸ ਝੂਠ; }
+        k = k + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// ਵੱਡੀਸੂਚੀਬਣਾਓ(filler): empty list; filler fills the
+// unused slots (generic code cannot fabricate a T) and
+// is never returned for an index >= count.
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਬਣਾਓ<T>(filler: T) -> ਵੱਡੀਸੂਚੀ<T> {
+    ਰੱਖ chunk = ਸੂਚੀਬਣਾਓ<T>(filler);
+    ਵਾਪਸ ਵੱਡੀਸੂਚੀ<T> { c0: chunk, c1: chunk, c2: chunk, c3: chunk, c4: chunk, c5: chunk, c6: chunk, c7: chunk, c8: chunk, c9: chunk, c10: chunk, c11: chunk, c12: chunk, c13: chunk, c14: chunk, c15: chunk, n: 0 };
+}
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ 256;
+}
+// Count, or -1 when the stored value is corrupt.
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਗਿਣਤੀ<T>(s: ਵੱਡੀਸੂਚੀ<T>) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਵੱਡੀਸੂਚੀਠੀਕ<T>(s) { ਵਾਪਸ -1; }
+    ਵਾਪਸ s.n;
+}
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਹੈ<T>(s: ਵੱਡੀਸੂਚੀ<T>, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਵੱਡੀਸੂਚੀਠੀਕ<T>(s) && i >= 0 && i < s.n;
+}
+// Append; unchanged when full (count == 256) or corrupt.
+// Value semantics: the argument is unchanged.
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਪਾਓ<T>(s: ਵੱਡੀਸੂਚੀ<T>, v: T) -> ਵੱਡੀਸੂਚੀ<T> {
+    ਜੇ !ਵੱਡੀਸੂਚੀਠੀਕ<T>(s) || s.n >= 256 { ਵਾਪਸ s; }
+    ਰੱਖ k = s.n / 16;
+    ਬਦਲ t = ਵੱਡੀਸੂਚੀਖੰਡਰੱਖੋ<T>(s, k, ਸੂਚੀਪਾਓ<T>(ਵੱਡੀਸੂਚੀਖੰਡ<T>(s, k), v));
+    t.n = t.n + 1;
+    ਵਾਪਸ t;
+}
+// Element, or fallback when out of range / corrupt.
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਲਓ<T>(s: ਵੱਡੀਸੂਚੀ<T>, i: ਪੂਰਨ੩੨, fallback: T) -> T {
+    ਜੇ !ਵੱਡੀਸੂਚੀਹੈ<T>(s, i) { ਵਾਪਸ fallback; }
+    ਵਾਪਸ ਸੂਚੀਲਓ<T>(ਵੱਡੀਸੂਚੀਖੰਡ<T>(s, i / 16), i % 16, fallback);
+}
+// Replace; unchanged when out of range / corrupt.
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਰੱਖੋ<T>(s: ਵੱਡੀਸੂਚੀ<T>, i: ਪੂਰਨ੩੨, v: T) -> ਵੱਡੀਸੂਚੀ<T> {
+    ਜੇ !ਵੱਡੀਸੂਚੀਹੈ<T>(s, i) { ਵਾਪਸ s; }
+    ਰੱਖ k = i / 16;
+    ਵਾਪਸ ਵੱਡੀਸੂਚੀਖੰਡਰੱਖੋ<T>(s, k, ਸੂਚੀਰੱਖੋ<T>(ਵੱਡੀਸੂਚੀਖੰਡ<T>(s, k), i % 16, v));
+}
+// Pop last; unchanged when empty / corrupt. The stale
+// slot copy stays unreachable through this API.
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਕੱਢੋ<T>(s: ਵੱਡੀਸੂਚੀ<T>) -> ਵੱਡੀਸੂਚੀ<T> {
+    ਜੇ !ਵੱਡੀਸੂਚੀਠੀਕ<T>(s) || s.n == 0 { ਵਾਪਸ s; }
+    ਰੱਖ k = (s.n - 1) / 16;
+    ਬਦਲ t = ਵੱਡੀਸੂਚੀਖੰਡਰੱਖੋ<T>(s, k, ਸੂਚੀਕੱਢੋ<T>(ਵੱਡੀਸੂਚੀਖੰਡ<T>(s, k)));
+    t.n = t.n - 1;
+    ਵਾਪਸ t;
+}
+// Clear; unchanged when corrupt (fail closed, no repair).
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਸਾਫ਼<T>(s: ਵੱਡੀਸੂਚੀ<T>) -> ਵੱਡੀਸੂਚੀ<T> {
+    ਜੇ !ਵੱਡੀਸੂਚੀਠੀਕ<T>(s) { ਵਾਪਸ s; }
+    ਬਦਲ t = s;
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < 16 {
+        t = ਵੱਡੀਸੂਚੀਖੰਡਰੱਖੋ<T>(t, k, ਸੂਚੀਸਾਫ਼<T>(ਵੱਡੀਸੂਚੀਖੰਡ<T>(t, k)));
+        k = k + 1;
+    }
+    t.n = 0;
+    ਵਾਪਸ t;
+}
+
+// ---- Resizing Vec of ਲਿਖਤ: ਲਿਖਤਵਧਦੀਸੂਚੀ (slice 5) ----
+// Concrete (not generic) resizing Vec over dedicated
+// text storage: 8 instances, handle = index (-1 on
+// failure), initial capacity 4, doubling resize with
+// copy of the borrowed views, explicit ਝੂਠ/-1 on
+// invalid handle, full text heap or block-table
+// exhaustion, Vec unchanged on a failed push. The
+// text heap is 8192 ਲਿਖਤ cells; freed regions may be
+// reused by a later Vec (same discipline as ਵੈਕ), so a
+// stale handle can alias a later Vec and a freed
+// region's stale views may be overwritten. Spellings
+// PROPOSED.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਢੇਰ: [ਲਿਖਤ; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਬਲਾਕਥਾਂ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਬਲਾਕਆਕਾਰ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਬਲਾਕਵਰਤ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਬਲਾਕਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਵਧਥਾਂ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਵਧਲੰਬਾਈ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਵਧਸਮਰੱਥਾ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਵਧਚਾਲੂ: [ਪੂਰਨ੩੨; 8];
+
+// First-fit region of cells in the text heap, or -1.
+ਕੰਮ ਲਿਖਤਵੰਡਕਰੋ(cells: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ cells <= 0 || cells > 8192 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0] {
+        ਜੇ ਲਿਖਤਬਲਾਕਵਰਤ[i] == 0 && ਲਿਖਤਬਲਾਕਆਕਾਰ[i] >= cells {
+            ਲਿਖਤਬਲਾਕਵਰਤ[i] = 1;
+            ਵਾਪਸ ਲਿਖਤਬਲਾਕਥਾਂ[i];
+        }
+        i = i + 1;
+    }
+    ਜੇ ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0] >= 64 { ਵਾਪਸ -1; }
+    ਬਦਲ used = 0;
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0] {
+        ਜੇ ਲਿਖਤਬਲਾਕਥਾਂ[j] + ਲਿਖਤਬਲਾਕਆਕਾਰ[j] > used { used = ਲਿਖਤਬਲਾਕਥਾਂ[j] + ਲਿਖਤਬਲਾਕਆਕਾਰ[j]; }
+        j = j + 1;
+    }
+    ਜੇ used > 8192 - cells { ਵਾਪਸ -1; }
+    ਲਿਖਤਬਲਾਕਥਾਂ[ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0]] = used;
+    ਲਿਖਤਬਲਾਕਆਕਾਰ[ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0]] = cells;
+    ਲਿਖਤਬਲਾਕਵਰਤ[ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0]] = 1;
+    ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0] = ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0] + 1;
+    ਵਾਪਸ used;
+}
+ਕੰਮ ਲਿਖਤਵੰਡਛੱਡੋ(offset: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0] {
+        ਜੇ ਲਿਖਤਬਲਾਕਥਾਂ[i] == offset && ਲਿਖਤਬਲਾਕਵਰਤ[i] == 1 {
+            ਲਿਖਤਬਲਾਕਵਰਤ[i] = 0;
+            ਵਾਪਸ ਸੱਚ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਠੀਕ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ h >= 0 && h < 8 && ਲਿਖਤਵਧਚਾਲੂ[h] == 1;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਬਣਾਓ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h = 0;
+    ਜਦਤੱਕ h < 8 && ਲਿਖਤਵਧਚਾਲੂ[h] == 1 { h = h + 1; }
+    ਜੇ h >= 8 { ਵਾਪਸ -1; }
+    ਰੱਖ offset = ਲਿਖਤਵੰਡਕਰੋ(4);
+    ਜੇ offset < 0 { ਵਾਪਸ -1; }
+    ਲਿਖਤਵਧਥਾਂ[h] = offset;
+    ਲਿਖਤਵਧਲੰਬਾਈ[h] = 0;
+    ਲਿਖਤਵਧਸਮਰੱਥਾ[h] = 4;
+    ਲਿਖਤਵਧਚਾਲੂ[h] = 1;
+    ਵਾਪਸ h;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਗਿਣਤੀ(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਸੂਚੀਠੀਕ(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਲਿਖਤਵਧਲੰਬਾਈ[h];
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਸਮਰੱਥਾਗਿਣਤੀ(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਸੂਚੀਠੀਕ(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਲਿਖਤਵਧਸਮਰੱਥਾ[h];
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਪਾਓ(h: ਪੂਰਨ੩੨, v: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਸੂਚੀਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਲਿਖਤਵਧਲੰਬਾਈ[h] >= ਲਿਖਤਵਧਸਮਰੱਥਾ[h] {
+        ਰੱਖ ਨਵੀਂਸਮਰੱਥਾ = ਲਿਖਤਵਧਸਮਰੱਥਾ[h] * 2;
+        ਜੇ ਨਵੀਂਸਮਰੱਥਾ > 8192 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ ਨਵੀਂਥਾਂ = ਲਿਖਤਵੰਡਕਰੋ(ਨਵੀਂਸਮਰੱਥਾ);
+        ਜੇ ਨਵੀਂਥਾਂ < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ਲਿਖਤਵਧਲੰਬਾਈ[h] {
+            ਲਿਖਤਢੇਰ[ਨਵੀਂਥਾਂ + i] = ਲਿਖਤਢੇਰ[ਲਿਖਤਵਧਥਾਂ[h] + i];
+            i = i + 1;
+        }
+        ਜੇ !ਲਿਖਤਵੰਡਛੱਡੋ(ਲਿਖਤਵਧਥਾਂ[h]) {
+            ਜੇ ਲਿਖਤਵੰਡਛੱਡੋ(ਨਵੀਂਥਾਂ) {}
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਲਿਖਤਵਧਥਾਂ[h] = ਨਵੀਂਥਾਂ;
+        ਲਿਖਤਵਧਸਮਰੱਥਾ[h] = ਨਵੀਂਸਮਰੱਥਾ;
+    }
+    ਲਿਖਤਢੇਰ[ਲਿਖਤਵਧਥਾਂ[h] + ਲਿਖਤਵਧਲੰਬਾਈ[h]] = v;
+    ਲਿਖਤਵਧਲੰਬਾਈ[h] = ਲਿਖਤਵਧਲੰਬਾਈ[h] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਹੈ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਲਿਖਤਵਧਦੀਸੂਚੀਠੀਕ(h) && i >= 0 && i < ਲਿਖਤਵਧਲੰਬਾਈ[h];
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਲਓ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, fallback: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਸੂਚੀਹੈ(h, i) { ਵਾਪਸ fallback; }
+    ਵਾਪਸ ਲਿਖਤਢੇਰ[ਲਿਖਤਵਧਥਾਂ[h] + i];
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਰੱਖੋ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, v: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਸੂਚੀਹੈ(h, i) { ਵਾਪਸ ਝੂਠ; }
+    ਲਿਖਤਢੇਰ[ਲਿਖਤਵਧਥਾਂ[h] + i] = v;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਕੱਢੋ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਸੂਚੀਠੀਕ(h) || ਲਿਖਤਵਧਲੰਬਾਈ[h] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਲਿਖਤਵਧਲੰਬਾਈ[h] = ਲਿਖਤਵਧਲੰਬਾਈ[h] - 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਸਾਫ਼(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਸੂਚੀਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਲਿਖਤਵਧਲੰਬਾਈ[h] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਛੱਡੋ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਸੂਚੀਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਲਿਖਤਵਧਚਾਲੂ[h] = 0;
+    ਵਾਪਸ ਲਿਖਤਵੰਡਛੱਡੋ(ਲਿਖਤਵਧਥਾਂ[h]);
 }
