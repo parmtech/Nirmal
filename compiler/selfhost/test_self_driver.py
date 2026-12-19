@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         "ਕੰਮ ਅੰਦਰਲਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + 1; }\n"
         "ਕੰਮ ਨਤੀਜਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅੰਦਰਲਾ(x) + 1; }\n"
         "ਕੰਮ ਦੂਜਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x - 2; }\n"
-        "ਕੰਮ ਗ਼ਲਤ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }\n", encoding="utf-8")
+        "ਕੰਮ ਗ਼ਲਤ(x: ਤਰਕ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }\n", encoding="utf-8")
     exports = ("--export", "ਨਤੀਜਾ=plus_two", "--export", "ਦੂਜਾ=minus_two")
     exported_ir = compile("emit-ir", callbacks, None, *exports).stdout
     assert b"define i32 @nirmal_export_plus_two" in exported_ir
