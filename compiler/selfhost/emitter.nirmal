@@ -1504,16 +1504,31 @@
     }
     ਵਾਪਸ ਸੱਚ;
 }
-// v0.12-36 raw coercion, sirf ਲਿਖਤ/plain-ਬਣਤਰ inner
-// layi: &x/&ਬਦਲ x factor reference-band code dinda hai,
-// exact raw expected type te eh ohnu raw code bana dinda
-// hai ate borrow-owner register saaf kar dinda hai (raw
-// holder borrow nahi rakhda, stage0 barabar). Shared ton
-// exclusive upgrade reject hai. Wapas: 1 = coercion
-// hoyi, 0 = pehlan hi barabar, -1 = mismatch.
+// v0.12-36 raw coercion: &x/&ਬਦਲ x factor (ਲਿਖਤ/plain-
+// ਬਣਤਰ inner) reference-band code dinda hai, exact raw
+// expected type te eh ohnu raw code bana dinda hai ate
+// borrow-owner register saaf kar dinda hai (raw holder
+// borrow nahi rakhda, stage0 barabar). *ਬਦਲ T -> *T
+// downgrade (har inner, sirf mut bit 1 -> 0) vi ethe
+// hunda hai taan assign/field/payload/compare/arg stage0
+// barabar rehan; declaration coercion pehlan ton hi
+// downgrade karda si. Shared ton exclusive upgrade
+// reject hai. Wapas: 1 = coercion hoyi, 0 = pehlan hi
+// barabar, -1 = mismatch.
 ਕੰਮ ਕੱਚਾਬਦਲੀ(ਉਮੀਦਕੋਡ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ ਆਖਰੀਕਿਸਮ[0] == ਉਮੀਦਕੋਡ { ਵਾਪਸ 0; }
     ਜੇ ਉਮੀਦਕੋਡ < 2000 || ਉਮੀਦਕੋਡ >= 3000 { ਵਾਪਸ -1; }
+    ਜੇ ਆਖਰੀਕਿਸਮ[0] >= 2000 && ਆਖਰੀਕਿਸਮ[0] < 3000 {
+        ਜੇ (ਆਖਰੀਕਿਸਮ[0] - 2000) / 2 != (ਉਮੀਦਕੋਡ - 2000) / 2
+            || ਉਮੀਦਕੋਡ - (ਉਮੀਦਕੋਡ / 2) * 2 == 1
+            || ਆਖਰੀਕਿਸਮ[0] - (ਆਖਰੀਕਿਸਮ[0] / 2) * 2 == 0 {
+            ਵਾਪਸ -1;
+        }
+        ਆਖਰੀਕਿਸਮ[0] = ਉਮੀਦਕੋਡ;
+        ਉਧਾਰਮਾਲਕਰਜਿ[0] = 0;
+        ਉਧਾਰਮਾਪਾਰਜਿ[0] = 0;
+        ਵਾਪਸ 1;
+    }
     ਜੇ ਆਖਰੀਕਿਸਮ[0] < 1000 || ਆਖਰੀਕਿਸਮ[0] >= 2000 {
         ਵਾਪਸ -1;
     }

@@ -2574,8 +2574,9 @@ impl<'a> Body<'a> {
     }
 
     fn expr_ctx(&mut self, expr: &Expr, expected: Option<Ty>) -> Result<Ty, String> {
-        // Pointer coercions driven by context. Reference -> raw and
-        // address-of -> raw are safe; raw -> reference is the unsafe
+        // Pointer coercions driven by context. Reference -> raw,
+        // address-of -> raw and *ਬਦਲ T -> *T downgrade are safe;
+        // raw -> reference is the unsafe
         // contract (alignment/liveness are the caller's obligation,
         // v0.4-20) and shared -> exclusive is never allowed.
         if let Some(want) = expected.filter(|t| t.is_raw()) {
@@ -2596,6 +2597,23 @@ impl<'a> Body<'a> {
                                 spelling(ty)
                             ));
                         }
+                        return Ok(want);
+                    }
+                    // *ਬਦਲ T -> *T downgrade (same inner, any
+                    // scalar/ਲਿਖਤ/plain-ਬਣਤਰ inner): giving up
+                    // write access through the copy is sound
+                    // and needs no ਅਸੁਰੱਖਿਅਤ, exactly like
+                    // &ਬਦਲ x in a *T context. The reverse
+                    // shared -> exclusive upgrade falls through
+                    // to the ordinary exact-type mismatch. The
+                    // self-hosted emitter's declaration coercion
+                    // already accepted this; the checker was
+                    // the odd one out (v0.12-36).
+                    if ty.is_exclusive_ptr()
+                        && ty.is_raw()
+                        && !want.is_exclusive_ptr()
+                        && ty.raw_inner() == want.raw_inner()
+                    {
                         return Ok(want);
                     }
                 }
@@ -5036,6 +5054,33 @@ mod tests {
              ਕੰਮ ਵੇਖੋ(p: *ਬਾਹਰ) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = *p; ਵਾਪਸ v.inner.x; } } \
              ਕੰਮ ਦੇਓ(p: *ਬਦਲ ਡੱਬਾ<ਪੂਰਨ੩੨>) -> *ਬਦਲ ਡੱਬਾ<ਪੂਰਨ੩੨> { ਵਾਪਸ p; } \
              ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+        );
+        // *ਬਦਲ T -> *T downgrade of a raw binding is safe in
+        // every context position (bind above, assign, argument,
+        // return), for aggregate and scalar inners alike; the
+        // shared -> exclusive upgrade still rejects.
+        valid(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਵੇਖੋ(p: *ਬਿੰਦੂ) -> *ਬਿੰਦੂ { ਵਾਪਸ p; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਬਦਲ b = ਬਿੰਦੂ { x: 42 }; \
+                 ਬਦਲ q: *ਬਿੰਦੂ = ਖਾਲੀਪਤਾ; \
+                 ਅਸੁਰੱਖਿਅਤ { \
+                     ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ = &ਬਦਲ b; \
+                     q = p; \
+                     ਰੱਖ r = ਵੇਖੋ(p); \
+                     ਜੇ r == ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; } \
+                     ਰੱਖ v = *q; \
+                     ਵਾਪਸ v.x; \
+                 } \
+             }",
+        );
+        valid(
+            "ਕੰਮ f(p: *ਬਦਲ ਪੂਰਨ੩੨) -> *ਪੂਰਨ੩੨ { ਰੱਖ q: *ਪੂਰਨ੩੨ = p; ਜੇ q == ਖਾਲੀਪਤਾ { ਵਾਪਸ q; } ਵਾਪਸ p; }",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਿੰਦੂ) { ਰੱਖ q: *ਬਦਲ ਬਿੰਦੂ = p; }",
+            "type mismatch",
         );
         // Address-of aggregate/text outside unsafe rejects;
         // scalar address-of stays safe (v04 test above).

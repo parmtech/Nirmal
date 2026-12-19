@@ -3069,6 +3069,10 @@ def main():
         # return dono-reject. Safe &ਬਣਤਰ/&ਲਿਖਤ borrow-text/
         # borrow-struct vich haje vi reject hai.
         "raw-struct-ptr": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n" + M % "ਬਦਲ b=ਬਿੰਦੂ{x:40,y:1}; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ=&ਬਦਲ b; ਰੱਖ q: *ਬਿੰਦੂ=p; ਜੇ q==ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; } *p=ਬਿੰਦੂ{x:40,y:2}; ਰੱਖ r=p+1; ਰੱਖ v=*(r-1); ਵਾਪਸ v.x+v.y; }",
+        # *ਬਦਲ T -> *T downgrade assign/arg vich vi (bind
+        # raw-struct-ptr vich hai); upgrade dono-reject.
+        "raw-struct-ptr-downgrade": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\nਕੰਮ ਵੇਖੋ(p: *ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v=*p; ਵਾਪਸ v.x+v.y; } }\n" + M % "ਬਦਲ b=ਬਿੰਦੂ{x:40,y:2}; ਬਦਲ q: *ਬਿੰਦੂ=ਖਾਲੀਪਤਾ; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ=&ਬਦਲ b; q=p; ਜੇ q==ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; } ਵਾਪਸ ਵੇਖੋ(p); }",
+        "raw-struct-ptr-upgrade": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n" + M % "ਰੱਖ q: *ਬਿੰਦੂ=ਖਾਲੀਪਤਾ; ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ=q; ਵਾਪਸ 42;",
         "raw-text-ptr": M % "ਬਦਲ t=\"ਅ\"; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਲਿਖਤ=&ਬਦਲ t; *p=\"ਪੰ\"; ਰੱਖ u=*p; ਜੇ ਲੰਬਾਈ(u)!=6 { ਵਾਪਸ 1; } ਜੇ t!=\"ਪੰ\" { ਵਾਪਸ 2; } ਵਾਪਸ 42; }",
         "raw-struct-param": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\nਕੰਮ ਲਿਖੋ(p: *ਬਦਲ ਬਿੰਦੂ, v: ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { *p=v; } }\n" + M % "ਬਦਲ b=ਬਿੰਦੂ{x:1,y:1}; ਅਸੁਰੱਖਿਅਤ { ਲਿਖੋ(&ਬਦਲ b, ਬਿੰਦੂ{x:40,y:2}); } ਵਾਪਸ b.x+b.y;",
         "raw-struct-field": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\nਬਣਤਰ ਧਾਰਕ { p: *ਬਦਲ ਬਿੰਦੂ }\n" + M % "ਬਦਲ b=ਬਿੰਦੂ{x:40,y:1}; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ h=ਧਾਰਕ{p: &ਬਦਲ b}; ਰੱਖ p=h.p; *p=ਬਿੰਦੂ{x:40,y:2}; } ਵਾਪਸ b.x+b.y;",
@@ -3191,7 +3195,8 @@ def main():
                   "raw-struct-shared-write",
                   "raw-struct-return-addr", "raw-drop-addr",
                   "raw-struct-immutable-mut",
-                  "raw-struct-arith-outside-unsafe"}
+                  "raw-struct-arith-outside-unsafe",
+                  "raw-struct-ptr-upgrade"}
     def _synth_bor_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item
