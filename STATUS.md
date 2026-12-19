@@ -61,6 +61,33 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
 
 - Copy scalar semantics (v0.4-03), debug/release synchronization behavior (v0.6-20),
   lock/interrupt context restrictions (v0.7-12), debug/release kernel behavior (v0.7-20).
+
+### Phase 2 partial decisions (2026-12-19)
+
+Conformance score unchanged: **127 covered, 8 partial, 0 deferred.**
+Scope-out below means excluded from the Phase 2 exit gate with a stated
+reason — it does **not** turn a partial into covered, and no unproven
+claim is made. The TSV rows stay `partial` until real evidence lands.
+
+Scoped out of Phase 2 exit (evidence needs people/hardware CI cannot supply):
+
+- **v0.10-01, v0.10-02, v0.10-03, v0.10-07, v0.10-17** (per-boli OPEN
+  intent, Pothohari/Jhangochi + Hindko/Saraiki tracks, script equivalence,
+  negation in every variant, held-out speakers/regions): fixture/harness
+  evidence stands as recorded in the TSV, but coverage requires
+  native-speaker verification and held-out native corpora. No dialect
+  coverage claim until that intake exists.
+- **v0.6-20** (debug/release synchronization): mock-device and
+  O0/O2/O3 emulator evidence stands as recorded in the TSV; the remaining
+  gap is real-device MMIO behavior, which needs physical hardware.
+
+Not scoped out — CI can prove these, they stay Phase 2 work:
+
+- **v0.7-12** (lock/interrupt context restrictions): general locks remain
+  open; restriction enforcement/tests are CI-provable and still owed.
+- **v0.7-20** (debug/release kernel behavior under emulator): O0/O2
+  objects are built with the release compiler today; debug-compiler
+  kernel evidence at O0/O2 is CI-provable and still owed.
 - Exports sirf i32→i32; symbol naam `nirmal_fn_N` provisional; text view `{ptr, i32}`.
 - `--single-core` plain storage layi workaround hai; threaded storage atomic-only hai (v0.4-19), captures/channels/locks hale design ne.
 
