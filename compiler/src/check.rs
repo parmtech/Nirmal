@@ -1721,7 +1721,21 @@ impl<'a> Body<'a> {
                     stops = all_stop;
                 }
                 Stmt::Eval(value) => {
-                    self.expr(value)?;
+                    let ty = self.expr(value)?;
+                    // E146: a bare droppable temporary statement is
+                    // rejected — the discarded owner would be
+                    // destroyed here and again at scope exit (or
+                    // leak). Previously stage0 accepted it and the
+                    // wrong drop symbol failed the link instead;
+                    // the emitter already rejected it.
+                    if matches!(ty, Ty::Struct(i)
+                        if self.structs.get(i as usize).is_some_and(|d| d.has_drop))
+                    {
+                        return Err(
+                            "bare droppable temporary statement is not allowed; bind it with ਰੱਖ or pass it to a function (E146)"
+                                .into(),
+                        );
+                    }
                     // A discarded DMA completion consumes its token
                     // and ends the borrow; a discarded transfer
                     // consumes the reference and keeps the owner
@@ -3796,6 +3810,20 @@ mod tests {
             "duplicate",
         );
         reject("ਸਫਾਈ ਕੰਮ ਅਣਜਾਣ(ਆਪ: ਅਣਜਾਣ) {}", "unknown struct");
+        // E146: bare droppable temporary / owner statement
+        // rejected (emitter parity); binding it is fine.
+        reject(
+            "ਬਣਤਰ ਸ { x: ਪੂਰਨ੩੨ }
+             ਸਫਾਈ ਕੰਮ ਸ(ਆਪ: ਸ) {}
+             ਕੰਮ f() { ਸ { x: 1 }; }",
+            "bare droppable",
+        );
+        reject(
+            "ਬਣਤਰ ਸ { x: ਪੂਰਨ੩੨ }
+             ਸਫਾਈ ਕੰਮ ਸ(ਆਪ: ਸ) {}
+             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਸ { x: 1 }; a; ਵਾਪਸ a.x; }",
+            "bare droppable",
+        );
         // Plain ਬਣਤਰ without ਸਫਾਈ stays copyable.
         valid(
             "ਬਣਤਰ ਸ { x: ਪੂਰਨ੩੨ }

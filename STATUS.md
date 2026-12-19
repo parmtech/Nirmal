@@ -97,7 +97,10 @@ Not scoped out — CI can prove these, they stay Phase 2 work:
   reject — ohna da C ABI defined nahi, guess banned. Native backend
   export hale sirf i32→i32 wrapper samajhda hai; hor scalar signature
   native path te fail-closed reject hunde ne, LLVM path te chalde ne. Symbol naam
-  `nirmal_fn_N` provisional; text view `{ptr, i32}`.
+  stable hai (Phase 2): har function `nirmal_x<hex-of-UTF8-name>`,
+  declaration order ton azad; provisional `nirmal_fn_N` gaya.
+  Selfhost emitter de internal `@fN`/`@pub<hash>` naam hale ohde
+  apne ne (link-visible nahi). Text view `{ptr, i32}`.
 - `--single-core` plain storage layi workaround hai; threaded storage atomic-only hai (v0.4-19), captures/channels/locks hale design ne.
 
 ## Sirf design hai (baneya nahi)
