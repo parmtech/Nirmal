@@ -64,3 +64,4 @@ partition-race.nirmal	-	error	race on one partition
 quota.nirmal	ਮੁੱਖ	exit	42
 tail-call.nirmal	ਮੁੱਖ	exit	42
 mmio-mock.nirmal	ਮੁੱਖ	exit	42
+inline-asm.nirmal	ਮੁੱਖ	exit	42

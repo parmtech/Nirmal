@@ -1,0 +1,16 @@
+// Phase 3 constrained inline assembly: allowlisted templates
+// only, unsafe boundary, typed rdtsc result. Exit 42.
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ t1: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ t2: ਕੁਦਰਤੀ੬੪ = 0;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਅਸੈਂਬਲੀ("pause");
+        ਅਸੈਂਬਲੀ("mfence");
+        ਅਸੈਂਬਲੀ("lfence");
+        ਅਸੈਂਬਲੀ("sfence");
+        t1 = ਅਸੈਂਬਲੀ("rdtsc");
+        t2 = ਅਸੈਂਬਲੀਕਰੋ("rdtsc");
+    }
+    ਜੇ t2 < t1 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 42;
+}
