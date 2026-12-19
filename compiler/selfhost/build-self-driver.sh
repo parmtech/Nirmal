@@ -43,6 +43,7 @@ if [ -z "$backend_seed" ]; then
         "$compiler/native/kernel-shims-x86-64.nirmal" "$compiler/native/backend-hosted.nirmal" \
         --driver-strict --single-core --extern-symbol native_byte=putchar --extern-symbol native_flush=fflush \
         > "$owned_backend_ir" || status=$?
+    if [ "$status" != 42 ]; then cat "$owned_backend_ir" >&2; fi
     test "$status" = 42
     "$clang" -O2 "$owned_backend_ir" "$out/nirmal-host-io.o" -o "$owned_backend"
     backend_seed=$owned_backend

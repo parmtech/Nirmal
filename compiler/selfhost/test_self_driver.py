@@ -1340,7 +1340,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         [second_kit / "nirmal-native", emitter_module, "--emit-object", "--with-entry"],
         env=native_env, capture_output=True, timeout=30,
     )
-    assert emitter_object.returncode == 0 and emitter_object.stdout.startswith(b"\x7fELF"), emitter_object.stderr
+    assert emitter_object.returncode == 0 and emitter_object.stdout.startswith(b"\x7fELF"), (emitter_object.returncode, emitter_object.stderr, len(emitter_object.stdout))
 
     # The hosted object delegates process startup and exit to a Nirmal caller.
     rebuilt_backend = second_kit / "nirmal-native"
@@ -2432,7 +2432,8 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     sparse = subprocess.run([native_backend, sparse_names], env=native_env, capture_output=True, timeout=10)
     assert normal.returncode == sparse.returncode == 0 and sparse.stdout == normal.stdout
     overlong_name = work / "native-overlong-name.ll"
-    overlong_name.write_bytes(private_ir.replace(b"%v0", b"%vzzzzzzzz"))
+    first_local = re.search(rb"%v[0-9a-z]+", private_ir).group(0)
+    overlong_name.write_bytes(private_ir.replace(first_local, b"%vzzzzzzzz"))
     refused = subprocess.run([native_backend, overlong_name], env=native_env, capture_output=True, timeout=10)
     assert refused.returncode == 2 and not refused.stdout
 
@@ -2469,7 +2470,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         execute(direct, expected)
         execute(reference, expected)
 
-    for depth, value, expected in ((14, 42, 42), (14, 9, 10), (32, 42, 42), (33, 42, None)):
+    for depth, value, expected in ((14, 42, 42), (14, 9, 10), (63, 63, 42), (64, 64, None)):
         source = work / f"native-branch-depth-{depth}-{value}.nirmal"
         source.write_text(
             "ਕੰਮ choose(value: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
