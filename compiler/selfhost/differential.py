@@ -5347,10 +5347,10 @@ def main():
              [str(emitter), str(crev_src)] + crev_bindings,
              42, [])]:
         crev_rc, crev_ir = run(crev_cmd)
+        crev_missing = [n for n in crev_needles
+                        if n not in crev_ir]
         crev_ir_ok = bool(crev_ir) and (
-            crev_label == "stage0" or all(
-                needle in crev_ir
-                for needle in crev_needles))
+            crev_label == "stage0" or not crev_missing)
         for crev_opt in ("-O0", "-O2"):
             crev_ll = crev_dir / f"{crev_label}.ll"
             crev_ll.write_bytes(crev_ir)
@@ -5377,7 +5377,8 @@ def main():
                     f"cabi-reverse/{crev_label}{crev_opt}: "
                     f"emit={crev_rc} ir_ok={crev_ir_ok} "
                     f"clang={crev_clang_rc} "
-                    f"run={crev_run_rc} want=42")
+                    f"run={crev_run_rc} want=42 "
+                    f"missing={crev_missing!r}")
     crev_rejects = [
         ("bool-field",
          "ਸੀਬਣਤਰ b { x: ਤਰਕ }\n"
