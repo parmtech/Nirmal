@@ -4871,3 +4871,4 @@ hoya, ikalla rerun pass).
 - E172 deferred pehlan/magron sequence har script stage0+selfhost, corpus 534 -> 546, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E173 deferred pichhle/pichhla previous-time har script stage0+selfhost, corpus 546 -> 558, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
 - E174 deferred aunde/aunda upcoming-time har script stage0+selfhost, corpus 558 -> 570, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
+- E175 deferred ajjkalh/ajjkal nowadays har script stage0+selfhost, corpus 570 -> 582, Abstain act kadey nahi; conformance 127/8/0 of 135 partial native pending.
