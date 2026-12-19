@@ -6,30 +6,30 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ code: [ਕੁਦਰਤੀ੮; 1048576];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ code_length: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bad_output: [ਤਰਕ; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_kind: [ਪੂਰਨ੩੨; 9216];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_offset: [ਪੂਰਨ੩੨; 9216];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_defined: [ਤਰਕ; 9216];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ double_immediates: [ਪੂਰਨ੬੪; 9216];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_kind: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_offset: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_defined: [ਤਰਕ; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ double_immediates: [ਪੂਰਨ੬੪; 18432];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_slots_used: [ਪੂਰਨ੩੨; 1];
 // Separate hash ranges for 1,024 addresses, 8,192 values, and 2,048 labels.
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_keys: [ਪੂਰਨ੩੨; 11264];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_epochs: [ਪੂਰਨ੩੨; 11264];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_slots: [ਪੂਰਨ੩੨; 11264];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_keys: [ਪੂਰਨ੩੨; 22528];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_epochs: [ਪੂਰਨ੩੨; 22528];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_slots: [ਪੂਰਨ੩੨; 22528];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_name_epoch: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_body_at: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ fail_at: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ fail_code: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_stores_scanned: [ਤਰਕ; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_store_count: [ਕੁਦਰਤੀ੮; 9216];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_store_count: [ਕੁਦਰਤੀ੮; 18432];
 // Private module storage lives in one zero-filled ELF section.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_size: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_length: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_offset: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_type: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_site: [ਪੂਰਨ੩੨; 8192];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_offset: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_site: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_offset: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_count: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_readonly: [ਤਰਕ; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_readonly: [ਤਰਕ; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_bytes: [ਕੁਦਰਤੀ੮; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_size: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ empty_text_offset: [ਪੂਰਨ੩੨; 1];
@@ -41,9 +41,9 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ trap_label: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ has_trap_label: [ਤਰਕ; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ used_label: [ਤਰਕ; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ used_label: [ਤਰਕ; 4096];
 // Sixty-four nested snapshots and one for legacy branches and loops.
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ snapshot_kind: [ਕੁਦਰਤੀ੮; 599040];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ snapshot_kind: [ਕੁਦਰਤੀ੮; 1198080];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ snapshot_size: [ਪੂਰਨ੩੨; 65];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ short_join_label: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ has_split: [ਤਰਕ; 1];
@@ -65,14 +65,14 @@
 // Result kinds: i32, i64, i1, void, text, pointer.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_params: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_result: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_site: [ਪੂਰਨ੩੨; 8192];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_target: [ਪੂਰਨ੩੨; 8192];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_params: [ਪੂਰਨ੩੨; 8192];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_result: [ਪੂਰਨ੩੨; 8192];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_text_builtin: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_site: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_target: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_params: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_result: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_text_builtin: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_builtin_defined: [ਤਰਕ; 3];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_builtin_offset: [ਪੂਰਨ੩੨; 3];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_external: [ਤਰਕ; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_external: [ਤਰਕ; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_kind: [ਪੂਰਨ੩੨; 9];
@@ -180,7 +180,7 @@
         ਜੇ local_name_epochs[at] != epoch {
             local_name_keys[at] = index;
             local_name_epochs[at] = epoch;
-            ਜੇ bank == 9216 {
+            ਜੇ bank == 18432 {
                 used_label[slot] = ਝੂਠ;
                 ਵਾਪਸ slot;
             }
@@ -193,7 +193,7 @@
             ਵਾਪਸ id;
         }
         ਜੇ local_name_keys[at] == index {
-            ਜੇ bank == 9216 { ਵਾਪਸ slot; }
+            ਜੇ bank == 18432 { ਵਾਪਸ slot; }
             ਵਾਪਸ local_name_slots[at];
         }
         slot = (slot + 1) & mask;
@@ -210,9 +210,9 @@
     }
     ਰੱਖ index = base36_id(name, 2, ਲੰਬਾਈ(name));
     ਜੇ prefix == 112 { ਵਾਪਸ index; } // ABI parameter ordinal
-    ਜੇ prefix == 116 { ਵਾਪਸ local_name_slot(index, 1024, 8192); }
-    ਜੇ prefix == 76 { ਵਾਪਸ local_name_slot(index, 9216, 2048); }
-    ਵਾਪਸ local_name_slot(index, 0, 1024);
+    ਜੇ prefix == 116 { ਵਾਪਸ local_name_slot(index, 2048, 16384); }
+    ਜੇ prefix == 76 { ਵਾਪਸ local_name_slot(index, 18432, 4096); }
+    ਵਾਪਸ local_name_slot(index, 0, 2048);
 }
 
 ਕੰਮ label_definition(line: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
@@ -220,7 +220,7 @@
     ਜੇ length < 3 || ਬਾਈਟ(line, 0) != 76 || ਬਾਈਟ(line, length - 1) != 58 {
         ਵਾਪਸ -1;
     }
-    ਵਾਪਸ local_name_slot(base36_id(line, 1, length - 1), 9216, 2048);
+    ਵਾਪਸ local_name_slot(base36_id(line, 1, length - 1), 18432, 4096);
 }
 
 ਕੰਮ reserve_slot(id: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -400,7 +400,7 @@
     ਰੱਖ length = ਲੰਬਾਈ(rhs);
     ਰੱਖ opening = find_byte(rhs, start, 40);
     ਜੇ opening >= length || ਬਾਈਟ(rhs, length - 1) != 41 ||
-        call_count[0] >= 8192 { ਵਾਪਸ ਝੂਠ; }
+        call_count[0] >= 16384 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ name = ਟੁਕੜਾ(rhs, start, opening - start);
     ਬਦਲ target = find_import(ir, name);
     ਰੱਖ external = target >= 0;
@@ -943,7 +943,7 @@
 
 ਕੰਮ emit_storage_displacement(offset: ਪੂਰਨ੩੨, readonly: ਤਰਕ) -> ਤਰਕ {
     ਰੱਖ relocation = storage_relocation_count[0];
-    ਜੇ relocation >= 8192 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ relocation >= 16384 { ਵਾਪਸ ਝੂਠ; }
     storage_relocation_site[relocation] = code_length[0];
     storage_relocation_offset[relocation] = offset;
     storage_relocation_readonly[relocation] = readonly;
@@ -1937,7 +1937,7 @@
 // Slots are assigned monotonically. Values discovered after a snapshot
 // were unavailable on its edge, while address allocations remain unique.
 ਕੰਮ save_slots(depth: ਪੂਰਨ੩੨) {
-    ਰੱਖ base = depth * 9216;
+    ਰੱਖ base = depth * 18432;
     ਰੱਖ size = local_slots_used[0];
     snapshot_size[depth] = size;
     ਬਦਲ i = 0;
@@ -1948,7 +1948,7 @@
 }
 
 ਕੰਮ restore_slots(depth: ਪੂਰਨ੩੨, keep_current: ਤਰਕ) {
-    ਰੱਖ base = depth * 9216;
+    ਰੱਖ base = depth * 18432;
     ਰੱਖ size = snapshot_size[depth];
     ਰੱਖ current_size = local_slots_used[0];
     ਬਦਲ i = 0;
@@ -1964,7 +1964,7 @@
 }
 
 ਕੰਮ merge_slots(depth: ਪੂਰਨ੩੨, merge: ਤਰਕ) {
-    ਰੱਖ base = depth * 9216;
+    ਰੱਖ base = depth * 18432;
     ਰੱਖ size = snapshot_size[depth];
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < local_slots_used[0] {
@@ -2472,7 +2472,7 @@
             ਜੇ nested == 0 {
                 nested = emit_two_arm_region(ir, line, label_end + 1, following, limit, join, depth, ਝੂਠ);
             }
-            ਜੇ nested < 0 || nested > limit { ਜੇ fail_code[0] == 0 { fail_code[0] = 5; } ਵਾਪਸ -1; }
+            ਜੇ nested < 0 || nested > limit { fail_code[0] = 5; ਵਾਪਸ -1; }
             ਜੇ nested > 0 {
                 block = short_join_label[0];
                 at = nested;
@@ -2669,10 +2669,11 @@
         (has_trap_label[0] && header == trap_label[0]) { ਵਾਪਸ -1; }
     ਬਦਲ back = start;
     ਬਦਲ exit_at = -1;
-    ਜਦਤੱਕ back < limit && exit_at < 0 {
+    // The final back edge ends the loop; earlier edges are continues.
+    ਜਦਤੱਕ back < limit {
         ਰੱਖ end = find_byte(ir, back, 10);
         ਰੱਖ line = ਟੁਕੜਾ(ir, back, end - back);
-        ਜੇ line == "}" { ਵਾਪਸ -1; }
+        ਜੇ line == "}" { back = limit; }
         ਜੇ begins(line, "br label ") && slot_id(ਟੁਕੜਾ(line, 9, ਲੰਬਾਈ(line) - 9), 76) == header {
             exit_at = end + 1;
         }
