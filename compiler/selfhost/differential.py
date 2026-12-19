@@ -452,7 +452,9 @@ BENCH = ROOT / "benchmarks/src"
 # Known gaps dooje hisse/worker kol ne; eh mismatch nahi ginay
 # janday, par har vaar print hunde ne taan lukay na rehan.
 # v0.12-22 owned-capture spawn emitter parity landed
-# (ਸੌਂਪਚਲਾਓ/ਮੁੱਲਚਲਾਓ in emitter.nirmal); list khaali hai,
+# (ਸੌਂਪਚਲਾਓ/ਮੁੱਲਚਲਾਓ in emitter.nirmal), v0.12-27
+# two-capture pair spawn (ਸੌਂਪਚਲਾਓ੨/ਮੁੱਲਚਲਾਓ੨, packed
+# pthread arg + @pairspawnN trampoline) vi; list khaali hai,
 # known_gap=0 mismatch=0 hi CI gate hai.
 KNOWN_GAPS = {}
 # E110: CI vich pakka — clang env ton (NIRMAL_CLANG/CLANG),
@@ -3645,6 +3647,27 @@ def main():
         "plain-write-threaded": ST + "ਕੰਮ ਵਧਾਓ() { ਗਿਣਤੀ[0] = 1; }\n" + M % "ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਧਾਗਾਉਡੀਕੋ(a); ਵਾਪਸ 42;",
         "plain-read-threaded": ST + INC1 + M % "ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਧਾਗਾਉਡੀਕੋ(a); ਵਾਪਸ ਗਿਣਤੀ[0] + 41;",
         "plain-unsafe-threaded": ST + "ਕੰਮ ਵਧਾਓ() { ਅਸੁਰੱਖਿਅਤ { ਗਿਣਤੀ[0] = 1; } }\n" + M % "ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ); ਧਾਗਾਉਡੀਕੋ(a); ਵਾਪਸ 42;",
+        # v0.12-27 pair spawn: do capture pack/unpack,
+        # order + sign pakka (cell0=30, cell1=22; swap
+        # ja sign-galti dono cell badal dindi hai), alias,
+        # i32-return worker, namesake; galat arity/shape/
+        # capture/mixing/interrupt dono-reject.
+        "pair-spawn": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜੋੜਾ: [ਪੂਰਨ੩੨; 2];\nਕੰਮ ਜੋੜੋ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) { ਪਰਮਾਣੂਵਧਾਓ(ਜੋੜਾ[0], a, ਕ੍ਰਮਬੱਧ); ਪਰਮਾਣੂਵਧਾਓ(ਜੋੜਾ[1], b, ਕ੍ਰਮਬੱਧ); }\n" + M % "ਬਦਲ x = 50; ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(ਜੋੜੋ, x, 0 - 8); ਰੱਖ h2 = ਮੁੱਲਚਲਾਓ੨(ਜੋੜੋ, 0 - 20, 30); ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 2; } ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਜੋੜਾ[0], ਗ੍ਰਹਿਣ) != 30 { ਵਾਪਸ 3; } ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਜੋੜਾ[1], ਗ੍ਰਹਿਣ) != 22 { ਵਾਪਸ 4; } ਵਾਪਸ 42;",
+        "pair-spawn-i32-ret": "ਕੰਮ ਜੋੜੋ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a + b; }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(ਜੋੜੋ, 20, 22); ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } ਜੇ ਜੋੜੋ(1, 2) != 3 { ਵਾਪਸ 2; } ਵਾਪਸ 42;",
+        "pair-namesake": "ਕੰਮ ਸੌਂਪਚਲਾਓ੨(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v; }\n" + M % "ਵਾਪਸ ਸੌਂਪਚਲਾਓ੨(42);",
+        "pair-arity-few": "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) { }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1); ਵਾਪਸ 42;",
+        "pair-arity-many": "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) { }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2, 3); ਵਾਪਸ 42;",
+        "pair-one-param": "ਕੰਮ w(a: ਪੂਰਨ੩੨) { }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42;",
+        "pair-three-param": "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) { }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42;",
+        "pair-text-worker": "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਲਿਖਤ) { }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42;",
+        "pair-text-capture": "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) { }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, \"x\"); ਵਾਪਸ 42;",
+        "pair-bool-capture": "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) { }\n" + M % "ਰੱਖ h = ਮੁੱਲਚਲਾਓ੨(w, ਸੱਚ, 2); ਵਾਪਸ 42;",
+        "pair-unknown": M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(ਅਣਜਾਣ, 1, 2); ਵਾਪਸ 42;",
+        "pair-local-shadow": "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) { }\n" + M % "ਬਦਲ w = 1; ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42;",
+        "pair-partition-mix": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16];\nਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; }\n" + M % "ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਰੱਖ b = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42;",
+        "pair-partition-mix-rev": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16];\nਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; }\n" + M % "ਰੱਖ b = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਵਾਪਸ 42;",
+        "pair-interrupt-context": "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) { }\nਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); }\n" + M % "ਵਾਪਸ 42;",
+        "pair-plain-storage": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜੋੜਾ: [ਪੂਰਨ੩੨; 1];\nਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) { ਜੋੜਾ[0] = a + b; }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h);",
     }
     sync_reject = {"load-release", "load-acqrel",
                    "store-acquire", "store-acqrel",
@@ -3658,7 +3681,15 @@ def main():
                    "spawn-nonfn", "atomic-float",
                    "mutex-builtin", "plain-write-threaded",
                    "plain-read-threaded",
-                   "plain-unsafe-threaded"}
+                   "plain-unsafe-threaded",
+                   "pair-arity-few", "pair-arity-many",
+                   "pair-one-param", "pair-three-param",
+                   "pair-text-worker", "pair-text-capture",
+                   "pair-bool-capture", "pair-unknown",
+                   "pair-local-shadow", "pair-partition-mix",
+                   "pair-partition-mix-rev",
+                   "pair-interrupt-context",
+                   "pair-plain-storage"}
     def _synth_sync_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item

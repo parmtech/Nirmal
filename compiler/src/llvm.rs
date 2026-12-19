@@ -4,14 +4,14 @@
 use crate::check::{
     asm_template, atomic_order, builtin, check_module, entry_index, hardware, is_alloc,
     is_checked_conversion,
-    is_dma_complete, is_dma_transfer, is_free, is_join, is_lock_acquire, is_lock_op, is_lock_release, is_lock_try, is_partition_spawn, is_prefetch, is_quota_alloc, is_spawn, is_spin_hint, is_value_spawn, partitioned_spawns,
+    is_dma_complete, is_dma_transfer, is_free, is_join, is_lock_acquire, is_lock_op, is_lock_release, is_lock_try, is_pair_spawn, is_partition_spawn, is_prefetch, is_quota_alloc, is_spawn, is_spin_hint, is_value_spawn, partitioned_spawns,
     minmax, register_name, Builtin,
     Hardware,
 };
 use crate::parser::{
     layout_info, struct_layout_info, EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty,
 };
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::{self, Write};
 use std::cell::Cell;
 
@@ -329,6 +329,10 @@ struct TextSupport<'a> {
     alloc: bool,
     free: bool,
     thread: bool,
+    /// Two-capture spawn trampolines to emit (v0.12-27):
+    /// worker symbol -> worker returns ਪੂਰਨ੩੨. One
+    /// trampoline per worker however many spawn sites.
+    pair_spawns: BTreeMap<String, bool>,
     prefetch: bool,
     spin_hint: bool,
     fma: bool,
@@ -829,6 +833,34 @@ pub fn emit_module_with_options(
     if texts.thread {
         ir.push_str("declare i32 @pthread_create(ptr, ptr, ptr, ptr)\n");
         ir.push_str("declare i32 @pthread_join(i64, ptr)\n");
+    }
+    // Two-capture spawn trampolines (v0.12-27): the packed
+    // pthread argument word is unpacked bit-exactly (low
+    // 32 bits = first capture, high 32 = second) into the
+    // worker's two ਪੂਰਨ੩੨ parameters. A ਪੂਰਨ੩੨ worker
+    // result rides back sign-extended as the pthread
+    // return pointer (join discards it, as for plain and
+    // one-capture spawn); ਖਾਲੀ returns null.
+    for (sym, returns_i32) in &texts.pair_spawns {
+        writeln!(
+            ir,
+            "\ndefine internal ptr @{sym}_pairspawn(ptr %arg) noredzone nounwind {{"
+        )
+        .unwrap();
+        writeln!(ir, "  %packed = ptrtoint ptr %arg to i64").unwrap();
+        writeln!(ir, "  %a = trunc i64 %packed to i32").unwrap();
+        writeln!(ir, "  %high = lshr i64 %packed, 32").unwrap();
+        writeln!(ir, "  %b = trunc i64 %high to i32").unwrap();
+        if *returns_i32 {
+            writeln!(ir, "  %result = call i32 @{sym}(i32 %a, i32 %b)").unwrap();
+            writeln!(ir, "  %wide = sext i32 %result to i64").unwrap();
+            writeln!(ir, "  %ret = inttoptr i64 %wide to ptr").unwrap();
+            writeln!(ir, "  ret ptr %ret").unwrap();
+        } else {
+            writeln!(ir, "  call void @{sym}(i32 %a, i32 %b)").unwrap();
+            writeln!(ir, "  ret ptr null").unwrap();
+        }
+        writeln!(ir, "}}").unwrap();
     }
     if texts.prefetch {
         ir.push_str("declare void @llvm.prefetch(ptr, i32, i32, i32)\n");
@@ -3411,6 +3443,15 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     // argument register; the worker's ਪੂਰਨ੩੨
                     // parameter reads it back. No allocation,
                     // no trampoline, nothing borrowed crosses.
+                    // Two-capture form ਸੌਂਪਚਲਾਓ੨ (v0.12-27):
+                    // both captures are evaluated here, left
+                    // to right, zero-extended and packed into
+                    // the one pthread argument word (first in
+                    // the low 32 bits, second in the high 32,
+                    // bit-exact for negative values); the
+                    // worker's generated trampoline unpacks
+                    // them. Still no allocation, nothing
+                    // borrowed crosses.
                     // Creation failure traps, like plain spawn.
                     self.texts.thread = true;
                     let target = match &args[0] {
@@ -3421,7 +3462,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         .current_name
                         .rsplit_once("::")
                         .map(|(module, _)| format!("{module}::{target}"));
-                    let sym = self
+                    let signature = self
                         .signatures
                         .get(target)
                         .or_else(|| {
@@ -3429,16 +3470,30 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                                 .as_deref()
                                 .and_then(|q| self.signatures.get(q))
                         })
-                        .expect("checked value-spawn target")
-                        .3
-                        .clone();
-                    let capture = self.expr_ctx(&args[1], Some(Ty::I32));
-                    let wide = self.temp(format!("sext i32 {} to i64", capture.1));
+                        .expect("checked value-spawn target");
+                    let sym = signature.3.clone();
+                    let returns_i32 = signature.2 == Ty::I32;
+                    let (start, wide) = if is_pair_spawn(name) {
+                        let first = self.expr_ctx(&args[1], Some(Ty::I32));
+                        let second = self.expr_ctx(&args[2], Some(Ty::I32));
+                        let low = self.temp(format!("zext i32 {} to i64", first.1));
+                        let high = self.temp(format!("zext i32 {} to i64", second.1));
+                        let shifted = self.temp(format!("shl i64 {high}, 32"));
+                        let packed = self.temp(format!("or i64 {low}, {shifted}"));
+                        self.texts
+                            .pair_spawns
+                            .insert(sym.clone(), returns_i32);
+                        (format!("{sym}_pairspawn"), packed)
+                    } else {
+                        let capture = self.expr_ctx(&args[1], Some(Ty::I32));
+                        let wide = self.temp(format!("sext i32 {} to i64", capture.1));
+                        (sym, wide)
+                    };
                     let slot = self.id();
                     self.line(format!("%slot{slot} = alloca i64, align 8"));
                     let argptr = self.temp(format!("inttoptr i64 {wide} to ptr"));
                     let status = self.temp(format!(
-                        "call i32 @pthread_create(ptr %slot{slot}, ptr null, ptr @{sym}, ptr {argptr})"
+                        "call i32 @pthread_create(ptr %slot{slot}, ptr null, ptr @{start}, ptr {argptr})"
                     ));
                     let failed = self.temp(format!("icmp ne i32 {status}, 0"));
                     self.trap_if(failed);
@@ -4640,6 +4695,59 @@ mod tests {
 
     use super::*;
     use crate::parser::{parse, parse_module};
+
+    #[test]
+    fn v01227_pair_spawn_packing_and_trampoline() {
+        // Two captures pack into the pthread argument word
+        // (first low, second high, zero-extended so negative
+        // values stay bit-exact); one trampoline per worker
+        // unpacks them, however many spawn sites, and a
+        // ਪੂਰਨ੩੨ worker result returns sign-extended.
+        let fs = parse(
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a + b; } \
+             ਕੰਮ u(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 0 - 8; \
+             ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 50, x); \
+             ਰੱਖ h2 = ਮੁੱਲਚਲਾਓ੨(w, x, 50); \
+             ਰੱਖ h3 = ਸੌਂਪਚਲਾਓ੨(u, 1, 2); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 2; } \
+             ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h3); }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        for needle in [
+            "zext i32",
+            "shl i64",
+            ", 32",
+            "or i64",
+            "_pairspawn(ptr %arg)",
+            "%packed = ptrtoint ptr %arg to i64",
+            "%a = trunc i64 %packed to i32",
+            "%high = lshr i64 %packed, 32",
+            "%b = trunc i64 %high to i32",
+            "(i32 %a, i32 %b)",
+            "%wide = sext i32 %result to i64",
+            "ret ptr null",
+            "declare i32 @pthread_create(ptr, ptr, ptr, ptr)",
+        ] {
+            assert!(ir.contains(needle), "missing {needle}:\n{ir}");
+        }
+        // Exactly one trampoline define per worker (w is
+        // spawned twice), and every pair spawn starts the
+        // trampoline, never the two-parameter worker.
+        assert_eq!(ir.matches("_pairspawn(ptr %arg)").count(), 2, "{ir}");
+        assert_eq!(ir.matches("_pairspawn, ptr").count(), 3, "{ir}");
+        // The one-capture form emits no trampoline.
+        let single = parse(
+            "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); \
+             ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+        )
+        .unwrap();
+        let ir = emit(&single, None).unwrap();
+        assert!(!ir.contains("_pairspawn"), "{ir}");
+    }
 
     #[test]
     fn fma_contract_is_opt_in_only() {

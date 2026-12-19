@@ -66,6 +66,11 @@
 // mixing reject (stage0 barabar), dono dishaavaan vich.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੁੱਲਸਪੌਨਕੰਮ: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੁੱਲਸਪੌਨਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+// v0.12-27 pair-spawn trampoline registry: ik trampoline
+// har do-capture worker layi, spawn site kinne vi hon;
+// ਅੰਤਘੋਸ਼ਣਾਵਾਂ vich emit hunda hai.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜੋੜਸਪੌਨਕੰਮ: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜੋੜਸਪੌਨਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੰਮਵਰਤਿਆ: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪ੍ਰਵੇਸ਼ਨਾਂ: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ binding_count: [ਪੂਰਨ੩੨; 1];
@@ -3325,10 +3330,24 @@
     // partition naal mixing, capture kism — sab
     // fail-closed. Interrupt handler andar sidha varton
     // vi reject; transitive band stage0 checker da hai.
+    // Pair form ਸੌਂਪਚਲਾਓ੨/ਮੁੱਲਚਲਾਓ੨ (v0.12-27, PROPOSED):
+    // fn(i32,i32) nu do owned i32 capture, spawner vich
+    // khabbe ton sajje evaluate, zext karke ikko pthread
+    // arg word vich pack (pahla hethle 32 bit, dooja
+    // utle 32 bit, negative vi bit-exact); worker da
+    // @pairspawnN trampoline (ਅੰਤਘੋਸ਼ਣਾਵਾਂ) unpack karda
+    // hai. Namesake har spelling layi alag jeetda hai.
     ਜੇ (ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਸੌਂਪਚਲਾਓ")
-        || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਮੁੱਲਚਲਾਓ"))
+        || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਮੁੱਲਚਲਾਓ")
+        || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਸੌਂਪਚਲਾਓ੨")
+        || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਮੁੱਲਚਲਾਓ੨"))
         && ਕੰਮਲੱਭੋ(s, -1, 0, ਸ਼ੁਰੂ, ਲੰਬ) < 0
         && ਝਾਕੋ(s) == 40 {
+        ਬਦਲ ਜੋੜਹੈ = 0;
+        ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਸੌਂਪਚਲਾਓ੨")
+            || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਮੁੱਲਚਲਾਓ੨") {
+            ਜੋੜਹੈ = 1;
+        }
         ਜੇ ਕੰਮਰੁਕਾਵਟ[ਵਰਤਮਾਨਕੰਮ[0]] == 1 { ਵਾਪਸ -1; }
         ਜੇ ਉਮੀਦ(s, 40) == ਝੂਠ { ਵਾਪਸ -1; }
         ਬਦਲ ਸਸ਼ੁਰੂ = ਨਾਂਪੜ੍ਹੋ(s);
@@ -3338,8 +3357,13 @@
         }
         ਬਦਲ sfidx = ਕੰਮਲੱਭੋ(s, -1, 0, ਸਸ਼ੁਰੂ, ਨਾਂਲੰਬਾਈ[0]);
         ਜੇ sfidx < 0 { ਵਾਪਸ -1; }
-        ਜੇ ਕੰਮਪੈਰਾਮ[sfidx] != 1
-            || ਕੰਮਪੈਰਾਮਕਿਸਮ[sfidx * 256] != 0
+        ਜੇ (ਜੋੜਹੈ == 0
+                && (ਕੰਮਪੈਰਾਮ[sfidx] != 1
+                    || ਕੰਮਪੈਰਾਮਕਿਸਮ[sfidx * 256] != 0))
+            || (ਜੋੜਹੈ == 1
+                && (ਕੰਮਪੈਰਾਮ[sfidx] != 2
+                    || ਕੰਮਪੈਰਾਮਕਿਸਮ[sfidx * 256] != 0
+                    || ਕੰਮਪੈਰਾਮਕਿਸਮ[sfidx * 256 + 1] != 0))
             || (ਕੰਮਵਾਪਸੀ[sfidx] != 0
                 && ਕੰਮਵਾਪਸੀ[sfidx] != 3)
             || ਕੰਮਰੁਕਾਵਟ[sfidx] == 1
@@ -3356,15 +3380,64 @@
         ਉਮੀਦਕਿਸਮ[0] = 0;
         ਬਦਲ ਸਕੈਪਚਰ = ਬਿਟਜੋੜ(s);
         ਜੇ ਸਕੈਪਚਰ < 0 || ਆਖਰੀਕਿਸਮ[0] != 0 { ਵਾਪਸ -1; }
+        ਬਦਲ ਸਕੈਪਚਰ2 = -1;
+        ਜੇ ਜੋੜਹੈ == 1 {
+            ਜੇ ਉਮੀਦ(s, 44) == ਝੂਠ { ਵਾਪਸ -1; }
+            ਉਮੀਦਕਿਸਮ[0] = 0;
+            ਸਕੈਪਚਰ2 = ਬਿਟਜੋੜ(s);
+            ਜੇ ਸਕੈਪਚਰ2 < 0 || ਆਖਰੀਕਿਸਮ[0] != 0 {
+                ਵਾਪਸ -1;
+            }
+        }
         ਜੇ ਉਮੀਦ(s, 41) == ਝੂਠ { ਵਾਪਸ -1; }
         ਬਦਲ ਸਹਸਲਾਟ = ਨਵਾਂਅਸਥਾਈ();
         ਅਸਥਾਈਛਾਪੋ(ਸਹਸਲਾਟ);
         ਲਿਖੋ("=alloca i64\n");
         ਬਦਲ ਸਚੌੜਾ = ਨਵਾਂਅਸਥਾਈ();
-        ਅਸਥਾਈਛਾਪੋ(ਸਚੌੜਾ);
-        ਲਿਖੋ("=sext i32 ");
-        ਅਸਥਾਈਛਾਪੋ(ਸਕੈਪਚਰ);
-        ਲਿਖੋ(" to i64\n");
+        ਜੇ ਜੋੜਹੈ == 1 {
+            // Pack: zext pahla heth, zext dooja << 32 utte,
+            // or — stage0 barabar. Trampoline registry vich
+            // worker ik vaar hi janda hai.
+            ਬਦਲ ਸਹੇਠ = ਨਵਾਂਅਸਥਾਈ();
+            ਅਸਥਾਈਛਾਪੋ(ਸਹੇਠ);
+            ਲਿਖੋ("=zext i32 ");
+            ਅਸਥਾਈਛਾਪੋ(ਸਕੈਪਚਰ);
+            ਲਿਖੋ(" to i64\n");
+            ਬਦਲ ਸਉੱਤ = ਨਵਾਂਅਸਥਾਈ();
+            ਅਸਥਾਈਛਾਪੋ(ਸਉੱਤ);
+            ਲਿਖੋ("=zext i32 ");
+            ਅਸਥਾਈਛਾਪੋ(ਸਕੈਪਚਰ2);
+            ਲਿਖੋ(" to i64\n");
+            ਬਦਲ ਸਖਿਸਕ = ਨਵਾਂਅਸਥਾਈ();
+            ਅਸਥਾਈਛਾਪੋ(ਸਖਿਸਕ);
+            ਲਿਖੋ("=shl i64 ");
+            ਅਸਥਾਈਛਾਪੋ(ਸਉੱਤ);
+            ਲਿਖੋ(",32\n");
+            ਅਸਥਾਈਛਾਪੋ(ਸਚੌੜਾ);
+            ਲਿਖੋ("=or i64 ");
+            ਅਸਥਾਈਛਾਪੋ(ਸਹੇਠ);
+            ਲਿਖੋ(",");
+            ਅਸਥਾਈਛਾਪੋ(ਸਖਿਸਕ);
+            ਲਿਖੋ("\n");
+            ਬਦਲ ਸਜਗਿਣਤੀ = 0;
+            ਬਦਲ ਸਜਵੇਖਿਆ = 0;
+            ਜਦਤੱਕ ਸਜਗਿਣਤੀ < ਜੋੜਸਪੌਨਗਿਣਤੀ[0] {
+                ਜੇ ਜੋੜਸਪੌਨਕੰਮ[ਸਜਗਿਣਤੀ] == sfidx {
+                    ਸਜਵੇਖਿਆ = 1;
+                }
+                ਸਜਗਿਣਤੀ = ਸਜਗਿਣਤੀ + 1;
+            }
+            ਜੇ ਸਜਵੇਖਿਆ == 0 {
+                ਜੇ ਜੋੜਸਪੌਨਗਿਣਤੀ[0] >= 256 { ਵਾਪਸ -1; }
+                ਜੋੜਸਪੌਨਕੰਮ[ਜੋੜਸਪੌਨਗਿਣਤੀ[0]] = sfidx;
+                ਜੋੜਸਪੌਨਗਿਣਤੀ[0] = ਜੋੜਸਪੌਨਗਿਣਤੀ[0] + 1;
+            }
+        } ਨਹੀਂਤਾਂ {
+            ਅਸਥਾਈਛਾਪੋ(ਸਚੌੜਾ);
+            ਲਿਖੋ("=sext i32 ");
+            ਅਸਥਾਈਛਾਪੋ(ਸਕੈਪਚਰ);
+            ਲਿਖੋ(" to i64\n");
+        }
         ਬਦਲ ਸਪਤਾ = ਨਵਾਂਅਸਥਾਈ();
         ਅਸਥਾਈਛਾਪੋ(ਸਪਤਾ);
         ਲਿਖੋ("=inttoptr i64 ");
@@ -3376,7 +3449,12 @@
         ਲਿਖੋ("=call i32 @pthread_create(ptr ");
         ਅਸਥਾਈਛਾਪੋ(ਸਹਸਲਾਟ);
         ਲਿਖੋ(",ptr null,ptr ");
-        ਕੰਮਨਾਂਛਾਪੋ(s, sfidx);
+        ਜੇ ਜੋੜਹੈ == 1 {
+            ਲਿਖੋ("@pairspawn");
+            ਸੰਖਿਆਛਾਪੋ(sfidx);
+        } ਨਹੀਂਤਾਂ {
+            ਕੰਮਨਾਂਛਾਪੋ(s, sfidx);
+        }
         ਲਿਖੋ(",ptr ");
         ਅਸਥਾਈਛਾਪੋ(ਸਪਤਾ);
         ਲਿਖੋ(")\n");
@@ -8741,12 +8819,43 @@
 // vele set hunde ne, preamble akhir vich). LLVM
 // intrinsic declares lod nahi (clang bina vi
 // accept karda, fma pehlan ton bina declare si).
-ਕੰਮ ਅੰਤਘੋਸ਼ਣਾਵਾਂ() -> ਖਾਲੀ {
+ਕੰਮ ਅੰਤਘੋਸ਼ਣਾਵਾਂ(s: ਲਿਖਤ) -> ਖਾਲੀ {
     ਜੇ ਵਰਤੋਂਝੰਡੇ[1] == 1 {
         ਲਿਖੋ("declare i32 @pthread_create(ptr,ptr,ptr,ptr)\n");
     }
     ਜੇ ਵਰਤੋਂਝੰਡੇ[2] == 1 {
         ਲਿਖੋ("declare i32 @pthread_join(i64,ptr)\n");
+    }
+    // v0.12-27 pair-spawn trampolines: packed pthread arg
+    // word unpack (hethle 32 = pahla capture, utle 32 =
+    // dooja, bit-exact), worker nu do i32 param. i32
+    // return sext karke pthread return ptr banda hai
+    // (join sutt dinda hai, stage0 barabar); khaali null.
+    ਬਦਲ ਜਗਿਣਤੀ = 0;
+    ਜਦਤੱਕ ਜਗਿਣਤੀ < ਜੋੜਸਪੌਨਗਿਣਤੀ[0] {
+        ਬਦਲ jidx = ਜੋੜਸਪੌਨਕੰਮ[ਜਗਿਣਤੀ];
+        ਲਿਖੋ("define internal ptr @pairspawn");
+        ਸੰਖਿਆਛਾਪੋ(jidx);
+        ਲਿਖੋ("(ptr %arg) noredzone nounwind {\nentry:\n");
+        ਲਿਖੋ("%packed=ptrtoint ptr %arg to i64\n");
+        ਲਿਖੋ("%a=trunc i64 %packed to i32\n");
+        ਲਿਖੋ("%high=lshr i64 %packed,32\n");
+        ਲਿਖੋ("%b=trunc i64 %high to i32\n");
+        ਜੇ ਕੰਮਵਾਪਸੀ[jidx] == 0 {
+            ਲਿਖੋ("%result=call i32 ");
+            ਕੰਮਨਾਂਛਾਪੋ(s, jidx);
+            ਲਿਖੋ("(i32 %a,i32 %b)\n");
+            ਲਿਖੋ("%wide=sext i32 %result to i64\n");
+            ਲਿਖੋ("%ret=inttoptr i64 %wide to ptr\n");
+            ਲਿਖੋ("ret ptr %ret\n");
+        } ਨਹੀਂਤਾਂ {
+            ਲਿਖੋ("call void ");
+            ਕੰਮਨਾਂਛਾਪੋ(s, jidx);
+            ਲਿਖੋ("(i32 %a,i32 %b)\n");
+            ਲਿਖੋ("ret ptr null\n");
+        }
+        ਲਿਖੋ("}\n");
+        ਜਗਿਣਤੀ = ਜਗਿਣਤੀ + 1;
     }
     ਜੇ ਵਰਤੋਂਝੰਡੇ[3] == 1 {
         ਲਿਖੋ("declare i32 @nirmal_write(ptr,i32)\n");
@@ -8943,7 +9052,11 @@
                 || ((ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਸਥਿਤੀ - ਸ਼ੁਰੂ,
                     "ਸੌਂਪਚਲਾਓ")
                     || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਸਥਿਤੀ - ਸ਼ੁਰੂ,
-                    "ਮੁੱਲਚਲਾਓ"))
+                    "ਮੁੱਲਚਲਾਓ")
+                    || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਸਥਿਤੀ - ਸ਼ੁਰੂ,
+                    "ਸੌਂਪਚਲਾਓ੨")
+                    || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਸਥਿਤੀ - ਸ਼ੁਰੂ,
+                    "ਮੁੱਲਚਲਾਓ੨"))
                     && ਕੰਮਲੱਭੋ(s, -1, 0, ਸ਼ੁਰੂ,
                     ਸਥਿਤੀ - ਸ਼ੁਰੂ) < 0) {
                 ਧਾਗਾਹੈ[0] = 1;
@@ -12086,7 +12199,7 @@
         ਲਿਖੋ("define i32 @main(i32 %argc,ptr %argv) nounwind {\nentry:\n%has=icmp eq ptr @nirmal_set_args,null\nbr i1 %has,label %skip,label %set\nset:\ncall void @nirmal_set_args(i32 %argc,ptr %argv)\nbr label %skip\nskip:\n%r=call i32 @nirmal_entry()\nret i32 %r\n}\n");
     }
     emit_exports(s);
-    ਅੰਤਘੋਸ਼ਣਾਵਾਂ();
+    ਅੰਤਘੋਸ਼ਣਾਵਾਂ(s);
     ਵਾਪਸ 42;
 }
 

@@ -55,11 +55,69 @@ transitive interrupt-context ban stays checker-enforced
 (stage0), the emitter rejects direct use in a handler.
 Native backend parity not claimed.
 
-Not claimed: closures, multiple captures, text/ref/raw/
-struct/droppable owned transfer to threads, guard objects
-with automatic release, generic channel element types,
-cancellation. Plain spawn still takes a no-parameter
-function; channel values move by copy.
+## Two-capture owned spawn (v0.12-27)
+
+`ਸੌਂਪਚਲਾਓ੨(ਕੰਮ, a, b)` (alias `ਮੁੱਲਚਲਾਓ੨`, spellings
+PROPOSED) spawns a local `ਕੰਮ(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) ->
+ਖਾਲੀ/ਪੂਰਨ੩੨` handing it two owned `ਪੂਰਨ੩੨` captures by
+value. The digit suffix follows the `ਹੁਕਮਚਲਾਓ੪`
+precedent (v0.12-15): the bounded wider form gets its
+own spelling instead of overloading arity, so the
+one-capture form's arity and worker-shape rejections
+stay exact and a call site says how many captures cross.
+Both captures are evaluated in the spawner, left to
+right, zero-extended and packed into the one pthread
+argument word (first capture in the low 32 bits, second
+in the high 32 bits, bit-exact for negative values); a
+generated per-worker trampoline unpacks them into the
+worker's two parameters. No allocation, nothing borrowed
+crosses. A `ਪੂਰਨ੩੨` worker result rides back
+sign-extended as the pthread return pointer; join
+discards it, as for plain and one-capture spawn.
+Checker-enforced, fail closed, mirroring v0.12-22: bare
+local function name only, unknown/interrupt/extern
+targets rejected, exactly two `ਪੂਰਨ੩੨` parameters, each
+capture itself `ਪੂਰਨ੩੨` (text view / reference / raw
+pointer / bool / droppable captures rejected in either
+position), banned in interrupt context directly and
+transitively, and a function may not be both
+partition-spawned (`ਵੰਡਚਲਾਓ`) and value-spawned in
+either form or either order. A user function named
+`ਸੌਂਪਚਲਾਓ੨` wins over the builtin, per spelling:
+defining `ਸੌਂਪਚਲਾਓ` does not shadow `ਸੌਂਪਚਲਾਓ੨`, and
+partition mixing through the unshadowed spelling is
+still rejected. The threaded-module atomic-only storage
+rule applies unchanged; directly calling a pair-spawned
+function is an ordinary call. Creation failure traps,
+like plain spawn; join is `ਧਾਗਾਉਡੀਕੋ` as usual.
+
+Evidence: `compiler/tests/fixtures/pair-spawn.nirmal`
+exit 42 at -O0/-O2 in CI (runtime captures at the i32
+extremes in both positions — a swapped or sign-mangled
+packing changes the atomic cells — alias `ਮੁੱਲਚਲਾਓ੨`,
+`ਪੂਰਨ੩੨`-result worker, direct call), checker unit test
+`v01227_pair_capture_spawn` (positive + negatives above),
+LLVM IR unit test
+`v01227_pair_spawn_packing_and_trampoline` (pack/unpack
+shape, one trampoline per worker). Selfhost emitter
+parity claimed: `emitter.nirmal` lowers both spellings
+the same way (captures evaluated in the spawner,
+zero-extended, packed, `@pairspawnN` trampoline emitted
+once per worker, creation failure traps) with the
+worker-shape, interrupt/extern-target, local-shadow,
+namesake, partition-mixing and threaded-storage
+rejections above, and the differential run matches the
+fixture and the synthetic pair-spawn cases with
+`known_gap=0 mismatch=0` (KNOWN_GAPS empty); the
+transitive interrupt-context ban stays checker-enforced
+(stage0), the emitter rejects direct use in a handler.
+Native backend parity not claimed.
+
+Not claimed: closures, three or more captures, text/ref/
+raw/struct/droppable owned transfer to threads, guard
+objects with automatic release, generic channel element
+types, cancellation. Plain spawn still takes a
+no-parameter function; channel values move by copy.
 
 Evidence: `lib/concurrency/concurrency_test.nirmal`
 exit 42 at -O0/-O2 in CI, including a threaded

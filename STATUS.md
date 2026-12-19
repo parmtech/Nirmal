@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 167 cases): **161 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 168 cases): **162 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -48,7 +48,7 @@ chain), enum variant `ਚੋਣ::ਰੂਪ` including generic
 `ਚੋਣ<ਕਿਸਮ>::ਰੂਪ`, and qualified `ਮੋਡੀਊਲ::ਨਾਂ` /
 `ਮੋਡੀਊਲ::ਚੋਣ::ਰੂਪ` for the own or an imported sibling
 module with private/missing/ambiguous failing closed to null
-(v0.12-26, CI pending); member/cross-file completion,
+(v0.12-26); member/cross-file completion,
 subdirectory/module following beyond the sibling scan,
 ਮਿਲਾਨ arm variant resolution, built-in ਨਤੀਜਾ/ਚੋਣਵਾਂ variants
 and an editor session not claimed. Formatter slice 3 landed:
@@ -99,7 +99,7 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
   (i1 live-flag, non-droppable te zero cost). Allocation ਯਾਦਵੰਡ (alias ਥਾਂਵੰਡ,
   syntax PROPOSED): ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> result, zero/PTRDIFF_MAX-to-vadda/
   allocator-null failure explicit ਕੁਝਨਹੀਂ variant hai (trap/silent null nahi),
-  ਯਾਦਛੱਡੋ sirf ਅਸੁਰੱਖਿਅਤ andar. Concurrency subset (v0.4-19): ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ native threads + ਪਰਮਾਣੂਵਧਾਓ fetch-add; threaded module vich plain/volatile storage access reject, storage sirf atomics naal (safe code, --single-core lod nahi). Owned-capture spawn (v0.12-22): ਸੌਂਪਚਲਾਓ(ਕੰਮ, value) (alias ਮੁੱਲਚਲਾਓ, spellings PROPOSED) ik owned ਪੂਰਨ੩੨ capture by-value thread nu dinda hai (pthread arg register, koi allocation/borrow nahi); checker fail-closed — text/ref/raw/droppable capture, galat worker shape, interrupt context, te ਵੰਡਚਲਾਓ naal mixing reject; value-spawn fixture exit 42 O0/O2 CI, emitter parity differential match (KNOWN_GAPS khaali, known_gap=0), native parity claim nahi. Closures/multi-capture/owned text-ref transfer bacha hai. DMA ownership (v0.6-19): ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ T) -> ਡੀਐਮਏ<T> move-only token (aliases ਯੰਤਰਸੌਂਪੋ/ਯੰਤਰਬਫਰ, syntax PROPOSED); token jinda hunde owner read/assign/re-borrow reject, ਡੀਐਮਏਮੁਕੰਮਲ completion (acquire fence) &ਬਦਲ T vapas dinda hai; device programming/mapping/cache maintenance platform obligation hai.
+  ਯਾਦਛੱਡੋ sirf ਅਸੁਰੱਖਿਅਤ andar. Concurrency subset (v0.4-19): ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ native threads + ਪਰਮਾਣੂਵਧਾਓ fetch-add; threaded module vich plain/volatile storage access reject, storage sirf atomics naal (safe code, --single-core lod nahi). Owned-capture spawn (v0.12-22): ਸੌਂਪਚਲਾਓ(ਕੰਮ, value) (alias ਮੁੱਲਚਲਾਓ, spellings PROPOSED) ik owned ਪੂਰਨ੩੨ capture by-value thread nu dinda hai (pthread arg register, koi allocation/borrow nahi); checker fail-closed — text/ref/raw/droppable capture, galat worker shape, interrupt context, te ਵੰਡਚਲਾਓ naal mixing reject; value-spawn fixture exit 42 O0/O2 CI, emitter parity differential match (KNOWN_GAPS khaali, known_gap=0), native parity claim nahi. Multi-capture owned spawn (v0.12-27): ਸੌਂਪਚਲਾਓ੨(ਕੰਮ, a, b) (alias ਮੁੱਲਚਲਾਓ੨, spellings PROPOSED, digit suffix ਹੁਕਮਚਲਾਓ੪ precedent) do owned ਪੂਰਨ੩੨ capture by-value thread nu dinda hai — dono spawner vich evaluate, ikko pthread arg word vich pack (pahla hethle 32 bit, dooja utle 32 bit, negative bit-exact), generated trampoline unpack karda hai, koi allocation/borrow nahi; checker fail-closed v0.12-22 barabar (galat worker shape, text/ref/bool capture kise vi position, interrupt context direct+transitive, ਵੰਡਚਲਾਓ naal mixing dono order, namesake har spelling layi alag); pair-spawn fixture exit 42 O0/O2 CI (i32 extremes dono position), emitter parity differential match (KNOWN_GAPS khaali, known_gap=0), native parity claim nahi. Closures/3+-capture/owned text-ref transfer bacha hai. DMA ownership (v0.6-19): ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ T) -> ਡੀਐਮਏ<T> move-only token (aliases ਯੰਤਰਸੌਂਪੋ/ਯੰਤਰਬਫਰ, syntax PROPOSED); token jinda hunde owner read/assign/re-borrow reject, ਡੀਐਮਏਮੁਕੰਮਲ completion (acquire fence) &ਬਦਲ T vapas dinda hai; device programming/mapping/cache maintenance platform obligation hai.
   Checked conversion ਜਾਂਚਬਦਲੀ (alias ਪਰਖਬਦਲੀ) — spelling PROPOSED hai,
   target context to aunda hai, guess nahi; NaN/inf/out-of-range trap karda
   hai jado tak ਨਤੀਜਾ (v0.5) value vich failure na deve.
@@ -117,7 +117,7 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
   slice 1+2+3+4 (v0.12-12 diagnostics, v0.12-17 single-document
   hover/definition/completion, v0.12-21 sibling-file
   hover/definition, v0.12-26 field/variant/qualified
-  hover/definition, CI pending) ban gaye ne; AST re-print
+  hover/definition) ban gaye ne; AST re-print
   formatter agla kadam hai.
 - **Fuzz CI (Phase 2):** `.github/workflows/fuzz.yml` deterministic
   seed 20261219, 300 case x check+emit-ir (token soup, mutated

@@ -11,8 +11,7 @@ been released yet, so everything below is unreleased.
   variant `ਚੋਣ::ਰੂਪ` (generic `ਚੋਣ<ਕਿਸਮ>::ਰੂਪ` included),
   qualified `ਮੋਡੀਊਲ::ਨਾਂ` / `ਮੋਡੀਊਲ::ਚੋਣ::ਰੂਪ` for the
   own or an imported sibling module; private, missing and
-  ambiguous names fail closed to null (v0.12-26, CI
-  pending); member completion not claimed.
+  ambiguous names fail closed to null (v0.12-26); member completion not claimed.
 - Formatter slice 3: token-aware spacing normalization
   on top of slices 1+2 — binary operators spaced,
   unary/borrow prefixes and generic angles tight,
