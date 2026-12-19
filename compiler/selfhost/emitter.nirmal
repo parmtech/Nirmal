@@ -4939,7 +4939,9 @@
         ਸੰਖਿਆਛਾਪੋ(ਖ2);
         ਲਿਖੋ("\n");
         ਆਖਰੀਕਿਸਮ[0] = ਖੇਤਰਕਿਸਮ[bidx3 * 256 + ਖ2];
-        ਵਾਪਸ ft2;
+        // Phase 5: chained nested field read o.a.v —
+        // continue extraction on the temporary value.
+        ਵਾਪਸ ਅਸਥਾਈਖੇਤਰ(s, ft2);
     }
     ਜੇ ਸਥਾਨਕਅਸਥਾਈ[slot] < 0 {
         ਆਖਰੀਕਿਸਮ[0] = ਸਥਾਨਕਕਿਸਮ[slot];

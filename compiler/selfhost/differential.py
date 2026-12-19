@@ -451,16 +451,7 @@ BENCH = ROOT / "benchmarks/src"
 
 # Known gaps dooje hisse/worker kol ne; eh mismatch nahi ginay
 # janday, par har vaar print hunde ne taan lukay na rehan.
-KNOWN_GAPS = {
-    # Phase 5: stage0 generic struct over text/struct
-    # instantiates; selfhost emitter generic expansion
-    # still rejects those type arguments. Recorded gap,
-    # not parity.
-    "struct-nested-generic": "emitter generic-over-struct gap",
-    "nested-struct": "emitter chained nested field read gap",
-    "aggregate-fields": "emitter aggregate text/raw/nested field gap",
-    "aggregate-fields.nirmal": "emitter aggregate text/raw/nested field gap",
-}
+KNOWN_GAPS = {}
 # E110: CI vich pakka — clang env ton (NIRMAL_CLANG/CLANG),
 # nahi taan "clang"; mismatch te exit 1, CI job fail.
 CLANG = os.environ.get("NIRMAL_CLANG") or os.environ.get("CLANG") or "clang"
@@ -2035,7 +2026,7 @@ def main():
                         + M % "ਵਾਪਸ ਪਛਾਣ<ਪੂਰਨ੩੨>(42);",
     }
     gen_reject = {"fn-inference", "struct-inference",
-                  "enum-inference", "struct-nested-generic",
+                  "enum-inference",
                   "wrong-arity-few", "wrong-arity-many",
                   "type-mismatch-arg", "type-mismatch-ret",
                   "unknown-type-arg", "struct-wrong-arity",
