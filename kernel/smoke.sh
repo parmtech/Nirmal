@@ -4,7 +4,7 @@ set -euo pipefail
 export LC_ALL=C
 cd "$(dirname "$0")/.."
 compiler=${NIRMALC:-compiler/target/release/nirmal}
-out=kernel/build
+out=${NIRMAL_KERNEL_OUT:-kernel/build}
 native_kit=
 if [[ $# == 3 && $1 == --native-boot ]]; then
     native_kit=$(cd "$2" && pwd)

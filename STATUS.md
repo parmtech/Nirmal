@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 135 cases): **127 covered, 8 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 135 cases): **128 covered, 7 partial, 0 deferred.**
 Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring, C19 clause-scoped negation ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ" = show) + sawaal/shart/taali/reported-Roman abstain guard. Bacha: per-boli native verification (01/02/03/17 partial harness, native pending) — fixture pass coverage da daava nahi.
 License: Apache-2.0. Koi stable release nahi — experimental hai.
 
@@ -66,11 +66,14 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
 ## Adhoora / partial
 
 - Copy scalar semantics (v0.4-03), debug/release synchronization behavior (v0.6-20),
-  lock/interrupt context restrictions (v0.7-12), debug/release kernel behavior (v0.7-20).
+  lock/interrupt context restrictions (v0.7-12). Debug/release kernel
+  behavior (v0.7-20) covered hai: release + debug compiler dono O0/O2
+  kernel 48-48 QEMU boots CI vich (2026-12-19).
 
 ### Phase 2 partial decisions (2026-12-19)
 
-Conformance score unchanged: **127 covered, 8 partial, 0 deferred.**
+Conformance score at decision time: 127 covered, 8 partial, 0 deferred
+(v0.7-20 baad vich covered hoya, hun 128/7/0).
 Scope-out below means excluded from the Phase 2 exit gate with a stated
 reason — it does **not** turn a partial into covered, and no unproven
 claim is made. The TSV rows stay `partial` until real evidence lands.
@@ -91,9 +94,10 @@ Not scoped out — CI can prove these, they stay Phase 2 work:
 
 - **v0.7-12** (lock/interrupt context restrictions): general locks remain
   open; restriction enforcement/tests are CI-provable and still owed.
-- **v0.7-20** (debug/release kernel behavior under emulator): O0/O2
-  objects are built with the release compiler today; debug-compiler
-  kernel evidence at O0/O2 is CI-provable and still owed.
+- **v0.7-20** (debug/release kernel behavior under emulator):
+  resolved 2026-12-19 — CI test job hun debug compiler naal vi
+  O0/O2 kernel smoke (48 boots) chalanda hai, release de 48 boots
+  de naal; row covered, score 128/7/0.
 - Exports scalar signatures tak vadhe (Phase 2): koi vi ginti scalar
   parameters (integer widths, ਦਸ਼ਮਲਵ੩੨/੬੪, ਅੱਖਰ) + scalar/unit result,
   native LLVM width, stage0 + selfhost emitter parity (differential
