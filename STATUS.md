@@ -5,7 +5,8 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 186 cases): **180 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 187 cases): **181 covered, 6 partial, 0 deferred.**
+Five/six-capture owned spawn (v0.12-46, CI pending): ਸੌਂਪਚਲਾਓ੫/ਸੌਂਪਚਲਾਓ੬ (alias ਮੁੱਲਚਲਾਓ੫/ਮੁੱਲਚਲਾਓ੬, PROPOSED) panj/chhe owned ਪੂਰਨ੩੨ capture ikko malloc box (20/24 byte) vich, v0.12-32 wala hi heap-box raah, trampoline load karke box exactly ik vaar free karda hai, checker fail-closed, box5-spawn fixture exit 42, emitter parity differential;
 native-backend closure-pair parity (v0.12-44, CI pending): Nirmal-written x86-64 backend hun {code pointer, capture} pair construct/copy/pass (register ja stack words) te capture-first indirect call karda hai, partial pair/public-extern worker/float-8-16-bit shapes fail-closed reject;
 Droppable-element container ਸਫਾਈਸੂਚੀ landed (v0.12-45, CI pending): concrete ਮਾਲਕਬਲਾਕ move-only heap-block owner (registry-guarded ਸਫਾਈ destructor, exactly-once free, observable drop count/tag) in a resizing 16-instance handle Vec over the static heap — push/set consume the element, overwrite/remove/pop/clear/free drop stored elements exactly once; generic droppable Vec/HashMap still checker-rejected and not claimed.
   ਯਾਦਛੱਡੋ sirf ਅਸੁਰੱਖਿਅਤ andar. Concurrency subset (v0.4-19): ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ native threads + ਪਰਮਾਣੂਵਧਾਓ fetch-add; threaded module vich plain/volatile storage access reject, storage sirf atomics naal (safe code, --single-core lod nahi). Owned-capture spawn (v0.12-22): ਸੌਂਪਚਲਾਓ(ਕੰਮ, value) (alias ਮੁੱਲਚਲਾਓ, spellings PROPOSED) ik owned ਪੂਰਨ੩੨ capture by-value thread nu dinda hai (pthread arg register, koi allocation/borrow nahi); checker fail-closed — text/ref/raw/droppable capture, galat wor

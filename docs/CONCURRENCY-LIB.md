@@ -177,6 +177,78 @@ transitive interrupt-context ban stays checker-enforced
 (stage0), the emitter rejects direct use in a handler.
 Native backend parity not claimed.
 
+## Five/six-capture owned spawn (v0.12-46)
+
+`ਸੌਂਪਚਲਾਓ੫(ਕੰਮ, a, b, c, d, e)` (alias `ਮੁੱਲਚਲਾਓ੫`)
+and `ਸੌਂਪਚਲਾਓ੬(ਕੰਮ, a, b, c, d, e, f)` (alias
+`ਮੁੱਲਚਲਾਓ੬`, spellings PROPOSED) spawn a local
+`ਕੰਮ` with five/six `ਪੂਰਨ੩੨` parameters returning
+`ਖਾਲੀ`/`ਪੂਰਨ੩੨`, handing it five/six owned
+`ਪੂਰਨ੩੨` captures by value, same digit-suffix
+precedent as v0.12-27 and the same heap-box
+mechanism as v0.12-32: evaluated in the spawner,
+left to right, stored into one fresh `malloc` box
+(20/24 bytes, consecutive i32 slots) whose pointer
+is the pthread argument; a generated per-worker
+trampoline loads the captures, frees the box
+exactly once, then calls the worker. The box is
+therefore freed exactly once whether or not the
+handle is ever joined — join (`ਧਾਗਾਉਡੀਕੋ`) keeps
+its usual meaning and owns no cleanup. Allocation
+failure traps before any spawn; `pthread_create`
+failure frees the box and then traps, like plain
+spawn's creation-failure trap — no silent dead
+handle, no leaked or double-freed box. Nothing
+borrowed crosses. A `ਪੂਰਨ੩੨` worker result rides
+back sign-extended as the pthread return pointer;
+join discards it, as for the narrower forms.
+Bounded at six: seven or more captures have no
+spelling and stay rejected. Checker-enforced, fail
+closed, mirroring v0.12-22/27/32: bare local
+function name only, unknown/interrupt/extern
+targets rejected, exactly five/six `ਪੂਰਨ੩੨`
+parameters, each capture itself `ਪੂਰਨ੩੨` (text
+view / reference / raw pointer / bool / droppable
+captures rejected in any position), banned in
+interrupt context directly and transitively (the
+box allocation must never run in a handler), and a
+function may not be both partition-spawned
+(`ਵੰਡਚਲਾਓ`) and value-spawned in any form or
+either order. A user function named
+`ਸੌਂਪਚਲਾਓ੫`/`ਸੌਂਪਚਲਾਓ੬` wins over the builtin,
+per spelling. The threaded-module atomic-only
+storage rule applies unchanged; directly calling a
+box5-spawned function is an ordinary call.
+
+Evidence: `compiler/tests/fixtures/box5-spawn.nirmal`
+exit 42 at -O0/-O2 in CI (CI pending; runtime
+captures at the i32 extremes with a distinct sum
+in every position — a swapped slot or sign-mangled
+store changes the atomic cells — aliases
+`ਮੁੱਲਚਲਾਓ੫`/`ਮੁੱਲਚਲਾਓ੬`, `ਪੂਰਨ੩੨`-result
+worker, direct call), checker unit test
+`v01246_box5_capture_spawn` (positive + negatives
+above, including seven-capture no-spelling reject),
+LLVM IR unit test
+`v01246_box5_spawn_boxing_and_trampoline` (20/24
+byte box, consecutive i32 slots, null-check trap,
+one trampoline per worker, exactly-once free
+sites). Selfhost emitter parity claimed:
+`emitter.nirmal` lowers all four spellings the same
+way (captures evaluated in the spawner, boxed,
+`@boxspawnN` trampoline emitted once per worker,
+allocation/creation failure traps with the box
+freed on the creation-failure path) with the
+worker-shape, interrupt/extern-target, local-shadow,
+namesake, partition-mixing and threaded-storage
+rejections above, and the differential run matches
+the fixture and the synthetic box5/box6-spawn cases
+with `known_gap=0 mismatch=0` (KNOWN_GAPS empty);
+the transitive interrupt-context ban stays
+checker-enforced (stage0), the emitter rejects
+direct use in a handler. Native backend parity not
+claimed; owned ref transfer still not claimed.
+
 ## Owned text capture spawn (v0.12-37)
 
 `ਸੌਂਪਚਲਾਓਲਿਖਤ(ਕੰਮ, text)` (alias `ਮੁੱਲਚਲਾਓਲਿਖਤ`,
@@ -262,7 +334,8 @@ emitter rejects direct use in a handler and direct
 plain-storage writes under the threaded rule. Native
 backend parity not claimed.
 
-Not claimed: closures, five or more captures, ref/
+Not claimed: closures, seven or more captures,
+owned ref transfer, ref/
 raw/struct/droppable owned transfer to threads, guard
 objects with automatic release, generic channel element
 types, cancellation. Plain spawn still takes a

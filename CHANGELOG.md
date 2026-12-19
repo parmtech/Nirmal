@@ -5,6 +5,27 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Five/six-capture owned spawn (v0.12-46, CI
+  pending): `ਸੌਂਪਚਲਾਓ੫(ਕੰਮ, a, b, c, d, e)` /
+  `ਸੌਂਪਚਲਾਓ੬(ਕੰਮ, a, b, c, d, e, f)` (aliases
+  `ਮੁੱਲਚਲਾਓ੫`/`ਮੁੱਲਚਲਾਓ੬`, spellings PROPOSED)
+  hand five/six owned `ਪੂਰਨ੩੨` captures to a local
+  five/six-parameter `ਕੰਮ -> ਖਾਲੀ/ਪੂਰਨ੩੨` worker
+  by value, heap-boxed in one 20/24-byte `malloc`
+  box exactly like the three/four-capture form
+  (v0.12-32): trampoline loads the captures and
+  frees the box exactly once before the worker,
+  allocation failure traps before spawn,
+  `pthread_create` failure frees then traps.
+  Checker fail-closed mirroring v0.12-32 (capture/
+  worker shape, interrupt direct+transitive,
+  partition mixing, namesake per spelling), LLVM
+  lowering and self-hosted emitter parity (fixture
+  `box5-spawn.nirmal` exit 42, differential
+  `box5-*`/`box6-*` accept/reject cases). Bounded
+  at six: seven or more captures, closures, owned
+  ref/raw/struct/droppable transfer and native
+  parity not claimed. See `docs/CONCURRENCY-LIB.md`.
 - Droppable-element container (v0.12-45, CI pending):
   lib/alloc slice 8 `ਸਫਾਈਸੂਚੀ` (spellings PROPOSED), a
   resizing 16-instance handle Vec over the static heap

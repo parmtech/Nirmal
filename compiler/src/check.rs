@@ -259,6 +259,28 @@ pub(crate) fn is_join(name: &str) -> bool {
 /// every other arity stays rejected (fail closed);
 /// closures and owned ref transfer are NOT claimed.
 ///
+/// Five- and six-capture forms (v0.12-46), spellings
+/// PROPOSED: ਸੌਂਪਚਲਾਓ੫(ਕੰਮ, a, b, c, d, e) (alias
+/// ਮੁੱਲਚਲਾਓ੫) and ਸੌਂਪਚਲਾਓ੬(ਕੰਮ, a, b, c, d, e, f)
+/// (alias ਮੁੱਲਚਲਾਓ੬) spawn ਕੰਮ with five/six ਪੂਰਨ੩੨
+/// parameters, handing it five/six owned ਪੂਰਨ੩੨
+/// captures by value, same digit-suffix precedent and
+/// same heap-box mechanism as v0.12-32: evaluated in
+/// the spawner (left to right), stored into one fresh
+/// malloc box (20/24 bytes, consecutive i32 slots)
+/// whose pointer is the pthread argument; the
+/// generated trampoline loads the captures, frees the
+/// box exactly once, then calls the worker — freed
+/// exactly once whether or not the handle is ever
+/// joined, nothing borrowed crosses. Allocation
+/// failure traps before any spawn and pthread_create
+/// failure frees the box then traps, exactly as
+/// v0.12-32. Bounded at six: seven or more captures,
+/// every other capture kind (text/ref/raw/struct/
+/// droppable/bool) and every other arity stay
+/// rejected (fail closed); closures and owned ref
+/// transfer are NOT claimed.
+///
 /// Owned text capture form (v0.12-37), spellings
 /// PROPOSED: ਸੌਂਪਚਲਾਓਲਿਖਤ(ਕੰਮ, text) (alias
 /// ਮੁੱਲਚਲਾਓਲਿਖਤ) spawns ਕੰਮ(ਲਿਖਤ) handing it one owned
@@ -297,6 +319,10 @@ pub(crate) fn is_value_spawn(name: &str) -> bool {
             | "ਮੁੱਲਚਲਾਓ੩"
             | "ਸੌਂਪਚਲਾਓ੪"
             | "ਮੁੱਲਚਲਾਓ੪"
+            | "ਸੌਂਪਚਲਾਓ੫"
+            | "ਮੁੱਲਚਲਾਓ੫"
+            | "ਸੌਂਪਚਲਾਓ੬"
+            | "ਮੁੱਲਚਲਾਓ੬"
             | "ਸੌਂਪਚਲਾਓਲਿਖਤ"
             | "ਮੁੱਲਚਲਾਓਲਿਖਤ"
     )
@@ -311,13 +337,16 @@ pub(crate) fn is_text_spawn(name: &str) -> bool {
     matches!(name, "ਸੌਂਪਚਲਾਓਲਿਖਤ" | "ਮੁੱਲਚਲਾਓਲਿਖਤ")
 }
 /// Capture count a value-spawn spelling hands over
-/// (1/2 register-packed, 3/4 heap-boxed; v0.12-32).
+/// (1/2 register-packed, 3/4 heap-boxed v0.12-32,
+/// 5/6 heap-boxed v0.12-46).
 /// Callers check is_value_spawn first.
 pub(crate) fn value_spawn_captures(name: &str) -> usize {
     match name {
         "ਸੌਂਪਚਲਾਓ੨" | "ਮੁੱਲਚਲਾਓ੨" => 2,
         "ਸੌਂਪਚਲਾਓ੩" | "ਮੁੱਲਚਲਾਓ੩" => 3,
         "ਸੌਂਪਚਲਾਓ੪" | "ਮੁੱਲਚਲਾਓ੪" => 4,
+        "ਸੌਂਪਚਲਾਓ੫" | "ਮੁੱਲਚਲਾਓ੫" => 5,
+        "ਸੌਂਪਚਲਾਓ੬" | "ਮੁੱਲਚਲਾਓ੬" => 6,
         _ => 1,
     }
 }
@@ -1817,7 +1846,7 @@ pub fn check_module(
     for target in value_spawn_targets(functions) {
         if partitioned.contains_key(&target) {
             return Err(format!(
-                "'{target}' is both partition-spawned (ਵੰਡਚਲਾਓ) and value-spawned (ਸੌਂਪਚਲਾਓ/ਸੌਂਪਚਲਾਓ੨/ਸੌਂਪਚਲਾਓ੩/ਸੌਂਪਚਲਾਓ੪/ਸੌਂਪਚਲਾਓਲਿਖਤ): the masked-partition proof needs literal distinct ids, an arbitrary runtime capture cannot promise disjoint partitions (v0.12-22)"
+                "'{target}' is both partition-spawned (ਵੰਡਚਲਾਓ) and value-spawned (ਸੌਂਪਚਲਾਓ/ਸੌਂਪਚਲਾਓ੨/ਸੌਂਪਚਲਾਓ੩/ਸੌਂਪਚਲਾਓ੪/ਸੌਂਪਚਲਾਓ੫/ਸੌਂਪਚਲਾਓ੬/ਸੌਂਪਚਲਾਓਲਿਖਤ): the masked-partition proof needs literal distinct ids, an arbitrary runtime capture cannot promise disjoint partitions (v0.12-22)"
             ));
         }
     }
@@ -3591,6 +3620,8 @@ impl<'a> Body<'a> {
                     // ਸੌਂਪਚਲਾਓ੨(ਕੰਮ, a, b): two (v0.12-27);
                     // ਸੌਂਪਚਲਾਓ੩/ਸੌਂਪਚਲਾਓ੪: three/four
                     // heap-boxed (v0.12-32);
+                    // ਸੌਂਪਚਲਾਓ੫/ਸੌਂਪਚਲਾਓ੬: five/six
+                    // heap-boxed (v0.12-46);
                     // ਸੌਂਪਚਲਾਓਲਿਖਤ(ਕੰਮ, text): one owned
                     // ਲਿਖਤ copy, heap-boxed (v0.12-37).
                     // Bare local function, exactly as many
@@ -3681,6 +3712,12 @@ impl<'a> Body<'a> {
                             4 => format!(
                                 "value-spawned function '{target}' must be a local ਕੰਮ {target}(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) returning ਖਾਲੀ or ਪੂਰਨ੩੨: exactly four owned ਪੂਰਨ੩੨ captures cross to the thread in this subset (v0.12-32) at byte {span}"
                             ),
+                            5 => format!(
+                                "value-spawned function '{target}' must be a local ਕੰਮ {target}(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) returning ਖਾਲੀ or ਪੂਰਨ੩੨: exactly five owned ਪੂਰਨ੩੨ captures cross to the thread in this subset (v0.12-46) at byte {span}"
+                            ),
+                            6 => format!(
+                                "value-spawned function '{target}' must be a local ਕੰਮ {target}(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) returning ਖਾਲੀ or ਪੂਰਨ੩੨: exactly six owned ਪੂਰਨ੩੨ captures cross to the thread in this subset (v0.12-46) at byte {span}"
+                            ),
                             _ => format!(
                                 "value-spawned function '{target}' must be a local ਕੰਮ {target}(ਪੂਰਨ੩੨) returning ਖਾਲੀ or ਪੂਰਨ੩੨: only one owned ਪੂਰਨ੩੨ capture crosses to the thread in this subset (v0.12-22) at byte {span}"
                             ),
@@ -3695,6 +3732,7 @@ impl<'a> Body<'a> {
                                 match captures {
                                     2 => "v0.12-27",
                                     3 | 4 => "v0.12-32",
+                                    5 | 6 => "v0.12-46",
                                     _ => "v0.12-22",
                                 }
                             ));
@@ -7054,6 +7092,181 @@ mod tests {
              ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
              ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
              ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਰੱਖ b = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3, 4); ਵਾਪਸ 42; }",
+            "both partition-spawned",
+        );
+    }
+
+    #[test]
+    fn v01246_box5_capture_spawn() {
+        // Five/six owned ਪੂਰਨ੩੨ captures by value,
+        // heap-boxed like v0.12-32; aliases same, ਖਾਲੀ
+        // and ਪੂਰਨ੩੨ worker results both allowed,
+        // direct call is an ordinary call.
+        valid(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 5]; \
+             ਕੰਮ w(p: ਪੂਰਨ੩੨, q: ਪੂਰਨ੩੨, r: ਪੂਰਨ੩੨, s: ਪੂਰਨ੩੨, t: ਪੂਰਨ੩੨) { \
+             ਪਰਮਾਣੂਵਧਾਓ(a[0], p, ਕ੍ਰਮਬੱਧ); ਪਰਮਾਣੂਵਧਾਓ(a[1], q, ਕ੍ਰਮਬੱਧ); \
+             ਪਰਮਾਣੂਵਧਾਓ(a[2], r, ਕ੍ਰਮਬੱਧ); ਪਰਮਾਣੂਵਧਾਓ(a[3], s, ਕ੍ਰਮਬੱਧ); \
+             ਪਰਮਾਣੂਵਧਾਓ(a[4], t, ਕ੍ਰਮਬੱਧ); } \
+             ਕੰਮ r(p: ਪੂਰਨ੩੨, q: ਪੂਰਨ੩੨, r: ਪੂਰਨ੩੨, s: ਪੂਰਨ੩੨, t: ਪੂਰਨ੩੨, u: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p + q + r + s + t + u; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 0 - 8; \
+             ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 50, x, 1, 2, 3); \
+             ਰੱਖ h2 = ਮੁੱਲਚਲਾਓ੬(r, 20, 22, 0, 0, 0, 0); \
+             ਰੱਖ h3 = ਸੌਂਪਚਲਾਓ੬(r, 1, 2, 3, 4, 5, 6); \
+             ਜੇ r(1, 2, 3, 4, 5, 6) != 21 { ਵਾਪਸ 1; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 2; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 3; } ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h3); }",
+        );
+        for (bad, needle) in [
+            // Capture shape exact in every position,
+            // last positions included: text/bool/ref/
+            // droppable reject, never boxed.
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, \"x\", 1, 2, 3, 4); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, ਸੱਚ); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ r: &ਪੂਰਨ੩੨ = &x; ਰੱਖ h = ਮੁੱਲਚਲਾਓ੫(w, 1, 2, 3, r, 5); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, \"x\"); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਮੁੱਲਚਲਾਓ੬(w, ਸੱਚ, 2, 3, 4, 5, 6); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+                 ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = ਸਾਧਨ { ਮੁੱਲ: 3 }; \
+                 ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, s); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            // Worker shape: wrong param count either way,
+            // text/ref param in the last position, wrong
+            // result; narrower spellings keep rejecting
+            // wider workers (੪ rejects five-param, ੫
+            // rejects six-param).
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5); ਵਾਪਸ 42; }",
+                "exactly five owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5); ਵਾਪਸ 42; }",
+                "exactly five owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5); ਵਾਪਸ 42; }",
+                "exactly five owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, 6); ਵਾਪਸ 42; }",
+                "exactly six owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: &ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, 6); ਵਾਪਸ 42; }",
+                "exactly six owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) -> ਲਿਖਤ { ਵਾਪਸ \"x\"; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, 6); ਵਾਪਸ 42; }",
+                "exactly six owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3, 4); ਵਾਪਸ 42; }",
+                "exactly four owned ਪੂਰਨ੩੨ captures",
+            ),
+            // Bare name only, known, arity exact both
+            // ways both widths; seven captures have no
+            // spelling and stay rejected as unknown.
+            (
+                "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(ਅਣਜਾਣ, 1, 2, 3, 4, 5); ਵਾਪਸ 42; }",
+                "unknown function",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5, 6); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, 6, 7); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨, g: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੭(w, 1, 2, 3, 4, 5, 6, 7); ਵਾਪਸ 42; }",
+                "unknown function",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ w = 1; ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5); ਵਾਪਸ 42; }",
+                "bare function name",
+            ),
+            // Interrupt target, and banned in interrupt
+            // context directly and transitively (the box
+            // allocation must never run in a handler).
+            (
+                "ਰੁਕਾਵਟ ਕੰਮ w() {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5); ਵਾਪਸ 42; }",
+                "cannot be spawned",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5); }",
+                "thread spawn",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) {} ਕੰਮ ਮਦਦ() { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, 6); } \
+                 ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਮਦਦ(); }",
+                "thread spawn",
+            ),
+            // Partition mixing, either order, either width.
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+                 ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਰੱਖ b = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5); ਵਾਪਸ 42; }",
+                "both partition-spawned",
+            ),
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+                 ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ b = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, 6); ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਵਾਪਸ 42; }",
+                "both partition-spawned",
+            ),
+            // Plain storage in a box5-spawned module is
+            // still unsynchronized (atomic-only rule).
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1]; ਕੰਮ w(p: ਪੂਰਨ੩੨, q: ਪੂਰਨ੩੨, r: ਪੂਰਨ੩੨, s: ਪੂਰਨ੩੨, t: ਪੂਰਨ੩੨) { a[0] = p + q + r + s + t; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "unsynchronized storage access",
+            ),
+        ] {
+            reject(bad, needle);
+        }
+        // Namesake wins per spelling: defining
+        // ਸੌਂਪਚਲਾਓ੫ shadows only itself; ਸੌਂਪਚਲਾਓ੬
+        // stays builtin, and defining ਸੌਂਪਚਲਾਓ leaves
+        // the box5-spawn partition-mixing rejection
+        // live.
+        valid(
+            "ਕੰਮ ਸੌਂਪਚਲਾਓ੫(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v; } \
+             ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, 6); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } ਵਾਪਸ ਸੌਂਪਚਲਾਓ੫(42); }",
+        );
+        reject(
+            "ਕੰਮ ਸੌਂਪਚਲਾਓ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v; } \
+             ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+             ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਰੱਖ b = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, 6); ਵਾਪਸ 42; }",
             "both partition-spawned",
         );
     }
