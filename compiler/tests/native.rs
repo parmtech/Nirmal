@@ -480,7 +480,14 @@ int main(void) {
                     .arg("-o")
                     .arg(&program),
             );
-            assert_eq!(run(&program).code(), Some(42), "cabi {opt}");
+            let out = Command::new(&program).output().unwrap();
+            assert_eq!(
+                out.status.code(),
+                Some(42),
+                "cabi {opt}: stdout={} stderr={}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
         }
         // Negative: plain ਬਣਤਰ / enum exports stay rejected.
         let bad = dir.0.join("bad.nirmal");
@@ -4999,6 +5006,12 @@ fn export_validates_signatures_labels_and_flags_before_emission() {
     assert!(ir.contains("define double @nirmal_export_scaled(double %arg0)"), "{ir}");
     assert!(ir.contains("define i32 @nirmal_export_main_fn()"), "{ir}");
     assert!(ir.contains("define void @nirmal_export_unit(i32 %arg0)"), "{ir}");
+    // C ABI: ਤਰਕ exports as C _Bool (i8), never i1.
+    let ir = success(compile("emit-ir").args([
+        "--export", "flag=flag", "--export", "result=result",
+    ]));
+    assert!(ir.contains("define i32 @nirmal_export_flag(i8 %arg0)"), "{ir}");
+    assert!(ir.contains("define i8 @nirmal_export_result(i32 %arg0)"), "{ir}");
     assert!(ir.contains("ret void"), "{ir}");
     let reject = |action: &str, args: &[&str]| {
         let result = compile(action).args(args).output().unwrap();
@@ -5012,8 +5025,6 @@ fn export_validates_signatures_labels_and_flags_before_emission() {
     };
     for spec in [
         "missing=x",
-        "flag=x",
-        "result=x",
         "ਸੁਨੇਹਾ",
         "=x",
         "ਸੁਨੇਹਾ=",
