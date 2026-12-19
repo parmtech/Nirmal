@@ -57,6 +57,12 @@ sum42.nirmal:3:14: ਗ਼ਲਤੀ[E103]: 'ਨਤੀਜਾ' ਬਦਲਿਆ ਨ�
 | E117 | surakhya niyam tuttya | `prohibited in safe code`, `unsynchronized`, `unknown atomic order` |
 | E118 | kism/matalab saaf chahida, andaza nahi | `needs a target type from context`, `never guessed` |
 
+Phase 2 corpus gate (2026-12-19): `diagnostic_corpus_covers_every_documented_code`
+test (`compiler/src/main.rs`) proves har documented code (E001–E004,
+E101–E118, kul 22) ik representative compiler message ton reachable hai
+te Punjabi ਸੁਝਾਅ hint naal hai. Code reachable na hove ja hint ghayab
+hove taan CI fail — chup-chaap nahi.
+
 Nava error = nava code + Punjabi wajah + sujhaav + fixture test.
 Code ik vaar ban gaya taan matlab nahi badalda; docs/LSP usi code
 nu vartange.
