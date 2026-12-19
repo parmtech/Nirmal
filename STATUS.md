@@ -49,9 +49,10 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
   W^X bootstrap map (code/rodata RX, data/stack RW+NX), runtime IPI + TLB
   shootdown (32/32 acked), per-CPU GS data, shell vich dialect forms +
   negation guard + clarification ("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?"). 48 QEMU boot tests pass.
-- **Diagnostics:** stable codes ਗ਼ਲਤੀ[E001–E110] + Punjabi ਸੁਝਾਅ hints +
+- **Diagnostics:** stable codes ਗ਼ਲਤੀ[E001–E004, E101–E118] + Punjabi ਸੁਝਾਅ hints +
   file:line:akhar span/caret (checker errors samet, PR #12/#16 merged;
-  `docs/DIAGNOSTICS.md`). Formatter/LSP agla kadam hai.
+  `docs/DIAGNOSTICS.md`). Phase 2 corpus test har 22 code di
+  reachability + Punjabi hint CI vich prove karda hai. Formatter/LSP agla kadam hai.
 - **Benchmark pehla number** (`benchmarks/README.md`): 10M loop+fib28 run
   Nirmal 0.0122s / C 0.0111 / Rust 0.0112 / Zig 0.0165, binary 15,920 B
   sab to chhota, overflow trap on. Ik workload hai — wadda claim nahi. Teacher log: `docs/PERFORMANCE.md` (best/low + experiments).

@@ -904,6 +904,51 @@ mod tests {
     }
 
     #[test]
+    fn diagnostic_corpus_covers_every_documented_code() {
+        // Phase 2 diagnostics corpus: every stable code in
+        // docs/DIAGNOSTICS.md (E001-E004, E101-E118) must be
+        // reachable from a representative compiler message and
+        // carry a Punjabi hint. A code that no message can reach,
+        // or a hint that disappears, fails here — never silently.
+        let corpus: [(&str, &str); 22] = [
+            ("unsupported character at byte 1", "E001"),
+            ("mixed numeral scripts at byte 1", "E002"),
+            ("unterminated text at byte 1", "E003"),
+            ("integer literal out of range", "E004"),
+            ("type mismatch", "E101"),
+            ("missing return", "E102"),
+            ("cannot assign to immutable 'x'", "E103"),
+            ("break outside loop", "E104"),
+            ("entry must have signature", "E105"),
+            ("unknown local 'x'", "E106"),
+            ("duplicate function 'f'", "E107"),
+            ("call to 'f': argument count", "E108"),
+            ("expected identifier", "E109"),
+            ("unknown storage 'x' at byte 1", "E110"),
+            ("moved value 'x'", "E111"),
+            ("raw pointer dereference outside unsafe", "E112"),
+            ("non-exhaustive match", "E113"),
+            ("missing import: module 'a' imports unknown module 'b'", "E114"),
+            ("expression height limit", "E115"),
+            ("invalid text escape at byte 4", "E116"),
+            ("unknown atomic order", "E117"),
+            ("needs a target type from context; never guessed", "E118"),
+        ];
+        let mut seen = std::collections::BTreeSet::new();
+        for (error, code) in corpus {
+            let (got, hint) = punjabi_diagnostic(error)
+                .unwrap_or_else(|| panic!("no diagnostic for {error:?}"));
+            assert_eq!(got, code, "{error}");
+            assert!(
+                hint.chars().any(|c| ('\u{0a00}'..='\u{0a7f}').contains(&c)),
+                "{code} hint must be Punjabi: {hint}"
+            );
+            assert!(seen.insert(code), "duplicate corpus code {code}");
+        }
+        assert_eq!(seen.len(), 22);
+    }
+
+    #[test]
     fn caret_underlines_token_and_expands_tabs() {
         // Whole name underlined, akhar-counted (ਸਿ = one akhar).
         let source = "ਰੱਖ ਸਿ = ਅਣਜਾਣਨਾਂ + 1;";
