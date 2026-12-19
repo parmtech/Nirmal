@@ -8,6 +8,9 @@
 //! from trailing whitespace; no re-indentation or token
 //! spacing is attempted yet. Idempotent by construction.
 pub fn format_source(source: &str) -> String {
+    if source.is_empty() {
+        return String::new();
+    }
     let normalized = source.replace("\r\n", "\n").replace('\r', "\n");
     let mut out = String::with_capacity(normalized.len());
     let mut blank_run = 0usize;
