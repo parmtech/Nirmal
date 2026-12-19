@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 162 cases): **156 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 163 cases): **157 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -83,7 +83,7 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
   (i1 live-flag, non-droppable te zero cost). Allocation ਯਾਦਵੰਡ (alias ਥਾਂਵੰਡ,
   syntax PROPOSED): ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> result, zero/PTRDIFF_MAX-to-vadda/
   allocator-null failure explicit ਕੁਝਨਹੀਂ variant hai (trap/silent null nahi),
-  ਯਾਦਛੱਡੋ sirf ਅਸੁਰੱਖਿਅਤ andar. Concurrency subset (v0.4-19): ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ native threads + ਪਰਮਾਣੂਵਧਾਓ fetch-add; threaded module vich plain/volatile storage access reject, storage sirf atomics naal (safe code, --single-core lod nahi). DMA ownership (v0.6-19): ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ T) -> ਡੀਐਮਏ<T> move-only token (aliases ਯੰਤਰਸੌਂਪੋ/ਯੰਤਰਬਫਰ, syntax PROPOSED); token jinda hunde owner read/assign/re-borrow reject, ਡੀਐਮਏਮੁਕੰਮਲ completion (acquire fence) &ਬਦਲ T vapas dinda hai; device programming/mapping/cache maintenance platform obligation hai.
+  ਯਾਦਛੱਡੋ sirf ਅਸੁਰੱਖਿਅਤ andar. Concurrency subset (v0.4-19): ਧਾਗਾਚਲਾਓ/ਧਾਗਾਉਡੀਕੋ native threads + ਪਰਮਾਣੂਵਧਾਓ fetch-add; threaded module vich plain/volatile storage access reject, storage sirf atomics naal (safe code, --single-core lod nahi). Owned-capture spawn (v0.12-22): ਸੌਂਪਚਲਾਓ(ਕੰਮ, value) (alias ਮੁੱਲਚਲਾਓ, spellings PROPOSED) ik owned ਪੂਰਨ੩੨ capture by-value thread nu dinda hai (pthread arg register, koi allocation/borrow nahi); checker fail-closed — text/ref/raw/droppable capture, galat worker shape, interrupt context, te ਵੰਡਚਲਾਓ naal mixing reject; value-spawn fixture exit 42 O0/O2 CI, emitter/native parity claim nahi (differential KNOWN_GAPS). Closures/multi-capture/owned text-ref transfer bacha hai. DMA ownership (v0.6-19): ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ T) -> ਡੀਐਮਏ<T> move-only token (aliases ਯੰਤਰਸੌਂਪੋ/ਯੰਤਰਬਫਰ, syntax PROPOSED); token jinda hunde owner read/assign/re-borrow reject, ਡੀਐਮਏਮੁਕੰਮਲ completion (acquire fence) &ਬਦਲ T vapas dinda hai; device programming/mapping/cache maintenance platform obligation hai.
   Checked conversion ਜਾਂਚਬਦਲੀ (alias ਪਰਖਬਦਲੀ) — spelling PROPOSED hai,
   target context to aunda hai, guess nahi; NaN/inf/out-of-range trap karda
   hai jado tak ਨਤੀਜਾ (v0.5) value vich failure na deve.

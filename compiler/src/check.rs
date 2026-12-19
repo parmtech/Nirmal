@@ -204,6 +204,21 @@ pub(crate) fn is_join(name: &str) -> bool {
     matches!(name, "ਧਾਗਾਉਡੀਕੋ" | "ਧਾਗਾਉਡੀਕ")
 }
 
+/// Owned-capture spawn (v0.12-22), spellings PROPOSED:
+/// ਸੌਂਪਚਲਾਓ(ਕੰਮ, value) spawns ਕੰਮ(ਪੂਰਨ੩੨) handing it one
+/// owned ਪੂਰਨ੩੨ capture by value (alias ਮੁੱਲਚਲਾਓ). The value
+/// is evaluated in the spawner and rides the pthread argument
+/// register, exactly like a partition id but a runtime value:
+/// no allocation, no borrow, nothing shared, so no borrowed
+/// local can race. Only a Copy scalar crosses; text/ref/raw/
+/// struct/droppable captures stay rejected (fail closed).
+/// A value-spawned function may not also be partition-spawned:
+/// the masked-partition proof assumes literal distinct ids,
+/// which an arbitrary runtime value cannot promise.
+pub(crate) fn is_value_spawn(name: &str) -> bool {
+    matches!(name, "ਸੌਂਪਚਲਾਓ" | "ਮੁੱਲਚਲਾਓ")
+}
+
 /// Partitioned ownership (E33 gap), spellings PROPOSED:
 /// ਵੰਡਚਲਾਓ(ਕੰਮ, id) spawns ਕੰਮ(ਪੂਰਨ੩੨) with a literal partition
 /// id; ids are distinct per function (checked module-wide) and
@@ -248,6 +263,108 @@ pub(crate) fn is_lock_release(name: &str) -> bool {
 }
 pub(crate) fn is_lock_op(name: &str) -> bool {
     is_lock_acquire(name) || is_lock_try(name) || is_lock_release(name)
+}
+
+/// Bare target names of value spawns in a module (v0.12-22),
+/// for the partition-mixing rejection in check_module. The
+/// walk mirrors partitioned_spawns; shape errors are left to
+/// the per-call checker, this only collects names.
+pub(crate) fn value_spawn_targets(functions: &[Function]) -> Vec<String> {
+    fn walk(expr: &Expr, out: &mut Vec<String>) {
+        match expr {
+            Expr::Call(name, args, _) => {
+                if is_value_spawn(name) {
+                    if let Some(Expr::Name(t, _)) = args.first() {
+                        out.push(t.clone());
+                    }
+                }
+                for a in args {
+                    walk(a, out);
+                }
+            }
+            Expr::Index(_, i, _) => walk(i, out),
+            Expr::Unary(_, a) => walk(a, out),
+            Expr::Binary(_, l, r) => {
+                walk(l, out);
+                walk(r, out);
+            }
+            Expr::Variant(_, _, payload) => {
+                if let Some(e) = payload {
+                    walk(e, out);
+                }
+            }
+            Expr::StructLit(_, inits) => {
+                for (_, e) in inits {
+                    walk(e, out);
+                }
+            }
+            Expr::Field(base, _) => walk(base, out),
+            Expr::QualifiedCall(_, _, args, _) => {
+                for a in args {
+                    walk(a, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    fn walk_stmt(stmt: &Stmt, out: &mut Vec<String>) {
+        match stmt {
+            Stmt::Bind(_, _, _, e, _) | Stmt::Eval(e) => walk(e, out),
+            Stmt::Assign(_, e, _) => walk(e, out),
+            Stmt::Store(_, i, v, _) => {
+                walk(i, out);
+                walk(v, out);
+            }
+            Stmt::DerefAssign(_, v) => walk(v, out),
+            Stmt::FieldAssign(_, _, v) => walk(v, out),
+            Stmt::Return(e, _) => {
+                if let Some(e) = e {
+                    walk(e, out);
+                }
+            }
+            Stmt::If(c, t, e) => {
+                walk(c, out);
+                for s in t.iter().chain(e) {
+                    walk_stmt(s, out);
+                }
+            }
+            Stmt::While(c, body) => {
+                walk(c, out);
+                for s in body {
+                    walk_stmt(s, out);
+                }
+            }
+            Stmt::Match(scrut, arms) => {
+                walk(scrut, out);
+                for (_, _, body) in arms {
+                    for s in body {
+                        walk_stmt(s, out);
+                    }
+                }
+            }
+            Stmt::Unsafe(body) => {
+                for s in body {
+                    walk_stmt(s, out);
+                }
+            }
+            Stmt::Break | Stmt::Continue => {}
+        }
+    }
+    // A user function with this name wins over the builtin
+    // (lock-op precedent); its calls are not value spawns.
+    if functions
+        .iter()
+        .any(|f| is_value_spawn(f.name.rsplit("::").next().unwrap_or(&f.name)))
+    {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for f in functions {
+        for stmt in &f.body {
+            walk_stmt(stmt, &mut out);
+        }
+    }
+    out
 }
 
 /// Partitioned spawns in a module: function name -> literal ids.
@@ -391,7 +508,10 @@ pub(crate) fn is_dma_complete(name: &str) -> bool {
 fn expr_spawns(expr: &Expr) -> bool {
     match expr {
         Expr::Call(name, args, _) => {
-            is_spawn(name) || is_partition_spawn(name) || args.iter().any(expr_spawns)
+            is_spawn(name)
+                || is_partition_spawn(name)
+                || is_value_spawn(name)
+                || args.iter().any(expr_spawns)
         }
         Expr::Index(_, index, _) => expr_spawns(index),
         Expr::Unary(_, arg) => expr_spawns(arg),
@@ -817,7 +937,10 @@ fn check_interrupt_contexts(
                 }
             }
             for (name, span) in &calls {
-                let banned: Option<&str> = if is_spawn(name) || is_partition_spawn(name) {
+                let banned: Option<&str> = if is_spawn(name)
+                    || is_partition_spawn(name)
+                    || is_value_spawn(name)
+                {
                     Some("thread spawn")
                 } else if is_join(name) {
                     Some("thread join (blocking wait)")
@@ -1076,6 +1199,13 @@ pub fn check_module(
         }
     }
     let partitioned = partitioned_spawns(functions)?;
+    for target in value_spawn_targets(functions) {
+        if partitioned.contains_key(&target) {
+            return Err(format!(
+                "'{target}' is both partition-spawned (ਵੰਡਚਲਾਓ) and value-spawned (ਸੌਂਪਚਲਾਓ): the masked-partition proof needs literal distinct ids, an arbitrary runtime capture cannot promise disjoint partitions (v0.12-22)"
+            ));
+        }
+    }
     check_interrupt_contexts(functions, structs)?;
     for f in functions {
         if f.extern_decl {
@@ -2694,6 +2824,78 @@ impl<'a> Body<'a> {
                     if f.extern_decl || !f.params.is_empty() || !matches!(f.result, Ty::Unit | Ty::I32) {
                         return Err(format!(
                             "spawned function '{target}' must be a local ਕੰਮ {target}() with no parameters returning ਖਾਲੀ or ਪੂਰਨ੩੨ in this subset (v0.4-19) at byte {span}"
+                        ));
+                    }
+                    return Ok(Ty::U64);
+                }
+                if is_value_spawn(name)
+                    && !self.signatures.contains_key(name.as_str())
+                    && !self
+                        .function
+                        .rsplit_once("::")
+                        .is_some_and(|(module, _)| {
+                            self.signatures
+                                .contains_key(format!("{module}::{name}").as_str())
+                        })
+                {
+                    // ਸੌਂਪਚਲਾਓ(ਕੰਮ, value): one owned ਪੂਰਨ੩੨
+                    // capture by value (v0.12-22). Bare local
+                    // function, exactly one ਪੂਰਨ੩੨ parameter,
+                    // ਖਾਲੀ/ਪੂਰਨ੩੨ result; the capture itself
+                    // must be ਪੂਰਨ੩੨ — a text view, reference,
+                    // raw pointer or droppable value crossing
+                    // threads is rejected, never guessed.
+                    if args.len() != 2 {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected 2, found {} at byte {span}",
+                            args.len()
+                        ));
+                    }
+                    let target = match &args[0] {
+                        Expr::Name(target, _) if !self.locals.contains_key(target.as_str()) => {
+                            target.as_str()
+                        }
+                        _ => {
+                            return Err(format!(
+                                "{name} needs a bare function name to spawn, never a value or closure, at byte {span}"
+                            ))
+                        }
+                    };
+                    let qualified = self
+                        .function
+                        .rsplit_once("::")
+                        .map(|(module, _)| format!("{module}::{target}"));
+                    let f = self
+                        .signatures
+                        .get(target)
+                        .copied()
+                        .or_else(|| {
+                            qualified
+                                .as_deref()
+                                .and_then(|q| self.signatures.get(q).copied())
+                        })
+                        .ok_or_else(|| {
+                            format!("unknown function '{target}' to spawn at byte {span}")
+                        })?;
+                    if f.interrupt {
+                        return Err(format!(
+                            "interrupt handler '{target}' cannot be spawned as a thread (v0.6-15) at byte {span}"
+                        ));
+                    }
+                    if f.extern_decl
+                        || f.params.len() != 1
+                        || f.params[0].1 != Ty::I32
+                        || !matches!(f.result, Ty::Unit | Ty::I32)
+                    {
+                        return Err(format!(
+                            "value-spawned function '{target}' must be a local ਕੰਮ {target}(ਪੂਰਨ੩੨) returning ਖਾਲੀ or ਪੂਰਨ੩੨: only one owned ਪੂਰਨ੩੨ capture crosses to the thread in this subset (v0.12-22) at byte {span}"
+                        ));
+                    }
+                    let capture = self.expr_ctx(&args[1], Some(Ty::I32))?;
+                    if capture != Ty::I32 {
+                        return Err(format!(
+                            "{name} capture must be an owned ਪੂਰਨ੩੨ value, found {}: borrowed/text/raw/droppable captures are not transferred to threads in this subset (v0.12-22) at byte {span}",
+                            spelling(capture)
                         ));
                     }
                     return Ok(Ty::U64);
@@ -4917,6 +5119,101 @@ mod tests {
                  ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਪਰਮਾਣੂਵਧਾਓ(p, 1, ਕ੍ਰਮਬੱਧ); }
              }",
             "mutation through shared pointer",
+        );
+    }
+
+    #[test]
+    fn v01222_owned_capture_spawn() {
+        // One owned ਪੂਰਨ੩੨ capture by value; alias same.
+        valid(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1]; \
+             ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਪਰਮਾਣੂਵਧਾਓ(a[0], v, ਕ੍ਰਮਬੱਧ); } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 0 - 8; ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, x); \
+             ਰੱਖ h2 = ਮੁੱਲਚਲਾਓ(w, 50); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h2); }",
+        );
+        // Capture shape is exact, never guessed: text view,
+        // bool and reference captures do not cross threads.
+        for (bad, needle) in [
+            (
+                "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, \"x\"); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, ਸੱਚ); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ r: &ਪੂਰਨ੩੨ = &x; ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, r); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            // Worker shape: text/ref/two params, wrong result,
+            // no params (that is plain ਧਾਗਾਚਲਾਓ) all reject.
+            (
+                "ਕੰਮ w(v: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "only one owned ਪੂਰਨ੩੨ capture",
+            ),
+            (
+                "ਕੰਮ w(v: &ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "only one owned ਪੂਰਨ੩੨ capture",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "only one owned ਪੂਰਨ੩੨ capture",
+            ),
+            (
+                "ਕੰਮ w() {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "only one owned ਪੂਰਨ੩੨ capture",
+            ),
+            (
+                "ਕੰਮ w(v: ਪੂਰਨ੩੨) -> ਲਿਖਤ { ਵਾਪਸ \"x\"; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "only one owned ਪੂਰਨ੩੨ capture",
+            ),
+            // Bare name only, known, arity exact.
+            (
+                "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(ਅਣਜਾਣ, 1); ਵਾਪਸ 42; }",
+                "unknown function",
+            ),
+            (
+                "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ w = 1; ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "bare function name",
+            ),
+            // Interrupt handler cannot be value-spawned, and
+            // value spawn is banned inside interrupt context.
+            (
+                "ਰੁਕਾਵਟ ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "cannot be spawned",
+            ),
+            (
+                "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); }",
+                "thread spawn",
+            ),
+            // Mixing with partition spawn would break the
+            // masked-partition disjointness proof.
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+                 ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਰੱਖ b = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "both partition-spawned",
+            ),
+            // Plain storage in a value-spawned module is still
+            // unsynchronized access (atomic-only rule applies).
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1]; ਕੰਮ w(v: ਪੂਰਨ੩੨) { a[0] = v; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "unsynchronized storage access",
+            ),
+        ] {
+            reject(bad, needle);
+        }
+        // A user function with the builtin's name wins.
+        valid(
+            "ਕੰਮ ਸੌਂਪਚਲਾਓ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸੌਂਪਚਲਾਓ(42); }",
         );
     }
 

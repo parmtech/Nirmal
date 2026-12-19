@@ -451,7 +451,11 @@ BENCH = ROOT / "benchmarks/src"
 
 # Known gaps dooje hisse/worker kol ne; eh mismatch nahi ginay
 # janday, par har vaar print hunde ne taan lukay na rehan.
-KNOWN_GAPS = {}
+KNOWN_GAPS = {
+    # v0.12-22 owned-capture spawn: stage0 only, selfhost
+    # emitter parity not yet claimed.
+    "value-spawn.nirmal": "ਸੌਂਪਚਲਾਓ/ਮੁੱਲਚਲਾਓ emitter parity pending (v0.12-22)",
+}
 # E110: CI vich pakka — clang env ton (NIRMAL_CLANG/CLANG),
 # nahi taan "clang"; mismatch te exit 1, CI job fail.
 CLANG = os.environ.get("NIRMAL_CLANG") or os.environ.get("CLANG") or "clang"

@@ -4,7 +4,7 @@
 use crate::check::{
     asm_template, atomic_order, builtin, check_module, entry_index, hardware, is_alloc,
     is_checked_conversion,
-    is_dma_complete, is_dma_transfer, is_free, is_join, is_lock_acquire, is_lock_op, is_lock_release, is_lock_try, is_partition_spawn, is_prefetch, is_quota_alloc, is_spawn, is_spin_hint, partitioned_spawns,
+    is_dma_complete, is_dma_transfer, is_free, is_join, is_lock_acquire, is_lock_op, is_lock_release, is_lock_try, is_partition_spawn, is_prefetch, is_quota_alloc, is_spawn, is_spin_hint, is_value_spawn, partitioned_spawns,
     minmax, register_name, Builtin,
     Hardware,
 };
@@ -3393,6 +3393,48 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     self.line(format!("%slot{slot} = alloca i64, align 8"));
                     let status = self.temp(format!(
                         "call i32 @pthread_create(ptr %slot{slot}, ptr null, ptr @{sym}, ptr null)"
+                    ));
+                    let failed = self.temp(format!("icmp ne i32 {status}, 0"));
+                    self.trap_if(failed);
+                    return Value(
+                        Ty::U64,
+                        self.temp(format!("load i64, ptr %slot{slot}, align 8")),
+                    );
+                }
+                if is_value_spawn(name) && !self.signatures.contains_key(name.as_str()) {
+                    // Owned-capture spawn (v0.12-22): the
+                    // ਪੂਰਨ੩੨ capture is evaluated here, sign-
+                    // extended and handed over in the pthread
+                    // argument register; the worker's ਪੂਰਨ੩੨
+                    // parameter reads it back. No allocation,
+                    // no trampoline, nothing borrowed crosses.
+                    // Creation failure traps, like plain spawn.
+                    self.texts.thread = true;
+                    let target = match &args[0] {
+                        Expr::Name(target, _) => target.as_str(),
+                        _ => unreachable!("checked value-spawn target"),
+                    };
+                    let qualified = self
+                        .current_name
+                        .rsplit_once("::")
+                        .map(|(module, _)| format!("{module}::{target}"));
+                    let sym = self
+                        .signatures
+                        .get(target)
+                        .or_else(|| {
+                            qualified
+                                .as_deref()
+                                .and_then(|q| self.signatures.get(q))
+                        })
+                        .expect("checked value-spawn target")
+                        .3
+                        .clone();
+                    let capture = self.expr_ctx(&args[1], Some(Ty::I32));
+                    let wide = self.temp(format!("sext i32 {} to i64", capture.1));
+                    let slot = self.id();
+                    self.line(format!("%slot{slot} = alloca i64, align 8"));
+                    let status = self.temp(format!(
+                        "call i32 @pthread_create(ptr %slot{slot}, ptr null, ptr @{sym}, ptr inttoptr (i64 {wide} to ptr))"
                     ));
                     let failed = self.temp(format!("icmp ne i32 {status}, 0"));
                     self.trap_if(failed);

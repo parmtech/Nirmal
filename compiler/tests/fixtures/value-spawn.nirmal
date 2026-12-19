@@ -1,0 +1,20 @@
+// Owned-capture spawn (v0.12-22): ਸੌਂਪਚਲਾਓ(ਕੰਮ, value)
+// hands one owned ਪੂਰਨ੩੨ capture to the spawned thread by
+// value (alias ਮੁੱਲਚਲਾਓ). Captures are runtime values,
+// including a negative one (sign extension), and each
+// worker atomically adds its own capture: 50 + (-8) = 42.
+// Nothing borrowed crosses; shared storage stays atomic.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜੋੜ: [ਪੂਰਨ੩੨; 1];
+ਕੰਮ ਜੋੜੋ(v: ਪੂਰਨ੩੨) {
+    ਪਰਮਾਣੂਵਧਾਓ(ਜੋੜ[0], v, ਕ੍ਰਮਬੱਧ);
+}
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ a = 25;
+    a = a + 25;
+    ਬਦਲ b = 0 - 8;
+    ਰੱਖ h1 = ਸੌਂਪਚਲਾਓ(ਜੋੜੋ, a);
+    ਰੱਖ h2 = ਮੁੱਲਚਲਾਓ(ਜੋੜੋ, b);
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(h1) != 0 { ਵਾਪਸ 1; }
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 2; }
+    ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਜੋੜ[0], ਗ੍ਰਹਿਣ);
+}
