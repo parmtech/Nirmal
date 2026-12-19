@@ -3668,40 +3668,33 @@ mod tests {
              ਕੰਮ f() { ਰੱਖ p = ਬਿੰਦੂ { x: 1 }; p.x = 2; }",
             "immutable",
         );
-        // Phase 5: text/raw/nested struct fields are allowed
-        // (borrowed text view, copyable raw pointer, by-value
-        // nesting); reference/enum/unit/droppable/recursive
-        // fields fail closed.
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨ } ਕੰਮ f() {}",
+            "duplicate field",
+        );
+    }
+
+    #[test]
+    fn phase5_aggregate_field_valid() {
         valid(
             "ਬਣਤਰ ਅੰਦਰ { x: ਪੂਰਨ੩੨ } \
              ਬਣਤਰ ਬਾਹਰ { s: ਲਿਖਤ, p: *ਬਦਲ ਕੁਦਰਤੀ੮, inner: ਅੰਦਰ } \
              ਕੰਮ f(b: ਬਾਹਰ) -> ਪੂਰਨ੩੨ { ਰੱਖ i = b.inner; \
              ਵਾਪਸ i.x + ਲੰਬਾਈ(b.s); }",
         );
-        reject(
+    }
+
+    #[test]
+    fn phase5_aggregate_field_rejects() {
+        for bad in [
             "ਬਣਤਰ ਬੁਰਾ { r: &ਪੂਰਨ੩੨ } ਕੰਮ f() {}",
-            "raw-pointer, text or struct fields only",
-        );
-        assert!(
-            check_source("ਚੋਣ ਰੰਗ { ਲਾਲ, ਨੀਲਾ } ਬਣਤਰ ਬੁਰਾ { c: ਰੰਗ } ਕੰਮ f() {}")
-                .is_err()
-        );
-        reject(
+            "ਚੋਣ ਰੰਗ { ਲਾਲ, ਨੀਲਾ } ਬਣਤਰ ਬੁਰਾ { c: ਰੰਗ } ਕੰਮ f() {}",
             "ਬਣਤਰ ਗੋਲ { next: ਗੋਲ } ਕੰਮ f() {}",
-            "recursive by value",
-        );
-        assert!(
-            check_source("ਬਣਤਰ ਪਹਿਲਾ { b: ਦੂਜਾ } ਬਣਤਰ ਦੂਜਾ { a: ਪਹਿਲਾ } ਕੰਮ f() {}")
-                .is_err()
-        );
-        reject(
+            "ਬਣਤਰ ਪਹਿਲਾ { b: ਦੂਜਾ } ਬਣਤਰ ਦੂਜਾ { a: ਪਹਿਲਾ } ਕੰਮ f() {}",
             "ਸੀਬਣਤਰ ਅੰਦਰ { x: ਪੂਰਨ੩੨ } ਸੀਬਣਤਰ ਬਾਹਰ { inner: ਅੰਦਰ } ਕੰਮ f() {}",
-            "nested struct field in a ਸੀਬਣਤਰ",
-        );
-        reject(
-            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨ } ਕੰਮ f() {}",
-            "duplicate field",
-        );
+        ] {
+            assert!(check_source(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

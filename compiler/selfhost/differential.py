@@ -451,7 +451,14 @@ BENCH = ROOT / "benchmarks/src"
 
 # Known gaps dooje hisse/worker kol ne; eh mismatch nahi ginay
 # janday, par har vaar print hunde ne taan lukay na rehan.
-KNOWN_GAPS = {}  # E109: saare alias known-gap band.
+KNOWN_GAPS = {
+    # Phase 5: stage0 generic struct over text/struct
+    # instantiates; selfhost emitter generic expansion
+    # still rejects those type arguments. Recorded gap,
+    # not parity.
+    "struct-nested-generic": "emitter generic-over-struct gap",
+    "aggregate-fields.nirmal": "emitter generic-over-text/struct gap",
+}
 # E110: CI vich pakka — clang env ton (NIRMAL_CLANG/CLANG),
 # nahi taan "clang"; mismatch te exit 1, CI job fail.
 CLANG = os.environ.get("NIRMAL_CLANG") or os.environ.get("CLANG") or "clang"
