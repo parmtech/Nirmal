@@ -737,17 +737,28 @@ pub fn emit_module_with_options(
     }
     for (id, alias) in callbacks {
         let f = &functions[id];
+        // The legacy i32->i32 wrapper keeps its exact %arg spelling:
+        // the native backend pattern-matches that wrapper, and other
+        // scalar signatures fail closed there until it learns them.
+        let legacy = f.result == Ty::I32 && matches!(f.params.as_slice(), [(_, Ty::I32)]);
+        let named = |i: usize, t: Ty| {
+            if legacy {
+                format!("{} %arg", ty(t))
+            } else {
+                format!("{} %arg{i}", ty(t))
+            }
+        };
         let params: Vec<String> = f
             .params
             .iter()
             .enumerate()
-            .map(|(i, (_, t))| format!("{} %arg{i}", ty(*t)))
+            .map(|(i, (_, t))| named(i, *t))
             .collect();
         let args: Vec<String> = f
             .params
             .iter()
             .enumerate()
-            .map(|(i, (_, t))| format!("{} %arg{i}", ty(*t)))
+            .map(|(i, (_, t))| named(i, *t))
             .collect();
         writeln!(
             ir,

@@ -93,7 +93,9 @@ Not scoped out — CI can prove these, they stay Phase 2 work:
   native LLVM width, stage0 + selfhost emitter parity (differential
   export-wide/float/unit/zero-param cases). ਤਰਕ (i1 ≠ C _Bool ABI),
   text/struct/enum/reference/raw-pointer/fn-pointer/DMA exports hale
-  reject — ohna da C ABI defined nahi, guess banned. Symbol naam
+  reject — ohna da C ABI defined nahi, guess banned. Native backend
+  export hale sirf i32→i32 wrapper samajhda hai; hor scalar signature
+  native path te fail-closed reject hunde ne, LLVM path te chalde ne. Symbol naam
   `nirmal_fn_N` provisional; text view `{ptr, i32}`.
 - `--single-core` plain storage layi workaround hai; threaded storage atomic-only hai (v0.4-19), captures/channels/locks hale design ne.
 
