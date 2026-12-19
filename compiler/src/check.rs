@@ -4581,7 +4581,7 @@ mod tests {
         let err = check_source(source).unwrap_err();
         assert!(
             err.contains(expected),
-            "{source} => {err}, expected {expected:?}"
+            "assertion expected {expected:?} err {err} source {source}"
         );
     }
 
@@ -5346,7 +5346,7 @@ mod tests {
              ਬਣਤਰ ਡੱਬਾ { a: ਸਾਧਨ, n: ਪੂਰਨ੩੨ } \
              ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }",
         ] {
-            reject(bad, "cannot be nested by value");
+            let err = check_source(bad).unwrap_err(); assert!(err.contains("cannot be nested by value"), "assertion needle err {err}");
         }
         reject(
             "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
