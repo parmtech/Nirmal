@@ -38,6 +38,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਾਂਚਪੜਾਅ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬੇਸਅੰਕ: [ਪੂਰਨ੩੨; 32];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਰਤੋਂਝੰਡੇ: [ਪੂਰਨ੩੨; 24];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਚੱਕਰਵੇਖੇ: [ਪੂਰਨ੩੨; 256];
 // E126: statement-context call result discard flag;
 // ਬਿਆਨ pre-scan set karda hai, ਫੈਕਟਰ capture karda hai.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਿਆਨਛੱਡਝੰਡਾ: [ਪੂਰਨ੩੨; 1];
@@ -4938,7 +4939,9 @@
         ਸੰਖਿਆਛਾਪੋ(ਖ2);
         ਲਿਖੋ("\n");
         ਆਖਰੀਕਿਸਮ[0] = ਖੇਤਰਕਿਸਮ[bidx3 * 256 + ਖ2];
-        ਵਾਪਸ ft2;
+        // Phase 5: chained nested field read o.a.v —
+        // continue extraction on the temporary value.
+        ਵਾਪਸ ਅਸਥਾਈਖੇਤਰ(s, ft2);
     }
     ਜੇ ਸਥਾਨਕਅਸਥਾਈ[slot] < 0 {
         ਆਖਰੀਕਿਸਮ[0] = ਸਥਾਨਕਕਿਸਮ[slot];
@@ -11113,12 +11116,21 @@
                     ਖੇਤਰਲੰਬਾਈ[bidx5 * 256 + ਖਗਿਣਤੀ] = ਨਾਂਲੰਬਾਈ[0];
                     ਜੇ ਉਮੀਦ(s, 58) == ਝੂਠ { ਵਾਪਸ 1; }
                     ਬਦਲ ਖਕਿਸਮ = ਕਿਸਮਪੜ੍ਹੋ(s);
-                    // E100: struct field sirf scalar (stage0
-                    // barabar); ਲਿਖਤ/ਬਣਤਰ/ਚੋਣ/pointer field
-                    // pehlan emitter accept karda si, recursive
-                    // struct construction segfault vi karda si.
-                    ਜੇ ਖਕਿਸਮ < 0 || ਖਕਿਸਮ == 2 || ਖਕਿਸਮ == 3
-                        || ਖਕਿਸਮ >= 100 { ਵਾਪਸ 1; }
+                    // Phase 5 fields (stage0 barabar): scalar,
+                    // ਲਿਖਤ (2), ਬਣਤਰ (100..199), raw pointer
+                    // (2000..2999, scalar inner). Reference
+                    // (1000..1999), ਚੋਣ (200..999), unit (3)
+                    // ate hor sab reject. Recursive nesting
+                    // decl parse ton baad cycle check naal
+                    // reject hunda hai (segfault rok).
+                    ਜੇ ਖਕਿਸਮ < 0 || ਖਕਿਸਮ == 3
+                        || (ਖਕਿਸਮ >= 200 && ਖਕਿਸਮ < 2000)
+                        || ਖਕਿਸਮ >= 3000 { ਵਾਪਸ 1; }
+                    ਜੇ ਖਕਿਸਮ >= 2000 {
+                        ਬਦਲ ਅੰਦਰਕਿਸਮ = (ਖਕਿਸਮ - 2000) / 2;
+                        ਜੇ ਅੰਦਰਕਿਸਮ == 2 || ਅੰਦਰਕਿਸਮ == 3
+                            || ਅੰਦਰਕਿਸਮ > 15 { ਵਾਪਸ 1; }
+                    }
                     ਖੇਤਰਕਿਸਮ[bidx5 * 256 + ਖਗਿਣਤੀ] = ਖਕਿਸਮ;
                     ਖਗਿਣਤੀ = ਖਗਿਣਤੀ + 1;
                     ਜੇ ਉਮੀਦ(s, 44) == ਝੂਠ { ਚੱਲਦਾ4 = ਝੂਠ; }
@@ -11167,6 +11179,57 @@
         ਖਾਲੀਥਾਂ(s);
     }
     ਜੇ ਕੰਮਗਿਣਤੀ[0] == 0 { ਵਾਪਸ 1; }
+    // Phase 5: recursive struct-by-value cycle reject
+    // (direct ja indirect), stage0 barabar. Har struct
+    // ton reachable set fixed-point naal; koi reachable
+    // field vapas start te aave taan cycle hai.
+    ਬਦਲ ਚੱਕਰਸ਼ੁਰੂ = 0;
+    ਜਦਤੱਕ ਚੱਕਰਸ਼ੁਰੂ < ਬਣਤਰਗਿਣਤੀ[0] {
+        ਬਦਲ ਸਾਫ਼ = 0;
+        ਜਦਤੱਕ ਸਾਫ਼ < 256 {
+            ਚੱਕਰਵੇਖੇ[ਸਾਫ਼] = 0;
+            ਸਾਫ਼ = ਸਾਫ਼ + 1;
+        }
+        ਚੱਕਰਵੇਖੇ[ਚੱਕਰਸ਼ੁਰੂ] = 1;
+        ਬਦਲ ਮਿਲਿਆ = 0;
+        ਬਦਲ pass = 0;
+        ਜਦਤੱਕ pass <= ਬਣਤਰਗਿਣਤੀ[0] && ਮਿਲਿਆ == 0 {
+            ਬਦਲ bi = 0;
+            ਜਦਤੱਕ bi < ਬਣਤਰਗਿਣਤੀ[0] {
+                ਜੇ ਚੱਕਰਵੇਖੇ[bi] == 1 {
+                    ਬਦਲ fi2 = 0;
+                    ਜਦਤੱਕ fi2 < ਬਣਤਰਖੇਤਰ[bi] {
+                        ਬਦਲ fk2 = ਖੇਤਰਕਿਸਮ[bi * 256 + fi2];
+                        ਜੇ fk2 >= 100 && fk2 < 200 {
+                            ਜੇ fk2 - 100 == ਚੱਕਰਸ਼ੁਰੂ {
+                                ਮਿਲਿਆ = 1;
+                            } ਨਹੀਂਤਾਂ {
+                                ਚੱਕਰਵੇਖੇ[fk2 - 100] = 1;
+                            }
+                        }
+                        fi2 = fi2 + 1;
+                    }
+                }
+                bi = bi + 1;
+            }
+            pass = pass + 1;
+        }
+        ਜੇ ਮਿਲਿਆ == 1 { ਵਾਪਸ 1; }
+        ਚੱਕਰਸ਼ੁਰੂ = ਚੱਕਰਸ਼ੁਰੂ + 1;
+    }
+    // Phase 5: droppable struct field nesting reject
+    // (stage0 barabar, double-destruction guard).
+    ਬਦਲ ਸਫਾਈਜਾਂਚ = 0;
+    ਜਦਤੱਕ ਸਫਾਈਜਾਂਚ < ਬਣਤਰਗਿਣਤੀ[0] {
+        ਬਦਲ sfi = 0;
+        ਜਦਤੱਕ sfi < ਬਣਤਰਖੇਤਰ[ਸਫਾਈਜਾਂਚ] {
+            ਬਦਲ sfk = ਖੇਤਰਕਿਸਮ[ਸਫਾਈਜਾਂਚ * 256 + sfi];
+            ਜੇ sfk >= 100 && sfk < 200
+                && ਬਣਤਰਸਫਾਈ[sfk - 100] > 0 { ਵਾਪਸ 1; }
+            sfi = sfi + 1;
+        }
+        ਸਫਾਈਜਾਂਚ = ਸਫਾਈਜਾਂਚ + 1;
+    }
     ਬਦਲ ਆਯਾਤਜਾਂਚ = 0;
     ਜਦਤੱਕ ਆਯਾਤਜਾਂਚ < ਆਯਾਤਗਿਣਤੀ[0] {
         ਜੇ ਮੋਡੀਊਲਲੱਭੋ(s, ਆਯਾਤਸ਼ੁਰੂ[ਆਯਾਤਜਾਂਚ], ਆਯਾਤਲੰਬਾਈ[ਆਯਾਤਜਾਂਚ]) < 0 {

@@ -519,6 +519,16 @@ pub(crate) fn classify_c_struct(
     if !decl.c_layout || decl.has_drop {
         return None;
     }
+    // Non-scalar fields (raw/text/nested) are never C-ABI
+    // classifiable in this subset, at any size: fail closed
+    // before the MEMORY shortcut below.
+    if decl
+        .fields
+        .iter()
+        .any(|(_, t)| !(t.is_int() || t.is_float() || *t == Ty::Char))
+    {
+        return None;
+    }
     let (size, _, offsets) = decl.c_layout_info();
     if size > 16 {
         return Some(vec![AbiClass::Memory]);

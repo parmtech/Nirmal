@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 148 cases): **142 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 149 cases): **143 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -15,13 +15,13 @@ slice (args/file/path/IO) landed (v0.12-04..06); generic-over-T
 containers not claimed. Phase 5 hosted hooks landed:
 env/time/random/process builtins + lib/std wrappers,
 fail-closed, emitter parity (v0.12-07); multi-argument
-process spawning not claimed. C ABI bool/text/C-layout aggregate export implemented with
+process spawning not claimed. Aggregate fields landed:
+raw-pointer/text/nested struct fields with ownership
+rules (v0.12-08); generic container API not yet claimed. C ABI bool/text/C-layout aggregate export implemented with
 classification table + C-fixture differential (v0.11-05 covered).
-Versioning/stability policy Ramanpreet ne 2026-12-19 nu approve
-kiti; published policy `docs/STABILITY.md` hai (koi stable
-release/vaada nahi). Conformance row v0.11-06 merged-policy
-evidence (PR #431 merged fb36ea7b, green CI) verify karke row
-v0.11-06 covered hai.
+Versioning/stability policy Ramanpreet approved 2026-12-19,
+published `docs/STABILITY.md` (PR #431/#432, row v0.11-06
+covered; no stable release declared).
 Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring, C19 clause-scoped negation ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ" = show) + sawaal/shart/taali/reported-Roman abstain guard. Bacha: per-boli native verification (01/02/03/17 partial harness, native pending) — fixture pass coverage da daava nahi.
 License: Apache-2.0. Koi stable release nahi — experimental hai.
 

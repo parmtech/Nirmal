@@ -1,0 +1,13 @@
+// Phase 5 aggregate fields: text (borrowed view), raw
+// pointer and nested struct fields. Exit 42.
+ਬਣਤਰ ਅੰਦਰ { x: ਪੂਰਨ੩੨ }
+ਬਣਤਰ ਬਾਹਰ { s: ਲਿਖਤ, p: *ਬਦਲ ਕੁਦਰਤੀ੮, inner: ਅੰਦਰ }
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ b = ਬਾਹਰ { s: "ਪੰ", p: ਖਾਲੀਪਤਾ, inner: ਅੰਦਰ { x: 36 } };
+    ਜੇ b.p != ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; }
+    // Copying the aggregate copies the text view and the
+    // nested value; no ownership transfer, no double free.
+    ਰੱਖ c = b;
+    ਰੱਖ ci = c.inner;
+    ਵਾਪਸ ci.x + ਲੰਬਾਈ(c.s);
+}
