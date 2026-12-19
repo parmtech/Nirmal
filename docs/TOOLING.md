@@ -1,10 +1,22 @@
 # Nirmal tooling plan — formatter ਤੇ LSP
 
-Status: **formatter slice 1 te LSP slice 1 ban gaye ne.**
-Formatter (`nirmal fmt [--check]`, whitespace normalization:
-CRLF→LF, trailing whitespace, leading tabs→4 spaces, blank-line
-collapse, final newline; idempotent, comments/literals
-preserved). LSP (`nirmal lsp`, stdio JSON-RPC, haath-likhya,
+Status: **formatter slice 1+2 te LSP slice 1 ban gaye ne.**
+Formatter (`nirmal fmt [--check]`): slice 1 whitespace
+normalization (CRLF→LF, trailing whitespace, leading
+tabs→4 spaces, blank-line collapse, final newline) +
+slice 2 brace-depth re-indentation (4 spaces/level, line
+starting with `}` dedents first; braces inside string
+literals, char literals including `'\u{...}'`, `//` line
+comments and `/* ... */` block comments do not change
+depth; lines beginning inside a block comment are left
+as-is; blank lines and literal/comment contents
+preserved; idempotent). Fail-safe: unbalanced braces
+(negative depth or non-zero final depth), an unterminated
+string/char literal or an unterminated block comment
+means no partial re-indentation — slice-1 normalization
+only, never a panic. Continuation-line alignment and
+token spacing hale nahi ne.
+LSP (`nirmal lsp`, stdio JSON-RPC, haath-likhya,
 zero dependency): sirf diagnostics — `initialize`/`initialized`,
 `shutdown`/`exit`, full-sync `didOpen`/`didChange`/`didClose` →
 `publishDiagnostics` (Punjabi message, stable code, sahi span).

@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 156 cases): **150 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 157 cases): **151 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -29,7 +29,12 @@ zero-dependency, diagnostics only (initialize/shutdown/exit,
 full-sync didOpen/didChange/didClose -> publishDiagnostics
 with Punjabi message, stable code and span; v0.12-12);
 hover/completion/definition not claimed and an editor
-session is not yet verified. Versioning/stability policy Ramanpreet approved 2026-12-19,
+session is not yet verified. Formatter slice 2 landed:
+brace-depth re-indentation (4 spaces/level, braces in
+string/char literals and line/block comments ignored,
+unbalanced input falls back to slice-1 normalization
+only; v0.12-16); AST re-print and continuation-line
+alignment not claimed. Versioning/stability policy Ramanpreet approved 2026-12-19,
 published `docs/STABILITY.md` (PR #431/#432, row v0.11-06
 covered; no stable release declared).
 Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring, C19 clause-scoped negation ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ" = show) + sawaal/shart/taali/reported-Roman abstain guard. Bacha: per-boli native verification (01/02/03/17 partial harness, native pending) — fixture pass coverage da daava nahi.
@@ -78,9 +83,11 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
 - **Diagnostics:** stable codes ਗ਼ਲਤੀ[E001–E004, E101–E118] + Punjabi ਸੁਝਾਅ hints +
   file:line:akhar span/caret (checker errors samet, PR #12/#16 merged;
   `docs/DIAGNOSTICS.md`). Phase 2 corpus test har 22 code di
-  reachability + Punjabi hint CI vich prove karda hai. Formatter slice 1
-  (v0.12-11) te LSP diagnostics slice 1 (v0.12-12) ban gaye ne; AST
-  re-print formatter te hover/completion agla kadam hai.
+  reachability + Punjabi hint CI vich prove karda hai. Formatter slice 1+2
+  (v0.12-11, v0.12-16: whitespace normalization + brace-depth
+  re-indentation, unbalanced file te slice-1 fallback) te LSP
+  diagnostics slice 1 (v0.12-12) ban gaye ne; AST re-print
+  formatter te hover/completion agla kadam hai.
 - **Fuzz CI (Phase 2):** `.github/workflows/fuzz.yml` deterministic
   seed 20261219, 300 case x check+emit-ir (token soup, mutated
   fixtures, random bytes); panic/signal/timeout/rc>1 te fail,

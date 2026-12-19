@@ -15,6 +15,11 @@ been released yet, so everything below is unreleased.
 - Package manager slice 1: `nirmal new`, `nirmal pkg check`,
   offline local path dependencies, deterministic `nirmal.lock`
   (conformance v0.12-14); no registry or network.
+- Formatter slice 2: brace-depth re-indentation
+  (4 spaces/level) on top of slice 1, braces in
+  string/char literals and line/block comments ignored,
+  unbalanced input falls back to slice-1 normalization
+  only (v0.12-16); AST re-print not claimed.
 - Formatter slice 1 `nirmal fmt [--check]` (v0.12-11).
 - Networking loopback hooks (TCP 127.0.0.1 only) and
   `lib/net` wrappers (conformance v0.12-13); DNS/TLS/UDP
