@@ -1385,7 +1385,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
                               env=native_env, capture_output=True, timeout=30)
         snippet = only.stdout.decode(errors="replace").split("\n")[0][2:]
         pos = bad.find(snippet)
-        raise AssertionError(f"native bisect code={only.stdout[:2]!r} line={bad[:pos].count(chr(10)) if pos>=0 else -1} snippet={snippet!r} context={bad[max(0,pos-300):pos+500]!r}")
+        raise AssertionError(f"native bisect code={only.stdout[:2]!r} line={bad[:pos].count(chr(10)) if pos>=0 else -1} snippet={snippet!r} context={bad[max(0,pos-300):pos+2000]!r}")
 
 
     # The hosted object delegates process startup and exit to a Nirmal caller.
