@@ -37,7 +37,7 @@ Bounded list (1024): `ਕੋਰਸੂਚੀਸਾਫ਼/ਕੋਰਸੂਚੀਪ
 `ਕੋਰਨਿਰਪੇਖ` (minimum returns -1 explicitly), `ਕੋਰਘਾਤ`
 (negative exponent returns 0; overflow traps like all checked
 arithmetic), `ਕੋਰਜੜ੍ਹ` floor sqrt (negative -> -1),
-`ਕੋਰਭਾਗਸ਼ੇਸ਼` gcd, `ਕੋਰਹੈਸ਼` FNV-1a folded non-negative
+`ਕੋਰਭਾਗਸ਼ੇਸ਼` gcd, `ਕੋਰਹੈਸ਼` djb2-style folded non-negative
 (deterministic, unseeded — not a security hash, no HashDoS
 claim).
 

@@ -233,14 +233,16 @@
     }
     ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x);
 }
-// FNV-1a over the text bytes, folded to a non-negative ਪੂਰਨ੩੨.
+// djb2-style over the text bytes, 31-bit state folded to a
+// non-negative ਪੂਰਨ੩੨; state stays bounded so checked
+// arithmetic never traps.
 // Deterministic, no seed: not a security hash, no HashDoS claim.
 ਜਨਤਕ ਕੰਮ ਕੋਰਹੈਸ਼(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
-    ਬਦਲ h: ਪੂਰਨ੬੪ = 2166136261;
+    ਬਦਲ h: ਪੂਰਨ੬੪ = 5381;
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
         ਬਦਲ b64: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਬਾਈਟ(s, i));
-        h = ((h ^ b64) * 16777619) & 2147483647;
+        h = ((h * 33) ^ b64) & 2147483647;
         i = i + 1;
     }
     ਵਾਪਸ ਜਾਂਚਬਦਲੀ(h);
