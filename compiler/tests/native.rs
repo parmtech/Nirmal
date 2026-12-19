@@ -421,7 +421,8 @@ mod linux {
                 "lib/concurrency build {opt}: {}",
                 String::from_utf8_lossy(&built.stderr)
             );
-            assert_eq!(run(&prog).code(), Some(42), "lib/concurrency {opt}");
+            let code = run(&prog).code();
+            assert_eq!(code, Some(42), "lib/concurrency {opt} exit {code:?}");
         }
     }
 
