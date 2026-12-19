@@ -46,9 +46,10 @@ closed in checker and selfhost emitter:
   (16/8) C-layout field sizes are defined, but raw/text
   fields are never C-ABI export-classifiable (fail closed
   at any size, including >16B).
-- Generic structs instantiate over text and over structs
-  (`ਜੋੜਾ<ਲਿਖਤ>`, `ਜੋੜਾ<ਅੰਦਰ>` in the fixture), which is
-  the enabling step for generic-over-T containers; the
+- These fields are the enabling step for generic-over-T
+  containers; generic struct instantiation over text/struct
+  in the selfhost emitter is a recorded differential gap
+  (KNOWN_GAPS), not parity. The
   container API itself (resizing Vec<T>/HashMap<K,V> with
   destructor-correct elements) is the next slice and is
   not claimed yet. Destructor-correctness for ਪੂਰਨ੩੨

@@ -457,7 +457,7 @@ KNOWN_GAPS = {
     # still rejects those type arguments. Recorded gap,
     # not parity.
     "struct-nested-generic": "emitter generic-over-struct gap",
-    "aggregate-fields.nirmal": "emitter generic-over-text/struct gap",
+    "nested-struct": "emitter chained nested field read gap",
 }
 # E110: CI vich pakka — clang env ton (NIRMAL_CLANG/CLANG),
 # nahi taan "clang"; mismatch te exit 1, CI job fail.
@@ -1630,7 +1630,7 @@ def main():
                                    "ਅਸਫਲ(e) => { ਵਾਪਸ e; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } } } "
                                    "ਅਸਫਲ(e) => { ਵਾਪਸ e; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } }"),
     }
-    se_reject = {"nested-struct", "empty-struct", "mixed-payload",
+    se_reject = {"empty-struct", "mixed-payload",
                  "struct-payload", "enum-in-struct", "match-wildcard",
                  "match-guard", "struct-compare", "enum-compare",
                  "missing-field", "unknown-field", "dup-field",

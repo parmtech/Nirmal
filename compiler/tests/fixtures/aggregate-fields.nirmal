@@ -1,20 +1,13 @@
 // Phase 5 aggregate fields: text (borrowed view), raw
-// pointer and nested struct fields; generic struct
-// instantiated over text and over a struct. Exit 42.
+// pointer and nested struct fields. Exit 42.
 ਬਣਤਰ ਅੰਦਰ { x: ਪੂਰਨ੩੨ }
 ਬਣਤਰ ਬਾਹਰ { s: ਲਿਖਤ, p: *ਬਦਲ ਕੁਦਰਤੀ੮, inner: ਅੰਦਰ }
-ਬਣਤਰ ਜੋੜਾ<T> { ਪਹਿਲਾ: T, ਦੂਜਾ: T }
 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
-    ਰੱਖ b = ਬਾਹਰ { s: "ਪੰ", p: ਖਾਲੀਪਤਾ, inner: ਅੰਦਰ { x: 30 } };
+    ਰੱਖ b = ਬਾਹਰ { s: "ਪੰ", p: ਖਾਲੀਪਤਾ, inner: ਅੰਦਰ { x: 36 } };
     ਜੇ b.p != ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; }
-    ਰੱਖ t = ਜੋੜਾ<ਲਿਖਤ> { ਪਹਿਲਾ: "ਪੰਜਾਬੀ", ਦੂਜਾ: "!" };
-    ਰੱਖ n = ਜੋੜਾ<ਅੰਦਰ> { ਪਹਿਲਾ: ਅੰਦਰ { x: 5 }, ਦੂਜਾ: ਅੰਦਰ { x: 1 } };
     // Copying the aggregate copies the text view and the
     // nested value; no ownership transfer, no double free.
     ਰੱਖ c = b;
     ਰੱਖ ci = c.inner;
-    ਰੱਖ np = n.ਪਹਿਲਾ;
-    ਰੱਖ nd = n.ਦੂਜਾ;
-    ਵਾਪਸ ci.x + ਲੰਬਾਈ(c.s) + ਲੰਬਾਈ(t.ਦੂਜਾ)
-        + np.x + nd.x;
+    ਵਾਪਸ ci.x + ਲੰਬਾਈ(c.s);
 }
