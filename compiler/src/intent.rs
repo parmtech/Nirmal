@@ -387,6 +387,8 @@ const DEFERRED: &[&str] = &[
     "ਪਿਛਲੇ", "ਪਿਛਲਾ", "pichhle", "pichhla", "پچھلے", "پچھلا", "पिछले", "पिछला",
     // E174 aunde/aunda upcoming-time forms (PROPOSED): samah aaya nahi, abstain.
     "ਆਉਂਦੇ", "ਆਉਂਦਾ", "aunde", "aunda", "آؤندے", "آؤندا", "आउंदे", "आउंदा",
+    // E175 ajjkalh/ajjkal nowadays forms (PROPOSED): samah pakka nahi, abstain.
+    "ਅੱਜਕੱਲ੍ਹ", "ਅੱਜਕਲ", "ajjkalh", "ajjkal", "اجکلھ", "اجکل", "अज्जकल्ह", "अज्जकल",
 ];
 
 // Corpus audit: conservative non-direct speech guards. These words can
@@ -1837,6 +1839,19 @@ mod tests {
             "a.txt aunda vikha",
             "a.txt آؤندے وکھا",
             "a.txt आउंदा दिखाना",
+            // E175 ajjkalh/ajjkal nowadays har script: abstain (corpus 570 -> 582).
+            "a.txt ਅੱਜਕੱਲ੍ਹ ਖੋਲ੍ਹ",
+            "a.txt ਅੱਜਕਲ ਖੋਲ੍ਹ",
+            "a.txt ajjkalh khol",
+            "a.txt ajjkal khol",
+            "a.txt اجکلھ کھول",
+            "a.txt اجکل کھول",
+            "a.txt ਅੱਜਕੱਲ੍ਹ ਮਿਟਾ",
+            "a.txt ਅੱਜਕਲ ਮਿਟਾ",
+            "a.txt ajjkalh mitana",
+            "a.txt ajjkal vikha",
+            "a.txt اجکلھ وکھا",
+            "a.txt अज्जकल दिखाना",
             "ohne keha ehnu khol de",
             "oh kehnda a.txt mita de",
         ] {
