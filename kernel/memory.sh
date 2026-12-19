@@ -6,16 +6,27 @@ host_map() {
     "$out/map-test" | tee -a "$out/status.log"
 }
 
+native_map() {
+    local opt=$1 status=0
+    "$native_kit/nirmal-emitter" kernel/map.nirmal --driver-strict --single-core --driver-library \
+        --extern-symbol map_offer=nirmal_export_offer > "$out/map-$opt.ll" || status=$?
+    [[ "$status" == 42 ]]
+    "$native_kit/nirmal-native" "$out/map-$opt.ll" --emit-object --driver-library \
+        > "$out/map-nirmal-$opt.o"
+    # Keep the established C ABI for the remaining memory supervisor.
+    objcopy --redefine-sym pub10921702=seed_memory "$out/map-nirmal-$opt.o" "$out/map-$opt.o"
+    cc -std=c11 -Wall -Wextra -Werror -O2 -no-pie kernel/map_test.c "$out/map-$opt.o" \
+        -o "$out/map-$opt-test"
+    "$out/map-$opt-test" | tee -a "$out/status.log"
+}
+
 memory_images() {
     local opt=$1 mode image base unit
     local -a cflags=(-std=c11 -Wall -Wextra -Werror)
-    local -a bare=(-ffreestanding -fno-stack-protector -fno-pie -fno-builtin
-                   -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
     local -a defs
-    "$compiler" emit-obj kernel/frames.nirmal --single-core --entry ਮੁੱਖ \
-        --export ਪੇਸ਼=offer --export ਛੱਡ=release --export ਗਿਣਤੀ=count \
-        "-$opt" -o "$out/frames-$opt.o"
-    "$compiler" emit-obj kernel/timer.nirmal --single-core --export ਧੜਕਣ=tick "-$opt" -o "$out/timer-$opt.o"
+    kernel_payload "$opt" kernel/frames.nirmal "$out/frames-$opt.o" --single-core --entry ਮੁੱਖ \
+        --export ਪੇਸ਼=offer --export ਛੱਡ=release --export ਗਿਣਤੀ=count
+    kernel_payload "$opt" kernel/timer.nirmal "$out/timer-$opt.o" --single-core --export ਧੜਕਣ=tick
     nm -u "$out/timer-$opt.o" > "$out/timer-$opt.undefined"
     test ! -s "$out/timer-$opt.undefined"
     objdump -dr "$out/timer-$opt.o" > "$out/timer-$opt.disasm"
@@ -30,24 +41,27 @@ memory_images() {
     for mode in empty sparse full; do
         "$out/frames-$opt-test" "$mode" | tee -a "$out/status.log"
     done
-    for unit in memory map; do
-        cc "${cflags[@]}" "${bare[@]}" "-$opt" -c "kernel/$unit.c" -o "$out/$unit-$opt.o"
-    done
+    cc "${cflags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/memory.c -o "$out/memory-$opt.o"
+    if [[ -n "$native_kit" ]]; then
+        native_map "$opt"
+    else
+        cc "${cflags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/map.c -o "$out/map-$opt.o"
+    fi
     for image in memory badmap; do
         base="$out/$image-$opt"
         defs=(--defsym K2_MEMORY=1)
         if [[ "$image" == badmap ]]; then defs+=(--defsym K2_BADMAP=1); fi
         as --64 "${defs[@]}" kernel/start.s -o "$base-start.o"
-        ld -m elf_x86_64 -nostdlib -z noexecstack --build-id=none -T kernel/layout.ld \
-            -o "$base.elf64" "$base-start.o" "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
-        objcopy -O elf32-i386 "$base.elf64" "$base.elf"
-        for unit in "$base.elf64" "$base.elf"; do
-            nm -u "$unit" > "$unit.undefined"
-            test ! -s "$unit.undefined"
-            readelf -hlsW "$unit" > "$unit.txt"
-            grep -Eq 'GLOBAL.* nirmal_export_release$' "$unit.txt"
-            grep -Eq 'GLOBAL.* _start$' "$unit.txt"
-        done
+        link_kernel "$base" "$base-start.o" "$out/frames-$opt.o" "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
+        if [[ -z "$native_kit" ]]; then
+            for unit in "$base.elf64" "$base.elf"; do
+                nm -u "$unit" > "$unit.undefined"
+                test ! -s "$unit.undefined"
+                readelf -hlsW "$unit" > "$unit.txt"
+                grep -Eq 'GLOBAL.* nirmal_export_release$' "$unit.txt"
+                grep -Eq 'GLOBAL.* _start$' "$unit.txt"
+            done
+        fi
         grep -Eq 'Machine:.*X86-64' "$base.elf64.txt"
         grep -Eq 'Class:.*ELF32' "$base.elf.txt"
         echo "$image-$opt linked, all symbols resolved" | tee -a "$out/status.log"

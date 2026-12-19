@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: Apache-2.0
+// Validate the fixed ring-3 ELF64 format before writing either code frame.
+ਬਾਹਰੀ ਕੰਮ loader_copy(dst: *ਬਦਲ ਕੁਦਰਤੀ੮, src: *ਬਦਲ ਕੁਦਰਤੀ੮, count: ਪੂਰਨ੬੪) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਬਾਹਰੀ ਕੰਮ loader_fill(dst: *ਬਦਲ ਕੁਦਰਤੀ੮, value: ਪੂਰਨ੩੨, count: ਪੂਰਨ੬੪) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਕੰਮ fill_code_frame(data: *ਬਦਲ ਕੁਦਰਤੀ੮, frame: *ਬਦਲ ਕੁਦਰਤੀ੮,
+                    offset: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) {
+    ਬਦਲ available = count - offset;
+    ਜੇ available > 4096 { available = 4096; }
+    ਜੇ available < 0 { available = 0; }
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜੇ available > 0 {
+            ਰੱਖ source = data + (4096 + offset);
+            ਰੱਖ length: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(available);
+            ਰੱਖ copied = loader_copy(frame, source, length);
+        }
+        ਜੇ available < 4096 {
+            ਰੱਖ tail = frame + available;
+            ਰੱਖ length: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(4096 - available);
+            ਰੱਖ cleared = loader_fill(tail, 0, length);
+        }
+    }
+}
+
+ਜਨਤਕ ਕੰਮ load_user(data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪,
+                   first: *ਬਦਲ ਕੁਦਰਤੀ੮, second: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਜੇ first == ਖਾਲੀਪਤਾ || second == ਖਾਲੀਪਤਾ { ਵਾਪਸ 0; }
+    ਰੱਖ count = guest_elf_size(data, size);
+    ਜੇ count == 0 { ਵਾਪਸ 0; }
+    ਰੱਖ bytes: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(count);
+    fill_code_frame(data, first, 0, bytes);
+    fill_code_frame(data, second, 4096, bytes);
+    ਵਾਪਸ 1;
+}
+
+ਜਨਤਕ ਕੰਮ user_range(address: ਪੂਰਨ੬੪, length: ਪੂਰਨ੬੪, pid: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ pid != 1 && pid != 2 { ਵਾਪਸ 0; }
+    ਰੱਖ offset = address & 4095;
+    ਜੇ length <= 0 || length > 128 || length > 4096 - offset { ਵਾਪਸ 0; }
+    ਰੱਖ page = address & -4096;
+    // Two image pages, private data, the common stack, then the PID page.
+    ਜੇ page == 8388608 || page == 8392704 || page == 8396800 || page == 8409088 { ਵਾਪਸ 1; }
+    ਜੇ (pid == 1 && page == 8421376) || (pid == 2 && page == 8425472) { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}

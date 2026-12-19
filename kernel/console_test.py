@@ -28,7 +28,7 @@ listing = "ਕੰਮ/\n" + path + "\n"
 
 def boot(opt, label, disk, commands, changes, apps):
     name = f"shell-{label}-{opt}"
-    command = qemu_command(opt, disk)
+    command = qemu_command(opt, disk, out)
     data = bytearray()
     expected = (out / f"memory-{opt}-96.serial").read_bytes()
     deadline = time.monotonic() + 15
@@ -188,4 +188,6 @@ def test(opt):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 2:
+        out = Path(sys.argv[2])
     test(sys.argv[1])

@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: Apache-2.0
+// Emit the fixed Linux x86-64 startup object without an assembler.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ elf_write_failed: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ elf_le(value: ਪੂਰਨ੬੪, width: ਪੂਰਨ੩੨) {
+    ਬਦਲ bits = value;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < width {
+        ਜੇ elf_output_byte(ਜਾਂਚਬਦਲੀ(bits & 255)) < 0 { elf_write_failed[0] = 1; }
+        bits = bits >> 8;
+        i = i + 1;
+    }
+}
+
+ਕੰਮ elf_name(name: ਲਿਖਤ) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(name) {
+        elf_le(ਜਾਂਚਬਦਲੀ(ਬਾਈਟ(name, i)), 1);
+        i = i + 1;
+    }
+    elf_le(0, 1);
+}
+
+ਕੰਮ elf_section(name: ਪੂਰਨ੬੪, kind: ਪੂਰਨ੬੪, flags: ਪੂਰਨ੬੪,
+    offset: ਪੂਰਨ੬੪, bytes: ਪੂਰਨ੬੪, link: ਪੂਰਨ੬੪, info: ਪੂਰਨ੬੪,
+    alignment: ਪੂਰਨ੬੪, entry_size: ਪੂਰਨ੬੪) {
+    elf_le(name, 4);
+    elf_le(kind, 4);
+    elf_le(flags, 8);
+    elf_le(0, 8); // Relocatable sections have no virtual address yet.
+    elf_le(offset, 8);
+    elf_le(bytes, 8);
+    elf_le(link, 4);
+    elf_le(info, 4);
+    elf_le(alignment, 8);
+    elf_le(entry_size, 8);
+}
+
+ਕੰਮ elf_symbol(name: ਪੂਰਨ੬੪, info: ਪੂਰਨ੬੪, section: ਪੂਰਨ੬੪, bytes: ਪੂਰਨ੬੪) {
+    elf_le(name, 4);
+    elf_le(info, 1);
+    elf_le(0, 1);
+    elf_le(section, 2);
+    elf_le(0, 8);
+    elf_le(bytes, 8);
+}
+
+ਕੰਮ write_start_object() -> ਪੂਰਨ੩੨ {
+    // ELF64 little-endian relocatable x86-64 object.
+    elf_le(1179403647, 4);
+    elf_le(65794, 4);
+    elf_le(0, 8);
+    elf_le(1, 2);
+    elf_le(62, 2);
+    elf_le(1, 4);
+    elf_le(0, 8);
+    elf_le(0, 8);
+    elf_le(264, 8); // Section header table.
+    elf_le(0, 4);
+    elf_le(64, 2);
+    elf_le(0, 4);
+    elf_le(64, 2);
+    elf_le(6, 2);
+    elf_le(1, 2); // Section name string table.
+
+    // Load argc from the Linux initial stack.
+    elf_le(607947592, 4);
+    // Load argv and align the stack for the SysV call.
+    elf_le(34971356488, 5);
+    // Align the stack.
+    elf_le(4041507656, 4);
+    // Call dreamer_entry. The linker fills the four-byte displacement.
+    elf_le(232, 5);
+    // Move the return value to the Linux exit argument.
+    elf_le(51081, 2);
+    // Load the Linux exit syscall number.
+    elf_le(15544, 5);
+    // Exit, then trap if the kernel unexpectedly returns.
+    elf_le(185533711, 4);
+
+    elf_le(0, 3); // Align the symbol table at byte 96.
+    elf_symbol(0, 0, 0, 0);
+    elf_symbol(26, 18, 2, 29); // _start, global function in .text.
+    elf_symbol(1, 16, 0, 0);   // dreamer_entry, resolved by the linker.
+
+    // R_X86_64_PLT32 against symbol 2, at the call displacement.
+    elf_le(14, 8);
+    elf_le(8589934596, 8);
+    elf_le(-4, 8);
+
+    elf_le(0, 1);
+    elf_name("dreamer_entry");
+    elf_name(".rela.text");
+    elf_name("_start");
+    elf_name(".note.GNU-stack");
+    elf_name(".strtab");
+    elf_name(".symtab");
+    elf_le(0, 7); // Align the section header table.
+
+    elf_section(0, 0, 0, 0, 0, 0, 0, 0, 0);
+    elf_section(49, 3, 0, 192, 65, 0, 0, 1, 0);   // .strtab
+    elf_section(20, 1, 6, 64, 29, 0, 0, 4, 0);    // .text
+    elf_section(15, 4, 64, 168, 24, 5, 2, 8, 24); // .rela.text
+    elf_section(33, 1, 0, 93, 0, 0, 0, 1, 0);     // .note.GNU-stack (NX)
+    elf_section(57, 2, 0, 96, 72, 1, 1, 8, 24);   // .symtab
+    ਜੇ elf_finish() != 0 || elf_write_failed[0] != 0 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}

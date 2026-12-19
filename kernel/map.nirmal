@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: Apache-2.0
+// Multiboot v1 to the frame allocator. The caller serializes boot-time use.
+ਬਾਹਰੀ ਕੰਮ map_offer(frame: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+
+// Half-open byte intervals sorted by start: usable, then reserved.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ starts: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ends: [ਪੂਰਨ੩੨; 512];
+
+ਕੰਮ read_word(low: *ਬਦਲ ਕੁਦਰਤੀ੮, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਅਸੁਰੱਖਿਅਤ {
+        ਰੱਖ p = low + at;
+        ਰੱਖ a: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(*p);
+        ਰੱਖ b: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(*(p + 1));
+        ਰੱਖ c: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(*(p + 2));
+        ਰੱਖ d: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(*(p + 3));
+        ਵਾਪਸ a | (b << 8) | (c << 16) | (d << 24);
+    }
+}
+
+ਕੰਮ low_range(address: ਪੂਰਨ੬੪, bytes: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਵਾਪਸ address > 0 && address < 2097152 && bytes <= 2097152 - address;
+}
+
+ਕੰਮ low_string(low: *ਬਦਲ ਕੁਦਰਤੀ੮, address: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਜੇ !low_range(address, 1) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(address);
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ i < 2097152 {
+            ਜੇ *(low + i) == 0 { ਵਾਪਸ ਸੱਚ; }
+            i = i + 1;
+        }
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਕੰਮ insert(first: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨) {
+    ਬਦਲ i = first + count;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ i > first && starts[i - 1] > start {
+            starts[i] = starts[i - 1];
+            ends[i] = ends[i - 1];
+            i = i - 1;
+        }
+        starts[i] = start;
+        ends[i] = end;
+    }
+}
+
+ਕੰਮ merge(first: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ write = first;
+    ਬਦਲ i = first;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ i < first + count {
+            ਰੱਖ start = starts[i];
+            ਰੱਖ end = ends[i];
+            ਜੇ write > first && start <= ends[write - 1] {
+                ਜੇ end > ends[write - 1] { ends[write - 1] = end; }
+            } ਨਹੀਂਤਾਂ {
+                starts[write] = start;
+                ends[write] = end;
+                write = write + 1;
+            }
+            i = i + 1;
+        }
+    }
+    ਵਾਪਸ write;
+}
+
+ਕੰਮ offer_span(first: ਪੂਰਨ੩੨, last: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ frame = first;
+    ਜਦਤੱਕ frame < last {
+        ਜੇ map_offer(frame) != 1 { ਵਾਪਸ ਝੂਠ; }
+        frame = frame + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ offer_frames(usable: ਪੂਰਨ੩੨, reserved: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ limit = merge(0, usable);
+    ਰੱਖ veto_limit = merge(256, reserved);
+    ਬਦਲ veto = 256;
+    ਬਦਲ count = 0;
+    ਬਦਲ i = 0;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ i < limit {
+            ਬਦਲ frame = (starts[i] + 4095) / 4096;
+            ਰੱਖ last = ends[i] / 4096;
+            // Round reserved regions outward. Only the gaps can be offered.
+            ਜਦਤੱਕ veto < veto_limit && frame < last && starts[veto] / 4096 < last {
+                ਰੱਖ blocked = starts[veto] / 4096;
+                ਰੱਖ next = (ends[veto] + 4095) / 4096;
+                ਜੇ blocked > frame {
+                    ਜੇ !offer_span(frame, blocked) { ਵਾਪਸ -4; }
+                    count = count + (blocked - frame);
+                }
+                ਜੇ next > frame { frame = next; }
+                // A reservation can reach a later usable interval as well.
+                ਜੇ next <= last { veto = veto + 1; }
+            }
+            ਜੇ frame < last {
+                ਜੇ !offer_span(frame, last) { ਵਾਪਸ -4; }
+                count = count + (last - frame);
+            }
+            i = i + 1;
+        }
+    }
+    ਜੇ count == 0 { ਵਾਪਸ -3; }
+    ਵਾਪਸ count;
+}
+
+ਜਨਤਕ ਕੰਮ seed_memory(low: *ਬਦਲ ਕੁਦਰਤੀ੮, address: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ info: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(address);
+    ਜੇ low == ਖਾਲੀਪਤਾ || !low_range(info, 88) { ਵਾਪਸ -1; }
+    ਰੱਖ flags = read_word(low, address);
+    ਜੇ (flags & 64) == 0 || (flags & -592) != 0 { ਵਾਪਸ -1; } // Allowed mask: 0x24f.
+    ਜੇ (flags & 8) != 0 && read_word(low, address + 20) != 0 { ਵਾਪਸ -1; }
+    ਜੇ (flags & 4) != 0 && !low_string(low, read_word(low, address + 16)) { ਵਾਪਸ -1; }
+    ਜੇ (flags & 512) != 0 && !low_string(low, read_word(low, address + 64)) { ਵਾਪਸ -1; }
+    ਰੱਖ bytes = read_word(low, address + 44);
+    ਰੱਖ start = read_word(low, address + 48);
+    ਜੇ bytes == 0 || !low_range(start, bytes) { ਵਾਪਸ -1; }
+    ਰੱਖ stop = start + bytes;
+    ਜੇ start < info + 88 && info < stop { ਵਾਪਸ -1; }
+
+    ਬਦਲ pos: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(start);
+    ਰੱਖ end: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(stop);
+    ਬਦਲ usable = 0;
+    ਬਦਲ reserved = 0;
+    ਬਦਲ records = 0;
+    ਜਦਤੱਕ pos < end {
+        ਜੇ records == 256 || end - pos < 4 { ਵਾਪਸ -2; }
+        records = records + 1;
+        ਰੱਖ size = read_word(low, pos);
+        ਰੱਖ remaining: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(end - pos - 4);
+        ਜੇ size < 20 || size > remaining { ਵਾਪਸ -2; }
+        ਰੱਖ entry = pos;
+        ਰੱਖ stride: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(size + 4);
+        pos = pos + stride;
+
+        // Add two unsigned 64-bit values as 32-bit limbs, checking carry
+        // before clipping to the allocator's 128 MiB managed window.
+        ਰੱਖ start_low = read_word(low, entry + 4);
+        ਰੱਖ start_high = read_word(low, entry + 8);
+        ਰੱਖ sum = start_low + read_word(low, entry + 12);
+        ਰੱਖ high = start_high + read_word(low, entry + 16) + (sum >> 32);
+        ਜੇ high > 4294967295 { ਵਾਪਸ -2; }
+        ਜੇ start_high == 0 && start_low < 134217728 {
+            ਬਦਲ clipped_start = start_low;
+            ਬਦਲ clipped_end = sum & 4294967295;
+            ਜੇ clipped_start < 2097152 { clipped_start = 2097152; }
+            ਜੇ high != 0 || clipped_end > 134217728 { clipped_end = 134217728; }
+            ਜੇ clipped_start < clipped_end {
+                ਰੱਖ lo: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(clipped_start);
+                ਰੱਖ hi: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(clipped_end);
+                ਜੇ read_word(low, entry + 20) == 1 {
+                    insert(0, usable, lo, hi);
+                    usable = usable + 1;
+                } ਨਹੀਂਤਾਂ {
+                    insert(256, reserved, lo, hi);
+                    reserved = reserved + 1;
+                }
+            }
+        }
+    }
+    // A malformed record can never leave the allocator partially seeded.
+    ਵਾਪਸ offer_frames(usable, reserved);
+}

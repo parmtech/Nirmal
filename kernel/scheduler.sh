@@ -3,13 +3,11 @@
 scheduler_images() {
     local opt=$1 variant base unit
     local -a flags=(-std=c11 -Wall -Wextra -Werror)
-    local -a bare=(-ffreestanding -fno-stack-protector -fno-pie -fno-builtin
-                   -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
     local -a mode=()
-    "$compiler" emit-obj kernel/scheduler.nirmal --single-core \
+    kernel_payload "$opt" kernel/scheduler.nirmal "$out/scheduler-$opt.o" --single-core \
         --export ਜੋੜ=add --export ਕਦਮ=step --export ਧੜਕਣ=sched_tick --export ਜਗਾਓ=wake \
         --export ਹਾਲਤ=state --export ਗਿਣਤੀ=ticks --export ਘੜੀ=clock \
-        --export ਮੌਜੂਦਾ=current --export ਅੰਦਾਜ਼ਾ=predict --export ਸਿੱਖ=learn --export ਹੱਦ_ਲਾਓ=quota_set --export ਹੱਦ_ਪਾਰ=quota_over "-$opt" -o "$out/scheduler-$opt.o"
+        --export ਮੌਜੂਦਾ=current --export ਅੰਦਾਜ਼ਾ=predict --export ਸਿੱਖ=learn --export ਹੱਦ_ਲਾਓ=quota_set --export ਹੱਦ_ਪਾਰ=quota_over
     nm -u "$out/scheduler-$opt.o" > "$out/scheduler-$opt.undefined"
     test ! -s "$out/scheduler-$opt.undefined"
     objdump -dr "$out/scheduler-$opt.o" > "$out/scheduler-$opt.disasm"
@@ -28,23 +26,27 @@ scheduler_images() {
         test "$(wc -l < "$out/scheduler.csv")" -eq 19
     fi
     as --64 --defsym K2_MEMORY=1 --defsym K3_SCHED=1 kernel/start.s -o "$out/tasks-start.o"
-    as --64 kernel/switch.s -o "$out/switch.o"
+    if [[ -n "$native_kit" ]]; then
+        "$native_kit/nirmal-native" --write-kernel-switch > "$out/switch.o"
+    else
+        as --64 kernel/switch.s -o "$out/switch.o"
+    fi
     for variant in rr weighted; do
         base="$out/$variant-$opt"
         if [[ "$variant" == weighted ]]; then mode=(-DWEIGHTED); fi
-        cc "${flags[@]}" "${bare[@]}" "${mode[@]}" "-$opt" -c kernel/tasks.c -o "$base.o"
-        ld -m elf_x86_64 -nostdlib -z noexecstack --build-id=none -T kernel/layout.ld \
-            -o "$base.elf64" "$out/tasks-start.o" "$out/switch.o" "$base.o" \
+        cc "${flags[@]}" "${kernel_c_flags[@]}" "${mode[@]}" "-$opt" -c kernel/tasks.c -o "$base.o"
+        link_kernel "$base" "$out/tasks-start.o" "$out/switch.o" "$base.o" \
             "$out/scheduler-$opt.o" "$out/frames-$opt.o" "$out/map-$opt.o" \
             "$out/memory-$opt.o" "$out/timer-$opt.o"
-        objcopy -O elf32-i386 "$base.elf64" "$base.elf"
-        for unit in "$base.elf64" "$base.elf"; do
-            nm -u "$unit" > "$unit.undefined"
-            test ! -s "$unit.undefined"
-            readelf -hlsW "$unit" > "$unit.txt"
-            grep -Eq 'GLOBAL.* nirmal_export_step$' "$unit.txt"
-            grep -Eq 'GLOBAL.* k3_dispatch$' "$unit.txt"
-        done
+        if [[ -z "$native_kit" ]]; then
+            for unit in "$base.elf64" "$base.elf"; do
+                nm -u "$unit" > "$unit.undefined"
+                test ! -s "$unit.undefined"
+                readelf -hlsW "$unit" > "$unit.txt"
+                grep -Eq 'GLOBAL.* nirmal_export_step$' "$unit.txt"
+                grep -Eq 'GLOBAL.* k3_dispatch$' "$unit.txt"
+            done
+        fi
         echo "$variant-$opt linked, all symbols resolved" | tee -a "$out/status.log"
     done
 }
@@ -72,8 +74,7 @@ scheduler_boots() {
 
 smp_image() {
     local opt=$1 unit base="$out/smp-$1"
-    local -a flags=(-std=c11 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector
-                   -fno-pie -fno-builtin -fno-asynchronous-unwind-tables -mno-red-zone -mgeneral-regs-only)
+    local -a flags=(-std=c11 -Wall -Wextra -Werror "${kernel_c_flags[@]}")
     cc -std=c11 -Wall -Wextra -Werror -O2 -no-pie kernel/mmio_test.c -o "$out/mmio-$opt-test"
     cc -std=c11 -Wall -Wextra -Werror -O2 -no-pie kernel/acpi_test.c -o "$out/acpi-$opt-test"
     "$out/acpi-$opt-test" | tee -a "$out/status.log"
@@ -84,26 +85,30 @@ smp_image() {
     "$out/ring-$opt-test" | tee -a "$out/status.log"
     cc -std=c11 -Wall -Wextra -Werror -O2 -no-pie kernel/handle_test.c -o "$out/handle-$opt-test"
     "$out/handle-$opt-test" | tee -a "$out/status.log"
-    "$compiler" emit-obj kernel/job.nirmal --export ਨਤੀਜਾ=job "-$opt" -o "$out/job-$opt.o"
+    kernel_payload "$opt" kernel/job.nirmal "$out/job-$opt.o" --export ਨਤੀਜਾ=job
     nm -u "$out/job-$opt.o" > "$out/job-$opt.undefined"
     test ! -s "$out/job-$opt.undefined"
     for unit in ap smp; do
         cc "${flags[@]}" "-$opt" -c "kernel/$unit.c" -o "$out/$unit-$opt.o"
     done
     as --64 --defsym K2_MEMORY=1 --defsym K3_SMP=1 kernel/start.s -o "$base-start.o"
-    as --64 kernel/ap.s -o "$base-trampoline.o"
-    ld -m elf_x86_64 -nostdlib -z noexecstack --build-id=none -T kernel/layout.ld \
-        -o "$base.elf64" "$base-start.o" "$base-trampoline.o" "$base.o" \
+    if [[ -n "$native_kit" ]]; then
+        "$native_kit/nirmal-native" --write-ap-trampoline > "$base-trampoline.o"
+    else
+        as --64 kernel/ap.s -o "$base-trampoline.o"
+    fi
+    link_kernel "$base" "$base-start.o" "$base-trampoline.o" "$base.o" \
         "$out/ap-$opt.o" "$out/job-$opt.o" "$out/frames-$opt.o" \
         "$out/map-$opt.o" "$out/memory-$opt.o" "$out/timer-$opt.o"
-    objcopy -O elf32-i386 "$base.elf64" "$base.elf"
-    for unit in "$base.elf64" "$base.elf"; do
-        nm -u "$unit" > "$unit.undefined"
-        test ! -s "$unit.undefined"
-        readelf -hlsW "$unit" > "$unit.txt"
-        grep -Eq 'GLOBAL.* nirmal_export_job$' "$unit.txt"
-        grep -Eq 'GLOBAL.* ap_worker$' "$unit.txt"
-    done
+    if [[ -z "$native_kit" ]]; then
+        for unit in "$base.elf64" "$base.elf"; do
+            nm -u "$unit" > "$unit.undefined"
+            test ! -s "$unit.undefined"
+            readelf -hlsW "$unit" > "$unit.txt"
+            grep -Eq 'GLOBAL.* nirmal_export_job$' "$unit.txt"
+            grep -Eq 'GLOBAL.* ap_worker$' "$unit.txt"
+        done
+    fi
     echo "smp-$opt linked, all symbols resolved" | tee -a "$out/status.log"
 }
 

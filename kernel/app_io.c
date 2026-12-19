@@ -12,7 +12,7 @@ static long request(long nr,uintptr_t value,unsigned length) {
 int32_t nirmal_write(const uint8_t *data,int32_t len) {
     if (len<0 || (!data && len)) return -1;
     for (int32_t i=0;i<len;) {
-        int32_t n=len-i>128 ? 128 : len-i;
+        int32_t n=(int32_t)print_chunk(data+i,(unsigned)(len-i));
         if (request(PRINT,(uintptr_t)(data+i),n)!=n) return -1;
         i+=n;
     }
