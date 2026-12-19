@@ -3061,6 +3061,33 @@ def main():
         "num-char-x-escape":
             M % "ਰੱਖ c: ਅੱਖਰ = '\\x41'; ਵਾਪਸ 42;",
         "num-mixed-digit": M % "ਵਾਪਸ 4੨;",
+        # v0.12-36 raw pointer to plain ਬਣਤਰ/ਲਿਖਤ:
+        # address-of/deref whole-value/arithmetic sirf
+        # unsafe vich match; droppable/ਸੀਬਣਤਰ/ਚੋਣ/ref
+        # inner, unsafe-bahar address/deref/arithmetic,
+        # shared write, immutable &ਬਦਲ, fresh-address
+        # return dono-reject. Safe &ਬਣਤਰ/&ਲਿਖਤ borrow-text/
+        # borrow-struct vich haje vi reject hai.
+        "raw-struct-ptr": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n" + M % "ਬਦਲ b=ਬਿੰਦੂ{x:40,y:1}; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ=&ਬਦਲ b; ਰੱਖ q: *ਬਿੰਦੂ=p; ਜੇ q==ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; } *p=ਬਿੰਦੂ{x:40,y:2}; ਰੱਖ r=p+1; ਰੱਖ v=*(r-1); ਵਾਪਸ v.x+v.y; }",
+        "raw-text-ptr": M % "ਬਦਲ t=\"ਅ\"; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਲਿਖਤ=&ਬਦਲ t; *p=\"ਪੰ\"; ਰੱਖ u=*p; ਜੇ ਲੰਬਾਈ(u)!=6 { ਵਾਪਸ 1; } ਜੇ t!=\"ਪੰ\" { ਵਾਪਸ 2; } ਵਾਪਸ 42; }",
+        "raw-struct-param": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\nਕੰਮ ਲਿਖੋ(p: *ਬਦਲ ਬਿੰਦੂ, v: ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { *p=v; } }\n" + M % "ਬਦਲ b=ਬਿੰਦੂ{x:1,y:1}; ਅਸੁਰੱਖਿਅਤ { ਲਿਖੋ(&ਬਦਲ b, ਬਿੰਦੂ{x:40,y:2}); } ਵਾਪਸ b.x+b.y;",
+        "raw-struct-field": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\nਬਣਤਰ ਧਾਰਕ { p: *ਬਦਲ ਬਿੰਦੂ }\n" + M % "ਬਦਲ b=ਬਿੰਦੂ{x:40,y:1}; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ h=ਧਾਰਕ{p: &ਬਦਲ b}; ਰੱਖ p=h.p; *p=ਬਿੰਦੂ{x:40,y:2}; } ਵਾਪਸ b.x+b.y;",
+        "raw-text-null-arith": M % "ਬਦਲ t=\"ਅ\"; ਰੱਖ n: *ਲਿਖਤ=ਖਾਲੀਪਤਾ; ਜੇ n!=ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; } ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਲਿਖਤ=&ਬਦਲ t; ਰੱਖ r=p+1; ਰੱਖ u=*(r-1); ਜੇ ਲੰਬਾਈ(u)!=3 { ਵਾਪਸ 2; } ਵਾਪਸ 42; }",
+        "raw-struct-assign-addr": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n" + M % "ਬਦਲ b=ਬਿੰਦੂ{x:40,y:1}; ਬਦਲ p: *ਬਦਲ ਬਿੰਦੂ=ਖਾਲੀਪਤਾ; ਅਸੁਰੱਖਿਅਤ { p=&ਬਦਲ b; *p=ਬਿੰਦੂ{x:40,y:2}; } ਵਾਪਸ b.x+b.y;",
+        "raw-enum-payload-ptr": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\nਚੋਣ ਪਤਾ { ਕੁਝ(*ਬਦਲ ਬਿੰਦੂ), ਕੁਝਨਹੀਂ }\n" + M % "ਬਦਲ b=ਬਿੰਦੂ{x:40,y:1}; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ e=ਪਤਾ::ਕੁਝ(&ਬਦਲ b); ਮਿਲਾਨ e { ਕੁਝ(p) => { *p=ਬਿੰਦੂ{x:40,y:2}; } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 1; } } } ਵਾਪਸ b.x+b.y;",
+        "raw-struct-compare-addr": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n" + M % "ਬਦਲ b=ਬਿੰਦੂ{x:42}; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ=&ਬਦਲ b; ਜੇ p==&ਬਦਲ b { ਵਾਪਸ 42; } ਵਾਪਸ 1; }",
+        "raw-enum-inner": "ਚੋਣ ਹਾਲਤ { ਚਾਲੂ(ਪੂਰਨ੩੨), ਬੰਦ }\nਕੰਮ ਵੇਖੋ(p: *ਬਦਲ ਹਾਲਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n" + M % "ਵਾਪਸ 42;",
+        "raw-drop-inner": "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\nਕੰਮ ਵੇਖੋ(p: *ਬਦਲ ਸਾਧਨ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\nਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {}\n" + M % "ਵਾਪਸ 42;",
+        "raw-cstruct-inner": "ਸੀਬਣਤਰ ਜੋੜੀ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\nਕੰਮ ਵੇਖੋ(p: *ਬਦਲ ਜੋੜੀ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n" + M % "ਵਾਪਸ 42;",
+        "raw-ref-inner": "ਕੰਮ ਵੇਖੋ(p: *ਬਦਲ &ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n" + M % "ਵਾਪਸ 42;",
+        "raw-struct-addr-outside-unsafe": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n" + M % "ਬਦਲ b=ਬਿੰਦੂ{x:42}; ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ=&ਬਦਲ b; ਵਾਪਸ 42;",
+        "raw-text-addr-outside-unsafe": M % "ਬਦਲ t=\"ਅ\"; ਰੱਖ p: *ਬਦਲ ਲਿਖਤ=&ਬਦਲ t; ਵਾਪਸ 42;",
+        "raw-struct-deref-outside-unsafe": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\nਕੰਮ ਵੇਖੋ(p: *ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ { ਰੱਖ v=*p; ਵਾਪਸ v.x; }\n" + M % "ਵਾਪਸ 42;",
+        "raw-struct-shared-write": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\nਕੰਮ ਲਿਖੋ(p: *ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { *p=ਬਿੰਦੂ{x:42}; } }\n" + M % "ਵਾਪਸ 42;",
+        "raw-struct-return-addr": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\nਕੰਮ ਬਣਾਓ() -> *ਬਦਲ ਬਿੰਦੂ { ਬਦਲ b=ਬਿੰਦੂ{x:42}; ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ &ਬਦਲ b; } }\n" + M % "ਵਾਪਸ 42;",
+        "raw-drop-addr": "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\nਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {}\n" + M % "ਬਦਲ a=ਸਾਧਨ{ਮੁੱਲ:42}; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਸਾਧਨ=&ਬਦਲ a; } ਵਾਪਸ 42;",
+        "raw-struct-immutable-mut": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n" + M % "ਰੱਖ b=ਬਿੰਦੂ{x:42}; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ=&ਬਦਲ b; } ਵਾਪਸ 42;",
+        "raw-struct-arith-outside-unsafe": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\nਕੰਮ ਅੱਗੇ(p: *ਬਿੰਦੂ) -> *ਬਿੰਦੂ { ਵਾਪਸ p+1; }\n" + M % "ਵਾਪਸ 42;",
     }
     bor_reject = {"mut-use-after-move", "mut-shared-conflict",
                   "shared-then-mut", "mut-two",
@@ -3155,7 +3182,16 @@ def main():
                   "num-hex-to-f64-over", "num-exp-no-dot",
                   "num-dot5", "num-5dot", "num-suffix",
                   "num-hex-float", "num-char-x-escape",
-                  "num-mixed-digit"}
+                  "num-mixed-digit",
+                  "raw-enum-inner", "raw-drop-inner",
+                  "raw-cstruct-inner", "raw-ref-inner",
+                  "raw-struct-addr-outside-unsafe",
+                  "raw-text-addr-outside-unsafe",
+                  "raw-struct-deref-outside-unsafe",
+                  "raw-struct-shared-write",
+                  "raw-struct-return-addr", "raw-drop-addr",
+                  "raw-struct-immutable-mut",
+                  "raw-struct-arith-outside-unsafe"}
     def _synth_bor_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item

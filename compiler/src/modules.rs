@@ -52,6 +52,25 @@ fn remap_ty(ty: Ty, structs: &[Ty], enums: &[Ty]) -> Ty {
     match ty {
         Ty::Struct(i) => structs.get(i as usize).copied().unwrap_or(Ty::Unit),
         Ty::Enum(i) => enums.get(i as usize).copied().unwrap_or(Ty::Unit),
+        // v0.12-36: a raw pointer to a plain ਬਣਤਰ carries the
+        // struct index in its packed code, so it must follow
+        // the same remap or a qualified *ਮੋਡ::ਬਿੰਦੂ would point
+        // at the wrong aggregate after linking. An unresolved
+        // placeholder maps to the Unit sentinel and fails
+        // checking, never a guessed aggregate.
+        other if other.is_raw() => match other.raw_inner() {
+            Some(Ty::Struct(i)) => match structs.get(i as usize) {
+                Some(Ty::Struct(pos)) => {
+                    if other.is_exclusive_ptr() {
+                        Ty::raw_exclusive(Ty::Struct(*pos)).unwrap_or(Ty::Unit)
+                    } else {
+                        Ty::raw_shared(Ty::Struct(*pos)).unwrap_or(Ty::Unit)
+                    }
+                }
+                _ => Ty::Unit,
+            },
+            _ => other,
+        },
         other => other,
     }
 }

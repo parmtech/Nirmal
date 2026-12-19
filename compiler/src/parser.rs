@@ -24,13 +24,22 @@ pub enum Ty {
     /// no runtime borrow bookkeeping (checking is fully static).
     Shared(u8),
     Exclusive(u8),
-    /// *T / *ਬਦਲ T raw pointers (v0.4). Copyable, may be null
-    /// (ਖਾਲੀਪਤਾ), prove nothing about liveness/alignment/bounds.
-    /// Dereference, arithmetic and conversion to a reference are
-    /// allowed only inside ਅਸੁਰੱਖਿਅਤ { } (unsafe) blocks. Lowering is
-    /// a plain native pointer, same as references: zero bookkeeping.
-    RawShared(u8),
-    RawExclusive(u8),
+    /// *T / *ਬਦਲ T raw pointers (v0.4; v0.12-36 widens the
+    /// inner type). Copyable, may be null (ਖਾਲੀਪਤਾ), prove
+    /// nothing about liveness/alignment/bounds. Dereference,
+    /// arithmetic and conversion to a reference are allowed
+    /// only inside ਅਸੁਰੱਖਿਅਤ { } (unsafe) blocks; taking the
+    /// address of a ਲਿਖਤ/plain-ਬਣਤਰ local is unsafe-only too
+    /// (scalar address-of stays safe). Lowering is a plain
+    /// native pointer, same as references: zero bookkeeping.
+    /// The u16 packs the inner type: 0..14 indexes
+    /// Ty::SCALARS, 14 is ਲਿਖਤ, 100+i is ਬਣਤਰ struct index i.
+    /// Enum/reference/unit/function-pointer/DMA inners have
+    /// no code and stay rejected; a droppable (ਸਫਾਈ) or
+    /// ਸੀਬਣਤਰ struct inner is rejected by the checker, which
+    /// is the first stage that knows those declarations.
+    RawShared(u16),
+    RawExclusive(u16),
     /// ਬਣਤਰ (struct) type; u8 indexes Module.structs in declaration
     /// order. Fields are scalars in the first subset, so the value
     /// is copyable, passed by value, and lowers to a native LLVM
@@ -135,17 +144,25 @@ impl Ty {
             .position(|t| *t == inner)
             .map(|i| Ty::Exclusive(i as u8))
     }
+    /// Packed raw-pointer inner code (v0.12-36): scalar index,
+    /// 14 for ਲਿਖਤ, 100+i for ਬਣਤਰ index i; anything else
+    /// (ਚੋਣ, reference, ਖਾਲੀ, ਕੰਮਪਤਾ, ਡੀਐਮਏ, raw pointer)
+    /// has no code and is rejected, never guessed.
+    fn raw_code(inner: Ty) -> Option<u16> {
+        match inner {
+            Ty::Text => Some(14),
+            Ty::Struct(i) => Some(100 + i as u16),
+            _ => Self::SCALARS
+                .iter()
+                .position(|t| *t == inner)
+                .map(|i| i as u16),
+        }
+    }
     pub fn raw_shared(inner: Ty) -> Option<Ty> {
-        Self::SCALARS
-            .iter()
-            .position(|t| *t == inner)
-            .map(|i| Ty::RawShared(i as u8))
+        Self::raw_code(inner).map(Ty::RawShared)
     }
     pub fn raw_exclusive(inner: Ty) -> Option<Ty> {
-        Self::SCALARS
-            .iter()
-            .position(|t| *t == inner)
-            .map(|i| Ty::RawExclusive(i as u8))
+        Self::raw_code(inner).map(Ty::RawExclusive)
     }
     pub fn dma(inner: Ty) -> Option<Ty> {
         Self::SCALARS
@@ -170,7 +187,11 @@ impl Ty {
     }
     pub fn raw_inner(self) -> Option<Ty> {
         match self {
-            Ty::RawShared(i) | Ty::RawExclusive(i) => Self::SCALARS.get(i as usize).copied(),
+            Ty::RawShared(i) | Ty::RawExclusive(i) => match i {
+                14 => Some(Ty::Text),
+                100..=355 => Some(Ty::Struct((i - 100) as u8)),
+                _ => Self::SCALARS.get(i as usize).copied(),
+            },
             _ => None,
         }
     }
@@ -242,11 +263,13 @@ impl Ty {
     /// against the module's declarations.
     pub fn is_valid(self) -> bool {
         match self {
-            Ty::Shared(i)
-            | Ty::Exclusive(i)
-            | Ty::RawShared(i)
-            | Ty::RawExclusive(i)
-            | Ty::Dma(i) => (i as usize) < Self::SCALARS.len(),
+            Ty::Shared(i) | Ty::Exclusive(i) | Ty::Dma(i) => {
+                (i as usize) < Self::SCALARS.len()
+            }
+            // Raw codes: scalar, ਲਿਖਤ (14), ਬਣਤਰ (100..=355).
+            Ty::RawShared(i) | Ty::RawExclusive(i) => {
+                (i as usize) <= Self::SCALARS.len() || (100..=355).contains(&i)
+            }
             Ty::FnPtr(_) => self.fn_sig().is_some(),
             _ => true,
         }
@@ -329,8 +352,9 @@ pub enum Expr {
     /// field, syntax PROPOSED): the parent reference is suspended
     /// while the child borrow lives. In a raw pointer context
     /// (*T / *ਬਦਲ T) it is the address-of that creates the raw
-    /// pointer; that creation itself is safe, only dereferencing
-    /// the result needs ਅਸੁਰੱਖਿਅਤ.
+    /// pointer; scalar creation itself is safe, while
+    /// aggregate/text creation (v0.12-36) and dereferencing
+    /// the result need ਅਸੁਰੱਖਿਅਤ.
     Borrow(String, bool, bool),
     /// ਖਾਲੀਪਤਾ — null raw pointer; type comes from context and must
     /// be a raw pointer type (a safe reference is never null).
@@ -1193,7 +1217,7 @@ impl Parser {
                 Ty::raw_shared(inner)
             };
             return made.ok_or_else(|| {
-                self.err("raw pointer inner type must be a scalar (numeric, ਤਰਕ or ਅੱਖਰ)")
+                self.err("raw pointer inner type must be a scalar, ਲਿਖਤ or a plain ਬਣਤਰ (ਚੋਣ/reference/ਖਾਲੀ/ਕੰਮਪਤਾ/ਡੀਐਮਏ inner types are rejected)")
             });
         }
         if self.eat("&") {
@@ -3248,16 +3272,29 @@ mod tests {
         // Every packed scalar index: 0..14 valid, the rest invalid,
         // and spelling an invalid type never panics.
         for i in 0..=u8::MAX {
-            for ty in [
-                Ty::Shared(i),
-                Ty::Exclusive(i),
-                Ty::RawShared(i),
-                Ty::RawExclusive(i),
-                Ty::Dma(i),
-            ] {
+            for ty in [Ty::Shared(i), Ty::Exclusive(i), Ty::Dma(i)] {
                 assert_eq!(ty.is_valid(), i < 14, "{ty:?}");
                 assert_eq!(ty.spelling().contains("ਅਵੈਧਕਿਸਮ"), i >= 14, "{ty:?}");
             }
+        }
+        // Raw codes (v0.12-36): 0..=14 scalar/ਲਿਖਤ and
+        // 100..=355 ਬਣਤਰ are valid; the gaps are invalid data.
+        for i in 0..=u16::MAX {
+            let valid = i <= 14 || (100..=355).contains(&i);
+            for ty in [Ty::RawShared(i), Ty::RawExclusive(i)] {
+                assert_eq!(ty.is_valid(), valid, "{ty:?}");
+                assert_eq!(ty.spelling().contains("ਅਵੈਧਕਿਸਮ"), !valid, "{ty:?}");
+                assert_eq!(ty.raw_inner().is_some(), valid, "{ty:?}");
+            }
+        }
+        assert_eq!(Ty::raw_shared(Ty::Text).unwrap().raw_inner(), Some(Ty::Text));
+        assert_eq!(
+            Ty::raw_exclusive(Ty::Struct(3)).unwrap().raw_inner(),
+            Some(Ty::Struct(3))
+        );
+        for inner in [Ty::Enum(0), Ty::Unit, Ty::Shared(2), Ty::RawShared(2)] {
+            assert!(Ty::raw_shared(inner).is_none(), "{inner:?}");
+            assert!(Ty::raw_exclusive(inner).is_none(), "{inner:?}");
         }
         // FnPtr codes fn_ptr could never produce.
         for code in [

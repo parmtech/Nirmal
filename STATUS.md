@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 176 cases): **170 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 177 cases): **171 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -22,8 +22,10 @@ scalar/text/struct values, fail-closed full/missing/corrupt)
 added (v0.12-28; resizing generic HashMap and text/struct
 keys not claimed); keys not claimed); text/struct Vec extension (v0.12-30):
 raw-storage-copy resizing ਵਧਦੀਸੂਚੀ<T> for ਲਿਖਤ/struct T
-recorded blocked (scalar-only pointers/storage, no cast,
-ਜਾਂਚਬਦਲੀ numeric-only — bits unreachable), bounded
+recorded blocked at v0.12-30 (scalar-only pointers/storage,
+no cast, ਜਾਂਚਬਦਲੀ numeric-only — bits unreachable; the
+pointer half is lifted by v0.12-36 below, struct storage
+and pointer cast still block the resizing form), bounded
 alternative landed instead: chunked ਵੱਡੀਸੂਚੀ<T> cap-256
 by-value for copyable text/struct T (droppable T
 checker-rejected) plus concrete resizing ਲਿਖਤਵਧਦੀਸੂਚੀ
@@ -240,6 +242,17 @@ Not scoped out — CI can prove these, they stay Phase 2 work:
   bookkeeping nahi). Raw pointers *T / *ਬਦਲ T + ਅਸੁਰੱਖਿਅਤ { } unsafe block
   vi chalde ne: deref/arithmetic/raw-to-reference sirf unsafe andar,
   ਖਾਲੀਪਤਾ null, native ptr codegen (docs/PERFORMANCE.md experiment 1).
+  v0.12-36 (CI pending): raw inner hun scalar ton vadh ke
+  ਲਿਖਤ ate plain ਬਣਤਰ (non-droppable, non-ਸੀਬਣਤਰ) vi hai —
+  *ਬਣਤਰ/*ਬਦਲ ਬਣਤਰ/*ਲਿਖਤ/*ਬਦਲ ਲਿਖਤ spelling, aggregate/text
+  local da address-of, whole-value deref load/store ate
+  pointer arithmetic sirf unsafe andar, fail-closed
+  (droppable/ਸੀਬਣਤਰ/ਚੋਣ/reference inner reject; safe
+  &ਬਣਤਰ/&ਲਿਖਤ haje vi reject), checker+LLVM+emitter parity
+  differential synthetic cases naal (known_gap=0), fixture
+  raw-aggregate-pointer exit 42. C ABI aggregate/text raw
+  pointer, native parity, resizing generic Vec/HashMap
+  claim nahi.
   Reborrow (C05, syntax PROPOSED): &*r / &ਬਦਲ *r child borrow,
   parent suspended while child lives, shared+shared coexist,
   exclusive parameter reborrowed repeatedly without move,

@@ -95,9 +95,10 @@ no allocation, freestanding-safe. Spellings PROPOSED.
   destructor is skipped or run twice;
   destructor-correct droppable elements are not claimed.
 - Not a resizing heap Vec<T> for arbitrary T: that remains
-  blocked, not guessed around — raw pointers exist only to
-  scalar types (no `*T` for text/struct T), there is no
-  pointer cast from `ਯਾਦਵੰਡ`'s `*ਬਦਲ ਕੁਦਰਤੀ੮`, no array
+  blocked, not guessed around — at this slice raw pointers
+  existed only to scalar types (no `*T` for text/struct T;
+  that half is lifted by v0.12-36, see slice 5), there is
+  no pointer cast from `ਯਾਦਵੰਡ`'s `*ਬਦਲ ਕੁਦਰਤੀ੮`, no array
   fields, and no `&ਬਦਲ` struct reference for in-place
   mutation. Slice 3 below adds the resizing Vec for
   integer/ਅੱਖਰ scalar T once `ਆਕਾਰ(T)` landed (v0.12-24);
@@ -256,29 +257,31 @@ here.
 ## Text/struct Vec extension (slice 5, v0.12-30)
 
 Extending the resizing `ਵਧਦੀਸੂਚੀ<T>` (slice 3) to ਲਿਖਤ or
-plain-struct T by raw storage copy is **not sound today and
-is not claimed**. Precise blocker, from the compiler
-sources: raw pointers and references take scalar inner
-types only (parser: "raw pointer inner type must be a
-scalar"; checker `raw_address` rejects ਲਿਖਤ/struct
-owners), so there is no `*T`, `&T` or `&ਬਦਲ T` for
-text/struct T and no address-of for a T value; `ਯਾਦਵੰਡ`
-returns `ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮>` with no pointer cast to
-`*ਬਦਲ T`; module storage elements must be scalar
+plain-struct T by raw storage copy was **not sound at this
+slice and is not claimed**. Precise blocker as recorded
+then, from the compiler sources: raw pointers and
+references took scalar inner types only, so there was no
+`*T`, `&T` or `&ਬਦਲ T` for text/struct T and no
+address-of for a T value; `ਯਾਦਵੰਡ` returns
+`ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮>` with no pointer cast to `*ਬਦਲ T`;
+module storage elements must be scalar
 (integer/float/ਤਰਕ/ਅੱਖਰ/ਲਿਖਤ), so no `[T; N]` or
 `[struct; N]` heap exists; `ਜਾਂਚਬਦਲੀ` converts only
 numeric/ਅੱਖਰ pairs, so a ਲਿਖਤ {ptr, i32} view or a struct
 cannot be decomposed into heap cells or rebuilt from them;
 and `ਆਕਾਰ(T)` gives a byte size, not a way to read or
-write those bytes. The bits are unreachable, so encoding
-them into ਪੂਰਨ੬੪ cells cannot be claimed. Checker test
-`alloc_chunked_vec_and_text_resize_blocker` pins each
-negative (`*ਬਦਲ ਲਿਖਤ`, `*ਬਦਲ ਬਿੰਦੂ`, `[ਬਿੰਦੂ; 4]` storage
-all rejected; `[ਲਿਖਤ; 4]` storage valid). Unblocking a
-resizing generic struct Vec needs a language step first —
-scalar-only pointer/storage rules widened for plain
-aggregates, or a checked raw-copy intrinsic — recorded
-here, not guessed around.
+write those bytes. Update (v0.12-36, CI pending): the
+pointer half of that blocker is lifted — `*ਬਦਲ ਲਿਖਤ` /
+`*ਬਦਲ ਬਿੰਦੂ` spellings, unsafe address-of of a text/plain-
+struct local, whole-value dereference and pointer
+arithmetic now exist with emitter parity — but there is
+still no cast from `ਯਾਦਵੰਡ`'s `*ਬਦਲ ਕੁਦਰਤੀ੮` to `*ਬਦਲ T`,
+no `[struct; N]` storage and no safe `&ਬਦਲ T` reference,
+so a resizing generic struct/text Vec is still not
+claimed and needs its own slice. Checker test
+`alloc_chunked_vec_and_text_resize_blocker` now pins the
+remaining negatives (`[ਬਿੰਦੂ; 4]` storage rejected;
+`[ਲਿਖਤ; 4]` storage valid; the pointer spellings valid).
 
 What is sound today is by-value copy, implemented as two
 containers. Spellings PROPOSED.
@@ -337,9 +340,9 @@ invalid handle, double-free/use-after-free, region
 reuse), checker test
 `alloc_chunked_vec_and_text_resize_blocker` (chunked
 text/struct miniature valid, droppable element rejected,
-raw-pointer-to-text/struct and struct-storage negatives,
-text storage valid). Slice-5 CI result pending; no pass
-claimed here.
+struct-storage negative, text storage valid; raw-pointer
+spellings valid since v0.12-36). Slice-5 CI result
+pending; no pass claimed here.
 
 ## Resizing generic HashMap + bounded text-key HashMap (slice 6, v0.12-34)
 

@@ -1074,6 +1074,33 @@ fn check_interrupt_contexts(
     Ok(())
 }
 
+/// v0.12-36 raw-pointer inner validation: scalar and ਲਿਖਤ
+/// inners are always fine; a ਬਣਤਰ inner must be a plain,
+/// non-droppable aggregate with a defined layout. A ਸਫਾਈ
+/// (droppable) inner is rejected so a whole-value load/store
+/// through the pointer can never skip or duplicate
+/// destruction, a ਸੀਬਣਤਰ inner stays rejected (plain
+/// aggregate only in this slice), and an empty placeholder
+/// (unresolved qualified type) fails closed. The parser
+/// already rejects ਚੋਣ/reference/ਖਾਲੀ/ਕੰਮਪਤਾ/ਡੀਐਮਏ inners,
+/// which have no raw code at all.
+fn validate_raw_inner(ty: Ty, structs: &[StructDecl]) -> Result<(), String> {
+    if let Some(Ty::Struct(index)) = ty.raw_inner() {
+        let decl = structs.get(index as usize).ok_or_else(|| {
+            format!(
+                "raw pointer inner type must be a plain ਬਣਤਰ: unknown struct #{index}"
+            )
+        })?;
+        if decl.has_drop || decl.c_layout || decl.fields.is_empty() {
+            return Err(format!(
+                "raw pointer inner type must be a plain ਬਣਤਰ: '{}' is droppable, ਸੀਬਣਤਰ or unresolved, and whole-value dereference of it is rejected (v0.12-36)",
+                decl.name
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Check explicit single-core storage and the functions that can use it.
 pub fn check_module(
     functions: &[Function],
@@ -1098,6 +1125,34 @@ pub fn check_module(
             ));
         }
         remaining -= array.len;
+    }
+    // v0.12-36: every declared raw-pointer type (struct
+    // field, enum payload, function parameter/result,
+    // storage element) must have a plain inner; local
+    // annotations and ਆਕਾਰ types are validated where they
+    // are checked in the body, and address-of validates its
+    // expected type again, so no droppable/ਸੀਬਣਤਰ inner can
+    // reach dereference through any context.
+    for decl in structs {
+        for (_, ty) in &decl.fields {
+            validate_raw_inner(*ty, structs)?;
+        }
+    }
+    for decl in enums {
+        for (_, payload) in &decl.variants {
+            if let Some(ty) = payload {
+                validate_raw_inner(*ty, structs)?;
+            }
+        }
+    }
+    for f in functions {
+        for (_, ty) in &f.params {
+            validate_raw_inner(*ty, structs)?;
+        }
+        validate_raw_inner(f.result, structs)?;
+    }
+    for array in storage {
+        validate_raw_inner(array.elem, structs)?;
     }
     // Struct declarations: nominal aggregates. Fields may be
     // scalar, raw pointer, text (borrowed view, no ownership
@@ -1810,8 +1865,12 @@ impl<'a> Body<'a> {
 
     /// Address-of creating a raw pointer: `&x` in a *T context,
     /// `&ਬਦਲ x` in a *ਬਦਲ T context (downgrade to *T allowed).
-    /// Creation is safe and registers no borrow; the raw pointer
-    /// proves nothing, so using it needs ਅਸੁਰੱਖਿਅਤ.
+    /// Scalar creation is safe and registers no borrow; the
+    /// raw pointer proves nothing, so using it needs
+    /// ਅਸੁਰੱਖਿਅਤ. v0.12-36: a ਲਿਖਤ or plain-ਬਣਤਰ local may
+    /// also be addressed, but only inside ਅਸੁਰੱਖਿਅਤ, and a
+    /// droppable/ਸੀਬਣਤਰ inner fails closed here as well as
+    /// at the declaration scan.
     fn raw_address(
         &self,
         owner: &str,
@@ -1837,11 +1896,22 @@ impl<'a> Body<'a> {
             }
             inner
         } else {
-            if binding.ty.ptr_inner().is_some() || matches!(binding.ty, Ty::Text | Ty::Unit) {
+            if binding.ty.ptr_inner().is_some()
+                || matches!(binding.ty, Ty::Unit | Ty::Enum(_))
+                || binding.ty.is_fn_ptr()
+                || binding.ty.is_dma()
+            {
                 return Err(format!(
-                    "cannot take a raw pointer to {} '{owner}' in this subset (scalar inner types only)",
+                    "cannot take a raw pointer to {} '{owner}' in this subset (scalar, ਲਿਖਤ or plain ਬਣਤਰ inner types only)",
                     spelling(binding.ty)
                 ));
+            }
+            if matches!(binding.ty, Ty::Text | Ty::Struct(_)) {
+                self.require_unsafe(&format!(
+                    "address-of {} '{owner}' creating a raw pointer",
+                    spelling(binding.ty)
+                ))?;
+                validate_raw_inner(expected, self.structs)?;
             }
             if exclusive && !binding.mutable {
                 return Err(format!(
@@ -2151,6 +2221,9 @@ impl<'a> Body<'a> {
             }
             match stmt {
                 Stmt::Bind(mutable, name, annotation, init, span) => {
+                    if let Some(annotation) = annotation {
+                        validate_raw_inner(*annotation, self.structs)?;
+                    }
                     let ty = self.expr_ctx(init, *annotation)?;
                     if let Some(expected) = annotation {
                         expect_span(name, *expected, ty, *span)?;
@@ -2575,6 +2648,7 @@ impl<'a> Body<'a> {
                 "missing import: '{module}::{name}' is a module call; ਵਰਤ {module}; and link the modules first (v0.5-13)"
             )),
             Expr::LayoutSize(ty) => {
+                validate_raw_inner(*ty, self.structs)?;
                 // Defined for scalar/text/plain-struct/C-struct/
                 // enum/pointer-like and (after substitution) any
                 // concrete generic argument (v0.12-24). ਖਾਲੀ, an
@@ -4398,19 +4472,19 @@ mod tests {
                  ਵਾਪਸ s.n; }",
             "cannot be nested by value",
         );
-        // The resizing-ਵਧਦੀਸੂਚੀ<T> blocker, pinned: no raw
-        // pointer to text/struct T and no struct storage,
-        // so raw storage copy of a generic T is impossible
-        // today; ਲਿਖਤ storage (the ਲਿਖਤਵਧਦੀਸੂਚੀ heap) is
-        // the one non-numeric scalar storage allowed.
-        reject(
-            "ਕੰਮ f(p: *ਬਦਲ ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }",
-            "raw pointer inner type must be a scalar",
-        );
-        reject(
+        // The resizing-ਵਧਦੀਸੂਚੀ<T> blocker as originally
+        // pinned was scalar-only raw pointers/storage. The
+        // pointer half is lifted by v0.12-36 (*ਬਦਲ ਲਿਖਤ /
+        // *ਬਦਲ ਬਿੰਦੂ type spellings are now valid; see
+        // v01236_raw_aggregate_text_pointer), but struct
+        // storage still rejects, so the generic resizing
+        // form is still not claimed here; ਲਿਖਤ storage (the
+        // ਲਿਖਤਵਧਦੀਸੂਚੀ heap) is the one non-numeric scalar
+        // storage allowed.
+        valid("ਕੰਮ f(p: *ਬਦਲ ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }");
+        valid(
             "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
              ਕੰਮ f(p: *ਬਦਲ ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }",
-            "raw pointer inner type must be a scalar",
         );
         reject(
             "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
@@ -4918,6 +4992,155 @@ mod tests {
         reject(
             "ਕੰਮ f(p: *ਪੂਰਨ੩੨, q: *ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ p < q; }",
             "only + - == !=",
+        );
+    }
+
+    #[test]
+    fn v01236_raw_aggregate_text_pointer() {
+        // v0.12-36: *ਬਣਤਰ / *ਬਦਲ ਬਣਤਰ / *ਲਿਖਤ / *ਬਦਲ ਲਿਖਤ
+        // over a plain (non-droppable, non-ਸੀਬਣਤਰ) aggregate
+        // or text. Address-of, dereference load/store of the
+        // whole value and pointer arithmetic are unsafe-only;
+        // null and address equality stay safe, as for scalars.
+        valid(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਬਦਲ b = ਬਿੰਦੂ { x: 40, y: 1 }; \
+                 ਬਦਲ t = \"ਅ\"; \
+                 ਰੱਖ n: *ਬਿੰਦੂ = ਖਾਲੀਪਤਾ; \
+                 ਜੇ n != ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; } \
+                 ਅਸੁਰੱਖਿਅਤ { \
+                     ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ = &ਬਦਲ b; \
+                     ਰੱਖ q: *ਬਿੰਦੂ = p; \
+                     ਜੇ q == ਖਾਲੀਪਤਾ { ਵਾਪਸ 2; } \
+                     *p = ਬਿੰਦੂ { x: 40, y: 2 }; \
+                     ਰੱਖ r = p + 1; \
+                     ਰੱਖ s = r - 1; \
+                     ਰੱਖ v = *s; \
+                     ਰੱਖ tp: *ਬਦਲ ਲਿਖਤ = &ਬਦਲ t; \
+                     *tp = \"ਪੰ\"; \
+                     ਰੱਖ u = *tp; \
+                     ਜੇ ਲੰਬਾਈ(u) != 6 { ਵਾਪਸ 3; } \
+                     ਵਾਪਸ v.x + v.y; \
+                 } \
+             }",
+        );
+        // Parameter/result/field/payload positions, generic
+        // instantiation inner, nested plain aggregate inner.
+        valid(
+            "ਬਣਤਰ ਅੰਦਰ { x: ਪੂਰਨ੩੨ } \
+             ਬਣਤਰ ਬਾਹਰ { inner: ਅੰਦਰ, s: ਲਿਖਤ } \
+             ਬਣਤਰ ਡੱਬਾ<T> { v: T } \
+             ਬਣਤਰ ਧਾਰਕ { p: *ਬਦਲ ਬਾਹਰ, t: *ਲਿਖਤ } \
+             ਚੋਣ ਚੋਣਪਤਾ { ਕੁਝ(*ਬਦਲ ਬਾਹਰ), ਕੁਝਨਹੀਂ } \
+             ਕੰਮ ਵੇਖੋ(p: *ਬਾਹਰ) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = *p; ਵਾਪਸ v.inner.x; } } \
+             ਕੰਮ ਦੇਓ(p: *ਬਦਲ ਡੱਬਾ<ਪੂਰਨ੩੨>) -> *ਬਦਲ ਡੱਬਾ<ਪੂਰਨ੩੨> { ਵਾਪਸ p; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+        );
+        // Address-of aggregate/text outside unsafe rejects;
+        // scalar address-of stays safe (v04 test above).
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f() { ਬਦਲ b = ਬਿੰਦੂ { x: 1 }; ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ = &ਬਦਲ b; }",
+            "outside unsafe",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ t = \"ਅ\"; ਰੱਖ p: *ਬਦਲ ਲਿਖਤ = &ਬਦਲ t; }",
+            "outside unsafe",
+        );
+        // Dereference/arithmetic outside unsafe, shared write,
+        // immutable owner, shared-to-exclusive upgrade.
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਿੰਦੂ) -> ਬਿੰਦੂ { ਵਾਪਸ *p; }",
+            "outside unsafe",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਬਦਲ ਲਿਖਤ) { *p = \"ਅ\"; }",
+            "outside unsafe",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਿੰਦੂ) -> *ਬਿੰਦੂ { ਵਾਪਸ p + 1; }",
+            "outside unsafe",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { *p = ਬਿੰਦੂ { x: 1 }; } }",
+            "mutation through shared pointer",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f() { ਰੱਖ b = ਬਿੰਦੂ { x: 1 }; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ = &ਬਦਲ b; } }",
+            "immutable",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f() { ਬਦਲ b = ਬਿੰਦੂ { x: 1 }; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ = &b; } }",
+            "cannot create",
+        );
+        // Droppable / ਸੀਬਣਤਰ inner rejects in every position,
+        // including a parameter declared before the destructor.
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਕੰਮ f(p: *ਬਦਲ ਸਾਧਨ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {}",
+            "plain ਬਣਤਰ",
+        );
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ a = ਸਾਧਨ { ਮੁੱਲ: 1 }; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਸਾਧਨ = &ਬਦਲ a; } ਵਾਪਸ 42; }",
+            "plain ਬਣਤਰ",
+        );
+        reject(
+            "ਸੀਬਣਤਰ ਜੋੜੀ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ f(p: *ਬਦਲ ਜੋੜੀ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }",
+            "plain ਬਣਤਰ",
+        );
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਬਣਤਰ ਧਾਰਕ { p: *ਬਦਲ ਸਾਧਨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+            "plain ਬਣਤਰ",
+        );
+        // Enum / reference / unit / fn-pointer / DMA / raw
+        // inners have no raw code and reject at parse time.
+        for bad in [
+            "ਚੋਣ ਹਾਲਤ { ਚਾਲੂ(ਪੂਰਨ੩੨), ਬੰਦ } ਕੰਮ f(p: *ਬਦਲ ਹਾਲਤ) {}",
+            "ਕੰਮ f(p: *ਬਦਲ &ਪੂਰਨ੩੨) {}",
+            "ਕੰਮ f(p: *ਬਦਲ ਖਾਲੀ) {}",
+            "ਕੰਮ f(p: *ਬਦਲ ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) {}",
+            "ਕੰਮ f(p: *ਬਦਲ ਡੀਐਮਏ<ਪੂਰਨ੩੨>) {}",
+            "ਕੰਮ f(p: *ਬਦਲ *ਪੂਰਨ੩੨) {}",
+        ] {
+            reject(bad, "raw pointer inner type");
+        }
+        // Safe references stay scalar-only: &ਬਣਤਰ / &ਲਿਖਤ and
+        // raw-to-reference conversion to an aggregate reject.
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(r: &ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+            "reference inner type",
+        );
+        reject(
+            "ਕੰਮ f(r: &ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+            "reference inner type",
+        );
+        // No forged pointers: checked conversion and free
+        // stay scalar/byte-pointer only, atomics stay integer.
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(n: ਪੂਰਨ੬੪) { ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ = ਜਾਂਚਬਦਲੀ(n); }",
+            "cannot convert",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਦਲ ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { ਯਾਦਛੱਡੋ(p); } }",
+            "type mismatch",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਦਲ ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { ਪਰਮਾਣੂਲਿਖੋ(p, ਬਿੰਦੂ { x: 1 }, ਰਿਹਾਈ); } }",
+            "not an integer width",
+        );
+        // Returning a fresh address-of a local rejects, as
+        // for scalars; returning the raw pointer binding
+        // itself is the caller's unsafe obligation.
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f() -> *ਬਦਲ ਬਿੰਦੂ { ਬਦਲ b = ਬਿੰਦੂ { x: 1 }; ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ &ਬਦਲ b; } }",
+            "returning a reference to local",
         );
     }
 

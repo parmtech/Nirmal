@@ -5,6 +5,28 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Raw pointer extension (v0.12-36, CI pending): `*T` /
+  `*ਬਦਲ T` inner types widen from scalar-only to also
+  accept ਲਿਖਤ and a plain ਬਣਤਰ (non-droppable,
+  non-ਸੀਬਣਤਰ; generic instantiations included), in
+  parameter/result/struct-field/enum-payload positions.
+  Taking the address of an aggregate/text local,
+  whole-value dereference load/store and pointer
+  arithmetic are unsafe-only (`ਅਸੁਰੱਖਿਅਤ { }`); null
+  and address equality stay safe, as for scalars, and
+  scalar address-of stays safe. Droppable/ਸੀਬਣਤਰ/ਚੋਣ/
+  reference/ਖਾਲੀ/ਕੰਮਪਤਾ/ਡੀਐਮਏ inners, shared-pointer
+  writes, shared-to-exclusive upgrades and fresh
+  address-of-local returns fail closed; safe references
+  `&ਬਣਤਰ`/`&ਲਿਖਤ` remain rejected. Checker, LLVM
+  lowering (whole-value struct/`%text` load/store,
+  inner-stride `getelementptr`, plain native `ptr`) and
+  self-hosted emitter parity (differential synthetic
+  accept/reject cases, known_gap=0) plus the
+  `raw-aggregate-pointer` fixture (exit 42). No C ABI
+  claim for aggregate/text raw pointers, no native
+  parity claim, and no resizing generic Vec/HashMap
+  claim follows from this alone.
 - Formatter slice 5: declaration/match item-per-line
   canonicalization on top of slices 1+2+3+4 — a
   top-level struct/enum declaration whose header fits

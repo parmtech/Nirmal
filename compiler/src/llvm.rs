@@ -5226,6 +5226,50 @@ mod tests {
     }
 
     #[test]
+    fn v01236_raw_aggregate_text_pointer_ir() {
+        // Whole-value load/store at the aggregate/text LLVM
+        // type and getelementptr at the inner stride; the
+        // pointer itself stays a plain native ptr.
+        let module = parse_module(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਬਦਲ b = ਬਿੰਦੂ { x: 40, y: 1 }; \
+                 ਬਦਲ t = \"ਅ\"; \
+                 ਅਸੁਰੱਖਿਅਤ { \
+                     ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ = &ਬਦਲ b; \
+                     *p = ਬਿੰਦੂ { x: 40, y: 2 }; \
+                     ਰੱਖ r = p + 1; \
+                     ਰੱਖ s = r - 1; \
+                     ਰੱਖ v = *s; \
+                     ਰੱਖ tp: *ਬਦਲ ਲਿਖਤ = &ਬਦਲ t; \
+                     *tp = \"ਪੰ\"; \
+                     ਰੱਖ u = *tp; \
+                     ਵਾਪਸ v.x + v.y + ਲੰਬਾਈ(u) - 6; \
+                 } \
+             }",
+        )
+        .unwrap();
+        let ir = emit_module(
+            &module.functions,
+            &module.storage,
+            &module.structs,
+            &module.enums,
+            Some("ਮੁੱਖ"),
+            &[],
+        )
+        .unwrap();
+        assert!(ir.contains("store %nirmal_struct_0"), "{ir}");
+        assert!(ir.contains("load %nirmal_struct_0, ptr"), "{ir}");
+        assert!(
+            ir.contains("getelementptr %nirmal_struct_0, ptr"),
+            "{ir}"
+        );
+        assert!(ir.contains("store %text"), "{ir}");
+        assert!(ir.contains("load %text, ptr"), "{ir}");
+        assert!(!ir.contains("malloc"), "{ir}");
+    }
+
+    #[test]
     fn v06_volatile_and_atomic_ir() {
         // v0.6-07/08: repeated volatile accesses stay in the IR,
         // one load/store each, never eliminated or merged.
