@@ -3,7 +3,7 @@
 //! from source order, so source identifiers never become LLVM syntax.
 use crate::check::{
     atomic_order, builtin, check_module, entry_index, hardware, is_alloc, is_checked_conversion,
-    is_dma_complete, is_dma_transfer, is_free, is_join, is_partition_spawn, is_prefetch, is_quota_alloc, is_spawn, is_spin_hint, partitioned_spawns,
+    is_dma_complete, is_dma_transfer, is_free, is_join, is_lock_acquire, is_lock_op, is_lock_release, is_lock_try, is_partition_spawn, is_prefetch, is_quota_alloc, is_spawn, is_spin_hint, partitioned_spawns,
     minmax, register_name, Builtin,
     Hardware,
 };
@@ -2864,6 +2864,50 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         Ty::U64,
                         self.temp(format!("load i64, ptr %slot{slot}, align 8")),
                     );
+                }
+                if is_lock_op(name) && !self.signatures.contains_key(name.as_str()) {
+                    // v0.7-12 spinlock on one i32 storage cell:
+                    // try = one acq_rel CAS 0->1, result is the
+                    // success bit; release = release store 0;
+                    // acquire = CAS loop with PAUSE between tries.
+                    // No allocation, no runtime helper.
+                    let (storage, index) = match &args[0] {
+                        Expr::Index(storage, index, _) => (storage.as_str(), index.as_ref()),
+                        _ => unreachable!("checked lock cell"),
+                    };
+                    let ptr = self.address(storage, index);
+                    if is_lock_release(name) {
+                        self.line(format!(
+                            "store atomic i32 0, ptr {ptr} release, align 4"
+                        ));
+                        return Value(Ty::Unit, String::new());
+                    }
+                    if is_lock_try(name) {
+                        let pair = self.temp(format!(
+                            "cmpxchg ptr {ptr}, i32 0, i32 1 acq_rel acquire, align 4"
+                        ));
+                        return Value(
+                            Ty::Bool,
+                            self.temp(format!("extractvalue {{ i32, i1 }} {pair}, 1")),
+                        );
+                    }
+                    debug_assert!(is_lock_acquire(name));
+                    self.texts.spin_hint = true;
+                    let (loop_id, spin_id, end_id) = (self.id(), self.id(), self.id());
+                    self.line(format!("br label %bb{loop_id}"));
+                    self.label(loop_id);
+                    let pair = self.temp(format!(
+                        "cmpxchg ptr {ptr}, i32 0, i32 1 acq_rel acquire, align 4"
+                    ));
+                    let won = self.temp(format!("extractvalue {{ i32, i1 }} {pair}, 1"));
+                    self.line(format!(
+                        "br i1 {won}, label %bb{end_id}, label %bb{spin_id}"
+                    ));
+                    self.label(spin_id);
+                    self.line("call void @llvm.x86.sse2.pause()".to_string());
+                    self.line(format!("br label %bb{loop_id}"));
+                    self.label(end_id);
+                    return Value(Ty::Unit, String::new());
                 }
                 if is_spin_hint(name) {
                     // E132 spin hint: x86 PAUSE, no value/effect.

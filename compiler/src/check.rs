@@ -161,6 +161,29 @@ pub(crate) fn is_spin_hint(name: &str) -> bool {
     matches!(name, "ਘੁੰਮਸੰਕੇਤ" | "ਘੁੰਮੋਸੰਕੇਤ")
 }
 
+/// v0.7-12 general spinlock, spellings PROPOSED (canonical +
+/// dialect alias): ਤਾਲਾਬੰਦੋ(cell) blocking acquire (spin with
+/// PAUSE, acquire CAS 0->1), ਤਾਲਾਕੋਸ਼ਿਸ਼(cell) -> ਤਰਕ try-lock
+/// (never blocks, the only acquire form allowed in interrupt
+/// context), ਤਾਲਾਖੋਲ੍ਹੋ(cell) release (release store 0). The lock
+/// word is one ਪੂਰਨ੩੨ storage cell, zero-initialized unlocked;
+/// no allocation, no runtime helper, no hidden fallback. The
+/// lock is not reentrant and carries no owner: releasing a lock
+/// you do not hold is a logic error the type system does not
+/// yet prove away (documented in docs/LOCK-INTERRUPT.md).
+pub(crate) fn is_lock_acquire(name: &str) -> bool {
+    matches!(name, "ਤਾਲਾਬੰਦੋ" | "ਤਾਲਾਬੰਦ")
+}
+pub(crate) fn is_lock_try(name: &str) -> bool {
+    matches!(name, "ਤਾਲਾਕੋਸ਼ਿਸ਼" | "ਤਾਲਾਪਰਖੋ")
+}
+pub(crate) fn is_lock_release(name: &str) -> bool {
+    matches!(name, "ਤਾਲਾਖੋਲ੍ਹੋ" | "ਤਾਲਾਖੋਲ੍ਹ")
+}
+pub(crate) fn is_lock_op(name: &str) -> bool {
+    is_lock_acquire(name) || is_lock_try(name) || is_lock_release(name)
+}
+
 /// Partitioned spawns in a module: function name -> literal ids.
 /// Duplicate ids for one function would race on one partition.
 pub(crate) fn partitioned_spawns(
@@ -497,6 +520,225 @@ pub fn check(functions: &[Function]) -> Result<(), String> {
     check_module(functions, &[], &[], &[])
 }
 
+
+/// v0.7-12 interrupt-context restrictions, enforced statically.
+/// Every function reachable from a ਰੁਕਾਵਟ handler by direct calls
+/// is interrupt context. In interrupt context the checker rejects
+/// anything that can block, allocate, or enter the hosted runtime:
+/// thread spawn/partition/join, allocation/quota/free, DMA
+/// transfer/completion waits, blocking lock acquire (ਤਾਲਾਬੰਦੋ —
+/// if the interrupted code holds the lock this deadlocks; use
+/// ਤਾਲਾਕੋਸ਼ਿਸ਼ and bail out), hosted IO/argv builtins, calls to
+/// ਬਾਹਰੀ (extern) declarations whose bodies are unknown, indirect
+/// or unknown calls (fail closed, never guessed safe), recursion
+/// cycles (unbounded interrupt stack), and constructing a
+/// ਸਫਾਈ (droppable) struct whose destructor would run here.
+/// Allowed: arithmetic, text-view operations, atomics, volatile
+/// MMIO in ਅਸੁਰੱਖਿਅਤ, fences, spin hint, try-lock and release,
+/// and direct calls to local functions that obey the same rules.
+fn check_interrupt_contexts(
+    functions: &[Function],
+    structs: &[StructDecl],
+) -> Result<(), String> {
+    fn collect_expr(expr: &Expr, calls: &mut Vec<(String, usize)>, lits: &mut Vec<String>) {
+        match expr {
+            Expr::Call(name, args, span) => {
+                calls.push((name.clone(), *span));
+                for a in args {
+                    collect_expr(a, calls, lits);
+                }
+            }
+            Expr::QualifiedCall(_, name, args, span) => {
+                calls.push((name.clone(), *span));
+                for a in args {
+                    collect_expr(a, calls, lits);
+                }
+            }
+            Expr::Index(_, i, _) => collect_expr(i, calls, lits),
+            Expr::Unary(_, a) => collect_expr(a, calls, lits),
+            Expr::Binary(_, l, r) => {
+                collect_expr(l, calls, lits);
+                collect_expr(r, calls, lits);
+            }
+            Expr::Variant(_, _, payload) => {
+                if let Some(e) = payload {
+                    collect_expr(e, calls, lits);
+                }
+            }
+            Expr::StructLit(name, inits) => {
+                lits.push(name.clone());
+                for (_, e) in inits {
+                    collect_expr(e, calls, lits);
+                }
+            }
+            Expr::Field(base, _) => collect_expr(base, calls, lits),
+            _ => {}
+        }
+    }
+    fn collect_stmt(stmt: &Stmt, calls: &mut Vec<(String, usize)>, lits: &mut Vec<String>) {
+        match stmt {
+            Stmt::Bind(_, _, _, e, _) | Stmt::Eval(e) => collect_expr(e, calls, lits),
+            Stmt::Assign(_, e, _) => collect_expr(e, calls, lits),
+            Stmt::Store(_, i, v, _) => {
+                collect_expr(i, calls, lits);
+                collect_expr(v, calls, lits);
+            }
+            Stmt::DerefAssign(_, v) => collect_expr(v, calls, lits),
+            Stmt::FieldAssign(_, _, v) => collect_expr(v, calls, lits),
+            Stmt::Return(e, _) => {
+                if let Some(e) = e {
+                    collect_expr(e, calls, lits);
+                }
+            }
+            Stmt::If(c, t, e) => {
+                collect_expr(c, calls, lits);
+                for s in t.iter().chain(e) {
+                    collect_stmt(s, calls, lits);
+                }
+            }
+            Stmt::While(c, body) => {
+                collect_expr(c, calls, lits);
+                for s in body {
+                    collect_stmt(s, calls, lits);
+                }
+            }
+            Stmt::Match(scrut, arms) => {
+                collect_expr(scrut, calls, lits);
+                for (_, _, body) in arms {
+                    for s in body {
+                        collect_stmt(s, calls, lits);
+                    }
+                }
+            }
+            Stmt::Unsafe(body) => {
+                for s in body {
+                    collect_stmt(s, calls, lits);
+                }
+            }
+            Stmt::Break | Stmt::Continue => {}
+        }
+    }
+    let by_name: HashMap<&str, &Function> =
+        functions.iter().map(|f| (f.name.as_str(), f)).collect();
+    // Hosted/blocking builtins banned in interrupt context when
+    // they resolve to the intrinsic (a user function of the same
+    // name is an ordinary local call and is checked transitively).
+    let banned_builtin = |name: &str| -> Option<&'static str> {
+        if by_name.contains_key(name) {
+            return None;
+        }
+        match builtin(name, &[], false) {
+            Some(
+                Builtin::Read
+                | Builtin::Write
+                | Builtin::FileRead
+                | Builtin::FileWrite
+                | Builtin::FileAppend
+                | Builtin::Arg
+                | Builtin::ArgCount,
+            ) => Some("hosted IO/argv"),
+            _ => None,
+        }
+    };
+    for handler in functions.iter().filter(|f| f.interrupt) {
+        // DFS over direct local calls; gray set detects recursion.
+        fn visit(
+            f: &Function,
+            handler: &str,
+            by_name: &HashMap<&str, &Function>,
+            structs: &[StructDecl],
+            banned_builtin: &dyn Fn(&str) -> Option<&'static str>,
+            state: &mut HashMap<String, u8>,
+        ) -> Result<(), String> {
+            match state.get(f.name.as_str()) {
+                Some(2) => return Ok(()),
+                Some(1) => {
+                    return Err(format!(
+                        "interrupt handler '{handler}' reaches recursive call cycle through '{}': recursion in interrupt context is rejected (unbounded stack) (v0.7-12)",
+                        f.name
+                    ))
+                }
+                _ => {}
+            }
+            state.insert(f.name.clone(), 1);
+            let mut calls = Vec::new();
+            let mut lits = Vec::new();
+            for stmt in &f.body {
+                collect_stmt(stmt, &mut calls, &mut lits);
+            }
+            for lit in &lits {
+                if structs.iter().any(|d| &d.name == lit && d.has_drop) {
+                    return Err(format!(
+                        "interrupt handler '{handler}' constructs droppable struct '{lit}' in '{}': ਸਫਾਈ destructor work is rejected in interrupt context (v0.7-12)",
+                        f.name
+                    ));
+                }
+            }
+            for (name, span) in &calls {
+                let banned: Option<&str> = if is_spawn(name) || is_partition_spawn(name) {
+                    Some("thread spawn")
+                } else if is_join(name) {
+                    Some("thread join (blocking wait)")
+                } else if is_alloc(name) || is_quota_alloc(name) {
+                    Some("allocation")
+                } else if is_free(name) {
+                    Some("free")
+                } else if is_dma_transfer(name) || is_dma_complete(name) {
+                    Some("DMA transfer/completion")
+                } else if is_lock_acquire(name) && !by_name.contains_key(name.as_str()) {
+                    Some("blocking lock acquire ਤਾਲਾਬੰਦੋ (use ਤਾਲਾਕੋਸ਼ਿਸ਼ try-lock and bail out)")
+                } else {
+                    banned_builtin(name)
+                };
+                if let Some(what) = banned {
+                    return Err(format!(
+                        "interrupt handler '{handler}' cannot use {what} ('{name}' in '{}') in interrupt context (v0.7-12) at byte {span}",
+                        f.name
+                    ));
+                }
+                if let Some(target) = by_name.get(name.as_str()) {
+                    if target.interrupt {
+                        return Err(format!(
+                            "interrupt handler '{handler}' cannot call interrupt handler '{name}' (v0.7-12) at byte {span}"
+                        ));
+                    }
+                    if target.extern_decl {
+                        return Err(format!(
+                            "interrupt handler '{handler}' cannot call extern declaration '{name}': its body is unknown, fail closed (v0.7-12) at byte {span}"
+                        ));
+                    }
+                    visit(target, handler, by_name, structs, banned_builtin, state)?;
+                } else if !(hardware(name).is_some()
+                    || is_lock_try(name)
+                    || is_lock_release(name)
+                    || is_spin_hint(name)
+                    || is_prefetch(name)
+                    || is_checked_conversion(name)
+                    || minmax(name).is_some()
+                    || builtin(name, &[], false).is_some())
+                {
+                    return Err(format!(
+                        "interrupt handler '{handler}' makes indirect or unknown call '{name}' in '{}': only direct calls to checked local functions are allowed in interrupt context, fail closed (v0.7-12) at byte {span}",
+                        f.name
+                    ));
+                }
+            }
+            state.insert(f.name.clone(), 2);
+            Ok(())
+        }
+        let mut state: HashMap<String, u8> = HashMap::new();
+        visit(
+            handler,
+            &handler.name.clone(),
+            &by_name,
+            structs,
+            &banned_builtin,
+            &mut state,
+        )?;
+    }
+    Ok(())
+}
+
 /// Check explicit single-core storage and the functions that can use it.
 pub fn check_module(
     functions: &[Function],
@@ -607,6 +849,7 @@ pub fn check_module(
         }
     }
     let partitioned = partitioned_spawns(functions)?;
+    check_interrupt_contexts(functions, structs)?;
     for f in functions {
         if f.extern_decl {
             // Interface declaration (v0.5-20): signature checked
@@ -2233,6 +2476,41 @@ impl<'a> Body<'a> {
                     }
                     return Ok(Ty::U64);
                 }
+                if is_lock_op(name) && !self.signatures.contains_key(name.as_str()) {
+                    // v0.7-12 spinlock on one ਪੂਰਨ੩੨ storage cell.
+                    if args.len() != 1 {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected 1, found {} at byte {span}",
+                            args.len()
+                        ));
+                    }
+                    match &args[0] {
+                        Expr::Index(storage, index, cell_span)
+                            if self.arrays.contains_key(storage.as_str()) =>
+                        {
+                            if self.arrays[storage.as_str()] != Ty::I32 {
+                                return Err(format!(
+                                    "lock cell '{storage}' must be ਪੂਰਨ੩੨ storage (the lock word), found {} (v0.7-12) at byte {cell_span}",
+                                    spelling(self.arrays[storage.as_str()])
+                                ));
+                            }
+                            expect(
+                                "storage index",
+                                Ty::I32,
+                                self.expr_ctx(index, Some(Ty::I32))?,
+                            )
+                            .map_err(|_| {
+                                format!("lock cell index must be ਪੂਰਨ੩੨ at byte {cell_span}")
+                            })?;
+                        }
+                        _ => {
+                            return Err(format!(
+                                "{name} needs a ਪੂਰਨ੩੨ storage cell as the lock word, e.g. {name}(ਤਾਲਾ[0]), never a guessed pointer (v0.7-12) at byte {span}"
+                            ))
+                        }
+                    }
+                    return Ok(if is_lock_try(name) { Ty::Bool } else { Ty::Unit });
+                }
                 if is_spin_hint(name) {
                     if !args.is_empty() {
                         return Err(format!(
@@ -2600,6 +2878,79 @@ mod tests {
             let err = check_source(bad).unwrap_err();
             assert!(err.contains("interrupt handler"), "{bad}: {err}");
         }
+    }
+
+
+    #[test]
+    fn interrupt_context_restrictions_enforced() {
+        // v0.7-12: try-lock/release/atomics/direct safe helper in
+        // a handler are fine; blocking/hosted work is rejected,
+        // directly and transitively.
+        valid(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਤਾਲਾ: [ਪੂਰਨ੩੨; 1]; \
+             ਕੰਮ ਮਦਦ() { ਜੇ ਤਾਲਾਕੋਸ਼ਿਸ਼(ਤਾਲਾ[0]) { ਤਾਲਾਖੋਲ੍ਹੋ(ਤਾਲਾ[0]); } } \
+             ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਮਦਦ(); ਘੁੰਮਸੰਕੇਤ(); } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਤਾਲਾਬੰਦੋ(ਤਾਲਾ[0]); ਤਾਲਾਖੋਲ੍ਹੋ(ਤਾਲਾ[0]); ਵਾਪਸ 42; }",
+        );
+        for (bad, needle) in [
+            // blocking acquire in handler
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਤਾਲਾ: [ਪੂਰਨ੩੨; 1]; ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਤਾਲਾਬੰਦੋ(ਤਾਲਾ[0]); }",
+                "blocking lock acquire",
+            ),
+            // transitive blocking acquire through a helper
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਤਾਲਾ: [ਪੂਰਨ੩੨; 1]; ਕੰਮ ਮਦਦ() { ਤਾਲਾਬੰਦੋ(ਤਾਲਾ[0]); } ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਮਦਦ(); }",
+                "blocking lock acquire",
+            ),
+            // hosted IO in handler
+            ("ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ s = ਪੜ੍ਹੋ(); }", "hosted IO"),
+            // spawn in handler
+            (
+                "ਕੰਮ ਕੰਮਕਰ() {} ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ h = ਧਾਗਾਚਲਾਓ(ਕੰਮਕਰ); }",
+                "thread spawn",
+            ),
+            // join (blocking) transitively
+            (
+                "ਕੰਮ ਮਦਦ(h: ਕੁਦਰਤੀ੬੪) { ਰੱਖ r = ਧਾਗਾਉਡੀਕੋ(h); } ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਮਦਦ(1); }",
+                "thread join",
+            ),
+            // recursion cycle reachable from handler
+            (
+                "ਕੰਮ ਘੁੰਮ() { ਘੁੰਮ(); } ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਘੁੰਮ(); }",
+                "recursive call cycle",
+            ),
+            // indirect call through a function pointer parameter
+            (
+                "ਕੰਮ ਮਦਦ(p: ਕੰਮਪਤਾ() -> ਖਾਲੀ) { p(); } ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+                // not reachable from handler: must stay valid, handled below
+                "",
+            ),
+        ] {
+            if needle.is_empty() {
+                valid(bad);
+            } else {
+                reject(bad, needle);
+            }
+        }
+        // Indirect call inside the handler itself: fail closed.
+        reject(
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਅਣਜਾਣ(); }",
+            "indirect or unknown call",
+        );
+        // Lock operand shape: wrong cell type / non-cell rejected.
+        reject(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਤਾਲਾ: [ਪੂਰਨ੬੪; 1]; ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਤਾਲਾਬੰਦੋ(ਤਾਲਾ[0]); ਵਾਪਸ 42; }",
+            "lock word",
+        );
+        reject(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 0; ਤਾਲਾਬੰਦੋ(x); ਵਾਪਸ 42; }",
+            "lock word",
+        );
+        reject(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਤਾਲਾ: [ਪੂਰਨ੩੨; 1]; ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r: ਪੂਰਨ੩੨ = ਤਾਲਾਕੋਸ਼ਿਸ਼(ਤਾਲਾ[0]); ਵਾਪਸ 42; }",
+            "type",
+        );
     }
 
     fn check_source(source: &str) -> Result<(), String> {

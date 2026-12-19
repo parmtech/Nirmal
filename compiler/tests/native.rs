@@ -4537,7 +4537,7 @@ mod linux {
         // -O0/-O2/-O3, repeatedly (thread scheduling varies).
         // Real device MMIO is not claimed; conformance stays partial.
         for opt in ["-O0", "-O2", "-O3"] {
-            for fixture in ["sync.nirmal", "mmio-mock.nirmal", "sync-mp.nirmal", "exchange.nirmal", "atomic-rmw.nirmal", "atomic-cas.nirmal", "atomic-minmax.nirmal", "atomic-weak-cas.nirmal", "atomic-nand.nirmal", "ordered-fence.nirmal", "spin-hint.nirmal"] {
+            for fixture in ["sync.nirmal", "mmio-mock.nirmal", "sync-mp.nirmal", "exchange.nirmal", "atomic-rmw.nirmal", "atomic-cas.nirmal", "atomic-minmax.nirmal", "atomic-weak-cas.nirmal", "atomic-nand.nirmal", "ordered-fence.nirmal", "spin-hint.nirmal", "lock.nirmal"] {
                 let dir = TempDir::new();
                 let program = dir.0.join("sync");
                 success(compiler("build", fixture).args([opt, "-o"]).arg(&program));

@@ -1,0 +1,40 @@
+// v0.7-12 general spinlock + interrupt-context subset.
+// ਤਾਲਾਬੰਦੋ blocking acquire, ਤਾਲਾਕੋਸ਼ਿਸ਼ try-lock (ਤਰਕ, never
+// blocks — the only acquire form allowed in a ਰੁਕਾਵਟ handler),
+// ਤਾਲਾਖੋਲ੍ਹੋ release, on one ਪੂਰਨ੩੨ storage cell. The handler
+// below uses try-lock only; blocking acquire, spawn/join,
+// allocation and hosted IO in interrupt context are checker
+// rejects (negative tests in check.rs). Exit 42 only if
+// try-lock contention is exact and two threads x 5000 locked
+// increments lose none. Threaded storage stays atomic-only in
+// the checker, so the counter itself is atomic; the lock is
+// what serializes the critical section.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਤਾਲਾ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() {
+    ਜੇ ਤਾਲਾਕੋਸ਼ਿਸ਼(ਤਾਲਾ[0]) {
+        ਤਾਲਾਖੋਲ੍ਹੋ(ਤਾਲਾ[0]);
+    }
+}
+ਕੰਮ ਵਧਾਓ() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 5000 {
+        ਤਾਲਾਬੰਦੋ(ਤਾਲਾ[0]);
+        ਪਰਮਾਣੂਵਧਾਓ(ਗਿਣਤੀ[0], 1, ਕ੍ਰਮਬੱਧ);
+        ਤਾਲਾਖੋਲ੍ਹੋ(ਤਾਲਾ[0]);
+        i = i + 1;
+    }
+}
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਤਾਲਾਕੋਸ਼ਿਸ਼(ਤਾਲਾ[0]) { ਵਾਪਸ 1; }
+    ਜੇ ਤਾਲਾਕੋਸ਼ਿਸ਼(ਤਾਲਾ[0]) { ਵਾਪਸ 2; }
+    ਤਾਲਾਖੋਲ੍ਹੋ(ਤਾਲਾ[0]);
+    ਜੇ !ਤਾਲਾਕੋਸ਼ਿਸ਼(ਤਾਲਾ[0]) { ਵਾਪਸ 3; }
+    ਤਾਲਾਖੋਲ੍ਹੋ(ਤਾਲਾ[0]);
+    ਰੱਖ a = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ);
+    ਰੱਖ b = ਧਾਗਾਚਲਾਓ(ਵਧਾਓ);
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(a) != 0 { ਵਾਪਸ 4; }
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(b) != 0 { ਵਾਪਸ 5; }
+    ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਗਿਣਤੀ[0], ਗ੍ਰਹਿਣ) != 10000 { ਵਾਪਸ 6; }
+    ਵਾਪਸ 42;
+}
