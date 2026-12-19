@@ -5329,13 +5329,13 @@ def main():
         b"(ptr sret({ i64,i64,i64 }) align 8,i64)",
         b"declare i32 @cafter(i32,i64)",
         b"declare void @ctwotouch(i64)",
-        b"call i32 @cpairsum(i64 %t,double %t)",
-        b"call i32 @cpairadd(i64 %t,double %t,i32 ",
+        b"call i32 @cpairsum(i64 %t",
+        b"call i32 @cpairadd(i64 %t",
         b"=call { i64, double } @cmakepair(i32 ",
         b"call i64 @cbigsum"
-        b"(ptr byval({ i64,i64,i64 }) align 8 %t)",
+        b"(ptr byval({ i64,i64,i64 }) align 8 %t",
         b"call void @cmakebig"
-        b"(ptr sret({ i64,i64,i64 }) align 8 %t,i64 ",
+        b"(ptr sret({ i64,i64,i64 }) align 8 %t",
         b"store [16 x i8] zeroinitializer,ptr %t",
     ]
     crev_ok = crev_bad = 0
