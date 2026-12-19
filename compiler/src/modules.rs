@@ -1219,16 +1219,65 @@ fn remap_function_tys(f: &mut Function, structs: &[Ty], enums: &[Ty]) {
             f.drop_for = Some(pos);
         }
     }
+    // Layout queries carry a type (v0.12-24), so their struct/
+    // enum index must follow the same remap as annotations;
+    // a qualified placeholder ਆਕਾਰ(ਮੋਡ::ਨਾਂ) resolves through
+    // the struct map exactly like a qualified type position.
+    fn walk_expr(expr: &mut Expr, structs: &[Ty], enums: &[Ty]) {
+        match expr {
+            Expr::LayoutSize(ty) | Expr::LayoutOffset(ty, _) => {
+                *ty = remap_ty(*ty, structs, enums)
+            }
+            Expr::Field(base, _) | Expr::Unary(_, base) => walk_expr(base, structs, enums),
+            Expr::Binary(_, lhs, rhs) => {
+                walk_expr(lhs, structs, enums);
+                walk_expr(rhs, structs, enums);
+            }
+            Expr::Index(_, index, _) => walk_expr(index, structs, enums),
+            Expr::Call(_, args, _) | Expr::QualifiedCall(_, _, args, _) => {
+                for arg in args {
+                    walk_expr(arg, structs, enums);
+                }
+            }
+            Expr::StructLit(_, inits) => {
+                for (_, value) in inits {
+                    walk_expr(value, structs, enums);
+                }
+            }
+            Expr::Variant(_, _, Some(payload)) => walk_expr(payload, structs, enums),
+            _ => {}
+        }
+    }
     fn walk(stmts: &mut [Stmt], structs: &[Ty], enums: &[Ty]) {
         for stmt in stmts {
             match stmt {
-                Stmt::Bind(_, _, Some(ty), _, _) => *ty = remap_ty(*ty, structs, enums),
-                Stmt::If(_, a, b) => {
+                Stmt::Bind(_, _, ty, expr, _) => {
+                    if let Some(ty) = ty {
+                        *ty = remap_ty(*ty, structs, enums);
+                    }
+                    walk_expr(expr, structs, enums);
+                }
+                Stmt::Assign(_, expr, _)
+                | Stmt::DerefAssign(_, expr)
+                | Stmt::Eval(expr)
+                | Stmt::FieldAssign(_, _, expr) => walk_expr(expr, structs, enums),
+                Stmt::Store(_, index, value, _) => {
+                    walk_expr(index, structs, enums);
+                    walk_expr(value, structs, enums);
+                }
+                Stmt::Return(Some(expr), _) => walk_expr(expr, structs, enums),
+                Stmt::If(cond, a, b) => {
+                    walk_expr(cond, structs, enums);
                     walk(a, structs, enums);
                     walk(b, structs, enums);
                 }
-                Stmt::While(_, body) | Stmt::Unsafe(body) => walk(body, structs, enums),
-                Stmt::Match(_, arms) => {
+                Stmt::While(cond, body) => {
+                    walk_expr(cond, structs, enums);
+                    walk(body, structs, enums);
+                }
+                Stmt::Unsafe(body) => walk(body, structs, enums),
+                Stmt::Match(scrutinee, arms) => {
+                    walk_expr(scrutinee, structs, enums);
                     for (_, _, body) in arms {
                         walk(body, structs, enums);
                     }
@@ -1375,5 +1424,26 @@ mod tests {
         assert!(
             crate::check::check_module(&m.functions, &m.storage, &m.structs, &m.enums).is_err()
         );
+    }
+
+    #[test]
+    fn v01224_cross_module_sizeof() {
+        // ਆਕਾਰ/ਸਥਿਤੀ of a qualified imported plain struct:
+        // the placeholder index remaps through the linker to
+        // the defining declaration (field order, natural
+        // alignment: {ਕੁਦਰਤੀ੮, ਪੂਰਨ੬੪} is 16, b at 8).
+        let m = linked(&[
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n\
+             ਬਣਤਰ ਬਿੰਦੂ { a: ਕੁਦਰਤੀ੮, b: ਪੂਰਨ੬੪ }",
+            "ਮੋਡੀਊਲ ਪਰਖ; ਵਰਤ ਗਣਿਤ;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\
+                 ਜੇ ਆਕਾਰ(ਗਣਿਤ::ਬਿੰਦੂ) == 16 && ਸਥਿਤੀ(ਗਣਿਤ::ਬਿੰਦੂ, b) == 8 {\
+                     ਵਾਪਸ 42;\
+                 }\
+                 ਵਾਪਸ 1;\
+             }",
+        ])
+        .unwrap();
+        crate::check::check_module(&m.functions, &m.storage, &m.structs, &m.enums).unwrap();
     }
 }

@@ -338,10 +338,21 @@ pub enum Expr {
     /// ਨਾਂ { ਖੇਤਰ: ਮੁੱਲ, ... } struct construction; every field
     /// exactly once (checked), any order.
     StructLit(String, Vec<(String, Expr)>),
-    /// ਆਕਾਰ(ਨਾਂ) sizeof / ਸਥਿਤੀ(ਨਾਂ, ਖੇਤਰ) offsetof of a ਸੀਬਣਤਰ,
+    /// ਆਕਾਰ(ਕਿਸਮ) sizeof / ਸਥਿਤੀ(ਕਿਸਮ, ਖੇਤਰ) offsetof:
     /// compile-time ਕੁਦਰਤੀਆਕਾਰ constants (aliases ਮਾਪ / ਥਾਂ).
-    LayoutSize(String),
-    LayoutOffset(String, String),
+    /// The argument is a type, not a value: scalar, ਲਿਖਤ,
+    /// plain ਬਣਤਰ, ਸੀਬਣਤਰ, ਚੋਣ, pointer-like, a generic
+    /// instantiation, or a generic parameter T (substituted
+    /// at monomorphization, so the checker only ever sees a
+    /// concrete type). Plain ਬਣਤਰ layout is defined (v0.12-24):
+    /// fields in declaration order, each at its natural
+    /// alignment, tail padding to the struct alignment — the
+    /// same layout the LLVM struct type already had. ਸੀਬਣਤਰ
+    /// keeps the identical numbers, additionally promising
+    /// they match the target C ABI. ਖਾਲੀ (unit) has no size
+    /// and is rejected, never guessed.
+    LayoutSize(Ty),
+    LayoutOffset(Ty, String),
     /// expr.ਖੇਤਰ field access.
     Field(Box<Expr>, String),
     /// ਨਾਂ::ਰੂਪ / ਨਾਂ::ਰੂਪ(ਮੁੱਲ) — enum variant construction. The
@@ -426,7 +437,9 @@ pub struct StructDecl {
     pub fields: Vec<(String, Ty)>,
     /// ਸੀਬਣਤਰ (alias ਸੀਢਾਂਚਾ): field order + padding follow the
     /// target C ABI (v0.3-19/v0.6-13), so ਆਕਾਰ/ਸਥਿਤੀ answers match
-    /// a C fixture. Plain ਬਣਤਰ layout stays unspecified.
+    /// a C fixture. Plain ਬਣਤਰ uses the same field-order /
+    /// natural-alignment layout (defined v0.12-24) without the
+    /// C-ABI promise.
     pub c_layout: bool,
     /// A ਸਫਾਈ destructor is declared: owners are move-only and
     /// destroyed exactly once at scope exit (v0.4-16).
@@ -462,6 +475,142 @@ impl StructDecl {
         (offset.div_ceil(align) * align, align, offsets)
     }
 }
+/// Defined layout (size, alignment) in bytes on x86-64 for
+/// every type ਆਕਾਰ accepts (v0.12-24), or None when the type
+/// has no defined size: ਖਾਲੀ, an invalid packed type, an
+/// out-of-range struct/enum index, an empty placeholder
+/// declaration awaiting the linker, a recursive-by-value
+/// struct, or a size that overflows u64. Scalars: size =
+/// alignment = width (ਤਰਕ 1, ਅੱਖਰ/ਦਸ਼ਮਲਵ੩੨ 4); ਲਿਖਤ is the
+/// {ptr, i32} view, 16/8; references, raw pointers, function
+/// pointers and DMA tokens are native pointers, 8/8. A struct
+/// (plain or ਸੀਬਣਤਰ) lays fields out in declaration order at
+/// natural alignment with tail padding; a ਚੋਣ is {i8 tag, iN
+/// payload} with N the widest payload rounded to 8/16/32/64.
+/// These are exactly the LLVM types lowering already emits,
+/// so the answer describes the real representation.
+pub fn layout_info(ty: Ty, structs: &[StructDecl], enums: &[EnumDecl]) -> Option<(u64, u64)> {
+    fn inner(
+        ty: Ty,
+        structs: &[StructDecl],
+        enums: &[EnumDecl],
+        visiting: &mut [bool],
+    ) -> Option<(u64, u64)> {
+        if !ty.is_valid() {
+            return None;
+        }
+        if let Some((_, width)) = ty.int_info() {
+            let bytes = (width / 8) as u64;
+            return Some((bytes, bytes));
+        }
+        match ty {
+            Ty::Bool => Some((1, 1)),
+            Ty::Char | Ty::F32 => Some((4, 4)),
+            Ty::F64 => Some((8, 8)),
+            Ty::Text => Some((16, 8)),
+            Ty::Shared(_)
+            | Ty::Exclusive(_)
+            | Ty::RawShared(_)
+            | Ty::RawExclusive(_)
+            | Ty::FnPtr(_)
+            | Ty::Dma(_) => Some((8, 8)),
+            Ty::Struct(index) => {
+                let (size, align, _) =
+                    struct_layout_inner(index as usize, structs, enums, visiting)?;
+                Some((size, align))
+            }
+            Ty::Enum(index) => {
+                let decl = enums.get(index as usize)?;
+                if decl.variants.is_empty()
+                    || decl.variants.iter().any(|(_, payload)| {
+                        payload.is_some_and(|t| {
+                            !(t.is_numeric() || matches!(t, Ty::Bool | Ty::Char) || t.is_raw())
+                        })
+                    })
+                {
+                    return None;
+                }
+                let payload = (decl.payload_bits() / 8) as u64;
+                let size = align_up(1, payload)?.checked_add(payload)?;
+                Some((align_up(size, payload)?, payload))
+            }
+            Ty::Unit => None,
+            _ => None,
+        }
+    }
+    fn align_up(value: u64, align: u64) -> Option<u64> {
+        value.checked_add(align - 1).map(|v| v / align * align)
+    }
+    fn struct_layout_inner(
+        index: usize,
+        structs: &[StructDecl],
+        enums: &[EnumDecl],
+        visiting: &mut [bool],
+    ) -> Option<(u64, u64, Vec<u64>)> {
+        let decl = structs.get(index)?;
+        if decl.fields.is_empty() || visiting[index] {
+            return None;
+        }
+        visiting[index] = true;
+        let mut offset = 0u64;
+        let mut align = 1u64;
+        let mut offsets = Vec::new();
+        let mut result = Some(());
+        for (_, field_ty) in &decl.fields {
+            match inner(*field_ty, structs, enums, visiting) {
+                Some((size, field_align)) => {
+                    align = align.max(field_align);
+                    match align_up(offset, field_align)
+                        .and_then(|start| start.checked_add(size).map(|end| (start, end)))
+                    {
+                        Some((start, end)) => {
+                            offsets.push(start);
+                            offset = end;
+                        }
+                        None => {
+                            result = None;
+                            break;
+                        }
+                    }
+                }
+                None => {
+                    result = None;
+                    break;
+                }
+            }
+        }
+        visiting[index] = false;
+        result?;
+        Some((align_up(offset, align)?, align, offsets))
+    }
+    let mut visiting = vec![false; structs.len()];
+    inner(ty, structs, enums, &mut visiting)
+}
+
+/// (size, alignment, field offsets) for one struct declaration
+/// by index, under the same defined layout as `layout_info`.
+pub fn struct_layout_info(
+    index: usize,
+    structs: &[StructDecl],
+    enums: &[EnumDecl],
+) -> Option<(u64, u64, Vec<u64>)> {
+    let decl = structs.get(index)?;
+    let index_u8 = u8::try_from(index).ok()?;
+    let (size, align) = layout_info(Ty::Struct(index_u8), structs, enums)?;
+    // Recompute offsets field by field; layout_info above has
+    // already proven every field has a defined layout and the
+    // struct is not recursive, so each step succeeds.
+    let mut offset = 0u64;
+    let mut offsets = Vec::new();
+    for (_, field_ty) in &decl.fields {
+        let (field_size, field_align) = layout_info(*field_ty, structs, enums)?;
+        offset = offset.div_ceil(field_align) * field_align;
+        offsets.push(offset);
+        offset += field_size;
+    }
+    Some((size, align, offsets))
+}
+
 /// ਚੋਣ declaration: nominal tagged union, scalar payloads (first
 /// subset). Syntax PROPOSED (v0.5 spec leaves it to an RFC):
 /// ਚੋਣ ਨਾਂ { ਰੂਪ(ਕਿਸਮ), ਰੂਪ } — ਚੁਣਾਅ is the dialect alias
@@ -2392,9 +2541,14 @@ impl Parser {
                 Expr::Call(mangled, a, span)
             } else if matches!(n.as_str(), "ਆਕਾਰ" | "ਮਾਪ" | "ਸਥਿਤੀ" | "ਥਾਂ") && self.at("(")
             {
-                // Layout query (PROPOSED): ਆਕਾਰ(ਨਾਂ) / ਸਥਿਤੀ(ਨਾਂ, ਖੇਤਰ).
+                // Layout query (PROPOSED): ਆਕਾਰ(ਕਿਸਮ) /
+                // ਸਥਿਤੀ(ਕਿਸਮ, ਖੇਤਰ). The argument parses as a
+                // type, so scalars, ਲਿਖਤ, plain/generic structs
+                // and a substituted generic parameter T all
+                // work; an unknown name is an unsupported type,
+                // never guessed.
                 self.pos += 1;
-                let target = self.name()?;
+                let target = self.ty()?;
                 if matches!(n.as_str(), "ਆਕਾਰ" | "ਮਾਪ") {
                     self.need(")")?;
                     Expr::LayoutSize(target)

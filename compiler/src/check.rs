@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Static checks for the single-module integer, bool, text and unit subset.
-use crate::parser::{valid_storage_name, EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
+use crate::parser::{
+    layout_info, struct_layout_info, valid_storage_name, EnumDecl, Expr, Function, Stmt, Storage,
+    StructDecl, Ty,
+};
 use std::collections::HashMap;
 
 /// Bound the total data reserved for zeroed arrays to 256 KiB per module.
@@ -2506,32 +2509,38 @@ impl<'a> Body<'a> {
             Expr::QualifiedCall(module, name, _, _) => Err(format!(
                 "missing import: '{module}::{name}' is a module call; ਵਰਤ {module}; and link the modules first (v0.5-13)"
             )),
-            Expr::LayoutSize(name) => {
-                let decl = self
-                    .structs
-                    .iter()
-                    .find(|d| &d.name == name)
-                    .ok_or_else(|| format!("ਆਕਾਰ: unknown struct '{name}'"))?;
-                if !decl.c_layout {
+            Expr::LayoutSize(ty) => {
+                // Defined for scalar/text/plain-struct/C-struct/
+                // enum/pointer-like and (after substitution) any
+                // concrete generic argument (v0.12-24). ਖਾਲੀ, an
+                // unresolved placeholder and recursive/oversize
+                // aggregates have no defined size: reject.
+                if layout_info(*ty, self.structs, self.enums).is_none() {
                     return Err(format!(
-                        "ਆਕਾਰ('{name}'): layout is unspecified for plain ਬਣਤਰ; declare ਸੀਬਣਤਰ for C layout (v0.3-19)"
+                        "ਆਕਾਰ({}): no defined layout size for this type (ਖਾਲੀ and unresolved/recursive aggregates are rejected, never guessed)",
+                        spelling(*ty)
                     ));
                 }
                 Ok(Ty::Usize)
             }
-            Expr::LayoutOffset(name, field) => {
-                let decl = self
-                    .structs
-                    .iter()
-                    .find(|d| &d.name == name)
-                    .ok_or_else(|| format!("ਸਥਿਤੀ: unknown struct '{name}'"))?;
-                if !decl.c_layout {
+            Expr::LayoutOffset(ty, field) => {
+                let Ty::Struct(index) = ty else {
                     return Err(format!(
-                        "ਸਥਿਤੀ('{name}'): layout is unspecified for plain ਬਣਤਰ; declare ਸੀਬਣਤਰ for C layout (v0.3-19)"
+                        "ਸਥਿਤੀ({}): field offset needs a ਬਣਤਰ/ਸੀਬਣਤਰ type",
+                        spelling(*ty)
+                    ));
+                };
+                let decl = self.structs.get(*index as usize).ok_or_else(|| {
+                    format!("ਸਥਿਤੀ({}): unknown struct type", spelling(*ty))
+                })?;
+                if struct_layout_info(*index as usize, self.structs, self.enums).is_none() {
+                    return Err(format!(
+                        "ਸਥਿਤੀ('{}'): no defined layout for this struct (unresolved/recursive aggregates are rejected, never guessed)",
+                        decl.name
                     ));
                 }
                 if !decl.fields.iter().any(|(f, _)| f == field) {
-                    return Err(format!("struct '{name}' has no field '{field}'"));
+                    return Err(format!("struct '{}' has no field '{field}'", decl.name));
                 }
                 Ok(Ty::Usize)
             }
@@ -4020,12 +4029,6 @@ mod tests {
             "ਸੀਢਾਂਚਾ ਜੋੜੀ { x: ਪੂਰਨ੮, y: ਪੂਰਨ੩੨ }
              ਕੰਮ f() -> ਤਰਕ { ਵਾਪਸ ਮਾਪ(ਜੋੜੀ) == 8 && ਥਾਂ(ਜੋੜੀ, y) == 4; }",
         );
-        // Plain ਬਣਤਰ layout is unspecified: query rejected, no guess.
-        reject(
-            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }
-             ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(ਬਿੰਦੂ); }",
-            "ਸੀਬਣਤਰ",
-        );
         reject(
             "ਸੀਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }
              ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਸਥਿਤੀ(ਬਿੰਦੂ, z); }",
@@ -4033,7 +4036,96 @@ mod tests {
         );
         reject(
             "ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(ਅਣਜਾਣ); }",
-            "unknown struct",
+            "unsupported type",
+        );
+    }
+
+    #[test]
+    fn v01224_sizeof_plain_generic() {
+        // v0.12-24: ਆਕਾਰ(T) for scalar/text/plain-struct/
+        // generic types. Plain ਬਣਤਰ layout is defined: field
+        // order, natural alignment, tail padding.
+        valid(
+            "ਬਣਤਰ ਬਿੰਦੂ { a: ਕੁਦਰਤੀ੮, b: ਪੂਰਨ੬੪, c: ਕੁਦਰਤੀ੮ } \
+             ਬਣਤਰ ਬਾਹਰ { s: ਲਿਖਤ, p: *ਬਦਲ ਕੁਦਰਤੀ੮, inner: ਬਿੰਦੂ } \
+             ਚੋਣ ਰੰਗ { ਲਾਲ(ਪੂਰਨ੩੨), ਨੀਲਾ } \
+             ਕੰਮ ਮਾਪੋ<T>() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(T); } \
+             ਕੰਮ f() -> ਤਰਕ { \
+                 ਵਾਪਸ ਆਕਾਰ(ਪੂਰਨ੮) == 1 && ਆਕਾਰ(ਕੁਦਰਤੀ੧੬) == 2 \
+                     && ਆਕਾਰ(ਪੂਰਨ੩੨) == 4 && ਆਕਾਰ(ਪੂਰਨ੬੪) == 8 \
+                     && ਆਕਾਰ(ਕੁਦਰਤੀਆਕਾਰ) == 8 && ਆਕਾਰ(ਪੂਰਨਆਕਾਰ) == 8 \
+                     && ਆਕਾਰ(ਦਸ਼ਮਲਵ੩੨) == 4 && ਆਕਾਰ(ਦਸ਼ਮਲਵ੬੪) == 8 \
+                     && ਆਕਾਰ(ਅੱਖਰ) == 4 && ਆਕਾਰ(ਤਰਕ) == 1 \
+                     && ਆਕਾਰ(ਲਿਖਤ) == 16 && ਆਕਾਰ(*ਬਦਲ ਕੁਦਰਤੀ੮) == 8 \
+                     && ਆਕਾਰ(&ਪੂਰਨ੩੨) == 8 && ਆਕਾਰ(ਬਿੰਦੂ) == 24 \
+                     && ਸਥਿਤੀ(ਬਿੰਦੂ, b) == 8 && ਸਥਿਤੀ(ਬਿੰਦੂ, c) == 16 \
+                     && ਆਕਾਰ(ਬਾਹਰ) == 48 && ਸਥਿਤੀ(ਬਾਹਰ, inner) == 24 \
+                     && ਆਕਾਰ(ਰੰਗ) == 8 \
+                     && ਮਾਪੋ<ਪੂਰਨ੬੪>() == 8 && ਮਾਪੋ<ਲਿਖਤ>() == 16 \
+                     && ਮਾਪੋ<ਬਿੰਦੂ>() == 24 && ਮਾਪੋ<ਕੁਦਰਤੀ੮>() == 1; }",
+        );
+        // Generic struct instantiation size follows the
+        // substituted field types.
+        valid(
+            "ਬਣਤਰ ਜੋੜਾ<T> { a: ਕੁਦਰਤੀ੮, b: T } \
+             ਕੰਮ f() -> ਤਰਕ { \
+                 ਵਾਪਸ ਆਕਾਰ(ਜੋੜਾ<ਪੂਰਨ੬੪>) == 16 \
+                     && ਸਥਿਤੀ(ਜੋੜਾ<ਪੂਰਨ੬੪>, b) == 8 \
+                     && ਆਕਾਰ(ਜੋੜਾ<ਕੁਦਰਤੀ੮>) == 2; }",
+        );
+        // Negatives: ਖਾਲੀ has no size, offset needs a struct,
+        // a value is not a type, unknown/generic-bare names
+        // are never guessed.
+        reject(
+            "ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(ਖਾਲੀ); }",
+            "no defined layout",
+        );
+        reject(
+            "ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਸਥਿਤੀ(ਪੂਰਨ੩੨, x); }",
+            "field offset needs a",
+        );
+        reject("ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(42); }", "unsupported type");
+        reject("ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(); }", "unsupported type");
+        reject(
+            "ਬਣਤਰ ਜੋੜਾ<T> { a: T } \
+             ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(ਜੋੜਾ); }",
+            "needs explicit type arguments",
+        );
+        reject(
+            "ਕੰਮ ਮਾਪੋ<T>() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(T); } \
+             ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਮਾਪੋ<ਖਾਲੀ>(); }",
+            "no defined layout",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } \
+             ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਸਥਿਤੀ(ਬਿੰਦੂ, z); }",
+            "no field",
+        );
+        // ਵਧਦੀਸੂਚੀ<T> storage shape (lib/alloc slice 3): the
+        // round-trip through ਪੂਰਨ੬੪ is what an instantiation
+        // must prove, so ਲਿਖਤ/ਤਰਕ T rejects at instantiation.
+        valid(
+            "ਕੰਮ ਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ { \
+                 ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v); \
+                 ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits); \
+                 ਵਾਪਸ back == v; } \
+             ਕੰਮ f() -> ਤਰਕ { ਵਾਪਸ ਮੁੱਲਠੀਕ<ਪੂਰਨ੬੪>(42); }",
+        );
+        reject(
+            "ਕੰਮ ਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ { \
+                 ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v); \
+                 ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits); \
+                 ਵਾਪਸ back == v; } \
+             ਕੰਮ f() -> ਤਰਕ { ਵਾਪਸ ਮੁੱਲਠੀਕ<ਲਿਖਤ>(\"x\"); }",
+            "cannot convert",
+        );
+        reject(
+            "ਕੰਮ ਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ { \
+                 ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v); \
+                 ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits); \
+                 ਵਾਪਸ back == v; } \
+             ਕੰਮ f() -> ਤਰਕ { ਵਾਪਸ ਮੁੱਲਠੀਕ<ਤਰਕ>(ਸੱਚ); }",
+            "cannot convert",
         );
     }
 

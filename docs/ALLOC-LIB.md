@@ -94,14 +94,14 @@ no allocation, freestanding-safe. Spellings PROPOSED.
   aggregates cannot nest by value), so no element
   destructor is skipped or run twice;
   destructor-correct droppable elements are not claimed.
-- Not a resizing heap Vec<T>: that remains blocked, not
-  guessed around — raw pointers exist only to scalar
-  types (no `*T` for text/struct T), there is no pointer
-  cast from `ਯਾਦਵੰਡ`'s `*ਬਦਲ ਕੁਦਰਤੀ੮`, no `ਆਕਾਰ(T)` for
-  plain/generic types (ਸੀਬਣਤਰ only), no array fields, and
-  no `&ਬਦਲ` struct reference for in-place mutation. The
-  heap Vec/HashMap above therefore stay ਪੂਰਨ੩੨; generic
-  HashMap<K,V> is likewise not claimed.
+- Not a resizing heap Vec<T> for arbitrary T: that remains
+  blocked, not guessed around — raw pointers exist only to
+  scalar types (no `*T` for text/struct T), there is no
+  pointer cast from `ਯਾਦਵੰਡ`'s `*ਬਦਲ ਕੁਦਰਤੀ੮`, no array
+  fields, and no `&ਬਦਲ` struct reference for in-place
+  mutation. Slice 3 below adds the resizing Vec for
+  integer/ਅੱਖਰ scalar T once `ਆਕਾਰ(T)` landed (v0.12-24);
+  generic HashMap<K,V> is likewise not claimed.
 
 Tests: `alloc_test.nirmal` exit-code cases 38–62 (Vec of
 ਲਿਖਤ / struct / ਪੂਰਨ੬੪, fill-to-capacity, full-push and
@@ -111,3 +111,61 @@ fail-closed), run by the existing
 checker test `alloc_generic_bounded_vec_ownership`
 (text instantiation valid, droppable element rejected).
 Slice-2 CI result pending; no pass claimed here.
+
+## ਆਕਾਰ(T) + resizing generic Vec ਵਧਦੀਸੂਚੀ<T> (slice 3, v0.12-24)
+
+`ਆਕਾਰ(ਕਿਸਮ)` (alias `ਮਾਪ`) now takes a type, not only a
+ਸੀਬਣਤਰ name, and returns a compile-time ਕੁਦਰਤੀਆਕਾਰ:
+scalars (ਤਰਕ 1, ਅੱਖਰ/ਦਸ਼ਮਲਵ੩੨ 4, widths 1/2/4/8,
+ਪੂਰਨਆਕਾਰ/ਕੁਦਰਤੀਆਕਾਰ 8), ਲਿਖਤ 16 (the {ptr, i32} view),
+references/raw pointers/function pointers/DMA tokens 8,
+ਚੋਣ as {i8 tag, iN payload}, and structs — plain ਬਣਤਰ
+layout is now **defined**: fields in declaration order at
+natural alignment, tail padding to the struct alignment
+(the layout the LLVM struct type already had; ਸੀਬਣਤਰ keeps
+the same numbers plus the C-ABI promise, and only ਸੀਬਣਤਰ
+may cross the C boundary). `ਸਥਿਤੀ(ਕਿਸਮ, ਖੇਤਰ)` (alias `ਥਾਂ`)
+works for plain and generic structs too. A generic
+parameter `ਆਕਾਰ(T)` resolves at monomorphization, so the
+checker only sees the concrete type; `ਆਕਾਰ(ਮੋਡ::ਨਾਂ)` of an
+imported struct resolves through the linker. ਖਾਲੀ,
+unknown/bare-generic names, values instead of types, and
+unresolved/recursive aggregates are rejected, never
+guessed. Checker, LLVM lowering and the selfhost emitter
+agree (emitter result kind is ਕੁਦਰਤੀਆਕਾਰ, ਅੱਖਰ size 4,
+ਖਾਲੀ rejected); `sizeof.nirmal` fixture exit 42 runs in
+the differential, so emitter parity is CI-checked, not
+assumed. Spellings PROPOSED.
+
+`ਵਧਦੀਸੂਚੀ<T>` in `lib/alloc/alloc.nirmal`: heap-backed
+resizing Vec, 16 instances, handle = index (-1 failure),
+doubling resize with copy over the same static heap.
+API: `ਵਧਦੀਸੂਚੀਬਣਾਓ<T>()`, `ਵਧਦੀਸੂਚੀਪਾਓ<T>`,
+`ਵਧਦੀਸੂਚੀਲਓ<T>(h, i, fallback)`, `ਵਧਦੀਸੂਚੀਹੈ<T>`,
+`ਵਧਦੀਸੂਚੀਰੱਖੋ<T>`, `ਵਧਦੀਸੂਚੀਕੱਢੋ<T>`, `ਵਧਦੀਸੂਚੀਸਾਫ਼<T>`,
+`ਵਧਦੀਸੂਚੀਗਿਣਤੀ<T>`, `ਵਧਦੀਸੂਚੀਸਮਰੱਥਾਗਿਣਤੀ<T>`,
+`ਵਧਦੀਸੂਚੀਛੱਡੋ<T>`. Element stride in ਪੂਰਨ੩੨ heap cells is
+`max(2, ceil(ਆਕਾਰ(T)/4))`; the 2-cell floor is the
+sign-extension cell (a 4-byte signed and unsigned value
+share a low cell). Supported T is the integer/ਅੱਖਰ scalars
+that round-trip losslessly through ਪੂਰਨ੬੪ (ਪੂਰਨ੮/੧੬/੩੨/੬੪,
+ਕੁਦਰਤੀ੮/੧੬/੩੨, ਪੂਰਨਆਕਾਰ, ਅੱਖਰ; ਕੁਦਰਤੀ੬੪/ਕੁਦਰਤੀਆਕਾਰ up to
+ਪੂਰਨ੬੪ max, larger traps in the checked conversion, never
+wraps). Push/set prove the round-trip first, so a value
+that cannot store exactly (non-integral ਦਸ਼ਮਲਵ੬੪) is
+explicit ਝੂਠ with the Vec unchanged; ਤਰਕ/ਲਿਖਤ/struct/enum
+T does not type-check at instantiation, `ਆਕਾਰ(T) > 8`
+makes ਬਣਾਓ return -1, and destructor-correct droppable
+elements are not claimed. The stored stride is checked on
+every operation, so a size-mismatched T fails closed; a
+same-size different T is misuse (may trap in checked
+decode, never out of bounds). Freed handles may be reused,
+as with ਵੈਕ.
+
+Tests: `alloc_test.nirmal` cases 63–114 (ਪੂਰਨ੬੪ resize to
+1000, i64 extremes, ਕੁਦਰਤੀ੩੨ max, ਪੂਰਨ੮/ਅੱਖਰ, set/pop/
+clear, wrong-T/invalid handle, float round-trip reject,
+double-free/use-after-free), checker test
+`v01224_sizeof_plain_generic`, module test
+`v01224_cross_module_sizeof`, `sizeof.nirmal` fixture
+exit 42. Slice-3 CI result pending; no pass claimed here.

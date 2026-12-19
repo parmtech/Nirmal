@@ -8,7 +8,9 @@ use crate::check::{
     minmax, register_name, Builtin,
     Hardware,
 };
-use crate::parser::{EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
+use crate::parser::{
+    layout_info, struct_layout_info, EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty,
+};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::{self, Write};
 use std::cell::Cell;
@@ -3175,26 +3177,27 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     )),
                 )
             }
-            Expr::LayoutSize(name) => {
-                let decl = self
-                    .structs
-                    .iter()
-                    .find(|d| &d.name == name)
+            Expr::LayoutSize(ty) => {
+                // Same defined layout the checker validated
+                // (v0.12-24): field order, natural alignment.
+                let (size, _) = layout_info(*ty, self.structs, self.enums)
                     .expect("checked layout query");
-                Value(Ty::Usize, decl.c_layout_info().0.to_string())
+                Value(Ty::Usize, size.to_string())
             }
-            Expr::LayoutOffset(name, field) => {
-                let decl = self
-                    .structs
-                    .iter()
-                    .find(|d| &d.name == name)
-                    .expect("checked layout query");
-                let index = decl
+            Expr::LayoutOffset(ty, field) => {
+                let Ty::Struct(index) = ty else {
+                    unreachable!("checked layout offset")
+                };
+                let decl = &self.structs[*index as usize];
+                let field_index = decl
                     .fields
                     .iter()
                     .position(|(f, _)| f == field)
                     .expect("checked field");
-                Value(Ty::Usize, decl.c_layout_info().2[index].to_string())
+                let (_, _, offsets) =
+                    struct_layout_info(*index as usize, self.structs, self.enums)
+                        .expect("checked layout query");
+                Value(Ty::Usize, offsets[field_index].to_string())
             }
             Expr::StructLit(name, inits) => {
                 let (index, decl) = self

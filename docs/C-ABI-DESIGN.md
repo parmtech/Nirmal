@@ -45,8 +45,11 @@ dereferenced.
 
 ## Aggregates (ਬਣਤਰ / ਸੀਬਣਤਰ)
 
-Only `ਸੀਬਣਤਰ` (C-layout) structs may cross the C boundary;
-plain `ਬਣਤਰ` layout is unspecified and stays rejected.
+Only `ਸੀਬਣਤਰ` (C-layout) structs may cross the C boundary.
+Plain `ਬਣਤਰ` layout is defined inside Nirmal (v0.12-24:
+field order, natural alignment, tail padding — the same
+numbers ਆਕਾਰ/ਸਥਿਤੀ report), but it carries no C-ABI promise
+and stays rejected at the boundary.
 SysV classification per eightbyte (INTEGER / SSE / MEMORY):
 - size > 16 bytes, or any unaligned field, or x87/quad
   fields => MEMORY: passed on stack / returned via hidden

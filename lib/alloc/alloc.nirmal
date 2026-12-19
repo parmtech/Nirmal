@@ -6,8 +6,9 @@
 // heap offsets, so the same code is freestanding-safe and a
 // kernel can supply the heap discipline. Heap Vec/HashMap
 // element/key/value are ਪੂਰਨ੩੨ in slice 1; slice 2 (below)
-// adds the generic bounded ਸੂਚੀ<T> value container. A
-// resizing heap Vec<T> remains blocked (docs/ALLOC-LIB.md).
+// adds the generic bounded ਸੂਚੀ<T> value container, and
+// slice 3 the resizing ਵਧਦੀਸੂਚੀ<T> for integer/ਅੱਖਰ scalar
+// T over ਆਕਾਰ(T) (docs/ALLOC-LIB.md).
 // Every failure is explicit ਝੂਠ/-1, never a trap or a guessed
 // handle. Spellings PROPOSED.
 ਮੋਡੀਊਲ ਵੰਡਘਰ;
@@ -358,11 +359,13 @@
 // no element destructor is ever skipped or run twice;
 // destructor-correct droppable elements are NOT claimed.
 // Fixed capacity 16, stored by value in the struct: no
-// heap, no allocation, freestanding-safe. A resizing
-// heap Vec<T> is still blocked (no *T for non-scalar T, no
-// pointer cast from ਯਾਦਵੰਡ's *ਬਦਲ ਕੁਦਰਤੀ੮, no ਆਕਾਰ(T) for
-// plain/generic types, no array fields, no &ਬਦਲ struct);
-// recorded in docs/ALLOC-LIB.md, not guessed around.
+// heap, no allocation, freestanding-safe. The resizing
+// heap Vec for integer/ਅੱਖਰ scalar T is ਵਧਦੀਸੂਚੀ<T> in
+// slice 3 below (ਆਕਾਰ(T) landed v0.12-24); a resizing Vec
+// of text/struct/droppable T remains blocked (no *T for
+// non-scalar T, no pointer cast from ਯਾਦਵੰਡ's *ਬਦਲ ਕੁਦਰਤੀ੮,
+// no array fields, no &ਬਦਲ struct), recorded in
+// docs/ALLOC-LIB.md, not guessed around.
 // Value semantics: every mutating operation takes the
 // ਸੂਚੀ<T> by value and returns the updated value; the
 // argument is unchanged. Full/out-of-range/corrupt-count
@@ -473,4 +476,150 @@
     ਬਦਲ t = s;
     t.n = 0;
     ਵਾਪਸ t;
+}
+
+// ---- Resizing generic Vec: ਵਧਦੀਸੂਚੀ<T> (slice 3, v0.12-24) ----
+// Heap-backed, doubling resize, 16 instances, handle = index
+// (-1 on failure), over the same static heap as ਵੈਕ above.
+// Element slot size comes from ਆਕਾਰ(T): stride in ਪੂਰਨ੩੨ heap
+// cells is max(2, ceil(ਆਕਾਰ(T)/4)); the 2-cell floor is the
+// sign-extension cell, because a 4-byte signed and a 4-byte
+// unsigned value share a low cell and only the high cell
+// tells them apart on decode. Supported T is the integer /
+// ਅੱਖਰ scalars that round-trip losslessly through ਪੂਰਨ੬੪:
+// ਪੂਰਨ੮/੧੬/੩੨/੬੪, ਕੁਦਰਤੀ੮/੧੬/੩੨, ਪੂਰਨਆਕਾਰ, ਅੱਖਰ (and
+// ਕੁਦਰਤੀ੬੪/ਕੁਦਰਤੀਆਕਾਰ values up to ਪੂਰਨ੬੪ max; larger values
+// trap in the checked conversion, never wrap or corrupt).
+// Every push/set first proves the round-trip, so a value
+// that cannot be stored exactly (e.g. a non-integral
+// ਦਸ਼ਮਲਵ੬੪) is explicit ਝੂਠ with the Vec unchanged; ਤਰਕ/ਲਿਖਤ/
+// struct/enum T does not type-check at instantiation, and
+// ਆਕਾਰ(T) > 8 makes ਬਣਾਓ return -1. Destructor-correct
+// droppable elements are not claimed (no droppable T can
+// round-trip through ਪੂਰਨ੬੪). A handle must be used with the
+// same T it was created with: the stored stride is checked
+// on every operation, so a size-mismatched T fails closed;
+// a same-size different T is misuse and may trap in the
+// checked decode, but can never read/write out of bounds.
+// Freed handles may be reused (same discipline as ਵੈਕ), so a
+// stale handle can alias a later Vec. Spellings PROPOSED.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਧਥਾਂ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਧਲੰਬਾਈ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਧਸਮਰੱਥਾ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਧਖਾਨੇ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਧਚਾਲੂ: [ਪੂਰਨ੩੨; 16];
+
+ਕੰਮ ਵਧਦੀਸੂਚੀਖਾਨੇ<T>() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਆਕਾਰ(T) > 8 { ਵਾਪਸ -1; }
+    ਰੱਖ bytes: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(ਆਕਾਰ(T));
+    ਬਦਲ cells = (bytes + 3) / 4;
+    ਜੇ cells < 2 { cells = 2; }
+    ਵਾਪਸ cells;
+}
+ਕੰਮ ਵਧਦੀਸੂਚੀਠੀਕ<T>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ h >= 0 && h < 16 && ਵਧਚਾਲੂ[h] == 1
+        && ਵਧਖਾਨੇ[h] == ਵਧਦੀਸੂਚੀਖਾਨੇ<T>();
+}
+// Exact-storage proof: v must survive T -> ਪੂਰਨ੬੪ -> T.
+ਕੰਮ ਵਧਦੀਸੂਚੀਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ {
+    ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v);
+    ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits);
+    ਵਾਪਸ back == v;
+}
+ਕੰਮ ਵਧਦੀਸੂਚੀਲਿਖੋ<T>(offset: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, v: T) -> ਤਰਕ {
+    ਰੱਖ cells = ਵਧਦੀਸੂਚੀਖਾਨੇ<T>();
+    ਜੇ cells < 0 || !ਵਧਦੀਸੂਚੀਮੁੱਲਠੀਕ<T>(v) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v);
+    ਰੱਖ lo: ਪੂਰਨ੬੪ = bits & 4294967295;
+    ਬਦਲ lo32: ਪੂਰਨ੬੪ = lo;
+    ਜੇ lo >= 2147483648 { lo32 = lo - 4294967296; }
+    ਰੱਖ cell0: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(lo32);
+    ਰੱਖ cell1: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(bits >> 32);
+    ਢੇਰ[offset + i * cells] = cell0;
+    ਢੇਰ[offset + i * cells + 1] = cell1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਵਧਦੀਸੂਚੀਪੜ੍ਹੋ<T>(offset: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, fallback: T) -> T {
+    ਰੱਖ cells = ਵਧਦੀਸੂਚੀਖਾਨੇ<T>();
+    ਜੇ cells < 0 { ਵਾਪਸ fallback; }
+    ਰੱਖ c0: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਢੇਰ[offset + i * cells]);
+    ਬਦਲ lo: ਪੂਰਨ੬੪ = c0;
+    ਜੇ c0 < 0 { lo = c0 + 4294967296; }
+    ਰੱਖ c1: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਢੇਰ[offset + i * cells + 1]);
+    ਰੱਖ bits: ਪੂਰਨ੬੪ = lo + (c1 << 32);
+    ਰੱਖ v: T = ਜਾਂਚਬਦਲੀ(bits);
+    ਵਾਪਸ v;
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਬਣਾਓ<T>() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ cells = ਵਧਦੀਸੂਚੀਖਾਨੇ<T>();
+    ਜੇ cells < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ h = 0;
+    ਜਦਤੱਕ h < 16 && ਵਧਚਾਲੂ[h] == 1 { h = h + 1; }
+    ਜੇ h >= 16 { ਵਾਪਸ -1; }
+    ਰੱਖ offset = ਵੰਡਕਰੋ(4 * cells);
+    ਜੇ offset < 0 { ਵਾਪਸ -1; }
+    ਵਧਥਾਂ[h] = offset;
+    ਵਧਲੰਬਾਈ[h] = 0;
+    ਵਧਸਮਰੱਥਾ[h] = 4;
+    ਵਧਖਾਨੇ[h] = cells;
+    ਵਧਚਾਲੂ[h] = 1;
+    ਵਾਪਸ h;
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਗਿਣਤੀ<T>(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਵਧਲੰਬਾਈ[h];
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਸਮਰੱਥਾਗਿਣਤੀ<T>(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਵਧਸਮਰੱਥਾ[h];
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਪਾਓ<T>(h: ਪੂਰਨ੩੨, v: T) -> ਤਰਕ {
+    ਜੇ !ਵਧਦੀਸੂਚੀਠੀਕ<T>(h) || !ਵਧਦੀਸੂਚੀਮੁੱਲਠੀਕ<T>(v) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਵਧਲੰਬਾਈ[h] >= ਵਧਸਮਰੱਥਾ[h] {
+        ਰੱਖ cells = ਵਧਖਾਨੇ[h];
+        ਰੱਖ ਨਵੀਂਸਮਰੱਥਾ = ਵਧਸਮਰੱਥਾ[h] * 2;
+        ਜੇ ਨਵੀਂਸਮਰੱਥਾ > 262144 / cells { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ ਨਵੀਂਥਾਂ = ਵੰਡਕਰੋ(ਨਵੀਂਸਮਰੱਥਾ * cells);
+        ਜੇ ਨਵੀਂਥਾਂ < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ਵਧਲੰਬਾਈ[h] * cells {
+            ਢੇਰ[ਨਵੀਂਥਾਂ + i] = ਢੇਰ[ਵਧਥਾਂ[h] + i];
+            i = i + 1;
+        }
+        ਜੇ !ਵੰਡਛੱਡੋ(ਵਧਥਾਂ[h]) {
+            ਜੇ ਵੰਡਛੱਡੋ(ਨਵੀਂਥਾਂ) {}
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਵਧਥਾਂ[h] = ਨਵੀਂਥਾਂ;
+        ਵਧਸਮਰੱਥਾ[h] = ਨਵੀਂਸਮਰੱਥਾ;
+    }
+    ਜੇ !ਵਧਦੀਸੂਚੀਲਿਖੋ<T>(ਵਧਥਾਂ[h], ਵਧਲੰਬਾਈ[h], v) { ਵਾਪਸ ਝੂਠ; }
+    ਵਧਲੰਬਾਈ[h] = ਵਧਲੰਬਾਈ[h] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਹੈ<T>(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਵਧਦੀਸੂਚੀਠੀਕ<T>(h) && i >= 0 && i < ਵਧਲੰਬਾਈ[h];
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਲਓ<T>(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, fallback: T) -> T {
+    ਜੇ !ਵਧਦੀਸੂਚੀਹੈ<T>(h, i) { ਵਾਪਸ fallback; }
+    ਵਾਪਸ ਵਧਦੀਸੂਚੀਪੜ੍ਹੋ<T>(ਵਧਥਾਂ[h], i, fallback);
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਰੱਖੋ<T>(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, v: T) -> ਤਰਕ {
+    ਜੇ !ਵਧਦੀਸੂਚੀਹੈ<T>(h, i) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਵਧਦੀਸੂਚੀਲਿਖੋ<T>(ਵਧਥਾਂ[h], i, v);
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਕੱਢੋ<T>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਵਧਦੀਸੂਚੀਠੀਕ<T>(h) || ਵਧਲੰਬਾਈ[h] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਧਲੰਬਾਈ[h] = ਵਧਲੰਬਾਈ[h] - 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਸਾਫ਼<T>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ ਝੂਠ; }
+    ਵਧਲੰਬਾਈ[h] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਛੱਡੋ<T>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ ਝੂਠ; }
+    ਵਧਚਾਲੂ[h] = 0;
+    ਵਾਪਸ ਵੰਡਛੱਡੋ(ਵਧਥਾਂ[h]);
 }
