@@ -5030,10 +5030,12 @@ int main(void) { return nirmal_entry(); }
         // char literal/type, mixed-digit reject, float-literal
         // width flexibility. Fixtures emit+run 42 via stage1;
         // KNOWN_GAPS in differential.py is now empty.
+        // v0.12-22 owned-capture spawn (value-spawn) emitter
+        // parity joins the same list.
         for fixture in [
             "alloc", "quota", "partition", "hardware", "sync", "exchange", "atomic-rmw",
             "atomic-cas", "atomic-minmax", "atomic-weak-cas", "atomic-nand", "ordered-fence", "spin-hint",
-            "register", "reborrow", "float",
+            "register", "reborrow", "float", "value-spawn",
         ] {
             let src = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("tests/fixtures")

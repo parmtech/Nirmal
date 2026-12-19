@@ -43,9 +43,17 @@ Evidence: `compiler/tests/fixtures/value-spawn.nirmal`
 exit 42 at -O0/-O2 in CI (runtime captures 50 and -8,
 atomic sum), checker unit test
 `v01222_owned_capture_spawn` (positive + negatives above).
-Selfhost emitter parity not claimed (differential
-KNOWN_GAPS entry, printed every run); native backend
-parity not claimed.
+Selfhost emitter parity claimed: `emitter.nirmal` lowers
+both spellings the same way (capture evaluated in the
+spawner, sign-extended, `inttoptr` pthread argument,
+creation failure traps) with the worker-shape,
+interrupt/extern-target, local-shadow, namesake,
+partition-mixing and threaded-storage rejections above,
+and the differential run matches the fixture with
+`known_gap=0 mismatch=0` (KNOWN_GAPS empty); the
+transitive interrupt-context ban stays checker-enforced
+(stage0), the emitter rejects direct use in a handler.
+Native backend parity not claimed.
 
 Not claimed: closures, multiple captures, text/ref/raw/
 struct/droppable owned transfer to threads, guard objects

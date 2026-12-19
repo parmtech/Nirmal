@@ -5184,9 +5184,16 @@ mod tests {
             ),
             // Interrupt handler cannot be value-spawned, and
             // value spawn is banned inside interrupt context.
+            // The handler itself must keep the () signature:
+            // a parameterised handler is rejected earlier, in
+            // check_module, before the spawn target is seen.
+            (
+                "ਰੁਕਾਵਟ ਕੰਮ w() {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "cannot be spawned",
+            ),
             (
                 "ਰੁਕਾਵਟ ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
-                "cannot be spawned",
+                "must have signature",
             ),
             (
                 "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); }",
