@@ -728,7 +728,8 @@ fn compile(opts: &Options) -> Result<ExitCode, String> {
             &module.storage,
             &module.structs,
             &module.enums,
-        );
+        )
+        .map(|()| ExitCode::SUCCESS);
     }
     let exports: Vec<_> = opts
         .exports
