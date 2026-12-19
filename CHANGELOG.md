@@ -21,3 +21,4 @@ been released yet, so everything below is unreleased.
 - C ABI >16-byte MEMORY aggregate export via byval/sret.
 - lib/concurrency bounded channels + mutexes (v0.12-09).
 - lib/json validation + extraction (v0.12-10).
+- Formatter slice 1 `nirmal fmt [--check]` (v0.12-11).

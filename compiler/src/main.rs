@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Offline driver. Only native object generation and linking require Clang.
-use nirmal::{check, llvm, modules, normalize_name, parser};
+use nirmal::{check, fmt, llvm, modules, normalize_name, parser};
 use std::env;
 use std::fs;
 use std::io::{self, Read, Write};
@@ -9,6 +9,7 @@ use std::process::{self, Command, ExitCode, Stdio};
 
 const USAGE: &str = "Nirmal • ਨਿਰਮਲ
   nirmal check INPUT...
+  nirmal fmt [--check] INPUT...
   nirmal emit-ir INPUT... [--entry NAME] [--export NAME=ALIAS]... [-o FILE]
   nirmal emit-obj INPUT... [--entry NAME] [--export NAME=ALIAS]... [-O0|-O2|-O3] [--target TRIPLE] [--target-feature FEATURE]... -o FILE
   nirmal build INPUT... [--entry NAME] [-O0|-O2|-O3] [--target TRIPLE] [--target-feature FEATURE]... [--linker NAME|PATH] [--link-arg ARG]... -o FILE
@@ -47,6 +48,7 @@ define i32 @main(i32 %argc, ptr %argv) nounwind {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action {
     Check,
+    Fmt,
     Ir,
     Object,
     Build,
@@ -59,6 +61,7 @@ struct Options {
     entry: Option<String>,
     exports: Vec<(String, String)>,
     single_core: bool,
+    fmt_check: bool,
     fma_contract: bool,
     float_reassoc: bool,
     optimization: &'static str,
@@ -123,6 +126,7 @@ fn options() -> Result<Option<Options>, String> {
             return Ok(None);
         }
         Some("check") => Action::Check,
+        Some("fmt") => Action::Fmt,
         Some("emit-ir") => Action::Ir,
         Some("emit-obj") => Action::Object,
         Some("build") => Action::Build,
@@ -134,6 +138,7 @@ fn options() -> Result<Option<Options>, String> {
     let mut entry = None;
     let mut exports = Vec::new();
     let mut single_core = false;
+    let mut fmt_check = false;
     let mut fma_contract = false;
     let mut float_reassoc = false;
     let mut opt = None;
@@ -161,6 +166,7 @@ fn options() -> Result<Option<Options>, String> {
                 exports.push((normalize_name(name), alias.to_owned()));
             }
             Some("--single-core") if !single_core => single_core = true,
+            Some("--check") if action == Action::Fmt && !fmt_check => fmt_check = true,
             // Opt-in: a*b+c rounding ik vaari (llvm.fma). Default
             // exact IEEE mul+add; --target-feature fma naal varton.
             Some("--fma-contract") if !fma_contract && action != Action::Check => {
@@ -219,6 +225,7 @@ fn options() -> Result<Option<Options>, String> {
         entry,
         exports,
         single_core,
+        fmt_check,
         fma_contract,
         float_reassoc,
         optimization: opt.unwrap_or("-O0"),
@@ -405,6 +412,28 @@ fn native(ir: &str, opts: &Options, out: &Path, runtime: Option<&Path>) -> Resul
 }
 
 fn compile(opts: &Options) -> Result<(), String> {
+    if opts.action == Action::Fmt {
+        // Formatter slice 1: whitespace normalization,
+        // in place, or --check to fail on any difference.
+        let mut dirty = Vec::new();
+        for input in &opts.inputs {
+            let bytes = fs::read(input).map_err(|e| e.to_string())?;
+            let source = std::str::from_utf8(&bytes)
+                .map_err(|e| format!("invalid UTF-8 at byte {}", e.valid_up_to()))?;
+            let formatted = fmt::format_source(source);
+            if formatted != source {
+                if opts.fmt_check {
+                    dirty.push(input.display().to_string());
+                } else {
+                    fs::write(input, formatted).map_err(|e| e.to_string())?;
+                }
+            }
+        }
+        if dirty.is_empty() {
+            return Ok(());
+        }
+        return Err(format!("fmt --check: not formatted: {}", dirty.join(", ")));
+    }
     let mut parsed = Vec::new();
     for input in &opts.inputs {
         let bytes = fs::read(input).map_err(|e| e.to_string())?;

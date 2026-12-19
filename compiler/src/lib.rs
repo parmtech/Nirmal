@@ -510,6 +510,7 @@ mod tests {
 }
 
 pub mod check;
+pub mod fmt;
 pub mod intent;
 pub mod llvm;
 pub mod modules;
