@@ -4675,6 +4675,11 @@ def main():
         "ਕੰਮ scaledfn(x: ਦਸ਼ਮਲਵ੬੪) -> ਦਸ਼ਮਲਵ੬੪ { ਵਾਪਸ x; }\n"
         "ਕੰਮ unitfn(x: ਪੂਰਨ੩੨) {}\n"
         "ਕੰਮ boolfn(x: ਤਰਕ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\n"
+        "ਕੰਮ textfn(x: ਲਿਖਤ) -> ਲਿਖਤ { ਵਾਪਸ x; }\n"
+        "ਸੀਬਣਤਰ pair { x: ਪੂਰਨ੩੨, y: ਦਸ਼ਮਲਵ੬੪ }\n"
+        "ਕੰਮ pairfn(p: pair) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x; }\n"
+        "ਬਣਤਰ plain { x: ਪੂਰਨ੬੪ }\n"
+        "ਕੰਮ plainfn(p: plain) -> ਪੂਰਨ੬੪ { ਵਾਪਸ p.x; }\n"
         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਨਿਰਯਾਤ(41); }\n",
         encoding="utf-8")
     (cli_dir / "--e1234").write_text(
@@ -4736,9 +4741,18 @@ def main():
         ("export-zero-param",
          ["emit-ir", "a.nirmal", "--export", "ਹੋਰ=other"],
          ["a.nirmal", "--export", "ਹੋਰ=other"], "match"),
-        ("export-invalid-signature",
+        ("export-bool",
          ["emit-ir", "a.nirmal", "--export", "boolfn=other"],
-         ["a.nirmal", "--export", "boolfn=other"], "reject"),
+         ["a.nirmal", "--export", "boolfn=other"], "match"),
+        ("export-text",
+         ["emit-ir", "a.nirmal", "--export", "textfn=textfn"],
+         ["a.nirmal", "--export", "textfn=textfn"], "match"),
+        ("export-aggregate-emitter-gap",
+         ["emit-ir", "a.nirmal", "--export", "pairfn=pairfn"],
+         ["a.nirmal", "--export", "pairfn=pairfn"], "gap"),
+        ("export-invalid-signature",
+         ["emit-ir", "a.nirmal", "--export", "plainfn=other"],
+         ["a.nirmal", "--export", "plainfn=other"], "reject"),
         ("export-invalid-alias",
          ["emit-ir", "a.nirmal", "--export", "ਨਿਰਯਾਤ=1other"],
          ["a.nirmal", "--export", "ਨਿਰਯਾਤ=1other"], "reject"),
