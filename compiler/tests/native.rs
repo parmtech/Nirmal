@@ -588,6 +588,124 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
     }
 
     #[test]
+    fn cabi_packed_export_c_differential() {
+        // Packed-shape export coercion (docs/C-ABI-DESIGN.md,
+        // v0.12-20): C caller -> Nirmal callee where one
+        // eightbyte holds two fields — {i32,i32} INTEGER,
+        // {float,float} SSE, {float,i32} INTEGER-wins — plus
+        // a 12B {i32,i32,i32} with a partial second
+        // eightbyte, in both parameter and result position,
+        // and a scalar after a packed parameter (register
+        // sequencing). Raw LLVM struct passing would assign
+        // one register per element and disagree with the C
+        // compiler, which is the ABI ground truth at
+        // -O0/-O2. Negative field values catch sign/padding
+        // mixups between the two halves of an eightbyte.
+        let dir = TempDir::new();
+        let input = dir.0.join("cabi-packed.nirmal");
+        fs::write(
+            &input,
+            "ਸੀਬਣਤਰ two { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਸੀਬਣਤਰ floats { x: ਦਸ਼ਮਲਵ੩੨, y: ਦਸ਼ਮਲਵ੩੨ }\n\
+             ਸੀਬਣਤਰ mixed { x: ਦਸ਼ਮਲਵ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਸੀਬਣਤਰ triple { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨ }\n\
+             ਕੰਮ twosum(p: two) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x + p.y; }\n\
+             ਕੰਮ maketwo(x: ਪੂਰਨ੩੨) -> two { ਵਾਪਸ two { x: x, y: 62 }; }\n\
+             ਕੰਮ twoadd(p: two, k: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x + p.y + k; }\n\
+             ਕੰਮ floatsum(p: floats) -> ਪੂਰਨ੩੨ { ਜੇ p.x + p.y > 41.5 { ਵਾਪਸ 42; } ਵਾਪਸ 0; }\n\
+             ਕੰਮ makefloats(x: ਦਸ਼ਮਲਵ੩੨) -> floats { ਰੱਖ one: ਦਸ਼ਮਲਵ੩੨ = 1.0; ਵਾਪਸ floats { x: x, y: x + one }; }\n\
+             ਕੰਮ mixedsum(p: mixed) -> ਪੂਰਨ੩੨ { ਜੇ p.x > 1.5 { ਵਾਪਸ p.y + 2; } ਵਾਪਸ p.y; }\n\
+             ਕੰਮ makemixed(x: ਪੂਰਨ੩੨) -> mixed { ਰੱਖ fx: ਦਸ਼ਮਲਵ੩੨ = 2.5; ਵਾਪਸ mixed { x: fx, y: x }; }\n\
+             ਕੰਮ triplesum(p: triple) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x + p.y + p.z; }\n\
+             ਕੰਮ maketriple(x: ਪੂਰਨ੩੨) -> triple { ਵਾਪਸ triple { x: x, y: 1, z: -1 }; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let caller = dir.0.join("packed-caller.c");
+        fs::write(
+            &caller,
+            r#"
+#include <stdint.h>
+struct two { int32_t x; int32_t y; };
+struct floats { float x; float y; };
+struct mixed { float x; int32_t y; };
+struct triple { int32_t x; int32_t y; int32_t z; };
+extern int32_t nirmal_export_twosum(struct two);
+extern struct two nirmal_export_maketwo(int32_t);
+extern int32_t nirmal_export_twoadd(struct two, int32_t);
+extern int32_t nirmal_export_floatsum(struct floats);
+extern struct floats nirmal_export_makefloats(float);
+extern int32_t nirmal_export_mixedsum(struct mixed);
+extern struct mixed nirmal_export_makemixed(int32_t);
+extern int32_t nirmal_export_triplesum(struct triple);
+extern struct triple nirmal_export_maketriple(int32_t);
+int main(void) {
+    struct two t = {-20, 62};
+    if (nirmal_export_twosum(t) != 42) return 1;
+    struct two t2 = nirmal_export_maketwo(-20);
+    if (t2.x != -20 || t2.y != 62) return 2;
+    if (nirmal_export_twoadd(t, 0) != 42) return 3;
+    struct two t3 = {20, 21};
+    if (nirmal_export_twoadd(t3, 1) != 42) return 4;
+    struct floats f = {20.5f, 21.5f};
+    if (nirmal_export_floatsum(f) != 42) return 5;
+    struct floats f2 = nirmal_export_makefloats(20.5f);
+    if (f2.x != 20.5f || f2.y != 21.5f) return 6;
+    struct mixed m = {2.5f, 40};
+    if (nirmal_export_mixedsum(m) != 42) return 7;
+    struct mixed m2 = nirmal_export_makemixed(-40);
+    if (m2.x != 2.5f || m2.y != -40) return 8;
+    if (nirmal_export_mixedsum(m2) != -38) return 9;
+    struct triple tr = {40, 3, -1};
+    if (nirmal_export_triplesum(tr) != 42) return 10;
+    struct triple tr2 = nirmal_export_maketriple(42);
+    if (tr2.x != 42 || tr2.y != 1 || tr2.z != -1) return 11;
+    return 42;
+}
+"#,
+        )
+        .unwrap();
+        for opt in ["-O0", "-O2"] {
+            let object = dir.0.join(format!("cabi-packed{opt}.o"));
+            success(
+                Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                    .arg("emit-obj")
+                    .arg(&input)
+                    .args([
+                        "--export", "twosum=twosum",
+                        "--export", "maketwo=maketwo",
+                        "--export", "twoadd=twoadd",
+                        "--export", "floatsum=floatsum",
+                        "--export", "makefloats=makefloats",
+                        "--export", "mixedsum=mixedsum",
+                        "--export", "makemixed=makemixed",
+                        "--export", "triplesum=triplesum",
+                        "--export", "maketriple=maketriple",
+                        opt, "-o",
+                    ])
+                    .arg(&object),
+            );
+            let program = dir.0.join(format!("cabi-packed-caller{opt}"));
+            success(
+                Command::new("cc")
+                    .arg(opt)
+                    .arg(&caller)
+                    .arg(&object)
+                    .arg("-o")
+                    .arg(&program),
+            );
+            let out = Command::new(&program).output().unwrap();
+            assert_eq!(
+                out.status.code(),
+                Some(42),
+                "cabi packed export {opt}: stdout={} stderr={}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+    }
+
+    #[test]
     fn cabi_reverse_c_differential() {
         // Reverse direction (docs/C-ABI-DESIGN.md): Nirmal
         // caller -> C callee through ਬਾਹਰੀ declarations. The

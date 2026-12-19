@@ -5,8 +5,11 @@ Exports: scalars, `ਤਰਕ` (C `_Bool`), `ਲਿਖਤ`
 (`{const char*, int32_t}` borrowed-for-call, validated), and
 `ਸੀਬਣਤਰ` C-layout aggregates with scalar int/float/`ਅੱਖਰ`
 fields (SysV classification table in `classify_c_struct`,
-C-fixture differential at -O0/-O2 in native.rs
-`cabi_bool_text_aggregate_c_differential`). Plain `ਬਣਤਰ`,
+C-fixture differentials at -O0/-O2 in native.rs
+`cabi_pair_in_c_differential`/`cabi_pair_out_c_differential`/
+`cabi_big_in_c_differential`/`cabi_big_out_c_differential`
+and packed shapes in `cabi_packed_export_c_differential`).
+Plain `ਬਣਤਰ`,
 bool/text inside aggregates, enum, reference, raw-pointer,
 fn-pointer and DMA exports stay rejected. Native backend
 export stays i32->i32 only. Nothing here is a stability
@@ -49,10 +52,25 @@ SysV classification per eightbyte (INTEGER / SSE / MEMORY):
 - otherwise each eightbyte classified by merging field
   classes (INTEGER wins over SSE; MEMORY anywhere => MEMORY).
 - all-INTEGER => registers in order; SSE eightbytes => xmm.
-Classification unit-test table (`cabi_classification_table`)
-and C-fixture differential (C caller -> Nirmal callee, bool/
-text/aggregate <=16B register classes and >16B MEMORY
-byval/sret) at -O0/-O2 gate this subset in CI. Enums (tagged
+The export wrapper lowers a <=16B aggregate exactly like
+the reverse direction below: each eightbyte crosses as one
+coerced scalar (INTEGER `i64`, SSE `double`; a two-eightbyte
+result as a two-scalar LLVM struct), unpacked/packed through
+a zeroed 16-byte buffer so padding is defined — never the
+raw LLVM struct type, whose one-register-per-element passing
+disagrees with SysV for packed shapes such as
+`{ਪੂਰਨ੩੨, ਪੂਰਨ੩੨}` (one INTEGER eightbyte),
+`{ਦਸ਼ਮਲਵ੩੨, ਦਸ਼ਮਲਵ੩੨}` (one SSE eightbyte) and
+`{ਦਸ਼ਮਲਵ੩੨, ਪੂਰਨ੩੨}` (INTEGER wins). >16B MEMORY keeps
+`ptr byval` parameters and the hidden `ptr sret` result.
+Classification unit-test table (`cabi_classification_table`),
+export IR shape (`cabi_packed_export_aggregate_ir`) and
+C-fixture differentials (C caller -> Nirmal callee, bool/
+text/aggregate <=16B register classes incl. the packed
+shapes above and a 12B partial second eightbyte, and >16B
+MEMORY byval/sret) at -O0/-O2 gate this subset in CI:
+native.rs `cabi_packed_export_c_differential` plus the
+pair/big differentials named at the top. Enums (tagged
 unions) stay rejected until their tag + payload layout is
 given a C form here; references and DMA tokens never cross
 (no C meaning).
@@ -90,13 +108,10 @@ compilation ABI and never crosses to C; scalar `ਤਰਕ`/`ਲਿਖਤ`
 extern parameters likewise keep the internal ABI (the C
 `_Bool`/text-view forms exist only on the export wrapper).
 C-fixture differential: native.rs
-`cabi_reverse_c_differential` at -O0/-O2. Known gap: the
-export wrapper still passes a <=16B aggregate as the raw
-LLVM struct type, which coincides with SysV only for shapes
-whose element registers match the eightbyte classes (the
-tested `{ਪੂਰਨ੩੨, ਦਸ਼ਮਲਵ੬੪}` pair); packed shapes such as
-`{ਪੂਰਨ੩੨, ਪੂਰਨ੩੨}` need the same eightbyte coercion there
-before they can be claimed. The self-hosted
+`cabi_reverse_c_differential` at -O0/-O2. The export wrapper
+applies the same eightbyte coercion (see Aggregates above;
+packed-shape export is v0.12-20), so both directions now
+mirror the classification. The self-hosted
 emitter does not implement aggregate export or reverse
 aggregate calls yet (it rejects aggregate export; reverse
 fixtures are stage0-only), so no differential fixture covers

@@ -893,16 +893,35 @@ pub fn emit_module_with_options(
                 format!("{} %arg{i}", export_ty(t))
             }
         };
-        // >16B MEMORY aggregates (SysV): parameter crosses
-        // as ptr byval, result as hidden sret pointer.
+        // C-layout aggregates (SysV, docs/C-ABI-DESIGN.md),
+        // mirroring the reverse ਬਾਹਰੀ lowering exactly:
+        // >16B MEMORY parameter crosses as ptr byval, result
+        // as hidden sret pointer; <=16B crosses as coerced
+        // eightbytes (INTEGER i64 / SSE double), never the
+        // raw LLVM struct type — first-class struct passing
+        // assigns one register per element, which disagrees
+        // with eightbyte packing for packed shapes such as
+        // {ਪੂਰਨ੩੨, ਪੂਰਨ੩੨}, {ਦਸ਼ਮਲਵ੩੨, ਦਸ਼ਮਲਵ੩੨} and
+        // {ਦਸ਼ਮਲਵ੩੨, ਪੂਰਨ੩੨}.
         let memory = |t: Ty| {
             matches!(t, Ty::Struct(i) if structs.get(i as usize).is_some_and(|d| classify_c_struct(d).is_some_and(|c| c.contains(&AbiClass::Memory))))
+        };
+        // Eightbyte classes of a <=16B C aggregate, else None.
+        let coerced = |t: Ty| match c_aggregate(t, structs) {
+            Some(classes) if !is_memory(&classes) => Some(classes),
+            _ => None,
         };
         let align_of = |t: Ty| match t {
             Ty::Struct(i) => structs[i as usize].c_layout_info().1,
             _ => 1,
         };
         let sret = memory(f.result);
+        let result_classes = coerced(f.result);
+        let result_ty = match &result_classes {
+            Some(classes) => coerced_result_ty(classes),
+            None if sret => "void".to_owned(),
+            None => export_ty(f.result).to_owned(),
+        };
         let mut params: Vec<String> = Vec::new();
         if sret {
             params.push(format!(
@@ -918,17 +937,31 @@ pub fn emit_module_with_options(
                     ty(*t),
                     align_of(*t)
                 ));
+            } else if let Some(classes) = coerced(*t) {
+                for (j, class) in classes.iter().enumerate() {
+                    params.push(format!("{} %arg{i}_{j}", eightbyte_ty(*class)));
+                }
             } else {
                 params.push(named(i, *t));
             }
         }
         writeln!(
             ir,
-            "\ndefine {} @nirmal_export_{alias}({}) noredzone nounwind {{",
-            if sret { "void" } else { export_ty(f.result) },
+            "\ndefine {result_ty} @nirmal_export_{alias}({}) noredzone nounwind {{",
             params.join(", ")
         )
         .unwrap();
+        // Eightbyte pack/unpack buffers live in the entry
+        // block (before any trap branch a text parameter may
+        // add), zeroed at each use so padding is defined.
+        for (i, (_, t)) in f.params.iter().enumerate() {
+            if coerced(*t).is_some() {
+                writeln!(ir, "  %pbuf{i} = alloca [16 x i8], align 8").unwrap();
+            }
+        }
+        if result_classes.is_some() {
+            writeln!(ir, "  %rbuf = alloca [16 x i8], align 8").unwrap();
+        }
         // Boundary conversions (docs/C-ABI-DESIGN.md): ਤਰਕ is
         // C _Bool i8 outside, i1 inside (nonzero is true);
         // ਲਿਖਤ is {ptr, i32} borrowed-for-call, validated
@@ -962,6 +995,47 @@ pub fn emit_module_with_options(
                     writeln!(
                         ir,
                         "  %mem{i} = load {}, ptr %arg{i}, align {}",
+                        ty(*t),
+                        align_of(*t)
+                    )
+                    .unwrap();
+                    args.push(format!("{} %mem{i}", ty(*t)));
+                }
+                t if coerced(*t).is_some() => {
+                    // Unpack the coerced eightbytes through the
+                    // zeroed buffer into the internal struct
+                    // value (mirror of the reverse call pack).
+                    // Bytes past the struct size in the final
+                    // eightbyte are caller padding and are
+                    // dropped by the struct load.
+                    let classes = coerced(*t).unwrap();
+                    writeln!(
+                        ir,
+                        "  store [16 x i8] zeroinitializer, ptr %pbuf{i}, align 8"
+                    )
+                    .unwrap();
+                    for (j, class) in classes.iter().enumerate() {
+                        let ptr = if j == 0 {
+                            format!("%pbuf{i}")
+                        } else {
+                            writeln!(
+                                ir,
+                                "  %pptr{i}_{j} = getelementptr inbounds i8, ptr %pbuf{i}, i64 {}",
+                                j * 8
+                            )
+                            .unwrap();
+                            format!("%pptr{i}_{j}")
+                        };
+                        writeln!(
+                            ir,
+                            "  store {} %arg{i}_{j}, ptr {ptr}, align 8",
+                            eightbyte_ty(*class)
+                        )
+                        .unwrap();
+                    }
+                    writeln!(
+                        ir,
+                        "  %mem{i} = load {}, ptr %pbuf{i}, align {}",
                         ty(*t),
                         align_of(*t)
                     )
@@ -1013,6 +1087,68 @@ pub fn emit_module_with_options(
                     )
                     .unwrap();
                     writeln!(ir, "  ret void\n}}").unwrap();
+                }
+                t if coerced(t).is_some() => {
+                    // Pack the internal struct value into the
+                    // coerced eightbytes through the zeroed
+                    // buffer (mirror of the reverse result
+                    // unpack), so tail padding returned to C
+                    // is defined zero, never uninitialized.
+                    let classes = coerced(t).unwrap();
+                    writeln!(ir, "  store [16 x i8] zeroinitializer, ptr %rbuf, align 8")
+                        .unwrap();
+                    writeln!(
+                        ir,
+                        "  store {} %result, ptr %rbuf, align {}",
+                        ty(f.result),
+                        align_of(f.result)
+                    )
+                    .unwrap();
+                    let mut words: Vec<String> = Vec::new();
+                    for (j, class) in classes.iter().enumerate() {
+                        let ptr = if j == 0 {
+                            "%rbuf".to_owned()
+                        } else {
+                            writeln!(
+                                ir,
+                                "  %rptr{j} = getelementptr inbounds i8, ptr %rbuf, i64 {}",
+                                j * 8
+                            )
+                            .unwrap();
+                            format!("%rptr{j}")
+                        };
+                        writeln!(
+                            ir,
+                            "  %rword{j} = load {}, ptr {ptr}, align 8",
+                            eightbyte_ty(*class)
+                        )
+                        .unwrap();
+                        words.push(format!("{} %rword{j}", eightbyte_ty(*class)));
+                    }
+                    match classes.as_slice() {
+                        [_] => {
+                            writeln!(ir, "  ret {}\n}}", words[0]).unwrap();
+                        }
+                        [_, _] => {
+                            let coerced_ty = coerced_result_ty(&classes);
+                            writeln!(
+                                ir,
+                                "  %rout0 = insertvalue {coerced_ty} undef, {}, 0",
+                                words[0]
+                            )
+                            .unwrap();
+                            writeln!(
+                                ir,
+                                "  %rout = insertvalue {coerced_ty} %rout0, {}, 1",
+                                words[1]
+                            )
+                            .unwrap();
+                            writeln!(ir, "  ret {coerced_ty} %rout\n}}").unwrap();
+                        }
+                        _ => unreachable!(
+                            "classify_c_struct yields 1, 2 or MEMORY eightbytes"
+                        ),
+                    }
                 }
                 _ => {
                     writeln!(ir, "  ret {} %result\n}}", ty(f.result)).unwrap();
@@ -4373,6 +4509,92 @@ mod tests {
         // No raw <=16B struct type in any declare/call signature.
         assert!(!ir.contains("%nirmal_struct_0)"), "{ir}");
         assert!(!ir.contains("%nirmal_struct_1)"), "{ir}");
+    }
+
+    #[test]
+    fn cabi_packed_export_aggregate_ir() {
+        // C caller -> Nirmal callee (export wrapper, v0.12-20):
+        // <=16B aggregates cross as coerced eightbytes, never
+        // the raw struct type — packed {i32,i32} and
+        // {float,i32} as one i64, {float,float} as one
+        // double, {i32,double} as {i64,double}, 12B
+        // {i32,i32,i32} as two i64 — while >16B MEMORY stays
+        // byval/sret. The C-fixture differential is native.rs
+        // cabi_packed_export_c_differential.
+        let module = parse_module(
+            "ਸੀਬਣਤਰ pair { x: ਪੂਰਨ੩੨, y: ਦਸ਼ਮਲਵ੬੪ }\n\
+             ਸੀਬਣਤਰ two { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਸੀਬਣਤਰ floats { x: ਦਸ਼ਮਲਵ੩੨, y: ਦਸ਼ਮਲਵ੩੨ }\n\
+             ਸੀਬਣਤਰ mixed { x: ਦਸ਼ਮਲਵ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਸੀਬਣਤਰ triple { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨ }\n\
+             ਸੀਬਣਤਰ big { a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪, c: ਪੂਰਨ੬੪ }\n\
+             ਕੰਮ pairsum(p: pair) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x; }\n\
+             ਕੰਮ makepair(x: ਪੂਰਨ੩੨) -> pair { ਵਾਪਸ pair { x: x, y: 2.5 }; }\n\
+             ਕੰਮ twosum(p: two) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x + p.y; }\n\
+             ਕੰਮ maketwo(x: ਪੂਰਨ੩੨) -> two { ਵਾਪਸ two { x: x, y: 22 }; }\n\
+             ਕੰਮ floatsum(p: floats) -> ਪੂਰਨ੩੨ { ਜੇ p.x > p.y { ਵਾਪਸ 1; } ਵਾਪਸ 42; }\n\
+             ਕੰਮ makefloats(x: ਦਸ਼ਮਲਵ੩੨) -> floats { ਵਾਪਸ floats { x: x, y: x }; }\n\
+             ਕੰਮ mixedsum(p: mixed) -> ਪੂਰਨ੩੨ { ਜੇ p.x > 1.5 { ਵਾਪਸ p.y + 2; } ਵਾਪਸ p.y; }\n\
+             ਕੰਮ makemixed(x: ਪੂਰਨ੩੨) -> mixed { ਰੱਖ fx: ਦਸ਼ਮਲਵ੩੨ = 2.5; ਵਾਪਸ mixed { x: fx, y: x }; }\n\
+             ਕੰਮ triplesum(p: triple) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x + p.y + p.z; }\n\
+             ਕੰਮ maketriple(x: ਪੂਰਨ੩੨) -> triple { ਵਾਪਸ triple { x: x, y: 1, z: 1 }; }\n\
+             ਕੰਮ bigsum(p: big) -> ਪੂਰਨ੬੪ { ਵਾਪਸ p.a + p.b + p.c; }\n\
+             ਕੰਮ makebig(x: ਪੂਰਨ੬੪) -> big { ਵਾਪਸ big { a: x, b: 1, c: 1 }; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+        )
+        .unwrap();
+        let ir = emit_module(
+            &module.functions,
+            &module.storage,
+            &module.structs,
+            &module.enums,
+            None,
+            &[
+                ("pairsum", "pairsum"),
+                ("makepair", "makepair"),
+                ("twosum", "twosum"),
+                ("maketwo", "maketwo"),
+                ("floatsum", "floatsum"),
+                ("makefloats", "makefloats"),
+                ("mixedsum", "mixedsum"),
+                ("makemixed", "makemixed"),
+                ("triplesum", "triplesum"),
+                ("maketriple", "maketriple"),
+                ("bigsum", "bigsum"),
+                ("makebig", "makebig"),
+            ],
+        )
+        .unwrap();
+        for want in [
+            "define i32 @nirmal_export_pairsum(i64 %arg0_0, double %arg0_1)",
+            "define { i64, double } @nirmal_export_makepair(i32 %arg0)",
+            "define i32 @nirmal_export_twosum(i64 %arg0_0)",
+            "define i64 @nirmal_export_maketwo(i32 %arg0)",
+            "define i32 @nirmal_export_floatsum(double %arg0_0)",
+            "define double @nirmal_export_makefloats(float %arg0)",
+            "define i32 @nirmal_export_mixedsum(i64 %arg0_0)",
+            "define i64 @nirmal_export_makemixed(i32 %arg0)",
+            "define i32 @nirmal_export_triplesum(i64 %arg0_0, i64 %arg0_1)",
+            "define { i64, i64 } @nirmal_export_maketriple(i32 %arg0)",
+            "define i64 @nirmal_export_bigsum(ptr byval(%nirmal_struct_5) align 8 %arg0)",
+            "define void @nirmal_export_makebig(ptr sret(%nirmal_struct_5) align 8 %sret, i64 %arg0)",
+        ] {
+            assert!(ir.contains(want), "missing {want}\n{ir}");
+        }
+        // Pack/unpack goes through the zeroed buffer, and no
+        // raw <=16B struct type appears in a wrapper signature.
+        assert!(ir.contains("store [16 x i8] zeroinitializer, ptr %pbuf0"), "{ir}");
+        assert!(ir.contains("store [16 x i8] zeroinitializer, ptr %rbuf"), "{ir}");
+        for raw in [
+            "%nirmal_struct_0 %arg",
+            "%nirmal_struct_1 %arg",
+            "%nirmal_struct_2 %arg",
+            "%nirmal_struct_3 %arg",
+            "%nirmal_struct_4 %arg",
+            "define %nirmal_struct_",
+        ] {
+            assert!(!ir.contains(raw), "raw struct in export wrapper: {raw}\n{ir}");
+        }
     }
 
     use super::*;
