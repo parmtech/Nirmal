@@ -1,0 +1,13 @@
+// Privileged templates: emit-obj/IR evidence only, never run
+// hosted (cli/sti/hlt need ring 0). Interrupt handler entry
+// uses the distinct x86_intrcc ABI and is not callable here.
+ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() {
+}
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਅਸੁਰੱਖਿਅਤ {
+        ਅਸੈਂਬਲੀ("cli");
+        ਅਸੈਂਬਲੀ("sti");
+        ਅਸੈਂਬਲੀ("hlt");
+    }
+    ਵਾਪਸ 42;
+}

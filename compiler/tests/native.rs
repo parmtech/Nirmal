@@ -298,6 +298,62 @@ mod linux {
     }
 
     #[test]
+    fn freestanding_asm_and_percpu_exit_42() {
+        // Phase 3: constrained inline asm fixture runs hosted
+        // (pause/fences/rdtsc), privileged templates are
+        // emit-obj evidence only, per-CPU rows isolated.
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        for opt in ["-O0", "-O2"] {
+            let dir = TempDir::new();
+            let program = dir.0.join(format!("asm{opt}"));
+            success(
+                compiler("build", "inline-asm.nirmal")
+                    .args([opt, "-o"])
+                    .arg(&program),
+            );
+            assert_eq!(run(&program).code(), Some(42), "inline-asm {opt}");
+            let percpu = dir.0.join(format!("percpu{opt}"));
+            let built = Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("build")
+                .arg(root.join("lib/freestanding/percpu_test.nirmal"))
+                .arg(root.join("lib/freestanding/percpu.nirmal"))
+                .args(["--single-core", opt, "-o"])
+                .arg(&percpu)
+                .output()
+                .unwrap();
+            assert!(
+                built.status.success(),
+                "percpu build {opt}: {}",
+                String::from_utf8_lossy(&built.stderr)
+            );
+            assert_eq!(run(&percpu).code(), Some(42), "percpu {opt}");
+        }
+        // Privileged asm + interrupt entry: IR/object only.
+        let dir = TempDir::new();
+        let ir = dir.0.join("priv.ll");
+        success(
+            Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("emit-ir")
+                .arg(root.join("lib/freestanding/privileged.nirmal"))
+                .args(["-o"])
+                .arg(&ir),
+        );
+        let text = fs::read_to_string(&ir).unwrap();
+        for needle in ["x86_intrcc", "\"cli\"", "\"sti\"", "\"hlt\""] {
+            assert!(text.contains(needle), "missing {needle} in IR:\n{text}");
+        }
+        let obj = dir.0.join("priv.o");
+        success(
+            Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("emit-obj")
+                .arg(root.join("lib/freestanding/privileged.nirmal"))
+                .args(["-O2", "-o"])
+                .arg(&obj),
+        );
+        assert!(obj.exists());
+    }
+
+    #[test]
     fn separate_compilation_matches_whole_program() {
         // v0.5-20: compile each module to its own object (the
         // caller sees only a ਬਾਹਰੀ declaration), link with a C

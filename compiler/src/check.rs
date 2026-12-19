@@ -394,6 +394,7 @@ pub(crate) enum Hardware {
     AtomicWeakCompareExchange,
     Fence,
     RegisterRead,
+    InlineAsm,
 }
 
 /// x86-64 general-purpose 64-bit registers readable through
@@ -418,6 +419,17 @@ pub(crate) fn register_name(name: &str) -> Option<&'static str> {
         "r13" => "r13",
         "r14" => "r14",
         "r15" => "r15",
+        _ => return None,
+    })
+}
+
+/// Allowlisted inline-assembly templates and their typed
+/// result. Unit templates take no operand; "rdtsc" returns
+/// ਕੁਦਰਤੀ੬੪. Anything else is rejected statically.
+pub(crate) fn asm_template(name: &str) -> Option<Ty> {
+    Some(match name {
+        "pause" | "mfence" | "lfence" | "sfence" | "cli" | "sti" | "hlt" => Ty::Unit,
+        "rdtsc" => Ty::U64,
         _ => return None,
     })
 }
@@ -459,6 +471,12 @@ pub(crate) fn hardware(name: &str) -> Option<Hardware> {
         "ਰਜਿਸਟਰਪੜ੍ਹੋ" | "ਰਜਿਸਟਰਪੜ੍ਹ" => {
             Hardware::RegisterRead
         }
+        // Phase 3 constrained inline assembly (spelling
+        // PROPOSED): ਅਸੈਂਬਲੀ("template") with an allowlisted
+        // template and a fixed typed signature per template.
+        // Arbitrary templates/constraints are rejected, never
+        // guessed; see docs/FREESTANDING.md.
+        "ਅਸੈਂਬਲੀ" | "ਅਸੈਂਬਲੀਕਰੋ" => Hardware::InlineAsm,
         _ => return None,
     })
 }
@@ -685,6 +703,8 @@ fn check_interrupt_contexts(
                     Some("free")
                 } else if is_dma_transfer(name) || is_dma_complete(name) {
                     Some("DMA transfer/completion")
+                } else if hardware(name) == Some(Hardware::InlineAsm) {
+                    Some("inline assembly ਅਸੈਂਬਲੀ (rejected in interrupt context in this subset; use ਘੁੰਮਸੰਕੇਤ / atomics / try-lock)")
                 } else if is_lock_acquire(name) && !by_name.contains_key(name.as_str()) {
                     Some("blocking lock acquire ਤਾਲਾਬੰਦੋ (use ਤਾਲਾਕੋਸ਼ਿਸ਼ try-lock and bail out)")
                 } else {
@@ -1196,6 +1216,7 @@ impl<'a> Body<'a> {
             Hardware::AtomicCompareExchange | Hardware::AtomicWeakCompareExchange => 4,
             Hardware::Fence => 0,
             Hardware::RegisterRead => 1,
+            Hardware::InlineAsm => 1,
         };
         // E133 ordered fence: ਅੜਿੱਕਾ() stays seq_cst;
         // ਅੜਿੱਕਾ(ਕ੍ਰਮ) takes one named order. A relaxed fence
@@ -1256,6 +1277,20 @@ impl<'a> Body<'a> {
                 format!("invalid register operand '{reg}' for {name}: expected an x86-64 64-bit general-purpose register (rax..r15) (v0.6-04) at byte {span}")
             })?;
             return Ok(Ty::U64);
+        }
+        if hw == Hardware::InlineAsm {
+            self.require_unsafe(&format!("hardware intrinsic '{name}'"))?;
+            let template = match &args[0] {
+                Expr::Text(t) => t.as_str(),
+                _ => {
+                    return Err(format!(
+                        "inline assembly template for {name} must be a static text literal naming an allowlisted template, never guessed at byte {span}"
+                    ))
+                }
+            };
+            return asm_template(template).ok_or_else(|| {
+                format!("invalid inline assembly template '{template}' for {name}: expected one of pause, mfence, lfence, sfence, cli, sti, hlt, rdtsc (constrained typed inline assembly, docs/FREESTANDING.md) at byte {span}")
+            });
         }
         // A storage cell operand (a[0]) is synchronized shared
         // storage: atomic access to it is safe code (v0.4-19),
@@ -2880,6 +2915,31 @@ mod tests {
         }
     }
 
+
+    #[test]
+    fn inline_asm_constrained_templates() {
+        // Phase 3: allowlisted templates, typed result,
+        // unsafe boundary; everything else fails closed.
+        valid(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਅਸੈਂਬਲੀ(\"pause\"); ਅਸੈਂਬਲੀ(\"mfence\"); ਰੱਖ t: ਕੁਦਰਤੀ੬੪ = ਅਸੈਂਬਲੀ(\"rdtsc\"); } ਵਾਪਸ 42; }",
+        );
+        reject(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅਸੈਂਬਲੀ(\"pause\"); ਵਾਪਸ 42; }",
+            "outside unsafe",
+        );
+        reject(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਅਸੈਂਬਲੀ(\"mov %rax, %rbx\"); } ਵਾਪਸ 42; }",
+            "invalid inline assembly template",
+        );
+        reject(
+            "ਕੰਮ ਮੁੱਖ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਅਸੈਂਬਲੀ(s); } ਵਾਪਸ 42; }",
+            "static text literal",
+        );
+        reject(
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਅਸੁਰੱਖਿਅਤ { ਅਸੈਂਬਲੀ(\"pause\"); } }",
+            "inline assembly",
+        );
+    }
 
     #[test]
     fn interrupt_context_restrictions_enforced() {

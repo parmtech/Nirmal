@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding per-CPU slots (Phase 3): 64 CPUs x 8
+// ਪੂਰਨ੩੨ slots in fixed storage, no allocation, no hosted IO.
+// Each CPU owns its row: the caller (kernel entry / interrupt
+// rules) must only touch the row of the CPU it runs on, or
+// synchronize externally; these are plain cells, not atomics.
+// Invalid cpu/slot is explicit ਝੂਠ/-1, never a guessed row.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਪ੍ਰਤੀਸੀਪੀਯੂ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੀਪੀਯੂਸਲਾਟ: [ਪੂਰਨ੩੨; 512];
+
+ਕੰਮ ਠੀਕ(cpu: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ cpu >= 0 && cpu < 64 && slot >= 0 && slot < 8;
+}
+ਜਨਤਕ ਕੰਮ ਸੀਪੀਯੂਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 64; }
+ਜਨਤਕ ਕੰਮ ਸਲਾਟਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 8; }
+ਜਨਤਕ ਕੰਮ ਸੀਪੀਯੂਰੱਖੋ(cpu: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(cpu, slot) { ਵਾਪਸ ਝੂਠ; }
+    ਸੀਪੀਯੂਸਲਾਟ[cpu * 8 + slot] = v;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਸੀਪੀਯੂਲਓ(cpu: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਠੀਕ(cpu, slot);
+}
+ਜਨਤਕ ਕੰਮ ਸੀਪੀਯੂਮੁੱਲ(cpu: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਠੀਕ(cpu, slot) { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਸੀਪੀਯੂਸਲਾਟ[cpu * 8 + slot];
+}
+ਜਨਤਕ ਕੰਮ ਸੀਪੀਯੂਵਧਾਓ(cpu: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(cpu, slot) { ਵਾਪਸ ਝੂਠ; }
+    ਸੀਪੀਯੂਸਲਾਟ[cpu * 8 + slot] = ਸੀਪੀਯੂਸਲਾਟ[cpu * 8 + slot] + d;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਸੀਪੀਯੂਸਾਫ਼(cpu: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cpu < 0 || cpu >= 64 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 8 {
+        ਸੀਪੀਯੂਸਲਾਟ[cpu * 8 + slot] = 0;
+        slot = slot + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}

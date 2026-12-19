@@ -2,7 +2,8 @@
 //! LLVM lowering for the checked Nirmal subset. Symbol names are derived
 //! from source order, so source identifiers never become LLVM syntax.
 use crate::check::{
-    atomic_order, builtin, check_module, entry_index, hardware, is_alloc, is_checked_conversion,
+    asm_template, atomic_order, builtin, check_module, entry_index, hardware, is_alloc,
+    is_checked_conversion,
     is_dma_complete, is_dma_transfer, is_free, is_join, is_lock_acquire, is_lock_op, is_lock_release, is_lock_try, is_partition_spawn, is_prefetch, is_quota_alloc, is_spawn, is_spin_hint, partitioned_spawns,
     minmax, register_name, Builtin,
     Hardware,
@@ -3443,6 +3444,35 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     "call i64 asm sideeffect \"mov %{reg}, $0\", \"=r\"()"
                 )),
             );
+        }
+        if hw == Hardware::InlineAsm {
+            // Constrained typed inline assembly: the template
+            // was allowlisted by the checker; sideeffect so it
+            // is never eliminated or moved across the boundary.
+            let template = match &args[0] {
+                Expr::Text(t) => t.as_str(),
+                _ => unreachable!("checked asm template"),
+            };
+            debug_assert!(asm_template(template).is_some());
+            if template == "rdtsc" {
+                let pair = self.temp(
+                    "call { i32, i32 } asm sideeffect \"rdtsc\", \"=a,=d\"()".to_string(),
+                );
+                let lo = self.temp(format!("extractvalue {{ i32, i32 }} {pair}, 0"));
+                let hi = self.temp(format!("extractvalue {{ i32, i32 }} {pair}, 1"));
+                let lo64 = self.temp(format!("zext i32 {lo} to i64"));
+                let hi64 = self.temp(format!("zext i32 {hi} to i64"));
+                let shifted = self.temp(format!("shl i64 {hi64}, 32"));
+                return Value(
+                    Ty::U64,
+                    self.temp(format!("or i64 {shifted}, {lo64}")),
+                );
+            }
+            let clobber = if template == "pause" { "" } else { "~{memory}" };
+            self.line(format!(
+                "call void asm sideeffect \"{template}\", \"{clobber}\"()"
+            ));
+            return Value(Ty::Unit, String::new());
         }
         // Storage-cell operand: the synchronized shared cell's
         // native address, bounds-checked like plain indexing.
