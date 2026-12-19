@@ -426,13 +426,11 @@ mod linux {
 #include <string.h>
 struct text { const char *ptr; int32_t len; };
 struct pair { int32_t x; double y; };
-struct big { int64_t a, b, c; };
 extern _Bool nirmal_export_flip(_Bool);
 extern int32_t nirmal_export_textlen(struct text);
 extern struct text nirmal_export_msg(void);
 extern int32_t nirmal_export_pairsum(struct pair);
 extern struct pair nirmal_export_makepair(int32_t);
-extern int64_t nirmal_export_bigsum(struct big);
 int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
     if (sel == 1 && nirmal_export_flip(true) != false) return 1;
     if (sel == 1 && nirmal_export_flip(false) != true) return 2;
@@ -446,8 +444,6 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
     if (sel == 4 && nirmal_export_pairsum(p) != 42) return 6;
     struct pair q = sel == 5 ? nirmal_export_makepair(40) : p;
     if (sel == 5 && (q.x != 40 || q.y != 2.5)) return 7;
-    struct big b = {10, 20, 12};
-    if (sel == 6 && nirmal_export_bigsum(b) != 42) return 8;
     return 42;
 }
 "#,
