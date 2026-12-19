@@ -5,6 +5,18 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- LSP slice 5: member completion in `nirmal lsp` — after
+  `.` the fields of the receiver's lexically determinable
+  struct type, after `::` the variants of an enum
+  (generic `ਚੋਣ<ਕਿਸਮ>::` and qualified
+  `ਮੋਡੀਊਲ::ਚੋਣ::` included) or the items of the own or
+  an imported sibling module (public only across a module
+  boundary, `ਬਾਹਰੀ` interface names as fallback),
+  prefix-filtered with `.`/`:` trigger characters;
+  unknown, ambiguous, private and missing-import targets
+  fail closed to an empty list (v0.12-31); ordinary
+  cross-file completion, ਮਿਲਾਨ arm variants, built-in
+  ਨਤੀਜਾ/ਚੋਣਵਾਂ variants and an editor session not claimed.
 - Text/struct Vec extension in lib/alloc (v0.12-30):
   raw-storage-copy resizing `ਵਧਦੀਸੂਚੀ<T>` for ਲਿਖਤ/struct
   T recorded blocked (scalar-only raw pointers/storage,

@@ -1,6 +1,6 @@
 # Nirmal tooling plan — formatter ਤੇ LSP
 
-Status: **formatter slice 1+2+3+4 te LSP slice 1+2+3+4 ban gaye ne.**
+Status: **formatter slice 1+2+3+4 te LSP slice 1+2+3+4+5 ban gaye ne.**
 Formatter (`nirmal fmt [--check]`): slice 1 whitespace
 normalization (CRLF→LF, trailing whitespace, leading
 tabs→4 spaces, blank-line collapse, final newline) +
@@ -73,12 +73,19 @@ prefix-filtered). Slice 3 vich hover/definition (completion
 nahi) usi directory diyaan sibling `.nirmal` files vich vi
 top-level declaration labh lainde ne, jadon open document vich
 oh naan declare na hoya hove. Slice 4 vich hover/definition
-(completion hale vi nahi) field (`x.field`, jadon receiver di
+field (`x.field`, jadon receiver di
 struct type lexically pata lagge), enum variant
 (`ਚੋਣ::ਰੂਪ`, generic `ਚੋਣ<ਕਿਸਮ>::ਰੂਪ` samet) te qualified
 (`ਮੋਡੀਊਲ::ਨਾਂ`, `ਮੋਡੀਊਲ::ਚੋਣ::ਰੂਪ`) naan vi resolve karde
 ne; ambiguous ja unknown member/qualified naan `null` hai,
-guess kade nahi (v0.12-26, CI pending). Capabilities vich sirf ehna implemented
+guess kade nahi (v0.12-26). Slice 5 vich member completion
+vi hai (v0.12-31, CI pending): `.` to baad receiver struct
+de field, `::` to baad enum de variant ja apne/import kite
+module de item (module boundary paar sirf public, `ਬਾਹਰੀ`
+interface naan fallback), prefix-filtered, `.`/`:` trigger
+characters samet; unknown/ambiguous/private/missing-import
+te khaali list, guess kade nahi. Ordinary completion hale
+vi sirf open document layi hai. Capabilities vich sirf ehna implemented
 cheezan da hi advertise hunda hai. AST re-print formatter hale nahi;
 VS Code syntax highlighting ban gaya hai (`editors/vscode/`),
 par extension hale LSP server launch nahi karda.
@@ -100,7 +107,7 @@ Sach layi
    statement/declaration-per-line splitting, v0.12-29 CI
    pending); poora AST re-print hale agla kadam hai, haath
    naal regex nahi.
-3. **LSP basic `nirmal lsp` — slice 1+2+3+4 ban gaye** (diagnostics, phir hover/definition/completion ik document layi, phir hover/definition sibling files layi, phir field/variant/qualified hover/definition).
+3. **LSP basic `nirmal lsp` — slice 1+2+3+4+5 ban gaye** (diagnostics, phir hover/definition/completion ik document layi, phir hover/definition sibling files layi, phir field/variant/qualified hover/definition, phir member completion).
 4. **Editor extension** (VS Code) — basic syntax highlighting ban gaya hai (`editors/vscode/`); LSP server baad vich, laal line odo aavegi.
 
 ## Formatter design
@@ -178,10 +185,9 @@ Sach layi
   Non-`file://` URI (maslan `untitled:`) layi cross-file nahi,
   par single-document hover/definition ohhi chalda hai.
   Completion hale vi sirf open document layi hai.
-- Chautha version ban gaya hai (slice 4, v0.12-26; CI
-  pending): hover te definition hun member te qualified naan
-  vi resolve karde ne, completion hale vi nahi (`.`/`::` to
-  baad completion khaali list hi hai). Token context faisla
+- Chautha version ban gaya hai (slice 4, v0.12-26): hover
+  te definition hun member te qualified naan vi resolve
+  karde ne. Token context faisla
   karda hai, sirf naan nahi:
   - Field (`x.field`): receiver di struct type lexically
     pata lagni chahidi hai — parameter/local di nominal type
@@ -229,10 +235,30 @@ Sach layi
   type sibling vich declare hoya hove taan ohde field/variant
   vi resolve hunde ne, par iko type naan do siblings vich
   ambiguous hai te `null` hai.
-- Slice 2+3+4 diyaan haddan (claim nahi): subdirectory ja module
+- Panjva version ban gaya hai (slice 5, v0.12-31; CI
+  pending): member completion. `.` to baad (typed prefix
+  samet) receiver di lexically pata lagdi struct type de
+  field milda ne — slice 4 wali hi receiver inference
+  (annotation, struct-literal/call-return, copy, field
+  chain), field kind (5) te hover signature detail vich.
+  `::` to baad enum de variant (kind 20, generic
+  `ਡੱਬਾ<ਕਿਸਮ>::` te qualified `ਮੋਡੀਊਲ::ਚੋਣ::` samet,
+  type-argument count check samet) ja apne/import kite
+  sibling module de function/struct/enum item (apna module
+  private samet, dooja module sirf public; defining file
+  sibling na hove taan `ਬਾਹਰੀ` interface naan) milde ne.
+  Prefix filter slice 2 wangu hai, `.`/`:` trigger
+  characters advertise hunde ne, te unknown/ambiguous/
+  private/missing-import, comment/literal andar da `.`/`::`
+  ja ikalla `:` — sab khaali list, keywords kade nahi.
+  Bare struct/enum type iko sibling file vich declare hoya
+  hove taan ohde field/variant vi completion vich aunde ne,
+  hover/definition wangu hi.
+- Slice 2+3+4+5 diyaan haddan (claim nahi): subdirectory ja module
   import follow nahi hunda — sirf usi directory diyaan sibling
-  files; member completion (`.`/`::` to baad) hale vi nahi
-  hai — completion khaali list hai. Field receiver di type
+  files; ordinary (non-member) completion hale vi sirf open
+  document layi hai, sibling naan ohde vich nahi aunde.
+  Field receiver di type
   lexically pata na lagge taan hover/definition `null` hai
   (inferred type guess nahi hunda); ਮਿਲਾਨ arm vich variant/
   binding resolve nahi hunda; built-in `ਨਤੀਜਾ`/`ਚੋਣਵਾਂ`
@@ -268,12 +294,16 @@ Sach layi
   `cross_file_ambiguous_sibling_declarations_are_null`,
   `cross_file_caps_file_count_and_size` te
   `cross_file_member_position_still_null`. Slice 4 de unit
-  tests (CI pending): `field_hover_and_definition_from_param_and_local`,
+  tests: `field_hover_and_definition_from_param_and_local`,
   `field_unknown_or_ambiguous_is_null`,
   `variant_hover_and_definition`,
   `qualified_module_hover_and_definition`,
   `qualified_private_missing_or_ambiguous_is_null` te
-  `cross_file_field_and_variant_resolution`. Asli editor
+  `cross_file_field_and_variant_resolution`. Slice 5 de unit
+  tests (CI pending): `field_completion_from_receiver_type`,
+  `field_completion_unknown_or_ambiguous_is_empty`,
+  `variant_completion_after_colons` te
+  `module_member_completion_public_only`. Asli editor
   session vich laal nishan hale verify nahi hoya — oh daava
   nahi hai, VS Code extension nu server launch karna sikhauna
   agla kadam hai.

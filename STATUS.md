@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 171 cases): **165 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 172 cases): **166 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -46,7 +46,7 @@ packed-shape export coercion landed (v0.12-20, export wrapper
 mirrors the reverse eightbyte coercion for {ਪੂਰਨ੩੨,ਪੂਰਨ੩੨}/
 {ਦਸ਼ਮਲਵ੩੨,ਦਸ਼ਮਲਵ੩੨}/{ਦਸ਼ਮਲਵ੩੨,ਪੂਰਨ੩੨} param+result,
 C-caller differential); emitter aggregate export landed (v0.12-23, differential cabi-export C-caller both IRs); emitter reverse parity not claimed.
-LSP slice 4 landed: `nirmal lsp` stdio JSON-RPC, hand-written
+LSP slice 5 landed: `nirmal lsp` stdio JSON-RPC, hand-written
 zero-dependency, diagnostics (v0.12-12) plus single-document
 hover/definition/completion (v0.12-17), plus cross-file
 hover/definition resolving top-level declarations in sibling
@@ -60,7 +60,15 @@ chain), enum variant `ਚੋਣ::ਰੂਪ` including generic
 `ਚੋਣ<ਕਿਸਮ>::ਰੂਪ`, and qualified `ਮੋਡੀਊਲ::ਨਾਂ` /
 `ਮੋਡੀਊਲ::ਚੋਣ::ਰੂਪ` for the own or an imported sibling
 module with private/missing/ambiguous failing closed to null
-(v0.12-26); member/cross-file completion,
+(v0.12-26), plus member completion after `.`/`::` — the
+fields of a lexically determinable receiver struct type,
+the variants of an enum (generic and qualified included),
+and the items of the own or an imported sibling module
+(public only across a module boundary, `ਬਾਹਰੀ` interface
+names as fallback), prefix-filtered with `.`/`:` trigger
+characters and failing closed to an empty list on
+unknown/ambiguous/private/missing-import (v0.12-31);
+ordinary cross-file completion,
 subdirectory/module following beyond the sibling scan,
 ਮਿਲਾਨ arm variant resolution, built-in ਨਤੀਜਾ/ਚੋਣਵਾਂ variants
 and an editor session not claimed. Formatter slice 4
@@ -139,10 +147,10 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
   whitespace normalization + brace-depth re-indentation +
   token-aware spacing + statement/declaration-per-line
   splitting, unbalanced file te slice-1 fallback) te LSP
-  slice 1+2+3+4 (v0.12-12 diagnostics, v0.12-17 single-document
+  slice 1+2+3+4+5 (v0.12-12 diagnostics, v0.12-17 single-document
   hover/definition/completion, v0.12-21 sibling-file
   hover/definition, v0.12-26 field/variant/qualified
-  hover/definition) ban gaye ne; AST re-print
+  hover/definition, v0.12-31 member completion) ban gaye ne; AST re-print
   formatter agla kadam hai.
 - **Fuzz CI (Phase 2):** `.github/workflows/fuzz.yml` deterministic
   seed 20261219, 300 case x check+emit-ir (token soup, mutated

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! LSP slices 1+2+3+4 (docs/TOOLING.md): stdio JSON-RPC,
+//! LSP slices 1+2+3+4+5 (docs/TOOLING.md): stdio JSON-RPC,
 //! hand-written, zero dependencies (`compiler/Cargo.toml` stays
 //! empty). Slice 1: `initialize`/`initialized`,
 //! `shutdown`/`exit`, and full-sync
@@ -23,8 +23,19 @@
 //! `ਮੋਡੀਊਲ::ਨਾਂ` / `ਮੋਡੀਊਲ::ਚੋਣ::ਰੂਪ` name in the open
 //! document's own module or an imported (`ਵਰਤ`) sibling
 //! module, with private functions and missing imports failing
-//! closed. Declaration lookup is lexical (the AST carries no
-//! declaration spans): it finds top-level
+//! closed. Slice 5 extends completion (not hover/definition)
+//! to the same member and qualified names: after `.` the
+//! fields of the receiver's lexically determinable struct
+//! type, and after `::` the variants of an enum
+//! (`ਚੋਣ::ਰੂਪ`, `ਚੋਣ<ਕਿਸਮ>::ਰੂਪ`, `ਮੋਡੀਊਲ::ਚੋਣ::ਰੂਪ`) or
+//! the items of the own or an imported sibling module
+//! (public items only across a module boundary, plus
+//! `ਬਾਹਰੀ` interface names when the defining file is not a
+//! sibling), prefix-filtered like slice 2 completion and
+//! failing closed to an empty list on an unknown, ambiguous
+//! or private target. Ordinary (non-member) completion stays
+//! single-document. Declaration lookup is lexical (the AST
+//! carries no declaration spans): it finds top-level
 //! functions/structs/enums/storage plus `ਰੱਖ`/`ਬਦਲ` bindings
 //! and parameters of the enclosing function, declared before
 //! the cursor, and the fields/variants inside struct/enum
@@ -34,7 +45,8 @@
 //! type cannot be determined lexically; ambiguous or unknown
 //! member/qualified names answer `null`, never a guess. A
 //! document that does not lex yields no declarations
-//! (hover/definition `null`, completion keywords only).
+//! (hover/definition `null`, ordinary completion keywords
+//! only, member completion empty).
 //!
 //! The check itself is the existing one, exactly as the CLI
 //! `check` path runs it for one document: `parser::parse_module`,
@@ -70,8 +82,8 @@ const MAX_MESSAGE: usize = 64 * 1024 * 1024;
 /// Deepest accepted JSON nesting; deeper input is malformed for
 /// our purposes, not a stack-overflow invitation.
 const MAX_DEPTH: usize = 128;
-/// Slice 3+4 caps: at most this many sibling `.nirmal` files are
-/// scanned for one hover/definition request (in sorted filename
+/// Slice 3+4+5 caps: at most this many sibling `.nirmal` files are
+/// scanned for one hover/definition/member-completion request (in sorted filename
 /// order), and a sibling larger than this is skipped unread.
 /// Both caps fail closed: a declaration beyond them answers
 /// `null`, never a partial guess.
@@ -548,10 +560,11 @@ fn publish_cleared(uri: &str) -> String {
 }
 
 // ------------------------------------------------------------------
-// Slices 2+3+4: hover, definition, completion. Completion
-// stays single-document (member completion after `.`/`::` is
-// empty); hover/definition fall back to sibling files and
-// resolve field/variant/qualified names (resolver below).
+// Slices 2+3+4+5: hover, definition, completion. Ordinary
+// completion stays single-document; member completion after
+// `.`/`::` (slice 5) and hover/definition fall back to
+// sibling files and resolve field/variant/qualified names
+// (resolver below).
 // Positions arrive as (line, UTF-16 character); everything below
 // converts to byte offsets first and fails closed (`None`) on a
 // position outside the document or inside a surrogate pair.
@@ -1386,6 +1399,9 @@ fn declarations(source: &str) -> (Vec<Token>, Vec<Decl>) {
 struct MemberDecl {
     /// Normalized member name, for comparison.
     name: String,
+    /// Member name as written in the source, for completion
+    /// labels (slice 5).
+    label: String,
     name_start: usize,
     /// Hover signature: `ਬਿੰਦੂ.x: ਪੂਰਨ੩੨` for a field,
     /// `ਰੰਗ::ਲਾਲ` / `ਨਤੀਜਾ::ਸਫਲ(ਪੂਰਨ੩੨)` for a variant.
@@ -1480,6 +1496,10 @@ fn type_declarations(source: &str, tokens: &[Token]) -> Vec<TypeDecl> {
             };
             members.push(MemberDecl {
                 name: normalize_name(member_name),
+                label: source
+                    .get(tokens[start].start..tokens[start].end)
+                    .unwrap_or(member_name)
+                    .to_owned(),
                 name_start: tokens[start].start,
                 signature,
                 type_ref,
@@ -1918,8 +1938,10 @@ fn sibling_files(uri: &str) -> Vec<SiblingFile> {
 // Ambiguity always fails closed: duplicate type/member/item
 // declarations, the same type or module declared in two
 // sibling files, or a name that could mean two things answer
-// `null` rather than guessing. Member completion is still
-// not implemented; completion after `.`/`::` stays empty.
+// `null` rather than guessing. Slice 5 member completion
+// reuses exactly this resolution to list the members after
+// `.`/`::` instead of resolving one written name, and fails
+// closed to an empty list on the same conditions.
 // ------------------------------------------------------------------
 
 /// A resolved declaration: where it is and how hover shows it.
@@ -2918,6 +2940,254 @@ impl Resolver {
         )
     }
 
+    /// Slice 5: every field/variant of a nominal type as
+    /// completion items (label, CompletionItemKind, detail),
+    /// in declaration order. Explicit type arguments must
+    /// match the declaration's type-parameter count, and a
+    /// duplicate member name makes the whole list ambiguous,
+    /// so both fail closed to `None` (an empty list).
+    fn member_items(
+        &mut self,
+        type_ref: &TypeRef,
+        kind: DeclKind,
+        context: TypeContext,
+        generic_args: Option<usize>,
+    ) -> Option<Vec<(String, usize, String)>> {
+        let loc = self.type_decl(type_ref, Some(kind), context)?;
+        if generic_args.is_some_and(|count| count != loc.decl().type_params) {
+            return None;
+        }
+        // CompletionItemKind 5 = Field, 20 = EnumMember.
+        let item_kind = match kind {
+            DeclKind::Struct => 5,
+            _ => 20,
+        };
+        let mut seen: Vec<String> = Vec::new();
+        let mut items = Vec::new();
+        for member in &loc.decl().members {
+            if seen.contains(&member.name) {
+                return None;
+            }
+            seen.push(member.name.clone());
+            items.push((member.label.clone(), item_kind, member.signature.clone()));
+        }
+        Some(items)
+    }
+
+    /// Slice 5: the items a qualified `ਮੋਡੀਊਲ::` completion
+    /// may offer, mirroring `qualified_target`: every
+    /// function/struct/enum of the open document's own module
+    /// (private included), or the public items of the unique
+    /// sibling file declaring an imported module, plus
+    /// `ਬਾਹਰੀ` interface names the sibling does not declare
+    /// (or any of them when the defining file is not a
+    /// sibling). Storage is not a qualified item, exactly as
+    /// in slice 4. A duplicate offered name, a duplicate
+    /// `ਬਾਹਰੀ` name, or two sibling files declaring the
+    /// module fail closed to `None`.
+    fn module_items(&mut self, module: &str) -> Option<Vec<(String, usize, String)>> {
+        let item = |decl: &Decl| {
+            decl.scope.is_none()
+                && decl.qualifier.is_none()
+                && matches!(
+                    decl.kind,
+                    DeclKind::Function | DeclKind::Struct | DeclKind::Enum
+                )
+        };
+        let mut seen: Vec<String> = Vec::new();
+        let mut items: Vec<(String, usize, String)> = Vec::new();
+        let mut offer = |decl: &Decl,
+                         seen: &mut Vec<String>,
+                         items: &mut Vec<(String, usize, String)>|
+         -> Option<()> {
+            if seen.contains(&decl.name) {
+                return None;
+            }
+            seen.push(decl.name.clone());
+            items.push((
+                decl.label.clone(),
+                decl.kind.completion_kind(),
+                decl.signature.clone(),
+            ));
+            Some(())
+        };
+        if self.own_module() == Some(module) {
+            for decl in self.decls.iter().filter(|decl| item(decl)) {
+                offer(decl, &mut seen, &mut items)?;
+            }
+            return Some(items);
+        }
+        if !self.module.imports.iter().any(|import| import == module) {
+            return None;
+        }
+        let externs: Vec<Decl> = self
+            .decls
+            .iter()
+            .filter(|decl| {
+                decl.kind == DeclKind::Function
+                    && decl.qualifier.as_deref() == Some(module)
+            })
+            .cloned()
+            .collect();
+        let mut extern_names: Vec<&str> = Vec::new();
+        for decl in &externs {
+            if extern_names.contains(&decl.name.as_str()) {
+                return None;
+            }
+            extern_names.push(&decl.name);
+        }
+        let indices = self.sibling_module_indices(module);
+        if indices.len() > 1 {
+            return None;
+        }
+        if indices.len() == 1 {
+            let index = indices[0];
+            let candidates: Vec<Decl> = self.siblings.as_ref().unwrap()[index]
+                .decls
+                .iter()
+                .filter(|decl| item(decl) && decl.public)
+                .cloned()
+                .collect();
+            for decl in &candidates {
+                offer(decl, &mut seen, &mut items)?;
+            }
+        }
+        for decl in &externs {
+            // The sibling declaration wins a shared name,
+            // exactly as in `qualified_target`.
+            if !seen.contains(&decl.name) {
+                offer(decl, &mut seen, &mut items)?;
+            }
+        }
+        Some(items)
+    }
+
+    /// Slice 5: member completion items for the `.` or `::`
+    /// token at `sep_idx`, before prefix filtering. After
+    /// `.` the receiver expression ending before the dot
+    /// decides the struct type (slice 4 `receiver_type`);
+    /// after `::` the qualifier decides between enum
+    /// variants and module items with the same ambiguity
+    /// rules as `resolve_qualified_rhs`. Anything unknown,
+    /// ambiguous or private is an empty list, never a guess
+    /// and never the ordinary keyword/name list.
+    fn member_completion(
+        &mut self,
+        sep_idx: usize,
+        cursor: usize,
+    ) -> Vec<(String, usize, String)> {
+        if is_symbol(&self.tokens[sep_idx], ".") {
+            if sep_idx == 0 {
+                return Vec::new();
+            }
+            let Some(ty) = self.receiver_type(sep_idx - 1, cursor) else {
+                return Vec::new();
+            };
+            return self
+                .member_items(&ty.0, DeclKind::Struct, ty.1, None)
+                .unwrap_or_default();
+        }
+        let Some(before) = sep_idx.checked_sub(1) else {
+            return Vec::new();
+        };
+        // Generic enum variant: `ਚੋਣ<ਕਿਸਮ>::`,
+        // `ਮੋਡੀਊਲ::ਚੋਣ<ਕਿਸਮ>::`.
+        if matches!(
+            &self.tokens[before].kind,
+            Kind::Symbol(symbol) if matches!(symbol.as_str(), ">" | ">>")
+        ) {
+            let Some((enum_ref, _)) = parse_head_backward(&self.tokens, before) else {
+                return Vec::new();
+            };
+            let Some(open) = angle_open(&self.tokens, before) else {
+                return Vec::new();
+            };
+            let Some(args) = type_arg_count(&self.tokens, open, before) else {
+                return Vec::new();
+            };
+            return self
+                .member_items(&enum_ref, DeclKind::Enum, TypeContext::Open, Some(args))
+                .unwrap_or_default();
+        }
+        let Some(qualifier) = word_of(&self.tokens[before]) else {
+            return Vec::new();
+        };
+        if is_keyword(qualifier) {
+            return Vec::new();
+        }
+        let qualifier = normalize_name(qualifier);
+        // Qualified enum variant: `ਮੋਡੀਊਲ::ਚੋਣ::`.
+        if before >= 2 && is_symbol(&self.tokens[before - 1], "::") {
+            let Some(module) = word_of(&self.tokens[before - 2]) else {
+                return Vec::new();
+            };
+            if is_keyword(module) {
+                return Vec::new();
+            }
+            let enum_ref = TypeRef {
+                module: Some(normalize_name(module)),
+                name: qualifier,
+            };
+            return self
+                .member_items(&enum_ref, DeclKind::Enum, TypeContext::Open, None)
+                .unwrap_or_default();
+        }
+        let module_candidate = self.is_own_or_imported(&qualifier);
+        let enum_candidate = self.enum_named_exists(&qualifier);
+        let local_other = self.decls.iter().any(|decl| {
+            decl.name == qualifier
+                && decl.scope.is_none()
+                && decl.kind != DeclKind::Enum
+        }) || self.binding_before(&qualifier, cursor).is_some();
+        if module_candidate {
+            if enum_candidate || local_other {
+                return Vec::new();
+            }
+            return self.module_items(&qualifier).unwrap_or_default();
+        }
+        if enum_candidate {
+            if local_other {
+                return Vec::new();
+            }
+            let enum_ref = TypeRef {
+                module: None,
+                name: qualifier,
+            };
+            return self
+                .member_items(&enum_ref, DeclKind::Enum, TypeContext::Open, None)
+                .unwrap_or_default();
+        }
+        if local_other {
+            return Vec::new();
+        }
+        // A `ਬਾਹਰੀ` interface declaration names the item even
+        // without the defining module present or imported,
+        // exactly as in `resolve_qualified_rhs`.
+        let externs: Vec<Decl> = self
+            .decls
+            .iter()
+            .filter(|decl| {
+                decl.kind == DeclKind::Function
+                    && decl.qualifier.as_deref() == Some(qualifier.as_str())
+            })
+            .cloned()
+            .collect();
+        let mut seen: Vec<String> = Vec::new();
+        let mut items = Vec::new();
+        for decl in &externs {
+            if seen.contains(&decl.name) {
+                return Vec::new();
+            }
+            seen.push(decl.name.clone());
+            items.push((
+                decl.label.clone(),
+                decl.kind.completion_kind(),
+                decl.signature.clone(),
+            ));
+        }
+        items
+    }
+
     /// Resolve the identifier at `byte`, or `None` (hover/
     /// definition `null`) for anything unknown, ambiguous or
     /// not lexically determinable.
@@ -3027,7 +3297,7 @@ fn definition_result(uri: &str, source: &str, byte: usize) -> Json {
     ])
 }
 
-fn completion_result(source: &str, byte: usize) -> Json {
+fn completion_result(uri: &str, source: &str, byte: usize) -> Json {
     let empty = || {
         obj(vec![
             ("isIncomplete", Json::Bool(false)),
@@ -3048,19 +3318,56 @@ fn completion_result(source: &str, byte: usize) -> Json {
         prefix_start -= c.len_utf8();
     }
     let prefix = normalize_name(&source[prefix_start..byte]);
-    // Field/variant completion after `.`/`::` is not
-    // implemented; offering keywords there would be wrong.
-    let before = &source[..prefix_start];
-    if before.ends_with('.') || before.ends_with(':') {
+    let mut resolver = Resolver::new(uri, source);
+    if inside_literal(&resolver.tokens, byte) {
         return empty();
     }
-    let (tokens, decls) = declarations(source);
-    if inside_literal(&tokens, byte) {
-        return empty();
+    // Slice 5 member completion: a `.`/`::` immediately
+    // before the prefix offers only that receiver's fields,
+    // that enum's variants or that module's items,
+    // prefix-filtered; unknown/ambiguous/private is empty,
+    // never keywords. A single `:` (a type annotation), a
+    // separator with no token (inside a comment or literal),
+    // or a prefix that is not a word token also stays empty.
+    let before = &source[..prefix_start];
+    if before.ends_with('.') || before.ends_with(':') {
+        let sep_idx = resolver.tokens.iter().position(|token| {
+            token.end == prefix_start
+                && (is_symbol(token, ".") || is_symbol(token, "::"))
+        });
+        let Some(sep_idx) = sep_idx else {
+            return empty();
+        };
+        if prefix_start < byte
+            && !resolver
+                .tokens
+                .iter()
+                .any(|token| token.start == prefix_start && word_of(token).is_some())
+        {
+            return empty();
+        }
+        let items = resolver
+            .member_completion(sep_idx, byte)
+            .into_iter()
+            .filter(|(label, _, _)| normalize_name(label).starts_with(&prefix))
+            .map(|(label, kind, detail)| {
+                obj(vec![
+                    ("label", text(&label)),
+                    ("kind", count(kind)),
+                    ("detail", text(&detail)),
+                ])
+            })
+            .collect();
+        return obj(vec![
+            ("isIncomplete", Json::Bool(false)),
+            ("items", Json::Arr(items)),
+        ]);
     }
     // Locals/parameters of the enclosing function declared
     // before the cursor first, then top-level names, then
     // keywords; one item per label, nearest meaning wins.
+    // Ordinary completion stays single-document (slice 2):
+    // sibling names are not offered here.
     let mut items: Vec<Json> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     let mut offer = |label: &str, kind: usize, detail: &str, items: &mut Vec<Json>| {
@@ -3075,13 +3382,13 @@ fn completion_result(source: &str, byte: usize) -> Json {
             ("detail", text(detail)),
         ]));
     };
-    for decl in decls.iter().filter(|decl| match decl.scope {
+    for decl in resolver.decls.iter().filter(|decl| match decl.scope {
         Some((start, end)) => start <= byte && byte < end && decl.name_start < byte,
         None => false,
     }) {
         offer(&decl.label, decl.kind.completion_kind(), &decl.signature, &mut items);
     }
-    for decl in decls.iter().filter(|decl| decl.scope.is_none()) {
+    for decl in resolver.decls.iter().filter(|decl| decl.scope.is_none()) {
         offer(&decl.label, decl.kind.completion_kind(), &decl.signature, &mut items);
     }
     for (keyword, detail) in KEYWORDS {
@@ -3148,14 +3455,22 @@ fn initialize_result() -> Json {
             obj(vec![
                 // 1 = Full sync: didChange carries the whole text.
                 // Slice 2 advertises exactly what it implements:
-                // hover, definition, completion (no resolve).
+                // hover, definition, completion (no resolve);
+                // slice 5 adds the `.`/`:` member-completion
+                // trigger characters (`::` triggers on `:`).
                 ("textDocumentSync", count(1)),
                 ("positionEncoding", text("utf-16")),
                 ("hoverProvider", Json::Bool(true)),
                 ("definitionProvider", Json::Bool(true)),
                 (
                     "completionProvider",
-                    obj(vec![("resolveProvider", Json::Bool(false))]),
+                    obj(vec![
+                        ("resolveProvider", Json::Bool(false)),
+                        (
+                            "triggerCharacters",
+                            Json::Arr(vec![text("."), text(":")]),
+                        ),
+                    ]),
                 ),
             ]),
         ),
@@ -3252,7 +3567,7 @@ impl Server {
             "textDocument/didOpen" => self.did_open(&params),
             "textDocument/didChange" => self.did_change(&params),
             "textDocument/didClose" => self.did_close(&params),
-            // Slice 2/3/4 requests: an unknown document or malformed
+            // Slice 2/3/4/5 requests: an unknown document or malformed
             // params answer null/empty (fail closed), never an
             // error and never a panic. As notifications (no id)
             // they are ignored, like any other notification.
@@ -3361,7 +3676,7 @@ impl Server {
 
     fn completion(&self, params: &Json) -> Json {
         match self.document_position(params) {
-            Some((_, source, byte)) => completion_result(&source, byte),
+            Some((uri, source, byte)) => completion_result(&uri, &source, byte),
             None => obj(vec![
                 ("isIncomplete", Json::Bool(false)),
                 ("items", Json::Arr(Vec::new())),
@@ -3539,6 +3854,14 @@ mod tests {
                 .and_then(|provider| provider.get("resolveProvider")),
             Some(&Json::Bool(false))
         );
+        // Slice 5 member completion triggers after `.`/`::`.
+        let triggers = capabilities
+            .get("completionProvider")
+            .and_then(|provider| provider.get("triggerCharacters"))
+            .and_then(|value| value.as_arr())
+            .unwrap();
+        let triggers: Vec<&str> = triggers.iter().filter_map(|v| v.as_str()).collect();
+        assert_eq!(triggers, vec![".", ":"]);
         // Not implemented, so not advertised.
         for absent in ["documentSymbolProvider", "referencesProvider", "renameProvider"] {
             assert!(capabilities.get(absent).is_none(), "{absent}");
@@ -4137,8 +4460,9 @@ mod tests {
         assert_eq!(num(start.get("character")), "4");
         assert_eq!(num(end.get("line")), "1");
         assert_eq!(num(end.get("character")), "7");
-        // Completion stays single-document in slice 3: the
-        // sibling name is not offered for the ਜੋ prefix.
+        // Ordinary completion stays single-document: the
+        // sibling name is not offered for the ਜੋ prefix
+        // (slice 5 member completion is a separate path).
         let result = call(
             &mut server,
             "textDocument/completion",
@@ -4586,19 +4910,23 @@ mod tests {
         // declaration, line 0, UTF-16 characters 13..14.
         let result = definition_at(&mut server, uri, source, "p.x", 0, 2);
         assert_definition_range(&result, uri, "0", "13", "14");
-        // Member completion is not claimed: after `p.` the
-        // completion list stays empty.
+        // Slice 5 member completion: after `p.` the fields
+        // of ਬਿੰਦੂ are offered (full coverage in the slice 5
+        // tests below).
         let (line, character) = position_of(source, "p.x", 0);
         let result = call(
             &mut server,
             "textDocument/completion",
             position_params(uri, line, character + 2),
         );
-        assert!(result
+        let labels: Vec<&str> = result
             .get("items")
             .and_then(|items| items.as_arr())
             .unwrap()
-            .is_empty());
+            .iter()
+            .filter_map(|item| item.get("label").and_then(|v| v.as_str()))
+            .collect();
+        assert_eq!(labels, vec!["x", "y"]);
     }
 
     #[test]
@@ -4911,4 +5239,326 @@ mod tests {
         assert_member_null(&mut server, &main_uri, main, "p.x", 0, 2);
         assert_member_null(&mut server, &main_uri, main, "ਲਾਲ;", 0, 0);
     }
+
+    // ---- Slice 5: member completion ----
+
+    /// Completion items at a needle+offset as
+    /// (label, kind, detail) triples, in offered order.
+    fn completion_at(
+        server: &mut Server,
+        uri: &str,
+        source: &str,
+        needle: &str,
+        nth: usize,
+        offset: usize,
+    ) -> Vec<(String, String, String)> {
+        let (line, character) = position_of(source, needle, nth);
+        let result = call(
+            server,
+            "textDocument/completion",
+            position_params(uri, line, character + offset),
+        );
+        result
+            .get("items")
+            .and_then(|items| items.as_arr())
+            .unwrap()
+            .iter()
+            .map(|item| {
+                (
+                    item.get("label").and_then(|v| v.as_str()).unwrap().to_owned(),
+                    num(item.get("kind")).to_owned(),
+                    item.get("detail").and_then(|v| v.as_str()).unwrap().to_owned(),
+                )
+            })
+            .collect()
+    }
+
+    fn completion_labels(
+        server: &mut Server,
+        uri: &str,
+        source: &str,
+        needle: &str,
+        nth: usize,
+        offset: usize,
+    ) -> Vec<String> {
+        completion_at(server, uri, source, needle, nth, offset)
+            .into_iter()
+            .map(|(label, _, _)| label)
+            .collect()
+    }
+
+    #[test]
+    fn field_completion_from_receiver_type() {
+        // Receiver types come from a parameter annotation, a
+        // struct-literal initializer, a copy, a chained
+        // nominal field and a call receiver directly, exactly
+        // the slice 4 inference. ਬਾਹਰ has its own fields, so
+        // the receiver type decides the list.
+        let source = concat!(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n",
+            "ਬਣਤਰ ਬਾਹਰ { inner: ਬਿੰਦੂ, z: ਤਰਕ }\n",
+            "ਕੰਮ ਬਣਾਓ() -> ਬਿੰਦੂ { ਵਾਪਸ ਬਿੰਦੂ { x: ੧, y: ੨ }; }\n",
+            "ਕੰਮ ਮੁੱਖ(p: ਬਿੰਦੂ, b: ਬਾਹਰ) -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ q = ਬਿੰਦੂ { x: ੩, y: ੪ };\n",
+            "    ਰੱਖ r = q;\n",
+            "    ਵਾਪਸ p. + q. + r. + b. + b.inner. + ਬਣਾਓ().;\n",
+            "}\n"
+        );
+        let uri = "file:///field-complete.nirmal";
+        let mut server = initialized();
+        open(&mut server, uri, source);
+        for (needle, offset, labels) in [
+            ("p. +", 2, vec!["x", "y"]),
+            ("q. +", 2, vec!["x", "y"]),
+            ("r. +", 2, vec!["x", "y"]),
+            ("b. +", 2, vec!["inner", "z"]),
+            ("b.inner. +", 8, vec!["x", "y"]),
+            ("ਬਣਾਓ().;", 7, vec!["x", "y"]),
+        ] {
+            assert_eq!(
+                completion_labels(&mut server, uri, source, needle, 0, offset),
+                labels,
+                "{needle}"
+            );
+        }
+        // Field kind (5) with the hover signature as detail.
+        let items = completion_at(&mut server, uri, source, "p. +", 0, 2);
+        assert_eq!(items[0].1, "5");
+        assert_eq!(items[0].2, "ਬਿੰਦੂ.x: ਪੂਰਨ੩੨");
+        assert_eq!(items[1].2, "ਬਿੰਦੂ.y: ਪੂਰਨ੩੨");
+        // A typed prefix filters, as ordinary completion
+        // does; a prefix no field matches is empty, never
+        // keywords.
+        let prefixed = concat!(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n",
+            "ਕੰਮ ਮੁੱਖ(p: ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x + p.z; }\n"
+        );
+        let prefixed_uri = "file:///field-prefix.nirmal";
+        open(&mut server, prefixed_uri, prefixed);
+        assert_eq!(
+            completion_labels(&mut server, prefixed_uri, prefixed, "p.x", 0, 3),
+            vec!["x"]
+        );
+        assert!(completion_labels(&mut server, prefixed_uri, prefixed, "p.z", 0, 3)
+            .is_empty());
+    }
+
+    #[test]
+    fn field_completion_unknown_or_ambiguous_is_empty() {
+        // Duplicate struct declarations make the receiver
+        // type ambiguous; unknown/scalar receiver types and
+        // an unknown receiver binding fail closed. A `.`
+        // inside a comment or string literal and a single
+        // `:` annotation colon offer nothing either.
+        let source = concat!(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n",
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਤਰਕ }\n",
+            "ਕੰਮ ਮੁੱਖ(a: ਬਿੰਦੂ, b: ਅਣਜਾਣ, c: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {\n",
+            "    // p.x\n",
+            "    ਰੱਖ s = \"p.x\";\n",
+            "    ਰੱਖ t: ਪੂਰਨ੩੨ = ੧;\n",
+            "    ਵਾਪਸ a. + b. + c. + ਅਣਜਾਣ.;\n",
+            "}\n"
+        );
+        let uri = "file:///field-complete-null.nirmal";
+        let mut server = initialized();
+        open(&mut server, uri, source);
+        for (needle, offset) in [
+            ("a. +", 2),
+            ("b. +", 2),
+            ("c. +", 2),
+            ("ਅਣਜਾਣ.;", 6),
+            ("// p.x", 6),
+            ("\"p.x\"", 4),
+            ("ਰੱਖ t:", 6),
+        ] {
+            assert!(
+                completion_labels(&mut server, uri, source, needle, 0, offset).is_empty(),
+                "{needle}"
+            );
+        }
+    }
+
+    #[test]
+    fn variant_completion_after_colons() {
+        let source = concat!(
+            "ਚੋਣ ਰੰਗ { ਲਾਲ, ਹਰਾ(ਪੂਰਨ੩੨) }\n",
+            "ਚੋਣ ਡੱਬਾ<T> { ਭਰਿਆ(T), ਖਾਲੀਰੂਪ }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ a = ਰੰਗ::;\n",
+            "    ਰੱਖ b = ਰੰਗ::ਲਾ;\n",
+            "    ਰੱਖ c = ਡੱਬਾ<ਪੂਰਨ੩੨>::;\n",
+            "    ਰੱਖ d = ਡੱਬਾ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>::;\n",
+            "    ਰੱਖ e = ਅਣਜਾਣ::;\n",
+            "    ਰੱਖ f = ਚੋਣਵਾਂ::;\n",
+            "    ਵਾਪਸ ੧;\n",
+            "}\n"
+        );
+        let uri = "file:///variant-complete.nirmal";
+        let mut server = initialized();
+        open(&mut server, uri, source);
+        let items = completion_at(&mut server, uri, source, "ਰੰਗ::;", 0, 5);
+        let labels: Vec<&str> = items.iter().map(|(label, _, _)| label.as_str()).collect();
+        assert_eq!(labels, vec!["ਲਾਲ", "ਹਰਾ"]);
+        // EnumMember kind (20) with the hover signature as
+        // detail, payload included.
+        assert_eq!(items[0].1, "20");
+        assert_eq!(items[0].2, "ਰੰਗ::ਲਾਲ");
+        assert_eq!(items[1].2, "ਰੰਗ::ਹਰਾ(ਪੂਰਨ੩੨)");
+        // A typed prefix filters the variants.
+        assert_eq!(
+            completion_labels(&mut server, uri, source, "ਰੰਗ::ਲਾ;", 0, 7),
+            vec!["ਲਾਲ"]
+        );
+        // Generic enum variants, with the type-argument
+        // count checked exactly as hover checks it.
+        assert_eq!(
+            completion_labels(&mut server, uri, source, "ਡੱਬਾ<ਪੂਰਨ੩੨>::;", 0, 14),
+            vec!["ਭਰਿਆ", "ਖਾਲੀਰੂਪ"]
+        );
+        assert!(completion_labels(
+            &mut server,
+            uri,
+            source,
+            "ਡੱਬਾ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>::;",
+            0,
+            22
+        )
+        .is_empty());
+        // Unknown enum and a built-in enum with no source
+        // declaration fail closed.
+        assert!(completion_labels(&mut server, uri, source, "ਅਣਜਾਣ::;", 0, 7).is_empty());
+        assert!(completion_labels(&mut server, uri, source, "ਚੋਣਵਾਂ::;", 0, 8).is_empty());
+    }
+
+    #[test]
+    fn module_member_completion_public_only() {
+        // An imported sibling module offers its public
+        // function/struct/enum items (never the private
+        // function), its enum's variants after a second
+        // `::`, and the fields of its qualified struct type.
+        let dir = TempDir::new("module-complete");
+        dir.write(
+            "math.nirmal",
+            concat!(
+                "ਮੋਡੀਊਲ ਗਣਿਤ;\n",
+                "ਜਨਤਕ ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {\n",
+                "    ਵਾਪਸ ਅ + ਬ;\n",
+                "}\n",
+                "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n",
+                "ਚੋਣ ਰੰਗ { ਲਾਲ, ਹਰਾ }\n",
+                "ਕੰਮ ਲੁਕਿਆ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ੧; }\n"
+            ),
+        );
+        let main = concat!(
+            "ਮੋਡੀਊਲ ਪਰਖ;\n",
+            "ਵਰਤ ਗਣਿਤ;\n",
+            "ਕੰਮ ਮੁੱਖ(p: ਗਣਿਤ::ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ a = ਗਣਿਤ::;\n",
+            "    ਰੱਖ b = ਗਣਿਤ::ਜੋ;\n",
+            "    ਰੱਖ c = ਗਣਿਤ::ਰੰਗ::;\n",
+            "    ਵਾਪਸ p.;\n",
+            "}\n"
+        );
+        let main_uri = dir.uri("main.nirmal");
+        let mut server = initialized();
+        open(&mut server, &main_uri, main);
+        let items = completion_at(&mut server, &main_uri, main, "ਗਣਿਤ::;", 0, 6);
+        let labels: Vec<&str> = items.iter().map(|(label, _, _)| label.as_str()).collect();
+        assert_eq!(labels, vec!["ਜੋੜ", "ਬਿੰਦੂ", "ਰੰਗ"]);
+        assert!(!labels.contains(&"ਲੁਕਿਆ"), "{labels:?}");
+        // Function/struct/enum kinds with signatures.
+        let kinds: Vec<&str> = items.iter().map(|(_, kind, _)| kind.as_str()).collect();
+        assert_eq!(kinds, vec!["3", "22", "13"]);
+        assert_eq!(items[0].2, "ਜਨਤਕ ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨");
+        // A typed prefix filters module items too.
+        assert_eq!(
+            completion_labels(&mut server, &main_uri, main, "ਗਣਿਤ::ਜੋ;", 0, 8),
+            vec!["ਜੋੜ"]
+        );
+        assert_eq!(
+            completion_labels(&mut server, &main_uri, main, "ਗਣਿਤ::ਰੰਗ::;", 0, 11),
+            vec!["ਲਾਲ", "ਹਰਾ"]
+        );
+        assert_eq!(
+            completion_labels(&mut server, &main_uri, main, "p.;", 0, 2),
+            vec!["x", "y"]
+        );
+        // The own module offers its items without an import,
+        // private functions included.
+        let own = concat!(
+            "ਮੋਡੀਊਲ ਪਰਖ;\n",
+            "ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਰਖ::; }\n"
+        );
+        let own_uri = dir.uri("own.nirmal");
+        open(&mut server, &own_uri, own);
+        assert_eq!(
+            completion_labels(&mut server, &own_uri, own, "ਪਰਖ::;", 0, 5),
+            vec!["ਜੋੜ", "ਮੁੱਖ"]
+        );
+        // Without the import the sibling module offers
+        // nothing, and a qualifier that is both an imported
+        // module and a local enum is ambiguous: empty.
+        let no_import = concat!(
+            "ਮੋਡੀਊਲ ਪਰਖ;\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗਣਿਤ::; }\n"
+        );
+        let no_import_uri = dir.uri("no-import.nirmal");
+        open(&mut server, &no_import_uri, no_import);
+        assert!(completion_labels(
+            &mut server,
+            &no_import_uri,
+            no_import,
+            "ਗਣਿਤ::;",
+            0,
+            6
+        )
+        .is_empty());
+        let ambiguous = concat!(
+            "ਮੋਡੀਊਲ ਪਰਖ;\n",
+            "ਵਰਤ ਗਣਿਤ;\n",
+            "ਚੋਣ ਗਣਿਤ { ਲਾਲ }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗਣਿਤ::; }\n"
+        );
+        let ambiguous_uri = dir.uri("ambiguous.nirmal");
+        open(&mut server, &ambiguous_uri, ambiguous);
+        assert!(completion_labels(
+            &mut server,
+            &ambiguous_uri,
+            ambiguous,
+            "ਗਣਿਤ::;",
+            0,
+            6
+        )
+        .is_empty());
+        // A bare struct/enum type declared in a unique
+        // sibling file carries its fields/variants into
+        // completion, as it does into hover/definition.
+        let dir = TempDir::new("module-complete-bare");
+        dir.write(
+            "lib.nirmal",
+            concat!(
+                "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n",
+                "ਚੋਣ ਰੰਗ { ਲਾਲ, ਹਰਾ }\n"
+            ),
+        );
+        let bare = concat!(
+            "ਕੰਮ ਮੁੱਖ(p: ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ a = ਰੰਗ::;\n",
+            "    ਵਾਪਸ p.;\n",
+            "}\n"
+        );
+        let bare_uri = dir.uri("main.nirmal");
+        open(&mut server, &bare_uri, bare);
+        assert_eq!(
+            completion_labels(&mut server, &bare_uri, bare, "ਰੰਗ::;", 0, 5),
+            vec!["ਲਾਲ", "ਹਰਾ"]
+        );
+        assert_eq!(
+            completion_labels(&mut server, &bare_uri, bare, "p.;", 0, 2),
+            vec!["x", "y"]
+        );
+    }
+
 }
