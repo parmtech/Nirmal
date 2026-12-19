@@ -540,7 +540,7 @@ pub fn emit_module_with_options(
                     i,
                     f.params.iter().map(|(_, t)| *t).collect::<Vec<_>>(),
                     f.result,
-                    symbol(&f.name, i),
+                    symbol(&f.name),
                 ),
             )
         })
@@ -630,7 +630,7 @@ pub fn emit_module_with_options(
     let drop_fns: HashMap<u8, String> = functions
         .iter()
         .enumerate()
-        .filter_map(|(i, f)| f.drop_for.map(|index| (index, symbol(&f.name, i))))
+        .filter_map(|(i, f)| f.drop_for.map(|index| (index, symbol(&f.name))))
         .collect();
     let mut texts = TextSupport::default();
     for (id, f) in functions.iter().enumerate() {
@@ -731,7 +731,7 @@ pub fn emit_module_with_options(
         writeln!(
             ir,
             "  %result = call i32 @{}()\n  ret i32 %result\n}}",
-            symbol(&functions[id].name, id)
+            symbol(&functions[id].name)
         )
         .unwrap();
     }
@@ -771,7 +771,7 @@ pub fn emit_module_with_options(
             writeln!(
                 ir,
                 "  call void @{}({})\n  ret void\n}}",
-                symbol(&f.name, id),
+                symbol(&f.name),
                 args.join(", ")
             )
             .unwrap();
@@ -780,7 +780,7 @@ pub fn emit_module_with_options(
                 ir,
                 "  %result = call {} @{}({})\n  ret {} %result\n}}",
                 ty(f.result),
-                symbol(&f.name, id),
+                symbol(&f.name),
                 args.join(", "),
                 ty(f.result)
             )
@@ -879,17 +879,15 @@ impl fmt::Display for Value {
 
 type Signatures<'a> = HashMap<&'a str, (usize, Vec<Ty>, Ty, String)>;
 
-/// Stable link symbol (v0.5-20): a qualified ਮੋਡੀਊਲ::ਕੰਮ name maps
-/// to hex of its UTF-8 bytes, identical in every object that
-/// declares or defines it, so separate compilation links like
-/// whole-program. Unqualified names keep the index symbol.
-fn symbol(name: &str, id: usize) -> String {
-    if name.contains("::") {
-        let hex: String = name.bytes().map(|b| format!("{b:02x}")).collect();
-        format!("nirmal_x{hex}")
-    } else {
-        format!("nirmal_fn_{id}")
-    }
+/// Stable link symbol (v0.5-20, Phase 2): every function name —
+/// qualified ਮੋਡੀਊਲ::ਕੰਮ or not — maps to hex of its UTF-8 bytes,
+/// identical in every object that declares or defines it and
+/// independent of declaration order, so separate compilation links
+/// like whole-program. The provisional index symbol `nirmal_fn_N`
+/// is gone; renaming a function is the only way its symbol changes.
+fn symbol(name: &str) -> String {
+    let hex: String = name.bytes().map(|b| format!("{b:02x}")).collect();
+    format!("nirmal_x{hex}")
 }
 type Arrays<'a> = HashMap<&'a str, (usize, usize, Ty)>; // symbol index, cells, element type
 type LoopTargets = Option<(usize, usize, usize)>; // condition, exit, scope depth
@@ -1603,7 +1601,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 ir,
                 "\ndeclare {} @{}({}) noredzone nounwind",
                 ty(f.result),
-                symbol(&f.name, id),
+                symbol(&f.name),
                 params.join(", ")
             )
             .unwrap();
@@ -1629,7 +1627,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             ir,
             "\ndefine {linkage}{cc}{} @{}({}) noredzone nounwind {{\nbb0:",
             ty(f.result),
-            symbol(&f.name, id),
+            symbol(&f.name),
             args.join(", ")
         )
         .unwrap();
@@ -1821,7 +1819,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     // immediately, exactly once (v0.4-16).
                     if let Ty::Struct(index) = value.0 {
                         if let Some(drop_id) = self.drop_fns.get(&index) {
-                            self.line(format!("call void @nirmal_fn_{drop_id}({value})"));
+                            self.line(format!("call void @{drop_id}({value})"));
                         }
                     }
                 }
@@ -3738,7 +3736,7 @@ mod tests {
         let ir = emit(&fs, None).unwrap();
         // i8 arithmetic is i8, u64 division is udiv i64, isize is i64.
         assert!(
-            ir.contains("define i8 @nirmal_fn_0(i8 %arg0, i64 %arg1, i64 %arg2)"),
+            ir.contains("define i8 @nirmal_x66(i8 %arg0, i64 %arg1, i64 %arg2)"),
             "{ir}"
         );
         assert!(ir.contains("@llvm.uadd.with.overflow.i8(i8"), "{ir}");
@@ -3782,7 +3780,7 @@ mod tests {
         .unwrap();
         let ir = emit(&fs, None).unwrap();
         assert!(
-            ir.contains("define i32 @nirmal_fn_0(float %arg0, double %arg1, i32 %arg2)"),
+            ir.contains("define i32 @nirmal_x66(float %arg0, double %arg1, i32 %arg2)"),
             "{ir}"
         );
         assert!(ir.contains("fmul float"), "{ir}");
@@ -3812,7 +3810,7 @@ mod tests {
         .unwrap();
         let ir = emit(&fs, Some("ਮੁੱਖ")).unwrap();
         assert!(
-            ir.contains("define internal void @nirmal_fn_0(ptr %arg0)"),
+            ir.contains("define internal void @nirmal_x62756d70(ptr %arg0)"),
             "{ir}"
         );
         assert!(ir.contains("load ptr, ptr %slot"), "{ir}");
@@ -3974,7 +3972,17 @@ mod tests {
         assert!(!ir.contains("@main"));
         let hosted = emit(&fs, Some("ਮੁੱਖ")).unwrap();
         assert!(hosted.contains("define i32 @nirmal_entry() noredzone nounwind"));
-        assert!(hosted.contains("call i32 @nirmal_fn_1()"));
+        assert!(hosted.contains("call i32 @nirmal_xe0a8aee0a981e0a9b1e0a896()"));
+        // Phase 2 stable symbols: declaration order must not change
+        // any function's link symbol (no index in the name).
+        let reversed = parse(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ32 { ਵਾਪਸ ਜੋੜ(41); }\n                        ਕੰਮ ਜੋੜ(x: ਪੂਰਨ32) -> ਪੂਰਨ32 { ਵਾਪਸ x + 1; }",
+        )
+        .unwrap();
+        let ir2 = emit(&reversed, Some("ਮੁੱਖ")).unwrap();
+        assert!(ir2.contains("call i32 @nirmal_xe0a8aee0a981e0a9b1e0a896()"), "{ir2}");
+        assert!(ir2.contains("@nirmal_xe0a89ce0a98be0a99c(i32"), "{ir2}");
+        assert!(!ir2.contains("nirmal_fn_"), "{ir2}");
     }
 
     #[test]
