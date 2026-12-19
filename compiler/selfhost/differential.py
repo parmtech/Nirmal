@@ -3096,6 +3096,21 @@ def main():
         "raw-drop-addr": "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\nਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {}\n" + M % "ਬਦਲ a=ਸਾਧਨ{ਮੁੱਲ:42}; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਸਾਧਨ=&ਬਦਲ a; } ਵਾਪਸ 42;",
         "raw-struct-immutable-mut": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n" + M % "ਰੱਖ b=ਬਿੰਦੂ{x:42}; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ=&ਬਦਲ b; } ਵਾਪਸ 42;",
         "raw-struct-arith-outside-unsafe": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\nਕੰਮ ਅੱਗੇ(p: *ਬਿੰਦੂ) -> *ਬਿੰਦੂ { ਵਾਪਸ p+1; }\n" + M % "ਰੱਖ q: *ਬਿੰਦੂ=ਅੱਗੇ(ਖਾਲੀਪਤਾ); ਵਾਪਸ 42;",
+        # v0.12-38 ਜਾਂਚਬਦਲੀ pointer cast: exclusive raw
+        # <-> exclusive raw ate exclusive raw <->
+        # ਕੁਦਰਤੀਆਕਾਰ, sirf unsafe vich match; unsafe-bahar,
+        # shared source/target, i64 forge, ptr->i32,
+        # droppable inner, bina-context dono-reject.
+        "ptr-cast-struct": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n" + M % "ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮>=ਯਾਦਵੰਡ(8); ਮਿਲਾਨ r { ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q: *ਬਦਲ ਬਿੰਦੂ=ਜਾਂਚਬਦਲੀ(p); *q=ਬਿੰਦੂ{x:40,y:2}; ਰੱਖ v=*q; ਰੱਖ raw: *ਬਦਲ ਕੁਦਰਤੀ੮=ਜਾਂਚਬਦਲੀ(q); ਯਾਦਛੱਡੋ(raw); ਵਾਪਸ v.x+v.y; } } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 1; } }",
+        "ptr-cast-text": M % "ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮>=ਯਾਦਵੰਡ(16); ਮਿਲਾਨ r { ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q: *ਬਦਲ ਲਿਖਤ=ਜਾਂਚਬਦਲੀ(p); *q=\"ਪੰ\"; ਰੱਖ u=*q; ਰੱਖ raw: *ਬਦਲ ਕੁਦਰਤੀ੮=ਪਰਖਬਦਲੀ(q); ਯਾਦਛੱਡੋ(raw); ਜੇ ਲੰਬਾਈ(u)!=6 { ਵਾਪਸ 1; } ਵਾਪਸ 42; } } ਕੁਝਨਹੀਂ => { ਵਾਪਸ 2; } }",
+        "ptr-cast-usize": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n" + M % "ਬਦਲ b=ਬਿੰਦੂ{x:40,y:2}; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ=&ਬਦਲ b; ਰੱਖ bits: ਕੁਦਰਤੀਆਕਾਰ=ਜਾਂਚਬਦਲੀ(p); ਜੇ bits==0 { ਵਾਪਸ 1; } ਰੱਖ q: *ਬਦਲ ਬਿੰਦੂ=ਜਾਂਚਬਦਲੀ(bits); ਰੱਖ v=*q; ਵਾਪਸ v.x+v.y; }",
+        "ptr-cast-outside-unsafe": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\nਕੰਮ ਬਦਲੋ(p: *ਬਦਲ ਕੁਦਰਤੀ੮) -> *ਬਦਲ ਬਿੰਦੂ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); }\n" + M % "ਰੱਖ q: *ਬਦਲ ਬਿੰਦੂ=ਬਦਲੋ(ਖਾਲੀਪਤਾ); ਵਾਪਸ 42;",
+        "ptr-cast-shared-source": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n" + M % "ਰੱਖ p: *ਬਿੰਦੂ=ਖਾਲੀਪਤਾ; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q: *ਬਦਲ ਬਿੰਦੂ=ਜਾਂਚਬਦਲੀ(p); } ਵਾਪਸ 42;",
+        "ptr-cast-shared-target": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n" + M % "ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ=ਖਾਲੀਪਤਾ; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q: *ਬਿੰਦੂ=ਜਾਂਚਬਦਲੀ(p); } ਵਾਪਸ 42;",
+        "ptr-cast-i64-forge": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n" + M % "ਰੱਖ n: ਪੂਰਨ੬੪=0; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q: *ਬਦਲ ਬਿੰਦੂ=ਜਾਂਚਬਦਲੀ(n); } ਵਾਪਸ 42;",
+        "ptr-cast-ptr-to-i32": "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }\n" + M % "ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ=ਖਾਲੀਪਤਾ; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ n: ਪੂਰਨ੩੨=ਜਾਂਚਬਦਲੀ(p); } ਵਾਪਸ 42;",
+        "ptr-cast-drop-inner": "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ }\nਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {}\n" + M % "ਰੱਖ p: *ਬਦਲ ਕੁਦਰਤੀ੮=ਖਾਲੀਪਤਾ; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q: *ਬਦਲ ਸਾਧਨ=ਜਾਂਚਬਦਲੀ(p); } ਵਾਪਸ 42;",
+        "ptr-cast-no-context": M % "ਰੱਖ p: *ਬਦਲ ਕੁਦਰਤੀ੮=ਖਾਲੀਪਤਾ; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q=ਜਾਂਚਬਦਲੀ(p); } ਵਾਪਸ 42;",
     }
     bor_reject = {"mut-use-after-move", "mut-shared-conflict",
                   "shared-then-mut", "mut-two",
@@ -3200,7 +3215,14 @@ def main():
                   "raw-struct-return-addr", "raw-drop-addr",
                   "raw-struct-immutable-mut",
                   "raw-struct-arith-outside-unsafe",
-                  "raw-struct-ptr-upgrade"}
+                  "raw-struct-ptr-upgrade",
+                  "ptr-cast-outside-unsafe",
+                  "ptr-cast-shared-source",
+                  "ptr-cast-shared-target",
+                  "ptr-cast-i64-forge",
+                  "ptr-cast-ptr-to-i32",
+                  "ptr-cast-drop-inner",
+                  "ptr-cast-no-context"}
     def _synth_bor_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item

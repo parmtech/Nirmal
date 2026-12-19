@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 178 cases): **172 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 179 cases): **173 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -24,13 +24,24 @@ keys not claimed); keys not claimed); text/struct Vec extension (v0.12-30):
 raw-storage-copy resizing ਵਧਦੀਸੂਚੀ<T> for ਲਿਖਤ/struct T
 recorded blocked at v0.12-30 (scalar-only pointers/storage,
 no cast, ਜਾਂਚਬਦਲੀ numeric-only — bits unreachable; the
-pointer half is lifted by v0.12-36 below, struct storage
-and pointer cast still block the resizing form), bounded
+pointer half is lifted by v0.12-36 below and the cast
+by v0.12-38, struct storage still absent), bounded
 alternative landed instead: chunked ਵੱਡੀਸੂਚੀ<T> cap-256
 by-value for copyable text/struct T (droppable T
 checker-rejected) plus concrete resizing ਲਿਖਤਵਧਦੀਸੂਚੀ
-over [ਲਿਖਤ; 8192] storage; resizing generic struct Vec
-and droppable elements not claimed. Resizing generic HashMap
+over [ਲਿਖਤ; 8192] storage; droppable elements not
+claimed. Resizing generic struct/text Vec
+ਪਤਾਵਧਦੀਸੂਚੀ<T> landed (v0.12-38, CI pending): ਜਾਂਚਬਦਲੀ
+pointer cast (exclusive raw <-> exclusive raw,
+exclusive raw <-> ਕੁਦਰਤੀਆਕਾਰ, unsafe-only, checker+
+LLVM+emitter parity) turns ਯਾਦਵੰਡ's *ਬਦਲ ਕੁਦਰਤੀ੮ into
+*ਬਦਲ T; 16-instance handle API mirroring scalar
+ਵਧਦੀਸੂਚੀ<T>, cap 4 doubling whole-value copy,
+fail-closed invalid/wrong-size-T/double-free/full-table,
+droppable/ਸੀਬਣਤਰ/ਚੋਣ T checker-rejected. Backing is
+hosted ਯਾਦਵੰਡ allocation, not the static heap, so no
+freestanding/kernel claim for this form; resizing
+text/struct HashMap still not claimed. Resizing generic HashMap
 ਵਧਦੀਨਕਸ਼ਾ<K, V> (integer/ਅੱਖਰ scalar key/value over
 heap cells, doubling resize+rehash, tombstones,
 fail-closed) plus bounded text-key ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>
@@ -251,7 +262,9 @@ Not scoped out — CI can prove these, they stay Phase 2 work:
   &ਬਣਤਰ/&ਲਿਖਤ haje vi reject), checker+LLVM+emitter parity
   differential synthetic cases naal (known_gap=0), fixture
   raw-aggregate-pointer exit 42. C ABI aggregate/text raw
-  pointer, native parity, resizing generic Vec/HashMap
+  pointer ate native parity claim nahi; resizing generic
+  struct/text Vec v0.12-38 vich ਪਤਾਵਧਦੀਸੂਚੀ<T> naal
+  aaya (upar vekho), resizing text/struct HashMap haje
   claim nahi.
   Reborrow (C05, syntax PROPOSED): &*r / &ਬਦਲ *r child borrow,
   parent suspended while child lives, shared+shared coexist,

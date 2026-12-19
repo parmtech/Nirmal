@@ -14,7 +14,11 @@
 // concrete resizing ਲਿਖਤਵਧਦੀਸੂਚੀ, and slice 6 the
 // resizing generic ਵਧਦੀਨਕਸ਼ਾ<K, V> HashMap (integer/ਅੱਖਰ
 // scalar key/value over heap cells) plus the bounded
-// text-key ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> HashMap (docs/ALLOC-LIB.md).
+// text-key ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> HashMap, and slice 7 the
+// resizing ਪਤਾਵਧਦੀਸੂਚੀ<T> for plain-struct/text T over
+// ਯਾਦਵੰਡ allocation + the v0.12-38 pointer cast (that
+// form is hosted-allocation backed, not freestanding;
+// docs/ALLOC-LIB.md).
 // Every failure is explicit ਝੂਠ/-1, never a trap or a guessed
 // handle. Spellings PROPOSED.
 ਮੋਡੀਊਲ ਵੰਡਘਰ;
@@ -367,11 +371,10 @@
 // Fixed capacity 16, stored by value in the struct: no
 // heap, no allocation, freestanding-safe. The resizing
 // heap Vec for integer/ਅੱਖਰ scalar T is ਵਧਦੀਸੂਚੀ<T> in
-// slice 3 below (ਆਕਾਰ(T) landed v0.12-24); a resizing Vec
-// of text/struct/droppable T remains blocked (no *T for
-// non-scalar T, no pointer cast from ਯਾਦਵੰਡ's *ਬਦਲ ਕੁਦਰਤੀ੮,
-// no array fields, no &ਬਦਲ struct), recorded in
-// docs/ALLOC-LIB.md, not guessed around.
+// slice 3 below (ਆਕਾਰ(T) landed v0.12-24); the resizing
+// Vec of plain-struct/text T is ਪਤਾਵਧਦੀਸੂਚੀ<T> in slice 7
+// (v0.12-38, allocation-backed), and droppable T remains
+// rejected in every form (docs/ALLOC-LIB.md).
 // Value semantics: every mutating operation takes the
 // ਸੂਚੀ<T> by value and returns the updated value; the
 // argument is unchanged. Full/out-of-range/corrupt-count
@@ -960,8 +963,10 @@
 // aggregates cannot nest by value, here transitively
 // through the chunk), so no element destructor is
 // skipped or run twice; destructor-correct droppable
-// elements and a resizing generic struct Vec remain
-// not claimed. ਲਿਖਤ elements are borrowed views in
+// elements remain not claimed, and a resizing generic
+// struct Vec was not claimed at this slice. Update
+// (v0.12-38): it lands as ਪਤਾਵਧਦੀਸੂਚੀ<T> in slice 7
+// below; this slice's forms are unchanged. ਲਿਖਤ elements are borrowed views in
 // both containers: the view is copied, the text bytes
 // are never owned, freed or written by the container,
 // and a popped/cleared/freed slot's stale view copy is
@@ -1842,4 +1847,178 @@
     ਜੇ !ਵਧਦੀਨਕਸ਼ਾਠੀਕ<K, V>(h) { ਵਾਪਸ ਝੂਠ; }
     ਵਧਨਕਸ਼ਾਚਾਲੂ[h] = 0;
     ਵਾਪਸ ਵੰਡਛੱਡੋ(ਵਧਨਕਸ਼ਾਥਾਂ[h]);
+}
+
+// ---- Resizing struct/text Vec: ਪਤਾਵਧਦੀਸੂਚੀ<T> (slice 7, v0.12-38) ----
+// The resizing generic Vec for plain-ਬਣਤਰ / ਲਿਖਤ T that
+// slice 5 recorded blocked. Two compiler pieces unblock
+// it: *ਬਦਲ T for plain-struct/text T (v0.12-36) and the
+// ਜਾਂਚਬਦਲੀ pointer cast (v0.12-38: exclusive raw <->
+// exclusive raw and exclusive raw <-> ਕੁਦਰਤੀਆਕਾਰ,
+// unsafe-only), which turns ਯਾਦਵੰਡ's ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮>
+// into *ਬਦਲ T, casts back for ਯਾਦਛੱਡੋ, and stores the
+// address bits in scalar handle-table storage (no
+// [raw pointer; N] storage exists). Handle API mirrors
+// the scalar ਵਧਦੀਸੂਚੀ<T> (slice 3), which is unchanged:
+// 16 instances, handle = index (-1 on failure), initial
+// capacity 4, doubling resize with whole-value copy.
+// Backing store is ਯਾਦਵੰਡ/ਯਾਦਛੱਡੋ allocation (hosted
+// malloc lowering), not the static heap, so this form is
+// NOT freestanding-safe and makes no kernel claim; the
+// scalar/bounded forms above keep that property.
+// Element T: a plain (non-droppable, non-ਸੀਬਣਤਰ) ਬਣਤਰ
+// or ਲਿਖਤ; scalar T also type-checks through the same
+// *ਬਦਲ T shape but the scalar ਵਧਦੀਸੂਚੀ<T> is the claimed
+// scalar form. A droppable (ਸਫਾਈ) or ਸੀਬਣਤਰ T is
+// rejected by the checker at instantiation (the *ਬਦਲ T
+// result/parameter types validate the inner, v0.12-36),
+// and ਚੋਣ/reference/ਖਾਲੀ/ਕੰਮਪਤਾ/ਡੀਐਮਏ T has no raw
+// pointer form at all, so no element destructor is ever
+// skipped or run twice; destructor-correct droppable
+// elements are not claimed. Elements are copied whole by
+// value on push/set/resize/get: a ਲਿਖਤ element or a
+// ਲਿਖਤ/raw-pointer struct field is a borrowed view /
+// address copy, never owned, freed or written through
+// by the container, and the caller keeps the referent
+// alive. A popped/cleared/freed slot's stale copy is
+// unreachable through this API.
+// Fail closed, never a trap or a guessed handle: every
+// operation validates the handle (range, active, stored
+// address non-null, stored element size == ਆਕਾਰ(T),
+// capacity a power of two >= 4 whose byte size fits
+// PTRDIFF_MAX, 0 <= length <= capacity), so an invalid,
+// freed, size-mismatched-T or corrupt handle is explicit
+// ਝੂਠ/-1/fallback and a failed push (allocation failure
+// or capacity ceiling) leaves the Vec unchanged and
+// usable. A same-size different T is misuse, as in
+// slice 3: it reinterprets whole values but can never
+// read/write out of bounds. Freed handles may be reused
+// (same discipline as ਵੈਕ), so a stale handle can alias a
+// later Vec. Spellings PROPOSED.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪਤਾਵਧਪਤਾ: [ਕੁਦਰਤੀਆਕਾਰ; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪਤਾਵਧਲੰਬਾਈ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪਤਾਵਧਸਮਰੱਥਾ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪਤਾਵਧਮਾਪ: [ਕੁਦਰਤੀਆਕਾਰ; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪਤਾਵਧਚਾਲੂ: [ਪੂਰਨ੩੨; 16];
+
+// Allocate cap elements of T, or ਖਾਲੀਪਤਾ (invalid cap,
+// byte size above PTRDIFF_MAX, or ਯਾਦਵੰਡ failure). The
+// size check runs before the multiplication, so the
+// byte count can neither overflow nor wrap.
+ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਵੰਡੋ<T>(cap: ਪੂਰਨ੩੨) -> *ਬਦਲ T {
+    ਜੇ cap <= 0 { ਵਾਪਸ ਖਾਲੀਪਤਾ; }
+    ਰੱਖ capu: ਕੁਦਰਤੀਆਕਾਰ = ਜਾਂਚਬਦਲੀ(cap);
+    ਜੇ capu > 9223372036854775807 / ਆਕਾਰ(T) { ਵਾਪਸ ਖਾਲੀਪਤਾ; }
+    ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(ਆਕਾਰ(T) * capu);
+    ਮਿਲਾਨ r {
+        ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); } }
+        ਕੁਝਨਹੀਂ => { ਵਾਪਸ ਖਾਲੀਪਤਾ; }
+    }
+}
+// Address bits for the handle table, and back. Both
+// casts are the v0.12-38 unsafe-only pointer form; the
+// table only ever holds bits this module stored.
+ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਬਿੱਟ<T>(p: *ਬਦਲ T) -> ਕੁਦਰਤੀਆਕਾਰ {
+    ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); }
+}
+ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਪਤਾ<T>(h: ਪੂਰਨ੩੨) -> *ਬਦਲ T {
+    ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(ਪਤਾਵਧਪਤਾ[h]); }
+}
+ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<T>(p: *ਬਦਲ T) {
+    ਅਸੁਰੱਖਿਅਤ {
+        ਰੱਖ q: *ਬਦਲ ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(p);
+        ਯਾਦਛੱਡੋ(q);
+    }
+}
+ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਠੀਕ<T>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ h < 0 || h >= 16 || ਪਤਾਵਧਚਾਲੂ[h] != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਪਤਾਵਧਪਤਾ[h] == 0 || ਪਤਾਵਧਮਾਪ[h] != ਆਕਾਰ(T) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਪਤਾਵਧਸਮਰੱਥਾ[h] < 4 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਪਤਾਵਧਸਮਰੱਥਾ[h] & (ਪਤਾਵਧਸਮਰੱਥਾ[h] - 1) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ capu: ਕੁਦਰਤੀਆਕਾਰ = ਜਾਂਚਬਦਲੀ(ਪਤਾਵਧਸਮਰੱਥਾ[h]);
+    ਜੇ capu > 9223372036854775807 / ਆਕਾਰ(T) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਪਤਾਵਧਲੰਬਾਈ[h] >= 0 && ਪਤਾਵਧਲੰਬਾਈ[h] <= ਪਤਾਵਧਸਮਰੱਥਾ[h];
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਬਣਾਓ<T>() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h = 0;
+    ਜਦਤੱਕ h < 16 && ਪਤਾਵਧਚਾਲੂ[h] == 1 { h = h + 1; }
+    ਜੇ h >= 16 { ਵਾਪਸ -1; }
+    ਰੱਖ p = ਪਤਾਵਧਦੀਸੂਚੀਵੰਡੋ<T>(4);
+    ਜੇ p == ਖਾਲੀਪਤਾ { ਵਾਪਸ -1; }
+    ਪਤਾਵਧਪਤਾ[h] = ਪਤਾਵਧਦੀਸੂਚੀਬਿੱਟ<T>(p);
+    ਪਤਾਵਧਲੰਬਾਈ[h] = 0;
+    ਪਤਾਵਧਸਮਰੱਥਾ[h] = 4;
+    ਪਤਾਵਧਮਾਪ[h] = ਆਕਾਰ(T);
+    ਪਤਾਵਧਚਾਲੂ[h] = 1;
+    ਵਾਪਸ h;
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਗਿਣਤੀ<T>(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਪਤਾਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਪਤਾਵਧਲੰਬਾਈ[h];
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਸਮਰੱਥਾਗਿਣਤੀ<T>(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਪਤਾਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਪਤਾਵਧਸਮਰੱਥਾ[h];
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਪਾਓ<T>(h: ਪੂਰਨ੩੨, v: T) -> ਤਰਕ {
+    ਜੇ !ਪਤਾਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਪਤਾਵਧਲੰਬਾਈ[h] >= ਪਤਾਵਧਸਮਰੱਥਾ[h] {
+        // Full: double, or fail closed unchanged at the
+        // capacity ceiling / on allocation failure.
+        ਜੇ ਪਤਾਵਧਸਮਰੱਥਾ[h] > 536870911 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ ਨਵੀਂਸਮਰੱਥਾ = ਪਤਾਵਧਸਮਰੱਥਾ[h] * 2;
+        ਰੱਖ ਨਵਾਂਪਤਾ = ਪਤਾਵਧਦੀਸੂਚੀਵੰਡੋ<T>(ਨਵੀਂਸਮਰੱਥਾ);
+        ਜੇ ਨਵਾਂਪਤਾ == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ ਪੁਰਾਣਾਪਤਾ = ਪਤਾਵਧਦੀਸੂਚੀਪਤਾ<T>(h);
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ਪਤਾਵਧਲੰਬਾਈ[h] {
+            ਅਸੁਰੱਖਿਅਤ { *(ਨਵਾਂਪਤਾ + i) = *(ਪੁਰਾਣਾਪਤਾ + i); }
+            i = i + 1;
+        }
+        ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<T>(ਪੁਰਾਣਾਪਤਾ);
+        ਪਤਾਵਧਪਤਾ[h] = ਪਤਾਵਧਦੀਸੂਚੀਬਿੱਟ<T>(ਨਵਾਂਪਤਾ);
+        ਪਤਾਵਧਸਮਰੱਥਾ[h] = ਨਵੀਂਸਮਰੱਥਾ;
+    }
+    ਰੱਖ p = ਪਤਾਵਧਦੀਸੂਚੀਪਤਾ<T>(h);
+    ਅਸੁਰੱਖਿਅਤ { *(p + ਪਤਾਵਧਲੰਬਾਈ[h]) = v; }
+    ਪਤਾਵਧਲੰਬਾਈ[h] = ਪਤਾਵਧਲੰਬਾਈ[h] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਹੈ<T>(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਪਤਾਵਧਦੀਸੂਚੀਠੀਕ<T>(h) && i >= 0 && i < ਪਤਾਵਧਲੰਬਾਈ[h];
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਲਓ<T>(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, fallback: T) -> T {
+    ਜੇ !ਪਤਾਵਧਦੀਸੂਚੀਹੈ<T>(h, i) { ਵਾਪਸ fallback; }
+    ਰੱਖ p = ਪਤਾਵਧਦੀਸੂਚੀਪਤਾ<T>(h);
+    ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ *(p + i); }
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਰੱਖੋ<T>(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, v: T) -> ਤਰਕ {
+    ਜੇ !ਪਤਾਵਧਦੀਸੂਚੀਹੈ<T>(h, i) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ p = ਪਤਾਵਧਦੀਸੂਚੀਪਤਾ<T>(h);
+    ਅਸੁਰੱਖਿਅਤ { *(p + i) = v; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਕੱਢੋ<T>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਪਤਾਵਧਦੀਸੂਚੀਠੀਕ<T>(h) || ਪਤਾਵਧਲੰਬਾਈ[h] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਪਤਾਵਧਲੰਬਾਈ[h] = ਪਤਾਵਧਲੰਬਾਈ[h] - 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਸਾਫ਼<T>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਪਤਾਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ ਝੂਠ; }
+    ਪਤਾਵਧਲੰਬਾਈ[h] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Free is exact: the slot is deactivated and the address
+// cleared before the allocation is released, so double
+// free / use-after-free / wrong-size T is explicit ਝੂਠ.
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਛੱਡੋ<T>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਪਤਾਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ p = ਪਤਾਵਧਦੀਸੂਚੀਪਤਾ<T>(h);
+    ਪਤਾਵਧਚਾਲੂ[h] = 0;
+    ਪਤਾਵਧਪਤਾ[h] = 0;
+    ਪਤਾਵਧਲੰਬਾਈ[h] = 0;
+    ਪਤਾਵਧਸਮਰੱਥਾ[h] = 0;
+    ਪਤਾਵਧਮਾਪ[h] = 0;
+    ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<T>(p);
+    ਵਾਪਸ ਸੱਚ;
 }

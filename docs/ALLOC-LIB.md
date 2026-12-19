@@ -277,8 +277,12 @@ struct local, whole-value dereference and pointer
 arithmetic now exist with emitter parity — but there is
 still no cast from `ਯਾਦਵੰਡ`'s `*ਬਦਲ ਕੁਦਰਤੀ੮` to `*ਬਦਲ T`,
 no `[struct; N]` storage and no safe `&ਬਦਲ T` reference,
-so a resizing generic struct/text Vec is still not
-claimed and needs its own slice. Checker test
+so a resizing generic struct/text Vec was still not
+claimed and needed its own slice. Update (v0.12-38, CI
+pending): that slice landed — the `ਜਾਂਚਬਦਲੀ` pointer
+cast plus allocation-backed `ਪਤਾਵਧਦੀਸੂਚੀ<T>` (slice 7
+below); `[struct; N]` storage and safe `&ਬਦਲ T` remain
+absent and unclaimed. Checker test
 `alloc_chunked_vec_and_text_resize_blocker` now pins the
 remaining negatives (`[ਬਿੰਦੂ; 4]` storage rejected;
 `[ਲਿਖਤ; 4]` storage valid; the pointer spellings valid).
@@ -480,3 +484,112 @@ droppable value, ਲਿਖਤ key and ਲਿਖਤ value rejected for
 the resizing form; text keys with struct/text value
 valid and droppable value rejected for the bounded
 form). Slice-6 CI result pending; no pass claimed here.
+
+## Pointer cast + resizing struct/text Vec ਪਤਾਵਧਦੀਸੂਚੀ<T> (slice 7, v0.12-38)
+
+The slice-5 blocker is lifted by two compiler pieces.
+First, `*ਬਦਲ T` for plain-struct/ਲਿਖਤ T (v0.12-36).
+Second, the `ਜਾਂਚਬਦਲੀ` (alias `ਪਰਖਬਦਲੀ`) pointer cast
+(v0.12-38): exclusive raw pointer <-> exclusive raw
+pointer and exclusive raw pointer <-> `ਕੁਦਰਤੀਆਕਾਰ`,
+**unsafe-only**, target type from context and never
+guessed — the smallest form that turns `ਯਾਦਵੰਡ`'s
+`ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮>` into `*ਬਦਲ T`, casts back for
+`ਯਾਦਛੱਡੋ` (which still takes only `*ਬਦਲ ਕੁਦਰਤੀ੮`; the
+cast back is explicit, never implicit), and stores
+address bits in scalar handle-table storage (no
+`[raw pointer; N]` storage exists). Fail closed:
+outside `ਅਸੁਰੱਖਿਅਤ { }` every pointer pair rejects;
+shared `*T` neither casts nor is produced, so no
+shared-to-exclusive upgrade hides in a cast; no other
+integer width (`ਪੂਰਨ੬੪`, `ਪੂਰਨ੩੨`, …) forges or
+receives an address; a droppable (ਸਫਾਈ) or ਸੀਬਣਤਰ
+inner on either side rejects exactly as at a
+raw-pointer declaration (v0.12-36). The cast proves
+nothing about liveness/alignment/bounds — those stay
+the unsafe caller's obligations. Checker, LLVM
+lowering (raw->raw is a plain-`ptr` retag no-op,
+address forms are `ptrtoint`/`inttoptr` at native
+width) and the self-hosted emitter agree; differential
+`ptr-cast-struct`/`ptr-cast-text`/`ptr-cast-usize`
+match and `ptr-cast-outside-unsafe`/`shared-source`/
+`shared-target`/`i64-forge`/`ptr-to-i32`/`drop-inner`/
+`no-context` are dono-reject (known_gap=0; emitter
+parity is claimed for the cast cases, lib/alloc module
+compilation by the emitter is not, as before).
+
+`ਪਤਾਵਧਦੀਸੂਚੀ<T>` in `lib/alloc/alloc.nirmal`: resizing
+generic Vec for plain-ਬਣਤਰ / ਲਿਖਤ T. Handle API
+mirrors the scalar `ਵਧਦੀਸੂਚੀ<T>` (slice 3, unchanged):
+16 instances, handle = index (-1 on failure), initial
+capacity 4, doubling resize with whole-value copy.
+API: `ਪਤਾਵਧਦੀਸੂਚੀਬਣਾਓ<T>()`, `ਪਤਾਵਧਦੀਸੂਚੀਪਾਓ<T>`,
+`ਪਤਾਵਧਦੀਸੂਚੀਲਓ<T>(h, i, fallback)`,
+`ਪਤਾਵਧਦੀਸੂਚੀਹੈ<T>`, `ਪਤਾਵਧਦੀਸੂਚੀਰੱਖੋ<T>`,
+`ਪਤਾਵਧਦੀਸੂਚੀਕੱਢੋ<T>`, `ਪਤਾਵਧਦੀਸੂਚੀਸਾਫ਼<T>`,
+`ਪਤਾਵਧਦੀਸੂਚੀਗਿਣਤੀ<T>`,
+`ਪਤਾਵਧਦੀਸੂਚੀਸਮਰੱਥਾਗਿਣਤੀ<T>`, `ਪਤਾਵਧਦੀਸੂਚੀਛੱਡੋ<T>`.
+Spellings PROPOSED. Backing store is
+`ਯਾਦਵੰਡ`/`ਯਾਦਛੱਡੋ` allocation (hosted `malloc`
+lowering), not the static heap, so this form is **not
+freestanding-safe** and makes no kernel claim; the
+scalar/bounded forms above keep that property. The
+byte size `capacity * ਆਕਾਰ(T)` is checked against
+`PTRDIFF_MAX` before multiplying, so it can neither
+overflow nor wrap.
+
+- Element T: a plain (non-droppable, non-ਸੀਬਣਤਰ)
+  ਬਣਤਰ or ਲਿਖਤ. Scalar T also type-checks through the
+  same `*ਬਦਲ T` shape, but scalar `ਵਧਦੀਸੂਚੀ<T>` is the
+  claimed scalar form. A droppable or ਸੀਬਣਤਰ T is
+  rejected by the checker at instantiation (the
+  `*ਬਦਲ T` helper parameter/result types validate the
+  inner), and ਚੋਣ/reference/ਖਾਲੀ/ਕੰਮਪਤਾ/ਡੀਐਮਏ T has
+  no raw-pointer form at all, so no element destructor
+  is ever skipped or run twice; destructor-correct
+  droppable elements are not claimed.
+- Elements are copied whole by value on
+  push/set/resize/get. A ਲਿਖਤ element, or a ਲਿਖਤ /
+  raw-pointer struct field, is a borrowed view /
+  address copy: the container never owns, frees or
+  writes through it, and the caller keeps the referent
+  alive. A popped/cleared/freed slot's stale copy is
+  unreachable through this API.
+- Fail closed, never a trap or a guessed handle: every
+  operation validates the handle (range, active, stored
+  address non-null, stored element size == `ਆਕਾਰ(T)`,
+  capacity a power of two >= 4 whose byte size fits
+  `PTRDIFF_MAX`, `0 <= length <= capacity`), so an
+  invalid, freed, size-mismatched-T or corrupt handle
+  is explicit ਝੂਠ/-1/fallback; out-of-range get/set,
+  pop on empty, allocation failure, the capacity
+  ceiling and a full 16-instance handle table are
+  likewise explicit, with the Vec unchanged and usable
+  on a failed push. Free is exact (slot deactivated and
+  address cleared before release): double free and
+  use-after-free are ਝੂਠ. A same-size different T is
+  misuse, as in slice 3: it reinterprets whole values
+  but can never read/write out of bounds. Freed handles
+  may be reused (same discipline as ਵੈਕ), so a stale
+  handle can alias a later Vec.
+- Not claimed: resizing text/struct HashMap (slice 6
+  forms unchanged), `[struct; N]` storage, safe
+  `&ਬਦਲ T` references, C ABI for the cast/Vec, native
+  parity, and any speed claim.
+
+Tests: `alloc_test.nirmal` cases 341–405 (ਬਿੰਦੂ resize
+to 1000 with set/pop/clear/repush and instance
+isolation, ਲਿਖਤ resize to 1000 alternating texts,
+nested struct-with-text-field past capacity 4,
+wrong-size-T/invalid-handle fail-closed with the Vec
+unchanged, double-free/use-after-free, freed-slot
+reuse, full 16-instance table with the 17th create
+explicit -1), checker test
+`v01238_pointer_cast_and_resizing_vec_shape` (allocation
+cast to struct/text and the generic `*ਬਦਲ T` miniature
+valid; outside-unsafe, shared source/target, i64
+forge, pointer-to-i32, text-value, droppable/ਸੀਬਣਤਰ
+inner, no-context, arity and free-of-struct-pointer
+rejects), LLVM test `v01238_pointer_cast_lowering`,
+differential `ptr-cast-*` cases above. Slice-7 CI
+result pending; no pass claimed here.

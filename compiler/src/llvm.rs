@@ -3134,6 +3134,28 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     /// out-of-range int-to-int narrowing (E70) trap.
     fn convert(&mut self, value: Value, target: Ty) -> Value {
         let from = value.0;
+        // v0.12-38 pointer cast (checker: exclusive raw <->
+        // exclusive raw, exclusive raw <-> ਕੁਦਰਤੀਆਕਾਰ,
+        // unsafe-only). Raw pointers are plain native ptr, so
+        // raw->raw is a no-op retag; the address forms are
+        // ptrtoint/inttoptr at native width. No trap: the
+        // cast proves nothing, the unsafe caller owns the
+        // obligations.
+        if from.is_raw() && target.is_raw() {
+            return Value(target, value.1);
+        }
+        if from.is_raw() && target == Ty::Usize {
+            return Value(
+                target,
+                self.temp(format!("ptrtoint {value} to i64")),
+            );
+        }
+        if from == Ty::Usize && target.is_raw() {
+            return Value(
+                target,
+                self.temp(format!("inttoptr i64 {} to ptr", value.1)),
+            );
+        }
         if from.is_float() && target.is_int() {
             let (signed, width) = target.int_info().unwrap();
             // Truncation toward zero: valid iff lo-1 < x < hi+1, with
@@ -5842,6 +5864,41 @@ mod tests {
         assert!(ir.contains("inttoptr i64"), "{ir}");
         let plain = emit(&parse("ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }").unwrap(), None).unwrap();
         assert!(!plain.contains("malloc"), "{plain}");
+    }
+
+    #[test]
+    fn v01238_pointer_cast_lowering() {
+        // v0.12-38: *ਬਦਲ ਕੁਦਰਤੀ੮ -> *ਬਦਲ ਬਿੰਦੂ is a no-op
+        // retag (plain ptr), address bits round-trip through
+        // ptrtoint/inttoptr, cast back feeds ਯਾਦਛੱਡੋ.
+        let m = crate::parser::parse_module(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }
+             ਕੰਮ f(n: ਕੁਦਰਤੀਆਕਾਰ) -> ਪੂਰਨ੩੨ {
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(n);
+                 ਮਿਲਾਨ r {
+                     ਕੁਝ(p) => {
+                         ਅਸੁਰੱਖਿਅਤ {
+                             ਰੱਖ q: *ਬਦਲ ਬਿੰਦੂ = ਜਾਂਚਬਦਲੀ(p);
+                             *q = ਬਿੰਦੂ { x: 40, y: 2 };
+                             ਰੱਖ bits: ਕੁਦਰਤੀਆਕਾਰ = ਜਾਂਚਬਦਲੀ(q);
+                             ਰੱਖ back: *ਬਦਲ ਬਿੰਦੂ = ਜਾਂਚਬਦਲੀ(bits);
+                             ਰੱਖ v = *back;
+                             ਰੱਖ raw: *ਬਦਲ ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(back);
+                             ਯਾਦਛੱਡੋ(raw);
+                             ਵਾਪਸ v.x + v.y;
+                         }
+                     }
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; }
+                 }
+             }",
+        )
+        .unwrap();
+        let ir = emit_module(&m.functions, &m.storage, &m.structs, &m.enums, None, &[]).unwrap();
+        assert!(ir.contains("ptrtoint ptr"), "{ir}");
+        assert!(ir.contains("inttoptr i64"), "{ir}");
+        assert!(ir.contains("call void @free(ptr"), "{ir}");
+        // Whole-value struct store through the cast pointer.
+        assert!(ir.contains("%nirmal_struct_0 = type { i32, i32 }"), "{ir}");
     }
 
     #[test]

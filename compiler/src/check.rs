@@ -150,7 +150,10 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
 /// alias layer. The target type comes from context (annotation,
 /// assignment, return, argument, operand) and is never guessed: without
 /// context the call is rejected. Failure traps, like safe overflow,
-/// until ਨਤੀਜਾ (Result, v0.5) can carry it as a value.
+/// until ਨਤੀਜਾ (Result, v0.5) can carry it as a value. v0.12-38 adds
+/// the pointer form: exclusive raw pointer <-> exclusive raw
+/// pointer and exclusive raw pointer <-> ਕੁਦਰਤੀਆਕਾਰ, unsafe-only
+/// (see pointer_cast_allowed); every other pointer pair rejects.
 pub(crate) fn is_checked_conversion(name: &str) -> bool {
     matches!(name, "ਜਾਂਚਬਦਲੀ" | "ਪਰਖਬਦਲੀ")
 }
@@ -1163,6 +1166,27 @@ pub(crate) fn conversion_allowed(from: Ty, to: Ty) -> bool {
     (from.is_float() && (to.is_int() || to.is_float()))
         || (from.is_int() && (to.is_int() || to.is_float() || to == Ty::Char))
         || (from == Ty::Char && to.is_int())
+        || pointer_cast_allowed(from, to)
+}
+
+/// v0.12-38 pointer cast pairs for ਜਾਂਚਬਦਲੀ, the smallest form
+/// that unblocks a resizing generic Vec: ਯਾਦਵੰਡ's
+/// *ਬਦਲ ਕੁਦਰਤੀ੮ <-> *ਬਦਲ T (plain-struct/ਲਿਖਤ/scalar T, the
+/// v0.12-36 inners), the reverse cast back for ਯਾਦਛੱਡੋ, and
+/// *ਬਦਲ T <-> ਕੁਦਰਤੀਆਕਾਰ so a handle table can store the
+/// address in scalar module storage (no [raw pointer; N]
+/// storage exists). Exclusive pointers only: a shared *T can
+/// neither be cast nor produced, so no shared-to-exclusive
+/// upgrade hides in a cast, and no other integer width can
+/// forge or receive an address. The cast itself proves
+/// nothing about liveness/alignment/bounds, so the checker
+/// requires ਅਸੁਰੱਖਿਅਤ for every pointer pair.
+pub(crate) fn pointer_cast_allowed(from: Ty, to: Ty) -> bool {
+    let from_raw = matches!(from, Ty::RawExclusive(_));
+    let to_raw = matches!(to, Ty::RawExclusive(_));
+    (from_raw && to_raw)
+        || (from_raw && to == Ty::Usize)
+        || (from == Ty::Usize && to_raw)
 }
 
 impl Builtin {
@@ -3299,6 +3323,17 @@ impl<'a> Body<'a> {
                         ));
                     }
                     let from = self.expr(&args[0])?;
+                    if pointer_cast_allowed(from, target) {
+                        // v0.12-38: reinterpretation is an unsafe
+                        // obligation, and a droppable/ਸੀਬਣਤਰ inner
+                        // on either side fails closed exactly as
+                        // at a raw-pointer declaration (v0.12-36).
+                        self.require_unsafe(
+                            "ਜਾਂਚਬਦਲੀ pointer cast (raw pointer reinterpretation)",
+                        )?;
+                        validate_raw_inner(from, self.structs)?;
+                        validate_raw_inner(target, self.structs)?;
+                    }
                     if !conversion_allowed(from, target) {
                         return Err(format!(
                             "type mismatch for ਜਾਂਚਬਦਲੀ: cannot convert {} to {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
@@ -5622,6 +5657,118 @@ mod tests {
         reject(
             "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f() -> *ਬਦਲ ਬਿੰਦੂ { ਬਦਲ b = ਬਿੰਦੂ { x: 1 }; ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ &ਬਦਲ b; } }",
             "returning a reference to local",
+        );
+    }
+
+    #[test]
+    fn v01238_pointer_cast_and_resizing_vec_shape() {
+        // v0.12-38: ਜਾਂਚਬਦਲੀ pointer form. Exclusive raw
+        // <-> exclusive raw and exclusive raw <->
+        // ਕੁਦਰਤੀਆਕਾਰ, unsafe-only, target from context.
+        // This is the cast ਯਾਦਵੰਡ (*ਬਦਲ ਕੁਦਰਤੀ੮) -> *ਬਦਲ T
+        // and back for ਯਾਦਛੱਡੋ, plus address bits for a
+        // handle table in scalar storage.
+        valid(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(16); \
+                 ਮਿਲਾਨ r { \
+                     ਕੁਝ(p) => { \
+                         ਅਸੁਰੱਖਿਅਤ { \
+                             ਰੱਖ q: *ਬਦਲ ਬਿੰਦੂ = ਜਾਂਚਬਦਲੀ(p); \
+                             *q = ਬਿੰਦੂ { x: 40, y: 2 }; \
+                             ਰੱਖ bits: ਕੁਦਰਤੀਆਕਾਰ = ਜਾਂਚਬਦਲੀ(q); \
+                             ਰੱਖ back: *ਬਦਲ ਬਿੰਦੂ = ਜਾਂਚਬਦਲੀ(bits); \
+                             ਰੱਖ v = *back; \
+                             ਰੱਖ raw: *ਬਦਲ ਕੁਦਰਤੀ੮ = ਪਰਖਬਦਲੀ(back); \
+                             ਯਾਦਛੱਡੋ(raw); \
+                             ਵਾਪਸ v.x + v.y; \
+                         } \
+                     } \
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } \
+                 } }",
+        );
+        // Text inner and scalar inner cast the same way;
+        // the generic miniature is the lib/alloc
+        // ਪਤਾਵਧਦੀਸੂਚੀ<T> allocation shape.
+        valid(
+            "ਕੰਮ ਵੰਡੋ<T>(n: ਕੁਦਰਤੀਆਕਾਰ) -> *ਬਦਲ T { \
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(n); \
+                 ਮਿਲਾਨ r { \
+                     ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); } } \
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ ਖਾਲੀਪਤਾ; } \
+                 } } \
+             ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ a: *ਬਦਲ ਬਿੰਦੂ = ਵੰਡੋ<ਬਿੰਦੂ>(4); \
+                 ਰੱਖ b: *ਬਦਲ ਲਿਖਤ = ਵੰਡੋ<ਲਿਖਤ>(16); \
+                 ਜੇ a == ਖਾਲੀਪਤਾ || b == ਖਾਲੀਪਤਾ { ਵਾਪਸ 0; } \
+                 ਵਾਪਸ 42; }",
+        );
+        // Outside unsafe every pointer pair rejects.
+        for bad in [
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਦਲ ਕੁਦਰਤੀ੮) -> *ਬਦਲ ਬਿੰਦੂ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); }",
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਦਲ ਬਿੰਦੂ) -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); }",
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(n: ਕੁਦਰਤੀਆਕਾਰ) -> *ਬਦਲ ਬਿੰਦੂ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(n); }",
+        ] {
+            reject(bad, "outside unsafe");
+        }
+        // Shared pointers neither cast nor are produced: no
+        // shared-to-exclusive upgrade through a cast.
+        for bad in [
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q: *ਬਦਲ ਬਿੰਦੂ = ਜਾਂਚਬਦਲੀ(p); } }",
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਦਲ ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q: *ਬਿੰਦੂ = ਜਾਂਚਬਦਲੀ(p); } }",
+            "ਕੰਮ f(p: *ਪੂਰਨ੩੨) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ n: ਕੁਦਰਤੀਆਕਾਰ = ਜਾਂਚਬਦਲੀ(p); } }",
+            "ਕੰਮ f(n: ਕੁਦਰਤੀਆਕਾਰ) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(n); } }",
+        ] {
+            reject(bad, "cannot convert");
+        }
+        // No other integer width forges or receives an
+        // address; text/struct values do not convert.
+        for bad in [
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(n: ਪੂਰਨ੬੪) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ = ਜਾਂਚਬਦਲੀ(n); } }",
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਦਲ ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ n: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(p); } }",
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਦਲ ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ n: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(p); } }",
+            "ਕੰਮ f(t: ਲਿਖਤ) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਲਿਖਤ = ਜਾਂਚਬਦਲੀ(t); } }",
+        ] {
+            reject(bad, "cannot convert");
+        }
+        // Droppable / ਸੀਬਣਤਰ inners fail closed on either
+        // side of the cast, exactly as at a declaration;
+        // this is what rejects a droppable Vec element T.
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਕੰਮ ਵੰਡੋ<T>(n: ਕੁਦਰਤੀਆਕਾਰ) -> *ਬਦਲ T { \
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(n); \
+                 ਮਿਲਾਨ r { \
+                     ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); } } \
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ ਖਾਲੀਪਤਾ; } \
+                 } } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ a: *ਬਦਲ ਸਾਧਨ = ਵੰਡੋ<ਸਾਧਨ>(4); \
+                 ਵਾਪਸ 42; }",
+            "plain ਬਣਤਰ",
+        );
+        reject(
+            "ਸੀਬਣਤਰ ਜੋੜੀ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ f(p: *ਬਦਲ ਕੁਦਰਤੀ੮) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q: *ਬਦਲ ਜੋੜੀ = ਜਾਂਚਬਦਲੀ(p); } }",
+            "plain ਬਣਤਰ",
+        );
+        // Target is never guessed and arity is exact.
+        reject(
+            "ਕੰਮ f(p: *ਬਦਲ ਕੁਦਰਤੀ੮) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q = ਜਾਂਚਬਦਲੀ(p); } }",
+            "never guessed",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਬਦਲ ਕੁਦਰਤੀ੮) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q: *ਬਦਲ ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(p, p); } }",
+            "wrong argument count",
+        );
+        // ਯਾਦਛੱਡੋ itself still takes only *ਬਦਲ ਕੁਦਰਤੀ੮:
+        // the cast back is explicit, never implicit.
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਦਲ ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { ਯਾਦਛੱਡੋ(p); } }",
+            "type mismatch",
         );
     }
 

@@ -5,6 +5,32 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Pointer cast + resizing struct/text Vec (v0.12-38, CI
+  pending): `ਜਾਂਚਬਦਲੀ` (alias `ਪਰਖਬਦਲੀ`) gains the
+  pointer form — exclusive raw pointer <-> exclusive
+  raw pointer and exclusive raw pointer <->
+  `ਕੁਦਰਤੀਆਕਾਰ`, unsafe-only (`ਅਸੁਰੱਖਿਅਤ { }`), target
+  type from context, never guessed. Shared pointers
+  neither cast nor are produced (no shared-to-exclusive
+  upgrade), no other integer width forges or receives
+  an address, and droppable/ਸੀਬਣਤਰ inners fail closed
+  on either side. Checker, LLVM lowering (plain-`ptr`
+  retag, `ptrtoint`/`inttoptr`) and self-hosted emitter
+  parity (differential `ptr-cast-*` accept/reject
+  cases, known_gap=0). On top of it, lib/alloc slice 7
+  `ਪਤਾਵਧਦੀਸੂਚੀ<T>` (spellings PROPOSED): resizing
+  generic Vec for plain-ਬਣਤਰ/ਲਿਖਤ T, 16-instance
+  handle API mirroring scalar `ਵਧਦੀਸੂਚੀ<T>`
+  (`ਪਤਾਵਧਦੀਸੂਚੀਬਣਾਓ/ਪਾਓ/ਲਓ/ਹੈ/ਰੱਖੋ/ਕੱਢੋ/ਸਾਫ਼/ਗਿਣਤੀ/
+  ਸਮਰੱਥਾਗਿਣਤੀ/ਛੱਡੋ<T>`), initial capacity 4, doubling
+  resize with whole-value copy over `ਯਾਦਵੰਡ` allocation,
+  fail-closed invalid/freed/wrong-size-T/corrupt
+  handle, out-of-range, allocation failure and full
+  handle table; droppable/ਸੀਬਣਤਰ/ਚੋਣ T is
+  checker-rejected. Backing is hosted allocation, not
+  the static heap: no freestanding/kernel claim for
+  this form, and resizing text/struct HashMap, C ABI
+  and native parity are not claimed.
 - Owned text capture spawn `ਸੌਂਪਚਲਾਓਲਿਖਤ(ਕੰਮ, text)`
   (alias `ਮੁੱਲਚਲਾਓਲਿਖਤ`, spellings PROPOSED): one
   owned `ਲਿਖਤ` byte copy heap-boxed (i32 length +
