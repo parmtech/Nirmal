@@ -3455,17 +3455,12 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             };
             debug_assert!(asm_template(template).is_some());
             if template == "rdtsc" {
-                let pair = self.temp(
-                    "call { i32, i32 } asm sideeffect \"rdtsc\", \"=a,=d\"()".to_string(),
-                );
-                let lo = self.temp(format!("extractvalue {{ i32, i32 }} {pair}, 0"));
-                let hi = self.temp(format!("extractvalue {{ i32, i32 }} {pair}, 1"));
-                let lo64 = self.temp(format!("zext i32 {lo} to i64"));
-                let hi64 = self.temp(format!("zext i32 {hi} to i64"));
-                let shifted = self.temp(format!("shl i64 {hi64}, 32"));
                 return Value(
                     Ty::U64,
-                    self.temp(format!("or i64 {shifted}, {lo64}")),
+                    self.temp(
+                        "call i64 asm sideeffect \"rdtsc; shl $$32, %%rdx; or %%rdx, %%rax\", \"=a,~{rdx}\"()"
+                            .to_string(),
+                    ),
                 );
             }
             let clobber = if template == "pause" { "" } else { "~{memory}" };
