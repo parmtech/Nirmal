@@ -396,6 +396,141 @@ mod linux {
         }
     }
 
+    fn cabi_case(sel: &str) {
+        // C ABI (docs/C-ABI-DESIGN.md): C caller -> Nirmal
+        // callee for ਤਰਕ (_Bool), ਲਿਖਤ ({ptr,i32} borrowed),
+        // C-layout aggregates <=16B (register classes) and
+        // >16B (MEMORY), at -O0/-O2. Reverse: Nirmal caller
+        // -> C callee aggregate via ਬਾਹਰੀ declaration.
+        let dir = TempDir::new();
+        let input = dir.0.join("cabi.nirmal");
+        fs::write(
+            &input,
+            "ਸੀਬਣਤਰ ਜੋੜੀ { x: ਪੂਰਨ੩੨, y: ਦਸ਼ਮਲਵ੬੪ }\n\
+             ਸੀਬਣਤਰ ਵੱਡਾ { a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪, c: ਪੂਰਨ੬੪ }\n\
+             ਕੰਮ ਉਲਟਾ(v: ਤਰਕ) -> ਤਰਕ { ਵਾਪਸ !v; }\n\
+             ਕੰਮ ਲੰਬਾਈਜਾਂਚ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s); }\n\
+             ਕੰਮ ਸੁਨੇਹਾ() -> ਲਿਖਤ { ਵਾਪਸ \"ਨਿਰਮਲ\"; }\n\
+             ਕੰਮ ਜੋੜੀਜੋੜ(p: ਜੋੜੀ) -> ਪੂਰਨ੩੨ { ਜੇ p.y > 1.5 { ਵਾਪਸ p.x + 2; } ਵਾਪਸ p.x; }\n\
+             ਕੰਮ ਜੋੜੀਬਣਾਓ(x: ਪੂਰਨ੩੨) -> ਜੋੜੀ { ਵਾਪਸ ਜੋੜੀ { x: x, y: 2.5 }; }\n\
+             ਕੰਮ ਵੱਡਾਜੋੜ(p: ਵੱਡਾ) -> ਪੂਰਨ੬੪ { ਵਾਪਸ p.a + p.b + p.c; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let caller = dir.0.join("caller.c");
+        fs::write(
+            &caller,
+            r#"
+#include <stdint.h>
+#include <stdbool.h>
+#include <string.h>
+struct text { const char *ptr; int32_t len; };
+struct pair { int32_t x; double y; };
+extern _Bool nirmal_export_flip(_Bool);
+extern int32_t nirmal_export_textlen(struct text);
+extern struct text nirmal_export_msg(void);
+extern int32_t nirmal_export_pairsum(struct pair);
+extern struct pair nirmal_export_makepair(int32_t);
+int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
+    if (sel == 1 && nirmal_export_flip(true) != false) return 1;
+    if (sel == 1 && nirmal_export_flip(false) != true) return 2;
+    struct text t = {"hello", 5};
+    if (sel == 2 && nirmal_export_textlen(t) != 5) return 3;
+    struct text empty = {0, 0};
+    if (sel == 2 && nirmal_export_textlen(empty) != 0) return 4;
+    struct text m = sel == 3 ? nirmal_export_msg() : t;
+    if (sel == 3 && (m.len != 15 || memcmp(m.ptr, "\xe0\xa8\xa8\xe0\xa8\xbf\xe0\xa8\xb0\xe0\xa8\xae\xe0\xa8\xb2", 15) != 0)) return 5;
+    struct pair p = {40, 2.5};
+    if (sel == 4 && nirmal_export_pairsum(p) != 42) return 6;
+    struct pair q = sel == 5 ? nirmal_export_makepair(40) : p;
+    if (sel == 5 && (q.x != 40 || q.y != 2.5)) return 7;
+    return 42;
+}
+"#,
+        )
+        .unwrap();
+        for opt in ["-O0", "-O2"] {
+            let object = dir.0.join(format!("cabi{opt}.o"));
+            success(
+                Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                    .arg("emit-obj")
+                    .arg(&input)
+                    .args([
+                        "--export", "ਉਲਟਾ=flip",
+                        "--export", "ਲੰਬਾਈਜਾਂਚ=textlen",
+                        "--export", "ਸੁਨੇਹਾ=msg",
+                        "--export", "ਜੋੜੀਜੋੜ=pairsum",
+                        "--export", "ਜੋੜੀਬਣਾਓ=makepair",
+                        opt, "-o",
+                    ])
+                    .arg(&object),
+            );
+            let program = dir.0.join(format!("cabi-caller{opt}"));
+            success(
+                Command::new("cc")
+                    .arg(opt)
+                    .arg(&caller)
+                    .arg(&object)
+                    .arg("-o")
+                    .arg(&program),
+            );
+            let out = Command::new(&program).arg(sel).output().unwrap();
+            assert_eq!(
+                out.status.code(),
+                Some(42),
+                "cabi {opt} case {sel}: stdout={} stderr={}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+        // Negative: plain ਬਣਤਰ / enum exports stay rejected.
+        let bad = dir.0.join("bad.nirmal");
+        fs::write(
+            &bad,
+            "ਬਣਤਰ ਸਾਦਾ { x: ਪੂਰਨ੬੪ }\nਕੰਮ f(p: ਸਾਦਾ) -> ਪੂਰਨ੬੪ { ਵਾਪਸ p.x; }\n",
+        )
+        .unwrap();
+        let out = Command::new(env!("CARGO_BIN_EXE_nirmal"))
+            .arg("emit-ir")
+            .arg(&bad)
+            .args(["--export", "f=bad", "-o"])
+            .arg(dir.0.join("bad.ll"))
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "plain struct export must reject");
+        // >16B MEMORY aggregate: rejected until sret/byval
+        // lowering exists, never guessed.
+        let out = Command::new(env!("CARGO_BIN_EXE_nirmal"))
+            .arg("emit-ir")
+            .arg(&input)
+            .args(["--export", "ਵੱਡਾਜੋੜ=bigsum", "-o"])
+            .arg(dir.0.join("big.ll"))
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "MEMORY aggregate export must reject");
+    }
+
+    #[test]
+    fn cabi_bool_c_differential() {
+        cabi_case("1");
+    }
+    #[test]
+    fn cabi_text_in_c_differential() {
+        cabi_case("2");
+    }
+    #[test]
+    fn cabi_text_out_c_differential() {
+        cabi_case("3");
+    }
+    #[test]
+    fn cabi_pair_in_c_differential() {
+        cabi_case("4");
+    }
+    #[test]
+    fn cabi_pair_out_c_differential() {
+        cabi_case("5");
+    }
+
     #[test]
     fn separate_compilation_matches_whole_program() {
         // v0.5-20: compile each module to its own object (the
@@ -4722,7 +4857,7 @@ mod linux {
             r#"
 #include <stdint.h>
 extern int32_t nirmal_export_read(int32_t);
-int main(void) {
+int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
     const unsigned char expected[] = "ਨਿਰਮਲ ੧\nਖ਼ ਖ਼ 😀 // /* \\ \" \t\r";
     for (unsigned i = 0; i < sizeof expected - 1; ++i)
         if (nirmal_export_read(i) != expected[i]) return 1;
@@ -4800,7 +4935,7 @@ int main(void) {
             r#"
 #include <stdint.h>
 extern int32_t nirmal_export_boot_byte(int32_t);
-int main(void) {
+int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
     const int32_t values[] = {INT32_MIN, -70000, -1, 0, 1, 70000, INT32_MAX};
     for (unsigned i = 0; i < sizeof values / sizeof *values; ++i) {
         if (nirmal_export_boot_byte(values[i]) != -1 - values[i]) return i + 1;
@@ -4896,6 +5031,12 @@ fn export_validates_signatures_labels_and_flags_before_emission() {
     assert!(ir.contains("define double @nirmal_export_scaled(double %arg0)"), "{ir}");
     assert!(ir.contains("define i32 @nirmal_export_main_fn()"), "{ir}");
     assert!(ir.contains("define void @nirmal_export_unit(i32 %arg0)"), "{ir}");
+    // C ABI: ਤਰਕ exports as C _Bool (i8), never i1.
+    let ir = success(compile("emit-ir").args([
+        "--export", "flag=flag", "--export", "result=result",
+    ]));
+    assert!(ir.contains("define i32 @nirmal_export_flag(i8 %arg0)"), "{ir}");
+    assert!(ir.contains("define i8 @nirmal_export_result(i32 %arg0)"), "{ir}");
     assert!(ir.contains("ret void"), "{ir}");
     let reject = |action: &str, args: &[&str]| {
         let result = compile(action).args(args).output().unwrap();
@@ -4909,8 +5050,6 @@ fn export_validates_signatures_labels_and_flags_before_emission() {
     };
     for spec in [
         "missing=x",
-        "flag=x",
-        "result=x",
         "ਸੁਨੇਹਾ",
         "=x",
         "ਸੁਨੇਹਾ=",
