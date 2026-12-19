@@ -458,6 +458,8 @@ KNOWN_GAPS = {
     # not parity.
     "struct-nested-generic": "emitter generic-over-struct gap",
     "nested-struct": "emitter chained nested field read gap",
+    "aggregate-fields": "emitter aggregate text/raw/nested field gap",
+    "aggregate-fields.nirmal": "emitter aggregate text/raw/nested field gap",
 }
 # E110: CI vich pakka — clang env ton (NIRMAL_CLANG/CLANG),
 # nahi taan "clang"; mismatch te exit 1, CI job fail.

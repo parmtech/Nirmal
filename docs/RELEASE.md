@@ -4,10 +4,20 @@ Hun Nirmal **experimental** hai, stable release nahi. Eh file faisla
 tayyar rakhdi hai taan ke owner ik vaar vekh ke haan/naa keh sake.
 Release owner di marzi bina nahi hovegi.
 
+Versioning/stability policy Ramanpreet ne **2026-12-19 nu approve**
+kiti hai; published policy `docs/STABILITY.md` hai. Policy publish
+hona stable release da vaada nahi hai. `1.0.0` layi STABILITY.md
+mutabik **full conformance** lazmi hai — partial/deferred row,
+scoped-out samet, 1.0.0 nu rokda hai. C ABI stability source
+stability ton alag owner declaration hai.
+
 ## Hun di sach halat (2026-12-12)
 
-- Conformance: 127 covered / 7 partial / 1 deferred of 135
-  (`docs/CONFORMANCE.tsv`, STATUS.md sach hai).
+- Conformance (2026-12-19, policy merge ton baad):
+  142 covered / 6 partial / 0 deferred of 148
+  (`docs/CONFORMANCE.tsv`, STATUS.md sach hai). Policy row
+  v0.11-06 covered hai (owner approval 2026-12-19, PR #431
+  merged fb36ea7b, green CI).
 - Tests: cargo pass, native 22/22, shell 204, 48 QEMU boots PASS
   (worker reports; release vele dobara verify lazmi).
 - Bootstrap: emitter subset byte-identical sabit; poore compiler da
@@ -17,9 +27,9 @@ Release owner di marzi bina nahi hovegi.
 ## Release to pehla band karne wale hisse (finish-line)
 
 1. Cross-module generics band.
-2. Conformance 4 partial + 4 deferred: band karo, ja wajah likh ke
-   deferred rakho (v0.6-20 real MMIO, v0.7-12 locks, v0.7-20 O0/O2,
-   v0.10-07 negation corpus; v0.10-01/02/03/17 per-boli verification).
+2. Conformance saare partial band karo (STABILITY.md: 1.0.0 layi
+   koi partial/deferred nahi chalega): v0.6-20 real-device MMIO,
+   v0.10-01/02/03/07/17 per-boli native-speaker verification.
 3. Differential known-gap cases band (mismatch 0 barkarar).
 4. Per-boli native verification — asal bolan waleyaan ton check;
    eh sirf code naal poora nahi hunda.

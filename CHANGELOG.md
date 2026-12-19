@@ -1,0 +1,18 @@
+# Changelog
+
+All notable changes to Nirmal are recorded here, per
+`docs/STABILITY.md`. Nirmal is experimental; no version has
+been released yet, so everything below is unreleased.
+
+## Unreleased
+
+### Added
+
+- Versioning & stability policy (`docs/STABILITY.md`),
+  approved by Ramanpreet on 2026-12-19: semantic versioning,
+  deprecation/breaking-change rules, diagnostic-code
+  permanence, release evidence rules, and full-conformance
+  requirement for `1.0.0`. Publishing the policy is not a
+  stable-release declaration.
+- Hosted env/time/random/process hooks and `lib/std`
+  wrappers (conformance v0.12-07).
