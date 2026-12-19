@@ -102,6 +102,12 @@ jobs:
             cc "${flags[@]}" -DHOST_SHELL kernel/shell_test.c kernel/shell.c kernel/files.c kernel/build/words-$opt.o -o results/shell-sanitized
             results/shell-sanitized | tee -a results/shell.log
           done
+      - name: Debug compiler kernel behavior at O0 and O2 under emulator (v0.7-20)
+        run: |
+          cargo build --manifest-path compiler/Cargo.toml --offline --locked
+          NIRMALC=compiler/target/debug/nirmal NIRMAL_KERNEL_OUT=kernel/build-debug bash kernel/smoke.sh
+          grep -q '48 boots passed' kernel/build-debug/status.log
+          echo "v0.7-20 debug-compiler O0/O2 kernel: 48 boots passed" >> "$GITHUB_STEP_SUMMARY"
       - name: Summarize results and surface failure details
         if: always()
         run: |
@@ -109,7 +115,7 @@ jobs:
           import os, pathlib
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               for f in ("results/versions.txt", "results/debug.log", "results/release.log",
-                        "results/native.log", "results/bench.log", "results/greet.txt", "results/queue-check.log", "results/loader-check.log", "kernel/build/status.log", "kernel/build/scheduler-timing.txt",
+                        "results/native.log", "results/bench.log", "results/greet.txt", "results/queue-check.log", "results/loader-check.log", "kernel/build/status.log", "kernel/build-debug/status.log", "kernel/build/scheduler-timing.txt",
                         "results/files.log", "results/shell.log", "results/volume.log",
                         "kernel/build/shell-ram-O2.serial", "kernel/build/shell-recover-O2.serial", "kernel/build/shell-tree-reload-O2.serial",
                         "kernel/build/scheduler.csv", "kernel/build/SHA256SUMS"):
