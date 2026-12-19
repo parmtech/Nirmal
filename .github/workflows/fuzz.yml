@@ -1,0 +1,31 @@
+name: Nirmal fuzz
+on:
+  push:
+    paths: ['compiler/**', '.github/workflows/fuzz.yml']
+  pull_request:
+    paths: ['compiler/**', '.github/workflows/fuzz.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      RUSTUP_TOOLCHAIN: 1.88.0
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build release compiler
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+          cargo build --manifest-path compiler/Cargo.toml --offline --locked --release
+      - name: Fuzz parser/checker/emitter (deterministic seed, exact counts)
+        run: |
+          ulimit -c 0
+          python3 compiler/tests/fuzz_harness.py compiler/target/release/nirmal 2>&1 | tee fuzz.log
+          grep -E '^fuzz_seed=20261219 fuzz_cases=300 fuzz_actions=600 fuzz_bad=0$' fuzz.log >> "$GITHUB_STEP_SUMMARY"

@@ -53,6 +53,11 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
   file:line:akhar span/caret (checker errors samet, PR #12/#16 merged;
   `docs/DIAGNOSTICS.md`). Phase 2 corpus test har 22 code di
   reachability + Punjabi hint CI vich prove karda hai. Formatter/LSP agla kadam hai.
+- **Fuzz CI (Phase 2):** `.github/workflows/fuzz.yml` deterministic
+  seed 20261219, 300 case x check+emit-ir (token soup, mutated
+  fixtures, random bytes); panic/signal/timeout/rc>1 te fail,
+  exact `fuzz_cases=300 fuzz_bad=0` count summary vich. Generated
+  code execute nahi hunda.
 - **Benchmark pehla number** (`benchmarks/README.md`): 10M loop+fib28 run
   Nirmal 0.0122s / C 0.0111 / Rust 0.0112 / Zig 0.0165, binary 15,920 B
   sab to chhota, overflow trap on. Ik workload hai — wadda claim nahi. Teacher log: `docs/PERFORMANCE.md` (best/low + experiments).
