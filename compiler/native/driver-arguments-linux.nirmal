@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+// Stable NUL-terminated arguments for the freestanding Linux driver.
+ਬਾਹਰੀ ਕੰਮ arguments_map(length: ਪੂਰਨ੬੪) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਬਾਹਰੀ ਕੰਮ arguments_unmap(pointer: *ਬਦਲ ਕੁਦਰਤੀ੮, length: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ arguments_address(pointer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ arguments_pointer(address: ਪੂਰਨ੬੪) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਬਾਹਰੀ ਕੰਮ driver_self_exe(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, capacity: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ driver_store_pointer(vector: *ਬਦਲ ਕੁਦਰਤੀ੮, index: ਪੂਰਨ੩੨, value: *ਬਦਲ ਕੁਦਰਤੀ੮);
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ argument_bytes: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ argument_pointers: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ argument_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ argument_start: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ argument_end: [ਪੂਰਨ੩੨; 1];
+
+// Each arena reserves 8 MiB of address space and faults in pages on use.
+// Linux x86-64 caps the argv plus environment space below this. Using two
+// mappings keeps the character and vector addresses stable during assembly.
+ਕੰਮ prepare_arguments() -> ਤਰਕ {
+    ਜੇ argument_pointers[0] != 0 { ਵਾਪਸ ਸੱਚ; }
+    ਰੱਖ buffer = arguments_map(8388608);
+    ਜੇ buffer == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ vector = arguments_map(8388608);
+    ਜੇ vector == ਖਾਲੀਪਤਾ {
+        ਰੱਖ released = arguments_unmap(buffer, 8388608);
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ buffer_address = arguments_address(buffer);
+    argument_bytes[0] = buffer_address;
+    ਰੱਖ vector_address = arguments_address(vector);
+    argument_pointers[0] = vector_address;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ begin_argument(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, vector: *ਬਦਲ ਕੁਦਰਤੀ੮,
+                    start: ਪੂਰਨ੩੨, index: ਪੂਰਨ੩੨) {
+    ਅਸੁਰੱਖਿਅਤ {
+        ਰੱਖ first = buffer + start;
+        *first = 0;
+        driver_store_pointer(vector, index, first);
+    }
+    driver_store_pointer(vector, index + 1, ਖਾਲੀਪਤਾ);
+}
+
+ਜਨਤਕ ਕੰਮ nh_begin() -> ਪੂਰਨ੩੨ {
+    ਜੇ !prepare_arguments() { ਵਾਪਸ 1; }
+    ਰੱਖ index = argument_count[0];
+    ਬਦਲ start = 0;
+    ਜੇ index != 0 { start = argument_end[0] + 1; }
+    ਜੇ start >= 8388608 || index >= 1048575 { ਵਾਪਸ 1; }
+    ਰੱਖ bytes_address = argument_bytes[0];
+    ਰੱਖ vector_address = argument_pointers[0];
+    begin_argument(arguments_pointer(bytes_address), arguments_pointer(vector_address), start, index);
+    argument_start[0] = start;
+    argument_end[0] = start;
+    ਰੱਖ next = index + 1;
+    argument_count[0] = next;
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ append_argument(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, at: ਪੂਰਨ੩੨, byte: ਪੂਰਨ੩੨) {
+    ਅਸੁਰੱਖਿਅਤ {
+        ਰੱਖ pointer = buffer + at;
+        *pointer = ਜਾਂਚਬਦਲੀ(byte);
+        ਰੱਖ next = pointer + 1;
+        *next = 0;
+    }
+}
+
+ਜਨਤਕ ਕੰਮ nh_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ argument_count[0] == 0 || byte <= 0 || byte > 255 { ਵਾਪਸ 1; }
+    ਰੱਖ at = argument_end[0];
+    // The kernel's per-string limit includes its NUL terminator.
+    ਜੇ at == 8388607 || at - argument_start[0] == 131071 { ਵਾਪਸ 1; }
+    ਰੱਖ address = argument_bytes[0];
+    append_argument(arguments_pointer(address), at, byte);
+    ਰੱਖ next = at + 1;
+    argument_end[0] = next;
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ argument_byte(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, index: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਅਸੁਰੱਖਿਅਤ {
+        ਰੱਖ pointer = buffer + index;
+        ਵਾਪਸ ਜਾਂਚਬਦਲੀ(*pointer);
+    }
+}
+
+ਕੰਮ sibling_component(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ end == start { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ length = end - start;
+    ਜੇ length <= 2 && argument_byte(buffer, start) == 46 {
+        ਜੇ length == 1 || argument_byte(buffer, start + 1) == 46 { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਬਦਲ index = start;
+    ਜਦਤੱਕ index < end {
+        ਜੇ argument_byte(buffer, index) == 47 { ਵਾਪਸ ਝੂਠ; }
+        index = index + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ sibling_prefix(path: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ received = driver_self_exe(path, 4096);
+    ਜਦਤੱਕ received == -4 { received = driver_self_exe(path, 4096); } // EINTR
+    ਜੇ received <= 0 || received >= 4096 { ਵਾਪਸ -1; }
+    ਬਦਲ length: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(received);
+    ਜਦਤੱਕ length > 0 {
+        ਜੇ argument_byte(path, length - 1) == 47 { ਵਾਪਸ length; }
+        length = length - 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ prepend_sibling(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, path: *ਬਦਲ ਕੁਦਰਤੀ੮, width: ਪੂਰਨ੩੨,
+                    start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨) {
+    ਬਦਲ offset = end;
+    ਅਸੁਰੱਖਿਅਤ {
+        // The move overlaps. Copy from the existing terminator backwards.
+        ਜਦਤੱਕ offset >= start {
+            ਰੱਖ from = buffer + offset;
+            ਰੱਖ to = from + width;
+            *to = *from;
+            offset = offset - 1;
+        }
+        ਬਦਲ index = 0;
+        ਜਦਤੱਕ index < width {
+            ਰੱਖ from = path + index;
+            ਰੱਖ to = buffer + (start + index);
+            *to = *from;
+            index = index + 1;
+        }
+    }
+}
+
+ਜਨਤਕ ਕੰਮ nh_sibling() -> ਪੂਰਨ੩੨ {
+    ਜੇ argument_count[0] == 0 { ਵਾਪਸ 1; }
+    ਰੱਖ address = argument_bytes[0];
+    ਰੱਖ buffer = arguments_pointer(address);
+    ਰੱਖ start = argument_start[0];
+    ਰੱਖ end = argument_end[0];
+    ਜੇ !sibling_component(buffer, start, end) { ਵਾਪਸ 1; }
+    ਰੱਖ path = arguments_map(4096);
+    ਜੇ path == ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; }
+    ਰੱਖ width = sibling_prefix(path);
+    ਜੇ width <= 0 || width + end - start >= 4096 || end + width >= 8388608 {
+        ਰੱਖ released = arguments_unmap(path, 4096);
+        ਵਾਪਸ 1;
+    }
+    prepend_sibling(buffer, path, width, start, end);
+    ਰੱਖ released = arguments_unmap(path, 4096);
+    ਰੱਖ new_end = end + width;
+    argument_end[0] = new_end;
+    ਵਾਪਸ 0;
+}
+
+ਜਨਤਕ ਕੰਮ driver_arguments() -> *ਬਦਲ ਕੁਦਰਤੀ੮ {
+    ਜੇ argument_count[0] == 0 { ਵਾਪਸ ਖਾਲੀਪਤਾ; }
+    ਰੱਖ address = argument_pointers[0];
+    ਵਾਪਸ arguments_pointer(address);
+}
+
+ਜਨਤਕ ਕੰਮ driver_reset_arguments() {
+    ਰੱਖ empty = 0;
+    argument_count[0] = empty;
+    argument_start[0] = empty;
+    argument_end[0] = empty;
+}
