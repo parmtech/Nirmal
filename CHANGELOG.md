@@ -5,6 +5,22 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Self-hosted emitter reverse Nirmal->C aggregate
+  extern-call parity (v0.12-33): a classifiable
+  `ਸੀਬਣਤਰ` parameter/result in a `ਬਾਹਰੀ` declaration
+  is declared and called with the stage0 SysV form
+  (<=16B eightbyte coercion INTEGER `i64` / SSE
+  `double` through a zeroed 16-byte buffer, >16B
+  MEMORY `ptr byval` / hidden `ptr sret`), with
+  differential cabi-reverse evidence (same C callee,
+  stage0 and emitter IR, clang -O0/-O2, exit 42).
+  Unclassifiable `ਸੀਬਣਤਰ` extern shapes
+  (bool/text/raw/nested/empty/drop) fail closed in
+  the emitter as in the stage0 checker; plain
+  `ਬਣਤਰ` and scalar `ਤਰਕ`/`ਲਿਖਤ` extern signatures
+  keep the internal ABI. Symbol-name parity,
+  native-backend reverse calls and generic
+  `ਸੀਬਣਤਰ<T>` extern signatures not claimed.
 - Three/four-capture owned spawn `ਸੌਂਪਚਲਾਓ੩(ਕੰਮ, a, b, c)`
   / `ਸੌਂਪਚਲਾਓ੪(ਕੰਮ, a, b, c, d)` (aliases
   `ਮੁੱਲਚਲਾਓ੩`/`ਮੁੱਲਚਲਾਓ੪`, spellings PROPOSED): three/

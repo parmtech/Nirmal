@@ -10,7 +10,9 @@ C-fixture differentials at -O0/-O2 in native.rs
 `cabi_big_in_c_differential`/`cabi_big_out_c_differential`
 and packed shapes in `cabi_packed_export_c_differential`).
 The self-hosted emitter implements the same aggregate
-export subset (v0.12-23, see below).
+export subset (v0.12-23, see below) and the reverse
+Nirmal->C aggregate extern-call subset (v0.12-33,
+see below).
 Plain `ਬਣਤਰ`,
 bool/text inside aggregates, enum, reference, raw-pointer,
 fn-pointer and DMA exports stay rejected. Native backend
@@ -113,7 +115,9 @@ compilation ABI and never crosses to C; scalar `ਤਰਕ`/`ਲਿਖਤ`
 extern parameters likewise keep the internal ABI (the C
 `_Bool`/text-view forms exist only on the export wrapper).
 C-fixture differential: native.rs
-`cabi_reverse_c_differential` at -O0/-O2. The export wrapper
+`cabi_reverse_c_differential` at -O0/-O2, plus the
+self-hosted emitter parity differential (v0.12-33,
+below). The export wrapper
 applies the same eightbyte coercion (see Aggregates above;
 packed-shape export is v0.12-20), so both directions now
 mirror the classification.
@@ -140,11 +144,53 @@ exit 42 (packed/mixed/12B/big shapes, scalar before and
 after an aggregate), emitter IR define-line needles, and
 plain/bool/text/raw/nested/empty/drop/enum export
 rejects on both paths; plus the cli `export-aggregate*`
-match cases. Not claimed: emitter reverse (Nirmal->C)
-aggregate calls (the emitter still declares a `ਬਾਹਰੀ`
-aggregate with the raw struct type; reverse fixtures
-stay stage0-only), native-backend aggregate export, and
-generic `ਸੀਬਣਤਰ<T>` instantiation export (no fixture).
+match cases. Not claimed: native-backend aggregate
+export, and generic `ਸੀਬਣਤਰ<T>` instantiation export
+(no fixture). Emitter reverse aggregate calls are
+v0.12-33, below.
+
+## Self-hosted emitter reverse aggregate calls (v0.12-33)
+
+The self-hosted emitter implements the reverse direction
+above with the same classification and fail-closed
+rules: a `ਬਾਹਰੀ` declaration whose parameter or result
+is a classifiable `ਸੀਬਣਤਰ` is declared and called with
+the coerced form — <=16B eightbytes (INTEGER `i64` /
+SSE `double`, two-eightbyte result as a two-scalar LLVM
+struct) packed/unpacked through a zeroed 16-byte buffer,
+>16B MEMORY as `ptr byval` parameter / hidden
+`ptr sret` first argument, with the C struct alignment.
+Scalar parameters before/after an aggregate, a unit
+result with an aggregate parameter, a nested aggregate
+call as an argument, a discarded aggregate result and
+field access on an aggregate result all take the same
+path; the result is always materialized. An
+unclassifiable `ਸੀਬਣਤਰ` (bool/text/raw/nested field,
+empty, or `ਸਫਾਈ` destructor) in a `ਬਾਹਰੀ` signature is
+rejected by the emitter before any IR is emitted,
+mirroring the stage0 checker. Plain `ਬਣਤਰ` and scalar
+`ਤਰਕ`/`ਲਿਖਤ` extern signatures keep the internal
+Nirmal-to-Nirmal ABI in the emitter exactly as in
+stage0. Evidence: `compiler/selfhost/differential.py`
+cabi-reverse section — one source through stage0
+`emit-ir` and the emitter, both IRs linked against the
+same C callee at clang -O0/-O2, exit 42 (two-eightbyte
+INTEGER+SSE, packed {i32,i32} INTEGER / {float,float}
+SSE / {float,i32} INTEGER-wins, 12B {i32,i32,i32},
+>16B big byval+sret, scalar before and after an
+aggregate, unit-result aggregate parameter, nested
+call, discard, result field chain), emitter IR
+declare/call needles, bool/text/raw/nested/empty/drop
+extern rejects on both paths, and a plain-struct plus
+scalar bool/text extern accept on both paths. Symbol
+naming is not part of the claim: stage0 declares the
+stable `nirmal_x<hex-of-UTF8-name>` symbol, the emitter
+binds the plain C name through `--extern-symbol`, and
+the differential C callee aliases one implementation
+under both names. Not claimed: native-backend reverse
+aggregate calls, generic `ਸੀਬਣਤਰ<T>` instantiation in a
+`ਬਾਹਰੀ` signature (no fixture), and fn-pointer
+aggregate signatures crossing to C.
 
 ## Symbol naming
 

@@ -5161,6 +5161,304 @@ def main():
     print(f"cabi_export_cases={cabi_ok} "
           f"cabi_export_bad={cabi_bad}")
 
+    # v0.12-33 emitter reverse (Nirmal caller -> C
+    # callee ਬਾਹਰੀ raahi) aggregate parity: ikko source
+    # (native.rs cabi_reverse_c_differential fixture
+    # shape + triple 12B, scalar aggregate ton pehlan,
+    # unit-result aggregate param, nested aggregate
+    # call arg, statement discard, result field chain)
+    # stage0 emit-ir + emitter IR, dono ikko C callee
+    # naal clang -O0/-O2 link+run, exit 42. Symbol naam
+    # parity da daava nahi hai (v0.12-19): stage0
+    # nirmal_x<hex> vartda hai, emitter --extern-symbol
+    # naal plain C naam bandhda hai; C file ikko
+    # implementation nu dono naama te alias kardi hai.
+    # Emitter IR needle vi: coerced declare/call line,
+    # raw <=16B struct boundary te nahi. Reject:
+    # bool/text/raw/nested/empty/drop ਸੀਬਣਤਰ extern
+    # dono raah band; plain ਬਣਤਰ + scalar ਤਰਕ/ਲਿਖਤ
+    # extern internal ABI naal dono accept.
+    crev_dir = work / "cabi-reverse"
+    crev_dir.mkdir()
+    crev_src = crev_dir / "rev.nirmal"
+    crev_src.write_text(
+        "ਸੀਬਣਤਰ pair { x: ਪੂਰਨ੩੨, y: ਦਸ਼ਮਲਵ੬੪ }\n"
+        "ਸੀਬਣਤਰ two { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n"
+        "ਸੀਬਣਤਰ floats { x: ਦਸ਼ਮਲਵ੩੨, y: ਦਸ਼ਮਲਵ੩੨ }\n"
+        "ਸੀਬਣਤਰ mixed { x: ਦਸ਼ਮਲਵ੩੨, y: ਪੂਰਨ੩੨ }\n"
+        "ਸੀਬਣਤਰ triple { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨ }\n"
+        "ਸੀਬਣਤਰ big { a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪, c: ਪੂਰਨ੬੪ }\n"
+        "ਬਾਹਰੀ ਕੰਮ cpairsum(p: pair) -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ cmakepair(x: ਪੂਰਨ੩੨) -> pair;\n"
+        "ਬਾਹਰੀ ਕੰਮ cpairadd(p: pair, k: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ cafter(k: ਪੂਰਨ੩੨, p: two) -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ ctwosum(p: two) -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ cmaketwo(x: ਪੂਰਨ੩੨) -> two;\n"
+        "ਬਾਹਰੀ ਕੰਮ cfloatsum(p: floats) -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ cmakefloats(x: ਦਸ਼ਮਲਵ੩੨) -> floats;\n"
+        "ਬਾਹਰੀ ਕੰਮ cmixedsum(p: mixed) -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ cmakemixed(x: ਪੂਰਨ੩੨) -> mixed;\n"
+        "ਬਾਹਰੀ ਕੰਮ ctriplesum(p: triple) -> ਪੂਰਨ੩੨;\n"
+        "ਬਾਹਰੀ ਕੰਮ cmaketriple(x: ਪੂਰਨ੩੨) -> triple;\n"
+        "ਬਾਹਰੀ ਕੰਮ cbigsum(p: big) -> ਪੂਰਨ੬੪;\n"
+        "ਬਾਹਰੀ ਕੰਮ cmakebig(x: ਪੂਰਨ੬੪) -> big;\n"
+        "ਬਾਹਰੀ ਕੰਮ ctwotouch(p: two);\n"
+        "ਬਾਹਰੀ ਕੰਮ ctwocheck() -> ਪੂਰਨ੩੨;\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n"
+        "    ਜੇ cpairsum(pair { x: 40, y: 2.5 }) != 42"
+        " { ਵਾਪਸ 1; }\n"
+        "    ਰੱਖ p = cmakepair(40);\n"
+        "    ਜੇ p.x != 40 || p.y < 2.4 || p.y > 2.6"
+        " { ਵਾਪਸ 2; }\n"
+        "    ਜੇ cpairadd(pair { x: 39, y: 2.5 }, 1) != 42"
+        " { ਵਾਪਸ 3; }\n"
+        "    ਜੇ cafter(1, two { x: 20, y: 21 }) != 42"
+        " { ਵਾਪਸ 4; }\n"
+        "    ਜੇ ctwosum(two { x: 20, y: 22 }) != 42"
+        " { ਵਾਪਸ 5; }\n"
+        "    ਰੱਖ t = cmaketwo(20);\n"
+        "    ਜੇ t.x != 20 || t.y != 22 { ਵਾਪਸ 6; }\n"
+        "    ਜੇ ctwosum(cmaketwo(20)) != 42 { ਵਾਪਸ 7; }\n"
+        "    ਜੇ cmaketwo(20).y != 22 { ਵਾਪਸ 8; }\n"
+        "    cmaketwo(20);\n"
+        "    ਰੱਖ fa: ਦਸ਼ਮਲਵ੩੨ = 20.5;\n"
+        "    ਰੱਖ fb: ਦਸ਼ਮਲਵ੩੨ = 21.5;\n"
+        "    ਜੇ cfloatsum(floats { x: fa, y: fb }) != 42"
+        " { ਵਾਪਸ 9; }\n"
+        "    ਰੱਖ fl = cmakefloats(fa);\n"
+        "    ਜੇ cfloatsum(fl) != 42 { ਵਾਪਸ 10; }\n"
+        "    ਰੱਖ fx: ਦਸ਼ਮਲਵ੩੨ = 2.5;\n"
+        "    ਜੇ cmixedsum(mixed { x: fx, y: 40 }) != 42"
+        " { ਵਾਪਸ 11; }\n"
+        "    ਰੱਖ m = cmakemixed(40);\n"
+        "    ਜੇ m.y != 40 || cmixedsum(m) != 42"
+        " { ਵਾਪਸ 12; }\n"
+        "    ਜੇ ctriplesum(triple { x: 20, y: 21, z: 1 })"
+        " != 42 { ਵਾਪਸ 13; }\n"
+        "    ਰੱਖ tr = cmaketriple(20);\n"
+        "    ਜੇ tr.x + tr.y + tr.z != 42 { ਵਾਪਸ 14; }\n"
+        "    ਜੇ cbigsum(big { a: 40, b: 1, c: 1 }) != 42"
+        " { ਵਾਪਸ 15; }\n"
+        "    ਰੱਖ bg = cmakebig(40);\n"
+        "    ਜੇ bg.a != 40 || bg.b != 1 || bg.c != 1"
+        " { ਵਾਪਸ 16; }\n"
+        "    ਜੇ cbigsum(bg) != 42 { ਵਾਪਸ 17; }\n"
+        "    ctwotouch(two { x: 20, y: 22 });\n"
+        "    ਜੇ ctwocheck() != 42 { ਵਾਪਸ 18; }\n"
+        "    ਵਾਪਸ 42;\n"
+        "}\n",
+        encoding="utf-8")
+    crev_names = ["cpairsum", "cmakepair", "cpairadd",
+                  "cafter", "ctwosum", "cmaketwo",
+                  "cfloatsum", "cmakefloats", "cmixedsum",
+                  "cmakemixed", "ctriplesum", "cmaketriple",
+                  "cbigsum", "cmakebig", "ctwotouch",
+                  "ctwocheck"]
+    crev_c_lines = [
+        "#include <stdint.h>",
+        "struct Pair { int32_t x; double y; };",
+        "struct Two { int32_t x; int32_t y; };",
+        "struct Floats { float x; float y; };",
+        "struct Mixed { float x; int32_t y; };",
+        "struct Triple { int32_t x; int32_t y; int32_t z; };",
+        "struct Big { int64_t a; int64_t b; int64_t c; };",
+        "static int32_t touched;",
+        "int32_t cpairsum(struct Pair p)"
+        " { return p.x + (p.y > 1.5 ? 2 : 0); }",
+        "struct Pair cmakepair(int32_t x)"
+        " { struct Pair p = {x, 2.5}; return p; }",
+        "int32_t cpairadd(struct Pair p, int32_t k)"
+        " { return p.x + (p.y > 1.5 ? 2 : 0) + k; }",
+        "int32_t cafter(int32_t k, struct Two p)"
+        " { return k + p.x + p.y; }",
+        "int32_t ctwosum(struct Two p) { return p.x + p.y; }",
+        "struct Two cmaketwo(int32_t x)"
+        " { struct Two p = {x, 22}; return p; }",
+        "int32_t cfloatsum(struct Floats p)"
+        " { return (int32_t)(p.x + p.y); }",
+        "struct Floats cmakefloats(float x)"
+        " { struct Floats p = {x, x + 1.0f}; return p; }",
+        "int32_t cmixedsum(struct Mixed p)"
+        " { return p.y + (p.x > 1.5f ? 2 : 0); }",
+        "struct Mixed cmakemixed(int32_t x)"
+        " { struct Mixed p = {2.5f, x}; return p; }",
+        "int32_t ctriplesum(struct Triple p)"
+        " { return p.x + p.y + p.z; }",
+        "struct Triple cmaketriple(int32_t x)"
+        " { struct Triple p = {x, 21, 1}; return p; }",
+        "int64_t cbigsum(struct Big p)"
+        " { return p.a + p.b + p.c; }",
+        "struct Big cmakebig(int64_t x)"
+        " { struct Big p = {x, 1, 1}; return p; }",
+        "void ctwotouch(struct Two p) { touched = p.x + p.y; }",
+        "int32_t ctwocheck(void) { return touched; }",
+    ]
+    # Stage0 symbol nirmal_x<hex-of-name> ikko C
+    # implementation da alias hai; emitter plain naam
+    # --extern-symbol naal bandhda hai.
+    for crev_name in crev_names:
+        crev_alias = "nirmal_x" + crev_name.encode(
+            "utf-8").hex()
+        crev_c_lines.append(
+            f"extern __typeof__({crev_name}) {crev_alias}"
+            f' __attribute__((alias("{crev_name}")));')
+    crev_c = crev_dir / "callee.c"
+    crev_c.write_text("\n".join(crev_c_lines) + "\n",
+                      encoding="utf-8")
+    # Emitter IR vich apna @main hai; stage0 IR layi
+    # host main nirmal_entry nu sadd da hai.
+    crev_host_c = crev_dir / "host.c"
+    crev_host_c.write_text(
+        "int nirmal_entry(void);\n"
+        "int main(void) { return nirmal_entry(); }\n",
+        encoding="utf-8")
+    crev_bindings = []
+    for crev_name in crev_names:
+        crev_bindings += ["--extern-symbol",
+                          f"{crev_name}={crev_name}"]
+    crev_needles = [
+        b"declare i32 @cpairsum(i64,double)",
+        b"declare { i64, double } @cmakepair(i32)",
+        b"declare i32 @ctwosum(i64)",
+        b"declare double @cmakefloats(float)",
+        b"declare i64 @cmakemixed(i32)",
+        b"declare { i64, i64 } @cmaketriple(i32)",
+        b"declare i64 @cbigsum"
+        b"(ptr byval({ i64,i64,i64 }) align 8)",
+        b"declare void @cmakebig"
+        b"(ptr sret({ i64,i64,i64 }) align 8,i64)",
+        b"declare i32 @cafter(i32,i64)",
+        b"declare void @ctwotouch(i64)",
+        b"call i32 @cpairsum(i64 %t,double %t)",
+        b"call i32 @cpairadd(i64 %t,double %t,i32 ",
+        b"=call { i64, double } @cmakepair(i32 ",
+        b"call i64 @cbigsum"
+        b"(ptr byval({ i64,i64,i64 }) align 8 %t)",
+        b"call void @cmakebig"
+        b"(ptr sret({ i64,i64,i64 }) align 8 %t,i64 ",
+        b"store [16 x i8] zeroinitializer,ptr %t",
+    ]
+    crev_ok = crev_bad = 0
+    for crev_label, crev_cmd, crev_want_rc, crev_extra in [
+            ("stage0",
+             [str(stage0), "emit-ir", str(crev_src),
+              "--entry", "ਮੁੱਖ"], 0, [str(crev_host_c)]),
+            ("emitter",
+             [str(emitter), str(crev_src)] + crev_bindings,
+             42, [])]:
+        crev_rc, crev_ir = run(crev_cmd)
+        crev_ir_ok = bool(crev_ir) and (
+            crev_label == "stage0" or all(
+                needle in crev_ir
+                for needle in crev_needles))
+        for crev_opt in ("-O0", "-O2"):
+            crev_ll = crev_dir / f"{crev_label}.ll"
+            crev_ll.write_bytes(crev_ir)
+            crev_bin = crev_dir / f"{crev_label}-{crev_opt}"
+            crev_clang_rc = "not-run"
+            crev_run_rc = "not-run"
+            if crev_rc == crev_want_rc and crev_ir_ok:
+                crev_clang_rc, _ = run(
+                    [CLANG, crev_opt, str(crev_ll),
+                     str(crev_c)] + crev_extra + cabi_host
+                    + ["-o", str(crev_bin)])
+                if crev_clang_rc == 0:
+                    crev_run_rc, _ = run([str(crev_bin)])
+            if crev_run_rc == 42:
+                crev_ok += 1
+                cases.append(
+                    (f"cabi-reverse/{crev_label}{crev_opt}",
+                     crev_dir, False, None))
+                match += 1
+            else:
+                crev_bad += 1
+                stage0_only += 1
+                mismatches.append(
+                    f"cabi-reverse/{crev_label}{crev_opt}: "
+                    f"emit={crev_rc} ir_ok={crev_ir_ok} "
+                    f"clang={crev_clang_rc} "
+                    f"run={crev_run_rc} want=42")
+    crev_rejects = [
+        ("bool-field",
+         "ਸੀਬਣਤਰ b { x: ਤਰਕ }\n"
+         "ਬਾਹਰੀ ਕੰਮ f(p: b) -> ਪੂਰਨ੩੨;\n"),
+        ("text-result",
+         "ਸੀਬਣਤਰ b { x: ਲਿਖਤ }\n"
+         "ਬਾਹਰੀ ਕੰਮ f() -> b;\n"),
+        ("raw-field",
+         "ਸੀਬਣਤਰ b { p: *ਬਦਲ ਕੁਦਰਤੀ੮, a: ਪੂਰਨ੬੪,"
+         " c: ਪੂਰਨ੬੪ }\n"
+         "ਬਾਹਰੀ ਕੰਮ f(p: b) -> ਪੂਰਨ੬੪;\n"),
+        ("nested",
+         "ਸੀਬਣਤਰ inner { x: ਪੂਰਨ੩੨ }\n"
+         "ਸੀਬਣਤਰ outer { inner: inner }\n"
+         "ਬਾਹਰੀ ਕੰਮ f(p: outer) -> ਪੂਰਨ੩੨;\n"),
+        ("empty",
+         "ਸੀਬਣਤਰ e {}\n"
+         "ਬਾਹਰੀ ਕੰਮ f(p: e) -> ਪੂਰਨ੩੨;\n"),
+        ("drop",
+         "ਸੀਬਣਤਰ d { x: ਪੂਰਨ੬੪ }\n"
+         "ਸਫਾਈ ਕੰਮ d(ਆਪ: d) {}\n"
+         "ਬਾਹਰੀ ਕੰਮ f(p: d) -> ਪੂਰਨ੬੪;\n"),
+    ]
+    for crev_name, crev_body in crev_rejects:
+        crev_reject_src = crev_dir / f"reject-{crev_name}.nirmal"
+        crev_reject_src.write_text(
+            crev_body
+            + "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+            encoding="utf-8")
+        crev_s_rc, _ = run(
+            [str(stage0), "emit-ir", str(crev_reject_src)])
+        crev_e_rc, _ = run(
+            [str(emitter), str(crev_reject_src)])
+        if crev_s_rc != 0 and crev_e_rc == 1:
+            crev_ok += 1
+            cases.append((f"cabi-reverse/reject-{crev_name}",
+                          crev_dir, True, None))
+            both_reject += 1
+        else:
+            crev_bad += 1
+            stage0_only += 1
+            mismatches.append(
+                f"cabi-reverse/reject-{crev_name}: "
+                f"stage0 rc={crev_s_rc} "
+                f"emitter rc={crev_e_rc}")
+    # Plain ਬਣਤਰ extern separate-compilation ABI hai,
+    # C boundary nahi; scalar ਤਰਕ/ਲਿਖਤ extern vi
+    # internal ABI rakhda hai. Dono raah accept, koi
+    # coercion/reject nahi (link nahi, symbol naam
+    # farak hai).
+    crev_plain_src = crev_dir / "plain-extern.nirmal"
+    crev_plain_src.write_text(
+        "ਬਣਤਰ plain { x: ਪੂਰਨ੬੪, y: ਪੂਰਨ੬੪ }\n"
+        "ਬਾਹਰੀ ਕੰਮ f(p: plain) -> plain;\n"
+        "ਬਾਹਰੀ ਕੰਮ g(x: ਤਰਕ) -> ਤਰਕ;\n"
+        "ਬਾਹਰੀ ਕੰਮ h(x: ਲਿਖਤ) -> ਪੂਰਨ੩੨;\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n"
+        "    ਰੱਖ p = f(plain { x: 40, y: 2 });\n"
+        "    ਜੇ g(ਸੱਚ) && p.x + p.y == 42 { ਵਾਪਸ 42; }\n"
+        "    ਵਾਪਸ 0;\n"
+        "}\n",
+        encoding="utf-8")
+    crev_s_rc, _ = run(
+        [str(stage0), "emit-ir", str(crev_plain_src)])
+    crev_e_rc, _ = run(
+        [str(emitter), str(crev_plain_src)])
+    if crev_s_rc == 0 and crev_e_rc == 42:
+        crev_ok += 1
+        cases.append(("cabi-reverse/plain-extern-accept",
+                      crev_dir, False, None))
+        match += 1
+    else:
+        crev_bad += 1
+        stage0_only += 1
+        mismatches.append(
+            f"cabi-reverse/plain-extern-accept: "
+            f"stage0 rc={crev_s_rc} "
+            f"emitter rc={crev_e_rc}")
+    print(f"cabi_reverse_cases={crev_ok} "
+          f"cabi_reverse_bad={crev_bad}")
+
     # E174 float flag value/IR: plain mul+add exit 7,
     # --fma-contract ikko rounding exit 42 (1 ulp farak
     # wala case), --float-reassoc value ohi 7 par IR

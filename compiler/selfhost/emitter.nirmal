@@ -1,35 +1,5 @@
 // Self-hosting stage1 subset: IR emitter Nirmal vich.
-// Reads source whole (ਫਾਈਲਪੜ੍ਹੋ), pre-scans function table,
-// emits LLVM IR: i32 functions, params, ਰੱਖ/ਬਦਲ locals,
-// assignment, calls, ਵਾਪਸ, control flow (ਜੇ/ਨਹੀਂਤਾਂ/ਜਦਤੱਕ/
-// ਰੋਕ/ਜਾਰੀ, comparisons, short-circuit &&/||/!, ਸੱਚ/ਝੂਠ),
-// expressions (literals ASCII/Gurmukhi digits, + - * / %
-// parentheses, unary minus) with %tN temps and %vN allocas,
-// storage globals (ਅਸੁਰੱਖਿਅਤ ਬਦਲ [ਪੂਰਨ੩੨; N]) index read/write
-// bounds-trap naal, string literal ਲਿਖੋ("...") nirmal_write naal,
-// division zero/INT_MIN trap naal.
-// Typed value types: ਪੂਰਨ੮/੧੬/੩੨/੬੪ i8/i16/i32/i64,
-// ਕੁਦਰਤੀ੮/੧੬/੩੨/੬੪ u8/u16/u32/u64, ਪੂਰਨਆਕਾਰ/ਕੁਦਰਤੀਆਕਾਰ
-// isize/usize (i64, ਪੂਰਨ੬੪/ਕੁਦਰਤੀ੬੪ ਤੋਂ ਵੱਖ ਕਿਸਮ, ਕੋਈ implicit
-// conversion ਨਹੀਂ), ਦਸ਼ਮਲਵ੩੨/੬੪ f32/f64
-// (literal context-typed,
-// range-checked; magnitude i32-bounded hale), ਤਰਕ i1, ਲਿਖਤ %x,
-// ਖਾਲੀ void — function params/return, locals (annotation ya
-// initializer to infer, mismatch error), string literal value,
-// ਲਿਖੋ(text), builtins ਲੰਬਾਈ/ਬਾਈਟ/ਫਾਈਲਪੜ੍ਹੋ/ਦਲੀਲ/ਦਲੀਲਗਿਣਤੀ,
-// ਜਾਂਚਬਦਲੀ/ਪਰਖਬਦਲੀ checked conversion (E70, target context ton).
-// Proof check-elimination (E72): constant-temp tracking naal
-// identity/fold overflow, known-safe divisor, constant-index
-// bounds check hataunde han; proof bina trap check barkarar.
-// Loop-counter/accumulator proof (E75): body token pre-scan
-// naal proven s = s +/- i/k te i = i +/- 1 da checked trap
-// dead, add/sub nsw; doubt te check barkarar.
-// Flat local scope per block (pop on exit),
-// unreachable statement after terminator is an error; poora
-// emitter/bootstrap hale nahi. Exit 42 success, 1 error
-// (partial IR on error use nahi karna).
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕਰਸਰ: [ਪੂਰਨ੩੨; 1];
-// Installed driver opts into whole-module validation.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਖ਼ਤਚਾਲਕ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਛੋਟਾਐਕਸ੮੬: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਛਾਂਟਚਾਲਕ: [ਪੂਰਨ੩੨; 1];
@@ -39,17 +9,8 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬੇਸਅੰਕ: [ਪੂਰਨ੩੨; 32];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਰਤੋਂਝੰਡੇ: [ਪੂਰਨ੩੨; 24];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਚੱਕਰਵੇਖੇ: [ਪੂਰਨ੩੨; 256];
-// E126: statement-context call result discard flag;
-// ਬਿਆਨ pre-scan set karda hai, ਫੈਕਟਰ capture karda hai.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਿਆਨਛੱਡਝੰਡਾ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਦਸ਼ਮਲਵਸ਼ਾਬਦਿਕ: [ਪੂਰਨ੩੨; 1];
-// E174 float flag: --fma-contract (a*b±c llvm.fma,
-// stage0 E25 mirror) ate --float-reassoc (fadd/fmul
-// reassoc, stage0 E26 mirror), dono opt-in, default
-// exact IEEE. ਲੰਬਿਤਗੁਣਾ pending mul hai: ਗੁਣਾ vich
-// fmul rok ke ਜੋੜ +/- te fma banda hai, nahi taan
-// flush hunda hai. ਬਚਾਓਢੇਰ paren preserve depth
-// stack hai ((a*b)+c contract layi).
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਝੰਡਾਫਮਾ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਝੰਡਾਪੁਨਰ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੰਬਿਤਹੈ: [ਪੂਰਨ੩੨; 1];
@@ -62,18 +23,10 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਸਪੌਨਕੰਮ: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਸਪੌਨਆਈਡੀ: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੰਡਸਪੌਨਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
-// v0.12-22 value-spawn registry: partition-spawn naal
-// mixing reject (stage0 barabar), dono dishaavaan vich.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੁੱਲਸਪੌਨਕੰਮ: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੁੱਲਸਪੌਨਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
-// v0.12-27 pair-spawn trampoline registry: ik trampoline
-// har do-capture worker layi, spawn site kinne vi hon;
-// ਅੰਤਘੋਸ਼ਣਾਵਾਂ vich emit hunda hai.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜੋੜਸਪੌਨਕੰਮ: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜੋੜਸਪੌਨਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
-// v0.12-32 box-spawn trampoline registry: ik trampoline
-// har tin/char-capture worker layi (capture ginti naal),
-// spawn site kinne vi hon; ਅੰਤਘੋਸ਼ਣਾਵਾਂ vich emit hunda.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਕਸਸਪੌਨਕੰਮ: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਕਸਸਪੌਨਕੈਪਚਰ: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਕਸਸਪੌਨਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
@@ -116,13 +69,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੇਬਲਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਰਤਮਾਨ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਾਲਸਾਂਝਾ: [ਪੂਰਨ੩੨; 1];
-// E129: else-if join hint — andar wala ਜੇ bahar wale
-// join label hi vartda hai, khaali join block nahi banda.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜੋੜਸੰਕੇਤ: [ਪੂਰਨ੩੨; 1];
-// E130: continuation hint — block da akhri ਜਦਤੱਕ sidha
-// continuation label te janda hai, khaali while-end
-// block nahi banda. ਸੰਕੇਤਵਰਤਿਆ parent nu dasda hai
-// ke br dobara na paave.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅੰਤਸੰਕੇਤ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੰਕੇਤਵਰਤਿਆ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੂਪਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 256];
@@ -134,9 +81,6 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਭੰਡਾਰਕਿਸਮ: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਭੰਡਾਰਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਭੰਡਾਰਕੁੱਲਆਕਾਰ: [ਪੂਰਨ੩੨; 1];
-// E108: module vich plain spawn (ਧਾਗਾਚਲਾਓ/ਕੰਮਚਲਾਓ)
-// hai taan plain storage access reject (stage0 E117),
-// sirf atomic raah. ਪਹੁੰਚਜਾਂਚ token scan set karda hai.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਧਾਗਾਹੈ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪਾਠਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪਾਠਲੰਬਾਈ: [ਪੂਰਨ੩੨; 16384];
@@ -148,25 +92,10 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੰਮਪੈਰਾਮਕਿਸਮ: [ਪੂਰਨ੩੨; 524288];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਥਾਨਕਕਿਸਮ: [ਪੂਰਨ੩੨; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਦਲੀਲਕਿਸਮ: [ਪੂਰਨ੩੨; 8192];
-// E142: call-frame temporary borrow registry (owner+1,
-// exclusive) ਦਲੀਲ index naal; conflicting borrowed
-// arguments reject stage0 v0.5-07 barabar.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਦਲੀਲਉਧਾਰਮਾਲਕ: [ਪੂਰਨ੩੨; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਦਲੀਲਉਧਾਰਬਦਲ: [ਪੂਰਨ੩੨; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਦਲੀਲਅਧਾਰ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਆਖਰੀਕਿਸਮ: [ਪੂਰਨ੩੨; 1];
-// E162: resource cap stage0 wal vadhae — field/variant
-// 32->256 (variant stage0 cap 256), param 64->256,
-// function/storage 1024->2048, local 4096->8192;
-// stage0 ehna te koi artificial cap nahi (struct/enum
-// 256 representation cap barkarar).
-// E161: expression height/nesting limit stage0 E115
-// barabar (height > 256 ja nesting > 256 reject).
-// ਆਖਰੀਉਚਾਈ aakhri parse hoye expression di height
-// hai; ਉਚਾਈਢੇਰ har ਫੈਕਟਰ frame vich andar wale
-// subexpression di vad ton vad height rakhda hai;
-// ਡੂੰਘਾਈ nesting hai (ਫੈਕਟਰ recursion + binary rhs,
-// stage0 d ton ik vadha, is layi seema 257 hai).
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਆਖਰੀਉਚਾਈ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪ੍ਰਗਟਾਵਾਡੂੰਘਾਈ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਉਚਾਈਢੇਰ: [ਪੂਰਨ੩੨; 512];
@@ -193,9 +122,6 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰੂਪਨਾਂਲੰਬਾਈ: [ਪੂਰਨ੩੨; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰੂਪਕਿਸਮ: [ਪੂਰਨ੩੨; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਥਾਨਕਮਾਲਕ: [ਪੂਰਨ੩੨; 8192];
-// E143: reborrow parent slot+1 (0 = koi parent nahi);
-// ਉਧਾਰਮਾਲਕਰਜਿ/ਉਧਾਰਮਾਪਾਰਜਿ taja borrow expression da
-// owner/parent decl/assign/return tak lai jande ne.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਥਾਨਕਮਾਪਾ: [ਪੂਰਨ੩੨; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਉਧਾਰਮਾਲਕਰਜਿ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਉਧਾਰਮਾਪਾਰਜਿ: [ਪੂਰਨ੩੨; 1];
@@ -203,10 +129,9 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਥਾਨਕਸਫਾਈ: [ਪੂਰਨ੩੨; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਥਾਨਕਬਦਲਯੋਗ: [ਪੂਰਨ੩੨; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਣਤਰਸਫਾਈ: [ਪੂਰਨ੩੨; 256];
-// v0.12-23: 1 = ਸੀਬਣਤਰ/ਸੀਢਾਂਚਾ (C-layout), 0 = plain
-// ਬਣਤਰ/ਢਾਂਚਾ. Pehlan keyword sutt ditta janda si, is
-// layi emitter aggregate export reject karda si.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਣਤਰਸੀ: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੀਕਾਲਸਲਾਟ: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੀਕਾਲਸ਼ਬਦ: [ਪੂਰਨ੩੨; 512];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੰਮਸਫਾਈ: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੂਪਸਥਾਨਕ: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਹਸਤਾਖਰਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
@@ -232,49 +157,11 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਯੋਗਟੀਚਾ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਿਰਲੇਖਟੀਚਾ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅੱਖਰਲੰਬਾਈ: [ਪੂਰਨ੩੨; 1];
-// E169: source buffer 4MiB -> 16MiB (E168 vich
-// 1MiB -> 4MiB si); 8/16MiB file stage0 accept
-// karda si, emitter reject si. Static i32 array
-// BSS hai, file size/RSS sirf chhoohi page da.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਰੋਤਬਾਈਟਾਂ: [ਕੁਦਰਤੀ੮; 16777216];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਰੋਤਲੰਬਾਈਕੁੱਲ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਸੁਰੱਖਿਅਤਡੂੰਘਾਈ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਥਿਰਝੰਡਾ: [ਪੂਰਨ੩੨; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਥਿਰਕੀਮਤ: [ਪੂਰਨ੩੨; 65536];
-// E81 user generic function parity: ਕੰਮ ਨਾਂ<T, U>(...) template
-// + explicit ਨਾਂ<ਕਿਸਮ, ...>(args) call, stage0 C11 mirror.
-// Source-expansion pre-pass: template ikatthe, har explicit
-// instantiation layi concrete function (ਨਾਂ__gN) template di
-// jagah, call site mangled naam naal badliya; type parameter
-// di jagah type-argument text. Same type arguments ikko
-// instantiation reuse; nested generic call (ਦੋਵਾਰ<T> andar
-// ਪਛਾਣ<T>) substitution naal closure; depth 64, template
-// 512, parameter 64, instantiation 1024 cap (E164) te
-// explicit error.
-// Bare generic call, wrong argument count, duplicate
-// template/function, generic ਰੁਕਾਵਟ/ਬਾਹਰੀ/ਸਫਾਈ: error, guess
-// nahi. E91 cross-module generic: qualified ਮੋਡ::ਨਾਂ<ਕਿਸਮ>
-// call/type/construction + bare qualified inference (E90
-// rules), public + ਵਰਤ import required for generic fn,
-// private/missing-import/unknown: error. Instantiation
-// defining module vich emit, fn call ਮੋਡ::ਨਾਂ__gN qualified
-// rewrite, struct/enum mangled bare (global type table). E90 type-argument inference: bare call/
-// construction exact-typed value ton (ਤਰਕ/ਲਿਖਤ/ਅੱਖਰ literal,
-// ordinary construction), direct parameter position; baki
-// sab error, explicit form. Template na hove taan source bilkul
-// nahi badalda.
-// E87 user generic struct parity: ਬਣਤਰ/ਢਾਂਚਾ/ਸੀਬਣਤਰ/ਸੀਢਾਂਚਾ
-// ਨਾਂ<T, U> { ... } template (ਸਾਂਚਾਕਿਸਮ 1), explicit
-// ਨਾਂ<ਕਿਸਮ, ...> type/construction use ikko expansion
-// machinery naal concrete ਬਣਤਰ ਨਾਂ__gN; bare type use,
-// wrong count, duplicate, ਸਫਾਈ/ਆਕਾਰ generic use: error, guess
-// nahi. Qualified cross-module use E91 (upar).
-// E89 user generic enum parity: ਚੋਣ/ਚੁਣਾਅ ਨਾਂ<T, U> { ... }
-// template (ਸਾਂਚਾਕਿਸਮ 2), explicit ਨਾਂ<ਕਿਸਮ, ...> type use
-// ate ਨਾਂ<ਕਿਸਮ, ...>::ਰੂਪ(...) construction ikko expansion
-// machinery naal concrete ਚੋਣ ਨਾਂ__gN; bare type use, wrong
-// count, duplicate, recursive: error, guess nahi. Qualified
-// cross-module use E91 (upar).
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਨਵਾਂਸਰੋਤ: [ਕੁਦਰਤੀ੮; 16777216];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਨਵੀਂਲੰਬਾਈ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਾਂਚਾਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
@@ -333,9 +220,6 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਬੂਤਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਬੂਤਅਗਲਾ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਐਰੇਬੇਲੋੜੀਸ਼ਰਤ: [ਪੂਰਨ੩੨; 1];
-// E123 fused x*a+b halat: [0]=state (0 none, 1 mul
-// pending, 2 add pending), [1]=a, [2]=b, [3]=x temp,
-// [4]=vk. ਜੁੜਿਆਸਕੈਨ set karda hai, ਜਾਂਚਗਣਿਤ consume.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜੁੜਿਆਹਾਲਤ: [ਪੂਰਨ੩੨; 8];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟੋਕਨਕਿਸਮ: [ਪੂਰਨ੩੨; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟੋਕਨਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 65536];
@@ -370,8 +254,6 @@
     ਲਿਖੋ(ਟੁਕੜਾ("0123456789", d, 1));
 }
 ਕੰਮ ਸੰਖਿਆਛਾਪੋ(ਮੁੱਲ: ਪੂਰਨ੩੨) {
-    // E85: digit-table slice, ik number layi 1-2 ਲਿਖੋ call
-    // (pehlan har digit ik call si, 376k call/self-emit).
     ਬਦਲ v = ਮੁੱਲ;
     ਜੇ v < 0 { ਲਿਖੋ("-"); v = 0 - v; }
     ਜੇ v < 10 { ਅੰਕਛਾਪੋ(v); ਵਾਪਸ; }
@@ -397,8 +279,6 @@
     ਲਿਖੋ(ਟੁਕੜਾ("000102030405060708090a0b0c0d0e0f0g0h0i0j0k0l0m0n0o0p0q0r0s0t0u0v0w0x0y0z101112131415161718191a1b1c1d1e1f1g1h1i1j1k1l1m1n1o1p1q1r1s1t1u1v1w1x1y1z202122232425262728292a2b2c2d2e2f2g2h2i2j2k2l2m2n2o2p2q2r2s2t2u2v2w2x2y2z303132333435363738393a3b3c3d3e3f3g3h3i3j3k3l3m3n3o3p3q3r3s3t3u3v3w3x3y3z404142434445464748494a4b4c4d4e4f4g4h4i4j4k4l4m4n4o4p4q4r4s4t4u4v4w4x4y4z505152535455565758595a5b5c5d5e5f5g5h5i5j5k5l5m5n5o5p5q5r5s5t5u5v5w5x5y5z606162636465666768696a6b6c6d6e6f6g6h6i6j6k6l6m6n6o6p6q6r6s6t6u6v6w6x6y6z707172737475767778797a7b7c7d7e7f7g7h7i7j7k7l7m7n7o7p7q7r7s7t7u7v7w7x7y7z808182838485868788898a8b8c8d8e8f8g8h8i8j8k8l8m8n8o8p8q8r8s8t8u8v8w8x8y8z909192939495969798999a9b9c9d9e9f9g9h9i9j9k9l9m9n9o9p9q9r9s9t9u9v9w9x9y9za0a1a2a3a4a5a6a7a8a9aaabacadaeafagahaiajakalamanaoapaqarasatauavawaxayazb0b1b2b3b4b5b6b7b8b9babbbcbdbebfbgbhbibjbkblbmbnbobpbqbrbsbtbubvbwbxbybzc0c1c2c3c4c5c6c7c8c9cacbcccdcecfcgchcicjckclcmcncocpcqcrcsctcucvcwcxcyczd0d1d2d3d4d5d6d7d8d9dadbdcdddedfdgdhdidjdkdldmdndodpdqdrdsdtdudvdwdxdydze0e1e2e3e4e5e6e7e8e9eaebecedeeefegeheiejekelemeneoepeqereseteuevewexeyezf0f1f2f3f4f5f6f7f8f9fafbfcfdfefffgfhfifjfkflfmfnfofpfqfrfsftfufvfwfxfyfzg0g1g2g3g4g5g6g7g8g9gagbgcgdgegfggghgigjgkglgmgngogpgqgrgsgtgugvgwgxgygzh0h1h2h3h4h5h6h7h8h9hahbhchdhehfhghhhihjhkhlhmhnhohphqhrhshthuhvhwhxhyhzi0i1i2i3i4i5i6i7i8i9iaibicidieifigihiiijikiliminioipiqirisitiuiviwixiyizj0j1j2j3j4j5j6j7j8j9jajbjcjdjejfjgjhjijjjkjljmjnjojpjqjrjsjtjujvjwjxjyjzk0k1k2k3k4k5k6k7k8k9kakbkckdkekfkgkhkikjkkklkmknkokpkqkrksktkukvkwkxkykzl0l1l2l3l4l5l6l7l8l9lalblcldlelflglhliljlklllmlnlolplqlrlsltlulvlwlxlylzm0m1m2m3m4m5m6m7m8m9mambmcmdmemfmgmhmimjmkmlmmmnmompmqmrmsmtmumvmwmxmymzn0n1n2n3n4n5n6n7n8n9nanbncndnenfngnhninjnknlnmnnnonpnqnrnsntnunvnwnxnynzo0o1o2o3o4o5o6o7o8o9oaobocodoeofogohoiojokolomonooopoqorosotouovowoxoyozp0p1p2p3p4p5p6p7p8p9papbpcpdpepfpgphpipjpkplpmpnpopppqprpsptpupvpwpxpypzq0q1q2q3q4q5q6q7q8q9qaqbqcqdqeqfqgqhqiqjqkqlqmqnqoqpqqqrqsqtquqvqwqxqyqzr0r1r2r3r4r5r6r7r8r9rarbrcrdrerfrgrhrirjrkrlrmrnrorprqrrrsrtrurvrwrxryrzs0s1s2s3s4s5s6s7s8s9sasbscsdsesfsgshsisjskslsmsnsospsqsrssstsusvswsxsyszt0t1t2t3t4t5t6t7t8t9tatbtctdtetftgthtitjtktltmtntotptqtrtstttutvtwtxtytzu0u1u2u3u4u5u6u7u8u9uaubucudueufuguhuiujukulumunuoupuqurusutuuuvuwuxuyuzv0v1v2v3v4v5v6v7v8v9vavbvcvdvevfvgvhvivjvkvlvmvnvovpvqvrvsvtvuvvvwvxvyvzw0w1w2w3w4w5w6w7w8w9wawbwcwdwewfwgwhwiwjwkwlwmwnwowpwqwrwswtwuwvwwwxwywzx0x1x2x3x4x5x6x7x8x9xaxbxcxdxexfxgxhxixjxkxlxmxnxoxpxqxrxsxtxuxvxwxxxyxzy0y1y2y3y4y5y6y7y8y9yaybycydyeyfygyhyiyjykylymynyoypyqyrysytyuyvywyxyyyzz0z1z2z3z4z5z6z7z8z9zazbzczdzezfzgzhzizjzkzlzmznzozpzqzrzsztzuzvzwzxzyzz", v * 2, 2));
 }
 ਕੰਮ ਉਪਸਰਗਨਾਮਛਾਪੋ(ਟੇਬਲ: ਲਿਖਤ, ਕਦਮ: ਪੂਰਨ੩੨, ਉਪਸਰਗ: ਲਿਖਤ, v: ਪੂਰਨ੩੨) {
-    // E86: prefix + leading base36 digit ikko slice call vich
-    // (pehlan "%t" + digit + pair = 3 call har wadda naam).
     ਜੇ v < 0 { ਲਿਖੋ(ਉਪਸਰਗ); ਨਾਮਸੰਖਿਆਛਾਪੋ(v); ਵਾਪਸ; }
     ਜੇ v < 36 { ਲਿਖੋ(ਟੁਕੜਾ(ਟੇਬਲ, v * ਕਦਮ, ਕਦਮ)); ਵਾਪਸ; }
     ਜੇ v < 1296 { ਲਿਖੋ(ਉਪਸਰਗ); ਨਾਮਜੋੜਾਛਾਪੋ(v); ਵਾਪਸ; }
@@ -440,9 +320,6 @@
                 ਕਰਸਰ[0] = ਕਰਸਰ[0] + 1;
             }
         } ਨਹੀਂਤਾਂ ਜੇ b == 47 && ਅਗਲਾ(s) == 42 {
-            // E156: block comment stage0 lexer barabar
-            // (non-nested); unterminated hove taan cursor
-            // akheer te, agla parse reject kar dinda hai.
             ਕਰਸਰ[0] = ਕਰਸਰ[0] + 2;
             ਬਦਲ ਬੰਦ = ਝੂਠ;
             ਜਦਤੱਕ ਬੰਦ == ਝੂਠ && ਝਾਕੋ(s) >= 0 {
@@ -456,16 +333,6 @@
         } ਨਹੀਂਤਾਂ { ਚੱਲਦਾ = ਝੂਠ; }
     }
 }
-// E157: comment blank-out ikko pass main vich, har
-// scan ton pehlan. Pehlan sirf ਖਾਲੀਥਾਂ block comment
-// chhad da si; template/body/string pre-scan sirf line
-// comment chhad de san, is layi ਕੰਮ/*c*/ਮੁੱਖ, block
-// andar } ja " stage0 accept par emitter reject si,
-// ate file akheer unterminated block emitter accept
-// karda si (stage0 reject). Hun comment byte space ban
-// jande ne (newline barkarar, position ohi), string/
-// char andar comment nahi banda, unterminated block
-// reject hai stage0 barabar.
 ਕੰਮ ਟਿੱਪਣੀਸਾਫ਼() -> ਤਰਕ {
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0] {
@@ -510,8 +377,6 @@
                 ਨਹੀਂਤਾਂ ਜੇ c == 10 { ਚੱਲਦਾ = ਝੂਠ; }
             }
         } ਨਹੀਂਤਾਂ ਜੇ b == 39 {
-            // Char literal ikko scalar; galat form
-            // stage0 vi reject karda hai, ethe vi.
             i = i + 1;
             ਜੇ i >= ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0] { ਵਾਪਸ ਝੂਠ; }
             ਜੇ ਸਰੋਤਬਾਈਟ(i) == 92 {
@@ -538,12 +403,6 @@
     }
     ਵਾਪਸ ਸੱਚ;
 }
-// E159: char literal skip (pos ' te hai, band ' ton
-// baad wala pos, galat form -1). Tin scan (main string
-// collect, ਸਰੀਰਛੱਡੋ, token scan) char skip nahi karde
-// san, is layi '"' ikalla string shuru ban ke reject
-// hunda si (stage0 accept); do '"' hon te pair ban
-// janda si. ਟਿੱਪਣੀਸਾਫ਼ wala hi niyam.
 ਕੰਮ ਅੱਖਰਛੱਡੋ(pos: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ i = pos + 1;
     ਜੇ i >= ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0] { ਵਾਪਸ -1; }
@@ -574,13 +433,6 @@
     ਕਰਸਰ[0] = ਕਰਸਰ[0] + 1;
     ਵਾਪਸ ਸੱਚ;
 }
-// E157: identifier charset stage0 lexer barabar —
-// start _/ascii/Gurmukhi letter (0A05-0A39, 0A59-0A5E,
-// 0A72-0A74 alphabetic), cont + digit/combining
-// (0A01-0A03, 0A3C, 0A3E-0A42, 0A47-0A48, 0A4B-0A4D,
-// 0A70-0A71). Pehlan har byte >= 128 naam si: Devanagari/
-// emoji/ZWJ/combining-start emitter accept karda si,
-// stage0 reject. Return byte-length, 0 = naam nahi.
 ਕੰਮ ਨਾਂਅੱਖਰਲੰਬ(pos: ਪੂਰਨ੩੨, ਪਹਿਲਾ: ਤਰਕ) -> ਪੂਰਨ੩੨ {
     ਬਦਲ b = ਸਰੋਤਬਾਈਟ(pos);
     ਜੇ b < 0 { ਵਾਪਸ 0; }
@@ -594,8 +446,6 @@
     ਬਦਲ cp = ਅੱਖਰਕੋਡ("", pos, ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0]);
     ਬਦਲ ਲੰਬ2 = ਅੱਖਰਲੰਬਾਈ[0];
     ਜੇ cp >= 2565 && cp <= 2617 {
-        // 0A05-0A39 alphabetic hi: unassigned 0A0B-0A0E,
-        // 0A11-0A12, 0A29, 0A31, 0A34, 0A37 bahar.
         ਜੇ cp >= 2571 && cp <= 2574 { ਵਾਪਸ 0; }
         ਜੇ cp == 2577 || cp == 2578 || cp == 2601 { ਵਾਪਸ 0; }
         ਜੇ cp == 2609 || cp == 2612 || cp == 2615 { ਵਾਪਸ 0; }
@@ -621,9 +471,6 @@
     ਬਦਲ ਸ਼ੁਰੂ = ਕਰਸਰ[0];
     ਬਦਲ ਪਹਿਲਾਲੰਬ = ਨਾਂਅੱਖਰਲੰਬ(ਕਰਸਰ[0], ਸੱਚ);
     ਜੇ ਪਹਿਲਾਲੰਬ == 0 { ਵਾਪਸ -1; }
-    // E157: mixed script (ascii letter + Gurmukhi
-    // non-digit) stage0 reject karda hai; digit dono
-    // script de chalday ne (x੧, ਨਾਮ1 match).
     ਬਦਲ ਅਸਕੀਹੈ = ਝਾਕੋ(s) < 128 && ਝਾਕੋ(s) != 95;
     ਬਦਲ ਗੁਰਮੁਖੀਹੈ = ਝਾਕੋ(s) >= 128;
     ਕਰਸਰ[0] = ਕਰਸਰ[0] + ਪਹਿਲਾਲੰਬ;
@@ -648,9 +495,6 @@
         }
     }
     ਜੇ ਅਸਕੀਹੈ && ਗੁਰਮੁਖੀਹੈ {
-        // Mangled generic naam (ਪਛਾਣ__g0) andar wala
-        // hai, user naam nahi; sirf __g<digits> suffix
-        // exempt hai, hor mixed reject barkarar.
         ਬਦਲ ਮੰਗਲ = ਝੂਠ;
         ਬਦਲ mi = ਸ਼ੁਰੂ;
         ਜਦਤੱਕ mi + 2 < ਕਰਸਰ[0] {
@@ -685,10 +529,6 @@
     }
     ਵਾਪਸ ਸੱਚ;
 }
-// E151: stage0 reserved shabad (parser.rs reserved
-// list 110) identifier nahi ban sakde — decl/param/
-// fn/struct/enum/field/variant/binding/module naam
-// emitter pehlan accept karda si, stage0 reject.
 ਕੰਮ ਰਾਖਵਾਂਸ਼ਬਦਹੈ(s: ਲਿਖਤ, ਸ਼ੁਰੂ: ਪੂਰਨ੩੨, ਲੰਬ: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਕੰਮ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਰੱਖ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਬਦਲ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਅਸੁਰੱਖਿਅਤ") { ਵਾਪਸ ਸੱਚ; }
     ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਜੇ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਨਹੀਂਤਾਂ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਜਦਤੱਕ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਵਾਪਸ") { ਵਾਪਸ ਸੱਚ; }
@@ -720,9 +560,6 @@
     ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਲਿਖਤ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਖਾਲੀ") { ਵਾਪਸ ਸੱਚ; }
     ਵਾਪਸ ਝੂਠ;
 }
-// E92 entry-select: --entry NAME na hove taan ਮੁੱਖ hi
-// entry hai (purana behavior); NAME hove taan ohi function
-// @nirmal_entry banda hai, ਮੁੱਖ aam function rehnda hai.
 ਕੰਮ ਪ੍ਰਵੇਸ਼ਹੈ(s: ਲਿਖਤ, idx: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ ਪ੍ਰਵੇਸ਼ਲੰਬਾਈ[0] == 0 {
         ਜੇ ਲਾਇਬਰੇਰੀਚਾਲਕ[0] == 1 { ਵਾਪਸ ਝੂਠ; }
@@ -845,23 +682,16 @@
     }
     ਵਾਪਸ -1;
 }
-// E143: borrow di jad (root) slot — parent chain de
-// akheer te; dangling return jaanch layi.
 ਕੰਮ ਉਧਾਰਜੜ੍ਹ(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ r = slot;
     ਜਦਤੱਕ ਸਥਾਨਕਮਾਪਾ[r] != 0 { r = ਸਥਾਨਕਮਾਪਾ[r] - 1; }
     ਵਾਪਸ r;
 }
-// E143: slot de borrow naal takraav — ikko owner da hor
-// held borrow (ancestor chhad ke), ik exclusive hove
-// taan sach. ਨਵਾਂਬਦਲ = nava borrow/use exclusive hai.
 ਕੰਮ ਉਧਾਰਟਕਰਾਅ(slot: ਪੂਰਨ੩੨, ਨਵਾਂਬਦਲ: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ ਕੁੰਜੀ = ਸਥਾਨਕਮਾਲਕ[slot];
     ਜੇ ਕੁੰਜੀ == 0 { ਕੁੰਜੀ = slot + 1; }
     ਬਦਲ ci = 0;
     ਜਦਤੱਕ ci < ਸਥਾਨਕਗਿਣਤੀ[0] {
-        // E145: moved holder owner nu nahi rokda (call-arg
-        // move baad owner usable, stage0 v0.5-06 barabar).
         ਜੇ ci != slot && ਸਥਾਨਕਮਾਲਕ[ci] == ਕੁੰਜੀ
             && ਸਥਾਨਕਹਿਲਿਆ[ci] == 0
             && ਸਥਾਨਕਕਿਸਮ[ci] >= 1000
@@ -937,13 +767,6 @@
 }
 ਕੰਮ ਸੰਖਿਆਪੜ੍ਹੋ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਖਾਲੀਥਾਂ(s);
-    // E168: exact value i32 max tak, overflow -2.
-    // Pehlan v <= 100000000 guard 9 digit ton baad
-    // katauti karda si: storage size 2147483647 vi
-    // 214748364 banda si ate 2147483648+ accept si,
-    // stage0 1..=2147483647 cells reject karda hai.
-    // 0x/0b radix stage0 number() barabar (sirf
-    // chhota x/b, underscore digit de vichkar).
     ਬਦਲ v = 0;
     ਬਦਲ ਮਿਲੇ = 0;
     ਬਦਲ ਲਿਪੀ = 0;
@@ -977,7 +800,6 @@
             ਮਿਲੇ = ਮਿਲੇ + 1;
             ਕਰਸਰ[0] = ਕਰਸਰ[0] + 1;
         } ਨਹੀਂਤਾਂ ਜੇ ਅੰਕ >= 0 {
-            // 0b2: radix ton bahar digit reject hai.
             ਵਾਪਸ -1;
         } ਨਹੀਂਤਾਂ ਜੇ ਮੂਲ == 10 && b == 224
             && ਕਰਸਰ[0] + 2 < ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0]
@@ -996,9 +818,6 @@
             ਮਿਲੇ = ਮਿਲੇ + 1;
             ਕਰਸਰ[0] = ਕਰਸਰ[0] + 3;
         } ਨਹੀਂਤਾਂ ਜੇ b == 95 && ਮਿਲੇ > 0 {
-            // E157: underscore sirf digit de vichkar
-            // stage0 number() barabar; trailing/double
-            // reject hai.
             ਬਦਲ ਅਗਲਾਅੰਕ = ਅਗਲਾ(s);
             ਬਦਲ ਅਗਲਾਮੁੱਲ = -1;
             ਜੇ ਅਗਲਾਅੰਕ >= 48 && ਅਗਲਾਅੰਕ <= 57 {
@@ -1064,11 +883,6 @@
     ਜੇ t >= 0 && t < 65536 { ਸਥਿਰਝੰਡਾ[t] = 0; }
     ਵਾਪਸ t;
 }
-// Proof check-elimination E72: har temp da known constant value
-// (sirf <=9-digit literal ton, i32-safe) track hunda hai. Proof
-// sirf ohdo check hataunda hai jado result pakka safe hove;
-// temp 65536 ton uppar jaave taan proof band, check barkarar
-// (fail-safe, kadey galat elision nahi).
 ਕੰਮ ਸਥਿਰਰੱਖੋ(t: ਪੂਰਨ੩੨, ਮੁੱਲ: ਪੂਰਨ੩੨) {
     ਜੇ t >= 0 && t < 65536 {
         ਸਥਿਰਝੰਡਾ[t] = 1;
@@ -1108,8 +922,6 @@
 }
 ਕੰਮ ਸਥਿਰਛਾਪੋ(vk: ਪੂਰਨ੩੨, ਮੁੱਲ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
-    // E124: def defer, operand thaan number (ਅਸਥਾਈਛਾਪੋ).
-    // Table limit ton uppar purana def raah (fail-safe).
     ਜੇ t < 65536 { ਸਥਿਰਰੱਖੋ(t, ਮੁੱਲ); ਵਾਪਸ t; }
     ਅਸਥਾਈਛਾਪੋ(t);
     ਲਿਖੋ("=add ");
@@ -1121,16 +933,9 @@
     ਵਾਪਸ t;
 }
 ਕੰਮ ਅਸਥਾਈਛਾਪੋ(t: ਪੂਰਨ੩੨) {
-    // E124: known-constant temp (literal/fold, def emit
-    // nahi hoya) operand thaan te sidha number chhapda hai,
-    // stage0 mirror. LHS def site fresh temp hunda hai
-    // (ਨਵਾਂਅਸਥਾਈ flag saaf karda hai), naam hi chhapda hai.
     ਜੇ ਸਥਿਰਹੈ(t) { ਸੰਖਿਆਛਾਪੋ(ਸਥਿਰਮੁੱਲ(t)); ਵਾਪਸ; }
     ਉਪਸਰਗਨਾਮਛਾਪੋ("%t0%t1%t2%t3%t4%t5%t6%t7%t8%t9%ta%tb%tc%td%te%tf%tg%th%ti%tj%tk%tl%tm%tn%to%tp%tq%tr%ts%tt%tu%tv%tw%tx%ty%tz", 3, "%t", t);
 }
-// E126: call def prefix. Statement-context discard vich
-// %t= nahi chhapda, bare call bann janda hai; expression
-// context vich assigned barkarar.
 ਕੰਮ ਕਾਲਮੁੱਖਛਾਪੋ(t: ਪੂਰਨ੩੨, ਛੱਡਣਾ: ਪੂਰਨ੩੨) {
     ਜੇ ਛੱਡਣਾ == 0 { ਅਸਥਾਈਛਾਪੋ(t); ਲਿਖੋ("="); }
 }
@@ -1152,20 +957,14 @@
     ਵਰਤਮਾਨ[0] = l;
 }
 ਕੰਮ ਸ਼ਾਖਾਲੇਬਲਛਾਪੋ(l: ਪੂਰਨ੩੨) {
-    // E89: "br label " + label naam ikko table-slice call
-    // (transition measure 2,812 vaar/self-emit).
     ਜੇ l < 0 { ਲਿਖੋ("br label %entry"); ਵਾਪਸ; }
     ਉਪਸਰਗਨਾਮਛਾਪੋ("br label %L0br label %L1br label %L2br label %L3br label %L4br label %L5br label %L6br label %L7br label %L8br label %L9br label %Labr label %Lbbr label %Lcbr label %Ldbr label %Lebr label %Lfbr label %Lgbr label %Lhbr label %Libr label %Ljbr label %Lkbr label %Llbr label %Lmbr label %Lnbr label %Lobr label %Lpbr label %Lqbr label %Lrbr label %Lsbr label %Ltbr label %Lubr label %Lvbr label %Lwbr label %Lxbr label %Lybr label %Lz", 12, "br label %L", l);
 }
 ਕੰਮ ਕੌਮਾਲੇਬਲਛਾਪੋ(l: ਪੂਰਨ੩੨) {
-    // E89: ",label " + label naam ikko table-slice call
-    // (transition measure 7,390 vaar/self-emit).
     ਜੇ l < 0 { ਲਿਖੋ(",label %entry"); ਵਾਪਸ; }
     ਉਪਸਰਗਨਾਮਛਾਪੋ(",label %L0,label %L1,label %L2,label %L3,label %L4,label %L5,label %L6,label %L7,label %L8,label %L9,label %La,label %Lb,label %Lc,label %Ld,label %Le,label %Lf,label %Lg,label %Lh,label %Li,label %Lj,label %Lk,label %Ll,label %Lm,label %Ln,label %Lo,label %Lp,label %Lq,label %Lr,label %Ls,label %Lt,label %Lu,label %Lv,label %Lw,label %Lx,label %Ly,label %Lz", 10, ",label %L", l);
 }
 ਕੰਮ ਸ਼ਰਤਸ਼ਾਖਾਛਾਪੋ(t: ਪੂਰਨ੩੨) {
-    // E89: "br i1 " + temp naam ikko table-slice call
-    // (transition measure 3,695 vaar/self-emit).
     ਜੇ t < 0 { ਲਿਖੋ("br i1 "); ਅਸਥਾਈਛਾਪੋ(t); ਵਾਪਸ; }
     ਜੇ ਸਥਿਰਹੈ(t) {
         ਜੇ ਸਥਿਰਮੁੱਲ(t) != 0 { ਲਿਖੋ("br i1 true"); }
@@ -1190,9 +989,6 @@
     ਲਿਖੋ("\n");
     ਲੇਬਲਪਰਿਭਾਸ਼ਾ(ਅੱਗੇ);
 }
-// The direct hosted argc is nonnegative. With only nonnegative
-// affine terms, every intermediate sum is bounded by the final
-// sum. One upper-bound check preserves the original overflow trap.
 ਕੰਮ ਜੋੜਕਾਲਛਾਪੋ(idx: ਪੂਰਨ੩੨, arg: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਰੱਖ ਗੁਣਕ = ਜੋੜਗੁਣਕ[idx];
     ਰੱਖ ਵਾਧਾ = ਜੋੜਵਾਧਾ[idx];
@@ -1223,9 +1019,6 @@
     ਵਾਪਸ ਜੋੜ;
 }
 ਕੰਮ ਸੂਚਕਜਾਂਚ(idx: ਪੂਰਨ੩੨, ਆਕਾਰ: ਪੂਰਨ੩੨) {
-    // Constant index storage andar pakka hai (stage0 bounds
-    // proof mirror): check dead hai, emit nahi. Negative ja
-    // size-ton-vadda constant te check barkarar, trap hunda hai.
     ਜੇ ਸਥਿਰਹੈ(idx) {
         ਬਦਲ ਮੁੱਲ = ਸਥਿਰਮੁੱਲ(idx);
         ਜੇ ਮੁੱਲ >= 0 && ਮੁੱਲ < ਆਕਾਰ { ਵਾਪਸ; }
@@ -1239,12 +1032,6 @@
     ਲਿਖੋ("\n");
     ਜਾਲਸ਼ਾਖਾ(t);
 }
-// E127: storage index known-0 te gep line dead hai --
-// ptr sidha @gN hai (opaque ptr, address ohi). p < 0
-// matlab @g(-1-p); p >= 0 aam temp. Self-emit IR vich
-// gep const-0 1,194 line / 46,623 B si (top waste
-// analysis: br 20.9%, load 17.7%, icmp 12.9%, call
-// 11.8%, gep 7.2%).
 ਕੰਮ ਭੰਡਾਰਪਤਾ(g: ਪੂਰਨ੩੨, idx: ਪੂਰਨ੩੨, vk: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ ਸਥਿਰਹੈ(idx) && ਸਥਿਰਮੁੱਲ(idx) == 0 { ਵਾਪਸ -1 - g; }
     ਬਦਲ p = ਨਵਾਂਅਸਥਾਈ();
@@ -1354,9 +1141,6 @@
     ਲਿਖੋ("void");
 }
 ਕੰਮ ਕਿਸਮਥਾਂਛਾਪੋ(k: ਪੂਰਨ੩੨) {
-    // E87: type + space ikko literal call vich (pehlan
-    // ਕਿਸਮਨਾਂਛਾਪੋ + ਲਿਖੋ(" ") = 2 call; "i32"+" " ikalla
-    // 6,822 vaar/self-emit, type+space kul ~10k call).
     ਜੇ k == 0 { ਲਿਖੋ("i32 "); ਵਾਪਸ; }
     ਜੇ k == 1 { ਲਿਖੋ("i1 "); ਵਾਪਸ; }
     ਜੇ k == 2 { ਲਿਖੋ("%x "); ਵਾਪਸ; }
@@ -1375,23 +1159,6 @@
     ਕਿਸਮਨਾਂਛਾਪੋ(k);
     ਲਿਖੋ(" ");
 }
-// E138 parameter/return attributes, sirf internal
-// define te (public/entry/interrupt/drop/extern/main
-// barkarar plain: bahar wala caller promise nahi
-// karda). Stage0 ate emitter dono param attribute 0
-// san (self-source 172 define, 331/332 param ginati).
-// noundef prove hoya hai: local decl initializer
-// lazmi (uninit dono raah reject), storage zero-init,
-// struct/enum saare field insertvalue baad hi value
-// banda hai, non-void return har raah lazmi. Narrow
-// signed (4/5) signext, unsigned/bool (7/8/1)
-// zeroext: internal caller/callee dono emitter de
-// ne, ABI extension promise safe hai. Reference
-// param (1000..1999, inner scalar) hamesha local/
-// storage slot wal ishara karda hai: nonnull +
-// dereferenceable(inner size) + align(inner align).
-// Raw ptr/fn-ptr/DMA (2000+) te eh nahi, oh null ho
-// sakde ne. readonly/nocapture andaze naal nahi.
 ਕੰਮ ਵਿਸ਼ੇਸ਼ਤਾਛਾਪੋ(k: ਪੂਰਨ੩੨, ਵਾਪਸੀ: ਤਰਕ) {
     ਜੇ ਵਾਪਸੀ {
         ਜੇ k == 3 { ਵਾਪਸ; }
@@ -1415,17 +1182,6 @@
         ਸੰਖਿਆਛਾਪੋ(ਆਕਾਰ);
     }
 }
-// E133 range pair single-compare: x lo..hi ton bahar
-// hai ja nahi, ikko unsigned compare naal --
-// (x - lo) u> (hi - lo), sub wrap defined hai. Pehlan
-// slt + sgt + or (3 instruction) si, hun sub + ugt (2).
-// Model verify har width (8/16/32/64) boundary + 20k
-// random case bad 0, jad lo/hi width andar hon. Caller
-// guarantee: hi - lo emitter i32 hisaab vich fit hai
-// (signed mul/fused vich c/a >= 2, is layi lo >=
-// MIN/2 ate hi <= MAX/2, farak <= 2147483647) ate lo
-// MIN nahi (ਸੰਖਿਆਛਾਪੋ negate trap ton bachda hai).
-// Self-emit vich pair 122 vaar / 11,365 B si.
 ਕੰਮ ਸੀਮਾਜਾਂਚ(vk: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨, lo: ਪੂਰਨ੩੨, hi: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ d = ਨਵਾਂਅਸਥਾਈ();
     ਅਸਥਾਈਛਾਪੋ(d);
@@ -1446,8 +1202,6 @@
     ਵਾਪਸ ਝੰਡਾ;
 }
 ਕੰਮ ਕਿਸਮਪੀਟੀਆਰਛਾਪੋ(k: ਪੂਰਨ੩੨) {
-    // E88: type + ",ptr " ikko literal call vich
-    // (transition measure "i32"+",ptr " 4,169 vaar/self-emit).
     ਜੇ k == 0 { ਲਿਖੋ("i32,ptr "); ਵਾਪਸ; }
     ਜੇ k == 1 { ਲਿਖੋ("i1,ptr "); ਵਾਪਸ; }
     ਜੇ k == 2 { ਲਿਖੋ("%x,ptr "); ਵਾਪਸ; }
@@ -1467,7 +1221,6 @@
     ਲਿਖੋ(",ptr ");
 }
 ਕੰਮ ਕਿਸਮਨਵੀਂਛਾਪੋ(k: ਪੂਰਨ੩੨) {
-    // E88: type + "\n" ikko literal call vich.
     ਜੇ k == 0 { ਲਿਖੋ("i32\n"); ਵਾਪਸ; }
     ਜੇ k == 1 { ਲਿਖੋ("i1\n"); ਵਾਪਸ; }
     ਜੇ k == 2 { ਲਿਖੋ("%x\n"); ਵਾਪਸ; }
@@ -1487,7 +1240,6 @@
     ਲਿਖੋ("\n");
 }
 ਕੰਮ ਲੋਡਕਿਸਮਛਾਪੋ(k: ਪੂਰਨ੩੨) {
-    // E88: "=load " + type + ",ptr " ikko literal call.
     ਜੇ k == 0 { ਲਿਖੋ("=load i32,ptr "); ਵਾਪਸ; }
     ਜੇ k == 1 { ਲਿਖੋ("=load i1,ptr "); ਵਾਪਸ; }
     ਜੇ k == 2 { ਲਿਖੋ("=load %x,ptr "); ਵਾਪਸ; }
@@ -1507,10 +1259,6 @@
     ਕਿਸਮਪੀਟੀਆਰਛਾਪੋ(k);
 }
 ਕੰਮ ਸਟੋਰਕਿਸਮਛਾਪੋ(k: ਪੂਰਨ੩੨, ਨਵੀਂ: ਤਰਕ) {
-    // E90: store prefix + type + space ikko literal
-    // call vich (pehlan 2 call; "\nstore " 1,493 +
-    // "store " 549 vaar/self-emit). Struct/enum
-    // fallback purana raah.
     ਜੇ k == 0 { ਜੇ ਨਵੀਂ { ਲਿਖੋ("\nstore i32 "); } ਨਹੀਂਤਾਂ { ਲਿਖੋ("store i32 "); } ਵਾਪਸ; }
     ਜੇ k == 1 { ਜੇ ਨਵੀਂ { ਲਿਖੋ("\nstore i1 "); } ਨਹੀਂਤਾਂ { ਲਿਖੋ("store i1 "); } ਵਾਪਸ; }
     ਜੇ k == 2 { ਜੇ ਨਵੀਂ { ਲਿਖੋ("\nstore %x "); } ਨਹੀਂਤਾਂ { ਲਿਖੋ("store %x "); } ਵਾਪਸ; }
@@ -1530,11 +1278,6 @@
     ਕਿਸਮਥਾਂਛਾਪੋ(k);
 }
 ਕੰਮ ਤੁਲਨਾਕਿਸਮਛਾਪੋ(ਕਿਸਮ: ਪੂਰਨ੩੨, ਖੱਬਾਕਿਸਮ: ਪੂਰਨ੩੨) {
-    // E90: icmp/fcmp predicate + type + space ikko
-    // literal call vich (pehlan predicate literal +
-    // ਕਿਸਮਥਾਂਛਾਪੋ = 2 call, ~1,755 vaar/self-emit).
-    // i32/i1/float/double fused, baaki fallback purana
-    // predicate chon bilkul ohi.
     ਜੇ ਖੱਬਾਕਿਸਮ == 0 || ਖੱਬਾਕਿਸਮ == 9 {
         ਜੇ ਕਿਸਮ == 1 { ਲਿਖੋ("=icmp eq i32 "); ਵਾਪਸ; }
         ਜੇ ਕਿਸਮ == 2 { ਲਿਖੋ("=icmp ne i32 "); ਵਾਪਸ; }
@@ -1766,8 +1509,6 @@
             ਕਰਸਰ[0] = ਬਚਾਇਆ2;
         }
         ਬਦਲ ਅੰਦਰ = ਕਿਸਮਪੜ੍ਹੋ(s);
-        // E105: reference inner sirf scalar (numeric/ਤਰਕ)
-        // stage0 E101 barabar; ਲਿਖਤ/ਬਣਤਰ/ਚੋਣ reject.
         ਜੇ ਅੰਦਰ < 0 || ਅੰਦਰ == 2 || ਅੰਦਰ == 3
             || (ਅੰਦਰ > 14 && ਅੰਦਰ < 1000) || ਅੰਦਰ >= 1000 {
             ਵਾਪਸ -1;
@@ -1794,10 +1535,6 @@
         ਜੇ ਝਾਕੋ(s) != 41 {
             ਬਦਲ ਚੱਲਦਾ6 = ਸੱਚ;
             ਜਦਤੱਕ ਚੱਲਦਾ6 {
-                // E153: stage0 v0.5-16 -- fnptr signature
-                // sirf scalar param (<=6) ate scalar/unit
-                // result; ਲਿਖਤ/ਬਣਤਰ/ਚੋਣ/&T param ja result
-                // emitter accept karda si, hun reject.
                 ਜੇ ਗਿਣਤੀ3 >= 6 { ਵਾਪਸ -1; }
                 ਹਸਤਾਖਰਕਿਸਮ[ਹਸਤਾਖਰਗਿਣਤੀ[0] * 8 + ਗਿਣਤੀ3] = ਕਿਸਮਪੜ੍ਹੋ(s);
                 ਬਦਲ ਪੈਰਾਮਕਿਸਮ3 = ਹਸਤਾਖਰਕਿਸਮ[ਹਸਤਾਖਰਗਿਣਤੀ[0] * 8 + ਗਿਣਤੀ3];
@@ -1949,8 +1686,6 @@
     ਵਾਪਸ -1;
 }
 ਕੰਮ ਅੰਕਸੀਮਾ(s: ਲਿਖਤ, ਸ਼ੁਰੂ: ਪੂਰਨ੩੨, ਗਿਣਤੀ: ਪੂਰਨ੩੨, ਸੀਮਾ: ਲਿਖਤ) -> ਤਰਕ {
-    // E159: leading zero ginati vich nahi (000...42
-    // stage0 accept karda si, emitter reject).
     ਬਦਲ z = 0;
     ਜਦਤੱਕ z < ਗਿਣਤੀ && ਅੰਕਤੇ(s, ਸ਼ੁਰੂ, z) == 0 {
         z = z + 1;
@@ -2006,10 +1741,6 @@
     ਬਦਲ fa2 = ਕਿਸਮਸੰਰੇਖਣ(ਖੇਤਰਕਿਸਮ[bidx * 256 + ਖ]);
     ਵਾਪਸ ((offset + fa2 - 1) / fa2) * fa2;
 }
-// E111: decimal exponent of first significant digit
-// (999 je zero). f32 subnormal literal clang-18 IR vich
-// decimal float constant reject karda hai; oh literal
-// double ton fptrunc raahi janda hai.
 ਕੰਮ ਦਸ਼ਮਲਵਘਾਤਮੁੱਲ(ਸ਼ੁਰੂ: ਪੂਰਨ੩੨, ਅੰਤ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ i = ਸ਼ੁਰੂ;
     ਬਦਲ ਅੰਕਗਿਣਤੀ = 0;
@@ -2054,11 +1785,6 @@
     ਵਾਪਸ ਨੁਕਤਾਸਥਿਤੀ - 1 - ਪਹਿਲਾਗੈਰਸਿਫ਼ਰ
         + ਘਾਤਨਿਸ਼ਾਨ * ਘਾਤ;
 }
-// E97: float literal jo type vich zero te round hunda hai
-// (f32 < 2^-150, f64 <= 2^-1075) clang IR vich reject
-// karda hai (underflow); stage0 ohda zero banda hai, is
-// layi emitter vi signed zero chhapda hai. Threshold
-// digit-by-digit compare, Gurmukhi digit vi.
 ਕੰਮ ਦਸ਼ਮਲਵਸਿਫ਼ਰ(ਸ਼ੁਰੂ: ਪੂਰਨ੩੨, ਅੰਤ: ਪੂਰਨ੩੨, fk: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ i = ਸ਼ੁਰੂ;
     ਬਦਲ ਅੰਕਗਿਣਤੀ = 0;
@@ -2110,9 +1836,6 @@
     }
     ਜੇ e < ਸੀਮਾਘਾਤ { ਵਾਪਸ ਸੱਚ; }
     ਜੇ e > ਸੀਮਾਘਾਤ { ਵਾਪਸ ਝੂਠ; }
-    // e == ਸੀਮਾਘਾਤ: significant digit threshold naal compare.
-    // Literal <= threshold (2^-150 / 2^-1075, tie zero wal)
-    // hove taan zero.
     ਬਦਲ j = ਸ਼ੁਰੂ;
     ਬਦਲ ਵੇਖੇ = 0;
     ਬਦਲ ਤੁਲਨਾ = 0;
@@ -2149,13 +1872,6 @@
     }
     ਵਾਪਸ ਤੁਲਨਾ <= 0;
 }
-// E159: f32 literal overflow — stage0 f64 parse karke
-// f32 max ton vadda reject karda hai; clang fadd float
-// 3.4028235e38 nu max te round karke accept karda si.
-// Threshold f64 midpoint (max + ulp/2, tie max wal
-// even) digit-by-digit: 340282346638528878701170114963
-// 097780224 x 10^38. Literal is ton vadda hove taan
-// sach (reject). Gurmukhi digit vi.
 ਕੰਮ ਦਸ਼ਮਲਵਵੱਧ32(ਸ਼ੁਰੂ: ਪੂਰਨ੩੨, ਅੰਤ: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ e = ਦਸ਼ਮਲਵਘਾਤਮੁੱਲ(ਸ਼ੁਰੂ, ਅੰਤ);
     ਜੇ e == 999 || e < 38 { ਵਾਪਸ ਝੂਠ; }
@@ -2206,9 +1922,6 @@
     }
     ਵਾਪਸ ਤੁਲਨਾ > 0;
 }
-// E99: 0x/0b literal decimal digit array (little-endian
-// ਬੇਸਅੰਕ) limit string naal compare; stage0 sirf lowercase
-// 0x/0b dinda hai, invalid digit reject.
 ਕੰਮ ਬੇਸਸੀਮਾ(ਗਿਣਤੀ: ਪੂਰਨ੩੨, ਸੀਮਾ: ਲਿਖਤ) -> ਤਰਕ {
     ਜੇ ਗਿਣਤੀ < ਲੰਬਾਈ(ਸੀਮਾ) { ਵਾਪਸ ਸੱਚ; }
     ਜੇ ਗਿਣਤੀ > ਲੰਬਾਈ(ਸੀਮਾ) { ਵਾਪਸ ਝੂਠ; }
@@ -2227,7 +1940,6 @@
     ਜੇ ਝਾਕੋ(s) == 45 {
         ਨਿਸ਼ਾਨ = -1;
         ਕਰਸਰ[0] = ਕਰਸਰ[0] + 1;
-        // E156: - 42 / - /*x*/ 42 stage0 barabar.
         ਖਾਲੀਥਾਂ(s);
     }
     ਜੇ ਝਾਕੋ(s) == 48 && ਕਰਸਰ[0] + 1 < ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0]
@@ -2267,8 +1979,6 @@
                 ਮਿਲੇਬੇਸ = ਮਿਲੇਬੇਸ + 1;
                 ਕਰਸਰ[0] = ਕਰਸਰ[0] + 1;
             } ਨਹੀਂਤਾਂ ਜੇ bb == 95 && ਮਿਲੇਬੇਸ > 0 {
-                // E157: 0x2_a chal da hai, 0x_2a/0x2a_/
-                // 0x2__a stage0 reject karda hai.
                 ਬਦਲ nb = ਅਗਲਾ(s);
                 ਬਦਲ ndv = -1;
                 ਜੇ nb >= 48 && nb <= 57 { ndv = nb - 48; }
@@ -2290,9 +2000,6 @@
         ਜੇ ਦਸ਼ਮਲਵਕਿਸਮ(ਉਮੀਦਕਿਸਮ[0]) {
             ਬਦਲ fk2 = ਉਮੀਦਕਿਸਮ[0];
             ਉਮੀਦਕਿਸਮ[0] = -1;
-            // E159: int literal float wal u64 max tak hi
-            // (stage0 barabar); 0x1p64 emitter accept
-            // karda si.
             ਜੇ ਬੇਸਸੀਮਾ(ਗਿਣਤੀ, "18446744073709551615")
                 == ਝੂਠ { ਵਾਪਸ -1; }
             ਬਦਲ ft2 = ਨਵਾਂਅਸਥਾਈ();
@@ -2381,9 +2088,6 @@
             ਮਿਲੇ = ਮਿਲੇ + 1;
             ਕਰਸਰ[0] = ਕਰਸਰ[0] + 3;
         } ਨਹੀਂਤਾਂ ਜੇ b == 95 && ਮਿਲੇ > 0 {
-            // E157: 4_2 chal da hai; 42_/4__2 reject;
-            // 42_.5 float hai stage0 barabar (underscore
-            // float text vicho kadh dinda hai).
             ਬਦਲ ਅਗਲਾਅੰਕ2 = ਅਗਲਾ(s);
             ਜੇ (ਅਗਲਾਅੰਕ2 >= 48 && ਅਗਲਾਅੰਕ2 <= 57)
                 || (ਅਗਲਾਅੰਕ2 == 224
@@ -2420,9 +2124,6 @@
                 ਭਿੰਨ = ਭਿੰਨ + 1;
                 ਕਰਸਰ[0] = ਕਰਸਰ[0] + 3;
             } ਨਹੀਂਤਾਂ ਜੇ b2 == 95 && ਭਿੰਨ > 0 {
-                // E157: 42.5_5/42.5_/42.5__5 stage0
-                // accept (float text underscore kadhda
-                // hai); 42._5 dono-reject barkarar.
                 ਕਰਸਰ[0] = ਕਰਸਰ[0] + 1;
             } ਨਹੀਂਤਾਂ { ਚੱਲਦਾ2 = ਝੂਠ; }
         }
@@ -2445,8 +2146,6 @@
         ਬਦਲ fk = 12;
         ਜੇ ਦਸ਼ਮਲਵਕਿਸਮ(ਉਮੀਦਕਿਸਮ[0]) { fk = ਉਮੀਦਕਿਸਮ[0]; }
         ਉਮੀਦਕਿਸਮ[0] = -1;
-        // E159: f32 overflow ate int-literal-to-float
-        // u64 limit stage0 barabar (upar helper vekho).
         ਜੇ fk == 11
             && ਦਸ਼ਮਲਵਵੱਧ32(ਅੰਕਸ਼ੁਰੂ, ਕਰਸਰ[0]) {
             ਵਾਪਸ -1;
@@ -2461,18 +2160,12 @@
         }
         ਬਦਲ ft = ਨਵਾਂਅਸਥਾਈ();
         ਅਸਥਾਈਛਾਪੋ(ft);
-        // P0: LLVM decimal float constants may be rejected when
-        // not exactly representable (e.g. 3.7 and 3.8). Parse as
-        // double then truncate, matching stage0's f64-to-f32 path.
-        // Preserve signed zero and existing range/underflow checks.
         ਬਦਲ ਛੋਟਾਦਸ਼ਮਲਵ = fk == 11;
         ਜੇ ਛੋਟਾਦਸ਼ਮਲਵ {
             ਲਿਖੋ("=fptrunc double ");
         } ਨਹੀਂਤਾਂ {
             ਲਿਖੋ("=fadd ");
             ਕਿਸਮਨਾਂਛਾਪੋ(fk);
-            // -0.0 base: -0 + -0 = -0 (literal sign bache),
-            // -0 + 0.0 = +0, -0 + x = x.
             ਲਿਖੋ(" -0.000000e+00,");
         }
         ਜੇ ਦਸ਼ਮਲਵਸਿਫ਼ਰ(ਅੰਕਸ਼ੁਰੂ, ਕਰਸਰ[0], fk) {
@@ -2546,11 +2239,6 @@
     ਆਖਰੀਕਿਸਮ[0] = k;
     ਵਾਪਸ t;
 }
-// Float-to-int exclusive bounds, stage0 formula (E70): valid iff
-// lo < x < hi, lo = target min - 1, hi = target max + 1, exact
-// powers of two; NaN fails both ordered tests. Decimal constants
-// round to the same float/double stage0 bitcasts (64-bit lo
-// rounds to -2^63, stage0 barabar).
 ਕੰਮ ਬਦਲੀਸੀਮਾਛਾਪੋ(ਟੀਚਾ: ਪੂਰਨ੩੨, ਉੱਪਰ: ਤਰਕ) {
     ਜੇ ਉੱਪਰ {
         ਜੇ ਟੀਚਾ == 4 { ਲਿਖੋ("128.000000e+00"); ਵਾਪਸ; }
@@ -2576,10 +2264,6 @@
     }
     ਲਿਖੋ("-9223372036854775809.000000e+00");
 }
-// E146: asthai (temporary) struct value te .field —
-// struct literal/call/paren result ton extractvalue,
-// stage0 barabar. Droppable temp da drop stage0 vi
-// nahi chalanda is raah (dono leak, known-gap sach).
 ਕੰਮ ਅਸਥਾਈਖੇਤਰ(s: ਲਿਖਤ, t: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ ਵਰਮੁੱਲ = t;
     ਖਾਲੀਥਾਂ(s);
@@ -2610,13 +2294,6 @@
     ਜੇ h > ਉਚਾਈਢੇਰ[ਅਧਾਰ] { ਉਚਾਈਢੇਰ[ਅਧਾਰ] = h; }
     ਆਖਰੀਉਚਾਈ[0] = h;
 }
-// E161: ਫੈਕਟਰ wrapper height/nesting ginanda hai.
-// Andar subexpression hoya taan height vad+1 hai
-// (call/struct/variant/index/unary stage0 barabar),
-// paren vich height andar wali hi hai, leaf 0 hai,
-// field access har field +1 hai (ਅਸਥਾਈਖੇਤਰ ginanda
-// hai). Nesting 257 ton vadha reject hai (stage0
-// d > 256 barabar, ethe leaf vi ginanda hai).
 ਕੰਮ ਫੈਕਟਰ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਬਦਲ ਅਧਾਰ = ਪ੍ਰਗਟਾਵਾਡੂੰਘਾਈ[0];
     ਜੇ ਅਧਾਰ >= 257 { ਵਾਪਸ -1; }
@@ -2641,16 +2318,11 @@
 }
 ਕੰਮ ਫੈਕਟਰਅੰਦਰ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਖਾਲੀਥਾਂ(s);
-    // E126: statement discard sirf sab ton bahar wale
-    // call layi hai; andar wale arg call assigned rehnde ne.
     ਬਦਲ ਛੱਡਣਾ = ਬਿਆਨਛੱਡਝੰਡਾ[0];
     ਬਿਆਨਛੱਡਝੰਡਾ[0] = 0;
     ਬਦਲ b = ਝਾਕੋ(s);
     ਜੇ b == 34 { ਵਾਪਸ ਪਾਠਸ਼ਾਬਦਿਕ(s); }
     ਜੇ b == 39 {
-        // ਅੱਖਰ literal: one Unicode scalar, escapes
-        // \\ \' \n \r \t \0 \u{HEX}; surrogate and
-        // above U+10FFFF reject (stage0 barabar).
         ਕਰਸਰ[0] = ਕਰਸਰ[0] + 1;
         ਬਦਲ ਕੋਡ = -1;
         ਜੇ ਝਾਕੋ(s) == 92 {
@@ -2686,9 +2358,6 @@
         } ਨਹੀਂਤਾਂ {
             ਜੇ ਝਾਕੋ(s) == 39 || ਝਾਕੋ(s) < 32 { ਵਾਪਸ -1; }
             ਕੋਡ = ਅੱਖਰਕੋਡ(s, ਕਰਸਰ[0], ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0]);
-            // E160: literal DEL/C1 control stage0
-            // is_control reject; escape \u{7f}/\u{85}
-            // dono accept barkarar (sirf literal raah).
             ਜੇ ਕੋਡ == 127 || (ਕੋਡ >= 128 && ਕੋਡ <= 159) { ਵਾਪਸ -1; }
             ਕਰਸਰ[0] = ਕਰਸਰ[0] + ਅੱਖਰਲੰਬਾਈ[0];
         }
@@ -2709,9 +2378,6 @@
         ਵਾਪਸ t;
     }
     ਜੇ b == 33 && ਅਗਲਾ(s) != 61 {
-        // E156: ! unary hai (stage0 expression(110)
-        // barabar), poori comparison nahi khanda:
-        // !a<b dono-reject, (!x)==y ate !(a<b) match.
         ਕਰਸਰ[0] = ਕਰਸਰ[0] + 1;
         ਬਦਲ nv = ਫੈਕਟਰ(s);
         ਜੇ nv < 0 || ਆਖਰੀਕਿਸਮ[0] != 1 { ਵਾਪਸ -1; }
@@ -2724,10 +2390,6 @@
         ਵਾਪਸ nt;
     }
     ਜੇ b == 40 {
-        // E156: paren andar comparison/logical hove
-        // taan ਸ਼ਰਤ parse karo (pehlan sirf ਤੁਲਨਾ
-        // site te si; (a<b)==ਸੱਚ ate !(a<b) reject
-        // hunde san). Scan ਤੁਲਨਾ wala hi hai.
         ਬਦਲ ਕੋਸ਼ਠਡੂੰਘਾਈ = 1;
         ਬਦਲ ਕੋਸ਼ਠਸੂਚਕ = ਕਰਸਰ[0] + 1;
         ਬਦਲ ਕੋਸ਼ਠਸ਼ਰਤ = 0;
@@ -2749,9 +2411,6 @@
         }
         ਕਰਸਰ[0] = ਕਰਸਰ[0] + 1;
         ਕੋਸ਼ਠਝੰਡਾ[ਪ੍ਰਗਟਾਵਾਡੂੰਘਾਈ[0]] = 1;
-        // E174: (a*b)+c contract layi andar wala ਜੋੜ
-        // pending flush na kare; depth stack dasda
-        // hai kehda ਜੋੜ paren da sidha bacha hai.
         ਜੇ ਬਚਾਓਗਿਣਤੀ[0] < 512 {
             ਬਚਾਓਢੇਰ[ਬਚਾਓਗਿਣਤੀ[0]] = ਪ੍ਰਗਟਾਵਾਡੂੰਘਾਈ[0];
             ਬਚਾਓਗਿਣਤੀ[0] = ਬਚਾਓਗਿਣਤੀ[0] + 1;
@@ -2779,8 +2438,6 @@
         }
         ਖਾਲੀਥਾਂ(s);
         ਜੇ ਝਾਕੋ(s) == 42 {
-            // Reborrow: &*r shared, &ਬਦਲ *r exclusive;
-            // parent suspended, not moved (C05).
             ਕਰਸਰ[0] = ਕਰਸਰ[0] + 1;
             ਬਦਲ ਰਸ਼ੁਰੂ = ਨਾਂਪੜ੍ਹੋ(s);
             ਜੇ ਰਸ਼ੁਰੂ < 0 { ਵਾਪਸ -1; }
@@ -2788,8 +2445,6 @@
             ਜੇ ਰਸਲਾਟ < 0 || ਸਥਾਨਕਕਿਸਮ[ਰਸਲਾਟ] < 1000 || ਸਥਾਨਕਕਿਸਮ[ਰਸਲਾਟ] >= 2000 || ਸਥਾਨਕਹਿਲਿਆ[ਰਸਲਾਟ] != 0 { ਵਾਪਸ -1; }
             ਬਦਲ ਰਅੰਦਰ = (ਸਥਾਨਕਕਿਸਮ[ਰਸਲਾਟ] - 1000) / 2;
             ਜੇ ਬਦਲਯੋਗ2 == 1 && (ਸਥਾਨਕਕਿਸਮ[ਰਸਲਾਟ] - 1000) - ਰਅੰਦਰ * 2 == 0 { ਵਾਪਸ -1; }
-            // E143: held sibling reborrow naal takraav
-            // reject stage0 barabar; ancestor theek hai.
             ਜੇ ਉਧਾਰਟਕਰਾਅ(ਰਸਲਾਟ, ਬਦਲਯੋਗ2) { ਵਾਪਸ -1; }
             ਬਦਲ ਰਟ = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(ਰਟ);
@@ -2797,9 +2452,6 @@
             ਸਥਾਨਕਛਾਪੋ(ਰਸਲਾਟ);
             ਲਿਖੋ("\n");
             ਆਖਰੀਕਿਸਮ[0] = 1000 + ਰਅੰਦਰ * 2 + ਬਦਲਯੋਗ2;
-            // E143: owner parent ton agge, parent slot
-            // register vich; arg registry owner-key vartdi
-            // hai taan &ਬਦਲ *r vs &ਬਦਲ x vi takraav hai.
             ਬਦਲ ਰਕੁੰਜੀ = ਸਥਾਨਕਮਾਲਕ[ਰਸਲਾਟ];
             ਜੇ ਰਕੁੰਜੀ == 0 { ਰਕੁੰਜੀ = ਰਸਲਾਟ + 1; }
             ਖੇਤਰਵੇਖੇ[30] = ਰਕੁੰਜੀ;
@@ -2811,8 +2463,6 @@
         ਜੇ ਮਸ਼ੁਰੂ < 0 { ਵਾਪਸ -1; }
         ਬਦਲ mslot = ਸਥਾਨਕਲੱਭੋ(s, ਮਸ਼ੁਰੂ, ਨਾਂਲੰਬਾਈ[0]);
         ਜੇ mslot < 0 || ਸਥਾਨਕਹਿਲਿਆ[mslot] != 0 { ਵਾਪਸ -1; }
-        // E105: borrow inner sirf scalar; &ਬਦਲ sirf ਬਦਲ
-        // local te (ਰੱਖ/param immutable reject stage0 barabar).
         ਜੇ ਸਥਾਨਕਕਿਸਮ[mslot] == 2 || ਸਥਾਨਕਕਿਸਮ[mslot] == 3
             || (ਸਥਾਨਕਕਿਸਮ[mslot] > 14
                 && ਸਥਾਨਕਕਿਸਮ[mslot] < 1000)
@@ -2845,18 +2495,11 @@
         ਕਰਸਰ[0] = ਕਰਸਰ[0] + 1;
         ਖਾਲੀਥਾਂ(s);
         ਜੇ ਝਾਕੋ(s) == 40 {
-            // E143: *(expr) temporary borrow deref —
-            // *(&x) stage0 accept karda si, emitter reject
-            // karda si. Borrow ethe hi khatam, register saaf.
             ਕਰਸਰ[0] = ਕਰਸਰ[0] + 1;
             ਬਦਲ ਪਮੁੱਲ = ਬਿਟਜੋੜ(s);
             ਜੇ ਪਮੁੱਲ < 0 { ਵਾਪਸ -1; }
             ਜੇ ਉਮੀਦ(s, 41) == ਝੂਠ { ਵਾਪਸ -1; }
             ਜੇ ਆਖਰੀਕਿਸਮ[0] < 1000 || ਆਖਰੀਕਿਸਮ[0] >= 3000 { ਵਾਪਸ -1; }
-            // E157: raw ptr deref sirf ਅਸੁਰੱਖਿਅਤ andar
-            // stage0 E112 barabar; borrow deref bahar
-            // theek hai. Pehlan emitter bahar vi accept
-            // karda si.
             ਜੇ ਆਖਰੀਕਿਸਮ[0] >= 2000
                 && ਅਸੁਰੱਖਿਅਤਡੂੰਘਾਈ[0] <= 0 { ਵਾਪਸ -1; }
             ਬਦਲ ਪਅੰਦਰ = (ਆਖਰੀਕਿਸਮ[0] - 1000) / 2;
@@ -2875,8 +2518,6 @@
         ਜੇ ਡਸ਼ੁਰੂ < 0 { ਵਾਪਸ -1; }
         ਬਦਲ ਡਸਲਾਟ = ਸਥਾਨਕਲੱਭੋ(s, ਡਸ਼ੁਰੂ, ਨਾਂਲੰਬਾਈ[0]);
         ਜੇ ਡਸਲਾਟ < 0 || ਸਥਾਨਕਕਿਸਮ[ਡਸਲਾਟ] < 1000 || ਸਥਾਨਕਹਿਲਿਆ[ਡਸਲਾਟ] != 0 { ਵਾਪਸ -1; }
-        // E143: held child reborrow hove taan parent da
-        // deref use reject stage0 barabar (raw ptr nahi).
         ਜੇ ਸਥਾਨਕਕਿਸਮ[ਡਸਲਾਟ] < 2000
             && ਉਧਾਰਟਕਰਾਅ(ਡਸਲਾਟ, (ਸਥਾਨਕਕਿਸਮ[ਡਸਲਾਟ] - 1000)
                 - ((ਸਥਾਨਕਕਿਸਮ[ਡਸਲਾਟ] - 1000) / 2) * 2) {
@@ -2900,10 +2541,6 @@
         ਵਾਪਸ ਡਟ;
     }
     ਜੇ b == 45 {
-        // E156: negative literal sirf digit agge hove
-        // taan ਸ਼ਾਬਦਿਕ raah (MIN range layi); - -a,
-        // -~a, -*r unary neg recursion hai (pehlan
-        // literal samajh ke reject hunde san).
         ਬਦਲ ਨਕਾਰਬਚਾਇਆ = ਕਰਸਰ[0];
         ਕਰਸਰ[0] = ਕਰਸਰ[0] + 1;
         ਖਾਲੀਥਾਂ(s);
@@ -2926,8 +2563,6 @@
         ਜੇ v < 0 || (ਦਸਤਖਤਕਿਸਮ(ਆਖਰੀਕਿਸਮ[0]) == ਝੂਠ && ਦਸ਼ਮਲਵਕਿਸਮ(ਆਖਰੀਕਿਸਮ[0]) == ਝੂਠ) { ਵਾਪਸ -1; }
         ਬਦਲ vk = ਆਖਰੀਕਿਸਮ[0];
         ਜੇ ਦਸ਼ਮਲਵਕਿਸਮ(vk) == ਝੂਠ {
-            // E92: negate checked hai (stage0 mirror):
-            // -(MIN) overflow trap, plain sub wrap nahi.
             ਬਦਲ ਬਚਾਇਆਸਬੂਤ = ਸਬੂਤਅਗਲਾ[0];
             ਬਦਲ ਸਿਫਰ = ਸਥਿਰਛਾਪੋ(vk, 0);
             ਬਦਲ ਨਤੀਜਾ = ਜਾਂਚਗਣਿਤ(vk, ਸਿਫਰ, v, 1);
@@ -2935,7 +2570,6 @@
             ਆਖਰੀਕਿਸਮ[0] = vk;
             ਵਾਪਸ ਨਤੀਜਾ;
         }
-        // E174: -(a*b) pending pehlan flush.
         ਜੇ ਲੰਬਿਤਹੈ[0] == 1 && ਲੰਬਿਤਨਤੀਜਾ[0] == v {
             ਲੰਬਿਤਸਾਫ਼();
         }
@@ -2964,9 +2598,6 @@
         ਵਾਪਸ t;
     }
     ਜੇ b >= 48 && b <= 57 { ਵਾਪਸ ਸ਼ਾਬਦਿਕ(s); }
-    // E157: Gurmukhi digit e0 a9 a6-af hi hai; ੲ/ੳ/ੴ
-    // (b2/b3/b4) naam ne, pehlan digit samajh ke
-    // reject hunde san.
     ਜੇ b == 224 && ਅਗਲਾ(s) == 169
         && ਕਰਸਰ[0] + 2 < ਸਰੋਤਲੰਬਾਈਕੁੱਲ[0]
         && ਸਰੋਤਬਾਈਟ(ਕਰਸਰ[0] + 2) >= 166
@@ -2986,10 +2617,6 @@
         ਵਾਪਸ ਨਲਟ;
     }
     ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਸੱਚ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਝੂਠ") {
-        // E132: bool literal known-constant temp hai
-        // (E124 mechanism); icmp eq i32 1,1/0,1 def
-        // emit nahi hunda, operand thaan 1/0 chhapda
-        // hai, br thaan true/false (ਸ਼ਰਤਸ਼ਾਖਾਛਾਪੋ).
         ਬਦਲ ਮੁੱਲ = 0;
         ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਸੱਚ") { ਮੁੱਲ = 1; }
         ਆਖਰੀਕਿਸਮ[0] = 1;
@@ -3036,9 +2663,6 @@
         ਵਾਪਸ t2;
     }
     ਖਾਲੀਥਾਂ(s);
-    // E93: storage naam builtin nu shadow karda hai
-    // (lexer.nirmal ਸਥਿਤੀ storage), te stage0 parser
-    // sirf '(' agge hon te hi builtin mannda hai.
     ਜੇ ਸਥਾਨਕਲੱਭੋ(s, ਸ਼ੁਰੂ, ਲੰਬ) < 0
         && ਭੰਡਾਰਲੱਭੋ(s, ਸ਼ੁਰੂ, ਲੰਬ) < 0 && ਝਾਕੋ(s) == 40
         && (ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਆਕਾਰ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਮਾਪ")
@@ -3048,9 +2672,6 @@
         ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਥਾਂ") { ਸਥਿਤੀਹੈ = ਸੱਚ; }
         ਜੇ ਉਮੀਦ(s, 40) == ਝੂਠ { ਵਾਪਸ -1; }
         ਬਦਲ ਕਿਸਮ2 = ਕਿਸਮਪੜ੍ਹੋ(s);
-        // v0.12-24: ਆਕਾਰ(ਕਿਸਮ) scalar/text/plain-struct/
-        // generic-param; ਖਾਲੀ (kind 3) da koi size nahi,
-        // stage0 wang reject. Nateeja ਕੁਦਰਤੀਆਕਾਰ (kind 14).
         ਜੇ ਕਿਸਮ2 < 0 || ਕਿਸਮ2 == 3 { ਵਾਪਸ -1; }
         ਬਦਲ ਮੁੱਲ2 = ਕਿਸਮਆਕਾਰ(ਕਿਸਮ2);
         ਜੇ ਸਥਿਤੀਹੈ {
@@ -3077,10 +2698,6 @@
         ਆਖਰੀਕਿਸਮ[0] = 14;
         ਵਾਪਸ t4;
     }
-    // Allocation parity: ਯਾਦਵੰਡ (alias ਥਾਂਵੰਡ) size ->
-    // ਚੋਣਵਾਂ<*ਬਦਲ T>, ਹੱਦਵੰਡ (alias ਕੋਟਾਵੰਡ/ਹੱਦਥਾਂ) quota;
-    // zero/huge/over-quota/malloc-null explicit ਕੁਝਨਹੀਂ,
-    // never trap. ਯਾਦਛੱਡੋ free, ਅਸੁਰੱਖਿਅਤ only.
     ਜੇ (ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਯਾਦਵੰਡ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਥਾਂਵੰਡ")
         || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਹੱਦਵੰਡ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਕੋਟਾਵੰਡ")
         || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਹੱਦਥਾਂ"))
@@ -3236,8 +2853,6 @@
         ਜੇ ਕਸ਼ੁਰੂ2 < 0 { ਵਾਪਸ -1; }
         ਬਦਲ fidx = ਕੰਮਲੱਭੋ(s, -1, 0, ਕਸ਼ੁਰੂ2, ਨਾਂਲੰਬਾਈ[0]);
         ਜੇ fidx < 0 { ਵਾਪਸ -1; }
-        // E108: spawn sirf () -> ਖਾਲੀ/ਪੂਰਨ੩੨ function,
-        // param wala ja hor return stage0 reject karda hai.
         ਜੇ ਕੰਮਪੈਰਾਮ[fidx] != 0 { ਵਾਪਸ -1; }
         ਜੇ ਕੰਮਵਾਪਸੀ[fidx] != 0 && ਕੰਮਵਾਪਸੀ[fidx] != 3 {
             ਵਾਪਸ -1;
@@ -3262,10 +2877,6 @@
         ਆਖਰੀਕਿਸਮ[0] = 6;
         ਵਾਪਸ ਹੈਂਡਲ;
     }
-    // Partitioned spawn parity: ਵੰਡਚਲਾਓ (alias ਹਿੱਸਾਚਲਾਓ)
-    // fn(i32) with literal partition id via pthread_create,
-    // id inttoptr arg (callee reads edi). ਅਗਾਊਂਲਿਆਓ
-    // (alias ਅਗੇਲਿਆਓ) predictive prefetch hint, bounds guard.
     ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਵੰਡਚਲਾਓ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਹਿੱਸਾਚਲਾਓ") {
         ਜੇ ਉਮੀਦ(s, 40) == ਝੂਠ { ਵਾਪਸ -1; }
         ਬਦਲ ਵਸ਼ੁਰੂ = ਨਾਂਪੜ੍ਹੋ(s);
@@ -3326,35 +2937,6 @@
         ਆਖਰੀਕਿਸਮ[0] = 6;
         ਵਾਪਸ ਵਹੈਂਡਲ;
     }
-    // Owned-capture spawn parity (v0.12-22): ਸੌਂਪਚਲਾਓ
-    // (alias ਮੁੱਲਚਲਾਓ) fn(i32) nu ik owned i32 capture,
-    // spawner vich evaluate, sext i64, inttoptr pthread
-    // arg (callee edi padhda hai) — stage0 barabar, koi
-    // allocation/trampoline nahi. User namesake jeetda
-    // hai; worker shape (ik i32 param, khaali/i32 return),
-    // interrupt/extern target, local-shadow target,
-    // partition naal mixing, capture kism — sab
-    // fail-closed. Interrupt handler andar sidha varton
-    // vi reject; transitive band stage0 checker da hai.
-    // Pair form ਸੌਂਪਚਲਾਓ੨/ਮੁੱਲਚਲਾਓ੨ (v0.12-27, PROPOSED):
-    // fn(i32,i32) nu do owned i32 capture, spawner vich
-    // khabbe ton sajje evaluate, zext karke ikko pthread
-    // arg word vich pack (pahla hethle 32 bit, dooja
-    // utle 32 bit, negative vi bit-exact); worker da
-    // @pairspawnN trampoline (ਅੰਤਘੋਸ਼ਣਾਵਾਂ) unpack karda
-    // hai. Namesake har spelling layi alag jeetda hai.
-    // Tin/char form ਸੌਂਪਚਲਾਓ੩/ਸੌਂਪਚਲਾਓ੪ (alias
-    // ਮੁੱਲਚਲਾਓ੩/ਮੁੱਲਚਲਾਓ੪, v0.12-32, PROPOSED):
-    // fn(i32,i32,i32[,i32]) nu tin/char owned i32
-    // capture, spawner vich khabbe ton sajje evaluate,
-    // ikko malloc box (12/16 byte, lagatar i32 slot)
-    // vich store, box ptr pthread arg; @boxspawnN
-    // trampoline capture load karke box exactly ik
-    // vaar free karda hai, phir worker chalanda hai —
-    // join hove ja na, leak/double-free nahi. Alloc
-    // fail spawn ton pehlan trap; pthread_create fail
-    // box free karke trap. Closures/text-ref transfer
-    // daava nahi.
     ਜੇ (ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਸੌਂਪਚਲਾਓ")
         || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਮੁੱਲਚਲਾਓ")
         || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਸੌਂਪਚਲਾਓ੨")
@@ -3445,10 +3027,6 @@
         ਬਦਲ ਸਚੌੜਾ = ਨਵਾਂਅਸਥਾਈ();
         ਬਦਲ ਸਬਕਸਾ = -1;
         ਜੇ ਸਕੈਪਗਿਣਤੀ >= 3 {
-            // Box: malloc(12/16), null te trap (spawn
-            // nahi), capture lagatar i32 slot vich
-            // store, trampoline registry vich worker
-            // ik vaar hi janda hai.
             ਵਰਤੋਂਝੰਡੇ[15] = 1;
             ਸਬਕਸਾ = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(ਸਬਕਸਾ);
@@ -3516,9 +3094,6 @@
                 ਬਕਸਸਪੌਨਗਿਣਤੀ[0] = ਬਕਸਸਪੌਨਗਿਣਤੀ[0] + 1;
             }
         } ਨਹੀਂਤਾਂ ਜੇ ਸਕੈਪਗਿਣਤੀ == 2 {
-            // Pack: zext pahla heth, zext dooja << 32 utte,
-            // or — stage0 barabar. Trampoline registry vich
-            // worker ik vaar hi janda hai.
             ਬਦਲ ਸਹੇਠ = ਨਵਾਂਅਸਥਾਈ();
             ਅਸਥਾਈਛਾਪੋ(ਸਹੇਠ);
             ਲਿਖੋ("=zext i32 ");
@@ -3585,10 +3160,6 @@
         ਲਿਖੋ(",ptr ");
         ਅਸਥਾਈਛਾਪੋ(ਸਪਤਾ);
         ਲਿਖੋ(")\n");
-        // Creation failure traps, stage0 barabar — chup
-        // dead handle nahi. Box form vich trampoline
-        // nahi chalega, taan box ethe exactly ik vaar
-        // free karke trap.
         ਬਦਲ ਸਅਸਫਲ = ਨਵਾਂਅਸਥਾਈ();
         ਅਸਥਾਈਛਾਪੋ(ਸਅਸਫਲ);
         ਲਿਖੋ("=icmp ne i32 ");
@@ -3619,9 +3190,6 @@
         ਆਖਰੀਕਿਸਮ[0] = 6;
         ਵਾਪਸ ਸਹੈਂਡਲ;
     }
-    // v0.7-12 spinlock parity: taalaabando blocking acquire
-    // (CAS loop + PAUSE), taalaakoshish try-lock -> tarak,
-    // taalaakholho release, ik i32 storage cell te.
     ਬਦਲ ਤਾਲਾਕਾਰਵਾਈ = -1;
     ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਤਾਲਾਬੰਦੋ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਤਾਲਾਬੰਦ") { ਤਾਲਾਕਾਰਵਾਈ = 0; }
     ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਤਾਲਾਕੋਸ਼ਿਸ਼") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਤਾਲਾਪਰਖੋ") { ਤਾਲਾਕਾਰਵਾਈ = 1; }
@@ -3688,8 +3256,6 @@
         ਆਖਰੀਕਿਸਮ[0] = 3;
         ਵਾਪਸ ਨਵਾਂਅਸਥਾਈ();
     }
-    // E132 spin hint parity: ghumm-sanket (alias
-    // ghummo-sanket, PROPOSED), no args, x86 PAUSE.
     ਜੇ (ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਘੁੰਮਸੰਕੇਤ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਘੁੰਮੋਸੰਕੇਤ"))
         && ਝਾਕੋ(s) == 40 {
         ਜੇ ਉਮੀਦ(s, 40) == ਝੂਠ { ਵਾਪਸ -1; }
@@ -3734,9 +3300,6 @@
         ਆਖਰੀਕਿਸਮ[0] = 0;
         ਵਾਪਸ ਜੁੜ;
     }
-    // Fence parity E68 (C06) + E133 ordered fence: ਅੜਿੱਕਾ
-    // (alias ਰੁਕਾਵਟ) bina arg seq_cst, ik named order naal
-    // acquire/release/acq_rel/seq_cst; dhilla fence reject.
     // ਅਸੁਰੱਖਿਅਤ boundary lazmi (stage0 v0.6-05/06), khaali
     // type. Hardware naam user function ton jeetda hai.
     ਜੇ (ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਅੜਿੱਕਾ") || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਰੁਕਾਵਟ"))
@@ -4563,6 +4126,17 @@
                 i = i + 1;
             }
             ਬਦਲ ਵਾਪਸੀ = ਕੰਮਵਾਪਸੀ[idx];
+            // v0.12-33: ਬਾਹਰੀ C-layout aggregate call
+            // stage0 reverse lowering naal (eightbyte/
+            // byval/sret); plain/scalar extern purana
+            // raah hi hai. Result hamesha materialize
+            // hunda hai, statement discard vi (ਛੱਡਣਾ
+            // ignore), taan field chain sahi rahe.
+            ਜੇ ਸੀਕਾਲਹੈ(idx) {
+                ਬਦਲ ਸੀਨਤੀਜਾ = ਬਾਹਰੀਸੀਕਾਲਛਾਪੋ(s, idx, ਅਧਾਰ, ਗਿਣਤੀ);
+                ਜੇ ਵਾਪਸੀ == 3 { ਵਾਪਸ 0; }
+                ਵਾਪਸ ਅਸਥਾਈਖੇਤਰ(s, ਸੀਨਤੀਜਾ);
+            }
             ਜੇ ਸਖ਼ਤਚਾਲਕ[0] == 1 && ਛੱਡਣਾ == 0
                 && ਗਿਣਤੀ == 1 && ਜੋੜਗੁਣਕ[idx] > 1
                 && ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ] == ਜੋੜਦਲੀਲ[0] {
@@ -11276,6 +10850,259 @@
     ਜੇ c == 1 { ਲਿਖੋ("double"); } ਨਹੀਂਤਾਂ { ਲਿਖੋ("i64"); }
 }
 
+// v0.12-33 emitter reverse (Nirmal caller -> C callee
+// ਬਾਹਰੀ raahi) aggregate parity, stage0 v0.12-19
+// mirror: sirf classifiable ਸੀਬਣਤਰ param/result
+// coerce hunda hai (<=16B eightbyte INTEGER i64 / SSE
+// double, do eightbyte result { t0, t1 }, >16B MEMORY
+// ptr byval param ate hidden ptr sret result). Plain
+// ਬਣਤਰ/scalar/ਤਰਕ/ਲਿਖਤ extern internal ABI hi rakhda
+// hai. Unclassifiable ਸੀਬਣਤਰ (bool/text/raw/nested/
+// empty/drop field) decl validation vich reject hai,
+// ithe kadey raw struct C boundary te nahi janda.
+ਕੰਮ ਸੀਕਾਲਹੈ(idx: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਕੰਮਬਾਹਰੀ[idx] != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸੀਸ਼੍ਰੇਣੀ(ਕੰਮਵਾਪਸੀ[idx]) >= 0 { ਵਾਪਸ ਸੱਚ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਕੰਮਪੈਰਾਮ[idx] {
+        ਜੇ ਸੀਸ਼੍ਰੇਣੀ(ਕੰਮਪੈਰਾਮਕਿਸਮ[idx * 256 + i]) >= 0 {
+            ਵਾਪਸ ਸੱਚ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+// Declare/call result type: MEMORY void (sret), coerced
+// eightbyte scalar ja do-scalar struct, baaki raw type.
+ਕੰਮ ਸੀਵਾਪਸੀਕਿਸਮਛਾਪੋ(k: ਪੂਰਨ੩੨) {
+    ਰੱਖ ਸ਼੍ਰੇਣੀ = ਸੀਸ਼੍ਰੇਣੀ(k);
+    ਜੇ ਸ਼੍ਰੇਣੀ == 0 { ਲਿਖੋ("void"); ਵਾਪਸ; }
+    ਜੇ ਸ਼੍ਰੇਣੀ > 0 {
+        ਜੇ ਸ਼੍ਰੇਣੀ / 4 == 1 {
+            ਅੱਠਬਾਈਟਕਿਸਮਛਾਪੋ((ਸ਼੍ਰੇਣੀ / 2) % 2);
+            ਵਾਪਸ;
+        }
+        ਲਿਖੋ("{ ");
+        ਅੱਠਬਾਈਟਕਿਸਮਛਾਪੋ((ਸ਼੍ਰੇਣੀ / 2) % 2);
+        ਲਿਖੋ(", ");
+        ਅੱਠਬਾਈਟਕਿਸਮਛਾਪੋ(ਸ਼੍ਰੇਣੀ % 2);
+        ਲਿਖੋ(" }");
+        ਵਾਪਸ;
+    }
+    ਕਿਸਮਨਾਂਛਾਪੋ(k);
+}
+// Arg temp ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ..] vich pehlan evaluate hoye
+// ne (call site type check vi ho chukka hai). Pack/
+// unpack zeroed 16B buffer raahi hai taan padding
+// defined zero rahe, stage0 barabar. Alloca inline hai
+// (emitter de hor call temporary barabar).
+ਕੰਮ ਬਾਹਰੀਸੀਕਾਲਛਾਪੋ(s: ਲਿਖਤ, idx: ਪੂਰਨ੩੨, ਅਧਾਰ: ਪੂਰਨ੩੨, ਗਿਣਤੀ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ ਵਾਪਸੀਕੋਡ = ਕੰਮਵਾਪਸੀ[idx];
+    ਰੱਖ ਵਾਪਸੀਸ਼੍ਰੇਣੀ = ਸੀਸ਼੍ਰੇਣੀ(ਵਾਪਸੀਕੋਡ);
+    ਬਦਲ ਸਰੇਟਸਲਾਟ = -1;
+    ਜੇ ਵਾਪਸੀਸ਼੍ਰੇਣੀ == 0 {
+        ਸਰੇਟਸਲਾਟ = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(ਸਰੇਟਸਲਾਟ);
+        ਲਿਖੋ("=alloca ");
+        ਕਿਸਮਨਾਂਛਾਪੋ(ਵਾਪਸੀਕੋਡ);
+        ਲਿਖੋ(",align ");
+        ਸੰਖਿਆਛਾਪੋ(ਸੀਸੰਰੇਖਣ(ਵਾਪਸੀਕੋਡ));
+        ਲਿਖੋ("\n");
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਗਿਣਤੀ {
+        ਰੱਖ ਪੈਰਾਮਕੋਡ = ਕੰਮਪੈਰਾਮਕਿਸਮ[idx * 256 + i];
+        ਰੱਖ ਪੈਰਾਮਸ਼੍ਰੇਣੀ = ਸੀਸ਼੍ਰੇਣੀ(ਪੈਰਾਮਕੋਡ);
+        ਸੀਕਾਲਸਲਾਟ[i] = -1;
+        ਜੇ ਪੈਰਾਮਸ਼੍ਰੇਣੀ == 0 {
+            ਬਦਲ ਸਲਾਟ = ਨਵਾਂਅਸਥਾਈ();
+            ਸੀਕਾਲਸਲਾਟ[i] = ਸਲਾਟ;
+            ਅਸਥਾਈਛਾਪੋ(ਸਲਾਟ);
+            ਲਿਖੋ("=alloca ");
+            ਕਿਸਮਨਾਂਛਾਪੋ(ਪੈਰਾਮਕੋਡ);
+            ਲਿਖੋ(",align ");
+            ਸੰਖਿਆਛਾਪੋ(ਸੀਸੰਰੇਖਣ(ਪੈਰਾਮਕੋਡ));
+            ਲਿਖੋ("\nstore ");
+            ਕਿਸਮਥਾਂਛਾਪੋ(ਪੈਰਾਮਕੋਡ);
+            ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + i]);
+            ਲਿਖੋ(",ptr ");
+            ਅਸਥਾਈਛਾਪੋ(ਸਲਾਟ);
+            ਲਿਖੋ(",align ");
+            ਸੰਖਿਆਛਾਪੋ(ਸੀਸੰਰੇਖਣ(ਪੈਰਾਮਕੋਡ));
+            ਲਿਖੋ("\n");
+        } ਨਹੀਂਤਾਂ ਜੇ ਪੈਰਾਮਸ਼੍ਰੇਣੀ > 0 {
+            ਬਦਲ ਬਫਰ = ਨਵਾਂਅਸਥਾਈ();
+            ਸੀਕਾਲਸਲਾਟ[i] = ਬਫਰ;
+            ਅਸਥਾਈਛਾਪੋ(ਬਫਰ);
+            ਲਿਖੋ("=alloca [16 x i8],align 8\n");
+            ਲਿਖੋ("store [16 x i8] zeroinitializer,ptr ");
+            ਅਸਥਾਈਛਾਪੋ(ਬਫਰ);
+            ਲਿਖੋ(",align 8\nstore ");
+            ਕਿਸਮਥਾਂਛਾਪੋ(ਪੈਰਾਮਕੋਡ);
+            ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + i]);
+            ਲਿਖੋ(",ptr ");
+            ਅਸਥਾਈਛਾਪੋ(ਬਫਰ);
+            ਲਿਖੋ(",align ");
+            ਸੰਖਿਆਛਾਪੋ(ਸੀਸੰਰੇਖਣ(ਪੈਰਾਮਕੋਡ));
+            ਲਿਖੋ("\n");
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < ਪੈਰਾਮਸ਼੍ਰੇਣੀ / 4 {
+                ਬਦਲ ਪਤਾ = ਬਫਰ;
+                ਜੇ j == 1 {
+                    ਪਤਾ = ਨਵਾਂਅਸਥਾਈ();
+                    ਅਸਥਾਈਛਾਪੋ(ਪਤਾ);
+                    ਲਿਖੋ("=getelementptr inbounds i8,ptr ");
+                    ਅਸਥਾਈਛਾਪੋ(ਬਫਰ);
+                    ਲਿਖੋ(",i64 8\n");
+                }
+                ਬਦਲ ਸ਼ਬਦ = ਨਵਾਂਅਸਥਾਈ();
+                ਸੀਕਾਲਸ਼ਬਦ[i * 2 + j] = ਸ਼ਬਦ;
+                ਅਸਥਾਈਛਾਪੋ(ਸ਼ਬਦ);
+                ਲਿਖੋ("=load ");
+                ਜੇ j == 0 {
+                    ਅੱਠਬਾਈਟਕਿਸਮਛਾਪੋ((ਪੈਰਾਮਸ਼੍ਰੇਣੀ / 2) % 2);
+                } ਨਹੀਂਤਾਂ {
+                    ਅੱਠਬਾਈਟਕਿਸਮਛਾਪੋ(ਪੈਰਾਮਸ਼੍ਰੇਣੀ % 2);
+                }
+                ਲਿਖੋ(",ptr ");
+                ਅਸਥਾਈਛਾਪੋ(ਪਤਾ);
+                ਲਿਖੋ(",align 8\n");
+                j = j + 1;
+            }
+        }
+        i = i + 1;
+    }
+    ਬਦਲ ਕੱਚਾ = -1;
+    ਜੇ ਵਾਪਸੀਕੋਡ == 3 || ਵਾਪਸੀਸ਼੍ਰੇਣੀ == 0 {
+        ਲਿਖੋ("call void ");
+    } ਨਹੀਂਤਾਂ {
+        ਕੱਚਾ = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(ਕੱਚਾ);
+        ਲਿਖੋ("=call ");
+        ਸੀਵਾਪਸੀਕਿਸਮਛਾਪੋ(ਵਾਪਸੀਕੋਡ);
+        ਲਿਖੋ(" ");
+    }
+    ਕੰਮਨਾਂਛਾਪੋ(s, idx);
+    ਲਿਖੋ("(");
+    ਬਦਲ ਛਪੇ = 0;
+    ਜੇ ਸਰੇਟਸਲਾਟ >= 0 {
+        ਲਿਖੋ("ptr sret(");
+        ਕਿਸਮਨਾਂਛਾਪੋ(ਵਾਪਸੀਕੋਡ);
+        ਲਿਖੋ(") align ");
+        ਸੰਖਿਆਛਾਪੋ(ਸੀਸੰਰੇਖਣ(ਵਾਪਸੀਕੋਡ));
+        ਲਿਖੋ(" ");
+        ਅਸਥਾਈਛਾਪੋ(ਸਰੇਟਸਲਾਟ);
+        ਛਪੇ = 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < ਗਿਣਤੀ {
+        ਰੱਖ ਪੈਰਾਮਕੋਡ2 = ਕੰਮਪੈਰਾਮਕਿਸਮ[idx * 256 + i];
+        ਰੱਖ ਪੈਰਾਮਸ਼੍ਰੇਣੀ2 = ਸੀਸ਼੍ਰੇਣੀ(ਪੈਰਾਮਕੋਡ2);
+        ਜੇ ਪੈਰਾਮਸ਼੍ਰੇਣੀ2 == 0 {
+            ਜੇ ਛਪੇ > 0 { ਲਿਖੋ(","); }
+            ਛਪੇ = ਛਪੇ + 1;
+            ਲਿਖੋ("ptr byval(");
+            ਕਿਸਮਨਾਂਛਾਪੋ(ਪੈਰਾਮਕੋਡ2);
+            ਲਿਖੋ(") align ");
+            ਸੰਖਿਆਛਾਪੋ(ਸੀਸੰਰੇਖਣ(ਪੈਰਾਮਕੋਡ2));
+            ਲਿਖੋ(" ");
+            ਅਸਥਾਈਛਾਪੋ(ਸੀਕਾਲਸਲਾਟ[i]);
+        } ਨਹੀਂਤਾਂ ਜੇ ਪੈਰਾਮਸ਼੍ਰੇਣੀ2 > 0 {
+            ਬਦਲ j2 = 0;
+            ਜਦਤੱਕ j2 < ਪੈਰਾਮਸ਼੍ਰੇਣੀ2 / 4 {
+                ਜੇ ਛਪੇ > 0 { ਲਿਖੋ(","); }
+                ਛਪੇ = ਛਪੇ + 1;
+                ਜੇ j2 == 0 {
+                    ਅੱਠਬਾਈਟਕਿਸਮਛਾਪੋ((ਪੈਰਾਮਸ਼੍ਰੇਣੀ2 / 2) % 2);
+                } ਨਹੀਂਤਾਂ {
+                    ਅੱਠਬਾਈਟਕਿਸਮਛਾਪੋ(ਪੈਰਾਮਸ਼੍ਰੇਣੀ2 % 2);
+                }
+                ਲਿਖੋ(" ");
+                ਅਸਥਾਈਛਾਪੋ(ਸੀਕਾਲਸ਼ਬਦ[i * 2 + j2]);
+                j2 = j2 + 1;
+            }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ ਛਪੇ > 0 { ਲਿਖੋ(","); }
+            ਛਪੇ = ਛਪੇ + 1;
+            ਕਿਸਮਥਾਂਛਾਪੋ(ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + i]);
+            ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + i]);
+        }
+        i = i + 1;
+    }
+    ਲਿਖੋ(")\n");
+    ਜੇ ਵਾਪਸੀਕੋਡ == 3 {
+        ਆਖਰੀਕਿਸਮ[0] = 3;
+        ਵਾਪਸ 0;
+    }
+    ਜੇ ਵਾਪਸੀਸ਼੍ਰੇਣੀ == 0 {
+        ਬਦਲ ਨਤੀਜਾ = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(ਨਤੀਜਾ);
+        ਲਿਖੋ("=load ");
+        ਕਿਸਮਪੀਟੀਆਰਛਾਪੋ(ਵਾਪਸੀਕੋਡ);
+        ਅਸਥਾਈਛਾਪੋ(ਸਰੇਟਸਲਾਟ);
+        ਲਿਖੋ(",align ");
+        ਸੰਖਿਆਛਾਪੋ(ਸੀਸੰਰੇਖਣ(ਵਾਪਸੀਕੋਡ));
+        ਲਿਖੋ("\n");
+        ਆਖਰੀਕਿਸਮ[0] = ਵਾਪਸੀਕੋਡ;
+        ਵਾਪਸ ਨਤੀਜਾ;
+    }
+    ਜੇ ਵਾਪਸੀਸ਼੍ਰੇਣੀ > 0 {
+        ਬਦਲ ਬਫਰ2 = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(ਬਫਰ2);
+        ਲਿਖੋ("=alloca [16 x i8],align 8\n");
+        ਲਿਖੋ("store [16 x i8] zeroinitializer,ptr ");
+        ਅਸਥਾਈਛਾਪੋ(ਬਫਰ2);
+        ਲਿਖੋ(",align 8\n");
+        ਬਦਲ j3 = 0;
+        ਜਦਤੱਕ j3 < ਵਾਪਸੀਸ਼੍ਰੇਣੀ / 4 {
+            ਬਦਲ ਪਤਾ2 = ਬਫਰ2;
+            ਜੇ j3 == 1 {
+                ਪਤਾ2 = ਨਵਾਂਅਸਥਾਈ();
+                ਅਸਥਾਈਛਾਪੋ(ਪਤਾ2);
+                ਲਿਖੋ("=getelementptr inbounds i8,ptr ");
+                ਅਸਥਾਈਛਾਪੋ(ਬਫਰ2);
+                ਲਿਖੋ(",i64 8\n");
+            }
+            ਬਦਲ ਸ਼ਬਦ2 = ਕੱਚਾ;
+            ਜੇ ਵਾਪਸੀਸ਼੍ਰੇਣੀ / 4 == 2 {
+                ਸ਼ਬਦ2 = ਨਵਾਂਅਸਥਾਈ();
+                ਅਸਥਾਈਛਾਪੋ(ਸ਼ਬਦ2);
+                ਲਿਖੋ("=extractvalue ");
+                ਸੀਵਾਪਸੀਕਿਸਮਛਾਪੋ(ਵਾਪਸੀਕੋਡ);
+                ਲਿਖੋ(" ");
+                ਅਸਥਾਈਛਾਪੋ(ਕੱਚਾ);
+                ਲਿਖੋ(",");
+                ਸੰਖਿਆਛਾਪੋ(j3);
+                ਲਿਖੋ("\n");
+            }
+            ਲਿਖੋ("store ");
+            ਜੇ j3 == 0 {
+                ਅੱਠਬਾਈਟਕਿਸਮਛਾਪੋ((ਵਾਪਸੀਸ਼੍ਰੇਣੀ / 2) % 2);
+            } ਨਹੀਂਤਾਂ {
+                ਅੱਠਬਾਈਟਕਿਸਮਛਾਪੋ(ਵਾਪਸੀਸ਼੍ਰੇਣੀ % 2);
+            }
+            ਲਿਖੋ(" ");
+            ਅਸਥਾਈਛਾਪੋ(ਸ਼ਬਦ2);
+            ਲਿਖੋ(",ptr ");
+            ਅਸਥਾਈਛਾਪੋ(ਪਤਾ2);
+            ਲਿਖੋ(",align 8\n");
+            j3 = j3 + 1;
+        }
+        ਬਦਲ ਨਤੀਜਾ2 = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(ਨਤੀਜਾ2);
+        ਲਿਖੋ("=load ");
+        ਕਿਸਮਪੀਟੀਆਰਛਾਪੋ(ਵਾਪਸੀਕੋਡ);
+        ਅਸਥਾਈਛਾਪੋ(ਬਫਰ2);
+        ਲਿਖੋ(",align ");
+        ਸੰਖਿਆਛਾਪੋ(ਸੀਸੰਰੇਖਣ(ਵਾਪਸੀਕੋਡ));
+        ਲਿਖੋ("\n");
+        ਆਖਰੀਕਿਸਮ[0] = ਵਾਪਸੀਕੋਡ;
+        ਵਾਪਸ ਨਤੀਜਾ2;
+    }
+    ਆਖਰੀਕਿਸਮ[0] = ਵਾਪਸੀਕੋਡ;
+    ਵਾਪਸ ਕੱਚਾ;
+}
+
 ਕੰਮ resolve_bindings(s: ਲਿਖਤ) -> ਤਰਕ {
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < binding_count[0] {
@@ -12109,6 +11936,30 @@
         }
         ਸਫਾਈਜਾਂਚ = ਸਫਾਈਜਾਂਚ + 1;
     }
+    // v0.12-33: ਬਾਹਰੀ signature vich ਸੀਬਣਤਰ C-boundary
+    // aggregate hai; unclassifiable shape (bool/text/
+    // raw/nested/empty/drop field) stage0 checker
+    // barabar reject hai, internal layout naal chup-
+    // chaap paar nahi hunda. Plain ਬਣਤਰ separate-
+    // compilation ABI hai, eh jaanch ton bahar hai.
+    ਬਦਲ ਸੀਜਾਂਚ = 0;
+    ਜਦਤੱਕ ਸੀਜਾਂਚ < ਕੰਮਗਿਣਤੀ[0] {
+        ਜੇ ਕੰਮਬਾਹਰੀ[ਸੀਜਾਂਚ] == 1 {
+            ਰੱਖ ਸੀਵਕੋਡ = ਕੰਮਵਾਪਸੀ[ਸੀਜਾਂਚ];
+            ਜੇ ਸੀਵਕੋਡ >= 100 && ਸੀਵਕੋਡ < 200
+                && ਬਣਤਰਸੀ[ਸੀਵਕੋਡ - 100] == 1
+                && ਸੀਸ਼੍ਰੇਣੀ(ਸੀਵਕੋਡ) < 0 { ਵਾਪਸ 1; }
+            ਬਦਲ ਸੀਪਸੂਚਕ = 0;
+            ਜਦਤੱਕ ਸੀਪਸੂਚਕ < ਕੰਮਪੈਰਾਮ[ਸੀਜਾਂਚ] {
+                ਰੱਖ ਸੀਪਕੋਡ = ਕੰਮਪੈਰਾਮਕਿਸਮ[ਸੀਜਾਂਚ * 256 + ਸੀਪਸੂਚਕ];
+                ਜੇ ਸੀਪਕੋਡ >= 100 && ਸੀਪਕੋਡ < 200
+                    && ਬਣਤਰਸੀ[ਸੀਪਕੋਡ - 100] == 1
+                    && ਸੀਸ਼੍ਰੇਣੀ(ਸੀਪਕੋਡ) < 0 { ਵਾਪਸ 1; }
+                ਸੀਪਸੂਚਕ = ਸੀਪਸੂਚਕ + 1;
+            }
+        }
+        ਸੀਜਾਂਚ = ਸੀਜਾਂਚ + 1;
+    }
     ਬਦਲ ਆਯਾਤਜਾਂਚ = 0;
     ਜਦਤੱਕ ਆਯਾਤਜਾਂਚ < ਆਯਾਤਗਿਣਤੀ[0] {
         ਜੇ ਮੋਡੀਊਲਲੱਭੋ(s, ਆਯਾਤਸ਼ੁਰੂ[ਆਯਾਤਜਾਂਚ], ਆਯਾਤਲੰਬਾਈ[ਆਯਾਤਜਾਂਚ]) < 0 {
@@ -12250,14 +12101,51 @@
             ਜੇ ਸਰੀਰਛੱਡੋ(s) == ਝੂਠ { ਵਾਪਸ 1; }
             f = f + 1;
         } ਨਹੀਂਤਾਂ ਜੇ ਕੰਮਬਾਹਰੀ[idx] == 1 {
+            // v0.12-33: declare vi call barabar coerced
+            // hai (ਸੀਸ਼੍ਰੇਣੀ >= 0 sirf classifiable
+            // ਸੀਬਣਤਰ layi hai; plain/scalar raw hi
+            // chhapda hai, pehlan barabar).
             ਲਿਖੋ("declare ");
-            ਕਿਸਮਥਾਂਛਾਪੋ(ਕੰਮਵਾਪਸੀ[idx]);
+            ਸੀਵਾਪਸੀਕਿਸਮਛਾਪੋ(ਕੰਮਵਾਪਸੀ[idx]);
+            ਲਿਖੋ(" ");
             ਕੰਮਨਾਂਛਾਪੋ(s, idx);
             ਲਿਖੋ("(");
+            ਬਦਲ ਛਪੇ2 = 0;
+            ਜੇ ਸੀਸ਼੍ਰੇਣੀ(ਕੰਮਵਾਪਸੀ[idx]) == 0 {
+                ਲਿਖੋ("ptr sret(");
+                ਕਿਸਮਨਾਂਛਾਪੋ(ਕੰਮਵਾਪਸੀ[idx]);
+                ਲਿਖੋ(") align ");
+                ਸੰਖਿਆਛਾਪੋ(ਸੀਸੰਰੇਖਣ(ਕੰਮਵਾਪਸੀ[idx]));
+                ਛਪੇ2 = 1;
+            }
             ਬਦਲ ei = 0;
             ਜਦਤੱਕ ei < ਕੰਮਪੈਰਾਮ[idx] {
-                ਜੇ ei > 0 { ਲਿਖੋ(","); }
-                ਕਿਸਮਨਾਂਛਾਪੋ(ਕੰਮਪੈਰਾਮਕਿਸਮ[idx * 256 + ei]);
+                ਰੱਖ ਘੋਸ਼ਪਕੋਡ = ਕੰਮਪੈਰਾਮਕਿਸਮ[idx * 256 + ei];
+                ਰੱਖ ਘੋਸ਼ਸ਼੍ਰੇਣੀ = ਸੀਸ਼੍ਰੇਣੀ(ਘੋਸ਼ਪਕੋਡ);
+                ਜੇ ਘੋਸ਼ਸ਼੍ਰੇਣੀ == 0 {
+                    ਜੇ ਛਪੇ2 > 0 { ਲਿਖੋ(","); }
+                    ਛਪੇ2 = ਛਪੇ2 + 1;
+                    ਲਿਖੋ("ptr byval(");
+                    ਕਿਸਮਨਾਂਛਾਪੋ(ਘੋਸ਼ਪਕੋਡ);
+                    ਲਿਖੋ(") align ");
+                    ਸੰਖਿਆਛਾਪੋ(ਸੀਸੰਰੇਖਣ(ਘੋਸ਼ਪਕੋਡ));
+                } ਨਹੀਂਤਾਂ ਜੇ ਘੋਸ਼ਸ਼੍ਰੇਣੀ > 0 {
+                    ਬਦਲ ej = 0;
+                    ਜਦਤੱਕ ej < ਘੋਸ਼ਸ਼੍ਰੇਣੀ / 4 {
+                        ਜੇ ਛਪੇ2 > 0 { ਲਿਖੋ(","); }
+                        ਛਪੇ2 = ਛਪੇ2 + 1;
+                        ਜੇ ej == 0 {
+                            ਅੱਠਬਾਈਟਕਿਸਮਛਾਪੋ((ਘੋਸ਼ਸ਼੍ਰੇਣੀ / 2) % 2);
+                        } ਨਹੀਂਤਾਂ {
+                            ਅੱਠਬਾਈਟਕਿਸਮਛਾਪੋ(ਘੋਸ਼ਸ਼੍ਰੇਣੀ % 2);
+                        }
+                        ej = ej + 1;
+                    }
+                } ਨਹੀਂਤਾਂ {
+                    ਜੇ ਛਪੇ2 > 0 { ਲਿਖੋ(","); }
+                    ਛਪੇ2 = ਛਪੇ2 + 1;
+                    ਕਿਸਮਨਾਂਛਾਪੋ(ਘੋਸ਼ਪਕੋਡ);
+                }
                 ei = ei + 1;
             }
             // E137: extern declare stage0 parity
