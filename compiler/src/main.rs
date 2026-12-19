@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Offline driver. Only native object generation and linking require Clang.
 use nirmal::diagnostic::Diagnostic;
-use nirmal::{check, fmt, llvm, lsp, modules, normalize_name, parser};
+use nirmal::{check, fmt, llvm, lsp, modules, normalize_name, parser, pkg};
 use std::env;
 use std::fs;
 use std::io::{self, Read, Write};
@@ -14,6 +14,8 @@ const USAGE: &str = "Nirmal • ਨਿਰਮਲ
   nirmal check INPUT...
   nirmal fmt [--check] INPUT...
   nirmal lsp
+  nirmal new DIR
+  nirmal pkg check [DIR]
   nirmal emit-ir INPUT... [--entry NAME] [--export NAME=ALIAS]... [-o FILE]
   nirmal emit-obj INPUT... [--entry NAME] [--export NAME=ALIAS]... [-O0|-O2|-O3] [--target TRIPLE] [--target-feature FEATURE]... -o FILE
   nirmal build INPUT... [--entry NAME] [-O0|-O2|-O3] [--target TRIPLE] [--target-feature FEATURE]... [--linker NAME|PATH] [--link-arg ARG]... -o FILE
@@ -28,6 +30,9 @@ build defaults to ਮੁੱਖ. Native builds use clang or NIRMAL_CLANG;
 --link-arg passes one extra argument to the link step (build only).
 emit-ir writes unoptimized LLVM IR to stdout unless given -o.
 lsp speaks stdio JSON-RPC, diagnostics only (hover/completion not yet).
+new scaffolds a package (nirmal.toml, src/main.nirmal, .gitignore);
+pkg check validates the manifest, resolves local path dependencies
+offline (no registry, no network) and writes nirmal.lock.
 Supported target: x86_64-unknown-linux-gnu only (v0.6-03); unsupported
 targets/features are diagnosed, never silently ignored. Features:
 sse2, sse4.2, avx, avx2, avx512f, bmi2, popcnt, lzcnt, fma.";
@@ -55,6 +60,8 @@ enum Action {
     Check,
     Fmt,
     Lsp,
+    New,
+    Pkg,
     Ir,
     Object,
     Build,
@@ -134,11 +141,45 @@ fn options() -> Result<Option<Options>, String> {
         Some("check") => Action::Check,
         Some("fmt") => Action::Fmt,
         Some("lsp") => Action::Lsp,
+        Some("new") => Action::New,
+        Some("pkg") => Action::Pkg,
         Some("emit-ir") => Action::Ir,
         Some("emit-obj") => Action::Object,
         Some("build") => Action::Build,
         _ => return Err(USAGE.to_owned()),
     };
+    if matches!(action, Action::New | Action::Pkg) {
+        // Package commands take a directory, not source inputs:
+        // `new DIR` (exactly one) or `pkg check [DIR]`.
+        let dir = match action {
+            Action::New => PathBuf::from(args.next().ok_or("missing package directory")?),
+            _ => {
+                match args.next().as_deref().and_then(|v| v.to_str()) {
+                    Some("check") => {}
+                    _ => return Err(format!("expected `nirmal pkg check [DIR]`\n{USAGE}")),
+                }
+                args.next().map(PathBuf::from).unwrap_or_else(|| ".".into())
+            }
+        };
+        if let Some(extra) = args.next() {
+            return Err(format!("unexpected argument {extra:?}\n{USAGE}"));
+        }
+        return Ok(Some(Options {
+            action,
+            inputs: vec![dir],
+            output: None,
+            entry: None,
+            exports: Vec::new(),
+            single_core: false,
+            fmt_check: false,
+            fma_contract: false,
+            float_reassoc: false,
+            optimization: "-O0",
+            features: Vec::new(),
+            linker: None,
+            link_args: Vec::new(),
+        }));
+    }
     if action == Action::Lsp {
         // stdio server: no input files, no options. Anything
         // extra is a usage error, never silently ignored.
@@ -459,6 +500,24 @@ fn compile(opts: &Options) -> Result<(), String> {
             true => Ok(()),
             false => Err("lsp: exit without shutdown".into()),
         };
+    }
+    if opts.action == Action::New {
+        // Package slice 1: scaffold only; nothing overwritten.
+        let name = pkg::new_package(&opts.inputs[0])?;
+        println!(
+            "created package '{name}' in {:?} (nirmal.toml, src/main.nirmal, .gitignore)",
+            opts.inputs[0]
+        );
+        return Ok(());
+    }
+    if opts.action == Action::Pkg {
+        // Offline local-path resolution + deterministic lockfile.
+        let report = pkg::check_package(&opts.inputs[0])?;
+        println!(
+            "pkg check ok: '{}' ({} package(s) resolved, lockfile {:?})",
+            report.name, report.packages, report.lockfile
+        );
+        return Ok(());
     }
     if opts.action == Action::Fmt {
         // Formatter slice 1: whitespace normalization,

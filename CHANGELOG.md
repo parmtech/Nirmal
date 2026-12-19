@@ -5,6 +5,9 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Package manager slice 1: `nirmal new`, `nirmal pkg check`,
+  offline local path dependencies, deterministic `nirmal.lock`
+  (conformance v0.12-14); no registry or network.
 - Formatter slice 1 `nirmal fmt [--check]` (v0.12-11).
 - Networking loopback hooks (TCP 127.0.0.1 only) and
   `lib/net` wrappers (conformance v0.12-13); DNS/TLS/UDP
