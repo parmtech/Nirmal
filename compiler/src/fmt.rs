@@ -416,7 +416,20 @@ fn tokenize_line(content: &str) -> Option<(Vec<Tok>, bool)> {
             });
         } else if "(){}[]:;,+-*/%=!<>|&.^~".contains(c) {
             // The lexer's two-character symbols.
-            let two = matches!(
+            // `ਸੂਚੀ<T>=x`: the `>` closes generics and `=`
+            // is assignment, not `>=`. Split when an
+            // earlier `<` on this line is still unmatched.
+            let generic_depth: i64 = tokens
+                .iter()
+                .map(|t| match t.symbol() {
+                    Some("<") => 1,
+                    Some(">") => -1,
+                    Some(">>") => -2,
+                    _ => 0,
+                })
+                .sum();
+            let two = !(c == '>' && chars.get(i + 1) == Some(&'=') && generic_depth > 0 && tokens.iter().any(|t| t.symbol() == Some(":")))
+                && matches!(
                 (c, chars.get(i + 1)),
                 ('-', Some('>'))
                     | ('=', Some('='))
