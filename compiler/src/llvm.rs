@@ -1074,6 +1074,7 @@ struct Lowering<'a, 'pool> {
     current: usize,
     needs_trap: bool,
     result: Ty,
+    current_name: &'a str,
     /// Current function parameter types + tail position flag:
     /// a return-position call with identical signature lowers to
     /// musttail (guaranteed TCO, Erlang/BEAM-style deep recursion
@@ -1714,6 +1715,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
             current: 0,
             needs_trap: false,
             result: Ty::Unit,
+            current_name: "",
             params: Vec::new(),
             in_tail: false,
             structs,
@@ -1749,6 +1751,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
     }
 
     fn function(mut self, id: usize, f: &'a Function, ir: &mut String, internal: bool) {
+        self.current_name = f.name.as_str();
         self.result = f.result;
         self.params = f.params.iter().map(|(_, t)| *t).collect();
         self.proven_guarded = guarded_counter_increments(f);
@@ -3055,7 +3058,21 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         Expr::Name(target, _) => target.as_str(),
                         _ => unreachable!("checked spawn target"),
                     };
-                    let sym = self.signatures[target].3.clone();
+                    let qualified = self
+                        .current_name
+                        .rsplit_once("::")
+                        .map(|(module, _)| format!("{module}::{target}"));
+                    let sym = self
+                        .signatures
+                        .get(target)
+                        .or_else(|| {
+                            qualified
+                                .as_deref()
+                                .and_then(|q| self.signatures.get(q))
+                        })
+                        .expect("checked spawn target")
+                        .3
+                        .clone();
                     let slot = self.id();
                     self.line(format!("%slot{slot} = alloca i64, align 8"));
                     let status = self.temp(format!(

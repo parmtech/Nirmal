@@ -969,6 +969,7 @@ pub fn check_module(
             continue;
         }
         let mut body = Body {
+            function: f.name.as_str(),
             signatures: &signatures,
             arrays: &arrays,
             locals: HashMap::new(),
@@ -1025,6 +1026,7 @@ struct Binding {
 }
 
 struct Body<'a> {
+    function: &'a str,
     signatures: &'a HashMap<&'a str, &'a Function>,
     arrays: &'a std::collections::HashMap<&'a str, Ty>,
     locals: HashMap<&'a str, Binding>,
@@ -2551,9 +2553,24 @@ impl<'a> Body<'a> {
                             ))
                         }
                     };
-                    let f = self.signatures.get(target).copied().ok_or_else(|| {
-                        format!("unknown function '{target}' to spawn at byte {span}")
-                    })?;
+                    // Bare spawn target resolves in the caller's
+                    // module (multi-module names are qualified).
+                    let qualified = self
+                        .function
+                        .rsplit_once("::")
+                        .map(|(module, _)| format!("{module}::{target}"));
+                    let f = self
+                        .signatures
+                        .get(target)
+                        .copied()
+                        .or_else(|| {
+                            qualified
+                                .as_deref()
+                                .and_then(|q| self.signatures.get(q).copied())
+                        })
+                        .ok_or_else(|| {
+                            format!("unknown function '{target}' to spawn at byte {span}")
+                        })?;
                     if f.interrupt {
                         return Err(format!(
                             "interrupt handler '{target}' cannot be spawned as a thread (v0.6-15) at byte {span}"
