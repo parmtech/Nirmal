@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Deterministic formatter slices 1+2+3 (Phase E).
+//! Deterministic formatter slices 1+2+3+4 (Phase E).
 //!
 //! Slice 1: whitespace normalization. CRLF/CR become LF,
 //! trailing whitespace is removed, leading tabs expand to
@@ -55,12 +55,45 @@
 //! code after a block comment that ends a line which
 //! began inside the comment is left as slice 1 left it.
 //!
+//! Slice 4: statement/declaration-per-line
+//! normalization on top of slices 1+2+3. Within one
+//! author line, a new line starts after a
+//! `;`-terminated statement and after a `}` that is
+//! followed by a statement or declaration, so
+//! `ਰੱਖ x = 1; ਰੱਖ y = 2;` and `} ਕੰਮ ਅਗਲਾ() { ... }`
+//! each get one statement/declaration per line, at the
+//! brace indent of the segment's first token (a
+//! segment starting with closing braces dedents by
+//! that many levels, as in slice 2). "Top-level" here
+//! means outside parentheses and brackets at any brace
+//! depth: the `;` in an array type `[ਪੂਰਨ੩੨; 4]` or a
+//! call argument list never splits, and neither do
+//! `;`/`}` inside string/char literals or comments
+//! (they are single tokens, never split points). A
+//! trailing line comment stays with its statement
+//! (`x = 1; // note`); a block comment before the next
+//! statement moves with it. Continuations never
+//! split: `} ਨਹੀਂਤਾਂ {` (else, also with a block
+//! comment between), `};` and `},` (struct literal),
+//! `})`/`}]`, and a `}` followed by an operator all
+//! stay on one line — when the following token cannot
+//! be classified as a new statement/declaration, the
+//! slice-3 rendering of the line is kept (fail
+//! closed, never guess). Lines beginning inside a
+//! block comment are still preserved exactly and are
+//! not split.
+//!
 //! This is still not an AST re-print: lines are never
-//! joined, split or wrapped, there is no
-//! continuation-line alignment, and statement layout
-//! is the author's. Idempotent by construction:
-//! re-rendering already rendered tokens recomputes the
-//! same classification and spacing.
+//! joined or wrapped, a statement after `{` on the
+//! same line stays there (a block brace cannot be
+//! told from a struct-literal brace token-wise, so
+//! splitting there would guess), comma-separated
+//! items (match arms, fields, variants) are not
+//! split, and there is no continuation-line
+//! alignment. Idempotent by construction: after
+//! splitting, every split point is at a line end, and
+//! re-rendering already rendered tokens recomputes
+//! the same classification, spacing and indent.
 //!
 //! Fail-safe: if braces, parentheses or brackets do not
 //! balance (depth would go negative, or final depth is
@@ -68,10 +101,11 @@
 //! its line, a block comment is unterminated at end of
 //! file, or a character outside the lexer's symbol set
 //! appears outside a literal/comment, the file is
-//! broken or unrecognized, so no partial re-indentation
-//! or spacing is attempted: the slice-1 normalized text
-//! is returned unchanged. The formatter never panics
-//! on such input.
+//! broken or unrecognized, so no partial re-indentation,
+//! spacing or splitting is attempted: the slice-3
+//! result is returned, which for such input is its own
+//! fail-safe, the slice-1 normalized text unchanged.
+//! The formatter never panics on such input.
 pub fn format_source(source: &str) -> String {
     let normalized = normalize_whitespace(source);
     match reindent_and_space(&normalized) {
@@ -116,11 +150,13 @@ fn normalize_whitespace(source: &str) -> String {
     out
 }
 
-/// Slices 2+3: brace-depth re-indentation and token
-/// spacing of slice-1 output. `None` means the
+/// Slices 2+3+4: brace-depth re-indentation, token
+/// spacing and statement-per-line splitting of
+/// slice-1 output. `None` means the
 /// braces/brackets/literals/comments do not balance
 /// (or an unrecognized character appears) and the
-/// caller must fall back to the slice-1 text.
+/// caller must fall back to the slice-1 text (the
+/// slice-3 fail-safe; no partial splitting either).
 fn reindent_and_space(normalized: &str) -> Option<String> {
     let mut out = String::with_capacity(normalized.len());
     let mut brace_depth: i64 = 0;
@@ -132,31 +168,12 @@ fn reindent_and_space(normalized: &str) -> Option<String> {
             out.push('\n');
             continue;
         }
-        let starts_in_block_comment = in_block_comment;
         let content = line.trim_start_matches([' ', '\t']);
-        // A line starting with closing braces dedents
-        // first: count the leading run of `}` (spaces
-        // between them allowed, e.g. `} }`). A line
-        // starting inside a block comment is comment
-        // text, not closers.
-        let mut leading_closes: i64 = 0;
-        if !starts_in_block_comment {
-            for c in content.chars() {
-                match c {
-                    '}' => leading_closes += 1,
-                    ' ' | '\t' => {}
-                    _ => break,
-                }
-            }
-        }
-        let indent_level = brace_depth - leading_closes;
-        if indent_level < 0 {
-            return None;
-        }
-        if starts_in_block_comment {
-            // Comment interior: preserve the line exactly,
-            // but still track balance for the code that
-            // follows the closing `*/`, if any.
+        if in_block_comment {
+            // Comment interior: preserve the line exactly
+            // (never split it), but still track balance
+            // for the code that follows the closing
+            // `*/`, if any.
             in_block_comment = scan_preserved_line(
                 content,
                 &mut brace_depth,
@@ -164,34 +181,135 @@ fn reindent_and_space(normalized: &str) -> Option<String> {
                 &mut bracket_depth,
             )?;
             out.push_str(line);
-        } else {
-            let (tokens, ends_in_block_comment) = tokenize_line(content)?;
-            for token in &tokens {
-                match token.symbol() {
-                    Some("{") => brace_depth += 1,
-                    Some("}") => brace_depth -= 1,
-                    Some("(") => paren_depth += 1,
-                    Some(")") => paren_depth -= 1,
-                    Some("[") => bracket_depth += 1,
-                    Some("]") => bracket_depth -= 1,
-                    _ => {}
-                }
-                if brace_depth < 0 || paren_depth < 0 || bracket_depth < 0 {
-                    return None;
-                }
+            out.push('\n');
+            continue;
+        }
+        let (tokens, ends_in_block_comment) = tokenize_line(content)?;
+        // Slice 4 segments: (first token index, brace
+        // depth before that token) for each output line
+        // this author line splits into.
+        let mut segments: Vec<(usize, i64)> = vec![(0, brace_depth)];
+        for (i, token) in tokens.iter().enumerate() {
+            match token.symbol() {
+                Some("{") => brace_depth += 1,
+                Some("}") => brace_depth -= 1,
+                Some("(") => paren_depth += 1,
+                Some(")") => paren_depth -= 1,
+                Some("[") => bracket_depth += 1,
+                Some("]") => bracket_depth -= 1,
+                _ => {}
             }
-            in_block_comment = ends_in_block_comment;
+            if brace_depth < 0 || paren_depth < 0 || bracket_depth < 0 {
+                return None;
+            }
+            if i + 1 < tokens.len()
+                && splits_after(&tokens, i, paren_depth, bracket_depth)
+            {
+                segments.push((i + 1, brace_depth));
+            }
+        }
+        in_block_comment = ends_in_block_comment;
+        for (s, &(start, depth_at_start)) in segments.iter().enumerate() {
+            let end = segments
+                .get(s + 1)
+                .map_or(tokens.len(), |&(next, _)| next);
+            let segment = &tokens[start..end];
+            if segment.is_empty() {
+                // Unreachable for a non-blank line (split
+                // points always have a following token);
+                // fail closed rather than drop a line.
+                return None;
+            }
+            // A segment starting with closing braces
+            // dedents first: count the leading run of
+            // `}` (block comments between them allowed,
+            // e.g. `} /*x*/ }`), so `} ਨਹੀਂਤਾਂ {` and a
+            // split-off `}` sit at the outer level.
+            let leading_closes = segment
+                .iter()
+                .take_while(|t| {
+                    t.symbol() == Some("}") || t.kind == Kind::BlockComment
+                })
+                .filter(|t| t.symbol() == Some("}"))
+                .count() as i64;
+            let indent_level = depth_at_start - leading_closes;
+            if indent_level < 0 {
+                return None;
+            }
             for _ in 0..indent_level {
                 out.push_str("    ");
             }
-            out.push_str(&render_line(&tokens));
+            out.push_str(&render_line(segment));
+            out.push('\n');
         }
-        out.push('\n');
     }
     if brace_depth != 0 || paren_depth != 0 || bracket_depth != 0 || in_block_comment {
         return None;
     }
     Some(out)
+}
+
+/// Slice 4: whether a new line starts after token
+/// `i`, given the paren/bracket depths after it.
+/// Only two boundaries split, and only at top level
+/// (outside parentheses and brackets, at any brace
+/// depth): after a `;` that ends a statement, and
+/// after a `}` followed by a new statement or
+/// declaration. Anything that could be a continuation
+/// — `} ਨਹੀਂਤਾਂ` (else), `};`/`},`/`})` (struct
+/// literal), an operator after `}`, a trailing line
+/// comment after `;`, an empty `;;` — does not split,
+/// keeping the slice-3 rendering of the line. Literal
+/// and comment tokens are never split points, so
+/// `;`/`}` inside them cannot split.
+fn splits_after(
+    tokens: &[Tok],
+    i: usize,
+    paren_depth: i64,
+    bracket_depth: i64,
+) -> bool {
+    if paren_depth != 0 || bracket_depth != 0 {
+        return false;
+    }
+    let next = &tokens[i + 1];
+    match tokens[i].symbol() {
+        Some(";") => match next.kind {
+            // A line comment stays trailing, and it
+            // consumes the rest of the line anyway.
+            Kind::LineComment => false,
+            Kind::Word | Kind::Number | Kind::Literal | Kind::BlockComment => {
+                true
+            }
+            // A following statement may start with a
+            // block, a closing brace (split off onto
+            // its own line) or a unary prefix; any
+            // other symbol is a continuation or broken
+            // input, so do not guess.
+            Kind::Symbol => matches!(
+                next.text.as_str(),
+                "{" | "}" | "-" | "*" | "&" | "!" | "~" | "(" | "["
+            ),
+        },
+        Some("}") => {
+            // Block comments before the next statement
+            // move with it; look past them to classify.
+            // A word (keyword, name or declaration), a
+            // number or a literal starts a statement,
+            // declaration or match arm — except
+            // `ਨਹੀਂਤਾਂ`, which continues the `ਜੇ`. An
+            // operator could continue a block/if
+            // expression, so it never splits.
+            match tokens[i + 1..]
+                .iter()
+                .find(|t| t.kind != Kind::BlockComment)
+            {
+                Some(t) if t.kind == Kind::Word => t.text != "ਨਹੀਂਤਾਂ",
+                Some(t) => matches!(t.kind, Kind::Number | Kind::Literal),
+                None => false,
+            }
+        }
+        _ => false,
+    }
 }
 
 /// Scan a line that begins inside a block comment for
@@ -757,7 +875,7 @@ mod tests {
     #[test]
     fn spaces_binary_operators_and_punctuation() {
         let input = "ਕੰਮ ਜੋੜ(a:ਪੂਰਨ੩੨,b:ਪੂਰਨ੩੨)->ਪੂਰਨ੩੨{\nਵਾਪਸ a+b*2==42&&a!=b||a<=b;\n}\nਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਬਦਲ p=ਬਿੰਦੂ{x:40,y:2};\nਰੱਖ v=ਗਣਿਤ::ਜੋੜ(p.x,p.y);\nਰੱਖ w=v<<1|3&1^2;\nਜੇ w>=0{ਵਾਪਸ w;}ਨਹੀਂਤਾਂ{ਵਾਪਸ 0;}\n}\n";
-        let expected = "ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ a + b * 2 == 42 && a != b || a <= b;\n}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਬਦਲ p = ਬਿੰਦੂ { x: 40, y: 2 };\n    ਰੱਖ v = ਗਣਿਤ::ਜੋੜ(p.x, p.y);\n    ਰੱਖ w = v << 1 | 3 & 1 ^ 2;\n    ਜੇ w >= 0 { ਵਾਪਸ w; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0; }\n}\n";
+        let expected = "ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ a + b * 2 == 42 && a != b || a <= b;\n}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਬਦਲ p = ਬਿੰਦੂ { x: 40, y: 2 };\n    ਰੱਖ v = ਗਣਿਤ::ਜੋੜ(p.x, p.y);\n    ਰੱਖ w = v << 1 | 3 & 1 ^ 2;\n    ਜੇ w >= 0 { ਵਾਪਸ w;\n    } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0;\n    }\n}\n";
         assert_eq!(format_source(input), expected);
         assert_eq!(format_source(expected), expected);
     }
@@ -765,7 +883,7 @@ mod tests {
     #[test]
     fn keeps_unary_and_borrow_prefixes_tight() {
         let input = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\nਬਦਲ x=0-1;\nਰੱਖ r=&ਬਦਲ x;\nਰੱਖ p=&x;\nਜੇ !ਸੱਚ||x==-1{ਵਾਪਸ -x;}\nਅਸੁਰੱਖਿਅਤ{*p=~x;}\nਵਾਪਸ *p;\n}\n";
-        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਬਦਲ x = 0 - 1;\n    ਰੱਖ r = &ਬਦਲ x;\n    ਰੱਖ p = &x;\n    ਜੇ !ਸੱਚ || x == -1 { ਵਾਪਸ -x; }\n    ਅਸੁਰੱਖਿਅਤ { *p = ~x; }\n    ਵਾਪਸ *p;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਬਦਲ x = 0 - 1;\n    ਰੱਖ r = &ਬਦਲ x;\n    ਰੱਖ p = &x;\n    ਜੇ !ਸੱਚ || x == -1 { ਵਾਪਸ -x;\n    }\n    ਅਸੁਰੱਖਿਅਤ { *p = ~x;\n    }\n    ਵਾਪਸ *p;\n}\n";
         assert_eq!(format_source(input), expected);
         assert_eq!(format_source(expected), expected);
     }
@@ -773,7 +891,7 @@ mod tests {
     #[test]
     fn keeps_generic_angles_tight_but_spaces_comparisons() {
         let input = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\nਰੱਖ a:ਸੂਚੀ<ਪੂਰਨ੩੨>=ਕੁਝਨਹੀਂ;\nਰੱਖ b=ਵੱਡਾ<ਪੂਰਨ੩੨>(40,42);\nਰੱਖ c:ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮>=ਕੁਝਨਹੀਂ;\nਰੱਖ d:ਸੂਚੀ<ਸੂਚੀ<ਪੂਰਨ੩੨>>=ਕੁਝਨਹੀਂ;\nਜੇ b<42&&b>0{ਵਾਪਸ b;}\nਵਾਪਸ 0;\n}\n";
-        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ a: ਸੂਚੀ<ਪੂਰਨ੩੨> = ਕੁਝਨਹੀਂ;\n    ਰੱਖ b = ਵੱਡਾ<ਪੂਰਨ੩੨>(40, 42);\n    ਰੱਖ c: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਕੁਝਨਹੀਂ;\n    ਰੱਖ d: ਸੂਚੀ<ਸੂਚੀ<ਪੂਰਨ੩੨>> = ਕੁਝਨਹੀਂ;\n    ਜੇ b < 42 && b > 0 { ਵਾਪਸ b; }\n    ਵਾਪਸ 0;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ a: ਸੂਚੀ<ਪੂਰਨ੩੨> = ਕੁਝਨਹੀਂ;\n    ਰੱਖ b = ਵੱਡਾ<ਪੂਰਨ੩੨>(40, 42);\n    ਰੱਖ c: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਕੁਝਨਹੀਂ;\n    ਰੱਖ d: ਸੂਚੀ<ਸੂਚੀ<ਪੂਰਨ੩੨>> = ਕੁਝਨਹੀਂ;\n    ਜੇ b < 42 && b > 0 { ਵਾਪਸ b;\n    }\n    ਵਾਪਸ 0;\n}\n";
         assert_eq!(format_source(input), expected);
         assert_eq!(format_source(expected), expected);
     }
@@ -784,7 +902,7 @@ mod tests {
         // literals and line/block comments are data,
         // never respaced.
         let input = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\nਰੱਖ s=\"a+b==c, d: e\"; // x=1+2, y:z\nਰੱਖ c:ਅੱਖਰ='+';\n/* a+b, c:d */ ਰੱਖ x=1;/*y=2*/ਰੱਖ y=2;\nਵਾਪਸ x+y;\n}\n";
-        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ s = \"a+b==c, d: e\"; // x=1+2, y:z\n    ਰੱਖ c: ਅੱਖਰ = '+';\n    /* a+b, c:d */ ਰੱਖ x = 1; /*y=2*/ ਰੱਖ y = 2;\n    ਵਾਪਸ x + y;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ s = \"a+b==c, d: e\"; // x=1+2, y:z\n    ਰੱਖ c: ਅੱਖਰ = '+';\n    /* a+b, c:d */ ਰੱਖ x = 1;\n    /*y=2*/ ਰੱਖ y = 2;\n    ਵਾਪਸ x + y;\n}\n";
         assert_eq!(format_source(input), expected);
         assert_eq!(format_source(expected), expected);
     }
@@ -819,9 +937,119 @@ mod tests {
         // Float exponents stay one token, array types
         // and indexing keep their punctuation tight.
         let input = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\nਰੱਖ f=1.5e-3+੧.੫;\nਰੱਖ a:[ਪੂਰਨ੩੨;4]=[1,2,3,4];\nਜੇ a[0]==1&&f>0.0{ਵਾਪਸ a[0];}\nਵਾਪਸ 0;\n}\n";
-        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ f = 1.5e-3 + ੧.੫;\n    ਰੱਖ a: [ਪੂਰਨ੩੨; 4] = [1, 2, 3, 4];\n    ਜੇ a[0] == 1 && f > 0.0 { ਵਾਪਸ a[0]; }\n    ਵਾਪਸ 0;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ f = 1.5e-3 + ੧.੫;\n    ਰੱਖ a: [ਪੂਰਨ੩੨; 4] = [1, 2, 3, 4];\n    ਜੇ a[0] == 1 && f > 0.0 { ਵਾਪਸ a[0];\n    }\n    ਵਾਪਸ 0;\n}\n";
         let once = format_source(input);
         assert_eq!(once, expected);
         assert_eq!(format_source(&once), once);
+    }
+
+    #[test]
+    fn splits_semicolon_statements_and_declarations_per_line() {
+        // Slice 4: each `;`-terminated statement or
+        // declaration on a shared line gets its own
+        // line, at top level and inside a block.
+        let input = "ਰੱਖ a=1;ਰੱਖ b=2;\nਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਬਦਲ x=a;ਬਦਲ y=b;x=x+y;ਵਾਪਸ x;\n}\n";
+        let expected = "ਰੱਖ a = 1;\nਰੱਖ b = 2;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਬਦਲ x = a;\n    ਬਦਲ y = b;\n    x = x + y;\n    ਵਾਪਸ x;\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn splits_after_closing_brace_before_statement_or_declaration() {
+        // `} ਕੰਮ ...` and `} ਵਾਪਸ ...` split; the
+        // statement after `{` stays on the header line
+        // (block vs struct-literal brace is not guessed).
+        let input = "ਕੰਮ ਪਹਿਲਾ()->ਪੂਰਨ੩੨{ਵਾਪਸ 1;}ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਜੇ ਸੱਚ{\nਵਾਪਸ 42;\n}ਵਾਪਸ 0;\n}\n";
+        let expected = "ਕੰਮ ਪਹਿਲਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1;\n}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਜੇ ਸੱਚ {\n        ਵਾਪਸ 42;\n    }\n    ਵਾਪਸ 0;\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+        // A block comment moves with the following
+        // statement, but `} /*...*/ ਨਹੀਂਤਾਂ` is still
+        // an else continuation and never splits.
+        let input = "ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਜੇ ਸੱਚ{\nਵਾਪਸ 1;\n}/*ਨਹੀਂ*/ਨਹੀਂਤਾਂ{\nਵਾਪਸ 0;\n}/*ਅਗਲਾ*/ਵਾਪਸ 2;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਜੇ ਸੱਚ {\n        ਵਾਪਸ 1;\n    } /*ਨਹੀਂ*/ ਨਹੀਂਤਾਂ {\n        ਵਾਪਸ 0;\n    }\n    /*ਅਗਲਾ*/ ਵਾਪਸ 2;\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+        // A bare literal statement after `}` splits too.
+        let input = "ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਜੇ ਸੱਚ{\nਵਾਪਸ 1;\n}42;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਜੇ ਸੱਚ {\n        ਵਾਪਸ 1;\n    }\n    42;\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn continuations_do_not_split() {
+        // `};` and `},` (struct literals) and
+        // `} ਨਹੀਂਤਾਂ {` (else) stay joined; only the
+        // statement-ending `;` splits. An empty `;;`
+        // is not split apart either.
+        let input = "ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਬਦਲ p=ਬਿੰਦੂ{x:40,y:2};ਰੱਖ v=ਜੋੜ(ਬਿੰਦੂ{x:1,y:2},3);\nਜੇ v==42{ਵਾਪਸ p.x;}ਨਹੀਂਤਾਂ{ਵਾਪਸ 0;}\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਬਦਲ p = ਬਿੰਦੂ { x: 40, y: 2 };\n    ਰੱਖ v = ਜੋੜ(ਬਿੰਦੂ { x: 1, y: 2 }, 3);\n    ਜੇ v == 42 { ਵਾਪਸ p.x;\n    } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0;\n    }\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+        assert_eq!(
+            format_source("ਰੱਖ x=1;;ਰੱਖ y=2;\n"),
+            "ਰੱਖ x = 1;;\nਰੱਖ y = 2;\n"
+        );
+    }
+
+    #[test]
+    fn splitting_is_literal_and_comment_safe() {
+        // `;`/`}` inside string/char literals and
+        // comments are data, never split points; a
+        // trailing line comment stays with its
+        // statement, and a block comment before the
+        // next statement moves with it.
+        let input = "ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਰੱਖ s=\"; } ਵਾਪਸ\";ਰੱਖ c:ਅੱਖਰ=';';/* ; } */ਰੱਖ y=2; // ; } ਵਾਪਸ\nਵਾਪਸ y;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ s = \"; } ਵਾਪਸ\";\n    ਰੱਖ c: ਅੱਖਰ = ';';\n    /* ; } */ ਰੱਖ y = 2; // ; } ਵਾਪਸ\n    ਵਾਪਸ y;\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+        // A line beginning inside a block comment is
+        // preserved exactly, statements and all.
+        let input = "ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\n/* ਸ਼ੁਰੂ\nਰੱਖ x=1;ਰੱਖ y=2;\n*/\nਵਾਪਸ 42;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    /* ਸ਼ੁਰੂ\nਰੱਖ x=1;ਰੱਖ y=2;\n*/\n    ਵਾਪਸ 42;\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn split_segments_get_correct_brace_indent() {
+        // Nested one-liners: each split segment is
+        // indented by its own brace depth, and a
+        // segment of closing braces dedents by the
+        // number of closers.
+        let input = "ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਬਦਲ x=0;ਜਦਤੱਕ x<3{x=x+1;ਜੇ x==2{ਵਾਪਸ x;}}ਵਾਪਸ 0;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਬਦਲ x = 0;\n    ਜਦਤੱਕ x < 3 { x = x + 1;\n        ਜੇ x == 2 { ਵਾਪਸ x;\n    } }\n    ਵਾਪਸ 0;\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn does_not_split_inside_parens_or_brackets() {
+        // The `;` in an array type is inside brackets
+        // and never splits; the statement after it
+        // does. A statement ending a multi-line call
+        // still splits from the next statement.
+        let input = "ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਰੱਖ a:[ਪੂਰਨ੩੨;4]=[1,2,3,4];ਰੱਖ b=a[0];\nਵਾਪਸ b;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ a: [ਪੂਰਨ੩੨; 4] = [1, 2, 3, 4];\n    ਰੱਖ b = a[0];\n    ਵਾਪਸ b;\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+        let input = "ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਰੱਖ v=ਜੋੜ(40,\n2);ਰੱਖ w=v;\nਵਾਪਸ w;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ v = ਜੋੜ(40,\n    2);\n    ਰੱਖ w = v;\n    ਵਾਪਸ w;\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn splitting_falls_back_on_unbalanced_or_unknown() {
+        // Broken or unrecognized input gets the
+        // slice-3 fail-safe (slice-1 text unchanged):
+        // no partial splitting of a broken file.
+        let unclosed = "ਕੰਮ ਮੁੱਖ(){\nਰੱਖ x=1;ਰੱਖ y=2;\n";
+        assert_eq!(format_source(unclosed), unclosed);
+        let extra = "ਕੰਮ ਮੁੱਖ() {\nਰੱਖ x = 1; ਰੱਖ y = 2;\n}\n}\n";
+        assert_eq!(format_source(extra), extra);
+        let unknown = "ਕੰਮ ਮੁੱਖ() {\n        ਰੱਖ x = 1; ਰੱਖ y = b ? c;\n}\n";
+        assert_eq!(format_source(unknown), unknown);
     }
 }

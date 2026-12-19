@@ -5,6 +5,21 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Formatter slice 4: statement/declaration-per-line
+  normalization on top of slices 1+2+3 — a new line
+  after a top-level (outside parentheses/brackets, any
+  brace depth) `;`-terminated statement/declaration and
+  after a `}` followed by a statement/declaration, at
+  the segment's brace indent; literal/comment contents
+  verbatim and never split points, continuations
+  (`} ਨਹੀਂਤਾਂ {`, `};`/`},`/`})`, operator after `}`,
+  trailing line comment, empty `;;`) never split,
+  idempotent; unbalanced/unknown input falls back to
+  the slice-3 fail-safe (slice-1 normalization only)
+  and an unclassifiable boundary keeps the slice-3
+  rendering (v0.12-29, CI pending); full AST re-print,
+  line joining/wrapping, splitting after `{` and
+  continuation-line alignment not claimed.
 - Generic bounded HashMap `ਸੀਮਤਨਕਸ਼ਾ<K, V>` (capacity 16,
   by-value, open addressing, fail-closed) in lib/alloc:
   integer/ਅੱਖਰ keys, scalar/text/struct values, droppable

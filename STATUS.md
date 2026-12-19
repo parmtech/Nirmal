@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 169 cases): **163 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 170 cases): **164 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -55,18 +55,29 @@ module with private/missing/ambiguous failing closed to null
 (v0.12-26); member/cross-file completion,
 subdirectory/module following beyond the sibling scan,
 ਮਿਲਾਨ arm variant resolution, built-in ਨਤੀਜਾ/ਚੋਣਵਾਂ variants
-and an editor session not claimed. Formatter slice 3 landed:
-brace-depth re-indentation (4 spaces/level, v0.12-16)
-plus token-aware spacing — binary operators spaced,
-unary/borrow prefixes and generic angles tight,
-comma/semicolon/colon/dot/`::` canonical, literal and
-comment contents verbatim, interior whitespace and
-blank lines collapsed, exactly one trailing newline,
-idempotent; unbalanced braces/parens/brackets,
-unterminated literal/comment or an unrecognized
-character falls back to slice-1 normalization only
-(v0.12-25); full AST re-print, line joining/wrapping
-and continuation-line alignment not claimed. Versioning/stability policy Ramanpreet approved 2026-12-19,
+and an editor session not claimed. Formatter slice 4
+added (CI pending): brace-depth re-indentation
+(4 spaces/level, v0.12-16) plus token-aware spacing —
+binary operators spaced, unary/borrow prefixes and
+generic angles tight, comma/semicolon/colon/dot/`::`
+canonical, literal and comment contents verbatim,
+interior whitespace and blank lines collapsed, exactly
+one trailing newline (v0.12-25) — plus
+statement/declaration-per-line splitting: a new line
+after a top-level (outside parentheses/brackets, any
+brace depth) `;`-terminated statement/declaration and
+after a `}` followed by a statement/declaration, at
+the segment's brace indent, literal/comment-safe,
+continuations (`} ਨਹੀਂਤਾਂ {`, `};`/`},`/`})`, operator
+after `}`, trailing line comment, empty `;;`) never
+split, idempotent (v0.12-29, CI pending); unbalanced
+braces/parens/brackets, unterminated literal/comment
+or an unrecognized character falls back to the slice-3
+fail-safe (slice-1 normalization only), and an
+unclassifiable boundary keeps the slice-3 rendering;
+full AST re-print, line joining/wrapping, splitting
+after `{`, comma-separated items and continuation-line
+alignment not claimed. Versioning/stability policy Ramanpreet approved 2026-12-19,
 published `docs/STABILITY.md` (PR #431/#432, row v0.11-06
 covered; no stable release declared).
 Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring, C19 clause-scoped negation ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ" = show) + sawaal/shart/taali/reported-Roman abstain guard. Bacha: per-boli native verification (01/02/03/17 partial harness, native pending) — fixture pass coverage da daava nahi.
@@ -115,9 +126,11 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
 - **Diagnostics:** stable codes ਗ਼ਲਤੀ[E001–E004, E101–E118] + Punjabi ਸੁਝਾਅ hints +
   file:line:akhar span/caret (checker errors samet, PR #12/#16 merged;
   `docs/DIAGNOSTICS.md`). Phase 2 corpus test har 22 code di
-  reachability + Punjabi hint CI vich prove karda hai. Formatter slice 1+2
-  (v0.12-11, v0.12-16: whitespace normalization + brace-depth
-  re-indentation, unbalanced file te slice-1 fallback) te LSP
+  reachability + Punjabi hint CI vich prove karda hai. Formatter slice 1+2+3+4
+  (v0.12-11, v0.12-16, v0.12-25, v0.12-29 CI pending:
+  whitespace normalization + brace-depth re-indentation +
+  token-aware spacing + statement/declaration-per-line
+  splitting, unbalanced file te slice-1 fallback) te LSP
   slice 1+2+3+4 (v0.12-12 diagnostics, v0.12-17 single-document
   hover/definition/completion, v0.12-21 sibling-file
   hover/definition, v0.12-26 field/variant/qualified
