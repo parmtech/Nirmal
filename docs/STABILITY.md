@@ -94,7 +94,7 @@ The total stayed at seven partial rows because lock and interrupt restrictions (
 | --- | --- |
 | `v0.6-20` | Verify synchronization and memory-mapped I/O effects on physical hardware in debug and release builds. |
 | `v0.10-01`, `v0.10-02`, `v0.10-03`, `v0.10-07`, `v0.10-17` | Complete native-speaker checks for dialects, scripts, negation and held-out speakers or regions. Limit claims to verified forms. |
-| `v0.11-06` | Owner approval recorded 2026-12-19. Row flips to covered only after this policy is merged through a passing pull request and that evidence is verified (follow-up change). |
+| `v0.11-06` | Covered: owner approval recorded 2026-12-19, policy merged via PR #431 (merge `fb36ea7b`) with passing CI; evidence verified in the follow-up change that flipped the row. |
 
 ### Decisions proposed for adoption
 

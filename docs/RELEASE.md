@@ -13,11 +13,11 @@ stability ton alag owner declaration hai.
 
 ## Hun di sach halat (2026-12-12)
 
-- Conformance (main `c8d6f647`, 2026-12-19 recount):
-  141 covered / 7 partial / 0 deferred of 148
+- Conformance (2026-12-19, policy merge ton baad):
+  142 covered / 6 partial / 0 deferred of 148
   (`docs/CONFORMANCE.tsv`, STATUS.md sach hai). Policy row
-  v0.11-06 owner approval ton baad, merged-policy evidence
-  verify karke hi covered hovegi.
+  v0.11-06 covered hai (owner approval 2026-12-19, PR #431
+  merged fb36ea7b, green CI).
 - Tests: cargo pass, native 22/22, shell 204, 48 QEMU boots PASS
   (worker reports; release vele dobara verify lazmi).
 - Bootstrap: emitter subset byte-identical sabit; poore compiler da
@@ -29,8 +29,7 @@ stability ton alag owner declaration hai.
 1. Cross-module generics band.
 2. Conformance saare partial band karo (STABILITY.md: 1.0.0 layi
    koi partial/deferred nahi chalega): v0.6-20 real-device MMIO,
-   v0.10-01/02/03/07/17 per-boli native-speaker verification,
-   v0.11-06 policy merged evidence.
+   v0.10-01/02/03/07/17 per-boli native-speaker verification.
 3. Differential known-gap cases band (mismatch 0 barkarar).
 4. Per-boli native verification — asal bolan waleyaan ton check;
    eh sirf code naal poora nahi hunda.
