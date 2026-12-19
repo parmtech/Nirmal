@@ -5,11 +5,14 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 144 cases): **136 covered, 8 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 147 cases): **139 covered, 8 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
-recorded (v0.12-01..03). C ABI design (`docs/C-ABI-DESIGN.md`) and a versioning/stability DRAFT
+recorded (v0.12-01..03). Phase 4 lib/alloc (allocator/arena/
+Vec/HashMap/HashSet multi-instance resize, i32) + lib/std hosted
+slice (args/file/path/IO) landed (v0.12-04..06); generic-over-T
+containers and env/time/random not claimed. C ABI design (`docs/C-ABI-DESIGN.md`) and a versioning/stability DRAFT
 (`docs/VERSIONING-DRAFT.md`, pending Ramanpreet approval, no stable
 promise published) are recorded; both conformance rows stay partial.
 Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring, C19 clause-scoped negation ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ" = show) + sawaal/shart/taali/reported-Roman abstain guard. Bacha: per-boli native verification (01/02/03/17 partial harness, native pending) — fixture pass coverage da daava nahi.

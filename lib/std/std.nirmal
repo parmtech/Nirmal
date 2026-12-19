@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/std slice 1 (Phase 4, hosted): args, file IO and path
+// operations over the hosted runtime builtins, with explicit
+// failure results. Env/time/random have no host hook yet and
+// are NOT claimed here (docs/STD-LIB.md). Path join uses an
+// owned 4096-byte buffer (single instance, like lib/core).
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਮਿਆਰੀ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰਸਤਾਬਫਰ: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰਸਤਾਲੰਬਾਈਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+
+// ---- Args ----
+ਜਨਤਕ ਕੰਮ ਦਲੀਲਾਂਗਿਣਤੀਮਿਆਰੀ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਦਲੀਲਗਿਣਤੀ();
+}
+// Empty text when out of range (hosted builtin contract).
+ਜਨਤਕ ਕੰਮ ਦਲੀਲਮਿਆਰੀ(i: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ i < 0 || i >= ਦਲੀਲਗਿਣਤੀ() { ਵਾਪਸ ""; }
+    ਵਾਪਸ ਦਲੀਲ(i);
+}
+
+// ---- IO streams ----
+ਜਨਤਕ ਕੰਮ ਛਾਪੋ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਲਿਖੋ(s);
+}
+ਜਨਤਕ ਕੰਮ ਕਤਾਰਛਾਪੋ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ਲਿਖੋ(s);
+    ਜੇ n < 0 { ਵਾਪਸ n; }
+    ਰੱਖ m = ਲਿਖੋ("\n");
+    ਜੇ m < 0 { ਵਾਪਸ m; }
+    ਵਾਪਸ n + m;
+}
+ਜਨਤਕ ਕੰਮ ਕਤਾਰਪੜ੍ਹੋ() -> ਲਿਖਤ {
+    ਵਾਪਸ ਪੜ੍ਹੋ();
+}
+
+// ---- Files ----
+// Whole-file read: empty on missing/invalid/oversize
+// (hosted builtin contract, explicit, never garbage).
+ਜਨਤਕ ਕੰਮ ਫਾਈਲਪੜ੍ਹੋਮਿਆਰੀ(path: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਜੇ ਲੰਬਾਈ(path) == 0 { ਵਾਪਸ ""; }
+    ਵਾਪਸ ਫਾਈਲਪੜ੍ਹੋ(path);
+}
+// Bytes written, or -1 on any failure. Atomic replace in
+// the hosted runtime.
+ਜਨਤਕ ਕੰਮ ਫਾਈਲਲਿਖੋਮਿਆਰੀ(path: ਲਿਖਤ, s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(path) == 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਫਾਈਲਲਿਖੋ(path, s);
+}
+// Bytes appended, or -1. Not atomic (documented).
+ਜਨਤਕ ਕੰਮ ਫਾਈਲਜੋੜੋਮਿਆਰੀ(path: ਲਿਖਤ, s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(path) == 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਫਾਈਲਜੋੜੋ(path, s);
+}
+
+// ---- Path operations (byte-wise, '/' separator) ----
+// Last component; "" for empty or trailing-slash paths.
+ਜਨਤਕ ਕੰਮ ਰਸਤਾਨਾਂ(path: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਰੱਖ n = ਲੰਬਾਈ(path);
+    ਜੇ n == 0 { ਵਾਪਸ ""; }
+    ਬਦਲ i = n - 1;
+    ਜਦਤੱਕ i >= 0 && ਬਾਈਟ(path, i) != 47 { i = i - 1; }
+    ਵਾਪਸ ਟੁਕੜਾ(path, i + 1, n - i - 1);
+}
+// Parent component; "" when there is no '/' (or only a
+// leading one, which yields "/" via the slice below when
+// the slash is not at position 0).
+ਜਨਤਕ ਕੰਮ ਰਸਤਾਮਾਪੇ(path: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਰੱਖ n = ਲੰਬਾਈ(path);
+    ਬਦਲ i = n - 1;
+    ਜਦਤੱਕ i >= 0 && ਬਾਈਟ(path, i) != 47 { i = i - 1; }
+    ਜੇ i < 0 { ਵਾਪਸ ""; }
+    ਜੇ i == 0 { ਵਾਪਸ "/"; }
+    ਵਾਪਸ ਟੁਕੜਾ(path, 0, i);
+}
+// Extension after the last '.' in the last component,
+// without the dot; "" when none (dotfiles count as no
+// extension when the dot leads the component).
+ਜਨਤਕ ਕੰਮ ਰਸਤਾਵਿਸਥਾਰ(path: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਰੱਖ n = ਲੰਬਾਈ(path);
+    ਬਦਲ i = n - 1;
+    ਜਦਤੱਕ i >= 0 && ਬਾਈਟ(path, i) != 46 && ਬਾਈਟ(path, i) != 47 { i = i - 1; }
+    ਜੇ i <= 0 || ਬਾਈਟ(path, i) != 46 { ਵਾਪਸ ""; }
+    ਜੇ ਬਾਈਟ(path, i - 1) == 47 { ਵਾਪਸ ""; }
+    ਵਾਪਸ ਟੁਕੜਾ(path, i + 1, n - i - 1);
+}
+ਜਨਤਕ ਕੰਮ ਰਸਤਾਨਿਰਪੇਖ(path: ਲਿਖਤ) -> ਤਰਕ {
+    ਵਾਪਸ ਲੰਬਾਈ(path) > 0 && ਬਾਈਟ(path, 0) == 47;
+}
+// Join dir + name into the owned buffer with exactly one
+// '/'. All-or-nothing: ਝੂਠ leaves the buffer unchanged.
+// Empty dir or empty name is rejected, never guessed.
+ਜਨਤਕ ਕੰਮ ਰਸਤਾਜੋੜੋ(dir: ਲਿਖਤ, name: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ dn = ਲੰਬਾਈ(dir);
+    ਰੱਖ nn = ਲੰਬਾਈ(name);
+    ਜੇ dn == 0 || nn == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ sep = 1;
+    ਜੇ ਬਾਈਟ(dir, dn - 1) == 47 { sep = 0; }
+    ਜੇ dn + sep + nn > 4096 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < dn {
+        ਰਸਤਾਬਫਰ[i] = ਬਾਈਟ(dir, i);
+        i = i + 1;
+    }
+    ਜੇ sep == 1 {
+        ਰਸਤਾਬਫਰ[dn] = 47;
+    }
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < nn {
+        ਰਸਤਾਬਫਰ[dn + sep + j] = ਬਾਈਟ(name, j);
+        j = j + 1;
+    }
+    ਰਸਤਾਲੰਬਾਈਸਟੋਰ[0] = dn + sep + nn;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਰਸਤਾਲੰਬਾਈ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਰਸਤਾਲੰਬਾਈਸਟੋਰ[0];
+}
+ਜਨਤਕ ਕੰਮ ਰਸਤਾਬਾਈਟ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= ਰਸਤਾਲੰਬਾਈਸਟੋਰ[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਰਸਤਾਬਫਰ[i];
+}
+ਜਨਤਕ ਕੰਮ ਰਸਤਾਬਰਾਬਰ(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(s) != ਰਸਤਾਲੰਬਾਈਸਟੋਰ[0] { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਰਸਤਾਲੰਬਾਈਸਟੋਰ[0] {
+        ਜੇ ਰਸਤਾਬਫਰ[i] != ਬਾਈਟ(s, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}

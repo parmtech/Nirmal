@@ -73,6 +73,9 @@ jobs:
       - name: lib/core benchmark smoke (numbers recorded, no speed claim)
         run: |
           NIRMAL_BIN="$PWD/results/nirmal" python3 benchmarks/core_bench.py | tee results/core-bench.log
+      - name: lib/alloc benchmark smoke (numbers recorded, no speed claim)
+        run: |
+          NIRMAL_BIN="$PWD/results/nirmal" python3 benchmarks/alloc_bench.py | tee results/alloc-bench.log
       - name: Check Multiboot map parsing with address and undefined behavior sanitizers
         run: |
           cc -std=c11 -g -O1 -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie kernel/map.c kernel/map_test.c -o results/map-sanitized

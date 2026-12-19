@@ -354,6 +354,49 @@ mod linux {
     }
 
     #[test]
+    fn lib_alloc_and_std_exit_42() {
+        // Phase 4: allocator/arena/Vec/HashMap/HashSet
+        // multi-instance resize + lib/std path/args/file
+        // roundtrip, exit 42 at -O0/-O2.
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        for opt in ["-O0", "-O2"] {
+            let dir = TempDir::new();
+            let alloc = dir.0.join(format!("alloc{opt}"));
+            let built = Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("build")
+                .arg(root.join("lib/alloc/alloc_test.nirmal"))
+                .arg(root.join("lib/alloc/alloc.nirmal"))
+                .args(["--single-core", opt, "-o"])
+                .arg(&alloc)
+                .output()
+                .unwrap();
+            assert!(
+                built.status.success(),
+                "lib/alloc build {opt}: {}",
+                String::from_utf8_lossy(&built.stderr)
+            );
+            assert_eq!(run(&alloc).code(), Some(42), "lib/alloc {opt}");
+            let std_prog = dir.0.join(format!("std{opt}"));
+            let built = Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("build")
+                .arg(root.join("lib/std/std_test.nirmal"))
+                .arg(root.join("lib/std/std.nirmal"))
+                .args(["--single-core", opt, "-o"])
+                .arg(&std_prog)
+                .output()
+                .unwrap();
+            assert!(
+                built.status.success(),
+                "lib/std build {opt}: {}",
+                String::from_utf8_lossy(&built.stderr)
+            );
+            let data = dir.0.join("std-data.txt");
+            let out = Command::new(&std_prog).arg(&data).output().unwrap();
+            assert_eq!(out.status.code(), Some(42), "lib/std {opt}");
+        }
+    }
+
+    #[test]
     fn separate_compilation_matches_whole_program() {
         // v0.5-20: compile each module to its own object (the
         // caller sees only a ਬਾਹਰੀ declaration), link with a C
