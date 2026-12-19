@@ -3433,8 +3433,9 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     let wide = self.temp(format!("sext i32 {} to i64", capture.1));
                     let slot = self.id();
                     self.line(format!("%slot{slot} = alloca i64, align 8"));
+                    let argptr = self.temp(format!("inttoptr i64 {wide} to ptr"));
                     let status = self.temp(format!(
-                        "call i32 @pthread_create(ptr %slot{slot}, ptr null, ptr @{sym}, ptr inttoptr (i64 {wide} to ptr))"
+                        "call i32 @pthread_create(ptr %slot{slot}, ptr null, ptr @{sym}, ptr {argptr})"
                     ));
                     let failed = self.temp(format!("icmp ne i32 {status}, 0"));
                     self.trap_if(failed);
