@@ -2470,7 +2470,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         execute(direct, expected)
         execute(reference, expected)
 
-    for depth, value, expected in ((14, 42, 42), (14, 9, 10), (32, 42, 42), (33, 42, None)):
+    for depth, value, expected in ((14, 42, 42), (14, 9, 10), (64, 42, 42), (65, 42, None)):
         source = work / f"native-branch-depth-{depth}-{value}.nirmal"
         source.write_text(
             "ਕੰਮ choose(value: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { "
