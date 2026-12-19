@@ -2432,7 +2432,8 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     sparse = subprocess.run([native_backend, sparse_names], env=native_env, capture_output=True, timeout=10)
     assert normal.returncode == sparse.returncode == 0 and sparse.stdout == normal.stdout
     overlong_name = work / "native-overlong-name.ll"
-    overlong_name.write_bytes(private_ir.replace(b"%v0", b"%vzzzzzzzz"))
+    first_local = re.search(rb"%v[0-9a-z]+", private_ir).group(0)
+    overlong_name.write_bytes(private_ir.replace(first_local, b"%vzzzzzzzz"))
     refused = subprocess.run([native_backend, overlong_name], env=native_env, capture_output=True, timeout=10)
     assert refused.returncode == 2 and not refused.stdout
 
