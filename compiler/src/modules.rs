@@ -870,15 +870,18 @@ impl State {
                 self.expr(caller, local, rhs)?;
             }
             Expr::Field(base, _) => self.expr(caller, local, base)?,
-            Expr::ClosurePair(worker, capture, _) => {
-                // Closure worker (v0.12-39) resolves in the
-                // caller's module exactly like a direct call;
-                // an imported worker stays bare and the
-                // checker rejects it (no qualified form).
+            Expr::ClosurePair(worker, captures, _) => {
+                // Closure worker (v0.12-39, two captures
+                // v0.12-42) resolves in the caller's module
+                // exactly like a direct call; an imported
+                // worker stays bare and the checker rejects
+                // it (no qualified form).
                 if local.contains(worker.as_str()) {
                     *worker = format!("{}::{worker}", self.names[caller]);
                 }
-                self.expr(caller, local, capture)?;
+                for capture in captures {
+                    self.expr(caller, local, capture)?;
+                }
             }
         }
         Ok(())
@@ -1274,7 +1277,11 @@ fn remap_function_tys(f: &mut Function, structs: &[Ty], enums: &[Ty]) {
                 }
             }
             Expr::Variant(_, _, Some(payload)) => walk_expr(payload, structs, enums),
-            Expr::ClosurePair(_, capture, _) => walk_expr(capture, structs, enums),
+            Expr::ClosurePair(_, captures, _) => {
+                for capture in captures {
+                    walk_expr(capture, structs, enums);
+                }
+            }
             _ => {}
         }
     }
@@ -1499,6 +1506,37 @@ mod tests {
              ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
              ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜ, 20); \
              ਵਾਪਸ c(22); }",
+        ])
+        .unwrap();
+        assert!(
+            crate::check::check_module(&bad.functions, &bad.storage, &bad.structs, &bad.enums)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn v01242_closure_two_captures_in_module() {
+        // Two-capture literal inside a module: the lifted
+        // worker is renamed with its module and both
+        // captures resolve; an imported worker in pair
+        // form rejects.
+        let m = linked(&[
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n\
+             ਜਨਤਕ ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }\n\
+             ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; \
+             ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = \
+             ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜੋੜ(x + z, y); }; \
+             ਵਾਪਸ c(21); }",
+        ])
+        .unwrap();
+        crate::check::check_module(&m.functions, &m.storage, &m.structs, &m.enums).unwrap();
+        let bad = linked(&[
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n\
+             ਜਨਤਕ ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨, ਸ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ + ਸ; }",
+            "ਮੋਡੀਊਲ ਪਰਖ; ਵਰਤ ਗਣਿਤ;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜ, 20, 1); \
+             ਵਾਪਸ c(21); }",
         ])
         .unwrap();
         assert!(

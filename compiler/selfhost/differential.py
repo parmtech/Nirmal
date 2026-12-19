@@ -3789,8 +3789,12 @@ def main():
         "text-plain-storage": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਲਿਖਤ; 1];\nਕੰਮ w(s: ਲਿਖਤ) { a[0] = s; }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h);",
         # v0.12-39 closure slice 1: ikko explicit
         # ਪੂਰਨ੩੨/ਲਿਖਤ capture by value, ਬੰਦਕੰਮ local/
-        # param vich, indirect call; escape/borrow/
-        # multi-capture dono-reject.
+        # param vich, indirect call; escape/borrow
+        # dono-reject. v0.12-42 slice 2 (closure2-*):
+        # do capture har ਪੂਰਨ੩੨/ਲਿਖਤ combination/order
+        # vich, triple {ptr, cap, cap}, captures-first
+        # indirect call; galat count/type/order, escape,
+        # capture-assign dono-reject.
         "closure-i32-literal": M % "ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c(22);",
         "closure-text-literal": M % "ਰੱਖ s = \"ਪੰਜਾਬੀ\"; ਰੱਖ c: ਬੰਦਕੰਮ<ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + y; }; ਵਾਪਸ c(24);",
         "closure-pair": "ਕੰਮ ਜੋੜੋ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }\n" + M % "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜੋ, 20); ਵਾਪਸ c(22);",
@@ -3834,6 +3838,47 @@ def main():
         "closure-sizeof": M % "ਵਾਪਸ ਆਕਾਰ(ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨);",
         "closure-interrupt-call": "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਰੱਖ z = c(22); }\n" + M % "ਵਾਪਸ 42;",
         "closure-namesake": "ਕੰਮ ਬੰਦਕੰਮ() { }\n" + M % "ਵਾਪਸ 42;",
+        "closure2-i32-i32-literal": M % "ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; x = 100; z = 100; ਵਾਪਸ c(21);",
+        "closure2-i32-text-literal": M % "ਬਦਲ x = 20; ਰੱਖ s = \"ਪੰਜਾਬੀ\"; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + ਲੰਬਾਈ(s) + y; }; x = 100; ਵਾਪਸ c(4);",
+        "closure2-text-i32-literal": M % "ਰੱਖ s = \"ਪੰਜਾਬੀ\"; ਬਦਲ z = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਲਿਖਤ, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [s: ਲਿਖਤ, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + z + y; }; z = 100; ਵਾਪਸ c(4);",
+        "closure2-text-text-literal": M % "ਰੱਖ s = \"ਪੰਜਾਬੀ\"; ਰੱਖ t = \"ਅ\"; ਰੱਖ c: ਬੰਦਕੰਮ<ਲਿਖਤ, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [s: ਲਿਖਤ, t: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + ਲੰਬਾਈ(t) + y; }; ਵਾਪਸ c(21);",
+        "closure2-pair": "ਕੰਮ ਜੋੜੋ(x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }\n" + M % "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜੋ, 20, 1); ਵਾਪਸ c(21);",
+        "closure2-pass-param": "ਕੰਮ ਲਾਗੂ(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ c(y); }\n" + M % "ਬਦਲ x = 20; ਰੱਖ s = \"ਪੰਜਾਬੀ\"; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + ਲੰਬਾਈ(s) + y; }; ਵਾਪਸ ਲਾਗੂ(c, 4);",
+        "closure2-copy-reassign": "ਕੰਮ ਜੋੜੋ(x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }\n" + M % "ਬਦਲ x = 20; ਬਦਲ z = 1; ਬਦਲ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਰੱਖ d = c; c = ਬੰਦਕੰਮ(ਜੋੜੋ, 20, 1); ਜੇ d(21) != 42 { ਵਾਪਸ 1; } ਵਾਪਸ c(21);",
+        "closure2-zero-unit": M % "ਬਦਲ x = 40; ਬਦਲ z = 2; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>() -> ਖਾਲੀ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] () { }; c(); ਰੱਖ d: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>() -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] () -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z; }; ਵਾਪਸ d();",
+        "closure2-four-params": M % "ਬਦਲ x = 37; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + a + b + e + f; }; ਵਾਪਸ c(1, 1, 1, 1);",
+        "closure2-nested": M % "ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਰੱਖ d: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨] (w: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y + w; }; ਵਾਪਸ z + d(0); }; ਵਾਪਸ c(21);",
+        "closure2-same-sig-distinct": "ਕੰਮ ਜੋੜੋ(x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z; }\n" + M % "ਰੱਖ a: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>() -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜੋ, 20, 22); ਰੱਖ b: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜੋ, 20); ਰੱਖ f: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਜੋੜੋ; ਜੇ a() != 42 { ਵਾਪਸ 1; } ਜੇ b(22) != 42 { ਵਾਪਸ 2; } ਵਾਪਸ f(20, 22);",
+        "closure2-same-sig-rev": "ਕੰਮ ਜੋੜੋ(x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z; }\n" + M % "ਰੱਖ f: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਜੋੜੋ; ਰੱਖ b: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜੋ, 20); ਰੱਖ a: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>() -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜੋ, 20, 22); ਜੇ f(20, 22) != 42 { ਵਾਪਸ 1; } ਜੇ b(22) != 42 { ਵਾਪਸ 2; } ਵਾਪਸ a();",
+        "closure2-no-context": M % "ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਵਾਪਸ 42;",
+        "closure2-count-literal-few": M % "ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c(22);",
+        "closure2-pair-count-few": "ਕੰਮ w(x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }\n" + M % "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, 20); ਵਾਪਸ c(22);",
+        "closure2-pair-count-many": "ਕੰਮ w(x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }\n" + M % "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, 20, 1, 1); ਵਾਪਸ c(21);",
+        "closure2-three-literal": M % "ਬਦਲ x = 20; ਬਦਲ z = 1; ਬਦਲ q = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨, q: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + q + y; }; ਵਾਪਸ c(20);",
+        "closure2-three-type": "ਕੰਮ f(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>() -> ਪੂਰਨ੩੨) { }\n" + M % "ਵਾਪਸ 42;",
+        "closure2-wrong-type-second": M % "ਬਦਲ x = 20; ਰੱਖ s = \"ਅ\"; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c(22);",
+        "closure2-order-worker": "ਕੰਮ w(s: ਲਿਖਤ, x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }\n" + M % "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, 20, \"ਅ\"); ਵਾਪਸ c(22);",
+        "closure2-order-exprs": "ਕੰਮ w(x: ਪੂਰਨ੩੨, s: ਲਿਖਤ, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }\n" + M % "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, \"ਅ\", 20); ਵਾਪਸ c(22);",
+        "closure2-bool-second": M % "ਬਦਲ x = 20; ਬਦਲ z = ਸੱਚ; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਤਰਕ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਤਰਕ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c(22);",
+        "closure2-ref-second": M % "ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: &ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c(22);",
+        "closure2-duplicate-capture": M % "ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c(22);",
+        "closure2-capture-param-dup": M % "ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }; ਵਾਪਸ c(42);",
+        "closure2-implicit": M % "ਬਦਲ x = 20; ਬਦਲ z = 1; ਬਦਲ q = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y + q; }; ਵਾਪਸ c(20);",
+        "closure2-unknown-second": M % "ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਵਾਪਸ c(21);",
+        "closure2-capture-assign": M % "ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { z = y; ਵਾਪਸ x + z; }; ਵਾਪਸ c(21);",
+        "closure2-return-escape": "ਕੰਮ f(x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨) -> ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਵਾਪਸ c; }\n" + M % "ਵਾਪਸ 42;",
+        "closure2-extern-param": "ਬਾਹਰੀ ਕੰਮ f(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n" + M % "ਵਾਪਸ 42;",
+        "closure2-struct-field": "ਬਣਤਰ A { c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ }\n" + M % "ਵਾਪਸ 42;",
+        "closure2-enum-payload": "ਚੋਣ A { ਕੁਝ(ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) }\n" + M % "ਵਾਪਸ 42;",
+        "closure2-storage": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨; 1];\n" + M % "ਵਾਪਸ 42;",
+        "closure2-equality": M % "ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਜੇ c == c { ਵਾਪਸ 42; } ਵਾਪਸ 0;",
+        "closure2-borrow": M % "ਬਦਲ x = 20; ਬਦਲ z = 1; ਬਦਲ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਰੱਖ r = &c; ਵਾਪਸ c(21);",
+        "closure2-sizeof": M % "ਵਾਪਸ ਆਕਾਰ(ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨);",
+        "closure2-interrupt-call": "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਰੱਖ q = c(21); }\n" + M % "ਵਾਪਸ 42;",
+        "closure2-call-arity": M % "ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਵਾਪਸ c(1, 2);",
+        "closure2-five-params": "ਕੰਮ f(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) { }\n" + M % "ਵਾਪਸ 42;",
+        "closure2-worker-mismatch": "ਕੰਮ w(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }\n" + M % "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, 20, 1); ਵਾਪਸ c(21);",
+        "closure2-assign-one-to-two": M % "ਬਦਲ x = 20; ਬਦਲ z = 1; ਬਦਲ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਰੱਖ d: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; c = d; ਵਾਪਸ c(21);",
     }
     sync_reject = {"load-release", "load-acqrel",
                    "store-acquire", "store-acqrel",
@@ -3858,7 +3903,7 @@ def main():
                    "pair-plain-storage",
                    "box-arity-few", "box-arity-many", "box-two-param", "box-four-param", "box-text-worker", "box-text-capture", "box-unknown", "box-local-shadow", "box-partition-mix", "box-partition-mix-rev", "box-interrupt-context", "box-plain-storage", "box4-arity-few", "box4-arity-many", "box4-bool-capture", "box-plain-storage",
                    "text-arity-few", "text-arity-many", "text-i32-worker", "text-two-param", "text-text-result", "text-i32-capture", "text-bool-capture", "text-unknown", "text-local-shadow", "text-partition-mix", "text-partition-mix-rev", "text-interrupt-context", "text-plain-storage",
-                   "closure-no-context", "closure-wrong-capture-type", "closure-bool-capture-type", "closure-i64-capture-type", "closure-ref-capture", "closure-two-captures", "closure-implicit-capture", "closure-unknown-capture", "closure-worker-mismatch", "closure-worker-unknown", "closure-worker-shadow", "closure-worker-interrupt", "closure-worker-extern", "closure-call-arity", "closure-call-type", "closure-return-escape", "closure-extern-param", "closure-struct-field", "closure-enum-payload", "closure-storage", "closure-equality", "closure-arithmetic", "closure-field", "closure-borrow", "closure-raw-inner", "closure-six-params", "closure-text-param", "closure-text-result", "closure-capture-assign", "closure-sizeof", "closure-interrupt-call", "closure-namesake"}
+                   "closure-no-context", "closure-wrong-capture-type", "closure-bool-capture-type", "closure-i64-capture-type", "closure-ref-capture", "closure-two-captures", "closure-implicit-capture", "closure-unknown-capture", "closure-worker-mismatch", "closure-worker-unknown", "closure-worker-shadow", "closure-worker-interrupt", "closure-worker-extern", "closure-call-arity", "closure-call-type", "closure-return-escape", "closure-extern-param", "closure-struct-field", "closure-enum-payload", "closure-storage", "closure-equality", "closure-arithmetic", "closure-field", "closure-borrow", "closure-raw-inner", "closure-six-params", "closure-text-param", "closure-text-result", "closure-capture-assign", "closure-sizeof", "closure-interrupt-call", "closure-namesake", "closure2-no-context", "closure2-count-literal-few", "closure2-pair-count-few", "closure2-pair-count-many", "closure2-three-literal", "closure2-three-type", "closure2-wrong-type-second", "closure2-order-worker", "closure2-order-exprs", "closure2-bool-second", "closure2-ref-second", "closure2-duplicate-capture", "closure2-capture-param-dup", "closure2-implicit", "closure2-unknown-second", "closure2-capture-assign", "closure2-return-escape", "closure2-extern-param", "closure2-struct-field", "closure2-enum-payload", "closure2-storage", "closure2-equality", "closure2-borrow", "closure2-sizeof", "closure2-interrupt-call", "closure2-call-arity", "closure2-five-params", "closure2-worker-mismatch", "closure2-assign-one-to-two"}
     def _synth_sync_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item

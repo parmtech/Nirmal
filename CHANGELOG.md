@@ -5,6 +5,33 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Closures slice 2 (v0.12-42, CI pending): two explicit
+  captures in the anonymous literal
+  `ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ... }`
+  and the closure value type
+  `ਬੰਦਕੰਮ<cap, cap>(params) -> result`, each capture
+  `ਪੂਰਨ੩੨` or `ਲਿਖਤ` in any combination/order, copied by
+  value (`ਲਿਖਤ` view copy — bytes are not copied);
+  captures + scalar call parameters ≤ 6, scalar/`ਖਾਲੀ`
+  result, plus pair construction
+  `ਬੰਦਕੰਮ(worker, cap, cap)`. The value is the triple
+  {worker code pointer, capture, capture}, called
+  indirectly captures-first in order, no allocation;
+  the two-capture type never aliases the one-capture or
+  `ਕੰਮਪਤਾ` type with the same worker signature. The
+  slice-1 no-escape rules are unchanged: closure values
+  live only in locals/parameters, and wrong capture
+  count/type/order, duplicate capture names, assigning
+  to a capture, returning, extern/C boundary, struct
+  field, enum payload, storage, borrow, `ਆਕਾਰ` and
+  interrupt-context indirect calls fail closed; no
+  implicit or borrow capture. Checker, LLVM lowering
+  and self-hosted emitter parity (fixture
+  `closure2.nirmal` exit 42, differential `closure2-*`
+  12 accept / 29 both-reject cases). Three or more
+  captures, other capture types, escaping closures,
+  generic/cross-module closure, C ABI and native
+  parity not claimed. See `docs/CLOSURES.md`.
 - Resizing text-key HashMap (v0.12-41, CI pending):
   lib/alloc slice 8 `ਲਿਖਤਵਧਦੀਨਕਸ਼ਾ<V>` (spelling
   PROPOSED), the resizing counterpart of the bounded

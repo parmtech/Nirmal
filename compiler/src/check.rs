@@ -402,7 +402,11 @@ pub(crate) fn value_spawn_targets(functions: &[Function]) -> Vec<String> {
                 }
             }
             Expr::Field(base, _) => walk(base, shadowed, out),
-            Expr::ClosurePair(_, capture, _) => walk(capture, shadowed, out),
+            Expr::ClosurePair(_, captures, _) => {
+                for capture in captures {
+                    walk(capture, shadowed, out);
+                }
+            }
             Expr::QualifiedCall(_, _, args, _) => {
                 for a in args {
                     walk(a, shadowed, out);
@@ -637,7 +641,12 @@ fn text_worker_no_escape(
                     None => Ok(()),
                 },
                 Expr::Field(base, _) => self.expr(base),
-                Expr::ClosurePair(_, capture, _) => self.expr(capture),
+                Expr::ClosurePair(_, captures, _) => {
+                    for capture in captures {
+                        self.expr(capture)?;
+                    }
+                    Ok(())
+                }
                 _ => Ok(()),
             }
         }
@@ -769,8 +778,11 @@ fn text_spawn_escape_check(
                 Ok(())
             }
             Expr::Field(base, _) => walk_expr(base, caller, shadowed, signatures, structs),
-            Expr::ClosurePair(_, capture, _) => {
-                walk_expr(capture, caller, shadowed, signatures, structs)
+            Expr::ClosurePair(_, captures, _) => {
+                for capture in captures {
+                    walk_expr(capture, caller, shadowed, signatures, structs)?;
+                }
+                Ok(())
             }
             Expr::QualifiedCall(_, _, args, _) => {
                 for a in args {
@@ -894,7 +906,12 @@ pub(crate) fn partitioned_spawns(
                 Ok(())
             }
             Expr::Field(base, _) => walk(base, out),
-            Expr::ClosurePair(_, capture, _) => walk(capture, out),
+            Expr::ClosurePair(_, captures, _) => {
+                for capture in captures {
+                    walk(capture, out)?;
+                }
+                Ok(())
+            }
             Expr::QualifiedCall(_, _, args, _) => {
                 for a in args {
                     walk(a, out)?;
@@ -1001,7 +1018,7 @@ fn expr_spawns(expr: &Expr) -> bool {
         Expr::Variant(_, _, payload) => payload.as_deref().is_some_and(expr_spawns),
         Expr::StructLit(_, inits) => inits.iter().any(|(_, e)| expr_spawns(e)),
         Expr::Field(base, _) => expr_spawns(base),
-        Expr::ClosurePair(_, capture, _) => expr_spawns(capture),
+        Expr::ClosurePair(_, captures, _) => captures.iter().any(expr_spawns),
         Expr::QualifiedCall(_, _, args, _) => args.iter().any(expr_spawns),
         _ => false,
     }
@@ -1321,7 +1338,11 @@ fn check_interrupt_contexts(
                 }
             }
             Expr::Field(base, _) => collect_expr(base, calls, lits),
-            Expr::ClosurePair(_, capture, _) => collect_expr(capture, calls, lits),
+            Expr::ClosurePair(_, captures, _) => {
+                for capture in captures {
+                    collect_expr(capture, calls, lits);
+                }
+            }
             _ => {}
         }
     }
@@ -3313,21 +3334,32 @@ impl<'a> Body<'a> {
                 self.index(name, index, *span)?;
                 Ok(self.arrays[name.as_str()])
             }
-            Expr::ClosurePair(worker, capture, span) => {
-                // ਬੰਦਕੰਮ(worker, capture) (v0.12-39): the
-                // closure type comes from context, never
-                // guessed; the worker is a bare named local
-                // function whose first parameter is the
-                // by-value capture. Interrupt/extern workers
+            Expr::ClosurePair(worker, captures, span) => {
+                // ਬੰਦਕੰਮ(worker, captures...) (v0.12-39,
+                // two captures v0.12-42): the closure type
+                // comes from context, never guessed; the
+                // worker is a bare named local function
+                // whose first one or two parameters are the
+                // by-value captures in order. A capture
+                // count/order/type that disagrees with the
+                // contextual type, interrupt/extern workers
                 // and a local shadow fail closed.
                 let want = expected.filter(|t| t.is_closure()).ok_or_else(|| {
                     format!(
-                        "ਬੰਦਕੰਮ closure construction needs a ਬੰਦਕੰਮ<capture>(...) -> ... type from context (annotation, assignment or argument); the type is never guessed at byte {span} (v0.12-39)"
+                        "ਬੰਦਕੰਮ closure construction needs a ਬੰਦਕੰਮ<captures>(...) -> ... type from context (annotation, assignment or argument); the type is never guessed at byte {span} (v0.12-42)"
                     )
                 })?;
-                let (capture_ty, params, result) = want.closure_sig().ok_or_else(|| {
+                let (capture_tys, params, result) = want.closure_sig().ok_or_else(|| {
                     format!("invalid ਬੰਦਕੰਮ closure type {} at byte {span}", spelling(want))
                 })?;
+                if captures.len() != capture_tys.len() {
+                    return Err(format!(
+                        "ਬੰਦਕੰਮ closure construction for {} needs {} capture expression(s), found {} at byte {span} (v0.12-42)",
+                        spelling(want),
+                        capture_tys.len(),
+                        captures.len()
+                    ));
+                }
                 if self.locals.contains_key(worker.as_str()) {
                     return Err(format!(
                         "closure worker '{worker}' is shadowed by a local binding at byte {span} (v0.12-39)"
@@ -3342,27 +3374,29 @@ impl<'a> Body<'a> {
                     ));
                 }
                 let worker_params: Vec<Ty> = f.params.iter().map(|(_, t)| *t).collect();
-                let mut want_params = vec![capture_ty];
+                let mut want_params = capture_tys.clone();
                 want_params.extend(params.iter().copied());
                 if worker_params != want_params || f.result != result {
                     return Err(format!(
-                        "closure worker '{worker}' does not match {}: its first parameter must be the {} capture, then the call parameters, with the same result, at byte {span} (v0.12-39)",
-                        spelling(want),
-                        spelling(capture_ty)
+                        "closure worker '{worker}' does not match {}: its first parameter(s) must be the capture(s) in order, then the call parameters, with the same result, at byte {span} (v0.12-42)",
+                        spelling(want)
                     ));
                 }
-                expect(
-                    worker,
-                    capture_ty,
-                    self.expr_ctx(capture, Some(capture_ty))?,
-                )?;
-                self.consume(capture, None)?;
+                for (capture, capture_ty) in captures.iter().zip(capture_tys.iter()) {
+                    expect(
+                        worker,
+                        *capture_ty,
+                        self.expr_ctx(capture, Some(*capture_ty))?,
+                    )?;
+                    self.consume(capture, None)?;
+                }
                 Ok(want)
             }
             Expr::Call(name, args, span) => {
                 // Indirect call through a ਬੰਦਕੰਮ closure
-                // local/parameter (v0.12-39): the captured
-                // value is the worker's first argument.
+                // local/parameter (v0.12-39, two captures
+                // v0.12-42): the captured values are the
+                // worker's first arguments, in order.
                 if let Some(binding) = self.locals.get(name.as_str()) {
                     if let Some((_, params, result)) = binding.ty.closure_sig() {
                         let mut types = Vec::new();
@@ -7267,6 +7301,65 @@ mod tests {
             ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਆਕਾਰ(ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨); }", "no defined layout"),
             // Indirect call inside an interrupt handler.
             ("ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਰੱਖ z = c(22); } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "interrupt"),
+        ] {
+            reject(bad, needle);
+        }
+    }
+
+    #[test]
+    fn v01242_closure_two_captures() {
+        // Two by-value captures in every ਪੂਰਨ੩੨/ਲਿਖਤ
+        // combination/order, literal and pair form, pass
+        // as parameter, copy/reassign, zero call params,
+        // four call params (captures + params = 6).
+        valid(
+            "ਕੰਮ ਲਾਗੂ(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ c(y); } \
+             ਕੰਮ ਜੋੜੋ(x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 2; \
+             ਬਦਲ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; \
+             x = 100; z = 100; ਰੱਖ d = c; c = ਬੰਦਕੰਮ(ਜੋੜੋ, 20, 2); x = 20; z = 2; \
+             ਰੱਖ s = \"ਪੰਜਾਬੀ\"; ਰੱਖ t = \"ਅ\"; \
+             ਰੱਖ e: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + y; }; \
+             ਰੱਖ f: ਬੰਦਕੰਮ<ਲਿਖਤ, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [s: ਲਿਖਤ, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + z + y; }; \
+             ਰੱਖ g: ਬੰਦਕੰਮ<ਲਿਖਤ, ਲਿਖਤ>() -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [s: ਲਿਖਤ, t: ਲਿਖਤ] () -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + ਲੰਬਾਈ(t); }; \
+             ਰੱਖ h: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = \
+             ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, j: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a + b + i + j; }; \
+             ਜੇ d(20) != 42 { ਵਾਪਸ 1; } ਜੇ e(24) != 42 { ਵਾਪਸ 2; } \
+             ਜੇ f(22) != 42 { ਵਾਪਸ 3; } ਜੇ g() != 21 { ਵਾਪਸ 4; } \
+             ਜੇ h(1, 1, 1, 1) != 4 { ਵਾਪਸ 5; } \
+             ਵਾਪਸ ਲਾਗੂ(e, 24); }",
+        );
+        for (bad, needle) in [
+            // Wrong capture count: literal vs annotation,
+            // pair form one/three captures for a two type,
+            // two captures for a one type.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਵਾਪਸ c(21); }", "type"),
+            ("ਕੰਮ w(x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, 20); ਵਾਪਸ c(22); }", "capture expression"),
+            ("ਕੰਮ w(x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, 20, 1, 1); ਵਾਪਸ c(21); }", "capture expression"),
+            ("ਕੰਮ w(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, 20, 1); ਵਾਪਸ c(21); }", "capture expression"),
+            // Wrong capture type/order: text where i32 is
+            // declared and the swapped pair worker.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ s = \"ਅ\"; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c(22); }", "type"),
+            ("ਕੰਮ w(s: ਲਿਖਤ, x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, 20, \"ਅ\"); ਵਾਪਸ c(22); }", "does not match"),
+            ("ਕੰਮ w(x: ਪੂਰਨ੩੨, s: ਲਿਖਤ, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, \"ਅ\", 20); ਵਾਪਸ c(22); }", "type"),
+            // Assign to either capture inside the body;
+            // implicit third local; unknown second capture.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { z = y; ਵਾਪਸ x + z; }; ਵਾਪਸ c(21); }", "immutable"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; ਬਦਲ q = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y + q; }; ਵਾਪਸ c(20); }", "unknown"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਵਾਪਸ c(21); }", "unknown"),
+            // Escape with a two-capture type: result,
+            // extern, struct field, storage; equality,
+            // borrow, sizeof, interrupt indirect call.
+            ("ਕੰਮ f(x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨) -> ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਵਾਪਸ c; }", "escape"),
+            ("ਬਾਹਰੀ ਕੰਮ f(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨; ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "extern/C closure"),
+            ("ਬਣਤਰ A { c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "unsupported type"),
+            ("ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨; 1]; ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "storage"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਜੇ c == c { ਵਾਪਸ 42; } ਵਾਪਸ 0; }", "cannot be compared"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; ਬਦਲ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਰੱਖ r = &c; ਵਾਪਸ c(21); }", "type"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਆਕਾਰ(ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨); }", "no defined layout"),
+            ("ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਰੱਖ q = c(21); } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "interrupt"),
+            // Call arity: captures are not call arguments.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਵਾਪਸ c(1, 2); }", "argument"),
         ] {
             reject(bad, needle);
         }
