@@ -102,7 +102,8 @@ no allocation, freestanding-safe. Spellings PROPOSED.
   mutation. Slice 3 below adds the resizing Vec for
   integer/ਅੱਖਰ scalar T once `ਆਕਾਰ(T)` landed (v0.12-24);
   a resizing generic HashMap<K,V> is likewise not
-  claimed; slice 4 below adds the bounded form.
+  claimed in this slice; slice 4 below adds the bounded
+  form and slice 6 the resizing scalar form.
 
 Tests: `alloc_test.nirmal` exit-code cases 38–62 (Vec of
 ਲਿਖਤ / struct / ਪੂਰਨ੬੪, fill-to-capacity, full-push and
@@ -211,8 +212,9 @@ generic one. Spellings PROPOSED.
   fails closed (map unchanged / ਝੂਠ / fallback), and
   ਕੁਦਰਤੀ੬੪/ਕੁਦਰਤੀਆਕਾਰ keys above ਪੂਰਨ੬੪ max trap in the
   checked conversion, never wrap. Text/struct keys are
-  not claimed (no text hash/equality rule for aggregates
-  yet).
+  not claimed in this slice (no text hash/equality rule
+  for aggregates yet); slice 6 below adds bounded
+  ਲਿਖਤ keys with byte equality/hash.
 - Value ownership: V may be any copyable scalar, ਲਿਖਤ
   (borrowed view: copying the map copies the view, the
   container never owns or frees it), a raw pointer, or a
@@ -233,10 +235,11 @@ generic one. Spellings PROPOSED.
   count; every operation validates all three. Fields are
   implementation detail; construct with
   `ਸੀਮਤਨਕਸ਼ਾਬਣਾਓ`.
-- Not a resizing generic HashMap<K, V>: that remains
-  blocked for text/struct/droppable entries for the same
-  reasons as the resizing Vec (slice 2/3 notes above);
-  the resizing heap map remains ਪੂਰਨ੩੨-only (slice 1).
+- Not a resizing generic HashMap<K, V> in this slice:
+  that remains blocked for text/struct/droppable entries
+  for the same reasons as the resizing Vec (slice 2/3
+  notes above); slice 6 below lands the resizing form
+  for integer/ਅੱਖਰ scalar key/value over heap cells.
 
 Tests: `alloc_test.nirmal` exit-code cases 115–166 (text
 values, update-in-place, value semantics, remove/
@@ -337,3 +340,140 @@ text/struct miniature valid, droppable element rejected,
 raw-pointer-to-text/struct and struct-storage negatives,
 text storage valid). Slice-5 CI result pending; no pass
 claimed here.
+
+## Resizing generic HashMap + bounded text-key HashMap (slice 6, v0.12-34)
+
+Both forms are implemented; the choice was not either/or.
+What is sound today splits by storage: integer/ਅੱਖਰ
+scalar key/value pairs encode into heap cells exactly as
+`ਵਧਦੀਸੂਚੀ<T>` elements do (slice 3), so they can resize;
+ਲਿਖਤ keys cannot encode into heap cells (slice-5
+blocker), but they copy by value into a bounded struct
+exactly as `ਸੀਮਤਨਕਸ਼ਾ<K, V>` entries do (slice 4), with
+byte equality and a byte hash. Spellings PROPOSED.
+
+- `ਵਧਦੀਨਕਸ਼ਾ<K, V>`: heap-backed resizing generic
+  HashMap, 8 instances, handle = index (-1 on failure),
+  initial capacity 16 slots, open addressing (+1
+  probing), resize+rehash (doubling) at 70% load
+  counting tombstones, per-slot state 0 empty / 1 full
+  / 2 tombstone. API: `ਵਧਦੀਨਕਸ਼ਾਬਣਾਓ<K, V>()`,
+  `ਵਧਦੀਨਕਸ਼ਾਪਾਓ<K, V>` (insert or update),
+  `ਵਧਦੀਨਕਸ਼ਾਲਓ<K, V>(h, key, fallback)`,
+  `ਵਧਦੀਨਕਸ਼ਾਹੈ<K, V>`, `ਵਧਦੀਨਕਸ਼ਾਹਟਾਓ<K, V>`,
+  `ਵਧਦੀਨਕਸ਼ਾਸਾਫ਼<K, V>` (capacity kept),
+  `ਵਧਦੀਨਕਸ਼ਾਗਿਣਤੀ<K, V>`,
+  `ਵਧਦੀਨਕਸ਼ਾਸਮਰੱਥਾਗਿਣਤੀ<K, V>`, `ਵਧਦੀਨਕਸ਼ਾਛੱਡੋ<K, V>`.
+  A slot is 5 ਪੂਰਨ੩੨ heap cells (state, key low/high,
+  value low/high); key and value are each the ਪੂਰਨ੬੪
+  encoding split into two cells, the high cell being
+  the sign-extension cell as in `ਵਧਦੀਸੂਚੀ<T>`. Supported
+  K and V are the integer/ਅੱਖਰ scalars that round-trip
+  losslessly through ਪੂਰਨ੬੪ (ਪੂਰਨ੮/੧੬/੩੨/੬੪,
+  ਕੁਦਰਤੀ੮/੧੬/੩੨, ਪੂਰਨਆਕਾਰ, ਅੱਖਰ; ਕੁਦਰਤੀ੬੪/ਕੁਦਰਤੀਆਕਾਰ
+  up to ਪੂਰਨ੬੪ max, larger traps in the checked
+  conversion, never wraps), and key identity is
+  equality of the encoding, which for those types is
+  key equality. Every put proves the round-trip of both
+  key and value first, so a key/value that cannot store
+  exactly (non-integral ਦਸ਼ਮਲਵ੬੪) is explicit ਝੂਠ with
+  the map unchanged; float keys/values are not a
+  supported type, that is the fail-closed behaviour.
+  ਤਰਕ/ਲਿਖਤ/struct/enum K or V does not type-check at
+  instantiation of ਪਾਓ/ਹੈ/ਲਓ/ਹਟਾਓ (`ਜਾਂਚਬਦਲੀ` converts
+  numeric/ਅੱਖਰ pairs only), `ਆਕਾਰ(K)` or `ਆਕਾਰ(V)` above
+  8 (ਲਿਖਤ is 16) makes ਬਣਾਓ return -1, and a struct K/V
+  of size <= 8 can create a handle but cannot put/get.
+  Destructor-correct droppable entries are not claimed
+  (no droppable type round-trips through ਪੂਰਨ੬੪).
+  Resizing text/struct values are not claimed: their
+  bits are unreachable in heap cells for the slice-5
+  reasons; text/struct values live in the bounded maps,
+  and a resizing text-value or text-key form over a
+  `[ਲਿਖਤ; N]` side region (coordinated second region per
+  resize, with rollback) is future work, not claimed
+  here. The stored `ਆਕਾਰ(K)`/`ਆਕਾਰ(V)` are checked on
+  every operation, so a size-mismatched K or V fails
+  closed; a same-size different K/V is misuse (may trap
+  in the checked decode, never out of bounds). Handle
+  metadata is validated on every operation (capacity a
+  power of two in 16..=32768, count/tombstones within
+  capacity, region inside the heap), a slot state
+  outside 0..=2 on a probe path fails the operation
+  closed, and resize/clear first audit the whole table
+  (states in range, full/tombstone counts exact) and
+  fail closed on a corrupt table with the map
+  unchanged. The heap cells remain writable through the
+  public `ਢੇਰਲਿਖੋ`, a trusted-module boundary, so a
+  per-operation full-table audit or
+  duplicate-key-behind-an-empty-slot detection is not
+  claimed (lookup stops at the first empty slot, as in
+  the slice-1 `ਨਕਸ਼ਾ`). Missing-key get/contains/remove,
+  a resize the heap cannot serve, and any operation on
+  an invalid handle are explicit ਝੂਠ/-1/fallback, never
+  a trap; a failed resize leaves the map unchanged and
+  usable, and ਛੱਡੋ on a corrupt handle is ਝੂਠ (the
+  region leaks rather than freeing on corrupt
+  metadata). Freed handles may be reused, as with
+  `ਵੈਕ`, so a stale handle can alias a later map.
+  Deterministic shift/xor hash (no multiplication, so
+  ਪੂਰਨ੬੪ min/max keys cannot overflow); no HashDoS or
+  iteration-order claim.
+- `ਬਣਤਰ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>`: bounded text-key HashMap,
+  fixed capacity 16 (`ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਸਮਰੱਥਾ()`), stored
+  by value in the struct — no heap, no allocation,
+  freestanding-safe. API mirrors `ਸੀਮਤਨਕਸ਼ਾ` with the
+  `ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ` prefix
+  (`ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਬਣਾਓ<V>(fillerV)`,
+  `ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਪਾਓ/ਲਓ/ਹੈ/ਹਟਾਓ/ਸਾਫ਼/ਗਿਣਤੀ<V>`), same
+  value semantics (argument unchanged) and fail-closed
+  rules. Keys are ਲਿਖਤ borrowed views copied by value:
+  the container never owns, frees or writes the key
+  bytes and the caller keeps them alive, exactly as for
+  ਲਿਖਤ values in `ਸੂਚੀ<T>`. Key identity is byte
+  equality — equal bytes under different views are the
+  same key, a prefix is a different key, and the empty
+  key `""` is valid. Hash is the lib/core `ਕੋਰਹੈਸ਼`
+  djb2-style byte hash (same constants, folded to the
+  16 slots), recomputed in this module because it does
+  not import lib/core; deterministic, no HashDoS claim.
+  Open addressing probes all 16 slots (no early
+  empty-stop), per-slot state 0 empty / 1 full /
+  2 tombstone, a removed slot's stale key/value copy is
+  unreachable through the API and the slot is reused by
+  a later insert. V may be any copyable scalar, ਲਿਖਤ
+  (borrowed view), a raw pointer, or a copyable plain
+  struct; a droppable (ਸਫਾਈ) V is rejected by the
+  checker (droppable aggregates cannot nest by value),
+  so no destructor is skipped or run twice, and enum V
+  is likewise rejected by the aggregate-field rules.
+  Fail closed, never a trap: put of a new key when full
+  (count == 16; updating an existing key still works),
+  get/contains/remove of a missing key, a key with
+  negative length, and any operation on a corrupt value
+  (count outside 0..=16, slot state outside 0..=2, or
+  full-slot count differing from the stored count;
+  every operation validates all three) return the map
+  unchanged / fallback / ਝੂਠ / -1. This is bounded, not
+  resizing: a resizing text-key map is not claimed in
+  this slice (see above).
+
+Tests: `alloc_test.nirmal` cases 233–340 (resizing
+ਪੂਰਨ੬੪ map 500 entries across rehashes, update/remove/
+tombstone reinsert, ਅੱਖਰ keys, ਪੂਰਨ੬੪-extreme keys with
+ਕੁਦਰਤੀ੩੨-max value, wrong-size K/V and ਲਿਖਤ K/V
+fail-closed, invalid handles, non-integral float
+key/value reject, tombstone-heavy churn 100 fill / 90
+remove / 200 refill, clear/reuse, double-free/
+use-after-free, handle reuse; bounded text-key map
+byte-equality update, empty/prefix/long keys, value
+semantics, remove/tombstone reinsert, text and struct
+values, fill to 16, full new-key reject with update
+still working, remove-from-full tombstone reuse,
+clear, corrupt count/state/mismatch fail-closed),
+checker test `alloc_resizing_map_and_text_key_map_ownership`
+(integer/ਅੱਖਰ key + scalar value valid; droppable key,
+droppable value, ਲਿਖਤ key and ਲਿਖਤ value rejected for
+the resizing form; text keys with struct/text value
+valid and droppable value rejected for the bounded
+form). Slice-6 CI result pending; no pass claimed here.

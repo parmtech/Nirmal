@@ -4426,6 +4426,93 @@ mod tests {
 
 
     #[test]
+    fn alloc_resizing_map_and_text_key_map_ownership() {
+        // lib/alloc slice 6 (v0.12-34) ਵਧਦੀਨਕਸ਼ਾ<K, V>
+        // shape: put proves the ਪੂਰਨ੬੪ round-trip of both
+        // key and value (the heap-cell encoding), so an
+        // integer/ਅੱਖਰ key with a scalar value is valid,
+        // while a droppable or ਲਿਖਤ key/value rejects at
+        // instantiation -- resizing text/struct/droppable
+        // entries are not claimed.
+        valid(
+            "ਕੰਮ ਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ { \
+                 ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v); \
+                 ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits); \
+                 ਵਾਪਸ back == v; } \
+             ਕੰਮ ਪਾਓ<K, V>(key: K, value: V) -> ਤਰਕ { \
+                 ਵਾਪਸ ਮੁੱਲਠੀਕ<K>(key) && ਮੁੱਲਠੀਕ<V>(value); } \
+             ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { ਵਾਪਸ ਪਾਓ<ਅੱਖਰ, ਪੂਰਨ੬੪>('ਅ', 42); }",
+        );
+        for bad in [
+            // Droppable key.
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਕੰਮ ਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ { \
+                 ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v); \
+                 ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits); \
+                 ਵਾਪਸ back == v; } \
+             ਕੰਮ ਪਾਓ<K, V>(key: K, value: V) -> ਤਰਕ { \
+                 ਵਾਪਸ ਮੁੱਲਠੀਕ<K>(key) && ਮੁੱਲਠੀਕ<V>(value); } \
+             ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { \
+                 ਵਾਪਸ ਪਾਓ<ਸਾਧਨ, ਪੂਰਨ੩੨>(ਸਾਧਨ { ਮੁੱਲ: 1 }, 1); }",
+            // Droppable value.
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਕੰਮ ਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ { \
+                 ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v); \
+                 ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits); \
+                 ਵਾਪਸ back == v; } \
+             ਕੰਮ ਪਾਓ<K, V>(key: K, value: V) -> ਤਰਕ { \
+                 ਵਾਪਸ ਮੁੱਲਠੀਕ<K>(key) && ਮੁੱਲਠੀਕ<V>(value); } \
+             ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { \
+                 ਵਾਪਸ ਪਾਓ<ਪੂਰਨ੩੨, ਸਾਧਨ>(1, ਸਾਧਨ { ਮੁੱਲ: 1 }); }",
+            // Text value (resizing text values not claimed).
+            "ਕੰਮ ਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ { \
+                 ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v); \
+                 ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits); \
+                 ਵਾਪਸ back == v; } \
+             ਕੰਮ ਪਾਓ<K, V>(key: K, value: V) -> ਤਰਕ { \
+                 ਵਾਪਸ ਮੁੱਲਠੀਕ<K>(key) && ਮੁੱਲਠੀਕ<V>(value); } \
+             ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { ਵਾਪਸ ਪਾਓ<ਪੂਰਨ੩੨, ਲਿਖਤ>(1, \"x\"); }",
+            // Text key (resizing text keys not claimed).
+            "ਕੰਮ ਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ { \
+                 ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v); \
+                 ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits); \
+                 ਵਾਪਸ back == v; } \
+             ਕੰਮ ਪਾਓ<K, V>(key: K, value: V) -> ਤਰਕ { \
+                 ਵਾਪਸ ਮੁੱਲਠੀਕ<K>(key) && ਮੁੱਲਠੀਕ<V>(value); } \
+             ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { ਵਾਪਸ ਪਾਓ<ਲਿਖਤ, ਪੂਰਨ੩੨>(\"x\", 1); }",
+        ] {
+            reject(bad, "cannot convert");
+        }
+        // lib/alloc slice 6 ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> shape (2-slot
+        // miniature): ਲਿਖਤ keys (borrowed views) with a
+        // plain-struct or ਲਿਖਤ value nest by value; a
+        // droppable value is rejected, never nested, so
+        // no destructor is skipped or run twice.
+        valid(
+            "ਬਣਤਰ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> { k0: ਲਿਖਤ, v0: V, k1: ਲਿਖਤ, v1: V, n: ਪੂਰਨ੩੨ } \
+             ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਬਣਾਓ<V>(fv: V) -> ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> { \
+                 ਵਾਪਸ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> { k0: \"\", v0: fv, k1: \"\", v1: fv, n: 0 }; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ m = ਬਣਾਓ<ਬਿੰਦੂ>(ਬਿੰਦੂ { x: 40, y: 2 }); \
+                 ਰੱਖ t = ਬਣਾਓ<ਲਿਖਤ>(\"ਅ\"); \
+                 ਵਾਪਸ m.n + m.v0.x + m.v0.y + ਲੰਬਾਈ(m.k0) + ਲੰਬਾਈ(t.v0); }",
+        );
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਬਣਤਰ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> { k0: ਲਿਖਤ, v0: V, n: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ m: ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<ਸਾਧਨ> = ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<ਸਾਧਨ> { \
+                     k0: \"ਅ\", v0: ਸਾਧਨ { ਮੁੱਲ: 1 }, n: 1 }; \
+                 ਵਾਪਸ m.n; }",
+            "cannot be nested by value",
+        );
+    }
+
+    #[test]
     fn v05_enum_match_subset() {
         // ਚੋਣ tagged union + ਮਿਲਾਨ exhaustive match; ਚੁਣਾਅ/ਮਿਲਾਨ
         // dialect aliases resolve to the same canonical meaning.

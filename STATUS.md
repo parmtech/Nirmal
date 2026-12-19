@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 174 cases): **168 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 175 cases): **169 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -28,7 +28,14 @@ alternative landed instead: chunked ਵੱਡੀਸੂਚੀ<T> cap-256
 by-value for copyable text/struct T (droppable T
 checker-rejected) plus concrete resizing ਲਿਖਤਵਧਦੀਸੂਚੀ
 over [ਲਿਖਤ; 8192] storage; resizing generic struct Vec
-and droppable elements not claimed. Phase 5 hosted hooks landed: Phase 5 hosted hooks landed:
+and droppable elements not claimed. Resizing generic HashMap
+ਵਧਦੀਨਕਸ਼ਾ<K, V> (integer/ਅੱਖਰ scalar key/value over
+heap cells, doubling resize+rehash, tombstones,
+fail-closed) plus bounded text-key ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>
+cap-16 by-value (byte equality + lib/core djb2 byte
+hash, scalar/text/struct values, droppable rejected)
+landed (v0.12-34; resizing text/struct/droppable
+entries and resizing text-key map not claimed). Phase 5 hosted hooks landed: Phase 5 hosted hooks landed:
 env/time/random/process builtins + lib/std wrappers,
 fail-closed, emitter parity (v0.12-07). Bounded
 multi-argument process spawning landed:

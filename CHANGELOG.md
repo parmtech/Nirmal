@@ -5,6 +5,21 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Containers in lib/alloc (v0.12-34): resizing generic
+  HashMap `ਵਧਦੀਨਕਸ਼ਾ<K, V>` for integer/ਅੱਖਰ scalar
+  key/value over the ਵਧਦੀਸੂਚੀ<T> heap-cell encoding
+  (5-cell slots, capacity 16 doubling resize+rehash at
+  70% load, tombstones, update-in-place, fail-closed
+  invalid handle / wrong-size K,V / missing key /
+  non-round-tripping key or value / corrupt metadata
+  or slot state), plus bounded text-key HashMap
+  `ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>` (capacity 16 by value, ਲਿਖਤ keys
+  by byte equality with the lib/core djb2 byte hash,
+  scalar/text/struct values, droppable value rejected
+  by the checker, fail-closed full/missing/corrupt).
+  Resizing text/struct/droppable entries, a resizing
+  text-key map, HashDoS resistance and iteration order
+  not claimed; spellings PROPOSED.
 - Self-hosted emitter reverse Nirmal->C aggregate
   extern-call parity (v0.12-33): a classifiable
   `ਸੀਬਣਤਰ` parameter/result in a `ਬਾਹਰੀ` declaration
