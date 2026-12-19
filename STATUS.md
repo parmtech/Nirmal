@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 159 cases): **153 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 160 cases): **154 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -24,7 +24,11 @@ shell/PATH/splitting; v0.12-15); variadic/argv-aggregate
 and empty argv entries not claimed. Networking loopback slice landed: TCP 127.0.0.1-only hooks + lib/net, fail-closed, emitter parity (v0.12-13); DNS/TLS/UDP/IPv6/non-loopback not claimed. Package manager slice 1 landed: nirmal new + pkg check, offline local path deps, deterministic nirmal.lock (v0.12-14); no registry/network/build integration claimed. Aggregate fields landed:
 raw-pointer/text/nested struct fields with ownership
 rules (v0.12-08); generic container API not yet claimed. C ABI bool/text/C-layout aggregate export implemented with
-classification table + C-fixture differential (v0.11-05 covered).
+classification table + C-fixture differential (v0.11-05 covered);
+reverse Nirmal->C aggregate calls landed (v0.12-19, eightbyte
+coercion <=16B, byval/sret >16B, C-fixture differential);
+emitter aggregate export/reverse parity not claimed, and
+packed-shape export coercion is a recorded gap.
 LSP slice 2 landed: `nirmal lsp` stdio JSON-RPC, hand-written
 zero-dependency, diagnostics (v0.12-12) plus single-document
 hover/definition/completion (v0.12-17); cross-file definition,

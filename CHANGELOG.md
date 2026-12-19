@@ -5,6 +5,9 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Reverse Nirmal->C aggregate extern calls (SysV
+  eightbyte coercion, byval/sret) with C-fixture
+  differential (v0.12-19); emitter parity not claimed.
 - Generic bounded Vec `ਸੂਚੀ<T>` (capacity 16, by-value,
   fail-closed) in lib/alloc (v0.12-18); resizing generic
   containers not claimed.

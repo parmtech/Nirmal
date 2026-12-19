@@ -432,8 +432,8 @@ mod linux {
         // C ABI (docs/C-ABI-DESIGN.md): C caller -> Nirmal
         // callee for ਤਰਕ (_Bool), ਲਿਖਤ ({ptr,i32} borrowed),
         // C-layout aggregates <=16B (register classes) and
-        // >16B (MEMORY), at -O0/-O2. Reverse: Nirmal caller
-        // -> C callee aggregate via ਬਾਹਰੀ declaration.
+        // >16B (MEMORY), at -O0/-O2. Reverse (Nirmal caller
+        // -> C callee) is cabi_reverse_c_differential below.
         let dir = TempDir::new();
         let input = dir.0.join("cabi.nirmal");
         fs::write(
@@ -585,6 +585,151 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
     #[test]
     fn cabi_big_out_c_differential() {
         cabi_case("7");
+    }
+
+    #[test]
+    fn cabi_reverse_c_differential() {
+        // Reverse direction (docs/C-ABI-DESIGN.md): Nirmal
+        // caller -> C callee through ਬਾਹਰੀ declarations. The
+        // C side defines the stable mangled symbols
+        // (nirmal_x<hex-of-name>) with plain C structs, so the
+        // C compiler is the ABI ground truth at -O0/-O2.
+        // Shapes cover two-eightbyte INTEGER+SSE, one packed
+        // INTEGER eightbyte ({i32,i32} and {float,i32}), one
+        // packed SSE eightbyte ({float,float}) and >16B MEMORY
+        // (byval in, sret out) — the packed shapes are where
+        // raw LLVM struct passing would disagree with SysV.
+        let dir = TempDir::new();
+        let input = dir.0.join("cabi-reverse.nirmal");
+        fs::write(
+            &input,
+            "ਸੀਬਣਤਰ pair { x: ਪੂਰਨ੩੨, y: ਦਸ਼ਮਲਵ੬੪ }\n\
+             ਸੀਬਣਤਰ two { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਸੀਬਣਤਰ floats { x: ਦਸ਼ਮਲਵ੩੨, y: ਦਸ਼ਮਲਵ੩੨ }\n\
+             ਸੀਬਣਤਰ mixed { x: ਦਸ਼ਮਲਵ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਸੀਬਣਤਰ big { a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪, c: ਪੂਰਨ੬੪ }\n\
+             ਬਾਹਰੀ ਕੰਮ cpairsum(p: pair) -> ਪੂਰਨ੩੨;\n\
+             ਬਾਹਰੀ ਕੰਮ cmakepair(x: ਪੂਰਨ੩੨) -> pair;\n\
+             ਬਾਹਰੀ ਕੰਮ cpairadd(p: pair, k: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n\
+             ਬਾਹਰੀ ਕੰਮ ctwosum(p: two) -> ਪੂਰਨ੩੨;\n\
+             ਬਾਹਰੀ ਕੰਮ cmaketwo(x: ਪੂਰਨ੩੨) -> two;\n\
+             ਬਾਹਰੀ ਕੰਮ cfloatsum(p: floats) -> ਪੂਰਨ੩੨;\n\
+             ਬਾਹਰੀ ਕੰਮ cmakefloats(x: ਦਸ਼ਮਲਵ੩੨) -> floats;\n\
+             ਬਾਹਰੀ ਕੰਮ cmixedsum(p: mixed) -> ਪੂਰਨ੩੨;\n\
+             ਬਾਹਰੀ ਕੰਮ cmakemixed(x: ਪੂਰਨ੩੨) -> mixed;\n\
+             ਬਾਹਰੀ ਕੰਮ cbigsum(p: big) -> ਪੂਰਨ੬੪;\n\
+             ਬਾਹਰੀ ਕੰਮ cmakebig(x: ਪੂਰਨ੬੪) -> big;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n\
+                 ਜੇ cpairsum(pair { x: 40, y: 2.5 }) != 42 { ਵਾਪਸ 1; }\n\
+                 ਰੱਖ p = cmakepair(40);\n\
+                 ਜੇ p.x != 40 || p.y < 2.4 || p.y > 2.6 { ਵਾਪਸ 2; }\n\
+                 ਜੇ cpairadd(pair { x: 39, y: 2.5 }, 1) != 42 { ਵਾਪਸ 3; }\n\
+                 ਜੇ ctwosum(two { x: 20, y: 22 }) != 42 { ਵਾਪਸ 4; }\n\
+                 ਰੱਖ t = cmaketwo(20);\n\
+                 ਜੇ t.x != 20 || t.y != 22 { ਵਾਪਸ 5; }\n\
+                 ਰੱਖ fa: ਦਸ਼ਮਲਵ੩੨ = 20.5;\n\
+                 ਰੱਖ fb: ਦਸ਼ਮਲਵ੩੨ = 21.5;\n\
+                 ਜੇ cfloatsum(floats { x: fa, y: fb }) != 42 { ਵਾਪਸ 6; }\n\
+                 ਰੱਖ fl = cmakefloats(fa);\n\
+                 ਰੱਖ lo: ਦਸ਼ਮਲਵ੩੨ = 21.4;\n\
+                 ਰੱਖ hi: ਦਸ਼ਮਲਵ੩੨ = 21.6;\n\
+                 ਜੇ fl.y < lo || fl.y > hi { ਵਾਪਸ 7; }\n\
+                 ਰੱਖ fx: ਦਸ਼ਮਲਵ੩੨ = 2.5;\n\
+                 ਜੇ cmixedsum(mixed { x: fx, y: 40 }) != 42 { ਵਾਪਸ 8; }\n\
+                 ਰੱਖ m = cmakemixed(40);\n\
+                 ਜੇ m.y != 40 || cmixedsum(m) != 42 { ਵਾਪਸ 9; }\n\
+                 ਜੇ cbigsum(big { a: 40, b: 1, c: 1 }) != 42 { ਵਾਪਸ 10; }\n\
+                 ਰੱਖ bg = cmakebig(40);\n\
+                 ਜੇ bg.a != 40 || bg.b != 1 || bg.c != 1 { ਵਾਪਸ 11; }\n\
+                 ਵਾਪਸ 42;\n\
+             }\n",
+        )
+        .unwrap();
+        let callee = dir.0.join("callee.c");
+        fs::write(
+            &callee,
+            r#"
+#include <stdint.h>
+struct pair { int32_t x; double y; };
+struct two { int32_t x; int32_t y; };
+struct floats { float x; float y; };
+struct mixed { float x; int32_t y; };
+struct big { int64_t a; int64_t b; int64_t c; };
+/* Mangled ਬਾਹਰੀ symbols: nirmal_x<hex of the Nirmal name>. */
+int32_t nirmal_x637061697273756d(struct pair p) { return p.x + (p.y > 1.5 ? 2 : 0); }
+struct pair nirmal_x636d616b6570616972(int32_t x) { struct pair p = {x, 2.5}; return p; }
+int32_t nirmal_x6370616972616464(struct pair p, int32_t k) { return p.x + (p.y > 1.5 ? 2 : 0) + k; }
+int32_t nirmal_x6374776f73756d(struct two p) { return p.x + p.y; }
+struct two nirmal_x636d616b6574776f(int32_t x) { struct two p = {x, 22}; return p; }
+int32_t nirmal_x63666c6f617473756d(struct floats p) { return (int32_t)(p.x + p.y); }
+struct floats nirmal_x636d616b65666c6f617473(float x) { struct floats p = {x, x + 1.0f}; return p; }
+int32_t nirmal_x636d6978656473756d(struct mixed p) { return p.y + (p.x > 1.5f ? 2 : 0); }
+struct mixed nirmal_x636d616b656d69786564(int32_t x) { struct mixed p = {2.5f, x}; return p; }
+int64_t nirmal_x6362696773756d(struct big p) { return p.a + p.b + p.c; }
+struct big nirmal_x636d616b65626967(int64_t x) { struct big p = {x, 1, 1}; return p; }
+extern int nirmal_entry(void);
+int main(void) { return nirmal_entry(); }
+"#,
+        )
+        .unwrap();
+        for opt in ["-O0", "-O2"] {
+            let object = dir.0.join(format!("cabi-reverse{opt}.o"));
+            success(
+                Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                    .arg("emit-obj")
+                    .arg(&input)
+                    .args(["--entry", "ਮੁੱਖ", opt, "-o"])
+                    .arg(&object),
+            );
+            let program = dir.0.join(format!("cabi-reverse{opt}"));
+            success(
+                Command::new("cc")
+                    .arg(opt)
+                    .arg(&callee)
+                    .arg(&object)
+                    .arg("-o")
+                    .arg(&program),
+            );
+            let out = Command::new(&program).output().unwrap();
+            assert_eq!(
+                out.status.code(),
+                Some(42),
+                "cabi reverse {opt}: stdout={} stderr={}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+        // Negative: ਸੀਬਣਤਰ aggregates with bool/text/raw
+        // fields have no C form in this subset; the checker
+        // rejects them in a ਬਾਹਰੀ signature (either position).
+        for (name, source) in [
+            (
+                "bool",
+                "ਸੀਬਣਤਰ A { x: ਤਰਕ }\nਬਾਹਰੀ ਕੰਮ f(p: A) -> ਪੂਰਨ੩੨;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+            ),
+            (
+                "text",
+                "ਸੀਬਣਤਰ A { x: ਲਿਖਤ }\nਬਾਹਰੀ ਕੰਮ f() -> A;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+            ),
+            (
+                "raw",
+                "ਸੀਬਣਤਰ A { p: *ਬਦਲ ਕੁਦਰਤੀ੮, a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪ }\nਬਾਹਰੀ ਕੰਮ f(p: A) -> ਪੂਰਨ੬੪;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+            ),
+        ] {
+            let bad = dir.0.join(format!("bad-{name}.nirmal"));
+            fs::write(&bad, source).unwrap();
+            let out = Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("emit-ir")
+                .arg(&bad)
+                .arg("-o")
+                .arg(dir.0.join(format!("bad-{name}.ll")))
+                .output()
+                .unwrap();
+            assert!(
+                !out.status.success(),
+                "extern {name}-field aggregate must reject"
+            );
+        }
     }
 
     #[test]

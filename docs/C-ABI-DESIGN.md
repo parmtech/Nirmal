@@ -51,10 +51,56 @@ SysV classification per eightbyte (INTEGER / SSE / MEMORY):
 - all-INTEGER => registers in order; SSE eightbytes => xmm.
 Classification unit-test table (`cabi_classification_table`)
 and C-fixture differential (C caller -> Nirmal callee, bool/
-text/aggregate <=16B; >16B MEMORY rejected until sret/byval) at -O0/-O2 gate this
-subset in CI. Enums (tagged unions) stay rejected until their tag
-+ payload layout is given a C form here; references and DMA
-tokens never cross (no C meaning).
+text/aggregate <=16B register classes and >16B MEMORY
+byval/sret) at -O0/-O2 gate this subset in CI. Enums (tagged
+unions) stay rejected until their tag + payload layout is
+given a C form here; references and DMA tokens never cross
+(no C meaning).
+
+## Reverse: Nirmal caller -> C callee (ਬਾਹਰੀ)
+
+A `ਸੀਬਣਤਰ` aggregate in a `ਬਾਹਰੀ` (extern) declaration is a
+C-boundary aggregate in the reverse direction too: the C
+callee defines the stable mangled symbol
+`nirmal_x<hex-of-UTF8-name>` with the matching C struct.
+Lowering mirrors the classification exactly, never the raw
+LLVM struct type (first-class struct passing assigns one
+register per element, which disagrees with SysV eightbyte
+packing for e.g. `{ਪੂਰਨ੩੨, ਪੂਰਨ੩੨}`, `{ਦਸ਼ਮਲਵ੩੨, ਦਸ਼ਮਲਵ੩੨}` and
+`{ਦਸ਼ਮਲਵ੩੨, ਪੂਰਨ੩੨}`):
+
+- <=16B: each eightbyte crosses as one coerced scalar —
+  INTEGER as `i64`, SSE as `double` — packed/unpacked through
+  a zeroed 16-byte buffer so padding is defined. A two-
+  eightbyte result returns as a two-scalar LLVM struct.
+- >16B MEMORY: parameter as `ptr byval`, result through a
+  hidden `ptr sret` first argument, mirroring the export
+  wrapper.
+
+That declaration therefore denotes a C callee: a Nirmal
+definition compiled as a separate object does not satisfy it
+(its define keeps the internal ABI; whole-program linking
+drops the declaration and calls the definition directly).
+Use plain `ਬਣਤਰ` for Nirmal-to-Nirmal separate compilation.
+The checker rejects a `ਸੀਬਣਤਰ` with bool/text/raw/nested
+fields or a `ਸਫਾਈ` destructor in a `ਬਾਹਰੀ` signature (either
+position), exactly as on the export side. Plain `ਬਣਤਰ` in a
+`ਬਾਹਰੀ` signature stays the Nirmal-to-Nirmal separate-
+compilation ABI and never crosses to C; scalar `ਤਰਕ`/`ਲਿਖਤ`
+extern parameters likewise keep the internal ABI (the C
+`_Bool`/text-view forms exist only on the export wrapper).
+C-fixture differential: native.rs
+`cabi_reverse_c_differential` at -O0/-O2. Known gap: the
+export wrapper still passes a <=16B aggregate as the raw
+LLVM struct type, which coincides with SysV only for shapes
+whose element registers match the eightbyte classes (the
+tested `{ਪੂਰਨ੩੨, ਦਸ਼ਮਲਵ੬੪}` pair); packed shapes such as
+`{ਪੂਰਨ੩੨, ਪੂਰਨ੩੨}` need the same eightbyte coercion there
+before they can be claimed. The self-hosted
+emitter does not implement aggregate export or reverse
+aggregate calls yet (it rejects aggregate export; reverse
+fixtures are stage0-only), so no differential fixture covers
+this direction yet.
 
 ## Symbol naming
 
@@ -66,6 +112,7 @@ never derived by transliteration guessing.
 
 Export validation keeps rejecting plain-ਬਣਤਰ/enum/reference/
 raw/fn-pointer/DMA exports, and aggregates containing
-bool/text fields.
+bool/text fields. Reverse validation keeps rejecting
+unclassifiable ਸੀਬਣਤਰ aggregates in ਬਾਹਰੀ signatures.
 Native backend export stays i32->i32 wrapper only; other
 scalar signatures fail closed there (LLVM path only).

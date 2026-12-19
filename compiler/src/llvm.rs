@@ -517,7 +517,10 @@ pub(crate) enum AbiClass {
 pub(crate) fn classify_c_struct(
     decl: &crate::parser::StructDecl,
 ) -> Option<Vec<AbiClass>> {
-    if !decl.c_layout || decl.has_drop {
+    // An empty aggregate has no standard C form (GNU empty
+    // structs are size 0 with different passing rules):
+    // fail closed, never guessed.
+    if !decl.c_layout || decl.has_drop || decl.fields.is_empty() {
         return None;
     }
     // Non-scalar fields (raw/text/nested) are never C-ABI
@@ -568,6 +571,57 @@ fn export_ty(t: Ty) -> &'static str {
     }
 }
 
+/// Reverse direction (Nirmal caller -> C callee through a ਬਾਹਰੀ
+/// declaration, docs/C-ABI-DESIGN.md): the eightbyte classes of
+/// a C-layout aggregate parameter/result, or None for every
+/// other type (plain ਬਣਤਰ and scalars keep the ordinary
+/// Nirmal-to-Nirmal extern ABI; only ਸੀਬਣਤਰ crosses to C).
+fn c_aggregate(t: Ty, structs: &[StructDecl]) -> Option<Vec<AbiClass>> {
+    match t {
+        Ty::Struct(i) => structs.get(i as usize).and_then(classify_c_struct),
+        _ => None,
+    }
+}
+
+fn is_memory(classes: &[AbiClass]) -> bool {
+    classes.contains(&AbiClass::Memory)
+}
+
+/// One SysV eightbyte as an LLVM scalar: INTEGER rides a GP
+/// register as i64, SSE rides an XMM register as double. The
+/// raw struct type must never cross a <=16B C boundary: LLVM
+/// passes first-class struct elements one register each, which
+/// disagrees with eightbyte packing for shapes like
+/// {ਪੂਰਨ੩੨, ਪੂਰਨ੩੨} (one INTEGER eightbyte), {ਦਸ਼ਮਲਵ੩੨, ਦਸ਼ਮਲਵ੩੨}
+/// (one SSE eightbyte) or {ਦਸ਼ਮਲਵ੩੨, ਪੂਰਨ੩੨} (INTEGER wins).
+fn eightbyte_ty(class: AbiClass) -> &'static str {
+    match class {
+        AbiClass::Integer => "i64",
+        AbiClass::Sse => "double",
+        AbiClass::Memory => unreachable!("MEMORY aggregates cross byval/sret"),
+    }
+}
+
+/// Coerced LLVM return type for a <=16B C aggregate result:
+/// one eightbyte is a scalar, two are a two-scalar struct
+/// (element registers then match the eightbyte classes).
+fn coerced_result_ty(classes: &[AbiClass]) -> String {
+    match classes {
+        [one] => eightbyte_ty(*one).to_owned(),
+        [first, second] => {
+            format!("{{ {}, {} }}", eightbyte_ty(*first), eightbyte_ty(*second))
+        }
+        _ => unreachable!("classify_c_struct yields 1, 2 or MEMORY eightbytes"),
+    }
+}
+
+fn c_align(t: Ty, structs: &[StructDecl]) -> u64 {
+    match t {
+        Ty::Struct(i) => structs[i as usize].c_layout_info().1,
+        _ => 1,
+    }
+}
+
 pub fn emit_module(
     functions: &[Function],
     storage: &[Storage],
@@ -609,6 +663,7 @@ pub fn emit_module_with_options(
                     f.params.iter().map(|(_, t)| *t).collect::<Vec<_>>(),
                     f.result,
                     symbol(&f.name),
+                    f.extern_decl,
                 ),
             )
         })
@@ -628,7 +683,7 @@ pub fn emit_module_with_options(
         {
             return Err("export alias must match [A-Za-z_][A-Za-z_0-9]*".into());
         }
-        let &(index, _, _, _) = signatures
+        let &(index, _, _, _, _) = signatures
             .get(name)
             .ok_or_else(|| format!("unknown export function '{name}'"))?;
         let f = &functions[index];
@@ -1055,7 +1110,7 @@ impl fmt::Display for Value {
     }
 }
 
-type Signatures<'a> = HashMap<&'a str, (usize, Vec<Ty>, Ty, String)>;
+type Signatures<'a> = HashMap<&'a str, (usize, Vec<Ty>, Ty, String, bool)>;
 
 /// Stable link symbol (v0.5-20, Phase 2): every function name —
 /// qualified ਮੋਡੀਊਲ::ਕੰਮ or not — maps to hex of its UTF-8 bytes,
@@ -1764,6 +1819,17 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         name
     }
 
+    /// Entry-block slot for a C-aggregate call temporary
+    /// (byval copy, sret result, eightbyte packing buffer).
+    /// Reuse across calls is safe: arguments are fully
+    /// evaluated before the store, and an sret/coerced result
+    /// is loaded back before any other call can run.
+    fn temp_slot(&mut self, llvm_ty: &str, align: u64) -> usize {
+        let slot = self.id();
+        writeln!(self.allocas, "  %slot{slot} = alloca {llvm_ty}, align {align}").unwrap();
+        slot
+    }
+
     fn function(mut self, id: usize, f: &'a Function, ir: &mut String, internal: bool) {
         self.current_name = f.name.as_str();
         self.result = f.result;
@@ -1777,11 +1843,41 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         if f.extern_decl {
             // Separate compilation (v0.5-20): interface only; the
             // definition is another object with the same symbol.
-            let params: Vec<&str> = f.params.iter().map(|(_, t)| ty(*t)).collect();
+            // A ਸੀਬਣਤਰ aggregate crosses to a C callee with the
+            // SysV form (docs/C-ABI-DESIGN.md): <=16B as coerced
+            // eightbytes, >16B MEMORY as ptr byval / hidden sret.
+            // Every other type keeps the Nirmal extern ABI.
+            let mut params: Vec<String> = Vec::new();
+            let result_classes = c_aggregate(f.result, self.structs);
+            let result_ty = match &result_classes {
+                Some(classes) if is_memory(classes) => {
+                    params.push(format!(
+                        "ptr sret({}) align {}",
+                        ty(f.result),
+                        c_align(f.result, self.structs)
+                    ));
+                    "void".to_owned()
+                }
+                Some(classes) => coerced_result_ty(classes),
+                None => ty(f.result).to_owned(),
+            };
+            for (_, t) in &f.params {
+                match c_aggregate(*t, self.structs) {
+                    Some(classes) if is_memory(&classes) => params.push(format!(
+                        "ptr byval({}) align {}",
+                        ty(*t),
+                        c_align(*t, self.structs)
+                    )),
+                    Some(classes) => {
+                        params.extend(classes.iter().map(|c| eightbyte_ty(*c).to_owned()))
+                    }
+                    None => params.push(ty(*t).to_owned()),
+                }
+            }
             writeln!(
                 ir,
                 "\ndeclare {} @{}({}) noredzone nounwind",
-                ty(f.result),
+                result_ty,
                 symbol(&f.name),
                 params.join(", ")
             )
@@ -2019,7 +2115,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                         self.in_tail = no_live_drop
                             && matches!(expr, Expr::Call(name, _, _)
                                 if self.signatures.get(name.as_str()).is_some_and(
-                                    |(_, params, result, _)| *params == self.params && *result == self.result));
+                                    |(_, params, result, _, _)| *params == self.params && *result == self.result));
                         let value = self.expr_ctx(expr, Some(self.result));
                         self.in_tail = false;
                         // Returned owner moves out; every other live
@@ -3020,7 +3116,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 // code pointer, no trampoline or dispatch table.
                 if let Some(want) = expected.filter(|t| t.is_fn_ptr()) {
                     if !self.locals.contains_key(name.as_str()) {
-                        let (_, _, _, sym) = &self.signatures[name.as_str()];
+                        let (_, _, _, sym, _) = &self.signatures[name.as_str()];
                         return Value(want, format!("@{sym}"));
                     }
                 }
@@ -3344,11 +3440,11 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                                 if self.locals.get(n.as_str()).is_some_and(|(t, _, _)| *t == Ty::Text))
                             || matches!(a, Expr::Call(f, _, _)
                                 if f == "ਪੜ੍ਹੋ" && !self.signatures.contains_key(f.as_str())
-                                    || self.signatures.get(f.as_str()).is_some_and(|(_, _, r, _)| *r == Ty::Text))
+                                    || self.signatures.get(f.as_str()).is_some_and(|(_, _, r, _, _)| *r == Ty::Text))
                     });
                 let params: Option<Vec<Ty>> = if byte_intrinsic {
                     Some(vec![Ty::Text, Ty::I32])
-                } else if let Some((_, params, _, _)) = &declared {
+                } else if let Some((_, params, _, _, _)) = &declared {
                     Some(params.clone())
                 } else {
                     builtin(name, &[], false)
@@ -3365,16 +3461,164 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 if let Some(op) = builtin(name, &types, declared.is_some()) {
                     return self.text_call(op, &values);
                 }
-                let (_, _, result, sym) = declared.expect("checked call");
+                let (_, param_tys, result, sym, extern_decl) = declared.expect("checked call");
                 for arg in args {
                     self.clear_move(arg);
                 }
-                let params: Vec<_> = values.iter().map(ToString::to_string).collect();
-                let tail = if tail_self { "musttail " } else { "" };
-                let call = format!("{tail}call {} @{sym}({})", ty(result), params.join(", "));
-                if result == Ty::Unit {
+                // Reverse C aggregate call (ਬਾਹਰੀ callee with a
+                // ਸੀਬਣਤਰ parameter/result): mirror the declare
+                // above — <=16B packed into coerced eightbytes
+                // through a zeroed 16B buffer (padding defined,
+                // never uninitialized), >16B MEMORY byval copy /
+                // sret slot. Never musttail: the IR signature
+                // differs from the caller's and a temp slot is
+                // live across the call.
+                let structs = self.structs;
+                let param_classes: Vec<Option<Vec<AbiClass>>> = param_tys
+                    .iter()
+                    .map(|t| {
+                        if extern_decl {
+                            c_aggregate(*t, structs)
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
+                let result_classes = if extern_decl {
+                    c_aggregate(result, structs)
+                } else {
+                    None
+                };
+                if result_classes.is_none() && param_classes.iter().all(|c| c.is_none()) {
+                    let params: Vec<_> = values.iter().map(ToString::to_string).collect();
+                    let tail = if tail_self { "musttail " } else { "" };
+                    let call = format!("{tail}call {} @{sym}({})", ty(result), params.join(", "));
+                    return if result == Ty::Unit {
+                        self.line(call);
+                        Value(Ty::Unit, String::new())
+                    } else {
+                        Value(result, self.temp(call))
+                    };
+                }
+                let mut call_args: Vec<String> = Vec::new();
+                let mut sret_slot = None;
+                if let Some(classes) = &result_classes {
+                    if is_memory(classes) {
+                        let align = c_align(result, structs);
+                        let slot = self.temp_slot(ty(result), align);
+                        call_args.push(format!(
+                            "ptr sret({}) align {align} %slot{slot}",
+                            ty(result)
+                        ));
+                        sret_slot = Some(slot);
+                    }
+                }
+                for (value, (t, classes)) in
+                    values.iter().zip(param_tys.iter().zip(&param_classes))
+                {
+                    match classes {
+                        None => call_args.push(value.to_string()),
+                        Some(classes) if is_memory(classes) => {
+                            let align = c_align(*t, structs);
+                            let slot = self.temp_slot(ty(*t), align);
+                            self.line(format!(
+                                "store {value}, ptr %slot{slot}, align {align}"
+                            ));
+                            call_args.push(format!(
+                                "ptr byval({}) align {align} %slot{slot}",
+                                ty(*t)
+                            ));
+                        }
+                        Some(classes) => {
+                            let slot = self.temp_slot("[16 x i8]", 8);
+                            self.line(format!(
+                                "store [16 x i8] zeroinitializer, ptr %slot{slot}, align 8"
+                            ));
+                            self.line(format!(
+                                "store {value}, ptr %slot{slot}, align {}",
+                                c_align(*t, structs)
+                            ));
+                            for (j, class) in classes.iter().enumerate() {
+                                let ptr = if j == 0 {
+                                    format!("%slot{slot}")
+                                } else {
+                                    self.temp(format!(
+                                        "getelementptr inbounds i8, ptr %slot{slot}, i64 {}",
+                                        j * 8
+                                    ))
+                                };
+                                let word = self.temp(format!(
+                                    "load {}, ptr {ptr}, align 8",
+                                    eightbyte_ty(*class)
+                                ));
+                                call_args
+                                    .push(format!("{} {word}", eightbyte_ty(*class)));
+                            }
+                        }
+                    }
+                }
+                let result_ty = match &result_classes {
+                    Some(classes) if is_memory(classes) => "void".to_owned(),
+                    Some(classes) => coerced_result_ty(classes),
+                    None => ty(result).to_owned(),
+                };
+                let call = format!("call {result_ty} @{sym}({})", call_args.join(", "));
+                if let Some(slot) = sret_slot {
+                    self.line(call);
+                    Value(
+                        result,
+                        self.temp(format!(
+                            "load {}, ptr %slot{slot}, align {}",
+                            ty(result),
+                            c_align(result, structs)
+                        )),
+                    )
+                } else if result == Ty::Unit {
                     self.line(call);
                     Value(Ty::Unit, String::new())
+                } else if let Some(classes) = &result_classes {
+                    let raw = self.temp(call);
+                    let slot = self.temp_slot("[16 x i8]", 8);
+                    self.line(format!(
+                        "store [16 x i8] zeroinitializer, ptr %slot{slot}, align 8"
+                    ));
+                    match classes.as_slice() {
+                        [one] => {
+                            self.line(format!(
+                                "store {} {raw}, ptr %slot{slot}, align 8",
+                                eightbyte_ty(*one)
+                            ));
+                        }
+                        [first, second] => {
+                            let coerced = coerced_result_ty(classes);
+                            let a = self
+                                .temp(format!("extractvalue {coerced} {raw}, 0"));
+                            self.line(format!(
+                                "store {} {a}, ptr %slot{slot}, align 8",
+                                eightbyte_ty(*first)
+                            ));
+                            let ptr = self.temp(format!(
+                                "getelementptr inbounds i8, ptr %slot{slot}, i64 8"
+                            ));
+                            let b = self
+                                .temp(format!("extractvalue {coerced} {raw}, 1"));
+                            self.line(format!(
+                                "store {} {b}, ptr {ptr}, align 8",
+                                eightbyte_ty(*second)
+                            ));
+                        }
+                        _ => unreachable!(
+                            "classify_c_struct yields 1, 2 or MEMORY eightbytes"
+                        ),
+                    }
+                    Value(
+                        result,
+                        self.temp(format!(
+                            "load {}, ptr %slot{slot}, align {}",
+                            ty(result),
+                            c_align(result, structs)
+                        )),
+                    )
                 } else {
                     Value(result, self.temp(call))
                 }
@@ -4032,6 +4276,21 @@ mod tests {
             ("ਬਣਤਰ A { x: ਪੂਰਨ੬੪ }", None),
             ("ਸੀਬਣਤਰ A { x: ਤਰਕ }", None),
             ("ਸੀਬਣਤਰ A { x: ਲਿਖਤ }", None),
+            // One packed eightbyte each: the shapes raw LLVM
+            // struct passing would get wrong (reverse calls
+            // coerce these to a single i64/double).
+            (
+                "ਸੀਬਣਤਰ A { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }",
+                Some(vec![AbiClass::Integer]),
+            ),
+            (
+                "ਸੀਬਣਤਰ A { x: ਦਸ਼ਮਲਵ੩੨, y: ਦਸ਼ਮਲਵ੩੨ }",
+                Some(vec![AbiClass::Sse]),
+            ),
+            (
+                "ਸੀਬਣਤਰ A { x: ਅੱਖਰ, y: ਪੂਰਨ੬੪ }",
+                Some(vec![AbiClass::Integer, AbiClass::Integer]),
+            ),
         ];
         for (source, want) in cases {
             let module = parse_module(&format!(
@@ -4044,6 +4303,76 @@ mod tests {
                 "{source}"
             );
         }
+    }
+
+    #[test]
+    fn cabi_reverse_extern_aggregate_ir() {
+        // Nirmal caller -> C callee (ਬਾਹਰੀ): <=16B aggregates
+        // cross as coerced eightbytes, never the raw struct
+        // type; >16B MEMORY crosses byval/sret. The C-fixture
+        // differential is native.rs cabi_reverse_c_differential.
+        let module = parse_module(
+            "ਸੀਬਣਤਰ ਜੋੜੀ { x: ਪੂਰਨ੩੨, y: ਦਸ਼ਮਲਵ੬੪ }\n\
+             ਸੀਬਣਤਰ ਦੋ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਸੀਬਣਤਰ ਵੱਡਾ { a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪, c: ਪੂਰਨ੬੪ }\n\
+             ਬਾਹਰੀ ਕੰਮ cpair(p: ਜੋੜੀ) -> ਪੂਰਨ੩੨;\n\
+             ਬਾਹਰੀ ਕੰਮ cmake(x: ਪੂਰਨ੩੨) -> ਦੋ;\n\
+             ਬਾਹਰੀ ਕੰਮ cbig(p: ਵੱਡਾ) -> ਪੂਰਨ੬੪;\n\
+             ਬਾਹਰੀ ਕੰਮ cmakebig(x: ਪੂਰਨ੬੪) -> ਵੱਡਾ;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n\
+                 ਰੱਖ p = ਜੋੜੀ { x: 40, y: 2.5 };\n\
+                 ਰੱਖ d = cmake(20);\n\
+                 ਰੱਖ b = cmakebig(40);\n\
+                 ਜੇ cpair(p) != 42 { ਵਾਪਸ 1; }\n\
+                 ਜੇ d.x + d.y != 42 { ਵਾਪਸ 2; }\n\
+                 ਜੇ cbig(b) != 42 { ਵਾਪਸ 3; }\n\
+                 ਵਾਪਸ 42;\n\
+             }",
+        )
+        .unwrap();
+        let ir = emit_module(
+            &module.functions,
+            &module.storage,
+            &module.structs,
+            &module.enums,
+            None,
+            &[],
+        )
+        .unwrap();
+        assert!(
+            ir.contains(&format!(
+                "declare i32 @{}(i64, double) noredzone nounwind",
+                symbol("cpair")
+            )),
+            "{ir}"
+        );
+        assert!(
+            ir.contains(&format!(
+                "declare i64 @{}(i32) noredzone nounwind",
+                symbol("cmake")
+            )),
+            "{ir}"
+        );
+        assert!(
+            ir.contains(&format!(
+                "declare i64 @{}(ptr byval(%nirmal_struct_2) align 8) noredzone nounwind",
+                symbol("cbig")
+            )),
+            "{ir}"
+        );
+        assert!(
+            ir.contains(&format!(
+                "declare void @{}(ptr sret(%nirmal_struct_2) align 8, i64) noredzone nounwind",
+                symbol("cmakebig")
+            )),
+            "{ir}"
+        );
+        assert!(ir.contains("byval(%nirmal_struct_2) align 8 %slot"), "{ir}");
+        assert!(ir.contains("sret(%nirmal_struct_2) align 8 %slot"), "{ir}");
+        assert!(ir.contains("store [16 x i8] zeroinitializer"), "{ir}");
+        // No raw <=16B struct type in any declare/call signature.
+        assert!(!ir.contains("%nirmal_struct_0)"), "{ir}");
+        assert!(!ir.contains("%nirmal_struct_1)"), "{ir}");
     }
 
     use super::*;

@@ -1041,6 +1041,36 @@ pub fn check_module(
                 f.name, f.name
             ));
         }
+        if f.extern_decl {
+            // A ਸੀਬਣਤਰ in a ਬਾਹਰੀ signature is a C-boundary
+            // aggregate (docs/C-ABI-DESIGN.md): only scalar
+            // int/float/ਅੱਖਰ fields have a SysV form in this
+            // subset. Bool/text/raw/nested fields, a ਸਫਾਈ
+            // destructor and the empty aggregate fail closed
+            // here, exactly as on the export side, instead of
+            // silently crossing with the internal layout.
+            // Plain ਬਣਤਰ stays the Nirmal-to-Nirmal separate
+            // compilation ABI and never crosses to C.
+            for t in f.params.iter().map(|(_, t)| *t).chain([f.result]) {
+                if let Ty::Struct(i) = t {
+                    if let Some(decl) = structs.get(i as usize) {
+                        let classifiable = !decl.has_drop
+                            && !decl.fields.is_empty()
+                            && decl.fields.iter().all(|(_, field)| {
+                                field.is_int()
+                                    || field.is_float()
+                                    || *field == Ty::Char
+                            });
+                        if decl.c_layout && !classifiable {
+                            return Err(format!(
+                                "ਬਾਹਰੀ declaration '{}' uses ਸੀਬਣਤਰ '{}' with no C-ABI aggregate form in this subset (scalar int/float/ਅੱਖਰ fields only; bool/text/raw/nested/drop/empty stay rejected, docs/C-ABI-DESIGN.md)",
+                                f.name, decl.name
+                            ));
+                        }
+                    }
+                }
+            }
+        }
         if signatures.insert(f.name.as_str(), f).is_some() {
             return Err(format!("duplicate function '{}'", f.name));
         }
@@ -3314,6 +3344,32 @@ mod tests {
             &module.structs,
             &module.enums,
         )
+    }
+
+    #[test]
+    fn extern_c_aggregate_fail_closed() {
+        // Reverse C aggregate calls: a ਸੀਬਣਤਰ in a ਬਾਹਰੀ
+        // signature needs a SysV form; bool/text/raw fields
+        // have none in this subset and reject in the checker
+        // (param and result positions alike). Scalar-field
+        // aggregates and plain ਬਣਤਰ (Nirmal separate
+        // compilation ABI, never C) stay accepted.
+        for bad in [
+            "ਸੀਬਣਤਰ A { x: ਤਰਕ }\nਬਾਹਰੀ ਕੰਮ f(p: A) -> ਪੂਰਨ੩੨;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+            "ਸੀਬਣਤਰ A { x: ਲਿਖਤ }\nਬਾਹਰੀ ਕੰਮ f() -> A;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+            "ਸੀਬਣਤਰ A { p: *ਬਦਲ ਕੁਦਰਤੀ੮, a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪ }\nਬਾਹਰੀ ਕੰਮ f(p: A) -> ਪੂਰਨ੬੪;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+        ] {
+            let err = check_source(bad).unwrap_err();
+            assert!(err.contains("C-ABI aggregate"), "{bad}: {err}");
+        }
+        assert!(check_source(
+            "ਸੀਬਣਤਰ A { x: ਪੂਰਨ੩੨, y: ਦਸ਼ਮਲਵ੬੪ }\nਬਾਹਰੀ ਕੰਮ f(p: A) -> A;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }"
+        )
+        .is_ok());
+        assert!(check_source(
+            "ਬਣਤਰ A { x: ਤਰਕ }\nਬਾਹਰੀ ਕੰਮ f(p: A) -> ਪੂਰਨ੩੨;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }"
+        )
+        .is_ok());
     }
 
     #[test]
