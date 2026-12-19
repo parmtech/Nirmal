@@ -4585,19 +4585,10 @@ mod tests {
         // raw <=16B struct type appears in a wrapper signature.
         assert!(ir.contains("store [16 x i8] zeroinitializer, ptr %pbuf0"), "{ir}");
         assert!(ir.contains("store [16 x i8] zeroinitializer, ptr %rbuf"), "{ir}");
-        for raw in [
-            "%nirmal_struct_0 %arg",
-            "%nirmal_struct_1 %arg",
-            "%nirmal_struct_2 %arg",
-            "%nirmal_struct_3 %arg",
-            "%nirmal_struct_4 %arg",
-            "define %nirmal_struct_0 @nirmal_export_",
-            "define %nirmal_struct_1 @nirmal_export_",
-            "define %nirmal_struct_2 @nirmal_export_",
-            "define %nirmal_struct_3 @nirmal_export_",
-            "define %nirmal_struct_4 @nirmal_export_",
-        ] {
-            assert!(!ir.contains(raw), "raw struct in export wrapper: {raw}\n{ir}");
+        for line in ir.lines().filter(|l| l.contains("@nirmal_export_")) {
+            for raw in ["%nirmal_struct_0", "%nirmal_struct_1", "%nirmal_struct_2", "%nirmal_struct_3", "%nirmal_struct_4"] {
+                assert!(!line.contains(raw), "raw struct in export wrapper: {line}");
+            }
         }
     }
 
