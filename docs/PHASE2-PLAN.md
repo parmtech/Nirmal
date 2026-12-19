@@ -1,6 +1,12 @@
 # Phase 2 — Language core completion (plan)
 
-Status: preparation only, 2026-12-19. Phase 1 (dreamer landing) is complete:
+Status: execution started 2026-12-19. Partial decisions recorded in
+STATUS.md ("Phase 2 partial decisions"): v0.10-01/02/03/07/17 and the
+real-device half of v0.6-20 are scoped out of the Phase 2 exit gate
+(native speakers / physical hardware; rows stay partial, no coverage
+claim); v0.7-12 and v0.7-20 stay open Phase 2 work because CI can
+prove them. Conformance remains 127 covered / 8 partial / 0 deferred.
+Phase 1 (dreamer landing) is complete:
 PR #408-#410 and #414 merged (slices 4-7 combined in #414; #411-#413
 superseded and closed), STATUS refresh in #415, main CI green
 (test + differential, SELF_DRIVER_PASS modes=4). No stable release claim.
