@@ -8203,7 +8203,11 @@
         ਲਿਖੋ("\n");
         ਵਾਪਸ 1;
     }
-    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਲਿਖੋ") {
+    // User-declared ਲਿਖੋ builtin nu shadow karda hai
+    // (stage0 builtin declared=false barabar); statement
+    // call vi aam expression raah te janda hai.
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਲਿਖੋ")
+        && ਕੰਮਲੱਭੋ(s, -1, 0, ਸ਼ੁਰੂ, ਲੰਬ) < 0 {
         ਜੇ ਉਮੀਦ(s, 40) == ਝੂਠ { ਵਾਪਸ -1; }
         ਖਾਲੀਥਾਂ(s);
         ਜੇ ਝਾਕੋ(s) != 34 {
