@@ -21,6 +21,26 @@
     }
     ਵਾਪਸ ਸੱਚ;
 }
+// Explicit object paths are passed as filesystem paths, never as
+// linker options or @response files. The caller chooses the object.
+ਕੰਮ ਫਾਈਲਦਲੀਲ(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(s) == 0 || nh_begin() != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਬਾਈਟ(s,0) != 47 {
+        ਜੇ nh_byte(46) != 0 || nh_byte(47) != 0 { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਜੇ nh_byte(ਬਾਈਟ(s,i)) != 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i+1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਵਸਤੂਫਾਈਲ(s: ਲਿਖਤ) -> ਤਰਕ {
+    // Limit this interface to explicitly named object files;
+    // arbitrary compiler/linker arguments remain unsupported.
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਵਾਪਸ n > 2 && ਬਾਈਟ(s,n-2) == 46 && ਬਾਈਟ(s,n-1) == 111;
+}
 ਕੰਮ ਸਾਥੀ(s: ਲਿਖਤ) -> ਤਰਕ {
     ਵਾਪਸ ਦਲੀਲਪਾਓ(s) && nh_sibling() == 0;
 }
@@ -34,6 +54,7 @@
     ਲਿਖੋ("Target: x86-64 Linux. Native objects support --entry and --export. Output files must not already exist.\n");
     ਲਿਖੋ("link OBJECT... -o NEW_FILE links Nirmal native objects into a static executable.\n");
     ਲਿਖੋ("emit-obj/build require -o. Check has no output.\n");
+    ਲਿਖੋ("build also accepts repeated --link-object FILE.o; explicit object paths only.\n");
     ਜੇ nh_native() == 0 { ਲਿਖੋ("Float flags: --fma-contract --float-reassoc. Experimental checked leaf lowering: --compact-x86.\n"); }
 }
 ਕੰਮ ਏਲਫ(slot: ਪੂਰਨ੩੨, object: ਤਰਕ) -> ਤਰਕ {
@@ -89,11 +110,16 @@
     ਬਦਲ reassoc = ਝੂਠ;
     ਬਦਲ compact = ਝੂਠ;
     ਬਦਲ native = ਝੂਠ;
+    ਬਦਲ link_objects = 0;
     ਬਦਲ i = 2;
     ਜਦਤੱਕ i < ਦਲੀਲਗਿਣਤੀ() {
         ਰੱਖ a = ਦਲੀਲ(i);
         ਜੇ ਲੰਬਾਈ(a) == 0 { ਵਾਪਸ 2; }
-        ਜੇ a == "-o" || a == "--entry" || a == "--clang" {
+        ਜੇ a == "--link-object" {
+            ਜੇ action != "build" || i+1 >= ਦਲੀਲਗਿਣਤੀ() || ਵਸਤੂਫਾਈਲ(ਦਲੀਲ(i+1)) == ਝੂਠ { ਵਾਪਸ 2; }
+            link_objects = link_objects + 1;
+            i = i+2;
+        } ਨਹੀਂਤਾਂ ਜੇ a == "-o" || a == "--entry" || a == "--clang" {
             ਜੇ i+1 >= ਦਲੀਲਗਿਣਤੀ() || ਲੰਬਾਈ(ਦਲੀਲ(i+1)) == 0 { ਵਾਪਸ 2; }
             ਜੇ a == "-o" {
                 ਜੇ out >= 0 || action == "check" { ਵਾਪਸ 2; }
@@ -146,7 +172,7 @@
     ਜੇ count == 0 || ((action == "build" || action == "emit-obj") && out < 0) { ਵਾਪਸ 2; }
     ਜੇ nh_native() != 0 { native = ਸੱਚ; }
     ਰੱਖ native_object = native && action == "emit-obj";
-    ਜੇ native && (cc >= 0 || opt >= 0 || fma || reassoc) {
+    ਜੇ native && (cc >= 0 || opt >= 0 || fma || reassoc || link_objects > 0) {
         ਵਾਪਸ 2;
     }
     ਜੇ ਦਲੀਲਪਾਓ("--driver-strict") == ਝੂਠ { ਵਾਪਸ 1; }
@@ -190,8 +216,20 @@
     ਜੇ ਦਲੀਲਪਾਓ("-x") == ਝੂਠ || ਦਲੀਲਪਾਓ("ir") == ਝੂਠ || nh_slot(0) != 0 { ਵਾਪਸ 1; }
     ਜੇ action == "build" {
         ਜੇ ਦਲੀਲਪਾਓ("-x") == ਝੂਠ || ਦਲੀਲਪਾਓ("none") == ਝੂਠ
-            || ਸਾਥੀ("nirmal-host-io.o") == ਝੂਠ || ਦਲੀਲਪਾਓ("-pthread") == ਝੂਠ
-            || ਦਲੀਲਪਾਓ("-lm") == ਝੂਠ { ਵਾਪਸ 1; }
+            || ਸਾਥੀ("nirmal-host-io.o") == ਝੂਠ { ਵਾਪਸ 1; }
+        // Rewalk validated argv to append object paths in caller order.
+        i = 2;
+        ਜਦਤੱਕ i < ਦਲੀਲਗਿਣਤੀ() {
+            ਰੱਖ a = ਦਲੀਲ(i);
+            ਜੇ a == "--link-object" {
+                ਜੇ ਫਾਈਲਦਲੀਲ(ਦਲੀਲ(i+1)) == ਝੂਠ { ਵਾਪਸ 1; }
+                i = i+2;
+            } ਨਹੀਂਤਾਂ ਜੇ a == "-o" || a == "--entry" || a == "--clang" ||
+                a == "--export" || a == "--extern-symbol" {
+                i = i+2;
+            } ਨਹੀਂਤਾਂ { i = i+1; }
+        }
+        ਜੇ ਦਲੀਲਪਾਓ("-pthread") == ਝੂਠ || ਦਲੀਲਪਾਓ("-lm") == ਝੂਠ { ਵਾਪਸ 1; }
     } ਨਹੀਂਤਾਂ ਜੇ ਦਲੀਲਪਾਓ("-c") == ਝੂਠ { ਵਾਪਸ 1; }
     ਜੇ ਦਲੀਲਪਾਓ("-o") == ਝੂਠ || nh_slot(1) != 0 { ਵਾਪਸ 1; }
     ਜੇ nh_run(-1, 0) != 0 || ਏਲਫ(1, action != "build") == ਝੂਠ { ਵਾਪਸ 1; }

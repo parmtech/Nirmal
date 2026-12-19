@@ -67,5 +67,8 @@ emit_backend_ir "$out/nirmal-emitter" "$compiler" "$out/native.ll"
     -fno-unwind-tables -fno-addrsig -c "$out/native.ll" -o "$out/native.o"
 "$out/nirmal-link" "$out/native-runtime.o" "$out/native.o" > "$out/nirmal-native"
 chmod u+x "$out/nirmal-native"
+# Keep the already-built platform object in the kit for a subsequent
+# self-rebuild. No C or Rust compilation is performed in that rebuild.
+cp "$out/driver-posix.o" "$out/nirmal-driver-posix.o"
 ln -- "$candidate" "$out/nirmal-self"
 echo "SELF_DRIVER_BUILD_OK"
