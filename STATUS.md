@@ -71,7 +71,8 @@ lande — oh dreamer branch te hi ne, summary/index main vich hai.
   interrupt context vich blocking acquire/spawn/join/alloc/hosted-IO/extern/
   indirect/recursion checker reject (direct+transitive), lock.nirmal O0/O2/O3
   exit 42 CI. Bacha sach: selfhost emitter lock parity, held-lock plain
-  storage access, lock owner/ordering proof — docs/LOCK-INTERRUPT.md. Debug/release kernel
+  storage access, lock owner/ordering proof — docs/LOCK-INTERRUPT.md.
+  Selfhost emitter lock parity differential vich hai. Debug/release kernel
   behavior (v0.7-20) covered hai: release + debug compiler dono O0/O2
   kernel 48-48 QEMU boots CI vich (2026-12-19).
 
@@ -100,7 +101,7 @@ Not scoped out — CI can prove these, they stay Phase 2 work:
 - **v0.7-12** (lock/interrupt context restrictions): resolved 2026-12-19 —
   general spinlock + checker-enforced interrupt-context restrictions +
   negative tests + lock.nirmal CI evidence; row covered, score 129/6/0.
-  Selfhost emitter lock parity hale baki hai (stage0 evidence hai).
+  Selfhost emitter lock parity differential fixture naal hai.
 - **v0.7-20** (debug/release kernel behavior under emulator):
   resolved 2026-12-19 — CI test job hun debug compiler naal vi
   O0/O2 kernel smoke (48 boots) chalanda hai, release de 48 boots

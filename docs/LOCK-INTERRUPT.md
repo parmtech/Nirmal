@@ -59,5 +59,5 @@ ordinary local call and is checked transitively.
   (`interrupt_context_restrictions_enforced`): blocking acquire
   direct + transitive, hosted IO, spawn, transitive join,
   recursion cycle, unknown call, wrong lock-cell type/shape.
-- Self-hosted emitter parity for the lock builtins is **not**
-  yet done; stage0 is the evidence. Recorded in STATUS.md.
+- Self-hosted emitter parity for the lock builtins is included
+  (differential fixture scan covers lock.nirmal).
