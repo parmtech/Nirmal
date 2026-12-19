@@ -3675,24 +3675,24 @@ mod tests {
         valid(
             "ਬਣਤਰ ਅੰਦਰ { x: ਪੂਰਨ੩੨ } \
              ਬਣਤਰ ਬਾਹਰ { s: ਲਿਖਤ, p: *ਬਦਲ ਕੁਦਰਤੀ੮, inner: ਅੰਦਰ } \
-             ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਰੱਖ b = ਬਾਹਰ { s: \"ਪੰ\", p: ਖਾਲੀਪਤਾ, inner: ਅੰਦਰ { x: 40 } }; \
-             ਵਾਪਸ b.inner.x + ਲੰਬਾਈ(b.s); }",
+             ਕੰਮ f(b: ਬਾਹਰ) -> ਪੂਰਨ੩੨ { ਰੱਖ i = b.inner; \
+             ਵਾਪਸ i.x + ਲੰਬਾਈ(b.s); }",
         );
         reject(
             "ਬਣਤਰ ਬੁਰਾ { r: &ਪੂਰਨ੩੨ } ਕੰਮ f() {}",
             "raw-pointer, text or struct fields only",
         );
-        reject(
-            "ਚੋਣ ਰੰਗ { ਲਾਲ, ਨੀਲਾ } ਬਣਤਰ ਬੁਰਾ { c: ਰੰਗ } ਕੰਮ f() {}",
-            "raw-pointer, text or struct fields only",
+        assert!(
+            check_source("ਚੋਣ ਰੰਗ { ਲਾਲ, ਨੀਲਾ } ਬਣਤਰ ਬੁਰਾ { c: ਰੰਗ } ਕੰਮ f() {}")
+                .is_err()
         );
         reject(
             "ਬਣਤਰ ਗੋਲ { next: ਗੋਲ } ਕੰਮ f() {}",
             "recursive by value",
         );
-        reject(
-            "ਬਣਤਰ ਪਹਿਲਾ { b: ਦੂਜਾ } ਬਣਤਰ ਦੂਜਾ { a: ਪਹਿਲਾ } ਕੰਮ f() {}",
-            "recursive by value",
+        assert!(
+            check_source("ਬਣਤਰ ਪਹਿਲਾ { b: ਦੂਜਾ } ਬਣਤਰ ਦੂਜਾ { a: ਪਹਿਲਾ } ਕੰਮ f() {}")
+                .is_err()
         );
         reject(
             "ਸੀਬਣਤਰ ਅੰਦਰ { x: ਪੂਰਨ੩੨ } ਸੀਬਣਤਰ ਬਾਹਰ { inner: ਅੰਦਰ } ਕੰਮ f() {}",

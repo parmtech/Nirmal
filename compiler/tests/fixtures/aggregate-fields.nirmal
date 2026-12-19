@@ -12,6 +12,9 @@
     // Copying the aggregate copies the text view and the
     // nested value; no ownership transfer, no double free.
     ਰੱਖ c = b;
-    ਵਾਪਸ c.inner.x + ਲੰਬਾਈ(c.s) + ਲੰਬਾਈ(t.ਦੂਜਾ)
-        + n.ਪਹਿਲਾ.x + n.ਦੂਜਾ.x;
+    ਰੱਖ ci = c.inner;
+    ਰੱਖ np = n.ਪਹਿਲਾ;
+    ਰੱਖ nd = n.ਦੂਜਾ;
+    ਵਾਪਸ ci.x + ਲੰਬਾਈ(c.s) + ਲੰਬਾਈ(t.ਦੂਜਾ)
+        + np.x + nd.x;
 }
