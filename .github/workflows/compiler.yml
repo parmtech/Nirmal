@@ -34,16 +34,6 @@ jobs:
             cc --version
             ld --version
           } | tee results/versions.txt
-      - name: lib/core diagnostic (temporary)
-        run: |
-          cargo build --manifest-path compiler/Cargo.toml --offline --locked
-          set +e
-          compiler/target/debug/nirmal build lib/core/core_test.nirmal lib/core/core.nirmal --single-core -O0 -o /tmp/core_test 2>/tmp/core_err.txt
-          build_rc=$?
-          if [ $build_rc -ne 0 ]; then echo "::error::libcore build rc=$build_rc $(cat /tmp/core_err.txt)"; exit 1; fi
-          /tmp/core_test >/tmp/core_out.txt; run_rc=$?
-          echo "::error::libcore run rc=$run_rc out=$(cat /tmp/core_out.txt | tr "\n" " ")"
-          test $run_rc -eq 42
       - name: Debug compiler and native fixtures at O0 and O2
         run: |
           ulimit -c 0
