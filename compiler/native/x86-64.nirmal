@@ -31,12 +31,15 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_offset: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_readonly: [ਤਰਕ; 16384];
+// Literal ids are first-occurrence indices in the source, so the
+// table must cover occurrence count, not unique strings: the
+// self-hosted emitter alone passed 2048 occurrences with v0.12-39.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_bytes: [ਕੁਦਰਤੀ੮; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_size: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ empty_text_offset: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_offset: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_length: [ਪੂਰਨ੩੨; 2048];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_defined: [ਤਰਕ; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_offset: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_length: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ literal_defined: [ਤਰਕ; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ slots_used: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_sites: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_count: [ਪੂਰਨ੩੨; 1];
@@ -769,7 +772,7 @@
     ਰੱਖ equal = find_byte(ir, at + 2, 61);
     ਰੱਖ prefix = "=private unnamed_addr constant [";
     ਜੇ equal >= end || ਟੁਕੜਾ(ir, equal, ਲੰਬਾਈ(prefix)) != prefix { ਵਾਪਸ -1; }
-    ਰੱਖ id = storage_decimal(ir, at + 2, equal, 2047);
+    ਰੱਖ id = storage_decimal(ir, at + 2, equal, 4095);
     ਜੇ id < 0 || literal_defined[id] { ਵਾਪਸ -1; }
     ਰੱਖ length_at = equal + ਲੰਬਾਈ(prefix);
     ਰੱਖ split = find_byte(ir, length_at, 32);
@@ -851,7 +854,7 @@
     ਜੇ begins(rhs, base) {
         ਰੱਖ start = ਲੰਬਾਈ(base);
         ਰੱਖ comma = find_byte(rhs, start, 44);
-        ਰੱਖ id = storage_decimal(rhs, start, comma, 2047);
+        ਰੱਖ id = storage_decimal(rhs, start, comma, 4095);
         ਜੇ ਟੁਕੜਾ(rhs, comma, length - comma) != ",0" || id < 0 || !literal_defined[id] {
             ਵਾਪਸ ਝੂਠ;
         }
@@ -1136,7 +1139,7 @@
         ਵਾਪਸ ਸੱਚ;
     }
     ਜੇ begins(operand, "@s") {
-        ਰੱਖ literal = storage_decimal(operand, 2, ਲੰਬਾਈ(operand), 2047);
+        ਰੱਖ literal = storage_decimal(operand, 2, ਲੰਬਾਈ(operand), 4095);
         ਜੇ literal < 0 || !literal_defined[literal] { ਵਾਪਸ ਝੂਠ; }
         emit(363848, 3); // lea rax,[rip+disp32]
         ਵਾਪਸ emit_storage_displacement(literal_offset[literal], ਸੱਚ);

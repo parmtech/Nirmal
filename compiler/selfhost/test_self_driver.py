@@ -1137,7 +1137,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     baseline_literal = subprocess.run([native_backend, literal_input, "--emit-object", "--with-entry"],
                                       env=native_env, capture_output=True, timeout=10)
     assert baseline_literal.returncode == 0
-    for label, accepted in ((2047, True), (2048, False)):
+    for label, accepted in ((4095, True), (4096, False)):
         renamed, replacements = re.subn(rb"@s0\b", b"@s" + str(label).encode(), good_text_ir)
         assert replacements >= 2
         literal_input.write_bytes(renamed)
