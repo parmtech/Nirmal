@@ -6753,21 +6753,38 @@ mod tests {
                  ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਮਦਦ(); }",
                 "thread spawn",
             ),
-            // Partition mixing: a text worker is not an
-            // i32 partition worker, so mixing surfaces as
-            // the partition worker-shape rejection; the
-            // same name value-spawned in an i32 form and
-            // partition-spawned stays the mixing error.
+            // Partition mixing, either order: the
+            // module-level mixing check runs before the
+            // per-call worker-shape check, so text-spawning
+            // a partition worker (itself shape-invalid for
+            // the text form) surfaces as the mixing error,
+            // exactly as for the i32 value-spawn forms.
             (
                 "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
                  ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
                  ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਰੱਖ b = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }",
-                "exactly one owned ਲਿਖਤ capture",
+                "both partition-spawned",
             ),
-            // Plain storage in a text-spawned module is
-            // still unsynchronized (atomic-only rule).
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+                 ਕੰਮ w(s: ਲਿਖਤ) {} \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ b = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਵਾਪਸ 42; }",
+                "both partition-spawned",
+            ),
+            // Plain storage in a text-spawned module: a
+            // storage write in the worker is caught first
+            // by the no-escape pre-scan (any storage write,
+            // scalar included, could retain the view), so
+            // it surfaces as an escape; a plain storage
+            // read, which cannot retain the view, still
+            // hits the atomic-only unsynchronized rule.
             (
                 "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1]; ਕੰਮ w(s: ਲਿਖਤ) { a[0] = ਲੰਬਾਈ(s); } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "must not escape",
+            ),
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1]; ਕੰਮ w(s: ਲਿਖਤ) { ਰੱਖ y = a[0] + ਲੰਬਾਈ(s); } \
                  ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
                 "unsynchronized storage access",
             ),
