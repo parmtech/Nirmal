@@ -388,6 +388,7 @@ fn subst_param(expr: &mut Expr, param: &str, id: i128) {
             .iter_mut()
             .for_each(|(_, e)| subst_param(e, param, id)),
         Expr::Field(base, _) => subst_param(base, param, id),
+        Expr::ClosurePair(_, capture, _) => subst_param(capture, param, id),
         Expr::QualifiedCall(_, _, args, _) => {
             args.iter_mut().for_each(|a| subst_param(a, param, id))
         }
@@ -480,6 +481,7 @@ fn specialize_partitions(functions: &[Function]) -> Vec<Function> {
             }
             Expr::StructLit(_, inits) => inits.iter_mut().for_each(|(_, e)| retarget(e)),
             Expr::Field(base, _) => retarget(base),
+            Expr::ClosurePair(_, capture, _) => retarget(capture),
             Expr::QualifiedCall(_, _, args, _) => args.iter_mut().for_each(retarget),
             _ => {}
         }
@@ -1448,6 +1450,14 @@ fn ty(t: Ty) -> &'static str {
             Ty::Char => "i32",
             Ty::Bool => "i1",
             Ty::Unit => "void",
+            // Closure pair {worker ptr, capture} (v0.12-39).
+            Ty::Closure(_) => {
+                if matches!(t.closure_sig(), Some((Ty::Text, _, _))) {
+                    "{ ptr, %text}"
+                } else {
+                    "{ ptr, i32}"
+                }
+            }
             _ => "%text",
         },
     }
@@ -1752,6 +1762,7 @@ fn proven_loop_increment(cond: &Expr, body: &[Stmt]) -> Option<(*const Stmt, i12
                 Expr::Index(_, e, _) => expr_touches(e, name),
                 Expr::StructLit(_, fields) => fields.iter().any(|(_, e)| expr_touches(e, name)),
                 Expr::Field(e, _) => expr_touches(e, name),
+                Expr::ClosurePair(_, e, _) => expr_touches(e, name),
                 Expr::Variant(_, _, Some(e)) => expr_touches(e, name),
                 Expr::QualifiedCall(_, _, args, _) => args.iter().any(|a| expr_touches(a, name)),
                 _ => false,
@@ -1814,6 +1825,7 @@ fn guarded_counter_increments(f: &Function) -> Vec<*const Stmt> {
                 fields.iter().for_each(|(_, e)| expr_borrows(e, vars))
             }
             Expr::Field(e, _) => expr_borrows(e, vars),
+            Expr::ClosurePair(_, e, _) => expr_borrows(e, vars),
             Expr::Variant(_, _, Some(e)) => expr_borrows(e, vars),
             Expr::QualifiedCall(_, _, args, _) => {
                 args.iter().for_each(|a| expr_borrows(a, vars))
@@ -3522,6 +3534,26 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 };
                 Value(kind, self.temp(format!("load {}, ptr %slot{id}", ty(kind))))
             }
+            Expr::ClosurePair(worker, capture, _) => {
+                // ਬੰਦਕੰਮ(worker, capture) (v0.12-39): the
+                // pair {worker code pointer, capture value};
+                // no allocation, no dispatch table. The
+                // closure type is the checked context.
+                let kind = expected.expect("checked closure context");
+                let (capture_ty, _, _) = kind.closure_sig().expect("checked closure type");
+                let (_, _, _, sym, _) = &self.signatures[worker.as_str()];
+                let sym = sym.clone();
+                let value = self.expr_ctx(capture, Some(capture_ty));
+                self.clear_move(capture);
+                let pair = self.temp(format!(
+                    "insertvalue {} zeroinitializer, ptr @{sym}, 0",
+                    ty(kind)
+                ));
+                Value(
+                    kind,
+                    self.temp(format!("insertvalue {} {pair}, {value}, 1", ty(kind))),
+                )
+            }
             Expr::Call(name, args, _) => {
                 // musttail applies only to this call itself,
                 // never to calls nested in its arguments.
@@ -3530,6 +3562,33 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                 // Indirect call through a ਕੰਮਪਤਾ local/parameter:
                 // one native indirect call at the exact signature.
                 if let Some((kind, slot, _)) = self.locals.get(name.as_str()).copied() {
+                    // Indirect call through a ਬੰਦਕੰਮ closure
+                    // local/parameter (v0.12-39): load the
+                    // pair, extract worker + capture, call
+                    // with the capture first. Never musttail.
+                    if let Some((capture_ty, params, result)) = kind.closure_sig() {
+                        let pair = self.temp(format!("load {}, ptr %slot{slot}", ty(kind)));
+                        let callee = self.temp(format!("extractvalue {} {pair}, 0", ty(kind)));
+                        let capture = self.temp(format!("extractvalue {} {pair}, 1", ty(kind)));
+                        let mut values = vec![Value(capture_ty, capture)];
+                        values.extend(
+                            args.iter()
+                                .enumerate()
+                                .map(|(i, arg)| self.expr_ctx(arg, params.get(i).copied())),
+                        );
+                        for arg in args {
+                            self.clear_move(arg);
+                        }
+                        let params: Vec<_> = values.iter().map(ToString::to_string).collect();
+                        let call =
+                            format!("call {} {}({})", ty(result), callee, params.join(", "));
+                        return if result == Ty::Unit {
+                            self.line(call);
+                            Value(Ty::Unit, String::new())
+                        } else {
+                            Value(result, self.temp(call))
+                        };
+                    }
                     if let Some((params, result)) = kind.fn_sig() {
                         let callee = self.temp(format!("load ptr, ptr %slot{slot}"));
                         let values: Vec<_> = args
@@ -5914,5 +5973,37 @@ mod tests {
         assert!(ir.find("label %trap").unwrap() < ir.find("srem i32").unwrap());
         assert!(ir.contains("call { i32, i1 } @llvm.smul.with.overflow.i32"));
         assert!(ir.contains("call void @llvm.trap()"));
+    }
+
+    #[test]
+    fn v01239_closure_pair_ir() {
+        // Pair construction + indirect call capture-first,
+        // i32 and ਲਿਖਤ captures; no allocation.
+        let module = parse_module(
+            "ਕੰਮ ਜੋੜੋ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; \
+             ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; \
+             ਰੱਖ d: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜੋ, 20); \
+             ਰੱਖ s = \"ਪੰਜਾਬੀ\"; \
+             ਰੱਖ e: ਬੰਦਕੰਮ<ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + y; }; \
+             ਜੇ c(2) != 22 { ਵਾਪਸ 1; } ਜੇ e(24) != 42 { ਵਾਪਸ 2; } \
+             ਵਾਪਸ d(22); }",
+        )
+        .unwrap();
+        let ir = emit_module(
+            &module.functions,
+            &module.storage,
+            &module.structs,
+            &module.enums,
+            Some("ਮੁੱਖ"),
+            &[],
+        )
+        .unwrap();
+        assert!(ir.contains("insertvalue { ptr, i32 } zeroinitializer, ptr @"), "{ir}");
+        assert!(ir.contains("insertvalue { ptr, %text } zeroinitializer, ptr @"), "{ir}");
+        assert!(ir.contains("load { ptr, i32 }, ptr"), "{ir}");
+        assert!(ir.contains("extractvalue { ptr, i32 }"), "{ir}");
+        assert!(ir.contains("extractvalue { ptr, %text }"), "{ir}");
+        assert!(!ir.contains("malloc"), "{ir}");
     }
 }

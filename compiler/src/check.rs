@@ -402,6 +402,7 @@ pub(crate) fn value_spawn_targets(functions: &[Function]) -> Vec<String> {
                 }
             }
             Expr::Field(base, _) => walk(base, shadowed, out),
+            Expr::ClosurePair(_, capture, _) => walk(capture, shadowed, out),
             Expr::QualifiedCall(_, _, args, _) => {
                 for a in args {
                     walk(a, shadowed, out);
@@ -636,6 +637,7 @@ fn text_worker_no_escape(
                     None => Ok(()),
                 },
                 Expr::Field(base, _) => self.expr(base),
+                Expr::ClosurePair(_, capture, _) => self.expr(capture),
                 _ => Ok(()),
             }
         }
@@ -767,6 +769,9 @@ fn text_spawn_escape_check(
                 Ok(())
             }
             Expr::Field(base, _) => walk_expr(base, caller, shadowed, signatures, structs),
+            Expr::ClosurePair(_, capture, _) => {
+                walk_expr(capture, caller, shadowed, signatures, structs)
+            }
             Expr::QualifiedCall(_, _, args, _) => {
                 for a in args {
                     walk_expr(a, caller, shadowed, signatures, structs)?;
@@ -889,6 +894,7 @@ pub(crate) fn partitioned_spawns(
                 Ok(())
             }
             Expr::Field(base, _) => walk(base, out),
+            Expr::ClosurePair(_, capture, _) => walk(capture, out),
             Expr::QualifiedCall(_, _, args, _) => {
                 for a in args {
                     walk(a, out)?;
@@ -995,6 +1001,7 @@ fn expr_spawns(expr: &Expr) -> bool {
         Expr::Variant(_, _, payload) => payload.as_deref().is_some_and(expr_spawns),
         Expr::StructLit(_, inits) => inits.iter().any(|(_, e)| expr_spawns(e)),
         Expr::Field(base, _) => expr_spawns(base),
+        Expr::ClosurePair(_, capture, _) => expr_spawns(capture),
         Expr::QualifiedCall(_, _, args, _) => args.iter().any(expr_spawns),
         _ => false,
     }
@@ -1314,6 +1321,7 @@ fn check_interrupt_contexts(
                 }
             }
             Expr::Field(base, _) => collect_expr(base, calls, lits),
+            Expr::ClosurePair(_, capture, _) => collect_expr(capture, calls, lits),
             _ => {}
         }
     }
@@ -1547,6 +1555,13 @@ pub fn check_module(
         if arrays.insert(array.name.as_str(), array.elem).is_some() {
             return Err(format!("duplicate storage '{}'", array.name));
         }
+        if array.elem.is_closure() || !array.elem.is_valid() {
+            return Err(format!(
+                "storage '{}' element type {} is not supported: a ਬੰਦਕੰਮ closure value cannot escape into storage (v0.12-39)",
+                array.name,
+                spelling(array.elem)
+            ));
+        }
         if array.len == 0 || array.len > remaining {
             return Err(format!(
                 "invalid storage length for '{}': expected 1..={MAX_STORAGE_CELLS} cells, {remaining} remaining",
@@ -1708,6 +1723,33 @@ pub fn check_module(
                 != 1
             {
                 return Err(format!("duplicate ਸਫਾਈ destructor for struct #{index}"));
+            }
+        }
+        // Closure values (v0.12-39) live only in locals and
+        // parameters of ordinary functions: a closure result
+        // or an extern signature would let the pair (and a
+        // captured ਲਿਖਤ view) escape its frame, so both fail
+        // closed. Invalid packed closure codes are data
+        // errors, never signatures.
+        if f.result.is_closure() {
+            return Err(format!(
+                "function '{}' cannot return a ਬੰਦਕੰਮ closure value: closures do not escape the local scope in this subset (v0.12-39)",
+                f.name
+            ));
+        }
+        for t in f.params.iter().map(|(_, t)| *t).chain([f.result]) {
+            if t.is_closure() && !t.is_valid() {
+                return Err(format!(
+                    "function '{}' has an invalid ਬੰਦਕੰਮ closure type {} (v0.12-39)",
+                    f.name,
+                    spelling(t)
+                ));
+            }
+            if f.extern_decl && t.is_closure() {
+                return Err(format!(
+                    "ਬਾਹਰੀ declaration '{}' cannot use a ਬੰਦਕੰਮ closure type: no extern/C closure ABI in this subset (v0.12-39)",
+                    f.name
+                ));
             }
         }
         if f.interrupt && (!f.params.is_empty() || f.result != Ty::Unit) {
@@ -3271,7 +3313,72 @@ impl<'a> Body<'a> {
                 self.index(name, index, *span)?;
                 Ok(self.arrays[name.as_str()])
             }
+            Expr::ClosurePair(worker, capture, span) => {
+                // ਬੰਦਕੰਮ(worker, capture) (v0.12-39): the
+                // closure type comes from context, never
+                // guessed; the worker is a bare named local
+                // function whose first parameter is the
+                // by-value capture. Interrupt/extern workers
+                // and a local shadow fail closed.
+                let want = expected.filter(|t| t.is_closure()).ok_or_else(|| {
+                    format!(
+                        "ਬੰਦਕੰਮ closure construction needs a ਬੰਦਕੰਮ<capture>(...) -> ... type from context (annotation, assignment or argument); the type is never guessed at byte {span} (v0.12-39)"
+                    )
+                })?;
+                let (capture_ty, params, result) = want.closure_sig().ok_or_else(|| {
+                    format!("invalid ਬੰਦਕੰਮ closure type {} at byte {span}", spelling(want))
+                })?;
+                if self.locals.contains_key(worker.as_str()) {
+                    return Err(format!(
+                        "closure worker '{worker}' is shadowed by a local binding at byte {span} (v0.12-39)"
+                    ));
+                }
+                let f = self.signatures.get(worker.as_str()).copied().ok_or_else(|| {
+                    format!("unknown closure worker '{worker}' at byte {span} (v0.12-39)")
+                })?;
+                if f.interrupt || f.extern_decl {
+                    return Err(format!(
+                        "closure worker '{worker}' must be an ordinary local ਕੰਮ, not a ਰੁਕਾਵਟ handler or ਬਾਹਰੀ declaration, at byte {span} (v0.12-39)"
+                    ));
+                }
+                let worker_params: Vec<Ty> = f.params.iter().map(|(_, t)| *t).collect();
+                let mut want_params = vec![capture_ty];
+                want_params.extend(params.iter().copied());
+                if worker_params != want_params || f.result != result {
+                    return Err(format!(
+                        "closure worker '{worker}' does not match {}: its first parameter must be the {} capture, then the call parameters, with the same result, at byte {span} (v0.12-39)",
+                        spelling(want),
+                        spelling(capture_ty)
+                    ));
+                }
+                expect(
+                    worker,
+                    capture_ty,
+                    self.expr_ctx(capture, Some(capture_ty))?,
+                )?;
+                self.consume(capture, None)?;
+                Ok(want)
+            }
             Expr::Call(name, args, span) => {
+                // Indirect call through a ਬੰਦਕੰਮ closure
+                // local/parameter (v0.12-39): the captured
+                // value is the worker's first argument.
+                if let Some(binding) = self.locals.get(name.as_str()) {
+                    if let Some((_, params, result)) = binding.ty.closure_sig() {
+                        let mut types = Vec::new();
+                        for (i, arg) in args.iter().enumerate() {
+                            types.push(self.expr_ctx(arg, params.get(i).copied())?);
+                            self.consume(arg, None)?;
+                        }
+                        check_args(
+                            name,
+                            *span,
+                            params.iter().map(|t| ("argument", *t)),
+                            &types,
+                        )?;
+                        return Ok(result);
+                    }
+                }
                 // Indirect call through a ਕੰਮਪਤਾ local/parameter.
                 if let Some(binding) = self.locals.get(name.as_str()) {
                     if let Some((params, result)) = binding.ty.fn_sig() {
@@ -3973,6 +4080,11 @@ impl<'a> Body<'a> {
         } else {
             if operand == Ty::Unit {
                 return Err("cannot compare values of unit type".into());
+            }
+            if operand.is_closure() {
+                return Err(format!(
+                    "type mismatch for {op}: ਬੰਦਕੰਮ closure values cannot be compared in this subset (v0.12-39)"
+                ));
             }
             Ok(Ty::Bool)
         }
@@ -7019,5 +7131,74 @@ mod tests {
             "ਕੰਮ f() -> ਡੀਐਮਏ<ਪੂਰਨ੩੨> { ਬਦਲ x = 1; ਵਾਪਸ ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x); }",
             "local",
         );
+    }
+
+    #[test]
+    fn v01239_closure_slice1() {
+        // One explicit ਪੂਰਨ੩੨/ਲਿਖਤ capture by value, stored
+        // in a ਬੰਦਕੰਮ local/parameter, called indirectly;
+        // pair construction with a named worker; copy and
+        // reassignment of the pair value.
+        valid(
+            "ਕੰਮ ਲਾਗੂ(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ c(y); } \
+             ਕੰਮ ਜੋੜੋ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; \
+             ਬਦਲ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; \
+             x = 100; ਰੱਖ d = c; c = ਬੰਦਕੰਮ(ਜੋੜੋ, 20); \
+             ਰੱਖ s = \"ਪੰਜਾਬੀ\"; \
+             ਰੱਖ e: ਬੰਦਕੰਮ<ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + y; }; \
+             ਜੇ d(2) != 22 { ਵਾਪਸ 1; } ਜੇ e(24) != 42 { ਵਾਪਸ 2; } \
+             ਵਾਪਸ ਲਾਗੂ(c, 22); }",
+        );
+        // Zero call params, unit result, nested literal,
+        // five scalar params.
+        valid(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 40; \
+             ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>() -> ਖਾਲੀ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] () { }; c(); \
+             ਰੱਖ d: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = \
+             ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨, g: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + a + b + e + f + g; }; \
+             ਵਾਪਸ d(1, 1, 0, 0, 0); }",
+        );
+        valid(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; \
+             ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { \
+             ਰੱਖ d: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [y: ਪੂਰਨ੩੨] (z: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ y + z; }; \
+             ਵਾਪਸ x + d(0); }; ਵਾਪਸ c(22); }",
+        );
+        for (bad, needle) in [
+            // No context: never guessed.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ c = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ 42; }", "never guessed"),
+            // Implicit capture: outer local unknown in body.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y + z; }; ਵਾਪਸ c(22); }", "unknown"),
+            // Unknown capture source.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c(42); }", "unknown"),
+            // Capture type mismatch with the source local.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = ਸੱਚ; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c(42); }", "type"),
+            // Capture parameter is immutable inside the body.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { x = y; ਵਾਪਸ x; }; ਵਾਪਸ c(22); }", "immutable"),
+            // Escape: result type, extern, struct field,
+            // enum payload, storage element.
+            ("ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c; }", "escape"),
+            ("ਬਾਹਰੀ ਕੰਮ f(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨; ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "extern/C closure"),
+            ("ਬਣਤਰ A { c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "unsupported type"),
+            ("ਚੋਣ A { ਕੁਝ(ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "unsupported payload"),
+            // Worker shape / unknown / shadow / interrupt.
+            ("ਕੰਮ w(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, 20); ਵਾਪਸ c(22); }", "does not match"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਅਣਜਾਣ, 20); ਵਾਪਸ c(22); }", "unknown closure worker"),
+            ("ਕੰਮ w(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ w = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, 20); ਵਾਪਸ c(22); }", "shadowed"),
+            // Call arity/type, equality, arithmetic, field,
+            // borrow, sizeof.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c(1, 2); }", "argument"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c(ਸੱਚ); }", "type"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਜੇ c == c { ਵਾਪਸ 42; } ਵਾਪਸ 0; }", "cannot be compared"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c + 1; }", "type"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c.ਖੇਤਰ; }", "type"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਰੱਖ r = &c; ਵਾਪਸ c(22); }", "type"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਆਕਾਰ(ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨); }", "no defined layout"),
+            // Indirect call inside an interrupt handler.
+            ("ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਰੱਖ z = c(22); } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "interrupt"),
+        ] {
+            reject(bad, needle);
+        }
     }
 }

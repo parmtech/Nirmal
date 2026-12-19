@@ -58,6 +58,19 @@ pub enum Ty {
     /// Lowering is a plain native code pointer: indirect call, no
     /// allocation, no dispatch table. Never null in safe code.
     FnPtr(u32),
+    /// ਬੰਦਕੰਮ<capture>(params) -> result closure value
+    /// (v0.12-39, spelling PROPOSED). Slice 1: exactly one
+    /// explicit capture, ਪੂਰਨ੩੨ or ਲਿਖਤ, copied by value at
+    /// construction (ਲਿਖਤ copies the {ptr, i32} view, not the
+    /// bytes); up to 5 scalar call params, scalar/unit
+    /// result. Packed like FnPtr with the capture first
+    /// (capture nibble 2 = ਪੂਰਨ੩੨ scalar index, 14 = ਲਿਖਤ).
+    /// Lowering is the pair {worker code pointer, capture}:
+    /// no allocation, no dispatch table. The value may live
+    /// only in locals/parameters and be called indirectly;
+    /// returning, storing in an aggregate/storage or crossing
+    /// an extern/C boundary is rejected (no escape).
+    Closure(u32),
     /// ਡੀਐਮਏ<T> (v0.6-19): buffer ownership transferred to a device.
     /// Move-only token over the same native pointer; while it lives
     /// the CPU cannot safely reuse the buffer — only
@@ -94,6 +107,7 @@ impl Ty {
             | Ty::Struct(_)
             | Ty::Enum(_)
             | Ty::FnPtr(_)
+            | Ty::Closure(_)
             | Ty::Dma(_) => return None,
         })
     }
@@ -256,6 +270,62 @@ impl Ty {
         };
         Some((params, result))
     }
+    /// Pack a closure signature (v0.12-39): one ਪੂਰਨ੩੨/ਲਿਖਤ
+    /// capture first, then <=5 scalar call params and a
+    /// scalar/unit result, in the FnPtr packing.
+    pub fn closure(capture: Ty, params: &[Ty], result: Ty) -> Option<Ty> {
+        if params.len() > 5 {
+            return None;
+        }
+        let capture_idx = match capture {
+            Ty::I32 => 2,
+            Ty::Text => 14,
+            _ => return None,
+        };
+        let count = params.len() + 1;
+        let mut code = count as u32 | capture_idx << 3;
+        for (i, param) in params.iter().enumerate() {
+            let idx = Self::SCALARS.iter().position(|t| t == param)? as u32;
+            code |= idx << (7 + 4 * i);
+        }
+        let result_idx = if result == Ty::Unit {
+            15
+        } else {
+            Self::SCALARS.iter().position(|t| *t == result)? as u32
+        };
+        code |= result_idx << (3 + 4 * count);
+        Some(Ty::Closure(code))
+    }
+    /// (capture, call params, result) of a Closure type; a
+    /// packed code `closure` could never produce is `None`,
+    /// never a panic (crafted AST fails as data).
+    pub fn closure_sig(self) -> Option<(Ty, Vec<Ty>, Ty)> {
+        let Ty::Closure(code) = self else { return None };
+        let count = (code & 0b111) as usize;
+        if count == 0 || count > 6 || code >> (7 + 4 * count) != 0 {
+            return None;
+        }
+        let capture = match (code >> 3) & 0xf {
+            2 => Ty::I32,
+            14 => Ty::Text,
+            _ => return None,
+        };
+        let mut params = Vec::with_capacity(count - 1);
+        for i in 1..count {
+            let idx = ((code >> (3 + 4 * i)) & 0xf) as usize;
+            params.push(*Self::SCALARS.get(idx)?);
+        }
+        let result_idx = ((code >> (3 + 4 * count)) & 0xf) as usize;
+        let result = if result_idx == 15 {
+            Ty::Unit
+        } else {
+            *Self::SCALARS.get(result_idx)?
+        };
+        Some((capture, params, result))
+    }
+    pub fn is_closure(self) -> bool {
+        matches!(self, Ty::Closure(_))
+    }
     /// Whether this type value is one the parser can produce:
     /// every packed scalar index names a scalar and every FnPtr
     /// code is canonical. Struct/Enum indexes are module-relative,
@@ -271,6 +341,7 @@ impl Ty {
                 (i as usize) <= Self::SCALARS.len() || (100..=355).contains(&i)
             }
             Ty::FnPtr(_) => self.fn_sig().is_some(),
+            Ty::Closure(_) => self.closure_sig().is_some(),
             _ => true,
         }
     }
@@ -292,6 +363,15 @@ impl Ty {
         if let Some((params, result)) = self.fn_sig() {
             let params: Vec<String> = params.iter().map(|t| t.spelling()).collect();
             return format!("ਕੰਮਪਤਾ({}) -> {}", params.join(", "), result.spelling());
+        }
+        if let Some((capture, params, result)) = self.closure_sig() {
+            let params: Vec<String> = params.iter().map(|t| t.spelling()).collect();
+            return format!(
+                "ਬੰਦਕੰਮ<{}>({}) -> {}",
+                capture.spelling(),
+                params.join(", "),
+                result.spelling()
+            );
         }
         if let Some(inner) = self.dma_inner() {
             return format!("ਡੀਐਮਏ<{}>", inner.spelling());
@@ -334,6 +414,7 @@ impl Ty {
             | Ty::Struct(_)
             | Ty::Enum(_)
             | Ty::FnPtr(_)
+            | Ty::Closure(_)
             // Valid packed types return above; this arm is only a
             // panic-free fallback if that ever stops being true.
             | Ty::Dma(_) => "ਅਵੈਧਕਿਸਮ",
@@ -389,6 +470,16 @@ pub enum Expr {
     QualifiedCall(String, String, Vec<Expr>, usize),
     Bool(bool),
     Text(String),
+    /// ਬੰਦਕੰਮ(worker, capture) closure pair construction
+    /// (v0.12-39, spelling PROPOSED): a bare named worker
+    /// whose first parameter is the capture, paired with the
+    /// by-value capture expression. The anonymous literal
+    /// ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ... }
+    /// desugars at parse time to this node plus a lifted
+    /// top-level worker, so no implicit capture can occur:
+    /// any other outer local is simply unknown in the body.
+    /// The closure type comes from context, never guessed.
+    ClosurePair(String, Box<Expr>, usize),
     /// Name/call/index carry the byte offset of the name (diagnostic span).
     Name(String, usize),
     Index(String, Box<Expr>, usize),
@@ -820,6 +911,7 @@ fn reserved(word: &str) -> bool {
             | "ਪੱਕਾ"
             | "ਕੰਮਪਤਾ"
             | "ਕਾਰਜਪਤਾ"
+            | "ਬੰਦਕੰਮ"
             | "ਤਰਕ"
             | "ਲਿਖਤ"
             | "ਖਾਲੀ"
@@ -904,6 +996,12 @@ struct Parser {
     /// Ordinary function names, for generic/ordinary collision.
     fn_names: Vec<String>,
     qualified_uses: bool,
+    /// Closure literal nesting/total limits (v0.12-39):
+    /// stmt() resets expression depth, so literal nesting
+    /// needs its own counter; the total cap matches the
+    /// self-hosted emitter's rewrite-pass cap.
+    closure_nesting: usize,
+    closure_count: usize,
 }
 impl Parser {
     fn peek(&self) -> Option<&Kind> {
@@ -1252,6 +1350,33 @@ impl Parser {
             };
             return Ty::fn_ptr(&params, result).ok_or_else(|| {
                 self.err("function pointer signature must be scalar params (<=6) and scalar/unit result in this subset")
+            });
+        }
+        if self.eat("ਬੰਦਕੰਮ") {
+            // ਬੰਦਕੰਮ<capture>(params) -> result (v0.12-39,
+            // spelling PROPOSED): one ਪੂਰਨ੩੨/ਲਿਖਤ capture,
+            // scalar call params, scalar/unit result.
+            self.need("<")?;
+            let capture = self.ty_at(depth + 1)?;
+            self.need_gt()?;
+            self.need("(")?;
+            let mut params = Vec::new();
+            if !self.at(")") {
+                loop {
+                    params.push(self.ty_at(depth + 1)?);
+                    if !self.eat(",") {
+                        break;
+                    }
+                }
+            }
+            self.need(")")?;
+            let result = if self.eat("->") {
+                self.ty_at(depth + 1)?
+            } else {
+                Ty::Unit
+            };
+            return Ty::closure(capture, &params, result).ok_or_else(|| {
+                self.err("closure type must be ਬੰਦਕੰਮ<ਪੂਰਨ੩੨ or ਲਿਖਤ>(scalar params <=5) -> scalar/unit in this subset (v0.12-39)")
             });
         }
         // Gurmukhi and ASCII width spellings resolve to the same primitive.
@@ -2277,6 +2402,102 @@ impl Parser {
         self.need(";")?;
         Ok(stmt)
     }
+    /// Closure construction (v0.12-39, spelling PROPOSED):
+    /// ਬੰਦਕੰਮ(worker, capture) pairs a bare named worker with
+    /// a by-value capture; the anonymous literal
+    /// ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { body }
+    /// lifts the body to a top-level worker whose first
+    /// parameter is the explicit capture. Capture list is
+    /// explicit and exactly one; borrow capture, implicit
+    /// capture and multi-capture are rejected, never guessed.
+    fn closure_expr(&mut self, d: usize) -> Result<(Expr, usize), String> {
+        let span = self.t.get(self.pos).map_or(self.end, |t| t.start);
+        self.need("ਬੰਦਕੰਮ")?;
+        if self.eat("(") {
+            let worker = self.name()?;
+            self.need(",")?;
+            let (capture, h) = self.expression(0, d + 1)?;
+            self.need(")")?;
+            return Ok((Expr::ClosurePair(worker, Box::new(capture), span), h + 1));
+        }
+        self.need("[")?;
+        let (capture_name, capture_span) = self.name_span()?;
+        self.need(":")?;
+        let capture_ty = self.ty()?;
+        self.need("]")?;
+        self.need("(")?;
+        let mut params: Vec<(String, Ty)> = Vec::new();
+        if !self.at(")") {
+            loop {
+                let n = self.name()?;
+                self.need(":")?;
+                params.push((n, self.ty()?));
+                if !self.eat(",") {
+                    break;
+                }
+            }
+        }
+        self.need(")")?;
+        let result = if self.eat("->") { self.ty()? } else { Ty::Unit };
+        let param_tys: Vec<Ty> = params.iter().map(|(_, t)| *t).collect();
+        if Ty::closure(capture_ty, &param_tys, result).is_none() {
+            return Err(self.err(
+                "closure literal must capture one ਪੂਰਨ੩੨/ਲਿਖਤ by value with scalar params (<=5) and scalar/unit result in this subset (v0.12-39)",
+            ));
+        }
+        if params.iter().any(|(n, _)| *n == capture_name)
+            || params
+                .iter()
+                .enumerate()
+                .any(|(i, (n, _))| params[..i].iter().any(|(m, _)| m == n))
+        {
+            return Err(self.err("duplicate closure capture/parameter name"));
+        }
+        self.closure_count += 1;
+        if self.closure_count > 256 {
+            return Err(self.err("closure literal limit (256)"));
+        }
+        self.closure_nesting += 1;
+        if self.closure_nesting > 32 {
+            self.closure_nesting -= 1;
+            return Err(self.err("closure literal nesting limit (32)"));
+        }
+        let body = self.block(0);
+        self.closure_nesting -= 1;
+        let body = body?;
+        // Unspellable lifted name; the substitution spellings
+        // keep one literal span distinct per generic
+        // instantiation that re-parses it.
+        let mut lifted = format!("ਬੰਦਕੰਮ#{span}");
+        if !self.subst.is_empty() {
+            let args: Vec<String> = self
+                .subst
+                .iter()
+                .map(|(_, ty)| self.ty_spelling_named(*ty))
+                .collect();
+            lifted = format!("{lifted}<{}>", args.join(","));
+        }
+        let mut worker_params = vec![(capture_name.clone(), capture_ty)];
+        worker_params.extend(params);
+        self.instantiations.push(Function {
+            name: lifted.clone(),
+            public: false,
+            interrupt: false,
+            drop_for: None,
+            extern_decl: false,
+            params: worker_params,
+            result,
+            body,
+        });
+        Ok((
+            Expr::ClosurePair(
+                lifted,
+                Box::new(Expr::Name(capture_name, capture_span)),
+                span,
+            ),
+            1,
+        ))
+    }
     fn expr(&mut self, min: u8, d: usize) -> Result<Expr, String> {
         self.expression(min, d).map(|(expr, _)| expr)
     }
@@ -2336,6 +2557,10 @@ impl Parser {
             let text = text.clone();
             self.pos += 1;
             Expr::Text(text)
+        } else if self.at("ਬੰਦਕੰਮ") {
+            let (e, h) = self.closure_expr(d)?;
+            height = h;
+            e
         } else {
             // Intrinsic names (ਜਾਂਚਬਦਲੀ, v0.6 hardware) and atomic
             // order names are reserved so users cannot declare
@@ -2830,6 +3055,8 @@ pub fn parse_module_seeded(
         in_progress: Vec::new(),
         fn_names: Vec::new(),
         qualified_uses: false,
+        closure_nesting: 0,
+        closure_count: 0,
     };
     let mut storage = Vec::new();
     let mut functions = Vec::new();
@@ -3319,6 +3546,56 @@ mod tests {
                 assert!(ty.is_valid());
                 assert_eq!(ty.fn_sig().unwrap(), (params.clone(), result));
             }
+        }
+    }
+    #[test]
+    fn v01239_closure_type_and_literal() {
+        // Packed closure type: capture first, spelling round
+        // trip, invalid codes fail as data.
+        let ty = Ty::closure(Ty::I32, &[Ty::I32], Ty::I32).unwrap();
+        assert_eq!(
+            ty.closure_sig(),
+            Some((Ty::I32, vec![Ty::I32], Ty::I32))
+        );
+        assert_eq!(ty.spelling(), "ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨");
+        assert!(Ty::closure(Ty::Text, &[], Ty::Unit).is_some());
+        for bad in [
+            Ty::closure(Ty::Bool, &[], Ty::Unit),
+            Ty::closure(Ty::I64, &[], Ty::Unit),
+            Ty::closure(Ty::I32, &[Ty::Text], Ty::Unit),
+            Ty::closure(Ty::I32, &[], Ty::Text),
+            Ty::closure(Ty::I32, &[Ty::I32; 6], Ty::Unit),
+        ] {
+            assert!(bad.is_none());
+        }
+        for code in [0u32, 7, 8, 0b1111, u32::MAX] {
+            let crafted = Ty::Closure(code);
+            if crafted.closure_sig().is_none() {
+                assert!(!crafted.is_valid(), "{crafted:?}");
+                assert!(crafted.spelling().contains("ਅਵੈਧਕਿਸਮ"));
+            }
+        }
+        // Literal lifts to a worker; pair form stays a pair.
+        let m = parse_module(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; \
+             ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = \
+             ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; \
+             ਵਾਪਸ c(22); }",
+        )
+        .unwrap();
+        assert_eq!(m.functions.len(), 2);
+        assert!(m.functions[1].name.starts_with("ਬੰਦਕੰਮ#"));
+        assert_eq!(m.functions[1].params.len(), 2);
+        for bad in [
+            // Two captures / borrow capture / no capture list.
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਬਦਲ y = 2; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>() -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨] () -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }; }",
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>() -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: &ਪੂਰਨ੩੨] () -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }; }",
+            "ਕੰਮ f() { ਰੱਖ c: ਬੰਦਕੰਮ<ਤਰਕ>() -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਅਣਜਾਣ, ਸੱਚ); }",
+            "ਕੰਮ ਬੰਦਕੰਮ() {}",
+            "ਕੰਮ f(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਲਿਖਤ) -> ਪੂਰਨ੩੨) {}",
+            "ਕੰਮ f(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) {}",
+        ] {
+            assert!(parse_module(bad).is_err(), "{bad}");
         }
     }
     #[test]

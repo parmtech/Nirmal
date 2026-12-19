@@ -5,6 +5,26 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Closures slice 1 (v0.12-39, CI pending): anonymous
+  literal `ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ... }`
+  (spelling PROPOSED) with one explicit capture copied
+  by value (`ਪੂਰਨ੩੨`, or `ਲਿਖਤ` view copy — bytes are
+  not copied), stored in the closure value type
+  `ਬੰਦਕੰਮ<capture>(params) -> result` (up to five scalar
+  call parameters, scalar/`ਖਾਲੀ` result), plus explicit
+  pair construction `ਬੰਦਕੰਮ(worker, capture)`; the value
+  is the pair {worker code pointer, capture}, called
+  indirectly capture-first, no allocation. Closure
+  values live only in locals/parameters: returning,
+  extern/C boundary, struct field, enum payload,
+  storage, borrow, `ਆਕਾਰ` and interrupt-context indirect
+  calls fail closed; no implicit or borrow capture.
+  Checker, LLVM lowering and self-hosted emitter parity
+  (fixture `closure.nirmal` exit 42, differential
+  `closure-*` accept/reject cases). Multi-capture,
+  other capture types, escaping closures, generic/
+  cross-module closure, C ABI and native parity not
+  claimed. See `docs/CLOSURES.md`.
 - Pointer cast + resizing struct/text Vec (v0.12-38, CI
   pending): `ਜਾਂਚਬਦਲੀ` (alias `ਪਰਖਬਦਲੀ`) gains the
   pointer form — exclusive raw pointer <-> exclusive
