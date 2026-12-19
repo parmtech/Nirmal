@@ -5,6 +5,18 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Owned text capture spawn `ਸੌਂਪਚਲਾਓਲਿਖਤ(ਕੰਮ, text)`
+  (alias `ਮੁੱਲਚਲਾਓਲਿਖਤ`, spellings PROPOSED): one
+  owned `ਲਿਖਤ` byte copy heap-boxed (i32 length +
+  bytes), trampoline builds a view over the box,
+  calls the `ਕੰਮ(ਲਿਖਤ) -> ਖਾਲੀ/ਪੂਰਨ੩੨` worker and
+  frees the box exactly once after it returns;
+  checker fail-closed mirroring v0.12-22/32 plus a
+  transitive no-escape scan (no storage/dereference
+  write, no extern/unknown/indirect callee in the
+  worker closure, destructors included), emitter
+  parity (v0.12-37); closures, owned ref/raw/struct/
+  droppable transfer and native parity not claimed.
 - Raw pointer extension (v0.12-36, CI pending): `*T` /
   `*ਬਦਲ T` inner types widen from scalar-only to also
   accept ਲਿਖਤ and a plain ਬਣਤਰ (non-droppable,

@@ -177,7 +177,92 @@ transitive interrupt-context ban stays checker-enforced
 (stage0), the emitter rejects direct use in a handler.
 Native backend parity not claimed.
 
-Not claimed: closures, five or more captures, text/ref/
+## Owned text capture spawn (v0.12-37)
+
+`ਸੌਂਪਚਲਾਓਲਿਖਤ(ਕੰਮ, text)` (alias `ਮੁੱਲਚਲਾਓਲਿਖਤ`,
+spellings PROPOSED) spawns a local
+`ਕੰਮ(ਲਿਖਤ) -> ਖਾਲੀ/ਪੂਰਨ੩੨` handing it one owned copy
+of the text bytes. The spawner evaluates the `ਲਿਖਤ`
+view and copies its bytes into one fresh `malloc` box
+(i32 byte length at offset 0, bytes at offset 8, so
+empty text still gets an 8-byte box) whose pointer is
+the pthread argument; a generated per-worker
+trampoline builds a `ਲਿਖਤ` view over the box bytes,
+calls the worker, and frees the box exactly once
+after the worker returns — unlike the i32 box, whose
+captures are loaded out before the call, because the
+view points into the box for the whole call. The box
+is therefore freed exactly once whether or not the
+handle is ever joined, and the spawner's own bytes are
+never shared with the thread. A forged view (negative
+length, or null with nonzero length) traps before any
+allocation; allocation failure traps before any spawn;
+`pthread_create` failure frees the box and then traps,
+like plain spawn's creation-failure trap — no silent
+dead handle, no leaked or double-freed box. A
+`ਪੂਰਨ੩੨` worker result rides back sign-extended as the
+pthread return pointer; join discards it, as for the
+other forms.
+
+A `ਲਿਖਤ` view can in general escape — be returned,
+stored in text storage or a struct field — so the
+checker fails closed on escape, mirroring
+v0.12-22/32: bare local function name only, unknown/
+interrupt/extern targets rejected, exactly one `ਲਿਖਤ`
+parameter and a `ਖਾਲੀ`/`ਪੂਰਨ੩੨` result (a `ਲਿਖਤ`
+result could return the view itself past the free),
+the capture itself must be `ਲਿਖਤ`, banned in interrupt
+context directly and transitively (the box allocation
+must never run in a handler), and a function may not
+be both partition-spawned (`ਵੰਡਚਲਾਓ`) and
+value-spawned in any form or either order. On top of
+that, neither the worker nor any local function it
+transitively calls — `ਸਫਾਈ` destructor bodies of
+droppable structs it constructs included — may write
+storage, write through a dereference, or call an
+extern/unknown/indirect target whose body could
+retain the view past the free. Atomic storage ops
+stay allowed (they copy scalar data out), ordinary
+read-only helpers are fine, and a nested text spawn
+copies the bytes again. A user function named
+`ਸੌਂਪਚਲਾਓਲਿਖਤ` wins over the builtin, per spelling.
+The threaded-module atomic-only storage rule applies
+unchanged; directly calling a text-spawned function
+is an ordinary call.
+
+Evidence: `compiler/tests/fixtures/text-spawn.nirmal`
+exit 42 at -O0/-O2 in CI (empty, multilingual
+`ਪੰਜਾਬੀ-हिन्दी-中文-😀` and 200-byte texts; the worker
+sums byte length, character count and every byte into
+atomic cells, so a truncated or mangled copy changes
+the cells — alias `ਮੁੱਲਚਲਾਓਲਿਖਤ`, `ਪੂਰਨ੩੨`-result
+worker, direct call), checker unit test
+`v01237_text_capture_spawn` (positive + negatives
+above, including transitive storage-write, destructor,
+dereference-write, extern and indirect-callee escape
+rejects), LLVM IR unit test
+`v01237_text_spawn_boxing_and_trampoline` (box layout,
+forged-view trap, memcpy copy, one trampoline per
+worker, free-after-worker-call ordering, exactly-once
+free sites). Selfhost emitter parity claimed:
+`emitter.nirmal` lowers both spellings the same way
+(capture evaluated in the spawner, boxed with the
+byte copy, `@textspawnN` trampoline emitted once per
+worker freeing the box after the worker returns,
+allocation/creation failure traps with the box freed
+on the creation-failure path) with the worker-shape,
+interrupt/extern-target, local-shadow, namesake,
+partition-mixing and threaded-storage rejections
+above, and the differential run matches the fixture
+and the synthetic text-spawn cases with
+`known_gap=0 mismatch=0` (KNOWN_GAPS empty); the
+transitive interrupt-context ban and the transitive
+no-escape scan stay checker-enforced (stage0), the
+emitter rejects direct use in a handler and direct
+plain-storage writes under the threaded rule. Native
+backend parity not claimed.
+
+Not claimed: closures, five or more captures, ref/
 raw/struct/droppable owned transfer to threads, guard
 objects with automatic release, generic channel element
 types, cancellation. Plain spawn still takes a

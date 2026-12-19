@@ -254,7 +254,35 @@ pub(crate) fn is_join(name: &str) -> bool {
 /// handle, no leaked or double-freed box. Every other
 /// capture kind (text/ref/raw/struct/droppable/bool) and
 /// every other arity stays rejected (fail closed);
-/// closures and owned text/ref transfer are NOT claimed.
+/// closures and owned ref transfer are NOT claimed.
+///
+/// Owned text capture form (v0.12-37), spellings
+/// PROPOSED: ਸੌਂਪਚਲਾਓਲਿਖਤ(ਕੰਮ, text) (alias
+/// ਮੁੱਲਚਲਾਓਲਿਖਤ) spawns ਕੰਮ(ਲਿਖਤ) handing it one owned
+/// copy of the text bytes. The spawner evaluates the
+/// ਲਿਖਤ view, copies its bytes into one fresh malloc
+/// box (i32 byte length at offset 0, bytes at offset
+/// 8) and passes the box pointer as the pthread
+/// argument; the generated trampoline builds a ਲਿਖਤ
+/// view over the box bytes, calls the worker, and
+/// frees the box exactly once after the worker returns
+/// (unlike the i32 box, whose captures are loaded out
+/// before the call) — so the view is valid for the
+/// whole worker call whether or not the handle is
+/// ever joined, and the spawner's own bytes are never
+/// shared with the thread. Allocation failure traps
+/// before any spawn; pthread_create failure frees the
+/// box then traps. A ਲਿਖਤ view can in general escape
+/// (returned, stored in text storage or a struct
+/// field), so the checker fails closed on escape: the
+/// worker must return ਖਾਲੀ/ਪੂਰਨ੩੨, and neither it nor
+/// any local function it transitively calls (destructor
+/// bodies included) may write storage, write through
+/// a dereference, or call an extern/unknown/indirect
+/// target whose body could retain the view. Atomic
+/// storage ops stay allowed (they copy scalar data
+/// out); a nested text spawn copies again. Closures
+/// are NOT claimed.
 pub(crate) fn is_value_spawn(name: &str) -> bool {
     matches!(
         name,
@@ -266,11 +294,18 @@ pub(crate) fn is_value_spawn(name: &str) -> bool {
             | "ਮੁੱਲਚਲਾਓ੩"
             | "ਸੌਂਪਚਲਾਓ੪"
             | "ਮੁੱਲਚਲਾਓ੪"
+            | "ਸੌਂਪਚਲਾਓਲਿਖਤ"
+            | "ਮੁੱਲਚਲਾਓਲਿਖਤ"
     )
 }
 /// Two-capture spelling of the value spawn above.
 pub(crate) fn is_pair_spawn(name: &str) -> bool {
     matches!(name, "ਸੌਂਪਚਲਾਓ੨" | "ਮੁੱਲਚਲਾਓ੨")
+}
+/// Owned-text-capture spelling of the value spawn
+/// above (v0.12-37): one ਲਿਖਤ capture, heap-boxed.
+pub(crate) fn is_text_spawn(name: &str) -> bool {
+    matches!(name, "ਸੌਂਪਚਲਾਓਲਿਖਤ" | "ਮੁੱਲਚਲਾਓਲਿਖਤ")
 }
 /// Capture count a value-spawn spelling hands over
 /// (1/2 register-packed, 3/4 heap-boxed; v0.12-32).
@@ -433,6 +468,376 @@ pub(crate) fn value_spawn_targets(functions: &[Function]) -> Vec<String> {
         }
     }
     out
+}
+
+/// Escape scan for the owned-text spawn worker
+/// (v0.12-37). The trampoline frees the text box as
+/// soon as the worker returns, so the ਲਿਖਤ view it
+/// receives must not outlive the call. A view can
+/// escape by being returned (the worker shape already
+/// requires ਖਾਲੀ/ਪੂਰਨ੩੨), stored into storage, written
+/// through a dereference, or handed to a body the
+/// checker cannot see (extern/unknown/indirect call)
+/// that might retain it. Fail closed: walk the worker
+/// and every local function it transitively calls —
+/// ਸਫਾਈ destructor bodies of droppable structs it
+/// constructs included — and reject any storage write,
+/// dereference write, interrupt/extern callee, or call
+/// that resolves to neither a checked local function
+/// nor a known intrinsic. Intrinsics copy data out
+/// synchronously (atomics, IO, nested spawns copy
+/// again); none retains a view.
+fn text_worker_no_escape(
+    signatures: &HashMap<&str, &Function>,
+    structs: &[StructDecl],
+    worker: &Function,
+    span: usize,
+) -> Result<(), String> {
+    fn intrinsic(name: &str) -> bool {
+        is_spawn(name)
+            || is_join(name)
+            || is_value_spawn(name)
+            || is_partition_spawn(name)
+            || is_prefetch(name)
+            || is_spin_hint(name)
+            || is_lock_op(name)
+            || is_alloc(name)
+            || is_quota_alloc(name)
+            || is_free(name)
+            || is_dma_transfer(name)
+            || is_dma_complete(name)
+            || is_checked_conversion(name)
+            || minmax(name).is_some()
+            || hardware(name).is_some()
+            || builtin(name, &[], false).is_some()
+    }
+    struct Scan<'a> {
+        signatures: &'a HashMap<&'a str, &'a Function>,
+        structs: &'a [StructDecl],
+        worker: &'a str,
+        span: usize,
+        seen: Vec<&'a str>,
+        current: Vec<&'a str>,
+    }
+    impl<'a> Scan<'a> {
+        fn err(&self, what: String) -> String {
+            format!(
+                "text-spawned function '{}' {what}: the owned ਲਿਖਤ view is freed when the worker returns and must not escape (v0.12-37) at byte {}",
+                self.worker, self.span
+            )
+        }
+        fn visit(&mut self, f: &'a Function) -> Result<(), String> {
+            if self.seen.contains(&f.name.as_str()) {
+                return Ok(());
+            }
+            self.seen.push(f.name.as_str());
+            self.current.push(f.name.as_str());
+            let mut result = Ok(());
+            for stmt in &f.body {
+                result = self.stmt(stmt);
+                if result.is_err() {
+                    break;
+                }
+            }
+            self.current.pop();
+            result
+        }
+        fn callee(&mut self, name: &str) -> Result<(), String> {
+            // Bare names resolve in the caller's module,
+            // exactly as at ordinary call sites.
+            let qualified = self
+                .current
+                .last()
+                .copied()
+                .unwrap_or(self.worker)
+                .rsplit_once("::")
+                .map(|(module, _)| format!("{module}::{name}"));
+            let found = self.signatures.get(name).copied().or_else(|| {
+                qualified
+                    .as_deref()
+                    .and_then(|q| self.signatures.get(q).copied())
+            });
+            match found {
+                Some(f) if f.extern_decl => Err(self.err(format!(
+                    "calls extern declaration '{}', whose body could retain the view",
+                    f.name
+                ))),
+                Some(f) if f.interrupt => Err(self.err(format!(
+                    "calls interrupt handler '{}'",
+                    f.name
+                ))),
+                Some(f) => self.visit(f),
+                None if intrinsic(name) => Ok(()),
+                None => Err(self.err(format!(
+                    "calls unknown or indirect target '{name}', whose body could retain the view"
+                ))),
+            }
+        }
+        fn expr(&mut self, expr: &Expr) -> Result<(), String> {
+            match expr {
+                Expr::Call(name, args, _) => {
+                    for a in args {
+                        self.expr(a)?;
+                    }
+                    self.callee(name)
+                }
+                Expr::QualifiedCall(module, name, args, _) => {
+                    for a in args {
+                        self.expr(a)?;
+                    }
+                    let qualified = format!("{module}::{name}");
+                    match self.signatures.get(qualified.as_str()).copied() {
+                        Some(f) if !f.extern_decl && !f.interrupt => self.visit(f),
+                        _ => Err(self.err(format!(
+                            "calls qualified target '{qualified}', whose body could retain the view"
+                        ))),
+                    }
+                }
+                Expr::StructLit(name, inits) => {
+                    for (_, e) in inits {
+                        self.expr(e)?;
+                    }
+                    // A droppable owner runs its ਸਫਾਈ
+                    // destructor at scope exit, still
+                    // inside the worker call; scan it too.
+                    if let Some((index, _)) = self
+                        .structs
+                        .iter()
+                        .enumerate()
+                        .find(|(_, d)| &d.name == name && d.has_drop)
+                    {
+                        let drop_fn = self
+                            .signatures
+                            .values()
+                            .find(|f| f.drop_for == Some(index as u8))
+                            .copied();
+                        match drop_fn {
+                            Some(f) => self.visit(f)?,
+                            None => {
+                                return Err(self.err(format!(
+                                    "constructs droppable struct '{name}' with no checked destructor"
+                                )))
+                            }
+                        }
+                    }
+                    Ok(())
+                }
+                Expr::Index(_, i, _) => self.expr(i),
+                Expr::Unary(_, a) => self.expr(a),
+                Expr::Binary(_, l, r) => {
+                    self.expr(l)?;
+                    self.expr(r)
+                }
+                Expr::Variant(_, _, payload) => match payload {
+                    Some(e) => self.expr(e),
+                    None => Ok(()),
+                },
+                Expr::Field(base, _) => self.expr(base),
+                _ => Ok(()),
+            }
+        }
+        fn stmt(&mut self, stmt: &Stmt) -> Result<(), String> {
+            match stmt {
+                Stmt::Store(name, i, v, _) => {
+                    let _ = (i, v);
+                    Err(self.err(format!(
+                        "writes storage '{name}' (transitively), where the view could outlive the box"
+                    )))
+                }
+                Stmt::DerefAssign(name, _) => Err(self.err(format!(
+                    "writes through dereference '*{name}' (transitively), where the view could outlive the box"
+                ))),
+                Stmt::Bind(_, _, _, e, _) | Stmt::Eval(e) => self.expr(e),
+                Stmt::Assign(_, e, _) => self.expr(e),
+                Stmt::FieldAssign(_, _, v) => self.expr(v),
+                Stmt::Return(e, _) => match e {
+                    Some(e) => self.expr(e),
+                    None => Ok(()),
+                },
+                Stmt::If(c, t, e) => {
+                    self.expr(c)?;
+                    for s in t.iter().chain(e) {
+                        self.stmt(s)?;
+                    }
+                    Ok(())
+                }
+                Stmt::While(c, body) => {
+                    self.expr(c)?;
+                    for s in body {
+                        self.stmt(s)?;
+                    }
+                    Ok(())
+                }
+                Stmt::Match(scrut, arms) => {
+                    self.expr(scrut)?;
+                    for (_, _, body) in arms {
+                        for s in body {
+                            self.stmt(s)?;
+                        }
+                    }
+                    Ok(())
+                }
+                Stmt::Unsafe(body) => {
+                    for s in body {
+                        self.stmt(s)?;
+                    }
+                    Ok(())
+                }
+                Stmt::Break | Stmt::Continue => Ok(()),
+            }
+        }
+    }
+    let mut scan = Scan {
+        signatures,
+        structs,
+        worker: &worker.name,
+        span,
+        seen: Vec::new(),
+        current: Vec::new(),
+    };
+    scan.visit(worker)
+}
+
+/// Module-level escape pre-scan (v0.12-37): run the
+/// no-escape scan for every shape-valid text-spawn
+/// worker before per-body checking, so an escaping
+/// worker is reported as an escape even when the
+/// threaded-storage rule would also reject its storage
+/// write. Shape/arity/namesake errors stay with the
+/// per-call checker; this only scans workers that
+/// already have the exact (ਲਿਖਤ) -> ਖਾਲੀ/ਪੂਰਨ੩੨ shape.
+fn text_spawn_escape_check(
+    functions: &[Function],
+    signatures: &HashMap<&str, &Function>,
+    structs: &[StructDecl],
+) -> Result<(), String> {
+    fn walk_expr(
+        expr: &Expr,
+        caller: &str,
+        shadowed: &[&str],
+        signatures: &HashMap<&str, &Function>,
+        structs: &[StructDecl],
+    ) -> Result<(), String> {
+        match expr {
+            Expr::Call(name, args, span) => {
+                if is_text_spawn(name) && !shadowed.contains(&name.as_str()) {
+                    if let Some(Expr::Name(target, _)) = args.first() {
+                        let qualified = caller
+                            .rsplit_once("::")
+                            .map(|(module, _)| format!("{module}::{target}"));
+                        let worker = signatures.get(target.as_str()).copied().or_else(|| {
+                            qualified
+                                .as_deref()
+                                .and_then(|q| signatures.get(q).copied())
+                        });
+                        if let Some(f) = worker {
+                            if !f.extern_decl
+                                && !f.interrupt
+                                && f.params.len() == 1
+                                && f.params[0].1 == Ty::Text
+                                && matches!(f.result, Ty::Unit | Ty::I32)
+                            {
+                                text_worker_no_escape(signatures, structs, f, *span)?;
+                            }
+                        }
+                    }
+                }
+                for a in args {
+                    walk_expr(a, caller, shadowed, signatures, structs)?;
+                }
+                Ok(())
+            }
+            Expr::Index(_, i, _) => walk_expr(i, caller, shadowed, signatures, structs),
+            Expr::Unary(_, a) => walk_expr(a, caller, shadowed, signatures, structs),
+            Expr::Binary(_, l, r) => {
+                walk_expr(l, caller, shadowed, signatures, structs)?;
+                walk_expr(r, caller, shadowed, signatures, structs)
+            }
+            Expr::Variant(_, _, payload) => match payload {
+                Some(e) => walk_expr(e, caller, shadowed, signatures, structs),
+                None => Ok(()),
+            },
+            Expr::StructLit(_, inits) => {
+                for (_, e) in inits {
+                    walk_expr(e, caller, shadowed, signatures, structs)?;
+                }
+                Ok(())
+            }
+            Expr::Field(base, _) => walk_expr(base, caller, shadowed, signatures, structs),
+            Expr::QualifiedCall(_, _, args, _) => {
+                for a in args {
+                    walk_expr(a, caller, shadowed, signatures, structs)?;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+    fn walk_stmt(
+        stmt: &Stmt,
+        caller: &str,
+        shadowed: &[&str],
+        signatures: &HashMap<&str, &Function>,
+        structs: &[StructDecl],
+    ) -> Result<(), String> {
+        match stmt {
+            Stmt::Bind(_, _, _, e, _) | Stmt::Eval(e) => {
+                walk_expr(e, caller, shadowed, signatures, structs)
+            }
+            Stmt::Assign(_, e, _) => walk_expr(e, caller, shadowed, signatures, structs),
+            Stmt::Store(_, i, v, _) => {
+                walk_expr(i, caller, shadowed, signatures, structs)?;
+                walk_expr(v, caller, shadowed, signatures, structs)
+            }
+            Stmt::DerefAssign(_, v) => walk_expr(v, caller, shadowed, signatures, structs),
+            Stmt::FieldAssign(_, _, v) => walk_expr(v, caller, shadowed, signatures, structs),
+            Stmt::Return(e, _) => match e {
+                Some(e) => walk_expr(e, caller, shadowed, signatures, structs),
+                None => Ok(()),
+            },
+            Stmt::If(c, t, e) => {
+                walk_expr(c, caller, shadowed, signatures, structs)?;
+                for s in t.iter().chain(e) {
+                    walk_stmt(s, caller, shadowed, signatures, structs)?;
+                }
+                Ok(())
+            }
+            Stmt::While(c, body) => {
+                walk_expr(c, caller, shadowed, signatures, structs)?;
+                for s in body {
+                    walk_stmt(s, caller, shadowed, signatures, structs)?;
+                }
+                Ok(())
+            }
+            Stmt::Match(scrut, arms) => {
+                walk_expr(scrut, caller, shadowed, signatures, structs)?;
+                for (_, _, body) in arms {
+                    for s in body {
+                        walk_stmt(s, caller, shadowed, signatures, structs)?;
+                    }
+                }
+                Ok(())
+            }
+            Stmt::Unsafe(body) => {
+                for s in body {
+                    walk_stmt(s, caller, shadowed, signatures, structs)?;
+                }
+                Ok(())
+            }
+            Stmt::Break | Stmt::Continue => Ok(()),
+        }
+    }
+    let shadowed: Vec<&str> = functions
+        .iter()
+        .map(|f| f.name.rsplit("::").next().unwrap_or(&f.name))
+        .filter(|name| is_text_spawn(name))
+        .collect();
+    for f in functions {
+        for stmt in &f.body {
+            walk_stmt(stmt, &f.name, &shadowed, signatures, structs)?;
+        }
+    }
+    Ok(())
 }
 
 /// Partitioned spawns in a module: function name -> literal ids.
@@ -1325,10 +1730,11 @@ pub fn check_module(
     for target in value_spawn_targets(functions) {
         if partitioned.contains_key(&target) {
             return Err(format!(
-                "'{target}' is both partition-spawned (ਵੰਡਚਲਾਓ) and value-spawned (ਸੌਂਪਚਲਾਓ/ਸੌਂਪਚਲਾਓ੨/ਸੌਂਪਚਲਾਓ੩/ਸੌਂਪਚਲਾਓ੪): the masked-partition proof needs literal distinct ids, an arbitrary runtime capture cannot promise disjoint partitions (v0.12-22)"
+                "'{target}' is both partition-spawned (ਵੰਡਚਲਾਓ) and value-spawned (ਸੌਂਪਚਲਾਓ/ਸੌਂਪਚਲਾਓ੨/ਸੌਂਪਚਲਾਓ੩/ਸੌਂਪਚਲਾਓ੪/ਸੌਂਪਚਲਾਓਲਿਖਤ): the masked-partition proof needs literal distinct ids, an arbitrary runtime capture cannot promise disjoint partitions (v0.12-22)"
             ));
         }
     }
+    text_spawn_escape_check(functions, &signatures, structs)?;
     check_interrupt_contexts(functions, structs)?;
     for f in functions {
         if f.extern_decl {
@@ -3008,13 +3414,18 @@ impl<'a> Body<'a> {
                     // capture by value (v0.12-22);
                     // ਸੌਂਪਚਲਾਓ੨(ਕੰਮ, a, b): two (v0.12-27);
                     // ਸੌਂਪਚਲਾਓ੩/ਸੌਂਪਚਲਾਓ੪: three/four
-                    // heap-boxed (v0.12-32).
+                    // heap-boxed (v0.12-32);
+                    // ਸੌਂਪਚਲਾਓਲਿਖਤ(ਕੰਮ, text): one owned
+                    // ਲਿਖਤ copy, heap-boxed (v0.12-37).
                     // Bare local function, exactly as many
-                    // ਪੂਰਨ੩੨ parameters as captures,
-                    // ਖਾਲੀ/ਪੂਰਨ੩੨ result; each capture itself
-                    // must be ਪੂਰਨ੩੨ — a text view, reference,
-                    // raw pointer or droppable value crossing
-                    // threads is rejected, never guessed.
+                    // parameters as captures of the
+                    // spelling's capture type, ਖਾਲੀ/ਪੂਰਨ੩੨
+                    // result; a capture of any other kind
+                    // (reference/raw/droppable, or text in
+                    // an i32 form) crossing threads is
+                    // rejected, never guessed. The text
+                    // worker additionally passes the
+                    // no-escape scan above.
                     let captures = value_spawn_captures(name);
                     if args.len() != captures + 1 {
                         return Err(format!(
@@ -3053,6 +3464,31 @@ impl<'a> Body<'a> {
                         return Err(format!(
                             "interrupt handler '{target}' cannot be spawned as a thread (v0.6-15) at byte {span}"
                         ));
+                    }
+                    if is_text_spawn(name) {
+                        if f.extern_decl
+                            || f.params.len() != 1
+                            || f.params[0].1 != Ty::Text
+                            || !matches!(f.result, Ty::Unit | Ty::I32)
+                        {
+                            return Err(format!(
+                                "text-spawned function '{target}' must be a local ਕੰਮ {target}(ਲਿਖਤ) returning ਖਾਲੀ or ਪੂਰਨ੩੨: exactly one owned ਲਿਖਤ capture crosses to the thread in this subset (v0.12-37) at byte {span}"
+                            ));
+                        }
+                        let capture = self.expr_ctx(&args[1], Some(Ty::Text))?;
+                        if capture != Ty::Text {
+                            return Err(format!(
+                                "{name} capture must be an owned ਲਿਖਤ value, found {}: only text bytes are copied to the thread in this form (v0.12-37) at byte {span}",
+                                spelling(capture)
+                            ));
+                        }
+                        text_worker_no_escape(
+                            self.signatures,
+                            self.structs,
+                            f,
+                            *span,
+                        )?;
+                        return Ok(Ty::U64);
                     }
                     if f.extern_decl
                         || f.params.len() != captures
@@ -6169,6 +6605,190 @@ mod tests {
              ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
              ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਰੱਖ b = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3, 4); ਵਾਪਸ 42; }",
             "both partition-spawned",
+        );
+    }
+
+    #[test]
+    fn v01237_text_capture_spawn() {
+        // One owned ਲਿਖਤ capture copied to the thread;
+        // alias same, ਖਾਲੀ and ਪੂਰਨ੩੨ worker results both
+        // allowed, direct call is an ordinary call, and a
+        // helper that only reads the view (atomics copy
+        // scalar data out) is fine transitively.
+        valid(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 2]; \
+             ਕੰਮ ਮਦਦ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s); } \
+             ਕੰਮ w(s: ਲਿਖਤ) { ਪਰਮਾਣੂਵਧਾਓ(a[0], ਮਦਦ(s), ਕ੍ਰਮਬੱਧ); } \
+             ਕੰਮ r(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅੱਖਰਗਿਣਤੀ(s); } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ t: ਲਿਖਤ = \"ਨਿਰਮਲ\"; \
+             ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, t); \
+             ਰੱਖ h2 = ਮੁੱਲਚਲਾਓਲਿਖਤ(r, \"\"); \
+             ਰੱਖ h3 = ਸੌਂਪਚਲਾਓਲਿਖਤ(r, ਟੁਕੜਾ(t, 0, 3)); \
+             ਜੇ r(\"ਅ\") != 1 { ਵਾਪਸ 1; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 2; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 3; } ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h3); }",
+        );
+        for (bad, needle) in [
+            // Capture shape exact: i32/bool/ref/droppable
+            // reject, never boxed as text.
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, 1); ਵਾਪਸ 42; }",
+                "owned ਲਿਖਤ",
+            ),
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਮੁੱਲਚਲਾਓਲਿਖਤ(w, ਸੱਚ); ਵਾਪਸ 42; }",
+                "owned ਲਿਖਤ",
+            ),
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ r: &ਪੂਰਨ੩੨ = &x; ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, r); ਵਾਪਸ 42; }",
+                "owned ਲਿਖਤ",
+            ),
+            (
+                "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+                 ਕੰਮ w(s: ਲਿਖਤ) {} \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = ਸਾਧਨ { ਮੁੱਲ: 3 }; \
+                 ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, s); ਵਾਪਸ 42; }",
+                "owned ਲਿਖਤ",
+            ),
+            // Worker shape: exactly one ਲਿਖਤ parameter,
+            // ਖਾਲੀ/ਪੂਰਨ੩੨ result (a ਲਿਖਤ result could
+            // return the view itself past the free).
+            (
+                "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }",
+                "exactly one owned ਲਿਖਤ capture",
+            ),
+            (
+                "ਕੰਮ w() {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }",
+                "exactly one owned ਲਿਖਤ capture",
+            ),
+            (
+                "ਕੰਮ w(a: ਲਿਖਤ, b: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }",
+                "exactly one owned ਲਿਖਤ capture",
+            ),
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) -> ਲਿਖਤ { ਵਾਪਸ s; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }",
+                "exactly one owned ਲਿਖਤ capture",
+            ),
+            (
+                "ਕੰਮ w(s: &ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }",
+                "exactly one owned ਲਿਖਤ capture",
+            ),
+            // The i32 forms keep rejecting a text worker.
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "only one owned ਪੂਰਨ੩੨ capture",
+            ),
+            // Bare name only, known, arity exact both ways.
+            (
+                "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(ਅਣਜਾਣ, \"x\"); ਵਾਪਸ 42; }",
+                "unknown function",
+            ),
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\", \"y\"); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ w = 1; ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }",
+                "bare function name",
+            ),
+            // Escape: storage write in the worker, in a
+            // transitive helper, and in a destructor the
+            // worker triggers; dereference write; extern
+            // and indirect callees whose bodies could
+            // retain the view.
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਲਿਖਤ; 1]; ਕੰਮ w(s: ਲਿਖਤ) { a[0] = s; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "must not escape",
+            ),
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਲਿਖਤ; 1]; ਕੰਮ ਮਦਦ(s: ਲਿਖਤ) { a[0] = s; } \
+                 ਕੰਮ w(s: ਲਿਖਤ) { ਮਦਦ(s); } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਮੁੱਲਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "must not escape",
+            ),
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਲਿਖਤ; 1]; ਬਣਤਰ ਰੱਖਕ { s: ਲਿਖਤ } \
+                 ਸਫਾਈ ਕੰਮ ਰੱਖਕ(ਆਪ: ਰੱਖਕ) { a[0] = ਆਪ.s; } \
+                 ਕੰਮ w(s: ਲਿਖਤ) { ਰੱਖ k = ਰੱਖਕ { s: s }; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "must not escape",
+            ),
+            (
+                "ਕੰਮ ਮਦਦ(p: &ਬਦਲ ਪੂਰਨ੩੨, s: ਲਿਖਤ) { *p = ਲੰਬਾਈ(s); } \
+                 ਕੰਮ w(s: ਲਿਖਤ) { ਬਦਲ x = 0; ਮਦਦ(&ਬਦਲ x, s); } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "must not escape",
+            ),
+            (
+                "ਬਾਹਰੀ ਕੰਮ ਰੱਖੋ(s: ਲਿਖਤ); \
+                 ਕੰਮ w(s: ਲਿਖਤ) { ਰੱਖੋ(s); } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "must not escape",
+            ),
+            (
+                "ਕੰਮ ਮਦਦ(f: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨, s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ f(ਲੰਬਾਈ(s)); } \
+                 ਕੰਮ ਦੁੱਗਣਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x * 2; } \
+                 ਕੰਮ w(s: ਲਿਖਤ) { ਰੱਖ y = ਮਦਦ(ਦੁੱਗਣਾ, s); } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "must not escape",
+            ),
+            // Interrupt target, and banned in interrupt
+            // context directly and transitively (the box
+            // allocation must never run in a handler).
+            (
+                "ਰੁਕਾਵਟ ਕੰਮ w() {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }",
+                "cannot be spawned",
+            ),
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); }",
+                "thread spawn",
+            ),
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਕੰਮ ਮਦਦ() { ਰੱਖ h = ਮੁੱਲਚਲਾਓਲਿਖਤ(w, \"x\"); } \
+                 ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਮਦਦ(); }",
+                "thread spawn",
+            ),
+            // Partition mixing: a text worker is not an
+            // i32 partition worker, so mixing surfaces as
+            // the partition worker-shape rejection; the
+            // same name value-spawned in an i32 form and
+            // partition-spawned stays the mixing error.
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+                 ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਰੱਖ b = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }",
+                "exactly one owned ਲਿਖਤ capture",
+            ),
+            // Plain storage in a text-spawned module is
+            // still unsynchronized (atomic-only rule).
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1]; ਕੰਮ w(s: ਲਿਖਤ) { a[0] = ਲੰਬਾਈ(s); } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "unsynchronized storage access",
+            ),
+        ] {
+            reject(bad, needle);
+        }
+        // Namesake wins per spelling: defining
+        // ਸੌਂਪਚਲਾਓਲਿਖਤ shadows only itself; the i32
+        // box form stays builtin, and defining
+        // ਸੌਂਪਚਲਾਓ leaves the text form live.
+        valid(
+            "ਕੰਮ ਸੌਂਪਚਲਾਓਲਿਖਤ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v; } \
+             ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } ਵਾਪਸ ਸੌਂਪਚਲਾਓਲਿਖਤ(42); }",
+        );
+        valid(
+            "ਕੰਮ ਸੌਂਪਚਲਾਓ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v; } \
+             ਕੰਮ w(s: ਲਿਖਤ) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } ਵਾਪਸ ਸੌਂਪਚਲਾਓ(42); }",
         );
     }
 

@@ -3740,6 +3740,31 @@ def main():
         "box-partition-mix-rev": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16];\nਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; }\n" + M % "ਰੱਖ b = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3, 4); ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਵਾਪਸ 42;",
         "box-interrupt-context": "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) { }\nਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3); }\n" + M % "ਵਾਪਸ 42;",
         "box-plain-storage": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਕਸਾ: [ਪੂਰਨ੩੨; 1];\nਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) { ਬਕਸਾ[0] = a + b + c; }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h);",
+        # v0.12-37 text spawn: owned ਲਿਖਤ byte copy box
+        # vich, trampoline view bana ke worker nu dinda
+        # hai te worker ton baad box free karda hai.
+        # Empty/multilingual/long text, alias, i32-return
+        # worker, namesake; galat arity/shape/capture/
+        # mixing/interrupt/plain-storage dono-reject.
+        # (Transitive escape scan stage0 checker vich hai;
+        # emitter plain-storage threaded rule naal direct
+        # storage write reject karda hai.)
+        "text-spawn": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਕਸਾ: [ਪੂਰਨ੩੨; 3];\nਕੰਮ ਜੋੜੋ(s: ਲਿਖਤ) { ਪਰਮਾਣੂਵਧਾਓ(ਬਕਸਾ[0], ਲੰਬਾਈ(s), ਕ੍ਰਮਬੱਧ); ਪਰਮਾਣੂਵਧਾਓ(ਬਕਸਾ[1], ਅੱਖਰਗਿਣਤੀ(s), ਕ੍ਰਮਬੱਧ); ਬਦਲ i = 0; ਜਦਤੱਕ i < ਲੰਬਾਈ(s) { ਪਰਮਾਣੂਵਧਾਓ(ਬਕਸਾ[2], ਬਾਈਟ(s, i), ਕ੍ਰਮਬੱਧ); i = i + 1; } }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(ਜੋੜੋ, \"\"); ਰੱਖ h2 = ਮੁੱਲਚਲਾਓਲਿਖਤ(ਜੋੜੋ, \"ਪੰਜਾਬੀ-हिन्दी-中文-😀\"); ਰੱਖ h3 = ਸੌਂਪਚਲਾਓਲਿਖਤ(ਜੋੜੋ, \"abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij\"); ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 2; } ਜੇ ਧਾਗਾਉਡੀਕੋ(h3) != 0 { ਵਾਪਸ 3; } ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਬਕਸਾ[0], ਗ੍ਰਹਿਣ) != 149 { ਵਾਪਸ 4; } ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਬਕਸਾ[1], ਗ੍ਰਹਿਣ) != 118 { ਵਾਪਸ 5; } ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਬਕਸਾ[2], ਗ੍ਰਹਿਣ) != 18719 { ਵਾਪਸ 6; } ਵਾਪਸ 42;",
+        "text-spawn-i32-ret": "ਕੰਮ ਜੋੜੋ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s); }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(ਜੋੜੋ, \"ਨਿਰਮਲ\"); ਰੱਖ h2 = ਮੁੱਲਚਲਾਓਲਿਖਤ(ਜੋੜੋ, \"\"); ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 2; } ਜੇ ਜੋੜੋ(\"ਅ\") != 3 { ਵਾਪਸ 3; } ਵਾਪਸ 42;",
+        "text-namesake": "ਕੰਮ ਸੌਂਪਚਲਾਓਲਿਖਤ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v; }\n" + M % "ਵਾਪਸ ਸੌਂਪਚਲਾਓਲਿਖਤ(42);",
+        "text-arity-few": "ਕੰਮ w(s: ਲਿਖਤ) { }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w); ਵਾਪਸ 42;",
+        "text-arity-many": "ਕੰਮ w(s: ਲਿਖਤ) { }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\", \"y\"); ਵਾਪਸ 42;",
+        "text-i32-worker": "ਕੰਮ w(v: ਪੂਰਨ੩੨) { }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42;",
+        "text-two-param": "ਕੰਮ w(a: ਲਿਖਤ, b: ਲਿਖਤ) { }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42;",
+        "text-text-result": "ਕੰਮ w(s: ਲਿਖਤ) -> ਲਿਖਤ { ਵਾਪਸ s; }\n" + M % "ਰੱਖ h = ਮੁੱਲਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42;",
+        "text-i32-capture": "ਕੰਮ w(s: ਲਿਖਤ) { }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, 1); ਵਾਪਸ 42;",
+        "text-bool-capture": "ਕੰਮ w(s: ਲਿਖਤ) { }\n" + M % "ਰੱਖ h = ਮੁੱਲਚਲਾਓਲਿਖਤ(w, ਸੱਚ); ਵਾਪਸ 42;",
+        "text-unknown": M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(ਅਣਜਾਣ, \"x\"); ਵਾਪਸ 42;",
+        "text-local-shadow": "ਕੰਮ w(s: ਲਿਖਤ) { }\n" + M % "ਬਦਲ w = 1; ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42;",
+        "text-partition-mix": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16];\nਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; }\n" + M % "ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਰੱਖ b = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42;",
+        "text-partition-mix-rev": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16];\nਕੰਮ w(s: ਲਿਖਤ) { }\n" + M % "ਰੱਖ b = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਵਾਪਸ 42;",
+        "text-interrupt-context": "ਕੰਮ w(s: ਲਿਖਤ) { }\nਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); }\n" + M % "ਵਾਪਸ 42;",
+        "text-plain-storage": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਲਿਖਤ; 1];\nਕੰਮ w(s: ਲਿਖਤ) { a[0] = s; }\n" + M % "ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h);",
     }
     sync_reject = {"load-release", "load-acqrel",
                    "store-acquire", "store-acqrel",
@@ -3762,7 +3787,8 @@ def main():
                    "pair-partition-mix-rev",
                    "pair-interrupt-context",
                    "pair-plain-storage",
-                   "box-arity-few", "box-arity-many", "box-two-param", "box-four-param", "box-text-worker", "box-text-capture", "box-unknown", "box-local-shadow", "box-partition-mix", "box-partition-mix-rev", "box-interrupt-context", "box-plain-storage", "box4-arity-few", "box4-arity-many", "box4-bool-capture", "box-plain-storage"}
+                   "box-arity-few", "box-arity-many", "box-two-param", "box-four-param", "box-text-worker", "box-text-capture", "box-unknown", "box-local-shadow", "box-partition-mix", "box-partition-mix-rev", "box-interrupt-context", "box-plain-storage", "box4-arity-few", "box4-arity-many", "box4-bool-capture", "box-plain-storage",
+                   "text-arity-few", "text-arity-many", "text-i32-worker", "text-two-param", "text-text-result", "text-i32-capture", "text-bool-capture", "text-unknown", "text-local-shadow", "text-partition-mix", "text-partition-mix-rev", "text-interrupt-context", "text-plain-storage"}
     def _synth_sync_cases(item):
         nonlocal match, both_reject, stage0_only, emitter_only
         name, src_text = item

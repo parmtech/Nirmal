@@ -4,7 +4,7 @@
 use crate::check::{
     asm_template, atomic_order, builtin, check_module, entry_index, hardware, is_alloc,
     is_checked_conversion,
-    is_dma_complete, is_dma_transfer, is_free, is_join, is_lock_acquire, is_lock_op, is_lock_release, is_lock_try, is_pair_spawn, is_partition_spawn, is_prefetch, is_quota_alloc, is_spawn, is_spin_hint, is_value_spawn, partitioned_spawns, value_spawn_captures,
+    is_dma_complete, is_dma_transfer, is_free, is_join, is_lock_acquire, is_lock_op, is_lock_release, is_lock_try, is_pair_spawn, is_partition_spawn, is_prefetch, is_quota_alloc, is_spawn, is_spin_hint, is_text_spawn, is_value_spawn, partitioned_spawns, value_spawn_captures,
     minmax, register_name, Builtin,
     Hardware,
 };
@@ -340,6 +340,12 @@ struct TextSupport<'a> {
     /// trampoline per worker however many spawn sites
     /// (a worker's parameter count fixes the count).
     box_spawns: BTreeMap<String, (usize, bool)>,
+    /// Owned-text spawn trampolines (v0.12-37): worker
+    /// symbol -> worker returns ਪੂਰਨ੩੨. The box holds
+    /// an i32 length and the copied bytes; the
+    /// trampoline frees it after the worker returns.
+    text_spawns: BTreeMap<String, bool>,
+    memcpy: bool,
     prefetch: bool,
     spin_hint: bool,
     fma: bool,
@@ -910,6 +916,46 @@ pub fn emit_module_with_options(
             writeln!(ir, "  ret ptr %ret").unwrap();
         } else {
             writeln!(ir, "  call void @{sym}({params})").unwrap();
+            writeln!(ir, "  ret ptr null").unwrap();
+        }
+        writeln!(ir, "}}").unwrap();
+    }
+    if texts.memcpy {
+        ir.push_str("declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)\n");
+    }
+    // Owned-text spawn trampolines (v0.12-37): the
+    // pthread argument is the heap box (i32 byte length
+    // at offset 0, copied bytes at offset 8). The
+    // trampoline builds a ਲਿਖਤ view over the box bytes,
+    // calls the worker, and only then frees the box
+    // exactly once — the view stays valid for the whole
+    // worker call, joined or not, and the checker's
+    // no-escape scan proves it cannot outlive the free.
+    // A ਪੂਰਨ੩੨ result rides back sign-extended as the
+    // pthread return pointer; ਖਾਲੀ returns null.
+    for (sym, returns_i32) in &texts.text_spawns {
+        writeln!(
+            ir,
+            "\ndefine internal ptr @{sym}_textspawn(ptr %arg) noredzone nounwind {{"
+        )
+        .unwrap();
+        writeln!(ir, "  %len = load i32, ptr %arg, align 4").unwrap();
+        writeln!(ir, "  %bytes = getelementptr i8, ptr %arg, i64 8").unwrap();
+        writeln!(
+            ir,
+            "  %view0 = insertvalue %text zeroinitializer, ptr %bytes, 0"
+        )
+        .unwrap();
+        writeln!(ir, "  %view = insertvalue %text %view0, i32 %len, 1").unwrap();
+        if *returns_i32 {
+            writeln!(ir, "  %result = call i32 @{sym}(%text %view)").unwrap();
+            writeln!(ir, "  call void @free(ptr %arg)").unwrap();
+            writeln!(ir, "  %wide = sext i32 %result to i64").unwrap();
+            writeln!(ir, "  %ret = inttoptr i64 %wide to ptr").unwrap();
+            writeln!(ir, "  ret ptr %ret").unwrap();
+        } else {
+            writeln!(ir, "  call void @{sym}(%text %view)").unwrap();
+            writeln!(ir, "  call void @free(ptr %arg)").unwrap();
             writeln!(ir, "  ret ptr null").unwrap();
         }
         writeln!(ir, "}}").unwrap();
@@ -3611,6 +3657,19 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     // once. Allocation failure traps
                     // before any spawn; creation failure
                     // frees the box, then traps.
+                    // Owned-text form ਸੌਂਪਚਲਾਓਲਿਖਤ
+                    // (v0.12-37): the ਲਿਖਤ capture is
+                    // evaluated here and its bytes copied
+                    // into one fresh malloc box (i32
+                    // length at offset 0, bytes at offset
+                    // 8); the worker's trampoline views
+                    // the box bytes and frees the box
+                    // after the worker returns. A forged
+                    // view (negative length, or null with
+                    // nonzero length) traps before any
+                    // allocation, like the C-ABI text
+                    // boundary. Creation failure frees
+                    // the box, then traps.
                     // Creation failure traps, like plain spawn.
                     self.texts.thread = true;
                     let target = match &args[0] {
@@ -3635,7 +3694,34 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
                     let captures = value_spawn_captures(name);
                     // (start symbol, pthread argument,
                     // heap box to free if creation fails)
-                    let (start, argptr, boxptr) = if captures >= 3 {
+                    let (start, argptr, boxptr) = if is_text_spawn(name) {
+                        let text = self.expr_ctx(&args[1], Some(Ty::Text));
+                        let src = self.temp(format!("extractvalue %text {}, 0", text.1));
+                        let len = self.temp(format!("extractvalue %text {}, 1", text.1));
+                        let neg = self.temp(format!("icmp slt i32 {len}, 0"));
+                        let is_null = self.temp(format!("icmp eq ptr {src}, null"));
+                        let has_len = self.temp(format!("icmp sgt i32 {len}, 0"));
+                        let bad_null = self.temp(format!("and i1 {is_null}, {has_len}"));
+                        let bad = self.temp(format!("or i1 {neg}, {bad_null}"));
+                        self.trap_if(bad);
+                        self.texts.alloc = true;
+                        self.texts.free = true;
+                        self.texts.memcpy = true;
+                        let len64 = self.temp(format!("zext i32 {len} to i64"));
+                        let size = self.temp(format!("add i64 {len64}, 8"));
+                        let boxptr = self.temp(format!("call ptr @malloc(i64 {size})"));
+                        let null = self.temp(format!("icmp eq ptr {boxptr}, null"));
+                        self.trap_if(null);
+                        self.line(format!("store i32 {len}, ptr {boxptr}, align 4"));
+                        let dest = self.temp(format!(
+                            "getelementptr i8, ptr {boxptr}, i64 8"
+                        ));
+                        self.line(format!(
+                            "call void @llvm.memcpy.p0.p0.i64(ptr align 1 {dest}, ptr align 1 {src}, i64 {len64}, i1 false)"
+                        ));
+                        self.texts.text_spawns.insert(sym.clone(), returns_i32);
+                        (format!("{sym}_textspawn"), boxptr.clone(), Some(boxptr))
+                    } else if captures >= 3 {
                         let values: Vec<String> = args[1..]
                             .iter()
                             .map(|arg| self.expr_ctx(arg, Some(Ty::I32)).1)
@@ -5016,6 +5102,80 @@ mod tests {
         let ir = emit(&pair, None).unwrap();
         assert!(!ir.contains("_boxspawn"), "{ir}");
         assert!(!ir.contains("@malloc"), "{ir}");
+    }
+
+    #[test]
+    fn v01237_text_spawn_boxing_and_trampoline() {
+        // The text bytes are copied into one malloc box
+        // (i32 length at offset 0, bytes at offset 8);
+        // the per-worker trampoline views the box bytes,
+        // calls the worker, and frees the box exactly
+        // once after the worker returns.
+        let fs = parse(
+            "ਕੰਮ w(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s); } \
+             ਕੰਮ u(s: ਲਿਖਤ) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ t: ਲਿਖਤ = \"ਨਿਰਮਲ\"; \
+             ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, t); \
+             ਰੱਖ h2 = ਮੁੱਲਚਲਾਓਲਿਖਤ(w, \"\"); \
+             ਰੱਖ h3 = ਸੌਂਪਚਲਾਓਲਿਖਤ(u, \"x\"); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 2; } \
+             ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h3); }",
+        )
+        .unwrap();
+        let ir = emit(&fs, None).unwrap();
+        for needle in [
+            "declare ptr @malloc(i64)",
+            "declare void @free(ptr)",
+            "declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)",
+            "extractvalue %text",
+            "icmp slt i32",
+            "zext i32",
+            "add i64",
+            ", 8",
+            "call ptr @malloc(i64 %",
+            "icmp eq ptr",
+            "store i32",
+            "getelementptr i8, ptr",
+            "call void @llvm.memcpy.p0.p0.i64(ptr align 1",
+            "_textspawn(ptr %arg)",
+            "%len = load i32, ptr %arg, align 4",
+            "%bytes = getelementptr i8, ptr %arg, i64 8",
+            "insertvalue %text zeroinitializer, ptr %bytes, 0",
+            "insertvalue %text %view0, i32 %len, 1",
+            "(%text %view)",
+            "call void @free(ptr %arg)",
+            "%wide = sext i32 %result to i64",
+            "ret ptr null",
+            "declare i32 @pthread_create(ptr, ptr, ptr, ptr)",
+        ] {
+            assert!(ir.contains(needle), "missing {needle}:\n{ir}");
+        }
+        // One trampoline per worker (w spawned twice);
+        // every text spawn starts the trampoline. Free
+        // sites: two trampolines + three creation-
+        // failure paths = five, never more. In each
+        // trampoline the free comes after the worker
+        // call, never before it.
+        assert_eq!(ir.matches("_textspawn(ptr %arg)").count(), 2, "{ir}");
+        assert_eq!(ir.matches("_textspawn, ptr").count(), 3, "{ir}");
+        assert_eq!(ir.matches("call void @free(ptr").count(), 5, "{ir}");
+        for trampoline in ir.split("_textspawn(ptr %arg)").skip(1) {
+            let body = trampoline.split("\n}").next().unwrap();
+            let call = body.find("(%text %view)").unwrap();
+            let free = body.find("call void @free(ptr %arg)").unwrap();
+            assert!(call < free, "free before worker return:\n{body}");
+        }
+        // Narrower forms emit no text box.
+        let single = parse(
+            "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); \
+             ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+        )
+        .unwrap();
+        let ir = emit(&single, None).unwrap();
+        assert!(!ir.contains("_textspawn"), "{ir}");
+        assert!(!ir.contains("@llvm.memcpy"), "{ir}");
     }
 
     #[test]

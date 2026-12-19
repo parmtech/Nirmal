@@ -5033,13 +5033,14 @@ int main(void) { return nirmal_entry(); }
         // width flexibility. Fixtures emit+run 42 via stage1;
         // KNOWN_GAPS in differential.py is now empty.
         // v0.12-22 owned-capture spawn (value-spawn),
-        // v0.12-27 two-capture pair-spawn and v0.12-32
-        // three/four-capture box-spawn emitter parity
-        // join the same list.
+        // v0.12-27 two-capture pair-spawn, v0.12-32
+        // three/four-capture box-spawn and v0.12-37
+        // owned-text text-spawn emitter parity join
+        // the same list.
         for fixture in [
             "alloc", "quota", "partition", "hardware", "sync", "exchange", "atomic-rmw",
             "atomic-cas", "atomic-minmax", "atomic-weak-cas", "atomic-nand", "ordered-fence", "spin-hint",
-            "register", "reborrow", "float", "value-spawn", "pair-spawn", "box-spawn",
+            "register", "reborrow", "float", "value-spawn", "pair-spawn", "box-spawn", "text-spawn",
         ] {
             let src = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("tests/fixtures")
@@ -5084,6 +5085,16 @@ int main(void) { return nirmal_entry(); }
             "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3); ਵਾਪਸ 42; }\n",
             "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3); ਵਾਪਸ 42; }\n",
             "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਮੁੱਲਚਲਾਓ੪(w, 1, 2, 3, \"x\"); ਵਾਪਸ 42; }\n",
+            // v0.12-37 text-spawn emitter rejects, stage0
+            // barabar: arity both ways, i32/text-result
+            // worker, non-text capture, plain storage
+            // write in the worker (threaded rule).
+            "ਕੰਮ w(s: ਲਿਖਤ) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(s: ਲਿਖਤ) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\", \"y\"); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(v: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(s: ਲਿਖਤ) -> ਲਿਖਤ { ਵਾਪਸ s; }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਮੁੱਲਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(s: ਲਿਖਤ) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਮੁੱਲਚਲਾਓਲਿਖਤ(w, 1); ਵਾਪਸ 42; }\n",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਲਿਖਤ; 1];\nਕੰਮ w(s: ਲਿਖਤ) { a[0] = s; }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }\n",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਅੜਿੱਕਾ(ਅਣਜਾਣ); } ਵਾਪਸ 42; }\n",
         ] {
             fs::write(&input, bad).unwrap();
