@@ -4591,7 +4591,11 @@ mod tests {
             "%nirmal_struct_2 %arg",
             "%nirmal_struct_3 %arg",
             "%nirmal_struct_4 %arg",
-            "define %nirmal_struct_",
+            "define %nirmal_struct_0 @nirmal_export_",
+            "define %nirmal_struct_1 @nirmal_export_",
+            "define %nirmal_struct_2 @nirmal_export_",
+            "define %nirmal_struct_3 @nirmal_export_",
+            "define %nirmal_struct_4 @nirmal_export_",
         ] {
             assert!(!ir.contains(raw), "raw struct in export wrapper: {raw}\n{ir}");
         }
