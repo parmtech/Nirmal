@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Deterministic formatter slices 1+2 (Phase E).
+//! Deterministic formatter slices 1+2+3 (Phase E).
 //!
 //! Slice 1: whitespace normalization. CRLF/CR become LF,
 //! trailing whitespace is removed, leading tabs expand to
@@ -15,28 +15,67 @@
 //! escapes), char literals (`'...'`, including `'\u{...}'`
 //! escapes), line comments (`//`) and block comments
 //! (`/* ... */`, non-nested, matching the lexer in
-//! `lib.rs`) do not change the depth. Literal and comment
-//! contents, blank lines and each line's non-leading text
-//! are preserved; only leading whitespace is rewritten.
-//! Lines that begin inside a block comment are left
-//! exactly as slice 1 left them, so comment interiors are
-//! never shifted. There is no continuation-line alignment
-//! and no token spacing: a wrapped expression line gets
-//! plain depth indentation. This is not an AST re-print.
+//! `lib.rs`) do not change the depth. Lines that begin
+//! inside a block comment are left exactly as slice 1
+//! left them, so comment interiors are never shifted.
 //!
-//! Fail-safe: if the braces do not balance (depth would go
-//! negative, final depth is non-zero, a string/char literal
-//! is unterminated on its line, or a block comment is
-//! unterminated at end of file) the file is broken, so no
-//! partial re-indentation is attempted: the slice-1
-//! normalized text is returned unchanged. The formatter
-//! never panics on such input. Idempotent by construction:
-//! re-indenting already re-indented text recomputes the
-//! same depths from the same braces.
+//! Slice 3: token-aware spacing on top of slices 1+2.
+//! Each line that does not begin inside a block comment
+//! is split into tokens (words, numbers including float
+//! exponents, string/char literals, line/block comments
+//! and the lexer's symbol set) and re-rendered with
+//! canonical spacing between tokens; interior runs of
+//! spaces/tabs collapse accordingly. Binary operators
+//! (`= == != < <= > >= << >> && || + - * / % & | ^`,
+//! plus `->` and `=>`) get one space on each side.
+//! Unary prefixes stay tight to their operand (`-1`,
+//! `!x`, `~x`, `&x`, `&ਬਦਲ x`, `*p`): `+ - * &` count
+//! as binary only after a value-ending token, so
+//! `a*-b` becomes `a * -b` and `x=&ਬਦਲ y` becomes
+//! `x = &ਬਦਲ y`. Commas, semicolons and single colons
+//! are tight before and spaced after (`f(a, b)`,
+//! `x: T`, `a; b`); `.` and `::` are tight on both
+//! sides; calls and indexing are tight (`f(x)`, `a[0]`)
+//! while a keyword before `(` keeps its space
+//! (`ਜੇ (x)`); `{` is spaced before and after
+//! (`{ ਵਾਪਸ 0; }`). Generic angle brackets stay tight
+//! (`ਸੂਚੀ<ਪੂਰਨ੩੨>`, `ਵੱਡਾ<T>(a, b)`, nested
+//! `ਸੂਚੀ<ਸੂਚੀ<T>>`): a `<` after a name is generic
+//! only when a matching `>` on the same line encloses
+//! type-shaped tokens (names, numbers, commas, `*`,
+//! `&`, `::`, nested angles) and is followed by a
+//! token that can follow a type or generic call;
+//! otherwise `<`/`>` are spaced comparisons. A generic
+//! argument list split across lines, or holding a
+//! function type or a negative constant, is therefore
+//! spaced like a comparison — token-equivalent, just
+//! not tightened. Literal and comment contents are
+//! never rewritten: spacing inside `"a+b"`, `'+'`,
+//! `// x=1` and `/* x=1 */` is preserved verbatim, and
+//! code after a block comment that ends a line which
+//! began inside the comment is left as slice 1 left it.
+//!
+//! This is still not an AST re-print: lines are never
+//! joined, split or wrapped, there is no
+//! continuation-line alignment, and statement layout
+//! is the author's. Idempotent by construction:
+//! re-rendering already rendered tokens recomputes the
+//! same classification and spacing.
+//!
+//! Fail-safe: if braces, parentheses or brackets do not
+//! balance (depth would go negative, or final depth is
+//! non-zero), a string/char literal is unterminated on
+//! its line, a block comment is unterminated at end of
+//! file, or a character outside the lexer's symbol set
+//! appears outside a literal/comment, the file is
+//! broken or unrecognized, so no partial re-indentation
+//! or spacing is attempted: the slice-1 normalized text
+//! is returned unchanged. The formatter never panics
+//! on such input.
 pub fn format_source(source: &str) -> String {
     let normalized = normalize_whitespace(source);
-    match reindent(&normalized) {
-        Some(reindented) => reindented,
+    match reindent_and_space(&normalized) {
+        Some(formatted) => formatted,
         None => normalized,
     }
 }
@@ -77,12 +116,16 @@ fn normalize_whitespace(source: &str) -> String {
     out
 }
 
-/// Slice 2: brace-depth re-indentation of slice-1 output.
-/// `None` means the braces/literals/comments do not balance
-/// and the caller must fall back to the slice-1 text.
-fn reindent(normalized: &str) -> Option<String> {
+/// Slices 2+3: brace-depth re-indentation and token
+/// spacing of slice-1 output. `None` means the
+/// braces/brackets/literals/comments do not balance
+/// (or an unrecognized character appears) and the
+/// caller must fall back to the slice-1 text.
+fn reindent_and_space(normalized: &str) -> Option<String> {
     let mut out = String::with_capacity(normalized.len());
-    let mut depth: i64 = 0;
+    let mut brace_depth: i64 = 0;
+    let mut paren_depth: i64 = 0;
+    let mut bracket_depth: i64 = 0;
     let mut in_block_comment = false;
     for line in normalized.lines() {
         if line.is_empty() {
@@ -91,10 +134,11 @@ fn reindent(normalized: &str) -> Option<String> {
         }
         let starts_in_block_comment = in_block_comment;
         let content = line.trim_start_matches([' ', '\t']);
-        // A line starting with closing braces dedents first:
-        // count the leading run of `}` (spaces/tabs between
-        // them allowed, e.g. `} }`). A line starting inside a
-        // block comment is comment text, not closers.
+        // A line starting with closing braces dedents
+        // first: count the leading run of `}` (spaces
+        // between them allowed, e.g. `} }`). A line
+        // starting inside a block comment is comment
+        // text, not closers.
         let mut leading_closes: i64 = 0;
         if !starts_in_block_comment {
             for c in content.chars() {
@@ -105,93 +149,527 @@ fn reindent(normalized: &str) -> Option<String> {
                 }
             }
         }
-        let indent_level = depth - leading_closes;
+        let indent_level = brace_depth - leading_closes;
         if indent_level < 0 {
             return None;
         }
-        // Scan the line for the net brace change, ignoring
-        // braces in literals and comments. Only block
-        // comments carry state across lines; string and char
-        // literals cannot span lines in Nirmal (the lexer
-        // rejects raw control characters in them), so an
-        // unterminated literal means a broken file.
-        #[derive(Clone, Copy, PartialEq)]
-        enum Scan {
-            Normal,
-            Str,
-            Chr,
-            BlockComment,
-        }
-        let mut scan = if starts_in_block_comment {
-            Scan::BlockComment
-        } else {
-            Scan::Normal
-        };
-        let mut chars = content.chars().peekable();
-        while let Some(c) = chars.next() {
-            match scan {
-                Scan::Normal => match c {
-                    '"' => scan = Scan::Str,
-                    '\'' => scan = Scan::Chr,
-                    '/' if chars.peek() == Some(&'/') => break,
-                    '/' if chars.peek() == Some(&'*') => {
-                        chars.next();
-                        scan = Scan::BlockComment;
-                    }
-                    '{' => depth += 1,
-                    '}' => {
-                        depth -= 1;
-                        if depth < 0 {
-                            return None;
-                        }
-                    }
-                    _ => {}
-                },
-                Scan::Str => match c {
-                    // An escape consumes the next character
-                    // verbatim, valid escape or not, so `\"`
-                    // never ends the literal here.
-                    '\\' => {
-                        chars.next();
-                    }
-                    '"' => scan = Scan::Normal,
-                    _ => {}
-                },
-                Scan::Chr => match c {
-                    '\\' => {
-                        chars.next();
-                    }
-                    '\'' => scan = Scan::Normal,
-                    _ => {}
-                },
-                Scan::BlockComment => {
-                    if c == '*' && chars.peek() == Some(&'/') {
-                        chars.next();
-                        scan = Scan::Normal;
-                    }
-                }
-            }
-        }
-        match scan {
-            Scan::Normal => in_block_comment = false,
-            Scan::BlockComment => in_block_comment = true,
-            Scan::Str | Scan::Chr => return None,
-        }
         if starts_in_block_comment {
-            // Comment interior: preserve the line exactly.
+            // Comment interior: preserve the line exactly,
+            // but still track balance for the code that
+            // follows the closing `*/`, if any.
+            in_block_comment = scan_preserved_line(
+                content,
+                &mut brace_depth,
+                &mut paren_depth,
+                &mut bracket_depth,
+            )?;
             out.push_str(line);
         } else {
+            let (tokens, ends_in_block_comment) = tokenize_line(content)?;
+            for token in &tokens {
+                match token.symbol() {
+                    Some("{") => brace_depth += 1,
+                    Some("}") => brace_depth -= 1,
+                    Some("(") => paren_depth += 1,
+                    Some(")") => paren_depth -= 1,
+                    Some("[") => bracket_depth += 1,
+                    Some("]") => bracket_depth -= 1,
+                    _ => {}
+                }
+                if brace_depth < 0 || paren_depth < 0 || bracket_depth < 0 {
+                    return None;
+                }
+            }
+            in_block_comment = ends_in_block_comment;
             for _ in 0..indent_level {
                 out.push_str("    ");
             }
-            out.push_str(content);
+            out.push_str(&render_line(&tokens));
         }
         out.push('\n');
     }
-    if depth != 0 || in_block_comment {
+    if brace_depth != 0 || paren_depth != 0 || bracket_depth != 0 || in_block_comment {
         return None;
     }
     Some(out)
+}
+
+/// Scan a line that begins inside a block comment for
+/// the net brace/paren/bracket change, ignoring
+/// delimiters in literals and comments. Returns
+/// whether the line ends still inside a block comment,
+/// or `None` for an unterminated literal, an
+/// unrecognized character, or a depth going negative.
+/// Only block comments carry state across lines; string
+/// and char literals cannot span lines in Nirmal (the
+/// lexer rejects raw control characters in them), so an
+/// unterminated literal means a broken file.
+fn scan_preserved_line(
+    content: &str,
+    brace_depth: &mut i64,
+    paren_depth: &mut i64,
+    bracket_depth: &mut i64,
+) -> Option<bool> {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Scan {
+        Normal,
+        Str,
+        Chr,
+        BlockComment,
+    }
+    let mut scan = Scan::BlockComment;
+    let mut chars = content.chars().peekable();
+    while let Some(c) = chars.next() {
+        match scan {
+            Scan::Normal => match c {
+                '"' => scan = Scan::Str,
+                '\'' => scan = Scan::Chr,
+                '/' if chars.peek() == Some(&'/') => break,
+                '/' if chars.peek() == Some(&'*') => {
+                    chars.next();
+                    scan = Scan::BlockComment;
+                }
+                '{' => *brace_depth += 1,
+                '}' => *brace_depth -= 1,
+                '(' => *paren_depth += 1,
+                ')' => *paren_depth -= 1,
+                '[' => *bracket_depth += 1,
+                ']' => *bracket_depth -= 1,
+                _ if is_unrecognized(c) => return None,
+                _ => {}
+            },
+            Scan::Str => match c {
+                // An escape consumes the next character
+                // verbatim, valid escape or not, so `\"`
+                // never ends the literal here.
+                '\\' => {
+                    chars.next();
+                }
+                '"' => scan = Scan::Normal,
+                _ => {}
+            },
+            Scan::Chr => match c {
+                '\\' => {
+                    chars.next();
+                }
+                '\'' => scan = Scan::Normal,
+                _ => {}
+            },
+            Scan::BlockComment => {
+                if c == '*' && chars.peek() == Some(&'/') {
+                    chars.next();
+                    scan = Scan::Normal;
+                }
+            }
+        }
+        if *brace_depth < 0 || *paren_depth < 0 || *bracket_depth < 0 {
+            return None;
+        }
+    }
+    match scan {
+        Scan::Normal => Some(false),
+        Scan::BlockComment => Some(true),
+        Scan::Str | Scan::Chr => None,
+    }
+}
+
+/// Characters the lexer has no token for: ASCII
+/// punctuation outside its symbol set, and control
+/// characters other than tab. Outside a literal or
+/// comment these mean the formatter must not guess.
+fn is_unrecognized(c: char) -> bool {
+    (c.is_ascii_punctuation() && c != '_' && !"(){}[]:;,+-*/%=!<>|&.^~\"'".contains(c))
+        || (c.is_control() && c != '\t')
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Word,
+    Number,
+    Literal,
+    LineComment,
+    BlockComment,
+    Symbol,
+}
+
+struct Tok {
+    text: String,
+    kind: Kind,
+}
+
+impl Tok {
+    fn symbol(&self) -> Option<&str> {
+        if self.kind == Kind::Symbol {
+            Some(&self.text)
+        } else {
+            None
+        }
+    }
+}
+
+fn is_digit(c: char) -> bool {
+    c.is_ascii_digit() || ('\u{0a66}'..='\u{0a6f}').contains(&c)
+}
+
+/// Split one line (which does not begin inside a block
+/// comment) into tokens. Literal and comment text is
+/// kept verbatim. Returns the tokens and whether the
+/// line ends inside a block comment (the rest of the
+/// line is then one comment token), or `None` for an
+/// unterminated literal or an unrecognized character.
+fn tokenize_line(content: &str) -> Option<(Vec<Tok>, bool)> {
+    let chars: Vec<char> = content.chars().collect();
+    let mut tokens = Vec::new();
+    let mut i = 0usize;
+    let take = |chars: &[char], start: usize, end: usize| -> String {
+        chars[start..end].iter().collect()
+    };
+    while i < chars.len() {
+        let c = chars[i];
+        if c == ' ' || c == '\t' {
+            i += 1;
+            continue;
+        }
+        if is_unrecognized(c) {
+            return None;
+        }
+        let start = i;
+        if c == '/' && chars.get(i + 1) == Some(&'/') {
+            tokens.push(Tok {
+                text: take(&chars, start, chars.len()),
+                kind: Kind::LineComment,
+            });
+            i = chars.len();
+        } else if c == '/' && chars.get(i + 1) == Some(&'*') {
+            i += 2;
+            let mut closed = false;
+            while i < chars.len() {
+                if chars[i] == '*' && chars.get(i + 1) == Some(&'/') {
+                    i += 2;
+                    closed = true;
+                    break;
+                }
+                i += 1;
+            }
+            tokens.push(Tok {
+                text: take(&chars, start, i),
+                kind: Kind::BlockComment,
+            });
+            if !closed {
+                return Some((tokens, true));
+            }
+        } else if c == '"' || c == '\'' {
+            i += 1;
+            let mut closed = false;
+            while i < chars.len() {
+                match chars[i] {
+                    '\\' => i += 2,
+                    x if x == c => {
+                        i += 1;
+                        closed = true;
+                        break;
+                    }
+                    _ => i += 1,
+                }
+            }
+            if !closed {
+                return None;
+            }
+            tokens.push(Tok {
+                text: take(&chars, start, i),
+                kind: Kind::Literal,
+            });
+        } else if is_digit(c) {
+            // Number: digits/letters/underscores (hex,
+            // separators), then an optional fraction and
+            // exponent, mirroring the lexer so `1.5e-3`
+            // stays one token and its `-` is never
+            // mistaken for an operator.
+            while i < chars.len()
+                && (chars[i].is_ascii_alphanumeric() || chars[i] == '_' || is_digit(chars[i]))
+            {
+                i += 1;
+            }
+            if chars.get(i) == Some(&'.')
+                && chars.get(i + 1).is_some_and(|&x| is_digit(x))
+            {
+                i += 1;
+                while i < chars.len() && (is_digit(chars[i]) || chars[i] == '_') {
+                    i += 1;
+                }
+                if matches!(chars.get(i), Some('e' | 'E')) {
+                    let mut j = i + 1;
+                    if matches!(chars.get(j), Some('+' | '-')) {
+                        j += 1;
+                    }
+                    if chars.get(j).is_some_and(|&x| is_digit(x)) {
+                        i = j;
+                        while i < chars.len() && is_digit(chars[i]) {
+                            i += 1;
+                        }
+                    }
+                }
+            }
+            tokens.push(Tok {
+                text: take(&chars, start, i),
+                kind: Kind::Number,
+            });
+        } else if "(){}[]:;,+-*/%=!<>|&.^~".contains(c) {
+            // The lexer's two-character symbols.
+            let two = matches!(
+                (c, chars.get(i + 1)),
+                ('-', Some('>'))
+                    | ('=', Some('='))
+                    | ('!', Some('='))
+                    | ('<', Some('='))
+                    | ('>', Some('='))
+                    | ('<', Some('<'))
+                    | ('>', Some('>'))
+                    | ('&', Some('&'))
+                    | ('|', Some('|'))
+                    | (':', Some(':'))
+                    | ('=', Some('>'))
+            );
+            i += if two { 2 } else { 1 };
+            tokens.push(Tok {
+                text: take(&chars, start, i),
+                kind: Kind::Symbol,
+            });
+        } else {
+            // Word: identifiers and keywords, including
+            // Gurmukhi combining marks and digits.
+            while i < chars.len() {
+                let x = chars[i];
+                if x == ' '
+                    || x == '\t'
+                    || x == '"'
+                    || x == '\''
+                    || "(){}[]:;,+-*/%=!<>|&.^~".contains(x)
+                    || is_unrecognized(x)
+                {
+                    break;
+                }
+                i += 1;
+            }
+            tokens.push(Tok {
+                text: take(&chars, start, i),
+                kind: Kind::Word,
+            });
+        }
+    }
+    Some((tokens, false))
+}
+
+/// Keywords after which an operator is unary and `(`
+/// keeps a separating space. Type names and literals
+/// such as `ਸੱਚ` are values, not keywords here.
+fn is_keyword(text: &str) -> bool {
+    matches!(
+        text,
+        "ਵਾਪਸ"
+            | "ਜੇ"
+            | "ਜਦਤੱਕ"
+            | "ਨਹੀਂਤਾਂ"
+            | "ਮਿਲਾਨ"
+            | "ਰੱਖ"
+            | "ਬਦਲ"
+            | "ਕੰਮ"
+            | "ਬਣਤਰ"
+            | "ਚੋਣ"
+            | "ਜਨਤਕ"
+            | "ਮੋਡੀਊਲ"
+            | "ਵਰਤ"
+            | "ਬਾਹਰੀ"
+            | "ਅਸੁਰੱਖਿਅਤ"
+            | "ਸਫਾਈ"
+            | "ਜਾਰੀ"
+    )
+}
+
+/// Whether a token can end a value (or a type), so a
+/// following `+ - * &` is binary and a following `(`
+/// or `[` is a call or index.
+fn value_ending(token: &Tok, generic_close: bool) -> bool {
+    match token.kind {
+        Kind::Word => !is_keyword(&token.text),
+        Kind::Number | Kind::Literal => true,
+        Kind::Symbol => {
+            generic_close || matches!(token.text.as_str(), ")" | "]" | "}")
+        }
+        Kind::LineComment | Kind::BlockComment => false,
+    }
+}
+
+/// Whether the `<` at `i` opens generic arguments:
+/// the previous token is a name, a matching `>` on
+/// this line encloses only type-shaped tokens, and
+/// the token after the match can follow a type or a
+/// generic call (or the line ends). Anything else is
+/// a comparison. Nested angles are counted, and a
+/// `>>` only closes two levels at once, so
+/// `ਸੂਚੀ<ਸੂਚੀ<T>>` matches but `a<b>>c` does not.
+fn is_generic_angle(tokens: &[Tok], i: usize) -> bool {
+    if i == 0 {
+        return false;
+    }
+    let prev = &tokens[i - 1];
+    if prev.kind != Kind::Word || is_keyword(&prev.text) {
+        return false;
+    }
+    let mut depth = 1i64;
+    let mut j = i + 1;
+    while j < tokens.len() {
+        let token = &tokens[j];
+        match token.kind {
+            Kind::Word | Kind::Number => {}
+            Kind::Symbol => match token.text.as_str() {
+                "," | "*" | "&" | "::" | "[" | "]" | ";" => {}
+                "<" => depth += 1,
+                ">" => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                ">>" => {
+                    if depth < 2 {
+                        return false;
+                    }
+                    depth -= 2;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                _ => return false,
+            },
+            Kind::Literal | Kind::LineComment | Kind::BlockComment => return false,
+        }
+        j += 1;
+    }
+    if depth != 0 || j == i + 1 {
+        return false;
+    }
+    match tokens.get(j + 1) {
+        None => true,
+        Some(next) => match next.kind {
+            Kind::LineComment | Kind::BlockComment => true,
+            Kind::Symbol => matches!(
+                next.text.as_str(),
+                "(" | "{" | "=" | "," | ")" | "]" | ";" | ":" | "->" | "=>" | "}"
+            ),
+            Kind::Word | Kind::Number | Kind::Literal => false,
+        },
+    }
+}
+
+/// Render one tokenized line with canonical spacing.
+fn render_line(tokens: &[Tok]) -> String {
+    let n = tokens.len();
+    let mut binary = vec![false; n];
+    let mut unary = vec![false; n];
+    let mut generic_open = vec![false; n];
+    let mut generic_close = vec![false; n];
+    let mut generic_depth = 0i64;
+    // Previous token that is not a block comment, for
+    // classification (`a /*x*/ - b` keeps `-` binary).
+    let effective_prev = |i: usize| -> Option<usize> {
+        (0..i).rev().find(|&k| tokens[k].kind != Kind::BlockComment)
+    };
+    for i in 0..n {
+        let symbol = tokens[i].symbol();
+        // Inside a proven generic argument list, a `<`
+        // after a name is a nested generic open even
+        // when a closing `>>` would defeat the
+        // standalone lookahead.
+        generic_open[i] = symbol == Some("<")
+            && (is_generic_angle(tokens, i)
+                || (generic_depth > 0
+                    && i > 0
+                    && tokens[i - 1].kind == Kind::Word
+                    && !is_keyword(&tokens[i - 1].text)));
+        generic_close[i] =
+            generic_depth > 0 && matches!(symbol, Some(">") | Some(">>"));
+        binary[i] = match symbol {
+            Some(
+                "==" | "!=" | "<=" | ">=" | "&&" | "||" | "=>" | "->" | "=" | "|"
+                | "^" | "/" | "%",
+            ) => true,
+            Some("<" | ">" | "<<" | ">>") => !generic_open[i] && !generic_close[i],
+            Some("+" | "-" | "*" | "&") => effective_prev(i)
+                .is_some_and(|k| value_ending(&tokens[k], generic_close[k])),
+            _ => false,
+        };
+        unary[i] = matches!(symbol, Some("!" | "~"))
+            || (matches!(symbol, Some("+" | "-" | "*" | "&")) && !binary[i]);
+        if generic_open[i] {
+            generic_depth += 1;
+        } else if generic_close[i] {
+            generic_depth -= if symbol == Some(">>") { 2 } else { 1 };
+        }
+    }
+
+    let mut out = String::new();
+    for i in 0..n {
+        if i > 0 && space_before(tokens, i, &binary, &unary, &generic_open, &generic_close) {
+            out.push(' ');
+        }
+        out.push_str(&tokens[i].text);
+    }
+    out
+}
+
+/// Whether one space goes before token `i`.
+fn space_before(
+    tokens: &[Tok],
+    i: usize,
+    binary: &[bool],
+    unary: &[bool],
+    generic_open: &[bool],
+    generic_close: &[bool],
+) -> bool {
+    let prev = &tokens[i - 1];
+    let curr = &tokens[i];
+    if curr.kind == Kind::LineComment {
+        return true;
+    }
+    if matches!(curr.symbol(), Some("," | ";" | ")" | "]" | ":" | "." | "::")) {
+        return false;
+    }
+    if generic_open[i] || generic_close[i] {
+        return false;
+    }
+    if matches!(prev.symbol(), Some("(" | "[" | "." | "::")) || generic_open[i - 1] {
+        return false;
+    }
+    if unary[i - 1] {
+        // Tight to its operand: `-1`, `!x`, `&ਬਦਲ`.
+        return false;
+    }
+    if matches!(curr.symbol(), Some("{" | "}")) {
+        return true;
+    }
+    if matches!(curr.symbol(), Some("(" | "[")) {
+        // Call/index after a value, spaced after a
+        // keyword, operator or punctuation. A block
+        // comment in between is transparent.
+        let k = (0..i)
+            .rev()
+            .find(|&k| tokens[k].kind != Kind::BlockComment);
+        return match k {
+            Some(k) => !value_ending(&tokens[k], generic_close[k]),
+            None => false,
+        };
+    }
+    if binary[i] || binary[i - 1] {
+        return true;
+    }
+    if curr.kind == Kind::BlockComment || prev.kind == Kind::BlockComment {
+        return true;
+    }
+    // After `, ; : {`, and between two word-like
+    // tokens, one space. Everything else reaching
+    // here (e.g. `) ਨਹੀਂਤਾਂ`) also takes one space.
+    true
 }
 
 #[cfg(test)]
@@ -261,5 +739,76 @@ mod tests {
         let expected = "ਕੰਮ ਮੁੱਖ() {\n\n    // ਟਿੱਪਣੀ\n\n\n    ਵਾਪਸ 42;\n}\n";
         assert_eq!(format_source(input), expected);
         assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn spaces_binary_operators_and_punctuation() {
+        let input = "ਕੰਮ ਜੋੜ(a:ਪੂਰਨ੩੨,b:ਪੂਰਨ੩੨)->ਪੂਰਨ੩੨{\nਵਾਪਸ a+b*2==42&&a!=b||a<=b;\n}\nਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਬਦਲ p=ਬਿੰਦੂ{x:40,y:2};\nਰੱਖ v=ਗਣਿਤ::ਜੋੜ(p.x,p.y);\nਰੱਖ w=v<<1|3&1^2;\nਜੇ w>=0{ਵਾਪਸ w;}ਨਹੀਂਤਾਂ{ਵਾਪਸ 0;}\n}\n";
+        let expected = "ਕੰਮ ਜੋੜ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ a + b * 2 == 42 && a != b || a <= b;\n}\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਬਦਲ p = ਬਿੰਦੂ { x: 40, y: 2 };\n    ਰੱਖ v = ਗਣਿਤ::ਜੋੜ(p.x, p.y);\n    ਰੱਖ w = v << 1 | 3 & 1 ^ 2;\n    ਜੇ w >= 0 { ਵਾਪਸ w; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0; }\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn keeps_unary_and_borrow_prefixes_tight() {
+        let input = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\nਬਦਲ x=0-1;\nਰੱਖ r=&ਬਦਲ x;\nਰੱਖ p=&x;\nਜੇ !ਸੱਚ||x==-1{ਵਾਪਸ -x;}\nਅਸੁਰੱਖਿਅਤ{*p=~x;}\nਵਾਪਸ *p;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਬਦਲ x = 0 - 1;\n    ਰੱਖ r = &ਬਦਲ x;\n    ਰੱਖ p = &x;\n    ਜੇ !ਸੱਚ || x == -1 { ਵਾਪਸ -x; }\n    ਅਸੁਰੱਖਿਅਤ { *p = ~x; }\n    ਵਾਪਸ *p;\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn keeps_generic_angles_tight_but_spaces_comparisons() {
+        let input = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\nਰੱਖ a:ਸੂਚੀ<ਪੂਰਨ੩੨>=ਕੁਝਨਹੀਂ;\nਰੱਖ b=ਵੱਡਾ<ਪੂਰਨ੩੨>(40,42);\nਰੱਖ c:ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮>=ਕੁਝਨਹੀਂ;\nਰੱਖ d:ਸੂਚੀ<ਸੂਚੀ<ਪੂਰਨ੩੨>>=ਕੁਝਨਹੀਂ;\nਜੇ b<42&&b>0{ਵਾਪਸ b;}\nਵਾਪਸ 0;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ a: ਸੂਚੀ<ਪੂਰਨ੩੨> = ਕੁਝਨਹੀਂ;\n    ਰੱਖ b = ਵੱਡਾ<ਪੂਰਨ੩੨>(40, 42);\n    ਰੱਖ c: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਕੁਝਨਹੀਂ;\n    ਰੱਖ d: ਸੂਚੀ<ਸੂਚੀ<ਪੂਰਨ੩੨>> = ਕੁਝਨਹੀਂ;\n    ਜੇ b < 42 && b > 0 { ਵਾਪਸ b; }\n    ਵਾਪਸ 0;\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn spacing_preserves_literals_and_comments() {
+        // Operators and punctuation inside string/char
+        // literals and line/block comments are data,
+        // never respaced.
+        let input = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\nਰੱਖ s=\"a+b==c, d: e\"; // x=1+2, y:z\nਰੱਖ c:ਅੱਖਰ='+';\n/* a+b, c:d */ ਰੱਖ x=1;/*y=2*/ਰੱਖ y=2;\nਵਾਪਸ x+y;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ s = \"a+b==c, d: e\"; // x=1+2, y:z\n    ਰੱਖ c: ਅੱਖਰ = '+';\n    /* a+b, c:d */ ਰੱਖ x = 1; /*y=2*/ ਰੱਖ y = 2;\n    ਵਾਪਸ x + y;\n}\n";
+        assert_eq!(format_source(input), expected);
+        assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn collapses_interior_whitespace_and_blank_lines() {
+        let input = "ਕੰਮ   ਮੁੱਖ( )\t->\tਪੂਰਨ੩੨   {\n\n\n\n\n\tਵਾਪਸ\t\t42 ;   \n}";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n\n\n    ਵਾਪਸ 42;\n}\n";
+        assert_eq!(format_source(input), expected);
+        // Exactly one trailing newline, however many
+        // blank lines the input ends with.
+        assert_eq!(format_source(&format!("{expected}\n\n\n")), expected);
+        assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn unbalanced_or_unknown_tokens_fall_back_to_slice1_only() {
+        // Unclosed parenthesis, extra closing bracket
+        // and an unrecognized character each leave the
+        // slice-1 text (indentation included) untouched:
+        // no partial spacing of a broken file.
+        let bad_paren = "ਕੰਮ ਮੁੱਖ() {\n        ਵਾਪਸ (1;\n}\n";
+        assert_eq!(format_source(bad_paren), bad_paren);
+        let bad_bracket = "ਕੰਮ ਮੁੱਖ() {\n        ਰੱਖ a = b[0]];\n}\n";
+        assert_eq!(format_source(bad_bracket), bad_bracket);
+        let unknown = "ਕੰਮ ਮੁੱਖ() {\n        ਰੱਖ a = b ? c;\n}\n";
+        assert_eq!(format_source(unknown), unknown);
+    }
+
+    #[test]
+    fn spacing_is_idempotent_on_mixed_input() {
+        // Float exponents stay one token, array types
+        // and indexing keep their punctuation tight.
+        let input = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\nਰੱਖ f=1.5e-3+੧.੫;\nਰੱਖ a:[ਪੂਰਨ੩੨;4]=[1,2,3,4];\nਜੇ a[0]==1&&f>0.0{ਵਾਪਸ a[0];}\nਵਾਪਸ 0;\n}\n";
+        let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ f = 1.5e-3 + ੧.੫;\n    ਰੱਖ a: [ਪੂਰਨ੩੨; 4] = [1, 2, 3, 4];\n    ਜੇ a[0] == 1 && f > 0.0 { ਵਾਪਸ a[0]; }\n    ਵਾਪਸ 0;\n}\n";
+        let once = format_source(input);
+        assert_eq!(once, expected);
+        assert_eq!(format_source(&once), once);
     }
 }

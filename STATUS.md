@@ -5,7 +5,7 @@ Spec files history ne; je spec te eh file takraun, eh file te `docs/CONFORMANCE.
 
 ## Score
 
-Conformance (`docs/CONFORMANCE.tsv`, 165 cases): **159 covered, 6 partial, 0 deferred.**
+Conformance (`docs/CONFORMANCE.tsv`, 166 cases): **160 covered, 6 partial, 0 deferred.**
 Phase 3 freestanding completion: constrained typed inline assembly
 (`ਅਸੈਂਬਲੀ` allowlist, docs/FREESTANDING.md), per-CPU slots
 (`lib/freestanding/percpu.nirmal`), interrupt-entry/QEMU acceptance
@@ -43,12 +43,18 @@ disk, capped at 128 files / 1 MiB each, ambiguous duplicates
 and directory escapes fail closed to null (v0.12-21);
 cross-file completion, subdirectory/module following,
 field/variant/qualified resolution and an editor session not
-claimed. Formatter slice 2 landed:
-brace-depth re-indentation (4 spaces/level, braces in
-string/char literals and line/block comments ignored,
-unbalanced input falls back to slice-1 normalization
-only; v0.12-16); AST re-print and continuation-line
-alignment not claimed. Versioning/stability policy Ramanpreet approved 2026-12-19,
+claimed. Formatter slice 3 landed:
+brace-depth re-indentation (4 spaces/level, v0.12-16)
+plus token-aware spacing — binary operators spaced,
+unary/borrow prefixes and generic angles tight,
+comma/semicolon/colon/dot/`::` canonical, literal and
+comment contents verbatim, interior whitespace and
+blank lines collapsed, exactly one trailing newline,
+idempotent; unbalanced braces/parens/brackets,
+unterminated literal/comment or an unrecognized
+character falls back to slice-1 normalization only
+(v0.12-25); full AST re-print, line joining/wrapping
+and continuation-line alignment not claimed. Versioning/stability policy Ramanpreet approved 2026-12-19,
 published `docs/STABILITY.md` (PR #431/#432, row v0.11-06
 covered; no stable release declared).
 Dialect resolver subset chalda hai (v0.10-04..06/08..16/18..20 covered, 07 partial): alias canonical, correction/reported guard, byte-exact filename, script-matched numbered clarification, per-variety scoring, C19 clause-scoped negation ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ" = show) + sawaal/shart/taali/reported-Roman abstain guard. Bacha: per-boli native verification (01/02/03/17 partial harness, native pending) — fixture pass coverage da daava nahi.

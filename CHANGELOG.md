@@ -5,6 +5,15 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Formatter slice 3: token-aware spacing normalization
+  on top of slices 1+2 — binary operators spaced,
+  unary/borrow prefixes and generic angles tight,
+  comma/semicolon/colon/dot/`::` canonical, literal
+  and comment contents verbatim, idempotent;
+  unbalanced braces/parens/brackets, unterminated
+  literal/comment or unrecognized characters fall
+  back to slice-1 normalization only (v0.12-25);
+  full AST re-print not claimed.
 - Reverse Nirmal->C aggregate extern calls (SysV
   eightbyte coercion, byval/sret) with C-fixture
   differential (v0.12-19); emitter parity not claimed.

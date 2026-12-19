@@ -1,6 +1,6 @@
 # Nirmal tooling plan — formatter ਤੇ LSP
 
-Status: **formatter slice 1+2 te LSP slice 1+2+3 ban gaye ne.**
+Status: **formatter slice 1+2+3 te LSP slice 1+2+3 ban gaye ne.**
 Formatter (`nirmal fmt [--check]`): slice 1 whitespace
 normalization (CRLF→LF, trailing whitespace, leading
 tabs→4 spaces, blank-line collapse, final newline) +
@@ -9,13 +9,32 @@ starting with `}` dedents first; braces inside string
 literals, char literals including `'\u{...}'`, `//` line
 comments and `/* ... */` block comments do not change
 depth; lines beginning inside a block comment are left
-as-is; blank lines and literal/comment contents
-preserved; idempotent). Fail-safe: unbalanced braces
-(negative depth or non-zero final depth), an unterminated
-string/char literal or an unterminated block comment
-means no partial re-indentation — slice-1 normalization
-only, never a panic. Continuation-line alignment and
-token spacing hale nahi ne.
+as-is) + slice 3 token-aware spacing (v0.12-25): binary
+operators (`= == != < <= > >= << >> && || + - * / % & | ^`,
+`->`, `=>`) ik space dono passe; unary/borrow prefixes
+operand naal tight (`-1`, `!x`, `&ਬਦਲ x`, `*p` — `+ - * &`
+sirf value-ending token to baad binary); comma/semicolon/
+colon pehla tight, baad vich space (`f(a, b)`, `x: T`);
+`.` te `::` dono passe tight; call/index tight (`f(x)`,
+`a[0]`), keyword to baad `(` space rakhda hai (`ਜੇ (x)`);
+generic angles tight (`ਸੂਚੀ<ਪੂਰਨ੩੨>`, nested `>>` samet)
+jadon same line te matching `>` type-shaped tokens
+gherda hove, nahi taan `<`/`>` spaced comparison ne —
+multi-line ja function-type generic argument list
+comparison wangu spaced ho sakdi hai (token-equivalent,
+tight nahi hundi). Literal/comment contents verbatim
+rehde ne (`"a+b"`, `'+'`, `// x=1`, `/* x=1 */` andar
+spacing nahi badaldi); interior whitespace collapse,
+blank lines vad to vad do, file ikko trailing newline
+te mukdi hai; idempotent. Fail-safe: unbalanced braces,
+parentheses ja brackets (negative depth ja non-zero
+final depth), unterminated string/char literal ja block
+comment, ja lexer symbol set to bahar da character —
+koi partial re-indentation/spacing nahi, slice-1
+normalization only, panic kade nahi. Full AST re-print,
+line joining/splitting/wrapping te continuation-line
+alignment hale nahi ne; statement layout author da hi
+rehnda hai.
 LSP (`nirmal lsp`, stdio JSON-RPC, haath-likhya,
 zero dependency): diagnostics — `initialize`/`initialized`,
 `shutdown`/`exit`, full-sync `didOpen`/`didChange`/`didClose` →
@@ -44,7 +63,9 @@ Sach layi
    column, source line, Punjabi vich "ki galat hai + ki hona chahida si".
    Bina span de na formatter sahi chalega, na LSP laal line sahi jagah lavega.
    Span/caret ban chuka hai (DIAGNOSTICS.md); hun formatter agla hai.
-2. **Formatter `nirmal fmt`.** AST to dobara print karo, haath naal regex nahi.
+2. **Formatter `nirmal fmt`.** Slice 1+2+3 ban gaye (whitespace,
+   brace re-indentation, token-aware spacing); poora AST
+   re-print hale agla kadam hai, haath naal regex nahi.
 3. **LSP basic `nirmal lsp` — slice 1+2+3 ban gaye** (diagnostics, phir hover/definition/completion ik document layi, phir hover/definition sibling files layi).
 4. **Editor extension** (VS Code) — basic syntax highlighting ban gaya hai (`editors/vscode/`); LSP server baad vich, laal line odo aavegi.
 
