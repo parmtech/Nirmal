@@ -16,3 +16,6 @@ been released yet, so everything below is unreleased.
   stable-release declaration.
 - Hosted env/time/random/process hooks and `lib/std`
   wrappers (conformance v0.12-07).
+- Aggregate text/raw-pointer/nested struct fields with
+  ownership rules (conformance v0.12-08).
+- C ABI >16-byte MEMORY aggregate export via byval/sret.

@@ -555,7 +555,7 @@ fn exportable(t: Ty, structs: &[crate::parser::StructDecl]) -> bool {
         || t == Ty::Char
         || t == Ty::Bool
         || t == Ty::Text
-        || matches!(t, Ty::Struct(i) if structs.get(i as usize).is_some_and(|d| classify_c_struct(d).is_some_and(|c| !c.contains(&AbiClass::Memory))))
+        || matches!(t, Ty::Struct(i) if structs.get(i as usize).is_some_and(|d| classify_c_struct(d).is_some()))
 }
 
 fn export_ty(t: Ty) -> &'static str {
@@ -824,16 +824,39 @@ pub fn emit_module_with_options(
                 format!("{} %arg{i}", export_ty(t))
             }
         };
-        let params: Vec<String> = f
-            .params
-            .iter()
-            .enumerate()
-            .map(|(i, (_, t))| named(i, *t))
-            .collect();
+        // >16B MEMORY aggregates (SysV): parameter crosses
+        // as ptr byval, result as hidden sret pointer.
+        let memory = |t: Ty| {
+            matches!(t, Ty::Struct(i) if structs.get(i as usize).is_some_and(|d| classify_c_struct(d).is_some_and(|c| c.contains(&AbiClass::Memory))))
+        };
+        let align_of = |t: Ty| match t {
+            Ty::Struct(i) => structs[i as usize].c_layout_info().1,
+            _ => 1,
+        };
+        let sret = memory(f.result);
+        let mut params: Vec<String> = Vec::new();
+        if sret {
+            params.push(format!(
+                "ptr sret({}) align {} %sret",
+                ty(f.result),
+                align_of(f.result)
+            ));
+        }
+        for (i, (_, t)) in f.params.iter().enumerate() {
+            if memory(*t) {
+                params.push(format!(
+                    "ptr byval({}) align {} %arg{i}",
+                    ty(*t),
+                    align_of(*t)
+                ));
+            } else {
+                params.push(named(i, *t));
+            }
+        }
         writeln!(
             ir,
             "\ndefine {} @nirmal_export_{alias}({}) noredzone nounwind {{",
-            export_ty(f.result),
+            if sret { "void" } else { export_ty(f.result) },
             params.join(", ")
         )
         .unwrap();
@@ -865,6 +888,16 @@ pub fn emit_module_with_options(
                     writeln!(ir, "ok{block}:").unwrap();
                     block += 1;
                     args.push(format!("%text %arg{i}"));
+                }
+                t if memory(*t) => {
+                    writeln!(
+                        ir,
+                        "  %mem{i} = load {}, ptr %arg{i}, align {}",
+                        ty(*t),
+                        align_of(*t)
+                    )
+                    .unwrap();
+                    args.push(format!("{} %mem{i}", ty(*t)));
                 }
                 _ => args.push(named(i, *t)),
             }
@@ -901,6 +934,16 @@ pub fn emit_module_with_options(
                     writeln!(ir, "  unreachable").unwrap();
                     writeln!(ir, "ok{block}:").unwrap();
                     writeln!(ir, "  ret %text %result\n}}").unwrap();
+                }
+                t if memory(t) => {
+                    writeln!(
+                        ir,
+                        "  store {} %result, ptr %sret, align {}",
+                        ty(f.result),
+                        align_of(f.result)
+                    )
+                    .unwrap();
+                    writeln!(ir, "  ret void\n}}").unwrap();
                 }
                 _ => {
                     writeln!(ir, "  ret {} %result\n}}", ty(f.result)).unwrap();

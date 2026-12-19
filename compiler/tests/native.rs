@@ -418,6 +418,7 @@ mod linux {
              ਕੰਮ ਜੋੜੀਜੋੜ(p: ਜੋੜੀ) -> ਪੂਰਨ੩੨ { ਜੇ p.y > 1.5 { ਵਾਪਸ p.x + 2; } ਵਾਪਸ p.x; }\n\
              ਕੰਮ ਜੋੜੀਬਣਾਓ(x: ਪੂਰਨ੩੨) -> ਜੋੜੀ { ਵਾਪਸ ਜੋੜੀ { x: x, y: 2.5 }; }\n\
              ਕੰਮ ਵੱਡਾਜੋੜ(p: ਵੱਡਾ) -> ਪੂਰਨ੬੪ { ਵਾਪਸ p.a + p.b + p.c; }\n\
+             ਕੰਮ ਵੱਡਾਬਣਾਓ(x: ਪੂਰਨ੬੪) -> ਵੱਡਾ { ਵਾਪਸ ਵੱਡਾ { a: x, b: 1, c: 1 }; }\n\
              ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
         )
         .unwrap();
@@ -430,11 +431,14 @@ mod linux {
 #include <string.h>
 struct text { const char *ptr; int32_t len; };
 struct pair { int32_t x; double y; };
+struct big { int64_t a; int64_t b; int64_t c; };
 extern _Bool nirmal_export_flip(_Bool);
 extern int32_t nirmal_export_textlen(struct text);
 extern struct text nirmal_export_msg(void);
 extern int32_t nirmal_export_pairsum(struct pair);
 extern struct pair nirmal_export_makepair(int32_t);
+extern int64_t nirmal_export_bigsum(struct big);
+extern struct big nirmal_export_makebig(int64_t);
 int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
     if (sel == 1 && nirmal_export_flip(true) != false) return 1;
     if (sel == 1 && nirmal_export_flip(false) != true) return 2;
@@ -448,6 +452,10 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
     if (sel == 4 && nirmal_export_pairsum(p) != 42) return 6;
     struct pair q = sel == 5 ? nirmal_export_makepair(40) : p;
     if (sel == 5 && (q.x != 40 || q.y != 2.5)) return 7;
+    struct big bg = {40, 1, 1};
+    if (sel == 6 && nirmal_export_bigsum(bg) != 42) return 8;
+    struct big bo = sel == 7 ? nirmal_export_makebig(40) : bg;
+    if (sel == 7 && (bo.a != 40 || bo.b != 1 || bo.c != 1)) return 9;
     return 42;
 }
 "#,
@@ -465,6 +473,8 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
                         "--export", "ਸੁਨੇਹਾ=msg",
                         "--export", "ਜੋੜੀਜੋੜ=pairsum",
                         "--export", "ਜੋੜੀਬਣਾਓ=makepair",
+                        "--export", "ਵੱਡਾਜੋੜ=bigsum",
+                        "--export", "ਵੱਡਾਬਣਾਓ=makebig",
                         opt, "-o",
                     ])
                     .arg(&object),
@@ -502,16 +512,22 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
             .output()
             .unwrap();
         assert!(!out.status.success(), "plain struct export must reject");
-        // >16B MEMORY aggregate: rejected until sret/byval
-        // lowering exists, never guessed.
+        // Aggregate with raw/text field: never classifiable,
+        // export rejected at any size.
+        let bad2 = dir.0.join("bad2.nirmal");
+        fs::write(
+            &bad2,
+            "ਸੀਬਣਤਰ ਕੱਚਾ { p: *ਬਦਲ ਕੁਦਰਤੀ੮, a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪ }\nਕੰਮ g(p: ਕੱਚਾ) -> ਪੂਰਨ੬੪ { ਵਾਪਸ p.a; }\n",
+        )
+        .unwrap();
         let out = Command::new(env!("CARGO_BIN_EXE_nirmal"))
             .arg("emit-ir")
-            .arg(&input)
-            .args(["--export", "ਵੱਡਾਜੋੜ=bigsum", "-o"])
-            .arg(dir.0.join("big.ll"))
+            .arg(&bad2)
+            .args(["--export", "g=bad2", "-o"])
+            .arg(dir.0.join("bad2.ll"))
             .output()
             .unwrap();
-        assert!(!out.status.success(), "MEMORY aggregate export must reject");
+        assert!(!out.status.success(), "raw-field aggregate export must reject");
     }
 
     #[test]
@@ -533,6 +549,14 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
     #[test]
     fn cabi_pair_out_c_differential() {
         cabi_case("5");
+    }
+    #[test]
+    fn cabi_big_in_c_differential() {
+        cabi_case("6");
+    }
+    #[test]
+    fn cabi_big_out_c_differential() {
+        cabi_case("7");
     }
 
     #[test]
