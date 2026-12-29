@@ -49,3 +49,10 @@
 - [ ] Nava claim hai taan benchmark saboot naal
 - [ ] Punjabi wajah/sujhaav je nava error add kitta
 - [ ] Diff sirf apne kam da hai, doosre da code nahi chhedeya
+
+## Forward blueprint and progress
+
+Read the [frozen Forward Blueprint v1](docs/roadmap/FORWARD-BLUEPRINT-v1.md)
+and [repository worker instructions](AGENTS.md). Record milestone work in the
+[append-only progress ledger](docs/roadmap/progress/README.md); the blueprint
+never replaces STATUS, CONFORMANCE or the existing verification rules.
