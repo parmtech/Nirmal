@@ -40,16 +40,35 @@ all banned in interrupt context, fail-closed:
   never confused with a real exit 127), -2 when signalled.
   No shell, no PATH search — explicit path, at most one
   argument (empty = none), stdio/environment inherited.
-  Multi-argument spawning needs an argv aggregate design
-  and is not claimed.
+- `ਹੁਕਮਚਲਾਓ੪(path, arg1, arg2, arg3, arg4)` (v0.12-15,
+  spelling PROPOSED, alias `ਹੁਕਮਚਲਾ੪`; lib wrapper
+  `ਹੁਕਮਚਲਾਓ੪ਮਿਆਰੀ`) is the bounded multi-argument form:
+  up to four argv entries after `argv[0]=path`, each a
+  separate text view whose boundary is preserved exactly
+  (spaces/metacharacters are data — never split, joined,
+  or shell-interpreted; no PATH search). Trailing empty
+  arguments are absent; an empty argument before a
+  non-empty one is a gap and returns -1 with no spawn,
+  rather than silently shifting later arguments — so an
+  empty argv entry cannot be passed (same limit as the
+  one-argument form; there is no variadic/argv-aggregate
+  form in this subset). Same results as `ਹੁਕਮਚਲਾਓ`:
+  exit 0..255, -1 spawn/exec/invalid, -2 signalled.
+  Invalid, all checked before fork: empty path, path or
+  any argument over 4096 bytes, or an embedded NUL in
+  path/any argument (a text view can carry one even
+  though literals cannot). Banned in interrupt context
+  like every hosted hook.
 
 Evidence: `std_test.nirmal` exit 42 at -O0/-O2 in CI (path
 cases incl. negatives, args bounds, file write/read/append
 roundtrip on a CI temp path, env present/missing/invalid,
 time/monotonic/sleep bounds, 64 random bytes in range,
-pid, process true/false/missing/empty/no-PATH negatives).
-Differential parity: hosted-hook fixtures in
+pid, process true/false/missing/empty/no-PATH negatives,
+multi-arg `/bin/test` argv-boundary/gap/all-four-args
+cases). Differential parity: hosted-hook fixtures in
 `differential.py` (env-missing, time, random/pid, process,
-arity/type rejects) run stage0 vs selfhost emitter;
+process4 + arity/type rejects) run stage0 vs selfhost
+emitter;
 selfhost emitter compilation of lib/std itself is not yet
 claimed.

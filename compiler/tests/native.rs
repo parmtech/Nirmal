@@ -375,7 +375,9 @@ mod linux {
                 "lib/alloc build {opt}: {}",
                 String::from_utf8_lossy(&built.stderr)
             );
-            assert_eq!(run(&alloc).code(), Some(42), "lib/alloc {opt}");
+            let alloc_code = run(&alloc).code();
+            eprintln!("lib/alloc {opt} exit={alloc_code:?}");
+            assert_eq!(alloc_code, Some(42), "lib/alloc {opt}");
             let std_prog = dir.0.join(format!("std{opt}"));
             let built = Command::new(env!("CARGO_BIN_EXE_nirmal"))
                 .arg("build")
@@ -400,12 +402,40 @@ mod linux {
         }
     }
 
+    #[test]
+    fn lib_net_loopback_exit_42() {
+        // v0.12-13: lib/net TCP loopback roundtrip on an
+        // ephemeral 127.0.0.1 port + invalid fd/port/
+        // length/timeout negatives, exit 42 at -O0/-O2.
+        // Runs in CI via cargo test (compiler.yml), the
+        // same wiring as lib/std above.
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        for opt in ["-O0", "-O2"] {
+            let dir = TempDir::new();
+            let prog = dir.0.join(format!("net{opt}"));
+            let built = Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("build")
+                .arg(root.join("lib/net/net_test.nirmal"))
+                .arg(root.join("lib/net/net.nirmal"))
+                .args(["--single-core", opt, "-o"])
+                .arg(&prog)
+                .output()
+                .unwrap();
+            assert!(
+                built.status.success(),
+                "lib/net build {opt}: {}",
+                String::from_utf8_lossy(&built.stderr)
+            );
+            assert_eq!(run(&prog).code(), Some(42), "lib/net {opt}");
+        }
+    }
+
     fn cabi_case(sel: &str) {
         // C ABI (docs/C-ABI-DESIGN.md): C caller -> Nirmal
         // callee for ਤਰਕ (_Bool), ਲਿਖਤ ({ptr,i32} borrowed),
         // C-layout aggregates <=16B (register classes) and
-        // >16B (MEMORY), at -O0/-O2. Reverse: Nirmal caller
-        // -> C callee aggregate via ਬਾਹਰੀ declaration.
+        // >16B (MEMORY), at -O0/-O2. Reverse (Nirmal caller
+        // -> C callee) is cabi_reverse_c_differential below.
         let dir = TempDir::new();
         let input = dir.0.join("cabi.nirmal");
         fs::write(
@@ -418,6 +448,7 @@ mod linux {
              ਕੰਮ ਜੋੜੀਜੋੜ(p: ਜੋੜੀ) -> ਪੂਰਨ੩੨ { ਜੇ p.y > 1.5 { ਵਾਪਸ p.x + 2; } ਵਾਪਸ p.x; }\n\
              ਕੰਮ ਜੋੜੀਬਣਾਓ(x: ਪੂਰਨ੩੨) -> ਜੋੜੀ { ਵਾਪਸ ਜੋੜੀ { x: x, y: 2.5 }; }\n\
              ਕੰਮ ਵੱਡਾਜੋੜ(p: ਵੱਡਾ) -> ਪੂਰਨ੬੪ { ਵਾਪਸ p.a + p.b + p.c; }\n\
+             ਕੰਮ ਵੱਡਾਬਣਾਓ(x: ਪੂਰਨ੬੪) -> ਵੱਡਾ { ਵਾਪਸ ਵੱਡਾ { a: x, b: 1, c: 1 }; }\n\
              ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
         )
         .unwrap();
@@ -430,11 +461,14 @@ mod linux {
 #include <string.h>
 struct text { const char *ptr; int32_t len; };
 struct pair { int32_t x; double y; };
+struct big { int64_t a; int64_t b; int64_t c; };
 extern _Bool nirmal_export_flip(_Bool);
 extern int32_t nirmal_export_textlen(struct text);
 extern struct text nirmal_export_msg(void);
 extern int32_t nirmal_export_pairsum(struct pair);
 extern struct pair nirmal_export_makepair(int32_t);
+extern int64_t nirmal_export_bigsum(struct big);
+extern struct big nirmal_export_makebig(int64_t);
 int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
     if (sel == 1 && nirmal_export_flip(true) != false) return 1;
     if (sel == 1 && nirmal_export_flip(false) != true) return 2;
@@ -448,6 +482,10 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
     if (sel == 4 && nirmal_export_pairsum(p) != 42) return 6;
     struct pair q = sel == 5 ? nirmal_export_makepair(40) : p;
     if (sel == 5 && (q.x != 40 || q.y != 2.5)) return 7;
+    struct big bg = {40, 1, 1};
+    if (sel == 6 && nirmal_export_bigsum(bg) != 42) return 8;
+    struct big bo = sel == 7 ? nirmal_export_makebig(40) : bg;
+    if (sel == 7 && (bo.a != 40 || bo.b != 1 || bo.c != 1)) return 9;
     return 42;
 }
 "#,
@@ -465,6 +503,8 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
                         "--export", "ਸੁਨੇਹਾ=msg",
                         "--export", "ਜੋੜੀਜੋੜ=pairsum",
                         "--export", "ਜੋੜੀਬਣਾਓ=makepair",
+                        "--export", "ਵੱਡਾਜੋੜ=bigsum",
+                        "--export", "ਵੱਡਾਬਣਾਓ=makebig",
                         opt, "-o",
                     ])
                     .arg(&object),
@@ -502,16 +542,22 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
             .output()
             .unwrap();
         assert!(!out.status.success(), "plain struct export must reject");
-        // >16B MEMORY aggregate: rejected until sret/byval
-        // lowering exists, never guessed.
+        // Aggregate with raw/text field: never classifiable,
+        // export rejected at any size.
+        let bad2 = dir.0.join("bad2.nirmal");
+        fs::write(
+            &bad2,
+            "ਸੀਬਣਤਰ ਕੱਚਾ { p: *ਬਦਲ ਕੁਦਰਤੀ੮, a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪ }\nਕੰਮ g(p: ਕੱਚਾ) -> ਪੂਰਨ੬੪ { ਵਾਪਸ p.a; }\n",
+        )
+        .unwrap();
         let out = Command::new(env!("CARGO_BIN_EXE_nirmal"))
             .arg("emit-ir")
-            .arg(&input)
-            .args(["--export", "ਵੱਡਾਜੋੜ=bigsum", "-o"])
-            .arg(dir.0.join("big.ll"))
+            .arg(&bad2)
+            .args(["--export", "g=bad2", "-o"])
+            .arg(dir.0.join("bad2.ll"))
             .output()
             .unwrap();
-        assert!(!out.status.success(), "MEMORY aggregate export must reject");
+        assert!(!out.status.success(), "raw-field aggregate export must reject");
     }
 
     #[test]
@@ -533,6 +579,277 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
     #[test]
     fn cabi_pair_out_c_differential() {
         cabi_case("5");
+    }
+    #[test]
+    fn cabi_big_in_c_differential() {
+        cabi_case("6");
+    }
+    #[test]
+    fn cabi_big_out_c_differential() {
+        cabi_case("7");
+    }
+
+    #[test]
+    fn cabi_packed_export_c_differential() {
+        // Packed-shape export coercion (docs/C-ABI-DESIGN.md,
+        // v0.12-20): C caller -> Nirmal callee where one
+        // eightbyte holds two fields — {i32,i32} INTEGER,
+        // {float,float} SSE, {float,i32} INTEGER-wins — plus
+        // a 12B {i32,i32,i32} with a partial second
+        // eightbyte, in both parameter and result position,
+        // and a scalar after a packed parameter (register
+        // sequencing). Raw LLVM struct passing would assign
+        // one register per element and disagree with the C
+        // compiler, which is the ABI ground truth at
+        // -O0/-O2. Negative field values catch sign/padding
+        // mixups between the two halves of an eightbyte.
+        let dir = TempDir::new();
+        let input = dir.0.join("cabi-packed.nirmal");
+        fs::write(
+            &input,
+            "ਸੀਬਣਤਰ two { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਸੀਬਣਤਰ floats { x: ਦਸ਼ਮਲਵ੩੨, y: ਦਸ਼ਮਲਵ੩੨ }\n\
+             ਸੀਬਣਤਰ mixed { x: ਦਸ਼ਮਲਵ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਸੀਬਣਤਰ triple { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨ }\n\
+             ਕੰਮ twosum(p: two) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x + p.y; }\n\
+             ਕੰਮ maketwo(x: ਪੂਰਨ੩੨) -> two { ਵਾਪਸ two { x: x, y: 62 }; }\n\
+             ਕੰਮ twoadd(p: two, k: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x + p.y + k; }\n\
+             ਕੰਮ floatsum(p: floats) -> ਪੂਰਨ੩੨ { ਜੇ p.x + p.y > 41.5 { ਵਾਪਸ 42; } ਵਾਪਸ 0; }\n\
+             ਕੰਮ makefloats(x: ਦਸ਼ਮਲਵ੩੨) -> floats { ਰੱਖ one: ਦਸ਼ਮਲਵ੩੨ = 1.0; ਵਾਪਸ floats { x: x, y: x + one }; }\n\
+             ਕੰਮ mixedsum(p: mixed) -> ਪੂਰਨ੩੨ { ਜੇ p.x > 1.5 { ਵਾਪਸ p.y + 2; } ਵਾਪਸ p.y; }\n\
+             ਕੰਮ makemixed(x: ਪੂਰਨ੩੨) -> mixed { ਰੱਖ fx: ਦਸ਼ਮਲਵ੩੨ = 2.5; ਵਾਪਸ mixed { x: fx, y: x }; }\n\
+             ਕੰਮ triplesum(p: triple) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p.x + p.y + p.z; }\n\
+             ਕੰਮ maketriple(x: ਪੂਰਨ੩੨) -> triple { ਵਾਪਸ triple { x: x, y: 1, z: -1 }; }\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+        )
+        .unwrap();
+        let caller = dir.0.join("packed-caller.c");
+        fs::write(
+            &caller,
+            r#"
+#include <stdint.h>
+struct two { int32_t x; int32_t y; };
+struct floats { float x; float y; };
+struct mixed { float x; int32_t y; };
+struct triple { int32_t x; int32_t y; int32_t z; };
+extern int32_t nirmal_export_twosum(struct two);
+extern struct two nirmal_export_maketwo(int32_t);
+extern int32_t nirmal_export_twoadd(struct two, int32_t);
+extern int32_t nirmal_export_floatsum(struct floats);
+extern struct floats nirmal_export_makefloats(float);
+extern int32_t nirmal_export_mixedsum(struct mixed);
+extern struct mixed nirmal_export_makemixed(int32_t);
+extern int32_t nirmal_export_triplesum(struct triple);
+extern struct triple nirmal_export_maketriple(int32_t);
+int main(void) {
+    struct two t = {-20, 62};
+    if (nirmal_export_twosum(t) != 42) return 1;
+    struct two t2 = nirmal_export_maketwo(-20);
+    if (t2.x != -20 || t2.y != 62) return 2;
+    if (nirmal_export_twoadd(t, 0) != 42) return 3;
+    struct two t3 = {20, 21};
+    if (nirmal_export_twoadd(t3, 1) != 42) return 4;
+    struct floats f = {20.5f, 21.5f};
+    if (nirmal_export_floatsum(f) != 42) return 5;
+    struct floats f2 = nirmal_export_makefloats(20.5f);
+    if (f2.x != 20.5f || f2.y != 21.5f) return 6;
+    struct mixed m = {2.5f, 40};
+    if (nirmal_export_mixedsum(m) != 42) return 7;
+    struct mixed m2 = nirmal_export_makemixed(-40);
+    if (m2.x != 2.5f || m2.y != -40) return 8;
+    if (nirmal_export_mixedsum(m2) != -38) return 9;
+    struct triple tr = {40, 3, -1};
+    if (nirmal_export_triplesum(tr) != 42) return 10;
+    struct triple tr2 = nirmal_export_maketriple(42);
+    if (tr2.x != 42 || tr2.y != 1 || tr2.z != -1) return 11;
+    return 42;
+}
+"#,
+        )
+        .unwrap();
+        for opt in ["-O0", "-O2"] {
+            let object = dir.0.join(format!("cabi-packed{opt}.o"));
+            success(
+                Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                    .arg("emit-obj")
+                    .arg(&input)
+                    .args([
+                        "--export", "twosum=twosum",
+                        "--export", "maketwo=maketwo",
+                        "--export", "twoadd=twoadd",
+                        "--export", "floatsum=floatsum",
+                        "--export", "makefloats=makefloats",
+                        "--export", "mixedsum=mixedsum",
+                        "--export", "makemixed=makemixed",
+                        "--export", "triplesum=triplesum",
+                        "--export", "maketriple=maketriple",
+                        opt, "-o",
+                    ])
+                    .arg(&object),
+            );
+            let program = dir.0.join(format!("cabi-packed-caller{opt}"));
+            success(
+                Command::new("cc")
+                    .arg(opt)
+                    .arg(&caller)
+                    .arg(&object)
+                    .arg("-o")
+                    .arg(&program),
+            );
+            let out = Command::new(&program).output().unwrap();
+            assert_eq!(
+                out.status.code(),
+                Some(42),
+                "cabi packed export {opt}: stdout={} stderr={}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+    }
+
+    #[test]
+    fn cabi_reverse_c_differential() {
+        // Reverse direction (docs/C-ABI-DESIGN.md): Nirmal
+        // caller -> C callee through ਬਾਹਰੀ declarations. The
+        // C side defines the stable mangled symbols
+        // (nirmal_x<hex-of-name>) with plain C structs, so the
+        // C compiler is the ABI ground truth at -O0/-O2.
+        // Shapes cover two-eightbyte INTEGER+SSE, one packed
+        // INTEGER eightbyte ({i32,i32} and {float,i32}), one
+        // packed SSE eightbyte ({float,float}) and >16B MEMORY
+        // (byval in, sret out) — the packed shapes are where
+        // raw LLVM struct passing would disagree with SysV.
+        let dir = TempDir::new();
+        let input = dir.0.join("cabi-reverse.nirmal");
+        fs::write(
+            &input,
+            "ਸੀਬਣਤਰ pair { x: ਪੂਰਨ੩੨, y: ਦਸ਼ਮਲਵ੬੪ }\n\
+             ਸੀਬਣਤਰ two { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਸੀਬਣਤਰ floats { x: ਦਸ਼ਮਲਵ੩੨, y: ਦਸ਼ਮਲਵ੩੨ }\n\
+             ਸੀਬਣਤਰ mixed { x: ਦਸ਼ਮਲਵ੩੨, y: ਪੂਰਨ੩੨ }\n\
+             ਸੀਬਣਤਰ big { a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪, c: ਪੂਰਨ੬੪ }\n\
+             ਬਾਹਰੀ ਕੰਮ cpairsum(p: pair) -> ਪੂਰਨ੩੨;\n\
+             ਬਾਹਰੀ ਕੰਮ cmakepair(x: ਪੂਰਨ੩੨) -> pair;\n\
+             ਬਾਹਰੀ ਕੰਮ cpairadd(p: pair, k: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;\n\
+             ਬਾਹਰੀ ਕੰਮ ctwosum(p: two) -> ਪੂਰਨ੩੨;\n\
+             ਬਾਹਰੀ ਕੰਮ cmaketwo(x: ਪੂਰਨ੩੨) -> two;\n\
+             ਬਾਹਰੀ ਕੰਮ cfloatsum(p: floats) -> ਪੂਰਨ੩੨;\n\
+             ਬਾਹਰੀ ਕੰਮ cmakefloats(x: ਦਸ਼ਮਲਵ੩੨) -> floats;\n\
+             ਬਾਹਰੀ ਕੰਮ cmixedsum(p: mixed) -> ਪੂਰਨ੩੨;\n\
+             ਬਾਹਰੀ ਕੰਮ cmakemixed(x: ਪੂਰਨ੩੨) -> mixed;\n\
+             ਬਾਹਰੀ ਕੰਮ cbigsum(p: big) -> ਪੂਰਨ੬੪;\n\
+             ਬਾਹਰੀ ਕੰਮ cmakebig(x: ਪੂਰਨ੬੪) -> big;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n\
+                 ਜੇ cpairsum(pair { x: 40, y: 2.5 }) != 42 { ਵਾਪਸ 1; }\n\
+                 ਰੱਖ p = cmakepair(40);\n\
+                 ਜੇ p.x != 40 || p.y < 2.4 || p.y > 2.6 { ਵਾਪਸ 2; }\n\
+                 ਜੇ cpairadd(pair { x: 39, y: 2.5 }, 1) != 42 { ਵਾਪਸ 3; }\n\
+                 ਜੇ ctwosum(two { x: 20, y: 22 }) != 42 { ਵਾਪਸ 4; }\n\
+                 ਰੱਖ t = cmaketwo(20);\n\
+                 ਜੇ t.x != 20 || t.y != 22 { ਵਾਪਸ 5; }\n\
+                 ਰੱਖ fa: ਦਸ਼ਮਲਵ੩੨ = 20.5;\n\
+                 ਰੱਖ fb: ਦਸ਼ਮਲਵ੩੨ = 21.5;\n\
+                 ਜੇ cfloatsum(floats { x: fa, y: fb }) != 42 { ਵਾਪਸ 6; }\n\
+                 ਰੱਖ fl = cmakefloats(fa);\n\
+                 ਰੱਖ lo: ਦਸ਼ਮਲਵ੩੨ = 21.4;\n\
+                 ਰੱਖ hi: ਦਸ਼ਮਲਵ੩੨ = 21.6;\n\
+                 ਜੇ fl.y < lo || fl.y > hi { ਵਾਪਸ 7; }\n\
+                 ਰੱਖ fx: ਦਸ਼ਮਲਵ੩੨ = 2.5;\n\
+                 ਜੇ cmixedsum(mixed { x: fx, y: 40 }) != 42 { ਵਾਪਸ 8; }\n\
+                 ਰੱਖ m = cmakemixed(40);\n\
+                 ਜੇ m.y != 40 || cmixedsum(m) != 42 { ਵਾਪਸ 9; }\n\
+                 ਜੇ cbigsum(big { a: 40, b: 1, c: 1 }) != 42 { ਵਾਪਸ 10; }\n\
+                 ਰੱਖ bg = cmakebig(40);\n\
+                 ਜੇ bg.a != 40 || bg.b != 1 || bg.c != 1 { ਵਾਪਸ 11; }\n\
+                 ਵਾਪਸ 42;\n\
+             }\n",
+        )
+        .unwrap();
+        let callee = dir.0.join("callee.c");
+        fs::write(
+            &callee,
+            r#"
+#include <stdint.h>
+struct pair { int32_t x; double y; };
+struct two { int32_t x; int32_t y; };
+struct floats { float x; float y; };
+struct mixed { float x; int32_t y; };
+struct big { int64_t a; int64_t b; int64_t c; };
+/* Mangled ਬਾਹਰੀ symbols: nirmal_x<hex of the Nirmal name>. */
+int32_t nirmal_x637061697273756d(struct pair p) { return p.x + (p.y > 1.5 ? 2 : 0); }
+struct pair nirmal_x636d616b6570616972(int32_t x) { struct pair p = {x, 2.5}; return p; }
+int32_t nirmal_x6370616972616464(struct pair p, int32_t k) { return p.x + (p.y > 1.5 ? 2 : 0) + k; }
+int32_t nirmal_x6374776f73756d(struct two p) { return p.x + p.y; }
+struct two nirmal_x636d616b6574776f(int32_t x) { struct two p = {x, 22}; return p; }
+int32_t nirmal_x63666c6f617473756d(struct floats p) { return (int32_t)(p.x + p.y); }
+struct floats nirmal_x636d616b65666c6f617473(float x) { struct floats p = {x, x + 1.0f}; return p; }
+int32_t nirmal_x636d6978656473756d(struct mixed p) { return p.y + (p.x > 1.5f ? 2 : 0); }
+struct mixed nirmal_x636d616b656d69786564(int32_t x) { struct mixed p = {2.5f, x}; return p; }
+int64_t nirmal_x6362696773756d(struct big p) { return p.a + p.b + p.c; }
+struct big nirmal_x636d616b65626967(int64_t x) { struct big p = {x, 1, 1}; return p; }
+extern int nirmal_entry(void);
+int main(void) { return nirmal_entry(); }
+"#,
+        )
+        .unwrap();
+        for opt in ["-O0", "-O2"] {
+            let object = dir.0.join(format!("cabi-reverse{opt}.o"));
+            success(
+                Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                    .arg("emit-obj")
+                    .arg(&input)
+                    .args(["--entry", "ਮੁੱਖ", opt, "-o"])
+                    .arg(&object),
+            );
+            let program = dir.0.join(format!("cabi-reverse{opt}"));
+            success(
+                Command::new("cc")
+                    .arg(opt)
+                    .arg(&callee)
+                    .arg(&object)
+                    .arg("-o")
+                    .arg(&program),
+            );
+            let out = Command::new(&program).output().unwrap();
+            assert_eq!(
+                out.status.code(),
+                Some(42),
+                "cabi reverse {opt}: stdout={} stderr={}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+        // Negative: ਸੀਬਣਤਰ aggregates with bool/text/raw
+        // fields have no C form in this subset; the checker
+        // rejects them in a ਬਾਹਰੀ signature (either position).
+        for (name, source) in [
+            (
+                "bool",
+                "ਸੀਬਣਤਰ A { x: ਤਰਕ }\nਬਾਹਰੀ ਕੰਮ f(p: A) -> ਪੂਰਨ੩੨;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+            ),
+            (
+                "text",
+                "ਸੀਬਣਤਰ A { x: ਲਿਖਤ }\nਬਾਹਰੀ ਕੰਮ f() -> A;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+            ),
+            (
+                "raw",
+                "ਸੀਬਣਤਰ A { p: *ਬਦਲ ਕੁਦਰਤੀ੮, a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪ }\nਬਾਹਰੀ ਕੰਮ f(p: A) -> ਪੂਰਨ੬੪;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
+            ),
+        ] {
+            let bad = dir.0.join(format!("bad-{name}.nirmal"));
+            fs::write(&bad, source).unwrap();
+            let out = Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                .arg("emit-ir")
+                .arg(&bad)
+                .arg("-o")
+                .arg(dir.0.join(format!("bad-{name}.ll")))
+                .output()
+                .unwrap();
+            assert!(
+                !out.status.success(),
+                "extern {name}-field aggregate must reject"
+            );
+        }
     }
 
     #[test]
@@ -1256,8 +1573,6 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
             "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n\
              ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਨਤੀਜਾ::ਸਫਲ(42) != ਨਤੀਜਾ::ਕੁਝਨਹੀਂ \
              { ਵਾਪਸ 42; } ਵਾਪਸ 1; }\n",
-            "ਬਣਤਰ ਬ { a: ਲਿਖਤ, b: ਪੂਰਨ੩੨ }\n\
-             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
             "ਬਣਤਰ ਗੰਢ { ਅਗਲਾ: ਗੰਢ, v: ਪੂਰਨ੩੨ }\n\
              ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n",
             "ਚੋਣ ਨਤੀਜਾ { ਸਫਲ(ਪੂਰਨ੩੨), ਅਸਫਲ(ਪੂਰਨ੩੨), ਕੁਝਨਹੀਂ }\n\
@@ -4717,10 +5032,15 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
         // char literal/type, mixed-digit reject, float-literal
         // width flexibility. Fixtures emit+run 42 via stage1;
         // KNOWN_GAPS in differential.py is now empty.
+        // v0.12-22 owned-capture spawn (value-spawn),
+        // v0.12-27 two-capture pair-spawn, v0.12-32
+        // three/four-capture box-spawn and v0.12-37
+        // owned-text text-spawn emitter parity join
+        // the same list.
         for fixture in [
             "alloc", "quota", "partition", "hardware", "sync", "exchange", "atomic-rmw",
             "atomic-cas", "atomic-minmax", "atomic-weak-cas", "atomic-nand", "ordered-fence", "spin-hint",
-            "register", "reborrow", "float",
+            "register", "reborrow", "float", "value-spawn", "pair-spawn", "box-spawn", "text-spawn",
         ] {
             let src = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                 .join("tests/fixtures")
@@ -4750,6 +5070,31 @@ int main(int argc, char **argv) { int sel = argc > 1 ? argv[1][0] - 48 : 0;
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ p: *ਪੂਰਨ੩੨ = &x; ਅਸੁਰੱਖਿਅਤ { ਅਸਥਿਰਲਿਖੋ(p, 2); } ਵਾਪਸ 42; }\n",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਅੜਿੱਕਾ(ਢਿੱਲਾ); } ਵਾਪਸ 42; }\n",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅੜਿੱਕਾ(ਗ੍ਰਹਿਣ); ਵਾਪਸ 42; }\n",
+            // v0.12-27 pair-spawn emitter rejects, stage0
+            // barabar: arity both ways, one-param worker,
+            // text second capture.
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2, 3); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਮੁੱਲਚਲਾਓ੨(w, 1, \"x\"); ਵਾਪਸ 42; }\n",
+            // v0.12-32 box-spawn emitter rejects, stage0
+            // barabar: arity both ways, wrong-param
+            // worker, text capture either width.
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3, 4); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਮੁੱਲਚਲਾਓ੪(w, 1, 2, 3, \"x\"); ਵਾਪਸ 42; }\n",
+            // v0.12-37 text-spawn emitter rejects, stage0
+            // barabar: arity both ways, i32/text-result
+            // worker, non-text capture, plain storage
+            // write in the worker (threaded rule).
+            "ਕੰਮ w(s: ਲਿਖਤ) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(s: ਲਿਖਤ) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\", \"y\"); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(v: ਪੂਰਨ੩੨) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(s: ਲਿਖਤ) -> ਲਿਖਤ { ਵਾਪਸ s; }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਮੁੱਲਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }\n",
+            "ਕੰਮ w(s: ਲਿਖਤ) { }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਮੁੱਲਚਲਾਓਲਿਖਤ(w, 1); ਵਾਪਸ 42; }\n",
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਲਿਖਤ; 1];\nਕੰਮ w(s: ਲਿਖਤ) { a[0] = s; }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }\n",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਅੜਿੱਕਾ(ਅਣਜਾਣ); } ਵਾਪਸ 42; }\n",
         ] {
             fs::write(&input, bad).unwrap();

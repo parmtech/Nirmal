@@ -24,13 +24,22 @@ pub enum Ty {
     /// no runtime borrow bookkeeping (checking is fully static).
     Shared(u8),
     Exclusive(u8),
-    /// *T / *ਬਦਲ T raw pointers (v0.4). Copyable, may be null
-    /// (ਖਾਲੀਪਤਾ), prove nothing about liveness/alignment/bounds.
-    /// Dereference, arithmetic and conversion to a reference are
-    /// allowed only inside ਅਸੁਰੱਖਿਅਤ { } (unsafe) blocks. Lowering is
-    /// a plain native pointer, same as references: zero bookkeeping.
-    RawShared(u8),
-    RawExclusive(u8),
+    /// *T / *ਬਦਲ T raw pointers (v0.4; v0.12-36 widens the
+    /// inner type). Copyable, may be null (ਖਾਲੀਪਤਾ), prove
+    /// nothing about liveness/alignment/bounds. Dereference,
+    /// arithmetic and conversion to a reference are allowed
+    /// only inside ਅਸੁਰੱਖਿਅਤ { } (unsafe) blocks; taking the
+    /// address of a ਲਿਖਤ/plain-ਬਣਤਰ local is unsafe-only too
+    /// (scalar address-of stays safe). Lowering is a plain
+    /// native pointer, same as references: zero bookkeeping.
+    /// The u16 packs the inner type: 0..14 indexes
+    /// Ty::SCALARS, 14 is ਲਿਖਤ, 100+i is ਬਣਤਰ struct index i.
+    /// Enum/reference/unit/function-pointer/DMA inners have
+    /// no code and stay rejected; a droppable (ਸਫਾਈ) or
+    /// ਸੀਬਣਤਰ struct inner is rejected by the checker, which
+    /// is the first stage that knows those declarations.
+    RawShared(u16),
+    RawExclusive(u16),
     /// ਬਣਤਰ (struct) type; u8 indexes Module.structs in declaration
     /// order. Fields are scalars in the first subset, so the value
     /// is copyable, passed by value, and lowers to a native LLVM
@@ -49,6 +58,26 @@ pub enum Ty {
     /// Lowering is a plain native code pointer: indirect call, no
     /// allocation, no dispatch table. Never null in safe code.
     FnPtr(u32),
+    /// ਬੰਦਕੰਮ<captures>(params) -> result closure value
+    /// (v0.12-39 slice 1, v0.12-42 slice 2, spelling
+    /// PROPOSED). One or two explicit captures, each
+    /// ਪੂਰਨ੩੨ or ਲਿਖਤ in any combination/order, copied by
+    /// value at construction (ਲਿਖਤ copies the {ptr, i32}
+    /// view, not the bytes); captures + scalar call params
+    /// <= 6 (so up to 5 params with one capture, 4 with
+    /// two), scalar/unit result. Packed like FnPtr with
+    /// the captures first (capture nibble 2 = ਪੂਰਨ੩੨ scalar
+    /// index, 14 = ਲਿਖਤ); bit 31 marks the two-capture
+    /// form so it never aliases a one-capture type with
+    /// the same worker signature. Lowering is the pair
+    /// {worker code pointer, capture} or the triple
+    /// {worker code pointer, capture, capture}: no
+    /// allocation, no dispatch table. The value may live
+    /// only in locals/parameters and be called indirectly;
+    /// returning, storing in an aggregate/storage or
+    /// crossing an extern/C boundary is rejected (no
+    /// escape).
+    Closure(u32),
     /// ਡੀਐਮਏ<T> (v0.6-19): buffer ownership transferred to a device.
     /// Move-only token over the same native pointer; while it lives
     /// the CPU cannot safely reuse the buffer — only
@@ -85,6 +114,7 @@ impl Ty {
             | Ty::Struct(_)
             | Ty::Enum(_)
             | Ty::FnPtr(_)
+            | Ty::Closure(_)
             | Ty::Dma(_) => return None,
         })
     }
@@ -135,17 +165,25 @@ impl Ty {
             .position(|t| *t == inner)
             .map(|i| Ty::Exclusive(i as u8))
     }
+    /// Packed raw-pointer inner code (v0.12-36): scalar index,
+    /// 14 for ਲਿਖਤ, 100+i for ਬਣਤਰ index i; anything else
+    /// (ਚੋਣ, reference, ਖਾਲੀ, ਕੰਮਪਤਾ, ਡੀਐਮਏ, raw pointer)
+    /// has no code and is rejected, never guessed.
+    fn raw_code(inner: Ty) -> Option<u16> {
+        match inner {
+            Ty::Text => Some(14),
+            Ty::Struct(i) => Some(100 + i as u16),
+            _ => Self::SCALARS
+                .iter()
+                .position(|t| *t == inner)
+                .map(|i| i as u16),
+        }
+    }
     pub fn raw_shared(inner: Ty) -> Option<Ty> {
-        Self::SCALARS
-            .iter()
-            .position(|t| *t == inner)
-            .map(|i| Ty::RawShared(i as u8))
+        Self::raw_code(inner).map(Ty::RawShared)
     }
     pub fn raw_exclusive(inner: Ty) -> Option<Ty> {
-        Self::SCALARS
-            .iter()
-            .position(|t| *t == inner)
-            .map(|i| Ty::RawExclusive(i as u8))
+        Self::raw_code(inner).map(Ty::RawExclusive)
     }
     pub fn dma(inner: Ty) -> Option<Ty> {
         Self::SCALARS
@@ -170,7 +208,11 @@ impl Ty {
     }
     pub fn raw_inner(self) -> Option<Ty> {
         match self {
-            Ty::RawShared(i) | Ty::RawExclusive(i) => Self::SCALARS.get(i as usize).copied(),
+            Ty::RawShared(i) | Ty::RawExclusive(i) => match i {
+                14 => Some(Ty::Text),
+                100..=355 => Some(Ty::Struct((i - 100) as u8)),
+                _ => Self::SCALARS.get(i as usize).copied(),
+            },
             _ => None,
         }
     }
@@ -235,6 +277,80 @@ impl Ty {
         };
         Some((params, result))
     }
+    /// Pack a closure signature (v0.12-39, two captures
+    /// v0.12-42): one or two ਪੂਰਨ੩੨/ਲਿਖਤ captures first,
+    /// then scalar call params (captures + params <= 6,
+    /// the FnPtr packing limit) and a scalar/unit result.
+    /// Bit 31 is the two-capture marker: without it
+    /// ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>() and ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨)
+    /// would pack identically although their call arity
+    /// and representation differ.
+    pub fn closure(captures: &[Ty], params: &[Ty], result: Ty) -> Option<Ty> {
+        if captures.is_empty() || captures.len() > 2 || captures.len() + params.len() > 6 {
+            return None;
+        }
+        let count = captures.len() + params.len();
+        let mut code = count as u32;
+        if captures.len() == 2 {
+            code |= 1 << 31;
+        }
+        for (i, capture) in captures.iter().enumerate() {
+            let capture_idx = match capture {
+                Ty::I32 => 2,
+                Ty::Text => 14,
+                _ => return None,
+            };
+            code |= capture_idx << (3 + 4 * i);
+        }
+        for (i, param) in params.iter().enumerate() {
+            let idx = Self::SCALARS.iter().position(|t| t == param)? as u32;
+            code |= idx << (3 + 4 * (captures.len() + i));
+        }
+        let result_idx = if result == Ty::Unit {
+            15
+        } else {
+            Self::SCALARS.iter().position(|t| *t == result)? as u32
+        };
+        code |= result_idx << (3 + 4 * count);
+        Some(Ty::Closure(code))
+    }
+    /// (captures, call params, result) of a Closure type;
+    /// a packed code `closure` could never produce (no
+    /// captures, two-capture marker with count < 2, a
+    /// capture nibble that is not ਪੂਰਨ੩੨/ਲਿਖਤ, bits above
+    /// the result nibble other than the marker) is `None`,
+    /// never a panic (crafted AST fails as data).
+    pub fn closure_sig(self) -> Option<(Vec<Ty>, Vec<Ty>, Ty)> {
+        let Ty::Closure(code) = self else { return None };
+        let count = (code & 0b111) as usize;
+        let captures = if code >> 31 == 1 { 2 } else { 1 };
+        if count < captures || count > 6 || (code & !(1 << 31)) >> (7 + 4 * count) != 0 {
+            return None;
+        }
+        let mut capture_tys = Vec::with_capacity(captures);
+        for i in 0..captures {
+            capture_tys.push(match (code >> (3 + 4 * i)) & 0xf {
+                2 => Ty::I32,
+                14 => Ty::Text,
+                _ => return None,
+            });
+        }
+        let mut params = Vec::with_capacity(count - captures);
+        for i in captures..count {
+            let idx = ((code >> (3 + 4 * i)) & 0xf) as usize;
+            params.push(*Self::SCALARS.get(idx)?);
+        }
+        let result_idx = ((code >> (3 + 4 * count)) & 0xf) as usize;
+        let result = if result_idx == 15 {
+            Ty::Unit
+        } else {
+            *Self::SCALARS.get(result_idx)?
+        };
+        Some((capture_tys, params, result))
+    }
+    pub fn is_closure(self) -> bool {
+        matches!(self, Ty::Closure(_))
+    }
     /// Whether this type value is one the parser can produce:
     /// every packed scalar index names a scalar and every FnPtr
     /// code is canonical. Struct/Enum indexes are module-relative,
@@ -242,12 +358,15 @@ impl Ty {
     /// against the module's declarations.
     pub fn is_valid(self) -> bool {
         match self {
-            Ty::Shared(i)
-            | Ty::Exclusive(i)
-            | Ty::RawShared(i)
-            | Ty::RawExclusive(i)
-            | Ty::Dma(i) => (i as usize) < Self::SCALARS.len(),
+            Ty::Shared(i) | Ty::Exclusive(i) | Ty::Dma(i) => {
+                (i as usize) < Self::SCALARS.len()
+            }
+            // Raw codes: scalar, ਲਿਖਤ (14), ਬਣਤਰ (100..=355).
+            Ty::RawShared(i) | Ty::RawExclusive(i) => {
+                (i as usize) <= Self::SCALARS.len() || (100..=355).contains(&i)
+            }
             Ty::FnPtr(_) => self.fn_sig().is_some(),
+            Ty::Closure(_) => self.closure_sig().is_some(),
             _ => true,
         }
     }
@@ -269,6 +388,16 @@ impl Ty {
         if let Some((params, result)) = self.fn_sig() {
             let params: Vec<String> = params.iter().map(|t| t.spelling()).collect();
             return format!("ਕੰਮਪਤਾ({}) -> {}", params.join(", "), result.spelling());
+        }
+        if let Some((captures, params, result)) = self.closure_sig() {
+            let captures: Vec<String> = captures.iter().map(|t| t.spelling()).collect();
+            let params: Vec<String> = params.iter().map(|t| t.spelling()).collect();
+            return format!(
+                "ਬੰਦਕੰਮ<{}>({}) -> {}",
+                captures.join(", "),
+                params.join(", "),
+                result.spelling()
+            );
         }
         if let Some(inner) = self.dma_inner() {
             return format!("ਡੀਐਮਏ<{}>", inner.spelling());
@@ -311,6 +440,7 @@ impl Ty {
             | Ty::Struct(_)
             | Ty::Enum(_)
             | Ty::FnPtr(_)
+            | Ty::Closure(_)
             // Valid packed types return above; this arm is only a
             // panic-free fallback if that ever stops being true.
             | Ty::Dma(_) => "ਅਵੈਧਕਿਸਮ",
@@ -329,8 +459,9 @@ pub enum Expr {
     /// field, syntax PROPOSED): the parent reference is suspended
     /// while the child borrow lives. In a raw pointer context
     /// (*T / *ਬਦਲ T) it is the address-of that creates the raw
-    /// pointer; that creation itself is safe, only dereferencing
-    /// the result needs ਅਸੁਰੱਖਿਅਤ.
+    /// pointer; scalar creation itself is safe, while
+    /// aggregate/text creation (v0.12-36) and dereferencing
+    /// the result need ਅਸੁਰੱਖਿਅਤ.
     Borrow(String, bool, bool),
     /// ਖਾਲੀਪਤਾ — null raw pointer; type comes from context and must
     /// be a raw pointer type (a safe reference is never null).
@@ -338,10 +469,21 @@ pub enum Expr {
     /// ਨਾਂ { ਖੇਤਰ: ਮੁੱਲ, ... } struct construction; every field
     /// exactly once (checked), any order.
     StructLit(String, Vec<(String, Expr)>),
-    /// ਆਕਾਰ(ਨਾਂ) sizeof / ਸਥਿਤੀ(ਨਾਂ, ਖੇਤਰ) offsetof of a ਸੀਬਣਤਰ,
+    /// ਆਕਾਰ(ਕਿਸਮ) sizeof / ਸਥਿਤੀ(ਕਿਸਮ, ਖੇਤਰ) offsetof:
     /// compile-time ਕੁਦਰਤੀਆਕਾਰ constants (aliases ਮਾਪ / ਥਾਂ).
-    LayoutSize(String),
-    LayoutOffset(String, String),
+    /// The argument is a type, not a value: scalar, ਲਿਖਤ,
+    /// plain ਬਣਤਰ, ਸੀਬਣਤਰ, ਚੋਣ, pointer-like, a generic
+    /// instantiation, or a generic parameter T (substituted
+    /// at monomorphization, so the checker only ever sees a
+    /// concrete type). Plain ਬਣਤਰ layout is defined (v0.12-24):
+    /// fields in declaration order, each at its natural
+    /// alignment, tail padding to the struct alignment — the
+    /// same layout the LLVM struct type already had. ਸੀਬਣਤਰ
+    /// keeps the identical numbers, additionally promising
+    /// they match the target C ABI. ਖਾਲੀ (unit) has no size
+    /// and is rejected, never guessed.
+    LayoutSize(Ty),
+    LayoutOffset(Ty, String),
     /// expr.ਖੇਤਰ field access.
     Field(Box<Expr>, String),
     /// ਨਾਂ::ਰੂਪ / ਨਾਂ::ਰੂਪ(ਮੁੱਲ) — enum variant construction. The
@@ -354,6 +496,20 @@ pub enum Expr {
     QualifiedCall(String, String, Vec<Expr>, usize),
     Bool(bool),
     Text(String),
+    /// ਬੰਦਕੰਮ(worker, captures...) closure construction
+    /// (v0.12-39, two captures v0.12-42, spelling
+    /// PROPOSED): a bare named worker whose first one or
+    /// two parameters are the captures, paired with the
+    /// by-value capture expressions in order. The
+    /// anonymous literal
+    /// ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ... }
+    /// desugars at parse time to this node plus a lifted
+    /// top-level worker, so no implicit capture can occur:
+    /// any other outer local is simply unknown in the body.
+    /// The closure type (and so the capture count) comes
+    /// from context, never guessed; a capture-expression
+    /// count that disagrees with it is rejected.
+    ClosurePair(String, Vec<Expr>, usize),
     /// Name/call/index carry the byte offset of the name (diagnostic span).
     Name(String, usize),
     Index(String, Box<Expr>, usize),
@@ -426,7 +582,9 @@ pub struct StructDecl {
     pub fields: Vec<(String, Ty)>,
     /// ਸੀਬਣਤਰ (alias ਸੀਢਾਂਚਾ): field order + padding follow the
     /// target C ABI (v0.3-19/v0.6-13), so ਆਕਾਰ/ਸਥਿਤੀ answers match
-    /// a C fixture. Plain ਬਣਤਰ layout stays unspecified.
+    /// a C fixture. Plain ਬਣਤਰ uses the same field-order /
+    /// natural-alignment layout (defined v0.12-24) without the
+    /// C-ABI promise.
     pub c_layout: bool,
     /// A ਸਫਾਈ destructor is declared: owners are move-only and
     /// destroyed exactly once at scope exit (v0.4-16).
@@ -445,6 +603,10 @@ impl StructDecl {
                 Ty::Bool => (1, 1),
                 Ty::Char | Ty::F32 => (4, 4),
                 Ty::F64 => (8, 8),
+                // Raw pointer field: native pointer.
+                t if t.is_raw() => (8, 8),
+                // Text field: {ptr, i32} view, tail-padded to 16.
+                Ty::Text => (16, 8),
                 _ => {
                     let bytes = ty.int_info().map_or(8, |(_, w)| (w / 8) as u64);
                     (bytes, bytes)
@@ -458,6 +620,142 @@ impl StructDecl {
         (offset.div_ceil(align) * align, align, offsets)
     }
 }
+/// Defined layout (size, alignment) in bytes on x86-64 for
+/// every type ਆਕਾਰ accepts (v0.12-24), or None when the type
+/// has no defined size: ਖਾਲੀ, an invalid packed type, an
+/// out-of-range struct/enum index, an empty placeholder
+/// declaration awaiting the linker, a recursive-by-value
+/// struct, or a size that overflows u64. Scalars: size =
+/// alignment = width (ਤਰਕ 1, ਅੱਖਰ/ਦਸ਼ਮਲਵ੩੨ 4); ਲਿਖਤ is the
+/// {ptr, i32} view, 16/8; references, raw pointers, function
+/// pointers and DMA tokens are native pointers, 8/8. A struct
+/// (plain or ਸੀਬਣਤਰ) lays fields out in declaration order at
+/// natural alignment with tail padding; a ਚੋਣ is {i8 tag, iN
+/// payload} with N the widest payload rounded to 8/16/32/64.
+/// These are exactly the LLVM types lowering already emits,
+/// so the answer describes the real representation.
+pub fn layout_info(ty: Ty, structs: &[StructDecl], enums: &[EnumDecl]) -> Option<(u64, u64)> {
+    fn inner(
+        ty: Ty,
+        structs: &[StructDecl],
+        enums: &[EnumDecl],
+        visiting: &mut [bool],
+    ) -> Option<(u64, u64)> {
+        if !ty.is_valid() {
+            return None;
+        }
+        if let Some((_, width)) = ty.int_info() {
+            let bytes = (width / 8) as u64;
+            return Some((bytes, bytes));
+        }
+        match ty {
+            Ty::Bool => Some((1, 1)),
+            Ty::Char | Ty::F32 => Some((4, 4)),
+            Ty::F64 => Some((8, 8)),
+            Ty::Text => Some((16, 8)),
+            Ty::Shared(_)
+            | Ty::Exclusive(_)
+            | Ty::RawShared(_)
+            | Ty::RawExclusive(_)
+            | Ty::FnPtr(_)
+            | Ty::Dma(_) => Some((8, 8)),
+            Ty::Struct(index) => {
+                let (size, align, _) =
+                    struct_layout_inner(index as usize, structs, enums, visiting)?;
+                Some((size, align))
+            }
+            Ty::Enum(index) => {
+                let decl = enums.get(index as usize)?;
+                if decl.variants.is_empty()
+                    || decl.variants.iter().any(|(_, payload)| {
+                        payload.is_some_and(|t| {
+                            !(t.is_numeric() || matches!(t, Ty::Bool | Ty::Char) || t.is_raw())
+                        })
+                    })
+                {
+                    return None;
+                }
+                let payload = (decl.payload_bits() / 8) as u64;
+                let size = align_up(1, payload)?.checked_add(payload)?;
+                Some((align_up(size, payload)?, payload))
+            }
+            Ty::Unit => None,
+            _ => None,
+        }
+    }
+    fn align_up(value: u64, align: u64) -> Option<u64> {
+        value.checked_add(align - 1).map(|v| v / align * align)
+    }
+    fn struct_layout_inner(
+        index: usize,
+        structs: &[StructDecl],
+        enums: &[EnumDecl],
+        visiting: &mut [bool],
+    ) -> Option<(u64, u64, Vec<u64>)> {
+        let decl = structs.get(index)?;
+        if decl.fields.is_empty() || visiting[index] {
+            return None;
+        }
+        visiting[index] = true;
+        let mut offset = 0u64;
+        let mut align = 1u64;
+        let mut offsets = Vec::new();
+        let mut result = Some(());
+        for (_, field_ty) in &decl.fields {
+            match inner(*field_ty, structs, enums, visiting) {
+                Some((size, field_align)) => {
+                    align = align.max(field_align);
+                    match align_up(offset, field_align)
+                        .and_then(|start| start.checked_add(size).map(|end| (start, end)))
+                    {
+                        Some((start, end)) => {
+                            offsets.push(start);
+                            offset = end;
+                        }
+                        None => {
+                            result = None;
+                            break;
+                        }
+                    }
+                }
+                None => {
+                    result = None;
+                    break;
+                }
+            }
+        }
+        visiting[index] = false;
+        result?;
+        Some((align_up(offset, align)?, align, offsets))
+    }
+    let mut visiting = vec![false; structs.len()];
+    inner(ty, structs, enums, &mut visiting)
+}
+
+/// (size, alignment, field offsets) for one struct declaration
+/// by index, under the same defined layout as `layout_info`.
+pub fn struct_layout_info(
+    index: usize,
+    structs: &[StructDecl],
+    enums: &[EnumDecl],
+) -> Option<(u64, u64, Vec<u64>)> {
+    let decl = structs.get(index)?;
+    let index_u8 = u8::try_from(index).ok()?;
+    let (size, align) = layout_info(Ty::Struct(index_u8), structs, enums)?;
+    // Recompute offsets field by field; layout_info above has
+    // already proven every field has a defined layout and the
+    // struct is not recursive, so each step succeeds.
+    let mut offset = 0u64;
+    let mut offsets = Vec::new();
+    for (_, field_ty) in &decl.fields {
+        let (field_size, field_align) = layout_info(*field_ty, structs, enums)?;
+        offset = offset.div_ceil(field_align) * field_align;
+        offsets.push(offset);
+        offset += field_size;
+    }
+    Some((size, align, offsets))
+}
+
 /// ਚੋਣ declaration: nominal tagged union, scalar payloads (first
 /// subset). Syntax PROPOSED (v0.5 spec leaves it to an RFC):
 /// ਚੋਣ ਨਾਂ { ਰੂਪ(ਕਿਸਮ), ਰੂਪ } — ਚੁਣਾਅ is the dialect alias
@@ -643,6 +941,7 @@ fn reserved(word: &str) -> bool {
             | "ਪੱਕਾ"
             | "ਕੰਮਪਤਾ"
             | "ਕਾਰਜਪਤਾ"
+            | "ਬੰਦਕੰਮ"
             | "ਤਰਕ"
             | "ਲਿਖਤ"
             | "ਖਾਲੀ"
@@ -727,6 +1026,12 @@ struct Parser {
     /// Ordinary function names, for generic/ordinary collision.
     fn_names: Vec<String>,
     qualified_uses: bool,
+    /// Closure literal nesting/total limits (v0.12-39):
+    /// stmt() resets expression depth, so literal nesting
+    /// needs its own counter; the total cap matches the
+    /// self-hosted emitter's rewrite-pass cap.
+    closure_nesting: usize,
+    closure_count: usize,
 }
 impl Parser {
     fn peek(&self) -> Option<&Kind> {
@@ -1040,7 +1345,7 @@ impl Parser {
                 Ty::raw_shared(inner)
             };
             return made.ok_or_else(|| {
-                self.err("raw pointer inner type must be a scalar (numeric, ਤਰਕ or ਅੱਖਰ)")
+                self.err("raw pointer inner type must be a scalar, ਲਿਖਤ or a plain ਬਣਤਰ (ਚੋਣ/reference/ਖਾਲੀ/ਕੰਮਪਤਾ/ਡੀਐਮਏ inner types are rejected)")
             });
         }
         if self.eat("&") {
@@ -1075,6 +1380,38 @@ impl Parser {
             };
             return Ty::fn_ptr(&params, result).ok_or_else(|| {
                 self.err("function pointer signature must be scalar params (<=6) and scalar/unit result in this subset")
+            });
+        }
+        if self.eat("ਬੰਦਕੰਮ") {
+            // ਬੰਦਕੰਮ<captures>(params) -> result (v0.12-39,
+            // two captures v0.12-42, spelling PROPOSED):
+            // one or two ਪੂਰਨ੩੨/ਲਿਖਤ captures, scalar call
+            // params (captures + params <= 6), scalar/unit
+            // result.
+            self.need("<")?;
+            let mut captures = vec![self.ty_at(depth + 1)?];
+            while self.eat(",") {
+                captures.push(self.ty_at(depth + 1)?);
+            }
+            self.need_gt()?;
+            self.need("(")?;
+            let mut params = Vec::new();
+            if !self.at(")") {
+                loop {
+                    params.push(self.ty_at(depth + 1)?);
+                    if !self.eat(",") {
+                        break;
+                    }
+                }
+            }
+            self.need(")")?;
+            let result = if self.eat("->") {
+                self.ty_at(depth + 1)?
+            } else {
+                Ty::Unit
+            };
+            return Ty::closure(&captures, &params, result).ok_or_else(|| {
+                self.err("closure type must be ਬੰਦਕੰਮ<one or two ਪੂਰਨ੩੨/ਲਿਖਤ captures>(scalar params, captures+params <=6) -> scalar/unit in this subset (v0.12-42)")
             });
         }
         // Gurmukhi and ASCII width spellings resolve to the same primitive.
@@ -2100,6 +2437,133 @@ impl Parser {
         self.need(";")?;
         Ok(stmt)
     }
+    /// Closure construction (v0.12-39, two captures
+    /// v0.12-42, spelling PROPOSED):
+    /// ਬੰਦਕੰਮ(worker, captures...) pairs a bare named
+    /// worker with one or two by-value captures; the
+    /// anonymous literal
+    /// ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { body }
+    /// lifts the body to a top-level worker whose first
+    /// parameters are the explicit captures in order.
+    /// Capture list is explicit and one or two entries;
+    /// borrow capture, implicit capture and three or more
+    /// captures are rejected, never guessed. The pair
+    /// form parses any capture-expression count and the
+    /// checker rejects a count that disagrees with the
+    /// contextual closure type.
+    fn closure_expr(&mut self, d: usize) -> Result<(Expr, usize), String> {
+        let span = self.t.get(self.pos).map_or(self.end, |t| t.start);
+        self.need("ਬੰਦਕੰਮ")?;
+        if self.eat("(") {
+            let worker = self.name()?;
+            let mut captures = Vec::new();
+            let mut h = 0;
+            while self.eat(",") {
+                let (capture, ch) = self.expression(0, d + 1)?;
+                captures.push(capture);
+                h = h.max(ch);
+            }
+            self.need(")")?;
+            return Ok((Expr::ClosurePair(worker, captures, span), h + 1));
+        }
+        self.need("[")?;
+        let mut capture_list: Vec<(String, Ty, usize)> = Vec::new();
+        loop {
+            let (capture_name, capture_span) = self.name_span()?;
+            self.need(":")?;
+            let capture_ty = self.ty()?;
+            capture_list.push((capture_name, capture_ty, capture_span));
+            if !self.eat(",") {
+                break;
+            }
+        }
+        self.need("]")?;
+        self.need("(")?;
+        let mut params: Vec<(String, Ty)> = Vec::new();
+        if !self.at(")") {
+            loop {
+                let n = self.name()?;
+                self.need(":")?;
+                params.push((n, self.ty()?));
+                if !self.eat(",") {
+                    break;
+                }
+            }
+        }
+        self.need(")")?;
+        let result = if self.eat("->") { self.ty()? } else { Ty::Unit };
+        let param_tys: Vec<Ty> = params.iter().map(|(_, t)| *t).collect();
+        let capture_tys: Vec<Ty> = capture_list.iter().map(|(_, t, _)| *t).collect();
+        if Ty::closure(&capture_tys, &param_tys, result).is_none() {
+            return Err(self.err(
+                "closure literal must capture one or two ਪੂਰਨ੩੨/ਲਿਖਤ by value with scalar params (captures+params <=6) and scalar/unit result in this subset (v0.12-42)",
+            ));
+        }
+        if capture_list
+            .iter()
+            .enumerate()
+            .any(|(i, (n, _, _))| capture_list[..i].iter().any(|(m, _, _)| m == n))
+            || params
+                .iter()
+                .any(|(n, _)| capture_list.iter().any(|(m, _, _)| m == n))
+            || params
+                .iter()
+                .enumerate()
+                .any(|(i, (n, _))| params[..i].iter().any(|(m, _)| m == n))
+        {
+            return Err(self.err("duplicate closure capture/parameter name"));
+        }
+        self.closure_count += 1;
+        if self.closure_count > 256 {
+            return Err(self.err("closure literal limit (256)"));
+        }
+        self.closure_nesting += 1;
+        if self.closure_nesting > 32 {
+            self.closure_nesting -= 1;
+            return Err(self.err("closure literal nesting limit (32)"));
+        }
+        let body = self.block(0);
+        self.closure_nesting -= 1;
+        let body = body?;
+        // Unspellable lifted name; the substitution spellings
+        // keep one literal span distinct per generic
+        // instantiation that re-parses it.
+        let mut lifted = format!("ਬੰਦਕੰਮ#{span}");
+        if !self.subst.is_empty() {
+            let args: Vec<String> = self
+                .subst
+                .iter()
+                .map(|(_, ty)| self.ty_spelling_named(*ty))
+                .collect();
+            lifted = format!("{lifted}<{}>", args.join(","));
+        }
+        let mut worker_params: Vec<(String, Ty)> = capture_list
+            .iter()
+            .map(|(n, t, _)| (n.clone(), *t))
+            .collect();
+        worker_params.extend(params);
+        self.instantiations.push(Function {
+            name: lifted.clone(),
+            public: false,
+            interrupt: false,
+            drop_for: None,
+            extern_decl: false,
+            params: worker_params,
+            result,
+            body,
+        });
+        Ok((
+            Expr::ClosurePair(
+                lifted,
+                capture_list
+                    .into_iter()
+                    .map(|(n, _, s)| Expr::Name(n, s))
+                    .collect(),
+                span,
+            ),
+            1,
+        ))
+    }
     fn expr(&mut self, min: u8, d: usize) -> Result<Expr, String> {
         self.expression(min, d).map(|(expr, _)| expr)
     }
@@ -2159,6 +2623,10 @@ impl Parser {
             let text = text.clone();
             self.pos += 1;
             Expr::Text(text)
+        } else if self.at("ਬੰਦਕੰਮ") {
+            let (e, h) = self.closure_expr(d)?;
+            height = h;
+            e
         } else {
             // Intrinsic names (ਜਾਂਚਬਦਲੀ, v0.6 hardware) and atomic
             // order names are reserved so users cannot declare
@@ -2388,9 +2856,14 @@ impl Parser {
                 Expr::Call(mangled, a, span)
             } else if matches!(n.as_str(), "ਆਕਾਰ" | "ਮਾਪ" | "ਸਥਿਤੀ" | "ਥਾਂ") && self.at("(")
             {
-                // Layout query (PROPOSED): ਆਕਾਰ(ਨਾਂ) / ਸਥਿਤੀ(ਨਾਂ, ਖੇਤਰ).
+                // Layout query (PROPOSED): ਆਕਾਰ(ਕਿਸਮ) /
+                // ਸਥਿਤੀ(ਕਿਸਮ, ਖੇਤਰ). The argument parses as a
+                // type, so scalars, ਲਿਖਤ, plain/generic structs
+                // and a substituted generic parameter T all
+                // work; an unknown name is an unsupported type,
+                // never guessed.
                 self.pos += 1;
-                let target = self.name()?;
+                let target = self.ty()?;
                 if matches!(n.as_str(), "ਆਕਾਰ" | "ਮਾਪ") {
                     self.need(")")?;
                     Expr::LayoutSize(target)
@@ -2648,6 +3121,8 @@ pub fn parse_module_seeded(
         in_progress: Vec::new(),
         fn_names: Vec::new(),
         qualified_uses: false,
+        closure_nesting: 0,
+        closure_count: 0,
     };
     let mut storage = Vec::new();
     let mut functions = Vec::new();
@@ -3090,16 +3565,29 @@ mod tests {
         // Every packed scalar index: 0..14 valid, the rest invalid,
         // and spelling an invalid type never panics.
         for i in 0..=u8::MAX {
-            for ty in [
-                Ty::Shared(i),
-                Ty::Exclusive(i),
-                Ty::RawShared(i),
-                Ty::RawExclusive(i),
-                Ty::Dma(i),
-            ] {
+            for ty in [Ty::Shared(i), Ty::Exclusive(i), Ty::Dma(i)] {
                 assert_eq!(ty.is_valid(), i < 14, "{ty:?}");
                 assert_eq!(ty.spelling().contains("ਅਵੈਧਕਿਸਮ"), i >= 14, "{ty:?}");
             }
+        }
+        // Raw codes (v0.12-36): 0..=14 scalar/ਲਿਖਤ and
+        // 100..=355 ਬਣਤਰ are valid; the gaps are invalid data.
+        for i in 0..=u16::MAX {
+            let valid = i <= 14 || (100..=355).contains(&i);
+            for ty in [Ty::RawShared(i), Ty::RawExclusive(i)] {
+                assert_eq!(ty.is_valid(), valid, "{ty:?}");
+                assert_eq!(ty.spelling().contains("ਅਵੈਧਕਿਸਮ"), !valid, "{ty:?}");
+                assert_eq!(ty.raw_inner().is_some(), valid, "{ty:?}");
+            }
+        }
+        assert_eq!(Ty::raw_shared(Ty::Text).unwrap().raw_inner(), Some(Ty::Text));
+        assert_eq!(
+            Ty::raw_exclusive(Ty::Struct(3)).unwrap().raw_inner(),
+            Some(Ty::Struct(3))
+        );
+        for inner in [Ty::Enum(0), Ty::Unit, Ty::Shared(2), Ty::RawShared(2)] {
+            assert!(Ty::raw_shared(inner).is_none(), "{inner:?}");
+            assert!(Ty::raw_exclusive(inner).is_none(), "{inner:?}");
         }
         // FnPtr codes fn_ptr could never produce.
         for code in [
@@ -3124,6 +3612,133 @@ mod tests {
                 assert!(ty.is_valid());
                 assert_eq!(ty.fn_sig().unwrap(), (params.clone(), result));
             }
+        }
+    }
+    #[test]
+    fn v01239_closure_type_and_literal() {
+        // Packed closure type: capture first, spelling round
+        // trip, invalid codes fail as data.
+        let ty = Ty::closure(&[Ty::I32], &[Ty::I32], Ty::I32).unwrap();
+        assert_eq!(
+            ty.closure_sig(),
+            Some((vec![Ty::I32], vec![Ty::I32], Ty::I32))
+        );
+        assert_eq!(ty.spelling(), "ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨");
+        assert!(Ty::closure(&[Ty::Text], &[], Ty::Unit).is_some());
+        for bad in [
+            Ty::closure(&[Ty::Bool], &[], Ty::Unit),
+            Ty::closure(&[Ty::I64], &[], Ty::Unit),
+            Ty::closure(&[Ty::I32], &[Ty::Text], Ty::Unit),
+            Ty::closure(&[Ty::I32], &[], Ty::Text),
+            Ty::closure(&[Ty::I32], &[Ty::I32; 6], Ty::Unit),
+        ] {
+            assert!(bad.is_none());
+        }
+        for code in [0u32, 7, 8, 0b1111, u32::MAX] {
+            let crafted = Ty::Closure(code);
+            if crafted.closure_sig().is_none() {
+                assert!(!crafted.is_valid(), "{crafted:?}");
+                assert!(crafted.spelling().contains("ਅਵੈਧਕਿਸਮ"));
+            }
+        }
+        // Literal lifts to a worker; pair form stays a pair.
+        let m = parse_module(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; \
+             ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = \
+             ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; \
+             ਵਾਪਸ c(22); }",
+        )
+        .unwrap();
+        assert_eq!(m.functions.len(), 2);
+        assert!(m.functions[1].name.starts_with("ਬੰਦਕੰਮ#"));
+        assert_eq!(m.functions[1].params.len(), 2);
+        for bad in [
+            // Three captures / borrow capture / no capture list.
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਬਦਲ y = 2; ਬਦਲ z = 3; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>() -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] () -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }; }",
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>() -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: &ਪੂਰਨ੩੨] () -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }; }",
+            "ਕੰਮ f() { ਰੱਖ c: ਬੰਦਕੰਮ<ਤਰਕ>() -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਅਣਜਾਣ, ਸੱਚ); }",
+            "ਕੰਮ ਬੰਦਕੰਮ() {}",
+            "ਕੰਮ f(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਲਿਖਤ) -> ਪੂਰਨ੩੨) {}",
+            "ਕੰਮ f(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) {}",
+        ] {
+            assert!(parse_module(bad).is_err(), "{bad}");
+        }
+    }
+    #[test]
+    fn v01242_closure_two_captures() {
+        // Two captures in every ਪੂਰਨ੩੨/ਲਿਖਤ combination and
+        // order pack distinctly; the two-capture marker
+        // keeps ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>() apart from
+        // ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨), whose worker signature is
+        // the same but whose call arity/representation is
+        // not. Captures + params <= 6.
+        for captures in [
+            vec![Ty::I32, Ty::I32],
+            vec![Ty::I32, Ty::Text],
+            vec![Ty::Text, Ty::I32],
+            vec![Ty::Text, Ty::Text],
+        ] {
+            let ty = Ty::closure(&captures, &[Ty::I32], Ty::I32).unwrap();
+            assert_eq!(
+                ty.closure_sig(),
+                Some((captures, vec![Ty::I32], Ty::I32))
+            );
+            assert!(ty.is_valid());
+        }
+        let two = Ty::closure(&[Ty::I32, Ty::Text], &[], Ty::I32).unwrap();
+        assert_eq!(two.spelling(), "ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>() -> ਪੂਰਨ੩੨");
+        assert_ne!(
+            Ty::closure(&[Ty::I32, Ty::I32], &[], Ty::I32).unwrap(),
+            Ty::closure(&[Ty::I32], &[Ty::I32], Ty::I32).unwrap()
+        );
+        assert!(Ty::closure(&[Ty::I32, Ty::I32], &[Ty::I32; 4], Ty::Unit).is_some());
+        for bad in [
+            Ty::closure(&[], &[], Ty::Unit),
+            Ty::closure(&[Ty::I32, Ty::I32, Ty::I32], &[], Ty::Unit),
+            Ty::closure(&[Ty::I32, Ty::Bool], &[], Ty::Unit),
+            Ty::closure(&[Ty::Text, Ty::I64], &[], Ty::Unit),
+            Ty::closure(&[Ty::I32, Ty::I32], &[Ty::I32; 5], Ty::Unit),
+            Ty::closure(&[Ty::I32, Ty::Text], &[Ty::Text], Ty::Unit),
+            Ty::closure(&[Ty::I32, Ty::Text], &[], Ty::Text),
+        ] {
+            assert!(bad.is_none());
+        }
+        // Crafted codes: two-capture marker with count 1,
+        // and a non-capture second nibble, fail as data.
+        let one = Ty::closure(&[Ty::I32], &[], Ty::I32).unwrap();
+        let Ty::Closure(code) = one else { panic!() };
+        assert!(Ty::Closure(code | (1 << 31)).closure_sig().is_none());
+        assert!(!Ty::Closure(code | (1 << 31)).is_valid());
+        // Literal with two captures lifts to a worker whose
+        // first two parameters are the captures in order.
+        let m = parse_module(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ s = \"ਪੰਜਾਬੀ\"; \
+             ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = \
+             ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + ਲੰਬਾਈ(s) + y; }; \
+             ਵਾਪਸ c(4); }",
+        )
+        .unwrap();
+        assert_eq!(m.functions.len(), 2);
+        assert_eq!(
+            m.functions[1].params,
+            vec![
+                ("x".to_string(), Ty::I32),
+                ("s".to_string(), Ty::Text),
+                ("y".to_string(), Ty::I32)
+            ]
+        );
+        for bad in [
+            // Three capture types / three literal captures.
+            "ਕੰਮ f(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>() -> ਪੂਰਨ੩੨) {}",
+            // Duplicate capture name, capture = parameter.
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>() -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨] () -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }; }",
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਬਦਲ y = 2; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨] (x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }; }",
+            // Borrow / bool second capture, five params.
+            "ਕੰਮ f() { ਬਦਲ x = 1; ਬਦਲ y = 2; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>() -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, y: &ਪੂਰਨ੩੨] () -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }; }",
+            "ਕੰਮ f(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਤਰਕ>() -> ਪੂਰਨ੩੨) {}",
+            "ਕੰਮ f(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) {}",
+        ] {
+            assert!(parse_module(bad).is_err(), "{bad}");
         }
     }
     #[test]

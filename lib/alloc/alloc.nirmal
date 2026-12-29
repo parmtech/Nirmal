@@ -4,10 +4,24 @@
 // multi-instance resizing Vec/HashMap/HashSet over ਪੂਰਨ੩੨.
 // No hosted allocation, no raw-pointer storage: regions are
 // heap offsets, so the same code is freestanding-safe and a
-// kernel can supply the heap discipline. Generic-over-T
-// containers need raw-pointer struct fields / text-aggregate
-// ownership, which do not exist yet; element/key/value are
-// ਪੂਰਨ੩੨ in this slice (recorded in docs/ALLOC-LIB.md).
+// kernel can supply the heap discipline. Heap Vec/HashMap
+// element/key/value are ਪੂਰਨ੩੨ in slice 1; slice 2 (below)
+// adds the generic bounded ਸੂਚੀ<T> value container, and
+// slice 3 the resizing ਵਧਦੀਸੂਚੀ<T> for integer/ਅੱਖਰ scalar
+// T over ਆਕਾਰ(T), slice 4 the generic bounded
+// ਸੀਮਤਨਕਸ਼ਾ<K, V> HashMap, slice 5 the chunked
+// bounded ਵੱਡੀਸੂਚੀ<T> (cap 256, text/struct T) plus the
+// concrete resizing ਲਿਖਤਵਧਦੀਸੂਚੀ, and slice 6 the
+// resizing generic ਵਧਦੀਨਕਸ਼ਾ<K, V> HashMap (integer/ਅੱਖਰ
+// scalar key/value over heap cells) plus the bounded
+// text-key ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> HashMap, and slice 7 the
+// resizing ਪਤਾਵਧਦੀਸੂਚੀ<T> for plain-struct/text T over
+// ਯਾਦਵੰਡ allocation + the v0.12-38 pointer cast (that
+// form is hosted-allocation backed, not freestanding;
+// docs/ALLOC-LIB.md), and slice 8 the resizing text-key
+// ਲਿਖਤਵਧਦੀਨਕਸ਼ਾ<V> HashMap (ਲਿਖਤ keys by byte
+// equality, scalar/text/plain-struct values, same
+// hosted-allocation backing).
 // Every failure is explicit ਝੂਠ/-1, never a trap or a guessed
 // handle. Spellings PROPOSED.
 ਮੋਡੀਊਲ ਵੰਡਘਰ;
@@ -348,3 +362,2380 @@
 ਜਨਤਕ ਕੰਮ ਸਮੂਹਹਟਾਓ(h: ਪੂਰਨ੩੨, key: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਵਾਪਸ ਨਕਸ਼ਾਹਟਾਓ(h, key);
 }
+
+// ---- Generic bounded Vec: ਸੂਚੀ<T> (slice 2) ----
+// Generic-over-T container beyond ਪੂਰਨ੩੨: T may be any
+// copyable scalar, ਲਿਖਤ (borrowed view, copied, never owned
+// or freed by the container), a raw pointer, or a copyable
+// nested struct. A droppable (ਸਫਾਈ) T is rejected by the
+// checker (droppable aggregates cannot nest by value), so
+// no element destructor is ever skipped or run twice;
+// destructor-correct droppable elements are NOT claimed.
+// Fixed capacity 16, stored by value in the struct: no
+// heap, no allocation, freestanding-safe. The resizing
+// heap Vec for integer/ਅੱਖਰ scalar T is ਵਧਦੀਸੂਚੀ<T> in
+// slice 3 below (ਆਕਾਰ(T) landed v0.12-24); the resizing
+// Vec of plain-struct/text T is ਪਤਾਵਧਦੀਸੂਚੀ<T> in slice 7
+// (v0.12-38, allocation-backed), and droppable T remains
+// rejected in every form (docs/ALLOC-LIB.md).
+// Value semantics: every mutating operation takes the
+// ਸੂਚੀ<T> by value and returns the updated value; the
+// argument is unchanged. Full/out-of-range/corrupt-count
+// operations return the value unchanged (explicit via
+// ਸੂਚੀਗਿਣਤੀ/ਸੂਚੀਹੈ checks), never a trap. Fields are
+// implementation detail: construct with ਸੂਚੀਬਣਾਓ; a
+// hand-written count outside 0..=16 is corrupt and every
+// operation fails closed on it. Spellings PROPOSED.
+ਬਣਤਰ ਸੂਚੀ<T> { a0: T, a1: T, a2: T, a3: T, a4: T, a5: T, a6: T, a7: T, a8: T, a9: T, a10: T, a11: T, a12: T, a13: T, a14: T, a15: T, n: ਪੂਰਨ੩੨ }
+
+// ਸੂਚੀਬਣਾਓ(filler): empty list; filler fills the unused
+// slots because generic code cannot fabricate a T (no
+// default-value rule exists). Filler is never returned by
+// ਸੂਚੀਲਓ for an index >= count.
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਬਣਾਓ<T>(filler: T) -> ਸੂਚੀ<T> {
+    ਵਾਪਸ ਸੂਚੀ<T> { a0: filler, a1: filler, a2: filler, a3: filler, a4: filler, a5: filler, a6: filler, a7: filler, a8: filler, a9: filler, a10: filler, a11: filler, a12: filler, a13: filler, a14: filler, a15: filler, n: 0 };
+}
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ 16;
+}
+// Count, or -1 when the stored count is corrupt.
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਗਿਣਤੀ<T>(s: ਸੂਚੀ<T>) -> ਪੂਰਨ੩੨ {
+    ਜੇ s.n < 0 || s.n > 16 { ਵਾਪਸ -1; }
+    ਵਾਪਸ s.n;
+}
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਹੈ<T>(s: ਸੂਚੀ<T>, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ s.n >= 0 && s.n <= 16 && i >= 0 && i < s.n;
+}
+// Append; unchanged when full (count == 16) or corrupt.
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਪਾਓ<T>(s: ਸੂਚੀ<T>, v: T) -> ਸੂਚੀ<T> {
+    ਜੇ s.n < 0 || s.n >= 16 { ਵਾਪਸ s; }
+    ਬਦਲ t = s;
+    ਜੇ t.n == 0 { t.a0 = v; }
+    ਜੇ t.n == 1 { t.a1 = v; }
+    ਜੇ t.n == 2 { t.a2 = v; }
+    ਜੇ t.n == 3 { t.a3 = v; }
+    ਜੇ t.n == 4 { t.a4 = v; }
+    ਜੇ t.n == 5 { t.a5 = v; }
+    ਜੇ t.n == 6 { t.a6 = v; }
+    ਜੇ t.n == 7 { t.a7 = v; }
+    ਜੇ t.n == 8 { t.a8 = v; }
+    ਜੇ t.n == 9 { t.a9 = v; }
+    ਜੇ t.n == 10 { t.a10 = v; }
+    ਜੇ t.n == 11 { t.a11 = v; }
+    ਜੇ t.n == 12 { t.a12 = v; }
+    ਜੇ t.n == 13 { t.a13 = v; }
+    ਜੇ t.n == 14 { t.a14 = v; }
+    ਜੇ t.n == 15 { t.a15 = v; }
+    t.n = t.n + 1;
+    ਵਾਪਸ t;
+}
+// Element, or fallback when out of range / corrupt.
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਲਓ<T>(s: ਸੂਚੀ<T>, i: ਪੂਰਨ੩੨, fallback: T) -> T {
+    ਜੇ !ਸੂਚੀਹੈ<T>(s, i) { ਵਾਪਸ fallback; }
+    ਜੇ i == 0 { ਵਾਪਸ s.a0; }
+    ਜੇ i == 1 { ਵਾਪਸ s.a1; }
+    ਜੇ i == 2 { ਵਾਪਸ s.a2; }
+    ਜੇ i == 3 { ਵਾਪਸ s.a3; }
+    ਜੇ i == 4 { ਵਾਪਸ s.a4; }
+    ਜੇ i == 5 { ਵਾਪਸ s.a5; }
+    ਜੇ i == 6 { ਵਾਪਸ s.a6; }
+    ਜੇ i == 7 { ਵਾਪਸ s.a7; }
+    ਜੇ i == 8 { ਵਾਪਸ s.a8; }
+    ਜੇ i == 9 { ਵਾਪਸ s.a9; }
+    ਜੇ i == 10 { ਵਾਪਸ s.a10; }
+    ਜੇ i == 11 { ਵਾਪਸ s.a11; }
+    ਜੇ i == 12 { ਵਾਪਸ s.a12; }
+    ਜੇ i == 13 { ਵਾਪਸ s.a13; }
+    ਜੇ i == 14 { ਵਾਪਸ s.a14; }
+    ਜੇ i == 15 { ਵਾਪਸ s.a15; }
+    ਵਾਪਸ fallback;
+}
+// Replace; unchanged when out of range / corrupt.
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਰੱਖੋ<T>(s: ਸੂਚੀ<T>, i: ਪੂਰਨ੩੨, v: T) -> ਸੂਚੀ<T> {
+    ਜੇ !ਸੂਚੀਹੈ<T>(s, i) { ਵਾਪਸ s; }
+    ਬਦਲ t = s;
+    ਜੇ i == 0 { t.a0 = v; }
+    ਜੇ i == 1 { t.a1 = v; }
+    ਜੇ i == 2 { t.a2 = v; }
+    ਜੇ i == 3 { t.a3 = v; }
+    ਜੇ i == 4 { t.a4 = v; }
+    ਜੇ i == 5 { t.a5 = v; }
+    ਜੇ i == 6 { t.a6 = v; }
+    ਜੇ i == 7 { t.a7 = v; }
+    ਜੇ i == 8 { t.a8 = v; }
+    ਜੇ i == 9 { t.a9 = v; }
+    ਜੇ i == 10 { t.a10 = v; }
+    ਜੇ i == 11 { t.a11 = v; }
+    ਜੇ i == 12 { t.a12 = v; }
+    ਜੇ i == 13 { t.a13 = v; }
+    ਜੇ i == 14 { t.a14 = v; }
+    ਜੇ i == 15 { t.a15 = v; }
+    ਵਾਪਸ t;
+}
+// Pop last; unchanged when empty / corrupt. The stale slot
+// copy stays unreachable through this API (index >= count
+// is never returned); for ਲਿਖਤ that is a borrowed view, so
+// nothing is owned or freed here.
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਕੱਢੋ<T>(s: ਸੂਚੀ<T>) -> ਸੂਚੀ<T> {
+    ਜੇ s.n <= 0 || s.n > 16 { ਵਾਪਸ s; }
+    ਬਦਲ t = s;
+    t.n = t.n - 1;
+    ਵਾਪਸ t;
+}
+// Clear; unchanged when corrupt (fail closed, no repair).
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਸਾਫ਼<T>(s: ਸੂਚੀ<T>) -> ਸੂਚੀ<T> {
+    ਜੇ s.n < 0 || s.n > 16 { ਵਾਪਸ s; }
+    ਬਦਲ t = s;
+    t.n = 0;
+    ਵਾਪਸ t;
+}
+
+// ---- Resizing generic Vec: ਵਧਦੀਸੂਚੀ<T> (slice 3, v0.12-24) ----
+// Heap-backed, doubling resize, 16 instances, handle = index
+// (-1 on failure), over the same static heap as ਵੈਕ above.
+// Element slot size comes from ਆਕਾਰ(T): stride in ਪੂਰਨ੩੨ heap
+// cells is max(2, ceil(ਆਕਾਰ(T)/4)); the 2-cell floor is the
+// sign-extension cell, because a 4-byte signed and a 4-byte
+// unsigned value share a low cell and only the high cell
+// tells them apart on decode. Supported T is the integer /
+// ਅੱਖਰ scalars that round-trip losslessly through ਪੂਰਨ੬੪:
+// ਪੂਰਨ੮/੧੬/੩੨/੬੪, ਕੁਦਰਤੀ੮/੧੬/੩੨, ਪੂਰਨਆਕਾਰ, ਅੱਖਰ (and
+// ਕੁਦਰਤੀ੬੪/ਕੁਦਰਤੀਆਕਾਰ values up to ਪੂਰਨ੬੪ max; larger values
+// trap in the checked conversion, never wrap or corrupt).
+// Every push/set first proves the round-trip, so a value
+// that cannot be stored exactly (e.g. a non-integral
+// ਦਸ਼ਮਲਵ੬੪) is explicit ਝੂਠ with the Vec unchanged; ਤਰਕ/ਲਿਖਤ/
+// struct/enum T does not type-check at instantiation, and
+// ਆਕਾਰ(T) > 8 makes ਬਣਾਓ return -1. Destructor-correct
+// droppable elements are not claimed (no droppable T can
+// round-trip through ਪੂਰਨ੬੪). A handle must be used with the
+// same T it was created with: the stored stride is checked
+// on every operation, so a size-mismatched T fails closed;
+// a same-size different T is misuse and may trap in the
+// checked decode, but can never read/write out of bounds.
+// Freed handles may be reused (same discipline as ਵੈਕ), so a
+// stale handle can alias a later Vec. Spellings PROPOSED.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਧਥਾਂ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਧਲੰਬਾਈ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਧਸਮਰੱਥਾ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਧਖਾਨੇ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਧਚਾਲੂ: [ਪੂਰਨ੩੨; 16];
+
+ਕੰਮ ਵਧਦੀਸੂਚੀਖਾਨੇ<T>() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਆਕਾਰ(T) > 8 { ਵਾਪਸ -1; }
+    ਰੱਖ bytes: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(ਆਕਾਰ(T));
+    ਬਦਲ cells = (bytes + 3) / 4;
+    ਜੇ cells < 2 { cells = 2; }
+    ਵਾਪਸ cells;
+}
+ਕੰਮ ਵਧਦੀਸੂਚੀਠੀਕ<T>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ h >= 0 && h < 16 && ਵਧਚਾਲੂ[h] == 1
+        && ਵਧਖਾਨੇ[h] == ਵਧਦੀਸੂਚੀਖਾਨੇ<T>();
+}
+// Exact-storage proof: v must survive T -> ਪੂਰਨ੬੪ -> T.
+ਕੰਮ ਵਧਦੀਸੂਚੀਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ {
+    ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v);
+    ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits);
+    ਵਾਪਸ back == v;
+}
+ਕੰਮ ਵਧਦੀਸੂਚੀਲਿਖੋ<T>(offset: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, v: T) -> ਤਰਕ {
+    ਰੱਖ cells = ਵਧਦੀਸੂਚੀਖਾਨੇ<T>();
+    ਜੇ cells < 0 || !ਵਧਦੀਸੂਚੀਮੁੱਲਠੀਕ<T>(v) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v);
+    ਰੱਖ lo: ਪੂਰਨ੬੪ = bits & 4294967295;
+    ਬਦਲ lo32: ਪੂਰਨ੬੪ = lo;
+    ਜੇ lo >= 2147483648 { lo32 = lo - 4294967296; }
+    ਰੱਖ cell0: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(lo32);
+    ਰੱਖ cell1: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(bits >> 32);
+    ਢੇਰ[offset + i * cells] = cell0;
+    ਢੇਰ[offset + i * cells + 1] = cell1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਵਧਦੀਸੂਚੀਪੜ੍ਹੋ<T>(offset: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, fallback: T) -> T {
+    ਰੱਖ cells = ਵਧਦੀਸੂਚੀਖਾਨੇ<T>();
+    ਜੇ cells < 0 { ਵਾਪਸ fallback; }
+    ਰੱਖ c0: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਢੇਰ[offset + i * cells]);
+    ਬਦਲ lo: ਪੂਰਨ੬੪ = c0;
+    ਜੇ c0 < 0 { lo = c0 + 4294967296; }
+    ਰੱਖ c1: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਢੇਰ[offset + i * cells + 1]);
+    ਰੱਖ bits: ਪੂਰਨ੬੪ = lo + (c1 << 32);
+    ਰੱਖ v: T = ਜਾਂਚਬਦਲੀ(bits);
+    ਵਾਪਸ v;
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਬਣਾਓ<T>() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ cells = ਵਧਦੀਸੂਚੀਖਾਨੇ<T>();
+    ਜੇ cells < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ h = 0;
+    ਜਦਤੱਕ h < 16 && ਵਧਚਾਲੂ[h] == 1 { h = h + 1; }
+    ਜੇ h >= 16 { ਵਾਪਸ -1; }
+    ਰੱਖ offset = ਵੰਡਕਰੋ(4 * cells);
+    ਜੇ offset < 0 { ਵਾਪਸ -1; }
+    ਵਧਥਾਂ[h] = offset;
+    ਵਧਲੰਬਾਈ[h] = 0;
+    ਵਧਸਮਰੱਥਾ[h] = 4;
+    ਵਧਖਾਨੇ[h] = cells;
+    ਵਧਚਾਲੂ[h] = 1;
+    ਵਾਪਸ h;
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਗਿਣਤੀ<T>(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਵਧਲੰਬਾਈ[h];
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਸਮਰੱਥਾਗਿਣਤੀ<T>(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਵਧਸਮਰੱਥਾ[h];
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਪਾਓ<T>(h: ਪੂਰਨ੩੨, v: T) -> ਤਰਕ {
+    ਜੇ !ਵਧਦੀਸੂਚੀਠੀਕ<T>(h) || !ਵਧਦੀਸੂਚੀਮੁੱਲਠੀਕ<T>(v) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਵਧਲੰਬਾਈ[h] >= ਵਧਸਮਰੱਥਾ[h] {
+        ਰੱਖ cells = ਵਧਖਾਨੇ[h];
+        ਰੱਖ ਨਵੀਂਸਮਰੱਥਾ = ਵਧਸਮਰੱਥਾ[h] * 2;
+        ਜੇ ਨਵੀਂਸਮਰੱਥਾ > 262144 / cells { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ ਨਵੀਂਥਾਂ = ਵੰਡਕਰੋ(ਨਵੀਂਸਮਰੱਥਾ * cells);
+        ਜੇ ਨਵੀਂਥਾਂ < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ਵਧਲੰਬਾਈ[h] * cells {
+            ਢੇਰ[ਨਵੀਂਥਾਂ + i] = ਢੇਰ[ਵਧਥਾਂ[h] + i];
+            i = i + 1;
+        }
+        ਜੇ !ਵੰਡਛੱਡੋ(ਵਧਥਾਂ[h]) {
+            ਜੇ ਵੰਡਛੱਡੋ(ਨਵੀਂਥਾਂ) {}
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਵਧਥਾਂ[h] = ਨਵੀਂਥਾਂ;
+        ਵਧਸਮਰੱਥਾ[h] = ਨਵੀਂਸਮਰੱਥਾ;
+    }
+    ਜੇ !ਵਧਦੀਸੂਚੀਲਿਖੋ<T>(ਵਧਥਾਂ[h], ਵਧਲੰਬਾਈ[h], v) { ਵਾਪਸ ਝੂਠ; }
+    ਵਧਲੰਬਾਈ[h] = ਵਧਲੰਬਾਈ[h] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਹੈ<T>(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਵਧਦੀਸੂਚੀਠੀਕ<T>(h) && i >= 0 && i < ਵਧਲੰਬਾਈ[h];
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਲਓ<T>(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, fallback: T) -> T {
+    ਜੇ !ਵਧਦੀਸੂਚੀਹੈ<T>(h, i) { ਵਾਪਸ fallback; }
+    ਵਾਪਸ ਵਧਦੀਸੂਚੀਪੜ੍ਹੋ<T>(ਵਧਥਾਂ[h], i, fallback);
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਰੱਖੋ<T>(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, v: T) -> ਤਰਕ {
+    ਜੇ !ਵਧਦੀਸੂਚੀਹੈ<T>(h, i) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਵਧਦੀਸੂਚੀਲਿਖੋ<T>(ਵਧਥਾਂ[h], i, v);
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਕੱਢੋ<T>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਵਧਦੀਸੂਚੀਠੀਕ<T>(h) || ਵਧਲੰਬਾਈ[h] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਧਲੰਬਾਈ[h] = ਵਧਲੰਬਾਈ[h] - 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਸਾਫ਼<T>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ ਝੂਠ; }
+    ਵਧਲੰਬਾਈ[h] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਸੂਚੀਛੱਡੋ<T>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ ਝੂਠ; }
+    ਵਧਚਾਲੂ[h] = 0;
+    ਵਾਪਸ ਵੰਡਛੱਡੋ(ਵਧਥਾਂ[h]);
+}
+
+// ---- Generic bounded HashMap: ਸੀਮਤਨਕਸ਼ਾ<K, V> (slice 4, v0.12-28) ----
+// Two-parameter generic container extending ਸੂਚੀ<T>:
+// fixed capacity 16, stored by value in the struct, no
+// heap, no allocation, freestanding-safe. The name is
+// distinct from the resizing heap ਨਕਸ਼ਾ* handle API above
+// (ਪੂਰਨ੩੨ key/value); this bounded form is the generic
+// one. Open addressing: the probe sequence starts at
+// hash(key) and steps +1 mod 16; lookup probes all 16
+// slots in that order (no early empty-stop), so a
+// hand-assembled state-consistent value cannot hide a
+// duplicate key behind an empty slot. Slot state per
+// slot: 0 empty, 1 full, 2 tombstone (removed; its stale
+// key/value copy is unreachable through this API, and the
+// slot is reused by a later insert). Value semantics:
+// mutating operations take the map by value and return
+// the updated value; the argument is unchanged.
+// Key restriction: K is an integer scalar or ਅੱਖਰ (the
+// types that round-trip losslessly through ਪੂਰਨ੬੪, as in
+// ਵਧਦੀਸੂਚੀ<T>). The hash and the round-trip proof both go
+// through ਜਾਂਚਬਦਲੀ to ਪੂਰਨ੬੪, so ਲਿਖਤ/struct/enum/ਤਰਕ K
+// does not type-check at instantiation, a key that
+// cannot round-trip exactly (e.g. a non-integral
+// ਦਸ਼ਮਲਵ੬੪) fails closed with the map unchanged /
+// ਝੂਠ / fallback, and ਕੁਦਰਤੀ੬੪/ਕੁਦਰਤੀਆਕਾਰ keys above
+// ਪੂਰਨ੬੪ max trap in the checked conversion, never wrap.
+// Text/struct keys are NOT claimed (no text hash/equality
+// rule for aggregates yet). V may be any copyable scalar,
+// ਲਿਖਤ (borrowed view, copied, never owned or freed by
+// the container), a raw pointer, or a copyable nested
+// struct, exactly as ਸੂਚੀ<T> elements. A droppable
+// (ਸਫਾਈ) K or V is rejected by the checker (droppable
+// aggregates cannot nest by value), so no destructor is
+// skipped or run twice; destructor-correct droppable
+// entries are not claimed. Enum K/V is likewise rejected
+// by the aggregate-field rules.
+// Fail closed, never a trap: put of a new key when full
+// (count == 16; updating an existing key still works),
+// get/contains/remove of a missing key, and any operation
+// on a corrupt value return the map unchanged / the
+// caller's fallback / ਝੂਠ / -1. Corrupt means a stored
+// count outside 0..=16, a slot state outside 0..=2, or a
+// full-slot count that differs from the stored count;
+// every operation validates all three. Fields are
+// implementation detail: construct with
+// ਸੀਮਤਨਕਸ਼ਾਬਣਾਓ. Deterministic hash; no HashDoS claim,
+// and no resizing/iteration-order claim. Spellings
+// PROPOSED.
+ਬਣਤਰ ਸੀਮਤਨਕਸ਼ਾ<K, V> { k0: K, k1: K, k2: K, k3: K, k4: K, k5: K, k6: K, k7: K, k8: K, k9: K, k10: K, k11: K, k12: K, k13: K, k14: K, k15: K, v0: V, v1: V, v2: V, v3: V, v4: V, v5: V, v6: V, v7: V, v8: V, v9: V, v10: V, v11: V, v12: V, v13: V, v14: V, v15: V, e0: ਪੂਰਨ੩੨, e1: ਪੂਰਨ੩੨, e2: ਪੂਰਨ੩੨, e3: ਪੂਰਨ੩੨, e4: ਪੂਰਨ੩੨, e5: ਪੂਰਨ੩੨, e6: ਪੂਰਨ੩੨, e7: ਪੂਰਨ੩੨, e8: ਪੂਰਨ੩੨, e9: ਪੂਰਨ੩੨, e10: ਪੂਰਨ੩੨, e11: ਪੂਰਨ੩੨, e12: ਪੂਰਨ੩੨, e13: ਪੂਰਨ੩੨, e14: ਪੂਰਨ੩੨, e15: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨ }
+
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਹਾਲਤ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i == 0 { ਵਾਪਸ m.e0; }
+    ਜੇ i == 1 { ਵਾਪਸ m.e1; }
+    ਜੇ i == 2 { ਵਾਪਸ m.e2; }
+    ਜੇ i == 3 { ਵਾਪਸ m.e3; }
+    ਜੇ i == 4 { ਵਾਪਸ m.e4; }
+    ਜੇ i == 5 { ਵਾਪਸ m.e5; }
+    ਜੇ i == 6 { ਵਾਪਸ m.e6; }
+    ਜੇ i == 7 { ਵਾਪਸ m.e7; }
+    ਜੇ i == 8 { ਵਾਪਸ m.e8; }
+    ਜੇ i == 9 { ਵਾਪਸ m.e9; }
+    ਜੇ i == 10 { ਵਾਪਸ m.e10; }
+    ਜੇ i == 11 { ਵਾਪਸ m.e11; }
+    ਜੇ i == 12 { ਵਾਪਸ m.e12; }
+    ਜੇ i == 13 { ਵਾਪਸ m.e13; }
+    ਜੇ i == 14 { ਵਾਪਸ m.e14; }
+    ਜੇ i == 15 { ਵਾਪਸ m.e15; }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਕੁੰਜੀ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, i: ਪੂਰਨ੩੨, fallback: K) -> K {
+    ਜੇ i == 0 { ਵਾਪਸ m.k0; }
+    ਜੇ i == 1 { ਵਾਪਸ m.k1; }
+    ਜੇ i == 2 { ਵਾਪਸ m.k2; }
+    ਜੇ i == 3 { ਵਾਪਸ m.k3; }
+    ਜੇ i == 4 { ਵਾਪਸ m.k4; }
+    ਜੇ i == 5 { ਵਾਪਸ m.k5; }
+    ਜੇ i == 6 { ਵਾਪਸ m.k6; }
+    ਜੇ i == 7 { ਵਾਪਸ m.k7; }
+    ਜੇ i == 8 { ਵਾਪਸ m.k8; }
+    ਜੇ i == 9 { ਵਾਪਸ m.k9; }
+    ਜੇ i == 10 { ਵਾਪਸ m.k10; }
+    ਜੇ i == 11 { ਵਾਪਸ m.k11; }
+    ਜੇ i == 12 { ਵਾਪਸ m.k12; }
+    ਜੇ i == 13 { ਵਾਪਸ m.k13; }
+    ਜੇ i == 14 { ਵਾਪਸ m.k14; }
+    ਜੇ i == 15 { ਵਾਪਸ m.k15; }
+    ਵਾਪਸ fallback;
+}
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਮੁੱਲ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, i: ਪੂਰਨ੩੨, fallback: V) -> V {
+    ਜੇ i == 0 { ਵਾਪਸ m.v0; }
+    ਜੇ i == 1 { ਵਾਪਸ m.v1; }
+    ਜੇ i == 2 { ਵਾਪਸ m.v2; }
+    ਜੇ i == 3 { ਵਾਪਸ m.v3; }
+    ਜੇ i == 4 { ਵਾਪਸ m.v4; }
+    ਜੇ i == 5 { ਵਾਪਸ m.v5; }
+    ਜੇ i == 6 { ਵਾਪਸ m.v6; }
+    ਜੇ i == 7 { ਵਾਪਸ m.v7; }
+    ਜੇ i == 8 { ਵਾਪਸ m.v8; }
+    ਜੇ i == 9 { ਵਾਪਸ m.v9; }
+    ਜੇ i == 10 { ਵਾਪਸ m.v10; }
+    ਜੇ i == 11 { ਵਾਪਸ m.v11; }
+    ਜੇ i == 12 { ਵਾਪਸ m.v12; }
+    ਜੇ i == 13 { ਵਾਪਸ m.v13; }
+    ਜੇ i == 14 { ਵਾਪਸ m.v14; }
+    ਜੇ i == 15 { ਵਾਪਸ m.v15; }
+    ਵਾਪਸ fallback;
+}
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਸਲਾਟਰੱਖੋ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, i: ਪੂਰਨ੩੨, key: K, value: V) -> ਸੀਮਤਨਕਸ਼ਾ<K, V> {
+    ਬਦਲ t = m;
+    ਜੇ i == 0 { t.k0 = key; }
+    ਜੇ i == 1 { t.k1 = key; }
+    ਜੇ i == 2 { t.k2 = key; }
+    ਜੇ i == 3 { t.k3 = key; }
+    ਜੇ i == 4 { t.k4 = key; }
+    ਜੇ i == 5 { t.k5 = key; }
+    ਜੇ i == 6 { t.k6 = key; }
+    ਜੇ i == 7 { t.k7 = key; }
+    ਜੇ i == 8 { t.k8 = key; }
+    ਜੇ i == 9 { t.k9 = key; }
+    ਜੇ i == 10 { t.k10 = key; }
+    ਜੇ i == 11 { t.k11 = key; }
+    ਜੇ i == 12 { t.k12 = key; }
+    ਜੇ i == 13 { t.k13 = key; }
+    ਜੇ i == 14 { t.k14 = key; }
+    ਜੇ i == 15 { t.k15 = key; }
+    ਜੇ i == 0 { t.v0 = value; }
+    ਜੇ i == 1 { t.v1 = value; }
+    ਜੇ i == 2 { t.v2 = value; }
+    ਜੇ i == 3 { t.v3 = value; }
+    ਜੇ i == 4 { t.v4 = value; }
+    ਜੇ i == 5 { t.v5 = value; }
+    ਜੇ i == 6 { t.v6 = value; }
+    ਜੇ i == 7 { t.v7 = value; }
+    ਜੇ i == 8 { t.v8 = value; }
+    ਜੇ i == 9 { t.v9 = value; }
+    ਜੇ i == 10 { t.v10 = value; }
+    ਜੇ i == 11 { t.v11 = value; }
+    ਜੇ i == 12 { t.v12 = value; }
+    ਜੇ i == 13 { t.v13 = value; }
+    ਜੇ i == 14 { t.v14 = value; }
+    ਜੇ i == 15 { t.v15 = value; }
+    ਜੇ i == 0 { t.e0 = 1; }
+    ਜੇ i == 1 { t.e1 = 1; }
+    ਜੇ i == 2 { t.e2 = 1; }
+    ਜੇ i == 3 { t.e3 = 1; }
+    ਜੇ i == 4 { t.e4 = 1; }
+    ਜੇ i == 5 { t.e5 = 1; }
+    ਜੇ i == 6 { t.e6 = 1; }
+    ਜੇ i == 7 { t.e7 = 1; }
+    ਜੇ i == 8 { t.e8 = 1; }
+    ਜੇ i == 9 { t.e9 = 1; }
+    ਜੇ i == 10 { t.e10 = 1; }
+    ਜੇ i == 11 { t.e11 = 1; }
+    ਜੇ i == 12 { t.e12 = 1; }
+    ਜੇ i == 13 { t.e13 = 1; }
+    ਜੇ i == 14 { t.e14 = 1; }
+    ਜੇ i == 15 { t.e15 = 1; }
+    ਵਾਪਸ t;
+}
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਹਾਲਤਰੱਖੋ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, i: ਪੂਰਨ੩੨, state: ਪੂਰਨ੩੨) -> ਸੀਮਤਨਕਸ਼ਾ<K, V> {
+    ਬਦਲ t = m;
+    ਜੇ i == 0 { t.e0 = state; }
+    ਜੇ i == 1 { t.e1 = state; }
+    ਜੇ i == 2 { t.e2 = state; }
+    ਜੇ i == 3 { t.e3 = state; }
+    ਜੇ i == 4 { t.e4 = state; }
+    ਜੇ i == 5 { t.e5 = state; }
+    ਜੇ i == 6 { t.e6 = state; }
+    ਜੇ i == 7 { t.e7 = state; }
+    ਜੇ i == 8 { t.e8 = state; }
+    ਜੇ i == 9 { t.e9 = state; }
+    ਜੇ i == 10 { t.e10 = state; }
+    ਜੇ i == 11 { t.e11 = state; }
+    ਜੇ i == 12 { t.e12 = state; }
+    ਜੇ i == 13 { t.e13 = state; }
+    ਜੇ i == 14 { t.e14 = state; }
+    ਜੇ i == 15 { t.e15 = state; }
+    ਵਾਪਸ t;
+}
+// Structural validity: count in range, every slot state
+// in 0..=2, and full slots exactly count many.
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਠੀਕ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>) -> ਤਰਕ {
+    ਜੇ m.n < 0 || m.n > 16 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ full = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਰੱਖ state = ਸੀਮਤਨਕਸ਼ਾਹਾਲਤ<K, V>(m, i);
+        ਜੇ state < 0 || state > 2 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ state == 1 { full = full + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ full == m.n;
+}
+// Exact-key proof, as ਵਧਦੀਸੂਚੀ<T>: key must survive
+// K -> ਪੂਰਨ੬੪ -> K, so hashing/equality see the same key.
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਕੁੰਜੀਠੀਕ<K>(key: K) -> ਤਰਕ {
+    ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(key);
+    ਰੱਖ back: K = ਜਾਂਚਬਦਲੀ(bits);
+    ਵਾਪਸ back == key;
+}
+// Shift/xor mix only: no multiplication, so ਪੂਰਨ੬੪ min/max
+// keys cannot overflow; the mask keeps the slot in 0..15
+// for negative keys too.
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਹੈਸ਼<K>(key: K) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(key);
+    h = h ^ (h >> 33);
+    h = h ^ (h >> 17);
+    h = h ^ (h >> 9);
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(h & 15);
+}
+// Slot of key in hash-probe order, or -1. Probes all 16
+// slots (bounded), skipping empty/tombstone slots.
+ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਸਲਾਟਲੱਭੋ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, key: K) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ slot = ਸੀਮਤਨਕਸ਼ਾਹੈਸ਼<K>(key);
+    ਬਦਲ probes = 0;
+    ਜਦਤੱਕ probes < 16 {
+        ਜੇ ਸੀਮਤਨਕਸ਼ਾਹਾਲਤ<K, V>(m, slot) == 1 && ਸੀਮਤਨਕਸ਼ਾਕੁੰਜੀ<K, V>(m, slot, key) == key {
+            ਵਾਪਸ slot;
+        }
+        slot = slot + 1;
+        ਜੇ slot >= 16 { slot = 0; }
+        probes = probes + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+// ਸੀਮਤਨਕਸ਼ਾਬਣਾਓ(fillerK, fillerV): empty map; fillers
+// fill the unused slots because generic code cannot
+// fabricate a K or V (no default-value rule exists).
+// Fillers are never returned by ਸੀਮਤਨਕਸ਼ਾਲਓ.
+ਜਨਤਕ ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਬਣਾਓ<K, V>(fillerK: K, fillerV: V) -> ਸੀਮਤਨਕਸ਼ਾ<K, V> {
+    ਵਾਪਸ ਸੀਮਤਨਕਸ਼ਾ<K, V> { k0: fillerK, k1: fillerK, k2: fillerK, k3: fillerK, k4: fillerK, k5: fillerK, k6: fillerK, k7: fillerK, k8: fillerK, k9: fillerK, k10: fillerK, k11: fillerK, k12: fillerK, k13: fillerK, k14: fillerK, k15: fillerK, v0: fillerV, v1: fillerV, v2: fillerV, v3: fillerV, v4: fillerV, v5: fillerV, v6: fillerV, v7: fillerV, v8: fillerV, v9: fillerV, v10: fillerV, v11: fillerV, v12: fillerV, v13: fillerV, v14: fillerV, v15: fillerV, e0: 0, e1: 0, e2: 0, e3: 0, e4: 0, e5: 0, e6: 0, e7: 0, e8: 0, e9: 0, e10: 0, e11: 0, e12: 0, e13: 0, e14: 0, e15: 0, n: 0 };
+}
+ਜਨਤਕ ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ 16;
+}
+// Count, or -1 when the stored value is corrupt.
+ਜਨਤਕ ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਗਿਣਤੀ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸੀਮਤਨਕਸ਼ਾਠੀਕ<K, V>(m) { ਵਾਪਸ -1; }
+    ਵਾਪਸ m.n;
+}
+ਜਨਤਕ ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਹੈ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, key: K) -> ਤਰਕ {
+    ਜੇ !ਸੀਮਤਨਕਸ਼ਾਠੀਕ<K, V>(m) || !ਸੀਮਤਨਕਸ਼ਾਕੁੰਜੀਠੀਕ<K>(key) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੀਮਤਨਕਸ਼ਾਸਲਾਟਲੱਭੋ<K, V>(m, key) >= 0;
+}
+// Value, or fallback when missing / corrupt / bad key.
+ਜਨਤਕ ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਲਓ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, key: K, fallback: V) -> V {
+    ਜੇ !ਸੀਮਤਨਕਸ਼ਾਠੀਕ<K, V>(m) || !ਸੀਮਤਨਕਸ਼ਾਕੁੰਜੀਠੀਕ<K>(key) { ਵਾਪਸ fallback; }
+    ਰੱਖ slot = ਸੀਮਤਨਕਸ਼ਾਸਲਾਟਲੱਭੋ<K, V>(m, key);
+    ਜੇ slot < 0 { ਵਾਪਸ fallback; }
+    ਵਾਪਸ ਸੀਮਤਨਕਸ਼ਾਮੁੱਲ<K, V>(m, slot, fallback);
+}
+// Insert or update. Unchanged when corrupt, when the key
+// cannot round-trip exactly, or when full and the key is
+// new; updating an existing key works even when full.
+ਜਨਤਕ ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਪਾਓ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, key: K, value: V) -> ਸੀਮਤਨਕਸ਼ਾ<K, V> {
+    ਜੇ !ਸੀਮਤਨਕਸ਼ਾਠੀਕ<K, V>(m) || !ਸੀਮਤਨਕਸ਼ਾਕੁੰਜੀਠੀਕ<K>(key) { ਵਾਪਸ m; }
+    ਰੱਖ found = ਸੀਮਤਨਕਸ਼ਾਸਲਾਟਲੱਭੋ<K, V>(m, key);
+    ਜੇ found >= 0 {
+        ਵਾਪਸ ਸੀਮਤਨਕਸ਼ਾਸਲਾਟਰੱਖੋ<K, V>(m, found, key, value);
+    }
+    ਜੇ m.n >= 16 { ਵਾਪਸ m; }
+    // First empty/tombstone slot in probe order; one must
+    // exist because count < 16 (validated above).
+    ਬਦਲ slot = ਸੀਮਤਨਕਸ਼ਾਹੈਸ਼<K>(key);
+    ਬਦਲ probes = 0;
+    ਜਦਤੱਕ probes < 16 && ਸੀਮਤਨਕਸ਼ਾਹਾਲਤ<K, V>(m, slot) == 1 {
+        slot = slot + 1;
+        ਜੇ slot >= 16 { slot = 0; }
+        probes = probes + 1;
+    }
+    ਜੇ probes >= 16 { ਵਾਪਸ m; }
+    ਬਦਲ t = ਸੀਮਤਨਕਸ਼ਾਸਲਾਟਰੱਖੋ<K, V>(m, slot, key, value);
+    t.n = t.n + 1;
+    ਵਾਪਸ t;
+}
+// Remove (tombstone); unchanged when missing / corrupt /
+// bad key. The stale key/value copy stays unreachable.
+ਜਨਤਕ ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਹਟਾਓ<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>, key: K) -> ਸੀਮਤਨਕਸ਼ਾ<K, V> {
+    ਜੇ !ਸੀਮਤਨਕਸ਼ਾਠੀਕ<K, V>(m) || !ਸੀਮਤਨਕਸ਼ਾਕੁੰਜੀਠੀਕ<K>(key) { ਵਾਪਸ m; }
+    ਰੱਖ slot = ਸੀਮਤਨਕਸ਼ਾਸਲਾਟਲੱਭੋ<K, V>(m, key);
+    ਜੇ slot < 0 { ਵਾਪਸ m; }
+    ਬਦਲ t = ਸੀਮਤਨਕਸ਼ਾਹਾਲਤਰੱਖੋ<K, V>(m, slot, 2);
+    t.n = t.n - 1;
+    ਵਾਪਸ t;
+}
+// Clear; unchanged when corrupt (fail closed, no repair).
+ਜਨਤਕ ਕੰਮ ਸੀਮਤਨਕਸ਼ਾਸਾਫ਼<K, V>(m: ਸੀਮਤਨਕਸ਼ਾ<K, V>) -> ਸੀਮਤਨਕਸ਼ਾ<K, V> {
+    ਜੇ !ਸੀਮਤਨਕਸ਼ਾਠੀਕ<K, V>(m) { ਵਾਪਸ m; }
+    ਬਦਲ t = m;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        t = ਸੀਮਤਨਕਸ਼ਾਹਾਲਤਰੱਖੋ<K, V>(t, i, 0);
+        i = i + 1;
+    }
+    t.n = 0;
+    ਵਾਪਸ t;
+}
+
+// ---- Text/struct Vec extension (slice 5, v0.12-30) ----
+// The resizing ਵਧਦੀਸੂਚੀ<T> above cannot be extended to
+// ਲਿਖਤ or plain-struct T by raw storage copy, and this
+// slice does not claim it can. Precise blocker, checked
+// in the compiler sources: raw pointers and references
+// take scalar inner types only (parser: "raw pointer
+// inner type must be a scalar"; checker raw_address
+// rejects ਲਿਖਤ/struct owners), so there is no *T, &T or
+// &ਬਦਲ T for text/struct T and no address-of for a T
+// value; ਯਾਦਵੰਡ returns ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> and there is
+// no pointer cast to *ਬਦਲ T; module storage elements
+// must be scalar (integer/float/ਤਰਕ/ਅੱਖਰ/ਲਿਖਤ), so no
+// [T; N] or [struct; N] heap exists; ਜਾਂਚਬਦਲੀ converts
+// only numeric/ਅੱਖਰ pairs, so a ਲਿਖਤ {ptr, i32} view or
+// a struct cannot be decomposed into heap cells or
+// rebuilt from them; and ਆਕਾਰ(T) gives a byte size, not
+// a way to read or write those bytes. Encoding text or
+// struct bits into ਪੂਰਨ੬੪ cells would therefore be
+// unsound to claim: the bits are unreachable. What is
+// sound today, and implemented below, is by-value copy
+// only: (a) ਵੱਡੀਸੂਚੀ<T>, a chunked bounded generic Vec
+// of capacity 256 (16 ਸੂਚੀ<T> chunks) for any copyable
+// T including ਲਿਖਤ and copyable plain structs, and
+// (b) ਲਿਖਤਵਧਦੀਸੂਚੀ, a concrete resizing Vec of ਲਿਖਤ
+// over dedicated [ਲਿਖਤ; 8192] module storage (ਲਿਖਤ is
+// the one non-numeric scalar storage element the
+// language allows), doubling with copy like ਵਧਦੀਸੂਚੀ.
+// A droppable (ਸਫਾਈ) T is rejected by the checker for
+// ਵੱਡੀਸੂਚੀ<T> exactly as for ਸੂਚੀ<T> (droppable
+// aggregates cannot nest by value, here transitively
+// through the chunk), so no element destructor is
+// skipped or run twice; destructor-correct droppable
+// elements remain not claimed, and a resizing generic
+// struct Vec was not claimed at this slice. Update
+// (v0.12-38): it lands as ਪਤਾਵਧਦੀਸੂਚੀ<T> in slice 7
+// below; this slice's forms are unchanged. ਲਿਖਤ elements are borrowed views in
+// both containers: the view is copied, the text bytes
+// are never owned, freed or written by the container,
+// and a popped/cleared/freed slot's stale view copy is
+// unreachable through the API. Spellings PROPOSED.
+ਬਣਤਰ ਵੱਡੀਸੂਚੀ<T> { c0: ਸੂਚੀ<T>, c1: ਸੂਚੀ<T>, c2: ਸੂਚੀ<T>, c3: ਸੂਚੀ<T>, c4: ਸੂਚੀ<T>, c5: ਸੂਚੀ<T>, c6: ਸੂਚੀ<T>, c7: ਸੂਚੀ<T>, c8: ਸੂਚੀ<T>, c9: ਸੂਚੀ<T>, c10: ਸੂਚੀ<T>, c11: ਸੂਚੀ<T>, c12: ਸੂਚੀ<T>, c13: ਸੂਚੀ<T>, c14: ਸੂਚੀ<T>, c15: ਸੂਚੀ<T>, n: ਪੂਰਨ੩੨ }
+
+// Chunk k of s (k in 0..15 at every call site; the
+// fallback chunk is unreachable there).
+ਕੰਮ ਵੱਡੀਸੂਚੀਖੰਡ<T>(s: ਵੱਡੀਸੂਚੀ<T>, k: ਪੂਰਨ੩੨) -> ਸੂਚੀ<T> {
+    ਜੇ k == 0 { ਵਾਪਸ s.c0; }
+    ਜੇ k == 1 { ਵਾਪਸ s.c1; }
+    ਜੇ k == 2 { ਵਾਪਸ s.c2; }
+    ਜੇ k == 3 { ਵਾਪਸ s.c3; }
+    ਜੇ k == 4 { ਵਾਪਸ s.c4; }
+    ਜੇ k == 5 { ਵਾਪਸ s.c5; }
+    ਜੇ k == 6 { ਵਾਪਸ s.c6; }
+    ਜੇ k == 7 { ਵਾਪਸ s.c7; }
+    ਜੇ k == 8 { ਵਾਪਸ s.c8; }
+    ਜੇ k == 9 { ਵਾਪਸ s.c9; }
+    ਜੇ k == 10 { ਵਾਪਸ s.c10; }
+    ਜੇ k == 11 { ਵਾਪਸ s.c11; }
+    ਜੇ k == 12 { ਵਾਪਸ s.c12; }
+    ਜੇ k == 13 { ਵਾਪਸ s.c13; }
+    ਜੇ k == 14 { ਵਾਪਸ s.c14; }
+    ਜੇ k == 15 { ਵਾਪਸ s.c15; }
+    ਵਾਪਸ s.c0;
+}
+// s with chunk k replaced (k in 0..15 at call sites).
+ਕੰਮ ਵੱਡੀਸੂਚੀਖੰਡਰੱਖੋ<T>(s: ਵੱਡੀਸੂਚੀ<T>, k: ਪੂਰਨ੩੨, chunk: ਸੂਚੀ<T>) -> ਵੱਡੀਸੂਚੀ<T> {
+    ਬਦਲ t = s;
+    ਜੇ k == 0 { t.c0 = chunk; }
+    ਜੇ k == 1 { t.c1 = chunk; }
+    ਜੇ k == 2 { t.c2 = chunk; }
+    ਜੇ k == 3 { t.c3 = chunk; }
+    ਜੇ k == 4 { t.c4 = chunk; }
+    ਜੇ k == 5 { t.c5 = chunk; }
+    ਜੇ k == 6 { t.c6 = chunk; }
+    ਜੇ k == 7 { t.c7 = chunk; }
+    ਜੇ k == 8 { t.c8 = chunk; }
+    ਜੇ k == 9 { t.c9 = chunk; }
+    ਜੇ k == 10 { t.c10 = chunk; }
+    ਜੇ k == 11 { t.c11 = chunk; }
+    ਜੇ k == 12 { t.c12 = chunk; }
+    ਜੇ k == 13 { t.c13 = chunk; }
+    ਜੇ k == 14 { t.c14 = chunk; }
+    ਜੇ k == 15 { t.c15 = chunk; }
+    ਵਾਪਸ t;
+}
+// Structural validity: outer count in 0..=256 and every
+// chunk count exactly the share of the outer count that
+// falls in that chunk (full chunks before, one partial,
+// empty after). A hand-written outer or chunk count
+// that disagrees is corrupt and fails closed everywhere.
+ਕੰਮ ਵੱਡੀਸੂਚੀਠੀਕ<T>(s: ਵੱਡੀਸੂਚੀ<T>) -> ਤਰਕ {
+    ਜੇ s.n < 0 || s.n > 256 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < 16 {
+        ਬਦਲ expected = s.n - k * 16;
+        ਜੇ expected > 16 { expected = 16; }
+        ਜੇ expected < 0 { expected = 0; }
+        ਜੇ ਸੂਚੀਗਿਣਤੀ<T>(ਵੱਡੀਸੂਚੀਖੰਡ<T>(s, k)) != expected { ਵਾਪਸ ਝੂਠ; }
+        k = k + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// ਵੱਡੀਸੂਚੀਬਣਾਓ(filler): empty list; filler fills the
+// unused slots (generic code cannot fabricate a T) and
+// is never returned for an index >= count.
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਬਣਾਓ<T>(filler: T) -> ਵੱਡੀਸੂਚੀ<T> {
+    ਰੱਖ chunk = ਸੂਚੀਬਣਾਓ<T>(filler);
+    ਵਾਪਸ ਵੱਡੀਸੂਚੀ<T> { c0: chunk, c1: chunk, c2: chunk, c3: chunk, c4: chunk, c5: chunk, c6: chunk, c7: chunk, c8: chunk, c9: chunk, c10: chunk, c11: chunk, c12: chunk, c13: chunk, c14: chunk, c15: chunk, n: 0 };
+}
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ 256;
+}
+// Count, or -1 when the stored value is corrupt.
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਗਿਣਤੀ<T>(s: ਵੱਡੀਸੂਚੀ<T>) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਵੱਡੀਸੂਚੀਠੀਕ<T>(s) { ਵਾਪਸ -1; }
+    ਵਾਪਸ s.n;
+}
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਹੈ<T>(s: ਵੱਡੀਸੂਚੀ<T>, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਵੱਡੀਸੂਚੀਠੀਕ<T>(s) && i >= 0 && i < s.n;
+}
+// Append; unchanged when full (count == 256) or corrupt.
+// Value semantics: the argument is unchanged.
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਪਾਓ<T>(s: ਵੱਡੀਸੂਚੀ<T>, v: T) -> ਵੱਡੀਸੂਚੀ<T> {
+    ਜੇ !ਵੱਡੀਸੂਚੀਠੀਕ<T>(s) || s.n >= 256 { ਵਾਪਸ s; }
+    ਰੱਖ k = s.n / 16;
+    ਬਦਲ t = ਵੱਡੀਸੂਚੀਖੰਡਰੱਖੋ<T>(s, k, ਸੂਚੀਪਾਓ<T>(ਵੱਡੀਸੂਚੀਖੰਡ<T>(s, k), v));
+    t.n = t.n + 1;
+    ਵਾਪਸ t;
+}
+// Element, or fallback when out of range / corrupt.
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਲਓ<T>(s: ਵੱਡੀਸੂਚੀ<T>, i: ਪੂਰਨ੩੨, fallback: T) -> T {
+    ਜੇ !ਵੱਡੀਸੂਚੀਹੈ<T>(s, i) { ਵਾਪਸ fallback; }
+    ਵਾਪਸ ਸੂਚੀਲਓ<T>(ਵੱਡੀਸੂਚੀਖੰਡ<T>(s, i / 16), i % 16, fallback);
+}
+// Replace; unchanged when out of range / corrupt.
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਰੱਖੋ<T>(s: ਵੱਡੀਸੂਚੀ<T>, i: ਪੂਰਨ੩੨, v: T) -> ਵੱਡੀਸੂਚੀ<T> {
+    ਜੇ !ਵੱਡੀਸੂਚੀਹੈ<T>(s, i) { ਵਾਪਸ s; }
+    ਰੱਖ k = i / 16;
+    ਵਾਪਸ ਵੱਡੀਸੂਚੀਖੰਡਰੱਖੋ<T>(s, k, ਸੂਚੀਰੱਖੋ<T>(ਵੱਡੀਸੂਚੀਖੰਡ<T>(s, k), i % 16, v));
+}
+// Pop last; unchanged when empty / corrupt. The stale
+// slot copy stays unreachable through this API.
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਕੱਢੋ<T>(s: ਵੱਡੀਸੂਚੀ<T>) -> ਵੱਡੀਸੂਚੀ<T> {
+    ਜੇ !ਵੱਡੀਸੂਚੀਠੀਕ<T>(s) || s.n == 0 { ਵਾਪਸ s; }
+    ਰੱਖ k = (s.n - 1) / 16;
+    ਬਦਲ t = ਵੱਡੀਸੂਚੀਖੰਡਰੱਖੋ<T>(s, k, ਸੂਚੀਕੱਢੋ<T>(ਵੱਡੀਸੂਚੀਖੰਡ<T>(s, k)));
+    t.n = t.n - 1;
+    ਵਾਪਸ t;
+}
+// Clear; unchanged when corrupt (fail closed, no repair).
+ਜਨਤਕ ਕੰਮ ਵੱਡੀਸੂਚੀਸਾਫ਼<T>(s: ਵੱਡੀਸੂਚੀ<T>) -> ਵੱਡੀਸੂਚੀ<T> {
+    ਜੇ !ਵੱਡੀਸੂਚੀਠੀਕ<T>(s) { ਵਾਪਸ s; }
+    ਬਦਲ t = s;
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < 16 {
+        t = ਵੱਡੀਸੂਚੀਖੰਡਰੱਖੋ<T>(t, k, ਸੂਚੀਸਾਫ਼<T>(ਵੱਡੀਸੂਚੀਖੰਡ<T>(t, k)));
+        k = k + 1;
+    }
+    t.n = 0;
+    ਵਾਪਸ t;
+}
+
+// ---- Resizing Vec of ਲਿਖਤ: ਲਿਖਤਵਧਦੀਸੂਚੀ (slice 5) ----
+// Concrete (not generic) resizing Vec over dedicated
+// text storage: 8 instances, handle = index (-1 on
+// failure), initial capacity 4, doubling resize with
+// copy of the borrowed views, explicit ਝੂਠ/-1 on
+// invalid handle, full text heap or block-table
+// exhaustion, Vec unchanged on a failed push. The
+// text heap is 8192 ਲਿਖਤ cells; freed regions may be
+// reused by a later Vec (same discipline as ਵੈਕ), so a
+// stale handle can alias a later Vec and a freed
+// region's stale views may be overwritten. Spellings
+// PROPOSED.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਢੇਰ: [ਲਿਖਤ; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਬਲਾਕਥਾਂ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਬਲਾਕਆਕਾਰ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਬਲਾਕਵਰਤ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਬਲਾਕਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਵਧਥਾਂ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਵਧਲੰਬਾਈ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਵਧਸਮਰੱਥਾ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਵਧਚਾਲੂ: [ਪੂਰਨ੩੨; 8];
+
+// First-fit region of cells in the text heap, or -1.
+ਕੰਮ ਲਿਖਤਵੰਡਕਰੋ(cells: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ cells <= 0 || cells > 8192 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0] {
+        ਜੇ ਲਿਖਤਬਲਾਕਵਰਤ[i] == 0 && ਲਿਖਤਬਲਾਕਆਕਾਰ[i] >= cells {
+            ਲਿਖਤਬਲਾਕਵਰਤ[i] = 1;
+            ਵਾਪਸ ਲਿਖਤਬਲਾਕਥਾਂ[i];
+        }
+        i = i + 1;
+    }
+    ਜੇ ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0] >= 64 { ਵਾਪਸ -1; }
+    ਬਦਲ used = 0;
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0] {
+        ਜੇ ਲਿਖਤਬਲਾਕਥਾਂ[j] + ਲਿਖਤਬਲਾਕਆਕਾਰ[j] > used { used = ਲਿਖਤਬਲਾਕਥਾਂ[j] + ਲਿਖਤਬਲਾਕਆਕਾਰ[j]; }
+        j = j + 1;
+    }
+    ਜੇ used > 8192 - cells { ਵਾਪਸ -1; }
+    ਲਿਖਤਬਲਾਕਥਾਂ[ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0]] = used;
+    ਲਿਖਤਬਲਾਕਆਕਾਰ[ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0]] = cells;
+    ਲਿਖਤਬਲਾਕਵਰਤ[ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0]] = 1;
+    ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0] = ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0] + 1;
+    ਵਾਪਸ used;
+}
+ਕੰਮ ਲਿਖਤਵੰਡਛੱਡੋ(offset: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲਿਖਤਬਲਾਕਗਿਣਤੀ[0] {
+        ਜੇ ਲਿਖਤਬਲਾਕਥਾਂ[i] == offset && ਲਿਖਤਬਲਾਕਵਰਤ[i] == 1 {
+            ਲਿਖਤਬਲਾਕਵਰਤ[i] = 0;
+            ਵਾਪਸ ਸੱਚ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਠੀਕ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ h >= 0 && h < 8 && ਲਿਖਤਵਧਚਾਲੂ[h] == 1;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਬਣਾਓ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h = 0;
+    ਜਦਤੱਕ h < 8 && ਲਿਖਤਵਧਚਾਲੂ[h] == 1 { h = h + 1; }
+    ਜੇ h >= 8 { ਵਾਪਸ -1; }
+    ਰੱਖ offset = ਲਿਖਤਵੰਡਕਰੋ(4);
+    ਜੇ offset < 0 { ਵਾਪਸ -1; }
+    ਲਿਖਤਵਧਥਾਂ[h] = offset;
+    ਲਿਖਤਵਧਲੰਬਾਈ[h] = 0;
+    ਲਿਖਤਵਧਸਮਰੱਥਾ[h] = 4;
+    ਲਿਖਤਵਧਚਾਲੂ[h] = 1;
+    ਵਾਪਸ h;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਗਿਣਤੀ(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਸੂਚੀਠੀਕ(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਲਿਖਤਵਧਲੰਬਾਈ[h];
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਸਮਰੱਥਾਗਿਣਤੀ(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਸੂਚੀਠੀਕ(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਲਿਖਤਵਧਸਮਰੱਥਾ[h];
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਪਾਓ(h: ਪੂਰਨ੩੨, v: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਸੂਚੀਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਲਿਖਤਵਧਲੰਬਾਈ[h] >= ਲਿਖਤਵਧਸਮਰੱਥਾ[h] {
+        ਰੱਖ ਨਵੀਂਸਮਰੱਥਾ = ਲਿਖਤਵਧਸਮਰੱਥਾ[h] * 2;
+        ਜੇ ਨਵੀਂਸਮਰੱਥਾ > 8192 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ ਨਵੀਂਥਾਂ = ਲਿਖਤਵੰਡਕਰੋ(ਨਵੀਂਸਮਰੱਥਾ);
+        ਜੇ ਨਵੀਂਥਾਂ < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ਲਿਖਤਵਧਲੰਬਾਈ[h] {
+            ਲਿਖਤਢੇਰ[ਨਵੀਂਥਾਂ + i] = ਲਿਖਤਢੇਰ[ਲਿਖਤਵਧਥਾਂ[h] + i];
+            i = i + 1;
+        }
+        ਜੇ !ਲਿਖਤਵੰਡਛੱਡੋ(ਲਿਖਤਵਧਥਾਂ[h]) {
+            ਜੇ ਲਿਖਤਵੰਡਛੱਡੋ(ਨਵੀਂਥਾਂ) {}
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਲਿਖਤਵਧਥਾਂ[h] = ਨਵੀਂਥਾਂ;
+        ਲਿਖਤਵਧਸਮਰੱਥਾ[h] = ਨਵੀਂਸਮਰੱਥਾ;
+    }
+    ਲਿਖਤਢੇਰ[ਲਿਖਤਵਧਥਾਂ[h] + ਲਿਖਤਵਧਲੰਬਾਈ[h]] = v;
+    ਲਿਖਤਵਧਲੰਬਾਈ[h] = ਲਿਖਤਵਧਲੰਬਾਈ[h] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਹੈ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਲਿਖਤਵਧਦੀਸੂਚੀਠੀਕ(h) && i >= 0 && i < ਲਿਖਤਵਧਲੰਬਾਈ[h];
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਲਓ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, fallback: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਸੂਚੀਹੈ(h, i) { ਵਾਪਸ fallback; }
+    ਵਾਪਸ ਲਿਖਤਢੇਰ[ਲਿਖਤਵਧਥਾਂ[h] + i];
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਰੱਖੋ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, v: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਸੂਚੀਹੈ(h, i) { ਵਾਪਸ ਝੂਠ; }
+    ਲਿਖਤਢੇਰ[ਲਿਖਤਵਧਥਾਂ[h] + i] = v;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਕੱਢੋ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਸੂਚੀਠੀਕ(h) || ਲਿਖਤਵਧਲੰਬਾਈ[h] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਲਿਖਤਵਧਲੰਬਾਈ[h] = ਲਿਖਤਵਧਲੰਬਾਈ[h] - 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਸਾਫ਼(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਸੂਚੀਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਲਿਖਤਵਧਲੰਬਾਈ[h] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਸੂਚੀਛੱਡੋ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਸੂਚੀਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਲਿਖਤਵਧਚਾਲੂ[h] = 0;
+    ਵਾਪਸ ਲਿਖਤਵੰਡਛੱਡੋ(ਲਿਖਤਵਧਥਾਂ[h]);
+}
+
+// ---- Bounded text-key HashMap: ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> (slice 6, v0.12-34) ----
+// The text-key counterpart of ਸੀਮਤਨਕਸ਼ਾ<K, V> (slice 4):
+// fixed capacity 16, stored by value in the struct, no
+// heap, no allocation, freestanding-safe. Keys are ਲਿਖਤ
+// borrowed views copied by value (the container never
+// owns, frees or writes the key bytes; the caller keeps
+// them alive, exactly as for ਲਿਖਤ values in ਸੂਚੀ<T>), and
+// key identity is byte equality: equal bytes under
+// different views are the same key, a prefix is a
+// different key, and the empty key "" is a valid key.
+// Hash is the lib/core ਕੋਰਹੈਸ਼ djb2-style byte hash
+// (same constants, folded to the 16 slots), recomputed
+// here because this module does not import lib/core;
+// deterministic, no HashDoS claim. Open addressing and
+// value semantics mirror ਸੀਮਤਨਕਸ਼ਾ: probe from hash(key)
+// stepping +1 mod 16, lookup probes all 16 slots (no
+// early empty-stop, so a hand-assembled state-consistent
+// value cannot hide a duplicate key behind an empty
+// slot), per-slot state 0 empty / 1 full / 2 tombstone,
+// a removed slot's stale key/value copy is unreachable
+// through this API and the slot is reused by a later
+// insert. V may be any copyable scalar, ਲਿਖਤ (borrowed
+// view), a raw pointer, or a copyable plain struct,
+// exactly as ਸੀਮਤਨਕਸ਼ਾ values. A droppable (ਸਫਾਈ) V is
+// rejected by the checker (droppable aggregates cannot
+// nest by value), so no destructor is skipped or run
+// twice; destructor-correct droppable values are not
+// claimed, and enum V is likewise rejected by the
+// aggregate-field rules. Fail closed, never a trap: put
+// of a new key when full (count == 16; updating an
+// existing key still works), get/contains/remove of a
+// missing key, a key with negative length, and any
+// operation on a corrupt value return the map unchanged
+// / the caller's fallback / ਝੂਠ / -1. Corrupt means a
+// stored count outside 0..=16, a slot state outside
+// 0..=2, or a full-slot count differing from the stored
+// count; every operation validates all three. Fields
+// are implementation detail: construct with
+// ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਬਣਾਓ. This is bounded, not resizing: a
+// resizing text-key map (keys in a [ਲਿਖਤ; N] side region
+// rehashed on growth) is not claimed in this slice.
+// Spellings PROPOSED.
+ਬਣਤਰ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> { k0: ਲਿਖਤ, k1: ਲਿਖਤ, k2: ਲਿਖਤ, k3: ਲਿਖਤ, k4: ਲਿਖਤ, k5: ਲਿਖਤ, k6: ਲਿਖਤ, k7: ਲਿਖਤ, k8: ਲਿਖਤ, k9: ਲਿਖਤ, k10: ਲਿਖਤ, k11: ਲਿਖਤ, k12: ਲਿਖਤ, k13: ਲਿਖਤ, k14: ਲਿਖਤ, k15: ਲਿਖਤ, v0: V, v1: V, v2: V, v3: V, v4: V, v5: V, v6: V, v7: V, v8: V, v9: V, v10: V, v11: V, v12: V, v13: V, v14: V, v15: V, e0: ਪੂਰਨ੩੨, e1: ਪੂਰਨ੩੨, e2: ਪੂਰਨ੩੨, e3: ਪੂਰਨ੩੨, e4: ਪੂਰਨ੩੨, e5: ਪੂਰਨ੩੨, e6: ਪੂਰਨ੩੨, e7: ਪੂਰਨ੩੨, e8: ਪੂਰਨ੩੨, e9: ਪੂਰਨ੩੨, e10: ਪੂਰਨ੩੨, e11: ਪੂਰਨ੩੨, e12: ਪੂਰਨ੩੨, e13: ਪੂਰਨ੩੨, e14: ਪੂਰਨ੩੨, e15: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨ }
+
+ਕੰਮ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਹਾਲਤ<V>(m: ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i == 0 { ਵਾਪਸ m.e0; }
+    ਜੇ i == 1 { ਵਾਪਸ m.e1; }
+    ਜੇ i == 2 { ਵਾਪਸ m.e2; }
+    ਜੇ i == 3 { ਵਾਪਸ m.e3; }
+    ਜੇ i == 4 { ਵਾਪਸ m.e4; }
+    ਜੇ i == 5 { ਵਾਪਸ m.e5; }
+    ਜੇ i == 6 { ਵਾਪਸ m.e6; }
+    ਜੇ i == 7 { ਵਾਪਸ m.e7; }
+    ਜੇ i == 8 { ਵਾਪਸ m.e8; }
+    ਜੇ i == 9 { ਵਾਪਸ m.e9; }
+    ਜੇ i == 10 { ਵਾਪਸ m.e10; }
+    ਜੇ i == 11 { ਵਾਪਸ m.e11; }
+    ਜੇ i == 12 { ਵਾਪਸ m.e12; }
+    ਜੇ i == 13 { ਵਾਪਸ m.e13; }
+    ਜੇ i == 14 { ਵਾਪਸ m.e14; }
+    ਜੇ i == 15 { ਵਾਪਸ m.e15; }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਕੁੰਜੀ<V>(m: ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>, i: ਪੂਰਨ੩੨, fallback: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਜੇ i == 0 { ਵਾਪਸ m.k0; }
+    ਜੇ i == 1 { ਵਾਪਸ m.k1; }
+    ਜੇ i == 2 { ਵਾਪਸ m.k2; }
+    ਜੇ i == 3 { ਵਾਪਸ m.k3; }
+    ਜੇ i == 4 { ਵਾਪਸ m.k4; }
+    ਜੇ i == 5 { ਵਾਪਸ m.k5; }
+    ਜੇ i == 6 { ਵਾਪਸ m.k6; }
+    ਜੇ i == 7 { ਵਾਪਸ m.k7; }
+    ਜੇ i == 8 { ਵਾਪਸ m.k8; }
+    ਜੇ i == 9 { ਵਾਪਸ m.k9; }
+    ਜੇ i == 10 { ਵਾਪਸ m.k10; }
+    ਜੇ i == 11 { ਵਾਪਸ m.k11; }
+    ਜੇ i == 12 { ਵਾਪਸ m.k12; }
+    ਜੇ i == 13 { ਵਾਪਸ m.k13; }
+    ਜੇ i == 14 { ਵਾਪਸ m.k14; }
+    ਜੇ i == 15 { ਵਾਪਸ m.k15; }
+    ਵਾਪਸ fallback;
+}
+ਕੰਮ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਮੁੱਲ<V>(m: ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>, i: ਪੂਰਨ੩੨, fallback: V) -> V {
+    ਜੇ i == 0 { ਵਾਪਸ m.v0; }
+    ਜੇ i == 1 { ਵਾਪਸ m.v1; }
+    ਜੇ i == 2 { ਵਾਪਸ m.v2; }
+    ਜੇ i == 3 { ਵਾਪਸ m.v3; }
+    ਜੇ i == 4 { ਵਾਪਸ m.v4; }
+    ਜੇ i == 5 { ਵਾਪਸ m.v5; }
+    ਜੇ i == 6 { ਵਾਪਸ m.v6; }
+    ਜੇ i == 7 { ਵਾਪਸ m.v7; }
+    ਜੇ i == 8 { ਵਾਪਸ m.v8; }
+    ਜੇ i == 9 { ਵਾਪਸ m.v9; }
+    ਜੇ i == 10 { ਵਾਪਸ m.v10; }
+    ਜੇ i == 11 { ਵਾਪਸ m.v11; }
+    ਜੇ i == 12 { ਵਾਪਸ m.v12; }
+    ਜੇ i == 13 { ਵਾਪਸ m.v13; }
+    ਜੇ i == 14 { ਵਾਪਸ m.v14; }
+    ਜੇ i == 15 { ਵਾਪਸ m.v15; }
+    ਵਾਪਸ fallback;
+}
+ਕੰਮ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਸਲਾਟਰੱਖੋ<V>(m: ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>, i: ਪੂਰਨ੩੨, key: ਲਿਖਤ, value: V) -> ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> {
+    ਬਦਲ t = m;
+    ਜੇ i == 0 { t.k0 = key; }
+    ਜੇ i == 1 { t.k1 = key; }
+    ਜੇ i == 2 { t.k2 = key; }
+    ਜੇ i == 3 { t.k3 = key; }
+    ਜੇ i == 4 { t.k4 = key; }
+    ਜੇ i == 5 { t.k5 = key; }
+    ਜੇ i == 6 { t.k6 = key; }
+    ਜੇ i == 7 { t.k7 = key; }
+    ਜੇ i == 8 { t.k8 = key; }
+    ਜੇ i == 9 { t.k9 = key; }
+    ਜੇ i == 10 { t.k10 = key; }
+    ਜੇ i == 11 { t.k11 = key; }
+    ਜੇ i == 12 { t.k12 = key; }
+    ਜੇ i == 13 { t.k13 = key; }
+    ਜੇ i == 14 { t.k14 = key; }
+    ਜੇ i == 15 { t.k15 = key; }
+    ਜੇ i == 0 { t.v0 = value; }
+    ਜੇ i == 1 { t.v1 = value; }
+    ਜੇ i == 2 { t.v2 = value; }
+    ਜੇ i == 3 { t.v3 = value; }
+    ਜੇ i == 4 { t.v4 = value; }
+    ਜੇ i == 5 { t.v5 = value; }
+    ਜੇ i == 6 { t.v6 = value; }
+    ਜੇ i == 7 { t.v7 = value; }
+    ਜੇ i == 8 { t.v8 = value; }
+    ਜੇ i == 9 { t.v9 = value; }
+    ਜੇ i == 10 { t.v10 = value; }
+    ਜੇ i == 11 { t.v11 = value; }
+    ਜੇ i == 12 { t.v12 = value; }
+    ਜੇ i == 13 { t.v13 = value; }
+    ਜੇ i == 14 { t.v14 = value; }
+    ਜੇ i == 15 { t.v15 = value; }
+    ਜੇ i == 0 { t.e0 = 1; }
+    ਜੇ i == 1 { t.e1 = 1; }
+    ਜੇ i == 2 { t.e2 = 1; }
+    ਜੇ i == 3 { t.e3 = 1; }
+    ਜੇ i == 4 { t.e4 = 1; }
+    ਜੇ i == 5 { t.e5 = 1; }
+    ਜੇ i == 6 { t.e6 = 1; }
+    ਜੇ i == 7 { t.e7 = 1; }
+    ਜੇ i == 8 { t.e8 = 1; }
+    ਜੇ i == 9 { t.e9 = 1; }
+    ਜੇ i == 10 { t.e10 = 1; }
+    ਜੇ i == 11 { t.e11 = 1; }
+    ਜੇ i == 12 { t.e12 = 1; }
+    ਜੇ i == 13 { t.e13 = 1; }
+    ਜੇ i == 14 { t.e14 = 1; }
+    ਜੇ i == 15 { t.e15 = 1; }
+    ਵਾਪਸ t;
+}
+ਕੰਮ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਹਾਲਤਰੱਖੋ<V>(m: ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>, i: ਪੂਰਨ੩੨, state: ਪੂਰਨ੩੨) -> ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> {
+    ਬਦਲ t = m;
+    ਜੇ i == 0 { t.e0 = state; }
+    ਜੇ i == 1 { t.e1 = state; }
+    ਜੇ i == 2 { t.e2 = state; }
+    ਜੇ i == 3 { t.e3 = state; }
+    ਜੇ i == 4 { t.e4 = state; }
+    ਜੇ i == 5 { t.e5 = state; }
+    ਜੇ i == 6 { t.e6 = state; }
+    ਜੇ i == 7 { t.e7 = state; }
+    ਜੇ i == 8 { t.e8 = state; }
+    ਜੇ i == 9 { t.e9 = state; }
+    ਜੇ i == 10 { t.e10 = state; }
+    ਜੇ i == 11 { t.e11 = state; }
+    ਜੇ i == 12 { t.e12 = state; }
+    ਜੇ i == 13 { t.e13 = state; }
+    ਜੇ i == 14 { t.e14 = state; }
+    ਜੇ i == 15 { t.e15 = state; }
+    ਵਾਪਸ t;
+}
+// Structural validity: count in range, every slot state
+// in 0..=2, and full slots exactly count many.
+ਕੰਮ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਠੀਕ<V>(m: ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>) -> ਤਰਕ {
+    ਜੇ m.n < 0 || m.n > 16 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ full = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਰੱਖ state = ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਹਾਲਤ<V>(m, i);
+        ਜੇ state < 0 || state > 2 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ state == 1 { full = full + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ full == m.n;
+}
+// Byte equality of two key views (length first, then
+// every byte; ਬਾਈਟ is only read inside the length).
+ਕੰਮ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਬਰਾਬਰ(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(a) < 0 || ਲੰਬਾਈ(a) != ਲੰਬਾਈ(b) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(a) {
+        ਜੇ ਬਾਈਟ(a, i) != ਬਾਈਟ(b, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// djb2-style byte hash, same constants as lib/core
+// ਕੋਰਹੈਸ਼, folded to 0..15; the 31-bit mask keeps the
+// state bounded so checked arithmetic never traps, for
+// a key of any length.
+ਕੰਮ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਹੈਸ਼(key: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h: ਪੂਰਨ੬੪ = 5381;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(key) {
+        ਬਦਲ b64: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਬਾਈਟ(key, i));
+        h = ((h * 33) ^ b64) & 2147483647;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(h & 15);
+}
+// Slot of key in hash-probe order, or -1. Probes all 16
+// slots (bounded), skipping empty/tombstone slots.
+ਕੰਮ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਸਲਾਟਲੱਭੋ<V>(m: ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>, key: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ slot = ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਹੈਸ਼(key);
+    ਬਦਲ probes = 0;
+    ਜਦਤੱਕ probes < 16 {
+        ਜੇ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਹਾਲਤ<V>(m, slot) == 1 && ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਬਰਾਬਰ(ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਕੁੰਜੀ<V>(m, slot, key), key) {
+            ਵਾਪਸ slot;
+        }
+        slot = slot + 1;
+        ਜੇ slot >= 16 { slot = 0; }
+        probes = probes + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+// ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਬਣਾਓ(fillerV): empty map; fillerV fills
+// the unused value slots because generic code cannot
+// fabricate a V (no default-value rule exists), and the
+// unused key slots hold "". Fillers are never returned
+// by ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਲਓ.
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਬਣਾਓ<V>(fillerV: V) -> ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> {
+    ਵਾਪਸ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> { k0: "", k1: "", k2: "", k3: "", k4: "", k5: "", k6: "", k7: "", k8: "", k9: "", k10: "", k11: "", k12: "", k13: "", k14: "", k15: "", v0: fillerV, v1: fillerV, v2: fillerV, v3: fillerV, v4: fillerV, v5: fillerV, v6: fillerV, v7: fillerV, v8: fillerV, v9: fillerV, v10: fillerV, v11: fillerV, v12: fillerV, v13: fillerV, v14: fillerV, v15: fillerV, e0: 0, e1: 0, e2: 0, e3: 0, e4: 0, e5: 0, e6: 0, e7: 0, e8: 0, e9: 0, e10: 0, e11: 0, e12: 0, e13: 0, e14: 0, e15: 0, n: 0 };
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ 16;
+}
+// Count, or -1 when the stored value is corrupt.
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਗਿਣਤੀ<V>(m: ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਠੀਕ<V>(m) { ਵਾਪਸ -1; }
+    ਵਾਪਸ m.n;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਹੈ<V>(m: ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>, key: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਠੀਕ<V>(m) || ਲੰਬਾਈ(key) < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਸਲਾਟਲੱਭੋ<V>(m, key) >= 0;
+}
+// Value, or fallback when missing / corrupt / bad key.
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਲਓ<V>(m: ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>, key: ਲਿਖਤ, fallback: V) -> V {
+    ਜੇ !ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਠੀਕ<V>(m) || ਲੰਬਾਈ(key) < 0 { ਵਾਪਸ fallback; }
+    ਰੱਖ slot = ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਸਲਾਟਲੱਭੋ<V>(m, key);
+    ਜੇ slot < 0 { ਵਾਪਸ fallback; }
+    ਵਾਪਸ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਮੁੱਲ<V>(m, slot, fallback);
+}
+// Insert or update. Unchanged when corrupt, when the
+// key length is negative, or when full and the key is
+// new; updating an existing key works even when full.
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਪਾਓ<V>(m: ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>, key: ਲਿਖਤ, value: V) -> ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> {
+    ਜੇ !ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਠੀਕ<V>(m) || ਲੰਬਾਈ(key) < 0 { ਵਾਪਸ m; }
+    ਰੱਖ found = ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਸਲਾਟਲੱਭੋ<V>(m, key);
+    ਜੇ found >= 0 {
+        ਵਾਪਸ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਸਲਾਟਰੱਖੋ<V>(m, found, key, value);
+    }
+    ਜੇ m.n >= 16 { ਵਾਪਸ m; }
+    // First empty/tombstone slot in probe order; one must
+    // exist because count < 16 (validated above).
+    ਬਦਲ slot = ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਹੈਸ਼(key);
+    ਬਦਲ probes = 0;
+    ਜਦਤੱਕ probes < 16 && ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਹਾਲਤ<V>(m, slot) == 1 {
+        slot = slot + 1;
+        ਜੇ slot >= 16 { slot = 0; }
+        probes = probes + 1;
+    }
+    ਜੇ probes >= 16 { ਵਾਪਸ m; }
+    ਬਦਲ t = ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਸਲਾਟਰੱਖੋ<V>(m, slot, key, value);
+    t.n = t.n + 1;
+    ਵਾਪਸ t;
+}
+// Remove (tombstone); unchanged when missing / corrupt /
+// bad key. The stale key/value copy stays unreachable.
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਹਟਾਓ<V>(m: ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>, key: ਲਿਖਤ) -> ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> {
+    ਜੇ !ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਠੀਕ<V>(m) || ਲੰਬਾਈ(key) < 0 { ਵਾਪਸ m; }
+    ਰੱਖ slot = ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਸਲਾਟਲੱਭੋ<V>(m, key);
+    ਜੇ slot < 0 { ਵਾਪਸ m; }
+    ਬਦਲ t = ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਹਾਲਤਰੱਖੋ<V>(m, slot, 2);
+    t.n = t.n - 1;
+    ਵਾਪਸ t;
+}
+// Clear; unchanged when corrupt (fail closed, no repair).
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਸਾਫ਼<V>(m: ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>) -> ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> {
+    ਜੇ !ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਠੀਕ<V>(m) { ਵਾਪਸ m; }
+    ਬਦਲ t = m;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        t = ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਹਾਲਤਰੱਖੋ<V>(t, i, 0);
+        i = i + 1;
+    }
+    t.n = 0;
+    ਵਾਪਸ t;
+}
+
+// ---- Resizing generic HashMap: ਵਧਦੀਨਕਸ਼ਾ<K, V> (slice 6, v0.12-34) ----
+// Heap-backed resizing counterpart of ਸੀਮਤਨਕਸ਼ਾ<K, V>
+// (slice 4), over the same static heap and the same
+// heap-cell encoding as ਵਧਦੀਸੂਚੀ<T> (slice 3): 8
+// instances, handle = index (-1 on failure), initial
+// capacity 16 slots, open addressing with +1 probing,
+// resize+rehash (doubling) at 70% load counting
+// tombstones, per-slot state 0 empty / 1 full /
+// 2 tombstone. A slot is 5 ਪੂਰਨ੩੨ heap cells:
+// (state, key low, key high, value low, value high),
+// where key and value are each the ਪੂਰਨ੬੪ encoding of
+// the K/V value split into two cells (the high cell is
+// the sign-extension cell, as in ਵਧਦੀਸੂਚੀ<T>). Supported
+// K and V are therefore the integer/ਅੱਖਰ scalars that
+// round-trip losslessly through ਪੂਰਨ੬੪ (ਪੂਰਨ੮/੧੬/੩੨/੬੪,
+// ਕੁਦਰਤੀ੮/੧੬/੩੨, ਪੂਰਨਆਕਾਰ, ਅੱਖਰ; ਕੁਦਰਤੀ੬੪/ਕੁਦਰਤੀਆਕਾਰ
+// values up to ਪੂਰਨ੬੪ max, larger traps in the checked
+// conversion, never wraps). Every put first proves the
+// round-trip of both key and value, so a value that
+// cannot be stored exactly (e.g. a non-integral
+// ਦਸ਼ਮਲਵ੬੪ key or value) is explicit ਝੂਠ with the map
+// unchanged; float keys/values are not a supported type,
+// that is the fail-closed behaviour. Key identity is
+// equality of the ਪੂਰਨ੬੪ encoding, which for the
+// supported types is key equality. ਤਰਕ/ਲਿਖਤ/struct/enum
+// K or V does not type-check at instantiation of
+// ਪਾਓ/ਹੈ/ਲਓ/ਹਟਾਓ (ਜਾਂਚਬਦਲੀ converts numeric/ਅੱਖਰ pairs
+// only), and ਆਕਾਰ(K) or ਆਕਾਰ(V) above 8 (ਲਿਖਤ is 16)
+// makes ਬਣਾਓ return -1; a struct K/V of size <= 8 can
+// create a handle but cannot put/get, and no
+// destructor-correct droppable entry is claimed (no
+// droppable type round-trips through ਪੂਰਨ੬੪). Resizing
+// text/struct values are not claimed: their bits are
+// unreachable in heap cells for the slice-5 reasons
+// (scalar-only pointers/storage, no pointer cast,
+// ਜਾਂਚਬਦਲੀ numeric-only); text/struct values live in
+// the bounded maps above, and a resizing text-value or
+// text-key form over a [ਲਿਖਤ; N] side region is future
+// work, not claimed here.
+// A handle must be used with the same K and V it was
+// created with: the stored ਆਕਾਰ(K)/ਆਕਾਰ(V) are checked
+// on every operation, so a size-mismatched K or V fails
+// closed; a same-size different K/V is misuse and may
+// trap in the checked decode, but can never read/write
+// out of bounds. Handle metadata is validated on every
+// operation (capacity a power of two in 16..=32768,
+// count/tombstones within capacity, region inside the
+// heap), and a slot state outside 0..=2 on a probe path
+// fails the operation closed; the heap cells themselves
+// remain writable through the public ਢੇਰਲਿਖੋ, which is a
+// trusted-module boundary, so a per-operation
+// full-table audit (resize/clear do audit, above) or
+// duplicate-key-behind-an-empty-slot detection is not
+// claimed (lookup stops at the first empty slot, as in
+// the slice-1 ਨਕਸ਼ਾ). Lookup of a missing key, remove of
+// a missing key, put when the heap cannot grow, and any
+// operation on an invalid handle are explicit
+// ਝੂਠ/-1/fallback, never a trap; a failed resize leaves
+// the map unchanged and usable. Freed handles may be
+// reused (same discipline as ਵੈਕ), so a stale handle can
+// alias a later map. Deterministic shift/xor hash (no
+// multiplication, so ਪੂਰਨ੬੪ min/max keys cannot
+// overflow); no HashDoS or iteration-order claim.
+// Spellings PROPOSED.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਧਨਕਸ਼ਾਥਾਂ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਧਨਕਸ਼ਾਸਮਰੱਥਾ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਧਨਕਸ਼ਾਕਬਰਾਂ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਧਨਕਸ਼ਾਕੁੰਜੀਆਕਾਰ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਧਨਕਸ਼ਾਮੁੱਲਆਕਾਰ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਧਨਕਸ਼ਾਚਾਲੂ: [ਪੂਰਨ੩੨; 8];
+
+// ਆਕਾਰ(T) in bytes, or -1 when T cannot fit the 2-cell
+// encoding (ਆਕਾਰ(T) > 8).
+ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਆਕਾਰ<T>() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਆਕਾਰ(T) > 8 { ਵਾਪਸ -1; }
+    ਰੱਖ bytes: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(ਆਕਾਰ(T));
+    ਵਾਪਸ bytes;
+}
+// Handle + metadata + K/V size validity.
+ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਠੀਕ<K, V>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ h < 0 || h >= 8 || ਵਧਨਕਸ਼ਾਚਾਲੂ[h] != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਵਧਨਕਸ਼ਾਕੁੰਜੀਆਕਾਰ[h] != ਵਧਦੀਨਕਸ਼ਾਆਕਾਰ<K>() { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਵਧਨਕਸ਼ਾਮੁੱਲਆਕਾਰ[h] != ਵਧਦੀਨਕਸ਼ਾਆਕਾਰ<V>() { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ cap = ਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h];
+    ਜੇ cap < 16 || cap > 32768 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ p = 16;
+    ਜਦਤੱਕ p < cap { p = p * 2; }
+    ਜੇ p != cap { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] < 0 || ਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] > cap { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] < 0 || ਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] > cap { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] > cap - ਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਵਧਨਕਸ਼ਾਥਾਂ[h] < 0 || ਵਧਨਕਸ਼ਾਥਾਂ[h] > 262144 - cap * 5 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Exact-storage proof: v must survive T -> ਪੂਰਨ੬੪ -> T.
+ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ {
+    ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v);
+    ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits);
+    ਵਾਪਸ back == v;
+}
+// Write the ਪੂਰਨ੬੪ encoding into cells base, base+1
+// (caller has proved the round-trip / bounds).
+ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਬਿੱਟਲਿਖੋ(base: ਪੂਰਨ੩੨, bits: ਪੂਰਨ੬੪) {
+    ਰੱਖ lo: ਪੂਰਨ੬੪ = bits & 4294967295;
+    ਬਦਲ lo32: ਪੂਰਨ੬੪ = lo;
+    ਜੇ lo >= 2147483648 { lo32 = lo - 4294967296; }
+    ਰੱਖ cell0: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(lo32);
+    ਰੱਖ cell1: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(bits >> 32);
+    ਢੇਰ[base] = cell0;
+    ਢੇਰ[base + 1] = cell1;
+}
+ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਬਿੱਟਪੜ੍ਹੋ(base: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਰੱਖ c0: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਢੇਰ[base]);
+    ਬਦਲ lo: ਪੂਰਨ੬੪ = c0;
+    ਜੇ c0 < 0 { lo = c0 + 4294967296; }
+    ਰੱਖ c1: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਢੇਰ[base + 1]);
+    ਵਾਪਸ lo + (c1 << 32);
+}
+// Shift/xor mix of the key encoding, folded by the
+// power-of-two capacity mask.
+ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਹੈਸ਼(bits: ਪੂਰਨ੬੪, cap: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h: ਪੂਰਨ੬੪ = bits;
+    h = h ^ (h >> 33);
+    h = h ^ (h >> 17);
+    h = h ^ (h >> 9);
+    ਰੱਖ mask: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(cap - 1);
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(h & mask);
+}
+// Slot of the key encoding, -1 when absent, -2 when a
+// slot state on the probe path is corrupt (outside
+// 0..=2). Stops at the first empty slot.
+ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਸਲਾਟਲੱਭੋ(h: ਪੂਰਨ੩੨, bits: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ slot = ਵਧਦੀਨਕਸ਼ਾਹੈਸ਼(bits, ਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h]);
+    ਬਦਲ probes = 0;
+    ਜਦਤੱਕ probes < ਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] {
+        ਰੱਖ base = ਵਧਨਕਸ਼ਾਥਾਂ[h] + slot * 5;
+        ਰੱਖ state = ਢੇਰ[base];
+        ਜੇ state < 0 || state > 2 { ਵਾਪਸ -2; }
+        ਜੇ state == 0 { ਵਾਪਸ -1; }
+        ਜੇ state == 1 && ਵਧਦੀਨਕਸ਼ਾਬਿੱਟਪੜ੍ਹੋ(base + 1) == bits { ਵਾਪਸ slot; }
+        slot = slot + 1;
+        ਜੇ slot >= ਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] { slot = 0; }
+        probes = probes + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// Full-table audit, used where O(capacity) is already
+// paid (resize, clear): every slot state in 0..=2, full
+// slots exactly the stored count, tombstones exactly
+// the stored tombstone count.
+ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਟੇਬਲਠੀਕ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ full = 0;
+    ਬਦਲ tombs = 0;
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < ਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] {
+        ਰੱਖ state = ਢੇਰ[ਵਧਨਕਸ਼ਾਥਾਂ[h] + slot * 5];
+        ਜੇ state < 0 || state > 2 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ state == 1 { full = full + 1; }
+        ਜੇ state == 2 { tombs = tombs + 1; }
+        slot = slot + 1;
+    }
+    ਵਾਪਸ full == ਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] && tombs == ਵਧਨਕਸ਼ਾਕਬਰਾਂ[h];
+}
+// Double capacity and rehash every full slot (tombstones
+// dropped). On any failure the map is unchanged.
+ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਵਧਾਓ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਵਧਦੀਨਕਸ਼ਾਟੇਬਲਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ cap = ਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h];
+    ਜੇ cap > 16384 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ ਨਵੀਂਸਮਰੱਥਾ = cap * 2;
+    ਰੱਖ ਨਵੀਂਥਾਂ = ਵੰਡਕਰੋ(ਨਵੀਂਸਮਰੱਥਾ * 5);
+    ਜੇ ਨਵੀਂਥਾਂ < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਨਵੀਂਸਮਰੱਥਾ * 5 {
+        ਢੇਰ[ਨਵੀਂਥਾਂ + i] = 0;
+        i = i + 1;
+    }
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < cap {
+        ਰੱਖ base = ਵਧਨਕਸ਼ਾਥਾਂ[h] + slot * 5;
+        ਜੇ ਢੇਰ[base] == 1 {
+            ਰੱਖ bits = ਵਧਦੀਨਕਸ਼ਾਬਿੱਟਪੜ੍ਹੋ(base + 1);
+            ਬਦਲ ਨਵਾਂਸਲਾਟ = ਵਧਦੀਨਕਸ਼ਾਹੈਸ਼(bits, ਨਵੀਂਸਮਰੱਥਾ);
+            ਜਦਤੱਕ ਢੇਰ[ਨਵੀਂਥਾਂ + ਨਵਾਂਸਲਾਟ * 5] == 1 {
+                ਨਵਾਂਸਲਾਟ = ਨਵਾਂਸਲਾਟ + 1;
+                ਜੇ ਨਵਾਂਸਲਾਟ >= ਨਵੀਂਸਮਰੱਥਾ { ਨਵਾਂਸਲਾਟ = 0; }
+            }
+            ਰੱਖ ਨਵਾਂਅਧਾਰ = ਨਵੀਂਥਾਂ + ਨਵਾਂਸਲਾਟ * 5;
+            ਢੇਰ[ਨਵਾਂਅਧਾਰ] = 1;
+            ਢੇਰ[ਨਵਾਂਅਧਾਰ + 1] = ਢੇਰ[base + 1];
+            ਢੇਰ[ਨਵਾਂਅਧਾਰ + 2] = ਢੇਰ[base + 2];
+            ਢੇਰ[ਨਵਾਂਅਧਾਰ + 3] = ਢੇਰ[base + 3];
+            ਢੇਰ[ਨਵਾਂਅਧਾਰ + 4] = ਢੇਰ[base + 4];
+        }
+        slot = slot + 1;
+    }
+    ਜੇ !ਵੰਡਛੱਡੋ(ਵਧਨਕਸ਼ਾਥਾਂ[h]) {
+        ਜੇ ਵੰਡਛੱਡੋ(ਨਵੀਂਥਾਂ) {}
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਧਨਕਸ਼ਾਥਾਂ[h] = ਨਵੀਂਥਾਂ;
+    ਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] = ਨਵੀਂਸਮਰੱਥਾ;
+    ਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਬਣਾਓ<K, V>() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ ksize = ਵਧਦੀਨਕਸ਼ਾਆਕਾਰ<K>();
+    ਰੱਖ vsize = ਵਧਦੀਨਕਸ਼ਾਆਕਾਰ<V>();
+    ਜੇ ksize < 0 || vsize < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ h = 0;
+    ਜਦਤੱਕ h < 8 && ਵਧਨਕਸ਼ਾਚਾਲੂ[h] == 1 { h = h + 1; }
+    ਜੇ h >= 8 { ਵਾਪਸ -1; }
+    ਰੱਖ offset = ਵੰਡਕਰੋ(80);
+    ਜੇ offset < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 80 {
+        ਢੇਰ[offset + i] = 0;
+        i = i + 1;
+    }
+    ਵਧਨਕਸ਼ਾਥਾਂ[h] = offset;
+    ਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] = 16;
+    ਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] = 0;
+    ਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] = 0;
+    ਵਧਨਕਸ਼ਾਕੁੰਜੀਆਕਾਰ[h] = ksize;
+    ਵਧਨਕਸ਼ਾਮੁੱਲਆਕਾਰ[h] = vsize;
+    ਵਧਨਕਸ਼ਾਚਾਲੂ[h] = 1;
+    ਵਾਪਸ h;
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਗਿਣਤੀ<K, V>(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਵਧਦੀਨਕਸ਼ਾਠੀਕ<K, V>(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h];
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਸਮਰੱਥਾਗਿਣਤੀ<K, V>(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਵਧਦੀਨਕਸ਼ਾਠੀਕ<K, V>(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h];
+}
+// Insert or update. ਝੂਠ (map unchanged) on invalid
+// handle, a key/value that cannot round-trip exactly,
+// corrupt slot state, or a resize the heap cannot serve.
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਪਾਓ<K, V>(h: ਪੂਰਨ੩੨, key: K, value: V) -> ਤਰਕ {
+    ਜੇ !ਵਧਦੀਨਕਸ਼ਾਠੀਕ<K, V>(h) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਵਧਦੀਨਕਸ਼ਾਮੁੱਲਠੀਕ<K>(key) || !ਵਧਦੀਨਕਸ਼ਾਮੁੱਲਠੀਕ<V>(value) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ kbits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(key);
+    ਰੱਖ vbits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(value);
+    ਰੱਖ found = ਵਧਦੀਨਕਸ਼ਾਸਲਾਟਲੱਭੋ(h, kbits);
+    ਜੇ found == -2 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ found >= 0 {
+        ਵਧਦੀਨਕਸ਼ਾਬਿੱਟਲਿਖੋ(ਵਧਨਕਸ਼ਾਥਾਂ[h] + found * 5 + 3, vbits);
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ (ਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] + ਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] + 1) * 10 >= ਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] * 7 {
+        ਜੇ !ਵਧਦੀਨਕਸ਼ਾਵਧਾਓ(h) { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਬਦਲ slot = ਵਧਦੀਨਕਸ਼ਾਹੈਸ਼(kbits, ਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h]);
+    ਬਦਲ probes = 0;
+    ਜਦਤੱਕ probes < ਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] && ਢੇਰ[ਵਧਨਕਸ਼ਾਥਾਂ[h] + slot * 5] == 1 {
+        slot = slot + 1;
+        ਜੇ slot >= ਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] { slot = 0; }
+        probes = probes + 1;
+    }
+    ਜੇ probes >= ਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ base = ਵਧਨਕਸ਼ਾਥਾਂ[h] + slot * 5;
+    ਜੇ ਢੇਰ[base] < 0 || ਢੇਰ[base] > 2 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਢੇਰ[base] == 2 {
+        ਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] = ਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] - 1;
+    }
+    ਢੇਰ[base] = 1;
+    ਵਧਦੀਨਕਸ਼ਾਬਿੱਟਲਿਖੋ(base + 1, kbits);
+    ਵਧਦੀਨਕਸ਼ਾਬਿੱਟਲਿਖੋ(base + 3, vbits);
+    ਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] = ਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਹੈ<K, V>(h: ਪੂਰਨ੩੨, key: K) -> ਤਰਕ {
+    ਜੇ !ਵਧਦੀਨਕਸ਼ਾਠੀਕ<K, V>(h) || !ਵਧਦੀਨਕਸ਼ਾਮੁੱਲਠੀਕ<K>(key) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ kbits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(key);
+    ਵਾਪਸ ਵਧਦੀਨਕਸ਼ਾਸਲਾਟਲੱਭੋ(h, kbits) >= 0;
+}
+// Value, or fallback when missing / invalid / bad key /
+// corrupt slot state.
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਲਓ<K, V>(h: ਪੂਰਨ੩੨, key: K, fallback: V) -> V {
+    ਜੇ !ਵਧਦੀਨਕਸ਼ਾਠੀਕ<K, V>(h) || !ਵਧਦੀਨਕਸ਼ਾਮੁੱਲਠੀਕ<K>(key) { ਵਾਪਸ fallback; }
+    ਰੱਖ kbits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(key);
+    ਰੱਖ slot = ਵਧਦੀਨਕਸ਼ਾਸਲਾਟਲੱਭੋ(h, kbits);
+    ਜੇ slot < 0 { ਵਾਪਸ fallback; }
+    ਰੱਖ bits = ਵਧਦੀਨਕਸ਼ਾਬਿੱਟਪੜ੍ਹੋ(ਵਧਨਕਸ਼ਾਥਾਂ[h] + slot * 5 + 3);
+    ਰੱਖ v: V = ਜਾਂਚਬਦਲੀ(bits);
+    ਵਾਪਸ v;
+}
+// Remove (tombstone); ਝੂਠ when missing / invalid / bad
+// key / corrupt slot state.
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਹਟਾਓ<K, V>(h: ਪੂਰਨ੩੨, key: K) -> ਤਰਕ {
+    ਜੇ !ਵਧਦੀਨਕਸ਼ਾਠੀਕ<K, V>(h) || !ਵਧਦੀਨਕਸ਼ਾਮੁੱਲਠੀਕ<K>(key) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ kbits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(key);
+    ਰੱਖ slot = ਵਧਦੀਨਕਸ਼ਾਸਲਾਟਲੱਭੋ(h, kbits);
+    ਜੇ slot < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਢੇਰ[ਵਧਨਕਸ਼ਾਥਾਂ[h] + slot * 5] = 2;
+    ਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] = ਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] - 1;
+    ਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] = ਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Clear (capacity kept); ਝੂਠ on invalid handle or a
+// corrupt table (fail closed, no repair).
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਸਾਫ਼<K, V>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਵਧਦੀਨਕਸ਼ਾਠੀਕ<K, V>(h) || !ਵਧਦੀਨਕਸ਼ਾਟੇਬਲਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < ਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] {
+        ਢੇਰ[ਵਧਨਕਸ਼ਾਥਾਂ[h] + slot * 5] = 0;
+        slot = slot + 1;
+    }
+    ਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] = 0;
+    ਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Free is exact; double free / use-after-free / wrong
+// K,V size is explicit ਝੂਠ (the region leaks rather than
+// freeing on a corrupt handle).
+ਜਨਤਕ ਕੰਮ ਵਧਦੀਨਕਸ਼ਾਛੱਡੋ<K, V>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਵਧਦੀਨਕਸ਼ਾਠੀਕ<K, V>(h) { ਵਾਪਸ ਝੂਠ; }
+    ਵਧਨਕਸ਼ਾਚਾਲੂ[h] = 0;
+    ਵਾਪਸ ਵੰਡਛੱਡੋ(ਵਧਨਕਸ਼ਾਥਾਂ[h]);
+}
+
+// ---- Resizing struct/text Vec: ਪਤਾਵਧਦੀਸੂਚੀ<T> (slice 7, v0.12-38) ----
+// The resizing generic Vec for plain-ਬਣਤਰ / ਲਿਖਤ T that
+// slice 5 recorded blocked. Two compiler pieces unblock
+// it: *ਬਦਲ T for plain-struct/text T (v0.12-36) and the
+// ਜਾਂਚਬਦਲੀ pointer cast (v0.12-38: exclusive raw <->
+// exclusive raw and exclusive raw <-> ਕੁਦਰਤੀਆਕਾਰ,
+// unsafe-only), which turns ਯਾਦਵੰਡ's ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮>
+// into *ਬਦਲ T, casts back for ਯਾਦਛੱਡੋ, and stores the
+// address bits in scalar handle-table storage (no
+// [raw pointer; N] storage exists). Handle API mirrors
+// the scalar ਵਧਦੀਸੂਚੀ<T> (slice 3), which is unchanged:
+// 16 instances, handle = index (-1 on failure), initial
+// capacity 4, doubling resize with whole-value copy.
+// Backing store is ਯਾਦਵੰਡ/ਯਾਦਛੱਡੋ allocation (hosted
+// malloc lowering), not the static heap, so this form is
+// NOT freestanding-safe and makes no kernel claim; the
+// scalar/bounded forms above keep that property.
+// Element T: a plain (non-droppable, non-ਸੀਬਣਤਰ) ਬਣਤਰ
+// or ਲਿਖਤ; scalar T also type-checks through the same
+// *ਬਦਲ T shape but the scalar ਵਧਦੀਸੂਚੀ<T> is the claimed
+// scalar form. A droppable (ਸਫਾਈ) or ਸੀਬਣਤਰ T is
+// rejected by the checker at instantiation (the *ਬਦਲ T
+// result/parameter types validate the inner, v0.12-36),
+// and ਚੋਣ/reference/ਖਾਲੀ/ਕੰਮਪਤਾ/ਡੀਐਮਏ T has no raw
+// pointer form at all, so no element destructor is ever
+// skipped or run twice; destructor-correct droppable
+// elements are not claimed. Elements are copied whole by
+// value on push/set/resize/get: a ਲਿਖਤ element or a
+// ਲਿਖਤ/raw-pointer struct field is a borrowed view /
+// address copy, never owned, freed or written through
+// by the container, and the caller keeps the referent
+// alive. A popped/cleared/freed slot's stale copy is
+// unreachable through this API.
+// Fail closed, never a trap or a guessed handle: every
+// operation validates the handle (range, active, stored
+// address non-null, stored element size == ਆਕਾਰ(T),
+// capacity a power of two >= 4 whose byte size fits
+// PTRDIFF_MAX, 0 <= length <= capacity), so an invalid,
+// freed, size-mismatched-T or corrupt handle is explicit
+// ਝੂਠ/-1/fallback and a failed push (allocation failure
+// or capacity ceiling) leaves the Vec unchanged and
+// usable. A same-size different T is misuse, as in
+// slice 3: it reinterprets whole values but can never
+// read/write out of bounds. Freed handles may be reused
+// (same discipline as ਵੈਕ), so a stale handle can alias a
+// later Vec. Spellings PROPOSED.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪਤਾਵਧਪਤਾ: [ਕੁਦਰਤੀਆਕਾਰ; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪਤਾਵਧਲੰਬਾਈ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪਤਾਵਧਸਮਰੱਥਾ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪਤਾਵਧਮਾਪ: [ਕੁਦਰਤੀਆਕਾਰ; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪਤਾਵਧਚਾਲੂ: [ਪੂਰਨ੩੨; 16];
+
+// Allocate cap elements of T, or ਖਾਲੀਪਤਾ (invalid cap,
+// byte size above PTRDIFF_MAX, or ਯਾਦਵੰਡ failure). The
+// size check runs before the multiplication, so the
+// byte count can neither overflow nor wrap.
+ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਵੰਡੋ<T>(cap: ਪੂਰਨ੩੨) -> *ਬਦਲ T {
+    ਜੇ cap <= 0 { ਵਾਪਸ ਖਾਲੀਪਤਾ; }
+    ਰੱਖ capu: ਕੁਦਰਤੀਆਕਾਰ = ਜਾਂਚਬਦਲੀ(cap);
+    ਜੇ capu > 9223372036854775807 / ਆਕਾਰ(T) { ਵਾਪਸ ਖਾਲੀਪਤਾ; }
+    ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(ਆਕਾਰ(T) * capu);
+    ਮਿਲਾਨ r {
+        ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); } }
+        ਕੁਝਨਹੀਂ => { ਵਾਪਸ ਖਾਲੀਪਤਾ; }
+    }
+}
+// Address bits for the handle table, and back. Both
+// casts are the v0.12-38 unsafe-only pointer form; the
+// table only ever holds bits this module stored.
+ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਬਿੱਟ<T>(p: *ਬਦਲ T) -> ਕੁਦਰਤੀਆਕਾਰ {
+    ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); }
+}
+ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਪਤਾ<T>(h: ਪੂਰਨ੩੨) -> *ਬਦਲ T {
+    ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(ਪਤਾਵਧਪਤਾ[h]); }
+}
+ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<T>(p: *ਬਦਲ T) {
+    ਅਸੁਰੱਖਿਅਤ {
+        ਰੱਖ q: *ਬਦਲ ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(p);
+        ਯਾਦਛੱਡੋ(q);
+    }
+}
+ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਠੀਕ<T>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ h < 0 || h >= 16 || ਪਤਾਵਧਚਾਲੂ[h] != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਪਤਾਵਧਪਤਾ[h] == 0 || ਪਤਾਵਧਮਾਪ[h] != ਆਕਾਰ(T) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਪਤਾਵਧਸਮਰੱਥਾ[h] < 4 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਪਤਾਵਧਸਮਰੱਥਾ[h] & (ਪਤਾਵਧਸਮਰੱਥਾ[h] - 1) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ capu: ਕੁਦਰਤੀਆਕਾਰ = ਜਾਂਚਬਦਲੀ(ਪਤਾਵਧਸਮਰੱਥਾ[h]);
+    ਜੇ capu > 9223372036854775807 / ਆਕਾਰ(T) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਪਤਾਵਧਲੰਬਾਈ[h] >= 0 && ਪਤਾਵਧਲੰਬਾਈ[h] <= ਪਤਾਵਧਸਮਰੱਥਾ[h];
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਬਣਾਓ<T>() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h = 0;
+    ਜਦਤੱਕ h < 16 && ਪਤਾਵਧਚਾਲੂ[h] == 1 { h = h + 1; }
+    ਜੇ h >= 16 { ਵਾਪਸ -1; }
+    ਰੱਖ p = ਪਤਾਵਧਦੀਸੂਚੀਵੰਡੋ<T>(4);
+    ਜੇ p == ਖਾਲੀਪਤਾ { ਵਾਪਸ -1; }
+    ਪਤਾਵਧਪਤਾ[h] = ਪਤਾਵਧਦੀਸੂਚੀਬਿੱਟ<T>(p);
+    ਪਤਾਵਧਲੰਬਾਈ[h] = 0;
+    ਪਤਾਵਧਸਮਰੱਥਾ[h] = 4;
+    ਪਤਾਵਧਮਾਪ[h] = ਆਕਾਰ(T);
+    ਪਤਾਵਧਚਾਲੂ[h] = 1;
+    ਵਾਪਸ h;
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਗਿਣਤੀ<T>(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਪਤਾਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਪਤਾਵਧਲੰਬਾਈ[h];
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਸਮਰੱਥਾਗਿਣਤੀ<T>(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਪਤਾਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਪਤਾਵਧਸਮਰੱਥਾ[h];
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਪਾਓ<T>(h: ਪੂਰਨ੩੨, v: T) -> ਤਰਕ {
+    ਜੇ !ਪਤਾਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਪਤਾਵਧਲੰਬਾਈ[h] >= ਪਤਾਵਧਸਮਰੱਥਾ[h] {
+        // Full: double, or fail closed unchanged at the
+        // capacity ceiling / on allocation failure.
+        ਜੇ ਪਤਾਵਧਸਮਰੱਥਾ[h] > 536870911 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ ਨਵੀਂਸਮਰੱਥਾ = ਪਤਾਵਧਸਮਰੱਥਾ[h] * 2;
+        ਰੱਖ ਨਵਾਂਪਤਾ = ਪਤਾਵਧਦੀਸੂਚੀਵੰਡੋ<T>(ਨਵੀਂਸਮਰੱਥਾ);
+        ਜੇ ਨਵਾਂਪਤਾ == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ ਪੁਰਾਣਾਪਤਾ = ਪਤਾਵਧਦੀਸੂਚੀਪਤਾ<T>(h);
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ਪਤਾਵਧਲੰਬਾਈ[h] {
+            ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q = ਨਵਾਂਪਤਾ + i; *q = *(ਪੁਰਾਣਾਪਤਾ + i); }
+            i = i + 1;
+        }
+        ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<T>(ਪੁਰਾਣਾਪਤਾ);
+        ਪਤਾਵਧਪਤਾ[h] = ਪਤਾਵਧਦੀਸੂਚੀਬਿੱਟ<T>(ਨਵਾਂਪਤਾ);
+        ਪਤਾਵਧਸਮਰੱਥਾ[h] = ਨਵੀਂਸਮਰੱਥਾ;
+    }
+    ਰੱਖ p = ਪਤਾਵਧਦੀਸੂਚੀਪਤਾ<T>(h);
+    ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q = p + ਪਤਾਵਧਲੰਬਾਈ[h]; *q = v; }
+    ਪਤਾਵਧਲੰਬਾਈ[h] = ਪਤਾਵਧਲੰਬਾਈ[h] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਹੈ<T>(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਪਤਾਵਧਦੀਸੂਚੀਠੀਕ<T>(h) && i >= 0 && i < ਪਤਾਵਧਲੰਬਾਈ[h];
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਲਓ<T>(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, fallback: T) -> T {
+    ਜੇ !ਪਤਾਵਧਦੀਸੂਚੀਹੈ<T>(h, i) { ਵਾਪਸ fallback; }
+    ਰੱਖ p = ਪਤਾਵਧਦੀਸੂਚੀਪਤਾ<T>(h);
+    ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ *(p + i); }
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਰੱਖੋ<T>(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, v: T) -> ਤਰਕ {
+    ਜੇ !ਪਤਾਵਧਦੀਸੂਚੀਹੈ<T>(h, i) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ p = ਪਤਾਵਧਦੀਸੂਚੀਪਤਾ<T>(h);
+    ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q = p + i; *q = v; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਕੱਢੋ<T>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਪਤਾਵਧਦੀਸੂਚੀਠੀਕ<T>(h) || ਪਤਾਵਧਲੰਬਾਈ[h] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਪਤਾਵਧਲੰਬਾਈ[h] = ਪਤਾਵਧਲੰਬਾਈ[h] - 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਸਾਫ਼<T>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਪਤਾਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ ਝੂਠ; }
+    ਪਤਾਵਧਲੰਬਾਈ[h] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Free is exact: the slot is deactivated and the address
+// cleared before the allocation is released, so double
+// free / use-after-free / wrong-size T is explicit ਝੂਠ.
+ਜਨਤਕ ਕੰਮ ਪਤਾਵਧਦੀਸੂਚੀਛੱਡੋ<T>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਪਤਾਵਧਦੀਸੂਚੀਠੀਕ<T>(h) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ p = ਪਤਾਵਧਦੀਸੂਚੀਪਤਾ<T>(h);
+    ਪਤਾਵਧਚਾਲੂ[h] = 0;
+    ਪਤਾਵਧਪਤਾ[h] = 0;
+    ਪਤਾਵਧਲੰਬਾਈ[h] = 0;
+    ਪਤਾਵਧਸਮਰੱਥਾ[h] = 0;
+    ਪਤਾਵਧਮਾਪ[h] = 0;
+    ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<T>(p);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// ---- Resizing text-key HashMap: ਲਿਖਤਵਧਦੀਨਕਸ਼ਾ<V> (slice 8, v0.12-41) ----
+// Resizing counterpart of the bounded ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V>
+// (slice 6): 8 instances, handle = index (-1 on
+// failure), initial capacity 16 slots, open addressing
+// with +1 probing, resize+rehash (doubling, ceiling
+// 32768 slots) at 70% load counting tombstones,
+// per-slot state 0 empty / 1 full / 2 tombstone -- the
+// ਵਧਦੀਨਕਸ਼ਾ<K, V> discipline, with ਲਿਖਤ keys. Storage
+// is three parallel ਯਾਦਵੰਡ allocations per map (slot
+// states *ਬਦਲ ਪੂਰਨ੩੨, key views *ਬਦਲ ਲਿਖਤ, values
+// *ਬਦਲ V), coordinated on resize with rollback: if any
+// of the three new allocations fails, the ones already
+// made are freed and the map is unchanged and usable.
+// Backing is hosted ਯਾਦਵੰਡ allocation, not the static
+// heap, so this form is NOT freestanding-safe and makes
+// no kernel claim, exactly as ਪਤਾਵਧਦੀਸੂਚੀ<T> (slice 7);
+// the bounded ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> keeps that property.
+// Key identity is byte equality (equal bytes under
+// different views are the same key, a prefix is a
+// different key, "" is a valid key); hash is the same
+// djb2-style byte hash as the bounded form (lib/core
+// ਕੋਰਹੈਸ਼ constants), folded by the power-of-two
+// capacity mask; deterministic, no HashDoS or
+// iteration-order claim.
+// KEY LIFETIME CONTRACT (borrowed views, honestly):
+// keys are ਲਿਖਤ borrowed views copied by value into
+// the key array. The container never owns, frees or
+// writes the key bytes, and it cannot copy them: there
+// is no library-level way to build a ਲਿਖਤ view over
+// owned bytes (no pointer-to-ਲਿਖਤ construction; the
+// ਜਾਂਚਬਦਲੀ pointer cast is raw<->raw / raw<->usize
+// only), so an owned-key copy is impossible in this
+// slice and is not claimed. The caller must keep every
+// inserted key's bytes alive and unmodified for as
+// long as the entry is in the map (until ਹਟਾਓ/ਸਾਫ਼/
+// ਛੱਡੋ, or an update of that key, which replaces the
+// stored view with the update call's view). String
+// literals and views into longer-lived text satisfy
+// this; a view into a buffer the caller then frees or
+// overwrites dangles, and the checker cannot see that
+// (ਲਿਖਤ has no lifetime tracking), so a dangling key
+// is caller misuse in the same class as a stale handle
+// -- lookups then compare against whatever bytes the
+// view now points at. This is the same contract as
+// ਲਿਖਤ keys/values in the bounded maps, stated here
+// because a resizing map typically outlives a bounded
+// by-value one.
+// Value V: any scalar (including ਤਰਕ), ਲਿਖਤ (borrowed
+// view, same lifetime contract as keys), or a plain
+// (non-droppable, non-ਸੀਬਣਤਰ) ਬਣਤਰ, copied whole by
+// value on insert/update/resize/get; a ਲਿਖਤ or
+// raw-pointer struct field is a view/address copy,
+// never owned or written through. A droppable (ਸਫਾਈ)
+// or ਸੀਬਣਤਰ V is rejected by the checker at
+// instantiation (the *ਬਦਲ V helper types validate the
+// inner, v0.12-36), so no value destructor is skipped
+// or run twice; destructor-correct droppable values
+// are not claimed. ਚੋਣ/reference/raw-pointer V has no
+// *ਬਦਲ V spelling and is not claimed (untested through
+// the generic path). Uninitialized key/value slots are
+// never read: only full slots are read, and a slot's
+// key and value are written before its state becomes
+// full, so no filler V is needed (contrast the bounded
+// form's fillerV).
+// A handle must be used with the same V it was created
+// with: the stored ਆਕਾਰ(V) is checked on every
+// operation, so a size-mismatched V fails closed; a
+// same-size different V is misuse and reinterprets
+// whole values, but can never read/write out of
+// bounds. Handle metadata is validated on every
+// operation (capacity a power of two in 16..=32768,
+// count/tombstones within capacity, all three array
+// addresses non-null), a slot state outside 0..=2 on a
+// probe path fails the operation closed, and
+// resize/clear first audit the whole table (states in
+// range, full/tombstone counts exact) and fail closed
+// on a corrupt table with the map unchanged. There is
+// no public writable access to the arrays, so corrupt
+// state is reachable only through unsafe misuse or a
+// stale handle; duplicate-key-behind-an-empty-slot
+// detection is not claimed (lookup stops at the first
+// empty slot, as in ਵਧਦੀਨਕਸ਼ਾ). Missing-key
+// get/contains/remove, a negative-length key, a resize
+// the allocator cannot serve or that would pass the
+// 32768 ceiling, a full 8-instance handle table, and
+// any operation on an invalid handle are explicit
+// ਝੂਠ/-1/fallback, never a trap. Free is exact (slot
+// deactivated and addresses cleared before release):
+// double free and use-after-free are ਝੂਠ, and ਛੱਡੋ on a
+// wrong-size-V handle is ਝੂਠ (the arrays leak rather
+// than freeing on a corrupt handle). Freed handles may
+// be reused (same discipline as ਵੈਕ), so a stale handle
+// can alias a later map. Spellings PROPOSED.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਵਧਨਕਸ਼ਾਹਾਲਤਪਤਾ: [ਕੁਦਰਤੀਆਕਾਰ; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਵਧਨਕਸ਼ਾਕੁੰਜੀਪਤਾ: [ਕੁਦਰਤੀਆਕਾਰ; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਵਧਨਕਸ਼ਾਮੁੱਲਪਤਾ: [ਕੁਦਰਤੀਆਕਾਰ; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਵਧਨਕਸ਼ਾਸਮਰੱਥਾ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਵਧਨਕਸ਼ਾਕਬਰਾਂ: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਵਧਨਕਸ਼ਾਮੁੱਲਆਕਾਰ: [ਕੁਦਰਤੀਆਕਾਰ; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲਿਖਤਵਧਨਕਸ਼ਾਚਾਲੂ: [ਪੂਰਨ੩੨; 8];
+
+// Address bits from the handle table back to a typed
+// pointer (the v0.12-38 unsafe-only cast; the table
+// only ever holds bits this module stored). Allocation
+// and release reuse the slice-7 helpers
+// ਪਤਾਵਧਦੀਸੂਚੀਵੰਡੋ<T> / ਪਤਾਵਧਦੀਸੂਚੀਬਿੱਟ<T> /
+// ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<T> above.
+ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<T>(bits: ਕੁਦਰਤੀਆਕਾਰ) -> *ਬਦਲ T {
+    ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(bits); }
+}
+ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹਾਲਤਪੜ੍ਹੋ(p: *ਬਦਲ ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ *(p + slot); }
+}
+ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹਾਲਤਲਿਖੋ(p: *ਬਦਲ ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨, state: ਪੂਰਨ੩੨) {
+    ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q = p + slot; *q = state; }
+}
+ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਕੁੰਜੀਪੜ੍ਹੋ(p: *ਬਦਲ ਲਿਖਤ, slot: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ *(p + slot); }
+}
+ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਕੁੰਜੀਲਿਖੋ(p: *ਬਦਲ ਲਿਖਤ, slot: ਪੂਰਨ੩੨, key: ਲਿਖਤ) {
+    ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q = p + slot; *q = key; }
+}
+ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਮੁੱਲਪੜ੍ਹੋ<V>(p: *ਬਦਲ V, slot: ਪੂਰਨ੩੨) -> V {
+    ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ *(p + slot); }
+}
+ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਮੁੱਲਲਿਖੋ<V>(p: *ਬਦਲ V, slot: ਪੂਰਨ੩੨, value: V) {
+    ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q = p + slot; *q = value; }
+}
+// Handle + metadata + V size validity.
+ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਠੀਕ<V>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ h < 0 || h >= 8 || ਲਿਖਤਵਧਨਕਸ਼ਾਚਾਲੂ[h] != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਲਿਖਤਵਧਨਕਸ਼ਾਹਾਲਤਪਤਾ[h] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਲਿਖਤਵਧਨਕਸ਼ਾਕੁੰਜੀਪਤਾ[h] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਲਿਖਤਵਧਨਕਸ਼ਾਮੁੱਲਪਤਾ[h] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਲਿਖਤਵਧਨਕਸ਼ਾਮੁੱਲਆਕਾਰ[h] != ਆਕਾਰ(V) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ cap = ਲਿਖਤਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h];
+    ਜੇ cap < 16 || cap > 32768 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ cap & (cap - 1) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਲਿਖਤਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] < 0 || ਲਿਖਤਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] > cap { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਲਿਖਤਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] < 0 || ਲਿਖਤਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] > cap { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਲਿਖਤਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] <= cap - ਲਿਖਤਵਧਨਕਸ਼ਾਕਬਰਾਂ[h];
+}
+// djb2-style byte hash, same constants as the bounded
+// form's ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਹੈਸ਼, folded by the capacity
+// mask; the 31-bit mask keeps the state bounded so
+// checked arithmetic never traps, for a key of any
+// length. Caller has proved cap is a power of two.
+ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹੈਸ਼(key: ਲਿਖਤ, cap: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h: ਪੂਰਨ੬੪ = 5381;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(key) {
+        ਬਦਲ b64: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਬਾਈਟ(key, i));
+        h = ((h * 33) ^ b64) & 2147483647;
+        i = i + 1;
+    }
+    ਰੱਖ mask: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(cap - 1);
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(h & mask);
+}
+// Slot of key, -1 when absent, -2 when a slot state on
+// the probe path is corrupt (outside 0..=2). Stops at
+// the first empty slot; byte equality reuses the
+// bounded form's ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਬਰਾਬਰ. Caller has
+// validated the handle and the key length.
+ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਸਲਾਟਲੱਭੋ(h: ਪੂਰਨ੩੨, key: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ states = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<ਪੂਰਨ੩੨>(ਲਿਖਤਵਧਨਕਸ਼ਾਹਾਲਤਪਤਾ[h]);
+    ਰੱਖ keys = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<ਲਿਖਤ>(ਲਿਖਤਵਧਨਕਸ਼ਾਕੁੰਜੀਪਤਾ[h]);
+    ਬਦਲ slot = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹੈਸ਼(key, ਲਿਖਤਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h]);
+    ਬਦਲ probes = 0;
+    ਜਦਤੱਕ probes < ਲਿਖਤਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] {
+        ਰੱਖ state = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹਾਲਤਪੜ੍ਹੋ(states, slot);
+        ਜੇ state < 0 || state > 2 { ਵਾਪਸ -2; }
+        ਜੇ state == 0 { ਵਾਪਸ -1; }
+        ਜੇ state == 1 && ਲਿਖਤਸੀਮਤਨਕਸ਼ਾਬਰਾਬਰ(ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਕੁੰਜੀਪੜ੍ਹੋ(keys, slot), key) {
+            ਵਾਪਸ slot;
+        }
+        slot = slot + 1;
+        ਜੇ slot >= ਲਿਖਤਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] { slot = 0; }
+        probes = probes + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// Full-table audit, used where O(capacity) is already
+// paid (resize, clear): every slot state in 0..=2, full
+// slots exactly the stored count, tombstones exactly
+// the stored tombstone count.
+ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਟੇਬਲਠੀਕ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ states = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<ਪੂਰਨ੩੨>(ਲਿਖਤਵਧਨਕਸ਼ਾਹਾਲਤਪਤਾ[h]);
+    ਬਦਲ full = 0;
+    ਬਦਲ tombs = 0;
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < ਲਿਖਤਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] {
+        ਰੱਖ state = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹਾਲਤਪੜ੍ਹੋ(states, slot);
+        ਜੇ state < 0 || state > 2 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ state == 1 { full = full + 1; }
+        ਜੇ state == 2 { tombs = tombs + 1; }
+        slot = slot + 1;
+    }
+    ਵਾਪਸ full == ਲਿਖਤਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] && tombs == ਲਿਖਤਵਧਨਕਸ਼ਾਕਬਰਾਂ[h];
+}
+// Double capacity and rehash every full slot
+// (tombstones dropped). The three new arrays are
+// allocated with rollback; on any failure the map is
+// unchanged and usable.
+ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਵਧਾਓ<V>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਟੇਬਲਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ cap = ਲਿਖਤਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h];
+    ਜੇ cap > 16384 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ ਨਵੀਂਸਮਰੱਥਾ = cap * 2;
+    ਰੱਖ ਨਵੀਆਂਹਾਲਤਾਂ = ਪਤਾਵਧਦੀਸੂਚੀਵੰਡੋ<ਪੂਰਨ੩੨>(ਨਵੀਂਸਮਰੱਥਾ);
+    ਜੇ ਨਵੀਆਂਹਾਲਤਾਂ == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ ਨਵੀਆਂਕੁੰਜੀਆਂ = ਪਤਾਵਧਦੀਸੂਚੀਵੰਡੋ<ਲਿਖਤ>(ਨਵੀਂਸਮਰੱਥਾ);
+    ਜੇ ਨਵੀਆਂਕੁੰਜੀਆਂ == ਖਾਲੀਪਤਾ {
+        ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<ਪੂਰਨ੩੨>(ਨਵੀਆਂਹਾਲਤਾਂ);
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ ਨਵੇਂਮੁੱਲ = ਪਤਾਵਧਦੀਸੂਚੀਵੰਡੋ<V>(ਨਵੀਂਸਮਰੱਥਾ);
+    ਜੇ ਨਵੇਂਮੁੱਲ == ਖਾਲੀਪਤਾ {
+        ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<ਲਿਖਤ>(ਨਵੀਆਂਕੁੰਜੀਆਂ);
+        ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<ਪੂਰਨ੩੨>(ਨਵੀਆਂਹਾਲਤਾਂ);
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਨਵੀਂਸਮਰੱਥਾ {
+        ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹਾਲਤਲਿਖੋ(ਨਵੀਆਂਹਾਲਤਾਂ, i, 0);
+        i = i + 1;
+    }
+    ਰੱਖ ਪੁਰਾਣੀਆਂਹਾਲਤਾਂ = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<ਪੂਰਨ੩੨>(ਲਿਖਤਵਧਨਕਸ਼ਾਹਾਲਤਪਤਾ[h]);
+    ਰੱਖ ਪੁਰਾਣੀਆਂਕੁੰਜੀਆਂ = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<ਲਿਖਤ>(ਲਿਖਤਵਧਨਕਸ਼ਾਕੁੰਜੀਪਤਾ[h]);
+    ਰੱਖ ਪੁਰਾਣੇਮੁੱਲ = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<V>(ਲਿਖਤਵਧਨਕਸ਼ਾਮੁੱਲਪਤਾ[h]);
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < cap {
+        ਜੇ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹਾਲਤਪੜ੍ਹੋ(ਪੁਰਾਣੀਆਂਹਾਲਤਾਂ, slot) == 1 {
+            ਰੱਖ key = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਕੁੰਜੀਪੜ੍ਹੋ(ਪੁਰਾਣੀਆਂਕੁੰਜੀਆਂ, slot);
+            ਬਦਲ ਨਵਾਂਸਲਾਟ = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹੈਸ਼(key, ਨਵੀਂਸਮਰੱਥਾ);
+            ਜਦਤੱਕ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹਾਲਤਪੜ੍ਹੋ(ਨਵੀਆਂਹਾਲਤਾਂ, ਨਵਾਂਸਲਾਟ) == 1 {
+                ਨਵਾਂਸਲਾਟ = ਨਵਾਂਸਲਾਟ + 1;
+                ਜੇ ਨਵਾਂਸਲਾਟ >= ਨਵੀਂਸਮਰੱਥਾ { ਨਵਾਂਸਲਾਟ = 0; }
+            }
+            ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਕੁੰਜੀਲਿਖੋ(ਨਵੀਆਂਕੁੰਜੀਆਂ, ਨਵਾਂਸਲਾਟ, key);
+            ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਮੁੱਲਲਿਖੋ<V>(ਨਵੇਂਮੁੱਲ, ਨਵਾਂਸਲਾਟ, ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਮੁੱਲਪੜ੍ਹੋ<V>(ਪੁਰਾਣੇਮੁੱਲ, slot));
+            ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹਾਲਤਲਿਖੋ(ਨਵੀਆਂਹਾਲਤਾਂ, ਨਵਾਂਸਲਾਟ, 1);
+        }
+        slot = slot + 1;
+    }
+    ਲਿਖਤਵਧਨਕਸ਼ਾਹਾਲਤਪਤਾ[h] = ਪਤਾਵਧਦੀਸੂਚੀਬਿੱਟ<ਪੂਰਨ੩੨>(ਨਵੀਆਂਹਾਲਤਾਂ);
+    ਲਿਖਤਵਧਨਕਸ਼ਾਕੁੰਜੀਪਤਾ[h] = ਪਤਾਵਧਦੀਸੂਚੀਬਿੱਟ<ਲਿਖਤ>(ਨਵੀਆਂਕੁੰਜੀਆਂ);
+    ਲਿਖਤਵਧਨਕਸ਼ਾਮੁੱਲਪਤਾ[h] = ਪਤਾਵਧਦੀਸੂਚੀਬਿੱਟ<V>(ਨਵੇਂਮੁੱਲ);
+    ਲਿਖਤਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] = ਨਵੀਂਸਮਰੱਥਾ;
+    ਲਿਖਤਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] = 0;
+    ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<V>(ਪੁਰਾਣੇਮੁੱਲ);
+    ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<ਲਿਖਤ>(ਪੁਰਾਣੀਆਂਕੁੰਜੀਆਂ);
+    ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<ਪੂਰਨ੩੨>(ਪੁਰਾਣੀਆਂਹਾਲਤਾਂ);
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਬਣਾਓ<V>() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h = 0;
+    ਜਦਤੱਕ h < 8 && ਲਿਖਤਵਧਨਕਸ਼ਾਚਾਲੂ[h] == 1 { h = h + 1; }
+    ਜੇ h >= 8 { ਵਾਪਸ -1; }
+    ਰੱਖ states = ਪਤਾਵਧਦੀਸੂਚੀਵੰਡੋ<ਪੂਰਨ੩੨>(16);
+    ਜੇ states == ਖਾਲੀਪਤਾ { ਵਾਪਸ -1; }
+    ਰੱਖ keys = ਪਤਾਵਧਦੀਸੂਚੀਵੰਡੋ<ਲਿਖਤ>(16);
+    ਜੇ keys == ਖਾਲੀਪਤਾ {
+        ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<ਪੂਰਨ੩੨>(states);
+        ਵਾਪਸ -1;
+    }
+    ਰੱਖ values = ਪਤਾਵਧਦੀਸੂਚੀਵੰਡੋ<V>(16);
+    ਜੇ values == ਖਾਲੀਪਤਾ {
+        ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<ਲਿਖਤ>(keys);
+        ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<ਪੂਰਨ੩੨>(states);
+        ਵਾਪਸ -1;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹਾਲਤਲਿਖੋ(states, i, 0);
+        i = i + 1;
+    }
+    ਲਿਖਤਵਧਨਕਸ਼ਾਹਾਲਤਪਤਾ[h] = ਪਤਾਵਧਦੀਸੂਚੀਬਿੱਟ<ਪੂਰਨ੩੨>(states);
+    ਲਿਖਤਵਧਨਕਸ਼ਾਕੁੰਜੀਪਤਾ[h] = ਪਤਾਵਧਦੀਸੂਚੀਬਿੱਟ<ਲਿਖਤ>(keys);
+    ਲਿਖਤਵਧਨਕਸ਼ਾਮੁੱਲਪਤਾ[h] = ਪਤਾਵਧਦੀਸੂਚੀਬਿੱਟ<V>(values);
+    ਲਿਖਤਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] = 16;
+    ਲਿਖਤਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] = 0;
+    ਲਿਖਤਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] = 0;
+    ਲਿਖਤਵਧਨਕਸ਼ਾਮੁੱਲਆਕਾਰ[h] = ਆਕਾਰ(V);
+    ਲਿਖਤਵਧਨਕਸ਼ਾਚਾਲੂ[h] = 1;
+    ਵਾਪਸ h;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਗਿਣਤੀ<V>(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਠੀਕ<V>(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਲਿਖਤਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h];
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਸਮਰੱਥਾਗਿਣਤੀ<V>(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਠੀਕ<V>(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਲਿਖਤਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h];
+}
+// Insert or update. ਝੂਠ (map unchanged) on invalid
+// handle, negative-length key, corrupt slot state, or
+// a resize the allocator / capacity ceiling refuses.
+// Updating an existing key replaces the stored key
+// view with this call's view.
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਾਓ<V>(h: ਪੂਰਨ੩੨, key: ਲਿਖਤ, value: V) -> ਤਰਕ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਠੀਕ<V>(h) || ਲੰਬਾਈ(key) < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ found = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਸਲਾਟਲੱਭੋ(h, key);
+    ਜੇ found == -2 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ found >= 0 {
+        ਰੱਖ keys = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<ਲਿਖਤ>(ਲਿਖਤਵਧਨਕਸ਼ਾਕੁੰਜੀਪਤਾ[h]);
+        ਰੱਖ values = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<V>(ਲਿਖਤਵਧਨਕਸ਼ਾਮੁੱਲਪਤਾ[h]);
+        ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਕੁੰਜੀਲਿਖੋ(keys, found, key);
+        ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਮੁੱਲਲਿਖੋ<V>(values, found, value);
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ (ਲਿਖਤਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] + ਲਿਖਤਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] + 1) * 10 >= ਲਿਖਤਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] * 7 {
+        ਜੇ !ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਵਧਾਓ<V>(h) { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਰੱਖ states = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<ਪੂਰਨ੩੨>(ਲਿਖਤਵਧਨਕਸ਼ਾਹਾਲਤਪਤਾ[h]);
+    ਬਦਲ slot = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹੈਸ਼(key, ਲਿਖਤਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h]);
+    ਬਦਲ probes = 0;
+    ਜਦਤੱਕ probes < ਲਿਖਤਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] && ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹਾਲਤਪੜ੍ਹੋ(states, slot) == 1 {
+        slot = slot + 1;
+        ਜੇ slot >= ਲਿਖਤਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] { slot = 0; }
+        probes = probes + 1;
+    }
+    ਜੇ probes >= ਲਿਖਤਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ state = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹਾਲਤਪੜ੍ਹੋ(states, slot);
+    ਜੇ state < 0 || state > 2 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ state == 2 {
+        ਲਿਖਤਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] = ਲਿਖਤਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] - 1;
+    }
+    ਰੱਖ keys = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<ਲਿਖਤ>(ਲਿਖਤਵਧਨਕਸ਼ਾਕੁੰਜੀਪਤਾ[h]);
+    ਰੱਖ values = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<V>(ਲਿਖਤਵਧਨਕਸ਼ਾਮੁੱਲਪਤਾ[h]);
+    ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਕੁੰਜੀਲਿਖੋ(keys, slot, key);
+    ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਮੁੱਲਲਿਖੋ<V>(values, slot, value);
+    ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹਾਲਤਲਿਖੋ(states, slot, 1);
+    ਲਿਖਤਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] = ਲਿਖਤਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹੈ<V>(h: ਪੂਰਨ੩੨, key: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਠੀਕ<V>(h) || ਲੰਬਾਈ(key) < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਸਲਾਟਲੱਭੋ(h, key) >= 0;
+}
+// Value, or fallback when missing / invalid / bad key /
+// corrupt slot state.
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਲਓ<V>(h: ਪੂਰਨ੩੨, key: ਲਿਖਤ, fallback: V) -> V {
+    ਜੇ !ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਠੀਕ<V>(h) || ਲੰਬਾਈ(key) < 0 { ਵਾਪਸ fallback; }
+    ਰੱਖ slot = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਸਲਾਟਲੱਭੋ(h, key);
+    ਜੇ slot < 0 { ਵਾਪਸ fallback; }
+    ਰੱਖ values = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<V>(ਲਿਖਤਵਧਨਕਸ਼ਾਮੁੱਲਪਤਾ[h]);
+    ਵਾਪਸ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਮੁੱਲਪੜ੍ਹੋ<V>(values, slot);
+}
+// Remove (tombstone); ਝੂਠ when missing / invalid / bad
+// key / corrupt slot state. The stale key/value copy
+// stays unreachable through this API.
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹਟਾਓ<V>(h: ਪੂਰਨ੩੨, key: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਠੀਕ<V>(h) || ਲੰਬਾਈ(key) < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ slot = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਸਲਾਟਲੱਭੋ(h, key);
+    ਜੇ slot < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ states = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<ਪੂਰਨ੩੨>(ਲਿਖਤਵਧਨਕਸ਼ਾਹਾਲਤਪਤਾ[h]);
+    ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹਾਲਤਲਿਖੋ(states, slot, 2);
+    ਲਿਖਤਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] = ਲਿਖਤਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] - 1;
+    ਲਿਖਤਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] = ਲਿਖਤਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Clear (capacity kept); ਝੂਠ on invalid handle or a
+// corrupt table (fail closed, no repair).
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਸਾਫ਼<V>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਠੀਕ<V>(h) || !ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਟੇਬਲਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ states = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<ਪੂਰਨ੩੨>(ਲਿਖਤਵਧਨਕਸ਼ਾਹਾਲਤਪਤਾ[h]);
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < ਲਿਖਤਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] {
+        ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਹਾਲਤਲਿਖੋ(states, slot, 0);
+        slot = slot + 1;
+    }
+    ਲਿਖਤਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] = 0;
+    ਲਿਖਤਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Free is exact: the slot is deactivated and the
+// addresses cleared before the arrays are released, so
+// double free / use-after-free / wrong-size V is
+// explicit ਝੂਠ.
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਛੱਡੋ<V>(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਠੀਕ<V>(h) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ states = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<ਪੂਰਨ੩੨>(ਲਿਖਤਵਧਨਕਸ਼ਾਹਾਲਤਪਤਾ[h]);
+    ਰੱਖ keys = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<ਲਿਖਤ>(ਲਿਖਤਵਧਨਕਸ਼ਾਕੁੰਜੀਪਤਾ[h]);
+    ਰੱਖ values = ਲਿਖਤਵਧਦੀਨਕਸ਼ਾਪਤਾ<V>(ਲਿਖਤਵਧਨਕਸ਼ਾਮੁੱਲਪਤਾ[h]);
+    ਲਿਖਤਵਧਨਕਸ਼ਾਚਾਲੂ[h] = 0;
+    ਲਿਖਤਵਧਨਕਸ਼ਾਹਾਲਤਪਤਾ[h] = 0;
+    ਲਿਖਤਵਧਨਕਸ਼ਾਕੁੰਜੀਪਤਾ[h] = 0;
+    ਲਿਖਤਵਧਨਕਸ਼ਾਮੁੱਲਪਤਾ[h] = 0;
+    ਲਿਖਤਵਧਨਕਸ਼ਾਸਮਰੱਥਾ[h] = 0;
+    ਲਿਖਤਵਧਨਕਸ਼ਾਗਿਣਤੀਸਟੋਰ[h] = 0;
+    ਲਿਖਤਵਧਨਕਸ਼ਾਕਬਰਾਂ[h] = 0;
+    ਲਿਖਤਵਧਨਕਸ਼ਾਮੁੱਲਆਕਾਰ[h] = 0;
+    ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<V>(values);
+    ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<ਲਿਖਤ>(keys);
+    ਪਤਾਵਧਦੀਸੂਚੀਪਤਾਛੱਡੋ<ਪੂਰਨ੩੨>(states);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// ==== BEGIN s8-dropcont (v0.12-45) droppable-element
+// container: splice anchor = end of file, after
+// ਪਤਾਵਧਦੀਸੂਚੀਛੱਡੋ<T> above. No earlier line is edited. ====
+// ---- Droppable-element container: ਸਫਾਈਸੂਚੀ (slice 8,
+// v0.12-45) ----
+// Why concrete, not generic: a generic droppable-element
+// container is not expressible soundly in this subset, and
+// the checker says so on every storage route -- a droppable
+// (ਸਫਾਈ) T cannot nest by value in a container struct
+// (ਸੂਚੀ<T>/ਸੀਮਤਨਕਸ਼ਾ<K, V>/ਵੱਡੀਸੂਚੀ<T> instantiation
+// rejects), cannot be a storage element ([ਸਾਧਨ; N] rejects:
+// storage elements must be scalar), and cannot be a raw
+// pointer inner (*ਬਦਲ T rejects a droppable inner,
+// v0.12-36, which is what rejects ਪਤਾਵਧਦੀਸੂਚੀ<T> with a
+// droppable T). Generic code also cannot extract a T's
+// fields, fabricate a T, or name T's destructor, so there
+// is no sound generic drop glue to write in lib code.
+// What IS sound is a concrete droppable element type whose
+// plain representation the container can store and from
+// which it can reconstruct the owner exactly when cleanup
+// is due:
+//   ਮਾਲਕਬਲਾਕ -- a move-only owner of one static-heap block
+//   (ਥਾਂ = ਵੰਡਕਰੋ offset, ਮੁੱਲ = caller tag). Its ਸਫਾਈ
+//   destructor frees the block exactly once: a module
+//   registry of live owner offsets (stored offset+1, 0 =
+//   empty, cap 1024) is consulted and cleared before the
+//   free, so a disarmed owner (ਥਾਂ < 0), a duplicate/forged
+//   owner for an already-freed offset, and a second drop
+//   of the same offset are all explicit no-ops, never a
+//   double free. ਮਾਲਕਸਫਾਈਗਿਣਤੀ()/ਮਾਲਕਆਖਰਾਸਫਾਈਮੁੱਲ()
+//   expose the count/tag of the last successful destructor
+//   free so exactly-once is observable, not asserted.
+//   ਸਫਾਈਸੂਚੀ -- resizing handle Vec of ਮਾਲਕਬਲਾਕ, 16
+//   instances, initial capacity 4 doubling, over the static
+//   heap (freestanding-safe like ਵੈਕ, unlike slice 7). A
+//   slot stores only the plain (ਥਾਂ, ਮੁੱਲ) pair; no droppable
+//   value is ever nested, copied or stored. Ownership moves
+//   as: ਪਾਓ/ਰੱਖੋ take the element by value (move); on
+//   success the pair is written to the slot first and the
+//   moved-in owner is then disarmed (ਥਾਂ = -1) so its
+//   scope-exit destructor is a no-op -- ownership now lives
+//   in the slot. On failure (invalid handle, out of range,
+//   allocation failure at resize) the element is NOT
+//   disarmed, so it drops exactly once as the call returns
+//   ਝੂਠ: a failed push/set consumes and destroys its
+//   element, and the Vec is unchanged. ਰੱਖੋ success drops
+//   the overwritten element exactly once after the slot
+//   holds the new pair. ਹਟਾਓ/ਕੱਢੋ remove the pair and
+//   shrink/shift the Vec before reconstructing the owner
+//   to drop it. ਸਾਫ਼ sets length 0 before dropping every
+//   element in reverse order; ਛੱਡੋ deactivates the handle
+//   before dropping every element in reverse order and
+//   freeing the region, so double clear/free and
+//   use-after-free can never drop twice. ਮਾਲਕਕੱਢੋ moves
+//   the last element back out as a live owner (slot
+//   cleared first); empty/invalid returns a disarmed owner
+//   (ਥਾਂ = -1, ਮੁੱਲ = -1). Resize copies plain pairs only:
+//   no element destructor runs on resize, and a failed
+//   resize leaves the Vec unchanged (the pushed element
+//   drops, per above). Peek is scalar-only
+//   (ਮੁੱਲਲਓ/ਥਾਂਲਓ): there is deliberately no by-value get,
+//   which would duplicate a move-only owner.
+// Fail closed, never a trap: invalid/freed/corrupt handle
+// (range, active, region, power-of-two capacity >= 4,
+// 0 <= length <= capacity) is ਝੂਠ/-1/fallback with no drop
+// performed on stored elements (a corrupt handle leaks
+// rather than guessing which pairs are live). Full
+// 16-instance table and allocation failure are explicit
+// -1/ਝੂਠ. Freed handles may be reused (same discipline as
+// ਵੈਕ), so a stale handle can alias a later Vec; clearing
+// or freeing through a stale-but-reused handle drops the
+// new Vec's elements, which is handle misuse, as before.
+// Misuse not claimed: constructing ਮਾਲਕਬਲਾਕ by literal
+// (fields are implementation detail; use ਮਾਲਕਬਲਾਕਬਣਾਓ),
+// freeing an element's ਥਾਂ directly with ਵੰਡਛੱਡੋ, writing
+// ਥਾਂ/ਮੁੱਲ fields, or writing the heap block after the
+// element is dropped. The registry makes a duplicate
+// owner harmless, but a direct ਵੰਡਛੱਡੋ followed by reuse
+// of the offset cannot be detected. A disarmed element
+// (allocation/registry failure in ਮਾਲਕਬਲਾਕਬਣਾਓ, or the
+// empty ਮਾਲਕਕੱਢੋ result) may be pushed/stored; dropping
+// it is a counted no-op (no free, no count increment).
+// Generic droppable-element Vec/HashMap, droppable keys,
+// and a droppable-element HashMap are NOT claimed; they
+// need compiler drop glue (nested droppable fields or a
+// droppable raw-pointer inner with defined cleanup), not
+// lib code. Spellings PROPOSED.
+ਬਣਤਰ ਮਾਲਕਬਲਾਕ { ਥਾਂ: ਪੂਰਨ੩੨, ਮੁੱਲ: ਪੂਰਨ੩੨ }
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਾਲਕਰਜਿਸਟਰ: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਾਲਕਸਫਾਈਆਂ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਾਲਕਆਖਰਾ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਫਾਈਸੂਚੀਥਾਂ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਫਾਈਸੂਚੀਲੰਬਾਈ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਫਾਈਸੂਚੀਚਾਲੂ: [ਪੂਰਨ੩੨; 16];
+
+// Destructor: free the owned block exactly once. The
+// registry entry is cleared before the free, so any
+// duplicate owner for the same offset drops as a no-op.
+ਸਫਾਈ ਕੰਮ ਮਾਲਕਬਲਾਕ(ਆਪ: ਮਾਲਕਬਲਾਕ) {
+    ਜੇ ਆਪ.ਥਾਂ < 0 { ਵਾਪਸ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 1024 {
+        ਜੇ ਮਾਲਕਰਜਿਸਟਰ[i] == ਆਪ.ਥਾਂ + 1 {
+            ਮਾਲਕਰਜਿਸਟਰ[i] = 0;
+            ਜੇ ਵੰਡਛੱਡੋ(ਆਪ.ਥਾਂ) {
+                ਮਾਲਕਸਫਾਈਆਂ[0] = ਮਾਲਕਸਫਾਈਆਂ[0] + 1;
+                ਮਾਲਕਆਖਰਾ[0] = ਆਪ.ਮੁੱਲ;
+            }
+            ਵਾਪਸ;
+        }
+        i = i + 1;
+    }
+}
+// New owner of a cells-sized heap block tagged value, or
+// a disarmed owner (ਥਾਂ = -1) on invalid size, allocation
+// failure, or a full 1024-entry live-owner registry (the
+// block is freed again in that case, never leaked).
+ਜਨਤਕ ਕੰਮ ਮਾਲਕਬਲਾਕਬਣਾਓ(cells: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) -> ਮਾਲਕਬਲਾਕ {
+    ਜੇ cells <= 0 { ਵਾਪਸ ਮਾਲਕਬਲਾਕ { ਥਾਂ: -1, ਮੁੱਲ: value }; }
+    ਰੱਖ offset = ਵੰਡਕਰੋ(cells);
+    ਜੇ offset < 0 { ਵਾਪਸ ਮਾਲਕਬਲਾਕ { ਥਾਂ: -1, ਮੁੱਲ: value }; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 1024 && ਮਾਲਕਰਜਿਸਟਰ[i] != 0 { i = i + 1; }
+    ਜੇ i >= 1024 {
+        ਜੇ ਵੰਡਛੱਡੋ(offset) {}
+        ਵਾਪਸ ਮਾਲਕਬਲਾਕ { ਥਾਂ: -1, ਮੁੱਲ: value };
+    }
+    ਮਾਲਕਰਜਿਸਟਰ[i] = offset + 1;
+    ਵਾਪਸ ਮਾਲਕਬਲਾਕ { ਥਾਂ: offset, ਮੁੱਲ: value };
+}
+// Observable exactly-once evidence: how many destructor
+// frees have succeeded, and the ਮੁੱਲ tag of the last one.
+ਜਨਤਕ ਕੰਮ ਮਾਲਕਸਫਾਈਗਿਣਤੀ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਮਾਲਕਸਫਾਈਆਂ[0];
+}
+ਜਨਤਕ ਕੰਮ ਮਾਲਕਆਖਰਾਸਫਾਈਮੁੱਲ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਮਾਲਕਆਖਰਾ[0];
+}
+ਕੰਮ ਸਫਾਈਸੂਚੀਠੀਕ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ h < 0 || h >= 16 || ਸਫਾਈਸੂਚੀਚਾਲੂ[h] != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸਫਾਈਸੂਚੀਥਾਂ[h] < 0 || ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] < 4 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] > 131072 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] & (ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] - 1) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] >= 0
+        && ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] <= ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h];
+}
+// Drop one stored pair by reconstructing its owner; the
+// reconstructed owner drops exactly once at scope exit
+// (registry-guarded, so a stale pair cannot double-free).
+ਕੰਮ ਸਫਾਈਸੂਚੀਇਕਸਾਫ਼(offset: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) {
+    ਰੱਖ e = ਮਾਲਕਬਲਾਕ { ਥਾਂ: offset, ਮੁੱਲ: value };
+    ਜੇ e.ਮੁੱਲ == value {}
+}
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਬਣਾਓ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h = 0;
+    ਜਦਤੱਕ h < 16 && ਸਫਾਈਸੂਚੀਚਾਲੂ[h] == 1 { h = h + 1; }
+    ਜੇ h >= 16 { ਵਾਪਸ -1; }
+    ਰੱਖ offset = ਵੰਡਕਰੋ(8);
+    ਜੇ offset < 0 { ਵਾਪਸ -1; }
+    ਸਫਾਈਸੂਚੀਥਾਂ[h] = offset;
+    ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] = 0;
+    ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] = 4;
+    ਸਫਾਈਸੂਚੀਚਾਲੂ[h] = 1;
+    ਵਾਪਸ h;
+}
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਗਿਣਤੀ(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਠੀਕ(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h];
+}
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਸਮਰੱਥਾਗਿਣਤੀ(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਠੀਕ(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h];
+}
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਹੈ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਸਫਾਈਸੂਚੀਠੀਕ(h) && i >= 0 && i < ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h];
+}
+// Scalar peeks only; no by-value get duplicates an owner.
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਮੁੱਲਲਓ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, fallback: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਹੈ(h, i) { ਵਾਪਸ fallback; }
+    ਵਾਪਸ ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2 + 1];
+}
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਥਾਂਲਓ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, fallback: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਹੈ(h, i) { ਵਾਪਸ fallback; }
+    ਵਾਪਸ ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2];
+}
+// Append, consuming e either way: success transfers the
+// pair to the slot and disarms e; failure (invalid
+// handle, resize allocation failure, capacity ceiling)
+// leaves the Vec unchanged and e drops exactly once.
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਪਾਓ(h: ਪੂਰਨ੩੨, e: ਮਾਲਕਬਲਾਕ) -> ਤਰਕ {
+    ਬਦਲ t = e;
+    ਜੇ !ਸਫਾਈਸੂਚੀਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] >= ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] {
+        ਜੇ ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] > 65536 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ ਨਵੀਂਸਮਰੱਥਾ = ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] * 2;
+        ਰੱਖ ਨਵੀਂਥਾਂ = ਵੰਡਕਰੋ(ਨਵੀਂਸਮਰੱਥਾ * 2);
+        ਜੇ ਨਵੀਂਥਾਂ < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2 {
+            ਢੇਰ[ਨਵੀਂਥਾਂ + i] = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i];
+            i = i + 1;
+        }
+        ਜੇ !ਵੰਡਛੱਡੋ(ਸਫਾਈਸੂਚੀਥਾਂ[h]) {
+            ਜੇ ਵੰਡਛੱਡੋ(ਨਵੀਂਥਾਂ) {}
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਸਫਾਈਸੂਚੀਥਾਂ[h] = ਨਵੀਂਥਾਂ;
+        ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] = ਨਵੀਂਸਮਰੱਥਾ;
+    }
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2] = t.ਥਾਂ;
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2 + 1] = t.ਮੁੱਲ;
+    ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] = ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] + 1;
+    t.ਥਾਂ = -1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Overwrite, consuming e either way: success stores the
+// new pair, disarms e, then drops the old element exactly
+// once; failure drops e and leaves the old element live.
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਰੱਖੋ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, e: ਮਾਲਕਬਲਾਕ) -> ਤਰਕ {
+    ਬਦਲ t = e;
+    ਜੇ !ਸਫਾਈਸੂਚੀਹੈ(h, i) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ ਪੁਰਾਣੀਥਾਂ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2];
+    ਰੱਖ ਪੁਰਾਣਾਮੁੱਲ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2 + 1];
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2] = t.ਥਾਂ;
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2 + 1] = t.ਮੁੱਲ;
+    t.ਥਾਂ = -1;
+    ਸਫਾਈਸੂਚੀਇਕਸਾਫ਼(ਪੁਰਾਣੀਥਾਂ, ਪੁਰਾਣਾਮੁੱਲ);
+    ਵਾਪਸ ਸੱਚ;
+}
+// Remove at i and drop it exactly once; the Vec shifts
+// and shrinks before the destructor runs.
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਹਟਾਓ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਹੈ(h, i) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ ਪੁਰਾਣੀਥਾਂ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2];
+    ਰੱਖ ਪੁਰਾਣਾਮੁੱਲ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2 + 1];
+    ਬਦਲ j = i;
+    ਜਦਤੱਕ j + 1 < ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] {
+        ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + j * 2] = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + (j + 1) * 2];
+        ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + j * 2 + 1] = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + (j + 1) * 2 + 1];
+        j = j + 1;
+    }
+    ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] = ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] - 1;
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2] = -1;
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2 + 1] = 0;
+    ਸਫਾਈਸੂਚੀਇਕਸਾਫ਼(ਪੁਰਾਣੀਥਾਂ, ਪੁਰਾਣਾਮੁੱਲ);
+    ਵਾਪਸ ਸੱਚ;
+}
+// Pop the last element and drop it exactly once.
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਕੱਢੋ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਠੀਕ(h) || ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] = ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] - 1;
+    ਰੱਖ ਪੁਰਾਣੀਥਾਂ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2];
+    ਰੱਖ ਪੁਰਾਣਾਮੁੱਲ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2 + 1];
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2] = -1;
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2 + 1] = 0;
+    ਸਫਾਈਸੂਚੀਇਕਸਾਫ਼(ਪੁਰਾਣੀਥਾਂ, ਪੁਰਾਣਾਮੁੱਲ);
+    ਵਾਪਸ ਸੱਚ;
+}
+// Move the last element back out as a live owner; the
+// slot is cleared first. Empty/invalid: disarmed owner.
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਮਾਲਕਕੱਢੋ(h: ਪੂਰਨ੩੨) -> ਮਾਲਕਬਲਾਕ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਠੀਕ(h) || ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] == 0 {
+        ਵਾਪਸ ਮਾਲਕਬਲਾਕ { ਥਾਂ: -1, ਮੁੱਲ: -1 };
+    }
+    ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] = ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] - 1;
+    ਰੱਖ ਪੁਰਾਣੀਥਾਂ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2];
+    ਰੱਖ ਪੁਰਾਣਾਮੁੱਲ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2 + 1];
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2] = -1;
+    ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] * 2 + 1] = 0;
+    ਵਾਪਸ ਮਾਲਕਬਲਾਕ { ਥਾਂ: ਪੁਰਾਣੀਥਾਂ, ਮੁੱਲ: ਪੁਰਾਣਾਮੁੱਲ };
+}
+// Clear: length is 0 before any destructor runs, elements
+// drop in reverse order, capacity is kept. Clearing an
+// empty Vec is ਸੱਚ and drops nothing.
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਸਾਫ਼(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ n = ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h];
+    ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] = 0;
+    ਬਦਲ i = n - 1;
+    ਜਦਤੱਕ i >= 0 {
+        ਰੱਖ ਪੁਰਾਣੀਥਾਂ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2];
+        ਰੱਖ ਪੁਰਾਣਾਮੁੱਲ = ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2 + 1];
+        ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2] = -1;
+        ਢੇਰ[ਸਫਾਈਸੂਚੀਥਾਂ[h] + i * 2 + 1] = 0;
+        ਸਫਾਈਸੂਚੀਇਕਸਾਫ਼(ਪੁਰਾਣੀਥਾਂ, ਪੁਰਾਣਾਮੁੱਲ);
+        i = i - 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Free: the handle is deactivated before any destructor
+// runs, elements drop in reverse order, then the region
+// is freed. Double free / use-after-free is ਝੂਠ and drops
+// nothing.
+ਜਨਤਕ ਕੰਮ ਸਫਾਈਸੂਚੀਛੱਡੋ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਸਫਾਈਸੂਚੀਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ region = ਸਫਾਈਸੂਚੀਥਾਂ[h];
+    ਰੱਖ n = ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h];
+    ਸਫਾਈਸੂਚੀਚਾਲੂ[h] = 0;
+    ਸਫਾਈਸੂਚੀਥਾਂ[h] = -1;
+    ਸਫਾਈਸੂਚੀਲੰਬਾਈ[h] = 0;
+    ਸਫਾਈਸੂਚੀਸਮਰੱਥਾ[h] = 0;
+    ਬਦਲ i = n - 1;
+    ਜਦਤੱਕ i >= 0 {
+        ਰੱਖ ਪੁਰਾਣੀਥਾਂ = ਢੇਰ[region + i * 2];
+        ਰੱਖ ਪੁਰਾਣਾਮੁੱਲ = ਢੇਰ[region + i * 2 + 1];
+        ਢੇਰ[region + i * 2] = -1;
+        ਢੇਰ[region + i * 2 + 1] = 0;
+        ਸਫਾਈਸੂਚੀਇਕਸਾਫ਼(ਪੁਰਾਣੀਥਾਂ, ਪੁਰਾਣਾਮੁੱਲ);
+        i = i - 1;
+    }
+    ਵਾਪਸ ਵੰਡਛੱਡੋ(region);
+}
+// ==== END s8-dropcont (v0.12-45) ====

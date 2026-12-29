@@ -1,0 +1,45 @@
+// Owned text capture spawn (v0.12-37):
+// ਸੌਂਪਚਲਾਓਲਿਖਤ(ਕੰਮ, text) (alias ਮੁੱਲਚਲਾਓਲਿਖਤ) hands
+// one owned copy of the text bytes to the spawned
+// thread: the spawner copies the bytes into one malloc
+// box (i32 length, then bytes), the generated
+// trampoline builds a ਲਿਖਤ view over the box, calls
+// the worker, and frees the box exactly once after the
+// worker returns. Empty, multilingual and long texts
+// cross; the worker sums byte length, character count
+// and every byte into atomic cells, so a truncated,
+// swapped or sign-mangled copy changes the cells:
+//   ""                              0 bytes, 0 chars, sum 0
+//   "ਪੰਜਾਬੀ-हिन्दी-中文-😀"   49 bytes, 18 chars, sum 8569
+//   "abcdefghij" x 20             200 bytes, 200 chars, sum 20300
+// Totals: cell0 = 249, cell1 = 218, cell2 = 28869.
+// Nothing borrowed crosses; shared storage stays atomic.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਕਸਾ: [ਪੂਰਨ੩੨; 3];
+ਕੰਮ ਜੋੜੋ(s: ਲਿਖਤ) {
+    ਪਰਮਾਣੂਵਧਾਓ(ਬਕਸਾ[0], ਲੰਬਾਈ(s), ਕ੍ਰਮਬੱਧ);
+    ਪਰਮਾਣੂਵਧਾਓ(ਬਕਸਾ[1], ਅੱਖਰਗਿਣਤੀ(s), ਕ੍ਰਮਬੱਧ);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਪਰਮਾਣੂਵਧਾਓ(ਬਕਸਾ[2], ਬਾਈਟ(s, i), ਕ੍ਰਮਬੱਧ);
+        i = i + 1;
+    }
+}
+ਕੰਮ ਵਾਪਸੀ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਲੰਬਾਈ(s);
+}
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ ਲੰਮਾ: ਲਿਖਤ = "abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghij";
+    ਰੱਖ h1 = ਸੌਂਪਚਲਾਓਲਿਖਤ(ਜੋੜੋ, "");
+    ਰੱਖ h2 = ਮੁੱਲਚਲਾਓਲਿਖਤ(ਜੋੜੋ, "ਪੰਜਾਬੀ-हिन्दी-中文-😀");
+    ਰੱਖ h3 = ਸੌਂਪਚਲਾਓਲਿਖਤ(ਜੋੜੋ, ਲੰਮਾ);
+    ਰੱਖ h4 = ਮੁੱਲਚਲਾਓਲਿਖਤ(ਵਾਪਸੀ, "ਨਿਰਮਲ");
+    ਜੇ ਵਾਪਸੀ("ਅ") != 3 { ਵਾਪਸ 1; }
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(h1) != 0 { ਵਾਪਸ 2; }
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 3; }
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(h3) != 0 { ਵਾਪਸ 4; }
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(h4) != 0 { ਵਾਪਸ 5; }
+    ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਬਕਸਾ[0], ਗ੍ਰਹਿਣ) != 249 { ਵਾਪਸ 6; }
+    ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਬਕਸਾ[1], ਗ੍ਰਹਿਣ) != 218 { ਵਾਪਸ 7; }
+    ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਬਕਸਾ[2], ਗ੍ਰਹਿਣ) != 28869 { ਵਾਪਸ 8; }
+    ਵਾਪਸ 42;
+}

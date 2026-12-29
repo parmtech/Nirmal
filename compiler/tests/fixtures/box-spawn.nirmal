@@ -1,0 +1,40 @@
+// Three/four-capture owned spawn (v0.12-32):
+// ਸੌਂਪਚਲਾਓ੩(ਕੰਮ, a, b, c) and ਸੌਂਪਚਲਾਓ੪(ਕੰਮ, a, b, c, d)
+// hand three/four owned ਪੂਰਨ੩੨ captures to the spawned
+// thread by value (aliases ਮੁੱਲਚਲਾਓ੩/ਮੁੱਲਚਲਾਓ੪), heap-
+// boxed in one malloc box (12/16 bytes) whose pointer is
+// the pthread argument; the generated trampoline loads
+// the captures and frees the box exactly once before the
+// worker runs. Captures are runtime values at the i32
+// extremes in every position, so a swapped slot or a
+// sign-mangled store changes the cells:
+// cell0 = 2147483647 + (-2147483647) = 0,
+// cell1 = -2147483648 + 2147483647 = -1,
+// cell2 = 7 + (-7) = 0.
+// Nothing borrowed crosses; shared storage stays atomic.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਕਸਾ: [ਪੂਰਨ੩੨; 3];
+ਕੰਮ ਜੋੜੋ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) {
+    ਪਰਮਾਣੂਵਧਾਓ(ਬਕਸਾ[0], a, ਕ੍ਰਮਬੱਧ);
+    ਪਰਮਾਣੂਵਧਾਓ(ਬਕਸਾ[1], b, ਕ੍ਰਮਬੱਧ);
+    ਪਰਮਾਣੂਵਧਾਓ(ਬਕਸਾ[2], c, ਕ੍ਰਮਬੱਧ);
+}
+ਕੰਮ ਵਾਪਸੀ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ a + b + c + d;
+}
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ ਵੱਡਾ = 2147483647;
+    ਬਦਲ ਛੋਟਾ = 0 - 2147483647 - 1;
+    ਰੱਖ h1 = ਸੌਂਪਚਲਾਓ੩(ਜੋੜੋ, ਵੱਡਾ, ਛੋਟਾ, 7);
+    ਰੱਖ h2 = ਮੁੱਲਚਲਾਓ੩(ਜੋੜੋ, 0 - ਵੱਡਾ, ਵੱਡਾ, 0 - 7);
+    ਰੱਖ h3 = ਸੌਂਪਚਲਾਓ੪(ਵਾਪਸੀ, 20, 22, 0, 0);
+    ਰੱਖ h4 = ਮੁੱਲਚਲਾਓ੪(ਵਾਪਸੀ, 1, 2, 3, 4);
+    ਜੇ ਵਾਪਸੀ(1, 2, 3, 4) != 10 { ਵਾਪਸ 1; }
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(h1) != 0 { ਵਾਪਸ 2; }
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 3; }
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(h3) != 0 { ਵਾਪਸ 4; }
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(h4) != 0 { ਵਾਪਸ 5; }
+    ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਬਕਸਾ[0], ਗ੍ਰਹਿਣ) != 0 { ਵਾਪਸ 6; }
+    ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਬਕਸਾ[1], ਗ੍ਰਹਿਣ) != 0 - 1 { ਵਾਪਸ 7; }
+    ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਬਕਸਾ[2], ਗ੍ਰਹਿਣ) != 0 { ਵਾਪਸ 8; }
+    ਵਾਪਸ 42;
+}

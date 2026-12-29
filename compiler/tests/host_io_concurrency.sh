@@ -35,5 +35,7 @@ PY
     timeout 20s "$tmp/probe" read < "$tmp/input"
     mkdir "$tmp/append-$opt"
     (cd "$tmp/append-$opt" && timeout 5s "$tmp/probe" append)
-    echo "PASS $cc $opt: 16384 complete writes, 512 immutable input views, FIFO/regular/symlink/directory append checks"
+    timeout 5s "$tmp/probe" net-receive
+    timeout 5s "$tmp/probe" net-accept
+    echo "PASS $cc $opt: 16384 complete writes, 512 immutable input views, FIFO/regular/symlink/directory append checks, per-thread TCP receive and bounded accept checks"
 done

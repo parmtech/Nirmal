@@ -42,6 +42,7 @@ hardware.nirmal	ਮੁੱਖ	exit	42
 fnptr.nirmal	ਮੁੱਖ	exit	42
 interrupt.nirmal	ਮੁੱਖ	exit	42
 c-layout.nirmal	ਮੁੱਖ	exit	42
+sizeof.nirmal	ਮੁੱਖ	exit	42
 alloc.nirmal	ਮੁੱਖ	exit	42
 register.nirmal	ਮੁੱਖ	exit	42
 thread.nirmal	ਮੁੱਖ	exit	42
@@ -65,3 +66,12 @@ quota.nirmal	ਮੁੱਖ	exit	42
 tail-call.nirmal	ਮੁੱਖ	exit	42
 mmio-mock.nirmal	ਮੁੱਖ	exit	42
 inline-asm.nirmal	ਮੁੱਖ	exit	42
+aggregate-fields.nirmal	ਮੁੱਖ	exit	42
+value-spawn.nirmal	ਮੁੱਖ	exit	42
+pair-spawn.nirmal	ਮੁੱਖ	exit	42
+box-spawn.nirmal	ਮੁੱਖ	exit	42
+box5-spawn.nirmal	ਮੁੱਖ	exit	42
+raw-aggregate-pointer.nirmal	ਮੁੱਖ	exit	42
+text-spawn.nirmal	ਮੁੱਖ	exit	42
+closure.nirmal	ਮੁੱਖ	exit	42
+closure2.nirmal	ਮੁੱਖ	exit	42

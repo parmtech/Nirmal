@@ -52,6 +52,25 @@ fn remap_ty(ty: Ty, structs: &[Ty], enums: &[Ty]) -> Ty {
     match ty {
         Ty::Struct(i) => structs.get(i as usize).copied().unwrap_or(Ty::Unit),
         Ty::Enum(i) => enums.get(i as usize).copied().unwrap_or(Ty::Unit),
+        // v0.12-36: a raw pointer to a plain ਬਣਤਰ carries the
+        // struct index in its packed code, so it must follow
+        // the same remap or a qualified *ਮੋਡ::ਬਿੰਦੂ would point
+        // at the wrong aggregate after linking. An unresolved
+        // placeholder maps to the Unit sentinel and fails
+        // checking, never a guessed aggregate.
+        other if other.is_raw() => match other.raw_inner() {
+            Some(Ty::Struct(i)) => match structs.get(i as usize) {
+                Some(Ty::Struct(pos)) => {
+                    if other.is_exclusive_ptr() {
+                        Ty::raw_exclusive(Ty::Struct(*pos)).unwrap_or(Ty::Unit)
+                    } else {
+                        Ty::raw_shared(Ty::Struct(*pos)).unwrap_or(Ty::Unit)
+                    }
+                }
+                _ => Ty::Unit,
+            },
+            _ => other,
+        },
         other => other,
     }
 }
@@ -851,6 +870,19 @@ impl State {
                 self.expr(caller, local, rhs)?;
             }
             Expr::Field(base, _) => self.expr(caller, local, base)?,
+            Expr::ClosurePair(worker, captures, _) => {
+                // Closure worker (v0.12-39, two captures
+                // v0.12-42) resolves in the caller's module
+                // exactly like a direct call; an imported
+                // worker stays bare and the checker rejects
+                // it (no qualified form).
+                if local.contains(worker.as_str()) {
+                    *worker = format!("{}::{worker}", self.names[caller]);
+                }
+                for capture in captures {
+                    self.expr(caller, local, capture)?;
+                }
+            }
         }
         Ok(())
     }
@@ -1219,16 +1251,70 @@ fn remap_function_tys(f: &mut Function, structs: &[Ty], enums: &[Ty]) {
             f.drop_for = Some(pos);
         }
     }
+    // Layout queries carry a type (v0.12-24), so their struct/
+    // enum index must follow the same remap as annotations;
+    // a qualified placeholder ਆਕਾਰ(ਮੋਡ::ਨਾਂ) resolves through
+    // the struct map exactly like a qualified type position.
+    fn walk_expr(expr: &mut Expr, structs: &[Ty], enums: &[Ty]) {
+        match expr {
+            Expr::LayoutSize(ty) | Expr::LayoutOffset(ty, _) => {
+                *ty = remap_ty(*ty, structs, enums)
+            }
+            Expr::Field(base, _) | Expr::Unary(_, base) => walk_expr(base, structs, enums),
+            Expr::Binary(_, lhs, rhs) => {
+                walk_expr(lhs, structs, enums);
+                walk_expr(rhs, structs, enums);
+            }
+            Expr::Index(_, index, _) => walk_expr(index, structs, enums),
+            Expr::Call(_, args, _) | Expr::QualifiedCall(_, _, args, _) => {
+                for arg in args {
+                    walk_expr(arg, structs, enums);
+                }
+            }
+            Expr::StructLit(_, inits) => {
+                for (_, value) in inits {
+                    walk_expr(value, structs, enums);
+                }
+            }
+            Expr::Variant(_, _, Some(payload)) => walk_expr(payload, structs, enums),
+            Expr::ClosurePair(_, captures, _) => {
+                for capture in captures {
+                    walk_expr(capture, structs, enums);
+                }
+            }
+            _ => {}
+        }
+    }
     fn walk(stmts: &mut [Stmt], structs: &[Ty], enums: &[Ty]) {
         for stmt in stmts {
             match stmt {
-                Stmt::Bind(_, _, Some(ty), _, _) => *ty = remap_ty(*ty, structs, enums),
-                Stmt::If(_, a, b) => {
+                Stmt::Bind(_, _, ty, expr, _) => {
+                    if let Some(ty) = ty {
+                        *ty = remap_ty(*ty, structs, enums);
+                    }
+                    walk_expr(expr, structs, enums);
+                }
+                Stmt::Assign(_, expr, _)
+                | Stmt::DerefAssign(_, expr)
+                | Stmt::Eval(expr)
+                | Stmt::FieldAssign(_, _, expr) => walk_expr(expr, structs, enums),
+                Stmt::Store(_, index, value, _) => {
+                    walk_expr(index, structs, enums);
+                    walk_expr(value, structs, enums);
+                }
+                Stmt::Return(Some(expr), _) => walk_expr(expr, structs, enums),
+                Stmt::If(cond, a, b) => {
+                    walk_expr(cond, structs, enums);
                     walk(a, structs, enums);
                     walk(b, structs, enums);
                 }
-                Stmt::While(_, body) | Stmt::Unsafe(body) => walk(body, structs, enums),
-                Stmt::Match(_, arms) => {
+                Stmt::While(cond, body) => {
+                    walk_expr(cond, structs, enums);
+                    walk(body, structs, enums);
+                }
+                Stmt::Unsafe(body) => walk(body, structs, enums),
+                Stmt::Match(scrutinee, arms) => {
+                    walk_expr(scrutinee, structs, enums);
                     for (_, _, body) in arms {
                         walk(body, structs, enums);
                     }
@@ -1374,6 +1460,88 @@ mod tests {
         .unwrap();
         assert!(
             crate::check::check_module(&m.functions, &m.storage, &m.structs, &m.enums).is_err()
+        );
+    }
+
+    #[test]
+    fn v01224_cross_module_sizeof() {
+        // ਆਕਾਰ/ਸਥਿਤੀ of a qualified imported plain struct:
+        // the placeholder index remaps through the linker to
+        // the defining declaration (field order, natural
+        // alignment: {ਕੁਦਰਤੀ੮, ਪੂਰਨ੬੪} is 16, b at 8).
+        let m = linked(&[
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n\
+             ਬਣਤਰ ਬਿੰਦੂ { a: ਕੁਦਰਤੀ੮, b: ਪੂਰਨ੬੪ }",
+            "ਮੋਡੀਊਲ ਪਰਖ; ਵਰਤ ਗਣਿਤ;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\
+                 ਜੇ ਆਕਾਰ(ਗਣਿਤ::ਬਿੰਦੂ) == 16 && ਸਥਿਤੀ(ਗਣਿਤ::ਬਿੰਦੂ, b) == 8 {\
+                     ਵਾਪਸ 42;\
+                 }\
+                 ਵਾਪਸ 1;\
+             }",
+        ])
+        .unwrap();
+        crate::check::check_module(&m.functions, &m.storage, &m.structs, &m.enums).unwrap();
+    }
+
+    #[test]
+    fn v01239_closure_in_module() {
+        // Literal inside a module: the lifted worker is
+        // renamed with its module and the pair construction
+        // resolves; an imported worker in pair form rejects.
+        let m = linked(&[
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n\
+             ਜਨਤਕ ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }\n\
+             ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; \
+             ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = \
+             ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜੋੜ(x, y); }; \
+             ਵਾਪਸ c(22); }",
+        ])
+        .unwrap();
+        crate::check::check_module(&m.functions, &m.storage, &m.structs, &m.enums).unwrap();
+        let bad = linked(&[
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n\
+             ਜਨਤਕ ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }",
+            "ਮੋਡੀਊਲ ਪਰਖ; ਵਰਤ ਗਣਿਤ;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜ, 20); \
+             ਵਾਪਸ c(22); }",
+        ])
+        .unwrap();
+        assert!(
+            crate::check::check_module(&bad.functions, &bad.storage, &bad.structs, &bad.enums)
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn v01242_closure_two_captures_in_module() {
+        // Two-capture literal inside a module: the lifted
+        // worker is renamed with its module and both
+        // captures resolve; an imported worker in pair
+        // form rejects.
+        let m = linked(&[
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n\
+             ਜਨਤਕ ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }\n\
+             ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; \
+             ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = \
+             ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜੋੜ(x + z, y); }; \
+             ਵਾਪਸ c(21); }",
+        ])
+        .unwrap();
+        crate::check::check_module(&m.functions, &m.storage, &m.structs, &m.enums).unwrap();
+        let bad = linked(&[
+            "ਮੋਡੀਊਲ ਗਣਿਤ;\n\
+             ਜਨਤਕ ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨, ਸ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ + ਸ; }",
+            "ਮੋਡੀਊਲ ਪਰਖ; ਵਰਤ ਗਣਿਤ;\n\
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+             ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜ, 20, 1); \
+             ਵਾਪਸ c(21); }",
+        ])
+        .unwrap();
+        assert!(
+            crate::check::check_module(&bad.functions, &bad.storage, &bad.structs, &bad.enums)
+                .is_err()
         );
     }
 }

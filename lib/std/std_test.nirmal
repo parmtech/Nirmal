@@ -57,5 +57,23 @@
     ਜੇ ਮਿਆਰੀ::ਹੁਕਮਚਲਾਓਮਿਆਰੀ("/nonexistent/nirmal-xyz", "") != -1 { ਵਾਪਸ 39; }
     ਜੇ ਮਿਆਰੀ::ਹੁਕਮਚਲਾਓਮਿਆਰੀ("", "") != -1 { ਵਾਪਸ 40; }
     ਜੇ ਮਿਆਰੀ::ਹੁਕਮਚਲਾਓਮਿਆਰੀ("true", "") != -1 { ਵਾਪਸ 41; }
+    // Multi-arg (v0.12-15): /bin/test exit codes prove argv
+    // boundaries with no shell. "a b" is one argument, so
+    // test "a b" = "a b" passes and test "a b" = "a" fails;
+    // a split or shell-joined form would not do both.
+    ਜੇ ਮਿਆਰੀ::ਹੁਕਮਚਲਾਓ੪ਮਿਆਰੀ("/bin/true", "", "", "", "") != 0 { ਵਾਪਸ 50; }
+    ਜੇ ਮਿਆਰੀ::ਹੁਕਮਚਲਾਓ੪ਮਿਆਰੀ("/bin/test", "a b", "=", "a b", "") != 0 { ਵਾਪਸ 51; }
+    ਜੇ ਮਿਆਰੀ::ਹੁਕਮਚਲਾਓ੪ਮਿਆਰੀ("/bin/test", "a b", "=", "a", "") != 1 { ਵਾਪਸ 52; }
+    // All four args used; metacharacters are plain data.
+    ਜੇ ਮਿਆਰੀ::ਹੁਕਮਚਲਾਓ੪ਮਿਆਰੀ("/bin/test", "!", "a;$(x)", "=", "b") != 0 { ਵਾਪਸ 53; }
+    ਜੇ ਮਿਆਰੀ::ਹੁਕਮਚਲਾਓ੪ਮਿਆਰੀ("/bin/test", "!", "a", "=", "a") != 1 { ਵਾਪਸ 54; }
+    // Gap (empty before non-empty) fails closed, no spawn:
+    // /bin/true would exit 0 if the gap were dropped/shifted.
+    ਜੇ ਮਿਆਰੀ::ਹੁਕਮਚਲਾਓ੪ਮਿਆਰੀ("/bin/true", "", "x", "", "") != -1 { ਵਾਪਸ 55; }
+    ਜੇ ਮਿਆਰੀ::ਹੁਕਮਚਲਾਓ੪ਮਿਆਰੀ("/bin/true", "x", "", "y", "") != -1 { ਵਾਪਸ 56; }
+    // Empty path, no PATH search, missing path: -1.
+    ਜੇ ਮਿਆਰੀ::ਹੁਕਮਚਲਾਓ੪ਮਿਆਰੀ("", "x", "", "", "") != -1 { ਵਾਪਸ 57; }
+    ਜੇ ਮਿਆਰੀ::ਹੁਕਮਚਲਾਓ੪ਮਿਆਰੀ("test", "a", "=", "a", "") != -1 { ਵਾਪਸ 58; }
+    ਜੇ ਮਿਆਰੀ::ਹੁਕਮਚਲਾਓ੪ਮਿਆਰੀ("/nonexistent/nirmal-xyz", "x", "y", "", "") != -1 { ਵਾਪਸ 59; }
     ਵਾਪਸ 42;
 }

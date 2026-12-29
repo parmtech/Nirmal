@@ -1,0 +1,32 @@
+// Multi-capture owned spawn (v0.12-27): ਸੌਂਪਚਲਾਓ੨(ਕੰਮ, a, b)
+// hands two owned ਪੂਰਨ੩੨ captures to the spawned thread by
+// value (alias ਮੁੱਲਚਲਾਓ੨), packed into the one pthread
+// argument word (a low 32 bits, b high 32 bits) and
+// unpacked by a generated trampoline. Captures are runtime
+// values at the i32 extremes, in both positions, so a
+// swapped or sign-mangled packing changes the cells:
+// cell0 = 2147483647 + (-2147483647) = 0,
+// cell1 = -2147483648 + 2147483647 = -1.
+// Nothing borrowed crosses; shared storage stays atomic.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜੋੜਾ: [ਪੂਰਨ੩੨; 2];
+ਕੰਮ ਜੋੜੋ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {
+    ਪਰਮਾਣੂਵਧਾਓ(ਜੋੜਾ[0], a, ਕ੍ਰਮਬੱਧ);
+    ਪਰਮਾਣੂਵਧਾਓ(ਜੋੜਾ[1], b, ਕ੍ਰਮਬੱਧ);
+}
+ਕੰਮ ਵਾਪਸੀ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ a + b;
+}
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ ਵੱਡਾ = 2147483647;
+    ਬਦਲ ਛੋਟਾ = 0 - 2147483647 - 1;
+    ਰੱਖ h1 = ਸੌਂਪਚਲਾਓ੨(ਜੋੜੋ, ਵੱਡਾ, ਛੋਟਾ);
+    ਰੱਖ h2 = ਮੁੱਲਚਲਾਓ੨(ਜੋੜੋ, 0 - ਵੱਡਾ, ਵੱਡਾ);
+    ਰੱਖ h3 = ਸੌਂਪਚਲਾਓ੨(ਵਾਪਸੀ, 20, 22);
+    ਜੇ ਵਾਪਸੀ(1, 2) != 3 { ਵਾਪਸ 1; }
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(h1) != 0 { ਵਾਪਸ 2; }
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 3; }
+    ਜੇ ਧਾਗਾਉਡੀਕੋ(h3) != 0 { ਵਾਪਸ 4; }
+    ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਜੋੜਾ[0], ਗ੍ਰਹਿਣ) != 0 { ਵਾਪਸ 5; }
+    ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਜੋੜਾ[1], ਗ੍ਰਹਿਣ) != 0 - 1 { ਵਾਪਸ 6; }
+    ਵਾਪਸ 42;
+}

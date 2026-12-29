@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Static checks for the single-module integer, bool, text and unit subset.
-use crate::parser::{valid_storage_name, EnumDecl, Expr, Function, Stmt, Storage, StructDecl, Ty};
+use crate::parser::{
+    layout_info, struct_layout_info, valid_storage_name, EnumDecl, Expr, Function, Stmt, Storage,
+    StructDecl, Ty,
+};
 use std::collections::HashMap;
 
 /// Bound the total data reserved for zeroed arrays to 256 KiB per module.
@@ -37,6 +40,17 @@ pub(crate) enum Builtin {
     RandomByte,
     Pid,
     ProcessRun,
+    ProcessRun4,
+    // Networking loopback hooks (v0.12-13, spellings
+    // PROPOSED): TCP on 127.0.0.1 only, fail-closed.
+    NetListen,
+    NetPort,
+    NetAccept,
+    NetConnect,
+    NetSend,
+    NetRecv,
+    NetByte,
+    NetClose,
 }
 
 /// The checker and code generator must agree on which calls are intrinsic.
@@ -88,6 +102,15 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
         // ਬੇਤਰਤੀਬਬਾਈਟ() 0..255 or -1, ਪ੍ਰਕਿਰਿਆਪਛਾਣ() pid,
         // ਹੁਕਮਚਲਾਓ(path, arg) exit 0..255, -1 spawn failure,
         // -2 signalled. No shell, no PATH search: fail closed.
+        // ਹੁਕਮਚਲਾਓ੪(path, arg1, arg2, arg3, arg4) (v0.12-15,
+        // spelling PROPOSED) is the bounded multi-arg form:
+        // up to four argv entries after argv[0]=path, each a
+        // separate text view (boundaries preserved, never
+        // split or shell-joined). Trailing empty args are
+        // absent; an empty arg before a non-empty one is a
+        // gap and fails closed (-1, no spawn), so an empty
+        // argv entry cannot be passed (same limit as the
+        // one-arg form). No variadic form in this subset.
         "ਵਾਤਾਵਰਨ" | "ਮਾਹੌਲ" if !declared => Some(Builtin::EnvGet),
         "ਵਾਤਾਵਰਨਹੈ" | "ਮਾਹੌਲਹੈ" if !declared => Some(Builtin::EnvHas),
         "ਸਮਾਂ" | "ਵਕਤ" if !declared => Some(Builtin::TimeUnix),
@@ -96,6 +119,27 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
         "ਬੇਤਰਤੀਬਬਾਈਟ" | "ਅਚਾਨਕਬਾਈਟ" if !declared => Some(Builtin::RandomByte),
         "ਪ੍ਰਕਿਰਿਆਪਛਾਣ" | "ਪ੍ਰਕਿਰਿਆਨੰਬਰ" if !declared => Some(Builtin::Pid),
         "ਹੁਕਮਚਲਾਓ" | "ਹੁਕਮਚਲਾ" if !declared => Some(Builtin::ProcessRun),
+        "ਹੁਕਮਚਲਾਓ੪" | "ਹੁਕਮਚਲਾ੪" if !declared => Some(Builtin::ProcessRun4),
+        // Networking loopback hooks (spellings PROPOSED,
+        // canonical + alias): ਜਾਲਸੁਣੋ(port) listener fd or
+        // -1 (port 0 = ephemeral, 127.0.0.1 only),
+        // ਜਾਲਪੋਰਟ(fd) bound port or -1, ਜਾਲਮੰਨੋ(fd,
+        // timeout_ms) connection fd or -1, ਜਾਲਜੁੜੋ(port,
+        // timeout_ms) fd or -1, ਜਾਲਭੇਜੋ(fd, text,
+        // timeout_ms) bytes sent or -1, ਜਾਲਲਓ(fd, max,
+        // timeout_ms) bytes received, 0 on EOF, -1 on
+        // timeout/error, ਜਾਲਬਾਈਟ(i) byte of the last
+        // receive or -1, ਜਾਲਬੰਦਕਰੋ(fd) 0 or -1. Invalid
+        // fd/port/length/timeout is an explicit -1, never
+        // a trap or a silent fallback (docs/NET-LIB.md).
+        "ਜਾਲਸੁਣੋ" | "ਜਾਲਸੁਣ" if !declared => Some(Builtin::NetListen),
+        "ਜਾਲਪੋਰਟ" | "ਜਾਲਨੰਬਰ" if !declared => Some(Builtin::NetPort),
+        "ਜਾਲਮੰਨੋ" | "ਜਾਲਕਬੂਲੋ" if !declared => Some(Builtin::NetAccept),
+        "ਜਾਲਜੁੜੋ" | "ਜਾਲਜੋੜੋ" if !declared => Some(Builtin::NetConnect),
+        "ਜਾਲਭੇਜੋ" | "ਜਾਲਘੱਲੋ" if !declared => Some(Builtin::NetSend),
+        "ਜਾਲਲਓ" | "ਜਾਲਪੜ੍ਹੋ" if !declared => Some(Builtin::NetRecv),
+        "ਜਾਲਬਾਈਟ" | "ਜਾਲਬਾਈਟਲਓ" if !declared => Some(Builtin::NetByte),
+        "ਜਾਲਬੰਦਕਰੋ" | "ਜਾਲਬੰਦ" if !declared => Some(Builtin::NetClose),
         _ => None,
     }
 }
@@ -106,7 +150,10 @@ pub(crate) fn builtin(name: &str, args: &[Ty], declared: bool) -> Option<Builtin
 /// alias layer. The target type comes from context (annotation,
 /// assignment, return, argument, operand) and is never guessed: without
 /// context the call is rejected. Failure traps, like safe overflow,
-/// until ਨਤੀਜਾ (Result, v0.5) can carry it as a value.
+/// until ਨਤੀਜਾ (Result, v0.5) can carry it as a value. v0.12-38 adds
+/// the pointer form: exclusive raw pointer <-> exclusive raw
+/// pointer and exclusive raw pointer <-> ਕੁਦਰਤੀਆਕਾਰ, unsafe-only
+/// (see pointer_cast_allowed); every other pointer pair rejects.
 pub(crate) fn is_checked_conversion(name: &str) -> bool {
     matches!(name, "ਜਾਂਚਬਦਲੀ" | "ਪਰਖਬਦਲੀ")
 }
@@ -163,6 +210,147 @@ pub(crate) fn is_join(name: &str) -> bool {
     matches!(name, "ਧਾਗਾਉਡੀਕੋ" | "ਧਾਗਾਉਡੀਕ")
 }
 
+/// Owned-capture spawn (v0.12-22), spellings PROPOSED:
+/// ਸੌਂਪਚਲਾਓ(ਕੰਮ, value) spawns ਕੰਮ(ਪੂਰਨ੩੨) handing it one
+/// owned ਪੂਰਨ੩੨ capture by value (alias ਮੁੱਲਚਲਾਓ). The value
+/// is evaluated in the spawner and rides the pthread argument
+/// register, exactly like a partition id but a runtime value:
+/// no allocation, no borrow, nothing shared, so no borrowed
+/// local can race. Only a Copy scalar crosses; text/ref/raw/
+/// struct/droppable captures stay rejected (fail closed).
+/// A value-spawned function may not also be partition-spawned:
+/// the masked-partition proof assumes literal distinct ids,
+/// which an arbitrary runtime value cannot promise.
+///
+/// Multi-capture form (v0.12-27), spellings PROPOSED:
+/// ਸੌਂਪਚਲਾਓ੨(ਕੰਮ, a, b) (alias ਮੁੱਲਚਲਾਓ੨) spawns
+/// ਕੰਮ(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) handing it two owned ਪੂਰਨ੩੨
+/// captures by value. The digit suffix follows the
+/// ਹੁਕਮਚਲਾਓ੪ precedent (v0.12-15): a bounded wider form
+/// gets its own spelling, so the one-capture arity and
+/// worker-shape rejections above stay exact and a call
+/// site says how many captures cross. Both captures are
+/// evaluated in the spawner (left to right) and packed
+/// into the one pthread argument word (a in the low 32
+/// bits, b in the high 32 bits, bit-exact); a generated
+/// trampoline unpacks them into the worker's two
+/// parameters. Still no allocation and nothing borrowed
+/// crosses; every other capture kind stays rejected.
+///
+/// Three- and four-capture forms (v0.12-32), spellings
+/// PROPOSED: ਸੌਂਪਚਲਾਓ੩(ਕੰਮ, a, b, c) (alias ਮੁੱਲਚਲਾਓ੩)
+/// and ਸੌਂਪਚਲਾਓ੪(ਕੰਮ, a, b, c, d) (alias ਮੁੱਲਚਲਾਓ੪)
+/// spawn ਕੰਮ(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨[, ਪੂਰਨ੩੨])
+/// handing it three/four owned ਪੂਰਨ੩੨ captures by value,
+/// same digit-suffix precedent. Three/four i32 captures
+/// (96/128 bits) cannot ride the one 64-bit pthread
+/// argument word, so they are heap-boxed: evaluated in
+/// the spawner (left to right), stored into one fresh
+/// malloc box (12/16 bytes) whose pointer is the pthread
+/// argument; the generated trampoline loads the captures,
+/// frees the box exactly once, then calls the worker —
+/// so the box is freed exactly once whether or not the
+/// handle is ever joined, and nothing borrowed crosses.
+/// Allocation failure traps before any spawn and
+/// pthread_create failure frees the box then traps, like
+/// plain spawn's creation-failure trap; no silent dead
+/// handle, no leaked or double-freed box. Every other
+/// capture kind (text/ref/raw/struct/droppable/bool) and
+/// every other arity stays rejected (fail closed);
+/// closures and owned ref transfer are NOT claimed.
+///
+/// Five- and six-capture forms (v0.12-46), spellings
+/// PROPOSED: ਸੌਂਪਚਲਾਓ੫(ਕੰਮ, a, b, c, d, e) (alias
+/// ਮੁੱਲਚਲਾਓ੫) and ਸੌਂਪਚਲਾਓ੬(ਕੰਮ, a, b, c, d, e, f)
+/// (alias ਮੁੱਲਚਲਾਓ੬) spawn ਕੰਮ with five/six ਪੂਰਨ੩੨
+/// parameters, handing it five/six owned ਪੂਰਨ੩੨
+/// captures by value, same digit-suffix precedent and
+/// same heap-box mechanism as v0.12-32: evaluated in
+/// the spawner (left to right), stored into one fresh
+/// malloc box (20/24 bytes, consecutive i32 slots)
+/// whose pointer is the pthread argument; the
+/// generated trampoline loads the captures, frees the
+/// box exactly once, then calls the worker — freed
+/// exactly once whether or not the handle is ever
+/// joined, nothing borrowed crosses. Allocation
+/// failure traps before any spawn and pthread_create
+/// failure frees the box then traps, exactly as
+/// v0.12-32. Bounded at six: seven or more captures,
+/// every other capture kind (text/ref/raw/struct/
+/// droppable/bool) and every other arity stay
+/// rejected (fail closed); closures and owned ref
+/// transfer are NOT claimed.
+///
+/// Owned text capture form (v0.12-37), spellings
+/// PROPOSED: ਸੌਂਪਚਲਾਓਲਿਖਤ(ਕੰਮ, text) (alias
+/// ਮੁੱਲਚਲਾਓਲਿਖਤ) spawns ਕੰਮ(ਲਿਖਤ) handing it one owned
+/// copy of the text bytes. The spawner evaluates the
+/// ਲਿਖਤ view, copies its bytes into one fresh malloc
+/// box (i32 byte length at offset 0, bytes at offset
+/// 8) and passes the box pointer as the pthread
+/// argument; the generated trampoline builds a ਲਿਖਤ
+/// view over the box bytes, calls the worker, and
+/// frees the box exactly once after the worker returns
+/// (unlike the i32 box, whose captures are loaded out
+/// before the call) — so the view is valid for the
+/// whole worker call whether or not the handle is
+/// ever joined, and the spawner's own bytes are never
+/// shared with the thread. Allocation failure traps
+/// before any spawn; pthread_create failure frees the
+/// box then traps. A ਲਿਖਤ view can in general escape
+/// (returned, stored in text storage or a struct
+/// field), so the checker fails closed on escape: the
+/// worker must return ਖਾਲੀ/ਪੂਰਨ੩੨, and neither it nor
+/// any local function it transitively calls (destructor
+/// bodies included) may write storage, write through
+/// a dereference, or call an extern/unknown/indirect
+/// target whose body could retain the view. Atomic
+/// storage ops stay allowed (they copy scalar data
+/// out); a nested text spawn copies again. Closures
+/// are NOT claimed.
+pub(crate) fn is_value_spawn(name: &str) -> bool {
+    matches!(
+        name,
+        "ਸੌਂਪਚਲਾਓ"
+            | "ਮੁੱਲਚਲਾਓ"
+            | "ਸੌਂਪਚਲਾਓ੨"
+            | "ਮੁੱਲਚਲਾਓ੨"
+            | "ਸੌਂਪਚਲਾਓ੩"
+            | "ਮੁੱਲਚਲਾਓ੩"
+            | "ਸੌਂਪਚਲਾਓ੪"
+            | "ਮੁੱਲਚਲਾਓ੪"
+            | "ਸੌਂਪਚਲਾਓ੫"
+            | "ਮੁੱਲਚਲਾਓ੫"
+            | "ਸੌਂਪਚਲਾਓ੬"
+            | "ਮੁੱਲਚਲਾਓ੬"
+            | "ਸੌਂਪਚਲਾਓਲਿਖਤ"
+            | "ਮੁੱਲਚਲਾਓਲਿਖਤ"
+    )
+}
+/// Two-capture spelling of the value spawn above.
+pub(crate) fn is_pair_spawn(name: &str) -> bool {
+    matches!(name, "ਸੌਂਪਚਲਾਓ੨" | "ਮੁੱਲਚਲਾਓ੨")
+}
+/// Owned-text-capture spelling of the value spawn
+/// above (v0.12-37): one ਲਿਖਤ capture, heap-boxed.
+pub(crate) fn is_text_spawn(name: &str) -> bool {
+    matches!(name, "ਸੌਂਪਚਲਾਓਲਿਖਤ" | "ਮੁੱਲਚਲਾਓਲਿਖਤ")
+}
+/// Capture count a value-spawn spelling hands over
+/// (1/2 register-packed, 3/4 heap-boxed v0.12-32,
+/// 5/6 heap-boxed v0.12-46).
+/// Callers check is_value_spawn first.
+pub(crate) fn value_spawn_captures(name: &str) -> usize {
+    match name {
+        "ਸੌਂਪਚਲਾਓ੨" | "ਮੁੱਲਚਲਾਓ੨" => 2,
+        "ਸੌਂਪਚਲਾਓ੩" | "ਮੁੱਲਚਲਾਓ੩" => 3,
+        "ਸੌਂਪਚਲਾਓ੪" | "ਮੁੱਲਚਲਾਓ੪" => 4,
+        "ਸੌਂਪਚਲਾਓ੫" | "ਮੁੱਲਚਲਾਓ੫" => 5,
+        "ਸੌਂਪਚਲਾਓ੬" | "ਮੁੱਲਚਲਾਓ੬" => 6,
+        _ => 1,
+    }
+}
+
 /// Partitioned ownership (E33 gap), spellings PROPOSED:
 /// ਵੰਡਚਲਾਓ(ਕੰਮ, id) spawns ਕੰਮ(ਪੂਰਨ੩੨) with a literal partition
 /// id; ids are distinct per function (checked module-wide) and
@@ -207,6 +395,498 @@ pub(crate) fn is_lock_release(name: &str) -> bool {
 }
 pub(crate) fn is_lock_op(name: &str) -> bool {
     is_lock_acquire(name) || is_lock_try(name) || is_lock_release(name)
+}
+
+/// Bare target names of value spawns in a module (v0.12-22),
+/// for the partition-mixing rejection in check_module. The
+/// walk mirrors partitioned_spawns; shape errors are left to
+/// the per-call checker, this only collects names.
+pub(crate) fn value_spawn_targets(functions: &[Function]) -> Vec<String> {
+    fn walk(expr: &Expr, shadowed: &[&str], out: &mut Vec<String>) {
+        match expr {
+            Expr::Call(name, args, _) => {
+                if is_value_spawn(name) && !shadowed.contains(&name.as_str()) {
+                    if let Some(Expr::Name(t, _)) = args.first() {
+                        out.push(t.clone());
+                    }
+                }
+                for a in args {
+                    walk(a, shadowed, out);
+                }
+            }
+            Expr::Index(_, i, _) => walk(i, shadowed, out),
+            Expr::Unary(_, a) => walk(a, shadowed, out),
+            Expr::Binary(_, l, r) => {
+                walk(l, shadowed, out);
+                walk(r, shadowed, out);
+            }
+            Expr::Variant(_, _, payload) => {
+                if let Some(e) = payload {
+                    walk(e, shadowed, out);
+                }
+            }
+            Expr::StructLit(_, inits) => {
+                for (_, e) in inits {
+                    walk(e, shadowed, out);
+                }
+            }
+            Expr::Field(base, _) => walk(base, shadowed, out),
+            Expr::ClosurePair(_, captures, _) => {
+                for capture in captures {
+                    walk(capture, shadowed, out);
+                }
+            }
+            Expr::QualifiedCall(_, _, args, _) => {
+                for a in args {
+                    walk(a, shadowed, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    fn walk_stmt(stmt: &Stmt, shadowed: &[&str], out: &mut Vec<String>) {
+        match stmt {
+            Stmt::Bind(_, _, _, e, _) | Stmt::Eval(e) => walk(e, shadowed, out),
+            Stmt::Assign(_, e, _) => walk(e, shadowed, out),
+            Stmt::Store(_, i, v, _) => {
+                walk(i, shadowed, out);
+                walk(v, shadowed, out);
+            }
+            Stmt::DerefAssign(_, v) => walk(v, shadowed, out),
+            Stmt::FieldAssign(_, _, v) => walk(v, shadowed, out),
+            Stmt::Return(e, _) => {
+                if let Some(e) = e {
+                    walk(e, shadowed, out);
+                }
+            }
+            Stmt::If(c, t, e) => {
+                walk(c, shadowed, out);
+                for s in t.iter().chain(e) {
+                    walk_stmt(s, shadowed, out);
+                }
+            }
+            Stmt::While(c, body) => {
+                walk(c, shadowed, out);
+                for s in body {
+                    walk_stmt(s, shadowed, out);
+                }
+            }
+            Stmt::Match(scrut, arms) => {
+                walk(scrut, shadowed, out);
+                for (_, _, body) in arms {
+                    for s in body {
+                        walk_stmt(s, shadowed, out);
+                    }
+                }
+            }
+            Stmt::Unsafe(body) => {
+                for s in body {
+                    walk_stmt(s, shadowed, out);
+                }
+            }
+            Stmt::Break | Stmt::Continue => {}
+        }
+    }
+    // A user function with a builtin's name wins over that
+    // builtin (lock-op precedent); its calls are not value
+    // spawns. Shadowing is per spelling: defining
+    // ਸੌਂਪਚਲਾਓ does not shadow ਸੌਂਪਚਲਾਓ੨ (v0.12-27), so
+    // partition mixing through the other spelling is
+    // still caught.
+    let shadowed: Vec<&str> = functions
+        .iter()
+        .map(|f| f.name.rsplit("::").next().unwrap_or(&f.name))
+        .filter(|name| is_value_spawn(name))
+        .collect();
+    let mut out = Vec::new();
+    for f in functions {
+        for stmt in &f.body {
+            walk_stmt(stmt, &shadowed, &mut out);
+        }
+    }
+    out
+}
+
+/// Escape scan for the owned-text spawn worker
+/// (v0.12-37). The trampoline frees the text box as
+/// soon as the worker returns, so the ਲਿਖਤ view it
+/// receives must not outlive the call. A view can
+/// escape by being returned (the worker shape already
+/// requires ਖਾਲੀ/ਪੂਰਨ੩੨), stored into storage, written
+/// through a dereference, or handed to a body the
+/// checker cannot see (extern/unknown/indirect call)
+/// that might retain it. Fail closed: walk the worker
+/// and every local function it transitively calls —
+/// ਸਫਾਈ destructor bodies of droppable structs it
+/// constructs included — and reject any storage write,
+/// dereference write, interrupt/extern callee, or call
+/// that resolves to neither a checked local function
+/// nor a known intrinsic. Intrinsics copy data out
+/// synchronously (atomics, IO, nested spawns copy
+/// again); none retains a view.
+fn text_worker_no_escape(
+    signatures: &HashMap<&str, &Function>,
+    structs: &[StructDecl],
+    worker: &Function,
+    span: usize,
+) -> Result<(), String> {
+    fn intrinsic(name: &str) -> bool {
+        is_spawn(name)
+            || is_join(name)
+            || is_value_spawn(name)
+            || is_partition_spawn(name)
+            || is_prefetch(name)
+            || is_spin_hint(name)
+            || is_lock_op(name)
+            || is_alloc(name)
+            || is_quota_alloc(name)
+            || is_free(name)
+            || is_dma_transfer(name)
+            || is_dma_complete(name)
+            || is_checked_conversion(name)
+            || minmax(name).is_some()
+            || hardware(name).is_some()
+            || builtin(name, &[], false).is_some()
+    }
+    struct Scan<'a> {
+        signatures: &'a HashMap<&'a str, &'a Function>,
+        structs: &'a [StructDecl],
+        worker: &'a str,
+        span: usize,
+        seen: Vec<&'a str>,
+        current: Vec<&'a str>,
+    }
+    impl<'a> Scan<'a> {
+        fn err(&self, what: String) -> String {
+            format!(
+                "text-spawned function '{}' {what}: the owned ਲਿਖਤ view is freed when the worker returns and must not escape (v0.12-37) at byte {}",
+                self.worker, self.span
+            )
+        }
+        fn visit(&mut self, f: &'a Function) -> Result<(), String> {
+            if self.seen.contains(&f.name.as_str()) {
+                return Ok(());
+            }
+            self.seen.push(f.name.as_str());
+            self.current.push(f.name.as_str());
+            let mut result = Ok(());
+            for stmt in &f.body {
+                result = self.stmt(stmt);
+                if result.is_err() {
+                    break;
+                }
+            }
+            self.current.pop();
+            result
+        }
+        fn callee(&mut self, name: &str) -> Result<(), String> {
+            // Bare names resolve in the caller's module,
+            // exactly as at ordinary call sites.
+            let qualified = self
+                .current
+                .last()
+                .copied()
+                .unwrap_or(self.worker)
+                .rsplit_once("::")
+                .map(|(module, _)| format!("{module}::{name}"));
+            let found = self.signatures.get(name).copied().or_else(|| {
+                qualified
+                    .as_deref()
+                    .and_then(|q| self.signatures.get(q).copied())
+            });
+            match found {
+                Some(f) if f.extern_decl => Err(self.err(format!(
+                    "calls extern declaration '{}', whose body could retain the view",
+                    f.name
+                ))),
+                Some(f) if f.interrupt => Err(self.err(format!(
+                    "calls interrupt handler '{}'",
+                    f.name
+                ))),
+                Some(f) => self.visit(f),
+                None if intrinsic(name) => Ok(()),
+                None => Err(self.err(format!(
+                    "calls unknown or indirect target '{name}', whose body could retain the view"
+                ))),
+            }
+        }
+        fn expr(&mut self, expr: &Expr) -> Result<(), String> {
+            match expr {
+                Expr::Call(name, args, _) => {
+                    for a in args {
+                        self.expr(a)?;
+                    }
+                    self.callee(name)
+                }
+                Expr::QualifiedCall(module, name, args, _) => {
+                    for a in args {
+                        self.expr(a)?;
+                    }
+                    let qualified = format!("{module}::{name}");
+                    match self.signatures.get(qualified.as_str()).copied() {
+                        Some(f) if !f.extern_decl && !f.interrupt => self.visit(f),
+                        _ => Err(self.err(format!(
+                            "calls qualified target '{qualified}', whose body could retain the view"
+                        ))),
+                    }
+                }
+                Expr::StructLit(name, inits) => {
+                    for (_, e) in inits {
+                        self.expr(e)?;
+                    }
+                    // A droppable owner runs its ਸਫਾਈ
+                    // destructor at scope exit, still
+                    // inside the worker call; scan it too.
+                    if let Some((index, _)) = self
+                        .structs
+                        .iter()
+                        .enumerate()
+                        .find(|(_, d)| &d.name == name && d.has_drop)
+                    {
+                        let drop_fn = self
+                            .signatures
+                            .values()
+                            .find(|f| f.drop_for == Some(index as u8))
+                            .copied();
+                        match drop_fn {
+                            Some(f) => self.visit(f)?,
+                            None => {
+                                return Err(self.err(format!(
+                                    "constructs droppable struct '{name}' with no checked destructor"
+                                )))
+                            }
+                        }
+                    }
+                    Ok(())
+                }
+                Expr::Index(_, i, _) => self.expr(i),
+                Expr::Unary(_, a) => self.expr(a),
+                Expr::Binary(_, l, r) => {
+                    self.expr(l)?;
+                    self.expr(r)
+                }
+                Expr::Variant(_, _, payload) => match payload {
+                    Some(e) => self.expr(e),
+                    None => Ok(()),
+                },
+                Expr::Field(base, _) => self.expr(base),
+                Expr::ClosurePair(_, captures, _) => {
+                    for capture in captures {
+                        self.expr(capture)?;
+                    }
+                    Ok(())
+                }
+                _ => Ok(()),
+            }
+        }
+        fn stmt(&mut self, stmt: &Stmt) -> Result<(), String> {
+            match stmt {
+                Stmt::Store(name, i, v, _) => {
+                    let _ = (i, v);
+                    Err(self.err(format!(
+                        "writes storage '{name}' (transitively), where the view could outlive the box"
+                    )))
+                }
+                Stmt::DerefAssign(name, _) => Err(self.err(format!(
+                    "writes through dereference '*{name}' (transitively), where the view could outlive the box"
+                ))),
+                Stmt::Bind(_, _, _, e, _) | Stmt::Eval(e) => self.expr(e),
+                Stmt::Assign(_, e, _) => self.expr(e),
+                Stmt::FieldAssign(_, _, v) => self.expr(v),
+                Stmt::Return(e, _) => match e {
+                    Some(e) => self.expr(e),
+                    None => Ok(()),
+                },
+                Stmt::If(c, t, e) => {
+                    self.expr(c)?;
+                    for s in t.iter().chain(e) {
+                        self.stmt(s)?;
+                    }
+                    Ok(())
+                }
+                Stmt::While(c, body) => {
+                    self.expr(c)?;
+                    for s in body {
+                        self.stmt(s)?;
+                    }
+                    Ok(())
+                }
+                Stmt::Match(scrut, arms) => {
+                    self.expr(scrut)?;
+                    for (_, _, body) in arms {
+                        for s in body {
+                            self.stmt(s)?;
+                        }
+                    }
+                    Ok(())
+                }
+                Stmt::Unsafe(body) => {
+                    for s in body {
+                        self.stmt(s)?;
+                    }
+                    Ok(())
+                }
+                Stmt::Break | Stmt::Continue => Ok(()),
+            }
+        }
+    }
+    let mut scan = Scan {
+        signatures,
+        structs,
+        worker: &worker.name,
+        span,
+        seen: Vec::new(),
+        current: Vec::new(),
+    };
+    scan.visit(worker)
+}
+
+/// Module-level escape pre-scan (v0.12-37): run the
+/// no-escape scan for every shape-valid text-spawn
+/// worker before per-body checking, so an escaping
+/// worker is reported as an escape even when the
+/// threaded-storage rule would also reject its storage
+/// write. Shape/arity/namesake errors stay with the
+/// per-call checker; this only scans workers that
+/// already have the exact (ਲਿਖਤ) -> ਖਾਲੀ/ਪੂਰਨ੩੨ shape.
+fn text_spawn_escape_check(
+    functions: &[Function],
+    signatures: &HashMap<&str, &Function>,
+    structs: &[StructDecl],
+) -> Result<(), String> {
+    fn walk_expr(
+        expr: &Expr,
+        caller: &str,
+        shadowed: &[&str],
+        signatures: &HashMap<&str, &Function>,
+        structs: &[StructDecl],
+    ) -> Result<(), String> {
+        match expr {
+            Expr::Call(name, args, span) => {
+                if is_text_spawn(name) && !shadowed.contains(&name.as_str()) {
+                    if let Some(Expr::Name(target, _)) = args.first() {
+                        let qualified = caller
+                            .rsplit_once("::")
+                            .map(|(module, _)| format!("{module}::{target}"));
+                        let worker = signatures.get(target.as_str()).copied().or_else(|| {
+                            qualified
+                                .as_deref()
+                                .and_then(|q| signatures.get(q).copied())
+                        });
+                        if let Some(f) = worker {
+                            if !f.extern_decl
+                                && !f.interrupt
+                                && f.params.len() == 1
+                                && f.params[0].1 == Ty::Text
+                                && matches!(f.result, Ty::Unit | Ty::I32)
+                            {
+                                text_worker_no_escape(signatures, structs, f, *span)?;
+                            }
+                        }
+                    }
+                }
+                for a in args {
+                    walk_expr(a, caller, shadowed, signatures, structs)?;
+                }
+                Ok(())
+            }
+            Expr::Index(_, i, _) => walk_expr(i, caller, shadowed, signatures, structs),
+            Expr::Unary(_, a) => walk_expr(a, caller, shadowed, signatures, structs),
+            Expr::Binary(_, l, r) => {
+                walk_expr(l, caller, shadowed, signatures, structs)?;
+                walk_expr(r, caller, shadowed, signatures, structs)
+            }
+            Expr::Variant(_, _, payload) => match payload {
+                Some(e) => walk_expr(e, caller, shadowed, signatures, structs),
+                None => Ok(()),
+            },
+            Expr::StructLit(_, inits) => {
+                for (_, e) in inits {
+                    walk_expr(e, caller, shadowed, signatures, structs)?;
+                }
+                Ok(())
+            }
+            Expr::Field(base, _) => walk_expr(base, caller, shadowed, signatures, structs),
+            Expr::ClosurePair(_, captures, _) => {
+                for capture in captures {
+                    walk_expr(capture, caller, shadowed, signatures, structs)?;
+                }
+                Ok(())
+            }
+            Expr::QualifiedCall(_, _, args, _) => {
+                for a in args {
+                    walk_expr(a, caller, shadowed, signatures, structs)?;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+    fn walk_stmt(
+        stmt: &Stmt,
+        caller: &str,
+        shadowed: &[&str],
+        signatures: &HashMap<&str, &Function>,
+        structs: &[StructDecl],
+    ) -> Result<(), String> {
+        match stmt {
+            Stmt::Bind(_, _, _, e, _) | Stmt::Eval(e) => {
+                walk_expr(e, caller, shadowed, signatures, structs)
+            }
+            Stmt::Assign(_, e, _) => walk_expr(e, caller, shadowed, signatures, structs),
+            Stmt::Store(_, i, v, _) => {
+                walk_expr(i, caller, shadowed, signatures, structs)?;
+                walk_expr(v, caller, shadowed, signatures, structs)
+            }
+            Stmt::DerefAssign(_, v) => walk_expr(v, caller, shadowed, signatures, structs),
+            Stmt::FieldAssign(_, _, v) => walk_expr(v, caller, shadowed, signatures, structs),
+            Stmt::Return(e, _) => match e {
+                Some(e) => walk_expr(e, caller, shadowed, signatures, structs),
+                None => Ok(()),
+            },
+            Stmt::If(c, t, e) => {
+                walk_expr(c, caller, shadowed, signatures, structs)?;
+                for s in t.iter().chain(e) {
+                    walk_stmt(s, caller, shadowed, signatures, structs)?;
+                }
+                Ok(())
+            }
+            Stmt::While(c, body) => {
+                walk_expr(c, caller, shadowed, signatures, structs)?;
+                for s in body {
+                    walk_stmt(s, caller, shadowed, signatures, structs)?;
+                }
+                Ok(())
+            }
+            Stmt::Match(scrut, arms) => {
+                walk_expr(scrut, caller, shadowed, signatures, structs)?;
+                for (_, _, body) in arms {
+                    for s in body {
+                        walk_stmt(s, caller, shadowed, signatures, structs)?;
+                    }
+                }
+                Ok(())
+            }
+            Stmt::Unsafe(body) => {
+                for s in body {
+                    walk_stmt(s, caller, shadowed, signatures, structs)?;
+                }
+                Ok(())
+            }
+            Stmt::Break | Stmt::Continue => Ok(()),
+        }
+    }
+    let shadowed: Vec<&str> = functions
+        .iter()
+        .map(|f| f.name.rsplit("::").next().unwrap_or(&f.name))
+        .filter(|name| is_text_spawn(name))
+        .collect();
+    for f in functions {
+        for stmt in &f.body {
+            walk_stmt(stmt, &f.name, &shadowed, signatures, structs)?;
+        }
+    }
+    Ok(())
 }
 
 /// Partitioned spawns in a module: function name -> literal ids.
@@ -255,6 +935,12 @@ pub(crate) fn partitioned_spawns(
                 Ok(())
             }
             Expr::Field(base, _) => walk(base, out),
+            Expr::ClosurePair(_, captures, _) => {
+                for capture in captures {
+                    walk(capture, out)?;
+                }
+                Ok(())
+            }
             Expr::QualifiedCall(_, _, args, _) => {
                 for a in args {
                     walk(a, out)?;
@@ -350,7 +1036,10 @@ pub(crate) fn is_dma_complete(name: &str) -> bool {
 fn expr_spawns(expr: &Expr) -> bool {
     match expr {
         Expr::Call(name, args, _) => {
-            is_spawn(name) || is_partition_spawn(name) || args.iter().any(expr_spawns)
+            is_spawn(name)
+                || is_partition_spawn(name)
+                || is_value_spawn(name)
+                || args.iter().any(expr_spawns)
         }
         Expr::Index(_, index, _) => expr_spawns(index),
         Expr::Unary(_, arg) => expr_spawns(arg),
@@ -358,6 +1047,7 @@ fn expr_spawns(expr: &Expr) -> bool {
         Expr::Variant(_, _, payload) => payload.as_deref().is_some_and(expr_spawns),
         Expr::StructLit(_, inits) => inits.iter().any(|(_, e)| expr_spawns(e)),
         Expr::Field(base, _) => expr_spawns(base),
+        Expr::ClosurePair(_, captures, _) => captures.iter().any(expr_spawns),
         Expr::QualifiedCall(_, _, args, _) => args.iter().any(expr_spawns),
         _ => false,
     }
@@ -529,6 +1219,27 @@ pub(crate) fn conversion_allowed(from: Ty, to: Ty) -> bool {
     (from.is_float() && (to.is_int() || to.is_float()))
         || (from.is_int() && (to.is_int() || to.is_float() || to == Ty::Char))
         || (from == Ty::Char && to.is_int())
+        || pointer_cast_allowed(from, to)
+}
+
+/// v0.12-38 pointer cast pairs for ਜਾਂਚਬਦਲੀ, the smallest form
+/// that unblocks a resizing generic Vec: ਯਾਦਵੰਡ's
+/// *ਬਦਲ ਕੁਦਰਤੀ੮ <-> *ਬਦਲ T (plain-struct/ਲਿਖਤ/scalar T, the
+/// v0.12-36 inners), the reverse cast back for ਯਾਦਛੱਡੋ, and
+/// *ਬਦਲ T <-> ਕੁਦਰਤੀਆਕਾਰ so a handle table can store the
+/// address in scalar module storage (no [raw pointer; N]
+/// storage exists). Exclusive pointers only: a shared *T can
+/// neither be cast nor produced, so no shared-to-exclusive
+/// upgrade hides in a cast, and no other integer width can
+/// forge or receive an address. The cast itself proves
+/// nothing about liveness/alignment/bounds, so the checker
+/// requires ਅਸੁਰੱਖਿਅਤ for every pointer pair.
+pub(crate) fn pointer_cast_allowed(from: Ty, to: Ty) -> bool {
+    let from_raw = matches!(from, Ty::RawExclusive(_));
+    let to_raw = matches!(to, Ty::RawExclusive(_));
+    (from_raw && to_raw)
+        || (from_raw && to == Ty::Usize)
+        || (from == Ty::Usize && to_raw)
 }
 
 impl Builtin {
@@ -560,6 +1271,41 @@ impl Builtin {
             Self::SleepMs => (&[("ms", Ty::I32)], Ty::I32),
             Self::RandomByte | Self::Pid => (&[], Ty::I32),
             Self::ProcessRun => (&[("path", Ty::Text), ("arg", Ty::Text)], Ty::I32),
+            Self::ProcessRun4 => (
+                &[
+                    ("path", Ty::Text),
+                    ("arg1", Ty::Text),
+                    ("arg2", Ty::Text),
+                    ("arg3", Ty::Text),
+                    ("arg4", Ty::Text),
+                ],
+                Ty::I32,
+            ),
+            Self::NetListen => (&[("port", Ty::I32)], Ty::I32),
+            Self::NetPort | Self::NetClose => (&[("fd", Ty::I32)], Ty::I32),
+            Self::NetAccept => {
+                (&[("fd", Ty::I32), ("timeout_ms", Ty::I32)], Ty::I32)
+            }
+            Self::NetConnect => {
+                (&[("port", Ty::I32), ("timeout_ms", Ty::I32)], Ty::I32)
+            }
+            Self::NetSend => (
+                &[
+                    ("fd", Ty::I32),
+                    ("text", Ty::Text),
+                    ("timeout_ms", Ty::I32),
+                ],
+                Ty::I32,
+            ),
+            Self::NetRecv => (
+                &[
+                    ("fd", Ty::I32),
+                    ("max", Ty::I32),
+                    ("timeout_ms", Ty::I32),
+                ],
+                Ty::I32,
+            ),
+            Self::NetByte => (&[("index", Ty::I32)], Ty::I32),
         }
     }
 }
@@ -621,6 +1367,11 @@ fn check_interrupt_contexts(
                 }
             }
             Expr::Field(base, _) => collect_expr(base, calls, lits),
+            Expr::ClosurePair(_, captures, _) => {
+                for capture in captures {
+                    collect_expr(capture, calls, lits);
+                }
+            }
             _ => {}
         }
     }
@@ -692,7 +1443,16 @@ fn check_interrupt_contexts(
                 | Builtin::SleepMs
                 | Builtin::RandomByte
                 | Builtin::Pid
-                | Builtin::ProcessRun,
+                | Builtin::ProcessRun
+                | Builtin::ProcessRun4
+                | Builtin::NetListen
+                | Builtin::NetPort
+                | Builtin::NetAccept
+                | Builtin::NetConnect
+                | Builtin::NetSend
+                | Builtin::NetRecv
+                | Builtin::NetByte
+                | Builtin::NetClose,
             ) => Some("hosted IO/argv"),
             _ => None,
         }
@@ -732,7 +1492,10 @@ fn check_interrupt_contexts(
                 }
             }
             for (name, span) in &calls {
-                let banned: Option<&str> = if is_spawn(name) || is_partition_spawn(name) {
+                let banned: Option<&str> = if is_spawn(name)
+                    || is_partition_spawn(name)
+                    || is_value_spawn(name)
+                {
                     Some("thread spawn")
                 } else if is_join(name) {
                     Some("thread join (blocking wait)")
@@ -798,6 +1561,33 @@ fn check_interrupt_contexts(
     Ok(())
 }
 
+/// v0.12-36 raw-pointer inner validation: scalar and ਲਿਖਤ
+/// inners are always fine; a ਬਣਤਰ inner must be a plain,
+/// non-droppable aggregate with a defined layout. A ਸਫਾਈ
+/// (droppable) inner is rejected so a whole-value load/store
+/// through the pointer can never skip or duplicate
+/// destruction, a ਸੀਬਣਤਰ inner stays rejected (plain
+/// aggregate only in this slice), and an empty placeholder
+/// (unresolved qualified type) fails closed. The parser
+/// already rejects ਚੋਣ/reference/ਖਾਲੀ/ਕੰਮਪਤਾ/ਡੀਐਮਏ inners,
+/// which have no raw code at all.
+fn validate_raw_inner(ty: Ty, structs: &[StructDecl]) -> Result<(), String> {
+    if let Some(Ty::Struct(index)) = ty.raw_inner() {
+        let decl = structs.get(index as usize).ok_or_else(|| {
+            format!(
+                "raw pointer inner type must be a plain ਬਣਤਰ: unknown struct #{index}"
+            )
+        })?;
+        if decl.has_drop || decl.c_layout || decl.fields.is_empty() {
+            return Err(format!(
+                "raw pointer inner type must be a plain ਬਣਤਰ: '{}' is droppable, ਸੀਬਣਤਰ or unresolved, and whole-value dereference of it is rejected (v0.12-36)",
+                decl.name
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Check explicit single-core storage and the functions that can use it.
 pub fn check_module(
     functions: &[Function],
@@ -815,6 +1605,13 @@ pub fn check_module(
         if arrays.insert(array.name.as_str(), array.elem).is_some() {
             return Err(format!("duplicate storage '{}'", array.name));
         }
+        if array.elem.is_closure() || !array.elem.is_valid() {
+            return Err(format!(
+                "storage '{}' element type {} is not supported: a ਬੰਦਕੰਮ closure value cannot escape into storage (v0.12-39)",
+                array.name,
+                spelling(array.elem)
+            ));
+        }
         if array.len == 0 || array.len > remaining {
             return Err(format!(
                 "invalid storage length for '{}': expected 1..={MAX_STORAGE_CELLS} cells, {remaining} remaining",
@@ -823,20 +1620,101 @@ pub fn check_module(
         }
         remaining -= array.len;
     }
-    // Struct declarations: nominal, scalar fields only in this
-    // subset (copyable aggregate, native layout, no allocation).
+    // v0.12-36: every declared raw-pointer type (struct
+    // field, enum payload, function parameter/result,
+    // storage element) must have a plain inner; local
+    // annotations and ਆਕਾਰ types are validated where they
+    // are checked in the body, and address-of validates its
+    // expected type again, so no droppable/ਸੀਬਣਤਰ inner can
+    // reach dereference through any context.
     for decl in structs {
+        for (_, ty) in &decl.fields {
+            validate_raw_inner(*ty, structs)?;
+        }
+    }
+    for decl in enums {
+        for (_, payload) in &decl.variants {
+            if let Some(ty) = payload {
+                validate_raw_inner(*ty, structs)?;
+            }
+        }
+    }
+    for f in functions {
+        for (_, ty) in &f.params {
+            validate_raw_inner(*ty, structs)?;
+        }
+        validate_raw_inner(f.result, structs)?;
+    }
+    for array in storage {
+        validate_raw_inner(array.elem, structs)?;
+    }
+    // Struct declarations: nominal aggregates. Fields may be
+    // scalar, raw pointer, text (borrowed view, no ownership
+    // transfer, never freed by the aggregate), or another
+    // struct (by-value nesting). References, DMA tokens, enums
+    // and unit fields stay rejected: their ownership/lifetime
+    // rules are not defined for aggregates yet. A droppable
+    // (ਸਫਾਈ) struct as a field is rejected so destruction can
+    // never run twice through a copied outer value; an outer
+    // ਸਫਾਈ owner may hold raw/text fields and its destructor
+    // owns their cleanup. Recursive nesting (direct or
+    // indirect) is rejected: infinite size, never guessed.
+    for (index, decl) in structs.iter().enumerate() {
         if arrays.contains_key(decl.name.as_str()) {
             return Err(format!("struct '{}' conflicts with storage", decl.name));
         }
         for (field, ty) in &decl.fields {
-            if !(ty.is_numeric() || matches!(ty, Ty::Bool | Ty::Char)) {
+            let ok = ty.is_numeric()
+                || matches!(ty, Ty::Bool | Ty::Char | Ty::Text)
+                || ty.is_raw()
+                || matches!(ty, Ty::Struct(i) if (*i as usize) < structs.len());
+            if !ok {
                 return Err(format!(
-                    "struct '{}' field '{field}' has unsupported type {} (scalar fields only in this subset)",
+                    "struct '{}' field '{field}' has unsupported type {} (scalar, raw-pointer, text or struct fields only in this subset)",
                     decl.name,
                     spelling(*ty)
                 ));
             }
+            if decl.c_layout && matches!(ty, Ty::Struct(_)) {
+                return Err(format!(
+                    "struct '{}' field '{field}': nested struct field in a ਸੀਬਣਤਰ is not supported yet (C layout of the inner aggregate is not defined here)",
+                    decl.name
+                ));
+            }
+            if let Ty::Struct(i) = ty {
+                if structs[*i as usize].has_drop {
+                    return Err(format!(
+                        "struct '{}' field '{field}' is droppable struct '{}': ਸਫਾਈ aggregates cannot be nested by value in this subset",
+                        decl.name, structs[*i as usize].name
+                    ));
+                }
+            }
+        }
+        // Cycle check: DFS from this struct over struct fields.
+        fn reaches(
+            structs: &[StructDecl],
+            from: usize,
+            target: usize,
+            seen: &mut [bool],
+        ) -> bool {
+            if seen[from] {
+                return false;
+            }
+            seen[from] = true;
+            structs[from].fields.iter().any(|(_, ty)| match ty {
+                Ty::Struct(i) => {
+                    *i as usize == target
+                        || reaches(structs, *i as usize, target, seen)
+                }
+                _ => false,
+            })
+        }
+        let mut seen = vec![false; structs.len()];
+        if reaches(structs, index, index, &mut seen) {
+            return Err(format!(
+                "struct '{}' is recursive by value (infinite size): use a raw-pointer field for linked aggregates",
+                decl.name
+            ));
         }
     }
     // Enum declarations: nominal tagged unions, scalar payloads
@@ -897,17 +1775,82 @@ pub fn check_module(
                 return Err(format!("duplicate ਸਫਾਈ destructor for struct #{index}"));
             }
         }
+        // Closure values (v0.12-39) live only in locals and
+        // parameters of ordinary functions: a closure result
+        // or an extern signature would let the pair (and a
+        // captured ਲਿਖਤ view) escape its frame, so both fail
+        // closed. Invalid packed closure codes are data
+        // errors, never signatures.
+        if f.result.is_closure() {
+            return Err(format!(
+                "function '{}' cannot return a ਬੰਦਕੰਮ closure value: closures do not escape the local scope in this subset (v0.12-39)",
+                f.name
+            ));
+        }
+        for t in f.params.iter().map(|(_, t)| *t).chain([f.result]) {
+            if t.is_closure() && !t.is_valid() {
+                return Err(format!(
+                    "function '{}' has an invalid ਬੰਦਕੰਮ closure type {} (v0.12-39)",
+                    f.name,
+                    spelling(t)
+                ));
+            }
+            if f.extern_decl && t.is_closure() {
+                return Err(format!(
+                    "ਬਾਹਰੀ declaration '{}' cannot use a ਬੰਦਕੰਮ closure type: no extern/C closure ABI in this subset (v0.12-39)",
+                    f.name
+                ));
+            }
+        }
         if f.interrupt && (!f.params.is_empty() || f.result != Ty::Unit) {
             return Err(format!(
                 "interrupt handler '{}' must have signature ਰੁਕਾਵਟ ਕੰਮ {}() with no parameters and no result (v0.6-15)",
                 f.name, f.name
             ));
         }
+        if f.extern_decl {
+            // A ਸੀਬਣਤਰ in a ਬਾਹਰੀ signature is a C-boundary
+            // aggregate (docs/C-ABI-DESIGN.md): only scalar
+            // int/float/ਅੱਖਰ fields have a SysV form in this
+            // subset. Bool/text/raw/nested fields, a ਸਫਾਈ
+            // destructor and the empty aggregate fail closed
+            // here, exactly as on the export side, instead of
+            // silently crossing with the internal layout.
+            // Plain ਬਣਤਰ stays the Nirmal-to-Nirmal separate
+            // compilation ABI and never crosses to C.
+            for t in f.params.iter().map(|(_, t)| *t).chain([f.result]) {
+                if let Ty::Struct(i) = t {
+                    if let Some(decl) = structs.get(i as usize) {
+                        let classifiable = !decl.has_drop
+                            && !decl.fields.is_empty()
+                            && decl.fields.iter().all(|(_, field)| {
+                                field.is_int()
+                                    || field.is_float()
+                                    || *field == Ty::Char
+                            });
+                        if decl.c_layout && !classifiable {
+                            return Err(format!(
+                                "ਬਾਹਰੀ declaration '{}' uses ਸੀਬਣਤਰ '{}' with no C-ABI aggregate form in this subset (scalar int/float/ਅੱਖਰ fields only; bool/text/raw/nested/drop/empty stay rejected, docs/C-ABI-DESIGN.md)",
+                                f.name, decl.name
+                            ));
+                        }
+                    }
+                }
+            }
+        }
         if signatures.insert(f.name.as_str(), f).is_some() {
             return Err(format!("duplicate function '{}'", f.name));
         }
     }
     let partitioned = partitioned_spawns(functions)?;
+    for target in value_spawn_targets(functions) {
+        if partitioned.contains_key(&target) {
+            return Err(format!(
+                "'{target}' is both partition-spawned (ਵੰਡਚਲਾਓ) and value-spawned (ਸੌਂਪਚਲਾਓ/ਸੌਂਪਚਲਾਓ੨/ਸੌਂਪਚਲਾਓ੩/ਸੌਂਪਚਲਾਓ੪/ਸੌਂਪਚਲਾਓ੫/ਸੌਂਪਚਲਾਓ੬/ਸੌਂਪਚਲਾਓਲਿਖਤ): the masked-partition proof needs literal distinct ids, an arbitrary runtime capture cannot promise disjoint partitions (v0.12-22)"
+            ));
+        }
+    }
+    text_spawn_escape_check(functions, &signatures, structs)?;
     check_interrupt_contexts(functions, structs)?;
     for f in functions {
         if f.extern_decl {
@@ -916,6 +1859,7 @@ pub fn check_module(
             continue;
         }
         let mut body = Body {
+            function: f.name.as_str(),
             signatures: &signatures,
             arrays: &arrays,
             locals: HashMap::new(),
@@ -972,6 +1916,7 @@ struct Binding {
 }
 
 struct Body<'a> {
+    function: &'a str,
     signatures: &'a HashMap<&'a str, &'a Function>,
     arrays: &'a std::collections::HashMap<&'a str, Ty>,
     locals: HashMap<&'a str, Binding>,
@@ -1442,8 +2387,12 @@ impl<'a> Body<'a> {
 
     /// Address-of creating a raw pointer: `&x` in a *T context,
     /// `&ਬਦਲ x` in a *ਬਦਲ T context (downgrade to *T allowed).
-    /// Creation is safe and registers no borrow; the raw pointer
-    /// proves nothing, so using it needs ਅਸੁਰੱਖਿਅਤ.
+    /// Scalar creation is safe and registers no borrow; the
+    /// raw pointer proves nothing, so using it needs
+    /// ਅਸੁਰੱਖਿਅਤ. v0.12-36: a ਲਿਖਤ or plain-ਬਣਤਰ local may
+    /// also be addressed, but only inside ਅਸੁਰੱਖਿਅਤ, and a
+    /// droppable/ਸੀਬਣਤਰ inner fails closed here as well as
+    /// at the declaration scan.
     fn raw_address(
         &self,
         owner: &str,
@@ -1469,11 +2418,22 @@ impl<'a> Body<'a> {
             }
             inner
         } else {
-            if binding.ty.ptr_inner().is_some() || matches!(binding.ty, Ty::Text | Ty::Unit) {
+            if binding.ty.ptr_inner().is_some()
+                || matches!(binding.ty, Ty::Unit | Ty::Enum(_))
+                || binding.ty.is_fn_ptr()
+                || binding.ty.is_dma()
+            {
                 return Err(format!(
-                    "cannot take a raw pointer to {} '{owner}' in this subset (scalar inner types only)",
+                    "cannot take a raw pointer to {} '{owner}' in this subset (scalar, ਲਿਖਤ or plain ਬਣਤਰ inner types only)",
                     spelling(binding.ty)
                 ));
+            }
+            if matches!(binding.ty, Ty::Text | Ty::Struct(_)) {
+                self.require_unsafe(&format!(
+                    "address-of {} '{owner}' creating a raw pointer",
+                    spelling(binding.ty)
+                ))?;
+                validate_raw_inner(expected, self.structs)?;
             }
             if exclusive && !binding.mutable {
                 return Err(format!(
@@ -1783,6 +2743,9 @@ impl<'a> Body<'a> {
             }
             match stmt {
                 Stmt::Bind(mutable, name, annotation, init, span) => {
+                    if let Some(annotation) = annotation {
+                        validate_raw_inner(*annotation, self.structs)?;
+                    }
                     let ty = self.expr_ctx(init, *annotation)?;
                     if let Some(expected) = annotation {
                         expect_span(name, *expected, ty, *span)?;
@@ -2133,8 +3096,9 @@ impl<'a> Body<'a> {
     }
 
     fn expr_ctx(&mut self, expr: &Expr, expected: Option<Ty>) -> Result<Ty, String> {
-        // Pointer coercions driven by context. Reference -> raw and
-        // address-of -> raw are safe; raw -> reference is the unsafe
+        // Pointer coercions driven by context. Reference -> raw,
+        // address-of -> raw and *ਬਦਲ T -> *T downgrade are safe;
+        // raw -> reference is the unsafe
         // contract (alignment/liveness are the caller's obligation,
         // v0.4-20) and shared -> exclusive is never allowed.
         if let Some(want) = expected.filter(|t| t.is_raw()) {
@@ -2155,6 +3119,23 @@ impl<'a> Body<'a> {
                                 spelling(ty)
                             ));
                         }
+                        return Ok(want);
+                    }
+                    // *ਬਦਲ T -> *T downgrade (same inner, any
+                    // scalar/ਲਿਖਤ/plain-ਬਣਤਰ inner): giving up
+                    // write access through the copy is sound
+                    // and needs no ਅਸੁਰੱਖਿਅਤ, exactly like
+                    // &ਬਦਲ x in a *T context. The reverse
+                    // shared -> exclusive upgrade falls through
+                    // to the ordinary exact-type mismatch. The
+                    // self-hosted emitter's declaration coercion
+                    // already accepted this; the checker was
+                    // the odd one out (v0.12-36).
+                    if ty.is_exclusive_ptr()
+                        && ty.is_raw()
+                        && !want.is_exclusive_ptr()
+                        && ty.raw_inner() == want.raw_inner()
+                    {
                         return Ok(want);
                     }
                 }
@@ -2206,32 +3187,39 @@ impl<'a> Body<'a> {
             Expr::QualifiedCall(module, name, _, _) => Err(format!(
                 "missing import: '{module}::{name}' is a module call; ਵਰਤ {module}; and link the modules first (v0.5-13)"
             )),
-            Expr::LayoutSize(name) => {
-                let decl = self
-                    .structs
-                    .iter()
-                    .find(|d| &d.name == name)
-                    .ok_or_else(|| format!("ਆਕਾਰ: unknown struct '{name}'"))?;
-                if !decl.c_layout {
+            Expr::LayoutSize(ty) => {
+                validate_raw_inner(*ty, self.structs)?;
+                // Defined for scalar/text/plain-struct/C-struct/
+                // enum/pointer-like and (after substitution) any
+                // concrete generic argument (v0.12-24). ਖਾਲੀ, an
+                // unresolved placeholder and recursive/oversize
+                // aggregates have no defined size: reject.
+                if layout_info(*ty, self.structs, self.enums).is_none() {
                     return Err(format!(
-                        "ਆਕਾਰ('{name}'): layout is unspecified for plain ਬਣਤਰ; declare ਸੀਬਣਤਰ for C layout (v0.3-19)"
+                        "ਆਕਾਰ({}): no defined layout size for this type (ਖਾਲੀ and unresolved/recursive aggregates are rejected, never guessed)",
+                        spelling(*ty)
                     ));
                 }
                 Ok(Ty::Usize)
             }
-            Expr::LayoutOffset(name, field) => {
-                let decl = self
-                    .structs
-                    .iter()
-                    .find(|d| &d.name == name)
-                    .ok_or_else(|| format!("ਸਥਿਤੀ: unknown struct '{name}'"))?;
-                if !decl.c_layout {
+            Expr::LayoutOffset(ty, field) => {
+                let Ty::Struct(index) = ty else {
                     return Err(format!(
-                        "ਸਥਿਤੀ('{name}'): layout is unspecified for plain ਬਣਤਰ; declare ਸੀਬਣਤਰ for C layout (v0.3-19)"
+                        "ਸਥਿਤੀ({}): field offset needs a ਬਣਤਰ/ਸੀਬਣਤਰ type",
+                        spelling(*ty)
+                    ));
+                };
+                let decl = self.structs.get(*index as usize).ok_or_else(|| {
+                    format!("ਸਥਿਤੀ({}): unknown struct type", spelling(*ty))
+                })?;
+                if struct_layout_info(*index as usize, self.structs, self.enums).is_none() {
+                    return Err(format!(
+                        "ਸਥਿਤੀ('{}'): no defined layout for this struct (unresolved/recursive aggregates are rejected, never guessed)",
+                        decl.name
                     ));
                 }
                 if !decl.fields.iter().any(|(f, _)| f == field) {
-                    return Err(format!("struct '{name}' has no field '{field}'"));
+                    return Err(format!("struct '{}' has no field '{field}'", decl.name));
                 }
                 Ok(Ty::Usize)
             }
@@ -2375,7 +3363,85 @@ impl<'a> Body<'a> {
                 self.index(name, index, *span)?;
                 Ok(self.arrays[name.as_str()])
             }
+            Expr::ClosurePair(worker, captures, span) => {
+                // ਬੰਦਕੰਮ(worker, captures...) (v0.12-39,
+                // two captures v0.12-42): the closure type
+                // comes from context, never guessed; the
+                // worker is a bare named local function
+                // whose first one or two parameters are the
+                // by-value captures in order. A capture
+                // count/order/type that disagrees with the
+                // contextual type, interrupt/extern workers
+                // and a local shadow fail closed.
+                let want = expected.filter(|t| t.is_closure()).ok_or_else(|| {
+                    format!(
+                        "ਬੰਦਕੰਮ closure construction needs a ਬੰਦਕੰਮ<captures>(...) -> ... type from context (annotation, assignment or argument); the type is never guessed at byte {span} (v0.12-42)"
+                    )
+                })?;
+                let (capture_tys, params, result) = want.closure_sig().ok_or_else(|| {
+                    format!("invalid ਬੰਦਕੰਮ closure type {} at byte {span}", spelling(want))
+                })?;
+                if captures.len() != capture_tys.len() {
+                    return Err(format!(
+                        "ਬੰਦਕੰਮ closure construction for {} needs {} capture expression(s), found {} at byte {span} (v0.12-42)",
+                        spelling(want),
+                        capture_tys.len(),
+                        captures.len()
+                    ));
+                }
+                if self.locals.contains_key(worker.as_str()) {
+                    return Err(format!(
+                        "closure worker '{worker}' is shadowed by a local binding at byte {span} (v0.12-39)"
+                    ));
+                }
+                let f = self.signatures.get(worker.as_str()).copied().ok_or_else(|| {
+                    format!("unknown closure worker '{worker}' at byte {span} (v0.12-39)")
+                })?;
+                if f.interrupt || f.extern_decl {
+                    return Err(format!(
+                        "closure worker '{worker}' must be an ordinary local ਕੰਮ, not a ਰੁਕਾਵਟ handler or ਬਾਹਰੀ declaration, at byte {span} (v0.12-39)"
+                    ));
+                }
+                let worker_params: Vec<Ty> = f.params.iter().map(|(_, t)| *t).collect();
+                let mut want_params = capture_tys.clone();
+                want_params.extend(params.iter().copied());
+                if worker_params != want_params || f.result != result {
+                    return Err(format!(
+                        "closure worker '{worker}' does not match {}: its first parameter(s) must be the capture(s) in order, then the call parameters, with the same result, at byte {span} (v0.12-42)",
+                        spelling(want)
+                    ));
+                }
+                for (capture, capture_ty) in captures.iter().zip(capture_tys.iter()) {
+                    expect(
+                        worker,
+                        *capture_ty,
+                        self.expr_ctx(capture, Some(*capture_ty))?,
+                    )?;
+                    self.consume(capture, None)?;
+                }
+                Ok(want)
+            }
             Expr::Call(name, args, span) => {
+                // Indirect call through a ਬੰਦਕੰਮ closure
+                // local/parameter (v0.12-39, two captures
+                // v0.12-42): the captured values are the
+                // worker's first arguments, in order.
+                if let Some(binding) = self.locals.get(name.as_str()) {
+                    if let Some((_, params, result)) = binding.ty.closure_sig() {
+                        let mut types = Vec::new();
+                        for (i, arg) in args.iter().enumerate() {
+                            types.push(self.expr_ctx(arg, params.get(i).copied())?);
+                            self.consume(arg, None)?;
+                        }
+                        check_args(
+                            name,
+                            *span,
+                            params.iter().map(|t| ("argument", *t)),
+                            &types,
+                        )?;
+                        return Ok(result);
+                    }
+                }
                 // Indirect call through a ਕੰਮਪਤਾ local/parameter.
                 if let Some(binding) = self.locals.get(name.as_str()) {
                     if let Some((params, result)) = binding.ty.fn_sig() {
@@ -2427,6 +3493,17 @@ impl<'a> Body<'a> {
                         ));
                     }
                     let from = self.expr(&args[0])?;
+                    if pointer_cast_allowed(from, target) {
+                        // v0.12-38: reinterpretation is an unsafe
+                        // obligation, and a droppable/ਸੀਬਣਤਰ inner
+                        // on either side fails closed exactly as
+                        // at a raw-pointer declaration (v0.12-36).
+                        self.require_unsafe(
+                            "ਜਾਂਚਬਦਲੀ pointer cast (raw pointer reinterpretation)",
+                        )?;
+                        validate_raw_inner(from, self.structs)?;
+                        validate_raw_inner(target, self.structs)?;
+                    }
                     if !conversion_allowed(from, target) {
                         return Err(format!(
                             "type mismatch for ਜਾਂਚਬਦਲੀ: cannot convert {} to {}। ਇੱਥੇ ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ।",
@@ -2498,9 +3575,24 @@ impl<'a> Body<'a> {
                             ))
                         }
                     };
-                    let f = self.signatures.get(target).copied().ok_or_else(|| {
-                        format!("unknown function '{target}' to spawn at byte {span}")
-                    })?;
+                    // Bare spawn target resolves in the caller's
+                    // module (multi-module names are qualified).
+                    let qualified = self
+                        .function
+                        .rsplit_once("::")
+                        .map(|(module, _)| format!("{module}::{target}"));
+                    let f = self
+                        .signatures
+                        .get(target)
+                        .copied()
+                        .or_else(|| {
+                            qualified
+                                .as_deref()
+                                .and_then(|q| self.signatures.get(q).copied())
+                        })
+                        .ok_or_else(|| {
+                            format!("unknown function '{target}' to spawn at byte {span}")
+                        })?;
                     if f.interrupt {
                         return Err(format!(
                             "interrupt handler '{target}' cannot be spawned as a thread (v0.6-15) at byte {span}"
@@ -2510,6 +3602,141 @@ impl<'a> Body<'a> {
                         return Err(format!(
                             "spawned function '{target}' must be a local ਕੰਮ {target}() with no parameters returning ਖਾਲੀ or ਪੂਰਨ੩੨ in this subset (v0.4-19) at byte {span}"
                         ));
+                    }
+                    return Ok(Ty::U64);
+                }
+                if is_value_spawn(name)
+                    && !self.signatures.contains_key(name.as_str())
+                    && !self
+                        .function
+                        .rsplit_once("::")
+                        .is_some_and(|(module, _)| {
+                            self.signatures
+                                .contains_key(format!("{module}::{name}").as_str())
+                        })
+                {
+                    // ਸੌਂਪਚਲਾਓ(ਕੰਮ, value): one owned ਪੂਰਨ੩੨
+                    // capture by value (v0.12-22);
+                    // ਸੌਂਪਚਲਾਓ੨(ਕੰਮ, a, b): two (v0.12-27);
+                    // ਸੌਂਪਚਲਾਓ੩/ਸੌਂਪਚਲਾਓ੪: three/four
+                    // heap-boxed (v0.12-32);
+                    // ਸੌਂਪਚਲਾਓ੫/ਸੌਂਪਚਲਾਓ੬: five/six
+                    // heap-boxed (v0.12-46);
+                    // ਸੌਂਪਚਲਾਓਲਿਖਤ(ਕੰਮ, text): one owned
+                    // ਲਿਖਤ copy, heap-boxed (v0.12-37).
+                    // Bare local function, exactly as many
+                    // parameters as captures of the
+                    // spelling's capture type, ਖਾਲੀ/ਪੂਰਨ੩੨
+                    // result; a capture of any other kind
+                    // (reference/raw/droppable, or text in
+                    // an i32 form) crossing threads is
+                    // rejected, never guessed. The text
+                    // worker additionally passes the
+                    // no-escape scan above.
+                    let captures = value_spawn_captures(name);
+                    if args.len() != captures + 1 {
+                        return Err(format!(
+                            "wrong argument count for '{name}': expected {}, found {} at byte {span}",
+                            captures + 1,
+                            args.len()
+                        ));
+                    }
+                    let target = match &args[0] {
+                        Expr::Name(target, _) if !self.locals.contains_key(target.as_str()) => {
+                            target.as_str()
+                        }
+                        _ => {
+                            return Err(format!(
+                                "{name} needs a bare function name to spawn, never a value or closure, at byte {span}"
+                            ))
+                        }
+                    };
+                    let qualified = self
+                        .function
+                        .rsplit_once("::")
+                        .map(|(module, _)| format!("{module}::{target}"));
+                    let f = self
+                        .signatures
+                        .get(target)
+                        .copied()
+                        .or_else(|| {
+                            qualified
+                                .as_deref()
+                                .and_then(|q| self.signatures.get(q).copied())
+                        })
+                        .ok_or_else(|| {
+                            format!("unknown function '{target}' to spawn at byte {span}")
+                        })?;
+                    if f.interrupt {
+                        return Err(format!(
+                            "interrupt handler '{target}' cannot be spawned as a thread (v0.6-15) at byte {span}"
+                        ));
+                    }
+                    if is_text_spawn(name) {
+                        if f.extern_decl
+                            || f.params.len() != 1
+                            || f.params[0].1 != Ty::Text
+                            || !matches!(f.result, Ty::Unit | Ty::I32)
+                        {
+                            return Err(format!(
+                                "text-spawned function '{target}' must be a local ਕੰਮ {target}(ਲਿਖਤ) returning ਖਾਲੀ or ਪੂਰਨ੩੨: exactly one owned ਲਿਖਤ capture crosses to the thread in this subset (v0.12-37) at byte {span}"
+                            ));
+                        }
+                        let capture = self.expr_ctx(&args[1], Some(Ty::Text))?;
+                        if capture != Ty::Text {
+                            return Err(format!(
+                                "{name} capture must be an owned ਲਿਖਤ value, found {}: only text bytes are copied to the thread in this form (v0.12-37) at byte {span}",
+                                spelling(capture)
+                            ));
+                        }
+                        text_worker_no_escape(
+                            self.signatures,
+                            self.structs,
+                            f,
+                            *span,
+                        )?;
+                        return Ok(Ty::U64);
+                    }
+                    if f.extern_decl
+                        || f.params.len() != captures
+                        || f.params.iter().any(|(_, t)| *t != Ty::I32)
+                        || !matches!(f.result, Ty::Unit | Ty::I32)
+                    {
+                        return Err(match captures {
+                            2 => format!(
+                                "value-spawned function '{target}' must be a local ਕੰਮ {target}(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) returning ਖਾਲੀ or ਪੂਰਨ੩੨: exactly two owned ਪੂਰਨ੩੨ captures cross to the thread in this subset (v0.12-27) at byte {span}"
+                            ),
+                            3 => format!(
+                                "value-spawned function '{target}' must be a local ਕੰਮ {target}(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) returning ਖਾਲੀ or ਪੂਰਨ੩੨: exactly three owned ਪੂਰਨ੩੨ captures cross to the thread in this subset (v0.12-32) at byte {span}"
+                            ),
+                            4 => format!(
+                                "value-spawned function '{target}' must be a local ਕੰਮ {target}(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) returning ਖਾਲੀ or ਪੂਰਨ੩੨: exactly four owned ਪੂਰਨ੩੨ captures cross to the thread in this subset (v0.12-32) at byte {span}"
+                            ),
+                            5 => format!(
+                                "value-spawned function '{target}' must be a local ਕੰਮ {target}(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) returning ਖਾਲੀ or ਪੂਰਨ੩੨: exactly five owned ਪੂਰਨ੩੨ captures cross to the thread in this subset (v0.12-46) at byte {span}"
+                            ),
+                            6 => format!(
+                                "value-spawned function '{target}' must be a local ਕੰਮ {target}(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) returning ਖਾਲੀ or ਪੂਰਨ੩੨: exactly six owned ਪੂਰਨ੩੨ captures cross to the thread in this subset (v0.12-46) at byte {span}"
+                            ),
+                            _ => format!(
+                                "value-spawned function '{target}' must be a local ਕੰਮ {target}(ਪੂਰਨ੩੨) returning ਖਾਲੀ or ਪੂਰਨ੩੨: only one owned ਪੂਰਨ੩੨ capture crosses to the thread in this subset (v0.12-22) at byte {span}"
+                            ),
+                        });
+                    }
+                    for arg in &args[1..] {
+                        let capture = self.expr_ctx(arg, Some(Ty::I32))?;
+                        if capture != Ty::I32 {
+                            return Err(format!(
+                                "{name} capture must be an owned ਪੂਰਨ੩੨ value, found {}: borrowed/text/raw/droppable captures are not transferred to threads in this subset ({}) at byte {span}",
+                                spelling(capture),
+                                match captures {
+                                    2 => "v0.12-27",
+                                    3 | 4 => "v0.12-32",
+                                    5 | 6 => "v0.12-46",
+                                    _ => "v0.12-22",
+                                }
+                            ));
+                        }
                     }
                     return Ok(Ty::U64);
                 }
@@ -2926,6 +4153,11 @@ impl<'a> Body<'a> {
             if operand == Ty::Unit {
                 return Err("cannot compare values of unit type".into());
             }
+            if operand.is_closure() {
+                return Err(format!(
+                    "type mismatch for {op}: ਬੰਦਕੰਮ closure values cannot be compared in this subset (v0.12-39)"
+                ));
+            }
             Ok(Ty::Bool)
         }
     }
@@ -2991,7 +4223,14 @@ mod tests {
              ਰੱਖ m: ਪੂਰਨ੬੪ = ਇਕਸਾਰਨੈਨੋ(); ਰੱਖ s = ਸੌਂਵੋ(1); \
              ਰੱਖ b = ਬੇਤਰਤੀਬਬਾਈਟ(); ਰੱਖ p = ਪ੍ਰਕਿਰਿਆਪਛਾਣ(); \
              ਰੱਖ r = ਹੁਕਮਚਲਾਓ(\"/bin/true\", \"\"); \
-             ਵਾਪਸ ਲੰਬਾਈ(e) + s + b + p + r; }",
+             ਰੱਖ r4 = ਹੁਕਮਚਲਾਓ੪(\"/bin/test\", \"a b\", \"=\", \"a b\", \"\"); \
+             ਰੱਖ r4a = ਹੁਕਮਚਲਾ੪(\"/bin/true\", \"\", \"\", \"\", \"\"); \
+             ਵਾਪਸ ਲੰਬਾਈ(e) + s + b + p + r + r4 + r4a; }",
+        );
+        // User-declared namesake wins over the intrinsic.
+        valid(
+            "ਕੰਮ ਹੁਕਮਚਲਾਓ੪(x: ਤਰਕ) -> ਤਰਕ { ਵਾਪਸ x; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਹੁਕਮਚਲਾਓ੪(ਸੱਚ) { ਵਾਪਸ 42; } ਵਾਪਸ 1; }",
         );
         for bad in [
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ e = ਵਾਤਾਵਰਨ(); ਵਾਪਸ 1; }",
@@ -2999,6 +4238,13 @@ mod tests {
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ t: ਪੂਰਨ੩੨ = ਸਮਾਂ(); ਵਾਪਸ t; }",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = ਸੌਂਵੋ(\"x\"); ਵਾਪਸ s; }",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਹੁਕਮਚਲਾਓ(\"/bin/true\"); ਵਾਪਸ r; }",
+            // v0.12-15 multi-arg: exact arity 5, all text.
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਹੁਕਮਚਲਾਓ੪(\"/bin/true\", \"\"); ਵਾਪਸ r; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਹੁਕਮਚਲਾਓ੪(\"/bin/true\", \"\", \"\", \"\"); ਵਾਪਸ r; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਹੁਕਮਚਲਾਓ੪(\"/bin/true\", \"\", \"\", \"\", \"\", \"\"); ਵਾਪਸ r; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਹੁਕਮਚਲਾਓ੪(\"/bin/true\", 1, \"\", \"\", \"\"); ਵਾਪਸ r; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ r = ਹੁਕਮਚਲਾਓ੪(1, \"\", \"\", \"\", \"\"); ਵਾਪਸ r; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਲਿਖਤ { ਵਾਪਸ ਹੁਕਮਚਲਾਓ੪(\"/bin/true\", \"\", \"\", \"\", \"\"); }",
             "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ b = ਬੇਤਰਤੀਬਬਾਈਟ(1); ਵਾਪਸ b; }",
         ] {
             assert!(check_source(bad).is_err(), "{bad}");
@@ -3009,6 +4255,57 @@ mod tests {
             "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ s = ਸੌਂਵੋ(1); }",
             "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ b = ਬੇਤਰਤੀਬਬਾਈਟ(); }",
             "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ r = ਹੁਕਮਚਲਾਓ(\"/bin/true\", \"\"); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ r = ਹੁਕਮਚਲਾਓ੪(\"/bin/true\", \"\", \"\", \"\", \"\"); }",
+            // transitive through a helper
+            "ਕੰਮ ਮਦਦ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹੁਕਮਚਲਾਓ੪(\"/bin/true\", \"\", \"\", \"\", \"\"); } ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ r = ਮਦਦ(); }",
+        ] {
+            reject(bad, "hosted IO");
+        }
+    }
+
+    #[test]
+    fn net_hooks_signatures_and_interrupt_ban() {
+        // v0.12-13 networking loopback hooks: exact
+        // signatures, wrong arity/type rejected, all banned
+        // in interrupt context, user-declared namesake wins.
+        valid(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = ਜਾਲਸੁਣੋ(0); \
+             ਰੱਖ p = ਜਾਲਪੋਰਟ(s); ਰੱਖ c = ਜਾਲਜੁੜੋ(p, 100); \
+             ਰੱਖ a = ਜਾਲਮੰਨੋ(s, 100); \
+             ਰੱਖ n = ਜਾਲਭੇਜੋ(c, \"x\", 100); \
+             ਰੱਖ m = ਜਾਲਲਓ(a, 64, 100); ਰੱਖ b = ਜਾਲਬਾਈਟ(0); \
+             ਰੱਖ z = ਜਾਲਬੰਦਕਰੋ(c); ਵਾਪਸ n + m + b + z; }",
+        );
+        valid(
+            "ਕੰਮ ਜਾਲਸੁਣੋ(x: ਤਰਕ) -> ਤਰਕ { ਵਾਪਸ x; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਜਾਲਸੁਣੋ(ਸੱਚ) { ਵਾਪਸ 42; } ਵਾਪਸ 1; }",
+        );
+        for bad in [
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = ਜਾਲਸੁਣੋ(); ਵਾਪਸ s; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = ਜਾਲਸੁਣੋ(\"0\"); ਵਾਪਸ s; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ p = ਜਾਲਪੋਰਟ(1, 2); ਵਾਪਸ p; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਜਾਲਮੰਨੋ(1); ਵਾਪਸ a; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c = ਜਾਲਜੁੜੋ(80, \"x\"); ਵਾਪਸ c; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ n = ਜਾਲਭੇਜੋ(1, 2, 100); ਵਾਪਸ n; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ n = ਜਾਲਭੇਜੋ(1, \"x\"); ਵਾਪਸ n; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ m = ਜਾਲਲਓ(1, \"x\", 100); ਵਾਪਸ m; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਲਿਖਤ { ਵਾਪਸ ਜਾਲਲਓ(1, 64, 100); }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ b = ਜਾਲਬਾਈਟ(); ਵਾਪਸ b; }",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ z = ਜਾਲਬੰਦਕਰੋ(ਸੱਚ); ਵਾਪਸ z; }",
+        ] {
+            assert!(check_source(bad).is_err(), "{bad}");
+        }
+        for bad in [
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ s = ਜਾਲਸੁਣੋ(0); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ p = ਜਾਲਪੋਰਟ(1); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ a = ਜਾਲਮੰਨੋ(1, 0); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ c = ਜਾਲਜੁੜੋ(80, 0); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ n = ਜਾਲਭੇਜੋ(1, \"x\", 0); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ m = ਜਾਲਲਓ(1, 64, 0); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ b = ਜਾਲਬਾਈਟ(0); }",
+            "ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ z = ਜਾਲਬੰਦਕਰੋ(1); }",
+            // transitive through a helper
+            "ਕੰਮ ਮਦਦ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜਾਲਸੁਣੋ(0); } ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ s = ਮਦਦ(); }",
         ] {
             reject(bad, "hosted IO");
         }
@@ -3094,6 +4391,32 @@ mod tests {
             &module.structs,
             &module.enums,
         )
+    }
+
+    #[test]
+    fn extern_c_aggregate_fail_closed() {
+        // Reverse C aggregate calls: a ਸੀਬਣਤਰ in a ਬਾਹਰੀ
+        // signature needs a SysV form; bool/text/raw fields
+        // have none in this subset and reject in the checker
+        // (param and result positions alike). Scalar-field
+        // aggregates and plain ਬਣਤਰ (Nirmal separate
+        // compilation ABI, never C) stay accepted.
+        for bad in [
+            "ਸੀਬਣਤਰ A { x: ਤਰਕ }\nਬਾਹਰੀ ਕੰਮ f(p: A) -> ਪੂਰਨ੩੨;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+            "ਸੀਬਣਤਰ A { x: ਲਿਖਤ }\nਬਾਹਰੀ ਕੰਮ f() -> A;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+            "ਸੀਬਣਤਰ A { p: *ਬਦਲ ਕੁਦਰਤੀ੮, a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪ }\nਬਾਹਰੀ ਕੰਮ f(p: A) -> ਪੂਰਨ੬੪;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+        ] {
+            let err = check_source(bad).unwrap_err();
+            assert!(err.contains("C-ABI aggregate"), "{bad}: {err}");
+        }
+        assert!(check_source(
+            "ਸੀਬਣਤਰ A { x: ਪੂਰਨ੩੨, y: ਦਸ਼ਮਲਵ੬੪ }\nਬਾਹਰੀ ਕੰਮ f(p: A) -> A;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }"
+        )
+        .is_ok());
+        assert!(check_source(
+            "ਬਣਤਰ A { x: ਤਰਕ }\nਬਾਹਰੀ ਕੰਮ f(p: A) -> ਪੂਰਨ੩੨;\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }"
+        )
+        .is_ok());
     }
 
     #[test]
@@ -3296,7 +4619,7 @@ mod tests {
         let err = check_source(source).unwrap_err();
         assert!(
             err.contains(expected),
-            "{source} => {err}, expected {expected:?}"
+            "assertion expected {expected:?} err {err} source {source}"
         );
     }
 
@@ -3542,12 +4865,6 @@ mod tests {
             "ਸੀਢਾਂਚਾ ਜੋੜੀ { x: ਪੂਰਨ੮, y: ਪੂਰਨ੩੨ }
              ਕੰਮ f() -> ਤਰਕ { ਵਾਪਸ ਮਾਪ(ਜੋੜੀ) == 8 && ਥਾਂ(ਜੋੜੀ, y) == 4; }",
         );
-        // Plain ਬਣਤਰ layout is unspecified: query rejected, no guess.
-        reject(
-            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }
-             ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(ਬਿੰਦੂ); }",
-            "ਸੀਬਣਤਰ",
-        );
         reject(
             "ਸੀਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ }
              ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਸਥਿਤੀ(ਬਿੰਦੂ, z); }",
@@ -3555,7 +4872,96 @@ mod tests {
         );
         reject(
             "ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(ਅਣਜਾਣ); }",
-            "unknown struct",
+            "unsupported type",
+        );
+    }
+
+    #[test]
+    fn v01224_sizeof_plain_generic() {
+        // v0.12-24: ਆਕਾਰ(T) for scalar/text/plain-struct/
+        // generic types. Plain ਬਣਤਰ layout is defined: field
+        // order, natural alignment, tail padding.
+        valid(
+            "ਬਣਤਰ ਬਿੰਦੂ { a: ਕੁਦਰਤੀ੮, b: ਪੂਰਨ੬੪, c: ਕੁਦਰਤੀ੮ } \
+             ਬਣਤਰ ਬਾਹਰ { s: ਲਿਖਤ, p: *ਬਦਲ ਕੁਦਰਤੀ੮, inner: ਬਿੰਦੂ } \
+             ਚੋਣ ਰੰਗ { ਲਾਲ(ਪੂਰਨ੩੨), ਨੀਲਾ } \
+             ਕੰਮ ਮਾਪੋ<T>() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(T); } \
+             ਕੰਮ f() -> ਤਰਕ { \
+                 ਵਾਪਸ ਆਕਾਰ(ਪੂਰਨ੮) == 1 && ਆਕਾਰ(ਕੁਦਰਤੀ੧੬) == 2 \
+                     && ਆਕਾਰ(ਪੂਰਨ੩੨) == 4 && ਆਕਾਰ(ਪੂਰਨ੬੪) == 8 \
+                     && ਆਕਾਰ(ਕੁਦਰਤੀਆਕਾਰ) == 8 && ਆਕਾਰ(ਪੂਰਨਆਕਾਰ) == 8 \
+                     && ਆਕਾਰ(ਦਸ਼ਮਲਵ੩੨) == 4 && ਆਕਾਰ(ਦਸ਼ਮਲਵ੬੪) == 8 \
+                     && ਆਕਾਰ(ਅੱਖਰ) == 4 && ਆਕਾਰ(ਤਰਕ) == 1 \
+                     && ਆਕਾਰ(ਲਿਖਤ) == 16 && ਆਕਾਰ(*ਬਦਲ ਕੁਦਰਤੀ੮) == 8 \
+                     && ਆਕਾਰ(&ਪੂਰਨ੩੨) == 8 && ਆਕਾਰ(ਬਿੰਦੂ) == 24 \
+                     && ਸਥਿਤੀ(ਬਿੰਦੂ, b) == 8 && ਸਥਿਤੀ(ਬਿੰਦੂ, c) == 16 \
+                     && ਆਕਾਰ(ਬਾਹਰ) == 48 && ਸਥਿਤੀ(ਬਾਹਰ, inner) == 24 \
+                     && ਆਕਾਰ(ਰੰਗ) == 8 \
+                     && ਮਾਪੋ<ਪੂਰਨ੬੪>() == 8 && ਮਾਪੋ<ਲਿਖਤ>() == 16 \
+                     && ਮਾਪੋ<ਬਿੰਦੂ>() == 24 && ਮਾਪੋ<ਕੁਦਰਤੀ੮>() == 1; }",
+        );
+        // Generic struct instantiation size follows the
+        // substituted field types.
+        valid(
+            "ਬਣਤਰ ਜੋੜਾ<T> { a: ਕੁਦਰਤੀ੮, b: T } \
+             ਕੰਮ f() -> ਤਰਕ { \
+                 ਵਾਪਸ ਆਕਾਰ(ਜੋੜਾ<ਪੂਰਨ੬੪>) == 16 \
+                     && ਸਥਿਤੀ(ਜੋੜਾ<ਪੂਰਨ੬੪>, b) == 8 \
+                     && ਆਕਾਰ(ਜੋੜਾ<ਕੁਦਰਤੀ੮>) == 2; }",
+        );
+        // Negatives: ਖਾਲੀ has no size, offset needs a struct,
+        // a value is not a type, unknown/generic-bare names
+        // are never guessed.
+        reject(
+            "ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(ਖਾਲੀ); }",
+            "no defined layout",
+        );
+        reject(
+            "ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਸਥਿਤੀ(ਪੂਰਨ੩੨, x); }",
+            "field offset needs a",
+        );
+        reject("ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(42); }", "unsupported type");
+        reject("ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(); }", "unsupported type");
+        reject(
+            "ਬਣਤਰ ਜੋੜਾ<T> { a: T } \
+             ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(ਜੋੜਾ); }",
+            "needs explicit type arguments",
+        );
+        reject(
+            "ਕੰਮ ਮਾਪੋ<T>() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਆਕਾਰ(T); } \
+             ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਮਾਪੋ<ਖਾਲੀ>(); }",
+            "no defined layout",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } \
+             ਕੰਮ f() -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਸਥਿਤੀ(ਬਿੰਦੂ, z); }",
+            "no field",
+        );
+        // ਵਧਦੀਸੂਚੀ<T> storage shape (lib/alloc slice 3): the
+        // round-trip through ਪੂਰਨ੬੪ is what an instantiation
+        // must prove, so ਲਿਖਤ/ਤਰਕ T rejects at instantiation.
+        valid(
+            "ਕੰਮ ਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ { \
+                 ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v); \
+                 ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits); \
+                 ਵਾਪਸ back == v; } \
+             ਕੰਮ f() -> ਤਰਕ { ਵਾਪਸ ਮੁੱਲਠੀਕ<ਪੂਰਨ੬੪>(42); }",
+        );
+        reject(
+            "ਕੰਮ ਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ { \
+                 ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v); \
+                 ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits); \
+                 ਵਾਪਸ back == v; } \
+             ਕੰਮ f() -> ਤਰਕ { ਵਾਪਸ ਮੁੱਲਠੀਕ<ਲਿਖਤ>(\"x\"); }",
+            "cannot convert",
+        );
+        reject(
+            "ਕੰਮ ਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ { \
+                 ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v); \
+                 ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits); \
+                 ਵਾਪਸ back == v; } \
+             ਕੰਮ f() -> ਤਰਕ { ਵਾਪਸ ਮੁੱਲਠੀਕ<ਤਰਕ>(ਸੱਚ); }",
+            "cannot convert",
         );
     }
 
@@ -3615,10 +5021,398 @@ mod tests {
              ਕੰਮ f() { ਰੱਖ p = ਬਿੰਦੂ { x: 1 }; p.x = 2; }",
             "immutable",
         );
-        reject("ਬਣਤਰ ਬੁਰਾ { s: ਲਿਖਤ } ਕੰਮ f() {}", "scalar fields only");
         reject(
             "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨ } ਕੰਮ f() {}",
             "duplicate field",
+        );
+    }
+
+    #[test]
+    fn phase5_aggregate_field_valid() {
+        valid(
+            "ਬਣਤਰ ਅੰਦਰ { x: ਪੂਰਨ੩੨ } \
+             ਬਣਤਰ ਬਾਹਰ { s: ਲਿਖਤ, p: *ਬਦਲ ਕੁਦਰਤੀ੮, inner: ਅੰਦਰ } \
+             ਕੰਮ f(b: ਬਾਹਰ) -> ਪੂਰਨ੩੨ { ਰੱਖ i = b.inner; \
+             ਵਾਪਸ i.x + ਲੰਬਾਈ(b.s); }",
+        );
+    }
+
+    #[test]
+    fn phase5_aggregate_field_rejects() {
+        for bad in [
+            "ਬਣਤਰ ਬੁਰਾ { r: &ਪੂਰਨ੩੨ } ਕੰਮ f() {}",
+            "ਚੋਣ ਰੰਗ { ਲਾਲ, ਨੀਲਾ } ਬਣਤਰ ਬੁਰਾ { c: ਰੰਗ } ਕੰਮ f() {}",
+            "ਬਣਤਰ ਗੋਲ { next: ਗੋਲ } ਕੰਮ f() {}",
+            "ਬਣਤਰ ਪਹਿਲਾ { b: ਦੂਜਾ } ਬਣਤਰ ਦੂਜਾ { a: ਪਹਿਲਾ } ਕੰਮ f() {}",
+            "ਸੀਬਣਤਰ ਅੰਦਰ { x: ਪੂਰਨ੩੨ } ਸੀਬਣਤਰ ਬਾਹਰ { inner: ਅੰਦਰ } ਕੰਮ f() {}",
+        ] {
+            assert!(check_source(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn alloc_generic_bounded_vec_ownership() {
+        // lib/alloc slice 2 ਸੂਚੀ<T> shape (2-slot miniature):
+        // text elements are borrowed views copied by value;
+        // a droppable element type is rejected, never nested,
+        // so no element destructor is skipped or run twice.
+        valid(
+            "ਬਣਤਰ ਸੂਚੀ<T> { a0: T, a1: T, n: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਬਣਾਓ<T>(filler: T) -> ਸੂਚੀ<T> { \
+                 ਵਾਪਸ ਸੂਚੀ<T> { a0: filler, a1: filler, n: 0 }; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ s = ਬਣਾਓ<ਲਿਖਤ>(\"\"); \
+                 ਵਾਪਸ s.n + ਲੰਬਾਈ(s.a0); }",
+        );
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਬਣਤਰ ਸੂਚੀ<T> { a0: T, n: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ s: ਸੂਚੀ<ਸਾਧਨ> = ਸੂਚੀ<ਸਾਧਨ> { \
+                     a0: ਸਾਧਨ { ਮੁੱਲ: 1 }, n: 1 }; \
+                 ਵਾਪਸ s.n; }",
+            "cannot be nested by value",
+        );
+    }
+    #[test]
+    fn alloc_generic_bounded_map_ownership() {
+        // lib/alloc slice 4 ਸੀਮਤਨਕਸ਼ਾ<K, V> shape (2-slot
+        // miniature): integer key + text value (borrowed
+        // view) by value is valid; a droppable key or value
+        // type is rejected, never nested, so no destructor
+        // is skipped or run twice.
+        valid(
+            "ਬਣਤਰ ਸੀਮਤਨਕਸ਼ਾ<K, V> { k0: K, v0: V, k1: K, v1: V, n: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਬਣਾਓ<K, V>(fk: K, fv: V) -> ਸੀਮਤਨਕਸ਼ਾ<K, V> { \
+                 ਵਾਪਸ ਸੀਮਤਨਕਸ਼ਾ<K, V> { k0: fk, v0: fv, k1: fk, v1: fv, n: 0 }; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ m = ਬਣਾਓ<ਪੂਰਨ੩੨, ਲਿਖਤ>(0, \"\"); \
+                 ਵਾਪਸ m.n + m.k0 + ਲੰਬਾਈ(m.v0); }",
+        );
+        for bad in [
+            // Droppable value.
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਬਣਤਰ ਸੀਮਤਨਕਸ਼ਾ<K, V> { k0: K, v0: V, n: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ m: ਸੀਮਤਨਕਸ਼ਾ<ਪੂਰਨ੩੨, ਸਾਧਨ> = ਸੀਮਤਨਕਸ਼ਾ<ਪੂਰਨ੩੨, ਸਾਧਨ> { \
+                     k0: 1, v0: ਸਾਧਨ { ਮੁੱਲ: 1 }, n: 1 }; \
+                 ਵਾਪਸ m.n; }",
+            // Droppable key.
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਬਣਤਰ ਸੀਮਤਨਕਸ਼ਾ<K, V> { k0: K, v0: V, n: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ m: ਸੀਮਤਨਕਸ਼ਾ<ਸਾਧਨ, ਪੂਰਨ੩੨> = ਸੀਮਤਨਕਸ਼ਾ<ਸਾਧਨ, ਪੂਰਨ੩੨> { \
+                     k0: ਸਾਧਨ { ਮੁੱਲ: 1 }, v0: 1, n: 1 }; \
+                 ਵਾਪਸ m.n; }",
+        ] {
+            reject(bad, "cannot be nested by value");
+        }
+    }    #[test]
+    fn alloc_chunked_vec_and_text_resize_blocker() {
+        // lib/alloc slice 5 (v0.12-30) ਵੱਡੀਸੂਚੀ<T> shape
+        // (2-chunk miniature of the 16-chunk cap-256 form):
+        // ਲਿਖਤ and copyable plain-struct elements nest by
+        // value through the ਸੂਚੀ<T> chunks; a droppable
+        // element is rejected transitively, never nested,
+        // so no destructor is skipped or run twice.
+        valid(
+            "ਬਣਤਰ ਸੂਚੀ<T> { a0: T, a1: T, n: ਪੂਰਨ੩੨ } \
+             ਬਣਤਰ ਵੱਡੀਸੂਚੀ<T> { c0: ਸੂਚੀ<T>, c1: ਸੂਚੀ<T>, n: ਪੂਰਨ੩੨ } \
+             ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ s: ਵੱਡੀਸੂਚੀ<ਲਿਖਤ> = ਵੱਡੀਸੂਚੀ<ਲਿਖਤ> { \
+                     c0: ਸੂਚੀ<ਲਿਖਤ> { a0: \"ਅ\", a1: \"\", n: 1 }, \
+                     c1: ਸੂਚੀ<ਲਿਖਤ> { a0: \"\", a1: \"\", n: 0 }, n: 1 }; \
+                 ਰੱਖ p: ਵੱਡੀਸੂਚੀ<ਬਿੰਦੂ> = ਵੱਡੀਸੂਚੀ<ਬਿੰਦੂ> { \
+                     c0: ਸੂਚੀ<ਬਿੰਦੂ> { a0: ਬਿੰਦੂ { x: 40, y: 2 }, \
+                         a1: ਬਿੰਦੂ { x: 0, y: 0 }, n: 1 }, \
+                     c1: ਸੂਚੀ<ਬਿੰਦੂ> { a0: ਬਿੰਦੂ { x: 0, y: 0 }, \
+                         a1: ਬਿੰਦੂ { x: 0, y: 0 }, n: 0 }, n: 1 }; \
+                 ਵਾਪਸ s.n + ਲੰਬਾਈ(s.c0.a0) + p.c0.a0.x + p.c0.a0.y; }",
+        );
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਬਣਤਰ ਸੂਚੀ<T> { a0: T, n: ਪੂਰਨ੩੨ } \
+             ਬਣਤਰ ਵੱਡੀਸੂਚੀ<T> { c0: ਸੂਚੀ<T>, n: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ s: ਵੱਡੀਸੂਚੀ<ਸਾਧਨ> = ਵੱਡੀਸੂਚੀ<ਸਾਧਨ> { \
+                     c0: ਸੂਚੀ<ਸਾਧਨ> { a0: ਸਾਧਨ { ਮੁੱਲ: 1 }, n: 1 }, \
+                     n: 1 }; \
+                 ਵਾਪਸ s.n; }",
+            "cannot be nested by value",
+        );
+        // The resizing-ਵਧਦੀਸੂਚੀ<T> blocker as originally
+        // pinned was scalar-only raw pointers/storage. The
+        // pointer half is lifted by v0.12-36 (*ਬਦਲ ਲਿਖਤ /
+        // *ਬਦਲ ਬਿੰਦੂ type spellings are now valid; see
+        // v01236_raw_aggregate_text_pointer), but struct
+        // storage still rejects, so the generic resizing
+        // form is still not claimed here; ਲਿਖਤ storage (the
+        // ਲਿਖਤਵਧਦੀਸੂਚੀ heap) is the one non-numeric scalar
+        // storage allowed.
+        valid("ਕੰਮ f(p: *ਬਦਲ ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }");
+        valid(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ f(p: *ਬਦਲ ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਅਸੁਰੱਖਿਅਤ ਬਦਲ s: [ਬਿੰਦੂ; 4]; \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }",
+            "storage elements must be scalar",
+        );
+        valid(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ s: [ਲਿਖਤ; 4]; \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { s[0] = \"ਅ\"; ਵਾਪਸ ਲੰਬਾਈ(s[0]); }",
+        );
+    }
+
+
+    #[test]
+    fn alloc_resizing_map_and_text_key_map_ownership() {
+        // lib/alloc slice 6 (v0.12-34) ਵਧਦੀਨਕਸ਼ਾ<K, V>
+        // shape: put proves the ਪੂਰਨ੬੪ round-trip of both
+        // key and value (the heap-cell encoding), so an
+        // integer/ਅੱਖਰ key with a scalar value is valid,
+        // while a droppable or ਲਿਖਤ key/value rejects at
+        // instantiation -- resizing text/struct/droppable
+        // entries are not claimed.
+        valid(
+            "ਕੰਮ ਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ { \
+                 ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v); \
+                 ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits); \
+                 ਵਾਪਸ back == v; } \
+             ਕੰਮ ਪਾਓ<K, V>(key: K, value: V) -> ਤਰਕ { \
+                 ਵਾਪਸ ਮੁੱਲਠੀਕ<K>(key) && ਮੁੱਲਠੀਕ<V>(value); } \
+             ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { ਵਾਪਸ ਪਾਓ<ਅੱਖਰ, ਪੂਰਨ੬੪>('ਅ', 42); }",
+        );
+        for bad in [
+            // Droppable key.
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਕੰਮ ਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ { \
+                 ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v); \
+                 ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits); \
+                 ਵਾਪਸ back == v; } \
+             ਕੰਮ ਪਾਓ<K, V>(key: K, value: V) -> ਤਰਕ { \
+                 ਵਾਪਸ ਮੁੱਲਠੀਕ<K>(key) && ਮੁੱਲਠੀਕ<V>(value); } \
+             ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { \
+                 ਵਾਪਸ ਪਾਓ<ਸਾਧਨ, ਪੂਰਨ੩੨>(ਸਾਧਨ { ਮੁੱਲ: 1 }, 1); }",
+            // Droppable value.
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਕੰਮ ਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ { \
+                 ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v); \
+                 ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits); \
+                 ਵਾਪਸ back == v; } \
+             ਕੰਮ ਪਾਓ<K, V>(key: K, value: V) -> ਤਰਕ { \
+                 ਵਾਪਸ ਮੁੱਲਠੀਕ<K>(key) && ਮੁੱਲਠੀਕ<V>(value); } \
+             ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { \
+                 ਵਾਪਸ ਪਾਓ<ਪੂਰਨ੩੨, ਸਾਧਨ>(1, ਸਾਧਨ { ਮੁੱਲ: 1 }); }",
+            // Text value (resizing text values not claimed).
+            "ਕੰਮ ਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ { \
+                 ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v); \
+                 ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits); \
+                 ਵਾਪਸ back == v; } \
+             ਕੰਮ ਪਾਓ<K, V>(key: K, value: V) -> ਤਰਕ { \
+                 ਵਾਪਸ ਮੁੱਲਠੀਕ<K>(key) && ਮੁੱਲਠੀਕ<V>(value); } \
+             ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { ਵਾਪਸ ਪਾਓ<ਪੂਰਨ੩੨, ਲਿਖਤ>(1, \"x\"); }",
+            // Text key (resizing text keys not claimed).
+            "ਕੰਮ ਮੁੱਲਠੀਕ<T>(v: T) -> ਤਰਕ { \
+                 ਰੱਖ bits: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v); \
+                 ਰੱਖ back: T = ਜਾਂਚਬਦਲੀ(bits); \
+                 ਵਾਪਸ back == v; } \
+             ਕੰਮ ਪਾਓ<K, V>(key: K, value: V) -> ਤਰਕ { \
+                 ਵਾਪਸ ਮੁੱਲਠੀਕ<K>(key) && ਮੁੱਲਠੀਕ<V>(value); } \
+             ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { ਵਾਪਸ ਪਾਓ<ਲਿਖਤ, ਪੂਰਨ੩੨>(\"x\", 1); }",
+        ] {
+            reject(bad, "cannot convert");
+        }
+        // lib/alloc slice 6 ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> shape (2-slot
+        // miniature): ਲਿਖਤ keys (borrowed views) with a
+        // plain-struct or ਲਿਖਤ value nest by value; a
+        // droppable value is rejected, never nested, so
+        // no destructor is skipped or run twice.
+        valid(
+            "ਬਣਤਰ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> { k0: ਲਿਖਤ, v0: V, k1: ਲਿਖਤ, v1: V, n: ਪੂਰਨ੩੨ } \
+             ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਬਣਾਓ<V>(fv: V) -> ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> { \
+                 ਵਾਪਸ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> { k0: \"\", v0: fv, k1: \"\", v1: fv, n: 0 }; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ m = ਬਣਾਓ<ਬਿੰਦੂ>(ਬਿੰਦੂ { x: 40, y: 2 }); \
+                 ਰੱਖ t = ਬਣਾਓ<ਲਿਖਤ>(\"ਅ\"); \
+                 ਵਾਪਸ m.n + m.v0.x + m.v0.y + ਲੰਬਾਈ(m.k0) + ਲੰਬਾਈ(t.v0); }",
+        );
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਬਣਤਰ ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<V> { k0: ਲਿਖਤ, v0: V, n: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ m: ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<ਸਾਧਨ> = ਲਿਖਤਸੀਮਤਨਕਸ਼ਾ<ਸਾਧਨ> { \
+                     k0: \"ਅ\", v0: ਸਾਧਨ { ਮੁੱਲ: 1 }, n: 1 }; \
+                 ਵਾਪਸ m.n; }",
+            "cannot be nested by value",
+        );
+    }
+
+    #[test]
+    fn alloc_resizing_text_key_map_ownership() {
+        // lib/alloc slice 8 (v0.12-41) ਲਿਖਤਵਧਦੀਨਕਸ਼ਾ<V>
+        // shape: parallel *ਬਦਲ ਲਿਖਤ key array + *ਬਦਲ V
+        // value array over ਯਾਦਵੰਡ, whole-value slot
+        // store. A scalar, ਲਿਖਤ (borrowed view) or
+        // plain-struct value is valid; a droppable or
+        // ਸੀਬਣਤਰ value rejects at instantiation through
+        // the *ਬਦਲ V inner validation, so no value
+        // destructor is skipped or run twice.
+        valid(
+            "ਕੰਮ ਵੰਡੋ<T>(n: ਕੁਦਰਤੀਆਕਾਰ) -> *ਬਦਲ T { \
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(n); \
+                 ਮਿਲਾਨ r { \
+                     ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); } } \
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ ਖਾਲੀਪਤਾ; } \
+                 } } \
+             ਕੰਮ ਪਾਓ<V>(slot: ਪੂਰਨ੩੨, key: ਲਿਖਤ, value: V) -> ਤਰਕ { \
+                 ਰੱਖ keys = ਵੰਡੋ<ਲਿਖਤ>(256); \
+                 ਰੱਖ values = ਵੰਡੋ<V>(256); \
+                 ਜੇ keys == ਖਾਲੀਪਤਾ || values == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; } \
+                 ਅਸੁਰੱਖਿਅਤ { \
+                     ਰੱਖ kq = keys + slot; *kq = key; \
+                     ਰੱਖ vq = values + slot; *vq = value; \
+                 } \
+                 ਵਾਪਸ ਸੱਚ; } \
+             ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਜੇ ਪਾਓ<ਪੂਰਨ੩੨>(0, \"ਅ\", 42) && ਪਾਓ<ਲਿਖਤ>(1, \"ਅ\", \"ਨਿਰਮਲ\") \
+                     && ਪਾਓ<ਬਿੰਦੂ>(2, \"ਅ\", ਬਿੰਦੂ { x: 40, y: 2 }) \
+                     && ਪਾਓ<ਤਰਕ>(3, \"ਅ\", ਸੱਚ) { ਵਾਪਸ 42; } \
+                 ਵਾਪਸ 0; }",
+        );
+        for bad in [
+            // Droppable value.
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਕੰਮ ਵੰਡੋ<T>(n: ਕੁਦਰਤੀਆਕਾਰ) -> *ਬਦਲ T { \
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(n); \
+                 ਮਿਲਾਨ r { \
+                     ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); } } \
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ ਖਾਲੀਪਤਾ; } \
+                 } } \
+             ਕੰਮ ਪਾਓ<V>(slot: ਪੂਰਨ੩੨, key: ਲਿਖਤ, value: V) -> ਤਰਕ { \
+                 ਰੱਖ values = ਵੰਡੋ<V>(256); \
+                 ਜੇ values == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; } \
+                 ਅਸੁਰੱਖਿਅਤ { ਰੱਖ vq = values + slot; *vq = value; } \
+                 ਵਾਪਸ ਲੰਬਾਈ(key) >= 0; } \
+             ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { \
+                 ਵਾਪਸ ਪਾਓ<ਸਾਧਨ>(0, \"ਅ\", ਸਾਧਨ { ਮੁੱਲ: 1 }); }",
+            // ਸੀਬਣਤਰ value.
+            "ਸੀਬਣਤਰ ਜੋੜੀ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਵੰਡੋ<T>(n: ਕੁਦਰਤੀਆਕਾਰ) -> *ਬਦਲ T { \
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(n); \
+                 ਮਿਲਾਨ r { \
+                     ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); } } \
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ ਖਾਲੀਪਤਾ; } \
+                 } } \
+             ਕੰਮ ਪਾਓ<V>(slot: ਪੂਰਨ੩੨, key: ਲਿਖਤ, value: V) -> ਤਰਕ { \
+                 ਰੱਖ values = ਵੰਡੋ<V>(256); \
+                 ਜੇ values == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; } \
+                 ਅਸੁਰੱਖਿਅਤ { ਰੱਖ vq = values + slot; *vq = value; } \
+                 ਵਾਪਸ ਲੰਬਾਈ(key) >= 0; } \
+             ਕੰਮ ਮੁੱਖ() -> ਤਰਕ { \
+                 ਵਾਪਸ ਪਾਓ<ਜੋੜੀ>(0, \"ਅ\", ਜੋੜੀ { x: 40, y: 2 }); }",
+        ] {
+            reject(bad, "plain ਬਣਤਰ");
+        }
+    }
+
+    #[test]
+    fn v01245_droppable_container_concrete() {
+        // lib/alloc slice 8 (v0.12-45) ਸਫਾਈਸੂਚੀ shape: a
+        // concrete droppable owner (ਮਾਲਕਬਲਾਕ miniature)
+        // moves into a push, the plain (ਥਾਂ, ਮੁੱਲ) pair is
+        // stored in scalar storage, the moved-in owner is
+        // disarmed (ਥਾਂ = -1) so its scope-exit destructor
+        // is a no-op, and cleanup reconstructs the owner
+        // from the pair to drop it exactly once. Taking an
+        // element back out returns a live owner by value.
+        valid(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਨਾ: [ਪੂਰਨ੩੨; 2]; \
+             ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਾਫ਼ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1]; \
+             ਬਣਤਰ ਮਾਲਕਬਲਾਕ { ਥਾਂ: ਪੂਰਨ੩੨, ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਮਾਲਕਬਲਾਕ(ਆਪ: ਮਾਲਕਬਲਾਕ) { \
+                 ਜੇ ਆਪ.ਥਾਂ >= 0 { \
+                     ਸਾਫ਼ਗਿਣਤੀ[0] = ਸਾਫ਼ਗਿਣਤੀ[0] + 1; } } \
+             ਕੰਮ ਪਾਓ(e: ਮਾਲਕਬਲਾਕ) -> ਤਰਕ { \
+                 ਬਦਲ t = e; \
+                 ਖਾਨਾ[0] = t.ਥਾਂ; \
+                 ਖਾਨਾ[1] = t.ਮੁੱਲ; \
+                 t.ਥਾਂ = -1; \
+                 ਵਾਪਸ ਸੱਚ; } \
+             ਕੰਮ ਇਕਸਾਫ਼(offset: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) { \
+                 ਰੱਖ e = ਮਾਲਕਬਲਾਕ { ਥਾਂ: offset, ਮੁੱਲ: value }; \
+                 ਜੇ e.ਮੁੱਲ == value {} } \
+             ਕੰਮ ਮਾਲਕਕੱਢੋ() -> ਮਾਲਕਬਲਾਕ { \
+                 ਵਾਪਸ ਮਾਲਕਬਲਾਕ { ਥਾਂ: ਖਾਨਾ[0], ਮੁੱਲ: ਖਾਨਾ[1] }; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ e = ਮਾਲਕਬਲਾਕ { ਥਾਂ: 3, ਮੁੱਲ: 42 }; \
+                 ਜੇ e.ਮੁੱਲ != 42 { ਵਾਪਸ 1; } \
+                 ਜੇ !ਪਾਓ(e) { ਵਾਪਸ 2; } \
+                 ਰੱਖ taken = ਮਾਲਕਕੱਢੋ(); \
+                 ਵਾਪਸ taken.ਮੁੱਲ; }",
+        );
+        // The generic droppable-element forms stay rejected
+        // on every storage route, which is why slice 8 is
+        // concrete: nested by value in a generic or concrete
+        // container struct, storage element, enum payload,
+        // and raw-pointer inner (the ਪਤਾਵਧਦੀਸੂਚੀ<T> route).
+        for bad in [
+            // Generic bounded container instantiation.
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਬਣਤਰ ਸੂਚੀ<T> { a0: T, n: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ s: ਸੂਚੀ<ਸਾਧਨ> = ਸੂਚੀ<ਸਾਧਨ> { \
+                     a0: ਸਾਧਨ { ਮੁੱਲ: 1 }, n: 1 }; \
+                 ਵਾਪਸ s.n; }",
+            // Concrete nested container field.
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਬਣਤਰ ਡੱਬਾ { a: ਸਾਧਨ, n: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }",
+        ] {
+            let err = check_source(bad).unwrap_err(); assert!(err.contains("cannot be nested by value"), "assertion needle err {err}");
+        }
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਅਸੁਰੱਖਿਅਤ ਬਦਲ s: [ਸਾਧਨ; 4]; \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }",
+            "storage elements must be scalar",
+        );
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਚੋਣ ਡੱਬਾ { ਭਰਿਆ(ਸਾਧਨ), ਸੱਖਣਾ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }",
+            "unsupported payload type",
+        );
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਕੰਮ ਵੰਡੋ<T>(n: ਕੁਦਰਤੀਆਕਾਰ) -> *ਬਦਲ T { \
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(n); \
+                 ਮਿਲਾਨ r { \
+                     ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); } } \
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ ਖਾਲੀਪਤਾ; } \
+                 } } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ a: *ਬਦਲ ਸਾਧਨ = ਵੰਡੋ<ਸਾਧਨ>(4); \
+                 ਵਾਪਸ 42; }",
+            "plain ਬਣਤਰ",
         );
     }
 
@@ -4028,6 +5822,294 @@ mod tests {
         reject(
             "ਕੰਮ f(p: *ਪੂਰਨ੩੨, q: *ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ p < q; }",
             "only + - == !=",
+        );
+    }
+
+    #[test]
+    fn v01236_raw_aggregate_text_pointer() {
+        // v0.12-36: *ਬਣਤਰ / *ਬਦਲ ਬਣਤਰ / *ਲਿਖਤ / *ਬਦਲ ਲਿਖਤ
+        // over a plain (non-droppable, non-ਸੀਬਣਤਰ) aggregate
+        // or text. Address-of, dereference load/store of the
+        // whole value and pointer arithmetic are unsafe-only;
+        // null and address equality stay safe, as for scalars.
+        valid(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਬਦਲ b = ਬਿੰਦੂ { x: 40, y: 1 }; \
+                 ਬਦਲ t = \"ਅ\"; \
+                 ਰੱਖ n: *ਬਿੰਦੂ = ਖਾਲੀਪਤਾ; \
+                 ਜੇ n != ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; } \
+                 ਅਸੁਰੱਖਿਅਤ { \
+                     ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ = &ਬਦਲ b; \
+                     ਰੱਖ q: *ਬਿੰਦੂ = p; \
+                     ਜੇ q == ਖਾਲੀਪਤਾ { ਵਾਪਸ 2; } \
+                     *p = ਬਿੰਦੂ { x: 40, y: 2 }; \
+                     ਰੱਖ r = p + 1; \
+                     ਰੱਖ s = r - 1; \
+                     ਰੱਖ v = *s; \
+                     ਰੱਖ tp: *ਬਦਲ ਲਿਖਤ = &ਬਦਲ t; \
+                     *tp = \"ਪੰ\"; \
+                     ਰੱਖ u = *tp; \
+                     ਜੇ ਲੰਬਾਈ(u) != 6 { ਵਾਪਸ 3; } \
+                     ਵਾਪਸ v.x + v.y; \
+                 } \
+             }",
+        );
+        // Parameter/result/field/payload positions, generic
+        // instantiation inner, nested plain aggregate inner.
+        valid(
+            "ਬਣਤਰ ਅੰਦਰ { x: ਪੂਰਨ੩੨ } \
+             ਬਣਤਰ ਬਾਹਰ { inner: ਅੰਦਰ, s: ਲਿਖਤ } \
+             ਬਣਤਰ ਡੱਬਾ<T> { v: T } \
+             ਬਣਤਰ ਧਾਰਕ { p: *ਬਦਲ ਬਾਹਰ, t: *ਲਿਖਤ } \
+             ਚੋਣ ਚੋਣਪਤਾ { ਕੁਝ(*ਬਦਲ ਬਾਹਰ), ਕੁਝਨਹੀਂ } \
+             ਕੰਮ ਵੇਖੋ(p: *ਬਾਹਰ) -> ਪੂਰਨ੩੨ { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ v = *p; ਵਾਪਸ v.inner.x; } } \
+             ਕੰਮ ਦੇਓ(p: *ਬਦਲ ਡੱਬਾ<ਪੂਰਨ੩੨>) -> *ਬਦਲ ਡੱਬਾ<ਪੂਰਨ੩੨> { ਵਾਪਸ p; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+        );
+        // *ਬਦਲ T -> *T downgrade of a raw binding is safe in
+        // every context position (bind above, assign, argument,
+        // return), for aggregate and scalar inners alike; the
+        // shared -> exclusive upgrade still rejects.
+        valid(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਵੇਖੋ(p: *ਬਿੰਦੂ) -> *ਬਿੰਦੂ { ਵਾਪਸ p; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਬਦਲ b = ਬਿੰਦੂ { x: 42 }; \
+                 ਬਦਲ q: *ਬਿੰਦੂ = ਖਾਲੀਪਤਾ; \
+                 ਅਸੁਰੱਖਿਅਤ { \
+                     ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ = &ਬਦਲ b; \
+                     q = p; \
+                     ਰੱਖ r = ਵੇਖੋ(p); \
+                     ਜੇ r == ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; } \
+                     ਰੱਖ v = *q; \
+                     ਵਾਪਸ v.x; \
+                 } \
+             }",
+        );
+        valid(
+            "ਕੰਮ f(p: *ਬਦਲ ਪੂਰਨ੩੨) -> *ਪੂਰਨ੩੨ { ਰੱਖ q: *ਪੂਰਨ੩੨ = p; ਜੇ q == ਖਾਲੀਪਤਾ { ਵਾਪਸ q; } ਵਾਪਸ p; }",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਿੰਦੂ) { ਰੱਖ q: *ਬਦਲ ਬਿੰਦੂ = p; }",
+            "type mismatch",
+        );
+        // Address-of aggregate/text outside unsafe rejects;
+        // scalar address-of stays safe (v04 test above).
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f() { ਬਦਲ b = ਬਿੰਦੂ { x: 1 }; ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ = &ਬਦਲ b; }",
+            "outside unsafe",
+        );
+        reject(
+            "ਕੰਮ f() { ਬਦਲ t = \"ਅ\"; ਰੱਖ p: *ਬਦਲ ਲਿਖਤ = &ਬਦਲ t; }",
+            "outside unsafe",
+        );
+        // Dereference/arithmetic outside unsafe, shared write,
+        // immutable owner, shared-to-exclusive upgrade.
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਿੰਦੂ) -> ਬਿੰਦੂ { ਵਾਪਸ *p; }",
+            "outside unsafe",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਬਦਲ ਲਿਖਤ) { *p = \"ਅ\"; }",
+            "outside unsafe",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਿੰਦੂ) -> *ਬਿੰਦੂ { ਵਾਪਸ p + 1; }",
+            "outside unsafe",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { *p = ਬਿੰਦੂ { x: 1 }; } }",
+            "mutation through shared pointer",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f() { ਰੱਖ b = ਬਿੰਦੂ { x: 1 }; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ = &ਬਦਲ b; } }",
+            "immutable",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f() { ਬਦਲ b = ਬਿੰਦੂ { x: 1 }; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ = &b; } }",
+            "cannot create",
+        );
+        // Droppable / ਸੀਬਣਤਰ inner rejects in every position,
+        // including a parameter declared before the destructor.
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਕੰਮ f(p: *ਬਦਲ ਸਾਧਨ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {}",
+            "plain ਬਣਤਰ",
+        );
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ a = ਸਾਧਨ { ਮੁੱਲ: 1 }; ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਸਾਧਨ = &ਬਦਲ a; } ਵਾਪਸ 42; }",
+            "plain ਬਣਤਰ",
+        );
+        reject(
+            "ਸੀਬਣਤਰ ਜੋੜੀ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ f(p: *ਬਦਲ ਜੋੜੀ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }",
+            "plain ਬਣਤਰ",
+        );
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਬਣਤਰ ਧਾਰਕ { p: *ਬਦਲ ਸਾਧਨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+            "plain ਬਣਤਰ",
+        );
+        // Enum / reference / unit / fn-pointer / DMA / raw
+        // inners have no raw code and reject at parse time.
+        for bad in [
+            "ਚੋਣ ਹਾਲਤ { ਚਾਲੂ(ਪੂਰਨ੩੨), ਬੰਦ } ਕੰਮ f(p: *ਬਦਲ ਹਾਲਤ) {}",
+            "ਕੰਮ f(p: *ਬਦਲ &ਪੂਰਨ੩੨) {}",
+            "ਕੰਮ f(p: *ਬਦਲ ਖਾਲੀ) {}",
+            "ਕੰਮ f(p: *ਬਦਲ ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) {}",
+            "ਕੰਮ f(p: *ਬਦਲ ਡੀਐਮਏ<ਪੂਰਨ੩੨>) {}",
+            "ਕੰਮ f(p: *ਬਦਲ *ਪੂਰਨ੩੨) {}",
+        ] {
+            reject(bad, "raw pointer inner type");
+        }
+        // Safe references stay scalar-only: &ਬਣਤਰ / &ਲਿਖਤ and
+        // raw-to-reference conversion to an aggregate reject.
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(r: &ਬਿੰਦੂ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+            "reference inner type",
+        );
+        reject(
+            "ਕੰਮ f(r: &ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }",
+            "reference inner type",
+        );
+        // No forged pointers: checked conversion and free
+        // stay scalar/byte-pointer only, atomics stay integer.
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(n: ਪੂਰਨ੬੪) { ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ = ਜਾਂਚਬਦਲੀ(n); }",
+            "cannot convert",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਦਲ ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { ਯਾਦਛੱਡੋ(p); } }",
+            "type mismatch",
+        );
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਦਲ ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { ਪਰਮਾਣੂਲਿਖੋ(p, ਬਿੰਦੂ { x: 1 }, ਰਿਹਾਈ); } }",
+            "not an integer width",
+        );
+        // Returning a fresh address-of a local rejects, as
+        // for scalars; returning the raw pointer binding
+        // itself is the caller's unsafe obligation.
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f() -> *ਬਦਲ ਬਿੰਦੂ { ਬਦਲ b = ਬਿੰਦੂ { x: 1 }; ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ &ਬਦਲ b; } }",
+            "returning a reference to local",
+        );
+    }
+
+    #[test]
+    fn v01238_pointer_cast_and_resizing_vec_shape() {
+        // v0.12-38: ਜਾਂਚਬਦਲੀ pointer form. Exclusive raw
+        // <-> exclusive raw and exclusive raw <->
+        // ਕੁਦਰਤੀਆਕਾਰ, unsafe-only, target from context.
+        // This is the cast ਯਾਦਵੰਡ (*ਬਦਲ ਕੁਦਰਤੀ੮) -> *ਬਦਲ T
+        // and back for ਯਾਦਛੱਡੋ, plus address bits for a
+        // handle table in scalar storage.
+        valid(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(16); \
+                 ਮਿਲਾਨ r { \
+                     ਕੁਝ(p) => { \
+                         ਅਸੁਰੱਖਿਅਤ { \
+                             ਰੱਖ q: *ਬਦਲ ਬਿੰਦੂ = ਜਾਂਚਬਦਲੀ(p); \
+                             *q = ਬਿੰਦੂ { x: 40, y: 2 }; \
+                             ਰੱਖ bits: ਕੁਦਰਤੀਆਕਾਰ = ਜਾਂਚਬਦਲੀ(q); \
+                             ਰੱਖ back: *ਬਦਲ ਬਿੰਦੂ = ਜਾਂਚਬਦਲੀ(bits); \
+                             ਰੱਖ v = *back; \
+                             ਰੱਖ raw: *ਬਦਲ ਕੁਦਰਤੀ੮ = ਪਰਖਬਦਲੀ(back); \
+                             ਯਾਦਛੱਡੋ(raw); \
+                             ਵਾਪਸ v.x + v.y; \
+                         } \
+                     } \
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ 0; } \
+                 } }",
+        );
+        // Text inner and scalar inner cast the same way;
+        // the generic miniature is the lib/alloc
+        // ਪਤਾਵਧਦੀਸੂਚੀ<T> allocation shape.
+        valid(
+            "ਕੰਮ ਵੰਡੋ<T>(n: ਕੁਦਰਤੀਆਕਾਰ) -> *ਬਦਲ T { \
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(n); \
+                 ਮਿਲਾਨ r { \
+                     ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); } } \
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ ਖਾਲੀਪਤਾ; } \
+                 } } \
+             ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ a: *ਬਦਲ ਬਿੰਦੂ = ਵੰਡੋ<ਬਿੰਦੂ>(4); \
+                 ਰੱਖ b: *ਬਦਲ ਲਿਖਤ = ਵੰਡੋ<ਲਿਖਤ>(16); \
+                 ਜੇ a == ਖਾਲੀਪਤਾ || b == ਖਾਲੀਪਤਾ { ਵਾਪਸ 0; } \
+                 ਵਾਪਸ 42; }",
+        );
+        // Outside unsafe every pointer pair rejects.
+        for bad in [
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਦਲ ਕੁਦਰਤੀ੮) -> *ਬਦਲ ਬਿੰਦੂ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); }",
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਦਲ ਬਿੰਦੂ) -> ਕੁਦਰਤੀਆਕਾਰ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); }",
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(n: ਕੁਦਰਤੀਆਕਾਰ) -> *ਬਦਲ ਬਿੰਦੂ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(n); }",
+        ] {
+            reject(bad, "outside unsafe");
+        }
+        // Shared pointers neither cast nor are produced: no
+        // shared-to-exclusive upgrade through a cast.
+        for bad in [
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q: *ਬਦਲ ਬਿੰਦੂ = ਜਾਂਚਬਦਲੀ(p); } }",
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਦਲ ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q: *ਬਿੰਦੂ = ਜਾਂਚਬਦਲੀ(p); } }",
+            "ਕੰਮ f(p: *ਪੂਰਨ੩੨) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ n: ਕੁਦਰਤੀਆਕਾਰ = ਜਾਂਚਬਦਲੀ(p); } }",
+            "ਕੰਮ f(n: ਕੁਦਰਤੀਆਕਾਰ) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(n); } }",
+        ] {
+            reject(bad, "cannot convert");
+        }
+        // No other integer width forges or receives an
+        // address; text/struct values do not convert.
+        for bad in [
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(n: ਪੂਰਨ੬੪) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ = ਜਾਂਚਬਦਲੀ(n); } }",
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਦਲ ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ n: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(p); } }",
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਦਲ ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ n: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(p); } }",
+            "ਕੰਮ f(t: ਲਿਖਤ) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ p: *ਬਦਲ ਲਿਖਤ = ਜਾਂਚਬਦਲੀ(t); } }",
+        ] {
+            reject(bad, "cannot convert");
+        }
+        // Droppable / ਸੀਬਣਤਰ inners fail closed on either
+        // side of the cast, exactly as at a declaration;
+        // this is what rejects a droppable Vec element T.
+        reject(
+            "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } \
+             ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+             ਕੰਮ ਵੰਡੋ<T>(n: ਕੁਦਰਤੀਆਕਾਰ) -> *ਬਦਲ T { \
+                 ਰੱਖ r: ਚੋਣਵਾਂ<*ਬਦਲ ਕੁਦਰਤੀ੮> = ਯਾਦਵੰਡ(n); \
+                 ਮਿਲਾਨ r { \
+                     ਕੁਝ(p) => { ਅਸੁਰੱਖਿਅਤ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(p); } } \
+                     ਕੁਝਨਹੀਂ => { ਵਾਪਸ ਖਾਲੀਪਤਾ; } \
+                 } } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { \
+                 ਰੱਖ a: *ਬਦਲ ਸਾਧਨ = ਵੰਡੋ<ਸਾਧਨ>(4); \
+                 ਵਾਪਸ 42; }",
+            "plain ਬਣਤਰ",
+        );
+        reject(
+            "ਸੀਬਣਤਰ ਜੋੜੀ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ } \
+             ਕੰਮ f(p: *ਬਦਲ ਕੁਦਰਤੀ੮) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q: *ਬਦਲ ਜੋੜੀ = ਜਾਂਚਬਦਲੀ(p); } }",
+            "plain ਬਣਤਰ",
+        );
+        // Target is never guessed and arity is exact.
+        reject(
+            "ਕੰਮ f(p: *ਬਦਲ ਕੁਦਰਤੀ੮) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q = ਜਾਂਚਬਦਲੀ(p); } }",
+            "never guessed",
+        );
+        reject(
+            "ਕੰਮ f(p: *ਬਦਲ ਕੁਦਰਤੀ੮) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q: *ਬਦਲ ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(p, p); } }",
+            "wrong argument count",
+        );
+        // ਯਾਦਛੱਡੋ itself still takes only *ਬਦਲ ਕੁਦਰਤੀ੮:
+        // the cast back is explicit, never implicit.
+        reject(
+            "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨ } ਕੰਮ f(p: *ਬਦਲ ਬਿੰਦੂ) { ਅਸੁਰੱਖਿਅਤ { ਯਾਦਛੱਡੋ(p); } }",
+            "type mismatch",
         );
     }
 
@@ -4597,6 +6679,800 @@ mod tests {
     }
 
     #[test]
+    fn v01222_owned_capture_spawn() {
+        // One owned ਪੂਰਨ੩੨ capture by value; alias same.
+        valid(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1]; \
+             ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਪਰਮਾਣੂਵਧਾਓ(a[0], v, ਕ੍ਰਮਬੱਧ); } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 0 - 8; ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, x); \
+             ਰੱਖ h2 = ਮੁੱਲਚਲਾਓ(w, 50); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h2); }",
+        );
+        // Capture shape is exact, never guessed: text view,
+        // bool and reference captures do not cross threads.
+        for (bad, needle) in [
+            (
+                "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, \"x\"); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, ਸੱਚ); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ r: &ਪੂਰਨ੩੨ = &x; ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, r); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            // Worker shape: text/ref/two params, wrong result,
+            // no params (that is plain ਧਾਗਾਚਲਾਓ) all reject.
+            (
+                "ਕੰਮ w(v: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "only one owned ਪੂਰਨ੩੨ capture",
+            ),
+            (
+                "ਕੰਮ w(v: &ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "only one owned ਪੂਰਨ੩੨ capture",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "only one owned ਪੂਰਨ੩੨ capture",
+            ),
+            (
+                "ਕੰਮ w() {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "only one owned ਪੂਰਨ੩੨ capture",
+            ),
+            (
+                "ਕੰਮ w(v: ਪੂਰਨ੩੨) -> ਲਿਖਤ { ਵਾਪਸ \"x\"; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "only one owned ਪੂਰਨ੩੨ capture",
+            ),
+            // Bare name only, known, arity exact.
+            (
+                "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(ਅਣਜਾਣ, 1); ਵਾਪਸ 42; }",
+                "unknown function",
+            ),
+            (
+                "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ w = 1; ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "bare function name",
+            ),
+            // Interrupt handler cannot be value-spawned, and
+            // value spawn is banned inside interrupt context.
+            // The handler itself must keep the () signature:
+            // a parameterised handler is rejected earlier, in
+            // check_module, before the spawn target is seen.
+            (
+                "ਰੁਕਾਵਟ ਕੰਮ w() {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "cannot be spawned",
+            ),
+            (
+                "ਰੁਕਾਵਟ ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "must have signature",
+            ),
+            (
+                "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); }",
+                "thread spawn",
+            ),
+            // Mixing with partition spawn would break the
+            // masked-partition disjointness proof.
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+                 ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਰੱਖ b = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "both partition-spawned",
+            ),
+            // Plain storage in a value-spawned module is still
+            // unsynchronized access (atomic-only rule applies).
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1]; ਕੰਮ w(v: ਪੂਰਨ੩੨) { a[0] = v; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "unsynchronized storage access",
+            ),
+        ] {
+            reject(bad, needle);
+        }
+        // A user function with the builtin's name wins.
+        valid(
+            "ਕੰਮ ਸੌਂਪਚਲਾਓ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸੌਂਪਚਲਾਓ(42); }",
+        );
+    }
+
+    #[test]
+    fn v01227_pair_capture_spawn() {
+        // Two owned ਪੂਰਨ੩੨ captures by value; alias same,
+        // ਖਾਲੀ and ਪੂਰਨ੩੨ worker results both allowed, and
+        // directly calling the worker is an ordinary call.
+        valid(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 2]; \
+             ਕੰਮ w(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) { \
+             ਪਰਮਾਣੂਵਧਾਓ(a[0], x, ਕ੍ਰਮਬੱਧ); ਪਰਮਾਣੂਵਧਾਓ(a[1], y, ਕ੍ਰਮਬੱਧ); } \
+             ਕੰਮ r(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 0 - 8; \
+             ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 50, x); \
+             ਰੱਖ h2 = ਮੁੱਲਚਲਾਓ੨(r, 20, 22); \
+             ਜੇ r(1, 2) != 3 { ਵਾਪਸ 1; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 2; } ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h2); }",
+        );
+        // Each capture shape is exact, never guessed: text,
+        // bool and reference in either position reject.
+        for (bad, needle) in [
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, \"x\", 1); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, \"x\"); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, ਸੱਚ, 1); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, ਸੱਚ); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ r: &ਪੂਰਨ੩੨ = &x; ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, r); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            // Worker shape: 0/1/3 params, text/ref second
+            // param, wrong result all reject; the
+            // one-capture spelling keeps rejecting a
+            // two-parameter worker (v0.12-22 exact).
+            (
+                "ਕੰਮ w() {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42; }",
+                "exactly two owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42; }",
+                "exactly two owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42; }",
+                "exactly two owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42; }",
+                "exactly two owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: &ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42; }",
+                "exactly two owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਲਿਖਤ { ਵਾਪਸ \"x\"; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42; }",
+                "exactly two owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1, 2); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            // Bare name only, known, arity exact both ways.
+            (
+                "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(ਅਣਜਾਣ, 1, 2); ਵਾਪਸ 42; }",
+                "unknown function",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2, 3); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ w = 1; ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42; }",
+                "bare function name",
+            ),
+            // Interrupt handler cannot be pair-spawned, and
+            // pair spawn is banned inside interrupt context,
+            // directly and through a helper (transitive).
+            (
+                "ਰੁਕਾਵਟ ਕੰਮ w() {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42; }",
+                "cannot be spawned",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); }",
+                "thread spawn",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} ਕੰਮ ਮਦਦ() { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); } \
+                 ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਮਦਦ(); }",
+                "thread spawn",
+            ),
+            // Mixing with partition spawn would break the
+            // masked-partition disjointness proof, in either
+            // order.
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+                 ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਰੱਖ b = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42; }",
+                "both partition-spawned",
+            ),
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+                 ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ b = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਵਾਪਸ 42; }",
+                "both partition-spawned",
+            ),
+            // Plain storage in a pair-spawned module is still
+            // unsynchronized access (atomic-only rule).
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1]; ਕੰਮ w(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) { a[0] = x + y; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "unsynchronized storage access",
+            ),
+        ] {
+            reject(bad, needle);
+        }
+        // A user function with the builtin's name wins, per
+        // spelling: defining ਸੌਂਪਚਲਾਓ੨ shadows only itself,
+        // and defining ਸੌਂਪਚਲਾਓ leaves the pair builtin (and
+        // its partition-mixing rejection) live.
+        valid(
+            "ਕੰਮ ਸੌਂਪਚਲਾਓ੨(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸੌਂਪਚਲਾਓ੨(42); }",
+        );
+        valid(
+            "ਕੰਮ ਸੌਂਪਚਲਾਓ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v; } \
+             ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } ਵਾਪਸ ਸੌਂਪਚਲਾਓ(42); }",
+        );
+        reject(
+            "ਕੰਮ ਸੌਂਪਚਲਾਓ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v; } \
+             ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+             ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਰੱਖ b = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42; }",
+            "both partition-spawned",
+        );
+    }
+
+    #[test]
+    fn v01232_box_capture_spawn() {
+        // Three/four owned ਪੂਰਨ੩੨ captures by value,
+        // heap-boxed; aliases same, ਖਾਲੀ and ਪੂਰਨ੩੨
+        // worker results both allowed, direct call is
+        // an ordinary call.
+        valid(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 4]; \
+             ਕੰਮ w(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨) { \
+             ਪਰਮਾਣੂਵਧਾਓ(a[0], x, ਕ੍ਰਮਬੱਧ); ਪਰਮਾਣੂਵਧਾਓ(a[1], y, ਕ੍ਰਮਬੱਧ); \
+             ਪਰਮਾਣੂਵਧਾਓ(a[2], z, ਕ੍ਰਮਬੱਧ); } \
+             ਕੰਮ r(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨, t: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y + z + t; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 0 - 8; \
+             ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 50, x, 1); \
+             ਰੱਖ h2 = ਮੁੱਲਚਲਾਓ੪(r, 20, 22, 0, 0); \
+             ਰੱਖ h3 = ਸੌਂਪਚਲਾਓ੪(r, 1, 2, 3, 4); \
+             ਜੇ r(1, 2, 3, 4) != 10 { ਵਾਪਸ 1; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 2; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 3; } ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h3); }",
+        );
+        for (bad, needle) in [
+            // Capture shape exact in every position:
+            // text/bool/ref/droppable reject, never boxed.
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, \"x\", 1, 2); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, ਸੱਚ, 2); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ r: &ਪੂਰਨ੩੨ = &x; ਰੱਖ h = ਮੁੱਲਚਲਾਓ੩(w, 1, 2, r); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3, \"x\"); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਮੁੱਲਚਲਾਓ੪(w, ਸੱਚ, 2, 3, 4); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+                 ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) {} \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = ਸਾਧਨ { ਮੁੱਲ: 3 }; \
+                 ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, s); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            // Worker shape: wrong param count either way,
+            // text/ref param, wrong result; narrower
+            // spellings keep rejecting wider workers.
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3); ਵਾਪਸ 42; }",
+                "exactly three owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3); ਵਾਪਸ 42; }",
+                "exactly three owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3); ਵਾਪਸ 42; }",
+                "exactly three owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3, 4); ਵਾਪਸ 42; }",
+                "exactly four owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: &ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3, 4); ਵਾਪਸ 42; }",
+                "exactly four owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) -> ਲਿਖਤ { ਵਾਪਸ \"x\"; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3); ਵਾਪਸ 42; }",
+                "exactly three owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੨(w, 1, 2); ਵਾਪਸ 42; }",
+                "exactly two owned ਪੂਰਨ੩੨ captures",
+            ),
+            // Bare name only, known, arity exact both ways.
+            (
+                "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(ਅਣਜਾਣ, 1, 2, 3); ਵਾਪਸ 42; }",
+                "unknown function",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3, 4); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3, 4, 5); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ w = 1; ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3); ਵਾਪਸ 42; }",
+                "bare function name",
+            ),
+            // Interrupt target, and banned in interrupt
+            // context directly and transitively (the box
+            // allocation must never run in a handler).
+            (
+                "ਰੁਕਾਵਟ ਕੰਮ w() {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3); ਵਾਪਸ 42; }",
+                "cannot be spawned",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) {} ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3); }",
+                "thread spawn",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) {} ਕੰਮ ਮਦਦ() { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3, 4); } \
+                 ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਮਦਦ(); }",
+                "thread spawn",
+            ),
+            // Partition mixing, either order, either width.
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+                 ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਰੱਖ b = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3); ਵਾਪਸ 42; }",
+                "both partition-spawned",
+            ),
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+                 ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ b = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3, 4); ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਵਾਪਸ 42; }",
+                "both partition-spawned",
+            ),
+            // Plain storage in a box-spawned module is
+            // still unsynchronized (atomic-only rule).
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1]; ਕੰਮ w(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨) { a[0] = x + y + z; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "unsynchronized storage access",
+            ),
+        ] {
+            reject(bad, needle);
+        }
+        // Namesake wins per spelling: defining ਸੌਂਪਚਲਾਓ੩
+        // shadows only itself; ਸੌਂਪਚਲਾਓ੪ stays builtin,
+        // and defining ਸੌਂਪਚਲਾਓ leaves the box-spawn
+        // partition-mixing rejection live.
+        valid(
+            "ਕੰਮ ਸੌਂਪਚਲਾਓ੩(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v; } \
+             ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3, 4); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } ਵਾਪਸ ਸੌਂਪਚਲਾਓ੩(42); }",
+        );
+        reject(
+            "ਕੰਮ ਸੌਂਪਚਲਾਓ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v; } \
+             ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+             ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਰੱਖ b = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3, 4); ਵਾਪਸ 42; }",
+            "both partition-spawned",
+        );
+    }
+
+    #[test]
+    fn v01246_box5_capture_spawn() {
+        // Five/six owned ਪੂਰਨ੩੨ captures by value,
+        // heap-boxed like v0.12-32; aliases same, ਖਾਲੀ
+        // and ਪੂਰਨ੩੨ worker results both allowed,
+        // direct call is an ordinary call.
+        valid(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 5]; \
+             ਕੰਮ w(p: ਪੂਰਨ੩੨, q: ਪੂਰਨ੩੨, r: ਪੂਰਨ੩੨, s: ਪੂਰਨ੩੨, t: ਪੂਰਨ੩੨) { \
+             ਪਰਮਾਣੂਵਧਾਓ(a[0], p, ਕ੍ਰਮਬੱਧ); ਪਰਮਾਣੂਵਧਾਓ(a[1], q, ਕ੍ਰਮਬੱਧ); \
+             ਪਰਮਾਣੂਵਧਾਓ(a[2], r, ਕ੍ਰਮਬੱਧ); ਪਰਮਾਣੂਵਧਾਓ(a[3], s, ਕ੍ਰਮਬੱਧ); \
+             ਪਰਮਾਣੂਵਧਾਓ(a[4], t, ਕ੍ਰਮਬੱਧ); } \
+             ਕੰਮ r(p: ਪੂਰਨ੩੨, q: ਪੂਰਨ੩੨, r: ਪੂਰਨ੩੨, s: ਪੂਰਨ੩੨, t: ਪੂਰਨ੩੨, u: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ p + q + r + s + t + u; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 0 - 8; \
+             ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 50, x, 1, 2, 3); \
+             ਰੱਖ h2 = ਮੁੱਲਚਲਾਓ੬(r, 20, 22, 0, 0, 0, 0); \
+             ਰੱਖ h3 = ਸੌਂਪਚਲਾਓ੬(r, 1, 2, 3, 4, 5, 6); \
+             ਜੇ r(1, 2, 3, 4, 5, 6) != 21 { ਵਾਪਸ 1; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 2; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 3; } ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h3); }",
+        );
+        for (bad, needle) in [
+            // Capture shape exact in every position,
+            // last positions included: text/bool/ref/
+            // droppable reject, never boxed.
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, \"x\", 1, 2, 3, 4); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, ਸੱਚ); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ r: &ਪੂਰਨ੩੨ = &x; ਰੱਖ h = ਮੁੱਲਚਲਾਓ੫(w, 1, 2, 3, r, 5); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, \"x\"); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਮੁੱਲਚਲਾਓ੬(w, ਸੱਚ, 2, 3, 4, 5, 6); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            (
+                "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+                 ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = ਸਾਧਨ { ਮੁੱਲ: 3 }; \
+                 ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, s); ਵਾਪਸ 42; }",
+                "owned ਪੂਰਨ੩੨",
+            ),
+            // Worker shape: wrong param count either way,
+            // text/ref param in the last position, wrong
+            // result; narrower spellings keep rejecting
+            // wider workers (੪ rejects five-param, ੫
+            // rejects six-param).
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5); ਵਾਪਸ 42; }",
+                "exactly five owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5); ਵਾਪਸ 42; }",
+                "exactly five owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5); ਵਾਪਸ 42; }",
+                "exactly five owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, 6); ਵਾਪਸ 42; }",
+                "exactly six owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: &ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, 6); ਵਾਪਸ 42; }",
+                "exactly six owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) -> ਲਿਖਤ { ਵਾਪਸ \"x\"; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, 6); ਵਾਪਸ 42; }",
+                "exactly six owned ਪੂਰਨ੩੨ captures",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੪(w, 1, 2, 3, 4); ਵਾਪਸ 42; }",
+                "exactly four owned ਪੂਰਨ੩੨ captures",
+            ),
+            // Bare name only, known, arity exact both
+            // ways both widths; seven captures have no
+            // spelling and stay rejected as unknown.
+            (
+                "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(ਅਣਜਾਣ, 1, 2, 3, 4, 5); ਵਾਪਸ 42; }",
+                "unknown function",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5, 6); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, 6, 7); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨, g: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੭(w, 1, 2, 3, 4, 5, 6, 7); ਵਾਪਸ 42; }",
+                "never guessed",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ w = 1; ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5); ਵਾਪਸ 42; }",
+                "bare function name",
+            ),
+            // Interrupt target, and banned in interrupt
+            // context directly and transitively (the box
+            // allocation must never run in a handler).
+            (
+                "ਰੁਕਾਵਟ ਕੰਮ w() {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5); ਵਾਪਸ 42; }",
+                "cannot be spawned",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨) {} ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5); }",
+                "thread spawn",
+            ),
+            (
+                "ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) {} ਕੰਮ ਮਦਦ() { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, 6); } \
+                 ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਮਦਦ(); }",
+                "thread spawn",
+            ),
+            // Partition mixing, either order, either width.
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+                 ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਰੱਖ b = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5); ਵਾਪਸ 42; }",
+                "both partition-spawned",
+            ),
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+                 ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ b = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, 6); ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਵਾਪਸ 42; }",
+                "both partition-spawned",
+            ),
+            // Plain storage in a box5-spawned module is
+            // still unsynchronized (atomic-only rule).
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1]; ਕੰਮ w(p: ਪੂਰਨ੩੨, q: ਪੂਰਨ੩੨, r: ਪੂਰਨ੩੨, s: ਪੂਰਨ੩੨, t: ਪੂਰਨ੩੨) { a[0] = p + q + r + s + t; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੫(w, 1, 2, 3, 4, 5); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "unsynchronized storage access",
+            ),
+        ] {
+            reject(bad, needle);
+        }
+        // Namesake wins per spelling: defining
+        // ਸੌਂਪਚਲਾਓ੫ shadows only itself; ਸੌਂਪਚਲਾਓ੬
+        // stays builtin, and defining ਸੌਂਪਚਲਾਓ leaves
+        // the box5-spawn partition-mixing rejection
+        // live.
+        valid(
+            "ਕੰਮ ਸੌਂਪਚਲਾਓ੫(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v; } \
+             ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, 6); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } ਵਾਪਸ ਸੌਂਪਚਲਾਓ੫(42); }",
+        );
+        reject(
+            "ਕੰਮ ਸੌਂਪਚਲਾਓ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v; } \
+             ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+             ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਰੱਖ b = ਸੌਂਪਚਲਾਓ੬(w, 1, 2, 3, 4, 5, 6); ਵਾਪਸ 42; }",
+            "both partition-spawned",
+        );
+    }
+
+    #[test]
+    fn v01237_text_capture_spawn() {
+        // One owned ਲਿਖਤ capture copied to the thread;
+        // alias same, ਖਾਲੀ and ਪੂਰਨ੩੨ worker results both
+        // allowed, direct call is an ordinary call, and a
+        // helper that only reads the view (atomics copy
+        // scalar data out) is fine transitively.
+        valid(
+            "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 2]; \
+             ਕੰਮ ਮਦਦ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s); } \
+             ਕੰਮ w(s: ਲਿਖਤ) { ਪਰਮਾਣੂਵਧਾਓ(a[0], ਮਦਦ(s), ਕ੍ਰਮਬੱਧ); } \
+             ਕੰਮ r(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅੱਖਰਗਿਣਤੀ(s); } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ t: ਲਿਖਤ = \"ਨਿਰਮਲ\"; \
+             ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, t); \
+             ਰੱਖ h2 = ਮੁੱਲਚਲਾਓਲਿਖਤ(r, \"\"); \
+             ਰੱਖ h3 = ਸੌਂਪਚਲਾਓਲਿਖਤ(r, ਟੁਕੜਾ(t, 0, 3)); \
+             ਜੇ r(\"ਅ\") != 1 { ਵਾਪਸ 1; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 2; } \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h2) != 0 { ਵਾਪਸ 3; } ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h3); }",
+        );
+        for (bad, needle) in [
+            // Capture shape exact: i32/bool/ref/droppable
+            // reject, never boxed as text.
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, 1); ਵਾਪਸ 42; }",
+                "owned ਲਿਖਤ",
+            ),
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਮੁੱਲਚਲਾਓਲਿਖਤ(w, ਸੱਚ); ਵਾਪਸ 42; }",
+                "owned ਲਿਖਤ",
+            ),
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 1; ਰੱਖ r: &ਪੂਰਨ੩੨ = &x; ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, r); ਵਾਪਸ 42; }",
+                "owned ਲਿਖਤ",
+            ),
+            (
+                "ਬਣਤਰ ਸਾਧਨ { ਮੁੱਲ: ਪੂਰਨ੩੨ } ਸਫਾਈ ਕੰਮ ਸਾਧਨ(ਆਪ: ਸਾਧਨ) {} \
+                 ਕੰਮ w(s: ਲਿਖਤ) {} \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = ਸਾਧਨ { ਮੁੱਲ: 3 }; \
+                 ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, s); ਵਾਪਸ 42; }",
+                "owned ਲਿਖਤ",
+            ),
+            // Worker shape: exactly one ਲਿਖਤ parameter,
+            // ਖਾਲੀ/ਪੂਰਨ੩੨ result (a ਲਿਖਤ result could
+            // return the view itself past the free).
+            (
+                "ਕੰਮ w(v: ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }",
+                "exactly one owned ਲਿਖਤ capture",
+            ),
+            (
+                "ਕੰਮ w() {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }",
+                "exactly one owned ਲਿਖਤ capture",
+            ),
+            (
+                "ਕੰਮ w(a: ਲਿਖਤ, b: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }",
+                "exactly one owned ਲਿਖਤ capture",
+            ),
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) -> ਲਿਖਤ { ਵਾਪਸ s; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }",
+                "exactly one owned ਲਿਖਤ capture",
+            ),
+            (
+                "ਕੰਮ w(s: &ਪੂਰਨ੩੨) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }",
+                "exactly one owned ਲਿਖਤ capture",
+            ),
+            // The i32 forms keep rejecting a text worker.
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ(w, 1); ਵਾਪਸ 42; }",
+                "only one owned ਪੂਰਨ੩੨ capture",
+            ),
+            // Bare name only, known, arity exact both ways.
+            (
+                "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(ਅਣਜਾਣ, \"x\"); ਵਾਪਸ 42; }",
+                "unknown function",
+            ),
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\", \"y\"); ਵਾਪਸ 42; }",
+                "wrong argument count",
+            ),
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ w = 1; ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }",
+                "bare function name",
+            ),
+            // Escape: storage write in the worker, in a
+            // transitive helper, and in a destructor the
+            // worker triggers; dereference write; extern
+            // and indirect callees whose bodies could
+            // retain the view.
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਲਿਖਤ; 1]; ਕੰਮ w(s: ਲਿਖਤ) { a[0] = s; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "must not escape",
+            ),
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਲਿਖਤ; 1]; ਕੰਮ ਮਦਦ(s: ਲਿਖਤ) { a[0] = s; } \
+                 ਕੰਮ w(s: ਲਿਖਤ) { ਮਦਦ(s); } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਮੁੱਲਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "must not escape",
+            ),
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਲਿਖਤ; 1]; ਬਣਤਰ ਰੱਖਕ { s: ਲਿਖਤ } \
+                 ਸਫਾਈ ਕੰਮ ਰੱਖਕ(ਆਪ: ਰੱਖਕ) { a[0] = ਆਪ.s; } \
+                 ਕੰਮ w(s: ਲਿਖਤ) { ਰੱਖ k = ਰੱਖਕ { s: s }; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "must not escape",
+            ),
+            (
+                "ਕੰਮ ਮਦਦ(p: &ਬਦਲ ਪੂਰਨ੩੨, s: ਲਿਖਤ) { *p = ਲੰਬਾਈ(s); } \
+                 ਕੰਮ w(s: ਲਿਖਤ) { ਬਦਲ x = 0; ਮਦਦ(&ਬਦਲ x, s); } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "must not escape",
+            ),
+            (
+                "ਬਾਹਰੀ ਕੰਮ ਰੱਖੋ(s: ਲਿਖਤ); \
+                 ਕੰਮ w(s: ਲਿਖਤ) { ਰੱਖੋ(s); } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "must not escape",
+            ),
+            (
+                "ਕੰਮ ਮਦਦ(f: ਕੰਮਪਤਾ(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨, s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ f(ਲੰਬਾਈ(s)); } \
+                 ਕੰਮ ਦੁੱਗਣਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x * 2; } \
+                 ਕੰਮ w(s: ਲਿਖਤ) { ਰੱਖ y = ਮਦਦ(ਦੁੱਗਣਾ, s); } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "must not escape",
+            ),
+            // Interrupt target, and banned in interrupt
+            // context directly and transitively (the box
+            // allocation must never run in a handler).
+            (
+                "ਰੁਕਾਵਟ ਕੰਮ w() {} ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }",
+                "cannot be spawned",
+            ),
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); }",
+                "thread spawn",
+            ),
+            (
+                "ਕੰਮ w(s: ਲਿਖਤ) {} ਕੰਮ ਮਦਦ() { ਰੱਖ h = ਮੁੱਲਚਲਾਓਲਿਖਤ(w, \"x\"); } \
+                 ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਮਦਦ(); }",
+                "thread spawn",
+            ),
+            // Partition mixing, either order: the
+            // module-level mixing check runs before the
+            // per-call worker-shape check, so text-spawning
+            // a partition worker (itself shape-invalid for
+            // the text form) surfaces as the mixing error,
+            // exactly as for the i32 value-spawn forms.
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+                 ਕੰਮ w(v: ਪੂਰਨ੩੨) { ਟਾਇਲ[(v << 2) + (0 & 3)] = 1; } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਰੱਖ b = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ 42; }",
+                "both partition-spawned",
+            ),
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਇਲ: [ਪੂਰਨ੩੨; 16]; \
+                 ਕੰਮ w(s: ਲਿਖਤ) {} \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ b = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਰੱਖ a = ਵੰਡਚਲਾਓ(w, 0); ਵਾਪਸ 42; }",
+                "both partition-spawned",
+            ),
+            // Plain storage in a text-spawned module: a
+            // storage write in the worker is caught first
+            // by the no-escape pre-scan (any storage write,
+            // scalar included, could retain the view), so
+            // it surfaces as an escape; a plain storage
+            // read, which cannot retain the view, still
+            // hits the atomic-only unsynchronized rule.
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1]; ਕੰਮ w(s: ਲਿਖਤ) { a[0] = ਲੰਬਾਈ(s); } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "must not escape",
+            ),
+            (
+                "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 1]; ਕੰਮ w(s: ਲਿਖਤ) { ਰੱਖ y = a[0] + ਲੰਬਾਈ(s); } \
+                 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); ਵਾਪਸ ਧਾਗਾਉਡੀਕੋ(h); }",
+                "unsynchronized storage access",
+            ),
+        ] {
+            reject(bad, needle);
+        }
+        // Namesake wins per spelling: defining
+        // ਸੌਂਪਚਲਾਓਲਿਖਤ shadows only itself; the i32
+        // box form stays builtin, and defining
+        // ਸੌਂਪਚਲਾਓ leaves the text form live.
+        valid(
+            "ਕੰਮ ਸੌਂਪਚਲਾਓਲਿਖਤ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v; } \
+             ਕੰਮ w(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓ੩(w, 1, 2, 3); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } ਵਾਪਸ ਸੌਂਪਚਲਾਓਲਿਖਤ(42); }",
+        );
+        valid(
+            "ਕੰਮ ਸੌਂਪਚਲਾਓ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v; } \
+             ਕੰਮ w(s: ਲਿਖਤ) {} \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ h = ਸੌਂਪਚਲਾਓਲਿਖਤ(w, \"x\"); \
+             ਜੇ ਧਾਗਾਉਡੀਕੋ(h) != 0 { ਵਾਪਸ 1; } ਵਾਪਸ ਸੌਂਪਚਲਾਓ(42); }",
+        );
+    }
+
+    #[test]
     fn v06_dma_buffer_ownership_transfer() {
         // v0.6-19: transfer, completion, then CPU reuse is fine.
         valid(
@@ -4659,5 +7535,134 @@ mod tests {
             "ਕੰਮ f() -> ਡੀਐਮਏ<ਪੂਰਨ੩੨> { ਬਦਲ x = 1; ਵਾਪਸ ਡੀਐਮਏਸੌਂਪੋ(&ਬਦਲ x); }",
             "local",
         );
+    }
+
+    #[test]
+    fn v01239_closure_slice1() {
+        // One explicit ਪੂਰਨ੩੨/ਲਿਖਤ capture by value, stored
+        // in a ਬੰਦਕੰਮ local/parameter, called indirectly;
+        // pair construction with a named worker; copy and
+        // reassignment of the pair value.
+        valid(
+            "ਕੰਮ ਲਾਗੂ(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ c(y); } \
+             ਕੰਮ ਜੋੜੋ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; \
+             ਬਦਲ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; \
+             x = 100; ਰੱਖ d = c; c = ਬੰਦਕੰਮ(ਜੋੜੋ, 20); \
+             ਰੱਖ s = \"ਪੰਜਾਬੀ\"; \
+             ਰੱਖ e: ਬੰਦਕੰਮ<ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + y; }; \
+             ਜੇ d(2) != 22 { ਵਾਪਸ 1; } ਜੇ e(24) != 42 { ਵਾਪਸ 2; } \
+             ਵਾਪਸ ਲਾਗੂ(c, 22); }",
+        );
+        // Zero call params, unit result, nested literal,
+        // five scalar params.
+        valid(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 40; \
+             ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>() -> ਖਾਲੀ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] () { }; c(); \
+             ਰੱਖ d: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = \
+             ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨, g: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + a + b + e + f + g; }; \
+             ਵਾਪਸ d(1, 1, 0, 0, 0); }",
+        );
+        valid(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; \
+             ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { \
+             ਰੱਖ d: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [y: ਪੂਰਨ੩੨] (z: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ y + z; }; \
+             ਵਾਪਸ x + d(0); }; ਵਾਪਸ c(22); }",
+        );
+        for (bad, needle) in [
+            // No context: never guessed.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ c = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ 42; }", "never guessed"),
+            // Implicit capture: outer local unknown in body.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y + z; }; ਵਾਪਸ c(22); }", "unknown"),
+            // Unknown capture source.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c(42); }", "unknown"),
+            // Capture type mismatch with the source local.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = ਸੱਚ; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c(42); }", "type"),
+            // Capture parameter is immutable inside the body.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { x = y; ਵਾਪਸ x; }; ਵਾਪਸ c(22); }", "immutable"),
+            // Escape: result type, extern, struct field,
+            // enum payload, storage element.
+            ("ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c; }", "escape"),
+            ("ਬਾਹਰੀ ਕੰਮ f(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨; ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "extern/C closure"),
+            ("ਬਣਤਰ A { c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "unsupported type"),
+            ("ਚੋਣ A { ਕੁਝ(ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "unsupported payload"),
+            // Worker shape / unknown / shadow / interrupt.
+            ("ਕੰਮ w(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, 20); ਵਾਪਸ c(22); }", "does not match"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਅਣਜਾਣ, 20); ਵਾਪਸ c(22); }", "unknown closure worker"),
+            ("ਕੰਮ w(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ w = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, 20); ਵਾਪਸ c(22); }", "shadowed"),
+            // Call arity/type, equality, arithmetic, field,
+            // borrow, sizeof.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c(1, 2); }", "argument"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c(ਸੱਚ); }", "type"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਜੇ c == c { ਵਾਪਸ 42; } ਵਾਪਸ 0; }", "cannot be compared"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c + 1; }", "type"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c.ਖੇਤਰ; }", "type"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਰੱਖ r = &c; ਵਾਪਸ c(22); }", "type"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਆਕਾਰ(ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨); }", "no defined layout"),
+            // Indirect call inside an interrupt handler.
+            ("ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਰੱਖ z = c(22); } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "interrupt"),
+        ] {
+            reject(bad, needle);
+        }
+    }
+
+    #[test]
+    fn v01242_closure_two_captures() {
+        // Two by-value captures in every ਪੂਰਨ੩੨/ਲਿਖਤ
+        // combination/order, literal and pair form, pass
+        // as parameter, copy/reassign, zero call params,
+        // four call params (captures + params = 6).
+        valid(
+            "ਕੰਮ ਲਾਗੂ(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ c(y); } \
+             ਕੰਮ ਜੋੜੋ(x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 2; \
+             ਬਦਲ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; \
+             x = 100; z = 100; ਰੱਖ d = c; c = ਬੰਦਕੰਮ(ਜੋੜੋ, 20, 2); x = 20; z = 2; \
+             ਰੱਖ s = \"ਪੰਜਾਬੀ\"; ਰੱਖ t = \"ਅ\"; \
+             ਰੱਖ e: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + y; }; \
+             ਰੱਖ f: ਬੰਦਕੰਮ<ਲਿਖਤ, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [s: ਲਿਖਤ, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + z + y; }; \
+             ਰੱਖ g: ਬੰਦਕੰਮ<ਲਿਖਤ, ਲਿਖਤ>() -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [s: ਲਿਖਤ, t: ਲਿਖਤ] () -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s) + ਲੰਬਾਈ(t); }; \
+             ਰੱਖ h: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = \
+             ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, j: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ a + b + i + j; }; \
+             ਜੇ d(20) != 42 { ਵਾਪਸ 1; } ਜੇ e(24) != 42 { ਵਾਪਸ 2; } \
+             ਜੇ f(22) != 42 { ਵਾਪਸ 3; } ਜੇ g() != 21 { ਵਾਪਸ 4; } \
+             ਜੇ h(1, 1, 1, 1) != 4 { ਵਾਪਸ 5; } \
+             ਵਾਪਸ ਲਾਗੂ(e, 24); }",
+        );
+        for (bad, needle) in [
+            // Wrong capture count: literal vs annotation,
+            // pair form one/three captures for a two type,
+            // two captures for a one type.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਵਾਪਸ c(21); }", "capture expression"),
+            ("ਕੰਮ w(x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, 20); ਵਾਪਸ c(22); }", "capture expression"),
+            ("ਕੰਮ w(x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, 20, 1, 1); ਵਾਪਸ c(21); }", "capture expression"),
+            ("ਕੰਮ w(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, 20, 1); ਵਾਪਸ c(21); }", "capture expression"),
+            // Wrong capture type/order: text where i32 is
+            // declared and the swapped pair worker.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ s = \"ਅ\"; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, s: ਲਿਖਤ] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }; ਵਾਪਸ c(22); }", "does not match"),
+            ("ਕੰਮ w(s: ਲਿਖਤ, x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, 20, \"ਅ\"); ਵਾਪਸ c(22); }", "does not match"),
+            ("ਕੰਮ w(x: ਪੂਰਨ੩੨, s: ਲਿਖਤ, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(w, \"ਅ\", 20); ਵਾਪਸ c(22); }", "type"),
+            // Assign to either capture inside the body;
+            // implicit third local; unknown second capture.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { z = y; ਵਾਪਸ x + z; }; ਵਾਪਸ c(21); }", "immutable"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; ਬਦਲ q = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y + q; }; ਵਾਪਸ c(20); }", "unknown"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਵਾਪਸ c(21); }", "unknown"),
+            // Escape with a two-capture type: result,
+            // extern, struct field, storage; equality,
+            // borrow, sizeof, interrupt indirect call.
+            ("ਕੰਮ f(x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨) -> ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਵਾਪਸ c; }", "escape"),
+            ("ਬਾਹਰੀ ਕੰਮ f(c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨; ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "extern/C closure"),
+            ("ਬਣਤਰ A { c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "unsupported type"),
+            ("ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨; 1]; ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "storage"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਜੇ c == c { ਵਾਪਸ 42; } ਵਾਪਸ 0; }", "cannot be compared"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; ਬਦਲ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਰੱਖ r = &c; ਵਾਪਸ c(21); }", "type"),
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਆਕਾਰ(ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਲਿਖਤ>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨); }", "no defined layout"),
+            ("ਰੁਕਾਵਟ ਕੰਮ ਘੜੀ() { ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਰੱਖ q = c(21); } ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }", "interrupt"),
+            // Call arity: captures are not call arguments.
+            ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; ਬਦਲ z = 1; ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨, ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨] (y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + z + y; }; ਵਾਪਸ c(1, 2); }", "argument"),
+        ] {
+            let err = check_source(bad).unwrap_err();
+            assert!(err.contains(needle), "assertion needle {needle:?} err {err}");
+        }
     }
 }

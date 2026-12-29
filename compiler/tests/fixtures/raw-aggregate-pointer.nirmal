@@ -1,0 +1,35 @@
+// v0.12-36 raw pointers to a plain ਬਣਤਰ and to ਲਿਖਤ:
+// *ਬਦਲ ਬਿੰਦੂ / *ਬਿੰਦੂ / *ਬਦਲ ਲਿਖਤ type spellings, address-of a
+// struct/text local, whole-value dereference load/store and
+// pointer arithmetic, all inside ਅਸੁਰੱਖਿਅਤ { } (unsafe) only.
+// Null and address equality stay safe, as for scalar raw
+// pointers. Droppable/ਸੀਬਣਤਰ/ਚੋਣ/reference inners reject.
+ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }
+
+ਕੰਮ ਲਿਖੋ(p: *ਬਦਲ ਬਿੰਦੂ, ਮੁੱਲ: ਬਿੰਦੂ) {
+    ਅਸੁਰੱਖਿਅਤ {
+        *p = ਮੁੱਲ;
+    }
+}
+
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ b = ਬਿੰਦੂ { x: 40, y: 1 };
+    ਬਦਲ t = "ਅ";
+    ਰੱਖ n: *ਬਿੰਦੂ = ਖਾਲੀਪਤਾ;
+    ਜੇ n != ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; }
+    ਅਸੁਰੱਖਿਅਤ {
+        ਰੱਖ p: *ਬਦਲ ਬਿੰਦੂ = &ਬਦਲ b;
+        ਰੱਖ q: *ਬਿੰਦੂ = p;
+        ਜੇ q == ਖਾਲੀਪਤਾ { ਵਾਪਸ 2; }
+        ਲਿਖੋ(p, ਬਿੰਦੂ { x: 40, y: 2 });
+        ਰੱਖ r = p + 1;
+        ਰੱਖ s = r - 1;
+        ਰੱਖ v = *s;
+        ਰੱਖ tp: *ਬਦਲ ਲਿਖਤ = &ਬਦਲ t;
+        *tp = "ਪੰ";
+        ਰੱਖ u = *tp;
+        ਜੇ ਲੰਬਾਈ(u) != 6 { ਵਾਪਸ 3; }
+        ਜੇ t != "ਪੰ" { ਵਾਪਸ 4; }
+        ਵਾਪਸ v.x + v.y;
+    }
+}
