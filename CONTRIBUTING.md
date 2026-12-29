@@ -61,3 +61,6 @@ never replaces STATUS, CONFORMANCE or the existing verification rules.
 ਬਾਕੀ ਕੰਮ ਤੇ ਟੈਸਟਾਂ ਦਾ ਸਬੂਤ ਨਵੀਂ ਐਂਟਰੀ ਵਿੱਚ ਲਿਖੇ। ਡਰਾਫਟ PR ਬਣਾ ਕੇ
 ਮਾਲਕ ਦੀ ਸਮੀਖਿਆ ਦੀ ਉਡੀਕ ਕਰੇ। ਆਪਣੇ ਆਪ ਮਰਜ ਨਾ ਕਰੇ। ਮੂਲ ਬਲੂਪ੍ਰਿੰਟ
 ਤੇ ਪੁਰਾਣੀਆਂ ਐਂਟਰੀਆਂ ਨਾ ਬਦਲੇ। [Review rules](AGENTS.md) ਵੀ ਪੜ੍ਹੋ।
+
+For international use cases, safety evidence, performance comparisons and
+target qualification, see the [global profiles proposal](docs/roadmap/GLOBAL-PROFILES-v1.md).
