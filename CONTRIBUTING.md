@@ -56,3 +56,8 @@ Read the [frozen Forward Blueprint v1](docs/roadmap/FORWARD-BLUEPRINT-v1.md)
 and [repository worker instructions](AGENTS.md). Record milestone work in the
 [append-only progress ledger](docs/roadmap/progress/README.md); the blueprint
 never replaces STATUS, CONFORMANCE or the existing verification rules.
+
+ਹਰ ਵਰਕਰ ਵੱਖਰੀ ਬ੍ਰਾਂਚ ਉੱਤੇ ਕੰਮ ਕਰੇ। ਮੀਲਪੱਥਰ ਦਾ ID, ਹੋਇਆ ਕੰਮ,
+ਬਾਕੀ ਕੰਮ ਤੇ ਟੈਸਟਾਂ ਦਾ ਸਬੂਤ ਨਵੀਂ ਐਂਟਰੀ ਵਿੱਚ ਲਿਖੇ। ਡਰਾਫਟ PR ਬਣਾ ਕੇ
+ਮਾਲਕ ਦੀ ਸਮੀਖਿਆ ਦੀ ਉਡੀਕ ਕਰੇ। ਆਪਣੇ ਆਪ ਮਰਜ ਨਾ ਕਰੇ। ਮੂਲ ਬਲੂਪ੍ਰਿੰਟ
+ਤੇ ਪੁਰਾਣੀਆਂ ਐਂਟਰੀਆਂ ਨਾ ਬਦਲੇ। [Review rules](AGENTS.md) ਵੀ ਪੜ੍ਹੋ।

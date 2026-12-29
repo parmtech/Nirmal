@@ -2,7 +2,7 @@
 
 ਪੰਜਾਬੀ ਵਿੱਚ ਆਪਣਾ ਪਹਿਲਾ ਪ੍ਰੋਗਰਾਮ ਲਿਖੋ। ਹੇਠਾਂ `ਜੋੜ` ਦੋ ਅੰਕ ਜੋੜਦਾ ਹੈ ਤੇ `ਪਰਖ` ਜਵਾਬ ਵਾਪਸ ਕਰਦਾ ਹੈ।
 
-> **ਪਹਿਲਾਂ ਸੱਚ ਪੜ੍ਹੋ:** [STATUS.md](STATUS.md) ਦੱਸਦਾ ਹੈ ਕਿ ਕੀ ਬਣਿਆ ਹੈ, ਕੀ ਅਧੂਰਾ ਹੈ ਤੇ ਕੀ ਸਿਰਫ਼ design ਹੈ (conformance score STATUS ਵਿੱਚ ਹੈ)। ਪੁਰਾਣੀਆਂ spec ਫਾਈਲਾਂ ਇਤਿਹਾਸ ਹਨ; ਟਕਰਾਅ ਹੋਵੇ ਤਾਂ STATUS ਸੱਚ ਹੈ। Formatter ਤੇ LSP ਹਾਲੇ ਬਣੇ ਨਹੀਂ — plan [docs/TOOLING.md](docs/TOOLING.md) ਵਿੱਚ ਹੈ।
+> **ਪਹਿਲਾਂ ਸੱਚ ਪੜ੍ਹੋ:** [STATUS.md](STATUS.md) ਦੱਸਦਾ ਹੈ ਕਿ ਕੀ ਬਣਿਆ ਹੈ, ਕੀ ਅਧੂਰਾ ਹੈ ਤੇ ਕੀ ਸਿਰਫ਼ design ਹੈ (conformance score STATUS ਵਿੱਚ ਹੈ)। ਪੁਰਾਣੀਆਂ spec ਫਾਈਲਾਂ ਇਤਿਹਾਸ ਹਨ; ਟਕਰਾਅ ਹੋਵੇ ਤਾਂ STATUS ਸੱਚ ਹੈ। Formatter ਤੇ LSP ਦੀ ਮੌਜੂਦਾ ਸਮਰੱਥਾ [docs/TOOLING.md](docs/TOOLING.md) ਵਿੱਚ ਹੈ।
 >
 > **ਮਾਲਕ ਦੀ ਮੰਗ:** Nirmal ਦੁਨੀਆ ਭਰ ਦੀ ਪੰਜਾਬੀ ਦੇ ਸਾਰੇ ਰੂਪ/ਬੋਲੀਆਂ ਸਮਝੇਗੀ — ਇੱਕੋ ਗੱਲ ਜਿਵੇਂ ਵੀ ਕਹੀ ਜਾਵੇ; ਪੱਕਾ ਨਾ ਹੋਵੇ ਤਾਂ "ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?" ਪੁੱਛੇਗੀ, ਅੰਦਾਜ਼ਾ ਨਹੀਂ ਲਾਵੇਗੀ। ਇਸਦਾ ਮੁੱਢਲਾ typed-intent resolver subset ਬਣ ਚੁੱਕਾ ਹੈ; ਪੂਰੀ ਭਾਸ਼ਾਈ ਸਮਝ, native-speaker verification ਅਤੇ speech ਅਜੇ ਬਾਕੀ ਹਨ ([v0.9](docs/spec/NATURAL-PUNJABI-v0.9.md), [v0.10](docs/spec/PUNJABI-LINGUISTIC-COVERAGE-v0.10.md))।
 >
@@ -18,7 +18,7 @@
 }
 ```
 
-Nirmal is an experimental Gurmukhi-first compiler for x86-64 Linux. Rust checks a single source file and emits LLVM IR. Clang generates native code. Running the result requires no AI service, compiler, interpreter or network access. Hosted executables use the Linux system toolchain. The [kernel experiment](kernel/README.md) runs the Nirmal physical frame allocator, timer callback and [round-robin scheduler](kernel/SCHEDULER.md). Two independent [Nirmal run queues](kernel/queues.nirmal) also distribute preempted tasks between two logical CPUs. A separate [user-mode test](kernel/USERSPACE.md) runs two copies of a Nirmal executable and prints Gurmukhi text through a kernel call. C and assembly handle CPU state, the boot interface and syscall transitions.
+Nirmal is an experimental Gurmukhi-first compiler for x86-64 Linux. The Rust driver checks one or more source modules and emits LLVM IR. Clang generates native code. Running the result requires no AI service, compiler, interpreter or network access. Hosted executables use the Linux system toolchain. The [kernel experiment](kernel/README.md) runs the Nirmal physical frame allocator, timer callback and [round-robin scheduler](kernel/SCHEDULER.md). Two independent [Nirmal run queues](kernel/queues.nirmal) also distribute preempted tasks between two logical CPUs. A separate [user-mode test](kernel/USERSPACE.md) runs two copies of a Nirmal executable and prints Gurmukhi text through a kernel call. C and assembly handle CPU state, the boot interface and syscall transitions.
 
 ## Run the example
 
@@ -61,10 +61,13 @@ line input and output. The guest supplies its own I/O hooks.
 
 | Command | Result |
 | --- | --- |
-| `check INPUT` | Parse and type-check locally. No Clang required. |
-| `emit-ir INPUT [--entry NAME] [--export NAME=ALIAS] [-o FILE]` | Write unoptimized LLVM IR to stdout or a file. |
-| `emit-obj INPUT [--entry NAME] [--export NAME=ALIAS] [-O0\|-O2] -o FILE` | Generate a relocatable ELF object with no hosted wrapper. |
-| `build INPUT [--entry NAME] [-O0\|-O2] [--linker NAME\|PATH] [--link-arg ARG]... -o FILE` | Link a Linux program. The default entry is `ਮੁੱਖ`. |
+| `check INPUT...` | Parse and type-check locally. No Clang required. |
+| `fmt [--check] INPUT...` | Format files or check formatting. |
+| `lsp` | Provide stdio diagnostics, hover, definitions and completion. |
+| `new DIR`, `pkg check`, `pkg build`, `pkg run` | Create a package and work with offline local dependencies. |
+| `emit-ir INPUT... [--entry NAME] [--export NAME=ALIAS] [-o FILE]` | Write unoptimized LLVM IR to stdout or a file. |
+| `emit-obj INPUT... [--entry NAME] [--export NAME=ALIAS] [-O0\|-O2\|-O3] -o FILE` | Generate a relocatable ELF object with no hosted wrapper. |
+| `build INPUT... [--entry NAME] [-O0\|-O2\|-O3] [--linker NAME\|PATH] [--link-arg ARG]... -o FILE` | Link a Linux program. The default entry is `ਮੁੱਖ`. |
 
 A named entry must take zero arguments and return `ਪੂਰਨ੩੨`. The shell observes its low eight bits. Clang defaults to `clang` on PATH. Set `NIRMAL_CLANG` to a different executable if needed. `--linker` (or `NIRMAL_LINKER`) selects the linker, e.g. `lld`; repeat `--link-arg` for extra link-step arguments. `compiler/selfhost/bootstrap.sh` runs the stage1/stage2 byte-identical bootstrap proof in one command.
 
@@ -140,7 +143,7 @@ bash kernel/smoke.sh
 ## Project guide
 
 - [STATUS.md](STATUS.md) — ਸੱਚ ਵਾਲੀ ਹਾਲਤ: ਬਣਿਆ / ਅਧੂਰਾ / ਸਿਰਫ਼ design
-- [Tooling plan](docs/TOOLING.md) — formatter ਤੇ LSP ਦਾ plan (ਹਾਲੇ ਬਣੇ ਨਹੀਂ)
+- [Tooling plan](docs/TOOLING.md) — formatter ਤੇ LSP ਦੀਆਂ ਹੱਦਾਂ
 - [Diagnostics](docs/DIAGNOSTICS.md) — ਪੰਜਾਬੀ ਗ਼ਲਤੀ ਸੁਨੇਹੇ ਦਾ format/code plan
 - [Performance teacher log](docs/PERFORMANCE.md) — best/low, strategy/algorithm experiments, number bina claim nahi
 - [Research-apply log](docs/RESEARCH.md) — researched systems apply/test/document, quantum sach naal

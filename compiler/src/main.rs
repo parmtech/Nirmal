@@ -31,7 +31,7 @@ build defaults to ਮੁੱਖ. Native builds use clang or NIRMAL_CLANG;
 --linker (or NIRMAL_LINKER) selects the linker via -fuse-ld, and
 --link-arg passes one extra argument to the link step (build only).
 emit-ir writes unoptimized LLVM IR to stdout unless given -o.
-lsp speaks stdio JSON-RPC, diagnostics only (hover/completion not yet).
+lsp speaks stdio JSON-RPC, with diagnostics, hover, definition and completion.
 new scaffolds a package (nirmal.toml, src/main.nirmal, .gitignore);
 pkg check validates the manifest, resolves local path dependencies
 offline (no registry, no network) and writes nirmal.lock.
