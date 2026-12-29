@@ -9,7 +9,7 @@
 // (the hosted runtime checks again, fail closed).
 ਮੋਡੀਊਲ ਜਾਲ;
 
-// Listener fd on 127.0.0.1:port, or -1. Port 0 asks the
+// Nonblocking listener fd on 127.0.0.1:port, or -1. Port 0 asks the
 // kernel for an ephemeral port; read it with ਪੋਰਟਜਾਲ.
 ਜਨਤਕ ਕੰਮ ਸੁਣੋਜਾਲ(port: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ port < 0 || port > 65535 { ਵਾਪਸ -1; }
@@ -43,17 +43,17 @@
 // One bounded receive (max 1..65536) within timeout_ms:
 // bytes received (may be fewer than max; read them with
 // ਬਾਈਟਜਾਲ), 0 on orderly EOF, -1 on timeout/error. The
-// receive buffer is a single shared instance: the next
-// receive replaces it and a failed/EOF receive clears
-// it, so copy bytes out before receiving again. Not
-// thread-safe without external synchronization.
+// receive buffer belongs to this calling thread: the next
+// receive on that thread replaces it, regardless of socket,
+// and a failed/EOF receive clears it. Copy bytes out before
+// receiving again.
 ਜਨਤਕ ਕੰਮ ਲਓਜਾਲ(fd: ਪੂਰਨ੩੨, max: ਪੂਰਨ੩੨, timeout_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    // Invalid input still clears the shared buffer (via
+    // Invalid input still clears this thread's buffer (via
     // the intrinsic's fail-closed path): no stale bytes.
     ਜੇ fd < 0 || max < 1 || max > 65536 || timeout_ms < 0 || timeout_ms > 3600000 { ਵਾਪਸ ਜਾਲਲਓ(-1, 1, 0); }
     ਵਾਪਸ ਜਾਲਲਓ(fd, max, timeout_ms);
 }
-// Byte i of the last successful receive, or -1.
+// Byte i of this thread's last successful receive, or -1.
 ਜਨਤਕ ਕੰਮ ਬਾਈਟਜਾਲ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ i < 0 { ਵਾਪਸ -1; }
     ਵਾਪਸ ਜਾਲਬਾਈਟ(i);

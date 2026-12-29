@@ -12,19 +12,19 @@ non-loopback peer. There is **no DNS, no TLS, no UDP, no
 IPv6, no hostname resolution and no non-loopback
 connect/bind** in this slice, and none is claimed.
 Async/event-loop networking is also not claimed; every
-operation is synchronous with a bounded timeout.
+connect, accept, send and receive call is synchronous with a bounded timeout.
 
 ## Hooks (intrinsics)
 
 | Hook | Alias | Signature | Result |
 |---|---|---|---|
-| `ਜਾਲਸੁਣੋ` | `ਜਾਲਸੁਣ` | `(port: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨` | listener fd bound to 127.0.0.1:port, or -1. Port 0 = kernel ephemeral port. No `SO_REUSEADDR`: a port in use fails closed. |
+| `ਜਾਲਸੁਣੋ` | `ਜਾਲਸੁਣ` | `(port: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨` | nonblocking listener fd bound to 127.0.0.1:port, or -1. Port 0 = kernel ephemeral port. No `SO_REUSEADDR`: a port in use fails closed. |
 | `ਜਾਲਪੋਰਟ` | `ਜਾਲਨੰਬਰ` | `(fd) -> ਪੂਰਨ੩੨` | bound local port, or -1 |
-| `ਜਾਲਮੰਨੋ` | `ਜਾਲਕਬੂਲੋ` | `(fd, timeout_ms) -> ਪੂਰਨ੩੨` | accepted connection fd, or -1 on timeout/error. Peer address is not exposed (loopback-only by construction). |
+| `ਜਾਲਮੰਨੋ` | `ਜਾਲਕਬੂਲੋ` | `(fd, timeout_ms) -> ਪੂਰਨ੩੨` | accepted connection fd, or -1 on timeout/error. Requires a nonblocking listener. Peer address is not exposed (loopback-only by construction). |
 | `ਜਾਲਜੁੜੋ` | `ਜਾਲਜੋੜੋ` | `(port, timeout_ms) -> ਪੂਰਨ੩੨` | connected fd to 127.0.0.1:port, or -1. Nonblocking connect + poll: a silent peer cannot block past the deadline. |
 | `ਜਾਲਭੇਜੋ` | `ਜਾਲਘੱਲੋ` | `(fd, text: ਲਿਖਤ, timeout_ms) -> ਪੂਰਨ੩੨` | bytes sent (all of them), or -1. On -1 a prefix may already have been sent. `MSG_NOSIGNAL`: a closed peer is -1, never a SIGPIPE death. |
 | `ਜਾਲਲਓ` | `ਜਾਲਪੜ੍ਹੋ` | `(fd, max, timeout_ms) -> ਪੂਰਨ੩੨` | bytes received, 0 on orderly EOF, -1 on timeout/error. One bounded receive: may return fewer than `max` (TCP is a byte stream). |
-| `ਜਾਲਬਾਈਟ` | `ਜਾਲਬਾਈਟਲਓ` | `(index) -> ਪੂਰਨ੩੨` | byte `index` of the last successful receive, or -1 |
+| `ਜਾਲਬਾਈਟ` | `ਜਾਲਬਾਈਟਲਓ` | `(index) -> ਪੂਰਨ੩੨` | byte `index` of the calling thread's last successful receive, or -1 |
 | `ਜਾਲਬੰਦਕਰੋ` | `ਜਾਲਬੰਦ` | `(fd) -> ਪੂਰਨ੩੨` | 0, or -1 |
 
 Bounds, all explicit -1 (never a trap, never a silent
@@ -54,15 +54,14 @@ so invalid input is -1 before any socket is touched
 - The fd is a plain `ਪੂਰਨ੩੨`: no ownership type yet.
   Double close is -1 unless the fd number was reused by
   a new net socket in between, in which case the stale
-  value would close the new socket. Callers must not
-  keep stale fds; an owning handle type needs the
-  aggregate-ownership design and is not claimed.
-- The receive buffer is a single shared 64 KiB instance
-  (like the text arena and the lib/std path buffer): the
-  next receive replaces it, a failed/EOF receive clears
-  it so stale bytes are never readable, and concurrent
-  receives are not thread-safe without external
-  synchronization. Copy bytes out before receiving again.
+  value would close the new socket. Do not close or change a
+  descriptor's flags while another thread is using it. An
+  owning handle type needs the aggregate-ownership design
+  and is not claimed.
+- Each calling thread has its own 64 KiB receive buffer.
+  The next receive in the same thread, on any socket, replaces
+  it. A failed/EOF receive clears only that thread's view.
+  Read or copy the bytes on that thread before receiving again.
 - Received bytes are raw bytes via `ਜਾਲਬਾਈਟ`, not
   `ਲਿਖਤ`: no UTF-8 validation is done or claimed.
 - Backlog is fixed at 16; no socket options, no
@@ -79,4 +78,6 @@ parity: `hosted-net-loopback`, `hosted-net-invalid`,
 `hosted-net-arity`, `hosted-net-type` fixtures in
 `differential.py` run stage0 vs selfhost emitter (flag
 17 declares); selfhost emitter compilation of lib/net
-itself is not yet claimed.
+itself is not yet claimed. The hosted C regression suite checks
+thread-local receive state, concurrent accepts on one listener
+and the nonblocking listener requirement.

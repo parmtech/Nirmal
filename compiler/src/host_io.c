@@ -554,13 +554,11 @@ int32_t nirmal_process_run4(const uint8_t *path, int32_t path_len,
 #include <sys/socket.h>
 
 enum { NET_MAX_PAYLOAD = 64 * 1024, NET_MAX_TIMEOUT_MS = 3600000 };
-// Single shared receive buffer (like the text arena and the
-// lib/std path buffer): ਜਾਲਬਾਈਟ reads the last successful
-// receive, the next receive replaces it, and a failed or
-// EOF receive clears it. Not thread-safe: concurrent
-// receives need external synchronization (documented).
-static uint8_t net_buffer[NET_MAX_PAYLOAD];
-static int32_t net_received;
+// Per-thread receive buffer: ਜਾਲਬਾਈਟ reads that thread's
+// latest receive, regardless of socket. Failed/EOF receives
+// clear only that thread's view.
+static _Thread_local uint8_t net_buffer[NET_MAX_PAYLOAD];
+static _Thread_local int32_t net_received;
 
 static int net_timeout_ok(int32_t timeout_ms) {
     return timeout_ms >= 0 && timeout_ms <= NET_MAX_TIMEOUT_MS;
@@ -570,6 +568,13 @@ static int64_t net_now_ms(void) {
     struct timespec ts;
     if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return -1;
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+// The initial attempt may poll with interval zero. Retries, including
+// repeated readiness lost to another caller, consume the same deadline.
+static int net_can_retry(int64_t deadline_ms) {
+    int64_t now = net_now_ms();
+    return now >= 0 && now < deadline_ms;
 }
 
 // Wait until fd is ready for events or the deadline passes.
@@ -585,7 +590,10 @@ static int net_wait_until(int fd, short events, int64_t deadline_ms) {
         pfd.events = events;
         pfd.revents = 0;
         int rc = poll(&pfd, 1, remain > 0 ? (int)remain : 0);
-        if (rc < 0 && errno == EINTR) continue;
+        if (rc < 0 && errno == EINTR) {
+            if (!net_can_retry(deadline_ms)) return 0;
+            continue;
+        }
         if (rc < 0) return -1;
         if (rc == 0) return 0;
         if (pfd.revents & POLLNVAL) return -1;
@@ -631,7 +639,7 @@ static void net_loopback_addr(struct sockaddr_in *addr, int32_t port) {
 // a port already in use fails closed.
 int32_t nirmal_net_listen(int32_t port) {
     if (port < 0 || port > 65535) return -1;
-    int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
     if (fd < 0) return -1;
     struct sockaddr_in addr;
     net_loopback_addr(&addr, port);
@@ -660,11 +668,23 @@ int32_t nirmal_net_port(int32_t fd) {
 // the listener is loopback-only by construction.
 int32_t nirmal_net_accept(int32_t fd, int32_t timeout_ms) {
     if (!net_socket_ok(fd) || !net_timeout_ok(timeout_ms)) return -1;
+    int flags = fcntl(fd, F_GETFL);
+    int listening = 0;
+    socklen_t listening_len = sizeof(listening);
+    if (flags < 0 || !(flags & O_NONBLOCK) ||
+        getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &listening,
+                   &listening_len) != 0 || !listening)
+        return -1;
     int64_t deadline;
     if (!net_deadline(timeout_ms, &deadline)) return -1;
-    if (net_wait_until(fd, POLLIN, deadline) != 1) return -1;
-    int conn = accept4(fd, NULL, NULL, SOCK_CLOEXEC);
-    return conn >= 0 ? conn : -1;
+    do {
+        if (net_wait_until(fd, POLLIN, deadline) != 1) return -1;
+        int conn = accept4(fd, NULL, NULL, SOCK_CLOEXEC);
+        if (conn >= 0) return conn;
+        if (errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK)
+            return -1;
+    } while (net_can_retry(deadline));
+    return -1;
 }
 
 // Connected fd to 127.0.0.1:port within timeout_ms, or -1.
@@ -722,10 +742,13 @@ int32_t nirmal_net_send(int32_t fd, const uint8_t *data, int32_t len,
         ssize_t n = send(fd, data + done, (size_t)(len - done),
                          MSG_NOSIGNAL | MSG_DONTWAIT);
         if (n < 0 && (errno == EINTR || errno == EAGAIN ||
-                      errno == EWOULDBLOCK))
+                      errno == EWOULDBLOCK)) {
+            if (!net_can_retry(deadline)) return -1;
             continue;
+        }
         if (n <= 0) return -1;
         done += (int32_t)n;
+        if (done < len && !net_can_retry(deadline)) return -1;
     }
     return len;
 }
@@ -734,7 +757,7 @@ int32_t nirmal_net_send(int32_t fd, const uint8_t *data, int32_t len,
 // bytes received (>0, may be fewer than max; read them with
 // nirmal_net_byte), 0 on orderly EOF, -1 on timeout,
 // invalid input or error. A failed/EOF receive clears the
-// shared buffer so stale bytes are never readable.
+// current thread's buffer so stale bytes are never readable.
 int32_t nirmal_net_recv(int32_t fd, int32_t max, int32_t timeout_ms) {
     net_received = 0;
     if (!net_socket_ok(fd) || max < 1 || max > NET_MAX_PAYLOAD ||
@@ -746,15 +769,17 @@ int32_t nirmal_net_recv(int32_t fd, int32_t max, int32_t timeout_ms) {
         if (net_wait_until(fd, POLLIN, deadline) != 1) return -1;
         ssize_t n = recv(fd, net_buffer, (size_t)max, MSG_DONTWAIT);
         if (n < 0 && (errno == EINTR || errno == EAGAIN ||
-                      errno == EWOULDBLOCK))
+                      errno == EWOULDBLOCK)) {
+            if (!net_can_retry(deadline)) return -1;
             continue;
+        }
         if (n < 0) return -1;
         net_received = (int32_t)n;
         return (int32_t)n;
     }
 }
 
-// Byte i of the last successful receive, or -1.
+// Byte i of the calling thread's last successful receive, or -1.
 int32_t nirmal_net_byte(int32_t index) {
     if (index < 0 || index >= net_received) return -1;
     return net_buffer[index];

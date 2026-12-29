@@ -5,6 +5,8 @@
 //! trailing whitespace is removed, leading tabs expand to
 //! four spaces, runs of blank lines collapse to at most
 //! two, and the file ends with exactly one newline.
+//! Beyond newline conversion, whitespace inside block
+//! comments is not normalized.
 //!
 //! Slice 2: brace-depth re-indentation on top of slice 1.
 //! Every non-blank line is indented four spaces per brace
@@ -207,10 +209,38 @@ fn normalize_whitespace(source: &str) -> String {
         return String::new();
     }
     let normalized = source.replace("\r\n", "\n").replace('\r', "\n");
+    let Some(scanned) = scan_comments_and_literals(&normalized) else {
+        // With an unterminated comment or literal, no whitespace
+        // beyond newline conversion is safe to normalize.
+        return normalized;
+    };
+    let line_count = normalized.split('\n').count();
+    let mut starts_in_block = vec![false; line_count];
+    let mut ends_in_block = vec![false; line_count];
+    for comment in scanned
+        .comments
+        .iter()
+        .filter(|c| c.block && c.start_line < c.end_line)
+    {
+        starts_in_block[comment.start_line + 1..=comment.end_line].fill(true);
+        ends_in_block[comment.start_line..comment.end_line].fill(true);
+    }
     let mut out = String::with_capacity(normalized.len());
     let mut blank_run = 0usize;
-    for line in normalized.split('\n') {
-        let trimmed_end = line.trim_end_matches([' ', '\t']);
+    for (line_no, line) in normalized.split('\n').enumerate() {
+        let trimmed_end = if ends_in_block[line_no] {
+            line
+        } else {
+            line.trim_end_matches([' ', '\t'])
+        };
+        if starts_in_block[line_no] {
+            // Leading whitespace here belongs to the comment, even
+            // when the line is otherwise empty or has its closing */.
+            out.push_str(trimmed_end);
+            out.push('\n');
+            blank_run = 0;
+            continue;
+        }
         if trimmed_end.is_empty() {
             blank_run += 1;
             if blank_run > 2 {
@@ -1300,19 +1330,12 @@ fn tokenize_line(content: &str) -> Option<(Vec<Tok>, bool)> {
             });
         } else if "(){}[]:;,+-*/%=!<>|&.^~".contains(c) {
             // The lexer's two-character symbols.
-            // `ਸੂਚੀ<T>=x`: the `>` closes generics and `=`
-            // is assignment, not `>=`. Split when an
-            // earlier `<` on this line is still unmatched.
-            let generic_depth: i64 = tokens
-                .iter()
-                .map(|t| match t.symbol() {
-                    Some("<") => 1,
-                    Some(">") => -1,
-                    Some(">>") => -2,
-                    _ => 0,
-                })
-                .sum();
-            let two = !(c == '>' && chars.get(i + 1) == Some(&'=') && generic_depth > 0 && tokens.iter().any(|t| t.symbol() == Some(":")))
+            // Only a local type annotation can turn `>=` into a
+            // generic close followed by assignment.
+            let joined_type_assignment = c == '>'
+                && chars.get(i + 1) == Some(&'=')
+                && closes_binding_type(&tokens);
+            let two = !joined_type_assignment
                 && matches!(
                 (c, chars.get(i + 1)),
                 ('-', Some('>'))
@@ -1355,6 +1378,31 @@ fn tokenize_line(content: &str) -> Option<(Vec<Tok>, bool)> {
         }
     }
     Some((tokens, false))
+}
+
+/// Whether the next `>` finishes a same-line generic binding type.
+/// Never look through the binding's `=` into a value expression.
+fn closes_binding_type(tokens: &[Tok]) -> bool {
+    let mut suffix = tokens.iter().rev().filter(|t| t.kind != Kind::BlockComment);
+    let mut unclosed = 0i64;
+    for token in suffix.by_ref() {
+        match token.symbol() {
+            Some(">") => unclosed -= 1,
+            Some(">>") => unclosed -= 2,
+            Some("<") => unclosed += 1,
+            Some(":") => {
+                return unclosed == 1
+                    && suffix.next().is_some_and(|name| name.kind == Kind::Word)
+                    && suffix
+                        .next()
+                        .is_some_and(|keyword| matches!(keyword.text.as_str(), "ਰੱਖ" | "ਬਦਲ"));
+            }
+            Some("," | "*" | "&" | "::" | "[" | "]" | ";" | "(" | ")" | "->") => {}
+            None if matches!(token.kind, Kind::Word | Kind::Number) => {}
+            _ => return false,
+        }
+    }
+    false
 }
 
 /// Keywords after which an operator is unary and `(`
@@ -1990,6 +2038,30 @@ mod tests {
         let expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    /* ਸ਼ੁਰੂ\n\n\nਅੰਦਰ */\n    ਵਾਪਸ 42;\n}\n";
         assert_eq!(format_source(input), expected);
         assert_eq!(format_source(expected), expected);
+    }
+
+    #[test]
+    fn annotated_initializers_keep_comparison_operators() {
+        let input = "ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਰੱਖ ok:ਤਰਕ=1<2&&3>=2;\nਜੇ ok {ਵਾਪਸ 42;}\nਵਾਪਸ 1;\n}\n";
+        let formatted = format_source(input);
+        assert!(
+            formatted.contains("ਰੱਖ ok: ਤਰਕ = 1 < 2 && 3 >= 2;"),
+            "{formatted}"
+        );
+        for src in [input, &formatted] {
+            crate::check::check(&crate::parser::parse(src).unwrap()).unwrap();
+        }
+        assert_eq!(format_source(&formatted), formatted);
+    }
+
+    #[test]
+    fn multiline_block_comment_whitespace_remains_exact() {
+        let comment = "/* ਸ਼ੁਰੂ  \n\tਅੰਦਰ \t\n\n\n\n\t */";
+        let input = format!("ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{{\n{comment} \t\nਵਾਪਸ 42; \t\n}}\n");
+        let expected = format!("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{\n    {comment}\n    ਵਾਪਸ 42;\n}}\n");
+        let formatted = format_source(&input);
+        assert_eq!(formatted, expected);
+        assert_eq!(format_source(&formatted), formatted);
     }
 
     #[test]
