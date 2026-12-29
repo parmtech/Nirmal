@@ -777,13 +777,11 @@ pub fn emit_module_with_options(
     }
     let drop_fns: HashMap<u8, String> = functions
         .iter()
-        .enumerate()
-        .filter_map(|(i, f)| f.drop_for.map(|index| (index, symbol(&f.name))))
+        .filter_map(|f| f.drop_for.map(|index| (index, symbol(&f.name))))
         .collect();
     let mut texts = TextSupport::default();
-    for (id, f) in functions.iter().enumerate() {
+    for f in functions {
         Lowering::new(&signatures, &arrays, &mut texts, structs, enums, &drop_fns, options).function(
-            id,
             f,
             &mut ir,
             !callbacks.is_empty() || entry.is_some(),
@@ -2217,7 +2215,7 @@ impl<'a, 'pool> Lowering<'a, 'pool> {
         slot
     }
 
-    fn function(mut self, id: usize, f: &'a Function, ir: &mut String, internal: bool) {
+    fn function(mut self, f: &'a Function, ir: &mut String, internal: bool) {
         self.current_name = f.name.as_str();
         self.result = f.result;
         self.params = f.params.iter().map(|(_, t)| *t).collect();
@@ -5660,7 +5658,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn loop_counter_increment_proof_elides_only_proven_check() {
         let fs =
             parse("ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਬਦਲ i = 1; ਜਦਤੱਕ i <= 50000 { i = i + 1; } ਵਾਪਸ i; }").unwrap();
@@ -5746,6 +5743,7 @@ mod tests {
         assert!(ir.contains("label %trap"), "{ir}");
     }
 
+    #[test]
     fn checked_before_lowering() {
         let invalid = parse("ਕੰਮ f() { ਰੱਖ x = 42; x = 0; }").unwrap();
         assert!(emit(&invalid, None).is_err());
@@ -5781,7 +5779,6 @@ mod tests {
         assert!(!ir2.contains("nirmal_fn_"), "{ir2}");
     }
 
-    #[test]
     #[test]
     fn bounds_proof_elides_only_proven_storage_check() {
         let module = parse_module(
@@ -5996,6 +5993,7 @@ mod tests {
         assert!(!ir.contains("call { i32, i1 }"), "{ir}");
     }
 
+    #[test]
     fn loop_storage_is_reserved_once() {
         let fs = parse("ਕੰਮ f(x: ਤਰਕ) { ਜਦਤੱਕ x { ਰੱਖ y = x; ਜੇ y { ਰੋਕ; } ਜਾਰੀ; } }").unwrap();
         let ir = emit(&fs, None).unwrap();

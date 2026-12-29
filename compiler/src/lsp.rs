@@ -2996,7 +2996,7 @@ impl Resolver {
         };
         let mut seen = HashSet::new();
         let mut items: Vec<(String, usize, String)> = Vec::new();
-        let mut offer = |decl: &Decl,
+        let offer = |decl: &Decl,
                          seen: &mut HashSet<String>,
                          items: &mut Vec<(String, usize, String)>|
          -> Option<()> {
