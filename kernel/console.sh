@@ -82,6 +82,8 @@ ASM
     cc "${ccflags[@]}" -O2 -no-pie -DHOST_SHELL kernel/shell_test.c kernel/shell.c \
         "$out/files-$opt.o" "$out/words-$opt.o" -o "$out/shell-$opt-test"
     "$out/shell-$opt-test" | tee -a "$out/status.log"
+    cc "${ccflags[@]}" "-$opt" kernel/volume_poll_test.c -o "$out/poll-$opt-test"
+    "$out/poll-$opt-test"
     cc "${ccflags[@]}" "-$opt" -DVOLUME_TEST kernel/volume.c kernel/volume_test.c -o "$out/volume-$opt-test"
     volume=$(mktemp -d)
     python3 kernel/volume_init.py "$volume/test.img"
