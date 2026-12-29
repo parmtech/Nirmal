@@ -20,7 +20,7 @@ For a local replay, supply built Dreamer executables and the stock tools.
 The local smoke evidence uses two launches per fixture. The default run
 in CI uses 21 launches per fixture. Peak probing is separate from timing.
 The suite covers ordinary and sealed rule and packed-chain workloads. The historical archive includes experimental
-artifacts. Its reconstruction instructions are in [the archive](../../research/dreamer-archive/README.md).
+artifacts. Its reconstruction instructions are in [the archive](https://github.com/parmtech/Nirmal/blob/96a14fa6aa402397db774ebd89c0008948d917f4/research/dreamer-archive/README.md).
 
 ## Protect gains while testing a candidate
 
