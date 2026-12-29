@@ -21,8 +21,6 @@ enum { SECTOR=512, SECTORS=2048, SIZE=4096, LAST=18,
 extern int volume_test_io(unsigned command, unsigned lba, uint8_t *bytes);
 #define transfer volume_test_io
 #else
-enum { PORT=0x1f0, ALT=0x3f6, BSY=0x80, READY=0x40, DF=0x20, DRQ=8, ERR=1 };
-
 static inline void put8(uint16_t port, uint8_t byte) {
     __asm__ volatile("outb %0,%1" :: "a"(byte),"d"(port) : "memory");
 }
@@ -32,22 +30,7 @@ static inline uint8_t get8(uint16_t port) {
     return byte;
 }
 
-static int wait_status(unsigned data) {
-    for (unsigned i=0; i<4; ++i) (void)get8(ALT);
-    // Let the emulator's I/O worker complete a pending write or flush.
-    // Bound the poll and never replay an operation with uncertain outcome.
-    for (unsigned i=0; i<2000000; ++i) {
-        uint8_t status=get8(PORT+7);
-        volume_status=status;
-        if (status==0 || status==0xff) REJECT();
-        if (!(status & BSY)) {
-            if (status & (DF|ERR)) REJECT();
-            if ((status & (READY|DRQ))==(READY|data)) return 1;
-        }
-        if ((i & 15)==15) __asm__ volatile("pause");
-    }
-    REJECT();
-}
+#include "volume_poll.h"
 
 static int transfer(unsigned command, unsigned lba, uint8_t *bytes) {
     volume_command=command;
@@ -57,14 +40,14 @@ static int transfer(unsigned command, unsigned lba, uint8_t *bytes) {
     if ((flags & 512) || lba>LAST || (command==WRITE && !lba)) REJECT();
     put8(ALT,2);                   // Poll with IDE interrupts masked.
     put8(PORT+6,0xe0);             // Primary master, LBA28, high bits zero.
-    if (!wait_status(0)) return 0;
+    if (!wait_status(0,PIO_POLLS)) return 0;
     put8(PORT+2,command==READ || command==WRITE ? 1 : 0);
     put8(PORT+3,(uint8_t)lba);
     put8(PORT+4,0);
     put8(PORT+5,0);
     put8(PORT+7,(uint8_t)command);
-    if (command==FLUSH) return wait_status(0);
-    if (!wait_status(DRQ)) return 0;
+    if (command==FLUSH) return wait_status(0,FLUSH_POLLS);
+    if (!wait_status(DRQ,PIO_POLLS)) return 0;
     for (unsigned i=0; i<SECTOR; i+=2) {
         uint16_t word;
         if (command==WRITE) {
@@ -76,7 +59,7 @@ static int transfer(unsigned command, unsigned lba, uint8_t *bytes) {
             bytes[i+1]=(uint8_t)(word>>8);
         }
     }
-    return wait_status(0);
+    return wait_status(0,PIO_POLLS);
 }
 #endif
 
@@ -122,7 +105,7 @@ static uint8_t data[2][SIZE];
 
 static unsigned sector(unsigned bank) { return 1+9*bank; }
 static void header(uint8_t *h,unsigned bank,struct version v) {
-    static const uint8_t tag[8]="NK5BANK1";
+    static const uint8_t tag[]="NK5BANK1";
     for (unsigned i=0; i<SECTOR; ++i) h[i]=i<8 ? tag[i] : 0;
     store(h+8,4,bank);
     store(h+12,4,v.digest);

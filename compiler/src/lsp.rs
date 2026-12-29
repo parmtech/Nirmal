@@ -71,7 +71,7 @@
 //! notifications (e.g. `$/cancelRequest`) are ignored, per LSP.
 use crate::diagnostic::{is_combining, Diagnostic};
 use crate::{check, lex, modules, normalize_name, parser, Kind, Token};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
@@ -2962,13 +2962,13 @@ impl Resolver {
             DeclKind::Struct => 5,
             _ => 20,
         };
-        let mut seen: Vec<String> = Vec::new();
+        let mut seen = HashSet::new();
         let mut items = Vec::new();
         for member in &loc.decl().members {
             if seen.contains(&member.name) {
                 return None;
             }
-            seen.push(member.name.clone());
+            seen.insert(member.name.clone());
             items.push((member.label.clone(), item_kind, member.signature.clone()));
         }
         Some(items)
@@ -2994,16 +2994,16 @@ impl Resolver {
                     DeclKind::Function | DeclKind::Struct | DeclKind::Enum
                 )
         };
-        let mut seen: Vec<String> = Vec::new();
+        let mut seen = HashSet::new();
         let mut items: Vec<(String, usize, String)> = Vec::new();
-        let mut offer = |decl: &Decl,
-                         seen: &mut Vec<String>,
+        let offer = |decl: &Decl,
+                         seen: &mut HashSet<String>,
                          items: &mut Vec<(String, usize, String)>|
          -> Option<()> {
             if seen.contains(&decl.name) {
                 return None;
             }
-            seen.push(decl.name.clone());
+            seen.insert(decl.name.clone());
             items.push((
                 decl.label.clone(),
                 decl.kind.completion_kind(),
@@ -3172,13 +3172,13 @@ impl Resolver {
             })
             .cloned()
             .collect();
-        let mut seen: Vec<String> = Vec::new();
+        let mut seen = HashSet::new();
         let mut items = Vec::new();
         for decl in &externs {
             if seen.contains(&decl.name) {
                 return Vec::new();
             }
-            seen.push(decl.name.clone());
+            seen.insert(decl.name.clone());
             items.push((
                 decl.label.clone(),
                 decl.kind.completion_kind(),
@@ -3369,13 +3369,12 @@ fn completion_result(uri: &str, source: &str, byte: usize) -> Json {
     // Ordinary completion stays single-document (slice 2):
     // sibling names are not offered here.
     let mut items: Vec<Json> = Vec::new();
-    let mut seen: Vec<String> = Vec::new();
+    let mut seen = HashSet::new();
     let mut offer = |label: &str, kind: usize, detail: &str, items: &mut Vec<Json>| {
         let normalized = normalize_name(label);
-        if !normalized.starts_with(&prefix) || seen.contains(&normalized) {
+        if !normalized.starts_with(&prefix) || !seen.insert(normalized) {
             return;
         }
-        seen.push(normalized);
         items.push(obj(vec![
             ("label", text(label)),
             ("kind", count(kind)),
@@ -3599,9 +3598,8 @@ impl Server {
         let (Some(uri), Some(source)) = (uri, source) else {
             return Vec::new();
         };
-        let (uri, source) = (uri.to_owned(), source.to_owned());
-        self.documents.insert(uri.clone(), source.clone());
-        vec![publish(&uri, &source)]
+        self.documents.insert(uri.to_owned(), source.to_owned());
+        vec![publish(uri, source)]
     }
 
     fn did_change(&mut self, params: &Json) -> Vec<String> {
@@ -3628,9 +3626,8 @@ impl Server {
         let Some(source) = last.get("text").and_then(|v| v.as_str()) else {
             return Vec::new();
         };
-        let (uri, source) = (uri.to_owned(), source.to_owned());
-        self.documents.insert(uri.clone(), source.clone());
-        vec![publish(&uri, &source)]
+        self.documents.insert(uri.to_owned(), source.to_owned());
+        vec![publish(uri, source)]
     }
 
     fn did_close(&mut self, params: &Json) -> Vec<String> {
@@ -3647,36 +3644,36 @@ impl Server {
 
     /// (uri, source, byte offset) for a position request, or
     /// `None` for an unknown document or malformed params.
-    fn document_position(&self, params: &Json) -> Option<(String, String, usize)> {
+    fn document_position(&self, params: &Json) -> Option<(&str, &str, usize)> {
         let uri = params
             .get("textDocument")
             .and_then(|doc| doc.get("uri"))
             .and_then(|v| v.as_str())?;
-        let source = self.documents.get(uri)?;
+        let (uri, source) = self.documents.get_key_value(uri)?;
         let position = params.get("position")?;
         let line = as_usize(position.get("line"))?;
         let character = as_usize(position.get("character"))?;
         let byte = byte_offset(source, line, character)?;
-        Some((uri.to_owned(), source.clone(), byte))
+        Some((uri, source, byte))
     }
 
     fn hover(&self, params: &Json) -> Json {
         match self.document_position(params) {
-            Some((uri, source, byte)) => hover_result(&uri, &source, byte),
+            Some((uri, source, byte)) => hover_result(uri, source, byte),
             None => Json::Null,
         }
     }
 
     fn definition(&self, params: &Json) -> Json {
         match self.document_position(params) {
-            Some((uri, source, byte)) => definition_result(&uri, &source, byte),
+            Some((uri, source, byte)) => definition_result(uri, source, byte),
             None => Json::Null,
         }
     }
 
     fn completion(&self, params: &Json) -> Json {
         match self.document_position(params) {
-            Some((uri, source, byte)) => completion_result(&uri, &source, byte),
+            Some((uri, source, byte)) => completion_result(uri, source, byte),
             None => obj(vec![
                 ("isIncomplete", Json::Bool(false)),
                 ("items", Json::Arr(Vec::new())),
@@ -3690,17 +3687,24 @@ impl Server {
 // ------------------------------------------------------------------
 fn read_message<R: BufRead>(input: &mut R) -> Result<Option<Vec<u8>>, String> {
     let mut length: Option<usize> = None;
+    const LINE_LIMIT: usize = 8192;
+    let mut remaining = 64 * 1024usize;
     let mut saw_header = false;
     loop {
         let mut line = String::new();
-        let read = input.read_line(&mut line).map_err(|e| e.to_string())?;
+        // Apply the bound before allocating a complete line.
+        let read = (&mut *input)
+            .take((LINE_LIMIT + 1) as u64)
+            .read_line(&mut line)
+            .map_err(|e| e.to_string())?;
+        remaining = remaining.checked_sub(read).ok_or("lsp: headers too large")?;
         if read == 0 {
             if saw_header {
                 return Err("lsp: unexpected EOF in headers".into());
             }
             return Ok(None);
         }
-        if line.len() > 8192 {
+        if line.len() > LINE_LIMIT {
             return Err("lsp: header line too long".into());
         }
         let line = line.trim_end_matches(['\r', '\n']);
@@ -3766,6 +3770,17 @@ pub fn serve<R: BufRead, W: Write>(mut input: R, mut output: W) -> Result<bool, 
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    #[test]
+    fn framing_bounds_lines_and_total_before_body() {
+        let mut long = Cursor::new(vec![b'x'; 100_000]);
+        assert_eq!(read_message(&mut long).unwrap_err(), "lsp: header line too long");
+        assert_eq!(long.position(), 8193);
+        let mut many = Cursor::new("X: value\r\n".repeat(7000));
+        assert_eq!(read_message(&mut many).unwrap_err(), "lsp: headers too large");
+        let line = format!("X:{}\r\nContent-Length: 2\r\n\r\n{{}}", "a".repeat(8188));
+        assert_eq!(read_message(&mut Cursor::new(line)).unwrap().unwrap(), b"{}");
+    }
 
     fn request(id: i64, method: &str, params: Json) -> String {
         obj(vec![

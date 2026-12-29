@@ -13,3 +13,13 @@ worker's changes, or retroactively rewrite an evidence entry. Use a separate
 owner-approved versioned proposal for plan changes. Follow the blueprint's
 acceptance and integration gates; do not merge unverified work or spend money
 on compute/CI/services without owner authorization.
+
+## Owner review and integration
+
+Human and AI workers must use a separate branch, open a **draft PR**, link
+the milestone and new evidence entry, and stop for the owner's review.
+Keep it in draft. Do not enable auto-merge, approve your own work, merge
+another worker's PR or push to main. The owner controls final review and
+integration. Only an explicit, task-specific delegation from the owner
+allows a delegate to merge that work after the applicable checks pass.
+Prior delegations never carry over to another session or worker.

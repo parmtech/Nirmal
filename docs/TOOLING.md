@@ -387,3 +387,14 @@ Diagnostics span: parser/check error vich line+column+source-line add
 karo, fixtures de error cases (`immutable`, `condition`,
 `missing-return`, `mixed-digits`, `stray-break`) te exact span test lao.
 Eh ho gaya taan formatter te LSP dono da rasta khul janda hai.
+
+### File replacement and server framing
+
+For a changed file, fmt stages its result beside the destination and
+checks the original bytes before renaming. Use ordinary writable files
+in writable directories. Symlinks, Unix hard links and special mode bits
+are refused for changed files. Mode bits are preserved. Replacement creates
+a new inode and does not promise extended attributes, ACLs or concurrent
+edit isolation. Use --check for read-only inspection. Each file commits
+separately. The stdio server limits header lines to 8192 bytes and the
+header block to 64 KiB including line endings.

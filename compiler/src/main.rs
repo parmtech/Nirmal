@@ -31,7 +31,7 @@ build defaults to ਮੁੱਖ. Native builds use clang or NIRMAL_CLANG;
 --linker (or NIRMAL_LINKER) selects the linker via -fuse-ld, and
 --link-arg passes one extra argument to the link step (build only).
 emit-ir writes unoptimized LLVM IR to stdout unless given -o.
-lsp speaks stdio JSON-RPC, diagnostics only (hover/completion not yet).
+lsp speaks stdio JSON-RPC, with diagnostics, hover, definition and completion.
 new scaffolds a package (nirmal.toml, src/main.nirmal, .gitignore);
 pkg check validates the manifest, resolves local path dependencies
 offline (no registry, no network) and writes nirmal.lock.
@@ -413,26 +413,40 @@ fn create_stage(parent: &Path, output: &Path) -> Result<PathBuf, String> {
 // Stage in the destination's filesystem and rename only after success.
 // A failing compiler or linker must never truncate an earlier build.
 fn publish(
-    input: &Path,
+    inputs: &[PathBuf],
     path: &Path,
     write: impl FnOnce(&Path) -> Result<(), String>,
 ) -> Result<(), String> {
-    if let Ok(metadata) = fs::symlink_metadata(path) {
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::MetadataExt;
-            let source = fs::metadata(input).map_err(|e| e.to_string())?;
-            if (metadata.dev(), metadata.ino()) == (source.dev(), source.ino()) {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => {
+            if !metadata.is_file() {
                 return Err(format!("refusing to overwrite {path:?}"));
             }
+            let destination = path.canonicalize().map_err(|e| e.to_string())?;
+            for input in inputs {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::MetadataExt;
+                    let source = fs::metadata(input).map_err(|e| e.to_string())?;
+                    if (metadata.dev(), metadata.ino()) == (source.dev(), source.ino()) {
+                        return Err(format!("refusing to overwrite {path:?}"));
+                    }
+                }
+                if destination == input.canonicalize().map_err(|e| e.to_string())? {
+                    return Err(format!("refusing to overwrite {path:?}"));
+                }
+            }
         }
-        if !metadata.is_file()
-            || path.canonicalize().map_err(|e| e.to_string())?
-                == input.canonicalize().map_err(|e| e.to_string())?
-        {
-            return Err(format!("refusing to overwrite {path:?}"));
-        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("{path:?}: {e}")),
     }
+    staged_replace(path, write)
+}
+
+fn staged_replace(
+    path: &Path,
+    write: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
     let parent = path.parent().ok_or("invalid output path")?;
     let parent = if parent.as_os_str().is_empty() {
         Path::new(".")
@@ -451,6 +465,31 @@ fn publish(
     }
     let _ = fs::remove_dir(&dir);
     result
+}
+
+// Only replace an ordinary, singly linked file. Preserve permission bits
+// and reject a changed source before committing the staged bytes.
+fn write_formatted(input: &Path, original: &[u8], formatted: &str) -> Result<(), String> {
+    let info = fs::symlink_metadata(input).map_err(|e| e.to_string())?;
+    if !info.is_file() || info.permissions().readonly() {
+        return Err(format!("fmt: expected a writable regular file {input:?}"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if info.nlink() != 1 || info.mode() & 0o7000 != 0 {
+            return Err(format!("fmt: refusing linked or special file {input:?}"));
+        }
+    }
+    fs::OpenOptions::new().write(true).open(input).map_err(|e| e.to_string())?;
+    staged_replace(input, |tmp| {
+        fs::write(tmp, formatted).map_err(|e| e.to_string())?;
+        fs::set_permissions(tmp, info.permissions()).map_err(|e| e.to_string())?;
+        if fs::read(input).map_err(|e| e.to_string())? != original {
+            return Err(format!("fmt: source changed during formatting {input:?}"));
+        }
+        Ok(())
+    })
 }
 
 fn needs_host_io(action: Action, ir: &str) -> bool {
@@ -667,7 +706,7 @@ fn compile(opts: &Options) -> Result<ExitCode, String> {
                 if opts.fmt_check {
                     dirty.push(input.display().to_string());
                 } else {
-                    fs::write(input, formatted).map_err(|e| e.to_string())?;
+                    write_formatted(input, &bytes, &formatted)?;
                 }
             }
         }
@@ -756,7 +795,7 @@ fn compile(opts: &Options) -> Result<ExitCode, String> {
         });
     }
     let result = if let Some(out) = &opts.output {
-        publish(&opts.inputs[0], out, |tmp| {
+        publish(&opts.inputs, out, |tmp| {
             if opts.action == Action::Ir {
                 fs::write(tmp, &ir).map_err(|e| e.to_string())
             } else if needs_host_io(opts.action, &ir) {
@@ -1053,7 +1092,7 @@ mod tests {
             fs::create_dir(&dir).unwrap();
             fs::write(dir.join("output"), "also keep").unwrap();
             let out = root.join("program");
-            publish(input, &out, |tmp| {
+            publish(&[input.to_owned()], &out, |tmp| {
                 #[cfg(unix)]
                 {
                     use std::os::unix::fs::PermissionsExt;
@@ -1078,13 +1117,13 @@ mod tests {
         with_source(|root, input| {
             let a = root.join("a");
             let b = root.join("b");
-            publish(input, &a, |first| {
+            publish(&[input.to_owned()], &a, |first| {
                 fs::write(first, "first").unwrap();
                 // Keep both staged outputs alive at once without timing assumptions.
                 std::thread::scope(|scope| {
                     scope
                         .spawn(|| {
-                            publish(input, &b, |second| {
+                            publish(&[input.to_owned()], &b, |second| {
                                 assert_ne!(first.parent(), second.parent());
                                 fs::write(second, "second").map_err(|e| e.to_string())
                             })
@@ -1104,12 +1143,49 @@ mod tests {
     }
 
     #[test]
+    fn later_module_cannot_be_an_output() {
+        with_source(|root, input| {
+            let second = root.join("second");
+            fs::write(&second, "module").unwrap();
+            let sources = [input.to_owned(), second.clone()];
+            assert!(publish(&sources, &second, |_| panic!("overwrote module")).is_err());
+            #[cfg(unix)]
+            {
+                let alias = root.join("alias");
+                fs::hard_link(&second, &alias).unwrap();
+                assert!(publish(&sources, &alias, |_| panic!("overwrote alias")).is_err());
+            }
+            assert_eq!(fs::read_to_string(second).unwrap(), "module");
+        });
+    }
+
+    #[test]
+    fn formatting_preserves_edits_and_cleans_staging() {
+        with_source(|root, input| {
+            assert!(write_formatted(input, b"stale", "lost").is_err());
+            assert_eq!(fs::read_to_string(input).unwrap(), "source");
+            let mode = fs::metadata(input).unwrap().permissions();
+            write_formatted(input, b"source", "clean").unwrap();
+            assert_eq!(fs::metadata(input).unwrap().permissions(), mode);
+            assert_eq!(fs::read_to_string(input).unwrap(), "clean");
+            assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+            #[cfg(unix)]
+            {
+                let alias = root.join("alias");
+                fs::hard_link(input, &alias).unwrap();
+                assert!(write_formatted(input, b"clean", "split").is_err());
+                assert_eq!(fs::read_to_string(alias).unwrap(), "clean");
+            }
+        });
+    }
+
+    #[test]
     fn failed_publish_preserves_source_and_prior_output() {
         with_source(|root, input| {
             let out = root.join("program");
             fs::write(&out, "old").unwrap();
-            assert!(publish(input, input, |_| panic!("source overwrite")).is_err());
-            assert!(publish(input, &out, |tmp| {
+            assert!(publish(&[input.to_owned()], input, |_| panic!("source overwrite")).is_err());
+            assert!(publish(&[input.to_owned()], &out, |tmp| {
                 fs::write(tmp, "incomplete").unwrap();
                 Err("failed write".into())
             })
@@ -1131,7 +1207,7 @@ mod tests {
                 .unwrap();
             }
             let out = root.join("program");
-            let err = publish(input, &out, |_| panic!("no free directory")).unwrap_err();
+            let err = publish(&[input.to_owned()], &out, |_| panic!("no free directory")).unwrap_err();
             assert!(err.contains("no free staging directory"));
             assert_eq!(fs::read_dir(root).unwrap().count(), 1 + STAGE_ATTEMPTS);
         });

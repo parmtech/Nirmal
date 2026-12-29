@@ -54,7 +54,8 @@ def rss_once(cmd, expected):
     code = os.waitstatus_to_exitcode(status)
     if code != expected:
         raise ValueError(f"RSS sample returned {code}, expected {expected}")
-    return ru.ru_maxrss
+    # Darwin reports bytes, Linux reports KiB.
+    return (ru.ru_maxrss + 1023) // 1024 if platform.system() == "Darwin" else ru.ru_maxrss
 
 def version(cmd):
     try:
