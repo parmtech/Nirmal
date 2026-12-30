@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding Base64 codec (NIR-LIB-08 foundation
+// slice: text encodings; blueprint dependencies of
+// NIR-LIB-08 are not yet met, so this is a foundation
+// slice, not the milestone). RFC 4648 standard alphabet
+// with padding, stateless chunk functions: no allocation,
+// no hosted IO, no storage, reentrant. Encode takes 1..3
+// bytes and returns the 4 output characters packed into a
+// ਪੂਰਨ੬੪ as (c0 << 24) | (c1 << 16) | (c2 << 8) | c3;
+// decode takes 4 characters and returns
+// (count << 24) | (b0 << 16) | (b1 << 8) | b2 with count
+// 1..3. Any invalid byte/character/padding returns -1
+// explicitly. Decode is strict: padding only as the last
+// one or two characters, unused pad bits must be zero, no
+// whitespace or URL-safe alphabet. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਬੇਸ੬੪;
+
+// Alphabet character for value 0..63, else -1.
+ਜਨਤਕ ਕੰਮ ਬੇਸ੬੪ਅੱਖਰ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ v < 0 || v > 63 { ਵਾਪਸ -1; }
+    ਜੇ v < 26 { ਵਾਪਸ 65 + v; }
+    ਜੇ v < 52 { ਵਾਪਸ 97 + (v - 26); }
+    ਜੇ v < 62 { ਵਾਪਸ 48 + (v - 52); }
+    ਜੇ v == 62 { ਵਾਪਸ 43; }
+    ਵਾਪਸ 47;
+}
+// Value of an alphabet character, else -1. '=' (61) is
+// padding, not a value, and also returns -1 here.
+ਜਨਤਕ ਕੰਮ ਬੇਸ੬੪ਮੁੱਲ(c: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ c >= 65 && c <= 90 { ਵਾਪਸ c - 65; }
+    ਜੇ c >= 97 && c <= 122 { ਵਾਪਸ c - 97 + 26; }
+    ਜੇ c >= 48 && c <= 57 { ਵਾਪਸ c - 48 + 52; }
+    ਜੇ c == 43 { ਵਾਪਸ 62; }
+    ਜੇ c == 47 { ਵਾਪਸ 63; }
+    ਵਾਪਸ -1;
+}
+// Encoded length for n input bytes: 4 * ceil(n / 3).
+// n < 0 or a result past ਪੂਰਨ੩੨ range returns -1.
+ਜਨਤਕ ਕੰਮ ਬੇਸ੬੪ਲੰਬਾਈ(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ n < 0 || n > 1610612733 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ((n + 2) / 3) * 4;
+}
+// Decoded byte count for an encoded length that is a
+// multiple of 4 with pad padding characters (0..2).
+// Empty input (length 0, pad 0) decodes to 0 bytes.
+ਜਨਤਕ ਕੰਮ ਬੇਸ੬੪ਖੁੱਲ੍ਹੀਲੰਬਾਈ(enc_len: ਪੂਰਨ੩੨, pad: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ enc_len < 0 || enc_len % 4 != 0 || pad < 0 || pad > 2 { ਵਾਪਸ -1; }
+    ਜੇ enc_len == 0 && pad != 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ (enc_len / 4) * 3 - pad;
+}
+// Encode count (1..3) bytes b0..b2; bytes past count are
+// ignored and not validated. Returns packed 4 characters
+// or -1. "f" -> "Zg==", "fo" -> "Zm8=", "foo" -> "Zm9v".
+ਜਨਤਕ ਕੰਮ ਬੇਸ੬੪ਬੰਦਕਰੋ(count: ਪੂਰਨ੩੨, b0: ਪੂਰਨ੩੨, b1: ਪੂਰਨ੩੨, b2: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ count < 1 || count > 3 || b0 < 0 || b0 > 255 { ਵਾਪਸ -1; }
+    ਜੇ count >= 2 && (b1 < 0 || b1 > 255) { ਵਾਪਸ -1; }
+    ਜੇ count >= 3 && (b2 < 0 || b2 > 255) { ਵਾਪਸ -1; }
+    ਰੱਖ v0 = b0 >> 2;
+    ਬਦਲ v1 = ((b0 & 3) << 4);
+    ਬਦਲ c2 = 61;
+    ਬਦਲ c3 = 61;
+    ਜੇ count >= 2 {
+        v1 = v1 | (b1 >> 4);
+        ਬਦਲ v2 = (b1 & 15) << 2;
+        ਜੇ count == 3 { v2 = v2 | (b2 >> 6); }
+        c2 = ਬੇਸ੬੪ਅੱਖਰ(v2);
+    }
+    ਜੇ count == 3 {
+        c3 = ਬੇਸ੬੪ਅੱਖਰ(b2 & 63);
+    }
+    ਰੱਖ c0: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਬੇਸ੬੪ਅੱਖਰ(v0));
+    ਰੱਖ c1: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਬੇਸ੬੪ਅੱਖਰ(v1));
+    ਰੱਖ cc2: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(c2);
+    ਰੱਖ cc3: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(c3);
+    ਵਾਪਸ (c0 << 24) | (c1 << 16) | (cc2 << 8) | cc3;
+}
+// Decode 4 characters c0..c3. Returns packed count+bytes
+// or -1 on any invalid character, misplaced padding, or
+// non-zero pad bits.
+ਜਨਤਕ ਕੰਮ ਬੇਸ੬੪ਖੋਲ੍ਹੋ(c0: ਪੂਰਨ੩੨, c1: ਪੂਰਨ੩੨, c2: ਪੂਰਨ੩੨, c3: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਰੱਖ v0 = ਬੇਸ੬੪ਮੁੱਲ(c0);
+    ਰੱਖ v1 = ਬੇਸ੬੪ਮੁੱਲ(c1);
+    ਜੇ v0 < 0 || v1 < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ count = 3;
+    ਬਦਲ v2 = 0;
+    ਬਦਲ v3 = 0;
+    ਜੇ c2 == 61 {
+        ਜੇ c3 != 61 { ਵਾਪਸ -1; }
+        ਜੇ (v1 & 15) != 0 { ਵਾਪਸ -1; }
+        count = 1;
+    } ਨਹੀਂਤਾਂ {
+        v2 = ਬੇਸ੬੪ਮੁੱਲ(c2);
+        ਜੇ v2 < 0 { ਵਾਪਸ -1; }
+        ਜੇ c3 == 61 {
+            ਜੇ (v2 & 3) != 0 { ਵਾਪਸ -1; }
+            count = 2;
+        } ਨਹੀਂਤਾਂ {
+            v3 = ਬੇਸ੬੪ਮੁੱਲ(c3);
+            ਜੇ v3 < 0 { ਵਾਪਸ -1; }
+        }
+    }
+    ਰੱਖ b0 = (v0 << 2) | (v1 >> 4);
+    ਰੱਖ b1 = ((v1 & 15) << 4) | (v2 >> 2);
+    ਰੱਖ b2 = ((v2 & 3) << 6) | v3;
+    ਰੱਖ packed: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(count);
+    ਰੱਖ pb0: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(b0);
+    ਰੱਖ pb1: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(b1);
+    ਰੱਖ pb2: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(b2);
+    ਵਾਪਸ (packed << 24) | (pb0 << 16) | (pb1 << 8) | pb2;
+}
