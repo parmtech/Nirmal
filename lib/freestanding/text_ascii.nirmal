@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: Apache-2.0
+// NIR-LIB-01 slice: freestanding ASCII text classify/compare/trim
+// bounds and decimal/hex parse+format. Allocation-free, no hosted
+// IO. Complements PR #446 text_search (search/prefix/suffix/count)
+// and PR #444 utf8_validator: this module never searches and does
+// not validate UTF-8; bytes >= 128 are simply not ASCII classes.
+// Parse/format use one explicit single-instance state cell set
+// (plain cells, not atomic: caller synchronizes). Error codes:
+// 0 ok, 1 empty, 2 invalid byte, 3 overflow, 4 bad argument.
+// On any parse error the returned value is 0 and error != 0, so
+// a valid "0" is distinguishable. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਲਿਖਤਅਸਕੀ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪਾਰਸਗਲਤੀਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਫਾਰਮੈਟਬਫਰ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਫਾਰਮੈਟਲੰਬਾਈਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ ਪਾਰਸਗਲਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪਾਰਸਗਲਤੀਸਟੋਰ[0]; }
+
+// ---- Byte classification (b outside 0..255 is never a class) ----
+ਜਨਤਕ ਕੰਮ ਅੰਕਹੈ(b: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ b >= 48 && b <= 57; }
+ਜਨਤਕ ਕੰਮ ਵੱਡਾਅੱਖਰਹੈ(b: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ b >= 65 && b <= 90; }
+ਜਨਤਕ ਕੰਮ ਛੋਟਾਅੱਖਰਹੈ(b: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ b >= 97 && b <= 122; }
+ਜਨਤਕ ਕੰਮ ਅੱਖਰਹੈ(b: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ ਵੱਡਾਅੱਖਰਹੈ(b) || ਛੋਟਾਅੱਖਰਹੈ(b); }
+ਜਨਤਕ ਕੰਮ ਅੱਖਰਅੰਕਹੈ(b: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ ਅੱਖਰਹੈ(b) || ਅੰਕਹੈ(b); }
+// ASCII whitespace: space, tab, LF, VT, FF, CR.
+ਜਨਤਕ ਕੰਮ ਖਾਲੀਥਾਂਹੈ(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ b == 32 || (b >= 9 && b <= 13);
+}
+ਜਨਤਕ ਕੰਮ ਹੈਕਸਅੰਕਹੈ(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਅੰਕਹੈ(b) || (b >= 65 && b <= 70) || (b >= 97 && b <= 102);
+}
+// Case map; non-letters (incl. invalid b) pass through unchanged.
+ਜਨਤਕ ਕੰਮ ਵੱਡਾਕਰੋ(b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਛੋਟਾਅੱਖਰਹੈ(b) { ਵਾਪਸ b - 32; }
+    ਵਾਪਸ b;
+}
+ਜਨਤਕ ਕੰਮ ਛੋਟਾਕਰੋ(b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਵੱਡਾਅੱਖਰਹੈ(b) { ਵਾਪਸ b + 32; }
+    ਵਾਪਸ b;
+}
+// Hex digit value 0..15, else -1 (never masked/guessed).
+ਜਨਤਕ ਕੰਮ ਹੈਕਸਮੁੱਲ(b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਅੰਕਹੈ(b) { ਵਾਪਸ b - 48; }
+    ਜੇ b >= 65 && b <= 70 { ਵਾਪਸ b - 55; }
+    ਜੇ b >= 97 && b <= 102 { ਵਾਪਸ b - 87; }
+    ਵਾਪਸ -1;
+}
+
+// ---- Whole-text compare / trim bounds (byte offsets) ----
+// Lexicographic by unsigned byte: -1, 0 or 1. Shorter prefix
+// sorts first. Case-sensitive; see compare-fold for ASCII fold.
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਤੁਲਨਾ(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = ਲੰਬਾਈ(a);
+    ਜੇ ਲੰਬਾਈ(b) < n { n = ਲੰਬਾਈ(b); }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜੇ ਬਾਈਟ(a, i) < ਬਾਈਟ(b, i) { ਵਾਪਸ -1; }
+        ਜੇ ਬਾਈਟ(a, i) > ਬਾਈਟ(b, i) { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਜੇ ਲੰਬਾਈ(a) < ਲੰਬਾਈ(b) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(a) > ਲੰਬਾਈ(b) { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+// ASCII case-insensitive compare; non-ASCII bytes compare raw.
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਤੁਲਨਾਫੋਲਡ(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = ਲੰਬਾਈ(a);
+    ਜੇ ਲੰਬਾਈ(b) < n { n = ਲੰਬਾਈ(b); }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ x = ਛੋਟਾਕਰੋ(ਬਾਈਟ(a, i));
+        ਰੱਖ y = ਛੋਟਾਕਰੋ(ਬਾਈਟ(b, i));
+        ਜੇ x < y { ਵਾਪਸ -1; }
+        ਜੇ x > y { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਜੇ ਲੰਬਾਈ(a) < ਲੰਬਾਈ(b) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(a) > ਲੰਬਾਈ(b) { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਬਰਾਬਰ(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਤਰਕ {
+    ਵਾਪਸ ਲਿਖਤਤੁਲਨਾ(a, b) == 0;
+}
+// First index not ASCII whitespace; = length if all whitespace.
+ਜਨਤਕ ਕੰਮ ਕੱਟਸ਼ੁਰੂ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) && ਖਾਲੀਥਾਂਹੈ(ਬਾਈਟ(s, i)) { i = i + 1; }
+    ਵਾਪਸ i;
+}
+// One past last non-whitespace byte; 0 if all whitespace/empty.
+// Trimmed slice is [ਕੱਟਸ਼ੁਰੂ, ਕੱਟਅੰਤ); caller slices, no copy.
+ਜਨਤਕ ਕੰਮ ਕੱਟਅੰਤ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = ਲੰਬਾਈ(s);
+    ਜਦਤੱਕ i > 0 && ਖਾਲੀਥਾਂਹੈ(ਬਾਈਟ(s, i - 1)) { i = i - 1; }
+    ਵਾਪਸ i;
+}
+
+// ---- Parse: whole text only, no spaces, no plus sign ----
+// Decimal i64: optional '-', at least one digit, leading zeros
+// allowed. Overflow (incl. below i64 min) is error 3, never wrap.
+ਜਨਤਕ ਕੰਮ ਪਾਰਸਪੂਰਨ੬੪(s: ਲਿਖਤ) -> ਪੂਰਨ੬੪ {
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ n == 0 { ਪਾਰਸਗਲਤੀਸਟੋਰ[0] = 1; ਵਾਪਸ 0; }
+    ਬਦਲ i = 0;
+    ਬਦਲ neg = ਝੂਠ;
+    ਜੇ ਬਾਈਟ(s, 0) == 45 { neg = ਸੱਚ; i = 1; }
+    ਜੇ i >= n { ਪਾਰਸਗਲਤੀਸਟੋਰ[0] = 1; ਵਾਪਸ 0; }
+    // Accumulate as u64 magnitude; limit is 2^63 if neg else max.
+    ਬਦਲ limit: ਕੁਦਰਤੀ੬੪ = 9223372036854775807;
+    ਜੇ neg { limit = 9223372036854775808; }
+    ਬਦਲ mag: ਕੁਦਰਤੀ੬੪ = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ !ਅੰਕਹੈ(b) { ਪਾਰਸਗਲਤੀਸਟੋਰ[0] = 2; ਵਾਪਸ 0; }
+        ਰੱਖ d: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(b - 48);
+        ਜੇ mag > (limit - d) / 10 { ਪਾਰਸਗਲਤੀਸਟੋਰ[0] = 3; ਵਾਪਸ 0; }
+        mag = mag * 10 + d;
+        i = i + 1;
+    }
+    ਪਾਰਸਗਲਤੀਸਟੋਰ[0] = 0;
+    ਜੇ neg {
+        ਜੇ mag == 9223372036854775808 { ਵਾਪਸ -9223372036854775808; }
+        ਰੱਖ v: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(mag);
+        ਵਾਪਸ 0 - v;
+    }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(mag);
+}
+// Decimal u64: digits only (a '-' is invalid byte, error 2).
+ਜਨਤਕ ਕੰਮ ਪਾਰਸਕੁਦਰਤੀ੬੪(s: ਲਿਖਤ) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ n == 0 { ਪਾਰਸਗਲਤੀਸਟੋਰ[0] = 1; ਵਾਪਸ 0; }
+    ਬਦਲ limit: ਕੁਦਰਤੀ੬੪ = 18446744073709551615;
+    ਬਦਲ mag: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ !ਅੰਕਹੈ(b) { ਪਾਰਸਗਲਤੀਸਟੋਰ[0] = 2; ਵਾਪਸ 0; }
+        ਰੱਖ d: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(b - 48);
+        ਜੇ mag > (limit - d) / 10 { ਪਾਰਸਗਲਤੀਸਟੋਰ[0] = 3; ਵਾਪਸ 0; }
+        mag = mag * 10 + d;
+        i = i + 1;
+    }
+    ਪਾਰਸਗਲਤੀਸਟੋਰ[0] = 0;
+    ਵਾਪਸ mag;
+}
+// Hex u64: optional 0x/0X prefix, at least one hex digit,
+// at most 16 significant digits (overflow is error 3).
+ਜਨਤਕ ਕੰਮ ਪਾਰਸਹੈਕਸ੬੪(s: ਲਿਖਤ) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ n == 0 { ਪਾਰਸਗਲਤੀਸਟੋਰ[0] = 1; ਵਾਪਸ 0; }
+    ਬਦਲ i = 0;
+    ਜੇ n > 2 && ਬਾਈਟ(s, 0) == 48 && (ਬਾਈਟ(s, 1) == 120 || ਬਾਈਟ(s, 1) == 88) {
+        i = 2;
+    }
+    ਜੇ i >= n { ਪਾਰਸਗਲਤੀਸਟੋਰ[0] = 1; ਵਾਪਸ 0; }
+    ਬਦਲ mag: ਕੁਦਰਤੀ੬੪ = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ d = ਹੈਕਸਮੁੱਲ(ਬਾਈਟ(s, i));
+        ਜੇ d < 0 { ਪਾਰਸਗਲਤੀਸਟੋਰ[0] = 2; ਵਾਪਸ 0; }
+        ਜੇ mag > 1152921504606846975 { ਪਾਰਸਗਲਤੀਸਟੋਰ[0] = 3; ਵਾਪਸ 0; }
+        mag = mag * 16 + ਜਾਂਚਬਦਲੀ(d);
+        i = i + 1;
+    }
+    ਪਾਰਸਗਲਤੀਸਟੋਰ[0] = 0;
+    ਵਾਪਸ mag;
+}
+
+// ---- Format into the single-instance 64-byte buffer ----
+// Returns length written (0 only never: "0" has length 1), or
+// -1 for bad argument (hex width outside 0..16; width 0 = minimal,
+// width >0 zero-pads to exactly width, truncating nothing: if
+// the value needs more digits, the full digits are written).
+ਜਨਤਕ ਕੰਮ ਫਾਰਮੈਟਲੰਬਾਈ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਫਾਰਮੈਟਲੰਬਾਈਸਟੋਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਫਾਰਮੈਟਬਾਈਟ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= ਫਾਰਮੈਟਲੰਬਾਈਸਟੋਰ[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਫਾਰਮੈਟਬਫਰ[i];
+}
+ਕੰਮ ਉਲਟਾਕੇਰੱਖੋ(count: ਪੂਰਨ੩੨, neg: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    // Digits are in buffer[0..count) reversed; reverse in place,
+    // shifting by one when a '-' sign is needed.
+    ਬਦਲ shift = 0;
+    ਜੇ neg { shift = 1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < count {
+        ਫਾਰਮੈਟਬਫਰ[32 + i] = ਫਾਰਮੈਟਬਫਰ[count - 1 - i];
+        i = i + 1;
+    }
+    ਜੇ neg { ਫਾਰਮੈਟਬਫਰ[0] = 45; }
+    i = 0;
+    ਜਦਤੱਕ i < count {
+        ਫਾਰਮੈਟਬਫਰ[shift + i] = ਫਾਰਮੈਟਬਫਰ[32 + i];
+        i = i + 1;
+    }
+    ਫਾਰਮੈਟਲੰਬਾਈਸਟੋਰ[0] = shift + count;
+    ਵਾਪਸ shift + count;
+}
+ਜਨਤਕ ਕੰਮ ਫਾਰਮੈਟਕੁਦਰਤੀ੬੪(x: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ v = x;
+    ਬਦਲ count = 0;
+    ਜੇ v == 0 { ਫਾਰਮੈਟਬਫਰ[0] = 48; count = 1; }
+    ਜਦਤੱਕ v > 0 {
+        ਰੱਖ d: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(v % 10);
+        ਫਾਰਮੈਟਬਫਰ[count] = 48 + d;
+        count = count + 1;
+        v = v / 10;
+    }
+    ਵਾਪਸ ਉਲਟਾਕੇਰੱਖੋ(count, ਝੂਠ);
+}
+ਜਨਤਕ ਕੰਮ ਫਾਰਮੈਟਪੂਰਨ੬੪(x: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ x >= 0 { ਵਾਪਸ ਫਾਰਮੈਟਕੁਦਰਤੀ੬੪(ਜਾਂਚਬਦਲੀ(x)); }
+    // Magnitude without negating i64 min.
+    ਬਦਲ mag: ਕੁਦਰਤੀ੬੪ = 9223372036854775808;
+    ਜੇ x != -9223372036854775808 {
+        ਰੱਖ t: ਪੂਰਨ੬੪ = 0 - x;
+        mag = ਜਾਂਚਬਦਲੀ(t);
+    }
+    ਬਦਲ v = mag;
+    ਬਦਲ count = 0;
+    ਜਦਤੱਕ v > 0 {
+        ਰੱਖ d: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(v % 10);
+        ਫਾਰਮੈਟਬਫਰ[count] = 48 + d;
+        count = count + 1;
+        v = v / 10;
+    }
+    ਵਾਪਸ ਉਲਟਾਕੇਰੱਖੋ(count, ਸੱਚ);
+}
+ਜਨਤਕ ਕੰਮ ਫਾਰਮੈਟਹੈਕਸ੬੪(x: ਕੁਦਰਤੀ੬੪, width: ਪੂਰਨ੩੨, upper: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ width < 0 || width > 16 { ਵਾਪਸ -1; }
+    ਬਦਲ v = x;
+    ਬਦਲ count = 0;
+    ਜੇ v == 0 { ਫਾਰਮੈਟਬਫਰ[0] = 48; count = 1; }
+    ਜਦਤੱਕ v > 0 {
+        ਰੱਖ d: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(v % 16);
+        ਜੇ d < 10 { ਫਾਰਮੈਟਬਫਰ[count] = 48 + d; }
+        ਜੇ d >= 10 && upper { ਫਾਰਮੈਟਬਫਰ[count] = 55 + d; }
+        ਜੇ d >= 10 && !upper { ਫਾਰਮੈਟਬਫਰ[count] = 87 + d; }
+        count = count + 1;
+        v = v / 16;
+    }
+    ਜਦਤੱਕ count < width {
+        ਫਾਰਮੈਟਬਫਰ[count] = 48;
+        count = count + 1;
+    }
+    ਵਾਪਸ ਉਲਟਾਕੇਰੱਖੋ(count, ਝੂਠ);
+}

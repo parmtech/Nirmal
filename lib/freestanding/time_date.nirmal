@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: Apache-2.0
+// NIR-LIB-01 slice: freestanding time/date arithmetic.
+// Proleptic Gregorian calendar, astronomical year numbering
+// (year 0 = 1 BCE, negative years allowed), supported year
+// range -9999..9999 for date entry points. No timezone, no
+// leap seconds, no hosted clock: pure conversion arithmetic
+// (Howard Hinnant's civil algorithms) for kernel/serial use.
+// Allocation-free; civil-from-days and seconds-split results
+// use one explicit single-instance state cell set (plain
+// cells, not atomic: caller synchronizes). Invalid dates are
+// explicit (valid-check ਝੂਠ / error code 1), never normalized
+// silently. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਸਮਾਂਤਾਰੀਖ;
+
+// Year cell is i32 (range -9999..9999): pure native kit
+// cannot return an i64 global element directly.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਤਾਰੀਖਸਾਲਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਤਾਰੀਖਮਹੀਨਾਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਤਾਰੀਖਦਿਨਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਮਾਂਗਲਤੀਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਘੰਟਾਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਿੰਟਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਕਿੰਟਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ ਸਮਾਂਗਲਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸਮਾਂਗਲਤੀਸਟੋਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਤਾਰੀਖਸਾਲ() -> ਪੂਰਨ੬੪ { ਰੱਖ v = ਤਾਰੀਖਸਾਲਸਟੋਰ[0]; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(v); }
+ਜਨਤਕ ਕੰਮ ਤਾਰੀਖਮਹੀਨਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਤਾਰੀਖਮਹੀਨਾਸਟੋਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਤਾਰੀਖਦਿਨ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਤਾਰੀਖਦਿਨਸਟੋਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਸਮਾਂਘੰਟਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਘੰਟਾਸਟੋਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਸਮਾਂਮਿੰਟ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਮਿੰਟਸਟੋਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਸਮਾਂਸਕਿੰਟ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸਕਿੰਟਸਟੋਰ[0]; }
+
+// Floor division for positive b (language / truncates to zero).
+ਕੰਮ ਹੇਠਾਂਭਾਗ(a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਬਦਲ q: ਪੂਰਨ੬੪ = a / b;
+    ਜੇ a % b != 0 && a < 0 { q = q - 1; }
+    ਵਾਪਸ q;
+}
+ਕੰਮ ਹੇਠਾਂਬਾਕੀ(a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਵਾਪਸ a - ਹੇਠਾਂਭਾਗ(a, b) * b;
+}
+
+// Gregorian leap rule, exact for year 0 and negative years.
+ਜਨਤਕ ਕੰਮ ਲੀਪਸਾਲਹੈ(y: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਜੇ y % 400 == 0 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ y % 100 == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ y % 4 == 0;
+}
+// Days in month; month outside 1..12 gives explicit 0.
+ਜਨਤਕ ਕੰਮ ਮਹੀਨੇਦਿਨ(y: ਪੂਰਨ੬੪, m: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ m == 2 {
+        ਜੇ ਲੀਪਸਾਲਹੈ(y) { ਵਾਪਸ 29; }
+        ਵਾਪਸ 28;
+    }
+    ਜੇ m == 4 || m == 6 || m == 9 || m == 11 { ਵਾਪਸ 30; }
+    ਜੇ m >= 1 && m <= 12 { ਵਾਪਸ 31; }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ ਤਾਰੀਖਠੀਕਹੈ(y: ਪੂਰਨ੬੪, m: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ y < -9999 || y > 9999 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ m < 1 || m > 12 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ d >= 1 && d <= ਮਹੀਨੇਦਿਨ(y, m);
+}
+// Days since 1970-01-01 (negative before). Invalid date sets
+// error 1 and returns 0; valid epoch day also returns 0 with
+// error 0, so always check ਸਮਾਂਗਲਤੀ().
+ਜਨਤਕ ਕੰਮ ਤਾਰੀਖਤੋਂਦਿਨ(y0: ਪੂਰਨ੬੪, m: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ !ਤਾਰੀਖਠੀਕਹੈ(y0, m, d) { ਸਮਾਂਗਲਤੀਸਟੋਰ[0] = 1; ਵਾਪਸ 0; }
+    ਸਮਾਂਗਲਤੀਸਟੋਰ[0] = 0;
+    ਬਦਲ y: ਪੂਰਨ੬੪ = y0;
+    ਜੇ m <= 2 { y = y - 1; }
+    ਰੱਖ era: ਪੂਰਨ੬੪ = ਹੇਠਾਂਭਾਗ(y, 400);
+    ਰੱਖ yoe: ਪੂਰਨ੬੪ = y - era * 400;
+    ਬਦਲ mp: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(m);
+    ਜੇ m > 2 { mp = mp - 3; }
+    ਜੇ m <= 2 { mp = mp + 9; }
+    ਰੱਖ dd: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(d);
+    ਰੱਖ doy: ਪੂਰਨ੬੪ = (153 * mp + 2) / 5 + dd - 1;
+    ਰੱਖ doe: ਪੂਰਨ੬੪ = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    ਵਾਪਸ era * 146097 + doe - 719468;
+}
+// Inverse of ਤਾਰੀਖਤੋਂਦਿਨ: fills year/month/day cells, returns
+// ਸੱਚ. Day counts mapping outside -9999..9999 set error 1 and
+// return ਝੂਠ without touching the cells.
+ਜਨਤਕ ਕੰਮ ਦਿਨਤੋਂਤਾਰੀਖ(z0: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਜੇ z0 < -4371587 || z0 > 2932896 {
+        ਸਮਾਂਗਲਤੀਸਟੋਰ[0] = 1;
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ z: ਪੂਰਨ੬੪ = z0 + 719468;
+    ਰੱਖ era: ਪੂਰਨ੬੪ = ਹੇਠਾਂਭਾਗ(z, 146097);
+    ਰੱਖ doe: ਪੂਰਨ੬੪ = z - era * 146097;
+    ਰੱਖ yoe: ਪੂਰਨ੬੪ = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    ਬਦਲ y: ਪੂਰਨ੬੪ = yoe + era * 400;
+    ਰੱਖ doy: ਪੂਰਨ੬੪ = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    ਰੱਖ mp: ਪੂਰਨ੬੪ = (5 * doy + 2) / 153;
+    ਰੱਖ d: ਪੂਰਨ੬੪ = doy - (153 * mp + 2) / 5 + 1;
+    ਬਦਲ m: ਪੂਰਨ੬੪ = mp + 3;
+    ਜੇ mp >= 10 { m = mp - 9; }
+    ਜੇ m <= 2 { y = y + 1; }
+    ਸਮਾਂਗਲਤੀਸਟੋਰ[0] = 0;
+    ਤਾਰੀਖਸਾਲਸਟੋਰ[0] = ਜਾਂਚਬਦਲੀ(y);
+    ਤਾਰੀਖਮਹੀਨਾਸਟੋਰ[0] = ਜਾਂਚਬਦਲੀ(m);
+    ਤਾਰੀਖਦਿਨਸਟੋਰ[0] = ਜਾਂਚਬਦਲੀ(d);
+    ਵਾਪਸ ਸੱਚ;
+}
+// Weekday of a day count: 0=Monday .. 6=Sunday.
+// 1970-01-01 (day 0) was Thursday = 3.
+ਜਨਤਕ ਕੰਮ ਹਫ਼ਤਾਦਿਨ(z: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ v: ਪੂਰਨ੬੪ = ਹੇਠਾਂਬਾਕੀ(z + 3, 7);
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(v);
+}
+// Day of year 1..366; invalid date gives explicit 0 + error 1.
+ਜਨਤਕ ਕੰਮ ਸਾਲਦਾਦਿਨ(y: ਪੂਰਨ੬੪, m: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਤਾਰੀਖਠੀਕਹੈ(y, m, d) { ਸਮਾਂਗਲਤੀਸਟੋਰ[0] = 1; ਵਾਪਸ 0; }
+    ਸਮਾਂਗਲਤੀਸਟੋਰ[0] = 0;
+    ਰੱਖ a: ਪੂਰਨ੬੪ = ਤਾਰੀਖਤੋਂਦਿਨ(y, m, d);
+    ਰੱਖ b: ਪੂਰਨ੬੪ = ਤਾਰੀਖਤੋਂਦਿਨ(y, 1, 1);
+    ਰੱਖ v: ਪੂਰਨ੬੪ = a - b + 1;
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(v);
+}
+// Signed days from date A to date B (B - A); invalid gives
+// error 1 and 0 (a same-day difference is 0 with error 0).
+ਜਨਤਕ ਕੰਮ ਤਾਰੀਖਫ਼ਰਕ(y1: ਪੂਰਨ੬੪, m1: ਪੂਰਨ੩੨, d1: ਪੂਰਨ੩੨,
+                      y2: ਪੂਰਨ੬੪, m2: ਪੂਰਨ੩੨, d2: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ !ਤਾਰੀਖਠੀਕਹੈ(y1, m1, d1) || !ਤਾਰੀਖਠੀਕਹੈ(y2, m2, d2) {
+        ਸਮਾਂਗਲਤੀਸਟੋਰ[0] = 1;
+        ਵਾਪਸ 0;
+    }
+    ਰੱਖ a: ਪੂਰਨ੬੪ = ਤਾਰੀਖਤੋਂਦਿਨ(y1, m1, d1);
+    ਰੱਖ b: ਪੂਰਨ੬੪ = ਤਾਰੀਖਤੋਂਦਿਨ(y2, m2, d2);
+    ਸਮਾਂਗਲਤੀਸਟੋਰ[0] = 0;
+    ਵਾਪਸ b - a;
+}
+
+// ---- Time of day (no leap seconds: 23:59:60 is invalid) ----
+ਜਨਤਕ ਕੰਮ ਸਮਾਂਠੀਕਹੈ(h: ਪੂਰਨ੩੨, mi: ਪੂਰਨ੩੨, s: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ h >= 0 && h <= 23 && mi >= 0 && mi <= 59 && s >= 0 && s <= 59;
+}
+// Seconds since midnight; invalid gives -1 + error 1.
+ਜਨਤਕ ਕੰਮ ਸਮਾਂਤੋਂਸਕਿੰਟ(h: ਪੂਰਨ੩੨, mi: ਪੂਰਨ੩੨, s: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸਮਾਂਠੀਕਹੈ(h, mi, s) { ਸਮਾਂਗਲਤੀਸਟੋਰ[0] = 1; ਵਾਪਸ -1; }
+    ਸਮਾਂਗਲਤੀਸਟੋਰ[0] = 0;
+    ਵਾਪਸ h * 3600 + mi * 60 + s;
+}
+// Split seconds-of-day into h/m/s cells; outside 0..86399
+// gives ਝੂਠ + error 1 without touching the cells.
+ਜਨਤਕ ਕੰਮ ਸਕਿੰਟਤੋਂਸਮਾਂ(total: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ total < 0 || total > 86399 {
+        ਸਮਾਂਗਲਤੀਸਟੋਰ[0] = 1;
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਸਮਾਂਗਲਤੀਸਟੋਰ[0] = 0;
+    ਘੰਟਾਸਟੋਰ[0] = total / 3600;
+    ਮਿੰਟਸਟੋਰ[0] = (total % 3600) / 60;
+    ਸਕਿੰਟਸਟੋਰ[0] = total % 60;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Split a Unix-style second count into day count (returned)
+// and time-of-day cells, floor semantics for negatives:
+// -1s = day -1, 23:59:59. Bounded to the supported date
+// range in seconds; outside gives error 1 and returns 0.
+ਜਨਤਕ ਕੰਮ ਯੁੱਗਸਕਿੰਟਵੰਡੋ(total: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ total < -377705116800 || total > 253402300799 {
+        ਸਮਾਂਗਲਤੀਸਟੋਰ[0] = 1;
+        ਵਾਪਸ 0;
+    }
+    ਰੱਖ days: ਪੂਰਨ੬੪ = ਹੇਠਾਂਭਾਗ(total, 86400);
+    ਰੱਖ rem: ਪੂਰਨ੬੪ = total - days * 86400;
+    ਸਮਾਂਗਲਤੀਸਟੋਰ[0] = 0;
+    ਰੱਖ hh: ਪੂਰਨ੬੪ = rem / 3600;
+    ਰੱਖ mm: ਪੂਰਨ੬੪ = (rem % 3600) / 60;
+    ਰੱਖ ss: ਪੂਰਨ੬੪ = rem % 60;
+    ਘੰਟਾਸਟੋਰ[0] = ਜਾਂਚਬਦਲੀ(hh);
+    ਮਿੰਟਸਟੋਰ[0] = ਜਾਂਚਬਦਲੀ(mm);
+    ਸਕਿੰਟਸਟੋਰ[0] = ਜਾਂਚਬਦਲੀ(ss);
+    ਵਾਪਸ days;
+}
