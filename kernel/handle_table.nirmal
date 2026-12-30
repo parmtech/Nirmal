@@ -1,0 +1,124 @@
+// SPDX-License-Identifier: Apache-2.0
+// NIR-OS-04 typed handle table in Nirmal (the C prototype is
+// kernel/handle.h; this is the freestanding Nirmal version).
+// One process table, 64 slots, fixed storage, no allocation.
+// Serialize every call (single CPU / interrupts masked / lock
+// held by caller): these are plain cells, not atomics.
+//
+// A handle is generation * 64 + slot. Generation starts at 1
+// and increases per slot on every reuse, so a stale handle
+// copied before close never matches the slot's next occupant.
+// Generation is capped at 33554431 so a handle always fits
+// ਪੂਰਨ੩੨; a slot whose next generation would pass the cap is
+// retired permanently (fail closed) instead of wrapping into
+// a value a stale handle could equal.
+//
+// Rights are a mask: 1 read, 2 write, 4 execute, 8 transfer.
+// Creation requires a nonzero object id and a nonzero rights
+// subset of 15. Use requires every needed right to be present.
+// Attenuation (ਹੈਂਡਲਘਟਾਓ) mints a second handle to the same
+// object with a subset of the rights and requires the transfer
+// right on the source; rights can never grow through it.
+// Invalid input is explicit -1/0/ਝੂਠ, never a guessed object.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਹੈਂਡਲ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਸਤੂ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਹੱਕ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪੀੜ੍ਹੀ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਿਉਂਦਾ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੁੱਲ: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ ਹੱਕਠੀਕ(ਮਾਸਕ: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਮਾਸਕ > 0 && (ਮਾਸਕ & 15) == ਮਾਸਕ;
+}
+
+// Slot index of a live handle with matching generation, else -1.
+ਕੰਮ ਥਾਂਲਭੋ(ਹੈਂਡਲ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਹੈਂਡਲ < 64 { ਵਾਪਸ -1;
+    }
+    ਰੱਖ ਸਲਾਟ = ਹੈਂਡਲ & 63;
+    ਜੇ ਜਿਉਂਦਾ[ਸਲਾਟ] == 0 { ਵਾਪਸ -1;
+    }
+    ਜੇ ਪੀੜ੍ਹੀ[ਸਲਾਟ] != ਹੈਂਡਲ >> 6 { ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ ਸਲਾਟ;
+}
+
+ਜਨਤਕ ਕੰਮ ਹੈਂਡਲਸਲਾਟ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 64;
+}
+ਜਨਤਕ ਕੰਮ ਹੱਕਪੜ੍ਹਨਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1;
+}
+ਜਨਤਕ ਕੰਮ ਹੱਕਲਿਖਣਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2;
+}
+ਜਨਤਕ ਕੰਮ ਹੱਕਚਲਾਉਣਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 4;
+}
+ਜਨਤਕ ਕੰਮ ਹੱਕਸੌਂਪਣਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 8;
+}
+ਜਨਤਕ ਕੰਮ ਹੈਂਡਲਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਕੁੱਲ[0];
+}
+
+ਜਨਤਕ ਕੰਮ ਹੈਂਡਲਬਣਾਓ(ਵਸਤੂ_ਨੰਬਰ: ਪੂਰਨ੩੨, ਮਾਸਕ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਵਸਤੂ_ਨੰਬਰ <= 0 || !ਹੱਕਠੀਕ(ਮਾਸਕ) { ਵਾਪਸ -1;
+    }
+    ਬਦਲ ਸਲਾਟ = 0;
+    ਜਦਤੱਕ ਸਲਾਟ < 64 {
+        ਜੇ ਜਿਉਂਦਾ[ਸਲਾਟ] == 0 && ਪੀੜ੍ਹੀ[ਸਲਾਟ] < 33554431 {
+            ਪੀੜ੍ਹੀ[ਸਲਾਟ] = ਪੀੜ੍ਹੀ[ਸਲਾਟ] + 1;
+            ਵਸਤੂ[ਸਲਾਟ] = ਵਸਤੂ_ਨੰਬਰ;
+            ਹੱਕ[ਸਲਾਟ] = ਮਾਸਕ;
+            ਜਿਉਂਦਾ[ਸਲਾਟ] = 1;
+            ਕੁੱਲ[0] = ਕੁੱਲ[0] + 1;
+            ਵਾਪਸ ਪੀੜ੍ਹੀ[ਸਲਾਟ] * 64 + ਸਲਾਟ;
+        }
+        ਸਲਾਟ = ਸਲਾਟ + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+// Object id if the handle is live and carries every needed
+// right, else 0. Needed must itself be a valid rights mask.
+ਜਨਤਕ ਕੰਮ ਹੈਂਡਲਵਰਤੋ(ਹੈਂਡਲ: ਪੂਰਨ੩੨, ਲੋੜ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਹੱਕਠੀਕ(ਲੋੜ) { ਵਾਪਸ 0;
+    }
+    ਰੱਖ ਸਲਾਟ = ਥਾਂਲਭੋ(ਹੈਂਡਲ);
+    ਜੇ ਸਲਾਟ < 0 { ਵਾਪਸ 0;
+    }
+    ਜੇ (ਹੱਕ[ਸਲਾਟ] & ਲੋੜ) != ਲੋੜ { ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ ਵਸਤੂ[ਸਲਾਟ];
+}
+
+ਜਨਤਕ ਕੰਮ ਹੈਂਡਲਹੱਕ(ਹੈਂਡਲ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ ਸਲਾਟ = ਥਾਂਲਭੋ(ਹੈਂਡਲ);
+    ਜੇ ਸਲਾਟ < 0 { ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ ਹੱਕ[ਸਲਾਟ];
+}
+
+// Mint a reduced-rights handle to the same object. Requires
+// the transfer right; the new mask must be a nonzero subset
+// of the source rights, so delegation can only shrink power.
+ਜਨਤਕ ਕੰਮ ਹੈਂਡਲਘਟਾਓ(ਹੈਂਡਲ: ਪੂਰਨ੩੨, ਮਾਸਕ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ ਸਲਾਟ = ਥਾਂਲਭੋ(ਹੈਂਡਲ);
+    ਜੇ ਸਲਾਟ < 0 || !ਹੱਕਠੀਕ(ਮਾਸਕ) { ਵਾਪਸ -1;
+    }
+    ਜੇ (ਹੱਕ[ਸਲਾਟ] & 8) == 0 { ਵਾਪਸ -1;
+    }
+    ਜੇ (ਮਾਸਕ & ਹੱਕ[ਸਲਾਟ]) != ਮਾਸਕ { ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ ਹੈਂਡਲਬਣਾਓ(ਵਸਤੂ[ਸਲਾਟ], ਮਾਸਕ);
+}
+
+// Close revokes immediately; the generation stays recorded so
+// the same handle value can never be revived by slot reuse.
+ਜਨਤਕ ਕੰਮ ਹੈਂਡਲਬੰਦ(ਹੈਂਡਲ: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ ਸਲਾਟ = ਥਾਂਲਭੋ(ਹੈਂਡਲ);
+    ਜੇ ਸਲਾਟ < 0 { ਵਾਪਸ ਝੂਠ;
+    }
+    ਜਿਉਂਦਾ[ਸਲਾਟ] = 0;
+    ਵਸਤੂ[ਸਲਾਟ] = 0;
+    ਹੱਕ[ਸਲਾਟ] = 0;
+    ਕੁੱਲ[0] = ਕੁੱਲ[0] - 1;
+    ਵਾਪਸ ਸੱਚ;
+}

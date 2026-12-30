@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding x86-64 GDT descriptor builder/validator
+// (NIR-OS-01 slice, feeds NIR-OS-03/04 privilege boundary): pure,
+// allocation-free, no hosted IO, no lgdt/ltr. The kernel today
+// hardcodes the whole GDT in C (kernel/rings.c: null, kernel
+// code/data 0x08/0x10, user code/data 0x1b/0x23, TSS 0x28) and
+// hand-packs the 16-byte TSS descriptor; this is the checked
+// Nirmal equivalent producing bit-identical words, with exact
+// decode and fail-closed validation. It is the selector source
+// the IDT gate builder (PR #451) assumes: selector 8 = slot 1.
+// Long mode only: flat code/data (base 0, limit 0xfffff, G=1;
+// code L=1/D=0, data D=1/L=0), available 64-bit TSS (type 9).
+// No 32-bit, conforming, call-gate or LDT descriptors by design.
+// Slot 0 is the null descriptor and can never be installed.
+// A TSS occupies two slots; installing over its high half, or
+// a TSS whose high half would overwrite a live slot, is refused.
+// Invalid input returns ਝੂਠ/-1 and never partially writes.
+// Wiring (lgdt, segment reload, ltr) stays with kernel entry:
+// build before lgdt, plain cells, not atomics, caller serializes.
+// Adapted for QEMU wiring: storage ਸਲਾਟ -> ਜੀਡੀਟੀਸਲਾਟ
+// (cross-module name clash with the handle table).
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਜੀਡੀਟੀ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜੀਡੀਟੀਸਲਾਟ: [ਪੂਰਨ੬੪; 16];
+
+ਕੰਮ ਸਲਾਟਠੀਕ(s: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ s >= 0 && s < 16; }
+ਕੰਮ ਪਤਾਠੀਕ(addr: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਜੇ addr == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ top: ਪੂਰਨ੬੪ = addr >> 47;
+    ਵਾਪਸ top == 0 || top == -1;
+}
+// Kind of a stored word: 0 empty, 1 code64, 2 data, 3 TSS,
+// -1 anything else (foreign/corrupt word).
+ਕੰਮ ਸ਼ਬਦਕਿਸਮ(w: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ w == 0 { ਵਾਪਸ 0; }
+    ਰੱਖ access: ਪੂਰਨ੬੪ = (w >> 40) & 255;
+    ਰੱਖ flags: ਪੂਰਨ੬੪ = (w >> 52) & 15;
+    ਰੱਖ low: ਪੂਰਨ੬੪ = w & 1099511627775;
+    ਜੇ (access & 16) != 0 {
+        ਜੇ low != 65535 { ਵਾਪਸ -1; }
+        ਜੇ ((w >> 48) & 15) != 15 { ਵਾਪਸ -1; }
+        ਰੱਖ typ: ਪੂਰਨ੬੪ = access & 15;
+        ਜੇ typ == 10 && flags == 10 { ਵਾਪਸ 1; }
+        ਜੇ typ == 2 && flags == 12 { ਵਾਪਸ 2; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ access != 137 { ਵਾਪਸ -1; }
+    ਜੇ flags != 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ 3;
+}
+ਕੰਮ ਉੱਚਅੱਧ(s: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ s > 0 && ਸ਼ਬਦਕਿਸਮ(ਜੀਡੀਟੀਸਲਾਟ[s - 1]) == 3;
+}
+
+ਜਨਤਕ ਕੰਮ ਸਲਾਟਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 16; }
+// GDTR limit for a table of n slots (rings.c: 7 slots -> 55).
+ਜਨਤਕ ਕੰਮ ਸਾਰਣੀਸੀਮਾ(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ n < 1 || n > 16 { ਵਾਪਸ -1; }
+    ਵਾਪਸ n * 8 - 1;
+}
+// Selector for slot/rpl (TI=0): kernel code 8, user code 27.
+ਜਨਤਕ ਕੰਮ ਚੋਣਕਰਤਾ(s: ਪੂਰਨ੩੨, rpl: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ s < 1 || s >= 16 || rpl < 0 || rpl > 3 { ਵਾਪਸ -1; }
+    ਵਾਪਸ s * 8 + rpl;
+}
+// Install flat code (kind 1) or data (kind 2) at DPL 0 or 3.
+// DPL 1/2 refused: this kernel has two rings, and a stray
+// DPL 1/2 segment is a privilege-boundary bug, not a feature.
+ਜਨਤਕ ਕੰਮ ਵਰਣਨਲਗਾਓ(s: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨, dpl: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ s < 1 || s >= 16 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ dpl != 0 && dpl != 3 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ kind != 1 && kind != 2 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਉੱਚਅੱਧ(s) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸ਼ਬਦਕਿਸਮ(ਜੀਡੀਟੀਸਲਾਟ[s]) == 3 { ਜੀਡੀਟੀਸਲਾਟ[s + 1] = 0; }
+    ਬਦਲ access: ਪੂਰਨ੬੪ = 146;
+    ਬਦਲ flags: ਪੂਰਨ੬੪ = 12;
+    ਜੇ kind == 1 { access = 154; flags = 10; }
+    access = access + ਜਾਂਚਬਦਲੀ(dpl) * 32;
+    ਜੀਡੀਟੀਸਲਾਟ[s] = 65535 | (access << 40) | (15 << 48) | (flags << 52);
+    ਵਾਪਸ ਸੱਚ;
+}
+// Install a 16-byte available-TSS descriptor at slot s (s+1 is
+// its high half). Limit must cover the 104-byte 64-bit TSS.
+ਜਨਤਕ ਕੰਮ ਟੀਐਸਐਸਲਗਾਓ(s: ਪੂਰਨ੩੨, base: ਪੂਰਨ੬੪, limit: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ s < 1 || s >= 15 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਪਤਾਠੀਕ(base) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ limit < 103 || limit > 1048575 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਉੱਚਅੱਧ(s) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸ਼ਬਦਕਿਸਮ(ਜੀਡੀਟੀਸਲਾਟ[s]) != 3 && ਜੀਡੀਟੀਸਲਾਟ[s + 1] != 0 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ lim: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(limit);
+    ਰੱਖ w0: ਪੂਰਨ੬੪ = (lim & 65535)
+        | ((base & 16777215) << 16)
+        | (137 << 40)
+        | (((lim >> 16) & 15) << 48)
+        | ((base & 4278190080) << 32);
+    ਜੀਡੀਟੀਸਲਾਟ[s] = 0;
+    ਜੀਡੀਟੀਸਲਾਟ[s + 1] = (base >> 32) & 4294967295;
+    ਜੀਡੀਟੀਸਲਾਟ[s] = w0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਸਾਫ਼(s: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਸਲਾਟਠੀਕ(s) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਉੱਚਅੱਧ(s) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸ਼ਬਦਕਿਸਮ(ਜੀਡੀਟੀਸਲਾਟ[s]) == 3 { ਜੀਡੀਟੀਸਲਾਟ[s + 1] = 0; }
+    ਜੀਡੀਟੀਸਲਾਟ[s] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਸ਼ਬਦ(s: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ !ਸਲਾਟਠੀਕ(s) { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਜੀਡੀਟੀਸਲਾਟ[s];
+}
+ਜਨਤਕ ਕੰਮ ਕਿਸਮ(s: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸਲਾਟਠੀਕ(s) { ਵਾਪਸ -1; }
+    ਜੇ ਉੱਚਅੱਧ(s) { ਵਾਪਸ 3; }
+    ਵਾਪਸ ਸ਼ਬਦਕਿਸਮ(ਜੀਡੀਟੀਸਲਾਟ[s]);
+}
+ਜਨਤਕ ਕੰਮ ਡੀਪੀਐਲ(s: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸਲਾਟਠੀਕ(s) || ਉੱਚਅੱਧ(s) { ਵਾਪਸ -1; }
+    ਜੇ ਸ਼ਬਦਕਿਸਮ(ਜੀਡੀਟੀਸਲਾਟ[s]) <= 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ((ਜੀਡੀਟੀਸਲਾਟ[s] >> 45) & 3);
+}
+ਜਨਤਕ ਕੰਮ ਟੀਐਸਐਸਪਤਾ(s: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ !ਸਲਾਟਠੀਕ(s) || ਸ਼ਬਦਕਿਸਮ(ਜੀਡੀਟੀਸਲਾਟ[s]) != 3 { ਵਾਪਸ 0; }
+    ਰੱਖ w0: ਪੂਰਨ੬੪ = ਜੀਡੀਟੀਸਲਾਟ[s];
+    ਵਾਪਸ ((w0 >> 16) & 16777215)
+        | (((w0 >> 56) & 255) << 24)
+        | ((ਜੀਡੀਟੀਸਲਾਟ[s + 1] & 4294967295) << 32);
+}
+ਜਨਤਕ ਕੰਮ ਟੀਐਸਐਸਹੱਦ(s: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸਲਾਟਠੀਕ(s) || ਸ਼ਬਦਕਿਸਮ(ਜੀਡੀਟੀਸਲਾਟ[s]) != 3 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ((ਜੀਡੀਟੀਸਲਾਟ[s] & 65535)
+        | (((ਜੀਡੀਟੀਸਲਾਟ[s] >> 48) & 15) << 16));
+}
+// Structural validation: slot 0 null; code/data exact flat
+// form with DPL 0/3; TSS canonical nonzero base, limit >= 103,
+// reserved high-half bits zero. Empty slot (not 0) is invalid.
+ਜਨਤਕ ਕੰਮ ਜਾਂਚ(s: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਸਲਾਟਠੀਕ(s) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ s == 0 { ਵਾਪਸ ਜੀਡੀਟੀਸਲਾਟ[0] == 0; }
+    ਜੇ ਉੱਚਅੱਧ(s) {
+        ਵਾਪਸ (ਜੀਡੀਟੀਸਲਾਟ[s] >> 32) == 0 && ਜਾਂਚ(s - 1);
+    }
+    ਰੱਖ k = ਸ਼ਬਦਕਿਸਮ(ਜੀਡੀਟੀਸਲਾਟ[s]);
+    ਜੇ k == 1 || k == 2 {
+        ਰੱਖ d = ਡੀਪੀਐਲ(s);
+        ਵਾਪਸ d == 0 || d == 3;
+    }
+    ਜੇ k == 3 {
+        ਜੇ s >= 15 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ (ਜੀਡੀਟੀਸਲਾਟ[s + 1] >> 32) != 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ ਟੀਐਸਐਸਹੱਦ(s) < 103 { ਵਾਪਸ ਝੂਠ; }
+        ਵਾਪਸ ਪਤਾਠੀਕ(ਟੀਐਸਐਸਪਤਾ(s));
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
