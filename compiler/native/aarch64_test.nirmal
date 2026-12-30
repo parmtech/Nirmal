@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: Apache-2.0
+// AArch64 codegen acceptance: exact encodings (clang-differential
+// values), fail-closed rejects, and the sample program word fold
+// matching the Python reference SAMPLE_PROGRAM byte for byte.
+// Exit 42 only if exact. Host run (x86-64, pure kit or repo driver):
+//   nirmal build compiler/native/aarch64_test.nirmal \
+//       compiler/native/aarch64.nirmal --single-core -o /tmp/a64-test
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਆਰਮ੬੪;
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    // exact encodings
+    ਜੇ ਆਰਮ੬੪::enc_nop() != 3573751839 { ਵਾਪਸ 1; }
+    ਜੇ ਆਰਮ੬੪::enc_ret() != 3596551104 { ਵਾਪਸ 2; }
+    ਜੇ ਆਰਮ੬੪::enc_brk(1) != 3558866976 { ਵਾਪਸ 3; }
+    ਜੇ ਆਰਮ੬੪::enc_mov_wide(9, 4660, 48, 0) != 3538044553 { ਵਾਪਸ 4; }
+    ਜੇ ਆਰਮ੬੪::enc_add_imm(31, 31, 512, 1) != 3506963455 { ਵਾਪਸ 5; }
+    ਜੇ ਆਰਮ੬੪::enc_reg3(6, 9, 9, 10) != 2601155881 { ਵਾਪਸ 6; }
+    ਜੇ ਆਰਮ੬੪::enc_reg3(2, 31, 9, 10) != 3943301439 { ਵਾਪਸ 7; }
+    ਜੇ ਆਰਮ੬੪::enc_cset(9, 11) != 2594154473 { ਵਾਪਸ 8; }
+    ਜੇ ਆਰਮ੬੪::enc_load_store(0, 9, 29, 16) != 4181724073 { ਵਾਪਸ 9; }
+    ਜੇ ਆਰਮ੬੪::enc_pair(0, 29, 30, 31, -64) != 2847702013 { ਵਾਪਸ 10; }
+    ਜੇ ਆਰਮ੬੪::enc_branch(1, -16) != 2550136828 { ਵਾਪਸ 11; }
+    ਜੇ ਆਰਮ੬੪::enc_b_cond(0, 8) != 1409286208 { ਵਾਪਸ 12; }
+    // fail-closed rejects
+    ਜੇ ਆਰਮ੬੪::enc_mov_wide(9, 65536, 0, 0) != 0 { ਵਾਪਸ 13; }
+    ਜੇ ਆਰਮ੬੪::enc_add_imm(9, 9, 4097, 0) != 0 { ਵਾਪਸ 14; }
+    ਜੇ ਆਰਮ੬੪::enc_load_store(0, 9, 29, 7) != 0 { ਵਾਪਸ 15; }
+    ਜੇ ਆਰਮ੬੪::enc_pair(0, 29, 30, 31, -520) != 0 { ਵਾਪਸ 16; }
+    ਜੇ ਆਰਮ੬੪::enc_branch(0, 2) != 0 { ਵਾਪਸ 17; }
+    ਜੇ ਆਰਮ੬੪::enc_reg3(99, 9, 9, 10) != 0 { ਵਾਪਸ 18; }
+    // sample program: 98 words, offsets, rotate-xor fold over words
+    ਜੇ ਆਰਮ੬੪::build_sample() != 98 { ਵਾਪਸ 19; }
+    ਜੇ ਆਰਮ੬੪::sample_probe_offset() != 60 { ਵਾਪਸ 20; }
+    ਜੇ ਆਰਮ੬੪::sample_tap_offset() != 216 { ਵਾਪਸ 21; }
+    ਜੇ ਆਰਮ੬੪::sample_main_offset() != 300 { ਵਾਪਸ 22; }
+    // rotate-xor fold (checked arithmetic: no wrapping multiply)
+    ਬਦਲ fold: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਆਰਮ੬੪::count() {
+        fold = fold ^ ਆਰਮ੬੪::word_at(i);
+        fold = ((fold << 1) & 4294967295) | (fold >> 31);
+        i = i + 1;
+    }
+    ਜੇ fold != 1144844932 { ਵਾਪਸ 23; }
+    // rebuild is deterministic
+    ਜੇ ਆਰਮ੬੪::build_sample() != 98 { ਵਾਪਸ 24; }
+    ਜੇ ਆਰਮ੬੪::word_at(0) != 2847767549 { ਵਾਪਸ 25; }
+    ਵਾਪਸ 42;
+}
