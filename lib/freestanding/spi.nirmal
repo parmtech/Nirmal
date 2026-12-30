@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding SPI master register library (NIR-OS-05
+// driver slice): generic master-controller discipline, pure
+// and allocation-free. Nothing here touches MMIO or a bus:
+// a platform driver writes the control word through its
+// typed MMIO capability and feeds status words back.
+// No hardware claim is made for this file.
+// Model: mode 0..3 is CPOL (bit1) and CPHA (bit0); the
+// clock prescaler is a power-of-two divider 2..256 stored
+// as code 0..7 (divider = 2^(code+1)); frame size 4..16
+// bits. Control word: bits0..1 mode, bits2..4 prescaler
+// code, bits5..8 frame bits minus 1, bit9 MSB first,
+// bit10 chip-select active low, bit11 enable. Every higher
+// bit is reserved and must be zero. Chip-select mask names
+// one of four lines; asserting two at once is refused for
+// a single-device transfer. Status: bit0 TX empty, bit1
+// RX ready, bit2 busy, bit3 overrun, bit4 mode fault.
+// Invalid input returns ਝੂਠ/-1 and never partially writes.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਐਸਪੀਆਈ;
+
+ਜਨਤਕ ਕੰਮ ਮੋਡਠੀਕ(mode: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ mode >= 0 && mode <= 3;
+}
+ਜਨਤਕ ਕੰਮ ਸੀਪੀਓਐਲ(mode: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਮੋਡਠੀਕ(mode) { ਵਾਪਸ -1; }
+    ਵਾਪਸ mode / 2;
+}
+ਜਨਤਕ ਕੰਮ ਸੀਪੀਐਚਏ(mode: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਮੋਡਠੀਕ(mode) { ਵਾਪਸ -1; }
+    ਵਾਪਸ mode & 1;
+}
+ਜਨਤਕ ਕੰਮ ਮੋਡਬਣਾਓ(cpol: ਪੂਰਨ੩੨, cpha: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ cpol < 0 || cpol > 1 || cpha < 0 || cpha > 1 { ਵਾਪਸ -1; }
+    ਵਾਪਸ cpol * 2 + cpha;
+}
+// Divider for a prescaler code, or -1.
+ਜਨਤਕ ਕੰਮ ਵੰਡਕ(code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ code < 0 || code > 7 { ਵਾਪਸ -1; }
+    ਬਦਲ d = 2;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < code {
+        d = d * 2;
+        i = i + 1;
+    }
+    ਵਾਪਸ d;
+}
+// Smallest prescaler code whose achieved clock does not
+// exceed max_hz, or -1 when even divider 256 is too fast
+// (or the request itself is malformed).
+ਜਨਤਕ ਕੰਮ ਵੰਡਕਚੁਣੋ(clock: ਪੂਰਨ੩੨, max_hz: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ clock <= 0 || max_hz <= 0 { ਵਾਪਸ -1; }
+    ਬਦਲ code = 0;
+    ਜਦਤੱਕ code <= 7 {
+        ਜੇ clock / ਵੰਡਕ(code) <= max_hz { ਵਾਪਸ code; }
+        code = code + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਅਸਲਦਰ(clock: ਪੂਰਨ੩੨, code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ clock <= 0 || ਵੰਡਕ(code) < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ clock / ਵੰਡਕ(code);
+}
+ਜਨਤਕ ਕੰਮ ਫਰੇਮਠੀਕ(bits: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ bits >= 4 && bits <= 16;
+}
+ਜਨਤਕ ਕੰਮ ਫਰੇਮਮਾਸਕ(bits: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਫਰੇਮਠੀਕ(bits) { ਵਾਪਸ -1; }
+    ਬਦਲ m = 1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < bits {
+        m = m * 2;
+        i = i + 1;
+    }
+    ਵਾਪਸ m - 1;
+}
+ਜਨਤਕ ਕੰਮ ਡਾਟਾਠੀਕ(value: ਪੂਰਨ੩੨, bits: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਫਰੇਮਠੀਕ(bits) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ value >= 0 && value <= ਫਰੇਮਮਾਸਕ(bits);
+}
+// Control word, or -1. Enable is explicit: a word built
+// disabled can be inspected before the device is started.
+ਜਨਤਕ ਕੰਮ ਕੰਟਰੋਲ(mode: ਪੂਰਨ੩੨, code: ਪੂਰਨ੩੨, bits: ਪੂਰਨ੩੨, msb: ਤਰਕ, cs_low: ਤਰਕ, enable: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਮੋਡਠੀਕ(mode) || ਵੰਡਕ(code) < 0 || !ਫਰੇਮਠੀਕ(bits) { ਵਾਪਸ -1; }
+    ਬਦਲ v = mode + code * 4 + (bits - 1) * 32;
+    ਜੇ msb { v = v + 512; }
+    ਜੇ cs_low { v = v + 1024; }
+    ਜੇ enable { v = v + 2048; }
+    ਵਾਪਸ v;
+}
+ਜਨਤਕ ਕੰਮ ਕੰਟਰੋਲਠੀਕ(word: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ word < 0 || word > 4095 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ((word >> 5) & 15) >= 3;
+}
+ਜਨਤਕ ਕੰਮ ਕੰਟਰੋਲਮੋਡ(word: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਕੰਟਰੋਲਠੀਕ(word) { ਵਾਪਸ -1; }
+    ਵਾਪਸ word & 3;
+}
+ਜਨਤਕ ਕੰਮ ਕੰਟਰੋਲਬਿੱਟ(word: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਕੰਟਰੋਲਠੀਕ(word) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ((word >> 5) & 15) + 1;
+}
+// Exactly one of four chip-select lines asserted.
+ਜਨਤਕ ਕੰਮ ਸੀਐਸਠੀਕ(mask: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ mask == 1 || mask == 2 || mask == 4 || mask == 8;
+}
+// Status decode.
+ਜਨਤਕ ਕੰਮ ਰੁੱਝਿਆ(status: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ status >= 0 && status < 32 && (status & 4) != 0;
+}
+ਜਨਤਕ ਕੰਮ ਗਲਤੀਮਾਸਕ(status: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ status < 0 || status >= 32 { ਵਾਪਸ -1; }
+    ਵਾਪਸ status & 24;
+}
+ਜਨਤਕ ਕੰਮ ਤਿਆਰ(status: ਪੂਰਨ੩੨, read: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ status < 0 || status >= 32 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ (status & 28) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ read { ਵਾਪਸ (status & 2) != 0; }
+    ਵਾਪਸ (status & 1) != 0;
+}

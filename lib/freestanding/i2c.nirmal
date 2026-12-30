@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding I2C master register library (NIR-OS-05
+// driver slice): generic master-controller discipline, pure
+// and allocation-free. Nothing here touches MMIO or a bus:
+// a platform driver writes command words through its typed
+// MMIO capability and feeds status words back for decoding.
+// No hardware claim is made for this file.
+// Model: SCL half-period count h gives SCL = clock/(2h);
+// standard 100 kHz, fast 400 kHz and fast-plus 1 MHz targets
+// only, achieved rate and permille error reported like the
+// UART library. Command word: bits0..7 data/address byte,
+// bit8 read, bit9 START, bit10 STOP, bit11 NACK (send NACK
+// after this byte). 7-bit addresses 0x00..0x07 and 0x78..0x7f
+// are reserved and refused for ordinary transfers. Status:
+// bit0 busy, bit1 ACK received, bit2 arbitration lost,
+// bit3 timeout, bit4 TX empty, bit5 RX ready.
+// Invalid input returns ਝੂਠ/-1 and never partially writes.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਆਈਟੂਸੀ;
+
+ਜਨਤਕ ਕੰਮ ਪਤਾਠੀਕ(addr: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ addr >= 8 && addr <= 119;
+}
+ਜਨਤਕ ਕੰਮ ਪਤਾਦਸਠੀਕ(addr: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ addr >= 0 && addr <= 1023;
+}
+ਕੰਮ ਦਰਠੀਕ(target: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ target == 100000 || target == 400000 || target == 1000000;
+}
+// SCL half-period count, rounded to nearest, 1..65535.
+ਜਨਤਕ ਕੰਮ ਅੱਧਗਿਣਤੀ(clock: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ clock <= 0 || !ਦਰਠੀਕ(target) { ਵਾਪਸ -1; }
+    ਰੱਖ c: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(clock);
+    ਰੱਖ t: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(target);
+    ਰੱਖ h: ਪੂਰਨ੬੪ = (c + t) / (2 * t);
+    ਜੇ h < 1 || h > 65535 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(h);
+}
+ਜਨਤਕ ਕੰਮ ਅਸਲਦਰ(clock: ਪੂਰਨ੩੨, half: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ clock <= 0 || half < 1 || half > 65535 { ਵਾਪਸ -1; }
+    ਰੱਖ c: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(clock);
+    ਰੱਖ h: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(half);
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(c / (2 * h));
+}
+ਜਨਤਕ ਕੰਮ ਦਰਗਲਤੀ(clock: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ h = ਅੱਧਗਿਣਤੀ(clock, target);
+    ਜੇ h < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ actual = ਅਸਲਦਰ(clock, h);
+    ਬਦਲ diff = actual - target;
+    ਜੇ diff < 0 { diff = 0 - diff; }
+    ਰੱਖ x: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(diff);
+    ਰੱਖ t: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(target);
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x * 1000 / t);
+}
+// One command word. START and STOP together are refused:
+// that is a bus reset sequence, not a transfer step.
+ਜਨਤਕ ਕੰਮ ਹੁਕਮ(byte: ਪੂਰਨ੩੨, read: ਤਰਕ, start: ਤਰਕ, stop: ਤਰਕ, nack: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ byte < 0 || byte > 255 { ਵਾਪਸ -1; }
+    ਜੇ start && stop { ਵਾਪਸ -1; }
+    ਬਦਲ v = byte;
+    ਜੇ read { v = v + 256; }
+    ਜੇ start { v = v + 512; }
+    ਜੇ stop { v = v + 1024; }
+    ਜੇ nack { v = v + 2048; }
+    ਵਾਪਸ v;
+}
+// Address phase: 7-bit address shifted, R/W bit, START.
+ਜਨਤਕ ਕੰਮ ਪਤਾਹੁਕਮ(addr: ਪੂਰਨ੩੨, read: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਪਤਾਠੀਕ(addr) { ਵਾਪਸ -1; }
+    ਬਦਲ byte = addr * 2;
+    ਜੇ read { byte = byte + 1; }
+    ਵਾਪਸ ਹੁਕਮ(byte, read, ਸੱਚ, ਝੂਠ, ਝੂਠ);
+}
+ਜਨਤਕ ਕੰਮ ਹੁਕਮਠੀਕ(word: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ word < 0 || word > 4095 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ (word & 512) == 0 || (word & 1024) == 0;
+}
+// Transfer plan step count: address-write + write bytes,
+// plus repeated-START address-read + read bytes when a read
+// follows, plus STOP. Each phase 0..256, at least one byte
+// overall; a read-only transfer skips the write address.
+ਜਨਤਕ ਕੰਮ ਕਦਮਗਿਣਤੀ(write_len: ਪੂਰਨ੩੨, read_len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ write_len < 0 || write_len > 256 { ਵਾਪਸ -1; }
+    ਜੇ read_len < 0 || read_len > 256 { ਵਾਪਸ -1; }
+    ਜੇ write_len == 0 && read_len == 0 { ਵਾਪਸ -1; }
+    ਬਦਲ n = 1;
+    ਜੇ write_len > 0 { n = n + 1 + write_len; }
+    ਜੇ read_len > 0 { n = n + 1 + read_len; }
+    ਵਾਪਸ n;
+}
+// Timeout budget in controller clock cycles for a wait of
+// us microseconds, with an explicit overflow ceiling.
+ਜਨਤਕ ਕੰਮ ਸਮਾਂਚੱਕਰ(clock: ਪੂਰਨ੩੨, us: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ clock <= 0 || us <= 0 || us > 1000000 { ਵਾਪਸ -1; }
+    ਰੱਖ c: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(clock);
+    ਰੱਖ u: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(us);
+    ਵਾਪਸ c * u / 1000000;
+}
+// Status decode.
+ਜਨਤਕ ਕੰਮ ਰੁੱਝਿਆ(status: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ status >= 0 && status < 64 && (status & 1) != 0;
+}
+ਜਨਤਕ ਕੰਮ ਸਵੀਕਾਰ(status: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ status >= 0 && status < 64 && (status & 2) != 0;
+}
+ਜਨਤਕ ਕੰਮ ਗਲਤੀਮਾਸਕ(status: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ status < 0 || status >= 64 { ਵਾਪਸ -1; }
+    ਵਾਪਸ status & 12;
+}
+ਜਨਤਕ ਕੰਮ ਤਿਆਰ(status: ਪੂਰਨ੩੨, read: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ status < 0 || status >= 64 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ (status & 13) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ read { ਵਾਪਸ (status & 32) != 0; }
+    ਵਾਪਸ (status & 16) != 0;
+}

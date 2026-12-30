@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding GPIO register library (NIR-OS-05 driver
+// slice): a generic two-bank, 32-pins-per-bank model of the
+// register discipline common GPIO blocks share (direction
+// mask, output latch, input levels, 2-bit pull config,
+// interrupt mode). Pure and allocation-free; nothing here
+// touches MMIO. A platform driver mirrors direction/latch/
+// pull words into its device registers through a typed MMIO
+// capability and feeds sampled input levels back in.
+// No hardware claim is made for this file.
+// Rules: writing a pin that is not an output is refused;
+// a masked write naming any non-output pin is refused whole
+// (all-or-nothing, never a partial latch update); pull code
+// 3 is reserved and refused; masks are 64-bit cells holding
+// an unsigned 32-bit mask so pin 31 cannot overflow a sign.
+// Invalid input returns ਝੂਠ/-1. Caller serializes.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਜੀਪੀਆਈਓ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਦਿਸ਼ਾ: [ਪੂਰਨ੬੪; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੈਚ: [ਪੂਰਨ੬੪; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਇਨਪੁੱਟ: [ਪੂਰਨ੬੪; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਿੱਚ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰੁਕਾਵਟਮੋਡ: [ਪੂਰਨ੩੨; 64];
+
+ਕੰਮ ਪਿੰਨਠੀਕ(bank: ਪੂਰਨ੩੨, pin: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ bank >= 0 && bank < 2 && pin >= 0 && pin < 32;
+}
+ਕੰਮ ਬਿੱਟ(pin: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਬਦਲ m: ਪੂਰਨ੬੪ = 1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < pin {
+        m = m * 2;
+        i = i + 1;
+    }
+    ਵਾਪਸ m;
+}
+ਕੰਮ ਮਾਸਕਠੀਕ(mask: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਵਾਪਸ mask >= 0 && mask <= 4294967295;
+}
+
+ਜਨਤਕ ਕੰਮ ਬੈਂਕਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+ਜਨਤਕ ਕੰਮ ਪਿੰਨਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 32; }
+ਜਨਤਕ ਕੰਮ ਬੈਂਕਸਾਫ਼(bank: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ bank < 0 || bank >= 2 { ਵਾਪਸ ਝੂਠ; }
+    ਦਿਸ਼ਾ[bank] = 0;
+    ਲੈਚ[bank] = 0;
+    ਇਨਪੁੱਟ[bank] = 0;
+    ਬਦਲ pin = 0;
+    ਜਦਤੱਕ pin < 32 {
+        ਖਿੱਚ[bank * 32 + pin] = 0;
+        ਰੁਕਾਵਟਮੋਡ[bank * 32 + pin] = 0;
+        pin = pin + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਦਿਸ਼ਾਰੱਖੋ(bank: ਪੂਰਨ੩੨, pin: ਪੂਰਨ੩੨, output: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ !ਪਿੰਨਠੀਕ(bank, pin) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ output {
+        ਦਿਸ਼ਾ[bank] = ਦਿਸ਼ਾ[bank] | ਬਿੱਟ(pin);
+    } ਨਹੀਂਤਾਂ {
+        ਦਿਸ਼ਾ[bank] = ਦਿਸ਼ਾ[bank] & (4294967295 - ਬਿੱਟ(pin));
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਆਉਟਪੁੱਟਹੈ(bank: ਪੂਰਨ੩੨, pin: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਪਿੰਨਠੀਕ(bank, pin) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ (ਦਿਸ਼ਾ[bank] & ਬਿੱਟ(pin)) != 0;
+}
+ਜਨਤਕ ਕੰਮ ਦਿਸ਼ਾਮਾਸਕ(bank: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ bank < 0 || bank >= 2 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਦਿਸ਼ਾ[bank];
+}
+ਜਨਤਕ ਕੰਮ ਪਿੰਨਲਿਖੋ(bank: ਪੂਰਨ੩੨, pin: ਪੂਰਨ੩੨, high: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ !ਆਉਟਪੁੱਟਹੈ(bank, pin) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ high {
+        ਲੈਚ[bank] = ਲੈਚ[bank] | ਬਿੱਟ(pin);
+    } ਨਹੀਂਤਾਂ {
+        ਲੈਚ[bank] = ਲੈਚ[bank] & (4294967295 - ਬਿੱਟ(pin));
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Masked latch update: mode 1 set, 2 clear, 3 toggle.
+// Refused whole if the mask names a non-output pin.
+ਜਨਤਕ ਕੰਮ ਮਾਸਕਲਿਖੋ(bank: ਪੂਰਨ੩੨, mask: ਪੂਰਨ੬੪, mode: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ bank < 0 || bank >= 2 || !ਮਾਸਕਠੀਕ(mask) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ mode < 1 || mode > 3 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ (mask & (4294967295 - ਦਿਸ਼ਾ[bank])) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ mode == 1 { ਲੈਚ[bank] = ਲੈਚ[bank] | mask; }
+    ਜੇ mode == 2 { ਲੈਚ[bank] = ਲੈਚ[bank] & (4294967295 - mask); }
+    ਜੇ mode == 3 { ਲੈਚ[bank] = ਲੈਚ[bank] ^ mask; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਲੈਚਮਾਸਕ(bank: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ bank < 0 || bank >= 2 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਲੈਚ[bank];
+}
+// Feed one sampled input-level word from the device.
+ਜਨਤਕ ਕੰਮ ਇਨਪੁੱਟਨਮੂਨਾ(bank: ਪੂਰਨ੩੨, levels: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਜੇ bank < 0 || bank >= 2 || !ਮਾਸਕਠੀਕ(levels) { ਵਾਪਸ ਝੂਠ; }
+    ਇਨਪੁੱਟ[bank] = levels;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Read back: output pins report the latch, inputs the sample.
+ਜਨਤਕ ਕੰਮ ਪਿੰਨਪੜ੍ਹੋ(bank: ਪੂਰਨ੩੨, pin: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਪਿੰਨਠੀਕ(bank, pin) { ਵਾਪਸ -1; }
+    ਜੇ ਆਉਟਪੁੱਟਹੈ(bank, pin) {
+        ਜੇ (ਲੈਚ[bank] & ਬਿੱਟ(pin)) != 0 { ਵਾਪਸ 1; }
+        ਵਾਪਸ 0;
+    }
+    ਜੇ (ਇਨਪੁੱਟ[bank] & ਬਿੱਟ(pin)) != 0 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+// Pull config: 0 none, 1 down, 2 up; 3 reserved, refused.
+ਜਨਤਕ ਕੰਮ ਖਿੱਚਰੱਖੋ(bank: ਪੂਰਨ੩੨, pin: ਪੂਰਨ੩੨, pull: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਪਿੰਨਠੀਕ(bank, pin) || pull < 0 || pull > 2 { ਵਾਪਸ ਝੂਠ; }
+    ਖਿੱਚ[bank * 32 + pin] = pull;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਖਿੱਚਲਓ(bank: ਪੂਰਨ੩੨, pin: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਪਿੰਨਠੀਕ(bank, pin) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਖਿੱਚ[bank * 32 + pin];
+}
+// Packed pull register word: half 0 = pins 0..15,
+// half 1 = pins 16..31, two bits per pin.
+ਜਨਤਕ ਕੰਮ ਖਿੱਚਸ਼ਬਦ(bank: ਪੂਰਨ੩੨, half: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ bank < 0 || bank >= 2 || half < 0 || half > 1 { ਵਾਪਸ -1; }
+    ਬਦਲ word: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ mult: ਪੂਰਨ੬੪ = 1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਰੱਖ pull: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਖਿੱਚ[bank * 32 + half * 16 + i]);
+        word = word + pull * mult;
+        mult = mult * 4;
+        i = i + 1;
+    }
+    ਵਾਪਸ word;
+}
+// Interrupt mode: 0 none, 1 rising, 2 falling, 3 both
+// edges, 4 high level, 5 low level.
+ਜਨਤਕ ਕੰਮ ਰੁਕਾਵਟਰੱਖੋ(bank: ਪੂਰਨ੩੨, pin: ਪੂਰਨ੩੨, mode: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਪਿੰਨਠੀਕ(bank, pin) || mode < 0 || mode > 5 { ਵਾਪਸ ਝੂਠ; }
+    ਰੁਕਾਵਟਮੋਡ[bank * 32 + pin] = mode;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਰੁਕਾਵਟਗਿਣਤੀ(bank: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ bank < 0 || bank >= 2 { ਵਾਪਸ -1; }
+    ਬਦਲ n = 0;
+    ਬਦਲ pin = 0;
+    ਜਦਤੱਕ pin < 32 {
+        ਜੇ ਰੁਕਾਵਟਮੋਡ[bank * 32 + pin] != 0 { n = n + 1; }
+        pin = pin + 1;
+    }
+    ਵਾਪਸ n;
+}

@@ -354,6 +354,43 @@ mod linux {
     }
 
     #[test]
+    fn os_slice_exit_42() {
+        // NIR-OS-02/04/05 slice: page-table builder, syscall
+        // ABI v1 validator and UART/GPIO/I2C/SPI register
+        // libraries. Pure logic only; no MMIO, paging or
+        // device claim. Each test must exit exactly 42.
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        let libs = [
+            "pagetable",
+            "syscall_abi",
+            "uart16550",
+            "gpio",
+            "i2c",
+            "spi",
+        ];
+        for opt in ["-O0", "-O2"] {
+            for lib in libs {
+                let dir = TempDir::new();
+                let program = dir.0.join(format!("{lib}{opt}"));
+                let built = Command::new(env!("CARGO_BIN_EXE_nirmal"))
+                    .arg("build")
+                    .arg(root.join(format!("lib/freestanding/{lib}_test.nirmal")))
+                    .arg(root.join(format!("lib/freestanding/{lib}.nirmal")))
+                    .args(["--single-core", opt, "-o"])
+                    .arg(&program)
+                    .output()
+                    .unwrap();
+                assert!(
+                    built.status.success(),
+                    "{lib} build {opt}: {}",
+                    String::from_utf8_lossy(&built.stderr)
+                );
+                assert_eq!(run(&program).code(), Some(42), "{lib} {opt}");
+            }
+        }
+    }
+
+    #[test]
     fn lib_alloc_and_std_exit_42() {
         // Phase 4: allocator/arena/Vec/HashMap/HashSet
         // multi-instance resize + lib/std path/args/file

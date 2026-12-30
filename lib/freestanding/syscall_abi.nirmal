@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding syscall interface (NIR-OS-04 slice): the
+// checked, pure half of kernel/SYSCALL-ABI.md v1. Service
+// numbers, grant masks, argument-shape validation and error
+// codes live here so kernel trap entry and user stubs share
+// one definition instead of two hand-copied tables. The trap
+// itself (int 0x80, ring 3) is NOT issued here: the inline-asm
+// allowlist has no syscall template, and adding one is a
+// compiler change. No hosted IO, no allocation.
+// v1 services: 1 PRINT, 3 QUIT, 4 LINE, 5 FILE_OP (196-byte
+// request), 6 CALCULATE, 7 INFO, 8 GREET, 9 ABI_VERSION.
+// Number 2 was never assigned and stays reserved: it is
+// unknown here, cannot be granted, and returns -38 like any
+// unknown or ungranted service. Malformed arguments return
+// -22. A user pointer range must lie wholly below 2^47
+// (canonical low half), start nonzero, and not wrap; the
+// kernel still validates the range against the caller's own
+// mapped frames before copying, as SYSCALL-ABI.md requires.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਸਿਸਕਾਲ;
+
+ਕੰਮ ਬਿੱਟ(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ m = 1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        m = m * 2;
+        i = i + 1;
+    }
+    ਵਾਪਸ m;
+}
+
+ਜਨਤਕ ਕੰਮ ਰੂਪ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }
+ਜਨਤਕ ਕੰਮ ਸੇਵਾਜਾਣੀ(svc: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ svc == 1 || svc == 3 || svc == 4 || svc == 5
+        || svc == 6 || svc == 7 || svc == 8 || svc == 9;
+}
+// Grant masks: bit svc set means the process may call svc.
+// Shell gets every v1 service; a calculator child only QUIT;
+// a greeting child PRINT/LINE/QUIT (SYSCALL-ABI.md).
+ਜਨਤਕ ਕੰਮ ਸ਼ੈੱਲਮਨਜ਼ੂਰੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1018; }
+ਜਨਤਕ ਕੰਮ ਗਣਨਾਮਨਜ਼ੂਰੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 8; }
+ਜਨਤਕ ਕੰਮ ਸਲਾਮਮਨਜ਼ੂਰੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 26; }
+ਜਨਤਕ ਕੰਮ ਮਨਜ਼ੂਰ(mask: ਪੂਰਨ੩੨, svc: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਸੇਵਾਜਾਣੀ(svc) || mask < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ (mask & ਬਿੱਟ(svc)) != 0;
+}
+// Granting an unknown service is refused (-1), never a
+// silently widened mask. Revoking one is a no-op copy.
+ਜਨਤਕ ਕੰਮ ਮਨਜ਼ੂਰੀਦਿਓ(mask: ਪੂਰਨ੩੨, svc: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸੇਵਾਜਾਣੀ(svc) || mask < 0 || mask > 1023 { ਵਾਪਸ -1; }
+    ਵਾਪਸ mask | ਬਿੱਟ(svc);
+}
+ਜਨਤਕ ਕੰਮ ਮਨਜ਼ੂਰੀਲਓ(mask: ਪੂਰਨ੩੨, svc: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ mask < 0 || mask > 1023 { ਵਾਪਸ -1; }
+    ਜੇ !ਸੇਵਾਜਾਣੀ(svc) { ਵਾਪਸ mask; }
+    ਵਾਪਸ mask & (1023 - ਬਿੱਟ(svc));
+}
+// Mask sanity: no bits outside the v1 service set, so a
+// corrupted mask cannot smuggle a future service in early.
+ਜਨਤਕ ਕੰਮ ਮਨਜ਼ੂਰੀਠੀਕ(mask: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ mask < 0 || mask > 1023 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ (mask & 5) == 0;
+}
+ਜਨਤਕ ਕੰਮ ਵਰਤਕਪਤਾ(ptr: ਪੂਰਨ੬੪, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ptr <= 0 || ptr >= 140737488355328 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ len < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ n: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(len);
+    ਵਾਪਸ n <= 140737488355328 - ptr;
+}
+// Argument-shape decision for one call: 0 = shape is valid
+// (kernel still checks mapped frames), -38 = unknown or
+// ungranted, -22 = malformed. QUIT takes its exit code in
+// the len slot here; the real trap carries it in RDI.
+ਜਨਤਕ ਕੰਮ ਜਾਂਚ(mask: ਪੂਰਨ੩੨, svc: ਪੂਰਨ੩੨, ptr: ਪੂਰਨ੬੪, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਮਨਜ਼ੂਰੀਠੀਕ(mask) { ਵਾਪਸ -22; }
+    ਜੇ !ਮਨਜ਼ੂਰ(mask, svc) { ਵਾਪਸ -38; }
+    ਜੇ svc == 1 || svc == 4 {
+        ਜੇ len < 1 || len > 4096 { ਵਾਪਸ -22; }
+        ਜੇ !ਵਰਤਕਪਤਾ(ptr, len) { ਵਾਪਸ -22; }
+        ਵਾਪਸ 0;
+    }
+    ਜੇ svc == 3 {
+        ਜੇ ptr != 0 || len < 0 || len > 255 { ਵਾਪਸ -22; }
+        ਵਾਪਸ 0;
+    }
+    ਜੇ svc == 5 {
+        ਜੇ len != 196 { ਵਾਪਸ -22; }
+        ਜੇ !ਵਰਤਕਪਤਾ(ptr, len) { ਵਾਪਸ -22; }
+        ਵਾਪਸ 0;
+    }
+    ਜੇ ptr != 0 || len != 0 { ਵਾਪਸ -22; }
+    ਵਾਪਸ 0;
+}
+// ABI handshake: a kernel answering service 9 with 1 speaks
+// v1; -38 means pre-v1; anything else is not compatible.
+ਜਨਤਕ ਕੰਮ ਰੂਪਮੇਲ(result: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ result == 1;
+}
+ਜਨਤਕ ਕੰਮ ਪੁਰਾਣਾਕਰਨਲ(result: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ result == -38;
+}
+ਜਨਤਕ ਕੰਮ ਗਲਤੀ(result: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ result < 0;
+}

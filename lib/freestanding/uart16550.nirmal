@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding 16550 UART register library (NIR-OS-05
+// driver slice): pure register-value construction and status
+// decoding, allocation-free, no hosted IO. Nothing here
+// touches a port or MMIO window: a platform driver writes the
+// values this file computes, in the init-step order it gives,
+// through its own typed MMIO capability (kernel/mmio.h).
+// No hardware or QEMU serial claim is made for this file.
+// Register offsets: 0 RBR/THR/DLL, 1 IER/DLM, 2 IIR/FCR,
+// 3 LCR, 4 MCR, 5 LSR, 6 MSR, 7 SCR. Baud divisor is the
+// classic clock/(16*baud), rounded to nearest, 1..65535;
+// the achieved baud and its error in permille are reported
+// so a caller can refuse a clock that cannot make the rate.
+// Invalid input returns ਝੂਠ/-1 and never partially writes.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਯੂਆਰਟ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੰਰਚਨਾ: [ਪੂਰਨ੩੨; 6];
+
+ਜਨਤਕ ਕੰਮ ਔਫਸੈੱਟਠੀਕ(offset: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ offset >= 0 && offset < 8;
+}
+ਜਨਤਕ ਕੰਮ ਵੰਡਕ(clock: ਪੂਰਨ੩੨, baud: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ clock <= 0 || baud <= 0 { ਵਾਪਸ -1; }
+    ਰੱਖ c: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(clock);
+    ਰੱਖ b: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(baud);
+    ਰੱਖ d: ਪੂਰਨ੬੪ = (c + 8 * b) / (16 * b);
+    ਜੇ d < 1 || d > 65535 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(d);
+}
+ਜਨਤਕ ਕੰਮ ਅਸਲਬੌਡ(clock: ਪੂਰਨ੩੨, divisor: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ clock <= 0 || divisor < 1 || divisor > 65535 { ਵਾਪਸ -1; }
+    ਰੱਖ c: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(clock);
+    ਰੱਖ d: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(divisor);
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(c / (16 * d));
+}
+// Absolute baud error in permille (35 = 3.5 percent).
+ਜਨਤਕ ਕੰਮ ਬੌਡਗਲਤੀ(clock: ਪੂਰਨ੩੨, baud: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ d = ਵੰਡਕ(clock, baud);
+    ਜੇ d < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ actual = ਅਸਲਬੌਡ(clock, d);
+    ਬਦਲ diff = actual - baud;
+    ਜੇ diff < 0 { diff = 0 - diff; }
+    ਰੱਖ x: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(diff);
+    ਰੱਖ b: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(baud);
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x * 1000 / b);
+}
+// LCR: data bits 5..8, optional 2 stop bits, parity
+// 0 none, 1 odd, 2 even, 3 mark, 4 space. DLAB is separate.
+ਜਨਤਕ ਕੰਮ ਐਲਸੀਆਰ(bits: ਪੂਰਨ੩੨, stop2: ਤਰਕ, parity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ bits < 5 || bits > 8 { ਵਾਪਸ -1; }
+    ਬਦਲ v = bits - 5;
+    ਜੇ stop2 { v = v + 4; }
+    ਜੇ parity == 0 { ਵਾਪਸ v; }
+    ਜੇ parity == 1 { ਵਾਪਸ v + 8; }
+    ਜੇ parity == 2 { ਵਾਪਸ v + 24; }
+    ਜੇ parity == 3 { ਵਾਪਸ v + 40; }
+    ਜੇ parity == 4 { ਵਾਪਸ v + 56; }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਡੀਲੈਬ(lcr: ਪੂਰਨ੩੨, on: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ lcr < 0 || lcr > 127 { ਵਾਪਸ -1; }
+    ਜੇ on { ਵਾਪਸ lcr + 128; }
+    ਵਾਪਸ lcr;
+}
+// FCR: FIFO enable + RX/TX reset, RX trigger 1/4/8/14.
+ਜਨਤਕ ਕੰਮ ਐਫਸੀਆਰ(trigger: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ trigger == 1 { ਵਾਪਸ 7; }
+    ਜੇ trigger == 4 { ਵਾਪਸ 71; }
+    ਜੇ trigger == 8 { ਵਾਪਸ 135; }
+    ਜੇ trigger == 14 { ਵਾਪਸ 199; }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਆਈਈਆਰ(rx: ਤਰਕ, tx: ਤਰਕ, line: ਤਰਕ, modem: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ v = 0;
+    ਜੇ rx { v = v + 1; }
+    ਜੇ tx { v = v + 2; }
+    ਜੇ line { v = v + 4; }
+    ਜੇ modem { v = v + 8; }
+    ਵਾਪਸ v;
+}
+ਜਨਤਕ ਕੰਮ ਐਮਸੀਆਰ(dtr: ਤਰਕ, rts: ਤਰਕ, out2: ਤਰਕ, loopback: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ v = 0;
+    ਜੇ dtr { v = v + 1; }
+    ਜੇ rts { v = v + 2; }
+    ਜੇ out2 { v = v + 8; }
+    ਜੇ loopback { v = v + 16; }
+    ਵਾਪਸ v;
+}
+// LSR decode: bit0 data ready, bits1..4 OE/PE/FE/BI errors,
+// bit5 THR empty, bit6 transmitter empty, bit7 FIFO error.
+ਜਨਤਕ ਕੰਮ ਪੜ੍ਹਨਤਿਆਰ(lsr: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ lsr >= 0 && lsr < 256 && (lsr & 1) != 0;
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਣਤਿਆਰ(lsr: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ lsr >= 0 && lsr < 256 && (lsr & 32) != 0;
+}
+ਜਨਤਕ ਕੰਮ ਗਲਤੀਮਾਸਕ(lsr: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ lsr < 0 || lsr >= 256 { ਵਾਪਸ -1; }
+    ਵਾਪਸ lsr & 158;
+}
+// Store one validated configuration. Baud error above
+// 25 permille (2.5 percent) is refused, not silently used.
+ਜਨਤਕ ਕੰਮ ਸੰਰਚਨਾਕਰੋ(clock: ਪੂਰਨ੩੨, baud: ਪੂਰਨ੩੨, bits: ਪੂਰਨ੩੨, parity: ਪੂਰਨ੩੨, trigger: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ d = ਵੰਡਕ(clock, baud);
+    ਰੱਖ lcr = ਐਲਸੀਆਰ(bits, ਝੂਠ, parity);
+    ਰੱਖ fcr = ਐਫਸੀਆਰ(trigger);
+    ਜੇ d < 0 || lcr < 0 || fcr < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਬੌਡਗਲਤੀ(clock, baud) > 25 { ਵਾਪਸ ਝੂਠ; }
+    ਸੰਰਚਨਾ[0] = d;
+    ਸੰਰਚਨਾ[1] = lcr;
+    ਸੰਰਚਨਾ[2] = fcr;
+    ਸੰਰਚਨਾ[3] = ਐਮਸੀਆਰ(ਸੱਚ, ਸੱਚ, ਸੱਚ, ਝੂਠ);
+    ਸੰਰਚਨਾ[4] = ਆਈਈਆਰ(ਸੱਚ, ਝੂਠ, ਸੱਚ, ਝੂਠ);
+    ਸੰਰਚਨਾ[5] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਸੰਰਚਨਾਤਿਆਰ() -> ਤਰਕ { ਵਾਪਸ ਸੰਰਚਨਾ[5] == 1; }
+ਜਨਤਕ ਕੰਮ ਕਦਮਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 8; }
+// Init step i packed as offset*256+value, or -1: IER=0,
+// LCR|DLAB, DLL, DLM, LCR, FCR, MCR, IER. The platform
+// driver performs the writes; order is the contract.
+ਜਨਤਕ ਕੰਮ ਕਦਮ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸੰਰਚਨਾ[5] != 1 { ਵਾਪਸ -1; }
+    ਜੇ i == 0 { ਵਾਪਸ 256; }
+    ਜੇ i == 1 { ਵਾਪਸ 768 + ਸੰਰਚਨਾ[1] + 128; }
+    ਜੇ i == 2 { ਵਾਪਸ ਸੰਰਚਨਾ[0] & 255; }
+    ਜੇ i == 3 { ਵਾਪਸ 256 + ((ਸੰਰਚਨਾ[0] >> 8) & 255); }
+    ਜੇ i == 4 { ਵਾਪਸ 768 + ਸੰਰਚਨਾ[1]; }
+    ਜੇ i == 5 { ਵਾਪਸ 512 + ਸੰਰਚਨਾ[2]; }
+    ਜੇ i == 6 { ਵਾਪਸ 1024 + ਸੰਰਚਨਾ[3]; }
+    ਜੇ i == 7 { ਵਾਪਸ 256 + ਸੰਰਚਨਾ[4]; }
+    ਵਾਪਸ -1;
+}
