@@ -1168,6 +1168,53 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
             env=native_env)
         execute(work / f"native-{name}-bin", -signal.SIGILL)
 
+    # Power-of-two divisors use bias-and-shift in both widths, and a
+    # compare directly feeding a branch jumps on the compare flags;
+    # the materialized Boolean must still serve later uses, and the
+    # i64 trapping divisors must still trap.
+    pow2_div = work / "native-pow2-div.nirmal"
+    pow2_div.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ n: ਪੂਰਨ੩੨ = -100003; "
+        "ਜਦਤੱਕ n <= 100003 { "
+        "ਜੇ (n / 2) * 2 + n % 2 != n { ਵਾਪਸ 1; } "
+        "ਜੇ (n / -8) * -8 + n % -8 != n { ਵਾਪਸ 2; } "
+        "ਜੇ (n / 65536) * 65536 + n % 65536 != n { ਵਾਪਸ 3; } "
+        "ਬਦਲ ਅ: ਪੂਰਨ੩੨ = n; ਬਦਲ ਕਦਮ: ਪੂਰਨ੩੨ = 0; "
+        "ਜਦਤੱਕ ਅ > 1 && ਕਦਮ < 500 { "
+        "ਜੇ ਅ % 2 == 0 { ਅ = ਅ / 2; } ਨਹੀਂਤਾਂ { ਅ = ਅ * 3 + 1; } "
+        "ਕਦਮ = ਕਦਮ + 1; } "
+        "ਬਦਲ ਵੱਡਾ: ਤਰਕ = n % 97 > 50; "
+        "ਜੇ ਵੱਡਾ { ਜੇ !ਵੱਡਾ { ਵਾਪਸ 4; } } "
+        "ਨਹੀਂਤਾਂ { ਜੇ ਵੱਡਾ { ਵਾਪਸ 5; } } "
+        "n = n + 9973; } "
+        "ਬਦਲ m: ਪੂਰਨ੩੨ = -2147483647 - 1; "
+        "ਜੇ (m / -1073741824) * -1073741824 + m % -1073741824 != m { ਵਾਪਸ 6; } "
+        "ਬਦਲ w: ਪੂਰਨ੬੪ = -9223372036854775807 - 1; "
+        "ਜੇ (w / 4611686018427387904) * 4611686018427387904 + "
+        "w % 4611686018427387904 != w { ਵਾਪਸ 7; } "
+        "ਜੇ w / (-9223372036854775807 - 1) != 1 || "
+        "w % (-9223372036854775807 - 1) != 0 { ਵਾਪਸ 8; } "
+        "ਬਦਲ v: ਪੂਰਨ੬੪ = -1000000007; "
+        "ਜੇ (v / -4294967296) * -4294967296 + v % -4294967296 != v { ਵਾਪਸ 9; } "
+        "ਵਾਪਸ 42; }\n", encoding="utf-8")
+    run("build", pow2_div, "--native", "-o", work / "native-pow2-div",
+        env=native_env)
+    execute(work / "native-pow2-div")
+    for name, body in (
+        ("div64-zero", "ਬਦਲ x: ਪੂਰਨ੬੪ = 5; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x / 0);"),
+        ("rem64-zero", "ਬਦਲ x: ਪੂਰਨ੬੪ = 5; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x % 0);"),
+        ("div64-min-neg-one",
+         "ਬਦਲ x: ਪੂਰਨ੬੪ = -9223372036854775807 - 1; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x / -1);"),
+        ("rem64-min-neg-one",
+         "ਬਦਲ x: ਪੂਰਨ੬੪ = -9223372036854775807 - 1; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x % -1);"),
+    ):
+        trap_source = work / f"native-{name}.nirmal"
+        trap_source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {body} }}\n", encoding="utf-8")
+        run("build", trap_source, "--native", "-o", work / f"native-{name}-bin",
+            env=native_env)
+        execute(work / f"native-{name}-bin", -signal.SIGILL)
+
     # Keep both integer widths and two differently aligned storage objects
     # live across calls. The initial reads exercise loader zero-fill.
     storage_source = (
