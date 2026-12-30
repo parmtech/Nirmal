@@ -18,3 +18,20 @@ extraction, escape decoding, serialization, duplicate-key
 policy (first match wins).
 
 Evidence: `lib/json/json_test.nirmal` exit 42 -O0/-O2 CI.
+
+## Builder slice (NIR-LIB-08)
+
+`lib/json/json_builder.nirmal`, module `ਜੇਸਨਬਣਾਉ`:
+bounded serialization into a fixed 1024-byte single-instance
+buffer, nesting depth <= 16, no allocation. Object/array
+begin/end, key, string (escaped: quote, backslash, named
+`\n`/`\r`/`\t`, other control bytes as unicode escapes,
+UTF-8 bytes pass through), i32 integer (incl. -2147483648),
+bool, null. Misuse (value without key, key in array,
+mismatched close, pending key at close, second root value,
+overflow) returns ਝੂਠ and latches `ਬਣਾਉਗ਼ਲਤੀ()`.
+Not claimed: float serialization, owned output string,
+multi-instance builders. Spellings PROPOSED.
+Evidence: `lib/json/json_builder_test.nirmal` exit 42
+(stage0 -O2 and pure gen2 kit amalgamation; see progress
+entry under `docs/roadmap/progress/NIR-LIB-08/`).
