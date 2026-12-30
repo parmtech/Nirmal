@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Nirmal Android NativeActivity sample manifest (text form for
+     aapt2). Pure native app: android:hasCode="false", no Java/Kotlin,
+     the whole app is lib/arm64-v8a/libnirmal_hello.so loaded by
+     android.app.NativeActivity via android.app.lib_name.
+     Package/version match the PR #470 packaging-core sample so the
+     aapt2 output can be diffed against the hand-encoded AXML. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="au.parmtech.nirmal.hello"
+    android:versionCode="1"
+    android:versionName="0.1.0">
+
+    <uses-sdk
+        android:minSdkVersion="26"
+        android:targetSdkVersion="34" />
+
+    <application
+        android:label="Nirmal Hello"
+        android:hasCode="false">
+        <activity
+            android:name="android.app.NativeActivity"
+            android:label="Nirmal Hello"
+            android:exported="true"
+            android:configChanges="orientation|keyboardHidden|screenSize">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="nirmal_hello" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
