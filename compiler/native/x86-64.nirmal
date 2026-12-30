@@ -341,21 +341,49 @@
     ਰੱਖ negative = ਬਾਈਟ(operand, 0) == 45;
     ਜੇ negative { at = 1; }
     ਜੇ at >= ਲੰਬਾਈ(operand) { ਵਾਪਸ ਝੂਠ; }
-    ਬਦਲ limit: ਪੂਰਨ੬੪ = -2147483647;
-    ਜੇ wide { limit = -9223372036854775807; }
-    ਜੇ negative { limit = limit - 1; }
-    ਰੱਖ quotient = limit / 10;
-    ਬਦਲ value: ਪੂਰਨ੬੪ = 0;
+    // IR integer constants are decimal magnitudes: a positive i64
+    // constant may carry any u64 bit pattern (up to
+    // 18446744073709551615, the ਕੁਦਰਤੀ੬੪ maximum), while a negative
+    // one stops at the i64 minimum. The same holds at i32 width
+    // for ਕੁਦਰਤੀ੩੨. Accumulate the magnitude as two 32-bit halves
+    // in signed i64 locals: values above the signed maximum keep
+    // their exact two's-complement bits, and this source stays
+    // inside the subset the seed backend can rebuild (no unsigned
+    // arithmetic, no literal above the i64 maximum).
+    ਬਦਲ limit_hi: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ limit_lo: ਪੂਰਨ੬੪ = 4294967295;
+    ਜੇ wide {
+        limit_hi = 4294967295;
+    }
+    ਜੇ negative && wide {
+        limit_hi = 2147483648;
+        limit_lo = 0;
+    } ਨਹੀਂਤਾਂ ਜੇ negative {
+        limit_lo = 2147483648;
+    }
+    ਬਦਲ hi: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ lo: ਪੂਰਨ੬੪ = 0;
     ਜਦਤੱਕ at < ਲੰਬਾਈ(operand) {
         ਰੱਖ digit = ਬਾਈਟ(operand, at) - 48;
-        ਜੇ digit < 0 || digit > 9 || value < quotient { ਵਾਪਸ ਝੂਠ; }
-        value = value * 10;
-        ਰੱਖ d: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(digit);
-        ਜੇ value < limit + d { ਵਾਪਸ ਝੂਠ; }
-        value = value - d;
+        ਜੇ digit < 0 || digit > 9 { ਵਾਪਸ ਝੂਠ; }
+        lo = lo * 10 + ਜਾਂਚਬਦਲੀ(digit);
+        hi = hi * 10 + (lo >> 32);
+        lo = lo & 4294967295;
+        ਜੇ hi > limit_hi || (hi == limit_hi && lo > limit_lo) {
+            ਵਾਪਸ ਝੂਠ;
+        }
         at = at + 1;
     }
-    ਜੇ !negative { value = 0 - value; }
+    // Left shift truncates, so this is the exact bit pattern even
+    // when the sign bit is set.
+    ਬਦਲ value: ਪੂਰਨ੬੪ = (hi << 32) | lo;
+    ਜੇ negative {
+        ਜੇ hi == 2147483648 && lo == 0 {
+            value = -9223372036854775807 - 1;
+        } ਨਹੀਂਤਾਂ {
+            value = 0 - value;
+        }
+    }
     ਜੇ wide { emit(72, 1); }
     emit(184, 1); // mov eax,imm32
     ਜੇ wide { emit(value, 8); }
@@ -769,12 +797,18 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ emit_division(remainder: ਤਰਕ) -> ਤਰਕ {
+ਕੰਮ emit_division(remainder: ਤਰਕ, unsigned: ਤਰਕ) -> ਤਰਕ {
     // ECX holds the dividend and EAX the divisor. Preserve the language
     // trap for an invalid divisor even without an explicit IR guard.
     emit(145, 1); // xchg eax,ecx
     emit(51589, 2); // test ecx,ecx
     ਜੇ !emit_trap_jump(33807) { ਵਾਪਸ ਝੂਠ; } // je rel32
+    ਜੇ unsigned {
+        emit(53809, 2); // xor edx,edx
+        emit(61943, 2); // div ecx
+        ਜੇ remainder { emit(53385, 2); } // mov eax,edx
+        ਵਾਪਸ ਸੱਚ;
+    }
     emit(61, 1); // cmp eax,INT32_MIN
     emit(2147483648, 4);
     emit(2421, 2); // jne past the three-byte cmp and six-byte je
@@ -786,11 +820,18 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ emit_wide_division(remainder: ਤਰਕ) -> ਤਰਕ {
+ਕੰਮ emit_wide_division(remainder: ਤਰਕ, unsigned: ਤਰਕ) -> ਤਰਕ {
     // Exchange the two operands, then guard both invalid IDIV inputs.
     emit(37192, 2); // xchg rax,rcx
     emit(13206856, 3); // test rcx,rcx
     ਜੇ !emit_trap_jump(33807) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ unsigned {
+        emit(53809, 2); // xor edx,edx (zero-extends into rdx)
+        emit(72, 1); // REX.W
+        emit(61943, 2); // div rcx
+        ਜੇ remainder { emit(13666632, 3); } // mov rax,rdx
+        ਵਾਪਸ ਸੱਚ;
+    }
     emit(47688, 2); // mov rdx,INT64_MIN
     emit(-9223372036854775808, 8);
     emit(13646152, 3); // cmp rax,rdx
@@ -834,7 +875,8 @@
     ਨਹੀਂਤਾਂ { emit(opcode, 2); }
 }
 
-ਕੰਮ emit_checked_arithmetic(rhs: ਲਿਖਤ, result: ਪੂਰਨ੩੨, wide: ਤਰਕ) -> ਤਰਕ {
+ਕੰਮ emit_checked_arithmetic(rhs: ਲਿਖਤ, result: ਪੂਰਨ੩੨, wide: ਤਰਕ,
+                            unsigned: ਤਰਕ) -> ਤਰਕ {
     ਰੱਖ op_at = ਲੰਬਾਈ("call { i32,i1 } @llvm.s");
     ਰੱਖ operation = ਟੁਕੜਾ(rhs, op_at, 3);
     ਜੇ operation != "add" && operation != "sub" && operation != "mul" {
@@ -862,12 +904,27 @@
     ਜੇ !emit_integer(ਟੁਕੜਾ(rhs, comma + 5, length - comma - 6), wide) ||
         !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
 
-    // Store the wrapped i32 and the i1 overflow flag in adjacent slots.
-    // SETO must read the flags from the signed arithmetic instruction.
+    // Store the wrapped value and the i1 overflow flag in adjacent
+    // slots. The flag instruction must read the flags from the
+    // arithmetic instruction: SETO for signed, SETB (carry/borrow)
+    // for unsigned add/sub. Unsigned multiply uses MUL, whose full
+    // product lands in EDX:EAX / RDX:RAX, so overflow is exactly a
+    // nonzero high half.
     slots_used[0] = slots_used[0] + 1;
-    ਜੇ wide { emit(72, 1); }
-    emit_binary_opcode(binary_opcode(operation));
-    emit(12619791, 3); // seto al
+    ਜੇ unsigned && operation == "mul" {
+        ਜੇ wide { emit(72, 1); }
+        emit(57847, 2); // mul ecx / mul rcx
+        ਜੇ wide { emit(72, 1); }
+        emit(49545, 2); // mov ecx,eax / mov rcx,rax: save low half
+        ਜੇ wide { emit(72, 1); }
+        emit(53893, 2); // test edx,edx / test rdx,rdx
+        emit(12621071, 3); // setne al
+    } ਨਹੀਂਤਾਂ {
+        ਜੇ wide { emit(72, 1); }
+        emit_binary_opcode(binary_opcode(operation));
+        ਜੇ unsigned { emit(12620303, 3); } // setb al
+        ਨਹੀਂਤਾਂ { emit(12619791, 3); } // seto al
+    }
     emit(12629519, 3); // movzx eax,al
     store_eax_at(slot_offset[result] + flag_offset);
     ਜੇ wide { emit(72, 1); }
@@ -2181,10 +2238,14 @@
         }
         emit(51337, 2); // mov eax,ecx
         kind = 4;
-    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call { i32,i1 } @llvm.s") {
-        ਵਾਪਸ emit_checked_arithmetic(rhs, result, ਝੂਠ);
-    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call { i64,i1 } @llvm.s") {
-        ਵਾਪਸ emit_checked_arithmetic(rhs, result, ਸੱਚ);
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call { i32,i1 } @llvm.s") ||
+        begins(rhs, "call { i32,i1 } @llvm.u") {
+        ਵਾਪਸ emit_checked_arithmetic(rhs, result, ਝੂਠ,
+            begins(rhs, "call { i32,i1 } @llvm.u"));
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call { i64,i1 } @llvm.s") ||
+        begins(rhs, "call { i64,i1 } @llvm.u") {
+        ਵਾਪਸ emit_checked_arithmetic(rhs, result, ਸੱਚ,
+            begins(rhs, "call { i64,i1 } @llvm.u"));
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call { i8,i1 } @llvm.u") {
         ਵਾਪਸ emit_checked_byte_arithmetic(rhs, result);
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call i32 ") || begins(rhs, "call i64 ") {
@@ -2236,13 +2297,21 @@
         ਨਹੀਂਤਾਂ ਜੇ byte { kind = 25; }
         slot_kind[result] = kind;
         ਵਾਪਸ ਸੱਚ;
-    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i64 ") || begins(rhs, "srem i64 ") {
-        ਜੇ !emit_integer_pair(rhs, 9, ਸੱਚ) || !emit_wide_division(begins(rhs, "srem i64 ")) {
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i64 ") || begins(rhs, "srem i64 ") ||
+        begins(rhs, "udiv i64 ") || begins(rhs, "urem i64 ") {
+        ਜੇ !emit_integer_pair(rhs, 9, ਸੱਚ) ||
+            !emit_wide_division(begins(rhs, "srem i64 ") ||
+                begins(rhs, "urem i64 "),
+                begins(rhs, "udiv i64 ") || begins(rhs, "urem i64 ")) {
             ਵਾਪਸ ਝੂਠ;
         }
         kind = 8;
-    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i32 ") || begins(rhs, "srem i32 ") {
-        ਜੇ !emit_pair(rhs, 9) || !emit_division(begins(rhs, "srem i32 ")) {
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i32 ") || begins(rhs, "srem i32 ") ||
+        begins(rhs, "udiv i32 ") || begins(rhs, "urem i32 ") {
+        ਜੇ !emit_pair(rhs, 9) ||
+            !emit_division(begins(rhs, "srem i32 ") ||
+                begins(rhs, "urem i32 "),
+                begins(rhs, "udiv i32 ") || begins(rhs, "urem i32 ")) {
             ਵਾਪਸ ਝੂਠ;
         }
     } ਨਹੀਂਤਾਂ {
