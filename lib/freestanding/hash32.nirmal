@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding 32/64-bit non-cryptographic hashes
+// (NIR-LIB-01 primitives): incremental CRC-32/IEEE
+// (ISO 3309, reflected poly 0xEDB88320) and FNV-1a 32/64
+// (Fowler/Noll/Vo) over caller-supplied bytes. Stateless
+// pure functions: no allocation, no hosted IO, no storage,
+// reentrant. CRC-32/FNV-32 state is a ਪੂਰਨ੬੪ in
+// 0..4294967295 so invalid state/byte returns -1 explicitly,
+// never a wrapped guess. FNV-64 state is passed as two
+// ਪੂਰਨ੬੪ halves (high, low), each 0..4294967295, for the
+// same reason; the 64-bit multiply is done in 32-bit halves
+// so checked arithmetic never traps. These detect accidental
+// corruption / hash table keys only; none is a security hash
+// or MAC (see crypto_chain for SHA-256/HMAC). Spellings
+// PROPOSED.
+ਮੋਡੀਊਲ ਹੈਸ਼੩੨;
+
+// CRC-32/IEEE: init 4294967295, reflected, final xor
+// 4294967295. Check value for ASCII "123456789" after
+// ਸੀਆਰਸੀ੩੨ਮੁਕਾਓ is 3421780262 (0xCBF43926); empty input
+// finishes to 0.
+ਜਨਤਕ ਕੰਮ ਸੀਆਰਸੀ੩੨ਸ਼ੁਰੂ() -> ਪੂਰਨ੬੪ { ਵਾਪਸ 4294967295; }
+ਜਨਤਕ ਕੰਮ ਸੀਆਰਸੀ੩੨ਵਧਾਓ(state: ਪੂਰਨ੬੪, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ state < 0 || state > 4294967295 || b < 0 || b > 255 { ਵਾਪਸ -1; }
+    ਬਦਲ crc = state ^ ਜਾਂਚਬਦਲੀ(b);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਜੇ (crc & 1) != 0 {
+            crc = (crc >> 1) ^ 3988292384;
+        } ਨਹੀਂਤਾਂ {
+            crc = crc >> 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ crc & 4294967295;
+}
+ਜਨਤਕ ਕੰਮ ਸੀਆਰਸੀ੩੨ਮੁਕਾਓ(state: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ state < 0 || state > 4294967295 { ਵਾਪਸ -1; }
+    ਵਾਪਸ state ^ 4294967295;
+}
+
+// FNV-1a 32: offset 2166136261 (0x811C9DC5), prime
+// 16777619 (0x01000193). Empty input is the offset basis;
+// "a" -> 3826002220 (0xE40C292C), "foobar" -> 3214735720
+// (0xBF9CF968).
+ਜਨਤਕ ਕੰਮ ਐਫਐਨਵੀ੩੨ਸ਼ੁਰੂ() -> ਪੂਰਨ੬੪ { ਵਾਪਸ 2166136261; }
+ਜਨਤਕ ਕੰਮ ਐਫਐਨਵੀ੩੨ਵਧਾਓ(state: ਪੂਰਨ੬੪, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ state < 0 || state > 4294967295 || b < 0 || b > 255 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ((state ^ ਜਾਂਚਬਦਲੀ(b)) * 16777619) & 4294967295;
+}
+
+// FNV-1a 64: offset 0xCBF29CE484222325, prime
+// 1099511628211 (0x100000001B3). State halves: high
+// 3421674724 (0xCBF29CE4), low 2216829733 (0x84222325).
+// "a" -> high 2942557260 (0xAF63DC4C), low 2248273036
+// (0x8601EC8C); "foobar" -> high 2241085809 (0x85944171),
+// low 4147734504 (0xF73967E8). Call both half functions
+// with the same old state and byte to advance one step.
+ਜਨਤਕ ਕੰਮ ਐਫਐਨਵੀ੬੪ਸ਼ੁਰੂਉੱਚ() -> ਪੂਰਨ੬੪ { ਵਾਪਸ 3421674724; }
+ਜਨਤਕ ਕੰਮ ਐਫਐਨਵੀ੬੪ਸ਼ੁਰੂਨੀਵਾਂ() -> ਪੂਰਨ੬੪ { ਵਾਪਸ 2216829733; }
+// One FNV-1a 64 step, packed as (high << 32) | low in a
+// ਕੁਦਰਤੀ੬੪ bit pattern is not returned; instead each half
+// function below recomputes the step and returns its half,
+// or -1 on invalid half/byte. Product low 64 bits of
+// x * 0x100000001B3 with x = (hi, lo) after xor of the
+// byte into lo: lo' = lo * 435 contributes low 32 bits and
+// a carry; cross terms hi * 435 + lo * 256 add into high.
+ਕੰਮ ਐਫਐਨਵੀ੬੪ਕਦਮ(hi: ਪੂਰਨ੬੪, lo: ਪੂਰਨ੬੪, b: ਪੂਰਨ੩੨, want_hi: ਤਰਕ) -> ਪੂਰਨ੬੪ {
+    ਜੇ hi < 0 || hi > 4294967295 || lo < 0 || lo > 4294967295 || b < 0 || b > 255 {
+        ਵਾਪਸ -1;
+    }
+    ਰੱਖ xlo = lo ^ ਜਾਂਚਬਦਲੀ(b);
+    ਰੱਖ prod = xlo * 435;
+    ਰੱਖ new_lo = prod & 4294967295;
+    ਰੱਖ carry = prod >> 32;
+    ਰੱਖ new_hi = (hi * 435 + xlo * 256 + carry) & 4294967295;
+    ਜੇ want_hi { ਵਾਪਸ new_hi; }
+    ਵਾਪਸ new_lo;
+}
+ਜਨਤਕ ਕੰਮ ਐਫਐਨਵੀ੬੪ਵਧਾਓਉੱਚ(hi: ਪੂਰਨ੬੪, lo: ਪੂਰਨ੬੪, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਵਾਪਸ ਐਫਐਨਵੀ੬੪ਕਦਮ(hi, lo, b, ਸੱਚ);
+}
+ਜਨਤਕ ਕੰਮ ਐਫਐਨਵੀ੬੪ਵਧਾਓਨੀਵਾਂ(hi: ਪੂਰਨ੬੪, lo: ਪੂਰਨ੬੪, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਵਾਪਸ ਐਫਐਨਵੀ੬੪ਕਦਮ(hi, lo, b, ਝੂਠ);
+}
