@@ -8435,6 +8435,9 @@
     ਜੇ ਉਮੀਦ(s, 61) == ਝੂਠ { ਵਾਪਸ -1; }
     ਉਮੀਦਕਿਸਮ[0] = ਭੰਡਾਰਕਿਸਮ[g];
     ਬਦਲ t = ਬਿਟਜੋੜ(s);
+    // The expected type must not leak into the next statement:
+    // a following storage assignment parses its index first.
+    ਉਮੀਦਕਿਸਮ[0] = -1;
     ਜੇ t < 0 || ਆਖਰੀਕਿਸਮ[0] != ਭੰਡਾਰਕਿਸਮ[g] { ਵਾਪਸ -1; }
     ਜੇ ਉਮੀਦ(s, 59) == ਝੂਠ { ਵਾਪਸ -1; }
     ਸੂਚਕਜਾਂਚ(idx, ਭੰਡਾਰਆਕਾਰ[g], ਪ੍ਰਮਾਣ);
