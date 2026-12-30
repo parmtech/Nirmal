@@ -331,6 +331,52 @@
 // plain-binary caller that creates the literal slot.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ const_folded: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ const_fold_value: [ਪੂਰਨ੬੪; 1];
+// If-conversion (branchless cmove): a two-arm diamond whose arms are
+// short straight-line integer computations storing to the same i32/i64
+// local (or one arm empty, keeping the local's current value) is
+// emitted without a data-dependent branch. The condition is captured
+// with SETCC into R8D (consuming any fused compare flags exactly as
+// the branch would), both arms are computed speculatively -- every
+// arm instruction is trap-free by construction, except explicit
+// guard branches to the shared trap label, whose boolean is recorded
+// here and ANDed with the arm selection after both arms run, so the
+// trap fires exactly when the selected arm's guard would have -- the
+// true value is kept in R9 and CMOVNE selects it over the false
+// value in EAX/RAX before the single store to the target local.
+// Arm temporaries must be dead at the join (whole-function use count
+// equals their occurrences inside the diamond), so no slot merge is
+// needed. Anything outside the bounded grammar keeps the branch.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_target: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_wide: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_value_at: [ਪੂਰਨ੩੨; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_value_length: [ਪੂਰਨ੩੨; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_guard_at: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_guard_length: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_guard_true: [ਤਰਕ; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_guard_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_def_at: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_def_length: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_def_kind: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_def_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_label: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_label_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_trap_label: [ਪੂਰਨ੩੨; 1];
+// An arm temporary whose only use is the immediately following arm
+// instruction (or the final store) never needs its stack slot: the
+// value stays in EAX/RAX and the forwarding cache names its slot, so
+// the consumer reads the register. ifc_skip_id is that temporary's
+// slot while its definition is emitted, or -1.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_def_skip: [ਤਰਕ; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ifc_skip_id: [ਪੂਰਨ੩੨; 1];
+// Remainder-zero fusion: srem/urem by a power of two whose only use
+// is an icmp eq/ne against zero on the next line is never computed;
+// the icmp emits TEST dividend,mask instead, whose ZF is exactly
+// "remainder is zero" for both signs. pending_rem_slot is the
+// remainder temp, or -1.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_rem_slot: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_rem_dividend: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_rem_mask: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_rem_wide: [ਤਰਕ; 1];
 
 ਕੰਮ begins(line: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਤਰਕ {
     ਵਾਪਸ ਟੁਕੜਾ(line, 0, ਲੰਬਾਈ(prefix)) == prefix;
@@ -536,6 +582,17 @@
     }
 }
 
+ਕੰਮ load_ecx_at(local_offset: ਪੂਰਨ੩੨) {
+    ਰੱਖ offset = local_offset + outgoing_frame[0];
+    ਜੇ offset < 128 {
+        emit(2378891, 3); // 8b 4c 24: mov ecx,[rsp+disp8]
+        emit(ਜਾਂਚਬਦਲੀ(offset), 1);
+    } ਨਹੀਂਤਾਂ {
+        emit(2395275, 3); // 8b 8c 24: mov ecx,[rsp+disp32]
+        emit(ਜਾਂਚਬਦਲੀ(offset), 4);
+    }
+}
+
 ਕੰਮ store_eax_at(offset: ਪੂਰਨ੩੨) {
     ਜੇ offset < 128 {
         emit(2376841, 3); // 89 44 24: mov [rsp+disp8],eax
@@ -677,9 +734,14 @@
         ਵਾਪਸ ਝੂਠ;
     }
     ਰੱਖ next = find_byte(ir, instruction_at[0], 10) + 1;
-    ਵਾਪਸ ਟੁਕੜਾ(ir, next, 6) == "br i1 " &&
+    ਜੇ ਟੁਕੜਾ(ir, next, 6) == "br i1 " &&
         ਟੁਕੜਾ(ir, next + 6, ਲੰਬਾਈ(name)) == name &&
-        ਬਾਈਟ(ir, next + 6 + ਲੰਬਾਈ(name)) == 44;
+        ਬਾਈਟ(ir, next + 6 + ਲੰਬਾਈ(name)) == 44 { ਵਾਪਸ ਸੱਚ; }
+    // Compare-and-cmove fusion: a select on the next line captures
+    // the compare flags with SETCC instead of a stored Boolean.
+    ਵਾਪਸ ਟੁਕੜਾ(ir, next, 10) == "select i1 " &&
+        ਟੁਕੜਾ(ir, next + 10, ਲੰਬਾਈ(name)) == name &&
+        ਬਾਈਟ(ir, next + 10 + ਲੰਬਾਈ(name)) == 44;
 }
 
 // Parse a decimal integer constant into const_value. Rejects anything
@@ -1550,7 +1612,11 @@
     ਜੇ begins(rhs, "add i64 ") || begins(rhs, "sub i64 ") ||
         begins(rhs, "mul i64 ") || begins(rhs, "and i64 ") ||
         begins(rhs, "or i64 ") || begins(rhs, "xor i64 ") { ਵਾਪਸ 8; }
-    ਜੇ begins(rhs, "select i1 ") { ਵਾਪਸ 3; }
+    ਜੇ begins(rhs, "select i1 ") {
+        ਜੇ text_contains(rhs, ",i64 ") { ਵਾਪਸ 8; }
+        ਜੇ text_contains(rhs, ",i8 ") { ਵਾਪਸ 25; }
+        ਵਾਪਸ 3;
+    }
     ਜੇ begins(rhs, "zext i8 ") || begins(rhs, "sext i32 ") ||
         begins(rhs, "trunc i64 ") {
         ਜੇ ਟੁਕੜਾ(rhs, ਲੰਬਾਈ(rhs) - 7, 7) == " to i64" { ਵਾਪਸ 8; }
@@ -1754,6 +1820,55 @@
             pending_cmp_in_eax[0] = in_eax;
         }
     }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Defer a power-of-two remainder whose only use is the zero compare
+// on the next line; that compare emits the TEST instead. Returns
+// true when the remainder slot was reserved without emitting code.
+ਕੰਮ try_defer_rem(name: ਲਿਖਤ, ir: ਲਿਖਤ, next_at: ਪੂਰਨ੩੨,
+                   next_end: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨, rhs: ਲਿਖਤ,
+                   wide: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ !scan_ok[0] || !begins(name, "%t") || next_at < 0 ||
+        next_at >= ਲੰਬਾਈ(ir) || pending_rem_slot[0] >= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ token = base36_id(name, 2, ਲੰਬਾਈ(name));
+    ਜੇ token < 0 || token >= 65536 || temp_use_count[token] != 2 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ comma = find_byte(rhs, 9, 44);
+    ਜੇ comma >= ਲੰਬਾਈ(rhs) ||
+        !parse_integer_constant(ਟੁਕੜਾ(rhs, comma + 1,
+                                      ਲੰਬਾਈ(rhs) - comma - 1), wide) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ divisor = const_value[0];
+    ਜੇ divisor < 0 { divisor = 0 - divisor; }
+    ਜੇ divisor == 0 || divisor > 2147483648 ||
+        divisor & (divisor - 1) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ dividend = ਟੁਕੜਾ(rhs, 9, comma - 9);
+    ਜੇ !begins(dividend, "%t") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ dividend_id = slot_id(dividend, 116);
+    ਬਦਲ kind = 3;
+    ਜੇ wide { kind = 8; }
+    ਜੇ dividend_id < 0 || !slot_defined[dividend_id] ||
+        slot_kind[dividend_id] != kind { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ next_line = ਟੁਕੜਾ(ir, next_at, next_end - next_at);
+    ਰੱਖ equal = find_byte(next_line, 0, 61);
+    ਜੇ equal <= 2 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ next_rhs = ਟੁਕੜਾ(next_line, equal + 1,
+                         ਲੰਬਾਈ(next_line) - equal - 1);
+    ਬਦਲ type_text = " i32 ";
+    ਜੇ wide { type_text = " i64 "; }
+    ਜੇ !(begins(next_rhs, "icmp eq") || begins(next_rhs, "icmp ne")) ||
+        ਟੁਕੜਾ(next_rhs, 7, 5) != type_text ||
+        ਟੁਕੜਾ(next_rhs, 12, ਲੰਬਾਈ(name)) != name ||
+        ਟੁਕੜਾ(next_rhs, 12 + ਲੰਬਾਈ(name),
+              ਲੰਬਾਈ(next_rhs) - 12 - ਲੰਬਾਈ(name)) != ",0" { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
+    pending_rem_slot[0] = result;
+    pending_rem_dividend[0] = dividend_id;
+    pending_rem_mask[0] = divisor - 1;
+    pending_rem_wide[0] = wide;
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -2614,18 +2729,63 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ emit_i32_select(rhs: ਲਿਖਤ) -> ਤਰਕ {
+// Branchless select for i32/i64/i8 values: the true value is kept in
+// EDX/RDX, the false value in EAX/RAX, and CMOVNE picks between
+// them. When the condition is the immediately preceding compare
+// whose flags are still live (materialized or bare single-use), the
+// condition is captured with SETCC into ECX, skipping the Boolean
+// slot load (and, for a bare compare, its store as well). Returns
+// the result slot kind, or -1.
+ਕੰਮ emit_select(rhs: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਰੱਖ first = find_byte(rhs, 10, 44);
     ਰੱਖ second = find_byte(rhs, first + 1, 44);
-    ਜੇ ਟੁਕੜਾ(rhs, first, 5) != ",i32 " || ਟੁਕੜਾ(rhs, second, 5) != ",i32 " ||
-        !emit_boolean(ਟੁਕੜਾ(rhs, 10, first - 10)) { ਵਾਪਸ ਝੂਠ; }
-    emit(49545, 2); // mov ecx,eax
-    ਜੇ !emit_operand(ਟੁਕੜਾ(rhs, first + 5, second - first - 5)) { ਵਾਪਸ ਝੂਠ; }
-    emit(49801, 2); // mov edx,eax
-    ਜੇ !emit_operand(ਟੁਕੜਾ(rhs, second + 5, ਲੰਬਾਈ(rhs) - second - 5)) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ wide = ਝੂਠ;
+    ਬਦਲ is_byte = ਝੂਠ;
+    ਬਦਲ kind = 3;
+    ਬਦਲ width = 5;
+    ਜੇ ਟੁਕੜਾ(rhs, first, 5) == ",i64 " && ਟੁਕੜਾ(rhs, second, 5) == ",i64 " {
+        wide = ਸੱਚ;
+        kind = 8;
+    } ਨਹੀਂਤਾਂ ਜੇ ਟੁਕੜਾ(rhs, first, 4) == ",i8 " &&
+        ਟੁਕੜਾ(rhs, second, 4) == ",i8 " {
+        is_byte = ਸੱਚ;
+        kind = 25;
+        width = 4;
+    } ਨਹੀਂਤਾਂ ਜੇ ਟੁਕੜਾ(rhs, first, 5) != ",i32 " ||
+        ਟੁਕੜਾ(rhs, second, 5) != ",i32 " { ਵਾਪਸ -1; }
+    ਰੱਖ condition = ਟੁਕੜਾ(rhs, 10, first - 10);
+    ਬਦਲ captured = ਝੂਠ;
+    ਜੇ pending_compare_code[0] != 0 && begins(condition, "%t") {
+        ਰੱਖ id = slot_id(condition, 116);
+        ਜੇ id >= 0 && id == pending_compare_slot[0] && slot_kind[id] == 4 {
+            ਰੱਖ cc_code = pending_compare_code[0];
+            pending_compare_code[0] = 0;
+            pending_compare_bare[0] = ਝੂਠ;
+            emit(15, 1);
+            emit(ਜਾਂਚਬਦਲੀ(cc_code), 1); // setcc cl
+            emit(193, 1);
+            emit(13219343, 3); // movzx ecx,cl
+            captured = ਸੱਚ;
+        }
+    }
+    ਜੇ !captured {
+        ਜੇ !emit_boolean(condition) { ਵਾਪਸ -1; }
+        emit(49545, 2); // mov ecx,eax
+    }
+    ਰੱਖ true_value = ਟੁਕੜਾ(rhs, first + width, second - first - width);
+    ਜੇ is_byte {
+        ਜੇ !emit_byte_operand(true_value) { ਵਾਪਸ -1; }
+    } ਨਹੀਂਤਾਂ ਜੇ !emit_integer(true_value, wide) { ਵਾਪਸ -1; }
+    ਜੇ wide { emit(12749128, 3); } // mov rdx,rax
+    ਨਹੀਂਤਾਂ { emit(49801, 2); } // mov edx,eax
+    ਰੱਖ false_value = ਟੁਕੜਾ(rhs, second + width, ਲੰਬਾਈ(rhs) - second - width);
+    ਜੇ is_byte {
+        ਜੇ !emit_byte_operand(false_value) { ਵਾਪਸ -1; }
+    } ਨਹੀਂਤਾਂ ਜੇ !emit_integer(false_value, wide) { ਵਾਪਸ -1; }
     emit(51589, 2); // test ecx,ecx
-    emit(12731663, 3); // cmovne eax,edx
-    ਵਾਪਸ ਸੱਚ;
+    ਜੇ wide { emit(3259305800, 4); } // cmovne rax,rdx
+    ਨਹੀਂਤਾਂ { emit(12731663, 3); } // cmovne eax,edx
+    ਵਾਪਸ kind;
 }
 
 ਕੰਮ emit_byte_operand(operand: ਲਿਖਤ) -> ਤਰਕ {
@@ -3891,7 +4051,8 @@
         ਜੇ target == " to i64" { kind = 8; }
         ਨਹੀਂਤਾਂ ਜੇ target != " to i32" { ਵਾਪਸ ਝੂਠ; }
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "select i1 ") {
-        ਜੇ !emit_i32_select(rhs) { ਵਾਪਸ ਝੂਠ; }
+        kind = emit_select(rhs);
+        ਜੇ kind < 0 { ਵਾਪਸ ਝੂਠ; }
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "load i1,ptr ") {
         ਰੱਖ address = ਟੁਕੜਾ(rhs, 12, ਲੰਬਾਈ(rhs) - 12);
         ਜੇ begins(address, "@g") || begins(address, "%t") {
@@ -3946,13 +4107,35 @@
             emit(49464, 2); // cmp cl,al
         } ਨਹੀਂਤਾਂ {
             ਰੱਖ wide = ਟੁਕੜਾ(rhs, split, 5) == " i64 ";
-            ਜੇ (!wide && ਟੁਕੜਾ(rhs, split, 5) != " i32 ") ||
-                !emit_binary_pair(rhs, split + 5, 1, wide, "cmp", ਸੱਚ) {
-                ਵਾਪਸ ਝੂਠ;
+            ਜੇ !wide && ਟੁਕੜਾ(rhs, split, 5) != " i32 " { ਵਾਪਸ ਝੂਠ; }
+            ਬਦਲ rem_fused = ਝੂਠ;
+            ਜੇ pending_rem_slot[0] >= 0 && wide == pending_rem_wide[0] &&
+                (condition == 148 || condition == 149) {
+                ਰੱਖ comma = find_byte(rhs, split + 5, 44);
+                ਰੱਖ left = ਟੁਕੜਾ(rhs, split + 5, comma - split - 5);
+                ਜੇ slot_id(left, 116) == pending_rem_slot[0] &&
+                    ਟੁਕੜਾ(rhs, comma + 1, ਲੰਬਾਈ(rhs) - comma - 1) == "0" {
+                    ਰੱਖ dividend = pending_rem_dividend[0];
+                    ਰੱਖ mask = pending_rem_mask[0];
+                    pending_rem_slot[0] = -1;
+                    ਜੇ eax_cache_offset[0] != slot_offset[dividend] ||
+                        eax_cache_wide[0] != wide {
+                        load_integer(slot_offset[dividend], wide);
+                    }
+                    ਜੇ wide { emit(72, 1); } // REX.W
+                    emit(169, 1); // test eax,imm32
+                    emit(mask, 4);
+                    rem_fused = ਸੱਚ;
+                }
             }
-            ਜੇ !imm_applied[0] {
-                ਜੇ wide { emit(72, 1); }
-                emit(49465, 2); // cmp ecx,eax
+            ਜੇ !rem_fused {
+                ਜੇ !emit_binary_pair(rhs, split + 5, 1, wide, "cmp", ਸੱਚ) {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+                ਜੇ !imm_applied[0] {
+                    ਜੇ wide { emit(72, 1); }
+                    emit(49465, 2); // cmp ecx,eax
+                }
             }
             // Defer materialization when the only use is the branch
             // on the next line; its jump reads the CMP flags.
@@ -4073,6 +4256,9 @@
             pending_slot[0] = result;
         }
         ਵਾਪਸ ਸੱਚ;
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "srem i64 ") &&
+        try_defer_rem(name, ir, next_at, next_end, result, rhs, ਸੱਚ) {
+        ਵਾਪਸ ਸੱਚ;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i64 ") || begins(rhs, "srem i64 ") {
         ਰੱਖ wide_split = find_byte(rhs, 9, 44);
         ਬਦਲ wide_done = ਝੂਠ;
@@ -4103,16 +4289,25 @@
             ਵਾਪਸ ਝੂਠ;
         }
         kind = 8;
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "urem i64 ") &&
+        try_defer_rem(name, ir, next_at, next_end, result, rhs, ਸੱਚ) {
+        ਵਾਪਸ ਸੱਚ;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "udiv i64 ") || begins(rhs, "urem i64 ") {
         ਜੇ !emit_integer_pair(rhs, 9, ਸੱਚ) ||
             !emit_wide_division(begins(rhs, "urem i64 "), ਸੱਚ) {
             ਵਾਪਸ ਝੂਠ;
         }
         kind = 8;
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "srem i32 ") &&
+        try_defer_rem(name, ir, next_at, next_end, result, rhs, ਝੂਠ) {
+        ਵਾਪਸ ਸੱਚ;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i32 ") || begins(rhs, "srem i32 ") {
         ਜੇ !emit_division_instruction(rhs, begins(rhs, "srem i32 ")) {
             ਵਾਪਸ ਝੂਠ;
         }
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "urem i32 ") &&
+        try_defer_rem(name, ir, next_at, next_end, result, rhs, ਝੂਠ) {
+        ਵਾਪਸ ਸੱਚ;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "udiv i32 ") || begins(rhs, "urem i32 ") {
         ਜੇ !emit_pair(rhs, 9) ||
             !emit_division(begins(rhs, "urem i32 "), ਸੱਚ) {
@@ -4161,7 +4356,13 @@
     ਰੱਖ bare = candidate_compare_code[0] != 0 &&
         candidate_compare_slot[0] == result && candidate_compare_bare[0];
     ਜੇ !bare && !skip_result_store[0] {
-        store_integer(slot_offset[result], kind == 8 || kind == 33);
+        ਜੇ result == ifc_skip_id[0] {
+            eax_cache_offset[0] = slot_offset[result];
+            ਜੇ kind == 8 || kind == 33 { eax_cache_wide[0] = ਸੱਚ; }
+            ਨਹੀਂਤਾਂ { eax_cache_wide[0] = ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ {
+            store_integer(slot_offset[result], kind == 8 || kind == 33);
+        }
     }
     skip_result_store[0] = ਝੂਠ;
     ਜੇ candidate_compare_code[0] != 0 &&
@@ -5186,6 +5387,8 @@
     join_done[0] = ਝੂਠ;
     loop_state[0] = 0;
     local_slots_used[0] = 0;
+    ifc_skip_id[0] = -1;
+    pending_rem_slot[0] = -1;
     pending_cmp_slot[0] = -1;
     pending_cmp_left[0] = -1;
     guard_index_slot[0] = -1;
@@ -5616,6 +5819,488 @@
     ਵਾਪਸ -1;
 }
 
+
+// ---- If-conversion: branchless cmove for two-arm diamonds ----
+// The scan functions below only inspect; they emit nothing and define
+// no slots, so a declined diamond falls back to the branched region
+// unchanged. Operand kinds are slot kinds: 3 = i32, 8 = i64, 4 = i1.
+
+ਕੰਮ ifc_operand_ok(ir: ਲਿਖਤ, operand: ਲਿਖਤ, kind: ਪੂਰਨ੩੨,
+                    def_base: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ kind == 4 && (operand == "true" || operand == "false" ||
+        operand == "1" || operand == "0") { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ ਲੰਬਾਈ(operand) == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਬਾਈਟ(operand, 0) != 37 {
+        ਵਾਪਸ kind != 4 && parse_integer_constant(operand, kind == 8);
+    }
+    ਜੇ ਬਾਈਟ(operand, 1) == 112 {
+        ਰੱਖ parameter = slot_id(operand, 112);
+        ਬਦਲ want = 0;
+        ਜੇ kind == 8 { want = 1; }
+        ਜੇ kind == 4 { want = 2; }
+        ਵਾਪਸ parameter >= 0 && parameter < param_count[0] &&
+            param_kind[parameter] == want;
+    }
+    ਜੇ ਬਾਈਟ(operand, 1) != 116 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ifc_def_count[0] {
+        ਜੇ ਟੁਕੜਾ(ir, ifc_def_at[i], ifc_def_length[i]) == operand {
+            // A value defined in the other arm is not available here.
+            ਵਾਪਸ i >= def_base && ifc_def_kind[i] == kind;
+        }
+        i = i + 1;
+    }
+    ਰੱਖ id = slot_id(operand, 116);
+    ਜੇ id < 0 || !slot_defined[id] { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ slot_kind[id] == kind || (kind == 3 && slot_kind[id] == 56);
+}
+
+ਕੰਮ ifc_pair_ok(ir: ਲਿਖਤ, rhs: ਲਿਖਤ, start: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨,
+                 def_base: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ comma = find_byte(rhs, start, 44);
+    ਜੇ comma >= ਲੰਬਾਈ(rhs) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ifc_operand_ok(ir, ਟੁਕੜਾ(rhs, start, comma - start), kind,
+                        def_base) &&
+        ifc_operand_ok(ir, ਟੁਕੜਾ(rhs, comma + 1, ਲੰਬਾਈ(rhs) - comma - 1),
+                       kind, def_base);
+}
+
+// The result kind of a speculatable arm instruction, or -1. Every
+// accepted form is trap-free for all operand values: plain wrapping
+// arithmetic, loads of initialized integer locals, constant shifts
+// inside the width, division/remainder by a nonzero constant other
+// than -1 (no divide-by-zero, no INT_MIN/-1), compares, selects and
+// width conversions. Checked arithmetic, nsw operations, calls,
+// stores and memory through pointers are rejected; the only trap an
+// arm may contain is an explicit guard branch, handled by the arm
+// scan, whose trap is made conditional on the selection.
+ਕੰਮ ifc_rhs_kind(ir: ਲਿਖਤ, rhs: ਲਿਖਤ, def_base: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ begins(rhs, "load i32,ptr %v") || begins(rhs, "load i64,ptr %v") {
+        ਰੱਖ wide = begins(rhs, "load i64,ptr %v");
+        ਰੱਖ id = slot_id(ਟੁਕੜਾ(rhs, 13, ਲੰਬਾਈ(rhs) - 13), 118);
+        ਜੇ id < 0 { ਵਾਪਸ -1; }
+        ਜੇ wide && slot_kind[id] == 7 { ਵਾਪਸ 8; }
+        ਜੇ !wide && slot_kind[id] == 2 { ਵਾਪਸ 3; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ begins(rhs, "icmp ") {
+        ਰੱਖ split = find_byte(rhs, 5, 32);
+        ਜੇ comparison_code(ਟੁਕੜਾ(rhs, 5, split - 5)) < 0 { ਵਾਪਸ -1; }
+        ਜੇ ਟੁਕੜਾ(rhs, split, 5) == " i32 " &&
+            ifc_pair_ok(ir, rhs, split + 5, 3, def_base) { ਵਾਪਸ 4; }
+        ਜੇ ਟੁਕੜਾ(rhs, split, 5) == " i64 " &&
+            ifc_pair_ok(ir, rhs, split + 5, 8, def_base) { ਵਾਪਸ 4; }
+        ਜੇ ਟੁਕੜਾ(rhs, split, 4) == " i1 " &&
+            ifc_pair_ok(ir, rhs, split + 4, 4, def_base) { ਵਾਪਸ 4; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ begins(rhs, "select i1 ") {
+        ਰੱਖ first = find_byte(rhs, 10, 44);
+        ਰੱਖ second = find_byte(rhs, first + 1, 44);
+        ਜੇ !ifc_operand_ok(ir, ਟੁਕੜਾ(rhs, 10, first - 10), 4, def_base) {
+            ਵਾਪਸ -1;
+        }
+        ਜੇ ਟੁਕੜਾ(rhs, first, 5) == ",i32 " &&
+            ਟੁਕੜਾ(rhs, second, 5) == ",i32 " &&
+            ifc_operand_ok(ir, ਟੁਕੜਾ(rhs, first + 5, second - first - 5),
+                           3, def_base) &&
+            ifc_operand_ok(ir, ਟੁਕੜਾ(rhs, second + 5,
+                                     ਲੰਬਾਈ(rhs) - second - 5),
+                           3, def_base) { ਵਾਪਸ 3; }
+        ਜੇ ਟੁਕੜਾ(rhs, first, 5) == ",i64 " &&
+            ਟੁਕੜਾ(rhs, second, 5) == ",i64 " &&
+            ifc_operand_ok(ir, ਟੁਕੜਾ(rhs, first + 5, second - first - 5),
+                           8, def_base) &&
+            ifc_operand_ok(ir, ਟੁਕੜਾ(rhs, second + 5,
+                                     ਲੰਬਾਈ(rhs) - second - 5),
+                           8, def_base) { ਵਾਪਸ 8; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ begins(rhs, "sext i32 ") || begins(rhs, "zext i32 ") {
+        ਰੱਖ end = find_byte(rhs, 9, 32);
+        ਜੇ ਟੁਕੜਾ(rhs, end, ਲੰਬਾਈ(rhs) - end) == " to i64" &&
+            ifc_operand_ok(ir, ਟੁਕੜਾ(rhs, 9, end - 9), 3, def_base) {
+            ਵਾਪਸ 8;
+        }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ begins(rhs, "trunc i64 ") {
+        ਰੱਖ end = find_byte(rhs, 10, 32);
+        ਜੇ ਟੁਕੜਾ(rhs, end, ਲੰਬਾਈ(rhs) - end) == " to i32" &&
+            ifc_operand_ok(ir, ਟੁਕੜਾ(rhs, 10, end - 10), 8, def_base) {
+            ਵਾਪਸ 3;
+        }
+        ਵਾਪਸ -1;
+    }
+    ਰੱਖ space = find_byte(rhs, 0, 32);
+    ਜੇ space >= ਲੰਬਾਈ(rhs) { ਵਾਪਸ -1; }
+    ਰੱਖ operation = ਟੁਕੜਾ(rhs, 0, space);
+    ਬਦਲ kind = 0;
+    ਜੇ ਟੁਕੜਾ(rhs, space, 5) == " i32 " { kind = 3; }
+    ਨਹੀਂਤਾਂ ਜੇ ਟੁਕੜਾ(rhs, space, 5) == " i64 " { kind = 8; }
+    ਜੇ operation == "add" || operation == "sub" || operation == "mul" ||
+        operation == "and" || operation == "or" || operation == "xor" {
+        ਜੇ kind != 0 && ifc_pair_ok(ir, rhs, space + 5, kind, def_base) {
+            ਵਾਪਸ kind;
+        }
+        ਜੇ (operation == "and" || operation == "or" ||
+            operation == "xor") && ਟੁਕੜਾ(rhs, space, 4) == " i1 " &&
+            ifc_pair_ok(ir, rhs, space + 4, 4, def_base) { ਵਾਪਸ 4; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ operation == "sdiv" || operation == "srem" ||
+        operation == "udiv" || operation == "urem" {
+        ਜੇ kind == 0 { ਵਾਪਸ -1; }
+        ਰੱਖ comma = find_byte(rhs, space + 5, 44);
+        ਜੇ comma >= ਲੰਬਾਈ(rhs) ||
+            !parse_integer_constant(ਟੁਕੜਾ(rhs, comma + 1,
+                                          ਲੰਬਾਈ(rhs) - comma - 1),
+                                    kind == 8) { ਵਾਪਸ -1; }
+        ਰੱਖ divisor = const_value[0];
+        ਜੇ divisor == 0 { ਵਾਪਸ -1; }
+        ਜੇ (operation == "sdiv" || operation == "srem") &&
+            divisor == -1 { ਵਾਪਸ -1; }
+        ਜੇ ifc_operand_ok(ir, ਟੁਕੜਾ(rhs, space + 5, comma - space - 5),
+                          kind, def_base) { ਵਾਪਸ kind; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ operation == "shl" || operation == "lshr" || operation == "ashr" {
+        ਜੇ kind == 0 { ਵਾਪਸ -1; }
+        ਰੱਖ comma = find_byte(rhs, space + 5, 44);
+        ਬਦਲ width = 32;
+        ਜੇ kind == 8 { width = 64; }
+        ਰੱਖ count = ਟੁਕੜਾ(rhs, comma + 1, ਲੰਬਾਈ(rhs) - comma - 1);
+        ਜੇ comma >= ਲੰਬਾਈ(rhs) ||
+            storage_decimal(count, 0, ਲੰਬਾਈ(count), width - 1) < 0 {
+            ਵਾਪਸ -1;
+        }
+        ਜੇ ifc_operand_ok(ir, ਟੁਕੜਾ(rhs, space + 5, comma - space - 5),
+                          kind, def_base) { ਵਾਪਸ kind; }
+        ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ -1;
+}
+
+// Scan one arm: speculatable definitions, optional guard branches to
+// the shared trap label (each immediately after its icmp, falling
+// through to the next line), then either a single final store to the
+// shared target local or nothing at all (empty arm). Records the
+// stored value's position, guards and definitions for emission.
+ਕੰਮ scan_ifc_arm(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨, join: ਪੂਰਨ੩੨,
+                  arm: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ def_base = ifc_def_count[0];
+    ਬਦਲ at = start;
+    ਬਦਲ lines = 0;
+    ਬਦਲ expected = -1;
+    ਬਦਲ stored = ਝੂਠ;
+    ਬਦਲ last_def_at = -1;
+    ਬਦਲ last_def_length = 0;
+    ਬਦਲ last_def_kind = 0;
+    ਬਦਲ prev_def = -1;
+    ifc_value_at[arm] = -1;
+    ifc_value_length[arm] = 0;
+    ਜਦਤੱਕ at < limit {
+        ਰੱਖ end = find_byte(ir, at, 10);
+        ਜੇ end >= limit { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
+        lines = lines + 1;
+        ਜੇ lines > 25 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ prev_def >= 0 && ifc_def_kind[prev_def] != 4 {
+            ਰੱਖ prev_name = ਟੁਕੜਾ(ir, ifc_def_at[prev_def],
+                                  ifc_def_length[prev_def]);
+            ਜੇ count_name_uses(line, prev_name, 0, ਲੰਬਾਈ(line), -1) >= 1 &&
+                count_name_uses(ir, prev_name, start, limit, -1) == 2 {
+                ifc_def_skip[prev_def] = ਸੱਚ;
+            }
+        }
+        prev_def = -1;
+        ਜੇ expected >= 0 {
+            ਜੇ label_definition(line) != expected ||
+                ifc_label_count[0] >= 4 || used_label[expected] {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            ifc_label[ifc_label_count[0]] = expected;
+            ifc_label_count[0] = ifc_label_count[0] + 1;
+            expected = -1;
+            last_def_at = -1;
+        } ਨਹੀਂਤਾਂ ਜੇ end + 1 == limit {
+            ਜੇ !begins(line, "br label ") ||
+                slot_id(ਟੁਕੜਾ(line, 9, ਲੰਬਾਈ(line) - 9), 76) != join {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ begins(line, "store i32 ") ||
+            begins(line, "store i64 ") {
+            ਰੱਖ wide = begins(line, "store i64 ");
+            ਰੱਖ comma = find_byte(line, 10, 44);
+            ਜੇ stored || ਟੁਕੜਾ(line, comma, 5) != ",ptr " { ਵਾਪਸ ਝੂਠ; }
+            // The store must be the last computation in the arm, so
+            // speculative evaluation cannot observe its own result.
+            ਰੱਖ next_end = find_byte(ir, end + 1, 10);
+            ਰੱਖ next = ਟੁਕੜਾ(ir, end + 1, next_end - end - 1);
+            ਜੇ next_end + 1 != limit || !begins(next, "br label ") ||
+                slot_id(ਟੁਕੜਾ(next, 9, ਲੰਬਾਈ(next) - 9), 76) != join {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            ਰੱਖ dest = ਟੁਕੜਾ(line, comma + 5, ਲੰਬਾਈ(line) - comma - 5);
+            ਜੇ !begins(dest, "%v") { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ id = slot_id(dest, 118);
+            ਬਦਲ kind = 3;
+            ਜੇ wide { kind = 8; }
+            ਜੇ id < 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ wide && slot_kind[id] != 6 && slot_kind[id] != 7 {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            ਜੇ !wide && slot_kind[id] != 1 && slot_kind[id] != 2 {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            ਜੇ !ifc_operand_ok(ir, ਟੁਕੜਾ(line, 10, comma - 10), kind,
+                               def_base) { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ ifc_target[0] < 0 {
+                ifc_target[0] = id;
+                ifc_wide[0] = wide;
+            } ਨਹੀਂਤਾਂ ਜੇ ifc_target[0] != id || ifc_wide[0] != wide {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            stored = ਸੱਚ;
+            ifc_value_at[arm] = at + 10;
+            ifc_value_length[arm] = comma - 10;
+            last_def_at = -1;
+        } ਨਹੀਂਤਾਂ ਜੇ begins(line, "br i1 ") {
+            ਰੱਖ first = find_byte(line, 6, 44);
+            ਰੱਖ second = find_byte(line, first + 7, 44);
+            ਜੇ second + 7 >= ਲੰਬਾਈ(line) ||
+                ਟੁਕੜਾ(line, first, 7) != ",label " ||
+                ਟੁਕੜਾ(line, second, 7) != ",label " { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ yes = slot_id(ਟੁਕੜਾ(line, first + 7, second - first - 7),
+                              76);
+            ਰੱਖ no = slot_id(ਟੁਕੜਾ(line, second + 7,
+                                   ਲੰਬਾਈ(line) - second - 7), 76);
+            // The guard must target the shared trap block. It may
+            // not be established yet when this diamond holds the
+            // function's first guard; then verify the trap block
+            // shape after the arm and record it for establishment
+            // once the whole diamond is proved convertible.
+            ਜੇ has_trap_label[0] {
+                ਜੇ yes != trap_label[0] { ਵਾਪਸ ਝੂਠ; }
+            } ਨਹੀਂਤਾਂ ਜੇ ifc_trap_label[0] >= 0 {
+                ਜੇ yes != ifc_trap_label[0] { ਵਾਪਸ ਝੂਠ; }
+            } ਨਹੀਂਤਾਂ {
+                ਰੱਖ trap_at = region_label_at(ir, limit,
+                                              function_end(ir, limit), yes);
+                ਜੇ trap_at < 0 || used_label[yes] { ਵਾਪਸ ਝੂਠ; }
+                ਰੱਖ body_at = find_byte(ir, trap_at, 10) + 1;
+                ਰੱਖ trap_body = "call void @llvm.trap()\nunreachable\n";
+                ਜੇ ਟੁਕੜਾ(ir, body_at, ਲੰਬਾਈ(trap_body)) != trap_body {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+                ifc_trap_label[0] = yes;
+            }
+            ਜੇ yes < 0 || no < 0 ||
+                no == join || no == yes || used_label[no] ||
+                last_def_at < 0 || last_def_kind != 4 ||
+                ਟੁਕੜਾ(line, 6, first - 6) !=
+                    ਟੁਕੜਾ(ir, last_def_at, last_def_length) ||
+                ifc_guard_count[0] >= 4 { ਵਾਪਸ ਝੂਠ; }
+            ifc_guard_at[ifc_guard_count[0]] = at + 6;
+            ifc_guard_length[ifc_guard_count[0]] = first - 6;
+            ਜੇ arm == 0 { ifc_guard_true[ifc_guard_count[0]] = ਸੱਚ; }
+            ਨਹੀਂਤਾਂ { ifc_guard_true[ifc_guard_count[0]] = ਝੂਠ; }
+            ifc_guard_count[0] = ifc_guard_count[0] + 1;
+            expected = no;
+            last_def_at = -1;
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ equal = find_byte(line, 0, 61);
+            ਜੇ equal <= 2 || ਬਾਈਟ(line, 0) != 37 || ਬਾਈਟ(line, 1) != 116 {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            ਰੱਖ name = ਟੁਕੜਾ(line, 0, equal);
+            ਰੱਖ kind = ifc_rhs_kind(ir, ਟੁਕੜਾ(line, equal + 1,
+                                              ਲੰਬਾਈ(line) - equal - 1),
+                                    def_base);
+            ਜੇ kind < 0 || ifc_def_count[0] >= 32 ||
+                ifc_def_count[0] - def_base >= 16 { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ id = slot_id(name, 116);
+            ਜੇ id < 0 || slot_defined[id] { ਵਾਪਸ ਝੂਠ; }
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < ifc_def_count[0] {
+                ਜੇ ਟੁਕੜਾ(ir, ifc_def_at[i], ifc_def_length[i]) == name {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+                i = i + 1;
+            }
+            ifc_def_at[ifc_def_count[0]] = at;
+            ifc_def_length[ifc_def_count[0]] = equal;
+            ifc_def_kind[ifc_def_count[0]] = kind;
+            ifc_def_skip[ifc_def_count[0]] = ਝੂਠ;
+            prev_def = ifc_def_count[0];
+            ifc_def_count[0] = ifc_def_count[0] + 1;
+            last_def_at = at;
+            last_def_length = equal;
+            last_def_kind = kind;
+        }
+        at = end + 1;
+    }
+    ਜੇ expected >= 0 { ਵਾਪਸ ਝੂਠ; }
+    // An arm either stores once at its end or is completely empty.
+    ਵਾਪਸ stored || lines == 1;
+}
+
+// Emit one scanned arm's definitions (labels, guard branches and the
+// final store are skipped) and leave its value in EAX/RAX. An empty
+// arm's value is the target local's current value.
+ਕੰਮ emit_ifc_arm(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨,
+                  arm: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ at = start;
+    ਜਦਤੱਕ at < limit {
+        ਰੱਖ end = find_byte(ir, at, 10);
+        ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
+        ਜੇ label_definition(line) < 0 && !begins(line, "br ") &&
+            !begins(line, "store ") {
+            instruction_at[0] = -1;
+            next_line_at[0] = -1;
+            fuse_armed[0] = ਝੂਠ;
+            ifc_skip_id[0] = -1;
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < ifc_def_count[0] {
+                ਜੇ ifc_def_at[i] == at && ifc_def_skip[i] {
+                    ifc_skip_id[0] = slot_id(ਟੁਕੜਾ(ir, at,
+                                                  ifc_def_length[i]), 116);
+                }
+                i = i + 1;
+            }
+            ਜੇ !instruction(line, ir) { ਵਾਪਸ ਝੂਠ; }
+            ifc_skip_id[0] = -1;
+            pending_compare_code[0] = 0;
+            pending_compare_bare[0] = ਝੂਠ;
+        }
+        at = end + 1;
+    }
+    ਜੇ ifc_value_at[arm] >= 0 {
+        ਵਾਪਸ emit_integer(ਟੁਕੜਾ(ir, ifc_value_at[arm],
+                                ifc_value_length[arm]), ifc_wide[0]);
+    }
+    load_local(ifc_target[0], ifc_wide[0]);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Try to emit the diamond branchlessly. Returns the continuation
+// position like emit_two_arm_region, 0 to decline (nothing emitted),
+// or -1 on an emission failure after the scan proved the shape.
+ਕੰਮ try_if_convert(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨,
+                    otherwise: ਪੂਰਨ੩੨, false_at: ਪੂਰਨ੩੨, join_at: ਪੂਰਨ੩੨,
+                    join: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ inline_offset[0] != 0 || !scan_ok[0] { ਵਾਪਸ 0; }
+    ਰੱਖ first = find_byte(line, 6, 44);
+    ਰੱਖ second = find_byte(line, first + 7, 44);
+    ਰੱਖ yes = slot_id(ਟੁਕੜਾ(line, first + 7, second - first - 7), 76);
+    ਰੱਖ no = slot_id(ਟੁਕੜਾ(line, second + 7, ਲੰਬਾਈ(line) - second - 7), 76);
+    ਜੇ yes < 0 || no < 0 { ਵਾਪਸ 0; }
+    ਰੱਖ condition = ਟੁਕੜਾ(line, 6, first - 6);
+    ਜੇ begins(condition, "%p") {
+        ਰੱਖ parameter = slot_id(condition, 112);
+        ਜੇ parameter < 0 || parameter >= param_count[0] ||
+            param_kind[parameter] != 2 { ਵਾਪਸ 0; }
+    } ਨਹੀਂਤਾਂ ਜੇ begins(condition, "%t") {
+        ਰੱਖ id = slot_id(condition, 116);
+        ਜੇ id < 0 || !slot_defined[id] || slot_kind[id] != 4 { ਵਾਪਸ 0; }
+        ਜੇ pending_cc[0] != 0 && id != pending_slot[0] { ਵਾਪਸ 0; }
+        ਜੇ pending_compare_bare[0] && id != pending_compare_slot[0] {
+            ਵਾਪਸ 0;
+        }
+    } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0; }
+    ifc_target[0] = -1;
+    ifc_wide[0] = ਝੂਠ;
+    ifc_guard_count[0] = 0;
+    ifc_def_count[0] = 0;
+    ifc_label_count[0] = 0;
+    ifc_trap_label[0] = -1;
+    ਜੇ !scan_ifc_arm(ir, rhs_at, otherwise, join, 0) { ਵਾਪਸ 0; }
+    ਜੇ !scan_ifc_arm(ir, false_at, join_at, join, 1) { ਵਾਪਸ 0; }
+    ਜੇ ifc_target[0] < 0 { ਵਾਪਸ 0; }
+    // An empty arm keeps the target's current value, so it must be
+    // initialized before the diamond.
+    ਜੇ ifc_value_at[0] < 0 || ifc_value_at[1] < 0 {
+        ਬਦਲ init = 2;
+        ਜੇ ifc_wide[0] { init = 7; }
+        ਜੇ slot_kind[ifc_target[0]] != init { ਵਾਪਸ 0; }
+    }
+    // Arm temporaries must be dead at the join: every occurrence in
+    // the function is inside the diamond, so no merge is needed and
+    // speculative definition cannot be observed afterwards.
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ifc_def_count[0] {
+        ਰੱਖ name = ਟੁਕੜਾ(ir, ifc_def_at[i], ifc_def_length[i]);
+        ਰੱਖ token = base36_id(name, 2, ਲੰਬਾਈ(name));
+        ਜੇ token < 0 || token >= 65536 ||
+            count_name_uses(ir, name, rhs_at, join_at, -1) !=
+                temp_use_count[token] { ਵਾਪਸ 0; }
+        i = i + 1;
+    }
+    ਜੇ ifc_trap_label[0] >= 0 && !has_trap_label[0] {
+        trap_label[0] = ifc_trap_label[0];
+        has_trap_label[0] = ਸੱਚ;
+    }
+    // Capture the condition. emit_branch_condition consumes fused
+    // compare flags exactly as the branch would; SETCC then records
+    // the outcome in R8D before either arm can clobber the flags.
+    ਜੇ !emit_branch_condition(condition) { ਵਾਪਸ -1; }
+    ਜੇ branch_true_jump[0] == 233 || branch_true_jump[0] == 256 {
+        ਵਾਪਸ -1;
+    }
+    emit(15, 1);
+    emit(ਜਾਂਚਬਦਲੀ(branch_true_jump[0] + 16), 1); // setcc al
+    emit(192, 1);
+    emit(12629519, 3); // movzx eax,al
+    emit(12618049, 3); // mov r8d,eax
+    ਜੇ !emit_ifc_arm(ir, rhs_at, otherwise, 0) { ਵਾਪਸ -1; }
+    ਜੇ ifc_wide[0] { emit(12683593, 3); } // mov r9,rax
+    ਨਹੀਂਤਾਂ { emit(12683585, 3); } // mov r9d,eax
+    ਜੇ !emit_ifc_arm(ir, false_at, join_at, 1) { ਵਾਪਸ -1; }
+    // Deferred guard traps: fire only when the guard's arm is the
+    // selected one, before the store, exactly as the branched form.
+    ਬਦਲ guard = 0;
+    ਜਦਤੱਕ guard < ifc_guard_count[0] {
+        ਰੱਖ id = slot_id(ਟੁਕੜਾ(ir, ifc_guard_at[guard],
+                               ifc_guard_length[guard]), 116);
+        ਜੇ id < 0 || slot_kind[id] != 4 { ਵਾਪਸ -1; }
+        load_ecx_at(slot_offset[id]);
+        ਜੇ ifc_guard_true[guard] {
+            emit(12656964, 3); // and ecx,r8d
+            emit(51589, 2); // test ecx,ecx
+            ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ -1; } // jne trap
+        } ਨਹੀਂਤਾਂ {
+            // Guard and condition are both 0/1: guard - condition
+            // is 1 exactly when the guard fires on the false arm.
+            emit(12659012, 3); // sub ecx,r8d
+            emit(63875, 2); // cmp ecx,imm8
+            emit(1, 1);
+            ਜੇ !emit_trap_jump(33807) { ਵਾਪਸ -1; } // je trap
+        }
+        guard = guard + 1;
+    }
+    emit(12617029, 3); // test r8d,r8d
+    ਜੇ ifc_wide[0] { emit(3242528585, 4); } // cmovne rax,r9
+    ਨਹੀਂਤਾਂ { emit(3242528577, 4); } // cmovne eax,r9d
+    store_local(ifc_target[0], ifc_wide[0]);
+    ਬਦਲ init = 2;
+    ਜੇ ifc_wide[0] { init = 7; }
+    slot_kind[ifc_target[0]] = init;
+    pending_compare_code[0] = 0;
+    pending_compare_bare[0] = ਝੂਠ;
+    guard_index_slot[0] = -1;
+    used_label[yes] = ਸੱਚ;
+    used_label[no] = ਸੱਚ;
+    ਬਦਲ label = 0;
+    ਜਦਤੱਕ label < ifc_label_count[0] {
+        used_label[ifc_label[label]] = ਸੱਚ;
+        label = label + 1;
+    }
+    short_join_label[0] = join;
+    ਜੇ join_at == limit { ਵਾਪਸ join_at; }
+    used_label[join] = ਸੱਚ;
+    ਵਾਪਸ find_byte(ir, join_at, 10) + 1;
+}
+
 ਕੰਮ emit_two_arm_region(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨,
                          limit: ਪੂਰਨ੩੨, parent_join: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨,
                          nested_only: ਤਰਕ) -> ਪੂਰਨ੩੨ {
@@ -5666,6 +6351,14 @@
 
     ਜੇ nested_only && !region_is_nested(ir, rhs_at, otherwise) &&
         (join_at < 0 || !region_is_nested(ir, false_at, join_at)) { ਵਾਪਸ 0; }
+
+    // Branchless if-conversion where the diamond is provably safe to
+    // speculate; declines leave the branched region below unchanged.
+    ਜੇ join >= 0 && !continue_join && !shared_false && join_at >= 0 {
+        ਰੱਖ converted = try_if_convert(ir, line, rhs_at, otherwise,
+                                       false_at, join_at, join, limit);
+        ਜੇ converted != 0 { ਵਾਪਸ converted; }
+    }
 
     ਜੇ !emit_branch_condition(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
     ਰੱਖ skip_true = emit_builtin_jump(ਜਾਂਚਬਦਲੀ(branch_false_jump[0]));
