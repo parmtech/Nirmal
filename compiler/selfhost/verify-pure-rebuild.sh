@@ -68,7 +68,10 @@ diff -rq "$work/gen1" "$work/gen2" > "$work/diff.txt" || {
 
 # 4. No ELF interpreter in any gen2 executable.
 for tool in nirmal-self nirmal-emitter nirmal-native nirmal-link; do
-    if readelf -l "$work/gen2/$tool" 2>/dev/null | grep -q INTERP; then
+    LC_ALL=C readelf -h -l "$work/gen2/$tool" > "$work/headers"
+    grep -Eq 'Machine: +Advanced Micro Devices X86-64' "$work/headers"
+    grep -Eq 'Class: +ELF64' "$work/headers"
+    if grep -q INTERP "$work/headers"; then
         echo "FAIL: $tool has a PT_INTERP segment" >&2
         exit 1
     fi

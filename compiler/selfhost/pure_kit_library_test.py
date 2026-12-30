@@ -19,15 +19,17 @@ import tempfile
 
 
 def main():
-    kit, repo = sys.argv[1], sys.argv[2]
+    kit, repo = os.path.abspath(sys.argv[1]), sys.argv[2]
     os.chdir(repo)
+    if not os.path.isfile("compiler/selfhost/compiler.nirmal"):
+        sys.exit("expected repository root")
     modfile = {}
     for pattern in ("lib/**/*.nirmal", "samples/**/*.nirmal",
                     "mobile/**/*.nirmal", "kernel/*.nirmal"):
         for path in glob.glob(pattern, recursive=True):
             if "_test" in path or "_bench" in path:
                 continue
-            match = re.search(r"ਮੋਡੀਊਲ\s+([^\s;]+);",
+            match = re.search(r"(?m)^\s*ਮੋਡੀਊਲ\s+([^\s;]+);",
                               open(path, encoding="utf8").read())
             if match:
                 modfile.setdefault(match.group(1), []).append(path)
@@ -37,6 +39,9 @@ def main():
         + glob.glob("mobile/*_test.nirmal")
         + glob.glob("kernel/*_test.nirmal"))
 
+    if not tests:
+        sys.exit("no library tests found")
+
     def deps(test):
         seen, queue, visited = [], [test], set()
         while queue:
@@ -44,7 +49,7 @@ def main():
             if cur in visited:
                 continue
             visited.add(cur)
-            for mod in re.findall(r"ਵਰਤ\s+([^\s;]+);",
+            for mod in re.findall(r"(?m)^\s*ਵਰਤ\s+([^\s;]+);",
                                   open(cur, encoding="utf8").read()):
                 for path in modfile.get(mod, []):
                     if path not in seen and path != test:

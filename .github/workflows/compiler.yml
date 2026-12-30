@@ -87,6 +87,14 @@ jobs:
       - name: Exercise systems libraries, platform formats and guest wiring
         run: |
           python3 compiler/tests/systems_slices.py compiler/target/release/nirmal
+          python3 compiler/tests/check_scaling.py compiler/target/release/nirmal
+          python3 compiler/cross/test_aarch64_codegen.py
+          python3 compiler/cross/test_mobile_payload.py
+          cc -std=c11 -Wall -Wextra -Werror mobile/android/sample/hello_core_test.c -o results/hello
+          status=0
+          results/hello || status=$?
+          test "$status" = 42
+          NIRMAL_QEMU_PT_OUT=results/pt bash kernel/qemu_pt_syscall.sh 3
           python3 compiler/cross/test_pe_macho_prototype.py
           python3 mobile/android/test_apk_pack.py
           cc -std=c11 -Wall -Wextra -Werror mobile/android/native_activity{,_test}.c -o results/mobile
@@ -173,7 +181,7 @@ jobs:
     # parallel job hai taan test job da wall time nahi
     # vadhda; mismatch ja bootstrap fail te eh job fail.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       NIRMAL_CLANG: clang-18
       RUSTUP_TOOLCHAIN: 1.88.0
@@ -237,6 +245,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
           sh compiler/selfhost/rebuild-native-driver.sh results/self-compiler results/native-compiler
           bash kernel/smoke.sh --native-boot results/native-compiler results/kernel-native
+      - name: Verify pure library suite, clean rebuilds and native driver parity
+        run: |
+          python3 -u compiler/selfhost/pure_kit_library_test.py results/native-compiler "$PWD"
+          results/native-compiler/nirmal-self build compiler/tests/pure_kit_test.nirmal --single-core -o results/pure-test
+          status=0
+          results/pure-test || status=$?
+          test "$status" = 42
+          sh compiler/selfhost/verify-pure-rebuild.sh results/native-compiler results/verified-kit
+          python3 compiler/selfhost/test_rebuild_driver.py results/native-compiler compiler
       - name: Save differential and bootstrap evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
