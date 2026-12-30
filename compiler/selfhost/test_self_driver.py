@@ -1168,6 +1168,43 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
             env=native_env)
         execute(work / f"native-{name}-bin", -signal.SIGILL)
 
+    # Small straight-line functions are inlined at direct call sites in
+    # the native backend, with the checked-arithmetic guard fused into
+    # a trap jump. Results and overflow traps must be unchanged, and
+    # recursive or branching functions keep the normal call path.
+    inline_source = work / "native-inline.nirmal"
+    inline_source.write_text(
+        "ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }\n"
+        "ਕੰਮ ਵਰਗ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਪੂਰਨ੩੨ = ਅ + 1; "
+        "ਵਾਪਸ x * x; }\n"
+        "ਕੰਮ ਫਿਬ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਜੇ ਅ < 2 { ਵਾਪਸ ਅ; } "
+        "ਵਾਪਸ ਫਿਬ(ਅ - 1) + ਫਿਬ(ਅ - 2); }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਕੁੱਲ: ਪੂਰਨ੩੨ = 0; "
+        "ਬਦਲ i: ਪੂਰਨ੩੨ = 0; "
+        "ਜਦਤੱਕ i < 1000 { ਕੁੱਲ = ਜੋੜ(ਕੁੱਲ, i % 7); i = ਜੋੜ(i, 1); } "
+        "ਜੇ ਕੁੱਲ % 251 != 236 { ਵਾਪਸ 1; } "
+        "ਜੇ ਵਰਗ(9) != 100 { ਵਾਪਸ 2; } "
+        "ਜੇ ਫਿਬ(15) != 610 { ਵਾਪਸ 3; } "
+        "ਜੇ ਜੋੜ(ਜੋੜ(1, 2), ਜੋੜ(3, 4)) != 10 { ਵਾਪਸ 4; } "
+        "ਵਾਪਸ 42; }\n", encoding="utf-8")
+    run("build", inline_source, "--native", "-o", work / "native-inline",
+        env=native_env)
+    execute(work / "native-inline")
+    for name, body in (
+        ("inline-add-overflow",
+         "ਬਦਲ x: ਪੂਰਨ੩੨ = 2147483647; ਵਾਪਸ ਜੋੜ(x, 1);"),
+        ("inline-mul-overflow", "ਵਾਪਸ ਵਰਗ(100000);"),
+    ):
+        trap_source = work / f"native-{name}.nirmal"
+        trap_source.write_text(
+            "ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }\n"
+            "ਕੰਮ ਵਰਗ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਪੂਰਨ੩੨ = ਅ + 1; "
+            "ਵਾਪਸ x * x; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {body} }}\n", encoding="utf-8")
+        run("build", trap_source, "--native", "-o",
+            work / f"native-{name}-bin", env=native_env)
+        execute(work / f"native-{name}-bin", -signal.SIGILL)
+
     # Keep both integer widths and two differently aligned storage objects
     # live across calls. The initial reads exercise loader zero-fill.
     storage_source = (
