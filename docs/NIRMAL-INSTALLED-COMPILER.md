@@ -1176,7 +1176,30 @@ compiler/selfhost/rebuild-native-driver.sh /path/to/seed /path/to/nirmal-kit
 The kit contains `nirmal-self`, `nirmal-emitter`, `nirmal-native`, and
 `nirmal-link`. The script refreshes the backend from the seed before
 building the driver. It uses ordinary shell utilities to assemble the
-kit. The four executables have no ELF interpreter or dynamic section.
+kit.
+
+A seed kit whose driver includes the rebuild policy can do the same
+rebuild without shell, clang, Rust or coreutils:
+
+```sh
+/path/to/seed/nirmal-self rebuild /path/to/seed compiler /path/to/nirmal-kit
+/path/to/seed/nirmal-self bootstrap /path/to/seed compiler /path/to/nirmal-kit
+```
+
+`rebuild` is the driver equivalent of `rebuild-native-emitter.sh`,
+`rebuild-native-tools.sh`, `rebuild-native-driver.sh` and
+`native-tool-ir.sh` in one private stage directory: seed tools build
+the emitter, the rebuilt emitter with the seed backend/linker builds
+the tools, and the rebuilt kit builds the driver. `bootstrap` also
+verifies the emitter IR fixed point (rebuilt-emitter self-emit equals
+seed-emitter self-emit byte for byte), the native equivalent of
+`bootstrap.sh --from-emitter`. The output directory must not exist;
+publication is create-only and a failed run publishes nothing.
+Intermediates (`.ll`/`.o`) are kept in the output directory as
+evidence, as with the shell path. The shell scripts remain for seed
+creation: `bootstrap.sh` stage0 mode and `build-self-driver.sh`
+still need the Rust stage0/clang/host C shim to create the first kit,
+and `emit-cache.sh` has no driver equivalent yet. The four executables have no ELF interpreter or dynamic section.
 `check` and `emit-ir` use the Nirmal frontend. `emit-obj`, `build`,
 and `link` use the supported native backend and linker surface. The
 existing hosted path remains available for the larger LLVM backend
