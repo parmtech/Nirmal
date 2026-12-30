@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: Apache-2.0
+// Nirmal conversion of the run loop shared by
+// alloc_bench.py and core_bench.py (conversion A): run a
+// built workload N times, require the exact exit code every
+// run, print median/min wall time. The Python originals
+// also build the workload into a temp directory first;
+// that step stays Python for now because the hosted
+// process hook takes at most 4 argv entries and
+// `nirmal build <src> <lib> --single-core -O2 -o <prog>`
+// needs 6, and there is no temp-directory builtin yet
+// (see docs/PYTHON-TO-NIRMAL.md).
+//
+// Usage: bench_runner <prog-path> <runs> <expected-exit>
+//   runs: 1..1024. prog-path is exec'd directly (no shell,
+//   no PATH search), stdio inherited like subprocess.run.
+// Output: runs=<n> median_ns=<ns> min_ns=<ns>
+// Median matches statistics.median (mean of the two middle
+// values for even counts). Exit: 0 ok, 1 usage,
+// 2 child exit mismatch or spawn failure, 3 clock failure.
+ਮੋਡੀਊਲ ਬੈਂਚਚਾਲਕ;
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ times: [ਪੂਰਨ੬੪; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ digits: [ਪੂਰਨ੩੨; 20];
+
+ਕੰਮ ਛਾਪਸੰਖਿਆ(n: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ n == 0 { ਵਾਪਸ ਲਿਖੋ("0"); }
+    ਬਦਲ v = n;
+    ਜੇ v < 0 {
+        ਜੇ ਲਿਖੋ("-") < 0 { ਵਾਪਸ -1; }
+        v = 0 - v;
+    }
+    ਬਦਲ c = 0;
+    ਜਦਤੱਕ v > 0 {
+        digits[c] = ਜਾਂਚਬਦਲੀ(v % 10);
+        c = c + 1;
+        v = v / 10;
+    }
+    ਰੱਖ table = "0123456789";
+    ਬਦਲ i = c - 1;
+    ਜਦਤੱਕ i >= 0 {
+        ਜੇ ਲਿਖੋ(ਟੁਕੜਾ(table, digits[i], 1)) < 0 { ਵਾਪਸ -1; }
+        i = i - 1;
+    }
+    ਵਾਪਸ 0;
+}
+// Decimal parse, -1 on any non-digit or empty text.
+ਕੰਮ ਸੰਖਿਆਪੜ੍ਹੋ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(s) == 0 || ਲੰਬਾਈ(s) > 9 { ਵਾਪਸ -1; }
+    ਬਦਲ v = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ b < 48 || b > 57 { ਵਾਪਸ -1; }
+        v = v * 10 + (b - 48);
+        i = i + 1;
+    }
+    ਵਾਪਸ v;
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 4 {
+        ਰੱਖ u = ਲਿਖੋ("usage: bench_runner <prog-path> <runs 1..1024> <expected-exit>\n");
+        ਜੇ u < 0 { ਵਾਪਸ 1; }
+        ਵਾਪਸ 1;
+    }
+    ਰੱਖ prog = ਦਲੀਲ(1);
+    ਰੱਖ runs = ਸੰਖਿਆਪੜ੍ਹੋ(ਦਲੀਲ(2));
+    ਰੱਖ expected = ਸੰਖਿਆਪੜ੍ਹੋ(ਦਲੀਲ(3));
+    ਜੇ ਲੰਬਾਈ(prog) == 0 || runs < 1 || runs > 1024
+        || expected < 0 || expected > 255 { ਵਾਪਸ 1; }
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < runs {
+        ਰੱਖ t0 = ਇਕਸਾਰਨੈਨੋ();
+        ਰੱਖ code = ਹੁਕਮਚਲਾਓ(prog, "");
+        ਰੱਖ t1 = ਇਕਸਾਰਨੈਨੋ();
+        ਜੇ t0 < 0 || t1 < t0 { ਵਾਪਸ 3; }
+        ਜੇ code != expected {
+            ਜੇ ਲਿਖੋ("bench_runner: child exit ") < 0 { ਵਾਪਸ 2; }
+            ਜੇ ਛਾਪਸੰਖਿਆ(ਜਾਂਚਬਦਲੀ(code)) < 0 { ਵਾਪਸ 2; }
+            ਜੇ ਲਿਖੋ(", expected ") < 0 { ਵਾਪਸ 2; }
+            ਜੇ ਛਾਪਸੰਖਿਆ(ਜਾਂਚਬਦਲੀ(expected)) < 0 { ਵਾਪਸ 2; }
+            ਜੇ ਲਿਖੋ("\n") < 0 { ਵਾਪਸ 2; }
+            ਵਾਪਸ 2;
+        }
+        times[r] = t1 - t0;
+        r = r + 1;
+    }
+    // Insertion sort (runs <= 1024, benchmark overhead is
+    // the child process, not this sort).
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < runs {
+        ਰੱਖ key = times[i];
+        ਬਦਲ j = i - 1;
+        ਜਦਤੱਕ j >= 0 && times[j] > key {
+            times[j + 1] = times[j];
+            j = j - 1;
+        }
+        times[j + 1] = key;
+        i = i + 1;
+    }
+    ਬਦਲ median = times[runs / 2];
+    ਜੇ runs % 2 == 0 {
+        median = (times[runs / 2 - 1] + times[runs / 2]) / 2;
+    }
+    ਜੇ ਲਿਖੋ("runs=") < 0 || ਛਾਪਸੰਖਿਆ(ਜਾਂਚਬਦਲੀ(runs)) < 0 { ਵਾਪਸ 3; }
+    ਜੇ ਲਿਖੋ(" median_ns=") < 0 || ਛਾਪਸੰਖਿਆ(median) < 0 { ਵਾਪਸ 3; }
+    ਜੇ ਲਿਖੋ(" min_ns=") < 0 || ਛਾਪਸੰਖਿਆ(times[0]) < 0 { ਵਾਪਸ 3; }
+    ਜੇ ਲਿਖੋ("\n") < 0 { ਵਾਪਸ 3; }
+    ਵਾਪਸ 0;
+}

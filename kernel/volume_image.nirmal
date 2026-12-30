@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: Apache-2.0
+// Nirmal conversion of the pure image-building half of
+// volume_init.py (conversion A): the 512-byte marker sector
+// and the 512-byte bank-zero head sector (magic, generation
+// 1, CRC32 of the zeroed 4096-byte filesystem block, CRC32
+// of the head) for the fresh 1 MiB QEMU test volume.
+// Creating the file stays Python for now: the hosted subset
+// has no binary file write (text views cannot carry the NUL
+// padding), no exclusive-create, no truncate and no fsync
+// builtin yet (see docs/PYTHON-TO-NIRMAL.md). This module
+// produces the exact bytes so the file step can move as
+// soon as a binary-write builtin lands.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਵਾਲੀਅਮਤਸਵੀਰ;
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ image: [ਪੂਰਨ੩੨; 1024];
+
+// CRC-32 (IEEE, reflected, poly 0xEDB88320), the same
+// function as Python zlib.crc32. Values are ਕੁਦਰਤੀ੩੨.
+ਜਨਤਕ ਕੰਮ ਸੀਆਰਸੀਬਾਈਟ(crc: ਕੁਦਰਤੀ੩੨, b: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੩੨ {
+    ਬਦਲ c: ਕੁਦਰਤੀ੩੨ = crc ^ ਜਾਂਚਬਦਲੀ(b);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਜੇ c & 1 == 1 {
+            c = (c >> 1) ^ 3988292384;
+        } ਨਹੀਂਤਾਂ {
+            c = c >> 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ c;
+}
+ਜਨਤਕ ਕੰਮ ਸੀਆਰਸੀਲਿਖਤ(s: ਲਿਖਤ) -> ਕੁਦਰਤੀ੩੨ {
+    ਬਦਲ crc: ਕੁਦਰਤੀ੩੨ = 4294967295;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        crc = ਸੀਆਰਸੀਬਾਈਟ(crc, ਬਾਈਟ(s, i));
+        i = i + 1;
+    }
+    ਵਾਪਸ crc ^ 4294967295;
+}
+// CRC32 of `count` zero bytes (the empty filesystem block).
+ਜਨਤਕ ਕੰਮ ਸੀਆਰਸੀਜ਼ੀਰੋ(count: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੩੨ {
+    ਬਦਲ crc: ਕੁਦਰਤੀ੩੨ = 4294967295;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < count {
+        crc = ਸੀਆਰਸੀਬਾਈਟ(crc, 0);
+        i = i + 1;
+    }
+    ਵਾਪਸ crc ^ 4294967295;
+}
+
+ਕੰਮ ਰੱਖ੩੨(at: ਪੂਰਨ੩੨, v: ਕੁਦਰਤੀ੩੨) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4 {
+        ਰੱਖ shift: ਕੁਦਰਤੀ੩੨ = ਜਾਂਚਬਦਲੀ(i * 8);
+        ਬਦਲ byte: ਕੁਦਰਤੀ੩੨ = (v >> shift) & 255;
+        image[at + i] = ਜਾਂਚਬਦਲੀ(byte);
+        i = i + 1;
+    }
+}
+// Build marker sector (0..511) + head sector (512..1023)
+// into the owned buffer, byte-identical to volume_init.py:
+// marker text NUL-padded to 512; head = "NK5BANK1" +
+// u32 0 + u32 crc32(4096 zero bytes) + u64 generation 1,
+// NUL-padded to 508, then u32 crc32 of those 508 bytes.
+ਜਨਤਕ ਕੰਮ ਤਸਵੀਰਬਣਾਓ() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 1024 {
+        image[i] = 0;
+        i = i + 1;
+    }
+    ਰੱਖ marker = "NIRMAL-K5-PRIVATE-QEMU-IDE-v1:2048x512\n";
+    ਬਦਲ m = 0;
+    ਜਦਤੱਕ m < ਲੰਬਾਈ(marker) {
+        image[m] = ਬਾਈਟ(marker, m);
+        m = m + 1;
+    }
+    ਰੱਖ magic = "NK5BANK1";
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < 8 {
+        image[512 + k] = ਬਾਈਟ(magic, k);
+        k = k + 1;
+    }
+    ਰੱਖ੩੨(512 + 8, 0);
+    ਰੱਖ੩੨(512 + 12, ਸੀਆਰਸੀਜ਼ੀਰੋ(4096));
+    ਰੱਖ੩੨(512 + 16, 1);
+    ਰੱਖ੩੨(512 + 20, 0);
+    ਬਦਲ crc: ਕੁਦਰਤੀ੩੨ = 4294967295;
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < 508 {
+        crc = ਸੀਆਰਸੀਬਾਈਟ(crc, image[512 + j]);
+        j = j + 1;
+    }
+    ਰੱਖ੩੨(512 + 508, crc ^ 4294967295);
+}
+ਜਨਤਕ ਕੰਮ ਤਸਵੀਰਬਾਈਟ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= 1024 { ਵਾਪਸ -1; }
+    ਵਾਪਸ image[i];
+}
+// Whole-volume size the Python side truncates to.
+ਜਨਤਕ ਕੰਮ ਵਾਲੀਅਮਆਕਾਰ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ 2048 * 512;
+}
