@@ -1735,8 +1735,20 @@ pub fn check_module(
             }
         }
     }
+    // Hash-indexed name/drop lookups: linear scans here were
+    // O(functions * (structs + enums)) on hostile input.
+    let struct_names: std::collections::HashSet<&str> =
+        structs.iter().map(|d| d.name.as_str()).collect();
+    let enum_names: std::collections::HashSet<&str> =
+        enums.iter().map(|d| d.name.as_str()).collect();
+    let mut drop_counts: HashMap<u8, usize> = HashMap::new();
+    for f in functions {
+        if let Some(index) = f.drop_for {
+            *drop_counts.entry(index).or_default() += 1;
+        }
+    }
     for (index, decl) in structs.iter().enumerate() {
-        if decl.has_drop && !functions.iter().any(|f| f.drop_for == Some(index as u8)) {
+        if decl.has_drop && !drop_counts.contains_key(&(index as u8)) {
             return Err(format!(
                 "struct '{}' declares ਸਫਾਈ but no destructor function is present",
                 decl.name
@@ -1748,10 +1760,10 @@ pub fn check_module(
         if arrays.contains_key(f.name.as_str()) {
             return Err(format!("function '{}' conflicts with storage", f.name));
         }
-        if structs.iter().any(|d| d.name == f.name) {
+        if struct_names.contains(f.name.as_str()) {
             return Err(format!("function '{}' conflicts with struct", f.name));
         }
-        if enums.iter().any(|d| d.name == f.name) {
+        if enum_names.contains(f.name.as_str()) {
             return Err(format!("function '{}' conflicts with enum", f.name));
         }
         if let Some(index) = f.drop_for {
@@ -1766,12 +1778,7 @@ pub fn check_module(
                     f.name
                 ));
             }
-            if functions
-                .iter()
-                .filter(|g| g.drop_for == Some(index))
-                .count()
-                != 1
-            {
+            if drop_counts.get(&index).copied().unwrap_or(0) != 1 {
                 return Err(format!("duplicate ਸਫਾਈ destructor for struct #{index}"));
             }
         }
@@ -1852,6 +1859,12 @@ pub fn check_module(
     }
     text_spawn_escape_check(functions, &signatures, structs)?;
     check_interrupt_contexts(functions, structs)?;
+    // Compute once: module_is_threaded scans every body, so
+    // calling it per function made check_module O(N^2) in the
+    // declaration count (hostile-source DoS, NIR-QA-01 F1:
+    // 20k trivial functions took ~19 s). Hoisted, checking is
+    // linear in total source size for this scan.
+    let threaded = module_is_threaded(functions);
     for f in functions {
         if f.extern_decl {
             // Interface declaration (v0.5-20): signature checked
@@ -1868,7 +1881,7 @@ pub fn check_module(
             borrows: Vec::new(),
             reborrows: Vec::new(),
             unsafe_depth: 0,
-            threaded: module_is_threaded(functions),
+            threaded,
             partition_param: if partitioned.contains_key(f.name.as_str()) {
                 f.params.first().map(|(n, _)| n.as_str())
             } else {
