@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding variable-length integers (NIR-LIB-08
+// foundation slice: bytes/endian encodings; blueprint
+// dependencies of NIR-LIB-08 are not yet met, so this is a
+// foundation slice, not the milestone). Unsigned LEB128
+// for ਕੁਦਰਤੀ੬੪ (1..10 bytes, little-endian 7-bit groups,
+// high bit = continuation) plus zigzag mapping for
+// ਪੂਰਨ੩੨. Stateless pure functions: no allocation, no
+// hosted IO, no storage, reentrant. Encoding is queried
+// byte by byte; decoding takes up to 10 bytes packed
+// little-endian into two ਕੁਦਰਤੀ੬੪ words (bytes 0..7 in
+// lo, bytes 8..9 in hi) plus how many bytes are available.
+// Decode is strict: truncated, overlong (non-canonical)
+// and overflowing (>64 bits) encodings are rejected.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਵੈਰਇੰਟ;
+
+// Encoded length of v: 1 for 0..127, up to 10.
+ਜਨਤਕ ਕੰਮ ਵੈਰਇੰਟਲੰਬਾਈ੬੪(v: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = 1;
+    ਬਦਲ x = v;
+    ਜਦਤੱਕ x >= 128 {
+        x = x >> 7;
+        n = n + 1;
+    }
+    ਵਾਪਸ n;
+}
+// Byte i (0-based) of the encoding of v, or -1 when i is
+// outside 0..length-1.
+ਜਨਤਕ ਕੰਮ ਵੈਰਇੰਟਬਾਈਟ੬੪(v: ਕੁਦਰਤੀ੬੪, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= ਵੈਰਇੰਟਲੰਬਾਈ੬੪(v) { ਵਾਪਸ -1; }
+    ਬਦਲ shift: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i * 7);
+    ਰੱਖ group = (v >> shift) & 127;
+    ਬਦਲ b: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(group);
+    ਜੇ i + 1 < ਵੈਰਇੰਟਲੰਬਾਈ੬੪(v) { b = b + 128; }
+    ਵਾਪਸ b;
+}
+ਕੰਮ ਪੈਕਬਾਈਟ(lo: ਕੁਦਰਤੀ੬੪, hi: ਕੁਦਰਤੀ੬੪, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 8 {
+        ਬਦਲ shift: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i * 8);
+        ਰੱਖ b: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ((lo >> shift) & 255);
+        ਵਾਪਸ b;
+    }
+    ਬਦਲ shift: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ((i - 8) * 8);
+    ਰੱਖ b: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ((hi >> shift) & 255);
+    ਵਾਪਸ b;
+}
+// Bytes consumed by a valid encoding at the start of the
+// packed input, or -1: avail outside 0..10, truncated
+// (continuation past avail), longer than 10 bytes,
+// overflowing 64 bits, or non-canonical (a shorter
+// encoding of the same value exists).
+ਜਨਤਕ ਕੰਮ ਵੈਰਇੰਟਖੁੱਲ੍ਹੀਲੰਬਾਈ(lo: ਕੁਦਰਤੀ੬੪, hi: ਕੁਦਰਤੀ੬੪, avail: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ avail < 0 || avail > 10 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < avail {
+        ਰੱਖ b = ਪੈਕਬਾਈਟ(lo, hi, i);
+        ਜੇ i == 9 && b > 1 { ਵਾਪਸ -1; }
+        ਜੇ b < 128 {
+            // Canonical: value must need exactly i+1 bytes.
+            ਰੱਖ v = ਵੈਰਇੰਟਖੋਲ੍ਹੋ(lo, hi, avail);
+            ਜੇ ਵੈਰਇੰਟਲੰਬਾਈ੬੪(v) != i + 1 { ਵਾਪਸ -1; }
+            ਵਾਪਸ i + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// Decoded value. Returns 0 when the encoding is invalid;
+// callers that must distinguish a real 0 from an error
+// check ਵੈਰਇੰਟਖੁੱਲ੍ਹੀਲੰਬਾਈ first (documented contract).
+ਜਨਤਕ ਕੰਮ ਵੈਰਇੰਟਖੋਲ੍ਹੋ(lo: ਕੁਦਰਤੀ੬੪, hi: ਕੁਦਰਤੀ੬੪, avail: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ avail < 0 || avail > 10 { ਵਾਪਸ 0; }
+    ਬਦਲ v: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < avail && i < 10 {
+        ਰੱਖ b = ਪੈਕਬਾਈਟ(lo, hi, i);
+        ਜੇ i == 9 && b > 1 { ਵਾਪਸ 0; }
+        ਬਦਲ shift: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i * 7);
+        ਬਦਲ group: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(b & 127);
+        v = v | (group << shift);
+        ਜੇ b < 128 { ਵਾਪਸ v; }
+        i = i + 1;
+    }
+    ਵਾਪਸ 0;
+}
+// Zigzag map ਪੂਰਨ੩੨ -> 0..4294967295 (in ਪੂਰਨ੬੪):
+// 0->0, -1->1, 1->2, -2->3, max->4294967294,
+// min->4294967295. Small magnitudes stay short varints.
+ਜਨਤਕ ਕੰਮ ਜ਼ਿਗਜ਼ੈਗਬੰਦ੩੨(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਰੱਖ x: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(n);
+    ਜੇ x >= 0 { ਵਾਪਸ x * 2; }
+    ਵਾਪਸ -x * 2 - 1;
+}
+// Inverse of ਜ਼ਿਗਜ਼ੈਗਬੰਦ੩੨, widened to ਪੂਰਨ੬੪ so an
+// out-of-range input returns the explicit sentinel
+// 2147483648 instead of a wrapped ਪੂਰਨ੩੨.
+ਜਨਤਕ ਕੰਮ ਜ਼ਿਗਜ਼ੈਗਖੋਲ੍ਹ੩੨(v: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ v < 0 || v > 4294967295 { ਵਾਪਸ 2147483648; }
+    ਜੇ v % 2 == 0 { ਵਾਪਸ v / 2; }
+    ਵਾਪਸ -(v + 1) / 2;
+}
