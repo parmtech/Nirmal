@@ -1262,6 +1262,169 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
             env=native_env)
         execute(work / f"native-{name}-bin", -signal.SIGILL)
 
+    # Small straight-line functions are inlined at direct call sites in
+    # the native backend, with the checked-arithmetic guard fused into
+    # a trap jump. Results and overflow traps must be unchanged, and
+    # recursive or branching functions keep the normal call path.
+    inline_source = work / "native-inline.nirmal"
+    inline_source.write_text(
+        "ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }\n"
+        "ਕੰਮ ਵਰਗ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਪੂਰਨ੩੨ = ਅ + 1; "
+        "ਵਾਪਸ x * x; }\n"
+        "ਕੰਮ ਫਿਬ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਜੇ ਅ < 2 { ਵਾਪਸ ਅ; } "
+        "ਵਾਪਸ ਫਿਬ(ਅ - 1) + ਫਿਬ(ਅ - 2); }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਕੁੱਲ: ਪੂਰਨ੩੨ = 0; "
+        "ਬਦਲ i: ਪੂਰਨ੩੨ = 0; "
+        "ਜਦਤੱਕ i < 1000 { ਕੁੱਲ = ਜੋੜ(ਕੁੱਲ, i % 7); i = ਜੋੜ(i, 1); } "
+        "ਜੇ ਕੁੱਲ % 251 != 236 { ਵਾਪਸ 1; } "
+        "ਜੇ ਵਰਗ(9) != 100 { ਵਾਪਸ 2; } "
+        "ਜੇ ਫਿਬ(15) != 610 { ਵਾਪਸ 3; } "
+        "ਜੇ ਜੋੜ(ਜੋੜ(1, 2), ਜੋੜ(3, 4)) != 10 { ਵਾਪਸ 4; } "
+        "ਵਾਪਸ 42; }\n", encoding="utf-8")
+    run("build", inline_source, "--native", "-o", work / "native-inline",
+        env=native_env)
+    execute(work / "native-inline")
+    for name, body in (
+        ("inline-add-overflow",
+         "ਬਦਲ x: ਪੂਰਨ੩੨ = 2147483647; ਵਾਪਸ ਜੋੜ(x, 1);"),
+        ("inline-mul-overflow", "ਵਾਪਸ ਵਰਗ(100000);"),
+    ):
+        trap_source = work / f"native-{name}.nirmal"
+        trap_source.write_text(
+            "ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }\n"
+            "ਕੰਮ ਵਰਗ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਪੂਰਨ੩੨ = ਅ + 1; "
+            "ਵਾਪਸ x * x; }\n"
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {body} }}\n", encoding="utf-8")
+        run("build", trap_source, "--native", "-o",
+            work / f"native-{name}-bin", env=native_env)
+        execute(work / f"native-{name}-bin", -signal.SIGILL)
+    # Hot integer locals are register-allocated in callee-saved
+    # registers by the native backend. They must survive loops,
+    # branch merges and recursive calls (save/restore), so the
+    # recursive and iterative computations must agree exactly.
+    regalloc = work / "native-regalloc.nirmal"
+    regalloc.write_text(
+        "ਕੰਮ ਡੂੰਘਾ(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {"
+        " ਬਦਲ a: ਪੂਰਨ੩੨ = n; ਬਦਲ b: ਪੂਰਨ੩੨ = n + 1;"
+        " ਬਦਲ c: ਪੂਰਨ੩੨ = n + 2; ਬਦਲ i: ਪੂਰਨ੩੨ = 0;"
+        " ਜਦਤੱਕ i < 10 { a = a + b; b = b + c; c = c + 1; i = i + 1; }"
+        " ਜੇ n <= 0 { ਵਾਪਸ a + b + c; }"
+        " ਬਦਲ r: ਪੂਰਨ੩੨ = ਡੂੰਘਾ(n - 1);"
+        " ਵਾਪਸ (r + a + b + c) % 999983; }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {"
+        " ਬਦਲ total: ਪੂਰਨ੩੨ = 0; ਬਦਲ i: ਪੂਰਨ੩੨ = 1;"
+        " ਜਦਤੱਕ i <= 1000 { total = total + i; i = i + 1; }"
+        " ਜੇ total != 500500 { ਵਾਪਸ 1; }"
+        " ਬਦਲ x: ਪੂਰਨ੩੨ = 0; ਬਦਲ y: ਪੂਰਨ੩੨ = 1; ਬਦਲ j: ਪੂਰਨ੩੨ = 0;"
+        " ਜਦਤੱਕ j < 10000 {"
+        "  ਜੇ j % 2 == 0 { x = x + 3; } ਨਹੀਂਤਾਂ { x = x + 5; }"
+        "  ਜੇ j % 3 == 0 { y = y + x % 89; }"
+        "  ਜੇ y > 1000000000 { y = y % 999983; }"
+        "  j = j + 1; }"
+        " ਜੇ x != 40000 { ਵਾਪਸ 2; }"
+        " ਬਦਲ expect: ਪੂਰਨ੩੨ = 0; ਬਦਲ n: ਪੂਰਨ੩੨ = 0;"
+        " ਜਦਤੱਕ n <= 200 {"
+        "  ਬਦਲ a: ਪੂਰਨ੩੨ = n; ਬਦਲ b: ਪੂਰਨ੩੨ = n + 1;"
+        "  ਬਦਲ c: ਪੂਰਨ੩੨ = n + 2; ਬਦਲ k: ਪੂਰਨ੩੨ = 0;"
+        "  ਜਦਤੱਕ k < 10 { a = a + b; b = b + c; c = c + 1; k = k + 1; }"
+        "  expect = (expect + a + b + c) % 999983;"
+        "  n = n + 1; }"
+        " ਜੇ ਡੂੰਘਾ(200) != expect { ਵਾਪਸ 3; }"
+        " ਵਾਪਸ 42; }\n", encoding="utf-8")
+    run("build", regalloc, "--native", "-o", work / "native-regalloc-bin",
+        env=native_env)
+    execute(work / "native-regalloc-bin")
+    # Power-of-two divisors use bias-and-shift in both widths, and a
+    # compare directly feeding a branch jumps on the compare flags;
+    # the materialized Boolean must still serve later uses, and the
+    # i64 trapping divisors must still trap.
+    pow2_div = work / "native-pow2-div.nirmal"
+    pow2_div.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ n: ਪੂਰਨ੩੨ = -100003; "
+        "ਜਦਤੱਕ n <= 100003 { "
+        "ਜੇ (n / 2) * 2 + n % 2 != n { ਵਾਪਸ 1; } "
+        "ਜੇ (n / -8) * -8 + n % -8 != n { ਵਾਪਸ 2; } "
+        "ਜੇ (n / 65536) * 65536 + n % 65536 != n { ਵਾਪਸ 3; } "
+        "ਬਦਲ ਅ: ਪੂਰਨ੩੨ = n; ਬਦਲ ਕਦਮ: ਪੂਰਨ੩੨ = 0; "
+        "ਜਦਤੱਕ ਅ > 1 && ਕਦਮ < 500 { "
+        "ਜੇ ਅ % 2 == 0 { ਅ = ਅ / 2; } ਨਹੀਂਤਾਂ { ਅ = ਅ * 3 + 1; } "
+        "ਕਦਮ = ਕਦਮ + 1; } "
+        "ਬਦਲ ਵੱਡਾ: ਤਰਕ = n % 97 > 50; "
+        "ਜੇ ਵੱਡਾ { ਜੇ !ਵੱਡਾ { ਵਾਪਸ 4; } } "
+        "ਨਹੀਂਤਾਂ { ਜੇ ਵੱਡਾ { ਵਾਪਸ 5; } } "
+        "n = n + 9973; } "
+        "ਬਦਲ m: ਪੂਰਨ੩੨ = -2147483647 - 1; "
+        "ਜੇ (m / -1073741824) * -1073741824 + m % -1073741824 != m { ਵਾਪਸ 6; } "
+        "ਬਦਲ w: ਪੂਰਨ੬੪ = -9223372036854775807 - 1; "
+        "ਜੇ (w / 4611686018427387904) * 4611686018427387904 + "
+        "w % 4611686018427387904 != w { ਵਾਪਸ 7; } "
+        "ਜੇ w / (-9223372036854775807 - 1) != 1 || "
+        "w % (-9223372036854775807 - 1) != 0 { ਵਾਪਸ 8; } "
+        "ਬਦਲ v: ਪੂਰਨ੬੪ = -1000000007; "
+        "ਜੇ (v / -4294967296) * -4294967296 + v % -4294967296 != v { ਵਾਪਸ 9; } "
+        "ਵਾਪਸ 42; }\n", encoding="utf-8")
+    run("build", pow2_div, "--native", "-o", work / "native-pow2-div",
+        env=native_env)
+    execute(work / "native-pow2-div")
+    for name, body in (
+        ("div64-zero", "ਬਦਲ x: ਪੂਰਨ੬੪ = 5; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x / 0);"),
+        ("rem64-zero", "ਬਦਲ x: ਪੂਰਨ੬੪ = 5; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x % 0);"),
+        ("div64-min-neg-one",
+         "ਬਦਲ x: ਪੂਰਨ੬੪ = -9223372036854775807 - 1; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x / -1);"),
+        ("rem64-min-neg-one",
+         "ਬਦਲ x: ਪੂਰਨ੬੪ = -9223372036854775807 - 1; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x % -1);"),
+    ):
+        trap_source = work / f"native-{name}.nirmal"
+        trap_source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {body} }}\n", encoding="utf-8")
+        run("build", trap_source, "--native", "-o", work / f"native-{name}-bin",
+            env=native_env)
+        execute(work / f"native-{name}-bin", -signal.SIGILL)
+    # Compare-and-branch fusion: a comparison or checked-arithmetic
+    # overflow flag used only by the following branch is consumed
+    # directly from the flags. Every predicate, short-circuit
+    # combinations, a comparison value used twice (which must stay
+    # materialized), constant folding into a literal slot, and the
+    # overflow traps must keep their exact meaning.
+    fusion = work / "native-branch-fusion.nirmal"
+    fusion.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਕੁੱਲ: ਪੂਰਨ੩੨ = 0; "
+        "ਬਦਲ i: ਪੂਰਨ੩੨ = -5000; "
+        "ਜਦਤੱਕ i <= 5000 { "
+        "ਜੇ i == 123 { ਕੁੱਲ = ਕੁੱਲ + 1; } "
+        "ਜੇ i != 123 { ਕੁੱਲ = ਕੁੱਲ + 2; } "
+        "ਜੇ i < -123 { ਕੁੱਲ = ਕੁੱਲ + 3; } "
+        "ਜੇ i <= -123 { ਕੁੱਲ = ਕੁੱਲ + 4; } "
+        "ਜੇ i > 123 { ਕੁੱਲ = ਕੁੱਲ + 5; } "
+        "ਜੇ i >= 123 { ਕੁੱਲ = ਕੁੱਲ + 6; } "
+        "ਜੇ (i > 0 && i % 3 == 0) || (i < 0 && i % 5 == 0) "
+        "{ ਕੁੱਲ = ਕੁੱਲ + 7; } "
+        "ਰੱਖ ਵੱਡਾ: ਤਰਕ = i > 0; "
+        "ਜੇ ਵੱਡਾ { ਕੁੱਲ = ਕੁੱਲ + 8; } "
+        "ਜੇ ਵੱਡਾ { ਕੁੱਲ = ਕੁੱਲ + 9; } ਨਹੀਂਤਾਂ { ਕੁੱਲ = ਕੁੱਲ + 10; } "
+        "ਕੁੱਲ = ਕੁੱਲ + i / (6 + 7) + i % (90 + 7); "
+        "ਜੇ ਕੁੱਲ > 500 + 999999500 { ਕੁੱਲ = ਕੁੱਲ % (1000000 + 3); } "
+        "ਜੇ ਕੁੱਲ < -1000000000 { ਕੁੱਲ = ਕੁੱਲ % 1000003; } "
+        "i = i + 7; } "
+        "ਜੇ ਕੁੱਲ % 251 != 198 { ਵਾਪਸ 1; } "
+        "ਵਾਪਸ 42; }\n", encoding="utf-8")
+    run("build", fusion, "--native", "-o", work / "native-branch-fusion",
+        env=native_env)
+    execute(work / "native-branch-fusion")
+    for name, body in (
+        ("add-overflow", "ਬਦਲ x: ਪੂਰਨ੩੨ = 2147483647; ਵਾਪਸ x + 1;"),
+        ("sub-overflow", "ਬਦਲ x: ਪੂਰਨ੩੨ = -2147483647 - 1; ਵਾਪਸ x - 1;"),
+        ("mul-overflow", "ਬਦਲ x: ਪੂਰਨ੩੨ = 100000; ਵਾਪਸ x * x;"),
+        ("mul-range-overflow",
+         "ਬਦਲ x: ਪੂਰਨ੩੨ = 400000000; ਵਾਪਸ x * 7;"),
+    ):
+        trap_source = work / f"native-{name}.nirmal"
+        trap_source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {body} }}\n", encoding="utf-8")
+        run("build", trap_source, "--native", "-o", work / f"native-{name}-bin",
+            env=native_env)
+        execute(work / f"native-{name}-bin", -signal.SIGILL)
+
     # Keep both integer widths and two differently aligned storage objects
     # live across calls. The initial reads exercise loader zero-fill.
     storage_source = (
@@ -1891,6 +2054,60 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     compile("build", float_benchmark, float_reference, "-O2")
     execute(float_reference, 107)
     execute(float_native, 107)
+
+    # Float loop-carried XMM forwarding, deferred single-use temp
+    # stores and pooled constants must keep exact IEEE results across
+    # nested loops, continues, calls and NaN predicates.
+    float_loop_cases = (
+        (
+            "nested",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਦਸ਼ਮਲਵ੬੪ = 1.5; "
+            "ਬਦਲ y: ਦਸ਼ਮਲਵ੬੪ = 2.5; ਬਦਲ i: ਪੂਰਨ੩੨ = 0; "
+            "ਜਦਤੱਕ i < 200 { ਬਦਲ j: ਪੂਰਨ੩੨ = 0; "
+            "ਜਦਤੱਕ j < 500 { x = x * 1.00001 + y * 0.001; "
+            "y = y + x * 0.0001; ਜੇ x > 100.0 { x = x - 99.0; } "
+            "ਜੇ y > 100.0 { y = y - 99.0; } j = j + 1; } i = i + 1; } "
+            "ਵਾਪਸ (ਜਾਂਚਬਦਲੀ(x * 100.0) + ਜਾਂਚਬਦਲੀ(y * 100.0)) % 251; }\n",
+            53,
+        ),
+        (
+            "temp before if",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਦਸ਼ਮਲਵ੬੪ = 1.0; "
+            "ਬਦਲ i: ਪੂਰਨ੩੨ = 0; ਜਦਤੱਕ i < 100000 { "
+            "ਰੱਖ t: ਦਸ਼ਮਲਵ੬੪ = x * 1.0001 + 0.5; "
+            "ਜੇ i % 2 == 0 { x = t; } ਨਹੀਂਤਾਂ { x = t - 0.25; } "
+            "ਜੇ x > 1000.0 { x = x - 999.0; } i = i + 1; } "
+            "ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x * 100.0) % 251; }\n",
+            125,
+        ),
+        (
+            "call in loop",
+            "ਕੰਮ ਵਧਾਓ(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ n * 3 + 1; }\n"
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਦਸ਼ਮਲਵ੬੪ = 1.0; "
+            "ਬਦਲ i: ਪੂਰਨ੩੨ = 0; ਬਦਲ c: ਪੂਰਨ੩੨ = 1; "
+            "ਜਦਤੱਕ i < 50000 { ਰੱਖ t: ਦਸ਼ਮਲਵ੬੪ = x * 1.0001; "
+            "c = ਵਧਾਓ(c % 10007); x = t + 0.5; "
+            "ਜੇ x > 1000.0 { x = x - 999.0; } i = i + 1; } "
+            "ਵਾਪਸ (c + ਜਾਂਚਬਦਲੀ(x * 10.0)) % 251; }\n",
+            223,
+        ),
+        (
+            "nan predicates",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ z: ਦਸ਼ਮਲਵ੬੪ = 0.0; "
+            "ਰੱਖ nan = z / z; ਰੱਖ inf = 1.0 / z; ਬਦਲ c: ਪੂਰਨ੩੨ = 0; "
+            "ਜੇ nan == nan { c = c + 1; } ਜੇ nan != nan { c = c + 2; } "
+            "ਜੇ nan < 1.0 { c = c + 4; } ਜੇ nan > 1.0 { c = c + 8; } "
+            "ਜੇ inf > 1.0e308 { c = c + 64; } "
+            "ਜੇ inf - inf != inf - inf { c = c + 1; } ਵਾਪਸ c % 251; }\n",
+            67,
+        ),
+    )
+    for float_name, float_source, float_expected in float_loop_cases:
+        float_case = native_work / f"float loop {float_name}.nirmal"
+        float_case.write_text(float_source, encoding="utf-8")
+        float_binary = native_work / f"float loop {float_name}"
+        native_cli_run("build", float_case, "-o", float_binary)
+        execute(float_binary, float_expected)
 
     single_float = native_work / "binary32.nirmal"
     single_float.write_text(
@@ -3074,7 +3291,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     tail = large_ir[large_ir.index(b"define i32 @main("):]
     over_limit.write_bytes(
         b"%x=type{ptr,i32}\ndefine i32 @nirmal_entry() noredzone nounwind {\nentry:\n%v0=alloca i32\n"
-        + b"store i32 42,ptr %v0\n" * 130000 + b"ret i32 42\n}\n" + tail
+        + b"store i32 42,ptr %v0\n" * 200000 + b"ret i32 42\n}\n" + tail
     )
     refused = subprocess.run([native_backend, over_limit], env=native_env, capture_output=True, timeout=10)
     assert refused.returncode == 2 and not refused.stdout
