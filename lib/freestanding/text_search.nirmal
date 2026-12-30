@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: Apache-2.0
+// NIR-LIB-01 slice: freestanding text/byte search.
+// Allocation-free, no globals, no hosted IO: pure functions
+// over ਲਿਖਤ (byte-indexed, so indices are UTF-8 byte offsets,
+// not code points). Naive scan, O(n*m) worst case, bounded by
+// the input lengths; no tables, no allocator. Every function
+// is total: absent gives -1/ਝੂਠ/0 and invalid input gives the
+// documented explicit -2, never a trap or guessed match.
+// Complements PR #440 byte-slice single-byte find (fixed
+// buffer) and lib/core list search; this searches text itself.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਲਿਖਤਖੋਜ;
+
+// Match needle at exactly pos in hay? Caller bounds-checks.
+ਕੰਮ ਮੇਲਹੈ(hay: ਲਿਖਤ, pos: ਪੂਰਨ੩੨, needle: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ m = ਲੰਬਾਈ(needle);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < m {
+        ਜੇ ਬਾਈਟ(hay, pos + i) != ਬਾਈਟ(needle, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// First index >= start where needle occurs, else -1.
+// start < 0 is invalid (-2); start past the end is absent
+// (-1). Empty needle matches at start itself (start <=
+// length), the usual convention, so callers can iterate.
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਲੱਭੋਤੋਂ(hay: ਲਿਖਤ, needle: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ਲੰਬਾਈ(hay);
+    ਰੱਖ m = ਲੰਬਾਈ(needle);
+    ਜੇ start < 0 { ਵਾਪਸ -2; }
+    ਜੇ start > n { ਵਾਪਸ -1; }
+    ਜੇ m == 0 { ਵਾਪਸ start; }
+    ਜੇ m > n { ਵਾਪਸ -1; }
+    ਬਦਲ pos = start;
+    ਜਦਤੱਕ pos <= n - m {
+        ਜੇ ਮੇਲਹੈ(hay, pos, needle) { ਵਾਪਸ pos; }
+        pos = pos + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+// First occurrence index, else -1. Empty needle gives 0.
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਲੱਭੋ(hay: ਲਿਖਤ, needle: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਲਿਖਤਲੱਭੋਤੋਂ(hay, needle, 0);
+}
+
+// Last occurrence index, else -1. Empty needle gives the
+// length (matches after the last byte).
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਆਖਰੀਲੱਭੋ(hay: ਲਿਖਤ, needle: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ਲੰਬਾਈ(hay);
+    ਰੱਖ m = ਲੰਬਾਈ(needle);
+    ਜੇ m == 0 { ਵਾਪਸ n; }
+    ਜੇ m > n { ਵਾਪਸ -1; }
+    ਬਦਲ pos = n - m;
+    ਜਦਤੱਕ pos >= 0 {
+        ਜੇ ਮੇਲਹੈ(hay, pos, needle) { ਵਾਪਸ pos; }
+        pos = pos - 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+// True exactly when needle occurs; empty needle is ਸੱਚ.
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਵਿੱਚਹੈ(hay: ਲਿਖਤ, needle: ਲਿਖਤ) -> ਤਰਕ {
+    ਵਾਪਸ ਲਿਖਤਲੱਭੋ(hay, needle) >= 0;
+}
+
+// Prefix test; empty prefix is ਸੱਚ, longer prefix is ਝੂਠ.
+ਜਨਤਕ ਕੰਮ ਅਗੇਤਰਹੈ(hay: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(prefix) > ਲੰਬਾਈ(hay) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਮੇਲਹੈ(hay, 0, prefix);
+}
+
+// Suffix test; empty suffix is ਸੱਚ, longer suffix is ਝੂਠ.
+ਜਨਤਕ ਕੰਮ ਪਿਛੇਤਰਹੈ(hay: ਲਿਖਤ, suffix: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(hay);
+    ਰੱਖ m = ਲੰਬਾਈ(suffix);
+    ਜੇ m > n { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਮੇਲਹੈ(hay, n - m, suffix);
+}
+
+// Non-overlapping occurrence count, left to right.
+// Empty needle gives 0 explicitly (never an infinite loop
+// or a guessed n+1).
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਗਿਣਤੀ(hay: ਲਿਖਤ, needle: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ m = ਲੰਬਾਈ(needle);
+    ਜੇ m == 0 { ਵਾਪਸ 0; }
+    ਬਦਲ count = 0;
+    ਬਦਲ pos = ਲਿਖਤਲੱਭੋਤੋਂ(hay, needle, 0);
+    ਜਦਤੱਕ pos >= 0 {
+        count = count + 1;
+        pos = ਲਿਖਤਲੱਭੋਤੋਂ(hay, needle, pos + m);
+    }
+    ਵਾਪਸ count;
+}
+
+// First index of byte b (0..255), else -1; a byte value
+// outside 0..255 is invalid (-2), never masked.
+ਜਨਤਕ ਕੰਮ ਬਾਈਟਲੱਭੋ(hay: ਲਿਖਤ, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ b < 0 || b > 255 { ਵਾਪਸ -2; }
+    ਰੱਖ n = ਲੰਬਾਈ(hay);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜੇ ਬਾਈਟ(hay, i) == b { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+// Last index of byte b (0..255), else -1; invalid -2.
+ਜਨਤਕ ਕੰਮ ਬਾਈਟਆਖਰੀਲੱਭੋ(hay: ਲਿਖਤ, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ b < 0 || b > 255 { ਵਾਪਸ -2; }
+    ਬਦਲ i = ਲੰਬਾਈ(hay) - 1;
+    ਜਦਤੱਕ i >= 0 {
+        ਜੇ ਬਾਈਟ(hay, i) == b { ਵਾਪਸ i; }
+        i = i - 1;
+    }
+    ਵਾਪਸ -1;
+}
