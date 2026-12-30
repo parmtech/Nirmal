@@ -203,6 +203,124 @@ pub fn format_source(source: &str) -> String {
     }
 }
 
+/// Unified diff for `nirmal fmt --diff`: what `--check` would
+/// reject, line by line, with three lines of context. Hand-written
+/// LCS, zero dependency like the rest of the tooling. Very large
+/// inputs fall back to a one-line summary instead of an O(n·m)
+/// table — a diff is a courtesy, never a hang.
+pub fn unified_diff(old: &str, new: &str, label: &str) -> String {
+    if old == new {
+        return String::new();
+    }
+    let old_lines: Vec<&str> = old.lines().collect();
+    let new_lines: Vec<&str> = new.lines().collect();
+    if old_lines.len().saturating_mul(new_lines.len()) > 4_000_000 {
+        return format!(
+            "--- {label}\n+++ {label} (formatted)\n@@ file too large to diff line by line @@\n"
+        );
+    }
+    // LCS lengths, then backtrack into an edit script.
+    let (n, m) = (old_lines.len(), new_lines.len());
+    let mut lcs = vec![vec![0usize; m + 1]; n + 1];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            lcs[i][j] = if old_lines[i] == new_lines[j] {
+                lcs[i + 1][j + 1] + 1
+            } else {
+                lcs[i + 1][j].max(lcs[i][j + 1])
+            };
+        }
+    }
+    #[derive(Clone, Copy, PartialEq)]
+    enum Edit {
+        Keep(usize, usize),
+        Del(usize),
+        Add(usize),
+    }
+    let mut edits = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    while i < n && j < m {
+        if old_lines[i] == new_lines[j] {
+            edits.push(Edit::Keep(i, j));
+            i += 1;
+            j += 1;
+        } else if lcs[i + 1][j] >= lcs[i][j + 1] {
+            edits.push(Edit::Del(i));
+            i += 1;
+        } else {
+            edits.push(Edit::Add(j));
+            j += 1;
+        }
+    }
+    while i < n {
+        edits.push(Edit::Del(i));
+        i += 1;
+    }
+    while j < m {
+        edits.push(Edit::Add(j));
+        j += 1;
+    }
+    // Group into hunks with 3 context lines; merge overlapping ones.
+    const CONTEXT: usize = 3;
+    let changed: Vec<usize> = edits
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| !matches!(e, Edit::Keep(..)))
+        .map(|(idx, _)| idx)
+        .collect();
+    if changed.is_empty() {
+        // Only a trailing-newline difference: lines() hides it.
+        return format!("--- {label}\n+++ {label} (formatted)\n@@ trailing newline @@\n");
+    }
+    let mut hunks: Vec<(usize, usize)> = Vec::new();
+    for &idx in &changed {
+        let start = idx.saturating_sub(CONTEXT);
+        let end = (idx + CONTEXT + 1).min(edits.len());
+        match hunks.last_mut() {
+            Some((_, last_end)) if start <= *last_end => *last_end = end.max(*last_end),
+            _ => hunks.push((start, end)),
+        }
+    }
+    let mut out = format!("--- {label}\n+++ {label} (formatted)\n");
+    for (start, end) in hunks {
+        let old_start = edits[start..end]
+            .iter()
+            .filter_map(|e| match e {
+                Edit::Keep(o, _) | Edit::Del(o) => Some(o + 1),
+                Edit::Add(_) => None,
+            })
+            .next()
+            .unwrap_or(1);
+        let new_start = edits[start..end]
+            .iter()
+            .filter_map(|e| match e {
+                Edit::Keep(_, w) | Edit::Add(w) => Some(w + 1),
+                Edit::Del(_) => None,
+            })
+            .next()
+            .unwrap_or(1);
+        let old_count = edits[start..end]
+            .iter()
+            .filter(|e| !matches!(e, Edit::Add(_)))
+            .count();
+        let new_count = edits[start..end]
+            .iter()
+            .filter(|e| !matches!(e, Edit::Del(_)))
+            .count();
+        out.push_str(&format!(
+            "@@ -{old_start},{old_count} +{new_start},{new_count} @@\n"
+        ));
+        for edit in &edits[start..end] {
+            match edit {
+                Edit::Keep(o, _) => out.push_str(&format!(" {}\n", old_lines[*o])),
+                Edit::Del(o) => out.push_str(&format!("-{}\n", old_lines[*o])),
+                Edit::Add(w) => out.push_str(&format!("+{}\n", new_lines[*w])),
+            }
+        }
+    }
+    out
+}
+
 /// Slice 1: whitespace normalization only.
 fn normalize_whitespace(source: &str) -> String {
     if source.is_empty() {
@@ -1624,7 +1742,23 @@ fn space_before(
 
 #[cfg(test)]
 mod tests {
-    use super::format_source;
+    use super::{format_source, unified_diff};
+
+    #[test]
+    fn unified_diff_shows_changed_lines_with_context() {
+        let old = "a\nb\nc\nd\ne\nf\ng\n";
+        let new = "a\nb\nc\nD\ne\nf\ng\n";
+        assert_eq!(
+            unified_diff(old, new, "x.nirmal"),
+            "--- x.nirmal\n+++ x.nirmal (formatted)\n@@ -1,7 +1,7 @@\n a\n b\n c\n-d\n+D\n e\n f\n g\n"
+        );
+        assert_eq!(unified_diff(old, old, "x.nirmal"), "");
+        // Insertion at the end, context clipped.
+        assert_eq!(
+            unified_diff("a\n", "a\nb\n", "x.nirmal"),
+            "--- x.nirmal\n+++ x.nirmal (formatted)\n@@ -1,1 +1,2 @@\n a\n+b\n"
+        );
+    }
 
     #[test]
     fn normalizes_whitespace_idempotently() {

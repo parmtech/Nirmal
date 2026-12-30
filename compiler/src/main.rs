@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Offline driver. Only native object generation and linking require Clang.
 use nirmal::diagnostic::Diagnostic;
-use nirmal::{check, fmt, llvm, lsp, modules, normalize_name, parser, pkg};
+use nirmal::diagnostic::format_warning;
+use nirmal::{check, fmt, lint, llvm, lsp, modules, normalize_name, parser, pkg};
 use std::env;
 use std::fs;
 use std::io::{self, Read, Write};
@@ -12,7 +13,8 @@ use nirmal::diagnostic::{byte_position, locate, punjabi_diagnostic, render_caret
 
 const USAGE: &str = "Nirmal • ਨਿਰਮਲ
   nirmal check INPUT...
-  nirmal fmt [--check] INPUT...
+  nirmal fmt [--check] [--diff] INPUT...
+  nirmal lint INPUT... [--entry NAME]
   nirmal lsp
   nirmal new DIR
   nirmal pkg check [DIR]
@@ -33,6 +35,10 @@ build defaults to ਮੁੱਖ. Native builds use clang or NIRMAL_CLANG;
 emit-ir writes unoptimized LLVM IR to stdout unless given -o.
 lsp speaks stdio JSON-RPC, with diagnostics, hover, definition and completion.
 new scaffolds a package (nirmal.toml, src/main.nirmal, .gitignore);
+fmt --check fails if a file is not formatted; --diff also prints
+the unified diff (and never writes). lint prints W001-W004 warnings
+(unused local/function, self-comparison, self-assignment) and
+fails if any warning is found.
 pkg check validates the manifest, resolves local path dependencies
 offline (no registry, no network) and writes nirmal.lock.
 pkg build verifies nirmal.lock (a stale lock fails closed; run
@@ -68,6 +74,7 @@ define i32 @main(i32 %argc, ptr %argv) nounwind {
 enum Action {
     Check,
     Fmt,
+    Lint,
     Lsp,
     New,
     Pkg,
@@ -91,6 +98,7 @@ struct Options {
     exports: Vec<(String, String)>,
     single_core: bool,
     fmt_check: bool,
+    fmt_diff: bool,
     fma_contract: bool,
     float_reassoc: bool,
     optimization: &'static str,
@@ -158,6 +166,7 @@ fn options() -> Result<Option<Options>, String> {
         }
         Some("check") => Action::Check,
         Some("fmt") => Action::Fmt,
+        Some("lint") => Action::Lint,
         Some("lsp") => Action::Lsp,
         Some("new") => Action::New,
         Some("pkg") => Action::Pkg,
@@ -185,6 +194,7 @@ fn options() -> Result<Option<Options>, String> {
                 exports: Vec::new(),
                 single_core: false,
                 fmt_check: false,
+                fmt_diff: false,
                 fma_contract: false,
                 float_reassoc: false,
                 optimization: "-O0",
@@ -246,6 +256,7 @@ fn options() -> Result<Option<Options>, String> {
             exports: Vec::new(),
             single_core: false,
             fmt_check: false,
+                fmt_diff: false,
             fma_contract: false,
             float_reassoc: false,
             optimization: opt.unwrap_or("-O0"),
@@ -270,6 +281,7 @@ fn options() -> Result<Option<Options>, String> {
             exports: Vec::new(),
             single_core: false,
             fmt_check: false,
+                fmt_diff: false,
             fma_contract: false,
             float_reassoc: false,
             optimization: "-O0",
@@ -280,13 +292,27 @@ fn options() -> Result<Option<Options>, String> {
             run_args: Vec::new(),
         }));
     }
-    let mut inputs = vec![PathBuf::from(args.next().ok_or("missing input file")?)];
+    // `nirmal fmt --check|--diff INPUT...`: the documented flag-first
+    // order must work, not just INPUT-first.
+    let mut fmt_check = false;
+    let mut fmt_diff = false;
+    let mut first = args.next().ok_or("missing input file")?;
+    if action == Action::Fmt {
+        loop {
+            match first.to_str() {
+                Some("--check") if !fmt_check => fmt_check = true,
+                Some("--diff") if !fmt_diff => fmt_diff = true,
+                _ => break,
+            }
+            first = args.next().ok_or("missing input file")?;
+        }
+    }
+    let mut inputs = vec![PathBuf::from(first)];
     let native = matches!(action, Action::Object | Action::Build);
     let mut output = None;
     let mut entry = None;
     let mut exports = Vec::new();
     let mut single_core = false;
-    let mut fmt_check = false;
     let mut fma_contract = false;
     let mut float_reassoc = false;
     let mut opt = None;
@@ -315,6 +341,7 @@ fn options() -> Result<Option<Options>, String> {
             }
             Some("--single-core") if !single_core => single_core = true,
             Some("--check") if action == Action::Fmt && !fmt_check => fmt_check = true,
+            Some("--diff") if action == Action::Fmt && !fmt_diff => fmt_diff = true,
             // Opt-in: a*b+c rounding ik vaari (llvm.fma). Default
             // exact IEEE mul+add; --target-feature fma naal varton.
             Some("--fma-contract") if !fma_contract && action != Action::Check => {
@@ -374,6 +401,7 @@ fn options() -> Result<Option<Options>, String> {
         exports,
         single_core,
         fmt_check,
+        fmt_diff,
         fma_contract,
         float_reassoc,
         optimization: opt.unwrap_or("-O0"),
@@ -666,6 +694,7 @@ fn compile(opts: &Options) -> Result<ExitCode, String> {
             exports: Vec::new(),
             single_core: false,
             fmt_check: false,
+                fmt_diff: false,
             fma_contract: false,
             float_reassoc: false,
             optimization: opts.optimization,
@@ -703,7 +732,13 @@ fn compile(opts: &Options) -> Result<ExitCode, String> {
                 .map_err(|e| format!("invalid UTF-8 at byte {}", e.valid_up_to()))?;
             let formatted = fmt::format_source(source);
             if formatted != source {
-                if opts.fmt_check {
+                if opts.fmt_diff {
+                    print!(
+                        "{}",
+                        fmt::unified_diff(source, &formatted, &input.display().to_string())
+                    );
+                }
+                if opts.fmt_check || opts.fmt_diff {
                     dirty.push(input.display().to_string());
                 } else {
                     write_formatted(input, &bytes, &formatted)?;
@@ -713,7 +748,68 @@ fn compile(opts: &Options) -> Result<ExitCode, String> {
         if dirty.is_empty() {
             return Ok(ExitCode::SUCCESS);
         }
-        return Err(format!("fmt --check: not formatted: {}", dirty.join(", ")));
+        return Err(format!("fmt: not formatted: {}", dirty.join(", ")));
+    }
+    if opts.action == Action::Lint {
+        // Linter slice 1: check first (a broken program gets the
+        // error, not warnings about broken code), then warn.
+        // W004 (dead private function) only when one file with no
+        // imports is the whole program; otherwise a sibling file
+        // could call it and the warning would be a false positive.
+        let mut sources = Vec::new();
+        let mut parsed = Vec::new();
+        for input in &opts.inputs {
+            let bytes = fs::read(input).map_err(|e| e.to_string())?;
+            let source = std::str::from_utf8(&bytes)
+                .map_err(|e| format!("invalid UTF-8 at byte {}", e.valid_up_to()))?
+                .to_owned();
+            parsed.push(parser::parse_module(&source)?);
+            sources.push(source);
+        }
+        let whole_program = parsed.len() == 1
+            && parsed[0].imports.is_empty()
+            && parsed[0].name.is_none()
+            && !parsed[0].qualified_uses;
+        let checked = if whole_program {
+            parsed[0].clone()
+        } else {
+            modules::link(parsed.clone())?
+        };
+        if !checked.storage.is_empty()
+            && !opts.single_core
+            && !check::module_is_threaded(&checked.functions)
+        {
+            return Err("shared storage requires --single-core and serialized calls".into());
+        }
+        check::check_module(
+            &checked.functions,
+            &checked.storage,
+            &checked.structs,
+            &checked.enums,
+        )?;
+        let mut warnings = 0usize;
+        for (input, (source, module)) in opts.inputs.iter().zip(sources.iter().zip(&parsed)) {
+            for warning in lint::lint_module(module, source, whole_program, opts.entry.as_deref()) {
+                warnings += 1;
+                eprint!(
+                    "{}",
+                    format_warning(
+                        input,
+                        source,
+                        warning.code,
+                        warning.byte,
+                        &warning.message,
+                        warning.hint,
+                    )
+                );
+            }
+        }
+        if warnings == 0 {
+            eprintln!("lint: ਸਾਫ਼ (no warnings)");
+            return Ok(ExitCode::SUCCESS);
+        }
+        eprintln!("lint: {warnings} ਚੇਤਾਵਨੀ (warnings)");
+        return Ok(ExitCode::FAILURE);
     }
     let mut parsed = Vec::new();
     for input in &opts.inputs {
@@ -932,11 +1028,11 @@ mod tests {
     #[test]
     fn diagnostic_corpus_covers_every_documented_code() {
         // Phase 2 diagnostics corpus: every stable code in
-        // docs/DIAGNOSTICS.md (E001-E004, E101-E118) must be
+        // docs/DIAGNOSTICS.md (E001-E004, E101-E119) must be
         // reachable from a representative compiler message and
         // carry a Punjabi hint. A code that no message can reach,
         // or a hint that disappears, fails here — never silently.
-        let corpus: [(&str, &str); 22] = [
+        let corpus: [(&str, &str); 23] = [
             ("unsupported character at byte 1", "E001"),
             ("mixed numeral scripts at byte 1", "E002"),
             ("unterminated text at byte 1", "E003"),
@@ -959,6 +1055,7 @@ mod tests {
             ("invalid text escape at byte 4", "E116"),
             ("unknown atomic order", "E117"),
             ("needs a target type from context; never guessed", "E118"),
+            ("unreachable statement at byte 1", "E119"),
         ];
         let mut seen = std::collections::BTreeSet::new();
         for (error, code) in corpus {
@@ -971,7 +1068,7 @@ mod tests {
             );
             assert!(seen.insert(code), "duplicate corpus code {code}");
         }
-        assert_eq!(seen.len(), 22);
+        assert_eq!(seen.len(), 23);
     }
 
     #[test]

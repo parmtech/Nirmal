@@ -70,7 +70,7 @@
 //! An unknown request method gets `-32601`; unknown
 //! notifications (e.g. `$/cancelRequest`) are ignored, per LSP.
 use crate::diagnostic::{is_combining, Diagnostic};
-use crate::{check, lex, modules, normalize_name, parser, Kind, Token};
+use crate::{check, lex, lint, modules, normalize_name, parser, Kind, Token};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{BufRead, Read, Write};
@@ -525,9 +525,49 @@ fn diagnostic_json(source: &str, error: &str) -> Json {
     obj(pairs)
 }
 
+fn warning_json(source: &str, warning: &lint::Lint) -> Json {
+    let (line, start, end) = span(source, warning.byte);
+    obj(vec![
+        (
+            "range",
+            obj(vec![
+                (
+                    "start",
+                    obj(vec![("line", count(line)), ("character", count(start))]),
+                ),
+                (
+                    "end",
+                    obj(vec![("line", count(line)), ("character", count(end))]),
+                ),
+            ]),
+        ),
+        // Severity 2 = Warning: lint findings never block a build.
+        ("severity", count(2)),
+        ("code", text(warning.code)),
+        ("source", text("nirmal-lint")),
+        (
+            "message",
+            text(&format!(
+                "ਚੇਤਾਵਨੀ[{}]: {}\nਸੁਝਾਅ: {}",
+                warning.code, warning.message, warning.hint
+            )),
+        ),
+    ])
+}
+
 fn publish(uri: &str, source: &str) -> String {
+    // A document that checks clean still gets lint warnings
+    // (W001-W003; W004 needs the whole program, which one open
+    // document cannot prove). A broken document gets the error
+    // only, never warnings about broken code.
     let diagnostics = match check_source(source) {
-        Ok(()) => Vec::new(),
+        Ok(()) => match parser::parse_module(source) {
+            Ok(module) => lint::lint_module(&module, source, false, None)
+                .iter()
+                .map(|warning| warning_json(source, warning))
+                .collect(),
+            Err(_) => Vec::new(),
+        },
         Err(error) => vec![diagnostic_json(source, &error)],
     };
     obj(vec![
@@ -3901,6 +3941,26 @@ mod tests {
         assert_eq!(reply.get("result"), Some(&Json::Null));
         assert!(server.handle(&notify("exit", Json::Null)).is_empty());
         assert!(server.exited && server.shutdown);
+    }
+
+    #[test]
+    fn lint_warnings_publish_as_severity_two() {
+        // Clean-checking document with an unused local: one W001
+        // warning, severity 2, never an error.
+        let mut server = initialized();
+        let source = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ x = 1;\n    ਵਾਪਸ 42;\n}\n";
+        let message = open(&mut server, "file:///lint.nirmal", source);
+        let diagnostics = diagnostics_of(&message);
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(num(diagnostics[0].get("severity")), "2");
+        assert_eq!(
+            diagnostics[0].get("code").and_then(|v| v.as_str()),
+            Some("W001")
+        );
+        assert_eq!(
+            diagnostics[0].get("source").and_then(|v| v.as_str()),
+            Some("nirmal-lint")
+        );
     }
 
     #[test]

@@ -56,12 +56,26 @@ sum42.nirmal:3:14: ਗ਼ਲਤੀ[E103]: 'ਨਤੀਜਾ' ਬਦਲਿਆ ਨ�
 | E116 | likhat/akhar roop galat | `invalid text escape`, `empty char literal`, `expected a digit` |
 | E117 | surakhya niyam tuttya | `prohibited in safe code`, `unsynchronized`, `unknown atomic order` |
 | E118 | kism/matalab saaf chahida, andaza nahi | `needs a target type from context`, `never guessed` |
+| E119 | ਵਾਪਸ/ਰੋਕ/ਜਾਰੀ to baad unreachable code | `unreachable statement` |
 
 Phase 2 corpus gate (2026-12-19): `diagnostic_corpus_covers_every_documented_code`
 test (`compiler/src/main.rs`) proves har documented code (E001–E004,
-E101–E118, kul 22) ik representative compiler message ton reachable hai
+E101–E119, kul 23) ik representative compiler message ton reachable hai
 te Punjabi ਸੁਝਾਅ hint naal hai. Code reachable na hove ja hint ghayab
 hove taan CI fail — chup-chaap nahi.
+
+## Warning codes (lint, `nirmal lint` + LSP severity 2)
+
+| Code | Matlab |
+| --- | --- |
+| W001 | local banaya par vartya nahi (`_` prefix = jaan-bujh ke) |
+| W002 | self-comparison `x < x` / `x > x` (hamesha jhooth; `x == x` NaN test hai, lint nahi) |
+| W003 | self-assignment `x = x` |
+| W004 | private function kade call nahi hunda (sirf single-file poora program) |
+
+Warning format error wala hi hai: `file:line:col: ਚੇਤਾਵਨੀ[W001]: ...`
++ caret + `ਸੁਝਾਅ:`. E106 unknown-name error vich did-you-mean sujhaav
+vi aunda hai jadon known naan nehde hove; nehde na hove taan guess nahi.
 
 Nava error = nava code + Punjabi wajah + sujhaav + fixture test.
 Code ik vaar ban gaya taan matlab nahi badalda; docs/LSP usi code
