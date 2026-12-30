@@ -522,6 +522,11 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     run("link", closure_obj, "-o", closure_linked, env=native_env)
     execute(closure_linked, 42)
     for name, source_text in (
+        ("float-param",
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; "
+         "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਦਸ਼ਮਲਵ੬੪) -> ਪੂਰਨ੩੨ = "
+         "ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਦਸ਼ਮਲਵ੬੪) -> ਪੂਰਨ੩੨ "
+         "{ ਜੇ y == 22.0 { ਵਾਪਸ x + 22; } ਵਾਪਸ 1; }; ਵਾਪਸ c(22.0); }\n"),
         ("five-params",
          "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 37; "
          "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = "
@@ -595,8 +600,8 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         assert execute(native, 42).stdout == execute(reference, 42).stdout
 
     # Shapes outside the native closure subset fail closed with no
-    # output published: a plain function pointer (not a pair), a
-    # public worker address, and a float-parameter closure.
+    # output published: a plain function pointer (not a pair)
+    # and a public worker address.
     for name, source in (
         ("fnptr", None),
         ("public-worker",
@@ -604,11 +609,6 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
          "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { "
          "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜੋ, 20); "
          "ਵਾਪਸ c(22); }\n"),
-        ("float-param",
-         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; "
-         "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਦਸ਼ਮਲਵ੬੪) -> ਪੂਰਨ੩੨ = "
-         "ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਦਸ਼ਮਲਵ੬੪) -> ਪੂਰਨ੩੨ "
-         "{ ਜੇ y == 22.0 { ਵਾਪਸ x + 22; } ਵਾਪਸ 1; }; ਵਾਪਸ c(22.0); }\n"),
     ):
         if source is None:
             source = root / "compiler/tests/fixtures/fnptr.nirmal"
@@ -779,12 +779,12 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
                              cwd=work, env=native_env, capture_output=True, timeout=10)
     assert refused.returncode == 2 and refused.stdout == b""
 
-    unsupported = good
-    compile("check", unsupported)
-    rejected_output = work / "native-unsupported"
-    rejected = run("build", unsupported, "--native", "-o", rejected_output, ok=False)
-    assert b"native backend does not support this IR" in rejected.stderr
-    assert not rejected_output.exists()
+    # Hosted writes now have native runtime support. Exercise the real
+    # output bytes, including the newline, and keep unknown imports rejected.
+    hosted_output = work / "native-hosted-output"
+    run("build", good, "--native", "-o", hosted_output, env=native_env)
+    assert execute(hosted_output, 42).stdout == "ਸਤਿ\n".encode()
+    assert b"INTERP" not in subprocess.check_output(["readelf", "-l", hosted_output])
 
     # The private IR reader must reject a false arm that reads an SSA value
     # defined only on the true arm, and must publish no partial ELF.

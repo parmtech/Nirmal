@@ -9999,7 +9999,6 @@
 // A hosted declare line naming a runtime helper, exactly as the
 // emitter bundles them after the hosted main tail.
 ਕੰਮ hosted_declare_at(ir: ਲਿਖਤ, at: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਜੇ !hosted_needed[0] { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ end = find_byte(ir, at, 10);
     ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
     ਜੇ !begins(line, "declare ") { ਵਾਪਸ ਝੂਠ; }
@@ -10145,17 +10144,16 @@
         at = read_literal(ir, at);
         ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
     }
-    // Hosted helpers are needed when the IR declares or calls them;
-    // append their BSS state block after user storage.
-    hosted_needed[0] = contains_text(ir, "@nirmal_");
-    ਜੇ !hosted_needed[0] {
-        hosted_needed[0] = contains_text(ir, "@pthread_");
-    }
-    ਜੇ !hosted_needed[0] {
-        hosted_needed[0] = contains_text(ir, "@malloc(");
-    }
-    ਜੇ !hosted_needed[0] {
-        hosted_needed[0] = contains_text(ir, "@free(");
+    // Every executable has @nirmal_entry and the weak set_args stub.
+    // Only actual runtime declarations need the hosted code and BSS.
+    // Start after literals so user text cannot select the runtime.
+    hosted_needed[0] = ਝੂਠ;
+    ਬਦਲ scan = at;
+    ਜਦਤੱਕ scan < ਲੰਬਾਈ(ir) && !hosted_needed[0] {
+        ਜੇ ਬਾਈਟ(ir, scan) == 100 && ਟੁਕੜਾ(ir, scan, 8) == "declare " {
+            hosted_needed[0] = hosted_declare_at(ir, scan);
+        }
+        scan = find_byte(ir, scan, 10) + 1;
     }
     ਜੇ hosted_needed[0] {
         runtime_base[0] = ((storage_size[0] + 7) / 8) * 8;
