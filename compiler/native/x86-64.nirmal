@@ -73,6 +73,20 @@
 // this backend has no pair result kind, so such IR fails closed.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_params: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ function_result: [ਪੂਰਨ੩੨; 1024];
+// Public (ਜਨਤਕ) functions are named @pub<hash> in one module and
+// @pub<hash>m<module-hash> across modules, so they cannot use the
+// numeric @f<id> table above. A pre-scan registers every public
+// definition by name before any body is compiled, which lets a
+// call site resolve a callee defined later in the same IR (the
+// entry function is emitted first and calls public library code).
+// Call targets encode a public callee as 1024 + table index.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ public_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ public_at: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ public_length: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ public_offset: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ public_params: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ public_result: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ public_defined: [ਤਰਕ; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_site: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_target: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_params: [ਪੂਰਨ੩੨; 16384];
@@ -389,6 +403,35 @@
     ਵਾਪਸ -1;
 }
 
+// The emitter prints a public name as pub<hash> within one module
+// and pub<hash>m<module-hash> across modules. Each hash is the
+// emitter's bounded name hash, at most 33000321, printed without
+// leading zeros; anything else is not a public definition name.
+ਕੰਮ public_name_valid(name: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ length = ਲੰਬਾਈ(name);
+    ਜੇ length < 4 || length > 20 || ਟੁਕੜਾ(name, 0, 3) != "pub" {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ split = 3;
+    ਜਦਤੱਕ split < length && ਬਾਈਟ(name, split) != 109 {
+        split = split + 1;
+    }
+    ਜੇ storage_decimal(name, 3, split, 33000321) < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ split == length { ਵਾਪਸ ਸੱਚ; }
+    ਵਾਪਸ storage_decimal(name, split + 1, length, 33000321) >= 0;
+}
+
+ਕੰਮ find_public(ir: ਲਿਖਤ, name: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < public_count[0] {
+        ਜੇ ਟੁਕੜਾ(ir, public_at[i], public_length[i]) == name {
+            ਵਾਪਸ i;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
 ਕੰਮ call_stack_words(rhs: ਲਿਖਤ, start: ਪੂਰਨ੩੨, closing: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ at = start;
     ਬਦਲ registers = 0;
@@ -528,7 +571,14 @@
         ਜੇ !external {
             ਜੇ name == "h1" { builtin = 1; target = 0; }
             ਨਹੀਂਤਾਂ ਜੇ name == "h5" { builtin = 2; target = 0; }
-            ਨਹੀਂਤਾਂ {
+            ਨਹੀਂਤਾਂ ਜੇ public_name_valid(name) {
+                // A public callee defined in this IR: same machine
+                // ABI as an internal @f<id> callee, patched once
+                // every definition has been compiled.
+                ਰੱਖ index = find_public(ir, name);
+                ਜੇ index < 0 { ਵਾਪਸ ਝੂਠ; }
+                target = 1024 + index;
+            } ਨਹੀਂਤਾਂ {
                 ਜੇ ਬਾਈਟ(rhs, start + 1) != 102 { ਵਾਪਸ ਝੂਠ; }
                 target = storage_decimal(rhs, start + 2, opening, 1023);
             }
@@ -2350,6 +2400,13 @@
             ਜੇ (builtin == 1 && (args != 67 || result != 4)) ||
                 (builtin == 2 && (args != 578 || result != 0)) { ਵਾਪਸ ਝੂਠ; }
             patch_displacement(call_site[i], text_builtin_offset[builtin]);
+        } ਨਹੀਂਤਾਂ ਜੇ !call_external[i] && target >= 1024 {
+            ਰੱਖ index = target - 1024;
+            ਜੇ !public_defined[index] || public_params[index] != call_params[i] ||
+                public_result[index] != call_result[i] {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            patch_displacement(call_site[i], public_offset[index]);
         } ਨਹੀਂਤਾਂ ਜੇ !call_external[i] {
             ਜੇ !function_defined[target] || function_params[target] != call_params[i] ||
                 function_result[target] != call_result[i] {
@@ -3593,12 +3650,19 @@
         at = read_literal(ir, at);
         ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
     }
+    ਜੇ !prescan_public(ir, at) { ਵਾਪਸ ਝੂਠ; }
     has_helpers[0] = contains_helpers(ir, at);
+    ਜੇ public_count[0] > 0 { has_helpers[0] = ਸੱਚ; }
     ਬਦਲ entry_seen = ਝੂਠ;
     ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
         ਰੱਖ kind = helper_kind(ir, at);
+        ਰੱਖ public_kind = public_define_kind(ir, at);
         ਜੇ kind >= 0 {
             at = compile_helper(ir, at + ਲੰਬਾਈ(helper_prefix(kind)), kind);
+        } ਨਹੀਂਤਾਂ ਜੇ public_kind >= 0 {
+            // A non-entry public function in an executable: compile
+            // it like a helper; its export record is unused here.
+            at = read_public_function(ir, at, public_kind, ਝੂਠ);
         } ਨਹੀਂਤਾਂ ਜੇ !entry_seen && ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(entry)) == entry {
             entry_seen = ਸੱਚ;
             at = compile_entry(ir, at + ਲੰਬਾਈ(entry), has_helpers[0], ਝੂਠ);
@@ -3666,6 +3730,23 @@
     ਵਾਪਸ -1;
 }
 
+// Result kind of a public definition at this line, or -1 when the
+// line is not one. The entry and hosted-main definitions share
+// the define shape but are not public names, so they stay with
+// their own exact-match handling in the callers.
+ਕੰਮ public_define_kind(ir: ਲਿਖਤ, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ result = public_result_kind(ir, at);
+    ਜੇ result < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ prefix = 12;
+    ਜੇ result == 2 || result == 4 { prefix = 11; }
+    ਜੇ result == 3 { prefix = 13; }
+    ਰੱਖ opening = find_byte(ir, at + prefix, 40);
+    ਜੇ !public_name_valid(ਟੁਕੜਾ(ir, at + prefix, opening - at - prefix)) {
+        ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ result;
+}
+
 ਕੰਮ emitter_runtime_symbol(name: ਲਿਖਤ) -> ਲਿਖਤ {
     ਜੇ name == "pub7159482" { ਵਾਪਸ "nirmal_argc"; }
     ਜੇ name == "pub7216972" { ਵਾਪਸ "nirmal_arg"; }
@@ -3673,6 +3754,40 @@
     ਜੇ name == "pub26664926" { ਵਾਪਸ "nirmal_read_file"; }
     ਜੇ name == "pub7756057" { ਵਾਪਸ "nirmal_read"; }
     ਵਾਪਸ name;
+}
+
+// Register every public definition name in the IR before bodies
+// are compiled, so forward calls (entry first, library after)
+// resolve. Only a line-start define with a valid public name is
+// registered; the definition itself is still fully validated by
+// read_public_function when the main scan reaches it, and a
+// registered name that is never compiled fails in patch_calls.
+ਕੰਮ prescan_public(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ at = start;
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
+        ਰੱਖ result = public_result_kind(ir, at);
+        ਜੇ result >= 0 {
+            ਬਦਲ prefix = 12;
+            ਜੇ result == 2 || result == 4 { prefix = 11; }
+            ਜੇ result == 3 { prefix = 13; }
+            ਰੱਖ name_at = at + prefix;
+            ਰੱਖ opening = find_byte(ir, name_at, 40);
+            ਰੱਖ name = ਟੁਕੜਾ(ir, name_at, opening - name_at);
+            ਜੇ public_name_valid(name) {
+                ਜੇ public_count[0] >= 1024 || find_public(ir, name) >= 0 {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+                ਰੱਖ index = public_count[0];
+                public_at[index] = name_at;
+                public_length[index] = ਲੰਬਾਈ(name);
+                public_result[index] = result;
+                public_defined[index] = ਝੂਠ;
+                public_count[0] = index + 1;
+            }
+        }
+        at = find_byte(ir, at, 10) + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
 }
 
 ਕੰਮ read_public_function(ir: ਲਿਖਤ, at: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨,
@@ -3715,8 +3830,9 @@
             sig_tail9 != ",ptr %p2)" { sig_ok = ਝੂਠ; }
         ਜੇ sig_ok == ਝੂਠ || find_import(ir, alias) >= 0 { ਵਾਪਸ -1; }
     }
-    ਜੇ index == 1024 || ਲੰਬਾਈ(name) > 11 || ਟੁਕੜਾ(name, 0, 3) != "pub" ||
-        storage_decimal(name, 3, ਲੰਬਾਈ(name), 33000321) < 0 ||
+    ਰੱਖ public_index = find_public(ir, name);
+    ਜੇ index == 1024 || !public_name_valid(name) || public_index < 0 ||
+        public_defined[public_index] || public_result[public_index] != result ||
         find_import(ir, name) >= 0 || ਟੁਕੜਾ(ir, closing, ਲੰਬਾਈ(suffix)) != suffix {
         ਵਾਪਸ -1;
     }
@@ -3730,9 +3846,13 @@
     return_kind[0] = result;
     ਰੱਖ start = code_length[0];
     begin_frame();
-    ਜੇ compile_function_parameters(ir, opening, closing, ਸੱਚ) < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ types = compile_function_parameters(ir, opening, closing, ਸੱਚ);
+    ਜੇ types < 0 { ਵਾਪਸ -1; }
     ਰੱਖ end = translate_body(ir, closing + ਲੰਬਾਈ(suffix));
     ਜੇ end < 0 { ਵਾਪਸ -1; }
+    public_defined[public_index] = ਸੱਚ;
+    public_offset[public_index] = start;
+    public_params[public_index] = types;
     export_at[index] = name_at;
     export_length[index] = ਲੰਬਾਈ(name);
     export_offset[index] = start;
@@ -3851,7 +3971,7 @@
         at = read_literal(ir, at);
         ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
     }
-    ਜੇ !read_imports(ir, at) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !read_imports(ir, at) || !prescan_public(ir, at) { ਵਾਪਸ ਝੂਠ; }
     ਜੇ (with_entry || driver_library) && find_import(ir, object_entry_name(mode)) >= 0 {
         ਵਾਪਸ ਝੂਠ;
     }
@@ -3862,7 +3982,10 @@
     ਜਦਤੱਕ declarations {
         ਰੱਖ kind = helper_kind(ir, at);
         ਬਦਲ public_kind = -1;
-        ਜੇ driver_library && kind < 0 { public_kind = public_result_kind(ir, at); }
+        // Public definitions are global symbols in every object
+        // mode, not only driver libraries: an entry object that
+        // calls across modules defines them beside the entry.
+        ਜੇ kind < 0 { public_kind = public_define_kind(ir, at); }
         ਜੇ kind >= 0 {
             at = compile_helper(ir, at + ਲੰਬਾਈ(helper_prefix(kind)), kind);
             ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
@@ -3886,10 +4009,14 @@
         ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
     }
     ਜੇ (with_entry && !entry_seen) || (!with_entry && export_count[0] == 0) { ਵਾਪਸ ਝੂਠ; }
-    ਜੇ entry_seen && export_count[0] == 0 {
+    ਜੇ entry_seen {
+        // With --export wrappers the emitter omits the hosted
+        // main tail; with public definitions beside the entry it
+        // is present and must be consumed, not compiled.
         ਰੱਖ tail = hosted_ir_tail();
-        ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(tail)) != tail { ਵਾਪਸ ਝੂਠ; }
-        at = at + ਲੰਬਾਈ(tail);
+        ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(tail)) == tail {
+            at = at + ਲੰਬਾਈ(tail);
+        } ਨਹੀਂਤਾਂ ਜੇ export_count[0] == 0 { ਵਾਪਸ ਝੂਠ; }
     }
     ਵਾਪਸ finish_text_builtins(ir, at) && number_imports(ir) && patch_calls();
 }

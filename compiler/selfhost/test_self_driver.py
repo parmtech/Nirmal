@@ -657,6 +657,100 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
                                  env=native_env, capture_output=True, timeout=10)
         assert refused.returncode == 2 and refused.stdout == b"", name
 
+    # Public functions and cross-module calls compile on the
+    # native backend: the entry module is emitted first and calls
+    # public library definitions named @pub<hash>m<module-hash>,
+    # including public-to-public, bool/i64/text/void results and a
+    # seven-argument call that spills to the stack.
+    public_lib = work / "public-lib.nirmal"
+    public_lib.write_text(
+        "ਮੋਡੀਊਲ ਹਿਸਾਬ;\n"
+        "ਜਨਤਕ ਕੰਮ ਜੋੜੋ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x + y; }\n"
+        "ਜਨਤਕ ਕੰਮ ਦੂਣਾ(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜੋੜੋ(x, x); }\n"
+        "ਜਨਤਕ ਕੰਮ ਠੀਕ(x: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ x == 42; }\n"
+        "ਜਨਤਕ ਕੰਮ ਵੱਡਾ(x: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ { ਵਾਪਸ x + 1; }\n"
+        "ਜਨਤਕ ਕੰਮ ਲੰਬਾਈਦੱਸ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਲੰਬਾਈ(s); }\n"
+        "ਜਨਤਕ ਕੰਮ ਸ਼ਬਦ() -> ਲਿਖਤ { ਵਾਪਸ \"ਸਤਿ\"; }\n"
+        "ਜਨਤਕ ਕੰਮ ਕੁਝਨਹੀਂ() { }\n"
+        "ਜਨਤਕ ਕੰਮ ਸੱਤ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨, "
+        "e: ਪੂਰਨ੩੨, f: ਪੂਰਨ੩੨, g: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ "
+        "{ ਵਾਪਸ a + b + c + d + e + f + g; }\n",
+        encoding="utf-8",
+    )
+    public_main = work / "public-main.nirmal"
+    public_main.write_text(
+        "ਮੋਡੀਊਲ ਪਰਖ;\nਵਰਤ ਹਿਸਾਬ;\n"
+        "ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n"
+        "    ਹਿਸਾਬ::ਕੁਝਨਹੀਂ();\n"
+        "    ਜੇ ਹਿਸਾਬ::ਦੂਣਾ(21) != 42 || !ਹਿਸਾਬ::ਠੀਕ(42) { ਵਾਪਸ 1; }\n"
+        "    ਜੇ ਹਿਸਾਬ::ਵੱਡਾ(41) != 42 { ਵਾਪਸ 2; }\n"
+        "    ਜੇ ਹਿਸਾਬ::ਲੰਬਾਈਦੱਸ(ਹਿਸਾਬ::ਸ਼ਬਦ()) != 9 { ਵਾਪਸ 3; }\n"
+        "    ਜੇ ਹਿਸਾਬ::ਸੱਤ(1, 2, 3, 4, 5, 6, 21) != 42 { ਵਾਪਸ 4; }\n"
+        "    ਵਾਪਸ 42;\n}\n",
+        encoding="utf-8",
+    )
+    public_prog = work / "public-prog"
+    compiled = subprocess.run(
+        [driver, "build", public_main, public_lib, "--native", "-o", public_prog],
+        cwd=work, env=native_env, capture_output=True, timeout=10)
+    assert compiled.returncode == 0, compiled.stderr
+    execute(public_prog, 42)
+    # An entry object exports the entry plus every public symbol
+    # and links alone; a library object exports only the publics.
+    public_obj = work / "public-entry.o"
+    compiled = subprocess.run(
+        [driver, "emit-obj", public_main, public_lib, "--native",
+         "--entry", "ਮੁੱਖ", "-o", public_obj],
+        cwd=work, env=native_env, capture_output=True, timeout=10)
+    assert compiled.returncode == 0, compiled.stderr
+    symbols = subprocess.check_output(["nm", "-g", "--defined-only", public_obj])
+    names = {line.split()[-1] for line in symbols.splitlines()}
+    assert b"_start" in names and len(names) == 9, names
+    assert all(name == b"_start" or re.fullmatch(rb"pub\d+m\d+", name)
+               for name in names), names
+    assert subprocess.check_output(["nm", "-u", public_obj]) == b""
+    public_linked = work / "public-linked"
+    run("link", public_obj, "-o", public_linked)
+    execute(public_linked, 42)
+    public_lib_obj = work / "public-lib.o"
+    compiled = subprocess.run(
+        [driver, "emit-obj", public_lib, "--native", "-o", public_lib_obj],
+        cwd=work, env=native_env, capture_output=True, timeout=10)
+    assert compiled.returncode == 0, compiled.stderr
+    symbols = subprocess.check_output(["nm", "-g", "--defined-only", public_lib_obj])
+    names = {line.split()[-1] for line in symbols.splitlines()}
+    assert len(names) == 8 and all(re.fullmatch(rb"pub\d+m\d+", name)
+                                   for name in names), names
+    assert subprocess.check_output(["nm", "-u", public_lib_obj]) == b""
+    # Malformed public IR fails closed with no partial ELF:
+    # undefined callee, wrong arity, wrong result kind, a hash
+    # past the emitter bound, and a duplicated definition.
+    public_ir = run("emit-ir", public_main, public_lib,
+                    "--entry", "ਮੁੱਖ", "--clang", clang).stdout
+    assert re.search(rb"define i32 @pub\d+m\d+\(", public_ir)
+    pub_name = re.search(rb"@pub\d+m\d+", public_ir).group(0)
+    pub_lines = public_ir.splitlines(keepends=True)
+    text_define = next(i for i, line in enumerate(pub_lines)
+                       if line.startswith(b"define %x @pub"))
+    text_block = b"".join(pub_lines[text_define:text_define + 6])
+    for name, mutated in (
+        ("undefined", re.sub(rb"call i32 @pub\d+m\d+",
+                             b"call i32 @pub999m999", public_ir, count=1)),
+        ("arity", re.sub(rb"(call i32 @pub\d+m\d+\(i32 [^)]*)\)",
+                         rb"\1,i32 1)", public_ir, count=1)),
+        ("result", re.sub(rb"call i32 (@pub\d+m\d+)",
+                          rb"call i64 \1", public_ir, count=1)),
+        ("hash-bound", public_ir.replace(pub_name, b"@pub99999999m999")),
+        ("duplicate", public_ir.replace(
+            b"define i32 @main", text_block + b"define i32 @main", 1)),
+    ):
+        assert mutated != public_ir, name
+        malformed = work / f"native-public-malformed-{name}.ll"
+        malformed.write_bytes(mutated)
+        refused = subprocess.run([native_backend, malformed], cwd=work,
+                                 env=native_env, capture_output=True, timeout=10)
+        assert refused.returncode == 2 and refused.stdout == b"", name
+
     wide_start = work / "wide-entry.nirmal"
     wide_start.write_text(
         "ਬਾਹਰੀ ਕੰਮ f(x: ਪੂਰਨ੬੪, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪;\n"
