@@ -39,5 +39,20 @@
     // Alignment padding can make a fitting size not fit.
     ਜੇ ਅਰੀਨਾ::ਅਰੀਨਾਵੰਡੋ(4, 8) != -1 { ਵਾਪਸ 19; }
     ਜੇ ਅਰੀਨਾ::ਅਰੀਨਾਵੰਡੋ(4, 4) != 16380 { ਵਾਪਸ 20; }
+    // Exhaust every alignment near the accepted range against a division oracle.
+    ਬਦਲ k = 1;
+    ਜਦਤੱਕ k <= 1025 {
+        ਅਰੀਨਾ::ਅਰੀਨਾਸਾਫ਼();
+        ਜੇ ਅਰੀਨਾ::ਅਰੀਨਾਵੰਡੋ(37, 1) != 0 { ਵਾਪਸ 21; }
+        ਬਦਲ power = 1;
+        ਜਦਤੱਕ power < k { power = power * 2; }
+        ਰੱਖ got = ਅਰੀਨਾ::ਅਰੀਨਾਵੰਡੋ(1, k);
+        ਜੇ power == k && k <= 1024 {
+            ਜੇ got != (37 + k - 1) / k * k { ਵਾਪਸ 22; }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ got != -1 || ਅਰੀਨਾ::ਅਰੀਨਾਵਰਤਿਆਗਿਣਤੀ() != 37 { ਵਾਪਸ 23; }
+        }
+        k = k + 1;
+    }
     ਵਾਪਸ 42;
 }

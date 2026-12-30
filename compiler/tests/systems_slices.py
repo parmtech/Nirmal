@@ -52,6 +52,10 @@ mobile/mobile
 samples/cli/kv_cli
 samples/web/web_core
 """.split()
+DEMOS = {
+    "mobile/examples/hello_mobile": "mobile/mobile.nirmal",
+    "lib/freestanding/tiny_inference_demo": "lib/freestanding/tensor.nirmal",
+}
 EXTRA = {
     "lib/freestanding/game_loop": ["lib/freestanding/framebuffer.nirmal",
                                    "lib/freestanding/audio_mixer.nirmal"],
@@ -62,8 +66,10 @@ EXTRA = {
 def main(compiler, check_only=False):
     failed = []
     with tempfile.TemporaryDirectory() as tmp:
-        for stem in CASES:
+        for stem in [*CASES, *DEMOS]:
             inputs = [stem + "_test.nirmal", stem + ".nirmal", *EXTRA.get(stem, [])]
+            if stem in DEMOS:
+                inputs = [stem + ".nirmal", DEMOS[stem]]
             for opt in (["check"] if check_only else ["-O0", "-O2"]):
                 out = Path(tmp) / (Path(stem).name + opt)
                 cmd = [compiler, "check" if check_only else "build", *inputs, "--single-core"]
@@ -78,7 +84,7 @@ def main(compiler, check_only=False):
                 except (subprocess.SubprocessError, ValueError) as exc:
                     print(f"FAIL {stem} {opt}: {exc}", flush=True)
                     failed.append((stem, opt))
-    print(f"{len(CASES)} slices, failures {failed}", flush=True)
+    print(f"{len(CASES)} slices and {len(DEMOS)} demos, failures {failed}", flush=True)
     return int(bool(failed))
 
 

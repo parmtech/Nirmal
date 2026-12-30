@@ -3,7 +3,7 @@
 Allocation-free 256-byte FIFO in `byte_ring.nirmal` for serial/UART
 streams. Single instance, plain cells (not atomic): synchronize
 producer/consumer externally. Push on full returns false and counts
-drops, never overwrites. Pop/peek on empty return -1.
+drops up to INT32_MAX, never overwrites. Pop/peek on empty return -1.
 
 Example: `ਰਿੰਗਸਾਫ਼(); ਰਿੰਗਪਾਓ(65); ਰਿੰਗਕੱਢੋ()` returns 65.
 

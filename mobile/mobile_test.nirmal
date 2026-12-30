@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Mobile abstraction acceptance: lifecycle edges, queue order,
 // touch/sensor/display validation, exit 42 only if exact.
-// Run (once compiler access is restored, see README blockers):
+// Run on the Linux host:
 //   nirmal build mobile/mobile.nirmal mobile/mobile_test.nirmal --single-core -O0
 ਮੋਡੀਊਲ ਪਰਖ;
 ਵਰਤ ਮੋਬਾਈਲ;

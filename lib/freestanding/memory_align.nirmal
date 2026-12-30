@@ -9,18 +9,20 @@
 // loop at most 62 times. Spellings PROPOSED.
 ਮੋਡੀਊਲ ਯਾਦਸੰਰੇਖਣ;
 
+// For nonnegative addresses, the low bits give the remainder once
+// alignment has been validated as a positive power of two.
 // True only for a positive power of two (1, 2, 4, ... 2^62).
 ਜਨਤਕ ਕੰਮ ਸੰਰੇਖਣਠੀਕ(align: ਪੂਰਨ੬੪) -> ਤਰਕ {
     ਵਾਪਸ align > 0 && (align & (align - 1)) == 0;
 }
 // True only when addr is valid and already aligned.
 ਜਨਤਕ ਕੰਮ ਸੰਰੇਖਿਤ(addr: ਪੂਰਨ੬੪, align: ਪੂਰਨ੬੪) -> ਤਰਕ {
-    ਵਾਪਸ ਸੰਰੇਖਣਠੀਕ(align) && addr >= 0 && addr % align == 0;
+    ਵਾਪਸ ਸੰਰੇਖਣਠੀਕ(align) && addr >= 0 && (addr & (align - 1)) == 0;
 }
 // Smallest aligned address >= addr; -1 on invalid/overflow.
 ਜਨਤਕ ਕੰਮ ਉੱਪਰਸੰਰੇਖਣ(addr: ਪੂਰਨ੬੪, align: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
     ਜੇ !ਸੰਰੇਖਣਠੀਕ(align) || addr < 0 { ਵਾਪਸ -1; }
-    ਰੱਖ rem = addr % align;
+    ਰੱਖ rem = (addr & (align - 1));
     ਜੇ rem == 0 { ਵਾਪਸ addr; }
     ਰੱਖ pad = align - rem;
     ਜੇ addr > 9223372036854775807 - pad { ਵਾਪਸ -1; }
@@ -29,14 +31,14 @@
 // Largest aligned address <= addr; -1 on invalid input.
 ਜਨਤਕ ਕੰਮ ਹੇਠਾਂਸੰਰੇਖਣ(addr: ਪੂਰਨ੬੪, align: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
     ਜੇ !ਸੰਰੇਖਣਠੀਕ(align) || addr < 0 { ਵਾਪਸ -1; }
-    ਵਾਪਸ addr - addr % align;
+    ਵਾਪਸ addr - (addr & (align - 1));
 }
 // Padding bytes needed to align addr up (0 when aligned).
 // The pad itself is exact even when addr + pad would overflow;
 // ਉੱਪਰਸੰਰੇਖਣ is the call that rejects that overflow.
 ਜਨਤਕ ਕੰਮ ਸੰਰੇਖਣਪੈਡ(addr: ਪੂਰਨ੬੪, align: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
     ਜੇ !ਸੰਰੇਖਣਠੀਕ(align) || addr < 0 { ਵਾਪਸ -1; }
-    ਰੱਖ rem = addr % align;
+    ਰੱਖ rem = (addr & (align - 1));
     ਜੇ rem == 0 { ਵਾਪਸ 0; }
     ਵਾਪਸ align - rem;
 }

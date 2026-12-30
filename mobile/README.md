@@ -57,18 +57,16 @@ core, so the eventual AArch64 backend has a target shape to land in.
    `aapt2` output, then on a physical ARM64 device, before any
    "runs on Android" claim.
 3. **No AArch64 Nirmal backend yet** (NIR-CODE-04 dependency): the
-   `.so` is the C shim only; `mobile.nirmal` is not yet compiled
-   into it, and the Nirmal files in this slice are not yet
-   compile-verified with the repo compiler. First step when access
-   is restored:
-   `nirmal build mobile/mobile.nirmal mobile/mobile_test.nirmal --single-core -O0`
-   (and `-O2`, plus the hello sample), exit 42 required.
+   `.so` is the C shim only. The integrated Linux host tests exercise
+   the Nirmal queue, including lifecycle recovery after a full queue.
+   A rejected transition leaves state unchanged. Drop counters saturate
+   at INT32_MAX. The Android callbacks still require device validation.
 4. **No store publishing** in this slice, by instruction.
 
 ## Next steps in dependency order
 
-1. Compile-verify the Nirmal files (blocker 3 command), fix any
-   spelling/syntax drift against the real compiler.
+1. Run `python3 compiler/tests/systems_slices.py compiler/target/release/nirmal`
+   on Linux for the host tests at O0 and O2.
 2. NIR-CODE-04 AArch64 backend → compile `mobile.nirmal` into the
    `.so`, retire the C queue duplicate.
 3. Install Android SDK/NDK on an approved host, re-verify manifest
