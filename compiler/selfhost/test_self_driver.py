@@ -1249,6 +1249,51 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     run("build", const_div, "--native", "-o", work / "native-const-div",
         env=native_env)
     execute(work / "native-const-div")
+
+    # i64 constant divisors are strength-reduced the same way, and a
+    # quotient/remainder pair on the same operands is computed once
+    # (divmod fusion). Identity and remainder bounds must hold for
+    # negative dividends, divisors past the imm32 range, and the
+    # i64 extremes; trapping divisors must still trap.
+    wide_div = work / "native-wide-const-div.nirmal"
+    wide_div.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ n: ਪੂਰਨ੬੪ = -100000000003; "
+        "ਜਦਤੱਕ n <= 100000000003 { "
+        "ਜੇ (n / 97) * 97 + n % 97 != n { ਵਾਪਸ 1; } "
+        "ਜੇ (n / -1000003) * -1000003 + n % -1000003 != n { ਵਾਪਸ 2; } "
+        "ਜੇ (n / 3037000500) * 3037000500 + n % 3037000500 != n "
+        "{ ਵਾਪਸ 3; } "
+        "n = n + 999999937; } "
+        "ਬਦਲ m: ਪੂਰਨ੬੪ = -9223372036854775808; "
+        "ਜੇ (m / 97) * 97 + m % 97 != m { ਵਾਪਸ 4; } "
+        "ਜੇ (m / -9223372036854775808) != 1 || "
+        "m % -9223372036854775808 != 0 { ਵਾਪਸ 5; } "
+        "ਬਦਲ p: ਪੂਰਨ੬੪ = 9223372036854775807; "
+        "ਜੇ (p / 9223372036854775807) != 1 || "
+        "p % 9223372036854775807 != 0 { ਵਾਪਸ 6; } "
+        "ਬਦਲ q: ਪੂਰਨ੬੪ = 1000; "
+        "ਜੇ q > 500 { q = q / 97; } "
+        "ਜੇ q != 10 || 1000 % 97 != 30 { ਵਾਪਸ 7; } "
+        "ਵਾਪਸ 42; }\n", encoding="utf-8")
+    run("build", wide_div, "--native", "-o",
+        work / "native-wide-const-div", env=native_env)
+    execute(work / "native-wide-const-div")
+    for name, body in (
+        ("wide-div-zero", "ਬਦਲ x: ਪੂਰਨ੬੪ = 5; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x / 0);"),
+        ("wide-rem-zero", "ਬਦਲ x: ਪੂਰਨ੬੪ = 5; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x % 0);"),
+        ("wide-div-min-neg-one",
+         "ਬਦਲ x: ਪੂਰਨ੬੪ = -9223372036854775808; "
+         "ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x / -1);"),
+        ("wide-rem-min-neg-one",
+         "ਬਦਲ x: ਪੂਰਨ੬੪ = -9223372036854775808; "
+         "ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x % -1);"),
+    ):
+        trap_source = work / f"native-{name}.nirmal"
+        trap_source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {body} }}\n", encoding="utf-8")
+        run("build", trap_source, "--native", "-o",
+            work / f"native-{name}-bin", env=native_env)
+        execute(work / f"native-{name}-bin", -signal.SIGILL)
     for name, body in (
         ("div-zero", "ਬਦਲ x: ਪੂਰਨ੩੨ = 5; ਵਾਪਸ x / 0;"),
         ("rem-zero", "ਬਦਲ x: ਪੂਰਨ੩੨ = 5; ਵਾਪਸ x % 0;"),

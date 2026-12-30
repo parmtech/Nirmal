@@ -386,6 +386,37 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ result_alias_reg: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ alias_spilling: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ result_single_hint: [ਤਰਕ; 1];
+// Divmod fusion: when a lookahead (instruction_range) proves the
+// complementary sdiv/srem (or udiv/urem) on the same operands is
+// reached only through whitelisted straight-line instructions and
+// guard continuations, the first operation computes both results
+// and stores the other one in a hidden frame slot; the second
+// operation loads it instead of dividing again. Operands are keyed
+// by constant value, by the local a load came from (load_source),
+// by SSA id, or by parameter index, so the two loads of one local
+// that the emitter produces for x / d and x % d still match. The
+// cache is usable only by the exact result slot the lookahead
+// named, and a store to a keyed local, a call, a phi or a short
+// instruction budget expiring clears it, so a stale value can
+// never be read: any doubt recomputes the division normally.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ divmod_armed: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ divmod_arm_result: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ divmod_filled: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ divmod_cache_valid: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ divmod_cache_remainder: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ divmod_cache_wide: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ divmod_cache_unsigned: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ divmod_cache_result: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ divmod_cache_ttl: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ divmod_key_a_kind: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ divmod_key_a_value: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ divmod_key_b_kind: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ divmod_key_b_value: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ divmod_slot_offset: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ operand_key_kind: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ operand_key_value: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ load_source: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ divmod_branch_labels: [ਪੂਰਨ੩੨; 64];
 
 ਕੰਮ begins(line: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਤਰਕ {
     ਵਾਪਸ ਟੁਕੜਾ(line, 0, ਲੰਬਾਈ(prefix)) == prefix;
@@ -2741,7 +2772,140 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ emit_division(remainder: ਤਰਕ, unsigned: ਤਰਕ) -> ਤਰਕ {
+ਕੰਮ divmod_clear_cache() {
+    divmod_cache_valid[0] = ਝੂਠ;
+    divmod_cache_ttl[0] = 0;
+}
+
+ਕੰਮ divmod_ensure_slot() {
+    ਜੇ divmod_slot_offset[0] < 0 {
+        ਜੇ slots_used[0] % 2 == 1 { slots_used[0] = slots_used[0] + 1; }
+        divmod_slot_offset[0] = slots_used[0] * 4;
+        slots_used[0] = slots_used[0] + 2;
+    }
+}
+
+// Store the cached other half of a divmod pair from RDX/R8 (wide)
+// or EDX (narrow) into the hidden frame slot.
+ਕੰਮ store_divmod_cache_rdx() {
+    ਰੱਖ offset = divmod_slot_offset[0];
+    ਜੇ offset < 128 {
+        emit(609519944, 4); // mov [rsp+disp8],rdx
+        emit(ਜਾਂਚਬਦਲੀ(offset), 1);
+    } ਨਹੀਂਤਾਂ {
+        emit(613714248, 4); // mov [rsp+disp32],rdx
+        emit(ਜਾਂਚਬਦਲੀ(offset), 4);
+    }
+}
+
+ਕੰਮ store_divmod_cache_r8() {
+    ਰੱਖ offset = divmod_slot_offset[0];
+    ਜੇ offset < 128 {
+        emit(608471372, 4); // mov [rsp+disp8],r8
+        emit(ਜਾਂਚਬਦਲੀ(offset), 1);
+    } ਨਹੀਂਤਾਂ {
+        emit(612665676, 4); // mov [rsp+disp32],r8
+        emit(ਜਾਂਚਬਦਲੀ(offset), 4);
+    }
+}
+
+ਕੰਮ store_divmod_cache_edx() {
+    ਰੱਖ offset = divmod_slot_offset[0];
+    ਜੇ offset < 128 {
+        emit(2380937, 3); // mov [rsp+disp8],edx
+        emit(ਜਾਂਚਬਦਲੀ(offset), 1);
+    } ਨਹੀਂਤਾਂ {
+        emit(2397321, 3); // mov [rsp+disp32],edx
+        emit(ਜਾਂਚਬਦਲੀ(offset), 4);
+    }
+}
+
+// Normalize a divmod operand to a comparable key: kind 1 is a
+// constant value, kind 2 the local slot a load came from, kind 3
+// an SSA id, kind 4 a parameter index.
+ਕੰਮ divmod_operand_key(operand: ਲਿਖਤ, wide: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ parse_integer_constant(operand, wide) {
+        operand_key_kind[0] = 1;
+        ਰੱਖ found = const_value[0];
+        operand_key_value[0] = found;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ ਲੰਬਾਈ(operand) >= 3 && ਬਾਈਟ(operand, 0) == 37 &&
+            ਬਾਈਟ(operand, 1) == 116 {
+        ਰੱਖ id = slot_id(operand, 116);
+        ਜੇ id < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ load_source[id] >= 0 {
+            operand_key_kind[0] = 2;
+            operand_key_value[0] = ਜਾਂਚਬਦਲੀ(load_source[id]);
+        } ਨਹੀਂਤਾਂ {
+            operand_key_kind[0] = 3;
+            operand_key_value[0] = ਜਾਂਚਬਦਲੀ(id);
+        }
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ ਲੰਬਾਈ(operand) >= 3 && ਬਾਈਟ(operand, 0) == 37 &&
+            ਬਾਈਟ(operand, 1) == 112 {
+        operand_key_kind[0] = 4;
+        operand_key_value[0] = ਜਾਂਚਬਦਲੀ(slot_id(operand, 112));
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਕੰਮ divmod_remember_key(left: ਲਿਖਤ, right: ਲਿਖਤ, wide: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ !divmod_operand_key(left, wide) { ਵਾਪਸ ਝੂਠ; }
+    divmod_key_a_kind[0] = operand_key_kind[0];
+    ਰੱਖ a_value = operand_key_value[0];
+    divmod_key_a_value[0] = a_value;
+    ਜੇ !divmod_operand_key(right, wide) { ਵਾਪਸ ਝੂਠ; }
+    divmod_key_b_kind[0] = operand_key_kind[0];
+    ਰੱਖ b_value = operand_key_value[0];
+    divmod_key_b_value[0] = b_value;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ divmod_key_matches(left: ਲਿਖਤ, right: ਲਿਖਤ, wide: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ !divmod_operand_key(left, wide) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ a_kind = operand_key_kind[0];
+    ਰੱਖ a_value = operand_key_value[0];
+    ਜੇ !divmod_operand_key(right, wide) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ b_kind = operand_key_kind[0];
+    ਰੱਖ b_value = operand_key_value[0];
+    ਰੱਖ want_a = divmod_key_a_value[0];
+    ਰੱਖ want_b = divmod_key_b_value[0];
+    ਵਾਪਸ a_kind == divmod_key_a_kind[0] && a_value == want_a &&
+        b_kind == divmod_key_b_kind[0] && b_value == want_b;
+}
+
+// True when a store line may write a keyed divmod local (or memory
+// that could alias it), so any cached pair must be dropped. A store
+// to another local or to a global cannot change the operands.
+ਕੰਮ divmod_store_invalidates(line: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ at = 0;
+    ਬਦਲ dest_at = -1;
+    ਜਦਤੱਕ at + 5 <= ਲੰਬਾਈ(line) {
+        ਜੇ ਟੁਕੜਾ(line, at, 5) == ",ptr " { dest_at = at + 5; }
+        at = at + 1;
+    }
+    ਜੇ dest_at < 0 { ਵਾਪਸ ਸੱਚ; }
+    ਰੱਖ dest = ਟੁਕੜਾ(line, dest_at, ਲੰਬਾਈ(line) - dest_at);
+    ਜੇ begins(dest, "@g") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !begins(dest, "%v") { ਵਾਪਸ ਸੱਚ; }
+    ਰੱਖ id = slot_id(dest, 118);
+    ਰੱਖ want_a = divmod_key_a_value[0];
+    ਰੱਖ want_b = divmod_key_b_value[0];
+    ਰੱਖ wide_id: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(id);
+    ਜੇ divmod_key_a_kind[0] == 2 && wide_id == want_a {
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ divmod_key_b_kind[0] == 2 && wide_id == want_b {
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਕੰਮ emit_division(remainder: ਤਰਕ, unsigned: ਤਰਕ,
+                  both: ਤਰਕ) -> ਤਰਕ {
     // ECX holds the dividend and EAX the divisor. Preserve the language
     // trap for an invalid divisor even without an explicit IR guard.
     emit(145, 1); // xchg eax,ecx
@@ -2750,7 +2914,14 @@
     ਜੇ unsigned {
         emit(53809, 2); // xor edx,edx
         emit(61943, 2); // div ecx
-        ਜੇ remainder { emit(53385, 2); } // mov eax,edx
+        ਜੇ both {
+            divmod_ensure_slot();
+            ਜੇ remainder {
+                store_eax_at(divmod_slot_offset[0]);
+                emit(53385, 2); // mov eax,edx
+            } ਨਹੀਂਤਾਂ { store_divmod_cache_edx(); }
+            divmod_filled[0] = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ ਜੇ remainder { emit(53385, 2); } // mov eax,edx
         ਵਾਪਸ ਸੱਚ;
     }
     emit(61, 1); // cmp eax,INT32_MIN
@@ -2760,7 +2931,15 @@
     ਜੇ !emit_trap_jump(33807) { ਵਾਪਸ ਝੂਠ; }
     emit(153, 1); // cdq
     emit(63991, 2); // idiv ecx
-    ਜੇ remainder { emit(53385, 2); } // mov eax,edx
+    ਜੇ both {
+        // IDIV already produced both halves: cache the other one.
+        divmod_ensure_slot();
+        ਜੇ remainder {
+            store_eax_at(divmod_slot_offset[0]);
+            emit(53385, 2); // mov eax,edx
+        } ਨਹੀਂਤਾਂ { store_divmod_cache_edx(); }
+        divmod_filled[0] = ਸੱਚ;
+    } ਨਹੀਂਤਾਂ ਜੇ remainder { emit(53385, 2); } // mov eax,edx
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -2772,12 +2951,22 @@
 // smaller than the 1/ad granularity of the true quotient. Signs are
 // applied branchlessly from the dividend's sign mask in ECX. The only
 // trapping constant divisor, -1 with INT32_MIN, keeps its trap.
-ਕੰਮ emit_const_divisor(divisor: ਪੂਰਨ੬੪, remainder: ਤਰਕ) -> ਤਰਕ {
+ਕੰਮ emit_const_divisor(divisor: ਪੂਰਨ੬੪, remainder: ਤਰਕ,
+                       both: ਤਰਕ) -> ਤਰਕ {
     ਜੇ divisor == -1 {
         emit(61, 1); // cmp eax,INT32_MIN
         emit(2147483648, 4);
         ਜੇ !emit_trap_jump(33807) { ਵਾਪਸ ਝੂਠ; } // je trap
-        ਜੇ remainder { emit(49201, 2); } // xor eax,eax
+        ਜੇ both {
+            emit(55543, 2); // neg eax: quotient
+            emit(53809, 2); // xor edx,edx: remainder
+            divmod_ensure_slot();
+            ਜੇ remainder {
+                store_eax_at(divmod_slot_offset[0]);
+                emit(53385, 2); // mov eax,edx
+            } ਨਹੀਂਤਾਂ { store_divmod_cache_edx(); }
+            divmod_filled[0] = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ ਜੇ remainder { emit(49201, 2); } // xor eax,eax
         ਨਹੀਂਤਾਂ { emit(55543, 2); } // neg eax
         ਵਾਪਸ ਸੱਚ;
     }
@@ -2789,7 +2978,7 @@
     // the dividend. The bias is the sign mask shifted down, so no
     // branch and no multiply are needed; a + bias cannot overflow
     // because bias is nonzero only for a negative dividend.
-    ਜੇ ad & (ad - 1) == 0 {
+    ਜੇ ad & (ad - 1) == 0 && !both {
         ਬਦਲ power = 0;
         ਬਦਲ rest_power = ad;
         ਜਦਤੱਕ rest_power > 1 {
@@ -2838,8 +3027,33 @@
     emit(72, 1);
     emit(12758799, 3); // imul rax,rdx
     emit(72, 1);
-    emit(59585, 2); // shr rax,shift
+    emit(59585, 2); // shr rax,shift: eax = |quotient|
     emit(ਜਾਂਚਬਦਲੀ(shift), 1);
+    ਜੇ both {
+        // edx = |n| - |quotient| * ad, signed by the dividend;
+        // eax then takes the quotient sign. Cache the other half.
+        emit(12618049, 3); // mov r8d,eax
+        ਜੇ ad <= 127 {
+            emit(12610373, 3); // imul r8d,r8d,imm8
+            emit(ad, 1);
+        } ਨਹੀਂਤਾਂ {
+            emit(12609861, 3); // imul r8d,r8d,imm32
+            emit(ad, 4);
+        }
+        emit(12724548, 3); // sub edx,r8d: |remainder|
+        emit(51761, 2); // xor edx,ecx
+        emit(51753, 2); // sub edx,ecx: remainder
+        ਜੇ divisor < 0 { emit(53751, 2); } // not ecx
+        emit(51249, 2); // xor eax,ecx
+        emit(51241, 2); // sub eax,ecx: quotient
+        divmod_ensure_slot();
+        ਜੇ remainder {
+            store_eax_at(divmod_slot_offset[0]);
+            emit(53385, 2); // mov eax,edx
+        } ਨਹੀਂਤਾਂ { store_divmod_cache_edx(); }
+        divmod_filled[0] = ਸੱਚ;
+        ਵਾਪਸ ਸੱਚ;
+    }
     ਜੇ remainder {
         ਜੇ ad <= 127 {
             emit(49259, 2); // imul eax,eax,imm8
@@ -2861,7 +3075,8 @@
 // i32 sdiv/srem: fold two constants, strength-reduce a constant
 // divisor, and keep the guarded IDIV path for a variable divisor
 // (including a constant zero, which must trap at run time).
-ਕੰਮ emit_division_instruction(rhs: ਲਿਖਤ, remainder: ਤਰਕ) -> ਤਰਕ {
+ਕੰਮ emit_division_instruction(rhs: ਲਿਖਤ, remainder: ਤਰਕ,
+                              both: ਤਰਕ) -> ਤਰਕ {
     ਰੱਖ split = find_byte(rhs, 9, 44);
     ਜੇ split >= ਲੰਬਾਈ(rhs) { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ left = ਟੁਕੜਾ(rhs, 9, split - 9);
@@ -2887,70 +3102,218 @@
             }
         } ਨਹੀਂਤਾਂ {
             ਜੇ !emit_integer(left, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
-            ਵਾਪਸ emit_const_divisor(divisor, remainder);
+            ਵਾਪਸ emit_const_divisor(divisor, remainder, both);
         }
     }
-    ਵਾਪਸ emit_pair(rhs, 9) && emit_division(remainder, ਝੂਠ);
+    ਵਾਪਸ emit_pair(rhs, 9) && emit_division(remainder, ਝੂਠ, both);
 }
 
-// i64 sdiv/srem by a power-of-two constant, the wide form of the i32
-// bias-and-shift sequence above. RAX holds the dividend on entry. The
-// only trapping power-of-two divisor, -1 with INT64_MIN, keeps its
-// trap; a zero divisor never reaches here.
-ਕੰਮ emit_wide_const_divisor(divisor: ਪੂਰਨ੬੪, remainder: ਤਰਕ) -> ਤਰਕ {
+// i64 sdiv/srem by a nonzero constant without IDIV. RAX holds the
+// dividend on entry; a zero divisor never reaches here. A
+// power-of-two divisor keeps the bias-and-shift sequence (the wide
+// form of the i32 one above) unless both halves are wanted, and
+// -1 keeps its INT64_MIN trap. Every other constant uses the
+// unsigned-magnitude magic sequence: with ad = |divisor|,
+// l = ceil(log2(ad)) and shift = 63 + l, the multiplier
+// magic = ceil(2^shift / ad) lies in [2^63, 2^64) and
+// (|n| * magic) >> shift is exactly |n| / ad for every i64 n,
+// including INT64_MIN whose magnitude is 2^63: the 128-bit
+// product's high half is already the value shifted by 64, so one
+// more shr by l - 1 finishes it, and the rounding excess is below
+// 2^-l, smaller than the 1/ad granularity of the true quotient.
+// Signs are applied branchlessly from the dividend's sign mask in
+// RCX, exactly as in the i32 sequence. The magic multiplier does
+// not fit a signed i64, so it is computed by binary long division
+// in 32-bit halves, which also keeps every intermediate inside
+// the checked-arithmetic range of this compiler's own code.
+ਕੰਮ emit_wide_const_divisor(divisor: ਪੂਰਨ੬੪, remainder: ਤਰਕ,
+                            both: ਤਰਕ) -> ਤਰਕ {
     ਜੇ divisor == -1 {
         emit(47688, 2); // mov rdx,INT64_MIN
         emit(-9223372036854775808, 8);
         emit(13646152, 3); // cmp rax,rdx
         ਜੇ !emit_trap_jump(33807) { ਵਾਪਸ ਝੂਠ; } // je trap
-        ਜੇ remainder { emit(49201, 2); } // xor eax,eax
+        ਜੇ both {
+            emit(14219080, 3); // neg rax: quotient
+            emit(53809, 2); // xor edx,edx: remainder
+            divmod_ensure_slot();
+            ਜੇ remainder {
+                store_integer(divmod_slot_offset[0], ਸੱਚ);
+                emit(13666632, 3); // mov rax,rdx
+            } ਨਹੀਂਤਾਂ { store_divmod_cache_rdx(); }
+            divmod_filled[0] = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ ਜੇ remainder { emit(49201, 2); } // xor eax,eax
         ਨਹੀਂਤਾਂ { emit(14219080, 3); } // neg rax
         ਵਾਪਸ ਸੱਚ;
     }
-    ਬਦਲ power = 0;
-    ਜੇ divisor == -9223372036854775808 {
-        power = 63;
-    } ਨਹੀਂਤਾਂ {
-        ਬਦਲ ad = divisor;
-        ਜੇ ad < 0 { ad = 0 - ad; }
-        ਜੇ ad & (ad - 1) != 0 { ਵਾਪਸ ਝੂਠ; }
-        ਬਦਲ rest_power = ad;
-        ਜਦਤੱਕ rest_power > 1 {
-            power = power + 1;
-            rest_power = rest_power >> 1;
-        }
-    }
-    ਜੇ power == 0 {
-        ਜੇ remainder { emit(49201, 2); } // xor eax,eax
+    ਜੇ divisor == 1 {
+        ਜੇ both {
+            emit(53809, 2); // xor edx,edx: remainder
+            divmod_ensure_slot();
+            ਜੇ remainder {
+                store_integer(divmod_slot_offset[0], ਸੱਚ);
+                emit(13666632, 3); // mov rax,rdx
+            } ਨਹੀਂਤਾਂ { store_divmod_cache_rdx(); }
+            divmod_filled[0] = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ ਜੇ remainder { emit(49201, 2); } // xor eax,eax
         ਵਾਪਸ ਸੱਚ;
     }
+    ਬਦਲ ad = divisor;
+    ਜੇ ad < 0 && divisor != -9223372036854775808 { ad = 0 - ad; }
+    ਜੇ ad & (ad - 1) == 0 && (!both ||
+            divisor == -9223372036854775808) {
+        // Power of two (INT64_MIN included, power 63): bias a
+        // negative dividend by 2^k - 1 so the arithmetic shift
+        // truncates toward zero exactly like IDIV. With both
+        // halves wanted the magic sequence below computes the
+        // pair in one multiply instead, except for INT64_MIN,
+        // whose magnitude has no signed form: it stays single
+        // and the complementary operation recomputes normally.
+        ਬਦਲ power = 0;
+        ਜੇ divisor == -9223372036854775808 {
+            power = 63;
+        } ਨਹੀਂਤਾਂ {
+            ਬਦਲ rest_power = ad;
+            ਜਦਤੱਕ rest_power > 1 {
+                power = power + 1;
+                rest_power = rest_power >> 1;
+            }
+        }
+        emit(12683592, 3); // mov rcx,rax
+        emit(16367944, 3); // sar rcx,63: sign mask
+        emit(63, 1);
+        emit(15319368, 3); // shr rcx,64-k: bias
+        emit(ਜਾਂਚਬਦਲੀ(64 - power), 1);
+        emit(13107528, 3); // add rax,rcx: biased dividend
+        ਜੇ remainder {
+            ਜੇ power <= 31 {
+                emit(9544, 2); // and rax,2^k-1 (imm32 sign-extends)
+                ਰੱਖ one: ਪੂਰਨ੬੪ = 1;
+                emit((one << ਜਾਂਚਬਦਲੀ(power)) - 1, 4);
+            } ਨਹੀਂਤਾਂ {
+                emit(14729544, 3); // shl rax,64-k
+                emit(ਜਾਂਚਬਦਲੀ(64 - power), 1);
+                emit(15253832, 3); // shr rax,64-k: keep low k bits
+                emit(ਜਾਂਚਬਦਲੀ(64 - power), 1);
+            }
+            emit(13117768, 3); // sub rax,rcx: remove the bias
+        } ਨਹੀਂਤਾਂ {
+            emit(16302408, 3); // sar rax,k
+            emit(ਜਾਂਚਬਦਲੀ(power), 1);
+            ਜੇ divisor < 0 { emit(14219080, 3); } // neg rax
+        }
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਬਦਲ levels = 0;
+    ਬਦਲ rest = ad - 1;
+    ਜਦਤੱਕ rest > 0 {
+        levels = levels + 1;
+        rest = rest >> 1;
+    }
+    // magic = ceil(2^(63+levels) / ad) by long division in
+    // 32-bit halves: floor first, then one more when a remainder
+    // is left. Quotient bits at or above 64 cannot occur because
+    // magic < 2^64; fail closed if the proof ever breaks.
+    ਰੱਖ ad_hi = ad >> 32;
+    ਰੱਖ ad_lo = ad & 4294967295;
+    ਬਦਲ rem_hi: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ rem_lo: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ mag_hi: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ mag_lo: ਪੂਰਨ੬੪ = 0;
+    ਰੱਖ one: ਪੂਰਨ੬੪ = 1;
+    ਬਦਲ bit_at = 63 + levels;
+    ਜਦਤੱਕ bit_at >= 0 {
+        ਬਦਲ bit: ਪੂਰਨ੬੪ = 0;
+        ਜੇ bit_at == 63 + levels { bit = 1; }
+        rem_hi = ((rem_hi << 1) | (rem_lo >> 31)) & 4294967295;
+        rem_lo = ((rem_lo << 1) | bit) & 4294967295;
+        ਜੇ rem_hi > ad_hi || (rem_hi == ad_hi && rem_lo >= ad_lo) {
+            ਬਦਲ borrow: ਪੂਰਨ੬੪ = 0;
+            ਜੇ rem_lo < ad_lo { borrow = 1; }
+            rem_lo = (rem_lo - ad_lo) & 4294967295;
+            rem_hi = rem_hi - ad_hi - borrow;
+            ਜੇ bit_at >= 64 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ bit_at >= 32 {
+                mag_hi = mag_hi | (one << ਜਾਂਚਬਦਲੀ(bit_at - 32));
+            } ਨਹੀਂਤਾਂ {
+                mag_lo = mag_lo | (one << ਜਾਂਚਬਦਲੀ(bit_at));
+            }
+        }
+        bit_at = bit_at - 1;
+    }
+    ਜੇ rem_hi != 0 || rem_lo != 0 {
+        mag_lo = mag_lo + 1;
+        ਜੇ mag_lo > 4294967295 {
+            mag_lo = 0;
+            mag_hi = mag_hi + 1;
+        }
+    }
+    ਰੱਖ magic = (mag_hi << 32) | mag_lo;
     emit(12683592, 3); // mov rcx,rax
     emit(16367944, 3); // sar rcx,63: sign mask
     emit(63, 1);
-    emit(15319368, 3); // shr rcx,64-k: bias
-    emit(ਜਾਂਚਬਦਲੀ(64 - power), 1);
-    emit(13107528, 3); // add rax,rcx: biased dividend
-    ਜੇ remainder {
-        ਜੇ power <= 31 {
-            emit(9544, 2); // and rax,2^k-1 (imm32 sign-extends)
-            ਰੱਖ one: ਪੂਰਨ੬੪ = 1;
-            emit((one << ਜਾਂਚਬਦਲੀ(power)) - 1, 4);
-        } ਨਹੀਂਤਾਂ {
-            emit(14729544, 3); // shl rax,64-k
-            emit(ਜਾਂਚਬਦਲੀ(64 - power), 1);
-            emit(15253832, 3); // shr rax,64-k: keep the low k bits
-            emit(ਜਾਂਚਬਦਲੀ(64 - power), 1);
-        }
-        emit(13117768, 3); // sub rax,rcx: remove the bias
-    } ਨਹੀਂਤਾਂ {
-        emit(16302408, 3); // sar rax,k
-        emit(ਜਾਂਚਬਦਲੀ(power), 1);
-        ਜੇ divisor < 0 { emit(14219080, 3); } // neg rax
+    emit(12749128, 3); // mov rdx,rax
+    emit(13250888, 3); // xor rdx,rcx
+    emit(13248840, 3); // sub rdx,rcx: rdx = |n|
+    ਜੇ remainder || both { emit(13666633, 3); } // mov r8,rdx
+    emit(47176, 2); // mov rax,magic (imm64)
+    emit(magic, 8);
+    emit(14874440, 3); // mul rdx: rdx:rax = magic * |n|
+    ਜੇ levels > 1 {
+        emit(15384904, 3); // shr rdx,levels-1: |quotient|
+        emit(ਜਾਂਚਬਦਲੀ(levels - 1), 1);
     }
+    ਜੇ both {
+        // r8 = |n| - |quotient| * ad, signed by the dividend;
+        // rax then takes the quotient sign. Cache the other half.
+        emit(13732169, 3); // mov r9,rdx
+        ਜੇ ad <= 2147483647 {
+            emit(13199693, 3); // imul r9,r9,imm32
+            emit(ad, 4);
+        } ਨਹੀਂਤਾਂ {
+            emit(47176, 2); // mov rax,ad (imm64)
+            emit(ad, 8);
+            emit(3366915916, 4); // imul r9,rax
+        }
+        emit(13117773, 3); // sub r8,r9: |remainder|
+        emit(13119817, 3); // xor r8,rcx
+        emit(13117769, 3); // sub r8,rcx: remainder
+        emit(13666632, 3); // mov rax,rdx: |quotient|
+        ਜੇ divisor < 0 { emit(13760328, 3); } // not rcx
+        emit(13119816, 3); // xor rax,rcx
+        emit(13117768, 3); // sub rax,rcx: quotient
+        divmod_ensure_slot();
+        ਜੇ remainder {
+            store_integer(divmod_slot_offset[0], ਸੱਚ);
+            emit(12618060, 3); // mov rax,r8
+        } ਨਹੀਂਤਾਂ { store_divmod_cache_r8(); }
+        divmod_filled[0] = ਸੱਚ;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ remainder {
+        ਜੇ ad <= 2147483647 {
+            emit(12740936, 3); // imul rax,rdx,imm32
+            emit(ad, 4);
+        } ਨਹੀਂਤਾਂ {
+            emit(47176, 2); // mov rax,ad (imm64)
+            emit(ad, 8);
+            emit(3266252616, 4); // imul rax,rdx
+        }
+        emit(12593481, 3); // sub r8,rax: |remainder|
+        emit(12618060, 3); // mov rax,r8
+        emit(13119816, 3); // xor rax,rcx
+        emit(13117768, 3); // sub rax,rcx: apply sign
+        ਵਾਪਸ ਸੱਚ;
+    }
+    emit(13666632, 3); // mov rax,rdx: |quotient|
+    ਜੇ divisor < 0 { emit(13760328, 3); } // not rcx
+    emit(13119816, 3); // xor rax,rcx
+    emit(13117768, 3); // sub rax,rcx: apply sign
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ emit_wide_division(remainder: ਤਰਕ, unsigned: ਤਰਕ) -> ਤਰਕ {
+ਕੰਮ emit_wide_division(remainder: ਤਰਕ, unsigned: ਤਰਕ,
+                        both: ਤਰਕ) -> ਤਰਕ {
     // Exchange the two operands, then guard both invalid IDIV inputs.
     emit(37192, 2); // xchg rax,rcx
     emit(13206856, 3); // test rcx,rcx
@@ -2959,7 +3322,14 @@
         emit(53809, 2); // xor edx,edx (zero-extends into rdx)
         emit(72, 1); // REX.W
         emit(61943, 2); // div rcx
-        ਜੇ remainder { emit(13666632, 3); } // mov rax,rdx
+        ਜੇ both {
+            divmod_ensure_slot();
+            ਜੇ remainder {
+                store_integer(divmod_slot_offset[0], ਸੱਚ);
+                emit(13666632, 3); // mov rax,rdx
+            } ਨਹੀਂਤਾਂ { store_divmod_cache_rdx(); }
+            divmod_filled[0] = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ ਜੇ remainder { emit(13666632, 3); } // mov rax,rdx
         ਵਾਪਸ ਸੱਚ;
     }
     emit(47688, 2); // mov rdx,INT64_MIN
@@ -2970,8 +3340,107 @@
     ਜੇ !emit_trap_jump(33807) { ਵਾਪਸ ਝੂਠ; }
     emit(39240, 2); // cqo
     emit(16381768, 3); // idiv rcx
-    ਜੇ remainder { emit(13666632, 3); } // mov rax,rdx
+    ਜੇ both {
+        // IDIV already produced both halves: cache the other one.
+        divmod_ensure_slot();
+        ਜੇ remainder {
+            store_integer(divmod_slot_offset[0], ਸੱਚ);
+            emit(13666632, 3); // mov rax,rdx
+        } ਨਹੀਂਤਾਂ { store_divmod_cache_rdx(); }
+        divmod_filled[0] = ਸੱਚ;
+    } ਨਹੀਂਤਾਂ ਜੇ remainder { emit(13666632, 3); } // mov rax,rdx
     ਵਾਪਸ ਸੱਚ;
+}
+
+// i64 sdiv/srem: fold two constants, strength-reduce a constant
+// divisor, and keep the guarded IDIV path for a variable divisor
+// (including a constant zero, which must trap at run time).
+ਕੰਮ emit_wide_division_instruction(rhs: ਲਿਖਤ, remainder: ਤਰਕ,
+                                   both: ਤਰਕ) -> ਤਰਕ {
+    ਰੱਖ split = find_byte(rhs, 9, 44);
+    ਜੇ split >= ਲੰਬਾਈ(rhs) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ left = ਟੁਕੜਾ(rhs, 9, split - 9);
+    ਰੱਖ right = ਟੁਕੜਾ(rhs, split + 1, ਲੰਬਾਈ(rhs) - split - 1);
+    ਜੇ parse_integer_constant(right, ਸੱਚ) && const_value[0] != 0 {
+        ਰੱਖ divisor = const_value[0];
+        ਜੇ parse_integer_constant(left, ਸੱਚ) {
+            ਰੱਖ dividend = const_value[0];
+            ਜੇ dividend != -9223372036854775808 || divisor != -1 {
+                ਰੱਖ quotient = dividend / divisor;
+                ਬਦਲ folded = quotient;
+                ਜੇ remainder {
+                    folded = dividend - quotient * divisor;
+                }
+                ਜੇ folded == 0 { emit(49201, 2); } // xor eax,eax
+                ਨਹੀਂਤਾਂ {
+                    emit(47176, 2); // mov rax,imm64
+                    emit(folded, 8);
+                }
+                ਵਾਪਸ ਸੱਚ;
+            }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ !emit_integer(left, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+            ਵਾਪਸ emit_wide_const_divisor(divisor, remainder, both);
+        }
+    }
+    ਵਾਪਸ emit_integer_pair(rhs, 9, ਸੱਚ) &&
+        emit_wide_division(remainder, ਝੂਠ, both);
+}
+
+// One sdiv/srem/udiv/urem instruction, i32 or i64. Serves the
+// complementary half from the divmod cache when the lookahead
+// proved this exact instruction follows its pair on unchanged
+// operands; otherwise computes it, computing and caching both
+// halves when the lookahead armed this instruction as a pair head.
+ਕੰਮ emit_divmod_instruction(rhs: ਲਿਖਤ, result: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ operation = ਟੁਕੜਾ(rhs, 0, 4);
+    ਰੱਖ wide = ਟੁਕੜਾ(rhs, 5, 3) == "i64";
+    ਰੱਖ remainder = operation == "srem" || operation == "urem";
+    ਰੱਖ unsigned = operation == "udiv" || operation == "urem";
+    ਰੱਖ split = find_byte(rhs, 9, 44);
+    ਜੇ split >= ਲੰਬਾਈ(rhs) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ left = ਟੁਕੜਾ(rhs, 9, split - 9);
+    ਰੱਖ right = ਟੁਕੜਾ(rhs, split + 1, ਲੰਬਾਈ(rhs) - split - 1);
+    ਜੇ divmod_cache_valid[0] && result == divmod_cache_result[0] &&
+            wide == divmod_cache_wide[0] &&
+            unsigned == divmod_cache_unsigned[0] &&
+            remainder == divmod_cache_remainder[0] &&
+            divmod_key_matches(left, right, wide) {
+        load_integer(divmod_slot_offset[0], wide);
+        divmod_clear_cache();
+        divmod_armed[0] = ਝੂਠ;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    divmod_clear_cache();
+    ਬਦਲ both = divmod_armed[0];
+    divmod_armed[0] = ਝੂਠ;
+    ਜੇ both && !divmod_remember_key(left, right, wide) {
+        both = ਝੂਠ;
+    }
+    divmod_filled[0] = ਝੂਠ;
+    ਬਦਲ done = ਝੂਠ;
+    ਜੇ unsigned {
+        ਜੇ wide {
+            done = emit_integer_pair(rhs, 9, ਸੱਚ) &&
+                emit_wide_division(remainder, ਸੱਚ, both);
+        } ਨਹੀਂਤਾਂ {
+            done = emit_pair(rhs, 9) &&
+                emit_division(remainder, ਸੱਚ, both);
+        }
+    } ਨਹੀਂਤਾਂ ਜੇ wide {
+        done = emit_wide_division_instruction(rhs, remainder, both);
+    } ਨਹੀਂਤਾਂ {
+        done = emit_division_instruction(rhs, remainder, both);
+    }
+    ਜੇ done && both && divmod_filled[0] {
+        divmod_cache_valid[0] = ਸੱਚ;
+        divmod_cache_remainder[0] = !remainder;
+        divmod_cache_wide[0] = wide;
+        divmod_cache_unsigned[0] = unsigned;
+        divmod_cache_result[0] = divmod_arm_result[0];
+        divmod_cache_ttl[0] = 40;
+    }
+    ਵਾਪਸ done;
 }
 
 ਕੰਮ comparison_code(predicate: ਲਿਖਤ) -> ਪੂਰਨ੬੪ {
@@ -4915,11 +5384,270 @@
 // besides value extracts. The proof is a whole-function name-use
 // count, so a value also used in an arm, a phi, a select or a
 // later extract is always materialized as before.
+
+// Divmod pair lookahead. divmod_op_kind encodes a division rhs as
+// 1 + remainder + 2*unsigned + 4*wide, or 0 for anything else; the
+// complementary half flips the remainder bit.
+ਕੰਮ divmod_op_kind(rhs: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ operation = ਟੁਕੜਾ(rhs, 0, 4);
+    ਬਦਲ kind_code = 1;
+    ਜੇ operation == "srem" || operation == "urem" { kind_code = kind_code + 1; }
+    ਨਹੀਂਤਾਂ ਜੇ operation != "sdiv" && operation != "udiv" {
+        ਵਾਪਸ 0;
+    }
+    ਜੇ operation == "udiv" || operation == "urem" { kind_code = kind_code + 2; }
+    ਜੇ ਟੁਕੜਾ(rhs, 5, 3) == "i64" { kind_code = kind_code + 4; }
+    ਨਹੀਂਤਾਂ ਜੇ ਟੁਕੜਾ(rhs, 5, 3) != "i32" { ਵਾਪਸ 0; }
+    ਜੇ ਲੰਬਾਈ(rhs) <= 9 || ਬਾਈਟ(rhs, 8) != 32 { ਵਾਪਸ 0; }
+    ਵਾਪਸ kind_code;
+}
+
+ਕੰਮ find_text(line: ਲਿਖਤ, needle: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = start;
+    ਜਦਤੱਕ at + ਲੰਬਾਈ(needle) <= ਲੰਬਾਈ(line) {
+        ਜੇ ਟੁਕੜਾ(line, at, ਲੰਬਾਈ(needle)) == needle { ਵਾਪਸ at; }
+        at = at + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+// Count "%name" references in ir[from..to] with a non-name byte
+// after the name, so %L1 does not match inside %L12.
+ਕੰਮ count_label_refs(ir: ਲਿਖਤ, name: ਲਿਖਤ, from: ਪੂਰਨ੩੨,
+                      to: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ count = 0;
+    ਬਦਲ at = from;
+    ਜਦਤੱਕ at + 1 + ਲੰਬਾਈ(name) <= to {
+        ਬਦਲ matched = ਬਾਈਟ(ir, at) == 37;
+        ਬਦਲ part = 0;
+        ਜਦਤੱਕ matched && part < ਲੰਬਾਈ(name) {
+            ਜੇ ਬਾਈਟ(ir, at + 1 + part) != ਬਾਈਟ(name, part) {
+                matched = ਝੂਠ;
+            }
+            part = part + 1;
+        }
+        ਜੇ matched {
+            ਰੱਖ after = at + 1 + ਲੰਬਾਈ(name);
+            ਬਦਲ boundary = ਸੱਚ;
+            ਜੇ after < to {
+                ਰੱਖ byte = ਬਾਈਟ(ir, after);
+                ਜੇ (byte >= 48 && byte <= 57) ||
+                        (byte >= 97 && byte <= 122) {
+                    boundary = ਝੂਠ;
+                }
+            }
+            ਜੇ boundary { count = count + 1; }
+            at = after;
+        } ਨਹੀਂਤਾਂ { at = at + 1; }
+    }
+    ਵਾਪਸ count;
+}
+
+// Position of the "name:" definition line in ir[from..to], or -1.
+ਕੰਮ label_definition_at(ir: ਲਿਖਤ, name: ਲਿਖਤ, from: ਪੂਰਨ੩੨,
+                         to: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = from;
+    ਜਦਤੱਕ at + ਲੰਬਾਈ(name) + 1 <= to {
+        ਜੇ (at == from || ਬਾਈਟ(ir, at - 1) == 10) &&
+                ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(name)) == name &&
+                ਬਾਈਟ(ir, at + ਲੰਬਾਈ(name)) == 58 {
+            ਵਾਪਸ at;
+        }
+        at = at + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+// Operand key for the complementary operation, whose defining load
+// may sit between the pair and not have been emitted yet: a load
+// of a local in the intervening segment keys on that local, just
+// as load_source will when the load itself is emitted.
+ਕੰਮ divmod_scan_key(operand: ਲਿਖਤ, wide: ਤਰਕ, ir: ਲਿਖਤ,
+                     from: ਪੂਰਨ੩੨, to: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ divmod_operand_key(operand, wide) &&
+            operand_key_kind[0] != 3 {
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ ਲੰਬਾਈ(operand) < 3 || ਬਾਈਟ(operand, 0) != 37 ||
+            ਬਾਈਟ(operand, 1) != 116 {
+        ਵਾਪਸ divmod_operand_key(operand, wide);
+    }
+    ਬਦਲ at = from;
+    ਜਦਤੱਕ at < to {
+        ਰੱਖ line_end = find_byte(ir, at, 10);
+        ਬਦਲ trim = at;
+        ਜਦਤੱਕ trim < line_end && ਬਾਈਟ(ir, trim) == 32 {
+            trim = trim + 1;
+        }
+        ਰੱਖ text = ਟੁਕੜਾ(ir, trim, line_end - trim);
+        ਜੇ ਲੰਬਾਈ(text) > ਲੰਬਾਈ(operand) &&
+                ਟੁਕੜਾ(text, 0, ਲੰਬਾਈ(operand)) == operand &&
+                ਬਾਈਟ(text, ਲੰਬਾਈ(operand)) == 61 {
+            ਰੱਖ rhs = ਟੁਕੜਾ(text, ਲੰਬਾਈ(operand) + 1,
+                              ਲੰਬਾਈ(text) - ਲੰਬਾਈ(operand) - 1);
+            ਬਦਲ load_prefix = "load i32,ptr %v";
+            ਜੇ wide { load_prefix = "load i64,ptr %v"; }
+            ਜੇ begins(rhs, load_prefix) {
+                operand_key_kind[0] = 2;
+                operand_key_value[0] = ਜਾਂਚਬਦਲੀ(slot_id(
+                    ਟੁਕੜਾ(rhs, 13, ਲੰਬਾਈ(rhs) - 13), 118));
+                ਵਾਪਸ ਸੱਚ;
+            }
+            ਵਾਪਸ divmod_operand_key(operand, wide);
+        }
+        at = line_end + 1;
+    }
+    ਵਾਪਸ divmod_operand_key(operand, wide);
+}
+
+// Pure SSA instructions that may sit between a divmod pair without
+// changing its operands or the control flow reaching the second
+// half. Anything else (a call, a phi, a pointer operation, a
+// float operation, another division) declines the fusion.
+ਕੰਮ divmod_intervening_ok(rhs: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ begins(rhs, "alloca ") || begins(rhs, "load ") ||
+            begins(rhs, "icmp ") || begins(rhs, "extractvalue { i") ||
+            begins(rhs, "select i1 ") || begins(rhs, "add ") ||
+            begins(rhs, "sub ") || begins(rhs, "mul ") ||
+            begins(rhs, "and ") || begins(rhs, "or ") ||
+            begins(rhs, "xor ") || begins(rhs, "shl ") ||
+            begins(rhs, "lshr ") || begins(rhs, "ashr ") ||
+            begins(rhs, "sext ") || begins(rhs, "zext ") ||
+            begins(rhs, "trunc ") {
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ (begins(rhs, "call { i32,i1 } @llvm.s") ||
+            begins(rhs, "call { i64,i1 } @llvm.s") ||
+            begins(rhs, "call { i8,i1 } @llvm.u")) &&
+            text_contains(rhs, ".with.overflow.") {
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+// Prove a divmod pair: scan up to 24 lines after this division for
+// the complementary operation on operands keying identically.
+// Between them only whitelisted instructions, stores that cannot
+// write a keyed local, guard branches, and label definitions
+// whose every reference in the function is one of those guard
+// branches may appear. That last condition is what separates a
+// guard continuation (reached only by falling through the pair
+// head) from a join label (also reached by a path that skipped
+// the head, where the cached half was never computed); a branch
+// back to a label defined before the head declines as well.
+ਕੰਮ divmod_scan_pair(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨,
+                      rhs: ਲਿਖਤ) {
+    ਰੱਖ kind_code = divmod_op_kind(rhs);
+    ਰੱਖ wide = kind_code >= 5;
+    ਰੱਖ split = find_byte(rhs, 9, 44);
+    ਜੇ split >= ਲੰਬਾਈ(rhs) { ਵਾਪਸ; }
+    ਰੱਖ left = ਟੁਕੜਾ(rhs, 9, split - 9);
+    ਰੱਖ right = ਟੁਕੜਾ(rhs, split + 1, ਲੰਬਾਈ(rhs) - split - 1);
+    ਜੇ !divmod_remember_key(left, right, wide) { ਵਾਪਸ; }
+    ਰੱਖ a_kind = divmod_key_a_kind[0];
+    ਰੱਖ a_value = divmod_key_a_value[0];
+    ਰੱਖ b_kind = divmod_key_b_kind[0];
+    ਰੱਖ b_value = divmod_key_b_value[0];
+    ਬਦਲ wanted = kind_code + 1;
+    ਜੇ kind_code % 2 == 0 { wanted = kind_code - 1; }
+    ਰੱਖ from = function_body_at[0];
+    ਰੱਖ to = function_end(ir, end);
+    ਬਦਲ at = end + 1;
+    ਬਦਲ lines = 0;
+    ਬਦਲ branch_count = 0;
+    ਜਦਤੱਕ lines < 24 && at < to {
+        ਰੱਖ line_end = find_byte(ir, at, 10);
+        ਬਦਲ trim = at;
+        ਜਦਤੱਕ trim < line_end && ਬਾਈਟ(ir, trim) == 32 {
+            trim = trim + 1;
+        }
+        ਰੱਖ text = ਟੁਕੜਾ(ir, trim, line_end - trim);
+        ਰੱਖ equal = find_byte(text, 0, 61);
+        ਜੇ equal > 0 && equal < ਲੰਬਾਈ(text) {
+            ਰੱਖ rhs2 = ਟੁਕੜਾ(text, equal + 1,
+                               ਲੰਬਾਈ(text) - equal - 1);
+            ਰੱਖ kind2 = divmod_op_kind(rhs2);
+            ਜੇ kind2 != 0 {
+                ਜੇ kind2 != wanted { ਵਾਪਸ; }
+                ਰੱਖ split2 = find_byte(rhs2, 9, 44);
+                ਜੇ split2 >= ਲੰਬਾਈ(rhs2) { ਵਾਪਸ; }
+                ਰੱਖ left2 = ਟੁਕੜਾ(rhs2, 9, split2 - 9);
+                ਰੱਖ right2 = ਟੁਕੜਾ(rhs2, split2 + 1,
+                                    ਲੰਬਾਈ(rhs2) - split2 - 1);
+                ਜੇ !divmod_scan_key(left2, wide, ir, end + 1, at) {
+                    ਵਾਪਸ;
+                }
+                ਜੇ operand_key_kind[0] != a_kind ||
+                        operand_key_value[0] != a_value {
+                    ਵਾਪਸ;
+                }
+                ਜੇ !divmod_scan_key(right2, wide, ir, end + 1, at) {
+                    ਵਾਪਸ;
+                }
+                ਜੇ operand_key_kind[0] != b_kind ||
+                        operand_key_value[0] != b_value {
+                    ਵਾਪਸ;
+                }
+                ਰੱਖ result = slot_id(ਟੁਕੜਾ(text, 0, equal), 116);
+                ਜੇ result < 0 { ਵਾਪਸ; }
+                divmod_armed[0] = ਸੱਚ;
+                divmod_arm_result[0] = result;
+                ਵਾਪਸ;
+            }
+            ਜੇ !divmod_intervening_ok(rhs2) { ਵਾਪਸ; }
+        } ਨਹੀਂਤਾਂ ਜੇ begins(text, "store ") {
+            ਜੇ divmod_store_invalidates(text) { ਵਾਪਸ; }
+        } ਨਹੀਂਤਾਂ ਜੇ begins(text, "br i1 ") {
+            ਰੱਖ first = find_text(text, ",label ", 0);
+            ਜੇ first < 0 { ਵਾਪਸ; }
+            ਰੱਖ second = find_text(text, ",label ", first + 7);
+            ਜੇ second < 0 { ਵਾਪਸ; }
+            ਬਦਲ side = 0;
+            ਜਦਤੱਕ side < 2 {
+                ਬਦਲ target = ਟੁਕੜਾ(text, first + 7,
+                                     second - first - 7);
+                ਜੇ side == 1 {
+                    target = ਟੁਕੜਾ(text, second + 7,
+                                    ਲੰਬਾਈ(text) - second - 7);
+                }
+                ਜੇ !begins(target, "%L") || branch_count >= 64 {
+                    ਵਾਪਸ;
+                }
+                ਰੱਖ label_at = label_definition_at(
+                    ir, ਟੁਕੜਾ(target, 1, ਲੰਬਾਈ(target) - 1),
+                    from, to);
+                ਜੇ label_at >= 0 && label_at < start { ਵਾਪਸ; }
+                divmod_branch_labels[branch_count] =
+                    slot_id(target, 76);
+                branch_count = branch_count + 1;
+                side = side + 1;
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ label_definition(text) >= 0 {
+            ਰੱਖ label = label_definition(text);
+            ਰੱਖ name = ਟੁਕੜਾ(text, 0, ਲੰਬਾਈ(text) - 1);
+            ਬਦਲ seen = 0;
+            ਬਦਲ index = 0;
+            ਜਦਤੱਕ index < branch_count {
+                ਜੇ divmod_branch_labels[index] == label {
+                    seen = seen + 1;
+                }
+                index = index + 1;
+            }
+            ਜੇ count_label_refs(ir, name, from, to) != seen {
+                ਵਾਪਸ;
+            }
+        } ਨਹੀਂਤਾਂ { ਵਾਪਸ; }
+        at = line_end + 1;
+        lines = lines + 1;
+    }
+}
+
 ਕੰਮ instruction_range(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ at = start;
     ਜਦਤੱਕ at < end && ਬਾਈਟ(ir, at) == 32 { at = at + 1; }
     ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
     fuse_armed[0] = ਝੂਠ;
+    divmod_armed[0] = ਝੂਠ;
     ਰੱਖ equal = find_byte(line, 0, 61);
     ਜੇ equal > 0 && end + 1 < ਲੰਬਾਈ(ir) {
         ਰੱਖ name = ਟੁਕੜਾ(line, 0, equal);
@@ -4969,9 +5697,13 @@
                 fuse_id[0] = id;
             }
         }
+        ਜੇ divmod_op_kind(rhs) != 0 {
+            divmod_scan_pair(ir, start, end, rhs);
+        }
     }
     ਰੱਖ done = instruction(line, ir);
     fuse_armed[0] = ਝੂਠ;
+    divmod_armed[0] = ਝੂਠ;
     ਵਾਪਸ done;
 }
 
@@ -5140,6 +5872,10 @@
 ਕੰਮ instruction(line: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਤਰਕ {
     result_alias_reg[0] = -1;
     materialize_pending();
+    ਜੇ divmod_cache_valid[0] {
+        divmod_cache_ttl[0] = divmod_cache_ttl[0] - 1;
+        ਜੇ divmod_cache_ttl[0] < 0 { divmod_clear_cache(); }
+    }
     ਰੱਖ next_at = next_line_at[0];
     ਰੱਖ next_end = next_line_end[0];
     next_line_at[0] = -1;
@@ -5161,6 +5897,9 @@
     }
     ਜੇ begins(text, "store ") {
         guard_index_slot[0] = -1;
+        ਜੇ divmod_cache_valid[0] && divmod_store_invalidates(text) {
+            divmod_clear_cache();
+        }
         ਵਾਪਸ emit_store(text);
     }
     ਜੇ text == "call void @llvm.x86.sse2.pause()" {
@@ -5169,6 +5908,7 @@
     }
     ਜੇ begins(text, "call ") {
         guard_index_slot[0] = -1;
+        divmod_clear_cache();
         ਰੱਖ kind = discarded_call_kind(text);
         ਜੇ kind == 3 {
             ਰੱਖ inlined = try_inline_call(text, ir, 3, -1);
@@ -5186,6 +5926,11 @@
     ਜੇ pending_cc[0] != 0 && !begins(rhs, "extractvalue { i") &&
         !begins(rhs, "extractvalue {i32,i1} ") {
         ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ begins(rhs, "phi ") ||
+            (begins(rhs, "call ") &&
+             !text_contains(rhs, ".with.overflow.")) {
+        divmod_clear_cache();
     }
     ਜੇ rhs == "alloca ptr" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 34); }
     ਜੇ rhs == "alloca { ptr,i32 }" {
@@ -5443,6 +6188,9 @@
         } ਨਹੀਂਤਾਂ {
             ਰੱਖ source = slot_id(address, 118);
             ਜੇ source < 0 || slot_kind[source] != address_kind { ਵਾਪਸ ਝੂਠ; }
+            // Remember which local this value came from so a
+            // divmod pair keyed on the local matches both loads.
+            load_source[result] = source;
             ਜੇ slot_register[source] >= 0 {
                 result_alias_reg[0] = slot_register[source];
             } ਨਹੀਂਤਾਂ ਜੇ eax_cache_offset[0] != slot_offset[source] ||
@@ -5618,51 +6366,13 @@
             pending_slot[0] = result;
         }
         ਵਾਪਸ ਸੱਚ;
-    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i64 ") || begins(rhs, "srem i64 ") {
-        ਰੱਖ wide_split = find_byte(rhs, 9, 44);
-        ਬਦਲ wide_done = ਝੂਠ;
-        ਜੇ wide_split < ਲੰਬਾਈ(rhs) &&
-            parse_integer_constant(ਟੁਕੜਾ(rhs, wide_split + 1,
-                                         ਲੰਬਾਈ(rhs) - wide_split - 1), ਸੱਚ) &&
-            const_value[0] != 0 {
-            ਰੱਖ wide_divisor = const_value[0];
-            // Probe power-of-two-ness without emitting: the emitter
-            // re-derives it and fails closed on anything else.
-            ਬਦਲ wide_ad = wide_divisor;
-            ਜੇ wide_ad < 0 && wide_divisor != -9223372036854775808 {
-                wide_ad = 0 - wide_ad;
-            }
-            ਜੇ wide_divisor == -9223372036854775808 ||
-                wide_ad & (wide_ad - 1) == 0 {
-                ਜੇ !emit_integer(ਟੁਕੜਾ(rhs, 9, wide_split - 9), ਸੱਚ) ||
-                    !emit_wide_const_divisor(wide_divisor,
-                                             begins(rhs, "srem i64 ")) {
-                    ਵਾਪਸ ਝੂਠ;
-                }
-                wide_done = ਸੱਚ;
-            }
-        }
-        ਜੇ !wide_done &&
-            (!emit_integer_pair(rhs, 9, ਸੱਚ) ||
-             !emit_wide_division(begins(rhs, "srem i64 "), ਝੂਠ)) {
-            ਵਾਪਸ ਝੂਠ;
-        }
-        kind = 8;
-    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "udiv i64 ") || begins(rhs, "urem i64 ") {
-        ਜੇ !emit_integer_pair(rhs, 9, ਸੱਚ) ||
-            !emit_wide_division(begins(rhs, "urem i64 "), ਸੱਚ) {
-            ਵਾਪਸ ਝੂਠ;
-        }
-        kind = 8;
-    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i32 ") || begins(rhs, "srem i32 ") {
-        ਜੇ !emit_division_instruction(rhs, begins(rhs, "srem i32 ")) {
-            ਵਾਪਸ ਝੂਠ;
-        }
-    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "udiv i32 ") || begins(rhs, "urem i32 ") {
-        ਜੇ !emit_pair(rhs, 9) ||
-            !emit_division(begins(rhs, "urem i32 "), ਸੱਚ) {
-            ਵਾਪਸ ਝੂਠ;
-        }
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i64 ") ||
+            begins(rhs, "srem i64 ") || begins(rhs, "udiv i64 ") ||
+            begins(rhs, "urem i64 ") || begins(rhs, "sdiv i32 ") ||
+            begins(rhs, "srem i32 ") || begins(rhs, "udiv i32 ") ||
+            begins(rhs, "urem i32 ") {
+        ਜੇ !emit_divmod_instruction(rhs, result) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ ਟੁਕੜਾ(rhs, 5, 3) == "i64" { kind = 8; }
     } ਨਹੀਂਤਾਂ {
         ਰੱਖ space = find_byte(rhs, 0, 32);
         ਰੱਖ operation = ਟੁਕੜਾ(rhs, 0, space);
@@ -6969,6 +7679,14 @@
     guard_index_slot[0] = -1;
     next_line_at[0] = -1;
     nop_count[0] = 0;
+    divmod_armed[0] = ਝੂਠ;
+    divmod_clear_cache();
+    divmod_slot_offset[0] = -1;
+    ਬਦਲ source_at = 0;
+    ਜਦਤੱਕ source_at < 18432 {
+        load_source[source_at] = -1;
+        source_at = source_at + 1;
+    }
 }
 
 ਕੰਮ emit_register_save(reg: ਪੂਰਨ੩੨) {
