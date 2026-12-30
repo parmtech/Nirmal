@@ -81,3 +81,20 @@ parity: `hosted-net-loopback`, `hosted-net-invalid`,
 itself is not yet claimed. The hosted C regression suite checks
 thread-local receive state, concurrent accepts on one listener
 and the nonblocking listener requirement.
+
+## Protocol parsers slice (NIR-LIB-06/10 basics)
+
+`lib/net/http_parse.nirmal` (module `ਐਚਟੀਟੀਪੀ`): strict
+HTTP/1.0-1.1 request-head parser over borrowed text —
+method code, target span, header count, case-insensitive
+header value span, Content-Length, head-end offset.
+CRLF only, no space before colon, no line folding, no
+control bytes; duplicate Content-Length must agree
+(smuggling guard). No body, response, chunked, or server
+claim. `lib/net/dns_parse.nirmal` (module `ਡੀਐਨਐਸ`):
+512-byte packet buffer, A/AAAA query builder (label
+validation, RD, class IN), header fields, first A record
+extraction with bounded compression-pointer following.
+No resolver/network claim. Spellings PROPOSED.
+Evidence: `http_parse_test.nirmal` + `dns_parse_test.nirmal`
+exit 42 (stage0 -O2 and pure gen2 kit amalgamation).

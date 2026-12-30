@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: Apache-2.0
+// NIR-LIB-01 slice: freestanding deterministic PRNG.
+// xorshift64 (Marsaglia shifts 13/7/17), period 2^64-1 for any
+// nonzero state. NOT cryptographic, NOT entropy: the caller
+// must seed from a real entropy source for unpredictability;
+// never use for keys, tokens or security decisions. Seed 0 is
+// remapped to a fixed nonzero constant (xorshift state 0 is a
+// fixed point), so every seed is defined. One explicit
+// single-instance state cell (plain cell, not atomic: caller
+// synchronizes). Allocation-free, no hosted IO, shift/xor only
+// (no wrapping multiplication needed). Spellings PROPOSED.
+ਮੋਡੀਊਲ ਬੇਤਰਤੀਬ;
+
+// State stored as hi/lo i64 cells (each < 2^32): pure native kit cannot
+// hold a u64 global array element.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਟੇਟਉੱਪਰ: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਟੇਟਹੇਠਾਂ: [ਪੂਰਨ੬੪; 1];
+
+// Fixed nonzero remap for seed 0 (golden-ratio constant).
+ਕੰਮ ਸਿਫ਼ਰਬਦਲ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 11400714819323198485; }
+
+// Split into one i64-global assignment per function: the
+// pure native kit rejects two in one body (verified).
+ਕੰਮ ਸਟੇਟਰੱਖੋਉੱਪਰ(v: ਕੁਦਰਤੀ੬੪) {
+    ਰੱਖ hiv: ਕੁਦਰਤੀ੬੪ = v >> 32;
+    ਰੱਖ hi: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(hiv);
+    ਸਟੇਟਉੱਪਰ[0] = hi;
+}
+ਕੰਮ ਸਟੇਟਰੱਖੋਹੇਠਾਂ(v: ਕੁਦਰਤੀ੬੪) {
+    ਰੱਖ lov: ਕੁਦਰਤੀ੬੪ = v & 4294967295;
+    ਰੱਖ lo: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(lov);
+    ਸਟੇਟਹੇਠਾਂ[0] = lo;
+}
+ਕੰਮ ਸਟੇਟਰੱਖੋ(v: ਕੁਦਰਤੀ੬੪) {
+    ਸਟੇਟਰੱਖੋਉੱਪਰ(v);
+    ਸਟੇਟਰੱਖੋਹੇਠਾਂ(v);
+}
+ਕੰਮ ਸਟੇਟਪੜ੍ਹੋ() -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ hi: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(ਸਟੇਟਉੱਪਰ[0]);
+    ਰੱਖ lo: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(ਸਟੇਟਹੇਠਾਂ[0]);
+    ਵਾਪਸ (hi << 32) | lo;
+}
+ਜਨਤਕ ਕੰਮ ਬੀਜਰੱਖੋ(seed: ਕੁਦਰਤੀ੬੪) {
+    ਜੇ seed == 0 { ਰੱਖ g: ਕੁਦਰਤੀ੬੪ = ਸਿਫ਼ਰਬਦਲ(); ਸਟੇਟਰੱਖੋ(g); }
+    ਜੇ seed != 0 { ਸਟੇਟਰੱਖੋ(seed); }
+}
+// Current state (for save/restore across e.g. suspend); a
+// restored 0 is remapped by ਬੀਜਰੱਖੋ, never a stuck generator.
+ਜਨਤਕ ਕੰਮ ਸਟੇਟਵੇਖੋ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ ਸਟੇਟਪੜ੍ਹੋ(); }
+
+// Next u64. Unseeded state starts at 0 in BSS, so the first
+// call auto-remaps exactly like seed 0: defined, deterministic,
+// but predictable -- seed explicitly for real use.
+ਜਨਤਕ ਕੰਮ ਅਗਲਾਕੁਦਰਤੀ੬੪() -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ x: ਕੁਦਰਤੀ੬੪ = ਸਟੇਟਪੜ੍ਹੋ();
+    ਜੇ x == 0 { x = ਸਿਫ਼ਰਬਦਲ(); }
+    x = x ^ (x << 13);
+    x = x ^ (x >> 7);
+    x = x ^ (x << 17);
+    ਸਟੇਟਰੱਖੋ(x);
+    ਵਾਪਸ x;
+}
+// Next u32-range value 0..4294967295 (high half of next u64).
+ਜਨਤਕ ਕੰਮ ਅਗਲਾਕੁਦਰਤੀ੩੨() -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ ਅਗਲਾਕੁਦਰਤੀ੬੪() >> 32;
+}
+// Next byte 0..255 (high byte of next u64).
+ਜਨਤਕ ਕੰਮ ਅਗਲਾਬਾਈਟ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ v: ਕੁਦਰਤੀ੬੪ = ਅਗਲਾਕੁਦਰਤੀ੬੪() >> 56;
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(v);
+}
+ਜਨਤਕ ਕੰਮ ਅਗਲਾਤਰਕ() -> ਤਰਕ {
+    ਵਾਪਸ (ਅਗਲਾਕੁਦਰਤੀ੬੪() >> 63) == 1;
+}
+// Uniform value in [0, bound) by rejection sampling (no modulo
+// bias). bound == 0 gives explicit 0 without advancing state;
+// bound == 1 always gives 0 and still advances once, keeping
+// call-count determinism simple to reason about.
+ਜਨਤਕ ਕੰਮ ਸੀਮਾਵਿੱਚ੬੪(bound: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ bound == 0 { ਵਾਪਸ 0; }
+    // Reject r < (2^64 mod bound) so every residue is equiprobable.
+    ਰੱਖ threshold: ਕੁਦਰਤੀ੬੪ = (18446744073709551615 % bound + 1) % bound;
+    ਬਦਲ r: ਕੁਦਰਤੀ੬੪ = ਅਗਲਾਕੁਦਰਤੀ੬੪();
+    ਜਦਤੱਕ r < threshold {
+        r = ਅਗਲਾਕੁਦਰਤੀ੬੪();
+    }
+    ਵਾਪਸ r % bound;
+}
+// Uniform value in [lo, hi] inclusive (i64). lo > hi gives
+// explicit lo without advancing state. Full i64 span works:
+// the span is computed in u64, never overflowing i64.
+ਜਨਤਕ ਕੰਮ ਸੀਮਾਵਿੱਚਚਿੰਨ੍ਹ੬੪(lo: ਪੂਰਨ੬੪, hi: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ lo > hi { ਵਾਪਸ lo; }
+    ਜੇ lo == -9223372036854775808 && hi == 9223372036854775807 {
+        // Span is 2^64: reinterpret the raw bits. Checked cast
+        // cannot express this, so build via hi/lo halves.
+        ਰੱਖ r: ਕੁਦਰਤੀ੬੪ = ਅਗਲਾਕੁਦਰਤੀ੬੪();
+        ਜੇ r <= 9223372036854775807 { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(r); }
+        ਰੱਖ mag: ਕੁਦਰਤੀ੬੪ = 18446744073709551615 - r + 1;
+        ਜੇ mag == 9223372036854775808 { ਵਾਪਸ -9223372036854775808; }
+        ਰੱਖ v: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(mag);
+        ਵਾਪਸ 0 - v;
+    }
+    ਬਦਲ span: ਕੁਦਰਤੀ੬੪ = 0;
+    ਜੇ lo >= 0 {
+        ਰੱਖ d: ਪੂਰਨ੬੪ = hi - lo;
+        span = ਜਾਂਚਬਦਲੀ(d) + 1;
+    }
+    ਜੇ lo < 0 && hi >= 0 {
+        ਬਦਲ lomag: ਕੁਦਰਤੀ੬੪ = 9223372036854775808;
+        ਜੇ lo != -9223372036854775808 { ਰੱਖ t: ਪੂਰਨ੬੪ = 0 - lo; lomag = ਜਾਂਚਬਦਲੀ(t); }
+        ਰੱਖ hiv: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(hi);
+        span = lomag + hiv + 1;
+    }
+    ਜੇ hi < 0 {
+        ਰੱਖ d: ਪੂਰਨ੬੪ = hi - lo;
+        span = ਜਾਂਚਬਦਲੀ(d) + 1;
+    }
+    ਰੱਖ off: ਕੁਦਰਤੀ੬੪ = ਸੀਮਾਵਿੱਚ੬੪(span);
+    ਜੇ lo >= 0 { ਰੱਖ ov: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(off); ਵਾਪਸ lo + ov; }
+    // lo < 0: result = lo + off, computed by magnitude compare.
+    ਬਦਲ lomag2: ਕੁਦਰਤੀ੬੪ = 9223372036854775808;
+    ਜੇ lo != -9223372036854775808 { ਰੱਖ t: ਪੂਰਨ੬੪ = 0 - lo; lomag2 = ਜਾਂਚਬਦਲੀ(t); }
+    ਜੇ off < lomag2 {
+        ਰੱਖ d: ਕੁਦਰਤੀ੬੪ = lomag2 - off;
+        ਰੱਖ left: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(d);
+        ਵਾਪਸ 0 - left;
+    }
+    ਜੇ off == lomag2 { ਵਾਪਸ 0; }
+    ਰੱਖ d: ਕੁਦਰਤੀ੬੪ = off - lomag2;
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(d);
+}

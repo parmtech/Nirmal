@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: Apache-2.0
+// NIR-LIB-01 slice: bitwise + integer/math primitives.
+// Freestanding and allocation-free: no globals, no hosted IO,
+// no allocator. Every function is pure, O(1) (loops bounded by
+// 64), and total: invalid inputs give the documented explicit
+// result instead of trapping or wrapping. Width is in every
+// name (੬੪). Spellings PROPOSED.
+ਮੋਡੀਊਲ ਬਿੱਟ;
+
+// ---- Bit counting / scanning (ਕੁਦਰਤੀ੬੪) ----
+// Population count, 0..64. Parallel SWAR sums; every partial
+// sum stays bounded, so checked arithmetic never traps.
+ਜਨਤਕ ਕੰਮ ਬਿੱਟਗਿਣਤੀ੬੪(x: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ v = x;
+    v = v - ((v >> 1) & 6148914691236517205);
+    v = (v & 3689348814741910323) + ((v >> 2) & 3689348814741910323);
+    v = (v + (v >> 4)) & 1085102592571150095;
+    v = v + (v >> 8);
+    v = v + (v >> 16);
+    v = v + (v >> 32);
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(v & 127);
+}
+// Leading zero count, 0..64; ਮੋਹਰੀਸਿਫ਼ਰ੬੪(0) = 64.
+ਜਨਤਕ ਕੰਮ ਮੋਹਰੀਸਿਫ਼ਰ੬੪(x: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ x == 0 { ਵਾਪਸ 64; }
+    ਬਦਲ v = x;
+    ਬਦਲ n = 0;
+    ਜੇ (v >> 32) == 0 { n = n + 32; v = v << 32; }
+    ਜੇ (v >> 48) == 0 { n = n + 16; v = v << 16; }
+    ਜੇ (v >> 56) == 0 { n = n + 8; v = v << 8; }
+    ਜੇ (v >> 60) == 0 { n = n + 4; v = v << 4; }
+    ਜੇ (v >> 62) == 0 { n = n + 2; v = v << 2; }
+    ਜੇ (v >> 63) == 0 { n = n + 1; }
+    ਵਾਪਸ n;
+}
+// Trailing zero count, 0..64; ਪਿਛਲੇਸਿਫ਼ਰ੬੪(0) = 64.
+ਜਨਤਕ ਕੰਮ ਪਿਛਲੇਸਿਫ਼ਰ੬੪(x: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ x == 0 { ਵਾਪਸ 64; }
+    ਬਦਲ v = x;
+    ਬਦਲ n = 0;
+    ਜੇ (v & 4294967295) == 0 { n = n + 32; v = v >> 32; }
+    ਜੇ (v & 65535) == 0 { n = n + 16; v = v >> 16; }
+    ਜੇ (v & 255) == 0 { n = n + 8; v = v >> 8; }
+    ਜੇ (v & 15) == 0 { n = n + 4; v = v >> 4; }
+    ਜੇ (v & 3) == 0 { n = n + 2; v = v >> 2; }
+    ਜੇ (v & 1) == 0 { n = n + 1; }
+    ਵਾਪਸ n;
+}
+
+// ---- Rotate / reverse ----
+// Rotate count is taken modulo 64, so any ਪੂਰਨ੩੨ (negative,
+// 64, 1000000) is defined and never traps the shift.
+ਕੰਮ ਘੁਮਾਓਗਿਣਤੀ(r: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ v = r % 64;
+    ਜੇ v < 0 { v = v + 64; }
+    ਵਾਪਸ v;
+}
+ਜਨਤਕ ਕੰਮ ਖੱਬੇਘੁਮਾਓ੬੪(x: ਕੁਦਰਤੀ੬੪, r: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ n = ਘੁਮਾਓਗਿਣਤੀ(r);
+    ਜੇ n == 0 { ਵਾਪਸ x; }
+    ਰੱਖ s: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(n);
+    ਵਾਪਸ (x << s) | (x >> (64 - s));
+}
+ਜਨਤਕ ਕੰਮ ਸੱਜੇਘੁਮਾਓ੬੪(x: ਕੁਦਰਤੀ੬੪, r: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ n = ਘੁਮਾਓਗਿਣਤੀ(r);
+    ਜੇ n == 0 { ਵਾਪਸ x; }
+    ਰੱਖ s: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(n);
+    ਵਾਪਸ (x >> s) | (x << (64 - s));
+}
+// Bit reversal; ਬਿੱਟਉਲਟਾਓ੬੪(ਬਿੱਟਉਲਟਾਓ੬੪(x)) = x.
+ਜਨਤਕ ਕੰਮ ਬਿੱਟਉਲਟਾਓ੬੪(x: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ v = x;
+    ਬਦਲ r: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 {
+        r = (r << 1) | (v & 1);
+        v = v >> 1;
+        i = i + 1;
+    }
+    ਵਾਪਸ r;
+}
+// Byte-order reversal (endian swap); its own inverse.
+ਜਨਤਕ ਕੰਮ ਬਾਈਟਉਲਟਾਓ੬੪(x: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ v = x;
+    ਬਦਲ r: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        r = (r << 8) | (v & 255);
+        v = v >> 8;
+        i = i + 1;
+    }
+    ਵਾਪਸ r;
+}
+
+// ---- Powers of two, masks, bit fields ----
+// True exactly for 1, 2, 4, ..., 2^63; ਝੂਠ for 0.
+ਜਨਤਕ ਕੰਮ ਇੱਕਘਾਤਹੈ੬੪(x: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ {
+    ਵਾਪਸ x != 0 && (x & (x - 1)) == 0;
+}
+// Smallest power of two >= x; 0/1 give 1. Above 2^63 no
+// such value fits, so the explicit failure result is 0
+// (never a wrapped small value).
+ਜਨਤਕ ਕੰਮ ਅਗਲੀਇੱਕਘਾਤ੬੪(x: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ x <= 1 { ਵਾਪਸ 1; }
+    ਜੇ x > 9223372036854775808 { ਵਾਪਸ 0; }
+    ਬਦਲ v = x - 1;
+    v = v | (v >> 1);
+    v = v | (v >> 2);
+    v = v | (v >> 4);
+    v = v | (v >> 8);
+    v = v | (v >> 16);
+    v = v | (v >> 32);
+    ਵਾਪਸ v + 1;
+}
+// Low `bits` ones, saturating: bits <= 0 gives 0,
+// bits >= 64 gives all ones. Never traps the shift.
+ਜਨਤਕ ਕੰਮ ਹੇਠਲਾਮਾਸਕ੬੪(bits: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ bits <= 0 { ਵਾਪਸ 0; }
+    ਬਦਲ one: ਕੁਦਰਤੀ੬੪ = 1;
+    ਜੇ bits >= 64 { ਬਦਲ z: ਕੁਦਰਤੀ੬੪ = 0; ਵਾਪਸ ~z; }
+    ਰੱਖ b: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(bits);
+    ਵਾਪਸ (one << b) - 1;
+}
+// Extract width bits starting at shift. Any field that does
+// not fit inside 64 bits (negative, empty, overflowing)
+// gives 0 explicitly.
+ਜਨਤਕ ਕੰਮ ਖੇਤਰਕੱਢੋ੬੪(x: ਕੁਦਰਤੀ੬੪, shift: ਪੂਰਨ੩੨, width: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ shift < 0 || width <= 0 || shift >= 64 || width > 64 - shift { ਵਾਪਸ 0; }
+    ਰੱਖ s: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(shift);
+    ਵਾਪਸ (x >> s) & ਹੇਠਲਾਮਾਸਕ੬੪(width);
+}
+// Replace the field at shift/width with the low width bits
+// of value; bits outside the field are preserved. An
+// out-of-range field leaves x unchanged explicitly.
+ਜਨਤਕ ਕੰਮ ਖੇਤਰਰੱਖੋ੬੪(x: ਕੁਦਰਤੀ੬੪, shift: ਪੂਰਨ੩੨, width: ਪੂਰਨ੩੨, value: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ shift < 0 || width <= 0 || shift >= 64 || width > 64 - shift { ਵਾਪਸ x; }
+    ਰੱਖ mask = ਹੇਠਲਾਮਾਸਕ੬੪(width);
+    ਰੱਖ s: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(shift);
+    ਵਾਪਸ (x & ~(mask << s)) | ((value & mask) << s);
+}
+
+// ---- Signed integer math (ਪੂਰਨ੬੪) ----
+ਜਨਤਕ ਕੰਮ ਛੋਟਾ੬੪(a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ a < b { ਵਾਪਸ a; }
+    ਵਾਪਸ b;
+}
+ਜਨਤਕ ਕੰਮ ਵੱਡਾ੬੪(a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ a > b { ਵਾਪਸ a; }
+    ਵਾਪਸ b;
+}
+ਜਨਤਕ ਕੰਮ ਕੁਦਰਤੀਛੋਟਾ੬੪(a: ਕੁਦਰਤੀ੬੪, b: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ a < b { ਵਾਪਸ a; }
+    ਵਾਪਸ b;
+}
+ਜਨਤਕ ਕੰਮ ਕੁਦਰਤੀਵੱਡਾ੬੪(a: ਕੁਦਰਤੀ੬੪, b: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ a > b { ਵਾਪਸ a; }
+    ਵਾਪਸ b;
+}
+// Clamp into [lo, hi]; bounds may be given in either order.
+ਜਨਤਕ ਕੰਮ ਸੀਮਾਬੰਨ੍ਹੋ੬੪(x: ਪੂਰਨ੬੪, lo: ਪੂਰਨ੬੪, hi: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਰੱਖ a = ਛੋਟਾ੬੪(lo, hi);
+    ਰੱਖ b = ਵੱਡਾ੬੪(lo, hi);
+    ਜੇ x < a { ਵਾਪਸ a; }
+    ਜੇ x > b { ਵਾਪਸ b; }
+    ਵਾਪਸ x;
+}
+// -1, 0 or 1.
+ਜਨਤਕ ਕੰਮ ਚਿੰਨ੍ਹ੬੪(x: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ x < 0 { ਵਾਪਸ -1; }
+    ਜੇ x > 0 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+// Absolute value, saturating: the ਪੂਰਨ੬੪ minimum (which has
+// no positive twin) gives the maximum, never a trap/wrap.
+ਜਨਤਕ ਕੰਮ ਨਿਰਪੇਖਸੰਤ੍ਰਿਪਤ੬੪(x: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ x == -9223372036854775808 { ਵਾਪਸ 9223372036854775807; }
+    ਜੇ x < 0 { ਵਾਪਸ 0 - x; }
+    ਵਾਪਸ x;
+}
+// Saturating arithmetic: overflow clamps to the nearest
+// bound instead of trapping (checked arithmetic) or
+// wrapping. Use where a clamp is the wanted policy, e.g.
+// sizes, counters and timeouts; it is not a silent wrap.
+ਜਨਤਕ ਕੰਮ ਜੋੜਸੰਤ੍ਰਿਪਤ੬੪(a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ b > 0 && a > 9223372036854775807 - b { ਵਾਪਸ 9223372036854775807; }
+    ਜੇ b < 0 && a < -9223372036854775808 - b { ਵਾਪਸ -9223372036854775808; }
+    ਵਾਪਸ a + b;
+}
+ਜਨਤਕ ਕੰਮ ਘਟਾਓਸੰਤ੍ਰਿਪਤ੬੪(a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ b < 0 && a > 9223372036854775807 + b { ਵਾਪਸ 9223372036854775807; }
+    ਜੇ b > 0 && a < -9223372036854775808 + b { ਵਾਪਸ -9223372036854775808; }
+    ਵਾਪਸ a - b;
+}
+ਜਨਤਕ ਕੰਮ ਗੁਣਾਸੰਤ੍ਰਿਪਤ੬੪(a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ a == 0 || b == 0 { ਵਾਪਸ 0; }
+    ਜੇ a > 0 {
+        ਜੇ b > 0 {
+            ਜੇ a > 9223372036854775807 / b { ਵਾਪਸ 9223372036854775807; }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ b < -9223372036854775808 / a { ਵਾਪਸ -9223372036854775808; }
+        }
+    } ਨਹੀਂਤਾਂ {
+        ਜੇ b > 0 {
+            ਜੇ a < -9223372036854775808 / b { ਵਾਪਸ -9223372036854775808; }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ b < 9223372036854775807 / a { ਵਾਪਸ 9223372036854775807; }
+        }
+    }
+    ਵਾਪਸ a * b;
+}
+ਜਨਤਕ ਕੰਮ ਕੁਦਰਤੀਜੋੜਸੰਤ੍ਰਿਪਤ੬੪(a: ਕੁਦਰਤੀ੬੪, b: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ a > 18446744073709551615 - b { ਵਾਪਸ 18446744073709551615; }
+    ਵਾਪਸ a + b;
+}
+ਜਨਤਕ ਕੰਮ ਕੁਦਰਤੀਘਟਾਓਸੰਤ੍ਰਿਪਤ੬੪(a: ਕੁਦਰਤੀ੬੪, b: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ a < b { ਵਾਪਸ 0; }
+    ਵਾਪਸ a - b;
+}
+// Ceiling / floor division for any sign combination.
+// Division by zero gives 0 explicitly (never a trap);
+// minimum / -1 saturates to the maximum.
+ਜਨਤਕ ਕੰਮ ਉੱਪਰਭਾਗ੬੪(a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ b == 0 { ਵਾਪਸ 0; }
+    ਜੇ a == -9223372036854775808 && b == -1 { ਵਾਪਸ 9223372036854775807; }
+    ਬਦਲ q = a / b;
+    ਰੱਖ r = a % b;
+    ਜੇ r != 0 && ((r > 0 && b > 0) || (r < 0 && b < 0)) { q = q + 1; }
+    ਵਾਪਸ q;
+}
+ਜਨਤਕ ਕੰਮ ਹੇਠਾਂਭਾਗ੬੪(a: ਪੂਰਨ੬੪, b: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ b == 0 { ਵਾਪਸ 0; }
+    ਜੇ a == -9223372036854775808 && b == -1 { ਵਾਪਸ 9223372036854775807; }
+    ਬਦਲ q = a / b;
+    ਰੱਖ r = a % b;
+    ਜੇ r != 0 && ((r > 0 && b < 0) || (r < 0 && b > 0)) { q = q - 1; }
+    ਵਾਪਸ q;
+}

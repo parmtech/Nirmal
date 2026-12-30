@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+// samples/web acceptance: GET / and /health 200 with exact
+// response bytes, 404/405/400 paths, Content-Length exact.
+// Exit 42 only if exact.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਵੈੱਬ;
+ਕੰਮ ਜਵਾਬਬਰਾਬਰ(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਵੈੱਬ::ਵੈੱਬਜਵਾਬਲੰਬਾਈ() != ਲੰਬਾਈ(s) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਜੇ ਵੈੱਬ::ਵੈੱਬਜਵਾਬਬਾਈਟ(i) != ਬਾਈਟ(s, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਵੈੱਬ::ਵੈੱਬਸੰਭਾਲੋ("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n") != 200 { ਵਾਪਸ 1; }
+    ਜੇ ਵੈੱਬ::ਵੈੱਬਸਥਿਤੀ() != 200 { ਵਾਪਸ 2; }
+    ਜੇ !ਜਵਾਬਬਰਾਬਰ("HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 16\r\nConnection: close\r\n\r\nnirmal web core\n") { ਵਾਪਸ 3; }
+    ਜੇ ਵੈੱਬ::ਵੈੱਬਸੰਭਾਲੋ("GET /health HTTP/1.1\r\n\r\n") != 200 { ਵਾਪਸ 4; }
+    ਜੇ !ਜਵਾਬਬਰਾਬਰ("HTTP/1.1 200 OK\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 3\r\nConnection: close\r\n\r\nok\n") { ਵਾਪਸ 5; }
+    // LF-only request line also parses.
+    ਜੇ ਵੈੱਬ::ਵੈੱਬਸੰਭਾਲੋ("GET /health HTTP/1.1\n\n") != 200 { ਵਾਪਸ 6; }
+    ਜੇ ਵੈੱਬ::ਵੈੱਬਸੰਭਾਲੋ("GET /nope HTTP/1.1\r\n\r\n") != 404 { ਵਾਪਸ 7; }
+    ਜੇ !ਜਵਾਬਬਰਾਬਰ("HTTP/1.1 404 Not Found\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: 10\r\nConnection: close\r\n\r\nnot found\n") { ਵਾਪਸ 8; }
+    ਜੇ ਵੈੱਬ::ਵੈੱਬਸੰਭਾਲੋ("POST / HTTP/1.1\r\n\r\n") != 405 { ਵਾਪਸ 9; }
+    ਜੇ ਵੈੱਬ::ਵੈੱਬਸੰਭਾਲੋ("DELETE /health HTTP/1.1\r\n\r\n") != 405 { ਵਾਪਸ 10; }
+    // Malformed: empty, no version, wrong version, no slash,
+    // double space, missing path.
+    ਜੇ ਵੈੱਬ::ਵੈੱਬਸੰਭਾਲੋ("") != 400 { ਵਾਪਸ 11; }
+    ਜੇ ਵੈੱਬ::ਵੈੱਬਸੰਭਾਲੋ("GET /\r\n\r\n") != 400 { ਵਾਪਸ 12; }
+    ਜੇ ਵੈੱਬ::ਵੈੱਬਸੰਭਾਲੋ("GET / HTTP/1.0\r\n\r\n") != 400 { ਵਾਪਸ 13; }
+    ਜੇ ਵੈੱਬ::ਵੈੱਬਸੰਭਾਲੋ("GET index HTTP/1.1\r\n\r\n") != 400 { ਵਾਪਸ 14; }
+    ਜੇ ਵੈੱਬ::ਵੈੱਬਸੰਭਾਲੋ("GET  / HTTP/1.1\r\n\r\n") != 400 { ਵਾਪਸ 15; }
+    ਜੇ ਵੈੱਬ::ਵੈੱਬਸੰਭਾਲੋ("GET HTTP/1.1\r\n\r\n") != 400 { ਵਾਪਸ 16; }
+    ਜੇ ਵੈੱਬ::ਵੈੱਬਸਥਿਤੀ() != 400 { ਵਾਪਸ 17; }
+    ਜੇ ਵੈੱਬ::ਵੈੱਬਜਵਾਬਬਾਈਟ(-1) != -1 || ਵੈੱਬ::ਵੈੱਬਜਵਾਬਬਾਈਟ(9999) != -1 { ਵਾਪਸ 18; }
+    ਵਾਪਸ 42;
+}

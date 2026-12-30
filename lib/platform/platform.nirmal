@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/platform: DRAFT interface for the file/console/window platform
+// abstraction (NIR-CODE-03/06/07 feasibility slice, see
+// docs/CROSS-PLATFORM-TARGETS.md).
+//
+// Status: interface declarations only. This file is NOT compiled,
+// NOT wired into the compiler or lib/std, and no backend implements
+// it yet. Spellings are PROPOSED and need owner review. Handles are
+// opaque 64-bit values (Windows HANDLE / POSIX fd / NSWindow* all
+// fit); 0 means invalid. Every fallible call returns an explicit
+// error code: 0 = ok, negative = platform error class (exact table
+// to be fixed with the first backend). Text is UTF-8 at this
+// boundary; the Windows backend converts to UTF-16 internally.
+ਮੋਡੀਊਲ ਮੰਚ;
+
+// ---- Console ----
+// Write UTF-8 bytes to stdout (stream 1) or stderr (stream 2).
+// Returns bytes written, or a negative error code.
+ਬਾਹਰੀ ਕੰਮ platform_console_write(stream: ਪੂਰਨ੩੨, text: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+// 1 when the stream is an interactive terminal, else 0.
+ਬਾਹਰੀ ਕੰਮ platform_console_is_terminal(stream: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+
+// ---- File ----
+// Open path for reading (mode 0), writing/truncate (1), append (2).
+// Returns an opaque handle, or 0 on failure (see platform_last_error).
+ਬਾਹਰੀ ਕੰਮ platform_file_open(path: ਲਿਖਤ, mode: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ platform_file_read(handle: ਪੂਰਨ੬੪, count: ਪੂਰਨ੩੨) -> ਲਿਖਤ;
+ਬਾਹਰੀ ਕੰਮ platform_file_write(handle: ਪੂਰਨ੬੪, text: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ platform_file_close(handle: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ platform_file_remove(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ platform_last_error() -> ਪੂਰਨ੩੨;
+
+// ---- Window (design only; no backend prototyped) ----
+// Create a window of width x height pixels with a UTF-8 title.
+// Returns an opaque handle, or 0 on failure. Windows backend:
+// CreateWindowExW + message pump. macOS backend: Cocoa NSWindow
+// via the Objective-C runtime (needs objc_msgSend binding support
+// in the backend; hardest of the three layers).
+ਬਾਹਰੀ ਕੰਮ platform_window_create(title: ਲਿਖਤ, width: ਪੂਰਨ੩੨, height: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪;
+// Poll one event without blocking. Returns an event code:
+// 0 = none, 1 = close requested, 2 = resize, 3 = key (details via
+// platform_window_event_value). Exact table fixed with first backend.
+ਬਾਹਰੀ ਕੰਮ platform_window_poll(handle: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ platform_window_event_value(handle: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ platform_window_close(handle: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨;

@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: Apache-2.0
+// samples/web: web server core sample. Pure request/response
+// logic with no IO: parse an HTTP/1.1 request line, route it,
+// and build the full response (status line, Content-Length,
+// Connection: close, body) into a fixed 1024-byte buffer.
+// The socket loop is lib/net's job (loopback listener); this
+// core is what a server runs per connection and is testable
+// freestanding. Routes: GET / -> 200 text, GET /health ->
+// 200 "ok", other GET paths -> 404, non-GET -> 405,
+// malformed request line -> 400. Headers/body of the request
+// are ignored in this sample; only the request line is
+// parsed, bounded to 512 bytes. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਵੈੱਬ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਵਾਬਬਫਰ: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਵਾਬਲੰਬਾਈਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਥਿਤੀਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ ਵੈੱਬਜਵਾਬਲੰਬਾਈ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਵੈੱਬਸਥਿਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸਥਿਤੀਸਟੋਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਵੈੱਬਜਵਾਬਬਾਈਟ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਵਾਬਬਫਰ[i];
+}
+ਕੰਮ ਜੋੜੋ(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ n < 0 || ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] > 1024 - n { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜਵਾਬਬਫਰ[ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] + i] = ਬਾਈਟ(s, i);
+        i = i + 1;
+    }
+    ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] = ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] + n;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਸੰਖਿਆਜੋੜੋ(n: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ n < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ n == 0 { ਵਾਪਸ ਜੋੜੋ("0"); }
+    ਬਦਲ digits = 0;
+    ਬਦਲ t = n;
+    ਜਦਤੱਕ t > 0 { digits = digits + 1; t = t / 10; }
+    ਜੇ ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] > 1024 - digits { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ pos = ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] + digits;
+    ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] = pos;
+    ਬਦਲ v = n;
+    ਜਦਤੱਕ v > 0 {
+        pos = pos - 1;
+        ਜਵਾਬਬਫਰ[pos] = 48 + (v % 10);
+        v = v / 10;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Build the whole response for a status + body. Returns the
+// status code; buffer holds the exact bytes to send.
+ਕੰਮ ਜਵਾਬਬਣਾਓ(status: ਪੂਰਨ੩੨, reason: ਲਿਖਤ, body: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] = 0;
+    ਸਥਿਤੀਸਟੋਰ[0] = status;
+    ਬਦਲ ok = ਜੋੜੋ("HTTP/1.1 ");
+    ok = ok && ਸੰਖਿਆਜੋੜੋ(status);
+    ok = ok && ਜੋੜੋ(" ");
+    ok = ok && ਜੋੜੋ(reason);
+    ok = ok && ਜੋੜੋ("\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: ");
+    ok = ok && ਸੰਖਿਆਜੋੜੋ(ਲੰਬਾਈ(body));
+    ok = ok && ਜੋੜੋ("\r\nConnection: close\r\n\r\n");
+    ok = ok && ਜੋੜੋ(body);
+    ਜੇ !ok {
+        // Fixed bodies always fit; fail closed with empty 500.
+        ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] = 0;
+        ਸਥਿਤੀਸਟੋਰ[0] = 500;
+        ਵਾਪਸ 500;
+    }
+    ਵਾਪਸ status;
+}
+ਕੰਮ ਟੋਕਨਬਰਾਬਰ(line: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ len != ਲੰਬਾਈ(s) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ ਬਾਈਟ(line, start + i) != ਬਾਈਟ(s, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Handle one request (only its first line is parsed).
+// Returns the HTTP status; response bytes are in the buffer.
+ਜਨਤਕ ਕੰਮ ਵੈੱਬਸੰਭਾਲੋ(request: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ਲੰਬਾਈ(request);
+    ਜੇ n < 1 || n > 512 { ਵਾਪਸ ਜਵਾਬਬਣਾਓ(400, "Bad Request", "bad request\n"); }
+    // Request line ends at CR or LF.
+    ਬਦਲ eol = 0;
+    ਜਦਤੱਕ eol < n && ਬਾਈਟ(request, eol) != 13 && ਬਾਈਟ(request, eol) != 10 {
+        eol = eol + 1;
+    }
+    // METHOD SP PATH SP HTTP/1.1 exactly (single spaces).
+    ਬਦਲ sp1 = 0;
+    ਜਦਤੱਕ sp1 < eol && ਬਾਈਟ(request, sp1) != 32 { sp1 = sp1 + 1; }
+    ਜੇ sp1 < 1 || sp1 >= eol { ਵਾਪਸ ਜਵਾਬਬਣਾਓ(400, "Bad Request", "bad request\n"); }
+    ਬਦਲ sp2 = sp1 + 1;
+    ਜਦਤੱਕ sp2 < eol && ਬਾਈਟ(request, sp2) != 32 { sp2 = sp2 + 1; }
+    ਜੇ sp2 <= sp1 + 1 || sp2 >= eol { ਵਾਪਸ ਜਵਾਬਬਣਾਓ(400, "Bad Request", "bad request\n"); }
+    ਜੇ !ਟੋਕਨਬਰਾਬਰ(request, sp2 + 1, eol - sp2 - 1, "HTTP/1.1") {
+        ਵਾਪਸ ਜਵਾਬਬਣਾਓ(400, "Bad Request", "bad request\n");
+    }
+    ਜੇ ਬਾਈਟ(request, sp1 + 1) != 47 {
+        ਵਾਪਸ ਜਵਾਬਬਣਾਓ(400, "Bad Request", "bad request\n");
+    }
+    ਜੇ !ਟੋਕਨਬਰਾਬਰ(request, 0, sp1, "GET") {
+        ਵਾਪਸ ਜਵਾਬਬਣਾਓ(405, "Method Not Allowed", "method not allowed\n");
+    }
+    ਰੱਖ plen = sp2 - sp1 - 1;
+    ਜੇ ਟੋਕਨਬਰਾਬਰ(request, sp1 + 1, plen, "/") {
+        ਵਾਪਸ ਜਵਾਬਬਣਾਓ(200, "OK", "nirmal web core\n");
+    }
+    ਜੇ ਟੋਕਨਬਰਾਬਰ(request, sp1 + 1, plen, "/health") {
+        ਵਾਪਸ ਜਵਾਬਬਣਾਓ(200, "OK", "ok\n");
+    }
+    ਵਾਪਸ ਜਵਾਬਬਣਾਓ(404, "Not Found", "not found\n");
+}

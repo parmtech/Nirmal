@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding fixed-capacity buffer (NIR-LIB-01):
+// allocation-free, bounded, multi-instance ordered buffer.
+// 8 independent instances x 64 ਪੂਰਨ੩੨ cells in fixed storage
+// (8*64*4 + 8*4 = 2080 bytes), no allocation, no hosted IO.
+// Distinct from the byte ring (FIFO byte stream, PR #439),
+// from lib/core's single-instance list (sort/search) and from
+// lib/alloc's generic by-value ਸੂਚੀ<T>: this is a random-access
+// ordered buffer with insert/remove/swap-remove/resize/reverse.
+// Plain cells, not atomics: caller synchronizes externally or
+// runs single-threaded / IRQ-masked. Every invalid handle,
+// index or size is an explicit ਝੂਠ/-1 and leaves the buffer
+// unchanged (all-or-nothing); nothing wraps, grows or traps.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਸੀਮਤਬਫਰ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਫਰਸਟੋਰ: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਫਰਲੰਬਾਈਸਟੋਰ: [ਪੂਰਨ੩੨; 8];
+
+ਕੰਮ ਠੀਕ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ h >= 0 && h < 8;
+}
+ਜਨਤਕ ਕੰਮ ਬਫਰਇੰਸਟੈਂਸਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 8; }
+ਜਨਤਕ ਕੰਮ ਬਫਰਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 64; }
+// Clear also zeroes every cell, so stale values never leak
+// back through a later resize. O(64).
+ਜਨਤਕ ਕੰਮ ਬਫਰਸਾਫ਼(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਬਫਰਸਟੋਰ[h * 64 + i] = 0;
+        i = i + 1;
+    }
+    ਬਫਰਲੰਬਾਈਸਟੋਰ[h] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਬਫਰਲੰਬਾਈ(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਠੀਕ(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਬਫਰਲੰਬਾਈਸਟੋਰ[h];
+}
+ਜਨਤਕ ਕੰਮ ਬਫਰਬਾਕੀ(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਠੀਕ(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ 64 - ਬਫਰਲੰਬਾਈਸਟੋਰ[h];
+}
+ਜਨਤਕ ਕੰਮ ਬਫਰਖਾਲੀ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਠੀਕ(h) && ਬਫਰਲੰਬਾਈਸਟੋਰ[h] == 0;
+}
+ਜਨਤਕ ਕੰਮ ਬਫਰਭਰਿਆ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਠੀਕ(h) && ਬਫਰਲੰਬਾਈਸਟੋਰ[h] == 64;
+}
+ਜਨਤਕ ਕੰਮ ਬਫਰਹੈ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਠੀਕ(h) && i >= 0 && i < ਬਫਰਲੰਬਾਈਸਟੋਰ[h];
+}
+// Append one value; ਝੂਠ (unchanged) when full/invalid. O(1).
+ਜਨਤਕ ਕੰਮ ਬਫਰਪਾਓ(h: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(h) || ਬਫਰਲੰਬਾਈਸਟੋਰ[h] >= 64 { ਵਾਪਸ ਝੂਠ; }
+    ਬਫਰਸਟੋਰ[h * 64 + ਬਫਰਲੰਬਾਈਸਟੋਰ[h]] = v;
+    ਬਫਰਲੰਬਾਈਸਟੋਰ[h] = ਬਫਰਲੰਬਾਈਸਟੋਰ[h] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Append count copies, all-or-nothing: if they do not all
+// fit, nothing is appended. count must be positive.
+ਜਨਤਕ ਕੰਮ ਬਫਰਪਾਓਦੁਹਰਾਓ(h: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(h) || count <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ count > 64 - ਬਫਰਲੰਬਾਈਸਟੋਰ[h] { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < count {
+        ਬਫਰਸਟੋਰ[h * 64 + ਬਫਰਲੰਬਾਈਸਟੋਰ[h] + i] = v;
+        i = i + 1;
+    }
+    ਬਫਰਲੰਬਾਈਸਟੋਰ[h] = ਬਫਰਲੰਬਾਈਸਟੋਰ[h] + count;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Read index i; 0 when absent. Use ਬਫਰਹੈ to tell a stored
+// 0 from an absent index. O(1).
+ਜਨਤਕ ਕੰਮ ਬਫਰਲਓ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਬਫਰਹੈ(h, i) { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਬਫਰਸਟੋਰ[h * 64 + i];
+}
+// Overwrite an existing index only; never extends. O(1).
+ਜਨਤਕ ਕੰਮ ਬਫਰਰੱਖੋ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਬਫਰਹੈ(h, i) { ਵਾਪਸ ਝੂਠ; }
+    ਬਫਰਸਟੋਰ[h * 64 + i] = v;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Insert at i (0..length), shifting later values right.
+// Full/invalid: ਝੂਠ, unchanged. O(length), at most 64.
+ਜਨਤਕ ਕੰਮ ਬਫਰਵਿਚਪਾਓ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(h) || i < 0 || i > ਬਫਰਲੰਬਾਈਸਟੋਰ[h] { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਬਫਰਲੰਬਾਈਸਟੋਰ[h] >= 64 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ j = ਬਫਰਲੰਬਾਈਸਟੋਰ[h];
+    ਜਦਤੱਕ j > i {
+        ਬਫਰਸਟੋਰ[h * 64 + j] = ਬਫਰਸਟੋਰ[h * 64 + j - 1];
+        j = j - 1;
+    }
+    ਬਫਰਸਟੋਰ[h * 64 + i] = v;
+    ਬਫਰਲੰਬਾਈਸਟੋਰ[h] = ਬਫਰਲੰਬਾਈਸਟੋਰ[h] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Remove index i, shifting later values left (order kept).
+// The vacated tail cell is zeroed. O(length), at most 64.
+ਜਨਤਕ ਕੰਮ ਬਫਰਹਟਾਓ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਬਫਰਹੈ(h, i) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ j = i;
+    ਜਦਤੱਕ j + 1 < ਬਫਰਲੰਬਾਈਸਟੋਰ[h] {
+        ਬਫਰਸਟੋਰ[h * 64 + j] = ਬਫਰਸਟੋਰ[h * 64 + j + 1];
+        j = j + 1;
+    }
+    ਬਫਰਲੰਬਾਈਸਟੋਰ[h] = ਬਫਰਲੰਬਾਈਸਟੋਰ[h] - 1;
+    ਬਫਰਸਟੋਰ[h * 64 + ਬਫਰਲੰਬਾਈਸਟੋਰ[h]] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Remove index i in O(1) by moving the last value into the
+// gap; order is NOT kept. Tail cell zeroed.
+ਜਨਤਕ ਕੰਮ ਬਫਰਬਦਲਕੱਢੋ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਬਫਰਹੈ(h, i) { ਵਾਪਸ ਝੂਠ; }
+    ਬਫਰਲੰਬਾਈਸਟੋਰ[h] = ਬਫਰਲੰਬਾਈਸਟੋਰ[h] - 1;
+    ਬਫਰਸਟੋਰ[h * 64 + i] = ਬਫਰਸਟੋਰ[h * 64 + ਬਫਰਲੰਬਾਈਸਟੋਰ[h]];
+    ਬਫਰਸਟੋਰ[h * 64 + ਬਫਰਲੰਬਾਈਸਟੋਰ[h]] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Truncate to newlen (0..length); dropped cells zeroed.
+// Extending via truncate is rejected, never guessed.
+ਜਨਤਕ ਕੰਮ ਬਫਰਛੋਟਾਕਰੋ(h: ਪੂਰਨ੩੨, newlen: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(h) || newlen < 0 || newlen > ਬਫਰਲੰਬਾਈਸਟੋਰ[h] { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = newlen;
+    ਜਦਤੱਕ i < ਬਫਰਲੰਬਾਈਸਟੋਰ[h] {
+        ਬਫਰਸਟੋਰ[h * 64 + i] = 0;
+        i = i + 1;
+    }
+    ਬਫਰਲੰਬਾਈਸਟੋਰ[h] = newlen;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Resize to newlen (0..64): shrinking zeroes dropped cells,
+// growing fills new cells with fill. Out of range: ਝੂਠ,
+// unchanged.
+ਜਨਤਕ ਕੰਮ ਬਫਰਆਕਾਰਬਦਲੋ(h: ਪੂਰਨ੩੨, newlen: ਪੂਰਨ੩੨, fill: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(h) || newlen < 0 || newlen > 64 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ newlen < ਬਫਰਲੰਬਾਈਸਟੋਰ[h] {
+        ਵਾਪਸ ਬਫਰਛੋਟਾਕਰੋ(h, newlen);
+    }
+    ਬਦਲ i = ਬਫਰਲੰਬਾਈਸਟੋਰ[h];
+    ਜਦਤੱਕ i < newlen {
+        ਬਫਰਸਟੋਰ[h * 64 + i] = fill;
+        i = i + 1;
+    }
+    ਬਫਰਲੰਬਾਈਸਟੋਰ[h] = newlen;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Reverse in place. O(length/2), at most 32 swaps.
+ਜਨਤਕ ਕੰਮ ਬਫਰਉਲਟਾਓ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i * 2 + 1 < ਬਫਰਲੰਬਾਈਸਟੋਰ[h] {
+        ਰੱਖ j = ਬਫਰਲੰਬਾਈਸਟੋਰ[h] - 1 - i;
+        ਰੱਖ tmp = ਬਫਰਸਟੋਰ[h * 64 + i];
+        ਬਫਰਸਟੋਰ[h * 64 + i] = ਬਫਰਸਟੋਰ[h * 64 + j];
+        ਬਫਰਸਟੋਰ[h * 64 + j] = tmp;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// First index of v, or -1 when absent/invalid.
+ਜਨਤਕ ਕੰਮ ਬਫਰਲੱਭੋ(h: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਠੀਕ(h) { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਬਫਰਲੰਬਾਈਸਟੋਰ[h] {
+        ਜੇ ਬਫਰਸਟੋਰ[h * 64 + i] == v { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// Occurrences of v, or -1 for an invalid handle (so a real
+// zero count is never confused with an error).
+ਜਨਤਕ ਕੰਮ ਬਫਰਗਿਣੋ(h: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਠੀਕ(h) { ਵਾਪਸ -1; }
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਬਫਰਲੰਬਾਈਸਟੋਰ[h] {
+        ਜੇ ਬਫਰਸਟੋਰ[h * 64 + i] == v { n = n + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}

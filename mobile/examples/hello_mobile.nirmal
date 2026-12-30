@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+// Sample mobile app logic (platform-neutral half): a tap counter.
+// Lifecycle start/resume, three taps inside a button bound, one
+// accelerometer sample, pause/stop/destroy. Returns 42 when the
+// drained event stream is exact, like the lib acceptance tests.
+// The Android shell for this sample is android/native_activity.c
+// packaged by android/apk_pack.py (unsigned until SDK + owner
+// keystore exist; see ../README.md).
+ਮੋਡੀਊਲ ਸਤਿਸ੍ਰੀ;
+ਵਰਤ ਮੋਬਾਈਲ;
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਮੋਬਾਈਲ::ਸਾਫ਼ਕਰੋ() { ਵਾਪਸ 1; }
+    ਜੇ !ਮੋਬਾਈਲ::ਸਕਰੀਨਠੀਕ(1080, 2400, 420) { ਵਾਪਸ 2; }
+    ਜੇ !ਮੋਬਾਈਲ::ਹੱਦਠੀਕ(140, 1000, 800, 200, 1080, 2400) { ਵਾਪਸ 3; }
+    ਜੇ !ਮੋਬਾਈਲ::ਹਾਲਤਬਦਲੋ(1) || !ਮੋਬਾਈਲ::ਹਾਲਤਬਦਲੋ(2) { ਵਾਪਸ 4; }
+    ਬਦਲ taps = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 3 {
+        ਜੇ !ਮੋਬਾਈਲ::ਛੂਹ(2, 540, 1100) { ਵਾਪਸ 5; }
+        ਜੇ !ਮੋਬਾਈਲ::ਛੂਹ(4, 540, 1100) { ਵਾਪਸ 6; }
+        taps = taps + 1;
+        i = i + 1;
+    }
+    ਜੇ taps != 3 { ਵਾਪਸ 7; }
+    ਜੇ !ਮੋਬਾਈਲ::ਸੈਂਸਰਪਾਓ(0, 0, 9810, 0) { ਵਾਪਸ 8; }
+    ਜੇ !ਮੋਬਾਈਲ::ਹਾਲਤਬਦਲੋ(3) || !ਮੋਬਾਈਲ::ਹਾਲਤਬਦਲੋ(4) { ਵਾਪਸ 9; }
+    ਜੇ !ਮੋਬਾਈਲ::ਹਾਲਤਬਦਲੋ(5) { ਵਾਪਸ 10; }
+    // 2 lifecycle + 6 touch + 1 sensor + 3 lifecycle = 12 events.
+    ਜੇ ਮੋਬਾਈਲ::ਘਟਨਾਗਿਣਤੀ() != 12 { ਵਾਪਸ 11; }
+    ਜੇ ਮੋਬਾਈਲ::ਛੱਡੀਗਿਣਤੀ() != 0 { ਵਾਪਸ 12; }
+    ਵਾਪਸ 42;
+}

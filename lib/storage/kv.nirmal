@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/storage key-value slice 1: allocation-free, freestanding,
+// fixed-capacity single-instance store. 64 entries, key 1..32
+// bytes, value 0..64 bytes, keys/values copied in (caller text
+// is never retained). Linear scan: bounded and deterministic,
+// no hash seed, no allocation, no hosted IO. Distinct from
+// lib/alloc's hosted growing map: this one works freestanding
+// and fails explicitly (ਝੂਠ/-1) on full/oversize/missing,
+// never overwrites another key and never traps. Overwriting
+// an existing key always succeeds, even when full. Plain
+// cells (not atomic): single-threaded or caller-synchronized.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕੁੰਜੀਮੁੱਲ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੁੰਜੀਬਫਰ: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੁੱਲਬਫਰ: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੁੰਜੀਲੰਬਾਈਆਂ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੁੱਲਲੰਬਾਈਆਂ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਰਤਿਆ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ ਕੁੰਜੀਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 64; }
+ਜਨਤਕ ਕੰਮ ਕੁੰਜੀਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗਿਣਤੀਸਟੋਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਕੁੰਜੀਸਾਫ਼() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਵਰਤਿਆ[i] = 0;
+        ਕੁੰਜੀਲੰਬਾਈਆਂ[i] = 0;
+        ਮੁੱਲਲੰਬਾਈਆਂ[i] = 0;
+        i = i + 1;
+    }
+    ਗਿਣਤੀਸਟੋਰ[0] = 0;
+}
+// Slot index of key, or -1. Key length outside 1..32 is -1.
+ਕੰਮ ਲੱਭੋ(key: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ਲੰਬਾਈ(key);
+    ਜੇ n < 1 || n > 32 { ਵਾਪਸ -1; }
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 64 {
+        ਜੇ ਵਰਤਿਆ[slot] == 1 && ਕੁੰਜੀਲੰਬਾਈਆਂ[slot] == n {
+            ਬਦਲ i = 0;
+            ਬਦਲ same = ਸੱਚ;
+            ਜਦਤੱਕ i < n {
+                ਜੇ ਕੁੰਜੀਬਫਰ[slot * 32 + i] != ਬਾਈਟ(key, i) { same = ਝੂਠ; }
+                i = i + 1;
+            }
+            ਜੇ same { ਵਾਪਸ slot; }
+        }
+        slot = slot + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਕੁੰਜੀਹੈ(key: ਲਿਖਤ) -> ਤਰਕ { ਵਾਪਸ ਲੱਭੋ(key) >= 0; }
+// Insert or overwrite. ਝੂਠ on oversize key/value or when full
+// and the key is new; the store is unchanged on failure.
+ਜਨਤਕ ਕੰਮ ਕੁੰਜੀਪਾਓ(key: ਲਿਖਤ, value: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ kn = ਲੰਬਾਈ(key);
+    ਰੱਖ vn = ਲੰਬਾਈ(value);
+    ਜੇ kn < 1 || kn > 32 || vn < 0 || vn > 64 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ slot = ਲੱਭੋ(key);
+    ਜੇ slot < 0 {
+        ਜੇ ਗਿਣਤੀਸਟੋਰ[0] >= 64 { ਵਾਪਸ ਝੂਠ; }
+        slot = 0;
+        ਜਦਤੱਕ slot < 64 && ਵਰਤਿਆ[slot] == 1 { slot = slot + 1; }
+        ਜੇ slot >= 64 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < kn {
+            ਕੁੰਜੀਬਫਰ[slot * 32 + i] = ਬਾਈਟ(key, i);
+            i = i + 1;
+        }
+        ਕੁੰਜੀਲੰਬਾਈਆਂ[slot] = kn;
+        ਵਰਤਿਆ[slot] = 1;
+        ਗਿਣਤੀਸਟੋਰ[0] = ਗਿਣਤੀਸਟੋਰ[0] + 1;
+    }
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < vn {
+        ਮੁੱਲਬਫਰ[slot * 64 + j] = ਬਾਈਟ(value, j);
+        j = j + 1;
+    }
+    ਮੁੱਲਲੰਬਾਈਆਂ[slot] = vn;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Value length of key, or -1 when missing/invalid. An empty
+// stored value is 0, distinct from missing.
+ਜਨਤਕ ਕੰਮ ਕੁੰਜੀਮੁੱਲਲੰਬਾਈ(key: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ slot = ਲੱਭੋ(key);
+    ਜੇ slot < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਮੁੱਲਲੰਬਾਈਆਂ[slot];
+}
+// Byte i of key's value, or -1 when missing/out of range.
+ਜਨਤਕ ਕੰਮ ਕੁੰਜੀਮੁੱਲਬਾਈਟ(key: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ slot = ਲੱਭੋ(key);
+    ਜੇ slot < 0 || i < 0 || i >= ਮੁੱਲਲੰਬਾਈਆਂ[slot] { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਮੁੱਲਬਫਰ[slot * 64 + i];
+}
+// True when the value of key equals s byte-for-byte.
+ਜਨਤਕ ਕੰਮ ਕੁੰਜੀਮੁੱਲਬਰਾਬਰ(key: ਲਿਖਤ, s: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ slot = ਲੱਭੋ(key);
+    ਜੇ slot < 0 || ਲੰਬਾਈ(s) != ਮੁੱਲਲੰਬਾਈਆਂ[slot] { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਮੁੱਲਲੰਬਾਈਆਂ[slot] {
+        ਜੇ ਮੁੱਲਬਫਰ[slot * 64 + i] != ਬਾਈਟ(s, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Delete key: ਸੱਚ when it existed, ਝੂਠ otherwise. The freed
+// slot is reusable by the next new key.
+ਜਨਤਕ ਕੰਮ ਕੁੰਜੀਮਿਟਾਓ(key: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ slot = ਲੱਭੋ(key);
+    ਜੇ slot < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਰਤਿਆ[slot] = 0;
+    ਕੁੰਜੀਲੰਬਾਈਆਂ[slot] = 0;
+    ਮੁੱਲਲੰਬਾਈਆਂ[slot] = 0;
+    ਗਿਣਤੀਸਟੋਰ[0] = ਗਿਣਤੀਸਟੋਰ[0] - 1;
+    ਵਾਪਸ ਸੱਚ;
+}

@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: Apache-2.0
+// Tiny neural inference demo app (NIR-LIB-01): a 3 -> 4 -> 3
+// quantized MLP classifier built only on lib/freestanding
+// tensor.nirmal. No allocation, no floating point, no hosted
+// IO (the pure native backend has no print yet), so the app
+// reports by exit code: 42 iff all three known inputs classify
+// to their exact expected class with exact fixed-point scores,
+// otherwise a small failure code. Weights are hand-set and
+// interpretable, not trained: hidden units are relu(x), relu(y),
+// relu(z) and relu(0.5*(x+y+z) - 1.5) (a "total energy" unit);
+// each output scores 2*its feature - the other two + 0.25*energy.
+// Scale 256 throughout (256 = 1.0).
+//
+//   input (2, 0.25, 0)    -> scores (3.75, -1.5, -2.25)      class 0
+//   input (0, 3, 0.5)     -> scores (-3.4375, 5.5625, -1.9375) class 1
+//   input (0.25, 0, 2.5)  -> scores (-2, -2.75, 4.75)        class 2
+ਮੋਡੀਊਲ ਡੈਮੋ;
+ਵਰਤ ਟੈਂਸਰ;
+
+// Load W1 (4x3) into slot 0, bias1 (4x1) into slot 3.
+ਕੰਮ ਪਹਿਲੀਪਰਤ() -> ਤਰਕ {
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਆਕਾਰਦੇਓ(0, 4, 3) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਪਾਓ(0, 0, 0, 256) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਪਾਓ(0, 1, 1, 256) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਪਾਓ(0, 2, 2, 256) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਪਾਓ(0, 3, 0, 128) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਪਾਓ(0, 3, 1, 128) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਪਾਓ(0, 3, 2, 128) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਆਕਾਰਦੇਓ(3, 4, 1) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਪਾਓ(3, 3, 0, 0 - 384) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Load W2 (3x4) into slot 0 (W1 no longer needed).
+ਕੰਮ ਦੂਜੀਪਰਤ() -> ਤਰਕ {
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਆਕਾਰਦੇਓ(0, 3, 4) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < 3 {
+        ਬਦਲ c = 0;
+        ਜਦਤੱਕ c < 3 {
+            ਬਦਲ v = 0 - 256;
+            ਜੇ r == c { v = 512; }
+            ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਪਾਓ(0, r, c, v) { ਵਾਪਸ ਝੂਠ; }
+            c = c + 1;
+        }
+        ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਪਾਓ(0, r, 3, 64) { ਵਾਪਸ ਝੂਠ; }
+        r = r + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Classify one fixed-point input vector; returns class 0..2,
+// or -1 on any library failure. Scores stay in slot 3 (3x1).
+ਕੰਮ ਵਰਗੀਕਰਨ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਟੈਂਸਰ::ਟੈਂਸਰਸਾਫ਼();
+    ਜੇ !ਪਹਿਲੀਪਰਤ() { ਵਾਪਸ -1; }
+    // input (3x1) slot 1, hidden pre-activation slot 2
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਆਕਾਰਦੇਓ(1, 3, 1) { ਵਾਪਸ -1; }
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਪਾਓ(1, 0, 0, x) { ਵਾਪਸ -1; }
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਪਾਓ(1, 1, 0, y) { ਵਾਪਸ -1; }
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਪਾਓ(1, 2, 0, z) { ਵਾਪਸ -1; }
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਗੁਣਾ(0, 1, 2) { ਵਾਪਸ -1; }
+    // + bias1 (slot 3), then ReLU in place
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਜੋੜੋ(2, 3, 2) { ਵਾਪਸ -1; }
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਰੀਲੂ(2, 2) { ਵਾਪਸ -1; }
+    // scores = W2 * hidden -> slot 3
+    ਜੇ !ਦੂਜੀਪਰਤ() { ਵਾਪਸ -1; }
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਗੁਣਾ(0, 2, 3) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਟੈਂਸਰ::ਟੈਂਸਰਵੱਧਸੂਚਕ(3);
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਵਰਗੀਕਰਨ(512, 64, 0) != 0 { ਵਾਪਸ 1; }
+    // Exact scores for input 1: (960, -384, -576)
+    ਜੇ ਟੈਂਸਰ::ਟੈਂਸਰਲਓ(3, 0, 0, 7) != 960 { ਵਾਪਸ 2; }
+    ਜੇ ਟੈਂਸਰ::ਟੈਂਸਰਲਓ(3, 1, 0, 7) != 0 - 384 { ਵਾਪਸ 3; }
+    ਜੇ ਟੈਂਸਰ::ਟੈਂਸਰਲਓ(3, 2, 0, 7) != 0 - 576 { ਵਾਪਸ 4; }
+    ਜੇ ਵਰਗੀਕਰਨ(0, 768, 128) != 1 { ਵਾਪਸ 5; }
+    ਜੇ ਟੈਂਸਰ::ਟੈਂਸਰਲਓ(3, 1, 0, 7) != 1424 { ਵਾਪਸ 6; }
+    ਜੇ ਵਰਗੀਕਰਨ(64, 0, 640) != 2 { ਵਾਪਸ 7; }
+    ਜੇ ਟੈਂਸਰ::ਟੈਂਸਰਲਓ(3, 2, 0, 7) != 1216 { ਵਾਪਸ 8; }
+    ਵਾਪਸ 42;
+}

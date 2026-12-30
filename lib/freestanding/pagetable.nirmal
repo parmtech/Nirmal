@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding x86-64 page-table builder (NIR-OS-02 slice):
+// pure, allocation-free, no hosted IO, no CR3/TLB instruction.
+// Four fixed tables of 512 entries are built and validated in
+// plain cells; kernel entry copies a finished table into a real
+// frame, ORs the NX bit (bit 63, kept separate here because a
+// signed cell cannot hold it as a positive value) where the
+// stored NX flag is set, loads CR3 and issues TLB shootdown.
+// That wiring is NOT in this file and no hardware paging claim
+// is made. Flag bits follow the x86-64 PTE: P=1 RW=2 US=4
+// PWT=8 PCD=16 A=32 D=64 PS=128 G=256; every other low bit,
+// and bits 52..62, must be zero in a stored entry (canonical).
+// W^X is enforced: a writable entry must be NX, so no entry is
+// ever both writable and executable. Frame 0 is refused (null
+// frame guard, as in kernel/mmio.h). Mapping over a live entry
+// is refused: unmap first, so a stale TLB entry can never be
+// silently retargeted. Invalid input returns ਝੂਠ/0/-1 and
+// never partially writes. Caller serializes; cells, not atomics.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਪੰਨਾਸਾਰਣੀ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਐਂਟਰੀ: [ਪੂਰਨ੬੪; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਐਨਐਕਸ: [ਪੂਰਨ੩੨; 2048];
+
+ਕੰਮ ਥਾਂਠੀਕ(table: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ table >= 0 && table < 4 && slot >= 0 && slot < 512;
+}
+ਕੰਮ ਝੰਡੇਠੀਕ(flags: ਪੂਰਨ੩੨, nx: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ flags < 0 || flags > 511 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ (flags & 1) == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ (flags & 2) != 0 && !nx { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਫਰੇਮਠੀਕ(frame: ਪੂਰਨ੬੪, flags: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ frame <= 0 || frame >= 1099511627776 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ (flags & 128) != 0 && (frame & 511) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਜਨਤਕ ਕੰਮ ਸਾਰਣੀਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 4; }
+ਜਨਤਕ ਕੰਮ ਸਲਾਟਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 512; }
+// Encode one entry, or 0 when invalid. NX is validated here
+// and stored separately by ਨਕਸ਼ਾ; it is not in the word.
+ਜਨਤਕ ਕੰਮ ਐਂਟਰੀਬਣਾਓ(frame: ਪੂਰਨ੬੪, flags: ਪੂਰਨ੩੨, nx: ਤਰਕ) -> ਪੂਰਨ੬੪ {
+    ਜੇ !ਝੰਡੇਠੀਕ(flags, nx) || !ਫਰੇਮਠੀਕ(frame, flags) { ਵਾਪਸ 0; }
+    ਰੱਖ f: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(flags);
+    ਵਾਪਸ (frame << 12) | f;
+}
+// Canonical-entry check for a word read back from a table:
+// positive, P set, no reserved/available bits, frame nonzero,
+// PS frame 2 MiB aligned. NX/W^X needs the separate NX flag,
+// checked by ਜਾਂਚ on stored entries.
+ਜਨਤਕ ਕੰਮ ਐਂਟਰੀਠੀਕ(entry: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਜੇ entry <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ flags: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(entry & 511);
+    ਜੇ (entry & 3584) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ (entry >> 52) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਝੰਡੇਠੀਕ(flags, ਸੱਚ) && ਫਰੇਮਠੀਕ(entry >> 12, flags);
+}
+ਜਨਤਕ ਕੰਮ ਐਂਟਰੀਫਰੇਮ(entry: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ !ਐਂਟਰੀਠੀਕ(entry) { ਵਾਪਸ 0; }
+    ਵਾਪਸ entry >> 12;
+}
+ਜਨਤਕ ਕੰਮ ਐਂਟਰੀਝੰਡੇ(entry: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਐਂਟਰੀਠੀਕ(entry) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(entry & 511);
+}
+// 4-level index of a virtual address: level 4 = bits 39..47,
+// 3 = 30..38, 2 = 21..29, 1 = 12..20. -1 for a bad level or
+// a non-canonical address (bits 47..63 not all equal).
+ਜਨਤਕ ਕੰਮ ਸੂਚਕ(va: ਪੂਰਨ੬੪, level: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ top: ਪੂਰਨ੬੪ = va >> 47;
+    ਜੇ top != 0 && top != -1 { ਵਾਪਸ -1; }
+    ਜੇ level == 4 { ਵਾਪਸ ਜਾਂਚਬਦਲੀ((va >> 39) & 511); }
+    ਜੇ level == 3 { ਵਾਪਸ ਜਾਂਚਬਦਲੀ((va >> 30) & 511); }
+    ਜੇ level == 2 { ਵਾਪਸ ਜਾਂਚਬਦਲੀ((va >> 21) & 511); }
+    ਜੇ level == 1 { ਵਾਪਸ ਜਾਂਚਬਦਲੀ((va >> 12) & 511); }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਅੰਦਰ(va: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ top: ਪੂਰਨ੬੪ = va >> 47;
+    ਜੇ top != 0 && top != -1 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(va & 4095);
+}
+ਜਨਤਕ ਕੰਮ ਨਕਸ਼ਾ(table: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨, frame: ਪੂਰਨ੬੪, flags: ਪੂਰਨ੩੨, nx: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ !ਥਾਂਠੀਕ(table, slot) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ e = ਐਂਟਰੀਬਣਾਓ(frame, flags, nx);
+    ਜੇ e == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਐਂਟਰੀ[table * 512 + slot] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਐਂਟਰੀ[table * 512 + slot] = e;
+    ਜੇ nx { ਐਨਐਕਸ[table * 512 + slot] = 1; } ਨਹੀਂਤਾਂ { ਐਨਐਕਸ[table * 512 + slot] = 0; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਨਕਸ਼ਾਉਤਾਰੋ(table: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਥਾਂਠੀਕ(table, slot) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਐਂਟਰੀ[table * 512 + slot] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਐਂਟਰੀ[table * 512 + slot] = 0;
+    ਐਨਐਕਸ[table * 512 + slot] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਐਂਟਰੀਲਓ(table: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ !ਥਾਂਠੀਕ(table, slot) { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਐਂਟਰੀ[table * 512 + slot];
+}
+ਜਨਤਕ ਕੰਮ ਐਨਐਕਸਲਓ(table: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਥਾਂਠੀਕ(table, slot) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਐਨਐਕਸ[table * 512 + slot] == 1;
+}
+ਜਨਤਕ ਕੰਮ ਨਕਸ਼ਾਗਿਣਤੀ(table: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ table < 0 || table >= 4 { ਵਾਪਸ -1; }
+    ਬਦਲ n = 0;
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 512 {
+        ਜੇ ਐਂਟਰੀ[table * 512 + slot] != 0 { n = n + 1; }
+        slot = slot + 1;
+    }
+    ਵਾਪਸ n;
+}
+ਜਨਤਕ ਕੰਮ ਸਾਰਣੀਸਾਫ਼(table: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ table < 0 || table >= 4 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 512 {
+        ਐਂਟਰੀ[table * 512 + slot] = 0;
+        ਐਨਐਕਸ[table * 512 + slot] = 0;
+        slot = slot + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Access decision for one stored entry. Write+execute is
+// refused outright, before any flag is consulted.
+ਜਨਤਕ ਕੰਮ ਪਹੁੰਚਠੀਕ(table: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨, write: ਤਰਕ, user: ਤਰਕ, exec: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ write && exec { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਥਾਂਠੀਕ(table, slot) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ e = ਐਂਟਰੀ[table * 512 + slot];
+    ਜੇ !ਐਂਟਰੀਠੀਕ(e) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ flags: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(e & 511);
+    ਜੇ write && (flags & 2) == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ user && (flags & 4) == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ exec && ਐਨਐਕਸ[table * 512 + slot] == 1 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Whole-table structural validation, W^X included.
+ਜਨਤਕ ਕੰਮ ਜਾਂਚ(table: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ table < 0 || table >= 4 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 512 {
+        ਰੱਖ e = ਐਂਟਰੀ[table * 512 + slot];
+        ਜੇ e != 0 {
+            ਜੇ !ਐਂਟਰੀਠੀਕ(e) { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ flags: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(e & 511);
+            ਜੇ (flags & 2) != 0 && ਐਨਐਕਸ[table * 512 + slot] != 1 { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ ਐਨਐਕਸ[table * 512 + slot] != 0 { ਵਾਪਸ ਝੂਠ; }
+        }
+        slot = slot + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}

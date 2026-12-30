@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding block allocator (NIR-LIB-02 slice):
+// freestanding, no hosted allocation, no raw pointers. One
+// fixed static heap of 16384 ਪੂਰਨ੩੨ cells; handles are cell
+// offsets. First-fit free list with in-band headers, block
+// splitting, adjacent coalescing on free, realloc
+// (shrink-split, grow-in-place, else alloc-copy-free) and
+// fragmentation statistics. Every failure is -1/ਝੂਠ with the
+// heap unchanged; double free, interior-pointer free and
+// out-of-block access are rejected. Plain cells (not atomic):
+// caller must synchronize or run single-threaded / IRQ-masked.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਵੰਡਢੇਰ;
+
+// ---- Block allocator: 16384 cells, first-fit + coalescing ----
+// Block layout: [total_cells][used 0/1][payload...]. Payload
+// offset = header offset + 2. Minimum block is 4 cells (header
+// plus 2 payload); a remainder smaller than that is handed out
+// whole rather than creating an unusable sliver.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਢੇਰਥਾਂ: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਢੇਰਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ ਢੇਰਤਿਆਰ() {
+    ਜੇ ਢੇਰਸ਼ੁਰੂ[0] == 0 {
+        ਢੇਰਸ਼ੁਰੂ[0] = 1;
+        ਢੇਰਥਾਂ[0] = 16384;
+        ਢੇਰਥਾਂ[1] = 0;
+    }
+}
+// Explicit reset: every live offset becomes invalid. Intended
+// for boot/test, not for freeing individual blocks.
+ਜਨਤਕ ਕੰਮ ਵੰਡਸਾਫ਼() {
+    ਢੇਰਸ਼ੁਰੂ[0] = 1;
+    ਢੇਰਥਾਂ[0] = 16384;
+    ਢੇਰਥਾਂ[1] = 0;
+}
+ਜਨਤਕ ਕੰਮ ਵੰਡਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 16384; }
+// Allocate cells of payload; -1 on invalid size or exhaustion
+// (heap unchanged). Payload is not zeroed.
+ਜਨਤਕ ਕੰਮ ਵੰਡਕਰੋ(cells: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ cells <= 0 || cells > 16382 { ਵਾਪਸ -1; }
+    ਢੇਰਤਿਆਰ();
+    ਬਦਲ need = cells + 2;
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < 16384 {
+        ਰੱਖ total = ਢੇਰਥਾਂ[at];
+        ਜੇ total < 4 || at > 16384 - total { ਵਾਪਸ -1; }
+        ਜੇ ਢੇਰਥਾਂ[at + 1] == 0 && total >= need {
+            ਜੇ total - need >= 4 {
+                ਢੇਰਥਾਂ[at] = need;
+                ਢੇਰਥਾਂ[at + need] = total - need;
+                ਢੇਰਥਾਂ[at + need + 1] = 0;
+            }
+            ਢੇਰਥਾਂ[at + 1] = 1;
+            ਵਾਪਸ at + 2;
+        }
+        at = at + total;
+    }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਵੰਡਸਿਫ਼ਰਕਰੋ(cells: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ offset = ਵੰਡਕਰੋ(cells);
+    ਜੇ offset < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < cells {
+        ਢੇਰਥਾਂ[offset + i] = 0;
+        i = i + 1;
+    }
+    ਵਾਪਸ offset;
+}
+// Find the header of the live block whose payload starts at
+// offset; -1 when offset is unknown, interior, or already free.
+ਕੰਮ ਜੀਵੰਤਬਲਾਕ(offset: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ offset < 2 || offset >= 16384 { ਵਾਪਸ -1; }
+    ਢੇਰਤਿਆਰ();
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < 16384 {
+        ਰੱਖ total = ਢੇਰਥਾਂ[at];
+        ਜੇ total < 4 || at > 16384 - total { ਵਾਪਸ -1; }
+        ਜੇ at + 2 == offset {
+            ਜੇ ਢੇਰਥਾਂ[at + 1] == 1 { ਵਾਪਸ at; }
+            ਵਾਪਸ -1;
+        }
+        at = at + total;
+    }
+    ਵਾਪਸ -1;
+}
+// Merge every run of adjacent free blocks into one. O(blocks).
+ਕੰਮ ਮਿਲਾਓ() {
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < 16384 {
+        ਰੱਖ total = ਢੇਰਥਾਂ[at];
+        ਜੇ total < 4 || at > 16384 - total { ਵਾਪਸ; }
+        ਜੇ ਢੇਰਥਾਂ[at + 1] == 0 && at + total < 16384 {
+            ਰੱਖ next = at + total;
+            ਜੇ ਢੇਰਥਾਂ[next + 1] == 0 {
+                ਢੇਰਥਾਂ[at] = total + ਢੇਰਥਾਂ[next];
+            } ਨਹੀਂਤਾਂ {
+                at = next;
+            }
+        } ਨਹੀਂਤਾਂ {
+            at = at + total;
+        }
+    }
+}
+// Free exactly the block at offset and coalesce neighbours.
+// Unknown/interior/double free is ਝੂਠ, heap unchanged.
+ਜਨਤਕ ਕੰਮ ਵੰਡਛੱਡੋ(offset: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ at = ਜੀਵੰਤਬਲਾਕ(offset);
+    ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਢੇਰਥਾਂ[at + 1] = 0;
+    ਮਿਲਾਓ();
+    ਵਾਪਸ ਸੱਚ;
+}
+// Payload capacity of a live block (may exceed the request when
+// a sliver was handed out whole); -1 when not a live block.
+ਜਨਤਕ ਕੰਮ ਵੰਡਆਕਾਰ(offset: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ at = ਜੀਵੰਤਬਲਾਕ(offset);
+    ਜੇ at < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਢੇਰਥਾਂ[at] - 2;
+}
+// Resize helpers: shrink splits the tail (coalesced); grow
+// absorbs a free neighbour when possible; otherwise move.
+ਕੰਮ ਛੋਟਾਕਰੋ(at: ਪੂਰਨ੩੨, total: ਪੂਰਨ੩੨, need: ਪੂਰਨ੩੨) {
+    ਜੇ total - need >= 4 {
+        ਢੇਰਥਾਂ[at] = need;
+        ਢੇਰਥਾਂ[at + need] = total - need;
+        ਢੇਰਥਾਂ[at + need + 1] = 0;
+        ਮਿਲਾਓ();
+    }
+}
+ਕੰਮ ਵੱਡਾਥਾਂਹੈ(at: ਪੂਰਨ੩੨, total: ਪੂਰਨ੩੨, need: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ next = at + total;
+    ਜੇ next >= 16384 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਢੇਰਥਾਂ[next + 1] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ total + ਢੇਰਥਾਂ[next] >= need;
+}
+ਕੰਮ ਵੱਡਾਕਰੋ(at: ਪੂਰਨ੩੨, total: ਪੂਰਨ੩੨, need: ਪੂਰਨ੩੨) {
+    ਰੱਖ joined = total + ਢੇਰਥਾਂ[at + total];
+    ਜੇ joined - need >= 4 {
+        ਢੇਰਥਾਂ[at] = need;
+        ਢੇਰਥਾਂ[at + need] = joined - need;
+        ਢੇਰਥਾਂ[at + need + 1] = 0;
+    } ਨਹੀਂਤਾਂ {
+        ਢੇਰਥਾਂ[at] = joined;
+    }
+}
+ਕੰਮ ਸਰਕਾਓ(at: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨, total: ਪੂਰਨ੩੨, cells: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ moved = ਵੰਡਕਰੋ(cells);
+    ਜੇ moved < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < total - 2 {
+        ਢੇਰਥਾਂ[moved + i] = ਢੇਰਥਾਂ[offset + i];
+        i = i + 1;
+    }
+    ਢੇਰਥਾਂ[at + 1] = 0;
+    ਮਿਲਾਓ();
+    ਵਾਪਸ moved;
+}
+// Resize a live block to cells of payload, preserving the first
+// min(old, new) cells. On failure returns -1 and the original
+// block is untouched. cells <= 0 is invalid (use ਵੰਡਛੱਡੋ).
+ਜਨਤਕ ਕੰਮ ਵੰਡਬਦਲੋ(offset: ਪੂਰਨ੩੨, cells: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ cells <= 0 || cells > 16382 { ਵਾਪਸ -1; }
+    ਰੱਖ at = ਜੀਵੰਤਬਲਾਕ(offset);
+    ਜੇ at < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ total = ਢੇਰਥਾਂ[at];
+    ਰੱਖ need = cells + 2;
+    ਜੇ need < total { ਛੋਟਾਕਰੋ(at, total, need); }
+    ਜੇ need <= total { ਵਾਪਸ offset; }
+    ਜੇ ਵੱਡਾਥਾਂਹੈ(at, total, need) {
+        ਵੱਡਾਕਰੋ(at, total, need);
+        ਵਾਪਸ offset;
+    }
+    ਵਾਪਸ ਸਰਕਾਓ(at, offset, total, cells);
+}
+// Cell access validated against the live block's payload, so a
+// freed or neighbouring block cannot be touched through offset.
+ਜਨਤਕ ਕੰਮ ਵੰਡਲਿਖੋ(offset: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ at = ਜੀਵੰਤਬਲਾਕ(offset);
+    ਜੇ at < 0 || i < 0 || i >= ਢੇਰਥਾਂ[at] - 2 { ਵਾਪਸ ਝੂਠ; }
+    ਢੇਰਥਾਂ[offset + i] = v;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਵੰਡਪੜ੍ਹੋ(offset: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ at = ਜੀਵੰਤਬਲਾਕ(offset);
+    ਜੇ at < 0 || i < 0 || i >= ਢੇਰਥਾਂ[at] - 2 { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਢੇਰਥਾਂ[offset + i];
+}
+// Fragmentation statistics, in payload cells.
+ਜਨਤਕ ਕੰਮ ਵੰਡਜੀਵੰਤਬਲਾਕ() -> ਪੂਰਨ੩੨ {
+    ਢੇਰਤਿਆਰ();
+    ਬਦਲ n = 0;
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < 16384 {
+        ਰੱਖ total = ਢੇਰਥਾਂ[at];
+        ਜੇ total < 4 || at > 16384 - total { ਵਾਪਸ -1; }
+        ਜੇ ਢੇਰਥਾਂ[at + 1] == 1 { n = n + 1; }
+        at = at + total;
+    }
+    ਵਾਪਸ n;
+}
+ਜਨਤਕ ਕੰਮ ਵੰਡਖਾਲੀਸੈੱਲ() -> ਪੂਰਨ੩੨ {
+    ਢੇਰਤਿਆਰ();
+    ਬਦਲ n = 0;
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < 16384 {
+        ਰੱਖ total = ਢੇਰਥਾਂ[at];
+        ਜੇ total < 4 || at > 16384 - total { ਵਾਪਸ -1; }
+        ਜੇ ਢੇਰਥਾਂ[at + 1] == 0 { n = n + total - 2; }
+        at = at + total;
+    }
+    ਵਾਪਸ n;
+}
+ਜਨਤਕ ਕੰਮ ਵੰਡਵੱਡਾਖਾਲੀ() -> ਪੂਰਨ੩੨ {
+    ਢੇਰਤਿਆਰ();
+    ਬਦਲ best = 0;
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < 16384 {
+        ਰੱਖ total = ਢੇਰਥਾਂ[at];
+        ਜੇ total < 4 || at > 16384 - total { ਵਾਪਸ -1; }
+        ਜੇ ਢੇਰਥਾਂ[at + 1] == 0 && total - 2 > best { best = total - 2; }
+        at = at + total;
+    }
+    ਵਾਪਸ best;
+}

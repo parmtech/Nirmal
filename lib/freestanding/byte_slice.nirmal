@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding fixed-capacity byte slice (NIR-LIB-01):
+// allocation-free 512-byte single-instance buffer with bounded
+// set/get/copy/fill/compare/find for driver packet buffers.
+// No allocation, no hosted IO, plain cells (not atomic).
+// Invalid index/length/byte gives explicit ਝੂਠ/-1, never traps
+// or partial copy. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਬਾਈਟਸਲਾਈਸ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਲਾਈਸਬਫਰ: [ਪੂਰਨ੩੨; 512];
+
+ਜਨਤਕ ਕੰਮ ਸਲਾਈਸਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 512; }
+ਜਨਤਕ ਕੰਮ ਸਲਾਈਸਰੱਖੋ(i: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ i < 0 || i >= 512 || b < 0 || b > 255 { ਵਾਪਸ ਝੂਠ; }
+    ਸਲਾਈਸਬਫਰ[i] = b;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਸਲਾਈਸਲਓ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= 512 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਸਲਾਈਸਬਫਰ[i];
+}
+// Copy n bytes src->dst inside buffer, overlap-safe,
+// all-or-nothing on invalid range.
+ਜਨਤਕ ਕੰਮ ਸਲਾਈਸਨਕਲ(dst: ਪੂਰਨ੩੨, src: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ n < 0 || dst < 0 || src < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ dst > 512 - n || src > 512 - n { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ dst < src {
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < n {
+            ਸਲਾਈਸਬਫਰ[dst + i] = ਸਲਾਈਸਬਫਰ[src + i];
+            i = i + 1;
+        }
+    } ਨਹੀਂਤਾਂ {
+        ਬਦਲ i = n;
+        ਜਦਤੱਕ i > 0 {
+            i = i - 1;
+            ਸਲਾਈਸਬਫਰ[dst + i] = ਸਲਾਈਸਬਫਰ[src + i];
+        }
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਸਲਾਈਸਭਰੋ(dst: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ n < 0 || dst < 0 || dst > 512 - n || b < 0 || b > 255 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਸਲਾਈਸਬਫਰ[dst + i] = b;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Compare two regions: 0 equal, -1 first smaller, 1 first
+// bigger, -2 invalid range.
+ਜਨਤਕ ਕੰਮ ਸਲਾਈਸਤੁਲਨਾ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ n < 0 || a < 0 || b < 0 || a > 512 - n || b > 512 - n { ਵਾਪਸ -2; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜੇ ਸਲਾਈਸਬਫਰ[a + i] < ਸਲਾਈਸਬਫਰ[b + i] { ਵਾਪਸ -1; }
+        ਜੇ ਸਲਾਈਸਬਫਰ[a + i] > ਸਲਾਈਸਬਫਰ[b + i] { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ 0;
+}
+// Find byte in region, index or -1, invalid range -2.
+ਜਨਤਕ ਕੰਮ ਸਲਾਈਸਲੱਭੋ(dst: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ n < 0 || dst < 0 || dst > 512 - n || b < 0 || b > 255 { ਵਾਪਸ -2; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜੇ ਸਲਾਈਸਬਫਰ[dst + i] == b { ਵਾਪਸ dst + i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}

@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: Apache-2.0
+// samples/cli: a small command-line tool core over
+// lib/storage/kv. One command per line, space-separated:
+//   put <key> <value>   -> "ok"
+//   get <key>           -> the value, or code 2 when missing
+//   del <key>           -> "ok", or code 2 when missing
+//   count               -> decimal entry count
+//   clear               -> "ok"
+// Return codes: 0 ok, 1 usage/unknown, 2 not found,
+// 3 store refused (full/oversize). The reply text is in a
+// fixed 128-byte buffer read with ਹੁਕਮਜਵਾਬਬਾਈਟ; this core
+// does no IO itself, so it is testable freestanding and the
+// hosted main (kv_cli_main.nirmal) only wires argv/stdout.
+// Keys/values contain no spaces in this sample. Spellings
+// PROPOSED.
+ਮੋਡੀਊਲ ਹੁਕਮ;
+ਵਰਤ ਕੁੰਜੀਮੁੱਲ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਵਾਬਬਫਰ: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਵਾਬਲੰਬਾਈਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ ਹੁਕਮਜਵਾਬਲੰਬਾਈ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਹੁਕਮਜਵਾਬਬਾਈਟ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਵਾਬਬਫਰ[i];
+}
+ਕੰਮ ਜਵਾਬਸਾਫ਼() { ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] = 0; }
+ਕੰਮ ਜਵਾਬਜੋੜੋ(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ n < 0 || ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] > 128 - n { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜਵਾਬਬਫਰ[ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] + i] = ਬਾਈਟ(s, i);
+        i = i + 1;
+    }
+    ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] = ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] + n;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Token [start, start+len) of line equals s?
+ਕੰਮ ਟੋਕਨਬਰਾਬਰ(line: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ len != ਲੰਬਾਈ(s) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ ਬਾਈਟ(line, start + i) != ਬਾਈਟ(s, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Start of token after position pos (skipping spaces), or -1.
+ਕੰਮ ਅਗਲਾਟੋਕਨ(line: ਲਿਖਤ, pos: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = pos;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(line) && ਬਾਈਟ(line, i) == 32 { i = i + 1; }
+    ਜੇ i >= ਲੰਬਾਈ(line) { ਵਾਪਸ -1; }
+    ਵਾਪਸ i;
+}
+// Length of the token starting at start.
+ਕੰਮ ਟੋਕਨਲੰਬਾਈ(line: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = start;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(line) && ਬਾਈਟ(line, i) != 32 { i = i + 1; }
+    ਵਾਪਸ i - start;
+}
+ਕੰਮ ਵਰਤੋਂ() -> ਪੂਰਨ੩੨ {
+    ਜਵਾਬਸਾਫ਼();
+    ਰੱਖ ok = ਜਵਾਬਜੋੜੋ("usage: put <key> <value> | get <key> | del <key> | count | clear");
+    ਜੇ !ok { ਵਾਪਸ 1; }
+    ਵਾਪਸ 1;
+}
+// Run one command line against the kv store. See header for
+// commands and return codes; reply is in the reply buffer.
+ਜਨਤਕ ਕੰਮ ਹੁਕਮਚਲਾਓ(line: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜਵਾਬਸਾਫ਼();
+    ਰੱਖ c0 = ਅਗਲਾਟੋਕਨ(line, 0);
+    ਜੇ c0 < 0 { ਵਾਪਸ ਵਰਤੋਂ(); }
+    ਰੱਖ clen = ਟੋਕਨਲੰਬਾਈ(line, c0);
+    ਰੱਖ a0 = ਅਗਲਾਟੋਕਨ(line, c0 + clen);
+    ਜੇ ਟੋਕਨਬਰਾਬਰ(line, c0, clen, "count") {
+        ਜੇ a0 >= 0 { ਵਾਪਸ ਵਰਤੋਂ(); }
+        ਬਦਲ n = ਕੁੰਜੀਮੁੱਲ::ਕੁੰਜੀਗਿਣਤੀ();
+        ਜੇ n == 0 {
+            ਰੱਖ ok0 = ਜਵਾਬਜੋੜੋ("0");
+            ਜੇ !ok0 { ਵਾਪਸ 3; }
+            ਵਾਪਸ 0;
+        }
+        ਬਦਲ digits = 0;
+        ਬਦਲ t = n;
+        ਜਦਤੱਕ t > 0 { digits = digits + 1; t = t / 10; }
+        ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] = digits;
+        ਬਦਲ pos = digits;
+        ਜਦਤੱਕ n > 0 {
+            pos = pos - 1;
+            ਜਵਾਬਬਫਰ[pos] = 48 + (n % 10);
+            n = n / 10;
+        }
+        ਵਾਪਸ 0;
+    }
+    ਜੇ ਟੋਕਨਬਰਾਬਰ(line, c0, clen, "clear") {
+        ਜੇ a0 >= 0 { ਵਾਪਸ ਵਰਤੋਂ(); }
+        ਕੁੰਜੀਮੁੱਲ::ਕੁੰਜੀਸਾਫ਼();
+        ਰੱਖ okc = ਜਵਾਬਜੋੜੋ("ok");
+        ਜੇ !okc { ਵਾਪਸ 3; }
+        ਵਾਪਸ 0;
+    }
+    ਜੇ a0 < 0 { ਵਾਪਸ ਵਰਤੋਂ(); }
+    ਰੱਖ alen = ਟੋਕਨਲੰਬਾਈ(line, a0);
+    ਰੱਖ key = ਟੁਕੜਾ(line, a0, alen);
+    ਜੇ ਟੋਕਨਬਰਾਬਰ(line, c0, clen, "put") {
+        ਰੱਖ b0 = ਅਗਲਾਟੋਕਨ(line, a0 + alen);
+        ਜੇ b0 < 0 { ਵਾਪਸ ਵਰਤੋਂ(); }
+        ਰੱਖ blen = ਟੋਕਨਲੰਬਾਈ(line, b0);
+        ਜੇ ਅਗਲਾਟੋਕਨ(line, b0 + blen) >= 0 { ਵਾਪਸ ਵਰਤੋਂ(); }
+        ਜੇ !ਕੁੰਜੀਮੁੱਲ::ਕੁੰਜੀਪਾਓ(key, ਟੁਕੜਾ(line, b0, blen)) {
+            ਰੱਖ okf = ਜਵਾਬਜੋੜੋ("error: store refused");
+            ਜੇ !okf { ਵਾਪਸ 3; }
+            ਵਾਪਸ 3;
+        }
+        ਰੱਖ okp = ਜਵਾਬਜੋੜੋ("ok");
+        ਜੇ !okp { ਵਾਪਸ 3; }
+        ਵਾਪਸ 0;
+    }
+    ਜੇ ਟੋਕਨਬਰਾਬਰ(line, c0, clen, "get") {
+        ਜੇ ਅਗਲਾਟੋਕਨ(line, a0 + alen) >= 0 { ਵਾਪਸ ਵਰਤੋਂ(); }
+        ਰੱਖ vn = ਕੁੰਜੀਮੁੱਲ::ਕੁੰਜੀਮੁੱਲਲੰਬਾਈ(key);
+        ਜੇ vn < 0 {
+            ਰੱਖ okn = ਜਵਾਬਜੋੜੋ("not found");
+            ਜੇ !okn { ਵਾਪਸ 2; }
+            ਵਾਪਸ 2;
+        }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < vn {
+            ਜਵਾਬਬਫਰ[i] = ਕੁੰਜੀਮੁੱਲ::ਕੁੰਜੀਮੁੱਲਬਾਈਟ(key, i);
+            i = i + 1;
+        }
+        ਜਵਾਬਲੰਬਾਈਸਟੋਰ[0] = vn;
+        ਵਾਪਸ 0;
+    }
+    ਜੇ ਟੋਕਨਬਰਾਬਰ(line, c0, clen, "del") {
+        ਜੇ ਅਗਲਾਟੋਕਨ(line, a0 + alen) >= 0 { ਵਾਪਸ ਵਰਤੋਂ(); }
+        ਜੇ !ਕੁੰਜੀਮੁੱਲ::ਕੁੰਜੀਮਿਟਾਓ(key) {
+            ਰੱਖ okd = ਜਵਾਬਜੋੜੋ("not found");
+            ਜੇ !okd { ਵਾਪਸ 2; }
+            ਵਾਪਸ 2;
+        }
+        ਰੱਖ ok2 = ਜਵਾਬਜੋੜੋ("ok");
+        ਜੇ !ok2 { ਵਾਪਸ 3; }
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ ਵਰਤੋਂ();
+}

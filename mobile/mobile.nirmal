@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib mobile abstraction (foundation): platform-neutral lifecycle,
+// touch/key/sensor event queue, display metrics and UI bounds.
+// Allocation-free fixed storage, integer-only (sensor values are
+// milli-units), invalid input is explicit ਝੂਠ, never guessed.
+// Numeric contract is shared with android/native_activity.c and
+// the iOS interface plan (ios/README.md). Spellings PROPOSED.
+// NOTE: not yet compile-verified with the repo compiler and not
+// device-proven; see README.md blockers. AArch64 code generation
+// itself is blueprint NIR-CODE-04, not claimed here.
+ਮੋਡੀਊਲ ਮੋਬਾਈਲ;
+
+// Lifecycle states: 0 created, 1 started, 2 resumed, 3 paused,
+// 4 stopped, 5 destroyed.
+// Event kinds: 1 lifecycle, 2 touch-down, 3 touch-move,
+// 4 touch-up, 5 key, 6 sensor.
+// Sensor kinds: 0 accelerometer, 1 gyroscope, 2 magnetometer,
+// 3 light, 4 proximity, 5 pressure.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਘਟਨਾਕਿਸਮ: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਘਟਨਾਅ: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਘਟਨਾਬ: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਿਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਛੱਡੇ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਹਾਲਤ: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ ਕਤਾਰਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 32; }
+ਜਨਤਕ ਕੰਮ ਘਟਨਾਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਗਿਣਤੀ[0]; }
+ਜਨਤਕ ਕੰਮ ਛੱਡੀਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਛੱਡੇ[0]; }
+ਜਨਤਕ ਕੰਮ ਹਾਲਤਲਓ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤ[0]; }
+
+ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() -> ਤਰਕ {
+    ਸਿਰ[0] = 0;
+    ਗਿਣਤੀ[0] = 0;
+    ਛੱਡੇ[0] = 0;
+    ਹਾਲਤ[0] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Push one event; full queue drops the new event and counts it,
+// queued input is never overwritten.
+ਜਨਤਕ ਕੰਮ ਘਟਨਾਪਾਓ(kind: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ kind < 1 || kind > 6 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਗਿਣਤੀ[0] >= 32 {
+        ਜੇ ਛੱਡੇ[0] < 2147483647 { ਛੱਡੇ[0] = ਛੱਡੇ[0] + 1; }
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ tail = ਸਿਰ[0] + ਗਿਣਤੀ[0];
+    ਜੇ tail >= 32 { tail = tail - 32; }
+    ਘਟਨਾਕਿਸਮ[tail] = kind;
+    ਘਟਨਾਅ[tail] = a;
+    ਘਟਨਾਬ[tail] = b;
+    ਗਿਣਤੀ[0] = ਗਿਣਤੀ[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Peek head field: 0 kind, 1 a, 2 b. -1 when empty/invalid.
+ਜਨਤਕ ਕੰਮ ਝਾਤ(field: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਗਿਣਤੀ[0] <= 0 || field < 0 || field > 2 { ਵਾਪਸ -1; }
+    ਜੇ field == 0 { ਵਾਪਸ ਘਟਨਾਕਿਸਮ[ਸਿਰ[0]]; }
+    ਜੇ field == 1 { ਵਾਪਸ ਘਟਨਾਅ[ਸਿਰ[0]]; }
+    ਵਾਪਸ ਘਟਨਾਬ[ਸਿਰ[0]];
+}
+
+ਜਨਤਕ ਕੰਮ ਸਿਰਛੱਡੋ() -> ਤਰਕ {
+    ਜੇ ਗਿਣਤੀ[0] <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਸਿਰ[0] = ਸਿਰ[0] + 1;
+    ਜੇ ਸਿਰ[0] >= 32 { ਸਿਰ[0] = 0; }
+    ਗਿਣਤੀ[0] = ਗਿਣਤੀ[0] - 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Legal lifecycle edges only; destroyed is final.
+ਜਨਤਕ ਕੰਮ ਹਾਲਤਬਦਲੋ(next: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ next < 0 || next > 5 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ ok = 0;
+    ਜੇ ਹਾਲਤ[0] == 0 && (next == 1 || next == 5) { ok = 1; }
+    ਜੇ ਹਾਲਤ[0] == 1 && (next == 2 || next == 4) { ok = 1; }
+    ਜੇ ਹਾਲਤ[0] == 2 && next == 3 { ok = 1; }
+    ਜੇ ਹਾਲਤ[0] == 3 && (next == 2 || next == 4) { ok = 1; }
+    ਜੇ ਹਾਲਤ[0] == 4 && (next == 1 || next == 5) { ok = 1; }
+    ਜੇ ok == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਘਟਨਾਪਾਓ(1, next, 0) { ਵਾਪਸ ਝੂਠ; }
+    ਹਾਲਤ[0] = next;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਜਨਤਕ ਕੰਮ ਛੂਹ(phase: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ phase < 2 || phase > 4 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ x < 0 || y < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਘਟਨਾਪਾਓ(phase, x, y);
+}
+
+// Sensor sample in milli-units; kind 0..5, each axis bounded.
+ਜਨਤਕ ਕੰਮ ਸੈਂਸਰਠੀਕ(kind: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ kind < 0 || kind > 5 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ x > 2000000 || x < -2000000 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ y > 2000000 || y < -2000000 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ z > 2000000 || z < -2000000 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਜਨਤਕ ਕੰਮ ਸੈਂਸਰਪਾਓ(kind: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਸੈਂਸਰਠੀਕ(kind, x, y, z) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਘਟਨਾਪਾਓ(6, kind, x);
+}
+
+// Display metrics: positive pixels, density 120..640 dpi.
+ਜਨਤਕ ਕੰਮ ਸਕਰੀਨਠੀਕ(w: ਪੂਰਨ੩੨, h: ਪੂਰਨ੩੨, dpi: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ w > 0 && h > 0 && dpi >= 120 && dpi <= 640;
+}
+
+// Density-independent pixels: dp = px * 160 / dpi, integer.
+// -1 on invalid input instead of a guessed size.
+ਜਨਤਕ ਕੰਮ ਡੀਪੀ(px: ਪੂਰਨ੩੨, dpi: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ px < 0 || dpi < 120 || dpi > 640 { ਵਾਪਸ -1; }
+    ਰੱਖ q = px / dpi;
+    ਰੱਖ extra = (px % dpi) * 160 / dpi;
+    ਜੇ q > (2147483647 - extra) / 160 { ਵਾਪਸ -1; }
+    ਵਾਪਸ q * 160 + extra;
+}
+
+// UI node bounds must sit fully inside the display.
+ਜਨਤਕ ਕੰਮ ਹੱਦਠੀਕ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, w: ਪੂਰਨ੩੨, h: ਪੂਰਨ੩੨, dw: ਪੂਰਨ੩੨, dh: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ x < 0 || y < 0 || w <= 0 || h <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ x <= dw && y <= dh && w <= dw - x && h <= dh - y;
+}

@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: Apache-2.0
+// NIR-LIB-01 slice: freestanding integer math beyond PR #445
+// bits (popcount/rotate/min/max/clamp/sign/saturating add-sub-mul/
+// floor-ceil div). This module adds gcd/lcm, integer sqrt, power,
+// factorial/Fibonacci (saturating), floor log2, digit count and
+// overflow-safe average. Allocation-free, no globals, no hosted
+// IO, no floating point. Every function is total: overflow is
+// the documented saturation or explicit 0, never a trap/wrap.
+// Loops are bounded (<=64 iterations, Euclid <= ~93 steps).
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਗਣਿਤਵਧ;
+
+// Greatest common divisor; gcd(0,0)=0, gcd(0,x)=x.
+ਜਨਤਕ ਕੰਮ ਸਾਂਝਾਭਾਜਕ੬੪(a: ਕੁਦਰਤੀ੬੪, b: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ x = a;
+    ਬਦਲ y = b;
+    ਜਦਤੱਕ y != 0 {
+        ਰੱਖ r = x % y;
+        x = y;
+        y = r;
+    }
+    ਵਾਪਸ x;
+}
+// Least common multiple; 0 if either input is 0 or the exact
+// result exceeds u64 (explicit overflow, never wrapped).
+ਜਨਤਕ ਕੰਮ ਸਾਂਝਾਗੁਣਜ੬੪(a: ਕੁਦਰਤੀ੬੪, b: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ a == 0 || b == 0 { ਵਾਪਸ 0; }
+    ਰੱਖ q = a / ਸਾਂਝਾਭਾਜਕ੬੪(a, b);
+    ਜੇ q > 18446744073709551615 / b { ਵਾਪਸ 0; }
+    ਵਾਪਸ q * b;
+}
+// Floor square root: r*r <= x < (r+1)*(r+1), exact for all u64
+// incl. max -> 4294967295. Bit-by-bit, no multiplication.
+ਜਨਤਕ ਕੰਮ ਵਰਗਮੂਲ੬੪(x: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ v = x;
+    ਬਦਲ r: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ bit: ਕੁਦਰਤੀ੬੪ = 4611686018427387904;
+    ਜਦਤੱਕ bit != 0 {
+        ਬਦਲ taken = ਝੂਠ;
+        ਜੇ v >= r + bit {
+            v = v - (r + bit);
+            r = (r >> 1) + bit;
+            taken = ਸੱਚ;
+        }
+        ਜੇ !taken { r = r >> 1; }
+        bit = bit >> 2;
+    }
+    ਵਾਪਸ r;
+}
+// Saturating u64 power; 0^0 = 1 (empty product), exp is u32 so
+// the loop is bounded by value growth: once saturated, return.
+ਜਨਤਕ ਕੰਮ ਘਾਤਸੰਤ੍ਰਿਪਤ੬੪(base: ਕੁਦਰਤੀ੬੪, exp: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ exp < 0 { ਵਾਪਸ 0; }
+    ਬਦਲ r: ਕੁਦਰਤੀ੬੪ = 1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < exp {
+        ਜੇ base != 0 && r > 18446744073709551615 / base {
+            ਵਾਪਸ 18446744073709551615;
+        }
+        r = r * base;
+        i = i + 1;
+    }
+    ਵਾਪਸ r;
+}
+// Saturating i64 power; negative exp gives explicit 0 (no
+// fraction), 0^0 = 1, saturation keeps the exact sign.
+ਜਨਤਕ ਕੰਮ ਘਾਤਸੰਤ੍ਰਿਪਤਚਿੰਨ੍ਹ੬੪(base: ਪੂਰਨ੬੪, exp: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ exp < 0 { ਵਾਪਸ 0; }
+    ਬਦਲ r: ਪੂਰਨ੬੪ = 1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < exp {
+        // Check magnitude before multiplying.
+        ਬਦਲ rmag: ਕੁਦਰਤੀ੬੪ = 9223372036854775808;
+        ਜੇ r != -9223372036854775808 && r >= 0 { rmag = ਜਾਂਚਬਦਲੀ(r); }
+        ਜੇ r != -9223372036854775808 && r < 0 { ਰੱਖ t: ਪੂਰਨ੬੪ = 0 - r; rmag = ਜਾਂਚਬਦਲੀ(t); }
+        ਬਦਲ bmag: ਕੁਦਰਤੀ੬੪ = 9223372036854775808;
+        ਜੇ base != -9223372036854775808 && base >= 0 { bmag = ਜਾਂਚਬਦਲੀ(base); }
+        ਜੇ base != -9223372036854775808 && base < 0 { ਰੱਖ t: ਪੂਰਨ੬੪ = 0 - base; bmag = ਜਾਂਚਬਦਲੀ(t); }
+        ਬਦਲ neg = (r < 0 && base >= 0) || (r >= 0 && base < 0);
+        ਬਦਲ limit: ਕੁਦਰਤੀ੬੪ = 9223372036854775807;
+        ਜੇ neg { limit = 9223372036854775808; }
+        ਜੇ bmag != 0 && rmag > limit / bmag {
+            // Final sign depends on full exponent parity, not
+            // the partial product: (-3)^41 saturates negative
+            // even though (-3)^40 already exceeds the range.
+            ਜੇ base < 0 && exp % 2 == 1 { ਵਾਪਸ -9223372036854775808; }
+            ਵਾਪਸ 9223372036854775807;
+        }
+        r = r * base;
+        i = i + 1;
+    }
+    ਵਾਪਸ r;
+}
+// Saturating factorial; n < 0 gives explicit 0, 21! and above
+// saturate to u64 max (20! is the largest exact u64 factorial).
+ਜਨਤਕ ਕੰਮ ਕ੍ਰਮਗੁਣਜਸੰਤ੍ਰਿਪਤ੬੪(n: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ n < 0 { ਵਾਪਸ 0; }
+    ਬਦਲ r: ਕੁਦਰਤੀ੬੪ = 1;
+    ਬਦਲ i = 2;
+    ਜਦਤੱਕ i <= n {
+        ਰੱਖ f: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਜੇ r > 18446744073709551615 / f {
+            ਵਾਪਸ 18446744073709551615;
+        }
+        r = r * f;
+        i = i + 1;
+    }
+    ਵਾਪਸ r;
+}
+// Saturating Fibonacci; n < 0 gives explicit 0, fib(0)=0,
+// fib(1)=1, fib(93) is largest exact, above saturates to max.
+ਜਨਤਕ ਕੰਮ ਫਿਬੋਨਾਚੀਸੰਤ੍ਰਿਪਤ੬੪(n: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ n < 0 { ਵਾਪਸ 0; }
+    ਬਦਲ a: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ b: ਕੁਦਰਤੀ੬੪ = 1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜੇ a > 18446744073709551615 - b && i + 1 < n {
+            ਵਾਪਸ 18446744073709551615;
+        }
+        ਬਦਲ t = a;
+        ਜੇ a <= 18446744073709551615 - b { t = a + b; }
+        a = b;
+        b = t;
+        i = i + 1;
+    }
+    ਵਾਪਸ a;
+}
+// Floor log2; log2(0) = -1 explicit, log2(1)=0, max -> 63.
+ਜਨਤਕ ਕੰਮ ਲਘੂ੨੬੪(x: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ x == 0 { ਵਾਪਸ -1; }
+    ਬਦਲ v = x;
+    ਬਦਲ n = 0;
+    ਜਦਤੱਕ v > 1 {
+        v = v >> 1;
+        n = n + 1;
+    }
+    ਵਾਪਸ n;
+}
+// Decimal digit count; 0 has 1 digit, u64 max has 20.
+ਜਨਤਕ ਕੰਮ ਅੰਕਗਿਣਤੀ੬੪(x: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ v = x;
+    ਬਦਲ n = 1;
+    ਜਦਤੱਕ v >= 10 {
+        v = v / 10;
+        n = n + 1;
+    }
+    ਵਾਪਸ n;
+}
+// Overflow-safe floor average of two u64: (a+b)/2 rounded down,
+// exact even when a+b would wrap.
+ਜਨਤਕ ਕੰਮ ਔਸਤਹੇਠਾਂ੬੪(a: ਕੁਦਰਤੀ੬੪, b: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ (a & b) + ((a ^ b) >> 1);
+}
+// Overflow-safe ceil average: floor average plus 1 iff a+b odd.
+ਜਨਤਕ ਕੰਮ ਔਸਤਉੱਪਰ੬੪(a: ਕੁਦਰਤੀ੬੪, b: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ f = ਔਸਤਹੇਠਾਂ੬੪(a, b);
+    ਜੇ ((a ^ b) & 1) == 1 { ਵਾਪਸ f + 1; }
+    ਵਾਪਸ f;
+}
+// True iff x is an exact square (via floor sqrt, division
+// check avoids r*r overflow at the top of the range).
+ਜਨਤਕ ਕੰਮ ਵਰਗਹੈ੬੪(x: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ {
+    ਰੱਖ r = ਵਰਗਮੂਲ੬੪(x);
+    ਜੇ r == 0 { ਵਾਪਸ x == 0; }
+    ਵਾਪਸ x / r == r && x % r == 0;
+}

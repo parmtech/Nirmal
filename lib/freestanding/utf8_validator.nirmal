@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding UTF-8 validator (NIR-LIB-01): allocation-free,
+// O(1) memory streaming validator. Feed bytes one at a time, or
+// check a whole ਲਿਖਤ with an explicit byte limit. No allocation,
+// no hosted IO, plain cells (not atomic): single instance, caller
+// must synchronize or run single-threaded / IRQ-masked.
+// Explicit error codes, first error latched with its byte position:
+//   0 none            1 invalid lead byte (stray continuation,
+//                       0xC0/0xC1, 0xF5..0xFF)
+//   2 invalid continuation byte
+//   3 overlong encoding   4 surrogate U+D800..U+DFFF
+//   5 above U+10FFFF      6 truncated sequence at finish
+//   7 byte outside 0..255 8 feed after finish (reset first)
+//   9 explicit limit exceeded (text limit / position ceiling)
+// Semantic errors (3/4/5/6) report the sequence start position;
+// lead/continuation/range errors report the offending byte.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਅੱਖਰਜਾਂਚ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਾਂਚਬਾਕੀ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਾਂਚਕੋਡ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਾਂਚਘੱਟੋ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਾਂਚਥਾਂ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਾਂਚਸ਼ੁਰੂਥਾਂ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਾਂਚਗਿਣਤੀਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਾਂਚਗਲਤੀਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਾਂਚਗਲਤੀਥਾਂਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਾਂਚਬੰਦ: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ ਗਲਤੀਰੱਖੋ(code: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜਾਂਚਗਲਤੀਸਟੋਰ[0] = code;
+    ਜਾਂਚਗਲਤੀਥਾਂਸਟੋਰ[0] = at;
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਜਨਤਕ ਕੰਮ ਜਾਂਚਸ਼ੁਰੂ() {
+    ਜਾਂਚਬਾਕੀ[0] = 0;
+    ਜਾਂਚਕੋਡ[0] = 0;
+    ਜਾਂਚਘੱਟੋ[0] = 0;
+    ਜਾਂਚਥਾਂ[0] = 0;
+    ਜਾਂਚਸ਼ੁਰੂਥਾਂ[0] = 0;
+    ਜਾਂਚਗਿਣਤੀਸਟੋਰ[0] = 0;
+    ਜਾਂਚਗਲਤੀਸਟੋਰ[0] = 0;
+    ਜਾਂਚਗਲਤੀਥਾਂਸਟੋਰ[0] = -1;
+    ਜਾਂਚਬੰਦ[0] = 0;
+}
+ਜਨਤਕ ਕੰਮ ਜਾਂਚਗਲਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜਾਂਚਗਲਤੀਸਟੋਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਜਾਂਚਗਲਤੀਥਾਂ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜਾਂਚਗਲਤੀਥਾਂਸਟੋਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਜਾਂਚਅੱਖਰਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜਾਂਚਗਿਣਤੀਸਟੋਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਜਾਂਚਬਾਈਟਥਾਂ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜਾਂਚਥਾਂ[0]; }
+
+// Feed one byte (0..255). Returns ਸੱਚ while the stream is still
+// valid; on the first invalid byte returns ਝੂਠ and latches the
+// error code/position (later feeds change nothing).
+ਜਨਤਕ ਕੰਮ ਜਾਂਚਬਾਈਟ(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਜਾਂਚਗਲਤੀਸਟੋਰ[0] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਜਾਂਚਬੰਦ[0] != 0 { ਵਾਪਸ ਗਲਤੀਰੱਖੋ(8, ਜਾਂਚਥਾਂ[0]); }
+    ਜੇ b < 0 || b > 255 { ਵਾਪਸ ਗਲਤੀਰੱਖੋ(7, ਜਾਂਚਥਾਂ[0]); }
+    ਜੇ ਜਾਂਚਥਾਂ[0] >= 2147483647 { ਵਾਪਸ ਗਲਤੀਰੱਖੋ(9, ਜਾਂਚਥਾਂ[0]); }
+    ਰੱਖ at = ਜਾਂਚਥਾਂ[0];
+    ਜਾਂਚਥਾਂ[0] = ਜਾਂਚਥਾਂ[0] + 1;
+    ਜੇ ਜਾਂਚਬਾਕੀ[0] > 0 {
+        ਜੇ b < 128 || b > 191 { ਵਾਪਸ ਗਲਤੀਰੱਖੋ(2, at); }
+        ਜਾਂਚਕੋਡ[0] = ਜਾਂਚਕੋਡ[0] * 64 + (b - 128);
+        ਜਾਂਚਬਾਕੀ[0] = ਜਾਂਚਬਾਕੀ[0] - 1;
+        ਜੇ ਜਾਂਚਬਾਕੀ[0] == 0 {
+            ਜੇ ਜਾਂਚਕੋਡ[0] < ਜਾਂਚਘੱਟੋ[0] { ਵਾਪਸ ਗਲਤੀਰੱਖੋ(3, ਜਾਂਚਸ਼ੁਰੂਥਾਂ[0]); }
+            ਜੇ ਜਾਂਚਕੋਡ[0] >= 55296 && ਜਾਂਚਕੋਡ[0] <= 57343 { ਵਾਪਸ ਗਲਤੀਰੱਖੋ(4, ਜਾਂਚਸ਼ੁਰੂਥਾਂ[0]); }
+            ਜੇ ਜਾਂਚਕੋਡ[0] > 1114111 { ਵਾਪਸ ਗਲਤੀਰੱਖੋ(5, ਜਾਂਚਸ਼ੁਰੂਥਾਂ[0]); }
+            ਜਾਂਚਗਿਣਤੀਸਟੋਰ[0] = ਜਾਂਚਗਿਣਤੀਸਟੋਰ[0] + 1;
+        }
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜਾਂਚਸ਼ੁਰੂਥਾਂ[0] = at;
+    ਜੇ b < 128 {
+        ਜਾਂਚਗਿਣਤੀਸਟੋਰ[0] = ਜਾਂਚਗਿਣਤੀਸਟੋਰ[0] + 1;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ b >= 194 && b <= 223 {
+        ਜਾਂਚਕੋਡ[0] = b - 192;
+        ਜਾਂਚਘੱਟੋ[0] = 128;
+        ਜਾਂਚਬਾਕੀ[0] = 1;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ b >= 224 && b <= 239 {
+        ਜਾਂਚਕੋਡ[0] = b - 224;
+        ਜਾਂਚਘੱਟੋ[0] = 2048;
+        ਜਾਂਚਬਾਕੀ[0] = 2;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ b >= 240 && b <= 244 {
+        ਜਾਂਚਕੋਡ[0] = b - 240;
+        ਜਾਂਚਘੱਟੋ[0] = 65536;
+        ਜਾਂਚਬਾਕੀ[0] = 3;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਵਾਪਸ ਗਲਤੀਰੱਖੋ(1, at);
+}
+
+// Finish: ਸੱਚ only if no error and no truncated sequence.
+// After finish, feed is error 8 until ਜਾਂਚਸ਼ੁਰੂ() is called again.
+ਜਨਤਕ ਕੰਮ ਜਾਂਚਸਮਾਪਤ() -> ਤਰਕ {
+    ਜਾਂਚਬੰਦ[0] = 1;
+    ਜੇ ਜਾਂਚਗਲਤੀਸਟੋਰ[0] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਜਾਂਚਬਾਕੀ[0] > 0 { ਵਾਪਸ ਗਲਤੀਰੱਖੋ(6, ਜਾਂਚਸ਼ੁਰੂਥਾਂ[0]); }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Whole-text check with an explicit byte limit (bounded work:
+// at most limit bytes are examined, O(1) extra memory). Resets
+// the streaming state; error/count stay queryable afterwards.
+// Negative limit, or text longer than limit, is error 9.
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਜਾਂਚੋਸੀਮਾ(s: ਲਿਖਤ, limit: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜਾਂਚਸ਼ੁਰੂ();
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ limit < 0 || n < 0 || n > limit {
+        ਜਾਂਚਬੰਦ[0] = 1;
+        ਵਾਪਸ ਗਲਤੀਰੱਖੋ(9, 0);
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜੇ !ਜਾਂਚਬਾਈਟ(ਬਾਈਟ(s, i)) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਜਾਂਚਸਮਾਪਤ();
+}

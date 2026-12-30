@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding explicit error/result/option codes
+// (NIR-LIB-01): stable numeric codes, category and retry
+// classification, plus single-instance result and option
+// slots. No allocation, no hosted IO, plain cells (not
+// atomic; caller serializes). Invalid code is rejected
+// explicitly and leaves the slot unchanged, never a trap
+// or a guessed value. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਨਤੀਜਾਕੋਡ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਨਤੀਜਾਸਟੋਰ: [ਪੂਰਨ੩੨; 3];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵਿਕਲਪਸਟੋਰ: [ਪੂਰਨ੩੨; 2];
+
+// Stable codes. 0 is success; every other code is one
+// named, recoverable-or-fatal failure. Codes never change
+// meaning once published; new failures get new numbers.
+ਜਨਤਕ ਕੰਮ ਕੋਡਠੀਕ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }
+ਜਨਤਕ ਕੰਮ ਕੋਡਗਲਤਦਲੀਲ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }
+ਜਨਤਕ ਕੰਮ ਕੋਡਹੱਦੋਂਬਾਹਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+ਜਨਤਕ ਕੰਮ ਕੋਡਖਾਲੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 3; }
+ਜਨਤਕ ਕੰਮ ਕੋਡਭਰਿਆ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 4; }
+ਜਨਤਕ ਕੰਮ ਕੋਡਵਧਿਆ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 5; }
+ਜਨਤਕ ਕੰਮ ਕੋਡਨਹੀਂਮਿਲਿਆ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 6; }
+ਜਨਤਕ ਕੰਮ ਕੋਡਰੁੱਝਿਆ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 7; }
+ਜਨਤਕ ਕੰਮ ਕੋਡਅਸਮਰਥਿਤ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 8; }
+ਜਨਤਕ ਕੰਮ ਕੋਡਯੰਤਰਗਲਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 9; }
+ਜਨਤਕ ਕੰਮ ਕੋਡਸਮਾਂਖਤਮ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 10; }
+ਜਨਤਕ ਕੰਮ ਕੋਡਇਜਾਜ਼ਤਨਹੀਂ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 11; }
+ਜਨਤਕ ਕੰਮ ਕੋਡਖਰਾਬਡਾਟਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 12; }
+ਜਨਤਕ ਕੰਮ ਕੋਡਵੱਧਤੋਂਵੱਧ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 12; }
+
+ਜਨਤਕ ਕੰਮ ਕੋਡਜਾਇਜ਼(c: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ c >= 0 && c <= 12;
+}
+ਜਨਤਕ ਕੰਮ ਕੋਡਸਫਲ(c: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ c == 0; }
+ਜਨਤਕ ਕੰਮ ਕੋਡਗਲਤੀ(c: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ c >= 1 && c <= 12;
+}
+// Category: 0 success, 1 caller error (invalid argument,
+// out of range, unsupported, permission), 2 state (empty,
+// full, not found, busy), 3 arithmetic/data (overflow,
+// corrupt data), 4 device (device error, timeout),
+// -1 invalid code.
+ਜਨਤਕ ਕੰਮ ਕੋਡਸ਼੍ਰੇਣੀ(c: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ c == 0 { ਵਾਪਸ 0; }
+    ਜੇ c == 1 || c == 2 || c == 8 || c == 11 { ਵਾਪਸ 1; }
+    ਜੇ c == 3 || c == 4 || c == 6 || c == 7 { ਵਾਪਸ 2; }
+    ਜੇ c == 5 || c == 12 { ਵਾਪਸ 3; }
+    ਜੇ c == 9 || c == 10 { ਵਾਪਸ 4; }
+    ਵਾਪਸ -1;
+}
+// Only busy and timeout may succeed unchanged on retry;
+// every other failure needs a changed input or state.
+ਜਨਤਕ ਕੰਮ ਕੋਡਮੁੜਕੋਸ਼ਿਸ਼ਯੋਗ(c: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ c == 7 || c == 10;
+}
+
+// ---- Result slot: [has, value, code] ----
+ਜਨਤਕ ਕੰਮ ਨਤੀਜਾਸਾਫ਼() {
+    ਨਤੀਜਾਸਟੋਰ[0] = 0;
+    ਨਤੀਜਾਸਟੋਰ[1] = 0;
+    ਨਤੀਜਾਸਟੋਰ[2] = 0;
+}
+ਜਨਤਕ ਕੰਮ ਨਤੀਜਾਰੱਖੋ(v: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ c < 0 || c > 12 { ਵਾਪਸ ਝੂਠ; }
+    ਨਤੀਜਾਸਟੋਰ[0] = 1;
+    ਨਤੀਜਾਸਟੋਰ[1] = v;
+    ਨਤੀਜਾਸਟੋਰ[2] = c;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਨਤੀਜਾਠੀਕਰੱਖੋ(v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਨਤੀਜਾਰੱਖੋ(v, 0);
+}
+// Error result carries no value: stored value is forced 0
+// so a stale success value can never be read as data.
+ਜਨਤਕ ਕੰਮ ਨਤੀਜਾਗਲਤੀਰੱਖੋ(c: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ c < 1 || c > 12 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਨਤੀਜਾਰੱਖੋ(0, c);
+}
+ਜਨਤਕ ਕੰਮ ਨਤੀਜਾਹੈ() -> ਤਰਕ { ਵਾਪਸ ਨਤੀਜਾਸਟੋਰ[0] == 1; }
+ਜਨਤਕ ਕੰਮ ਨਤੀਜਾਸਫਲ() -> ਤਰਕ {
+    ਵਾਪਸ ਨਤੀਜਾਸਟੋਰ[0] == 1 && ਨਤੀਜਾਸਟੋਰ[2] == 0;
+}
+// -1 when no result is stored; that is not a valid code,
+// so "no result" can never be mistaken for success.
+ਜਨਤਕ ਕੰਮ ਨਤੀਜਾਕੋਡ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਨਤੀਜਾਸਟੋਰ[0] != 1 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਨਤੀਜਾਸਟੋਰ[2];
+}
+ਜਨਤਕ ਕੰਮ ਨਤੀਜਾਮੁੱਲ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਨਤੀਜਾਸਟੋਰ[0] != 1 || ਨਤੀਜਾਸਟੋਰ[2] != 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਨਤੀਜਾਸਟੋਰ[1];
+}
+ਜਨਤਕ ਕੰਮ ਨਤੀਜਾਮੁੱਲਜਾਂ(d: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਨਤੀਜਾਸਟੋਰ[0] != 1 || ਨਤੀਜਾਸਟੋਰ[2] != 0 { ਵਾਪਸ d; }
+    ਵਾਪਸ ਨਤੀਜਾਸਟੋਰ[1];
+}
+
+// ---- Option slot: [has, value] ----
+ਜਨਤਕ ਕੰਮ ਵਿਕਲਪਸਾਫ਼() {
+    ਵਿਕਲਪਸਟੋਰ[0] = 0;
+    ਵਿਕਲਪਸਟੋਰ[1] = 0;
+}
+ਜਨਤਕ ਕੰਮ ਵਿਕਲਪਰੱਖੋ(v: ਪੂਰਨ੩੨) {
+    ਵਿਕਲਪਸਟੋਰ[0] = 1;
+    ਵਿਕਲਪਸਟੋਰ[1] = v;
+}
+ਜਨਤਕ ਕੰਮ ਵਿਕਲਪਖਾਲੀਰੱਖੋ() { ਵਿਕਲਪਸਾਫ਼(); }
+ਜਨਤਕ ਕੰਮ ਵਿਕਲਪਹੈ() -> ਤਰਕ { ਵਾਪਸ ਵਿਕਲਪਸਟੋਰ[0] == 1; }
+ਜਨਤਕ ਕੰਮ ਵਿਕਲਪਮੁੱਲਜਾਂ(d: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਵਿਕਲਪਸਟੋਰ[0] != 1 { ਵਾਪਸ d; }
+    ਵਾਪਸ ਵਿਕਲਪਸਟੋਰ[1];
+}

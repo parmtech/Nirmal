@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/quantum demo app: Bell pair on the classical
+// statevector simulator. Prints the circuit as OpenQASM
+// only after verifying the export text and the Bell
+// probabilities internally; exit 42 only if exact.
+// This is classical simulation, not quantum hardware:
+// no speedup, no noise model, max 10 qubits.
+ਮੋਡੀਊਲ ਡੈਮੋ;
+ਵਰਤ ਕੁਆਂਟਮ;
+ਕੰਮ ਨੇੜੇ(a: ਦਸ਼ਮਲਵ੬੪, b: ਦਸ਼ਮਲਵ੬੪) -> ਤਰਕ {
+    ਬਦਲ d = a - b;
+    ਜੇ d < 0.0 { d = 0.0 - d; }
+    ਵਾਪਸ d < 0.000000001;
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲਿਖੋ("Nirmal quantum demo: Bell pair (classical simulator, max 10 qubits)\n") < 0 { ਵਾਪਸ 1; }
+    ਜੇ !ਕੁਆਂਟਮ::ਸ਼ੁਰੂ(2) { ਵਾਪਸ 2; }
+    ਜੇ !ਕੁਆਂਟਮ::ਐਚ(0) { ਵਾਪਸ 3; }
+    ਜੇ !ਕੁਆਂਟਮ::ਸੀਐਕਸ(0, 1) { ਵਾਪਸ 4; }
+    // (|00> + |11>) / sqrt(2): states 0 and 3, 0.5 each.
+    ਜੇ !ਨੇੜੇ(ਕੁਆਂਟਮ::ਅਵਸਥਾਸੰਭਾਵਨਾ(0), 0.5) { ਵਾਪਸ 5; }
+    ਜੇ !ਨੇੜੇ(ਕੁਆਂਟਮ::ਅਵਸਥਾਸੰਭਾਵਨਾ(3), 0.5) { ਵਾਪਸ 6; }
+    ਜੇ !ਨੇੜੇ(ਕੁਆਂਟਮ::ਅਵਸਥਾਸੰਭਾਵਨਾ(1), 0.0) { ਵਾਪਸ 7; }
+    ਜੇ !ਨੇੜੇ(ਕੁਆਂਟਮ::ਕੁੱਲਸੰਭਾਵਨਾ(), 1.0) { ਵਾਪਸ 8; }
+    ਜੇ ਲਿਖੋ("P(00)=0.5 P(11)=0.5 P(01)=P(10)=0 verified\n") < 0 { ਵਾਪਸ 9; }
+    ਰੱਖ qasm = "OPENQASM 2.0;\ninclude \"qelib1.inc\";\nqreg q[2];\ncreg c[2];\nh q[0];\ncx q[0],q[1];\n";
+    ਜੇ !ਕੁਆਂਟਮ::ਕਯੂਏਐਸਐਮਬਣਾਓ() { ਵਾਪਸ 10; }
+    ਜੇ !ਕੁਆਂਟਮ::ਕਯੂਏਐਸਐਮਬਰਾਬਰ(qasm) { ਵਾਪਸ 11; }
+    ਜੇ ਲਿਖੋ(qasm) < 0 { ਵਾਪਸ 12; }
+    // Seeded measurement: both Bell qubits must agree.
+    ਕੁਆਂਟਮ::ਬੀਜਰੱਖੋ(2026);
+    ਰੱਖ outcome = ਕੁਆਂਟਮ::ਮਾਪ(0);
+    ਜੇ outcome != 0 && outcome != 1 { ਵਾਪਸ 13; }
+    ਬਦਲ want = 0.0;
+    ਜੇ outcome == 1 { want = 1.0; }
+    ਜੇ !ਨੇੜੇ(ਕੁਆਂਟਮ::ਸੰਭਾਵਨਾ(1), want) { ਵਾਪਸ 14; }
+    ਜੇ ਲਿਖੋ("measurement collapse verified: both qubits agree\n") < 0 { ਵਾਪਸ 15; }
+    ਵਾਪਸ 42;
+}

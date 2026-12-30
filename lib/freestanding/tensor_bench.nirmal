@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: Apache-2.0
+// Tensor benchmark (NIR-PERF-01 slice): 20000 x (16x16 * 16x16)
+// fixed-point matmul through the public API, alternating output
+// slots so results feed the next iteration's scale step.
+// Exit 42 iff the final checksum matches the C reference
+// (benchmarks/tensor_bench.c, identical algorithm/inputs).
+// Time externally; no clock builtin is used or claimed.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਟੈਂਸਰ;
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਸਾਫ਼() { ਵਾਪਸ 1; }
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਆਕਾਰਦੇਓ(0, 16, 16) { ਵਾਪਸ 2; }
+    ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਆਕਾਰਦੇਓ(1, 16, 16) { ਵਾਪਸ 3; }
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < 16 {
+        ਬਦਲ c = 0;
+        ਜਦਤੱਕ c < 16 {
+            // A = ((r*16+c) % 7 - 3) * 64, B = ((r+c) % 5 - 2) * 64
+            ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਪਾਓ(0, r, c, ((r * 16 + c) % 7 - 3) * 64) { ਵਾਪਸ 4; }
+            ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਪਾਓ(1, r, c, ((r + c) % 5 - 2) * 64) { ਵਾਪਸ 5; }
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 20000 {
+        ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਗੁਣਾ(0, 1, 2) { ਵਾਪਸ 6; }
+        // Rescale down by 0.25 so values stay bounded, feed back
+        ਜੇ !ਟੈਂਸਰ::ਟੈਂਸਰਸਕੇਲਰ(2, 64, 0) { ਵਾਪਸ 7; }
+        i = i + 1;
+    }
+    ਬਦਲ sum = 0;
+    r = 0;
+    ਜਦਤੱਕ r < 16 {
+        ਬਦਲ c = 0;
+        ਜਦਤੱਕ c < 16 {
+            sum = sum + ਟੈਂਸਰ::ਟੈਂਸਰਲਓ(2, r, c, 0);
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    ਜੇ sum != 0 - 32 { ਵਾਪਸ 8; }
+    ਵਾਪਸ 42;
+}

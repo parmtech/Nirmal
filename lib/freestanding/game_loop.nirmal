@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding game loop core: allocation-free fixed-timestep
+// (16 ms) simulation of one bouncing entity on a 64x48 field, the
+// same field as framebuffer.nirmal. Logic only: the caller renders
+// (framebuffer) and plays bounce beeps (audio_mixer), so this module
+// has no presentation dependency. Deterministic: same inputs, same
+// state. Plain cells (not atomic): synchronize externally.
+// Input bitmask: 1=left 2=right 4=up 8=down (accelerates velocity,
+// clamped to -8..8 per axis). Invalid input is explicit ਝੂਠ/-1.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਖੇਡਚੱਕਰ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਹਾਲਤ: [ਪੂਰਨ੩੨; 9];
+// ਹਾਲਤ: 0=x 1=y 2=vx 3=vy 4=score 5=frame 6=bounces 7=acc_ms 8=started
+
+ਕੰਮ ਸੀਮਾਗਤੀ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ v > 8 { ਵਾਪਸ 8; }
+    ਜੇ v < -8 { ਵਾਪਸ -8; }
+    ਵਾਪਸ v;
+}
+
+ਜਨਤਕ ਕੰਮ ਖੇਡਸ਼ੁਰੂ(x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, vx: ਪੂਰਨ੩੨, vy: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ x < 0 || x > 63 || y < 0 || y > 47 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ vx < -8 || vx > 8 || vy < -8 || vy > 8 { ਵਾਪਸ ਝੂਠ; }
+    ਹਾਲਤ[0] = x;
+    ਹਾਲਤ[1] = y;
+    ਹਾਲਤ[2] = vx;
+    ਹਾਲਤ[3] = vy;
+    ਹਾਲਤ[4] = 0;
+    ਹਾਲਤ[5] = 0;
+    ਹਾਲਤ[6] = 0;
+    ਹਾਲਤ[7] = 0;
+    ਹਾਲਤ[8] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// One fixed step. Returns bounces this step (0, 1 or 2), -1 if the
+// game was not started or input is outside 0..15.
+ਜਨਤਕ ਕੰਮ ਖੇਡਕਦਮ(input: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਹਾਲਤ[8] != 1 || input < 0 || input > 15 { ਵਾਪਸ -1; }
+    ਜੇ input % 2 == 1 { ਹਾਲਤ[2] = ਸੀਮਾਗਤੀ(ਹਾਲਤ[2] - 1); }
+    ਜੇ (input / 2) % 2 == 1 { ਹਾਲਤ[2] = ਸੀਮਾਗਤੀ(ਹਾਲਤ[2] + 1); }
+    ਜੇ (input / 4) % 2 == 1 { ਹਾਲਤ[3] = ਸੀਮਾਗਤੀ(ਹਾਲਤ[3] - 1); }
+    ਜੇ (input / 8) % 2 == 1 { ਹਾਲਤ[3] = ਸੀਮਾਗਤੀ(ਹਾਲਤ[3] + 1); }
+    ਹਾਲਤ[0] = ਹਾਲਤ[0] + ਹਾਲਤ[2];
+    ਹਾਲਤ[1] = ਹਾਲਤ[1] + ਹਾਲਤ[3];
+    ਬਦਲ ਉਛਾਲ = 0;
+    ਜੇ ਹਾਲਤ[0] < 0 {
+        ਹਾਲਤ[0] = 0 - ਹਾਲਤ[0];
+        ਹਾਲਤ[2] = 0 - ਹਾਲਤ[2];
+        ਉਛਾਲ = ਉਛਾਲ + 1;
+    }
+    ਜੇ ਹਾਲਤ[0] > 63 {
+        ਹਾਲਤ[0] = 126 - ਹਾਲਤ[0];
+        ਹਾਲਤ[2] = 0 - ਹਾਲਤ[2];
+        ਉਛਾਲ = ਉਛਾਲ + 1;
+    }
+    ਜੇ ਹਾਲਤ[1] < 0 {
+        ਹਾਲਤ[1] = 0 - ਹਾਲਤ[1];
+        ਹਾਲਤ[3] = 0 - ਹਾਲਤ[3];
+        ਉਛਾਲ = ਉਛਾਲ + 1;
+    }
+    ਜੇ ਹਾਲਤ[1] > 47 {
+        ਹਾਲਤ[1] = 94 - ਹਾਲਤ[1];
+        ਹਾਲਤ[3] = 0 - ਹਾਲਤ[3];
+        ਉਛਾਲ = ਉਛਾਲ + 1;
+    }
+    ਹਾਲਤ[6] = ਹਾਲਤ[6] + ਉਛਾਲ;
+    ਹਾਲਤ[4] = ਹਾਲਤ[4] + 1 + ਉਛਾਲ * 10;
+    ਹਾਲਤ[5] = ਹਾਲਤ[5] + 1;
+    ਵਾਪਸ ਉਛਾਲ;
+}
+// Advance by elapsed wall time: fixed 16 ms steps, at most 5 steps
+// per call (spiral-of-death guard drops leftover time). Returns
+// steps run, -1 on bad elapsed/input or not started. Bounce total
+// is read via ਖੇਡਉਛਾਲ before/after.
+ਜਨਤਕ ਕੰਮ ਖੇਡਅੱਗੇ(elapsed: ਪੂਰਨ੩੨, input: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਹਾਲਤ[8] != 1 || elapsed < 0 || elapsed > 1000 { ਵਾਪਸ -1; }
+    ਜੇ input < 0 || input > 15 { ਵਾਪਸ -1; }
+    ਹਾਲਤ[7] = ਹਾਲਤ[7] + elapsed;
+    ਬਦਲ steps = ਹਾਲਤ[7] / 16;
+    ਜੇ steps > 5 {
+        steps = 5;
+        ਹਾਲਤ[7] = 0;
+    } ਨਹੀਂਤਾਂ {
+        ਹਾਲਤ[7] = ਹਾਲਤ[7] - steps * 16;
+    }
+    ਬਦਲ n = 0;
+    ਜਦਤੱਕ n < steps {
+        ਰੱਖ r = ਖੇਡਕਦਮ(input);
+        ਜੇ r < 0 { ਵਾਪਸ -1; }
+        n = n + 1;
+    }
+    ਵਾਪਸ steps;
+}
+ਜਨਤਕ ਕੰਮ ਖੇਡਐਕਸ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤ[0]; }
+ਜਨਤਕ ਕੰਮ ਖੇਡਵਾਈ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤ[1]; }
+ਜਨਤਕ ਕੰਮ ਖੇਡਚਾਲਐਕਸ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤ[2]; }
+ਜਨਤਕ ਕੰਮ ਖੇਡਚਾਲਵਾਈ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤ[3]; }
+ਜਨਤਕ ਕੰਮ ਖੇਡਅੰਕ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤ[4]; }
+ਜਨਤਕ ਕੰਮ ਖੇਡਫਰੇਮ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤ[5]; }
+ਜਨਤਕ ਕੰਮ ਖੇਡਉਛਾਲ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤ[6]; }
+ਜਨਤਕ ਕੰਮ ਖੇਡਬਚਿਆਸਮਾਂ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤ[7]; }

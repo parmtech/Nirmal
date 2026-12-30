@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding arena allocator (NIR-LIB-02 slice):
+// freestanding, no hosted allocation, no raw pointers. One
+// fixed static region of 16384 ਪੂਰਨ੩੨ cells (4 bytes each);
+// handles are cell offsets, so a kernel can audit or replace
+// the backing store without changing callers. Bump allocation
+// with power-of-two alignment, mark/rewind checkpoints and
+// O(1) reset; no per-object free (see block_allocator.nirmal
+// for alloc/free/realloc). Complements lib/alloc (global heap,
+// multi-instance containers): exactly one arena here, and
+// every failure is -1/ਝੂਠ with the arena left unchanged --
+// never a trap or a partial allocation. Plain cells (not
+// atomic): caller must synchronize or run single-threaded /
+// IRQ-masked. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਅਰੀਨਾ;
+
+// ---- Arena: 16384 cells, bump + alignment + mark/rewind ----
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਰੀਨਾਥਾਂ: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਰੀਨਾਵਰਤਿਆ: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ ਅਰੀਨਾਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 16384; }
+ਜਨਤਕ ਕੰਮ ਅਰੀਨਾਵਰਤਿਆਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅਰੀਨਾਵਰਤਿਆ[0]; }
+ਜਨਤਕ ਕੰਮ ਅਰੀਨਾਬਾਕੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 16384 - ਅਰੀਨਾਵਰਤਿਆ[0]; }
+// Reset frees everything at once; old offsets are invalid after.
+ਜਨਤਕ ਕੰਮ ਅਰੀਨਾਸਾਫ਼() { ਅਰੀਨਾਵਰਤਿਆ[0] = 0; }
+// Checkpoint: pass the mark back to ਅਰੀਨਾਵਾਪਸ to undo every
+// allocation made after it (LIFO discipline is caller's duty;
+// rewinding to a mark above current use is rejected).
+ਜਨਤਕ ਕੰਮ ਅਰੀਨਾਨਿਸ਼ਾਨ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅਰੀਨਾਵਰਤਿਆ[0]; }
+ਜਨਤਕ ਕੰਮ ਅਰੀਨਾਵਾਪਸ(mark: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ mark < 0 || mark > ਅਰੀਨਾਵਰਤਿਆ[0] { ਵਾਪਸ ਝੂਠ; }
+    ਅਰੀਨਾਵਰਤਿਆ[0] = mark;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਇੱਕਘਾਤਹੈ(v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ v <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ (v & (v - 1)) == 0;
+}
+// Bump-allocate cells at an offset divisible by align (cells,
+// power of two, 1..1024). Returns the offset, or -1 when the
+// request is invalid or does not fit (arena unchanged). The
+// returned cells are NOT zeroed unless ਅਰੀਨਾਸਿਫ਼ਰਵੰਡੋ is used.
+ਜਨਤਕ ਕੰਮ ਅਰੀਨਾਵੰਡੋ(cells: ਪੂਰਨ੩੨, align: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ cells <= 0 || cells > 16384 { ਵਾਪਸ -1; }
+    ਜੇ align < 1 || align > 1024 || !ਇੱਕਘਾਤਹੈ(align) { ਵਾਪਸ -1; }
+    ਬਦਲ start = ਅਰੀਨਾਵਰਤਿਆ[0];
+    ਰੱਖ rem = start & (align - 1);
+    ਜੇ rem != 0 { start = start + (align - rem); }
+    ਜੇ start > 16384 - cells { ਵਾਪਸ -1; }
+    ਅਰੀਨਾਵਰਤਿਆ[0] = start + cells;
+    ਵਾਪਸ start;
+}
+ਜਨਤਕ ਕੰਮ ਅਰੀਨਾਸਿਫ਼ਰਵੰਡੋ(cells: ਪੂਰਨ੩੨, align: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ start = ਅਰੀਨਾਵੰਡੋ(cells, align);
+    ਜੇ start < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < cells {
+        ਅਰੀਨਾਥਾਂ[start + i] = 0;
+        i = i + 1;
+    }
+    ਵਾਪਸ start;
+}
+// Cell access is bounds-checked against current arena use, so a
+// rewound/reset region cannot be read through a stale offset.
+ਜਨਤਕ ਕੰਮ ਅਰੀਨਾਲਿਖੋ(offset: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ offset < 0 || i < 0 || offset > ਅਰੀਨਾਵਰਤਿਆ[0] - 1 - i { ਵਾਪਸ ਝੂਠ; }
+    ਅਰੀਨਾਥਾਂ[offset + i] = v;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਅਰੀਨਾਪੜ੍ਹੋ(offset: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ offset < 0 || i < 0 || offset > ਅਰੀਨਾਵਰਤਿਆ[0] - 1 - i { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਅਰੀਨਾਥਾਂ[offset + i];
+}

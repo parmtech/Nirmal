@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding x86-64 IDT gate descriptor builder/validator
+// (NIR-OS-01 slice, feeds NIR-OS-03 interrupt entry): pure,
+// allocation-free, no hosted IO, no lidt. The kernel today hardcodes
+// attr 0x8e00 in C/asm (kernel/context.h, rings.c, start.s); this is
+// the checked Nirmal equivalent with IST, DPL and trap gates, exact
+// encode/decode and fail-closed validation. Wiring it into a live
+// IDT (lidt, IRQ masking) stays with the kernel entry code: install
+// is NOT an atomic live-gate swap, callers must mask interrupts or
+// build the table before lidt. Plain cells, not atomics.
+// Gate layout (Intel SDM, 16 bytes = two ਪੂਰਨ੬੪ words):
+//   word0: offset[15:0] | selector<<16 | IST<<32 | attr<<40 |
+//          offset[31:16]<<48
+//   word1: offset[63:32] (high 32 bits reserved, must be zero)
+//   attr:  present<<7 | DPL<<5 | type; type 14 = interrupt gate,
+//          15 = trap gate. Kernel default (DPL 0, interrupt) = 0x8e,
+//          the byte inside today's hardcoded 0x8e00 halfword.
+// Handler address must be nonzero and canonical (bits 63:47 all
+// equal). Selector must be a nonzero GDT selector (RPL=0, TI=0).
+// Invalid input returns ਝੂਠ/-1 and never partially writes a gate.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਦਰਵਾਜ਼ੇ: [ਪੂਰਨ੬੪; 512];
+
+ਕੰਮ ਵੈਕਟਰਠੀਕ(v: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ v >= 0 && v < 256; }
+ਕੰਮ ਪਤਾਠੀਕ(addr: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਜੇ addr == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ top: ਪੂਰਨ੬੪ = addr >> 47;
+    ਵਾਪਸ top == 0 || top == -1;
+}
+ਕੰਮ ਚੋਣਠੀਕ(sel: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ sel > 0 && sel <= 65535 && (sel & 7) == 0;
+}
+
+ਜਨਤਕ ਕੰਮ ਵੈਕਟਰਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 256; }
+// Attr byte for DPL/kind, or -1. Kind: 14 interrupt, 15 trap.
+ਜਨਤਕ ਕੰਮ ਦਰਵਾਜ਼ਾਗੁਣ(dpl: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ dpl < 0 || dpl > 3 { ਵਾਪਸ -1; }
+    ਜੇ kind != 14 && kind != 15 { ਵਾਪਸ -1; }
+    ਵਾਪਸ 128 + dpl * 32 + kind;
+}
+ਜਨਤਕ ਕੰਮ ਦਰਵਾਜ਼ਾਲਗਾਓ(v: ਪੂਰਨ੩੨, addr: ਪੂਰਨ੬੪, sel: ਪੂਰਨ੩੨,
+        ist: ਪੂਰਨ੩੨, dpl: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਵੈਕਟਰਠੀਕ(v) || !ਪਤਾਠੀਕ(addr) || !ਚੋਣਠੀਕ(sel) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ ist < 0 || ist > 7 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ attr = ਦਰਵਾਜ਼ਾਗੁਣ(dpl, kind);
+    ਜੇ attr < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ a: ਪੂਰਨ੬੪ = addr;
+    ਰੱਖ w0: ਪੂਰਨ੬੪ = (a & 65535)
+        | (ਜਾਂਚਬਦਲੀ(sel) << 16)
+        | (ਜਾਂਚਬਦਲੀ(ist) << 32)
+        | (ਜਾਂਚਬਦਲੀ(attr) << 40)
+        | (((a >> 16) & 65535) << 48);
+    ਰੱਖ w1: ਪੂਰਨ੬੪ = (a >> 32) & 4294967295;
+    ਦਰਵਾਜ਼ੇ[v * 2] = 0;
+    ਦਰਵਾਜ਼ੇ[v * 2 + 1] = w1;
+    ਦਰਵਾਜ਼ੇ[v * 2] = w0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਦਰਵਾਜ਼ਾਸਾਫ਼(v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਵੈਕਟਰਠੀਕ(v) { ਵਾਪਸ ਝੂਠ; }
+    ਦਰਵਾਜ਼ੇ[v * 2] = 0;
+    ਦਰਵਾਜ਼ੇ[v * 2 + 1] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਦਰਵਾਜ਼ਾਸ਼ਬਦ(v: ਪੂਰਨ੩੨, which: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ !ਵੈਕਟਰਠੀਕ(v) || which < 0 || which > 1 { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਦਰਵਾਜ਼ੇ[v * 2 + which];
+}
+ਜਨਤਕ ਕੰਮ ਦਰਵਾਜ਼ਾਹਾਜ਼ਰ(v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਵੈਕਟਰਠੀਕ(v) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ((ਦਰਵਾਜ਼ੇ[v * 2] >> 47) & 1) == 1;
+}
+// Full structural validation of a stored gate: present, type
+// 14/15, zero/reserved bits clear, selector and canonical
+// nonzero handler. An empty (cleared) gate is not valid here.
+ਜਨਤਕ ਕੰਮ ਦਰਵਾਜ਼ਾਜਾਂਚ(v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਵੈਕਟਰਠੀਕ(v) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ w0: ਪੂਰਨ੬੪ = ਦਰਵਾਜ਼ੇ[v * 2];
+    ਰੱਖ w1: ਪੂਰਨ੬੪ = ਦਰਵਾਜ਼ੇ[v * 2 + 1];
+    ਜੇ ((w0 >> 47) & 1) != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ kind: ਪੂਰਨ੬੪ = (w0 >> 40) & 15;
+    ਜੇ kind != 14 && kind != 15 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ((w0 >> 44) & 1) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ((w0 >> 35) & 31) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ (w1 >> 32) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ sel: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ((w0 >> 16) & 65535);
+    ਜੇ !ਚੋਣਠੀਕ(sel) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਪਤਾਠੀਕ(ਦਰਵਾਜ਼ਾਪਤਾ(v));
+}
+ਜਨਤਕ ਕੰਮ ਦਰਵਾਜ਼ਾਪਤਾ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ !ਵੈਕਟਰਠੀਕ(v) { ਵਾਪਸ 0; }
+    ਰੱਖ w0: ਪੂਰਨ੬੪ = ਦਰਵਾਜ਼ੇ[v * 2];
+    ਰੱਖ w1: ਪੂਰਨ੬੪ = ਦਰਵਾਜ਼ੇ[v * 2 + 1];
+    ਵਾਪਸ (w0 & 65535) | (((w0 >> 48) & 65535) << 16)
+        | ((w1 & 4294967295) << 32);
+}
+ਜਨਤਕ ਕੰਮ ਦਰਵਾਜ਼ਾਚੋਣ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਦਰਵਾਜ਼ਾਹਾਜ਼ਰ(v) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ((ਦਰਵਾਜ਼ੇ[v * 2] >> 16) & 65535);
+}
+ਜਨਤਕ ਕੰਮ ਦਰਵਾਜ਼ਾਇਸਟ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਦਰਵਾਜ਼ਾਹਾਜ਼ਰ(v) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ((ਦਰਵਾਜ਼ੇ[v * 2] >> 32) & 7);
+}
+ਜਨਤਕ ਕੰਮ ਦਰਵਾਜ਼ਾਡੀਪੀਐਲ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਦਰਵਾਜ਼ਾਹਾਜ਼ਰ(v) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ((ਦਰਵਾਜ਼ੇ[v * 2] >> 45) & 3);
+}
+ਜਨਤਕ ਕੰਮ ਦਰਵਾਜ਼ਾਕਿਸਮ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਦਰਵਾਜ਼ਾਹਾਜ਼ਰ(v) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ((ਦਰਵਾਜ਼ੇ[v * 2] >> 40) & 15);
+}

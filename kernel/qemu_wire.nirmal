@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: Apache-2.0
+// QEMU wiring proof payload (NIR-OS-01 slice, feeds NIR-OS-03/04):
+// builds the live GDT/IDT with the checked Nirmal builders and
+// exercises the handle table + IPC endpoint queue in-guest.
+// Components adapted unchanged from draft PRs #457 (GDT builder,
+// lib/freestanding/gdt.nirmal), #451 (IDT gate builder,
+// lib/freestanding/idt_gate.nirmal), #450 (handle table,
+// kernel/handle_table.nirmal) and #456 (IPC endpoint queue,
+// kernel/ipc_endpoint.nirmal); credit to those workers. This
+// module only composes them. The assembly shim
+// (kernel/qemu_wire.s) copies the built descriptor words into
+// its own tables, loads them with lgdt/lidt, reloads segments
+// and fires software interrupts through the Nirmal-built IDT.
+// Exports: entry builds the GDT; ਆਈਡੀਟੀਬਣਾਓ(handler) builds
+// the IDT; ਹੈਂਡਲਆਈਪੀਸੀਪਰਖ() exercises handle + IPC.
+// Return 0 only if every stage is exact; else a stage code.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕਿਊਮੂਤਾਰ;
+ਵਰਤ ਜੀਡੀਟੀ;
+ਵਰਤ ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ;
+ਵਰਤ ਹੈਂਡਲ;
+ਵਰਤ ਸੁਨੇਹਾਕਤਾਰ;
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    // GDT: kernel code/data 0x08/0x10, user code/data 0x1b/0x23.
+    ਜੇ !ਜੀਡੀਟੀ::ਵਰਣਨਲਗਾਓ(1, 1, 0) { ਵਾਪਸ 11; }
+    ਜੇ !ਜੀਡੀਟੀ::ਵਰਣਨਲਗਾਓ(2, 2, 0) { ਵਾਪਸ 12; }
+    ਜੇ !ਜੀਡੀਟੀ::ਵਰਣਨਲਗਾਓ(3, 1, 3) { ਵਾਪਸ 13; }
+    ਜੇ !ਜੀਡੀਟੀ::ਵਰਣਨਲਗਾਓ(4, 2, 3) { ਵਾਪਸ 14; }
+    ਜੇ ਜੀਡੀਟੀ::ਸ਼ਬਦ(0) != 0 || !ਜੀਡੀਟੀ::ਜਾਂਚ(1)
+        || !ਜੀਡੀਟੀ::ਜਾਂਚ(4) { ਵਾਪਸ 15; }
+    ਜੇ ਜੀਡੀਟੀ::ਚੋਣਕਰਤਾ(1, 0) != 8
+        || ਜੀਡੀਟੀ::ਚੋਣਕਰਤਾ(4, 3) != 35 { ਵਾਪਸ 16; }
+    ਵਾਪਸ 0;
+}
+
+// IDT build is a separate export: the entry signature is fixed
+// no-arg, and the handler address only exists in the shim.
+ਜਨਤਕ ਕੰਮ ਆਈਡੀਟੀਬਣਾਓ(handler: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    // IDT: vectors 3 and 0x42, interrupt gates, kernel selector.
+    // Every other vector stays not-present on purpose: an
+    // unexpected exception triple-faults instead of being masked.
+    ਜੇ !ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ::ਦਰਵਾਜ਼ਾਲਗਾਓ(3, handler, 8, 0, 0, 14) {
+        ਵਾਪਸ 21;
+    }
+    ਜੇ !ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ::ਦਰਵਾਜ਼ਾਲਗਾਓ(66, handler, 8, 0, 0, 14) {
+        ਵਾਪਸ 22;
+    }
+    ਜੇ !ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ::ਦਰਵਾਜ਼ਾਜਾਂਚ(3)
+        || !ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ::ਦਰਵਾਜ਼ਾਜਾਂਚ(66) { ਵਾਪਸ 23; }
+    ਜੇ ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ::ਦਰਵਾਜ਼ਾਪਤਾ(66) != handler { ਵਾਪਸ 24; }
+    ਜੇ ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ::ਦਰਵਾਜ਼ਾਹਾਜ਼ਰ(0) { ਵਾਪਸ 25; }
+    ਵਾਪਸ 0;
+}
+
+ਜਨਤਕ ਕੰਮ ਹੈਂਡਲਆਈਪੀਸੀਪਰਖ() -> ਪੂਰਨ੩੨ {
+    // Handle table: mint, rights check, attenuate, stale reject.
+    ਰੱਖ h = ਹੈਂਡਲ::ਹੈਂਡਲਬਣਾਓ(100, 9);
+    ਜੇ h < 64 || ਹੈਂਡਲ::ਹੈਂਡਲਵਰਤੋ(h, 1) != 100 { ਵਾਪਸ 31; }
+    ਜੇ ਹੈਂਡਲ::ਹੈਂਡਲਵਰਤੋ(h, 2) != 0 { ਵਾਪਸ 32; }
+    ਰੱਖ h2 = ਹੈਂਡਲ::ਹੈਂਡਲਘਟਾਓ(h, 1);
+    ਜੇ h2 < 64 || ਹੈਂਡਲ::ਹੈਂਡਲਵਰਤੋ(h2, 1) != 100 { ਵਾਪਸ 33; }
+    ਜੇ !ਹੈਂਡਲ::ਹੈਂਡਲਬੰਦ(h) || ਹੈਂਡਲ::ਹੈਂਡਲਵਰਤੋ(h, 1) != 0 {
+        ਵਾਪਸ 34;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 256 {
+        ਰੱਖ t = ਹੈਂਡਲ::ਹੈਂਡਲਬਣਾਓ(200 + i, 3);
+        ਜੇ t < 64 || ਹੈਂਡਲ::ਹੈਂਡਲਵਰਤੋ(t, 3) != 200 + i {
+            ਵਾਪਸ 35;
+        }
+        ਜੇ !ਹੈਂਡਲ::ਹੈਂਡਲਬੰਦ(t) { ਵਾਪਸ 36; }
+        i = i + 1;
+    }
+    ਜੇ !ਹੈਂਡਲ::ਹੈਂਡਲਬੰਦ(h2) || ਹੈਂਡਲ::ਹੈਂਡਲਗਿਣਤੀ() != 0 {
+        ਵਾਪਸ 37;
+    }
+    // IPC endpoint: open, typed FIFO, owner-only receive, churn.
+    ਜੇ !ਸੁਨੇਹਾਕਤਾਰ::ਅੰਤਖੋਲ੍ਹੋ(0, 10) { ਵਾਪਸ 41; }
+    ਜੇ ਸੁਨੇਹਾਕਤਾਰ::ਸੁਨੇਹਾਭੇਜੋ(0, 7, 3, 100, 200) != 1 { ਵਾਪਸ 42; }
+    ਜੇ ਸੁਨੇਹਾਕਤਾਰ::ਸੁਨੇਹਾਲਓ(0, 11) != -1 { ਵਾਪਸ 43; }
+    ਜੇ ਸੁਨੇਹਾਕਤਾਰ::ਸੁਨੇਹਾਲਓ(0, 10) != 1 { ਵਾਪਸ 44; }
+    ਜੇ ਸੁਨੇਹਾਕਤਾਰ::ਮਿਲਿਆਕੌਣ(0) != 7
+        || ਸੁਨੇਹਾਕਤਾਰ::ਮਿਲਿਆਕੀ(0) != 3
+        || ਸੁਨੇਹਾਕਤਾਰ::ਮਿਲਿਆਅ(0) != 100
+        || ਸੁਨੇਹਾਕਤਾਰ::ਮਿਲਿਆਬ(0) != 200 { ਵਾਪਸ 45; }
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < 1000 {
+        ਜੇ ਸੁਨੇਹਾਕਤਾਰ::ਸੁਨੇਹਾਭੇਜੋ(0, 7, 1, j, -j) != 1 {
+            ਵਾਪਸ 46;
+        }
+        ਜੇ ਸੁਨੇਹਾਕਤਾਰ::ਸੁਨੇਹਾਲਓ(0, 10) != 1
+            || ਸੁਨੇਹਾਕਤਾਰ::ਮਿਲਿਆਅ(0) != j { ਵਾਪਸ 47; }
+        j = j + 1;
+    }
+    ਜੇ ਸੁਨੇਹਾਕਤਾਰ::ਅੰਤਬੰਦਕਰੋ(0, 10) != 0 { ਵਾਪਸ 48; }
+    ਵਾਪਸ 0;
+}
+
+// Word accessors for the shim: it copies exactly these words
+// into the tables it loads with lgdt/lidt.
+ਜਨਤਕ ਕੰਮ ਜੀਡੀਟੀਸ਼ਬਦਲਓ(s: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਵਾਪਸ ਜੀਡੀਟੀ::ਸ਼ਬਦ(s);
+}
+ਜਨਤਕ ਕੰਮ ਆਈਡੀਟੀਸ਼ਬਦਲਓ(v: ਪੂਰਨ੩੨, which: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਵਾਪਸ ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ::ਦਰਵਾਜ਼ਾਸ਼ਬਦ(v, which);
+}
