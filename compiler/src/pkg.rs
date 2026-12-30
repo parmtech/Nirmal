@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Package manager slices 1-2 (Phase E): local-only, offline.
+//! Package manager slices 1-3 (Phase E): local-only, offline.
 //! `nirmal new DIR` scaffolds a package; `nirmal pkg check`
 //! validates `nirmal.toml`, resolves transitive local path
 //! dependencies, and writes a deterministic `nirmal.lock`;
 //! `nirmal pkg build`/`pkg run` (slice 2, v0.12-40) verify
 //! that lockfile and hand the root entry module plus every
-//! dependency entry module to the existing build pipeline.
+//! dependency entry module to the existing build pipeline;
+//! `nirmal pkg tree` (slice 3) prints the resolved dependency
+//! graph read-only (no lockfile write, no build).
 //! There is no registry and no network: git/http/registry
 //! dependencies are rejected explicitly, never fetched.
 //! Zero new dependencies: the manifest parser is a strict
@@ -170,6 +172,53 @@ pub fn check_package(root: &Path) -> Result<PkgReport, String> {
         packages: resolution.resolved.len(),
         lockfile,
     })
+}
+
+/// Slice 3: render the resolved dependency graph as an indented
+/// tree, root first, children sorted by name (resolution already
+/// sorts/dedups dependency names). A package already shown in
+/// full is marked `(*)` and not expanded again, so a diamond
+/// stays readable and output is deterministic. Read-only:
+/// resolving never writes the lockfile and never fetches.
+pub fn tree_package(root: &Path) -> Result<String, String> {
+    let resolution = resolve(root)?;
+    let mut out = String::new();
+    let mut shown = std::collections::HashSet::new();
+    fn walk(
+        name: &str,
+        prefix: &str,
+        is_last: bool,
+        is_root: bool,
+        resolved: &BTreeMap<String, Resolved>,
+        shown: &mut std::collections::HashSet<String>,
+        out: &mut String,
+    ) {
+        let package = &resolved[name];
+        let branch = if is_root { "" } else if is_last { "`-- " } else { "|-- " };
+        let repeat = !shown.insert(name.to_owned());
+        out.push_str(&format!(
+            "{prefix}{branch}{} v{}{}\n",
+            package.name,
+            package.version,
+            if repeat { " (*)" } else { "" }
+        ));
+        if repeat {
+            return;
+        }
+        let child_prefix = if is_root {
+            String::new()
+        } else if is_last {
+            format!("{prefix}    ")
+        } else {
+            format!("{prefix}|   ")
+        };
+        let count = package.dependencies.len();
+        for (index, dep) in package.dependencies.iter().enumerate() {
+            walk(dep, &child_prefix, index + 1 == count, false, resolved, shown, out);
+        }
+    }
+    walk(&resolution.name, "", true, true, &resolution.resolved, &mut shown, &mut out);
+    Ok(out)
 }
 
 #[derive(Debug)]
@@ -1018,6 +1067,26 @@ mod tests {
         fs::write(root.join("libb/src/main.nirmal"), "// changed\n").unwrap();
         check_package(&root.join("app")).unwrap();
         assert_ne!(fs::read(root.join("app/nirmal.lock")).unwrap(), second);
+        fs::remove_dir_all(root).unwrap();
+    }
+
+
+    #[test]
+    fn tree_is_deterministic_deduped_and_read_only() {
+        let root = temp_root("tree");
+        write_package(&root.join("libb"), "libb", "0.2.0", "");
+        write_package(&root.join("liba"), "liba", "0.1.0",
+            "libb = { path = \"../libb\" }\n");
+        write_package(&root.join("app"), "app", "1.0.0",
+            "libb = { path = \"../libb\" }\nliba = { path = \"../liba\" }\n");
+        let tree = tree_package(&root.join("app")).unwrap();
+        assert_eq!(tree,
+            "app v1.0.0\n|-- liba v0.1.0\n|   `-- libb v0.2.0\n`-- libb v0.2.0 (*)\n",
+            "{tree}");
+        // Read-only: no lockfile was written anywhere.
+        assert!(!root.join("app/nirmal.lock").exists());
+        // Missing package fails closed, same as check.
+        assert!(tree_package(&root.join("nope")).is_err());
         fs::remove_dir_all(root).unwrap();
     }
 

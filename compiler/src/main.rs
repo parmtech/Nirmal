@@ -16,6 +16,7 @@ const USAGE: &str = "Nirmal • ਨਿਰਮਲ
   nirmal lsp
   nirmal new DIR
   nirmal pkg check [DIR]
+  nirmal pkg tree [DIR]
   nirmal pkg build [DIR] [-o FILE] [-O0|-O2|-O3]
   nirmal pkg run [DIR] [-O0|-O2|-O3] [-- ARGS...]
   nirmal emit-ir INPUT... [--entry NAME] [--export NAME=ALIAS]... [-o FILE]
@@ -31,10 +32,12 @@ build defaults to ਮੁੱਖ. Native builds use clang or NIRMAL_CLANG;
 --linker (or NIRMAL_LINKER) selects the linker via -fuse-ld, and
 --link-arg passes one extra argument to the link step (build only).
 emit-ir writes unoptimized LLVM IR to stdout unless given -o.
-lsp speaks stdio JSON-RPC, with diagnostics, hover, definition and completion.
+lsp speaks stdio JSON-RPC, with diagnostics, hover, definition, completion,
+document symbols and same-document references.
 new scaffolds a package (nirmal.toml, src/main.nirmal, .gitignore);
 pkg check validates the manifest, resolves local path dependencies
 offline (no registry, no network) and writes nirmal.lock.
+pkg tree prints the resolved dependency graph, read-only.
 pkg build verifies nirmal.lock (a stale lock fails closed; run
 pkg check to re-lock), links the root entry module with every
 dependency entry module and builds target/<name> (or -o FILE);
@@ -79,6 +82,7 @@ enum Action {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PkgCmd {
     Check,
+    Tree,
     Build,
     Run,
 }
@@ -197,11 +201,12 @@ fn options() -> Result<Option<Options>, String> {
         }
         let pkg_cmd = match args.next().as_deref().and_then(|v| v.to_str()) {
             Some("check") => PkgCmd::Check,
+            Some("tree") => PkgCmd::Tree,
             Some("build") => PkgCmd::Build,
             Some("run") => PkgCmd::Run,
             _ => {
                 return Err(format!(
-                    "expected `nirmal pkg check|build|run [DIR]`\n{USAGE}"
+                    "expected `nirmal pkg check|tree|build|run [DIR]`\n{USAGE}"
                 ))
             }
         };
@@ -220,7 +225,7 @@ fn options() -> Result<Option<Options>, String> {
                         Some(PathBuf::from(args.next().ok_or("missing output file")?));
                 }
                 Some("-O0" | "-O2" | "-O3")
-                    if pkg_cmd != PkgCmd::Check && opt.is_none() =>
+                    if !matches!(pkg_cmd, PkgCmd::Check | PkgCmd::Tree) && opt.is_none() =>
                 {
                     opt = Some(match arg.to_str().unwrap() {
                         "-O2" => "-O2",
@@ -280,13 +285,23 @@ fn options() -> Result<Option<Options>, String> {
             run_args: Vec::new(),
         }));
     }
-    let mut inputs = vec![PathBuf::from(args.next().ok_or("missing input file")?)];
+    // Documented `fmt [--check] INPUT...`: accept a leading
+    // --check before the first input as well as after it.
+    let mut leading_fmt_check = false;
+    let first = args.next().ok_or("missing input file")?;
+    let first = if action == Action::Fmt && first.to_str() == Some("--check") {
+        leading_fmt_check = true;
+        args.next().ok_or("missing input file")?
+    } else {
+        first
+    };
+    let mut inputs = vec![PathBuf::from(first)];
     let native = matches!(action, Action::Object | Action::Build);
     let mut output = None;
     let mut entry = None;
     let mut exports = Vec::new();
     let mut single_core = false;
-    let mut fmt_check = false;
+    let mut fmt_check = leading_fmt_check;
     let mut fma_contract = false;
     let mut float_reassoc = false;
     let mut opt = None;
@@ -631,6 +646,11 @@ fn compile(opts: &Options) -> Result<ExitCode, String> {
         return Ok(ExitCode::SUCCESS);
     }
     if opts.action == Action::Pkg {
+        if opts.pkg_cmd == PkgCmd::Tree {
+            // Slice 3: read-only graph; no lockfile write.
+            print!("{}", pkg::tree_package(&opts.inputs[0])?);
+            return Ok(ExitCode::SUCCESS);
+        }
         if opts.pkg_cmd == PkgCmd::Check {
             // Offline local-path resolution + deterministic
             // lockfile.

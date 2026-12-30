@@ -1,6 +1,6 @@
-# Nirmal package manager — slices 1-2 (local-only)
+# Nirmal package manager — slices 1-3 (local-only)
 
-Status: **slice 1-2 ban gaye ne** — `nirmal new` scaffold,
+Status: **slice 1-3 ban gaye ne** — `nirmal new` scaffold,
 `nirmal pkg check` local path dependencies naal, te slice 2
 (v0.12-40) `nirmal pkg build`/`pkg run` build integration.
 Registry, network fetch, publishing — **nahi hai, te
@@ -20,6 +20,7 @@ ton kuch nahi aunda.
 
 ```sh
 nirmal new my-app          # scaffold: nirmal.toml, src/main.nirmal, .gitignore
+nirmal pkg tree my-app     # print dependency graph (read-only)
 nirmal pkg check my-app    # validate + resolve + write my-app/nirmal.lock
 nirmal pkg check           # same, for the current directory
 nirmal pkg build my-app    # verify lock + build my-app/target/my-app
@@ -160,7 +161,7 @@ program directly (no shell), forwards everything after
 (a signal termination is an error). The build line goes to
 stderr so program output stays clean.
 
-## Honest limits (slices 1-2)
+## Honest limits (slices 1-3)
 
 - **No registry, no network, no publishing, no fetching.**
   If a dependency is not already on disk, it does not exist.
@@ -183,3 +184,25 @@ stderr so program output stays clean.
   package's checksum.
 - `nirmal new` does not initialise a git repository; it
   only writes `.gitignore`.
+
+
+## Slice 3: `pkg tree` + registry design (not built)
+
+`nirmal pkg tree [DIR]` resolves exactly like `pkg check`
+(same missing/cycle/conflict/remote-dependency errors) and
+prints the graph root-first, children sorted by name, each
+line `name vX.Y.Z`. A package already expanded in full is
+shown again with `(*)` and not re-expanded, so diamonds stay
+readable. It is read-only: no `nirmal.lock` is written or
+verified, nothing is built, nothing is fetched.
+
+Registry/publishing (blueprint NIR-TOOL-04) is **design
+only** here — no code, no network, no account: a future
+opt-in registry must have immutable published versions,
+content checksums in the lockfile (already present),
+publisher signing with keys held by the publisher (never in
+the repo), license metadata in the manifest, an offline
+mirror mode, and local fake-registry tamper/revocation/auth
+tests passing before any public rollout is even proposed
+for owner approval. Until then local path dependencies are
+the whole package system, deliberately.

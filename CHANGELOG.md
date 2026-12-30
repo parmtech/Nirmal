@@ -5,6 +5,20 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- DX slice (LSP slice 6 + package slice 3 + getting
+  started): `nirmal lsp` adds `textDocument/documentSymbol`
+  (flat outline: top-level declarations plus struct fields /
+  enum variants with `containerName`) and
+  `textDocument/references` (same open document only;
+  member/qualified/cross-file targets answer `null`, shadowed
+  uses excluded; rename still not implemented/advertised).
+  `nirmal pkg tree [DIR]` prints the resolved local
+  dependency graph read-only (sorted, diamond repeats marked
+  `(*)`, no lockfile write, no network). `fmt --check`
+  before the first input now works as documented.
+  New `docs/GETTING-STARTED.md` and verified `examples/`
+  (hello 42, loop 15, enum/match 42, local-dependency
+  package 42). See `docs/TOOLING.md`, `docs/PACKAGE.md`.
 - Five/six-capture owned spawn (v0.12-46, CI
   pending): `ਸੌਂਪਚਲਾਓ੫(ਕੰਮ, a, b, c, d, e)` /
   `ਸੌਂਪਚਲਾਓ੬(ਕੰਮ, a, b, c, d, e, f)` (aliases

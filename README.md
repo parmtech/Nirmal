@@ -20,6 +20,8 @@
 
 Nirmal is an experimental Gurmukhi-first compiler for x86-64 Linux. The Rust driver checks one or more source modules and emits LLVM IR. Clang generates native code. Running the result requires no AI service, compiler, interpreter or network access. Hosted executables use the Linux system toolchain. The [kernel experiment](kernel/README.md) runs the Nirmal physical frame allocator, timer callback and [round-robin scheduler](kernel/SCHEDULER.md). Two independent [Nirmal run queues](kernel/queues.nirmal) also distribute preempted tasks between two logical CPUs. A separate [user-mode test](kernel/USERSPACE.md) runs two copies of a Nirmal executable and prints Gurmukhi text through a kernel call. C and assembly handle CPU state, the boot interface and syscall transitions.
 
+New here? [Getting started](docs/GETTING-STARTED.md) walks the verified [examples/](examples/README.md), packages and editor setup.
+
 ## Run the example
 
 Use x86-64 Linux with Rust and Cargo (CI uses 1.88.0), Clang 18, the system C development tools and GNU binutils. From the repository root run the following in Bash.
@@ -63,8 +65,8 @@ line input and output. The guest supplies its own I/O hooks.
 | --- | --- |
 | `check INPUT...` | Parse and type-check locally. No Clang required. |
 | `fmt [--check] INPUT...` | Format files or check formatting. |
-| `lsp` | Provide stdio diagnostics, hover, definitions and completion. |
-| `new DIR`, `pkg check`, `pkg build`, `pkg run` | Create a package and work with offline local dependencies. |
+| `lsp` | Provide stdio diagnostics, hover, definitions, completion, document symbols and references. |
+| `new DIR`, `pkg tree`, `pkg check`, `pkg build`, `pkg run` | Create a package and work with offline local dependencies. |
 | `emit-ir INPUT... [--entry NAME] [--export NAME=ALIAS] [-o FILE]` | Write unoptimized LLVM IR to stdout or a file. |
 | `emit-obj INPUT... [--entry NAME] [--export NAME=ALIAS] [-O0\|-O2\|-O3] -o FILE` | Generate a relocatable ELF object with no hosted wrapper. |
 | `build INPUT... [--entry NAME] [-O0\|-O2\|-O3] [--linker NAME\|PATH] [--link-arg ARG]... -o FILE` | Link a Linux program. The default entry is `ਮੁੱਖ`. |

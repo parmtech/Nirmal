@@ -1,6 +1,6 @@
 # Nirmal tooling plan — formatter ਤੇ LSP
 
-Status: **formatter slice 1+2+3+4+5+6 te LSP slice 1+2+3+4+5 ban gaye ne.**
+Status: **formatter slice 1+2+3+4+5+6 te LSP slice 1+2+3+4+5+6 ban gaye ne.**
 Formatter (`nirmal fmt [--check]`): slice 1 whitespace
 normalization (CRLF→LF, trailing whitespace, leading
 tabs→4 spaces, blank-line collapse, final newline) +
@@ -170,7 +170,7 @@ Sach layi
    comment/literal preservation check v0.12-43 CI
    pending); poora AST re-print hale agla
    kadam hai, haath naal regex nahi.
-3. **LSP basic `nirmal lsp` — slice 1+2+3+4+5 ban gaye** (diagnostics, phir hover/definition/completion ik document layi, phir hover/definition sibling files layi, phir field/variant/qualified hover/definition, phir member completion).
+3. **LSP basic `nirmal lsp` — slice 1+2+3+4+5+6 ban gaye** (diagnostics, phir hover/definition/completion ik document layi, phir hover/definition sibling files layi, phir field/variant/qualified hover/definition, phir member completion, phir document symbols + same-document references).
 4. **Editor extension** (VS Code) — basic syntax highlighting ban gaya hai (`editors/vscode/`); LSP server baad vich, laal line odo aavegi.
 
 ## Formatter design
@@ -331,9 +331,13 @@ Sach layi
   document lex hi nahi hunda, ohde layi koi declaration nahi
   milda (hover/definition `null`, completion sirf keywords).
   String/char literal de andar hover/completion nahi; comment
-  de andar wala naan galti naal match ho sakda hai. Document
-  symbols (ਕੰਮ list), references te rename hale nahi ne te
-  advertise vi nahi hunde. Windows drive-letter URI
+  de andar wala naan galti naal match ho sakda hai. Slice 6 vich document symbols (flat outline: top-level
+  declaration + struct field/enum variant `containerName`
+  naal; locals/parameters outline vich nahi) te references
+  (sirf usi open document vich, declaration usi document
+  vich hove taan; member/qualified/cross-file target `null`,
+  shadowed use bahar, `includeDeclaration` mannda hai) ban
+  gaye ne. Rename hale nahi hai te advertise vi nahi hunda. Windows drive-letter URI
   (`file:///C:/...`) da daava nahi.
 - Dependency faisla ho gaya: chhota haath-likhya JSON-RPC
   (`compiler/src/lsp.rs`), `compiler/Cargo.toml` vich zero
