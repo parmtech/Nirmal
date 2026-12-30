@@ -9,6 +9,8 @@
 // stale senders can be told apart after reopen. Send on a full
 // endpoint returns 0, counts a drop and never overwrites.
 // Send to a closed endpoint returns -1 and counts a reject.
+// Adapted for QEMU wiring: storage cell renamed ਪੀੜ੍ਹੀ ->
+// ਪੀੜ੍ਹੀਸੈੱਲ (duplicate-storage clash with handle table).
 // Invalid endpoint/owner/sender/tag is explicit -1/false,
 // never a guessed endpoint. Spellings PROPOSED.
 ਮੋਡੀਊਲ ਸੁਨੇਹਾਕਤਾਰ;
@@ -21,7 +23,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 4];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖੁੱਲ੍ਹੇ: [ਪੂਰਨ੩੨; 4];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਾਲਕ: [ਪੂਰਨ੩੨; 4];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪੀੜ੍ਹੀ: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪੀੜ੍ਹੀਸੈੱਲ: [ਪੂਰਨ੩੨; 4];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਡਿੱਗੇ: [ਪੂਰਨ੩੨; 4];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰੱਦ: [ਪੂਰਨ੩੨; 4];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਿਲਿਆਭੇਜਣਵਾਲਾ: [ਪੂਰਨ੩੨; 4];
@@ -41,7 +43,7 @@
 }
 ਜਨਤਕ ਕੰਮ ਅੰਤਪੀੜ੍ਹੀ(ep: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ !ਅੰਤਵੈਧ(ep) { ਵਾਪਸ -1; }
-    ਵਾਪਸ ਪੀੜ੍ਹੀ[ep];
+    ਵਾਪਸ ਪੀੜ੍ਹੀਸੈੱਲ[ep];
 }
 ਜਨਤਕ ਕੰਮ ਅੰਤਲੰਬਾਈ(ep: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ !ਅੰਤਵੈਧ(ep) { ਵਾਪਸ -1; }
@@ -77,7 +79,7 @@
     ਮਾਲਕ[ep] = 0;
     ਸਿਰ[ep] = 0;
     ਗਿਣਤੀ[ep] = 0;
-    ਪੀੜ੍ਹੀ[ep] = ਪੀੜ੍ਹੀ[ep] + 1;
+    ਪੀੜ੍ਹੀਸੈੱਲ[ep] = ਪੀੜ੍ਹੀਸੈੱਲ[ep] + 1;
     ਵਾਪਸ ਸੁੱਟੇ;
 }
 ਜਨਤਕ ਕੰਮ ਸੁਨੇਹਾਭੇਜੋ(ep: ਪੂਰਨ੩੨, sender: ਪੂਰਨ੩੨, tag: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
