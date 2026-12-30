@@ -133,6 +133,18 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_symbol: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ import_symbol_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ const_value: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ imm_applied: [ਤਰਕ; 1];
+// Register forwarding (dead-load elimination): the value most recently
+// stored from EAX/RAX or XMM0 to a stack slot is still in that register
+// until the next emitted instruction. Any emit() therefore clears both
+// caches, and every control-flow merge or loop header clears them too,
+// so a forwarded load is only ever skipped on a straight-line fallthrough
+// where the register provably still holds the slot's value. -1 = empty.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ eax_cache_offset: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ eax_cache_wide: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ xmm_cache_offset: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ xmm_cache_wide: [ਤਰਕ; 1];
 
 ਕੰਮ begins(line: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਤਰਕ {
     ਵਾਪਸ ਟੁਕੜਾ(line, 0, ਲੰਬਾਈ(prefix)) == prefix;
@@ -144,7 +156,13 @@
     ਵਾਪਸ at;
 }
 
+ਕੰਮ clear_register_caches() {
+    eax_cache_offset[0] = -1;
+    xmm_cache_offset[0] = -1;
+}
+
 ਕੰਮ emit(value: ਪੂਰਨ੬੪, width: ਪੂਰਨ੩੨) {
+    clear_register_caches();
     ਜੇ code_length[0] > 1048576 - width {
         bad_output[0] = ਸੱਚ;
         ਵਾਪਸ;
@@ -293,6 +311,8 @@
 
 ਕੰਮ store_eax(id: ਪੂਰਨ੩੨) {
     store_eax_at(slot_offset[id]);
+    eax_cache_offset[0] = slot_offset[id];
+    eax_cache_wide[0] = ਝੂਠ;
 }
 
 ਕੰਮ load_integer(offset: ਪੂਰਨ੩੨, wide: ਤਰਕ) {
@@ -303,26 +323,15 @@
 ਕੰਮ store_integer(offset: ਪੂਰਨ੩੨, wide: ਤਰਕ) {
     ਜੇ wide { emit(72, 1); } // REX.W
     store_eax_at(offset);
+    eax_cache_offset[0] = offset;
+    eax_cache_wide[0] = wide;
 }
 
-ਕੰਮ emit_integer(operand: ਲਿਖਤ, wide: ਤਰਕ) -> ਤਰਕ {
-    ਜੇ ਬਾਈਟ(operand, 0) == 37 {
-        ਜੇ ਬਾਈਟ(operand, 1) == 112 {
-            ਰੱਖ parameter = slot_id(operand, 112);
-            ਬਦਲ kind = 0;
-            ਜੇ wide { kind = 1; }
-            ਜੇ parameter < 0 || parameter >= param_count[0] ||
-                param_kind[parameter] != kind { ਵਾਪਸ ਝੂਠ; }
-            load_integer(param_offset[parameter], wide);
-            ਵਾਪਸ ਸੱਚ;
-        }
-        ਰੱਖ id = slot_id(operand, 116);
-        ਬਦਲ kind = 3;
-        ਜੇ wide { kind = 8; }
-        ਜੇ id < 0 || slot_kind[id] != kind { ਵਾਪਸ ਝੂਠ; }
-        load_integer(slot_offset[id], wide);
-        ਵਾਪਸ ਸੱਚ;
-    }
+// Parse a decimal integer constant into const_value. Rejects anything
+// outside the signed range of the requested width, exactly as the
+// immediate emitter below always has.
+ਕੰਮ parse_integer_constant(operand: ਲਿਖਤ, wide: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(operand) == 0 || ਬਾਈਟ(operand, 0) == 37 { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ at = 0;
     ਰੱਖ negative = ਬਾਈਟ(operand, 0) == 45;
     ਜੇ negative { at = 1; }
@@ -342,6 +351,37 @@
         at = at + 1;
     }
     ਜੇ !negative { value = 0 - value; }
+    ਰੱਖ done = value;
+    const_value[0] = done;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ emit_integer(operand: ਲਿਖਤ, wide: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ ਬਾਈਟ(operand, 0) == 37 {
+        ਜੇ ਬਾਈਟ(operand, 1) == 112 {
+            ਰੱਖ parameter = slot_id(operand, 112);
+            ਬਦਲ kind = 0;
+            ਜੇ wide { kind = 1; }
+            ਜੇ parameter < 0 || parameter >= param_count[0] ||
+                param_kind[parameter] != kind { ਵਾਪਸ ਝੂਠ; }
+            load_integer(param_offset[parameter], wide);
+            ਵਾਪਸ ਸੱਚ;
+        }
+        ਰੱਖ id = slot_id(operand, 116);
+        ਬਦਲ kind = 3;
+        ਜੇ wide { kind = 8; }
+        ਜੇ id < 0 || slot_kind[id] != kind { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ eax_cache_offset[0] == slot_offset[id] &&
+            eax_cache_wide[0] == wide { ਵਾਪਸ ਸੱਚ; }
+        load_integer(slot_offset[id], wide);
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ !parse_integer_constant(operand, wide) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ value = const_value[0];
+    ਜੇ value == 0 {
+        emit(49201, 2); // xor eax,eax (also zeroes the upper half)
+        ਵਾਪਸ ਸੱਚ;
+    }
     ਜੇ wide { emit(72, 1); }
     emit(184, 1); // mov eax,imm32
     ਜੇ wide { emit(value, 8); }
@@ -678,6 +718,86 @@
     ਵਾਪਸ emit_integer_pair(rhs, start, ਝੂਠ);
 }
 
+// Emit `operation ecx,imm` (or rcx) for a constant that fits imm32.
+// The flags are exactly those of the register-register form, so the
+// checked-arithmetic SETO and the nsw JO trap keep their meaning.
+ਕੰਮ emit_ecx_immediate(operation: ਲਿਖਤ, value: ਪੂਰਨ੬੪, wide: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ wide { emit(72, 1); } // REX.W
+    ਜੇ operation == "mul" {
+        ਜੇ value >= -128 && value <= 127 {
+            emit(51563, 2); // imul ecx,ecx,imm8
+            emit(value, 1);
+        } ਨਹੀਂਤਾਂ {
+            emit(51561, 2); // imul ecx,ecx,imm32
+            emit(value, 4);
+        }
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਬਦਲ digit: ਪੂਰਨ੬੪ = -1;
+    ਜੇ operation == "add" { digit = 0; }
+    ਨਹੀਂਤਾਂ ਜੇ operation == "or" { digit = 1; }
+    ਨਹੀਂਤਾਂ ਜੇ operation == "and" { digit = 4; }
+    ਨਹੀਂਤਾਂ ਜੇ operation == "sub" { digit = 5; }
+    ਨਹੀਂਤਾਂ ਜੇ operation == "xor" { digit = 6; }
+    ਨਹੀਂਤਾਂ ਜੇ operation == "cmp" { digit = 7; }
+    ਜੇ digit < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ value >= -128 && value <= 127 {
+        emit(131, 1); // op r/m,imm8
+        emit(193 + digit * 8, 1);
+        emit(value, 1);
+    } ਨਹੀਂਤਾਂ {
+        emit(129, 1); // op r/m,imm32
+        emit(193 + digit * 8, 1);
+        emit(value, 4);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Like emit_integer_pair, but when one side is an imm32 constant the
+// operation is folded into an immediate form applied to ECX and
+// imm_applied is set; the caller then skips its register-register op.
+// Commutative operations also fold a constant left operand. Otherwise
+// the pair is left in ECX (left) and EAX (right) as before.
+ਕੰਮ emit_binary_pair(rhs: ਲਿਖਤ, start: ਪੂਰਨ੩੨, separator: ਪੂਰਨ੩੨,
+                      wide: ਤਰਕ, operation: ਲਿਖਤ) -> ਤਰਕ {
+    imm_applied[0] = ਝੂਠ;
+    ਰੱਖ split = find_byte(rhs, start, 44);
+    ਜੇ split >= ਲੰਬਾਈ(rhs) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ left = ਟੁਕੜਾ(rhs, start, split - start);
+    ਰੱਖ right = ਟੁਕੜਾ(rhs, split + separator,
+                       ਲੰਬਾਈ(rhs) - split - separator);
+    ਬਦਲ folded = ਝੂਠ;
+    ਬਦਲ value: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ variable = left;
+    ਜੇ parse_integer_constant(right, wide) &&
+        const_value[0] >= -2147483648 && const_value[0] <= 2147483647 {
+        folded = ਸੱਚ;
+        ਰੱਖ got = const_value[0];
+        value = got;
+    } ਨਹੀਂਤਾਂ ਜੇ (operation == "add" || operation == "mul" ||
+                  operation == "and" || operation == "or" ||
+                  operation == "xor") &&
+        parse_integer_constant(left, wide) &&
+        const_value[0] >= -2147483648 && const_value[0] <= 2147483647 {
+        folded = ਸੱਚ;
+        ਰੱਖ got = const_value[0];
+        value = got;
+        variable = right;
+    }
+    ਜੇ !folded {
+        ਜੇ !emit_integer(left, wide) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ wide { emit(72, 1); }
+        emit(49545, 2); // mov ecx,eax
+        ਵਾਪਸ emit_integer(right, wide);
+    }
+    ਜੇ !emit_integer(variable, wide) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ wide { emit(72, 1); }
+    emit(49545, 2); // mov ecx,eax
+    ਜੇ !emit_ecx_immediate(operation, value, wide) { ਵਾਪਸ ਝੂਠ; }
+    imm_applied[0] = ਸੱਚ;
+    ਵਾਪਸ ਸੱਚ;
+}
+
 ਕੰਮ emit_boolean(operand: ਲਿਖਤ) -> ਤਰਕ {
     ਜੇ operand == "false" || operand == "0" {
         emit(49201, 2); // xor eax,eax
@@ -697,6 +817,9 @@
     }
     ਰੱਖ id = slot_id(operand, 116);
     ਜੇ id < 0 || slot_kind[id] != 4 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ eax_cache_offset[0] == slot_offset[id] && !eax_cache_wide[0] {
+        ਵਾਪਸ ਸੱਚ;
+    }
     load_eax(id);
     ਵਾਪਸ ਸੱਚ;
 }
@@ -734,6 +857,96 @@
     emit(63991, 2); // idiv ecx
     ਜੇ remainder { emit(53385, 2); } // mov eax,edx
     ਵਾਪਸ ਸੱਚ;
+}
+
+// Signed i32 division/remainder by a nonzero constant without IDIV.
+// With ad = |divisor|, l = ceil(log2(ad)) and shift = 31 + l, the
+// magic multiplier ceil(2^shift / ad) lies in [2^31, 2^32) and
+// (|n| * magic) >> shift is exactly |n| / ad for every i32 n: the
+// product fits in 64 bits and the rounding excess is below 2^-l,
+// smaller than the 1/ad granularity of the true quotient. Signs are
+// applied branchlessly from the dividend's sign mask in ECX. The only
+// trapping constant divisor, -1 with INT32_MIN, keeps its trap.
+ਕੰਮ emit_const_divisor(divisor: ਪੂਰਨ੬੪, remainder: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ divisor == -1 {
+        emit(61, 1); // cmp eax,INT32_MIN
+        emit(2147483648, 4);
+        ਜੇ !emit_trap_jump(33807) { ਵਾਪਸ ਝੂਠ; } // je trap
+        ਜੇ remainder { emit(49201, 2); } // xor eax,eax
+        ਨਹੀਂਤਾਂ { emit(55543, 2); } // neg eax
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਬਦਲ ad = divisor;
+    ਜੇ ad < 0 { ad = 0 - ad; }
+    ਬਦਲ levels = 0;
+    ਬਦਲ rest = ad - 1;
+    ਜਦਤੱਕ rest > 0 {
+        levels = levels + 1;
+        rest = rest >> 1;
+    }
+    ਰੱਖ shift = 31 + levels;
+    ਰੱਖ one: ਪੂਰਨ੬੪ = 1;
+    ਰੱਖ magic = ((one << ਜਾਂਚਬਦਲੀ(shift)) + ad - 1) / ad;
+    emit(49545, 2); // mov ecx,eax
+    emit(63937, 2); // sar ecx,31: sign mask
+    emit(31, 1);
+    emit(49801, 2); // mov edx,eax
+    emit(51761, 2); // xor edx,ecx
+    emit(51753, 2); // sub edx,ecx: edx = |n|
+    emit(184, 1); // mov eax,magic (zero-extends)
+    emit(magic, 4);
+    emit(72, 1);
+    emit(12758799, 3); // imul rax,rdx
+    emit(72, 1);
+    emit(59585, 2); // shr rax,shift
+    emit(ਜਾਂਚਬਦਲੀ(shift), 1);
+    ਜੇ remainder {
+        ਜੇ ad <= 127 {
+            emit(49259, 2); // imul eax,eax,imm8
+            emit(ad, 1);
+        } ਨਹੀਂਤਾਂ {
+            emit(49257, 2); // imul eax,eax,imm32
+            emit(ad, 4);
+        }
+        emit(49705, 2); // sub edx,eax
+        emit(53385, 2); // mov eax,edx: |remainder|
+    } ਨਹੀਂਤਾਂ ਜੇ divisor < 0 {
+        emit(53751, 2); // not ecx: quotient sign mask
+    }
+    emit(51249, 2); // xor eax,ecx
+    emit(51241, 2); // sub eax,ecx: apply sign
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// i32 sdiv/srem: fold two constants, strength-reduce a constant
+// divisor, and keep the guarded IDIV path for a variable divisor
+// (including a constant zero, which must trap at run time).
+ਕੰਮ emit_division_instruction(rhs: ਲਿਖਤ, remainder: ਤਰਕ) -> ਤਰਕ {
+    ਰੱਖ split = find_byte(rhs, 9, 44);
+    ਜੇ split >= ਲੰਬਾਈ(rhs) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ left = ਟੁਕੜਾ(rhs, 9, split - 9);
+    ਰੱਖ right = ਟੁਕੜਾ(rhs, split + 1, ਲੰਬਾਈ(rhs) - split - 1);
+    ਜੇ parse_integer_constant(right, ਝੂਠ) && const_value[0] != 0 {
+        ਰੱਖ divisor = const_value[0];
+        ਜੇ parse_integer_constant(left, ਝੂਠ) {
+            ਰੱਖ dividend = const_value[0];
+            ਜੇ dividend != -2147483648 || divisor != -1 {
+                ਰੱਖ quotient = dividend / divisor;
+                ਬਦਲ folded = quotient;
+                ਜੇ remainder { folded = dividend - quotient * divisor; }
+                ਜੇ folded == 0 { emit(49201, 2); } // xor eax,eax
+                ਨਹੀਂਤਾਂ {
+                    emit(184, 1); // mov eax,imm32
+                    emit(folded, 4);
+                }
+                ਵਾਪਸ ਸੱਚ;
+            }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ !emit_integer(left, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+            ਵਾਪਸ emit_const_divisor(divisor, remainder);
+        }
+    }
+    ਵਾਪਸ emit_pair(rhs, 9) && emit_division(remainder);
 }
 
 ਕੰਮ emit_wide_division(remainder: ਤਰਕ) -> ਤਰਕ {
@@ -805,18 +1018,20 @@
     ਰੱਖ length = ਲੰਬਾਈ(rhs);
     ਰੱਖ comma = find_byte(rhs, start, 44);
     ਜੇ comma + 6 >= length || ਟੁਕੜਾ(rhs, comma, 5) != separator ||
-        ਬਾਈਟ(rhs, length - 1) != 41 ||
-        !emit_integer(ਟੁਕੜਾ(rhs, start, comma - start), wide) { ਵਾਪਸ ਝੂਠ; }
-    ਜੇ wide { emit(72, 1); }
-    emit(49545, 2); // mov ecx,eax
-    ਜੇ !emit_integer(ਟੁਕੜਾ(rhs, comma + 5, length - comma - 6), wide) ||
+        ਬਾਈਟ(rhs, length - 1) != 41 { ਵਾਪਸ ਝੂਠ; }
+    // The trailing parenthesis is not part of the second operand.
+    ਰੱਖ operands = ਟੁਕੜਾ(rhs, 0, length - 1);
+    ਜੇ !emit_binary_pair(operands, start, 5, wide, operation) ||
         !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
 
     // Store the wrapped i32 and the i1 overflow flag in adjacent slots.
-    // SETO must read the flags from the signed arithmetic instruction.
+    // SETO must read the flags from the signed arithmetic instruction;
+    // reserving a slot emits no code, so the flags survive it.
     slots_used[0] = slots_used[0] + 1;
-    ਜੇ wide { emit(72, 1); }
-    emit_binary_opcode(binary_opcode(operation));
+    ਜੇ !imm_applied[0] {
+        ਜੇ wide { emit(72, 1); }
+        emit_binary_opcode(binary_opcode(operation));
+    }
     emit(12619791, 3); // seto al
     emit(12629519, 3); // movzx eax,al
     store_eax_at(slot_offset[result] + flag_offset);
@@ -1346,6 +1561,8 @@
     ਜੇ ਬਾਈਟ(operand, 0) == 37 {
         ਰੱਖ source = slot_id(operand, 116);
         ਜੇ source < 0 || slot_kind[source] != 25 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ eax_cache_offset[0] == slot_offset[source] &&
+            !eax_cache_wide[0] { ਵਾਪਸ ਸੱਚ; }
         load_eax(source);
         ਵਾਪਸ ਸੱਚ;
     }
@@ -1387,7 +1604,7 @@
     emit(12629519, 3); // movzx eax,al
     store_eax_at(slot_offset[result] + 4);
     emit(12695055, 3); // movzx eax,cl
-    store_eax_at(slot_offset[result]);
+    store_eax(result);
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -1422,6 +1639,9 @@
         ਵਾਪਸ emit_storage_displacement(literal_offset[slot_offset[value]], ਸੱਚ);
     }
     ਜੇ slot_kind[value] != 33 && slot_kind[value] != 28 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ eax_cache_offset[0] == slot_offset[value] && eax_cache_wide[0] {
+        ਵਾਪਸ ਸੱਚ;
+    }
     load_integer(slot_offset[value], ਸੱਚ);
     ਵਾਪਸ ਸੱਚ;
 }
@@ -1574,6 +1794,8 @@
             ਵਾਪਸ ਸੱਚ;
         }
         ਜੇ slot_kind[id] != kind { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ register == 0 && xmm_cache_offset[0] == slot_offset[id] &&
+            xmm_cache_wide[0] == wide { ਵਾਪਸ ਸੱਚ; }
         float_access(slot_offset[id], register, wide, ਝੂਠ);
         ਵਾਪਸ ਸੱਚ;
     }
@@ -1601,6 +1823,8 @@
     ਜੇ wide { kind = 45; }
     ਜੇ !reserve_slot(id, kind) { ਵਾਪਸ ਝੂਠ; }
     float_access(slot_offset[id], 0, wide, ਸੱਚ);
+    xmm_cache_offset[0] = slot_offset[id];
+    xmm_cache_wide[0] = wide;
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -1622,8 +1846,17 @@
     ਜੇ local < 0 || (slot_kind[local] != kind && (!store || slot_kind[local] != kind - 1)) {
         ਵਾਪਸ ਝੂਠ;
     }
-    float_access(slot_offset[local], 0, wide, store);
-    ਜੇ store { slot_kind[local] = kind; ਵਾਪਸ ਸੱਚ; }
+    ਜੇ store {
+        float_access(slot_offset[local], 0, wide, ਸੱਚ);
+        xmm_cache_offset[0] = slot_offset[local];
+        xmm_cache_wide[0] = wide;
+        slot_kind[local] = kind;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ xmm_cache_offset[0] != slot_offset[local] ||
+        xmm_cache_wide[0] != wide {
+        float_access(slot_offset[local], 0, wide, ਝੂਠ);
+    }
     ਵਾਪਸ float_save(id, wide);
 }
 
@@ -2025,7 +2258,8 @@
         } ਨਹੀਂਤਾਂ {
             ਰੱਖ local = slot_id(address, 118);
             ਜੇ local < 0 || slot_kind[local] != 32 { ਵਾਪਸ ਝੂਠ; }
-            load_eax(local);
+            ਜੇ eax_cache_offset[0] != slot_offset[local] ||
+                eax_cache_wide[0] { load_eax(local); }
         }
         kind = 25;
     } ਨਹੀਂਤਾਂ ਜੇ (begins(rhs, "trunc i32 ") || begins(rhs, "trunc i64 ")) &&
@@ -2063,7 +2297,8 @@
         } ਨਹੀਂਤਾਂ {
             ਰੱਖ source = slot_id(address, 118);
             ਜੇ source < 0 || slot_kind[source] != 18 { ਵਾਪਸ ਝੂਠ; }
-            load_eax(source);
+            ਜੇ eax_cache_offset[0] != slot_offset[source] ||
+                eax_cache_wide[0] { load_eax(source); }
         }
         kind = 4;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "load i32,ptr ") || begins(rhs, "load i64,ptr ") {
@@ -2080,7 +2315,10 @@
         } ਨਹੀਂਤਾਂ {
             ਰੱਖ source = slot_id(address, 118);
             ਜੇ source < 0 || slot_kind[source] != address_kind { ਵਾਪਸ ਝੂਠ; }
-            load_integer(slot_offset[source], wide);
+            ਜੇ eax_cache_offset[0] != slot_offset[source] ||
+                eax_cache_wide[0] != wide {
+                load_integer(slot_offset[source], wide);
+            }
         }
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "icmp ") {
         ਰੱਖ split = find_byte(rhs, 5, 32);
@@ -2107,9 +2345,13 @@
         } ਨਹੀਂਤਾਂ {
             ਰੱਖ wide = ਟੁਕੜਾ(rhs, split, 5) == " i64 ";
             ਜੇ (!wide && ਟੁਕੜਾ(rhs, split, 5) != " i32 ") ||
-                !emit_integer_pair(rhs, split + 5, wide) { ਵਾਪਸ ਝੂਠ; }
-            ਜੇ wide { emit(72, 1); }
-            emit(49465, 2); // cmp ecx,eax
+                !emit_binary_pair(rhs, split + 5, 1, wide, "cmp") {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            ਜੇ !imm_applied[0] {
+                ਜੇ wide { emit(72, 1); }
+                emit(49465, 2); // cmp ecx,eax
+            }
         }
         emit(15, 1);
         emit(condition, 1); // setcc al
@@ -2192,7 +2434,7 @@
         }
         kind = 8;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i32 ") || begins(rhs, "srem i32 ") {
-        ਜੇ !emit_pair(rhs, 9) || !emit_division(begins(rhs, "srem i32 ")) {
+        ਜੇ !emit_division_instruction(rhs, begins(rhs, "srem i32 ")) {
             ਵਾਪਸ ਝੂਠ;
         }
     } ਨਹੀਂਤਾਂ {
@@ -2217,9 +2459,14 @@
         }
         ਰੱਖ wide = ਟੁਕੜਾ(rhs, type_at, 5) == " i64 ";
         ਜੇ opcode < 0 || (!wide && ਟੁਕੜਾ(rhs, type_at, 5) != " i32 ") ||
-            !emit_integer_pair(rhs, type_at + 5, wide) { ਵਾਪਸ ਝੂਠ; }
-        ਜੇ wide { emit(72, 1); kind = 8; }
-        emit_binary_opcode(opcode);
+            !emit_binary_pair(rhs, type_at + 5, 1, wide, operation) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ wide { kind = 8; }
+        ਜੇ !imm_applied[0] {
+            ਜੇ wide { emit(72, 1); }
+            emit_binary_opcode(opcode);
+        }
         // Keep the language overflow trap even for a proven loop increment.
         ਜੇ signed_proof && !emit_trap_jump(32783) { ਵਾਪਸ ਝੂਠ; } // jo rel32
         ਜੇ wide { emit(72, 1); }
@@ -2233,6 +2480,7 @@
 // Slots are assigned monotonically. Values discovered after a snapshot
 // were unavailable on its edge, while address allocations remain unique.
 ਕੰਮ save_slots(depth: ਪੂਰਨ੩੨) {
+    clear_register_caches();
     ਰੱਖ base = depth * 18432;
     ਰੱਖ size = local_slots_used[0];
     snapshot_size[depth] = size;
@@ -2244,6 +2492,7 @@
 }
 
 ਕੰਮ restore_slots(depth: ਪੂਰਨ੩੨, keep_current: ਤਰਕ) {
+    clear_register_caches();
     ਰੱਖ base = depth * 18432;
     ਰੱਖ size = snapshot_size[depth];
     ਰੱਖ current_size = local_slots_used[0];
@@ -2260,6 +2509,7 @@
 }
 
 ਕੰਮ merge_slots(depth: ਪੂਰਨ੩੨, merge: ਤਰਕ) {
+    clear_register_caches();
     ਰੱਖ base = depth * 18432;
     ਰੱਖ size = snapshot_size[depth];
     ਬਦਲ i = 0;
@@ -2386,6 +2636,7 @@
 }
 
 ਕੰਮ enter_false_arm(label: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    clear_register_caches();
     ਜੇ label != arm_label[0] || bad_output[0] { ਵਾਪਸ ਝੂਠ; }
     patch_displacement(arm_jump[0], code_length[0]);
     pending_arm[0] = ਝੂਠ;
@@ -2409,6 +2660,7 @@
 }
 
 ਕੰਮ enter_join(merge: ਤਰਕ) -> ਤਰਕ {
+    clear_register_caches();
     ਜੇ bad_output[0] { ਵਾਪਸ ਝੂਠ; }
     patch_displacement(join_jump[0], code_length[0]);
     join_pending[0] = ਝੂਠ;
@@ -2418,6 +2670,7 @@
 }
 
 ਕੰਮ emit_join_edge(target: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    clear_register_caches();
     ਜੇ !has_split[0] || join_done[0] || target < 0 ||
         (has_trap_label[0] && target == trap_label[0]) { ਵਾਪਸ ਝੂਠ; }
     ਜੇ pending_arm[0] {
@@ -2443,6 +2696,7 @@
 }
 
 ਕੰਮ emit_loop_edge(target: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    clear_register_caches();
     ਜੇ target < 0 || (has_trap_label[0] && target == trap_label[0]) {
         ਵਾਪਸ ਝੂਠ;
     }
@@ -2469,6 +2723,7 @@
 }
 
 ਕੰਮ reset_function_state() {
+    clear_register_caches();
     local_name_epoch[0] = local_name_epoch[0] + 1;
     slots_used[0] = 0;
     param_count[0] = 0;
@@ -2546,6 +2801,7 @@
 // only. Within the evaluated arm, guards can exit to trap.
 ਕੰਮ enter_region_fallthrough(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨,
                              limit: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨, join: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    clear_register_caches();
     ਜੇ end >= limit || target < 0 || target == join || used_label[target] ||
         (has_trap_label[0] && target == trap_label[0]) ||
         label_definition(ਟੁਕੜਾ(ir, start, end - start)) != target { ਵਾਪਸ ਝੂਠ; }
@@ -2745,6 +3001,7 @@
 // returns from the function, or -1 for an unsupported edge.
 ਕੰਮ emit_region_arm(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨, first: ਪੂਰਨ੩੨,
                     join: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    clear_register_caches();
     ਬਦਲ at = start;
     fail_at[0] = start;
     ਬਦਲ block = first;
@@ -3005,6 +3262,7 @@
     ਜੇ exit_label < 0 || exit_label == header || (used_label[exit_label] && !tail_nested) ||
         (has_trap_label[0] && exit_label == trap_label[0]) { ਵਾਪਸ -1; }
     used_label[header] = ਸੱਚ;
+    clear_register_caches();
     ਰੱਖ header_code = code_length[0];
     ਬਦਲ at = start;
     ਬਦਲ block = header;

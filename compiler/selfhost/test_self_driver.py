@@ -1134,6 +1134,40 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     run("build", stack_source, "--native", "-o", stack_binary, env=native_env)
     execute(stack_binary)
 
+    # Constant divisors are strength-reduced in the native backend;
+    # quotients and remainders must still satisfy n == (n / d) * d + n % d
+    # for negative dividends and the i32 extremes, and the trapping
+    # divisors (zero, and -1 with INT32_MIN) must still trap.
+    const_div = work / "native-const-div.nirmal"
+    const_div.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ n: ਪੂਰਨ੩੨ = -100003; "
+        "ਜਦਤੱਕ n <= 100003 { "
+        "ਜੇ (n / 89) * 89 + n % 89 != n { ਵਾਪਸ 1; } "
+        "ਜੇ (n / -13) * -13 + n % -13 != n { ਵਾਪਸ 2; } "
+        "ਜੇ (n / 1000003) * 1000003 + n % 1000003 != n { ਵਾਪਸ 3; } "
+        "n = n + 9973; } "
+        "ਬਦਲ m: ਪੂਰਨ੩੨ = -2147483647 - 1; "
+        "ਜੇ (m / 97) * 97 + m % 97 != m { ਵਾਪਸ 4; } "
+        "ਜੇ m / -2147483648 != 1 || m % -2147483648 != 0 { ਵਾਪਸ 5; } "
+        "ਬਦਲ p: ਪੂਰਨ੩੨ = 2147483647; "
+        "ਜੇ (p / 2147483647) != 1 || p % 2147483647 != 0 { ਵਾਪਸ 6; } "
+        "ਵਾਪਸ 42; }\n", encoding="utf-8")
+    run("build", const_div, "--native", "-o", work / "native-const-div",
+        env=native_env)
+    execute(work / "native-const-div")
+    for name, body in (
+        ("div-zero", "ਬਦਲ x: ਪੂਰਨ੩੨ = 5; ਵਾਪਸ x / 0;"),
+        ("rem-zero", "ਬਦਲ x: ਪੂਰਨ੩੨ = 5; ਵਾਪਸ x % 0;"),
+        ("div-min-neg-one", "ਬਦਲ x: ਪੂਰਨ੩੨ = -2147483647 - 1; ਵਾਪਸ x / -1;"),
+        ("rem-min-neg-one", "ਬਦਲ x: ਪੂਰਨ੩੨ = -2147483647 - 1; ਵਾਪਸ x % -1;"),
+    ):
+        trap_source = work / f"native-{name}.nirmal"
+        trap_source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {body} }}\n", encoding="utf-8")
+        run("build", trap_source, "--native", "-o", work / f"native-{name}-bin",
+            env=native_env)
+        execute(work / f"native-{name}-bin", -signal.SIGILL)
+
     # Keep both integer widths and two differently aligned storage objects
     # live across calls. The initial reads exercise loader zero-fill.
     storage_source = (
