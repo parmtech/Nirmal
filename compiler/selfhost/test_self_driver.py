@@ -3409,11 +3409,23 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     over_limit = work / "native-code-over-limit.ll"
     large_ir = compile("emit-ir", long_chain, None, "--entry", "ਮੁੱਖ").stdout
     tail = large_ir[large_ir.index(b"define i32 @main("):]
-    over_limit.write_bytes(
-        b"%x=type{ptr,i32}\ndefine i32 @nirmal_entry() noredzone nounwind {\nentry:\n%v0=alloca i32\n"
-        + b"store i32 42,ptr %v0\n" * 200000 + b"ret i32 42\n}\n" + tail
-    )
-    refused = subprocess.run([native_backend, over_limit], env=native_env, capture_output=True, timeout=10)
+    # The aggregate backend raises the code buffer from 1 to 16 MiB.
+    # Retain the old 200k-store case as a positive execution check,
+    # then go past the real cap (each store emits seven bytes).
+    def store_fixture(count):
+        return (b"%x=type{ptr,i32}\ndefine i32 @nirmal_entry() noredzone nounwind {\nentry:\n%v0=alloca i32\n"
+                + b"store i32 42,ptr %v0\n" * count + b"ret i32 42\n}\n" + tail)
+
+    over_limit.write_bytes(store_fixture(200000))
+    large = subprocess.run([native_backend, over_limit], env=native_env, capture_output=True,
+                           check=True, timeout=20)
+    assert (1 << 20) < len(large.stdout) < (16 << 20)
+    large_exe = work / "native-large-code"
+    large_exe.write_bytes(large.stdout)
+    large_exe.chmod(0o700)
+    execute(large_exe)
+    over_limit.write_bytes(store_fixture(2500000))
+    refused = subprocess.run([native_backend, over_limit], env=native_env, capture_output=True, timeout=60)
     assert refused.returncode == 2 and not refused.stdout
 
     array = root / "benchmarks" / "src" / "array.nirmal"
