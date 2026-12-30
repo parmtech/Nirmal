@@ -70,11 +70,14 @@
     ਜੇ buffer == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ address = file_address(buffer);
     work_address[0] = address;
-    ਵਾਪਸ write_text(workspace(8256), "input.ll") && write_text(workspace(8320), "product");
+    // Slot names: 33 fixed names, 64 bytes each at offset 25600.
+    ਵਾਪਸ write_text(workspace(25600), "input.ll") && write_text(workspace(25664), "product") && write_text(workspace(25728), "emitter.ll") && write_text(workspace(25792), "emitter-linux.ll") && write_text(workspace(25856), "emitter.o") && write_text(workspace(25920), "emitter-linux.o") && write_text(workspace(25984), "emitter-start.o") && write_text(workspace(26048), "emitter-system.o") && write_text(workspace(26112), "nirmal-emitter") && write_text(workspace(26176), "native-link.ll") && write_text(workspace(26240), "native.ll") && write_text(workspace(26304), "native-link-runtime.o") && write_text(workspace(26368), "native-runtime.o") && write_text(workspace(26432), "native-link.o") && write_text(workspace(26496), "native.o") && write_text(workspace(26560), "nirmal-link") && write_text(workspace(26624), "nirmal-native") && write_text(workspace(26688), "driver.ll") && write_text(workspace(26752), "driver-host.ll") && write_text(workspace(26816), "driver-arguments.ll") && write_text(workspace(26880), "driver-process.ll") && write_text(workspace(26944), "driver-files.ll") && write_text(workspace(27008), "driver.o") && write_text(workspace(27072), "driver-host.o") && write_text(workspace(27136), "driver-arguments.o") && write_text(workspace(27200), "driver-process.o") && write_text(workspace(27264), "driver-files.o") && write_text(workspace(27328), "driver-start.o") && write_text(workspace(27392), "driver-host-system.o") && write_text(workspace(27456), "driver-process-system.o") && write_text(workspace(27520), "driver-file-system.o") && write_text(workspace(27584), "nirmal-self") && write_text(workspace(27648), "rebuilt-emitter.ll");
 }
 ਕੰਮ file_name(slot: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮ {
-    ਜੇ slot == 0 { ਵਾਪਸ workspace(8256); }
-    ਵਾਪਸ workspace(8320);
+    ਵਾਪਸ workspace(25600 + slot * 64);
+}
+ਕੰਮ valid_slot(slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ slot >= 0 && slot < 33;
 }
 ਕੰਮ word32(data: *ਬਦਲ ਕੁਦਰਤੀ੮, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਰੱਖ a = raw_byte(data, at);
@@ -199,8 +202,11 @@
     ਜੇ active_stage[0] == 0 { ਵਾਪਸ; }
     ਰੱਖ stage = stage_descriptor[0];
     ਰੱਖ parent = parent_descriptor[0];
-    ਰੱਖ ir = file_unlinkat(stage, file_name(0), 0);
-    ਰੱਖ product = file_unlinkat(stage, file_name(1), 0);
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 33 {
+        ਰੱਖ removed_file = file_unlinkat(stage, file_name(slot), 0);
+        slot = slot + 1;
+    }
     ਜੇ same_directory(stage, parent) { ਰੱਖ removed = file_unlinkat(parent, workspace(8192), 512); }
     ਰੱਖ stage_closed = file_close(stage);
     ਰੱਖ parent_closed = file_close(parent);
@@ -225,12 +231,17 @@
     ਵਾਪਸ ਸੱਚ;
 }
 ਜਨਤਕ ਕੰਮ nh_slot(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਜੇ active_stage[0] == 0 || slot < 0 || slot > 1 || nh_begin() != 0 { ਵਾਪਸ 1; }
+    ਜੇ active_stage[0] == 0 || !valid_slot(slot) || nh_begin() != 0 { ਵਾਪਸ 1; }
     ਰੱਖ stage = stage_descriptor[0];
-    ਜੇ !queue_text("/proc/self/fd/") || !queue_decimal(stage) { ਵਾਪਸ 1; }
-    ਜੇ slot == 0 && queue_text("/input.ll") { ਵਾਪਸ 0; }
-    ਜੇ slot == 1 && queue_text("/product") { ਵਾਪਸ 0; }
-    ਵਾਪਸ 1;
+    ਜੇ !queue_text("/proc/self/fd/") || !queue_decimal(stage) ||
+        !queue_text("/") { ਵਾਪਸ 1; }
+    ਰੱਖ name = file_name(slot);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ raw_byte(name, i) != 0 {
+        ਜੇ nh_byte(raw_byte(name, i)) != 0 { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ 0;
 }
 
 ਕੰਮ flush_data(fd: ਪੂਰਨ੩੨, data: *ਬਦਲ ਕੁਦਰਤੀ੮, length: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -261,8 +272,8 @@
     ਵਾਪਸ file_openat(stage, file_name(slot), 655553, permissions);
 }
 ਜਨਤਕ ਕੰਮ nh_run(slot: ਪੂਰਨ੩੨, output_mode: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਜੇ active_stage[0] == 0 || slot < -1 || slot > 1 || output_mode < 0 ||
-        output_mode > 3 || (output_mode != 0 && slot != 1) { ਵਾਪਸ -1; }
+    ਜੇ active_stage[0] == 0 || slot < -1 || slot > 32 || output_mode < 0 ||
+        output_mode > 3 || (output_mode != 0 && slot < 0) { ਵਾਪਸ -1; }
     ਰੱਖ argv = driver_arguments();
     ਜੇ argv == ਖਾਲੀਪਤਾ { ਵਾਪਸ -1; }
     ਬਦਲ fd = -1;
@@ -287,7 +298,7 @@
     ਵਾਪਸ result;
 }
 ਕੰਮ open_regular(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਜੇ active_stage[0] == 0 || slot < 0 || slot > 1 { ਵਾਪਸ -1; }
+    ਜੇ active_stage[0] == 0 || !valid_slot(slot) { ਵਾਪਸ -1; }
     ਰੱਖ stage = stage_descriptor[0];
     ਰੱਖ fd = file_openat(stage, file_name(slot), 657408, 0); // NONBLOCK, NOFOLLOW, CLOEXEC
     ਜੇ fd < 0 { ਵਾਪਸ -1; }
@@ -385,6 +396,74 @@
     ਰੱਖ result = copy_output(fd, workspace(9216));
     ਜੇ file_close(fd) != 0 { ਵਾਪਸ 1; }
     ਵਾਪਸ result;
+}
+
+// Publish every existing slot file into a new destination
+// directory (create-only: nh_stage already refused an existing
+// destination, mkdirat and linkat are both no-clobber). On
+// failure the partial directory is left for inspection.
+ਜਨਤਕ ਕੰਮ nh_publish_dir() -> ਪੂਰਨ੩੨ {
+    ਜੇ can_publish[0] == 0 || active_stage[0] == 0 { ਵਾਪਸ 1; }
+    ਰੱਖ parent = parent_descriptor[0];
+    ਰੱਖ stage = stage_descriptor[0];
+    ਜੇ file_mkdirat(parent, workspace(4096), 448) != 0 { ਵਾਪਸ 1; }
+    ਰੱਖ dest = file_openat(parent, workspace(4096), 196608, 0);
+    ਜੇ dest < 0 { ਵਾਪਸ 1; }
+    ਬਦਲ published = 0;
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 33 {
+        ਜੇ file_statat(stage, file_name(slot), workspace(8448), 256) == 0 {
+            ਰੱਖ fd = open_regular(slot);
+            ਜੇ fd < 0 {
+                ਰੱਖ closed_dest = file_close(dest);
+                ਵਾਪਸ 1;
+            }
+            ਰੱਖ closed_file = file_close(fd);
+            ਜੇ file_linkat(stage, file_name(slot), dest, file_name(slot), 0) != 0 {
+                ਰੱਖ closed_dest = file_close(dest);
+                ਵਾਪਸ 1;
+            }
+            published = published + 1;
+        }
+        slot = slot + 1;
+    }
+    ਰੱਖ closed = file_close(dest);
+    ਜੇ published == 0 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+// Byte-identical comparison of two slot files, streamed.
+ਜਨਤਕ ਕੰਮ nh_same(first: ਪੂਰਨ੩੨, second: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ a = open_regular(first);
+    ਜੇ a < 0 { ਵਾਪਸ 1; }
+    ਰੱਖ b = open_regular(second);
+    ਜੇ b < 0 {
+        ਰੱਖ closed_a = file_close(a);
+        ਵਾਪਸ 1;
+    }
+    ਰੱਖ left = workspace(9216);
+    ਰੱਖ right = workspace(17408);
+    ਬਦਲ result = 0;
+    ਜਦਤੱਕ ਸੱਚ {
+        ਬਦਲ got_a = file_read(a, left, 8192);
+        ਜਦਤੱਕ got_a == -4 { got_a = file_read(a, left, 8192); }
+        ਬਦਲ got_b = file_read(b, right, 8192);
+        ਜਦਤੱਕ got_b == -4 { got_b = file_read(b, right, 8192); }
+        ਜੇ got_a < 0 || got_b < 0 || got_a != got_b { result = 1; }
+        ਜੇ result == 0 && got_a > 0 {
+            ਬਦਲ i = 0;
+            ਰੱਖ count: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(got_a);
+            ਜਦਤੱਕ i < count {
+                ਜੇ raw_byte(left, i) != raw_byte(right, i) { result = 1; }
+                i = i + 1;
+            }
+        }
+        ਜੇ result != 0 || got_a == 0 {
+            ਰੱਖ closed_a = file_close(a);
+            ਰੱਖ closed_b = file_close(b);
+            ਵਾਪਸ result;
+        }
+    }
+    ਵਾਪਸ 1;
 }
 
 ਜਨਤਕ ਕੰਮ nh_native() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }

@@ -11,6 +11,8 @@
 ਬਾਹਰੀ ਕੰਮ nh_publish(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_show(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_native() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_publish_dir() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_same(first: ਪੂਰਨ੩੨, second: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 
 ਕੰਮ ਦਲੀਲਪਾਓ(s: ਲਿਖਤ) -> ਤਰਕ {
     ਜੇ ਲੰਬਾਈ(s) == 0 || nh_begin() != 0 { ਵਾਪਸ ਝੂਠ; }
@@ -55,6 +57,7 @@
     ਲਿਖੋ("link OBJECT... -o NEW_FILE links Nirmal native objects into a static executable.\n");
     ਲਿਖੋ("emit-obj/build require -o. Check has no output.\n");
     ਲਿਖੋ("build also accepts repeated --link-object FILE.o; explicit object paths only.\n");
+    ਲਿਖੋ("rebuild|bootstrap SEED_KIT_DIR COMPILER_DIR OUT_DIR rebuilds the native kit without shell/clang; OUT_DIR must not exist. bootstrap also verifies the emitter IR fixed point.\n");
     ਜੇ nh_native() == 0 { ਲਿਖੋ("Float flags: --fma-contract --float-reassoc. Experimental checked leaf lowering: --compact-x86.\n"); }
 }
 ਕੰਮ ਏਲਫ(slot: ਪੂਰਨ੩੨, object: ਤਰਕ) -> ਤਰਕ {
@@ -98,6 +101,8 @@
     ਜੇ ਦਲੀਲਗਿਣਤੀ() < 3 { ਵਾਪਸ 2; }
     ਰੱਖ action = ਦਲੀਲ(1);
     ਜੇ action == "link" { ਵਾਪਸ ਜੋੜੋਵਸਤੂਆਂ(); }
+    ਜੇ action == "rebuild" { ਵਾਪਸ ਮੁੜਬਣਾਉਣਾਚਾਲਕ(ਝੂਠ); }
+    ਜੇ action == "bootstrap" { ਵਾਪਸ ਮੁੜਬਣਾਉਣਾਚਾਲਕ(ਸੱਚ); }
     ਜੇ action != "check" && action != "emit-ir" && action != "emit-obj" && action != "build" { ਵਾਪਸ 2; }
     ਜੇ ਸਾਥੀ("nirmal-emitter") == ਝੂਠ { ਵਾਪਸ 1; }
     ਬਦਲ count = 0;
@@ -240,6 +245,143 @@
     }
     ਵਾਪਸ nh_publish(1);
 }
+// ---- rebuild / bootstrap (shell-script equivalents) ----
+// Policy equivalent of rebuild-native-emitter.sh,
+// rebuild-native-tools.sh, rebuild-native-driver.sh and
+// native-tool-ir.sh, in one stage directory. Seed kit tools
+// build the emitter; the rebuilt emitter plus seed backend/
+// linker build the tools; the rebuilt kit builds the driver.
+// No shell, clang, Rust or coreutils on this path.
+ਕੰਮ ਜੋੜੋ(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਜੇ nh_byte(ਬਾਈਟ(s, i)) != 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਰਸਤਾ(base: ਲਿਖਤ, suffix: ਲਿਖਤ) -> ਤਰਕ {
+    ਵਾਪਸ ਦਲੀਲਪਾਓ(base) && ਜੋੜੋ(suffix);
+}
+ਕੰਮ ਬਾਹਰ(name: ਲਿਖਤ) -> ਤਰਕ {
+    ਵਾਪਸ ਦਲੀਲਪਾਓ("--extern-symbol") && ਦਲੀਲਪਾਓ(name);
+}
+ਕੰਮ ਸਲਾਟ(slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ nh_slot(slot) == 0;
+}
+ਕੰਮ ਮੁੜਬਣਾਓ(seed: ਲਿਖਤ, src: ਲਿਖਤ) -> ਤਰਕ {
+    // seed emitter self-emit
+    ਜੇ !(ਰਸਤਾ(seed, "/nirmal-emitter") && ਰਸਤਾ(src, "/selfhost/emitter.nirmal")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(2, 0) != 42 { ਵਾਪਸ ਝੂਠ; }
+    // emitter Linux host IR
+    ਜੇ !(ਰਸਤਾ(seed, "/nirmal-emitter") && ਰਸਤਾ(src, "/native/utf8-memory.nirmal") && ਰਸਤਾ(src, "/native/emitter-linux.nirmal") && ਰਸਤਾ(src, "/native/emitter-main-linux.nirmal") && ਦਲੀਲਪਾਓ("--driver-strict") && ਦਲੀਲਪਾਓ("--single-core") && ਦਲੀਲਪਾਓ("--driver-library") && ਬਾਹਰ("emitter_entry=native_hosted_entry") && ਬਾਹਰ("linux_arg=link_linux_arg") && ਬਾਹਰ("native_open=link_linux_open") && ਬਾਹਰ("native_read=link_linux_read") && ਬਾਹਰ("native_write=link_linux_write") && ਬਾਹਰ("native_close=link_linux_close") && ਬਾਹਰ("native_unmap=emitter_unmap") && ਬਾਹਰ("native_block_sigpipe=emitter_block_sigpipe") && ਬਾਹਰ("native_map=native_map") && ਬਾਹਰ("native_address=native_address") && ਬਾਹਰ("native_pointer=native_pointer") && ਬਾਹਰ("copy_bytes=memcpy")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(3, 0) != 42 { ਵਾਪਸ ਝੂਠ; }
+    // emitter object
+    ਜੇ !(ਰਸਤਾ(seed, "/nirmal-native") && ਸਲਾਟ(2) && ਦਲੀਲਪਾਓ("--emit-object") && ਦਲੀਲਪਾਓ("--hosted-entry")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(4, 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // emitter host object
+    ਜੇ !(ਰਸਤਾ(seed, "/nirmal-native") && ਸਲਾਟ(3) && ਦਲੀਲਪਾਓ("--emit-object") && ਦਲੀਲਪਾਓ("--emitter-runtime")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(5, 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // emitter start object
+    ਜੇ !(ਰਸਤਾ(seed, "/nirmal-native") && ਦਲੀਲਪਾਓ("--write-native-runtime")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(6, 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // emitter system object
+    ਜੇ !(ਰਸਤਾ(seed, "/nirmal-native") && ਦਲੀਲਪਾਓ("--write-emitter-system")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(7, 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // link rebuilt emitter
+    ਜੇ !(ਰਸਤਾ(seed, "/nirmal-link") && ਸਲਾਟ(6) && ਸਲਾਟ(7) && ਸਲਾਟ(5) && ਸਲਾਟ(4)) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(8, 3) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // linker IR
+    ਜੇ !(ਸਲਾਟ(8) && ਰਸਤਾ(src, "/native/guest-elf.nirmal") && ਰਸਤਾ(src, "/native/link-x86-64.nirmal") && ਦਲੀਲਪਾਓ("--driver-strict") && ਦਲੀਲਪਾਓ("--single-core") && ਦਲੀਲਪਾਓ("--driver-library") && ਬਾਹਰ("link_buffer=link_linux_buffer") && ਬਾਹਰ("link_arg_at=link_linux_arg") && ਬਾਹਰ("link_open=link_linux_open") && ਬਾਹਰ("link_read=link_linux_read") && ਬਾਹਰ("link_write=link_linux_write") && ਬਾਹਰ("link_close=link_linux_close")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(9, 0) != 42 { ਵਾਪਸ ਝੂਠ; }
+    // backend IR
+    ਜੇ !(ਸਲਾਟ(8) && ਰਸਤਾ(src, "/native/decimal-float.nirmal") && ਰਸਤਾ(src, "/native/x86-64.nirmal") && ਰਸਤਾ(src, "/native/kernel-shims-x86-64.nirmal") && ਰਸਤਾ(src, "/native/backend-linux.nirmal") && ਦਲੀਲਪਾਓ("--driver-strict") && ਦਲੀਲਪਾਓ("--single-core") && ਦਲੀਲਪਾਓ("--driver-library") && ਬਾਹਰ("native_arg=link_linux_arg") && ਬਾਹਰ("native_open=link_linux_open") && ਬਾਹਰ("native_read=link_linux_read") && ਬਾਹਰ("native_write=link_linux_write") && ਬਾਹਰ("native_close=link_linux_close") && ਬਾਹਰ("native_map=native_map") && ਬਾਹਰ("native_text=native_text") && ਬਾਹਰ("native_address=native_address") && ਬਾਹਰ("native_pointer=native_pointer")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(10, 0) != 42 { ਵਾਪਸ ਝੂਠ; }
+    // link runtime object
+    ਜੇ !(ਰਸਤਾ(seed, "/nirmal-native") && ਦਲੀਲਪਾਓ("--write-link-runtime")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(11, 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // native runtime object
+    ਜੇ !(ਰਸਤਾ(seed, "/nirmal-native") && ਦਲੀਲਪਾਓ("--write-native-runtime")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(12, 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // linker object
+    ਜੇ !(ਰਸਤਾ(seed, "/nirmal-native") && ਸਲਾਟ(9) && ਦਲੀਲਪਾਓ("--emit-object") && ਦਲੀਲਪਾਓ("--driver-library")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(13, 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // backend object
+    ਜੇ !(ਰਸਤਾ(seed, "/nirmal-native") && ਸਲਾਟ(10) && ਦਲੀਲਪਾਓ("--emit-object") && ਦਲੀਲਪਾਓ("--driver-library")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(14, 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // link rebuilt linker
+    ਜੇ !(ਰਸਤਾ(seed, "/nirmal-link") && ਸਲਾਟ(11) && ਸਲਾਟ(13)) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(15, 3) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // link rebuilt backend
+    ਜੇ !(ਰਸਤਾ(seed, "/nirmal-link") && ਸਲਾਟ(12) && ਸਲਾਟ(14)) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(16, 3) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // driver IR
+    ਜੇ !(ਸਲਾਟ(8) && ਰਸਤਾ(src, "/selfhost/compiler.nirmal") && ਦਲੀਲਪਾਓ("--driver-strict")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(17, 0) != 42 { ਵਾਪਸ ਝੂਠ; }
+    // driver Linux host IR
+    ਜੇ !(ਸਲਾਟ(8) && ਰਸਤਾ(src, "/native/utf8-memory.nirmal") && ਰਸਤਾ(src, "/native/emitter-linux.nirmal") && ਰਸਤਾ(src, "/native/driver-main-linux.nirmal") && ਦਲੀਲਪਾਓ("--driver-strict") && ਦਲੀਲਪਾਓ("--single-core") && ਦਲੀਲਪਾਓ("--driver-library") && ਬਾਹਰ("driver_entry=native_hosted_entry") && ਬਾਹਰ("linux_arg=link_linux_arg") && ਬਾਹਰ("native_open=link_linux_open") && ਬਾਹਰ("native_read=link_linux_read") && ਬਾਹਰ("native_write=link_linux_write") && ਬਾਹਰ("native_close=link_linux_close") && ਬਾਹਰ("native_unmap=emitter_unmap") && ਬਾਹਰ("native_block_sigpipe=emitter_block_sigpipe") && ਬਾਹਰ("native_map=native_map") && ਬਾਹਰ("native_address=native_address") && ਬਾਹਰ("native_pointer=native_pointer") && ਬਾਹਰ("copy_bytes=memcpy")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(18, 0) != 42 { ਵਾਪਸ ਝੂਠ; }
+    // driver arguments IR
+    ਜੇ !(ਸਲਾਟ(8) && ਰਸਤਾ(src, "/native/driver-arguments-linux.nirmal") && ਦਲੀਲਪਾਓ("--driver-strict") && ਦਲੀਲਪਾਓ("--single-core") && ਦਲੀਲਪਾਓ("--driver-library") && ਬਾਹਰ("arguments_map=native_map") && ਬਾਹਰ("arguments_unmap=emitter_unmap") && ਬਾਹਰ("arguments_address=native_address") && ਬਾਹਰ("arguments_pointer=native_pointer") && ਬਾਹਰ("driver_store_pointer=driver_store_pointer") && ਬਾਹਰ("driver_self_exe=driver_self_exe")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(19, 0) != 42 { ਵਾਪਸ ਝੂਠ; }
+    // driver process IR
+    ਜੇ !(ਸਲਾਟ(8) && ਰਸਤਾ(src, "/native/driver-process-linux.nirmal") && ਦਲੀਲਪਾਓ("--driver-strict") && ਦਲੀਲਪਾਓ("--single-core") && ਦਲੀਲਪਾਓ("--driver-library") && ਬਾਹਰ("driver_fcntl=driver_fcntl") && ਬਾਹਰ("driver_pipe2=driver_pipe2") && ਬਾਹਰ("driver_fork=driver_fork") && ਬਾਹਰ("driver_dup2=driver_dup2") && ਬਾਹਰ("driver_execve=driver_execve") && ਬਾਹਰ("driver_exit=driver_exit") && ਬਾਹਰ("driver_wait4=driver_wait4") && ਬਾਹਰ("process_map=native_map") && ਬਾਹਰ("process_unmap=emitter_unmap") && ਬਾਹਰ("process_close=link_linux_close") && ਬਾਹਰ("process_read=link_linux_read") && ਬਾਹਰ("process_write=link_linux_write")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(20, 0) != 42 { ਵਾਪਸ ਝੂਠ; }
+    // driver files IR
+    ਜੇ !(ਸਲਾਟ(8) && ਰਸਤਾ(src, "/native/driver-files-linux.nirmal") && ਦਲੀਲਪਾਓ("--driver-strict") && ਦਲੀਲਪਾਓ("--single-core") && ਦਲੀਲਪਾਓ("--driver-library") && ਬਾਹਰ("driver_fcntl=driver_fcntl") && ਬਾਹਰ("file_openat=file_openat") && ਬਾਹਰ("file_mkdirat=file_mkdirat") && ਬਾਹਰ("file_unlinkat=file_unlinkat") && ਬਾਹਰ("file_linkat=file_linkat") && ਬਾਹਰ("file_fstat=file_fstat") && ਬਾਹਰ("file_statat=file_statat") && ਬਾਹਰ("file_pread=file_pread") && ਬਾਹਰ("file_random=file_random") && ਬਾਹਰ("file_euid=file_euid") && ਬਾਹਰ("file_map=native_map") && ਬਾਹਰ("file_address=native_address") && ਬਾਹਰ("file_pointer=native_pointer") && ਬਾਹਰ("file_argv_at=link_linux_arg") && ਬਾਹਰ("file_env_at=driver_argv_offset") && ਬਾਹਰ("file_close=link_linux_close") && ਬਾਹਰ("file_read=link_linux_read") && ਬਾਹਰ("file_write=link_linux_write")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(21, 0) != 42 { ਵਾਪਸ ਝੂਠ; }
+    // driver object
+    ਜੇ !(ਸਲਾਟ(16) && ਸਲਾਟ(17) && ਦਲੀਲਪਾਓ("--emit-object") && ਦਲੀਲਪਾਓ("--hosted-entry")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(22, 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // driver host object
+    ਜੇ !(ਸਲਾਟ(16) && ਸਲਾਟ(18) && ਦਲੀਲਪਾਓ("--emit-object") && ਦਲੀਲਪਾਓ("--emitter-runtime")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(23, 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // driver arguments object
+    ਜੇ !(ਸਲਾਟ(16) && ਸਲਾਟ(19) && ਦਲੀਲਪਾਓ("--emit-object") && ਦਲੀਲਪਾਓ("--driver-library")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(24, 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // driver process object
+    ਜੇ !(ਸਲਾਟ(16) && ਸਲਾਟ(20) && ਦਲੀਲਪਾਓ("--emit-object") && ਦਲੀਲਪਾਓ("--driver-library")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(25, 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // driver files object
+    ਜੇ !(ਸਲਾਟ(16) && ਸਲਾਟ(21) && ਦਲੀਲਪਾਓ("--emit-object") && ਦਲੀਲਪਾਓ("--driver-library")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(26, 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // driver start object
+    ਜੇ !(ਸਲਾਟ(16) && ਦਲੀਲਪਾਓ("--write-native-runtime")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(27, 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // driver host system object
+    ਜੇ !(ਸਲਾਟ(16) && ਦਲੀਲਪਾਓ("--write-emitter-system")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(28, 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // driver process system object
+    ਜੇ !(ਸਲਾਟ(16) && ਦਲੀਲਪਾਓ("--write-driver-process-system")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(29, 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // driver file system object
+    ਜੇ !(ਸਲਾਟ(16) && ਦਲੀਲਪਾਓ("--write-driver-file-system")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(30, 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+    // link rebuilt driver
+    ਜੇ !(ਸਲਾਟ(15) && ਸਲਾਟ(27) && ਸਲਾਟ(28) && ਸਲਾਟ(29) && ਸਲਾਟ(30) && ਸਲਾਟ(23) && ਸਲਾਟ(22) && ਸਲਾਟ(24) && ਸਲਾਟ(25) && ਸਲਾਟ(26)) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_run(31, 3) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਮੁੜਬਣਾਉਣਾਚਾਲਕ(bootstrap: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 5 { ਵਾਪਸ 2; }
+    ਜੇ nh_stage(4) != 0 { ਵਾਪਸ 1; }
+    ਜੇ !ਮੁੜਬਣਾਓ(ਦਲੀਲ(2), ਦਲੀਲ(3)) { ਵਾਪਸ 1; }
+    ਜੇ bootstrap {
+        // Fixed point: rebuilt emitter self-emit must equal
+        // the seed emitter self-emit (slot 2) byte for byte.
+        ਜੇ !(ਸਲਾਟ(8) && ਰਸਤਾ(ਦਲੀਲ(3), "/selfhost/emitter.nirmal")) { ਵਾਪਸ 1; }
+        ਜੇ nh_run(32, 0) != 42 { ਵਾਪਸ 1; }
+        ਜੇ nh_same(2, 32) != 0 {
+            ਲਿਖੋ("FAIL bootstrap IR differ\n");
+            ਵਾਪਸ 1;
+        }
+    }
+    ਜੇ nh_publish_dir() != 0 { ਵਾਪਸ 1; }
+    ਜੇ bootstrap { ਲਿਖੋ("PASS bootstrap byte-identical\n"); }
+    ਲਿਖੋ("PASS rebuild\n");
+    ਵਾਪਸ 0;
+}
+
 ਕੰਮ abi_line_end(source: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ at = start;
     ਜਦਤੱਕ at < ਲੰਬਾਈ(source) && ਬਾਈਟ(source, at) != 10 { at = at + 1; }
@@ -299,7 +441,7 @@
         }
         at = end + 1;
     }
-    ਜੇ found != 10 { ਵਾਪਸ 1; }
+    ਜੇ found != 12 { ਵਾਪਸ 1; }
     ਵਾਪਸ 0;
 }
 

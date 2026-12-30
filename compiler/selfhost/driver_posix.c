@@ -26,12 +26,15 @@ extern const uint8_t *nirmal_arg(int32_t, int32_t *);
 #define nh_publish pub28545236
 #define nh_show pub1702787
 #define nh_native pub520115
+#define nh_publish_dir pub5791977
+#define nh_same pub1695080
 
 int32_t nh_native(void) { return 0; }
 
 static char **args;
 static size_t argc_, cap, length, capacity;
-static char *directory, *destination, *slots[2];
+static const char *slot_names[33] = {"input.ll", "product", "emitter.ll", "emitter-linux.ll", "emitter.o", "emitter-linux.o", "emitter-start.o", "emitter-system.o", "nirmal-emitter", "native-link.ll", "native.ll", "native-link-runtime.o", "native-runtime.o", "native-link.o", "native.o", "nirmal-link", "nirmal-native", "driver.ll", "driver-host.ll", "driver-arguments.ll", "driver-process.ll", "driver-files.ll", "driver.o", "driver-host.o", "driver-arguments.o", "driver-process.o", "driver-files.o", "driver-start.o", "driver-host-system.o", "driver-process-system.o", "driver-file-system.o", "nirmal-self", "rebuilt-emitter.ll"};
+static char *directory, *destination, *slots[33];
 
 static void clear_args(void) {
     for (size_t i=0;i<argc_;++i) free(args[i]);
@@ -39,7 +42,7 @@ static void clear_args(void) {
 }
 static void cleanup(void) {
     clear_args();
-    for (int i=0;i<2;++i) {
+    for (int i=0;i<33;++i) {
         if (slots[i]) { unlink(slots[i]); free(slots[i]); slots[i]=NULL; }
     }
     if (directory) { rmdir(directory); free(directory); directory=NULL; }
@@ -121,13 +124,15 @@ int32_t nh_stage(int32_t out){
     if(!pattern)return 1;
     if(!mkdtemp(pattern)){free(pattern);return error("mkdtemp");}
     directory=pattern;
-    slots[0]=join(directory,"input.ll");slots[1]=join(directory,"product");
-    if(!slots[0]||!slots[1]){cleanup();return 1;}
+    for (int i=0;i<33;++i) {
+        slots[i]=join(directory,slot_names[i]);
+        if(!slots[i]){cleanup();return 1;}
+    }
     if(atexit(cleanup)!=0){cleanup();return 1;}
     return 0;
 }
 int32_t nh_slot(int32_t slot){
-    if(slot<0||slot>1||!slots[slot]||nh_begin())return 1;
+    if(slot<0||slot>32||!slots[slot]||nh_begin())return 1;
     return replace_last(strdup(slots[slot]));
 }
 
@@ -164,8 +169,8 @@ static void report_emitter_rejection(const char *path) {
 
 /* Modes: ordinary output, native executable, native object, native link. */
 int32_t nh_run(int32_t slot,int32_t output_mode){
-    if(!argc_||!args[0][0]||slot< -1||slot>1||
-       output_mode<0||output_mode>3||(output_mode!=0&&slot!=1))return 1;
+    if(!argc_||!args[0][0]||slot< -1||slot>32||
+       output_mode<0||output_mode>3||(output_mode!=0&&slot<0))return 1;
     posix_spawn_file_actions_t actions;
     int rc=posix_spawn_file_actions_init(&actions);
     if(rc){errno=rc;error("spawn init");return -1;}
@@ -194,7 +199,7 @@ int32_t nh_run(int32_t slot,int32_t output_mode){
     return code;
 }
 int32_t nh_readbyte(int32_t slot,int32_t offset){
-    if(slot<0||slot>1||offset<0||!slots[slot])return -1;
+    if(slot<0||slot>32||offset<0||!slots[slot])return -1;
     int fd=open(slots[slot],O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
     if(fd<0)return -1;
     struct stat st;unsigned char byte;ssize_t n=-1;
@@ -204,7 +209,7 @@ int32_t nh_readbyte(int32_t slot,int32_t offset){
     close(fd);return n==1?byte:-1;
 }
 int32_t nh_publish(int32_t slot){
-    if(slot<0||slot>1||!slots[slot]||!destination)return 1;
+    if(slot<0||slot>32||!slots[slot]||!destination)return 1;
     struct stat st;
     if(lstat(slots[slot],&st)||!S_ISREG(st.st_mode))return 1;
     // Atomic create-only publication, including races.
@@ -212,7 +217,7 @@ int32_t nh_publish(int32_t slot){
     return 0;
 }
 int32_t nh_show(int32_t slot){
-    if(slot<0||slot>1||!slots[slot])return 1;
+    if(slot<0||slot>32||!slots[slot])return 1;
     int fd=open(slots[slot],O_RDONLY|O_NOFOLLOW|O_NONBLOCK);if(fd<0)return 1;
     struct stat st;
     if(fstat(fd,&st)||!S_ISREG(st.st_mode)){close(fd);return 1;}
@@ -230,5 +235,48 @@ int32_t nh_show(int32_t slot){
         if(result)break;
     }
     if(close(fd))result=1;
+    return result;
+}
+
+/* Publish every existing slot file into a new destination
+   directory (create-only mkdir + link). Partial directory is
+   left for inspection on failure. */
+int32_t nh_publish_dir(void){
+    if(!destination||!directory)return 1;
+    if(mkdir(destination,0700))return error("publish dir");
+    int published=0;
+    for(int i=0;i<33;++i){
+        struct stat st;
+        if(lstat(slots[i],&st))continue;
+        if(!S_ISREG(st.st_mode))return 1;
+        char *target=join(destination,slot_names[i]);
+        if(!target)return 1;
+        int rc=link(slots[i],target);
+        free(target);
+        if(rc)return error("publish");
+        ++published;
+    }
+    return published?0:1;
+}
+/* Byte-identical comparison of two slot files, streamed. */
+int32_t nh_same(int32_t first,int32_t second){
+    if(first<0||first>32||second<0||second>32)return 1;
+    int a=open(slots[first],O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+    if(a<0)return 1;
+    int b=open(slots[second],O_RDONLY|O_NOFOLLOW|O_NONBLOCK);
+    if(b<0){close(a);return 1;}
+    struct stat st;
+    int result=0;
+    if(fstat(a,&st)||!S_ISREG(st.st_mode))result=1;
+    if(fstat(b,&st)||!S_ISREG(st.st_mode))result=1;
+    char left[8192],right[8192];
+    while(!result){
+        ssize_t ga,gb;
+        do{ga=read(a,left,sizeof(left));}while(ga<0&&errno==EINTR);
+        do{gb=read(b,right,sizeof(right));}while(gb<0&&errno==EINTR);
+        if(ga<0||gb<0||ga!=gb||memcmp(left,right,(size_t)ga))result=1;
+        else if(!ga)break;
+    }
+    close(a);close(b);
     return result;
 }
