@@ -1,0 +1,1048 @@
+// SPDX-License-Identifier: Apache-2.0
+// Nirmal-written formatter: port of stage0 fmt slices 1-6
+// (compiler/src/fmt.rs): whitespace, brace re-indent, token
+// spacing, statement-per-line and declaration/match item
+// splitting, comment attachment at split boundaries and the
+// blank-line cap next to own-line comments. Reads one file,
+// writes formatted text to stdout; never writes in place.
+// Not yet wired into the pure driver as `fmt` (in-place write
+// and --check are driver work) -- see docs/STAGE0-RETIREMENT.md.
+// Fail-safe mirrors stage0: unterminated comment/literal ->
+// newline conversion only; unbalanced delimiters or an
+// unrecognized character -> slice-1 whitespace normalization.
+// Caps (fail closed to slice 1): 65536 lines, 8192 tokens/line.
+// Empty and missing files both read as empty (ਫਾਈਲਪੜ੍ਹੋ limit).
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_lstart: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_lend: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_lstartblock: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_lendblock: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_lcommentonly: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_lcount: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_tkind: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_tstart: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_tlen: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_tcount: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_bin: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_un: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_gopen: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_gclose: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_depth: [ਪੂਰਨ੩੨; 3];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_segstart: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_segdepth: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_pending: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_ctxkind: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_ctxdepth: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_ctxcount: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_hdrkind: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_minbrace: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ fmt_byte(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= ਲੰਬਾਈ(s) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਬਾਈਟ(s, i);
+}
+
+ਕੰਮ fmt_is_gdigit(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ fmt_byte(s, i) == 224 && fmt_byte(s, i + 1) == 169 &&
+        fmt_byte(s, i + 2) >= 166 && fmt_byte(s, i + 2) <= 175;
+}
+
+ਕੰਮ fmt_is_digit(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ b = fmt_byte(s, i);
+    ਜੇ b >= 48 && b <= 57 { ਵਾਪਸ ਸੱਚ; }
+    ਵਾਪਸ fmt_is_gdigit(s, i);
+}
+
+ਕੰਮ fmt_digit_len(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ fmt_is_gdigit(s, i) { ਵਾਪਸ 3; }
+    ਵਾਪਸ 1;
+}
+
+ਕੰਮ fmt_is_symbol(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ b == 40 || b == 41 || b == 123 || b == 125 || b == 91 ||
+        b == 93 || b == 58 || b == 59 || b == 44 || b == 43 ||
+        b == 45 || b == 42 || b == 47 || b == 37 || b == 61 ||
+        b == 33 || b == 60 || b == 62 || b == 124 || b == 38 ||
+        b == 46 || b == 94 || b == 126;
+}
+
+ਕੰਮ fmt_is_unrecognized(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 32 && b != 9 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ b == 127 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ b == 95 || b == 34 || b == 39 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ fmt_is_symbol(b) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ (b >= 33 && b <= 47) || (b >= 58 && b <= 64) ||
+        (b >= 91 && b <= 96) || (b >= 123 && b <= 126);
+}
+
+// Build line table; return 1, or 0 if a comment/literal is
+// unterminated, or -1 if the line cap is exceeded.
+ਕੰਮ fmt_prescan(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = ਲੰਬਾਈ(s);
+    ਬਦਲ count = 0;
+    ਬਦਲ start = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ b == 10 || b == 13 {
+            ਜੇ count >= 65536 { ਵਾਪਸ -1; }
+            fmt_lstart[count] = start;
+            fmt_lend[count] = i;
+            count = count + 1;
+            ਜੇ b == 13 && fmt_byte(s, i + 1) == 10 { i = i + 1; }
+            i = i + 1;
+            start = i;
+        } ਨਹੀਂਤਾਂ {
+            i = i + 1;
+        }
+    }
+    ਜੇ count >= 65536 { ਵਾਪਸ -1; }
+    fmt_lstart[count] = start;
+    fmt_lend[count] = n;
+    count = count + 1;
+    fmt_lcount[0] = count;
+    ਬਦਲ in_block = 0;
+    ਬਦਲ line = 0;
+    ਜਦਤੱਕ line < count {
+        fmt_lstartblock[line] = in_block;
+        ਬਦਲ has_code = 0;
+        ਬਦਲ has_comment = in_block;
+        ਬਦਲ j = fmt_lstart[line];
+        ਰੱਖ le = fmt_lend[line];
+        ਜਦਤੱਕ j < le {
+            ਰੱਖ b = ਬਾਈਟ(s, j);
+            ਜੇ in_block == 1 {
+                ਜੇ b == 42 && fmt_byte(s, j + 1) == 47 && j + 1 < le {
+                    in_block = 0;
+                    j = j + 2;
+                } ਨਹੀਂਤਾਂ {
+                    j = j + 1;
+                }
+            } ਨਹੀਂਤਾਂ ਜੇ b == 47 && j + 1 < le && ਬਾਈਟ(s, j + 1) == 47 {
+                has_comment = 1;
+                j = le;
+            } ਨਹੀਂਤਾਂ ਜੇ b == 47 && j + 1 < le && ਬਾਈਟ(s, j + 1) == 42 {
+                has_comment = 1;
+                in_block = 1;
+                j = j + 2;
+            } ਨਹੀਂਤਾਂ ਜੇ b == 34 || b == 39 {
+                has_code = 1;
+                ਬਦਲ closed = 0;
+                j = j + 1;
+                ਜਦਤੱਕ j < le && closed == 0 {
+                    ਰੱਖ c = ਬਾਈਟ(s, j);
+                    ਜੇ c == 92 {
+                        j = j + 2;
+                    } ਨਹੀਂਤਾਂ ਜੇ c == b {
+                        closed = 1;
+                        j = j + 1;
+                    } ਨਹੀਂਤਾਂ {
+                        j = j + 1;
+                    }
+                }
+                ਜੇ closed == 0 { ਵਾਪਸ 0; }
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ b != 32 && b != 9 { has_code = 1; }
+                j = j + 1;
+            }
+        }
+        fmt_lendblock[line] = in_block;
+        ਜੇ has_code == 0 && has_comment == 1 && le > fmt_lstart[line] {
+            fmt_lcommentonly[line] = 1;
+        } ਨਹੀਂਤਾਂ {
+            fmt_lcommentonly[line] = 0;
+        }
+        line = line + 1;
+    }
+    ਜੇ in_block == 1 { ਵਾਪਸ 0; }
+    ਵਾਪਸ 1;
+}
+
+ਕੰਮ fmt_trim_end(s: ਲਿਖਤ, line: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ te = fmt_lend[line];
+    ਜੇ fmt_lendblock[line] == 0 {
+        ਜਦਤੱਕ te > fmt_lstart[line] &&
+            (ਬਾਈਟ(s, te - 1) == 32 || ਬਾਈਟ(s, te - 1) == 9) {
+            te = te - 1;
+        }
+    }
+    ਵਾਪਸ te;
+}
+
+ਕੰਮ fmt_out(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) {
+    ਜੇ len > 0 { ਲਿਖੋ(ਟੁਕੜਾ(s, start, len)); }
+}
+
+ਕੰਮ fmt_blanks(count: ਪੂਰਨ੩੨) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < count {
+        ਲਿਖੋ("\n");
+        i = i + 1;
+    }
+}
+
+ਕੰਮ fmt_crlf_only(s: ਲਿਖਤ) {
+    ਬਦਲ n = ਲੰਬਾਈ(s);
+    ਬਦਲ start = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ b == 13 {
+            fmt_out(s, start, i - start);
+            ਲਿਖੋ("\n");
+            ਜੇ fmt_byte(s, i + 1) == 10 { i = i + 1; }
+            i = i + 1;
+            start = i;
+        } ਨਹੀਂਤਾਂ {
+            i = i + 1;
+        }
+    }
+    fmt_out(s, start, n - start);
+}
+
+ਕੰਮ fmt_slice1(s: ਲਿਖਤ) {
+    ਜੇ ਲੰਬਾਈ(s) == 0 { ਵਾਪਸ; }
+    ਬਦਲ pending = 0;
+    ਬਦਲ wrote = 0;
+    ਬਦਲ line = 0;
+    ਜਦਤੱਕ line < fmt_lcount[0] {
+        ਰੱਖ ls = fmt_lstart[line];
+        ਰੱਖ te = fmt_trim_end(s, line);
+        ਜੇ fmt_lstartblock[line] == 1 {
+            ਜੇ pending > 2 { pending = 2; }
+            fmt_blanks(pending);
+            pending = 0;
+            fmt_out(s, ls, te - ls);
+            ਲਿਖੋ("\n");
+            wrote = 1;
+        } ਨਹੀਂਤਾਂ ਜੇ te <= ls {
+            pending = pending + 1;
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ pending > 2 { pending = 2; }
+            fmt_blanks(pending);
+            pending = 0;
+            ਬਦਲ j = ls;
+            ਜਦਤੱਕ j < te && ਬਾਈਟ(s, j) == 9 {
+                ਲਿਖੋ("    ");
+                j = j + 1;
+            }
+            fmt_out(s, j, te - j);
+            ਲਿਖੋ("\n");
+            wrote = 1;
+        }
+        line = line + 1;
+    }
+    ਜੇ wrote == 0 { ਲਿਖੋ("\n"); }
+}
+
+ਕੰਮ fmt_tok_eq(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨, text: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ fmt_tlen[i] != ਲੰਬਾਈ(text) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਟੁਕੜਾ(s, fmt_tstart[i], fmt_tlen[i]) == text;
+}
+
+ਕੰਮ fmt_tok_sym(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨, text: ਲਿਖਤ) -> ਤਰਕ {
+    ਵਾਪਸ fmt_tkind[i] == 6 && fmt_tok_eq(s, i, text);
+}
+
+ਕੰਮ fmt_push(kind: ਪੂਰਨ੩੨, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ fmt_tcount[0] >= 8192 { ਵਾਪਸ ਝੂਠ; }
+    fmt_tkind[fmt_tcount[0]] = kind;
+    fmt_tstart[fmt_tcount[0]] = start;
+    fmt_tlen[fmt_tcount[0]] = len;
+    fmt_tcount[0] = fmt_tcount[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ fmt_closes_binding_type(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ unclosed = 0;
+    ਬਦਲ i = fmt_tcount[0] - 1;
+    ਜਦਤੱਕ i >= 0 {
+        ਜੇ fmt_tkind[i] != 5 {
+            ਜੇ fmt_tok_sym(s, i, ">") {
+                unclosed = unclosed - 1;
+            } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, i, ">>") {
+                unclosed = unclosed - 2;
+            } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, i, "<") {
+                unclosed = unclosed + 1;
+            } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, i, ":") {
+                ਜੇ unclosed != 1 { ਵਾਪਸ ਝੂਠ; }
+                ਬਦਲ j = i - 1;
+                ਜਦਤੱਕ j >= 0 && fmt_tkind[j] == 5 { j = j - 1; }
+                ਜੇ j < 0 || fmt_tkind[j] != 1 { ਵਾਪਸ ਝੂਠ; }
+                j = j - 1;
+                ਜਦਤੱਕ j >= 0 && fmt_tkind[j] == 5 { j = j - 1; }
+                ਜੇ j < 0 { ਵਾਪਸ ਝੂਠ; }
+                ਵਾਪਸ fmt_tok_eq(s, j, "ਰੱਖ") || fmt_tok_eq(s, j, "ਬਦਲ");
+            } ਨਹੀਂਤਾਂ ਜੇ fmt_tkind[i] == 1 || fmt_tkind[i] == 2 {
+            } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, i, ",") || fmt_tok_sym(s, i, "*") ||
+                fmt_tok_sym(s, i, "&") || fmt_tok_sym(s, i, "::") ||
+                fmt_tok_sym(s, i, "[") || fmt_tok_sym(s, i, "]") ||
+                fmt_tok_sym(s, i, ";") || fmt_tok_sym(s, i, "(") ||
+                fmt_tok_sym(s, i, ")") || fmt_tok_sym(s, i, "->") {
+            } ਨਹੀਂਤਾਂ {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        }
+        i = i - 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+// Tokenize one line. Return 1 ok, 2 ends in block comment, 0 fail.
+ਕੰਮ fmt_tokenize(s: ਲਿਖਤ, line: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    fmt_tcount[0] = 0;
+    ਬਦਲ i = fmt_lstart[line];
+    ਰੱਖ le = fmt_trim_end(s, line);
+    ਜਦਤੱਕ i < le {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ b == 32 || b == 9 {
+            i = i + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ fmt_is_unrecognized(b) {
+            ਵਾਪਸ 0;
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ start = i;
+            ਜੇ b == 47 && i + 1 < le && ਬਾਈਟ(s, i + 1) == 47 {
+                ਜੇ !fmt_push(4, start, le - start) { ਵਾਪਸ 0; }
+                i = le;
+            } ਨਹੀਂਤਾਂ ਜੇ b == 47 && i + 1 < le && ਬਾਈਟ(s, i + 1) == 42 {
+                i = i + 2;
+                ਬਦਲ closed = 0;
+                ਜਦਤੱਕ i < le && closed == 0 {
+                    ਜੇ ਬਾਈਟ(s, i) == 42 && i + 1 < le &&
+                        ਬਾਈਟ(s, i + 1) == 47 {
+                        i = i + 2;
+                        closed = 1;
+                    } ਨਹੀਂਤਾਂ {
+                        i = i + 1;
+                    }
+                }
+                ਜੇ !fmt_push(5, start, i - start) { ਵਾਪਸ 0; }
+                ਜੇ closed == 0 { ਵਾਪਸ 2; }
+            } ਨਹੀਂਤਾਂ ਜੇ b == 34 || b == 39 {
+                i = i + 1;
+                ਬਦਲ closed = 0;
+                ਜਦਤੱਕ i < le && closed == 0 {
+                    ਰੱਖ c = ਬਾਈਟ(s, i);
+                    ਜੇ c == 92 {
+                        i = i + 2;
+                    } ਨਹੀਂਤਾਂ ਜੇ c == b {
+                        i = i + 1;
+                        closed = 1;
+                    } ਨਹੀਂਤਾਂ {
+                        i = i + 1;
+                    }
+                }
+                ਜੇ closed == 0 { ਵਾਪਸ 0; }
+                ਜੇ !fmt_push(3, start, i - start) { ਵਾਪਸ 0; }
+            } ਨਹੀਂਤਾਂ ਜੇ fmt_is_digit(s, i) {
+                i = start;
+                ਬਦਲ scanning = 1;
+                ਜਦਤੱਕ scanning == 1 && i < le {
+                    ਰੱਖ c = ਬਾਈਟ(s, i);
+                    ਜੇ (c >= 48 && c <= 57) || (c >= 65 && c <= 90) ||
+                        (c >= 97 && c <= 122) || c == 95 {
+                        i = i + 1;
+                    } ਨਹੀਂਤਾਂ ਜੇ fmt_is_gdigit(s, i) {
+                        i = i + 3;
+                    } ਨਹੀਂਤਾਂ {
+                        scanning = 0;
+                    }
+                }
+                ਜੇ i < le && ਬਾਈਟ(s, i) == 46 && i + 1 < le &&
+                    fmt_is_digit(s, i + 1) {
+                    i = i + 1;
+                    scanning = 1;
+                    ਜਦਤੱਕ scanning == 1 && i < le {
+                        ਜੇ fmt_is_digit(s, i) {
+                            i = i + fmt_digit_len(s, i);
+                        } ਨਹੀਂਤਾਂ ਜੇ ਬਾਈਟ(s, i) == 95 {
+                            i = i + 1;
+                        } ਨਹੀਂਤਾਂ {
+                            scanning = 0;
+                        }
+                    }
+                    ਜੇ i < le && (ਬਾਈਟ(s, i) == 101 || ਬਾਈਟ(s, i) == 69) {
+                        ਬਦਲ j = i + 1;
+                        ਜੇ j < le && (ਬਾਈਟ(s, j) == 43 || ਬਾਈਟ(s, j) == 45) {
+                            j = j + 1;
+                        }
+                        ਜੇ j < le && fmt_is_digit(s, j) {
+                            i = j;
+                            ਜਦਤੱਕ i < le && fmt_is_digit(s, i) {
+                                i = i + fmt_digit_len(s, i);
+                            }
+                        }
+                    }
+                }
+                ਜੇ !fmt_push(2, start, i - start) { ਵਾਪਸ 0; }
+            } ਨਹੀਂਤਾਂ ਜੇ fmt_is_symbol(b) {
+                ਬਦਲ two = 0;
+                ਜੇ i + 1 < le {
+                    ਰੱਖ c = ਬਾਈਟ(s, i + 1);
+                    ਜੇ (b == 45 && c == 62) || (b == 61 && c == 61) ||
+                        (b == 33 && c == 61) || (b == 60 && c == 61) ||
+                        (b == 62 && c == 61) || (b == 60 && c == 60) ||
+                        (b == 62 && c == 62) || (b == 38 && c == 38) ||
+                        (b == 124 && c == 124) || (b == 58 && c == 58) ||
+                        (b == 61 && c == 62) {
+                        two = 1;
+                    }
+                    ਜੇ b == 62 && c == 61 && fmt_closes_binding_type(s) {
+                        two = 0;
+                    }
+                }
+                i = i + 1 + two;
+                ਜੇ !fmt_push(6, start, i - start) { ਵਾਪਸ 0; }
+            } ਨਹੀਂਤਾਂ {
+                ਬਦਲ scanning = 1;
+                ਜਦਤੱਕ scanning == 1 && i < le {
+                    ਰੱਖ c = ਬਾਈਟ(s, i);
+                    ਜੇ c == 32 || c == 9 || c == 34 || c == 39 ||
+                        fmt_is_symbol(c) || fmt_is_unrecognized(c) {
+                        scanning = 0;
+                    } ਨਹੀਂਤਾਂ {
+                        i = i + 1;
+                    }
+                }
+                ਜੇ !fmt_push(1, start, i - start) { ਵਾਪਸ 0; }
+            }
+        }
+    }
+    ਵਾਪਸ 1;
+}
+
+ਕੰਮ fmt_is_keyword(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ fmt_tok_eq(s, i, "ਵਾਪਸ") || fmt_tok_eq(s, i, "ਜੇ") ||
+        fmt_tok_eq(s, i, "ਜਦਤੱਕ") || fmt_tok_eq(s, i, "ਨਹੀਂਤਾਂ") ||
+        fmt_tok_eq(s, i, "ਮਿਲਾਨ") || fmt_tok_eq(s, i, "ਚੁਣੋ") ||
+        fmt_tok_eq(s, i, "ਰੱਖ") || fmt_tok_eq(s, i, "ਬਦਲ") ||
+        fmt_tok_eq(s, i, "ਕੰਮ") || fmt_tok_eq(s, i, "ਬਣਤਰ") ||
+        fmt_tok_eq(s, i, "ਢਾਂਚਾ") || fmt_tok_eq(s, i, "ਸੀਬਣਤਰ") ||
+        fmt_tok_eq(s, i, "ਸੀਢਾਂਚਾ") || fmt_tok_eq(s, i, "ਚੋਣ") ||
+        fmt_tok_eq(s, i, "ਚੁਣਾਅ") || fmt_tok_eq(s, i, "ਜਨਤਕ") ||
+        fmt_tok_eq(s, i, "ਮੋਡੀਊਲ") || fmt_tok_eq(s, i, "ਵਰਤ") ||
+        fmt_tok_eq(s, i, "ਬਾਹਰੀ") || fmt_tok_eq(s, i, "ਅਸੁਰੱਖਿਅਤ") ||
+        fmt_tok_eq(s, i, "ਸਫਾਈ") || fmt_tok_eq(s, i, "ਜਾਰੀ");
+}
+
+ਕੰਮ fmt_value_ending(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ fmt_tkind[i] == 1 { ਵਾਪਸ !fmt_is_keyword(s, i); }
+    ਜੇ fmt_tkind[i] == 2 || fmt_tkind[i] == 3 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ fmt_tkind[i] == 6 {
+        ਵਾਪਸ fmt_gclose[i] == 1 || fmt_tok_sym(s, i, ")") ||
+            fmt_tok_sym(s, i, "]") || fmt_tok_sym(s, i, "}");
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਕੰਮ fmt_generic_angle(s: ਲਿਖਤ, lo: ਪੂਰਨ੩੨, hi: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ i == lo { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ fmt_tkind[i - 1] != 1 || fmt_is_keyword(s, i - 1) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ depth = 1;
+    ਬਦਲ j = i + 1;
+    ਬਦਲ done = 0;
+    ਜਦਤੱਕ j < hi && done == 0 {
+        ਜੇ fmt_tkind[j] == 1 || fmt_tkind[j] == 2 {
+        } ਨਹੀਂਤਾਂ ਜੇ fmt_tkind[j] == 6 {
+            ਜੇ fmt_tok_sym(s, j, "<") {
+                depth = depth + 1;
+            } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, j, ">") {
+                depth = depth - 1;
+                ਜੇ depth == 0 { done = 1; }
+            } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, j, ">>") {
+                ਜੇ depth < 2 { ਵਾਪਸ ਝੂਠ; }
+                depth = depth - 2;
+                ਜੇ depth == 0 { done = 1; }
+            } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, j, ",") || fmt_tok_sym(s, j, "*") ||
+                fmt_tok_sym(s, j, "&") || fmt_tok_sym(s, j, "::") ||
+                fmt_tok_sym(s, j, "[") || fmt_tok_sym(s, j, "]") ||
+                fmt_tok_sym(s, j, ";") {
+            } ਨਹੀਂਤਾਂ {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        } ਨਹੀਂਤਾਂ {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ done == 0 { j = j + 1; }
+    }
+    ਜੇ depth != 0 || j == i + 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ j + 1 >= hi { ਵਾਪਸ ਸੱਚ; }
+    ਰੱਖ k = j + 1;
+    ਜੇ fmt_tkind[k] == 4 || fmt_tkind[k] == 5 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ fmt_tkind[k] != 6 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ fmt_tok_sym(s, k, "(") || fmt_tok_sym(s, k, "{") ||
+        fmt_tok_sym(s, k, "=") || fmt_tok_sym(s, k, ",") ||
+        fmt_tok_sym(s, k, ")") || fmt_tok_sym(s, k, "]") ||
+        fmt_tok_sym(s, k, ";") || fmt_tok_sym(s, k, ":") ||
+        fmt_tok_sym(s, k, "->") || fmt_tok_sym(s, k, "=>") ||
+        fmt_tok_sym(s, k, "}");
+}
+
+ਕੰਮ fmt_classify(s: ਲਿਖਤ, lo: ਪੂਰਨ੩੨, hi: ਪੂਰਨ੩੨) {
+    ਬਦਲ gdepth = 0;
+    ਬਦਲ i = lo;
+    ਜਦਤੱਕ i < hi {
+        ਬਦਲ gopen = 0;
+        ਜੇ fmt_tok_sym(s, i, "<") {
+            ਜੇ fmt_generic_angle(s, lo, hi, i) { gopen = 1; }
+            ਜੇ gdepth > 0 && i > lo && fmt_tkind[i - 1] == 1 &&
+                !fmt_is_keyword(s, i - 1) {
+                gopen = 1;
+            }
+        }
+        fmt_gopen[i] = gopen;
+        ਬਦਲ gclose = 0;
+        ਜੇ gdepth > 0 && (fmt_tok_sym(s, i, ">") || fmt_tok_sym(s, i, ">>")) {
+            gclose = 1;
+        }
+        fmt_gclose[i] = gclose;
+        ਬਦਲ bin = 0;
+        ਜੇ fmt_tok_sym(s, i, "==") || fmt_tok_sym(s, i, "!=") ||
+            fmt_tok_sym(s, i, "<=") || fmt_tok_sym(s, i, ">=") ||
+            fmt_tok_sym(s, i, "&&") || fmt_tok_sym(s, i, "||") ||
+            fmt_tok_sym(s, i, "=>") || fmt_tok_sym(s, i, "->") ||
+            fmt_tok_sym(s, i, "=") || fmt_tok_sym(s, i, "|") ||
+            fmt_tok_sym(s, i, "^") || fmt_tok_sym(s, i, "/") ||
+            fmt_tok_sym(s, i, "%") {
+            bin = 1;
+        } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, i, "<") || fmt_tok_sym(s, i, ">") ||
+            fmt_tok_sym(s, i, "<<") || fmt_tok_sym(s, i, ">>") {
+            ਜੇ gopen == 0 && gclose == 0 { bin = 1; }
+        } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, i, "+") || fmt_tok_sym(s, i, "-") ||
+            fmt_tok_sym(s, i, "*") || fmt_tok_sym(s, i, "&") {
+            ਬਦਲ k = i - 1;
+            ਜਦਤੱਕ k >= lo && fmt_tkind[k] == 5 { k = k - 1; }
+            ਜੇ k >= lo && fmt_value_ending(s, k) { bin = 1; }
+        }
+        fmt_bin[i] = bin;
+        ਬਦਲ un = 0;
+        ਜੇ fmt_tok_sym(s, i, "!") || fmt_tok_sym(s, i, "~") { un = 1; }
+        ਜੇ (fmt_tok_sym(s, i, "+") || fmt_tok_sym(s, i, "-") ||
+            fmt_tok_sym(s, i, "*") || fmt_tok_sym(s, i, "&")) && bin == 0 {
+            un = 1;
+        }
+        fmt_un[i] = un;
+        ਜੇ gopen == 1 {
+            gdepth = gdepth + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ gclose == 1 {
+            ਜੇ fmt_tok_sym(s, i, ">>") {
+                gdepth = gdepth - 2;
+            } ਨਹੀਂਤਾਂ {
+                gdepth = gdepth - 1;
+            }
+        }
+        i = i + 1;
+    }
+}
+
+ਕੰਮ fmt_space_before(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ fmt_tkind[i] == 4 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ fmt_tok_sym(s, i, ",") || fmt_tok_sym(s, i, ";") ||
+        fmt_tok_sym(s, i, ")") || fmt_tok_sym(s, i, "]") ||
+        fmt_tok_sym(s, i, ":") || fmt_tok_sym(s, i, ".") ||
+        fmt_tok_sym(s, i, "::") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ fmt_gopen[i] == 1 || fmt_gclose[i] == 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ fmt_tok_sym(s, i - 1, "(") || fmt_tok_sym(s, i - 1, "[") ||
+        fmt_tok_sym(s, i - 1, ".") || fmt_tok_sym(s, i - 1, "::") ||
+        fmt_gopen[i - 1] == 1 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ fmt_un[i - 1] == 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ fmt_tok_sym(s, i, "{") || fmt_tok_sym(s, i, "}") { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ fmt_tok_sym(s, i, "(") || fmt_tok_sym(s, i, "[") {
+        ਬਦਲ k = i - 1;
+        ਜਦਤੱਕ k >= fmt_segstart[0] && fmt_tkind[k] == 5 { k = k - 1; }
+        ਜੇ k < fmt_segstart[0] { ਵਾਪਸ ਝੂਠ; }
+        ਵਾਪਸ !fmt_value_ending(s, k);
+    }
+    ਜੇ fmt_bin[i] == 1 || fmt_bin[i - 1] == 1 { ਵਾਪਸ ਸੱਚ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Scan a line beginning inside a block comment, updating
+// fmt_depth. Return 1 if it ends in a comment, 0 if not, -1 fail.
+ਕੰਮ fmt_preserved(s: ਲਿਖਤ, line: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = fmt_lstart[line];
+    ਰੱਖ le = fmt_trim_end(s, line);
+    ਜਦਤੱਕ i < le && (ਬਾਈਟ(s, i) == 32 || ਬਾਈਟ(s, i) == 9) { i = i + 1; }
+    ਬਦਲ state = 3;
+    fmt_minbrace[0] = fmt_depth[0];
+    ਜਦਤੱਕ i < le {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ state == 3 {
+            ਜੇ b == 42 && i + 1 < le && ਬਾਈਟ(s, i + 1) == 47 {
+                state = 0;
+                i = i + 2;
+            } ਨਹੀਂਤਾਂ {
+                i = i + 1;
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ state == 1 || state == 2 {
+            ਬਦਲ quote = 34;
+            ਜੇ state == 2 { quote = 39; }
+            ਜੇ b == 92 {
+                i = i + 2;
+            } ਨਹੀਂਤਾਂ ਜੇ b == quote {
+                state = 0;
+                i = i + 1;
+            } ਨਹੀਂਤਾਂ {
+                i = i + 1;
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ b == 34 {
+            state = 1;
+            i = i + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ b == 39 {
+            state = 2;
+            i = i + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ b == 47 && i + 1 < le && ਬਾਈਟ(s, i + 1) == 47 {
+            i = le;
+        } ਨਹੀਂਤਾਂ ਜੇ b == 47 && i + 1 < le && ਬਾਈਟ(s, i + 1) == 42 {
+            state = 3;
+            i = i + 2;
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ fmt_is_unrecognized(b) { ਵਾਪਸ -1; }
+            ਜੇ b == 123 { fmt_depth[0] = fmt_depth[0] + 1; }
+            ਜੇ b == 125 { fmt_depth[0] = fmt_depth[0] - 1; }
+            ਜੇ b == 40 { fmt_depth[1] = fmt_depth[1] + 1; }
+            ਜੇ b == 41 { fmt_depth[1] = fmt_depth[1] - 1; }
+            ਜੇ b == 91 { fmt_depth[2] = fmt_depth[2] + 1; }
+            ਜੇ b == 93 { fmt_depth[2] = fmt_depth[2] - 1; }
+            i = i + 1;
+        }
+        ਜੇ fmt_depth[0] < 0 || fmt_depth[1] < 0 || fmt_depth[2] < 0 {
+            ਵਾਪਸ -1;
+        }
+        ਜੇ fmt_depth[0] < fmt_minbrace[0] { fmt_minbrace[0] = fmt_depth[0]; }
+    }
+    ਜੇ state == 1 || state == 2 { ਵਾਪਸ -1; }
+    ਜੇ state == 3 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ fmt_apply_tokens(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < fmt_tcount[0] {
+        ਜੇ fmt_tok_sym(s, i, "{") { fmt_depth[0] = fmt_depth[0] + 1; }
+        ਜੇ fmt_tok_sym(s, i, "}") { fmt_depth[0] = fmt_depth[0] - 1; }
+        ਜੇ fmt_tok_sym(s, i, "(") { fmt_depth[1] = fmt_depth[1] + 1; }
+        ਜੇ fmt_tok_sym(s, i, ")") { fmt_depth[1] = fmt_depth[1] - 1; }
+        ਜੇ fmt_tok_sym(s, i, "[") { fmt_depth[2] = fmt_depth[2] + 1; }
+        ਜੇ fmt_tok_sym(s, i, "]") { fmt_depth[2] = fmt_depth[2] - 1; }
+        ਜੇ fmt_depth[0] < 0 || fmt_depth[1] < 0 || fmt_depth[2] < 0 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ fmt_validate(s: ਲਿਖਤ) -> ਤਰਕ {
+    fmt_depth[0] = 0;
+    fmt_depth[1] = 0;
+    fmt_depth[2] = 0;
+    ਬਦਲ in_block = 0;
+    ਬਦਲ line = 0;
+    ਜਦਤੱਕ line < fmt_lcount[0] {
+        ਜੇ fmt_lstartblock[line] == 1 {
+            ਰੱਖ r = fmt_preserved(s, line);
+            ਜੇ r < 0 { ਵਾਪਸ ਝੂਠ; }
+            in_block = r;
+        } ਨਹੀਂਤਾਂ ਜੇ fmt_trim_end(s, line) > fmt_lstart[line] {
+            ਰੱਖ r = fmt_tokenize(s, line);
+            ਜੇ r == 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ !fmt_apply_tokens(s) { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ r == 2 { in_block = 1; } ਨਹੀਂਤਾਂ { in_block = 0; }
+        }
+        line = line + 1;
+    }
+    ਵਾਪਸ fmt_depth[0] == 0 && fmt_depth[1] == 0 &&
+        fmt_depth[2] == 0 && in_block == 0;
+}
+
+// First index at or after i that is not a block comment, or -1.
+ਕੰਮ fmt_skip_block(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ j = i;
+    ਜਦਤੱਕ j < fmt_tcount[0] && fmt_tkind[j] == 5 { j = j + 1; }
+    ਜੇ j >= fmt_tcount[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ j;
+}
+
+// Slice 5: struct/enum header on this line -> brace index,
+// kind in fmt_hdrkind (1 struct, 2 enum); -1 if not recognized.
+ਕੰਮ fmt_decl_header(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ kind = 0;
+    ਜੇ fmt_tok_eq(s, i, "ਬਣਤਰ") || fmt_tok_eq(s, i, "ਢਾਂਚਾ") ||
+        fmt_tok_eq(s, i, "ਸੀਬਣਤਰ") || fmt_tok_eq(s, i, "ਸੀਢਾਂਚਾ") {
+        kind = 1;
+    } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_eq(s, i, "ਚੋਣ") || fmt_tok_eq(s, i, "ਚੁਣਾਅ") {
+        kind = 2;
+    } ਨਹੀਂਤਾਂ {
+        ਵਾਪਸ -1;
+    }
+    ਰੱਖ name = fmt_skip_block(i + 1);
+    ਜੇ name < 0 || fmt_tkind[name] != 1 { ਵਾਪਸ -1; }
+    ਬਦਲ j = fmt_skip_block(name + 1);
+    ਜੇ j < 0 { ਵਾਪਸ -1; }
+    ਜੇ fmt_tok_sym(s, j, "<") {
+        ਬਦਲ depth = 0;
+        ਬਦਲ done = 0;
+        ਜਦਤੱਕ done == 0 {
+            ਜੇ j >= fmt_tcount[0] { ਵਾਪਸ -1; }
+            ਜੇ fmt_tkind[j] == 1 || fmt_tkind[j] == 2 || fmt_tkind[j] == 5 {
+            } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, j, "<") {
+                depth = depth + 1;
+            } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, j, ">") {
+                depth = depth - 1;
+            } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, j, ">>") {
+                depth = depth - 2;
+            } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, j, ",") || fmt_tok_sym(s, j, "*") ||
+                fmt_tok_sym(s, j, "&") || fmt_tok_sym(s, j, "::") ||
+                fmt_tok_sym(s, j, "[") || fmt_tok_sym(s, j, "]") ||
+                fmt_tok_sym(s, j, ";") {
+            } ਨਹੀਂਤਾਂ {
+                ਵਾਪਸ -1;
+            }
+            j = j + 1;
+            ਜੇ depth == 0 { done = 1; }
+            ਜੇ depth < 0 { ਵਾਪਸ -1; }
+        }
+        j = fmt_skip_block(j);
+        ਜੇ j < 0 { ਵਾਪਸ -1; }
+    }
+    ਜੇ fmt_tok_sym(s, j, "{") {
+        fmt_hdrkind[0] = kind;
+        ਵਾਪਸ j;
+    }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ fmt_arm_start(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ name = fmt_skip_block(i);
+    ਜੇ name < 0 || fmt_tkind[name] != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ j = fmt_skip_block(name + 1);
+    ਜੇ j < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ fmt_tok_sym(s, j, "(") {
+        ਰੱਖ binding = fmt_skip_block(j + 1);
+        ਜੇ binding < 0 || fmt_tkind[binding] != 1 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ close = fmt_skip_block(binding + 1);
+        ਜੇ close < 0 || !fmt_tok_sym(s, close, ")") { ਵਾਪਸ ਝੂਠ; }
+        j = fmt_skip_block(close + 1);
+        ਜੇ j < 0 { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਵਾਪਸ fmt_tok_sym(s, j, "=>");
+}
+
+ਕੰਮ fmt_match_header(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ paren = 0;
+    ਬਦਲ bracket = 0;
+    ਬਦਲ brace = 0;
+    ਬਦਲ j = i + 1;
+    ਜਦਤੱਕ j < fmt_tcount[0] {
+        ਜੇ fmt_tok_sym(s, j, "(") {
+            paren = paren + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, j, ")") {
+            paren = paren - 1;
+        } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, j, "[") {
+            bracket = bracket + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, j, "]") {
+            bracket = bracket - 1;
+        } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, j, "{") && paren == 0 &&
+            bracket == 0 && brace == 0 {
+            ਰੱਖ next = fmt_skip_block(j + 1);
+            ਜੇ next < 0 { ਵਾਪਸ j; }
+            ਜੇ fmt_tok_sym(s, next, "}") { ਵਾਪਸ j; }
+            ਜੇ fmt_arm_start(s, next) { ਵਾਪਸ j; }
+            brace = brace + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, j, "{") {
+            brace = brace + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, j, "}") {
+            ਜੇ brace == 0 { ਵਾਪਸ -1; }
+            brace = brace - 1;
+        } ਨਹੀਂਤਾਂ ਜੇ fmt_tok_sym(s, j, ";") && paren == 0 &&
+            bracket == 0 && brace == 0 {
+            ਵਾਪਸ -1;
+        }
+        ਜੇ paren < 0 || bracket < 0 { ਵਾਪਸ -1; }
+        j = j + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ fmt_decl_item_start(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ name = fmt_skip_block(i);
+    ਜੇ name < 0 || fmt_tkind[name] != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ next = fmt_skip_block(name + 1);
+    ਜੇ kind == 1 {
+        ਵਾਪਸ next >= 0 && fmt_tok_sym(s, next, ":");
+    }
+    ਜੇ next < 0 { ਵਾਪਸ ਸੱਚ; }
+    ਵਾਪਸ fmt_tok_sym(s, next, "(") || fmt_tok_sym(s, next, ",") ||
+        fmt_tok_sym(s, next, "}");
+}
+
+ਕੰਮ fmt_stmt_start(s: ਲਿਖਤ, j: ਪੂਰਨ੩੨, with_close: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ fmt_tkind[j] == 1 || fmt_tkind[j] == 2 || fmt_tkind[j] == 3 {
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ fmt_tkind[j] != 6 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ fmt_tok_sym(s, j, "{") || fmt_tok_sym(s, j, "-") ||
+        fmt_tok_sym(s, j, "*") || fmt_tok_sym(s, j, "&") ||
+        fmt_tok_sym(s, j, "!") || fmt_tok_sym(s, j, "~") ||
+        fmt_tok_sym(s, j, "(") || fmt_tok_sym(s, j, "[") {
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਵਾਪਸ with_close == 1 && fmt_tok_sym(s, j, "}");
+}
+
+// Slice 4 (+6 attachment): split after token i?
+ਕੰਮ fmt_splits_after(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨, paren: ਪੂਰਨ੩੨,
+    bracket: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ paren != 0 || bracket != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ fmt_tkind[i] == 5 {
+        ਜੇ !fmt_tok_sym(s, i + 1, "}") { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ k = i - 1;
+        ਜਦਤੱਕ k >= 0 && fmt_tkind[k] == 5 { k = k - 1; }
+        ਵਾਪਸ k >= 0 && fmt_tok_sym(s, k, ";");
+    }
+    ਜੇ fmt_tok_sym(s, i, ";") {
+        ਜੇ fmt_tkind[i + 1] == 5 {
+            ਰੱਖ j = fmt_skip_block(i + 1);
+            ਜੇ j < 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ fmt_tkind[j] == 4 { ਵਾਪਸ ਝੂਠ; }
+            ਵਾਪਸ fmt_stmt_start(s, j, 0);
+        }
+        ਜੇ fmt_tkind[i + 1] == 4 { ਵਾਪਸ ਝੂਠ; }
+        ਵਾਪਸ fmt_stmt_start(s, i + 1, 1);
+    }
+    ਜੇ fmt_tok_sym(s, i, "}") {
+        ਰੱਖ j = fmt_skip_block(i + 1);
+        ਜੇ j < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ fmt_tkind[j] == 1 { ਵਾਪਸ !fmt_tok_eq(s, j, "ਨਹੀਂਤਾਂ"); }
+        ਵਾਪਸ fmt_tkind[j] == 2 || fmt_tkind[j] == 3;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+// Slice 5 (+6): split after token i for item canonicalization?
+ਕੰਮ fmt_splits_after_item(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨, opened: ਪੂਰਨ੩੨,
+    brace: ਪੂਰਨ੩੨, paren: ਪੂਰਨ੩੨, bracket: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ paren != 0 || bracket != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ fmt_tok_sym(s, i, "{") {
+        ਜੇ opened == 1 || opened == 2 {
+            ਵਾਪਸ fmt_decl_item_start(s, i + 1, opened);
+        }
+        ਜੇ opened == 3 { ਵਾਪਸ fmt_arm_start(s, i + 1); }
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ fmt_tok_sym(s, i, ",") {
+        ਜੇ fmt_ctxcount[0] == 0 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ top = fmt_ctxcount[0] - 1;
+        ਜੇ fmt_ctxkind[top] != 1 && fmt_ctxkind[top] != 2 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ fmt_ctxdepth[top] != brace { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ fmt_tkind[i + 1] == 4 { ਵਾਪਸ ਝੂਠ; }
+        ਵਾਪਸ fmt_decl_item_start(s, i + 1, fmt_ctxkind[top]) ||
+            fmt_tok_sym(s, i + 1, "}");
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਕੰਮ fmt_render(s: ਲਿਖਤ) {
+    fmt_depth[0] = 0;
+    fmt_depth[1] = 0;
+    fmt_depth[2] = 0;
+    fmt_ctxcount[0] = 0;
+    ਬਦਲ pending = 0;
+    ਬਦਲ prev = 0;
+    ਬਦਲ prev_comment = 0;
+    ਬਦਲ line = 0;
+    ਜਦਤੱਕ line < fmt_lcount[0] {
+        ਰੱਖ ls = fmt_lstart[line];
+        ਰੱਖ te = fmt_trim_end(s, line);
+        ਜੇ fmt_lstartblock[line] == 1 {
+            ਜੇ prev == 1 {
+                ਬਦਲ cap = 2;
+                ਜੇ prev_comment == 1 || fmt_lcommentonly[line] == 1 { cap = 1; }
+                ਜੇ pending > cap { pending = cap; }
+                fmt_blanks(pending);
+            }
+            pending = 0;
+            ਰੱਖ r = fmt_preserved(s, line);
+            ਬਦਲ keep = 0;
+            ਬਦਲ c = 0;
+            ਜਦਤੱਕ c < fmt_ctxcount[0] {
+                ਜੇ fmt_ctxdepth[c] <= fmt_minbrace[0] {
+                    fmt_ctxkind[keep] = fmt_ctxkind[c];
+                    fmt_ctxdepth[keep] = fmt_ctxdepth[c];
+                    keep = keep + 1;
+                }
+                c = c + 1;
+            }
+            fmt_ctxcount[0] = keep;
+            fmt_out(s, ls, te - ls);
+            ਲਿਖੋ("\n");
+            prev = 1;
+            prev_comment = fmt_lcommentonly[line];
+        } ਨਹੀਂਤਾਂ ਜੇ te <= ls {
+            pending = pending + 1;
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ prev == 1 {
+                ਬਦਲ cap = 2;
+                ਜੇ prev_comment == 1 || fmt_lcommentonly[line] == 1 { cap = 1; }
+                ਜੇ pending > cap { pending = cap; }
+                fmt_blanks(pending);
+            }
+            pending = 0;
+            ਰੱਖ r = fmt_tokenize(s, line);
+            ਬਦਲ segcount = 1;
+            fmt_segstart[0] = 0;
+            fmt_segdepth[0] = fmt_depth[0];
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < fmt_tcount[0] {
+                fmt_pending[i] = 0;
+                i = i + 1;
+            }
+            i = 0;
+            ਜਦਤੱਕ i < fmt_tcount[0] {
+                ਰੱਖ brace_before = fmt_depth[0];
+                ਜੇ fmt_tkind[i] == 1 && fmt_depth[1] == 0 &&
+                    fmt_depth[2] == 0 {
+                    ਜੇ fmt_depth[0] == 0 {
+                        ਰੱਖ brace = fmt_decl_header(s, i);
+                        ਜੇ brace >= 0 {
+                            ਬਦਲ k = i - 1;
+                            ਜਦਤੱਕ k >= 0 && fmt_tkind[k] == 5 { k = k - 1; }
+                            ਜੇ k < 0 || fmt_tok_sym(s, k, "}") ||
+                                fmt_tok_sym(s, k, ";") {
+                                fmt_pending[brace] = fmt_hdrkind[0];
+                            }
+                        }
+                    }
+                    ਜੇ fmt_tok_eq(s, i, "ਮਿਲਾਨ") || fmt_tok_eq(s, i, "ਚੁਣੋ") {
+                        ਬਦਲ in_decl = 0;
+                        ਜੇ fmt_ctxcount[0] > 0 &&
+                            fmt_ctxkind[fmt_ctxcount[0] - 1] != 3 {
+                            in_decl = 1;
+                        }
+                        ਬਦਲ k = i - 1;
+                        ਜਦਤੱਕ k >= 0 && fmt_tkind[k] == 5 { k = k - 1; }
+                        ਬਦਲ field_name = 0;
+                        ਜੇ k >= 0 && (fmt_tok_sym(s, k, ".") ||
+                            fmt_tok_sym(s, k, "::")) {
+                            field_name = 1;
+                        }
+                        ਜੇ in_decl == 0 && field_name == 0 {
+                            ਰੱਖ brace = fmt_match_header(s, i);
+                            ਜੇ brace >= 0 { fmt_pending[brace] = 3; }
+                        }
+                    }
+                }
+                ਜੇ fmt_tok_sym(s, i, "}") && i > 0 &&
+                    !fmt_tok_sym(s, i - 1, "{") &&
+                    fmt_ctxcount[0] > 0 &&
+                    fmt_ctxdepth[fmt_ctxcount[0] - 1] == brace_before &&
+                    fmt_segstart[segcount - 1] != i {
+                    fmt_segstart[segcount] = i;
+                    fmt_segdepth[segcount] = brace_before;
+                    segcount = segcount + 1;
+                }
+                ਜੇ fmt_tok_sym(s, i, "{") { fmt_depth[0] = fmt_depth[0] + 1; }
+                ਜੇ fmt_tok_sym(s, i, "}") { fmt_depth[0] = fmt_depth[0] - 1; }
+                ਜੇ fmt_tok_sym(s, i, "(") { fmt_depth[1] = fmt_depth[1] + 1; }
+                ਜੇ fmt_tok_sym(s, i, ")") { fmt_depth[1] = fmt_depth[1] - 1; }
+                ਜੇ fmt_tok_sym(s, i, "[") { fmt_depth[2] = fmt_depth[2] + 1; }
+                ਜੇ fmt_tok_sym(s, i, "]") { fmt_depth[2] = fmt_depth[2] - 1; }
+                ਜੇ fmt_tok_sym(s, i, "}") && fmt_ctxcount[0] > 0 &&
+                    fmt_ctxdepth[fmt_ctxcount[0] - 1] == brace_before {
+                    fmt_ctxcount[0] = fmt_ctxcount[0] - 1;
+                }
+                ਬਦਲ opened = 0;
+                ਜੇ fmt_tok_sym(s, i, "{") { opened = fmt_pending[i]; }
+                ਜੇ opened != 0 && fmt_ctxcount[0] < 1024 {
+                    fmt_ctxkind[fmt_ctxcount[0]] = opened;
+                    fmt_ctxdepth[fmt_ctxcount[0]] = fmt_depth[0];
+                    fmt_ctxcount[0] = fmt_ctxcount[0] + 1;
+                }
+                ਜੇ i + 1 < fmt_tcount[0] &&
+                    (fmt_splits_after(s, i, fmt_depth[1], fmt_depth[2]) ||
+                    fmt_splits_after_item(s, i, opened, fmt_depth[0],
+                        fmt_depth[1], fmt_depth[2])) {
+                    fmt_segstart[segcount] = i + 1;
+                    fmt_segdepth[segcount] = fmt_depth[0];
+                    segcount = segcount + 1;
+                }
+                i = i + 1;
+            }
+            ਬਦਲ seg = 0;
+            ਜਦਤੱਕ seg < segcount {
+                ਰੱਖ start = fmt_segstart[seg];
+                ਬਦਲ end = fmt_tcount[0];
+                ਜੇ seg + 1 < segcount { end = fmt_segstart[seg + 1]; }
+                ਬਦਲ closes = 0;
+                ਬਦਲ k = start;
+                ਬਦਲ scanning = 1;
+                ਜਦਤੱਕ scanning == 1 && k < end {
+                    ਜੇ fmt_tok_sym(s, k, "}") {
+                        closes = closes + 1;
+                        k = k + 1;
+                    } ਨਹੀਂਤਾਂ ਜੇ fmt_tkind[k] == 5 {
+                        k = k + 1;
+                    } ਨਹੀਂਤਾਂ {
+                        scanning = 0;
+                    }
+                }
+                ਬਦਲ indent = fmt_segdepth[seg] - closes;
+                ਬਦਲ d = 0;
+                ਜਦਤੱਕ d < indent {
+                    ਲਿਖੋ("    ");
+                    d = d + 1;
+                }
+                fmt_segstart[0] = start;
+                fmt_classify(s, start, end);
+                ਬਦਲ j = start;
+                ਜਦਤੱਕ j < end {
+                    ਜੇ j > start && fmt_space_before(s, j) { ਲਿਖੋ(" "); }
+                    fmt_out(s, fmt_tstart[j], fmt_tlen[j]);
+                    j = j + 1;
+                }
+                ਲਿਖੋ("\n");
+                seg = seg + 1;
+            }
+            prev = 1;
+            prev_comment = fmt_lcommentonly[line];
+        }
+        line = line + 1;
+    }
+}
+
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 2 {
+        ਲਿਖੋ("usage: nirmal-fmt INPUT\n");
+        ਵਾਪਸ 2;
+    }
+    ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(1));
+    ਜੇ ਲੰਬਾਈ(s) == 0 { ਵਾਪਸ 0; }
+    ਰੱਖ scan = fmt_prescan(s);
+    ਜੇ scan == 0 {
+        fmt_crlf_only(s);
+        ਵਾਪਸ 0;
+    }
+    ਜੇ scan < 0 {
+        // Over the line cap: slice 1 needs the line table too,
+        // so fall back to newline conversion only.
+        fmt_crlf_only(s);
+        ਵਾਪਸ 0;
+    }
+    ਬਦਲ any = 0;
+    ਬਦਲ line = 0;
+    ਜਦਤੱਕ line < fmt_lcount[0] {
+        ਜੇ fmt_trim_end(s, line) > fmt_lstart[line] { any = 1; }
+        line = line + 1;
+    }
+    ਜੇ any == 0 || !fmt_validate(s) {
+        fmt_slice1(s);
+        ਵਾਪਸ 0;
+    }
+    fmt_render(s);
+    ਵਾਪਸ 0;
+}
