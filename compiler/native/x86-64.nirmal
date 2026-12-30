@@ -145,6 +145,46 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ eax_cache_wide: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ xmm_cache_offset: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ xmm_cache_wide: [ਤਰਕ; 1];
+// Compare-and-branch fusion: an i32/i64 icmp whose only use is the
+// immediately following conditional branch is not materialized with
+// SETCC/MOVZX/store; the CPU flags from the CMP feed the branch jump
+// directly. pending_cmp_slot is that icmp's result slot, or -1. The
+// left operand and constant bound of a fused unsigned guard
+// (icmp uge index,bound; br trap,fallthrough) are remembered so a
+// following getelementptr on the same index with length <= bound can
+// skip its duplicate bounds trap: the fallthrough already proved
+// index < bound unsigned. Any intervening instruction or branch
+// clears the guard, so it only ever covers the next instruction.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_cmp_slot: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_cmp_code: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_cmp_left: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_cmp_bound: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_cmp_in_eax: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_index_slot: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_bound_value: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ branch_true_jump: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ branch_false_jump: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ branch_fused: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ branch_guard_left: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ branch_guard_bound: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ branch_guard_in_eax: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ next_line_at: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ next_line_end: [ਪੂਰਨ੩੨; 1];
+// Never-taken constant branches emit a NOP sled whose displacement
+// patch must be ignored; the sled sites are recorded here.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ nop_sites: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ nop_count: [ਪੂਰਨ੩੨; 1];
+// Per-function temp use counts and dead-definition marks, indexed by
+// the base36 temp number, for fusion (exactly one use) and for
+// eliminating pure instructions whose result is never used.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ temp_use_count: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ temp_dead_def: [ਤਰਕ; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ temp_live_def: [ਤਰਕ; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ temp_touched: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ temp_touched_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ scan_line_starts: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ scan_ok: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ token_end: [ਪੂਰਨ੩੨; 1];
 
 ਕੰਮ begins(line: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਤਰਕ {
     ਵਾਪਸ ਟੁਕੜਾ(line, 0, ਲੰਬਾਈ(prefix)) == prefix;
@@ -842,6 +882,304 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
+// Materialize a deferred icmp result. Only called where the CMP
+// flags are still live (before any other emitted instruction), as a
+// safety net; the normal path consumes the flags in the branch.
+ਕੰਮ materialize_pending() {
+    ਜੇ pending_cmp_slot[0] < 0 { ਵਾਪਸ; }
+    ਰੱਖ slot = pending_cmp_slot[0];
+    pending_cmp_slot[0] = -1;
+    pending_cmp_left[0] = -1;
+    emit(15, 1);
+    emit(ਜਾਂਚਬਦਲੀ(pending_cmp_code[0]), 1); // setcc al
+    emit(192, 1);
+    emit(12629519, 3); // movzx eax,al
+    store_eax(slot);
+}
+
+// Emit a rel32 jump for a condition byte: a jcc opcode, 233 for an
+// unconditional jump, or 256 for a never-taken branch (NOP sled).
+// Returns the displacement site for patch_displacement.
+ਕੰਮ emit_patch_jump(condition: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ condition == 256 {
+        emit(1142886246, 6); // 66 0f 1f 44 00 00: six-byte nop
+        ਰੱਖ site = code_length[0] - 4;
+        ਜੇ nop_count[0] >= 8192 { bad_output[0] = ਸੱਚ; ਵਾਪਸ site; }
+        nop_sites[nop_count[0]] = site;
+        nop_count[0] = nop_count[0] + 1;
+        ਵਾਪਸ site;
+    }
+    ਜੇ condition == 233 {
+        emit(144, 1); // nop, to keep the six-byte jump shape
+        emit(233, 1); // jmp rel32
+    } ਨਹੀਂਤਾਂ {
+        emit(15, 1);
+        emit(ਜਾਂਚਬਦਲੀ(condition), 1); // jcc rel32
+    }
+    ਰੱਖ site = code_length[0];
+    emit(0, 4);
+    ਵਾਪਸ site;
+}
+
+// Resolve a branch operand to jump-if-true / jump-if-false condition
+// bytes in branch_true_jump / branch_false_jump. A constant operand
+// becomes an unconditional or never-taken jump; a deferred icmp
+// feeds its CMP flags straight to the jump; anything else keeps the
+// materialized Boolean test. branch_fused records the first two
+// cases, where EAX does not hold the Boolean value.
+ਕੰਮ emit_branch_condition(operand: ਲਿਖਤ) -> ਤਰਕ {
+    branch_fused[0] = ਝੂਠ;
+    branch_guard_left[0] = -1;
+    branch_guard_bound[0] = -1;
+    branch_guard_in_eax[0] = ਝੂਠ;
+    guard_index_slot[0] = -1;
+    ਜੇ operand == "false" || operand == "0" {
+        materialize_pending();
+        branch_fused[0] = ਸੱਚ;
+        branch_true_jump[0] = 256;
+        branch_false_jump[0] = 233;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ operand == "true" || operand == "1" {
+        materialize_pending();
+        branch_fused[0] = ਸੱਚ;
+        branch_true_jump[0] = 233;
+        branch_false_jump[0] = 256;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ pending_cmp_slot[0] >= 0 && begins(operand, "%t") &&
+        slot_id(operand, 116) == pending_cmp_slot[0] {
+        branch_fused[0] = ਸੱਚ;
+        branch_true_jump[0] = pending_cmp_code[0] - 16;
+        branch_false_jump[0] = (pending_cmp_code[0] ^ 1) - 16;
+        ਰੱਖ left = pending_cmp_left[0];
+        branch_guard_left[0] = left;
+        ਰੱਖ bound = pending_cmp_bound[0];
+        branch_guard_bound[0] = bound;
+        ਰੱਖ in_eax = pending_cmp_in_eax[0];
+        branch_guard_in_eax[0] = in_eax;
+        pending_cmp_slot[0] = -1;
+        pending_cmp_left[0] = -1;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    materialize_pending();
+    ਜੇ !emit_boolean(operand) { ਵਾਪਸ ਝੂਠ; }
+    emit(49285, 2); // test eax,eax
+    branch_true_jump[0] = 133; // jne
+    branch_false_jump[0] = 132; // je
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// The slot kind of a pure instruction with no trap and no side
+// effect, or -1. Dead pure instructions are not emitted at all.
+ਕੰਮ pure_rhs_kind(rhs: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ begins(rhs, "icmp ") {
+        ਰੱਖ split = find_byte(rhs, 5, 32);
+        ਜੇ ਟੁਕੜਾ(rhs, split, 5) == " i32 " ||
+            ਟੁਕੜਾ(rhs, split, 5) == " i64 " { ਵਾਪਸ 4; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ begins(rhs, "load i32,ptr %v") || begins(rhs, "load i32,ptr @g") {
+        ਵਾਪਸ 3;
+    }
+    ਜੇ begins(rhs, "load i64,ptr %v") || begins(rhs, "load i64,ptr @g") {
+        ਵਾਪਸ 8;
+    }
+    ਜੇ begins(rhs, "load i1,ptr %v") || begins(rhs, "load i1,ptr @g") {
+        ਵਾਪਸ 4;
+    }
+    ਜੇ begins(rhs, "load i8,ptr %v") || begins(rhs, "load i8,ptr @g") {
+        ਵਾਪਸ 25;
+    }
+    ਜੇ begins(rhs, "add i32 ") || begins(rhs, "sub i32 ") ||
+        begins(rhs, "mul i32 ") || begins(rhs, "and i32 ") ||
+        begins(rhs, "or i32 ") || begins(rhs, "xor i32 ") { ਵਾਪਸ 3; }
+    ਜੇ begins(rhs, "add i64 ") || begins(rhs, "sub i64 ") ||
+        begins(rhs, "mul i64 ") || begins(rhs, "and i64 ") ||
+        begins(rhs, "or i64 ") || begins(rhs, "xor i64 ") { ਵਾਪਸ 8; }
+    ਜੇ begins(rhs, "select i1 ") { ਵਾਪਸ 3; }
+    ਜੇ begins(rhs, "zext i8 ") || begins(rhs, "sext i32 ") ||
+        begins(rhs, "trunc i64 ") {
+        ਜੇ ਟੁਕੜਾ(rhs, ਲੰਬਾਈ(rhs) - 7, 7) == " to i64" { ਵਾਪਸ 8; }
+        ਜੇ ਟੁਕੜਾ(rhs, ਲੰਬਾਈ(rhs) - 7, 7) == " to i32" { ਵਾਪਸ 3; }
+        ਜੇ ਟੁਕੜਾ(rhs, ਲੰਬਾਈ(rhs) - 6, 6) == " to i8" { ਵਾਪਸ 25; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ begins(rhs, "trunc i32 ") &&
+        ਟੁਕੜਾ(rhs, ਲੰਬਾਈ(rhs) - 6, 6) == " to i8" { ਵਾਪਸ 25; }
+    ਵਾਪਸ -1;
+}
+
+// Parse a %t<base36> token at ir[at] (at points at '%'). Returns the
+// temp index, or -1 when it is not a short temp token; token_end[0]
+// receives the offset just past the token either way.
+ਕੰਮ temp_token_at(ir: ਲਿਖਤ, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    token_end[0] = at + 1;
+    ਜੇ at + 2 >= ਲੰਬਾਈ(ir) || ਬਾਈਟ(ir, at + 1) != 116 { ਵਾਪਸ -1; }
+    ਬਦਲ index = 0;
+    ਬਦਲ digits = 0;
+    ਬਦਲ pos = at + 2;
+    ਬਦਲ scanning = ਸੱਚ;
+    ਜਦਤੱਕ scanning && pos < ਲੰਬਾਈ(ir) {
+        ਬਦਲ digit = ਬਾਈਟ(ir, pos);
+        ਜੇ digit >= 48 && digit <= 57 { digit = digit - 48; }
+        ਨਹੀਂਤਾਂ ਜੇ digit >= 97 && digit <= 122 { digit = digit - 87; }
+        ਨਹੀਂਤਾਂ { scanning = ਝੂਠ; }
+        ਜੇ scanning {
+            index = index * 36 + digit;
+            digits = digits + 1;
+            pos = pos + 1;
+            ਜੇ digits > 4 { scanning = ਝੂਠ; }
+        }
+    }
+    token_end[0] = pos;
+    ਜੇ digits == 0 || digits > 4 || index >= 65536 { ਵਾਪਸ -1; }
+    // A longer name merely starting with a temp-like prefix is not a
+    // temp use; a following name byte means this token continues.
+    ਜੇ pos < ਲੰਬਾਈ(ir) {
+        ਰੱਖ next = ਬਾਈਟ(ir, pos);
+        ਜੇ (next >= 48 && next <= 57) || (next >= 97 && next <= 122) ||
+            next == 95 { ਵਾਪਸ -1; }
+    }
+    ਵਾਪਸ index;
+}
+
+// One forward pass over a function body counts temp occurrences and
+// records line starts; one reverse pass marks live temps and dead
+// pure definitions. Text literals containing temp-like tokens only
+// ever overcount, which disables fusion or elimination, never the
+// reverse.
+ਕੰਮ scan_temp_uses(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨) {
+    ਬਦਲ clear = 0;
+    ਜਦਤੱਕ clear < temp_touched_count[0] {
+        ਰੱਖ index = temp_touched[clear];
+        temp_use_count[index] = 0;
+        temp_dead_def[index] = ਝੂਠ;
+        temp_live_def[index] = ਝੂਠ;
+        clear = clear + 1;
+    }
+    temp_touched_count[0] = 0;
+    scan_ok[0] = ਸੱਚ;
+    ਬਦਲ lines = 0;
+    ਬਦਲ at = start;
+    ਬਦਲ body_end = ਲੰਬਾਈ(ir);
+    ਬਦਲ scanning = ਸੱਚ;
+    ਜਦਤੱਕ scanning && at < ਲੰਬਾਈ(ir) {
+        ਰੱਖ end = find_byte(ir, at, 10);
+        ਜੇ ਟੁਕੜਾ(ir, at, end - at) == "}" {
+            body_end = at;
+            scanning = ਝੂਠ;
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ lines >= 65536 { scan_ok[0] = ਝੂਠ; scanning = ਝੂਠ; }
+            ਨਹੀਂਤਾਂ {
+                scan_line_starts[lines] = at;
+                lines = lines + 1;
+                at = end + 1;
+            }
+        }
+    }
+    at = start;
+    ਜਦਤੱਕ at < body_end {
+        ਜੇ ਬਾਈਟ(ir, at) == 37 {
+            ਰੱਖ index = temp_token_at(ir, at);
+            ਜੇ index >= 0 {
+                ਜੇ temp_use_count[index] == 0 {
+                    temp_touched[temp_touched_count[0]] = index;
+                    temp_touched_count[0] = temp_touched_count[0] + 1;
+                    temp_dead_def[index] = ਝੂਠ;
+                    temp_live_def[index] = ਝੂਠ;
+                }
+                temp_use_count[index] = temp_use_count[index] + 1;
+                at = token_end[0];
+            } ਨਹੀਂਤਾਂ { at = at + 1; }
+        } ਨਹੀਂਤਾਂ { at = at + 1; }
+    }
+    ਜੇ !scan_ok[0] { ਵਾਪਸ; }
+    ਬਦਲ line_at = lines;
+    ਜਦਤੱਕ line_at > 0 {
+        line_at = line_at - 1;
+        ਰੱਖ start_at = scan_line_starts[line_at];
+        ਰੱਖ end = find_byte(ir, start_at, 10);
+        ਬਦਲ code_at = start_at;
+        ਜਦਤੱਕ code_at < end && ਬਾਈਟ(ir, code_at) == 32 {
+            code_at = code_at + 1;
+        }
+        ਬਦਲ operand_at = start_at;
+        ਬਦਲ dead = ਝੂਠ;
+        ਜੇ ਟੁਕੜਾ(ir, code_at, 2) == "%t" {
+            ਰੱਖ equal = find_byte(ir, code_at, 61);
+            ਜੇ equal < end {
+                ਰੱਖ name = ਟੁਕੜਾ(ir, code_at, equal - code_at);
+                ਰੱਖ index = base36_id(name, 2, ਲੰਬਾਈ(name));
+                ਰੱਖ rhs = ਟੁਕੜਾ(ir, equal + 1, end - equal - 1);
+                ਜੇ index >= 0 && index < 65536 &&
+                    pure_rhs_kind(rhs) >= 0 && !temp_live_def[index] {
+                    temp_dead_def[index] = ਸੱਚ;
+                    dead = ਸੱਚ;
+                }
+                operand_at = equal + 1;
+            }
+        }
+        ਜੇ !dead {
+            ਬਦਲ pos = operand_at;
+            ਜਦਤੱਕ pos < end {
+                ਜੇ ਬਾਈਟ(ir, pos) == 37 {
+                    ਰੱਖ index = temp_token_at(ir, pos);
+                    ਜੇ index >= 0 {
+                        temp_live_def[index] = ਸੱਚ;
+                        pos = token_end[0];
+                    } ਨਹੀਂਤਾਂ { pos = pos + 1; }
+                } ਨਹੀਂਤਾਂ { pos = pos + 1; }
+            }
+        }
+    }
+}
+
+// The kind of a dead pure definition, or -1 when it must be emitted.
+ਕੰਮ dead_pure_kind(name: ਲਿਖਤ, rhs: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ !scan_ok[0] || !begins(name, "%t") { ਵਾਪਸ -1; }
+    ਰੱਖ temp_index = base36_id(name, 2, ਲੰਬਾਈ(name));
+    ਜੇ temp_index < 0 || temp_index >= 65536 ||
+        !temp_dead_def[temp_index] { ਵਾਪਸ -1; }
+    ਵਾਪਸ pure_rhs_kind(rhs);
+}
+
+// Defer an icmp result whose only use is the branch on the next
+// line. Returns true when the result slot was reserved and the CMP
+// flags are pending for that branch.
+ਕੰਮ try_defer_cmp(name: ਲਿਖਤ, ir: ਲਿਖਤ, next_at: ਪੂਰਨ੩੨,
+                   next_end: ਪੂਰਨ੩੨, result: ਪੂਰਨ੩੨, condition: ਪੂਰਨ੬੪,
+                   rhs: ਲਿਖਤ, split: ਪੂਰਨ੩੨, wide: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ !scan_ok[0] || !begins(name, "%t") || next_at < 0 ||
+        next_at >= ਲੰਬਾਈ(ir) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ temp_index = base36_id(name, 2, ਲੰਬਾਈ(name));
+    ਰੱਖ next_line = ਟੁਕੜਾ(ir, next_at, next_end - next_at);
+    ਜੇ temp_index < 0 || temp_index >= 65536 ||
+        temp_use_count[temp_index] != 2 ||
+        !begins(next_line, "br i1 ") ||
+        ਟੁਕੜਾ(next_line, 6, ਲੰਬਾਈ(name)) != name ||
+        ਬਾਈਟ(next_line, 6 + ਲੰਬਾਈ(name)) != 44 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !reserve_slot(result, 4) { ਵਾਪਸ ਝੂਠ; }
+    pending_cmp_slot[0] = result;
+    pending_cmp_code[0] = ਜਾਂਚਬਦਲੀ(condition);
+    pending_cmp_left[0] = -1;
+    pending_cmp_bound[0] = -1;
+    pending_cmp_in_eax[0] = ਝੂਠ;
+    ਜੇ ਟੁਕੜਾ(rhs, 5, split - 5) == "uge" && !wide {
+        ਰੱਖ comma = find_byte(rhs, split + 5, 44);
+        ਰੱਖ left = ਟੁਕੜਾ(rhs, split + 5, comma - split - 5);
+        ਰੱਖ right = ਟੁਕੜਾ(rhs, comma + 1, ਲੰਬਾਈ(rhs) - comma - 1);
+        ਜੇ begins(left, "%t") && parse_integer_constant(right, ਝੂਠ) {
+            pending_cmp_left[0] = slot_id(left, 116);
+            ਰੱਖ bound = const_value[0];
+            pending_cmp_bound[0] = bound;
+            ਰੱਖ in_eax = imm_applied[0];
+            pending_cmp_in_eax[0] = in_eax;
+        }
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
 ਕੰਮ emit_division(remainder: ਤਰਕ) -> ਤਰਕ {
     // ECX holds the dividend and EAX the divisor. Preserve the language
     // trap for an invalid divisor even without an explicit IR guard.
@@ -1436,7 +1774,7 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-ਕੰਮ emit_storage_index(rhs: ਲਿਖਤ, result: ਪੂਰਨ੩੨) -> ਤਰਕ {
+ਕੰਮ emit_storage_index(rhs: ਲਿਖਤ, result: ਪੂਰਨ੩੨, proof_indent: ਤਰਕ) -> ਤਰਕ {
     ਬਦਲ start = 22;
     ਬਦਲ kind = 11;
     ਬਦਲ width = 4;
@@ -1460,11 +1798,26 @@
         slot_offset[result] = storage_offset[id] + known * width;
         ਵਾਪਸ ਸੱਚ;
     } ਨਹੀਂਤਾਂ {
+        ਰੱਖ guard_slot = guard_index_slot[0];
+        ਰੱਖ guard_bound = guard_bound_value[0];
+        guard_index_slot[0] = -1;
         ਜੇ !emit_operand(index) { ਵਾਪਸ ਝੂਠ; }
-        emit(61, 1); // cmp eax,element-count
-        emit(ਜਾਂਚਬਦਲੀ(storage_length[id]), 4);
-        // Unsigned comparison also traps negative signed indices.
-        ਜੇ !emit_trap_jump(33551) { ਵਾਪਸ ਝੂਠ; }
+        // The emitter indents a getelementptr whose index it proved
+        // in range; a fused unsigned guard on the same index with a
+        // bound covering this length proves it here instead. Either
+        // way the duplicate bounds trap is skipped.
+        ਬਦਲ proven = proof_indent;
+        ਰੱਖ length64: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(storage_length[id]);
+        ਜੇ guard_slot >= 0 && begins(index, "%t") &&
+            slot_id(index, 116) == guard_slot && length64 <= guard_bound {
+            proven = ਸੱਚ;
+        }
+        ਜੇ !proven {
+            emit(61, 1); // cmp eax,element-count
+            emit(ਜਾਂਚਬਦਲੀ(storage_length[id]), 4);
+            // Unsigned comparison also traps negative signed indices.
+            ਜੇ !emit_trap_jump(33551) { ਵਾਪਸ ਝੂਠ; }
+        }
         emit(1412424, 3); // lea rdx,[rip+disp32]
         ਜੇ !emit_storage_displacement(storage_offset[id], ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
         ਜੇ width == 8 { emit(3255078216, 4); } // lea rax,[rdx+rax*8]
@@ -2173,16 +2526,33 @@
 }
 
 ਕੰਮ instruction(line: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਤਰਕ {
-    ਜੇ begins(line, "store ") { ਵਾਪਸ emit_store(line); }
-    ਜੇ begins(line, "call ") {
-        ਰੱਖ kind = discarded_call_kind(line);
-        ਵਾਪਸ kind >= 0 && emit_call(line, ir, kind);
+    materialize_pending();
+    ਰੱਖ next_at = next_line_at[0];
+    ਰੱਖ next_end = next_line_end[0];
+    next_line_at[0] = -1;
+    // The emitter indents an instruction whose trap it proved
+    // unreachable (a proven loop increment, a proven array index).
+    ਬਦਲ indent = 0;
+    ਜਦਤੱਕ indent < ਲੰਬਾਈ(line) && ਬਾਈਟ(line, indent) == 32 {
+        indent = indent + 1;
     }
-    ਰੱਖ length = ਲੰਬਾਈ(line);
-    ਰੱਖ equal = find_byte(line, 0, 61);
+    ਰੱਖ proof_indent = indent >= 2;
+    ਰੱਖ text = ਟੁਕੜਾ(line, indent, ਲੰਬਾਈ(line) - indent);
+    ਜੇ begins(text, "store ") {
+        guard_index_slot[0] = -1;
+        ਵਾਪਸ emit_store(text);
+    }
+    ਜੇ begins(text, "call ") {
+        guard_index_slot[0] = -1;
+        ਰੱਖ kind = discarded_call_kind(text);
+        ਵਾਪਸ kind >= 0 && emit_call(text, ir, kind);
+    }
+    ਰੱਖ length = ਲੰਬਾਈ(text);
+    ਰੱਖ equal = find_byte(text, 0, 61);
     ਜੇ equal >= length { ਵਾਪਸ ਝੂਠ; }
-    ਰੱਖ name = ਟੁਕੜਾ(line, 0, equal);
-    ਰੱਖ rhs = ਟੁਕੜਾ(line, equal + 1, length - equal - 1);
+    ਰੱਖ name = ਟੁਕੜਾ(text, 0, equal);
+    ਰੱਖ rhs = ਟੁਕੜਾ(text, equal + 1, length - equal - 1);
+    ਜੇ !begins(rhs, "getelementptr ") { guard_index_slot[0] = -1; }
     ਜੇ rhs == "alloca ptr" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 34); }
     ਜੇ rhs == "alloca { ptr,i32 }" {
         ਵਾਪਸ reserve_slot(slot_id(name, 118), 49);
@@ -2213,6 +2583,9 @@
     }
     ਰੱਖ result = slot_id(name, 116);
     ਜੇ result < 0 || slot_defined[result] { ਵਾਪਸ ਝੂਠ; }
+    // A pure instruction whose result is never used is not emitted.
+    ਰੱਖ dead_kind = dead_pure_kind(name, rhs);
+    ਜੇ dead_kind >= 0 { ਵਾਪਸ reserve_slot(result, dead_kind); }
     ਜੇ begins(rhs, "load float,ptr ") || begins(rhs, "load double,ptr ") {
         ਵਾਪਸ float_memory(rhs, result, ਝੂਠ);
     }
@@ -2234,7 +2607,7 @@
     ਜੇ begins(rhs, "getelementptr i8,ptr ") && ਟੁਕੜਾ(rhs, 21, 2) != "@g" {
         ਵਾਪਸ emit_pointer_index(rhs, result);
     }
-    ਜੇ begins(rhs, "getelementptr ") { ਵਾਪਸ emit_storage_index(rhs, result); }
+    ਜੇ begins(rhs, "getelementptr ") { ਵਾਪਸ emit_storage_index(rhs, result, proof_indent); }
     ਜੇ begins(rhs, "shl ") || begins(rhs, "lshr ") || begins(rhs, "ashr ") {
         ਵਾਪਸ emit_shift(rhs, result);
     }
@@ -2351,6 +2724,12 @@
             ਜੇ !imm_applied[0] {
                 ਜੇ wide { emit(72, 1); }
                 emit(49465, 2); // cmp ecx,eax
+            }
+            // Defer materialization when the only use is the branch
+            // on the next line; its jump reads the CMP flags.
+            ਜੇ try_defer_cmp(name, ir, next_at, next_end, result,
+                             condition, rhs, split, wide) {
+                ਵਾਪਸ ਸੱਚ;
             }
         }
         emit(15, 1);
@@ -2481,6 +2860,8 @@
 // were unavailable on its edge, while address allocations remain unique.
 ਕੰਮ save_slots(depth: ਪੂਰਨ੩੨) {
     clear_register_caches();
+    guard_index_slot[0] = -1;
+    ਜੇ pending_cmp_slot[0] >= 0 { bad_output[0] = ਸੱਚ; }
     ਰੱਖ base = depth * 18432;
     ਰੱਖ size = local_slots_used[0];
     snapshot_size[depth] = size;
@@ -2493,6 +2874,8 @@
 
 ਕੰਮ restore_slots(depth: ਪੂਰਨ੩੨, keep_current: ਤਰਕ) {
     clear_register_caches();
+    guard_index_slot[0] = -1;
+    ਜੇ pending_cmp_slot[0] >= 0 { bad_output[0] = ਸੱਚ; }
     ਰੱਖ base = depth * 18432;
     ਰੱਖ size = snapshot_size[depth];
     ਰੱਖ current_size = local_slots_used[0];
@@ -2510,6 +2893,8 @@
 
 ਕੰਮ merge_slots(depth: ਪੂਰਨ੩੨, merge: ਤਰਕ) {
     clear_register_caches();
+    guard_index_slot[0] = -1;
+    ਜੇ pending_cmp_slot[0] >= 0 { bad_output[0] = ਸੱਚ; }
     ਰੱਖ base = depth * 18432;
     ਰੱਖ size = snapshot_size[depth];
     ਬਦਲ i = 0;
@@ -2535,17 +2920,35 @@
     ਜੇ yes < 0 || no < 0 || yes == no || used_label[yes] || used_label[no] {
         ਵਾਪਸ ਝੂਠ;
     }
-    ਜੇ !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ ਝੂਠ; }
-    emit(49285, 2); // test eax,eax
+    ਜੇ !emit_branch_condition(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ ਝੂਠ; }
     ਜੇ following == no {
         // A guard's true edge must target the one shared trap.
         ਜੇ has_trap_label[0] && (yes != trap_label[0] || no == trap_label[0]) {
             ਵਾਪਸ ਝੂਠ;
         }
-        ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ ਝੂਠ; } // jne rel32
+        ਜੇ branch_true_jump[0] == 256 {
+            emit_patch_jump(256); // guard never traps
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ guard_count[0] >= 1024 { ਵਾਪਸ ਝੂਠ; }
+            guard_sites[guard_count[0]] =
+                emit_patch_jump(branch_true_jump[0]);
+            guard_count[0] = guard_count[0] + 1;
+        }
         trap_label[0] = yes;
         has_trap_label[0] = ਸੱਚ;
         used_label[no] = ਸੱਚ;
+        // The fallthrough proved a fused unsigned guard's index is
+        // below its bound; remember it for the next instruction.
+        ਜੇ branch_guard_left[0] >= 0 && branch_guard_bound[0] > 0 {
+            ਰੱਖ guard_left = branch_guard_left[0];
+            guard_index_slot[0] = guard_left;
+            ਰੱਖ bound = branch_guard_bound[0];
+            guard_bound_value[0] = bound;
+            ਜੇ branch_guard_in_eax[0] {
+                eax_cache_offset[0] = slot_offset[branch_guard_left[0]];
+                eax_cache_wide[0] = ਝੂਠ;
+            }
+        }
         ਵਾਪਸ ਸੱਚ;
     }
     ਜੇ following != yes || has_split[0] || loop_state[0] >= 2 ||
@@ -2554,9 +2957,7 @@
     }
     // The true edge falls through. Save the state at the condition so the
     // other edge cannot read values defined only after the condition.
-    emit(33807, 2); // je rel32
-    arm_jump[0] = code_length[0];
-    emit(0, 4);
+    arm_jump[0] = emit_patch_jump(branch_false_jump[0]);
     arm_label[0] = no;
     ਜੇ loop_state[0] == 1 { loop_state[0] = 2; }
     ਨਹੀਂਤਾਂ {
@@ -2584,6 +2985,11 @@
 }
 
 ਕੰਮ patch_displacement(at: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < nop_count[0] {
+        ਜੇ nop_sites[i] == at { ਵਾਪਸ; } // never-taken NOP sled
+        i = i + 1;
+    }
     patch_i32(at, target - at - 4);
 }
 
@@ -2739,6 +3145,11 @@
     join_done[0] = ਝੂਠ;
     loop_state[0] = 0;
     local_slots_used[0] = 0;
+    pending_cmp_slot[0] = -1;
+    pending_cmp_left[0] = -1;
+    guard_index_slot[0] = -1;
+    next_line_at[0] = -1;
+    nop_count[0] = 0;
 }
 
 ਕੰਮ begin_frame() {
@@ -2771,7 +3182,7 @@
 }
 
 ਕੰਮ end_function() -> ਤਰਕ {
-    ਜੇ bad_output[0] { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ bad_output[0] || pending_cmp_slot[0] >= 0 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ aligned = ((slots_used[0] * 4 + 15) / 16) * 16;
     ਜੇ is_helper[0] {
         // System V pushes an eight-byte return address. Adjust the frame
@@ -2884,6 +3295,7 @@
     }
     ਬਦਲ result = -1;
     ਬਦਲ value = "";
+    ਬਦਲ phi_expected = 0;
     ਜੇ has_phi {
         result = slot_id(ਟੁਕੜਾ(phi, 0, eq), 116);
         ਰੱਖ constant_at = eq + ਲੰਬਾਈ(prefix);
@@ -2905,12 +3317,18 @@
             ਵਾਪਸ -1;
         }
         value = ਟੁਕੜਾ(phi, value_at, comma - value_at);
+        phi_expected = expected - 48;
     }
-    ਜੇ !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
-    emit(49285, 2); // test eax,eax
-    ਬਦਲ condition: ਪੂਰਨ੬੪ = 132;
-    ਜੇ skip_true { condition = 133; }
-    ਰੱਖ skip = emit_builtin_jump(condition);
+    ਜੇ !emit_branch_condition(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
+    ਜੇ has_phi && branch_fused[0] {
+        // The skipped arm reaches the phi with this Boolean in EAX;
+        // MOV materializes it without disturbing the CMP flags.
+        emit(184, 1); // mov eax,imm32
+        emit(ਜਾਂਚਬਦਲੀ(phi_expected), 4);
+    }
+    ਬਦਲ condition = branch_false_jump[0];
+    ਜੇ skip_true { condition = branch_true_jump[0]; }
+    ਰੱਖ skip = emit_builtin_jump(ਜਾਂਚਬਦਲੀ(condition));
 
     save_slots(depth);
     used_label[following] = ਸੱਚ;
@@ -2964,6 +3382,8 @@
                 at = label_end + 1;
             }
         } ਨਹੀਂਤਾਂ {
+            next_line_at[0] = end + 1;
+            next_line_end[0] = find_byte(ir, end + 1, 10);
             ਜੇ !instruction(next, ir) { ਵਾਪਸ -1; }
             at = end + 1;
         }
@@ -3058,9 +3478,9 @@
                 at = label_end + 1;
             }
         } ਨਹੀਂਤਾਂ {
-            ਬਦਲ code_at = at;
-            ਜਦਤੱਕ code_at < end && ਬਾਈਟ(ir, code_at) == 32 { code_at = code_at + 1; }
-            ਜੇ !instruction(ਟੁਕੜਾ(ir, code_at, end - code_at), ir) { ਵਾਪਸ -1; }
+            next_line_at[0] = end + 1;
+            next_line_end[0] = find_byte(ir, end + 1, 10);
+            ਜੇ !instruction(line, ir) { ਵਾਪਸ -1; }
             at = end + 1;
         }
     }
@@ -3162,9 +3582,8 @@
     ਜੇ nested_only && !region_is_nested(ir, rhs_at, otherwise) &&
         (join_at < 0 || !region_is_nested(ir, false_at, join_at)) { ਵਾਪਸ 0; }
 
-    ਜੇ !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
-    emit(49285, 2); // test eax,eax
-    ਰੱਖ skip_true = emit_builtin_jump(132); // je false arm
+    ਜੇ !emit_branch_condition(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
+    ਰੱਖ skip_true = emit_builtin_jump(ਜਾਂਚਬਦਲੀ(branch_false_jump[0]));
     save_slots(depth);
     used_label[yes] = ਸੱਚ;
     ਰੱਖ true_flow = emit_region_arm(ir, rhs_at, otherwise, yes, join, depth + 1);
@@ -3282,9 +3701,8 @@
                 ਜੇ (tail_nested && no != loop_header_label[0]) ||
                     yes < 0 || yes != following || yes == no || used_label[yes] ||
                     (has_trap_label[0] && yes == trap_label[0]) ||
-                    !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
-                emit(49285, 2); // test eax,eax
-                ਰੱਖ skip = emit_builtin_jump(132); // je loop exit
+                    !emit_branch_condition(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
+                ਰੱਖ skip = emit_builtin_jump(ਜਾਂਚਬਦਲੀ(branch_false_jump[0]));
                 save_slots(depth);
                 used_label[yes] = ਸੱਚ;
                 ਰੱਖ saved_continue = loop_continue_offset[0];
@@ -3326,6 +3744,8 @@
                 at = next_end + 1;
             }
         } ਨਹੀਂਤਾਂ {
+            next_line_at[0] = end + 1;
+            next_line_end[0] = find_byte(ir, end + 1, 10);
             ਜੇ !instruction(line, ir) { ਵਾਪਸ -1; }
             at = end + 1;
         }
@@ -3334,6 +3754,8 @@
 }
 
 ਕੰਮ emit_return_value(line: ਲਿਖਤ) -> ਤਰਕ {
+    materialize_pending();
+    guard_index_slot[0] = -1;
     ਜੇ return_kind[0] == 3 {
         ਜੇ line != "ret void" { ਵਾਪਸ ਝੂਠ; }
     } ਨਹੀਂਤਾਂ ਜੇ return_kind[0] == 5 {
@@ -3386,8 +3808,8 @@
     ਰੱਖ no = slot_id(ਟੁਕੜਾ(line, second + 7, ਲੰਬਾਈ(line) - second - 7), 76);
     ਜੇ yes < 0 || no < 0 || yes == no || (following != yes && following != no) { ਵਾਪਸ 0; }
     ਬਦਲ other = no;
-    ਬਦਲ predicate: ਪੂਰਨ੬੪ = 133; // jne loop header
-    ਜੇ following == no { other = yes; predicate = 132; }
+    ਬਦਲ jump_to_header = ਸੱਚ;
+    ਜੇ following == no { other = yes; jump_to_header = ਝੂਠ; }
     ਜੇ used_label[other] ||
         (has_trap_label[0] && (following == trap_label[0] || other == trap_label[0])) { ਵਾਪਸ 0; }
     ਰੱਖ other_at = region_label_at(ir, start, ਲੰਬਾਈ(ir), other);
@@ -3396,14 +3818,19 @@
     ਜਦਤੱਕ tail_at >= start && ਬਾਈਟ(ir, tail_at) != 10 { tail_at = tail_at - 1; }
     tail_at = tail_at + 1;
     ਜੇ !is_loop_continue_edge(ਟੁਕੜਾ(ir, tail_at, other_at - tail_at - 1)) { ਵਾਪਸ 0; }
-    ਜੇ !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
-    emit(49285, 2); // test eax,eax
+    ਜੇ !emit_branch_condition(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
+    ਬਦਲ predicate = branch_false_jump[0];
+    ਬਦਲ inverse = branch_true_jump[0];
+    ਜੇ jump_to_header {
+        predicate = branch_true_jump[0];
+        inverse = branch_false_jump[0];
+    }
     used_label[following] = ਸੱਚ;
     ਜੇ tail_at == start {
-        ਰੱਖ jump = emit_builtin_jump(predicate);
+        ਰੱਖ jump = emit_builtin_jump(ਜਾਂਚਬਦਲੀ(predicate));
         patch_displacement(jump, loop_header_offset[0]);
     } ਨਹੀਂਤਾਂ {
-        ਰੱਖ skip = emit_builtin_jump(predicate ^ 1);
+        ਰੱਖ skip = emit_builtin_jump(ਜਾਂਚਬਦਲੀ(inverse));
         ਜੇ !emit_continue_body(ir, start, other_at, following) { ਵਾਪਸ -1; }
         patch_displacement(skip, code_length[0]);
     }
@@ -3416,6 +3843,10 @@
 ਕੰਮ translate_body(ir: ਲਿਖਤ, start_at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     function_body_at[0] = start_at;
     text_stores_scanned[0] = ਝੂਠ;
+    pending_cmp_slot[0] = -1;
+    guard_index_slot[0] = -1;
+    next_line_at[0] = -1;
+    scan_temp_uses(ir, start_at);
     ਬਦਲ at = start_at;
     ਬਦਲ block = -1;
     ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
@@ -3522,10 +3953,9 @@
                 at = label_end + 1;
             }
         } ਨਹੀਂਤਾਂ {
-            // The emitter's loop induction proof indents its nsw instruction.
-            ਬਦਲ start = at;
-            ਜਦਤੱਕ start < end && ਬਾਈਟ(ir, start) == 32 { start = start + 1; }
-            ਜੇ !instruction(ਟੁਕੜਾ(ir, start, end - start), ir) { ਵਾਪਸ -1; }
+            next_line_at[0] = end + 1;
+            next_line_end[0] = find_byte(ir, end + 1, 10);
+            ਜੇ !instruction(line, ir) { ਵਾਪਸ -1; }
             at = end + 1;
         }
     }
@@ -3747,11 +4177,7 @@
 }
 
 ਕੰਮ emit_builtin_jump(condition: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
-    emit(15, 1);
-    emit(condition, 1);
-    ਰੱਖ site = code_length[0];
-    emit(0, 4);
-    ਵਾਪਸ site;
+    ਵਾਪਸ emit_patch_jump(ਜਾਂਚਬਦਲੀ(condition));
 }
 
 ਕੰਮ text_builtin_ir(kind: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
