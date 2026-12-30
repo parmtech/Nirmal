@@ -985,6 +985,7 @@
     ਜੇ result == 2 { start = ਲੰਬਾਈ("call i1 "); }
     ਨਹੀਂਤਾਂ ਜੇ result == 3 { start = ਲੰਬਾਈ("call void "); }
     ਨਹੀਂਤਾਂ ਜੇ result == 4 { start = ਲੰਬਾਈ("call %x "); }
+    ਨਹੀਂਤਾਂ ਜੇ result == 6 { start = ਲੰਬਾਈ("call double "); }
     ਰੱਖ length = ਲੰਬਾਈ(rhs);
     ਰੱਖ opening = find_byte(rhs, start, 40);
     ਜੇ opening >= length || ਬਾਈਟ(rhs, length - 1) != 41 ||
@@ -1042,11 +1043,13 @@
         ਰੱਖ pointer = ਟੁਕੜਾ(rhs, at, 4) == "ptr ";
         ਰੱਖ pair = ਟੁਕੜਾ(rhs, at, 12) == "{ ptr,i32 } ";
         ਰੱਖ text_pair = ਟੁਕੜਾ(rhs, at, 11) == "{ ptr,%x } ";
+        ਰੱਖ dbl = ਟੁਕੜਾ(rhs, at, 7) == "double ";
         ਜੇ !wide && !boolean && !string && !pointer && !pair &&
-            !text_pair && ਟੁਕੜਾ(rhs, at, 4) != "i32 " {
+            !text_pair && !dbl && ਟੁਕੜਾ(rhs, at, 4) != "i32 " {
             ਵਾਪਸ ਝੂਠ;
         }
         ਬਦਲ value = at + 4;
+        ਜੇ dbl { value = at + 7; }
         ਜੇ boolean || string { value = at + 3; }
         ਜੇ pair { value = at + 12; }
         ਜੇ text_pair { value = at + 11; }
@@ -1091,6 +1094,12 @@
         } ਨਹੀਂਤਾਂ ਜੇ boolean {
             ਜੇ !emit_boolean(operand) { ਵਾਪਸ ਝੂਠ; }
             kind = 2;
+        } ਨਹੀਂਤਾਂ ਜੇ dbl {
+            // Internal ABI: double bits travel in an integer
+            // register/stack word, matching parameter entry.
+            ਜੇ external || !float_operand(operand, 0, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+            float_move_to_integer(ਸੱਚ);
+            kind = 3;
         } ਨਹੀਂਤਾਂ ਜੇ pointer {
             ਜੇ !emit_pointer(operand) { ਵਾਪਸ ਝੂਠ; }
             kind = 5;
@@ -1099,7 +1108,7 @@
             ਜੇ wide { kind = 1; }
         }
         ਜੇ !handled {
-            emit_outgoing_argument(register, word, wide || pointer);
+            emit_outgoing_argument(register, word, wide || pointer || dbl);
             ਜੇ register >= 0 { registers = registers + size; }
             ਨਹੀਂਤਾਂ { word = word + 1; }
         } ਨਹੀਂਤਾਂ ਜੇ register >= 0 {
@@ -2170,10 +2179,12 @@
     ਜੇ split >= end { ਵਾਪਸ -1; }
     ਰੱਖ suffix = ਟੁਕੜਾ(ir, split, end - split);
     ਬਦਲ width = 4;
-    ਜੇ suffix == " x i64] zeroinitializer,align 8" { width = 8; }
+    ਜੇ suffix == " x i64] zeroinitializer,align 8" ||
+        suffix == " x double] zeroinitializer,align 8" { width = 8; }
     ਨਹੀਂਤਾਂ ਜੇ suffix == " x i1] zeroinitializer,align 1" ||
         suffix == " x i8] zeroinitializer,align 1" { width = 1; }
-    ਨਹੀਂਤਾਂ ਜੇ suffix != " x i32] zeroinitializer,align 4" { ਵਾਪਸ -1; }
+    ਨਹੀਂਤਾਂ ਜੇ suffix != " x i32] zeroinitializer,align 4" &&
+        suffix != " x float] zeroinitializer,align 4" { ਵਾਪਸ -1; }
     ਰੱਖ storage_limit = 67108864;
     ਰੱਖ length = storage_decimal(ir, start, split, storage_limit / width);
     ਰੱਖ offset = ((storage_size[0] + width - 1) / width) * width;
@@ -2182,6 +2193,8 @@
     storage_offset[id] = offset;
     storage_type[id] = width;
     ਜੇ suffix == " x i8] zeroinitializer,align 1" { storage_type[id] = 2; }
+    ਜੇ suffix == " x double] zeroinitializer,align 8" { storage_type[id] = 9; }
+    ਜੇ suffix == " x float] zeroinitializer,align 4" { storage_type[id] = 10; }
     storage_size[0] = offset + length * width;
     ਵਾਪਸ end + 1;
 }
@@ -2494,7 +2507,11 @@
     ਜੇ begins(rhs, "getelementptr i64,ptr ") { kind = 12; width = 8; element = 8; }
     ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "getelementptr i1,ptr ") { start = 21; kind = 15; width = 1; element = 1; }
     ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "getelementptr i8,ptr ") { start = 21; kind = 29; width = 1; element = 2; }
-    ਨਹੀਂਤਾਂ ਜੇ !begins(rhs, "getelementptr i32,ptr ") { ਵਾਪਸ ਝੂਠ; }
+    ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "getelementptr double,ptr ") {
+        start = 25; kind = 57; width = 8; element = 9;
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "getelementptr float,ptr ") {
+        start = 24; kind = 59; width = 4; element = 10;
+    } ਨਹੀਂਤਾਂ ਜੇ !begins(rhs, "getelementptr i32,ptr ") { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ split = find_byte(rhs, start, 44);
     ਜੇ ਟੁਕੜਾ(rhs, split, 5) != ",i32 " { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ id = storage_id(ਟੁਕੜਾ(rhs, start, split - start), element);
@@ -2507,6 +2524,8 @@
         slot_kind[result] = kind + 2;
         ਜੇ element == 1 { slot_kind[result] = 16; }
         ਨਹੀਂਤਾਂ ਜੇ element == 2 { slot_kind[result] = 30; }
+        ਨਹੀਂਤਾਂ ਜੇ element == 9 { slot_kind[result] = 58; }
+        ਨਹੀਂਤਾਂ ਜੇ element == 10 { slot_kind[result] = 60; }
         slot_offset[result] = storage_offset[id] + known * width;
         ਵਾਪਸ ਸੱਚ;
     } ਨਹੀਂਤਾਂ {
@@ -2992,6 +3011,20 @@
 }
 
 ਕੰਮ float_operand(operand: ਲਿਖਤ, register: ਪੂਰਨ੩੨, wide: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ begins(operand, "%p") {
+        // Double parameters arrive as bits in an integer register
+        // (internal ABI) and are stored at param_offset on entry.
+        ਰੱਖ parameter = slot_id(operand, 112);
+        ਜੇ !wide || parameter < 0 || parameter >= param_count[0] ||
+            param_kind[parameter] != 3 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ register == 0 {
+            spill_xmm_pending();
+            xmm_cache_offset[0] = -1;
+        }
+        load_integer(param_offset[parameter], ਸੱਚ);
+        float_move_from_integer(ਸੱਚ, register);
+        ਵਾਪਸ ਸੱਚ;
+    }
     ਜੇ begins(operand, "%t") {
         ਰੱਖ id = slot_id(operand, 116);
         ਬਦਲ kind = 42;
@@ -3076,13 +3109,55 @@
     ਰੱਖ wide = begins(line, "store double ") || begins(line, "load double,ptr ");
     ਜੇ wide { start = start + 1; }
     ਬਦਲ at = start + 5;
+    ਬਦਲ operand = "";
     ਜੇ store {
         ਰੱਖ comma = find_byte(line, start, 44);
-        ਜੇ ਟੁਕੜਾ(line, comma, 5) != ",ptr " ||
-            !float_operand(ਟੁਕੜਾ(line, start, comma - start), 0, wide) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ ਟੁਕੜਾ(line, comma, 5) != ",ptr " { ਵਾਪਸ ਝੂਠ; }
+        operand = ਟੁਕੜਾ(line, start, comma - start);
         at = comma + 5;
     } ਨਹੀਂਤਾਂ ਜੇ ਟੁਕੜਾ(line, start, 5) != ",ptr " { ਵਾਪਸ ਝੂਠ; }
-    ਰੱਖ local = slot_id(ਟੁਕੜਾ(line, at, ਲੰਬਾਈ(line) - at), 118);
+    ਰੱਖ address = ਟੁਕੜਾ(line, at, ਲੰਬਾਈ(line) - at);
+    ਜੇ store && !begins(address, "@g") && !begins(address, "%t") {
+        ਜੇ !float_operand(operand, 0, wide) { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਜੇ begins(address, "@g") || begins(address, "%t") {
+        // Module storage element: movsd/movss through the GEP
+        // pointer in rdx, or rip-relative for a constant index.
+        ਬਦਲ element = 10;
+        ਬਦਲ pointer_kind = 59;
+        ਬਦਲ fixed_kind = 60;
+        ਜੇ wide { element = 9; pointer_kind = 57; fixed_kind = 58; }
+        ਬਦਲ offset = -1;
+        ਜੇ begins(address, "@g") {
+            ਰੱਖ gid = storage_id(address, element);
+            ਜੇ gid < 0 { ਵਾਪਸ ਝੂਠ; }
+            offset = storage_offset[gid];
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ pointer = slot_id(address, 116);
+            ਜੇ pointer < 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ slot_kind[pointer] == fixed_kind {
+                offset = slot_offset[pointer];
+            } ਨਹੀਂਤਾਂ ਜੇ !emit_storage_address(pointer, pointer_kind) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        }
+        // Spill before the operand load / memory load overwrites
+        // XMM0; spilling after would store the new value into the
+        // pending slot.
+        spill_xmm_pending();
+        xmm_cache_offset[0] = -1;
+        ਜੇ store && !float_operand(operand, 0, wide) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ wide { emit(242, 1); } ਨਹੀਂਤਾਂ { emit(243, 1); }
+        emit(15, 1);
+        ਜੇ store { emit(17, 1); } ਨਹੀਂਤਾਂ { emit(16, 1); }
+        ਜੇ offset >= 0 {
+            emit(5, 1); // xmm0,[rip+disp32]
+            ਜੇ !emit_storage_displacement(offset, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ { emit(2, 1); } // xmm0,[rdx]
+        ਜੇ store { ਵਾਪਸ ਸੱਚ; }
+        ਵਾਪਸ float_save(id, wide);
+    }
+    ਰੱਖ local = slot_id(address, 118);
     ਬਦਲ kind = 41;
     ਜੇ wide { kind = 44; }
     ਜੇ local < 0 || (slot_kind[local] != kind && (!store || slot_kind[local] != kind - 1)) {
@@ -3478,6 +3553,7 @@
     ਜੇ begins(line, "call void ") { ਵਾਪਸ 3; }
     ਜੇ begins(line, "call %x ") { ਵਾਪਸ 4; }
     ਜੇ begins(line, "call ptr ") { ਵਾਪਸ 5; }
+    ਜੇ begins(line, "call double ") { ਵਾਪਸ 6; }
     ਵਾਪਸ -1;
 }
 
@@ -3813,6 +3889,7 @@
         begins(rhs, "fadd ") || begins(rhs, "fsub ") ||
         begins(rhs, "fmul ") || begins(rhs, "fdiv ") ||
         begins(rhs, "fneg ") || begins(rhs, "bitcast ") ||
+        begins(rhs, "call double ") ||
         begins(rhs, "fptrunc ") || begins(rhs, "fpext ") ||
         begins(rhs, "sitofp ") { scan_float_uses(ir); }
     ਜੇ begins(rhs, "load float,ptr ") || begins(rhs, "load double,ptr ") {
@@ -4031,6 +4108,10 @@
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call ptr ") {
         ਜੇ !emit_call(rhs, ir, 5) { ਵਾਪਸ ਝੂਠ; }
         kind = 33;
+    } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call double ") {
+        ਜੇ !emit_call(rhs, ir, 6) { ਵਾਪਸ ਝੂਠ; }
+        float_move_from_integer(ਸੱਚ, 0);
+        ਵਾਪਸ float_save(result, ਸੱਚ);
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call %x ") {
         ਜੇ !emit_call(rhs, ir, 4) || !reserve_slot(result, 26) { ਵਾਪਸ ਝੂਠ; }
         store_integer(slot_offset[result], ਸੱਚ);
@@ -5878,6 +5959,12 @@
         ਜੇ !emit_text_part(operand, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
         emit(49801, 2); // mov edx,eax
         ਜੇ !emit_text_part(operand, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ return_kind[0] == 6 {
+        ਜੇ !begins(line, "ret double ") ||
+            !float_operand(ਟੁਕੜਾ(line, 11, ਲੰਬਾਈ(line) - 11), 0, ਸੱਚ) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        float_move_to_integer(ਸੱਚ);
     } ਨਹੀਂਤਾਂ ਜੇ return_kind[0] == 2 {
         ਜੇ !begins(line, "ret i1 ") ||
             !emit_boolean(ਟੁਕੜਾ(line, 7, ਲੰਬਾਈ(line) - 7)) { ਵਾਪਸ ਝੂਠ; }
@@ -6096,9 +6183,11 @@
         ਬਦਲ string = ਟੁਕੜਾ(ir, at, 11) == "%x noundef ";
         ਬਦਲ pointer = ਟੁਕੜਾ(ir, at, 12) == "ptr noundef ";
         ਬਦਲ pair = ਟੁਕੜਾ(ir, at, 20) == "{ ptr,i32 } noundef ";
+        ਬਦਲ dbl = ਟੁਕੜਾ(ir, at, 15) == "double noundef ";
         ਬਦਲ text_pair = ਟੁਕੜਾ(ir, at, 19) == "{ ptr,%x } noundef ";
         ਬਦਲ name = at + 12;
         ਜੇ boolean { name = at + 19; }
+        ਨਹੀਂਤਾਂ ਜੇ dbl { name = at + 15; }
         ਨਹੀਂਤਾਂ ਜੇ string { name = at + 11; }
         ਨਹੀਂਤਾਂ ਜੇ pair { name = at + 20; }
         ਨਹੀਂਤਾਂ ਜੇ text_pair { name = at + 19; }
@@ -6110,14 +6199,16 @@
             pointer = ਟੁਕੜਾ(ir, at, 4) == "ptr ";
             integer = ਟੁਕੜਾ(ir, at, 4) == "i32 ";
             pair = ਟੁਕੜਾ(ir, at, 12) == "{ ptr,i32 } ";
+            dbl = ਟੁਕੜਾ(ir, at, 7) == "double ";
             text_pair = ਟੁਕੜਾ(ir, at, 11) == "{ ptr,%x } ";
             name = at + 4;
+            ਜੇ dbl { name = at + 7; }
             ਜੇ boolean || string { name = at + 3; }
             ਜੇ pair { name = at + 12; }
             ਜੇ text_pair { name = at + 11; }
         }
         ਜੇ param_count[0] >= 9 || (!wide && !boolean && !string &&
-            !pointer && !integer && !pair && !text_pair) {
+            !pointer && !integer && !pair && !text_pair && !dbl) {
             ਵਾਪਸ -1;
         }
         ਰੱਖ comma = find_byte(ir, name, 44);
@@ -6181,7 +6272,11 @@
             param_kind[param_count[0]] = 4;
             slots_used[0] = slots_used[0] + 3;
         } ਨਹੀਂਤਾਂ {
-            emit_incoming_argument(register, wide || pointer);
+            emit_incoming_argument(register, wide || pointer || dbl);
+            ਜੇ dbl {
+                param_kind[param_count[0]] = 3;
+                slots_used[0] = slots_used[0] + 1;
+            }
             ਜੇ boolean {
                 param_kind[param_count[0]] = 2;
                 emit(123011, 3); // and eax,1
@@ -6194,7 +6289,7 @@
                 param_kind[param_count[0]] = 5;
                 slots_used[0] = slots_used[0] + 1;
             }
-            store_integer(offset, wide || pointer);
+            store_integer(offset, wide || pointer || dbl);
         }
         ਜੇ register >= 0 { registers = registers + size; }
         types = types | (param_kind[param_count[0]] << (param_count[0] * 3 + 4));
@@ -6343,13 +6438,14 @@
     ਜੇ kind == 2 { ਵਾਪਸ "define internal noundef zeroext i1 @f"; }
     ਜੇ kind == 3 { ਵਾਪਸ "define internal void @f"; }
     ਜੇ kind == 4 { ਵਾਪਸ "define internal noundef %x @f"; }
+    ਜੇ kind == 6 { ਵਾਪਸ "define internal noundef double @f"; }
     ਵਾਪਸ "define internal noundef ptr @f";
 }
 
 ਕੰਮ helper_kind(ir: ਲਿਖਤ, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ ਟੁਕੜਾ(ir, at, 16) != "define internal " { ਵਾਪਸ -1; }
     ਬਦਲ kind = 0;
-    ਜਦਤੱਕ kind < 6 {
+    ਜਦਤੱਕ kind < 7 {
         ਰੱਖ prefix = helper_prefix(kind);
         ਜੇ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(prefix)) == prefix { ਵਾਪਸ kind; }
         kind = kind + 1;
@@ -6479,6 +6575,7 @@
     ਜੇ ਟੁਕੜਾ(ir, at, 13) == "define void @" { ਵਾਪਸ 3; }
     ਜੇ ਟੁਕੜਾ(ir, at, 11) == "define %x @" { ਵਾਪਸ 4; }
     ਜੇ ਟੁਕੜਾ(ir, at, 12) == "define ptr @" { ਵਾਪਸ 5; }
+    ਜੇ ਟੁਕੜਾ(ir, at, 15) == "define double @" { ਵਾਪਸ 6; }
     ਵਾਪਸ -1;
 }
 
@@ -6492,6 +6589,7 @@
     ਬਦਲ prefix = 12;
     ਜੇ result == 2 || result == 4 { prefix = 11; }
     ਜੇ result == 3 { prefix = 13; }
+    ਜੇ result == 6 { prefix = 15; }
     ਰੱਖ opening = find_byte(ir, at + prefix, 40);
     ਜੇ !public_name_valid(ਟੁਕੜਾ(ir, at + prefix, opening - at - prefix)) {
         ਵਾਪਸ -1;
@@ -6522,6 +6620,7 @@
             ਬਦਲ prefix = 12;
             ਜੇ result == 2 || result == 4 { prefix = 11; }
             ਜੇ result == 3 { prefix = 13; }
+            ਜੇ result == 6 { prefix = 15; }
             ਰੱਖ name_at = at + prefix;
             ਰੱਖ opening = find_byte(ir, name_at, 40);
             ਰੱਖ name = ਟੁਕੜਾ(ir, name_at, opening - name_at);
@@ -6548,6 +6647,7 @@
     ਬਦਲ prefix = 12;
     ਜੇ result == 2 || result == 4 { prefix = 11; }
     ਜੇ result == 3 { prefix = 13; }
+    ਜੇ result == 6 { prefix = 15; }
     ਰੱਖ name_at = at + prefix;
     ਰੱਖ opening = find_byte(ir, name_at, 40);
     ਰੱਖ name = ਟੁਕੜਾ(ir, name_at, opening - name_at);
