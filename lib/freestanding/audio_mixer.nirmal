@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding PCM audio mixer: allocation-free 1024-sample mono
+// PCM16 buffer in fixed storage. No hosted IO, no device access: the
+// caller streams samples to real hardware. Mixing saturates (clamps)
+// instead of wrapping. Plain cells (not atomic): synchronize
+// externally. Invalid input is explicit ਝੂਠ/-1/-40000 sentinel.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਆਵਾਜ਼ਮਿਕਸਰ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਨਮੂਨੇ: [ਪੂਰਨ੩੨; 1024];
+
+ਕੰਮ ਸੀਮਾ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ v > 32767 { ਵਾਪਸ 32767; }
+    ਜੇ v < -32768 { ਵਾਪਸ -32768; }
+    ਵਾਪਸ v;
+}
+ਕੰਮ ਪੂਰਨਮੁੱਲ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ v < 0 { ਵਾਪਸ 0 - v; }
+    ਵਾਪਸ v;
+}
+ਕੰਮ ਖਿੜਕੀਠੀਕ(start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ start >= 0 && len > 0 && start + len <= 1024;
+}
+// 16-step sine table scaled to 32767, index 0..15.
+ਕੰਮ ਸਾਈਨਮੁੱਲ(idx: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ idx == 0 { ਵਾਪਸ 0; }
+    ਜੇ idx == 1 { ਵਾਪਸ 12539; }
+    ਜੇ idx == 2 { ਵਾਪਸ 23170; }
+    ਜੇ idx == 3 { ਵਾਪਸ 30273; }
+    ਜੇ idx == 4 { ਵਾਪਸ 32767; }
+    ਜੇ idx == 5 { ਵਾਪਸ 30273; }
+    ਜੇ idx == 6 { ਵਾਪਸ 23170; }
+    ਜੇ idx == 7 { ਵਾਪਸ 12539; }
+    ਜੇ idx == 8 { ਵਾਪਸ 0; }
+    ਜੇ idx == 9 { ਵਾਪਸ -12539; }
+    ਜੇ idx == 10 { ਵਾਪਸ -23170; }
+    ਜੇ idx == 11 { ਵਾਪਸ -30273; }
+    ਜੇ idx == 12 { ਵਾਪਸ -32767; }
+    ਜੇ idx == 13 { ਵਾਪਸ -30273; }
+    ਜੇ idx == 14 { ਵਾਪਸ -23170; }
+    ਵਾਪਸ -12539;
+}
+ਕੰਮ ਵਰਗਮੂਲ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ (r + 1) * (r + 1) <= v {
+        r = r + 1;
+    }
+    ਵਾਪਸ r;
+}
+
+ਜਨਤਕ ਕੰਮ ਨਮੂਨੇਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1024; }
+ਜਨਤਕ ਕੰਮ ਨਮੂਨਾਸੀਮਾ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸੀਮਾ(v); }
+ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 1024 {
+        ਨਮੂਨੇ[i] = 0;
+        i = i + 1;
+    }
+}
+// Set one sample (value clamped to PCM16). False on bad index.
+ਜਨਤਕ ਕੰਮ ਨਮੂਨਾਰੱਖੋ(i: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ i < 0 || i >= 1024 { ਵਾਪਸ ਝੂਠ; }
+    ਨਮੂਨੇ[i] = ਸੀਮਾ(v);
+    ਵਾਪਸ ਸੱਚ;
+}
+// -40000 is outside PCM16 range: unambiguous bad-index sentinel.
+ਜਨਤਕ ਕੰਮ ਨਮੂਨਾਲਓ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= 1024 { ਵਾਪਸ -40000; }
+    ਵਾਪਸ ਨਮੂਨੇ[i];
+}
+// Mix one sample at gain percent 0..200, saturating. Truncating div.
+ਜਨਤਕ ਕੰਮ ਮਿਲਾਓ(i: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨, gain: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ i < 0 || i >= 1024 || v < -32768 || v > 32767 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ gain < 0 || gain > 200 { ਵਾਪਸ ਝੂਠ; }
+    ਨਮੂਨੇ[i] = ਸੀਮਾ(ਨਮੂਨੇ[i] + v * gain / 100);
+    ਵਾਪਸ ਸੱਚ;
+}
+// Mix a tone: wave 0=square 1=triangle 2=sine16, period in samples.
+// Returns samples written, -1 on any invalid argument.
+ਜਨਤਕ ਕੰਮ ਸੁਰਪਾਓ(start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, period: ਪੂਰਨ੩੨, amp: ਪੂਰਨ੩੨, wave: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਖਿੜਕੀਠੀਕ(start, len) { ਵਾਪਸ -1; }
+    ਜੇ period < 2 || period > 1024 || amp < 0 || amp > 32767 { ਵਾਪਸ -1; }
+    ਜੇ wave < 0 || wave > 2 { ਵਾਪਸ -1; }
+    ਬਦਲ n = 0;
+    ਜਦਤੱਕ n < len {
+        ਰੱਖ p = n % period;
+        ਬਦਲ v = 0;
+        ਜੇ wave == 0 {
+            ਜੇ p * 2 < period { v = amp; } ਨਹੀਂਤਾਂ { v = 0 - amp; }
+        }
+        ਜੇ wave == 1 {
+            ਰੱਖ half = period / 2;
+            ਜੇ p < half {
+                v = 0 - amp + 2 * amp * p / half;
+            } ਨਹੀਂਤਾਂ {
+                v = amp - 2 * amp * (p - half) / (period - half);
+            }
+        }
+        ਜੇ wave == 2 {
+            v = ਸਾਈਨਮੁੱਲ(p * 16 / period) * amp / 32767;
+        }
+        ਨਮੂਨੇ[start + n] = ਸੀਮਾ(ਨਮੂਨੇ[start + n] + v);
+        n = n + 1;
+    }
+    ਵਾਪਸ len;
+}
+// Mix deterministic LFSR noise in -amp..amp. Same seed, same noise.
+ਜਨਤਕ ਕੰਮ ਸ਼ੋਰਪਾਓ(start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, amp: ਪੂਰਨ੩੨, seed: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਖਿੜਕੀਠੀਕ(start, len) || amp < 0 || amp > 32767 { ਵਾਪਸ -1; }
+    ਬਦਲ state = seed % 65536;
+    ਜੇ state < 0 { state = 0 - state; }
+    ਜੇ state == 0 { state = 1; }
+    ਬਦਲ n = 0;
+    ਜਦਤੱਕ n < len {
+        ਰੱਖ fb = (state % 2 + (state / 4) % 2 + (state / 8) % 2 + (state / 32) % 2) % 2;
+        state = state / 2 + fb * 32768;
+        ਬਦਲ v = 0;
+        ਜੇ amp > 0 { v = state % (2 * amp + 1) - amp; }
+        ਨਮੂਨੇ[start + n] = ਸੀਮਾ(ਨਮੂਨੇ[start + n] + v);
+        n = n + 1;
+    }
+    ਵਾਪਸ len;
+}
+// Linear fade-out over a window: last sample becomes 0.
+ਜਨਤਕ ਕੰਮ ਘਟਾਓ(start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਖਿੜਕੀਠੀਕ(start, len) { ਵਾਪਸ -1; }
+    ਬਦਲ n = 0;
+    ਜਦਤੱਕ n < len {
+        ਜੇ len == 1 {
+            ਨਮੂਨੇ[start + n] = 0;
+        } ਨਹੀਂਤਾਂ {
+            ਨਮੂਨੇ[start + n] = ਨਮੂਨੇ[start + n] * (len - 1 - n) / (len - 1);
+        }
+        n = n + 1;
+    }
+    ਵਾਪਸ len;
+}
+ਜਨਤਕ ਕੰਮ ਸਿਖਰ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ m = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 1024 {
+        ਰੱਖ a = ਪੂਰਨਮੁੱਲ(ਨਮੂਨੇ[i]);
+        ਜੇ a > m { m = a; }
+        i = i + 1;
+    }
+    ਵਾਪਸ m;
+}
+// Approximate RMS: samples scaled by 1/256 before squaring so the
+// sum cannot overflow ਪੂਰਨ੩੨; result scaled back by 256.
+ਜਨਤਕ ਕੰਮ ਔਸਤਵਰਗਮੂਲ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ s = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 1024 {
+        ਰੱਖ q = ਨਮੂਨੇ[i] / 256;
+        s = s + q * q;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਵਰਗਮੂਲ(s / 1024) * 256;
+}
+ਜਨਤਕ ਕੰਮ ਜਾਂਚਜੋੜ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ s = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 1024 {
+        s = (s + (ਨਮੂਨੇ[i] + 32768) % 1000003) % 1000003;
+        i = i + 1;
+    }
+    ਵਾਪਸ s;
+}
