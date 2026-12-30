@@ -1738,6 +1738,60 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     execute(float_reference, 107)
     execute(float_native, 107)
 
+    # Float loop-carried XMM forwarding, deferred single-use temp
+    # stores and pooled constants must keep exact IEEE results across
+    # nested loops, continues, calls and NaN predicates.
+    float_loop_cases = (
+        (
+            "nested",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਦਸ਼ਮਲਵ੬੪ = 1.5; "
+            "ਬਦਲ y: ਦਸ਼ਮਲਵ੬੪ = 2.5; ਬਦਲ i: ਪੂਰਨ੩੨ = 0; "
+            "ਜਦਤੱਕ i < 200 { ਬਦਲ j: ਪੂਰਨ੩੨ = 0; "
+            "ਜਦਤੱਕ j < 500 { x = x * 1.00001 + y * 0.001; "
+            "y = y + x * 0.0001; ਜੇ x > 100.0 { x = x - 99.0; } "
+            "ਜੇ y > 100.0 { y = y - 99.0; } j = j + 1; } i = i + 1; } "
+            "ਵਾਪਸ (ਜਾਂਚਬਦਲੀ(x * 100.0) + ਜਾਂਚਬਦਲੀ(y * 100.0)) % 251; }\n",
+            53,
+        ),
+        (
+            "temp before if",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਦਸ਼ਮਲਵ੬੪ = 1.0; "
+            "ਬਦਲ i: ਪੂਰਨ੩੨ = 0; ਜਦਤੱਕ i < 100000 { "
+            "ਰੱਖ t: ਦਸ਼ਮਲਵ੬੪ = x * 1.0001 + 0.5; "
+            "ਜੇ i % 2 == 0 { x = t; } ਨਹੀਂਤਾਂ { x = t - 0.25; } "
+            "ਜੇ x > 1000.0 { x = x - 999.0; } i = i + 1; } "
+            "ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x * 100.0) % 251; }\n",
+            125,
+        ),
+        (
+            "call in loop",
+            "ਕੰਮ ਵਧਾਓ(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ n * 3 + 1; }\n"
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x: ਦਸ਼ਮਲਵ੬੪ = 1.0; "
+            "ਬਦਲ i: ਪੂਰਨ੩੨ = 0; ਬਦਲ c: ਪੂਰਨ੩੨ = 1; "
+            "ਜਦਤੱਕ i < 50000 { ਰੱਖ t: ਦਸ਼ਮਲਵ੬੪ = x * 1.0001; "
+            "c = ਵਧਾਓ(c % 10007); x = t + 0.5; "
+            "ਜੇ x > 1000.0 { x = x - 999.0; } i = i + 1; } "
+            "ਵਾਪਸ (c + ਜਾਂਚਬਦਲੀ(x * 10.0)) % 251; }\n",
+            223,
+        ),
+        (
+            "nan predicates",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ z: ਦਸ਼ਮਲਵ੬੪ = 0.0; "
+            "ਰੱਖ nan = z / z; ਰੱਖ inf = 1.0 / z; ਬਦਲ c: ਪੂਰਨ੩੨ = 0; "
+            "ਜੇ nan == nan { c = c + 1; } ਜੇ nan != nan { c = c + 2; } "
+            "ਜੇ nan < 1.0 { c = c + 4; } ਜੇ nan > 1.0 { c = c + 8; } "
+            "ਜੇ inf > 1.0e308 { c = c + 64; } "
+            "ਜੇ inf - inf != inf - inf { c = c + 1; } ਵਾਪਸ c % 251; }\n",
+            67,
+        ),
+    )
+    for float_name, float_source, float_expected in float_loop_cases:
+        float_case = native_work / f"float loop {float_name}.nirmal"
+        float_case.write_text(float_source, encoding="utf-8")
+        float_binary = native_work / f"float loop {float_name}"
+        native_cli_run("build", float_case, "-o", float_binary)
+        execute(float_binary, float_expected)
+
     single_float = native_work / "binary32.nirmal"
     single_float.write_text(
         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { "

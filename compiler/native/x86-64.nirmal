@@ -135,16 +135,44 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ relocation_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ const_value: [ਪੂਰਨ੬੪; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ imm_applied: [ਤਰਕ; 1];
-// Register forwarding (dead-load elimination): the value most recently
-// stored from EAX/RAX or XMM0 to a stack slot is still in that register
-// until the next emitted instruction. Any emit() therefore clears both
-// caches, and every control-flow merge or loop header clears them too,
-// so a forwarded load is only ever skipped on a straight-line fallthrough
-// where the register provably still holds the slot's value. -1 = empty.
+// Register forwarding (dead-load elimination). EAX/RAX: the value most
+// recently stored to a stack slot is forwarded to the next use; any
+// emit() clears that cache. XMM0: xmm_cache_offset names a stored slot
+// whose value XMM0 still holds, and xmm_pending_offset names a
+// single-use SSA temp whose store is deferred while XMM0 holds it
+// (spilled before any XMM0 write, call, aliasing store or branch, and
+// dropped when its one use forwards from XMM0). GP instructions do
+// not clobber XMM0, so the XMM state survives them; branch snapshots
+// save it and merges keep only the intersection of both edges. A loop
+// header designates the cached slot as loop-carried: the back edge
+// reloads it if the body left XMM0 holding something else, so the
+// header invariant holds on both entry edges. -1 = empty.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ eax_cache_offset: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ eax_cache_wide: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ xmm_cache_offset: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ xmm_cache_wide: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ xmm_pending_offset: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ xmm_pending_wide: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ saved_xmm_offset: [ਪੂਰਨ੩੨; 65];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ saved_xmm_wide: [ਤਰਕ; 65];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ loop_xmm_offset: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ loop_xmm_wide: [ਤਰਕ; 1];
+// Occurrence count of each %t name in the current function (definition
+// plus uses), scanned lazily on its first float temp. Count 2 means a
+// single use, so its store may be deferred as above.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ float_use_count: [ਕੁਦਰਤੀ੮; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ float_use_touched: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ float_use_touched_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ float_uses_scanned: [ਤਰਕ; 1];
+// Deduplicated f64 constants in the read-only literal pool. A memory
+// operand (addsd/mulsd/ucomisd xmm0,[rip+disp32]) replaces the
+// movabs rax,imm64 + movq xmm1,rax materialization at every use; the
+// pooled bits are exactly the constant's bits, so results are bitwise
+// identical, NaN payloads included. -1 pool offset = fall back.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ float_pool_bits: [ਪੂਰਨ੬੪; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ float_pool_offset: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ float_pool_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ float_const_bits: [ਪੂਰਨ੬੪; 1];
 
 ਕੰਮ begins(line: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਤਰਕ {
     ਵਾਪਸ ਟੁਕੜਾ(line, 0, ਲੰਬਾਈ(prefix)) == prefix;
@@ -159,10 +187,35 @@
 ਕੰਮ clear_register_caches() {
     eax_cache_offset[0] = -1;
     xmm_cache_offset[0] = -1;
+    xmm_pending_offset[0] = -1;
+}
+
+// Emit the deferred store of a pending single-use float temp. After
+// the spill XMM0 provably equals that slot, so it becomes the cache.
+ਕੰਮ spill_xmm_pending() {
+    ਜੇ xmm_pending_offset[0] >= 0 {
+        float_access(xmm_pending_offset[0], 0, xmm_pending_wide[0], ਸੱਚ);
+        xmm_cache_offset[0] = xmm_pending_offset[0];
+        xmm_cache_wide[0] = xmm_pending_wide[0];
+        xmm_pending_offset[0] = -1;
+    }
+}
+
+// Before an edge back to a loop header, restore the header invariant
+// XMM0 == loop_xmm_offset slot (spilling any pending temp first).
+ਕੰਮ ensure_loop_xmm() {
+    spill_xmm_pending();
+    ਜੇ loop_xmm_offset[0] >= 0 &&
+        (xmm_cache_offset[0] != loop_xmm_offset[0] ||
+         xmm_cache_wide[0] != loop_xmm_wide[0]) {
+        float_access(loop_xmm_offset[0], 0, loop_xmm_wide[0], ਝੂਠ);
+        xmm_cache_offset[0] = loop_xmm_offset[0];
+        xmm_cache_wide[0] = loop_xmm_wide[0];
+    }
 }
 
 ਕੰਮ emit(value: ਪੂਰਨ੬੪, width: ਪੂਰਨ੩੨) {
-    clear_register_caches();
+    eax_cache_offset[0] = -1;
     ਜੇ code_length[0] > 1048576 - width {
         bad_output[0] = ਸੱਚ;
         ਵਾਪਸ;
@@ -542,6 +595,9 @@
 }
 
 ਕੰਮ emit_call(rhs: ਲਿਖਤ, ir: ਲਿਖਤ, result: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    // A callee clobbers XMM0 and may write through pointers.
+    spill_xmm_pending();
+    xmm_cache_offset[0] = -1;
     ਬਦਲ start = ਲੰਬਾਈ("call i32 ");
     ਜੇ result == 2 { start = ਲੰਬਾਈ("call i1 "); }
     ਨਹੀਂਤਾਂ ਜੇ result == 3 { start = ਲੰਬਾਈ("call void "); }
@@ -1477,6 +1533,12 @@
 }
 
 ਕੰਮ emit_storage_memory(address: ਲਿਖਤ, element: ਪੂਰਨ੩੨, store: ਤਰਕ) -> ਤਰਕ {
+    // A store through a pointer or to module storage may alias the
+    // cached or pending float slot; spill first, then forget both.
+    ਜੇ store {
+        spill_xmm_pending();
+        xmm_cache_offset[0] = -1;
+    }
     ਬਦਲ offset = -1;
     ਜੇ begins(address, "@g") {
         ਰੱਖ id = storage_id(address, element);
@@ -1737,6 +1799,53 @@
     }
 }
 
+// Count %t name occurrences in the current function body, once, so a
+// float temp with a single use (count 2: definition plus one use) can
+// defer its store. Names inside string literals only inflate a count,
+// which keeps the store. Previous counts are reset via the touched
+// list, so nothing leaks between functions.
+ਕੰਮ scan_float_uses(ir: ਲਿਖਤ) {
+    ਜੇ float_uses_scanned[0] { ਵਾਪਸ; }
+    float_uses_scanned[0] = ਸੱਚ;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < float_use_touched_count[0] {
+        float_use_count[float_use_touched[i]] = 0;
+        i = i + 1;
+    }
+    float_use_touched_count[0] = 0;
+    ਬਦਲ at = function_body_at[0];
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
+        ਰੱਖ end = find_byte(ir, at, 10);
+        ਜੇ ਟੁਕੜਾ(ir, at, end - at) == "}" { ਵਾਪਸ; }
+        ਬਦਲ pos = at;
+        ਜਦਤੱਕ pos + 2 < end {
+            ਜੇ ਬਾਈਟ(ir, pos) == 37 && ਬਾਈਟ(ir, pos + 1) == 116 {
+                ਬਦਲ stop = pos + 2;
+                ਜਦਤੱਕ stop < end &&
+                    ((ਬਾਈਟ(ir, stop) >= 48 && ਬਾਈਟ(ir, stop) <= 57) ||
+                     (ਬਾਈਟ(ir, stop) >= 97 && ਬਾਈਟ(ir, stop) <= 122)) {
+                    stop = stop + 1;
+                }
+                ਜੇ stop > pos + 2 {
+                    ਰੱਖ slot = slot_id(ਟੁਕੜਾ(ir, pos, stop - pos), 116);
+                    ਜੇ slot >= 0 && float_use_count[slot] < 3 {
+                        ਜੇ float_use_count[slot] == 0 &&
+                            float_use_touched_count[0] < 16384 {
+                            ਰੱਖ touched = float_use_touched_count[0];
+                            float_use_touched[touched] = slot;
+                            float_use_touched_count[0] = touched + 1;
+                        }
+                        float_use_count[slot] =
+                            ਜਾਂਚਬਦਲੀ(float_use_count[slot] + 1);
+                    }
+                    pos = stop;
+                } ਨਹੀਂਤਾਂ { pos = pos + 1; }
+            } ਨਹੀਂਤਾਂ { pos = pos + 1; }
+        }
+        at = end + 1;
+    }
+}
+
 // Floating locals and SSA values use their own slot kinds. Equal-width
 // integer stores and loads cannot initialize or read these slots.
 ਕੰਮ float_access(offset: ਪੂਰਨ੩੨, register: ਪੂਰਨ੩੨, wide: ਤਰਕ, store: ਤਰਕ) {
@@ -1783,20 +1892,70 @@
     }
 }
 
-ਕੰਮ float_operand(operand: ਲਿਖਤ, register: ਪੂਰਨ੩੨, wide: ਤਰਕ) -> ਤਰਕ {
+// Intern an f64 constant in the literal pool, 8-byte aligned, or
+// return -1 when the pool, the literal area or the relocation table
+// is full (callers then use the movabs form). The relocation space is
+// checked first so a later emit_storage_displacement cannot fail
+// after an opcode has been emitted.
+ਕੰਮ float_pool_intern(bits: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ storage_relocation_count[0] >= 16384 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < float_pool_count[0] {
+        ਜੇ float_pool_bits[i] == bits { ਵਾਪਸ float_pool_offset[i]; }
+        i = i + 1;
+    }
+    ਜੇ float_pool_count[0] >= 512 { ਵਾਪਸ -1; }
+    ਰੱਖ offset = ((literal_size[0] + 7) / 8) * 8;
+    ਜੇ offset + 8 > 65536 { ਵਾਪਸ -1; }
+    ਬਦਲ pad = literal_size[0];
+    ਜਦਤੱਕ pad < offset {
+        literal_bytes[pad] = 0;
+        pad = pad + 1;
+    }
+    ਬਦਲ rest = bits;
+    ਬਦਲ byte = 0;
+    ਜਦਤੱਕ byte < 8 {
+        literal_bytes[offset + byte] = ਜਾਂਚਬਦਲੀ(rest & 255);
+        rest = rest >> 8;
+        byte = byte + 1;
+    }
+    literal_size[0] = offset + 8;
+    ਰੱਖ index = float_pool_count[0];
+    float_pool_bits[index] = bits;
+    float_pool_offset[index] = offset;
+    float_pool_count[0] = index + 1;
+    ਜੇ object_ro_alignment[0] < 8 { object_ro_alignment[0] = 8; }
+    ਵਾਪਸ offset;
+}
+
+// Load an f64 constant from the pool (movsd xmm,[rip+disp32], 9 bytes
+// and no GP-to-XMM transfer) instead of movabs+movq (15 bytes).
+// Narrow constants keep the old form: their bits would need an
+// f64-to-f32 rounding the pool does not perform.
+ਕੰਮ float_constant_load(bits: ਪੂਰਨ੬੪, register: ਪੂਰਨ੩੨,
+                         wide: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ wide {
+        ਰੱਖ offset = float_pool_intern(bits);
+        ਜੇ offset >= 0 {
+            emit(242, 1);
+            emit(15, 1);
+            emit(16, 1); // movsd xmm,[rip+disp32]
+            ਰੱਖ reg: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(register * 8);
+            emit(5 + reg, 1);
+            ਵਾਪਸ emit_storage_displacement(offset, ਸੱਚ);
+        }
+    }
+    float_constant(bits, register, wide);
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// If the operand is an f64 constant (a literal slot or an inline
+// decimal/hex value), record its exact bits in float_const_bits.
+ਕੰਮ float_operand_const_bits(operand: ਲਿਖਤ) -> ਤਰਕ {
     ਜੇ begins(operand, "%t") {
         ਰੱਖ id = slot_id(operand, 116);
-        ਬਦਲ kind = 42;
-        ਜੇ wide { kind = 45; }
-        ਜੇ id < 0 { ਵਾਪਸ ਝੂਠ; }
-        ਜੇ wide && slot_kind[id] == 46 {
-            float_constant(double_immediates[id], register, ਸੱਚ);
-            ਵਾਪਸ ਸੱਚ;
-        }
-        ਜੇ slot_kind[id] != kind { ਵਾਪਸ ਝੂਠ; }
-        ਜੇ register == 0 && xmm_cache_offset[0] == slot_offset[id] &&
-            xmm_cache_wide[0] == wide { ਵਾਪਸ ਸੱਚ; }
-        float_access(slot_offset[id], register, wide, ਝੂਠ);
+        ਜੇ id < 0 || slot_kind[id] != 46 { ਵਾਪਸ ਝੂਠ; }
+        float_const_bits[0] = double_immediates[id];
         ਵਾਪਸ ਸੱਚ;
     }
     ਬਦਲ bits: ਪੂਰਨ੬੪ = 0;
@@ -1814,14 +1973,83 @@
         bits = decimal_binary64(operand);
         ਜੇ bits == 9221120237041090560 { ਵਾਪਸ ਝੂਠ; }
     }
-    float_constant(bits, register, wide);
+    float_const_bits[0] = bits;
     ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ float_operand(operand: ਲਿਖਤ, register: ਪੂਰਨ੩੨, wide: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ begins(operand, "%t") {
+        ਰੱਖ id = slot_id(operand, 116);
+        ਬਦਲ kind = 42;
+        ਜੇ wide { kind = 45; }
+        ਜੇ id < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ wide && slot_kind[id] == 46 {
+            ਜੇ register == 0 {
+                spill_xmm_pending();
+                xmm_cache_offset[0] = -1;
+            }
+            ਵਾਪਸ float_constant_load(double_immediates[id], register, ਸੱਚ);
+        }
+        ਜੇ slot_kind[id] != kind { ਵਾਪਸ ਝੂਠ; }
+        // XMM0 already holds this slot's value, stored or pending.
+        ਜੇ (xmm_cache_offset[0] == slot_offset[id] &&
+            xmm_cache_wide[0] == wide) ||
+            (xmm_pending_offset[0] == slot_offset[id] &&
+            xmm_pending_wide[0] == wide) {
+            ਜੇ xmm_pending_offset[0] == slot_offset[id] {
+                xmm_pending_offset[0] = -1;
+            }
+            ਜੇ register == 1 {
+                ਜੇ wide { emit(3358068582, 4); } // movapd xmm1,xmm0
+                ਨਹੀਂਤਾਂ { emit(3356495859, 4); } // movss xmm1,xmm0
+            }
+            ਵਾਪਸ ਸੱਚ;
+        }
+        ਜੇ register == 0 {
+            spill_xmm_pending();
+            xmm_cache_offset[0] = -1;
+        }
+        float_access(slot_offset[id], register, wide, ਝੂਠ);
+        ਜੇ register == 0 {
+            xmm_cache_offset[0] = slot_offset[id];
+            xmm_cache_wide[0] = wide;
+        }
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਬਦਲ bits: ਪੂਰਨ੬੪ = 0;
+    ਜੇ begins(operand, "0x") {
+        ਜੇ ਲੰਬਾਈ(operand) != 18 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ i = 2;
+        ਜਦਤੱਕ i < 18 {
+            ਰੱਖ digit = literal_digit(ਬਾਈਟ(operand, i));
+            ਜੇ digit < 0 { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ nibble: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(digit);
+            bits = (bits << 4) | nibble;
+            i = i + 1;
+        }
+    } ਨਹੀਂਤਾਂ {
+        bits = decimal_binary64(operand);
+        ਜੇ bits == 9221120237041090560 { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਜੇ register == 0 {
+        spill_xmm_pending();
+        xmm_cache_offset[0] = -1;
+    }
+    ਵਾਪਸ float_constant_load(bits, register, wide);
 }
 
 ਕੰਮ float_save(id: ਪੂਰਨ੩੨, wide: ਤਰਕ) -> ਤਰਕ {
     ਬਦਲ kind = 42;
     ਜੇ wide { kind = 45; }
     ਜੇ !reserve_slot(id, kind) { ਵਾਪਸ ਝੂਠ; }
+    // A single-use temp need not be stored at all if its one use
+    // forwards from XMM0; defer the store until a clobber forces it.
+    // The cache keeps naming any stored slot XMM0 also equals.
+    ਜੇ float_use_count[id] == 2 && xmm_pending_offset[0] < 0 {
+        xmm_pending_offset[0] = slot_offset[id];
+        xmm_pending_wide[0] = wide;
+        ਵਾਪਸ ਸੱਚ;
+    }
     float_access(slot_offset[id], 0, wide, ਸੱਚ);
     xmm_cache_offset[0] = slot_offset[id];
     xmm_cache_wide[0] = wide;
@@ -1855,7 +2083,10 @@
     }
     ਜੇ xmm_cache_offset[0] != slot_offset[local] ||
         xmm_cache_wide[0] != wide {
+        spill_xmm_pending();
         float_access(slot_offset[local], 0, wide, ਝੂਠ);
+        xmm_cache_offset[0] = slot_offset[local];
+        xmm_cache_wide[0] = wide;
     }
     ਵਾਪਸ float_save(id, wide);
 }
@@ -1889,7 +2120,33 @@
         double_immediates[id] = bits;
         ਵਾਪਸ literal_slot(id, 46, 0);
     }
+    // f64 op with a constant right operand: one memory-operand
+    // instruction (9 bytes) instead of materializing xmm1 first.
+    // The operand order is unchanged, so NaN payloads and rounding
+    // are bitwise identical to the register form.
+    ਰੱਖ comma = find_byte(rhs, start, 44);
+    ਜੇ wide && comma < ਲੰਬਾਈ(rhs) &&
+        float_operand_const_bits(ਟੁਕੜਾ(rhs, comma + 1,
+                                       ਲੰਬਾਈ(rhs) - comma - 1)) {
+        ਰੱਖ bits = float_const_bits[0];
+        ਰੱਖ offset = float_pool_intern(bits);
+        ਜੇ offset >= 0 {
+            ਜੇ !float_operand(ਟੁਕੜਾ(rhs, start, comma - start), 0, wide) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            spill_xmm_pending();
+            xmm_cache_offset[0] = -1;
+            emit(242, 1);
+            emit(15, 1);
+            emit(opcode, 1);
+            emit(5, 1); // xmm0,[rip+disp32]
+            ਜੇ !emit_storage_displacement(offset, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+            ਵਾਪਸ float_save(id, wide);
+        }
+    }
     ਜੇ !float_pair(rhs, start, wide) { ਵਾਪਸ ਝੂਠ; }
+    spill_xmm_pending();
+    xmm_cache_offset[0] = -1;
     ਜੇ wide { emit(242, 1); }
     ਨਹੀਂਤਾਂ { emit(243, 1); }
     emit(15, 1);
@@ -1904,6 +2161,8 @@
     ਬਦਲ start = 11;
     ਜੇ wide { start = 12; }
     ਜੇ !float_operand(ਟੁਕੜਾ(rhs, start, ਲੰਬਾਈ(rhs) - start), 0, wide) { ਵਾਪਸ ਝੂਠ; }
+    spill_xmm_pending();
+    xmm_cache_offset[0] = -1;
     float_move_to_integer(wide);
     ਜੇ wide { emit(72, 1); }
     emit(16300559, 3); // btc eax/rax,imm8
@@ -1940,6 +2199,8 @@
     ਬਦਲ expected = " to float";
     ਜੇ from_i64 { expected = " to double"; }
     ਜੇ tail != expected || !emit_integer(operand, from_i64) { ਵਾਪਸ ਝੂਠ; }
+    spill_xmm_pending();
+    xmm_cache_offset[0] = -1;
     float_move_from_integer(from_i64, 0);
     ਵਾਪਸ float_save(id, from_i64);
 }
@@ -1971,8 +2232,30 @@
     ਜੇ !wide && ਟੁਕੜਾ(rhs, 8, 7) != " float " { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ start = 15;
     ਜੇ wide { start = 16; }
-    ਜੇ !float_pair(rhs, start, wide) || !reserve_slot(id, 4) { ਵਾਪਸ ਝੂਠ; }
-    float_compare_flags(wide);
+    ਰੱਖ comma = find_byte(rhs, start, 44);
+    ਬਦਲ pooled = ਝੂਠ;
+    ਜੇ wide && comma < ਲੰਬਾਈ(rhs) &&
+        float_operand_const_bits(ਟੁਕੜਾ(rhs, comma + 1,
+                                       ਲੰਬਾਈ(rhs) - comma - 1)) {
+        ਰੱਖ bits = float_const_bits[0];
+        ਰੱਖ offset = float_pool_intern(bits);
+        ਜੇ offset >= 0 {
+            ਜੇ !float_operand(ਟੁਕੜਾ(rhs, start, comma - start), 0, wide) ||
+                !reserve_slot(id, 4) { ਵਾਪਸ ਝੂਠ; }
+            emit(102, 1);
+            emit(15, 1);
+            emit(46, 1); // ucomisd xmm0,[rip+disp32]
+            emit(5, 1);
+            ਜੇ !emit_storage_displacement(offset, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+            pooled = ਸੱਚ;
+        }
+    }
+    ਜੇ !pooled {
+        ਜੇ !float_pair(rhs, start, wide) || !reserve_slot(id, 4) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        float_compare_flags(wide);
+    }
     float_set(predicate, 0); // al
     ਜੇ op == "oeq" || op == "olt" || op == "ole" {
         float_set(155, 2); // setnp dl: exclude unordered
@@ -1996,6 +2279,8 @@
     ਰੱਖ end = find_byte(rhs, start, 32);
     ਜੇ ਟੁਕੜਾ(rhs, end, ਲੰਬਾਈ(rhs) - end) != tail ||
         !float_operand(ਟੁਕੜਾ(rhs, start, end - start), 0, narrow) { ਵਾਪਸ ਝੂਠ; }
+    spill_xmm_pending();
+    xmm_cache_offset[0] = -1;
     emit(prefix, 1);
     emit(12605967, 3); // cvtss2sd/cvtsd2ss xmm0,xmm0
     ਵਾਪਸ float_save(id, !narrow);
@@ -2013,10 +2298,14 @@
     ਜੇ !float_operand(ਟੁਕੜਾ(rhs, start, end - start), 0, wide) { ਵਾਪਸ ਝੂਠ; }
     ਜੇ large {
         // Trap on NaN and values outside [-2^63, 2^63).
-        float_constant(-4332462841530417152, 1, wide); // -2^63
+        ਜੇ !float_constant_load(-4332462841530417152, 1, wide) {
+            ਵਾਪਸ ਝੂਠ;
+        } // -2^63
         float_compare_flags(wide);
         ਜੇ !emit_trap_jump(33295) { ਵਾਪਸ ਝੂਠ; } // jb, also unordered
-        float_constant(4890909195324358656, 1, wide); // +2^63
+        ਜੇ !float_constant_load(4890909195324358656, 1, wide) {
+            ਵਾਪਸ ਝੂਠ;
+        } // +2^63
         float_compare_flags(wide);
         ਜੇ !emit_trap_jump(33551) { ਵਾਪਸ ਝੂਠ; } // jae
     }
@@ -2043,6 +2332,8 @@
     ਰੱਖ wide = target == " to double";
     ਜੇ !wide && target != " to float" { ਵਾਪਸ ਝੂਠ; }
     ਜੇ !emit_integer(ਟੁਕੜਾ(rhs, 11, end - 11), source64) { ਵਾਪਸ ਝੂਠ; }
+    spill_xmm_pending();
+    xmm_cache_offset[0] = -1;
     ਜੇ wide { emit(242, 1); }
     ਨਹੀਂਤਾਂ { emit(243, 1); }
     ਜੇ source64 { emit(72, 1); }
@@ -2213,6 +2504,12 @@
     }
     ਰੱਖ result = slot_id(name, 116);
     ਜੇ result < 0 || slot_defined[result] { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ begins(rhs, "load float,ptr ") || begins(rhs, "load double,ptr ") ||
+        begins(rhs, "fadd ") || begins(rhs, "fsub ") ||
+        begins(rhs, "fmul ") || begins(rhs, "fdiv ") ||
+        begins(rhs, "fneg ") || begins(rhs, "bitcast ") ||
+        begins(rhs, "fptrunc ") || begins(rhs, "fpext ") ||
+        begins(rhs, "sitofp ") { scan_float_uses(ir); }
     ਜੇ begins(rhs, "load float,ptr ") || begins(rhs, "load double,ptr ") {
         ਵਾਪਸ float_memory(rhs, result, ਝੂਠ);
     }
@@ -2480,7 +2777,9 @@
 // Slots are assigned monotonically. Values discovered after a snapshot
 // were unavailable on its edge, while address allocations remain unique.
 ਕੰਮ save_slots(depth: ਪੂਰਨ੩੨) {
-    clear_register_caches();
+    eax_cache_offset[0] = -1;
+    saved_xmm_offset[depth] = xmm_cache_offset[0];
+    saved_xmm_wide[depth] = xmm_cache_wide[0];
     ਰੱਖ base = depth * 18432;
     ਰੱਖ size = local_slots_used[0];
     snapshot_size[depth] = size;
@@ -2492,7 +2791,17 @@
 }
 
 ਕੰਮ restore_slots(depth: ਪੂਰਨ੩੨, keep_current: ਤਰਕ) {
-    clear_register_caches();
+    eax_cache_offset[0] = -1;
+    // The other edge never saw a pending temp defined on this one.
+    xmm_pending_offset[0] = -1;
+    ਰੱਖ saved_offset = saved_xmm_offset[depth];
+    ਰੱਖ saved_wide = saved_xmm_wide[depth];
+    ਜੇ keep_current {
+        saved_xmm_offset[depth] = xmm_cache_offset[0];
+        saved_xmm_wide[depth] = xmm_cache_wide[0];
+    }
+    xmm_cache_offset[0] = saved_offset;
+    xmm_cache_wide[0] = saved_wide;
     ਰੱਖ base = depth * 18432;
     ਰੱਖ size = snapshot_size[depth];
     ਰੱਖ current_size = local_slots_used[0];
@@ -2509,7 +2818,16 @@
 }
 
 ਕੰਮ merge_slots(depth: ਪੂਰਨ੩੨, merge: ਤਰਕ) {
-    clear_register_caches();
+    eax_cache_offset[0] = -1;
+    xmm_pending_offset[0] = -1;
+    // Keep the cache only where both edges agree on the slot.
+    ਜੇ !merge {
+        xmm_cache_offset[0] = saved_xmm_offset[depth];
+        xmm_cache_wide[0] = saved_xmm_wide[depth];
+    } ਨਹੀਂਤਾਂ ਜੇ xmm_cache_offset[0] != saved_xmm_offset[depth] ||
+        xmm_cache_wide[0] != saved_xmm_wide[depth] {
+        xmm_cache_offset[0] = -1;
+    }
     ਰੱਖ base = depth * 18432;
     ਰੱਖ size = snapshot_size[depth];
     ਬਦਲ i = 0;
@@ -2523,6 +2841,7 @@
 }
 
 ਕੰਮ emit_conditional(line: ਲਿਖਤ, following: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    spill_xmm_pending();
     ਰੱਖ first = find_byte(line, 6, 44);
     ਜੇ first + 7 >= ਲੰਬਾਈ(line) { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ second = find_byte(line, first + 7, 44);
@@ -2636,7 +2955,6 @@
 }
 
 ਕੰਮ enter_false_arm(label: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    clear_register_caches();
     ਜੇ label != arm_label[0] || bad_output[0] { ਵਾਪਸ ਝੂਠ; }
     patch_displacement(arm_jump[0], code_length[0]);
     pending_arm[0] = ਝੂਠ;
@@ -2660,7 +2978,6 @@
 }
 
 ਕੰਮ enter_join(merge: ਤਰਕ) -> ਤਰਕ {
-    clear_register_caches();
     ਜੇ bad_output[0] { ਵਾਪਸ ਝੂਠ; }
     patch_displacement(join_jump[0], code_length[0]);
     join_pending[0] = ਝੂਠ;
@@ -2670,11 +2987,11 @@
 }
 
 ਕੰਮ emit_join_edge(target: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    clear_register_caches();
     ਜੇ !has_split[0] || join_done[0] || target < 0 ||
         (has_trap_label[0] && target == trap_label[0]) { ਵਾਪਸ ਝੂਠ; }
     ਜੇ pending_arm[0] {
         ਜੇ used_label[target] { ਵਾਪਸ ਝੂਠ; }
+        spill_xmm_pending();
         emit(233, 1); // jmp rel32
         join_jump[0] = code_length[0];
         emit(0, 4);
@@ -2696,12 +3013,16 @@
 }
 
 ਕੰਮ emit_loop_edge(target: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    clear_register_caches();
+    eax_cache_offset[0] = -1;
     ਜੇ target < 0 || (has_trap_label[0] && target == trap_label[0]) {
         ਵਾਪਸ ਝੂਠ;
     }
     ਜੇ loop_state[0] == 0 {
         ਜੇ target != following || used_label[target] { ਵਾਪਸ ਝੂਠ; }
+        // Designate the cached slot as loop-carried in XMM0.
+        spill_xmm_pending();
+        loop_xmm_offset[0] = xmm_cache_offset[0];
+        loop_xmm_wide[0] = xmm_cache_wide[0];
         used_label[target] = ਸੱਚ;
         loop_header_label[0] = target;
         loop_header_offset[0] = code_length[0];
@@ -2710,6 +3031,7 @@
     }
     ਜੇ loop_state[0] != 2 || target != loop_header_label[0] ||
         following != arm_label[0] { ਵਾਪਸ ਝੂਠ; }
+    ensure_loop_xmm();
     emit(233, 1); // jmp rel32 to the loop header
     ਰੱਖ back_edge = code_length[0];
     emit(0, 4);
@@ -2717,6 +3039,7 @@
     patch_displacement(back_edge, loop_header_offset[0]);
     patch_displacement(arm_jump[0], code_length[0]);
     loop_state[0] = 3;
+    loop_xmm_offset[0] = -1;
     // The exit is also reachable without any iteration.
     restore_slots(64, ਝੂਠ);
     ਵਾਪਸ ਸੱਚ;
@@ -2801,7 +3124,6 @@
 // only. Within the evaluated arm, guards can exit to trap.
 ਕੰਮ enter_region_fallthrough(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨,
                              limit: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨, join: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    clear_register_caches();
     ਜੇ end >= limit || target < 0 || target == join || used_label[target] ||
         (has_trap_label[0] && target == trap_label[0]) ||
         label_definition(ਟੁਕੜਾ(ir, start, end - start)) != target { ਵਾਪਸ ਝੂਠ; }
@@ -2826,6 +3148,7 @@
 
 ਕੰਮ emit_conditional_region(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨,
                           current: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    spill_xmm_pending();
     ਜੇ depth >= 63 { ਵਾਪਸ -1; }
     ਰੱਖ first = find_byte(line, 6, 44);
     ਰੱਖ second = find_byte(line, first + 7, 44);
@@ -3001,7 +3324,7 @@
 // returns from the function, or -1 for an unsupported edge.
 ਕੰਮ emit_region_arm(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨, first: ਪੂਰਨ੩੨,
                     join: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    clear_register_caches();
+    // Arm entry cache is the branch state the caller saved/restored.
     ਬਦਲ at = start;
     fail_at[0] = start;
     ਬਦਲ block = first;
@@ -3115,6 +3438,7 @@
 ਕੰਮ emit_two_arm_region(ir: ਲਿਖਤ, line: ਲਿਖਤ, rhs_at: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨,
                          limit: ਪੂਰਨ੩੨, parent_join: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨,
                          nested_only: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    spill_xmm_pending();
     ਜੇ depth >= 63 { ਵਾਪਸ -1; }
     ਰੱਖ first = find_byte(line, 6, 44);
     ਰੱਖ second = find_byte(line, first + 7, 44);
@@ -3171,6 +3495,7 @@
     ਜੇ true_flow < 0 || bad_output[0] { ਵਾਪਸ -1; }
     ਬਦਲ skip_false = -1;
     ਜੇ true_flow == 1 && continue_join {
+        ensure_loop_xmm();
         emit(233, 1); // jmp loop header
         ਰੱਖ jump = code_length[0];
         emit(0, 4);
@@ -3179,6 +3504,7 @@
         patch_displacement(jump, target);
         ਜੇ bad_output[0] { ਵਾਪਸ -1; }
     } ਨਹੀਂਤਾਂ ਜੇ true_flow == 1 {
+        spill_xmm_pending();
         emit(233, 1); // jmp past the false arm
         skip_false = code_length[0];
         emit(0, 4);
@@ -3262,7 +3588,12 @@
     ਜੇ exit_label < 0 || exit_label == header || (used_label[exit_label] && !tail_nested) ||
         (has_trap_label[0] && exit_label == trap_label[0]) { ਵਾਪਸ -1; }
     used_label[header] = ਸੱਚ;
-    clear_register_caches();
+    eax_cache_offset[0] = -1;
+    spill_xmm_pending();
+    ਰੱਖ outer_loop_xmm = loop_xmm_offset[0];
+    ਰੱਖ outer_loop_wide = loop_xmm_wide[0];
+    loop_xmm_offset[0] = xmm_cache_offset[0];
+    loop_xmm_wide[0] = xmm_cache_wide[0];
     ਰੱਖ header_code = code_length[0];
     ਬਦਲ at = start;
     ਬਦਲ block = header;
@@ -3279,6 +3610,7 @@
             ਰੱਖ no = slot_id(ਟੁਕੜਾ(line, second + 7, ਲੰਬਾਈ(line) - second - 7), 76);
             ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, next_end - end - 1));
             ਜੇ no == exit_label || (tail_nested && no == loop_header_label[0]) {
+                spill_xmm_pending();
                 ਜੇ (tail_nested && no != loop_header_label[0]) ||
                     yes < 0 || yes != following || yes == no || used_label[yes] ||
                     (has_trap_label[0] && yes == trap_label[0]) ||
@@ -3294,13 +3626,28 @@
                 ਜੇ arm_flow != 1 {
                     ਵਾਪਸ -1;
                 }
+                ensure_loop_xmm();
                 emit(233, 1); // jmp to the inner header
                 ਰੱਖ jump = code_length[0];
                 emit(0, 4);
                 patch_displacement(jump, header_code);
                 ਜੇ tail_nested {
-                    // Ending the inner loop starts the next outer iteration.
-                    patch_displacement(skip, loop_header_offset[0]);
+                    // Ending the inner loop starts the next outer
+                    // iteration. If the inner loop carried a different
+                    // slot in XMM0, reload the outer loop's slot on
+                    // the exit edge through a trampoline.
+                    ਜੇ outer_loop_xmm >= 0 &&
+                        (loop_xmm_offset[0] != outer_loop_xmm ||
+                         loop_xmm_wide[0] != outer_loop_wide) {
+                        patch_displacement(skip, code_length[0]);
+                        float_access(outer_loop_xmm, 0, outer_loop_wide, ਝੂਠ);
+                        emit(233, 1); // jmp to the outer header
+                        ਰੱਖ outer_jump = code_length[0];
+                        emit(0, 4);
+                        patch_displacement(outer_jump, loop_header_offset[0]);
+                    } ਨਹੀਂਤਾਂ {
+                        patch_displacement(skip, loop_header_offset[0]);
+                    }
                     patch_displacement(arm_jump[0], code_length[0]);
                     loop_state[0] = 3;
                     restore_slots(64, ਝੂਠ);
@@ -3308,6 +3655,8 @@
                     patch_displacement(skip, code_length[0]);
                     restore_slots(depth, ਝੂਠ);
                 }
+                loop_xmm_offset[0] = outer_loop_xmm;
+                loop_xmm_wide[0] = outer_loop_wide;
                 ਜੇ bad_output[0] { ਵਾਪਸ -1; }
                 short_join_label[0] = exit_label;
                 ਜੇ shared_exit { ਵਾਪਸ limit; }
@@ -3368,6 +3717,7 @@
     ਜੇ emit_region_arm(ir, start, other_at, first, loop_header_label[0], 1) != 1 {
         ਵਾਪਸ ਝੂਠ;
     }
+    ensure_loop_xmm();
     emit(233, 1); // jmp loop header
     ਰੱਖ jump = code_length[0];
     emit(0, 4);
@@ -3377,6 +3727,7 @@
 }
 
 ਕੰਮ emit_loop_continue(ir: ਲਿਖਤ, line: ਲਿਖਤ, start: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    spill_xmm_pending();
     ਜੇ loop_state[0] != 2 || following < 0 || used_label[following] { ਵਾਪਸ 0; }
     ਰੱਖ first = find_byte(line, 6, 44);
     ਰੱਖ second = find_byte(line, first + 7, 44);
@@ -3396,6 +3747,7 @@
     ਜਦਤੱਕ tail_at >= start && ਬਾਈਟ(ir, tail_at) != 10 { tail_at = tail_at - 1; }
     tail_at = tail_at + 1;
     ਜੇ !is_loop_continue_edge(ਟੁਕੜਾ(ir, tail_at, other_at - tail_at - 1)) { ਵਾਪਸ 0; }
+    ensure_loop_xmm();
     ਜੇ !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
     emit(49285, 2); // test eax,eax
     used_label[following] = ਸੱਚ;
@@ -3416,6 +3768,9 @@
 ਕੰਮ translate_body(ir: ਲਿਖਤ, start_at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     function_body_at[0] = start_at;
     text_stores_scanned[0] = ਝੂਠ;
+    float_uses_scanned[0] = ਝੂਠ;
+    xmm_pending_offset[0] = -1;
+    loop_xmm_offset[0] = -1;
     ਬਦਲ at = start_at;
     ਬਦਲ block = -1;
     ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) {
