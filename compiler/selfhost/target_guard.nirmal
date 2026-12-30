@@ -1,0 +1,158 @@
+// SPDX-License-Identifier: Apache-2.0
+// Nirmal equivalent of target_guard.py (conversion A).
+// Conservative guard for experimental cross-object probes:
+// the shipping compiler is x86-64 only, so this rejects the
+// x86-specific constructs Nirmal emits before a non-x86
+// backend is called. It is NOT a general LLVM IR parser and
+// raw backend acceptance is not an architecture guarantee.
+//
+// Result codes (Python raised instead; codes keep the exact
+// same decision order: target, empty, then patterns in the
+// Python tuple order over the whole IR, not line order):
+//   0 portable   1 unsupported target   2 empty IR
+//   3 x86_intrcc calling convention
+//   4 llvm.read_register call
+//   5 llvm.x86 intrinsic call
+//   6 inline assembly (module asm or call ... asm)
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਨਿਸ਼ਾਨਾਜਾਂਚ;
+
+ਕੰਮ ਸ਼ਬਦਅੱਖਰ(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ (b >= 65 && b <= 90) || (b >= 97 && b <= 122)
+        || (b >= 48 && b <= 57) || b == 95;
+}
+ਕੰਮ ਖਾਲੀਅੱਖਰ(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    // Python bytes \s: space, tab, LF, CR, FF, VT.
+    ਵਾਪਸ b == 32 || b == 9 || b == 10 || b == 13 || b == 12 || b == 11;
+}
+// Plain substring search inside [start, end); -1 when absent.
+ਕੰਮ ਲੱਭੋ(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨, sub: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ m = ਲੰਬਾਈ(sub);
+    ਬਦਲ i = start;
+    ਜਦਤੱਕ i + m <= end {
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < m && ਬਾਈਟ(ir, i + j) == ਬਾਈਟ(sub, j) { j = j + 1; }
+        ਜੇ j == m { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// \bword\b search inside [start, end); -1 when absent. The
+// boundary before the match uses the real previous byte, so
+// "recall" never matches "call".
+ਕੰਮ ਸ਼ਬਦਲੱਭੋ(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨, word: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ from = start;
+    ਜਦਤੱਕ ਸੱਚ {
+        ਰੱਖ at = ਲੱਭੋ(ir, from, end, word);
+        ਜੇ at < 0 { ਵਾਪਸ -1; }
+        ਬਦਲ before_ok = ਸੱਚ;
+        ਜੇ at > 0 && ਸ਼ਬਦਅੱਖਰ(ਬਾਈਟ(ir, at - 1)) { before_ok = ਝੂਠ; }
+        ਬਦਲ after = at + ਲੰਬਾਈ(word);
+        ਬਦਲ after_ok = ਸੱਚ;
+        ਜੇ after < ਲੰਬਾਈ(ir) && ਸ਼ਬਦਅੱਖਰ(ਬਾਈਟ(ir, after)) { after_ok = ਝੂਠ; }
+        ਜੇ before_ok && after_ok { ਵਾਪਸ at; }
+        from = at + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// First call/invoke/callbr word in [start, end), as the end
+// position of that word; -1 when the line has no call word.
+ਕੰਮ ਸੱਦਅੰਤ(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ best = -1;
+    ਰੱਖ a = ਸ਼ਬਦਲੱਭੋ(ir, start, end, "call");
+    ਜੇ a >= 0 { best = a + 4; }
+    ਰੱਖ b = ਸ਼ਬਦਲੱਭੋ(ir, start, end, "invoke");
+    ਜੇ b >= 0 && (best < 0 || b + 6 < best) { best = b + 6; }
+    ਰੱਖ c = ਸ਼ਬਦਲੱਭੋ(ir, start, end, "callbr");
+    ਜੇ c >= 0 && (best < 0 || c + 6 < best) { best = c + 6; }
+    ਵਾਪਸ best;
+}
+// ^\s*module\s+asm\b over the whole text: both \s runs
+// may cross lines. Anchored means the whitespace run before
+// "module" reaches the text start or contains a newline.
+ਕੰਮ ਮੋਡੀਊਲਏਐਸਐਮ(ir: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(ir);
+    ਬਦਲ from = 0;
+    ਜਦਤੱਕ ਸੱਚ {
+        ਰੱਖ at = ਸ਼ਬਦਲੱਭੋ(ir, from, n, "module");
+        ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ back = at - 1;
+        ਬਦਲ anchored = ਝੂਠ;
+        ਜਦਤੱਕ back >= 0 && ਖਾਲੀਅੱਖਰ(ਬਾਈਟ(ir, back)) {
+            ਜੇ ਬਾਈਟ(ir, back) == 10 { anchored = ਸੱਚ; }
+            back = back - 1;
+        }
+        ਜੇ back < 0 { anchored = ਸੱਚ; }
+        ਬਦਲ j = at + 6;
+        ਜੇ anchored && j < n && ਖਾਲੀਅੱਖਰ(ਬਾਈਟ(ir, j)) {
+            ਜਦਤੱਕ j < n && ਖਾਲੀਅੱਖਰ(ਬਾਈਟ(ir, j)) { j = j + 1; }
+            ਜੇ ਸ਼ਬਦਲੱਭੋ(ir, j, n, "asm") == j { ਵਾਪਸ ਸੱਚ; }
+        }
+        from = at + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+// One pattern over every line. kind: 3 intrcc, 4 register,
+// 5 x86 intrinsic, 6 inline asm. Lines end at LF; the match
+// region also stops at CR, like the Python [^\r\n]* classes.
+ਕੰਮ ਪੈਟਰਨਹੈ(ir: ਲਿਖਤ, kind: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(ir);
+    ਬਦਲ line = 0;
+    ਜਦਤੱਕ line <= n {
+        ਬਦਲ end = line;
+        ਜਦਤੱਕ end < n && ਬਾਈਟ(ir, end) != 10 { end = end + 1; }
+        ਬਦਲ seg = line;
+        ਜਦਤੱਕ seg < end && ਬਾਈਟ(ir, seg) != 13 { seg = seg + 1; }
+        ਜੇ kind == 3 {
+            ਬਦਲ i = line;
+            ਜਦਤੱਕ i < seg && ਖਾਲੀਅੱਖਰ(ਬਾਈਟ(ir, i)) { i = i + 1; }
+            ਬਦਲ head = 0;
+            ਜੇ ਸ਼ਬਦਲੱਭੋ(ir, i, seg, "define") == i { head = 6; }
+            ਜੇ ਸ਼ਬਦਲੱਭੋ(ir, i, seg, "declare") == i { head = 7; }
+            ਜੇ head > 0
+                && ਸ਼ਬਦਲੱਭੋ(ir, i + head, seg, "x86_intrcc") >= 0 {
+                ਵਾਪਸ ਸੱਚ;
+            }
+        }
+        ਜੇ kind == 4 || kind == 5 {
+            ਰੱਖ after = ਸੱਦਅੰਤ(ir, line, seg);
+            ਜੇ after >= 0 {
+                ਬਦਲ needle = "@llvm.read_register.";
+                ਜੇ kind == 5 { needle = "@llvm.x86."; }
+                // The Python pattern ends in an escaped dot:
+                // the needle itself is the whole match.
+                ਜੇ ਲੱਭੋ(ir, after, seg, needle) >= 0 { ਵਾਪਸ ਸੱਚ; }
+            }
+        }
+        ਜੇ kind == 6 && line == 0 && ਮੋਡੀਊਲਏਐਸਐਮ(ir) { ਵਾਪਸ ਸੱਚ; }
+        ਜੇ kind == 6 {
+            ਰੱਖ after = ਸੱਦਅੰਤ(ir, line, seg);
+            ਜੇ after >= 0 && ਸ਼ਬਦਲੱਭੋ(ir, after, seg, "asm") >= 0 {
+                ਵਾਪਸ ਸੱਚ;
+            }
+        }
+        ਜੇ end >= n { ਵਾਪਸ ਝੂਠ; }
+        line = end + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਜਨਤਕ ਕੰਮ ਨਿਸ਼ਾਨਾਠੀਕ(target: ਲਿਖਤ) -> ਤਰਕ {
+    ਵਾਪਸ target == "aarch64-linux-gnu" || target == "riscv64-linux-gnu";
+}
+// require_portable_ir equivalent; see result codes above.
+ਜਨਤਕ ਕੰਮ ਆਈਆਰਜਾਂਚ(ir: ਲਿਖਤ, target: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਨਿਸ਼ਾਨਾਠੀਕ(target) { ਵਾਪਸ 1; }
+    ਬਦਲ i = 0;
+    ਬਦਲ any = ਝੂਠ;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(ir) {
+        ਜੇ !ਖਾਲੀਅੱਖਰ(ਬਾਈਟ(ir, i)) { any = ਸੱਚ; }
+        i = i + 1;
+    }
+    ਜੇ !any { ਵਾਪਸ 2; }
+    ਜੇ ਪੈਟਰਨਹੈ(ir, 3) { ਵਾਪਸ 3; }
+    ਜੇ ਪੈਟਰਨਹੈ(ir, 4) { ਵਾਪਸ 4; }
+    ਜੇ ਪੈਟਰਨਹੈ(ir, 5) { ਵਾਪਸ 5; }
+    ਜੇ ਪੈਟਰਨਹੈ(ir, 6) { ਵਾਪਸ 6; }
+    ਵਾਪਸ 0;
+}
