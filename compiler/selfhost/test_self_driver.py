@@ -1168,6 +1168,43 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
             env=native_env)
         execute(work / f"native-{name}-bin", -signal.SIGILL)
 
+    # Hot integer locals are register-allocated in callee-saved
+    # registers by the native backend. They must survive loops,
+    # branch merges and recursive calls (save/restore), so the
+    # recursive and iterative computations must agree exactly.
+    regalloc = work / "native-regalloc.nirmal"
+    regalloc.write_text(
+        "ਕੰਮ ਡੂੰਘਾ(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {"
+        " ਬਦਲ a: ਪੂਰਨ੩੨ = n; ਬਦਲ b: ਪੂਰਨ੩੨ = n + 1;"
+        " ਬਦਲ c: ਪੂਰਨ੩੨ = n + 2; ਬਦਲ i: ਪੂਰਨ੩੨ = 0;"
+        " ਜਦਤੱਕ i < 10 { a = a + b; b = b + c; c = c + 1; i = i + 1; }"
+        " ਜੇ n <= 0 { ਵਾਪਸ a + b + c; }"
+        " ਬਦਲ r: ਪੂਰਨ੩੨ = ਡੂੰਘਾ(n - 1);"
+        " ਵਾਪਸ (r + a + b + c) % 999983; }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {"
+        " ਬਦਲ total: ਪੂਰਨ੩੨ = 0; ਬਦਲ i: ਪੂਰਨ੩੨ = 1;"
+        " ਜਦਤੱਕ i <= 1000 { total = total + i; i = i + 1; }"
+        " ਜੇ total != 500500 { ਵਾਪਸ 1; }"
+        " ਬਦਲ x: ਪੂਰਨ੩੨ = 0; ਬਦਲ y: ਪੂਰਨ੩੨ = 1; ਬਦਲ j: ਪੂਰਨ੩੨ = 0;"
+        " ਜਦਤੱਕ j < 10000 {"
+        "  ਜੇ j % 2 == 0 { x = x + 3; } ਨਹੀਂਤਾਂ { x = x + 5; }"
+        "  ਜੇ j % 3 == 0 { y = y + x % 89; }"
+        "  ਜੇ y > 1000000000 { y = y % 999983; }"
+        "  j = j + 1; }"
+        " ਜੇ x != 40000 { ਵਾਪਸ 2; }"
+        " ਬਦਲ expect: ਪੂਰਨ੩੨ = 0; ਬਦਲ n: ਪੂਰਨ੩੨ = 0;"
+        " ਜਦਤੱਕ n <= 200 {"
+        "  ਬਦਲ a: ਪੂਰਨ੩੨ = n; ਬਦਲ b: ਪੂਰਨ੩੨ = n + 1;"
+        "  ਬਦਲ c: ਪੂਰਨ੩੨ = n + 2; ਬਦਲ k: ਪੂਰਨ੩੨ = 0;"
+        "  ਜਦਤੱਕ k < 10 { a = a + b; b = b + c; c = c + 1; k = k + 1; }"
+        "  expect = (expect + a + b + c) % 999983;"
+        "  n = n + 1; }"
+        " ਜੇ ਡੂੰਘਾ(200) != expect { ਵਾਪਸ 3; }"
+        " ਵਾਪਸ 42; }\n", encoding="utf-8")
+    run("build", regalloc, "--native", "-o", work / "native-regalloc-bin",
+        env=native_env)
+    execute(work / "native-regalloc-bin")
+
     # Keep both integer widths and two differently aligned storage objects
     # live across calls. The initial reads exercise loader zero-fill.
     storage_source = (
@@ -2920,7 +2957,7 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     tail = large_ir[large_ir.index(b"define i32 @main("):]
     over_limit.write_bytes(
         b"%x=type{ptr,i32}\ndefine i32 @nirmal_entry() noredzone nounwind {\nentry:\n%v0=alloca i32\n"
-        + b"store i32 42,ptr %v0\n" * 130000 + b"ret i32 42\n}\n" + tail
+        + b"store i32 42,ptr %v0\n" * 200000 + b"ret i32 42\n}\n" + tail
     )
     refused = subprocess.run([native_backend, over_limit], env=native_env, capture_output=True, timeout=10)
     assert refused.returncode == 2 and not refused.stdout
