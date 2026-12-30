@@ -22,6 +22,27 @@ core, so the eventual AArch64 backend has a target shape to land in.
 | `android/build_sample.sh` | Reproducible sample proof: host test → AArch64 `.so` → unsigned APK → verify. |
 | `ios/README.md` | iOS interface plan only. No iOS code. |
 
+## App-kit layer (priority C, host-proven)
+
+| File | What it is |
+|---|---|
+| `ui.nirmal` | 32-node widget table: kinds, topmost hit test, disabled fall-through, focus cycling over buttons/inputs. |
+| `input.nirmal` | Gesture recognizer (tap / long-press / swipe + direction, Manhattan px, monotonic time) + Android keycode -> app action mapping. |
+| `storage.nirmal` | Bounded 16-entry key/value preferences with quota, delete, torn-write checksum. Shell persists the snapshot. |
+| `network.nirmal` | Connectivity state (offline/wifi/cellular) + 16-deep offline request queue, head-only completion, 3 attempts then counted failed, backoff 1s doubling capped 30s. Shell owns sockets/TLS. |
+| `sensors.nirmal` | Per-kind last sample, monotonic timestamps, low-pass filter, accelerometer tilt classification (milli-units). |
+| `appkit_test.nirmal` | Acceptance for all five, exit 42 only if exact. |
+| `examples/notes_app.nirmal` | Sample app: tap-to-save notes counter integrating lifecycle + UI + gesture + storage + offline sync queue + sensor tilt, exit 42. |
+
+Proven on Linux host (base `91d1650`): stage0 `-O0` and `-O2` and the
+pure self-hosted kit (`nirmal-self build --single-core`) all run
+`appkit_test` and `notes_app` to exit 42; existing `mobile_test`
+regression also exit 42. Still **not** device-proven: no AArch64
+backend (NIR-CODE-04), no SDK/NDK signing, no emulator/device run, no
+store publishing — blockers above unchanged. Rendering, sockets/TLS,
+file persistence and sensor hardware remain platform-shell duties
+behind these contracts.
+
 ## Numeric contract (shared by Nirmal, C shim, iOS plan)
 
 - Lifecycle: 0 created, 1 started, 2 resumed, 3 paused, 4 stopped,
