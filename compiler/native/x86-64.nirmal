@@ -1116,6 +1116,8 @@
     ਜਦਤੱਕ reg < 6 {
         ਜੇ ssa_reg_valid[reg] && ssa_reg_offset[reg] == offset &&
             ssa_reg_wide[reg] == wide {
+            // Raw register moves bypass emit(), so save a still-live EAX first.
+            spill_eax_pending();
             ਰੱਖ hit = reg;
     ਜੇ reg == 0 {
         ਜੇ wide { emit_raw(13666636, 3); } // mov eax, r10
@@ -3163,6 +3165,7 @@
         ਵਾਪਸ ਝੂਠ;
     }
     ਬਦਲ divisor = const_value[0];
+    ਜੇ divisor < -2147483648 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ divisor < 0 { divisor = 0 - divisor; }
     ਜੇ divisor == 0 || divisor > 2147483648 ||
         divisor & (divisor - 1) != 0 { ਵਾਪਸ ਝੂਠ; }
@@ -3185,6 +3188,9 @@
         ਟੁਕੜਾ(next_rhs, 12, ਲੰਬਾਈ(name)) != name ||
         ਟੁਕੜਾ(next_rhs, 12 + ਲੰਬਾਈ(name),
               ਲੰਬਾਈ(next_rhs) - 12 - ਲੰਬਾਈ(name)) != ",0" { ਵਾਪਸ ਝੂਠ; }
+    // Deferred tests read the stack. An alias may only exist in a
+    // promoted register and inline token counts belong to the caller.
+    ਜੇ alias_reg[dividend_id] != 0 || inline_offset[0] != 0 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
     pending_rem_slot[0] = result;
     pending_rem_dividend[0] = dividend_id;
@@ -6696,7 +6702,9 @@
                     pending_rem_slot[0] = -1;
                     ਜੇ eax_cache_offset[0] != slot_offset[dividend] ||
                         eax_cache_wide[0] != wide {
-                        load_integer(slot_offset[dividend], wide);
+                        ਜੇ !ssa_reg_load(slot_offset[dividend], wide) {
+                            load_integer(slot_offset[dividend], wide);
+                        }
                     }
                     ਜੇ wide { emit(72, 1); } // REX.W
                     emit(169, 1); // test eax,imm32
