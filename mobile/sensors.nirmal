@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: Apache-2.0
+// Mobile sensors: per-kind last sample, monotonic timestamps, low-pass
+// filter and tilt classification. Kinds/ milli-units shared with
+// mobile.nirmal (0 accel, 1 gyro, 2 magnetometer, 3 light, 4 proximity,
+// 5 pressure); each axis bounded to +-2,000,000 milli-units.
+ਮੋਡੀਊਲ ਮੋਬਾਈਲਸੈਂਸਰ;
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈਂਸਰਆਖਰੀ: [ਪੂਰਨ੩੨; 24];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈਂਸਰਸਮਾਂ: [ਪੂਰਨ੩੨; 6];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈਂਸਰਫਿਲਟਰ: [ਪੂਰਨ੩੨; 6];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈਂਸਰਵੇਖਿਆ: [ਪੂਰਨ੩੨; 6];
+ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 6 { ਸੈਂਸਰਸਮਾਂ[i] = -1; ਸੈਂਸਰਫਿਲਟਰ[i] = 0; ਸੈਂਸਰਵੇਖਿਆ[i] = 0; i = i + 1; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਨਮੂਨਾ(kind: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨, t: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ kind < 0 || kind > 5 || t < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ x > 2000000 || x < -2000000 || y > 2000000 || y < -2000000 || z > 2000000 || z < -2000000 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸੈਂਸਰਵੇਖਿਆ[kind] == 1 && t <= ਸੈਂਸਰਸਮਾਂ[kind] { ਵਾਪਸ ਝੂਠ; }
+    ਸੈਂਸਰਆਖਰੀ[kind * 4] = x;
+    ਸੈਂਸਰਆਖਰੀ[kind * 4 + 1] = y;
+    ਸੈਂਸਰਆਖਰੀ[kind * 4 + 2] = z;
+    ਸੈਂਸਰਸਮਾਂ[kind] = t;
+    ਜੇ ਸੈਂਸਰਵੇਖਿਆ[kind] == 0 { ਸੈਂਸਰਫਿਲਟਰ[kind] = x; } ਨਹੀਂਤਾਂ { ਸੈਂਸਰਫਿਲਟਰ[kind] = (ਸੈਂਸਰਫਿਲਟਰ[kind] * 3 + x) / 4; }
+    ਸੈਂਸਰਵੇਖਿਆ[kind] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Axis 0/1/2 of last sample; 0 when unseen/invalid (check ਵੇਖਿਆਹੈ first).
+ਜਨਤਕ ਕੰਮ ਵੇਖਿਆਹੈ(kind: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ kind < 0 || kind > 5 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੈਂਸਰਵੇਖਿਆ[kind] == 1;
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਲ(kind: ਪੂਰਨ੩੨, axis: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ kind < 0 || kind > 5 || axis < 0 || axis > 2 { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਸੈਂਸਰਆਖਰੀ[kind * 4 + axis];
+}
+ਜਨਤਕ ਕੰਮ ਫਿਲਟਰਮੁੱਲ(kind: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ kind < 0 || kind > 5 { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਸੈਂਸਰਫਿਲਟਰ[kind];
+}
+// Accelerometer tilt: 0 flat/unseen, 1 right, 2 left, 3 down, 4 up.
+// Dominant horizontal axis must exceed 3000 milli-g (~0.3g).
+ਜਨਤਕ ਕੰਮ ਝੁਕਾਅ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸੈਂਸਰਵੇਖਿਆ[0] == 0 { ਵਾਪਸ 0; }
+    ਬਦਲ x = ਸੈਂਸਰਆਖਰੀ[0];
+    ਬਦਲ y = ਸੈਂਸਰਆਖਰੀ[1];
+    ਬਦਲ ax = x;
+    ਜੇ ax < 0 { ax = 0 - ax; }
+    ਬਦਲ ay = y;
+    ਜੇ ay < 0 { ay = 0 - ay; }
+    ਜੇ ax <= 3000 && ay <= 3000 { ਵਾਪਸ 0; }
+    ਜੇ ax >= ay {
+        ਜੇ x > 0 { ਵਾਪਸ 1; }
+        ਵਾਪਸ 2;
+    }
+    ਜੇ y > 0 { ਵਾਪਸ 3; }
+    ਵਾਪਸ 4;
+}
