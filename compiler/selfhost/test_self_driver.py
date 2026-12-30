@@ -2222,6 +2222,47 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
             "%t1=select i1 %t0,i32 1,i32 0",
             "ret i32 %t1",
         ], expected)
+    # Branchless select: i64/i8 values and compare-to-cmove flag
+    # capture (bare single-use icmp, multi-use icmp, fcmp) must keep
+    # exact results; i64/i8 select was previously rejected outright.
+    for lines, expected in (
+        (["%t0=icmp slt i64 -5,3",
+          "%t1=select i1 %t0,i64 10000000042,i64 7",
+          "%t2=trunc i64 %t1 to i32", "ret i32 %t2"], 42),
+        (["%t0=icmp sgt i64 -5,3",
+          "%t1=select i1 %t0,i64 10000000042,i64 42",
+          "%t2=trunc i64 %t1 to i32", "ret i32 %t2"], 42),
+        (["%t0=icmp eq i32 9,9", "%t1=select i1 %t0,i8 42,i8 1",
+          "%t2=zext i8 %t1 to i32", "ret i32 %t2"], 42),
+        (["%t0=icmp ne i32 9,9", "%t1=select i1 %t0,i8 42,i8 7",
+          "%t2=zext i8 %t1 to i32", "ret i32 %t2"], 7),
+        (["%t0=icmp ult i32 3,9", "%t1=select i1 %t0,i32 40,i32 1",
+          "%t2=select i1 %t0,i32 2,i32 3", "%t3=add i32 %t1,%t2",
+          "ret i32 %t3"], 42),
+    ):
+        verify_float_ir(lines, expected)
+    # If-conversion: a Collatz diamond is emitted branchlessly, but
+    # the odd arm's overflow guard must trap only when that arm is
+    # selected -- an even value whose speculative 3n+1 would overflow
+    # returns normally, an odd overflowing value still traps.
+    for start, expected in ((1431655766, 230), (715827881, 183),
+                            (715827883, -signal.SIGILL)):
+        verify_float_ir([
+            "%v1=alloca i32", f"store i32 {start},ptr %v1",
+            "%t2=load i32,ptr %v1", "%t3=srem i32 %t2,2",
+            "%t4=icmp eq i32 %t3,0", "br i1 %t4,label %L6,label %L8",
+            "L6:", "%t5=load i32,ptr %v1", "%t6=sdiv i32 %t5,2",
+            "store i32 %t6,ptr %v1", "br label %L7",
+            "L8:", "%t7=load i32,ptr %v1", "%t8=mul i32 %t7,3",
+            "%t9=sub i32 %t7,-715827882",
+            "%ta=icmp ugt i32 %t9,1431655764",
+            "br i1 %ta,label %Lb,label %L9",
+            "L9:", "%tb=add i32 %t8,1", "store i32 %tb,ptr %v1",
+            "br label %L7",
+            "L7:", "%tc=load i32,ptr %v1", "%td=srem i32 %tc,251",
+            "ret i32 %td",
+            "Lb:", "call void @llvm.trap()", "unreachable",
+        ], expected)
     verify_float_ir([
         "%t0=fptosi double -9223372036854775808.0 to i64",
         "%t1=icmp eq i64 %t0,-9223372036854775808",
