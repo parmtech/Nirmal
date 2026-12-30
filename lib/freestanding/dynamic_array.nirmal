@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding fixed-capacity dynamic array (NIR-LIB-01):
+// vec-style length/capacity semantics over fixed storage, no
+// allocation, no hosted IO. 4 independent instances x 256
+// ਪੂਰਨ੬੪ cells (4*256*8 + 4*4 + 4*4 = 8224 bytes).
+// Capacity grows by doubling (4, 8, 16, ... 256) inside the
+// fixed ceiling; growth/reserve past 256 is an explicit
+// allocation failure: ਝੂਠ, array unchanged (all-or-nothing).
+// Distinct from PR #441 fixed buffer (single fixed capacity,
+// no len/capacity split) and lib/alloc's hosted generic
+// ਸੂਚੀ<T>; arena/bump already exists in lib/alloc and is
+// blueprint NIR-LIB-02, so it is not duplicated here.
+// Plain cells, not atomics: caller synchronizes externally
+// or runs single-threaded / IRQ-masked. Every invalid handle,
+// index or size is explicit ਝੂਠ/-1; nothing wraps or traps.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਗਤੀਸ਼ੀਲਸੂਚੀ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੂਚੀਸਟੋਰ: [ਪੂਰਨ੬੪; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੂਚੀਲੰਬਾਈਸਟੋਰ: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੂਚੀਸਮਰੱਥਾਸਟੋਰ: [ਪੂਰਨ੩੨; 4];
+
+ਕੰਮ ਠੀਕ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ h >= 0 && h < 4;
+}
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਇੰਸਟੈਂਸਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 4; }
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਵੱਧਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 256; }
+// Full reset: length and capacity to 0, every cell zeroed so
+// stale values never leak back through a later resize. O(256).
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਮੁੜਸੈੱਟ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 256 {
+        ਸੂਚੀਸਟੋਰ[h * 256 + i] = 0;
+        i = i + 1;
+    }
+    ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] = 0;
+    ਸੂਚੀਸਮਰੱਥਾਸਟੋਰ[h] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Vec clear: length 0, capacity kept for reuse. O(1).
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਸਾਫ਼(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਲੰਬਾਈ(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਠੀਕ(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h];
+}
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਸਮਰੱਥਾ(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਠੀਕ(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਸੂਚੀਸਮਰੱਥਾਸਟੋਰ[h];
+}
+// Spare capacity already reserved (capacity - length).
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਥਾਂ(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਠੀਕ(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਸੂਚੀਸਮਰੱਥਾਸਟੋਰ[h] - ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h];
+}
+// Room left before the fixed ceiling (256 - length).
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਬਾਕੀ(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਠੀਕ(h) { ਵਾਪਸ -1; }
+    ਵਾਪਸ 256 - ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h];
+}
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਖਾਲੀ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਠੀਕ(h) && ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] == 0;
+}
+// True only at the fixed ceiling; len == capacity below 256
+// is not full, the next push grows.
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਭਰਿਆ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਠੀਕ(h) && ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] >= 256;
+}
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਹੈ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਠੀਕ(h) && i >= 0 && i < ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h];
+}
+// Reserve room for at least need elements total. Capacity
+// doubles from max(capacity, 4) until it covers need, capped
+// at 256. need > 256 is explicit allocation failure: ਝੂਠ
+// and capacity unchanged. O(log need) steps, at most 6.
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਰਾਖਵਾਂ(h: ਪੂਰਨ੩੨, need: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(h) || need < 0 || need > 256 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ need <= ਸੂਚੀਸਮਰੱਥਾਸਟੋਰ[h] { ਵਾਪਸ ਸੱਚ; }
+    ਬਦਲ c = ਸੂਚੀਸਮਰੱਥਾਸਟੋਰ[h];
+    ਜੇ c < 4 { c = 4; }
+    ਜਦਤੱਕ c < need {
+        c = c * 2;
+    }
+    ਜੇ c > 256 { c = 256; }
+    ਸੂਚੀਸਮਰੱਥਾਸਟੋਰ[h] = c;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Release spare capacity: capacity becomes length. O(1).
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਘਟਾਓ(h: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(h) { ਵਾਪਸ ਝੂਠ; }
+    ਸੂਚੀਸਮਰੱਥਾਸਟੋਰ[h] = ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h];
+    ਵਾਪਸ ਸੱਚ;
+}
+// Append one value, growing capacity first if needed; ਝੂਠ
+// (unchanged) at the 256 ceiling. Amortized O(1).
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਪਾਓ(h: ਪੂਰਨ੩੨, v: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(h) || ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] >= 256 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] >= ਸੂਚੀਸਮਰੱਥਾਸਟੋਰ[h] {
+        ਜੇ !ਸੂਚੀਰਾਖਵਾਂ(h, ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] + 1) { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਸੂਚੀਸਟੋਰ[h * 256 + ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h]] = v;
+    ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] = ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Remove and return the last value; 0 when empty/invalid.
+// Check ਸੂਚੀਖਾਲੀ to tell a stored 0 from empty. O(1).
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਕੱਢੋ(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ !ਠੀਕ(h) || ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] <= 0 { ਵਾਪਸ 0; }
+    ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] = ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] - 1;
+    ਵਾਪਸ ਸੂਚੀਸਟੋਰ[h * 256 + ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h]];
+}
+// Read index i; 0 when absent (see ਸੂਚੀਹੈ). O(1).
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਲਓ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ !ਸੂਚੀਹੈ(h, i) { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਸੂਚੀਸਟੋਰ[h * 256 + i];
+}
+// Last value without removing; 0 when empty/invalid. O(1).
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਅਖੀਰ(h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ !ਠੀਕ(h) || ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] <= 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਸੂਚੀਸਟੋਰ[h * 256 + ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] - 1];
+}
+// Overwrite an existing index only; never extends. O(1).
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਰੱਖੋ(h: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨, v: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਜੇ !ਸੂਚੀਹੈ(h, i) { ਵਾਪਸ ਝੂਠ; }
+    ਸੂਚੀਸਟੋਰ[h * 256 + i] = v;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Shorten to newlen, capacity kept; growing via truncate
+// is ਝੂਠ (use ਸੂਚੀਵਧਾਓ). O(1).
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਕੱਟੋ(h: ਪੂਰਨ੩੨, newlen: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(h) || newlen < 0 || newlen > ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] { ਵਾਪਸ ਝੂਠ; }
+    ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] = newlen;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Resize to newlen: growth fills new cells with v and
+// reserves first (all-or-nothing, ਝੂਠ past 256 unchanged);
+// shrink just drops the tail. O(newlen - length).
+ਜਨਤਕ ਕੰਮ ਸੂਚੀਵਧਾਓ(h: ਪੂਰਨ੩੨, newlen: ਪੂਰਨ੩੨, v: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(h) || newlen < 0 || newlen > 256 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ newlen <= ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] {
+        ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] = newlen;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ !ਸੂਚੀਰਾਖਵਾਂ(h, newlen) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h];
+    ਜਦਤੱਕ i < newlen {
+        ਸੂਚੀਸਟੋਰ[h * 256 + i] = v;
+        i = i + 1;
+    }
+    ਸੂਚੀਲੰਬਾਈਸਟੋਰ[h] = newlen;
+    ਵਾਪਸ ਸੱਚ;
+}
