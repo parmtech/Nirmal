@@ -149,6 +149,23 @@ vi sirf open document layi hai. Capabilities vich sirf ehna implemented
 cheezan da hi advertise hunda hai. AST re-print formatter hale nahi;
 VS Code syntax highlighting ban gaya hai (`editors/vscode/`),
 par extension hale LSP server launch nahi karda.
+Linter slice 1 (`nirmal lint INPUT...`): check pass hon to baad
+warnings W001-W004 — unused local (W001, `_` prefix = jaan-bujh ke),
+self-comparison `x < x`/`x > x` (W002; `x == x` float NaN test hai,
+lint nahi hunda), self-assignment `x = x` (W003), unused private
+function (W004, sirf
+jadon ik file bina import poora program hove — multi-file/LSP vich
+sibling file call kar sakdi hai, false positive nahi dena). Har rule
+fail-closed hai: span/fact pakka na hove taan chup, guess nahi.
+Warning format error wala hi hai (`ਚੇਤਾਵਨੀ[W001]` + caret + ਸੁਝਾਅ),
+koi warning hove taan exit non-zero (CI layi), saaf hove taan
+`lint: ਸਾਫ਼`. LSP clean document te eh warnings severity 2 naal
+publish karda hai (source `nirmal-lint`); galat document te sirf
+error, warnings nahi. Formatter `nirmal fmt --diff` unified diff
+(3-line context) dikhaunda hai te file kade nahi likhda; `--check`
+naal vi chal sakda hai. Unknown name error (E106) hun did-you-mean
+sujhaav dinda hai jadon koi known naan ik-do akhar farak te hove
+(`ਕੀ ਤੁਹਾਡਾ ਮਤਲਬ 'ਨਤੀਜਾ' ਸੀ?`); nehde naan na hove taan koi guess nahi.
 Sach layi
 [STATUS.md](../STATUS.md) parho.
 
