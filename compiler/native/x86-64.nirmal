@@ -145,6 +145,36 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ eax_cache_wide: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ xmm_cache_offset: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ xmm_cache_wide: [ਤਰਕ; 1];
+// Compare-and-branch fusion: when an icmp, an i1 and/or/xor, or a
+// checked-arithmetic overflow flag is used only by the immediately
+// following conditional branch, the boolean is never materialized.
+// The compare/arithmetic flags stay live (only flag-preserving
+// mov/store instructions may intervene) and the branch emits a
+// direct jcc instead of setcc/movzx/store/load/test/jcc.
+// pending_cc holds x86 cc4 + 1 (0 = none); pending_slot is the SSA
+// id the branch must consume. fuse_armed/fuse_id mark the single
+// instruction a lookahead proved fusible (instruction_at), and
+// skip_result_store suppresses its boolean slot store. Any other
+// use while a condition is pending fails the compile rather than
+// reading an unmaterialized slot.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_cc: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_slot: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fuse_armed: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fuse_id: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ skip_result_store: [ਤਰਕ; 1];
+// Set by a branch site that also needs the boolean value itself in
+// EAX (the short-circuit phi in emit_conditional_region, where the
+// skipped arm reaches the phi store with EAX still holding the
+// left-hand boolean). branch_condition then materializes a pending
+// fused condition instead of branching on the flags alone.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ branch_needs_value: [ਤਰਕ; 1];
+// A folded i32 constant becomes a literal slot (kind 56, value in
+// slot_offset) with no code or stack traffic; later uses fold it
+// into immediates or materialize it with one mov. const_folded and
+// const_fold_value carry the fold from emit_binary_pair to the
+// plain-binary caller that creates the literal slot.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ const_folded: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ const_fold_value: [ਪੂਰਨ੬੪; 1];
 
 ਕੰਮ begins(line: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਤਰਕ {
     ਵਾਪਸ ਟੁਕੜਾ(line, 0, ਲੰਬਾਈ(prefix)) == prefix;
@@ -356,6 +386,21 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
+// Like parse_integer_constant, but also recognizes a folded i32
+// literal slot (kind 56) as a constant operand.
+ਕੰਮ operand_const(operand: ਲਿਖਤ, wide: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ parse_integer_constant(operand, wide) { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ wide || ਲੰਬਾਈ(operand) < 3 || ਬਾਈਟ(operand, 0) != 37 ||
+            ਬਾਈਟ(operand, 1) != 116 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ id = slot_id(operand, 116);
+    ਜੇ id < 0 || slot_kind[id] != 56 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ value: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(slot_offset[id]);
+    const_value[0] = value;
+    ਵਾਪਸ ਸੱਚ;
+}
+
 ਕੰਮ emit_integer(operand: ਲਿਖਤ, wide: ਤਰਕ) -> ਤਰਕ {
     ਜੇ ਬਾਈਟ(operand, 0) == 37 {
         ਜੇ ਬਾਈਟ(operand, 1) == 112 {
@@ -370,6 +415,15 @@
         ਰੱਖ id = slot_id(operand, 116);
         ਬਦਲ kind = 3;
         ਜੇ wide { kind = 8; }
+        ਜੇ !wide && id >= 0 && slot_kind[id] == 56 {
+            ਜੇ slot_offset[id] == 0 {
+                emit(49201, 2); // xor eax,eax
+            } ਨਹੀਂਤਾਂ {
+                emit(184, 1); // mov eax,imm32
+                emit(ਜਾਂਚਬਦਲੀ(slot_offset[id]), 4);
+            }
+            ਵਾਪਸ ਸੱਚ;
+        }
         ਜੇ id < 0 || slot_kind[id] != kind { ਵਾਪਸ ਝੂਠ; }
         ਜੇ eax_cache_offset[0] == slot_offset[id] &&
             eax_cache_wide[0] == wide { ਵਾਪਸ ਸੱਚ; }
@@ -753,23 +807,107 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
+// Two constants fold at compile time. A folded i32 result is
+// recorded in const_folded/const_fold_value with no code emitted
+// (the caller creates a literal slot); a folded i64 result is left
+// in RCX. Either way imm_applied is set. Only plain binary
+// operations may fold: a compare or checked/nsw operation must
+// keep its flags for the setcc/SETO/JO that follows, and a folded
+// mov would leave stale flags. Wide add/sub/mul fold only when
+// the i64 result cannot overflow the folder itself. Returns false
+// when the operands are not both foldable constants.
+ਕੰਮ emit_const_binary(left: ਲਿਖਤ, right: ਲਿਖਤ, wide: ਤਰਕ,
+                      operation: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ operand_const(left, wide) {
+        ਰੱਖ left_value = const_value[0];
+        ਜੇ operand_const(right, wide) {
+            ਰੱਖ right_value = const_value[0];
+            ਬਦਲ result: ਪੂਰਨ੬੪ = 0;
+            ਬਦਲ folded = ਸੱਚ;
+            ਜੇ operation == "add" {
+                ਜੇ wide && ((right_value > 0 &&
+                        left_value > 9223372036854775807 - right_value) ||
+                    (right_value < 0 &&
+                        left_value < -9223372036854775807 - 1 - right_value)) {
+                    folded = ਝੂਠ;
+                } ਨਹੀਂਤਾਂ { result = left_value + right_value; }
+            } ਨਹੀਂਤਾਂ ਜੇ operation == "sub" {
+                ਜੇ wide && ((right_value < 0 &&
+                        left_value > 9223372036854775807 + right_value) ||
+                    (right_value > 0 &&
+                        left_value < -9223372036854775807 - 1 + right_value)) {
+                    folded = ਝੂਠ;
+                } ਨਹੀਂਤਾਂ { result = left_value - right_value; }
+            } ਨਹੀਂਤਾਂ ਜੇ operation == "mul" {
+                ਜੇ wide && (left_value < -2147483648 ||
+                        left_value > 2147483647 ||
+                        right_value < -2147483648 ||
+                        right_value > 2147483647) {
+                    folded = ਝੂਠ;
+                } ਨਹੀਂਤਾਂ { result = left_value * right_value; }
+            } ਨਹੀਂਤਾਂ ਜੇ operation == "and" {
+                result = left_value & right_value;
+            } ਨਹੀਂਤਾਂ ਜੇ operation == "or" {
+                result = left_value | right_value;
+            } ਨਹੀਂਤਾਂ ਜੇ operation == "xor" {
+                result = left_value ^ right_value;
+            } ਨਹੀਂਤਾਂ { folded = ਝੂਠ; }
+            ਜੇ folded {
+                ਜੇ !wide {
+                    result = result & 4294967295;
+                    ਜੇ result >= 2147483648 {
+                        result = result - 4294967296;
+                    }
+                    // No code at all: the caller records a literal
+                    // slot and later uses fold the constant in.
+                    const_folded[0] = ਸੱਚ;
+                    const_fold_value[0] = result;
+                }
+                ਜੇ !const_folded[0] {
+                    ਜੇ result == 0 {
+                        emit(51505, 2); // xor ecx,ecx
+                    } ਨਹੀਂਤਾਂ ਜੇ wide && (result < -2147483648 ||
+                            result > 2147483647) {
+                        emit(47432, 2); // movabs rcx,imm64
+                        emit(result, 8);
+                    } ਨਹੀਂਤਾਂ ਜੇ wide {
+                        emit(72, 1); // REX.W
+                        emit(49607, 2); // mov rcx,imm32 (sign-extended)
+                        emit(result, 4);
+                    } ਨਹੀਂਤਾਂ {
+                        emit(185, 1); // mov ecx,imm32
+                        emit(result, 4);
+                    }
+                }
+                imm_applied[0] = ਸੱਚ;
+                ਵਾਪਸ ਸੱਚ;
+            }
+        }
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
 // Like emit_integer_pair, but when one side is an imm32 constant the
 // operation is folded into an immediate form applied to ECX and
 // imm_applied is set; the caller then skips its register-register op.
 // Commutative operations also fold a constant left operand. Otherwise
 // the pair is left in ECX (left) and EAX (right) as before.
 ਕੰਮ emit_binary_pair(rhs: ਲਿਖਤ, start: ਪੂਰਨ੩੨, separator: ਪੂਰਨ੩੨,
-                      wide: ਤਰਕ, operation: ਲਿਖਤ) -> ਤਰਕ {
+                      wide: ਤਰਕ, operation: ਲਿਖਤ, fold_ok: ਤਰਕ) -> ਤਰਕ {
     imm_applied[0] = ਝੂਠ;
+    const_folded[0] = ਝੂਠ;
     ਰੱਖ split = find_byte(rhs, start, 44);
     ਜੇ split >= ਲੰਬਾਈ(rhs) { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ left = ਟੁਕੜਾ(rhs, start, split - start);
     ਰੱਖ right = ਟੁਕੜਾ(rhs, split + separator,
                        ਲੰਬਾਈ(rhs) - split - separator);
+    ਜੇ fold_ok && emit_const_binary(left, right, wide, operation) {
+        ਵਾਪਸ ਸੱਚ;
+    }
     ਬਦਲ folded = ਝੂਠ;
     ਬਦਲ value: ਪੂਰਨ੬੪ = 0;
     ਬਦਲ variable = left;
-    ਜੇ parse_integer_constant(right, wide) &&
+    ਜੇ operand_const(right, wide) &&
         const_value[0] >= -2147483648 && const_value[0] <= 2147483647 {
         folded = ਸੱਚ;
         ਰੱਖ got = const_value[0];
@@ -777,7 +915,7 @@
     } ਨਹੀਂਤਾਂ ਜੇ (operation == "add" || operation == "mul" ||
                   operation == "and" || operation == "or" ||
                   operation == "xor") &&
-        parse_integer_constant(left, wide) &&
+        operand_const(left, wide) &&
         const_value[0] >= -2147483648 && const_value[0] <= 2147483647 {
         folded = ਸੱਚ;
         ਰੱਖ got = const_value[0];
@@ -799,6 +937,9 @@
 }
 
 ਕੰਮ emit_boolean(operand: ਲਿਖਤ) -> ਤਰਕ {
+    // A pending fused condition exists only in the flags; the slot
+    // was never stored, so a value use must fail, not load garbage.
+    ਜੇ pending_cc[0] != 0 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ operand == "false" || operand == "0" {
         emit(49201, 2); // xor eax,eax
         ਵਾਪਸ ਸੱਚ;
@@ -822,6 +963,34 @@
     }
     load_eax(id);
     ਵਾਪਸ ਸੱਚ;
+}
+
+// Resolve a conditional-branch operand to the x86 cc4 that is true
+// exactly when the operand is true. A pending fused condition is
+// consumed directly from the flags; otherwise the boolean is loaded
+// and tested, which is the jne (cc4 5) case. -1 on failure.
+ਕੰਮ branch_condition(operand: ਲਿਖਤ) -> ਪੂਰਨ੬੪ {
+    ਰੱਖ needs_value = branch_needs_value[0];
+    branch_needs_value[0] = ਝੂਠ;
+    ਜੇ pending_cc[0] != 0 {
+        ਰੱਖ id = slot_id(operand, 116);
+        ਜੇ id < 0 || id != pending_slot[0] { ਵਾਪਸ -1; }
+        ਰੱਖ condition: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(pending_cc[0] - 1);
+        pending_cc[0] = 0;
+        ਜੇ needs_value {
+            emit(15, 1);
+            emit(144 + condition, 1); // setcc al
+            emit(192, 1);
+            emit(12629519, 3); // movzx eax,al
+            store_eax(id);
+            emit(49285, 2); // test eax,eax
+            ਵਾਪਸ 5;
+        }
+        ਵਾਪਸ condition;
+    }
+    ਜੇ !emit_boolean(operand) { ਵਾਪਸ -1; }
+    emit(49285, 2); // test eax,eax
+    ਵਾਪਸ 5;
 }
 
 ਕੰਮ emit_boolean_pair(rhs: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -926,9 +1095,9 @@
     ਜੇ split >= ਲੰਬਾਈ(rhs) { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ left = ਟੁਕੜਾ(rhs, 9, split - 9);
     ਰੱਖ right = ਟੁਕੜਾ(rhs, split + 1, ਲੰਬਾਈ(rhs) - split - 1);
-    ਜੇ parse_integer_constant(right, ਝੂਠ) && const_value[0] != 0 {
+    ਜੇ operand_const(right, ਝੂਠ) && const_value[0] != 0 {
         ਰੱਖ divisor = const_value[0];
-        ਜੇ parse_integer_constant(left, ਝੂਠ) {
+        ਜੇ operand_const(left, ਝੂਠ) {
             ਰੱਖ dividend = const_value[0];
             ਜੇ dividend != -2147483648 || divisor != -1 {
                 ਰੱਖ quotient = dividend / divisor;
@@ -1021,7 +1190,7 @@
         ਬਾਈਟ(rhs, length - 1) != 41 { ਵਾਪਸ ਝੂਠ; }
     // The trailing parenthesis is not part of the second operand.
     ਰੱਖ operands = ਟੁਕੜਾ(rhs, 0, length - 1);
-    ਜੇ !emit_binary_pair(operands, start, 5, wide, operation) ||
+    ਜੇ !emit_binary_pair(operands, start, 5, wide, operation, ਝੂਠ) ||
         !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
 
     // Store the wrapped i32 and the i1 overflow flag in adjacent slots.
@@ -1032,9 +1201,16 @@
         ਜੇ wide { emit(72, 1); }
         emit_binary_opcode(binary_opcode(operation));
     }
-    emit(12619791, 3); // seto al
-    emit(12629519, 3); // movzx eax,al
-    store_eax_at(slot_offset[result] + flag_offset);
+    ਜੇ fuse_armed[0] && result == fuse_id[0] {
+        // Overflow flag stays in OF; the mov/store below preserve
+        // flags, and the following branch consumes it with JO/JNO.
+        pending_cc[0] = 1; // cc4 0 (overflow) + 1
+        pending_slot[0] = result;
+    } ਨਹੀਂਤਾਂ {
+        emit(12619791, 3); // seto al
+        emit(12629519, 3); // movzx eax,al
+        store_eax_at(slot_offset[result] + flag_offset);
+    }
     ਜੇ wide { emit(72, 1); }
     emit(51337, 2); // mov eax,ecx
     store_integer(slot_offset[result], wide);
@@ -1600,9 +1776,14 @@
     emit_binary_opcode(binary_opcode(operation));
     emit(63873, 2); // cmp ecx,imm32
     emit(255, 4);
-    emit(12621583, 3); // seta al
-    emit(12629519, 3); // movzx eax,al
-    store_eax_at(slot_offset[result] + 4);
+    ਜੇ fuse_armed[0] && result == fuse_id[0] {
+        pending_cc[0] = 8; // cc4 7 (above) + 1
+        pending_slot[0] = result;
+    } ਨਹੀਂਤਾਂ {
+        emit(12621583, 3); // seta al
+        emit(12629519, 3); // movzx eax,al
+        store_eax_at(slot_offset[result] + 4);
+    }
     emit(12695055, 3); // movzx eax,cl
     store_eax(result);
     ਵਾਪਸ ਸੱਚ;
@@ -2172,7 +2353,149 @@
     ਵਾਪਸ -1;
 }
 
+
+// Count occurrences of an SSA name (%t...) in ir[from..to] with a
+// non-name byte after it. When suffix is 48 or 49, count only
+// occurrences immediately followed by ",0" or ",1" (extractvalue
+// field uses of a checked-arithmetic pair). Occurrences inside
+// string constants only make fusion decline, never miscompile.
+ਕੰਮ count_name_uses(ir: ਲਿਖਤ, name: ਲਿਖਤ, from: ਪੂਰਨ੩੨, to: ਪੂਰਨ੩੨,
+                    suffix: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ length = ਲੰਬਾਈ(name);
+    ਬਦਲ count = 0;
+    ਬਦਲ at = from;
+    ਜਦਤੱਕ at + length <= to {
+        ਬਦਲ matched = ਬਾਈਟ(ir, at) == 37;
+        ਬਦਲ part = 1;
+        ਜਦਤੱਕ matched && part < length {
+            ਜੇ ਬਾਈਟ(ir, at + part) != ਬਾਈਟ(name, part) {
+                matched = ਝੂਠ;
+            }
+            part = part + 1;
+        }
+        ਜੇ matched {
+            ਬਦਲ after = at + length;
+            ਬਦਲ boundary = ਸੱਚ;
+            ਜੇ after < to {
+                ਰੱਖ byte = ਬਾਈਟ(ir, after);
+                ਜੇ (byte >= 48 && byte <= 57) ||
+                        (byte >= 97 && byte <= 122) {
+                    boundary = ਝੂਠ;
+                }
+            }
+            ਜੇ boundary && suffix >= 0 {
+                boundary = after + 1 < to && ਬਾਈਟ(ir, after) == 44 &&
+                    ਬਾਈਟ(ir, after + 1) == suffix;
+            }
+            ਜੇ boundary { count = count + 1; }
+            at = after;
+        } ਨਹੀਂਤਾਂ { at = at + 1; }
+    }
+    ਵਾਪਸ count;
+}
+
+// End of the function containing position at: the newline before a
+// lone closing brace line, or the end of the IR. Raw newlines do
+// not occur inside IR string constants (they are escaped), so a
+// brace at a line start is a function end.
+ਕੰਮ function_end(ir: ਲਿਖਤ, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ scan = at;
+    ਜਦਤੱਕ scan + 2 < ਲੰਬਾਈ(ir) {
+        ਜੇ ਬਾਈਟ(ir, scan) == 10 && ਬਾਈਟ(ir, scan + 1) == 125 &&
+                ਬਾਈਟ(ir, scan + 2) == 10 {
+            ਵਾਪਸ scan;
+        }
+        scan = scan + 1;
+    }
+    ਵਾਪਸ ਲੰਬਾਈ(ir);
+}
+
+// True when line is exactly a conditional branch on name:
+// "br i1 %tN,label ...".
+ਕੰਮ branch_on(line: ਲਿਖਤ, name: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ at = 6 + ਲੰਬਾਈ(name);
+    ਵਾਪਸ begins(line, "br i1 ") &&
+        ਟੁਕੜਾ(line, 6, ਲੰਬਾਈ(name)) == name &&
+        ਲੰਬਾਈ(line) > at && ਬਾਈਟ(line, at) == 44;
+}
+
+// Emit one instruction, first proving compare-and-branch fusion
+// when it applies: an icmp or i1 and/or/xor whose only uses in the
+// function are its definition and the immediately following
+// branch, or a checked add/sub/mul whose overflow extract is used
+// only by the branch after it and whose pair has no other use
+// besides value extracts. The proof is a whole-function name-use
+// count, so a value also used in an arm, a phi, a select or a
+// later extract is always materialized as before.
+ਕੰਮ instruction_at(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ at = start;
+    ਜਦਤੱਕ at < end && ਬਾਈਟ(ir, at) == 32 { at = at + 1; }
+    ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
+    fuse_armed[0] = ਝੂਠ;
+    ਰੱਖ equal = find_byte(line, 0, 61);
+    ਜੇ equal > 0 && end + 1 < ਲੰਬਾਈ(ir) {
+        ਰੱਖ name = ਟੁਕੜਾ(line, 0, equal);
+        ਰੱਖ rhs = ਟੁਕੜਾ(line, equal + 1, ਲੰਬਾਈ(line) - equal - 1);
+        ਰੱਖ next_end = find_byte(ir, end + 1, 10);
+        ਰੱਖ next = ਟੁਕੜਾ(ir, end + 1, next_end - end - 1);
+        ਬਦਲ fusible = ਝੂਠ;
+        ਜੇ (begins(rhs, "icmp ") || begins(rhs, "and i1 ") ||
+                begins(rhs, "or i1 ") || begins(rhs, "xor i1 ")) &&
+                branch_on(next, name) {
+            ਰੱਖ from = function_body_at[0];
+            ਰੱਖ to = function_end(ir, end);
+            fusible = count_name_uses(ir, name, from, to, -1) == 2;
+        } ਨਹੀਂਤਾਂ ਜੇ (begins(rhs, "call { i32,i1 } @llvm.s") ||
+                begins(rhs, "call { i64,i1 } @llvm.s") ||
+                begins(rhs, "call { i8,i1 } @llvm.u")) &&
+                next_end + 1 < ਲੰਬਾਈ(ir) {
+            ਰੱਖ next_equal = find_byte(next, 0, 61);
+            ਜੇ next_equal > 0 {
+                ਰੱਖ extract = ਟੁਕੜਾ(next, 0, next_equal);
+                ਰੱਖ extract_rhs = ਟੁਕੜਾ(next, next_equal + 1,
+                                          ਲੰਬਾਈ(next) - next_equal - 1);
+                ਰੱਖ tail_at = ਲੰਬਾਈ(extract_rhs) - ਲੰਬਾਈ(name) - 2;
+                ਰੱਖ branch_end = find_byte(ir, next_end + 1, 10);
+                ਰੱਖ branch = ਟੁਕੜਾ(ir, next_end + 1,
+                                     branch_end - next_end - 1);
+                ਜੇ begins(extract_rhs, "extractvalue { i") &&
+                        tail_at > 0 &&
+                        ਟੁਕੜਾ(extract_rhs, tail_at, ਲੰਬਾਈ(name)) == name &&
+                        ਬਾਈਟ(extract_rhs, tail_at + ਲੰਬਾਈ(name)) == 44 &&
+                        ਬਾਈਟ(extract_rhs, tail_at + ਲੰਬਾਈ(name) + 1) == 49 &&
+                        branch_on(branch, extract) {
+                    ਰੱਖ from = function_body_at[0];
+                    ਰੱਖ to = function_end(ir, end);
+                    fusible =
+                        count_name_uses(ir, extract, from, to, -1) == 2 &&
+                        count_name_uses(ir, name, from, to, 49) == 1 &&
+                        count_name_uses(ir, name, from, to, -1) ==
+                            2 + count_name_uses(ir, name, from, to, 48);
+                }
+            }
+        }
+        ਜੇ fusible {
+            ਰੱਖ id = slot_id(name, 116);
+            ਜੇ id >= 0 {
+                fuse_armed[0] = ਸੱਚ;
+                fuse_id[0] = id;
+            }
+        }
+    }
+    ਰੱਖ done = instruction(line, ir);
+    fuse_armed[0] = ਝੂਠ;
+    ਵਾਪਸ done;
+}
+
 ਕੰਮ instruction(line: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਤਰਕ {
+    // Only the overflow extractvalue may intervene between a fused
+    // checked operation and its branch; it emits no code. Anything
+    // else while a condition is pending would clobber the flags or
+    // read the unmaterialized slot, so it fails the compile.
+    ਜੇ pending_cc[0] != 0 && (begins(line, "store ") ||
+            begins(line, "call ")) {
+        ਵਾਪਸ ਝੂਠ;
+    }
     ਜੇ begins(line, "store ") { ਵਾਪਸ emit_store(line); }
     ਜੇ begins(line, "call ") {
         ਰੱਖ kind = discarded_call_kind(line);
@@ -2183,6 +2506,9 @@
     ਜੇ equal >= length { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ name = ਟੁਕੜਾ(line, 0, equal);
     ਰੱਖ rhs = ਟੁਕੜਾ(line, equal + 1, length - equal - 1);
+    ਜੇ pending_cc[0] != 0 && !begins(rhs, "extractvalue { i") {
+        ਵਾਪਸ ਝੂਠ;
+    }
     ਜੇ rhs == "alloca ptr" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 34); }
     ਜੇ rhs == "alloca { ptr,i32 }" {
         ਵਾਪਸ reserve_slot(slot_id(name, 118), 49);
@@ -2345,7 +2671,7 @@
         } ਨਹੀਂਤਾਂ {
             ਰੱਖ wide = ਟੁਕੜਾ(rhs, split, 5) == " i64 ";
             ਜੇ (!wide && ਟੁਕੜਾ(rhs, split, 5) != " i32 ") ||
-                !emit_binary_pair(rhs, split + 5, 1, wide, "cmp") {
+                !emit_binary_pair(rhs, split + 5, 1, wide, "cmp", ਝੂਠ) {
                 ਵਾਪਸ ਝੂਠ;
             }
             ਜੇ !imm_applied[0] {
@@ -2353,25 +2679,40 @@
                 emit(49465, 2); // cmp ecx,eax
             }
         }
-        emit(15, 1);
-        emit(condition, 1); // setcc al
-        emit(192, 1);
-        emit(12629519, 3); // movzx eax,al
+        ਜੇ fuse_armed[0] && result == fuse_id[0] {
+            // comparison_code is 144 + cc4; pending holds cc4 + 1.
+            pending_cc[0] = ਜਾਂਚਬਦਲੀ(condition) - 143;
+            pending_slot[0] = result;
+            skip_result_store[0] = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ {
+            emit(15, 1);
+            emit(condition, 1); // setcc al
+            emit(192, 1);
+            emit(12629519, 3); // movzx eax,al
+        }
         kind = 4;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "xor i1 ") {
         ਜੇ !emit_boolean_pair(rhs, 7) { ਵਾਪਸ ਝੂਠ; }
-        emit(49457, 2); // xor ecx,eax
-        emit(51337, 2); // mov eax,ecx
+        emit(49457, 2); // xor ecx,eax: ZF reflects the i1 result
+        ਜੇ fuse_armed[0] && result == fuse_id[0] {
+            pending_cc[0] = 6; // cc4 5 (not equal) + 1
+            pending_slot[0] = result;
+            skip_result_store[0] = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ { emit(51337, 2); } // mov eax,ecx
         kind = 4;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "and i1 ") || begins(rhs, "or i1 ") {
         ਜੇ begins(rhs, "and i1 ") {
             ਜੇ !emit_boolean_pair(rhs, 7) { ਵਾਪਸ ਝੂਠ; }
-            emit(49441, 2); // and ecx,eax
+            emit(49441, 2); // and ecx,eax: ZF reflects the i1 result
         } ਨਹੀਂਤਾਂ {
             ਜੇ !emit_boolean_pair(rhs, 6) { ਵਾਪਸ ਝੂਠ; }
-            emit(49417, 2); // or ecx,eax
+            emit(49417, 2); // or ecx,eax: ZF reflects the i1 result
         }
-        emit(51337, 2); // mov eax,ecx
+        ਜੇ fuse_armed[0] && result == fuse_id[0] {
+            pending_cc[0] = 6; // cc4 5 (not equal) + 1
+            pending_slot[0] = result;
+            skip_result_store[0] = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ { emit(51337, 2); } // mov eax,ecx
         kind = 4;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "call { i32,i1 } @llvm.s") {
         ਵਾਪਸ emit_checked_arithmetic(rhs, result, ਝੂਠ);
@@ -2427,6 +2768,10 @@
         } ਨਹੀਂਤਾਂ ਜੇ wide { kind = 8; }
         ਨਹੀਂਤਾਂ ਜੇ byte { kind = 25; }
         slot_kind[result] = kind;
+        ਜੇ pending_cc[0] != 0 && pair == pending_slot[0] &&
+                field == ",1" {
+            pending_slot[0] = result;
+        }
         ਵਾਪਸ ਸੱਚ;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "sdiv i64 ") || begins(rhs, "srem i64 ") {
         ਜੇ !emit_integer_pair(rhs, 9, ਸੱਚ) || !emit_wide_division(begins(rhs, "srem i64 ")) {
@@ -2459,8 +2804,12 @@
         }
         ਰੱਖ wide = ਟੁਕੜਾ(rhs, type_at, 5) == " i64 ";
         ਜੇ opcode < 0 || (!wide && ਟੁਕੜਾ(rhs, type_at, 5) != " i32 ") ||
-            !emit_binary_pair(rhs, type_at + 5, 1, wide, operation) {
+            !emit_binary_pair(rhs, type_at + 5, 1, wide, operation, !signed_proof) {
             ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ const_folded[0] && !wide {
+            ਵਾਪਸ literal_slot(result, 56,
+                               ਜਾਂਚਬਦਲੀ(const_fold_value[0]));
         }
         ਜੇ wide { kind = 8; }
         ਜੇ !imm_applied[0] {
@@ -2473,6 +2822,12 @@
         emit(51337, 2); // mov eax,ecx
     }
     ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ skip_result_store[0] {
+        // Fused boolean: slot reserved for bookkeeping only, the
+        // value lives in the flags until the following branch.
+        skip_result_store[0] = ਝੂਠ;
+        ਵਾਪਸ ਸੱਚ;
+    }
     store_integer(slot_offset[result], kind == 8 || kind == 33);
     ਵਾਪਸ ਸੱਚ;
 }
@@ -2535,14 +2890,16 @@
     ਜੇ yes < 0 || no < 0 || yes == no || used_label[yes] || used_label[no] {
         ਵਾਪਸ ਝੂਠ;
     }
-    ਜੇ !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ ਝੂਠ; }
-    emit(49285, 2); // test eax,eax
+    ਰੱਖ condition = branch_condition(ਟੁਕੜਾ(line, 6, first - 6));
+    ਜੇ condition < 0 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ following == no {
         // A guard's true edge must target the one shared trap.
         ਜੇ has_trap_label[0] && (yes != trap_label[0] || no == trap_label[0]) {
             ਵਾਪਸ ਝੂਠ;
         }
-        ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ ਝੂਠ; } // jne rel32
+        ਜੇ !emit_trap_jump(32783 + condition * 256) {
+            ਵਾਪਸ ਝੂਠ;
+        } // jcc rel32 on the true edge
         trap_label[0] = yes;
         has_trap_label[0] = ਸੱਚ;
         used_label[no] = ਸੱਚ;
@@ -2554,7 +2911,8 @@
     }
     // The true edge falls through. Save the state at the condition so the
     // other edge cannot read values defined only after the condition.
-    emit(33807, 2); // je rel32
+    emit(15, 1);
+    emit(128 + (condition ^ 1), 1); // jcc rel32 on the false edge
     arm_jump[0] = code_length[0];
     emit(0, 4);
     arm_label[0] = no;
@@ -2906,10 +3264,11 @@
         }
         value = ਟੁਕੜਾ(phi, value_at, comma - value_at);
     }
-    ਜੇ !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
-    emit(49285, 2); // test eax,eax
-    ਬਦਲ condition: ਪੂਰਨ੬੪ = 132;
-    ਜੇ skip_true { condition = 133; }
+    branch_needs_value[0] = has_phi;
+    ਰੱਖ fused = branch_condition(ਟੁਕੜਾ(line, 6, first - 6));
+    ਜੇ fused < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ condition: ਪੂਰਨ੬੪ = 128 + (fused ^ 1);
+    ਜੇ skip_true { condition = 128 + fused; }
     ਰੱਖ skip = emit_builtin_jump(condition);
 
     save_slots(depth);
@@ -2964,7 +3323,7 @@
                 at = label_end + 1;
             }
         } ਨਹੀਂਤਾਂ {
-            ਜੇ !instruction(next, ir) { ਵਾਪਸ -1; }
+            ਜੇ !instruction_at(ir, at, end) { ਵਾਪਸ -1; }
             at = end + 1;
         }
     }
@@ -3060,7 +3419,7 @@
         } ਨਹੀਂਤਾਂ {
             ਬਦਲ code_at = at;
             ਜਦਤੱਕ code_at < end && ਬਾਈਟ(ir, code_at) == 32 { code_at = code_at + 1; }
-            ਜੇ !instruction(ਟੁਕੜਾ(ir, code_at, end - code_at), ir) { ਵਾਪਸ -1; }
+            ਜੇ !instruction_at(ir, code_at, end) { ਵਾਪਸ -1; }
             at = end + 1;
         }
     }
@@ -3162,9 +3521,9 @@
     ਜੇ nested_only && !region_is_nested(ir, rhs_at, otherwise) &&
         (join_at < 0 || !region_is_nested(ir, false_at, join_at)) { ਵਾਪਸ 0; }
 
-    ਜੇ !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
-    emit(49285, 2); // test eax,eax
-    ਰੱਖ skip_true = emit_builtin_jump(132); // je false arm
+    ਰੱਖ condition = branch_condition(ਟੁਕੜਾ(line, 6, first - 6));
+    ਜੇ condition < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ skip_true = emit_builtin_jump(128 + (condition ^ 1));
     save_slots(depth);
     used_label[yes] = ਸੱਚ;
     ਰੱਖ true_flow = emit_region_arm(ir, rhs_at, otherwise, yes, join, depth + 1);
@@ -3279,12 +3638,12 @@
             ਰੱਖ no = slot_id(ਟੁਕੜਾ(line, second + 7, ਲੰਬਾਈ(line) - second - 7), 76);
             ਰੱਖ following = label_definition(ਟੁਕੜਾ(ir, end + 1, next_end - end - 1));
             ਜੇ no == exit_label || (tail_nested && no == loop_header_label[0]) {
+                ਰੱਖ condition = branch_condition(ਟੁਕੜਾ(line, 6, first - 6));
                 ਜੇ (tail_nested && no != loop_header_label[0]) ||
                     yes < 0 || yes != following || yes == no || used_label[yes] ||
                     (has_trap_label[0] && yes == trap_label[0]) ||
-                    !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
-                emit(49285, 2); // test eax,eax
-                ਰੱਖ skip = emit_builtin_jump(132); // je loop exit
+                    condition < 0 { ਵਾਪਸ -1; }
+                ਰੱਖ skip = emit_builtin_jump(128 + (condition ^ 1));
                 save_slots(depth);
                 used_label[yes] = ਸੱਚ;
                 ਰੱਖ saved_continue = loop_continue_offset[0];
@@ -3326,7 +3685,7 @@
                 at = next_end + 1;
             }
         } ਨਹੀਂਤਾਂ {
-            ਜੇ !instruction(line, ir) { ਵਾਪਸ -1; }
+            ਜੇ !instruction_at(ir, at, end) { ਵਾਪਸ -1; }
             at = end + 1;
         }
     }
@@ -3386,8 +3745,7 @@
     ਰੱਖ no = slot_id(ਟੁਕੜਾ(line, second + 7, ਲੰਬਾਈ(line) - second - 7), 76);
     ਜੇ yes < 0 || no < 0 || yes == no || (following != yes && following != no) { ਵਾਪਸ 0; }
     ਬਦਲ other = no;
-    ਬਦਲ predicate: ਪੂਰਨ੬੪ = 133; // jne loop header
-    ਜੇ following == no { other = yes; predicate = 132; }
+    ਜੇ following == no { other = yes; }
     ਜੇ used_label[other] ||
         (has_trap_label[0] && (following == trap_label[0] || other == trap_label[0])) { ਵਾਪਸ 0; }
     ਰੱਖ other_at = region_label_at(ir, start, ਲੰਬਾਈ(ir), other);
@@ -3396,8 +3754,12 @@
     ਜਦਤੱਕ tail_at >= start && ਬਾਈਟ(ir, tail_at) != 10 { tail_at = tail_at - 1; }
     tail_at = tail_at + 1;
     ਜੇ !is_loop_continue_edge(ਟੁਕੜਾ(ir, tail_at, other_at - tail_at - 1)) { ਵਾਪਸ 0; }
-    ਜੇ !emit_boolean(ਟੁਕੜਾ(line, 6, first - 6)) { ਵਾਪਸ -1; }
-    emit(49285, 2); // test eax,eax
+    ਰੱਖ condition = branch_condition(ਟੁਕੜਾ(line, 6, first - 6));
+    ਜੇ condition < 0 { ਵਾਪਸ -1; }
+    // Jump to the header when the empty following arm is taken:
+    // on the true edge if it is the yes arm, else the false edge.
+    ਬਦਲ predicate: ਪੂਰਨ੬੪ = 128 + condition;
+    ਜੇ following == no { predicate = 128 + (condition ^ 1); }
     used_label[following] = ਸੱਚ;
     ਜੇ tail_at == start {
         ਰੱਖ jump = emit_builtin_jump(predicate);
@@ -3523,9 +3885,7 @@
             }
         } ਨਹੀਂਤਾਂ {
             // The emitter's loop induction proof indents its nsw instruction.
-            ਬਦਲ start = at;
-            ਜਦਤੱਕ start < end && ਬਾਈਟ(ir, start) == 32 { start = start + 1; }
-            ਜੇ !instruction(ਟੁਕੜਾ(ir, start, end - start), ir) { ਵਾਪਸ -1; }
+            ਜੇ !instruction_at(ir, at, end) { ਵਾਪਸ -1; }
             at = end + 1;
         }
     }
