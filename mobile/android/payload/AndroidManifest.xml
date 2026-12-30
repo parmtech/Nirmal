@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Nirmal Android payload manifest (text form for aapt2). Pure
+     native app: android:hasCode="false", no Java/Kotlin.
+     NativeActivity loads libnirmal_shell.so (platform glue), which
+     links libnirmal_mobile.so — the actual payload, machine code
+     compiled from mobile/mobile.nirmal (NIR-CODE-04). Distinct
+     package from the priority-B C-mirror sample
+     (au.parmtech.nirmal.hello) so both can be installed side by
+     side and compared. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="au.parmtech.nirmal.mobile"
+    android:versionCode="1"
+    android:versionName="0.1.0">
+
+    <uses-sdk
+        android:minSdkVersion="26"
+        android:targetSdkVersion="34" />
+
+    <application
+        android:label="Nirmal Mobile"
+        android:hasCode="false">
+        <activity
+            android:name="android.app.NativeActivity"
+            android:label="Nirmal Mobile"
+            android:exported="true"
+            android:configChanges="orientation|keyboardHidden|screenSize">
+            <meta-data
+                android:name="android.app.lib_name"
+                android:value="nirmal_shell" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
