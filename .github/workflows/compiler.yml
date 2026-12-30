@@ -1,9 +1,9 @@
 name: Nirmal compiler tests
 on:
   push:
-    paths: ['compiler/**', 'kernel/**', 'benchmarks/**', 'lib/**', 'docs/**', 'STATUS.md', 'README.md', '.github/workflows/compiler.yml']
+    paths: ['compiler/**', 'kernel/**', 'benchmarks/**', 'lib/**', 'mobile/**', 'samples/**', 'docs/**', 'STATUS.md', 'README.md', '.github/workflows/compiler.yml']
   pull_request:
-    paths: ['compiler/**', 'kernel/**', 'benchmarks/**', 'lib/**', 'docs/**', 'STATUS.md', 'README.md', '.github/workflows/compiler.yml']
+    paths: ['compiler/**', 'kernel/**', 'benchmarks/**', 'lib/**', 'mobile/**', 'samples/**', 'docs/**', 'STATUS.md', 'README.md', '.github/workflows/compiler.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -84,6 +84,16 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
+      - name: Exercise systems libraries, platform formats and guest wiring
+        run: |
+          python3 compiler/tests/systems_slices.py compiler/target/release/nirmal
+          python3 compiler/cross/test_pe_macho_prototype.py
+          python3 mobile/android/test_apk_pack.py
+          cc -std=c11 -Wall -Wextra -Werror mobile/android/native_activity{,_test}.c -o results/mobile
+          status=0
+          results/mobile || status=$?
+          test "$status" = 42
+          NIRMAL_QEMU_WIRE_OUT=results/wire bash kernel/qemu_wire.sh 3
       - name: Verify the Punjabi shell, storage, isolation and scheduling across 48 QEMU boots
         run: bash kernel/smoke.sh
       - name: Check executable loading and the host queue model under sanitizers

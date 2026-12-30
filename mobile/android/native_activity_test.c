@@ -56,6 +56,7 @@ int main(void) {
     for (i = 0; i < 32; i++) CHECK(nirmal_mobile_push(5, i, 0, 0) == 1, 25);
     CHECK(nirmal_mobile_push(5, 99, 0, 0) == 0, 26);
     CHECK(nirmal_mobile_dropped() == 1 && nirmal_mobile_peek(1) == 0, 27);
+    CHECK(!nirmal_mobile_lifecycle_to(1) && nirmal_mobile_lifecycle() == 0, 35);
     for (i = 0; i < 32; i++) {
         CHECK(nirmal_mobile_peek(1) == i, 28);
         CHECK(nirmal_mobile_drop_head() == 1, 29);

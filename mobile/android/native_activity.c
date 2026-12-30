@@ -69,7 +69,7 @@ int nirmal_mobile_push(int kind, int a, int b, int c) {
     int tail;
     if (kind < 1 || kind > 6) return 0;
     if (nir_count >= NIR_QUEUE_CAPACITY) {
-        nir_dropped += 1;
+        if (nir_dropped < 2147483647) nir_dropped += 1;
         return 0;
     }
     tail = nir_head + nir_count;
@@ -126,8 +126,9 @@ int nirmal_mobile_lifecycle_to(int next) {
     if (nir_lifecycle == NIR_LIFECYCLE_STOPPED &&
         (next == NIR_LIFECYCLE_STARTED || next == NIR_LIFECYCLE_DESTROYED)) ok = 1;
     if (!ok) return 0;
+    if (!nirmal_mobile_push(NIR_EVENT_LIFECYCLE, next, 0, 0)) return 0;
     nir_lifecycle = next;
-    return nirmal_mobile_push(NIR_EVENT_LIFECYCLE, next, 0, 0);
+    return 1;
 }
 
 int nirmal_mobile_touch(int phase, int x_px, int y_px) {
