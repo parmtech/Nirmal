@@ -1168,6 +1168,51 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
             env=native_env)
         execute(work / f"native-{name}-bin", -signal.SIGILL)
 
+    # Compare-and-branch fusion: a comparison or checked-arithmetic
+    # overflow flag used only by the following branch is consumed
+    # directly from the flags. Every predicate, short-circuit
+    # combinations, a comparison value used twice (which must stay
+    # materialized), constant folding into a literal slot, and the
+    # overflow traps must keep their exact meaning.
+    fusion = work / "native-branch-fusion.nirmal"
+    fusion.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ ਕੁੱਲ: ਪੂਰਨ੩੨ = 0; "
+        "ਬਦਲ i: ਪੂਰਨ੩੨ = -5000; "
+        "ਜਦਤੱਕ i <= 5000 { "
+        "ਜੇ i == 123 { ਕੁੱਲ = ਕੁੱਲ + 1; } "
+        "ਜੇ i != 123 { ਕੁੱਲ = ਕੁੱਲ + 2; } "
+        "ਜੇ i < -123 { ਕੁੱਲ = ਕੁੱਲ + 3; } "
+        "ਜੇ i <= -123 { ਕੁੱਲ = ਕੁੱਲ + 4; } "
+        "ਜੇ i > 123 { ਕੁੱਲ = ਕੁੱਲ + 5; } "
+        "ਜੇ i >= 123 { ਕੁੱਲ = ਕੁੱਲ + 6; } "
+        "ਜੇ (i > 0 && i % 3 == 0) || (i < 0 && i % 5 == 0) "
+        "{ ਕੁੱਲ = ਕੁੱਲ + 7; } "
+        "ਰੱਖ ਵੱਡਾ: ਤਰਕ = i > 0; "
+        "ਜੇ ਵੱਡਾ { ਕੁੱਲ = ਕੁੱਲ + 8; } "
+        "ਜੇ ਵੱਡਾ { ਕੁੱਲ = ਕੁੱਲ + 9; } ਨਹੀਂਤਾਂ { ਕੁੱਲ = ਕੁੱਲ + 10; } "
+        "ਕੁੱਲ = ਕੁੱਲ + i / (6 + 7) + i % (90 + 7); "
+        "ਜੇ ਕੁੱਲ > 500 + 999999500 { ਕੁੱਲ = ਕੁੱਲ % (1000000 + 3); } "
+        "ਜੇ ਕੁੱਲ < -1000000000 { ਕੁੱਲ = ਕੁੱਲ % 1000003; } "
+        "i = i + 7; } "
+        "ਜੇ ਕੁੱਲ % 251 != 198 { ਵਾਪਸ 1; } "
+        "ਵਾਪਸ 42; }\n", encoding="utf-8")
+    run("build", fusion, "--native", "-o", work / "native-branch-fusion",
+        env=native_env)
+    execute(work / "native-branch-fusion")
+    for name, body in (
+        ("add-overflow", "ਬਦਲ x: ਪੂਰਨ੩੨ = 2147483647; ਵਾਪਸ x + 1;"),
+        ("sub-overflow", "ਬਦਲ x: ਪੂਰਨ੩੨ = -2147483647 - 1; ਵਾਪਸ x - 1;"),
+        ("mul-overflow", "ਬਦਲ x: ਪੂਰਨ੩੨ = 100000; ਵਾਪਸ x * x;"),
+        ("mul-range-overflow",
+         "ਬਦਲ x: ਪੂਰਨ੩੨ = 400000000; ਵਾਪਸ x * 7;"),
+    ):
+        trap_source = work / f"native-{name}.nirmal"
+        trap_source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {body} }}\n", encoding="utf-8")
+        run("build", trap_source, "--native", "-o", work / f"native-{name}-bin",
+            env=native_env)
+        execute(work / f"native-{name}-bin", -signal.SIGILL)
+
     # Keep both integer widths and two differently aligned storage objects
     # live across calls. The initial reads exercise loader zero-fill.
     storage_source = (
