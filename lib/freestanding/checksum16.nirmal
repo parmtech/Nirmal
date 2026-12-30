@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding 16-bit checksums (NIR-LIB-01 math
+// primitives): incremental CRC-16/CCITT-FALSE and Fletcher-16
+// over caller-supplied bytes. Stateless pure functions: no
+// allocation, no hosted IO, no storage, reentrant. State is a
+// ਪੂਰਨ੩੨ in 0..65535, bytes are 0..255; any invalid state or
+// byte returns -1 explicitly, never a wrapped guess. These
+// detect accidental corruption only; neither is a security
+// hash or MAC. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਚੈੱਕਸਮ੧੬;
+
+// CRC-16/CCITT-FALSE: poly 4129 (0x1021), init 65535,
+// no reflection, no final xor. Check value for the ASCII
+// bytes of "123456789" is 10673 (0x29B1).
+ਜਨਤਕ ਕੰਮ ਸੀਆਰਸੀਸ਼ੁਰੂ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 65535; }
+ਜਨਤਕ ਕੰਮ ਸੀਆਰਸੀਵਧਾਓ(state: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ state < 0 || state > 65535 || b < 0 || b > 255 { ਵਾਪਸ -1; }
+    ਬਦਲ crc = state ^ (b << 8);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਜੇ (crc & 32768) != 0 {
+            crc = ((crc << 1) ^ 4129) & 65535;
+        } ਨਹੀਂਤਾਂ {
+            crc = (crc << 1) & 65535;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ crc;
+}
+// Fletcher-16: state packs (sum2 << 8) | sum1, sums mod 255.
+// Check value for the ASCII bytes of "abcde" is 51440 (0xC8F0).
+ਜਨਤਕ ਕੰਮ ਫਲੈਚਰਸ਼ੁਰੂ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }
+ਜਨਤਕ ਕੰਮ ਫਲੈਚਰਵਧਾਓ(state: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ state < 0 || state > 65535 || b < 0 || b > 255 { ਵਾਪਸ -1; }
+    ਬਦਲ sum1 = (state & 255) + b;
+    ਜੇ sum1 >= 255 { sum1 = sum1 - 255; }
+    ਬਦਲ sum2 = ((state >> 8) & 255) + sum1;
+    ਜਦਤੱਕ sum2 >= 255 { sum2 = sum2 - 255; }
+    ਵਾਪਸ (sum2 << 8) | sum1;
+}
