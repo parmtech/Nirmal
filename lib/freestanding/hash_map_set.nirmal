@@ -1,0 +1,263 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding hash map + hash set (NIR-LIB-03 slice over
+// the NIR-LIB-02 allocator discipline): freestanding, fixed
+// capacity, no allocation after construction -- storage is two
+// static tables, so there is no OOM path inside an operation
+// and no hosted symbol. Keys and values are ਪੂਰਨ੩੨; the full
+// i32 range is a valid key (slot state is stored separately,
+// never encoded in the key).
+//   Map: 512 slots, open addressing, linear probing.
+//   Set: 512 slots, same discipline, keys only.
+// Deletion leaves a tombstone so probe chains stay intact;
+// insert reuses the first tombstone on its chain. New keys are
+// refused once 384 live entries (75% load) would be exceeded,
+// which bounds worst-case probing; updating an existing key
+// always succeeds. When tombstones alone push the load to the
+// bound, insert first compacts the table in place (rehash
+// dropping tombstones, O(512), no allocation), so delete+
+// refill cycles never fail spuriously. Hashing is a bounded integer mix (no multiply
+// can overflow i32, so checked arithmetic never traps) with a
+// final xor-fold; it is deterministic and NOT cryptographic --
+// do not expose it to attacker-chosen keys without a keyed
+// hash. Plain cells (not atomic): caller must synchronize or
+// run single-threaded / IRQ-masked. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਹੈਸ਼ਨਕਸ਼ਾ;
+
+// Slot state: 0 empty, 1 live, 2 tombstone.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਨਕਸ਼ਾਕੁੰਜੀ: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਨਕਸ਼ਾਮੁੱਲ: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਨਕਸ਼ਾਹਾਲਤ: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਨਕਸ਼ਾਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਨਕਸ਼ਾਮੁਰਦਾ: [ਪੂਰਨ੩੨; 1];
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੁੜਕੁੰਜੀ: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੁੜਮੁੱਲ: [ਪੂਰਨ੩੨; 512];
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈੱਟਕੁੰਜੀ: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈੱਟਹਾਲਤ: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈੱਟਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈੱਟਮੁਰਦਾ: [ਪੂਰਨ੩੨; 1];
+
+// Bounded mix: h stays in 0..2^30, (h & 32767) * 32771 stays
+// below 2^31, so no step can trap. All four key bytes feed in,
+// then xor-folds move high bits into the 9 slot bits.
+ਕੰਮ ਹੈਸ਼(key: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h = 5381;
+    ਬਦਲ shift = 0;
+    ਜਦਤੱਕ shift < 32 {
+        ਰੱਖ byte = (key >> shift) & 255;
+        h = ((h & 32767) * 32771) ^ byte ^ (h >> 9);
+        shift = shift + 8;
+    }
+    h = h ^ (h >> 15);
+    h = h ^ (h >> 8);
+    ਵਾਪਸ h & 511;
+}
+
+// ---- Map ----
+ਜਨਤਕ ਕੰਮ ਨਕਸ਼ਾਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 512; }
+ਜਨਤਕ ਕੰਮ ਨਕਸ਼ਾਲੰਬਾਈ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਨਕਸ਼ਾਗਿਣਤੀ[0]; }
+ਜਨਤਕ ਕੰਮ ਨਕਸ਼ਾਮੁਰਦਾਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਨਕਸ਼ਾਮੁਰਦਾ[0]; }
+ਜਨਤਕ ਕੰਮ ਨਕਸ਼ਾਸਾਫ਼() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 512 {
+        ਨਕਸ਼ਾਹਾਲਤ[i] = 0;
+        i = i + 1;
+    }
+    ਨਕਸ਼ਾਗਿਣਤੀ[0] = 0;
+    ਨਕਸ਼ਾਮੁਰਦਾ[0] = 0;
+}
+// Slot of a live key, or -1. Stops at the first empty slot;
+// tombstones are stepped over, never treated as a match.
+ਕੰਮ ਨਕਸ਼ਾਥਾਂ(key: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = ਹੈਸ਼(key);
+    ਬਦਲ probes = 0;
+    ਜਦਤੱਕ probes < 512 {
+        ਜੇ ਨਕਸ਼ਾਹਾਲਤ[at] == 0 { ਵਾਪਸ -1; }
+        ਜੇ ਨਕਸ਼ਾਹਾਲਤ[at] == 1 && ਨਕਸ਼ਾਕੁੰਜੀ[at] == key { ਵਾਪਸ at; }
+        at = at + 1;
+        ਜੇ at == 512 { at = 0; }
+        probes = probes + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਨਕਸ਼ਾਹੈ(key: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ ਨਕਸ਼ਾਥਾਂ(key) >= 0; }
+// Value for key, or fallback when absent (use ਨਕਸ਼ਾਹੈ to tell a
+// stored fallback apart from a miss).
+ਜਨਤਕ ਕੰਮ ਨਕਸ਼ਾਲਓ(key: ਪੂਰਨ੩੨, fallback: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ at = ਨਕਸ਼ਾਥਾਂ(key);
+    ਜੇ at < 0 { ਵਾਪਸ fallback; }
+    ਵਾਪਸ ਨਕਸ਼ਾਮੁੱਲ[at];
+}
+// Compact in place: rehash live entries, drop tombstones.
+ਕੰਮ ਨਕਸ਼ਾਮੁੜਬਣਾਓ() {
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 512 {
+        ਜੇ ਨਕਸ਼ਾਹਾਲਤ[i] == 1 {
+            ਮੁੜਕੁੰਜੀ[n] = ਨਕਸ਼ਾਕੁੰਜੀ[i];
+            ਮੁੜਮੁੱਲ[n] = ਨਕਸ਼ਾਮੁੱਲ[i];
+            n = n + 1;
+        }
+        ਨਕਸ਼ਾਹਾਲਤ[i] = 0;
+        i = i + 1;
+    }
+    ਨਕਸ਼ਾਗਿਣਤੀ[0] = 0;
+    ਨਕਸ਼ਾਮੁਰਦਾ[0] = 0;
+    i = 0;
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ at = ਹੈਸ਼(ਮੁੜਕੁੰਜੀ[i]);
+        ਜਦਤੱਕ ਨਕਸ਼ਾਹਾਲਤ[at] == 1 {
+            at = at + 1;
+            ਜੇ at == 512 { at = 0; }
+        }
+        ਨਕਸ਼ਾਹਾਲਤ[at] = 1;
+        ਨਕਸ਼ਾਕੁੰਜੀ[at] = ਮੁੜਕੁੰਜੀ[i];
+        ਨਕਸ਼ਾਮੁੱਲ[at] = ਮੁੜਮੁੱਲ[i];
+        ਨਕਸ਼ਾਗਿਣਤੀ[0] = ਨਕਸ਼ਾਗਿਣਤੀ[0] + 1;
+        i = i + 1;
+    }
+}
+// Insert or update. Returns 1 for a new key, 0 for an update,
+// -1 when a new key would cross the 75% load bound (map
+// unchanged). Reusing a tombstone does not raise the load.
+ਜਨਤਕ ਕੰਮ ਨਕਸ਼ਾਰੱਖੋ(key: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = ਹੈਸ਼(key);
+    ਬਦਲ first_dead = -1;
+    ਬਦਲ probes = 0;
+    ਜਦਤੱਕ probes < 512 {
+        ਜੇ ਨਕਸ਼ਾਹਾਲਤ[at] == 1 && ਨਕਸ਼ਾਕੁੰਜੀ[at] == key {
+            ਨਕਸ਼ਾਮੁੱਲ[at] = value;
+            ਵਾਪਸ 0;
+        }
+        ਜੇ ਨਕਸ਼ਾਹਾਲਤ[at] == 2 && first_dead < 0 { first_dead = at; }
+        ਜੇ ਨਕਸ਼ਾਹਾਲਤ[at] == 0 {
+            ਜੇ first_dead >= 0 {
+                ਨਕਸ਼ਾਹਾਲਤ[first_dead] = 1;
+                ਨਕਸ਼ਾਕੁੰਜੀ[first_dead] = key;
+                ਨਕਸ਼ਾਮੁੱਲ[first_dead] = value;
+                ਨਕਸ਼ਾਮੁਰਦਾ[0] = ਨਕਸ਼ਾਮੁਰਦਾ[0] - 1;
+                ਨਕਸ਼ਾਗਿਣਤੀ[0] = ਨਕਸ਼ਾਗਿਣਤੀ[0] + 1;
+                ਵਾਪਸ 1;
+            }
+            ਜੇ ਨਕਸ਼ਾਗਿਣਤੀ[0] + ਨਕਸ਼ਾਮੁਰਦਾ[0] >= 384 {
+                ਜੇ ਨਕਸ਼ਾਮੁਰਦਾ[0] == 0 { ਵਾਪਸ -1; }
+                ਨਕਸ਼ਾਮੁੜਬਣਾਓ();
+                ਵਾਪਸ ਨਕਸ਼ਾਰੱਖੋ(key, value);
+            }
+            ਨਕਸ਼ਾਹਾਲਤ[at] = 1;
+            ਨਕਸ਼ਾਕੁੰਜੀ[at] = key;
+            ਨਕਸ਼ਾਮੁੱਲ[at] = value;
+            ਨਕਸ਼ਾਗਿਣਤੀ[0] = ਨਕਸ਼ਾਗਿਣਤੀ[0] + 1;
+            ਵਾਪਸ 1;
+        }
+        at = at + 1;
+        ਜੇ at == 512 { at = 0; }
+        probes = probes + 1;
+    }
+    ਵਾਪਸ -1;
+}
+// Remove a key, leaving a tombstone. ਝੂਠ when absent.
+ਜਨਤਕ ਕੰਮ ਨਕਸ਼ਾਹਟਾਓ(key: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ at = ਨਕਸ਼ਾਥਾਂ(key);
+    ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਨਕਸ਼ਾਹਾਲਤ[at] = 2;
+    ਨਕਸ਼ਾਗਿਣਤੀ[0] = ਨਕਸ਼ਾਗਿਣਤੀ[0] - 1;
+    ਨਕਸ਼ਾਮੁਰਦਾ[0] = ਨਕਸ਼ਾਮੁਰਦਾ[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// ---- Set (keys only, same probing discipline) ----
+ਜਨਤਕ ਕੰਮ ਸੈੱਟਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 512; }
+ਜਨਤਕ ਕੰਮ ਸੈੱਟਲੰਬਾਈ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸੈੱਟਗਿਣਤੀ[0]; }
+ਜਨਤਕ ਕੰਮ ਸੈੱਟਮੁਰਦਾਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸੈੱਟਮੁਰਦਾ[0]; }
+ਜਨਤਕ ਕੰਮ ਸੈੱਟਸਾਫ਼() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 512 {
+        ਸੈੱਟਹਾਲਤ[i] = 0;
+        i = i + 1;
+    }
+    ਸੈੱਟਗਿਣਤੀ[0] = 0;
+    ਸੈੱਟਮੁਰਦਾ[0] = 0;
+}
+ਕੰਮ ਸੈੱਟਥਾਂ(key: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = ਹੈਸ਼(key);
+    ਬਦਲ probes = 0;
+    ਜਦਤੱਕ probes < 512 {
+        ਜੇ ਸੈੱਟਹਾਲਤ[at] == 0 { ਵਾਪਸ -1; }
+        ਜੇ ਸੈੱਟਹਾਲਤ[at] == 1 && ਸੈੱਟਕੁੰਜੀ[at] == key { ਵਾਪਸ at; }
+        at = at + 1;
+        ਜੇ at == 512 { at = 0; }
+        probes = probes + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਸੈੱਟਹੈ(key: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ ਸੈੱਟਥਾਂ(key) >= 0; }
+ਕੰਮ ਸੈੱਟਮੁੜਬਣਾਓ() {
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 512 {
+        ਜੇ ਸੈੱਟਹਾਲਤ[i] == 1 {
+            ਮੁੜਕੁੰਜੀ[n] = ਸੈੱਟਕੁੰਜੀ[i];
+            n = n + 1;
+        }
+        ਸੈੱਟਹਾਲਤ[i] = 0;
+        i = i + 1;
+    }
+    ਸੈੱਟਗਿਣਤੀ[0] = 0;
+    ਸੈੱਟਮੁਰਦਾ[0] = 0;
+    i = 0;
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ at = ਹੈਸ਼(ਮੁੜਕੁੰਜੀ[i]);
+        ਜਦਤੱਕ ਸੈੱਟਹਾਲਤ[at] == 1 {
+            at = at + 1;
+            ਜੇ at == 512 { at = 0; }
+        }
+        ਸੈੱਟਹਾਲਤ[at] = 1;
+        ਸੈੱਟਕੁੰਜੀ[at] = ਮੁੜਕੁੰਜੀ[i];
+        ਸੈੱਟਗਿਣਤੀ[0] = ਸੈੱਟਗਿਣਤੀ[0] + 1;
+        i = i + 1;
+    }
+}
+// Add a key. Returns 1 when newly added, 0 when already
+// present, -1 when a new key would cross the 75% load bound
+// (set unchanged).
+ਜਨਤਕ ਕੰਮ ਸੈੱਟਪਾਓ(key: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = ਹੈਸ਼(key);
+    ਬਦਲ first_dead = -1;
+    ਬਦਲ probes = 0;
+    ਜਦਤੱਕ probes < 512 {
+        ਜੇ ਸੈੱਟਹਾਲਤ[at] == 1 && ਸੈੱਟਕੁੰਜੀ[at] == key { ਵਾਪਸ 0; }
+        ਜੇ ਸੈੱਟਹਾਲਤ[at] == 2 && first_dead < 0 { first_dead = at; }
+        ਜੇ ਸੈੱਟਹਾਲਤ[at] == 0 {
+            ਜੇ first_dead >= 0 {
+                ਸੈੱਟਹਾਲਤ[first_dead] = 1;
+                ਸੈੱਟਕੁੰਜੀ[first_dead] = key;
+                ਸੈੱਟਮੁਰਦਾ[0] = ਸੈੱਟਮੁਰਦਾ[0] - 1;
+                ਸੈੱਟਗਿਣਤੀ[0] = ਸੈੱਟਗਿਣਤੀ[0] + 1;
+                ਵਾਪਸ 1;
+            }
+            ਜੇ ਸੈੱਟਗਿਣਤੀ[0] + ਸੈੱਟਮੁਰਦਾ[0] >= 384 {
+                ਜੇ ਸੈੱਟਮੁਰਦਾ[0] == 0 { ਵਾਪਸ -1; }
+                ਸੈੱਟਮੁੜਬਣਾਓ();
+                ਵਾਪਸ ਸੈੱਟਪਾਓ(key);
+            }
+            ਸੈੱਟਹਾਲਤ[at] = 1;
+            ਸੈੱਟਕੁੰਜੀ[at] = key;
+            ਸੈੱਟਗਿਣਤੀ[0] = ਸੈੱਟਗਿਣਤੀ[0] + 1;
+            ਵਾਪਸ 1;
+        }
+        at = at + 1;
+        ਜੇ at == 512 { at = 0; }
+        probes = probes + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਸੈੱਟਹਟਾਓ(key: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ at = ਸੈੱਟਥਾਂ(key);
+    ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਸੈੱਟਹਾਲਤ[at] = 2;
+    ਸੈੱਟਗਿਣਤੀ[0] = ਸੈੱਟਗਿਣਤੀ[0] - 1;
+    ਸੈੱਟਮੁਰਦਾ[0] = ਸੈੱਟਮੁਰਦਾ[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
