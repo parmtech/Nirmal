@@ -1,0 +1,302 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding tensor/matrix AI library (NIR-LIB-01 math
+// primitives slice): allocation-free, fixed-capacity, quantized
+// fixed-point matrices for tiny neural inference on edge/kernel
+// targets. No allocation, no hosted IO, no floating point.
+//
+// Why fixed-point, not ਦਸ਼ਮਲਵ੬੪: on main 169f4ed the pure native
+// backend rejects f64 global arrays and f64 function
+// parameters/returns ("native backend does not support this IR"),
+// while i32/i64 storage and arithmetic build and run. Quantized
+// integer inference is also the standard tiny-ML deployment form
+// (deterministic, exact, no FPU needed). Values are ਪੂਰਨ੩੨
+// fixed-point with scale 256: real value = stored / 256, so
+// 256 = 1.0, 128 = 0.5, -384 = -1.5. Resolution 1/256.
+//
+// Shape: 4 slots (ਥਾਂ 0..3), each a matrix up to 16x16 stored
+// row-major in one static buffer (single instance, plain cells,
+// not atomic: caller synchronizes or runs single-threaded /
+// IRQ-masked, same contract as byte_ring). A vector is a matrix
+// with 1 column; a row vector has 1 row. Slot dims start unset
+// (0x0); every operation on an unset/invalid slot, bad index or
+// shape mismatch returns ਝੂਠ / -1 / the caller fallback and
+// leaves all slots unchanged (fail-closed, never a trap).
+//
+// Overflow: add/sub/scalar/matmul compute in ਪੂਰਨ੬੪ and range
+// check before storing; on overflow they return ਝੂਠ with the
+// output slot unchanged. Scalar/matmul inputs must satisfy
+// |value| <= 10000000 (real |x| <= 39062.5) so 16 products of
+// (10^7)^2 sum to 1.6*10^15, far inside i64; larger inputs are
+// rejected, not wrapped. Matmul/scalar rescale by 256 with
+// round-to-nearest, ties away from zero. Output may alias an
+// input slot: results are staged in a temp buffer first.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਟੈਂਸਰ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟੈਂਸਰਬਫਰ: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟੈਂਸਰਕਤਾਰਸਟੋਰ: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟੈਂਸਰਕਾਲਮਸਟੋਰ: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟੈਂਸਰਅਸਥਾਈ: [ਪੂਰਨ੩੨; 256];
+
+// True iff v fits in ਪੂਰਨ੩੨ (bounds built in i64: the i32
+// minimum has no positive i32 literal form).
+ਕੰਮ ਪੂਰਨ੩੨ਹੱਦ(v: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਬਦਲ hi: ਪੂਰਨ੬੪ = 2147483647;
+    ਬਦਲ lo: ਪੂਰਨ੬੪ = 0 - hi - 1;
+    ਵਾਪਸ v >= lo && v <= hi;
+}
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਸਕੇਲ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 256; }
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਵੱਧਆਕਾਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 16; }
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਥਾਂਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 4; }
+
+// Whole integer n -> fixed-point n*256. Out of i32 range after
+// scaling returns the caller fallback (no sentinel is guessed).
+ਜਨਤਕ ਕੰਮ ਪੂਰਨਤੋਂਟੈਂਸਰ(n: ਪੂਰਨ੩੨, fallback: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ v: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(n);
+    v = v * 256;
+    ਜੇ !ਪੂਰਨ੩੨ਹੱਦ(v) { ਵਾਪਸ fallback; }
+    ਬਦਲ r: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(v);
+    ਵਾਪਸ r;
+}
+// Fixed-point -> whole integer, truncating toward zero.
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਤੋਂਪੂਰਨ(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ v / 256; }
+
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਸਾਫ਼() -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4 {
+        ਟੈਂਸਰਕਤਾਰਸਟੋਰ[i] = 0;
+        ਟੈਂਸਰਕਾਲਮਸਟੋਰ[i] = 0;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਥਾਂਠੀਕ(slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ slot < 0 || slot > 3 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਟੈਂਸਰਕਤਾਰਸਟੋਰ[slot] > 0;
+}
+// Set slot shape (1..16 x 1..16) and zero it. Invalid shape or
+// slot returns ਝੂਠ and changes nothing.
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਆਕਾਰਦੇਓ(slot: ਪੂਰਨ੩੨, rows: ਪੂਰਨ੩੨, cols: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ slot < 0 || slot > 3 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ rows < 1 || rows > 16 || cols < 1 || cols > 16 { ਵਾਪਸ ਝੂਠ; }
+    ਟੈਂਸਰਕਤਾਰਸਟੋਰ[slot] = rows;
+    ਟੈਂਸਰਕਾਲਮਸਟੋਰ[slot] = cols;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 256 {
+        ਟੈਂਸਰਬਫਰ[slot * 256 + i] = 0;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਕਤਾਰਾਂ(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ slot < 0 || slot > 3 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਟੈਂਸਰਕਤਾਰਸਟੋਰ[slot];
+}
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਕਾਲਮ(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ slot < 0 || slot > 3 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਟੈਂਸਰਕਾਲਮਸਟੋਰ[slot];
+}
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਹੈ(slot: ਪੂਰਨ੩੨, r: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਥਾਂਠੀਕ(slot) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ r >= 0 && r < ਟੈਂਸਰਕਤਾਰਸਟੋਰ[slot] && c >= 0 && c < ਟੈਂਸਰਕਾਲਮਸਟੋਰ[slot];
+}
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਪਾਓ(slot: ਪੂਰਨ੩੨, r: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਟੈਂਸਰਹੈ(slot, r, c) { ਵਾਪਸ ਝੂਠ; }
+    ਟੈਂਸਰਬਫਰ[slot * 256 + r * ਟੈਂਸਰਕਾਲਮਸਟੋਰ[slot] + c] = v;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਲਓ(slot: ਪੂਰਨ੩੨, r: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, fallback: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਟੈਂਸਰਹੈ(slot, r, c) { ਵਾਪਸ fallback; }
+    ਵਾਪਸ ਟੈਂਸਰਬਫਰ[slot * 256 + r * ਟੈਂਸਰਕਾਲਮਸਟੋਰ[slot] + c];
+}
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਭਰੋ(slot: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਥਾਂਠੀਕ(slot) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਟੈਂਸਰਕਤਾਰਸਟੋਰ[slot] * ਟੈਂਸਰਕਾਲਮਸਟੋਰ[slot] {
+        ਟੈਂਸਰਬਫਰ[slot * 256 + i] = v;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Identity matrix (1.0 on the diagonal); slot must be square.
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਪਛਾਣ(slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਥਾਂਠੀਕ(slot) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਟੈਂਸਰਕਤਾਰਸਟੋਰ[slot] != ਟੈਂਸਰਕਾਲਮਸਟੋਰ[slot] { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਟੈਂਸਰਭਰੋ(slot, 0) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਟੈਂਸਰਕਤਾਰਸਟੋਰ[slot] {
+        ਟੈਂਸਰਬਫਰ[slot * 256 + i * ਟੈਂਸਰਕਾਲਮਸਟੋਰ[slot] + i] = 256;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Copy staged temp (rows x cols) into out slot.
+ਕੰਮ ਅਸਥਾਈਰੱਖੋ(out: ਪੂਰਨ੩੨, rows: ਪੂਰਨ੩੨, cols: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਟੈਂਸਰਆਕਾਰਦੇਓ(out, rows, cols) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < rows * cols {
+        ਟੈਂਸਰਬਫਰ[out * 256 + i] = ਟੈਂਸਰਅਸਥਾਈ[i];
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਨਕਲ(a: ਪੂਰਨ੩੨, out: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਥਾਂਠੀਕ(a) || out < 0 || out > 3 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ n = ਟੈਂਸਰਕਤਾਰਸਟੋਰ[a] * ਟੈਂਸਰਕਾਲਮਸਟੋਰ[a];
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਟੈਂਸਰਅਸਥਾਈ[i] = ਟੈਂਸਰਬਫਰ[a * 256 + i];
+        i = i + 1;
+    }
+    ਵਾਪਸ ਅਸਥਾਈਰੱਖੋ(out, ਟੈਂਸਰਕਤਾਰਸਟੋਰ[a], ਟੈਂਸਰਕਾਲਮਸਟੋਰ[a]);
+}
+// Elementwise a +/- b -> out. Shapes must match exactly.
+ਕੰਮ ਜੋੜਘਟਾ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, out: ਪੂਰਨ੩੨, sign: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਥਾਂਠੀਕ(a) || !ਥਾਂਠੀਕ(b) || out < 0 || out > 3 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਟੈਂਸਰਕਤਾਰਸਟੋਰ[a] != ਟੈਂਸਰਕਤਾਰਸਟੋਰ[b] { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਟੈਂਸਰਕਾਲਮਸਟੋਰ[a] != ਟੈਂਸਰਕਾਲਮਸਟੋਰ[b] { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ n = ਟੈਂਸਰਕਤਾਰਸਟੋਰ[a] * ਟੈਂਸਰਕਾਲਮਸਟੋਰ[a];
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ x: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਟੈਂਸਰਬਫਰ[a * 256 + i]);
+        ਬਦਲ y: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਟੈਂਸਰਬਫਰ[b * 256 + i]);
+        ਬਦਲ s: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(sign);
+        ਬਦਲ v: ਪੂਰਨ੬੪ = x + s * y;
+        ਜੇ !ਪੂਰਨ੩੨ਹੱਦ(v) { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ w: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(v);
+        ਟੈਂਸਰਅਸਥਾਈ[i] = w;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਅਸਥਾਈਰੱਖੋ(out, ਟੈਂਸਰਕਤਾਰਸਟੋਰ[a], ਟੈਂਸਰਕਾਲਮਸਟੋਰ[a]);
+}
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਜੋੜੋ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, out: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਜੋੜਘਟਾ(a, b, out, 1);
+}
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਘਟਾਓ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, out: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਜੋੜਘਟਾ(a, b, out, 0 - 1);
+}
+// Rescale an i64 fixed-point product (scale 256*256) back to
+// scale 256, round-to-nearest ties away from zero. Caller has
+// already bounded |acc| so acc +/- 128 cannot overflow i64.
+ਕੰਮ ਮੁੜਸਕੇਲ(acc: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ acc >= 0 { ਵਾਪਸ (acc + 128) / 256; }
+    ਵਾਪਸ (acc - 128) / 256;
+}
+ਕੰਮ ਹੱਦਵਿੱਚ(v: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ v >= 0 - 10000000 && v <= 10000000; }
+// out = a * scalar (both fixed-point), rescaled to scale 256.
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਸਕੇਲਰ(a: ਪੂਰਨ੩੨, scalar: ਪੂਰਨ੩੨, out: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਥਾਂਠੀਕ(a) || out < 0 || out > 3 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਹੱਦਵਿੱਚ(scalar) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ n = ਟੈਂਸਰਕਤਾਰਸਟੋਰ[a] * ਟੈਂਸਰਕਾਲਮਸਟੋਰ[a];
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜੇ !ਹੱਦਵਿੱਚ(ਟੈਂਸਰਬਫਰ[a * 256 + i]) { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ x: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਟੈਂਸਰਬਫਰ[a * 256 + i]);
+        ਬਦਲ y: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(scalar);
+        ਬਦਲ v: ਪੂਰਨ੬੪ = ਮੁੜਸਕੇਲ(x * y);
+        ਜੇ !ਪੂਰਨ੩੨ਹੱਦ(v) { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ w: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(v);
+        ਟੈਂਸਰਅਸਥਾਈ[i] = w;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਅਸਥਾਈਰੱਖੋ(out, ਟੈਂਸਰਕਤਾਰਸਟੋਰ[a], ਟੈਂਸਰਕਾਲਮਸਟੋਰ[a]);
+}
+// out = a * b (matrix product), a is RxK, b is KxC, out RxC.
+// This is the dense-layer core: weights * input + bias, then
+// activation. Dot products accumulate in i64, rescale once.
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਗੁਣਾ(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, out: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਥਾਂਠੀਕ(a) || !ਥਾਂਠੀਕ(b) || out < 0 || out > 3 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਟੈਂਸਰਕਾਲਮਸਟੋਰ[a] != ਟੈਂਸਰਕਤਾਰਸਟੋਰ[b] { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ na = ਟੈਂਸਰਕਤਾਰਸਟੋਰ[a] * ਟੈਂਸਰਕਾਲਮਸਟੋਰ[a];
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < na {
+        ਜੇ !ਹੱਦਵਿੱਚ(ਟੈਂਸਰਬਫਰ[a * 256 + i]) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਬਦਲ nb = ਟੈਂਸਰਕਤਾਰਸਟੋਰ[b] * ਟੈਂਸਰਕਾਲਮਸਟੋਰ[b];
+    i = 0;
+    ਜਦਤੱਕ i < nb {
+        ਜੇ !ਹੱਦਵਿੱਚ(ਟੈਂਸਰਬਫਰ[b * 256 + i]) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਬਦਲ rows = ਟੈਂਸਰਕਤਾਰਸਟੋਰ[a];
+    ਬਦਲ inner = ਟੈਂਸਰਕਾਲਮਸਟੋਰ[a];
+    ਬਦਲ cols = ਟੈਂਸਰਕਾਲਮਸਟੋਰ[b];
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < rows {
+        ਬਦਲ c = 0;
+        ਜਦਤੱਕ c < cols {
+            ਬਦਲ acc: ਪੂਰਨ੬੪ = 0;
+            ਬਦਲ k = 0;
+            ਜਦਤੱਕ k < inner {
+                ਬਦਲ x: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਟੈਂਸਰਬਫਰ[a * 256 + r * inner + k]);
+                ਬਦਲ y: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਟੈਂਸਰਬਫਰ[b * 256 + k * cols + c]);
+                acc = acc + x * y;
+                k = k + 1;
+            }
+            ਬਦਲ v: ਪੂਰਨ੬੪ = ਮੁੜਸਕੇਲ(acc);
+            ਜੇ !ਪੂਰਨ੩੨ਹੱਦ(v) { ਵਾਪਸ ਝੂਠ; }
+            ਬਦਲ w: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(v);
+            ਟੈਂਸਰਅਸਥਾਈ[r * cols + c] = w;
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    ਵਾਪਸ ਅਸਥਾਈਰੱਖੋ(out, rows, cols);
+}
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਪਲਟੋ(a: ਪੂਰਨ੩੨, out: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਥਾਂਠੀਕ(a) || out < 0 || out > 3 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ rows = ਟੈਂਸਰਕਤਾਰਸਟੋਰ[a];
+    ਬਦਲ cols = ਟੈਂਸਰਕਾਲਮਸਟੋਰ[a];
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < rows {
+        ਬਦਲ c = 0;
+        ਜਦਤੱਕ c < cols {
+            ਟੈਂਸਰਅਸਥਾਈ[c * rows + r] = ਟੈਂਸਰਬਫਰ[a * 256 + r * cols + c];
+            c = c + 1;
+        }
+        r = r + 1;
+    }
+    ਵਾਪਸ ਅਸਥਾਈਰੱਖੋ(out, cols, rows);
+}
+// ReLU activation: max(0, x) elementwise.
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਰੀਲੂ(a: ਪੂਰਨ੩੨, out: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਥਾਂਠੀਕ(a) || out < 0 || out > 3 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ n = ਟੈਂਸਰਕਤਾਰਸਟੋਰ[a] * ਟੈਂਸਰਕਾਲਮਸਟੋਰ[a];
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ v = ਟੈਂਸਰਬਫਰ[a * 256 + i];
+        ਜੇ v < 0 { v = 0; }
+        ਟੈਂਸਰਅਸਥਾਈ[i] = v;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਅਸਥਾਈਰੱਖੋ(out, ਟੈਂਸਰਕਤਾਰਸਟੋਰ[a], ਟੈਂਸਰਕਾਲਮਸਟੋਰ[a]);
+}
+// Clamp elementwise to [lo, hi]; lo > hi is rejected.
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਸੀਮਾ(a: ਪੂਰਨ੩੨, lo: ਪੂਰਨ੩੨, hi: ਪੂਰਨ੩੨, out: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਥਾਂਠੀਕ(a) || out < 0 || out > 3 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ lo > hi { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ n = ਟੈਂਸਰਕਤਾਰਸਟੋਰ[a] * ਟੈਂਸਰਕਾਲਮਸਟੋਰ[a];
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ v = ਟੈਂਸਰਬਫਰ[a * 256 + i];
+        ਜੇ v < lo { v = lo; }
+        ਜੇ v > hi { v = hi; }
+        ਟੈਂਸਰਅਸਥਾਈ[i] = v;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਅਸਥਾਈਰੱਖੋ(out, ਟੈਂਸਰਕਤਾਰਸਟੋਰ[a], ਟੈਂਸਰਕਾਲਮਸਟੋਰ[a]);
+}
+// Flat row-major index of the maximum element (classifier
+// argmax; first maximum wins ties). -1 if slot unset/invalid.
+ਜਨਤਕ ਕੰਮ ਟੈਂਸਰਵੱਧਸੂਚਕ(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਥਾਂਠੀਕ(slot) { ਵਾਪਸ -1; }
+    ਬਦਲ n = ਟੈਂਸਰਕਤਾਰਸਟੋਰ[slot] * ਟੈਂਸਰਕਾਲਮਸਟੋਰ[slot];
+    ਬਦਲ best = 0;
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < n {
+        ਜੇ ਟੈਂਸਰਬਫਰ[slot * 256 + i] > ਟੈਂਸਰਬਫਰ[slot * 256 + best] { best = i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ best;
+}
