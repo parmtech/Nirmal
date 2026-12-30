@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+// samples/cli hosted main: runs one quoted command line
+// against the in-process kv store, prints the reply, and
+// exits with the command code (0 ok, 1 usage, 2 not found,
+// 3 store refused). Example:
+//   kv_cli "put name nirmal"   -> ok
+//   kv_cli "get name"          -> not found (fresh process)
+// The store is per-process in this sample; persistence is a
+// later slice (page store + file IO). Reply printing covers
+// printable ASCII (the sample's replies/values); other bytes
+// print as '?'. Build with kv_cli.nirmal + lib/storage/kv.nirmal.
+ਮੋਡੀਊਲ ਮੁੱਖਮੋਡੀਊਲ;
+ਵਰਤ ਹੁਕਮ;
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 2 {
+        ਰੱਖ u = ਲਿਖੋ("usage: kv_cli \"put <key> <value> | get <key> | del <key> | count | clear\"\n");
+        ਜੇ u < 0 { ਵਾਪਸ 1; }
+        ਵਾਪਸ 1;
+    }
+    ਰੱਖ code = ਹੁਕਮ::ਹੁਕਮਚਲਾਓ(ਦਲੀਲ(1));
+    ਰੱਖ table = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < ਹੁਕਮ::ਹੁਕਮਜਵਾਬਲੰਬਾਈ() {
+        ਰੱਖ b = ਹੁਕਮ::ਹੁਕਮਜਵਾਬਬਾਈਟ(j);
+        ਜੇ b >= 32 && b <= 126 {
+            ਰੱਖ w = ਲਿਖੋ(ਟੁਕੜਾ(table, b - 32, 1));
+            ਜੇ w < 0 { ਵਾਪਸ 3; }
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ w2 = ਲਿਖੋ("?");
+            ਜੇ w2 < 0 { ਵਾਪਸ 3; }
+        }
+        j = j + 1;
+    }
+    ਰੱਖ nl = ਲਿਖੋ("\n");
+    ਜੇ nl < 0 { ਵਾਪਸ 3; }
+    ਵਾਪਸ code;
+}

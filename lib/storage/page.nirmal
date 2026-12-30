@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/storage page/block slice 1: allocation-free fixed page
+// store, the block layer under a future database file format.
+// 16 pages x 256 bytes, single instance, plain cells (not
+// atomic): single-threaded or caller-synchronized. Alloc
+// zeroes the page; free makes the id reusable; every invalid
+// id/offset/byte is an explicit ਝੂਠ/-1, never a trap and
+// never a write into another page. ਪੰਨਾਜੋੜ is a simple
+// modulo-65536 byte sum for corruption checks in tests and
+// headers; it is NOT a cryptographic checksum. No hosted IO:
+// persisting pages to a file/device is a later slice.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਪੰਨਾਭੰਡਾਰ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪੰਨਾਡਾਟਾ: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪੰਨਾਵਰਤਿਆ: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪੰਨਾਗਿਣਤੀਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 16; }
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਮਾਪ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 256; }
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਵਰਤੇ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਪੰਨਾਗਿਣਤੀਸਟੋਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਸਾਫ਼ਸਭ() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਪੰਨਾਵਰਤਿਆ[i] = 0;
+        i = i + 1;
+    }
+    ਪੰਨਾਗਿਣਤੀਸਟੋਰ[0] = 0;
+}
+ਕੰਮ ਠੀਕ(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ id >= 0 && id < 16 && ਪੰਨਾਵਰਤਿਆ[id] == 1;
+}
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਹੈ(id: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ ਠੀਕ(id); }
+// Allocate a zeroed page: id 0..15, or -1 when all 16 are in
+// use. Lowest free id first (deterministic reuse).
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਲਓ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ id = 0;
+    ਜਦਤੱਕ id < 16 && ਪੰਨਾਵਰਤਿਆ[id] == 1 { id = id + 1; }
+    ਜੇ id >= 16 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 256 {
+        ਪੰਨਾਡਾਟਾ[id * 256 + i] = 0;
+        i = i + 1;
+    }
+    ਪੰਨਾਵਰਤਿਆ[id] = 1;
+    ਪੰਨਾਗਿਣਤੀਸਟੋਰ[0] = ਪੰਨਾਗਿਣਤੀਸਟੋਰ[0] + 1;
+    ਵਾਪਸ id;
+}
+// Free a page: ਸੱਚ when it was allocated, ਝੂਠ otherwise
+// (double free is explicit, never silent).
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਛੱਡੋ(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(id) { ਵਾਪਸ ਝੂਠ; }
+    ਪੰਨਾਵਰਤਿਆ[id] = 0;
+    ਪੰਨਾਗਿਣਤੀਸਟੋਰ[0] = ਪੰਨਾਗਿਣਤੀਸਟੋਰ[0] - 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਬਾਈਟਲਿਖੋ(id: ਪੂਰਨ੩੨, off: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਠੀਕ(id) || off < 0 || off > 255 || b < 0 || b > 255 { ਵਾਪਸ ਝੂਠ; }
+    ਪੰਨਾਡਾਟਾ[id * 256 + off] = b;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਬਾਈਟ(id: ਪੂਰਨ੩੨, off: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਠੀਕ(id) || off < 0 || off > 255 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਪੰਨਾਡਾਟਾ[id * 256 + off];
+}
+// Copy text s into the page at off, all-or-nothing: ਝੂਠ and
+// the page unchanged when it does not fit.
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਲਿਖਤਲਿਖੋ(id: ਪੂਰਨ੩੨, off: ਪੂਰਨ੩੨, s: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ !ਠੀਕ(id) || off < 0 || n < 0 || off > 256 - n { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਪੰਨਾਡਾਟਾ[id * 256 + off + i] = ਬਾਈਟ(s, i);
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// True when the page bytes at off equal s byte-for-byte.
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਲਿਖਤਬਰਾਬਰ(id: ਪੂਰਨ੩੨, off: ਪੂਰਨ੩੨, s: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ !ਠੀਕ(id) || off < 0 || n < 0 || off > 256 - n { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜੇ ਪੰਨਾਡਾਟਾ[id * 256 + off + i] != ਬਾਈਟ(s, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Modulo-65536 sum of all 256 bytes, or -1 for a bad id.
+// A fresh zeroed page sums to 0.
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਜੋੜ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਠੀਕ(id) { ਵਾਪਸ -1; }
+    ਬਦਲ sum = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 256 {
+        sum = sum + ਪੰਨਾਡਾਟਾ[id * 256 + i];
+        ਜੇ sum >= 65536 { sum = sum - 65536; }
+        i = i + 1;
+    }
+    ਵਾਪਸ sum;
+}

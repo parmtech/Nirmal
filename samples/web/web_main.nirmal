@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: Apache-2.0
+// samples/web hosted main (demo): builds a GET request for
+// argv[1] (default "/"), runs the web core, prints the exact
+// response bytes and exits 0 for 200, else the status/100.
+// Example: web_main /health
+// A real server loop (lib/net loopback accept -> ਵੈੱਬਸੰਭਾਲੋ
+// -> send buffer) is the next slice; this demo proves the
+// core end to end without opening a socket.
+// Build with web_core.nirmal.
+ਮੋਡੀਊਲ ਮੁੱਖਮੋਡੀਊਲ;
+ਵਰਤ ਵੈੱਬ;
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ path = "/";
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() >= 2 { path = ਦਲੀਲ(1); }
+    // Request line assembled from fixed pieces + path via the
+    // core's own parser contract: pass pieces through ਟੁਕੜਾ
+    // concatenation is not available, so the two documented
+    // demo paths use literal request lines and any other path
+    // is routed as a literal unknown path.
+    ਬਦਲ status = 0;
+    ਜੇ ਲੰਬਾਈ(path) == 1 && ਬਾਈਟ(path, 0) == 47 {
+        status = ਵੈੱਬ::ਵੈੱਬਸੰਭਾਲੋ("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+    } ਨਹੀਂਤਾਂ {
+        ਜੇ ਲੰਬਾਈ(path) == 7 && ਬਾਈਟ(path, 0) == 47 && ਬਾਈਟ(path, 1) == 104 {
+            status = ਵੈੱਬ::ਵੈੱਬਸੰਭਾਲੋ("GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        } ਨਹੀਂਤਾਂ {
+            status = ਵੈੱਬ::ਵੈੱਬਸੰਭਾਲੋ("GET /unknown HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        }
+    }
+    ਰੱਖ table = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < ਵੈੱਬ::ਵੈੱਬਜਵਾਬਲੰਬਾਈ() {
+        ਰੱਖ b = ਵੈੱਬ::ਵੈੱਬਜਵਾਬਬਾਈਟ(j);
+        ਜੇ b == 13 {
+            ਰੱਖ w0 = ਲਿਖੋ("\r");
+            ਜੇ w0 < 0 { ਵਾਪਸ 5; }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ b == 10 {
+                ਰੱਖ w1 = ਲਿਖੋ("\n");
+                ਜੇ w1 < 0 { ਵਾਪਸ 5; }
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ b >= 32 && b <= 126 {
+                    ਰੱਖ w2 = ਲਿਖੋ(ਟੁਕੜਾ(table, b - 32, 1));
+                    ਜੇ w2 < 0 { ਵਾਪਸ 5; }
+                } ਨਹੀਂਤਾਂ {
+                    ਰੱਖ w3 = ਲਿਖੋ("?");
+                    ਜੇ w3 < 0 { ਵਾਪਸ 5; }
+                }
+            }
+        }
+        j = j + 1;
+    }
+    ਜੇ status == 200 { ਵਾਪਸ 0; }
+    ਵਾਪਸ status / 100;
+}
