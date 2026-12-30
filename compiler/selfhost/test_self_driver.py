@@ -1379,6 +1379,40 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     run("build", regalloc, "--native", "-o", work / "native-regalloc-bin",
         env=native_env)
     execute(work / "native-regalloc-bin")
+    # SSA temporaries are register-allocated in caller-saved pool
+    # registers with deferred slot stores. Multi-use temps, temps
+    # live across branch arms and call argument setup (including a
+    # seventh stack argument), and i64 temps must all agree with a
+    # plain recomputation; checked-overflow traps still trap.
+    ssa_regalloc = work / "native-ssa-regalloc.nirmal"
+    ssa_regalloc.write_text(
+        "ਕੰਮ ਜੋੜ7(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨, ਸ: ਪੂਰਨ੩੨, ਦ: ਪੂਰਨ੩੨,"
+        " ਹ: ਪੂਰਨ੩੨, ਕ: ਪੂਰਨ੩੨, ਖ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {"
+        " ਵਾਪਸ ਅ + ਬ * 2 + ਸ * 3 + ਦ * 4 + ਹ * 5 + ਕ * 6 + ਖ * 7; }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {"
+        " ਬਦਲ total: ਪੂਰਨ੩੨ = 0; ਬਦਲ expect: ਪੂਰਨ੩੨ = 0;"
+        " ਬਦਲ i: ਪੂਰਨ੩੨ = 1;"
+        " ਜਦਤੱਕ i <= 5000 {"
+        "  ਬਦਲ a: ਪੂਰਨ੩੨ = i * 3; ਬਦਲ b: ਪੂਰਨ੩੨ = a + i;"
+        "  ਜੇ b % 2 == 0 { total = total + b + a; }"
+        "  ਨਹੀਂਤਾਂ { total = total + b - a; }"
+        "  total = total + ਜੋੜ7(i, i + 1, i + 2, i + 3, i + 4, i + 5, i + 6);"
+                "  ਜੇ total > 100000000 { total = total % 1000003; }"
+        "  i = i + 1; }"
+        " ਬਦਲ j: ਪੂਰਨ੩੨ = 1;"
+        " ਜਦਤੱਕ j <= 5000 {"
+        "  ਬਦਲ a: ਪੂਰਨ੩੨ = j * 3; ਬਦਲ b: ਪੂਰਨ੩੨ = a + j;"
+        "  ਜੇ b % 2 == 0 { expect = expect + b + a; }"
+        "  ਨਹੀਂਤਾਂ { expect = expect + b - a; }"
+        "  expect = expect + j + (j + 1) * 2 + (j + 2) * 3 + (j + 3) * 4"
+        "   + (j + 4) * 5 + (j + 5) * 6 + (j + 6) * 7;"
+        "  ਜੇ expect > 100000000 { expect = expect % 1000003; }"
+        "  j = j + 1; }"
+        " ਜੇ total != expect { ਵਾਪਸ 1; }"
+                " ਵਾਪਸ 42; }\n", encoding="utf-8")
+    run("build", ssa_regalloc, "--native", "-o",
+        work / "native-ssa-regalloc-bin", env=native_env)
+    execute(work / "native-ssa-regalloc-bin")
     # Power-of-two divisors use bias-and-shift in both widths, and a
     # compare directly feeding a branch jumps on the compare flags;
     # the materialized Boolean must still serve later uses, and the

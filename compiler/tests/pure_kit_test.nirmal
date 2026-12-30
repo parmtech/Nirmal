@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: Apache-2.0
+// Supplemental pure-kit acceptance alongside the stage0 checks. Build with an existing
+// pure kit: nirmal-self build compiler/tests/pure_kit_test.nirmal
+//   --single-core -o pure_kit_test ; run ; exit 42 only if exact.
+ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਅ + ਬ;
+}
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਜੋੜ(20, 22) != 42 { ਵਾਪਸ 1; }
+    ਬਦਲ ਕੁੱਲ: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ ਗਿਣਤੀ: ਪੂਰਨ੩੨ = 1;
+    ਜਦਤੱਕ ਗਿਣਤੀ <= 10 {
+        ਕੁੱਲ = ਕੁੱਲ + ਗਿਣਤੀ;
+        ਗਿਣਤੀ = ਗਿਣਤੀ + 1;
+    }
+    ਜੇ ਕੁੱਲ != 55 { ਵਾਪਸ 2; }
+    ਜੇ (42 / 6) != 7 || (42 % 6) != 0 { ਵਾਪਸ 3; }
+    ਜੇ !(42 > 41) || (42 < 41) { ਵਾਪਸ 4; }
+    ਵਾਪਸ 42;
+}
