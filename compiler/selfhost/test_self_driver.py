@@ -1696,6 +1696,66 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     native_cli_run("build", overflow_source, "-o", overflow_binary)
     execute(overflow_binary, -signal.SIGILL)
 
+    # Unsigned 64/32-bit constants above the signed maximum keep
+    # their exact two's-complement bits in the native backend, and
+    # unsigned checked arithmetic/division run and trap exactly.
+    unsigned_source = native_work / "unsigned edges.nirmal"
+    unsigned_source.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {"
+        " ਰੱਖ max: ਕੁਦਰਤੀ੬੪ = 18446744073709551615;"
+        " ਰੱਖ hi: ਕੁਦਰਤੀ੬੪ = 9223372036854775808;"
+        " ਰੱਖ imax: ਪੂਰਨ੬੪ = 9223372036854775807;"
+        " ਰੱਖ imin: ਪੂਰਨ੬੪ = -9223372036854775808;"
+        " ਜੇ max - hi != 9223372036854775807 { ਵਾਪਸ 1; }"
+        " ਜੇ hi + 9223372036854775807 != max { ਵਾਪਸ 2; }"
+        " ਜੇ (hi / 2) * 3 != 13835058055282163712 { ਵਾਪਸ 3; }"
+        " ਜੇ max / 3 != 6148914691236517205 || max % 3 != 0 { ਵਾਪਸ 4; }"
+        " ਜੇ (hi + 5) % 7 != 6 { ਵਾਪਸ 5; }"
+        " ਜੇ imax + 0 != imax || imin - 0 != imin { ਵਾਪਸ 6; }"
+        " ਰੱਖ a: ਕੁਦਰਤੀ੩੨ = 4294967295;"
+        " ਰੱਖ b: ਕੁਦਰਤੀ੩੨ = 2147483648;"
+        " ਜੇ a - b != 2147483647 || a / 3 != 1431655765 { ਵਾਪਸ 7; }"
+        " ਜੇ a % 7 != 3 || b * 1 != b { ਵਾਪਸ 8; }"
+        " ਵਾਪਸ 42; }\n",
+        encoding="utf-8",
+    )
+    unsigned_binary = native_work / "unsigned edges"
+    native_cli_run("build", unsigned_source, "-o", unsigned_binary)
+    execute(unsigned_binary)
+    for index, expression in enumerate((
+        "max + 1", "hi * 2", "hi - max", "max / 0", "max % 0",
+    )):
+        trap_source = native_work / f"unsigned trap {index}.nirmal"
+        trap_source.write_text(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {"
+            " ਰੱਖ max: ਕੁਦਰਤੀ੬੪ = 18446744073709551615;"
+            " ਰੱਖ hi: ਕੁਦਰਤੀ੬੪ = 9223372036854775808;"
+            f" ਰੱਖ x = {expression};"
+            " ਜੇ x == 0 { ਵਾਪਸ 1; } ਵਾਪਸ 42; }\n",
+            encoding="utf-8",
+        )
+        trap_binary = native_work / f"unsigned trap {index}"
+        native_cli_run("build", trap_source, "-o", trap_binary)
+        execute(trap_binary, -signal.SIGILL)
+    # Constants outside the unsigned/signed range still fail closed
+    # at the backend IR boundary, not silently wrap.
+    unsigned_header, unsigned_tail = cli_ir.split(b"ret i32 42\n", 1)
+    raw_unsigned = native_work / "unsigned constant.ll"
+    for payload in (
+        "%t0=add i64 0,18446744073709551616\n",
+        "%t0=add i64 0,-9223372036854775809\n",
+        "%t0=add i32 0,4294967296\n",
+        "%t0=add i32 0,-2147483649\n",
+    ):
+        raw_unsigned.write_bytes(
+            unsigned_header + payload.encode() + b"ret i32 42\n" + unsigned_tail
+        )
+        rejected = subprocess.run(
+            [native_driver_two / "nirmal-native", raw_unsigned],
+            env=native_env, capture_output=True, timeout=15,
+        )
+        assert rejected.returncode != 0, payload
+
     float_benchmark = root / "benchmarks/src/float.nirmal"
     float_native = native_work / "floating benchmark"
     float_reference = native_work / "floating reference"
