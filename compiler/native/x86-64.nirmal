@@ -146,6 +146,27 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ xmm_cache_offset: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ xmm_cache_wide: [ਤਰਕ; 1];
 
+// Loop register allocation: the hottest integer locals of a function
+// (i32/i64/i1/i8 allocas whose address never escapes, found by a
+// whole-function scan before the prologue) live in the
+// callee-saved registers RBX, R12, R13, R14, R15 instead of their
+// stack home slot, which is still reserved. Callee-saved registers
+// survive every call (internal helpers save/restore the ones they
+// use, external callees follow System V), merges and loop back
+// edges, so a promoted local needs no spill or reload anywhere.
+// slot_register[id] is 0..4 or -1. The first 40 frame bytes
+// (slots_used starts at 10) hold the saved registers. Allocation
+// runs before the prologue, so begin_frame saves exactly the used
+// registers and the common epilogue restores them. Entry code
+// with no caller saves nothing.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_register: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_access: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_type: [ਪੂਰਨ੩੨; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_escaped: [ਤਰਕ; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ local_promotable: [ਤਰਕ; 18432];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ reg_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ reg_scan_done: [ਤਰਕ; 1];
+
 ਕੰਮ begins(line: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਤਰਕ {
     ਵਾਪਸ ਟੁਕੜਾ(line, 0, ਲੰਬਾਈ(prefix)) == prefix;
 }
@@ -226,6 +247,11 @@
             local_slots_used[0] = id + 1;
             slot_kind[id] = 0;
             slot_defined[id] = ਝੂਠ;
+            slot_register[id] = -1;
+            local_access[id] = 0;
+            local_type[id] = 0;
+            local_escaped[id] = ਝੂਠ;
+            local_promotable[id] = ਝੂਠ;
             ਜੇ bank == 0 { text_store_count[id] = 0; }
             ਵਾਪਸ id;
         }
@@ -325,6 +351,40 @@
     store_eax_at(offset);
     eax_cache_offset[0] = offset;
     eax_cache_wide[0] = wide;
+}
+
+// Move EAX/RAX to or from a promoted local's callee-saved register
+// (0=RBX, 1=R12, 2=R13, 3=R14, 4=R15) and record that EAX/RAX still
+// holds the local's value, keyed by its unique home-slot offset so
+// the existing forwarding cache covers the next load either way.
+ਕੰਮ emit_local_move(id: ਪੂਰਨ੩੨, wide: ਤਰਕ, to_register: ਤਰਕ) {
+    ਰੱਖ reg = slot_register[id];
+    ਜੇ reg == 0 {
+        ਜੇ wide { emit(72, 1); } // REX.W
+        ਜੇ to_register { emit(50057, 2); } // mov ebx,eax
+        ਨਹੀਂਤਾਂ { emit(55433, 2); } // mov eax,ebx
+    } ਨਹੀਂਤਾਂ {
+        ਬਦਲ rex: ਪੂਰਨ੬੪ = 65; // REX.B for R12-R15 as destination
+        ਜੇ !to_register { rex = 68; } // REX.R as source
+        ਜੇ wide { rex = rex + 8; }
+        emit(rex, 1);
+        emit(137, 1); // mov r/m,reg
+        ਬਦਲ modrm: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(reg - 1);
+        ਜੇ to_register { emit(196 + modrm, 1); }
+        ਨਹੀਂਤਾਂ { emit(224 + modrm * 8, 1); }
+    }
+    eax_cache_offset[0] = slot_offset[id];
+    eax_cache_wide[0] = wide;
+}
+
+ਕੰਮ store_local(id: ਪੂਰਨ੩੨, wide: ਤਰਕ) {
+    ਜੇ slot_register[id] >= 0 { emit_local_move(id, wide, ਸੱਚ); }
+    ਨਹੀਂਤਾਂ { store_integer(slot_offset[id], wide); }
+}
+
+ਕੰਮ load_local(id: ਪੂਰਨ੩੨, wide: ਤਰਕ) {
+    ਜੇ slot_register[id] >= 0 { emit_local_move(id, wide, ਝੂਠ); }
+    ਨਹੀਂਤਾਂ { load_integer(slot_offset[id], wide); }
 }
 
 // Parse a decimal integer constant into const_value. Rejects anything
@@ -2120,7 +2180,7 @@
         }
         ਰੱਖ id = slot_id(address, 118);
         ਜੇ id < 0 || (slot_kind[id] != 31 && slot_kind[id] != 32) { ਵਾਪਸ ਝੂਠ; }
-        store_eax(id);
+        store_local(id, ਝੂਠ);
         slot_kind[id] = 32;
         ਵਾਪਸ ਸੱਚ;
     }
@@ -2134,7 +2194,7 @@
         }
         ਰੱਖ id = slot_id(address, 118);
         ਜੇ id < 0 || (slot_kind[id] != 17 && slot_kind[id] != 18) { ਵਾਪਸ ਝੂਠ; }
-        store_eax(id);
+        store_local(id, ਝੂਠ);
         slot_kind[id] = 18;
         ਵਾਪਸ ਸੱਚ;
     }
@@ -2153,7 +2213,7 @@
         ਰੱਖ id = slot_id(address, 118);
         ਜੇ id < 0 || (slot_kind[id] != address_kind && slot_kind[id] != address_kind + 1) ||
             !emit_integer(ਟੁਕੜਾ(line, 10, comma - 10), wide) { ਵਾਪਸ ਝੂਠ; }
-        store_integer(slot_offset[id], wide);
+        store_local(id, wide);
         slot_kind[id] = address_kind + 1;
         ਵਾਪਸ ਸੱਚ;
     }
@@ -2170,6 +2230,116 @@
     ਜੇ begins(line, "call %x ") { ਵਾਪਸ 4; }
     ਜੇ begins(line, "call ptr ") { ਵਾਪਸ 5; }
     ਵਾਪਸ -1;
+}
+
+// Whole-function scan for register promotion, run once before the
+// prologue (the alloca sites keep a no-op call as a safety net). A
+// local is promotable only when every occurrence
+// of its name in the function is its i32/i64/i1/i8 alloca or a load
+// or store of exactly that type through it; any other occurrence
+// (address taken, passed to a call, compared, stored as a value,
+// loaded as another type, phi, getelementptr) marks it escaped and
+// it keeps its stack slot. The five most-accessed promotable locals
+// with at least four accesses win registers; ties go to the local
+// seen first. Anything unsure stays in memory.
+ਕੰਮ scan_local_line(line: ਲਿਖਤ) {
+    ਰੱਖ length = ਲੰਬਾਈ(line);
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at + 2 < length {
+        ਜੇ ਬਾਈਟ(line, at) != 37 || ਬਾਈਟ(line, at + 1) != 118 {
+            at = at + 1;
+        } ਨਹੀਂਤਾਂ {
+            ਬਦਲ end = at + 2;
+            ਬਦਲ scanning = ਸੱਚ;
+            ਜਦਤੱਕ end < length && scanning {
+                ਰੱਖ c = ਬਾਈਟ(line, end);
+                ਜੇ (c >= 48 && c <= 57) || (c >= 97 && c <= 122) {
+                    end = end + 1;
+                } ਨਹੀਂਤਾਂ { scanning = ਝੂਠ; }
+            }
+            ਜੇ end == at + 2 {
+                at = at + 1;
+            } ਨਹੀਂਤਾਂ {
+                ਰੱਖ id = slot_id(ਟੁਕੜਾ(line, at, end - at), 118);
+                ਜੇ id < 0 {
+                    at = end;
+                } ਨਹੀਂਤਾਂ ਜੇ at == 0 && end < length &&
+                    ਬਾਈਟ(line, end) == 61 {
+                    ਰੱਖ rest = ਟੁਕੜਾ(line, end, length - end);
+                    ਬਦਲ type = 0;
+                    ਜੇ rest == "=alloca i32" { type = 1; }
+                    ਨਹੀਂਤਾਂ ਜੇ rest == "=alloca i64" { type = 6; }
+                    ਨਹੀਂਤਾਂ ਜੇ rest == "=alloca i1" { type = 17; }
+                    ਨਹੀਂਤਾਂ ਜੇ rest == "=alloca i8" { type = 31; }
+                    ਜੇ type == 0 || local_type[id] != 0 {
+                        local_escaped[id] = ਸੱਚ;
+                    } ਨਹੀਂਤਾਂ {
+                        local_type[id] = type;
+                        local_promotable[id] = ਸੱਚ;
+                    }
+                    at = end;
+                } ਨਹੀਂਤਾਂ ਜੇ end == length && at >= 5 &&
+                    ਟੁਕੜਾ(line, at - 5, 5) == ",ptr " {
+                    ਬਦਲ type = 0;
+                    ਜੇ begins(line, "store i32 ") ||
+                        (at >= 14 && ਟੁਕੜਾ(line, at - 14, 14) == "=load i32,ptr ") {
+                        type = 1;
+                    } ਨਹੀਂਤਾਂ ਜੇ begins(line, "store i64 ") ||
+                        (at >= 14 && ਟੁਕੜਾ(line, at - 14, 14) == "=load i64,ptr ") {
+                        type = 6;
+                    } ਨਹੀਂਤਾਂ ਜੇ begins(line, "store i1 ") ||
+                        (at >= 13 && ਟੁਕੜਾ(line, at - 13, 13) == "=load i1,ptr ") {
+                        type = 17;
+                    } ਨਹੀਂਤਾਂ ਜੇ begins(line, "store i8 ") ||
+                        (at >= 13 && ਟੁਕੜਾ(line, at - 13, 13) == "=load i8,ptr ") {
+                        type = 31;
+                    }
+                    ਜੇ type == 0 || local_type[id] != type {
+                        local_escaped[id] = ਸੱਚ;
+                    } ਨਹੀਂਤਾਂ {
+                        local_access[id] = local_access[id] + 1;
+                    }
+                    at = end;
+                } ਨਹੀਂਤਾਂ {
+                    local_escaped[id] = ਸੱਚ;
+                    at = end;
+                }
+            }
+        }
+    }
+}
+
+ਕੰਮ scan_function_locals(ir: ਲਿਖਤ) {
+    ਜੇ reg_scan_done[0] { ਵਾਪਸ; }
+    reg_scan_done[0] = ਸੱਚ;
+    ਬਦਲ at = function_body_at[0];
+    ਬਦਲ scanning = ਸੱਚ;
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(ir) && scanning {
+        ਰੱਖ end = find_byte(ir, at, 10);
+        ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
+        ਜੇ line == "}" || begins(line, "define ") {
+            scanning = ਝੂਠ;
+        } ਨਹੀਂਤਾਂ {
+            scan_local_line(line);
+            at = end + 1;
+        }
+    }
+    ਜਦਤੱਕ reg_count[0] < 5 {
+        ਬਦਲ best = -1;
+        ਬਦਲ best_access = 3;
+        ਬਦਲ id = 0;
+        ਜਦਤੱਕ id < local_slots_used[0] {
+            ਜੇ local_promotable[id] && !local_escaped[id] &&
+                slot_register[id] < 0 && local_access[id] > best_access {
+                best = id;
+                best_access = local_access[id];
+            }
+            id = id + 1;
+        }
+        ਜੇ best < 0 { ਵਾਪਸ; }
+        slot_register[best] = reg_count[0];
+        reg_count[0] = reg_count[0] + 1;
+    }
 }
 
 ਕੰਮ instruction(line: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਤਰਕ {
@@ -2191,7 +2361,10 @@
         ਵਾਪਸ reserve_slot(slot_id(name, 118), 51);
     }
     ਜੇ rhs == "alloca i32" {
-        ਜੇ !begins(name, "%t") { ਵਾਪਸ reserve_slot(slot_id(name, 118), 1); }
+        ਜੇ !begins(name, "%t") {
+            scan_function_locals(ir);
+            ਵਾਪਸ reserve_slot(slot_id(name, 118), 1);
+        }
         // The hosted text ABI uses a temporary i32 out parameter.
         ਰੱਖ slot = slot_id(name, 116);
         ਜੇ !reserve_slot(slot, 2) { ਵਾਪਸ ਝੂਠ; }
@@ -2199,9 +2372,18 @@
         store_eax(slot);
         ਵਾਪਸ ਸੱਚ;
     }
-    ਜੇ rhs == "alloca i64" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 6); }
-    ਜੇ rhs == "alloca i1" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 17); }
-    ਜੇ rhs == "alloca i8" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 31); }
+    ਜੇ rhs == "alloca i64" {
+        scan_function_locals(ir);
+        ਵਾਪਸ reserve_slot(slot_id(name, 118), 6);
+    }
+    ਜੇ rhs == "alloca i1" {
+        scan_function_locals(ir);
+        ਵਾਪਸ reserve_slot(slot_id(name, 118), 17);
+    }
+    ਜੇ rhs == "alloca i8" {
+        scan_function_locals(ir);
+        ਵਾਪਸ reserve_slot(slot_id(name, 118), 31);
+    }
     ਜੇ rhs == "alloca float" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 40); }
     ਜੇ rhs == "alloca double" { ਵਾਪਸ reserve_slot(slot_id(name, 118), 43); }
     ਜੇ rhs == "alloca %x" {
@@ -2259,7 +2441,7 @@
             ਰੱਖ local = slot_id(address, 118);
             ਜੇ local < 0 || slot_kind[local] != 32 { ਵਾਪਸ ਝੂਠ; }
             ਜੇ eax_cache_offset[0] != slot_offset[local] ||
-                eax_cache_wide[0] { load_eax(local); }
+                eax_cache_wide[0] { load_local(local, ਝੂਠ); }
         }
         kind = 25;
     } ਨਹੀਂਤਾਂ ਜੇ (begins(rhs, "trunc i32 ") || begins(rhs, "trunc i64 ")) &&
@@ -2298,7 +2480,7 @@
             ਰੱਖ source = slot_id(address, 118);
             ਜੇ source < 0 || slot_kind[source] != 18 { ਵਾਪਸ ਝੂਠ; }
             ਜੇ eax_cache_offset[0] != slot_offset[source] ||
-                eax_cache_wide[0] { load_eax(source); }
+                eax_cache_wide[0] { load_local(source, ਝੂਠ); }
         }
         kind = 4;
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "load i32,ptr ") || begins(rhs, "load i64,ptr ") {
@@ -2317,7 +2499,7 @@
             ਜੇ source < 0 || slot_kind[source] != address_kind { ਵਾਪਸ ਝੂਠ; }
             ਜੇ eax_cache_offset[0] != slot_offset[source] ||
                 eax_cache_wide[0] != wide {
-                load_integer(slot_offset[source], wide);
+                load_local(source, wide);
             }
         }
     } ਨਹੀਂਤਾਂ ਜੇ begins(rhs, "icmp ") {
@@ -2725,7 +2907,10 @@
 ਕੰਮ reset_function_state() {
     clear_register_caches();
     local_name_epoch[0] = local_name_epoch[0] + 1;
-    slots_used[0] = 0;
+    // The first 40 frame bytes save promoted callee-saved registers.
+    slots_used[0] = 10;
+    reg_count[0] = 0;
+    reg_scan_done[0] = ਝੂਠ;
     param_count[0] = 0;
     outgoing_frame[0] = 0;
     incoming_count[0] = 0;
@@ -2741,10 +2926,44 @@
     local_slots_used[0] = 0;
 }
 
+ਕੰਮ emit_register_save(reg: ਪੂਰਨ੩੨) {
+    ਬਦਲ rex: ਪੂਰਨ੬੪ = 72; // REX.W
+    ਜੇ reg > 0 { rex = 76; } // REX.W + REX.R
+    emit(rex, 1);
+    emit(137, 1); // mov [rsp+disp8],reg
+    ਬਦਲ modrm: ਪੂਰਨ੬੪ = 92; // RBX
+    ਜੇ reg > 0 { modrm = ਜਾਂਚਬਦਲੀ(92 + reg * 8); }
+    emit(modrm, 1);
+    emit(36, 1); // SIB: [rsp]
+    emit(ਜਾਂਚਬਦਲੀ(reg * 8), 1);
+}
+
+ਕੰਮ emit_register_restore(reg: ਪੂਰਨ੩੨) {
+    ਬਦਲ rex: ਪੂਰਨ੬੪ = 72;
+    ਜੇ reg > 0 { rex = 76; }
+    emit(rex, 1);
+    emit(139, 1); // mov reg,[rsp+disp8]
+    ਬਦਲ modrm: ਪੂਰਨ੬੪ = 92;
+    ਜੇ reg > 0 { modrm = ਜਾਂਚਬਦਲੀ(92 + reg * 8); }
+    emit(modrm, 1);
+    emit(36, 1);
+    emit(ਜਾਂਚਬਦਲੀ(reg * 8), 1);
+}
+
 ਕੰਮ begin_frame() {
     emit(15499592, 3); // sub rsp,imm32
     frame_site[0] = code_length[0];
     emit(0, 4);
+    // Allocation already ran, so save exactly the promoted
+    // registers this function uses. Entry code with no caller
+    // (is_helper false) saves nothing.
+    ਜੇ is_helper[0] {
+        ਬਦਲ reg = 0;
+        ਜਦਤੱਕ reg < reg_count[0] {
+            emit_register_save(reg);
+            reg = reg + 1;
+        }
+    }
 }
 
 ਕੰਮ emit_return() -> ਤਰਕ {
@@ -2780,6 +2999,11 @@
         patch_i32(frame_site[0], frame);
         patch_incoming(frame);
         ਰੱਖ epilogue = code_length[0];
+        ਬਦਲ reg = 0;
+        ਜਦਤੱਕ reg < reg_count[0] {
+            emit_register_restore(reg);
+            reg = reg + 1;
+        }
         emit(12878152, 3); // add rsp,imm32
         emit(ਜਾਂਚਬਦਲੀ(frame), 4);
         emit(195, 1); // ret
@@ -3669,6 +3893,8 @@
     return_kind[0] = result;
     function_defined[id] = ਸੱਚ;
     function_offset[id] = code_length[0];
+    function_body_at[0] = closing + ਲੰਬਾਈ(suffix);
+    scan_function_locals(ir);
     begin_frame();
     ਰੱਖ types = compile_function_parameters(ir, opening, closing, ਝੂਠ);
     ਜੇ types < 0 { ਵਾਪਸ -1; }
@@ -3827,6 +4053,8 @@
 
 ਕੰਮ compile_entry(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, inline_frame: ਤਰਕ, hosted: ਤਰਕ) -> ਪੂਰਨ੩੨ {
     reset_function_state();
+    function_body_at[0] = start;
+    scan_function_locals(ir);
     ਜੇ inline_frame {
         is_helper[0] = hosted;
         entry_offset[0] = code_length[0];
@@ -3987,6 +4215,8 @@
     is_helper[0] = ਸੱਚ;
     return_kind[0] = result;
     ਰੱਖ start = code_length[0];
+    function_body_at[0] = closing + ਲੰਬਾਈ(suffix);
+    scan_function_locals(ir);
     begin_frame();
     ਜੇ compile_function_parameters(ir, opening, closing, ਸੱਚ) < 0 { ਵਾਪਸ -1; }
     ਰੱਖ end = translate_body(ir, closing + ਲੰਬਾਈ(suffix));
