@@ -99,3 +99,50 @@ Padhna (teacher note, `docs/PERFORMANCE.md` E5):
   wajah pakki karna E4/E5 agla experiment hai.
 - Call-heavy vich Nirmal C/Rust de ~10% andar hai; chhota function
   inline ho janda hai, call kharcha rukawat nahi.
+
+## Low-resource profiles + scaling (NIR-PERF-01, 2026-12-31)
+
+`benchmarks/low_resource.py` — profiles tiny (1 CPU + 64 MiB `RLIMIT_AS`),
+small (1 CPU + 256 MiB), standard (no cap); A/B variants C `-O2`/`-Os`/
+`-O2 -march=native`, Rust `-O`/`-O opt-s+strip`, Nirmal pure driver
+(traps ON; no variant disables a baseline check); input scaling
+0.1x/1x/2x and 1/2/4 parallel-process workers (process throughput, NOT
+threads). `RLIMIT_AS` caps virtual address space, not RSS; RSS is
+`wait4 ru_maxrss` and sits at a ~11.8 MB accounting floor for every tiny
+binary here, so run-RAM differences below that floor are not measurable.
+Machine: 4-core Linux x86_64 VM, loaded by parallel workers (CPU-time
+medians, run 7 / compile 3). Zig: **missing** on this VM, not guessed.
+rustc 1.75.0 (old), clang 23.1.8.
+
+Key numbers (workload/call/array, same pattern each):
+
+- **Tiny/small compile: only Nirmal compiles.** At 64 MiB and 256 MiB
+  caps clang and rustc fail to compile in every variant; Nirmal pure
+  compiles in ~5-8 ms CPU and runs correctly. Minimum compile cap on
+  the probe grid: **Nirmal 44 MiB, clang 384 MiB, rustc 512 MiB**.
+  This needed the source-read fallback ladder in
+  `compiler/native/{emitter,backend}-linux.nirmal`: the old fixed
+  256 MiB reservation failed above a 256 MiB cap; the ladder
+  (256→64→16→4→1 MiB, reject-never-truncate) is the A/B winner and the
+  only optimization adopted. Output binary byte-identical to pre-fix.
+- **Standard run CPU (s):** workload Nirmal 0.0044 / C -O2 0.0143 /
+  C native 0.0051 / Rust 0.0134; call Nirmal 0.0457 / C -O2 0.0171 /
+  C native 0.0038 / Rust 0.0159; array Nirmal 0.0189 / C -O2 0.0099 /
+  C native 0.0082 / Rust 0.0106. Winners: C `-march=native` (big-
+  hardware arm; Nirmal has no native-CPU variant yet — honest gap),
+  Rust `-O` (opt-s+strip is 35x smaller, 371,096 B, but slower).
+  `-Os` never won. Nirmal ahead on workload, behind on call/array.
+- **Binary size:** Nirmal 413-621 B, C ~15,936-15,968 B, Rust
+  13,243,400+ B (371,096 B stripped variant).
+- **Compile CPU/RSS standard:** Nirmal ~0.005 s / ~11.8 MB floor;
+  clang ~0.10 s / ~104 MB; rustc ~0.30-0.35 s / ~125-131 MB.
+- **Input scaling:** exit codes agree across Nirmal/C/Rust at
+  0.1x/1x/2x for all three workloads. At 5x the i32 total overflows:
+  Nirmal traps (SIGILL, safety preserved, same before this change),
+  C wraps (UB) — so 5x is a safety difference, not a speed row.
+- **Worker scaling:** 2/4 parallel processes gave only ~1.1-2.4x
+  throughput on this loaded 4-core VM for every tool; numbers are
+  noise-dominated and must be rerun on a quiet machine before any
+  scaling claim. INCOMPLETE: Zig column, quiet-machine scaling,
+  real run-RAM below the RSS floor, thread scaling (binaries are
+  single-threaded), Nirmal `-march=native` equivalent.
