@@ -130,11 +130,11 @@ while IFS= read -r test_src; do
         if test "$rc" = 42; then
             pass=$((pass + 1)); echo "PASS42 $test_src"
         else
-            fail=$((fail + 1)); echo "FAIL run=$rc $test_src"
+            fail=$((fail + 1)); echo "FAIL run=$rc $test_src"; echo "::error::FAIL run=$rc $test_src"
         fi
     else
         fail=$((fail + 1)); echo "BUILDFAIL $test_src"
-        head -n 5 "$work/build.log" || true
+        head -n 5 "$work/build.log" || true; echo "::error::BUILDFAIL $test_src $(head -n 3 "$work/build.log" | tr "\n" " ")"
     fi
 done < "$work/lib-tests.txt"
 echo "library: $pass/$total pass, $fail fail" | tee "$out/library.log"
