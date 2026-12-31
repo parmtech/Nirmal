@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: Apache-2.0
+// Nirmal conversion of the submission/completion ring logic
+// in kernel/ring.h (NIR-OS-12 prototype retirement): fixed
+// 256-entry ring of 16-byte descriptors (op u32, arg u32,
+// value u64), power-of-two masking, monotonic head/tail,
+// push refused when full, pop refused when empty, FIFO order
+// across index wrap. Single instance, plain cells.
+// Honest boundary: the C header is an atomic SPSC
+// shared-memory ring (release store on tail, acquire load
+// on pop, cache-line-separated head/tail). This module is
+// the same decision logic on plain cells only -- it is not
+// safe for concurrent producer/consumer or shared memory,
+// and kernel/ring.h stays until atomic shared cells exist
+// in Nirmal. Head/tail are 64-bit monotonic counters here
+// where C wraps u32; queue behaviour is identical, the
+// counter values diverge only after 2^32 operations.
+// Storage follows the pure-kit limits documented in
+// lib/freestanding/random.nirmal: no u64 global array
+// element (value is hi/lo i64 cells, op/arg are i64 cells
+// holding u32 values), one i64-global assignment per
+// function body, variable index into i64 arrays.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਰਿੰਗ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਕੰਮਸਟੋਰ: [ਪੂਰਨ੬੪; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਦਲੀਲਸਟੋਰ: [ਪੂਰਨ੬੪; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੁੱਲਉੱਪਰ: [ਪੂਰਨ੬੪; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੁੱਲਹੇਠਾਂ: [ਪੂਰਨ੬੪; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਿਰਸਟੋਰ: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪੂਛਸਟੋਰ: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਆਖਰੀਕੰਮਸਟੋਰ: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਆਖਰੀਦਲੀਲਸਟੋਰ: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਆਖਰੀਮੁੱਲਉੱਪਰ: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਆਖਰੀਮੁੱਲਹੇਠਾਂ: [ਪੂਰਨ੬੪; 1];
+
+ਕੰਮ ਸਿਰਰੱਖੋ(v: ਪੂਰਨ੬੪) { ਰੱਖ z = 0; ਸਿਰਸਟੋਰ[z] = v; }
+ਕੰਮ ਪੂਛਰੱਖੋ(v: ਪੂਰਨ੬੪) { ਰੱਖ z = 0; ਪੂਛਸਟੋਰ[z] = v; }
+ਕੰਮ ਸਿਰਪੜ੍ਹੋ() -> ਪੂਰਨ੬੪ { ਰੱਖ z = 0; ਵਾਪਸ ਸਿਰਸਟੋਰ[z]; }
+ਕੰਮ ਪੂਛਪੜ੍ਹੋ() -> ਪੂਰਨ੬੪ { ਰੱਖ z = 0; ਵਾਪਸ ਪੂਛਸਟੋਰ[z]; }
+
+ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() {
+    ਸਿਰਰੱਖੋ(0);
+    ਪੂਛਰੱਖੋ(0);
+}
+ਜਨਤਕ ਕੰਮ ਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 256; }
+ਜਨਤਕ ਕੰਮ ਗਿਣਤੀ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(ਪੂਛਪੜ੍ਹੋ() - ਸਿਰਪੜ੍ਹੋ());
+}
+ਜਨਤਕ ਕੰਮ ਸਿਰ() -> ਪੂਰਨ੬੪ { ਵਾਪਸ ਸਿਰਪੜ੍ਹੋ(); }
+ਜਨਤਕ ਕੰਮ ਪੂਛ() -> ਪੂਰਨ੬੪ { ਵਾਪਸ ਪੂਛਪੜ੍ਹੋ(); }
+
+ਕੰਮ ਕੰਮਰੱਖੋ(at: ਪੂਰਨ੩੨, v: ਪੂਰਨ੬੪) { ਕੰਮਸਟੋਰ[at] = v; }
+ਕੰਮ ਦਲੀਲਰੱਖੋ(at: ਪੂਰਨ੩੨, v: ਪੂਰਨ੬੪) { ਦਲੀਲਸਟੋਰ[at] = v; }
+ਕੰਮ ਮੁੱਲਉੱਪਰਰੱਖੋ(at: ਪੂਰਨ੩੨, v: ਕੁਦਰਤੀ੬੪) {
+    ਰੱਖ hi: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v >> 32);
+    ਮੁੱਲਉੱਪਰ[at] = hi;
+}
+ਕੰਮ ਮੁੱਲਹੇਠਾਂਰੱਖੋ(at: ਪੂਰਨ੩੨, v: ਕੁਦਰਤੀ੬੪) {
+    ਰੱਖ lo: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(v & 4294967295);
+    ਮੁੱਲਹੇਠਾਂ[at] = lo;
+}
+// ਸੱਚ if queued, ਝੂਠ if full (producer must cross / wait),
+// exactly as ring_push. The entry is stored before the tail
+// advances, mirroring the C release-store order.
+ਜਨਤਕ ਕੰਮ ਧੱਕੋ(op: ਕੁਦਰਤੀ੩੨, arg: ਕੁਦਰਤੀ੩੨, value: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ {
+    ਰੱਖ tail: ਪੂਰਨ੬੪ = ਪੂਛਪੜ੍ਹੋ();
+    ਜੇ tail - ਸਿਰਪੜ੍ਹੋ() >= 256 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ mask: ਪੂਰਨ੬੪ = 255;
+    ਰੱਖ at: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(tail & mask);
+    ਰੱਖ opv: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(op);
+    ਰੱਖ argv: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(arg);
+    ਕੰਮਰੱਖੋ(at, opv);
+    ਦਲੀਲਰੱਖੋ(at, argv);
+    ਮੁੱਲਉੱਪਰਰੱਖੋ(at, value);
+    ਮੁੱਲਹੇਠਾਂਰੱਖੋ(at, value);
+    ਪੂਛਰੱਖੋ(tail + 1);
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਆਖਰੀਕੰਮਰੱਖੋ(v: ਪੂਰਨ੬੪) { ਰੱਖ z = 0; ਆਖਰੀਕੰਮਸਟੋਰ[z] = v; }
+ਕੰਮ ਆਖਰੀਦਲੀਲਰੱਖੋ(v: ਪੂਰਨ੬੪) { ਰੱਖ z = 0; ਆਖਰੀਦਲੀਲਸਟੋਰ[z] = v; }
+ਕੰਮ ਆਖਰੀਮੁੱਲਉੱਪਰਰੱਖੋ(v: ਪੂਰਨ੬੪) { ਰੱਖ z = 0; ਆਖਰੀਮੁੱਲਉੱਪਰ[z] = v; }
+ਕੰਮ ਆਖਰੀਮੁੱਲਹੇਠਾਂਰੱਖੋ(v: ਪੂਰਨ੬੪) { ਰੱਖ z = 0; ਆਖਰੀਮੁੱਲਹੇਠਾਂ[z] = v; }
+// ਸੱਚ with the oldest entry in the ਆਖਰੀ* getters, ਝੂਠ if
+// empty, exactly as ring_pop. The entry is read before the
+// head advances, mirroring the C release-store order.
+ਜਨਤਕ ਕੰਮ ਕੱਢੋ() -> ਤਰਕ {
+    ਰੱਖ head: ਪੂਰਨ੬੪ = ਸਿਰਪੜ੍ਹੋ();
+    ਜੇ head == ਪੂਛਪੜ੍ਹੋ() { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ mask: ਪੂਰਨ੬੪ = 255;
+    ਰੱਖ at: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(head & mask);
+    ਆਖਰੀਕੰਮਰੱਖੋ(ਕੰਮਸਟੋਰ[at]);
+    ਆਖਰੀਦਲੀਲਰੱਖੋ(ਦਲੀਲਸਟੋਰ[at]);
+    ਆਖਰੀਮੁੱਲਉੱਪਰਰੱਖੋ(ਮੁੱਲਉੱਪਰ[at]);
+    ਆਖਰੀਮੁੱਲਹੇਠਾਂਰੱਖੋ(ਮੁੱਲਹੇਠਾਂ[at]);
+    ਸਿਰਰੱਖੋ(head + 1);
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਆਖਰੀਕੰਮ() -> ਕੁਦਰਤੀ੩੨ {
+    ਰੱਖ z = 0;
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(ਆਖਰੀਕੰਮਸਟੋਰ[z]);
+}
+ਜਨਤਕ ਕੰਮ ਆਖਰੀਦਲੀਲ() -> ਕੁਦਰਤੀ੩੨ {
+    ਰੱਖ z = 0;
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(ਆਖਰੀਦਲੀਲਸਟੋਰ[z]);
+}
+ਜਨਤਕ ਕੰਮ ਆਖਰੀਮੁੱਲ() -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ z = 0;
+    ਰੱਖ hi: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(ਆਖਰੀਮੁੱਲਉੱਪਰ[z]);
+    ਰੱਖ lo: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(ਆਖਰੀਮੁੱਲਹੇਠਾਂ[z]);
+    ਵਾਪਸ (hi << 32) | lo;
+}

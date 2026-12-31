@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: Apache-2.0
+// Nirmal conversion of the pure app logic in
+// mobile/android/sample/hello_core.h (NIR-CODE-04 Android
+// sample): lifecycle state machine (created 0, started 1,
+// resumed 2, paused 3, stopped 4, destroyed 5; legal edges
+// only, destroyed final), tap counter (a tap counts only
+// while resumed; rejected taps are counted, not applied),
+// deterministic RGBA8888 background colour and bar count for
+// a tap count. Single instance, plain cells, no platform IO.
+// The C header and hello_native.c stay in use until the
+// AArch64 payload path can carry this module on device;
+// nothing is deleted on the strength of this equivalent.
+// One deliberate divergence: colour of a negative tap count
+// is 0 (fail closed) where the C formula yields a wrapped
+// channel; a real tap count is never negative. Spellings
+// PROPOSED.
+ਮੋਡੀਊਲ ਹੈਲੋਕੋਰ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਹਾਲਤਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟੈਪਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰੱਦਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ ਸ਼ੁਰੂਕਰੋ() {
+    ਹਾਲਤਸਟੋਰ[0] = 0;
+    ਟੈਪਸਟੋਰ[0] = 0;
+    ਰੱਦਸਟੋਰ[0] = 0;
+}
+ਜਨਤਕ ਕੰਮ ਹਾਲਤ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤਸਟੋਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਟੈਪਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਟੈਪਸਟੋਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਰੱਦਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਰੱਦਸਟੋਰ[0]; }
+
+// Legal edges only, destroyed is final. ਸੱਚ if applied;
+// state is unchanged on refusal, exactly as the C header.
+ਜਨਤਕ ਕੰਮ ਹਾਲਤਬਦਲੋ(nxt: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ nxt < 0 || nxt > 5 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ cur = ਹਾਲਤਸਟੋਰ[0];
+    ਬਦਲ ok = ਝੂਠ;
+    ਜੇ cur == 0 { ok = nxt == 1 || nxt == 5; }
+    ਜੇ cur == 1 { ok = nxt == 2 || nxt == 4; }
+    ਜੇ cur == 2 { ok = nxt == 3; }
+    ਜੇ cur == 3 { ok = nxt == 2 || nxt == 4; }
+    ਜੇ cur == 4 { ok = nxt == 1 || nxt == 5; }
+    ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+    ਹਾਲਤਸਟੋਰ[0] = nxt;
+    ਵਾਪਸ ਸੱਚ;
+}
+// A tap counts only while resumed. Returns the new tap
+// count, or -1 if rejected (and counted as rejected).
+ਜਨਤਕ ਕੰਮ ਟੈਪ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਹਾਲਤਸਟੋਰ[0] != 2 {
+        ਰੱਦਸਟੋਰ[0] = ਰੱਦਸਟੋਰ[0] + 1;
+        ਵਾਪਸ -1;
+    }
+    ਟੈਪਸਟੋਰ[0] = ਟੈਪਸਟੋਰ[0] + 1;
+    ਵਾਪਸ ਟੈਪਸਟੋਰ[0];
+}
+// Deterministic RGBA8888 background for a tap count, packed
+// (a<<24)|(b<<16)|(g<<8)|r as in the C header. Channels are
+// computed in 64-bit so large counts cannot overflow the
+// way C int multiplication would; results match the C
+// header for every count where the C arithmetic is defined.
+ਜਨਤਕ ਕੰਮ ਰੰਗ(taps: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੩੨ {
+    ਜੇ taps < 0 { ਵਾਪਸ 0; }
+    ਰੱਖ t: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(taps);
+    ਰੱਖ r: ਕੁਦਰਤੀ੩੨ = ਜਾਂਚਬਦਲੀ((t * 37) % 192 + 32);
+    ਰੱਖ g: ਕੁਦਰਤੀ੩੨ = ਜਾਂਚਬਦਲੀ((t * 91) % 192 + 32);
+    ਰੱਖ b: ਕੁਦਰਤੀ੩੨ = ਜਾਂਚਬਦਲੀ((t * 53) % 192 + 32);
+    ਵਾਪਸ 4278190080 | (b << 16) | (g << 8) | r;
+}
+// Full-width bars for a tap count (0..16 cycle); a negative
+// count draws none, as in the C header.
+ਜਨਤਕ ਕੰਮ ਪੱਟੀਆਂ(taps: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ taps < 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ taps % 17;
+}
