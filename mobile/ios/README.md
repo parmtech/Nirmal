@@ -1,6 +1,12 @@
-# iOS interface plan (plan only — no iOS code in this slice)
+# iOS interface plan (plan only — plus a Mach-O target writer)
 
-Nothing here is implemented, compiled or device-tested. This file
+The interface below is not implemented or device-tested. What now
+exists is the container layer: `compiler/native/mach-o-arm64.nirmal`
+builds a signed ARM64 Mach-O executable for the iOS target
+(LC_BUILD_VERSION platform 2, Simulator platform 7) in pure
+Nirmal, structurally tested on Linux (see
+`docs/CROSS-PLATFORM-TARGETS.md`). That is not an iOS app: no
+bundle, Info.plist, entitlements, signing identity or device run. This file
 only fixes how iOS would map onto the shared mobile contract in
 `../mobile.nirmal` / `../android/native_activity.c`, so the Android
 foundation does not paint iOS into a corner. Blueprint order still
@@ -40,8 +46,9 @@ applies: macOS ARM64 (NIR-CODE-07) and AArch64 code generation
 
 1. No macOS/Xcode host in the current setup; iOS builds cannot be
    produced or verified on the Linux build host.
-2. NIR-CODE-04 (AArch64) and NIR-CODE-07 (macOS ARM64 Mach-O)
-   unlanded — no Nirmal object code to embed yet.
+2. AArch64 codegen and the Mach-O writer exist as draft work, but
+   there is no MH_OBJECT/static-archive output to embed yet, and
+   no dyld binds, so generated code cannot call UIKit/libSystem.
 3. Apple Developer account, signing identity and provisioning are
    owner decisions; no spending or enrollment is implied.
 4. Physical iPhone test required for sensor/touch/lifecycle proof;

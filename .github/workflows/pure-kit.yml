@@ -157,6 +157,16 @@ jobs:
             timeout 10 qemu-aarch64 "$probe" || rc=$?
             test "$rc" = 42
           done
+      - name: Verify Nirmal ARM64 Mach-O images (macOS + iOS targets)
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" build compiler/native/mach_o_arm64_test.nirmal compiler/native/mach-o-arm64.nirmal compiler/native/aarch64.nirmal --single-core -o results/mach_o_arm64_test
+          timeout 10 results/mach_o_arm64_test | xxd -r -p > results/macos-arm64
+          timeout 10 results/mach_o_arm64_test ios | xxd -r -p > results/ios-arm64
+          echo "f71f5d9757c730580122612b3062c9b0072f453ab04be9ce20245a4d2e9d04af  results/macos-arm64" | sha256sum -c -
+          echo "515e9073e09a8b861a4cf6299373109de3d08aa8f17662c8beaa8a9a232b5f6a  results/ios-arm64" | sha256sum -c -
+          MACH_O_MACOS="$PWD/results/macos-arm64" MACH_O_IOS="$PWD/results/ios-arm64" python3 compiler/cross/test_mach_o_arm64.py -v
       - name: Record hashes
         if: always()
         run: |

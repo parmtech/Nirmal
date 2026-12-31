@@ -1,0 +1,620 @@
+// SPDX-License-Identifier: Apache-2.0
+// macOS ARM64 Mach-O writer + iOS target (NIR-CODE-07).
+//
+// Pure Nirmal: builds a signed MH_EXECUTE Mach-O 64 image from the
+// AArch64 emit buffer in aarch64.nirmal (ਆਰਮ੬੪). One writer serves
+// three Apple platforms, selected by LC_BUILD_VERSION platform:
+//   1 macOS arm64, 2 iOS arm64, 7 iOS Simulator arm64.
+// The container is identical; only the platform/min-OS/SDK fields
+// differ. That is the honest scope: an iOS *app* additionally needs
+// a bundle, Info.plist, entitlements and an owner-held signing
+// identity, and a device/simulator run. None of that is claimed.
+//
+// Layout (16 KiB pages, __TEXT at 0x100000000):
+//   __PAGEZERO  vmaddr 0, vmsize 0x100000000, no access
+//   __TEXT      header + load commands, __text at file offset 16384
+//   __LINKEDIT  LC_FUNCTION_STARTS data, then the code signature
+// Load commands: 3x LC_SEGMENT_64, LC_SYMTAB, LC_DYSYMTAB,
+// LC_LOAD_DYLINKER (/usr/lib/dyld), LC_UUID (deterministic, derived
+// from the code), LC_BUILD_VERSION, LC_MAIN, LC_LOAD_DYLIB
+// (/usr/lib/libSystem.B.dylib), LC_FUNCTION_STARTS, LC_DATA_IN_CODE,
+// LC_CODE_SIGNATURE. Flags: MH_NOUNDEFS | MH_DYDLINK | MH_TWOLEVEL
+// | MH_PIE. There are no undefined symbols and no dyld bind/rebase
+// opcodes yet: generated code must be self-contained, and calling
+// libSystem is future work (raw BSD syscalls are NOT used; the
+// LC_MAIN entry is the Nirmal main itself, whose i32 return dyld
+// passes to exit, per Darwin LC_MAIN semantics).
+//
+// Code signature: ad-hoc (CS_ADHOC), SHA-256 CodeDirectory
+// (version 0x20400, exec-segment fields set, main-binary flag),
+// 16 KiB hash pages, big-endian signature blobs as required.
+// SHA-256 is implemented here in Nirmal (u64 arithmetic masked to
+// 32 bits) because the signature hashes must cover the final image.
+// Ad-hoc signing is what Apple Silicon macOS requires to execute a
+// locally built binary at all; it is not Developer ID signing, not
+// notarization, and not sufficient to install on an iOS device.
+//
+// Fail closed: unknown platform, min-OS below the arm64 floor
+// (macOS 11, iOS/Simulator 12), SDK older than min-OS, misaligned
+// or out-of-range entry, empty/oversized code all return -1 and
+// publish no image. Spellings PROPOSED. Not yet a macOS/iOS support
+// claim: no Mac, simulator or iPhone run yet (NIR-CODE-07 exit
+// criteria stay open; see docs/CROSS-PLATFORM-TARGETS.md).
+ਮੋਡੀਊਲ ਮੈਕਓ;
+ਵਰਤ ਆਰਮ੬੪;
+
+ਜਨਤਕ ਕੰਮ platform_macos() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }
+ਜਨਤਕ ਕੰਮ platform_ios() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+ਜਨਤਕ ਕੰਮ platform_ios_simulator() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 7; }
+ਜਨਤਕ ਕੰਮ code_offset() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 16384; }
+
+// Packed LC_BUILD_VERSION version: major<<16 | minor<<8 | patch.
+ਜਨਤਕ ਕੰਮ version(major: ਪੂਰਨ੩੨, minor: ਪੂਰਨ੩੨,
+        patch: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ major < 1 || major > 255 { ਵਾਪਸ -1; }
+    ਜੇ minor < 0 || minor > 255 || patch < 0 || patch > 255 {
+        ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ major * 65536 + minor * 256 + patch;
+}
+
+ਜਨਤਕ ਕੰਮ target_ok(platform: ਪੂਰਨ੩੨, minos: ਪੂਰਨ੩੨,
+        sdk: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ minos < 65536 || sdk < minos { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ major = minos / 65536;
+    ਜੇ platform == 1 { ਵਾਪਸ major >= 11; } // macOS arm64 floor
+    ਜੇ platform == 2 || platform == 7 { ਵਾਪਸ major >= 12; }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+// ---------------------------------------------------------- image
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ image: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ image_length: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ entry_at: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ signature_at: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ slot_count: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ byte_at(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 0 || at >= image_length[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ image[at];
+}
+ਜਨਤਕ ਕੰਮ image_size() -> ਪੂਰਨ੩੨ { ਵਾਪਸ image_length[0]; }
+ਜਨਤਕ ਕੰਮ entry_file_offset() -> ਪੂਰਨ੩੨ { ਵਾਪਸ entry_at[0]; }
+ਜਨਤਕ ਕੰਮ signature_offset() -> ਪੂਰਨ੩੨ { ਵਾਪਸ signature_at[0]; }
+ਜਨਤਕ ਕੰਮ code_slots() -> ਪੂਰਨ੩੨ { ਵਾਪਸ slot_count[0]; }
+
+ਕੰਮ put8(at: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) { image[at] = value & 255; }
+
+// Little-endian fields (Mach-O native order on arm64).
+ਕੰਮ put32(at: ਪੂਰਨ੩੨, value: ਕੁਦਰਤੀ੬੪) {
+    ਬਦਲ bits = value;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4 {
+        image[at + i] = ਜਾਂਚਬਦਲੀ(bits & 255);
+        bits = bits >> 8;
+        i = i + 1;
+    }
+}
+ਕੰਮ put64(at: ਪੂਰਨ੩੨, value: ਕੁਦਰਤੀ੬੪) {
+    put32(at, value & 4294967295);
+    put32(at + 4, value >> 32);
+}
+ਕੰਮ field(at: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) {
+    ਰੱਖ bits: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(value);
+    put32(at, bits);
+}
+// Big-endian fields (code-signature blobs are always big-endian).
+ਕੰਮ put32be(at: ਪੂਰਨ੩੨, value: ਕੁਦਰਤੀ੬੪) {
+    image[at] = ਜਾਂਚਬਦਲੀ((value >> 24) & 255);
+    image[at + 1] = ਜਾਂਚਬਦਲੀ((value >> 16) & 255);
+    image[at + 2] = ਜਾਂਚਬਦਲੀ((value >> 8) & 255);
+    image[at + 3] = ਜਾਂਚਬਦਲੀ(value & 255);
+}
+ਕੰਮ fieldbe(at: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) {
+    ਰੱਖ bits: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(value);
+    put32be(at, bits);
+}
+
+// ---------------------------------------------------------- SHA-256
+// Words are held as i32 bit patterns in globals (same constraint
+// as aarch64.nirmal); arithmetic is u64 masked to 32 bits.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sha_w: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sha_h: [ਪੂਰਨ੩੨; 8];
+
+ਕੰਮ set_h(i: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) { sha_h[i] = value; }
+ਕੰਮ wrap32(value: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ v = value & 4294967295;
+    ਜੇ v >= 2147483648 {
+        ਵਾਪਸ ਜਾਂਚਬਦਲੀ(v - 2147483648) - 2147483647 - 1;
+    }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(v);
+}
+ਕੰਮ unwrap32(value: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ value == -2147483648 { ਵਾਪਸ 2147483648; }
+    ਜੇ value < 0 {
+        ਰੱਖ hi: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(value + 2147483647);
+        ਵਾਪਸ hi + 2147483649;
+    }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(value);
+}
+ਕੰਮ rotr(x: ਕੁਦਰਤੀ੬੪, n: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ s: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(n);
+    ਰੱਖ t: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(32 - n);
+    ਵਾਪਸ ((x >> s) | (x << t)) & 4294967295;
+}
+ਕੰਮ sha_k(i: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ i == 0 { ਵਾਪਸ 1116352408; }
+    ਜੇ i == 1 { ਵਾਪਸ 1899447441; }
+    ਜੇ i == 2 { ਵਾਪਸ 3049323471; }
+    ਜੇ i == 3 { ਵਾਪਸ 3921009573; }
+    ਜੇ i == 4 { ਵਾਪਸ 961987163; }
+    ਜੇ i == 5 { ਵਾਪਸ 1508970993; }
+    ਜੇ i == 6 { ਵਾਪਸ 2453635748; }
+    ਜੇ i == 7 { ਵਾਪਸ 2870763221; }
+    ਜੇ i == 8 { ਵਾਪਸ 3624381080; }
+    ਜੇ i == 9 { ਵਾਪਸ 310598401; }
+    ਜੇ i == 10 { ਵਾਪਸ 607225278; }
+    ਜੇ i == 11 { ਵਾਪਸ 1426881987; }
+    ਜੇ i == 12 { ਵਾਪਸ 1925078388; }
+    ਜੇ i == 13 { ਵਾਪਸ 2162078206; }
+    ਜੇ i == 14 { ਵਾਪਸ 2614888103; }
+    ਜੇ i == 15 { ਵਾਪਸ 3248222580; }
+    ਜੇ i == 16 { ਵਾਪਸ 3835390401; }
+    ਜੇ i == 17 { ਵਾਪਸ 4022224774; }
+    ਜੇ i == 18 { ਵਾਪਸ 264347078; }
+    ਜੇ i == 19 { ਵਾਪਸ 604807628; }
+    ਜੇ i == 20 { ਵਾਪਸ 770255983; }
+    ਜੇ i == 21 { ਵਾਪਸ 1249150122; }
+    ਜੇ i == 22 { ਵਾਪਸ 1555081692; }
+    ਜੇ i == 23 { ਵਾਪਸ 1996064986; }
+    ਜੇ i == 24 { ਵਾਪਸ 2554220882; }
+    ਜੇ i == 25 { ਵਾਪਸ 2821834349; }
+    ਜੇ i == 26 { ਵਾਪਸ 2952996808; }
+    ਜੇ i == 27 { ਵਾਪਸ 3210313671; }
+    ਜੇ i == 28 { ਵਾਪਸ 3336571891; }
+    ਜੇ i == 29 { ਵਾਪਸ 3584528711; }
+    ਜੇ i == 30 { ਵਾਪਸ 113926993; }
+    ਜੇ i == 31 { ਵਾਪਸ 338241895; }
+    ਜੇ i == 32 { ਵਾਪਸ 666307205; }
+    ਜੇ i == 33 { ਵਾਪਸ 773529912; }
+    ਜੇ i == 34 { ਵਾਪਸ 1294757372; }
+    ਜੇ i == 35 { ਵਾਪਸ 1396182291; }
+    ਜੇ i == 36 { ਵਾਪਸ 1695183700; }
+    ਜੇ i == 37 { ਵਾਪਸ 1986661051; }
+    ਜੇ i == 38 { ਵਾਪਸ 2177026350; }
+    ਜੇ i == 39 { ਵਾਪਸ 2456956037; }
+    ਜੇ i == 40 { ਵਾਪਸ 2730485921; }
+    ਜੇ i == 41 { ਵਾਪਸ 2820302411; }
+    ਜੇ i == 42 { ਵਾਪਸ 3259730800; }
+    ਜੇ i == 43 { ਵਾਪਸ 3345764771; }
+    ਜੇ i == 44 { ਵਾਪਸ 3516065817; }
+    ਜੇ i == 45 { ਵਾਪਸ 3600352804; }
+    ਜੇ i == 46 { ਵਾਪਸ 4094571909; }
+    ਜੇ i == 47 { ਵਾਪਸ 275423344; }
+    ਜੇ i == 48 { ਵਾਪਸ 430227734; }
+    ਜੇ i == 49 { ਵਾਪਸ 506948616; }
+    ਜੇ i == 50 { ਵਾਪਸ 659060556; }
+    ਜੇ i == 51 { ਵਾਪਸ 883997877; }
+    ਜੇ i == 52 { ਵਾਪਸ 958139571; }
+    ਜੇ i == 53 { ਵਾਪਸ 1322822218; }
+    ਜੇ i == 54 { ਵਾਪਸ 1537002063; }
+    ਜੇ i == 55 { ਵਾਪਸ 1747873779; }
+    ਜੇ i == 56 { ਵਾਪਸ 1955562222; }
+    ਜੇ i == 57 { ਵਾਪਸ 2024104815; }
+    ਜੇ i == 58 { ਵਾਪਸ 2227730452; }
+    ਜੇ i == 59 { ਵਾਪਸ 2361852424; }
+    ਜੇ i == 60 { ਵਾਪਸ 2428436474; }
+    ਜੇ i == 61 { ਵਾਪਸ 2756734187; }
+    ਜੇ i == 62 { ਵਾਪਸ 3204031479; }
+    ਜੇ i == 63 { ਵਾਪਸ 3329325298; }
+    ਵਾਪਸ 0;
+}
+
+// Byte `pos` of the padded message whose first `len` bytes are
+// image[start..start+len]. Padding: 0x80, zeros, 64-bit BE bitlen.
+ਕੰਮ msg_byte(start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, padded: ਪੂਰਨ੩੨,
+        pos: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ pos < len { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(image[start + pos]); }
+    ਜੇ pos == len { ਵਾਪਸ 128; }
+    ਜੇ pos >= padded - 8 {
+        ਰੱਖ bits: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(len * 8);
+        ਰੱਖ shift: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ((padded - 1 - pos) * 8);
+        ਵਾਪਸ (bits >> shift) & 255;
+    }
+    ਵਾਪਸ 0;
+}
+
+// SHA-256 of image[start..start+len], written as 32 bytes at `out`
+// (out must lie outside the hashed range; it does: signature area
+// is past codeLimit).
+ਕੰਮ sha256(start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, out: ਪੂਰਨ੩੨) {
+    set_h(0, wrap32(1779033703)); // 0x6a09e667
+    set_h(1, wrap32(3144134277)); // 0xbb67ae85
+    set_h(2, wrap32(1013904242)); // 0x3c6ef372
+    set_h(3, wrap32(2773480762)); // 0xa54ff53a
+    set_h(4, wrap32(1359893119)); // 0x510e527f
+    set_h(5, wrap32(2600822924)); // 0x9b05688c
+    set_h(6, wrap32(528734635)); // 0x1f83d9ab
+    set_h(7, wrap32(1541459225)); // 0x5be0cd19
+    ਰੱਖ padded = ((len + 9 + 63) / 64) * 64;
+    ਬਦਲ block = 0;
+    ਜਦਤੱਕ block < padded {
+        ਬਦਲ t = 0;
+        ਜਦਤੱਕ t < 16 {
+            ਰੱਖ at = block + t * 4;
+            ਰੱਖ word: ਕੁਦਰਤੀ੬੪ = (msg_byte(start, len, padded, at) << 24)
+                | (msg_byte(start, len, padded, at + 1) << 16)
+                | (msg_byte(start, len, padded, at + 2) << 8)
+                | msg_byte(start, len, padded, at + 3);
+            sha_w[t] = wrap32(word);
+            t = t + 1;
+        }
+        ਜਦਤੱਕ t < 64 {
+            ਰੱਖ x = unwrap32(sha_w[t - 15]);
+            ਰੱਖ y = unwrap32(sha_w[t - 2]);
+            ਰੱਖ s0: ਕੁਦਰਤੀ੬੪ = rotr(x, 7) ^ rotr(x, 18) ^ (x >> 3);
+            ਰੱਖ s1: ਕੁਦਰਤੀ੬੪ = rotr(y, 17) ^ rotr(y, 19) ^ (y >> 10);
+            ਰੱਖ sum: ਕੁਦਰਤੀ੬੪ = (unwrap32(sha_w[t - 16]) + s0
+                + unwrap32(sha_w[t - 7]) + s1) & 4294967295;
+            sha_w[t] = wrap32(sum);
+            t = t + 1;
+        }
+        ਬਦਲ a: ਕੁਦਰਤੀ੬੪ = unwrap32(sha_h[0]);
+        ਬਦਲ b: ਕੁਦਰਤੀ੬੪ = unwrap32(sha_h[1]);
+        ਬਦਲ c: ਕੁਦਰਤੀ੬੪ = unwrap32(sha_h[2]);
+        ਬਦਲ d: ਕੁਦਰਤੀ੬੪ = unwrap32(sha_h[3]);
+        ਬਦਲ e: ਕੁਦਰਤੀ੬੪ = unwrap32(sha_h[4]);
+        ਬਦਲ f: ਕੁਦਰਤੀ੬੪ = unwrap32(sha_h[5]);
+        ਬਦਲ g: ਕੁਦਰਤੀ੬੪ = unwrap32(sha_h[6]);
+        ਬਦਲ h: ਕੁਦਰਤੀ੬੪ = unwrap32(sha_h[7]);
+        t = 0;
+        ਜਦਤੱਕ t < 64 {
+            ਰੱਖ big_s1: ਕੁਦਰਤੀ੬੪ = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+            ਰੱਖ ch: ਕੁਦਰਤੀ੬੪ = (e & f) ^ ((~e & 4294967295) & g);
+            ਰੱਖ temp1: ਕੁਦਰਤੀ੬੪ = (h + big_s1 + ch + sha_k(t)
+                + unwrap32(sha_w[t])) & 4294967295;
+            ਰੱਖ big_s0: ਕੁਦਰਤੀ੬੪ = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+            ਰੱਖ maj: ਕੁਦਰਤੀ੬੪ = (a & b) ^ (a & c) ^ (b & c);
+            ਰੱਖ temp2: ਕੁਦਰਤੀ੬੪ = (big_s0 + maj) & 4294967295;
+            h = g;
+            g = f;
+            f = e;
+            e = (d + temp1) & 4294967295;
+            d = c;
+            c = b;
+            b = a;
+            a = (temp1 + temp2) & 4294967295;
+            t = t + 1;
+        }
+        set_h(0, wrap32(unwrap32(sha_h[0]) + a));
+        set_h(1, wrap32(unwrap32(sha_h[1]) + b));
+        set_h(2, wrap32(unwrap32(sha_h[2]) + c));
+        set_h(3, wrap32(unwrap32(sha_h[3]) + d));
+        set_h(4, wrap32(unwrap32(sha_h[4]) + e));
+        set_h(5, wrap32(unwrap32(sha_h[5]) + f));
+        set_h(6, wrap32(unwrap32(sha_h[6]) + g));
+        set_h(7, wrap32(unwrap32(sha_h[7]) + h));
+        block = block + 64;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        put32be(out + i * 4, unwrap32(sha_h[i]));
+        i = i + 1;
+    }
+}
+
+// ---------------------------------------------------------- writer
+// main_at is a byte offset from the start of the AArch64 code
+// buffer (ਆਰਮ੬੪::sample_main_offset() for the sample program).
+// Returns the image size, or -1 (nothing published) on any error.
+ਜਨਤਕ ਕੰਮ build(platform: ਪੂਰਨ੩੨, main_at: ਪੂਰਨ੩੨, minos: ਪੂਰਨ੩੨,
+        sdk: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    image_length[0] = 0;
+    entry_at[0] = -1;
+    signature_at[0] = -1;
+    slot_count[0] = 0;
+    ਜੇ !target_ok(platform, minos, sdk) { ਵਾਪਸ -1; }
+    ਰੱਖ words = ਆਰਮ੬੪::count();
+    ਜੇ words <= 0 || words > 8192 { ਵਾਪਸ -1; }
+    ਰੱਖ code = words * 4;
+    ਜੇ main_at < 0 || main_at >= code || main_at % 4 != 0 {
+        ਵਾਪਸ -1;
+    }
+    ਰੱਖ entry = 16384 + main_at;
+    ਰੱਖ text_end = 16384 + code;
+    ਰੱਖ text_vmsize = ((text_end + 16383) / 16384) * 16384;
+    ਰੱਖ linkedit_off = text_vmsize;
+    // LC_FUNCTION_STARTS payload: ULEB128(entry) then a 0 byte.
+    ਬਦਲ fs_size = 2;
+    ਜੇ entry >= 128 { fs_size = 3; }
+    ਜੇ entry >= 16384 { fs_size = 4; }
+    ਰੱਖ sig_off = ((linkedit_off + fs_size + 15) / 16) * 16;
+    ਰੱਖ slots = (sig_off + 16383) / 16384;
+    // CodeDirectory: 88-byte header, ident, pad to 8, slot hashes.
+    ਰੱਖ hash_off = 104; // 88 + 13 ident bytes, padded to 8
+    ਰੱਖ cd_size = hash_off + slots * 32;
+    ਰੱਖ sig_size = 20 + cd_size; // SuperBlob header + one index
+    ਰੱਖ total = sig_off + sig_size;
+    ਜੇ total > 65536 { ਵਾਪਸ -1; }
+    ਰੱਖ linkedit_size = total - linkedit_off;
+    ਰੱਖ linkedit_vmsize = ((linkedit_size + 16383) / 16384) * 16384;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < total {
+        image[i] = 0;
+        i = i + 1;
+    }
+    // mach_header_64
+    put32(0, 4277009103); // MH_MAGIC_64 0xfeedfacf
+    field(4, 16777228); // CPU_TYPE_ARM64 0x0100000c
+    field(8, 0); // CPU_SUBTYPE_ARM64_ALL
+    field(12, 2); // MH_EXECUTE
+    field(16, 13); // ncmds
+    field(20, 608); // sizeofcmds
+    field(24, 2097285); // NOUNDEFS|DYDLINK|TWOLEVEL|PIE
+    field(28, 0); // reserved
+    ਬਦਲ at = 32;
+    // LC_SEGMENT_64 __PAGEZERO
+    field(at, 25);
+    field(at + 4, 72);
+    put8(at + 8 + 0, 95);
+    put8(at + 8 + 1, 95);
+    put8(at + 8 + 2, 80);
+    put8(at + 8 + 3, 65);
+    put8(at + 8 + 4, 71);
+    put8(at + 8 + 5, 69);
+    put8(at + 8 + 6, 90);
+    put8(at + 8 + 7, 69);
+    put8(at + 8 + 8, 82);
+    put8(at + 8 + 9, 79);
+    put64(at + 24, 0);
+    put64(at + 32, 4294967296);
+    put64(at + 40, 0);
+    put64(at + 48, 0);
+    field(at + 56, 0);
+    field(at + 60, 0);
+    field(at + 64, 0);
+    field(at + 68, 0);
+    at = at + 72;
+    // LC_SEGMENT_64 __TEXT with __text section
+    field(at, 25);
+    field(at + 4, 152);
+    put8(at + 8 + 0, 95);
+    put8(at + 8 + 1, 95);
+    put8(at + 8 + 2, 84);
+    put8(at + 8 + 3, 69);
+    put8(at + 8 + 4, 88);
+    put8(at + 8 + 5, 84);
+    put64(at + 24, 4294967296);
+    field(at + 32, text_vmsize);
+    put64(at + 40, 0);
+    field(at + 48, text_end);
+    field(at + 56, 5); // maxprot r-x
+    field(at + 60, 5); // initprot r-x
+    field(at + 64, 1); // nsects
+    field(at + 68, 0);
+    ਰੱਖ sect = at + 72;
+    put8(sect + 0, 95);
+    put8(sect + 1, 95);
+    put8(sect + 2, 116);
+    put8(sect + 3, 101);
+    put8(sect + 4, 120);
+    put8(sect + 5, 116);
+    put8(sect + 16 + 0, 95);
+    put8(sect + 16 + 1, 95);
+    put8(sect + 16 + 2, 84);
+    put8(sect + 16 + 3, 69);
+    put8(sect + 16 + 4, 88);
+    put8(sect + 16 + 5, 84);
+    put64(sect + 32, 4294967296 + 16384);
+    field(sect + 40, code);
+    field(sect + 48, 16384); // offset
+    field(sect + 52, 2); // align 2^2
+    field(sect + 56, 0); // reloff
+    field(sect + 60, 0); // nreloc
+    put32(sect + 64, 2147484672); // S_ATTR_PURE|SOME_INSTRUCTIONS
+    field(sect + 68, 0);
+    field(sect + 72, 0);
+    field(sect + 76, 0);
+    at = at + 152;
+    // LC_SEGMENT_64 __LINKEDIT
+    field(at, 25);
+    field(at + 4, 72);
+    put8(at + 8 + 0, 95);
+    put8(at + 8 + 1, 95);
+    put8(at + 8 + 2, 76);
+    put8(at + 8 + 3, 73);
+    put8(at + 8 + 4, 78);
+    put8(at + 8 + 5, 75);
+    put8(at + 8 + 6, 69);
+    put8(at + 8 + 7, 68);
+    put8(at + 8 + 8, 73);
+    put8(at + 8 + 9, 84);
+    put64(at + 24, 4294967296 + ਜਾਂਚਬਦਲੀ(text_vmsize));
+    field(at + 32, linkedit_vmsize);
+    field(at + 40, linkedit_off);
+    field(at + 48, linkedit_size);
+    field(at + 56, 1); // maxprot r--
+    field(at + 60, 1); // initprot r--
+    field(at + 64, 0);
+    field(at + 68, 0);
+    at = at + 72;
+    // LC_SYMTAB (empty) and LC_DYSYMTAB (all zero)
+    field(at, 2);
+    field(at + 4, 24);
+    at = at + 24;
+    field(at, 11); // 0xb
+    field(at + 4, 80);
+    at = at + 80;
+    // LC_LOAD_DYLINKER
+    field(at, 14);
+    field(at + 4, 32);
+    field(at + 8, 12); // name offset
+    put8(at + 12 + 0, 47);
+    put8(at + 12 + 1, 117);
+    put8(at + 12 + 2, 115);
+    put8(at + 12 + 3, 114);
+    put8(at + 12 + 4, 47);
+    put8(at + 12 + 5, 108);
+    put8(at + 12 + 6, 105);
+    put8(at + 12 + 7, 98);
+    put8(at + 12 + 8, 47);
+    put8(at + 12 + 9, 100);
+    put8(at + 12 + 10, 121);
+    put8(at + 12 + 11, 108);
+    put8(at + 12 + 12, 100);
+    at = at + 32;
+    // LC_UUID: deterministic FNV-1a over code + target fields.
+    field(at, 27);
+    field(at + 4, 24);
+    ਬਦਲ hash: ਕੁਦਰਤੀ੬੪ = 2166136261; // FNV-1a 32 offset
+    i = 0;
+    ਜਦਤੱਕ i < words {
+        hash = ((hash ^ ਆਰਮ੬੪::word_at(i)) * 16777619) & 4294967295;
+        i = i + 1;
+    }
+    hash = ((hash ^ ਜਾਂਚਬਦਲੀ(platform)) * 16777619) & 4294967295;
+    hash = ((hash ^ ਜਾਂਚਬਦਲੀ(minos)) * 16777619) & 4294967295;
+    hash = ((hash ^ ਜਾਂਚਬਦਲੀ(sdk)) * 16777619) & 4294967295;
+    ਬਦਲ uuid: ਕੁਦਰਤੀ੬੪ = hash | 4294967296;
+    i = 0;
+    ਜਦਤੱਕ i < 16 {
+        uuid = uuid ^ (uuid << 13);
+        uuid = uuid ^ (uuid >> 7);
+        uuid = uuid ^ (uuid << 17);
+        image[at + 8 + i] = ਜਾਂਚਬਦਲੀ((uuid >> 56) & 255);
+        i = i + 1;
+    }
+    image[at + 14] = (image[at + 14] & 15) | 64; // version 4 shape
+    image[at + 16] = (image[at + 16] & 63) | 128; // variant
+    at = at + 24;
+    // LC_BUILD_VERSION
+    field(at, 50);
+    field(at + 4, 24);
+    field(at + 8, platform);
+    field(at + 12, minos);
+    field(at + 16, sdk);
+    field(at + 20, 0); // ntools
+    at = at + 24;
+    // LC_MAIN (LC_REQ_DYLD | 0x28): entry is the Nirmal main.
+    put32(at, 2147483688);
+    field(at + 4, 24);
+    field(at + 8, entry);
+    field(at + 16, 0); // stacksize: dyld default
+    at = at + 24;
+    // LC_LOAD_DYLIB libSystem (no binds yet; see header note)
+    field(at, 12);
+    field(at + 4, 56);
+    field(at + 8, 24); // name offset
+    field(at + 12, 2); // timestamp
+    field(at + 16, 0); // current version
+    field(at + 20, 0); // compatibility version
+    put8(at + 24 + 0, 47);
+    put8(at + 24 + 1, 117);
+    put8(at + 24 + 2, 115);
+    put8(at + 24 + 3, 114);
+    put8(at + 24 + 4, 47);
+    put8(at + 24 + 5, 108);
+    put8(at + 24 + 6, 105);
+    put8(at + 24 + 7, 98);
+    put8(at + 24 + 8, 47);
+    put8(at + 24 + 9, 108);
+    put8(at + 24 + 10, 105);
+    put8(at + 24 + 11, 98);
+    put8(at + 24 + 12, 83);
+    put8(at + 24 + 13, 121);
+    put8(at + 24 + 14, 115);
+    put8(at + 24 + 15, 116);
+    put8(at + 24 + 16, 101);
+    put8(at + 24 + 17, 109);
+    put8(at + 24 + 18, 46);
+    put8(at + 24 + 19, 66);
+    put8(at + 24 + 20, 46);
+    put8(at + 24 + 21, 100);
+    put8(at + 24 + 22, 121);
+    put8(at + 24 + 23, 108);
+    put8(at + 24 + 24, 105);
+    put8(at + 24 + 25, 98);
+    at = at + 56;
+    // LC_FUNCTION_STARTS / LC_DATA_IN_CODE / LC_CODE_SIGNATURE
+    field(at, 38);
+    field(at + 4, 16);
+    field(at + 8, linkedit_off);
+    field(at + 12, fs_size);
+    at = at + 16;
+    field(at, 41);
+    field(at + 4, 16);
+    field(at + 8, linkedit_off + fs_size);
+    field(at + 12, 0);
+    at = at + 16;
+    field(at, 29);
+    field(at + 4, 16);
+    field(at + 8, sig_off);
+    field(at + 12, sig_size);
+    at = at + 16;
+    // Code itself.
+    i = 0;
+    ਜਦਤੱਕ i < words {
+        put32(16384 + i * 4, ਆਰਮ੬੪::word_at(i));
+        i = i + 1;
+    }
+    // Function-starts ULEB128(entry), 0-terminated.
+    ਬਦਲ rest = entry;
+    ਬਦਲ pos = linkedit_off;
+    ਜਦਤੱਕ rest >= 128 {
+        image[pos] = (rest & 127) | 128;
+        rest = rest / 128;
+        pos = pos + 1;
+    }
+    image[pos] = rest;
+    image[pos + 1] = 0;
+    // SuperBlob + CodeDirectory (big-endian).
+    put32be(sig_off, 4208856256); // CSMAGIC_EMBEDDED_SIGNATURE
+    fieldbe(sig_off + 4, sig_size);
+    fieldbe(sig_off + 8, 1); // count
+    fieldbe(sig_off + 12, 0); // CSSLOT_CODEDIRECTORY
+    fieldbe(sig_off + 16, 20); // index offset
+    ਰੱਖ cd = sig_off + 20;
+    put32be(cd, 4208856066); // CSMAGIC_CODEDIRECTORY
+    fieldbe(cd + 4, cd_size);
+    put32be(cd + 8, 132096); // version 0x20400
+    fieldbe(cd + 12, 2); // CS_ADHOC
+    fieldbe(cd + 16, hash_off);
+    fieldbe(cd + 20, 88); // identOffset
+    fieldbe(cd + 24, 0); // nSpecialSlots
+    fieldbe(cd + 28, slots);
+    fieldbe(cd + 32, sig_off); // codeLimit
+    image[cd + 36] = 32; // hashSize
+    image[cd + 37] = 2; // hashType SHA-256
+    image[cd + 38] = 0; // platform
+    image[cd + 39] = 14; // pageSize 2^14
+    put8(cd + 88 + 0, 110);
+    put8(cd + 88 + 1, 105);
+    put8(cd + 88 + 2, 114);
+    put8(cd + 88 + 3, 109);
+    put8(cd + 88 + 4, 97);
+    put8(cd + 88 + 5, 108);
+    put8(cd + 88 + 6, 45);
+    put8(cd + 88 + 7, 97);
+    put8(cd + 88 + 8, 112);
+    put8(cd + 88 + 9, 112);
+    put8(cd + 88 + 10, 108);
+    put8(cd + 88 + 11, 101);
+    // execSegBase 0 (PIE-relative), limit __TEXT, main-binary flag.
+    put32be(cd + 72, 0);
+    fieldbe(cd + 76, text_vmsize);
+    fieldbe(cd + 84, 1); // CS_EXECSEG_MAIN_BINARY
+    // Page hashes last: they cover every byte before sig_off.
+    i = 0;
+    ਜਦਤੱਕ i < slots {
+        ਰੱਖ start = i * 16384;
+        ਬਦਲ len = sig_off - start;
+        ਜੇ len > 16384 { len = 16384; }
+        sha256(start, len, cd + hash_off + i * 32);
+        i = i + 1;
+    }
+    entry_at[0] = entry;
+    signature_at[0] = sig_off;
+    slot_count[0] = slots;
+    image_length[0] = total;
+    ਵਾਪਸ total;
+}
