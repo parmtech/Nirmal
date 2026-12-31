@@ -218,11 +218,24 @@ jobs:
             check_native rv64 riscv64_test.nirmal riscv64.nirmal
             check_native arm64_console aarch64_console_test.nirmal aarch64_console.nirmal aarch64.nirmal
           )
-          "$N" build compiler/selfhost/fmt.nirmal tools/dx/dx.nirmal tools/dx/dx_test.nirmal --single-core --entry ਪਰਖ -o results/dx_test
+          "$N" build compiler/selfhost/fmt.nirmal tools/dx/dx_readonly.nirmal tools/dx/dx.nirmal tools/dx/dx_test.nirmal --single-core --entry ਪਰਖ -o results/dx_test
           repo="$PWD"
           work=$(mktemp -d "$RUNNER_TEMP/dx.XXXXXXXX")
           (cd "$work" && timeout 120 "$repo/results/dx_test" "$N" "$repo") | tee results/dx.log
           grep -Fx '39 passed, 0 failed' results/dx.log
+          printf 'ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{ਵਾਪਸ 42;}\n' > "$work/installed-diff.nirmal"
+          cp "$work/installed-diff.nirmal" "$work/installed-before.nirmal"
+          rc=0
+          timeout 15 "$N" fmt --diff "$work/installed-diff.nirmal" > results/installed-diff.log || rc=$?
+          test "$rc" = 1
+          grep -F -- '--- ' results/installed-diff.log
+          cmp "$work/installed-before.nirmal" "$work/installed-diff.nirmal"
+          timeout 15 "$N" fmt "$work/installed-diff.nirmal" > "$work/installed-clean.nirmal"
+          timeout 15 "$N" fmt --diff "$work/installed-clean.nirmal"
+          timeout 15 "$N" lint "$work/installed-clean.nirmal" | grep -Fx 'lint: ਸਾਫ਼'
+          rc=0
+          timeout 15 "$N" lint "$work/missing.nirmal" || rc=$?
+          test "$rc" = 3
           (cd compiler/cross && python3 -B -m unittest test_aarch64_codegen test_mobile_payload)
           (cd mobile/android && python3 -B -m unittest test_apk_pack)
       - name: Link the Android ARM64 payload and exercise both mobile suites
