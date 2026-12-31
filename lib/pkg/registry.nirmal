@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/pkg offline local registry index slice (NIR-TOOL-04
+// foundation: registry/provenance; dependencies NIR-TOOL-03
+// PARTIAL and NIR-LIB-07 BLOCKED, so this is a foundation
+// slice, not the milestone). Fixed 32-entry index, no network,
+// no allocation. Names are [a-z0-9][a-z0-9-_]* up to 32 bytes,
+// versions are strict semver (lib/pkg/semver.nirmal), a
+// license code is mandatory, duplicates (including yanked
+// entries) are rejected, and yanked entries refuse lookup and
+// verification while staying in the record. The checksum is a
+// mod-prime integrity check against a trusted local index: it
+// is NOT a signature and proves nothing about provenance
+// until NIR-LIB-07 provides audited signing. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਰਜਿਸਟਰੀ;
+ਵਰਤ ਸੰਸਕਰਣ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰਜਨਾਂ: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰਜਨਾਂਲੰਬਾਈ: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰਜਸੰਸਕਰਣ: [ਪੂਰਨ੩੨; 640];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰਜਸੰਸਕਰਣਲੰਬਾਈ: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰਜਚੈਕ: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰਜਲਾਇਸੰਸ: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰਜਯੈਂਕ: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਰਜਗਿਣਤੀਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ ਰਜਿਸਟਰੀਸਾਫ਼() { ਰਜਗਿਣਤੀਸਟੋਰ[0] = 0; }
+ਜਨਤਕ ਕੰਮ ਰਜਿਸਟਰੀਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਰਜਗਿਣਤੀਸਟੋਰ[0]; }
+// Integrity checksum over payload bytes, always positive.
+ਜਨਤਕ ਕੰਮ ਰਜਿਸਟਰੀਚੈਕਸਮ(payload: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h = 7;
+    ਬਦਲ i = 0;
+    ਰੱਖ n = ਲੰਬਾਈ(payload);
+    ਜਦਤੱਕ i < n {
+        h = (h * 31 + ਬਾਈਟ(payload, i)) % 1000003;
+        i = i + 1;
+    }
+    ਵਾਪਸ h;
+}
+ਕੰਮ ਨਾਂਵੈਧ(name: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(name);
+    ਜੇ n < 1 || n > 32 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ c = ਬਾਈਟ(name, i);
+        ਬਦਲ ਠੀਕ = ਝੂਠ;
+        ਜੇ c >= 97 && c <= 122 { ਠੀਕ = ਸੱਚ; }
+        ਜੇ c >= 48 && c <= 57 { ਠੀਕ = ਸੱਚ; }
+        ਜੇ i > 0 && (c == 45 || c == 95) { ਠੀਕ = ਸੱਚ; }
+        ਜੇ !ਠੀਕ { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਨਾਂਬਰਾਬਰ(idx: ਪੂਰਨ੩੨, name: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਰਜਨਾਂਲੰਬਾਈ[idx] != ਲੰਬਾਈ(name) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(name) {
+        ਜੇ ਰਜਨਾਂ[idx * 32 + i] != ਬਾਈਟ(name, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਸੰਸਕਰਣਬਰਾਬਰ(idx: ਪੂਰਨ੩੨, version: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਰਜਸੰਸਕਰਣਲੰਬਾਈ[idx] != ਲੰਬਾਈ(version) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(version) {
+        ਜੇ ਰਜਸੰਸਕਰਣ[idx * 20 + i] != ਬਾਈਟ(version, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Index of exact name+version (yanked included), or -1.
+ਕੰਮ ਰਜਲੱਭੋ(name: ਲਿਖਤ, version: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਰਜਗਿਣਤੀਸਟੋਰ[0] {
+        ਜੇ ਨਾਂਬਰਾਬਰ(i, name) && ਸੰਸਕਰਣਬਰਾਬਰ(i, version) { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਰਜਿਸਟਰੀਜੋੜੋ(name: ਲਿਖਤ, version: ਲਿਖਤ, checksum: ਪੂਰਨ੩੨, license: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਨਾਂਵੈਧ(name) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਸੰਸਕਰਣ::ਸੰਸਕਰਣਵੈਧ(version) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ checksum <= 0 || license <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਰਜਗਿਣਤੀਸਟੋਰ[0] >= 32 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਰਜਲੱਭੋ(name, version) >= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ idx = ਰਜਗਿਣਤੀਸਟੋਰ[0];
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(name) {
+        ਰਜਨਾਂ[idx * 32 + i] = ਬਾਈਟ(name, i);
+        i = i + 1;
+    }
+    ਰਜਨਾਂਲੰਬਾਈ[idx] = ਲੰਬਾਈ(name);
+    i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(version) {
+        ਰਜਸੰਸਕਰਣ[idx * 20 + i] = ਬਾਈਟ(version, i);
+        i = i + 1;
+    }
+    ਰਜਸੰਸਕਰਣਲੰਬਾਈ[idx] = ਲੰਬਾਈ(version);
+    ਰਜਚੈਕ[idx] = checksum;
+    ਰਜਲਾਇਸੰਸ[idx] = license;
+    ਰਜਯੈਂਕ[idx] = 0;
+    ਰਜਗਿਣਤੀਸਟੋਰ[0] = idx + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਰਜਿਸਟਰੀਹੈ(name: ਲਿਖਤ, version: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ idx = ਰਜਲੱਭੋ(name, version);
+    ਜੇ idx < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਰਜਯੈਂਕ[idx] == 0;
+}
+ਜਨਤਕ ਕੰਮ ਰਜਿਸਟਰੀਜਾਂਚੋ(name: ਲਿਖਤ, version: ਲਿਖਤ, payload: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ idx = ਰਜਲੱਭੋ(name, version);
+    ਜੇ idx < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਰਜਯੈਂਕ[idx] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਰਜਚੈਕ[idx] == ਰਜਿਸਟਰੀਚੈਕਸਮ(payload);
+}
+ਜਨਤਕ ਕੰਮ ਰਜਿਸਟਰੀਯੈਂਕ(name: ਲਿਖਤ, version: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ idx = ਰਜਲੱਭੋ(name, version);
+    ਜੇ idx < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਰਜਯੈਂਕ[idx] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰਜਯੈਂਕ[idx] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}

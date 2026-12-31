@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/platform target-combination matrix (NIR-CODE-03: one
+// place choosing OS/CPU/format, wrong combinations get a
+// distinct diagnostic; also serves NIR-CODE-04/05/06/07
+// honesty). Evidence levels are the 2027-01-01 audit state,
+// not aspirations: 3 native-proven (Linux x86_64), 2 console
+// or emulator record (Windows x64 CI console, macOS ARM64
+// console, Android ARM64 emulator), 1 structural/encoding/
+// QEMU only (Linux ARM64, Linux RISC-V64, iOS ARM64), 0 valid
+// but unproven, -1 invalid combination. Native Windows/Mac/
+// iOS/RISC-V/Armbian runs remain BLOCKED on hardware; this
+// file must be updated only with new recorded evidence.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਟੀਚਾਮੈਟ੍ਰਿਕਸ;
+
+// Diagnostic: 0 ok, 1 bad OS code, 2 bad CPU code, 3 bad
+// format code, 4 format does not belong to OS, 5 CPU not
+// supported for OS (current support, stated honestly).
+ਜਨਤਕ ਕੰਮ ਟੀਚਾਗਲਤੀ(os: ਪੂਰਨ੩੨, cpu: ਪੂਰਨ੩੨, format: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ os < 1 || os > 6 { ਵਾਪਸ 1; }
+    ਜੇ cpu < 1 || cpu > 3 { ਵਾਪਸ 2; }
+    ਜੇ format < 1 || format > 3 { ਵਾਪਸ 3; }
+    // Format per OS: linux/android/freestanding ELF(1),
+    // windows PE(2), macos/ios Mach-O(3).
+    ਬਦਲ ਚਾਹੀਦਾ = 1;
+    ਜੇ os == 2 { ਚਾਹੀਦਾ = 2; }
+    ਜੇ os == 3 || os == 4 { ਚਾਹੀਦਾ = 3; }
+    ਜੇ format != ਚਾਹੀਦਾ { ਵਾਪਸ 4; }
+    // CPU per OS: ios ARM64 only; windows/macos/android
+    // x86_64+ARM64; linux/freestanding also RISC-V64.
+    ਜੇ os == 4 && cpu != 2 { ਵਾਪਸ 5; }
+    ਜੇ cpu == 3 && os != 1 && os != 6 { ਵਾਪਸ 5; }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ ਟੀਚਾਵੈਧ(os: ਪੂਰਨ੩੨, cpu: ਪੂਰਨ੩੨, format: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਟੀਚਾਗਲਤੀ(os, cpu, format) == 0;
+}
+ਜਨਤਕ ਕੰਮ ਟੀਚਾਸਬੂਤ(os: ਪੂਰਨ੩੨, cpu: ਪੂਰਨ੩੨, format: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਟੀਚਾਵੈਧ(os, cpu, format) { ਵਾਪਸ -1; }
+    ਜੇ os == 1 && cpu == 1 { ਵਾਪਸ 3; }
+    ਜੇ os == 2 && cpu == 1 { ਵਾਪਸ 2; }
+    ਜੇ os == 3 && cpu == 2 { ਵਾਪਸ 2; }
+    ਜੇ os == 5 && cpu == 2 { ਵਾਪਸ 2; }
+    ਜੇ os == 1 && cpu == 2 { ਵਾਪਸ 1; }
+    ਜੇ os == 1 && cpu == 3 { ਵਾਪਸ 1; }
+    ਜੇ os == 4 && cpu == 2 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+// All current targets are 64-bit; -1 for invalid combination.
+ਜਨਤਕ ਕੰਮ ਟੀਚਾਪੁਆਇੰਟਰਬਿੱਟ(os: ਪੂਰਨ੩੨, cpu: ਪੂਰਨ੩੨, format: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਟੀਚਾਵੈਧ(os, cpu, format) { ਵਾਪਸ -1; }
+    ਵਾਪਸ 64;
+}
+// All current targets are little-endian.
+ਜਨਤਕ ਕੰਮ ਟੀਚਾਛੋਟਾਅੰਤ(os: ਪੂਰਨ੩੨, cpu: ਪੂਰਨ੩੨, format: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਟੀਚਾਵੈਧ(os, cpu, format);
+}
+// Same unchanged source, two targets: both valid, distinct.
+ਜਨਤਕ ਕੰਮ ਟੀਚਾਦੋਵੈਧ(os1: ਪੂਰਨ੩੨, cpu1: ਪੂਰਨ੩੨, fmt1: ਪੂਰਨ੩੨, os2: ਪੂਰਨ੩੨, cpu2: ਪੂਰਨ੩੨, fmt2: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਟੀਚਾਵੈਧ(os1, cpu1, fmt1) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਟੀਚਾਵੈਧ(os2, cpu2, fmt2) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ os1 == os2 && cpu1 == cpu2 && fmt1 == fmt2 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}

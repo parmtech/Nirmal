@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: Apache-2.0
+// NIR-TOOL-04 acceptance: offline local registry index slice.
+// Duplicate/version/license/name rejection, checksum verify,
+// tampered payload rejection, yank. Checksum is NOT a signature.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਰਜਿਸਟਰੀ;
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਸਾਫ਼();
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਗਿਣਤੀ() != 0 { ਵਾਪਸ 1; }
+    ਰੱਖ sum = ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਚੈਕਸਮ("package-bytes-v1");
+    ਜੇ sum <= 0 { ਵਾਪਸ 2; }
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਚੈਕਸਮ("package-bytes-v1") != sum { ਵਾਪਸ 3; }
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਚੈਕਸਮ("package-bytes-v2") == sum { ਵਾਪਸ 4; }
+    // Add exact entry, lookup, verify untampered payload.
+    ਜੇ !ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਜੋੜੋ("json-lib", "1.2.3", sum, 1) { ਵਾਪਸ 5; }
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਗਿਣਤੀ() != 1 { ਵਾਪਸ 6; }
+    ਜੇ !ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਹੈ("json-lib", "1.2.3") { ਵਾਪਸ 7; }
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਹੈ("json-lib", "1.2.4") || ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਹੈ("other", "1.2.3") { ਵਾਪਸ 8; }
+    ਜੇ !ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਜਾਂਚੋ("json-lib", "1.2.3", "package-bytes-v1") { ਵਾਪਸ 9; }
+    // Tampered payload and wrong version reject.
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਜਾਂਚੋ("json-lib", "1.2.3", "package-bytes-vX") { ਵਾਪਸ 10; }
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਜਾਂਚੋ("json-lib", "9.9.9", "package-bytes-v1") { ਵਾਪਸ 11; }
+    // Duplicate name+version rejected even with different checksum.
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਜੋੜੋ("json-lib", "1.2.3", sum + 1, 1) { ਵਾਪਸ 12; }
+    // Same name, new version allowed.
+    ਰੱਖ sum2 = ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਚੈਕਸਮ("package-bytes-v2");
+    ਜੇ !ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਜੋੜੋ("json-lib", "1.3.0", sum2, 1) { ਵਾਪਸ 13; }
+    // Invalid names/versions/licenses/checksums rejected, no partial add.
+    ਰੱਖ before = ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਗਿਣਤੀ();
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਜੋੜੋ("Bad Name", "1.0.0", sum, 1) { ਵਾਪਸ 14; }
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਜੋੜੋ("", "1.0.0", sum, 1) { ਵਾਪਸ 15; }
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਜੋੜੋ("ok-name", "1.0", sum, 1) { ਵਾਪਸ 16; }
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਜੋੜੋ("ok-name", "01.0.0", sum, 1) { ਵਾਪਸ 17; }
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਜੋੜੋ("ok-name", "1.0.0", sum, 0) { ਵਾਪਸ 18; }
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਜੋੜੋ("ok-name", "1.0.0", 0, 1) { ਵਾਪਸ 19; }
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਜੋੜੋ("../evil", "1.0.0", sum, 1) { ਵਾਪਸ 20; }
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਗਿਣਤੀ() != before { ਵਾਪਸ 21; }
+    // Yank: lookup/verify refuse, record count stays, re-yank rejects.
+    ਜੇ !ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਯੈਂਕ("json-lib", "1.2.3") { ਵਾਪਸ 22; }
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਹੈ("json-lib", "1.2.3") { ਵਾਪਸ 23; }
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਜਾਂਚੋ("json-lib", "1.2.3", "package-bytes-v1") { ਵਾਪਸ 24; }
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਯੈਂਕ("json-lib", "1.2.3") || ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਯੈਂਕ("nope", "1.0.0") { ਵਾਪਸ 25; }
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਗਿਣਤੀ() != before { ਵਾਪਸ 26; }
+    // Yanked version cannot be silently re-added.
+    ਜੇ ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਜੋੜੋ("json-lib", "1.2.3", sum, 1) { ਵਾਪਸ 27; }
+    // Other version still verifies.
+    ਜੇ !ਰਜਿਸਟਰੀ::ਰਜਿਸਟਰੀਜਾਂਚੋ("json-lib", "1.3.0", "package-bytes-v2") { ਵਾਪਸ 28; }
+    ਵਾਪਸ 42;
+}
