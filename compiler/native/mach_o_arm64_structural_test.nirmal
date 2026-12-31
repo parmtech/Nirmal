@@ -18,100 +18,100 @@
 ਵਰਤ ਆਰਮ੬੪;
 ਵਰਤ ਮੈਕਓ;
 
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ tamper_at: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ expb: [ਪੂਰਨ੩੨; 32];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ digest: [ਪੂਰਨ੩੨; 32];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sha_w: [ਪੂਰਨ੩੨; 64];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sha_h: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ chk_tamper_at: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ chk_expb: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ chk_digest: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ chk_sha_w: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ chk_sha_h: [ਪੂਰਨ੩੨; 8];
 
 // Image byte, with the tamper case flipping one byte on read.
-ਕੰਮ img_b(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+ਕੰਮ chk_img_b(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਰੱਖ v = ਮੈਕਓ::byte_at(at);
-    ਜੇ at == tamper_at[0] { ਵਾਪਸ v ^ 255; }
+    ਜੇ at == chk_tamper_at[0] { ਵਾਪਸ v ^ 255; }
     ਵਾਪਸ v;
 }
-ਕੰਮ le32(at: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
-    ਰੱਖ b0: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(img_b(at));
-    ਰੱਖ b1: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(img_b(at + 1));
-    ਰੱਖ b2: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(img_b(at + 2));
-    ਰੱਖ b3: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(img_b(at + 3));
+ਕੰਮ chk_le32(at: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ b0: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(chk_img_b(at));
+    ਰੱਖ b1: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(chk_img_b(at + 1));
+    ਰੱਖ b2: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(chk_img_b(at + 2));
+    ਰੱਖ b3: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(chk_img_b(at + 3));
     ਵਾਪਸ b0 | (b1 << 8) | (b2 << 16) | (b3 << 24);
 }
-ਕੰਮ le64(at: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
-    ਵਾਪਸ le32(at) | (le32(at + 4) << 32);
+ਕੰਮ chk_le64(at: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ chk_le32(at) | (chk_le32(at + 4) << 32);
 }
-ਕੰਮ be32(at: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
-    ਰੱਖ b0: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(img_b(at));
-    ਰੱਖ b1: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(img_b(at + 1));
-    ਰੱਖ b2: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(img_b(at + 2));
-    ਰੱਖ b3: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(img_b(at + 3));
+ਕੰਮ chk_be32(at: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ b0: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(chk_img_b(at));
+    ਰੱਖ b1: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(chk_img_b(at + 1));
+    ਰੱਖ b2: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(chk_img_b(at + 2));
+    ਰੱਖ b3: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(chk_img_b(at + 3));
     ਵਾਪਸ (b0 << 24) | (b1 << 16) | (b2 << 8) | b3;
 }
-ਕੰਮ small(v: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+ਕੰਮ chk_small(v: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
     ਰੱਖ r: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(v);
     ਵਾਪਸ r;
 }
-// Exact match of expb[0..len] at `at`; nul=1 also requires a NUL
+// Exact match of chk_expb[0..len] at `at`; nul=1 also requires a NUL
 // terminator right after (C strings in load commands / ident).
-ਕੰਮ exp_eq(at: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, nul: ਪੂਰਨ੩੨) -> ਤਰਕ {
+ਕੰਮ chk_exp_eq(at: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, nul: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < len {
-        ਜੇ img_b(at + i) != expb[i] { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ chk_img_b(at + i) != chk_expb[i] { ਵਾਪਸ ਝੂਠ; }
         i = i + 1;
     }
-    ਜੇ nul == 1 && img_b(at + len) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nul == 1 && chk_img_b(at + len) != 0 { ਵਾਪਸ ਝੂਠ; }
     ਵਾਪਸ ਸੱਚ;
 }
-ਕੰਮ exp_pagezero() {
-    expb[0] = 95; expb[1] = 95; expb[2] = 80; expb[3] = 65;
-    expb[4] = 71; expb[5] = 69; expb[6] = 90; expb[7] = 69;
-    expb[8] = 82; expb[9] = 79; expb[10] = 0; expb[11] = 0;
-    expb[12] = 0; expb[13] = 0; expb[14] = 0; expb[15] = 0;
+ਕੰਮ chk_exp_pagezero() {
+    chk_expb[0] = 95; chk_expb[1] = 95; chk_expb[2] = 80; chk_expb[3] = 65;
+    chk_expb[4] = 71; chk_expb[5] = 69; chk_expb[6] = 90; chk_expb[7] = 69;
+    chk_expb[8] = 82; chk_expb[9] = 79; chk_expb[10] = 0; chk_expb[11] = 0;
+    chk_expb[12] = 0; chk_expb[13] = 0; chk_expb[14] = 0; chk_expb[15] = 0;
 }
-ਕੰਮ exp_text() {
-    expb[0] = 95; expb[1] = 95; expb[2] = 84; expb[3] = 69;
-    expb[4] = 88; expb[5] = 84; expb[6] = 0; expb[7] = 0;
-    expb[8] = 0; expb[9] = 0; expb[10] = 0; expb[11] = 0;
-    expb[12] = 0; expb[13] = 0; expb[14] = 0; expb[15] = 0;
+ਕੰਮ chk_exp_text() {
+    chk_expb[0] = 95; chk_expb[1] = 95; chk_expb[2] = 84; chk_expb[3] = 69;
+    chk_expb[4] = 88; chk_expb[5] = 84; chk_expb[6] = 0; chk_expb[7] = 0;
+    chk_expb[8] = 0; chk_expb[9] = 0; chk_expb[10] = 0; chk_expb[11] = 0;
+    chk_expb[12] = 0; chk_expb[13] = 0; chk_expb[14] = 0; chk_expb[15] = 0;
 }
-ਕੰਮ exp_linkedit() {
-    expb[0] = 95; expb[1] = 95; expb[2] = 76; expb[3] = 73;
-    expb[4] = 78; expb[5] = 75; expb[6] = 73; expb[7] = 68;
-    expb[8] = 73; expb[9] = 84; expb[10] = 0; expb[11] = 0;
-    expb[12] = 0; expb[13] = 0; expb[14] = 0; expb[15] = 0;
+ਕੰਮ chk_exp_linkedit() {
+    chk_expb[0] = 95; chk_expb[1] = 95; chk_expb[2] = 76; chk_expb[3] = 73;
+    chk_expb[4] = 78; chk_expb[5] = 75; chk_expb[6] = 73; chk_expb[7] = 68;
+    chk_expb[8] = 73; chk_expb[9] = 84; chk_expb[10] = 0; chk_expb[11] = 0;
+    chk_expb[12] = 0; chk_expb[13] = 0; chk_expb[14] = 0; chk_expb[15] = 0;
 }
-ਕੰਮ exp_dyld() {
-    expb[0] = 47; expb[1] = 117; expb[2] = 115; expb[3] = 114;
-    expb[4] = 47; expb[5] = 108; expb[6] = 105; expb[7] = 98;
-    expb[8] = 47; expb[9] = 100; expb[10] = 121; expb[11] = 108;
-    expb[12] = 100;
+ਕੰਮ chk_exp_dyld() {
+    chk_expb[0] = 47; chk_expb[1] = 117; chk_expb[2] = 115; chk_expb[3] = 114;
+    chk_expb[4] = 47; chk_expb[5] = 108; chk_expb[6] = 105; chk_expb[7] = 98;
+    chk_expb[8] = 47; chk_expb[9] = 100; chk_expb[10] = 121; chk_expb[11] = 108;
+    chk_expb[12] = 100;
 }
-ਕੰਮ exp_libsystem() {
-    expb[0] = 47; expb[1] = 117; expb[2] = 115; expb[3] = 114;
-    expb[4] = 47; expb[5] = 108; expb[6] = 105; expb[7] = 98;
-    expb[8] = 47; expb[9] = 108; expb[10] = 105; expb[11] = 98;
-    expb[12] = 83; expb[13] = 121; expb[14] = 115; expb[15] = 116;
-    expb[16] = 101; expb[17] = 109; expb[18] = 46; expb[19] = 66;
-    expb[20] = 46; expb[21] = 100; expb[22] = 121; expb[23] = 108;
-    expb[24] = 105; expb[25] = 98;
+ਕੰਮ chk_exp_libsystem() {
+    chk_expb[0] = 47; chk_expb[1] = 117; chk_expb[2] = 115; chk_expb[3] = 114;
+    chk_expb[4] = 47; chk_expb[5] = 108; chk_expb[6] = 105; chk_expb[7] = 98;
+    chk_expb[8] = 47; chk_expb[9] = 108; chk_expb[10] = 105; chk_expb[11] = 98;
+    chk_expb[12] = 83; chk_expb[13] = 121; chk_expb[14] = 115; chk_expb[15] = 116;
+    chk_expb[16] = 101; chk_expb[17] = 109; chk_expb[18] = 46; chk_expb[19] = 66;
+    chk_expb[20] = 46; chk_expb[21] = 100; chk_expb[22] = 121; chk_expb[23] = 108;
+    chk_expb[24] = 105; chk_expb[25] = 98;
 }
-ਕੰਮ exp_ident() {
-    expb[0] = 110; expb[1] = 105; expb[2] = 114; expb[3] = 109;
-    expb[4] = 97; expb[5] = 108; expb[6] = 45; expb[7] = 97;
-    expb[8] = 112; expb[9] = 112; expb[10] = 108; expb[11] = 101;
+ਕੰਮ chk_exp_ident() {
+    chk_expb[0] = 110; chk_expb[1] = 105; chk_expb[2] = 114; chk_expb[3] = 109;
+    chk_expb[4] = 97; chk_expb[5] = 108; chk_expb[6] = 45; chk_expb[7] = 97;
+    chk_expb[8] = 112; chk_expb[9] = 112; chk_expb[10] = 108; chk_expb[11] = 101;
 }
 
 // ---------------------------------------------------------- SHA-256
 // Independent implementation for checking page hashes; words are
 // i32 bit patterns, arithmetic is u64 masked to 32 bits.
-ਕੰਮ wrap32(value: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+ਕੰਮ chk_wrap32(value: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
     ਰੱਖ v = value & 4294967295;
     ਜੇ v >= 2147483648 {
         ਵਾਪਸ ਜਾਂਚਬਦਲੀ(v - 2147483648) - 2147483647 - 1;
     }
     ਵਾਪਸ ਜਾਂਚਬਦਲੀ(v);
 }
-ਕੰਮ unwrap32(value: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+ਕੰਮ chk_unwrap32(value: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
     ਜੇ value == -2147483648 { ਵਾਪਸ 2147483648; }
     ਜੇ value < 0 {
         ਰੱਖ hi: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(value + 2147483647);
@@ -119,12 +119,12 @@
     }
     ਵਾਪਸ ਜਾਂਚਬਦਲੀ(value);
 }
-ਕੰਮ rotr(x: ਕੁਦਰਤੀ੬੪, n: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+ਕੰਮ chk_rotr(x: ਕੁਦਰਤੀ੬੪, n: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
     ਰੱਖ s: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(n);
     ਰੱਖ t: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(32 - n);
     ਵਾਪਸ ((x >> s) | (x << t)) & 4294967295;
 }
-ਕੰਮ sha_k(i: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+ਕੰਮ chk_sha_k(i: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
     ਜੇ i == 0 { ਵਾਪਸ 1116352408; }
     ਜੇ i == 1 { ਵਾਪਸ 1899447441; }
     ਜੇ i == 2 { ਵਾਪਸ 3049323471; }
@@ -191,10 +191,10 @@
     ਜੇ i == 63 { ਵਾਪਸ 3329325298; }
     ਵਾਪਸ 0;
 }
-ਕੰਮ msg_byte(start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, padded: ਪੂਰਨ੩੨,
+ਕੰਮ chk_msg_byte(start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, padded: ਪੂਰਨ੩੨,
         pos: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
     ਜੇ pos < len {
-        ਰੱਖ v: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(img_b(start + pos));
+        ਰੱਖ v: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(chk_img_b(start + pos));
         ਵਾਪਸ v;
     }
     ਜੇ pos == len { ਵਾਪਸ 128; }
@@ -205,16 +205,16 @@
     }
     ਵਾਪਸ 0;
 }
-// SHA-256 of image[start..start+len] into digest[0..32].
-ਕੰਮ sha256(start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) {
-    sha_h[0] = wrap32(1779033703);
-    sha_h[1] = wrap32(3144134277);
-    sha_h[2] = wrap32(1013904242);
-    sha_h[3] = wrap32(2773480762);
-    sha_h[4] = wrap32(1359893119);
-    sha_h[5] = wrap32(2600822924);
-    sha_h[6] = wrap32(528734635);
-    sha_h[7] = wrap32(1541459225);
+// SHA-256 of image[start..start+len] into chk_digest[0..32].
+ਕੰਮ chk_sha256(start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) {
+    chk_sha_h[0] = chk_wrap32(1779033703);
+    chk_sha_h[1] = chk_wrap32(3144134277);
+    chk_sha_h[2] = chk_wrap32(1013904242);
+    chk_sha_h[3] = chk_wrap32(2773480762);
+    chk_sha_h[4] = chk_wrap32(1359893119);
+    chk_sha_h[5] = chk_wrap32(2600822924);
+    chk_sha_h[6] = chk_wrap32(528734635);
+    chk_sha_h[7] = chk_wrap32(1541459225);
     ਰੱਖ padded = ((len + 9 + 63) / 64) * 64;
     ਬਦਲ block = 0;
     ਜਦਤੱਕ block < padded {
@@ -222,40 +222,40 @@
         ਜਦਤੱਕ t < 16 {
             ਰੱਖ at = block + t * 4;
             ਰੱਖ word: ਕੁਦਰਤੀ੬੪ =
-                (msg_byte(start, len, padded, at) << 24)
-                | (msg_byte(start, len, padded, at + 1) << 16)
-                | (msg_byte(start, len, padded, at + 2) << 8)
-                | msg_byte(start, len, padded, at + 3);
-            sha_w[t] = wrap32(word);
+                (chk_msg_byte(start, len, padded, at) << 24)
+                | (chk_msg_byte(start, len, padded, at + 1) << 16)
+                | (chk_msg_byte(start, len, padded, at + 2) << 8)
+                | chk_msg_byte(start, len, padded, at + 3);
+            chk_sha_w[t] = chk_wrap32(word);
             t = t + 1;
         }
         ਜਦਤੱਕ t < 64 {
-            ਰੱਖ x = unwrap32(sha_w[t - 15]);
-            ਰੱਖ y = unwrap32(sha_w[t - 2]);
-            ਰੱਖ s0: ਕੁਦਰਤੀ੬੪ = rotr(x, 7) ^ rotr(x, 18) ^ (x >> 3);
-            ਰੱਖ s1: ਕੁਦਰਤੀ੬੪ = rotr(y, 17) ^ rotr(y, 19) ^ (y >> 10);
-            ਰੱਖ sum: ਕੁਦਰਤੀ੬੪ = (unwrap32(sha_w[t - 16]) + s0
-                + unwrap32(sha_w[t - 7]) + s1) & 4294967295;
-            sha_w[t] = wrap32(sum);
+            ਰੱਖ x = chk_unwrap32(chk_sha_w[t - 15]);
+            ਰੱਖ y = chk_unwrap32(chk_sha_w[t - 2]);
+            ਰੱਖ s0: ਕੁਦਰਤੀ੬੪ = chk_rotr(x, 7) ^ chk_rotr(x, 18) ^ (x >> 3);
+            ਰੱਖ s1: ਕੁਦਰਤੀ੬੪ = chk_rotr(y, 17) ^ chk_rotr(y, 19) ^ (y >> 10);
+            ਰੱਖ sum: ਕੁਦਰਤੀ੬੪ = (chk_unwrap32(chk_sha_w[t - 16]) + s0
+                + chk_unwrap32(chk_sha_w[t - 7]) + s1) & 4294967295;
+            chk_sha_w[t] = chk_wrap32(sum);
             t = t + 1;
         }
-        ਬਦਲ a: ਕੁਦਰਤੀ੬੪ = unwrap32(sha_h[0]);
-        ਬਦਲ b: ਕੁਦਰਤੀ੬੪ = unwrap32(sha_h[1]);
-        ਬਦਲ c: ਕੁਦਰਤੀ੬੪ = unwrap32(sha_h[2]);
-        ਬਦਲ d: ਕੁਦਰਤੀ੬੪ = unwrap32(sha_h[3]);
-        ਬਦਲ e: ਕੁਦਰਤੀ੬੪ = unwrap32(sha_h[4]);
-        ਬਦਲ f: ਕੁਦਰਤੀ੬੪ = unwrap32(sha_h[5]);
-        ਬਦਲ g: ਕੁਦਰਤੀ੬੪ = unwrap32(sha_h[6]);
-        ਬਦਲ h: ਕੁਦਰਤੀ੬੪ = unwrap32(sha_h[7]);
+        ਬਦਲ a: ਕੁਦਰਤੀ੬੪ = chk_unwrap32(chk_sha_h[0]);
+        ਬਦਲ b: ਕੁਦਰਤੀ੬੪ = chk_unwrap32(chk_sha_h[1]);
+        ਬਦਲ c: ਕੁਦਰਤੀ੬੪ = chk_unwrap32(chk_sha_h[2]);
+        ਬਦਲ d: ਕੁਦਰਤੀ੬੪ = chk_unwrap32(chk_sha_h[3]);
+        ਬਦਲ e: ਕੁਦਰਤੀ੬੪ = chk_unwrap32(chk_sha_h[4]);
+        ਬਦਲ f: ਕੁਦਰਤੀ੬੪ = chk_unwrap32(chk_sha_h[5]);
+        ਬਦਲ g: ਕੁਦਰਤੀ੬੪ = chk_unwrap32(chk_sha_h[6]);
+        ਬਦਲ h: ਕੁਦਰਤੀ੬੪ = chk_unwrap32(chk_sha_h[7]);
         t = 0;
         ਜਦਤੱਕ t < 64 {
             ਰੱਖ big_s1: ਕੁਦਰਤੀ੬੪ =
-                rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+                chk_rotr(e, 6) ^ chk_rotr(e, 11) ^ chk_rotr(e, 25);
             ਰੱਖ ch: ਕੁਦਰਤੀ੬੪ = (e & f) ^ ((~e & 4294967295) & g);
-            ਰੱਖ temp1: ਕੁਦਰਤੀ੬੪ = (h + big_s1 + ch + sha_k(t)
-                + unwrap32(sha_w[t])) & 4294967295;
+            ਰੱਖ temp1: ਕੁਦਰਤੀ੬੪ = (h + big_s1 + ch + chk_sha_k(t)
+                + chk_unwrap32(chk_sha_w[t])) & 4294967295;
             ਰੱਖ big_s0: ਕੁਦਰਤੀ੬੪ =
-                rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+                chk_rotr(a, 2) ^ chk_rotr(a, 13) ^ chk_rotr(a, 22);
             ਰੱਖ maj: ਕੁਦਰਤੀ੬੪ = (a & b) ^ (a & c) ^ (b & c);
             ਰੱਖ temp2: ਕੁਦਰਤੀ੬੪ = (big_s0 + maj) & 4294967295;
             h = g;
@@ -268,23 +268,23 @@
             a = (temp1 + temp2) & 4294967295;
             t = t + 1;
         }
-        sha_h[0] = wrap32(unwrap32(sha_h[0]) + a);
-        sha_h[1] = wrap32(unwrap32(sha_h[1]) + b);
-        sha_h[2] = wrap32(unwrap32(sha_h[2]) + c);
-        sha_h[3] = wrap32(unwrap32(sha_h[3]) + d);
-        sha_h[4] = wrap32(unwrap32(sha_h[4]) + e);
-        sha_h[5] = wrap32(unwrap32(sha_h[5]) + f);
-        sha_h[6] = wrap32(unwrap32(sha_h[6]) + g);
-        sha_h[7] = wrap32(unwrap32(sha_h[7]) + h);
+        chk_sha_h[0] = chk_wrap32(chk_unwrap32(chk_sha_h[0]) + a);
+        chk_sha_h[1] = chk_wrap32(chk_unwrap32(chk_sha_h[1]) + b);
+        chk_sha_h[2] = chk_wrap32(chk_unwrap32(chk_sha_h[2]) + c);
+        chk_sha_h[3] = chk_wrap32(chk_unwrap32(chk_sha_h[3]) + d);
+        chk_sha_h[4] = chk_wrap32(chk_unwrap32(chk_sha_h[4]) + e);
+        chk_sha_h[5] = chk_wrap32(chk_unwrap32(chk_sha_h[5]) + f);
+        chk_sha_h[6] = chk_wrap32(chk_unwrap32(chk_sha_h[6]) + g);
+        chk_sha_h[7] = chk_wrap32(chk_unwrap32(chk_sha_h[7]) + h);
         block = block + 64;
     }
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 8 {
-        ਰੱਖ w = unwrap32(sha_h[i]);
-        digest[i * 4] = small((w >> 24) & 255);
-        digest[i * 4 + 1] = small((w >> 16) & 255);
-        digest[i * 4 + 2] = small((w >> 8) & 255);
-        digest[i * 4 + 3] = small(w & 255);
+        ਰੱਖ w = chk_unwrap32(chk_sha_h[i]);
+        chk_digest[i * 4] = chk_small((w >> 24) & 255);
+        chk_digest[i * 4 + 1] = chk_small((w >> 16) & 255);
+        chk_digest[i * 4 + 2] = chk_small((w >> 8) & 255);
+        chk_digest[i * 4 + 3] = chk_small(w & 255);
         i = i + 1;
     }
 }
@@ -293,17 +293,17 @@
 // Returns 0 when every invariant holds, else the failed check id.
 // Page-hash mismatch is 40 (the tamper case must produce exactly
 // that: structure intact, hash broken).
-ਕੰਮ check_image(platform: ਪੂਰਨ੩੨, minos: ਪੂਰਨ੩੨,
+ਕੰਮ chk_check_image(platform: ਪੂਰਨ੩੨, minos: ਪੂਰਨ੩੨,
         sdk: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਰੱਖ size = ਮੈਕਓ::image_size();
     ਜੇ size <= 16384 { ਵਾਪਸ 1; }
-    ਜੇ le32(0) != 4277009103 { ਵਾਪਸ 2; }   // MH_MAGIC_64
-    ਜੇ le32(4) != 16777228 { ਵਾਪਸ 3; }     // CPU_TYPE_ARM64
-    ਜੇ le32(12) != 2 { ਵਾਪਸ 4; }           // MH_EXECUTE
+    ਜੇ chk_le32(0) != 4277009103 { ਵਾਪਸ 2; }   // MH_MAGIC_64
+    ਜੇ chk_le32(4) != 16777228 { ਵਾਪਸ 3; }     // CPU_TYPE_ARM64
+    ਜੇ chk_le32(12) != 2 { ਵਾਪਸ 4; }           // MH_EXECUTE
     // NOUNDEFS|DYLDLINK|TWOLEVEL|PIE
-    ਜੇ le32(24) != 2097285 { ਵਾਪਸ 5; }
-    ਰੱਖ ncmds = small(le32(16));
-    ਰੱਖ sizeofcmds = small(le32(20));
+    ਜੇ chk_le32(24) != 2097285 { ਵਾਪਸ 5; }
+    ਰੱਖ ncmds = chk_small(chk_le32(16));
+    ਰੱਖ sizeofcmds = chk_small(chk_le32(20));
     ਬਦਲ off = 32;
     ਬਦਲ seen_pagezero = 0;
     ਬਦਲ seen_text = 0;
@@ -323,39 +323,39 @@
     ਬਦਲ sig_size = -1;
     ਬਦਲ n = 0;
     ਜਦਤੱਕ n < ncmds {
-        ਰੱਖ cmd = le32(off);
-        ਰੱਖ cmdsize = small(le32(off + 4));
+        ਰੱਖ cmd = chk_le32(off);
+        ਰੱਖ cmdsize = chk_small(chk_le32(off + 4));
         ਜੇ cmdsize < 8 { ਵਾਪਸ 6; }
         ਜੇ cmd == 25 {                     // LC_SEGMENT_64
-            ਰੱਖ vmaddr = le64(off + 24);
-            ਰੱਖ vmsize = le64(off + 32);
-            ਰੱਖ fileoff = le64(off + 40);
-            ਰੱਖ filesize = le64(off + 48);
-            ਰੱਖ maxprot = le32(off + 56);
-            ਰੱਖ initprot = le32(off + 60);
-            ਰੱਖ nsects = le32(off + 64);
-            exp_pagezero();
-            ਜੇ exp_eq(off + 8, 16, 0) {
+            ਰੱਖ vmaddr = chk_le64(off + 24);
+            ਰੱਖ vmsize = chk_le64(off + 32);
+            ਰੱਖ fileoff = chk_le64(off + 40);
+            ਰੱਖ filesize = chk_le64(off + 48);
+            ਰੱਖ maxprot = chk_le32(off + 56);
+            ਰੱਖ initprot = chk_le32(off + 60);
+            ਰੱਖ nsects = chk_le32(off + 64);
+            chk_exp_pagezero();
+            ਜੇ chk_exp_eq(off + 8, 16, 0) {
                 ਜੇ vmaddr != 0 || vmsize != 4294967296 {
                     ਵਾਪਸ 7;
                 }
                 seen_pagezero = 1;
             } ਨਹੀਂਤਾਂ {
-                exp_text();
-                ਜੇ exp_eq(off + 8, 16, 0) {
+                chk_exp_text();
+                ਜੇ chk_exp_eq(off + 8, 16, 0) {
                     ਜੇ vmaddr != 4294967296 { ਵਾਪਸ 8; }
                     ਜੇ maxprot != 5 || initprot != 5
                             || nsects != 1 { ਵਾਪਸ 9; }
-                    text_vmsize = small(vmsize);
-                    text_filesize = small(filesize);
+                    text_vmsize = chk_small(vmsize);
+                    text_filesize = chk_small(filesize);
                     seen_text = 1;
                 } ਨਹੀਂਤਾਂ {
-                    exp_linkedit();
-                    ਜੇ !exp_eq(off + 8, 16, 0) { ਵਾਪਸ 10; }
+                    chk_exp_linkedit();
+                    ਜੇ !chk_exp_eq(off + 8, 16, 0) { ਵਾਪਸ 10; }
                     ਜੇ maxprot != 1 || initprot != 1
                             || nsects != 0 { ਵਾਪਸ 11; }
-                    linkedit_fileoff = small(fileoff);
-                    linkedit_filesize = small(filesize);
+                    linkedit_fileoff = chk_small(fileoff);
+                    linkedit_filesize = chk_small(filesize);
                     seen_linkedit = 1;
                 }
             }
@@ -364,35 +364,35 @@
             ਰੱਖ want_platform: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(platform);
             ਰੱਖ want_minos: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(minos);
             ਰੱਖ want_sdk: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(sdk);
-            ਜੇ le32(off + 8) != want_platform { ਵਾਪਸ 12; }
-            ਜੇ le32(off + 12) != want_minos { ਵਾਪਸ 13; }
-            ਜੇ le32(off + 16) != want_sdk { ਵਾਪਸ 14; }
+            ਜੇ chk_le32(off + 8) != want_platform { ਵਾਪਸ 12; }
+            ਜੇ chk_le32(off + 12) != want_minos { ਵਾਪਸ 13; }
+            ਜੇ chk_le32(off + 16) != want_sdk { ਵਾਪਸ 14; }
             seen_build = 1;
         }
         ਜੇ cmd == 2147483688 {             // LC_MAIN
-            entry = small(le64(off + 8));
-            ਜੇ le64(off + 16) != 0 { ਵਾਪਸ 15; }
+            entry = chk_small(chk_le64(off + 8));
+            ਜੇ chk_le64(off + 16) != 0 { ਵਾਪਸ 15; }
             seen_main = 1;
         }
         ਜੇ cmd == 14 {                     // LC_LOAD_DYLINKER
-            ਰੱਖ name_off = small(le32(off + 8));
-            exp_dyld();
-            ਜੇ !exp_eq(off + name_off, 13, 1) { ਵਾਪਸ 16; }
+            ਰੱਖ name_off = chk_small(chk_le32(off + 8));
+            chk_exp_dyld();
+            ਜੇ !chk_exp_eq(off + name_off, 13, 1) { ਵਾਪਸ 16; }
             seen_dyld = 1;
         }
         ਜੇ cmd == 12 {                     // LC_LOAD_DYLIB
-            ਰੱਖ name_off = small(le32(off + 8));
-            exp_libsystem();
-            ਜੇ !exp_eq(off + name_off, 26, 1) { ਵਾਪਸ 17; }
+            ਰੱਖ name_off = chk_small(chk_le32(off + 8));
+            chk_exp_libsystem();
+            ਜੇ !chk_exp_eq(off + name_off, 26, 1) { ਵਾਪਸ 17; }
             seen_libsystem = 1;
         }
         ਜੇ cmd == 38 {                     // LC_FUNCTION_STARTS
-            func_off = small(le32(off + 8));
-            func_size = small(le32(off + 12));
+            func_off = chk_small(chk_le32(off + 8));
+            func_size = chk_small(chk_le32(off + 12));
         }
         ਜੇ cmd == 29 {                     // LC_CODE_SIGNATURE
-            sig_off = small(le32(off + 8));
-            sig_size = small(le32(off + 12));
+            sig_off = chk_small(chk_le32(off + 8));
+            sig_size = chk_small(chk_le32(off + 12));
         }
         off = off + cmdsize;
         n = n + 1;
@@ -413,47 +413,47 @@
     ਬਦਲ value = 0;
     ਬਦਲ shift = 1;
     ਬਦਲ pos = func_off;
-    ਜਦਤੱਕ img_b(pos) >= 128 {
-        value = value + (img_b(pos) - 128) * shift;
+    ਜਦਤੱਕ chk_img_b(pos) >= 128 {
+        value = value + (chk_img_b(pos) - 128) * shift;
         shift = shift * 128;
         pos = pos + 1;
     }
-    value = value + img_b(pos) * shift;
+    value = value + chk_img_b(pos) * shift;
     ਜੇ value != entry { ਵਾਪਸ 27; }
-    ਜੇ img_b(pos + 1) != 0 { ਵਾਪਸ 28; }
+    ਜੇ chk_img_b(pos + 1) != 0 { ਵਾਪਸ 28; }
     ਜੇ func_size != pos + 2 - func_off { ਵਾਪਸ 29; }
     // Ad-hoc code signature: SuperBlob -> CodeDirectory.
     ਜੇ sig_off < 0 || sig_off % 16 != 0 { ਵਾਪਸ 30; }
     ਜੇ sig_off + sig_size != size { ਵਾਪਸ 31; }
-    ਜੇ be32(sig_off) != 4208857280 { ਵਾਪਸ 32; }
-    ਜੇ small(be32(sig_off + 4)) != sig_size { ਵਾਪਸ 33; }
-    ਜੇ be32(sig_off + 8) != 1 { ਵਾਪਸ 34; }
-    ਜੇ be32(sig_off + 12) != 0 { ਵਾਪਸ 35; }  // CSSLOT_CODEDIRECTORY
-    ਰੱਖ cd = sig_off + small(be32(sig_off + 16));
-    ਜੇ be32(cd) != 4208857090 { ਵਾਪਸ 36; }
-    ਜੇ be32(cd + 8) != 132096 { ਵਾਪਸ 37; }   // version 0x20400
-    ਜੇ be32(cd + 12) != 2 { ਵਾਪਸ 38; }       // CS_ADHOC
-    ਰੱਖ hash_off = small(be32(cd + 16));
-    ਰੱਖ ident_off = small(be32(cd + 20));
-    ਜੇ be32(cd + 24) != 0 { ਵਾਪਸ 39; }       // nSpecialSlots
-    ਰੱਖ n_code = small(be32(cd + 28));
-    ਰੱਖ code_limit = small(be32(cd + 32));
+    ਜੇ chk_be32(sig_off) != 4208857280 { ਵਾਪਸ 32; }
+    ਜੇ chk_small(chk_be32(sig_off + 4)) != sig_size { ਵਾਪਸ 33; }
+    ਜੇ chk_be32(sig_off + 8) != 1 { ਵਾਪਸ 34; }
+    ਜੇ chk_be32(sig_off + 12) != 0 { ਵਾਪਸ 35; }  // CSSLOT_CODEDIRECTORY
+    ਰੱਖ cd = sig_off + chk_small(chk_be32(sig_off + 16));
+    ਜੇ chk_be32(cd) != 4208857090 { ਵਾਪਸ 36; }
+    ਜੇ chk_be32(cd + 8) != 132096 { ਵਾਪਸ 37; }   // version 0x20400
+    ਜੇ chk_be32(cd + 12) != 2 { ਵਾਪਸ 38; }       // CS_ADHOC
+    ਰੱਖ hash_off = chk_small(chk_be32(cd + 16));
+    ਰੱਖ ident_off = chk_small(chk_be32(cd + 20));
+    ਜੇ chk_be32(cd + 24) != 0 { ਵਾਪਸ 39; }       // nSpecialSlots
+    ਰੱਖ n_code = chk_small(chk_be32(cd + 28));
+    ਰੱਖ code_limit = chk_small(chk_be32(cd + 32));
     ਜੇ code_limit != sig_off { ਵਾਪਸ 41; }
-    ਜੇ img_b(cd + 36) != 32 { ਵਾਪਸ 42; }     // hashSize
-    ਜੇ img_b(cd + 37) != 2 { ਵਾਪਸ 43; }      // hashType SHA-256
-    ਜੇ img_b(cd + 39) != 14 { ਵਾਪਸ 44; }     // pageSize 2^14
-    exp_ident();
-    ਜੇ !exp_eq(cd + ident_off, 12, 1) { ਵਾਪਸ 45; }
+    ਜੇ chk_img_b(cd + 36) != 32 { ਵਾਪਸ 42; }     // hashSize
+    ਜੇ chk_img_b(cd + 37) != 2 { ਵਾਪਸ 43; }      // hashType SHA-256
+    ਜੇ chk_img_b(cd + 39) != 14 { ਵਾਪਸ 44; }     // pageSize 2^14
+    chk_exp_ident();
+    ਜੇ !chk_exp_eq(cd + ident_off, 12, 1) { ਵਾਪਸ 45; }
     ਜੇ n_code != (code_limit + 16383) / 16384 { ਵਾਪਸ 46; }
     ਬਦਲ page = 0;
     ਜਦਤੱਕ page < n_code {
         ਰੱਖ start = page * 16384;
         ਬਦਲ len = code_limit - start;
         ਜੇ len > 16384 { len = 16384; }
-        sha256(start, len);
+        chk_sha256(start, len);
         ਬਦਲ i = 0;
         ਜਦਤੱਕ i < 32 {
-            ਜੇ digest[i] != img_b(cd + hash_off + page * 32 + i) {
+            ਜੇ chk_digest[i] != chk_img_b(cd + hash_off + page * 32 + i) {
                 ਵਾਪਸ 40;
             }
             i = i + 1;
@@ -464,25 +464,25 @@
 }
 
 ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
-    tamper_at[0] = -1;
+    chk_tamper_at[0] = -1;
     ਜੇ ਆਰਮ੬੪::build_sample() != 98 { ਵਾਪਸ 50; }
     ਰੱਖ main_at = ਆਰਮ੬੪::sample_main_offset();
     // Case 1: macOS arm64.
     ਰੱਖ macos_size = ਮੈਕਓ::build(ਮੈਕਓ::platform_macos(), main_at,
         ਮੈਕਓ::version(11, 0, 0), ਮੈਕਓ::version(14, 0, 0));
     ਜੇ macos_size <= 16384 { ਵਾਪਸ 51; }
-    ਰੱਖ macos_rc = check_image(1, 11 * 65536, 14 * 65536);
+    ਰੱਖ macos_rc = chk_check_image(1, 11 * 65536, 14 * 65536);
     ਜੇ macos_rc != 0 { ਵਾਪਸ macos_rc; }
     // Case 3 (run before iOS rebuild): tamper breaks the page hash.
-    tamper_at[0] = 16384;
-    ਰੱਖ tamper_rc = check_image(1, 11 * 65536, 14 * 65536);
-    tamper_at[0] = -1;
+    chk_tamper_at[0] = 16384;
+    ਰੱਖ tamper_rc = chk_check_image(1, 11 * 65536, 14 * 65536);
+    chk_tamper_at[0] = -1;
     ਜੇ tamper_rc != 40 { ਵਾਪਸ 52; }
     // Case 2: iOS arm64.
     ਰੱਖ ios_size = ਮੈਕਓ::build(ਮੈਕਓ::platform_ios(), main_at,
         ਮੈਕਓ::version(14, 0, 0), ਮੈਕਓ::version(17, 0, 0));
     ਜੇ ios_size != macos_size { ਵਾਪਸ 53; }
-    ਰੱਖ ios_rc = check_image(2, 14 * 65536, 17 * 65536);
+    ਰੱਖ ios_rc = chk_check_image(2, 14 * 65536, 17 * 65536);
     ਜੇ ios_rc != 0 { ਵਾਪਸ 100 + ios_rc; }
     ਵਾਪਸ 0;
 }
