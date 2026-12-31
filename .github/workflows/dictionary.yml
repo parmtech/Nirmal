@@ -47,6 +47,38 @@ jobs:
           print("::notice title=Dictionary v0.4 bilingual::" + json.dumps(bilingual, ensure_ascii=False, sort_keys=True))
           print("::notice title=SQLite snapshot::" + json.dumps(snapshot, sort_keys=True))
           PY
+      - name: Nirmal dictionary parity (100% slice C)
+        run: |
+          set -euo pipefail
+          manifest=compiler/selfhost/seed-manifest.txt
+          get() { sed -n "s/^$1=//p" "$manifest"; }
+          mkdir -p seed
+          curl --proto '=https' --proto-redir '=https' -fsSL "$(get asset_url)" -o seed/kit.tar.gz
+          echo "$(get asset_sha256)  seed/kit.tar.gz" | sha256sum -c -
+          tar -xzf seed/kit.tar.gz -C seed
+          sh compiler/selfhost/rebuild-native-driver.sh "$PWD/seed" "$PWD/kit"
+          N="$PWD/kit/nirmal-self"
+          "$N" build dictionary/sha256_stream_test.nirmal dictionary/sha256_stream.nirmal --single-core -o results/sha256-stream-test
+          rc=0
+          results/sha256-stream-test || rc=$?
+          test "$rc" = 42
+          "$N" build dictionary/npud.nirmal dictionary/sha256_stream.nirmal --single-core -o results/npud-nirmal
+          A="dictionary/seed.tsv dictionary/seed_pa_glosses.tsv dictionary/sources.json"
+          results/npud-nirmal $A summary > results/nirmal-summary.json
+          diff -u results/dictionary-summary.json results/nirmal-summary.json
+          results/npud-nirmal $A export-jsonl > results/nirmal-dictionary.jsonl
+          diff -u results/dictionary.jsonl results/nirmal-dictionary.jsonl
+          for q in 'ਕੱਲ੍ਹ' 'KHOLHNA' 'کھولھنا' 'ਦੇ' 'unlisted-filename.txt'; do
+            python3 dictionary/npud.py lookup "$q" > results/py-lookup.json
+            results/npud-nirmal $A lookup "$q" > results/ni-lookup.json
+            diff -u results/py-lookup.json results/ni-lookup.json
+          done
+          cp dictionary/seed.tsv results/seed-mutated.tsv
+          printf '\n' >> results/seed-mutated.tsv
+          rc=0
+          results/npud-nirmal results/seed-mutated.tsv dictionary/seed_pa_glosses.tsv dictionary/sources.json summary > results/mutated.out || rc=$?
+          test "$rc" = 1
+          test ! -s results/mutated.out
       - name: Preserve dictionary and lexical gap evidence
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

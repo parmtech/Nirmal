@@ -188,3 +188,19 @@ library depends on the image's ARM translation, reported
 as-is if absent. Real-phone install/launch/tap remains
 the owner gate; host lifecycle and CI emulator evidence
 are not phone evidence.
+
+## Update (100% slice C, base 6e4d6da): verify driver + sha256
+
+`mobile/android/apk_verify_driver.nirmal` is the hosted
+verify command over `apk_verify.nirmal`, now including the
+sha256 report line (own streaming SHA-256 in
+`dictionary/sha256_stream.nirmal`, FIPS vectors + 1M-byte
+stream acceptance exit 42). Its report is byte-identical to
+`apk_pack.py verify` on the Nirmal-built sample APK;
+mutated lib byte and truncation fail in both verifiers
+(exit 1). `apk_verify.nirmal` distinguishes v1 (META-INF)
+from v2 signing-block presence. Full remaining-impurity
+ledger: `dictionary/NIRMAL_CONVERSION.md`. `apk_pack.py`
+still stays: binary-file CLI awaits hosted binary IO;
+signing remains SDK apksigner + owner keystore, exact
+boundary, never done or hidden here.

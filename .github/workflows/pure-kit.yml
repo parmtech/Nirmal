@@ -185,6 +185,29 @@ jobs:
           rc=0
           results/android-verify-test || rc=$?
           test "$rc" = 42
+          # Nirmal verify driver report parity vs apk_pack.py
+          # verify, including the sha256 line (100% slice C).
+          "$N" build mobile/android/apk_verify_driver.nirmal mobile/android/apk_verify.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal dictionary/sha256_stream.nirmal --single-core -o results/apk-verify-driver
+          xxd -p -c 0 results/nirmal-built.apk > results/nirmal-built.apk.hex
+          results/apk-verify-driver results/nirmal-built.apk.hex > results/nirmal-verify.txt
+          python3 mobile/android/apk_pack.py verify --apk results/nirmal-built.apk > results/python-verify.txt
+          diff -u results/python-verify.txt results/nirmal-verify.txt
+          # Mutated lib byte: both verifiers must fail.
+          python3 -B - <<'PYEOF'
+          import pathlib
+          data = bytearray(pathlib.Path("results/nirmal-built.apk").read_bytes())
+          data[16484] ^= 0xFF
+          pathlib.Path("results/mutated.apk").write_bytes(data)
+          pathlib.Path("results/mutated.apk.hex").write_text(data.hex())
+          PYEOF
+          rc=0
+          results/apk-verify-driver results/mutated.apk.hex > results/nirmal-verify-mut.txt || rc=$?
+          test "$rc" = 1
+          grep -Fx 'VERIFY_FAIL' results/nirmal-verify-mut.txt
+          rc=0
+          python3 mobile/android/apk_pack.py verify --apk results/mutated.apk > results/python-verify-mut.txt || rc=$?
+          test "$rc" = 1
+          grep -Fx 'VERIFY_FAIL' results/python-verify-mut.txt
           # Host lifecycle only -- NOT an emulator/device run
           # (no /dev/kvm/adb on this runner class either):
           # 64 taps, Home, Back, restart, persisted count.

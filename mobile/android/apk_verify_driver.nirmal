@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: Apache-2.0
+// Hosted APK verify command in Nirmal (NIR-CODE-04, 100%
+// slice C): the apk_pack.py verify report over
+// apk_verify.nirmal, including the sha256 line Python had
+// and Nirmal lacked (dictionary/sha256_stream.nirmal).
+// APK bytes arrive as a hex text file because hosted
+// whole-file IO is UTF-8 text, not binary -- the same stated
+// boundary as apk_driver.nirmal. Signing stays external:
+// SDK apksigner + owner keystore, reported, never done here.
+//
+// Usage: apk_verify_driver APK_HEX_FILE
+// Exit 0 VERIFY_OK, 1 VERIFY_FAIL, 2 usage, 3 unreadable or
+// invalid hex. Report lines mirror apk_pack.verify_apk:
+// sha256/entries/signed/per-lib/manifest lines are identical
+// for a well-formed APK; failure detail is the documented
+// error bitmask instead of Python's per-error strings.
+ਮੋਡੀਊਲ ਏਪੀਕੇਜਾਂਚਡਰਾਈਵਰ;
+ਵਰਤ ਏਪੀਕੇਜਾਂਚ;
+ਵਰਤ ਸ਼ਾ੨੫੬;
+
+ਕੰਮ num(n: ਪੂਰਨ੩੨) {
+    ਜੇ n < 0 { ਲਿਖੋ("-"); num(0 - n); ਵਾਪਸ; }
+    ਜੇ n >= 10 { num(n / 10); }
+    ਰੱਖ d = "0123456789";
+    ਲਿਖੋ(ਟੁਕੜਾ(d, n % 10, 1));
+}
+ਕੰਮ hex_val(b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ b >= 48 && b <= 57 { ਵਾਪਸ b - 48; }
+    ਜੇ b >= 97 && b <= 102 { ਵਾਪਸ b - 87; }
+    ਜੇ b >= 65 && b <= 70 { ਵਾਪਸ b - 55; }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ entry_name(e: ਪੂਰਨ੩੨) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਏਪੀਕੇਜਾਂਚ::entry_name_len(e) {
+        ਰੱਖ b = ਏਪੀਕੇਜਾਂਚ::entry_name_byte(e, i);
+        // Names in our APKs are printable ASCII; emit raw.
+        ਰੱਖ one = " ";
+        ਜੇ b >= 32 && b <= 126 {
+            // Build the character from a template slice.
+            ਲਿਖੋ(char_of(b));
+        } ਨਹੀਂਤਾਂ { ਲਿਖੋ("?"); }
+        i = i + 1;
+    }
+}
+ਕੰਮ char_of(b: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਰੱਖ table = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+    ਵਾਪਸ ਟੁਕੜਾ(table, b - 32, 1);
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 2 { ਵਾਪਸ 2; }
+    ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(1));
+    ਜੇ ਲੰਬਾਈ(s) == 0 { ਵਾਪਸ 3; }
+    ਏਪੀਕੇਜਾਂਚ::input_clear();
+    ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
+    ਬਦਲ hi = -1;
+    ਬਦਲ bytes = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ b == 10 || b == 13 || b == 32 || b == 9 {
+            // skip whitespace
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ v = hex_val(b);
+            ਜੇ v < 0 { ਵਾਪਸ 3; }
+            ਜੇ hi < 0 { hi = v; }
+            ਨਹੀਂਤਾਂ {
+                ਰੱਖ byte = hi * 16 + v;
+                ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_put(byte) { ਵਾਪਸ 3; }
+                ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(byte) { ਵਾਪਸ 3; }
+                bytes = bytes + 1;
+                hi = -1;
+            }
+        }
+        i = i + 1;
+    }
+    ਜੇ hi >= 0 || bytes == 0 { ਵਾਪਸ 3; }
+    ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਮੁਕੰਮਲ() { ਵਾਪਸ 3; }
+    ਲਿਖੋ("sha256=");
+    i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਲਿਖੋ(ਸ਼ਾ੨੫੬::ਸ਼ਾਹੈਕਸਅੰਕ(i));
+        i = i + 1;
+    }
+    ਲਿਖੋ(" bytes=");
+    num(bytes);
+    ਲਿਖੋ("\n");
+    ਰੱਖ bits = ਏਪੀਕੇਜਾਂਚ::verify();
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::entry_count() > 0 {
+        ਲਿਖੋ("entries=[");
+        ਬਦਲ e = 0;
+        ਜਦਤੱਕ e < ਏਪੀਕੇਜਾਂਚ::entry_count() {
+            ਜੇ e > 0 { ਲਿਖੋ(", "); }
+            ਲਿਖੋ("'");
+            entry_name(e);
+            ਲਿਖੋ("'");
+            e = e + 1;
+        }
+        ਲਿਖੋ("]\n");
+    }
+    ਰੱਖ kind = ਏਪੀਕੇਜਾਂਚ::verify_signed_kind();
+    ਜੇ kind == 2 { ਲਿਖੋ("signed=v2\n"); }
+    ਨਹੀਂਤਾਂ ਜੇ kind == 1 { ਲਿਖੋ("signed=v1\n"); }
+    ਨਹੀਂਤਾਂ {
+        ਲਿਖੋ("UNSIGNED: needs SDK apksigner + owner keystore (separate step, blocker for install)\n");
+    }
+    ਬਦਲ e = 0;
+    ਜਦਤੱਕ e < ਏਪੀਕੇਜਾਂਚ::entry_count() {
+        ਜੇ ਏਪੀਕੇਜਾਂਚ::entry_kind(e) == 1 {
+            entry_name(e);
+            ਲਿਖੋ(" data_offset=");
+            num(ਏਪੀਕੇਜਾਂਚ::entry_data_offset(e));
+            ਲਿਖੋ(" aligned16384=");
+            ਜੇ ਏਪੀਕੇਜਾਂਚ::entry_data_offset(e) % 16384 == 0 {
+                ਲਿਖੋ("True");
+            } ਨਹੀਂਤਾਂ { ਲਿਖੋ("False"); }
+            ਲਿਖੋ(" stored=");
+            ਜੇ ਏਪੀਕੇਜਾਂਚ::entry_method(e) == 0 {
+                ਲਿਖੋ("True");
+            } ਨਹੀਂਤਾਂ { ਲਿਖੋ("False"); }
+            ਲਿਖੋ("\n");
+            ਜੇ ਏਪੀਕੇਜਾਂਚ::entry_so_machine(e) >= 0 {
+                entry_name(e);
+                ਲਿਖੋ(" so_e_machine=");
+                num(ਏਪੀਕੇਜਾਂਚ::entry_so_machine(e));
+                ਲਿਖੋ(" (183=AArch64)\n");
+            }
+        }
+        e = e + 1;
+    }
+    ਰੱਖ man = ਏਪੀਕੇਜਾਂਚ::manifest_entry();
+    ਜੇ man >= 0 {
+        ਲਿਖੋ("manifest_axml_ok=");
+        ਜੇ bits & 896 == 0 { ਲਿਖੋ("True"); }
+        ਨਹੀਂਤਾਂ { ਲਿਖੋ("False"); }
+        ਲਿਖੋ(" lib_name_packaged=");
+        ਜੇ bits & 128 == 0 { ਲਿਖੋ("True"); }
+        ਨਹੀਂਤਾਂ { ਲਿਖੋ("False"); }
+        ਲਿਖੋ(" bytes=");
+        num(ਏਪੀਕੇਜਾਂਚ::entry_usize(man));
+        ਲਿਖੋ("\n");
+    }
+    ਜੇ bits == 0 {
+        ਲਿਖੋ("VERIFY_OK\n");
+        ਵਾਪਸ 0;
+    }
+    ਲਿਖੋ("FAIL: error_bits=");
+    num(bits);
+    ਲਿਖੋ("\nVERIFY_FAIL\n");
+    ਵਾਪਸ 1;
+}
