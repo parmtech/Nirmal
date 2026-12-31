@@ -20,6 +20,9 @@
     ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਮੈਨੀਫੈਸਟਜਾਂਚ("version=2\n", seed) != 4 {
         ਵਾਪਸ 6;
     }
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਮੈਨੀਫੈਸਟਜਾਂਚ("version=1\nversion=1\nsurprise=1\n", seed) != 4 {
+        ਵਾਪਸ 30;
+    }
     ਰੱਖ badcount = "version=1\nlibrary_expected=51\n";
     ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਮੈਨੀਫੈਸਟਜਾਂਚ(badcount, seed) != 4 {
         ਵਾਪਸ 7;
