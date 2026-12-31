@@ -41,11 +41,11 @@ and never to be pinned as the current seed:
    Any mismatch stops the release; investigate, do not publish.
 4. Run the full gate locally against the candidate seed:
    `sh compiler/selfhost/pure-kit-ci.sh <gen2> <results>` —
-   bootstrap byte-identical, library **51/51** exit 42,
+   bootstrap byte-identical, library **56/56** exit 42,
    seed-vs-gen2 differential mismatch = 0, gen2 output
    deterministic, no Rust/C/Python/Clang invoked. If library is
-   not 51/51, the seed may still be published for CI to report
-   honestly, but deletion stays blocked until 51/51 is green.
+   not 56/56, the seed may still be published for CI to report
+   honestly, but deletion stays blocked until 56/56 is green.
 5. Package deterministically (source commit time as mtime):
    `tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@<commit-unix-time> -cf - nirmal-self nirmal-emitter nirmal-native nirmal-link | gzip -n > nirmal-seed-<short>-linux-x86_64.tar.gz`
 6. Digest everything: `sha256sum` the tarball and each executable
@@ -95,7 +95,7 @@ Manifest gate → HTTPS download → tarball + per-file SHA-256 →
 exactly-four-files check → `compiler/selfhost/pure-kit-ci.sh`:
 poisoned clang/cc/gcc/cargo/rustc/python/python3/ld, static audit
 of rebuild scripts, gen1 = gen2 byte-identical bootstrap, library
-exactly 51 tests all exit 42, seed-vs-gen2 differential over
+exactly 56 tests all exit 42, seed-vs-gen2 differential over
 `compiler/tests/fixtures/*.nirmal` + `pure_kit_test.nirmal`
 (both-reject = match, exit/stdout compared, gen2 determinism
 byte-compared). No skip flag, no fallback toolchain, no

@@ -232,7 +232,10 @@ jobs:
                     package="au.parmtech.nirmal.mobile", label="Nirmal Muse",
                     lib_name="nirmal_shell", version_code=2, version_name="0.2.0",
                     extra_libs=[("nirmal_mobile", (out / "libnirmal_mobile.so").read_bytes())])
-          verify_apk(apk)
+          ok, report = verify_apk(apk)
+          print("\n".join(report))
+          if not ok:
+              raise SystemExit(1)
           PYAPK
           sha256sum "$out/Nirmal-Muse-unsigned.apk"
       - name: Retain unsigned ARM64 sample for device checks
