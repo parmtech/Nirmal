@@ -16,6 +16,7 @@ on:
       - 'tools/dx/**'
       - 'compiler/tests/fixtures/**'
       - 'compiler/tests/pure_kit_test.nirmal'
+      - 'compiler/tests/emitter_depth_case.nirmal'
       - 'kernel/**'
       - 'mobile/**'
       - 'samples/**'
@@ -28,6 +29,7 @@ on:
       - 'compiler/native/**'
       - 'compiler/cross/**'
       - 'tools/dx/**'
+      - 'compiler/tests/emitter_depth_case.nirmal'
       - 'kernel/**'
       - 'mobile/**'
       - 'samples/**'
@@ -301,6 +303,25 @@ jobs:
           path: ${{ runner.temp }}/Nirmal-Muse-unsigned.apk
           if-no-files-found: error
           retention-days: 1
+      - name: Check the emitter expression depth boundary
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" build compiler/tests/emitter_depth_case.nirmal --single-core -o results/emitter-depth-case
+          for variant in valid boundary deep; do
+            results/emitter-depth-case "$variant" > "results/emitter-$variant.nirmal"
+            for action in check emit-ir; do
+              rc=0
+              timeout 15 "$N" "$action" "results/emitter-$variant.nirmal" > /dev/null 2> results/emitter-depth.err || rc=$?
+              if test "$variant" = valid; then
+                test "$rc" = 0
+              else
+                test "$rc" = 1
+                grep -F 'ਗ਼ਲਤੀ' results/emitter-depth.err
+                if grep -F 'exited unexpectedly' results/emitter-depth.err; then exit 1; fi
+              fi
+            done
+          done
       - name: Verify diagnostics against the frozen 82-case reference
         run: |
           set -euo pipefail

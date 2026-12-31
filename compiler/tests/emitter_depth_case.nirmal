@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: Apache-2.0
+// Emit nested expressions on each side of the emitter's depth limit.
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 2 { ਵਾਪਸ 2; }
+    ਰੱਖ variant = ਦਲੀਲ(1);
+    ਬਦਲ depth = 127;
+    ਜੇ variant == "boundary" { depth = 128; }
+    ਨਹੀਂਤਾਂ ਜੇ variant == "deep" { depth = 300; }
+    ਨਹੀਂਤਾਂ ਜੇ variant != "valid" { ਵਾਪਸ 2; }
+
+    ਲਿਖੋ("ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }\n");
+    ਲਿਖੋ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < depth {
+        ਲਿਖੋ("f(");
+        i = i + 1;
+    }
+    ਲਿਖੋ("42");
+    ਜਦਤੱਕ i > 0 {
+        ਲਿਖੋ(")");
+        i = i - 1;
+    }
+    ਲਿਖੋ("; }\n");
+    ਵਾਪਸ 0;
+}
