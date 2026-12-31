@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: Apache-2.0
+// NIR-OS-06 block persistence crash-recovery acceptance
+// (negative first): a data sector written without its commit
+// sector (interrupted write / power loss), a torn commit
+// sector and a corrupted active bank all recover the previous
+// committed generation on remount; both banks corrupt fails
+// closed; a blank disposable image mounts empty. The disk is
+// the in-model sector array here; kernel/qemu_enforce.s moves
+// the same sectors to a disposable QEMU IDE image and never
+// to a live disk. Exit 42 only if exact. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਬਲਾਕਜਰਨਲ;
+
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਲਾਕਜਰਨਲ::ਬਲਾਕਸਾਫ਼();
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਮਾਊਂਟ() != 0 { ਵਾਪਸ 1; }
+    ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਪੜ੍ਹੋਬਰਾਬਰ("") { ਵਾਪਸ 2; }
+    // Oversize and unmounted writes are refused.
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਲਿਖੋ(
+        "01234567890123456789012345678901234567890123456789012345678901234") {
+        ਵਾਪਸ 3;
+    }
+    ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਲਿਖੋ("GEN1-VALUE") { ਵਾਪਸ 4; }
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਪੀੜ੍ਹੀ() != 1 { ਵਾਪਸ 5; }
+    ਬਲਾਕਜਰਨਲ::ਬਲਾਕਬਿਜਲੀਬੰਦ();
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਮਾਊਂਟ() != 1 { ਵਾਪਸ 6; }
+    ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਪੜ੍ਹੋਬਰਾਬਰ("GEN1-VALUE") { ਵਾਪਸ 7; }
+    // Interrupted write: data sector only, no commit sector.
+    ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਅਧੂਰਾਲਿਖੋ("GEN2-VALUE") { ਵਾਪਸ 8; }
+    ਬਲਾਕਜਰਨਲ::ਬਲਾਕਬਿਜਲੀਬੰਦ();
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਮਾਊਂਟ() != 1 { ਵਾਪਸ 9; }
+    ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਪੜ੍ਹੋਬਰਾਬਰ("GEN1-VALUE") { ਵਾਪਸ 10; }
+    ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਅਧੂਰਾਹੈ() { ਵਾਪਸ 11; }
+    // Proper commit of the same generation now lands.
+    ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਲਿਖੋ("GEN2-VALUE") { ਵਾਪਸ 12; }
+    ਬਲਾਕਜਰਨਲ::ਬਲਾਕਬਿਜਲੀਬੰਦ();
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਮਾਊਂਟ() != 2 { ਵਾਪਸ 13; }
+    ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਪੜ੍ਹੋਬਰਾਬਰ("GEN2-VALUE") { ਵਾਪਸ 14; }
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਅਧੂਰਾਹੈ() { ਵਾਪਸ 15; }
+    // Torn commit: flip one commit-sector byte of the active
+    // bank; remount must fall back to generation 1.
+    ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਖਰਾਬਕਰੋ() { ਵਾਪਸ 16; }
+    ਬਲਾਕਜਰਨਲ::ਬਲਾਕਬਿਜਲੀਬੰਦ();
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਮਾਊਂਟ() != 1 { ਵਾਪਸ 17; }
+    ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਪੜ੍ਹੋਬਰਾਬਰ("GEN1-VALUE") { ਵਾਪਸ 18; }
+    ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਖਰਾਬਹੈ() { ਵਾਪਸ 44; }
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਅਧੂਰਾਹੈ() { ਵਾਪਸ 45; }
+    // Recommit generation 2, then corrupt BOTH banks: mount
+    // fails closed and exposes no payload.
+    ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਲਿਖੋ("GEN2-VALUE") { ਵਾਪਸ 19; }
+    ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਖਰਾਬਕਰੋ() { ਵਾਪਸ 20; }
+    ਬਲਾਕਜਰਨਲ::ਬਲਾਕਬਿਜਲੀਬੰਦ();
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਮਾਊਂਟ() != 1 { ਵਾਪਸ 21; }
+    ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਖਰਾਬਕਰੋ() { ਵਾਪਸ 22; }
+    ਬਲਾਕਜਰਨਲ::ਬਲਾਕਬਿਜਲੀਬੰਦ();
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਮਾਊਂਟ() != -1 { ਵਾਪਸ 23; }
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਪੜ੍ਹੋਬਰਾਬਰ("GEN1-VALUE") { ਵਾਪਸ 24; }
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਲਿਖੋ("GEN3") { ਵਾਪਸ 25; }
+    // Sector byte accessors are bounded (shim ATA contract):
+    // sectors 1..4 only, offsets 0..511, values 0..255.
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਬਾਈਟ(0, 0) != -1 { ਵਾਪਸ 26; }
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਬਾਈਟ(5, 0) != -1 { ਵਾਪਸ 27; }
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਬਾਈਟ(1, 512) != -1 { ਵਾਪਸ 28; }
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਬਾਈਟਲਗਾਓ(1, 0, 256) { ਵਾਪਸ 29; }
+    // Reformatting the disposable image mounts empty again.
+    ਬਲਾਕਜਰਨਲ::ਬਲਾਕਸਾਫ਼();
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਮਾਊਂਟ() != 0 { ਵਾਪਸ 30; }
+    ਵਾਪਸ 42;
+}
