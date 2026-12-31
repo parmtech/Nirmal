@@ -538,7 +538,16 @@ def verify_apk(path):
             ok = False
             lines.append("FAIL: AndroidManifest.xml missing")
         signed = any(n.startswith("META-INF/") for n in names)
-        lines.append("signed=v1" if signed else
+        # APK Signature Scheme v2 block ends with its magic
+        # immediately before the central directory. Presence
+        # is reported only; apksigner verifies cryptography.
+        eocd = data.rfind(b"PK\x05\x06")
+        cd_at = (struct.unpack_from("<I", data, eocd + 16)[0]
+                 if eocd >= 0 and eocd + 22 <= len(data) else 0)
+        v2 = (16 <= cd_at <= len(data)
+              and data[cd_at - 16:cd_at] == b"APK Sig Block 42")
+        lines.append("signed=v2" if v2 else
+                     "signed=v1" if signed else
                      "UNSIGNED: needs SDK apksigner + owner keystore "
                      "(separate step, blocker for install)")
         on_create = False

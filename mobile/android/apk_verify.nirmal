@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // APK verifier in Nirmal (NIR-CODE-04): parity with Python
-// apk_pack.verify_apk for stored-entry APKs (the layout
-// apk_build.nirmal produces), including the strengthened
+// apk_pack.verify_apk for stored and DEFLATEd entries (the
+// layout apk_build.nirmal produces: stored aligned libs,
+// DEFLATEd manifest; Python/aapt2 manifests inflate via
+// deflate.nirmal), including the strengthened
 // checks Python gained alongside this slice: local/central
 // header agreement (mutated local CRC or ZIP date fails),
 // AXML string-v_pool structure (mutated v_pool offset/length
@@ -14,11 +16,15 @@
 // never hidden and never a failure, exactly as Python.
 //
 // Stated divergences (apk_pack.py stays the fallback):
-// a DEFLATEd entry (Python build_apk deflates the manifest;
-// aapt2 too) returns bit 1024 unsupported instead of being
-// inflated -- no Nirmal INFLATE exists yet. Capacities fail
-// closed: APK 262144 bytes, 16 entries, 128-byte names,
-// 256 v_pool strings. No sha256 report line (Python only).
+// an entry with a compression method other than stored
+// (0) or DEFLATE (8) returns bit 1024 unsupported; a
+// DEFLATEd library is bit 16 (libs must be stored) and
+// its ELF checks are skipped. Capacities fail closed:
+// APK 262144 bytes, 16 entries, 128-byte names, 256
+// v_pool strings, inflated entry 16384 bytes. Signing is
+// reported for META-INF (v1) and the APK Signature Scheme
+// v2 block, never verified cryptographically here. No
+// sha256 report line (Python only).
 //
 // Error bits from verify(), 0 = VERIFY_OK:
 //    1 not a zip / no end-of-central-directory
@@ -34,10 +40,11 @@
 //      not packaged
 //  256 AXML string-v_pool structure invalid
 //  512 AXML chunk/attr/resource-map structure invalid
-// 1024 unsupported compression (DEFLATE; use Python)
+// 1024 unsupported compression method (not 0 or 8)
 // 2048 truncated / out of bounds / capacity exceeded
 ਮੋਡੀਊਲ ਏਪੀਕੇਜਾਂਚ;
 ਵਰਤ ਏਪੀਕੇਪੈਕ;
+ਵਰਤ ਡੀਫਲੇਟ;
 
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ v_buf: [ਪੂਰਨ੩੨; 262144];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ v_state: [ਪੂਰਨ੩੨; 4]; // len, signed, entries, manifest e
@@ -54,6 +61,10 @@
 // chunk at, size, count, strings_start, utf8, resmap at (-1)
 // resmap count rides in v_pool[5] companion below.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ v_res_count: [ਪੂਰਨ੩੨; 1];
+// Inflated manifest copy + AXML read source: v_axml[0]=0
+// reads v_buf at v_axml[1], =1 reads v_man at offset 0.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ v_man: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ v_axml: [ਪੂਰਨ੩੨; 2];
 
 ਜਨਤਕ ਕੰਮ input_clear() { v_state[0] = 0; v_state[1] = 0; v_state[2] = 0; }
 ਜਨਤਕ ਕੰਮ input_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ v_state[0]; }
@@ -192,12 +203,27 @@
 
 // ---- AXML manifest walk ----
 
+// AXML byte readers over the selected manifest source
+// (stored in v_buf, or inflated into v_man). Positions in
+// the walk below are relative to the manifest start.
+ਕੰਮ abyte(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ v_axml[0] == 1 { ਵਾਪਸ v_man[at]; }
+    ਵਾਪਸ v_buf[v_axml[1] + at];
+}
+ਕੰਮ a_rd16(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ abyte(at) + abyte(at + 1) * 256;
+}
+ਕੰਮ a_rd32(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(a_rd16(at))
+        + ਜਾਂਚਬਦਲੀ(a_rd16(at + 2)) * 65536;
+}
+
 // Pool string i decoded length in bytes (UTF-8) or code
 // units (UTF-16), -1 when structurally invalid. Also
 // validates length prefixes + terminator (Python parity).
 ਕੰਮ pool_str_at(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     // Returns data position, or -1. Length via pool_str_len.
-    ਰੱਖ soff: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(v_rd32(v_pool[0] + 28 + 4 * i));
+    ਰੱਖ soff: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(a_rd32(v_pool[0] + 28 + 4 * i));
     ਰੱਖ pos = v_pool[0] + v_pool[3] + soff;
     ਜੇ pos < v_pool[0] || pos >= v_pool[0] + v_pool[1] { ਵਾਪਸ -1; }
     ਵਾਪਸ pos;
@@ -208,40 +234,40 @@
     ਰੱਖ end = v_pool[0] + v_pool[1];
     ਜੇ v_pool[4] == 1 {
         ਬਦਲ p = pos;
-        ਬਦਲ chars = v_buf[p]; p = p + 1;
+        ਬਦਲ chars = abyte(p); p = p + 1;
         ਜੇ chars >= 128 {
             ਜੇ p >= end { ਵਾਪਸ -1; }
-            chars = (chars & 127) * 256 + v_buf[p]; p = p + 1;
+            chars = (chars & 127) * 256 + abyte(p); p = p + 1;
         }
         ਜੇ p >= end { ਵਾਪਸ -1; }
-        ਬਦਲ nbytes = v_buf[p]; p = p + 1;
+        ਬਦਲ nbytes = abyte(p); p = p + 1;
         ਜੇ nbytes >= 128 {
             ਜੇ p >= end { ਵਾਪਸ -1; }
-            nbytes = (nbytes & 127) * 256 + v_buf[p]; p = p + 1;
+            nbytes = (nbytes & 127) * 256 + abyte(p); p = p + 1;
         }
         ਜੇ p + nbytes >= end { ਵਾਪਸ -1; }
-        ਜੇ v_buf[p + nbytes] != 0 { ਵਾਪਸ -1; }
+        ਜੇ abyte(p + nbytes) != 0 { ਵਾਪਸ -1; }
         // Char count = non-continuation bytes (valid UTF-8
         // shape; overlong forms are Python's stricter check).
         ਬਦਲ seen = 0;
         ਬਦਲ j = 0;
         ਜਦਤੱਕ j < nbytes {
-            ਜੇ (v_buf[p + j] & 192) != 128 { seen = seen + 1; }
+            ਜੇ (abyte(p + j) & 192) != 128 { seen = seen + 1; }
             j = j + 1;
         }
         ਜੇ seen != chars { ਵਾਪਸ -1; }
         ਵਾਪਸ nbytes;
     }
     ਜੇ pos + 2 > end { ਵਾਪਸ -1; }
-    ਬਦਲ units = v_rd16(pos);
+    ਬਦਲ units = a_rd16(pos);
     ਬਦਲ p = pos + 2;
     ਜੇ units >= 32768 {
         ਜੇ p + 2 > end { ਵਾਪਸ -1; }
-        units = (units & 32767) * 65536 + v_rd16(p);
+        units = (units & 32767) * 65536 + a_rd16(p);
         p = p + 2;
     }
     ਜੇ units > 8192 || p + 2 * units + 2 > end { ਵਾਪਸ -1; }
-    ਜੇ v_buf[p + 2 * units] != 0 || v_buf[p + 2 * units + 1] != 0 {
+    ਜੇ abyte(p + 2 * units) != 0 || abyte(p + 2 * units + 1) != 0 {
         ਵਾਪਸ -1;
     }
     ਵਾਪਸ units;
@@ -251,11 +277,11 @@
     ਜੇ pos < 0 { ਵਾਪਸ -1; }
     ਜੇ v_pool[4] == 1 {
         ਬਦਲ p = pos + 1;
-        ਜੇ v_buf[pos] >= 128 { p = p + 1; }
-        ਜੇ v_buf[p] >= 128 { p = p + 2; } ਨਹੀਂਤਾਂ { p = p + 1; }
+        ਜੇ abyte(pos) >= 128 { p = p + 1; }
+        ਜੇ abyte(p) >= 128 { p = p + 2; } ਨਹੀਂਤਾਂ { p = p + 1; }
         ਵਾਪਸ p;
     }
-    ਜੇ v_rd16(pos) >= 32768 { ਵਾਪਸ pos + 4; }
+    ਜੇ a_rd16(pos) >= 32768 { ਵਾਪਸ pos + 4; }
     ਵਾਪਸ pos + 2;
 }
 // Pool string equals an ASCII literal (either encoding).
@@ -266,10 +292,10 @@
     ਜੇ data < 0 { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ j = 0;
     ਜਦਤੱਕ j < ਲੰਬਾਈ(s) {
-        ਬਦਲ b = v_buf[data + j];
+        ਬਦਲ b = abyte(data + j);
         ਜੇ v_pool[4] == 0 {
-            ਜੇ v_buf[data + 2 * j + 1] != 0 { ਵਾਪਸ ਝੂਠ; }
-            b = v_buf[data + 2 * j];
+            ਜੇ abyte(data + 2 * j + 1) != 0 { ਵਾਪਸ ਝੂਠ; }
+            b = abyte(data + 2 * j);
         }
         ਜੇ b != ਬਾਈਟ(s, j) { ਵਾਪਸ ਝੂਠ; }
         j = j + 1;
@@ -295,10 +321,10 @@
             ਬਦਲ j = 0;
             ਬਦਲ same = 1;
             ਜਦਤੱਕ j < stem_len {
-                ਬਦਲ b = v_buf[data + j];
+                ਬਦਲ b = abyte(data + j);
                 ਜੇ v_pool[4] == 0 {
-                    ਜੇ v_buf[data + 2 * j + 1] != 0 { same = 0; }
-                    b = v_buf[data + 2 * j];
+                    ਜੇ abyte(data + 2 * j + 1) != 0 { same = 0; }
+                    b = abyte(data + 2 * j);
                 }
                 ਜੇ b != v_e_name[e * 128 + 17 + j] { same = 0; }
                 j = j + 1;
@@ -325,21 +351,21 @@
     ਵਾਪਸ -1;
 }
 
-ਕੰਮ axml_bits(at: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+ਕੰਮ axml_bits(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ n < 8 { ਵਾਪਸ 128; }
-    ਜੇ v_rd16(at) != 3 || v_rd16(at + 2) != 8
-            || v_rd32(at + 4) != ਜਾਂਚਬਦਲੀ(n) { ਵਾਪਸ 128; }
+    ਜੇ a_rd16(0) != 3 || a_rd16(2) != 8
+            || a_rd32(4) != ਜਾਂਚਬਦਲੀ(n) { ਵਾਪਸ 128; }
     ਬਦਲ bits = 0;
     v_pool[0] = -1; v_pool[2] = 0; v_pool[5] = -1;
     v_res_count[0] = 0;
-    ਬਦਲ pos = at + 8;
-    ਜਦਤੱਕ pos < at + n {
-        ਜੇ pos + 8 > at + n { ਵਾਪਸ bits | 512; }
-        ਰੱਖ ctype = v_rd16(pos);
-        ਰੱਖ cheader = v_rd16(pos + 2);
-        ਰੱਖ csize_wide = v_rd32(pos + 4);
+    ਬਦਲ pos = 8;
+    ਜਦਤੱਕ pos < n {
+        ਜੇ pos + 8 > n { ਵਾਪਸ bits | 512; }
+        ਰੱਖ ctype = a_rd16(pos);
+        ਰੱਖ cheader = a_rd16(pos + 2);
+        ਰੱਖ csize_wide = a_rd32(pos + 4);
         ਜੇ csize_wide < 8 { ਵਾਪਸ bits | 512; }
-        ਜੇ csize_wide > ਜਾਂਚਬਦਲੀ(at + n - pos) { ਵਾਪਸ bits | 512; }
+        ਜੇ csize_wide > ਜਾਂਚਬਦਲੀ(n - pos) { ਵਾਪਸ bits | 512; }
         ਰੱਖ chunk_size: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(csize_wide);
         ਜੇ cheader > chunk_size { ਵਾਪਸ bits | 512; }
         ਜੇ ctype == 1 {
@@ -347,10 +373,10 @@
             ਨਹੀਂਤਾਂ {
                 v_pool[0] = pos;
                 v_pool[1] = chunk_size;
-                v_pool[2] = ਜਾਂਚਬਦਲੀ(v_rd32(pos + 8));
-                v_pool[3] = ਜਾਂਚਬਦਲੀ(v_rd32(pos + 20));
+                v_pool[2] = ਜਾਂਚਬਦਲੀ(a_rd32(pos + 8));
+                v_pool[3] = ਜਾਂਚਬਦਲੀ(a_rd32(pos + 20));
                 v_pool[4] = 0;
-                ਜੇ (v_rd32(pos + 16) & 256) == 256 { v_pool[4] = 1; }
+                ਜੇ (a_rd32(pos + 16) & 256) == 256 { v_pool[4] = 1; }
                 ਜੇ v_pool[2] < 0 || v_pool[2] > 256
                         || v_pool[3] < 28 || v_pool[3] > chunk_size
                         || 28 + 4 * v_pool[2] > chunk_size {
@@ -376,9 +402,9 @@
         ਜੇ ctype == 258 {
             ਜੇ chunk_size < 36 || v_pool[0] < 0 { bits = bits | 512; }
             ਨਹੀਂਤਾਂ {
-                ਰੱਖ attr_start = v_rd16(pos + 24);
-                ਰੱਖ attr_size = v_rd16(pos + 26);
-                ਰੱਖ attr_count = v_rd16(pos + 28);
+                ਰੱਖ attr_start = a_rd16(pos + 24);
+                ਰੱਖ attr_size = a_rd16(pos + 26);
+                ਰੱਖ attr_count = a_rd16(pos + 28);
                 ਰੱਖ base = pos + 16 + attr_start;
                 ਜੇ attr_size < 20
                         || base + attr_count * attr_size
@@ -388,9 +414,9 @@
                     ਬਦਲ i = 0;
                     ਜਦਤੱਕ i < attr_count {
                         ਰੱਖ a = base + i * attr_size;
-                        ਰੱਖ ans = v_rd32(a);
-                        ਰੱਖ aname = v_rd32(a + 4);
-                        ਰੱਖ araw = v_rd32(a + 8);
+                        ਰੱਖ ans = a_rd32(a);
+                        ਰੱਖ aname = a_rd32(a + 4);
+                        ਰੱਖ araw = a_rd32(a + 8);
                         ਜੇ aname >= ਜਾਂਚਬਦਲੀ(v_pool[2])
                                 || (ans != 4294967295
                                     && ans >= ਜਾਂਚਬਦਲੀ(v_pool[2]))
@@ -408,7 +434,7 @@
                                     ਜੇ v_pool[5] >= 0
                                             && aname_i
                                                 < v_res_count[0] {
-                                        got = v_rd32(v_pool[5] + 8
+                                        got = a_rd32(v_pool[5] + 8
                                             + aname_i * 4);
                                     }
                                     ਜੇ got != want {
@@ -428,7 +454,79 @@
     ਵਾਪਸ bits;
 }
 
+// Inflate entry e and check inflated size + CRC against
+// the central directory. False on any mismatch, capacity
+// overflow or corrupt DEFLATE stream (caller sets bit 8).
+ਕੰਮ inflate_entry(e: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ v_e_csize[e] > 16384 || v_e_usize[e] > 16384 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਡੀਫਲੇਟ::input_clear();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < v_e_csize[e] {
+        ਜੇ !ਡੀਫਲੇਟ::input_put(v_buf[v_e_doff[e] + i]) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਜੇ ਡੀਫਲੇਟ::inflate() != v_e_usize[e] { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ c: ਪੂਰਨ੬੪ = 4294967295;
+    i = 0;
+    ਜਦਤੱਕ i < v_e_usize[e] {
+        c = v_crc_update(c, ਡੀਫਲੇਟ::output_byte(i));
+        i = i + 1;
+    }
+    ਰੱਖ want_crc = v_e_crc[e];
+    ਵਾਪਸ (c ^ 4294967295) == want_crc;
+}
+
 // ---- whole-APK verify ----
+
+// Manifest entry checks (stored or inflated DEFLATE):
+// AXML structure, required pool strings, packaged lib.
+ਕੰਮ verify_manifest(count: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ bits = 0;
+    ਜੇ v_state[3] < 0 { ਵਾਪਸ 2; }
+    ਰੱਖ m = v_state[3];
+    ਜੇ v_e_method[m] == 0 || v_e_method[m] == 8 {
+        ਬਦਲ man_ready = 1;
+        ਜੇ v_e_method[m] == 8 {
+            ਜੇ inflate_entry(m) {
+                ਬਦਲ i = 0;
+                ਜਦਤੱਕ i < v_e_usize[m] {
+                    v_man[i] = ਡੀਫਲੇਟ::output_byte(i);
+                    i = i + 1;
+                }
+                v_axml[0] = 1;
+                v_axml[1] = 0;
+            } ਨਹੀਂਤਾਂ {
+                man_ready = 0;
+                bits = bits | 128;
+            }
+        } ਨਹੀਂਤਾਂ {
+            v_axml[0] = 0;
+            v_axml[1] = v_e_doff[m];
+        }
+        ਜੇ man_ready == 1 {
+        bits = bits | axml_bits(v_e_usize[m]);
+        ਜੇ !pool_contains("android.app.NativeActivity")
+                || !pool_contains("android.app.lib_name")
+                || !pool_contains("android.intent.action.MAIN")
+                || !pool_contains(
+                    "android.intent.category.LAUNCHER") {
+            bits = bits | 128;
+        }
+        ਬਦਲ lib_ok = 0;
+        ਬਦਲ e = 0;
+        ਜਦਤੱਕ e < count {
+            ਜੇ v_e_kind[e] == 1 && pool_has_stem(e) { lib_ok = 1; }
+            e = e + 1;
+        }
+        ਜੇ lib_ok == 0 { bits = bits | 128; }
+        }
+    }
+    ਵਾਪਸ bits;
+}
 
 ਜਨਤਕ ਕੰਮ verify() -> ਪੂਰਨ੩੨ {
     v_state[1] = 0;
@@ -462,6 +560,22 @@
         ਵਾਪਸ 2048;
     }
     ਰੱਖ central_at: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(central_wide);
+    // APK Signature Scheme v2 block sits immediately
+    // before the central directory, ending with the magic
+    // "APK Sig Block 42". Presence is reported as signed;
+    // cryptographic verification is apksigner's job.
+    ਜੇ central_at >= 32 {
+        ਰੱਖ magic = "APK Sig Block 42";
+        ਬਦਲ same = 1;
+        ਬਦਲ mi = 0;
+        ਜਦਤੱਕ mi < 16 {
+            ਜੇ v_buf[central_at - 16 + mi] != ਬਾਈਟ(magic, mi) {
+                same = 0;
+            }
+            mi = mi + 1;
+        }
+        ਜੇ same == 1 { v_state[1] = 1; }
+    }
     ਬਦਲ bits = 0;
     // Parse the central directory.
     ਬਦਲ pos = central_at;
@@ -564,7 +678,10 @@
     ਬਦਲ on_create = 0;
     e = 0;
     ਜਦਤੱਕ e < count {
-        ਜੇ v_e_method[e] != 0 {
+        ਜੇ v_e_method[e] == 8 {
+            ਜੇ !inflate_entry(e) { bits = bits | 8; }
+            ਜੇ v_e_kind[e] == 1 { bits = bits | 16; }
+        } ਨਹੀਂਤਾਂ ਜੇ v_e_method[e] != 0 {
             bits = bits | 1024;
             ਜੇ v_e_kind[e] == 1 { bits = bits | 16; }
         } ਨਹੀਂਤਾਂ {
@@ -590,24 +707,6 @@
     }
     ਜੇ so_count == 0 { bits = bits | 2; }
     ਜੇ so_count > 0 && on_create == 0 { bits = bits | 64; }
-    ਜੇ v_state[3] < 0 { bits = bits | 2; }
-    ਨਹੀਂਤਾਂ ਜੇ v_e_method[v_state[3]] == 0 {
-        ਰੱਖ m = v_state[3];
-        bits = bits | axml_bits(v_e_doff[m], v_e_usize[m]);
-        ਜੇ !pool_contains("android.app.NativeActivity")
-                || !pool_contains("android.app.lib_name")
-                || !pool_contains("android.intent.action.MAIN")
-                || !pool_contains(
-                    "android.intent.category.LAUNCHER") {
-            bits = bits | 128;
-        }
-        ਬਦਲ lib_ok = 0;
-        e = 0;
-        ਜਦਤੱਕ e < count {
-            ਜੇ v_e_kind[e] == 1 && pool_has_stem(e) { lib_ok = 1; }
-            e = e + 1;
-        }
-        ਜੇ lib_ok == 0 { bits = bits | 128; }
-    }
+    bits = bits | verify_manifest(count);
     ਵਾਪਸ bits;
 }

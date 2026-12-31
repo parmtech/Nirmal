@@ -2,11 +2,14 @@
 // Differential acceptance for mobile/android/apk_verify.nirmal
 // against Python apk_pack.verify_apk (strengthened with
 // local/central, pool and attr-ID checks; test_apk_pack.py
-// mutation tests are the oracle). Valid builder APK passes
-// (bits 0, unsigned reported); mutated CRC / local CRC / ZIP
-// date (local and central) / attr resource ID / pool length
-// prefix / compression method / ELF machine / truncation /
-// junk each fail with the documented bit. Exit 42 only if
+// mutation tests are the oracle). Valid DEFLATEd-manifest
+// builder APK passes (bits 0, unsigned reported), as do
+// general source mutations (label, version, package, lib
+// byte, extra lib) and the stored-manifest layout; mutated
+// CRC / local CRC / ZIP date (local and central) / attr
+// resource ID / pool length prefix / DEFLATE bytes /
+// compression method / ELF machine / truncation / junk
+// each fail with the documented bit. Exit 42 only if
 // exact. Host test only: no emulator/device claim.
 ਮੋਡੀਊਲ ਪਰਖ;
 ਵਰਤ ਏਪੀਕੇਬਿਲਡ;
@@ -68,6 +71,13 @@
 }
 ਕੰਮ load_sample() -> ਤਰਕ {
     ਰੱਖ total = build_sample_apk();
+    ਜੇ total != 66389 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ load_apk(total);
+}
+ਕੰਮ load_stored_sample() -> ਤਰਕ {
+    ਏਪੀਕੇਬਿਲਡ::set_deflate_manifest(ਝੂਠ);
+    ਰੱਖ total = build_sample_apk();
+    ਏਪੀਕੇਬਿਲਡ::set_deflate_manifest(ਸੱਚ);
     ਜੇ total != 67228 { ਵਾਪਸ ਝੂਠ; }
     ਵਾਪਸ load_apk(total);
 }
@@ -80,7 +90,7 @@
 }
 
 ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
-    // Valid: two aligned libs + stored manifest, unsigned.
+    // Valid: two aligned libs + DEFLATEd manifest, unsigned.
     ਜੇ !load_sample() { ਵਾਪਸ 1; }
     ਜੇ ਏਪੀਕੇਜਾਂਚ::verify() != 0 { ਵਾਪਸ 2; }
     ਜੇ ਏਪੀਕੇਜਾਂਚ::verify_signed() { ਵਾਪਸ 3; }
@@ -96,20 +106,21 @@
     ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_poke(12, 34) { ਵਾਪਸ 10; }
     ਜੇ !has_bit(ਏਪੀਕੇਜਾਂਚ::verify(), 4) { ਵਾਪਸ 11; }
     ਜੇ !load_sample() { ਵਾਪਸ 12; }
-    // Central directory starts 34622; first entry date at +14.
-    ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_poke(34622 + 14, 35) { ਵਾਪਸ 13; }
+    // Central directory starts 33783; first entry date at +14.
+    ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_poke(33783 + 14, 35) { ਵਾਪਸ 13; }
     ਜੇ !has_bit(ਏਪੀਕੇਜਾਂਚ::verify(), 4) { ਵਾਪਸ 14; }
-    // Mutated attr resource ID: manifest data at 33098, pool
-    // chunk 588 bytes, resource map next, "label" pool index
-    // 18, ID 0x01010001 little-endian (bit 512).
-    ਜੇ !load_sample() { ਵਾਪਸ 15; }
+    // Mutated attr resource ID (stored-manifest layout so
+    // the byte is addressable): manifest data at 33098,
+    // pool chunk 588 bytes, resource map next, "label"
+    // pool index 18, ID 0x01010001 little-endian (bit 512).
+    ਜੇ !load_stored_sample() { ਵਾਪਸ 15; }
     ਰੱਖ attr_at = 33098 + 8 + 588 + 8 + 18 * 4;
     ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_byte(attr_at) != 1 { ਵਾਪਸ 16; }
     ਜੇ !flip(attr_at) { ਵਾਪਸ 17; }
     ਜੇ !has_bit(ਏਪੀਕੇਜਾਂਚ::verify(), 512) { ਵਾਪਸ 18; }
     // Mutated pool length prefix: find "nirmal_shell" in the
     // manifest, corrupt its char-length byte (bit 256).
-    ਜੇ !load_sample() { ਵਾਪਸ 19; }
+    ਜੇ !load_stored_sample() { ਵਾਪਸ 19; }
     ਰੱਖ needle = "nirmal_shell";
     ਬਦਲ found = -1;
     ਬਦਲ i = 33098;
@@ -129,13 +140,22 @@
     ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_byte(found - 2) != 12 { ਵਾਪਸ 21; }
     ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_poke(found - 2, 99) { ਵਾਪਸ 22; }
     ਜੇ !has_bit(ਏਪੀਕੇਜਾਂਚ::verify(), 256) { ਵਾਪਸ 23; }
-    // DEFLATEd manifest (method 8 local + central): stated
-    // unsupported divergence, never silently accepted (1024).
+    // Mutated DEFLATE byte in the manifest stream: inflate
+    // or CRC fails (bit 8), never silently accepted.
     ਜੇ !load_sample() { ਵਾਪਸ 24; }
-    ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_poke(33049 + 8, 8) { ਵਾਪਸ 25; }
-    // Manifest central entry at 67228 - 22 - 65, method +10.
-    ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_poke(67228 - 22 - 65 + 10, 8) { ਵਾਪਸ 26; }
+    ਜੇ !flip(33098 + 100) { ਵਾਪਸ 25; }
+    ਜੇ !has_bit(ਏਪੀਕੇਜਾਂਚ::verify(), 8) { ਵਾਪਸ 26; }
+    // Unsupported method 9 (local + central): bit 1024.
+    // Manifest central entry at 66389 - 22 - 65, method +10.
+    ਜੇ !load_sample() { ਵਾਪਸ 43; }
+    ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_poke(33049 + 8, 9) { ਵਾਪਸ 44; }
+    ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_poke(66389 - 22 - 65 + 10, 9) {
+        ਵਾਪਸ 45;
+    }
     ਜੇ !has_bit(ਏਪੀਕੇਜਾਂਚ::verify(), 1024) { ਵਾਪਸ 27; }
+    // Stored-manifest layout also verifies clean.
+    ਜੇ !load_stored_sample() { ਵਾਪਸ 46; }
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::verify() != 0 { ਵਾਪਸ 47; }
     // Wrong ELF machine in the shell lib (bit 32; CRC also
     // breaks, which is fine and expected).
     ਜੇ !load_sample() { ਵਾਪਸ 28; }
@@ -147,6 +167,37 @@
     ਏਪੀਕੇਜਾਂਚ::input_clear();
     ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_put(110) { ਵਾਪਸ 33; }
     ਜੇ !has_bit(ਏਪੀਕੇਜਾਂਚ::verify(), 1) { ਵਾਪਸ 34; }
+    // General source-to-APK mutations: each changed input
+    // builds a different APK that still verifies clean.
+    // Label, version_code, package and extra-lib stem.
+    ਜੇ !fill_fake_so(0, 1) || !fill_fake_so(1, 2) { ਵਾਪਸ 48; }
+    ਰੱਖ v_label = ਏਪੀਕੇਬਿਲਡ::build_apk(
+        "au.parmtech.nirmal.mobile", "Nirmal Muse 2",
+        "nirmal_shell", 2, "0.2.0", 26, 34, "nirmal_mobile");
+    ਜੇ v_label <= 0 { ਵਾਪਸ 49; }
+    ਜੇ !load_apk(v_label) || ਏਪੀਕੇਜਾਂਚ::verify() != 0 {
+        ਵਾਪਸ 50;
+    }
+    ਰੱਖ v_version = ਏਪੀਕੇਬਿਲਡ::build_apk(
+        "au.parmtech.nirmal.mobile", "Nirmal Muse",
+        "nirmal_shell", 3, "0.3.0", 26, 34, "nirmal_mobile");
+    ਜੇ v_version <= 0 || !load_apk(v_version)
+            || ਏਪੀਕੇਜਾਂਚ::verify() != 0 { ਵਾਪਸ 51; }
+    ਰੱਖ v_pkg = ਏਪੀਕੇਬਿਲਡ::build_apk("com.example.other",
+        "Other App", "nirmal_shell", 1, "1.0", 26, 34,
+        "nirmal_mobile");
+    ਜੇ v_pkg <= 0 || !load_apk(v_pkg)
+            || ਏਪੀਕੇਜਾਂਚ::verify() != 0 { ਵਾਪਸ 52; }
+    ਰੱਖ v_extra = ਏਪੀਕੇਬਿਲਡ::build_apk(
+        "au.parmtech.nirmal.mobile", "Nirmal Muse",
+        "nirmal_shell", 2, "0.2.0", 26, 34, "other_lib");
+    ਜੇ v_extra <= 0 || !load_apk(v_extra)
+            || ਏਪੀਕੇਜਾਂਚ::verify() != 0 { ਵਾਪਸ 53; }
+    // Punjabi label general case.
+    ਰੱਖ v_punjabi = ਏਪੀਕੇਬਿਲਡ::build_apk("com.example.app",
+        "ਪੰਜਾਬੀ ਐਪ", "my_lib9", 42, "1.2.3-beta", 21, 35, "");
+    ਜੇ v_punjabi <= 0 || !load_apk(v_punjabi)
+            || ਏਪੀਕੇਜਾਂਚ::verify() != 0 { ਵਾਪਸ 54; }
     // Single-lib APK (no extra) also verifies clean.
     ਜੇ !fill_fake_so(0, 1) { ਵਾਪਸ 35; }
     ਰੱਖ single = ਏਪੀਕੇਬਿਲਡ::build_apk("au.parmtech.nirmal.hello",

@@ -5,9 +5,11 @@
 // running Python build_manifest on the same inputs; the Nirmal
 // encoder must be byte-identical (FNV over every byte, plus
 // header/pool spot checks). APK layout/CRC expectations come
-// from Python build_apk with the same synthetic .so bytes,
-// except the manifest entry is STORED here (Python DEFLATEs
-// it; no Nirmal DEFLATE exists yet, so apk_pack.py stays).
+// from Python build_apk with the same synthetic .so bytes.
+// The manifest entry is DEFLATEd (method 8) via
+// deflate.nirmal; compressed bytes differ from zlib's
+// (685 here) but inflate to the identical manifest, which
+// CI checks with Python zipfile + verify_apk.
 // Mutation cases: one label character, version_code, target
 // SDK and one .so byte must each change the output; invalid
 // inputs must fail closed with the documented error code.
@@ -177,12 +179,13 @@
     ਜੇ ਏਪੀਕੇਬਿਲਡ::build_manifest("a.b", "L", "a", 1,
             "v", 35, 34) != -7 { ਵਾਪਸ 13; }
     ਜੇ ਏਪੀਕੇਬਿਲਡ::manifest_len() != 0 { ਵਾਪਸ 14; }
-    // APK assembly: Python build_apk layout, stored manifest.
-    // Locals at 0 / 16665 / 33049, lib data 16384-aligned,
-    // central directory at 34622, total 67228.
+    // APK assembly: Python build_apk layout, DEFLATEd
+    // manifest. Locals at 0 / 16665 / 33049, lib data
+    // 16384-aligned, central directory at 33783, total
+    // 66389 (stored-manifest layout was 67228).
     ਰੱਖ total = build_sample_apk();
-    ਜੇ total != 67228 { ਵਾਪਸ 15; }
-    ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_len() != 67228 { ਵਾਪਸ 16; }
+    ਜੇ total != 66389 { ਵਾਪਸ 15; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_len() != 66389 { ਵਾਪਸ 16; }
     ਜੇ apk_u32(0) != 67324752 { ਵਾਪਸ 17; } // PK\x03\x04
     // Deterministic 1980-01-01: time 0, date 33.
     ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_byte(10) != 0 { ਵਾਪਸ 46; }
@@ -191,19 +194,29 @@
     ਜੇ apk_u32(16665) != 67324752 { ਵਾਪਸ 19; }
     ਜੇ apk_u32(16665 + 14) != 148422430 { ਵਾਪਸ 20; } // payload CRC
     ਜੇ apk_u32(33049) != 67324752 { ਵਾਪਸ 21; }
-    // Manifest entry stored: method 0, csize == usize == 1524.
-    ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_byte(33049 + 8) != 0 { ਵਾਪਸ 22; }
+    // Manifest entry DEFLATEd: method 8, csize 685 < usize
+    // 1524, CRC is over the uncompressed manifest.
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_byte(33049 + 8) != 8 { ਵਾਪਸ 22; }
     ਜੇ apk_u32(33049 + 14) != 1857833927 { ਵਾਪਸ 23; }
-    ਜੇ apk_u32(33049 + 18) != 1524 { ਵਾਪਸ 24; }
-    ਜੇ apk_u32(34622) != 33639248 { ਵਾਪਸ 25; } // PK\x01\x02
-    ਜੇ apk_u32(67228 - 22) != 101010256 { ਵਾਪਸ 26; } // PK\x05\x06
-    ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_byte(67228) != -1 { ਵਾਪਸ 27; }
+    ਜੇ apk_u32(33049 + 18) != 685 { ਵਾਪਸ 24; }
+    ਜੇ apk_u32(33049 + 22) != 1524 { ਵਾਪਸ 48; }
+    ਜੇ apk_u32(33783) != 33639248 { ਵਾਪਸ 25; } // PK\x01\x02
+    ਜੇ apk_u32(66389 - 22) != 101010256 { ਵਾਪਸ 26; } // PK\x05\x06
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_byte(66389) != -1 { ਵਾਪਸ 27; }
+    // Stored-manifest regression: same inputs, method 0,
+    // csize == usize, total back to the pre-DEFLATE layout.
+    ਏਪੀਕੇਬਿਲਡ::set_deflate_manifest(ਝੂਠ);
+    ਰੱਖ stored = build_sample_apk();
+    ਏਪੀਕੇਬਿਲਡ::set_deflate_manifest(ਸੱਚ);
+    ਜੇ stored != 67228 { ਵਾਪਸ 49; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_byte(33049 + 8) != 0 { ਵਾਪਸ 50; }
+    ਜੇ apk_u32(33049 + 18) != 1524 { ਵਾਪਸ 51; }
     // Mutation: one .so byte changes CRC and APK bytes.
     ਜੇ !fill_fake_so(0, 9, 0) { ਵਾਪਸ 28; }
     ਰੱਖ mutated = ਏਪੀਕੇਬਿਲਡ::build_apk("au.parmtech.nirmal.mobile",
         "Nirmal Muse", "nirmal_shell", 2, "0.2.0", 26, 34,
         "nirmal_mobile");
-    ਜੇ mutated != 67228 { ਵਾਪਸ 29; }
+    ਜੇ mutated != 66389 { ਵਾਪਸ 29; }
     ਜੇ apk_u32(14) == 3197827723 { ਵਾਪਸ 30; }
     // No extra lib: two entries, still aligned and valid.
     ਜੇ !fill_fake_so(0, 1, 0) { ਵਾਪਸ 31; }

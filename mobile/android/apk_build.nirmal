@@ -8,11 +8,15 @@
 // validation order); build_apk assembles the same entry
 // order/layout as Python build_apk (libs stored and
 // 16384-aligned, deterministic 1980 timestamps, central
-// directory copies the local extra field) with one stated
-// divergence: AndroidManifest.xml is STORED, not DEFLATEd,
-// because no Nirmal DEFLATE exists yet. apk_pack.py is
-// therefore NOT deleted; it stays the fallback for DEFLATE
-// packaging, verify reporting and the CLI. Signing is
+// directory copies the local extra field) and
+// AndroidManifest.xml DEFLATEd (ZIP method 8) via
+// deflate.nirmal, as Python does. The compressed bytes
+// differ from zlib's (fixed-Huffman here, dynamic there);
+// both inflate to the identical manifest. A stored
+// manifest remains available via set_deflate_manifest
+// for regression coverage. apk_pack.py is NOT deleted:
+// the CLI and hosted file IO around it remain Python.
+// Signing is
 // separate (SDK apksigner + owner keystore) and never done
 // here; the output is an unsigned APK.
 //
@@ -34,6 +38,7 @@
 // On any error the corresponding length reads 0.
 ਮੋਡੀਊਲ ਏਪੀਕੇਬਿਲਡ;
 ਵਰਤ ਏਪੀਕੇਪੈਕ;
+ਵਰਤ ਡੀਫਲੇਟ;
 
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ man: [ਪੂਰਨ੩੨; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ man_state: [ਪੂਰਨ੩੨; 2]; // [0]=len [1]=cursor
@@ -55,7 +60,14 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_extra: [ਪੂਰਨ੩੨; 3];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_offset: [ਪੂਰਨ੩੨; 3];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_crc: [ਪੂਰਨ੬੪; 3];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_csize: [ਪੂਰਨ੩੨; 3];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_method: [ਪੂਰਨ੩੨; 3];
+// [0]=store manifest instead of deflating [1]=csize
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ build_state: [ਪੂਰਨ੩੨; 2];
 
+ਜਨਤਕ ਕੰਮ set_deflate_manifest(on: ਤਰਕ) {
+    ਜੇ on { build_state[0] = 0; } ਨਹੀਂਤਾਂ { build_state[0] = 1; }
+}
 ਜਨਤਕ ਕੰਮ manifest_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ man_state[0]; }
 ਜਨਤਕ ਕੰਮ manifest_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ i < 0 || i >= man_state[0] { ਵਾਪਸ -1; }
@@ -463,9 +475,10 @@
 }
 ਕੰਮ a_local(e: ਪੂਰਨ੩੨) {
     a_word(67324752); // PK\x03\x04
-    a_half(20); a_half(0); a_half(0); a_half(0); a_half(33);
+    a_half(20); a_half(0); a_half(e_method[e]);
+    a_half(0); a_half(33);
     a_word(e_crc[e]);
-    a_word(ਜਾਂਚਬਦਲੀ(e_size[e]));
+    a_word(ਜਾਂਚਬਦਲੀ(e_csize[e]));
     a_word(ਜਾਂਚਬਦਲੀ(e_size[e]));
     a_half(entry_name_len(e)); a_half(e_extra[e]);
     a_entry_name(e);
@@ -473,10 +486,10 @@
 }
 ਕੰਮ a_central(e: ਪੂਰਨ੩੨) {
     a_word(33639248); // PK\x01\x02
-    a_half(788); a_half(20); a_half(0); a_half(0);
+    a_half(788); a_half(20); a_half(0); a_half(e_method[e]);
     a_half(0); a_half(33);
     a_word(e_crc[e]);
-    a_word(ਜਾਂਚਬਦਲੀ(e_size[e]));
+    a_word(ਜਾਂਚਬਦਲੀ(e_csize[e]));
     a_word(ਜਾਂਚਬਦਲੀ(e_size[e]));
     a_half(entry_name_len(e)); a_half(e_extra[e]);
     a_half(0); a_half(0); a_half(0);
@@ -516,12 +529,16 @@
     e_kind[0] = 0;
     set_stem(0, lib);
     e_size[0] = lib_n[0];
+    e_csize[0] = lib_n[0];
+    e_method[0] = 0;
     e_crc[0] = crc_lib(0);
     ਬਦਲ last = 1;
     ਜੇ entries == 3 {
         e_kind[1] = 1;
         set_stem(1, extra_lib);
         e_size[1] = lib_n[1];
+        e_csize[1] = lib_n[1];
+        e_method[1] = 0;
         e_crc[1] = crc_lib(1);
         last = 2;
     }
@@ -529,6 +546,25 @@
     e_stem_len[last] = 0;
     e_size[last] = man_len;
     e_crc[last] = crc_manifest();
+    e_method[last] = 0;
+    e_csize[last] = man_len;
+    build_state[1] = man_len;
+    ਜੇ build_state[0] == 0 {
+        ਡੀਫਲੇਟ::input_clear();
+        ਬਦਲ mi = 0;
+        ਜਦਤੱਕ mi < man_len {
+            ਜੇ !ਡੀਫਲੇਟ::input_put(man[mi]) {
+                man_state[0] = 0;
+                ਵਾਪਸ -12;
+            }
+            mi = mi + 1;
+        }
+        ਰੱਖ comp = ਡੀਫਲੇਟ::compress();
+        ਜੇ comp <= 0 { man_state[0] = 0; ਵਾਪਸ -12; }
+        e_method[last] = 8;
+        e_csize[last] = comp;
+        build_state[1] = comp;
+    }
     // Layout first; refuse before writing past capacity.
     ਬਦਲ offset = 0;
     ਬਦਲ e = 0;
@@ -541,7 +577,7 @@
             e_extra[e] = ਜਾਂਚਬਦਲੀ(extra);
         }
         offset = offset + 30 + entry_name_len(e) + e_extra[e]
-            + e_size[e];
+            + e_csize[e];
         e = e + 1;
     }
     ਰੱਖ central_at = offset;
@@ -558,7 +594,14 @@
         a_local(e);
         ਜੇ e_kind[e] == 2 {
             ਬਦਲ i = 0;
-            ਜਦਤੱਕ i < man_len { a_put(man[i]); i = i + 1; }
+            ਜੇ e_method[e] == 8 {
+                ਜਦਤੱਕ i < build_state[1] {
+                    a_put(ਡੀਫਲੇਟ::output_byte(i));
+                    i = i + 1;
+                }
+            } ਨਹੀਂਤਾਂ {
+                ਜਦਤੱਕ i < man_len { a_put(man[i]); i = i + 1; }
+            }
         } ਨਹੀਂਤਾਂ {
             ਬਦਲ slot = 0;
             ਜੇ e == 1 { slot = 1; }

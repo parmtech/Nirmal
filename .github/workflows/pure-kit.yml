@@ -144,12 +144,25 @@ jobs:
         run: |
           set -euo pipefail
           N="$PWD/results/gen2/nirmal-self"
-          "$N" build mobile/android_build_test.nirmal mobile/android/apk_build.nirmal mobile/android/apk_pack.nirmal --single-core -o results/android-build-test
+          "$N" build mobile/android_deflate_test.nirmal mobile/android/deflate.nirmal --single-core -o results/android-deflate-test
+          rc=0
+          results/android-deflate-test || rc=$?
+          test "$rc" = 42
+          # Python zlib inflates the Nirmal compressor output.
+          results/android-deflate-test hex | xxd -r -p > results/deflate.bin
+          python3 -B - <<'PYEOF'
+          import zlib
+          data = open("results/deflate.bin", "rb").read()
+          want = b"The quick brown fox jumps over the lazy dog. " * 40
+          assert zlib.decompress(data, wbits=-15) == want
+          print(f"nirmal deflate {len(want)} -> {len(data)} bytes, zlib inflate OK")
+          PYEOF
+          "$N" build mobile/android_build_test.nirmal mobile/android/apk_build.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal --single-core -o results/android-build-test
           rc=0
           results/android-build-test || rc=$?
           test "$rc" = 42
           results/android-build-test apk | xxd -r -p > results/nirmal-built.apk
-          echo "53511d1a737dbfa73708f92b86cc85dcba468c4916649c0428ce5e16be1cc5c6  results/nirmal-built.apk" | sha256sum -c -
+          echo "1722c290dc7b7454e120197184bc1a211b4d6caf7f1a1a639a0dd3e2f7954afc  results/nirmal-built.apk" | sha256sum -c -
           python3 -B - <<'PYEOF'
           from mobile.android.apk_pack import build_manifest, verify_apk
           import zipfile
@@ -157,6 +170,9 @@ jobs:
           print("\n".join(report))
           assert ok, report
           with zipfile.ZipFile("results/nirmal-built.apk") as zf:
+              info = zf.getinfo("AndroidManifest.xml")
+              assert info.compress_type == zipfile.ZIP_DEFLATED, info
+              assert info.compress_size < info.file_size, info
               manifest = zf.read("AndroidManifest.xml")
           assert manifest == build_manifest(
               "au.parmtech.nirmal.mobile", "Nirmal Muse",
@@ -165,7 +181,7 @@ jobs:
           # Nirmal verify_apk parity: valid passes, mutated
           # CRC/attr/pool/date fail (Python mutation tests in
           # test_apk_pack.py are the oracle, run below).
-          "$N" build mobile/android_verify_test.nirmal mobile/android/apk_verify.nirmal mobile/android/apk_build.nirmal mobile/android/apk_pack.nirmal --single-core -o results/android-verify-test
+          "$N" build mobile/android_verify_test.nirmal mobile/android/apk_verify.nirmal mobile/android/apk_build.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal --single-core -o results/android-verify-test
           rc=0
           results/android-verify-test || rc=$?
           test "$rc" = 42
@@ -336,6 +352,28 @@ jobs:
               raise SystemExit(1)
           PYAPK
           sha256sum "$out/Nirmal-Muse-unsigned.apk"
+          # General source-to-APK driver in Nirmal: same libs,
+          # DEFLATEd manifest, Python verify; label and lib
+          # mutations change the APK and still verify.
+          "$PWD/results/gen2/nirmal-self" build mobile/android/apk_driver.nirmal mobile/android/apk_build.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal --single-core -o results/apk-driver
+          xxd -p "$out/libnirmal_shell.so" > "$out/shell.hex"
+          xxd -p "$out/libnirmal_mobile.so" > "$out/mobile.hex"
+          results/apk-driver au.parmtech.nirmal.mobile "Nirmal Muse" nirmal_shell 2 0.2.0 26 34 nirmal_mobile "$out/shell.hex" "$out/mobile.hex" | xxd -r -p > "$out/driver-unsigned.apk"
+          results/apk-driver au.parmtech.nirmal.mobile "Nirmal Muse 2" nirmal_shell 2 0.2.0 26 34 nirmal_mobile "$out/shell.hex" "$out/mobile.hex" | xxd -r -p > "$out/driver-label-mut.apk"
+          python3 -B - "$out" <<'PYDRV'
+          from pathlib import Path
+          import hashlib, sys
+          from mobile.android.apk_pack import verify_apk
+          out = Path(sys.argv[1])
+          hashes = set()
+          for name in ("driver-unsigned.apk", "driver-label-mut.apk"):
+              path = str(out / name)
+              ok, report = verify_apk(path)
+              print(name, "\n".join(report))
+              assert ok, report
+              hashes.add(hashlib.sha256((out / name).read_bytes()).hexdigest())
+          assert len(hashes) == 2, "label mutation must change the APK"
+          PYDRV
           cp "$out/Nirmal-Muse-unsigned.apk" "$RUNNER_TEMP/Nirmal-Muse-unsigned.apk"
       - name: Retain unsigned ARM64 sample for device checks
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
