@@ -15,12 +15,17 @@
 ਵਰਤ ਮੋਬਾਈਲਸਤਿ;
 // slots: 0 window present, 1 input present, 2 redraw pending,
 // 3 finish requested, 4 window width, 5 window height,
-// 6 cleanup count, 7 created (onCreate seen)
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸ਼ੈੱਲਹਾਲਤ: [ਪੂਰਨ੩੨; 8];
+// 6 cleanup count, 7 created (onCreate seen),
+// 8 last accepted sensor timestamp ms, 9 sensor time seen,
+// 10 FIFO head mirror for the fourth event field
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸ਼ੈੱਲਹਾਲਤ: [ਪੂਰਨ੩੨; 11];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਘਟਨਾਸ: [ਪੂਰਨ੩੨; 32];
 
 ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() -> ਤਰਕ {
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 8 { ਸ਼ੈੱਲਹਾਲਤ[i] = 0; i = i + 1; }
+    ਜਦਤੱਕ i < 11 { ਸ਼ੈੱਲਹਾਲਤ[i] = 0; i = i + 1; }
+    i = 0;
+    ਜਦਤੱਕ i < 32 { ਘਟਨਾਸ[i] = 0; i = i + 1; }
     ਜੇ !ਮੋਬਾਈਲ::ਸਾਫ਼ਕਰੋ() { ਵਾਪਸ ਝੂਠ; }
     ਵਾਪਸ ਮੋਬਾਈਲਸਤਿ::ਸਾਫ਼ਕਰੋ();
 }
@@ -39,9 +44,10 @@
     ਵਾਪਸ 1;
 }
 
-// This synchronous example owns the queue from onCreate. Consume each
-// accepted event exactly once. If an external producer has pending data,
-// leave it intact rather than removing a different event.
+// This synchronous shell owns the queue from onCreate. Consume each
+// accepted event exactly once (3565cf8: input must continue beyond
+// 15 taps). If an external producer has pending data, leave it
+// intact rather than removing a different event.
 // Lifecycle callback: queue + hello state move together; an
 // illegal edge moves neither. Resume requests a redraw when a
 // window exists. Destroy runs cleanup (window/input dropped,
@@ -49,8 +55,9 @@
 ਜਨਤਕ ਕੰਮ ਹਾਲਤਬਦਲੋ(next: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ ਸ਼ੈੱਲਹਾਲਤ[7] != 1 { ਵਾਪਸ 0; }
     ਜੇ ਮੋਬਾਈਲ::ਘਟਨਾਗਿਣਤੀ() != 0 { ਵਾਪਸ 0; }
+    ਸਿਫ਼ਰਸਿਰਾ();
     ਜੇ !ਮੋਬਾਈਲ::ਹਾਲਤਬਦਲੋ(next) { ਵਾਪਸ 0; }
-    ਜੇ !ਮੋਬਾਈਲ::ਸਿਰਛੱਡੋ() { ਵਾਪਸ 0; }
+    ਜੇ !ਸਿਰਛੱਡੋ() { ਵਾਪਸ 0; }
     ਜੇ !ਮੋਬਾਈਲਸਤਿ::ਹਾਲਤਬਦਲੋ(next) { ਵਾਪਸ 0; }
     ਜੇ next == 2 && ਸ਼ੈੱਲਹਾਲਤ[0] == 1 {
         ਸ਼ੈੱਲਹਾਲਤ[2] = 1;
@@ -120,8 +127,9 @@
 ਜਨਤਕ ਕੰਮ ਛੂਹਘਟਨਾ(phase: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ ਸ਼ੈੱਲਹਾਲਤ[1] != 1 { ਵਾਪਸ 0; }
     ਜੇ ਮੋਬਾਈਲ::ਘਟਨਾਗਿਣਤੀ() != 0 { ਵਾਪਸ 0; }
+    ਸਿਫ਼ਰਸਿਰਾ();
     ਜੇ !ਮੋਬਾਈਲ::ਛੂਹ(phase, x, y) { ਵਾਪਸ 0; }
-    ਜੇ !ਮੋਬਾਈਲ::ਸਿਰਛੱਡੋ() { ਵਾਪਸ 0; }
+    ਜੇ !ਸਿਰਛੱਡੋ() { ਵਾਪਸ 0; }
     ਜੇ phase == 2 {
         ਰੱਖ taps = ਮੋਬਾਈਲਸਤਿ::ਛੂਹੋ();
         ਜੇ taps >= 0 && ਸ਼ੈੱਲਹਾਲਤ[0] == 1 {
@@ -138,9 +146,9 @@
 ਜਨਤਕ ਕੰਮ ਕੁੰਜੀਘਟਨਾ(code: ਪੂਰਨ੩੨, action: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ ਸ਼ੈੱਲਹਾਲਤ[1] != 1 { ਵਾਪਸ 0; }
     ਜੇ ਮੋਬਾਈਲ::ਘਟਨਾਗਿਣਤੀ() != 0 { ਵਾਪਸ 0; }
-    ਜੇ !ਮੋਬਾਈਲ::ਕੁੰਜੀਪਾਓ(code, action) { ਵਾਪਸ 0; }
-    ਜੇ !ਮੋਬਾਈਲ::ਸਿਰਛੱਡੋ() { ਵਾਪਸ 0; }
-    ਜੇ code == 4 && action == 0 {
+    ਜੇ !ਕੁੰਜੀਪਾਓ(code, action) { ਵਾਪਸ 0; }
+    ਜੇ !ਸਿਰਛੱਡੋ() { ਵਾਪਸ 0; }
+    ਜੇ code == ਪਿੱਛੇਕੁੰਜੀ() && action == 0 {
         ਸ਼ੈੱਲਹਾਲਤ[3] = 1;
         ਸ਼ੈੱਲਹਾਲਤ[2] = 0;
         ਵਾਪਸ 3;
@@ -148,9 +156,13 @@
     ਵਾਪਸ 1;
 }
 
-// Platform adapters retain Android pointers and pass zero for the
-// unused activity argument. These i32 functions are payload callbacks,
-// not native Android function pointers.
+// NativeActivity decision entry points. Platform adapters retain
+// Android pointers and pass zero for the unused activity argument;
+// these i32 functions are payload callbacks, not native Android
+// function pointers (8651a92). Window geometry is reported
+// separately by the glue through ਵਿੰਡੋਬਣੀ when known; the wrapper
+// form records presence and requests a redraw. They are not in
+// the APK until a Nirmal-native packaging path exists.
 ਜਨਤਕ ਕੰਮ ਕਾਲਸ਼ੁਰੂ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤਬਦਲੋ(1); }
 ਜਨਤਕ ਕੰਮ ਕਾਲਜਾਰੀ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤਬਦਲੋ(2); }
 ਜਨਤਕ ਕੰਮ ਕਾਲਰੋਕ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤਬਦਲੋ(3); }
@@ -166,3 +178,91 @@
 ਜਨਤਕ ਕੰਮ ਕਾਲਵਿੰਡੋਗਈ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਵਿੰਡੋਗਈ(); }
 ਜਨਤਕ ਕੰਮ ਕਾਲਇਨਪੁੱਟਬਣਿਆ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਇਨਪੁੱਟਬਣਿਆ(); }
 ਜਨਤਕ ਕੰਮ ਕਾਲਇਨਪੁੱਟਗਿਆ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਇਨਪੁੱਟਗਿਆ(); }
+
+// Android Back keycode; single source for the finish decision
+// and for the mutation fingerprint below.
+ਜਨਤਕ ਕੰਮ ਪਿੱਛੇਕੁੰਜੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 4; }
+
+// Hardware key event queued as kind 5, a=code, b=action
+// (0 down, 1 up), c=0 in the mobile.nirmal FIFO.
+ਜਨਤਕ ਕੰਮ ਕੁੰਜੀਪਾਓ(code: ਪੂਰਨ੩੨, action: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ code <= 0 || action < 0 || action > 1 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਘਟਨਾਪਾਓ(5, code, action, 0);
+}
+
+// Timed sensor entry: kind/axis bounds are mobile.nirmal's,
+// timestamp never goes backwards (equal allowed) and is
+// recorded only when the event is actually queued, so a
+// full-queue drop does not move the monotonic gate.
+ਜਨਤਕ ਕੰਮ ਆਖਰੀਸੈਂਸਰਸਮਾਂ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸ਼ੈੱਲਹਾਲਤ[9] == 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਸ਼ੈੱਲਹਾਲਤ[8];
+}
+ਜਨਤਕ ਕੰਮ ਸੈਂਸਰਪਾਓਸਮਾਂ(kind: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨, at_ms: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਮੋਬਾਈਲ::ਸੈਂਸਰਠੀਕ(kind, x, y, z) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ at_ms < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਸ਼ੈੱਲਹਾਲਤ[9] == 1 && at_ms < ਸ਼ੈੱਲਹਾਲਤ[8] { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਘਟਨਾਪਾਓ(6, kind, x, y) { ਵਾਪਸ ਝੂਠ; }
+    ਸ਼ੈੱਲਹਾਲਤ[8] = at_ms;
+    ਸ਼ੈੱਲਹਾਲਤ[9] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Mutation fingerprint: a bounded hash step (mod a prime, no
+// i32 overflow) folded over the hello colour/bars values and
+// the Back keycode. Mutating a colour constant in hello.nirmal
+// or the Back keycode above changes ਪਛਾਣ(), so the exact-value
+// assertion in android_test.nirmal fails. This is the
+// Nirmal-level replacement for the removed source-mutation to
+// packaged-APK proof, which depended on new Python packaging
+// code; it proves source sensitivity, not APK bytes.
+ਜਨਤਕ ਕੰਮ ਪਛਾਣਕਦਮ(hash: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ v = value % 1000003;
+    ਜੇ v < 0 { v = v + 1000003; }
+    ਵਾਪਸ (hash * 31 + v) % 1000003;
+}
+ਜਨਤਕ ਕੰਮ ਪਛਾਣ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ h = 17;
+    h = ਪਛਾਣਕਦਮ(h, ਮੋਬਾਈਲਸਤਿ::ਰੰਗ(0));
+    h = ਪਛਾਣਕਦਮ(h, ਮੋਬਾਈਲਸਤਿ::ਰੰਗ(1));
+    h = ਪਛਾਣਕਦਮ(h, ਮੋਬਾਈਲਸਤਿ::ਰੰਗ(2));
+    h = ਪਛਾਣਕਦਮ(h, ਮੋਬਾਈਲਸਤਿ::ਪੱਟੀਆਂ(16));
+    h = ਪਛਾਣਕਦਮ(h, ਪਿੱਛੇਕੁੰਜੀ());
+    ਵਾਪਸ h;
+}
+
+// Four-field FIFO: mobile.nirmal (unchanged base contract)
+// stores kind/a/b; this shell stores field c per slot and
+// mirrors the head. Count is read live from mobile.nirmal, so
+// lifecycle/touch events queued inside mobile.nirmal stay in
+// step; their c is 0, pre-zeroed by ਸਿਫ਼ਰਸਿਰਾ before the call
+// (only when a slot is actually free, never over a live event).
+// Pops must go through ਸਿਰਛੱਡੋ here to keep the head mirror
+// exact; direct mobile.nirmal pushes bypass field c.
+ਜਨਤਕ ਕੰਮ ਸਿਫ਼ਰਸਿਰਾ() -> ਤਰਕ {
+    ਜੇ ਮੋਬਾਈਲ::ਘਟਨਾਗਿਣਤੀ() >= 32 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ tail = ਸ਼ੈੱਲਹਾਲਤ[10] + ਮੋਬਾਈਲ::ਘਟਨਾਗਿਣਤੀ();
+    ਜੇ tail >= 32 { tail = tail - 32; }
+    ਘਟਨਾਸ[tail] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਘਟਨਾਪਾਓ(kind: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ tail = ਸ਼ੈੱਲਹਾਲਤ[10] + ਮੋਬਾਈਲ::ਘਟਨਾਗਿਣਤੀ();
+    ਜੇ tail >= 32 { tail = tail - 32; }
+    ਜੇ !ਮੋਬਾਈਲ::ਘਟਨਾਪਾਓ(kind, a, b) { ਵਾਪਸ ਝੂਠ; }
+    ਘਟਨਾਸ[tail] = c;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਝਾਤ(field: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ field == 3 {
+        ਜੇ ਮੋਬਾਈਲ::ਘਟਨਾਗਿਣਤੀ() <= 0 { ਵਾਪਸ -1; }
+        ਵਾਪਸ ਘਟਨਾਸ[ਸ਼ੈੱਲਹਾਲਤ[10]];
+    }
+    ਵਾਪਸ ਮੋਬਾਈਲ::ਝਾਤ(field);
+}
+ਜਨਤਕ ਕੰਮ ਸਿਰਛੱਡੋ() -> ਤਰਕ {
+    ਜੇ !ਮੋਬਾਈਲ::ਸਿਰਛੱਡੋ() { ਵਾਪਸ ਝੂਠ; }
+    ਸ਼ੈੱਲਹਾਲਤ[10] = ਸ਼ੈੱਲਹਾਲਤ[10] + 1;
+    ਜੇ ਸ਼ੈੱਲਹਾਲਤ[10] >= 32 { ਸ਼ੈੱਲਹਾਲਤ[10] = 0; }
+    ਵਾਪਸ ਸੱਚ;
+}

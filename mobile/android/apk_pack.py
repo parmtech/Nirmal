@@ -4,10 +4,7 @@
 
 Builds a deterministic UNSIGNED NativeActivity APK:
   AndroidManifest.xml          binary AXML encoded here
-  lib/arm64-v8a/lib<name>.so   stored, 16384-aligned (16 KiB
-                               page zipalign rule, Android 15+)
-Extra arm64 libraries (e.g. the payload .so beside the shell
-.so named in the manifest) are stored 16384-aligned too.
+  lib/arm64-v8a/lib<name>.so   stored, 4096-aligned (zipalign rule)
 
 Signing is deliberately NOT done here: it needs Android SDK
 build-tools (zipalign/apksigner) and an owner-held keystore,
@@ -18,7 +15,6 @@ aapt2 output before any device claim.
 """
 import argparse
 import hashlib
-import re
 import struct
 import sys
 import zipfile
@@ -96,83 +92,9 @@ def _end(pool, ns_idx, name):
     return _node(0x0103, struct.pack("<II", ns_idx, pool.add(name)))
 
 
-_PACKAGE_RE = re.compile(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$")
-_LIB_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
-
-
-def _validate_manifest_inputs(package, label, lib_name, version_code,
-                              version_name, min_sdk, target_sdk):
-    """Fail closed with the exact packaging error, never guess."""
-    if not isinstance(package, str) or not _PACKAGE_RE.match(package):
-        raise ValueError(f"invalid package name {package!r}: expected "
-                         "dot-separated lowercase segments")
-    if not label or len(label) >= 128:
-        raise ValueError("invalid label: expected 1..127 characters")
-    if not isinstance(lib_name, str) or not _LIB_RE.match(lib_name):
-        raise ValueError(f"invalid lib_name {lib_name!r}: expected a "
-                         "plain library stem without lib/.so")
-    if not isinstance(version_code, int) or version_code <= 0:
-        raise ValueError(f"invalid version_code {version_code!r}")
-    if not version_name or len(version_name) >= 128:
-        raise ValueError("invalid version_name: expected 1..127 chars")
-    if not isinstance(min_sdk, int) or min_sdk < 1:
-        raise ValueError(f"invalid min_sdk {min_sdk!r}")
-    if not isinstance(target_sdk, int) or target_sdk < min_sdk:
-        raise ValueError(f"target_sdk {target_sdk!r} below min_sdk "
-                         f"{min_sdk!r}")
-
-
-def validate_so(so_bytes, name="library"):
-    """Return error strings for a non-AArch64/16 KiB .so ([] = ok).
-
-    Checks ELF64 little-endian ET_DYN e_machine=183 and that every
-    PT_LOAD segment is 16384-aligned in p_align and congruent
-    (p_vaddr % 16384 == p_offset % 16384), the loader rule for
-    16 KiB page devices.
-    """
-    errors = []
-    if len(so_bytes) < 64 or so_bytes[:4] != b"\x7fELF":
-        return [f"{name}: not an ELF file"]
-    if so_bytes[4] != 2 or so_bytes[5] != 1:
-        errors.append(f"{name}: not ELF64 little-endian")
-    e_type, e_machine = struct.unpack_from("<HH", so_bytes, 16)
-    if e_type != 3:
-        errors.append(f"{name}: e_type={e_type}, expected ET_DYN (3)")
-    if e_machine != 183:
-        errors.append(f"{name}: e_machine={e_machine}, expected "
-                      "AArch64 (183)")
-    e_phoff = struct.unpack_from("<Q", so_bytes, 32)[0]
-    e_phentsize, e_phnum = struct.unpack_from("<HH", so_bytes, 54)
-    if e_phnum == 0 or e_phentsize < 56 or \
-            e_phoff + e_phnum * e_phentsize > len(so_bytes):
-        errors.append(f"{name}: missing/truncated program headers")
-        return errors
-    loads = 0
-    for i in range(e_phnum):
-        p_type, _flags, p_off, p_vaddr, _paddr, p_filesz, _memsz, \
-            p_align = struct.unpack_from(
-                "<IIQQQQQQ", so_bytes, e_phoff + i * e_phentsize)
-        if p_type != 1:
-            continue
-        loads += 1
-        if p_align < 16384:
-            errors.append(f"{name}: PT_LOAD p_align={p_align}, "
-                          "expected >= 16384 (16 KiB pages)")
-        if p_vaddr % 16384 != p_off % 16384:
-            errors.append(f"{name}: PT_LOAD vaddr/offset not "
-                          "congruent modulo 16384")
-        if p_off + p_filesz > len(so_bytes):
-            errors.append(f"{name}: PT_LOAD extends past end of file")
-    if loads == 0:
-        errors.append(f"{name}: no PT_LOAD segments")
-    return errors
-
-
 def build_manifest(package, label, lib_name, version_code=1,
                    version_name="0.1.0", min_sdk=26, target_sdk=34):
     """Return binary AndroidManifest.xml bytes for a NativeActivity app."""
-    _validate_manifest_inputs(package, label, lib_name, version_code,
-                              version_name, min_sdk, target_sdk)
     pool = StringPool()
     ns = pool.add(ANDROID_NS)
     prefix = pool.add("android")
@@ -241,17 +163,14 @@ def build_manifest(package, label, lib_name, version_code=1,
     return struct.pack("<HHI", 0x0003, 8, 8 + len(body)) + body
 
 
-ALIGNMENT = 16384
-
-
-def _aligned_extra(name_len, offset=0, alignment=ALIGNMENT):
+def _aligned_extra(name_len, alignment=4096):
     """Zip extra field padding so stored data starts aligned.
 
-    Local header is 30 bytes + name + extra at the given file
-    offset; pad extra (a dummy 0xFFFF field) until the data
-    offset is a multiple of alignment.
+    Local header is 30 bytes + name + extra; pad extra (a dummy
+    0xFFFF field) until the data offset is a multiple of alignment.
+    The caller must place this entry first so its offset is known.
     """
-    base = offset + 30 + name_len
+    base = 30 + name_len
     pad = (-base) % alignment
     if pad < 4:  # need room for extra-field header itself
         pad += alignment
@@ -259,44 +178,16 @@ def _aligned_extra(name_len, offset=0, alignment=ALIGNMENT):
 
 
 def build_apk(so_bytes, out_path, package="au.parmtech.nirmal.hello",
-              label="Nirmal Hello", lib_name="nirmal_mobile",
-              extra_libs=(), version_code=1, version_name="0.1.0",
-              min_sdk=26, target_sdk=34):
-    """Build a deterministic UNSIGNED APK or raise ValueError.
-
-    so_bytes is the library named by the manifest lib_name;
-    extra_libs is [(stem, bytes), ...] for companion libraries.
-    Every library is validated (AArch64 ET_DYN, 16 KiB PT_LOAD)
-    before anything is written. Signing is separate and is never
-    done here.
-    """
-    manifest = build_manifest(package, label, lib_name, version_code,
-                              version_name, min_sdk, target_sdk)
-    libs = [(lib_name, so_bytes)]
-    seen = {lib_name}
-    for stem, blob in extra_libs:
-        if not _LIB_RE.match(stem or ""):
-            raise ValueError(f"invalid extra lib stem {stem!r}")
-        if stem in seen:
-            raise ValueError(f"duplicate library lib{stem}.so")
-        seen.add(stem)
-        libs.append((stem, blob))
-    errors = []
-    for stem, blob in libs:
-        errors += validate_so(blob, f"lib{stem}.so")
-    if errors:
-        raise ValueError("packaging rejected: " + "; ".join(errors))
+              label="Nirmal Hello", lib_name="nirmal_mobile"):
+    manifest = build_manifest(package, label, lib_name)
+    so_name = f"lib/arm64-v8a/lib{lib_name}.so"
     fixed = (1980, 1, 1, 0, 0, 0)  # deterministic timestamps
-    offset = 0
     with zipfile.ZipFile(out_path, "w") as zf:
-        for stem, blob in libs:
-            name = f"lib/arm64-v8a/lib{stem}.so"
-            info = zipfile.ZipInfo(name, date_time=fixed)
-            info.compress_type = zipfile.ZIP_STORED
-            info.external_attr = 0o755 << 16
-            info.extra = _aligned_extra(len(name), offset)
-            zf.writestr(info, blob)
-            offset += 30 + len(name) + len(info.extra) + len(blob)
+        info = zipfile.ZipInfo(so_name, date_time=fixed)
+        info.compress_type = zipfile.ZIP_STORED
+        info.external_attr = 0o755 << 16
+        info.extra = _aligned_extra(len(so_name))
+        zf.writestr(info, so_bytes)
         info = zipfile.ZipInfo("AndroidManifest.xml", date_time=fixed)
         info.compress_type = zipfile.ZIP_DEFLATED
         info.external_attr = 0o644 << 16
@@ -305,120 +196,52 @@ def build_apk(so_bytes, out_path, package="au.parmtech.nirmal.hello",
 
 
 def verify_apk(path):
-    """Return (ok, report lines). Unsigned is reported, not hidden.
-
-    Corrupt zip/manifest/ELF inputs produce FAIL lines with the
-    exact reason instead of raising.
-    """
+    """Return (ok, report lines). Unsigned is reported, not hidden."""
     lines, ok = [], True
-    try:
-        with open(path, "rb") as fh:
-            data = fh.read()
-    except OSError as exc:
-        return False, [f"FAIL: cannot read APK: {exc}", "VERIFY_FAIL"]
+    with open(path, "rb") as fh:
+        data = fh.read()
     lines.append(f"sha256={hashlib.sha256(data).hexdigest()} bytes={len(data)}")
-    try:
-        zf = zipfile.ZipFile(path)
+    with zipfile.ZipFile(path) as zf:
         names = zf.namelist()
-    except (zipfile.BadZipFile, OSError) as exc:
-        lines.append(f"FAIL: not a zip/APK: {exc}")
-        lines.append("VERIFY_FAIL")
-        return False, lines
-    with zf:
         lines.append(f"entries={names}")
-        if len(names) != len(set(names)):
+        so_names = [n for n in names if n.startswith("lib/arm64-v8a/")]
+        if len(so_names) != 1:
             ok = False
-            lines.append("FAIL: duplicate zip entries")
-        so_names = [n for n in names if n.startswith("lib/arm64-v8a/")
-                    and n.endswith(".so")]
-        stray = [n for n in names if n.startswith("lib/")
-                 and n not in so_names]
-        if stray:
-            ok = False
-            lines.append(f"FAIL: non-arm64-v8a library entries {stray}")
-        if not so_names:
-            ok = False
-            lines.append("FAIL: no lib/arm64-v8a/*.so")
+            lines.append("FAIL: expected exactly one lib/arm64-v8a/*.so")
         if "AndroidManifest.xml" not in names:
             ok = False
             lines.append("FAIL: AndroidManifest.xml missing")
         signed = any(n.startswith("META-INF/") for n in names)
         lines.append("signed=v1" if signed else
-                     "UNSIGNED: needs SDK apksigner + owner keystore "
-                     "(separate step, blocker for install)")
-        on_create = False
-        for so_name in so_names:
-            info = zf.getinfo(so_name)
-            # local header extra can differ from central extra
-            # (zipalign pads only the local header)
-            if info.header_offset + 30 <= len(data) and \
-                    data[info.header_offset:info.header_offset + 4] \
-                    == b"PK\x03\x04":
-                name_len, extra_len = struct.unpack_from(
-                    "<HH", data, info.header_offset + 26)
-                data_offset = (info.header_offset + 30 + name_len
-                               + extra_len)
+                     "UNSIGNED: needs SDK apksigner + owner keystore (blocker)")
+        if so_names:
+            info = zf.getinfo(so_names[0])
+            data_offset = (info.header_offset + 30 + len(info.filename)
+                           + len(info.extra))
+            aligned = data_offset % 4096 == 0
+            lines.append(f"so_data_offset={data_offset} aligned4096={aligned}")
+            ok = ok and aligned and info.compress_type == zipfile.ZIP_STORED
+            so = zf.read(so_names[0])
+            if so[:4] != b"\x7fELF" or so[4] != 2 or so[5] != 1:
+                ok = False
+                lines.append("FAIL: .so is not ELF64 little-endian")
             else:
-                data_offset = (info.header_offset + 30
-                               + len(info.filename) + len(info.extra))
-            aligned = data_offset % ALIGNMENT == 0
-            lines.append(f"{so_name} data_offset={data_offset} "
-                         f"aligned16384={aligned} "
-                         f"stored={info.compress_type == zipfile.ZIP_STORED}")
-            if not aligned or info.compress_type != zipfile.ZIP_STORED:
-                ok = False
-                lines.append(f"FAIL: {so_name} not stored "
-                             "16384-aligned")
-            try:
-                so = zf.read(so_name)
-            except (zipfile.BadZipFile, RuntimeError) as exc:
-                ok = False
-                lines.append(f"FAIL: {so_name} unreadable: {exc}")
-                continue
-            for err in validate_so(so, so_name):
-                ok = False
-                lines.append(f"FAIL: {err}")
-            if len(so) >= 20:
-                machine = struct.unpack_from("<H", so, 18)[0]
-                lines.append(f"{so_name} so_e_machine={machine} "
-                             "(183=AArch64)")
-            on_create = on_create or b"ANativeActivity_onCreate" in so
-        if so_names and not on_create:
-            ok = False
-            lines.append("FAIL: ANativeActivity_onCreate not exported "
-                         "by any library")
+                machine = struct.unpack("<H", so[18:20])[0]
+                lines.append(f"so_e_machine={machine} (183=AArch64)")
+                ok = ok and machine == 183
+                if b"ANativeActivity_onCreate" not in so:
+                    ok = False
+                    lines.append("FAIL: ANativeActivity_onCreate not exported")
         if "AndroidManifest.xml" in names:
-            try:
-                man = zf.read("AndroidManifest.xml")
-            except (zipfile.BadZipFile, RuntimeError) as exc:
-                ok = False
-                lines.append(f"FAIL: manifest unreadable: {exc}")
-                man = b""
-            if len(man) < 8:
-                ok = False
-                lines.append("FAIL: manifest truncated")
-            else:
-                magic, _header, size = struct.unpack_from("<HHI", man, 0)
-                good = magic == 0x0003 and size == len(man)
-                for needle in (b"android.app.NativeActivity",
-                               b"android.app.lib_name",
-                               b"android.intent.action.MAIN",
-                               b"android.intent.category.LAUNCHER"):
-                    # our encoder writes UTF-8 pools; aapt2 writes
-                    # UTF-16LE pools. Accept either encoding.
-                    good = good and (needle in man or
-                                     needle.decode().encode(
-                                         "utf-16-le") in man)
-                # manifest lib_name must name a packaged library
-                stems = [n.rsplit("/lib", 1)[-1][:-3] for n in so_names]
-                lib_ok = any(
-                    bytes([len(stem), len(stem)]) + stem.encode() in man
-                    or stem.encode("utf-16-le") in man
-                    for stem in stems)
-                lines.append(f"manifest_axml_ok={good} "
-                             f"lib_name_packaged={lib_ok} "
-                             f"bytes={len(man)}")
-                ok = ok and good and lib_ok
+            man = zf.read("AndroidManifest.xml")
+            magic, _, size = struct.unpack("<HHI", man[:8])
+            good = magic == 0x0003 and size == len(man)
+            for needle in (b"android.app.NativeActivity",
+                           b"android.app.lib_name",
+                           b"android.intent.action.MAIN"):
+                good = good and needle in man
+            lines.append(f"manifest_axml_ok={good} bytes={len(man)}")
+            ok = ok and good
     lines.append("VERIFY_OK" if ok else "VERIFY_FAIL")
     return ok, lines
 
@@ -435,14 +258,6 @@ def main(argv=None):
     v = sub.add_parser("verify")
     v.add_argument("--apk", required=True)
     args = ap.parse_args(argv)
-    try:
-        return _run(args)
-    except (ValueError, OSError) as exc:
-        print(f"packaging error: {exc}", file=sys.stderr)
-        return 2
-
-
-def _run(args):
     if args.cmd == "build":
         with open(args.so, "rb") as fh:
             so = fh.read()
