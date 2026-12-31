@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: Apache-2.0
+// NIR-OS-04/02 process isolation model in Nirmal: 4 processes,
+// 32 private frames, per-process handle ownership on top of
+// kernel/handle_table.nirmal (ਹੈਂਡਲ), and fixed-format ELF64
+// header validation matching compiler/native/guest-elf.nirmal.
+// This is the checked policy layer a ring-3 loader enforces:
+// frame access and handle use are owner-only, a copied handle
+// value never transfers ownership, exit reclaims exactly the
+// exiting process's frames (zeroed) and handles, and a stale
+// handle stays dead after slot reuse (handle generations).
+// No allocation, plain cells: caller serializes (single CPU /
+// interrupts masked / lock held), as with the handle table.
+// Invalid input is explicit -1/0/ਝੂਠ, never a guessed object.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਪ੍ਰਕਿਰਿਆਵੱਖਰ;
+ਵਰਤ ਹੈਂਡਲ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੱਖਜਿਉਂਦਾ: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੱਖਫਰੇਮਮਾਲਕ: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੱਖਫਰੇਮਮੁੱਲ: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੱਖਹੈਂਡਲਮੁੱਲ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੱਖਹੈਂਡਲਮਾਲਕ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੱਖਏਲਫਬਫਰ: [ਪੂਰਨ੩੨; 120];
+
+ਕੰਮ ਪਿਡਠੀਕ(pid: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ pid >= 1 && pid <= 4 && ਵੱਖਜਿਉਂਦਾ[pid - 1] == 1;
+}
+
+ਜਨਤਕ ਕੰਮ ਫਰੇਮਕੁੱਲ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 32; }
+ਜਨਤਕ ਕੰਮ ਫਰੇਮਖਾਲੀ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ ਵੱਖਫਰੇਮਮਾਲਕ[i] == 0 { n = n + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+
+ਜਨਤਕ ਕੰਮ ਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ(pid: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ pid < 1 || pid > 4 || ਵੱਖਜਿਉਂਦਾ[pid - 1] == 1 { ਵਾਪਸ ਝੂਠ; }
+    ਵੱਖਜਿਉਂਦਾ[pid - 1] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Lowest free frame, zeroed, owned by pid; -1 when the
+// process is not live or every frame is owned.
+ਜਨਤਕ ਕੰਮ ਫਰੇਮਲਓ(pid: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਪਿਡਠੀਕ(pid) { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ ਵੱਖਫਰੇਮਮਾਲਕ[i] == 0 {
+            ਵੱਖਫਰੇਮਮਾਲਕ[i] = pid;
+            ਵੱਖਫਰੇਮਮੁੱਲ[i] = 0;
+            ਵਾਪਸ i;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+ਜਨਤਕ ਕੰਮ ਫਰੇਮਪਹੁੰਚ(pid: ਪੂਰਨ੩੨, frame: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਪਿਡਠੀਕ(pid) && frame >= 0 && frame < 32
+        && ਵੱਖਫਰੇਮਮਾਲਕ[frame] == pid;
+}
+
+ਜਨਤਕ ਕੰਮ ਫਰੇਮਲਿਖੋ(pid: ਪੂਰਨ੩੨, frame: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਫਰੇਮਪਹੁੰਚ(pid, frame) { ਵਾਪਸ ਝੂਠ; }
+    ਵੱਖਫਰੇਮਮੁੱਲ[frame] = value;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Frame word for the owner; -1 for anyone else. (A stored -1
+// is indistinguishable here; ਫਰੇਮਪਹੁੰਚ is the authority.)
+ਜਨਤਕ ਕੰਮ ਫਰੇਮਪੜ੍ਹੋ(pid: ਪੂਰਨ੩੨, frame: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਫਰੇਮਪਹੁੰਚ(pid, frame) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਵੱਖਫਰੇਮਮੁੱਲ[frame];
+}
+
+ਕੰਮ ਹੈਂਡਲਥਾਂ(pid: ਪੂਰਨ੩੨, handle: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਜੇ ਵੱਖਹੈਂਡਲਮੁੱਲ[i] == handle && ਵੱਖਹੈਂਡਲਮਾਲਕ[i] == pid {
+            ਵਾਪਸ i;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+ਜਨਤਕ ਕੰਮ ਹੈਂਡਲਗਿਣਤੀ(pid: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਪਿਡਠੀਕ(pid) { ਵਾਪਸ 0; }
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਜੇ ਵੱਖਹੈਂਡਲਮਾਲਕ[i] == pid && ਵੱਖਹੈਂਡਲਮੁੱਲ[i] != 0 { n = n + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+
+// Mint a handle owned by pid. The ownership record, not
+// possession of the integer, is what authorizes later use.
+ਜਨਤਕ ਕੰਮ ਹੈਂਡਲਦੇਓ(pid: ਪੂਰਨ੩੨, object: ਪੂਰਨ੩੨, rights: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਪਿਡਠੀਕ(pid) { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 && ਵੱਖਹੈਂਡਲਮੁੱਲ[i] != 0 { i = i + 1; }
+    ਜੇ i >= 64 { ਵਾਪਸ -1; }
+    ਰੱਖ handle = ਹੈਂਡਲ::ਹੈਂਡਲਬਣਾਓ(object, rights);
+    ਜੇ handle < 64 { ਵਾਪਸ -1; }
+    ਵੱਖਹੈਂਡਲਮੁੱਲ[i] = handle;
+    ਵੱਖਹੈਂਡਲਮਾਲਕ[i] = pid;
+    ਵਾਪਸ handle;
+}
+
+ਜਨਤਕ ਕੰਮ ਹੈਂਡਲਵਰਤੋ(pid: ਪੂਰਨ੩੨, handle: ਪੂਰਨ੩੨, need: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਪਿਡਠੀਕ(pid) || ਹੈਂਡਲਥਾਂ(pid, handle) < 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਹੈਂਡਲ::ਹੈਂਡਲਵਰਤੋ(handle, need);
+}
+
+ਜਨਤਕ ਕੰਮ ਹੈਂਡਲਬੰਦ(pid: ਪੂਰਨ੩੨, handle: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਪਿਡਠੀਕ(pid) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ i = ਹੈਂਡਲਥਾਂ(pid, handle);
+    ਜੇ i < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵੱਖਹੈਂਡਲਮੁੱਲ[i] = 0;
+    ਵੱਖਹੈਂਡਲਮਾਲਕ[i] = 0;
+    ਵਾਪਸ ਹੈਂਡਲ::ਹੈਂਡਲਬੰਦ(handle);
+}
+
+// Exit: reclaim exactly this process's frames (zeroed so a
+// later owner never sees stale data) and close its handles.
+// Other processes' frames and handles are untouched.
+ਜਨਤਕ ਕੰਮ ਪ੍ਰਕਿਰਿਆਬੰਦ(pid: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਪਿਡਠੀਕ(pid) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ ਵੱਖਫਰੇਮਮਾਲਕ[i] == pid {
+            ਵੱਖਫਰੇਮਮਾਲਕ[i] = 0;
+            ਵੱਖਫਰੇਮਮੁੱਲ[i] = 0;
+        }
+        i = i + 1;
+    }
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < 64 {
+        ਜੇ ਵੱਖਹੈਂਡਲਮਾਲਕ[j] == pid && ਵੱਖਹੈਂਡਲਮੁੱਲ[j] != 0 {
+            ਰੱਖ handle = ਵੱਖਹੈਂਡਲਮੁੱਲ[j];
+            ਵੱਖਹੈਂਡਲਮੁੱਲ[j] = 0;
+            ਵੱਖਹੈਂਡਲਮਾਲਕ[j] = 0;
+            ਰੱਖ ਬੰਦ = ਹੈਂਡਲ::ਹੈਂਡਲਬੰਦ(handle);
+        }
+        j = j + 1;
+    }
+    ਵੱਖਜਿਉਂਦਾ[pid - 1] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Fixed ring-3 ELF64 header validation, byte-buffer form of
+// guest-elf.nirmal: ELF64 LE, ET_EXEC x86-64, entry/phoff
+// fixed, one PT_LOAD PF_R|PF_X at offset 4096, filesz in
+// 1..8192 and inside the image. Anything else is rejected
+// before any frame is written.
+ਜਨਤਕ ਕੰਮ ਏਲਫਬਾਈਟਲਗਾਓ(at: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) {
+    ਜੇ at >= 0 && at < 120 && value >= 0 && value <= 255 {
+        ਵੱਖਏਲਫਬਫਰ[at] = value;
+    }
+}
+
+ਕੰਮ ਏਲਫਸ਼ਬਦ(at: ਪੂਰਨ੩੨, width: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ value = 0;
+    ਬਦਲ i = width - 1;
+    ਜਦਤੱਕ i >= 0 {
+        // Cap: every expected field is <= 8388608, so a larger
+        // prefix is malformed; -1 never matches and the checked
+        // arithmetic can never overflow into a trap.
+        ਜੇ value > 32768 { ਵਾਪਸ -1; }
+        value = value * 256 + ਵੱਖਏਲਫਬਫਰ[at + i];
+        i = i - 1;
+    }
+    ਵਾਪਸ value;
+}
+
+ਜਨਤਕ ਕੰਮ ਏਲਫਵੈਧ(size: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ size < 120 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਵੱਖਏਲਫਬਫਰ[0] != 127 || ਵੱਖਏਲਫਬਫਰ[1] != 69
+        || ਵੱਖਏਲਫਬਫਰ[2] != 76 || ਵੱਖਏਲਫਬਫਰ[3] != 70 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਵੱਖਏਲਫਬਫਰ[4] != 2 || ਵੱਖਏਲਫਬਫਰ[5] != 1
+        || ਵੱਖਏਲਫਬਫਰ[6] != 1 || ਵੱਖਏਲਫਬਫਰ[7] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 8;
+    ਜਦਤੱਕ i < 16 {
+        ਜੇ ਵੱਖਏਲਫਬਫਰ[i] != 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਜੇ ਏਲਫਸ਼ਬਦ(16, 2) != 2 || ਏਲਫਸ਼ਬਦ(18, 2) != 62
+        || ਏਲਫਸ਼ਬਦ(20, 4) != 1 { ਵਾਪਸ ਝੂਠ; }
+    // e_entry 8388608 needs 4 bytes; high bytes must be zero.
+    ਜੇ ਏਲਫਸ਼ਬਦ(24, 4) != 8388608 || ਏਲਫਸ਼ਬਦ(28, 4) != 0 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ ਏਲਫਸ਼ਬਦ(32, 4) != 64 || ਏਲਫਸ਼ਬਦ(36, 4) != 0
+        || ਏਲਫਸ਼ਬਦ(48, 4) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਏਲਫਸ਼ਬਦ(52, 2) != 64 || ਏਲਫਸ਼ਬਦ(54, 2) != 56
+        || ਏਲਫਸ਼ਬਦ(56, 2) != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਏਲਫਸ਼ਬਦ(64, 4) != 1 || ਏਲਫਸ਼ਬਦ(68, 4) != 5 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਏਲਫਸ਼ਬਦ(72, 4) != 4096 || ਏਲਫਸ਼ਬਦ(76, 4) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਏਲਫਸ਼ਬਦ(80, 4) != 8388608 || ਏਲਫਸ਼ਬਦ(84, 4) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਏਲਫਸ਼ਬਦ(88, 4) != 8388608 || ਏਲਫਸ਼ਬਦ(92, 4) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ count = ਏਲਫਸ਼ਬਦ(96, 4);
+    ਜੇ ਏਲਫਸ਼ਬਦ(100, 4) != 0 || count <= 0 || count > 8192 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ ਏਲਫਸ਼ਬਦ(112, 4) != 4096 || ਏਲਫਸ਼ਬਦ(116, 4) != 0 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ size >= 4096 && count <= size - 4096;
+}
