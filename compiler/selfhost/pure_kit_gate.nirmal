@@ -1,0 +1,358 @@
+// SPDX-License-Identifier: Apache-2.0
+// Pure-kit gate definition, validated in Nirmal (NIR-TOOL-03).
+//
+// First conversion slice of compiler/selfhost/pure-kit-ci.sh:
+// the gate *definition* (exact 56 library tests, 8 extra
+// sample/mobile/kernel tests, 67 differential corpus files,
+// 4 kit tools, forbidden toolchain words, rebuild scripts and
+// the pinned seed manifest shape) lives in
+// pure-kit-gate-manifest.txt and is checked here, fail closed.
+// pure-kit-ci.sh cross-checks the manifest lists against the
+// tree and still owns process orchestration (poisoned PATH,
+// timeouts, environment, output capture) because hosted
+// Nirmal has no directory listing, no exec with captured
+// output / controlled environment / timeout, and at most
+// four exec arguments. No count may drift silently: changing
+// 56/8/67/4 requires changing this file, the manifest and
+// the shell gate together in review.
+//
+// Exit codes: 0 ok, 2 usage, 3 unreadable/empty input,
+// 4 header/count field, 5 library list, 6 other list,
+// 7 seed manifest, 8 unknown manifest line,
+// 9 forbidden toolchain word in a rebuild script.
+ਮੋਡੀਊਲ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ;
+
+ਕੰਮ ਸ਼ੁਰੂਹੈ(line: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(line) < ਲੰਬਾਈ(prefix) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਟੁਕੜਾ(line, 0, ਲੰਬਾਈ(prefix)) == prefix;
+}
+
+ਕੰਮ ਅੰਤਹੈ(line: ਲਿਖਤ, suffix: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(line) < ਲੰਬਾਈ(suffix) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ at = ਲੰਬਾਈ(line) - ਲੰਬਾਈ(suffix);
+    ਵਾਪਸ ਟੁਕੜਾ(line, at, ਲੰਬਾਈ(suffix)) == suffix;
+}
+
+ਕੰਮ ਮੁੱਲ(line: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਰੱਖ at = ਲੰਬਾਈ(prefix);
+    ਵਾਪਸ ਟੁਕੜਾ(line, at, ਲੰਬਾਈ(line) - at);
+}
+
+// Decimal value, or -1 when empty, non-digit or implausible.
+ਕੰਮ ਅੰਕਮੁੱਲ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(s) == 0 { ਵਾਪਸ -1; }
+    ਬਦਲ value = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ b < 48 || b > 57 { ਵਾਪਸ -1; }
+        value = value * 10 + b - 48;
+        ਜੇ value > 100000 { ਵਾਪਸ -1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ value;
+}
+
+// Byte-wise a < b, for sorted-list enforcement.
+ਕੰਮ ਪਹਿਲਾਂ(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(a) && i < ਲੰਬਾਈ(b) {
+        ਜੇ ਬਾਈਟ(a, i) != ਬਾਈਟ(b, i) {
+            ਵਾਪਸ ਬਾਈਟ(a, i) < ਬਾਈਟ(b, i);
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਲੰਬਾਈ(a) < ਲੰਬਾਈ(b);
+}
+
+ਕੰਮ ਵਿੱਚਹੈ(text: ਲਿਖਤ, needle: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(needle) == 0 || ਲੰਬਾਈ(text) < ਲੰਬਾਈ(needle) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at + ਲੰਬਾਈ(needle) <= ਲੰਬਾਈ(text) {
+        ਜੇ ਟੁਕੜਾ(text, at, ਲੰਬਾਈ(needle)) == needle {
+            ਵਾਪਸ ਸੱਚ;
+        }
+        at = at + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਕੰਮ ਸ਼ਬਦਬਾਈਟ(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ (b >= 65 && b <= 90) || (b >= 97 && b <= 122)
+        || (b >= 48 && b <= 57) || b == 95;
+}
+
+// Whole-word search: "ld" matches, "ldflags" does not.
+ਕੰਮ ਸ਼ਬਦਹੈ(text: ਲਿਖਤ, word: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(word) == 0 || ਲੰਬਾਈ(text) < ਲੰਬਾਈ(word) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at + ਲੰਬਾਈ(word) <= ਲੰਬਾਈ(text) {
+        ਜੇ ਟੁਕੜਾ(text, at, ਲੰਬਾਈ(word)) == word {
+            ਬਦਲ before = 0;
+            ਬਦਲ after = 0;
+            ਜੇ at > 0 { before = ਬਾਈਟ(text, at - 1); }
+            ਰੱਖ end = at + ਲੰਬਾਈ(word);
+            ਜੇ end < ਲੰਬਾਈ(text) { after = ਬਾਈਟ(text, end); }
+            ਜੇ !ਸ਼ਬਦਬਾਈਟ(before) && !ਸ਼ਬਦਬਾਈਟ(after) {
+                ਵਾਪਸ ਸੱਚ;
+            }
+        }
+        at = at + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਕੰਮ ਕਤਾਰਅੰਤ(text: ਲਿਖਤ, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ end = at;
+    ਜਦਤੱਕ end < ਲੰਬਾਈ(text) && ਬਾਈਟ(text, end) != 10 {
+        end = end + 1;
+    }
+    ਵਾਪਸ end;
+}
+
+// Value of the first "key=value" line, or "" when absent.
+ਕੰਮ ਖੇਤਰਮੁੱਲ(text: ਲਿਖਤ, key: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(text) {
+        ਰੱਖ end = ਕਤਾਰਅੰਤ(text, at);
+        ਰੱਖ line = ਟੁਕੜਾ(text, at, end - at);
+        ਜੇ ਸ਼ੁਰੂਹੈ(line, key) {
+            ਵਾਪਸ ਮੁੱਲ(line, key);
+        }
+        at = end + 1;
+    }
+    ਵਾਪਸ "";
+}
+
+ਕੰਮ ਹੈਕਸਹੈ(s: ਲਿਖਤ, width: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(s) != width { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ !((b >= 48 && b <= 57) || (b >= 97 && b <= 102)) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ ਰਸਤਾਠੀਕ(path: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(path) == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਬਾਈਟ(path, 0) == 47 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਵਿੱਚਹੈ(path, " ") || ਵਿੱਚਹੈ(path, "..") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਵਿੱਚਹੈ(path, "\\") { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ ਬੀਜਜਾਂਚ(seed: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਖੇਤਰਮੁੱਲ(seed, "status=") != "PUBLISHED" { ਵਾਪਸ 7; }
+    ਜੇ !ਹੈਕਸਹੈ(ਖੇਤਰਮੁੱਲ(seed, "source_sha="), 40) { ਵਾਪਸ 7; }
+    ਜੇ !ਹੈਕਸਹੈ(ਖੇਤਰਮੁੱਲ(seed, "asset_sha256="), 64) { ਵਾਪਸ 7; }
+    ਜੇ !ਹੈਕਸਹੈ(ਖੇਤਰਮੁੱਲ(seed, "nirmal-self_sha256="), 64) {
+        ਵਾਪਸ 7;
+    }
+    ਜੇ !ਹੈਕਸਹੈ(ਖੇਤਰਮੁੱਲ(seed, "nirmal-emitter_sha256="), 64) {
+        ਵਾਪਸ 7;
+    }
+    ਜੇ !ਹੈਕਸਹੈ(ਖੇਤਰਮੁੱਲ(seed, "nirmal-native_sha256="), 64) {
+        ਵਾਪਸ 7;
+    }
+    ਜੇ !ਹੈਕਸਹੈ(ਖੇਤਰਮੁੱਲ(seed, "nirmal-link_sha256="), 64) {
+        ਵਾਪਸ 7;
+    }
+    ਰੱਖ url = ਖੇਤਰਮੁੱਲ(seed, "asset_url=");
+    ਰੱਖ prefix = "https://github.com/parmtech/Nirmal/releases/download/";
+    ਜੇ !ਸ਼ੁਰੂਹੈ(url, prefix) { ਵਾਪਸ 7; }
+    ਵਾਪਸ 0;
+}
+
+// Validate the gate manifest plus the pinned seed manifest.
+// List sections must appear in order, sorted, no duplicates.
+ਜਨਤਕ ਕੰਮ ਮੈਨੀਫੈਸਟਜਾਂਚ(manifest: ਲਿਖਤ, seed: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(manifest) == 0 || ਲੰਬਾਈ(seed) == 0 { ਵਾਪਸ 3; }
+    ਬਦਲ stage = 0;
+    ਬਦਲ headers = 0;
+    ਬਦਲ library = 0;
+    ਬਦਲ extra = 0;
+    ਬਦਲ corpus = 0;
+    ਬਦਲ tools = 0;
+    ਬਦਲ forbidden = 0;
+    ਬਦਲ scripts = 0;
+    ਬਦਲ seedpath = 0;
+    ਬਦਲ prev_at = -1;
+    ਬਦਲ prev_len = 0;
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(manifest) {
+        ਰੱਖ end = ਕਤਾਰਅੰਤ(manifest, at);
+        ਰੱਖ line = ਟੁਕੜਾ(manifest, at, end - at);
+        at = end + 1;
+        ਜੇ ਲੰਬਾਈ(line) == 0 || ਬਾਈਟ(line, 0) == 35 {
+            // Blank line or comment: no gate meaning.
+            stage = stage;
+        } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "version=") {
+            ਜੇ stage != 0 || ਅੰਕਮੁੱਲ(ਮੁੱਲ(line, "version=")) != 1 {
+                ਵਾਪਸ 4;
+            }
+            headers = headers + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "library_expected=") {
+            ਰੱਖ v = ਅੰਕਮੁੱਲ(ਮੁੱਲ(line, "library_expected="));
+            ਜੇ stage != 0 || v != 56 { ਵਾਪਸ 4; }
+            headers = headers + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "extra_expected=") {
+            ਰੱਖ v = ਅੰਕਮੁੱਲ(ਮੁੱਲ(line, "extra_expected="));
+            ਜੇ stage != 0 || v != 8 { ਵਾਪਸ 4; }
+            headers = headers + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "corpus_expected=") {
+            ਰੱਖ v = ਅੰਕਮੁੱਲ(ਮੁੱਲ(line, "corpus_expected="));
+            ਜੇ stage != 0 || v != 67 { ਵਾਪਸ 4; }
+            headers = headers + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "tool_expected=") {
+            ਰੱਖ v = ਅੰਕਮੁੱਲ(ਮੁੱਲ(line, "tool_expected="));
+            ਜੇ stage != 0 || v != 4 { ਵਾਪਸ 4; }
+            headers = headers + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "library_test=") {
+            ਜੇ stage > 1 { ਵਾਪਸ 5; }
+            ਜੇ stage == 0 { prev_at = -1; }
+            stage = 1;
+            ਰੱਖ path = ਮੁੱਲ(line, "library_test=");
+            ਜੇ !ਸ਼ੁਰੂਹੈ(path, "lib/") { ਵਾਪਸ 5; }
+            ਜੇ !ਅੰਤਹੈ(path, "_test.nirmal") { ਵਾਪਸ 5; }
+            ਜੇ !ਰਸਤਾਠੀਕ(path) { ਵਾਪਸ 5; }
+            ਜੇ prev_at >= 0 {
+                ਰੱਖ prev = ਟੁਕੜਾ(manifest, prev_at, prev_len);
+                ਜੇ !ਪਹਿਲਾਂ(prev, path) { ਵਾਪਸ 5; }
+            }
+            prev_at = end - ਲੰਬਾਈ(path);
+            prev_len = ਲੰਬਾਈ(path);
+            library = library + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "extra_test=") {
+            ਜੇ stage > 2 { ਵਾਪਸ 6; }
+            ਜੇ stage < 2 { prev_at = -1; }
+            stage = 2;
+            ਰੱਖ path = ਮੁੱਲ(line, "extra_test=");
+            ਬਦਲ ok = ਸ਼ੁਰੂਹੈ(path, "samples/")
+                || ਸ਼ੁਰੂਹੈ(path, "mobile/")
+                || ਸ਼ੁਰੂਹੈ(path, "kernel/");
+            ਜੇ !ok { ਵਾਪਸ 6; }
+            ਜੇ !ਅੰਤਹੈ(path, "_test.nirmal") { ਵਾਪਸ 6; }
+            ਜੇ !ਰਸਤਾਠੀਕ(path) { ਵਾਪਸ 6; }
+            ਜੇ prev_at >= 0 {
+                ਰੱਖ prev = ਟੁਕੜਾ(manifest, prev_at, prev_len);
+                ਜੇ !ਪਹਿਲਾਂ(prev, path) { ਵਾਪਸ 6; }
+            }
+            prev_at = end - ਲੰਬਾਈ(path);
+            prev_len = ਲੰਬਾਈ(path);
+            extra = extra + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "corpus=") {
+            ਜੇ stage > 3 { ਵਾਪਸ 6; }
+            ਜੇ stage < 3 { prev_at = -1; }
+            stage = 3;
+            ਰੱਖ path = ਮੁੱਲ(line, "corpus=");
+            ਜੇ !ਸ਼ੁਰੂਹੈ(path, "compiler/tests/") { ਵਾਪਸ 6; }
+            ਜੇ !ਅੰਤਹੈ(path, ".nirmal") { ਵਾਪਸ 6; }
+            ਜੇ !ਰਸਤਾਠੀਕ(path) { ਵਾਪਸ 6; }
+            ਜੇ prev_at >= 0 {
+                ਰੱਖ prev = ਟੁਕੜਾ(manifest, prev_at, prev_len);
+                ਜੇ !ਪਹਿਲਾਂ(prev, path) { ਵਾਪਸ 6; }
+            }
+            prev_at = end - ਲੰਬਾਈ(path);
+            prev_len = ਲੰਬਾਈ(path);
+            corpus = corpus + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "tool=") {
+            ਜੇ stage > 4 { ਵਾਪਸ 6; }
+            stage = 4;
+            ਰੱਖ name = ਮੁੱਲ(line, "tool=");
+            ਜੇ tools == 0 && name != "nirmal-self" { ਵਾਪਸ 6; }
+            ਜੇ tools == 1 && name != "nirmal-emitter" { ਵਾਪਸ 6; }
+            ਜੇ tools == 2 && name != "nirmal-native" { ਵਾਪਸ 6; }
+            ਜੇ tools == 3 && name != "nirmal-link" { ਵਾਪਸ 6; }
+            ਜੇ tools > 3 { ਵਾਪਸ 6; }
+            tools = tools + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "forbidden=") {
+            ਜੇ stage > 5 { ਵਾਪਸ 6; }
+            stage = 5;
+            ਰੱਖ name = ਮੁੱਲ(line, "forbidden=");
+            ਜੇ forbidden == 0 && name != "clang" { ਵਾਪਸ 6; }
+            ਜੇ forbidden == 1 && name != "cc" { ਵਾਪਸ 6; }
+            ਜੇ forbidden == 2 && name != "gcc" { ਵਾਪਸ 6; }
+            ਜੇ forbidden == 3 && name != "cargo" { ਵਾਪਸ 6; }
+            ਜੇ forbidden == 4 && name != "rustc" { ਵਾਪਸ 6; }
+            ਜੇ forbidden == 5 && name != "python" { ਵਾਪਸ 6; }
+            ਜੇ forbidden == 6 && name != "python3" { ਵਾਪਸ 6; }
+            ਜੇ forbidden == 7 && name != "ld" { ਵਾਪਸ 6; }
+            ਜੇ forbidden > 7 { ਵਾਪਸ 6; }
+            forbidden = forbidden + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "rebuild_script=") {
+            ਜੇ stage > 6 { ਵਾਪਸ 6; }
+            stage = 6;
+            ਰੱਖ path = ਮੁੱਲ(line, "rebuild_script=");
+            ਰੱਖ base = "compiler/selfhost/";
+            ਜੇ scripts == 0 && path != "compiler/selfhost/rebuild-native-driver.sh" { ਵਾਪਸ 6; }
+            ਜੇ scripts == 1 && path != "compiler/selfhost/rebuild-native-emitter.sh" { ਵਾਪਸ 6; }
+            ਜੇ scripts == 2 && path != "compiler/selfhost/rebuild-native-tools.sh" { ਵਾਪਸ 6; }
+            ਜੇ scripts == 3 && path != "compiler/selfhost/native-tool-ir.sh" { ਵਾਪਸ 6; }
+            ਜੇ scripts > 3 || !ਸ਼ੁਰੂਹੈ(path, base) { ਵਾਪਸ 6; }
+            scripts = scripts + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "seed_manifest=") {
+            ਜੇ stage > 7 { ਵਾਪਸ 6; }
+            stage = 7;
+            ਰੱਖ path = ਮੁੱਲ(line, "seed_manifest=");
+            ਜੇ path != "compiler/selfhost/seed-manifest.txt" {
+                ਵਾਪਸ 6;
+            }
+            seedpath = seedpath + 1;
+        } ਨਹੀਂਤਾਂ {
+            ਵਾਪਸ 8;
+        }
+    }
+    ਜੇ headers != 5 { ਵਾਪਸ 4; }
+    ਜੇ library != 56 { ਵਾਪਸ 5; }
+    ਜੇ extra != 8 || corpus != 67 { ਵਾਪਸ 6; }
+    ਜੇ tools != 4 || forbidden != 8 { ਵਾਪਸ 6; }
+    ਜੇ scripts != 4 || seedpath != 1 { ਵਾਪਸ 6; }
+    ਵਾਪਸ ਬੀਜਜਾਂਚ(seed);
+}
+
+// A rebuild script must not even name a non-Nirmal toolchain.
+ਜਨਤਕ ਕੰਮ ਸਕ੍ਰਿਪਟਜਾਂਚ(script: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(script) == 0 { ਵਾਪਸ 3; }
+    ਜੇ ਸ਼ਬਦਹੈ(script, "clang") { ਵਾਪਸ 9; }
+    ਜੇ ਸ਼ਬਦਹੈ(script, "cc") { ਵਾਪਸ 9; }
+    ਜੇ ਸ਼ਬਦਹੈ(script, "gcc") { ਵਾਪਸ 9; }
+    ਜੇ ਸ਼ਬਦਹੈ(script, "cargo") { ਵਾਪਸ 9; }
+    ਜੇ ਸ਼ਬਦਹੈ(script, "rustc") { ਵਾਪਸ 9; }
+    ਜੇ ਸ਼ਬਦਹੈ(script, "python") { ਵਾਪਸ 9; }
+    ਜੇ ਸ਼ਬਦਹੈ(script, "python3") { ਵਾਪਸ 9; }
+    ਜੇ ਸ਼ਬਦਹੈ(script, "ld") { ਵਾਪਸ 9; }
+    ਵਾਪਸ 0;
+}
+
+// Run from the repository root, like pure-kit-ci.sh.
+ਜਨਤਕ ਕੰਮ ਚਲਾਓ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 1 {
+        ਲਿਖੋ("usage: pure-kit-gate (run from repository root)\n");
+        ਵਾਪਸ 2;
+    }
+    ਰੱਖ manifest = ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/pure-kit-gate-manifest.txt");
+    ਰੱਖ seed = ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/seed-manifest.txt");
+    ਬਦਲ result = ਮੈਨੀਫੈਸਟਜਾਂਚ(manifest, seed);
+    ਜੇ result != 0 {
+        ਲਿਖੋ("FAIL pure-kit gate manifest (see pure_kit_gate.nirmal codes)\n");
+        ਵਾਪਸ result;
+    }
+    result = ਸਕ੍ਰਿਪਟਜਾਂਚ(ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/rebuild-native-driver.sh"));
+    ਜੇ result != 0 { ਵਾਪਸ result; }
+    result = ਸਕ੍ਰਿਪਟਜਾਂਚ(ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/rebuild-native-emitter.sh"));
+    ਜੇ result != 0 { ਵਾਪਸ result; }
+    result = ਸਕ੍ਰਿਪਟਜਾਂਚ(ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/rebuild-native-tools.sh"));
+    ਜੇ result != 0 { ਵਾਪਸ result; }
+    result = ਸਕ੍ਰਿਪਟਜਾਂਚ(ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/native-tool-ir.sh"));
+    ਜੇ result != 0 { ਵਾਪਸ result; }
+    ਲਿਖੋ("PASS pure-kit gate manifest: library 56/56, extra 8, corpus 67, tools 4, seed pinned, rebuild scripts clean\n");
+    ਵਾਪਸ 0;
+}
