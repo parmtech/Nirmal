@@ -234,20 +234,23 @@ jobs:
           "$PWD/results/gen2/nirmal-self" build compiler/cross/verify_mobile_payload.nirmal --single-core -o results/verify-mobile-payload
           pairs=()
           for artifact in libnirmal_mobile.so hello_mobile_aarch64 mobile_test_aarch64 android_test_aarch64; do
-            pairs+=("$out/$artifact" "$repeat/$artifact")
+            xxd -p "$out/$artifact" > "$out/$artifact.hex"
+            xxd -p "$repeat/$artifact" > "$repeat/$artifact.hex"
+            pairs+=("$out/$artifact.hex" "$repeat/$artifact.hex")
           done
           rc=0
           results/verify-mobile-payload "${pairs[@]}" || rc=$?
           test "$rc" = 42
           for damage in missing truncated different; do
             case "$damage" in
-              truncated) head -c 1 "$out/libnirmal_mobile.so" > "$bad/libnirmal_mobile.so" ;;
+              truncated) head -c 1 "$out/libnirmal_mobile.so" | xxd -p > "$bad/libnirmal_mobile.so.hex" ;;
               different)
                 cp "$out/libnirmal_mobile.so" "$bad/libnirmal_mobile.so"
-                printf '\000' | dd of="$bad/libnirmal_mobile.so" bs=1 count=1 conv=notrunc status=none ;;
+                printf '\000' | dd of="$bad/libnirmal_mobile.so" bs=1 count=1 conv=notrunc status=none
+                xxd -p "$bad/libnirmal_mobile.so" > "$bad/libnirmal_mobile.so.hex" ;;
             esac
             rc=0
-            results/verify-mobile-payload "$bad/libnirmal_mobile.so" "${pairs[@]:1}" || rc=$?
+            results/verify-mobile-payload "$bad/libnirmal_mobile.so.hex" "${pairs[@]:1}" || rc=$?
             test "$rc" = 1
           done
           for t in mobile_test_aarch64 android_test_aarch64; do

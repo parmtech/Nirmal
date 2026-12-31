@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// Compare each newly written payload against an independent build in a clean
-// directory. Missing and empty artifacts are errors even if both runs omit them.
+// Compare hex representations of the freshly built binary payloads. The hosted
+// text reader accepts UTF-8 only. Missing and empty artifacts are errors even
+// when both builds omit them.
 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
     ਰੱਖ argc = ਦਲੀਲਗਿਣਤੀ();
     ਜੇ argc != 9 { ਵਾਪਸ 2; }
