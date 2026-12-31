@@ -12,15 +12,16 @@ core, so the eventual AArch64 backend has a target shape to land in.
 
 | File | What it is |
 |---|---|
-| `mobile.nirmal` | Platform-neutral abstraction in Nirmal: lifecycle state machine, bounded four-field (kind/a/b/c) touch/key/sensor event queue (32-slot FIFO, wraparound, drop-counted, never overwrites), timed sensor entry (milli-unit bounds, monotonic timestamp recorded only on enqueue), display metrics + dp conversion, UI bounds check. Allocation-free fixed storage, invalid input is explicit `ਝੂਠ`. |
-| `hello.nirmal` | Hello-app logic ported from `android/sample/hello_core.h`: lifecycle, RESUMED-only taps with rejected count, deterministic RGBA colour + 0..16 bars. |
-| `shell.nirmal` | Reusable NativeActivity shell decisions ported from the C shells + `android/native/platform.nirmal`: create-once, lifecycle, window/input presence, redraw pending/posted, frame validity (RGBA8888/stride/bits), motion/key handling, Back (keycode 4) finish, cleanup counting, callback wrappers for the relocated table. |
-| `android_test.nirmal` | Acceptance for the three modules above (FIFO wrap, sensor monotonic/bounds, hello, shell Back/cleanup/redraw), exit 42 only if exact. |
+| `mobile.nirmal` | Platform-neutral abstraction in Nirmal: lifecycle state machine, bounded touch/key/sensor event queue (32, drop-counted, never overwrites), sensor validation in integer milli-units, display metrics + dp conversion, UI bounds check. Allocation-free fixed storage, invalid input is explicit `ਝੂਠ`. |
 | `mobile_test.nirmal` | Acceptance test, exit 42 only if exact (repo style). |
+| `hello.nirmal` | Hello-app logic ported from `android/sample/hello_core.h`: lifecycle, RESUMED-only taps with rejected count, deterministic RGBA colour + 0..16 bars. |
+| `shell.nirmal` | NativeActivity shell decisions ported from the C shells: create-once, lifecycle, window/input, redraw, frame validity, motion/key, Back (keycode 4) finish, cleanup, callback wrappers, four-field FIFO field-c storage over the unchanged `mobile.nirmal` queue, timed monotonic sensor gate, mutation fingerprint. |
+| `packaging.nirmal` | Packaging/layout decisions in Nirmal: 16 KiB stored-library alignment pad, ELF/PT_LOAD validation, manifest input bounds, package/lib character rules, payload page/data/export/relocation/callback-table validation. Decision rules only; ELF/APK byte production still uses the pre-existing main tools below. |
+| `android_test.nirmal` / `packaging_test.nirmal` | Acceptance for the modules above (FIFO wrap/drop, sensor monotonic/bounds, Back/cleanup/redraw, fingerprint mutation sensitivity, packaging/layout rejects), exit 42 only if exact. |
 | `examples/hello_mobile.nirmal` | Sample app logic: tap counter over lifecycle + touch + accelerometer events. |
 | `android/native_activity.c` | Freestanding NativeActivity shim, same numeric contract, no libc/allocation. Exports `ANativeActivity_onCreate` + `nirmal_mobile_*`. |
 | `android/native_activity_test.c` | Host acceptance for the shim logic, exit 42. |
-| `android/apk_pack.py` | Stdlib-only APK packaging core: binary `AndroidManifest.xml` (AXML) encoder with fail-closed manifest/package/lib/sdk validation, deterministic zip, `lib/arm64-v8a/*.so` stored 16384-aligned (16 KiB pages, extra libs too), ELF AArch64/PT_LOAD validation, structural verify that reports corrupt inputs instead of raising. Signing is separate and never done here. |
+| `android/apk_pack.py` | Stdlib-only APK packaging core: binary `AndroidManifest.xml` (AXML) encoder, deterministic zip, `lib/arm64-v8a/*.so` stored 4096-aligned, structural verify. |
 | `android/test_apk_pack.py` | Packaging acceptance tests (5). |
 | `android/build_sample.sh` | Reproducible sample proof: host test → AArch64 `.so` → unsigned APK → verify. |
 | `ios/README.md` | iOS interface plan only. No iOS code. |
@@ -55,10 +56,7 @@ behind these contracts.
 - Sensors: 0 accelerometer, 1 gyroscope, 2 magnetometer, 3 light,
   4 proximity, 5 pressure; values are milli-units (×1000), each axis
   bounded to ±2,000,000, timestamps never go backwards.
-- Queue: capacity 32, four fields (kind/a/b/c); full drops the new
-  event and counts the drop (saturating), never overwrites.
-- Sensor timed entry: timestamp monotonic (equal allowed), recorded
-  only when the event is queued.
+- Queue: capacity 32; full drops the new event and counts the drop.
 
 ## Proven (host side, see progress entry for exact numbers)
 
@@ -68,7 +66,7 @@ behind these contracts.
   object (`e_machine=183`), `ANativeActivity_onCreate` exported,
   zero `DT_NEEDED` (freestanding).
 - Packaging core builds a deterministic unsigned APK (same bytes
-  twice), `.so` entries 16384-aligned, binary manifest carries
+  twice), `.so` entry 4096-aligned, binary manifest carries
   NativeActivity + `android.app.lib_name` + MAIN/LAUNCHER; an
   x86-64 `.so` is rejected by verify. 5/5 unit tests.
 
@@ -83,10 +81,11 @@ behind these contracts.
    contracts and must be re-verified against the real NDK headers /
    `aapt2` output, then on a physical ARM64 device, before any
    "runs on Android" claim.
-3. **AArch64 payload exists, device proof does not**: the real
-   mobile sources compile into `libnirmal_mobile.so` (see
-   `android/payload/README.md`), but the Android callbacks still
-   require emulator/device validation before any run claim.
+3. **No AArch64 Nirmal backend yet** (NIR-CODE-04 dependency): the
+   `.so` is the C shim only. The integrated Linux host tests exercise
+   the Nirmal queue, including lifecycle recovery after a full queue.
+   A rejected transition leaves state unchanged. Drop counters saturate
+   at INT32_MAX. The Android callbacks still require device validation.
 4. **No store publishing** in this slice, by instruction.
 
 ## Next steps in dependency order
