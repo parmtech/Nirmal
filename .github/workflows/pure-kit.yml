@@ -226,8 +226,30 @@ jobs:
       - name: Link the Android ARM64 payload and exercise both mobile suites
         run: |
           set -euo pipefail
-          out="$RUNNER_TEMP/mobile-check"
+          out=$(mktemp -d "$RUNNER_TEMP/mobile-check.XXXXXXXX")
+          repeat=$(mktemp -d "$RUNNER_TEMP/mobile-repeat.XXXXXXXX")
+          bad=$(mktemp -d "$RUNNER_TEMP/mobile-negative.XXXXXXXX")
           python3 -B compiler/cross/build_mobile_payload.py "$out"
+          python3 -B compiler/cross/build_mobile_payload.py "$repeat"
+          "$PWD/results/gen2/nirmal-self" build compiler/cross/verify_mobile_payload.nirmal --single-core -o results/verify-mobile-payload
+          pairs=()
+          for artifact in libnirmal_mobile.so hello_mobile_aarch64 mobile_test_aarch64 android_test_aarch64; do
+            pairs+=("$out/$artifact" "$repeat/$artifact")
+          done
+          rc=0
+          results/verify-mobile-payload "${pairs[@]}" || rc=$?
+          test "$rc" = 42
+          for damage in missing truncated different; do
+            case "$damage" in
+              truncated) head -c 1 "$out/libnirmal_mobile.so" > "$bad/libnirmal_mobile.so" ;;
+              different)
+                cp "$out/libnirmal_mobile.so" "$bad/libnirmal_mobile.so"
+                printf '\000' | dd of="$bad/libnirmal_mobile.so" bs=1 count=1 conv=notrunc status=none ;;
+            esac
+            rc=0
+            results/verify-mobile-payload "$bad/libnirmal_mobile.so" "${pairs[@]:1}" || rc=$?
+            test "$rc" = 1
+          done
           for t in mobile_test_aarch64 android_test_aarch64; do
             chmod +x "$out/$t"
             rc=0
@@ -255,11 +277,12 @@ jobs:
               raise SystemExit(1)
           PYAPK
           sha256sum "$out/Nirmal-Muse-unsigned.apk"
+          cp "$out/Nirmal-Muse-unsigned.apk" "$RUNNER_TEMP/Nirmal-Muse-unsigned.apk"
       - name: Retain unsigned ARM64 sample for device checks
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: android-arm64-sample
-          path: ${{ runner.temp }}/mobile-check/Nirmal-Muse-unsigned.apk
+          path: ${{ runner.temp }}/Nirmal-Muse-unsigned.apk
           if-no-files-found: error
           retention-days: 1
       - name: Verify diagnostics against the frozen 82-case reference

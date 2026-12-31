@@ -103,29 +103,6 @@ def build_test_exec(test_rel):
                                info["bss_size"], info["data_vaddr"])
 
 
-def verify_artifacts(out_dir, artifacts):
-    """Fail closed if any expected output is missing, truncated or
-    corrupt on disk. artifacts is [(name, expected_bytes), ...];
-    raises RuntimeError naming the first bad output. A build that
-    silently omits android_test_aarch64 / mobile_test_aarch64 (or
-    writes a short file) must never report success."""
-    for name, blob in artifacts:
-        path = os.path.join(out_dir, name)
-        try:
-            with open(path, "rb") as fh:
-                on_disk = fh.read()
-        except OSError as exc:
-            raise RuntimeError(
-                f"missing output {name}: {exc}") from exc
-        if len(on_disk) != len(blob):
-            raise RuntimeError(
-                f"output {name} is {len(on_disk)} bytes, "
-                f"expected {len(blob)}")
-        if hashlib.sha256(on_disk).digest() != \
-                hashlib.sha256(blob).digest():
-            raise RuntimeError(f"output {name} hash mismatch")
-
-
 def main(argv):
     out_dir = argv[1] if len(argv) > 1 else "/tmp/nirmal-mobile-payload"
     os.makedirs(out_dir, exist_ok=True)
@@ -141,11 +118,8 @@ def main(argv):
         path = os.path.join(out_dir, name)
         with open(path, "wb") as fh:
             fh.write(blob)
-        if name.endswith("_aarch64"):
-            os.chmod(path, 0o755)
         print(f"{path} {len(blob)} bytes sha256 "
               f"{hashlib.sha256(blob).hexdigest()}")
-    verify_artifacts(out_dir, artifacts)
     print(f"payload code {len(info['code'])} bytes, "
           f"bss {info['bss_size']} bytes at {info['data_vaddr']:#x}, "
           f"{len(info['exports'])} exports + callback table "
