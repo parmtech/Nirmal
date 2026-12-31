@@ -7,7 +7,7 @@
 // to be 100% Nirmal, so the backend core lives here in Nirmal; the
 // Python file compiler/cross/aarch64_codegen.py is only the test
 // harness/reference (clang-assembler differential, ELF container,
-// semantics interpreter) until the container writer is ported too.
+// semantics interpreter). Static ELF images are also built here.
 //
 // Model mirrors compiler/native/x86-64.nirmal: every value in a
 // frame slot, x9/x10 scratch, checked signed division traps (brk)
@@ -399,4 +399,93 @@
     ਜੇ !patch_branch(to_bad, 2, 1, count()) { ਵਾਪਸ -1; } // bad:
     ਜੇ !emit_load_slot(0, 4) || !emit_epilogue_ret(64) { ਵਾਪਸ -1; }
     ਵਾਪਸ count();
+}
+
+// Linux ELF64 ET_EXEC. Private snapshot of the instruction buffer,
+// including an exit stub. BSS starts on the next 4 KiB boundary.
+// 4096 header + 8192 words including the stub; no RWX segment.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ elf_image: [ਪੂਰਨ੩੨; 36864];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ elf_length: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ elf_word(at: ਪੂਰਨ੩੨, word: ਕੁਦਰਤੀ੬੪) {
+    ਬਦਲ bits = word;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4 {
+        ਰੱਖ octet: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(bits & 255);
+        elf_image[at + i] = octet;
+        bits = bits >> 8;
+        i = i + 1;
+    }
+}
+
+ਕੰਮ elf_field(at: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) {
+    ਰੱਖ bits: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(value);
+    elf_word(at, bits);
+}
+
+ਜਨਤਕ ਕੰਮ elf_byte(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 0 || at >= elf_length[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ elf_image[at];
+}
+
+ਕੰਮ elf_publish(length: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    elf_length[0] = length;
+    ਵਾਪਸ length;
+}
+
+// main_at is a byte offset from the start of text. For programs
+// with globals, the caller must target the returned layout's BSS.
+ਜਨਤਕ ਕੰਮ static_elf(main_at: ਪੂਰਨ੩੨, bss: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    elf_length[0] = 0;
+    ਜੇ count() > 8189 || bss < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ code = count() * 4;
+    ਜੇ main_at < 0 || main_at >= code || main_at % 4 != 0 { ਵਾਪਸ -1; }
+    ਰੱਖ base = 4194304;
+    ਰੱਖ stub = 4096 + code;
+    ਰੱਖ end = stub + 12;
+    ਬਦਲ size: ਪੂਰਨ੩੨ = end;
+    ਜੇ bss > 0 { size = ((end + 4095) / 4096) * 4096; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < size {
+        elf_image[i] = 0;
+        i = i + 1;
+    }
+    elf_word(0, 1179403647); // 7f ELF
+    elf_word(4, 65794); // ELF64, little endian, EV_CURRENT
+    elf_image[16] = 2;
+    elf_image[18] = 183;
+    elf_image[20] = 1;
+    elf_field(24, base + stub);
+    elf_image[32] = 64;
+    elf_image[52] = 64;
+    elf_image[54] = 56;
+    elf_image[56] = 1;
+    elf_image[58] = 64;
+    // PT_LOAD, R-X. Upper halves of 64-bit fields remain zero.
+    elf_image[64] = 1;
+    elf_image[68] = 5;
+    elf_field(80, base);
+    elf_field(88, base);
+    elf_field(96, end);
+    elf_field(104, end);
+    elf_field(112, 4096);
+    ਜੇ bss > 0 {
+        elf_image[56] = 2;
+        elf_image[120] = 1;
+        elf_image[124] = 6;
+        elf_field(128, size);
+        elf_field(136, base + size);
+        elf_field(144, base + size);
+        elf_field(160, bss);
+        elf_field(168, 4096);
+    }
+    i = 0;
+    ਜਦਤੱਕ i < count() {
+        elf_word(4096 + i * 4, word_at(i));
+        i = i + 1;
+    }
+    elf_word(stub, enc_branch(1, main_at - code));
+    elf_word(stub + 4, enc_mov_wide(8, 93, 0, 0));
+    elf_word(stub + 8, enc_svc0());
+    ਵਾਪਸ elf_publish(size);
 }

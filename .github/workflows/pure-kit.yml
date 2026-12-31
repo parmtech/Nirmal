@@ -111,6 +111,28 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
           bash kernel/smoke.sh --native-boot "$PWD/results/gen2" "$PWD/results/kernel-native"
+      - name: Verify Nirmal ARM64 static ELF images and run on qemu-aarch64
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends qemu-user xxd
+          N="$PWD/results/gen2/nirmal-self"
+          for test in aarch64_test aarch64_elf_test; do
+            "$N" build "compiler/native/$test.nirmal" compiler/native/aarch64.nirmal --single-core -o "results/$test"
+          done
+          rc=0
+          timeout 10 results/aarch64_test || rc=$?
+          test "$rc" = 42
+          timeout 10 results/aarch64_elf_test | xxd -r -p > results/arm64
+          timeout 10 results/aarch64_elf_test bss | xxd -r -p > results/arm64-bss
+          echo "11f56d8e65459cf4ec5abe6401aca3c491c6c7f495c93a4626494bb23cdbe7a0  results/arm64" | sha256sum -c -
+          echo "0dfdc65f5606b159ccf25115a70d2faebc6c1364fa6f995a7723a0fae3ae8a59  results/arm64-bss" | sha256sum -c -
+          for probe in results/arm64 results/arm64-bss; do
+            chmod u+x "$probe"
+            readelf -lW "$probe"
+            rc=0
+            timeout 10 qemu-aarch64 "$probe" || rc=$?
+            test "$rc" = 42
+          done
       - name: Record hashes
         if: always()
         run: |
