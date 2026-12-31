@@ -317,7 +317,7 @@
                 sq_out[base + content + j] = b;
                 j = j + 1;
             }
-            ਰੱਖ slot = 0;
+            ਬਦਲ slot = 0;
             ਜੇ table >= 0 { slot = seen - 1 - first; }
             ਜੇ table < 0 { slot = r; }
             img_be16(base + hdr + 8 + slot * 2, content);
