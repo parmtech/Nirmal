@@ -16,7 +16,7 @@ remains a separate small sample.
 
 | Library | What it is |
 |---|---|
-| `lib/arm64-v8a/libnirmal_mobile.so` | **The payload.** Real mobile sources compiled by `compiler/cross/nirmal_frontend.py` → `compiler/cross/aarch64_codegen.py`. ELF64 `ET_DYN`, `e_machine=183`, 16 KiB `PT_LOAD` alignment, 53 exported `nirmal_mobile_*`/`nirmal_hello_*`/`nirmal_shell_*` functions plus the relocated `nirmal_mobile_callback_table` (11 `R_AARCH64_RELATIVE` entries, `DT_RELA`/`DT_RELACOUNT`), zero `DT_NEEDED`, globals in a separate RW page after the table (W^X), `DT_SONAME` set. |
+| `lib/arm64-v8a/libnirmal_mobile.so` | **The payload.** Real mobile sources compiled by `compiler/cross/frontend_aarch64.nirmal` via `compiler/cross/payload_driver.nirmal` (byte-identical to the retired Python builder; sha256 goldens in CI). ELF64 `ET_DYN`, `e_machine=183`, 16 KiB `PT_LOAD` alignment, 53 exported `nirmal_mobile_*`/`nirmal_hello_*`/`nirmal_shell_*` functions plus the relocated `nirmal_mobile_callback_table` (11 `R_AARCH64_RELATIVE` entries, `DT_RELA`/`DT_RELACOUNT`), zero `DT_NEEDED`, globals in a separate RW page after the table (W^X), `DT_SONAME` set. |
 | `lib/arm64-v8a/libnirmal_shell.so` | Platform glue only: NativeActivity registration (start/pause/stop/destroy/resize/redraw use typed adapters for the relocated callback-table entries; resume/window/input wrapped for platform work), looper/input forwarding incl. key events (Back decision from `shell.nirmal`, glue calls `ANativeActivity_finish`), software rendering of the payload's tap state, logcat tag `NirmalPayload`. Holds no app logic. Interim C under the 100%-Nirmal direction — replacing it needs external-symbol (libandroid/liblog) + pointer/float ABI support in the backend. |
 
 Package `au.parmtech.nirmal.mobile`, minSdk 26 / targetSdk 34,
@@ -25,8 +25,7 @@ package so both install side by side.
 
 The app-kit layer (#483: `ui/input/storage/network/sensors.nirmal`)
 is not in this APK yet; the same frontend compiles those modules
-and `appkit_test.nirmal` unchanged when they are present
-(`test_mobile_payload.AppKitCompiles`, skipped when absent), which
+and `appkit_test.nirmal` unchanged when they are present, which
 is the next payload step after #483 lands.
 
 ## Build
@@ -34,10 +33,14 @@ is the next payload step after #483 lands.
 ```sh
 export ANDROID_SDK_ROOT=...   # build-tools/34.0.0 + platforms/android-34
 export ANDROID_NDK_ROOT=...   # r26d used for the recorded proof
+export NIRMAL_SELF=...        # pure-kit nirmal-self driver
 sh mobile/android/payload/build_payload_apk.sh
-# payload only, no SDK needed:
-python3 compiler/cross/build_mobile_payload.py /tmp/nirmal-mobile-payload
-python3 -m unittest discover -s compiler/cross -p 'test_*.py' -v
+# payload only, no SDK needed (from repo root):
+"$NIRMAL_SELF" build compiler/cross/payload_driver.nirmal \
+    compiler/native/aarch64_so.nirmal \
+    compiler/cross/frontend_aarch64.nirmal \
+    compiler/native/aarch64.nirmal --single-core -o /tmp/payload-driver
+/tmp/payload-driver so | xxd -r -p > libnirmal_mobile.so
 ```
 
 ## Gates — separate, honest
@@ -70,7 +73,7 @@ adb logcat -s NirmalPayload
 
 ## Known limits of this slice
 
-- Frontend subset only (see `nirmal_frontend.py`): i32/bool,
+- Frontend subset only (see `frontend_aarch64.nirmal`): i32/bool,
   fixed i32-array globals, if/while/return, calls, short-circuit
   logic. Anything else is a compile error, never a guess.
 - i32 arithmetic wraps in the payload; host Nirmal traps on

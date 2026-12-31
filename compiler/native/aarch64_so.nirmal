@@ -15,12 +15,11 @@
 // buffer capacity (Python is unbounded; this module fails
 // closed instead). -3 (code length not multiple of 4) is
 // unreachable: code enters as whole words.
-// build_mobile_payload.py still calls the Python builder
-// until the frontend/IR compiler also lands in Nirmal; old
-// Python kept. Spellings PROPOSED.
+// The Python original was retired after byte-identical parity
+// proof (payload hashes pinned in CI). Spellings PROPOSED.
 ਮੋਡੀਊਲ ਆਰਮ੬੪ਸਾਂਝਾ;
 
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ code_bytes: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ code_bytes: [ਪੂਰਨ੩੨; 32768];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ data_bytes: [ਪੂਰਨ੩੨; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ outbuf: [ਪੂਰਨ੩੨; 98304];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ counts: [ਪੂਰਨ੩੨; 8];
@@ -50,7 +49,7 @@
     }
 }
 ਜਨਤਕ ਕੰਮ ਕੋਡਸ਼ਬਦਪਾਓ(word: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ {
-    ਜੇ word > 4294967295 || counts[0] + 4 > 16384 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ word > 4294967295 || counts[0] + 4 > 32768 { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ bits = word;
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 4 {

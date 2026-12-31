@@ -79,11 +79,12 @@ are an unavoidable boundary, not laziness.
    `cld; call shell_main; ud2`), `kernel/calc.s` (entry + `int 0x80`
    exit). Small and mechanical; `shell.s`/`calc.s` are the cheapest
    first slice for backend-emitted entry stubs.
-3. **Hosted runtime + QEMU harness:** `compiler/native/hosted-runtime.S`
-   (35,096 B, largest asm file; a `hosted-runtime.nirmal` exists
-   beside it — parity must be proven before deletion),
-   `kernel/qemu_wire.s`, `kernel/qemu_pt_syscall.s` (test harness
-   with `.nirmal` mirrors already present).
+3. **QEMU harness:** `kernel/qemu_wire.s`,
+   `kernel/qemu_pt_syscall.s` (test harness with `.nirmal` mirrors
+   already present). The hosted runtime assembly
+   (`compiler/native/hosted-runtime.S`, 35,096 B) was retired
+   after byte-identical parity proof against
+   `hosted-runtime.nirmal` (6,306 B, 45 relocations, 28 offsets).
 
 ## C production: 22 files, four groups
 

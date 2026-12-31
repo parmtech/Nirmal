@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-// Hosted runtime machine code for pure-kit executables, generated
-// from compiler/native/hosted-runtime.S by the documented assembly
-// source; do not edit bytes by hand. STATE references relocate
-// into the backend-appended BSS runtime block.
+// Hosted runtime machine code for pure-kit executables. The bytes
+// below are the single source of truth, emitted by Nirmal code;
+// STATE references relocate into the backend-appended BSS runtime
+// block. Provenance: generated from the retired assembly source
+// compiler/native/hosted-runtime.S (sha256
+// 39107169adcd73b308ee3b0a14135ba9e429affa27c0ccc0262e6390ea60a42a,
+// in git history at main 6e4d6da) and proven byte-identical before
+// its deletion: 6,306 bytes, 45 STATE relocations (masked sha256
+// a4821e40333cd9b7700dcbe2a586b05244ca5e3c6652dada7219670e470af919),
+// all 28 symbol offsets equal to hosted_runtime_offset below.
+// Future changes: edit the emit sequence here and re-prove with
+// the pure-kit rebuild fixed point; do not resurrect the .S.
 ਕੰਮ hosted_runtime_offset(index: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ index == 0 { ਵਾਪਸ 289; } // nirmal_write
     ਜੇ index == 1 { ਵਾਪਸ 562; } // nirmal_read

@@ -1,0 +1,370 @@
+// SPDX-License-Identifier: Apache-2.0
+// Android payload builder in Nirmal (NIR-CODE-04), replacing
+// compiler/cross/build_mobile_payload.py. Compiles the real
+// mobile sources (mobile.nirmal + hello.nirmal + shell.nirmal)
+// with frontend_aarch64.nirmal into libnirmal_mobile.so
+// (ELF64 ET_DYN, 16 KiB pages, 53 exports + relocated
+// callback table, no DT_NEEDED, W^X) and the static ET_EXEC
+// acceptance forms. Artifacts leave as hex on stdout because
+// hosted whole-file IO is UTF-8 text, not binary (same
+// boundary as mobile/android/apk_driver.nirmal); the caller
+// decodes hex to bytes. Signing stays separate (owner key).
+//
+// Usage (from repository root):
+//   payload_driver so|mobile_test|hello|android_test
+// Exit 0 with one hex line; 2 usage, 3 unreadable source,
+// 4 frontend/codegen rejection, 5 ELF writer rejection.
+ਮੋਡੀਊਲ ਪੇਲੋਡਚਾਲਕ;
+ਵਰਤ ਆਰਮ੬੪ਮੂਹਰਾ;
+ਵਰਤ ਆਰਮ੬੪ਸਾਂਝਾ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ payload_out_bytes: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ payload_out_len: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ put_byte(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ payload_out_len[0] >= 65536 { ਵਾਪਸ ਝੂਠ; }
+    payload_out_bytes[payload_out_len[0]] = b;
+    payload_out_len[0] = payload_out_len[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ put_field(at: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) {
+    ਬਦਲ v = value;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        payload_out_bytes[at + i] = v & 255;
+        v = v >> 8;
+        i = i + 1;
+    }
+}
+ਕੰਮ print_hex() {
+    ਰੱਖ hex = "0123456789abcdef";
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < payload_out_len[0] {
+        ਰੱਖ b = payload_out_bytes[i];
+        ਲਿਖੋ(ਟੁਕੜਾ(hex, b >> 4, 1));
+        ਲਿਖੋ(ਟੁਕੜਾ(hex, b & 15, 1));
+        i = i + 1;
+    }
+    ਲਿਖੋ("\n");
+}
+// Stable ASCII symbols for the mobile public functions; the
+// glue (mobile/android/payload/payload_shell.c) declares
+// these. require_mapped makes a missing entry an error.
+ਕੰਮ register_exports() -> ਤਰਕ {
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਕਤਾਰਸਮਰੱਥਾ", "nirmal_mobile_queue_capacity") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਘਟਨਾਗਿਣਤੀ", "nirmal_mobile_event_count") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਛੱਡੀਗਿਣਤੀ", "nirmal_mobile_dropped_count") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਹਾਲਤਲਓ", "nirmal_mobile_lifecycle_state") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਸਾਫ਼ਕਰੋ", "nirmal_mobile_reset") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਘਟਨਾਪਾਓ", "nirmal_mobile_push_event") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਝਾਤ", "nirmal_mobile_peek") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਸਿਰਛੱਡੋ", "nirmal_mobile_pop_head") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਹਾਲਤਬਦਲੋ", "nirmal_mobile_lifecycle_to") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਛੂਹ", "nirmal_mobile_touch") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਸੈਂਸਰਠੀਕ", "nirmal_mobile_sensor_valid") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਸੈਂਸਰਪਾਓ", "nirmal_mobile_push_sensor") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਸਕਰੀਨਠੀਕ", "nirmal_mobile_screen_valid") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਡੀਪੀ", "nirmal_mobile_dp") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਹੱਦਠੀਕ", "nirmal_mobile_bounds_valid") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਆਖਰੀਸੈਂਸਰਸਮਾਂ", "nirmal_mobile_last_sensor_ms") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਸੈਂਸਰਪਾਓਸਮਾਂ", "nirmal_mobile_push_sensor_timed") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲ::ਕੁੰਜੀਪਾਓ", "nirmal_mobile_push_key") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸਤਿ::ਸਾਫ਼ਕਰੋ", "nirmal_hello_reset") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸਤਿ::ਹਾਲਤਲਓ", "nirmal_hello_lifecycle_state") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸਤਿ::ਛੂਹਗਿਣਤੀ", "nirmal_hello_taps") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸਤਿ::ਰੱਦਛੂਹ", "nirmal_hello_rejected_taps") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸਤਿ::ਹਾਲਤਬਦਲੋ", "nirmal_hello_lifecycle_to") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸਤਿ::ਛੂਹੋ", "nirmal_hello_tap") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸਤਿ::ਰੰਗ", "nirmal_hello_color_rgba") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸਤਿ::ਪੱਟੀਆਂ", "nirmal_hello_bars") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਸਾਫ਼ਕਰੋ", "nirmal_shell_reset") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਵਿੰਡੋਹੈ", "nirmal_shell_has_window") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਇਨਪੁੱਟਹੈ", "nirmal_shell_has_input") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਮੁੜਬਣਾਉਣਾ", "nirmal_shell_redraw_pending") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਖ਼ਤਮਮੰਗਿਆ", "nirmal_shell_finish_requested") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਸਫ਼ਾਈਗਿਣਤੀ", "nirmal_shell_cleanup_count") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਬਣਾਇਆ", "nirmal_shell_on_create") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਹਾਲਤਬਦਲੋ", "nirmal_shell_lifecycle_to") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਵਿੰਡੋਬਣੀ", "nirmal_shell_window_created") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਮੁੜਬਣਾਓਮੰਗ", "nirmal_shell_redraw_needed") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਵਿੰਡੋਗਈ", "nirmal_shell_window_destroyed") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਇਨਪੁੱਟਬਣਿਆ", "nirmal_shell_input_created") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਇਨਪੁੱਟਗਿਆ", "nirmal_shell_input_destroyed") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਫਰੇਮਠੀਕ", "nirmal_shell_frame_valid") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਫਰੇਮਭੇਜਿਆ", "nirmal_shell_frame_posted") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਛੂਹਘਟਨਾ", "nirmal_shell_motion") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕੁੰਜੀਘਟਨਾ", "nirmal_shell_key") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਸ਼ੁਰੂ", "nirmal_shell_cb_start") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਜਾਰੀ", "nirmal_shell_cb_resume") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਰੋਕ", "nirmal_shell_cb_pause") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਬੰਦ", "nirmal_shell_cb_stop") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਮਿਟਾ", "nirmal_shell_cb_destroy") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਵਿੰਡੋਬਣੀ", "nirmal_shell_cb_window_created") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਮੁੜਬਣਾਓ", "nirmal_shell_cb_redraw") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਵਿੰਡੋਗਈ", "nirmal_shell_cb_window_destroyed") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਇਨਪੁੱਟਬਣਿਆ", "nirmal_shell_cb_input_created") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਇਨਪੁੱਟਗਿਆ", "nirmal_shell_cb_input_destroyed") { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ add_source(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ text = ਫਾਈਲਪੜ੍ਹੋ(path);
+    ਜੇ ਲੰਬਾਈ(text) == 0 { ਵਾਪਸ 3; }
+    ਜੇ ਆਰਮ੬੪ਮੂਹਰਾ::ਸਰੋਤਪਾਓ(text) != 0 { ਵਾਪਸ 4; }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ add_payload_sources() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ a = add_source("mobile/mobile.nirmal");
+    ਜੇ a != 0 { ਵਾਪਸ a; }
+    ਰੱਖ b = add_source("mobile/hello.nirmal");
+    ਜੇ b != 0 { ਵਾਪਸ b; }
+    ਵਾਪਸ add_source("mobile/shell.nirmal");
+}
+// Callback-table slot symbol by index, "" for null slots
+// (public NDK ANativeActivityCallbacks layout).
+ਕੰਮ callback_symbol(i: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ i == 0 { ਵਾਪਸ "nirmal_shell_cb_start"; }
+    ਜੇ i == 1 { ਵਾਪਸ "nirmal_shell_cb_resume"; }
+    ਜੇ i == 3 { ਵਾਪਸ "nirmal_shell_cb_pause"; }
+    ਜੇ i == 4 { ਵਾਪਸ "nirmal_shell_cb_stop"; }
+    ਜੇ i == 5 { ਵਾਪਸ "nirmal_shell_cb_destroy"; }
+    ਜੇ i == 7 { ਵਾਪਸ "nirmal_shell_cb_window_created"; }
+    ਜੇ i == 8 { ਵਾਪਸ "nirmal_shell_cb_redraw"; }
+    ਜੇ i == 9 { ਵਾਪਸ "nirmal_shell_cb_redraw"; }
+    ਜੇ i == 10 { ਵਾਪਸ "nirmal_shell_cb_window_destroyed"; }
+    ਜੇ i == 11 { ਵਾਪਸ "nirmal_shell_cb_input_created"; }
+    ਜੇ i == 12 { ਵਾਪਸ "nirmal_shell_cb_input_destroyed"; }
+    ਵਾਪਸ "";
+}
+ਕੰਮ build_so() -> ਪੂਰਨ੩੨ {
+    ਆਰਮ੬੪ਮੂਹਰਾ::ਸ਼ੁਰੂਕਰੋ();
+    ਜੇ !register_exports() { ਵਾਪਸ 4; }
+    ਰੱਖ rc = add_payload_sources();
+    ਜੇ rc != 0 { ਵਾਪਸ rc; }
+    ਜੇ ਆਰਮ੬੪ਮੂਹਰਾ::ਸੰਕਲਨ(16384, 16384, 128, 1) != 0 {
+        ਵਾਪਸ 4;
+    }
+    ਆਰਮ੬੪ਸਾਂਝਾ::ਸਾਫ਼ਕਰੋ();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਆਰਮ੬੪ਮੂਹਰਾ::ਕੋਡਸ਼ਬਦਗਿਣਤੀ() {
+        ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਕੋਡਸ਼ਬਦਪਾਓ(
+                ਆਰਮ੬੪ਮੂਹਰਾ::ਕੋਡਸ਼ਬਦ(i)) { ਵਾਪਸ 5; }
+        i = i + 1;
+    }
+    // exports in registration order; the ELF writer sorts
+    ਜੇ !add_exports() { ਵਾਪਸ 5; }
+    // relocated callback table at the data page base
+    i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਰੱਖ symbol = callback_symbol(i);
+        ਬਦਲ addend = 0;
+        ਜੇ ਲੰਬਾਈ(symbol) > 0 {
+            ਰੱਖ offset = ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਔਫਸੈੱਟ(symbol);
+            ਜੇ offset < 0 { ਵਾਪਸ 4; }
+            addend = 16384 + offset;
+            ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਮੁੜਸਥਾਨਪਾਓ(8 * i, 1027,
+                    addend) { ਵਾਪਸ 5; }
+        }
+        ਬਦਲ rest = addend;
+        ਬਦਲ b = 0;
+        ਜਦਤੱਕ b < 8 {
+            ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਡਾਟਾਬਾਈਟਪਾਓ(rest & 255) {
+                ਵਾਪਸ 5;
+            }
+            rest = rest >> 8;
+            b = b + 1;
+        }
+        i = i + 1;
+    }
+    ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਡਾਟਾਚਿੰਨ੍ਹਪਾਓ(
+            "nirmal_mobile_callback_table",
+            ਆਰਮ੬੪ਮੂਹਰਾ::ਡਾਟਾਪਤਾ(), 128) { ਵਾਪਸ 5; }
+    ਆਰਮ੬੪ਸਾਂਝਾ::ਸੋਨਾਮਰੱਖੋ("libnirmal_mobile.so");
+    ਰੱਖ n = ਆਰਮ੬੪ਸਾਂਝਾ::ਬਣਾਓ(ਆਰਮ੬੪ਮੂਹਰਾ::ਬੀਐਸਐਸ(),
+        ਆਰਮ੬੪ਮੂਹਰਾ::ਡਾਟਾਪਤਾ(), 16384, 16384);
+    ਜੇ n <= 0 { ਵਾਪਸ 5; }
+    payload_out_len[0] = 0;
+    i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜੇ !put_byte(ਆਰਮ੬੪ਸਾਂਝਾ::ਬਾਹਰਬਾਈਟ(i)) { ਵਾਪਸ 5; }
+        i = i + 1;
+    }
+    print_hex();
+    ਵਾਪਸ 0;
+}
+ਕੰਮ add_exports() -> ਤਰਕ {
+    ਜੇ !export_one("nirmal_mobile_queue_capacity") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_mobile_event_count") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_mobile_dropped_count") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_mobile_lifecycle_state") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_mobile_reset") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_mobile_push_event") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_mobile_peek") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_mobile_pop_head") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_mobile_lifecycle_to") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_mobile_touch") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_mobile_sensor_valid") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_mobile_push_sensor") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_mobile_screen_valid") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_mobile_dp") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_mobile_bounds_valid") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_mobile_last_sensor_ms") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_mobile_push_sensor_timed") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_mobile_push_key") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_hello_reset") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_hello_lifecycle_state") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_hello_taps") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_hello_rejected_taps") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_hello_lifecycle_to") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_hello_tap") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_hello_color_rgba") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_hello_bars") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_reset") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_has_window") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_has_input") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_redraw_pending") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_finish_requested") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_cleanup_count") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_on_create") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_lifecycle_to") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_window_created") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_redraw_needed") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_window_destroyed") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_input_created") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_input_destroyed") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_frame_valid") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_frame_posted") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_motion") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_key") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_cb_start") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_cb_resume") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_cb_pause") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_cb_stop") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_cb_destroy") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_cb_window_created") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_cb_redraw") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_cb_window_destroyed") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_cb_input_created") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !export_one("nirmal_shell_cb_input_destroyed") { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ export_one(symbol: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ offset = ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਔਫਸੈੱਟ(symbol);
+    ਜੇ offset < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਆਰਮ੬੪ਸਾਂਝਾ::ਨਿਰਯਾਤਪਾਓ(symbol, offset);
+}
+// Static ET_EXEC (Python build_static_exec): entry is the
+// _start wrapper after the program code; RW BSS segment on
+// its own page (W^X); file padded to the data page.
+ਕੰਮ exec_header(size: ਪੂਰਨ੩੨, total: ਪੂਰਨ੩੨, entry: ਪੂਰਨ੩੨,
+        bss: ਪੂਰਨ੩੨, data_vaddr: ਪੂਰਨ੩੨) {
+    payload_out_len[0] = size;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < size {
+        payload_out_bytes[i] = 0;
+        i = i + 1;
+    }
+    payload_out_bytes[0] = 127;
+    payload_out_bytes[1] = 69;
+    payload_out_bytes[2] = 76;
+    payload_out_bytes[3] = 70;
+    payload_out_bytes[4] = 2;
+    payload_out_bytes[5] = 1;
+    payload_out_bytes[6] = 1;
+    put_field(16, 2, 2);
+    put_field(18, 183, 2);
+    put_field(20, 1, 4);
+    put_field(24, 4194304 + 4096 + entry, 8);
+    put_field(32, 64, 8);
+    put_field(52, 64, 2);
+    put_field(54, 56, 2);
+    ਬਦਲ nphdr = 1;
+    ਜੇ bss > 0 { nphdr = 2; }
+    put_field(56, nphdr, 2);
+    put_field(58, 64, 2);
+    put_field(64, 1, 4);
+    put_field(68, 5, 4);
+    put_field(72, 0, 8);
+    put_field(80, 4194304, 8);
+    put_field(88, 4194304, 8);
+    put_field(96, total, 8);
+    put_field(104, total, 8);
+    put_field(112, 4096, 8);
+    ਜੇ bss > 0 {
+        put_field(120, 1, 4);
+        put_field(124, 6, 4);
+        put_field(128, data_vaddr - 4194304, 8);
+        put_field(136, data_vaddr, 8);
+        put_field(144, data_vaddr, 8);
+        put_field(152, 0, 8);
+        put_field(160, bss, 8);
+        put_field(168, 4096, 8);
+    }
+}
+ਕੰਮ exec_code(code_len: ਪੂਰਨ੩੨, main_offset: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਆਰਮ੬੪ਮੂਹਰਾ::ਕੋਡਸ਼ਬਦਗਿਣਤੀ() {
+        ਰੱਖ word = ਆਰਮ੬੪ਮੂਹਰਾ::ਕੋਡਸ਼ਬਦ(i);
+        ਬਦਲ b = 0;
+        ਜਦਤੱਕ b < 4 {
+            payload_out_bytes[4096 + i * 4 + b]
+                = ਜਾਂਚਬਦਲੀ((word >> ਜਾਂਚਬਦਲੀ(b * 8)) & 255);
+            b = b + 1;
+        }
+        i = i + 1;
+    }
+    ਬਦਲ w = 0;
+    ਜਦਤੱਕ w < 3 {
+        ਰੱਖ wrapper = ਆਰਮ੬੪ਸਾਂਝਾ::ਸ਼ੁਰੂਸ਼ਬਦ(
+            main_offset - code_len, w);
+        ਜੇ wrapper == 0 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ b2 = 0;
+        ਜਦਤੱਕ b2 < 4 {
+            payload_out_bytes[4096 + code_len + w * 4 + b2]
+                = ਜਾਂਚਬਦਲੀ((wrapper >> ਜਾਂਚਬਦਲੀ(b2 * 8)) & 255);
+            b2 = b2 + 1;
+        }
+        w = w + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ build_exec(test_path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਆਰਮ੬੪ਮੂਹਰਾ::ਸ਼ੁਰੂਕਰੋ();
+    ਜੇ !ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਰੱਖੋ("ਮੁੱਖ", "main") { ਵਾਪਸ 4; }
+    ਬਦਲ rc = add_payload_sources();
+    ਜੇ rc != 0 { ਵਾਪਸ rc; }
+    rc = add_source(test_path);
+    ਜੇ rc != 0 { ਵਾਪਸ rc; }
+    ਜੇ ਆਰਮ੬੪ਮੂਹਰਾ::ਸੰਕਲਨ(4198400, 4096, 0, 0) != 0 {
+        ਵਾਪਸ 4;
+    }
+    ਰੱਖ main_offset = ਆਰਮ੬੪ਮੂਹਰਾ::ਨਿਰਯਾਤਔਫਸੈੱਟ("main");
+    ਜੇ main_offset < 0 { ਵਾਪਸ 4; }
+    ਰੱਖ code_len = ਆਰਮ੬੪ਮੂਹਰਾ::ਕੋਡਸ਼ਬਦਗਿਣਤੀ() * 4;
+    ਰੱਖ total = 4096 + code_len + 12;
+    ਰੱਖ bss = ਆਰਮ੬੪ਮੂਹਰਾ::ਬੀਐਸਐਸ();
+    ਰੱਖ data_vaddr = ਆਰਮ੬੪ਮੂਹਰਾ::ਡਾਟਾਪਤਾ();
+    ਜੇ bss > 0 && data_vaddr < 0 { ਵਾਪਸ 4; }
+    ਬਦਲ size = total;
+    ਜੇ bss > 0 { size = data_vaddr - 4194304; }
+    ਜੇ size > 65536 { ਵਾਪਸ 5; }
+    exec_header(size, total, code_len, bss, data_vaddr);
+    ਜੇ !exec_code(code_len, main_offset) { ਵਾਪਸ 5; }
+    print_hex();
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 2 { ਵਾਪਸ 2; }
+    ਰੱਖ mode = ਦਲੀਲ(1);
+    ਜੇ mode == "so" { ਵਾਪਸ build_so(); }
+    ਜੇ mode == "mobile_test" {
+        ਵਾਪਸ build_exec("mobile/mobile_test.nirmal");
+    }
+    ਜੇ mode == "hello" {
+        ਵਾਪਸ build_exec("mobile/examples/hello_mobile.nirmal");
+    }
+    ਜੇ mode == "android_test" {
+        ਵਾਪਸ build_exec("mobile/android_test.nirmal");
+    }
+    ਵਾਪਸ 2;
+}
+

@@ -302,7 +302,10 @@ jobs:
           rc=0
           timeout 15 "$N" lint "$work/missing.nirmal" || rc=$?
           test "$rc" = 3
-          (cd compiler/cross && python3 -B -m unittest test_aarch64_codegen test_mobile_payload)
+          "$N" build compiler/cross/frontend_aarch64_test.nirmal compiler/cross/frontend_aarch64.nirmal compiler/native/aarch64.nirmal --single-core -o results/frontend-aarch64-test
+          rc=0
+          timeout 30 results/frontend-aarch64-test || rc=$?
+          test "$rc" = 42
           (cd mobile/android && python3 -B -m unittest test_apk_pack)
       - name: Link the Android ARM64 payload and exercise both mobile suites
         run: |
@@ -310,15 +313,20 @@ jobs:
           out=$(mktemp -d "$RUNNER_TEMP/mobile-check.XXXXXXXX")
           repeat=$(mktemp -d "$RUNNER_TEMP/mobile-repeat.XXXXXXXX")
           bad=$(mktemp -d "$RUNNER_TEMP/mobile-negative.XXXXXXXX")
-          python3 -B compiler/cross/build_mobile_payload.py "$out"
-          python3 -B compiler/cross/build_mobile_payload.py "$repeat"
+          "$PWD/results/gen2/nirmal-self" build compiler/cross/payload_driver.nirmal compiler/native/aarch64_so.nirmal compiler/cross/frontend_aarch64.nirmal compiler/native/aarch64.nirmal --single-core -o results/payload-driver
           "$PWD/results/gen2/nirmal-self" build compiler/cross/verify_mobile_payload.nirmal --single-core -o results/verify-mobile-payload
           pairs=()
-          for artifact in libnirmal_mobile.so hello_mobile_aarch64 mobile_test_aarch64 android_test_aarch64; do
-            xxd -p "$out/$artifact" > "$out/$artifact.hex"
-            xxd -p "$repeat/$artifact" > "$repeat/$artifact.hex"
-            pairs+=("$out/$artifact.hex" "$repeat/$artifact.hex")
+          for pair in "so libnirmal_mobile.so" "hello hello_mobile_aarch64" "mobile_test mobile_test_aarch64" "android_test android_test_aarch64"; do
+            set -- $pair
+            results/payload-driver "$1" > "$out/$2.hex"
+            results/payload-driver "$1" > "$repeat/$2.hex"
+            xxd -r -p "$out/$2.hex" > "$out/$2"
+            pairs+=("$out/$2.hex" "$repeat/$2.hex")
           done
+          echo "f9398bf02a095862c5c0226cfc6d3af15ab6333cd8aa3c240eaf4367e86a0497  $out/libnirmal_mobile.so" | sha256sum -c -
+          echo "c7503322ea4e88472f2c3ef407fec53820de4348af71506c0510bdf3c495d250  $out/mobile_test_aarch64" | sha256sum -c -
+          echo "7456da75a2f96b50e3f46ffc65fef6b6d6bcb8aa62b1990bbfa9c1cfd4142eac  $out/hello_mobile_aarch64" | sha256sum -c -
+          echo "09c84b294254ab16b9880304daa57041f52f6f697e326eb030652c57ef64c270  $out/android_test_aarch64" | sha256sum -c -
           rc=0
           results/verify-mobile-payload "${pairs[@]}" || rc=$?
           test "$rc" = 42

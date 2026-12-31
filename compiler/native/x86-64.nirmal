@@ -106,7 +106,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_external: [ਤਰਕ; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_count: [ਪੂਰਨ੩੨; 1];
 // Hosted runtime (executable mode): call targets 2048+index resolve
-// to machine-code helpers emitted from hosted-runtime.S; their state
+// to machine-code helpers emitted from hosted-runtime.nirmal; their state
 // block is appended after user storage in BSS.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hosted_needed: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hosted_defined: [ਤਰਕ; 1];

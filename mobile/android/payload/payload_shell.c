@@ -8,7 +8,7 @@
  * cleanup are all decided by libnirmal_mobile.so, machine code
  * compiled from the real mobile sources (mobile.nirmal +
  * hello.nirmal + shell.nirmal) by
- * compiler/cross/nirmal_frontend.py + aarch64_codegen.py
+ * compiler/cross/frontend_aarch64.nirmal + payload_driver.nirmal
  * (NIR-CODE-04). This file only forwards Android callbacks into
  * the nirmal_mobile, nirmal_hello and nirmal_shell exports
  * (start/pause/stop/destroy/redraw callbacks adapt
@@ -31,7 +31,7 @@
 #include <stdint.h>
 
 /* Exports of libnirmal_mobile.so, compiled from mobile.nirmal.
- * Names are the MOBILE_EXPORTS map in nirmal_frontend.py; bool
+ * Names are the export map in payload_driver.nirmal; bool
  * results are i32 0/1. */
 int nirmal_mobile_queue_capacity(void);
 int nirmal_mobile_event_count(void);

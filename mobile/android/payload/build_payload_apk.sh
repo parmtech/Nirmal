@@ -3,10 +3,11 @@
 # Nirmal Android payload: signed TEST APK (debug key only).
 #
 # Pipeline:
-#   1. compiler/cross/build_mobile_payload.py compiles the actual
-#      mobile/mobile.nirmal source (nirmal_frontend.py ->
-#      aarch64_codegen.py) into libnirmal_mobile.so — no C mirror
-#      of the app logic anywhere in this build
+#   1. compiler/cross/payload_driver.nirmal (built with the pure
+#      kit) compiles the actual mobile/mobile.nirmal source
+#      (frontend_aarch64.nirmal -> aarch64.nirmal/aarch64_so.nirmal)
+#      into libnirmal_mobile.so — no C mirror of the app logic
+#      anywhere in this build
 #   2. NDK clang aarch64-linux-android26 builds libnirmal_shell.so
 #      (NativeActivity glue/rendering only), linked against the
 #      payload .so (DT_NEEDED libnirmal_mobile.so) + libandroid/liblog
@@ -25,6 +26,7 @@
 # Required env:
 #   ANDROID_SDK_ROOT  SDK with build-tools/34.0.0 + platforms/android-34
 #   ANDROID_NDK_ROOT  NDK (r26d used for the recorded proof)
+#   NIRMAL_SELF       pure-kit nirmal-self driver binary
 # Optional: OUT (default /tmp/nirmal-android-payload), API (default 26)
 set -eu
 cd "$(dirname "$0")"
@@ -39,7 +41,15 @@ NDK_BIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
 mkdir -p "$OUT/lib/arm64-v8a"
 
 echo "== 1. compile real mobile sources -> libnirmal_mobile.so (AArch64)"
-python3 "$REPO/compiler/cross/build_mobile_payload.py" "$OUT"
+: "${NIRMAL_SELF:?set NIRMAL_SELF (pure-kit nirmal-self driver)}"
+(cd "$REPO" && "$NIRMAL_SELF" build compiler/cross/payload_driver.nirmal \
+    compiler/native/aarch64_so.nirmal \
+    compiler/cross/frontend_aarch64.nirmal \
+    compiler/native/aarch64.nirmal \
+    --single-core -o "$OUT/payload-driver")
+(cd "$REPO" && "$OUT/payload-driver" so) | xxd -r -p > "$OUT/libnirmal_mobile.so"
+(cd "$REPO" && "$OUT/payload-driver" mobile_test) | xxd -r -p > "$OUT/mobile_test_aarch64"
+chmod +x "$OUT/mobile_test_aarch64"
 cp "$OUT/libnirmal_mobile.so" "$OUT/lib/arm64-v8a/libnirmal_mobile.so"
 if command -v readelf >/dev/null 2>&1; then
     readelf -h "$OUT/lib/arm64-v8a/libnirmal_mobile.so" \
