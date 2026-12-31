@@ -75,9 +75,17 @@
     ਜੇ ਨਿਸ਼ਾਨਾ::target_select("sparc64-linux-gnu", -1, -1) != -1 {
         ਵਾਪਸ 50;
     }
-    ਜੇ ਨਿਸ਼ਾਨਾ::target_select("x86_64-windows-gnu", 0, 1) != -4 {
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_select("x86_64-windows-gnu", 0, 1) != 4 {
         ਵਾਪਸ 51;
     }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_select("aarch64-macos", 1, 2) != 5 {
+        ਵਾਪਸ 56;
+    }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_select("aarch64-ios", 1, 2) != -5 {
+        ਵਾਪਸ 57;
+    }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_support(4) != 1 { ਵਾਪਸ 58; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_support(5) != 1 { ਵਾਪਸ 59; }
     ਜੇ ਨਿਸ਼ਾਨਾ::target_select("aarch64-macos", 0, 2) != -2 {
         ਵਾਪਸ 52;
     }
