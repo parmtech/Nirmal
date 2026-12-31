@@ -5,6 +5,15 @@ All notable changes to Nirmal are recorded here, per
 been released yet, so everything below is unreleased.
 
 ## Unreleased
+- Pure-Nirmal DX tools (`tools/dx/dx.nirmal`, NIR-TOOL-01/02/03
+  slice, draft): formatter `--diff`/`--write` via a new
+  capture mode in `compiler/selfhost/fmt.nirmal`, lexical
+  linter W001-W005, bounded stdio LSP (diagnostics, symbols,
+  hover, definition, completion; one document), and an
+  offline local-path package manager (`pkg
+  init|check|tree|verify`, deterministic lock, stale/tamper
+  verification, remote dependencies rejected). Not wired into
+  the installed driver. See `tools/dx/README.md`.
 - DX slice (LSP slice 6 + package slice 3 + getting
   started): `nirmal lsp` adds `textDocument/documentSymbol`
   (flat outline: top-level declarations plus struct fields /

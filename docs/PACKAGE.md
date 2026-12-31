@@ -1,6 +1,11 @@
 # Nirmal package manager — slices 1-3 (local-only)
 
-Status: **slice 1-3 ban gaye ne** — `nirmal new` scaffold,
+Status: **slice 1-3 ban gaye ne** (stage0, retired with the
+old driver). A pure-Nirmal replacement slice lives in
+`tools/dx/dx.nirmal`: `pkg init|check|tree|verify`, offline
+local-path only, deterministic lock with FNV-1a-32 checksum
+and stale/tamper verification. See `tools/dx/README.md` for
+caps and differences (no `pkg build`/`pkg run` yet). — `nirmal new` scaffold,
 `nirmal pkg check` local path dependencies naal, te slice 2
 (v0.12-40) `nirmal pkg build`/`pkg run` build integration.
 Registry, network fetch, publishing — **nahi hai, te
