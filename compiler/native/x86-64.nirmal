@@ -3435,68 +3435,73 @@
         }
         ਵਾਪਸ ਸੱਚ;
     }
+    // 32-bit imulhi magic: l = ceil(log2(ad)), s = l - 1,
+    // M = floor(2^(32+s)/ad) + 1 as a signed i32 (negative), then
+    // q = ((imulhi(n,M) + n) >> s) + (n < 0) is exactly trunc(n/ad)
+    // for every i32 n (Hacker's Delight signed division; the +1
+    // rounding excess is below the 1/ad quotient granularity).
+    // Shorter than the magnitude sequence: no abs/sign-mask pairs.
+    ਜੇ ad == 1 {
+        // Divisor 1 (the -1 trap case returned above): q = n, r = 0.
+        ਜੇ both {
+            emit(53809, 2); // xor edx,edx: remainder
+            divmod_ensure_slot();
+            ਜੇ remainder {
+                store_eax_at(divmod_slot_offset[0]);
+                emit(53385, 2); // mov eax,edx
+            } ਨਹੀਂਤਾਂ { store_divmod_cache_edx(); }
+            divmod_filled[0] = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ ਜੇ remainder { emit(49201, 2); } // xor eax,eax
+        ਵਾਪਸ ਸੱਚ;
+    }
     ਬਦਲ levels = 0;
     ਬਦਲ rest = ad - 1;
     ਜਦਤੱਕ rest > 0 {
         levels = levels + 1;
         rest = rest >> 1;
     }
-    ਰੱਖ shift = 31 + levels;
+    ਰੱਖ shift = levels - 1;
     ਰੱਖ one: ਪੂਰਨ੬੪ = 1;
-    ਰੱਖ magic = ((one << ਜਾਂਚਬਦਲੀ(shift)) + ad - 1) / ad;
-    emit(49545, 2); // mov ecx,eax
-    emit(63937, 2); // sar ecx,31: sign mask
-    emit(31, 1);
-    emit(49801, 2); // mov edx,eax
-    emit(51761, 2); // xor edx,ecx
-    emit(51753, 2); // sub edx,ecx: edx = |n|
-    emit(184, 1); // mov eax,magic (zero-extends)
+    ਬਦਲ magic = ((one << ਜਾਂਚਬਦਲੀ(32 + shift)) / ad) + 1;
+    ਜੇ magic >= 2147483648 { magic = magic - 4294967296; }
+    emit(49545, 2); // mov ecx,eax: n
+    emit(184, 1); // mov eax,magic
     emit(magic, 4);
-    emit(72, 1);
-    emit(12758799, 3); // imul rax,rdx
-    emit(72, 1);
-    emit(59585, 2); // shr rax,shift: eax = |quotient|
+    emit(59895, 2); // imul ecx: edx = imulhi(n,magic)
+    emit(51713, 2); // add edx,ecx
+    emit(64193, 2); // sar edx,shift
     emit(ਜਾਂਚਬਦਲੀ(shift), 1);
-    ਜੇ both {
-        // edx = |n| - |quotient| * ad, signed by the dividend;
-        // eax then takes the quotient sign. Cache the other half.
-        emit(12618049, 3); // mov r8d,eax
-        ਜੇ ad <= 127 {
-            emit(12610373, 3); // imul r8d,r8d,imm8
-            emit(ad, 1);
+    emit(51337, 2); // mov eax,ecx
+    emit(63681, 2); // sar eax,31: sign mask
+    emit(31, 1);
+    emit(49705, 2); // sub edx,eax: q = trunc(n/ad)
+    ਜੇ divisor < 0 { emit(56055, 2); } // neg edx: q for divisor
+    ਜੇ remainder || both {
+        ਜੇ divisor >= -128 && divisor <= 127 {
+            emit(49771, 2); // imul eax,edx,imm8
+            emit(divisor, 1);
         } ਨਹੀਂਤਾਂ {
-            emit(12609861, 3); // imul r8d,r8d,imm32
-            emit(ad, 4);
+            emit(49769, 2); // imul eax,edx,imm32
+            emit(divisor, 4);
         }
-        emit(12724548, 3); // sub edx,r8d: |remainder|
-        emit(51761, 2); // xor edx,ecx
-        emit(51753, 2); // sub edx,ecx: remainder
-        ਜੇ divisor < 0 { emit(53751, 2); } // not ecx
-        emit(51249, 2); // xor eax,ecx
-        emit(51241, 2); // sub eax,ecx: quotient
-        divmod_ensure_slot();
-        ਜੇ remainder {
-            store_eax_at(divmod_slot_offset[0]);
-            emit(53385, 2); // mov eax,edx
-        } ਨਹੀਂਤਾਂ { store_divmod_cache_edx(); }
-        divmod_filled[0] = ਸੱਚ;
-        ਵਾਪਸ ਸੱਚ;
-    }
-    ਜੇ remainder {
-        ਜੇ ad <= 127 {
-            emit(49259, 2); // imul eax,eax,imm8
-            emit(ad, 1);
+        emit(49449, 2); // sub ecx,eax: remainder in ecx
+        ਜੇ both {
+            divmod_ensure_slot();
+            ਜੇ remainder {
+                store_divmod_cache_edx();
+                emit(51337, 2); // mov eax,ecx: remainder
+            } ਨਹੀਂਤਾਂ {
+                emit(51337, 2); // mov eax,ecx: remainder to cache
+                store_eax_at(divmod_slot_offset[0]);
+                emit(53385, 2); // mov eax,edx: quotient
+            }
+            divmod_filled[0] = ਸੱਚ;
         } ਨਹੀਂਤਾਂ {
-            emit(49257, 2); // imul eax,eax,imm32
-            emit(ad, 4);
+            emit(51337, 2); // mov eax,ecx: remainder
         }
-        emit(49705, 2); // sub edx,eax
-        emit(53385, 2); // mov eax,edx: |remainder|
-    } ਨਹੀਂਤਾਂ ਜੇ divisor < 0 {
-        emit(53751, 2); // not ecx: quotient sign mask
+    } ਨਹੀਂਤਾਂ {
+        emit(53385, 2); // mov eax,edx: quotient
     }
-    emit(51249, 2); // xor eax,ecx
-    emit(51241, 2); // sub eax,ecx: apply sign
     ਵਾਪਸ ਸੱਚ;
 }
 
