@@ -1,13 +1,22 @@
-# Cross-platform targets: Windows PE and macOS Mach-O feasibility
+# Cross-platform targets: descriptor, PE and Mach-O writers
 
-Status: **feasibility + reference prototype only.** Nothing in this
-document claims Nirmal can build Windows or macOS binaries today.
-Blueprint mapping: NIR-CODE-03 (target abstraction) is the dependency
-for NIR-CODE-06 (Windows x64 PE/COFF) and, with NIR-CODE-04 (AArch64),
-NIR-CODE-07 (macOS ARM64 Mach-O; macOS x86-64 optional, separate
-evidence). This slice does not complete any of those milestones.
+Status: **target descriptor + console container writers in pure
+Nirmal, cross-built/structural evidence only.** Nothing in this
+document claims a binary has run on Windows, macOS, an iOS
+simulator, or an iOS device. Blueprint mapping: NIR-CODE-03
+(target abstraction) is the dependency for NIR-CODE-06 (Windows
+x64 PE/COFF) and, with NIR-CODE-04 (AArch64), NIR-CODE-07
+(macOS ARM64 Mach-O; macOS x86-64 optional, separate evidence).
+No milestone is complete.
 
-## What exists today (main `169f4ed`, read-only audit)
+Claim boundary (enforced in `compiler/native/target.nirmal`,
+`target_support()`): 0 = native-verified (Linux x86-64 only),
+1 = cross-built container with host structural checks, not run
+on the target, 2 = descriptor-only, 3 = signing/device-gated
+(iOS device). Raising a level needs a progress entry naming
+the native host, emulator, or device that ran it.
+
+## What existed at the feasibility audit (main `169f4ed`)
 
 - `compiler/native/x86-64.nirmal` (~4,600 lines): x86-64 code generator
   consuming LLVM-IR-shaped text. Entry/exit is Linux-shaped: the
@@ -82,40 +91,64 @@ wired into the compiler** — spellings proposed, owner review needed):
   binding support); Linux: out of scope here. This layer is design
   only in this slice; no window code is prototyped.
 
-## Reference prototype (what was actually built and proven)
+## Writers in tree now (pure Nirmal)
 
-`compiler/cross/pe_macho_prototype.py` (Python stdlib only, clearly
-not the Nirmal compiler) hand-assembles one fixed sample — write
-`Sat Sri Akal from Nirmal cross-target prototype\n`, exit 0 — into:
+The earlier Python reference prototype was deleted in the
+100%-Nirmal purge; its format/ABI facts are now implemented in
+Nirmal itself:
 
-- `hello.exe`: PE32+ console x86-64, KERNEL32 imports
-  (GetStdHandle/WriteFile/ExitProcess), Win64 shadow-space calls.
-  No `.reloc`, so no ASLR claim.
-- `hello-macos-x86_64` / `hello-macos-arm64`: Mach-O 64,
-  `__PAGEZERO/__TEXT/__LINKEDIT`, `LC_MAIN`, libSystem + dyld load
-  commands, ad-hoc SHA-256 code signature, BSD-syscall sample code.
+- `compiler/native/target.nirmal` — shared descriptor for
+  Linux x86-64, AArch64 Linux gnu/musl (Armbian), RISC-V64
+  Linux, Windows x64, macOS ARM64/x86-64, iOS device and
+  simulator (ARM64/x86-64): arch/OS/ABI/container/machine,
+  page size, stack alignment, shadow space, entry kind,
+  handle kind, path separator, signature need, evidence level,
+  and explicit rejection reasons for unknown/mismatched/
+  unimplemented/device-gated selections. No silent fallback
+  to the host target.
+- `compiler/native/pe.nirmal` — deterministic PE32+ console
+  writer: KERNEL32 imports (GetStdHandle/WriteFile/
+  ExitProcess), Win64 shadow-space startup, message + exit
+  code inputs. No `.reloc` (no ASLR claim), no SEH/TLS/DLL
+  export, no UTF-16 paths yet.
+- `compiler/native/macho.nirmal` — Mach-O 64 writer for macOS
+  ARM64/x86-64 and iOS device/simulator ids: `__PAGEZERO/
+  __TEXT/__LINKEDIT`, `LC_MAIN`, exact `LC_BUILD_VERSION`
+  platform, dyld/libSystem load commands, ad-hoc SHA-256
+  code signature computed in Nirmal. Startup uses raw BSD
+  syscalls; production must move to libSystem dyld binds.
+  iOS device output is not installable without owner-held
+  signing identity and provisioning.
+- `lib/platform/platform_linux.nirmal` — first real platform
+  backend (console/file) over hosted builtins, with explicit
+  -2 unsupported / -3 invalid results (stderr, is-terminal,
+  remove, window) instead of faked success.
 
-Proven on this Linux host: 5/5 structural tests
-(`compiler/cross/test_pe_macho_prototype.py`) covering headers,
-imports, entry point, signature page hashes, determinism (identical
-bytes on rebuild), and tamper detection; `file` identifies all three
-formats; GNU `objdump` parses and disassembles the PE.
+Proven on the Linux build host: `target_test`,
+`platform_linux_test` (native Linux run) and
+`containers_test` exit 42; extracted PE/Mach-O images are
+identified by `file`, disassembled by llvm-objdump (imports,
+Win64 calls, ARM64/x86-64 startup, LC_BUILD_VERSION platform
+ids), and every ad-hoc signature page hash verifies against
+an independent SHA-256.
 
-**Not proven (exact blockers):** execution on real Windows or macOS
-(no such host in this environment; Wine/QEMU-user would not be native
-evidence anyway), Nirmal-compiled code in any of these containers
-(needs NIR-CODE-03 + backend work), AArch64 codegen (NIR-CODE-04),
-dyld bind/rebase emission, `.reloc`/SEH/TLS, DLL import/export beyond
-the sample, debugger metadata, window backend, signing/notarization
-for distribution.
+**Not proven (exact blockers):** execution on real Windows or
+macOS (no such host here; Wine/QEMU-user would not be native
+evidence anyway), iOS simulator/device run, full backend
+codegen retargeted to Win64/Darwin ABI (writers emit the fixed
+console startup, not arbitrary Nirmal programs), dyld
+bind/rebase, `.reloc`/SEH/TLS, DLL import/export beyond the
+console sample, debugger metadata, window backend,
+signing/notarization for distribution.
 
 ## Staged plan (each stage its own draft PR)
 
-1. NIR-CODE-03: target descriptor (arch/OS/ABI/container) in the
-   driver, unsupported-target rejection, reproducible object metadata.
-2. PE writer in Nirmal reusing x86-64 codegen with Win64 ABI switch;
-   console sample; native Windows host run (owner machine) as gate.
-3. Mach-O writer (x86-64 first, reuses codegen) with ad-hoc signing;
-   native Mac run as gate. ARM64 follows NIR-CODE-04 codegen.
-4. Platform runtime backends (console → file → window) behind
-   `lib/platform`, each with per-OS native tests.
+1. Done in slices: target descriptor + rejection, PE/Mach-O
+   console writers, Linux platform backend (this document).
+2. Driver `--target` selection wired to the descriptor, then
+   x86-64 codegen Win64 ABI switch + COFF object/link;
+   native Windows host run (owner machine) as gate.
+3. AArch64 codegen to Mach-O object/link with dyld binds;
+   native Mac run as gate; iOS only with owner signing.
+4. Platform runtime backends per OS (console → file → window)
+   behind `lib/platform`, each with per-OS native tests.

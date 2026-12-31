@@ -190,6 +190,10 @@
     ਜੇ id == 0 { ਵਾਪਸ 0; } // Linux x86-64 baseline, native
     ਜੇ id == 1 { ਵਾਪਸ 1; } // static AArch64 ELF writer exists;
                             // emulator/board run still open
+    ਜੇ id == 4 || id == 5 || id == 7 || id == 8 || id == 9 {
+        ਵਾਪਸ 1; // PE/Mach-O writers exist (pe.nirmal/macho.nirmal);
+                // no Windows/Mac/simulator run yet
+    }
     ਜੇ id == 6 { ਵਾਪਸ 3; } // iOS device: signing/provisioning
     ਵਾਪਸ 2; // descriptor-only until its writer slice lands
 }
@@ -197,6 +201,9 @@
 ਜਨਤਕ ਕੰਮ target_codegen_ready(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ !valid(id) { ਵਾਪਸ -1; }
     ਜੇ id == 0 || id == 1 { ਵਾਪਸ 1; }
+    ਜੇ id >= 4 && id <= 9 { ਵਾਪਸ 1; } // console writers only;
+    // full backend codegen per target is still open (see
+    // docs/CROSS-PLATFORM-TARGETS.md claim boundary)
     ਵਾਪਸ 0;
 }
 // Explicit rejection, checked in this order so the reason is
