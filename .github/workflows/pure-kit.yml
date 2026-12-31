@@ -48,7 +48,9 @@ jobs:
           test "$(get status)" = "PUBLISHED" || {
             echo "::error::Seed unpublished (status=$(get status)). Publish per docs/SEED-RELEASE.md; no Rust/C/Python/Clang fallback is permitted."
             exit 1; }
-          for key in source_sha asset_sha256 nirmal-self_sha256 \
+          [[ "$(get source_sha)" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "::error::source_sha is not a 40-hex git SHA"; exit 1; }
+          for key in asset_sha256 nirmal-self_sha256 \
                      nirmal-emitter_sha256 nirmal-native_sha256 \
                      nirmal-link_sha256; do
             value="$(get "$key")"
