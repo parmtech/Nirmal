@@ -131,6 +131,33 @@ boot_image() {
     fi
 }
 
+# NIR-OS-04/02 + NIR-OS-06 payload: process isolation and
+# storage partial-write/remount in-guest (kernel/qemu_isolation.nirmal).
+# Module payloads build in driver-library mode; the entry and
+# marker symbols are renamed to the start.s ABI, as the loader
+# object does in kernel/user.sh. Fail closed if they move.
+isolation_image() {
+    local base="$out/isolation-native" status=0
+    "$native_kit/nirmal-emitter" kernel/qemu_isolation.nirmal \
+        kernel/process_isolation.nirmal kernel/storage_recovery.nirmal \
+        kernel/handle_table.nirmal lib/storage/page.nirmal \
+        kernel/volume_image.nirmal \
+        --driver-strict --single-core --driver-library \
+        > "$base.ll" || status=$?
+    [[ "$status" == 42 ]]
+    "$native_kit/nirmal-native" "$base.ll" --emit-object --driver-library \
+        > "$base-raw.o"
+    nm -g --defined-only "$base-raw.o" > "$base.symbols"
+    grep -Eq ' T pub17281062m13392731$' "$base.symbols"
+    grep -Eq ' T pub18808276m13392731$' "$base.symbols"
+    objcopy --redefine-sym pub17281062m13392731=nirmal_entry \
+        --redefine-sym pub18808276m13392731=nirmal_export_boot_byte \
+        "$base-raw.o" "$base.o"
+    as --64 kernel/start.s -o "$base-start.o"
+    link_kernel "$base" "$base-start.o" "$base.o"
+    echo "isolation-native linked, all symbols resolved" | tee -a "$out/status.log"
+}
+
 if [[ -n "$native_kit" ]]; then
     host_map
     # The C supervisors keep their O0 profile. Native Nirmal payloads
@@ -143,6 +170,7 @@ if [[ -n "$native_kit" ]]; then
     console_images O0
     build_image boot native
     build_image trap native
+    isolation_image
     python3 -B kernel/multiboot_test.py "$native_kit/nirmal-link" "$out" | tee -a "$out/status.log"
     memory_boots O0
     scheduler_boots O0
@@ -155,7 +183,10 @@ if [[ -n "$native_kit" ]]; then
     cmp "$out/expected.txt" "$out/boot-native.serial"
     boot_image trap-native trap-native 35
     [[ ! -s "$out/trap-native.serial" ]]
-    echo "23 native-payload boots passed (memory, scheduler, SMP, migration, ring 3, console, storage, serial, overflow)" |
+    printf 'PROCESS_ISOLATION_OK\nSTORAGE_RECOVERY_OK\n' > "$out/expected-isolation.txt"
+    boot_image isolation-native isolation-native 33
+    cmp "$out/expected-isolation.txt" "$out/isolation-native.serial"
+    echo "24 native-payload boots passed (memory, scheduler, SMP, migration, ring 3, console, storage, serial, overflow, process isolation + storage recovery)" |
         tee -a "$out/status.log"
     exit 0
 fi
