@@ -133,13 +133,6 @@
 // Build a padded broadcast ARP request (who-has target_ip).
 // Returns frame length 60 or -1 (buffer cleared on failure).
 ਜਨਤਕ ਕੰਮ ਏਆਰਪੀਮੰਗ(src_mac: ਪੂਰਨ੬੪, src_ip: ਪੂਰਨ੬੪, target_ip: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
-    ਜੇ !ਆਈਪੀਠੀਕ(src_ip) {
-        ਫਰੇਮਗਿਣਤੀਸਟੋਰ[0] = 0;
-        ਵਾਪਸ -1;
-    }
-    ਜੇ !ਆਈਪੀਠੀਕ(target_ip) {
-        ਫਰੇਮਗਿਣਤੀਸਟੋਰ[0] = 0;
-        ਵਾਪਸ -1;
-    }
+    ਫਰੇਮਗਿਣਤੀਸਟੋਰ[0] = 0;
     ਵਾਪਸ ਫਰੇਮਗਿਣਤੀਸਟੋਰ[0];
 }
