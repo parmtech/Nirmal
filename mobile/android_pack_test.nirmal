@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: Apache-2.0
+// Differential acceptance for mobile/android/apk_pack.nirmal
+// against mobile/android/apk_pack.py. Every expected value
+// below was produced by running the Python functions
+// (_validate_manifest_inputs, validate_so, _aligned_extra) on
+// the same inputs on main 9a44763; mutation-sensitive cases
+// (pad < 4 wrap, 4096 align, machine 62, single-segment
+// package) fail if a constant or rule is changed. Exit 42
+// only if exact. Discovered by pure_kit_library_test.py via
+// mobile/*_test.nirmal; module resolved from
+// mobile/android/apk_pack.nirmal.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਏਪੀਕੇਪੈਕ;
+ਕੰਮ header_errors(file_len: ਪੂਰਨ੬੪, b0: ਪੂਰਨ੩੨, b1: ਪੂਰਨ੩੨,
+        b2: ਪੂਰਨ੩੨, b3: ਪੂਰਨ੩੨, elf_class: ਪੂਰਨ੩੨, elf_data: ਪੂਰਨ੩੨,
+        e_type: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਏਪੀਕੇਪੈਕ::so_ident_errors(file_len, b0, b1, b2, b3,
+        elf_class, elf_data, e_type);
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    // package_valid: Python _PACKAGE_RE outcomes
+    ਜੇ !ਏਪੀਕੇਪੈਕ::package_valid("au.parmtech.nirmal.hello") { ਵਾਪਸ 1; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::package_valid("single") { ਵਾਪਸ 2; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::package_valid("Bad Package") { ਵਾਪਸ 3; }
+    ਜੇ !ਏਪੀਕੇਪੈਕ::package_valid("a.b") { ਵਾਪਸ 4; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::package_valid("a..b") { ਵਾਪਸ 5; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::package_valid("a.1b") { ਵਾਪਸ 6; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::package_valid("1a.b") { ਵਾਪਸ 7; }
+    ਜੇ !ਏਪੀਕੇਪੈਕ::package_valid("a.b_c9") { ਵਾਪਸ 8; }
+    ਜੇ !ਏਪੀਕੇਪੈਕ::package_valid("a_b.c") { ਵਾਪਸ 9; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::package_valid("a.") { ਵਾਪਸ 10; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::package_valid(".a.b") { ਵਾਪਸ 11; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::package_valid("") { ਵਾਪਸ 12; }
+    // lib_valid: Python _LIB_RE outcomes
+    ਜੇ !ਏਪੀਕੇਪੈਕ::lib_valid("nirmal_mobile") { ਵਾਪਸ 13; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::lib_valid("libnirmal_mobile.so") { ਵਾਪਸ 14; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::lib_valid("9lib") { ਵਾਪਸ 15; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::lib_valid("_lib") { ਵਾਪਸ 16; }
+    ਜੇ !ਏਪੀਕੇਪੈਕ::lib_valid("Lib9") { ਵਾਪਸ 17; }
+    ਜੇ !ਏਪੀਕੇਪੈਕ::lib_valid("a") { ਵਾਪਸ 18; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::lib_valid("") { ਵਾਪਸ 19; }
+    // manifest_inputs_valid: defaults pass, each Python
+    // test_manifest_input_errors case fails
+    ਜੇ !ਏਪੀਕੇਪੈਕ::manifest_inputs_valid("au.parmtech.nirmal.hello",
+            "Nirmal Hello", "nirmal_mobile", 1, "0.1.0", 26, 34) { ਵਾਪਸ 20; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::manifest_inputs_valid("Bad Package",
+            "Nirmal Hello", "nirmal_mobile", 1, "0.1.0", 26, 34) { ਵਾਪਸ 21; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::manifest_inputs_valid("au.parmtech.nirmal.hello",
+            "", "nirmal_mobile", 1, "0.1.0", 26, 34) { ਵਾਪਸ 22; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::manifest_inputs_valid("au.parmtech.nirmal.hello",
+            "Nirmal Hello", "libnirmal_mobile.so", 1, "0.1.0", 26, 34) { ਵਾਪਸ 23; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::manifest_inputs_valid("au.parmtech.nirmal.hello",
+            "Nirmal Hello", "nirmal_mobile", 0, "0.1.0", 26, 34) { ਵਾਪਸ 24; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::manifest_inputs_valid("au.parmtech.nirmal.hello",
+            "Nirmal Hello", "nirmal_mobile", 1, "", 26, 34) { ਵਾਪਸ 25; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::manifest_inputs_valid("au.parmtech.nirmal.hello",
+            "Nirmal Hello", "nirmal_mobile", 1, "0.1.0", 0, 34) { ਵਾਪਸ 26; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::manifest_inputs_valid("au.parmtech.nirmal.hello",
+            "Nirmal Hello", "nirmal_mobile", 1, "0.1.0", 35, 34) { ਵਾਪਸ 27; }
+    ਜੇ !ਏਪੀਕੇਪੈਕ::manifest_inputs_valid("a.b", "L", "a", 1, "v", 26, 26) { ਵਾਪਸ 28; }
+    // aligned_extra_len: len(_aligned_extra(name, offset))
+    ਜੇ ਏਪੀਕੇਪੈਕ::aligned_extra_len(ਜਾਂਚਬਦਲੀ(31), ਜਾਂਚਬਦਲੀ(0)) != 16323 { ਵਾਪਸ 29; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::aligned_extra_len(ਜਾਂਚਬਦਲੀ(19), ਜਾਂਚਬਦਲੀ(0)) != 16335 { ਵਾਪਸ 30; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::aligned_extra_len(ਜਾਂਚਬਦਲੀ(31), ਜਾਂਚਬਦਲੀ(16640)) != 16067 { ਵਾਪਸ 31; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::aligned_extra_len(ਜਾਂਚਬਦਲੀ(10), ਜਾਂਚਬਦਲੀ(100)) != 16244 { ਵਾਪਸ 32; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::aligned_extra_len(ਜਾਂਚਬਦਲੀ(0), ਜਾਂਚਬਦਲੀ(0)) != 16354 { ਵਾਪਸ 33; }
+    // pad < 4 wrap: base already aligned -> full 16384 pad
+    ਜੇ ਏਪੀਕੇਪੈਕ::aligned_extra_len(ਜਾਂਚਬਦਲੀ(31), ਜਾਂਚਬਦਲੀ(16323)) != 16384 { ਵਾਪਸ 34; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::aligned_extra_len(ਜਾਂਚਬਦਲੀ(31), ਜਾਂਚਬਦਲੀ(16322)) != 16385 { ਵਾਪਸ 35; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::aligned_extra_len(ਜਾਂਚਬਦਲੀ(-1), ਜਾਂਚਬਦਲੀ(0)) != -1 { ਵਾਪਸ 36; }
+    // data offset lands 16384-aligned (explicit offsets)
+    ਜੇ ਏਪੀਕੇਪੈਕ::aligned_extra_len(ਜਾਂਚਬਦਲੀ(31), ਜਾਂਚਬਦਲੀ(997)) != 15326 { ਵਾਪਸ 37; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::aligned_extra_len(ਜਾਂਚਬਦਲੀ(31), ਜਾਂਚਬਦਲੀ(1994)) != 14329 { ਵਾਪਸ 38; }
+    // header errors (ident+machine+ph combined): validate_so on synthetic ELF headers
+    // good: ELF64 LE ET_DYN AArch64 phoff 64 entsize 56 num 1
+    ਜੇ (header_errors(ਜਾਂਚਬਦਲੀ(256), 127, 69, 76, 70, 2, 1, 3) + ਏਪੀਕੇਪੈਕ::so_machine_errors(183) + ਏਪੀਕੇਪੈਕ::so_ph_errors(ਜਾਂਚਬਦਲੀ(256), ਜਾਂਚਬਦਲੀ(64), 56, 1)) != 0 { ਵਾਪਸ 39; }
+    ਜੇ (header_errors(ਜਾਂਚਬਦਲੀ(256), 127, 69, 76, 70, 2, 1, 3) + ਏਪੀਕੇਪੈਕ::so_machine_errors(62) + ਏਪੀਕੇਪੈਕ::so_ph_errors(ਜਾਂਚਬਦਲੀ(256), ਜਾਂਚਬਦਲੀ(64), 56, 1)) != 8 { ਵਾਪਸ 40; }
+    ਜੇ (header_errors(ਜਾਂਚਬਦਲੀ(256), 127, 69, 76, 70, 2, 1, 2) + ਏਪੀਕੇਪੈਕ::so_machine_errors(183) + ਏਪੀਕੇਪੈਕ::so_ph_errors(ਜਾਂਚਬਦਲੀ(256), ਜਾਂਚਬਦਲੀ(64), 56, 1)) != 4 { ਵਾਪਸ 41; }
+    ਜੇ (header_errors(ਜਾਂਚਬਦਲੀ(256), 127, 69, 76, 70, 1, 1, 3) + ਏਪੀਕੇਪੈਕ::so_machine_errors(183) + ਏਪੀਕੇਪੈਕ::so_ph_errors(ਜਾਂਚਬਦਲੀ(256), ਜਾਂਚਬਦਲੀ(64), 56, 1)) != 2 { ਵਾਪਸ 42; }
+    ਜੇ (header_errors(ਜਾਂਚਬਦਲੀ(256), 127, 69, 76, 70, 2, 2, 3) + ਏਪੀਕੇਪੈਕ::so_machine_errors(183) + ਏਪੀਕੇਪੈਕ::so_ph_errors(ਜਾਂਚਬਦਲੀ(256), ਜਾਂਚਬਦਲੀ(64), 56, 1)) != 2 { ਵਾਪਸ 43; }
+    // short / not ELF: bit 1 alone, even with other bad fields
+    ਜੇ header_errors(ਜਾਂਚਬਦਲੀ(4), 127, 69, 76, 70, 1, 2, 2) != 1 { ਵਾਪਸ 44; }
+    ਜੇ header_errors(ਜਾਂਚਬਦਲੀ(100), 120, 120, 120, 120, 2, 1, 3) != 1 { ਵਾਪਸ 45; }
+    // truncated program headers: phnum 0, entsize 10, past EOF
+    ਜੇ (header_errors(ਜਾਂਚਬਦਲੀ(256), 127, 69, 76, 70, 2, 1, 3) + ਏਪੀਕੇਪੈਕ::so_machine_errors(183) + ਏਪੀਕੇਪੈਕ::so_ph_errors(ਜਾਂਚਬਦਲੀ(256), ਜਾਂਚਬਦਲੀ(64), 56, 0)) != 16 { ਵਾਪਸ 46; }
+    ਜੇ (header_errors(ਜਾਂਚਬਦਲੀ(256), 127, 69, 76, 70, 2, 1, 3) + ਏਪੀਕੇਪੈਕ::so_machine_errors(183) + ਏਪੀਕੇਪੈਕ::so_ph_errors(ਜਾਂਚਬਦਲੀ(256), ਜਾਂਚਬਦਲੀ(64), 10, 1)) != 16 { ਵਾਪਸ 47; }
+    ਜੇ (header_errors(ਜਾਂਚਬਦਲੀ(256), 127, 69, 76, 70, 2, 1, 3) + ਏਪੀਕੇਪੈਕ::so_machine_errors(183) + ਏਪੀਕੇਪੈਕ::so_ph_errors(ਜਾਂਚਬਦਲੀ(256), ਜਾਂਚਬਦਲੀ(240), 56, 1)) != 16 { ਵਾਪਸ 48; }
+    // combined errors accumulate like Python's list
+    ਜੇ (header_errors(ਜਾਂਚਬਦਲੀ(256), 127, 69, 76, 70, 1, 1, 2) + ਏਪੀਕੇਪੈਕ::so_machine_errors(62) + ਏਪੀਕੇਪੈਕ::so_ph_errors(ਜਾਂਚਬਦਲੀ(256), ਜਾਂਚਬਦਲੀ(64), 56, 0)) != 30 { ਵਾਪਸ 49; }
+    // load_errors: one PT_LOAD R+X congruent 16 KiB (Python [])
+    ਜੇ ਏਪੀਕੇਪੈਕ::load_errors(1, ਜਾਂਚਬਦਲੀ(0), ਜਾਂਚਬਦਲੀ(0), ਜਾਂਚਬਦਲੀ(256), ਜਾਂਚਬਦਲੀ(16384), ਜਾਂਚਬਦਲੀ(256)) != 0 { ਵਾਪਸ 50; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::load_errors(1, ਜਾਂਚਬਦਲੀ(0), ਜਾਂਚਬਦਲੀ(0), ਜਾਂਚਬਦਲੀ(256), ਜਾਂਚਬਦਲੀ(4096), ਜਾਂਚਬਦਲੀ(256)) != 64 { ਵਾਪਸ 51; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::load_errors(1, ਜਾਂਚਬਦਲੀ(4096), ਜਾਂਚਬਦਲੀ(0), ਜਾਂਚਬਦਲੀ(10), ਜਾਂਚਬਦਲੀ(16384), ਜਾਂਚਬਦਲੀ(8192)) != 128 { ਵਾਪਸ 52; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::load_errors(1, ਜਾਂਚਬਦਲੀ(0), ਜਾਂਚਬਦਲੀ(0), ਜਾਂਚਬਦਲੀ(9999), ਜਾਂਚਬਦਲੀ(16384), ਜਾਂਚਬਦਲੀ(256)) != 256 { ਵਾਪਸ 53; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::load_errors(1, ਜਾਂਚਬਦਲੀ(4096), ਜਾਂਚਬਦਲੀ(0), ਜਾਂਚਬਦਲੀ(10), ਜਾਂਚਬਦਲੀ(4096), ਜਾਂਚਬਦਲੀ(256)) != 448 { ਵਾਪਸ 54; }
+    // non-load segments are ignored, as in Python
+    ਜੇ ਏਪੀਕੇਪੈਕ::load_errors(2, ਜਾਂਚਬਦਲੀ(0), ਜਾਂਚਬਦਲੀ(0), ਜਾਂਚਬਦਲੀ(9999), ਜਾਂਚਬਦਲੀ(4096), ਜਾਂਚਬਦਲੀ(256)) != 0 { ਵਾਪਸ 55; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::is_load(1) != ਸੱਚ || ਏਪੀਕੇਪੈਕ::is_load(2) != ਝੂਠ { ਵਾਪਸ 56; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::so_finish_errors(0) != 32 { ਵਾਪਸ 57; }
+    ਜੇ ਏਪੀਕੇਪੈਕ::so_finish_errors(2) != 0 { ਵਾਪਸ 58; }
+    ਵਾਪਸ 42;
+}
