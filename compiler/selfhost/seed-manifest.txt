@@ -3,13 +3,15 @@
 # Procedure: docs/SEED-RELEASE.md. Never edit digests by hand from a
 # chat message; copy them from the release SHA256SUMS asset and let CI
 # verify the download against them.
+# Prepared 2026-12-31: package built + clean-room verified (58/58),
+# hashes pinned below. Owner publish flips status to PUBLISHED only.
 status=UNPUBLISHED
 source_sha=48bd34b155fcd55ecf35e5dcb024cb0195d27977
-release_tag=UNSET
-asset_name=UNSET
-asset_url=UNSET
-asset_sha256=UNSET
-nirmal-self_sha256=UNSET
-nirmal-emitter_sha256=UNSET
-nirmal-native_sha256=UNSET
-nirmal-link_sha256=UNSET
+release_tag=seed-20261231-48bd34b
+asset_name=nirmal-seed-48bd34b-linux-x86_64.tar.gz
+asset_url=https://github.com/parmtech/Nirmal/releases/download/seed-20261231-48bd34b/nirmal-seed-48bd34b-linux-x86_64.tar.gz
+asset_sha256=b386628ae527a52ce5ba363d51e44addd2f8c3ffb53281c6e53e930c275588a8
+nirmal-self_sha256=024bb4723386547783297e955775e7c227fe1e6a293f1c1fc0f2c330485f7c6e
+nirmal-emitter_sha256=f426891807be2617e772b3601c4d95fe016724dc5db1a7f596591ef922bee5c3
+nirmal-native_sha256=e59747ba349f009259f48e16fbeb3d60747575b31773b47451e1fd787b5e4cce
+nirmal-link_sha256=08e6d8c6951ff1d6ff301ca249c0f7e55db874d34cc670c77c18ef1b405115db
