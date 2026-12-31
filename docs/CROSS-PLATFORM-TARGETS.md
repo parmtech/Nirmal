@@ -119,3 +119,44 @@ for distribution.
    native Mac run as gate. ARM64 follows NIR-CODE-04 codegen.
 4. Platform runtime backends (console → file → window) behind
    `lib/platform`, each with per-OS native tests.
+
+## Update: pure-Nirmal Mach-O writer (NIR-CODE-07 slice)
+
+`compiler/native/mach-o-arm64.nirmal` (module `ਮੈਕਓ`) now builds a
+signed ARM64 `MH_EXECUTE` Mach-O 64 image in pure Nirmal from the
+AArch64 emit buffer, superseding the Python reference prototype
+for the Apple side. One writer serves macOS arm64 (platform 1),
+iOS arm64 (platform 2) and iOS Simulator arm64 (platform 7) via
+`LC_BUILD_VERSION`, with fail-closed target validation (macOS
+min-OS floor 11, iOS/Simulator floor 12, SDK must not predate
+min-OS). Layout: `__PAGEZERO`, `__TEXT` (`__text` at file offset
+16384, r-x), `__LINKEDIT` (r--), `LC_MAIN` pointing at the Nirmal
+main itself (its i32 return is the exit status; no raw BSD
+syscalls), `LC_LOAD_DYLINKER`, `LC_LOAD_DYLIB` libSystem,
+`LC_UUID` (deterministic), `LC_FUNCTION_STARTS`, `LC_DATA_IN_CODE`
+and an ad-hoc SHA-256 `LC_CODE_SIGNATURE` (CodeDirectory v0x20400,
+16 KiB hash pages; SHA-256 implemented in Nirmal in the same file).
+
+Proven on this Linux host: the sample program (98 AArch64 words,
+main returns 42) builds to a 33,004-byte image for both macOS
+(min 11.0/SDK 14.0, sha256
+`f71f5d9757c730580122612b3062c9b0072f453ab04be9ce20245a4d2e9d04af`)
+and iOS (min 14.0/SDK 17.0, sha256
+`515e9073e09a8b861a4cf6299373109de3d08aa8f17662c8beaa8a9a232b5f6a`);
+rebuilds are byte-identical; `file` identifies both as
+"Mach-O 64-bit arm64 executable"; 3/3 structural tests
+(`compiler/cross/test_mach_o_arm64.py`, images supplied by
+`compiler/native/mach_o_arm64_test.nirmal`) verify headers, load
+commands, segment permissions, entry offset, function-starts
+ULEB128, signature page hashes and tamper detection. The
+pure-kit CI workflow gains a step pinning both hashes.
+
+**Not proven (exact blockers):** execution on a real Mac,
+simulator or iPhone (no Apple host here — this remains the
+NIR-CODE-07 exit gate); dyld bind/rebase and chained fixups, so
+generated code cannot call libSystem yet (self-contained code
+only); MH_OBJECT/static-archive output for embedding; an iOS app
+bundle with Info.plist/entitlements and owner-held signing
+identity (ad-hoc signing does not install on iOS devices);
+Developer ID signing/notarization for macOS distribution;
+debugger metadata (dSYM). Windows PE remains as described above.
