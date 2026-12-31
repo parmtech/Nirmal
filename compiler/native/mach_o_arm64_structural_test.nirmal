@@ -97,7 +97,7 @@
     ਜੇ chk_img_b(at + 3) != 73 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ chk_img_b(at + 4) != 78 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ chk_img_b(at + 5) != 75 { ਵਾਪਸ ਝੂਠ; }
-    ਜੇ chk_img_b(at + 6) != 73 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 6) != 69 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ chk_img_b(at + 7) != 68 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ chk_img_b(at + 8) != 73 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ chk_img_b(at + 9) != 84 { ਵਾਪਸ ਝੂਠ; }
@@ -420,7 +420,7 @@
                     text_filesize = chk_small(filesize);
                     seen_text = 1;
                 } ਨਹੀਂਤਾਂ {
-                    ਜੇ !chk_is_linkedit(off + 8) { ਵਾਪਸ 60 + chk_img_b(off + 10) % 100; }
+                    ਜੇ !chk_is_linkedit(off + 8) { ਵਾਪਸ 10; }
                     ਜੇ maxprot != 1 || initprot != 1
                             || nsects != 0 { ਵਾਪਸ 11; }
                     linkedit_fileoff = chk_small(fileoff);
