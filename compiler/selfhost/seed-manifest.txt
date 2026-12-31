@@ -1,0 +1,15 @@
+# Pinned pure-kit seed. CI fails closed unless status=PUBLISHED and
+# every digest below is a real 64-hex SHA-256 of the published asset.
+# Procedure: docs/SEED-RELEASE.md. Never edit digests by hand from a
+# chat message; copy them from the release SHA256SUMS asset and let CI
+# verify the download against them.
+status=UNPUBLISHED
+source_sha=48bd34b155fcd55ecf35e5dcb024cb0195d27977
+release_tag=UNSET
+asset_name=UNSET
+asset_url=UNSET
+asset_sha256=UNSET
+nirmal-self_sha256=UNSET
+nirmal-emitter_sha256=UNSET
+nirmal-native_sha256=UNSET
+nirmal-link_sha256=UNSET
