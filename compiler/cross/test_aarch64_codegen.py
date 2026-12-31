@@ -454,7 +454,7 @@ class Container(unittest.TestCase):
                 idx = chains[idx]
             self.assertIsNotNone(found, name)
             self.assertEqual(found[0], 0x12)          # GLOBAL FUNC
-            self.assertEqual(found[2], 0x1000 + off)  # in .text
+            self.assertEqual(found[2], 0x4000 + off)  # in .text, 16 KiB page
 
     def test_determinism_and_exec_form(self):
         so2, exe2, _, _ = a.build_sample()
@@ -476,7 +476,14 @@ class Container(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             apk_path = os.path.join(td, "sample.apk")
             apk_pack.build_apk(self.so, apk_path)
-            self.assertTrue(apk_pack.verify_apk(apk_path))
+            ok, lines = apk_pack.verify_apk(apk_path)
+            # sample .so is not an Android app: alignment/ELF pass,
+            # the missing NativeActivity entry is the only failure
+            self.assertFalse(ok)
+            self.assertTrue(any("aligned16384=True" in ln
+                                for ln in lines), lines)
+            self.assertTrue(any("ANativeActivity_onCreate" in ln
+                                for ln in lines), lines)
 
 
 if __name__ == "__main__":

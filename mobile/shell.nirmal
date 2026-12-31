@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: Apache-2.0
+// Reusable NativeActivity shell decisions ported from
+// android/sample/hello_native.c, android/payload/payload_shell.c
+// and android/native/platform.nirmal. The platform glue forwards
+// callbacks and performs the returned action; every decision
+// (lifecycle legality, input acceptance, redraw, Back, cleanup,
+// frame validity) is made here and in mobile.nirmal/hello.nirmal.
+//
+// Action codes returned to the glue:
+//   0 ignore / not handled    1 handled
+//   2 handled, redraw now     3 finish activity + cleanup
+// Lifecycle states and event kinds are the mobile.nirmal contract.
+ਮੋਡੀਊਲ ਮੋਬਾਈਲਸ਼ੈੱਲ;
+ਵਰਤ ਮੋਬਾਈਲ;
+ਵਰਤ ਮੋਬਾਈਲਸਤਿ;
+// slots: 0 window present, 1 input present, 2 redraw pending,
+// 3 finish requested, 4 window width, 5 window height,
+// 6 cleanup count, 7 created (onCreate seen)
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸ਼ੈੱਲਹਾਲਤ: [ਪੂਰਨ੩੨; 8];
+
+ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 { ਸ਼ੈੱਲਹਾਲਤ[i] = 0; i = i + 1; }
+    ਜੇ !ਮੋਬਾਈਲ::ਸਾਫ਼ਕਰੋ() { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਮੋਬਾਈਲਸਤਿ::ਸਾਫ਼ਕਰੋ();
+}
+ਜਨਤਕ ਕੰਮ ਵਿੰਡੋਹੈ() -> ਤਰਕ { ਵਾਪਸ ਸ਼ੈੱਲਹਾਲਤ[0] == 1; }
+ਜਨਤਕ ਕੰਮ ਇਨਪੁੱਟਹੈ() -> ਤਰਕ { ਵਾਪਸ ਸ਼ੈੱਲਹਾਲਤ[1] == 1; }
+ਜਨਤਕ ਕੰਮ ਮੁੜਬਣਾਉਣਾ() -> ਤਰਕ { ਵਾਪਸ ਸ਼ੈੱਲਹਾਲਤ[2] == 1; }
+ਜਨਤਕ ਕੰਮ ਖ਼ਤਮਮੰਗਿਆ() -> ਤਰਕ { ਵਾਪਸ ਸ਼ੈੱਲਹਾਲਤ[3] == 1; }
+ਜਨਤਕ ਕੰਮ ਸਫ਼ਾਈਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸ਼ੈੱਲਹਾਲਤ[6]; }
+
+// onCreate: reset all state exactly once per activity instance.
+// A second onCreate without destroy is rejected, state kept.
+ਜਨਤਕ ਕੰਮ ਬਣਾਇਆ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸ਼ੈੱਲਹਾਲਤ[7] == 1 { ਵਾਪਸ 0; }
+    ਜੇ !ਸਾਫ਼ਕਰੋ() { ਵਾਪਸ 0; }
+    ਸ਼ੈੱਲਹਾਲਤ[7] = 1;
+    ਵਾਪਸ 1;
+}
+
+// Lifecycle callback: queue + hello state move together; an
+// illegal edge moves neither. Resume requests a redraw when a
+// window exists. Destroy runs cleanup (window/input dropped,
+// redraw cancelled) exactly once.
+ਜਨਤਕ ਕੰਮ ਹਾਲਤਬਦਲੋ(next: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸ਼ੈੱਲਹਾਲਤ[7] != 1 { ਵਾਪਸ 0; }
+    ਜੇ !ਮੋਬਾਈਲ::ਹਾਲਤਬਦਲੋ(next) { ਵਾਪਸ 0; }
+    ਜੇ !ਮੋਬਾਈਲਸਤਿ::ਹਾਲਤਬਦਲੋ(next) { ਵਾਪਸ 0; }
+    ਜੇ next == 2 && ਸ਼ੈੱਲਹਾਲਤ[0] == 1 {
+        ਸ਼ੈੱਲਹਾਲਤ[2] = 1;
+        ਵਾਪਸ 2;
+    }
+    ਜੇ next == 5 {
+        ਸ਼ੈੱਲਹਾਲਤ[0] = 0;
+        ਸ਼ੈੱਲਹਾਲਤ[1] = 0;
+        ਸ਼ੈੱਲਹਾਲਤ[2] = 0;
+        ਸ਼ੈੱਲਹਾਲਤ[6] = ਸ਼ੈੱਲਹਾਲਤ[6] + 1;
+        ਸ਼ੈੱਲਹਾਲਤ[7] = 0;
+    }
+    ਵਾਪਸ 1;
+}
+
+// Window created/resized: geometry must be positive; a redraw is
+// requested. Redraw-needed only redraws with a live window.
+ਜਨਤਕ ਕੰਮ ਵਿੰਡੋਬਣੀ(w: ਪੂਰਨ੩੨, h: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ w <= 0 || h <= 0 { ਵਾਪਸ 0; }
+    ਸ਼ੈੱਲਹਾਲਤ[0] = 1;
+    ਸ਼ੈੱਲਹਾਲਤ[4] = w;
+    ਸ਼ੈੱਲਹਾਲਤ[5] = h;
+    ਸ਼ੈੱਲਹਾਲਤ[2] = 1;
+    ਵਾਪਸ 2;
+}
+ਜਨਤਕ ਕੰਮ ਮੁੜਬਣਾਓਮੰਗ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸ਼ੈੱਲਹਾਲਤ[0] != 1 { ਵਾਪਸ 0; }
+    ਸ਼ੈੱਲਹਾਲਤ[2] = 1;
+    ਵਾਪਸ 2;
+}
+ਜਨਤਕ ਕੰਮ ਵਿੰਡੋਗਈ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸ਼ੈੱਲਹਾਲਤ[0] != 1 { ਵਾਪਸ 0; }
+    ਸ਼ੈੱਲਹਾਲਤ[0] = 0;
+    ਸ਼ੈੱਲਹਾਲਤ[2] = 0;
+    ਸ਼ੈੱਲਹਾਲਤ[6] = ਸ਼ੈੱਲਹਾਲਤ[6] + 1;
+    ਵਾਪਸ 1;
+}
+ਜਨਤਕ ਕੰਮ ਇਨਪੁੱਟਬਣਿਆ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸ਼ੈੱਲਹਾਲਤ[1] == 1 { ਵਾਪਸ 0; }
+    ਸ਼ੈੱਲਹਾਲਤ[1] = 1;
+    ਵਾਪਸ 1;
+}
+ਜਨਤਕ ਕੰਮ ਇਨਪੁੱਟਗਿਆ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸ਼ੈੱਲਹਾਲਤ[1] != 1 { ਵਾਪਸ 0; }
+    ਸ਼ੈੱਲਹਾਲਤ[1] = 0;
+    ਸ਼ੈੱਲਹਾਲਤ[6] = ਸ਼ੈੱਲਹਾਲਤ[6] + 1;
+    ਵਾਪਸ 1;
+}
+
+// Frame validity before any pixel store (platform.nirmal rules):
+// RGBA8888 format 1, bits present, positive size, stride >= width.
+ਜਨਤਕ ਕੰਮ ਫਰੇਮਠੀਕ(format: ਪੂਰਨ੩੨, bits: ਪੂਰਨ੩੨, w: ਪੂਰਨ੩੨, h: ਪੂਰਨ੩੨, stride: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ format != 1 || bits == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ w <= 0 || h <= 0 || stride < w { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Glue reports a posted frame; clears the redraw request.
+ਜਨਤਕ ਕੰਮ ਫਰੇਮਭੇਜਿਆ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸ਼ੈੱਲਹਾਲਤ[0] != 1 { ਵਾਪਸ 0; }
+    ਸ਼ੈੱਲਹਾਲਤ[2] = 0;
+    ਵਾਪਸ 1;
+}
+
+// Motion input: phases 2 down, 3 move, 4 up are queued through
+// mobile.nirmal; handled only when accepted. A down tap also
+// feeds the hello counter (RESUMED-gated there) and redraws.
+ਜਨਤਕ ਕੰਮ ਛੂਹਘਟਨਾ(phase: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸ਼ੈੱਲਹਾਲਤ[1] != 1 { ਵਾਪਸ 0; }
+    ਜੇ !ਮੋਬਾਈਲ::ਛੂਹ(phase, x, y) { ਵਾਪਸ 0; }
+    ਜੇ phase == 2 {
+        ਰੱਖ taps = ਮੋਬਾਈਲਸਤਿ::ਛੂਹੋ();
+        ਜੇ taps >= 0 && ਸ਼ੈੱਲਹਾਲਤ[0] == 1 {
+            ਸ਼ੈੱਲਹਾਲਤ[2] = 1;
+            ਵਾਪਸ 2;
+        }
+    }
+    ਵਾਪਸ 1;
+}
+
+// Key input: queued as kind 5. Back (keycode 4) on key-down
+// requests finish + cleanup; Back key-up and other keys are
+// handled without finishing. Invalid code/action is ignored.
+ਜਨਤਕ ਕੰਮ ਕੁੰਜੀਘਟਨਾ(code: ਪੂਰਨ੩੨, action: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸ਼ੈੱਲਹਾਲਤ[1] != 1 { ਵਾਪਸ 0; }
+    ਜੇ !ਮੋਬਾਈਲ::ਕੁੰਜੀਪਾਓ(code, action) { ਵਾਪਸ 0; }
+    ਜੇ code == 4 && action == 0 {
+        ਸ਼ੈੱਲਹਾਲਤ[3] = 1;
+        ਸ਼ੈੱਲਹਾਲਤ[2] = 0;
+        ਵਾਪਸ 3;
+    }
+    ਵਾਪਸ 1;
+}
+
+// NativeActivity callback wrappers. The platform passes an
+// activity/window/queue pointer in x0; these wrappers ignore it
+// (the i32 frontend sees only its low half) and drive the state
+// above, so the relocated callback table in the payload .so can
+// point straight at Nirmal-compiled code. Window geometry is
+// reported separately by the glue through ਵਿੰਡੋਬਣੀ when known;
+// the wrapper form records presence and requests a redraw.
+ਜਨਤਕ ਕੰਮ ਕਾਲਸ਼ੁਰੂ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤਬਦਲੋ(1); }
+ਜਨਤਕ ਕੰਮ ਕਾਲਜਾਰੀ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤਬਦਲੋ(2); }
+ਜਨਤਕ ਕੰਮ ਕਾਲਰੋਕ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤਬਦਲੋ(3); }
+ਜਨਤਕ ਕੰਮ ਕਾਲਬੰਦ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤਬਦਲੋ(4); }
+ਜਨਤਕ ਕੰਮ ਕਾਲਮਿਟਾ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤਬਦਲੋ(5); }
+ਜਨਤਕ ਕੰਮ ਕਾਲਵਿੰਡੋਬਣੀ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸ਼ੈੱਲਹਾਲਤ[0] == 1 { ਵਾਪਸ ਮੁੜਬਣਾਓਮੰਗ(); }
+    ਸ਼ੈੱਲਹਾਲਤ[0] = 1;
+    ਸ਼ੈੱਲਹਾਲਤ[2] = 1;
+    ਵਾਪਸ 2;
+}
+ਜਨਤਕ ਕੰਮ ਕਾਲਮੁੜਬਣਾਓ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਮੁੜਬਣਾਓਮੰਗ(); }
+ਜਨਤਕ ਕੰਮ ਕਾਲਵਿੰਡੋਗਈ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਵਿੰਡੋਗਈ(); }
+ਜਨਤਕ ਕੰਮ ਕਾਲਇਨਪੁੱਟਬਣਿਆ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਇਨਪੁੱਟਬਣਿਆ(); }
+ਜਨਤਕ ਕੰਮ ਕਾਲਇਨਪੁੱਟਗਿਆ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਇਨਪੁੱਟਗਿਆ(); }
