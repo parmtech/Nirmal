@@ -2,15 +2,11 @@
 
 Status: **formatter slice 1+2+3+4+5+6 te LSP slice 1+2+3+4+5+6 ban gaye ne.**
 
-> **Pure-Nirmal DX slice (draft, not in the driver):**
-> `tools/dx/dx.nirmal` (`nirmal-dx`) adds formatter
-> `--diff`/`--write`, a lexical linter (W001-W005), a bounded
-> stdio LSP server (diagnostics/symbols/hover/definition/
-> completion, one document) and the offline package manager
-> in `docs/PACKAGE.md`, all in Nirmal. Scope, caps and test
-> command: `tools/dx/README.md`. The installed driver still
-> exposes only `fmt [--check]`; integrating `nirmal-dx` is an
-> owner decision.
+> **Pure-Nirmal developer tools**
+> `nirmal-self` runs `fmt --diff FILE` and `lint FILE...`.
+> The standalone `nirmal-dx` also provides `fmt --write`, a bounded
+> stdio LSP server, and the offline package manager. Build and test
+> commands are in [the developer tools README](../tools/dx/README.md).
 Formatter (`nirmal fmt [--check]`): slice 1 whitespace
 normalization (CRLF→LF, trailing whitespace, leading
 tabs→4 spaces, blank-line collapse, final newline) +

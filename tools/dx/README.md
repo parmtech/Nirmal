@@ -1,9 +1,9 @@
 # nirmal-dx — pure-Nirmal developer tools
 
-`dx.nirmal` is a standalone developer-experience tool written in
-Nirmal (NIR-TOOL-01/02/03 slice). It is **not** wired into the
-installed driver yet; the retired stage0 `lint`/`lsp`/`pkg`
-commands stay retired until the owner integrates this.
+`dx.nirmal` is a standalone developer tool written in Nirmal
+(NIR-TOOL-01/02/03 slice). The standalone tool and `nirmal-self`
+share `lint FILE...` and `fmt --diff FILE`. Use `nirmal-dx` for
+`fmt --write`, `lsp` and `pkg`.
 
 ## Build
 
@@ -11,7 +11,7 @@ With a pure-kit `nirmal-self` (see the repository README for the
 seed rebuild), from the repository root:
 
 ```sh
-"$N" build compiler/selfhost/fmt.nirmal tools/dx/dx.nirmal \
+"$N" build compiler/selfhost/fmt.nirmal tools/dx/dx_readonly.nirmal tools/dx/dx.nirmal \
   --single-core -o ./nirmal-dx
 ```
 
@@ -25,8 +25,8 @@ Exit codes everywhere: `0` ok, `1` findings/differences,
 
 ### `fmt [--check FILE... | --diff FILE | --write FILE | FILE]`
 
-Same formatter as the driver (`compiler/selfhost/fmt.nirmal`),
-plus the two modes the driver lacks:
+Both tools use `compiler/selfhost/fmt.nirmal`. These modes are
+available through `nirmal-dx`:
 
 - `--diff` prints a unified diff (common prefix/suffix trimmed,
   three context lines; the changed middle block is shown as
@@ -126,7 +126,7 @@ fresh empty work directory with the pure-kit `nirmal-self`
 path and the repository root as arguments (both absolute):
 
 ```sh
-"$N" build compiler/selfhost/fmt.nirmal tools/dx/dx.nirmal \
+"$N" build compiler/selfhost/fmt.nirmal tools/dx/dx_readonly.nirmal tools/dx/dx.nirmal \
   tools/dx/dx_test.nirmal --single-core --entry ਪਰਖ -o ./dx_test
 mkdir dx-test-work && cd dx-test-work
 ../dx_test "$N" "$REPO"

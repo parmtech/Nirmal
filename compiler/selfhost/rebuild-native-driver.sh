@@ -24,7 +24,7 @@ emit_ir() {
     test "$status" = 42
 }
 
-emit_ir "$here/compiler.nirmal" "$here/fmt.nirmal" --driver-strict --single-core > "$stage/driver.ll"
+emit_ir "$here/compiler.nirmal" "$here/fmt.nirmal" "$compiler/../tools/dx/dx_readonly.nirmal" --driver-strict --single-core > "$stage/driver.ll"
 emit_linux_host_ir "$emitter" "$compiler" "$compiler/native/driver-main-linux.nirmal" \
     "$stage/driver-host.ll" --extern-symbol driver_entry=native_hosted_entry
 emit_ir "$compiler/native/driver-arguments-linux.nirmal" --driver-strict --single-core --driver-library \
