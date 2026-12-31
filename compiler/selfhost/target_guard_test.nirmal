@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+// target_guard_test equivalent: every Python unittest case
+// plus boundary negatives. Exit 42 only if exact.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਨਿਸ਼ਾਨਾਜਾਂਚ;
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    // Portable: unused read_register declaration is allowed.
+    ਰੱਖ ok = "declare i64 @llvm.read_register.i64(metadata)\ndefine i32 @main() { ret i32 42 }\n";
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ(ok, "aarch64-linux-gnu") != 0 { ਵਾਪਸ 1; }
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ(ok, "riscv64-linux-gnu") != 0 { ਵਾਪਸ 2; }
+    // Each rejected construct, both probe targets.
+    ਰੱਖ irq = "define x86_intrcc void @irq() { ret void }";
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ(irq, "aarch64-linux-gnu") != 3 { ਵਾਪਸ 3; }
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ(irq, "riscv64-linux-gnu") != 3 { ਵਾਪਸ 4; }
+    ਰੱਖ reg = "  %r = call i64 @llvm.read_register.i64(metadata !{!\"rsp\"})";
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ(reg, "aarch64-linux-gnu") != 4 { ਵਾਪਸ 5; }
+    ਰੱਖ intr = "  call void @llvm.x86.sse2.pause()";
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ(intr, "riscv64-linux-gnu") != 5 { ਵਾਪਸ 6; }
+    ਰੱਖ asm1 = "  %r = call i64 asm sideeffect \"mov %rsp, $0\", \"=r\"()";
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ(asm1, "aarch64-linux-gnu") != 6 { ਵਾਪਸ 7; }
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ("module asm \"nop\"", "aarch64-linux-gnu") != 6 { ਵਾਪਸ 8; }
+    // Unknown target and empty IR (target checked first).
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ("define i32 @main() { ret i32 42 }", "unknown") != 1 { ਵਾਪਸ 9; }
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ("  ", "aarch64-linux-gnu") != 2 { ਵਾਪਸ 10; }
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ("", "unknown") != 1 { ਵਾਪਸ 11; }
+    // Boundaries: recall/x86_intrccx/asmx are not the words.
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ("define i32 @f() { %r = recall i64 @llvm.x86.y() }", "aarch64-linux-gnu") != 0 { ਵਾਪਸ 12; }
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ("define x86_intrccx void @irq() { ret void }", "aarch64-linux-gnu") != 0 { ਵਾਪਸ 13; }
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ("  call void @f() ; asmx", "aarch64-linux-gnu") != 0 { ਵਾਪਸ 14; }
+    // invoke/callbr forms and declare intrcc are rejected.
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ("invoke void @llvm.x86.sse2.pause()", "aarch64-linux-gnu") != 5 { ਵਾਪਸ 15; }
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ("declare x86_intrcc void @irq()", "aarch64-linux-gnu") != 3 { ਵਾਪਸ 16; }
+    // Pattern order beats line order (intrcc wins over asm).
+    ਰੱਖ both = "module asm \"nop\"\ndefine x86_intrcc void @irq() { ret void }";
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ(both, "aarch64-linux-gnu") != 3 { ਵਾਪਸ 17; }
+    // Cross-line module asm and needle at exact line end.
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ("module\n  asm \"nop\"", "aarch64-linux-gnu") != 6 { ਵਾਪਸ 18; }
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ("x module asm \"nop\"", "aarch64-linux-gnu") != 0 { ਵਾਪਸ 19; }
+    ਜੇ ਨਿਸ਼ਾਨਾਜਾਂਚ::ਆਈਆਰਜਾਂਚ("call void @llvm.x86.", "aarch64-linux-gnu") != 5 { ਵਾਪਸ 20; }
+    ਵਾਪਸ 42;
+}

@@ -1,0 +1,178 @@
+// SPDX-License-Identifier: Apache-2.0
+// QEMU page-table + ring-3 syscall proof payload (NIR-OS-02/03/04
+// slice, the "next slice" named in kernel/QEMU-WIRE.md): the
+// checked Nirmal builders build the LIVE tables this boot runs
+// on. lib/freestanding/pagetable.nirmal builds a 4-level identity
+// map of the first 2 MiB with W^X leaves (kernel code RX, kernel
+// data RW+NX, one user code page RX+US, one user stack page
+// RW+NX+US, one guard page unmapped, page 0 unmapped); the shim
+// copies the entries (ORing the separate NX flag into bit 63),
+// loads CR3, and execution continues on the Nirmal-built map.
+// lib/freestanding/gdt.nirmal builds kernel/user segments plus a
+// TSS descriptor; lib/freestanding/idt_gate.nirmal builds the
+// DPL-3 trap gate for int 0x80 (SYSCALL-ABI.md v1) and the DPL-0
+// page-fault gate. Every syscall is decided by
+// lib/freestanding/syscall_abi.nirmal (grant mask + argument
+// shape) plus a mapped-user-range check here, before the shim
+// copies any user bytes. Return 0 only if every stage is exact;
+// else a stage code. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਪੰਨਾਸਿਸਕਾਲ;
+ਵਰਤ ਜੀਡੀਟੀ;
+ਵਰਤ ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ;
+ਵਰਤ ਪੰਨਾਸਾਰਣੀ;
+ਵਰਤ ਸਿਸਕਾਲ;
+
+// Entry: GDT slots 1..4 (kernel/user code+data) and the TSS
+// descriptor at slot 5 (shim passes its TSS address; the entry
+// signature is fixed no-arg, so this is a separate export and
+// ਮੁੱਖ only proves the module links).
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸਿਸਕਾਲ::ਰੂਪ() != 1 { ਵਾਪਸ 11; }
+    ਵਾਪਸ 0;
+}
+
+ਜਨਤਕ ਕੰਮ ਜੀਡੀਟੀਬਣਾਓ(tss: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਜੀਡੀਟੀ::ਵਰਣਨਲਗਾਓ(1, 1, 0) { ਵਾਪਸ 21; }
+    ਜੇ !ਜੀਡੀਟੀ::ਵਰਣਨਲਗਾਓ(2, 2, 0) { ਵਾਪਸ 22; }
+    ਜੇ !ਜੀਡੀਟੀ::ਵਰਣਨਲਗਾਓ(3, 1, 3) { ਵਾਪਸ 23; }
+    ਜੇ !ਜੀਡੀਟੀ::ਵਰਣਨਲਗਾਓ(4, 2, 3) { ਵਾਪਸ 24; }
+    ਜੇ !ਜੀਡੀਟੀ::ਟੀਐਸਐਸਲਗਾਓ(5, tss, 103) { ਵਾਪਸ 25; }
+    ਜੇ ਜੀਡੀਟੀ::ਸ਼ਬਦ(0) != 0 || !ਜੀਡੀਟੀ::ਜਾਂਚ(1)
+        || !ਜੀਡੀਟੀ::ਜਾਂਚ(5) { ਵਾਪਸ 26; }
+    ਜੇ ਜੀਡੀਟੀ::ਚੋਣਕਰਤਾ(3, 3) != 27
+        || ਜੀਡੀਟੀ::ਚੋਣਕਰਤਾ(4, 3) != 35
+        || ਜੀਡੀਟੀ::ਚੋਣਕਰਤਾ(5, 0) != 40 { ਵਾਪਸ 27; }
+    ਵਾਪਸ 0;
+}
+
+// IDT: vector 128 trap gate at DPL 3 (ring 3 may int 0x80),
+// vector 14 interrupt gate at DPL 0 (page fault; ring 3 cannot
+// invoke it directly). Every other vector stays not-present.
+ਜਨਤਕ ਕੰਮ ਆਈਡੀਟੀਬਣਾਓ(syscall_handler: ਪੂਰਨ੬੪,
+        pf_handler: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ::ਦਰਵਾਜ਼ਾਲਗਾਓ(128, syscall_handler,
+        8, 0, 3, 15) { ਵਾਪਸ 31; }
+    ਜੇ !ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ::ਦਰਵਾਜ਼ਾਲਗਾਓ(14, pf_handler,
+        8, 0, 0, 14) { ਵਾਪਸ 32; }
+    ਜੇ !ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ::ਦਰਵਾਜ਼ਾਜਾਂਚ(128)
+        || !ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ::ਦਰਵਾਜ਼ਾਜਾਂਚ(14) { ਵਾਪਸ 33; }
+    ਜੇ ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ::ਦਰਵਾਜ਼ਾਡੀਪੀਐਲ(128) != 3
+        || ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ::ਦਰਵਾਜ਼ਾਡੀਪੀਐਲ(14) != 0 { ਵਾਪਸ 34; }
+    ਜੇ ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ::ਦਰਵਾਜ਼ਾਹਾਜ਼ਰ(0) { ਵਾਪਸ 35; }
+    ਵਾਪਸ 0;
+}
+
+// Page tables 0=PML4 1=PDPT 2=PD 3=PT. The shim passes the
+// physical addresses of its four table frames and the page
+// numbers (address >> 12) of: first kernel data page, the user
+// code page, the user stack page and the guard page. Upper
+// levels are P|US without RW/NX (an NX or missing US bit at any
+// level would block user execution below it; RW is decided at
+// the leaf). Leaves: below 1 MiB RW+NX (firmware/MMIO), kernel
+// code/ro P only, kernel data P|RW+NX, user code P|US, user
+// stack P|RW|US+NX. W^X holds on every leaf by construction
+// and by the builder's own refusal, probed below.
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਬਣਾਓ(pdpt: ਪੂਰਨ੬੪, pd: ਪੂਰਨ੬੪, pt: ਪੂਰਨ੬੪,
+        data_page: ਪੂਰਨ੩੨, user_code: ਪੂਰਨ੩੨,
+        user_stack: ਪੂਰਨ੩੨, guard: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ data_page <= 256 || data_page >= 512 { ਵਾਪਸ 41; }
+    ਜੇ user_code < 256 || user_code >= data_page { ਵਾਪਸ 42; }
+    ਜੇ user_stack < data_page || user_stack >= 512 { ਵਾਪਸ 43; }
+    ਜੇ guard < data_page || guard >= 512
+        || guard == user_stack { ਵਾਪਸ 44; }
+    // W^X refusal probe: writable without NX must not encode.
+    ਜੇ ਪੰਨਾਸਾਰਣੀ::ਐਂਟਰੀਬਣਾਓ(300, 3, ਝੂਠ) != 0 { ਵਾਪਸ 45; }
+    ਜੇ ਪੰਨਾਸਾਰਣੀ::ਐਂਟਰੀਬਣਾਓ(0, 1, ਝੂਠ) != 0 { ਵਾਪਸ 46; }
+    ਜੇ !ਪੰਨਾਸਾਰਣੀ::ਉੱਪਰਨਕਸ਼ਾ(0, 0, pdpt >> 12) { ਵਾਪਸ 47; }
+    ਜੇ !ਪੰਨਾਸਾਰਣੀ::ਉੱਪਰਨਕਸ਼ਾ(1, 0, pd >> 12) { ਵਾਪਸ 48; }
+    ਜੇ !ਪੰਨਾਸਾਰਣੀ::ਉੱਪਰਨਕਸ਼ਾ(2, 0, pt >> 12) { ਵਾਪਸ 49; }
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < 512 {
+        ਜੇ i != guard {
+            ਬਦਲ flags = 3;
+            ਬਦਲ nx = ਸੱਚ;
+            ਜੇ i == user_code { flags = 5; nx = ਝੂਠ; }
+            ਜੇ i == user_stack { flags = 7; nx = ਸੱਚ; }
+            ਜੇ i >= 256 && i < data_page
+                && i != user_code { flags = 1; nx = ਝੂਠ; }
+            ਰੱਖ frame: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+            ਜੇ !ਪੰਨਾਸਾਰਣੀ::ਨਕਸ਼ਾ(3, i, frame, flags, nx) {
+                ਵਾਪਸ 50;
+            }
+        }
+        i = i + 1;
+    }
+    ਜੇ !ਪੰਨਾਸਾਰਣੀ::ਜਾਂਚ(0) || !ਪੰਨਾਸਾਰਣੀ::ਜਾਂਚ(1)
+        || !ਪੰਨਾਸਾਰਣੀ::ਜਾਂਚ(2) || !ਪੰਨਾਸਾਰਣੀ::ਜਾਂਚ(3) {
+        ਵਾਪਸ 51;
+    }
+    ਜੇ ਪੰਨਾਸਾਰਣੀ::ਨਕਸ਼ਾਗਿਣਤੀ(3) != 510 { ਵਾਪਸ 52; }
+    ਜੇ ਪੰਨਾਸਾਰਣੀ::ਐਂਟਰੀਲਓ(3, 0) != 0
+        || ਪੰਨਾਸਾਰਣੀ::ਐਂਟਰੀਲਓ(3, guard) != 0 { ਵਾਪਸ 53; }
+    // Access decisions: user may execute its code page, write
+    // its stack, and neither write kernel data nor execute it;
+    // write+execute is refused outright.
+    ਜੇ !ਪੰਨਾਸਾਰਣੀ::ਪਹੁੰਚਠੀਕ(3, user_code, ਝੂਠ, ਸੱਚ, ਸੱਚ) {
+        ਵਾਪਸ 54;
+    }
+    ਜੇ !ਪੰਨਾਸਾਰਣੀ::ਪਹੁੰਚਠੀਕ(3, user_stack, ਸੱਚ, ਸੱਚ, ਝੂਠ) {
+        ਵਾਪਸ 55;
+    }
+    ਜੇ ਪੰਨਾਸਾਰਣੀ::ਪਹੁੰਚਠੀਕ(3, user_stack, ਸੱਚ, ਸੱਚ, ਸੱਚ) {
+        ਵਾਪਸ 56;
+    }
+    ਜੇ ਪੰਨਾਸਾਰਣੀ::ਪਹੁੰਚਠੀਕ(3, data_page, ਸੱਚ, ਸੱਚ, ਝੂਠ) {
+        ਵਾਪਸ 57;
+    }
+    ਜੇ ਪੰਨਾਸਾਰਣੀ::ਪਹੁੰਚਠੀਕ(3, 256, ਸੱਚ, ਝੂਠ, ਝੂਠ) { ਵਾਪਸ 58; }
+    ਵਾਪਸ 0;
+}
+
+// Syscall decision for int 0x80 (SYSCALL-ABI.md v1): grant mask
+// + argument shape from syscall_abi, then the mapped-frame
+// rule: a PRINT/LINE range must lie wholly inside the caller's
+// user code or user stack page. Returns the ABI result:
+// 1 for ABI_VERSION, byte count for PRINT, 1000+code for QUIT
+// (shim sentinel, never returns to ring 3), -38 unknown or
+// ungranted, -22 malformed or outside the user range. Services
+// 4..8 are shape-checked but have no handler in this proof
+// image, so they fail closed with -38 here.
+ਜਨਤਕ ਕੰਮ ਸਿਸਕਾਲਫੈਸਲਾ(mask: ਪੂਰਨ੩੨, svc: ਪੂਰਨ੩੨,
+        ptr: ਪੂਰਨ੬੪, len: ਪੂਰਨ੩੨,
+        code_page: ਪੂਰਨ੩੨, stack_page: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਰੱਖ shape = ਸਿਸਕਾਲ::ਜਾਂਚ(mask, svc, ptr, len);
+    ਜੇ shape != 0 { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(shape); }
+    ਜੇ svc == 9 { ਵਾਪਸ 1; }
+    ਜੇ svc == 3 {
+        ਰੱਖ code: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(len);
+        ਵਾਪਸ 1000 + code;
+    }
+    ਜੇ svc == 1 {
+        ਰੱਖ n: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(len);
+        ਰੱਖ code_lo: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(code_page) << 12;
+        ਰੱਖ stack_lo: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(stack_page) << 12;
+        ਰੱਖ in_code = ptr >= code_lo
+            && ptr <= code_lo + 4096 - n;
+        ਰੱਖ in_stack = ptr >= stack_lo
+            && ptr <= stack_lo + 4096 - n;
+        ਜੇ !in_code && !in_stack { ਵਾਪਸ -22; }
+        ਵਾਪਸ n;
+    }
+    ਵਾਪਸ -38;
+}
+
+// Word accessors for the shim: it copies exactly these words
+// into the tables it loads with lgdt/lidt/CR3.
+ਜਨਤਕ ਕੰਮ ਜੀਡੀਟੀਸ਼ਬਦਲਓ(s: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਵਾਪਸ ਜੀਡੀਟੀ::ਸ਼ਬਦ(s);
+}
+ਜਨਤਕ ਕੰਮ ਆਈਡੀਟੀਸ਼ਬਦਲਓ(v: ਪੂਰਨ੩੨, which: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਵਾਪਸ ਆਈਡੀਟੀਦਰਵਾਜ਼ਾ::ਦਰਵਾਜ਼ਾਸ਼ਬਦ(v, which);
+}
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਸ਼ਬਦਲਓ(table: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਵਾਪਸ ਪੰਨਾਸਾਰਣੀ::ਐਂਟਰੀਲਓ(table, slot);
+}
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਐਨਐਕਸਲਓ(table: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਪੰਨਾਸਾਰਣੀ::ਐਨਐਕਸਲਓ(table, slot) { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}

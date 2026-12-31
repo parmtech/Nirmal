@@ -10,8 +10,16 @@
 // is made. Flag bits follow the x86-64 PTE: P=1 RW=2 US=4
 // PWT=8 PCD=16 A=32 D=64 PS=128 G=256; every other low bit,
 // and bits 52..62, must be zero in a stored entry (canonical).
-// W^X is enforced: a writable entry must be NX, so no entry is
-// ever both writable and executable. Frame 0 is refused (null
+// W^X is enforced at the leaf: a writable leaf entry must be
+// NX, so no page is ever both writable and executable. The
+// one exception is a non-leaf (upper-level) entry built by
+// ਉੱਪਰਨਕਸ਼ਾ: x86 ANDs RW/US across levels and ORs NX, so an
+// upper entry that is read-only or NX would make every page
+// below it read-only or non-executable. Upper entries are
+// therefore fixed P|RW|US without NX -- they grant nothing by
+// themselves; the leaf still decides, and W^X still holds on
+// every actual page. (Measured in QEMU: P|US upper entries
+// faulted the first kernel stack write after the CR3 switch.) Frame 0 is refused (null
 // frame guard, as in kernel/mmio.h). Mapping over a live entry
 // is refused: unmap first, so a stale TLB entry can never be
 // silently retargeted. Invalid input returns ਝੂਠ/0/-1 and
@@ -91,6 +99,21 @@
     ਜੇ nx { ਐਨਐਕਸ[table * 512 + slot] = 1; } ਨਹੀਂਤਾਂ { ਐਨਐਕਸ[table * 512 + slot] = 0; }
     ਵਾਪਸ ਸੱਚ;
 }
+// Non-leaf entry for tables 0..2 (PML4/PDPT/PD): fixed
+// P|RW|US, never NX, for the AND/OR reason in the header.
+// Refused for the leaf table (3), a bad slot/frame, or over a
+// live entry, exactly like ਨਕਸ਼ਾ.
+ਜਨਤਕ ਕੰਮ ਉੱਪਰਨਕਸ਼ਾ(table: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨,
+        frame: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਜੇ table < 0 || table >= 3 || slot < 0 || slot >= 512 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ਫਰੇਮਠੀਕ(frame, 7) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਐਂਟਰੀ[table * 512 + slot] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਐਂਟਰੀ[table * 512 + slot] = (frame << 12) | 7;
+    ਐਨਐਕਸ[table * 512 + slot] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
 ਜਨਤਕ ਕੰਮ ਨਕਸ਼ਾਉਤਾਰੋ(table: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ !ਥਾਂਠੀਕ(table, slot) { ਵਾਪਸ ਝੂਠ; }
     ਜੇ ਐਂਟਰੀ[table * 512 + slot] == 0 { ਵਾਪਸ ਝੂਠ; }
@@ -148,7 +171,11 @@
         ਜੇ e != 0 {
             ਜੇ !ਐਂਟਰੀਠੀਕ(e) { ਵਾਪਸ ਝੂਠ; }
             ਰੱਖ flags: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(e & 511);
-            ਜੇ (flags & 2) != 0 && ਐਨਐਕਸ[table * 512 + slot] != 1 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ (flags & 2) != 0 && ਐਨਐਕਸ[table * 512 + slot] != 1 {
+                // Only the fixed non-leaf form may be RW
+                // without NX, and only above the leaf table.
+                ਜੇ table >= 3 || flags != 7 { ਵਾਪਸ ਝੂਠ; }
+            }
         } ਨਹੀਂਤਾਂ {
             ਜੇ ਐਨਐਕਸ[table * 512 + slot] != 0 { ਵਾਪਸ ਝੂਠ; }
         }

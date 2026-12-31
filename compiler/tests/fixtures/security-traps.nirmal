@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+// Security trap proofs (NIR-QA-01 / NIR-CORE-05 slice, 2026-12-31).
+// Every entry except in_bounds/shift_ok must trap with SIGILL at
+// both -O0 and -O2 (checked arithmetic, bounds, shift width).
+// Run via compiler/tests/security_traps.py; not in manifest.tsv
+// because storage entries need --single-core.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈੱਲ: [ਪੂਰਨ੩੨; 4];
+
+ਕੰਮ oob_read() -> ਪੂਰਨ੩੨ { ਸੈੱਲ[0] = 1; ਰੱਖ i = 4; ਵਾਪਸ ਸੈੱਲ[i]; }
+ਕੰਮ oob_neg() -> ਪੂਰਨ੩੨ { ਰੱਖ i = 0 - 1; ਵਾਪਸ ਸੈੱਲ[i]; }
+ਕੰਮ oob_write() -> ਪੂਰਨ੩੨ { ਰੱਖ i = 100; ਸੈੱਲ[i] = 7; ਵਾਪਸ ਸੈੱਲ[0]; }
+ਕੰਮ in_bounds() -> ਪੂਰਨ੩੨ { ਸੈੱਲ[3] = 42; ਵਾਪਸ ਸੈੱਲ[3]; }
+ਕੰਮ shift32() -> ਪੂਰਨ੩੨ { ਰੱਖ n = 32; ਵਾਪਸ 1 << n; }
+ਕੰਮ shift_ok() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1 << 5; }
+ਕੰਮ div_zero_rt() -> ਪੂਰਨ੩੨ { ਰੱਖ z = 0; ਵਾਪਸ 10 / z; }
+ਕੰਮ add_overflow_rt() -> ਪੂਰਨ੩੨ { ਰੱਖ a = 2147483647; ਵਾਪਸ a + 1; }
+ਕੰਮ u64_overflow() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ a: ਕੁਦਰਤੀ੬੪ = 18446744073709551615;
+    ਰੱਖ b = a + 1;
+    ਵਾਪਸ 0;
+}

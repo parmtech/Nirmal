@@ -4,6 +4,7 @@ use crate::parser::{
     layout_info, struct_layout_info, valid_storage_name, EnumDecl, Expr, Function, Stmt, Storage,
     StructDecl, Ty,
 };
+use crate::diagnostic::did_you_mean;
 use std::collections::HashMap;
 
 /// Bound the total data reserved for zeroed arrays to 256 KiB per module.
@@ -1735,8 +1736,20 @@ pub fn check_module(
             }
         }
     }
+    // Hash-indexed name/drop lookups: linear scans here were
+    // O(functions * (structs + enums)) on hostile input.
+    let struct_names: std::collections::HashSet<&str> =
+        structs.iter().map(|d| d.name.as_str()).collect();
+    let enum_names: std::collections::HashSet<&str> =
+        enums.iter().map(|d| d.name.as_str()).collect();
+    let mut drop_counts: HashMap<u8, usize> = HashMap::new();
+    for f in functions {
+        if let Some(index) = f.drop_for {
+            *drop_counts.entry(index).or_default() += 1;
+        }
+    }
     for (index, decl) in structs.iter().enumerate() {
-        if decl.has_drop && !functions.iter().any(|f| f.drop_for == Some(index as u8)) {
+        if decl.has_drop && !drop_counts.contains_key(&(index as u8)) {
             return Err(format!(
                 "struct '{}' declares ਸਫਾਈ but no destructor function is present",
                 decl.name
@@ -1748,10 +1761,10 @@ pub fn check_module(
         if arrays.contains_key(f.name.as_str()) {
             return Err(format!("function '{}' conflicts with storage", f.name));
         }
-        if structs.iter().any(|d| d.name == f.name) {
+        if struct_names.contains(f.name.as_str()) {
             return Err(format!("function '{}' conflicts with struct", f.name));
         }
-        if enums.iter().any(|d| d.name == f.name) {
+        if enum_names.contains(f.name.as_str()) {
             return Err(format!("function '{}' conflicts with enum", f.name));
         }
         if let Some(index) = f.drop_for {
@@ -1766,12 +1779,7 @@ pub fn check_module(
                     f.name
                 ));
             }
-            if functions
-                .iter()
-                .filter(|g| g.drop_for == Some(index))
-                .count()
-                != 1
-            {
+            if drop_counts.get(&index).copied().unwrap_or(0) != 1 {
                 return Err(format!("duplicate ਸਫਾਈ destructor for struct #{index}"));
             }
         }
@@ -1852,6 +1860,12 @@ pub fn check_module(
     }
     text_spawn_escape_check(functions, &signatures, structs)?;
     check_interrupt_contexts(functions, structs)?;
+    // Compute once: module_is_threaded scans every body, so
+    // calling it per function made check_module O(N^2) in the
+    // declaration count (hostile-source DoS, NIR-QA-01 F1:
+    // 20k trivial functions took ~19 s). Hoisted, checking is
+    // linear in total source size for this scan.
+    let threaded = module_is_threaded(functions);
     for f in functions {
         if f.extern_decl {
             // Interface declaration (v0.5-20): signature checked
@@ -1868,7 +1882,7 @@ pub fn check_module(
             borrows: Vec::new(),
             reborrows: Vec::new(),
             unsafe_depth: 0,
-            threaded: module_is_threaded(functions),
+            threaded,
             partition_param: if partitioned.contains_key(f.name.as_str()) {
                 f.params.first().map(|(n, _)| n.as_str())
             } else {
@@ -2038,9 +2052,18 @@ impl<'a> Body<'a> {
         if self.arrays.contains_key(name) {
             return Err(format!("storage '{name}' requires an index at byte {span}"));
         }
-        self.locals
-            .get(name)
-            .ok_or_else(|| format!("unknown local '{name}' at byte {span}"))
+        self.locals.get(name).ok_or_else(|| {
+            format!(
+                "unknown local '{name}' at byte {span}{}",
+                did_you_mean(
+                    name,
+                    self.locals
+                        .keys()
+                        .copied()
+                        .chain(self.arrays.keys().copied()),
+                )
+            )
+        })
     }
 
     fn read(&self, name: &str) -> Result<&Binding, String> {
@@ -2739,7 +2762,22 @@ impl<'a> Body<'a> {
         let mut stops = false;
         for stmt in stmts {
             if stops {
-                return Err("unreachable statement".into());
+                // E119 with a span where the statement carries one,
+                // so the caret lands on the dead line.
+                let span = match stmt {
+                    Stmt::Bind(_, _, _, _, span)
+                    | Stmt::Assign(_, _, span)
+                    | Stmt::Store(_, _, _, span)
+                    | Stmt::Return(_, span) => Some(*span),
+                    Stmt::Eval(Expr::Name(_, span) | Expr::Call(_, _, span)) => Some(*span),
+                    _ => None,
+                };
+                return Err(match span {
+                    Some(span) => format!(
+                        "unreachable statement at byte {span}। ਇਹ ਲਾਈਨ ਕਦੇ ਨਹੀਂ ਚੱਲੇਗੀ।"
+                    ),
+                    None => "unreachable statement। ਇਹ ਲਾਈਨ ਕਦੇ ਨਹੀਂ ਚੱਲੇਗੀ।".into(),
+                });
             }
             match stmt {
                 Stmt::Bind(mutable, name, annotation, init, span) => {
@@ -3591,7 +3629,10 @@ impl<'a> Body<'a> {
                                 .and_then(|q| self.signatures.get(q).copied())
                         })
                         .ok_or_else(|| {
-                            format!("unknown function '{target}' to spawn at byte {span}")
+                            format!(
+                                    "unknown function '{target}' to spawn at byte {span}{}",
+                                    did_you_mean(target, self.signatures.keys().copied())
+                                )
                         })?;
                     if f.interrupt {
                         return Err(format!(
@@ -3665,7 +3706,10 @@ impl<'a> Body<'a> {
                                 .and_then(|q| self.signatures.get(q).copied())
                         })
                         .ok_or_else(|| {
-                            format!("unknown function '{target}' to spawn at byte {span}")
+                            format!(
+                                    "unknown function '{target}' to spawn at byte {span}{}",
+                                    did_you_mean(target, self.signatures.keys().copied())
+                                )
                         })?;
                     if f.interrupt {
                         return Err(format!(
@@ -3763,7 +3807,10 @@ impl<'a> Body<'a> {
                         ));
                     }
                     let f = self.signatures.get(target).copied().ok_or_else(|| {
-                        format!("unknown function '{target}' to spawn at byte {span}")
+                        format!(
+                                    "unknown function '{target}' to spawn at byte {span}{}",
+                                    did_you_mean(target, self.signatures.keys().copied())
+                                )
                     })?;
                     if f.interrupt
                         || f.extern_decl
@@ -3968,7 +4015,12 @@ impl<'a> Body<'a> {
                     check_args(name, *span, params.iter().copied(), &types)?;
                     return Ok(result);
                 }
-                let f = declared.ok_or_else(|| format!("unknown function '{name}' at byte {span}"))?;
+                let f = declared.ok_or_else(|| {
+                    format!(
+                        "unknown function '{name}' at byte {span}{}",
+                        did_you_mean(name, self.signatures.keys().copied())
+                    )
+                })?;
                 if f.interrupt {
                     return Err(format!(
                         "interrupt handler '{name}' cannot be called through the ordinary call ABI (v0.6-15) at byte {span}"
@@ -4166,6 +4218,25 @@ impl<'a> Body<'a> {
 mod tests {
     use super::*;
     use crate::parser::{parse, parse_module};
+
+    #[test]
+    fn unknown_name_suggests_closest_known_name() {
+        // Did-you-mean: a one-akhar typo names the intended local
+        // and function; a name with nothing close gets no guess.
+        let err = check_source(
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ ਨਤੀਜਾ = 42; ਵਾਪਸ ਨਤੀਜ; }",
+        )
+        .unwrap_err();
+        assert!(err.contains("did you mean 'ਨਤੀਜਾ'"), "{err}");
+        let err = check_source(
+            "ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ; } \
+             ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜੋੜੋ(42); }",
+        )
+        .unwrap_err();
+        assert!(err.contains("did you mean 'ਜੋੜ'"), "{err}");
+        let err = check_source("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅਣਜਾਣਨਾਂ; }").unwrap_err();
+        assert!(!err.contains("did you mean"), "{err}");
+    }
 
     #[test]
     fn interrupt_handler_abi_is_distinct() {

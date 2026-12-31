@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: Apache-2.0
+// Nirmal equivalent of quantum_sim.py (conversion A).
+// Quantum-simulation experiments on classical hardware:
+// 1. Grover statevector simulation vs classical scan. The
+//    Python original measured the simulation 140x-1600x
+//    SLOWER (2026-12-12); quantum speedup needs quantum
+//    hardware, the classical copy is for learning.
+// 2. MPS vs statevector memory for a low-entanglement
+//    (GHZ, chi=2) state: O(n*chi^2) instead of O(2^n).
+// Same workloads (n=12,16), same iteration count
+// int(pi/4*sqrt(N)), same target N/3. Times print as whole
+// milliseconds and p_target in thousandths (no float
+// formatting in the hosted subset yet). Exit 42 only when
+// p_target is in (0.999, 1.0] for both sizes, matching the
+// Python values 0.999945... and 0.999988....
+ਮੋਡੀਊਲ ਕੁਆਂਟਮਨਕਲ;
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ amp: [ਦਸ਼ਮਲਵ੬੪; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ digits: [ਪੂਰਨ੩੨; 20];
+
+ਕੰਮ ਛਾਪਸੰਖਿਆ(n: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ n == 0 { ਵਾਪਸ ਲਿਖੋ("0"); }
+    ਬਦਲ v = n;
+    ਜੇ v < 0 {
+        ਜੇ ਲਿਖੋ("-") < 0 { ਵਾਪਸ -1; }
+        v = 0 - v;
+    }
+    ਬਦਲ c = 0;
+    ਜਦਤੱਕ v > 0 {
+        digits[c] = ਜਾਂਚਬਦਲੀ(v % 10);
+        c = c + 1;
+        v = v / 10;
+    }
+    ਰੱਖ table = "0123456789";
+    ਬਦਲ i = c - 1;
+    ਜਦਤੱਕ i >= 0 {
+        ਜੇ ਲਿਖੋ(ਟੁਕੜਾ(table, digits[i], 1)) < 0 { ਵਾਪਸ -1; }
+        i = i - 1;
+    }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ ਜੜ੍ਹ(x: ਦਸ਼ਮਲਵ੬੪) -> ਦਸ਼ਮਲਵ੬੪ {
+    // Newton iteration; x is a power of two here (4096,
+    // 65536), so this converges to the exact root.
+    ਬਦਲ g = x;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 60 {
+        g = (g + x / g) / 2.0;
+        i = i + 1;
+    }
+    ਵਾਪਸ g;
+}
+ਕੰਮ grover(n: ਪੂਰਨ੩੨) -> ਦਸ਼ਮਲਵ੬੪ {
+    ਰੱਖ size = 1 << n;
+    ਰੱਖ target = size / 3;
+    ਰੱਖ root = ਜੜ੍ਹ(ਜਾਂਚਬਦਲੀ(size));
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < size {
+        amp[i] = 1.0 / root;
+        i = i + 1;
+    }
+    ਰੱਖ rounds: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(3.141592653589793 / 4.0 * root);
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < rounds {
+        amp[target] = 0.0 - amp[target];
+        ਬਦਲ sum = 0.0;
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < size {
+            sum = sum + amp[j];
+            j = j + 1;
+        }
+        ਰੱਖ mean = sum / ਜਾਂਚਬਦਲੀ(size);
+        ਬਦਲ k = 0;
+        ਜਦਤੱਕ k < size {
+            amp[k] = 2.0 * mean - amp[k];
+            k = k + 1;
+        }
+        r = r + 1;
+    }
+    ਵਾਪਸ amp[target] * amp[target];
+}
+ਕੰਮ scan(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ size = 1 << n;
+    ਰੱਖ target = size / 3;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < size {
+        ਜੇ i == target { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲਿਖੋ("Grover simulation vs classical scan (jawab sahi, speed nahi):\n") < 0 { ਵਾਪਸ 1; }
+    ਬਦਲ idx = 0;
+    ਜਦਤੱਕ idx < 2 {
+        ਬਦਲ n = 12;
+        ਜੇ idx == 1 { n = 16; }
+        ਰੱਖ t0 = ਇਕਸਾਰਨੈਨੋ();
+        ਜੇ scan(n) != (1 << n) / 3 { ਵਾਪਸ 2; }
+        ਰੱਖ t1 = ਇਕਸਾਰਨੈਨੋ();
+        ਰੱਖ p = grover(n);
+        ਰੱਖ t2 = ਇਕਸਾਰਨੈਨੋ();
+        ਜੇ t0 < 0 || t1 < t0 || t2 < t1 { ਵਾਪਸ 3; }
+        ਜੇ !(p > 0.999 && p <= 1.0) { ਵਾਪਸ 4; }
+        ਜੇ ਲਿਖੋ("  N=2^") < 0 || ਛਾਪਸੰਖਿਆ(ਜਾਂਚਬਦਲੀ(n)) < 0 { ਵਾਪਸ 5; }
+        ਜੇ ਲਿਖੋ(": scan_ms=") < 0 || ਛਾਪਸੰਖਿਆ((t1 - t0) / 1000000) < 0 { ਵਾਪਸ 6; }
+        ਜੇ ਲਿਖੋ(" sim_ms=") < 0 || ਛਾਪਸੰਖਿਆ((t2 - t1) / 1000000) < 0 { ਵਾਪਸ 7; }
+        ਰੱਖ milli: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(p * 1000.0);
+        ਜੇ ਲਿਖੋ(" p_target_milli=") < 0 || ਛਾਪਸੰਖਿਆ(ਜਾਂਚਬਦਲੀ(milli)) < 0 { ਵਾਪਸ 8; }
+        ਜੇ ਲਿਖੋ("\n") < 0 { ਵਾਪਸ 9; }
+        idx = idx + 1;
+    }
+    ਜੇ ਲਿਖੋ("MPS (chi=2, GHZ exact) vs statevector memory:\n") < 0 { ਵਾਪਸ 10; }
+    ਬਦਲ m = 0;
+    ਜਦਤੱਕ m < 4 {
+        ਬਦਲ n: ਪੂਰਨ੬੪ = 20;
+        ਜੇ m == 1 { n = 30; }
+        ਜੇ m == 2 { n = 50; }
+        ਜੇ m == 3 { n = 100; }
+        // MPS bytes n*chi*2*chi*8 with chi=2; statevector
+        // bytes 2^n*16 printed in whole GB (2^n*16/10^9),
+        // exact for n=30,50 and 0 for n=20 like the
+        // Python 0.0168 GB rounded down to whole GB.
+        ਜੇ ਲਿਖੋ("  n=") < 0 || ਛਾਪਸੰਖਿਆ(ਜਾਂਚਬਦਲੀ(n)) < 0 { ਵਾਪਸ 11; }
+        ਜੇ ਲਿਖੋ(": MPS ") < 0 || ਛਾਪਸੰਖਿਆ(n * 64) < 0 { ਵਾਪਸ 12; }
+        ਜੇ ਲਿਖੋ(" B, statevector_GB=") < 0 { ਵਾਪਸ 13; }
+        ਜੇ n < 63 {
+            ਬਦਲ bytes: ਪੂਰਨ੬੪ = 16;
+            ਬਦਲ e: ਪੂਰਨ੬੪ = 0;
+            ਜਦਤੱਕ e < n { bytes = bytes * 2; e = e + 1; }
+            ਰੱਖ gb: ਪੂਰਨ੬੪ = bytes / 1000000000;
+            ਜੇ ਛਾਪਸੰਖਿਆ(gb) < 0 { ਵਾਪਸ 14; }
+        } ਨਹੀਂਤਾਂ {
+            // 2^100*16 bytes overflow ਪੂਰਨ੬੪; Python prints
+            // 2.03e+22 GB. Say so instead of wrapping.
+            ਜੇ ਲਿਖੋ("overflow-i64 (python: 2.03e+22)") < 0 { ਵਾਪਸ 15; }
+        }
+        ਜੇ ਲਿਖੋ("\n") < 0 { ਵਾਪਸ 16; }
+        m = m + 1;
+    }
+    ਜੇ ਲਿਖੋ("Faisla: Grover nakal speed layi nahi; MPS/tensor-network low-entanglement layi rakho, volume-law te haar janda hai.\n") < 0 { ਵਾਪਸ 17; }
+    ਵਾਪਸ 42;
+}

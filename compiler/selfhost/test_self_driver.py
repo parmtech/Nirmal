@@ -522,6 +522,11 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     run("link", closure_obj, "-o", closure_linked, env=native_env)
     execute(closure_linked, 42)
     for name, source_text in (
+        ("float-param",
+         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; "
+         "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਦਸ਼ਮਲਵ੬੪) -> ਪੂਰਨ੩੨ = "
+         "ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਦਸ਼ਮਲਵ੬੪) -> ਪੂਰਨ੩੨ "
+         "{ ਜੇ y == 22.0 { ਵਾਪਸ x + 22; } ਵਾਪਸ 1; }; ਵਾਪਸ c(22.0); }\n"),
         ("five-params",
          "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 37; "
          "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨, ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = "
@@ -595,8 +600,8 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
         assert execute(native, 42).stdout == execute(reference, 42).stdout
 
     # Shapes outside the native closure subset fail closed with no
-    # output published: a plain function pointer (not a pair), a
-    # public worker address, and a float-parameter closure.
+    # output published: a plain function pointer (not a pair)
+    # and a public worker address.
     for name, source in (
         ("fnptr", None),
         ("public-worker",
@@ -604,11 +609,6 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
          "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { "
          "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ = ਬੰਦਕੰਮ(ਜੋੜੋ, 20); "
          "ਵਾਪਸ c(22); }\n"),
-        ("float-param",
-         "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ x = 20; "
-         "ਰੱਖ c: ਬੰਦਕੰਮ<ਪੂਰਨ੩੨>(ਦਸ਼ਮਲਵ੬੪) -> ਪੂਰਨ੩੨ = "
-         "ਬੰਦਕੰਮ [x: ਪੂਰਨ੩੨] (y: ਦਸ਼ਮਲਵ੬੪) -> ਪੂਰਨ੩੨ "
-         "{ ਜੇ y == 22.0 { ਵਾਪਸ x + 22; } ਵਾਪਸ 1; }; ਵਾਪਸ c(22.0); }\n"),
     ):
         if source is None:
             source = root / "compiler/tests/fixtures/fnptr.nirmal"
@@ -779,12 +779,12 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
                              cwd=work, env=native_env, capture_output=True, timeout=10)
     assert refused.returncode == 2 and refused.stdout == b""
 
-    unsupported = good
-    compile("check", unsupported)
-    rejected_output = work / "native-unsupported"
-    rejected = run("build", unsupported, "--native", "-o", rejected_output, ok=False)
-    assert b"native backend does not support this IR" in rejected.stderr
-    assert not rejected_output.exists()
+    # Hosted writes now have native runtime support. Exercise the real
+    # output bytes, including the newline, and keep unknown imports rejected.
+    hosted_output = work / "native-hosted-output"
+    run("build", good, "--native", "-o", hosted_output, env=native_env)
+    assert execute(hosted_output, 42).stdout == "ਸਤਿ\n".encode()
+    assert b"INTERP" not in subprocess.check_output(["readelf", "-l", hosted_output])
 
     # The private IR reader must reject a false arm that reads an SSA value
     # defined only on the true arm, and must publish no partial ELF.
@@ -1249,6 +1249,51 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     run("build", const_div, "--native", "-o", work / "native-const-div",
         env=native_env)
     execute(work / "native-const-div")
+
+    # i64 constant divisors are strength-reduced the same way, and a
+    # quotient/remainder pair on the same operands is computed once
+    # (divmod fusion). Identity and remainder bounds must hold for
+    # negative dividends, divisors past the imm32 range, and the
+    # i64 extremes; trapping divisors must still trap.
+    wide_div = work / "native-wide-const-div.nirmal"
+    wide_div.write_text(
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਬਦਲ n: ਪੂਰਨ੬੪ = -100000000003; "
+        "ਜਦਤੱਕ n <= 100000000003 { "
+        "ਜੇ (n / 97) * 97 + n % 97 != n { ਵਾਪਸ 1; } "
+        "ਜੇ (n / -1000003) * -1000003 + n % -1000003 != n { ਵਾਪਸ 2; } "
+        "ਜੇ (n / 3037000500) * 3037000500 + n % 3037000500 != n "
+        "{ ਵਾਪਸ 3; } "
+        "n = n + 999999937; } "
+        "ਬਦਲ m: ਪੂਰਨ੬੪ = -9223372036854775808; "
+        "ਜੇ (m / 97) * 97 + m % 97 != m { ਵਾਪਸ 4; } "
+        "ਜੇ (m / -9223372036854775808) != 1 || "
+        "m % -9223372036854775808 != 0 { ਵਾਪਸ 5; } "
+        "ਬਦਲ p: ਪੂਰਨ੬੪ = 9223372036854775807; "
+        "ਜੇ (p / 9223372036854775807) != 1 || "
+        "p % 9223372036854775807 != 0 { ਵਾਪਸ 6; } "
+        "ਬਦਲ q: ਪੂਰਨ੬੪ = 1000; "
+        "ਜੇ q > 500 { q = q / 97; } "
+        "ਜੇ q != 10 || 1000 % 97 != 30 { ਵਾਪਸ 7; } "
+        "ਵਾਪਸ 42; }\n", encoding="utf-8")
+    run("build", wide_div, "--native", "-o",
+        work / "native-wide-const-div", env=native_env)
+    execute(work / "native-wide-const-div")
+    for name, body in (
+        ("wide-div-zero", "ਬਦਲ x: ਪੂਰਨ੬੪ = 5; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x / 0);"),
+        ("wide-rem-zero", "ਬਦਲ x: ਪੂਰਨ੬੪ = 5; ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x % 0);"),
+        ("wide-div-min-neg-one",
+         "ਬਦਲ x: ਪੂਰਨ੬੪ = -9223372036854775808; "
+         "ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x / -1);"),
+        ("wide-rem-min-neg-one",
+         "ਬਦਲ x: ਪੂਰਨ੬੪ = -9223372036854775808; "
+         "ਵਾਪਸ ਜਾਂਚਬਦਲੀ(x % -1);"),
+    ):
+        trap_source = work / f"native-{name}.nirmal"
+        trap_source.write_text(
+            f"ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {{ {body} }}\n", encoding="utf-8")
+        run("build", trap_source, "--native", "-o",
+            work / f"native-{name}-bin", env=native_env)
+        execute(work / f"native-{name}-bin", -signal.SIGILL)
     for name, body in (
         ("div-zero", "ਬਦਲ x: ਪੂਰਨ੩੨ = 5; ਵਾਪਸ x / 0;"),
         ("rem-zero", "ਬਦਲ x: ਪੂਰਨ੩੨ = 5; ਵਾਪਸ x % 0;"),
@@ -1334,6 +1379,40 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     run("build", regalloc, "--native", "-o", work / "native-regalloc-bin",
         env=native_env)
     execute(work / "native-regalloc-bin")
+    # SSA temporaries are register-allocated in caller-saved pool
+    # registers with deferred slot stores. Multi-use temps, temps
+    # live across branch arms and call argument setup (including a
+    # seventh stack argument), and i64 temps must all agree with a
+    # plain recomputation; checked-overflow traps still trap.
+    ssa_regalloc = work / "native-ssa-regalloc.nirmal"
+    ssa_regalloc.write_text(
+        "ਕੰਮ ਜੋੜ7(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨, ਸ: ਪੂਰਨ੩੨, ਦ: ਪੂਰਨ੩੨,"
+        " ਹ: ਪੂਰਨ੩੨, ਕ: ਪੂਰਨ੩੨, ਖ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {"
+        " ਵਾਪਸ ਅ + ਬ * 2 + ਸ * 3 + ਦ * 4 + ਹ * 5 + ਕ * 6 + ਖ * 7; }\n"
+        "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {"
+        " ਬਦਲ total: ਪੂਰਨ੩੨ = 0; ਬਦਲ expect: ਪੂਰਨ੩੨ = 0;"
+        " ਬਦਲ i: ਪੂਰਨ੩੨ = 1;"
+        " ਜਦਤੱਕ i <= 5000 {"
+        "  ਬਦਲ a: ਪੂਰਨ੩੨ = i * 3; ਬਦਲ b: ਪੂਰਨ੩੨ = a + i;"
+        "  ਜੇ b % 2 == 0 { total = total + b + a; }"
+        "  ਨਹੀਂਤਾਂ { total = total + b - a; }"
+        "  total = total + ਜੋੜ7(i, i + 1, i + 2, i + 3, i + 4, i + 5, i + 6);"
+                "  ਜੇ total > 100000000 { total = total % 1000003; }"
+        "  i = i + 1; }"
+        " ਬਦਲ j: ਪੂਰਨ੩੨ = 1;"
+        " ਜਦਤੱਕ j <= 5000 {"
+        "  ਬਦਲ a: ਪੂਰਨ੩੨ = j * 3; ਬਦਲ b: ਪੂਰਨ੩੨ = a + j;"
+        "  ਜੇ b % 2 == 0 { expect = expect + b + a; }"
+        "  ਨਹੀਂਤਾਂ { expect = expect + b - a; }"
+        "  expect = expect + j + (j + 1) * 2 + (j + 2) * 3 + (j + 3) * 4"
+        "   + (j + 4) * 5 + (j + 5) * 6 + (j + 6) * 7;"
+        "  ਜੇ expect > 100000000 { expect = expect % 1000003; }"
+        "  j = j + 1; }"
+        " ਜੇ total != expect { ਵਾਪਸ 1; }"
+                " ਵਾਪਸ 42; }\n", encoding="utf-8")
+    run("build", ssa_regalloc, "--native", "-o",
+        work / "native-ssa-regalloc-bin", env=native_env)
+    execute(work / "native-ssa-regalloc-bin")
     # Power-of-two divisors use bias-and-shift in both widths, and a
     # compare directly feeding a branch jumps on the compare flags;
     # the materialized Boolean must still serve later uses, and the
@@ -2176,6 +2255,47 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
             f"%t0=fcmp {predicate} double 0x7FF8000000000000,1.0e+00",
             "%t1=select i1 %t0,i32 1,i32 0",
             "ret i32 %t1",
+        ], expected)
+    # Branchless select: i64/i8 values and compare-to-cmove flag
+    # capture (bare single-use icmp, multi-use icmp, fcmp) must keep
+    # exact results; i64/i8 select was previously rejected outright.
+    for lines, expected in (
+        (["%t0=icmp slt i64 -5,3",
+          "%t1=select i1 %t0,i64 10000000042,i64 7",
+          "%t2=trunc i64 %t1 to i32", "ret i32 %t2"], 42),
+        (["%t0=icmp sgt i64 -5,3",
+          "%t1=select i1 %t0,i64 10000000042,i64 42",
+          "%t2=trunc i64 %t1 to i32", "ret i32 %t2"], 42),
+        (["%t0=icmp eq i32 9,9", "%t1=select i1 %t0,i8 42,i8 1",
+          "%t2=zext i8 %t1 to i32", "ret i32 %t2"], 42),
+        (["%t0=icmp ne i32 9,9", "%t1=select i1 %t0,i8 42,i8 7",
+          "%t2=zext i8 %t1 to i32", "ret i32 %t2"], 7),
+        (["%t0=icmp ult i32 3,9", "%t1=select i1 %t0,i32 40,i32 1",
+          "%t2=select i1 %t0,i32 2,i32 3", "%t3=add i32 %t1,%t2",
+          "ret i32 %t3"], 42),
+    ):
+        verify_float_ir(lines, expected)
+    # If-conversion: a Collatz diamond is emitted branchlessly, but
+    # the odd arm's overflow guard must trap only when that arm is
+    # selected -- an even value whose speculative 3n+1 would overflow
+    # returns normally, an odd overflowing value still traps.
+    for start, expected in ((1431655766, 230), (715827881, 183),
+                            (715827883, -signal.SIGILL)):
+        verify_float_ir([
+            "%v1=alloca i32", f"store i32 {start},ptr %v1",
+            "%t2=load i32,ptr %v1", "%t3=srem i32 %t2,2",
+            "%t4=icmp eq i32 %t3,0", "br i1 %t4,label %L6,label %L8",
+            "L6:", "%t5=load i32,ptr %v1", "%t6=sdiv i32 %t5,2",
+            "store i32 %t6,ptr %v1", "br label %L7",
+            "L8:", "%t7=load i32,ptr %v1", "%t8=mul i32 %t7,3",
+            "%t9=sub i32 %t7,-715827882",
+            "%ta=icmp ugt i32 %t9,1431655764",
+            "br i1 %ta,label %Lb,label %L9",
+            "L9:", "%tb=add i32 %t8,1", "store i32 %tb,ptr %v1",
+            "br label %L7",
+            "L7:", "%tc=load i32,ptr %v1", "%td=srem i32 %tc,251",
+            "ret i32 %td",
+            "Lb:", "call void @llvm.trap()", "unreachable",
         ], expected)
     verify_float_ir([
         "%t0=fptosi double -9223372036854775808.0 to i64",
@@ -3289,11 +3409,23 @@ with tempfile.TemporaryDirectory(prefix="nirmal self test ") as tmp:
     over_limit = work / "native-code-over-limit.ll"
     large_ir = compile("emit-ir", long_chain, None, "--entry", "ਮੁੱਖ").stdout
     tail = large_ir[large_ir.index(b"define i32 @main("):]
-    over_limit.write_bytes(
-        b"%x=type{ptr,i32}\ndefine i32 @nirmal_entry() noredzone nounwind {\nentry:\n%v0=alloca i32\n"
-        + b"store i32 42,ptr %v0\n" * 200000 + b"ret i32 42\n}\n" + tail
-    )
-    refused = subprocess.run([native_backend, over_limit], env=native_env, capture_output=True, timeout=10)
+    # The aggregate backend raises the code buffer from 1 to 16 MiB.
+    # Retain the old 200k-store case as a positive execution check,
+    # then go past the real cap (each store emits seven bytes).
+    def store_fixture(count):
+        return (b"%x=type{ptr,i32}\ndefine i32 @nirmal_entry() noredzone nounwind {\nentry:\n%v0=alloca i32\n"
+                + b"store i32 42,ptr %v0\n" * count + b"ret i32 42\n}\n" + tail)
+
+    over_limit.write_bytes(store_fixture(200000))
+    large = subprocess.run([native_backend, over_limit], env=native_env, capture_output=True,
+                           check=True, timeout=20)
+    assert (1 << 20) < len(large.stdout) < (16 << 20)
+    large_exe = work / "native-large-code"
+    large_exe.write_bytes(large.stdout)
+    large_exe.chmod(0o700)
+    execute(large_exe)
+    over_limit.write_bytes(store_fixture(2500000))
+    refused = subprocess.run([native_backend, over_limit], env=native_env, capture_output=True, timeout=60)
     assert refused.returncode == 2 and not refused.stdout
 
     array = root / "benchmarks" / "src" / "array.nirmal"

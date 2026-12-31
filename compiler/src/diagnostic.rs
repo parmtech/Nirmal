@@ -105,6 +105,11 @@ pub fn punjabi_diagnostic(error: &str) -> Option<(&'static str, &'static str)> {
         ("E103", "ਰੱਖ ਨਾਲ ਬਣੀ ਚੀਜ਼ ਬਦਲੀ ਨਹੀਂ ਜਾ ਸਕਦੀ — ਨਵਾਂ ਨਾਂ ਰੱਖੋ।")
     } else if error.contains("missing return") {
         ("E102", "ਕੰਮ ਦੇ ਅੰਤ ਵਿੱਚ ਵਾਪਸ ਨਾਲ ਜਵਾਬ ਦੇਣਾ ਰਹਿ ਗਿਆ ਹੈ।")
+    } else if error.contains("unreachable") {
+        (
+            "E119",
+            "ਇਹ ਲਾਈਨ ਕਦੇ ਨਹੀਂ ਚੱਲੇਗੀ — ਵਾਪਸ/ਰੋਕ/ਜਾਰੀ ਤੋਂ ਬਾਅਦ ਹੈ, ਇਸਨੂੰ ਹਟਾਓ ਜਾਂ ਪਹਿਲਾਂ ਲੈ ਜਾਓ।",
+        )
     } else if error.contains("loop") {
         ("E104", "ਰੋਕ/ਜਾਰੀ ਸਿਰਫ਼ ਚੱਕਰ (loop) ਦੇ ਅੰਦਰ ਹੀ ਚੱਲਦੇ ਹਨ।")
     } else if error.contains("unknown local") || error.contains("unknown function") {
@@ -144,6 +149,62 @@ pub fn punjabi_diagnostic(error: &str) -> Option<(&'static str, &'static str)> {
         return None;
     };
     Some(found)
+}
+
+/// Closest known name to a mistyped one (did-you-mean), by
+/// character edit distance. Deterministic: smallest distance,
+/// then lexicographically smallest, so HashMap iteration order in
+/// the checker can never change the suggestion. Only a genuinely
+/// close name is suggested — a wrong guess is worse than none
+/// (docs/DIAGNOSTICS.md: sure na hove taan guess nahi).
+pub fn closest_name<'a>(
+    name: &str,
+    candidates: impl Iterator<Item = &'a str>,
+) -> Option<&'a str> {
+    fn distance(a: &[char], b: &[char]) -> usize {
+        let mut row: Vec<usize> = (0..=b.len()).collect();
+        for (i, ca) in a.iter().enumerate() {
+            let mut prev = row[0];
+            row[0] = i + 1;
+            for (j, cb) in b.iter().enumerate() {
+                let next = row[j + 1];
+                row[j + 1] = (prev + usize::from(ca != cb))
+                    .min(row[j] + 1)
+                    .min(row[j + 1] + 1);
+                prev = next;
+            }
+        }
+        row[b.len()]
+    }
+    let name_chars: Vec<char> = name.chars().collect();
+    // One edit for short names, up to a third of the name for long
+    // ones; never suggest a name that is mostly different.
+    let limit = (name_chars.len() / 3).max(1);
+    let mut best: Option<(usize, &str)> = None;
+    for candidate in candidates {
+        if candidate == name {
+            continue;
+        }
+        // Qualified names (ਮੋਡੀਊਲ::ਕੰਮ) compare by their last segment;
+        // the suggestion shows the full name the user must write.
+        let segment = candidate.rsplit("::").next().unwrap_or(candidate);
+        let d = distance(&name_chars, &segment.chars().collect::<Vec<_>>());
+        if d <= limit && best.is_none_or(|(bd, bc)| d < bd || (d == bd && candidate < bc)) {
+            best = Some((d, candidate));
+        }
+    }
+    best.map(|(_, candidate)| candidate)
+}
+
+/// `; ਕੀ ਤੁਹਾਡਾ ਮਤਲਬ 'x' ਸੀ? (did you mean 'x'?)` or empty. Appended
+/// after the `at byte N` tail, which `byte_position` still parses.
+pub fn did_you_mean<'a>(name: &str, candidates: impl Iterator<Item = &'a str>) -> String {
+    match closest_name(name, candidates) {
+        Some(candidate) => {
+            format!("; ਕੀ ਤੁਹਾਡਾ ਮਤਲਬ '{candidate}' ਸੀ? (did you mean '{candidate}'?)")
+        }
+        None => String::new(),
+    }
 }
 
 /// Byte offset named in a lexer error ("... at byte N"), if any.
@@ -300,4 +361,23 @@ impl<'a> Diagnostic<'a> {
         }
         out
     }
+}
+
+/// Exact user-facing text for one lint warning (crate::lint):
+/// same shape as an error, `ਚੇਤਾਵਨੀ[W001]` instead of `ਗ਼ਲਤੀ[E106]`,
+/// so a reader learns one format for both.
+pub fn format_warning(
+    file: &Path,
+    source: &str,
+    code: &str,
+    byte: usize,
+    message: &str,
+    hint: &str,
+) -> String {
+    let (line, col, _) = locate(source, byte);
+    let (text, caret) = render_caret(source, byte);
+    format!(
+        "{}:{line}:{col}: ਚੇਤਾਵਨੀ[{code}]: {message}\n  {text}\n  {caret}\nਸੁਝਾਅ: {hint}\n",
+        file.display()
+    )
 }

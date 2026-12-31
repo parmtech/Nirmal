@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! LSP slices 1+2+3+4+5 (docs/TOOLING.md): stdio JSON-RPC,
+//! LSP slices 1+2+3+4+5+6 (docs/TOOLING.md): stdio JSON-RPC,
 //! hand-written, zero dependencies (`compiler/Cargo.toml` stays
 //! empty). Slice 1: `initialize`/`initialized`,
 //! `shutdown`/`exit`, and full-sync
@@ -34,7 +34,14 @@
 //! sibling), prefix-filtered like slice 2 completion and
 //! failing closed to an empty list on an unknown, ambiguous
 //! or private target. Ordinary (non-member) completion stays
-//! single-document. Declaration lookup is lexical (the AST
+//! single-document. Slice 6 adds `textDocument/documentSymbol`
+//! (flat SymbolInformation outline: top-level declarations plus
+//! struct fields / enum variants with `containerName`; locals
+//! and parameters are not outline symbols) and
+//! `textDocument/references` (same open document only, for a
+//! declaration in that document; member, qualified and
+//! cross-file targets answer `null`, never a partial list
+//! presented as complete). Declaration lookup is lexical (the AST
 //! carries no declaration spans): it finds top-level
 //! functions/structs/enums/storage plus `ਰੱਖ`/`ਬਦਲ` bindings
 //! and parameters of the enclosing function, declared before
@@ -70,7 +77,7 @@
 //! An unknown request method gets `-32601`; unknown
 //! notifications (e.g. `$/cancelRequest`) are ignored, per LSP.
 use crate::diagnostic::{is_combining, Diagnostic};
-use crate::{check, lex, modules, normalize_name, parser, Kind, Token};
+use crate::{check, lex, lint, modules, normalize_name, parser, Kind, Token};
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{BufRead, Read, Write};
@@ -525,9 +532,49 @@ fn diagnostic_json(source: &str, error: &str) -> Json {
     obj(pairs)
 }
 
+fn warning_json(source: &str, warning: &lint::Lint) -> Json {
+    let (line, start, end) = span(source, warning.byte);
+    obj(vec![
+        (
+            "range",
+            obj(vec![
+                (
+                    "start",
+                    obj(vec![("line", count(line)), ("character", count(start))]),
+                ),
+                (
+                    "end",
+                    obj(vec![("line", count(line)), ("character", count(end))]),
+                ),
+            ]),
+        ),
+        // Severity 2 = Warning: lint findings never block a build.
+        ("severity", count(2)),
+        ("code", text(warning.code)),
+        ("source", text("nirmal-lint")),
+        (
+            "message",
+            text(&format!(
+                "ਚੇਤਾਵਨੀ[{}]: {}\nਸੁਝਾਅ: {}",
+                warning.code, warning.message, warning.hint
+            )),
+        ),
+    ])
+}
+
 fn publish(uri: &str, source: &str) -> String {
+    // A document that checks clean still gets lint warnings
+    // (W001-W003; W004 needs the whole program, which one open
+    // document cannot prove). A broken document gets the error
+    // only, never warnings about broken code.
     let diagnostics = match check_source(source) {
-        Ok(()) => Vec::new(),
+        Ok(()) => match parser::parse_module(source) {
+            Ok(module) => lint::lint_module(&module, source, false, None)
+                .iter()
+                .map(|warning| warning_json(source, warning))
+                .collect(),
+            Err(_) => Vec::new(),
+        },
         Err(error) => vec![diagnostic_json(source, &error)],
     };
     obj(vec![
@@ -645,6 +692,15 @@ enum DeclKind {
 
 impl DeclKind {
     /// LSP CompletionItemKind numbers.
+    /// LSP SymbolKind numbers (slice 6 documentSymbol).
+    fn symbol_kind(self) -> usize {
+        match self {
+            DeclKind::Function => 12,
+            DeclKind::Struct => 23,
+            DeclKind::Enum => 10,
+            DeclKind::Storage | DeclKind::Local | DeclKind::Parameter => 13,
+        }
+    }
     fn completion_kind(self) -> usize {
         match self {
             DeclKind::Function => 3,
@@ -3297,6 +3353,106 @@ fn definition_result(uri: &str, source: &str, byte: usize) -> Json {
     ])
 }
 
+
+/// Slice 6: flat document outline. Top-level declarations in
+/// source order, each struct/enum followed by its fields /
+/// variants (SymbolKind 8 Field / 22 EnumMember) carrying the
+/// type name as `containerName`. Locals/parameters are excluded.
+/// An unlexable document yields an empty list, never a guess.
+fn document_symbol_result(uri: &str, source: &str) -> Json {
+    let (tokens, decls) = declarations(source);
+    let types = type_declarations(source, &tokens);
+    let mut items: Vec<Json> = Vec::new();
+    for decl in decls.iter().filter(|d| d.scope.is_none()) {
+        items.push(obj(vec![
+            ("name", text(&decl.label)),
+            ("kind", count(decl.kind.symbol_kind())),
+            ("location", obj(vec![("uri", text(uri)), ("range", range_json(source, decl.name_start))])),
+        ]));
+        if matches!(decl.kind, DeclKind::Struct | DeclKind::Enum) {
+            let next = decls.iter().filter(|d| d.scope.is_none() && d.name_start > decl.name_start)
+                .map(|d| d.name_start).min().unwrap_or(usize::MAX);
+            for ty in types.iter().filter(|t| t.name == decl.name && t.kind == decl.kind) {
+                if !ty.members.is_empty()
+                    && ty.members.iter().all(|m| decl.name_start < m.name_start && m.name_start < next)
+                {
+                    let kind = if decl.kind == DeclKind::Struct { 8 } else { 22 };
+                    for member in &ty.members {
+                        items.push(obj(vec![
+                            ("name", text(&member.label)),
+                            ("kind", count(kind)),
+                            ("location", obj(vec![("uri", text(uri)), ("range", range_json(source, member.name_start))])),
+                            ("containerName", text(&decl.label)),
+                        ]));
+                    }
+                }
+            }
+        }
+    }
+    Json::Arr(items)
+}
+
+/// Slice 6: references within the open document to a declaration
+/// in that same document. Member/qualified/cross-file targets,
+/// unknown names and malformed positions answer `null` (not a
+/// partial list). Word tokens only, so literals/comments never
+/// count; member (`.x`/`::x`) and qualifier (`x::`) positions are
+/// excluded. A local/parameter target only matches inside its
+/// scope at/after its declaration; a top-level target excludes
+/// uses shadowed by a same-named local/parameter declared before
+/// the use, and other same-named declaration sites.
+fn references_result(uri: &str, source: &str, byte: usize, include_decl: bool) -> Json {
+    let Some((start, end)) = ident_at(source, byte) else { return Json::Null };
+    let name = normalize_name(&source[start..end]);
+    let mut resolver = Resolver::new(uri, source);
+    let Some(resolved) = resolver.resolve(byte) else { return Json::Null };
+    if resolved.file_name.is_some() || resolved.uri != uri {
+        return Json::Null;
+    }
+    let Some(target) = resolver.decls.iter()
+        .find(|d| d.name_start == resolved.name_start && d.name == name).cloned()
+    else { return Json::Null };
+    let decl_sites: HashSet<usize> = resolver.decls.iter().map(|d| d.name_start).collect();
+    let member_sites: HashSet<usize> = resolver.types.iter()
+        .flat_map(|t| t.members.iter().map(|m| m.name_start)).collect();
+    let mut locations = Vec::new();
+    for (i, token) in resolver.tokens.iter().enumerate() {
+        let Some(word) = word_of(token) else { continue };
+        if normalize_name(word) != name || is_keyword(word) { continue; }
+        if i > 0 && (is_symbol(&resolver.tokens[i - 1], ".")
+            || is_symbol(&resolver.tokens[i - 1], "::")) { continue; }
+        if resolver.tokens.get(i + 1).is_some_and(|t| is_symbol(t, "::")) { continue; }
+        if member_sites.contains(&token.start) { continue; }
+        if decl_sites.contains(&token.start) {
+            if token.start == target.name_start && include_decl {
+                locations.push(obj(vec![("uri", text(uri)), ("range", range_json(source, token.start))]));
+            }
+            continue;
+        }
+        match target.scope {
+            Some((scope_start, scope_end)) => {
+                if !(scope_start <= token.start && token.start < scope_end
+                    && token.start > target.name_start) { continue; }
+                let shadowed = resolver.decls.iter().any(|d| {
+                    d.name == name && d.name_start > target.name_start
+                        && d.name_start < token.start && d.scope == target.scope
+                });
+                if shadowed { continue; }
+            }
+            None => {
+                let shadowed = resolver.decls.iter().any(|d| {
+                    d.name == name && d.name_start < token.start
+                        && matches!(d.scope, Some((s, e)) if s <= token.start && token.start < e)
+                });
+                if shadowed { continue; }
+            }
+        }
+        locations.push(obj(vec![("uri", text(uri)), ("range", range_json(source, token.start))]));
+        if locations.len() >= 10000 { break; }
+    }
+    Json::Arr(locations)
+}
+
 fn completion_result(uri: &str, source: &str, byte: usize) -> Json {
     let empty = || {
         obj(vec![
@@ -3461,6 +3617,10 @@ fn initialize_result() -> Json {
                 ("positionEncoding", text("utf-16")),
                 ("hoverProvider", Json::Bool(true)),
                 ("definitionProvider", Json::Bool(true)),
+                // Slice 6: outline + same-document references.
+                // Rename is still not implemented/advertised.
+                ("documentSymbolProvider", Json::Bool(true)),
+                ("referencesProvider", Json::Bool(true)),
                 (
                     "completionProvider",
                     obj(vec![
@@ -3582,6 +3742,14 @@ impl Server {
                 Some(id) => vec![result_response(&id, self.completion(&params))],
                 None => Vec::new(),
             },
+            "textDocument/documentSymbol" => match id {
+                Some(id) => vec![result_response(&id, self.document_symbol(&params))],
+                None => Vec::new(),
+            },
+            "textDocument/references" => match id {
+                Some(id) => vec![result_response(&id, self.references(&params))],
+                None => Vec::new(),
+            },
             _ => match id {
                 Some(id) => vec![error_response(&id, -32601, "Method not found")],
                 None => Vec::new(),
@@ -3667,6 +3835,26 @@ impl Server {
     fn definition(&self, params: &Json) -> Json {
         match self.document_position(params) {
             Some((uri, source, byte)) => definition_result(uri, source, byte),
+            None => Json::Null,
+        }
+    }
+
+    fn document_symbol(&self, params: &Json) -> Json {
+        let uri = params.get("textDocument").and_then(|d| d.get("uri")).and_then(|v| v.as_str());
+        match uri.and_then(|u| self.documents.get_key_value(u)) {
+            Some((uri, source)) => document_symbol_result(uri, source),
+            None => Json::Arr(Vec::new()),
+        }
+    }
+
+    fn references(&self, params: &Json) -> Json {
+        let include_decl = match params.get("context").and_then(|c| c.get("includeDeclaration")) {
+            Some(Json::Bool(value)) => *value,
+            None => true,
+            _ => return Json::Null,
+        };
+        match self.document_position(params) {
+            Some((uri, source, byte)) => references_result(uri, source, byte, include_decl),
             None => Json::Null,
         }
     }
@@ -3878,7 +4066,7 @@ mod tests {
         let triggers: Vec<&str> = triggers.iter().filter_map(|v| v.as_str()).collect();
         assert_eq!(triggers, vec![".", ":"]);
         // Not implemented, so not advertised.
-        for absent in ["documentSymbolProvider", "referencesProvider", "renameProvider"] {
+        for absent in ["renameProvider", "formattingProvider"] {
             assert!(capabilities.get(absent).is_none(), "{absent}");
         }
         assert_eq!(
@@ -3901,6 +4089,26 @@ mod tests {
         assert_eq!(reply.get("result"), Some(&Json::Null));
         assert!(server.handle(&notify("exit", Json::Null)).is_empty());
         assert!(server.exited && server.shutdown);
+    }
+
+    #[test]
+    fn lint_warnings_publish_as_severity_two() {
+        // Clean-checking document with an unused local: one W001
+        // warning, severity 2, never an error.
+        let mut server = initialized();
+        let source = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ x = 1;\n    ਵਾਪਸ 42;\n}\n";
+        let message = open(&mut server, "file:///lint.nirmal", source);
+        let diagnostics = diagnostics_of(&message);
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(num(diagnostics[0].get("severity")), "2");
+        assert_eq!(
+            diagnostics[0].get("code").and_then(|v| v.as_str()),
+            Some("W001")
+        );
+        assert_eq!(
+            diagnostics[0].get("source").and_then(|v| v.as_str()),
+            Some("nirmal-lint")
+        );
     }
 
     #[test]
@@ -4059,8 +4267,8 @@ mod tests {
             "-32002"
         );
         let mut server = initialized();
-        // Document symbols are not implemented: unknown method.
-        let replies = server.handle(&request(7, "textDocument/documentSymbol", obj(vec![])));
+        // Rename is not implemented: unknown method.
+        let replies = server.handle(&request(7, "textDocument/rename", obj(vec![])));
         let reply = parse_json(&replies[0]).unwrap();
         assert_eq!(num(reply.get("id")), "7");
         assert_eq!(
@@ -4178,6 +4386,96 @@ mod tests {
             .and_then(|contents| contents.get("value"))
             .and_then(|value| value.as_str())
             .unwrap()
+    }
+
+    // ---- Slice 6: documentSymbol / references ----
+
+    #[test]
+    fn document_symbol_outline_with_members() {
+        let mut server = initialized();
+        open(&mut server, "file:///slice6.nirmal", SLICE2_SOURCE);
+        let result = call(
+            &mut server,
+            "textDocument/documentSymbol",
+            obj(vec![("textDocument", obj(vec![("uri", text("file:///slice6.nirmal"))]))]),
+        );
+        let items = result.as_arr().unwrap();
+        let names: Vec<(&str, &str, Option<&str>)> = items
+            .iter()
+            .map(|item| (
+                item.get("name").and_then(|v| v.as_str()).unwrap(),
+                num(item.get("kind")),
+                item.get("containerName").and_then(|v| v.as_str()),
+            ))
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                ("ਬਿੰਦੂ", "23", None),
+                ("x", "8", Some("ਬਿੰਦੂ")),
+                ("y", "8", Some("ਬਿੰਦੂ")),
+                ("ਰੰਗ", "10", None),
+                ("ਲਾਲ", "22", Some("ਰੰਗ")),
+                ("ਹਰਾ", "22", Some("ਰੰਗ")),
+                ("ਭੰਡਾਰ", "13", None),
+                ("ਜੋੜ", "12", None),
+                ("ਮੁੱਖ", "12", None),
+            ]
+        );
+        // Unknown document: empty list, never an error/panic.
+        let result = call(
+            &mut server,
+            "textDocument/documentSymbol",
+            obj(vec![("textDocument", obj(vec![("uri", text("file:///nope.nirmal"))]))]),
+        );
+        assert_eq!(result.as_arr().unwrap().len(), 0);
+    }
+
+    #[test]
+    fn references_same_document_and_shadowing() {
+        const SOURCE: &str = concat!(
+            "ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ; }\n",
+            "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ ਕੁੱਲ = ਜੋੜ(੧) + ਜੋੜ(੨);\n",
+            "    ਵਾਪਸ ਕੁੱਲ;\n",
+            "}\n",
+            "ਕੰਮ ਛਾਂ() -> ਪੂਰਨ੩੨ {\n",
+            "    ਰੱਖ ਜੋੜ = ੩;\n",
+            "    ਵਾਪਸ ਜੋੜ;\n",
+            "}\n",
+        );
+        let mut server = initialized();
+        open(&mut server, "file:///refs.nirmal", SOURCE);
+        let refs = |server: &mut Server, needle: &str, nth: usize, include: bool| {
+            let (line, character) = position_of(SOURCE, needle, nth);
+            let mut params = position_params("file:///refs.nirmal", line, character + 1);
+            if let Json::Obj(pairs) = &mut params {
+                pairs.push(("context".to_owned(), obj(vec![("includeDeclaration", Json::Bool(include))])));
+            }
+            call(server, "textDocument/references", params)
+        };
+        // Function: declaration + two calls; the shadowed local
+        // and its use in ਛਾਂ are not references to the function.
+        assert_eq!(refs(&mut server, "ਜੋੜ", 1, true).as_arr().unwrap().len(), 3);
+        assert_eq!(refs(&mut server, "ਜੋੜ", 1, false).as_arr().unwrap().len(), 2);
+        // Local ਕੁੱਲ: declaration + one use.
+        assert_eq!(refs(&mut server, "ਕੁੱਲ", 0, true).as_arr().unwrap().len(), 2);
+        // Member target and unknown name fail closed to null.
+        let mut server2 = initialized();
+        open(&mut server2, "file:///slice6.nirmal", SLICE2_SOURCE);
+        let (line, character) = position_of(SLICE2_SOURCE, ".x", 0);
+        let result = call(
+            &mut server2,
+            "textDocument/references",
+            position_params("file:///slice6.nirmal", line, character + 1),
+        );
+        assert_eq!(result, Json::Null);
+        let result = call(
+            &mut server2,
+            "textDocument/references",
+            position_params("file:///unknown.nirmal", 0, 0),
+        );
+        assert_eq!(result, Json::Null);
     }
 
     #[test]

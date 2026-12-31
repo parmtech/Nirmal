@@ -7,6 +7,14 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 CASES = """
+lib/freestanding/hash32
+lib/freestanding/base64
+lib/freestanding/varint
+lib/freestanding/glob_match
+lib/freestanding/ipv4
+kernel/volume_image
+compiler/native/aarch64
+compiler/selfhost/target_guard
 kernel/handle_table
 kernel/ipc_endpoint
 lib/compress/rle_lz
@@ -53,10 +61,15 @@ samples/cli/kv_cli
 samples/web/web_core
 """.split()
 DEMOS = {
+    "mobile/examples/notes_app": "mobile/mobile.nirmal",
+    "mobile/appkit_test": "mobile/ui.nirmal",
     "mobile/examples/hello_mobile": "mobile/mobile.nirmal",
     "lib/freestanding/tiny_inference_demo": "lib/freestanding/tensor.nirmal",
 }
+MOBILE = ["mobile/input.nirmal", "mobile/storage.nirmal", "mobile/network.nirmal", "mobile/sensors.nirmal"]
 EXTRA = {
+    "mobile/appkit_test": MOBILE,
+    "mobile/examples/notes_app": ["mobile/ui.nirmal", *MOBILE],
     "lib/freestanding/game_loop": ["lib/freestanding/framebuffer.nirmal",
                                    "lib/freestanding/audio_mixer.nirmal"],
     "samples/cli/kv_cli": ["lib/storage/kv.nirmal"],
@@ -69,7 +82,7 @@ def main(compiler, check_only=False):
         for stem in [*CASES, *DEMOS]:
             inputs = [stem + "_test.nirmal", stem + ".nirmal", *EXTRA.get(stem, [])]
             if stem in DEMOS:
-                inputs = [stem + ".nirmal", DEMOS[stem]]
+                inputs = [stem + ".nirmal", DEMOS[stem], *EXTRA.get(stem, [])]
             for opt in (["check"] if check_only else ["-O0", "-O2"]):
                 out = Path(tmp) / (Path(stem).name + opt)
                 cmd = [compiler, "check" if check_only else "build", *inputs, "--single-core"]

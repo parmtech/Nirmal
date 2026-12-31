@@ -1,6 +1,6 @@
 # Nirmal tooling plan — formatter ਤੇ LSP
 
-Status: **formatter slice 1+2+3+4+5+6 te LSP slice 1+2+3+4+5 ban gaye ne.**
+Status: **formatter slice 1+2+3+4+5+6 te LSP slice 1+2+3+4+5+6 ban gaye ne.**
 Formatter (`nirmal fmt [--check]`): slice 1 whitespace
 normalization (CRLF→LF, trailing whitespace, leading
 tabs→4 spaces, blank-line collapse, final newline) +
@@ -149,6 +149,23 @@ vi sirf open document layi hai. Capabilities vich sirf ehna implemented
 cheezan da hi advertise hunda hai. AST re-print formatter hale nahi;
 VS Code syntax highlighting ban gaya hai (`editors/vscode/`),
 par extension hale LSP server launch nahi karda.
+Linter slice 1 (`nirmal lint INPUT...`): check pass hon to baad
+warnings W001-W004 — unused local (W001, `_` prefix = jaan-bujh ke),
+self-comparison `x < x`/`x > x` (W002; `x == x` float NaN test hai,
+lint nahi hunda), self-assignment `x = x` (W003), unused private
+function (W004, sirf
+jadon ik file bina import poora program hove — multi-file/LSP vich
+sibling file call kar sakdi hai, false positive nahi dena). Har rule
+fail-closed hai: span/fact pakka na hove taan chup, guess nahi.
+Warning format error wala hi hai (`ਚੇਤਾਵਨੀ[W001]` + caret + ਸੁਝਾਅ),
+koi warning hove taan exit non-zero (CI layi), saaf hove taan
+`lint: ਸਾਫ਼`. LSP clean document te eh warnings severity 2 naal
+publish karda hai (source `nirmal-lint`); galat document te sirf
+error, warnings nahi. Formatter `nirmal fmt --diff` unified diff
+(3-line context) dikhaunda hai te file kade nahi likhda; `--check`
+naal vi chal sakda hai. Unknown name error (E106) hun did-you-mean
+sujhaav dinda hai jadon koi known naan ik-do akhar farak te hove
+(`ਕੀ ਤੁਹਾਡਾ ਮਤਲਬ 'ਨਤੀਜਾ' ਸੀ?`); nehde naan na hove taan koi guess nahi.
 Sach layi
 [STATUS.md](../STATUS.md) parho.
 
@@ -170,7 +187,7 @@ Sach layi
    comment/literal preservation check v0.12-43 CI
    pending); poora AST re-print hale agla
    kadam hai, haath naal regex nahi.
-3. **LSP basic `nirmal lsp` — slice 1+2+3+4+5 ban gaye** (diagnostics, phir hover/definition/completion ik document layi, phir hover/definition sibling files layi, phir field/variant/qualified hover/definition, phir member completion).
+3. **LSP basic `nirmal lsp` — slice 1+2+3+4+5+6 ban gaye** (diagnostics, phir hover/definition/completion ik document layi, phir hover/definition sibling files layi, phir field/variant/qualified hover/definition, phir member completion, phir document symbols + same-document references).
 4. **Editor extension** (VS Code) — basic syntax highlighting ban gaya hai (`editors/vscode/`); LSP server baad vich, laal line odo aavegi.
 
 ## Formatter design
@@ -331,9 +348,13 @@ Sach layi
   document lex hi nahi hunda, ohde layi koi declaration nahi
   milda (hover/definition `null`, completion sirf keywords).
   String/char literal de andar hover/completion nahi; comment
-  de andar wala naan galti naal match ho sakda hai. Document
-  symbols (ਕੰਮ list), references te rename hale nahi ne te
-  advertise vi nahi hunde. Windows drive-letter URI
+  de andar wala naan galti naal match ho sakda hai. Slice 6 vich document symbols (flat outline: top-level
+  declaration + struct field/enum variant `containerName`
+  naal; locals/parameters outline vich nahi) te references
+  (sirf usi open document vich, declaration usi document
+  vich hove taan; member/qualified/cross-file target `null`,
+  shadowed use bahar, `includeDeclaration` mannda hai) ban
+  gaye ne. Rename hale nahi hai te advertise vi nahi hunda. Windows drive-letter URI
   (`file:///C:/...`) da daava nahi.
 - Dependency faisla ho gaya: chhota haath-likhya JSON-RPC
   (`compiler/src/lsp.rs`), `compiler/Cargo.toml` vich zero

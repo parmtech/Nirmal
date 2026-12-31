@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding glob pattern matching (NIR-LIB-01 text
+// primitives). Byte-wise matching over ਲਿਖਤ (indices are
+// UTF-8 byte offsets, so '?' matches one byte, not one
+// code point; documented, matching text_search). Syntax:
+// '*' any byte run (including empty), '?' any single
+// byte, '[...]' character class with optional leading
+// '!' or '^' negation, 'a-z' ranges, a ']' immediately
+// after '[' or '[!' is a literal ']', and '\' escapes the
+// next byte literally (inside and outside classes).
+// Stateless pure functions: no allocation, no storage;
+// iterative star-backtracking, O(pattern * text) worst
+// case, no recursion. Invalid pattern (unterminated
+// class, empty class, reversed range, trailing escape)
+// returns -1, never a guessed match. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਗਲੋਬ;
+
+// Length of the class starting at p (pattern[p] == '['),
+// or -1 when invalid. Also used to validate ranges.
+ਕੰਮ ਵਰਗਲੰਬਾਈ(pattern: ਲਿਖਤ, p: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ਲੰਬਾਈ(pattern);
+    ਬਦਲ i = p + 1;
+    ਜੇ i < n && (ਬਾਈਟ(pattern, i) == 33 || ਬਾਈਟ(pattern, i) == 94) {
+        i = i + 1;
+    }
+    ਬਦਲ items = 0;
+    // A ']' as the first item is a literal.
+    ਜੇ i < n && ਬਾਈਟ(pattern, i) == 93 {
+        items = items + 1;
+        i = i + 1;
+    }
+    ਜਦਤੱਕ i < n && ਬਾਈਟ(pattern, i) != 93 {
+        ਬਦਲ lo = ਬਾਈਟ(pattern, i);
+        ਜੇ lo == 92 {
+            i = i + 1;
+            ਜੇ i >= n { ਵਾਪਸ -1; }
+            lo = ਬਾਈਟ(pattern, i);
+        }
+        i = i + 1;
+        // Range only when '-' is followed by a non-']' byte.
+        ਜੇ i + 1 < n && ਬਾਈਟ(pattern, i) == 45 && ਬਾਈਟ(pattern, i + 1) != 93 {
+            i = i + 1;
+            ਬਦਲ hi = ਬਾਈਟ(pattern, i);
+            ਜੇ hi == 92 {
+                i = i + 1;
+                ਜੇ i >= n { ਵਾਪਸ -1; }
+                hi = ਬਾਈਟ(pattern, i);
+            }
+            ਜੇ hi < lo { ਵਾਪਸ -1; }
+            i = i + 1;
+        }
+        items = items + 1;
+    }
+    ਜੇ i >= n || items == 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ i - p + 1;
+}
+// Is the whole pattern syntactically valid?
+ਜਨਤਕ ਕੰਮ ਗਲੋਬਠੀਕਹੈ(pattern: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(pattern);
+    ਬਦਲ p = 0;
+    ਜਦਤੱਕ p < n {
+        ਰੱਖ c = ਬਾਈਟ(pattern, p);
+        ਜੇ c == 92 {
+            ਜੇ p + 1 >= n { ਵਾਪਸ ਝੂਠ; }
+            p = p + 2;
+        } ਨਹੀਂਤਾਂ ਜੇ c == 91 {
+            ਰੱਖ len = ਵਰਗਲੰਬਾਈ(pattern, p);
+            ਜੇ len < 0 { ਵਾਪਸ ਝੂਠ; }
+            p = p + len;
+        } ਨਹੀਂਤਾਂ {
+            p = p + 1;
+        }
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Does the class at p match byte c? Pattern pre-validated.
+ਕੰਮ ਵਰਗਮੇਲ(pattern: ਲਿਖਤ, p: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(pattern);
+    ਬਦਲ i = p + 1;
+    ਬਦਲ neg = ਝੂਠ;
+    ਜੇ i < n && (ਬਾਈਟ(pattern, i) == 33 || ਬਾਈਟ(pattern, i) == 94) {
+        neg = ਸੱਚ;
+        i = i + 1;
+    }
+    ਬਦਲ found = ਝੂਠ;
+    ਜੇ i < n && ਬਾਈਟ(pattern, i) == 93 {
+        ਜੇ c == 93 { found = ਸੱਚ; }
+        i = i + 1;
+    }
+    ਜਦਤੱਕ i < n && ਬਾਈਟ(pattern, i) != 93 {
+        ਬਦਲ lo = ਬਾਈਟ(pattern, i);
+        ਜੇ lo == 92 {
+            i = i + 1;
+            lo = ਬਾਈਟ(pattern, i);
+        }
+        i = i + 1;
+        ਬਦਲ hi = lo;
+        ਜੇ i + 1 < n && ਬਾਈਟ(pattern, i) == 45 && ਬਾਈਟ(pattern, i + 1) != 93 {
+            i = i + 1;
+            hi = ਬਾਈਟ(pattern, i);
+            ਜੇ hi == 92 {
+                i = i + 1;
+                hi = ਬਾਈਟ(pattern, i);
+            }
+            i = i + 1;
+        }
+        ਜੇ c >= lo && c <= hi { found = ਸੱਚ; }
+    }
+    ਜੇ neg { ਵਾਪਸ !found; }
+    ਵਾਪਸ found;
+}
+// Pattern bytes consumed when the non-'*' unit at p
+// matches byte c, else 0. Pattern pre-validated, p < len,
+// pattern[p] != '*'.
+ਕੰਮ ਇਕਾਈਮੇਲ(pattern: ਲਿਖਤ, p: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ pc = ਬਾਈਟ(pattern, p);
+    ਜੇ pc == 63 { ਵਾਪਸ 1; }
+    ਜੇ pc == 92 {
+        ਜੇ ਬਾਈਟ(pattern, p + 1) == c { ਵਾਪਸ 2; }
+        ਵਾਪਸ 0;
+    }
+    ਜੇ pc == 91 {
+        ਜੇ ਵਰਗਮੇਲ(pattern, p, c) { ਵਾਪਸ ਵਰਗਲੰਬਾਈ(pattern, p); }
+        ਵਾਪਸ 0;
+    }
+    ਜੇ pc == c { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+// 1 = match, 0 = no match, -1 = invalid pattern.
+ਜਨਤਕ ਕੰਮ ਗਲੋਬਮੇਲ(pattern: ਲਿਖਤ, text: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਗਲੋਬਠੀਕਹੈ(pattern) { ਵਾਪਸ -1; }
+    ਰੱਖ pn = ਲੰਬਾਈ(pattern);
+    ਰੱਖ tn = ਲੰਬਾਈ(text);
+    ਬਦਲ p = 0;
+    ਬਦਲ t = 0;
+    ਬਦਲ star_p = -1;
+    ਬਦਲ star_t = 0;
+    ਜਦਤੱਕ t < tn {
+        ਜੇ p < pn && ਬਾਈਟ(pattern, p) != 42 {
+            ਰੱਖ used = ਇਕਾਈਮੇਲ(pattern, p, ਬਾਈਟ(text, t));
+            ਜੇ used > 0 {
+                p = p + used;
+                t = t + 1;
+            } ਨਹੀਂਤਾਂ ਜੇ star_p >= 0 {
+                p = star_p + 1;
+                star_t = star_t + 1;
+                t = star_t;
+            } ਨਹੀਂਤਾਂ {
+                ਵਾਪਸ 0;
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ p < pn {
+            star_p = p;
+            star_t = t;
+            p = p + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ star_p >= 0 {
+            p = star_p + 1;
+            star_t = star_t + 1;
+            t = star_t;
+        } ਨਹੀਂਤਾਂ {
+            ਵਾਪਸ 0;
+        }
+    }
+    ਜਦਤੱਕ p < pn && ਬਾਈਟ(pattern, p) == 42 { p = p + 1; }
+    ਜੇ p == pn { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}

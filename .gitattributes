@@ -1,0 +1,27 @@
+# GitHub Linguist classification for parmtech/Nirmal.
+#
+# Honest limit (verified 2026-12-31 against Linguist docs/overrides.md):
+# a language that is not in Linguist's languages.yml is NOT included in
+# GitHub language statistics, even with linguist-language + linguist-detectable.
+# "Nirmal" is not in languages.yml yet, so the *.nirmal line below is a
+# declaration of intent / future-proofing: it takes effect automatically if
+# and when Linguist accepts Nirmal upstream, and it does NOT change today's
+# language bar. It must not be read as "GitHub now shows Nirmal".
+#
+# Deliberately NOT marked vendored/generated/documentation:
+# - compiler/src/*.rs  stage0 Rust compiler: authored product/bootstrap code,
+#   not third-party (vendored) and not machine-generated.
+# - Python test/differential harnesses: authored test code.
+# - C host/seed/kernel glue: authored seed code.
+# Marking any of those vendored/generated/documentation only to shrink the
+# Rust/Python/C percentages would falsify the statistics, so we do not.
+# Mapping *.nirmal to an existing language (e.g. Rust) for highlighting
+# would also falsify the label (Nirmal bytes would be counted as Rust);
+# that is an owner decision, documented in docs/FIRST-RELEASE-PLAN.md,
+# and is not done here.
+*.nirmal linguist-language=Nirmal linguist-detectable=true
+
+# Documentation tree is documentation (prose/data there is already
+# excluded by Linguist; this makes the intent explicit for any code
+# snippets added under docs/ in future).
+docs/** linguist-documentation
