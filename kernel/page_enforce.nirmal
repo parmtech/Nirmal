@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: Apache-2.0
+// NIR-OS-02 page-table enforcement policy in Nirmal: two
+// address spaces (pid 1/2), six slots each (0 code, 1 private,
+// 2 stack, 3 rodata, 4 kernel, 5 guard). This is the checked
+// policy the QEMU shim (kernel/qemu_enforce.s) installs into
+// two real CR3 roots: W^X leaves only, user bit exactly on
+// user slots and never on the kernel slot, no frame writable
+// in both address spaces (a shared frame may be read-only /
+// executable only), no remap over a live entry (revoke first,
+// which bumps the TLB generation the shim shootdowns), frame
+// 0 refused. Access decisions and the exact x86 page-fault
+// error code (P=1 W=2 U=4 I/D=16) are computed here so the
+// shim can verify every hardware fault against policy.
+// No allocation, plain cells: caller serializes.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਪੰਨਾਜਬਰ;
+
+// Index (pid-1)*6+slot. Flags use x86 PTE bits P=1 RW=2 US=4.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਬਰਫਰੇਮਸੈੱਲ: [ਪੂਰਨ੩੨; 12];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਬਰਝੰਡੇ: [ਪੂਰਨ੩੨; 12];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਬਰਐਨਐਕਸ: [ਪੂਰਨ੩੨; 12];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਬਰਪੀੜ੍ਹੀਸੈੱਲ: [ਪੂਰਨ੩੨; 2];
+
+ਕੰਮ ਜਬਰਥਾਂ(pid: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ pid < 1 || pid > 2 || slot < 0 || slot > 5 { ਵਾਪਸ -1; }
+    ਵਾਪਸ (pid - 1) * 6 + slot;
+}
+
+ਜਨਤਕ ਕੰਮ ਜਬਰਸਾਫ਼() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 12 {
+        ਜਬਰਫਰੇਮਸੈੱਲ[i] = 0;
+        ਜਬਰਝੰਡੇ[i] = 0;
+        ਜਬਰਐਨਐਕਸ[i] = 0;
+        i = i + 1;
+    }
+    ਜਬਰਪੀੜ੍ਹੀਸੈੱਲ[0] = 0;
+    ਜਬਰਪੀੜ੍ਹੀਸੈੱਲ[1] = 0;
+}
+
+ਜਨਤਕ ਕੰਮ ਜਬਰਪੀੜ੍ਹੀ(pid: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ pid < 1 || pid > 2 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਬਰਪੀੜ੍ਹੀਸੈੱਲ[pid - 1];
+}
+
+ਜਨਤਕ ਕੰਮ ਜਬਰਫਰੇਮ(pid: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ idx = ਜਬਰਥਾਂ(pid, slot);
+    ਜੇ idx < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜਬਰਫਰੇਮਸੈੱਲ[idx];
+}
+
+// Map one slot. Refused (no partial write) for: bad pid/slot,
+// guard slot, frame 0 or out of the 2 MiB proof window,
+// flags outside P|RW|US or P missing, writable without NX
+// (W^X), user bit on the kernel slot, missing user bit on a
+// user slot, remap over a live entry, and any frame that is
+// already writable in the oth address space (or would
+// become writable while the oth space maps it idx all).
+ਜਨਤਕ ਕੰਮ ਜਬਰਨਕਸ਼ਾ(pid: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨, frame: ਪੂਰਨ੩੨,
+        flags: ਪੂਰਨ੩੨, nx: ਤਰਕ) -> ਤਰਕ {
+    ਰੱਖ idx = ਜਬਰਥਾਂ(pid, slot);
+    ਜੇ idx < 0 || slot == 5 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ frame <= 0 || frame >= 512 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ flags < 1 || flags > 7 || (flags & 1) == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ (flags & 2) != 0 && !nx { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ slot == 4 && (flags & 4) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ slot != 4 && (flags & 4) == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਜਬਰਫਰੇਮਸੈੱਲ[idx] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ oth = 3 - pid;
+    ਬਦਲ s = 0;
+    ਜਦਤੱਕ s < 6 {
+        ਰੱਖ o = ਜਬਰਥਾਂ(oth, s);
+        ਜੇ ਜਬਰਫਰੇਮਸੈੱਲ[o] == frame {
+            ਜੇ (flags & 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ (ਜਬਰਝੰਡੇ[o] & 2) != 0 { ਵਾਪਸ ਝੂਠ; }
+        }
+        s = s + 1;
+    }
+    ਜਬਰਫਰੇਮਸੈੱਲ[idx] = frame;
+    ਜਬਰਝੰਡੇ[idx] = flags;
+    ਜੇ nx { ਜਬਰਐਨਐਕਸ[idx] = 1; } ਨਹੀਂਤਾਂ { ਜਬਰਐਨਐਕਸ[idx] = 0; }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Revoke one live slot and bump that address space's TLB
+// generation: the shim must invlpg / reload CR3 before the
+// slot is reused, so no stale translation survives.
+ਜਨਤਕ ਕੰਮ ਜਬਰਰੱਦ(pid: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ idx = ਜਬਰਥਾਂ(pid, slot);
+    ਜੇ idx < 0 || ਜਬਰਫਰੇਮਸੈੱਲ[idx] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜਬਰਫਰੇਮਸੈੱਲ[idx] = 0;
+    ਜਬਰਝੰਡੇ[idx] = 0;
+    ਜਬਰਐਨਐਕਸ[idx] = 0;
+    ਜਬਰਪੀੜ੍ਹੀਸੈੱਲ[pid - 1] = ਜਬਰਪੀੜ੍ਹੀਸੈੱਲ[pid - 1] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Access decision. Write+execute is refused outright.
+ਜਨਤਕ ਕੰਮ ਜਬਰਪਹੁੰਚ(pid: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨, write: ਤਰਕ,
+        user: ਤਰਕ, exec: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ write && exec { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ idx = ਜਬਰਥਾਂ(pid, slot);
+    ਜੇ idx < 0 || ਜਬਰਫਰੇਮਸੈੱਲ[idx] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ write && (ਜਬਰਝੰਡੇ[idx] & 2) == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ user && (ਜਬਰਝੰਡੇ[idx] & 4) == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ exec && ਜਬਰਐਨਐਕਸ[idx] == 1 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// The x86 #PF error code this access must raise, 0 when the
+// access is allowed, -1 for a bad pid/slot. The QEMU shim
+// compares the hardware error code and CR2 against this.
+ਜਨਤਕ ਕੰਮ ਜਬਰਫਾਲਟ(pid: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨, write: ਤਰਕ,
+        user: ਤਰਕ, exec: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ idx = ਜਬਰਥਾਂ(pid, slot);
+    ਜੇ idx < 0 { ਵਾਪਸ -1; }
+    ਜੇ ਜਬਰਪਹੁੰਚ(pid, slot, write, user, exec) { ਵਾਪਸ 0; }
+    ਬਦਲ code = 0;
+    ਜੇ ਜਬਰਫਰੇਮਸੈੱਲ[idx] != 0 { code = code + 1; }
+    ਜੇ write { code = code + 2; }
+    ਜੇ user { code = code + 4; }
+    ਜੇ exec { code = code + 16; }
+    ਵਾਪਸ code;
+}
+
+// Whole-policy invariant scan: W^X on every leaf, user bit
+// exactly on user slots, no frame writable in both spaces,
+// guard slots unmapped.
+ਜਨਤਕ ਕੰਮ ਜਬਰਜਾਂਚ() -> ਤਰਕ {
+    ਬਦਲ pid = 1;
+    ਜਦਤੱਕ pid <= 2 {
+        ਬਦਲ slot = 0;
+        ਜਦਤੱਕ slot < 6 {
+            ਰੱਖ idx = ਜਬਰਥਾਂ(pid, slot);
+            ਜੇ slot == 5 && ਜਬਰਫਰੇਮਸੈੱਲ[idx] != 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ ਜਬਰਫਰੇਮਸੈੱਲ[idx] != 0 {
+                ਜੇ (ਜਬਰਝੰਡੇ[idx] & 2) != 0
+                    && ਜਬਰਐਨਐਕਸ[idx] != 1 { ਵਾਪਸ ਝੂਠ; }
+                ਜੇ slot == 4 && (ਜਬਰਝੰਡੇ[idx] & 4) != 0 {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+                ਜੇ slot != 4 && (ਜਬਰਝੰਡੇ[idx] & 4) == 0 {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+                ਬਦਲ s = 0;
+                ਜਦਤੱਕ s < 6 {
+                    ਰੱਖ o = ਜਬਰਥਾਂ(3 - pid, s);
+                    ਜੇ ਜਬਰਫਰੇਮਸੈੱਲ[o] == ਜਬਰਫਰੇਮਸੈੱਲ[idx]
+                        && ((ਜਬਰਝੰਡੇ[idx] & 2) != 0
+                            || (ਜਬਰਝੰਡੇ[o] & 2) != 0) {
+                        ਵਾਪਸ ਝੂਠ;
+                    }
+                    s = s + 1;
+                }
+            }
+            slot = slot + 1;
+        }
+        pid = pid + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
