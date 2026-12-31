@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-// End-to-end tests for nirmal-dx (tools/dx/dx.nirmal),
+// End-to-end tests for nirmal-dx (tools/dx/),
 // written in Nirmal. Build with the tool sources and run
 // from a fresh empty work directory:
 //
 //   "$N" build compiler/selfhost/fmt.nirmal \
-//     tools/dx/dx.nirmal tools/dx/dx_test.nirmal \
+//     tools/dx/dx_readonly.nirmal tools/dx/dx.nirmal tools/dx/dx_test.nirmal \
 //     --single-core --entry ਪਰਖ -o ./dx_test
 //   mkdir dx-test-work && cd dx-test-work
 //   ../dx_test "$N" "$REPO"
@@ -439,7 +439,7 @@ deps: ਲਿਖਤ) {
 
     // ---- build ----
     ਰੱਖ build = ਹੁਕਮਚਲਾਓ੪("/bin/sh", "-c",
-    "exec \"$0\" build \"$1/compiler/selfhost/fmt.nirmal\" \"$1/tools/dx/dx.nirmal\" --single-core -o ./nirmal-dx",
+    "exec \"$0\" build \"$1/compiler/selfhost/fmt.nirmal\" \"$1/tools/dx/dx_readonly.nirmal\" \"$1/tools/dx/dx.nirmal\" --single-core -o ./nirmal-dx",
     kit, repo);
     dxt_check("build dx with pure kit", build == 0);
     ਜੇ build != 0 { ਵਾਪਸ dxt_summary();

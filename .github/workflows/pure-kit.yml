@@ -17,6 +17,7 @@ on:
       - 'compiler/tests/fixtures/**'
       - 'compiler/tests/pure_kit_test.nirmal'
       - 'compiler/tests/emitter_locals_case.nirmal'
+      - 'compiler/tests/emitter_depth_case.nirmal'
       - 'kernel/**'
       - 'mobile/**'
       - 'samples/**'
@@ -30,6 +31,7 @@ on:
       - 'compiler/cross/**'
       - 'tools/dx/**'
       - 'compiler/tests/emitter_locals_case.nirmal'
+      - 'compiler/tests/emitter_depth_case.nirmal'
       - 'kernel/**'
       - 'mobile/**'
       - 'samples/**'
@@ -218,11 +220,24 @@ jobs:
             check_native rv64 riscv64_test.nirmal riscv64.nirmal
             check_native arm64_console aarch64_console_test.nirmal aarch64_console.nirmal aarch64.nirmal
           )
-          "$N" build compiler/selfhost/fmt.nirmal tools/dx/dx.nirmal tools/dx/dx_test.nirmal --single-core --entry ਪਰਖ -o results/dx_test
+          "$N" build compiler/selfhost/fmt.nirmal tools/dx/dx_readonly.nirmal tools/dx/dx.nirmal tools/dx/dx_test.nirmal --single-core --entry ਪਰਖ -o results/dx_test
           repo="$PWD"
           work=$(mktemp -d "$RUNNER_TEMP/dx.XXXXXXXX")
           (cd "$work" && timeout 120 "$repo/results/dx_test" "$N" "$repo") | tee results/dx.log
           grep -Fx '39 passed, 0 failed' results/dx.log
+          printf 'ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{ਵਾਪਸ 42;}\n' > "$work/installed-diff.nirmal"
+          cp "$work/installed-diff.nirmal" "$work/installed-before.nirmal"
+          rc=0
+          timeout 15 "$N" fmt --diff "$work/installed-diff.nirmal" > results/installed-diff.log || rc=$?
+          test "$rc" = 1
+          grep -F -- '--- ' results/installed-diff.log
+          cmp "$work/installed-before.nirmal" "$work/installed-diff.nirmal"
+          timeout 15 "$N" fmt "$work/installed-diff.nirmal" > "$work/installed-clean.nirmal"
+          timeout 15 "$N" fmt --diff "$work/installed-clean.nirmal"
+          timeout 15 "$N" lint "$work/installed-clean.nirmal" | grep -Fx 'lint: ਸਾਫ਼'
+          rc=0
+          timeout 15 "$N" lint "$work/missing.nirmal" || rc=$?
+          test "$rc" = 3
           (cd compiler/cross && python3 -B -m unittest test_aarch64_codegen test_mobile_payload)
           (cd mobile/android && python3 -B -m unittest test_apk_pack)
       - name: Link the Android ARM64 payload and exercise both mobile suites
@@ -311,6 +326,25 @@ jobs:
           timeout 15 "$N" check results/locals-duplicate.nirmal 2> results/locals-duplicate.err || rc=$?
           test "$rc" = 1
           grep -F 'ਗ਼ਲਤੀ' results/locals-duplicate.err
+      - name: Check the emitter expression depth boundary
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" build compiler/tests/emitter_depth_case.nirmal --single-core -o results/emitter-depth-case
+          for variant in valid boundary deep; do
+            results/emitter-depth-case "$variant" > "results/emitter-$variant.nirmal"
+            for action in check emit-ir; do
+              rc=0
+              timeout 15 "$N" "$action" "results/emitter-$variant.nirmal" > /dev/null 2> results/emitter-depth.err || rc=$?
+              if test "$variant" = valid; then
+                test "$rc" = 0
+              else
+                test "$rc" = 1
+                grep -F 'ਗ਼ਲਤੀ' results/emitter-depth.err
+                if grep -F 'exited unexpectedly' results/emitter-depth.err; then exit 1; fi
+              fi
+            done
+          done
       - name: Verify diagnostics against the frozen 82-case reference
         run: |
           set -euo pipefail
