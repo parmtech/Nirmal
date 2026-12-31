@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/pkg semantic-version slice (NIR-TOOL-03 foundation):
+// strict MAJOR.MINOR.PATCH parsing and comparison plus caret
+// and tilde requirement checks for the offline package
+// manifest/lock graph. No allocation, no IO, stateless.
+// Strict means: exactly three numeric components, digits only,
+// no leading zero except the single digit "0", each component
+// 0..999999. Pre-release/build suffixes ("-rc1", "+meta") are
+// refused, not ignored, until the manifest format freezes
+// their ordering. Invalid input is explicit ਝੂਠ/-1/-2, never a
+// guessed version. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਸੰਸਕਰਣ;
+
+// Component idx (0 major, 1 minor, 2 patch) or -1 if the whole
+// string is not a strict version.
+ਜਨਤਕ ਕੰਮ ਸੰਸਕਰਣਹਿੱਸਾ(s: ਲਿਖਤ, idx: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ idx < 0 || idx > 2 { ਵਾਪਸ -1; }
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ n < 5 || n > 20 { ਵਾਪਸ -1; }
+    ਬਦਲ pos = 0;
+    ਬਦਲ part = 0;
+    ਬਦਲ result = -1;
+    ਜਦਤੱਕ part < 3 {
+        ਬਦਲ value = 0;
+        ਬਦਲ digits = 0;
+        ਬਦਲ first = -1;
+        ਬਦਲ scanning = ਸੱਚ;
+        ਜਦਤੱਕ scanning && pos < n {
+            ਰੱਖ c = ਬਾਈਟ(s, pos);
+            ਜੇ c == 46 {
+                scanning = ਝੂਠ;
+            } ਨਹੀਂਤਾਂ ਜੇ c >= 48 && c <= 57 {
+                ਜੇ digits == 0 { first = c; }
+                value = value * 10 + (c - 48);
+                digits = digits + 1;
+                pos = pos + 1;
+                ਜੇ digits > 6 { ਵਾਪਸ -1; }
+            } ਨਹੀਂਤਾਂ {
+                ਵਾਪਸ -1;
+            }
+        }
+        ਜੇ digits == 0 { ਵਾਪਸ -1; }
+        ਜੇ digits > 1 && first == 48 { ਵਾਪਸ -1; }
+        ਜੇ part == idx { result = value; }
+        ਜੇ part < 2 {
+            ਜੇ pos >= n || ਬਾਈਟ(s, pos) != 46 { ਵਾਪਸ -1; }
+            pos = pos + 1;
+        }
+        part = part + 1;
+    }
+    ਜੇ pos != n { ਵਾਪਸ -1; }
+    ਵਾਪਸ result;
+}
+ਜਨਤਕ ਕੰਮ ਸੰਸਕਰਣਵੈਧ(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਵਾਪਸ ਸੰਸਕਰਣਹਿੱਸਾ(s, 0) >= 0;
+}
+// -1 a<b, 0 equal, 1 a>b, -2 either invalid.
+ਜਨਤਕ ਕੰਮ ਸੰਸਕਰਣਤੁਲਨਾ(a: ਲਿਖਤ, b: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਸੰਸਕਰਣਵੈਧ(a) || !ਸੰਸਕਰਣਵੈਧ(b) { ਵਾਪਸ -2; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 3 {
+        ਰੱਖ x = ਸੰਸਕਰਣਹਿੱਸਾ(a, i);
+        ਰੱਖ y = ਸੰਸਕਰਣਹਿੱਸਾ(b, i);
+        ਜੇ x < y { ਵਾਪਸ -1; }
+        ਜੇ x > y { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ 0;
+}
+// Caret: ^1.2.3 = >=1.2.3 <2.0.0; ^0.2.3 = >=0.2.3 <0.3.0;
+// ^0.0.3 = exactly 0.0.3. The requirement text carries no '^';
+// the caller strips the operator from the manifest string.
+ਜਨਤਕ ਕੰਮ ਕੈਰਟਮੰਨਦਾ(version: ਲਿਖਤ, req: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ cmp = ਸੰਸਕਰਣਤੁਲਨਾ(version, req);
+    ਜੇ cmp < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ vmaj = ਸੰਸਕਰਣਹਿੱਸਾ(version, 0);
+    ਰੱਖ rmaj = ਸੰਸਕਰਣਹਿੱਸਾ(req, 0);
+    ਜੇ rmaj > 0 { ਵਾਪਸ vmaj == rmaj; }
+    ਜੇ vmaj != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ vmin = ਸੰਸਕਰਣਹਿੱਸਾ(version, 1);
+    ਰੱਖ rmin = ਸੰਸਕਰਣਹਿੱਸਾ(req, 1);
+    ਜੇ rmin > 0 { ਵਾਪਸ vmin == rmin; }
+    ਵਾਪਸ cmp == 0;
+}
+// Tilde: ~1.2.3 = >=1.2.3 <1.3.0. Requirement carries no '~'.
+ਜਨਤਕ ਕੰਮ ਟਿਲਡਮੰਨਦਾ(version: ਲਿਖਤ, req: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ cmp = ਸੰਸਕਰਣਤੁਲਨਾ(version, req);
+    ਜੇ cmp < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੰਸਕਰਣਹਿੱਸਾ(version, 0) == ਸੰਸਕਰਣਹਿੱਸਾ(req, 0)
+        && ਸੰਸਕਰਣਹਿੱਸਾ(version, 1) == ਸੰਸਕਰਣਹਿੱਸਾ(req, 1);
+}

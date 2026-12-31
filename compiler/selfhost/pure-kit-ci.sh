@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # Pure-kit CI gate: seed -> gen1 -> gen2 byte-identical bootstrap,
-# 51/51 library tests, seed-vs-rebuilt differential. Fail closed.
+# 56/56 library tests, seed-vs-rebuilt differential. Fail closed.
 #
 # Usage: pure-kit-ci.sh SEED_KIT_DIR OUTPUT_DIR   (run from repo root)
 #
@@ -100,12 +100,12 @@ deps_of() {
     grep -vxF "$1" "$work/seen.txt" | sort -u || true
 }
 
-# 2. Library acceptance: exactly 51 lib tests, every one exit 42.
-echo "== library tests (require 51/51) =="
+# 2. Library acceptance: exactly 56 lib tests, every one exit 42.
+echo "== library tests (require 56/56) =="
 find lib -name '*_test.nirmal' | sort > "$work/lib-tests.txt"
 total=$(wc -l < "$work/lib-tests.txt" | tr -d ' ')
-if test "$total" != 51; then
-    echo "FAIL: expected exactly 51 lib tests, found $total" >&2
+if test "$total" != 56; then
+    echo "FAIL: expected exactly 56 lib tests, found $total" >&2
     echo "Update the gate deliberately in review; never silently." >&2
     exit 1
 fi
@@ -130,16 +130,16 @@ while IFS= read -r test_src; do
         if test "$rc" = 42; then
             pass=$((pass + 1)); echo "PASS42 $test_src"
         else
-            fail=$((fail + 1)); echo "FAIL run=$rc $test_src"
+            fail=$((fail + 1)); echo "FAIL run=$rc $test_src"; echo "::error::FAIL run=$rc $test_src"
         fi
     else
         fail=$((fail + 1)); echo "BUILDFAIL $test_src"
-        head -n 5 "$work/build.log" || true
+        head -n 5 "$work/build.log" || true; echo "::error::BUILDFAIL $test_src $(head -n 3 "$work/build.log" | tr "\n" " ")"
     fi
 done < "$work/lib-tests.txt"
 echo "library: $pass/$total pass, $fail fail" | tee "$out/library.log"
-test "$pass" = 51 && test "$fail" = 0 || {
-    echo "FAIL: library gate is 51/51, got $pass/$total" >&2; exit 1; }
+test "$pass" = 56 && test "$fail" = 0 || {
+    echo "FAIL: library gate is 56/56, got $pass/$total" >&2; exit 1; }
 
 # 3. Differential: seed kit vs rebuilt kit over the fixture corpus.
 #    Both-reject is a match; one-sided build, or differing run exit
@@ -252,4 +252,4 @@ if test -e "$work/invoked"; then
     echo "FAIL: poisoned tool invoked: $(cat "$work/invoked")" >&2
     exit 1
 fi
-echo "PASS pure-kit CI: bootstrap byte-identical, library 51/51, differential mismatch=0, no Rust/C/Python/Clang invoked"
+echo "PASS pure-kit CI: bootstrap byte-identical, library 56/56, differential mismatch=0, no Rust/C/Python/Clang invoked"

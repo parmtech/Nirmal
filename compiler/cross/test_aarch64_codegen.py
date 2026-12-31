@@ -84,12 +84,14 @@ class EncoderDifferential(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             s_path = os.path.join(td, "t.s")
             o_path = os.path.join(td, "t.o")
-            open(s_path, "w").write(".text\n.globl f\nf:\n" + src + "\n")
+            with open(s_path, "w") as asm:
+                asm.write(".text\n.globl f\nf:\n" + src + "\n")
             r = subprocess.run(
                 [clang, "--target=aarch64-linux-gnu", "-c", s_path,
                  "-o", o_path], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            blob = open(o_path, "rb").read()
+            with open(o_path, "rb") as obj:
+                blob = obj.read()
         text = _elf_section(blob, ".text")
         words = list(struct.unpack(f"<{len(text) // 4}I", text))
         expected = [w for _, w in ASM_CASES]
@@ -454,7 +456,7 @@ class Container(unittest.TestCase):
                 idx = chains[idx]
             self.assertIsNotNone(found, name)
             self.assertEqual(found[0], 0x12)          # GLOBAL FUNC
-            self.assertEqual(found[2], 0x1000 + off)  # in .text
+            self.assertEqual(found[2], 0x4000 + off)  # in .text, 16 KiB page
 
     def test_determinism_and_exec_form(self):
         so2, exe2, _, _ = a.build_sample()
@@ -476,7 +478,14 @@ class Container(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             apk_path = os.path.join(td, "sample.apk")
             apk_pack.build_apk(self.so, apk_path)
-            self.assertTrue(apk_pack.verify_apk(apk_path))
+            ok, lines = apk_pack.verify_apk(apk_path)
+            # sample .so is not an Android app: alignment/ELF pass,
+            # the missing NativeActivity entry is the only failure
+            self.assertFalse(ok)
+            self.assertTrue(any("aligned16384=True" in ln
+                                for ln in lines), lines)
+            self.assertTrue(any("ANativeActivity_onCreate" in ln
+                                for ln in lines), lines)
 
 
 if __name__ == "__main__":

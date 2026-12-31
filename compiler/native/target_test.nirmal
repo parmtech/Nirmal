@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: Apache-2.0
+// Target descriptor acceptance (NIR-CODE-03): every listed
+// target round-trips by name, descriptor fields match the
+// container/ABI facts, and unsupported or mismatched selections
+// reject with the exact reason code. Exit 42 only if exact.
+//   nirmal build compiler/native/target_test.nirmal \
+//       compiler/native/target.nirmal --single-core -o /tmp/tgt
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਨਿਸ਼ਾਨਾ;
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_count() != 10 { ਵਾਪਸ 1; }
+    // name round-trip for all ids, varied spellings rejected
+    ਬਦਲ id = 0;
+    ਜਦਤੱਕ id < 10 {
+        ਜੇ ਨਿਸ਼ਾਨਾ::target_parse(ਨਿਸ਼ਾਨਾ::target_name(id)) != id {
+            ਵਾਪਸ 2;
+        }
+        id = id + 1;
+    }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_parse("") != -1 { ਵਾਪਸ 3; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_parse("x86_64-linux") != -1 { ਵਾਪਸ 4; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_parse("X86_64-LINUX-GNU") != -1 { ਵਾਪਸ 5; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_parse("arm64-macos") != -1 { ਵਾਪਸ 6; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_parse("riscv64-windows-gnu") != -1 { ਵਾਪਸ 7; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_parse("aarch64-ios") != 6 { ਵਾਪਸ 8; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_name(10) != "" { ਵਾਪਸ 9; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_name(-1) != "" { ਵਾਪਸ 10; }
+    // Linux baseline + ARM64 Linux/Armbian
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_arch(0) != 0 { ਵਾਪਸ 11; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_container(0) != 0 { ਵਾਪਸ 12; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_machine(0) != 62 { ਵਾਪਸ 13; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_support(0) != 0 { ਵਾਪਸ 14; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_arch(1) != 1 { ਵਾਪਸ 15; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_machine(1) != 183 { ਵਾਪਸ 16; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_page_size(1) != 4096 { ਵਾਪਸ 17; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_support(1) != 1 { ਵਾਪਸ 18; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_abi(2) != 1 { ਵਾਪਸ 19; }
+    // RISC-V: descriptor exact, codegen explicitly not ready
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_arch(3) != 2 { ਵਾਪਸ 20; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_machine(3) != 243 { ਵਾਪਸ 21; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_abi(3) != 4 { ਵਾਪਸ 22; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_validate(3, 2, 0) != 0 { ਵਾਪਸ 23; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_support(3) != 1 { ਵਾਪਸ 60; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_support(2) != 1 { ਵਾਪਸ 61; }
+    // Windows PE: Win64 ABI facts
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_container(4) != 1 { ਵਾਪਸ 24; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_machine(4) != 34404 { ਵਾਪਸ 25; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_abi(4) != 2 { ਵਾਪਸ 26; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_shadow_space(4) != 32 { ਵਾਪਸ 27; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_handle_kind(4) != 1 { ਵਾਪਸ 28; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_path_separator(4) != 92 { ਵਾਪਸ 29; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_entry_kind(4) != 1 { ਵਾਪਸ 30; }
+    // macOS ARM64 / iOS: Mach-O, 16 KiB pages, signature needed
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_container(5) != 2 { ਵਾਪਸ 31; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_page_size(5) != 16384 { ਵਾਪਸ 32; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_needs_signature(5) != 1 { ਵਾਪਸ 33; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_abi(5) != 3 { ਵਾਪਸ 34; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_os(6) != 3 { ਵਾਪਸ 35; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_support(6) != 3 { ਵਾਪਸ 36; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_os(7) != 4 { ਵਾਪਸ 37; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_arch(8) != 0 { ਵਾਪਸ 38; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_page_size(8) != 4096 { ਵਾਪਸ 39; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_needs_signature(9) != 0 { ਵਾਪਸ 40; }
+    // mismatch + unknown rejection order is stable
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_validate(99, -1, -1) != 1 { ਵਾਪਸ 41; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_validate(-1, -1, -1) != 1 { ਵਾਪਸ 43; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_validate(4, 1, 1) != 2 { ਵਾਪਸ 44; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_validate(4, 0, 0) != 3 { ਵਾਪਸ 45; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_validate(0, 0, 0) != 0 { ਵਾਪਸ 46; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_validate(1, -1, -1) != 0 { ਵਾਪਸ 47; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_select("x86_64-linux-gnu", 0, 0) != 0 {
+        ਵਾਪਸ 48;
+    }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_select("aarch64-linux-gnu", 1, 0) != 1 {
+        ਵਾਪਸ 49;
+    }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_select("sparc64-linux-gnu", -1, -1) != -1 {
+        ਵਾਪਸ 50;
+    }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_select("x86_64-windows-gnu", 0, 1) != 4 {
+        ਵਾਪਸ 51;
+    }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_select("aarch64-macos", 1, 2) != 5 {
+        ਵਾਪਸ 56;
+    }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_select("aarch64-ios", 1, 2) != -5 {
+        ਵਾਪਸ 57;
+    }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_support(4) != 1 { ਵਾਪਸ 58; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_support(5) != 1 { ਵਾਪਸ 59; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_select("aarch64-macos", 0, 2) != -2 {
+        ਵਾਪਸ 52;
+    }
+    // common invariants across every listed target
+    id = 0;
+    ਜਦਤੱਕ id < 10 {
+        ਜੇ ਨਿਸ਼ਾਨਾ::target_pointer_bits(id) != 64 { ਵਾਪਸ 53; }
+        ਜੇ ਨਿਸ਼ਾਨਾ::target_endian(id) != 0 { ਵਾਪਸ 54; }
+        ਜੇ ਨਿਸ਼ਾਨਾ::target_stack_align(id) != 16 { ਵਾਪਸ 55; }
+        id = id + 1;
+    }
+    ਵਾਪਸ 42;
+}

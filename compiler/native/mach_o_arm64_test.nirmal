@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: Apache-2.0
+// Hex transports binary bytes across the hosted text-only stdout ABI.
+// No argument: macOS arm64 (min 11.0, SDK 14.0). One argument: iOS
+// arm64 (min 14.0, SDK 17.0). Exit code names the failed check.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਆਰਮ੬੪;
+ਵਰਤ ਮੈਕਓ;
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਮੈਕਓ::version(0, 0, 0) != -1 { ਵਾਪਸ 1; }
+    ਜੇ ਮੈਕਓ::version(11, 256, 0) != -1 { ਵਾਪਸ 2; }
+    ਜੇ ਮੈਕਓ::target_ok(3, ਮੈਕਓ::version(14, 0, 0),
+            ਮੈਕਓ::version(17, 0, 0)) { ਵਾਪਸ 3; }
+    ਜੇ ਮੈਕਓ::target_ok(ਮੈਕਓ::platform_macos(),
+            ਮੈਕਓ::version(10, 15, 0),
+            ਮੈਕਓ::version(14, 0, 0)) { ਵਾਪਸ 4; }
+    ਜੇ ਮੈਕਓ::target_ok(ਮੈਕਓ::platform_ios(),
+            ਮੈਕਓ::version(17, 0, 0),
+            ਮੈਕਓ::version(14, 0, 0)) { ਵਾਪਸ 5; }
+    ਜੇ !ਮੈਕਓ::target_ok(ਮੈਕਓ::platform_ios_simulator(),
+            ਮੈਕਓ::version(14, 0, 0),
+            ਮੈਕਓ::version(17, 0, 0)) { ਵਾਪਸ 6; }
+    ਜੇ ਆਰਮ੬੪::build_sample() != 98 { ਵਾਪਸ 7; }
+    ਰੱਖ main_at = ਆਰਮ੬੪::sample_main_offset();
+    ਜੇ ਮੈਕਓ::build(1, main_at + 2, ਮੈਕਓ::version(11, 0, 0),
+            ਮੈਕਓ::version(14, 0, 0)) != -1 { ਵਾਪਸ 8; }
+    ਜੇ ਮੈਕਓ::build(1, 999999, ਮੈਕਓ::version(11, 0, 0),
+            ਮੈਕਓ::version(14, 0, 0)) != -1 { ਵਾਪਸ 9; }
+    ਜੇ ਮੈਕਓ::image_size() != 0 || ਮੈਕਓ::byte_at(0) != -1 {
+        ਵਾਪਸ 10;
+    }
+    ਬਦਲ platform = ਮੈਕਓ::platform_macos();
+    ਬਦਲ minos = ਮੈਕਓ::version(11, 0, 0);
+    ਬਦਲ sdk = ਮੈਕਓ::version(14, 0, 0);
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() == 2 {
+        platform = ਮੈਕਓ::platform_ios();
+        minos = ਮੈਕਓ::version(14, 0, 0);
+        sdk = ਮੈਕਓ::version(17, 0, 0);
+    }
+    ਰੱਖ size = ਮੈਕਓ::build(platform, main_at, minos, sdk);
+    ਜੇ size <= 16384 || ਮੈਕਓ::image_size() != size { ਵਾਪਸ 11; }
+    // MH_MAGIC_64 little-endian bytes, CPU_TYPE_ARM64 low byte.
+    ਜੇ ਮੈਕਓ::byte_at(0) != 207 || ਮੈਕਓ::byte_at(1) != 250
+            || ਮੈਕਓ::byte_at(2) != 237 || ਮੈਕਓ::byte_at(3) != 254
+            || ਮੈਕਓ::byte_at(4) != 12 { ਵਾਪਸ 12; }
+    ਜੇ ਮੈਕਓ::entry_file_offset() != 16384 + main_at { ਵਾਪਸ 13; }
+    ਜੇ ਮੈਕਓ::signature_offset() % 16 != 0 { ਵਾਪਸ 14; }
+    ਜੇ ਮੈਕਓ::code_slots() < 1 { ਵਾਪਸ 15; }
+    ਜੇ ਮੈਕਓ::byte_at(size) != -1 || ਮੈਕਓ::byte_at(-1) != -1 {
+        ਵਾਪਸ 16;
+    }
+    ਰੱਖ hex = "0123456789abcdef";
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < size {
+        ਰੱਖ b = ਮੈਕਓ::byte_at(i);
+        ਲਿਖੋ(ਟੁਕੜਾ(hex, b / 16, 1));
+        ਲਿਖੋ(ਟੁਕੜਾ(hex, b % 16, 1));
+        i = i + 1;
+    }
+    ਵਾਪਸ 0;
+}

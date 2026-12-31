@@ -1,34 +1,26 @@
-# compiler/cross — PE / Mach-O reference prototype
+# compiler/cross — AArch64 reference harness
 
-Feasibility prototype for NIR-CODE-03/06/07. See
-[docs/CROSS-PLATFORM-TARGETS.md](../../docs/CROSS-PLATFORM-TARGETS.md)
-for the full audit, ABI facts, blockers and staged plan.
+The PE/Mach-O Python reference prototype that used to live here
+was deleted in the 100%-Nirmal purge. Its replacements are pure
+Nirmal: `compiler/native/target.nirmal` (shared descriptor),
+`compiler/native/pe.nirmal` (Windows x64 PE32+ console writer)
+and `compiler/native/macho.nirmal` (macOS/iOS Mach-O writer).
+See [docs/CROSS-PLATFORM-TARGETS.md](../../docs/CROSS-PLATFORM-TARGETS.md)
+for the claim boundary: cross-built/structural evidence only,
+no Windows/Mac/simulator/device run claimed.
 
-This is **not** the Nirmal compiler and these are **not**
-Nirmal-compiled binaries. `pe_macho_prototype.py` (Python 3 stdlib
-only) hand-assembles one fixed console sample (write a message, exit
-0) into three containers so the exact format/ABI requirements are
-pinned down in testable form before any backend work:
+What remains in this directory is the AArch64 reference/test
+harness (`aarch64_codegen.py`, `nirmal_frontend.py`,
+`build_mobile_payload.py` and their tests) described in
+[AARCH64.md](AARCH64.md). The backend core is
+`compiler/native/aarch64.nirmal`; the mobile payload build still requires the Python frontend and code
+generator. The separate fixed sample in mobile/android/native uses the pure kit.
 
-- `hello.exe` — Windows x86-64 PE32+ console, KERNEL32 imports
-  (GetStdHandle / WriteFile / ExitProcess), Win64 shadow space.
-  No `.reloc` section, so no ASLR claim.
-- `hello-macos-x86_64`, `hello-macos-arm64` — Mach-O 64 with
-  `LC_MAIN`, libSystem/dyld load commands and an ad-hoc SHA-256
-  code signature (mandatory for ARM64 execution). Sample code uses
-  raw BSD syscalls; a real backend must call libSystem via dyld
-  binds instead.
-
-Run:
+Run the container acceptance (pure kit):
 
 ```sh
-python3 compiler/cross/pe_macho_prototype.py /tmp/nirmal-cross-bins
-python3 -m unittest discover -s compiler/cross -p 'test_*.py' -v
-file /tmp/nirmal-cross-bins/*
+nirmal build compiler/native/containers_test.nirmal \
+    compiler/native/pe.nirmal compiler/native/macho.nirmal \
+    compiler/native/target.nirmal --single-core -o /tmp/cont
+/tmp/cont   # exit 42
 ```
-
-Proven: container structure, imports, entry points, code-signature
-page hashes, byte-for-byte determinism, tamper detection (5 tests).
-Not proven: execution on real Windows/macOS hosts, Nirmal-compiled
-code in these containers, AArch64 codegen, dyld binds, `.reloc`/SEH/
-TLS, window backend, distribution signing/notarization.

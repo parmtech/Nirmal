@@ -593,8 +593,11 @@ def compile_sources(sources, export_map=None, require_mapped=False):
     return functions, globals_
 
 
-# Stable ASCII symbols for mobile/mobile.nirmal public functions.
-# The shell (mobile/android/payload/payload_shell.c) declares these.
+# Stable ASCII symbols for the mobile public functions compiled
+# into the Android payload: mobile.nirmal (queue/lifecycle/sensor),
+# hello.nirmal (tap logic ported from hello_core.h) and
+# shell.nirmal (NativeActivity decisions ported from the C shells).
+# The glue (mobile/android/payload/payload_shell.c) declares these.
 MOBILE_EXPORTS = {
     "ਮੋਬਾਈਲ::ਕਤਾਰਸਮਰੱਥਾ": "nirmal_mobile_queue_capacity",
     "ਮੋਬਾਈਲ::ਘਟਨਾਗਿਣਤੀ": "nirmal_mobile_event_count",
@@ -611,4 +614,55 @@ MOBILE_EXPORTS = {
     "ਮੋਬਾਈਲ::ਸਕਰੀਨਠੀਕ": "nirmal_mobile_screen_valid",
     "ਮੋਬਾਈਲ::ਡੀਪੀ": "nirmal_mobile_dp",
     "ਮੋਬਾਈਲ::ਹੱਦਠੀਕ": "nirmal_mobile_bounds_valid",
+    "ਮੋਬਾਈਲ::ਆਖਰੀਸੈਂਸਰਸਮਾਂ": "nirmal_mobile_last_sensor_ms",
+    "ਮੋਬਾਈਲ::ਸੈਂਸਰਪਾਓਸਮਾਂ": "nirmal_mobile_push_sensor_timed",
+    "ਮੋਬਾਈਲ::ਕੁੰਜੀਪਾਓ": "nirmal_mobile_push_key",
+    "ਮੋਬਾਈਲਸਤਿ::ਸਾਫ਼ਕਰੋ": "nirmal_hello_reset",
+    "ਮੋਬਾਈਲਸਤਿ::ਹਾਲਤਲਓ": "nirmal_hello_lifecycle_state",
+    "ਮੋਬਾਈਲਸਤਿ::ਛੂਹਗਿਣਤੀ": "nirmal_hello_taps",
+    "ਮੋਬਾਈਲਸਤਿ::ਰੱਦਛੂਹ": "nirmal_hello_rejected_taps",
+    "ਮੋਬਾਈਲਸਤਿ::ਹਾਲਤਬਦਲੋ": "nirmal_hello_lifecycle_to",
+    "ਮੋਬਾਈਲਸਤਿ::ਛੂਹੋ": "nirmal_hello_tap",
+    "ਮੋਬਾਈਲਸਤਿ::ਰੰਗ": "nirmal_hello_color_rgba",
+    "ਮੋਬਾਈਲਸਤਿ::ਪੱਟੀਆਂ": "nirmal_hello_bars",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਸਾਫ਼ਕਰੋ": "nirmal_shell_reset",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਵਿੰਡੋਹੈ": "nirmal_shell_has_window",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਇਨਪੁੱਟਹੈ": "nirmal_shell_has_input",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਮੁੜਬਣਾਉਣਾ": "nirmal_shell_redraw_pending",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਖ਼ਤਮਮੰਗਿਆ": "nirmal_shell_finish_requested",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਸਫ਼ਾਈਗਿਣਤੀ": "nirmal_shell_cleanup_count",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਬਣਾਇਆ": "nirmal_shell_on_create",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਹਾਲਤਬਦਲੋ": "nirmal_shell_lifecycle_to",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਵਿੰਡੋਬਣੀ": "nirmal_shell_window_created",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਮੁੜਬਣਾਓਮੰਗ": "nirmal_shell_redraw_needed",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਵਿੰਡੋਗਈ": "nirmal_shell_window_destroyed",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਇਨਪੁੱਟਬਣਿਆ": "nirmal_shell_input_created",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਇਨਪੁੱਟਗਿਆ": "nirmal_shell_input_destroyed",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਫਰੇਮਠੀਕ": "nirmal_shell_frame_valid",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਫਰੇਮਭੇਜਿਆ": "nirmal_shell_frame_posted",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਛੂਹਘਟਨਾ": "nirmal_shell_motion",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕੁੰਜੀਘਟਨਾ": "nirmal_shell_key",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਸ਼ੁਰੂ": "nirmal_shell_cb_start",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਜਾਰੀ": "nirmal_shell_cb_resume",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਰੋਕ": "nirmal_shell_cb_pause",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਬੰਦ": "nirmal_shell_cb_stop",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਮਿਟਾ": "nirmal_shell_cb_destroy",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਵਿੰਡੋਬਣੀ": "nirmal_shell_cb_window_created",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਮੁੜਬਣਾਓ": "nirmal_shell_cb_redraw",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਵਿੰਡੋਗਈ": "nirmal_shell_cb_window_destroyed",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਇਨਪੁੱਟਬਣਿਆ": "nirmal_shell_cb_input_created",
+    "ਮੋਬਾਈਲਸ਼ੈੱਲ::ਕਾਲਇਨਪੁੱਟਗਿਆ": "nirmal_shell_cb_input_destroyed",
 }
+
+# NativeActivity callback-table slot order (public NDK
+# ANativeActivityCallbacks layout). None = null slot the glue
+# leaves unset (save-state, focus, content-rect, config, low-mem).
+CALLBACK_TABLE = [
+    "nirmal_shell_cb_start", "nirmal_shell_cb_resume", None,
+    "nirmal_shell_cb_pause", "nirmal_shell_cb_stop",
+    "nirmal_shell_cb_destroy", None,
+    "nirmal_shell_cb_window_created", "nirmal_shell_cb_redraw",
+    "nirmal_shell_cb_redraw", "nirmal_shell_cb_window_destroyed",
+    "nirmal_shell_cb_input_created",
+    "nirmal_shell_cb_input_destroyed", None, None, None,
+]

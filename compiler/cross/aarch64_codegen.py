@@ -494,7 +494,8 @@ def _compile_func(spec, func_names):
     return f
 
 
-def compile_program_ex(functions, globals=None, text_vaddr=0x1000):
+def compile_program_ex(functions, globals=None, text_vaddr=0x1000,
+                       page_size=0x1000, data_prefix=0):
     """Compile with optional i32-array globals.
 
     Returns a dict: code, exports{name: offset}, offsets,
@@ -502,14 +503,18 @@ def compile_program_ex(functions, globals=None, text_vaddr=0x1000):
     (first RW page after the code; None when no globals), text_vaddr.
     The adrp+add pair is fixed-size, so code length does not depend
     on the data address and one layout pass is exact."""
+    if page_size < 0x1000 or page_size & (page_size - 1):
+        raise ValueError(f"page_size {page_size:#x} not a power of two >= 4096")
+    if data_prefix < 0 or data_prefix % 8:
+        raise ValueError("data_prefix must be a non-negative multiple of 8")
     globals = dict(globals or {})
-    global_offsets, cursor = {}, 0
+    global_offsets, cursor = {}, data_prefix
     for gname, count in globals.items():
         if not isinstance(count, int) or count <= 0:
             raise ValueError(f"global {gname!r} count must be positive")
         global_offsets[gname] = cursor
         cursor += 4 * count
-    bss_size = cursor
+    bss_size = cursor - data_prefix
     names = [fn["name"] for fn in functions]
     if len(set(names)) != len(names):
         raise ValueError("duplicate function name")
@@ -520,8 +525,8 @@ def compile_program_ex(functions, globals=None, text_vaddr=0x1000):
         cursor += 4 * len(cf.words)
     code_len = cursor
     data_vaddr = None
-    if globals:
-        data_vaddr = _align(text_vaddr + code_len, 0x1000)
+    if globals or data_prefix:
+        data_vaddr = _align(text_vaddr + code_len, page_size)
     words = []
     for fn, cf in zip(functions, compiled):
         base = offsets[fn["name"]]
@@ -556,6 +561,7 @@ def compile_program_ex(functions, globals=None, text_vaddr=0x1000):
                for fn in functions if fn.get("export")}
     return {"code": code, "exports": exports, "offsets": offsets,
             "global_offsets": global_offsets, "bss_size": bss_size,
+            "data_prefix": data_prefix, "page_size": page_size,
             "data_vaddr": data_vaddr, "text_vaddr": text_vaddr}
 
 
@@ -581,47 +587,108 @@ def _align(v, a):
     return (v + a - 1) // a * a
 
 
+R_AARCH64_RELATIVE = 1027
+
+
 def build_shared_object(code, exports, bss_size=0, data_vaddr=None,
-                        soname=None):
-    """ELF64 ET_DYN, e_machine=183, no DT_NEEDED, PC-relative code only
-    so no relocations are needed. R+X PT_LOAD + PT_DYNAMIC, plus a
-    separate R+W PT_LOAD (filesz 0, memsz=bss_size) on its own page
-    when globals exist: W^X, code page is never writable."""
-    if bss_size and data_vaddr is None:
-        raise ValueError("bss_size needs data_vaddr from compile_program_ex")
+                        soname=None, page_size=0x4000, text_vaddr=None,
+                        data_bytes=b"", relocations=(),
+                        data_symbols=None):
+    """ELF64 ET_DYN, e_machine=183, no DT_NEEDED.
+
+    Layout (16 KiB pages by default, the Android 15+ page size):
+    metadata in page 0, code at text_vaddr (one page), then a
+    separate R+W PT_LOAD at data_vaddr holding data_bytes
+    (file-backed, e.g. a relocated callback table) followed by
+    bss_size zero bytes for globals: W^X, code is never writable.
+    relocations are (data_offset, type, addend) R_AARCH64_RELATIVE
+    entries the loader applies to data_bytes slots; anything else
+    is rejected rather than silently mis-linked. data_symbols maps
+    name -> (vaddr, size) for exported objects in the data page.
+    Invalid layout inputs raise ValueError with the exact reason.
+    """
+    if page_size < 0x1000 or page_size & (page_size - 1):
+        raise ValueError(f"page_size {page_size:#x} not a power of two >= 4096")
+    if text_vaddr is None:
+        text_vaddr = page_size
+    if text_vaddr % page_size:
+        raise ValueError(f"text_vaddr {text_vaddr:#x} not {page_size:#x}-aligned")
+    if len(code) % 4:
+        raise ValueError("code length is not a multiple of 4")
+    for name, off in exports.items():
+        if not 0 <= off < max(len(code), 1) or off % 4:
+            raise ValueError(f"export {name!r} offset {off} outside code")
+    data_symbols = dict(data_symbols or {})
+    relocations = list(relocations)
+    if (bss_size or data_bytes or relocations or data_symbols) \
+            and data_vaddr is None:
+        raise ValueError("data/bss/relocations need data_vaddr from "
+                         "compile_program_ex")
+    if data_vaddr is not None:
+        if data_vaddr % page_size:
+            raise ValueError(
+                f"data_vaddr {data_vaddr:#x} not {page_size:#x}-aligned")
+        if data_vaddr < text_vaddr + len(code):
+            raise ValueError("data_vaddr overlaps code")
+    for off, rtype, addend in relocations:
+        if rtype != R_AARCH64_RELATIVE:
+            raise ValueError(f"unsupported relocation type {rtype} "
+                             "(only R_AARCH64_RELATIVE in this slice)")
+        if off % 8 or not 0 <= off + 8 <= len(data_bytes):
+            raise ValueError(f"relocation offset {off} outside data_bytes")
+        if not text_vaddr <= addend < text_vaddr + len(code):
+            raise ValueError(f"relocation addend {addend:#x} outside code")
     names = sorted(exports)
+    data_names = sorted(data_symbols)
     dynstr = b"\x00"
     name_off = {}
-    for n in names:
+    for n in names + data_names:
         name_off[n] = len(dynstr)
         dynstr += n.encode() + b"\x00"
     soname_off = None
     if soname:
         soname_off = len(dynstr)
         dynstr += soname.encode() + b"\x00"
-    text_vaddr = 0x1000
-    nphdr = 3 if bss_size else 2
-    # layout in page 0: ehdr(64) phdrs(n*56) hash dynsym dynstr dynamic
+    has_data = bool(bss_size or data_bytes)
+    nphdr = 3 if has_data else 2
+    # layout in page 0: ehdr phdrs hash dynsym dynstr rela dynamic
     hash_off = 64 + nphdr * 56
     nbucket = 16
-    nsym = 1 + len(names)
+    all_names = names + data_names
+    nsym = 1 + len(all_names)
     hash = struct.pack("<II", nbucket, nsym)
     buckets = [0] * nbucket
     chains = [0] * nsym
-    for i, n in enumerate(names, start=1):
+    for i, n in enumerate(all_names, start=1):
         bkt = _sysv_hash(n) % nbucket
         chains[i] = buckets[bkt]
         buckets[bkt] = i
     hash += b"".join(struct.pack("<I", x) for x in buckets + chains)
     dynsym_off = _align(hash_off + len(hash), 8)
+    # section indices: 0 null 1 hash 2 dynsym 3 dynstr 4 rela
+    # 5 dynamic 6 text 7 data 8 bss 9 shstrtab
     dynsym = b"\x00" * 24
     for n in names:
-        dynsym += struct.pack("<IBBHQQ", name_off[n], 0x12, 0, 5,
+        dynsym += struct.pack("<IBBHQQ", name_off[n], 0x12, 0, 6,
                               text_vaddr + exports[n], 0)
+    for n in data_names:
+        vaddr, size = data_symbols[n]
+        if data_vaddr is None or not data_vaddr <= vaddr \
+                or vaddr + size > data_vaddr + len(data_bytes) + bss_size:
+            raise ValueError(f"data symbol {n!r} outside data segment")
+        dynsym += struct.pack("<IBBHQQ", name_off[n], 0x11, 0, 7,
+                              vaddr, size)
     dynstr_off = dynsym_off + len(dynsym)
-    dynamic_off = _align(dynstr_off + len(dynstr), 8)
+    rela_off = _align(dynstr_off + len(dynstr), 8)
+    rela = b"".join(
+        struct.pack("<QQq", data_vaddr + off, R_AARCH64_RELATIVE, addend)
+        for off, _rtype, addend in relocations)
+    dynamic_off = _align(rela_off + len(rela), 8)
     dyn_entries = [(4, hash_off), (5, dynstr_off), (6, dynsym_off),
                    (10, len(dynstr)), (11, 24)]
+    if relocations:
+        dyn_entries += [(7, rela_off), (8, len(rela)), (9, 24),
+                        (0x6FFFFFF9, len(relocations))]  # RELACOUNT
     if soname:
         dyn_entries.append((14, soname_off))  # DT_SONAME
     dyn_entries.append((0, 0))
@@ -630,15 +697,14 @@ def build_shared_object(code, exports, bss_size=0, data_vaddr=None,
     page0_end = dynamic_off + len(dynamic)
     if page0_end > text_vaddr:
         raise ValueError("metadata exceeds first page")
-    shstr = (b"\x00.hash\x00.dynsym\x00.dynstr\x00.dynamic\x00.text"
-             b"\x00.bss\x00.shstrtab\x00")
+    shstr = (b"\x00.hash\x00.dynsym\x00.dynstr\x00.rela.dyn\x00"
+             b".dynamic\x00.text\x00.data\x00.bss\x00.shstrtab\x00")
     sh_name = {s: shstr.index(s.encode()) for s in
-               [".hash", ".dynsym", ".dynstr", ".dynamic", ".text",
-                ".bss", ".shstrtab"]}
+               [".hash", ".dynsym", ".dynstr", ".rela.dyn", ".dynamic",
+                ".text", ".data", ".bss", ".shstrtab"]}
     total = text_vaddr + len(code)
-    # file offset == vaddr in this layout; BSS page is file padding
-    # (filesz 0) so section headers sit after it, outside any segment.
-    shoff = _align(max(total, data_vaddr or 0), 8)
+    data_end = (data_vaddr or 0) + len(data_bytes)
+    shoff = _align(max(total, data_end), 8)
     sections = [
         (0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
         (sh_name[".hash"], 5, 2, hash_off, hash_off, len(hash), 2, 0, 8, 4),
@@ -646,24 +712,30 @@ def build_shared_object(code, exports, bss_size=0, data_vaddr=None,
          3, 1, 8, 24),
         (sh_name[".dynstr"], 3, 2, dynstr_off, dynstr_off, len(dynstr),
          0, 0, 1, 0),
+        (sh_name[".rela.dyn"], 4, 2, rela_off, rela_off, len(rela),
+         2, 0, 8, 24),
         (sh_name[".dynamic"], 6, 3, dynamic_off, dynamic_off, len(dynamic),
          3, 0, 8, 16),
         (sh_name[".text"], 1, 6, text_vaddr, text_vaddr, len(code),
          0, 0, 16, 0),
-        (sh_name[".bss"], 8, 3, data_vaddr or 0, data_vaddr or 0,
-         bss_size, 0, 0, 8, 0),
-        (sh_name[".shstrtab"], 3, 0, 0, shoff + 8 * 64, len(shstr),
+        (sh_name[".data"], 1, 3, data_vaddr or 0, data_vaddr or 0,
+         len(data_bytes), 0, 0, 8, 0),
+        (sh_name[".bss"], 8, 3, (data_vaddr or 0) + len(data_bytes),
+         (data_vaddr or 0) + len(data_bytes), bss_size, 0, 0, 8, 0),
+        (sh_name[".shstrtab"], 3, 0, 0, shoff + 10 * 64, len(shstr),
          0, 0, 1, 0),
     ]
     ehdr = struct.pack(
         "<16sHHIQQQIHHHHHH",
         b"\x7fELF" + bytes([2, 1, 1, 0]) + b"\x00" * 8,
         3, 183, 1, 0, 64, shoff, 0, 64, 56, nphdr, 64,
-        len(sections), 7)
-    phdrs = struct.pack("<IIQQQQQQ", 1, 5, 0, 0, 0, total, total, 0x1000)
-    if bss_size:
-        phdrs += struct.pack("<IIQQQQQQ", 1, 6, data_vaddr, data_vaddr,
-                             data_vaddr, 0, bss_size, 0x1000)
+        len(sections), 9)
+    phdrs = struct.pack("<IIQQQQQQ", 1, 5, 0, 0, 0, total, total,
+                        page_size)
+    if has_data:
+        phdrs += struct.pack(
+            "<IIQQQQQQ", 1, 6, data_vaddr, data_vaddr, data_vaddr,
+            len(data_bytes), len(data_bytes) + bss_size, page_size)
     phdrs += struct.pack("<IIQQQQQQ", 2, 4, dynamic_off, dynamic_off,
                          dynamic_off, len(dynamic), len(dynamic), 8)
     out = bytearray(text_vaddr)
@@ -672,11 +744,16 @@ def build_shared_object(code, exports, bss_size=0, data_vaddr=None,
     out[hash_off:hash_off + len(hash)] = hash
     out[dynsym_off:dynsym_off + len(dynsym)] = dynsym
     out[dynstr_off:dynstr_off + len(dynstr)] = dynstr
+    if rela:
+        out[rela_off:rela_off + len(rela)] = rela
     out[dynamic_off:dynamic_off + len(dynamic)] = dynamic
     out += code
+    if has_data:
+        out += b"\x00" * (data_vaddr - len(out))
+        out += data_bytes
     out += b"\x00" * (shoff - len(out))
-    for s in sections:
-        out += struct.pack("<IIQQQQIIQQ", *s)
+    for sec in sections:
+        out += struct.pack("<IIQQQQIIQQ", *sec)
     out += shstr
     return bytes(out)
 
@@ -792,7 +869,7 @@ def main(argv):
             fh.write(blob)
         print(f"{path} {len(blob)} bytes sha256 "
               f"{hashlib.sha256(blob).hexdigest()}")
-    print("exports:", {k: hex(0x1000 + v) for k, v in sorted(exports.items())})
+    print("exports:", {k: hex(0x4000 + v) for k, v in sorted(exports.items())})
     return 0
 
 

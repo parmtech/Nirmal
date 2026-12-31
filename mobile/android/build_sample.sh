@@ -23,7 +23,7 @@ echo "host shim test: exit 42 OK"
 
 "$CC" --target=aarch64-linux-gnu -fuse-ld=lld -std=c11 -Wall -Wextra -Werror -O2 \
     -fPIC -nostdlib -shared -Wl,-soname,libnirmal_mobile.so \
-    -Wl,--no-undefined \
+    -Wl,--no-undefined -Wl,-z,max-page-size=16384 \
     native_activity.c -o "$OUT/libnirmal_mobile.so"
 if command -v readelf >/dev/null 2>&1; then
     readelf -h "$OUT/libnirmal_mobile.so" | grep -E 'Class|Machine|Type'

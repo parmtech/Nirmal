@@ -1,6 +1,16 @@
 # Nirmal tooling plan — formatter ਤੇ LSP
 
 Status: **formatter slice 1+2+3+4+5+6 te LSP slice 1+2+3+4+5+6 ban gaye ne.**
+
+> **Pure-Nirmal DX slice (draft, not in the driver):**
+> `tools/dx/dx.nirmal` (`nirmal-dx`) adds formatter
+> `--diff`/`--write`, a lexical linter (W001-W005), a bounded
+> stdio LSP server (diagnostics/symbols/hover/definition/
+> completion, one document) and the offline package manager
+> in `docs/PACKAGE.md`, all in Nirmal. Scope, caps and test
+> command: `tools/dx/README.md`. The installed driver still
+> exposes only `fmt [--check]`; integrating `nirmal-dx` is an
+> owner decision.
 Formatter (`nirmal fmt [--check]`): slice 1 whitespace
 normalization (CRLF→LF, trailing whitespace, leading
 tabs→4 spaces, blank-line collapse, final newline) +

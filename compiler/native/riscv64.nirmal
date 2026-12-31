@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: Apache-2.0
+// RISC-V RV64 backend core in pure Nirmal (NIR-CODE-05 first
+// slice): instruction encoders for the RV64I+M subset a first
+// backend needs, an emit buffer, and a static Linux ELF writer
+// for the common console program (write message, exit code)
+// using the Linux syscall ABI (a7 = number, a0-a2 = args,
+// ecall; write = 64, exit = 93).
+//
+// Encoders fail closed: 0 is returned for any out-of-range
+// field (0x00000000 is an illegal instruction, never emitted).
+// No compressed (RVC) instructions are emitted; e_flags carries
+// EF_RISCV_FLOAT_ABI_DOUBLE (LP64D) only. Atomics (A), float
+// codegen (F/D), CSR/privileged and trap handling are NOT in
+// this slice and must reject at the caller, not silently lower.
+// Evidence is cross-built/structural only: encoding values are
+// checked against clang's riscv64 assembler host-side and the
+// ELF is disassembled with llvm-objdump; no emulator or
+// physical RISC-V run is claimed (no qemu-riscv64 on the build
+// host). Spellings PROPOSED.
+ਮੋਡੀਊਲ ਰਿਸਕ੬੪;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rv_words: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rv_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rv_image: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ rv_length: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ reg_ok(r: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ r >= 0 && r <= 31; }
+ਕੰਮ u(v: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(v); }
+
+ਜਨਤਕ ਕੰਮ rv_enc_ecall() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 115; } // 0x73
+ਜਨਤਕ ਕੰਮ rv_enc_ebreak() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 1048691; }
+
+// R-type op: 0 add, 1 sub, 2 sll, 3 slt, 4 xor, 5 srl,
+// 6 sra, 7 or, 8 and, 9 mul, 10 div, 11 divu, 12 rem, 13 remu.
+ਜਨਤਕ ਕੰਮ rv_enc_r(op: ਪੂਰਨ੩੨, rd: ਪੂਰਨ੩੨, rs1: ਪੂਰਨ੩੨,
+        rs2: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ !reg_ok(rd) || !reg_ok(rs1) || !reg_ok(rs2) { ਵਾਪਸ 0; }
+    ਬਦਲ funct7 = 0;
+    ਬਦਲ funct3 = 0;
+    ਜੇ op == 0 { funct3 = 0; }
+    ਜੇ op == 1 { funct7 = 32; funct3 = 0; }
+    ਜੇ op == 2 { funct3 = 1; }
+    ਜੇ op == 3 { funct3 = 2; }
+    ਜੇ op == 4 { funct3 = 4; }
+    ਜੇ op == 5 { funct3 = 5; }
+    ਜੇ op == 6 { funct7 = 32; funct3 = 5; }
+    ਜੇ op == 7 { funct3 = 6; }
+    ਜੇ op == 8 { funct3 = 7; }
+    ਜੇ op == 9 { funct7 = 1; funct3 = 0; }
+    ਜੇ op == 10 { funct7 = 1; funct3 = 4; }
+    ਜੇ op == 11 { funct7 = 1; funct3 = 5; }
+    ਜੇ op == 12 { funct7 = 1; funct3 = 6; }
+    ਜੇ op == 13 { funct7 = 1; funct3 = 7; }
+    ਜੇ op < 0 || op > 13 { ਵਾਪਸ 0; }
+    ਵਾਪਸ (u(funct7) << 25) | (u(rs2) << 20) | (u(rs1) << 15)
+        | (u(funct3) << 12) | (u(rd) << 7) | 51;
+}
+// I-type op: 0 addi, 1 slti, 2 xori, 3 ori, 4 andi.
+// imm is signed 12-bit (-2048..2047), encoded two's complement.
+ਜਨਤਕ ਕੰਮ rv_enc_i(op: ਪੂਰਨ੩੨, rd: ਪੂਰਨ੩੨, rs1: ਪੂਰਨ੩੨,
+        imm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ !reg_ok(rd) || !reg_ok(rs1) { ਵਾਪਸ 0; }
+    ਜੇ imm < -2048 || imm > 2047 { ਵਾਪਸ 0; }
+    ਬਦਲ funct3 = 0;
+    ਜੇ op == 0 { funct3 = 0; }
+    ਜੇ op == 1 { funct3 = 2; }
+    ਜੇ op == 2 { funct3 = 4; }
+    ਜੇ op == 3 { funct3 = 6; }
+    ਜੇ op == 4 { funct3 = 7; }
+    ਜੇ op < 0 || op > 4 { ਵਾਪਸ 0; }
+    ਬਦਲ bits = imm;
+    ਜੇ bits < 0 { bits = bits + 4096; }
+    ਵਾਪਸ (u(bits) << 20) | (u(rs1) << 15) | (u(funct3) << 12)
+        | (u(rd) << 7) | 19;
+}
+// Shift-immediate op: 0 slli, 1 srli, 2 srai. shamt 0..63.
+ਜਨਤਕ ਕੰਮ rv_enc_shift(op: ਪੂਰਨ੩੨, rd: ਪੂਰਨ੩੨, rs1: ਪੂਰਨ੩੨,
+        shamt: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ !reg_ok(rd) || !reg_ok(rs1) { ਵਾਪਸ 0; }
+    ਜੇ shamt < 0 || shamt > 63 { ਵਾਪਸ 0; }
+    ਬਦਲ funct3 = 0;
+    ਬਦਲ hi = 0;
+    ਜੇ op == 0 { funct3 = 1; }
+    ਜੇ op == 1 { funct3 = 5; }
+    ਜੇ op == 2 { funct3 = 5; hi = 1024; }
+    ਜੇ op < 0 || op > 2 { ਵਾਪਸ 0; }
+    ਵਾਪਸ (u(hi + shamt) << 20) | (u(rs1) << 15)
+        | (u(funct3) << 12) | (u(rd) << 7) | 19;
+}
+// ld rd, imm(rs1) / sd rs2, imm(rs1), imm signed 12-bit.
+ਜਨਤਕ ਕੰਮ rv_enc_ld(rd: ਪੂਰਨ੩੨, rs1: ਪੂਰਨ੩੨,
+        imm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ !reg_ok(rd) || !reg_ok(rs1) { ਵਾਪਸ 0; }
+    ਜੇ imm < -2048 || imm > 2047 { ਵਾਪਸ 0; }
+    ਬਦਲ bits = imm;
+    ਜੇ bits < 0 { bits = bits + 4096; }
+    ਵਾਪਸ (u(bits) << 20) | (u(rs1) << 15) | (3 << 12)
+        | (u(rd) << 7) | 3;
+}
+ਜਨਤਕ ਕੰਮ rv_enc_sd(rs2: ਪੂਰਨ੩੨, rs1: ਪੂਰਨ੩੨,
+        imm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ !reg_ok(rs2) || !reg_ok(rs1) { ਵਾਪਸ 0; }
+    ਜੇ imm < -2048 || imm > 2047 { ਵਾਪਸ 0; }
+    ਬਦਲ bits = imm;
+    ਜੇ bits < 0 { bits = bits + 4096; }
+    ਵਾਪਸ (u(bits >> 5) << 25) | (u(rs2) << 20) | (u(rs1) << 15)
+        | (3 << 12) | (u(bits & 31) << 7) | 35;
+}
+// Branch op: 0 beq, 1 bne, 2 blt, 3 bge. Offset is a signed
+// byte offset, even, -4096..4094.
+ਜਨਤਕ ਕੰਮ rv_enc_branch(op: ਪੂਰਨ੩੨, rs1: ਪੂਰਨ੩੨, rs2: ਪੂਰਨ੩੨,
+        offset: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ !reg_ok(rs1) || !reg_ok(rs2) { ਵਾਪਸ 0; }
+    ਜੇ offset < -4096 || offset > 4094 || offset % 2 != 0 {
+        ਵਾਪਸ 0;
+    }
+    ਬਦਲ funct3 = 0;
+    ਜੇ op == 0 { funct3 = 0; }
+    ਜੇ op == 1 { funct3 = 1; }
+    ਜੇ op == 2 { funct3 = 4; }
+    ਜੇ op == 3 { funct3 = 5; }
+    ਜੇ op < 0 || op > 3 { ਵਾਪਸ 0; }
+    ਬਦਲ bits = offset;
+    ਜੇ bits < 0 { bits = bits + 8192; }
+    ਵਾਪਸ (u((bits >> 12) & 1) << 31) | (u((bits >> 5) & 63) << 25)
+        | (u(rs2) << 20) | (u(rs1) << 15) | (u(funct3) << 12)
+        | (u((bits >> 1) & 15) << 8) | (u((bits >> 11) & 1) << 7)
+        | 99;
+}
+// jal rd, offset: signed byte offset, even, +-1 MiB range.
+ਜਨਤਕ ਕੰਮ rv_enc_jal(rd: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ !reg_ok(rd) { ਵਾਪਸ 0; }
+    ਜੇ offset < -1048576 || offset > 1048574 || offset % 2 != 0 {
+        ਵਾਪਸ 0;
+    }
+    ਬਦਲ bits = offset;
+    ਜੇ bits < 0 { bits = bits + 2097152; }
+    ਵਾਪਸ (u((bits >> 20) & 1) << 31) | (u((bits >> 1) & 1023) << 21)
+        | (u((bits >> 11) & 1) << 20) | (u((bits >> 12) & 255) << 12)
+        | (u(rd) << 7) | 111;
+}
+ਜਨਤਕ ਕੰਮ rv_enc_jalr(rd: ਪੂਰਨ੩੨, rs1: ਪੂਰਨ੩੨,
+        imm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ !reg_ok(rd) || !reg_ok(rs1) { ਵਾਪਸ 0; }
+    ਜੇ imm < -2048 || imm > 2047 { ਵਾਪਸ 0; }
+    ਬਦਲ bits = imm;
+    ਜੇ bits < 0 { bits = bits + 4096; }
+    ਵਾਪਸ (u(bits) << 20) | (u(rs1) << 15) | (u(rd) << 7) | 103;
+}
+// U-type op: 0 lui, 1 auipc. imm20 is the raw 20-bit field.
+ਜਨਤਕ ਕੰਮ rv_enc_u(op: ਪੂਰਨ੩੨, rd: ਪੂਰਨ੩੨,
+        imm20: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ !reg_ok(rd) { ਵਾਪਸ 0; }
+    ਜੇ imm20 < 0 || imm20 > 1048575 { ਵਾਪਸ 0; }
+    ਬਦਲ opcode = 0;
+    ਜੇ op == 0 { opcode = 55; }
+    ਜੇ op == 1 { opcode = 23; }
+    ਜੇ op < 0 || op > 1 { ਵਾਪਸ 0; }
+    ਵਾਪਸ (u(imm20) << 12) | (u(rd) << 7) | u(opcode);
+}
+
+ਜਨਤਕ ਕੰਮ rv_reset() -> ਤਰਕ { rv_count[0] = 0; ਵਾਪਸ ਸੱਚ; }
+ਜਨਤਕ ਕੰਮ rv_count_words() -> ਪੂਰਨ੩੨ { ਵਾਪਸ rv_count[0]; }
+ਜਨਤਕ ਕੰਮ rv_emit(word: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ word == 0 || word > 4294967295 { ਵਾਪਸ -1; }
+    ਜੇ rv_count[0] >= 8192 { ਵਾਪਸ -1; }
+    ਰੱਖ pos = rv_count[0];
+    ਜੇ word >= 2147483648 {
+        rv_words[pos] = ਜਾਂਚਬਦਲੀ(word - 2147483648) - 2147483647 - 1;
+    }
+    ਜੇ word < 2147483648 { rv_words[pos] = ਜਾਂਚਬਦਲੀ(word); }
+    rv_count[0] = pos + 1;
+    ਵਾਪਸ pos;
+}
+ਜਨਤਕ ਕੰਮ rv_word_at(index: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ index < 0 || index >= rv_count[0] { ਵਾਪਸ 0; }
+    ਜੇ rv_words[index] == -2147483648 { ਵਾਪਸ 2147483648; }
+    ਜੇ rv_words[index] < 0 {
+        ਰੱਖ hi: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(rv_words[index] + 2147483647);
+        ਵਾਪਸ hi + 2147483649;
+    }
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(rv_words[index]);
+}
+
+ਕੰਮ rv_put32(at: ਪੂਰਨ੩੨, word: ਕੁਦਰਤੀ੬੪) {
+    ਬਦਲ bits = word;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4 {
+        rv_image[at + i] = ਜਾਂਚਬਦਲੀ(bits & 255);
+        bits = bits >> 8;
+        i = i + 1;
+    }
+}
+ਕੰਮ rv_put_field(at: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) {
+    ਰੱਖ bits: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(value);
+    rv_put32(at, bits);
+}
+ਜਨਤਕ ਕੰਮ rv_elf_byte(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 0 || at >= rv_length[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ rv_image[at];
+}
+
+// Static ET_EXEC console image: header page + code + message,
+// one R-X PT_LOAD, entry at the first instruction. Message
+// 0..512 bytes, exit code 0..255; anything else rejects (-1)
+// and invalidates the previous image.
+ਜਨਤਕ ਕੰਮ rv_build_console(msg: ਲਿਖਤ,
+        exit_code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    rv_length[0] = 0;
+    ਰੱਖ msg_len = ਲੰਬਾਈ(msg);
+    ਜੇ msg_len > 512 { ਵਾਪਸ -1; }
+    ਜੇ exit_code < 0 || exit_code > 255 { ਵਾਪਸ -1; }
+    ਰੱਖ reset_ok = rv_reset();
+    // a0=1 (stdout), a1=&msg (auipc+addi, delta 32), a2=len,
+    // a7=64 write, ecall, a0=exit, a7=93 exit, ecall.
+    ਬਦਲ ok = rv_emit(rv_enc_i(0, 10, 0, 1)) >= 0;
+    ok = ok && rv_emit(rv_enc_u(1, 11, 0)) >= 0;
+    ok = ok && rv_emit(rv_enc_i(0, 11, 11, 32)) >= 0;
+    ok = ok && rv_emit(rv_enc_i(0, 12, 0, msg_len)) >= 0;
+    ok = ok && rv_emit(rv_enc_i(0, 17, 0, 64)) >= 0;
+    ok = ok && rv_emit(rv_enc_ecall()) >= 0;
+    ok = ok && rv_emit(rv_enc_i(0, 10, 0, exit_code)) >= 0;
+    ok = ok && rv_emit(rv_enc_i(0, 17, 0, 93)) >= 0;
+    ok = ok && rv_emit(rv_enc_ecall()) >= 0;
+    ਜੇ !ok || rv_count_words() != 9 { ਵਾਪਸ -1; }
+    ਰੱਖ base = 4194304; // 0x400000
+    ਰੱਖ code = 36;
+    ਰੱਖ end = 4096 + code + msg_len;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < end { rv_image[i] = 0; i = i + 1; }
+    rv_put32(0, 1179403647); // 7f ELF
+    rv_put32(4, 65794); // ELF64, little-endian, EV_CURRENT
+    rv_image[16] = 2; // ET_EXEC
+    rv_image[18] = 243; // EM_RISCV
+    rv_image[20] = 1; // version
+    rv_put_field(24, base + 4096); // entry
+    rv_image[32] = 64; // phoff
+    rv_put_field(48, 4); // e_flags LP64D
+    rv_image[52] = 64; // ehsize
+    rv_image[54] = 56; // phentsize
+    rv_image[56] = 1; // phnum
+    // PT_LOAD R-X covering header+code+message
+    rv_image[64] = 1;
+    rv_image[68] = 5;
+    rv_put_field(80, base);
+    rv_put_field(88, base);
+    rv_put_field(96, end);
+    rv_put_field(104, end);
+    rv_put_field(112, 4096);
+    i = 0;
+    ਜਦਤੱਕ i < 9 {
+        rv_put32(4096 + i * 4, rv_word_at(i));
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < msg_len {
+        rv_image[4096 + code + i] = ਬਾਈਟ(msg, i);
+        i = i + 1;
+    }
+    rv_length[0] = end;
+    ਵਾਪਸ end;
+}

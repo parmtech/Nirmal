@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: Apache-2.0
+// Platform Linux backend acceptance (NIR-CODE-03): console
+// write, whole-file write/append/read round-trip with varied
+// content, and explicit -2/-3 rejection for unsupported or
+// invalid requests. Exit 42 only if exact. Writes one temp
+// file supplied as argument 1 (hosted Linux run, native evidence for the
+// Linux baseline only).
+//   nirmal build lib/platform/platform_linux_test.nirmal \
+//       lib/platform/platform_linux.nirmal --single-core -o /tmp/plat
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਮੰਚਲੀਨਕਸ;
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਮੰਚਲੀਨਕਸ::platform_console_write(1, "platform-ok\n") != 12 {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ ਮੰਚਲੀਨਕਸ::platform_console_write(2, "x") != -2 { ਵਾਪਸ 2; }
+    ਜੇ ਮੰਚਲੀਨਕਸ::platform_console_write(9, "x") != -3 { ਵਾਪਸ 3; }
+    ਜੇ ਮੰਚਲੀਨਕਸ::platform_console_is_terminal(1) != -2 { ਵਾਪਸ 4; }
+    ਜੇ ਮੰਚਲੀਨਕਸ::platform_console_is_terminal(0) != -3 { ਵਾਪਸ 5; }
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() < 2 { ਵਾਪਸ 30; }
+    ਰੱਖ path = ਦਲੀਲ(1);
+    ਜੇ ਮੰਚਲੀਨਕਸ::platform_file_write_all(path, 1, "abc") != 3 {
+        ਵਾਪਸ 6;
+    }
+    ਜੇ ਮੰਚਲੀਨਕਸ::platform_file_read_all(path) != "abc" { ਵਾਪਸ 7; }
+    ਜੇ ਮੰਚਲੀਨਕਸ::platform_file_write_all(path, 2, "defg") != 4 {
+        ਵਾਪਸ 8;
+    }
+    ਜੇ ਮੰਚਲੀਨਕਸ::platform_file_read_all(path) != "abcdefg" {
+        ਵਾਪਸ 9;
+    }
+    ਜੇ ਮੰਚਲੀਨਕਸ::platform_file_write_all(path, 1, "") != 0 {
+        ਵਾਪਸ 10;
+    }
+    ਜੇ ਮੰਚਲੀਨਕਸ::platform_file_read_all(path) != "" { ਵਾਪਸ 11; }
+    ਜੇ ਮੰਚਲੀਨਕਸ::platform_file_write_all("", 1, "x") != -3 {
+        ਵਾਪਸ 12;
+    }
+    ਜੇ ਮੰਚਲੀਨਕਸ::platform_file_write_all(path, 0, "x") != -2 {
+        ਵਾਪਸ 13;
+    }
+    ਜੇ ਮੰਚਲੀਨਕਸ::platform_file_write_all(path, 7, "x") != -3 {
+        ਵਾਪਸ 14;
+    }
+    ਜੇ ਮੰਚਲੀਨਕਸ::platform_file_remove(path) != -2 { ਵਾਪਸ 15; }
+    ਜੇ ਮੰਚਲੀਨਕਸ::platform_window_create("t", 800, 600) != -2 {
+        ਵਾਪਸ 16;
+    }
+    ਜੇ ਮੰਚਲੀਨਕਸ::platform_window_create("t", 0, 600) != -3 {
+        ਵਾਪਸ 17;
+    }
+    ਵਾਪਸ 42;
+}
