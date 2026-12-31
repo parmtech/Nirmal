@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/storage MBR partition-table slice (NIR-OS-05/06 storage
+// foundation): bounded 512-byte single-instance sector buffer,
+// allocation-free, no disk IO. Parses the four primary entries
+// at offset 446 (status, type, LBA start, sector count; CHS is
+// ignored as obsolete). A block driver (QEMU virtio-blk/ATA
+// later) fills the buffer; this file only validates/decides.
+// Rules fail closed: bad 0x55AA signature, a status other than
+// 0x00/0x80, a non-empty entry with zero sectors, overlapping
+// entries, or an entry past the caller-stated disk size are
+// explicit ਝੂਠ/-1, never a guessed partition. Protective MBR
+// (type 0xEE, GPT) is detected, not parsed as a real partition
+// layout. LBA/count are ਪੂਰਨ੬੪ so 32-bit fields cannot overflow
+// a sign. Plain cells: caller serializes. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਐੱਮਬੀਆਰ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈਕਟਰਬਫਰ: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈਕਟਰਲੰਬਾਈ: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ ਐਂਟਰੀ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ 446 + i * 16; }
+ਕੰਮ ਆਈਡੀਠੀਕ(i: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ i >= 0 && i < 4; }
+ਕੰਮ ਯੂ੩੨(off: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਬਦਲ v: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ i = 3;
+    ਜਦਤੱਕ i >= 0 {
+        ਰੱਖ b: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਸੈਕਟਰਬਫਰ[off + i]);
+        v = (v << 8) | b;
+        i = i - 1;
+    }
+    ਵਾਪਸ v;
+}
+
+ਜਨਤਕ ਕੰਮ ਸੈਕਟਰਸਾਫ਼() { ਸੈਕਟਰਲੰਬਾਈ[0] = 0; }
+ਜਨਤਕ ਕੰਮ ਸੈਕਟਰਲੰਬਾਈਪੜ੍ਹੋ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸੈਕਟਰਲੰਬਾਈ[0]; }
+// Append one sector byte (driver/test loading); ਝੂਠ past 512.
+ਜਨਤਕ ਕੰਮ ਸੈਕਟਰਪਾਓ(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਸੈਕਟਰਲੰਬਾਈ[0] >= 512 || b < 0 || b > 255 { ਵਾਪਸ ਝੂਠ; }
+    ਸੈਕਟਰਬਫਰ[ਸੈਕਟਰਲੰਬਾਈ[0]] = b;
+    ਸੈਕਟਰਲੰਬਾਈ[0] = ਸੈਕਟਰਲੰਬਾਈ[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Set byte at offset inside the loaded sector (patching/tests).
+ਜਨਤਕ ਕੰਮ ਸੈਕਟਰਰੱਖੋ(i: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ i < 0 || i >= ਸੈਕਟਰਲੰਬਾਈ[0] || b < 0 || b > 255 { ਵਾਪਸ ਝੂਠ; }
+    ਸੈਕਟਰਬਫਰ[i] = b;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਦਸਤਖ਼ਤਵੈਧ() -> ਤਰਕ {
+    ਜੇ ਸੈਕਟਰਲੰਬਾਈ[0] != 512 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੈਕਟਰਬਫਰ[510] == 85 && ਸੈਕਟਰਬਫਰ[511] == 170;
+}
+ਜਨਤਕ ਕੰਮ ਭਾਗਕਿਸਮ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਆਈਡੀਠੀਕ(i) || !ਦਸਤਖ਼ਤਵੈਧ() { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਸੈਕਟਰਬਫਰ[ਐਂਟਰੀ(i) + 4];
+}
+ਜਨਤਕ ਕੰਮ ਭਾਗਖਾਲੀ(i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਭਾਗਕਿਸਮ(i) == 0;
+}
+ਜਨਤਕ ਕੰਮ ਭਾਗਬੂਟ(i: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਆਈਡੀਠੀਕ(i) || !ਦਸਤਖ਼ਤਵੈਧ() { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੈਕਟਰਬਫਰ[ਐਂਟਰੀ(i)] == 128;
+}
+ਜਨਤਕ ਕੰਮ ਭਾਗਸ਼ੁਰੂ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ ਭਾਗਕਿਸਮ(i) <= 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਯੂ੩੨(ਐਂਟਰੀ(i) + 8);
+}
+ਜਨਤਕ ਕੰਮ ਭਾਗਸੈਕਟਰ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ ਭਾਗਕਿਸਮ(i) <= 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਯੂ੩੨(ਐਂਟਰੀ(i) + 12);
+}
+ਜਨਤਕ ਕੰਮ ਸੁਰੱਖਿਆਐੱਮਬੀਆਰ() -> ਤਰਕ {
+    ਵਾਪਸ ਭਾਗਕਿਸਮ(0) == 238;
+}
+// Whole-table validation against a disk of disk_sectors
+// (must be > 0): signature, statuses, non-empty entries have
+// sectors > 0 and lie inside the disk, no two overlap.
+ਜਨਤਕ ਕੰਮ ਸਾਰਣੀਵੈਧ(disk_sectors: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਜੇ disk_sectors <= 0 || !ਦਸਤਖ਼ਤਵੈਧ() { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4 {
+        ਰੱਖ status = ਸੈਕਟਰਬਫਰ[ਐਂਟਰੀ(i)];
+        ਜੇ status != 0 && status != 128 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ ਭਾਗਕਿਸਮ(i) > 0 {
+            ਰੱਖ start = ਭਾਗਸ਼ੁਰੂ(i);
+            ਰੱਖ count = ਭਾਗਸੈਕਟਰ(i);
+            ਜੇ count <= 0 || start < 0 || start + count > disk_sectors {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            ਬਦਲ j = i + 1;
+            ਜਦਤੱਕ j < 4 {
+                ਜੇ ਭਾਗਕਿਸਮ(j) > 0 {
+                    ਰੱਖ s2 = ਭਾਗਸ਼ੁਰੂ(j);
+                    ਰੱਖ e2 = s2 + ਭਾਗਸੈਕਟਰ(j);
+                    ਜੇ start < e2 && s2 < start + count { ਵਾਪਸ ਝੂਠ; }
+                }
+                j = j + 1;
+            }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Bootable partition index, -1 none, -2 more than one/invalid.
+ਜਨਤਕ ਕੰਮ ਬੂਟਭਾਗ() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਦਸਤਖ਼ਤਵੈਧ() { ਵਾਪਸ -2; }
+    ਬਦਲ found = -1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4 {
+        ਰੱਖ status = ਸੈਕਟਰਬਫਰ[ਐਂਟਰੀ(i)];
+        ਜੇ status != 0 && status != 128 { ਵਾਪਸ -2; }
+        ਜੇ status == 128 {
+            ਜੇ found >= 0 { ਵਾਪਸ -2; }
+            found = i;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ found;
+}
