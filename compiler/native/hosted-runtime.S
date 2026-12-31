@@ -36,6 +36,9 @@
     .globl pthread_join
     .globl malloc
     .globl free
+    .globl nirmal_mkdir
+    .globl nirmal_path_exists
+    .globl nirmal_process_capture8
 
 # spinlock at STATE+edi
 lock_state:
@@ -2029,3 +2032,510 @@ free:
     mov edi, 32
     call unlock_state
 9:  ret
+
+# ---- directory / existence / capture (NIR-TOOL-01) ----
+# nirmal_mkdir(path,len) -> 0 created-or-existing-dir, -1 fail
+nirmal_mkdir:
+    push rbx
+    sub rsp, 160
+    lea rdx, [rip + STATE + 1024]
+    call copy_path
+    test eax, eax
+    je 90f
+    lea rdi, [rip + STATE + 1024]
+    mov esi, 493
+    mov eax, 83
+    syscall
+    test rax, rax
+    je 91f
+    cmp rax, -17
+    jne 90f
+    lea rdi, [rip + STATE + 1024]
+    mov rsi, rsp
+    mov eax, 4
+    syscall
+    test rax, rax
+    jne 90f
+    mov eax, [rsp + 24]
+    and eax, 61440
+    cmp eax, 16384
+    jne 90f
+91: xor eax, eax
+    add rsp, 160
+    pop rbx
+    ret
+90: mov eax, -1
+    add rsp, 160
+    pop rbx
+    ret
+
+# nirmal_path_exists(path,len) -> 1 exists, 0 absent, -1 error
+nirmal_path_exists:
+    sub rsp, 160
+    lea rdx, [rip + STATE + 1024]
+    call copy_path
+    test eax, eax
+    je 90f
+    lea rdi, [rip + STATE + 1024]
+    mov rsi, rsp
+    mov eax, 4
+    syscall
+    test rax, rax
+    je 91f
+    cmp rax, -2
+    je 92f
+    cmp rax, -20
+    je 92f
+    jmp 90f
+91: mov eax, 1
+    add rsp, 160
+    ret
+92: xor eax, eax
+    add rsp, 160
+    ret
+90: mov eax, -1
+    add rsp, 160
+    ret
+
+# copy_cap_slot(rdi src, esi len, edx slot, ecx allow_empty)
+# -> eax 1/0. Slots are 1024 bytes in proc_buf; len <= 1023,
+# no NUL byte. Empty writes a lone NUL when allowed.
+copy_cap_slot:
+    test esi, esi
+    js 8f
+    cmp esi, 1023
+    ja 8f
+    test esi, esi
+    jne 1f
+    test ecx, ecx
+    je 8f
+1:  test rdi, rdi
+    jne 2f
+    test esi, esi
+    jne 8f
+2:  xor ecx, ecx
+3:  cmp ecx, esi
+    jae 4f
+    cmp byte ptr [rdi + rcx], 0
+    je 8f
+    inc ecx
+    jmp 3b
+4:  lea rax, [rip + STATE + 27648]
+    mov ecx, edx
+    shl rcx, 10
+    add rax, rcx
+    push rax
+    push rsi
+    mov rdx, rsi
+    mov rsi, rdi
+    mov rdi, rax
+    call h_memcpy
+    pop rcx
+    pop rax
+    mov byte ptr [rax + rcx], 0
+    mov eax, 1
+    ret
+8:  xor eax, eax
+    ret
+
+# cap_slot_ptr(edx slot) -> rax
+cap_slot_ptr:
+    lea rax, [rip + STATE + 27648]
+    mov ecx, edx
+    shl rcx, 10
+    add rax, rcx
+    ret
+
+# nirmal_process_capture12(path,plen, a1,l1, a2,l2, a3,l3, a4,l4,
+#   a5,l5, a6,l6, a7,l7, a8,l8, a9,l9, a10,l10, a11,l11,
+#   a12,l12, stdin,slen, stdout,olen, stderr,elen, cwd,clen,
+#   timeout_ms)
+# Empty stdin/stdout/stderr/cwd inherit. Named capture files
+# are created/truncated in the child before exec; setup
+# failure is reported over the error pipe and the child
+# never runs the program. Returns exit 0..255, -1
+# spawn/exec/setup/invalid, -2 signalled, -3 timeout
+# (child killed with SIGKILL and reaped).
+nirmal_process_capture12:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 384
+    # stack args now at rsp+304..
+    mov eax, [rsp + 432 + 224]
+    test eax, eax
+    js 90f
+    cmp eax, 3600000
+    ja 90f
+    mov [rsp + 168], rax
+    # copy path (slot 0, non-empty) and args 1-2 from regs
+    mov rbx, rdx
+    mov r12d, ecx
+    mov r13, r8
+    mov r14d, r9d
+    xor edx, edx
+    xor ecx, ecx
+    call copy_cap_slot
+    test eax, eax
+    je 90f
+    mov rdi, rbx
+    mov esi, r12d
+    mov edx, 1
+    mov ecx, 1
+    call copy_cap_slot
+    test eax, eax
+    je 90f
+    mov rdi, r13
+    mov esi, r14d
+    mov edx, 2
+    mov ecx, 1
+    call copy_cap_slot
+    test eax, eax
+    je 90f
+    # copy stack args a3..a8 (slots 3..8), stdin..cwd (9..12)
+    xor r15d, r15d
+1:  cmp r15d, 14
+    jae 2f
+    mov rax, r15
+    shl rax, 4
+    lea rcx, [rsp + 432]
+    mov rdi, [rcx + rax]
+    mov esi, [rcx + rax + 8]
+    lea edx, [r15 + 3]
+    mov ecx, 1
+    push r15
+    call copy_cap_slot
+    pop r15
+    test eax, eax
+    je 90f
+    inc r15d
+    jmp 1b
+2:  # lengths of stdin/stdout/stderr/cwd + gap rule for args
+    mov eax, [rsp + 432 + 168]
+    mov [rsp + 192], eax
+    mov eax, [rsp + 432 + 184]
+    mov [rsp + 196], eax
+    mov eax, [rsp + 432 + 200]
+    mov [rsp + 200], eax
+    mov eax, [rsp + 432 + 216]
+    mov [rsp + 204], eax
+    # argc: count non-empty args; empty before non-empty fails
+    xor ebx, ebx
+    xor r12d, r12d
+3:  cmp r12d, 12
+    jae 4f
+    mov rax, r12
+    shl rax, 4
+    lea rcx, [rsp + 432]
+    # arg1/arg2 lens are not on stack; read slot first byte
+    lea edx, [r12 + 1]
+    call cap_slot_ptr
+    cmp byte ptr [rax], 0
+    je 31f
+    cmp rbx, r12
+    jne 90f
+    inc rbx
+31: inc r12d
+    jmp 3b
+4:  mov [rsp + 176], rbx
+    # same stdout/stderr path?
+    mov dword ptr [rsp + 208], 0
+    cmp dword ptr [rsp + 196], 0
+    je 5f
+    mov eax, [rsp + 196]
+    cmp eax, [rsp + 200]
+    jne 5f
+    mov edx, 14
+    call cap_slot_ptr
+    mov r13, rax
+    mov edx, 15
+    call cap_slot_ptr
+    xor ecx, ecx
+41: cmp ecx, [rsp + 196]
+    jae 42f
+    movzx edx, byte ptr [r13 + rcx]
+    cmp dl, byte ptr [rax + rcx]
+    jne 5f
+    inc ecx
+    jmp 41b
+42: mov dword ptr [rsp + 208], 1
+5:  # argv array at rsp+16
+    xor edx, edx
+    call cap_slot_ptr
+    mov [rsp + 16], rax
+    xor r12d, r12d
+51: cmp r12, rbx
+    jae 52f
+    lea edx, [r12 + 1]
+    call cap_slot_ptr
+    mov [rsp + 24 + r12*8], rax
+    inc r12d
+    jmp 51b
+52: mov qword ptr [rsp + 24 + rbx*8], 0
+    # pipe2 cloexec
+    mov rdi, rsp
+    mov esi, 0x80000
+    mov eax, 293
+    syscall
+    test rax, rax
+    jne 90f
+    # move write end to >=10 so redirects cannot clobber it
+    mov edi, [rsp + 4]
+    mov esi, 1030
+    mov edx, 10
+    mov eax, 72
+    syscall
+    test rax, rax
+    js 93f
+    mov r12d, eax
+    mov edi, [rsp + 4]
+    mov eax, 3
+    syscall
+    mov [rsp + 4], r12d
+    mov eax, 57
+    syscall
+    test rax, rax
+    js 93f
+    je 60f
+    mov [rsp + 184], rax
+    mov edi, [rsp + 4]
+    mov eax, 3
+    syscall
+    # read error pipe: 4 bytes = setup/exec failure, EOF = exec ok
+    xor r13d, r13d
+53: cmp r13d, 4
+    jae 54f
+    mov edi, [rsp]
+    lea rsi, [rsp + 8]
+    add rsi, r13
+    mov edx, 4
+    sub edx, r13d
+    xor eax, eax
+    syscall
+    cmp rax, -4
+    je 53b
+    test rax, rax
+    jle 54f
+    add r13, rax
+    jmp 53b
+54: mov edi, [rsp]
+    mov eax, 3
+    syscall
+    cmp r13d, 4
+    je 94f
+    # wait, with optional timeout
+    cmp qword ptr [rsp + 168], 0
+    je 70f
+    call now_ms
+    cmp rax, -1
+    je 70f
+    add rax, [rsp + 168]
+    mov [rsp + 160], rax
+55: mov rdi, [rsp + 184]
+    lea rsi, [rsp + 8]
+    mov edx, 1
+    xor r10d, r10d
+    mov eax, 61
+    syscall
+    cmp rax, -4
+    je 55b
+    cmp rax, [rsp + 184]
+    je 71f
+    test rax, rax
+    jne 90f
+    call now_ms
+    cmp rax, -1
+    je 70f
+    cmp rax, [rsp + 160]
+    jae 56f
+    mov qword ptr [rsp + 216], 0
+    mov qword ptr [rsp + 224], 1000000
+    lea rdi, [rsp + 216]
+    xor esi, esi
+    mov eax, 35
+    syscall
+    jmp 55b
+56: mov rdi, [rsp + 184]
+    mov esi, 9
+    mov eax, 62
+    syscall
+    # reap after kill
+57: mov rdi, [rsp + 184]
+    lea rsi, [rsp + 8]
+    xor edx, edx
+    xor r10d, r10d
+    mov eax, 61
+    syscall
+    cmp rax, -4
+    je 57b
+    mov eax, -3
+    jmp 99f
+70: mov rdi, [rsp + 184]
+    lea rsi, [rsp + 8]
+    xor edx, edx
+    xor r10d, r10d
+    mov eax, 61
+    syscall
+    cmp rax, -4
+    je 70b
+    cmp rax, [rsp + 184]
+    jne 90f
+71: mov eax, [rsp + 8]
+    mov ecx, eax
+    and ecx, 127
+    je 72f
+    cmp ecx, 127
+    je 90f
+    mov eax, -2
+    jmp 99f
+72: shr eax, 8
+    and eax, 255
+    jmp 99f
+94: # setup/exec failure: reap, return -1
+    mov rdi, [rsp + 184]
+    lea rsi, [rsp + 8]
+    xor edx, edx
+    xor r10d, r10d
+    mov eax, 61
+    syscall
+    cmp rax, -4
+    je 94b
+    jmp 90f
+93: mov edi, [rsp]
+    mov eax, 3
+    syscall
+    mov edi, [rsp + 4]
+    mov eax, 3
+    syscall
+90: mov eax, -1
+99: add rsp, 384
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+60: # child: close read end, set up streams/cwd, exec
+    mov edi, [rsp]
+    mov eax, 3
+    syscall
+    cmp dword ptr [rsp + 204], 0
+    je 61f
+    mov edx, 16
+    call cap_slot_ptr
+    mov rdi, rax
+    mov eax, 80
+    syscall
+    test rax, rax
+    jne 69f
+61: cmp dword ptr [rsp + 192], 0
+    je 62f
+    mov edx, 13
+    call cap_slot_ptr
+    mov rdi, rax
+    xor esi, esi
+    xor edx, edx
+    mov eax, 2
+    syscall
+    test rax, rax
+    js 69f
+    cmp eax, 0
+    je 62f
+    mov edi, eax
+    xor esi, esi
+    mov eax, 33
+    syscall
+    test rax, rax
+    js 69f
+    mov eax, 3
+    syscall
+62: cmp dword ptr [rsp + 196], 0
+    je 63f
+    mov edx, 14
+    call cap_slot_ptr
+    mov rdi, rax
+    mov esi, 577
+    mov edx, 420
+    mov eax, 2
+    syscall
+    test rax, rax
+    js 69f
+    cmp eax, 1
+    je 63f
+    mov edi, eax
+    mov esi, 1
+    mov eax, 33
+    syscall
+    test rax, rax
+    js 69f
+    mov eax, 3
+    syscall
+63: cmp dword ptr [rsp + 208], 0
+    je 64f
+    mov edi, 1
+    mov esi, 2
+    mov eax, 33
+    syscall
+    test rax, rax
+    js 69f
+    jmp 65f
+64: cmp dword ptr [rsp + 200], 0
+    je 65f
+    mov edx, 15
+    call cap_slot_ptr
+    mov rdi, rax
+    mov esi, 577
+    mov edx, 420
+    mov eax, 2
+    syscall
+    test rax, rax
+    js 69f
+    cmp eax, 2
+    je 65f
+    mov edi, eax
+    mov esi, 2
+    mov eax, 33
+    syscall
+    test rax, rax
+    js 69f
+    mov eax, 3
+    syscall
+65: xor edx, edx
+    call cap_slot_ptr
+    mov rdi, rax
+    lea rsi, [rsp + 16]
+    mov rdx, [rip + STATE + 16]
+    mov eax, 59
+    syscall
+69: mov r13, rax
+    mov edi, [rsp + 4]
+    lea rsi, [rsp + 8]
+    mov [rsi], r13d
+    mov edx, 4
+    mov eax, 1
+    syscall
+    mov edi, 127
+    mov eax, 231
+    syscall
+    ud2
+
+# nirmal_set_args(argc, argv): record process arguments and
+# environment in STATE for hosted helpers linked into the
+# driver (plain executables capture these at entry).
+nirmal_set_args:
+    lea rax, [rip + STATE]
+    mov [rax], rdi
+    mov [rax + 8], rsi
+    mov rcx, rdi
+    inc rcx
+    lea rcx, [rsi + rcx*8]
+    mov [rax + 16], rcx
+    ret
+
+# nirmal_flush() -> 0. Hosted writes are unbuffered; the
+# driver host object overrides this with its buffered flush.
+nirmal_flush:
+    xor eax, eax
+    ret

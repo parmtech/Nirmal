@@ -3,10 +3,12 @@
 // slice). Formatter --diff/--write on top of the selfhost
 // formatter capture parts, a fail-closed linter, a bounded
 // stdio LSP server, and an offline local-path package
-// manager. Build with compiler/selfhost/fmt.nirmal and
-// --single-core (static buffers). See tools/dx/README.md
-// for exact scope and limits; nothing here is wired into
-// the installed driver yet.
+// manager. Build with compiler/selfhost/fmt.nirmal,
+// tools/dx/dx_host.nirmal and --single-core (static
+// buffers); standalone entry is dx_main. The installed
+// driver links these same sources and dispatches
+// fmt --diff/--write, lint, lsp and pkg here. See
+// tools/dx/README.md for exact scope and limits.
 
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_tok_start: [ਪੂਰਨ੩੨; 32768];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_tok_len: [ਪੂਰਨ੩੨; 32768];
@@ -863,6 +865,7 @@
         i = i + 1;
     }
     dx_out_len[0] = 0;
+    ਰੱਖ flushed = ਫਲੱਸ਼ਕਰੋ();
 }
 
 ਕੰਮ dx_send_id() {
@@ -2469,13 +2472,19 @@
         ਵਾਪਸ 3;
     }
     // Package name is the last path component. The
-    // directory must already exist (no mkdir builtin);
+    // directory is created (with parents) when missing;
     // existing non-empty files are never overwritten.
     ਬਦਲ start = ਲੰਬਾਈ(dir);
     ਜਦਤੱਕ start > 0 && ਬਾਈਟ(dir, start - 1) != 47 { start = start - 1; }
     ਜੇ !dx_valid_name(dir, start, ਲੰਬਾਈ(dir) - start) {
         ਲਿਖੋ("pkg: directory name is not a valid package name\n");
         ਵਾਪਸ 3;
+    }
+    ਜੇ ਫਾਈਲਹੈ(dir) == 0 {
+        ਜੇ dxh_mkdir_p(dir) != 0 {
+            ਲਿਖੋ("pkg: could not create directory\n");
+            ਵਾਪਸ 3;
+        }
     }
     ਰੱਖ manifest_path = dx_join_path(dir, "nirmal.toml");
     ਜੇ ਲੰਬਾਈ(ਫਾਈਲਪੜ੍ਹੋ(manifest_path)) > 0 {
@@ -2497,7 +2506,7 @@
     ਜੇ ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp", tail) < 0 { ਵਾਪਸ 3; }
     ਰੱਖ manifest = ਫਾਈਲਪੜ੍ਹੋ(".nirmal-dx.tmp");
     ਜੇ ਫਾਈਲਲਿਖੋ(manifest_path, manifest) != ਲੰਬਾਈ(manifest) {
-        ਲਿਖੋ("pkg: could not write nirmal.toml (does the directory exist?)\n");
+        ਲਿਖੋ("pkg: could not write nirmal.toml\n");
         ਵਾਪਸ 3;
     }
     ਰੱਖ main_text = "// SPDX-License-Identifier: Apache-2.0\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਲਿਖੋ(\"ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ\\n\");\n    ਵਾਪਸ 42;\n}\n";
@@ -2513,6 +2522,21 @@
     ਵਾਪਸ 0;
 }
 
+ਕੰਮ dx_lint_command() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ argc = ਦਲੀਲਗਿਣਤੀ();
+    ਜੇ argc < 3 { ਵਾਪਸ 2; }
+    ਬਦਲ result = 0;
+    ਬਦਲ arg = 2;
+    ਜਦਤੱਕ arg < argc {
+        ਰੱਖ status = dx_lint_file(ਦਲੀਲ(arg));
+        ਜੇ status == 3 { ਵਾਪਸ 3; }
+        ਜੇ status == 1 { result = 1; }
+        arg = arg + 1;
+    }
+    ਜੇ result == 0 { ਲਿਖੋ("lint: ਸਾਫ਼\n"); }
+    ਵਾਪਸ result;
+}
+
 // ---- entry point ----
 ਕੰਮ dx_usage() {
     ਲਿਖੋ("nirmal-dx 0.1 (pure Nirmal developer tools)\n");
@@ -2523,7 +2547,7 @@
     ਲਿਖੋ("Exit codes: 0 ok, 1 findings/differences, 2 usage, 3 input/cap error.\n");
 }
 
-ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+ਕੰਮ dx_main() -> ਪੂਰਨ੩੨ {
     ਰੱਖ argc = ਦਲੀਲਗਿਣਤੀ();
     ਜੇ argc < 2 {
         dx_usage();
@@ -2539,19 +2563,7 @@
         ਵਾਪਸ 0;
     }
     ਜੇ action == "fmt" { ਵਾਪਸ dx_fmt_command(); }
-    ਜੇ action == "lint" {
-        ਜੇ argc < 3 { ਵਾਪਸ 2; }
-        ਬਦਲ result = 0;
-        ਬਦਲ arg = 2;
-        ਜਦਤੱਕ arg < argc {
-            ਰੱਖ status = dx_lint_file(ਦਲੀਲ(arg));
-            ਜੇ status == 3 { ਵਾਪਸ 3; }
-            ਜੇ status == 1 { result = 1; }
-            arg = arg + 1;
-        }
-        ਜੇ result == 0 { ਲਿਖੋ("lint: ਸਾਫ਼\n"); }
-        ਵਾਪਸ result;
-    }
+    ਜੇ action == "lint" { ਵਾਪਸ dx_lint_command(); }
     ਜੇ action == "lsp" {
         ਜੇ argc != 2 { ਵਾਪਸ 2; }
         ਵਾਪਸ dx_lsp();

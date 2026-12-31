@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: Apache-2.0
+// Acceptance tests for the DX host facilities
+// (tools/dx/dx_host.nirmal over the hosted builtins
+// ਫੋਲਡਰਬਣਾਓ / ਫਾਈਲਹੈ / ਹੁਕਮਫੜੋ੧੨): directory creation,
+// existence, verified fixtures, subprocess capture with
+// stdin/stdout/stderr files, cwd and timeout. Build
+// with dx_host.nirmal and run from a fresh empty work
+// directory, passing this binary's own absolute path
+// as ਦਲੀਲ(1); the same binary is the child helper
+// through --entry ਸਹਾਇਕ builds made by the caller:
+//
+//   "$N" build tools/dx/dx_host.nirmal \
+//     tools/dx/dx_host_test.nirmal --single-core -o ./dx_host_test
+//   "$N" build tools/dx/dx_host.nirmal \
+//     tools/dx/dx_host_test.nirmal --single-core \
+//     --entry ਸਹਾਇਕ -o ./dx_helper
+//   mkdir work && cd work
+//   ../dx_host_test "$PWD/../dx_helper"
+//
+// Exit 0 only when every case passes.
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dxht_passed: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dxht_failed: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ dxht_check(name: ਲਿਖਤ, cond: ਤਰਕ) {
+    ਜੇ cond {
+        dxht_passed[0] = dxht_passed[0] + 1;
+        ਲਿਖੋ("PASS ");
+        ਲਿਖੋ(name);
+        ਲਿਖੋ("\n");
+    } ਨਹੀਂਤਾਂ {
+        dxht_failed[0] = dxht_failed[0] + 1;
+        ਲਿਖੋ("FAIL ");
+        ਲਿਖੋ(name);
+        ਲਿਖੋ("\n");
+    }
+}
+
+ਕੰਮ dxht_contains(hay: ਲਿਖਤ, needle: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i + ਲੰਬਾਈ(needle) <= ਲੰਬਾਈ(hay) {
+        ਜੇ ਟੁਕੜਾ(hay, i, ਲੰਬਾਈ(needle)) == needle { ਵਾਪਸ ਸੱਚ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+// Child helper entry: mode in ਦਲੀਲ(1).
+ਕੰਮ ਸਹਾਇਕ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() < 2 { ਵਾਪਸ 2; }
+    ਰੱਖ mode = ਦਲੀਲ(1);
+    ਜੇ mode == "echo-args" {
+        ਬਦਲ i = 2;
+        ਜਦਤੱਕ i < ਦਲੀਲਗਿਣਤੀ() {
+            ਲਿਖੋ("[");
+            ਲਿਖੋ(ਦਲੀਲ(i));
+            ਲਿਖੋ("]");
+            i = i + 1;
+        }
+        ਲਿਖੋ("\n");
+        ਵਾਪਸ 0;
+    }
+    ਜੇ mode == "cat" {
+        ਰੱਖ line = ਪੜ੍ਹੋ();
+        ਲਿਖੋ("got:");
+        ਲਿਖੋ(line);
+        ਲਿਖੋ("\n");
+        ਵਾਪਸ 0;
+    }
+    ਜੇ mode == "sleep" {
+        ਰੱਖ slept = ਸੌਂਵੋ(5000);
+        ਜੇ slept != 0 { ਵਾਪਸ 3; }
+        ਵਾਪਸ 0;
+    }
+    ਜੇ mode == "exit7" { ਵਾਪਸ 7; }
+    ਜੇ mode == "mark" {
+        ਜੇ ਫਾਈਲਲਿਖੋ("marker.txt", "marked\n") != 7 { ਵਾਪਸ 4; }
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 2;
+}
+
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 2 {
+        ਲਿਖੋ("usage: dx_host_test HELPER_ABS_PATH ");
+        ਲਿਖੋ("(run from a fresh empty work directory)\n");
+        ਵਾਪਸ 2;
+    }
+    ਰੱਖ helper = ਦਲੀਲ(1);
+
+    // ---- directory + existence ----
+    dxht_check("mkdir creates directory",
+        ਫੋਲਡਰਬਣਾਓ("one") == 0 && ਫਾਈਲਹੈ("one") == 1);
+    dxht_check("mkdir existing directory ok",
+        ਫੋਲਡਰਬਣਾਓ("one") == 0);
+    dxht_check("exists missing is 0, invalid is -1",
+        ਫਾਈਲਹੈ("nope") == 0 && ਫਾਈਲਹੈ("") == -1);
+    dxht_check("write fixture verified",
+        dxh_write_fixture("one/file.txt", "hello\n") == 0
+        && ਫਾਈਲਪੜ੍ਹੋ("one/file.txt") == "hello\n");
+    dxht_check("mkdir over file fails",
+        ਫੋਲਡਰਬਣਾਓ("one/file.txt") == -1);
+    dxht_check("mkdir_p nested + trailing slash",
+        dxh_mkdir_p("a/b/c/") == 0 && ਫਾਈਲਹੈ("a/b/c") == 1);
+    dxht_check("mkdir_p through file fails",
+        dxh_mkdir_p("one/file.txt/sub") == -1);
+    dxht_check("fresh_dir creates, reuse fails setup",
+        dxh_fresh_dir("fresh") == 0
+        && dxh_fresh_dir("fresh") == -1
+        && dxh_fresh_dir("one/file.txt") == -1);
+    dxht_check("write fixture to missing dir fails",
+        dxh_write_fixture("missing/file.txt", "x") == -1);
+    dxht_check("append fixture verified",
+        dxh_append_fixture("one/file.txt", "world\n", 12) == 0
+        && ਫਾਈਲਪੜ੍ਹੋ("one/file.txt") == "hello\nworld\n");
+
+    // ---- subprocess capture ----
+    ਬਦਲ code = dxh_run_capture(helper, "echo-args", "a b",
+        "c;d", "", "", "", "", "", "", "out.txt", "err.txt",
+        "", 10000);
+    dxht_check("capture stdout, argv boundaries kept",
+        code == 0 && ਫਾਈਲਪੜ੍ਹੋ("out.txt") == "[a b][c;d]\n"
+        && ਫਾਈਲਹੈ("err.txt") == 1
+        && ਲੰਬਾਈ(ਫਾਈਲਪੜ੍ਹੋ("err.txt")) == 0);
+    code = dxh_run_capture(helper, "echo-args", "1", "2",
+        "3", "4", "5", "6", "7", "", "out.txt", "", "",
+        10000);
+    dxht_check("capture eight args",
+        code == 0
+        && ਫਾਈਲਪੜ੍ਹੋ("out.txt") == "[1][2][3][4][5][6][7]\n");
+    dxht_check("write stdin fixture",
+        dxh_write_fixture("in.txt", "ਪੰਜਾਬੀ\n") == 0);
+    code = dxh_run_capture(helper, "cat", "", "", "", "",
+        "", "", "", "in.txt", "out.txt", "", "", 10000);
+    dxht_check("stdin file fed to child",
+        code == 0
+        && dxht_contains(ਫਾਈਲਪੜ੍ਹੋ("out.txt"), "got:ਪੰਜਾਬੀ"));
+    code = dxh_run_capture(helper, "exit7", "", "", "", "",
+        "", "", "", "", "out.txt", "", "", 0);
+    dxht_check("exit code, timeout 0 waits", code == 7);
+    code = dxh_run_capture(helper, "mark", "", "", "", "",
+        "", "", "", "", "", "", "fresh", 10000);
+    dxht_check("cwd honoured",
+        code == 0 && ਫਾਈਲਹੈ("fresh/marker.txt") == 1
+        && ਫਾਈਲਹੈ("marker.txt") == 0);
+    ਰੱਖ start = ਇਕਸਾਰਨੈਨੋ();
+    code = dxh_run_capture(helper, "sleep", "", "", "", "",
+        "", "", "", "", "", "", "", 200);
+    ਰੱਖ elapsed_ms = (ਇਕਸਾਰਨੈਨੋ() - start) / 1000000;
+    dxht_check("timeout kills child, returns -3",
+        code == -3 && elapsed_ms >= 100 && elapsed_ms < 3000);
+    code = dxh_run_capture(helper, "mark", "", "", "", "",
+        "", "", "", "", "", "", "", -1);
+    dxht_check("negative timeout invalid, no spawn",
+        code == -1 && ਫਾਈਲਹੈ("marker.txt") == 0);
+    code = dxh_run_capture("/nonexistent/nirmal-xyz", "",
+        "", "", "", "", "", "", "", "", "", "", "", 10000);
+    dxht_check("missing binary is -1", code == -1);
+    code = dxh_run_capture(helper, "", "gap", "", "", "",
+        "", "", "", "", "", "", "", 10000);
+    dxht_check("gap arg invalid, no spawn", code == -1);
+    code = dxh_run_capture(helper, "mark", "", "", "", "",
+        "", "", "", "", "missing/out.txt", "", "", 10000);
+    dxht_check("capture setup failure, child not run",
+        code == -1 && ਫਾਈਲਹੈ("marker.txt") == 0);
+    code = dxh_run_capture(helper, "cat", "", "", "", "",
+        "", "", "", "missing-in.txt", "out.txt", "", "",
+        10000);
+    dxht_check("missing stdin setup failure", code == -1);
+    code = dxh_run_capture(helper, "mark", "", "", "", "",
+        "", "", "", "", "", "", "missing-dir", 10000);
+    dxht_check("bad cwd setup failure, child not run",
+        code == -1 && ਫਾਈਲਹੈ("marker.txt") == 0);
+
+    ਲਿਖੋ("\n");
+    // passed/failed counts printed by the harness grep;
+    // exact total is asserted here.
+    ਜੇ dxht_failed[0] == 0 && dxht_passed[0] == 23 {
+        ਲਿਖੋ("23 passed, 0 failed\n");
+        ਵਾਪਸ 0;
+    }
+    ਲਿਖੋ("host facilities FAILED\n");
+    ਵਾਪਸ 1;
+}

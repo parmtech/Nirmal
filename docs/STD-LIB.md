@@ -59,6 +59,30 @@ all banned in interrupt context, fail-closed:
   path/any argument (a text view can carry one even
   though literals cannot). Banned in interrupt context
   like every hosted hook.
+- `ਫੋਲਡਰਬਣਾਓ(path)` (spelling PROPOSED, wrapper
+  `ਫੋਲਡਰਬਣਾਓਮਿਆਰੀ`) creates one directory: 0 when it
+  was created or already exists as a directory, -1 on
+  failure (including a file at the path). Callers loop
+  over components for mkdir -p.
+- `ਫਾਈਲਹੈ(path)` (wrapper `ਫਾਈਲਹੈਮਿਆਰੀ`): 1 exists,
+  0 absent, -1 invalid/other error; empty path is -1.
+- `ਹੁਕਮਫੜੋ੧੨(path, arg1..arg12, stdin_file, stdout_file,
+  stderr_file, cwd, timeout_ms)` (spelling PROPOSED,
+  wrapper `ਹੁਕਮਫੜੋ੧੨ਮਿਆਰੀ`) is the capture form: up to
+  twelve argv entries, no shell, no PATH search,
+  boundaries preserved, gap arguments rejected with no
+  spawn. Empty stdin/stdout/stderr/cwd inherit; named
+  capture files are created/truncated in the child before
+  exec and setup failure returns -1 without running the
+  child. `timeout_ms` 0 waits forever; positive kills the
+  child and returns -3; negative or over 3600000 is -1
+  with no spawn. Exit 0..255, -1 spawn/exec/setup/invalid,
+  -2 signalled, -3 timeout. Each path/arg at most 1023
+  bytes.
+- `ਫਲੱਸ਼ਕਰੋ()` (wrapper `ਫਲੱਸ਼ਕਰੋਮਿਆਰੀ`) flushes stdout:
+  0 ok, -1 failure. Hosted writes are unbuffered; the
+  installed driver buffers, so interactive tools (LSP)
+  flush after each reply.
 
 Evidence: `std_test.nirmal` exit 42 at -O0/-O2 in CI (path
 cases incl. negatives, args bounds, file write/read/append

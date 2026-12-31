@@ -182,3 +182,91 @@
     ਜੇ ਲੰਬਾਈ(arg3) == 0 && ਲੰਬਾਈ(arg4) > 0 { ਵਾਪਸ -1; }
     ਵਾਪਸ ਹੁਕਮਚਲਾਓ੪(path, arg1, arg2, arg3, arg4);
 }
+
+// ---- Directory / existence / capture (hosted hooks) ----
+// Create one directory; 0 when it exists as a directory
+// afterwards (created or already present), -1 on any
+// failure including a file at the path. Parents are not
+// created; callers loop over components for mkdir -p.
+ਜਨਤਕ ਕੰਮ ਫੋਲਡਰਬਣਾਓਮਿਆਰੀ(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(path) == 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਫੋਲਡਰਬਣਾਓ(path);
+}
+// 1 exists, 0 absent, -1 invalid or other error. Never
+// guesses: an empty path is -1, not absent.
+ਜਨਤਕ ਕੰਮ ਫਾਈਲਹੈਮਿਆਰੀ(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(path) == 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਫਾਈਲਹੈ(path);
+}
+// Bounded capture form (spelling PROPOSED): up to twelve
+// argv entries, no shell, no PATH search, boundaries
+// preserved. Empty stdin/stdout/stderr/cwd inherit;
+// named capture files are created or truncated before
+// the child starts and setup failure returns -1 without
+// running it. timeout_ms 0 waits forever, positive
+// kills the child and returns -3, negative or over
+// 3600000 is -1 with no spawn. Exit code 0..255, -1
+// spawn/exec/setup/invalid, -2 signalled, -3 timeout.
+// Each path/arg is at most 1023 bytes.
+ਜਨਤਕ ਕੰਮ ਹੁਕਮਫੜੋ੧੨ਮਿਆਰੀ(path: ਲਿਖਤ, arg1: ਲਿਖਤ,
+        arg2: ਲਿਖਤ, arg3: ਲਿਖਤ, arg4: ਲਿਖਤ, arg5: ਲਿਖਤ,
+        arg6: ਲਿਖਤ, arg7: ਲਿਖਤ, arg8: ਲਿਖਤ, arg9: ਲਿਖਤ,
+        arg10: ਲਿਖਤ, arg11: ਲਿਖਤ, arg12: ਲਿਖਤ,
+        stdin_file: ਲਿਖਤ, stdout_file: ਲਿਖਤ,
+        stderr_file: ਲਿਖਤ, cwd: ਲਿਖਤ,
+        timeout_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(path) == 0 || timeout_ms < 0
+        || timeout_ms > 3600000 { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg1) == 0 && (ਲੰਬਾਈ(arg2) > 0
+        || ਲੰਬਾਈ(arg3) > 0 || ਲੰਬਾਈ(arg4) > 0
+        || ਲੰਬਾਈ(arg5) > 0 || ਲੰਬਾਈ(arg6) > 0
+        || ਲੰਬਾਈ(arg7) > 0 || ਲੰਬਾਈ(arg8) > 0
+        || ਲੰਬਾਈ(arg9) > 0 || ਲੰਬਾਈ(arg10) > 0
+        || ਲੰਬਾਈ(arg11) > 0 || ਲੰਬਾਈ(arg12) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg2) == 0 && (ਲੰਬਾਈ(arg3) > 0
+        || ਲੰਬਾਈ(arg4) > 0 || ਲੰਬਾਈ(arg5) > 0
+        || ਲੰਬਾਈ(arg6) > 0 || ਲੰਬਾਈ(arg7) > 0
+        || ਲੰਬਾਈ(arg8) > 0 || ਲੰਬਾਈ(arg9) > 0
+        || ਲੰਬਾਈ(arg10) > 0 || ਲੰਬਾਈ(arg11) > 0
+        || ਲੰਬਾਈ(arg12) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg3) == 0 && (ਲੰਬਾਈ(arg4) > 0
+        || ਲੰਬਾਈ(arg5) > 0 || ਲੰਬਾਈ(arg6) > 0
+        || ਲੰਬਾਈ(arg7) > 0 || ਲੰਬਾਈ(arg8) > 0
+        || ਲੰਬਾਈ(arg9) > 0 || ਲੰਬਾਈ(arg10) > 0
+        || ਲੰਬਾਈ(arg11) > 0 || ਲੰਬਾਈ(arg12) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg4) == 0 && (ਲੰਬਾਈ(arg5) > 0
+        || ਲੰਬਾਈ(arg6) > 0 || ਲੰਬਾਈ(arg7) > 0
+        || ਲੰਬਾਈ(arg8) > 0 || ਲੰਬਾਈ(arg9) > 0
+        || ਲੰਬਾਈ(arg10) > 0 || ਲੰਬਾਈ(arg11) > 0
+        || ਲੰਬਾਈ(arg12) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg5) == 0 && (ਲੰਬਾਈ(arg6) > 0
+        || ਲੰਬਾਈ(arg7) > 0 || ਲੰਬਾਈ(arg8) > 0
+        || ਲੰਬਾਈ(arg9) > 0 || ਲੰਬਾਈ(arg10) > 0
+        || ਲੰਬਾਈ(arg11) > 0 || ਲੰਬਾਈ(arg12) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg6) == 0 && (ਲੰਬਾਈ(arg7) > 0
+        || ਲੰਬਾਈ(arg8) > 0 || ਲੰਬਾਈ(arg9) > 0
+        || ਲੰਬਾਈ(arg10) > 0 || ਲੰਬਾਈ(arg11) > 0
+        || ਲੰਬਾਈ(arg12) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg7) == 0 && (ਲੰਬਾਈ(arg8) > 0
+        || ਲੰਬਾਈ(arg9) > 0 || ਲੰਬਾਈ(arg10) > 0
+        || ਲੰਬਾਈ(arg11) > 0 || ਲੰਬਾਈ(arg12) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg8) == 0 && (ਲੰਬਾਈ(arg9) > 0
+        || ਲੰਬਾਈ(arg10) > 0 || ਲੰਬਾਈ(arg11) > 0
+        || ਲੰਬਾਈ(arg12) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg9) == 0 && (ਲੰਬਾਈ(arg10) > 0
+        || ਲੰਬਾਈ(arg11) > 0 || ਲੰਬਾਈ(arg12) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg10) == 0 && (ਲੰਬਾਈ(arg11) > 0
+        || ਲੰਬਾਈ(arg12) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg11) == 0 && ਲੰਬਾਈ(arg12) > 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਹੁਕਮਫੜੋ੧੨(path, arg1, arg2, arg3, arg4, arg5,
+        arg6, arg7, arg8, arg9, arg10, arg11, arg12,
+        stdin_file, stdout_file, stderr_file, cwd,
+        timeout_ms);
+}
+
+// Flush stdout; 0 ok, -1 failure. Hosted writes are
+// unbuffered, but the installed driver buffers, so
+// interactive tools (LSP) must flush after each reply.
+ਜਨਤਕ ਕੰਮ ਫਲੱਸ਼ਕਰੋਮਿਆਰੀ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਫਲੱਸ਼ਕਰੋ();
+}

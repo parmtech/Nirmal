@@ -4,16 +4,17 @@
 // First conversion slice of compiler/selfhost/pure-kit-ci.sh:
 // the gate *definition* (exact 56 library tests, 10 extra
 // sample/mobile/kernel tests, 67 differential corpus files,
-// 4 kit tools, forbidden toolchain words, rebuild scripts and
+// 4 kit tools, 39 DX cases, 23 DX host cases, forbidden
+// toolchain words, rebuild scripts and
 // the pinned seed manifest shape) lives in
 // pure-kit-gate-manifest.txt and is checked here, fail closed.
 // pure-kit-ci.sh cross-checks the manifest lists against the
 // tree and still owns process orchestration (poisoned PATH,
 // timeouts, environment, output capture) because hosted
-// Nirmal has no directory listing, no exec with captured
-// output / controlled environment / timeout, and at most
-// four exec arguments. No count may drift silently: changing
-// 56/10/67/4 requires changing this file, the manifest and
+// Nirmal has no directory listing. Process orchestration
+// stays in shell even though capture/timeout now exist.
+// No count may drift silently: changing
+// 56/10/67/4/39/23 requires changing this file, the manifest and
 // the shell gate together in review.
 //
 // Exit codes: 0 ok, 2 usage, 3 unreadable/empty input,
@@ -184,6 +185,7 @@
     ਬਦਲ forbidden = 0;
     ਬਦਲ scripts = 0;
     ਬਦਲ seedpath = 0;
+    ਬਦਲ dxtests = 0;
     ਬਦਲ prev_at = -1;
     ਬਦਲ prev_len = 0;
     ਬਦਲ at = 0;
@@ -214,6 +216,14 @@
         } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "tool_expected=") {
             ਰੱਖ v = ਅੰਕਮੁੱਲ(ਮੁੱਲ(line, "tool_expected="));
             ਜੇ stage != 0 || headers != 4 || v != 4 { ਵਾਪਸ 4; }
+            headers = headers + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "dx_expected=") {
+            ਰੱਖ v = ਅੰਕਮੁੱਲ(ਮੁੱਲ(line, "dx_expected="));
+            ਜੇ stage != 0 || headers != 5 || v != 39 { ਵਾਪਸ 4; }
+            headers = headers + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "dx_host_expected=") {
+            ਰੱਖ v = ਅੰਕਮੁੱਲ(ਮੁੱਲ(line, "dx_host_expected="));
+            ਜੇ stage != 0 || headers != 6 || v != 23 { ਵਾਪਸ 4; }
             headers = headers + 1;
         } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "library_test=") {
             ਜੇ stage > 1 { ਵਾਪਸ 5; }
@@ -306,15 +316,30 @@
                 ਵਾਪਸ 6;
             }
             seedpath = seedpath + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "dx_test=") {
+            ਜੇ stage > 8 { ਵਾਪਸ 6; }
+            ਜੇ stage < 8 { prev_at = -1; }
+            stage = 8;
+            ਰੱਖ path = ਮੁੱਲ(line, "dx_test=");
+            ਜੇ !ਸ਼ੁਰੂਹੈ(path, "tools/dx/") { ਵਾਪਸ 6; }
+            ਜੇ !ਅੰਤਹੈ(path, "_test.nirmal") { ਵਾਪਸ 6; }
+            ਜੇ !ਰਸਤਾਠੀਕ(path) { ਵਾਪਸ 6; }
+            ਜੇ prev_at >= 0 {
+                ਰੱਖ prev = ਟੁਕੜਾ(manifest, prev_at, prev_len);
+                ਜੇ !ਪਹਿਲਾਂ(prev, path) { ਵਾਪਸ 6; }
+            }
+            prev_at = end - ਲੰਬਾਈ(path);
+            prev_len = ਲੰਬਾਈ(path);
+            dxtests = dxtests + 1;
         } ਨਹੀਂਤਾਂ {
             ਵਾਪਸ 8;
         }
     }
-    ਜੇ headers != 5 { ਵਾਪਸ 4; }
+    ਜੇ headers != 7 { ਵਾਪਸ 4; }
     ਜੇ library != 56 { ਵਾਪਸ 5; }
     ਜੇ extra != 10 || corpus != 67 { ਵਾਪਸ 6; }
     ਜੇ tools != 4 || forbidden != 8 { ਵਾਪਸ 6; }
-    ਜੇ scripts != 4 || seedpath != 1 { ਵਾਪਸ 6; }
+    ਜੇ scripts != 4 || seedpath != 1 || dxtests != 2 { ਵਾਪਸ 6; }
     ਵਾਪਸ ਬੀਜਜਾਂਚ(seed);
 }
 
@@ -353,6 +378,6 @@
     ਜੇ result != 0 { ਵਾਪਸ result; }
     result = ਸਕ੍ਰਿਪਟਜਾਂਚ(ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/native-tool-ir.sh"));
     ਜੇ result != 0 { ਵਾਪਸ result; }
-    ਲਿਖੋ("PASS pure-kit gate manifest: library 56/56, extra 10, corpus 67, tools 4, seed pinned, rebuild scripts clean\n");
+    ਲਿਖੋ("PASS pure-kit gate manifest: library 56/56, extra 10, corpus 67, tools 4, dx 39, dx-host 23, seed pinned, rebuild scripts clean\n");
     ਵਾਪਸ 0;
 }
