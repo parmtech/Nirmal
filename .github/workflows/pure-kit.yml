@@ -245,6 +245,19 @@ jobs:
           path: ${{ runner.temp }}/mobile-check/Nirmal-Muse-unsigned.apk
           if-no-files-found: error
           retention-days: 1
+      - name: Verify diagnostics against the frozen 82-case reference
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          src=compiler/selfhost
+          for t in diagnostic_test diagnostic_cases; do
+            "$N" build "$src/$t.nirmal" "$src/diagnostic.nirmal" --single-core -o "results/$t"
+          done
+          rc=0
+          timeout 30 results/diagnostic_test || rc=$?
+          test "$rc" = 42
+          timeout 30 results/diagnostic_cases > results/diagnostic.out
+          echo "f3ad03f1cb89754c51f90642518ee1f13d3c4e623615d2a5c91d1c50d684039b  results/diagnostic.out" | sha256sum -c -
       - name: Record hashes
         if: always()
         run: |

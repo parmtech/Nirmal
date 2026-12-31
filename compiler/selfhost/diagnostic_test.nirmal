@@ -2,7 +2,7 @@
 // diagnostic_test: known answers from the Rust reference
 // (compiler/src/diagnostic.rs), incl. branch precedence.
 // Exit 42 only if exact. Full byte differential:
-// diagnostic_differential.py.
+// diagnostic_cases.nirmal.
 ਮੋਡੀਊਲ ਪਰਖ;
 ਵਰਤ ਨਿਦਾਨ;
 ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {

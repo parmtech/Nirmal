@@ -6,8 +6,8 @@
 // error/warning format. Conversion slice for stage0
 // retirement (docs/STAGE0-RETIREMENT.md gap 6): the pure
 // driver can render the same diagnostics as stage0 without
-// Rust. Nothing is deleted yet; stage0 stays the reference
-// until the driver is wired and the owner reviews.
+// Rust. The historical reference is pinned at 48bd34b.
+// The pure driver is not yet wired to this module.
 //
 // Parity notes (fail-closed bounds, all documented):
 // - Code/hint classification is the Rust branch order and
@@ -518,4 +518,3 @@
     ਲਿਖੋ(ਟੁਕੜਾ(blob, at, end - at));
     ਲਿਖੋ("'?)");
 }
-

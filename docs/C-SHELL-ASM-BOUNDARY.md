@@ -1,5 +1,9 @@
 # C / Shell / Assembly / Zig / linker-script boundary inventory
 
+> Historical snapshot only. PR #488 has since merged. The pure Android
+> sample and the separate mixed-language Muse payload are described in
+> mobile/android/native and mobile/android/payload respectively.
+
 Conversion D, base `main` `48bd34b155fcd55ecf35e5dcb024cb0195d27977`
 (verified via Parmtech GitHub Remote, 2026-12-31). Context: PR #488
 (open draft, delete old Rust/C/Python system), PR #493 (merged,

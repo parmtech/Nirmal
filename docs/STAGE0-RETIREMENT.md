@@ -82,7 +82,7 @@ the quirk.
    did-you-mean, byte-position parsing, line/akhar location,
    caret rendering and the exact error/warning format, proven
    byte-identical to the Rust reference on 82 differential cases
-   (`diagnostic_differential.py`) plus exit-42 known answers.
+   (`diagnostic_cases.nirmal against 48bd34b`) plus exit-42 known answers.
    Remaining: wire the pure driver to print through it (pure
    driver errors are still short English lines with exit 2) and
    main.rs rendering parity (NIR-BOOT-01).
