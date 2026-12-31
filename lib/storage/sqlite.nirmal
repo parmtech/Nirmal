@@ -537,7 +537,7 @@
             }
             ਰੱਖ payload = read_varint(base + ptr);
             ਜੇ payload < 0 || sq_state[9] == 0 { ਵਾਪਸ -1; }
-            ਰੱਖ at = ptr + sq_state[9];
+            ਬਦਲ at = ptr + sq_state[9];
             ਰੱਖ rowid = read_varint(base + at);
             ਜੇ rowid < 0 || sq_state[9] == 0 { ਵਾਪਸ -1; }
             at = at + sq_state[9];
