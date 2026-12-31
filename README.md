@@ -18,21 +18,20 @@
 }
 ```
 
-Nirmal is an experimental Gurmukhi-first compiler for x86-64 Linux. The Rust driver checks one or more source modules and emits LLVM IR. Clang generates native code. Running the result requires no AI service, compiler, interpreter or network access. Hosted executables use the Linux system toolchain. The [kernel experiment](kernel/README.md) runs the Nirmal physical frame allocator, timer callback and [round-robin scheduler](kernel/SCHEDULER.md). Two independent [Nirmal run queues](kernel/queues.nirmal) also distribute preempted tasks between two logical CPUs. A separate [user-mode test](kernel/USERSPACE.md) runs two copies of a Nirmal executable and prints Gurmukhi text through a kernel call. C and assembly handle CPU state, the boot interface and syscall transitions.
+Nirmal is an experimental Gurmukhi-first compiler for x86-64 Linux. The old Rust stage0 driver, C seed/shims and Python compiler tools were deleted by owner order (draft PR, owner merges); the compiler is the pure Nirmal kit (compiler/selfhost/*.nirmal + compiler/native/*.nirmal), rebuilt from an existing kit with compiler/selfhost/rebuild-native-driver.sh (shell staging only, no Rust/C/Clang). A seed kit binary is NOT in this repo: keep one before merging. Remaining non-Nirmal code and breakage are listed in the NIR-CODE-02 progress entry for this change. Running the result requires no AI service, compiler, interpreter or network access. Hosted executables use the Linux system toolchain. The [kernel experiment](kernel/README.md) runs the Nirmal physical frame allocator, timer callback and [round-robin scheduler](kernel/SCHEDULER.md). Two independent [Nirmal run queues](kernel/queues.nirmal) also distribute preempted tasks between two logical CPUs. A separate [user-mode test](kernel/USERSPACE.md) runs two copies of a Nirmal executable and prints Gurmukhi text through a kernel call. C and assembly handle CPU state, the boot interface and syscall transitions.
 
 New here? [Getting started](docs/GETTING-STARTED.md) walks the verified [examples/](examples/README.md), packages and editor setup.
 
 ## Run the example
 
-Use x86-64 Linux with Rust and Cargo (CI uses 1.88.0), Clang 18, the system C development tools and GNU binutils. From the repository root run the following in Bash.
+Use x86-64 Linux with an existing pure Nirmal kit. From the repository root run the following in Bash.
 
 ```sh
-export NIRMAL_CLANG=clang-18
-cargo build --manifest-path compiler/Cargo.toml --release --offline --locked
-N=compiler/target/release/nirmal
+sh compiler/selfhost/rebuild-native-driver.sh /path/to/existing-kit /tmp/nirmal-kit
+N=/tmp/nirmal-kit/nirmal-self
 source_file=compiler/tests/fixtures/sum42.nirmal
 "$N" check "$source_file"
-"$N" build "$source_file" --entry ਪਰਖ -O2 -o ./sum42
+"$N" build "$source_file" --entry ਪਰਖ -o ./sum42
 status=0
 ./sum42 || status=$?
 echo "$status"
