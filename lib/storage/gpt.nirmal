@@ -2,16 +2,16 @@
 // lib/storage GPT partition-table slice (NIR-OS-06 storage,
 // after protective-MBR detection in mbr.nirmal): bounded
 // single-instance buffer of one 512-byte header sector plus
-// up to 16 partition entries of 128 bytes (2560 bytes total),
+// up to 128 partition entries of 128 bytes (16896 bytes total),
 // allocation-free, no disk IO. A block driver (QEMU
 // virtio-blk/ATA later) fills the buffer; this file only
 // validates/decides. Rules fail closed, never a guessed
 // partition: bad "EFI PART" signature, revision other than
 // 1.0, header size outside 92..512, header or entries CRC-32
-// mismatch, my-LBA other than 1, entry count outside 1..16
+// mismatch, my-LBA other than 1, entry count outside 1..128
 // (this slice's bound; larger tables are refused explicitly,
-// not truncated), entry size other than 128, entries not
-// starting before the first usable LBA, a truncated buffer,
+// not truncated), entry size other than 128, insufficient
+// reserved space for either entry array, a truncated buffer,
 // overlapping entries, entries outside the usable range,
 // first > last, a dirty empty entry (zero type GUID with
 // nonzero LBAs), a duplicate unique partition GUID, or an
@@ -22,7 +22,7 @@
 // claim. Spellings PROPOSED.
 ਮੋਡੀਊਲ ਜੀਪੀਟੀ;
 
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਫਰ: [ਪੂਰਨ੩੨; 2560];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਫਰ: [ਪੂਰਨ੩੨; 16896];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਫਰਗਿਣਤੀਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
 
 ਕੰਮ ਚਾਰਬਾਈਟਲਓ(off: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
@@ -60,7 +60,7 @@
 ਜਨਤਕ ਕੰਮ ਬਫਰਸਾਫ਼() { ਬਫਰਗਿਣਤੀਸਟੋਰ[0] = 0; }
 ਜਨਤਕ ਕੰਮ ਬਫਰਲੰਬਾਈ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਬਫਰਗਿਣਤੀਸਟੋਰ[0]; }
 ਜਨਤਕ ਕੰਮ ਬਫਰਪਾਓ(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਜੇ ਬਫਰਗਿਣਤੀਸਟੋਰ[0] >= 2560 || b < 0 || b > 255 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਬਫਰਗਿਣਤੀਸਟੋਰ[0] >= 16896 || b < 0 || b > 255 { ਵਾਪਸ ਝੂਠ; }
     ਬਫਰ[ਬਫਰਗਿਣਤੀਸਟੋਰ[0]] = b;
     ਬਫਰਗਿਣਤੀਸਟੋਰ[0] = ਬਫਰਗਿਣਤੀਸਟੋਰ[0] + 1;
     ਵਾਪਸ ਸੱਚ;
@@ -76,7 +76,7 @@
 }
 // CRC-32 (IEEE) of a buffer range, or -1 for an invalid range.
 ਜਨਤਕ ਕੰਮ ਸੀਆਰਸੀ੩੨(start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
-    ਜੇ start < 0 || len < 0 || start + len > ਬਫਰਗਿਣਤੀਸਟੋਰ[0] { ਵਾਪਸ -1; }
+    ਜੇ start < 0 || start > ਬਫਰਗਿਣਤੀਸਟੋਰ[0] || len < 0 || len > ਬਫਰਗਿਣਤੀਸਟੋਰ[0] - start { ਵਾਪਸ -1; }
     ਵਾਪਸ ਸੀਆਰਸੀਗਿਣੋ(start, len, ਝੂਠ);
 }
 ਜਨਤਕ ਕੰਮ ਸਿਰਵੈਧ() -> ਤਰਕ {
@@ -94,10 +94,12 @@
     ਰੱਖ last_usable: ਪੂਰਨ੬੪ = ਅੱਠਬਾਈਟਲਓ(48);
     ਰੱਖ entries_lba: ਪੂਰਨ੬੪ = ਅੱਠਬਾਈਟਲਓ(72);
     ਜੇ alt <= 1 || first_usable < 0 || last_usable < first_usable { ਵਾਪਸ ਝੂਠ; }
-    ਜੇ last_usable >= alt { ਵਾਪਸ ਝੂਠ; }
-    ਜੇ entries_lba < 2 || entries_lba >= first_usable { ਵਾਪਸ ਝੂਠ; }
+    // At 512 bytes per logical block, reserve at least 32 blocks
+    // for each array even when the declared entries use fewer.
+    ਜੇ alt - last_usable <= 32 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ entries_lba < 2 || first_usable - entries_lba < 32 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ count: ਪੂਰਨ੬੪ = ਚਾਰਬਾਈਟਲਓ(80);
-    ਜੇ count < 1 || count > 16 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ count < 1 || count > 128 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ ਚਾਰਬਾਈਟਲਓ(84) != 128 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ need = 512 + ਜਾਂਚਬਦਲੀ(count) * 128;
     ਜੇ ਬਫਰਗਿਣਤੀਸਟੋਰ[0] < need { ਵਾਪਸ ਝੂਠ; }
@@ -114,6 +116,9 @@
 }
 ਜਨਤਕ ਕੰਮ ਭਾਗਖਾਲੀ(i: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ !ਆਈਡੀਠੀਕ(i) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਕਿਸਮਖਾਲੀ(i);
+}
+ਕੰਮ ਕਿਸਮਖਾਲੀ(i: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ k = 0;
     ਜਦਤੱਕ k < 16 {
         ਜੇ ਬਫਰ[ਐਂਟਰੀ(i) + k] != 0 { ਵਾਪਸ ਝੂਠ; }
@@ -126,16 +131,17 @@
     ਵਾਪਸ ਬਫਰ[ਐਂਟਰੀ(i) + k];
 }
 ਜਨਤਕ ਕੰਮ ਭਾਗਸ਼ੁਰੂ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
-    ਜੇ !ਆਈਡੀਠੀਕ(i) || ਭਾਗਖਾਲੀ(i) { ਵਾਪਸ -1; }
+    ਜੇ !ਆਈਡੀਠੀਕ(i) || ਕਿਸਮਖਾਲੀ(i) { ਵਾਪਸ -1; }
     ਵਾਪਸ ਅੱਠਬਾਈਟਲਓ(ਐਂਟਰੀ(i) + 32);
 }
 ਜਨਤਕ ਕੰਮ ਭਾਗਅੰਤ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
-    ਜੇ !ਆਈਡੀਠੀਕ(i) || ਭਾਗਖਾਲੀ(i) { ਵਾਪਸ -1; }
+    ਜੇ !ਆਈਡੀਠੀਕ(i) || ਕਿਸਮਖਾਲੀ(i) { ਵਾਪਸ -1; }
     ਵਾਪਸ ਅੱਠਬਾਈਟਲਓ(ਐਂਟਰੀ(i) + 40);
 }
 ਜਨਤਕ ਕੰਮ ਭਾਗਸੈਕਟਰ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
-    ਰੱਖ first: ਪੂਰਨ੬੪ = ਭਾਗਸ਼ੁਰੂ(i);
-    ਰੱਖ last: ਪੂਰਨ੬੪ = ਭਾਗਅੰਤ(i);
+    ਜੇ !ਆਈਡੀਠੀਕ(i) || ਕਿਸਮਖਾਲੀ(i) { ਵਾਪਸ -1; }
+    ਰੱਖ first: ਪੂਰਨ੬੪ = ਅੱਠਬਾਈਟਲਓ(ਐਂਟਰੀ(i) + 32);
+    ਰੱਖ last: ਪੂਰਨ੬੪ = ਅੱਠਬਾਈਟਲਓ(ਐਂਟਰੀ(i) + 40);
     ਜੇ first < 0 || last < first { ਵਾਪਸ -1; }
     ਵਾਪਸ last - first + 1;
 }
@@ -152,23 +158,24 @@
     ਜੇ ਅੱਠਬਾਈਟਲਓ(32) != disk_sectors - 1 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ first_usable: ਪੂਰਨ੬੪ = ਅੱਠਬਾਈਟਲਓ(40);
     ਰੱਖ last_usable: ਪੂਰਨ੬੪ = ਅੱਠਬਾਈਟਲਓ(48);
-    ਰੱਖ count = ਐਂਟਰੀਗਿਣਤੀ();
+    // The header and entry CRCs have already been verified above.
+    ਰੱਖ count: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(ਚਾਰਬਾਈਟਲਓ(80));
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < count {
-        ਜੇ ਭਾਗਖਾਲੀ(i) {
+        ਜੇ ਕਿਸਮਖਾਲੀ(i) {
             ਜੇ ਅੱਠਬਾਈਟਲਓ(ਐਂਟਰੀ(i) + 32) != 0 { ਵਾਪਸ ਝੂਠ; }
             ਜੇ ਅੱਠਬਾਈਟਲਓ(ਐਂਟਰੀ(i) + 40) != 0 { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ {
-            ਰੱਖ first: ਪੂਰਨ੬੪ = ਭਾਗਸ਼ੁਰੂ(i);
-            ਰੱਖ last: ਪੂਰਨ੬੪ = ਭਾਗਅੰਤ(i);
+            ਰੱਖ first: ਪੂਰਨ੬੪ = ਅੱਠਬਾਈਟਲਓ(ਐਂਟਰੀ(i) + 32);
+            ਰੱਖ last: ਪੂਰਨ੬੪ = ਅੱਠਬਾਈਟਲਓ(ਐਂਟਰੀ(i) + 40);
             ਜੇ first < first_usable || last > last_usable || last < first {
                 ਵਾਪਸ ਝੂਠ;
             }
             ਬਦਲ j = i + 1;
             ਜਦਤੱਕ j < count {
-                ਜੇ !ਭਾਗਖਾਲੀ(j) {
-                    ਰੱਖ f2: ਪੂਰਨ੬੪ = ਭਾਗਸ਼ੁਰੂ(j);
-                    ਰੱਖ l2: ਪੂਰਨ੬੪ = ਭਾਗਅੰਤ(j);
+                ਜੇ !ਕਿਸਮਖਾਲੀ(j) {
+                    ਰੱਖ f2: ਪੂਰਨ੬੪ = ਅੱਠਬਾਈਟਲਓ(ਐਂਟਰੀ(j) + 32);
+                    ਰੱਖ l2: ਪੂਰਨ੬੪ = ਅੱਠਬਾਈਟਲਓ(ਐਂਟਰੀ(j) + 40);
                     ਜੇ first <= l2 && f2 <= last { ਵਾਪਸ ਝੂਠ; }
                     ਜੇ ਇਕੋਜਿਹਾਗਾਈਡ(i, j) { ਵਾਪਸ ਝੂਠ; }
                 }
