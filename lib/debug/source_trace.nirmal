@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/debug source-trace slice (NIR-TOOL-05 foundation:
+// debugging/profiling; dependencies NIR-CODE-03/TOOL-03 are
+// PARTIAL, so this is a foundation slice, not the milestone,
+// and no breakpoint/profiler claim is made). Bounded 32-frame
+// stack with exact UTF-8 file bytes (Punjabi filenames kept),
+// 1-based line/column validation, overflow counted never
+// overwritten. Plus UTF-8 byte offset <-> UTF-16 column
+// conversion for LSP positions (NIR-TOOL-02): BMP code points
+// count 1 unit, astral count 2, offsets inside a code point
+// and columns splitting a surrogate pair are rejected, never
+// guessed. Plain cells: serialize calls. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਸਰੋਤਟਰੇਸ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਰੇਸਫਾਈਲ: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਰੇਸਫਾਈਲਲੰਬਾਈਸਟੋਰ: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਰੇਸਲਾਈਨਸਟੋਰ: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਰੇਸਕਾਲਮਸਟੋਰ: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਰੇਸਫੰਕਸ਼ਨਸਟੋਰ: [ਪੂਰਨ੩੨; 32];
+// [0] frame count, [1] dropped pushes.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਰੇਸਗਿਣਤੀਸਟੋਰ: [ਪੂਰਨ੩੨; 2];
+
+ਜਨਤਕ ਕੰਮ ਟਰੇਸਸਾਫ਼() {
+    ਟਰੇਸਗਿਣਤੀਸਟੋਰ[0] = 0;
+    ਟਰੇਸਗਿਣਤੀਸਟੋਰ[1] = 0;
+}
+ਜਨਤਕ ਕੰਮ ਟਰੇਸਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਟਰੇਸਗਿਣਤੀਸਟੋਰ[0]; }
+ਜਨਤਕ ਕੰਮ ਟਰੇਸਡਿੱਗੇ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਟਰੇਸਗਿਣਤੀਸਟੋਰ[1]; }
+ਜਨਤਕ ਕੰਮ ਟਰੇਸਪਾਓ(file: ਲਿਖਤ, line: ਪੂਰਨ੩੨, col: ਪੂਰਨ੩੨, fn: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(file);
+    ਜੇ n < 1 || n > 64 || line < 1 || col < 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਟਰੇਸਗਿਣਤੀਸਟੋਰ[0] >= 32 {
+        ਟਰੇਸਗਿਣਤੀਸਟੋਰ[1] = ਟਰੇਸਗਿਣਤੀਸਟੋਰ[1] + 1;
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ idx = ਟਰੇਸਗਿਣਤੀਸਟੋਰ[0];
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਟਰੇਸਫਾਈਲ[idx * 64 + i] = ਬਾਈਟ(file, i);
+        i = i + 1;
+    }
+    ਟਰੇਸਫਾਈਲਲੰਬਾਈਸਟੋਰ[idx] = n;
+    ਟਰੇਸਲਾਈਨਸਟੋਰ[idx] = line;
+    ਟਰੇਸਕਾਲਮਸਟੋਰ[idx] = col;
+    ਟਰੇਸਫੰਕਸ਼ਨਸਟੋਰ[idx] = fn;
+    ਟਰੇਸਗਿਣਤੀਸਟੋਰ[0] = idx + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਟਰੇਸਕੱਢੋ() -> ਤਰਕ {
+    ਜੇ ਟਰੇਸਗਿਣਤੀਸਟੋਰ[0] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਟਰੇਸਗਿਣਤੀਸਟੋਰ[0] = ਟਰੇਸਗਿਣਤੀਸਟੋਰ[0] - 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਟਰੇਸਵੈਧ(idx: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ idx >= 0 && idx < ਟਰੇਸਗਿਣਤੀਸਟੋਰ[0];
+}
+ਜਨਤਕ ਕੰਮ ਟਰੇਸਲਾਈਨ(idx: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਟਰੇਸਵੈਧ(idx) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਟਰੇਸਲਾਈਨਸਟੋਰ[idx];
+}
+ਜਨਤਕ ਕੰਮ ਟਰੇਸਕਾਲਮ(idx: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਟਰੇਸਵੈਧ(idx) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਟਰੇਸਕਾਲਮਸਟੋਰ[idx];
+}
+ਜਨਤਕ ਕੰਮ ਟਰੇਸਫੰਕਸ਼ਨ(idx: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਟਰੇਸਵੈਧ(idx) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਟਰੇਸਫੰਕਸ਼ਨਸਟੋਰ[idx];
+}
+ਜਨਤਕ ਕੰਮ ਟਰੇਸਫਾਈਲਲੰਬਾਈ(idx: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਟਰੇਸਵੈਧ(idx) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਟਰੇਸਫਾਈਲਲੰਬਾਈਸਟੋਰ[idx];
+}
+ਜਨਤਕ ਕੰਮ ਟਰੇਸਫਾਈਲਬਾਈਟ(idx: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਟਰੇਸਵੈਧ(idx) || i < 0 || i >= ਟਰੇਸਫਾਈਲਲੰਬਾਈਸਟੋਰ[idx] { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਟਰੇਸਫਾਈਲ[idx * 64 + i];
+}
+// UTF-8 sequence length at byte b, or -1 invalid lead byte.
+// Continuation bytes are checked by the caller loop.
+ਕੰਮ ਕ੍ਰਮਲੰਬਾਈ(b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ b < 128 { ਵਾਪਸ 1; }
+    ਜੇ b >= 194 && b <= 223 { ਵਾਪਸ 2; }
+    ਜੇ b >= 224 && b <= 239 { ਵਾਪਸ 3; }
+    ਜੇ b >= 240 && b <= 244 { ਵਾਪਸ 4; }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ ਜਾਰੀਠੀਕ(s: ਲਿਖਤ, pos: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ c = ਬਾਈਟ(s, pos + i);
+        ਜੇ c < 128 || c > 191 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// UTF-16 units for the code point starting at pos, or -1.
+ਕੰਮ ਇਕਾਈਆਂ(s: ਲਿਖਤ, pos: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ਕ੍ਰਮਲੰਬਾਈ(ਬਾਈਟ(s, pos));
+    ਜੇ n < 0 { ਵਾਪਸ -1; }
+    ਜੇ pos + n > ਲੰਬਾਈ(s) { ਵਾਪਸ -1; }
+    ਜੇ !ਜਾਰੀਠੀਕ(s, pos, n) { ਵਾਪਸ -1; }
+    ਜੇ n == 4 { ਵਾਪਸ 2; }
+    ਵਾਪਸ 1;
+}
+// Byte offset -> UTF-16 column. -1 if offset is negative,
+// past the end, inside a code point, or text is invalid UTF-8
+// before the offset.
+ਜਨਤਕ ਕੰਮ ਯੂਟੀਐਫ੧੬ਕਾਲਮ(s: ਲਿਖਤ, off: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ off < 0 || off > ਲੰਬਾਈ(s) { ਵਾਪਸ -1; }
+    ਬਦਲ pos = 0;
+    ਬਦਲ col = 0;
+    ਜਦਤੱਕ pos < off {
+        ਰੱਖ n = ਕ੍ਰਮਲੰਬਾਈ(ਬਾਈਟ(s, pos));
+        ਰੱਖ u = ਇਕਾਈਆਂ(s, pos);
+        ਜੇ n < 0 || u < 0 { ਵਾਪਸ -1; }
+        ਜੇ pos + n > off { ਵਾਪਸ -1; }
+        pos = pos + n;
+        col = col + u;
+    }
+    ਵਾਪਸ col;
+}
+// UTF-16 column -> byte offset. -1 if column is negative,
+// past the end, splits a surrogate pair, or text is invalid.
+ਜਨਤਕ ਕੰਮ ਯੂਟੀਐਫ੧੬ਬਾਈਟ(s: ਲਿਖਤ, col: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ col < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ pos = 0;
+    ਬਦਲ cur = 0;
+    ਜਦਤੱਕ pos < ਲੰਬਾਈ(s) {
+        ਜੇ cur == col { ਵਾਪਸ pos; }
+        ਰੱਖ n = ਕ੍ਰਮਲੰਬਾਈ(ਬਾਈਟ(s, pos));
+        ਰੱਖ u = ਇਕਾਈਆਂ(s, pos);
+        ਜੇ n < 0 || u < 0 { ਵਾਪਸ -1; }
+        ਜੇ cur + u > col { ਵਾਪਸ -1; }
+        pos = pos + n;
+        cur = cur + u;
+    }
+    ਜੇ cur == col { ਵਾਪਸ pos; }
+    ਵਾਪਸ -1;
+}
