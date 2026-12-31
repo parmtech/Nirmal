@@ -23,3 +23,21 @@ another worker's PR or push to main. The owner controls final review and
 integration. Only an explicit, task-specific delegation from the owner
 allows a delegate to merge that work after the applicable checks pass.
 Prior delegations never carry over to another session or worker.
+
+## AI authority when using the owner's account
+
+AI ਸਿਰਫ਼ ਮਾਲਕ ਵੱਲੋਂ ਸੌਂਪਿਆ ਕੰਮ ਕਰੇ। ਮਾਲਕ ਦੇ ਖਾਤੇ ਦੀ ਪਹੁੰਚ ਨੂੰ
+ਮਨਜ਼ੂਰੀ ਨਾ ਮੰਨੇ। ਬਲੂਪ੍ਰਿੰਟ ਜਾਂ ਮੀਲਪੱਥਰ ਬਦਲਣ ਤੋਂ ਪਹਿਲਾਂ ਮਾਲਕ ਦੀ
+ਸਪੱਸ਼ਟ ਮਨਜ਼ੂਰੀ ਲਵੇ। ਡਰਾਫਟ PR ਬਣਾ ਕੇ ਸਮੀਖਿਆ ਲਈ ਰੁਕੇ।
+
+- Work only within the owner's assigned scope. Report other findings as
+  suggestions and wait for approval before acting on them.
+- Even when signed in as the owner, never treat account access, a passing
+  check, silence or an earlier delegation as permission to expand scope.
+- Obtain explicit owner approval for the specific change before drafting
+  a blueprint amendment or changing milestones, dependencies, acceptance
+  criteria, review rules, repository settings or permissions. Preserve the
+  original blueprint and previous records. Log progress in new entries.
+- Permission to implement does not authorize approval, merge, release or
+  deployment. Stop at draft review unless the owner explicitly delegates
+  the specific subsequent action for this task.
