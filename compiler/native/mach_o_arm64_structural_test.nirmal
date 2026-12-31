@@ -492,12 +492,12 @@
     // Ad-hoc code signature: SuperBlob -> CodeDirectory.
     ਜੇ sig_off < 0 || sig_off % 16 != 0 { ਵਾਪਸ 30; }
     ਜੇ sig_off + sig_size != size { ਵਾਪਸ 31; }
-    ਜੇ chk_be32(sig_off) != 4208857280 { ਵਾਪਸ 32; }
+    ਜੇ chk_be32(sig_off) != 4208856256 { ਵਾਪਸ 32; }
     ਜੇ chk_small(chk_be32(sig_off + 4)) != sig_size { ਵਾਪਸ 33; }
     ਜੇ chk_be32(sig_off + 8) != 1 { ਵਾਪਸ 34; }
     ਜੇ chk_be32(sig_off + 12) != 0 { ਵਾਪਸ 35; }  // CSSLOT_CODEDIRECTORY
     ਰੱਖ cd = sig_off + chk_small(chk_be32(sig_off + 16));
-    ਜੇ chk_be32(cd) != 4208857090 { ਵਾਪਸ 36; }
+    ਜੇ chk_be32(cd) != 4208856066 { ਵਾਪਸ 36; }
     ਜੇ chk_be32(cd + 8) != 132096 { ਵਾਪਸ 37; }   // version 0x20400
     ਜੇ chk_be32(cd + 12) != 2 { ਵਾਪਸ 38; }       // CS_ADHOC
     ਰੱਖ hash_off = chk_small(chk_be32(cd + 16));
