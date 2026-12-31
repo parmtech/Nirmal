@@ -39,7 +39,8 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_rlen: [ਪੂਰਨ੩੨; 2048];
 // Current row columns: type 0 null, 1 int, 2 text.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ctype: [ਪੂਰਨ੩੨; 12];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_cint: [ਪੂਰਨ੬੪; 12];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_cint: [ਕੁਦਰਤੀ੬੪; 12];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_cint_signed: [ਪੂਰਨ੩੨; 12];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ctoff: [ਪੂਰਨ੩੨; 12];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ctlen: [ਪੂਰਨ੩੨; 12];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ctext: [ਪੂਰਨ੩੨; 4096];
@@ -94,10 +95,16 @@
     sq_state[5] = sq_state[5] + 1;
     ਵਾਪਸ ਸੱਚ;
 }
-ਜਨਤਕ ਕੰਮ col_int(v: ਪੂਰਨ੬੪) -> ਤਰਕ {
-    ਜੇ sq_state[4] < 0 || sq_state[5] >= 12 { ਵਾਪਸ ਝੂਠ; }
+ਜਨਤਕ ਕੰਮ col_int(v: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ sq_state[4] < 0 || sq_state[5] >= 12
+        || v == -2147483647 - 1 { ਵਾਪਸ ਝੂਠ; }
     sq_ctype[sq_state[5]] = 1;
-    sq_cint[sq_state[5]] = v;
+    sq_cint_signed[sq_state[5]] = v;
+    ਜੇ v >= 0 {
+        sq_cint[sq_state[5]] = ਜਾਂਚਬਦਲੀ(v);
+    } ਨਹੀਂਤਾਂ {
+        sq_cint[sq_state[5]] = 4294967296 - ਜਾਂਚਬਦਲੀ(-v);
+    }
     sq_state[5] = sq_state[5] + 1;
     ਵਾਪਸ ਸੱਚ;
 }
@@ -118,7 +125,7 @@
 }
 
 // Varint length / write into a pool (0 cells, 1 schema).
-ਕੰਮ varint_len(v: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+ਕੰਮ varint_len(v: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
     ਜੇ v < 128 { ਵਾਪਸ 1; }
     ਜੇ v < 16384 { ਵਾਪਸ 2; }
     ਜੇ v < 2097152 { ਵਾਪਸ 3; }
@@ -133,7 +140,7 @@
     ਜੇ pool == 0 { ਵਾਪਸ sq_cells[at]; }
     ਵਾਪਸ sq_schema[at];
 }
-ਕੰਮ put_varint(pool: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨, v: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+ਕੰਮ put_varint(pool: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨, v: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
     ਰੱਖ n = varint_len(v);
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < n {
@@ -148,7 +155,7 @@
 ਕੰਮ serial_type(c: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ sq_ctype[c] == 0 { ਵਾਪਸ 0; }
     ਜੇ sq_ctype[c] == 2 { ਵਾਪਸ 13 + 2 * sq_ctlen[c]; }
-    ਰੱਖ v = sq_cint[c];
+    ਰੱਖ v = sq_cint_signed[c];
     ਜੇ v >= -128 && v <= 127 { ਵਾਪਸ 1; }
     ਜੇ v >= -32768 && v <= 32767 { ਵਾਪਸ 2; }
     ਜੇ v >= -2147483648 && v <= 2147483647 { ਵਾਪਸ 4; }
@@ -431,7 +438,7 @@
             sq_state[5] = sq_state[5] + 1;
             c = c + 1;
         }
-        ਜੇ !col_int(ਜਾਂਚਬਦਲੀ(sq_troot[t])) { ਵਾਪਸ -4; }
+        ਜੇ !col_int(sq_troot[t]) { ਵਾਪਸ -4; }
         sq_ctype[sq_state[5]] = 2;
         sq_ctoff[sq_state[5]] = sq_state[6];
         sq_ctlen[sq_state[5]] = sq_tsql_len[t];

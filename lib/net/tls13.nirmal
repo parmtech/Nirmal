@@ -36,15 +36,15 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hk_out: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hk_state: [ਪੂਰਨ੩੨; 2];
 // hk_state: 0 out_len 1 digest scratch flag
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ cc_state: [ਪੂਰਨ੬੪; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cc_state: [ਕੁਦਰਤੀ੬੪; 16];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ cc_block: [ਪੂਰਨ੩੨; 64];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_h: [ਪੂਰਨ੬੪; 5];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_r: [ਪੂਰਨ੬੪; 5];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_h: [ਕੁਦਰਤੀ੬੪; 5];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_r: [ਕੁਦਰਤੀ੬੪; 5];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_s: [ਪੂਰਨ੩੨; 16];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_buf: [ਪੂਰਨ੩੨; 16];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_state: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_scratch: [ਪੂਰਨ੩੨; 64];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_scratch64: [ਪੂਰਨ੬੪; 5];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_scratch64: [ਕੁਦਰਤੀ੬੪; 5];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hk_ctx: [ਪੂਰਨ੩੨; 64];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_ctype: [ਪੂਰਨ੩੨; 1];
 
@@ -95,7 +95,7 @@
 }
 
 // ---- ChaCha20 ----
-ਕੰਮ rotl(v: ਪੂਰਨ੬੪, c: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+ਕੰਮ rotl(v: ਕੁਦਰਤੀ੬੪, c: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
     ਵਾਪਸ ((v << c) | (v >> (32 - c))) & 4294967295;
 }
 ਕੰਮ qr(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) {
@@ -108,9 +108,9 @@
     cc_state[c] = (cc_state[c] + cc_state[d]) & 4294967295;
     cc_state[b] = rotl(cc_state[b] ^ cc_state[c], 7);
 }
-ਕੰਮ load32(buf: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+ਕੰਮ load32(buf: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
     // buf 0 = key, 1 = nonce.
-    ਬਦਲ v: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ v: ਕੁਦਰਤੀ੬੪ = 0;
     ਬਦਲ i = 3;
     ਜਦਤੱਕ i >= 0 {
         ਬਦਲ b = 0;
@@ -166,7 +166,7 @@
     }
     i = 0;
     ਜਦਤੱਕ i < 16 {
-        ਬਦਲ init: ਪੂਰਨ੬੪ = 0;
+        ਬਦਲ init: ਕੁਦਰਤੀ੬੪ = 0;
         ਬਦਲ j = 3;
         ਜਦਤੱਕ j >= 0 {
             init = (init << 8)
@@ -225,7 +225,7 @@
         ਰੱਖ bitpos = i * 26;
         ਰੱਖ byte_at = bitpos / 8;
         ਰੱਖ shift = bitpos % 8;
-        ਬਦਲ v: ਪੂਰਨ੬੪ = 0;
+        ਬਦਲ v: ਕੁਦਰਤੀ੬੪ = 0;
         ਬਦਲ j = 4;
         ਜਦਤੱਕ j >= 0 {
             ਬਦਲ b = 0;
@@ -246,7 +246,7 @@
         ਰੱਖ bitpos = i * 26;
         ਰੱਖ byte_at = bitpos / 8;
         ਰੱਖ shift = bitpos % 8;
-        ਬਦਲ v: ਪੂਰਨ੬੪ = 0;
+        ਬਦਲ v: ਕੁਦਰਤੀ੬੪ = 0;
         ਬਦਲ j = 4;
         ਜਦਤੱਕ j >= 0 {
             ਬਦਲ b = 0;
@@ -262,7 +262,7 @@
     // h = h * r mod 2^130-5.
     i = 0;
     ਜਦਤੱਕ i < 5 {
-        ਬਦਲ acc: ਪੂਰਨ੬੪ = 0;
+        ਬਦਲ acc: ਕੁਦਰਤੀ੬੪ = 0;
         ਬਦਲ j = 0;
         ਜਦਤੱਕ j < 5 {
             ਜੇ j <= i {
@@ -313,8 +313,8 @@
         tls_scratch64[i + 1] = tls_scratch64[i + 1] + carry;
         i = i + 1;
     }
-    tls_scratch64[4] = tls_scratch64[4] - 67108864;
-    ਜੇ tls_scratch64[4] >= 0 {
+    ਜੇ tls_scratch64[4] >= 67108864 {
+        tls_scratch64[4] = tls_scratch64[4] - 67108864;
         i = 0;
         ਜਦਤੱਕ i < 5 { poly_h[i] = tls_scratch64[i]; i = i + 1; }
     }
@@ -556,10 +556,10 @@
 // is data || content-type byte. Output record (header ||
 // ciphertext || tag) lands in tls_hello; returns its
 // length or negative.
-ਜਨਤਕ ਕੰਮ record_protect(seq: ਪੂਰਨ੬੪,
+ਜਨਤਕ ਕੰਮ record_protect(seq: ਕੁਦਰਤੀ੬੪,
         content_type: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ tls_state[3] != 32 || tls_state[4] != 12
-        || tls_state[1] + 1 > 4096 || seq < 0
+        || tls_state[1] + 1 > 4096
         || content_type < 20 || content_type > 23 {
         ਵਾਪਸ -1;
     }
@@ -621,8 +621,8 @@
 ਜਨਤਕ ਕੰਮ record_content_type() -> ਪੂਰਨ੩੨ {
     ਵਾਪਸ tls_ctype[0];
 }
-ਜਨਤਕ ਕੰਮ record_unprotect(seq: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
-    ਜੇ tls_state[1] < 5 + 17 || seq < 0 { ਵਾਪਸ -1; }
+ਜਨਤਕ ਕੰਮ record_unprotect(seq: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ tls_state[1] < 5 + 17 { ਵਾਪਸ -1; }
     ਜੇ tls_in[0] != 23 || tls_in[1] != 3 || tls_in[2] != 3 {
         ਵਾਪਸ -2;
     }

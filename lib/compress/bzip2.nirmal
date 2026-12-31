@@ -25,7 +25,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_state: [ਪੂਰਨ੩੨; 8];
 // state: 0 in_len 1 out_len 2 bit byte pos 3 bit count
 // 4 error flag 5 block_len 6 nalpha 7 ngroups
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_acc: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_acc: [ਕੁਦਰਤੀ੬੪; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_used: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_yy: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_sel: [ਪੂਰਨ੩੨; 1024];
@@ -49,7 +49,7 @@
     ਵਾਪਸ bz_out[i];
 }
 
-ਕੰਮ bits(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+ਕੰਮ bits(n: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
     ਜਦਤੱਕ bz_state[3] < n {
         ਜੇ bz_state[2] >= bz_state[0] {
             bz_state[4] = 1;
@@ -95,8 +95,8 @@
     ਵਾਪਸ -1;
 }
 
-ਕੰਮ block_crc(start: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
-    ਬਦਲ crc: ਪੂਰਨ੬੪ = 4294967295;
+ਕੰਮ block_crc(start: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ crc: ਕੁਦਰਤੀ੬੪ = 4294967295;
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < n {
         crc = crc ^ (ਜਾਂਚਬਦਲੀ(bz_out[start + i]) << 24);
@@ -128,7 +128,7 @@
     bz_state[2] = 4;
     bz_state[3] = 0;
     bz_acc[0] = 0;
-    ਬਦਲ combined: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ combined: ਕੁਦਰਤੀ੬੪ = 0;
     ਬਦਲ done = 0;
     ਜਦਤੱਕ done == 0 {
         ਰੱਖ magic = bits(48);
