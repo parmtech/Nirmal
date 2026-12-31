@@ -7,6 +7,13 @@ on:
       - 'compiler/native/windows-pe.nirmal'
       - 'compiler/native/windows_pe_image_test.nirmal'
       - 'compiler/selfhost/seed-manifest.txt'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-console.yml'
+      - 'compiler/native/windows-pe.nirmal'
+      - 'compiler/native/windows_pe_image_test.nirmal'
+      - 'compiler/selfhost/seed-manifest.txt'
   workflow_dispatch:
 
 permissions:
@@ -74,3 +81,4 @@ jobs:
           if ($code -ne 42 -or $console -cne 'Sat Sri Akal from Nirmal Windows PE') {
             throw 'Unexpected Windows PE console behavior'
           }
+          exit 0
