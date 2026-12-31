@@ -12,6 +12,7 @@
 ਬਾਹਰੀ ਕੰਮ file_pread(fd: ਪੂਰਨ੩੨, data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪, offset: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
 ਬਾਹਰੀ ਕੰਮ file_random(data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪, flags: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪;
 ਬਾਹਰੀ ਕੰਮ file_euid() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ file_getdents(fd: ਪੂਰਨ੩੨, data: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
 ਬਾਹਰੀ ਕੰਮ file_map(size: ਪੂਰਨ੬੪) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
 ਬਾਹਰੀ ਕੰਮ file_address(data: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੬੪;
 ਬਾਹਰੀ ਕੰਮ file_pointer(address: ਪੂਰਨ੬੪) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
@@ -26,6 +27,11 @@
 ਬਾਹਰੀ ਕੰਮ driver_reset_arguments();
 ਬਾਹਰੀ ਕੰਮ driver_launch(path: *ਬਦਲ ਕੁਦਰਤੀ੮, args: *ਬਦਲ ਕੁਦਰਤੀ੮,
                          environment: *ਬਦਲ ਕੁਦਰਤੀ੮, output: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ driver_launch2(path: *ਬਦਲ ਕੁਦਰਤੀ੮, args: *ਬਦਲ ਕੁਦਰਤੀ੮,
+                          environment: *ਬਦਲ ਕੁਦਰਤੀ੮, output: ਪੂਰਨ੩੨,
+                          input: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ driver_set_timeout(timeout: ਪੂਰਨ੩੨);
+ਬਾਹਰੀ ਕੰਮ driver_store_pointer(vector: *ਬਦਲ ਕੁਦਰਤੀ੮, index: ਪੂਰਨ੩੨, value: *ਬਦਲ ਕੁਦਰਤੀ੮);
 
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ work_address: [ਪੂਰਨ੬੪; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ driver_environment: [ਪੂਰਨ੬੪; 1];
@@ -66,7 +72,7 @@
 }
 ਕੰਮ stage_memory() -> ਤਰਕ {
     ਜੇ work_address[0] != 0 { ਵਾਪਸ ਸੱਚ; }
-    ਰੱਖ buffer = file_map(32768);
+    ਰੱਖ buffer = file_map(4194304);
     ਜੇ buffer == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ address = file_address(buffer);
     work_address[0] = address;
@@ -467,3 +473,499 @@
 }
 
 ਜਨਤਕ ਕੰਮ nh_native() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }
+
+// ---- ci host facilities: directory listing + exec capture ----
+// Policy lives in compiler.nirmal (ci/library-test/trap-test/
+// rebuild-test). These primitives only move bytes: two queued
+// paths, a queued data block, a recursive directory listing, a
+// bounded file read, byte comparison/copy, and one captured
+// subprocess run with controlled stdin, environment and timeout.
+// Workspace regions above 32768: path A 32768, path B 36864,
+// data queue 40960 (64 KiB), read buffer 106496 (1 MiB), listing
+// entries 1155072 (4096 slots of 512 bytes), getdents buffer
+// 3252224 (64 KiB), environment 3317760, temp paths 3321856.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_path_a_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_path_b_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_data_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_read_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_list_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_last_mode: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ ci_ready() -> ਤਰਕ { ਵਾਪਸ stage_memory(); }
+
+ਜਨਤਕ ਕੰਮ nh_path_begin() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ci_ready() { ਵਾਪਸ 1; }
+    ci_path_a_len[0] = 0;
+    raw_put(workspace(32768), 0, 0);
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ nh_path_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ at = ci_path_a_len[0];
+    ਜੇ byte <= 0 || byte > 255 || at >= 4095 { ਵਾਪਸ 1; }
+    raw_put(workspace(32768), at, byte);
+    raw_put(workspace(32768), at + 1, 0);
+    ci_path_a_len[0] = at + 1;
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ nh_path2_begin() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ci_ready() { ਵਾਪਸ 1; }
+    ci_path_b_len[0] = 0;
+    raw_put(workspace(36864), 0, 0);
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ nh_path2_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ at = ci_path_b_len[0];
+    ਜੇ byte <= 0 || byte > 255 || at >= 4095 { ਵਾਪਸ 1; }
+    raw_put(workspace(36864), at, byte);
+    raw_put(workspace(36864), at + 1, 0);
+    ci_path_b_len[0] = at + 1;
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ nh_data_begin() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ci_ready() { ਵਾਪਸ 1; }
+    ci_data_len[0] = 0;
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ nh_data_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ at = ci_data_len[0];
+    ਜੇ byte < 0 || byte > 255 || at >= 65536 { ਵਾਪਸ 1; }
+    raw_put(workspace(40960), at, byte);
+    ci_data_len[0] = at + 1;
+    ਵਾਪਸ 0;
+}
+
+// Kind of queued path A (following links): 0 missing, 1 regular
+// file, 2 directory, 3 anything else. Mode bits via nh_mode.
+ਜਨਤਕ ਕੰਮ nh_kind() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ci_ready() || ci_path_a_len[0] == 0 { ਵਾਪਸ 0; }
+    ਰੱਖ stat = workspace(8448);
+    ਜੇ file_statat(-100, workspace(32768), stat, 0) != 0 { ਵਾਪਸ 0; }
+    ਰੱਖ mode = word32(stat, 24);
+    ci_last_mode[0] = mode & 4095;
+    ਰੱਖ kind = mode & 61440;
+    ਜੇ kind == 32768 { ਵਾਪਸ 1; }
+    ਜੇ kind == 16384 { ਵਾਪਸ 2; }
+    ਵਾਪਸ 3;
+}
+ਜਨਤਕ ਕੰਮ nh_mode() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ci_last_mode[0]; }
+
+ਜਨਤਕ ਕੰਮ nh_mkdir() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ci_ready() || ci_path_a_len[0] == 0 { ਵਾਪਸ 1; }
+    ਜੇ file_mkdirat(-100, workspace(32768), 493) != 0 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ nh_unlink() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ci_ready() || ci_path_a_len[0] == 0 { ਵਾਪਸ 1; }
+    ਜੇ file_unlinkat(-100, workspace(32768), 0) != 0 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ nh_rmdir() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ci_ready() || ci_path_a_len[0] == 0 { ਵਾਪਸ 1; }
+    ਜੇ file_unlinkat(-100, workspace(32768), 512) != 0 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+
+// Write the queued data block to queued path A (create/truncate,
+// no link following). Mode is permission bits, e.g. 420 or 448.
+ਜਨਤਕ ਕੰਮ nh_write(mode: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ci_ready() || ci_path_a_len[0] == 0 { ਵਾਪਸ 1; }
+    ਰੱਖ fd = file_openat(-100, workspace(32768), 655937, mode);
+    ਜੇ fd < 0 { ਵਾਪਸ 1; }
+    ਰੱਖ ok = flush_data(fd, workspace(40960), ci_data_len[0]);
+    ਰੱਖ closed = file_close(fd);
+    ਜੇ !ok || closed != 0 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ ci_open_regular(path: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ fd = file_openat(-100, path, 657408, 0);
+    ਜੇ fd < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ stat = workspace(8448);
+    ਜੇ file_fstat(fd, stat) == 0 && (word32(stat, 24) & 61440) == 32768 {
+        ci_last_mode[0] = word32(stat, 24) & 4095;
+        ਵਾਪਸ fd;
+    }
+    ਰੱਖ closed = file_close(fd);
+    ਵਾਪਸ -1;
+}
+
+// Load queued path A (regular file, at most 1 MiB) for byte scans.
+ਜਨਤਕ ਕੰਮ nh_read() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ci_ready() || ci_path_a_len[0] == 0 { ਵਾਪਸ 1; }
+    ਰੱਖ fd = ci_open_regular(workspace(32768));
+    ਜੇ fd < 0 { ਵਾਪਸ 1; }
+    ਰੱਖ size = file_size(workspace(8448));
+    ਜੇ size < 0 || size > 1048576 {
+        ਰੱਖ closed = file_close(fd);
+        ਵਾਪਸ 1;
+    }
+    ਬਦਲ got_total = 0;
+    ਜਦਤੱਕ ਸੱਚ {
+        ਅਸੁਰੱਖਿਅਤ {
+            ਰੱਖ at = workspace(106496) + got_total;
+            ਰੱਖ room: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(1048576 - got_total);
+            ਬਦਲ got = file_read(fd, at, room);
+            ਜਦਤੱਕ got == -4 { got = file_read(fd, at, room); }
+            ਜੇ got < 0 {
+                ਰੱਖ closed = file_close(fd);
+                ਵਾਪਸ 1;
+            }
+            ਜੇ got == 0 {
+                ਰੱਖ closed = file_close(fd);
+                ci_read_len[0] = got_total;
+                ਵਾਪਸ 0;
+            }
+            got_total = got_total + ਜਾਂਚਬਦਲੀ(got);
+        }
+    }
+    ਵਾਪਸ 1;
+}
+ਜਨਤਕ ਕੰਮ nh_read_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ci_read_len[0]; }
+ਜਨਤਕ ਕੰਮ nh_read_byte(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 0 || at >= ci_read_len[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ raw_byte(workspace(106496), at);
+}
+
+// Byte-identical comparison of queued paths A and B, streamed.
+// 0 identical, 1 differ, 2 unreadable/not regular.
+ਜਨਤਕ ਕੰਮ nh_same_path() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ci_ready() { ਵਾਪਸ 2; }
+    ਰੱਖ a = ci_open_regular(workspace(32768));
+    ਜੇ a < 0 { ਵਾਪਸ 2; }
+    ਰੱਖ b = ci_open_regular(workspace(36864));
+    ਜੇ b < 0 {
+        ਰੱਖ closed_a = file_close(a);
+        ਵਾਪਸ 2;
+    }
+    ਬਦਲ result = 0;
+    ਜਦਤੱਕ ਸੱਚ {
+        ਬਦਲ got_a = file_read(a, workspace(9216), 8192);
+        ਜਦਤੱਕ got_a == -4 { got_a = file_read(a, workspace(9216), 8192); }
+        ਬਦਲ got_b = file_read(b, workspace(17408), 8192);
+        ਜਦਤੱਕ got_b == -4 { got_b = file_read(b, workspace(17408), 8192); }
+        ਜੇ got_a < 0 || got_b < 0 { result = 2; }
+        ਨਹੀਂਤਾਂ ਜੇ got_a != got_b { result = 1; }
+        ਜੇ result == 0 && got_a > 0 {
+            ਬਦਲ i = 0;
+            ਰੱਖ count: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(got_a);
+            ਜਦਤੱਕ i < count {
+                ਜੇ raw_byte(workspace(9216), i) != raw_byte(workspace(17408), i) {
+                    result = 1;
+                }
+                i = i + 1;
+            }
+        }
+        ਜੇ result != 0 || got_a == 0 {
+            ਰੱਖ closed_a = file_close(a);
+            ਰੱਖ closed_b = file_close(b);
+            ਵਾਪਸ result;
+        }
+    }
+    ਵਾਪਸ 2;
+}
+
+// Copy queued path A to queued path B, create-only. Executable
+// source (any exec bit) copies as 0755, otherwise 0644.
+ਜਨਤਕ ਕੰਮ nh_copy() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ci_ready() { ਵਾਪਸ 1; }
+    ਰੱਖ a = ci_open_regular(workspace(32768));
+    ਜੇ a < 0 { ਵਾਪਸ 1; }
+    ਬਦਲ permissions = 420;
+    ਜੇ (ci_last_mode[0] & 73) != 0 { permissions = 493; }
+    ਰੱਖ b = file_openat(-100, workspace(36864), 655553, permissions);
+    ਜੇ b < 0 {
+        ਰੱਖ closed_a = file_close(a);
+        ਵਾਪਸ 1;
+    }
+    ਬਦਲ ok = ਸੱਚ;
+    ਜਦਤੱਕ ok {
+        ਬਦਲ got = file_read(a, workspace(9216), 16384);
+        ਜਦਤੱਕ got == -4 { got = file_read(a, workspace(9216), 16384); }
+        ਜੇ got == 0 { ok = ਝੂਠ; }
+        ਨਹੀਂਤਾਂ ਜੇ got < 0 || got > 16384 {
+            ਰੱਖ closed_a = file_close(a);
+            ਰੱਖ closed_b = file_close(b);
+            ਵਾਪਸ 1;
+        } ਨਹੀਂਤਾਂ ਜੇ !flush_data(b, workspace(9216), ਜਾਂਚਬਦਲੀ(got)) {
+            ਰੱਖ closed_a = file_close(a);
+            ਰੱਖ closed_b = file_close(b);
+            ਵਾਪਸ 1;
+        }
+    }
+    ਰੱਖ closed_a = file_close(a);
+    ਰੱਖ closed_b = file_close(b);
+    ਜੇ closed_a != 0 || closed_b != 0 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ ci_entry(at: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮ {
+    ਵਾਪਸ workspace(1155072 + at * 512);
+}
+ਕੰਮ ci_entry_len(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ word32(ci_entry(at), 0);
+}
+
+// Append one listing entry: relative path bytes plus kind
+// (1 file, 2 directory, 3 other/link). Fail closed on caps.
+ਕੰਮ ci_list_append(rel: *ਬਦਲ ਕੁਦਰਤੀ੮, rel_len: ਪੂਰਨ੩੨,
+                   name: *ਬਦਲ ਕੁਦਰਤੀ੮, name_len: ਪੂਰਨ੩੨,
+                   kind: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ count = ci_list_count[0];
+    ਬਦਲ total = name_len;
+    ਜੇ rel_len > 0 { total = rel_len + 1 + name_len; }
+    ਜੇ count >= 4096 || total <= 0 || total > 500 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ entry = ci_entry(count);
+    ਬਦਲ at = 0;
+    ਜੇ rel_len > 0 {
+        ਜਦਤੱਕ at < rel_len {
+            raw_put(entry, 8 + at, raw_byte(rel, at));
+            at = at + 1;
+        }
+        raw_put(entry, 8 + at, 47);
+        at = at + 1;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < name_len {
+        raw_put(entry, 8 + at + i, raw_byte(name, i));
+        i = i + 1;
+    }
+    raw_put(entry, 8 + total, 0);
+    raw_put(entry, 0, total & 255);
+    raw_put(entry, 1, (total >> 8) & 255);
+    raw_put(entry, 2, 0);
+    raw_put(entry, 3, 0);
+    raw_put(entry, 4, kind);
+    raw_put(entry, 5, 0);
+    raw_put(entry, 6, 0);
+    raw_put(entry, 7, 0);
+    ci_list_count[0] = count + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// List children of one directory (rel empty for the root itself).
+// Root is queued path A; entries are paths relative to the root.
+ਕੰਮ ci_list_children(rel: *ਬਦਲ ਕੁਦਰਤੀ੮, rel_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ full = workspace(3321856);
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < ci_path_a_len[0] {
+        raw_put(full, at, raw_byte(workspace(32768), at));
+        at = at + 1;
+    }
+    ਜੇ rel_len > 0 {
+        raw_put(full, at, 47);
+        at = at + 1;
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < rel_len {
+            raw_put(full, at + i, raw_byte(rel, i));
+            i = i + 1;
+        }
+        at = at + rel_len;
+    }
+    ਜੇ at >= 4095 { ਵਾਪਸ ਝੂਠ; }
+    raw_put(full, at, 0);
+    ਰੱਖ fd = file_openat(-100, full, 720896, 0);
+    ਜੇ fd < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ ok = ਸੱਚ;
+    ਜਦਤੱਕ ok {
+        ਬਦਲ got = file_getdents(fd, workspace(3252224), 65536);
+        ਜਦਤੱਕ got == -4 { got = file_getdents(fd, workspace(3252224), 65536); }
+        ਜੇ got == 0 { ok = ਝੂਠ; }
+        ਨਹੀਂਤਾਂ ਜੇ got < 0 || got > 65536 {
+            ਰੱਖ closed = file_close(fd);
+            ਵਾਪਸ ਝੂਠ;
+        } ਨਹੀਂਤਾਂ {
+            ਬਦਲ offset = 0;
+            ਰੱਖ total: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(got);
+            ਜਦਤੱਕ offset < total {
+                ਰੱਖ record = workspace(3252224 + offset);
+                ਰੱਖ reclen = raw_byte(record, 16) | (raw_byte(record, 17) << 8);
+                ਜੇ reclen < 20 || offset + reclen > total {
+                    ਰੱਖ closed = file_close(fd);
+                    ਵਾਪਸ ਝੂਠ;
+                }
+                ਰੱਖ dtype = raw_byte(record, 18);
+                ਬਦਲ name_len = 0;
+                ਜਦਤੱਕ 19 + name_len < reclen &&
+                    raw_byte(record, 19 + name_len) != 0 {
+                    name_len = name_len + 1;
+                }
+                ਅਸੁਰੱਖਿਅਤ {
+                    ਰੱਖ name = record + 19;
+                    ਬਦਲ skip = ਝੂਠ;
+                    ਜੇ name_len == 1 && raw_byte(name, 0) == 46 { skip = ਸੱਚ; }
+                    ਜੇ name_len == 2 && raw_byte(name, 0) == 46 &&
+                        raw_byte(name, 1) == 46 { skip = ਸੱਚ; }
+                    ਜੇ name_len == 4 && raw_byte(name, 0) == 46 &&
+                        raw_byte(name, 1) == 103 && raw_byte(name, 2) == 105 &&
+                        raw_byte(name, 3) == 116 { skip = ਸੱਚ; }
+                    ਜੇ !skip {
+                        ਬਦਲ kind = 3;
+                        ਜੇ dtype == 4 { kind = 2; }
+                        ਨਹੀਂਤਾਂ ਜੇ dtype == 8 { kind = 1; }
+                        ਨਹੀਂਤਾਂ {
+                            // Unknown/link type: classify without
+                            // following, so links stay kind 3.
+                            ਰੱਖ child = workspace(3325952);
+                            ਬਦਲ cat = 0;
+                            ਜਦਤੱਕ cat < at {
+                                raw_put(child, cat, raw_byte(full, cat));
+                                cat = cat + 1;
+                            }
+                            raw_put(child, cat, 47);
+                            cat = cat + 1;
+                            ਬਦਲ ci = 0;
+                            ਜਦਤੱਕ ci < name_len {
+                                raw_put(child, cat + ci, raw_byte(name, ci));
+                                ci = ci + 1;
+                            }
+                            raw_put(child, cat + name_len, 0);
+                            ਜੇ file_statat(-100, child, workspace(8448), 256) == 0 {
+                                ਰੱਖ mode = word32(workspace(8448), 24) & 61440;
+                                ਜੇ mode == 32768 { kind = 1; }
+                                ਨਹੀਂਤਾਂ ਜੇ mode == 16384 { kind = 2; }
+                            }
+                        }
+                        ਜੇ !ci_list_append(rel, rel_len, name, name_len, kind) {
+                            ਰੱਖ closed = file_close(fd);
+                            ਵਾਪਸ ਝੂਠ;
+                        }
+                    }
+                }
+                offset = offset + reclen;
+            }
+        }
+    }
+    ਰੱਖ closed = file_close(fd);
+    ਵਾਪਸ closed == 0;
+}
+
+// Recursive listing of queued path A, breadth-first. Returns the
+// entry count, or -1 on any error (fail closed, no partial list
+// is trusted by policy).
+ਜਨਤਕ ਕੰਮ nh_list() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ci_ready() || ci_path_a_len[0] == 0 { ਵਾਪਸ -1; }
+    ci_list_count[0] = 0;
+    ਜੇ !ci_list_children(workspace(32768), 0) { ਵਾਪਸ -1; }
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < ci_list_count[0] {
+        ਜੇ raw_byte(ci_entry(at), 4) == 2 {
+            ਅਸੁਰੱਖਿਅਤ {
+                ਰੱਖ rel = ci_entry(at) + 8;
+                ਜੇ !ci_list_children(rel, ci_entry_len(at)) { ਵਾਪਸ -1; }
+            }
+        }
+        at = at + 1;
+    }
+    ਵਾਪਸ ci_list_count[0];
+}
+ਜਨਤਕ ਕੰਮ nh_list_count() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ci_list_count[0]; }
+ਜਨਤਕ ਕੰਮ nh_list_len(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 0 || at >= ci_list_count[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ ci_entry_len(at);
+}
+ਜਨਤਕ ਕੰਮ nh_list_type(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 0 || at >= ci_list_count[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ raw_byte(ci_entry(at), 4);
+}
+ਜਨਤਕ ਕੰਮ nh_list_byte(at: ਪੂਰਨ੩੨, index: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 0 || at >= ci_list_count[0] { ਵਾਪਸ -1; }
+    ਜੇ index < 0 || index >= ci_entry_len(at) { ਵਾਪਸ -1; }
+    ਵਾਪਸ raw_byte(ci_entry(at), 8 + index);
+}
+
+// One captured subprocess run. Arguments are queued with
+// nh_begin/nh_byte exactly like nh_run; stdout and stderr merge
+// into queued path A (create/truncate). stdin_mode 0 is
+// /dev/null, 1 is queued path B. env_mode 0 is PATH=/nonexistent
+// only (no toolchain lookup is possible), 1 adds
+// NIRMAL_STD_TEST, 2 inherits. Return encoding matches
+// driver_launch2: exit code, 256+signal, -1 spawn, -2 timeout.
+ਜਨਤਕ ਕੰਮ nh_exec(timeout: ਪੂਰਨ੩੨, env_mode: ਪੂਰਨ੩੨,
+                  stdin_mode: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ci_ready() || ci_path_a_len[0] == 0 { ਵਾਪਸ -1; }
+    ਰੱਖ argv = driver_arguments();
+    ਜੇ argv == ਖਾਲੀਪਤਾ { ਵਾਪਸ -1; }
+    ਰੱਖ capture = file_openat(-100, workspace(32768), 655937, 384);
+    ਜੇ capture < 0 {
+        driver_reset_arguments();
+        ਵਾਪਸ -1;
+    }
+    ਬਦਲ input = -1;
+    ਜੇ stdin_mode == 1 {
+        input = file_openat(-100, workspace(36864), 524288, 0);
+    } ਨਹੀਂਤਾਂ {
+        ਰੱਖ devnull = workspace(3321856);
+        ਜੇ !write_text(devnull, "/dev/null") {
+            ਰੱਖ closed = file_close(capture);
+            driver_reset_arguments();
+            ਵਾਪਸ -1;
+        }
+        input = file_openat(-100, devnull, 524288, 0);
+    }
+    ਜੇ input < 0 {
+        ਰੱਖ closed = file_close(capture);
+        driver_reset_arguments();
+        ਵਾਪਸ -1;
+    }
+    ਬਦਲ environment = workspace(3317760);
+    ਜੇ env_mode == 2 {
+        ਰੱਖ env_address = driver_environment[0];
+        environment = file_pointer(env_address);
+    } ਨਹੀਂਤਾਂ {
+        ਰੱਖ strings = workspace(3317792);
+        ਰੱਖ first = strings;
+        ਜੇ !write_text(first, "PATH=/nonexistent") {
+            ਰੱਖ closed = file_close(capture);
+            ਰੱਖ closed_in = file_close(input);
+            driver_reset_arguments();
+            ਵਾਪਸ -1;
+        }
+        driver_store_pointer(environment, 0, first);
+        ਜੇ env_mode == 1 {
+            ਅਸੁਰੱਖਿਅਤ {
+                ਰੱਖ second = strings + 32;
+                ਰੱਖ named = write_text(second, "NIRMAL_STD_TEST=");
+                // ਨਿਰਮਲ in UTF-8, byte for byte.
+                raw_put(second, 16, 224);
+                raw_put(second, 17, 168);
+                raw_put(second, 18, 168);
+                raw_put(second, 19, 224);
+                raw_put(second, 20, 168);
+                raw_put(second, 21, 191);
+                raw_put(second, 22, 224);
+                raw_put(second, 23, 168);
+                raw_put(second, 24, 176);
+                raw_put(second, 25, 224);
+                raw_put(second, 26, 168);
+                raw_put(second, 27, 174);
+                raw_put(second, 28, 224);
+                raw_put(second, 29, 168);
+                raw_put(second, 30, 178);
+                raw_put(second, 31, 0);
+                driver_store_pointer(environment, 1, second);
+                driver_store_pointer(environment, 2, ਖਾਲੀਪਤਾ);
+            }
+        } ਨਹੀਂਤਾਂ {
+            driver_store_pointer(environment, 1, ਖਾਲੀਪਤਾ);
+        }
+    }
+    ਰੱਖ address = file_address(argv);
+    ਰੱਖ program = file_argv_at(address, 0);
+    driver_set_timeout(timeout);
+    ਰੱਖ result = driver_launch2(program, argv, environment, capture,
+                                 input);
+    ਰੱਖ closed = file_close(capture);
+    ਰੱਖ closed_in = file_close(input);
+    driver_reset_arguments();
+    ਵਾਪਸ result;
+}
+
+// Copy queued path A to stdout (gate diagnostics from captures).
+ਜਨਤਕ ਕੰਮ nh_show_path() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ci_ready() || ci_path_a_len[0] == 0 { ਵਾਪਸ 1; }
+    ਰੱਖ fd = ci_open_regular(workspace(32768));
+    ਜੇ fd < 0 { ਵਾਪਸ 1; }
+    ਰੱਖ result = copy_output(fd, workspace(9216));
+    ਜੇ file_close(fd) != 0 { ਵਾਪਸ 1; }
+    ਵਾਪਸ result;
+}

@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: Apache-2.0
+// Formatter differential, converted from fmt_differential.py.
+// The stage0 oracle is gone; expected bytes below are the exact
+// outputs the Nirmal formatter produced for the same 43 synthetic
+// cases when the Python differential was retired, and every case
+// must also be idempotent. The empty case renders nothing here;
+// the driver rejects empty files with status 3 (checked in ci).
+// Build with compiler/selfhost/fmt.nirmal, exit 42 on pass.
+
+ਕੰਮ fdt_case(at: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ at == 0 { ਵਾਪਸ "ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\nਰੱਖ x=1+2;\nਵਾਪਸ x;\n}\n"; } // basic-spacing
+    ਜੇ at == 1 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਜੇ ਸੱਚ {\nਵਾਪਸ 1;\n} ਨਹੀਂਤਾਂ {\nਵਾਪਸ 0;\n}\n}\n"; } // indent-nested
+    ਜੇ at == 2 { ਵਾਪਸ "ਕੰਮ f(a: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {\nਰੱਖ x=a*-1;\nਰੱਖ y=!ਸੱਚ;\nਵਾਪਸ -x;\n}\n"; } // unary
+    ਜੇ at == 3 { ਵਾਪਸ "ਕੰਮ f(x: ਸੂਚੀ<ਸੂਚੀ<ਪੂਰਨ੩੨>>) -> ਪੂਰਨ੩੨ {\nਰੱਖ y: ਸੂਚੀ<ਪੂਰਨ੩੨>=x;\nਵਾਪਸ 0;\n}\n"; } // generic
+    ਜੇ at == 4 { ਵਾਪਸ "ਕੰਮ f(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {\nਵਾਪਸ a<b&&a>=b||a==b;\n}\n"; } // comparison
+    ਜੇ at == 5 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਰੱਖ x=g(1,2)+a[0]+s.ਖੇਤਰ;\nਵਾਪਸ x;\n}\n"; } // call-index-field
+    ਜੇ at == 6 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਜੇ (ਸੱਚ) {\nਵਾਪਸ 1;\n}\nਵਾਪਸ 0;\n}\n"; } // keyword-paren
+    ਜੇ at == 7 { ਵਾਪਸ "ਕੰਮ f() -> ਦਸ਼ਮਲਵ੬੪ {\nਰੱਖ x=1.5e-3;\nਵਾਪਸ x;\n}\n"; } // float-number
+    ਜੇ at == 8 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਰੱਖ x=0x1F_2;\nਵਾਪਸ x;\n}\n"; } // hex-number
+    ਜੇ at == 9 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਰੱਖ s=\"a+b  c\";\nਵਾਪਸ 0;\n}\n"; } // string-literal-preserved
+    ਜੇ at == 10 { ਵਾਪਸ "ਕੰਮ f() -> ਅੱਖਰ {\nਰੱਖ c='+';\nਵਾਪਸ c;\n}\n"; } // char-literal
+    ਜੇ at == 11 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ { // note x=1\nਵਾਪਸ 0; // tail\n}\n"; } // line-comment
+    ਜੇ at == 12 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਰੱਖ x=/*mid*/1;\nਵਾਪਸ x;\n}\n"; } // block-comment-inline
+    ਜੇ at == 13 { ਵਾਪਸ "/* head\n   interior { } not code\n*/\nਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਵਾਪਸ 0;\n}\n"; } // block-comment-multiline
+    ਜੇ at == 14 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਵਾਪਸ 0;\n}\n\n\n\n\nਕੰਮ g() -> ਪੂਰਨ੩੨ {\nਵਾਪਸ 1;\n}\n"; } // blank-collapse
+    ਜੇ at == 15 { ਵਾਪਸ "// leading\n\n\nਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਵਾਪਸ 0;\n}\n"; } // blank-next-to-comment
+    ਜੇ at == 16 { ਵਾਪਸ "\n\n\nਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਵਾਪਸ 0;\n}\n"; } // leading-blanks
+    ਜੇ at == 17 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\r\nਵਾਪਸ 0;\r\n}\r\n"; } // crlf
+    ਜੇ at == 18 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\rਵਾਪਸ 0;\r}\r"; } // cr-only
+    ਜੇ at == 19 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n\tਵਾਪਸ 0;\n}\n"; } // tabs-leading
+    ਜੇ at == 20 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {   \nਵਾਪਸ 0;\t \n}\n"; } // trailing-ws
+    ਜੇ at == 21 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਵਾਪਸ 0;\n}"; } // no-final-newline
+    ਜੇ at == 22 { ਵਾਪਸ ""; } // empty
+    ਜੇ at == 23 { ਵਾਪਸ "\n\n\n"; } // all-blank
+    ਜੇ at == 24 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਵਾਪਸ 0;\n"; } // unbalanced-fallback
+    ਜੇ at == 25 { ਵਾਪਸ "}\nਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਵਾਪਸ 0;\n}\n"; } // extra-close-fallback
+    ਜੇ at == 26 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\r\nਰੱਖ s=\"abc;\r\n}\r\n"; } // unterminated-string
+    ਜੇ at == 27 { ਵਾਪਸ "/* never ends\r\nਕੰਮ f() {}\r\n"; } // unterminated-comment
+    ਜੇ at == 28 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਰੱਖ x=1#2;\nਵਾਪਸ x;\n}\n"; } // unrecognized-char
+    ਜੇ at == 29 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਰੱਖ x=&ਬਦਲ y;\nਵਾਪਸ 0;\n}\n"; } // ref-mut
+    ਜੇ at == 30 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਰੱਖ x=ਮੋਡੀਊਲ::ਕੰਮ();\nਵਾਪਸ x;\n}\n"; } // qualified
+    ਜੇ at == 31 { ਵਾਪਸ "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨;4];\n"; } // array-type
+    ਜੇ at == 32 { ਵਾਪਸ "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {\nਮਿਲਾਨ x {\n0 => ਵਾਪਸ 1,\n_ => ਵਾਪਸ 0,\n}\n}\n"; } // match-arm-line
+    ਜੇ at == 33 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਰੱਖ x=੪੨;\nਵਾਪਸ x;\n}\n"; } // gurmukhi-digits
+    ਜੇ at == 34 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਰੱਖ x: ਸੂਚੀ<ਪੂਰਨ੩੨>=y;\nਵਾਪਸ 0;\n}\n"; } // binding-generic-assign
+    ਜੇ at == 35 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 1; ਰੱਖ y = 2; ਵਾਪਸ x; }\n"; } // split-statements
+    ਜੇ at == 36 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; } ਕੰਮ g() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\n"; } // split-after-close
+    ਜੇ at == 37 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਜੇ ਸੱਚ { ਵਾਪਸ 1; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0; }\n}\n"; } // no-split-else
+    ਜੇ at == 38 { ਵਾਪਸ "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨ }\n"; } // struct-items
+    ਜੇ at == 39 { ਵਾਪਸ "ਚੋਣ ਰੰਗ { ਲਾਲ, ਹਰਾ(ਪੂਰਨ੩੨), ਨੀਲਾ }\n"; } // enum-items
+    ਜੇ at == 40 { ਵਾਪਸ "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਮਿਲਾਨ x { 0 => ਵਾਪਸ 1, _ => ਵਾਪਸ 0 } }\n"; } // match-arms
+    ਜੇ at == 41 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਵਾਪਸ 0; /*c*/ }\n"; } // comment-before-close
+    ਜੇ at == 42 { ਵਾਪਸ "ਬਣਤਰ ਬਿੰਦੂ { x: ਪੂਰਨ੩੨, /*c*/ }\n"; } // struct-trailing-comment
+    ਵਾਪਸ "";
+}
+ਕੰਮ fdt_expected(at: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ at == 0 { ਵਾਪਸ "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ x = 1 + 2;\n    ਵਾਪਸ x;\n}\n"; } // basic-spacing
+    ਜੇ at == 1 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਜੇ ਸੱਚ {\n        ਵਾਪਸ 1;\n    } ਨਹੀਂਤਾਂ {\n        ਵਾਪਸ 0;\n    }\n}\n"; } // indent-nested
+    ਜੇ at == 2 { ਵਾਪਸ "ਕੰਮ f(a: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {\n    ਰੱਖ x = a * -1;\n    ਰੱਖ y = !ਸੱਚ;\n    ਵਾਪਸ -x;\n}\n"; } // unary
+    ਜੇ at == 3 { ਵਾਪਸ "ਕੰਮ f(x: ਸੂਚੀ<ਸੂਚੀ<ਪੂਰਨ੩੨>>) -> ਪੂਰਨ੩੨ {\n    ਰੱਖ y: ਸੂਚੀ<ਪੂਰਨ੩੨> = x;\n    ਵਾਪਸ 0;\n}\n"; } // generic
+    ਜੇ at == 4 { ਵਾਪਸ "ਕੰਮ f(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {\n    ਵਾਪਸ a < b && a >= b || a == b;\n}\n"; } // comparison
+    ਜੇ at == 5 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ x = g(1, 2) + a[0] + s.ਖੇਤਰ;\n    ਵਾਪਸ x;\n}\n"; } // call-index-field
+    ਜੇ at == 6 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਜੇ (ਸੱਚ) {\n        ਵਾਪਸ 1;\n    }\n    ਵਾਪਸ 0;\n}\n"; } // keyword-paren
+    ਜੇ at == 7 { ਵਾਪਸ "ਕੰਮ f() -> ਦਸ਼ਮਲਵ੬੪ {\n    ਰੱਖ x = 1.5e-3;\n    ਵਾਪਸ x;\n}\n"; } // float-number
+    ਜੇ at == 8 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ x = 0x1F_2;\n    ਵਾਪਸ x;\n}\n"; } // hex-number
+    ਜੇ at == 9 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ s = \"a+b  c\";\n    ਵਾਪਸ 0;\n}\n"; } // string-literal-preserved
+    ਜੇ at == 10 { ਵਾਪਸ "ਕੰਮ f() -> ਅੱਖਰ {\n    ਰੱਖ c = '+';\n    ਵਾਪਸ c;\n}\n"; } // char-literal
+    ਜੇ at == 11 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ { // note x=1\n    ਵਾਪਸ 0; // tail\n}\n"; } // line-comment
+    ਜੇ at == 12 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ x = /*mid*/ 1;\n    ਵਾਪਸ x;\n}\n"; } // block-comment-inline
+    ਜੇ at == 13 { ਵਾਪਸ "/* head\n   interior { } not code\n*/\nਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ 0;\n}\n"; } // block-comment-multiline
+    ਜੇ at == 14 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ 0;\n}\n\n\nਕੰਮ g() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ 1;\n}\n"; } // blank-collapse
+    ਜੇ at == 15 { ਵਾਪਸ "// leading\n\nਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ 0;\n}\n"; } // blank-next-to-comment
+    ਜੇ at == 16 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ 0;\n}\n"; } // leading-blanks
+    ਜੇ at == 17 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ 0;\n}\n"; } // crlf
+    ਜੇ at == 18 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ 0;\n}\n"; } // cr-only
+    ਜੇ at == 19 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ 0;\n}\n"; } // tabs-leading
+    ਜੇ at == 20 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ 0;\n}\n"; } // trailing-ws
+    ਜੇ at == 21 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ 0;\n}\n"; } // no-final-newline
+    ਜੇ at == 22 { ਵਾਪਸ ""; } // empty
+    ਜੇ at == 23 { ਵਾਪਸ "\n"; } // all-blank
+    ਜੇ at == 24 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਵਾਪਸ 0;\n"; } // unbalanced-fallback
+    ਜੇ at == 25 { ਵਾਪਸ "}\nਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਵਾਪਸ 0;\n}\n"; } // extra-close-fallback
+    ਜੇ at == 26 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਰੱਖ s=\"abc;\n}\n"; } // unterminated-string
+    ਜੇ at == 27 { ਵਾਪਸ "/* never ends\nਕੰਮ f() {}\n"; } // unterminated-comment
+    ਜੇ at == 28 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\nਰੱਖ x=1#2;\nਵਾਪਸ x;\n}\n"; } // unrecognized-char
+    ਜੇ at == 29 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ x = &ਬਦਲ y;\n    ਵਾਪਸ 0;\n}\n"; } // ref-mut
+    ਜੇ at == 30 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ x = ਮੋਡੀਊਲ::ਕੰਮ ();\n    ਵਾਪਸ x;\n}\n"; } // qualified
+    ਜੇ at == 31 { ਵਾਪਸ "ਅਸੁਰੱਖਿਅਤ ਬਦਲ a: [ਪੂਰਨ੩੨; 4];\n"; } // array-type
+    ਜੇ at == 32 { ਵਾਪਸ "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {\n    ਮਿਲਾਨ x {\n        0 => ਵਾਪਸ 1,\n        _ => ਵਾਪਸ 0,\n    }\n}\n"; } // match-arm-line
+    ਜੇ at == 33 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ x = ੪੨;\n    ਵਾਪਸ x;\n}\n"; } // gurmukhi-digits
+    ਜੇ at == 34 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ x: ਸੂਚੀ<ਪੂਰਨ੩੨> = y;\n    ਵਾਪਸ 0;\n}\n"; } // binding-generic-assign
+    ਜੇ at == 35 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 1;\n    ਰੱਖ y = 2;\n    ਵਾਪਸ x;\n}\n"; } // split-statements
+    ਜੇ at == 36 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0;\n}\nਕੰਮ g() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1;\n}\n"; } // split-after-close
+    ਜੇ at == 37 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਜੇ ਸੱਚ { ਵਾਪਸ 1;\n    } ਨਹੀਂਤਾਂ { ਵਾਪਸ 0;\n    }\n}\n"; } // no-split-else
+    ਜੇ at == 38 { ਵਾਪਸ "ਬਣਤਰ ਬਿੰਦੂ {\n    x: ਪੂਰਨ੩੨,\n    y: ਪੂਰਨ੩੨\n}\n"; } // struct-items
+    ਜੇ at == 39 { ਵਾਪਸ "ਚੋਣ ਰੰਗ {\n    ਲਾਲ,\n    ਹਰਾ(ਪੂਰਨ੩੨),\n    ਨੀਲਾ\n}\n"; } // enum-items
+    ਜੇ at == 40 { ਵਾਪਸ "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਮਿਲਾਨ x { 0 => ਵਾਪਸ 1, _ => ਵਾਪਸ 0 } }\n"; } // match-arms
+    ਜੇ at == 41 { ਵਾਪਸ "ਕੰਮ f() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ 0; /*c*/\n}\n"; } // comment-before-close
+    ਜੇ at == 42 { ਵਾਪਸ "ਬਣਤਰ ਬਿੰਦੂ {\n    x: ਪੂਰਨ੩੨, /*c*/\n}\n"; } // struct-trailing-comment
+    ਵਾਪਸ "";
+}
+
+ਕੰਮ fdt_render_matches(source: ਲਿਖਤ, expected: ਲਿਖਤ) -> ਤਰਕ {
+    fmt_check[0] = 2;
+    fmt_cap_count[0] = 0;
+    fmt_offset[0] = 0;
+    ਰੱਖ status = fmt_render_input(source);
+    ਜੇ status != 0 || fmt_offset[0] < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ at = 0;
+    ਬਦਲ part = 0;
+    ਜਦਤੱਕ part < fmt_cap_count[0] {
+        ਰੱਖ kind = fmt_cap_kind[part];
+        ਰੱਖ len = fmt_cap_len[part];
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < len {
+            ਬਦਲ byte = 0;
+            ਜੇ kind == 0 {
+                byte = ਬਾਈਟ(source, fmt_cap_start[part] + i);
+            } ਨਹੀਂਤਾਂ ਜੇ kind == 1 || kind == 2 {
+                byte = 32;
+            } ਨਹੀਂਤਾਂ {
+                byte = 10;
+            }
+            ਜੇ at >= ਲੰਬਾਈ(expected) || ਬਾਈਟ(expected, at) != byte {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            at = at + 1;
+            i = i + 1;
+        }
+        part = part + 1;
+    }
+    ਵਾਪਸ at == ਲੰਬਾਈ(expected);
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < 43 {
+        ਰੱਖ source = fdt_case(at);
+        ਰੱਖ expected = fdt_expected(at);
+        ਜੇ !fdt_render_matches(source, expected) { ਵਾਪਸ 10 + at; }
+        ਜੇ ਲੰਬਾਈ(expected) > 0 &&
+            !fdt_render_matches(expected, expected) {
+            ਵਾਪਸ 100 + at;
+        }
+        at = at + 1;
+    }
+    ਵਾਪਸ 42;
+}
+

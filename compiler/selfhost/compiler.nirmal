@@ -13,6 +13,30 @@
 ਬਾਹਰੀ ਕੰਮ nh_native() -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_publish_dir() -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ nh_same(first: ਪੂਰਨ੩੨, second: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_path_begin() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_path_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_path2_begin() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_path2_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_data_begin() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_data_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_kind() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_mode() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_mkdir() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_unlink() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_rmdir() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_write(mode: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_read() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_read_len() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_read_byte(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_same_path() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_copy() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_list() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_list_count() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_list_len(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_list_type(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_list_byte(at: ਪੂਰਨ੩੨, index: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_exec(timeout: ਪੂਰਨ੩੨, env_mode: ਪੂਰਨ੩੨, stdin_mode: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_show_path() -> ਪੂਰਨ੩੨;
 
 ਕੰਮ ਦਲੀਲਪਾਓ(s: ਲਿਖਤ) -> ਤਰਕ {
     ਜੇ ਲੰਬਾਈ(s) == 0 || nh_begin() != 0 { ਵਾਪਸ ਝੂਠ; }
@@ -61,6 +85,10 @@
     ਲਿਖੋ("emit-obj/build require -o. Check has no output.\n");
     ਲਿਖੋ("build also accepts repeated --link-object FILE.o; explicit object paths only.\n");
     ਲਿਖੋ("rebuild|bootstrap SEED_KIT_DIR COMPILER_DIR OUT_DIR rebuilds the native kit without shell/clang; OUT_DIR must not exist. bootstrap also verifies the emitter IR fixed point.\n");
+    ਲਿਖੋ("ci SEED_KIT_DIR OUT_DIR runs the pure-kit gate from the repository root: manifest/tree cross-check, bootstrap fixed point into OUT_DIR/gen2, library 63/63, seed differential, formatter checks. OUT_DIR must not exist.\n");
+    ਲਿਖੋ("library-test KIT_DIR builds and runs every manifest library+extra test from the repository root; exit 42 per test.\n");
+    ਲਿਖੋ("trap-test KIT_DIR runs the security trap proofs from the repository root.\n");
+    ਲਿਖੋ("rebuild-test SEED_KIT_DIR COMPILER_DIR WORK_DIR verifies rebuild/bootstrap equivalence; WORK_DIR must not exist.\n");
     ਜੇ nh_native() == 0 { ਲਿਖੋ("Float flags: --fma-contract --float-reassoc. Experimental checked leaf lowering: --compact-x86.\n"); }
 }
 ਕੰਮ ਏਲਫ(slot: ਪੂਰਨ੩੨, object: ਤਰਕ) -> ਤਰਕ {
@@ -139,6 +167,10 @@
     ਜੇ action == "link" { ਵਾਪਸ ਜੋੜੋਵਸਤੂਆਂ(); }
     ਜੇ action == "rebuild" { ਵਾਪਸ ਮੁੜਬਣਾਉਣਾਚਾਲਕ(ਝੂਠ); }
     ਜੇ action == "bootstrap" { ਵਾਪਸ ਮੁੜਬਣਾਉਣਾਚਾਲਕ(ਸੱਚ); }
+    ਜੇ action == "ci" { ਵਾਪਸ ci_command(); }
+    ਜੇ action == "library-test" { ਵਾਪਸ library_test_command(); }
+    ਜੇ action == "trap-test" { ਵਾਪਸ trap_test_command(); }
+    ਜੇ action == "rebuild-test" { ਵਾਪਸ rebuild_test_command(); }
     ਜੇ action != "check" && action != "emit-ir" && action != "emit-obj" && action != "build" { ਵਾਪਸ 2; }
     ਜੇ ਸਾਥੀ("nirmal-emitter") == ਝੂਠ { ਵਾਪਸ 1; }
     ਬਦਲ count = 0;
@@ -282,9 +314,8 @@
     ਵਾਪਸ nh_publish(1);
 }
 // ---- rebuild / bootstrap (shell-script equivalents) ----
-// Policy equivalent of rebuild-native-emitter.sh,
-// rebuild-native-tools.sh, rebuild-native-driver.sh and
-// native-tool-ir.sh, in one stage directory. Seed kit tools
+// Rebuild policy in one stage directory (the shell rebuild
+// scripts this replaced are deleted). Seed kit tools
 // build the emitter; the rebuilt emitter plus seed backend/
 // linker build the tools; the rebuilt kit builds the driver.
 // No shell, clang, Rust or coreutils on this path.
@@ -361,10 +392,10 @@
     ਜੇ !(ਸਲਾਟ(8) && ਰਸਤਾ(src, "/native/driver-arguments-linux.nirmal") && ਦਲੀਲਪਾਓ("--driver-strict") && ਦਲੀਲਪਾਓ("--single-core") && ਦਲੀਲਪਾਓ("--driver-library") && ਬਾਹਰ("arguments_map=native_map") && ਬਾਹਰ("arguments_unmap=emitter_unmap") && ਬਾਹਰ("arguments_address=native_address") && ਬਾਹਰ("arguments_pointer=native_pointer") && ਬਾਹਰ("driver_store_pointer=driver_store_pointer") && ਬਾਹਰ("driver_self_exe=driver_self_exe")) { ਵਾਪਸ ਝੂਠ; }
     ਜੇ nh_run(19, 0) != 42 { ਵਾਪਸ ਝੂਠ; }
     // driver process IR
-    ਜੇ !(ਸਲਾਟ(8) && ਰਸਤਾ(src, "/native/driver-process-linux.nirmal") && ਦਲੀਲਪਾਓ("--driver-strict") && ਦਲੀਲਪਾਓ("--single-core") && ਦਲੀਲਪਾਓ("--driver-library") && ਬਾਹਰ("driver_fcntl=driver_fcntl") && ਬਾਹਰ("driver_pipe2=driver_pipe2") && ਬਾਹਰ("driver_fork=driver_fork") && ਬਾਹਰ("driver_dup2=driver_dup2") && ਬਾਹਰ("driver_execve=driver_execve") && ਬਾਹਰ("driver_exit=driver_exit") && ਬਾਹਰ("driver_wait4=driver_wait4") && ਬਾਹਰ("process_map=native_map") && ਬਾਹਰ("process_unmap=emitter_unmap") && ਬਾਹਰ("process_close=link_linux_close") && ਬਾਹਰ("process_read=link_linux_read") && ਬਾਹਰ("process_write=link_linux_write")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !(ਸਲਾਟ(8) && ਰਸਤਾ(src, "/native/driver-process-linux.nirmal") && ਦਲੀਲਪਾਓ("--driver-strict") && ਦਲੀਲਪਾਓ("--single-core") && ਦਲੀਲਪਾਓ("--driver-library") && ਬਾਹਰ("driver_fcntl=driver_fcntl") && ਬਾਹਰ("driver_pipe2=driver_pipe2") && ਬਾਹਰ("driver_fork=driver_fork") && ਬਾਹਰ("driver_dup2=driver_dup2") && ਬਾਹਰ("driver_execve=driver_execve") && ਬਾਹਰ("driver_exit=driver_exit") && ਬਾਹਰ("driver_wait4=driver_wait4") && ਬਾਹਰ("driver_kill=driver_kill") && ਬਾਹਰ("driver_nanosleep=driver_nanosleep") && ਬਾਹਰ("process_map=native_map") && ਬਾਹਰ("process_unmap=emitter_unmap") && ਬਾਹਰ("process_close=link_linux_close") && ਬਾਹਰ("process_read=link_linux_read") && ਬਾਹਰ("process_write=link_linux_write")) { ਵਾਪਸ ਝੂਠ; }
     ਜੇ nh_run(20, 0) != 42 { ਵਾਪਸ ਝੂਠ; }
     // driver files IR
-    ਜੇ !(ਸਲਾਟ(8) && ਰਸਤਾ(src, "/native/driver-files-linux.nirmal") && ਦਲੀਲਪਾਓ("--driver-strict") && ਦਲੀਲਪਾਓ("--single-core") && ਦਲੀਲਪਾਓ("--driver-library") && ਬਾਹਰ("driver_fcntl=driver_fcntl") && ਬਾਹਰ("file_openat=file_openat") && ਬਾਹਰ("file_mkdirat=file_mkdirat") && ਬਾਹਰ("file_unlinkat=file_unlinkat") && ਬਾਹਰ("file_linkat=file_linkat") && ਬਾਹਰ("file_fstat=file_fstat") && ਬਾਹਰ("file_statat=file_statat") && ਬਾਹਰ("file_pread=file_pread") && ਬਾਹਰ("file_random=file_random") && ਬਾਹਰ("file_euid=file_euid") && ਬਾਹਰ("file_map=native_map") && ਬਾਹਰ("file_address=native_address") && ਬਾਹਰ("file_pointer=native_pointer") && ਬਾਹਰ("file_argv_at=link_linux_arg") && ਬਾਹਰ("file_env_at=driver_argv_offset") && ਬਾਹਰ("file_close=link_linux_close") && ਬਾਹਰ("file_read=link_linux_read") && ਬਾਹਰ("file_write=link_linux_write")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !(ਸਲਾਟ(8) && ਰਸਤਾ(src, "/native/driver-files-linux.nirmal") && ਦਲੀਲਪਾਓ("--driver-strict") && ਦਲੀਲਪਾਓ("--single-core") && ਦਲੀਲਪਾਓ("--driver-library") && ਬਾਹਰ("driver_fcntl=driver_fcntl") && ਬਾਹਰ("file_openat=file_openat") && ਬਾਹਰ("file_mkdirat=file_mkdirat") && ਬਾਹਰ("file_unlinkat=file_unlinkat") && ਬਾਹਰ("file_linkat=file_linkat") && ਬਾਹਰ("file_fstat=file_fstat") && ਬਾਹਰ("file_statat=file_statat") && ਬਾਹਰ("file_pread=file_pread") && ਬਾਹਰ("file_random=file_random") && ਬਾਹਰ("file_getdents=file_getdents") && ਬਾਹਰ("driver_store_pointer=driver_store_pointer") && ਬਾਹਰ("file_euid=file_euid") && ਬਾਹਰ("file_map=native_map") && ਬਾਹਰ("file_address=native_address") && ਬਾਹਰ("file_pointer=native_pointer") && ਬਾਹਰ("file_argv_at=link_linux_arg") && ਬਾਹਰ("file_env_at=driver_argv_offset") && ਬਾਹਰ("file_close=link_linux_close") && ਬਾਹਰ("file_read=link_linux_read") && ਬਾਹਰ("file_write=link_linux_write")) { ਵਾਪਸ ਝੂਠ; }
     ਜੇ nh_run(21, 0) != 42 { ਵਾਪਸ ਝੂਠ; }
     // driver object
     ਜੇ !(ਸਲਾਟ(16) && ਸਲਾਟ(17) && ਦਲੀਲਪਾਓ("--emit-object") && ਦਲੀਲਪਾਓ("--hosted-entry")) { ਵਾਪਸ ਝੂਠ; }
@@ -488,4 +519,1520 @@
     ਬਦਲ result = ਚਾਲਕ();
     ਜੇ result == 2 { ਵਰਤੋਂ(); }
     ਵਾਪਸ result;
+}
+
+// ---- ci / library-test / trap-test / rebuild-test policy ----
+// Replacements for pure-kit-ci.sh, verify-pure-rebuild.sh, the
+// rebuild shell scripts (via rebuild/bootstrap), and the Python
+// gates pure_kit_library_test.py, security_traps.py and
+// test_rebuild_driver.py. fmt_differential.py is replaced by
+// fmt_differential_test.nirmal plus the formatter checks in ci.
+// No shell, Python or toolchain lookup: every subprocess is an
+// explicit path, captured, timed out, and run with PATH=
+// /nonexistent (plus NIRMAL_STD_TEST for library runs).
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_lib_at: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_lib_len: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_extra_at: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_extra_len: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_corpus_at: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_corpus_len: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_counts: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_arena: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_arena_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_arena_mark: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_mod_name_off: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_mod_name_len: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_mod_path_off: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_mod_path_len: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_dep_off: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_dep_len: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_seen_off: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_seen_len: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ci_state: [ਪੂਰਨ੩੨; 16];
+// ci_state: 0 seed arg, 1 out arg, 2 kit arg, 3 compiler arg,
+// 4 work arg, 5 work mode, 6 generation, 7 module count,
+// 8 dep count, 9 seen count
+
+ਕੰਮ ci_say(s: ਲਿਖਤ) { ਲਿਖੋ(s); }
+ਕੰਮ ci_num(n: ਪੂਰਨ੩੨) { dx_print_int(n); }
+ਕੰਮ ci_fail(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਲਿਖੋ("FAIL ");
+    ਲਿਖੋ(s);
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ 1;
+}
+
+ਕੰਮ ci_arg_str(s: ਲਿਖਤ) -> ਤਰਕ { ਵਾਪਸ ਦਲੀਲਪਾਓ(s); }
+ਕੰਮ ci_arg_bytes(s: ਲਿਖਤ, at: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਦਲੀਲਪਾਓ(ਟੁਕੜਾ(s, at, len));
+}
+ਕੰਮ ci_arg_join(base: ਲਿਖਤ, suffix: ਲਿਖਤ) -> ਤਰਕ {
+    ਵਾਪਸ ਰਸਤਾ(base, suffix);
+}
+ਕੰਮ ci_arg_arena(off: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ nh_begin() != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ nh_byte(ci_arena[off + i]) != 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ci_path_str(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ nh_path_begin() != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਜੇ nh_path_byte(ਬਾਈਟ(s, i)) != 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ci_path_join(base: ਲਿਖਤ, suffix: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !ci_path_str(base) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(suffix) {
+        ਜੇ nh_path_byte(ਬਾਈਟ(suffix, i)) != 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ci_path2_join(base: ਲਿਖਤ, suffix: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ nh_path2_begin() != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(base) {
+        ਜੇ nh_path2_byte(ਬਾਈਟ(base, i)) != 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(suffix) {
+        ਜੇ nh_path2_byte(ਬਾਈਟ(suffix, i)) != 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ci_path_arena(off: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ nh_path_begin() != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ nh_path_byte(ci_arena[off + i]) != 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Work directory base, by ci_state[5] mode:
+// 0 OUT/work, 1 library-test work, 2 trap-test work, 3 WORK arg.
+ਕੰਮ ci_work_base_arg() -> ਤਰਕ {
+    ਜੇ ci_state[5] == 0 {
+        ਵਾਪਸ ci_arg_join(ਦਲੀਲ(ci_state[1]), "/work");
+    }
+    ਜੇ ci_state[5] == 1 { ਵਾਪਸ ਦਲੀਲਪਾਓ(".nirmal-library-test-work"); }
+    ਜੇ ci_state[5] == 2 { ਵਾਪਸ ਦਲੀਲਪਾਓ(".nirmal-trap-test-work"); }
+    ਵਾਪਸ ਦਲੀਲਪਾਓ(ਦਲੀਲ(ci_state[4]));
+}
+ਕੰਮ ci_arg_work(suffix: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !ci_work_base_arg() { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਜੋੜੋ(suffix);
+}
+ਕੰਮ ci_path_work(suffix: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ci_state[5] == 0 {
+        ਜੇ !ci_path_join(ਦਲੀਲ(ci_state[1]), "/work") { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ ci_state[5] == 1 {
+        ਜੇ !ci_path_str(".nirmal-library-test-work") { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ ci_state[5] == 2 {
+        ਜੇ !ci_path_str(".nirmal-trap-test-work") { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ !ci_path_str(ਦਲੀਲ(ci_state[4])) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(suffix) {
+        ਜੇ nh_path_byte(ਬਾਈਟ(suffix, i)) != 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ci_path2_work(suffix: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ci_state[5] == 0 {
+        ਜੇ !ci_path2_join(ਦਲੀਲ(ci_state[1]), "/work") { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ ci_state[5] == 1 {
+        ਜੇ !ci_path2_join(".nirmal-library-test-work", "") { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ ci_state[5] == 2 {
+        ਜੇ !ci_path2_join(".nirmal-trap-test-work", "") { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ !ci_path2_join(ਦਲੀਲ(ci_state[4]), "") { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(suffix) {
+        ਜੇ nh_path2_byte(ਬਾਈਟ(suffix, i)) != 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Kit selector: 0 self sibling, 1 seed arg, 2 OUT/gen2,
+// 3 OUT/bootstrap<gen>, 4 kit arg, 5 WORK/gen1, 6 WORK/gen2,
+// 7 OUT/work/native.
+ਕੰਮ ci_kit_suffix(sel: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ sel == 2 { ਵਾਪਸ "/gen2"; }
+    ਜੇ sel == 3 {
+        ਜੇ ci_state[6] == 1 { ਵਾਪਸ "/bootstrap1"; }
+        ਜੇ ci_state[6] == 2 { ਵਾਪਸ "/bootstrap2"; }
+        ਜੇ ci_state[6] == 3 { ਵਾਪਸ "/bootstrap3"; }
+        ਵਾਪਸ "/bootstrap4";
+    }
+    ਜੇ sel == 5 { ਵਾਪਸ "/gen1"; }
+    ਜੇ sel == 6 { ਵਾਪਸ "/gen2"; }
+    ਜੇ sel == 7 { ਵਾਪਸ "/work/native"; }
+    ਵਾਪਸ "";
+}
+ਕੰਮ ci_arg_kit(sel: ਪੂਰਨ੩੨, suffix: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ sel == 0 { ਵਾਪਸ ਸਾਥੀ("nirmal-self"); }
+    ਬਦਲ base = "";
+    ਜੇ sel == 1 { base = ਦਲੀਲ(ci_state[0]); }
+    ਨਹੀਂਤਾਂ ਜੇ sel == 4 { base = ਦਲੀਲ(ci_state[2]); }
+    ਨਹੀਂਤਾਂ ਜੇ sel == 5 || sel == 6 { base = ਦਲੀਲ(ci_state[4]); }
+    ਨਹੀਂਤਾਂ { base = ਦਲੀਲ(ci_state[1]); }
+    ਜੇ !ਰਸਤਾ(base, ci_kit_suffix(sel)) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਜੋੜੋ(suffix);
+}
+ਕੰਮ ci_path_kit(sel: ਪੂਰਨ੩੨, suffix: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ base = "";
+    ਜੇ sel == 1 { base = ਦਲੀਲ(ci_state[0]); }
+    ਨਹੀਂਤਾਂ ਜੇ sel == 4 { base = ਦਲੀਲ(ci_state[2]); }
+    ਨਹੀਂਤਾਂ ਜੇ sel == 5 || sel == 6 { base = ਦਲੀਲ(ci_state[4]); }
+    ਨਹੀਂਤਾਂ { base = ਦਲੀਲ(ci_state[1]); }
+    ਜੇ !ci_path_join(base, ci_kit_suffix(sel)) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(suffix) {
+        ਜੇ nh_path_byte(ਬਾਈਟ(suffix, i)) != 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ci_path2_kit(sel: ਪੂਰਨ੩੨, suffix: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ base = "";
+    ਜੇ sel == 1 { base = ਦਲੀਲ(ci_state[0]); }
+    ਨਹੀਂਤਾਂ ਜੇ sel == 4 { base = ਦਲੀਲ(ci_state[2]); }
+    ਨਹੀਂਤਾਂ ਜੇ sel == 5 || sel == 6 { base = ਦਲੀਲ(ci_state[4]); }
+    ਨਹੀਂਤਾਂ { base = ਦਲੀਲ(ci_state[1]); }
+    ਜੇ !ci_path2_join(base, ci_kit_suffix(sel)) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(suffix) {
+        ਜੇ nh_path2_byte(ਬਾਈਟ(suffix, i)) != 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ ci_tool_name(at: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ at == 0 { ਵਾਪਸ "/nirmal-self"; }
+    ਜੇ at == 1 { ਵਾਪਸ "/nirmal-emitter"; }
+    ਜੇ at == 2 { ਵਾਪਸ "/nirmal-native"; }
+    ਵਾਪਸ "/nirmal-link";
+}
+
+// Run queued argv, capturing into work/capture<which>.
+ਕੰਮ ci_run(which: ਪੂਰਨ੩੨, timeout: ਪੂਰਨ੩੨, env_mode: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ suffix = "/capture0";
+    ਜੇ which == 1 { suffix = "/capture1"; }
+    ਜੇ !ci_path_work(suffix) { ਵਾਪਸ -1; }
+    ਵਾਪਸ nh_exec(timeout, env_mode, 0);
+}
+ਕੰਮ ci_show_capture(which: ਪੂਰਨ੩੨) {
+    ਬਦਲ suffix = "/capture0";
+    ਜੇ which == 1 { suffix = "/capture1"; }
+    ਜੇ ci_path_work(suffix) {
+        ਰੱਖ shown = nh_show_path();
+    }
+}
+ਕੰਮ ci_capture_has(which: ਪੂਰਨ੩੨, needle: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ suffix = "/capture0";
+    ਜੇ which == 1 { suffix = "/capture1"; }
+    ਜੇ !ci_path_work(suffix) || nh_read() != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ n = nh_read_len();
+    ਰੱਖ w = ਲੰਬਾਈ(needle);
+    ਜੇ w == 0 || w > n { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at + w <= n {
+        ਬਦਲ i = 0;
+        ਬਦਲ same = ਸੱਚ;
+        ਜਦਤੱਕ i < w {
+            ਜੇ nh_read_byte(at + i) != ਬਾਈਟ(needle, i) { same = ਝੂਠ; }
+            i = i + 1;
+        }
+        ਜੇ same { ਵਾਪਸ ਸੱਚ; }
+        at = at + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਕੰਮ ci_write_work(suffix: ਲਿਖਤ, content: ਲਿਖਤ, mode: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ nh_data_begin() != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(content) {
+        ਜੇ nh_data_byte(ਬਾਈਟ(content, i)) != 0 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਜੇ !ci_path_work(suffix) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ nh_write(mode) == 0;
+}
+ਕੰਮ ci_unlink_work(suffix: ਲਿਖਤ) {
+    ਜੇ ci_path_work(suffix) {
+        ਰੱਖ removed = nh_unlink();
+    }
+}
+
+// ---- gate manifest ----
+ਕੰਮ ci_manifest() -> ਲਿਖਤ {
+    ਵਾਪਸ ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/pure-kit-gate-manifest.txt");
+}
+ਕੰਮ ci_line_prefix(text: ਲਿਖਤ, at: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨,
+                   prefix: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ end - at < ਲੰਬਾਈ(prefix) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਟੁਕੜਾ(text, at, ਲੰਬਾਈ(prefix)) == prefix;
+}
+ਕੰਮ ci_parse_manifest() -> ਤਰਕ {
+    ਰੱਖ text = ci_manifest();
+    ਜੇ ਲੰਬਾਈ(text) == 0 { ਵਾਪਸ ਝੂਠ; }
+    ci_counts[0] = 0;
+    ci_counts[1] = 0;
+    ci_counts[2] = 0;
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < ਲੰਬਾਈ(text) {
+        ਬਦਲ end = at;
+        ਜਦਤੱਕ end < ਲੰਬਾਈ(text) && ਬਾਈਟ(text, end) != 10 {
+            end = end + 1;
+        }
+        ਜੇ ci_line_prefix(text, at, end, "library_test=") {
+            ਰੱਖ n = ci_counts[0];
+            ਜੇ n >= 128 { ਵਾਪਸ ਝੂਠ; }
+            ci_lib_at[n] = at + 13;
+            ci_lib_len[n] = end - at - 13;
+            ci_counts[0] = n + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ci_line_prefix(text, at, end, "extra_test=") {
+            ਰੱਖ n = ci_counts[1];
+            ਜੇ n >= 64 { ਵਾਪਸ ਝੂਠ; }
+            ci_extra_at[n] = at + 11;
+            ci_extra_len[n] = end - at - 11;
+            ci_counts[1] = n + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ ci_line_prefix(text, at, end, "corpus=") {
+            ਰੱਖ n = ci_counts[2];
+            ਜੇ n >= 128 { ਵਾਪਸ ਝੂਠ; }
+            ci_corpus_at[n] = at + 7;
+            ci_corpus_len[n] = end - at - 7;
+            ci_counts[2] = n + 1;
+        }
+        at = end + 1;
+    }
+    ਵਾਪਸ ci_counts[0] == 63 && ci_counts[1] == 21 && ci_counts[2] == 67;
+}
+// kind: 0 library, 1 extra, 2 corpus
+ਕੰਮ ci_manifest_at(kind: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ kind == 0 { ਵਾਪਸ ci_lib_at[at]; }
+    ਜੇ kind == 1 { ਵਾਪਸ ci_extra_at[at]; }
+    ਵਾਪਸ ci_corpus_at[at];
+}
+ਕੰਮ ci_manifest_len(kind: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ kind == 0 { ਵਾਪਸ ci_lib_len[at]; }
+    ਜੇ kind == 1 { ਵਾਪਸ ci_extra_len[at]; }
+    ਵਾਪਸ ci_corpus_len[at];
+}
+ਕੰਮ ci_manifest_count(kind: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ci_counts[kind];
+}
+ਕੰਮ ci_manifest_path(kind: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਵਾਪਸ ਟੁਕੜਾ(ci_manifest(), ci_manifest_at(kind, at),
+                 ci_manifest_len(kind, at));
+}
+
+// ---- directory listing helpers ----
+ਕੰਮ ci_list_ends(entry: ਪੂਰਨ੩੨, suffix: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ len = nh_list_len(entry);
+    ਜੇ len < ਲੰਬਾਈ(suffix) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(suffix) {
+        ਜੇ nh_list_byte(entry, len - ਲੰਬਾਈ(suffix) + i) != ਬਾਈਟ(suffix, i) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ci_list_has_slash(entry: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < nh_list_len(entry) {
+        ਜੇ nh_list_byte(entry, i) == 47 { ਵਾਪਸ ਸੱਚ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਕੰਮ ci_print_list(root: ਲਿਖਤ, entry: ਪੂਰਨ੩੨) {
+    ਲਿਖੋ(root);
+    ਲਿਖੋ("/");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < nh_list_len(entry) {
+        dx_print_ascii(nh_list_byte(entry, i));
+        i = i + 1;
+    }
+}
+// Is root/entry present in the manifest list of the given kind?
+ਕੰਮ ci_in_manifest(kind: ਪੂਰਨ੩੨, root: ਲਿਖਤ, entry: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ text = ci_manifest();
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < ci_manifest_count(kind) {
+        ਰੱਖ value_at = ci_manifest_at(kind, at);
+        ਰੱਖ value_len = ci_manifest_len(kind, at);
+        ਜੇ value_len == ਲੰਬਾਈ(root) + 1 + nh_list_len(entry) {
+            ਬਦਲ same = ਸੱਚ;
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < ਲੰਬਾਈ(root) {
+                ਜੇ ਬਾਈਟ(text, value_at + i) != ਬਾਈਟ(root, i) {
+                    same = ਝੂਠ;
+                }
+                i = i + 1;
+            }
+            ਜੇ ਬਾਈਟ(text, value_at + ਲੰਬਾਈ(root)) != 47 { same = ਝੂਠ; }
+            i = 0;
+            ਜਦਤੱਕ i < nh_list_len(entry) {
+                ਜੇ ਬਾਈਟ(text, value_at + ਲੰਬਾਈ(root) + 1 + i) !=
+                    nh_list_byte(entry, i) { same = ਝੂਠ; }
+                i = i + 1;
+            }
+            ਜੇ same { ਵਾਪਸ ਸੱਚ; }
+        }
+        at = at + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਕੰਮ ci_in_manifest_str(kind: ਪੂਰਨ੩੨, path: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < ci_manifest_count(kind) {
+        ਜੇ ci_manifest_path(kind, at) == path { ਵਾਪਸ ਸੱਚ; }
+        at = at + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+// Cross-check one tree against a manifest list. top_only limits
+// to direct children (mobile/kernel extra-test discovery).
+ਕੰਮ ci_check_tree(kind: ਪੂਰਨ੩੨, root: ਲਿਖਤ, suffix: ਲਿਖਤ,
+                   top_only: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ci_path_str(root) { ਵਾਪਸ -1; }
+    ਰੱਖ count = nh_list();
+    ਜੇ count < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ found = 0;
+    ਬਦਲ entry = 0;
+    ਜਦਤੱਕ entry < count {
+        ਜੇ nh_list_type(entry) == 1 && ci_list_ends(entry, suffix) &&
+            (!top_only || !ci_list_has_slash(entry)) {
+            found = found + 1;
+            ਜੇ !ci_in_manifest(kind, root, entry) {
+                ਲਿਖੋ("FAIL tree file not in gate manifest: ");
+                ci_print_list(root, entry);
+                ਲਿਖੋ("\n");
+                ਵਾਪਸ -1;
+            }
+        }
+        entry = entry + 1;
+    }
+    ਵਾਪਸ found;
+}
+
+ਕੰਮ ci_foreign_ext(entry: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ci_list_ends(entry, ".sh") || ci_list_ends(entry, ".py") ||
+        ci_list_ends(entry, ".c") || ci_list_ends(entry, ".h") ||
+        ci_list_ends(entry, ".rs") || ci_list_ends(entry, ".zig") ||
+        ci_list_ends(entry, ".s") || ci_list_ends(entry, ".S");
+}
+ਕੰਮ ci_check_compiler_pure() -> ਤਰਕ {
+    ਜੇ !ci_path_str("compiler") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ count = nh_list();
+    ਜੇ count < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ entry = 0;
+    ਜਦਤੱਕ entry < count {
+        ਜੇ nh_list_type(entry) == 1 && ci_foreign_ext(entry) {
+            ਲਿਖੋ("FAIL foreign code under compiler/: ");
+            ci_print_list("compiler", entry);
+            ਲਿਖੋ("\n");
+            ਵਾਪਸ ਝੂਠ;
+        }
+        entry = entry + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ ci_check_manifest_tree() -> ਤਰਕ {
+    ਰੱਖ lib = ci_check_tree(0, "lib", "_test.nirmal", ਝੂਠ);
+    ਜੇ lib != 63 {
+        ਲਿਖੋ("FAIL library tests differ from gate manifest: ");
+        ci_num(lib);
+        ਲਿਖੋ("/63\n");
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ samples = ci_check_tree(1, "samples", "_test.nirmal", ਝੂਠ);
+    ਰੱਖ mobile = ci_check_tree(1, "mobile", "_test.nirmal", ਸੱਚ);
+    ਰੱਖ kernel = ci_check_tree(1, "kernel", "_test.nirmal", ਸੱਚ);
+    ਜੇ samples < 0 || mobile < 0 || kernel < 0 ||
+        samples + mobile + kernel != 21 {
+        ਲਿਖੋ("FAIL extra tests differ from gate manifest\n");
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ corpus = ci_check_tree(2, "compiler/tests/fixtures", ".nirmal", ਝੂਠ);
+    ਜੇ corpus < 0 ||
+        !ci_in_manifest_str(2, "compiler/tests/pure_kit_test.nirmal") ||
+        corpus + 1 != 67 {
+        ਲਿਖੋ("FAIL differential corpus differs from gate manifest\n");
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ci_check_compiler_pure() { ਵਾਪਸ ਝੂਠ; }
+    ਲਿਖੋ("PASS gate manifest matches tree: library 63, extra 21, corpus 67, compiler foreign 0\n");
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// ---- module map + dependency closure ----
+ਕੰਮ ci_arena_put(byte: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ at = ci_arena_len[0];
+    ਜੇ at >= 262144 { ਵਾਪਸ ਝੂਠ; }
+    ci_arena[at] = byte;
+    ci_arena_len[0] = at + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ci_arena_eq(off: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨,
+                 other_off: ਪੂਰਨ੩੨, other_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ len != other_len { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ ci_arena[off + i] != ci_arena[other_off + i] { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Scan the loaded read buffer for a line-start declaration:
+// optional spaces, keyword, spaces, name up to ';' or space.
+// With collect=0 returns the first name (module declaration) as
+// arena offset/length in ci_counts[3]/[4], or -1. With collect=1
+// every name (imports) is appended to the seen queue by caller
+// through ci_import_name callbacks encoded as arena ranges in
+// ci_dep arrays starting at ci_counts[5]; returns count or -1.
+ਕੰਮ ci_scan_decl(keyword: ਲਿਖਤ, collect: ਤਰਕ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = nh_read_len();
+    ਬਦਲ found = 0;
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < n {
+        ਬਦਲ line = at;
+        ਜਦਤੱਕ line < n && nh_read_byte(line) == 32 { line = line + 1; }
+        ਬਦਲ match = ਸੱਚ;
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(keyword) {
+            ਜੇ line + i >= n ||
+                nh_read_byte(line + i) != ਬਾਈਟ(keyword, i) {
+                match = ਝੂਠ;
+            }
+            i = i + 1;
+        }
+        ਬਦਲ name_at = line + ਲੰਬਾਈ(keyword);
+        ਜੇ match && (name_at >= n || nh_read_byte(name_at) != 32) {
+            match = ਝੂਠ;
+        }
+        ਜੇ match {
+            ਜਦਤੱਕ name_at < n && nh_read_byte(name_at) == 32 {
+                name_at = name_at + 1;
+            }
+            ਬਦਲ name_end = name_at;
+            ਜਦਤੱਕ name_end < n && nh_read_byte(name_end) != 59 &&
+                nh_read_byte(name_end) != 32 &&
+                nh_read_byte(name_end) != 10 {
+                name_end = name_end + 1;
+            }
+            ਜੇ name_end > name_at {
+                ਰੱਖ off = ci_arena_len[0];
+                ਬਦਲ j = name_at;
+                ਜਦਤੱਕ j < name_end {
+                    ਜੇ !ci_arena_put(nh_read_byte(j)) { ਵਾਪਸ -1; }
+                    j = j + 1;
+                }
+                ਜੇ collect == ਝੂਠ {
+                    ci_counts[3] = off;
+                    ci_counts[4] = name_end - name_at;
+                    ਵਾਪਸ 1;
+                }
+                ਰੱਖ slot = ci_counts[5] + found;
+                ਜੇ slot >= 512 { ਵਾਪਸ -1; }
+                ci_dep_off[slot] = off;
+                ci_dep_len[slot] = name_end - name_at;
+                found = found + 1;
+            }
+        }
+        ਜਦਤੱਕ at < n && nh_read_byte(at) != 10 { at = at + 1; }
+        at = at + 1;
+    }
+    ਵਾਪਸ found;
+}
+
+ਕੰਮ ci_build_module_map_root(root: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !ci_path_str(root) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ count = nh_list();
+    ਜੇ count < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ entry = 0;
+    ਜਦਤੱਕ entry < count {
+        ਜੇ nh_list_type(entry) == 1 && ci_list_ends(entry, ".nirmal") &&
+            !ci_list_ends(entry, "_test.nirmal") &&
+            !ci_list_ends(entry, "_bench.nirmal") {
+            // Read root/entry.
+            ਜੇ !ci_path_join(root, "/") { ਵਾਪਸ ਝੂਠ; }
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < nh_list_len(entry) {
+                ਜੇ nh_path_byte(nh_list_byte(entry, i)) != 0 {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+                i = i + 1;
+            }
+            ਜੇ nh_read() != 0 { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ mark = ci_arena_len[0];
+            ਰੱਖ declared = ci_scan_decl("ਮੋਡੀਊਲ", ਝੂਠ);
+            ਜੇ declared < 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ declared == 1 {
+                ਰੱਖ slot = ci_state[7];
+                ਜੇ slot >= 1024 { ਵਾਪਸ ਝੂਠ; }
+                ci_mod_name_off[slot] = ci_counts[3];
+                ci_mod_name_len[slot] = ci_counts[4];
+                ਰੱਖ path_off = ci_arena_len[0];
+                i = 0;
+                ਜਦਤੱਕ i < ਲੰਬਾਈ(root) {
+                    ਜੇ !ci_arena_put(ਬਾਈਟ(root, i)) { ਵਾਪਸ ਝੂਠ; }
+                    i = i + 1;
+                }
+                ਜੇ !ci_arena_put(47) { ਵਾਪਸ ਝੂਠ; }
+                i = 0;
+                ਜਦਤੱਕ i < nh_list_len(entry) {
+                    ਜੇ !ci_arena_put(nh_list_byte(entry, i)) {
+                        ਵਾਪਸ ਝੂਠ;
+                    }
+                    i = i + 1;
+                }
+                ci_mod_path_off[slot] = path_off;
+                ci_mod_path_len[slot] = ci_arena_len[0] - path_off;
+                ci_state[7] = slot + 1;
+            } ਨਹੀਂਤਾਂ {
+                ci_arena_len[0] = mark;
+            }
+        }
+        entry = entry + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ ci_build_module_map() -> ਤਰਕ {
+    ci_arena_len[0] = 0;
+    ci_state[7] = 0;
+    ਜੇ !ci_build_module_map_root("lib") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ci_build_module_map_root("samples") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ci_build_module_map_root("mobile") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ci_build_module_map_root("kernel") { ਵਾਪਸ ਝੂਠ; }
+    ci_arena_mark[0] = ci_arena_len[0];
+    ਵਾਪਸ ci_state[7] > 0;
+}
+
+// Dependency closure of one manifest test path. Result in
+// ci_dep_off/len[0..ci_state[8]) as arena path ranges.
+ਕੰਮ ci_deps(test_path: ਲਿਖਤ) -> ਤਰਕ {
+    ci_arena_len[0] = ci_arena_mark[0];
+    ci_state[8] = 0;
+    ci_state[9] = 0;
+    // Queue: seen list doubles as the work queue.
+    ਰੱਖ test_off = ci_arena_len[0];
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(test_path) {
+        ਜੇ !ci_arena_put(ਬਾਈਟ(test_path, i)) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ci_seen_off[0] = test_off;
+    ci_seen_len[0] = ਲੰਬਾਈ(test_path);
+    ci_state[9] = 1;
+    ਬਦਲ queue_at = 0;
+    ਜਦਤੱਕ queue_at < ci_state[9] {
+        ਰੱਖ cur_off = ci_seen_off[queue_at];
+        ਰੱਖ cur_len = ci_seen_len[queue_at];
+        queue_at = queue_at + 1;
+        ਜੇ !ci_path_arena(cur_off, cur_len) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ nh_read() != 0 { ਵਾਪਸ ਝੂਠ; }
+        // Imports are collected into dep slots from 256 upward
+        // as scratch, then resolved into the seen queue.
+        ci_counts[5] = 256;
+        ਰੱਖ imports = ci_scan_decl("ਵਰਤ", ਸੱਚ);
+        ਜੇ imports < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ imp = 0;
+        ਜਦਤੱਕ imp < imports {
+            ਰੱਖ name_off = ci_dep_off[256 + imp];
+            ਰੱਖ name_len = ci_dep_len[256 + imp];
+            ਬਦਲ mod = 0;
+            ਜਦਤੱਕ mod < ci_state[7] {
+                ਜੇ ci_arena_eq(ci_mod_name_off[mod],
+                               ci_mod_name_len[mod],
+                               name_off, name_len) {
+                    ਰੱਖ path_off = ci_mod_path_off[mod];
+                    ਰੱਖ path_len = ci_mod_path_len[mod];
+                    ਬਦਲ seen = ਝੂਠ;
+                    ਬਦਲ s = 0;
+                    ਜਦਤੱਕ s < ci_state[9] {
+                        ਜੇ ci_arena_eq(ci_seen_off[s], ci_seen_len[s],
+                                       path_off, path_len) {
+                            seen = ਸੱਚ;
+                        }
+                        s = s + 1;
+                    }
+                    ਜੇ !seen {
+                        ਜੇ ci_state[9] >= 512 { ਵਾਪਸ ਝੂਠ; }
+                        ci_seen_off[ci_state[9]] = path_off;
+                        ci_seen_len[ci_state[9]] = path_len;
+                        ci_state[9] = ci_state[9] + 1;
+                    }
+                }
+                mod = mod + 1;
+            }
+            imp = imp + 1;
+        }
+    }
+    // Deps are every seen path except the test itself.
+    ਬਦਲ at = 1;
+    ਜਦਤੱਕ at < ci_state[9] {
+        ci_dep_off[ci_state[8]] = ci_seen_off[at];
+        ci_dep_len[ci_state[8]] = ci_seen_len[at];
+        ci_state[8] = ci_state[8] + 1;
+        at = at + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Build one manifest test with a kit and run it (exit 42 pass).
+// Returns 0 pass, 1 build fail, 2 run fail (rc in ci_counts[6]).
+ਕੰਮ ci_build_run_test(kit_sel: ਪੂਰਨ੩੨, test_path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ci_deps(test_path) { ਵਾਪਸ 1; }
+    ci_unlink_work("/bin");
+    ਜੇ !ci_arg_kit(kit_sel, "/nirmal-self") { ਵਾਪਸ 1; }
+    ਜੇ !ਦਲੀਲਪਾਓ("build") || !ਦਲੀਲਪਾਓ(test_path) { ਵਾਪਸ 1; }
+    ਬਦਲ dep = 0;
+    ਜਦਤੱਕ dep < ci_state[8] {
+        ਜੇ !ci_arg_arena(ci_dep_off[dep], ci_dep_len[dep]) {
+            ਵਾਪਸ 1;
+        }
+        dep = dep + 1;
+    }
+    ਜੇ !ਦਲੀਲਪਾਓ("--single-core") || !ਦਲੀਲਪਾਓ("-o") ||
+        !ci_arg_work("/bin") { ਵਾਪਸ 1; }
+    ਰੱਖ build_rc = ci_run(0, 180, 0);
+    ਜੇ build_rc != 0 {
+        ci_counts[6] = build_rc;
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !ci_arg_work("/bin") || !ci_arg_work("/stdfile.txt") {
+        ਵਾਪਸ 2;
+    }
+    ਰੱਖ run_rc = ci_run(0, 30, 1);
+    ci_counts[6] = run_rc;
+    ਜੇ run_rc != 42 { ਵਾਪਸ 2; }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ ci_prepare_work() -> ਤਰਕ {
+    // Work base must not already exist (fail closed, no reuse).
+    ਜੇ ci_state[5] == 0 {
+        ਜੇ !ci_path_work("") { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ ci_state[5] == 1 {
+        ਜੇ !ci_path_str(".nirmal-library-test-work") { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ ci_state[5] == 2 {
+        ਜੇ !ci_path_str(".nirmal-trap-test-work") { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ !ci_path_str(ਦਲੀਲ(ci_state[4])) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_kind() != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_mkdir() != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ci_write_work("/stdfile.txt", "hello\n", 420);
+}
+
+ਕੰਮ ci_cleanup_work() {
+    ci_unlink_work("/bin");
+    ci_unlink_work("/bin2");
+    ci_unlink_work("/capture0");
+    ci_unlink_work("/capture1");
+    ci_unlink_work("/stdfile.txt");
+    ci_unlink_work("/hello.nirmal");
+    ci_unlink_work("/hello");
+    ci_unlink_work("/input.nirmal");
+    ci_unlink_work("/formatted.nirmal");
+    ci_unlink_work("/expected");
+    ci_unlink_work("/again");
+    ci_unlink_work("/empty");
+    ci_unlink_work("/bad");
+    ci_unlink_work("/changed-files");
+    ci_unlink_work("/reject.nirmal");
+    ci_unlink_work("/nostorage");
+    ਜੇ ci_state[5] == 1 {
+        ਜੇ ci_path_str(".nirmal-library-test-work") {
+            ਰੱਖ removed = nh_rmdir();
+        }
+    }
+    ਜੇ ci_state[5] == 2 {
+        ਜੇ ci_path_str(".nirmal-trap-test-work") {
+            ਰੱਖ removed = nh_rmdir();
+        }
+    }
+}
+
+ਕੰਮ ci_check_kit(sel: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < 4 {
+        ਜੇ !ci_path_kit(sel, ci_tool_name(at)) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ nh_kind() != 1 || (nh_mode() & 64) == 0 { ਵਾਪਸ ਝੂਠ; }
+        at = at + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Compare two kit directories file for file (flat publish dirs).
+ਕੰਮ ci_kits_equal(first_sel: ਪੂਰਨ੩੨, second_sel: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    // Snapshot first listing into arena names.
+    ci_arena_len[0] = ci_arena_mark[0];
+    ਜੇ !ci_path_kit(first_sel, "") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ count = nh_list();
+    ਜੇ count < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ names = 0;
+    ਬਦਲ entry = 0;
+    ਜਦਤੱਕ entry < count {
+        ਜੇ nh_list_type(entry) != 1 || ci_list_has_slash(entry) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ names >= 64 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ off = ci_arena_len[0];
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < nh_list_len(entry) {
+            ਜੇ !ci_arena_put(nh_list_byte(entry, i)) { ਵਾਪਸ ਝੂਠ; }
+            i = i + 1;
+        }
+        ci_dep_off[names] = off;
+        ci_dep_len[names] = nh_list_len(entry);
+        names = names + 1;
+        entry = entry + 1;
+    }
+    ਜੇ !ci_path_kit(second_sel, "") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ second_count = nh_list();
+    ਜੇ second_count != count { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < names {
+        // Every first file must exist identically in second.
+        ਜੇ !ci_path_kit(first_sel, "/") { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ci_dep_len[at] {
+            ਜੇ nh_path_byte(ci_arena[ci_dep_off[at] + i]) != 0 {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            i = i + 1;
+        }
+        ਜੇ !ci_path2_kit(second_sel, "/") { ਵਾਪਸ ਝੂਠ; }
+        i = 0;
+        ਜਦਤੱਕ i < ci_dep_len[at] {
+            ਜੇ nh_path2_byte(ci_arena[ci_dep_off[at] + i]) != 0 {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            i = i + 1;
+        }
+        ਜੇ nh_same_path() != 0 { ਵਾਪਸ ਝੂਠ; }
+        at = at + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// ELF64 x86-64 with no PT_INTERP, checked from header bytes.
+ਕੰਮ ci_elf_clean(sel: ਪੂਰਨ੩੨, suffix: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !ci_path_kit(sel, suffix) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_read() != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ n = nh_read_len();
+    ਜੇ n < 64 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_read_byte(0) != 127 || nh_read_byte(1) != 69 ||
+        nh_read_byte(2) != 76 || nh_read_byte(3) != 70 ||
+        nh_read_byte(4) != 2 || nh_read_byte(5) != 1 ||
+        nh_read_byte(18) != 62 || nh_read_byte(19) != 0 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ phoff = 0;
+    ਬਦਲ i = 7;
+    ਜਦਤੱਕ i >= 0 {
+        phoff = phoff * 256 + nh_read_byte(32 + i);
+        i = i - 1;
+    }
+    ਰੱਖ phentsize = nh_read_byte(54) | (nh_read_byte(55) << 8);
+    ਰੱਖ phnum = nh_read_byte(56) | (nh_read_byte(57) << 8);
+    ਜੇ phoff <= 0 || phentsize < 4 || phnum <= 0 || phnum > 64 ||
+        phoff + phnum * phentsize > n { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < phnum {
+        ਰੱਖ kind = nh_read_byte(phoff + at * phentsize) |
+            (nh_read_byte(phoff + at * phentsize + 1) << 8) |
+            (nh_read_byte(phoff + at * phentsize + 2) << 16) |
+            (nh_read_byte(phoff + at * phentsize + 3) << 24);
+        ਜੇ kind == 3 { ਵਾਪਸ ਝੂਠ; }
+        at = at + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ ci_fmt_expect(want: ਪੂਰਨ੩੨, kit_sel: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // Caller queues argv after the program name.
+    ਰੱਖ rc = ci_run(0, 60, 0);
+    ਜੇ rc != want {
+        ਲਿਖੋ("FAIL fmt expected status ");
+        ci_num(want);
+        ਲਿਖੋ(" got ");
+        ci_num(rc);
+        ਲਿਖੋ("\n");
+        ci_show_capture(0);
+        ਵਾਪਸ 1;
+    }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ ci_fmt_checks(kit_sel: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ input = "ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\r\nਵਾਪਸ 42;\r\n}\r\n";
+    ਰੱਖ expected = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ 42;\n}\n";
+    ਜੇ !ci_write_work("/input.nirmal", input, 420) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ci_write_work("/expected", expected, 420) { ਵਾਪਸ ਝੂਠ; }
+    // fmt --check input: status 1, no output.
+    ਜੇ !ci_arg_kit(kit_sel, "/nirmal-self") || !ਦਲੀਲਪਾਓ("fmt") ||
+        !ਦਲੀਲਪਾਓ("--check") || !ci_arg_work("/input.nirmal") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ ci_fmt_expect(1, kit_sel) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ci_path_work("/capture0") || nh_read() != 0 ||
+        nh_read_len() != 0 { ਵਾਪਸ ਝੂਠ; }
+    // fmt input: stdout is the expected bytes, input unmutated.
+    ਜੇ !ci_arg_kit(kit_sel, "/nirmal-self") || !ਦਲੀਲਪਾਓ("fmt") ||
+        !ci_arg_work("/input.nirmal") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ci_fmt_expect(0, kit_sel) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ci_path_work("/capture0") || !ci_path2_work("/expected") ||
+        nh_same_path() != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ci_path_work("/input.nirmal") || nh_read() != 0 ||
+        nh_read_len() != ਲੰਬਾਈ(input) { ਵਾਪਸ ਝੂਠ; }
+    // Copy formatted output for the remaining checks.
+    ci_unlink_work("/formatted.nirmal");
+    ਜੇ !ci_path_work("/capture0") || !ci_path2_work("/formatted.nirmal") ||
+        nh_copy() != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ci_arg_kit(kit_sel, "/nirmal-self") || !ਦਲੀਲਪਾਓ("fmt") ||
+        !ਦਲੀਲਪਾਓ("--check") || !ci_arg_work("/formatted.nirmal") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ ci_fmt_expect(0, kit_sel) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ci_arg_kit(kit_sel, "/nirmal-self") || !ਦਲੀਲਪਾਓ("fmt") ||
+        !ci_arg_work("/formatted.nirmal") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ci_fmt_expect(0, kit_sel) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ci_path_work("/capture0") || !ci_path2_work("/expected") ||
+        nh_same_path() != 0 { ਵਾਪਸ ਝੂਠ; }
+    // Both forms build and exit 42.
+    ਬਦਲ which = 0;
+    ਜਦਤੱਕ which < 2 {
+        ਬਦਲ src = "/input.nirmal";
+        ਜੇ which == 1 { src = "/formatted.nirmal"; }
+        ci_unlink_work("/bin");
+        ਜੇ !ci_arg_kit(kit_sel, "/nirmal-self") ||
+            !ਦਲੀਲਪਾਓ("build") || !ci_arg_work(src) ||
+            !ਦਲੀਲਪਾਓ("-o") || !ci_arg_work("/bin") { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ ci_run(0, 60, 0) != 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ci_arg_work("/bin") { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ ci_run(0, 10, 0) != 42 { ਵਾਪਸ ਝੂਠ; }
+        which = which + 1;
+    }
+    // Empty, invalid and missing inputs: status 3.
+    ਜੇ !ci_write_work("/empty", "", 420) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_data_begin() != 0 || nh_data_byte(255) != 0 ||
+        !ci_path_work("/bad") || nh_write(420) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ bad = 0;
+    ਜਦਤੱਕ bad < 3 {
+        ਬਦਲ name = "/empty";
+        ਜੇ bad == 1 { name = "/bad"; }
+        ਜੇ bad == 2 { name = "/missing"; }
+        ਜੇ !ci_arg_kit(kit_sel, "/nirmal-self") ||
+            !ਦਲੀਲਪਾਓ("fmt") || !ਦਲੀਲਪਾਓ("--check") ||
+            !ci_arg_work(name) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ ci_fmt_expect(3, kit_sel) != 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ci_arg_kit(kit_sel, "/nirmal-self") ||
+            !ਦਲੀਲਪਾਓ("fmt") || !ci_arg_work(name) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ ci_fmt_expect(3, kit_sel) != 0 { ਵਾਪਸ ਝੂਠ; }
+        bad = bad + 1;
+    }
+    // Multi-file check: clean pair 0, mixed pair 1 naming the
+    // changed file, missing member 3, usage errors 2.
+    ਜੇ !ci_arg_kit(kit_sel, "/nirmal-self") || !ਦਲੀਲਪਾਓ("fmt") ||
+        !ਦਲੀਲਪਾਓ("--check") || !ci_arg_work("/formatted.nirmal") ||
+        !ci_arg_work("/expected") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ci_fmt_expect(0, kit_sel) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ci_arg_kit(kit_sel, "/nirmal-self") || !ਦਲੀਲਪਾਓ("fmt") ||
+        !ਦਲੀਲਪਾਓ("--check") || !ci_arg_work("/formatted.nirmal") ||
+        !ci_arg_work("/input.nirmal") || !ci_arg_work("/expected") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ ci_fmt_expect(1, kit_sel) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ci_capture_has(0, "/input.nirmal") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ci_arg_kit(kit_sel, "/nirmal-self") || !ਦਲੀਲਪਾਓ("fmt") ||
+        !ਦਲੀਲਪਾਓ("--check") || !ci_arg_work("/input.nirmal") ||
+        !ci_arg_work("/missing") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ci_fmt_expect(3, kit_sel) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ci_arg_kit(kit_sel, "/nirmal-self") || !ਦਲੀਲਪਾਓ("fmt") ||
+        !ਦਲੀਲਪਾਓ("--check") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ci_fmt_expect(2, kit_sel) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ci_arg_kit(kit_sel, "/nirmal-self") || !ਦਲੀਲਪਾਓ("fmt") ||
+        !ਦਲੀਲਪਾਓ("--check") || !ਦਲੀਲਪਾਓ("--check") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ci_fmt_expect(2, kit_sel) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ci_arg_kit(kit_sel, "/nirmal-self") || !ਦਲੀਲਪਾਓ("fmt") ||
+        !ਦਲੀਲਪਾਓ("--unknown") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ci_fmt_expect(2, kit_sel) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ci_arg_kit(kit_sel, "/nirmal-self") || !ਦਲੀਲਪਾਓ("fmt") ||
+        !ci_arg_work("/input.nirmal") ||
+        !ci_arg_work("/formatted.nirmal") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ci_fmt_expect(2, kit_sel) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਲਿਖੋ("PASS native formatter preview, check, idempotence, exits and invalid inputs\n");
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ ci_command() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 4 { ਵਾਪਸ 2; }
+    ci_state[0] = 2;
+    ci_state[1] = 3;
+    ci_state[5] = 0;
+    ci_arena_mark[0] = 0;
+    ਜੇ ਲੰਬਾਈ(ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/compiler.nirmal")) == 0 {
+        ਵਾਪਸ ci_fail("run ci from repository root");
+    }
+    ਜੇ !ci_parse_manifest() {
+        ਵਾਪਸ ci_fail("gate manifest counts are not 63/21/67");
+    }
+    ਜੇ !ci_check_kit(1) {
+        ਵਾਪਸ ci_fail("seed kit missing an executable tool");
+    }
+    ਜੇ !ci_path_str(ਦਲੀਲ(3)) { ਵਾਪਸ 1; }
+    ਜੇ nh_kind() != 0 {
+        ਵਾਪਸ ci_fail("ci output directory must not exist");
+    }
+    ਜੇ nh_mkdir() != 0 { ਵਾਪਸ ci_fail("cannot create ci output"); }
+    ਜੇ !ci_prepare_work() { ਵਾਪਸ ci_fail("cannot create ci work"); }
+    ਜੇ !ci_check_manifest_tree() { ਵਾਪਸ 1; }
+
+    // Bootstrap generations from the seed to a byte-identical
+    // fixed point, at most four generations. This driver (built
+    // from current source) runs rebuild; seed tools do the work.
+    ਲਿਖੋ("== bootstrap fixed point byte-identical ==\n");
+    ਬਦਲ fixed = 0;
+    ਬਦਲ gen = 1;
+    ਜਦਤੱਕ gen <= 4 && fixed == 0 {
+        ci_state[6] = gen;
+        ਜੇ !ci_arg_kit(0, "") || !ਦਲੀਲਪਾਓ("rebuild") {
+            ਵਾਪਸ ci_fail("queue rebuild");
+        }
+        ਜੇ gen == 1 {
+            ਜੇ !ਦਲੀਲਪਾਓ(ਦਲੀਲ(2)) { ਵਾਪਸ 1; }
+        } ਨਹੀਂਤਾਂ {
+            ci_state[6] = gen - 1;
+            ਜੇ !ci_arg_kit(3, "") { ਵਾਪਸ 1; }
+            ci_state[6] = gen;
+        }
+        ਜੇ !ਦਲੀਲਪਾਓ("compiler") || !ci_arg_kit(3, "") {
+            ਵਾਪਸ ci_fail("queue rebuild paths");
+        }
+        ਰੱਖ rc = ci_run(0, 900, 0);
+        ਜੇ rc != 0 {
+            ci_show_capture(0);
+            ਲਿਖੋ("FAIL bootstrap generation ");
+            ci_num(gen);
+            ਲਿਖੋ(" rebuild rc=");
+            ci_num(rc);
+            ਲਿਖੋ("\n");
+            ਵਾਪਸ 1;
+        }
+        ci_show_capture(0);
+        ਜੇ gen >= 2 {
+            ci_state[6] = gen;
+            // Compare bootstrap<gen> with bootstrap<gen-1> by
+            // staging the previous selector through ci_state[6]
+            // swaps inside ci_kits_equal calls below.
+            ਰੱਖ equal = ci_kits_equal_gen(gen - 1, gen);
+            ਜੇ equal { fixed = gen; }
+            ਨਹੀਂਤਾਂ {
+                ਲਿਖੋ("bootstrap: generation ");
+                ci_num(gen - 1);
+                ਲਿਖੋ(" != ");
+                ci_num(gen);
+                ਲਿਖੋ(" (codegen shift), iterating\n");
+            }
+        }
+        gen = gen + 1;
+    }
+    ਜੇ fixed == 0 {
+        ਵਾਪਸ ci_fail("no byte-identical fixed point within 4 generations");
+    }
+    ਲਿਖੋ("bootstrap fixed point: generation ");
+    ci_num(fixed - 1);
+    ਲਿਖੋ(" = ");
+    ci_num(fixed);
+    ਲਿਖੋ(" byte-identical\n");
+    // Publish the fixed kit as OUT/gen2 (historical name).
+    ਜੇ !ci_path_kit(2, "") { ਵਾਪਸ 1; }
+    ਜੇ nh_mkdir() != 0 { ਵਾਪਸ ci_fail("cannot create gen2"); }
+    ci_state[6] = fixed;
+    ਬਦਲ tool = 0;
+    ਜਦਤੱਕ tool < 4 {
+        ਜੇ !ci_path_kit(3, ci_tool_name(tool)) ||
+            !ci_path2_kit(2, ci_tool_name(tool)) ||
+            nh_copy() != 0 {
+            ਵਾਪਸ ci_fail("cannot publish gen2 tool");
+        }
+        tool = tool + 1;
+    }
+    ਜੇ !ci_check_kit(2) { ਵਾਪਸ ci_fail("gen2 kit incomplete"); }
+    tool = 0;
+    ਜਦਤੱਕ tool < 4 {
+        ਜੇ !ci_elf_clean(2, ci_tool_name(tool)) {
+            ਵਾਪਸ ci_fail("gen2 tool is not clean x86-64 ELF without PT_INTERP");
+        }
+        tool = tool + 1;
+    }
+    // Hello program, empty environment, exit 42.
+    ਜੇ !ci_write_work("/hello.nirmal",
+                      "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n", 420) {
+        ਵਾਪਸ 1;
+    }
+    ci_unlink_work("/hello");
+    ਜੇ !ci_arg_kit(2, "/nirmal-self") || !ਦਲੀਲਪਾਓ("build") ||
+        !ci_arg_work("/hello.nirmal") || !ਦਲੀਲਪਾਓ("-o") ||
+        !ci_arg_work("/hello") { ਵਾਪਸ 1; }
+    ਜੇ ci_run(0, 120, 0) != 0 {
+        ci_show_capture(0);
+        ਵਾਪਸ ci_fail("hello build");
+    }
+    ਜੇ !ci_arg_work("/hello") { ਵਾਪਸ 1; }
+    ਜੇ ci_run(0, 10, 0) != 42 { ਵਾਪਸ ci_fail("hello exit is not 42"); }
+    ਲਿਖੋ("PASS pure rebuild: byte-identical fixed point, no PT_INTERP, hello exits 42\n");
+
+    // Library acceptance: exactly 63, every one exit 42.
+    ਜੇ !ci_build_module_map() {
+        ਵਾਪਸ ci_fail("module map");
+    }
+    ਲਿਖੋ("== library tests (require 63/63) ==\n");
+    ਬਦਲ pass = 0;
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < 63 {
+        ਰੱਖ path = ci_manifest_path(0, at);
+        ਰੱਖ result = ci_build_run_test(2, path);
+        ਜੇ result == 0 {
+            pass = pass + 1;
+            ਲਿਖੋ("PASS42 ");
+            ਲਿਖੋ(path);
+            ਲਿਖੋ("\n");
+        } ਨਹੀਂਤਾਂ ਜੇ result == 1 {
+            ਲਿਖੋ("BUILDFAIL ");
+            ਲਿਖੋ(path);
+            ਲਿਖੋ("\n");
+            ci_show_capture(0);
+        } ਨਹੀਂਤਾਂ {
+            ਲਿਖੋ("FAIL run=");
+            ci_num(ci_counts[6]);
+            ਲਿਖੋ(" ");
+            ਲਿਖੋ(path);
+            ਲਿਖੋ("\n");
+            ci_show_capture(0);
+        }
+        at = at + 1;
+    }
+    ਲਿਖੋ("library: ");
+    ci_num(pass);
+    ਲਿਖੋ("/63 pass\n");
+    ਜੇ pass != 63 { ਵਾਪਸ ci_fail("library gate is 63/63"); }
+
+    // Differential: seed kit vs gen2 over the fixture corpus.
+    ਲਿਖੋ("== differential seed vs gen2 ==\n");
+    ਬਦਲ both_run = 0;
+    ਬਦਲ both_reject = 0;
+    ਬਦਲ mismatch = 0;
+    at = 0;
+    ਜਦਤੱਕ at < 67 {
+        ਰੱਖ path = ci_manifest_path(2, at);
+        ci_unlink_work("/bin");
+        ਜੇ !ci_arg_kit(1, "/nirmal-self") || !ਦਲੀਲਪਾਓ("build") ||
+            !ਦਲੀਲਪਾਓ(path) || !ਦਲੀਲਪਾਓ("--single-core") ||
+            !ਦਲੀਲਪਾਓ("-o") || !ci_arg_work("/bin") { ਵਾਪਸ 1; }
+        ਰੱਖ seed_build = ci_run(0, 120, 0);
+        ci_unlink_work("/bin2");
+        ਜੇ !ci_arg_kit(2, "/nirmal-self") || !ਦਲੀਲਪਾਓ("build") ||
+            !ਦਲੀਲਪਾਓ(path) || !ਦਲੀਲਪਾਓ("--single-core") ||
+            !ਦਲੀਲਪਾਓ("-o") || !ci_arg_work("/bin2") { ਵਾਪਸ 1; }
+        ਰੱਖ gen_build = ci_run(1, 120, 0);
+        ਜੇ (seed_build == 0) != (gen_build == 0) {
+            mismatch = mismatch + 1;
+            ਲਿਖੋ("MISMATCH build ");
+            ci_num(seed_build);
+            ਲਿਖੋ("/");
+            ci_num(gen_build);
+            ਲਿਖੋ(" ");
+            ਲਿਖੋ(path);
+            ਲਿਖੋ("\n");
+        } ਨਹੀਂਤਾਂ ਜੇ seed_build != 0 {
+            both_reject = both_reject + 1;
+        } ਨਹੀਂਤਾਂ {
+            // Determinism: gen2 building twice is byte-identical.
+            ci_unlink_work("/hello");
+            ਜੇ !ci_arg_kit(2, "/nirmal-self") ||
+                !ਦਲੀਲਪਾਓ("build") || !ਦਲੀਲਪਾਓ(path) ||
+                !ਦਲੀਲਪਾਓ("--single-core") || !ਦਲੀਲਪਾਓ("-o") ||
+                !ci_arg_work("/hello") { ਵਾਪਸ 1; }
+            ਰੱਖ again = ci_run(1, 120, 0);
+            ਜੇ again != 0 || !ci_path_work("/bin2") ||
+                !ci_path2_work("/hello") || nh_same_path() != 0 {
+                mismatch = mismatch + 1;
+                ਲਿਖੋ("MISMATCH nondeterministic gen2 output ");
+                ਲਿਖੋ(path);
+                ਲਿਖੋ("\n");
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ !ci_arg_work("/bin") { ਵਾਪਸ 1; }
+                ਰੱਖ seed_rc = ci_run(0, 10, 0);
+                ਜੇ !ci_arg_work("/bin2") { ਵਾਪਸ 1; }
+                ਰੱਖ gen_rc = ci_run(1, 10, 0);
+                ਜੇ seed_rc != gen_rc || !ci_path_work("/capture0") ||
+                    !ci_path2_work("/capture1") ||
+                    nh_same_path() != 0 {
+                    mismatch = mismatch + 1;
+                    ਲਿਖੋ("MISMATCH run ");
+                    ci_num(seed_rc);
+                    ਲਿਖੋ("/");
+                    ci_num(gen_rc);
+                    ਲਿਖੋ(" ");
+                    ਲਿਖੋ(path);
+                    ਲਿਖੋ("\n");
+                } ਨਹੀਂਤਾਂ {
+                    both_run = both_run + 1;
+                }
+            }
+        }
+        at = at + 1;
+    }
+    ਲਿਖੋ("differential: corpus=67 both-run=");
+    ci_num(both_run);
+    ਲਿਖੋ(" both-reject=");
+    ci_num(both_reject);
+    ਲਿਖੋ(" mismatch=");
+    ci_num(mismatch);
+    ਲਿਖੋ("\n");
+    ਜੇ mismatch != 0 || both_run == 0 {
+        ਵਾਪਸ ci_fail("differential mismatch");
+    }
+
+    // The rebuilt driver bootstraps the same kit itself.
+    ਜੇ !ci_arg_kit(2, "/nirmal-self") || !ਦਲੀਲਪਾਓ("bootstrap") ||
+        !ci_arg_kit(2, "") || !ਦਲੀਲਪਾਓ("compiler") ||
+        !ci_arg_kit(7, "") { ਵਾਪਸ 1; }
+    ਰੱਖ boot_rc = ci_run(0, 900, 0);
+    ਜੇ boot_rc != 0 {
+        ci_show_capture(0);
+        ਵਾਪਸ ci_fail("native bootstrap");
+    }
+    tool = 0;
+    ਜਦਤੱਕ tool < 4 {
+        ਜੇ !ci_path_kit(2, ci_tool_name(tool)) ||
+            !ci_path2_kit(7, ci_tool_name(tool)) ||
+            nh_same_path() != 0 {
+            ਵਾਪਸ ci_fail("native bootstrap differs from staged kit");
+        }
+        tool = tool + 1;
+    }
+    ਲਿਖੋ("PASS native bootstrap matches staged kit\n");
+    ਜੇ !ci_fmt_checks(2) { ਵਾਪਸ 1; }
+    ci_cleanup_work();
+    ਜੇ ci_path_work("") {
+        ਰੱਖ removed = nh_rmdir();
+    }
+    ਲਿਖੋ("PASS pure-kit CI: bootstrap byte-identical, library 63/63, differential mismatch=0, no shell/Python/toolchain invoked\n");
+    ਵਾਪਸ 0;
+}
+
+// Compare OUT/bootstrap<first> with OUT/bootstrap<second>.
+ਕੰਮ ci_kits_equal_gen(first: ਪੂਰਨ੩੨, second: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ci_arena_len[0] = ci_arena_mark[0];
+    ci_state[6] = first;
+    ਜੇ !ci_path_kit(3, "") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ count = nh_list();
+    ਜੇ count < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ names = 0;
+    ਬਦਲ entry = 0;
+    ਜਦਤੱਕ entry < count {
+        ਜੇ nh_list_type(entry) != 1 || ci_list_has_slash(entry) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ names >= 64 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ off = ci_arena_len[0];
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < nh_list_len(entry) {
+            ਜੇ !ci_arena_put(nh_list_byte(entry, i)) { ਵਾਪਸ ਝੂਠ; }
+            i = i + 1;
+        }
+        ci_dep_off[names] = off;
+        ci_dep_len[names] = nh_list_len(entry);
+        names = names + 1;
+        entry = entry + 1;
+    }
+    ci_state[6] = second;
+    ਜੇ !ci_path_kit(3, "") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_list() != count { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < names {
+        ci_state[6] = first;
+        ਜੇ !ci_path_kit(3, "/") { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ci_dep_len[at] {
+            ਜੇ nh_path_byte(ci_arena[ci_dep_off[at] + i]) != 0 {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            i = i + 1;
+        }
+        ci_state[6] = second;
+        ਜੇ !ci_path2_kit(3, "/") { ਵਾਪਸ ਝੂਠ; }
+        i = 0;
+        ਜਦਤੱਕ i < ci_dep_len[at] {
+            ਜੇ nh_path2_byte(ci_arena[ci_dep_off[at] + i]) != 0 {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            i = i + 1;
+        }
+        ਜੇ nh_same_path() != 0 { ਵਾਪਸ ਝੂਠ; }
+        at = at + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ library_test_command() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 3 { ਵਾਪਸ 2; }
+    ci_state[2] = 2;
+    ci_state[5] = 1;
+    ci_arena_mark[0] = 0;
+    ਜੇ ਲੰਬਾਈ(ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/compiler.nirmal")) == 0 {
+        ਵਾਪਸ ci_fail("run library-test from repository root");
+    }
+    ਜੇ !ci_parse_manifest() {
+        ਵਾਪਸ ci_fail("gate manifest counts are not 63/21/67");
+    }
+    ਜੇ !ci_check_kit(4) {
+        ਵਾਪਸ ci_fail("kit missing an executable tool");
+    }
+    ਜੇ !ci_prepare_work() {
+        ਵਾਪਸ ci_fail("library-test work directory must not exist");
+    }
+    ਜੇ !ci_check_manifest_tree() {
+        ci_cleanup_work();
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !ci_build_module_map() {
+        ci_cleanup_work();
+        ਵਾਪਸ ci_fail("module map");
+    }
+    ਬਦਲ pass = 0;
+    ਬਦਲ total = 0;
+    ਬਦਲ kind = 0;
+    ਜਦਤੱਕ kind < 2 {
+        ਬਦਲ at = 0;
+        ਜਦਤੱਕ at < ci_manifest_count(kind) {
+            ਰੱਖ path = ci_manifest_path(kind, at);
+            total = total + 1;
+            ਰੱਖ result = ci_build_run_test(4, path);
+            ਜੇ result == 0 {
+                pass = pass + 1;
+                ਲਿਖੋ(path);
+                ਲਿਖੋ(" 42\n");
+            } ਨਹੀਂਤਾਂ ਜੇ result == 1 {
+                ਲਿਖੋ(path);
+                ਲਿਖੋ(" BUILDFAIL\n");
+                ci_show_capture(0);
+            } ਨਹੀਂਤਾਂ {
+                ਲਿਖੋ(path);
+                ਲਿਖੋ(" run ");
+                ci_num(ci_counts[6]);
+                ਲਿਖੋ("\n");
+                ci_show_capture(0);
+            }
+            at = at + 1;
+        }
+        kind = kind + 1;
+    }
+    ਲਿਖੋ("PASS ");
+    ci_num(pass);
+    ਲਿਖੋ("/");
+    ci_num(total);
+    ਲਿਖੋ("\n");
+    ci_cleanup_work();
+    ਜੇ pass != total { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ ci_trap_entry(at: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ at == 0 { ਵਾਪਸ "oob_read"; }
+    ਜੇ at == 1 { ਵਾਪਸ "oob_neg"; }
+    ਜੇ at == 2 { ਵਾਪਸ "oob_write"; }
+    ਜੇ at == 3 { ਵਾਪਸ "in_bounds"; }
+    ਜੇ at == 4 { ਵਾਪਸ "shift32"; }
+    ਜੇ at == 5 { ਵਾਪਸ "shift_ok"; }
+    ਜੇ at == 6 { ਵਾਪਸ "div_zero_rt"; }
+    ਜੇ at == 7 { ਵਾਪਸ "add_overflow_rt"; }
+    ਵਾਪਸ "u64_overflow";
+}
+ਕੰਮ ci_trap_expected(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // 260 = 256 + SIGILL; in_bounds 42; shift_ok 32.
+    ਜੇ at == 3 { ਵਾਪਸ 42; }
+    ਜੇ at == 5 { ਵਾਪਸ 32; }
+    ਵਾਪਸ 260;
+}
+
+ਕੰਮ trap_test_command() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 3 { ਵਾਪਸ 2; }
+    ci_state[2] = 2;
+    ci_state[5] = 2;
+    ci_arena_mark[0] = 0;
+    ਰੱਖ fixture = "compiler/tests/fixtures/security-traps.nirmal";
+    ਜੇ ਲੰਬਾਈ(ਫਾਈਲਪੜ੍ਹੋ(fixture)) == 0 {
+        ਵਾਪਸ ci_fail("run trap-test from repository root");
+    }
+    ਜੇ !ci_check_kit(4) {
+        ਵਾਪਸ ci_fail("kit missing an executable tool");
+    }
+    ਜੇ !ci_prepare_work() {
+        ਵਾਪਸ ci_fail("trap-test work directory must not exist");
+    }
+    ਬਦਲ bad = 0;
+    ਬਦਲ runs = 0;
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < 9 {
+        ਰੱਖ entry = ci_trap_entry(at);
+        ci_unlink_work("/bin");
+        ਜੇ !ci_arg_kit(4, "/nirmal-self") || !ਦਲੀਲਪਾਓ("build") ||
+            !ਦਲੀਲਪਾਓ(fixture) || !ਦਲੀਲਪਾਓ("--entry") ||
+            !ਦਲੀਲਪਾਓ(entry) || !ਦਲੀਲਪਾਓ("--single-core") ||
+            !ਦਲੀਲਪਾਓ("-o") || !ci_arg_work("/bin") { ਵਾਪਸ 1; }
+        ਰੱਖ build_rc = ci_run(0, 60, 0);
+        runs = runs + 1;
+        ਜੇ build_rc != 0 {
+            bad = bad + 1;
+            ਲਿਖੋ("trap bad entry=");
+            ਲਿਖੋ(entry);
+            ਲਿਖੋ(" build failed\n");
+            ci_show_capture(0);
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ !ci_arg_work("/bin") { ਵਾਪਸ 1; }
+            ਰੱਖ run_rc = ci_run(0, 10, 0);
+            ਜੇ run_rc != ci_trap_expected(at) {
+                bad = bad + 1;
+                ਲਿਖੋ("trap bad entry=");
+                ਲਿਖੋ(entry);
+                ਲਿਖੋ(" rc=");
+                ci_num(run_rc);
+                ਲਿਖੋ(" want=");
+                ci_num(ci_trap_expected(at));
+                ਲਿਖੋ("\n");
+            }
+        }
+        at = at + 1;
+    }
+    // Safe code cannot dereference a raw pointer. The stage0
+    // oracle named this E112; the native emitter rejects it
+    // with a diagnostic and no output program.
+    ਰੱਖ reject = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ p: *ਪੂਰਨ੩੨ = ਖਾਲੀਪਤਾ; ਵਾਪਸ *p; }\n";
+    ਜੇ !ci_write_work("/reject.nirmal", reject, 420) { ਵਾਪਸ 1; }
+    ਜੇ !ci_arg_kit(4, "/nirmal-self") || !ਦਲੀਲਪਾਓ("check") ||
+        !ci_arg_work("/reject.nirmal") { ਵਾਪਸ 1; }
+    ਰੱਖ check_rc = ci_run(0, 30, 0);
+    runs = runs + 1;
+    ਜੇ check_rc == 0 || !ci_capture_has(0, "invalid function body") {
+        bad = bad + 1;
+        ਲਿਖੋ("trap bad entry=safe_null_deref rc=");
+        ci_num(check_rc);
+        ਲਿਖੋ("\n");
+        ci_show_capture(0);
+    }
+    // Shared storage without --single-core must be rejected.
+    ci_unlink_work("/nostorage");
+    ਜੇ !ci_arg_kit(4, "/nirmal-self") || !ਦਲੀਲਪਾਓ("build") ||
+        !ਦਲੀਲਪਾਓ(fixture) || !ਦਲੀਲਪਾਓ("--entry") ||
+        !ਦਲੀਲਪਾਓ("in_bounds") || !ਦਲੀਲਪਾਓ("-o") ||
+        !ci_arg_work("/nostorage") { ਵਾਪਸ 1; }
+    ਰੱਖ storage_rc = ci_run(0, 60, 0);
+    runs = runs + 1;
+    ਜੇ storage_rc == 0 {
+        bad = bad + 1;
+        ਲਿਖੋ("trap bad entry=storage_no_single_core accepted\n");
+    }
+    ਲਿਖੋ("trap_runs=");
+    ci_num(runs);
+    ਲਿਖੋ(" trap_bad=");
+    ci_num(bad);
+    ਲਿਖੋ("\n");
+    ci_cleanup_work();
+    ਜੇ bad != 0 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ rebuild_test_command() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 5 { ਵਾਪਸ 2; }
+    ci_state[0] = 2;
+    ci_state[3] = 3;
+    ci_state[4] = 4;
+    ci_state[5] = 3;
+    ci_arena_mark[0] = 0;
+    ਜੇ !ci_check_kit(1) {
+        ਵਾਪਸ ci_fail("seed kit missing an executable tool");
+    }
+    ਜੇ !ci_prepare_work() {
+        ਵਾਪਸ ci_fail("rebuild-test work directory must not exist");
+    }
+    // Negatives: existing output, missing seed, bad arity.
+    ਜੇ !ci_arg_kit(0, "") || !ਦਲੀਲਪਾਓ("rebuild") ||
+        !ਦਲੀਲਪਾਓ(ਦਲੀਲ(2)) || !ਦਲੀਲਪਾਓ(ਦਲੀਲ(3)) ||
+        !ਦਲੀਲਪਾਓ(ਦਲੀਲ(2)) { ਵਾਪਸ 1; }
+    ਜੇ ci_run(0, 60, 0) != 1 {
+        ਵਾਪਸ ci_fail("rebuild into existing seed must fail");
+    }
+    ਜੇ !ci_arg_kit(0, "") || !ਦਲੀਲਪਾਓ("rebuild") ||
+        !ci_arg_work("/no-seed") || !ਦਲੀਲਪਾਓ(ਦਲੀਲ(3)) ||
+        !ci_arg_work("/bad") { ਵਾਪਸ 1; }
+    ਜੇ ci_run(0, 60, 0) != 1 {
+        ਵਾਪਸ ci_fail("rebuild with missing seed must fail");
+    }
+    ਜੇ !ci_path_work("/bad") || nh_kind() != 0 {
+        ਵਾਪਸ ci_fail("failed rebuild must not publish output");
+    }
+    ਜੇ !ci_arg_kit(0, "") || !ਦਲੀਲਪਾਓ("rebuild") ||
+        !ਦਲੀਲਪਾਓ(ਦਲੀਲ(2)) { ਵਾਪਸ 1; }
+    ਜੇ ci_run(0, 60, 0) != 2 {
+        ਵਾਪਸ ci_fail("rebuild bad arity must be usage");
+    }
+    // Bootstrap twice; kits must be byte-identical.
+    ਜੇ !ci_arg_kit(0, "") || !ਦਲੀਲਪਾਓ("bootstrap") ||
+        !ਦਲੀਲਪਾਓ(ਦਲੀਲ(2)) || !ਦਲੀਲਪਾਓ(ਦਲੀਲ(3)) ||
+        !ci_arg_kit(5, "") { ਵਾਪਸ 1; }
+    ਬਦਲ rc = ci_run(0, 900, 0);
+    ਜੇ rc != 0 || !ci_capture_has(0, "PASS bootstrap byte-identical") {
+        ci_show_capture(0);
+        ਵਾਪਸ ci_fail("first bootstrap");
+    }
+    ਜੇ !ci_path_kit(5, "/emitter.ll") ||
+        !ci_path2_kit(5, "/rebuilt-emitter.ll") ||
+        nh_same_path() != 0 {
+        ਵਾਪਸ ci_fail("emitter IR fixed point");
+    }
+    ਜੇ !ci_arg_kit(5, "/nirmal-self") || !ਦਲੀਲਪਾਓ("bootstrap") ||
+        !ci_arg_kit(5, "") || !ਦਲੀਲਪਾਓ(ਦਲੀਲ(3)) ||
+        !ci_arg_kit(6, "") { ਵਾਪਸ 1; }
+    rc = ci_run(0, 900, 0);
+    ਜੇ rc != 0 {
+        ci_show_capture(0);
+        ਵਾਪਸ ci_fail("second bootstrap");
+    }
+    ਬਦਲ tool = 0;
+    ਜਦਤੱਕ tool < 4 {
+        ਜੇ !ci_path_kit(5, ci_tool_name(tool)) ||
+            !ci_path2_kit(6, ci_tool_name(tool)) ||
+            nh_same_path() != 0 {
+            ਵਾਪਸ ci_fail("bootstrap kits differ");
+        }
+        tool = tool + 1;
+    }
+    ਲਿਖੋ("PASS rebuild driver equivalence\n");
+    ਵਾਪਸ 0;
 }

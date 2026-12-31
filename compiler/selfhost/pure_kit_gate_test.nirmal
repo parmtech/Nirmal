@@ -54,27 +54,5 @@
     ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਮੈਨੀਫੈਸਟਜਾਂਚ(manifest, unpublished) != 7 {
         ਵਾਪਸ 13;
     }
-    // Rebuild-script audit: whole words only.
-    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ("") != 3 { ਵਾਪਸ 14; }
-    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ("clang -o x\n") != 9 {
-        ਵਾਪਸ 15;
-    }
-    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ("python3 tool.py\n") != 9 {
-        ਵਾਪਸ 16;
-    }
-    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ("run ld now\n") != 9 {
-        ਵਾਪਸ 17;
-    }
-    ਰੱਖ clean = "declared ldflags and pythonic names\n";
-    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ(clean) != 0 { ਵਾਪਸ 18; }
-    // The real rebuild scripts are clean.
-    ਰੱਖ driver = ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/rebuild-native-driver.sh");
-    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ(driver) != 0 { ਵਾਪਸ 19; }
-    ਰੱਖ emitter = ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/rebuild-native-emitter.sh");
-    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ(emitter) != 0 { ਵਾਪਸ 20; }
-    ਰੱਖ tools = ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/rebuild-native-tools.sh");
-    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ(tools) != 0 { ਵਾਪਸ 21; }
-    ਰੱਖ ir = ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/native-tool-ir.sh");
-    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ(ir) != 0 { ਵਾਪਸ 22; }
     ਵਾਪਸ 42;
 }

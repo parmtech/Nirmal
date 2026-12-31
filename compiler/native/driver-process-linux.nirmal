@@ -14,6 +14,8 @@
 ਬਾਹਰੀ ਕੰਮ process_close(fd: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
 ਬਾਹਰੀ ਕੰਮ process_read(fd: ਪੂਰਨ੩੨, pointer: *ਬਦਲ ਕੁਦਰਤੀ੮, length: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
 ਬਾਹਰੀ ਕੰਮ process_write(fd: ਪੂਰਨ੩੨, pointer: *ਬਦਲ ਕੁਦਰਤੀ੮, length: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
+ਬਾਹਰੀ ਕੰਮ driver_kill(pid: ਪੂਰਨ੩੨, signal: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ driver_nanosleep(request: *ਬਦਲ ਕੁਦਰਤੀ੮, remain: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨;
 
 ਕੰਮ pipe_byte(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, offset: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਅਸੁਰੱਖਿਅਤ {
@@ -51,37 +53,105 @@
     ਵਾਪਸ driver_exit(127);
 }
 
-ਕੰਮ launch_child(path: *ਬਦਲ ਕੁਦਰਤੀ੮, argv: *ਬਦਲ ਕੁਦਰਤੀ੮, environment: *ਬਦਲ ਕੁਦਰਤੀ੮,
-                output: ਪੂਰਨ੩੨, error_fd: ਪੂਰਨ੩੨, bytes: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
-    ਜੇ output == 1 {
-        ਜੇ checked_fcntl(1, 2, 0) < 0 { ਵਾਪਸ notify_spawn_failure(error_fd, bytes); } // F_SETFD
-    } ਨਹੀਂਤਾਂ ਜੇ output >= 0 {
-        ਬਦਲ duplicated = driver_dup2(output, 1);
-        ਜਦਤੱਕ duplicated == -4 { duplicated = driver_dup2(output, 1); } // EINTR
-        ਜੇ duplicated < 0 { ਵਾਪਸ notify_spawn_failure(error_fd, bytes); }
-        ਰੱਖ closed = process_close(output);
+ਕੰਮ dup_to(fd: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ fd == target {
+        ਵਾਪਸ checked_fcntl(target, 2, 0) >= 0; // F_SETFD clear CLOEXEC
     }
+    ਬਦਲ duplicated = driver_dup2(fd, target);
+    ਜਦਤੱਕ duplicated == -4 { duplicated = driver_dup2(fd, target); } // EINTR
+    ਵਾਪਸ duplicated == target;
+}
+
+ਕੰਮ launch_child(path: *ਬਦਲ ਕੁਦਰਤੀ੮, argv: *ਬਦਲ ਕੁਦਰਤੀ੮, environment: *ਬਦਲ ਕੁਦਰਤੀ੮,
+                output: ਪੂਰਨ੩੨, input: ਪੂਰਨ੩੨, error_fd: ਪੂਰਨ੩੨,
+                bytes: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਜੇ input >= 0 && !dup_to(input, 0) {
+        ਵਾਪਸ notify_spawn_failure(error_fd, bytes);
+    }
+    ਜੇ output >= 0 {
+        // Captured runs merge stderr into the capture file so a
+        // diagnostic is never lost or interleaved with the gate log.
+        ਜੇ !dup_to(output, 1) || !dup_to(output, 2) {
+            ਵਾਪਸ notify_spawn_failure(error_fd, bytes);
+        }
+        ਜੇ output > 2 { ਰੱਖ closed = process_close(output); }
+    }
+    ਜੇ input > 2 { ਰੱਖ closed_in = process_close(input); }
     ਰੱਖ failed = driver_execve(path, argv, environment);
     ਵਾਪਸ notify_spawn_failure(error_fd, bytes);
 }
 
-ਕੰਮ await_child(child: ਪੂਰਨ੩੨, error_fd: ਪੂਰਨ੩੨, bytes: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+// Exit status encoding: 0..255 exit code, 256+signal when killed
+// by a signal, -1 spawn/exec failure, -2 timeout (child SIGKILLed).
+ਕੰਮ await_child(child: ਪੂਰਨ੩੨, error_fd: ਪੂਰਨ੩੨, bytes: *ਬਦਲ ਕੁਦਰਤੀ੮,
+                timeout: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ received = process_read(error_fd, bytes, 1);
     ਜਦਤੱਕ received == -4 { received = process_read(error_fd, bytes, 1); } // EINTR
     ਰੱਖ closed = process_close(error_fd);
     ਬਦਲ status = 0;
+    ਜੇ timeout > 0 {
+        // Poll with WNOHANG; 100 polls of 10 ms per timeout second.
+        ਅਸੁਰੱਖਿਅਤ {
+            ਰੱਖ spec = bytes + 64;
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < 16 {
+                ਰੱਖ at = spec + i;
+                *at = ਜਾਂਚਬਦਲੀ(0);
+                i = i + 1;
+            }
+            // timespec: 0 s, 10,000,000 ns (little-endian at +8).
+            ਰੱਖ nsec = spec + 8;
+            *nsec = ਜਾਂਚਬਦਲੀ(128);
+            ਰੱਖ nsec2 = spec + 9;
+            *nsec2 = ਜਾਂਚਬਦਲੀ(150);
+            ਰੱਖ nsec3 = spec + 10;
+            *nsec3 = ਜਾਂਚਬਦਲੀ(152);
+        }
+        ਬਦਲ polls = 0;
+        ਜਦਤੱਕ polls < timeout * 100 {
+            ਬਦਲ waited = driver_wait4(child, &ਬਦਲ status, 1, ਖਾਲੀਪਤਾ);
+            ਜੇ waited == child {
+                ਜੇ received != 0 { ਵਾਪਸ -1; }
+                ਜੇ (status & 127) != 0 { ਵਾਪਸ 256 + (status & 127); }
+                ਵਾਪਸ (status >> 8) & 255;
+            }
+            ਜੇ waited != 0 && waited != -4 { ਵਾਪਸ -1; }
+            ਅਸੁਰੱਖਿਅਤ {
+                ਰੱਖ spec = bytes + 64;
+                ਰੱਖ slept = driver_nanosleep(spec, ਖਾਲੀਪਤਾ);
+            }
+            polls = polls + 1;
+        }
+        ਰੱਖ killed = driver_kill(child, 9);
+        ਬਦਲ waited_dead = driver_wait4(child, &ਬਦਲ status, 0, ਖਾਲੀਪਤਾ);
+        ਜਦਤੱਕ waited_dead == -4 {
+            waited_dead = driver_wait4(child, &ਬਦਲ status, 0, ਖਾਲੀਪਤਾ);
+        }
+        ਵਾਪਸ -2;
+    }
     ਬਦਲ waited = driver_wait4(child, &ਬਦਲ status, 0, ਖਾਲੀਪਤਾ);
     ਜਦਤੱਕ waited == -4 { waited = driver_wait4(child, &ਬਦਲ status, 0, ਖਾਲੀਪਤਾ); } // EINTR
-    ਜੇ waited != child || received != 0 || (status & 127) != 0 { ਵਾਪਸ -1; }
+    ਜੇ waited != child || received != 0 { ਵਾਪਸ -1; }
+    ਜੇ (status & 127) != 0 { ਵਾਪਸ 256 + (status & 127); }
     ਵਾਪਸ (status >> 8) & 255;
 }
 
 // execve closes the error pipe only after a successful image replacement.
 // This keeps an exec failure distinct from a genuine child exit status 127.
-ਜਨਤਕ ਕੰਮ driver_launch(path: *ਬਦਲ ਕੁਦਰਤੀ੮, argv: *ਬਦਲ ਕੁਦਰਤੀ੮,
-                         environment: *ਬਦਲ ਕੁਦਰਤੀ੮, output: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਜੇ path == ਖਾਲੀਪਤਾ || argv == ਖਾਲੀਪਤਾ || output < -1 { ਵਾਪਸ -1; }
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ launch_timeout: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ driver_set_timeout(timeout: ਪੂਰਨ੩੨) {
+    launch_timeout[0] = timeout;
+}
+
+ਜਨਤਕ ਕੰਮ driver_launch2(path: *ਬਦਲ ਕੁਦਰਤੀ੮, argv: *ਬਦਲ ਕੁਦਰਤੀ੮,
+                          environment: *ਬਦਲ ਕੁਦਰਤੀ੮, output: ਪੂਰਨ੩੨,
+                          input: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ timeout = launch_timeout[0];
+    ਜੇ path == ਖਾਲੀਪਤਾ || argv == ਖਾਲੀਪਤਾ || output < -1 || input < -1 ||
+        timeout < 0 || timeout > 3600 { ਵਾਪਸ -1; }
     ਜੇ output >= 0 && checked_fcntl(output, 1, 0) < 0 { ਵਾਪਸ -1; } // F_GETFD
+    ਜੇ input >= 0 && checked_fcntl(input, 1, 0) < 0 { ਵਾਪਸ -1; } // F_GETFD
     ਰੱਖ bytes = process_map(4096);
     ਜੇ bytes == ਖਾਲੀਪਤਾ { ਵਾਪਸ -1; }
     ਜੇ driver_pipe2(bytes, 524288) < 0 { // O_CLOEXEC
@@ -95,10 +165,10 @@
         ਰੱਖ child = driver_fork();
         ਜੇ child == 0 {
             ਰੱਖ read_closed = process_close(read_fd);
-            ਵਾਪਸ launch_child(path, argv, environment, output, write_fd, bytes);
+            ਵਾਪਸ launch_child(path, argv, environment, output, input, write_fd, bytes);
         }
         ਰੱਖ write_closed = process_close(write_fd);
-        ਜੇ child > 0 { result = await_child(child, read_fd, bytes); }
+        ਜੇ child > 0 { result = await_child(child, read_fd, bytes, timeout); }
         ਨਹੀਂਤਾਂ { ਰੱਖ read_closed = process_close(read_fd); }
     } ਨਹੀਂਤਾਂ {
         ਜੇ write_fd >= 0 { ਰੱਖ write_closed = process_close(write_fd); }
@@ -106,4 +176,10 @@
     }
     ਰੱਖ released = process_unmap(bytes, 4096);
     ਵਾਪਸ result;
+}
+
+ਜਨਤਕ ਕੰਮ driver_launch(path: *ਬਦਲ ਕੁਦਰਤੀ੮, argv: *ਬਦਲ ਕੁਦਰਤੀ੮,
+                         environment: *ਬਦਲ ਕੁਦਰਤੀ੮, output: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    driver_set_timeout(0);
+    ਵਾਪਸ driver_launch2(path, argv, environment, output, -1);
 }

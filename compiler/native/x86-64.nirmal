@@ -11750,7 +11750,7 @@
 // Linux x86-64 process services for the freestanding driver. Arguments
 // enter in SysV registers. Only the four-argument wait requires moving rcx.
 ਕੰਮ write_driver_process_system() -> ਪੂਰਨ੩੨ {
-    ਰੱਖ names = "driver_argv_offsetdriver_store_pointerdriver_fcntldriver_pipe2driver_forkdriver_dup2driver_execvedriver_exitdriver_wait4driver_self_exe";
+    ਰੱਖ names = "driver_argv_offsetdriver_store_pointerdriver_fcntldriver_pipe2driver_forkdriver_dup2driver_execvedriver_exitdriver_wait4driver_self_exedriver_killdriver_nanosleep";
     emit(61577, 2); // mov eax,esi
     emit(3338964296, 4); // lea rax,[rdi+rax*8]
     emit(195, 1);
@@ -11783,7 +11783,9 @@
     emit(12780815, 3); // syscall; ret
     emit(7310238724270485551, 8); // "/proc/se"
     emit(111567768086124, 7); // "lf/exe\0"
-    ਜੇ bad_output[0] || !runtime_export(names, "driver_self_exe", start) { ਵਾਪਸ 2; }
+    ਜੇ bad_output[0] || !runtime_export(names, "driver_self_exe", start) ||
+        !runtime_syscall(names, "driver_kill", 62) ||
+        !runtime_syscall(names, "driver_nanosleep", 35) { ਵਾਪਸ 2; }
     ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
 }
 
@@ -11798,7 +11800,7 @@
 }
 
 ਕੰਮ write_driver_file_system() -> ਪੂਰਨ੩੨ {
-    ਰੱਖ names = "file_openatfile_mkdiratfile_unlinkatfile_linkatfile_fstatfile_statatfile_preadfile_randomfile_euid";
+    ਰੱਖ names = "file_openatfile_mkdiratfile_unlinkatfile_linkatfile_fstatfile_statatfile_preadfile_randomfile_euidfile_getdents";
     ਜੇ !runtime_syscall_four(names, "file_openat", 257) ||
         !runtime_syscall(names, "file_mkdirat", 258) ||
         !runtime_syscall(names, "file_unlinkat", 263) ||
@@ -11807,7 +11809,8 @@
         !runtime_syscall_four(names, "file_statat", 262) ||
         !runtime_syscall_four(names, "file_pread", 17) ||
         !runtime_syscall(names, "file_random", 318) ||
-        !runtime_syscall(names, "file_euid", 107) || bad_output[0] { ਵਾਪਸ 2; }
+        !runtime_syscall(names, "file_euid", 107) ||
+        !runtime_syscall(names, "file_getdents", 217) || bad_output[0] { ਵਾਪਸ 2; }
     ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
 }
 

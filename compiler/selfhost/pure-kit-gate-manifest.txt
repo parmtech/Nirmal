@@ -1,8 +1,8 @@
 # Pure-kit gate manifest v1. Authoritative gate definition,
 # validated in Nirmal by compiler/selfhost/pure_kit_gate.nirmal
-# and cross-checked against the tree by pure-kit-ci.sh.
+# and cross-checked against the tree by the driver ci command.
 # Changing a count or list is a deliberate reviewed gate change:
-# update this file, the validator constants and the shell gate
+# update this file, the validator constants and the driver gate
 # together; never silently. Sorted, one entry per line.
 version=1
 library_expected=63
@@ -172,8 +172,8 @@ forbidden=rustc
 forbidden=python
 forbidden=python3
 forbidden=ld
-rebuild_script=compiler/selfhost/rebuild-native-driver.sh
-rebuild_script=compiler/selfhost/rebuild-native-emitter.sh
-rebuild_script=compiler/selfhost/rebuild-native-tools.sh
-rebuild_script=compiler/selfhost/native-tool-ir.sh
+driver_command=ci
+driver_command=library-test
+driver_command=trap-test
+driver_command=rebuild-test
 seed_manifest=compiler/selfhost/seed-manifest.txt
