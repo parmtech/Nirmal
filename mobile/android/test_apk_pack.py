@@ -137,6 +137,103 @@ class ApkPackTest(unittest.TestCase):
             self.assertTrue(any("manifest truncated" in ln
                                 for ln in lines), lines)
 
+    def stored_apk(self, tmp, manifest=None, name="stored.apk"):
+        # Stored-manifest APK (the Nirmal builder's layout) so a
+        # single manifest byte can be mutated in place.
+        path = os.path.join(tmp, name)
+        so = fake_aarch64_so()
+        man = manifest if manifest is not None else \
+            apk_pack.build_manifest("au.parmtech.nirmal.hello",
+                                    "Nirmal Hello", "nirmal_mobile")
+        with zipfile.ZipFile(path, "w") as zf:
+            info = zipfile.ZipInfo(
+                "lib/arm64-v8a/libnirmal_mobile.so",
+                date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_STORED
+            info.external_attr = 0o755 << 16
+            info.extra = apk_pack._aligned_extra(len(info.filename), 0)
+            zf.writestr(info, so)
+            info = zipfile.ZipInfo("AndroidManifest.xml",
+                                   date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_STORED
+            info.external_attr = 0o644 << 16
+            zf.writestr(info, man)
+        return path
+
+    def mutated(self, tmp, mutate, name="mut.apk"):
+        with open(self.stored_apk(tmp), "rb") as fh:
+            data = bytearray(fh.read())
+        mutate(data)
+        path = os.path.join(tmp, name)
+        with open(path, "wb") as fh:
+            fh.write(data)
+        return path
+
+    def test_mutated_crc_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ok, lines = apk_pack.verify_apk(self.stored_apk(tmp))
+            self.assertTrue(ok, lines)  # valid stored APK passes
+            # .so data byte flip: stored CRC no longer matches.
+            path = self.mutated(tmp, lambda d: d.__setitem__(
+                16384 + 200, d[16384 + 200] ^ 0xFF), "data.apk")
+            ok, lines = apk_pack.verify_apk(path)
+            self.assertFalse(ok, lines)
+            # Local-header CRC field flip (central left intact):
+            # local/central disagreement must fail, not be ignored.
+            path = self.mutated(tmp, lambda d: d.__setitem__(
+                14, d[14] ^ 0xFF), "localcrc.apk")
+            ok, lines = apk_pack.verify_apk(path)
+            self.assertFalse(ok, lines)
+            self.assertTrue(any("local/central" in ln
+                                for ln in lines), lines)
+
+    def test_mutated_date_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # Local DOS date 1980-01-01 (33) -> 34, central intact.
+            path = self.mutated(tmp, lambda d: d.__setitem__(12, 34))
+            ok, lines = apk_pack.verify_apk(path)
+            self.assertFalse(ok, lines)
+            self.assertTrue(any("local/central" in ln
+                                for ln in lines), lines)
+
+    def test_mutated_attr_id_fails(self):
+        man = bytearray(apk_pack.build_manifest(
+            "au.parmtech.nirmal.hello", "Nirmal Hello",
+            "nirmal_mobile"))
+        pool_size = struct.unpack_from("<I", man, 8 + 4)[0]
+        resmap = 8 + pool_size
+        self.assertEqual(
+            struct.unpack_from("<H", man, resmap)[0], 0x0180)
+        # Find the pool index of the attribute name "label"
+        # (the label value is a different pool entry); its
+        # resource-map ID must stay android.R.attr.label.
+        strings, errors = apk_pack._pool_strings(man, 8, pool_size)
+        self.assertEqual(errors, [])
+        at = resmap + 8 + strings.index("label") * 4
+        self.assertEqual(struct.unpack_from("<I", man, at)[0],
+                         apk_pack.ATTR_IDS["label"])
+        man[at] ^= 0xFF
+        with tempfile.TemporaryDirectory() as tmp:
+            ok, lines = apk_pack.verify_apk(
+                self.stored_apk(tmp, bytes(man)))
+            self.assertFalse(ok, lines)
+            self.assertTrue(any("attr" in ln for ln in lines), lines)
+
+    def test_mutated_pool_fails(self):
+        man = bytearray(apk_pack.build_manifest(
+            "au.parmtech.nirmal.hello", "Nirmal Hello",
+            "nirmal_mobile"))
+        at = man.index(b"nirmal_mobile")
+        # UTF-8 pool entry is [char_len, byte_len, bytes, NUL];
+        # corrupt the char-length prefix only.
+        self.assertEqual(man[at - 2], len("nirmal_mobile"))
+        man[at - 2] = 99
+        with tempfile.TemporaryDirectory() as tmp:
+            ok, lines = apk_pack.verify_apk(
+                self.stored_apk(tmp, bytes(man)))
+            self.assertFalse(ok, lines)
+            self.assertTrue(any("pool" in ln for ln in lines), lines)
+
     def test_entries_exact(self):
         with tempfile.TemporaryDirectory() as tmp:
             with zipfile.ZipFile(self.build(tmp)) as zf:

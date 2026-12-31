@@ -162,6 +162,21 @@ jobs:
               "au.parmtech.nirmal.mobile", "Nirmal Muse",
               "nirmal_shell", 2, "0.2.0", 26, 34)
           PYEOF
+          # Nirmal verify_apk parity: valid passes, mutated
+          # CRC/attr/pool/date fail (Python mutation tests in
+          # test_apk_pack.py are the oracle, run below).
+          "$N" build mobile/android_verify_test.nirmal mobile/android/apk_verify.nirmal mobile/android/apk_build.nirmal mobile/android/apk_pack.nirmal --single-core -o results/android-verify-test
+          rc=0
+          results/android-verify-test || rc=$?
+          test "$rc" = 42
+          # Host lifecycle only -- NOT an emulator/device run
+          # (no /dev/kvm/adb on this runner class either):
+          # 64 taps, Home, Back, restart, persisted count.
+          "$N" build mobile/android_lifecycle_test.nirmal mobile/mobile.nirmal mobile/hello.nirmal mobile/shell.nirmal mobile/storage.nirmal --single-core -o results/android-lifecycle-test
+          rc=0
+          results/android-lifecycle-test > results/lifecycle.log || rc=$?
+          test "$rc" = 42
+          grep -Fx 'HOST_LIFECYCLE_NOT_EMULATOR' results/lifecycle.log
       - name: Check entry selection and run library, sample, kernel and mobile tests
         run: |
           set -euo pipefail
