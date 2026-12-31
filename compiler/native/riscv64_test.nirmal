@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: Apache-2.0
+// RISC-V RV64 encoder/ELF acceptance (NIR-CODE-05): exact
+// encodings (clang 23.1.8 --target=riscv64-linux-gnu
+// -march=rv64imafd assembler differential values), fail-closed
+// rejects, and the static console ELF shape for varied
+// message/exit inputs. Exit 42 only if exact. Structural
+// evidence only: no emulator or physical RISC-V run claimed.
+//   nirmal build compiler/native/riscv64_test.nirmal \
+//       compiler/native/riscv64.nirmal --single-core -o /tmp/rv
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਰਿਸਕ੬੪;
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    // exact encodings, a0=10 a1=11 a2=12 sp=2 ra=1
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_r(0, 10, 11, 12) != 12944691 { ਵਾਪਸ 1; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_r(1, 10, 11, 12) != 1086686515 { ਵਾਪਸ 2; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_r(9, 10, 11, 12) != 46499123 { ਵਾਪਸ 3; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_i(0, 10, 11, -5) != 4290086163 { ਵਾਪਸ 4; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_shift(2, 10, 11, 3) != 1077269779 { ਵਾਪਸ 5; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_ld(10, 2, 16) != 16856323 { ਵਾਪਸ 6; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_sd(10, 2, -8) != 4271979555 { ਵਾਪਸ 7; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_branch(0, 10, 11, 16) != 11864163 { ਵਾਪਸ 8; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_branch(1, 10, 11, -16) != 4273281251 { ਵਾਪਸ 9; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_jal(1, 32) != 33554671 { ਵਾਪਸ 10; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_jalr(1, 11, 8) != 8749287 { ਵਾਪਸ 11; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_u(0, 10, 74565) != 305419575 { ਵਾਪਸ 12; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_u(1, 11, 0) != 1431 { ਵਾਪਸ 13; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_ecall() != 115 { ਵਾਪਸ 14; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_ebreak() != 1048691 { ਵਾਪਸ 15; }
+    // fail-closed rejects
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_r(14, 10, 11, 12) != 0 { ਵਾਪਸ 16; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_r(0, 32, 11, 12) != 0 { ਵਾਪਸ 17; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_i(0, 10, 11, 2048) != 0 { ਵਾਪਸ 18; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_i(0, 10, 11, -2049) != 0 { ਵਾਪਸ 19; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_shift(0, 10, 11, 64) != 0 { ਵਾਪਸ 20; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_branch(0, 10, 11, 3) != 0 { ਵਾਪਸ 21; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_branch(0, 10, 11, 4096) != 0 { ਵਾਪਸ 22; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_jal(1, 1048576) != 0 { ਵਾਪਸ 23; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_u(2, 10, 0) != 0 { ਵਾਪਸ 24; }
+    ਜੇ ਰਿਸਕ੬੪::rv_enc_u(0, 10, 1048576) != 0 { ਵਾਪਸ 25; }
+    // console ELF, varied inputs
+    ਰੱਖ len = ਰਿਸਕ੬੪::rv_build_console("Sat Sri Akal\n", 7);
+    ਜੇ len != 4096 + 36 + 13 { ਵਾਪਸ 26; }
+    ਜੇ ਰਿਸਕ੬੪::rv_elf_byte(0) != 127 { ਵਾਪਸ 27; }
+    ਜੇ ਰਿਸਕ੬੪::rv_elf_byte(4) != 2 { ਵਾਪਸ 28; } // ELF64
+    ਜੇ ਰਿਸਕ੬੪::rv_elf_byte(16) != 2 { ਵਾਪਸ 29; } // ET_EXEC
+    ਜੇ ਰਿਸਕ੬੪::rv_elf_byte(18) != 243 { ਵਾਪਸ 30; } // EM_RISCV
+    ਜੇ ਰਿਸਕ੬੪::rv_elf_byte(48) != 4 { ਵਾਪਸ 31; } // LP64D flags
+    // first instruction addi a0, zero, 1 = 0x00100513
+    ਜੇ ਰਿਸਕ੬੪::rv_elf_byte(4096) != 19 { ਵਾਪਸ 32; }
+    ਜੇ ਰਿਸਕ੬੪::rv_elf_byte(4097) != 5 { ਵਾਪਸ 33; }
+    // message follows code
+    ਜੇ ਰਿਸਕ੬੪::rv_elf_byte(4096 + 36) != 83 { ਵਾਪਸ 34; } // S
+    ਜੇ ਰਿਸਕ੬੪::rv_build_console("", 0) != 4096 + 36 { ਵਾਪਸ 35; }
+    ਜੇ ਰਿਸਕ੬੪::rv_build_console("x", 255) != 4096 + 37 { ਵਾਪਸ 36; }
+    ਜੇ ਰਿਸਕ੬੪::rv_build_console("x", 256) != -1 { ਵਾਪਸ 37; }
+    ਜੇ ਰਿਸਕ੬੪::rv_elf_byte(0) != -1 { ਵਾਪਸ 38; }
+    ਵਾਪਸ 42;
+}
