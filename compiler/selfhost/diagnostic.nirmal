@@ -1,0 +1,520 @@
+// SPDX-License-Identifier: Apache-2.0
+// Nirmal port of compiler/src/diagnostic.rs (stage0 Rust):
+// stable E-code + Punjabi hint mapping, did-you-mean
+// (Levenshtein), byte-position parsing, line/akhar-column
+// location, caret rendering and the exact user-facing
+// error/warning format. Conversion slice for stage0
+// retirement (docs/STAGE0-RETIREMENT.md gap 6): the pure
+// driver can render the same diagnostics as stage0 without
+// Rust. The historical reference is pinned at 48bd34b.
+// The pure driver is not yet wired to this module.
+//
+// Parity notes (fail-closed bounds, all documented):
+// - Code/hint classification is the Rust branch order and
+//   substring set verbatim (24 branches).
+// - byte position: last "at byte N", ASCII-whitespace trim
+//   (Rust trims Unicode whitespace; error tails are ASCII),
+//   values above 9223372036854775807 return -1 (Rust usize is unsigned).
+// - closest name: names/segments over 128 codepoints fail
+//   closed (no suggestion) instead of guessing. Candidates
+//   arrive as one newline-separated text; the return value
+//   is the byte offset of the winning candidate in it, or
+//   -1. Tie-break is byte-lexicographic, as Rust str Ord.
+// - caret token: ASCII alphanumerics, underscore, combining
+//   marks and non-ASCII letters continue the token; general
+//   / CJK / fullwidth punctuation stops it. Rust uses full
+//   Unicode alphanumeric tables, which this bounded subset
+//   does not carry; for Nirmal source (Gurmukhi/ASCII
+//   names and numbers) the result is identical.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਨਿਦਾਨ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ diag_name_cp: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ diag_cand_cp: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ diag_row: [ਪੂਰਨ੩੨; 129];
+
+ਕੰਮ diag_contains(s: ਲਿਖਤ, sub: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਰੱਖ m = ਲੰਬਾਈ(sub);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i + m <= n {
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < m && ਬਾਈਟ(s, i + j) == ਬਾਈਟ(sub, j) { j = j + 1; }
+        ਜੇ j == m { ਵਾਪਸ ਸੱਚ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਕੰਮ diag_class(error: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ diag_contains(error, "unsupported character") || diag_contains(error, "mixed identifier") { ਵਾਪਸ 1; } // E001
+    ਜੇ diag_contains(error, "mixed") { ਵਾਪਸ 2; } // E002
+    ਜੇ diag_contains(error, "unterminated") { ਵਾਪਸ 3; } // E003
+    ਜੇ diag_contains(error, "out of range") || diag_contains(error, "too large") { ਵਾਪਸ 4; } // E004
+    ਜੇ diag_contains(error, "invalid base-") || diag_contains(error, "invalid char escape") || diag_contains(error, "invalid text escape") || diag_contains(error, "empty char literal") || diag_contains(error, "char literal must hold") || diag_contains(error, "unescaped control") || diag_contains(error, "not a Unicode scalar") || diag_contains(error, "expected a digit") || diag_contains(error, "invalid literal") { ਵਾਪਸ 5; } // E116
+    ਜੇ diag_contains(error, "entry must have signature") || diag_contains(error, "unknown entry") { ਵਾਪਸ 6; } // E105
+    ਜੇ diag_contains(error, "never guessed") || diag_contains(error, "from context") { ਵਾਪਸ 7; } // E118
+    ਜੇ diag_contains(error, "prohibited in safe code") || diag_contains(error, "unsynchronized") || diag_contains(error, "never null") || diag_contains(error, "unsupported atomic") || diag_contains(error, "invalid atomic") || diag_contains(error, "unknown atomic") || diag_contains(error, "volatile access") { ਵਾਪਸ 8; } // E117
+    ਜੇ diag_contains(error, "declaration limit") || diag_contains(error, "height limit") || diag_contains(error, "limit exceeded") { ਵਾਪਸ 9; } // E115
+    ਜੇ diag_contains(error, "borrow") || diag_contains(error, "moved") || diag_contains(error, "returning a reference") || diag_contains(error, "outlive") { ਵਾਪਸ 10; } // E111
+    ਜੇ diag_contains(error, "raw pointer") || diag_contains(error, "outside unsafe") || diag_contains(error, "mutation through shared") { ਵਾਪਸ 11; } // E112
+    ਜੇ diag_contains(error, "non-exhaustive") || diag_contains(error, "has no variant") || diag_contains(error, "has no field") || diag_contains(error, "no variant") || diag_contains(error, "no field") || diag_contains(error, "given more than once") || diag_contains(error, "payload") { ਵਾਪਸ 12; } // E113
+    ਜੇ diag_contains(error, "module") || diag_contains(error, "missing import") { ਵਾਪਸ 13; } // E114
+    ਜੇ diag_contains(error, "immutable") { ਵਾਪਸ 14; } // E103
+    ਜੇ diag_contains(error, "missing return") { ਵਾਪਸ 15; } // E102
+    ਜੇ diag_contains(error, "unreachable") { ਵਾਪਸ 16; } // E119
+    ਜੇ diag_contains(error, "loop") { ਵਾਪਸ 17; } // E104
+    ਜੇ diag_contains(error, "unknown local") || diag_contains(error, "unknown function") { ਵਾਪਸ 18; } // E106
+    ਜੇ diag_contains(error, "unknown storage") || diag_contains(error, "requires an index") { ਵਾਪਸ 19; } // E110
+    ਜੇ diag_contains(error, "duplicate") || diag_contains(error, "shadow") || diag_contains(error, "conflicts") { ਵਾਪਸ 20; } // E107
+    ਜੇ diag_contains(error, "argument count") { ਵਾਪਸ 21; } // E108
+    ਜੇ diag_contains(error, "unknown") { ਵਾਪਸ 22; } // E106
+    ਜੇ diag_contains(error, "type") || diag_contains(error, "does not match") || diag_contains(error, "signature") { ਵਾਪਸ 23; } // E101
+    ਜੇ diag_contains(error, "expected") { ਵਾਪਸ 24; } // E109
+    ਵਾਪਸ 0;
+}
+
+// Rust punjabi_diagnostic code; empty text when no code.
+ਜਨਤਕ ਕੰਮ ਗ਼ਲਤੀਕੋਡ(error: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਬਦਲ c = diag_class(error);
+    ਜੇ c == 1 { ਵਾਪਸ "E001"; }
+    ਜੇ c == 2 { ਵਾਪਸ "E002"; }
+    ਜੇ c == 3 { ਵਾਪਸ "E003"; }
+    ਜੇ c == 4 { ਵਾਪਸ "E004"; }
+    ਜੇ c == 5 { ਵਾਪਸ "E116"; }
+    ਜੇ c == 6 { ਵਾਪਸ "E105"; }
+    ਜੇ c == 7 { ਵਾਪਸ "E118"; }
+    ਜੇ c == 8 { ਵਾਪਸ "E117"; }
+    ਜੇ c == 9 { ਵਾਪਸ "E115"; }
+    ਜੇ c == 10 { ਵਾਪਸ "E111"; }
+    ਜੇ c == 11 { ਵਾਪਸ "E112"; }
+    ਜੇ c == 12 { ਵਾਪਸ "E113"; }
+    ਜੇ c == 13 { ਵਾਪਸ "E114"; }
+    ਜੇ c == 14 { ਵਾਪਸ "E103"; }
+    ਜੇ c == 15 { ਵਾਪਸ "E102"; }
+    ਜੇ c == 16 { ਵਾਪਸ "E119"; }
+    ਜੇ c == 17 { ਵਾਪਸ "E104"; }
+    ਜੇ c == 18 { ਵਾਪਸ "E106"; }
+    ਜੇ c == 19 { ਵਾਪਸ "E110"; }
+    ਜੇ c == 20 { ਵਾਪਸ "E107"; }
+    ਜੇ c == 21 { ਵਾਪਸ "E108"; }
+    ਜੇ c == 22 { ਵਾਪਸ "E106"; }
+    ਜੇ c == 23 { ਵਾਪਸ "E101"; }
+    ਜੇ c == 24 { ਵਾਪਸ "E109"; }
+    ਵਾਪਸ "";
+}
+
+// Rust punjabi_diagnostic hint; empty text when no code.
+ਜਨਤਕ ਕੰਮ ਗ਼ਲਤੀਸੁਝਾਅ(error: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਬਦਲ c = diag_class(error);
+    ਜੇ c == 1 { ਵਾਪਸ "ਇਹ ਅੱਖਰ ਇੱਥੇ ਨਹੀਂ ਚੱਲਦਾ — ਨਾਂ ਵਿੱਚ ਇੱਕੋ ਲਿਪੀ ਦੇ ਅੱਖਰ ਰੱਖੋ।"; }
+    ਜੇ c == 2 { ਵਾਪਸ "ਇੱਕੋ ਅੰਕ ਵਿੱਚ ਗੁਰਮੁਖੀ ਤੇ ਅੰਗਰੇਜ਼ੀ ਅੰਕ ਨਾ ਮਿਲਾਓ — ਇੱਕੋ ਤਰ੍ਹਾਂ ਦੇ ਅੰਕ ਵਰਤੋ।"; }
+    ਜੇ c == 3 { ਵਾਪਸ "ਕੁਝ ਬੰਦ ਕਰਨਾ ਰਹਿ ਗਿਆ ਹੈ — ਬਰੈਕਟ, ਲਿਖਤ ਜਾਂ ਟਿੱਪਣੀ ਦਾ ਅੰਤ ਵੇਖੋ।"; }
+    ਜੇ c == 4 { ਵਾਪਸ "ਅੰਕ ਹੱਦ ਤੋਂ ਵੱਡਾ ਹੈ — ਛੋਟਾ ਅੰਕ ਵਰਤੋ।"; }
+    ਜੇ c == 5 { ਵਾਪਸ "ਲਿਖਤ/ਅੱਖਰ ਦਾ ਰੂਪ ਵੇਖੋ — escape, ਇਕੱਲਾ ਅੱਖਰ ਤੇ ਅੰਕ ਦਾ ਅਧਾਰ ਸਹੀ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।"; }
+    ਜੇ c == 6 { ਵਾਪਸ "ਸ਼ੁਰੂਆਤੀ ਕੰਮ ਦੀ ਸ਼ਕਲ ਵੇਖੋ — ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।"; }
+    ਜੇ c == 7 { ਵਾਪਸ "ਇੱਥੇ ਕਿਸਮ/ਮਤਲਬ ਸਾਫ਼ ਲਿਖੋ — compiler ਅੰਦਾਜ਼ਾ ਨਹੀਂ ਲਾਉਂਦਾ, ਪੱਕੀ ਜਾਣਕਾਰੀ ਚਾਹੀਦੀ ਹੈ।"; }
+    ਜੇ c == 8 { ਵਾਪਸ "ਸੁਰੱਖਿਆ ਨਿਯਮ ਟੁੱਟਿਆ ਹੈ — ਸਾਂਝੀ ਥਾਂ ਪਰਮਾਣੂ (atomic) ਤਰੀਕੇ ਨਾਲ ਵਰਤੋ, ਜਾਂ ਅਸੁਰੱਖਿਅਤ ਖੇਤਰ ਵੇਖੋ।"; }
+    ਜੇ c == 9 { ਵਾਪਸ "ਹੱਦ ਪਾਰ ਹੋ ਗਈ ਹੈ — ਘੋਸ਼ਣਾਵਾਂ/ਡੂੰਘਾਈ ਘਟਾਓ ਜਾਂ ਕੰਮ ਨੂੰ ਹਿੱਸਿਆਂ ਵਿੱਚ ਵੰਡੋ।"; }
+    ਜੇ c == 10 { ਵਾਪਸ "ਉਧਾਰ (borrow) ਦਾ ਨਿਯਮ ਟੁੱਟਿਆ ਹੈ — ਇੱਕੋ ਸਮੇਂ ਇੱਕੋ ਬਦਲਣ ਵਾਲਾ ਉਧਾਰ, ਜਾਂ ਮੁੱਲ ਪਹਿਲਾਂ ਹੀ ਦਿੱਤਾ ਜਾ ਚੁੱਕਾ ਹੈ।"; }
+    ਜੇ c == 11 { ਵਾਪਸ "ਕੱਚਾ ਪੁਆਇੰਟਰ (raw pointer) ਸਿਰਫ਼ ਅਸੁਰੱਖਿਅਤ ਖੇਤਰ ਵਿੱਚ, ਤੇ ਬਦਲਣ ਲਈ *ਬਦਲ ਚਾਹੀਦਾ ਹੈ।"; }
+    ਜੇ c == 12 { ਵਾਪਸ "ਰੂਪ/ਖੇਤਰ (variant/field) ਵੇਖੋ — ਮਿਲਾਨ ਵਿੱਚ ਸਾਰੇ ਰੂਪ ਇੱਕ-ਇੱਕ ਵਾਰ ਆਉਣੇ ਚਾਹੀਦੇ ਹਨ।"; }
+    ਜੇ c == 13 { ਵਾਪਸ "ਮੋਡੀਊਲ ਵੇਖੋ — ਵਰਤ ਨਾਲ ਲਿਆਓ, ਨਾਂ ਤੇ ਜਨਤਕ ਹੋਣਾ ਵੇਖੋ।"; }
+    ਜੇ c == 14 { ਵਾਪਸ "ਰੱਖ ਨਾਲ ਬਣੀ ਚੀਜ਼ ਬਦਲੀ ਨਹੀਂ ਜਾ ਸਕਦੀ — ਨਵਾਂ ਨਾਂ ਰੱਖੋ।"; }
+    ਜੇ c == 15 { ਵਾਪਸ "ਕੰਮ ਦੇ ਅੰਤ ਵਿੱਚ ਵਾਪਸ ਨਾਲ ਜਵਾਬ ਦੇਣਾ ਰਹਿ ਗਿਆ ਹੈ।"; }
+    ਜੇ c == 16 { ਵਾਪਸ "ਇਹ ਲਾਈਨ ਕਦੇ ਨਹੀਂ ਚੱਲੇਗੀ — ਵਾਪਸ/ਰੋਕ/ਜਾਰੀ ਤੋਂ ਬਾਅਦ ਹੈ, ਇਸਨੂੰ ਹਟਾਓ ਜਾਂ ਪਹਿਲਾਂ ਲੈ ਜਾਓ।"; }
+    ਜੇ c == 17 { ਵਾਪਸ "ਰੋਕ/ਜਾਰੀ ਸਿਰਫ਼ ਚੱਕਰ (loop) ਦੇ ਅੰਦਰ ਹੀ ਚੱਲਦੇ ਹਨ।"; }
+    ਜੇ c == 18 { ਵਾਪਸ "ਇਹ ਨਾਂ ਪਹਿਲਾਂ ਬਣਾਇਆ ਨਹੀਂ ਗਿਆ — ਸਪੈਲਿੰਗ ਵੇਖੋ, ਜਾਂ ਪਹਿਲਾਂ ਰੱਖ/ਕੰਮ ਨਾਲ ਬਣਾਓ।"; }
+    ਜੇ c == 19 { ਵਾਪਸ "ਸਾਂਭੀ ਥਾਂ (storage) ਦਾ ਨਾਂ ਜਾਂ ਉਸਦਾ ਨੰਬਰ (index) ਵੇਖੋ।"; }
+    ਜੇ c == 20 { ਵਾਪਸ "ਇਹ ਨਾਂ ਪਹਿਲਾਂ ਹੀ ਵਰਤਿਆ ਜਾ ਚੁੱਕਾ ਹੈ — ਕੋਈ ਹੋਰ ਨਾਂ ਰੱਖੋ।"; }
+    ਜੇ c == 21 { ਵਾਪਸ "ਕੰਮ ਨੂੰ ਦਿੱਤੀਆਂ ਚੀਜ਼ਾਂ ਦੀ ਗਿਣਤੀ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ — ਕੰਮ ਦੀ ਪਰਿਭਾਸ਼ਾ ਵੇਖੋ।"; }
+    ਜੇ c == 22 { ਵਾਪਸ "ਇਹ ਨਾਂ ਪਹਿਲਾਂ ਬਣਾਇਆ ਨਹੀਂ ਗਿਆ — ਸਪੈਲਿੰਗ ਵੇਖੋ, ਜਾਂ ਪਹਿਲਾਂ ਰੱਖ/ਕੰਮ ਨਾਲ ਬਣਾਓ।"; }
+    ਜੇ c == 23 { ਵਾਪਸ "ਕਿਸਮ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ — ਪੂਰਨ੩੨, ਲਿਖਤ ਜਾਂ ਸੱਚ/ਝੂਠ ਵਾਲੀ ਕਿਸਮ ਵੇਖੋ।"; }
+    ਜੇ c == 24 { ਵਾਪਸ "ਇੱਥੇ ਕੁਝ ਹੋਰ ਆਉਣਾ ਚਾਹੀਦਾ ਸੀ — ਇਸ ਥਾਂ ਤੋਂ ਪਹਿਲਾਂ ਵਾਲੀ ਲਾਈਨ ਵੇਖੋ।"; }
+    ਵਾਪਸ "";
+}
+
+// Rust byte_position: -1 when absent or unparseable.
+ਜਨਤਕ ਕੰਮ ਬਾਈਟਥਾਂ(error: ਲਿਖਤ) -> ਪੂਰਨ੬੪ {
+    ਰੱਖ n = ਲੰਬਾਈ(error);
+    ਬਦਲ at = -1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i + 8 <= n {
+        ਜੇ ਟੁਕੜਾ(error, i, 8) == "at byte " { at = i; }
+        i = i + 1;
+    }
+    ਜੇ at < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ start = at + 8;
+    ਬਦਲ end = n;
+    ਜਦਤੱਕ start < end && (ਬਾਈਟ(error, start) == 32 || ਬਾਈਟ(error, start) == 9
+            || ਬਾਈਟ(error, start) == 10 || ਬਾਈਟ(error, start) == 13) {
+        start = start + 1;
+    }
+    ਜਦਤੱਕ end > start && (ਬਾਈਟ(error, end - 1) == 32 || ਬਾਈਟ(error, end - 1) == 9
+            || ਬਾਈਟ(error, end - 1) == 10 || ਬਾਈਟ(error, end - 1) == 13) {
+        end = end - 1;
+    }
+    ਬਦਲ value: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ digits = 0;
+    ਬਦਲ j = start;
+    ਜਦਤੱਕ j < end && ਬਾਈਟ(error, j) >= 48 && ਬਾਈਟ(error, j) <= 57 {
+        ਬਦਲ d = ਬਾਈਟ(error, j) - 48;
+        ਜੇ value > 922337203685477580 || (value == 922337203685477580 && d > 7) { ਵਾਪਸ -1; }
+        value = value * 10 + ਜਾਂਚਬਦਲੀ(d);
+        digits = digits + 1;
+        j = j + 1;
+    }
+    ਜੇ digits == 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ value;
+}
+
+// UTF-8 codepoint at byte i (valid text assumed; an invalid
+// lead byte decodes as itself and consumes one byte).
+ਕੰਮ diag_cp(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ b = ਬਾਈਟ(s, i);
+    ਜੇ b < 128 { ਵਾਪਸ b; }
+    ਜੇ b >= 240 && i + 3 < ਲੰਬਾਈ(s) {
+        ਵਾਪਸ (b - 240) * 262144 + (ਬਾਈਟ(s, i + 1) - 128) * 4096
+            + (ਬਾਈਟ(s, i + 2) - 128) * 64 + (ਬਾਈਟ(s, i + 3) - 128);
+    }
+    ਜੇ b >= 224 && i + 2 < ਲੰਬਾਈ(s) {
+        ਵਾਪਸ (b - 224) * 4096 + (ਬਾਈਟ(s, i + 1) - 128) * 64
+            + (ਬਾਈਟ(s, i + 2) - 128);
+    }
+    ਜੇ b >= 192 && i + 1 < ਲੰਬਾਈ(s) {
+        ਵਾਪਸ (b - 192) * 64 + (ਬਾਈਟ(s, i + 1) - 128);
+    }
+    ਵਾਪਸ b;
+}
+
+ਕੰਮ diag_cp_len(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ b = ਬਾਈਟ(s, i);
+    ਜੇ b < 128 { ਵਾਪਸ 1; }
+    ਜੇ b >= 240 && i + 3 < ਲੰਬਾਈ(s) { ਵਾਪਸ 4; }
+    ਜੇ b >= 224 && i + 2 < ਲੰਬਾਈ(s) { ਵਾਪਸ 3; }
+    ਜੇ b >= 192 && i + 1 < ਲੰਬਾਈ(s) { ਵਾਪਸ 2; }
+    ਵਾਪਸ 1;
+}
+
+// Rust is_combining ranges, verbatim.
+ਕੰਮ diag_combining(cp: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ (cp >= 2561 && cp <= 2562) || cp == 2620
+        || (cp >= 2622 && cp <= 2626) || (cp >= 2631 && cp <= 2632)
+        || (cp >= 2635 && cp <= 2637) || cp == 2641
+        || (cp >= 2672 && cp <= 2673) || cp == 2677
+        || (cp >= 2689 && cp <= 2690) || (cp >= 768 && cp <= 879)
+        || cp == 8205;
+}
+
+ਕੰਮ diag_width(cp: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ cp == 9 { ਵਾਪਸ 4; }
+    ਜੇ diag_combining(cp) { ਵਾਪਸ 0; }
+    ਵਾਪਸ 1;
+}
+
+ਕੰਮ diag_token_char(cp: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ (cp >= 48 && cp <= 57) || (cp >= 65 && cp <= 90)
+            || (cp >= 97 && cp <= 122) || cp == 95 { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ diag_combining(cp) { ਵਾਪਸ ਸੱਚ; }
+    ਜੇ cp < 128 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ cp >= 8192 && cp <= 8303 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ cp >= 12288 && cp <= 12351 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ cp >= 65280 && cp <= 65381 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Clamp to length, then back to a char boundary (Rust locate).
+ਕੰਮ diag_boundary(s: ਲਿਖਤ, byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ b = byte;
+    ਜੇ b > ਲੰਬਾਈ(s) { b = ਲੰਬਾਈ(s); }
+    ਜੇ b < 0 { b = 0; }
+    ਜਦਤੱਕ b > 0 && b < ਲੰਬਾਈ(s) && ਬਾਈਟ(s, b) >= 128 && ਬਾਈਟ(s, b) < 192 {
+        b = b - 1;
+    }
+    ਵਾਪਸ b;
+}
+
+ਕੰਮ diag_line_start(s: ਲਿਖਤ, byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = byte;
+    ਜਦਤੱਕ i > 0 {
+        ਜੇ ਬਾਈਟ(s, i - 1) == 10 { ਵਾਪਸ i; }
+        i = i - 1;
+    }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ diag_line_end(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = start;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) && ਬਾਈਟ(s, i) != 10 { i = i + 1; }
+    ਬਦਲ end = i;
+    ਜੇ end > start && ਬਾਈਟ(s, end - 1) == 13 { end = end - 1; }
+    ਵਾਪਸ end;
+}
+
+// Rust locate line (1-based).
+ਜਨਤਕ ਕੰਮ ਲਾਈਨਨੰਬਰ(source: ਲਿਖਤ, byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ b = diag_boundary(source, byte);
+    ਬਦਲ line = 1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < b {
+        ਜੇ ਬਾਈਟ(source, i) == 10 { line = line + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ line;
+}
+
+// Rust locate akhar column (1-based, combining marks free).
+ਜਨਤਕ ਕੰਮ ਅੱਖਰਕਾਲਮ(source: ਲਿਖਤ, byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ b = diag_boundary(source, byte);
+    ਬਦਲ i = diag_line_start(source, b);
+    ਬਦਲ col = 1;
+    ਜਦਤੱਕ i < b {
+        ਜੇ !diag_combining(diag_cp(source, i)) { col = col + 1; }
+        i = i + diag_cp_len(source, i);
+    }
+    ਵਾਪਸ col;
+}
+
+ਕੰਮ diag_print_int(v: ਪੂਰਨ੩੨) {
+    ਜੇ v < 0 { ਲਿਖੋ("-"); diag_print_int(0 - v); ਵਾਪਸ; }
+    ਜੇ v >= 10 { diag_print_int(v / 10); }
+    ਲਿਖੋ(ਟੁਕੜਾ("0123456789", v % 10, 1));
+}
+
+// Source line with tabs expanded to four spaces, then the
+// caret line (Rust render_caret), each prefixed two spaces.
+ਕੰਮ diag_print_caret(source: ਲਿਖਤ, byte: ਪੂਰਨ੩੨) {
+    ਰੱਖ b = diag_boundary(source, byte);
+    ਰੱਖ start = diag_line_start(source, b);
+    ਰੱਖ end = diag_line_end(source, start);
+    ਲਿਖੋ("  ");
+    ਬਦਲ i = start;
+    ਜਦਤੱਕ i < end {
+        ਜੇ ਬਾਈਟ(source, i) == 9 {
+            ਲਿਖੋ("    ");
+            i = i + 1;
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ step = diag_cp_len(source, i);
+            ਲਿਖੋ(ਟੁਕੜਾ(source, i, step));
+            i = i + step;
+        }
+    }
+    ਲਿਖੋ("\n");
+    ਬਦਲ pad = 0;
+    ਬਦਲ j = start;
+    ਜਦਤੱਕ j < b {
+        pad = pad + diag_width(diag_cp(source, j));
+        j = j + diag_cp_len(source, j);
+    }
+    ਬਦਲ token = 0;
+    ਬਦਲ k = b;
+    ਬਦਲ scanning = ਸੱਚ;
+    ਜਦਤੱਕ scanning && k < ਲੰਬਾਈ(source) {
+        ਰੱਖ cp = diag_cp(source, k);
+        ਜੇ diag_token_char(cp) {
+            token = token + diag_width(cp);
+            k = k + diag_cp_len(source, k);
+        } ਨਹੀਂਤਾਂ {
+            scanning = ਝੂਠ;
+        }
+    }
+    ਜੇ token < 1 { token = 1; }
+    ਲਿਖੋ("  ");
+    ਬਦਲ p = 0;
+    ਜਦਤੱਕ p < pad { ਲਿਖੋ(" "); p = p + 1; }
+    ਬਦਲ q = 0;
+    ਜਦਤੱਕ q < token { ਲਿਖੋ("^"); q = q + 1; }
+    ਲਿਖੋ("\n");
+}
+
+// Rust Diagnostic::format, printed exactly.
+ਜਨਤਕ ਕੰਮ ਗ਼ਲਤੀਛਾਪੋ(file: ਲਿਖਤ, source: ਲਿਖਤ, message: ਲਿਖਤ) {
+    ਰੱਖ code = ਗ਼ਲਤੀਕੋਡ(message);
+    ਰੱਖ hint = ਗ਼ਲਤੀਸੁਝਾਅ(message);
+    ਰੱਖ byte = ਬਾਈਟਥਾਂ(message);
+    ਜੇ byte >= 0 && ਲੰਬਾਈ(source) > 0 {
+        ਬਦਲ byte32 = ਲੰਬਾਈ(source);
+        ਜੇ byte < ਜਾਂਚਬਦਲੀ(ਲੰਬਾਈ(source)) { byte32 = ਜਾਂਚਬਦਲੀ(byte); }
+        ਲਿਖੋ(file);
+        ਲਿਖੋ(":");
+        diag_print_int(ਲਾਈਨਨੰਬਰ(source, byte32));
+        ਲਿਖੋ(":");
+        diag_print_int(ਅੱਖਰਕਾਲਮ(source, byte32));
+        ਜੇ ਲੰਬਾਈ(code) > 0 {
+            ਲਿਖੋ(": ਗ਼ਲਤੀ[");
+            ਲਿਖੋ(code);
+            ਲਿਖੋ("]: ");
+        } ਨਹੀਂਤਾਂ {
+            ਲਿਖੋ(": ਗ਼ਲਤੀ: ");
+        }
+        ਲਿਖੋ(message);
+        ਲਿਖੋ("\n");
+        diag_print_caret(source, byte32);
+    } ਨਹੀਂਤਾਂ {
+        ਲਿਖੋ(file);
+        ਜੇ ਲੰਬਾਈ(code) > 0 {
+            ਲਿਖੋ(": ਗ਼ਲਤੀ[");
+            ਲਿਖੋ(code);
+            ਲਿਖੋ("]: ");
+        } ਨਹੀਂਤਾਂ {
+            ਲਿਖੋ(": ਗ਼ਲਤੀ: ");
+        }
+        ਲਿਖੋ(message);
+        ਲਿਖੋ("\n");
+    }
+    ਜੇ ਲੰਬਾਈ(hint) > 0 {
+        ਲਿਖੋ("ਸੁਝਾਅ: ");
+        ਲਿਖੋ(hint);
+        ਲਿਖੋ("\n");
+    }
+}
+
+// Rust format_warning, printed exactly.
+ਜਨਤਕ ਕੰਮ ਚੇਤਾਵਨੀਛਾਪੋ(file: ਲਿਖਤ, source: ਲਿਖਤ, code: ਲਿਖਤ,
+        byte: ਪੂਰਨ੩੨, message: ਲਿਖਤ, hint: ਲਿਖਤ) {
+    ਲਿਖੋ(file);
+    ਲਿਖੋ(":");
+    diag_print_int(ਲਾਈਨਨੰਬਰ(source, byte));
+    ਲਿਖੋ(":");
+    diag_print_int(ਅੱਖਰਕਾਲਮ(source, byte));
+    ਲਿਖੋ(": ਚੇਤਾਵਨੀ[");
+    ਲਿਖੋ(code);
+    ਲਿਖੋ("]: ");
+    ਲਿਖੋ(message);
+    ਲਿਖੋ("\n");
+    diag_print_caret(source, byte);
+    ਲਿਖੋ("ਸੁਝਾਅ: ");
+    ਲਿਖੋ(hint);
+    ਲਿਖੋ("\n");
+}
+
+// Decode [start, end) into diag_cand_cp; count, or -1 over cap.
+ਕੰਮ diag_decode_cand(blob: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ count = 0;
+    ਬਦਲ i = start;
+    ਜਦਤੱਕ i < end {
+        ਜੇ count >= 128 { ਵਾਪਸ -1; }
+        diag_cand_cp[count] = diag_cp(blob, i);
+        count = count + 1;
+        i = i + diag_cp_len(blob, i);
+    }
+    ਵਾਪਸ count;
+}
+
+// Levenshtein distance, name (diag_name_cp) vs candidate.
+ਕੰਮ diag_distance(name_len: ਪੂਰਨ੩੨, cand_len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j <= cand_len { diag_row[j] = j; j = j + 1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < name_len {
+        ਬਦਲ prev = diag_row[0];
+        diag_row[0] = i + 1;
+        ਬਦਲ k = 0;
+        ਜਦਤੱਕ k < cand_len {
+            ਰੱਖ next = diag_row[k + 1];
+            ਬਦਲ cost = 0;
+            ਜੇ diag_name_cp[i] != diag_cand_cp[k] { cost = 1; }
+            ਬਦਲ best = prev + cost;
+            ਜੇ diag_row[k] + 1 < best { best = diag_row[k] + 1; }
+            ਜੇ diag_row[k + 1] + 1 < best { best = diag_row[k + 1] + 1; }
+            diag_row[k + 1] = best;
+            prev = next;
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ diag_row[cand_len];
+}
+
+// Byte-lexicographic compare of two blob ranges: -1/0/1.
+ਕੰਮ diag_range_cmp(blob: ਲਿਖਤ, a_start: ਪੂਰਨ੩੨, a_end: ਪੂਰਨ੩੨,
+        b_start: ਪੂਰਨ੩੨, b_end: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ a_start + i < a_end && b_start + i < b_end {
+        ਰੱਖ x = ਬਾਈਟ(blob, a_start + i);
+        ਰੱਖ y = ਬਾਈਟ(blob, b_start + i);
+        ਜੇ x < y { ਵਾਪਸ -1; }
+        ਜੇ x > y { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਜੇ a_end - a_start < b_end - b_start { ਵਾਪਸ -1; }
+    ਜੇ a_end - a_start > b_end - b_start { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+
+// Rust closest_name. Candidates are newline-separated in
+// blob; returns the winning candidate byte offset, or -1.
+ਜਨਤਕ ਕੰਮ ਨਜ਼ਦੀਕੀਨਾਂ(name: ਲਿਖਤ, blob: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ name_len = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(name) {
+        ਜੇ name_len >= 128 { ਵਾਪਸ -1; }
+        diag_name_cp[name_len] = diag_cp(name, i);
+        name_len = name_len + 1;
+        i = i + diag_cp_len(name, i);
+    }
+    ਬਦਲ limit = name_len / 3;
+    ਜੇ limit < 1 { limit = 1; }
+    ਬਦਲ best_start = -1;
+    ਬਦਲ best_end = -1;
+    ਬਦਲ best_dist = 0;
+    ਬਦਲ start = 0;
+    ਜਦਤੱਕ start < ਲੰਬਾਈ(blob) {
+        ਬਦਲ end = start;
+        ਜਦਤੱਕ end < ਲੰਬਾਈ(blob) && ਬਾਈਟ(blob, end) != 10 { end = end + 1; }
+        ਬਦਲ exact = ਝੂਠ;
+        ਜੇ end - start == ਲੰਬਾਈ(name) {
+            ਬਦਲ same = ਸੱਚ;
+            ਬਦਲ t = 0;
+            ਜਦਤੱਕ t < ਲੰਬਾਈ(name) {
+                ਜੇ ਬਾਈਟ(blob, start + t) != ਬਾਈਟ(name, t) { same = ਝੂਠ; }
+                t = t + 1;
+            }
+            exact = same;
+        }
+        ਜੇ !exact {
+            // Qualified names compare by last segment.
+            ਬਦਲ seg = start;
+            ਬਦਲ s = start;
+            ਜਦਤੱਕ s + 1 < end {
+                ਜੇ ਬਾਈਟ(blob, s) == 58 && ਬਾਈਟ(blob, s + 1) == 58 {
+                    seg = s + 2;
+                }
+                s = s + 1;
+            }
+            ਰੱਖ cand_len = diag_decode_cand(blob, seg, end);
+            ਜੇ cand_len >= 0 {
+                ਰੱਖ d = diag_distance(name_len, cand_len);
+                ਜੇ d <= limit {
+                    ਬਦਲ take = ਝੂਠ;
+                    ਜੇ best_start < 0 || d < best_dist { take = ਸੱਚ; }
+                    ਜੇ best_start >= 0 && d == best_dist
+                            && diag_range_cmp(blob, start, end,
+                                best_start, best_end) < 0 {
+                        take = ਸੱਚ;
+                    }
+                    ਜੇ take {
+                        best_start = start;
+                        best_end = end;
+                        best_dist = d;
+                    }
+                }
+            }
+        }
+        start = end + 1;
+    }
+    ਵਾਪਸ best_start;
+}
+
+// Rust did_you_mean suffix, printed (empty when no match).
+ਜਨਤਕ ਕੰਮ ਮਤਲਬਛਾਪੋ(name: ਲਿਖਤ, blob: ਲਿਖਤ) {
+    ਰੱਖ at = ਨਜ਼ਦੀਕੀਨਾਂ(name, blob);
+    ਜੇ at < 0 { ਵਾਪਸ; }
+    ਬਦਲ end = at;
+    ਜਦਤੱਕ end < ਲੰਬਾਈ(blob) && ਬਾਈਟ(blob, end) != 10 { end = end + 1; }
+    ਲਿਖੋ("; ਕੀ ਤੁਹਾਡਾ ਮਤਲਬ '");
+    ਲਿਖੋ(ਟੁਕੜਾ(blob, at, end - at));
+    ਲਿਖੋ("' ਸੀ? (did you mean '");
+    ਲਿਖੋ(ਟੁਕੜਾ(blob, at, end - at));
+    ਲਿਖੋ("'?)");
+}
