@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/net UDP datagram slice (NIR-LIB-06 foundation:
+// TCP/UDP/IPv4/IPv6; blueprint dependencies of NIR-LIB-06
+// are not yet met, so this is a foundation slice, not the
+// milestone, and no socket or network claim is made).
+// RFC 768 header build/parse/validate over a bounded
+// single-instance 65535-byte buffer, so a maximum-size
+// datagram (8-byte header + 65527 payload bytes) fits
+// exactly. Allocation-free; a platform socket/NIC layer
+// sends and receives the bytes. IPv4 addresses are packed
+// into ਪੂਰਨ੬੪ as (a << 24) | (b << 16) | (c << 8) | d,
+// matching lib/freestanding/ipv4.nirmal.
+//
+// Rules enforced here: source port 0..65535 (0 means no
+// reply expected), destination port 1..65535 (0 is
+// reserved), declared length 8..65535 and exactly the
+// buffered length (the caller trims link padding before
+// loading a received datagram). The checksum is the
+// ones-complement sum over the IPv4 pseudo-header
+// (source, destination, zero, protocol 17, UDP length),
+// the header with its checksum field zeroed, and the
+// payload with a zero pad byte summed for odd lengths.
+// A computed checksum of 0 is transmitted as 65535; a
+// received checksum field of 0 means the sender did not
+// generate one (IPv4 only) and is reported distinctly.
+// Invalid input returns ਝੂਠ/-1 and never partially writes
+// a header or checksum. Plain cells (not atomic): the
+// caller serializes. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਯੂਡੀਪੀ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਯੂਡੀਪੀਬਫਰ: [ਪੂਰਨ੩੨; 65535];
+// ਹਾਲਤ: [0] buffered bytes, [1] mode (0 load/parse,
+// 1 building, 2 sealed), [2] declared total length.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਯੂਡੀਪੀਹਾਲਤ: [ਪੂਰਨ੩੨; 3];
+
+ਕੰਮ ਜੋੜਾ(off: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਯੂਡੀਪੀਬਫਰ[off] * 256 + ਯੂਡੀਪੀਬਫਰ[off + 1];
+}
+ਕੰਮ ਪਾਓਅੰਦਰ(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਯੂਡੀਪੀਹਾਲਤ[0] >= 65535 || b < 0 || b > 255 { ਵਾਪਸ ਝੂਠ; }
+    ਯੂਡੀਪੀਬਫਰ[ਯੂਡੀਪੀਹਾਲਤ[0]] = b;
+    ਯੂਡੀਪੀਹਾਲਤ[0] = ਯੂਡੀਪੀਹਾਲਤ[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ਆਈਪੀਠੀਕ(ip: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਵਾਪਸ ip >= 0 && ip <= 4294967295;
+}
+// Ones-complement fold of a running sum.
+ਕੰਮ ਮੋੜੋ(sum: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ s = sum;
+    ਜਦਤੱਕ s > 65535 {
+        s = (s & 65535) + (s >> 16);
+    }
+    ਵਾਪਸ s;
+}
+
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਸਿਰਲੇਖਆਕਾਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 8; }
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਵੱਧਪੇਲੋਡ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 65527; }
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਸਾਫ਼() {
+    ਯੂਡੀਪੀਹਾਲਤ[0] = 0;
+    ਯੂਡੀਪੀਹਾਲਤ[1] = 0;
+    ਯੂਡੀਪੀਹਾਲਤ[2] = 0;
+}
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਲੰਬਾਈ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਯੂਡੀਪੀਹਾਲਤ[0]; }
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਬਾਈਟ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= ਯੂਡੀਪੀਹਾਲਤ[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਯੂਡੀਪੀਬਫਰ[i];
+}
+// Append one received byte for parsing. Refused while a
+// datagram is being built or after it is sealed, so the
+// two directions can never interleave in one buffer.
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਪਾਓ(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਯੂਡੀਪੀਹਾਲਤ[1] != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਪਾਓਅੰਦਰ(b);
+}
+// Start building: writes the 8-byte header with a zero
+// checksum field and returns the declared total length
+// (8 + payload_len), or -1 with the buffer cleared.
+// Append exactly payload_len bytes with ਯੂਡੀਪੀਪੇਲੋਡਪਾਓ,
+// then seal with ਯੂਡੀਪੀਮੋਹਰ.
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਬਣਾਓ(src_port: ਪੂਰਨ੩੨, dst_port: ਪੂਰਨ੩੨, payload_len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਯੂਡੀਪੀਸਾਫ਼();
+    ਜੇ src_port < 0 || src_port > 65535 { ਵਾਪਸ -1; }
+    ਜੇ dst_port < 1 || dst_port > 65535 { ਵਾਪਸ -1; }
+    ਜੇ payload_len < 0 || payload_len > 65527 { ਵਾਪਸ -1; }
+    ਰੱਖ total = 8 + payload_len;
+    ਜੇ !ਪਾਓਅੰਦਰ(src_port / 256) || !ਪਾਓਅੰਦਰ(src_port % 256) { ਵਾਪਸ -1; }
+    ਜੇ !ਪਾਓਅੰਦਰ(dst_port / 256) || !ਪਾਓਅੰਦਰ(dst_port % 256) { ਵਾਪਸ -1; }
+    ਜੇ !ਪਾਓਅੰਦਰ(total / 256) || !ਪਾਓਅੰਦਰ(total % 256) { ਵਾਪਸ -1; }
+    ਜੇ !ਪਾਓਅੰਦਰ(0) || !ਪਾਓਅੰਦਰ(0) { ਵਾਪਸ -1; }
+    ਯੂਡੀਪੀਹਾਲਤ[1] = 1;
+    ਯੂਡੀਪੀਹਾਲਤ[2] = total;
+    ਵਾਪਸ total;
+}
+// Append one payload byte to the datagram being built.
+// Refused past the declared length, after sealing, or
+// when no build is in progress.
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਪੇਲੋਡਪਾਓ(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਯੂਡੀਪੀਹਾਲਤ[1] != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਯੂਡੀਪੀਹਾਲਤ[0] >= ਯੂਡੀਪੀਹਾਲਤ[2] { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਪਾਓਅੰਦਰ(b);
+}
+// Structural validity of the buffered datagram: full
+// header present, destination port non-zero, declared
+// length 8..65535 and exactly the buffered length. A
+// datagram still being built is not valid until its
+// payload is complete.
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਵੈਧ() -> ਤਰਕ {
+    ਜੇ ਯੂਡੀਪੀਹਾਲਤ[0] < 8 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਜੋੜਾ(2) < 1 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ declared = ਜੋੜਾ(4);
+    ਵਾਪਸ declared >= 8 && declared == ਯੂਡੀਪੀਹਾਲਤ[0];
+}
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਸਰੋਤਪੋਰਟ() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਯੂਡੀਪੀਵੈਧ() { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜੋੜਾ(0);
+}
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਮੰਜ਼ਿਲਪੋਰਟ() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਯੂਡੀਪੀਵੈਧ() { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜੋੜਾ(2);
+}
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਘੋਸ਼ਿਤਲੰਬਾਈ() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਯੂਡੀਪੀਵੈਧ() { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜੋੜਾ(4);
+}
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਚੈੱਕਸਮ() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਯੂਡੀਪੀਵੈਧ() { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਜੋੜਾ(6);
+}
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਪੇਲੋਡਲੰਬਾਈ() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਯੂਡੀਪੀਵੈਧ() { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਯੂਡੀਪੀਹਾਲਤ[0] - 8;
+}
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਪੇਲੋਡਬਾਈਟ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਯੂਡੀਪੀਵੈਧ() || i < 0 || i >= ਯੂਡੀਪੀਹਾਲਤ[0] - 8 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਯੂਡੀਪੀਬਫਰ[8 + i];
+}
+// Checksum over the IPv4 pseudo-header and the buffered
+// datagram with its checksum field treated as zero, or
+// -1 when the datagram is malformed or an address is
+// outside 0..4294967295. The raw computed value is
+// returned, so 0 is possible here; sealing maps it to
+// 65535 for transmission.
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਚੈੱਕਸਮਗਿਣੋ(src_ip: ਪੂਰਨ੬੪, dst_ip: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਯੂਡੀਪੀਵੈਧ() || !ਆਈਪੀਠੀਕ(src_ip) || !ਆਈਪੀਠੀਕ(dst_ip) { ਵਾਪਸ -1; }
+    ਰੱਖ src_hi: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(src_ip >> 16);
+    ਰੱਖ src_lo: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(src_ip & 65535);
+    ਰੱਖ dst_hi: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(dst_ip >> 16);
+    ਰੱਖ dst_lo: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(dst_ip & 65535);
+    // Pseudo-header: addresses, zero + protocol 17, length.
+    ਬਦਲ sum = src_hi + src_lo + dst_hi + dst_lo + 17 + ਯੂਡੀਪੀਹਾਲਤ[0];
+    sum = ਮੋੜੋ(sum);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i + 1 < ਯੂਡੀਪੀਹਾਲਤ[0] {
+        ਜੇ i != 6 {
+            sum = ਮੋੜੋ(sum + ਜੋੜਾ(i));
+        }
+        i = i + 2;
+    }
+    ਜੇ i < ਯੂਡੀਪੀਹਾਲਤ[0] {
+        // Odd trailing byte, summed with a zero pad byte.
+        sum = ਮੋੜੋ(sum + ਯੂਡੀਪੀਬਫਰ[i] * 256);
+    }
+    ਵਾਪਸ 65535 - sum;
+}
+// Finish building: compute the checksum for the given
+// IPv4 source/destination, write it into the header
+// (computed 0 becomes 65535) and return the total
+// length. Refused before the payload is complete, on a
+// bad address (the build stays retryable, checksum field
+// still zero), or when no build is in progress.
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਮੋਹਰ(src_ip: ਪੂਰਨ੬੪, dst_ip: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਯੂਡੀਪੀਹਾਲਤ[1] != 1 { ਵਾਪਸ -1; }
+    ਜੇ ਯੂਡੀਪੀਹਾਲਤ[0] != ਯੂਡੀਪੀਹਾਲਤ[2] { ਵਾਪਸ -1; }
+    ਰੱਖ computed = ਯੂਡੀਪੀਚੈੱਕਸਮਗਿਣੋ(src_ip, dst_ip);
+    ਜੇ computed < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ field = computed;
+    ਜੇ field == 0 { field = 65535; }
+    ਯੂਡੀਪੀਬਫਰ[6] = field / 256;
+    ਯੂਡੀਪੀਬਫਰ[7] = field % 256;
+    ਯੂਡੀਪੀਹਾਲਤ[1] = 2;
+    ਵਾਪਸ ਯੂਡੀਪੀਹਾਲਤ[0];
+}
+// Verify a received datagram against its IPv4 source and
+// destination: 1 when a checksum is present and correct,
+// 0 when the checksum field is zero (sender generated
+// none; IPv4 only), -1 when malformed, an address is
+// invalid, or the checksum does not match.
+ਜਨਤਕ ਕੰਮ ਯੂਡੀਪੀਚੈੱਕਸਮਵੈਧ(src_ip: ਪੂਰਨ੬੪, dst_ip: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ computed = ਯੂਡੀਪੀਚੈੱਕਸਮਗਿਣੋ(src_ip, dst_ip);
+    ਜੇ computed < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ field = ਜੋੜਾ(6);
+    ਜੇ field == 0 { ਵਾਪਸ 0; }
+    ਬਦਲ expected = computed;
+    ਜੇ expected == 0 { expected = 65535; }
+    ਜੇ field == expected { ਵਾਪਸ 1; }
+    ਵਾਪਸ -1;
+}

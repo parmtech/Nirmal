@@ -57,6 +57,7 @@ library_test=lib/net/dns_parse_test.nirmal
 library_test=lib/net/ethernet_arp_test.nirmal
 library_test=lib/net/http_parse_test.nirmal
 library_test=lib/net/net_test.nirmal
+library_test=lib/net/udp_datagram_test.nirmal
 library_test=lib/path/path_norm_test.nirmal
 library_test=lib/pkg/semver_test.nirmal
 library_test=lib/platform/platform_linux_test.nirmal
