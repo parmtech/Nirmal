@@ -345,3 +345,8 @@ Evidence: `lib/concurrency/concurrency_test.nirmal`
 exit 42 at -O0/-O2 in CI, including a threaded
 producer/consumer handoff of 100 values through the
 capacity-8 channel.
+
+Channels: `ਨਹਿਰਸਮਰੱਥਾ(ch)` capacity query and
+`ਨਹਿਰਮੁੜਖੋਲ੍ਹੋ(ch)` reopen only when closed and fully
+drained (quiesce callers first). Mutex double unlock
+is explicit -1; owner tracking is not claimed.

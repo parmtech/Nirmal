@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
-# Pure-kit CI gate: seed -> gen1 -> gen2 byte-identical bootstrap,
-# 58/58 library tests, seed-vs-rebuilt differential. Fail closed.
+# Pure-kit CI gate: seed -> generations -> byte-identical fixed
+# point bootstrap (gen1 = gen2, or later after a codegen change),
+# 63/63 library tests, seed-vs-rebuilt differential. Fail closed.
 # Gate definition: pure-kit-gate-manifest.txt, validated in
 # Nirmal by pure_kit_gate.nirmal; this script cross-checks the
 # manifest against the tree and owns process orchestration.
@@ -58,7 +59,7 @@ if ! cmp -s "$work/manifest-corpus.txt" "$work/found-corpus.txt"; then
     diff "$work/manifest-corpus.txt" "$work/found-corpus.txt" >&2 || true
     exit 1
 fi
-echo "PASS gate manifest matches tree: library 58, corpus 67"
+echo "PASS gate manifest matches tree: library 63, corpus 67"
 
 # Poison every non-Nirmal toolchain entry point.
 mkdir "$work/poison"
@@ -84,10 +85,14 @@ for tool in nirmal-self nirmal-emitter nirmal-native nirmal-link; do
     sha256sum "$seed/$tool"
 done | tee "$out/seed.sha256"
 
-# 1. Bootstrap: gen1 (from seed) and gen2 (from gen1) byte-identical,
+# 1. Bootstrap: iterate generations from the seed to a byte-
+#    identical fixed point (gen1 = gen2 normally; gen3 = gen4
+#    after a backend codegen change, no seed republish needed),
 #    no PT_INTERP, hello exits 42. verify-pure-rebuild.sh is itself
 #    fail-closed and poisons clang/cc/gcc/cargo/rustc/ld internally.
-echo "== bootstrap gen1 = gen2 byte-identical =="
+#    The output directory keeps the historical name gen2; it holds
+#    the fixed-point kit every later step runs.
+echo "== bootstrap fixed point byte-identical =="
 env -i PATH="$clean_path" /bin/sh \
     compiler/selfhost/verify-pure-rebuild.sh "$seed" "$out/gen2" \
     2>&1 | tee "$out/bootstrap.log"
@@ -131,12 +136,12 @@ deps_of() {
     grep -vxF "$1" "$work/seen.txt" | sort -u || true
 }
 
-# 2. Library acceptance: exactly 58 lib tests, every one exit 42.
-echo "== library tests (require 58/58) =="
+# 2. Library acceptance: exactly 63 lib tests, every one exit 42.
+echo "== library tests (require 63/63) =="
 find lib -name '*_test.nirmal' | sort > "$work/lib-tests.txt"
 total=$(wc -l < "$work/lib-tests.txt" | tr -d ' ')
-if test "$total" != 58; then
-    echo "FAIL: expected exactly 58 lib tests, found $total" >&2
+if test "$total" != 63; then
+    echo "FAIL: expected exactly 63 lib tests, found $total" >&2
     echo "Update the gate deliberately in review; never silently." >&2
     exit 1
 fi
@@ -169,8 +174,8 @@ while IFS= read -r test_src; do
     fi
 done < "$work/lib-tests.txt"
 echo "library: $pass/$total pass, $fail fail" | tee "$out/library.log"
-test "$pass" = 58 && test "$fail" = 0 || {
-    echo "FAIL: library gate is 58/58, got $pass/$total" >&2; exit 1; }
+test "$pass" = 63 && test "$fail" = 0 || {
+    echo "FAIL: library gate is 63/63, got $pass/$total" >&2; exit 1; }
 
 # 3. Differential: seed kit vs rebuilt kit over the fixture corpus.
 #    Both-reject is a match; one-sided build, or differing run exit
@@ -283,4 +288,4 @@ if test -e "$work/invoked"; then
     echo "FAIL: poisoned tool invoked: $(cat "$work/invoked")" >&2
     exit 1
 fi
-echo "PASS pure-kit CI: bootstrap byte-identical, library 58/58, differential mismatch=0, no Rust/C/Python/Clang invoked"
+echo "PASS pure-kit CI: bootstrap byte-identical, library 63/63, differential mismatch=0, no Rust/C/Python/Clang invoked"

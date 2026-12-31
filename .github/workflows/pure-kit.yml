@@ -1,8 +1,8 @@
-name: Nirmal pure-kit CI (seed bootstrap, 58/58, differential)
+name: Nirmal pure-kit CI (seed bootstrap, 63/63, differential)
 # Replacement gate for the Rust/C/Python compiler workflows. It has
 # NO fallback: if the pinned seed release is unpublished, a digest
 # mismatches, bootstrap generations differ, library tests are not
-# 58/58, or the seed-vs-rebuilt differential mismatches, this fails.
+# 63/63, or the seed-vs-rebuilt differential mismatches, this fails.
 # That red state is deliberate until the owner publishes the seed
 # (docs/SEED-RELEASE.md) and is what blocks premature deletion of
 # the old compiler system (PR #488 must not merge before this is
@@ -102,7 +102,7 @@ jobs:
           done
           # Exactly the four kit executables; nothing smuggled in.
           test "$(find seed -type f | wc -l)" -eq 4
-      - name: Bootstrap byte-identical + library 58/58 + differential
+      - name: Bootstrap byte-identical + library 63/63 + differential
         run: |
           set -euo pipefail
           sh compiler/selfhost/pure-kit-ci.sh "$PWD/seed" "$PWD/results"
@@ -140,6 +140,59 @@ jobs:
           cmp results/sample.apk results/repeat.apk
           if "$N" android-tool results/missing -o results/absent; then exit 1; fi
           test ! -e results/absent
+      - name: Verify parametric Nirmal APK builder against Python parity
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" build mobile/android_deflate_test.nirmal mobile/android/deflate.nirmal --single-core -o results/android-deflate-test
+          rc=0
+          results/android-deflate-test || rc=$?
+          test "$rc" = 42
+          # Python zlib inflates the Nirmal compressor output.
+          results/android-deflate-test hex | xxd -r -p > results/deflate.bin
+          python3 -B - <<'PYEOF'
+          import zlib
+          data = open("results/deflate.bin", "rb").read()
+          want = b"The quick brown fox jumps over the lazy dog. " * 40
+          assert zlib.decompress(data, wbits=-15) == want
+          print(f"nirmal deflate {len(want)} -> {len(data)} bytes, zlib inflate OK")
+          PYEOF
+          "$N" build mobile/android_build_test.nirmal mobile/android/apk_build.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal --single-core -o results/android-build-test
+          rc=0
+          results/android-build-test || rc=$?
+          test "$rc" = 42
+          results/android-build-test apk | xxd -r -p > results/nirmal-built.apk
+          echo "1722c290dc7b7454e120197184bc1a211b4d6caf7f1a1a639a0dd3e2f7954afc  results/nirmal-built.apk" | sha256sum -c -
+          python3 -B - <<'PYEOF'
+          from mobile.android.apk_pack import build_manifest, verify_apk
+          import zipfile
+          ok, report = verify_apk("results/nirmal-built.apk")
+          print("\n".join(report))
+          assert ok, report
+          with zipfile.ZipFile("results/nirmal-built.apk") as zf:
+              info = zf.getinfo("AndroidManifest.xml")
+              assert info.compress_type == zipfile.ZIP_DEFLATED, info
+              assert info.compress_size < info.file_size, info
+              manifest = zf.read("AndroidManifest.xml")
+          assert manifest == build_manifest(
+              "au.parmtech.nirmal.mobile", "Nirmal Muse",
+              "nirmal_shell", 2, "0.2.0", 26, 34)
+          PYEOF
+          # Nirmal verify_apk parity: valid passes, mutated
+          # CRC/attr/pool/date fail (Python mutation tests in
+          # test_apk_pack.py are the oracle, run below).
+          "$N" build mobile/android_verify_test.nirmal mobile/android/apk_verify.nirmal mobile/android/apk_build.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal --single-core -o results/android-verify-test
+          rc=0
+          results/android-verify-test || rc=$?
+          test "$rc" = 42
+          # Host lifecycle only -- NOT an emulator/device run
+          # (no /dev/kvm/adb on this runner class either):
+          # 64 taps, Home, Back, restart, persisted count.
+          "$N" build mobile/android_lifecycle_test.nirmal mobile/mobile.nirmal mobile/hello.nirmal mobile/shell.nirmal mobile/storage.nirmal --single-core -o results/android-lifecycle-test
+          rc=0
+          results/android-lifecycle-test > results/lifecycle.log || rc=$?
+          test "$rc" = 42
+          grep -Fx 'HOST_LIFECYCLE_NOT_EMULATOR' results/lifecycle.log
       - name: Check entry selection and run library, sample, kernel and mobile tests
         run: |
           set -euo pipefail
@@ -169,6 +222,10 @@ jobs:
           rc=0
           timeout 10 results/aarch64_test || rc=$?
           test "$rc" = 42
+          "$N" build compiler/native/aarch64_so_test.nirmal compiler/native/aarch64_so.nirmal --single-core -o results/aarch64_so_test
+          rc=0
+          timeout 10 results/aarch64_so_test || rc=$?
+          test "$rc" = 42
           timeout 10 results/aarch64_elf_test | xxd -r -p > results/arm64
           timeout 10 results/aarch64_elf_test bss | xxd -r -p > results/arm64-bss
           echo "11f56d8e65459cf4ec5abe6401aca3c491c6c7f495c93a4626494bb23cdbe7a0  results/arm64" | sha256sum -c -
@@ -189,7 +246,12 @@ jobs:
           timeout 10 results/mach_o_arm64_test ios | xxd -r -p > results/ios-arm64
           echo "f71f5d9757c730580122612b3062c9b0072f453ab04be9ce20245a4d2e9d04af  results/macos-arm64" | sha256sum -c -
           echo "515e9073e09a8b861a4cf6299373109de3d08aa8f17662c8beaa8a9a232b5f6a  results/ios-arm64" | sha256sum -c -
-          MACH_O_MACOS="$PWD/results/macos-arm64" MACH_O_IOS="$PWD/results/ios-arm64" python3 compiler/cross/test_mach_o_arm64.py -v
+          rc=0
+          "$N" build compiler/native/mach_o_arm64_structural_test.nirmal compiler/native/mach-o-arm64.nirmal compiler/native/aarch64.nirmal --single-core -o results/mach_o_arm64_structural_test || rc=$?
+          if [ "$rc" != 0 ]; then echo "structural test build failed rc=$rc"; exit 61; fi
+          rc=0
+          timeout 10 results/mach_o_arm64_structural_test || rc=$?
+          if [ "$rc" != 0 ]; then echo "structural test failed check rc=$rc"; exit "$rc"; fi
       - name: Verify Nirmal Windows PE/COFF images
         run: |
           set -euo pipefail
@@ -226,7 +288,7 @@ jobs:
           repo="$PWD"
           work=$(mktemp -d "$RUNNER_TEMP/dx.XXXXXXXX")
           (cd "$work" && timeout 120 "$repo/results/dx_test" "$N" "$repo") | tee results/dx.log
-          grep -Fx '39 passed, 0 failed' results/dx.log
+          grep -Fx '41 passed, 0 failed' results/dx.log
           printf 'ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{ਵਾਪਸ 42;}\n' > "$work/installed-diff.nirmal"
           cp "$work/installed-diff.nirmal" "$work/installed-before.nirmal"
           rc=0
@@ -299,12 +361,37 @@ jobs:
               raise SystemExit(1)
           PYAPK
           sha256sum "$out/Nirmal-Muse-unsigned.apk"
+          # General source-to-APK driver in Nirmal: same libs,
+          # DEFLATEd manifest, Python verify; label and lib
+          # mutations change the APK and still verify.
+          "$PWD/results/gen2/nirmal-self" build mobile/android/apk_driver.nirmal mobile/android/apk_build.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal --single-core -o results/apk-driver
+          xxd -p "$out/libnirmal_shell.so" > "$out/shell.hex"
+          xxd -p "$out/libnirmal_mobile.so" > "$out/mobile.hex"
+          results/apk-driver au.parmtech.nirmal.mobile "Nirmal Muse" nirmal_shell 2 0.2.0 26 34 nirmal_mobile "$out/shell.hex" "$out/mobile.hex" | xxd -r -p > "$out/driver-unsigned.apk"
+          results/apk-driver au.parmtech.nirmal.mobile "Nirmal Muse 2" nirmal_shell 2 0.2.0 26 34 nirmal_mobile "$out/shell.hex" "$out/mobile.hex" | xxd -r -p > "$out/driver-label-mut.apk"
+          python3 -B - "$out" <<'PYDRV'
+          from pathlib import Path
+          import hashlib, sys
+          from mobile.android.apk_pack import verify_apk
+          out = Path(sys.argv[1])
+          hashes = set()
+          for name in ("driver-unsigned.apk", "driver-label-mut.apk"):
+              path = str(out / name)
+              ok, report = verify_apk(path)
+              print(name, "\n".join(report))
+              assert ok, report
+              hashes.add(hashlib.sha256((out / name).read_bytes()).hexdigest())
+          assert len(hashes) == 2, "label mutation must change the APK"
+          PYDRV
+          cp "$out/driver-unsigned.apk" "$RUNNER_TEMP/Nirmal-driver-unsigned.apk"
           cp "$out/Nirmal-Muse-unsigned.apk" "$RUNNER_TEMP/Nirmal-Muse-unsigned.apk"
       - name: Retain unsigned ARM64 sample for device checks
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: android-arm64-sample
-          path: ${{ runner.temp }}/Nirmal-Muse-unsigned.apk
+          path: |
+            ${{ runner.temp }}/Nirmal-Muse-unsigned.apk
+            ${{ runner.temp }}/Nirmal-driver-unsigned.apk
           if-no-files-found: error
           retention-days: 1
       - name: Check many locals, scope reuse and equivalent spellings

@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: Apache-2.0
+// QEMU payload (NIR-OS-04/02 + NIR-OS-06): process isolation
+// and storage partial-write/remount checks in-guest, composed
+// from kernel/process_isolation.nirmal and
+// kernel/storage_recovery.nirmal over the existing handle
+// table, page store and volume CRC. Booted by kernel/smoke.sh
+// through the Multiboot shim (kernel/start.s): ਮੁੱਖ returns
+// the marker length only if every stage is exact, else a
+// negative stage code and the shim fails the boot. This is
+// QEMU boot evidence, not physical-device evidence.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕਿਊਮੂਵੱਖਰ;
+ਵਰਤ ਪ੍ਰਕਿਰਿਆਵੱਖਰ;
+ਵਰਤ ਭੰਡਾਰਮੁੜ;
+ਵਰਤ ਹੈਂਡਲ;
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    // Isolation: B cannot touch A's frame or copied handle.
+    ਜੇ !ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ(1)
+        || !ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ(2) { ਵਾਪਸ -1; }
+    ਰੱਖ fa = ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਫਰੇਮਲਓ(1);
+    ਰੱਖ fb = ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਫਰੇਮਲਓ(2);
+    ਜੇ fa < 0 || fb < 0 || fa == fb { ਵਾਪਸ -2; }
+    ਜੇ !ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਫਰੇਮਲਿਖੋ(1, fa, 777) { ਵਾਪਸ -3; }
+    ਜੇ ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਫਰੇਮਪੜ੍ਹੋ(2, fa) != -1
+        || ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਫਰੇਮਲਿਖੋ(2, fa, 999) { ਵਾਪਸ -4; }
+    ਰੱਖ h = ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਹੈਂਡਲਦੇਓ(1, 100, 9);
+    ਜੇ h < 64 || ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਹੈਂਡਲਵਰਤੋ(2, h, 1) != 0 { ਵਾਪਸ -5; }
+    ਜੇ !ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਹੈਂਡਲਬੰਦ(1, h) { ਵਾਪਸ -6; }
+    ਰੱਖ h2 = ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਹੈਂਡਲਦੇਓ(2, 200, 1);
+    ਜੇ h2 < 64 || h2 == h
+        || ਹੈਂਡਲ::ਹੈਂਡਲਵਰਤੋ(h, 1) != 0 { ਵਾਪਸ -7; }
+    // Exit reclaims B's frame (zeroed on reuse) and handle.
+    ਜੇ !ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਪ੍ਰਕਿਰਿਆਬੰਦ(2) { ਵਾਪਸ -8; }
+    ਜੇ ਹੈਂਡਲ::ਹੈਂਡਲਵਰਤੋ(h2, 1) != 0
+        || ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਫਰੇਮਪੜ੍ਹੋ(1, fa) != 777 { ਵਾਪਸ -9; }
+    ਜੇ !ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ(2) { ਵਾਪਸ -10; }
+    ਰੱਖ fb2 = ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਫਰੇਮਲਓ(2);
+    ਜੇ fb2 != fb || ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਫਰੇਮਪੜ੍ਹੋ(2, fb2) != 0 { ਵਾਪਸ -11; }
+    ਜੇ !ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਪ੍ਰਕਿਰਿਆਬੰਦ(1)
+        || !ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਪ੍ਰਕਿਰਿਆਬੰਦ(2) { ਵਾਪਸ -12; }
+    ਜੇ ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਫਰੇਮਖਾਲੀ() != ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਫਰੇਮਕੁੱਲ()
+        || ਹੈਂਡਲ::ਹੈਂਡਲਗਿਣਤੀ() != 0 { ਵਾਪਸ -13; }
+    // Malformed ELF rejected (bad magic, truncated).
+    ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਏਲਫਬਾਈਟਲਗਾਓ(0, 0);
+    ਜੇ ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਏਲਫਵੈਧ(4112)
+        || ਪ੍ਰਕਿਰਿਆਵੱਖਰ::ਏਲਫਵੈਧ(64) { ਵਾਪਸ -14; }
+    // Storage: commit, partial write + power loss, remount
+    // keeps the committed generation; corruption falls back.
+    ਜੇ !ਭੰਡਾਰਮੁੜ::ਭੰਡਾਰਸਾਫ਼() { ਵਾਪਸ -15; }
+    ਜੇ !ਭੰਡਾਰਮੁੜ::ਭੰਡਾਰਲਿਖੋ("ਪਹਿਲਾ") { ਵਾਪਸ -16; }
+    ਜੇ !ਭੰਡਾਰਮੁੜ::ਭੰਡਾਰਲਿਖੋ("ਦੂਜਾ-ਮੁੱਲ") { ਵਾਪਸ -17; }
+    ਜੇ !ਭੰਡਾਰਮੁੜ::ਭੰਡਾਰਅਧੂਰਾਲਿਖੋ("ਤੀਜਾ-ਅਧੂਰਾ", 3) { ਵਾਪਸ -18; }
+    ਭੰਡਾਰਮੁੜ::ਭੰਡਾਰਬਿਜਲੀਬੰਦ();
+    ਜੇ ਭੰਡਾਰਮੁੜ::ਭੰਡਾਰਮਾਊਂਟ() != 2
+        || !ਭੰਡਾਰਮੁੜ::ਭੰਡਾਰਪੜ੍ਹੋਬਰਾਬਰ("ਦੂਜਾ-ਮੁੱਲ") { ਵਾਪਸ -19; }
+    ਜੇ !ਭੰਡਾਰਮੁੜ::ਭੰਡਾਰਲਿਖੋ("ਤੀਜਾ") { ਵਾਪਸ -20; }
+    ਜੇ !ਭੰਡਾਰਮੁੜ::ਭੰਡਾਰਖਰਾਬਕਰੋ() { ਵਾਪਸ -21; }
+    ਭੰਡਾਰਮੁੜ::ਭੰਡਾਰਬਿਜਲੀਬੰਦ();
+    ਜੇ ਭੰਡਾਰਮੁੜ::ਭੰਡਾਰਮਾਊਂਟ() != 2
+        || !ਭੰਡਾਰਮੁੜ::ਭੰਡਾਰਪੜ੍ਹੋਬਰਾਬਰ("ਦੂਜਾ-ਮੁੱਲ") { ਵਾਪਸ -22; }
+    // Marker length: 21 + 20 bytes, counted exactly.
+    ਵਾਪਸ 41;
+}
+
+// Marker bytes for the shim, exactly as kernel/boot.nirmal.
+ਜਨਤਕ ਕੰਮ ਸੁਨੇਹਾ(ਥਾਂ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ s = "PROCESS_ISOLATION_OK\nSTORAGE_RECOVERY_OK\n";
+    ਜੇ ਥਾਂ < 0 || ਥਾਂ >= ਲੰਬਾਈ(s) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਬਾਈਟ(s, ਥਾਂ);
+}

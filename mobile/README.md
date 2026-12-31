@@ -22,6 +22,10 @@ core, so the eventual AArch64 backend has a target shape to land in.
 | `android/native_activity_test.c` | Host acceptance for the shim logic, exit 42. |
 | `android/apk_pack.py` | Stdlib-only APK packaging core: binary `AndroidManifest.xml` (AXML) encoder with fail-closed manifest/package/lib/sdk validation, deterministic zip, `lib/arm64-v8a/*.so` stored 16384-aligned (16 KiB pages, extra libs too), ELF AArch64/PT_LOAD validation, structural verify that reports corrupt inputs instead of raising. Signing is separate and never done here. |
 | `android/test_apk_pack.py` | Packaging acceptance tests (5). |
+| `android/deflate.nirmal` | Raw DEFLATE (RFC 1951) in Nirmal: fixed-Huffman LZ77 compressor + stored/fixed/dynamic inflater, zlib parity acceptance in `android_deflate_test.nirmal`. |
+| `android/apk_build.nirmal` | Parametric APK builder in Nirmal: byte-identical AXML manifest vs `apk_pack.build_manifest`, unsigned APK assembly (16384-aligned stored libs, DEFLATEd manifest via `deflate.nirmal`); acceptance in `android_build_test.nirmal`. See `android/APK_PACK_NIRMAL.md`. |
+| `android/apk_driver.nirmal` | Hosted source-to-APK driver command over `apk_build.nirmal`: package/label/lib/version/SDK args + library hex files in, unsigned APK hex out. Signing stays separate. |
+| `android/apk_verify.nirmal` | APK verifier in Nirmal: `verify_apk` parity for stored and DEFLATEd entries (CRC recomputed over inflated bytes, local/central agreement, pool/attr-ID structure, ELF/alignment/onCreate, v1/v2 signing reported); other methods return unsupported bit 1024. Acceptance in `android_verify_test.nirmal`; host lifecycle (64 taps/Home/Back/restart/persist, NOT emulator) in `android_lifecycle_test.nirmal`. |
 | `android/build_sample.sh` | Reproducible sample proof: host test → AArch64 `.so` → unsigned APK → verify. |
 | `ios/README.md` | iOS interface plan only. No iOS code. |
 

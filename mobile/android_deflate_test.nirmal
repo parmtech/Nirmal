@@ -1,0 +1,232 @@
+// SPDX-License-Identifier: Apache-2.0
+// Differential acceptance for mobile/android/deflate.nirmal
+// against Python zlib raw DEFLATE (wbits=-15), the stream
+// ZIP method 8 carries. Inflate vectors below were produced
+// by zlib at levels 0/6/9 (stored, dynamic-Huffman) over the
+// exact inputs regenerated here; FNV-1a-64 of the inflated
+// bytes must match. Compress output is fixed-Huffman LZ77:
+// empty and one-byte streams are byte-identical to zlib,
+// larger inputs must round-trip through Nirmal inflate and
+// beat the stated size bounds (CI also inflates the emitted
+// hex with Python zlib). Mutated/truncated/reserved streams
+// fail closed. Exit 42 only if exact. With one argument
+// "hex" it prints compress(text input) as hex, exit 0.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਡੀਫਲੇਟ;
+
+ਕੰਮ fnv_mul(h: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਰੱਖ a0 = h & 65535;
+    ਰੱਖ a1 = (h >> 16) & 65535;
+    ਰੱਖ a2 = (h >> 32) & 65535;
+    ਰੱਖ a3 = (h >> 48) & 65535;
+    ਬਦਲ r0 = a0 * 435;
+    ਬਦਲ r1 = a1 * 435;
+    ਬਦਲ r2 = a2 * 435 + a0 * 256;
+    ਬਦਲ r3 = a3 * 435 + a1 * 256;
+    r1 = r1 + (r0 >> 16); r0 = r0 & 65535;
+    r2 = r2 + (r1 >> 16); r1 = r1 & 65535;
+    r3 = r3 + (r2 >> 16); r2 = r2 & 65535;
+    r3 = r3 & 65535;
+    ਵਾਪਸ (r3 << 48) | (r2 << 32) | (r1 << 16) | r0;
+}
+ਕੰਮ fnv_output() -> ਪੂਰਨ੬੪ {
+    ਬਦਲ h: ਪੂਰਨ੬੪ = -3750763034362895579;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਡੀਫਲੇਟ::output_len() {
+        h = h ^ ਜਾਂਚਬਦਲੀ(ਡੀਫਲੇਟ::output_byte(i));
+        h = fnv_mul(h);
+        i = i + 1;
+    }
+    ਵਾਪਸ h;
+}
+
+ਕੰਮ hex_val(b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ b >= 48 && b <= 57 { ਵਾਪਸ b - 48; }
+    ਜੇ b >= 97 && b <= 102 { ਵਾਪਸ b - 87; }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ load_hex(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਡੀਫਲੇਟ::input_clear();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i + 1 < ਲੰਬਾਈ(s) {
+        ਰੱਖ hi = hex_val(ਬਾਈਟ(s, i));
+        ਰੱਖ lo = hex_val(ਬਾਈਟ(s, i + 1));
+        ਜੇ hi < 0 || lo < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਡੀਫਲੇਟ::input_put(hi * 16 + lo) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 2;
+    }
+    ਵਾਪਸ ਲੰਬਾਈ(s) % 2 == 0;
+}
+
+// Input generators: kind 0 empty, 1 text x40, 2 bytes
+// 0..255 x4, 3 zeros x5000, 4 Punjabi x60, 5 pattern x512,
+// 6 hello, 7 one byte.
+ਕੰਮ fill_input(kind: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਡੀਫਲੇਟ::input_clear();
+    ਬਦਲ rep = 0;
+    ਜੇ kind == 1 {
+        ਜਦਤੱਕ rep < 40 {
+            ਰੱਖ s = "The quick brown fox jumps over the lazy dog. ";
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+                ਜੇ !ਡੀਫਲੇਟ::input_put(ਬਾਈਟ(s, i)) { ਵਾਪਸ ਝੂਠ; }
+                i = i + 1;
+            }
+            rep = rep + 1;
+        }
+    }
+    ਜੇ kind == 2 {
+        ਜਦਤੱਕ rep < 4 {
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < 256 {
+                ਜੇ !ਡੀਫਲੇਟ::input_put(i) { ਵਾਪਸ ਝੂਠ; }
+                i = i + 1;
+            }
+            rep = rep + 1;
+        }
+    }
+    ਜੇ kind == 3 {
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < 5000 {
+            ਜੇ !ਡੀਫਲੇਟ::input_put(0) { ਵਾਪਸ ਝੂਠ; }
+            i = i + 1;
+        }
+    }
+    ਜੇ kind == 4 {
+        ਜਦਤੱਕ rep < 60 {
+            ਰੱਖ s = "ਪੰਜਾਬੀ ਨਿਰਮਲ ਐਪ ";
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+                ਜੇ !ਡੀਫਲੇਟ::input_put(ਬਾਈਟ(s, i)) { ਵਾਪਸ ਝੂਠ; }
+                i = i + 1;
+            }
+            rep = rep + 1;
+        }
+    }
+    ਜੇ kind == 5 {
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < 512 {
+            ਰੱਖ b = ((i * 37 + 11) ^ (i >> 3)) & 255;
+            ਜੇ !ਡੀਫਲੇਟ::input_put(b) { ਵਾਪਸ ਝੂਠ; }
+            i = i + 1;
+        }
+    }
+    ਜੇ kind == 6 {
+        ਰੱਖ s = "hello hello hello";
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+            ਜੇ !ਡੀਫਲੇਟ::input_put(ਬਾਈਟ(s, i)) { ਵਾਪਸ ਝੂਠ; }
+            i = i + 1;
+        }
+    }
+    ਜੇ kind == 7 {
+        ਜੇ !ਡੀਫਲੇਟ::input_put(97) { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ want: [ਪੂਰਨ੬੪; 2];
+// Inflate a zlib vector; output len/FNV must match want[].
+ਕੰਮ check_inflate(hex: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ want_len: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(want[0]);
+    ਰੱਖ want_fnv = want[1];
+    ਜੇ !load_hex(hex) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ n = ਡੀਫਲੇਟ::inflate();
+    ਜੇ n != want_len { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਡੀਫਲੇਟ::output_len() != want_len { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ fnv_output() == want_fnv;
+}
+// Compress kind, then inflate the result in place: the
+// round-trip output len/FNV must match want[] and the
+// compressed size must be <= bound.
+ਕੰਮ check_roundtrip(kind: ਪੂਰਨ੩੨, bound: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !fill_input(kind) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ c = ਡੀਫਲੇਟ::compress();
+    ਜੇ c <= 0 || c > bound { ਵਾਪਸ ਝੂਠ; }
+    // Feed compressed bytes back as the inflate input.
+    ਬਦਲ saved: ਪੂਰਨ੩੨ = c;
+    // Copy via a second pass: output_byte reads stay valid
+    // while input is rebuilt only after copying to hex is
+    // impossible, so use output_to_input().
+    ਜੇ !ਡੀਫਲੇਟ::output_to_input() { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਡੀਫਲੇਟ::input_len() != saved { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ n = ਡੀਫਲੇਟ::inflate();
+    ਰੱਖ want_len: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(want[0]);
+    ਰੱਖ want_fnv = want[1];
+    ਜੇ n != want_len { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ fnv_output() == want_fnv;
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() == 2 && ਦਲੀਲ(1) == "hex" {
+        ਜੇ !fill_input(1) { ਵਾਪਸ 1; }
+        ਰੱਖ c = ਡੀਫਲੇਟ::compress();
+        ਜੇ c <= 0 { ਵਾਪਸ 1; }
+        ਰੱਖ hex = "0123456789abcdef";
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < c {
+            ਰੱਖ b = ਡੀਫਲੇਟ::output_byte(i);
+            ਲਿਖੋ(ਟੁਕੜਾ(hex, b / 16, 1));
+            ਲਿਖੋ(ਟੁਕੜਾ(hex, b % 16, 1));
+            i = i + 1;
+        }
+        ਲਿਖੋ("\n");
+        ਵਾਪਸ 0;
+    }
+    // zlib inflate parity: stored, dynamic, levels 0/6/9.
+    want[0] = 17; want[1] = -3067635481444720477;
+    ਜੇ !check_inflate("011100eeff68656c6c6f2068656c6c6f2068656c6c6f") { ਵਾਪਸ 1; }
+    want[0] = 1800; want[1] = 6696140838390394813;
+    ਜੇ !check_inflate("0bc94855282ccd4cce56482aca2fcf5348cbaf50c82acd2d2856c82f4b2d5228014ae72456552aa4e4a7eb29848c2a1e553caa7854f1a8e251c5c34b3100") { ਵਾਪਸ 2; }
+    want[0] = 1024; want[1] = 2186102867946794789;
+    ਜੇ !check_inflate("6360646266616563e7e0e4e2e6e1e5e3171014121611151397909492969195935750545256515553d7d0d4d2d6d1d5d33730343236313533b7b0b4b2b6b1b5b37770747276717573f7f0f4f2f6f1f5f30f080c0a0e090d0b8f888c8a8e898d8b4f484c4a4e494d4bcfc8cccacec9cdcb2f282c2a2e292d2bafa8acaaaea9adab6f686c6a6e696d6befe8eceaeee9edeb9f3071d2e42953a74d9f3173d6ec3973e7cd5fb070d1e2254b972d5fb172d5ea356bd7addfb071d3e62d5bb76ddfb173d7ee3d7bf7ed3f70f0d0e123478f1d3f71f2d4e93367cf9dbf70f1d2e52b57af5dbf71f3d6ed3b77efdd7ff0f0d1e3274f9f3d7ff1f2d5eb376fdfbdfff0f1d3e72f5fbf7dfff1f3d7ef3f7ffffd6718f5ffa8ff47b0ff01") { ਵਾਪਸ 3; }
+    want[0] = 2520; want[1] = -2586372254734133163;
+    ਜੇ !check_inflate("edca410d80301404512b4845020210306d08210868ad8c947e193dec69339b27ddf6c92d431edb790832a5de57feea4b7a4d6464646464646464e4be7201") { ਵਾਪਸ 4; }
+    want[0] = 5000; want[1] = -6531119361323188283;
+    ਜੇ !check_inflate("edc13101000000c2a0f54f6d0a3fa00000000080b701") { ਵਾਪਸ 5; }
+    // Fixed-Huffman empty / one-byte: byte-identical to zlib.
+    ਜੇ !fill_input(0) { ਵਾਪਸ 6; }
+    ਜੇ ਡੀਫਲੇਟ::compress() != 2 { ਵਾਪਸ 7; }
+    ਜੇ ਡੀਫਲੇਟ::output_byte(0) != 3 { ਵਾਪਸ 8; }
+    ਜੇ ਡੀਫਲੇਟ::output_byte(1) != 0 { ਵਾਪਸ 9; }
+    ਜੇ !fill_input(7) { ਵਾਪਸ 10; }
+    ਜੇ ਡੀਫਲੇਟ::compress() != 3 { ਵਾਪਸ 11; }
+    ਜੇ ਡੀਫਲੇਟ::output_byte(0) != 75 { ਵਾਪਸ 12; }
+    ਜੇ ਡੀਫਲੇਟ::output_byte(1) != 4 { ਵਾਪਸ 13; }
+    ਜੇ ਡੀਫਲੇਟ::output_byte(2) != 0 { ਵਾਪਸ 14; }
+    // Compress round-trips with real compression bounds.
+    want[0] = 17; want[1] = -3067635481444720477;
+    ਜੇ !check_roundtrip(6, 12) { ਵਾਪਸ 15; }
+    want[0] = 1800; want[1] = 6696140838390394813;
+    ਜੇ !check_roundtrip(1, 100) { ਵਾਪਸ 16; }
+    want[0] = 1024; want[1] = 2186102867946794789;
+    ਜੇ !check_roundtrip(2, 400) { ਵਾਪਸ 17; }
+    want[0] = 5000; want[1] = -6531119361323188283;
+    ਜੇ !check_roundtrip(3, 100) { ਵਾਪਸ 18; }
+    want[0] = 2520; want[1] = -2586372254734133163;
+    ਜੇ !check_roundtrip(4, 120) { ਵਾਪਸ 19; }
+    want[0] = 512; want[1] = -1385497431170624987;
+    ਜੇ !check_roundtrip(5, 600) { ਵਾਪਸ 20; }
+    // Fail closed: empty input, reserved BTYPE=3, truncated
+    // dynamic stream, stored LEN/NLEN mismatch, bad distance
+    // (match before any output), trailing garbage byte.
+    ਡੀਫਲੇਟ::input_clear();
+    ਜੇ ਡੀਫਲੇਟ::inflate() >= 0 { ਵਾਪਸ 21; }
+    ਜੇ !load_hex("0700") { ਵਾਪਸ 22; }
+    ਜੇ ਡੀਫਲੇਟ::inflate() >= 0 { ਵਾਪਸ 23; }
+    ਜੇ !load_hex("0bc94855282ccd") { ਵਾਪਸ 24; }
+    ਜੇ ਡੀਫਲੇਟ::inflate() >= 0 { ਵਾਪਸ 25; }
+    ਜੇ !load_hex("01110000006869") { ਵਾਪਸ 26; }
+    ਜੇ ਡੀਫਲੇਟ::inflate() >= 0 { ਵਾਪਸ 27; }
+    // Fixed block: length-3 match at distance 1 with no
+    // prior output must fail, never read before the start.
+    ਜੇ !load_hex("030300") { ਵਾਪਸ 28; }
+    ਜੇ ਡੀਫਲੇਟ::inflate() >= 0 { ਵਾਪਸ 29; }
+    ਜੇ !load_hex("0bc94855282ccd4cce56482aca2fcf5348cbaf50c82acd2d2856c82f4b2d5228014ae72456552aa4e4a7eb29848c2a1e553caa7854f1a8e251c5c34b3100ff") { ਵਾਪਸ 30; }
+    ਜੇ ਡੀਫਲੇਟ::inflate() >= 0 { ਵਾਪਸ 31; }
+    // Capacity: input_put refuses past the bound, bad bytes
+    // are never stored.
+    ਜੇ ਡੀਫਲੇਟ::input_put(256) { ਵਾਪਸ 32; }
+    ਜੇ ਡੀਫਲੇਟ::output_byte(-1) != -1 { ਵਾਪਸ 33; }
+    ਵਾਪਸ 42;
+}

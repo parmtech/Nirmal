@@ -74,8 +74,11 @@ be deleted rather than merely bypassed.
 (fail-closed): poisons clang/clang-19/cc/gcc/cargo/rustc/ld on
 `PATH` (shims record the attempt and exit 99), rebuilds gen1 from
 the seed and gen2 from gen1 under an otherwise empty environment,
-requires gen1 = gen2 byte-identical file-for-file, no `PT_INTERP`
-in any gen2 executable, and a gen2-built hello program exiting 42.
+requires two consecutive generations byte-identical file-for-file
+(a fixed point within 4 generations: gen1 = gen2 when the seed
+matches the source, gen3 = gen4 after a backend codegen change,
+so codegen work needs no seed republish), no `PT_INTERP` in any
+output executable, and an output-built hello program exiting 42.
 Measured results for the run at this base are recorded in the
 NIR-BOOT-03 progress entry that accompanies this document.
 

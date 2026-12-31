@@ -58,11 +58,18 @@
 }
 
 ਕੰਮ read_ir(path: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਲਿਖਤ {
-    ਰੱਖ limit = 268435456;
+    // Low-resource ladder (same rule as emitter-linux): prefer 256 MiB,
+    // fall back to smaller reservations on small machines. A file that
+    // fills the smaller buffer is rejected below, never truncated.
+    ਬਦਲ limit = 268435456;
     ਬਦਲ fd = native_open(path);
     ਜਦਤੱਕ fd == -4 { fd = native_open(path); } // EINTR
     ਜੇ fd < 0 { ਵਾਪਸ ""; }
-    ਰੱਖ buffer = native_map(ਜਾਂਚਬਦਲੀ(limit));
+    ਬਦਲ buffer = native_map(ਜਾਂਚਬਦਲੀ(limit));
+    ਜਦਤੱਕ buffer == ਖਾਲੀਪਤਾ && limit > 1048576 {
+        limit = limit / 4;
+        buffer = native_map(ਜਾਂਚਬਦਲੀ(limit));
+    }
     ਜੇ buffer == ਖਾਲੀਪਤਾ {
         ਰੱਖ closed = native_close(fd);
         ਵਾਪਸ "";

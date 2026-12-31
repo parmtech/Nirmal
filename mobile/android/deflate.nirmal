@@ -1,0 +1,576 @@
+// SPDX-License-Identifier: Apache-2.0
+// Raw DEFLATE (RFC 1951) compressor + inflater in Nirmal
+// (NIR-CODE-04): the ZIP method 8 stream apk_build.nirmal
+// writes for AndroidManifest.xml and apk_verify.nirmal
+// reads back, replacing the stated stored-only divergence
+// (Python apk_pack.py deflates the manifest; aapt2 too).
+// Parity oracle is Python zlib raw streams (wbits=-15):
+// mobile/android_deflate_test.nirmal inflates zlib stored
+// and dynamic-Huffman vectors byte-exactly (FNV), and CI
+// inflates this compressor's output with zlib.
+//
+// compress(): one final fixed-Huffman block, greedy LZ77
+// with 4096-bucket hash chains (max chain 64, window
+// 32768, match 3..258). Deterministic: same input, same
+// bytes. It is not zlib's dynamic-Huffman output, so a
+// Nirmal-built APK is not byte-identical to a Python-built
+// one; both inflate to the same manifest and verify.
+//
+// inflate(): stored, fixed and dynamic blocks, multiple
+// blocks, canonical Huffman decoding with over-subscribed
+// and incomplete-code rejection (a single distance code
+// and an unused empty distance code are accepted, as zlib
+// emits them). Distances before the output start, reserved
+// BTYPE, bad stored LEN/NLEN, truncated streams and
+// trailing bytes after the final block all fail closed.
+//
+// Capacities (fail closed, never truncated): input 16384
+// bytes, inflated output 16384 bytes, compressed output
+// 24576 bytes. Error returns are negative; on error the
+// output length reads 0.
+ਮੋਡੀਊਲ ਡੀਫਲੇਟ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ d_in: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ d_in_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ d_out: [ਪੂਰਨ੩੨; 24576];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ d_out_len: [ਪੂਰਨ੩੨; 1];
+// Bit writer/reader state: [0]=byte pos [1]=bit count,
+// accumulator in d_acc (i64 so 32-bit reads never trap).
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ d_state: [ਪੂਰਨ੩੨; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ d_acc: [ਪੂਰਨ੬੪; 1];
+// Compressor hash chains.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ d_head: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ d_prev: [ਪੂਰਨ੩੨; 16384];
+// Inflater Huffman tables: which 0 lit, 1 dist, 2 clen.
+// Counts are 16 per table; symbols sit at 0 / 288 / 320.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ h_counts: [ਪੂਰਨ੩੨; 48];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ h_symbols: [ਪੂਰਨ੩੨; 339];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ h_total: [ਪੂਰਨ੩੨; 3];
+// Code lengths: lit 0..287, dist 288..319, clen 320..338.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ len_buf: [ਪੂਰਨ੩੨; 339];
+
+ਜਨਤਕ ਕੰਮ input_clear() { d_in_len[0] = 0; }
+ਜਨਤਕ ਕੰਮ input_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ d_in_len[0]; }
+ਜਨਤਕ ਕੰਮ output_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ d_out_len[0]; }
+ਜਨਤਕ ਕੰਮ input_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 || d_in_len[0] >= 16384 { ਵਾਪਸ ਝੂਠ; }
+    d_in[d_in_len[0]] = b;
+    d_in_len[0] = d_in_len[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ output_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= d_out_len[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ d_out[i];
+}
+// Move output back to input (compress -> inflate chains
+// and the APK verifier's manifest hand-off).
+ਜਨਤਕ ਕੰਮ output_to_input() -> ਤਰਕ {
+    ਜੇ d_out_len[0] > 16384 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < d_out_len[0] { d_in[i] = d_out[i]; i = i + 1; }
+    d_in_len[0] = d_out_len[0];
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Length codes 257..285 and distance codes 0..29 tables
+// (RFC 1951 section 3.2.5).
+ਕੰਮ len_base(code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ k = code - 257;
+    ਜੇ k < 8 { ਵਾਪਸ 3 + k; }
+    ਜੇ k == 28 { ਵਾਪਸ 258; }
+    ਬਦਲ base = 11;
+    ਬਦਲ step = 2;
+    ਬਦਲ group = 8;
+    ਜਦਤੱਕ group + 4 <= k {
+        base = base + step * 4;
+        step = step * 2;
+        group = group + 4;
+    }
+    ਵਾਪਸ base + (k - group) * step;
+}
+ਕੰਮ len_extra(code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ k = code - 257;
+    ਜੇ k < 8 || k == 28 { ਵਾਪਸ 0; }
+    ਵਾਪਸ (k - 4) / 4;
+}
+ਕੰਮ dist_base(code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ code < 4 { ਵਾਪਸ 1 + code; }
+    ਬਦਲ base = 5;
+    ਬਦਲ step = 2;
+    ਬਦਲ group = 4;
+    ਜਦਤੱਕ group + 2 <= code {
+        base = base + step * 2;
+        step = step * 2;
+        group = group + 2;
+    }
+    ਵਾਪਸ base + (code - group) * step;
+}
+ਕੰਮ dist_extra(code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ code < 4 { ਵਾਪਸ 0; }
+    ਵਾਪਸ (code - 2) / 2;
+}
+
+// ---- compressor ----
+
+// The native backend rejects variable i64 shifts, so the
+// bit accumulator (always non-negative) shifts by
+// multiply/divide with a power of two.
+ਕੰਮ pow2_64(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਬਦਲ r: ਪੂਰਨ੬੪ = 1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n { r = r * 2; i = i + 1; }
+    ਵਾਪਸ r;
+}
+ਕੰਮ bw_bits(v: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ acc = d_acc[0];
+    acc = acc | (ਜਾਂਚਬਦਲੀ(v) * pow2_64(d_state[1]));
+    d_acc[0] = acc;
+    d_state[1] = d_state[1] + n;
+    ਜਦਤੱਕ d_state[1] >= 8 {
+        ਜੇ d_state[0] >= 24576 { ਵਾਪਸ ਝੂਠ; }
+        d_out[d_state[0]] = ਜਾਂਚਬਦਲੀ(d_acc[0] & 255);
+        d_state[0] = d_state[0] + 1;
+        ਬਦਲ acc2 = d_acc[0];
+        d_acc[0] = acc2 / 256;
+        d_state[1] = d_state[1] - 8;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Huffman codes are packed most-significant bit first.
+ਕੰਮ bw_huff(code: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ rev = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        rev = (rev << 1) | ((code >> i) & 1);
+        i = i + 1;
+    }
+    ਵਾਪਸ bw_bits(rev, n);
+}
+ਕੰਮ fixed_lit_code(sym: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ sym < 144 { ਵਾਪਸ 48 + sym; }
+    ਜੇ sym < 256 { ਵਾਪਸ 400 + (sym - 144); }
+    ਜੇ sym < 280 { ਵਾਪਸ sym - 256; }
+    ਵਾਪਸ 192 + (sym - 280);
+}
+ਕੰਮ fixed_lit_len(sym: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ sym < 144 { ਵਾਪਸ 8; }
+    ਜੇ sym < 256 { ਵਾਪਸ 9; }
+    ਜੇ sym < 280 { ਵਾਪਸ 7; }
+    ਵਾਪਸ 8;
+}
+ਕੰਮ hash3(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ((d_in[i] << 10) ^ (d_in[i + 1] << 5) ^ d_in[i + 2])
+        & 4095;
+}
+ਕੰਮ insert_at(i: ਪੂਰਨ੩੨) {
+    ਜੇ i + 2 < d_in_len[0] {
+        ਰੱਖ h = hash3(i);
+        d_prev[i] = d_head[h];
+        d_head[h] = i;
+    }
+}
+
+ਜਨਤਕ ਕੰਮ compress() -> ਪੂਰਨ੩੨ {
+    d_out_len[0] = 0;
+    d_state[0] = 0;
+    d_state[1] = 0;
+    d_acc[0] = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4096 { d_head[i] = -1; i = i + 1; }
+    ਜੇ !bw_bits(1, 1) || !bw_bits(1, 2) { ਵਾਪਸ -1; }
+    ਰੱਖ n = d_in_len[0];
+    i = 0;
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ best = 0;
+        ਬਦਲ best_dist = 0;
+        ਜੇ i + 2 < n {
+            ਬਦਲ cand = d_head[hash3(i)];
+            ਬਦਲ chain = 0;
+            ਜਦਤੱਕ cand >= 0 && i - cand <= 32768 && chain < 64 {
+                ਬਦਲ l = 0;
+                ਜਦਤੱਕ i + l < n && l < 258
+                        && d_in[cand + l] == d_in[i + l] {
+                    l = l + 1;
+                }
+                ਜੇ l > best { best = l; best_dist = i - cand; }
+                ਜੇ best >= 258 { cand = -1; }
+                ਨਹੀਂਤਾਂ { cand = d_prev[cand]; }
+                chain = chain + 1;
+            }
+        }
+        ਜੇ best >= 3 {
+            ਬਦਲ j = i;
+            ਜਦਤੱਕ j < i + best && j + 2 < n {
+                insert_at(j);
+                j = j + 1;
+            }
+            ਬਦਲ code = 257;
+            ਬਦਲ k = 257;
+            ਜਦਤੱਕ k <= 285 {
+                ਜੇ len_base(k) <= best { code = k; }
+                k = k + 1;
+            }
+            ਜੇ !bw_huff(fixed_lit_code(code),
+                    fixed_lit_len(code)) { ਵਾਪਸ -1; }
+            ਰੱਖ le = len_extra(code);
+            ਜੇ le > 0 && !bw_bits(best - len_base(code), le) {
+                ਵਾਪਸ -1;
+            }
+            ਬਦਲ dcode = 0;
+            k = 0;
+            ਜਦਤੱਕ k <= 29 {
+                ਜੇ dist_base(k) <= best_dist { dcode = k; }
+                k = k + 1;
+            }
+            ਜੇ !bw_huff(dcode, 5) { ਵਾਪਸ -1; }
+            ਰੱਖ de = dist_extra(dcode);
+            ਜੇ de > 0 && !bw_bits(best_dist - dist_base(dcode),
+                    de) { ਵਾਪਸ -1; }
+            i = i + best;
+        } ਨਹੀਂਤਾਂ {
+            insert_at(i);
+            ਜੇ !bw_huff(fixed_lit_code(d_in[i]),
+                    fixed_lit_len(d_in[i])) { ਵਾਪਸ -1; }
+            i = i + 1;
+        }
+    }
+    ਜੇ !bw_huff(fixed_lit_code(256), fixed_lit_len(256)) {
+        ਵਾਪਸ -1;
+    }
+    ਜੇ d_state[1] > 0 {
+        ਜੇ d_state[0] >= 24576 { ਵਾਪਸ -1; }
+        d_out[d_state[0]] = ਜਾਂਚਬਦਲੀ(d_acc[0] & 255);
+        d_state[0] = d_state[0] + 1;
+    }
+    d_out_len[0] = d_state[0];
+    ਵਾਪਸ d_out_len[0];
+}
+
+// ---- inflater ----
+
+ਕੰਮ br_bits(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜਦਤੱਕ d_state[1] < n {
+        ਜੇ d_state[0] >= d_in_len[0] { ਵਾਪਸ -1; }
+        ਬਦਲ acc = d_acc[0];
+        acc = acc | (ਜਾਂਚਬਦਲੀ(d_in[d_state[0]])
+            * pow2_64(d_state[1]));
+        d_acc[0] = acc;
+        d_state[0] = d_state[0] + 1;
+        d_state[1] = d_state[1] + 8;
+    }
+    ਰੱਖ mask = (1 << n) - 1;
+    ਰੱਖ v: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(d_acc[0] & ਜਾਂਚਬਦਲੀ(mask));
+    ਬਦਲ acc3 = d_acc[0];
+    d_acc[0] = acc3 / pow2_64(n);
+    d_state[1] = d_state[1] - n;
+    ਵਾਪਸ v;
+}
+ਕੰਮ sym_base(which: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ which == 0 { ਵਾਪਸ 0; }
+    ਜੇ which == 1 { ਵਾਪਸ 288; }
+    ਵਾਪਸ 320;
+}
+// Build a canonical table from len_buf[src..src+count).
+// Returns 0 complete, 1 incomplete, -1 over-subscribed or
+// a length past 15.
+ਕੰਮ huff_build(which: ਪੂਰਨ੩੨, src: ਪੂਰਨ੩੨,
+        count: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ l = 0;
+    ਜਦਤੱਕ l < 16 { h_counts[which * 16 + l] = 0; l = l + 1; }
+    ਬਦਲ i = 0;
+    ਬਦਲ total = 0;
+    ਜਦਤੱਕ i < count {
+        ਰੱਖ len = len_buf[src + i];
+        ਜੇ len < 0 || len > 15 { ਵਾਪਸ -1; }
+        h_counts[which * 16 + len]
+            = h_counts[which * 16 + len] + 1;
+        ਜੇ len > 0 { total = total + 1; }
+        i = i + 1;
+    }
+    h_total[which] = total;
+    ਜੇ h_counts[which * 16] == count {
+        // No codes at all: incomplete, caller decides.
+        ਵਾਪਸ 1;
+    }
+    ਬਦਲ left = 1;
+    l = 1;
+    ਜਦਤੱਕ l < 16 {
+        left = left << 1;
+        left = left - h_counts[which * 16 + l];
+        ਜੇ left < 0 { ਵਾਪਸ -1; }
+        l = l + 1;
+    }
+    // Symbol order by (length, symbol): offsets per length.
+    ਬਦਲ offs: ਪੂਰਨ੩੨ = 0;
+    // Reuse len_buf tail slots 320.. as offsets is unsafe
+    // (clen lengths live there), so walk lengths outer.
+    l = 1;
+    ਜਦਤੱਕ l < 16 {
+        i = 0;
+        ਜਦਤੱਕ i < count {
+            ਜੇ len_buf[src + i] == l {
+                h_symbols[sym_base(which) + offs] = i;
+                offs = offs + 1;
+            }
+            i = i + 1;
+        }
+        l = l + 1;
+    }
+    ਜੇ left > 0 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ huff_decode(which: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ code = 0;
+    ਬਦਲ first = 0;
+    ਬਦਲ index = 0;
+    ਬਦਲ l = 1;
+    ਜਦਤੱਕ l < 16 {
+        ਰੱਖ bit = br_bits(1);
+        ਜੇ bit < 0 { ਵਾਪਸ -1; }
+        code = code | bit;
+        ਰੱਖ count = h_counts[which * 16 + l];
+        ਜੇ code - first < count {
+            ਵਾਪਸ h_symbols[sym_base(which) + index
+                + (code - first)];
+        }
+        index = index + count;
+        first = (first + count) << 1;
+        code = code << 1;
+        l = l + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ clen_order(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i == 0 { ਵਾਪਸ 16; }
+    ਜੇ i == 1 { ਵਾਪਸ 17; }
+    ਜੇ i == 2 { ਵਾਪਸ 18; }
+    ਜੇ i == 3 { ਵਾਪਸ 0; }
+    ਜੇ i == 4 { ਵਾਪਸ 8; }
+    ਜੇ i == 5 { ਵਾਪਸ 7; }
+    ਜੇ i == 6 { ਵਾਪਸ 9; }
+    ਜੇ i == 7 { ਵਾਪਸ 6; }
+    ਜੇ i == 8 { ਵਾਪਸ 10; }
+    ਜੇ i == 9 { ਵਾਪਸ 5; }
+    ਜੇ i == 10 { ਵਾਪਸ 11; }
+    ਜੇ i == 11 { ਵਾਪਸ 4; }
+    ਜੇ i == 12 { ਵਾਪਸ 12; }
+    ਜੇ i == 13 { ਵਾਪਸ 3; }
+    ਜੇ i == 14 { ਵਾਪਸ 13; }
+    ਜੇ i == 15 { ਵਾਪਸ 2; }
+    ਜੇ i == 16 { ਵਾਪਸ 14; }
+    ਜੇ i == 17 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 15;
+}
+ਕੰਮ out_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ d_out_len[0] >= 16384 { ਵਾਪਸ ਝੂਠ; }
+    d_out[d_out_len[0]] = b;
+    d_out_len[0] = d_out_len[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// One compressed block body with tables already built.
+ਕੰਮ inflate_block() -> ਪੂਰਨ੩੨ {
+    ਜਦਤੱਕ ਸੱਚ {
+        ਰੱਖ sym = huff_decode(0);
+        ਜੇ sym < 0 { ਵਾਪਸ -1; }
+        ਜੇ sym < 256 {
+            ਜੇ !out_put(sym) { ਵਾਪਸ -2; }
+        } ਨਹੀਂਤਾਂ ਜੇ sym == 256 {
+            ਵਾਪਸ 0;
+        } ਨਹੀਂਤਾਂ ਜੇ sym <= 285 {
+            ਬਦਲ length = len_base(sym);
+            ਰੱਖ le = len_extra(sym);
+            ਜੇ le > 0 {
+                ਰੱਖ extra = br_bits(le);
+                ਜੇ extra < 0 { ਵਾਪਸ -1; }
+                length = length + extra;
+            }
+            ਰੱਖ dsym = huff_decode(1);
+            ਜੇ dsym < 0 || dsym > 29 { ਵਾਪਸ -1; }
+            ਬਦਲ dist = dist_base(dsym);
+            ਰੱਖ de = dist_extra(dsym);
+            ਜੇ de > 0 {
+                ਰੱਖ extra2 = br_bits(de);
+                ਜੇ extra2 < 0 { ਵਾਪਸ -1; }
+                dist = dist + extra2;
+            }
+            ਜੇ dist > d_out_len[0] { ਵਾਪਸ -1; }
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < length {
+                ਜੇ !out_put(d_out[d_out_len[0] - dist]) {
+                    ਵਾਪਸ -2;
+                }
+                j = j + 1;
+            }
+        } ਨਹੀਂਤਾਂ {
+            ਵਾਪਸ -1;
+        }
+    }
+    ਵਾਪਸ -1;
+}
+
+ਜਨਤਕ ਕੰਮ inflate() -> ਪੂਰਨ੩੨ {
+    d_out_len[0] = 0;
+    d_state[0] = 0;
+    d_state[1] = 0;
+    d_acc[0] = 0;
+    ਜੇ d_in_len[0] == 0 { ਵਾਪਸ -1; }
+    ਬਦਲ final = 0;
+    ਜਦਤੱਕ final == 0 {
+        final = br_bits(1);
+        ਰੱਖ btype = br_bits(2);
+        ਜੇ final < 0 || btype < 0 || btype == 3 {
+            d_out_len[0] = 0;
+            ਵਾਪਸ -1;
+        }
+        ਜੇ btype == 0 {
+            // Stored: drop to a byte boundary, LEN/NLEN.
+            ਰੱਖ drop = d_state[1] % 8;
+            ਜੇ drop > 0 {
+                ਬਦਲ acc4 = d_acc[0];
+                d_acc[0] = acc4 / pow2_64(drop);
+                d_state[1] = d_state[1] - drop;
+            }
+            ਰੱਖ len_lo = br_bits(8);
+            ਰੱਖ len_hi = br_bits(8);
+            ਰੱਖ nlo = br_bits(8);
+            ਰੱਖ nhi = br_bits(8);
+            ਜੇ len_lo < 0 || len_hi < 0 || nlo < 0 || nhi < 0 {
+                d_out_len[0] = 0;
+                ਵਾਪਸ -1;
+            }
+            ਰੱਖ length = len_lo + len_hi * 256;
+            ਜੇ length + nlo + nhi * 256 != 65535 {
+                d_out_len[0] = 0;
+                ਵਾਪਸ -1;
+            }
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < length {
+                ਰੱਖ b = br_bits(8);
+                ਜੇ b < 0 { d_out_len[0] = 0; ਵਾਪਸ -1; }
+                ਜੇ !out_put(b) { d_out_len[0] = 0; ਵਾਪਸ -2; }
+                j = j + 1;
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ btype == 1 {
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < 288 {
+                len_buf[i] = fixed_lit_len(i);
+                i = i + 1;
+            }
+            i = 0;
+            ਜਦਤੱਕ i < 32 { len_buf[288 + i] = 5; i = i + 1; }
+            ਜੇ huff_build(0, 0, 288) != 0
+                    || huff_build(1, 288, 32) != 0 {
+                d_out_len[0] = 0;
+                ਵਾਪਸ -1;
+            }
+            ਰੱਖ rc = inflate_block();
+            ਜੇ rc != 0 { d_out_len[0] = 0; ਵਾਪਸ rc; }
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ hlit = br_bits(5);
+            ਰੱਖ hdist = br_bits(5);
+            ਰੱਖ hclen = br_bits(4);
+            ਜੇ hlit < 0 || hdist < 0 || hclen < 0 {
+                d_out_len[0] = 0;
+                ਵਾਪਸ -1;
+            }
+            ਰੱਖ nlit = hlit + 257;
+            ਰੱਖ ndist = hdist + 1;
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < 19 { len_buf[320 + i] = 0; i = i + 1; }
+            i = 0;
+            ਜਦਤੱਕ i < hclen + 4 {
+                ਰੱਖ v = br_bits(3);
+                ਜੇ v < 0 { d_out_len[0] = 0; ਵਾਪਸ -1; }
+                len_buf[320 + clen_order(i)] = v;
+                i = i + 1;
+            }
+            ਜੇ huff_build(2, 320, 19) != 0 {
+                d_out_len[0] = 0;
+                ਵਾਪਸ -1;
+            }
+            // Lit + dist code lengths with repeat codes.
+            ਰੱਖ total = nlit + ndist;
+            i = 0;
+            ਜਦਤੱਕ i < total {
+                ਰੱਖ sym = huff_decode(2);
+                ਜੇ sym < 0 { d_out_len[0] = 0; ਵਾਪਸ -1; }
+                ਜੇ sym < 16 {
+                    len_buf[i] = sym;
+                    i = i + 1;
+                } ਨਹੀਂਤਾਂ ਜੇ sym == 16 {
+                    ਜੇ i == 0 { d_out_len[0] = 0; ਵਾਪਸ -1; }
+                    ਰੱਖ prev = len_buf[i - 1];
+                    ਰੱਖ rep_bits = br_bits(2);
+                    ਜੇ rep_bits < 0 { d_out_len[0] = 0; ਵਾਪਸ -1; }
+                    ਰੱਖ rep = 3 + rep_bits;
+                    ਜੇ i + rep > total {
+                        d_out_len[0] = 0;
+                        ਵਾਪਸ -1;
+                    }
+                    ਬਦਲ j = 0;
+                    ਜਦਤੱਕ j < rep {
+                        len_buf[i] = prev;
+                        i = i + 1;
+                        j = j + 1;
+                    }
+                } ਨਹੀਂਤਾਂ ਜੇ sym == 17 {
+                    ਰੱਖ rep_bits = br_bits(3);
+                    ਜੇ rep_bits < 0 { d_out_len[0] = 0; ਵਾਪਸ -1; }
+                    ਰੱਖ rep = 3 + rep_bits;
+                    ਜੇ i + rep > total {
+                        d_out_len[0] = 0;
+                        ਵਾਪਸ -1;
+                    }
+                    ਬਦਲ j = 0;
+                    ਜਦਤੱਕ j < rep {
+                        len_buf[i] = 0;
+                        i = i + 1;
+                        j = j + 1;
+                    }
+                } ਨਹੀਂਤਾਂ {
+                    ਰੱਖ rep_bits = br_bits(7);
+                    ਜੇ rep_bits < 0 { d_out_len[0] = 0; ਵਾਪਸ -1; }
+                    ਰੱਖ rep = 11 + rep_bits;
+                    ਜੇ i + rep > total {
+                        d_out_len[0] = 0;
+                        ਵਾਪਸ -1;
+                    }
+                    ਬਦਲ j = 0;
+                    ਜਦਤੱਕ j < rep {
+                        len_buf[i] = 0;
+                        i = i + 1;
+                        j = j + 1;
+                    }
+                }
+            }
+            ਜੇ len_buf[256] == 0 {
+                d_out_len[0] = 0;
+                ਵਾਪਸ -1;
+            }
+            ਰੱਖ lit_rc = huff_build(0, 0, nlit);
+            ਰੱਖ dist_rc = huff_build(1, nlit, ndist);
+            // Incomplete is accepted only for a single code
+            // (either table) or an unused empty dist table,
+            // matching what zlib emits; anything else is a
+            // crafted stream and fails closed.
+            ਜੇ lit_rc < 0 || dist_rc < 0
+                    || (lit_rc == 1 && h_total[0] != 1)
+                    || (dist_rc == 1 && h_total[1] > 1) {
+                d_out_len[0] = 0;
+                ਵਾਪਸ -1;
+            }
+            ਰੱਖ rc2 = inflate_block();
+            ਜੇ rc2 != 0 { d_out_len[0] = 0; ਵਾਪਸ rc2; }
+        }
+    }
+    // Trailing bytes past the final block are rejected:
+    // ZIP entry size is exact, so extra bytes are damage.
+    ਰੱਖ consumed_bits = d_state[0] * 8 - d_state[1];
+    ਰੱਖ consumed = (consumed_bits + 7) / 8;
+    ਜੇ consumed != d_in_len[0] {
+        d_out_len[0] = 0;
+        ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ d_out_len[0];
+}

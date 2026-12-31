@@ -72,3 +72,6 @@ process4 + arity/type rejects) run stage0 vs selfhost
 emitter;
 selfhost emitter compilation of lib/std itself is not yet
 claimed.
+
+`ਰਸਤਾਜੋੜੋ` rejects an absolute name and collapses
+repeated trailing `/` in dir to exactly one separator.

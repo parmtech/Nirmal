@@ -831,3 +831,7 @@ move/disarm/reconstruct miniature valid; generic and
 concrete nested, storage-element, enum-payload, and
 raw-pointer-inner droppable forms rejected). Slice-8 CI
 result pending; no pass claimed here.
+
+Heap cells are addressable only inside a live block:
+`ਵੰਡਵੈਧ(offset, i)` queries it and `ਢੇਰਲਿਖੋ/ਢੇਰਪੜ੍ਹੋ`
+fail closed past-the-block, unallocated, or freed.

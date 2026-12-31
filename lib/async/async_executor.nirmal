@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/async bounded executor slice (NIR-LIB-09 foundation:
+// async runtime with bounded queues, timers, cancellation and
+// backpressure; dependencies NIR-LIB-04/06 are PARTIAL, so this
+// is a foundation slice, not the milestone, and no thread,
+// socket or OS claim is made). Deterministic single-threaded
+// poll model: the caller owns the clock and the actual work;
+// this file decides what is ready, in deadline-then-spawn
+// order. Capacity is fixed at 64 tasks: spawn on full is
+// rejected and counted (backpressure), never overwrites and
+// never grows. Cancellation frees the ਸਲਾਟ immediately, so
+// spawn/cancel cycles cannot leak. Time never moves backwards.
+// Ticks are ਪੂਰਨ੩੨ (caller wraps/rebases long-running clocks).
+// Plain cells (not atomic): serialize calls. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਅਸਿੰਕ;
+
+// Per ਸਲਾਟ: state 0 empty, 1 pending; ਟੈਗਮੁੱਲ; deadline tick; seq.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਸਿੰਕਹਾਲਤ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਸਿੰਕਟੈਗ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਸਿੰਕਮਿਆਦ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਸਿੰਕਕ੍ਰਮ: [ਪੂਰਨ੩੨; 64];
+// [0] ਹੁਣ, [1] next seq, [2] dropped, [3] cancelled, [4] completed.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਸਿੰਕਗਿਣਤੀ: [ਪੂਰਨ੩੨; 5];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅਸਿੰਕਅੰਕ: [ਪੂਰਨ੩੨; 3];
+
+ਜਨਤਕ ਕੰਮ ਅਸਿੰਕਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 64; }
+ਜਨਤਕ ਕੰਮ ਅਸਿੰਕਸਾਫ਼(ਹੁਣ: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਹੁਣ < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਅਸਿੰਕਹਾਲਤ[i] = 0;
+        ਅਸਿੰਕਟੈਗ[i] = 0;
+        ਅਸਿੰਕਮਿਆਦ[i] = 0;
+        ਅਸਿੰਕਕ੍ਰਮ[i] = 0;
+        i = i + 1;
+    }
+    ਅਸਿੰਕਗਿਣਤੀ[0] = ਹੁਣ;
+    ਅਸਿੰਕਗਿਣਤੀ[1] = 0;
+    ਅਸਿੰਕਅੰਕ[0] = 0;
+    ਅਸਿੰਕਅੰਕ[1] = 0;
+    ਅਸਿੰਕਅੰਕ[2] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Spawn ਟੈਗਮੁੱਲ due at ਹੁਣ+ਦੇਰੀ. Returns ਸਲਾਟ 0..63, or -1 when
+// full (counted as dropped) or ਦੇਰੀ is negative.
+ਜਨਤਕ ਕੰਮ ਅਸਿੰਕਪਾਓ(ਟੈਗਮੁੱਲ: ਪੂਰਨ੩੨, ਦੇਰੀ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦੇਰੀ < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ ਮਿਲਿਆ = -1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 && ਮਿਲਿਆ < 0 {
+        ਜੇ ਅਸਿੰਕਹਾਲਤ[i] == 0 { ਮਿਲਿਆ = i; }
+        i = i + 1;
+    }
+    ਜੇ ਮਿਲਿਆ < 0 {
+        ਅਸਿੰਕਅੰਕ[0] = ਅਸਿੰਕਅੰਕ[0] + 1;
+        ਵਾਪਸ -1;
+    }
+    ਅਸਿੰਕਹਾਲਤ[ਮਿਲਿਆ] = 1;
+    ਅਸਿੰਕਟੈਗ[ਮਿਲਿਆ] = ਟੈਗਮੁੱਲ;
+    ਅਸਿੰਕਮਿਆਦ[ਮਿਲਿਆ] = ਅਸਿੰਕਗਿਣਤੀ[0] + ਦੇਰੀ;
+    ਅਸਿੰਕਕ੍ਰਮ[ਮਿਲਿਆ] = ਅਸਿੰਕਗਿਣਤੀ[1];
+    ਅਸਿੰਕਗਿਣਤੀ[1] = ਅਸਿੰਕਗਿਣਤੀ[1] + 1;
+    ਵਾਪਸ ਮਿਲਿਆ;
+}
+ਜਨਤਕ ਕੰਮ ਅਸਿੰਕਰੱਦ(ਸਲਾਟ: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਸਲਾਟ < 0 || ਸਲਾਟ >= 64 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਅਸਿੰਕਹਾਲਤ[ਸਲਾਟ] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਅਸਿੰਕਹਾਲਤ[ਸਲਾਟ] = 0;
+    ਅਸਿੰਕਅੰਕ[1] = ਅਸਿੰਕਅੰਕ[1] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Advance the clock. Returns how many tasks ਬਣੇ ready by
+// this advance, or -1 if time would move backwards.
+ਜਨਤਕ ਕੰਮ ਅਸਿੰਕਅੱਗੇ(ਹੁਣ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਹੁਣ < ਅਸਿੰਕਗਿਣਤੀ[0] { ਵਾਪਸ -1; }
+    ਰੱਖ ਪਹਿਲਾਂ = ਅਸਿੰਕਗਿਣਤੀ[0];
+    ਅਸਿੰਕਗਿਣਤੀ[0] = ਹੁਣ;
+    ਬਦਲ ਬਣੇ = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਜੇ ਅਸਿੰਕਹਾਲਤ[i] == 1 && ਅਸਿੰਕਮਿਆਦ[i] > ਪਹਿਲਾਂ && ਅਸਿੰਕਮਿਆਦ[i] <= ਹੁਣ {
+            ਬਣੇ = ਬਣੇ + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਬਣੇ;
+}
+ਜਨਤਕ ਕੰਮ ਅਸਿੰਕਬਾਕੀ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਜੇ ਅਸਿੰਕਹਾਲਤ[i] == 1 { n = n + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+ਜਨਤਕ ਕੰਮ ਅਸਿੰਕਤਿਆਰਗਿਣਤੀ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਜੇ ਅਸਿੰਕਹਾਲਤ[i] == 1 && ਅਸਿੰਕਮਿਆਦ[i] <= ਅਸਿੰਕਗਿਣਤੀ[0] {
+            n = n + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+ਜਨਤਕ ਕੰਮ ਅਸਿੰਕਤਿਆਰਹੈ() -> ਤਰਕ {
+    ਵਾਪਸ ਅਸਿੰਕਤਿਆਰਗਿਣਤੀ() > 0;
+}
+// Slot of the next ready task: earliest deadline, then spawn
+// order. -1 when nothing is ready.
+ਕੰਮ ਅਸਿੰਕਅਗਲਾਸਲਾਟ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ ਚੰਗਾ = -1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਜੇ ਅਸਿੰਕਹਾਲਤ[i] == 1 && ਅਸਿੰਕਮਿਆਦ[i] <= ਅਸਿੰਕਗਿਣਤੀ[0] {
+            ਜੇ ਚੰਗਾ < 0 { ਚੰਗਾ = i; }
+            ਨਹੀਂਤਾਂ ਜੇ ਅਸਿੰਕਮਿਆਦ[i] < ਅਸਿੰਕਮਿਆਦ[ਚੰਗਾ] { ਚੰਗਾ = i; }
+            ਨਹੀਂਤਾਂ ਜੇ ਅਸਿੰਕਮਿਆਦ[i] == ਅਸਿੰਕਮਿਆਦ[ਚੰਗਾ] && ਅਸਿੰਕਕ੍ਰਮ[i] < ਅਸਿੰਕਕ੍ਰਮ[ਚੰਗਾ] { ਚੰਗਾ = i; }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਚੰਗਾ;
+}
+ਜਨਤਕ ਕੰਮ ਅਸਿੰਕਅਗਲਾਟੈਗ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ s = ਅਸਿੰਕਅਗਲਾਸਲਾਟ();
+    ਜੇ s < 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਅਸਿੰਕਟੈਗ[s];
+}
+// Complete (remove) the next ready task. Caller runs the work
+// between peek and this call, or immediately after.
+ਜਨਤਕ ਕੰਮ ਅਸਿੰਕਅਗਲਾਹਟਾਓ() -> ਤਰਕ {
+    ਰੱਖ s = ਅਸਿੰਕਅਗਲਾਸਲਾਟ();
+    ਜੇ s < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਅਸਿੰਕਹਾਲਤ[s] = 0;
+    ਅਸਿੰਕਅੰਕ[2] = ਅਸਿੰਕਅੰਕ[2] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਅਸਿੰਕਡਿੱਗੇ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਅਸਿੰਕਅੰਕ[0];
+}
+ਜਨਤਕ ਕੰਮ ਅਸਿੰਕਰੱਦਗਿਣਤੀ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਅਸਿੰਕਅੰਕ[1];
+}
+ਜਨਤਕ ਕੰਮ ਅਸਿੰਕਮੁਕੰਮਲ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਅਸਿੰਕਅੰਕ[2];
+}

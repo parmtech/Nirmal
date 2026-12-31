@@ -304,6 +304,198 @@ def build_apk(so_bytes, out_path, package="au.parmtech.nirmal.hello",
     return out_path
 
 
+def _local_central_errors(data, zf):
+    """Local headers must agree with the central directory.
+
+    zipfile trusts the central directory alone, so a mutated
+    local CRC/date/method/size would otherwise pass silently.
+    Fields a streaming writer leaves in a data descriptor
+    (flag bit 3) are skipped there, as zipalign/apksigner keep
+    local and central copies of the rest identical.
+    """
+    errors = []
+    for info in zf.infolist():
+        at = info.header_offset
+        if at + 30 > len(data) or data[at:at + 4] != b"PK\x03\x04":
+            errors.append(f"{info.filename}: local header missing")
+            continue
+        (_ver, flags, method, mtime, mdate, crc, csize, usize,
+         name_len, extra_len) = struct.unpack_from(
+            "<HHHHHIIIHH", data, at + 4)
+        name = data[at + 30:at + 30 + name_len]
+        try:
+            local_name = name.decode("utf-8" if flags & 0x800
+                                     else "cp437")
+        except UnicodeDecodeError:
+            local_name = None
+        central_date = ((info.date_time[0] - 1980) << 9
+                        | info.date_time[1] << 5 | info.date_time[2])
+        central_time = (info.date_time[3] << 11
+                        | info.date_time[4] << 5
+                        | info.date_time[5] // 2)
+        mismatch = []
+        if local_name != info.filename:
+            mismatch.append("name")
+        if method != info.compress_type:
+            mismatch.append("method")
+        if (mtime, mdate) != (central_time, central_date):
+            mismatch.append("date/time")
+        if not flags & 0x08:  # no data descriptor: fields are real
+            if crc != info.CRC:
+                mismatch.append("crc")
+            if csize != info.compress_size:
+                mismatch.append("compressed size")
+            if usize != info.file_size:
+                mismatch.append("size")
+        if mismatch:
+            errors.append(f"{info.filename}: local/central "
+                          f"mismatch ({', '.join(mismatch)})")
+    return errors
+
+
+def _pool_strings(man, at, size):
+    """Decode an AXML string pool chunk; (strings, errors).
+
+    Structural only: offsets in range, length prefixes exact,
+    NUL terminators present, valid UTF-8/UTF-16LE text. A
+    mutated offset or length prefix is an error, never a
+    silently different string.
+    """
+    if size < 28:
+        return None, ["manifest pool chunk truncated"]
+    (_t, header, _s, count, _styles, flags, strings_start,
+     _styles_start) = struct.unpack_from("<HHIIIIII", man, at)
+    if header < 28 or strings_start > size or \
+            header + 4 * count > size:
+        return None, ["manifest pool header out of range"]
+    utf8 = bool(flags & 0x100)
+    strings = []
+    for i in range(count):
+        off = struct.unpack_from("<I", man, at + header + 4 * i)[0]
+        pos = at + strings_start + off
+        end = at + size
+        if pos >= end:
+            return None, [f"manifest pool string {i} offset "
+                          "out of range"]
+        try:
+            if utf8:
+                def _len8(p):
+                    first = man[p]
+                    if first & 0x80:
+                        return ((first & 0x7F) << 8) | man[p + 1], p + 2
+                    return first, p + 1
+                chars, pos = _len8(pos)
+                nbytes, pos = _len8(pos)
+                raw = man[pos:pos + nbytes]
+                if len(raw) != nbytes or pos + nbytes >= end or \
+                        man[pos + nbytes] != 0:
+                    return None, [f"manifest pool string {i} "
+                                  "length/terminator mismatch"]
+                text = raw.decode("utf-8")
+                if len(text) != chars:
+                    return None, [f"manifest pool string {i} "
+                                  "char-length mismatch"]
+            else:
+                def _len16(p):
+                    first = struct.unpack_from("<H", man, p)[0]
+                    if first & 0x8000:
+                        second = struct.unpack_from(
+                            "<H", man, p + 2)[0]
+                        return ((first & 0x7FFF) << 16) | second, p + 4
+                    return first, p + 2
+                chars, pos = _len16(pos)
+                raw = man[pos:pos + 2 * chars]
+                if len(raw) != 2 * chars or \
+                        pos + 2 * chars + 2 > end or \
+                        man[pos + 2 * chars:pos + 2 * chars + 2] \
+                        != b"\x00\x00":
+                    return None, [f"manifest pool string {i} "
+                                  "length/terminator mismatch"]
+                text = raw.decode("utf-16-le")
+                if len(text) != chars:
+                    return None, [f"manifest pool string {i} "
+                                  "char-length mismatch"]
+        except (IndexError, UnicodeDecodeError, struct.error):
+            return None, [f"manifest pool string {i} undecodable"]
+        strings.append(text)
+    return strings, []
+
+
+def _axml_errors(man):
+    """Chunk/pool/resource-map/attribute structure of a manifest.
+
+    Catches mutated pool offsets/lengths and mutated attribute
+    resource IDs, which substring checks cannot see. Known
+    android: attributes must carry their public ATTR_IDS value
+    in the resource map; unknown names (aapt2 emits more) are
+    left alone.
+    """
+    if len(man) < 8:
+        return ["manifest truncated"]
+    magic, header, size = struct.unpack_from("<HHI", man, 0)
+    if magic != 0x0003 or header != 8 or size != len(man):
+        return ["manifest AXML header mismatch"]
+    errors, pool, res_ids = [], None, None
+    at = 8
+    while at < len(man):
+        if at + 8 > len(man):
+            errors.append("manifest chunk header truncated")
+            break
+        ctype, cheader, csize = struct.unpack_from("<HHI", man, at)
+        if csize < 8 or cheader > csize or at + csize > len(man):
+            errors.append(f"manifest chunk {ctype:#x} size "
+                          "out of range")
+            break
+        if ctype == 0x0001:  # string pool
+            pool, pool_errors = _pool_strings(man, at, csize)
+            errors += pool_errors
+        elif ctype == 0x0180:  # resource map
+            if (csize - 8) % 4:
+                errors.append("manifest resource map size invalid")
+            else:
+                res_ids = [struct.unpack_from("<I", man, at + 8 + 4 * i)[0]
+                           for i in range((csize - 8) // 4)]
+                if pool is not None and len(res_ids) > len(pool):
+                    errors.append("manifest resource map longer "
+                                  "than pool")
+        elif ctype == 0x0102:  # start element
+            if csize < 36 or pool is None:
+                errors.append("manifest element before pool or "
+                              "truncated")
+            else:
+                (_ns, _name, attr_start, attr_size, attr_count,
+                 _id, _class, _style) = struct.unpack_from(
+                    "<IIHHHHHH", man, at + 16)
+                base = at + 16 + attr_start
+                if attr_size < 20 or \
+                        base + attr_count * attr_size > at + csize:
+                    errors.append("manifest attr table out of range")
+                else:
+                    for i in range(attr_count):
+                        ans, aname, araw = struct.unpack_from(
+                            "<III", man, base + i * attr_size)
+                        if aname >= len(pool) or \
+                                (ans != NO_INDEX and ans >= len(pool)) or \
+                                (araw != NO_INDEX and araw >= len(pool)):
+                            errors.append(
+                                "manifest attr pool index out of range")
+                            continue
+                        name = pool[aname]
+                        if ans != NO_INDEX and pool[ans] == ANDROID_NS \
+                                and name in ATTR_IDS:
+                            got = res_ids[aname] if res_ids and \
+                                aname < len(res_ids) else None
+                            if got != ATTR_IDS[name]:
+                                errors.append(
+                                    f"manifest attr {name} resource "
+                                    f"id {got!r}, expected "
+                                    f"{ATTR_IDS[name]:#x}")
+        at += csize
+    if pool is None and not errors:
+        errors.append("manifest pool missing")
+    return errors
+
+
 def verify_apk(path):
     """Return (ok, report lines). Unsigned is reported, not hidden.
 
@@ -329,6 +521,9 @@ def verify_apk(path):
         if len(names) != len(set(names)):
             ok = False
             lines.append("FAIL: duplicate zip entries")
+        for err in _local_central_errors(data, zf):
+            ok = False
+            lines.append(f"FAIL: {err}")
         so_names = [n for n in names if n.startswith("lib/arm64-v8a/")
                     and n.endswith(".so")]
         stray = [n for n in names if n.startswith("lib/")
@@ -343,7 +538,16 @@ def verify_apk(path):
             ok = False
             lines.append("FAIL: AndroidManifest.xml missing")
         signed = any(n.startswith("META-INF/") for n in names)
-        lines.append("signed=v1" if signed else
+        # APK Signature Scheme v2 block ends with its magic
+        # immediately before the central directory. Presence
+        # is reported only; apksigner verifies cryptography.
+        eocd = data.rfind(b"PK\x05\x06")
+        cd_at = (struct.unpack_from("<I", data, eocd + 16)[0]
+                 if eocd >= 0 and eocd + 22 <= len(data) else 0)
+        v2 = (16 <= cd_at <= len(data)
+              and data[cd_at - 16:cd_at] == b"APK Sig Block 42")
+        lines.append("signed=v2" if v2 else
+                     "signed=v1" if signed else
                      "UNSIGNED: needs SDK apksigner + owner keystore "
                      "(separate step, blocker for install)")
         on_create = False
@@ -419,6 +623,9 @@ def verify_apk(path):
                              f"lib_name_packaged={lib_ok} "
                              f"bytes={len(man)}")
                 ok = ok and good and lib_ok
+                for err in _axml_errors(man):
+                    ok = False
+                    lines.append(f"FAIL: {err}")
     lines.append("VERIFY_OK" if ok else "VERIFY_FAIL")
     return ok, lines
 

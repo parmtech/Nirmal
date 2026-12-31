@@ -98,3 +98,8 @@ extraction with bounded compression-pointer following.
 No resolver/network claim. Spellings PROPOSED.
 Evidence: `http_parse_test.nirmal` + `dns_parse_test.nirmal`
 exit 42 (stage0 -O2 and pure gen2 kit amalgamation).
+
+`ਭੇਜੋਟੁਕੜਿਆਂਜਾਲ(fd, s, chunk, timeout_ms)` sends all
+of `s` in byte chunks (may split UTF-8; bytes exact),
+0 for empty, -1 invalid/failure with a possible prefix
+sent; timeout bounds each chunk, not the total.
