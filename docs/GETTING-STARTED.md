@@ -1,5 +1,11 @@
 # Nirmal — getting started / ਸ਼ੁਰੂਆਤ
 
+> **#488 build update.** Use the [Linux x86-64 pure kit](../README.md#run-the-example)
+> and [native tests](../README.md#reproduce-the-tests). Stage0 commands, Cargo,
+> Clang paths, LSP, packages and historical test counts below apply to the
+> archived compiler at `48bd34b`. They are not current acceptance evidence.
+> Contribution and approval rules still apply.
+
 ਪੰਜਾਬੀ ਵਿੱਚ: ਪਹਿਲਾਂ compiler ਬਣਾਓ, ਫਿਰ `examples/` ਵਾਲੀਆਂ
 ਮਿਸਾਲਾਂ ਇੱਕ-ਇੱਕ ਕਰਕੇ ਚਲਾਓ। ਹਰ ਮਿਸਾਲ ਦਾ ਜਵਾਬ (exit code)
 ਹੇਠਾਂ ਲਿਖਿਆ ਹੈ — ਆਪਣਾ ਜਵਾਬ ਉਸ ਨਾਲ ਮਿਲਾਓ।

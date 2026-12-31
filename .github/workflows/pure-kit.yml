@@ -1,0 +1,119 @@
+name: Nirmal pure-kit CI (seed bootstrap, 51/51, differential)
+# Replacement gate for the Rust/C/Python compiler workflows. It has
+# NO fallback: if the pinned seed release is unpublished, a digest
+# mismatches, bootstrap generations differ, library tests are not
+# 51/51, or the seed-vs-rebuilt differential mismatches, this fails.
+# That red state is deliberate until the owner publishes the seed
+# (docs/SEED-RELEASE.md) and is what blocks premature deletion of
+# the old compiler system (PR #488 must not merge before this is
+# green on its rebased head).
+on:
+  pull_request:
+    paths:
+      - 'compiler/selfhost/**'
+      - 'compiler/native/**'
+      - 'compiler/tests/fixtures/**'
+      - 'compiler/tests/pure_kit_test.nirmal'
+      - 'kernel/**'
+      - 'mobile/**'
+      - 'samples/**'
+      - 'lib/**'
+      - '.github/workflows/pure-kit.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'compiler/selfhost/**'
+      - 'compiler/native/**'
+      - 'kernel/**'
+      - 'mobile/**'
+      - 'samples/**'
+      - 'lib/**'
+      - '.github/workflows/pure-kit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pure-kit-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pure-kit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Fail closed unless a pinned seed is published
+        run: |
+          set -euo pipefail
+          manifest=compiler/selfhost/seed-manifest.txt
+          get() { sed -n "s/^$1=//p" "$manifest" | head -n1; }
+          test "$(get status)" = "PUBLISHED" || {
+            echo "::error::Seed unpublished (status=$(get status)). Publish per docs/SEED-RELEASE.md; no Rust/C/Python/Clang fallback is permitted."
+            exit 1; }
+          [[ "$(get source_sha)" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "::error::source_sha is not a 40-hex git SHA"; exit 1; }
+          for key in asset_sha256 nirmal-self_sha256 \
+                     nirmal-emitter_sha256 nirmal-native_sha256 \
+                     nirmal-link_sha256; do
+            value="$(get "$key")"
+            [[ "$value" =~ ^[0-9a-f]{64}$ ]] || {
+              echo "::error::$key is not a 64-hex SHA-256: $value"; exit 1; }
+          done
+          url="$(get asset_url)"
+          case "$url" in
+            https://github.com/parmtech/Nirmal/releases/download/*) ;;
+            *) echo "::error::asset_url must be a parmtech/Nirmal release asset: $url"; exit 1 ;;
+          esac
+          {
+            echo "SEED_URL=$url"
+            echo "SEED_ASSET_SHA256=$(get asset_sha256)"
+            echo "SEED_SOURCE_SHA=$(get source_sha)"
+          } >> "$GITHUB_ENV"
+          echo "Pinned seed source: $(get source_sha) tag: $(get release_tag)"
+      - name: Download seed and verify every digest
+        run: |
+          set -euo pipefail
+          mkdir -p seed-download seed
+          curl --proto '=https' --tlsv1.2 -fsSL \
+            -o seed-download/seed.tar.gz "$SEED_URL"
+          echo "$SEED_ASSET_SHA256  seed-download/seed.tar.gz" \
+            | sha256sum -c -
+          tar --no-same-owner --no-same-permissions \
+            -xzf seed-download/seed.tar.gz -C seed
+          manifest=compiler/selfhost/seed-manifest.txt
+          get() { sed -n "s/^$1=//p" "$manifest" | head -n1; }
+          for tool in nirmal-self nirmal-emitter nirmal-native nirmal-link; do
+            test -x "seed/$tool"
+            echo "$(get "$tool"_sha256)  seed/$tool" | sha256sum -c -
+          done
+          # Exactly the four kit executables; nothing smuggled in.
+          test "$(find seed -type f | wc -l)" -eq 4
+      - name: Bootstrap byte-identical + library 51/51 + differential
+        run: |
+          set -euo pipefail
+          sh compiler/selfhost/pure-kit-ci.sh "$PWD/seed" "$PWD/results"
+      - name: Check entry selection and run library, sample, kernel and mobile tests
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" check compiler/tests/fixtures/sum42.nirmal
+          "$N" build compiler/tests/fixtures/sum42.nirmal --entry ਪਰਖ -o results/sum42
+          status=0
+          ./results/sum42 || status=$?
+          test "$status" = 42
+          python3 -u compiler/selfhost/pure_kit_library_test.py "$PWD/results/gen2" "$PWD"
+      - name: Boot native payloads with QEMU
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
+          bash kernel/smoke.sh --native-boot "$PWD/results/gen2" "$PWD/results/kernel-native"
+      - name: Record hashes
+        if: always()
+        run: |
+          cat results/seed.sha256 results/gen2.sha256 \
+              results/library.log results/differential.log 2>/dev/null || true
+          echo "commit=$GITHUB_SHA seed_source=$SEED_SOURCE_SHA"

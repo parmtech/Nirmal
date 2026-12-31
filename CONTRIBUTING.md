@@ -1,5 +1,11 @@
 # Nirmal vich yogdaan — ਨਵੇਂ ਬੰਦੇ ਲਈ ਰਾਹ
 
+> **#488 build update.** Use the [Linux x86-64 pure kit](README.md#run-the-example)
+> and [native tests](README.md#reproduce-the-tests). Stage0 commands, Cargo,
+> Clang paths, LSP, packages and historical test counts below apply to the
+> archived compiler at `48bd34b`. They are not current acceptance evidence.
+> Contribution and approval rules still apply.
+
 ਪੰਜਾਬੀ ਵਿੱਚ ਸੌਖਾ ਨਿਯਮ: ਪਹਿਲਾਂ ਸੱਚ ਪੜ੍ਹੋ, ਫਿਰ ਛੋਟਾ ਕੰਮ ਲਓ, test ਨਾਲ ਸਾਬਤ ਕਰੋ।
 
 ## Pehle 30 minute

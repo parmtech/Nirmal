@@ -1,9 +1,9 @@
 name: Nirmal Punjabi corpus audit
 on:
   push:
-    paths: ['compiler/src/intent.rs', 'compiler/tests/dialect_forms_audit.rs', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/corpus-audit.yml']
+    paths: ['tools/editorial/**', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/corpus-audit.yml']
   pull_request:
-    paths: ['compiler/src/intent.rs', 'compiler/tests/dialect_forms_audit.rs', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/corpus-audit.yml']
+    paths: ['tools/editorial/**', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/corpus-audit.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,7 +22,8 @@ jobs:
           set -euo pipefail
           mkdir -p results
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
-          cargo test --manifest-path compiler/Cargo.toml --offline --locked --test dialect_forms_audit -- --nocapture 2>&1 | tee results/corpus-audit.log
+          rustc --edition=2021 --test tools/editorial/audit.rs -o results/editorial-audit
+          results/editorial-audit --nocapture 2>&1 | tee results/corpus-audit.log
       - name: Publish editorial-only scores and candidate safety disagreements
         if: always()
         run: |
