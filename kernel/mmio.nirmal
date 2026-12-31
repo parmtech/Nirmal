@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: Apache-2.0
+// Nirmal conversion of the pure decision logic in
+// kernel/mmio.h: typed MMIO capability validation
+// (mmio_pte, mmio_offset_ok) and typed DMA capability
+// validation (dma_cap_ok, dma_phys). A driver receives
+// exactly one device page, never raw physical memory; the
+// capability names the window slot it may map, the single
+// physical page it may map there, and the access flags.
+// Mapping anything else, or touching a register outside
+// the page, is rejected before any PTE is written.
+// Branch-for-branch identical to the C header; goldens in
+// kernel/mmio_test.nirmal.
+//
+// Honest boundary: this module only decides. It does not
+// write a PTE, map a page or touch a device register --
+// that needs the page-table/volatile-MMIO surface the C
+// callers (kernel/ap.c, kernel/console.c) still own, so
+// kernel/mmio.h stays until those callers convert.
+// Deletion gate not met. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਡਿਵਾਈਸਖਿੜਕੀ;
+
+// PTE flags without the frame (NX is always implied).
+ਜਨਤਕ ਕੰਮ ਹਾਜ਼ਰ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 1; }
+ਜਨਤਕ ਕੰਮ ਪੜ੍ਹੋਲਿਖੋ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 2; }
+ਜਨਤਕ ਕੰਮ ਲਿਖੋਪਾਰ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 8; }
+ਜਨਤਕ ਕੰਮ ਕੈਸ਼ਬੰਦ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 16; }
+
+// Validate a capability and produce its PTE. Returns 0 on
+// any misuse: slot outside the 512-entry window, unaligned
+// or zero device page, flags outside the allowed set
+// (1|2|8|16), or a mapping without PRESENT.
+ਜਨਤਕ ਕੰਮ ਪੀਟੀਈ(ਸਲਾਟ: ਪੂਰਨ੩੨, ਭੌਤਿਕ: ਕੁਦਰਤੀ੬੪,
+                 ਝੰਡੇ: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ ਸਲਾਟ < 0 || ਸਲਾਟ >= 512 { ਵਾਪਸ 0; }
+    ਜੇ ਭੌਤਿਕ == 0 || (ਭੌਤਿਕ & 4095) != 0 { ਵਾਪਸ 0; }
+    ਜੇ (ਝੰਡੇ & 18446744073709551588) != 0 { ਵਾਪਸ 0; }
+    ਜੇ (ਝੰਡੇ & 1) == 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਭੌਤਿਕ | 9223372036854775808 | ਝੰਡੇ;
+}
+
+// Check a register offset stays inside the capability's
+// one page and is 4-byte aligned, as device registers
+// require. ਹੈ = a capability exists at all (C: cap != NULL).
+ਜਨਤਕ ਕੰਮ ਥਾਂਠੀਕ(ਹੈ: ਤਰਕ, ਥਾਂ: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਹੈ { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਥਾਂ >= 0 && ਥਾਂ < 4096 && (ਥਾਂ & 3) == 0;
+}
+
+// DMA direction: a read-only transfer can never be
+// widened into a write.
+ਜਨਤਕ ਕੰਮ ਡਿਵਾਈਸਵੱਲ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }
+ਜਨਤਕ ਕੰਮ ਡਿਵਾਈਸਤੋਂ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 2; }
+
+// The frame must come from the frame allocator's range
+// (512..32767, above the reserved first 2 MiB and below
+// the 128 MiB cap), the length must stay inside the
+// frame (1..4096), and direction must be explicit.
+ਜਨਤਕ ਕੰਮ ਡੀਐਮਏਠੀਕ(ਫਰੇਮ: ਪੂਰਨ੩੨, ਲੰਬਾਈ: ਪੂਰਨ੩੨,
+                     ਦਿਸ਼ਾ: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਫਰੇਮ >= 512 && ਫਰੇਮ < 32768
+        && ਲੰਬਾਈ >= 1 && ਲੰਬਾਈ <= 4096
+        && (ਦਿਸ਼ਾ == 1 || ਦਿਸ਼ਾ == 2);
+}
+
+// Physical address a device may use, or 0 if the
+// capability is invalid.
+ਜਨਤਕ ਕੰਮ ਡੀਐਮਏਪਤਾ(ਫਰੇਮ: ਪੂਰਨ੩੨, ਲੰਬਾਈ: ਪੂਰਨ੩੨,
+                     ਦਿਸ਼ਾ: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ !ਡੀਐਮਏਠੀਕ(ਫਰੇਮ, ਲੰਬਾਈ, ਦਿਸ਼ਾ) { ਵਾਪਸ 0; }
+    ਰੱਖ ਵੱਡਾ: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(ਫਰੇਮ);
+    ਵਾਪਸ ਵੱਡਾ << 12;
+}
