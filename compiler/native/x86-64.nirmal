@@ -4068,14 +4068,20 @@
         emit(49545, 2); // mov ecx,eax / mov rcx,rax: save low half
         ਜੇ wide { emit(72, 1); }
         emit(53893, 2); // test edx,edx / test rdx,rdx
-        emit(12621071, 3); // setne al
+        ਜੇ !(fuse_armed[0] && result == fuse_id[0]) {
+            emit(12621071, 3); // setne al
+        }
     } ਨਹੀਂਤਾਂ {
         ਜੇ !imm_applied[0] {
             ਜੇ wide { emit(72, 1); }
             emit_binary_opcode(binary_opcode(operation));
         }
-        ਜੇ unsigned { emit(12620303, 3); } // setb al
-        ਨਹੀਂਤਾਂ { emit(12619791, 3); } // seto al
+        // A fused overflow branch reads OF/CF directly (pending_cc
+        // below); materializing it in AL first would be dead work.
+        ਜੇ !(fuse_armed[0] && result == fuse_id[0]) {
+            ਜੇ unsigned { emit(12620303, 3); } // setb al
+            ਨਹੀਂਤਾਂ { emit(12619791, 3); } // seto al
+        }
     }
     ਜੇ fuse_armed[0] && result == fuse_id[0] {
         // Overflow flag stays in OF; the mov/store below preserve
@@ -5560,7 +5566,8 @@
     emit(192 + register, 1);
 }
 
-ਕੰਮ float_compare(rhs: ਲਿਖਤ, id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+ਕੰਮ float_compare(rhs: ਲਿਖਤ, id: ਪੂਰਨ੩੨, ir: ਲਿਖਤ,
+                   name: ਲਿਖਤ) -> ਤਰਕ {
     ਰੱਖ op = ਟੁਕੜਾ(rhs, 5, 3);
     ਬਦਲ predicate: ਪੂਰਨ੬੪ = 0;
     ਜੇ op == "oeq" { predicate = 148; }
@@ -5600,19 +5607,34 @@
         }
         float_compare_flags(wide);
     }
-    float_set(predicate, 0); // al
-    ਜੇ op == "oeq" || op == "olt" || op == "ole" {
-        float_set(155, 2); // setnp dl: exclude unordered
-        emit(53280, 2); // and al,dl
-    } ਨਹੀਂਤਾਂ ਜੇ op == "une" {
-        float_set(154, 2); // setp dl: include unordered
-        emit(53256, 2); // or al,dl
+    // Bare compare-and-branch fusion, as for icmp: when a
+    // single-setcc predicate's only use is the branch (or select)
+    // on the next IR line, the Boolean is never materialized; the
+    // branch jumps on the ucomisd flags directly (seta/setae/
+    // setp/setnp are already exact for ogt/oge/uno/ord, NaN
+    // included: unordered sets CF=ZF=PF=1). emit() materializes
+    // the Boolean first if anything else is emitted before the
+    // branch consumes the flags.
+    ਰੱਖ single_cc = op == "ogt" || op == "oge" || op == "uno" ||
+        op == "ord";
+    ਰੱਖ bare = single_cc && inline_offset[0] == 0 &&
+        bare_compare_ok(ir, name);
+    ਜੇ !bare {
+        float_set(predicate, 0); // al
+        ਜੇ op == "oeq" || op == "olt" || op == "ole" {
+            float_set(155, 2); // setnp dl: exclude unordered
+            emit(53280, 2); // and al,dl
+        } ਨਹੀਂਤਾਂ ਜੇ op == "une" {
+            float_set(154, 2); // setp dl: include unordered
+            emit(53256, 2); // or al,dl
+        }
+        emit(12629519, 3); // movzx eax,al
+        store_eax(id);
     }
-    emit(12629519, 3); // movzx eax,al
-    store_eax(id);
-    ਜੇ op == "ogt" || op == "oge" || op == "uno" || op == "ord" {
+    ਜੇ single_cc {
         pending_compare_slot[0] = id;
         pending_compare_code[0] = ਜਾਂਚਬਦਲੀ(predicate);
+        pending_compare_bare[0] = bare;
     }
     ਵਾਪਸ ਸੱਚ;
 }
@@ -6633,7 +6655,7 @@
     ਜੇ begins(rhs, "load float,ptr ") || begins(rhs, "load double,ptr ") {
         ਵਾਪਸ float_memory(rhs, result, ਝੂਠ);
     }
-    ਜੇ begins(rhs, "fcmp ") { ਵਾਪਸ float_compare(rhs, result); }
+    ਜੇ begins(rhs, "fcmp ") { ਵਾਪਸ float_compare(rhs, result, ir, name); }
     ਜੇ begins(rhs, "fneg ") { ਵਾਪਸ float_negate(rhs, result); }
     ਜੇ begins(rhs, "bitcast ") { ਵਾਪਸ float_bitcast(rhs, result); }
     ਜੇ begins(rhs, "fadd ") || begins(rhs, "fsub ") || begins(rhs, "fmul ") || begins(rhs, "fdiv ") {
