@@ -32,7 +32,8 @@ and never to be pinned as the current seed:
    names) and record `git rev-parse HEAD`.
 2. From the existing trusted kit, run the fail-closed proof:
    `sh compiler/selfhost/verify-pure-rebuild.sh <trusted-kit> <gen2>`
-   — gen1 = gen2 byte-identical, poisoned
+   — consecutive generations byte-identical (fixed point
+   within 4 generations), poisoned
    clang/cc/gcc/cargo/rustc/ld never invoked, no `PT_INTERP`,
    hello exits 42. Keep the full log and printed SHA-256 lines.
 3. Diverse double-compiling: repeat step 2 on a second host/image
@@ -94,7 +95,7 @@ Pinned checkout, `contents: read`, no persisted credentials.
 Manifest gate → HTTPS download → tarball + per-file SHA-256 →
 exactly-four-files check → `compiler/selfhost/pure-kit-ci.sh`:
 poisoned clang/cc/gcc/cargo/rustc/python/python3/ld, static audit
-of rebuild scripts, gen1 = gen2 byte-identical bootstrap, library
+of rebuild scripts, fixed-point byte-identical bootstrap, library
 exactly 56 tests all exit 42, seed-vs-gen2 differential over
 `compiler/tests/fixtures/*.nirmal` + `pure_kit_test.nirmal`
 (both-reject = match, exit/stdout compared, gen2 determinism
