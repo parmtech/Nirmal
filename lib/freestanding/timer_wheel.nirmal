@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/freestanding deadline timer set (NIR-OS-03 foundation):
+// 64 fixed timers, allocation-free, no clock hardware access.
+// The caller owns the tick source (PIT/APIC/HPET driver in the
+// kernel, QEMU first) and calls ਅੱਗੇਵਧੋ with elapsed ticks;
+// this file only decides what expired, in deadline-then-id
+// order, deterministically. One-shot timers deactivate on
+// expiry; periodic timers stay active and skip whole missed
+// periods (reported once per advance, never a burst). Time is
+// ਪੂਰਨ੬੪ ticks and never moves backwards here; tick wrap and
+// wall-clock conversion are the caller's documented problem.
+// Plain cells (not atomic): serialize per instance, e.g.
+// IRQ-masked in the kernel. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਟਾਈਮਰ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਈਮਰਹੁਣਸਟੋਰ: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਈਮਰਚਾਲੂਸਟੋਰ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਈਮਰਮਿਆਦ: [ਪੂਰਨ੬੪; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਈਮਰਅੰਤਰਾਲ: [ਪੂਰਨ੬੪; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਟਾਈਮਰਟੈਗਸਟੋਰ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਿਆਦਪੂਰੀ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮਿਆਦਗਿਣਤੀਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਚੁਣਿਆ: [ਪੂਰਨ੩੨; 64];
+
+ਕੰਮ ਆਈਡੀਠੀਕ(id: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ id >= 0 && id < 64; }
+
+ਜਨਤਕ ਕੰਮ ਟਾਈਮਰਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 64; }
+// Reset all timers and set current tick (must be >= 0).
+ਜਨਤਕ ਕੰਮ ਟਾਈਮਰਸਾਫ਼(now: ਪੂਰਨ੬੪) -> ਤਰਕ {
+    ਜੇ now < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਟਾਈਮਰਹੁਣਸਟੋਰ[0] = now;
+    ਮਿਆਦਗਿਣਤੀਸਟੋਰ[0] = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਟਾਈਮਰਚਾਲੂਸਟੋਰ[i] = 0;
+        ਟਾਈਮਰਮਿਆਦ[i] = 0;
+        ਟਾਈਮਰਅੰਤਰਾਲ[i] = 0;
+        ਟਾਈਮਰਟੈਗਸਟੋਰ[i] = 0;
+        ਚੁਣਿਆ[i] = 0;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਟਾਈਮਰਹੁਣਪੜ੍ਹੋ() -> ਪੂਰਨ੬੪ { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(ਟਾਈਮਰਹੁਣਸਟੋਰ[0]); }
+ਜਨਤਕ ਕੰਮ ਟਾਈਮਰਚਾਲੂਹੈ(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਆਈਡੀਠੀਕ(id) && ਟਾਈਮਰਚਾਲੂਸਟੋਰ[id] == 1;
+}
+ਜਨਤਕ ਕੰਮ ਟਾਈਮਰਚਾਲੂਗਿਣਤੀ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਜੇ ਟਾਈਮਰਚਾਲੂਸਟੋਰ[i] == 1 { n = n + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+ਜਨਤਕ ਕੰਮ ਟਾਈਮਰਟੈਗਪੜ੍ਹੋ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਟਾਈਮਰਚਾਲੂਹੈ(id) { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਟਾਈਮਰਟੈਗਸਟੋਰ[id];
+}
+// Ticks until deadline, 0 when due/overdue, -1 inactive/invalid.
+ਜਨਤਕ ਕੰਮ ਟਾਈਮਰਬਾਕੀ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ !ਟਾਈਮਰਚਾਲੂਹੈ(id) { ਵਾਪਸ -1; }
+    ਰੱਖ deadline: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਟਾਈਮਰਮਿਆਦ[id]);
+    ਰੱਖ now: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਟਾਈਮਰਹੁਣਸਟੋਰ[0]);
+    ਜੇ deadline <= now { ਵਾਪਸ 0; }
+    ਵਾਪਸ deadline - now;
+}
+// Arm/replace a timer. delay 1..1000000000 ticks from now;
+// period 0 = one-shot, else 1..1000000000. ਝੂਠ leaves any
+// previous arming of this id untouched.
+ਜਨਤਕ ਕੰਮ ਟਾਈਮਰਰੱਖੋ(id: ਪੂਰਨ੩੨, delay: ਪੂਰਨ੩੨, period: ਪੂਰਨ੩੨, tag: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਆਈਡੀਠੀਕ(id) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ delay < 1 || delay > 1000000000 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ period < 0 || period > 1000000000 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ d: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(delay);
+    ਰੱਖ p: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(period);
+    ਰੱਖ now: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਟਾਈਮਰਹੁਣਸਟੋਰ[0]);
+    ਟਾਈਮਰਮਿਆਦ[id] = now + d;
+    ਟਾਈਮਰਅੰਤਰਾਲ[id] = p;
+    ਟਾਈਮਰਟੈਗਸਟੋਰ[id] = tag;
+    ਟਾਈਮਰਚਾਲੂਸਟੋਰ[id] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਟਾਈਮਰਰੱਦ(id: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਟਾਈਮਰਚਾਲੂਹੈ(id) { ਵਾਪਸ ਝੂਠ; }
+    ਟਾਈਮਰਚਾਲੂਸਟੋਰ[id] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Advance time by ticks (0..1000000000). Returns how many
+// timers expired; read their ids with ਮਿਆਦਆਈਡੀ(0..n-1) in
+// deadline-then-id order before the next advance. -1 on
+// invalid ticks, with time unchanged.
+ਜਨਤਕ ਕੰਮ ਅੱਗੇਵਧੋ(ticks: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ticks < 0 || ticks > 1000000000 { ਵਾਪਸ -1; }
+    ਰੱਖ t: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ticks);
+    ਰੱਖ now: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਟਾਈਮਰਹੁਣਸਟੋਰ[0]);
+    ਟਾਈਮਰਹੁਣਸਟੋਰ[0] = now + t;
+    ਮਿਆਦਗਿਣਤੀਸਟੋਰ[0] = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਚੁਣਿਆ[i] = 0;
+        i = i + 1;
+    }
+    ਬਦਲ more = ਸੱਚ;
+    ਜਦਤੱਕ more {
+        ਬਦਲ best = -1;
+        ਰੱਖ now2: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਟਾਈਮਰਹੁਣਸਟੋਰ[0]);
+        i = 0;
+        ਜਦਤੱਕ i < 64 {
+            ਰੱਖ due: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਟਾਈਮਰਮਿਆਦ[i]);
+            ਜੇ ਟਾਈਮਰਚਾਲੂਸਟੋਰ[i] == 1 && ਚੁਣਿਆ[i] == 0 && due <= now2 {
+                ਬਦਲ bestdue: ਪੂਰਨ੬੪ = 0;
+                ਜੇ best >= 0 { bestdue = ਜਾਂਚਬਦਲੀ(ਟਾਈਮਰਮਿਆਦ[best]); }
+                ਜੇ best < 0 || due < bestdue {
+                    best = i;
+                }
+            }
+            i = i + 1;
+        }
+        ਜੇ best < 0 {
+            more = ਝੂਠ;
+        } ਨਹੀਂਤਾਂ {
+            ਚੁਣਿਆ[best] = 1;
+            ਮਿਆਦਪੂਰੀ[ਮਿਆਦਗਿਣਤੀਸਟੋਰ[0]] = best;
+            ਮਿਆਦਗਿਣਤੀਸਟੋਰ[0] = ਮਿਆਦਗਿਣਤੀਸਟੋਰ[0] + 1;
+            ਰੱਖ period: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਟਾਈਮਰਅੰਤਰਾਲ[best]);
+            ਜੇ period == 0 {
+                ਟਾਈਮਰਚਾਲੂਸਟੋਰ[best] = 0;
+            } ਨਹੀਂਤਾਂ {
+                ਰੱਖ deadline: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਟਾਈਮਰਮਿਆਦ[best]);
+                ਰੱਖ missed: ਪੂਰਨ੬੪ = (now2 - deadline) / period + 1;
+                ਟਾਈਮਰਮਿਆਦ[best] = deadline + missed * period;
+            }
+        }
+    }
+    ਵਾਪਸ ਮਿਆਦਗਿਣਤੀਸਟੋਰ[0];
+}
+ਜਨਤਕ ਕੰਮ ਮਿਆਦਆਈਡੀ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= ਮਿਆਦਗਿਣਤੀਸਟੋਰ[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਮਿਆਦਪੂਰੀ[i];
+}
