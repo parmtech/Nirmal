@@ -22,6 +22,9 @@ and driver integration are ported.
 | `compiler/native/aarch64_test.nirmal` | Acceptance, exit 42 only if exact: encodings, rejects, sample word fold identical to the reference. |
 | `compiler/cross/aarch64_codegen.py` | Reference codegen (small typed integer IR → AArch64) + ELF64 writers: `ET_DYN` `.so` with no `DT_NEEDED` for `lib/arm64-v8a/`, and static `ET_EXEC` with raw `svc` exit for emulator runs. Test harness until ported to Nirmal. |
 | `compiler/cross/test_aarch64_codegen.py` | 14 tests: clang-assembler encoding differential, generated-code semantics interpreter, ELF/symbol/hash structure, determinism, APK packaging integration. |
+| `compiler/cross/nirmal_frontend.py` | Fail-closed Nirmal source frontend (i32/bool subset, fixed i32-array globals) lowering actual `.nirmal` files to the codegen IR; explicit ASCII export map. |
+| `compiler/cross/build_mobile_payload.py` + `test_mobile_payload.py` | Compiles `mobile/mobile.nirmal` into `libnirmal_mobile.so` (15 exports, RW BSS page, no `DT_NEEDED`) + static acceptance execs; 13 tests incl. interpreter execution of `mobile_test`/`hello_mobile` mains = 42. |
+| `mobile/android/payload/` | NativeActivity shell glue (no app logic) linking the payload `.so`, manifest, signed-test APK build script, separate gate table. |
 
 ## Model
 
@@ -53,22 +56,28 @@ masking. Sample program: `square_add` (internal call),
 
 ## Exact blockers / gaps (not hidden)
 
-1. **No emulator or device run**: no `qemu-aarch64`, Android
-   SDK/NDK, `adb` or physical ARM64 board on the build host.
-   Emulation + physical-board evidence is a NIR-CODE-04 exit
-   criterion and remains open; the static `ET_EXEC` form is ready
-   for the first emulator run.
+1. **No emulator or device run**: no `qemu-aarch64`, no
+   `/dev/kvm`, `adb devices` empty on the build host. The payload
+   APK builds/packages/debug-signs/verifies with the real SDK/NDK,
+   and static `ET_EXEC` acceptance forms are built, but emulation
+   + physical-board evidence is a NIR-CODE-04 exit criterion and
+   remains open. Gates are listed separately in
+   `mobile/android/payload/README.md`.
 2. **No AAPCS64 differential against C yet**, no atomics, no
    float/SIMD, no stack arguments (>8 params rejected), no
    text/pointer/closure kinds, signed-division overflow
    (`INT64_MIN / -1`) not yet trapped.
-3. **Not wired into the driver/emitter**: the slice does not yet
-   consume emitter IR like `x86-64.nirmal` does, and the ELF
-   container writer is still Python reference code. Porting both
-   is the next slice; `mobile.nirmal` cannot yet be compiled into
-   the `.so`, so the C shim is not retired.
-4. **No signing/install**: APK signing needs the owner-held
-   keystore; no store publishing in this slice.
+3. **Frontend is a prototype, not driver/emitter wiring**:
+   `mobile.nirmal` now compiles into the payload `.so` through
+   `nirmal_frontend.py` (fail-closed subset), so the C logic mirror
+   is retired; but the backend does not yet consume emitter IR
+   like `x86-64.nirmal` does, the ELF writer and frontend are
+   still Python reference code, and the NativeActivity shell is
+   still C glue (needs external-symbol support to port). Porting
+   all three to pure Nirmal is the next slice.
+4. **No release signing/install**: debug-signed test APK only;
+   release signing needs the owner-held keystore; no store
+   publishing in this slice.
 
 ## Run
 

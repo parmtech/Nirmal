@@ -177,6 +177,40 @@ def sxtw(rd, rn):
     return 0x93407C00 | (_reg(rn) << 5) | _reg(rd)
 
 
+def adrp(rd, page_offset):
+    """adrp rd, page_offset (signed byte offset, page aligned)."""
+    if page_offset % 0x1000:
+        raise ValueError("adrp offset must be page-aligned")
+    imm = _check(page_offset // 0x1000, -(1 << 20), (1 << 20) - 1,
+                 "adrp range")
+    immlo, immhi = imm & 3, (imm >> 2) & 0x7FFFF
+    return 0x90000000 | (immlo << 29) | (immhi << 5) | _reg(rd)
+
+
+def _scaled_shift(shift, wide):
+    scale = 3 if wide else 2
+    if shift not in (0, scale):
+        raise ValueError(f"reg-offset shift must be 0 or {scale}: {shift}")
+    return 1 if shift else 0
+
+
+def ldr_reg(rd, rn, rm, wide=True, shift=0):
+    """ldr rd, [rn, rm, lsl #shift]; shift is 0 or the access-size
+    scale (2 for w, 3 for x), encoded in the single S bit."""
+    s = _scaled_shift(shift, wide)
+    base = 0xF8606800 if wide else 0xB8606800
+    return (base | (_reg(rm) << 16) | (s << 12)
+            | (_reg(rn) << 5) | _reg(rd))
+
+
+def str_reg(rd, rn, rm, wide=True, shift=0):
+    """str rd, [rn, rm, lsl #shift]."""
+    s = _scaled_shift(shift, wide)
+    base = 0xF8206800 if wide else 0xB8206800
+    return (base | (_reg(rm) << 16) | (s << 12)
+            | (_reg(rn) << 5) | _reg(rd))
+
+
 def cset(rd, cond, wide=True):
     base = 0x9A9F07E0 if wide else 0x1A9F07E0
     return base | ((CONDS[cond] ^ 1) << 12) | _reg(rd)
@@ -280,8 +314,17 @@ def load_const(rd, value):
 #   ("call", dst, func, [args])    <= 8 args, AAPCS64 x0-x7
 #   ("label", name) ("goto", name) ("branch_if", cond, a, b, name)
 #   ("ret", a) ("ret_const", imm)
+#   ("sxtw", dst, a)               dst = sign-extend low 32 bits of a
+#   ("gload", dst, global, index)  dst = global[index] (i32, sign-ext.)
+#   ("gstore", global, index, src) global[index] = low 32 bits of src
 # Function: {"name", "export", "params": ["i32"|"i64", ...],
 #            "result": "i32"|"i64", "body": [ops]}
+# Globals: {name: element_count} of zero-initialised i32 arrays in a
+# separate RW (BSS) page after the code, addressed PC-relative with
+# adrp+add, so the .so still needs no relocations and no DT_NEEDED.
+# Index bounds are the source program's contract (as in mobile.nirmal,
+# whose queue indices are range-checked before every access); the
+# codegen does not insert bounds traps in this slice.
 
 _BIN = {
     "add": add_reg, "sub": sub_reg, "mul": mul, "and": and_reg,
@@ -299,7 +342,8 @@ class _Func:
         self.labels = {}
         self.slots = {}
         for op in spec["body"]:
-            if op[0] in ("const", "param", "bin", "cmp", "copy", "call"):
+            if op[0] in ("const", "param", "bin", "cmp", "copy", "call",
+                         "sxtw", "gload"):
                 if op[1] not in self.slots:
                     self.slots[op[1]] = len(self.slots)
         self.frame = (16 + 8 * len(self.slots) + 15) & ~15
@@ -409,6 +453,22 @@ def _compile_func(spec, func_names):
                 f.load(i, a)
             f.emit(("fix", "bl", callee, None))
             f.store(0, dst)
+        elif tag == "sxtw":
+            f.load(9, op[2]); f.emit(sxtw(9, 9)); f.store(9, op[1])
+        elif tag == "gload":
+            _, dst, gname, index = op
+            f.load(10, index)
+            f.emit(("fix", "adrp", gname, None))
+            f.emit(("fix", "gaddr_add", gname, None))
+            f.emit(ldr_reg(9, 11, 10, wide=False, shift=2))
+            f.emit(sxtw(9, 9))
+            f.store(9, dst)
+        elif tag == "gstore":
+            _, gname, index, src = op
+            f.load(9, src); f.load(10, index)
+            f.emit(("fix", "adrp", gname, None))
+            f.emit(("fix", "gaddr_add", gname, None))
+            f.emit(str_reg(9, 11, 10, wide=False, shift=2))
         elif tag == "label":
             if op[1] in f.labels:
                 raise ValueError(f"duplicate label {op[1]!r}")
@@ -434,8 +494,22 @@ def _compile_func(spec, func_names):
     return f
 
 
-def compile_program(functions):
-    """Return (code_bytes, exports{name: offset}, func_offsets)."""
+def compile_program_ex(functions, globals=None, text_vaddr=0x1000):
+    """Compile with optional i32-array globals.
+
+    Returns a dict: code, exports{name: offset}, offsets,
+    global_offsets{name: byte offset in BSS}, bss_size, data_vaddr
+    (first RW page after the code; None when no globals), text_vaddr.
+    The adrp+add pair is fixed-size, so code length does not depend
+    on the data address and one layout pass is exact."""
+    globals = dict(globals or {})
+    global_offsets, cursor = {}, 0
+    for gname, count in globals.items():
+        if not isinstance(count, int) or count <= 0:
+            raise ValueError(f"global {gname!r} count must be positive")
+        global_offsets[gname] = cursor
+        cursor += 4 * count
+    bss_size = cursor
     names = [fn["name"] for fn in functions]
     if len(set(names)) != len(names):
         raise ValueError("duplicate function name")
@@ -444,6 +518,10 @@ def compile_program(functions):
     for fn, cf in zip(functions, compiled):
         offsets[fn["name"]] = cursor
         cursor += 4 * len(cf.words)
+    code_len = cursor
+    data_vaddr = None
+    if globals:
+        data_vaddr = _align(text_vaddr + code_len, 0x1000)
     words = []
     for fn, cf in zip(functions, compiled):
         base = offsets[fn["name"]]
@@ -461,12 +539,30 @@ def compile_program(functions):
                 dest = base + 4 * cf.labels[target]
                 words.append(b(dest - here) if kind == "b"
                              else b_cond(cond, dest - here))
+            elif kind in ("adrp", "gaddr_add"):
+                if target not in global_offsets:
+                    raise ValueError(f"undefined global {target!r}")
+                gaddr = data_vaddr + global_offsets[target]
+                if kind == "adrp":
+                    pc = text_vaddr + here
+                    words.append(adrp(11, (gaddr & ~0xFFF)
+                                      - (pc & ~0xFFF)))
+                else:
+                    words.append(add_imm(11, 11, gaddr & 0xFFF))
             else:
                 raise ValueError(kind)
     code = b"".join(struct.pack("<I", w) for w in words)
     exports = {fn["name"]: offsets[fn["name"]]
                for fn in functions if fn.get("export")}
-    return code, exports, offsets
+    return {"code": code, "exports": exports, "offsets": offsets,
+            "global_offsets": global_offsets, "bss_size": bss_size,
+            "data_vaddr": data_vaddr, "text_vaddr": text_vaddr}
+
+
+def compile_program(functions):
+    """Return (code_bytes, exports{name: offset}, func_offsets)."""
+    out = compile_program_ex(functions)
+    return out["code"], out["exports"], out["offsets"]
 
 
 # ---------------------------------------------------------- ELF64
@@ -485,18 +581,28 @@ def _align(v, a):
     return (v + a - 1) // a * a
 
 
-def build_shared_object(code, exports):
+def build_shared_object(code, exports, bss_size=0, data_vaddr=None,
+                        soname=None):
     """ELF64 ET_DYN, e_machine=183, no DT_NEEDED, PC-relative code only
-    so no relocations are needed. One R+X PT_LOAD + PT_DYNAMIC."""
+    so no relocations are needed. R+X PT_LOAD + PT_DYNAMIC, plus a
+    separate R+W PT_LOAD (filesz 0, memsz=bss_size) on its own page
+    when globals exist: W^X, code page is never writable."""
+    if bss_size and data_vaddr is None:
+        raise ValueError("bss_size needs data_vaddr from compile_program_ex")
     names = sorted(exports)
     dynstr = b"\x00"
     name_off = {}
     for n in names:
         name_off[n] = len(dynstr)
         dynstr += n.encode() + b"\x00"
+    soname_off = None
+    if soname:
+        soname_off = len(dynstr)
+        dynstr += soname.encode() + b"\x00"
     text_vaddr = 0x1000
-    # layout in page 0: ehdr(64) phdrs(2*56) hash dynsym dynstr dynamic
-    hash_off = 64 + 2 * 56
+    nphdr = 3 if bss_size else 2
+    # layout in page 0: ehdr(64) phdrs(n*56) hash dynsym dynstr dynamic
+    hash_off = 64 + nphdr * 56
     nbucket = 16
     nsym = 1 + len(names)
     hash = struct.pack("<II", nbucket, nsym)
@@ -514,19 +620,25 @@ def build_shared_object(code, exports):
                               text_vaddr + exports[n], 0)
     dynstr_off = dynsym_off + len(dynsym)
     dynamic_off = _align(dynstr_off + len(dynstr), 8)
-    dynamic = b""
-    for tag, val in [(4, hash_off), (5, dynstr_off), (6, dynsym_off),
-                     (10, len(dynstr)), (11, 24), (0, 0)]:
-        dynamic += struct.pack("<qQ", tag, val)
+    dyn_entries = [(4, hash_off), (5, dynstr_off), (6, dynsym_off),
+                   (10, len(dynstr)), (11, 24)]
+    if soname:
+        dyn_entries.append((14, soname_off))  # DT_SONAME
+    dyn_entries.append((0, 0))
+    dynamic = b"".join(struct.pack("<qQ", tag, val)
+                       for tag, val in dyn_entries)
     page0_end = dynamic_off + len(dynamic)
     if page0_end > text_vaddr:
         raise ValueError("metadata exceeds first page")
-    shstr = b"\x00.hash\x00.dynsym\x00.dynstr\x00.dynamic\x00.text\x00.shstrtab\x00"
+    shstr = (b"\x00.hash\x00.dynsym\x00.dynstr\x00.dynamic\x00.text"
+             b"\x00.bss\x00.shstrtab\x00")
     sh_name = {s: shstr.index(s.encode()) for s in
                [".hash", ".dynsym", ".dynstr", ".dynamic", ".text",
-                ".shstrtab"]}
+                ".bss", ".shstrtab"]}
     total = text_vaddr + len(code)
-    shoff = _align(total, 8)
+    # file offset == vaddr in this layout; BSS page is file padding
+    # (filesz 0) so section headers sit after it, outside any segment.
+    shoff = _align(max(total, data_vaddr or 0), 8)
     sections = [
         (0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
         (sh_name[".hash"], 5, 2, hash_off, hash_off, len(hash), 2, 0, 8, 4),
@@ -538,14 +650,20 @@ def build_shared_object(code, exports):
          3, 0, 8, 16),
         (sh_name[".text"], 1, 6, text_vaddr, text_vaddr, len(code),
          0, 0, 16, 0),
-        (sh_name[".shstrtab"], 3, 0, 0, shoff + 7 * 64, len(shstr),
+        (sh_name[".bss"], 8, 3, data_vaddr or 0, data_vaddr or 0,
+         bss_size, 0, 0, 8, 0),
+        (sh_name[".shstrtab"], 3, 0, 0, shoff + 8 * 64, len(shstr),
          0, 0, 1, 0),
     ]
     ehdr = struct.pack(
         "<16sHHIQQQIHHHHHH",
         b"\x7fELF" + bytes([2, 1, 1, 0]) + b"\x00" * 8,
-        3, 183, 1, 0, 64, shoff, 0, 64, 56, 2, 64, len(sections), 6)
+        3, 183, 1, 0, 64, shoff, 0, 64, 56, nphdr, 64,
+        len(sections), 7)
     phdrs = struct.pack("<IIQQQQQQ", 1, 5, 0, 0, 0, total, total, 0x1000)
+    if bss_size:
+        phdrs += struct.pack("<IIQQQQQQ", 1, 6, data_vaddr, data_vaddr,
+                             data_vaddr, 0, bss_size, 0x1000)
     phdrs += struct.pack("<IIQQQQQQ", 2, 4, dynamic_off, dynamic_off,
                          dynamic_off, len(dynamic), len(dynamic), 8)
     out = bytearray(text_vaddr)
@@ -563,23 +681,33 @@ def build_shared_object(code, exports):
     return bytes(out)
 
 
-def build_static_exec(code, entry_offset):
+def build_static_exec(code, entry_offset, bss_size=0, data_vaddr=None):
     """ELF64 ET_EXEC for AArch64 Linux; entry is a generated _start
-    wrapper (already part of `code` at entry_offset)."""
+    wrapper (already part of `code` at entry_offset). With globals,
+    code must have been compiled with text_vaddr=0x401000 and the RW
+    BSS segment is added on its own page (W^X)."""
+    if bss_size and data_vaddr is None:
+        raise ValueError("bss_size needs data_vaddr from compile_program_ex")
     base = 0x400000
     text_off = 0x1000
     total = text_off + len(code)
+    nphdr = 2 if bss_size else 1
     ehdr = struct.pack(
         "<16sHHIQQQIHHHHHH",
         b"\x7fELF" + bytes([2, 1, 1, 0]) + b"\x00" * 8,
         2, 183, 1, base + text_off + entry_offset, 64, 0, 0,
-        64, 56, 1, 64, 0, 0)
+        64, 56, nphdr, 64, 0, 0)
     phdr = struct.pack("<IIQQQQQQ", 1, 5, 0, base, base, total, total,
                        0x1000)
+    if bss_size:
+        phdr += struct.pack("<IIQQQQQQ", 1, 6, data_vaddr - base,
+                            data_vaddr, data_vaddr, 0, bss_size, 0x1000)
     out = bytearray(text_off)
     out[0:64] = ehdr
-    out[64:64 + 56] = phdr
+    out[64:64 + len(phdr)] = phdr
     out += code
+    if bss_size:
+        out += b"\x00" * (data_vaddr - base - len(out))
     return bytes(out)
 
 
