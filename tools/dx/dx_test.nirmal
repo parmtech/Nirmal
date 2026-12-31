@@ -18,7 +18,7 @@
 // /bin/sh and /bin/mkdir are staging only, like the seed
 // rebuild scripts). Exit 0 only when every case passes;
 // the case list mirrors the retired Python test 1:1
-// (39 cases). See tools/dx/README.md.
+// (41 cases). See tools/dx/README.md.
 
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ dxt_passed: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ dxt_failed: [ਪੂਰਨ੩੨; 1];
@@ -184,7 +184,7 @@ deps: ਲਿਖਤ) {
     ਲਿਖੋ(" passed, ");
     dx_print_int(dxt_failed[0]);
     ਲਿਖੋ(" failed\n");
-    ਜੇ dxt_failed[0] == 0 && dxt_passed[0] == 39 { ਵਾਪਸ 0;
+    ਜੇ dxt_failed[0] == 0 && dxt_passed[0] == 41 { ਵਾਪਸ 0;
     }
     ਵਾਪਸ 1;
 }
@@ -410,6 +410,21 @@ deps: ਲਿਖਤ) {
     code = ਹੁਕਮਚਲਾਓ੪("./nirmal-dx", "pkg", "check", "bad/app",
     "");
     dxt_check("pkg missing dependency rejected", code == 1);
+
+    // Strict versions, matching lib/pkg semver: a leading
+    // zero or an over-6-digit component is not a version
+    // (regression: dx accepted "01.2.3" / "1000000.0.0").
+    ਰੱਖ mkbad = ਹੁਕਮਚਲਾਓ੪("/bin/mkdir", "-p", "badver/app",
+    "", "");
+    dxt_manifest("badver/app/nirmal.toml", "app", "01.2.3", "");
+    dxt_write("badver/app/main.nirmal", main_text);
+    code = ਹੁਕਮਚਲਾਓ੪("./nirmal-dx", "pkg", "check", "badver/app",
+    "");
+    dxt_check("pkg leading-zero version rejected", code == 1);
+    dxt_manifest("badver/app/nirmal.toml", "app", "1000000.0.0", "");
+    code = ਹੁਕਮਚਲਾਓ੪("./nirmal-dx", "pkg", "check", "badver/app",
+    "");
+    dxt_check("pkg oversize version component rejected", code == 1);
 
     code = ਹੁਕਮਚਲਾਓ੪("./nirmal-dx", "pkg", "init", "fresh-app",
     "");

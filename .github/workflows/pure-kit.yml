@@ -226,7 +226,7 @@ jobs:
           repo="$PWD"
           work=$(mktemp -d "$RUNNER_TEMP/dx.XXXXXXXX")
           (cd "$work" && timeout 120 "$repo/results/dx_test" "$N" "$repo") | tee results/dx.log
-          grep -Fx '39 passed, 0 failed' results/dx.log
+          grep -Fx '41 passed, 0 failed' results/dx.log
           printf 'ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{ਵਾਪਸ 42;}\n' > "$work/installed-diff.nirmal"
           cp "$work/installed-diff.nirmal" "$work/installed-before.nirmal"
           rc=0

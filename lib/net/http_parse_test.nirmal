@@ -34,5 +34,11 @@
     ਜੇ ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਮੱਗਰੀਡੰਬਾਈ("POST / HTTP/1.1\r\nContent-Length: 5x\r\n\r\n") != -2 { ਵਾਪਸ 24; }
     ਜੇ ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਮੱਗਰੀਡੰਬਾਈ("POST / HTTP/1.1\r\nContent-Length: 9999999999\r\n\r\n") != -2 { ਵਾਪਸ 25; }
     ਜੇ ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਠੀਕ("") { ਵਾਪਸ 26; }
+    // Content-Length boundary: 2147483647 is the largest
+    // valid value; 2147483648 must be -2, never an overflow
+    // trap (regression: the old guard let 2^31 through).
+    ਜੇ ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਮੱਗਰੀਡੰਬਾਈ("POST / HTTP/1.1\r\nContent-Length: 2147483647\r\n\r\n") != 2147483647 { ਵਾਪਸ 27; }
+    ਜੇ ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਸਮੱਗਰੀਡੰਬਾਈ("POST / HTTP/1.1\r\nContent-Length: 2147483648\r\n\r\n") != -2 { ਵਾਪਸ 28; }
+    ਜੇ ਐਚਟੀਟੀਪੀ::ਐਚਟੀਟੀਪੀਠੀਕ("POST / HTTP/1.1\r\nContent-Length: 2147483648\r\n\r\n") { ਵਾਪਸ 29; }
     ਵਾਪਸ 42;
 }

@@ -133,7 +133,7 @@ mkdir dx-test-work && cd dx-test-work
 ```
 
 The test builds `./nirmal-dx` with the kit and exercises every
-command through the real binary (39 cases at this slice, the
+command through the real binary (41 cases at this slice, the
 same cases the retired Python test covered). Exit codes come
 from `ਹੁਕਮਚਲਾਓ੪`; captured stdout uses `/bin/sh` redirection
 and fixture directories use `/bin/mkdir`, because the

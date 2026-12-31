@@ -93,8 +93,17 @@
     ਜੇ id < 0 || id >= 8 { ਵਾਪਸ ਝੂਠ; }
     ਵਾਪਸ ਤਾਲਾਕੋਸ਼ਿਸ਼(ਤਾਲਾਭੰਡਾਰ[id]);
 }
+// Unlock: 0 ok, -1 invalid id or mutex not locked (double
+// unlock fails closed instead of silently succeeding).
+// Ownership is not tracked: unlocking another thread's
+// mutex is still the caller's error, not detected here.
 ਜਨਤਕ ਕੰਮ ਤਾਲਾਖੋਲ੍ਹੋਸਮਕਾਲੀ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ id < 0 || id >= 8 { ਵਾਪਸ -1; }
+    ਜੇ ਤਾਲਾਕੋਸ਼ਿਸ਼(ਤਾਲਾਭੰਡਾਰ[id]) {
+        // It was free, so there was nothing to unlock.
+        ਤਾਲਾਖੋਲ੍ਹੋ(ਤਾਲਾਭੰਡਾਰ[id]);
+        ਵਾਪਸ -1;
+    }
     ਤਾਲਾਖੋਲ੍ਹੋ(ਤਾਲਾਭੰਡਾਰ[id]);
     ਵਾਪਸ 0;
 }
