@@ -161,3 +161,50 @@ the 3 new kernel tests) and boots native payloads with
 `bash kernel/smoke.sh --native-boot`. CI result on the
 exact head is reported with the PR; a green local claim
 is not made.
+
+## Slice B continued: spinlock, volume_poll, handle parity
+
+Gate extra tests 24 -> 27 (manifest + validator together).
+Kernel code 118 -> 124 files, 579,750 -> 604,009 B;
+Nirmal 43 -> 49 files, 251,801 -> 276,060 B = 45.70%.
+Whole-repo code (plan denominator) 4,986,622 ->
+5,010,881 B, Nirmal 4,144,228 B = 82.70%. Foreign
+kernel files still 75, deleted 0: `kernel/scheduler.sh`
+still compiles `spinlock_test.c`/`handle_test.c`, and
+`kernel/volume.c` still includes `volume_poll.h`, so the
+deletion gate is not met for any of the three.
+
+- `kernel/spinlock.h` -> `kernel/spinlock.nirmal`
+  (ਟਿਕਟਤਾਲਾ): ticket FIFO, order levels, trylock,
+  bounded spin, acquire load + spin hint, two-thread
+  200,000-acquisition golden mirroring the C test.
+  Exact compiler gaps probed on the rebuilt gen2 kit:
+  atomic fetch-add and compare-exchange with non-literal
+  operands are rejected by the native backend, so ticket
+  hand-out/unlock advance are guard-lock serialized;
+  lock-free hand-out is not claimed. Smallest missing
+  feature: fetch-add (or variable-operand CAS) in the
+  native backend. That feature also unblocks `ring.h`.
+- `kernel/volume_poll.h` -> `kernel/volume_poll.nirmal`
+  (ਡਿਸਕਉਡੀਕ): status classification + scripted poll
+  loop, exact nine cases of `volume_poll_test.c`.
+  Boundary: real port I/O (`get8`/`inb`, `pause`) and
+  the `volume.c` caller stay C until a port-I/O surface
+  exists.
+- `kernel/handle.h` -> `kernel/handle_parity.nirmal`
+  (ਕਰਨਲਹੈਂਡਲ): exact slot | generation<<8 encoding,
+  resolving the parity decision above (`handle_table`
+  encoding differs). Goldens mirror `handle_test.c`
+  plus exact handle values; generation capped at
+  8388607 fail-closed where C wraps negative.
+
+Remaining foreign kernel groups unchanged: C drivers
+(ap/console/files/guest/memory/migrate/process/rings/
+smp/tasks/volume + fuzz), 12 `.s` CPU/firmware entry
+files needing a Nirmal encoder with byte-identical
+proof, 8 shell + 4 Python harness files, 3 linker
+scripts, remaining C tests. Physical-memory surface
+(firmware table copy, PTE write, device touch) still
+C-owned; no QEMU SMP proof of the Nirmal lock yet --
+QEMU proof for this slice is pure-kit CI on the exact
+PR head (`kernel/smoke.sh --native-boot` step).
