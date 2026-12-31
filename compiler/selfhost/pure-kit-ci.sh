@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
 # Pure-kit CI gate: seed -> gen1 -> gen2 byte-identical bootstrap,
-# 56/56 library tests, seed-vs-rebuilt differential. Fail closed.
+# 57/57 library tests, seed-vs-rebuilt differential. Fail closed.
 # Gate definition: pure-kit-gate-manifest.txt, validated in
 # Nirmal by pure_kit_gate.nirmal; this script cross-checks the
 # manifest against the tree and owns process orchestration.
@@ -131,12 +131,12 @@ deps_of() {
     grep -vxF "$1" "$work/seen.txt" | sort -u || true
 }
 
-# 2. Library acceptance: exactly 56 lib tests, every one exit 42.
-echo "== library tests (require 56/56) =="
+# 2. Library acceptance: exactly 57 lib tests, every one exit 42.
+echo "== library tests (require 57/57) =="
 find lib -name '*_test.nirmal' | sort > "$work/lib-tests.txt"
 total=$(wc -l < "$work/lib-tests.txt" | tr -d ' ')
-if test "$total" != 56; then
-    echo "FAIL: expected exactly 56 lib tests, found $total" >&2
+if test "$total" != 57; then
+    echo "FAIL: expected exactly 57 lib tests, found $total" >&2
     echo "Update the gate deliberately in review; never silently." >&2
     exit 1
 fi
@@ -169,8 +169,8 @@ while IFS= read -r test_src; do
     fi
 done < "$work/lib-tests.txt"
 echo "library: $pass/$total pass, $fail fail" | tee "$out/library.log"
-test "$pass" = 56 && test "$fail" = 0 || {
-    echo "FAIL: library gate is 56/56, got $pass/$total" >&2; exit 1; }
+test "$pass" = 57 && test "$fail" = 0 || {
+    echo "FAIL: library gate is 57/57, got $pass/$total" >&2; exit 1; }
 
 # 3. Differential: seed kit vs rebuilt kit over the fixture corpus.
 #    Both-reject is a match; one-sided build, or differing run exit
@@ -283,4 +283,4 @@ if test -e "$work/invoked"; then
     echo "FAIL: poisoned tool invoked: $(cat "$work/invoked")" >&2
     exit 1
 fi
-echo "PASS pure-kit CI: bootstrap byte-identical, library 56/56, differential mismatch=0, no Rust/C/Python/Clang invoked"
+echo "PASS pure-kit CI: bootstrap byte-identical, library 57/57, differential mismatch=0, no Rust/C/Python/Clang invoked"
