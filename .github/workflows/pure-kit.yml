@@ -383,12 +383,15 @@ jobs:
               hashes.add(hashlib.sha256((out / name).read_bytes()).hexdigest())
           assert len(hashes) == 2, "label mutation must change the APK"
           PYDRV
+          cp "$out/driver-unsigned.apk" "$RUNNER_TEMP/Nirmal-driver-unsigned.apk"
           cp "$out/Nirmal-Muse-unsigned.apk" "$RUNNER_TEMP/Nirmal-Muse-unsigned.apk"
       - name: Retain unsigned ARM64 sample for device checks
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: android-arm64-sample
-          path: ${{ runner.temp }}/Nirmal-Muse-unsigned.apk
+          path: |
+            ${{ runner.temp }}/Nirmal-Muse-unsigned.apk
+            ${{ runner.temp }}/Nirmal-driver-unsigned.apk
           if-no-files-found: error
           retention-days: 1
       - name: Check many locals, scope reuse and equivalent spellings
