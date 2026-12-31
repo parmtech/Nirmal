@@ -6,7 +6,7 @@
 # together; never silently. Sorted, one entry per line.
 version=1
 library_expected=58
-extra_expected=11
+extra_expected=13
 corpus_expected=67
 tool_expected=4
 library_test=lib/alloc/alloc_test.nirmal
@@ -71,8 +71,10 @@ extra_test=kernel/handle_table_test.nirmal
 extra_test=kernel/ipc_endpoint_test.nirmal
 extra_test=kernel/volume_image_test.nirmal
 extra_test=mobile/android_build_test.nirmal
+extra_test=mobile/android_lifecycle_test.nirmal
 extra_test=mobile/android_pack_test.nirmal
 extra_test=mobile/android_test.nirmal
+extra_test=mobile/android_verify_test.nirmal
 extra_test=mobile/appkit_test.nirmal
 extra_test=mobile/mobile_test.nirmal
 extra_test=mobile/packaging_test.nirmal

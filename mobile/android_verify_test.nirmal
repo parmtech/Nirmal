@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: Apache-2.0
+// Differential acceptance for mobile/android/apk_verify.nirmal
+// against Python apk_pack.verify_apk (strengthened with
+// local/central, pool and attr-ID checks; test_apk_pack.py
+// mutation tests are the oracle). Valid builder APK passes
+// (bits 0, unsigned reported); mutated CRC / local CRC / ZIP
+// date (local and central) / attr resource ID / pool length
+// prefix / compression method / ELF machine / truncation /
+// junk each fail with the documented bit. Exit 42 only if
+// exact. Host test only: no emulator/device claim.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਏਪੀਕੇਬਿਲਡ;
+ਵਰਤ ਏਪੀਕੇਜਾਂਚ;
+
+// Synthetic AArch64 .so, same bytes as android_build_test.
+ਕੰਮ fill_fake_so(slot: ਪੂਰਨ੩੨, marker: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਏਪੀਕੇਬਿਲਡ::lib_clear(slot);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 281 {
+        ਬਦਲ b = 0;
+        ਜੇ i == 0 { b = 127; }
+        ਜੇ i == 1 { b = 69; }
+        ਜੇ i == 2 { b = 76; }
+        ਜੇ i == 3 { b = 70; }
+        ਜੇ i == 4 { b = 2; }
+        ਜੇ i == 5 { b = 1; }
+        ਜੇ i == 6 { b = 1; }
+        ਜੇ i == 16 { b = 3; }
+        ਜੇ i == 18 { b = 183; }
+        ਜੇ i == 32 { b = 64; }
+        ਜੇ i == 54 { b = 56; }
+        ਜੇ i == 56 { b = 1; }
+        ਜੇ i == 64 { b = 1; }
+        ਜੇ i == 68 { b = 5; }
+        ਜੇ i == 97 { b = 1; }
+        ਜੇ i == 105 { b = 1; }
+        ਜੇ i == 113 { b = 64; }
+        ਜੇ i == 200 { b = marker; }
+        ਜੇ i >= 256 {
+            ਰੱਖ name = "ANativeActivity_onCreate";
+            ਜੇ i < 280 { b = ਬਾਈਟ(name, i - 256); }
+        }
+        ਜੇ !ਏਪੀਕੇਬਿਲਡ::lib_put(slot, b) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਏਪੀਕੇਬਿਲਡ::lib_len(slot) == 281;
+}
+
+ਕੰਮ build_sample_apk() -> ਪੂਰਨ੩੨ {
+    ਜੇ !fill_fake_so(0, 1) { ਵਾਪਸ -100; }
+    ਜੇ !fill_fake_so(1, 2) { ਵਾਪਸ -101; }
+    ਵਾਪਸ ਏਪੀਕੇਬਿਲਡ::build_apk("au.parmtech.nirmal.mobile",
+        "Nirmal Muse", "nirmal_shell", 2, "0.2.0", 26, 34,
+        "nirmal_mobile");
+}
+
+// Copy the builder APK into the verifier, first n bytes.
+ਕੰਮ load_apk(n: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਏਪੀਕੇਜਾਂਚ::input_clear();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_put(ਏਪੀਕੇਬਿਲਡ::apk_byte(i)) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਏਪੀਕੇਜਾਂਚ::input_len() == n;
+}
+ਕੰਮ load_sample() -> ਤਰਕ {
+    ਰੱਖ total = build_sample_apk();
+    ਜੇ total != 67228 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ load_apk(total);
+}
+ਕੰਮ flip(at: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ ਏਪੀਕੇਜਾਂਚ::input_poke(at,
+        ਏਪੀਕੇਬਿਲਡ::apk_byte(at) ^ 255);
+}
+ਕੰਮ has_bit(bits: ਪੂਰਨ੩੨, bit: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ (bits & bit) == bit;
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    // Valid: two aligned libs + stored manifest, unsigned.
+    ਜੇ !load_sample() { ਵਾਪਸ 1; }
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::verify() != 0 { ਵਾਪਸ 2; }
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::verify_signed() { ਵਾਪਸ 3; }
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::entry_count() != 3 { ਵਾਪਸ 4; }
+    // Mutated .so data byte: CRC mismatch (bit 8).
+    ਜੇ !load_sample() || !flip(16384 + 200) { ਵਾਪਸ 5; }
+    ਜੇ !has_bit(ਏਪੀਕੇਜਾਂਚ::verify(), 8) { ਵਾਪਸ 6; }
+    // Mutated local-header CRC only: local/central (bit 4).
+    ਜੇ !load_sample() || !flip(14) { ਵਾਪਸ 7; }
+    ਜੇ !has_bit(ਏਪੀਕੇਜਾਂਚ::verify(), 4) { ਵਾਪਸ 8; }
+    // Mutated ZIP date, local only then central only (bit 4).
+    ਜੇ !load_sample() { ਵਾਪਸ 9; }
+    ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_poke(12, 34) { ਵਾਪਸ 10; }
+    ਜੇ !has_bit(ਏਪੀਕੇਜਾਂਚ::verify(), 4) { ਵਾਪਸ 11; }
+    ਜੇ !load_sample() { ਵਾਪਸ 12; }
+    // Central directory starts 34622; first entry date at +14.
+    ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_poke(34622 + 14, 35) { ਵਾਪਸ 13; }
+    ਜੇ !has_bit(ਏਪੀਕੇਜਾਂਚ::verify(), 4) { ਵਾਪਸ 14; }
+    // Mutated attr resource ID: manifest data at 33098, pool
+    // chunk 588 bytes, resource map next, "label" pool index
+    // 18, ID 0x01010001 little-endian (bit 512).
+    ਜੇ !load_sample() { ਵਾਪਸ 15; }
+    ਰੱਖ attr_at = 33098 + 8 + 588 + 8 + 18 * 4;
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_byte(attr_at) != 1 { ਵਾਪਸ 16; }
+    ਜੇ !flip(attr_at) { ਵਾਪਸ 17; }
+    ਜੇ !has_bit(ਏਪੀਕੇਜਾਂਚ::verify(), 512) { ਵਾਪਸ 18; }
+    // Mutated pool length prefix: find "nirmal_shell" in the
+    // manifest, corrupt its char-length byte (bit 256).
+    ਜੇ !load_sample() { ਵਾਪਸ 19; }
+    ਰੱਖ needle = "nirmal_shell";
+    ਬਦਲ found = -1;
+    ਬਦਲ i = 33098;
+    ਜਦਤੱਕ i < 33098 + 1524 - 12 && found < 0 {
+        ਬਦਲ j = 0;
+        ਬਦਲ same = 1;
+        ਜਦਤੱਕ j < 12 {
+            ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_byte(i + j) != ਬਾਈਟ(needle, j) {
+                same = 0;
+            }
+            j = j + 1;
+        }
+        ਜੇ same == 1 { found = i; }
+        i = i + 1;
+    }
+    ਜੇ found < 0 { ਵਾਪਸ 20; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_byte(found - 2) != 12 { ਵਾਪਸ 21; }
+    ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_poke(found - 2, 99) { ਵਾਪਸ 22; }
+    ਜੇ !has_bit(ਏਪੀਕੇਜਾਂਚ::verify(), 256) { ਵਾਪਸ 23; }
+    // DEFLATEd manifest (method 8 local + central): stated
+    // unsupported divergence, never silently accepted (1024).
+    ਜੇ !load_sample() { ਵਾਪਸ 24; }
+    ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_poke(33049 + 8, 8) { ਵਾਪਸ 25; }
+    // Manifest central entry at 67228 - 22 - 65, method +10.
+    ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_poke(67228 - 22 - 65 + 10, 8) { ਵਾਪਸ 26; }
+    ਜੇ !has_bit(ਏਪੀਕੇਜਾਂਚ::verify(), 1024) { ਵਾਪਸ 27; }
+    // Wrong ELF machine in the shell lib (bit 32; CRC also
+    // breaks, which is fine and expected).
+    ਜੇ !load_sample() { ਵਾਪਸ 28; }
+    ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_poke(16384 + 18, 62) { ਵਾਪਸ 29; }
+    ਜੇ !has_bit(ਏਪੀਕੇਜਾਂਚ::verify(), 32) { ਵਾਪਸ 30; }
+    // Truncated and junk inputs fail, never trap.
+    ਜੇ !load_apk(1000) { ਵਾਪਸ 31; }
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::verify() == 0 { ਵਾਪਸ 32; }
+    ਏਪੀਕੇਜਾਂਚ::input_clear();
+    ਜੇ !ਏਪੀਕੇਜਾਂਚ::input_put(110) { ਵਾਪਸ 33; }
+    ਜੇ !has_bit(ਏਪੀਕੇਜਾਂਚ::verify(), 1) { ਵਾਪਸ 34; }
+    // Single-lib APK (no extra) also verifies clean.
+    ਜੇ !fill_fake_so(0, 1) { ਵਾਪਸ 35; }
+    ਰੱਖ single = ਏਪੀਕੇਬਿਲਡ::build_apk("au.parmtech.nirmal.hello",
+        "Nirmal Hello", "nirmal_mobile", 1, "0.1.0", 26, 34, "");
+    ਜੇ single <= 0 || !load_apk(single) { ਵਾਪਸ 36; }
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::verify() != 0 { ਵਾਪਸ 37; }
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::entry_count() != 2 { ਵਾਪਸ 38; }
+    // Bad poke/put rejected, never stored.
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::input_poke(single, 65) { ਵਾਪਸ 39; }
+    ਜੇ ਏਪੀਕੇਜਾਂਚ::input_put(256) { ਵਾਪਸ 40; }
+    ਵਾਪਸ 42;
+}
