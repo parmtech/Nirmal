@@ -52,3 +52,44 @@ pool + manifest encoder in Nirmal with byte-identical
 differential vs `build_manifest`; (2) stored-ZIP writer for
 arbitrary `.so` + extra libs reusing `aligned_extra_len`;
 (3) verify path once zip reading exists in Nirmal.
+
+## Update (main 4f477f34): parametric AXML + stored-ZIP APK
+
+Slices (1) and (2) above are now done as
+`mobile/android/apk_build.nirmal` (module ਏਪੀਕੇਬਿਲਡ), with
+differential acceptance in `mobile/android_build_test.nirmal`
+(exit 42; expected lengths/FNV-1a-64 hashes, layout offsets
+and CRCs produced by running `build_manifest`/`build_apk`
+on main `4f477f34`):
+
+- `build_manifest(package, label, lib, version_code,
+  version_name, min_sdk, target_sdk)` is **byte-identical**
+  to Python `build_manifest`, including string-pool order
+  and deduplication, resource map, UTF-8 pool with
+  character-count length prefixes (Punjabi label case), and
+  validation order (error codes -1..-8 mirror the Python
+  checks; a pool string >=128 chars/bytes is -8).
+- `build_apk(..., extra_lib)` assembles a general unsigned
+  APK from caller-supplied library bytes (`lib_put` slots):
+  same entry order, stored 16384-aligned libs, deterministic
+  1980 timestamps, central directory copying the local extra
+  field, ELF validation via `apk_pack.nirmal`. One stated
+  divergence: `AndroidManifest.xml` is **stored**, not
+  DEFLATEd (no Nirmal DEFLATE yet), so the APK bytes differ
+  from Python's while `verify_apk` accepts them and the
+  manifest entry bytes are identical. Capacities fail
+  closed: manifest 8192 B, each lib 65536 B, APK 262144 B.
+- Mutation evidence: one label character, one `.so` byte,
+  an attribute resource ID, a pool string and the ZIP date
+  each change/fail the acceptance test as documented there.
+
+`apk_pack.py` is still NOT deleted: DEFLATE packaging,
+`verify_apk` reporting and the CLI remain Python, the C
+NativeActivity shell (`payload/payload_shell.c`) and the
+Python AArch64 frontend (`compiler/cross/`) remain the
+source-to-`.so` path, and signing remains SDK apksigner +
+owner keystore. Next slices: (1) Nirmal DEFLATE for
+byte-identical APKs, (2) verify path in Nirmal, (3) hosted
+file-IO driver so a general app source builds end to end
+without Python/C/shell, (4) emulator/device run (BLOCKED
+on hosts without /dev/kvm, adb or qemu-aarch64).

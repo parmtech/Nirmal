@@ -70,6 +70,7 @@ library_test=lib/storage/page_test.nirmal
 extra_test=kernel/handle_table_test.nirmal
 extra_test=kernel/ipc_endpoint_test.nirmal
 extra_test=kernel/volume_image_test.nirmal
+extra_test=mobile/android_build_test.nirmal
 extra_test=mobile/android_pack_test.nirmal
 extra_test=mobile/android_test.nirmal
 extra_test=mobile/appkit_test.nirmal

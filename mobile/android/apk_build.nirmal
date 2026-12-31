@@ -1,0 +1,583 @@
+// SPDX-License-Identifier: Apache-2.0
+// Parametric Android APK builder in Nirmal (NIR-CODE-04):
+// the general source-to-APK packaging step that
+// mobile/android/native/ (fixed sample) does not cover.
+// build_manifest is byte-identical to Python
+// apk_pack.build_manifest (same string-pool order and
+// deduplication, resource map, node/attribute encoding,
+// validation order); build_apk assembles the same entry
+// order/layout as Python build_apk (libs stored and
+// 16384-aligned, deterministic 1980 timestamps, central
+// directory copies the local extra field) with one stated
+// divergence: AndroidManifest.xml is STORED, not DEFLATEd,
+// because no Nirmal DEFLATE exists yet. apk_pack.py is
+// therefore NOT deleted; it stays the fallback for DEFLATE
+// packaging, verify reporting and the CLI. Signing is
+// separate (SDK apksigner + owner keystore) and never done
+// here; the output is an unsigned APK.
+//
+// Capacities (fail closed, never truncated): manifest
+// 8192 bytes, each library 65536 bytes, whole APK 262144
+// bytes. Library bytes are supplied byte by byte through
+// lib_put (slot 0 = manifest lib, slot 1 = extra lib);
+// reading a .so file from disk is the caller's hosted-IO
+// step, as is compiling the .so itself.
+//
+// Error codes, in Python validation order:
+//   -1 package  -2 label  -3 lib_name  -4 version_code
+//   -5 version_name  -6 min_sdk  -7 target_sdk
+//   -8 a pool string is >=128 chars or >=128 UTF-8 bytes
+//   -9 extra lib stem invalid or duplicate
+//  -10 main lib is not a valid AArch64 16 KiB-page .so
+//  -11 extra lib is not a valid AArch64 16 KiB-page .so
+//  -12 capacity exceeded
+// On any error the corresponding length reads 0.
+ਮੋਡੀਊਲ ਏਪੀਕੇਬਿਲਡ;
+ਵਰਤ ਏਪੀਕੇਪੈਕ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ man: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ man_state: [ਪੂਰਨ੩੨; 2]; // [0]=len [1]=cursor
+// Pool strings as bytes (native backend has no text arrays).
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pool_bytes: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pool_off: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pool_len: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pool_state: [ਪੂਰਨ੩੨; 2]; // [0]=count [1]=bytes
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ lib0: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ lib1: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ lib_n: [ਪੂਰਨ੩੨; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ apk: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ apk_state: [ਪੂਰਨ੩੨; 2]; // [0]=len [1]=cursor
+// Entry table for build_apk: stem ("" = manifest), sizes.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_stem: [ਪੂਰਨ੩੨; 384]; // 128 bytes per entry
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_stem_len: [ਪੂਰਨ੩੨; 3];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_kind: [ਪੂਰਨ੩੨; 3]; // 0/1 lib slot, 2 manifest
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_size: [ਪੂਰਨ੩੨; 3];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_extra: [ਪੂਰਨ੩੨; 3];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_offset: [ਪੂਰਨ੩੨; 3];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ e_crc: [ਪੂਰਨ੬੪; 3];
+
+ਜਨਤਕ ਕੰਮ manifest_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ man_state[0]; }
+ਜਨਤਕ ਕੰਮ manifest_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= man_state[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ man[i];
+}
+ਜਨਤਕ ਕੰਮ apk_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ apk_state[0]; }
+ਜਨਤਕ ਕੰਮ apk_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= apk_state[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ apk[i];
+}
+ਜਨਤਕ ਕੰਮ lib_clear(slot: ਪੂਰਨ੩੨) {
+    ਜੇ slot == 0 || slot == 1 { lib_n[slot] = 0; }
+}
+ਜਨਤਕ ਕੰਮ lib_len(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ slot != 0 && slot != 1 { ਵਾਪਸ -1; }
+    ਵਾਪਸ lib_n[slot];
+}
+ਜਨਤਕ ਕੰਮ lib_put(slot: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ slot == 0 {
+        ਜੇ lib_n[0] >= 65536 { ਵਾਪਸ ਝੂਠ; }
+        lib0[lib_n[0]] = b;
+        lib_n[0] = lib_n[0] + 1;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ slot == 1 {
+        ਜੇ lib_n[1] >= 65536 { ਵਾਪਸ ਝੂਠ; }
+        lib1[lib_n[1]] = b;
+        lib_n[1] = lib_n[1] + 1;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਕੰਮ lib_byte(slot: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= lib_n[slot] { ਵਾਪਸ 0; }
+    ਜੇ slot == 0 { ਵਾਪਸ lib0[i]; }
+    ਵਾਪਸ lib1[i];
+}
+
+// UTF-8 character count (Python len(str) for valid UTF-8;
+// hosted text is validated UTF-8 before it reaches here).
+ਕੰਮ char_count(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਜੇ (ਬਾਈਟ(s, i) & 192) != 128 { n = n + 1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+
+ਕੰਮ pool_eq(i: ਪੂਰਨ੩੨, s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ pool_len[i] != ਲੰਬਾਈ(s) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < pool_len[i] {
+        ਜੇ pool_bytes[pool_off[i] + j] != ਬਾਈਟ(s, j) { ਵਾਪਸ ਝੂਠ; }
+        j = j + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ pool_add(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < pool_state[0] {
+        ਜੇ pool_eq(i, s) { ਵਾਪਸ i; }
+        i = i + 1;
+    }
+    pool_off[pool_state[0]] = pool_state[1];
+    pool_len[pool_state[0]] = ਲੰਬਾਈ(s);
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < ਲੰਬਾਈ(s) {
+        pool_bytes[pool_state[1]] = ਬਾਈਟ(s, j);
+        pool_state[1] = pool_state[1] + 1;
+        j = j + 1;
+    }
+    pool_state[0] = pool_state[0] + 1;
+    ਵਾਪਸ pool_state[0] - 1;
+}
+ਕੰਮ pool_chars(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = 0;
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < pool_len[i] {
+        ਜੇ (pool_bytes[pool_off[i] + j] & 192) != 128 { n = n + 1; }
+        j = j + 1;
+    }
+    ਵਾਪਸ n;
+}
+
+ਕੰਮ m_put(b: ਪੂਰਨ੩੨) {
+    man[man_state[1]] = b & 255;
+    man_state[1] = man_state[1] + 1;
+}
+ਕੰਮ m_half(v: ਪੂਰਨ੩੨) { m_put(v); m_put(v >> 8); }
+ਕੰਮ m_word(v: ਪੂਰਨ੩੨) {
+    m_put(v); m_put(v >> 8); m_put(v >> 16); m_put(v >> 24);
+}
+ਕੰਮ m_patch(at: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) {
+    man[at] = v & 255;
+    man[at + 1] = (v >> 8) & 255;
+    man[at + 2] = (v >> 16) & 255;
+    man[at + 3] = (v >> 24) & 255;
+}
+ਕੰਮ m_raw(s: ਲਿਖਤ) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) { m_put(ਬਾਈਟ(s, i)); i = i + 1; }
+}
+
+// android.R.attr resource ID for a pool string, else 0
+// (Python ATTR_IDS, same values).
+ਕੰਮ attr_id(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ pool_eq(i, "label") { ਵਾਪਸ 0x01010001; }
+    ਜੇ pool_eq(i, "name") { ਵਾਪਸ 0x01010003; }
+    ਜੇ pool_eq(i, "hasCode") { ਵਾਪਸ 0x0101000c; }
+    ਜੇ pool_eq(i, "exported") { ਵਾਪਸ 0x01010010; }
+    ਜੇ pool_eq(i, "value") { ਵਾਪਸ 0x01010024; }
+    ਜੇ pool_eq(i, "minSdkVersion") { ਵਾਪਸ 0x0101020c; }
+    ਜੇ pool_eq(i, "versionCode") { ਵਾਪਸ 0x0101021b; }
+    ਜੇ pool_eq(i, "versionName") { ਵਾਪਸ 0x0101021c; }
+    ਜੇ pool_eq(i, "targetSdkVersion") { ਵਾਪਸ 0x01010270; }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ node(kind: ਪੂਰਨ੩੨, size: ਪੂਰਨ੩੨) {
+    m_half(kind); m_half(16); m_word(size); m_word(0); m_word(-1);
+}
+ਕੰਮ start_elem(name: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) {
+    node(0x0102, 36 + count * 20);
+    m_word(-1); m_word(name);
+    m_half(20); m_half(20); m_half(count);
+    m_half(0); m_half(0); m_half(0);
+}
+ਕੰਮ end_elem(name: ਪੂਰਨ੩੨) {
+    node(0x0103, 24); m_word(-1); m_word(name);
+}
+// kind: 3 string (data = pool index), 16 int, 18 bool.
+// ns is the android namespace pool index, or -1 for plain.
+ਕੰਮ attr(ns: ਪੂਰਨ੩੨, name: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨, data: ਪੂਰਨ੩੨) {
+    m_word(ns); m_word(name);
+    ਜੇ kind == 3 { m_word(data); } ਨਹੀਂਤਾਂ { m_word(-1); }
+    m_half(8); m_put(0); m_put(kind); m_word(data);
+}
+
+ਕੰਮ validate_inputs(pkg: ਲਿਖਤ, label: ਲਿਖਤ, lib: ਲਿਖਤ,
+        vc: ਪੂਰਨ੩੨, vn: ਲਿਖਤ, min_sdk: ਪੂਰਨ੩੨,
+        target_sdk: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਏਪੀਕੇਪੈਕ::package_valid(pkg) { ਵਾਪਸ -1; }
+    ਰੱਖ label_chars = char_count(label);
+    ਜੇ label_chars < 1 || label_chars >= 128 { ਵਾਪਸ -2; }
+    ਜੇ !ਏਪੀਕੇਪੈਕ::lib_valid(lib) { ਵਾਪਸ -3; }
+    ਜੇ vc <= 0 { ਵਾਪਸ -4; }
+    ਰੱਖ vn_chars = char_count(vn);
+    ਜੇ vn_chars < 1 || vn_chars >= 128 { ਵਾਪਸ -5; }
+    ਜੇ min_sdk < 1 { ਵਾਪਸ -6; }
+    ਜੇ target_sdk < min_sdk { ਵਾਪਸ -7; }
+    ਵਾਪਸ 0;
+}
+
+ਜਨਤਕ ਕੰਮ build_manifest(pkg: ਲਿਖਤ, label: ਲਿਖਤ, lib: ਲਿਖਤ,
+        vc: ਪੂਰਨ੩੨, vn: ਲਿਖਤ, min_sdk: ਪੂਰਨ੩੨,
+        target_sdk: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    man_state[0] = 0;
+    ਰੱਖ bad = validate_inputs(pkg, label, lib, vc, vn,
+        min_sdk, target_sdk);
+    ਜੇ bad != 0 { ਵਾਪਸ bad; }
+    // Pool strings must be <128 bytes (Python StringPool);
+    // check user strings before copying them into the pool.
+    ਜੇ ਲੰਬਾਈ(pkg) >= 128 || ਲੰਬਾਈ(label) >= 128
+            || ਲੰਬਾਈ(lib) >= 128 || ਲੰਬਾਈ(vn) >= 128 { ਵਾਪਸ -8; }
+    // Register strings in Python build_manifest order.
+    pool_state[0] = 0;
+    pool_state[1] = 0;
+    ਰੱਖ ns = pool_add("http://schemas.android.com/apk/res/android");
+    ਰੱਖ prefix = pool_add("android");
+    ਰੱਖ pkg_i = pool_add(pkg);
+    ਰੱਖ label_i = pool_add(label);
+    ਰੱਖ lib_i = pool_add(lib);
+    ਰੱਖ vn_i = pool_add(vn);
+    ਰੱਖ manifest_i = pool_add("manifest");
+    ਰੱਖ uses_sdk_i = pool_add("uses-sdk");
+    ਰੱਖ application_i = pool_add("application");
+    ਰੱਖ activity_i = pool_add("activity");
+    ਰੱਖ meta_i = pool_add("meta-data");
+    ਰੱਖ filter_i = pool_add("intent-filter");
+    ਰੱਖ action_i = pool_add("action");
+    ਰੱਖ category_i = pool_add("category");
+    ਰੱਖ native_i = pool_add("android.app.NativeActivity");
+    ਰੱਖ libname_i = pool_add("android.app.lib_name");
+    ਰੱਖ main_i = pool_add("android.intent.action.MAIN");
+    ਰੱਖ launcher_i = pool_add("android.intent.category.LAUNCHER");
+    ਰੱਖ a_label = pool_add("label");
+    ਰੱਖ a_name = pool_add("name");
+    ਰੱਖ a_hascode = pool_add("hasCode");
+    ਰੱਖ a_exported = pool_add("exported");
+    ਰੱਖ a_value = pool_add("value");
+    ਰੱਖ a_min = pool_add("minSdkVersion");
+    ਰੱਖ a_vc = pool_add("versionCode");
+    ਰੱਖ a_vn = pool_add("versionName");
+    ਰੱਖ a_target = pool_add("targetSdkVersion");
+    ਰੱਖ a_package = pool_add("package");
+    // Python StringPool.chunk rejects >=128 chars or bytes.
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < pool_state[0] {
+        ਜੇ pool_len[i] >= 128 || pool_chars(i) >= 128 { ਵਾਪਸ -8; }
+        i = i + 1;
+    }
+    man_state[1] = 0;
+    m_half(0x0003); m_half(8); m_word(0); // size patched below
+    // String pool chunk.
+    ਰੱਖ pool_at = man_state[1];
+    ਰੱਖ strings_start = 28 + 4 * pool_state[0];
+    m_half(0x0001); m_half(28); m_word(0);
+    m_word(pool_state[0]); m_word(0); m_word(0x100);
+    m_word(strings_start); m_word(0);
+    ਬਦਲ offset = 0;
+    i = 0;
+    ਜਦਤੱਕ i < pool_state[0] {
+        m_word(offset);
+        offset = offset + 2 + pool_len[i] + 1;
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < pool_state[0] {
+        m_put(pool_chars(i));
+        m_put(pool_len[i]);
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < pool_len[i] {
+            m_put(pool_bytes[pool_off[i] + j]);
+            j = j + 1;
+        }
+        m_put(0);
+        i = i + 1;
+    }
+    ਜਦਤੱਕ (man_state[1] - pool_at) % 4 != 0 { m_put(0); }
+    m_patch(pool_at + 4, man_state[1] - pool_at);
+    // Resource map: one ID per pool index.
+    m_half(0x0180); m_half(8); m_word(8 + 4 * pool_state[0]);
+    i = 0;
+    ਜਦਤੱਕ i < pool_state[0] { m_word(attr_id(i)); i = i + 1; }
+    // Element tree, Python chunk order.
+    node(0x0100, 24); m_word(prefix); m_word(ns);
+    start_elem(manifest_i, 3);
+    attr(-1, a_package, 3, pkg_i);
+    attr(ns, a_vc, 16, vc);
+    attr(ns, a_vn, 3, vn_i);
+    start_elem(uses_sdk_i, 2);
+    attr(ns, a_min, 16, min_sdk);
+    attr(ns, a_target, 16, target_sdk);
+    end_elem(uses_sdk_i);
+    start_elem(application_i, 2);
+    attr(ns, a_label, 3, label_i);
+    attr(ns, a_hascode, 18, 0);
+    start_elem(activity_i, 3);
+    attr(ns, a_name, 3, native_i);
+    attr(ns, a_exported, 18, -1);
+    attr(ns, a_label, 3, label_i);
+    start_elem(meta_i, 2);
+    attr(ns, a_name, 3, libname_i);
+    attr(ns, a_value, 3, lib_i);
+    end_elem(meta_i);
+    start_elem(filter_i, 0);
+    start_elem(action_i, 1);
+    attr(ns, a_name, 3, main_i);
+    end_elem(action_i);
+    start_elem(category_i, 1);
+    attr(ns, a_name, 3, launcher_i);
+    end_elem(category_i);
+    end_elem(filter_i);
+    end_elem(activity_i);
+    end_elem(application_i);
+    end_elem(manifest_i);
+    node(0x0101, 24); m_word(prefix); m_word(ns);
+    ਜੇ man_state[1] > 8192 { ਵਾਪਸ -12; }
+    m_patch(4, man_state[1]);
+    man_state[0] = man_state[1];
+    ਵਾਪਸ man_state[0];
+}
+
+// ---- stored-ZIP APK assembly ----
+
+ਕੰਮ crc_update(crc: ਪੂਰਨ੬੪, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਬਦਲ c = crc ^ ਜਾਂਚਬਦਲੀ(b);
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < 8 {
+        ਜੇ (c & 1) == 1 { c = (c >> 1) ^ 3988292384; }
+        ਨਹੀਂਤਾਂ { c = c >> 1; }
+        j = j + 1;
+    }
+    ਵਾਪਸ c;
+}
+ਕੰਮ crc_lib(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਬਦਲ c: ਪੂਰਨ੬੪ = 4294967295;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < lib_n[slot] {
+        c = crc_update(c, lib_byte(slot, i));
+        i = i + 1;
+    }
+    ਵਾਪਸ c ^ 4294967295;
+}
+ਕੰਮ crc_manifest() -> ਪੂਰਨ੬੪ {
+    ਬਦਲ c: ਪੂਰਨ੬੪ = 4294967295;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < man_state[0] { c = crc_update(c, man[i]); i = i + 1; }
+    ਵਾਪਸ c ^ 4294967295;
+}
+
+ਕੰਮ rd16(slot: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ lib_byte(slot, at) + lib_byte(slot, at + 1) * 256;
+}
+ਕੰਮ rd32(slot: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(rd16(slot, at))
+        + ਜਾਂਚਬਦਲੀ(rd16(slot, at + 2)) * 65536;
+}
+// u64 field capped at cap when the high word is nonzero:
+// exact values past 2^32 cannot occur in a <=64 KiB library,
+// and uncapped shifts would trap on crafted headers.
+ਕੰਮ rd64_capped(slot: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨, cap: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ rd32(slot, at + 4) != 0 { ਵਾਪਸ cap; }
+    ਵਾਪਸ rd32(slot, at);
+}
+
+// Python validate_so over the supplied bytes, via the
+// apk_pack.nirmal error-bit core. True only if no errors.
+ਕੰਮ so_valid(slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ n = lib_n[slot];
+    ਰੱਖ ident = ਏਪੀਕੇਪੈਕ::so_ident_errors(ਜਾਂਚਬਦਲੀ(n),
+        lib_byte(slot, 0), lib_byte(slot, 1), lib_byte(slot, 2),
+        lib_byte(slot, 3), lib_byte(slot, 4), lib_byte(slot, 5),
+        rd16(slot, 16));
+    ਜੇ ident == 1 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ errors = ident + ਏਪੀਕੇਪੈਕ::so_machine_errors(rd16(slot, 18));
+    ਰੱਖ phoff = rd64_capped(slot, 32, -1);
+    ਰੱਖ phentsize = rd16(slot, 54);
+    ਰੱਖ phnum = rd16(slot, 56);
+    errors = errors + ਏਪੀਕੇਪੈਕ::so_ph_errors(ਜਾਂਚਬਦਲੀ(n),
+        phoff, phentsize, phnum);
+    ਜੇ errors != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ loads = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < phnum {
+        ਰੱਖ at: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(phoff) + i * phentsize;
+        ਬਦਲ p_type = 2;
+        ਜੇ rd32(slot, at) == 1 { p_type = 1; }
+        ਜੇ ਏਪੀਕੇਪੈਕ::is_load(p_type) { loads = loads + 1; }
+        // vaddr is used only modulo 16384, so its low word
+        // is exact; offset/filesz cap past EOF, align caps
+        // at the passing threshold.
+        errors = errors + ਏਪੀਕੇਪੈਕ::load_errors(p_type,
+            rd64_capped(slot, at + 8, ਜਾਂਚਬਦਲੀ(n) + 1),
+            rd32(slot, at + 16),
+            rd64_capped(slot, at + 32, ਜਾਂਚਬਦਲੀ(n) + 1),
+            rd64_capped(slot, at + 48, 16384),
+            ਜਾਂਚਬਦਲੀ(n));
+        i = i + 1;
+    }
+    errors = errors + ਏਪੀਕੇਪੈਕ::so_finish_errors(loads);
+    ਵਾਪਸ errors == 0;
+}
+
+ਕੰਮ a_put(b: ਪੂਰਨ੩੨) {
+    apk[apk_state[1]] = b & 255;
+    apk_state[1] = apk_state[1] + 1;
+}
+ਕੰਮ a_half(v: ਪੂਰਨ੩੨) { a_put(v); a_put(v >> 8); }
+ਕੰਮ a_word(v: ਪੂਰਨ੬੪) {
+    a_put(ਜਾਂਚਬਦਲੀ(v & 255));
+    a_put(ਜਾਂਚਬਦਲੀ((v >> 8) & 255));
+    a_put(ਜਾਂਚਬਦਲੀ((v >> 16) & 255));
+    a_put(ਜਾਂਚਬਦਲੀ((v >> 24) & 255));
+}
+ਕੰਮ a_raw(s: ਲਿਖਤ) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) { a_put(ਬਾਈਟ(s, i)); i = i + 1; }
+}
+ਕੰਮ set_stem(e: ਪੂਰਨ੩੨, s: ਲਿਖਤ) {
+    e_stem_len[e] = ਲੰਬਾਈ(s);
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < ਲੰਬਾਈ(s) {
+        e_stem[e * 128 + j] = ਬਾਈਟ(s, j);
+        j = j + 1;
+    }
+}
+ਕੰਮ entry_name_len(e: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ e_kind[e] == 2 { ਵਾਪਸ 19; }
+    ਵਾਪਸ 14 + 3 + e_stem_len[e] + 3;
+}
+ਕੰਮ a_entry_name(e: ਪੂਰਨ੩੨) {
+    ਜੇ e_kind[e] == 2 { a_raw("AndroidManifest.xml"); }
+    ਨਹੀਂਤਾਂ {
+        a_raw("lib/arm64-v8a/");
+        a_raw("lib");
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < e_stem_len[e] {
+            a_put(e_stem[e * 128 + j]);
+            j = j + 1;
+        }
+        a_raw(".so");
+    }
+}
+ਕੰਮ a_extra(e: ਪੂਰਨ੩੨) {
+    ਜੇ e_extra[e] >= 4 {
+        a_half(65535);
+        a_half(e_extra[e] - 4);
+        ਬਦਲ i = 4;
+        ਜਦਤੱਕ i < e_extra[e] { a_put(0); i = i + 1; }
+    }
+}
+ਕੰਮ a_local(e: ਪੂਰਨ੩੨) {
+    a_word(67324752); // PK\x03\x04
+    a_half(20); a_half(0); a_half(0); a_half(0); a_half(33);
+    a_word(e_crc[e]);
+    a_word(ਜਾਂਚਬਦਲੀ(e_size[e]));
+    a_word(ਜਾਂਚਬਦਲੀ(e_size[e]));
+    a_half(entry_name_len(e)); a_half(e_extra[e]);
+    a_entry_name(e);
+    a_extra(e);
+}
+ਕੰਮ a_central(e: ਪੂਰਨ੩੨) {
+    a_word(33639248); // PK\x01\x02
+    a_half(788); a_half(20); a_half(0); a_half(0);
+    a_half(0); a_half(33);
+    a_word(e_crc[e]);
+    a_word(ਜਾਂਚਬਦਲੀ(e_size[e]));
+    a_word(ਜਾਂਚਬਦਲੀ(e_size[e]));
+    a_half(entry_name_len(e)); a_half(e_extra[e]);
+    a_half(0); a_half(0); a_half(0);
+    ਜੇ e_kind[e] == 2 { a_word(27525120); }
+    ਨਹੀਂਤਾਂ { a_word(32309248); }
+    a_word(ਜਾਂਚਬਦਲੀ(e_offset[e]));
+    a_entry_name(e);
+    a_extra(e);
+}
+
+// extra_lib "" means no extra library. Slot 0 bytes are the
+// manifest lib, slot 1 bytes the extra lib.
+ਜਨਤਕ ਕੰਮ build_apk(pkg: ਲਿਖਤ, label: ਲਿਖਤ, lib: ਲਿਖਤ,
+        vc: ਪੂਰਨ੩੨, vn: ਲਿਖਤ, min_sdk: ਪੂਰਨ੩੨,
+        target_sdk: ਪੂਰਨ੩੨, extra_lib: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    apk_state[0] = 0;
+    ਰੱਖ man_len = build_manifest(pkg, label, lib, vc, vn,
+        min_sdk, target_sdk);
+    ਜੇ man_len < 0 { ਵਾਪਸ man_len; }
+    ਬਦਲ entries = 2;
+    ਜੇ extra_lib != "" {
+        ਜੇ !ਏਪੀਕੇਪੈਕ::lib_valid(extra_lib) || extra_lib == lib {
+            man_state[0] = 0;
+            ਵਾਪਸ -9;
+        }
+        ਜੇ ਲੰਬਾਈ(extra_lib) >= 128 {
+            man_state[0] = 0;
+            ਵਾਪਸ -12;
+        }
+        entries = 3;
+    }
+    ਜੇ !so_valid(0) { man_state[0] = 0; ਵਾਪਸ -10; }
+    ਜੇ entries == 3 && !so_valid(1) {
+        man_state[0] = 0;
+        ਵਾਪਸ -11;
+    }
+    e_kind[0] = 0;
+    set_stem(0, lib);
+    e_size[0] = lib_n[0];
+    e_crc[0] = crc_lib(0);
+    ਬਦਲ last = 1;
+    ਜੇ entries == 3 {
+        e_kind[1] = 1;
+        set_stem(1, extra_lib);
+        e_size[1] = lib_n[1];
+        e_crc[1] = crc_lib(1);
+        last = 2;
+    }
+    e_kind[last] = 2;
+    e_stem_len[last] = 0;
+    e_size[last] = man_len;
+    e_crc[last] = crc_manifest();
+    // Layout first; refuse before writing past capacity.
+    ਬਦਲ offset = 0;
+    ਬਦਲ e = 0;
+    ਜਦਤੱਕ e < entries {
+        e_offset[e] = offset;
+        ਜੇ e_kind[e] == 2 { e_extra[e] = 0; }
+        ਨਹੀਂਤਾਂ {
+            ਰੱਖ extra = ਏਪੀਕੇਪੈਕ::aligned_extra_len(
+                ਜਾਂਚਬਦਲੀ(entry_name_len(e)), ਜਾਂਚਬਦਲੀ(offset));
+            e_extra[e] = ਜਾਂਚਬਦਲੀ(extra);
+        }
+        offset = offset + 30 + entry_name_len(e) + e_extra[e]
+            + e_size[e];
+        e = e + 1;
+    }
+    ਰੱਖ central_at = offset;
+    e = 0;
+    ਜਦਤੱਕ e < entries {
+        offset = offset + 46 + entry_name_len(e) + e_extra[e];
+        e = e + 1;
+    }
+    ਰੱਖ total = offset + 22;
+    ਜੇ total > 262144 { man_state[0] = 0; ਵਾਪਸ -12; }
+    apk_state[1] = 0;
+    e = 0;
+    ਜਦਤੱਕ e < entries {
+        a_local(e);
+        ਜੇ e_kind[e] == 2 {
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < man_len { a_put(man[i]); i = i + 1; }
+        } ਨਹੀਂਤਾਂ {
+            ਬਦਲ slot = 0;
+            ਜੇ e == 1 { slot = 1; }
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < e_size[e] {
+                a_put(lib_byte(slot, i));
+                i = i + 1;
+            }
+        }
+        e = e + 1;
+    }
+    e = 0;
+    ਜਦਤੱਕ e < entries { a_central(e); e = e + 1; }
+    a_word(101010256); // PK\x05\x06
+    a_half(0); a_half(0); a_half(entries); a_half(entries);
+    a_word(ਜਾਂਚਬਦਲੀ(total - 22 - central_at));
+    a_word(ਜਾਂਚਬਦਲੀ(central_at));
+    a_half(0);
+    ਜੇ apk_state[1] != total { man_state[0] = 0; ਵਾਪਸ -12; }
+    apk_state[0] = total;
+    ਵਾਪਸ total;
+}
