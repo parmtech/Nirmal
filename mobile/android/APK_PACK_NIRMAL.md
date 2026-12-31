@@ -93,3 +93,40 @@ byte-identical APKs, (2) verify path in Nirmal, (3) hosted
 file-IO driver so a general app source builds end to end
 without Python/C/shell, (4) emulator/device run (BLOCKED
 on hosts without /dev/kvm, adb or qemu-aarch64).
+
+## Update (stacked on PR #547): Nirmal verify + host lifecycle
+
+Slice (2) above is now done as
+`mobile/android/apk_verify.nirmal` (module ਏਪੀਕੇਜਾਂਚ),
+acceptance `mobile/android_verify_test.nirmal` (exit 42).
+Python `verify_apk` was strengthened first, tests-first
+(`test_apk_pack.py` mutation tests failed pre-fix):
+local/central header agreement (mutated local CRC or ZIP
+date fails), AXML string-pool structure (mutated pool
+length/offset fails) and attribute resource IDs (mutated
+attr ID fails); data-byte CRC mutation already failed via
+zipfile. The Nirmal verifier mirrors those checks plus
+recomputed entry CRCs, stored 16384-aligned libs, ELF
+validation, `ANativeActivity_onCreate`, required pool
+strings and packaged lib_name, returning a documented
+error bitmask (0 = ok; unsigned reported via
+`verify_signed()`, never a failure). Stated divergences:
+DEFLATEd entries (Python/aapt2 manifests) return
+unsupported bit 1024 -- no Nirmal INFLATE yet -- and there
+is no sha256 report line; capacities fail closed (APK
+262144 B, 16 entries, 128-byte names, 256 pool strings).
+`apk_pack.py` therefore stays as the DEFLATE/CLI fallback;
+nothing is deleted.
+
+Host lifecycle acceptance
+`mobile/android_lifecycle_test.nirmal` (exit 42, prints
+`HOST_LIFECYCLE_NOT_EMULATOR`): launch, exactly 64 taps,
+Home (pause/stop, background tap rejected, return
+start/resume + redraw), Back finish, destroy, restart
+with persisted tap count/checksum surviving two restarts,
+over the shipped shell/mobile/hello/storage modules.
+This is host logic proof only: emulator/device install,
+launch and tap remain BLOCKED (no /dev/kvm, adb or
+qemu-aarch64) and are not claimed. Next slices: Nirmal
+INFLATE/DEFLATE, hosted file-IO driver, emulator/device
+proof on a capable host.
