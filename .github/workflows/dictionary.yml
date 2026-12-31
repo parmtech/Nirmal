@@ -93,12 +93,25 @@ jobs:
           fi
           N="$PWD/kit/nirmal-self"
           mkdir -p results
-          "$N" build lib/compress/bzip2_test.nirmal lib/compress/bzip2.nirmal --single-core -o results/bzip2-test
-          rc=0; results/bzip2-test || rc=$?; test "$rc" = 42
-          "$N" build lib/net/tls13_test.nirmal lib/net/tls13.nirmal dictionary/sha256_stream.nirmal --single-core -o results/tls13-test
-          rc=0; results/tls13-test || rc=$?; test "$rc" = 42
-          "$N" build lib/storage/sqlite_test.nirmal lib/storage/sqlite.nirmal --single-core -o results/sqlite-test
-          rc=0; results/sqlite-test > results/sqlite.hex || rc=$?; test "$rc" = 42
+          run_case() {
+            name="$1"; shift
+            if ! "$N" build "$@" --single-core -o "results/$name-test" > "results/$name-build.log" 2>&1; then
+              echo "::error title=$name build::$(tail -c 1500 results/$name-build.log | tr '\n' ' ')"
+              return 1
+            fi
+            rc=0; "results/$name-test" > "results/$name.out" 2>&1 || rc=$?
+            echo "$name rc=$rc out=$(head -c 200 results/$name.out)"
+            if [ "$rc" != 42 ]; then
+              echo "::error title=$name run rc=$rc::$(head -c 500 results/$name.out | tr '\n' ' ')"
+              return 1
+            fi
+          }
+          fail=0
+          run_case bzip2 lib/compress/bzip2_test.nirmal lib/compress/bzip2.nirmal || fail=1
+          run_case tls13 lib/net/tls13_test.nirmal lib/net/tls13.nirmal dictionary/sha256_stream.nirmal || fail=1
+          run_case sqlite lib/storage/sqlite_test.nirmal lib/storage/sqlite.nirmal || fail=1
+          cp results/sqlite.out results/sqlite.hex
+          test "$fail" = 0
           xxd -r -p results/sqlite.hex > results/nirmal.sqlite3
           python3 -B - <<'PY'
           import sqlite3

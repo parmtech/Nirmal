@@ -219,10 +219,17 @@ jobs:
           # ARM64 NativeActivity encoder + .so (100% slice C2):
           # encoder goldens + ET_DYN/e_machine/code words.
           # Host proof only, NOT an emulator/device run.
-          "$N" build mobile/android/arm64_activity_test.nirmal mobile/android/arm64_activity.nirmal compiler/native/aarch64_so.nirmal --single-core -o results/arm64-activity-test
+          if ! "$N" build mobile/android/arm64_activity_test.nirmal mobile/android/arm64_activity.nirmal compiler/native/aarch64_so.nirmal --single-core -o results/arm64-activity-test > results/arm64-build.log 2>&1; then
+            echo "::error title=arm64 build::$(tail -c 1500 results/arm64-build.log | tr '\n' ' ')"
+            exit 1
+          fi
           rc=0
-          results/arm64-activity-test || rc=$?
-          test "$rc" = 42
+          results/arm64-activity-test > results/arm64.out 2>&1 || rc=$?
+          echo "arm64 rc=$rc out=$(cat results/arm64.out)"
+          if [ "$rc" != 42 ]; then
+            echo "::error title=arm64 run rc=$rc::$(head -c 500 results/arm64.out | tr '\n' ' ')"
+            exit 1
+          fi
       - name: Check entry selection and run library, sample, kernel and mobile tests
         run: |
           set -euo pipefail
