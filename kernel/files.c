@@ -3,7 +3,7 @@
 // 256-byte slot contains four 1-byte fields, 64 path bytes, 128 text bytes
 // and a 60-byte reserved tail. No native padding, pointers or endianness.
 #include "files.h"
-#include "../compiler/src/utf8.h"
+#include "utf8.h"
 
 enum {
     SLOT = FILES_SIZE / FILES_SLOTS, OWNER = 0, KIND, PLEN, TLEN,

@@ -2,7 +2,7 @@
 // Freestanding text I/O for a single ring-3 process. Each line stays
 // valid until exit. The kernel clears the private data page on release.
 #include "shell.h"
-#include "../compiler/src/utf8.h"
+#include "utf8.h"
 
 static long request(long nr,uintptr_t value,unsigned length) {
     __asm__ volatile("int $0x80" : "+a"(nr) : "D"(value),"S"((uint64_t)length) : "memory","cc");
