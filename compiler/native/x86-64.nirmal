@@ -196,6 +196,15 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_cmp_left: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_cmp_bound: [ਪੂਰਨ੬੪; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ pending_cmp_in_eax: [ਤਰਕ; 1];
+// Set when the last cmp compared a promoted register directly
+// against an immediate, so EAX does not hold the left operand.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cmp_direct_reg: [ਤਰਕ; 1];
+// Result temp id + 1 whose following store-back to its promoted
+// local was already done in the register by the add/sub itself;
+// the store instruction is then a no-op. 0 = none.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ skip_store_temp: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storeback_next_at: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storeback_next_end: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_index_slot: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_bound_value: [ਪੂਰਨ੬੪; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ branch_true_jump: [ਪੂਰਨ੩੨; 1];
@@ -2481,6 +2490,21 @@
 ਕੰਮ emit_ecx_immediate(operation: ਲਿਖਤ, value: ਪੂਰਨ੬੪, wide: ਤਰਕ) -> ਤਰਕ {
     ਜੇ wide { emit(72, 1); } // REX.W
     ਜੇ operation == "mul" {
+        // LEA synthesis for 2/3/5/9: one instruction, shorter than
+        // IMUL imm and no multiplier latency. Only plain mul folds
+        // to an immediate (checked/nsw mul never reaches here), so
+        // LEA setting no flags is unobservable.
+        ਜੇ value == 2 || value == 3 || value == 5 || value == 9 {
+            ਜੇ wide { emit(72, 1); } // REX.W
+            emit(141, 1); // lea ecx,[rcx+rcx*scale]
+            ਬਦਲ sib: ਪੂਰਨ੬੪ = 9;
+            ਜੇ value == 3 { sib = 73; }
+            ਨਹੀਂਤਾਂ ਜੇ value == 5 { sib = 137; }
+            ਨਹੀਂਤਾਂ ਜੇ value == 9 { sib = 193; }
+            emit(12, 1);
+            emit(sib, 1);
+            ਵਾਪਸ ਸੱਚ;
+        }
         ਜੇ value >= -128 && value <= 127 {
             emit(51563, 2); // imul ecx,ecx,imm8
             emit(value, 1);
@@ -2664,6 +2688,44 @@
         }
         ਜੇ !emit_pair_left(first, wide) { ਵਾਪਸ ਝੂਠ; }
         ਵਾਪਸ emit_integer(second, wide);
+    }
+    cmp_direct_reg[0] = ਝੂਠ;
+    // A compare of a register-promoted local against a constant
+    // compares the callee-saved register directly: no mov to ECX
+    // and no mov back to EAX. The flags are identical; EAX is
+    // untouched, so cmp_direct_reg tells the guard tracking that
+    // EAX does not hold the left operand.
+    ਜੇ operation == "cmp" && ਲੰਬਾਈ(variable) >= 3 &&
+        ਬਾਈਟ(variable, 0) == 37 && ਬਾਈਟ(variable, 1) == 116 {
+        ਰੱਖ vid = slot_id(variable, 116);
+        ਬਦਲ vkind = 3;
+        ਜੇ wide { vkind = 8; }
+        ਜੇ vid >= 0 && slot_kind[vid] == vkind &&
+            alias_reg[vid] > 0 && alias_wide[vid] == wide {
+            ਰੱਖ reg = alias_reg[vid] - 1;
+            ਜੇ reg == 0 {
+                ਜੇ wide { emit(72, 1); } // REX.W
+            } ਨਹੀਂਤਾਂ {
+                ਬਦਲ rex: ਪੂਰਨ੬੪ = 65; // REX.B
+                ਜੇ wide { rex = rex + 8; }
+                emit(rex, 1);
+            }
+            ਬਦਲ modrm: ਪੂਰਨ੬੪ = 251; // cmp ebx,imm
+            ਜੇ reg > 0 { modrm = 251 + ਜਾਂਚਬਦਲੀ(reg); }
+            ਜੇ value >= -128 && value <= 127 {
+                emit(131, 1); // cmp r/m,imm8
+                emit(modrm, 1);
+                emit(value, 1);
+            } ਨਹੀਂਤਾਂ {
+                emit(129, 1); // cmp r/m,imm32
+                emit(modrm, 1);
+                emit(value, 4);
+            }
+            ਜੇ alias_single[vid] { drop_alias(vid); }
+            cmp_direct_reg[0] = ਸੱਚ;
+            imm_applied[0] = ਸੱਚ;
+            ਵਾਪਸ ਸੱਚ;
+        }
     }
     ਜੇ !emit_pair_left(variable, wide) { ਵਾਪਸ ਝੂਠ; }
     ਜੇ !emit_ecx_immediate(operation, value, wide) { ਵਾਪਸ ਝੂਠ; }
@@ -3139,7 +3201,7 @@
             pending_cmp_left[0] = slot_id(left, 116);
             ਰੱਖ bound = const_value[0];
             pending_cmp_bound[0] = bound;
-            ਰੱਖ in_eax = imm_applied[0];
+            ਰੱਖ in_eax = imm_applied[0] && !cmp_direct_reg[0];
             pending_cmp_in_eax[0] = in_eax;
         }
     }
@@ -6276,7 +6338,10 @@
             divmod_scan_pair(ir, start, end, rhs);
         }
     }
-    ਰੱਖ done = instruction(line, ir);
+    // Pass the original line, not the trimmed copy: the emitter's
+    // proof indent (a proven array index) is leading spaces, and
+    // instruction() reads it to skip the duplicate bounds trap.
+    ਰੱਖ done = instruction(ਟੁਕੜਾ(ir, start, end - start), ir);
     fuse_armed[0] = ਝੂਠ;
     divmod_armed[0] = ਝੂਠ;
     ਵਾਪਸ done;
@@ -6447,6 +6512,90 @@
     }
 }
 
+// Store-back add/sub of a constant to a register-promoted local:
+// %t = add i32 %load, C ; store i32 %t, ptr %local, where %load
+// aliases the local's register and %t is used only by that store.
+// One add/sub on the callee-saved register (plus the nsw JO trap)
+// replaces mov-to-ECX, op, mov-to-EAX and mov-to-register; the
+// following store becomes a no-op via skip_store_temp. Overflow
+// semantics are identical: the same flags feed the same JO.
+ਕੰਮ try_storeback_add(name: ਲਿਖਤ, rhs: ਲਿਖਤ, ir: ਲਿਖਤ,
+                       result: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ space = find_byte(rhs, 0, 32);
+    ਰੱਖ operation = ਟੁਕੜਾ(rhs, 0, space);
+    ਜੇ operation != "add" && operation != "sub" { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ type_at = space;
+    ਬਦਲ signed_proof = ਝੂਠ;
+    ਜੇ ਟੁਕੜਾ(rhs, space, 4) == " nsw" {
+        signed_proof = ਸੱਚ;
+        type_at = space + 4;
+    }
+    ਰੱਖ wide = ਟੁਕੜਾ(rhs, type_at, 5) == " i64 ";
+    ਜੇ !wide && ਟੁਕੜਾ(rhs, type_at, 5) != " i32 " { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ next_at = storeback_next_at[0];
+    ਰੱਖ next_end = storeback_next_end[0];
+    ਜੇ !temp_single_use(name) || next_at < 0 ||
+        next_at >= ਲੰਬਾਈ(ir) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ operands = ਟੁਕੜਾ(rhs, type_at + 5, ਲੰਬਾਈ(rhs) - type_at - 5);
+    ਰੱਖ comma = find_byte(operands, 0, 44);
+    ਜੇ comma >= ਲੰਬਾਈ(operands) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ left = ਟੁਕੜਾ(operands, 0, comma);
+    ਰੱਖ right = ਟੁਕੜਾ(operands, comma + 1, ਲੰਬਾਈ(operands) - comma - 1);
+    ਜੇ !operand_const(right, wide) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ value = const_value[0];
+    ਜੇ value < -2147483648 || value > 2147483647 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਲੰਬਾਈ(left) < 3 || ਬਾਈਟ(left, 0) != 37 ||
+        ਬਾਈਟ(left, 1) != 116 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ left_id = slot_id(left, 116);
+    ਬਦਲ left_kind = 3;
+    ਜੇ wide { left_kind = 8; }
+    ਜੇ left_id < 0 || slot_kind[left_id] != left_kind ||
+        alias_reg[left_id] == 0 ||
+        alias_wide[left_id] != wide { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ reg = alias_reg[left_id] - 1;
+    ਰੱਖ next_line = ਟੁਕੜਾ(ir, next_at, next_end - next_at);
+    ਜੇ wide {
+        ਜੇ !begins(next_line, "store i64 ") { ਵਾਪਸ ਝੂਠ; }
+    } ਨਹੀਂਤਾਂ ਜੇ !begins(next_line, "store i32 ") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ store_rest = ਟੁਕੜਾ(next_line, 10, ਲੰਬਾਈ(next_line) - 10);
+    ਰੱਖ store_comma = find_byte(store_rest, 0, 44);
+    ਜੇ store_comma >= ਲੰਬਾਈ(store_rest) ||
+        ਟੁਕੜਾ(store_rest, 0, store_comma) != name ||
+        ਟੁਕੜਾ(store_rest, store_comma, 5) != ",ptr " { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ local = slot_id(ਟੁਕੜਾ(store_rest, store_comma + 5,
+                               ਲੰਬਾਈ(store_rest) - store_comma - 5), 118);
+    ਜੇ local < 0 || slot_register[local] != reg { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !reserve_slot(result, left_kind) { ਵਾਪਸ ਝੂਠ; }
+    // The register rewrite kills other aliases of it; spill them
+    // first exactly as store_local would. This temp's own alias
+    // is the value being updated, so drop it without a spill.
+    drop_alias(left_id);
+    spill_aliases_of_reg(reg);
+    ਜੇ reg == 0 {
+        ਜੇ wide { emit(72, 1); } // REX.W
+    } ਨਹੀਂਤਾਂ {
+        ਬਦਲ rex: ਪੂਰਨ੬੪ = 65; // REX.B
+        ਜੇ wide { rex = rex + 8; }
+        emit(rex, 1);
+    }
+    ਬਦਲ digit: ਪੂਰਨ੬੪ = 0;
+    ਜੇ operation == "sub" { digit = 5; }
+    ਬਦਲ rm: ਪੂਰਨ੬੪ = 3;
+    ਜੇ reg > 0 { rm = 3 + ਜਾਂਚਬਦਲੀ(reg); }
+    ਜੇ value >= -128 && value <= 127 {
+        emit(131, 1); // add/sub r/m,imm8
+        emit(192 + digit * 8 + rm, 1);
+        emit(value, 1);
+    } ਨਹੀਂਤਾਂ {
+        emit(129, 1); // add/sub r/m,imm32
+        emit(192 + digit * 8 + rm, 1);
+        emit(value, 4);
+    }
+    ਜੇ signed_proof && !emit_trap_jump(32783) { ਵਾਪਸ ਝੂਠ; } // jo
+    skip_store_temp[0] = result + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
 ਕੰਮ instruction(line: ਲਿਖਤ, ir: ਲਿਖਤ) -> ਤਰਕ {
     result_alias_reg[0] = -1;
     materialize_pending();
@@ -6474,6 +6623,17 @@
         ਵਾਪਸ ਝੂਠ;
     }
     ਜੇ begins(text, "store ") {
+        ਜੇ skip_store_temp[0] > 0 {
+            ਰੱਖ skip_id = skip_store_temp[0] - 1;
+            skip_store_temp[0] = 0;
+            ਰੱਖ store_comma = find_byte(text, 0, 44);
+            ਜੇ store_comma > 10 &&
+                slot_id(ਟੁਕੜਾ(text, 10, store_comma - 10), 116) ==
+                    skip_id {
+                ਵਾਪਸ ਸੱਚ;
+            }
+            ਵਾਪਸ ਝੂਠ;
+        }
         guard_index_slot[0] = -1;
         ਜੇ divmod_cache_valid[0] && divmod_store_invalidates(text) {
             divmod_clear_cache();
@@ -7029,6 +7189,12 @@
             type_at = space + 4;
         }
         ਰੱਖ wide = ਟੁਕੜਾ(rhs, type_at, 5) == " i64 ";
+        storeback_next_at[0] = next_at;
+        storeback_next_end[0] = next_end;
+        ਜੇ opcode >= 0 && (wide || ਟੁਕੜਾ(rhs, type_at, 5) == " i32 ") &&
+            try_storeback_add(name, rhs, ir, result) {
+            ਵਾਪਸ ਸੱਚ;
+        }
         ਜੇ opcode < 0 || (!wide && ਟੁਕੜਾ(rhs, type_at, 5) != " i32 ") ||
             !emit_binary_pair(rhs, type_at + 5, 1, wide, operation, !signed_proof) {
             ਵਾਪਸ ਝੂਠ;
@@ -8734,7 +8900,9 @@
             ਬਦਲ code_at = at;
             ਜਦਤੱਕ code_at < end && ਬਾਈਟ(ir, code_at) == 32 { code_at = code_at + 1; }
     instruction_at[0] = code_at;
-    ਜੇ !instruction_range(ir, code_at, end) { ਵਾਪਸ -1; }
+    // Keep the proof indent: instruction_range trims for parsing
+    // but forwards the original line to instruction().
+    ਜੇ !instruction_range(ir, at, end) { ਵਾਪਸ -1; }
             at = end + 1;
         }
     }
@@ -9248,6 +9416,18 @@
     emit(12617029, 3); // test r8d,r8d
     ਜੇ ifc_wide[0] { emit(3242528585, 4); } // cmovne rax,r9
     ਨਹੀਂਤਾਂ { emit(3242528577, 4); } // cmovne eax,r9d
+    // Arm temporaries are proven dead at the join (scan above), so
+    // a register alias of one needs no spill store before the
+    // target register is rewritten: drop it instead of push/pop.
+    ਬਦਲ dead = 0;
+    ਜਦਤੱਕ dead < ifc_def_count[0] {
+        ਰੱਖ dead_id = slot_id(ਟੁਕੜਾ(ir, ifc_def_at[dead],
+                                     ifc_def_length[dead]), 116);
+        ਜੇ dead_id >= 0 && alias_reg[dead_id] > 0 {
+            drop_alias(dead_id);
+        }
+        dead = dead + 1;
+    }
     store_local(ifc_target[0], ifc_wide[0]);
     ਬਦਲ init = 2;
     ਜੇ ifc_wide[0] { init = 7; }
