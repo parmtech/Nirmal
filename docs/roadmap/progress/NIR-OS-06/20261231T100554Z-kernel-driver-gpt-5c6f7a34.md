@@ -70,7 +70,7 @@ APPLICABLE to this pure parser (no device, boot or IO code) and
 remain BLOCKED for NIR-OS-06 as a whole. Remaining NIR-OS-06 work:
 block driver (virtio-blk/ATA) filling the buffer, >16-entry tables,
 backup-header recovery, VFS/filesystem, journaling/power-loss and
-permission tests. No skipped tests in the library gate (67/67 after rebase).
+permission tests. No skipped tests in the library gate (67/67 after rebase). First CI run on the PR head failed closed at the gate-manifest cross-check (new library test not yet in the manifest); fixed deliberately in the same PR: manifest + validator constants + shell gate + workflow counts 56 -> 57, then the exact CI script passed locally (bootstrap byte-identical, library 57/57, differential mismatch=0) and the Nirmal gate validator passed (57/57).
 No secret, PII or hardware claim.
 
 ## Review and next action
