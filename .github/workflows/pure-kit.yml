@@ -222,6 +222,10 @@ jobs:
           rc=0
           timeout 10 results/aarch64_test || rc=$?
           test "$rc" = 42
+          "$N" build compiler/native/aarch64_so_test.nirmal compiler/native/aarch64_so.nirmal --single-core -o results/aarch64_so_test
+          rc=0
+          timeout 10 results/aarch64_so_test || rc=$?
+          test "$rc" = 42
           timeout 10 results/aarch64_elf_test | xxd -r -p > results/arm64
           timeout 10 results/aarch64_elf_test bss | xxd -r -p > results/arm64-bss
           echo "11f56d8e65459cf4ec5abe6401aca3c491c6c7f495c93a4626494bb23cdbe7a0  results/arm64" | sha256sum -c -
