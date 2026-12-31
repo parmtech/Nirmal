@@ -91,3 +91,23 @@
     ਜੇ !ਮੈਕਠੀਕ(mac) { ਵਾਪਸ ਝੂਠ; }
     ਵਾਪਸ ਮੈਕਬਾਈਟ(mac, 0) % 2 == 1;
 }
+// Build a 14-byte Ethernet II header; caller appends payload with
+// ਫਰੇਮਪਾਓ, then calls ਪੈਡਕਰੋ. Returns 14 or -1 (buffer cleared).
+ਜਨਤਕ ਕੰਮ ਸਿਰਲੇਖਬਣਾਓ(dst: ਪੂਰਨ੬੪, src: ਪੂਰਨ੬੪, ethertype: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਫਰੇਮਗਿਣਤੀਸਟੋਰ[0] = 0;
+    ਜੇ !ਮੈਕਠੀਕ(dst) || !ਮੈਕਠੀਕ(src) { ਵਾਪਸ -1; }
+    ਜੇ ethertype < 1536 || ethertype > 65535 { ਵਾਪਸ -1; }
+    ਮੈਕਪਾਓ(dst);
+    ਮੈਕਪਾਓ(src);
+    ਰੱਖ a = ਪਾਓਅੰਦਰ(ethertype / 256);
+    ਰੱਖ b = ਪਾਓਅੰਦਰ(ethertype % 256);
+    ਵਾਪਸ ਫਰੇਮਗਿਣਤੀਸਟੋਰ[0];
+}
+// Zero-pad to the 60-byte pre-FCS minimum. ਝੂਠ if no header yet.
+ਜਨਤਕ ਕੰਮ ਪੈਡਕਰੋ() -> ਤਰਕ {
+    ਜੇ ਫਰੇਮਗਿਣਤੀਸਟੋਰ[0] < 14 { ਵਾਪਸ ਝੂਠ; }
+    ਜਦਤੱਕ ਫਰੇਮਗਿਣਤੀਸਟੋਰ[0] < 60 {
+        ਰੱਖ ok = ਪਾਓਅੰਦਰ(0);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
