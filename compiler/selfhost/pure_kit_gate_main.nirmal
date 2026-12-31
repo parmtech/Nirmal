@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+// Pure-kit gate runner entry. Run from the repository root:
+//   nirmal-self build compiler/selfhost/pure_kit_gate_main.nirmal \
+//       compiler/selfhost/pure_kit_gate.nirmal --single-core \
+//       -o pure-kit-gate && ./pure-kit-gate
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ;
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਚਲਾਓ();
+}
