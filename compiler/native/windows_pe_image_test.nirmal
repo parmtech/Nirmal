@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: Apache-2.0
+// Hex transports the emitted PE/COFF bytes across the hosted
+// text-only stdout ABI (same pattern as aarch64_elf_test).
+// No argument: PE32+ console image. One argument: COFF object.
+//   nirmal build compiler/native/windows_pe_image_test.nirmal \
+//       compiler/native/windows-pe.nirmal --single-core -o /tmp/pe-img
+//   /tmp/pe-img | xxd -r -p > hello.exe
+//   /tmp/pe-img coff | xxd -r -p > hello.obj
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਵਿੰਡੋਜ਼ਪੀਈ;
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::build_console_sample() != 63 { ਵਾਪਸ 1; }
+    ਬਦਲ size = 0;
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() == 2 {
+        size = ਵਿੰਡੋਜ਼ਪੀਈ::write_coff(0);
+    }
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 2 {
+        size = ਵਿੰਡੋਜ਼ਪੀਈ::write_pe(0, 3);
+        ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::validate_pe() != 0 { ਵਾਪਸ 2; }
+    }
+    ਜੇ size < 0 { ਵਾਪਸ 3; }
+    ਰੱਖ hex = "0123456789abcdef";
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < size {
+        ਰੱਖ b = ਵਿੰਡੋਜ਼ਪੀਈ::image_byte(i);
+        ਲਿਖੋ(ਟੁਕੜਾ(hex, b / 16, 1));
+        ਲਿਖੋ(ਟੁਕੜਾ(hex, b % 16, 1));
+        i = i + 1;
+    }
+    ਵਾਪਸ 0;
+}

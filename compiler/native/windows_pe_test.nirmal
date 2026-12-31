@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: Apache-2.0
+// Windows PE/COFF acceptance (NIR-CODE-06): exact sample bytes
+// and Win64 displacements, PE32+ structure via the validator,
+// tamper rejection, fail-closed rejects, COFF object layout and
+// relocations, byte-identical rebuilds. Exit 42 only if exact.
+// Host run (Linux x86-64, pure kit or repo driver):
+//   nirmal build compiler/native/windows_pe_test.nirmal \
+//       compiler/native/windows-pe.nirmal --single-core -o /tmp/pe-test
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਵਿੰਡੋਜ਼ਪੀਈ;
+
+ਕੰਮ fold_image() -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ fold: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਵਿੰਡੋਜ਼ਪੀਈ::image_size() {
+        ਰੱਖ b: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(ਵਿੰਡੋਜ਼ਪੀਈ::image_byte(i));
+        fold = fold ^ b;
+        fold = ((fold << 1) & 4294967295) | (fold >> 31);
+        i = i + 1;
+    }
+    ਵਾਪਸ fold;
+}
+ਕੰਮ word_image(at: ਪੂਰਨ੩੨, width: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ value = 0;
+    ਬਦਲ i = width - 1;
+    ਜਦਤੱਕ i >= 0 {
+        value = value * 256 + ਵਿੰਡੋਜ਼ਪੀਈ::image_byte(at + i);
+        i = i - 1;
+    }
+    ਵਾਪਸ value;
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    // Rejects before any code exists.
+    ਜੇ !ਵਿੰਡੋਜ਼ਪੀਈ::reset() { ਵਾਪਸ 1; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_pe(0, 3) != -1 { ਵਾਪਸ 2; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_coff(0) != -1 { ਵਾਪਸ 3; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::validate_pe() != 1 { ਵਾਪਸ 4; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::emit_byte(256) != -1 { ਵਾਪਸ 5; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::emit_byte(-1) != -1 { ਵਾਪਸ 6; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::iat_slot_rva(3) != -1 { ਵਾਪਸ 7; }
+    // Sample: 63 bytes, exact frame/call/exit shape.
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::build_console_sample() != 63 { ਵਾਪਸ 8; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::code_byte(0) != 72 || ਵਿੰਡੋਜ਼ਪੀਈ::code_byte(3) != 56 {
+        ਵਾਪਸ 9;
+    }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::code_byte(4) != 185 || ਵਿੰਡੋਜ਼ਪੀਈ::code_byte(5) != 245 {
+        ਵਾਪਸ 10;
+    }
+    // RIP-relative displacements to the three IAT slots and the
+    // message, little-endian at 11/21/46/57.
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::code_byte(11) != 57 || ਵਿੰਡੋਜ਼ਪੀਈ::code_byte(12) != 16 {
+        ਵਾਪਸ 11;
+    }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::code_byte(21) != 135 || ਵਿੰਡੋਜ਼ਪੀਈ::code_byte(22) != 16 {
+        ਵਾਪਸ 12;
+    }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::code_byte(47) != 29 || ਵਿੰਡੋਜ਼ਪੀਈ::code_byte(58) != 26 {
+        ਵਾਪਸ 13;
+    }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::code_byte(51) != 185 || ਵਿੰਡੋਜ਼ਪੀਈ::code_byte(52) != 42 {
+        ਵਾਪਸ 14;
+    }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::code_byte(62) != 204 { ਵਾਪਸ 15; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::code_byte(63) != -1 { ਵਾਪਸ 16; }
+    // PE image: 512 headers + 512 .text + 512 .rdata.
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_pe(0, 3) != 1536 { ਵਾਪਸ 17; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::validate_pe() != 0 { ਵਾਪਸ 18; }
+    ਰੱਖ pe_fold = fold_image();
+    ਜੇ pe_fold != 1618975030 { ਵਾਪਸ 19; }
+    // Spot structure: MZ, machine, subsystem, entry, imports.
+    ਜੇ word_image(0, 2) != 23117 { ਵਾਪਸ 20; }
+    ਜੇ word_image(132, 2) != 34404 { ਵਾਪਸ 21; }
+    ਜੇ word_image(220, 2) != 3 { ਵਾਪਸ 22; }
+    ਜੇ word_image(168, 4) != 4096 { ਵਾਪਸ 23; }
+    ਜੇ word_image(272, 4) != 8192 || word_image(276, 4) != 40 {
+        ਵਾਪਸ 24;
+    }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::image_byte(1536) != -1 { ਵਾਪਸ 25; }
+    // Deterministic rebuild, then GUI subsystem variant.
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_pe(0, 3) != 1536 { ਵਾਪਸ 26; }
+    ਜੇ fold_image() != pe_fold { ਵਾਪਸ 27; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_pe(0, 2) != 1536 { ਵਾਪਸ 28; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::validate_pe() != 0 { ਵਾਪਸ 29; }
+    ਜੇ word_image(220, 2) != 2 { ਵਾਪਸ 30; }
+    // Fail-closed rejects leave no image behind.
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_pe(63, 3) != -1 { ਵਾਪਸ 31; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_pe(-1, 3) != -1 { ਵਾਪਸ 32; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_pe(0, 1) != -1 { ਵਾਪਸ 33; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::image_size() != 0 { ਵਾਪਸ 34; }
+    // Tamper rejection: signature, machine, subsystem, entry,
+    // import name, and a writable .text must each fail closed.
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_pe(0, 3) != 1536 { ਵਾਪਸ 35; }
+    ਜੇ !ਵਿੰਡੋਜ਼ਪੀਈ::image_poke(128, 81) { ਵਾਪਸ 36; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::validate_pe() != 2 { ਵਾਪਸ 37; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_pe(0, 3) != 1536 { ਵਾਪਸ 38; }
+    ਜੇ !ਵਿੰਡੋਜ਼ਪੀਈ::image_poke(133, 0) { ਵਾਪਸ 39; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::validate_pe() != 3 { ਵਾਪਸ 40; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_pe(0, 3) != 1536 { ਵਾਪਸ 41; }
+    ਜੇ !ਵਿੰਡੋਜ਼ਪੀਈ::image_poke(220, 9) { ਵਾਪਸ 43; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::validate_pe() != 4 { ਵਾਪਸ 44; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_pe(0, 3) != 1536 { ਵਾਪਸ 45; }
+    ਜੇ !ਵਿੰਡੋਜ਼ਪੀਈ::image_poke(169, 32) { ਵਾਪਸ 46; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::validate_pe() != 5 { ਵਾਪਸ 47; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_pe(0, 3) != 1536 { ਵਾਪਸ 48; }
+    ਜੇ !ਵਿੰਡੋਜ਼ਪੀਈ::image_poke(1024 + 146, 88) { ਵਾਪਸ 49; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::validate_pe() != 7 { ਵਾਪਸ 50; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_pe(0, 3) != 1536 { ਵਾਪਸ 51; }
+    ਜੇ !ਵਿੰਡੋਜ਼ਪੀਈ::image_poke(431, 224) { ਵਾਪਸ 52; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::validate_pe() != 5 { ਵਾਪਸ 53; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::image_poke(1536, 0) { ਵਾਪਸ 54; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::image_poke(0, 256) { ਵਾਪਸ 55; }
+    // COFF object: exact size, header, relocations, symbols.
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_coff(0) != 487 { ਵਾਪਸ 56; }
+    ਰੱਖ coff_fold = fold_image();
+    ਜੇ coff_fold != 1162318717 { ਵਾਪਸ 57; }
+    ਜੇ word_image(0, 2) != 34404 || word_image(2, 2) != 2 { ਵਾਪਸ 58; }
+    ਜੇ word_image(8, 4) != 240 || word_image(12, 4) != 9 { ਵਾਪਸ 59; }
+    ਜੇ word_image(36, 4) != 63 || word_image(44, 4) != 163 { ਵਾਪਸ 60; }
+    // Stored REL32 addends are -4 at all four sites.
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::image_byte(111) != 252 || ਵਿੰਡੋਜ਼ਪੀਈ::image_byte(114) != 255 { ਵਾਪਸ 61; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::image_byte(121) != 252 || ਵਿੰਡੋਜ਼ਪੀਈ::image_byte(124) != 255 { ਵਾਪਸ 62; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::image_byte(147) != 252 || ਵਿੰਡੋਜ਼ਪੀਈ::image_byte(150) != 255 { ਵਾਪਸ 63; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::image_byte(158) != 252 || ਵਿੰਡੋਜ਼ਪੀਈ::image_byte(161) != 255 { ਵਾਪਸ 64; }
+    // Relocation records: sites 11/21/47/58, symbols 6/5/7/8.
+    ਜੇ word_image(163, 4) != 11 || word_image(167, 4) != 6 { ਵਾਪਸ 65; }
+    ਜੇ word_image(173, 4) != 21 || word_image(177, 4) != 5 { ਵਾਪਸ 66; }
+    ਜੇ word_image(183, 4) != 47 || word_image(187, 4) != 7 { ਵਾਪਸ 67; }
+    ਜੇ word_image(193, 4) != 58 || word_image(197, 4) != 8 { ਵਾਪਸ 68; }
+    ਜੇ word_image(171, 2) != 4 || word_image(201, 2) != 4 { ਵਾਪਸ 69; }
+    // Entry symbol is external, function-typed, in section 1;
+    // __imp_ symbols are undefined externals.
+    ਜੇ word_image(324, 2) != 1 || word_image(326, 2) != 32 { ਵਾਪਸ 70; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::image_byte(328) != 2 { ਵਾਪਸ 71; }
+    ਜੇ word_image(358, 2) != 0 || ਵਿੰਡੋਜ਼ਪੀਈ::image_byte(364) != 2 {
+        ਵਾਪਸ 72;
+    }
+    ਜੇ word_image(402, 4) != 85 { ਵਾਪਸ 73; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::validate_pe() != 1 { ਵਾਪਸ 74; }
+    // Deterministic COFF rebuild.
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_coff(0) != 487 { ਵਾਪਸ 75; }
+    ਜੇ fold_image() != coff_fold { ਵਾਪਸ 76; }
+    // Manual emit invalidates the sample: COFF must reject, PE
+    // with a caller entry inside the buffer still works.
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::emit_byte(144) != 63 { ਵਾਪਸ 77; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_coff(0) != -1 { ਵਾਪਸ 78; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::write_pe(63, 3) != 1536 { ਵਾਪਸ 79; }
+    ਜੇ ਵਿੰਡੋਜ਼ਪੀਈ::validate_pe() != 0 { ਵਾਪਸ 80; }
+    ਵਾਪਸ 42;
+}

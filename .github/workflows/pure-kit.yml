@@ -157,6 +157,7 @@ jobs:
             timeout 10 qemu-aarch64 "$probe" || rc=$?
             test "$rc" = 42
           done
+<<<<<<< HEAD
       - name: Verify Nirmal ARM64 Mach-O images (macOS + iOS targets)
         run: |
           set -euo pipefail
@@ -167,6 +168,21 @@ jobs:
           echo "f71f5d9757c730580122612b3062c9b0072f453ab04be9ce20245a4d2e9d04af  results/macos-arm64" | sha256sum -c -
           echo "515e9073e09a8b861a4cf6299373109de3d08aa8f17662c8beaa8a9a232b5f6a  results/ios-arm64" | sha256sum -c -
           MACH_O_MACOS="$PWD/results/macos-arm64" MACH_O_IOS="$PWD/results/ios-arm64" python3 compiler/cross/test_mach_o_arm64.py -v
+=======
+      - name: Verify Nirmal Windows PE/COFF images
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" build compiler/native/windows_pe_test.nirmal compiler/native/windows-pe.nirmal --single-core -o results/windows_pe_test
+          rc=0
+          timeout 10 results/windows_pe_test || rc=$?
+          test "$rc" = 42
+          "$N" build compiler/native/windows_pe_image_test.nirmal compiler/native/windows-pe.nirmal --single-core -o results/windows_pe_image_test
+          timeout 10 results/windows_pe_image_test | xxd -r -p > results/hello.exe
+          timeout 10 results/windows_pe_image_test coff | xxd -r -p > results/hello.obj
+          echo "dd94d094926d6f31674429c75b30cf3c3fb31fdfd650c4ca4c9de33c94c2d9f7  results/hello.exe" | sha256sum -c -
+          echo "594a71adccc52e9571e1562ea9923f0ff32c2a34f1b9ec197e7e586f2041e817  results/hello.obj" | sha256sum -c -
+>>>>>>> 006f7ec
       - name: Record hashes
         if: always()
         run: |

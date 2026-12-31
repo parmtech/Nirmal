@@ -203,3 +203,17 @@ bundle with Info.plist/entitlements and owner-held signing
 identity (ad-hoc signing does not install on iOS devices);
 Developer ID signing/notarization for macOS distribution;
 debugger metadata (dSYM). Windows PE remains as described above.
+
+## Update (NIR-CODE-06 slice, main `40c0adc` base)
+
+Stage 2 has started in pure Nirmal: `compiler/native/windows-pe.nirmal`
+is a deterministic PE32+ writer (console/GUI subsystem, KERNEL32
+imports, W^X sections, no `DYNAMIC_BASE` until `.reloc` exists), a
+COFF object writer for the Win64 console sample (REL32 relocations
+against `__imp_*` externals), and a structural validator with
+tamper-rejection tests. The sample writes one line via
+`GetStdHandle`/`WriteFile` and exits 42. See
+`compiler/native/WINDOWS-PE.md`. Still not proven: native Windows
+execution (owner host gate), backend Win64 codegen, `.reloc`/SEH/TLS,
+DLL export, debugger metadata. The Python prototype above remains
+reference only; the Nirmal writer supersedes it for the PE target.

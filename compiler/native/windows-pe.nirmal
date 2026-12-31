@@ -1,0 +1,481 @@
+// SPDX-License-Identifier: Apache-2.0
+// Windows x64 PE/COFF writer slice (NIR-CODE-06, depends on
+// NIR-CODE-03 target abstraction; see docs/CROSS-PLATFORM-TARGETS.md
+// and compiler/native/WINDOWS-PE.md).
+//
+// Pure Nirmal: a deterministic PE32+ image writer (console/GUI
+// subsystem, one KERNEL32.dll import descriptor with
+// GetStdHandle/WriteFile/ExitProcess, .text + .rdata, no RWX
+// section), a COFF object writer for the same console sample
+// (REL32 relocations against __imp_* externals, so a real Windows
+// linker can consume it), and a fail-closed structural validator
+// for the emitted image. The console sample follows the Win64 ABI:
+// RCX/RDX/R8/R9 arguments, 32-byte shadow space, fifth argument on
+// the stack at [rsp+0x20], 16-byte stack alignment at each call,
+// no red zone, imports only through the IAT (no raw syscalls).
+// It writes one line to stdout and exits with code 42.
+//
+// Honest limits of this slice: the code buffer is caller-emitted
+// bytes (the x86-64 backend does not target Win64 yet), there is
+// no .reloc section so DYNAMIC_BASE/ASLR is deliberately not set,
+// and there is no .pdata/.xdata SEH unwind, TLS directory, DLL
+// export directory, debug directory, or manifest. Native Windows
+// execution is the owner's host gate; nothing here claims it.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਵਿੰਡੋਜ਼ਪੀਈ;
+
+// Fixed layout. Headers fit one 512-byte file-alignment unit;
+// .text at RVA 0x1000, .rdata at RVA 0x2000, image base
+// 0x140000000, section alignment 0x1000, file alignment 0x200.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ code_bytes: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ code_length: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sample_built: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ image_bytes: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ image_length: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ image_kind: [ਪੂਰਨ੩੨; 1]; // 0 none, 1 PE, 2 COFF
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pe_rva_text: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pe_rva_rdata: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pe_raw_text: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pe_raw_rdata: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pe_code_size: [ਪੂਰਨ੩੨; 1];
+
+// .rdata layout (offsets): import descriptors 0..39 (one real,
+// one null), ILT 40..71, IAT 72..103, hint/name entries at
+// 104/120/132, DLL name at 146, message at 160 (37 bytes).
+ਜਨਤਕ ਕੰਮ text_rva() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 4096; }
+ਜਨਤਕ ਕੰਮ rdata_rva() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 8192; }
+ਜਨਤਕ ਕੰਮ iat_slot_rva(index: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ index < 0 || index > 2 { ਵਾਪਸ -1; }
+    ਵਾਪਸ 8192 + 72 + index * 8;
+}
+ਜਨਤਕ ਕੰਮ message_rva() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 8192 + 160; }
+ਜਨਤਕ ਕੰਮ message_length() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 37; }
+ਜਨਤਕ ਕੰਮ rdata_length() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 197; }
+
+ਜਨਤਕ ਕੰਮ reset() -> ਤਰਕ {
+    code_length[0] = 0;
+    sample_built[0] = 0;
+    image_length[0] = 0;
+    image_kind[0] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ code_count() -> ਪੂਰਨ੩੨ { ਵਾਪਸ code_length[0]; }
+ਜਨਤਕ ਕੰਮ code_byte(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 0 || at >= code_length[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ code_bytes[at];
+}
+// Append one code byte; returns its offset, or -1 on
+// out-of-range value / full buffer. Any manual emit clears the
+// console-sample flag, so write_coff can never pair sample
+// relocations with different code.
+ਜਨਤਕ ਕੰਮ emit_byte(value: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ value < 0 || value > 255 { ਵਾਪਸ -1; }
+    ਜੇ code_length[0] >= 4096 { ਵਾਪਸ -1; }
+    ਰੱਖ pos = code_length[0];
+    code_bytes[pos] = value;
+    code_length[0] = pos + 1;
+    sample_built[0] = 0;
+    ਵਾਪਸ pos;
+}
+ਕੰਮ emit2(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ emit_byte(a) >= 0 && emit_byte(b) >= 0;
+}
+ਕੰਮ emit_disp32(target_rva: ਪੂਰਨ੩੨, after_rva: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ disp = target_rva - after_rva;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4 {
+        ਰੱਖ octet = disp & 255;
+        ਜੇ emit_byte(octet) < 0 { ਵਾਪਸ ਝੂਠ; }
+        disp = disp >> 8;
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// call qword ptr [rip+disp32] through an IAT slot (FF 15).
+ਕੰਮ emit_call_iat(index: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ after = text_rva() + code_length[0] + 6;
+    ਜੇ !emit2(255, 21) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ emit_disp32(iat_slot_rva(index), after);
+}
+
+// Console sample, entry at code offset 0, 63 bytes. Frame 0x38:
+// shadow space [rsp..rsp+0x1f], WriteFile fifth argument
+// (overlapped = NULL) at [rsp+0x20], bytes-written DWORD at
+// [rsp+0x28]. Entry rsp is 8 mod 16 (loader return address), so
+// sub 0x38 leaves rsp 16-aligned at every call.
+//   sub rsp,0x38; mov ecx,-11; call GetStdHandle;
+//   mov rcx,rax; lea rdx,message; mov r8d,37;
+//   lea r9,[rsp+0x28]; mov qword [rsp+0x20],0; call WriteFile;
+//   mov ecx,42; call ExitProcess; int3
+ਜਨਤਕ ਕੰਮ build_console_sample() -> ਪੂਰਨ੩੨ {
+    ਜੇ !reset() { ਵਾਪਸ -1; }
+    ਜੇ !emit2(72, 131) || emit_byte(236) < 0 || emit_byte(56) < 0 {
+        ਵਾਪਸ -1;
+    }
+    ਜੇ emit_byte(185) < 0 || !emit2(245, 255) || !emit2(255, 255) {
+        ਵਾਪਸ -1;
+    }
+    ਜੇ !emit_call_iat(0) { ਵਾਪਸ -1; }
+    ਜੇ !emit2(72, 137) || emit_byte(193) < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ lea_after = text_rva() + code_length[0] + 7;
+    ਜੇ !emit2(72, 141) || emit_byte(21) < 0 { ਵਾਪਸ -1; }
+    ਜੇ !emit_disp32(message_rva(), lea_after) { ਵਾਪਸ -1; }
+    ਜੇ !emit2(65, 184) || emit_byte(37) < 0 { ਵਾਪਸ -1; }
+    ਜੇ !emit2(0, 0) || emit_byte(0) < 0 { ਵਾਪਸ -1; }
+    ਜੇ !emit2(76, 141) || !emit2(76, 36) || emit_byte(40) < 0 {
+        ਵਾਪਸ -1;
+    }
+    ਜੇ !emit2(72, 199) || !emit2(68, 36) || emit_byte(32) < 0 {
+        ਵਾਪਸ -1;
+    }
+    ਜੇ !emit2(0, 0) || !emit2(0, 0) { ਵਾਪਸ -1; }
+    ਜੇ !emit_call_iat(1) { ਵਾਪਸ -1; }
+    ਜੇ emit_byte(185) < 0 || emit_byte(42) < 0 { ਵਾਪਸ -1; }
+    ਜੇ !emit2(0, 0) || emit_byte(0) < 0 { ਵਾਪਸ -1; }
+    ਜੇ !emit_call_iat(2) { ਵਾਪਸ -1; }
+    ਜੇ emit_byte(204) < 0 { ਵਾਪਸ -1; }
+    sample_built[0] = 1;
+    ਵਾਪਸ code_length[0];
+}
+
+// ------------------------------------------------------------ image
+ਜਨਤਕ ਕੰਮ image_size() -> ਪੂਰਨ੩੨ { ਵਾਪਸ image_length[0]; }
+ਜਨਤਕ ਕੰਮ image_byte(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 0 || at >= image_length[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ image_bytes[at];
+}
+// Bounds-checked patch of the emitted image. Exists so the
+// validator's tamper rejection is testable, and for future
+// link-time fixups; returns false outside the image.
+ਜਨਤਕ ਕੰਮ image_poke(at: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ at < 0 || at >= image_length[0] { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ value < 0 || value > 255 { ਵਾਪਸ ਝੂਠ; }
+    image_bytes[at] = value;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ put8(at: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) { image_bytes[at] = value & 255; }
+ਕੰਮ put16(at: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) {
+    put8(at, value);
+    put8(at + 1, value >> 8);
+}
+ਕੰਮ put32(at: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨) {
+    put16(at, value);
+    put16(at + 2, value >> 16);
+}
+ਕੰਮ put_text(at: ਪੂਰਨ੩੨, text: ਲਿਖਤ) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(text) {
+        put8(at + i, ਬਾਈਟ(text, i));
+        i = i + 1;
+    }
+}
+ਕੰਮ align_up(value: ਪੂਰਨ੩੨, unit: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ((value + unit - 1) / unit) * unit;
+}
+ਕੰਮ zero_image(size: ਪੂਰਨ੩੨) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < size {
+        image_bytes[i] = 0;
+        i = i + 1;
+    }
+}
+// Shared .rdata payload at a file offset: import descriptors,
+// ILT, IAT, hint/name entries, DLL name, message. RVA fields
+// are written for the PE layout above.
+ਕੰਮ write_rdata(at: ਪੂਰਨ੩੨) {
+    ਰੱਖ base = rdata_rva();
+    put32(at, base + 40); // OriginalFirstThunk -> ILT
+    put32(at + 12, base + 146); // Name -> KERNEL32.dll
+    put32(at + 16, base + 72); // FirstThunk -> IAT
+    // ILT and IAT start identical: hint/name RVAs, then null.
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 3 {
+        ਬਦਲ name_at = 104;
+        ਜੇ slot == 1 { name_at = 120; }
+        ਜੇ slot == 2 { name_at = 132; }
+        put32(at + 40 + slot * 8, base + name_at);
+        put32(at + 72 + slot * 8, base + name_at);
+        slot = slot + 1;
+    }
+    put_text(at + 106, "GetStdHandle");
+    put_text(at + 122, "WriteFile");
+    put_text(at + 134, "ExitProcess");
+    put_text(at + 146, "KERNEL32.dll");
+    put_text(at + 160, "Sat Sri Akal from Nirmal Windows PE");
+    put8(at + 195, 13);
+    put8(at + 196, 10);
+}
+
+// PE32+ image. subsystem 3 = console, 2 = GUI; anything else
+// rejects. entry_offset must lie inside the code buffer.
+// Returns the image size, or -1 (image cleared) on rejection.
+// Timestamp and checksum are zero: rebuilds are byte-identical.
+ਜਨਤਕ ਕੰਮ write_pe(entry_offset: ਪੂਰਨ੩੨, subsystem: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    image_length[0] = 0;
+    image_kind[0] = 0;
+    ਜੇ code_length[0] <= 0 { ਵਾਪਸ -1; }
+    ਜੇ entry_offset < 0 || entry_offset >= code_length[0] { ਵਾਪਸ -1; }
+    ਜੇ subsystem != 2 && subsystem != 3 { ਵਾਪਸ -1; }
+    ਰੱਖ code_raw = align_up(code_length[0], 512);
+    ਰੱਖ rdata_raw = align_up(rdata_length(), 512);
+    ਰੱਖ raw_text = 512;
+    ਰੱਖ raw_rdata = raw_text + code_raw;
+    ਰੱਖ size = raw_rdata + rdata_raw;
+    ਜੇ size > 8192 { ਵਾਪਸ -1; }
+    zero_image(size);
+    // DOS header: MZ plus e_lfanew at 60. No DOS stub program.
+    put8(0, 77);
+    put8(1, 90);
+    put32(60, 128);
+    // PE signature and COFF header at 128.
+    put8(128, 80);
+    put8(129, 69);
+    put16(132, 34404); // Machine 0x8664 AMD64
+    put16(134, 2); // NumberOfSections
+    put16(148, 240); // SizeOfOptionalHeader
+    put16(150, 34); // EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE
+    // Optional header PE32+ at 152.
+    put16(152, 523); // Magic 0x20B
+    put32(156, code_raw); // SizeOfCode
+    put32(160, rdata_raw); // SizeOfInitializedData
+    put32(168, text_rva() + entry_offset); // AddressOfEntryPoint
+    put32(172, text_rva()); // BaseOfCode
+    put8(179, 64); // ImageBase 0x140000000, byte 3
+    put8(180, 1); // ImageBase byte 4
+    put32(184, 4096); // SectionAlignment
+    put32(188, 512); // FileAlignment
+    put16(192, 6); // MajorOperatingSystemVersion
+    put16(200, 6); // MajorSubsystemVersion
+    put32(208, 12288); // SizeOfImage: headers + .text + .rdata
+    put32(212, 512); // SizeOfHeaders
+    put16(220, subsystem);
+    // NX_COMPAT | TERMINAL_SERVER_AWARE. No DYNAMIC_BASE: there
+    // is no .reloc section yet, so no ASLR claim is made.
+    put16(222, 33024);
+    put32(224, 1048576); // SizeOfStackReserve
+    put32(232, 4096); // SizeOfStackCommit
+    put32(240, 1048576); // SizeOfHeapReserve
+    put32(248, 4096); // SizeOfHeapCommit
+    put32(260, 16); // NumberOfRvaAndSizes
+    // Data directories start at 264; import is index 1, IAT 12.
+    put32(272, rdata_rva());
+    put32(276, 40);
+    put32(360, iat_slot_rva(0));
+    put32(364, 32);
+    // Section headers at 392.
+    put_text(392, ".text");
+    put32(400, code_length[0]); // VirtualSize
+    put32(404, text_rva());
+    put32(408, code_raw);
+    put32(412, raw_text);
+    put32(428, 1610612768); // CODE | EXECUTE | READ (0x60000020)
+    put_text(432, ".rdata");
+    put32(440, rdata_length());
+    put32(444, rdata_rva());
+    put32(448, rdata_raw);
+    put32(452, raw_rdata);
+    put32(468, 1073741888); // INITIALIZED_DATA | READ (0x40000040)
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < code_length[0] {
+        put8(raw_text + i, code_bytes[i]);
+        i = i + 1;
+    }
+    write_rdata(raw_rdata);
+    pe_rva_text[0] = text_rva();
+    pe_rva_rdata[0] = rdata_rva();
+    pe_raw_text[0] = raw_text;
+    pe_raw_rdata[0] = raw_rdata;
+    pe_code_size[0] = code_length[0];
+    image_length[0] = size;
+    image_kind[0] = 1;
+    ਵਾਪਸ size;
+}
+
+// COFF object for the console sample only: .text with four
+// REL32 relocations (three __imp_* calls, one message lea),
+// .rdata holding the message, nine symbols, string table for
+// names over eight bytes. Stored disp32 addends are patched to
+// -4, the REL32 convention a Windows linker expects. Rejects
+// unless the current code buffer is exactly the sample.
+ਜਨਤਕ ਕੰਮ write_coff(entry_offset: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    image_length[0] = 0;
+    image_kind[0] = 0;
+    ਜੇ sample_built[0] != 1 { ਵਾਪਸ -1; }
+    ਜੇ entry_offset < 0 || entry_offset >= code_length[0] { ਵਾਪਸ -1; }
+    // Layout: header 20, sections 80, .text raw at 100 (63),
+    // relocations at 163 (4 x 10), .rdata raw at 203 (37),
+    // symbols at 240 (9 x 18), string table 85. Total 487.
+    ਰੱਖ size = 487;
+    zero_image(size);
+    put16(0, 34404); // Machine 0x8664
+    put16(2, 2); // NumberOfSections
+    put32(8, 240); // PointerToSymbolTable
+    put32(12, 9); // NumberOfSymbols
+    // .text section header at 20.
+    put_text(20, ".text");
+    put32(36, 63); // SizeOfRawData
+    put32(40, 100); // PointerToRawData
+    put32(44, 163); // PointerToRelocations
+    put16(52, 4); // NumberOfRelocations
+    put32(56, 1610612768);
+    // .rdata section header at 60.
+    put_text(60, ".rdata");
+    put32(76, 37);
+    put32(80, 203);
+    put32(96, 1073741888);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < code_length[0] {
+        put8(100 + i, code_bytes[i]);
+        i = i + 1;
+    }
+    // Patch the four disp32 fields to the -4 REL32 addend.
+    ਬਦਲ site = 0;
+    ਜਦਤੱਕ site < 4 {
+        ਬਦਲ at = 11;
+        ਜੇ site == 1 { at = 21; }
+        ਜੇ site == 2 { at = 47; }
+        ਜੇ site == 3 { at = 58; }
+        put32(100 + at, -4);
+        site = site + 1;
+    }
+    // Relocations at 163: address, symbol index, type REL32 (4).
+    // Symbol order below: 5 message, 6/7/8 __imp_* in call order.
+    put32(163, 11);
+    put32(167, 6);
+    put16(171, 4);
+    put32(173, 21);
+    put32(177, 5);
+    put16(181, 4);
+    put32(183, 47);
+    put32(187, 7);
+    put16(191, 4);
+    put32(193, 58);
+    put32(197, 8);
+    put16(201, 4);
+    put_text(203, "Sat Sri Akal from Nirmal Windows PE");
+    put8(238, 13);
+    put8(239, 10);
+    // Symbols at 240, 18 bytes each.
+    // 0: .text section symbol (static) + aux; 2: .rdata + aux.
+    put_text(240, ".text");
+    put16(252, 1); // SectionNumber
+    put8(256, 3); // StorageClass STATIC
+    put8(257, 1); // NumberOfAuxSymbols
+    put32(258, 63); // aux Length
+    put16(262, 4); // aux NumberOfRelocations
+    put16(270, 1); // aux Number (section index)
+    put_text(276, ".rdata");
+    put16(288, 2);
+    put8(292, 3);
+    put8(293, 1);
+    put32(294, 37);
+    put16(306, 2);
+    // 4: nirmal_entry, external function in .text.
+    put32(316, 4); // string-table offset of the name
+    put32(320, entry_offset);
+    put16(324, 1);
+    put16(326, 32); // Type: function
+    put8(328, 2); // StorageClass EXTERNAL
+    // 5: nirmal_message, external in .rdata.
+    put32(334, 17);
+    put16(342, 2);
+    put8(346, 2);
+    // 6/7/8: __imp_* undefined externals (section 0).
+    put32(352, 32);
+    put8(364, 2);
+    put32(370, 51);
+    put8(382, 2);
+    put32(388, 67);
+    put8(400, 2);
+    // String table at 402: total size then the long names.
+    put32(402, 85);
+    put_text(406, "nirmal_entry");
+    put_text(419, "nirmal_message");
+    put_text(434, "__imp_GetStdHandle");
+    put_text(453, "__imp_WriteFile");
+    put_text(469, "__imp_ExitProcess");
+    image_length[0] = size;
+    image_kind[0] = 2;
+    ਵਾਪਸ size;
+}
+
+// ---------------------------------------------------------- validator
+ਕੰਮ word_at(at: ਪੂਰਨ੩੨, width: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ value = 0;
+    ਬਦਲ i = width - 1;
+    ਜਦਤੱਕ i >= 0 {
+        value = value * 256 + image_bytes[at + i];
+        i = i - 1;
+    }
+    ਵਾਪਸ value;
+}
+ਕੰਮ text_at(at: ਪੂਰਨ੩੨, text: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(text) {
+        ਜੇ image_bytes[at + i] != ਬਾਈਟ(text, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Structural validation of the last write_pe image, re-parsed
+// from bytes (not from writer state, except the recorded raw
+// offsets used to locate .rdata). Codes: 0 ok, 1 no PE image,
+// 2 DOS/PE signature, 3 COFF header, 4 optional header,
+// 5 sections/entry, 6 import descriptor, 7 import names/IAT.
+ਜਨਤਕ ਕੰਮ validate_pe() -> ਪੂਰਨ੩੨ {
+    ਜੇ image_kind[0] != 1 || image_length[0] < 512 { ਵਾਪਸ 1; }
+    ਜੇ image_bytes[0] != 77 || image_bytes[1] != 90 { ਵਾਪਸ 2; }
+    ਜੇ word_at(60, 4) != 128 { ਵਾਪਸ 2; }
+    ਜੇ image_bytes[128] != 80 || image_bytes[129] != 69 { ਵਾਪਸ 2; }
+    ਜੇ word_at(130, 2) != 0 { ਵਾਪਸ 2; }
+    ਜੇ word_at(132, 2) != 34404 || word_at(134, 2) != 2 { ਵਾਪਸ 3; }
+    ਜੇ word_at(148, 2) != 240 { ਵਾਪਸ 3; }
+    ਜੇ word_at(152, 2) != 523 { ਵਾਪਸ 4; }
+    ਜੇ word_at(184, 4) != 4096 || word_at(188, 4) != 512 { ਵਾਪਸ 4; }
+    ਜੇ word_at(208, 4) != 12288 || word_at(212, 4) != 512 { ਵਾਪਸ 4; }
+    ਬਦਲ subsystem = word_at(220, 2);
+    ਜੇ subsystem != 2 && subsystem != 3 { ਵਾਪਸ 4; }
+    ਜੇ word_at(260, 4) != 16 { ਵਾਪਸ 4; }
+    ਜੇ !text_at(392, ".text") || !text_at(432, ".rdata") { ਵਾਪਸ 5; }
+    ਜੇ word_at(404, 4) != pe_rva_text[0] { ਵਾਪਸ 5; }
+    ਜੇ word_at(444, 4) != pe_rva_rdata[0] { ਵਾਪਸ 5; }
+    ਜੇ word_at(412, 4) != pe_raw_text[0] { ਵਾਪਸ 5; }
+    ਜੇ word_at(452, 4) != pe_raw_rdata[0] { ਵਾਪਸ 5; }
+    ਰੱਖ entry = word_at(168, 4);
+    ਜੇ entry < pe_rva_text[0] { ਵਾਪਸ 5; }
+    ਜੇ entry >= pe_rva_text[0] + pe_code_size[0] { ਵਾਪਸ 5; }
+    ਜੇ word_at(400, 4) != pe_code_size[0] { ਵਾਪਸ 5; }
+    // No writable+executable section: .text must not be writable,
+    // .rdata must not be executable.
+    ਜੇ (image_bytes[431] & 128) != 0 { ਵਾਪਸ 5; }
+    ਜੇ (image_bytes[471] & 32) != 0 { ਵਾਪਸ 5; }
+    ਰੱਖ rdata = pe_raw_rdata[0];
+    ਜੇ word_at(272, 4) != pe_rva_rdata[0] || word_at(276, 4) != 40 {
+        ਵਾਪਸ 6;
+    }
+    ਜੇ word_at(rdata, 4) != pe_rva_rdata[0] + 40 { ਵਾਪਸ 6; }
+    ਜੇ word_at(rdata + 12, 4) != pe_rva_rdata[0] + 146 { ਵਾਪਸ 6; }
+    ਜੇ word_at(rdata + 16, 4) != pe_rva_rdata[0] + 72 { ਵਾਪਸ 6; }
+    ਜੇ word_at(rdata + 20, 4) != 0 || word_at(rdata + 36, 4) != 0 {
+        ਵਾਪਸ 6;
+    }
+    ਜੇ !text_at(rdata + 146, "KERNEL32.dll") { ਵਾਪਸ 7; }
+    ਜੇ !text_at(rdata + 106, "GetStdHandle") { ਵਾਪਸ 7; }
+    ਜੇ !text_at(rdata + 122, "WriteFile") { ਵਾਪਸ 7; }
+    ਜੇ !text_at(rdata + 134, "ExitProcess") { ਵਾਪਸ 7; }
+    ਬਦਲ slot = 0;
+    ਜਦਤੱਕ slot < 3 {
+        ਰੱਖ ilt = word_at(rdata + 40 + slot * 8, 4);
+        ਰੱਖ iat = word_at(rdata + 72 + slot * 8, 4);
+        ਜੇ ilt != iat || ilt < pe_rva_rdata[0] { ਵਾਪਸ 7; }
+        ਜੇ word_at(rdata + 44 + slot * 8, 4) != 0 { ਵਾਪਸ 7; }
+        slot = slot + 1;
+    }
+    ਜੇ word_at(rdata + 64, 4) != 0 || word_at(rdata + 96, 4) != 0 {
+        ਵਾਪਸ 7;
+    }
+    ਜੇ word_at(360, 4) != iat_slot_rva(0) || word_at(364, 4) != 32 {
+        ਵਾਪਸ 7;
+    }
+    ਵਾਪਸ 0;
+}
