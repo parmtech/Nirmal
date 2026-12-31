@@ -3188,9 +3188,10 @@
         ਟੁਕੜਾ(next_rhs, 12, ਲੰਬਾਈ(name)) != name ||
         ਟੁਕੜਾ(next_rhs, 12 + ਲੰਬਾਈ(name),
               ਲੰਬਾਈ(next_rhs) - 12 - ਲੰਬਾਈ(name)) != ",0" { ਵਾਪਸ ਝੂਠ; }
-    // Deferred tests read the stack. An alias may only exist in a
-    // promoted register and inline token counts belong to the caller.
-    ਜੇ alias_reg[dividend_id] != 0 || inline_offset[0] != 0 { ਵਾਪਸ ਝੂਠ; }
+    // Deferred tests read the stack slot, or TEST the promoted
+    // register directly when the dividend is register-aliased.
+    // Inline token counts belong to the caller.
+    ਜੇ inline_offset[0] != 0 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
     pending_rem_slot[0] = result;
     pending_rem_dividend[0] = dividend_id;
@@ -3814,6 +3815,117 @@
         emit_wide_division(remainder, ਝੂਠ, both);
 }
 
+// Unsigned i32 division/remainder by a constant 1..2^30 without
+// DIV. Powers of two use shift/mask; other divisors use reciprocal
+// multiplication: with l = ceil(log2(d)) and M = ceil(2^(32+l)/d),
+// (n*M) >> (32+l) is exactly n/d for every u32 n (the rounding
+// excess is below 1/2^l, at most the 1/d granularity of the true
+// quotient). EAX holds the dividend on entry; the remainder is
+// n - quotient*d. Larger constants keep the DIV path.
+ਕੰਮ emit_unsigned_const_divisor(divisor: ਪੂਰਨ੬੪, remainder: ਤਰਕ,
+                                both: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ divisor == 1 {
+        ਜੇ both {
+            emit(53809, 2); // xor edx,edx: remainder
+            divmod_ensure_slot();
+            ਜੇ remainder {
+                store_eax_at(divmod_slot_offset[0]);
+                emit(53385, 2); // mov eax,edx
+            } ਨਹੀਂਤਾਂ { store_divmod_cache_edx(); }
+            divmod_filled[0] = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ ਜੇ remainder { emit(49201, 2); } // xor eax,eax
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ divisor & (divisor - 1) == 0 {
+        ਬਦਲ power = 0;
+        ਬਦਲ rest_power = divisor;
+        ਜਦਤੱਕ rest_power > 1 {
+            power = power + 1;
+            rest_power = rest_power >> 1;
+        }
+        ਜੇ both {
+            emit(49545, 2); // mov ecx,eax
+            emit(59841, 2); // shr ecx,power: quotient
+            emit(ਜਾਂਚਬਦਲੀ(power), 1);
+            emit(37, 1); // and eax,2^power-1: remainder
+            emit(ਜਾਂਚਬਦਲੀ((1 << power) - 1), 4);
+            divmod_ensure_slot();
+            ਜੇ remainder {
+                emit(51849, 2); // mov edx,ecx
+                store_divmod_cache_edx();
+            } ਨਹੀਂਤਾਂ {
+                store_eax_at(divmod_slot_offset[0]);
+                emit(51337, 2); // mov eax,ecx
+            }
+            divmod_filled[0] = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ ਜੇ remainder {
+            emit(37, 1); // and eax,2^power-1
+            emit(ਜਾਂਚਬਦਲੀ((1 << power) - 1), 4);
+        } ਨਹੀਂਤਾਂ {
+            emit(59585, 2); // shr eax,power
+            emit(ਜਾਂਚਬਦਲੀ(power), 1);
+        }
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਬਦਲ levels = 0;
+    ਬਦਲ rest = divisor - 1;
+    ਜਦਤੱਕ rest > 0 {
+        levels = levels + 1;
+        rest = rest >> 1;
+    }
+    ਰੱਖ one: ਪੂਰਨ੬੪ = 1;
+    ਰੱਖ magic = ((one << ਜਾਂਚਬਦਲੀ(32 + levels)) + divisor - 1) / divisor;
+    emit(80, 1); // push rax: dividend saved (r8/r9 are SSA regs)
+    emit(47432, 2); // movabs rcx,magic
+    emit(magic, 8);
+    emit(14808904, 3); // mul rcx: rdx:rax = n * magic
+    // quotient = (n * magic) >> (32 + levels), assembled from
+    // both halves: rdx << (32 - levels) | rax >> (32 + levels).
+    emit(14860616, 3); // shl rdx,32-levels
+    emit(ਜਾਂਚਬਦਲੀ(32 - levels), 1);
+    emit(15253832, 3); // shr rax,32
+    emit(32, 1);
+    ਜੇ levels > 0 {
+        emit(15253832, 3); // shr rax,levels
+        emit(ਜਾਂਚਬਦਲੀ(levels), 1);
+    }
+    emit(13633864, 3); // or rax,rdx: quotient in eax
+    emit(49801, 2); // mov edx,eax: quotient in edx
+    ਜੇ remainder || both {
+        emit(89, 1); // pop rcx: dividend
+        emit(82, 1); // push rdx: quotient saved
+        emit(53385, 2); // mov eax,edx: quotient
+        ਜੇ divisor <= 127 {
+            emit(49259, 2); // imul eax,eax,imm8
+            emit(divisor, 1);
+        } ਨਹੀਂਤਾਂ {
+            emit(49257, 2); // imul eax,eax,imm32
+            emit(divisor, 4);
+        }
+        emit(49449, 2); // sub ecx,eax: remainder in ecx
+        emit(90, 1); // pop rdx: quotient
+        ਜੇ both {
+            divmod_ensure_slot();
+            ਜੇ remainder {
+                emit(53385, 2); // mov eax,edx: quotient to cache
+                store_eax_at(divmod_slot_offset[0]);
+                emit(51337, 2); // mov eax,ecx: remainder
+            } ਨਹੀਂਤਾਂ {
+                emit(53385, 2); // mov eax,edx: quotient saved in eax
+                emit(51849, 2); // mov edx,ecx: remainder to cache
+                store_divmod_cache_edx();
+            }
+            divmod_filled[0] = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ {
+            emit(51337, 2); // mov eax,ecx: remainder
+        }
+        ਵਾਪਸ ਸੱਚ;
+    }
+    emit(89, 1); // pop rcx: discard saved dividend
+    emit(53385, 2); // mov eax,edx: quotient
+    ਵਾਪਸ ਸੱਚ;
+}
+
 // One sdiv/srem/udiv/urem instruction, i32 or i64. Serves the
 // complementary half from the divmod cache when the lookahead
 // proved this exact instruction follows its pair on unchanged
@@ -3850,6 +3962,11 @@
         ਜੇ wide {
             done = emit_integer_pair(rhs, 9, ਸੱਚ) &&
                 emit_wide_division(remainder, ਸੱਚ, both);
+        } ਨਹੀਂਤਾਂ ਜੇ operand_const(right, ਝੂਠ) &&
+            const_value[0] >= 1 && const_value[0] <= 1073741824 {
+            ਰੱਖ udivisor = const_value[0];
+            done = emit_integer(left, ਝੂਠ) &&
+                emit_unsigned_const_divisor(udivisor, remainder, both);
         } ਨਹੀਂਤਾਂ {
             done = emit_pair(rhs, 9) &&
                 emit_division(remainder, ਸੱਚ, both);
@@ -6700,6 +6817,22 @@
                     ਰੱਖ dividend = pending_rem_dividend[0];
                     ਰੱਖ mask = pending_rem_mask[0];
                     pending_rem_slot[0] = -1;
+                    ਜੇ alias_reg[dividend] > 0 {
+                        // TEST promoted-register,mask directly.
+                        ਰੱਖ areg = alias_reg[dividend] - 1;
+                        ਜੇ areg == 0 {
+                            ਜੇ wide { emit(72, 1); }
+                            emit(50167, 2); // test ebx,imm32
+                        } ਨਹੀਂਤਾਂ {
+                            ਬਦਲ rex: ਪੂਰਨ੬੪ = 65;
+                            ਜੇ wide { rex = rex + 8; }
+                            emit(rex, 1);
+                            emit(247, 1); // test r/m,imm32
+                            emit(196 + ਜਾਂਚਬਦਲੀ(areg - 1), 1);
+                        }
+                        emit(mask, 4);
+                        rem_fused = ਸੱਚ;
+                    } ਨਹੀਂਤਾਂ {
                     ਜੇ eax_cache_offset[0] != slot_offset[dividend] ||
                         eax_cache_wide[0] != wide {
                         ਜੇ !ssa_reg_load(slot_offset[dividend], wide) {
@@ -6710,6 +6843,7 @@
                     emit(169, 1); // test eax,imm32
                     emit(mask, 4);
                     rem_fused = ਸੱਚ;
+                    }
                 }
             }
             ਜੇ !rem_fused {
