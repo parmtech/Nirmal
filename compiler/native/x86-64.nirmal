@@ -205,6 +205,15 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ skip_store_temp: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storeback_next_at: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storeback_next_end: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storeback_proof_indent: [ਤਰਕ; 1];
+// Checked add/sub store-back armed by instruction_range lookahead:
+// the overflow branch, value extract and store back to the left
+// operand's promoted local all follow in the exact emitter shape,
+// so emit_checked_arithmetic can add straight into that register
+// and the later store is a no-op (skip_store_temp). -1 = disarmed.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ checked_sb_reg: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ checked_sb_left: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ checked_sb_extract: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_index_slot: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ guard_bound_value: [ਪੂਰਨ੬੪; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ branch_true_jump: [ਪੂਰਨ੩੨; 1];
@@ -365,6 +374,8 @@
 // const_fold_value carry the fold from emit_binary_pair to the
 // plain-binary caller that creates the literal slot.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ const_folded: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ const_fold_single: [ਤਰਕ; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ patch_jump_no_spill: [ਤਰਕ; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ const_fold_value: [ਪੂਰਨ੬੪; 1];
 // Deferred integer slot traffic (optimizer slice B). A scalar i32/i64
 // result whose value is still in EAX/RAX need not be stored to its
@@ -2500,7 +2511,7 @@
             ਬਦਲ sib: ਪੂਰਨ੬੪ = 9;
             ਜੇ value == 3 { sib = 73; }
             ਨਹੀਂਤਾਂ ਜੇ value == 5 { sib = 137; }
-            ਨਹੀਂਤਾਂ ਜੇ value == 9 { sib = 193; }
+            ਨਹੀਂਤਾਂ ਜੇ value == 9 { sib = 201; }
             emit(12, 1);
             emit(sib, 1);
             ਵਾਪਸ ਸੱਚ;
@@ -2587,11 +2598,18 @@
                     }
                     // Materialize in ECX like the wide path. A
                     // literal slot (kind 56) is not branch-safe in
-                    // the combined backend: the same SSA name can be
-                    // redefined with a different folded value on
-                    // another arm, and slot_offset is not part of
-                    // the branch snapshot, so the merged value was
-                    // wrong (emitter self-compile diverged).
+                    // general: the same SSA name can be redefined
+                    // with a different folded value on another arm,
+                    // and slot_offset is not part of the branch
+                    // snapshot, so the merged value was wrong
+                    // (emitter self-compile diverged). A proven
+                    // single-use result cannot be redefined or read
+                    // on another edge, so it may fold to a literal
+                    // slot with no code at all.
+                    ਜੇ const_fold_single[0] {
+                        const_folded[0] = ਸੱਚ;
+                        const_fold_value[0] = result;
+                    }
                 }
                 ਜੇ !const_folded[0] {
                     ਜੇ result == 0 {
@@ -2868,8 +2886,12 @@
 ਕੰਮ emit_patch_jump(condition: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     // An alias never crosses a structured edge: materialize every
     // live alias before the jump so both edges and the merge read
-    // the slot. The spill preserves EAX and the flags.
-    spill_all_aliases();
+    // the slot. The spill preserves EAX and the flags. A guard
+    // trap jump is the exception: the trap edge reads nothing and
+    // the fallthrough continues in the same block, so aliases stay
+    // live in their registers (a later rewrite still spills them).
+    ਜੇ patch_jump_no_spill[0] { patch_jump_no_spill[0] = ਝੂਠ; }
+    ਨਹੀਂਤਾਂ { spill_all_aliases(); }
     ਜੇ condition == 256 {
         emit(1142886246, 6); // 66 0f 1f 44 00 00: six-byte nop
         ਰੱਖ site = code_length[0] - 4;
@@ -3481,10 +3503,17 @@
             ਵਾਪਸ ਸੱਚ;
         }
         emit(49545, 2); // mov ecx,eax
-        emit(63937, 2); // sar ecx,31: sign mask
-        emit(31, 1);
-        emit(59841, 2); // shr ecx,32-k: bias
-        emit(ਜਾਂਚਬਦਲੀ(32 - power), 1);
+        ਜੇ power == 1 {
+            // Bias is 1 exactly for a negative dividend: the sign
+            // bit itself, no sign mask needed.
+            emit(59841, 2); // shr ecx,31: bias
+            emit(31, 1);
+        } ਨਹੀਂਤਾਂ {
+            emit(63937, 2); // sar ecx,31: sign mask
+            emit(31, 1);
+            emit(59841, 2); // shr ecx,32-k: bias
+            emit(ਜਾਂਚਬਦਲੀ(32 - power), 1);
+        }
         emit(51201, 2); // add eax,ecx: biased dividend
         ਜੇ remainder {
             emit(37, 1); // and eax,2^k-1
@@ -4105,6 +4134,44 @@
         ਬਾਈਟ(rhs, length - 1) != 41 { ਵਾਪਸ ਝੂਠ; }
     // The trailing parenthesis is not part of the second operand.
     ਰੱਖ operands = ਟੁਕੜਾ(rhs, 0, length - 1);
+    ਜੇ checked_sb_reg[0] >= 0 && !unsigned &&
+        (operation == "add" || operation == "sub") &&
+        fuse_armed[0] && result == fuse_id[0] {
+        // Store-back: the left operand is the promoted local's
+        // register and the value extract stores straight back to
+        // it after the overflow branch, so add/sub in place. The
+        // overflow flag stays live for the branch exactly as in
+        // the fused path below; the store becomes a no-op.
+        ਰੱਖ sb_reg = checked_sb_reg[0];
+        ਰੱਖ sb_left = checked_sb_left[0];
+        ਰੱਖ sb_extract = checked_sb_extract[0];
+        checked_sb_reg[0] = -1;
+        ਰੱਖ right = ਟੁਕੜਾ(operands, comma + 5,
+                           ਲੰਬਾਈ(operands) - comma - 5);
+        ਜੇ !emit_integer(right, wide) || !reserve_slot(result, kind) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        slots_used[0] = slots_used[0] + 1;
+        ਜੇ sb_left >= 0 { drop_alias(sb_left); }
+        spill_aliases_of_reg(sb_reg);
+        ਜੇ sb_reg == 0 {
+            ਜੇ wide { emit(72, 1); } // REX.W
+        } ਨਹੀਂਤਾਂ {
+            ਬਦਲ rex: ਪੂਰਨ੬੪ = 65; // REX.B
+            ਜੇ wide { rex = rex + 8; }
+            emit(rex, 1);
+        }
+        ਜੇ operation == "add" { emit(1, 1); } // add reg,eax
+        ਨਹੀਂਤਾਂ { emit(41, 1); } // sub reg,eax
+        ਬਦਲ rm: ਪੂਰਨ੬੪ = 195; // ebx
+        ਜੇ sb_reg > 0 { rm = 195 + ਜਾਂਚਬਦਲੀ(sb_reg); }
+        emit(rm, 1);
+        pending_cc[0] = 1; // cc4 0 (overflow) + 1
+        pending_slot[0] = result;
+        skip_store_temp[0] = sb_extract + 1;
+        ਵਾਪਸ ਸੱਚ;
+    }
+    checked_sb_reg[0] = -1;
     ਜੇ !emit_binary_pair(operands, start, 5, wide, operation,
             !unsigned || operation != "mul") ||
         !reserve_slot(result, kind) { ਵਾਪਸ ਝੂਠ; }
@@ -4774,7 +4841,6 @@
         ਰੱਖ guard_slot = guard_index_slot[0];
         ਰੱਖ guard_bound = guard_bound_value[0];
         guard_index_slot[0] = -1;
-        ਜੇ !emit_operand(index) { ਵਾਪਸ ਝੂਠ; }
         // The emitter indents a getelementptr whose index it proved
         // in range; a fused unsigned guard on the same index with a
         // bound covering this length proves it here instead. Either
@@ -4785,6 +4851,20 @@
             slot_id(index, 116) == guard_slot && length64 <= guard_bound {
             proven = ਸੱਚ;
         }
+        // A proven index held as a promoted-local alias can index
+        // the LEA directly: proof puts it in [0,length), so the
+        // zero-extended register is the exact element offset and
+        // no move through EAX is needed.
+        ਬਦਲ index_reg = -1;
+        ਬਦਲ index_id = -1;
+        ਜੇ proven && width != 16 && begins(index, "%t") {
+            index_id = slot_id(index, 116);
+            ਜੇ index_id >= 0 && slot_kind[index_id] == 3 &&
+                alias_reg[index_id] > 0 && !alias_wide[index_id] {
+                index_reg = alias_reg[index_id] - 1;
+            }
+        }
+        ਜੇ index_reg < 0 && !emit_operand(index) { ਵਾਪਸ ਝੂਠ; }
         ਜੇ !proven {
             emit(61, 1); // cmp eax,element-count
             emit(ਜਾਂਚਬਦਲੀ(storage_length[id]), 4);
@@ -4793,7 +4873,22 @@
         }
         emit(1412424, 3); // lea rdx,[rip+disp32]
         ਜੇ !emit_storage_displacement(storage_offset[id], ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
-        ਜੇ width == 16 {
+        ਜੇ index_reg >= 0 {
+            ਬਦਲ rex: ਪੂਰਨ੬੪ = 72; // REX.W
+            ਜੇ index_reg > 0 { rex = rex + 2; } // REX.X for R12-R15
+            emit(rex, 1);
+            emit(141, 1); // lea rax,[rdx+index*scale]
+            emit(4, 1);
+            ਬਦਲ scale: ਪੂਰਨ੬੪ = 0;
+            ਜੇ width == 4 { scale = 128; }
+            ਨਹੀਂਤਾਂ ਜੇ width == 8 { scale = 192; }
+            ਬਦਲ sib_index: ਪੂਰਨ੬੪ = 3; // RBX
+            ਜੇ index_reg > 0 {
+                sib_index = ਜਾਂਚਬਦਲੀ(index_reg + 3);
+            }
+            emit(scale + sib_index * 8 + 2, 1);
+            ਜੇ alias_single[index_id] { drop_alias(index_id); }
+        } ਨਹੀਂਤਾਂ ਜੇ width == 16 {
             emit(81838408, 4); // shl rax,4
             emit(13631816, 3); // add rax,rdx
         } ਨਹੀਂਤਾਂ ਜੇ width == 8 { emit(3255078216, 4); } // lea rax,[rdx+rax*8]
@@ -4827,6 +4922,25 @@
         ਨਹੀਂਤਾਂ ਜੇ element == 2 { kind = 29; fixed_kind = 30; }
         ਜੇ slot_kind[pointer] == 33 { kind = 33; }
         ਜੇ slot_kind[pointer] == fixed_kind { offset = slot_offset[pointer]; }
+        ਨਹੀਂਤਾਂ ਜੇ !store && !pending_compare_bare[0] &&
+            slot_kind[pointer] == kind &&
+            eax_pending_offset[0] >= 0 &&
+            eax_pending_offset[0] == slot_offset[pointer] &&
+            eax_pending_wide[0] {
+            // The gep result is still in RAX and this load is its
+            // consumer: load through RAX directly instead of
+            // moving the pointer to RDX first. A multi-use pointer
+            // is spilled to its slot before RAX is overwritten.
+            ਜੇ eax_pending_single[0] { eax_pending_offset[0] = -1; }
+            ਨਹੀਂਤਾਂ { spill_eax_pending(); }
+            ਜੇ element < 4 { emit(46607, 2); } // movzx eax,byte [rax]
+            ਨਹੀਂਤਾਂ {
+                ਜੇ element == 8 { emit(72, 1); }
+                emit(139, 1); // mov eax,[rax]
+            }
+            emit(0, 1); // [rax]
+            ਵਾਪਸ ਸੱਚ;
+        }
         ਨਹੀਂਤਾਂ ਜੇ !emit_storage_address(pointer, kind) { ਵਾਪਸ ਝੂਠ; }
     }
     ਜੇ element < 4 {
@@ -6279,12 +6393,93 @@
     }
 }
 
+// Arm checked add/sub store-back when the exact emitter shape
+// follows the overflow branch: the false label, the value extract,
+// and a store of that extract back to the promoted local the left
+// operand was loaded from. Anything else leaves it disarmed.
+ਕੰਮ arm_checked_storeback(ir: ਲਿਖਤ, rhs: ਲਿਖਤ, name: ਲਿਖਤ,
+                          branch: ਲਿਖਤ, branch_end: ਪੂਰਨ੩੨,
+                          from: ਪੂਰਨ੩੨, to: ਪੂਰਨ੩੨) {
+    checked_sb_reg[0] = -1;
+    ਬਦਲ wide = ਝੂਠ;
+    ਜੇ begins(rhs, "call { i64,i1 } @llvm.s") { wide = ਸੱਚ; }
+    ਨਹੀਂਤਾਂ ਜੇ !begins(rhs, "call { i32,i1 } @llvm.s") { ਵਾਪਸ; }
+    ਜੇ !text_contains(rhs, "add.with.overflow.") &&
+        !text_contains(rhs, "sub.with.overflow.") { ਵਾਪਸ; }
+    // False label of the overflow branch.
+    ਰੱਖ first_label = find_byte(branch, 0, 44);
+    ਰੱਖ second_label = find_byte(branch, first_label + 1, 44);
+    ਜੇ ਟੁਕੜਾ(branch, second_label, 7) != ",label " { ਵਾਪਸ; }
+    ਰੱਖ false_label = ਟੁਕੜਾ(branch, second_label + 7,
+                             ਲੰਬਾਈ(branch) - second_label - 7);
+    ਜੇ !begins(false_label, "%L") { ਵਾਪਸ; }
+    ਬਦਲ at = branch_end + 1;
+    ਜੇ at >= ਲੰਬਾਈ(ir) { ਵਾਪਸ; }
+    ਬਦਲ line_end = find_byte(ir, at, 10);
+    ਰੱਖ label_line = ਟੁਕੜਾ(ir, at, line_end - at);
+    ਜੇ ਲੰਬਾਈ(label_line) != ਲੰਬਾਈ(false_label) ||
+        ਟੁਕੜਾ(label_line, 0, ਲੰਬਾਈ(label_line) - 1) !=
+            ਟੁਕੜਾ(false_label, 1, ਲੰਬਾਈ(false_label) - 1) ||
+        ਬਾਈਟ(label_line, ਲੰਬਾਈ(label_line) - 1) != 58 { ਵਾਪਸ; }
+    at = line_end + 1;
+    ਜੇ at >= ਲੰਬਾਈ(ir) { ਵਾਪਸ; }
+    line_end = find_byte(ir, at, 10);
+    ਰੱਖ extract_line = ਟੁਕੜਾ(ir, at, line_end - at);
+    ਰੱਖ extract_equal = find_byte(extract_line, 0, 61);
+    ਜੇ extract_equal >= ਲੰਬਾਈ(extract_line) { ਵਾਪਸ; }
+    ਰੱਖ extract_name = ਟੁਕੜਾ(extract_line, 0, extract_equal);
+    ਜੇ ਲੰਬਾਈ(extract_line) < ਲੰਬਾਈ(name) + 3 ||
+        ਟੁਕੜਾ(extract_line, ਲੰਬਾਈ(extract_line) - 2, 2) != ",0" ||
+        ਟੁਕੜਾ(extract_line,
+              ਲੰਬਾਈ(extract_line) - ਲੰਬਾਈ(name) - 2,
+              ਲੰਬਾਈ(name)) != name ||
+        ਬਾਈਟ(extract_line,
+              ਲੰਬਾਈ(extract_line) - ਲੰਬਾਈ(name) - 3) != 32 ||
+        !begins(ਟੁਕੜਾ(extract_line, extract_equal + 1,
+                       ਲੰਬਾਈ(extract_line) - extract_equal - 1),
+                "extractvalue { i") { ਵਾਪਸ; }
+    ਜੇ count_name_uses(ir, extract_name, from, to, -1) != 2 { ਵਾਪਸ; }
+    at = line_end + 1;
+    ਜੇ at >= ਲੰਬਾਈ(ir) { ਵਾਪਸ; }
+    line_end = find_byte(ir, at, 10);
+    ਰੱਖ store_line = ਟੁਕੜਾ(ir, at, line_end - at);
+    ਬਦਲ store_prefix = "store i32 ";
+    ਜੇ wide { store_prefix = "store i64 "; }
+    ਜੇ !begins(store_line, store_prefix) { ਵਾਪਸ; }
+    ਰੱਖ store_rest = ਟੁਕੜਾ(store_line, ਲੰਬਾਈ(store_prefix),
+                            ਲੰਬਾਈ(store_line) - ਲੰਬਾਈ(store_prefix));
+    ਰੱਖ store_comma = find_byte(store_rest, 0, 44);
+    ਜੇ ਟੁਕੜਾ(store_rest, 0, store_comma) != extract_name ||
+        ਟੁਕੜਾ(store_rest, store_comma, 5) != ",ptr " { ਵਾਪਸ; }
+    ਰੱਖ local_name = ਟੁਕੜਾ(store_rest, store_comma + 5,
+                            ਲੰਬਾਈ(store_rest) - store_comma - 5);
+    ਰੱਖ local = slot_id(local_name, 118);
+    ਜੇ local < 0 || slot_register[local] < 0 { ਵਾਪਸ; }
+    // Left operand: the load temp aliasing that local's register.
+    ਬਦਲ operand_at = find_byte(rhs, 0, 40);
+    ਜੇ operand_at >= ਲੰਬਾਈ(rhs) { ਵਾਪਸ; }
+    operand_at = operand_at + 5;
+    ਰੱਖ operand_comma = find_byte(rhs, operand_at, 44);
+    ਰੱਖ left = ਟੁਕੜਾ(rhs, operand_at, operand_comma - operand_at);
+    ਜੇ !begins(left, "%t") { ਵਾਪਸ; }
+    ਰੱਖ left_id = slot_id(left, 116);
+    ਜੇ left_id < 0 || alias_reg[left_id] == 0 ||
+        alias_wide[left_id] != wide ||
+        load_source[left_id] != local ||
+        alias_reg[left_id] - 1 != slot_register[local] { ਵਾਪਸ; }
+    checked_sb_reg[0] = slot_register[local];
+    checked_sb_left[0] = left_id;
+    checked_sb_extract[0] = slot_id(extract_name, 116);
+    ਜੇ checked_sb_extract[0] < 0 { checked_sb_reg[0] = -1; }
+}
+
 ਕੰਮ instruction_range(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ at = start;
     ਜਦਤੱਕ at < end && ਬਾਈਟ(ir, at) == 32 { at = at + 1; }
     ਰੱਖ line = ਟੁਕੜਾ(ir, at, end - at);
     fuse_armed[0] = ਝੂਠ;
     divmod_armed[0] = ਝੂਠ;
+    checked_sb_reg[0] = -1;
     ਰੱਖ equal = find_byte(line, 0, 61);
     ਜੇ equal > 0 && end + 1 < ਲੰਬਾਈ(ir) {
         ਰੱਖ name = ਟੁਕੜਾ(line, 0, equal);
@@ -6324,6 +6519,10 @@
                         count_name_uses(ir, name, from, to, 49) == 1 &&
                         count_name_uses(ir, name, from, to, -1) ==
                             2 + count_name_uses(ir, name, from, to, 48);
+                    ਜੇ fusible {
+                        arm_checked_storeback(ir, rhs, name, branch,
+                                              branch_end, from, to);
+                    }
                 }
             }
         }
@@ -6344,6 +6543,7 @@
     ਰੱਖ done = instruction(ਟੁਕੜਾ(ir, start, end - start), ir);
     fuse_armed[0] = ਝੂਠ;
     divmod_armed[0] = ਝੂਠ;
+    checked_sb_reg[0] = -1;
     ਵਾਪਸ done;
 }
 
@@ -6541,9 +6741,10 @@
     ਜੇ comma >= ਲੰਬਾਈ(operands) { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ left = ਟੁਕੜਾ(operands, 0, comma);
     ਰੱਖ right = ਟੁਕੜਾ(operands, comma + 1, ਲੰਬਾਈ(operands) - comma - 1);
-    ਜੇ !operand_const(right, wide) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ const_right = operand_const(right, wide);
     ਰੱਖ value = const_value[0];
-    ਜੇ value < -2147483648 || value > 2147483647 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ const_right &&
+        (value < -2147483648 || value > 2147483647) { ਵਾਪਸ ਝੂਠ; }
     ਜੇ ਲੰਬਾਈ(left) < 3 || ਬਾਈਟ(left, 0) != 37 ||
         ਬਾਈਟ(left, 1) != 116 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ left_id = slot_id(left, 116);
@@ -6566,6 +6767,31 @@
                                ਲੰਬਾਈ(store_rest) - store_comma - 5), 118);
     ਜੇ local < 0 || slot_register[local] != reg { ਵਾਪਸ ਝੂਠ; }
     ਜੇ !reserve_slot(result, left_kind) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !const_right {
+        // Register right operand (total = total + cell): load it
+        // to EAX, then add/sub straight into the promoted register
+        // with the same nsw JO trap. The following store is a
+        // no-op, exactly as in the immediate form below.
+        ਜੇ !emit_integer(right, wide) { ਵਾਪਸ ਝੂਠ; }
+        drop_alias(left_id);
+        spill_aliases_of_reg(reg);
+        ਜੇ reg == 0 {
+            ਜੇ wide { emit(72, 1); } // REX.W
+        } ਨਹੀਂਤਾਂ {
+            ਬਦਲ rex: ਪੂਰਨ੬੪ = 65; // REX.B
+            ਜੇ wide { rex = rex + 8; }
+            emit(rex, 1);
+        }
+        ਜੇ operation == "add" { emit(1, 1); } // add reg,eax
+        ਨਹੀਂਤਾਂ { emit(41, 1); } // sub reg,eax
+        ਬਦਲ rm: ਪੂਰਨ੬੪ = 195; // ebx
+        ਜੇ reg > 0 { rm = 195 + ਜਾਂਚਬਦਲੀ(reg); }
+        emit(rm, 1);
+        ਜੇ signed_proof && !storeback_proof_indent[0] &&
+            !emit_trap_jump(32783) { ਵਾਪਸ ਝੂਠ; } // jo
+        skip_store_temp[0] = result + 1;
+        ਵਾਪਸ ਸੱਚ;
+    }
     // The register rewrite kills other aliases of it; spill them
     // first exactly as store_local would. This temp's own alias
     // is the value being updated, so drop it without a spill.
@@ -6591,7 +6817,8 @@
         emit(192 + digit * 8 + rm, 1);
         emit(value, 4);
     }
-    ਜੇ signed_proof && !emit_trap_jump(32783) { ਵਾਪਸ ਝੂਠ; } // jo
+    ਜੇ signed_proof && !storeback_proof_indent[0] &&
+        !emit_trap_jump(32783) { ਵਾਪਸ ਝੂਠ; } // jo
     skip_store_temp[0] = result + 1;
     ਵਾਪਸ ਸੱਚ;
 }
@@ -7191,14 +7418,21 @@
         ਰੱਖ wide = ਟੁਕੜਾ(rhs, type_at, 5) == " i64 ";
         storeback_next_at[0] = next_at;
         storeback_next_end[0] = next_end;
+        storeback_proof_indent[0] = proof_indent;
         ਜੇ opcode >= 0 && (wide || ਟੁਕੜਾ(rhs, type_at, 5) == " i32 ") &&
             try_storeback_add(name, rhs, ir, result) {
             ਵਾਪਸ ਸੱਚ;
         }
+        const_fold_single[0] = ਝੂਠ;
+        ਜੇ !wide && !signed_proof && temp_single_use(name) {
+            const_fold_single[0] = ਸੱਚ;
+        }
         ਜੇ opcode < 0 || (!wide && ਟੁਕੜਾ(rhs, type_at, 5) != " i32 ") ||
             !emit_binary_pair(rhs, type_at + 5, 1, wide, operation, !signed_proof) {
+            const_fold_single[0] = ਝੂਠ;
             ਵਾਪਸ ਝੂਠ;
         }
+        const_fold_single[0] = ਝੂਠ;
         ਜੇ const_folded[0] && !wide {
             ਵਾਪਸ literal_slot(result, 56,
                                ਜਾਂਚਬਦਲੀ(const_fold_value[0]));
@@ -7208,8 +7442,12 @@
             ਜੇ wide { emit(72, 1); }
             emit_binary_opcode(opcode);
         }
-        // Keep the language overflow trap even for a proven loop increment.
-        ਜੇ signed_proof && !emit_trap_jump(32783) { ਵਾਪਸ ਝੂਠ; } // jo rel32
+        // A proof-indented nsw instruction is one whose overflow
+        // trap the emitter proved unreachable (the same proof that
+        // skips the duplicate bounds trap on a getelementptr), so
+        // no JO is emitted for it. Unproven nsw keeps its trap.
+        ਜੇ signed_proof && !proof_indent &&
+            !emit_trap_jump(32783) { ਵਾਪਸ ਝੂਠ; } // jo rel32
         ਜੇ wide { emit(72, 1); }
         emit(51337, 2); // mov eax,ecx
     }
@@ -8245,10 +8483,14 @@
         ਜੇ has_trap_label[0] && (yes != trap_label[0] || no == trap_label[0]) {
             ਵਾਪਸ ਝੂਠ;
         }
+        patch_jump_no_spill[0] = ਸੱਚ;
         ਜੇ branch_true_jump[0] == 256 {
             emit_patch_jump(256); // guard never traps
         } ਨਹੀਂਤਾਂ {
-            ਜੇ guard_count[0] >= 1024 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ guard_count[0] >= 1024 {
+                patch_jump_no_spill[0] = ਝੂਠ;
+                ਵਾਪਸ ਝੂਠ;
+            }
             guard_sites[guard_count[0]] =
                 emit_patch_jump(branch_true_jump[0]);
             guard_count[0] = guard_count[0] + 1;
@@ -8442,6 +8684,20 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
+// Pad before a loop header so the hot loop body starts at a
+// stable fetch alignment regardless of how much code precedes it:
+// 16 bytes for an outer loop, 32 for an inner loop (the hot one).
+// Executed once on entry; the back edge jumps straight to the
+// aligned header. Measured A/B on the six fixtures: inner-32 plus
+// outer-16 beat both-16, both-32 and inner-64 (array regressed
+// under the wider alignments).
+ਕੰਮ emit_loop_align() {
+    ਜਦਤੱਕ code_length[0] & 15 != 0 { emit(144, 1); } // nop
+}
+ਕੰਮ emit_inner_loop_align() {
+    ਜਦਤੱਕ code_length[0] & 31 != 0 { emit(144, 1); } // nop
+}
+
 ਕੰਮ emit_loop_edge(target: ਪੂਰਨ੩੨, following: ਪੂਰਨ੩੨) -> ਤਰਕ {
     eax_cache_offset[0] = -1;
     ਜੇ target < 0 || (has_trap_label[0] && target == trap_label[0]) {
@@ -8461,6 +8717,7 @@
         loop_xmm_wide[0] = xmm_cache_wide[0];
         used_label[target] = ਸੱਚ;
         loop_header_label[0] = target;
+        emit_loop_align();
         loop_header_offset[0] = code_length[0];
         loop_state[0] = 1;
         ਵਾਪਸ ਸੱਚ;
@@ -8513,6 +8770,10 @@
     divmod_armed[0] = ਝੂਠ;
     divmod_clear_cache();
     divmod_slot_offset[0] = -1;
+    checked_sb_reg[0] = -1;
+    const_fold_single[0] = ਝੂਠ;
+    patch_jump_no_spill[0] = ਝੂਠ;
+    storeback_proof_indent[0] = ਝੂਠ;
     ਬਦਲ source_at = 0;
     ਜਦਤੱਕ source_at < 18432 {
         load_source[source_at] = -1;
@@ -9382,11 +9643,11 @@
     ਜੇ branch_true_jump[0] == 233 || branch_true_jump[0] == 256 {
         ਵਾਪਸ -1;
     }
+    emit(65, 1); // REX.B
     emit(15, 1);
-    emit(ਜਾਂਚਬਦਲੀ(branch_true_jump[0] + 16), 1); // setcc al
+    emit(ਜਾਂਚਬਦਲੀ(branch_true_jump[0] + 16), 1); // setcc r8b
     emit(192, 1);
-    emit(12629519, 3); // movzx eax,al
-    emit(12618049, 3); // mov r8d,eax
+    emit(3233156933, 4); // movzx r8d,r8b
     ਜੇ !emit_ifc_arm(ir, rhs_at, otherwise, 0) { ਵਾਪਸ -1; }
     ਜੇ ifc_wide[0] { emit(12683593, 3); } // mov r9,rax
     ਨਹੀਂਤਾਂ { emit(12683585, 3); } // mov r9d,eax
@@ -9400,16 +9661,13 @@
         ਜੇ id < 0 || slot_kind[id] != 4 { ਵਾਪਸ -1; }
         load_ecx_at(slot_offset[id]);
         ਜੇ ifc_guard_true[guard] {
-            emit(12656964, 3); // and ecx,r8d
-            emit(51589, 2); // test ecx,ecx
+            emit(12682564, 3); // test ecx,r8d
             ਜੇ !emit_trap_jump(34063) { ਵਾਪਸ -1; } // jne trap
         } ਨਹੀਂਤਾਂ {
-            // Guard and condition are both 0/1: guard - condition
-            // is 1 exactly when the guard fires on the false arm.
-            emit(12659012, 3); // sub ecx,r8d
-            emit(63875, 2); // cmp ecx,imm8
-            emit(1, 1);
-            ਜੇ !emit_trap_jump(33807) { ਵਾਪਸ -1; } // je trap
+            // Guard and condition are both 0/1: the guard fires
+            // on the false arm exactly when condition < guard.
+            emit(13121857, 3); // cmp r8d,ecx
+            ਜੇ !emit_trap_jump(33295) { ਵਾਪਸ -1; } // jb trap
         }
         guard = guard + 1;
     }
@@ -9623,6 +9881,7 @@
     ਰੱਖ outer_loop_wide = loop_xmm_wide[0];
     loop_xmm_offset[0] = xmm_cache_offset[0];
     loop_xmm_wide[0] = xmm_cache_wide[0];
+    emit_inner_loop_align();
     ਰੱਖ header_code = code_length[0];
     ਬਦਲ at = start;
     ਬਦਲ block = header;

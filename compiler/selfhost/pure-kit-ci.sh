@@ -1,6 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
-# Pure-kit CI gate: seed -> gen1 -> gen2 byte-identical bootstrap,
+# Pure-kit CI gate: seed -> generations -> byte-identical fixed
+# point bootstrap (gen1 = gen2, or later after a codegen change),
 # 58/58 library tests, seed-vs-rebuilt differential. Fail closed.
 # Gate definition: pure-kit-gate-manifest.txt, validated in
 # Nirmal by pure_kit_gate.nirmal; this script cross-checks the
@@ -84,10 +85,14 @@ for tool in nirmal-self nirmal-emitter nirmal-native nirmal-link; do
     sha256sum "$seed/$tool"
 done | tee "$out/seed.sha256"
 
-# 1. Bootstrap: gen1 (from seed) and gen2 (from gen1) byte-identical,
+# 1. Bootstrap: iterate generations from the seed to a byte-
+#    identical fixed point (gen1 = gen2 normally; gen3 = gen4
+#    after a backend codegen change, no seed republish needed),
 #    no PT_INTERP, hello exits 42. verify-pure-rebuild.sh is itself
 #    fail-closed and poisons clang/cc/gcc/cargo/rustc/ld internally.
-echo "== bootstrap gen1 = gen2 byte-identical =="
+#    The output directory keeps the historical name gen2; it holds
+#    the fixed-point kit every later step runs.
+echo "== bootstrap fixed point byte-identical =="
 env -i PATH="$clean_path" /bin/sh \
     compiler/selfhost/verify-pure-rebuild.sh "$seed" "$out/gen2" \
     2>&1 | tee "$out/bootstrap.log"
