@@ -14,7 +14,7 @@
 // (ਝੂਠ) instead of reading past the buffer. kernel/utf8.h
 // stays until its C callers (kernel/app_io.c, kernel/files.c)
 // are converted; deletion gate not met. Spellings PROPOSED.
-ਮੋਡੀਊਲ ਅੱਖਰਜਾਂਚ;
+ਮੋਡੀਊਲ ਕਰਨਲਅੱਖਰਜਾਂਚ;
 
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਾਈਟ: [ਪੂਰਨ੩੨; 1024];
 

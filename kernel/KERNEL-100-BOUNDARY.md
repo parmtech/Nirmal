@@ -19,13 +19,13 @@ bytes), `.c` 31 / 173,272, `.h` 17 / 25,770, `.s` 12 /
 53,524, `.sh` 8 / 47,702, `.py` 4 / 25,604, `.ld` 3 /
 2,077. Foreign kernel code = 75 files.
 
-This slice adds 6 Nirmal files / 32,316 B
+This slice adds 6 Nirmal files / 32,532 B
 (`acpi.nirmal`, `acpi_test.nirmal`, `mmio.nirmal`,
 `mmio_test.nirmal`, `utf8.nirmal`, `utf8_test.nirmal`).
-After: kernel code 118 files / 579,534 B, Nirmal 43 files
-/ 251,585 B = 43.41%. Whole-repo code (plan denominator
+After: kernel code 118 files / 579,750 B, Nirmal 43 files
+/ 251,801 B = 43.43%. Whole-repo code (plan denominator
 4,954,090 B, Nirmal 4,087,437 B = 82.51%) becomes
-4,986,406 B, Nirmal 4,119,753 B = 82.62%, 365 `.nirmal`
+4,986,622 B, Nirmal 4,119,969 B = 82.62%, 365 `.nirmal`
 files. Foreign files deleted: 0. Test count rises, never
 falls: pure-kit gate extra tests 21 -> 24.
 
@@ -37,7 +37,7 @@ fixed buffer, with golden tests (exit 42) registered in
 the pure-kit gate manifest.
 
 - `kernel/utf8.h` -> `kernel/utf8.nirmal`
-  (`ਅੱਖਰਜਾਂਚ::ਜਾਂਚੋ`). Boundary: C takes a caller pointer
+  (`ਕਰਨਲਅੱਖਰਜਾਂਚ::ਜਾਂਚੋ`). Boundary: C takes a caller pointer
   of any length; Nirmal module is one 1024-byte instance,
   longer input fails closed. Callers still C:
   `kernel/app_io.c`, `kernel/files.c`.
