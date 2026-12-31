@@ -18,6 +18,7 @@ on:
       - 'compiler/tests/pure_kit_test.nirmal'
       - 'compiler/tests/emitter_locals_case.nirmal'
       - 'compiler/tests/emitter_depth_case.nirmal'
+      - 'compiler/tests/emitter_fuzz_cases.nirmal'
       - 'kernel/**'
       - 'mobile/**'
       - 'samples/**'
@@ -32,6 +33,7 @@ on:
       - 'tools/dx/**'
       - 'compiler/tests/emitter_locals_case.nirmal'
       - 'compiler/tests/emitter_depth_case.nirmal'
+      - 'compiler/tests/emitter_fuzz_cases.nirmal'
       - 'kernel/**'
       - 'mobile/**'
       - 'samples/**'
@@ -345,6 +347,50 @@ jobs:
               fi
             done
           done
+      - name: Fuzz compiler diagnostics and formatter stability
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          work=$(mktemp -d "$RUNNER_TEMP/emitter-fuzz.XXXXXXXX")
+          "$N" build compiler/tests/emitter_fuzz_cases.nirmal --single-core -o "$work/generate"
+          "$work/generate" > "$work/corpus"
+          case_number=0
+          run() {
+            rc=0
+            timeout 15 "$N" "$@" > "$work/stdout" 2> "$work/stderr" || rc=$?
+            if grep -Fq 'exited unexpectedly' "$work/stderr"; then
+              cat "$work/stderr"
+              exit 1
+            fi
+          }
+          while IFS=: read -r expectation hex; do
+            case_number=$((case_number + 1))
+            trap 'echo "Fuzz case $case_number ($expectation) failed"' ERR
+            printf '%s' "$hex" | xxd -r -p > "$work/case.nirmal"
+            for action in check emit-ir; do
+              run "$action" "$work/case.nirmal"
+              case "$expectation" in
+                accept) test "$rc" = 0 ;;
+                reject) test "$rc" = 1 ;;
+                mutated) [[ "$rc" == 0 || "$rc" == 1 ]] ;;
+                *) exit 1 ;;
+              esac
+              if test "$rc" = 1; then grep -Fq 'ਗ਼ਲਤੀ' "$work/stderr"; fi
+            done
+            run fmt "$work/case.nirmal"
+            if test "$rc" = 3; then continue; fi
+            test "$rc" = 0
+            mv "$work/stdout" "$work/formatted.nirmal"
+            run fmt "$work/formatted.nirmal"
+            test "$rc" = 0
+            cmp "$work/formatted.nirmal" "$work/stdout"
+            expected=0
+            cmp -s "$work/case.nirmal" "$work/formatted.nirmal" || expected=1
+            run fmt --check "$work/case.nirmal"
+            test "$rc" = "$expected"
+          done < "$work/corpus"
+          test "$case_number" = 271
+          echo "PASS $case_number generated parser and formatter cases"
       - name: Verify diagnostics against the frozen 82-case reference
         run: |
           set -euo pipefail

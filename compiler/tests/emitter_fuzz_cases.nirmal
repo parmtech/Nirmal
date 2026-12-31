@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: Apache-2.0
+// The CI runner decodes each hex line into a source file. Hex preserves
+// invalid UTF-8 and NULs even though the producer has text-only stdout.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fuzz_seed: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ random_below(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    fuzz_seed[0] = (fuzz_seed[0] * 25173 + 13849) % 65536;
+    ਵਾਪਸ (fuzz_seed[0] / 3) % n;
+}
+
+ਕੰਮ hex_byte(value: ਪੂਰਨ੩੨) {
+    ਰੱਖ digits = "0123456789abcdef";
+    ਲਿਖੋ(ਟੁਕੜਾ(digits, value / 16, 1));
+    ਲਿਖੋ(ਟੁਕੜਾ(digits, value % 16, 1));
+}
+
+ਕੰਮ hex_range(source: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨) {
+    ਬਦਲ i = start;
+    ਜਦਤੱਕ i < end {
+        hex_byte(ਬਾਈਟ(source, i));
+        i = i + 1;
+    }
+}
+
+ਕੰਮ emit_case(expectation: ਲਿਖਤ, source: ਲਿਖਤ) {
+    ਲਿਖੋ(expectation);
+    ਲਿਖੋ(":");
+    hex_range(source, 0, ਲੰਬਾਈ(source));
+    ਲਿਖੋ("\n");
+}
+
+ਕੰਮ base_source(i: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ i == 0 { ਵਾਪਸ "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n"; }
+    ਜੇ i == 1 { ਵਾਪਸ "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x = 40; ਵਾਪਸ x + 2; }\n"; }
+    ਜੇ i == 2 { ਵਾਪਸ "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਜੇ ਸੱਚ { ਵਾਪਸ 42; } ਨਹੀਂਤਾਂ { ਵਾਪਸ 1; } }\n"; }
+    ਵਾਪਸ "ਕੰਮ f(x: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ x; }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ f(42); }\n";
+}
+
+ਕੰਮ emit_mutation() {
+    ਰੱਖ source = base_source(random_below(4));
+    ਰੱਖ length = ਲੰਬਾਈ(source);
+    ਰੱਖ offset = random_below(length);
+    ਰੱਖ variant = random_below(4);
+    ਲਿਖੋ("mutated:");
+    ਜੇ variant == 0 {
+        hex_range(source, 0, offset);
+    } ਨਹੀਂਤਾਂ ਜੇ variant == 1 {
+        hex_range(source, 0, offset);
+        hex_byte(random_below(256));
+        hex_range(source, offset + 1, length);
+    } ਨਹੀਂਤਾਂ ਜੇ variant == 2 {
+        ਰੱਖ insert = "ਰੱਖ x = ) { /*";
+        hex_range(source, 0, offset);
+        hex_range(insert, 0, ਲੰਬਾਈ(insert));
+        hex_range(source, offset, length);
+    } ਨਹੀਂਤਾਂ {
+        ਰੱਖ repetitions = 1 + random_below(8);
+        hex_range(source, 0, length);
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < repetitions {
+            hex_range(source, offset, length);
+            i = i + 1;
+        }
+    }
+    ਲਿਖੋ("\n");
+}
+
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    emit_case("accept", base_source(0));
+    emit_case("accept", base_source(1));
+    emit_case("accept", base_source(2));
+    emit_case("accept", base_source(3));
+    emit_case("reject", "");
+    emit_case("reject", "  \n\t\n");
+    ਲਿਖੋ("reject:000000\nreject:fffefd616263\nreject:e0\n");
+    emit_case("reject", "}}}}\n");
+    emit_case("reject", "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ");
+    emit_case("reject", "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ s = \"abc; }\n");
+    emit_case("reject", "/* never ends\nਕੰਮ ਮੁੱਖ() {}\n");
+    emit_case("reject", "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 99999999999999999999999999; }");
+    emit_case("reject", "ਬਦਲ a: [ਪੂਰਨ੩੨; -1];\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }");
+
+    fuzz_seed[0] = 1337;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 256 {
+        emit_mutation();
+        i = i + 1;
+    }
+    ਵਾਪਸ 0;
+}
