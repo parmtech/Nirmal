@@ -1,0 +1,290 @@
+// SPDX-License-Identifier: Apache-2.0
+// QEMU enforcement payload (NIR-OS-02 + NIR-OS-06): the
+// checked Nirmal policy (kernel/page_enforce.nirmal) is
+// installed by kernel/qemu_enforce.s into two real CR3 roots
+// whose private virtual page maps different frames, and the
+// checked journal (kernel/block_persist.nirmal) is moved
+// sector-by-sector to a disposable QEMU IDE image across six
+// boots (commit, interrupted write, recovery, corruption,
+// fallback, final). Ring 3 must fault exactly where policy
+// says: kernel page write, read-only write, NX execute,
+// guard read, and private read after revoke. This is QEMU
+// evidence on a disposable image, not physical-device
+// evidence. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕਿਊਮੂਜਬਰ;
+ਵਰਤ ਪੰਨਾਜਬਰ;
+ਵਰਤ ਪੰਨਾਸਾਰਣੀ;
+ਵਰਤ ਬਲਾਕਜਰਨਲ;
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਪੰਨਾਜਬਰ::ਜਬਰਸਾਫ਼();
+    ਵਾਪਸ 0;
+}
+
+// Marker bytes, exactly as kernel/boot.nirmal.
+ਜਨਤਕ ਕੰਮ ਸੁਨੇਹਾ(ਥਾਂ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ s = "ENFORCE_OK\n";
+    ਜੇ ਥਾਂ < 0 || ਥਾਂ >= ਲੰਬਾਈ(s) { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਬਾਈਟ(s, ਥਾਂ);
+}
+
+// GDT/IDT descriptor words, encoded here (the lib builders
+// collide on unqualified names in driver-library expansion).
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਬਰਜੀਡੀਟੀ: [ਪੂਰਨ੬੪; 7];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਜਬਰਆਈਡੀਟੀ: [ਪੂਰਨ੬੪; 4];
+
+ਜਨਤਕ ਕੰਮ ਜੀਡੀਟੀਬਣਾਓ(tss: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ tss <= 0 { ਵਾਪਸ 21; }
+    ਜਬਰਜੀਡੀਟੀ[0] = 0;
+    ਜਬਰਜੀਡੀਟੀ[1] = 49428545226735615;
+    ਜਬਰਜੀਡੀਟੀ[2] = 58426948388454399;
+    ਜਬਰਜੀਡੀਟੀ[3] = 49532998831374335;
+    ਜਬਰਜੀਡੀਟੀ[4] = 58531401993093119;
+    // TSS descriptor: limit 103, type 9 (available TSS),
+    // present, DPL 0; base split across both words.
+    ਜਬਰਜੀਡੀਟੀ[5] = 103 | ((tss & 16777215) << 16)
+        | (137 << 40) | (((tss >> 24) & 255) << 56);
+    ਜਬਰਜੀਡੀਟੀ[6] = tss >> 32;
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ ਦਰਵਾਜ਼ਾ(handler: ਪੂਰਨ੬੪, attr: ਪੂਰਨ੬੪, idx: ਪੂਰਨ੩੨) {
+    ਜਬਰਆਈਡੀਟੀ[idx] = (handler & 65535) | (8 << 16)
+        | (attr << 32) | (((handler >> 16) & 65535) << 48);
+    ਜਬਰਆਈਡੀਟੀ[idx + 1] = handler >> 32;
+}
+
+ਜਨਤਕ ਕੰਮ ਆਈਡੀਟੀਬਣਾਓ(syscall_handler: ਪੂਰਨ੬੪,
+        pf_handler: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ syscall_handler <= 0 || pf_handler <= 0 { ਵਾਪਸ 31; }
+    // Vector 128 trap gate DPL 3 (attr 0xef00), vector 14
+    // interrupt gate DPL 0 (attr 0x8e00).
+    ਦਰਵਾਜ਼ਾ(pf_handler, 36352, 0);
+    ਦਰਵਾਜ਼ਾ(syscall_handler, 61184, 2);
+    ਵਾਪਸ 0;
+}
+
+// Build one address space: identity map of the first 2 MiB
+// (kernel code RX, kernel data RW NX, low pages RW NX) with
+// user code RX, user stack RW NX, rodata R NX, the private
+// VA page RW NX onto this pid's private frame, and the guard
+// page unmapped. Policy slots are recorded first; any policy
+// refusal aborts the build before CR3 is touched.
+// Build parameters arrive through setters: the native
+// backend rejects wide signatures in driver-library mode.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਣਾਓਪੰਨੇ: [ਪੂਰਨ੩੨; 7];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਣਾਓਸਾਰਣੀ: [ਪੂਰਨ੬੪; 3];
+
+ਜਨਤਕ ਕੰਮ ਪੰਨੇਲਗਾਓ(data_page: ਪੂਰਨ੩੨, user_code: ਪੂਰਨ੩੨,
+        user_stack: ਪੂਰਨ੩੨, ro_page: ਪੂਰਨ੩੨) {
+    ਬਣਾਓਪੰਨੇ[0] = data_page;
+    ਬਣਾਓਪੰਨੇ[1] = user_code;
+    ਬਣਾਓਪੰਨੇ[2] = user_stack;
+    ਬਣਾਓਪੰਨੇ[3] = ro_page;
+}
+ਜਨਤਕ ਕੰਮ ਨਿੱਜੀਲਗਾਓ(priv_va: ਪੂਰਨ੩੨, priv_frame: ਪੂਰਨ੩੨,
+        guard: ਪੂਰਨ੩੨) {
+    ਬਣਾਓਪੰਨੇ[4] = priv_va;
+    ਬਣਾਓਪੰਨੇ[5] = priv_frame;
+    ਬਣਾਓਪੰਨੇ[6] = guard;
+}
+ਜਨਤਕ ਕੰਮ ਸਾਰਣੀਲਗਾਓ(pdpt: ਪੂਰਨ੬੪, pd: ਪੂਰਨ੬੪, pt: ਪੂਰਨ੬੪) {
+    ਬਣਾਓਸਾਰਣੀ[0] = pdpt;
+    ਬਣਾਓਸਾਰਣੀ[1] = pd;
+    ਬਣਾਓਸਾਰਣੀ[2] = pt;
+}
+
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਬਣਾਓ(pid: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ pdpt = ਬਣਾਓਸਾਰਣੀ[0];
+    ਰੱਖ pd = ਬਣਾਓਸਾਰਣੀ[1];
+    ਰੱਖ pt = ਬਣਾਓਸਾਰਣੀ[2];
+    ਰੱਖ data_page = ਬਣਾਓਪੰਨੇ[0];
+    ਰੱਖ user_code = ਬਣਾਓਪੰਨੇ[1];
+    ਰੱਖ user_stack = ਬਣਾਓਪੰਨੇ[2];
+    ਰੱਖ ro_page = ਬਣਾਓਪੰਨੇ[3];
+    ਰੱਖ priv_va = ਬਣਾਓਪੰਨੇ[4];
+    ਰੱਖ priv_frame = ਬਣਾਓਪੰਨੇ[5];
+    ਰੱਖ guard = ਬਣਾਓਪੰਨੇ[6];
+    ਜੇ pid < 1 || pid > 2 { ਵਾਪਸ 40; }
+    ਜੇ !ਪੰਨਾਜਬਰ::ਜਬਰਨਕਸ਼ਾ(pid, 0, user_code, 5, ਝੂਠ) {
+        ਵਾਪਸ 41;
+    }
+    ਜੇ !ਪੰਨਾਜਬਰ::ਜਬਰਨਕਸ਼ਾ(pid, 1, priv_frame, 7, ਸੱਚ) {
+        ਵਾਪਸ 42;
+    }
+    ਜੇ !ਪੰਨਾਜਬਰ::ਜਬਰਨਕਸ਼ਾ(pid, 2, user_stack, 7, ਸੱਚ) {
+        ਵਾਪਸ 43;
+    }
+    ਜੇ !ਪੰਨਾਜਬਰ::ਜਬਰਨਕਸ਼ਾ(pid, 3, ro_page, 5, ਸੱਚ) {
+        ਵਾਪਸ 44;
+    }
+    ਜੇ !ਪੰਨਾਜਬਰ::ਜਬਰਨਕਸ਼ਾ(pid, 4, data_page + pid - 1, 3, ਸੱਚ) {
+        ਵਾਪਸ 45;
+    }
+    ਜੇ !ਪੰਨਾਜਬਰ::ਜਬਰਜਾਂਚ() { ਵਾਪਸ 46; }
+    ਬਦਲ t = 0;
+    ਜਦਤੱਕ t < 4 {
+        ਜੇ !ਪੰਨਾਸਾਰਣੀ::ਸਾਰਣੀਸਾਫ਼(t) { ਵਾਪਸ 47; }
+        t = t + 1;
+    }
+    ਜੇ !ਪੰਨਾਸਾਰਣੀ::ਉੱਪਰਨਕਸ਼ਾ(0, 0, pdpt >> 12) { ਵਾਪਸ 48; }
+    ਜੇ !ਪੰਨਾਸਾਰਣੀ::ਉੱਪਰਨਕਸ਼ਾ(1, 0, pd >> 12) { ਵਾਪਸ 49; }
+    ਜੇ !ਪੰਨਾਸਾਰਣੀ::ਉੱਪਰਨਕਸ਼ਾ(2, 0, pt >> 12) { ਵਾਪਸ 50; }
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < 512 {
+        ਜੇ i != guard {
+            ਬਦਲ flags = 3;
+            ਬਦਲ nx = ਸੱਚ;
+            ਬਦਲ frame = i;
+            ਜੇ i == user_code { flags = 5; nx = ਝੂਠ; }
+            ਜੇ i == user_stack { flags = 7; nx = ਸੱਚ; }
+            ਜੇ i == ro_page { flags = 5; nx = ਸੱਚ; }
+            ਜੇ i == priv_va { flags = 7; nx = ਸੱਚ; frame = priv_frame; }
+            ਜੇ i >= 256 && i < data_page && i != user_code
+                && i != ro_page && i != priv_va {
+                flags = 1; nx = ਝੂਠ;
+            }
+            ਰੱਖ f: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(frame);
+            ਜੇ !ਪੰਨਾਸਾਰਣੀ::ਨਕਸ਼ਾ(3, i, f, flags, nx) {
+                ਵਾਪਸ 51;
+            }
+        }
+        i = i + 1;
+    }
+    ਜੇ !ਪੰਨਾਸਾਰਣੀ::ਜਾਂਚ(3) { ਵਾਪਸ 52; }
+    ਜੇ ਪੰਨਾਸਾਰਣੀ::ਐਂਟਰੀਲਓ(3, guard) != 0 { ਵਾਪਸ 53; }
+    ਜੇ ਪੰਨਾਜਬਰ::ਜਬਰਫਾਲਟ(pid, 4, ਸੱਚ, ਸੱਚ, ਝੂਠ) != 7 {
+        ਵਾਪਸ 54;
+    }
+    ਜੇ ਪੰਨਾਜਬਰ::ਜਬਰਫਾਲਟ(pid, 3, ਸੱਚ, ਸੱਚ, ਝੂਠ) != 7 {
+        ਵਾਪਸ 55;
+    }
+    ਜੇ ਪੰਨਾਜਬਰ::ਜਬਰਫਾਲਟ(pid, 2, ਝੂਠ, ਸੱਚ, ਸੱਚ) != 21 {
+        ਵਾਪਸ 56;
+    }
+    ਜੇ ਪੰਨਾਜਬਰ::ਜਬਰਫਾਲਟ(pid, 5, ਝੂਠ, ਸੱਚ, ਝੂਠ) != 4 {
+        ਵਾਪਸ 57;
+    }
+    ਵਾਪਸ 0;
+}
+
+// Expected hardware #PF error code per ring-3 stage, from
+// policy: stages 1..3 are clean private accesses (0), 4 is
+// the kernel-page write, 5 the rodata write, 6 the NX stack
+// execute, 7 the guard read, 8 the revoked private read.
+ਜਨਤਕ ਕੰਮ ਫਾਲਟਉਮੀਦ(stage: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ stage >= 1 && stage <= 3 { ਵਾਪਸ 0; }
+    ਜੇ stage == 4 { ਵਾਪਸ ਪੰਨਾਜਬਰ::ਜਬਰਫਾਲਟ(1, 4, ਸੱਚ, ਸੱਚ, ਝੂਠ); }
+    ਜੇ stage == 5 { ਵਾਪਸ ਪੰਨਾਜਬਰ::ਜਬਰਫਾਲਟ(1, 3, ਸੱਚ, ਸੱਚ, ਝੂਠ); }
+    ਜੇ stage == 6 { ਵਾਪਸ ਪੰਨਾਜਬਰ::ਜਬਰਫਾਲਟ(1, 2, ਝੂਠ, ਸੱਚ, ਸੱਚ); }
+    ਜੇ stage == 7 { ਵਾਪਸ ਪੰਨਾਜਬਰ::ਜਬਰਫਾਲਟ(1, 5, ਝੂਠ, ਸੱਚ, ਝੂਠ); }
+    ਜੇ stage == 8 { ਵਾਪਸ ਪੰਨਾਜਬਰ::ਜਬਰਫਾਲਟ(1, 1, ਝੂਠ, ਸੱਚ, ਝੂਠ); }
+    ਵਾਪਸ -1;
+}
+
+// Revoke pid 1's private slot in policy; the shim clears
+// the live PTE and invlpgs before stage 8 runs.
+ਜਨਤਕ ਕੰਮ ਰੱਦਕਰੋ() -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਪੰਨਾਜਬਰ::ਜਬਰਰੱਦ(1, 1) { ਵਾਪਸ 60; }
+    ਜੇ ਪੰਨਾਜਬਰ::ਜਬਰਪੀੜ੍ਹੀ(1) != 1 { ਵਾਪਸ 61; }
+    ਵਾਪਸ 0;
+}
+
+ਜਨਤਕ ਕੰਮ ਜੀਡੀਟੀਸ਼ਬਦਲਓ(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ slot < 0 || slot > 6 { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਜਬਰਜੀਡੀਟੀ[slot];
+}
+ਜਨਤਕ ਕੰਮ ਆਈਡੀਟੀਸ਼ਬਦਲਓ(vec: ਪੂਰਨ੩੨, part: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ part < 0 || part > 1 { ਵਾਪਸ 0; }
+    ਬਦਲ idx = part;
+    ਜੇ vec == 128 { idx = 2 + part; }
+    ਜੇ vec != 14 && vec != 128 { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਜਬਰਆਈਡੀਟੀ[idx];
+}
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਸ਼ਬਦਲਓ(table: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਵਾਪਸ ਪੰਨਾਸਾਰਣੀ::ਐਂਟਰੀਲਓ(table, slot);
+}
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਐਨਐਕਸਲਓ(table: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਪੰਨਾਸਾਰਣੀ::ਐਨਐਕਸਲਓ(table, slot) { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+
+// Block journal state machine across boots. The shim loads
+// sectors 1..4 from the disposable IDE image into the model,
+// asks for the action, performs the sector writes the model
+// prepared (data, flush, commit, flush), and prints the
+// marker for the action. Actions: 1 commit GEN1 (blank),
+// 2 interrupted GEN2 (data sector only), 3 recovered GEN1
+// then commit GEN2, 4 corrupt active GEN2 commit,
+// 5 fallback GEN1 then commit GEN3, 6 GEN3 final verify.
+ਜਨਤਕ ਕੰਮ ਸੈਕਟਰਲਗਾਓ(sector: ਪੂਰਨ੩੨, idx: ਪੂਰਨ੩੨,
+        value: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਬਾਈਟਲਗਾਓ(sector, idx, value) { ਵਾਪਸ 0; }
+    ਵਾਪਸ 70;
+}
+ਜਨਤਕ ਕੰਮ ਸੈਕਟਰਲਓ(sector: ਪੂਰਨ੩੨, idx: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਬਾਈਟ(sector, idx);
+}
+ਜਨਤਕ ਕੰਮ ਬਲਾਕਫੈਸਲਾ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ gen = ਬਲਾਕਜਰਨਲ::ਬਲਾਕਮਾਊਂਟ();
+    ਜੇ gen == 0 { ਵਾਪਸ 1; }
+    ਜੇ gen == 1 && ਬਲਾਕਜਰਨਲ::ਬਲਾਕਪੜ੍ਹੋਬਰਾਬਰ("GEN1-VALUE") {
+        ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਅਧੂਰਾਹੈ() { ਵਾਪਸ 3; }
+        ਜੇ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਖਰਾਬਹੈ() { ਵਾਪਸ 5; }
+        ਵਾਪਸ 2;
+    }
+    ਜੇ gen == 2 && ਬਲਾਕਜਰਨਲ::ਬਲਾਕਪੜ੍ਹੋਬਰਾਬਰ("GEN2-VALUE") {
+        ਵਾਪਸ 4;
+    }
+    // After fallback the next commit is generation 2 again
+    // (mounted generation + 1) carrying the GEN3 payload.
+    ਜੇ gen == 2 && ਬਲਾਕਜਰਨਲ::ਬਲਾਕਪੜ੍ਹੋਬਰਾਬਰ("GEN3-VALUE") {
+        ਵਾਪਸ 6;
+    }
+    ਵਾਪਸ -1;
+}
+
+// Prepare the model for an action. Returns the number of
+// sectors the shim must write, in ਬਲਾਕਕ੍ਰਮਸ਼ਿਮ order:
+// commit actions write data then commit (2), the interrupted
+// action writes data only (1), corruption writes the active
+// commit sector (1), final verify writes nothing (0).
+ਜਨਤਕ ਕੰਮ ਬਲਾਕਤਿਆਰ(action: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ action == 1 {
+        ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਲਿਖੋ("GEN1-VALUE") { ਵਾਪਸ -1; }
+        ਵਾਪਸ 2;
+    }
+    ਜੇ action == 2 {
+        ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਅਧੂਰਾਲਿਖੋ("GEN2-VALUE") { ਵਾਪਸ -1; }
+        ਵਾਪਸ 1;
+    }
+    ਜੇ action == 3 {
+        ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਲਿਖੋ("GEN2-VALUE") { ਵਾਪਸ -1; }
+        ਵਾਪਸ 2;
+    }
+    ਜੇ action == 4 {
+        ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਖਰਾਬਕਰੋ() { ਵਾਪਸ -1; }
+        ਵਾਪਸ 1;
+    }
+    ਜੇ action == 5 {
+        ਜੇ !ਬਲਾਕਜਰਨਲ::ਬਲਾਕਲਿਖੋ("GEN3-VALUE") { ਵਾਪਸ -1; }
+        ਵਾਪਸ 2;
+    }
+    ਜੇ action == 6 { ਵਾਪਸ 0; }
+    ਵਾਪਸ -1;
+}
+
+ਜਨਤਕ ਕੰਮ ਬਲਾਕਕ੍ਰਮਸ਼ਿਮ(action: ਪੂਰਨ੩੨, step: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ action == 2 {
+        // Interrupted: data sector of the inactive bank.
+        ਰੱਖ bank = ਬਲਾਕਜਰਨਲ::ਬਲਾਕਸਰਗਰਮਬੈਂਕ();
+        ਜੇ step != 0 || bank < 0 { ਵਾਪਸ -1; }
+        ਵਾਪਸ 1 + 2 * (1 - bank);
+    }
+    ਜੇ action == 4 {
+        ਰੱਖ bank = ਬਲਾਕਜਰਨਲ::ਬਲਾਕਸਰਗਰਮਬੈਂਕ();
+        ਜੇ step != 0 || bank < 0 { ਵਾਪਸ -1; }
+        ਵਾਪਸ 2 + 2 * bank;
+    }
+    ਵਾਪਸ ਬਲਾਕਜਰਨਲ::ਬਲਾਕਕ੍ਰਮ(step);
+}
