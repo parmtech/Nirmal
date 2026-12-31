@@ -145,7 +145,7 @@
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < n {
         ਰੱਖ shift = (n - 1 - i) * 7;
-        ਬਦਲ b = ਜਾਂਚਬਦਲੀ((v >> (shift)) & 127);
+        ਬਦਲ b: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ((v >> (shift)) & 127);
         ਜੇ i + 1 < n { b = b + 128; }
         pool_put(pool, at + i, b);
         i = i + 1;
@@ -207,9 +207,9 @@
             ਬਦਲ i = 0;
             ਜਦਤੱਕ i < n {
                 ਰੱਖ shift = (n - 1 - i) * 8;
-                pool_put(pool, p,
-                    ਜਾਂਚਬਦਲੀ((sq_cint[c]
-                        >> (shift)) & 255));
+                ਰੱਖ byte_v: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+                    (sq_cint[c] >> (shift)) & 255);
+                pool_put(pool, p, byte_v);
                 p = p + 1;
                 i = i + 1;
             }

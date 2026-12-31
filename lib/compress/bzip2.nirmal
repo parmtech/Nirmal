@@ -55,7 +55,8 @@
             bz_state[4] = 1;
             ਵਾਪਸ 0;
         }
-        bz_acc[0] = (bz_acc[0] << 8) | ਜਾਂਚਬਦਲੀ(bz_in[bz_state[2]]);
+        ਰੱਖ byte_u: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(bz_in[bz_state[2]]);
+        bz_acc[0] = (bz_acc[0] << 8) | byte_u;
         bz_state[2] = bz_state[2] + 1;
         bz_state[3] = bz_state[3] + 8;
     }
@@ -99,7 +100,8 @@
     ਬਦਲ crc: ਕੁਦਰਤੀ੬੪ = 4294967295;
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < n {
-        crc = crc ^ (ਜਾਂਚਬਦਲੀ(bz_out[start + i]) << 24);
+        ਰੱਖ byte_u: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(bz_out[start + i]);
+        crc = crc ^ (byte_u << 24);
         ਬਦਲ k = 0;
         ਜਦਤੱਕ k < 8 {
             ਜੇ crc & 2147483648 != 0 {
