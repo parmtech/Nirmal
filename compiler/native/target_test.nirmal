@@ -39,7 +39,9 @@
     ਜੇ ਨਿਸ਼ਾਨਾ::target_arch(3) != 2 { ਵਾਪਸ 20; }
     ਜੇ ਨਿਸ਼ਾਨਾ::target_machine(3) != 243 { ਵਾਪਸ 21; }
     ਜੇ ਨਿਸ਼ਾਨਾ::target_abi(3) != 4 { ਵਾਪਸ 22; }
-    ਜੇ ਨਿਸ਼ਾਨਾ::target_validate(3, 2, 0) != 4 { ਵਾਪਸ 23; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_validate(3, 2, 0) != 0 { ਵਾਪਸ 23; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_support(3) != 1 { ਵਾਪਸ 60; }
+    ਜੇ ਨਿਸ਼ਾਨਾ::target_support(2) != 1 { ਵਾਪਸ 61; }
     // Windows PE: Win64 ABI facts
     ਜੇ ਨਿਸ਼ਾਨਾ::target_container(4) != 1 { ਵਾਪਸ 24; }
     ਜੇ ਨਿਸ਼ਾਨਾ::target_machine(4) != 34404 { ਵਾਪਸ 25; }

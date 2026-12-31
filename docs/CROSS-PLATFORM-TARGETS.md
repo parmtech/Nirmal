@@ -119,6 +119,16 @@ Nirmal itself:
   syscalls; production must move to libSystem dyld binds.
   iOS device output is not installable without owner-held
   signing identity and provisioning.
+- `compiler/native/riscv64.nirmal` — RV64I+M encoders
+  (fail-closed) + static Linux ELF console writer
+  (e_machine 243, LP64D flags, write/exit syscalls).
+  Encodings match clang's riscv64 assembler; no emulator or
+  physical RISC-V run yet. Atomics/float/privileged reject
+  at the caller until those slices land.
+- `compiler/native/aarch64_console.nirmal` — ARM64 Linux
+  (Armbian/glibc and musl static shape) console image over
+  the AArch64 encoders + `static_elf`. No qemu-aarch64 or
+  board run yet.
 - `lib/platform/platform_linux.nirmal` — first real platform
   backend (console/file) over hosted builtins, with explicit
   -2 unsupported / -3 invalid results (stderr, is-terminal,

@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: Apache-2.0
+// ARM64 Linux (incl. Armbian/glibc and musl static) console
+// image builder (NIR-CODE-04): the common program -- write a
+// message to stdout, exit with a code -- assembled with the
+// pure-Nirmal AArch64 encoders in aarch64.nirmal and packed by
+// its static_elf writer (ET_EXEC, e_machine 183, no dynamic
+// loader, so the same image is the glibc and musl shape).
+// Linux syscall ABI: x8 = number (write 64), x0-x2 = args,
+// svc #0; the static_elf stub performs exit (93) with the
+// value this entry returns in x0.
+//
+// Message 1..512 bytes without NUL (message bytes ride in the
+// code stream as data words; a zero word is the encoder's
+// invalid sentinel, so NUL is rejected explicitly, not
+// truncated), exit code 0..255. Anything else returns -1.
+// Evidence is cross-built/structural only: disassembled with
+// llvm-objdump host-side; no qemu-aarch64, Armbian board, or
+// other ARM64 device run is claimed. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਆਰਮਕੰਸੋਲ;
+ਵਰਤ ਆਰਮ੬੪;
+
+ਜਨਤਕ ਕੰਮ aarch64_console_build(msg: ਲਿਖਤ,
+        exit_code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ msg_len = ਲੰਬਾਈ(msg);
+    ਜੇ msg_len < 1 || msg_len > 512 { ਵਾਪਸ -1; }
+    ਜੇ exit_code < 0 || exit_code > 255 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < msg_len {
+        ਜੇ ਬਾਈਟ(msg, i) == 0 { ਵਾਪਸ -1; }
+        i = i + 1;
+    }
+    ਰੱਖ reset_ok = ਆਰਮ੬੪::reset();
+    // Fixed 8-word entry; message at text+32, absolute address
+    // 0x400000 + 4096 + 32 = 4198432 (static_elf layout).
+    ਬਦਲ ok = ਆਰਮ੬੪::emit(ਆਰਮ੬੪::enc_mov_wide(0, 1, 0, 0)) >= 0;
+    ok = ok && ਆਰਮ੬੪::emit_load_const(1, 4198432) == 2;
+    ok = ok && ਆਰਮ੬੪::emit(ਆਰਮ੬੪::enc_mov_wide(2, msg_len, 0, 0)) >= 0;
+    ok = ok && ਆਰਮ੬੪::emit(ਆਰਮ੬੪::enc_mov_wide(8, 64, 0, 0)) >= 0;
+    ok = ok && ਆਰਮ੬੪::emit(ਆਰਮ੬੪::enc_svc0()) >= 0;
+    ok = ok && ਆਰਮ੬੪::emit(ਆਰਮ੬੪::enc_mov_wide(0, exit_code, 0, 0)) >= 0;
+    ok = ok && ਆਰਮ੬੪::emit(ਆਰਮ੬੪::enc_ret()) >= 0;
+    ਜੇ !ok || ਆਰਮ੬੪::count() != 8 { ਵਾਪਸ -1; }
+    // Message bytes as little-endian data words.
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < msg_len {
+        ਬਦਲ word: ਕੁਦਰਤੀ੬੪ = 0;
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < 4 && at + j < msg_len {
+            ਰੱਖ b: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(ਬਾਈਟ(msg, at + j));
+            ਰੱਖ shift: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(j * 8);
+            word = word | (b << shift);
+            j = j + 1;
+        }
+        ਜੇ ਆਰਮ੬੪::emit(word) < 0 { ਵਾਪਸ -1; }
+        at = at + 4;
+    }
+    ਵਾਪਸ ਆਰਮ੬੪::static_elf(0, 0);
+}
+ਜਨਤਕ ਕੰਮ aarch64_console_byte(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਆਰਮ੬੪::elf_byte(at);
+}

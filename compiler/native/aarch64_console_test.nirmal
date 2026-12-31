@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+// ARM64 Linux console image acceptance (NIR-CODE-04): static
+// ELF shape and message placement for varied inputs, explicit
+// rejects. Exit 42 only if exact. Structural evidence only:
+// no emulator, Armbian board or device run claimed.
+//   nirmal build compiler/native/aarch64_console_test.nirmal \
+//       compiler/native/aarch64_console.nirmal \
+//       compiler/native/aarch64.nirmal --single-core -o /tmp/a64c
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਆਰਮਕੰਸੋਲ;
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ਆਰਮਕੰਸੋਲ::aarch64_console_build("Sat Sri Akal\n", 7);
+    ਜੇ n != 4096 + 32 + 16 + 12 { ਵਾਪਸ 1; }
+    ਜੇ ਆਰਮਕੰਸੋਲ::aarch64_console_byte(18) != 183 { ਵਾਪਸ 2; }
+    ਜੇ ਆਰਮਕੰਸੋਲ::aarch64_console_byte(4096 + 32) != 83 { ਵਾਪਸ 3; }
+    ਜੇ ਆਰਮਕੰਸੋਲ::aarch64_console_build("x", 0) != 4096 + 32 + 4 + 12 {
+        ਵਾਪਸ 4;
+    }
+    ਜੇ ਆਰਮਕੰਸੋਲ::aarch64_console_build("", 0) != -1 { ਵਾਪਸ 5; }
+    ਜੇ ਆਰਮਕੰਸੋਲ::aarch64_console_build("x", 256) != -1 { ਵਾਪਸ 6; }
+    ਜੇ ਆਰਮਕੰਸੋਲ::aarch64_console_build("x", -1) != -1 { ਵਾਪਸ 7; }
+    ਵਾਪਸ 42;
+}
