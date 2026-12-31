@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Pure-kit CI gate: seed -> gen1 -> gen2 byte-identical bootstrap,
 # 56/56 library tests, seed-vs-rebuilt differential. Fail closed.
+# Gate definition: pure-kit-gate-manifest.txt, validated in
+# Nirmal by pure_kit_gate.nirmal; this script cross-checks the
+# manifest against the tree and owns process orchestration.
 #
 # Usage: pure-kit-ci.sh SEED_KIT_DIR OUTPUT_DIR   (run from repo root)
 #
@@ -28,6 +31,34 @@ done
 mkdir -p "$out"
 work=$(mktemp -d "$out_parent/.pure-kit-ci.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
+
+# Gate definition is authoritative in the manifest and validated
+# in Nirmal (pure_kit_gate.nirmal, run in CI with the rebuilt
+# kit). This shell cross-check fails closed if the tree drifts
+# from the manifest: a new/removed/renamed test or corpus file
+# must update the manifest and validator in the same review.
+manifest=compiler/selfhost/pure-kit-gate-manifest.txt
+test -f "$manifest" || {
+    echo "FAIL: gate manifest missing" >&2; exit 1; }
+sed -n 's/^library_test=//p' "$manifest" | sort \
+    > "$work/manifest-lib.txt"
+find lib -name '*_test.nirmal' | sort > "$work/found-lib.txt"
+if ! cmp -s "$work/manifest-lib.txt" "$work/found-lib.txt"; then
+    echo "FAIL: library tests differ from gate manifest" >&2
+    diff "$work/manifest-lib.txt" "$work/found-lib.txt" >&2 || true
+    exit 1
+fi
+sed -n 's/^corpus=//p' "$manifest" | sort \
+    > "$work/manifest-corpus.txt"
+{ find compiler/tests/fixtures -name '*.nirmal'
+  printf '%s\n' compiler/tests/pure_kit_test.nirmal
+} | sort > "$work/found-corpus.txt"
+if ! cmp -s "$work/manifest-corpus.txt" "$work/found-corpus.txt"; then
+    echo "FAIL: differential corpus differs from gate manifest" >&2
+    diff "$work/manifest-corpus.txt" "$work/found-corpus.txt" >&2 || true
+    exit 1
+fi
+echo "PASS gate manifest matches tree: library 56, corpus 67"
 
 # Poison every non-Nirmal toolchain entry point.
 mkdir "$work/poison"
