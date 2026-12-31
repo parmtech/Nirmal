@@ -130,3 +130,61 @@ launch and tap remain BLOCKED (no /dev/kvm, adb or
 qemu-aarch64) and are not claimed. Next slices: Nirmal
 INFLATE/DEFLATE, hosted file-IO driver, emulator/device
 proof on a capable host.
+
+## Update (stacked on PR #554): DEFLATE + driver + emulator CI
+
+DEFLATE is now in Nirmal as `mobile/android/deflate.nirmal`
+(module ਡੀਫਲੇਟ): a fixed-Huffman LZ77 compressor and a
+stored/fixed/dynamic-block inflater, capacities input and
+inflated output 16384 bytes, compressed output 24576,
+fail-closed on reserved BTYPE, bad stored LEN/NLEN,
+distance before output start, over-subscribed/incomplete
+Huffman codes (single/empty distance code accepted, as
+zlib emits), truncation and trailing bytes. Acceptance
+`mobile/android_deflate_test.nirmal` (exit 42, gate extra
+13 -> 14, aggregate 58 + 14 = 72) inflates Python zlib
+raw vectors (levels 0/6/9, stored + dynamic) byte-exactly
+by FNV over text, all-bytes, zeros, Punjabi and pattern
+inputs; empty/one-byte compressor output is byte-identical
+to zlib, larger inputs round-trip under stated bounds,
+and CI inflates the emitted compressor hex with zlib
+(1800 -> 61 bytes). The compressor is not zlib's dynamic
+output, so Nirmal and Python APKs differ in compressed
+bytes while inflating to the identical manifest.
+
+`apk_build.nirmal` now DEFLATEs the manifest by default
+(method 8; sample APK 66389 bytes, manifest 1524 -> 685,
+sha256 1722c290...), with `set_deflate_manifest(false)`
+keeping the stored layout (67228) as regression coverage.
+`apk_verify.nirmal` inflates DEFLATEd entries, recomputes
+CRC over inflated bytes, walks the inflated AXML, and
+reports APK Signature Scheme v2 block presence as signed
+(cryptographic verification remains apksigner's job);
+unsupported methods still return bit 1024 and a DEFLATEd
+library bit 16. General source mutations (label,
+version_code/name, package, extra-lib stem, Punjabi
+label, lib byte) each build a different APK that verifies
+clean in `android_verify_test.nirmal`.
+
+`mobile/android/apk_driver.nirmal` is the hosted
+source-to-APK command: package/label/lib/version/SDK
+arguments plus library hex files (hosted whole-file IO is
+UTF-8 text, not binary) in, unsigned APK hex out. CI
+builds the real payload APK through it and mutation-checks
+the label. Compiling the `.so` (Python AArch64 frontend +
+NDK C shell) and signing (SDK apksigner + owner keystore)
+remain separate; `apk_pack.py` therefore stays as the
+CLI/fallback and nothing is deleted.
+
+Emulator evidence is a manual-only workflow,
+`.github/workflows/android-emulator.yml`
+(workflow_dispatch, never on PR/push): KVM, pinned seed,
+driver-built APK, throwaway debug signing, x86_64
+google_apis API 34 emulator install/launch/taps/Home/
+relaunch/Back with screenshot/logcat artifacts. It has
+not been run from this host (no /dev/kvm, no emulator
+image; adb alone proves nothing) and the arm64-v8a
+library depends on the image's ARM translation, reported
+as-is if absent. Real-phone install/launch/tap remains
+the owner gate; host lifecycle and CI emulator evidence
+are not phone evidence.

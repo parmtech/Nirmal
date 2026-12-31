@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: Apache-2.0
+// Hosted source-to-APK driver in Nirmal (NIR-CODE-04):
+// the general packaging step as a command, over
+// apk_build.nirmal (parametric AXML, DEFLATEd manifest,
+// stored 16384-aligned libs). Library bytes arrive as hex
+// text files because the hosted whole-file read is UTF-8
+// text, not binary; the APK leaves as hex on stdout for
+// the same reason. That is the stated hosted-IO boundary:
+// compiling the .so and signing stay separate steps
+// (payload frontend / SDK apksigner + owner keystore).
+//
+// Usage:
+//   apk_driver PACKAGE LABEL LIB VERSION_CODE VERSION_NAME
+//       MIN_SDK TARGET_SDK EXTRA_LIB|- MAIN_SO_HEX
+//       EXTRA_SO_HEX|-
+// Exit 0 with the unsigned APK as one hex line; exit 2 on
+// usage, 3 on unreadable/invalid hex, 4 on a packaging
+// rejection from build_apk (its error code is not printed
+// as data; nothing partial is emitted).
+ਮੋਡੀਊਲ ਏਪੀਕੇਡਰਾਈਵਰ;
+ਵਰਤ ਏਪੀਕੇਬਿਲਡ;
+
+ਕੰਮ parse_int(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(s) == 0 { ਵਾਪਸ -1; }
+    ਬਦਲ v = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ b < 48 || b > 57 { ਵਾਪਸ -1; }
+        v = v * 10 + (b - 48);
+        ਜੇ v > 100000000 { ਵਾਪਸ -1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ v;
+}
+ਕੰਮ hex_val(b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ b >= 48 && b <= 57 { ਵਾਪਸ b - 48; }
+    ਜੇ b >= 97 && b <= 102 { ਵਾਪਸ b - 87; }
+    ਜੇ b >= 65 && b <= 70 { ਵਾਪਸ b - 55; }
+    ਵਾਪਸ -1;
+}
+// Load a hex text file into a library slot. Whitespace is
+// skipped; an odd nibble count or bad digit fails closed.
+ਕੰਮ load_lib_hex(slot: ਪੂਰਨ੩੨, path: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(path);
+    ਜੇ ਲੰਬਾਈ(s) == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਏਪੀਕੇਬਿਲਡ::lib_clear(slot);
+    ਬਦਲ hi = -1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ b == 10 || b == 13 || b == 32 || b == 9 {
+            // skip whitespace
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ v = hex_val(b);
+            ਜੇ v < 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ hi < 0 { hi = v; }
+            ਨਹੀਂਤਾਂ {
+                ਜੇ !ਏਪੀਕੇਬਿਲਡ::lib_put(slot, hi * 16 + v) {
+                    ਵਾਪਸ ਝੂਠ;
+                }
+                hi = -1;
+            }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ hi < 0 && ਏਪੀਕੇਬਿਲਡ::lib_len(slot) > 0;
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 11 { ਵਾਪਸ 2; }
+    ਰੱਖ vc = parse_int(ਦਲੀਲ(4));
+    ਰੱਖ min_sdk = parse_int(ਦਲੀਲ(6));
+    ਰੱਖ target_sdk = parse_int(ਦਲੀਲ(7));
+    ਜੇ vc < 0 || min_sdk < 0 || target_sdk < 0 { ਵਾਪਸ 2; }
+    ਜੇ !load_lib_hex(0, ਦਲੀਲ(9)) { ਵਾਪਸ 3; }
+    ਬਦਲ extra_lib = ਦਲੀਲ(8);
+    ਜੇ extra_lib == "-" { extra_lib = ""; }
+    ਜੇ extra_lib != "" {
+        ਜੇ !load_lib_hex(1, ਦਲੀਲ(10)) { ਵਾਪਸ 3; }
+    }
+    ਰੱਖ total = ਏਪੀਕੇਬਿਲਡ::build_apk(ਦਲੀਲ(1), ਦਲੀਲ(2),
+        ਦਲੀਲ(3), vc, ਦਲੀਲ(5), min_sdk, target_sdk, extra_lib);
+    ਜੇ total <= 0 { ਵਾਪਸ 4; }
+    ਰੱਖ hex = "0123456789abcdef";
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < total {
+        ਰੱਖ b = ਏਪੀਕੇਬਿਲਡ::apk_byte(i);
+        ਲਿਖੋ(ਟੁਕੜਾ(hex, b / 16, 1));
+        ਲਿਖੋ(ਟੁਕੜਾ(hex, b % 16, 1));
+        i = i + 1;
+    }
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ 0;
+}

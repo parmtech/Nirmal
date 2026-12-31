@@ -234,6 +234,32 @@ class ApkPackTest(unittest.TestCase):
             self.assertFalse(ok, lines)
             self.assertTrue(any("pool" in ln for ln in lines), lines)
 
+    def test_deflated_manifest_and_v2_reported(self):
+        # Python build_apk deflates the manifest (method 8,
+        # the stream deflate.nirmal inflates); a v2 signing
+        # block before the central directory is reported as
+        # signed=v2, never as unsigned.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self.build(tmp)
+            with zipfile.ZipFile(path) as zf:
+                info = zf.getinfo("AndroidManifest.xml")
+                self.assertEqual(info.compress_type,
+                                 zipfile.ZIP_DEFLATED)
+                self.assertLess(info.compress_size, info.file_size)
+            data = open(path, "rb").read()
+            eocd = data.rfind(b"PK\x05\x06")
+            cd_at = struct.unpack_from("<I", data, eocd + 16)[0]
+            block = b"\x00" * 16 + b"APK Sig Block 42"
+            signed = bytearray(data[:cd_at] + block + data[cd_at:])
+            struct.pack_into("<I", signed, eocd + len(block) + 16,
+                             cd_at + len(block))
+            spath = os.path.join(tmp, "v2.apk")
+            open(spath, "wb").write(signed)
+            ok, lines = apk_pack.verify_apk(spath)
+            self.assertTrue(ok, lines)
+            self.assertTrue(any("signed=v2" in ln for ln in lines),
+                            lines)
+
     def test_entries_exact(self):
         with tempfile.TemporaryDirectory() as tmp:
             with zipfile.ZipFile(self.build(tmp)) as zf:
