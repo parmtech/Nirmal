@@ -26,6 +26,11 @@ device is available on the build host:
 5. Source mutations change both interpreter results and the
    packaged APK bytes (mutation -> .so -> APK proof), and
    packaging/manifest/ELF errors are explicit failures.
+6. Missing-output regressions: main() writes exactly the four
+   artifacts (incl. android_test_aarch64 + mobile_test_aarch64,
+   ET_EXEC/AArch64, entry in RX, exit-syscall tail); all 16
+   callback slots incl. empty ones are exact; a fresh APK carries exactly
+   the .so built from the current source.
 """
 import hashlib
 import os
@@ -35,6 +40,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import aarch64_codegen as a
@@ -414,6 +420,172 @@ class AppKitCompiles(unittest.TestCase):
         info = a.compile_program_ex(functions, globals_)
         self.assertEqual(PayloadInterp(info).call("main"), 42)
 
+
+
+def parse_elf(blob):
+    """(e_type, e_machine, e_entry, [(flags,off,vaddr,filesz,memsz,align)])"""
+    assert blob[:4] == b"\x7fELF" and blob[4] == 2 and blob[5] == 1
+    e_type, e_machine = struct.unpack_from("<HH", blob, 16)
+    e_entry, e_phoff = struct.unpack_from("<QQ", blob, 24)
+    e_phnum = struct.unpack_from("<H", blob, 56)[0]
+    loads = []
+    for i in range(e_phnum):
+        p_type, p_flags, p_off, p_vaddr, _pa, p_filesz, p_memsz, \
+            p_align = struct.unpack_from("<IIQQQQQQ", blob,
+                                         e_phoff + i * 56)
+        if p_type == 1:
+            loads.append((p_flags, p_off, p_vaddr, p_filesz,
+                          p_memsz, p_align))
+    return e_type, e_machine, e_entry, loads
+
+
+class MissingOutputRegressions(unittest.TestCase):
+    """build_mobile_payload.main must produce every artifact, and a
+    local test checks every output (android_test_aarch64 + mobile
+    test exe included)."""
+
+    EXPECTED = {"libnirmal_mobile.so", "mobile_test_aarch64",
+                "hello_mobile_aarch64", "android_test_aarch64"}
+
+    def _build(self, td):
+        self.assertEqual(bmp.main(["build_mobile_payload.py", td]), 0)
+        blobs = {}
+        for name in self.EXPECTED:
+            with open(os.path.join(td, name), "rb") as fh:
+                blobs[name] = fh.read()
+        return blobs
+
+    def test_main_writes_all_artifacts_and_elf(self):
+        with tempfile.TemporaryDirectory() as td:
+            blobs = self._build(td)
+            self.assertEqual(set(os.listdir(td)), self.EXPECTED)
+            for name, blob in blobs.items():
+                self.assertGreater(len(blob), 0, name)
+                e_type, e_machine, e_entry, loads = parse_elf(blob)
+                self.assertEqual(e_machine, 183, name)
+                self.assertTrue(loads, name)
+                for _f, off, vaddr, filesz, memsz, align in loads:
+                    self.assertGreaterEqual(align, 4096, name)
+                    self.assertEqual(vaddr % align, off % align, name)
+                    self.assertLessEqual(filesz, memsz, name)
+                if name.endswith("_aarch64"):
+                    self.assertEqual(e_type, 2, name)  # ET_EXEC
+                    rx = [x for x in loads if x[0] == 5]
+                    self.assertEqual(len(rx), 1, name)
+                    _f, file_off, vaddr, filesz, _m, _a = rx[0]
+                    self.assertTrue(vaddr <= e_entry
+                                    < vaddr + filesz, name)
+                    # _start tail: mov x8,#93 ; svc #0 (exit syscall)
+                    entry_off = file_off + e_entry - vaddr
+                    words = struct.unpack_from("<III", blob,
+                                               entry_off)
+                    self.assertEqual(words[1], a.mov_wide(8, 93, 0, "z"))
+                    self.assertEqual(words[2], a.svc(0))
+                else:
+                    self.assertEqual(e_type, 3, name)  # ET_DYN
+                    for _f, _o, _v, _fs, _ms, align in loads:
+                        self.assertGreaterEqual(align, 16384, name)
+
+    def test_missing_source_and_bad_out_dir_fail_closed(self):
+        with self.assertRaises(OSError):
+            bmp.build_test_exec("mobile/no_such_test.nirmal")
+        with tempfile.TemporaryDirectory() as td:
+            not_a_dir = os.path.join(td, "file")
+            open(not_a_dir, "w").close()
+            with self.assertRaises(OSError):
+                bmp.main(["build_mobile_payload.py", not_a_dir])
+
+
+class CallbackSlotsExact(unittest.TestCase):
+    def test_all_sixteen_slots_including_empty(self):
+        so, info = bmp.build_payload()
+        table = fe.CALLBACK_TABLE
+        self.assertEqual(len(table), 16)
+        self.assertEqual([i for i, n in enumerate(table) if n is None],
+                         [2, 6, 13, 14, 15])
+        self.assertEqual(bmp.CALLBACK_TABLE_BYTES, 128)
+        reloc_offs = sorted(off for off, _t, _a in info["relocations"])
+        self.assertEqual(reloc_offs,
+                         [8 * i for i, n in enumerate(table)
+                          if n is not None])
+        for i, name in enumerate(table):
+            slot = struct.unpack_from(
+                "<Q", so, info["data_vaddr"] + 8 * i)[0]
+            if name is None:
+                self.assertEqual(slot, 0, f"empty slot {i}")
+            else:
+                self.assertEqual(
+                    slot, bmp.PAGE_SIZE + info["exports"][name],
+                    f"slot {i} {name}")
+        # redraw is intentionally registered in two slots
+        s8 = struct.unpack_from("<Q", so, info["data_vaddr"] + 64)[0]
+        s9 = struct.unpack_from("<Q", so, info["data_vaddr"] + 72)[0]
+        self.assertEqual(s8, s9)
+        self.assertNotEqual(s8, 0)
+
+
+class FreshApkVsSource(unittest.TestCase):
+    """A fresh APK must carry exactly the .so built from the current
+    source revision; a behavior mutation must change both the
+    interpreter result and the packaged lib/APK bytes."""
+
+    def _apk(self, td, so):
+        sys.path.insert(0, os.path.join(REPO, "mobile", "android"))
+        import apk_pack
+        program = [dict(fn) for fn in a.SAMPLE_PROGRAM]
+        program[1] = dict(program[1],
+                          name="ANativeActivity_onCreate")
+        program[3] = dict(program[3], body=[
+            ("call", op[1], "ANativeActivity_onCreate", op[3])
+            if op[0] == "call" else op
+            for op in program[3]["body"]])
+        shell_code, shell_exports, _ = a.compile_program(program)
+        shell = a.build_shared_object(shell_code, shell_exports)
+        path = os.path.join(td, "app.apk")
+        apk_pack.build_apk(
+            shell, path, package="au.parmtech.nirmal.mobile",
+            label="Nirmal Mobile", lib_name="nirmal_shell",
+            extra_libs=[("nirmal_mobile", so)])
+        ok, lines = apk_pack.verify_apk(path)
+        self.assertTrue(ok, lines)
+        with open(path, "rb") as fh:
+            return path, fh.read()
+
+    def test_fresh_apk_carries_current_source_so(self):
+        so, _info = bmp.build_payload()
+        so_again, _ = bmp.build_payload()
+        self.assertEqual(so, so_again)  # deterministic vs source
+        with tempfile.TemporaryDirectory() as td:
+            path, apk = self._apk(td, so)
+            with zipfile.ZipFile(path) as zf:
+                self.assertEqual(
+                    sorted(zf.namelist()),
+                    ["AndroidManifest.xml",
+                     "lib/arm64-v8a/libnirmal_mobile.so",
+                     "lib/arm64-v8a/libnirmal_shell.so"])
+                self.assertEqual(
+                    zf.read("lib/arm64-v8a/libnirmal_mobile.so"), so)
+                manifest = zf.read("AndroidManifest.xml")
+                self.assertIn(b"au.parmtech.nirmal.mobile", manifest)
+                self.assertIn(b"nirmal_shell", manifest)
+            _path2, apk2 = self._apk(td, so_again)
+            self.assertEqual(apk, apk2)
+
+    def test_behavior_mutation_changes_result_lib_and_apk(self):
+        source = read("mobile/mobile.nirmal")
+        mutated = source.replace("ਵਾਪਸ 32;", "ਵਾਪਸ 7;", 1)
+        self.assertNotEqual(source, mutated)
+        base_so, _ = bmp.build_payload()
+        mut_so, _ = bmp.build_payload(mobile_source=mutated)
+        self.assertNotEqual(base_so, mut_so)
+        vm = PayloadInterp(compile_with(mobile_source=mutated))
+        self.assertEqual(vm.call("nirmal_mobile_queue_capacity"), 7)
+        with tempfile.TemporaryDirectory() as td:
+            _p, base_apk = self._apk(td, base_so)
+            _p, mut_apk = self._apk(td, mut_so)
+            self.assertNotEqual(
+                hashlib.sha256(base_apk).hexdigest(),
+                hashlib.sha256(mut_apk).hexdigest())
 
 if __name__ == "__main__":
     unittest.main()
