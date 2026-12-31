@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: Apache-2.0
+// Reusable hello-app logic ported from android/sample/hello_core.h
+// (the C mirror). Same numeric lifecycle contract as mobile.nirmal:
+// 0 created, 1 started, 2 resumed, 3 paused, 4 stopped, 5 destroyed.
+// A tap counts only while RESUMED; taps elsewhere are counted as
+// rejected, never applied. Colour/bars are the deterministic
+// integer rendering of the tap count the sample shell drew.
+ਮੋਡੀਊਲ ਮੋਬਾਈਲਸਤਿ;
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਤਿਹਾਲਤ: [ਪੂਰਨ੩੨; 3];
+
+ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() -> ਤਰਕ {
+    ਸਤਿਹਾਲਤ[0] = 0;
+    ਸਤਿਹਾਲਤ[1] = 0;
+    ਸਤਿਹਾਲਤ[2] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਹਾਲਤਲਓ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸਤਿਹਾਲਤ[0]; }
+ਜਨਤਕ ਕੰਮ ਛੂਹਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸਤਿਹਾਲਤ[1]; }
+ਜਨਤਕ ਕੰਮ ਰੱਦਛੂਹ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਸਤਿਹਾਲਤ[2]; }
+
+// Legal edges only, destroyed is final. Returns ਸੱਚ if applied.
+ਜਨਤਕ ਕੰਮ ਹਾਲਤਬਦਲੋ(next: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ next < 0 || next > 5 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ ok = 0;
+    ਜੇ ਸਤਿਹਾਲਤ[0] == 0 && (next == 1 || next == 5) { ok = 1; }
+    ਜੇ ਸਤਿਹਾਲਤ[0] == 1 && (next == 2 || next == 4) { ok = 1; }
+    ਜੇ ਸਤਿਹਾਲਤ[0] == 2 && next == 3 { ok = 1; }
+    ਜੇ ਸਤਿਹਾਲਤ[0] == 3 && (next == 2 || next == 4) { ok = 1; }
+    ਜੇ ਸਤਿਹਾਲਤ[0] == 4 && (next == 1 || next == 5) { ok = 1; }
+    ਜੇ ok == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਸਤਿਹਾਲਤ[0] = next;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Returns the new tap count, or -1 if rejected outside RESUMED.
+ਜਨਤਕ ਕੰਮ ਛੂਹੋ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਸਤਿਹਾਲਤ[0] != 2 {
+        ਜੇ ਸਤਿਹਾਲਤ[2] < 2147483647 { ਸਤਿਹਾਲਤ[2] = ਸਤਿਹਾਲਤ[2] + 1; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ ਸਤਿਹਾਲਤ[1] < 2147483647 { ਸਤਿਹਾਲਤ[1] = ਸਤਿਹਾਲਤ[1] + 1; }
+    ਵਾਪਸ ਸਤਿਹਾਲਤ[1];
+}
+
+// RGBA8888 background for a tap count, packed (a<<24)|(b<<16)|
+// (g<<8)|r as a signed i32, computed arithmetically so the i32
+// frontend subset needs no shift/or operators. The 192-step cycle
+// is reduced first, so no intermediate overflows; a negative count
+// uses the mathematical cycle instead of the C mirror's negative
+// remainder (documented deviation, counts are never negative here).
+ਜਨਤਕ ਕੰਮ ਰੰਗ(taps: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ t = taps % 192;
+    ਜੇ t < 0 { t = t + 192; }
+    ਰੱਖ r = (t * 37) % 192 + 32;
+    ਰੱਖ g = (t * 91) % 192 + 32;
+    ਰੱਖ b = (t * 53) % 192 + 32;
+    ਵਾਪਸ -16777216 + b * 65536 + g * 256 + r;
+}
+
+// Full-width bars for the tap count (0..16 cycle); 0 if negative.
+ਜਨਤਕ ਕੰਮ ਪੱਟੀਆਂ(taps: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ taps < 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ taps % 17;
+}
