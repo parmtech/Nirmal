@@ -5,9 +5,9 @@
 // milli-units), invalid input is explicit ਝੂਠ, never guessed.
 // Numeric contract is shared with android/native_activity.c and
 // the iOS interface plan (ios/README.md). Spellings PROPOSED.
-// Compiled into the Android payload .so by compiler/cross
-// (frontend + AArch64 codegen, NIR-CODE-04); not device-proven
-// by that alone. See README.md blockers.
+// NOTE: not yet compile-verified with the repo compiler and not
+// device-proven; see README.md blockers. AArch64 code generation
+// itself is blueprint NIR-CODE-04, not claimed here.
 ਮੋਡੀਊਲ ਮੋਬਾਈਲ;
 
 // Lifecycle states: 0 created, 1 started, 2 resumed, 3 paused,
@@ -19,9 +19,6 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਘਟਨਾਕਿਸਮ: [ਪੂਰਨ੩੨; 32];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਘਟਨਾਅ: [ਪੂਰਨ੩੨; 32];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਘਟਨਾਬ: [ਪੂਰਨ੩੨; 32];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਘਟਨਾਸ: [ਪੂਰਨ੩੨; 32];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈਂਸਰਸਮਾਂ: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸੈਂਸਰਵੇਖਿਆ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਿਰ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਛੱਡੇ: [ਪੂਰਨ੩੨; 1];
@@ -37,18 +34,12 @@
     ਗਿਣਤੀ[0] = 0;
     ਛੱਡੇ[0] = 0;
     ਹਾਲਤ[0] = 0;
-    ਸੈਂਸਰਸਮਾਂ[0] = -1;
-    ਸੈਂਸਰਵੇਖਿਆ[0] = 0;
     ਵਾਪਸ ਸੱਚ;
-}
-ਜਨਤਕ ਕੰਮ ਆਖਰੀਸੈਂਸਰਸਮਾਂ() -> ਪੂਰਨ੩੨ {
-    ਜੇ ਸੈਂਸਰਵੇਖਿਆ[0] == 0 { ਵਾਪਸ -1; }
-    ਵਾਪਸ ਸੈਂਸਰਸਮਾਂ[0];
 }
 
 // Push one event; full queue drops the new event and counts it,
 // queued input is never overwritten.
-ਜਨਤਕ ਕੰਮ ਘਟਨਾਪਾਓ(kind: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨) -> ਤਰਕ {
+ਜਨਤਕ ਕੰਮ ਘਟਨਾਪਾਓ(kind: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ kind < 1 || kind > 6 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ ਗਿਣਤੀ[0] >= 32 {
         ਜੇ ਛੱਡੇ[0] < 2147483647 { ਛੱਡੇ[0] = ਛੱਡੇ[0] + 1; }
@@ -59,21 +50,16 @@
     ਘਟਨਾਕਿਸਮ[tail] = kind;
     ਘਟਨਾਅ[tail] = a;
     ਘਟਨਾਬ[tail] = b;
-    ਘਟਨਾਸ[tail] = c;
     ਗਿਣਤੀ[0] = ਗਿਣਤੀ[0] + 1;
     ਵਾਪਸ ਸੱਚ;
 }
 
-// Peek head field: 0 kind, 1 a, 2 b, 3 c. -1 when empty/invalid.
-// Four fields exactly as the C NirEvent contract: lifecycle c=0,
-// touch c=0, key a=code b=action c=0, sensor a=kind b=x c=y
-// (z is bounds-validated; the timed entry also gates monotonic time).
+// Peek head field: 0 kind, 1 a, 2 b. -1 when empty/invalid.
 ਜਨਤਕ ਕੰਮ ਝਾਤ(field: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਜੇ ਗਿਣਤੀ[0] <= 0 || field < 0 || field > 3 { ਵਾਪਸ -1; }
+    ਜੇ ਗਿਣਤੀ[0] <= 0 || field < 0 || field > 2 { ਵਾਪਸ -1; }
     ਜੇ field == 0 { ਵਾਪਸ ਘਟਨਾਕਿਸਮ[ਸਿਰ[0]]; }
     ਜੇ field == 1 { ਵਾਪਸ ਘਟਨਾਅ[ਸਿਰ[0]]; }
-    ਜੇ field == 2 { ਵਾਪਸ ਘਟਨਾਬ[ਸਿਰ[0]]; }
-    ਵਾਪਸ ਘਟਨਾਸ[ਸਿਰ[0]];
+    ਵਾਪਸ ਘਟਨਾਬ[ਸਿਰ[0]];
 }
 
 ਜਨਤਕ ਕੰਮ ਸਿਰਛੱਡੋ() -> ਤਰਕ {
@@ -94,7 +80,7 @@
     ਜੇ ਹਾਲਤ[0] == 3 && (next == 2 || next == 4) { ok = 1; }
     ਜੇ ਹਾਲਤ[0] == 4 && (next == 1 || next == 5) { ok = 1; }
     ਜੇ ok == 0 { ਵਾਪਸ ਝੂਠ; }
-    ਜੇ !ਘਟਨਾਪਾਓ(1, next, 0, 0) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਘਟਨਾਪਾਓ(1, next, 0) { ਵਾਪਸ ਝੂਠ; }
     ਹਾਲਤ[0] = next;
     ਵਾਪਸ ਸੱਚ;
 }
@@ -102,7 +88,7 @@
 ਜਨਤਕ ਕੰਮ ਛੂਹ(phase: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ phase < 2 || phase > 4 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ x < 0 || y < 0 { ਵਾਪਸ ਝੂਠ; }
-    ਵਾਪਸ ਘਟਨਾਪਾਓ(phase, x, y, 0);
+    ਵਾਪਸ ਘਟਨਾਪਾਓ(phase, x, y);
 }
 
 // Sensor sample in milli-units; kind 0..5, each axis bounded.
@@ -116,29 +102,7 @@
 
 ਜਨਤਕ ਕੰਮ ਸੈਂਸਰਪਾਓ(kind: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ !ਸੈਂਸਰਠੀਕ(kind, x, y, z) { ਵਾਪਸ ਝੂਠ; }
-    ਵਾਪਸ ਘਟਨਾਪਾਓ(6, kind, x, y);
-}
-
-// Timed sensor entry, preserving the C shim contract: kind 0..5,
-// each axis within +-2,000,000 milli-units, timestamp never goes
-// backwards (equal is allowed). The timestamp is recorded only
-// when the event is actually queued, so a full-queue drop does
-// not move the monotonic gate.
-ਜਨਤਕ ਕੰਮ ਸੈਂਸਰਪਾਓਸਮਾਂ(kind: ਪੂਰਨ੩੨, x: ਪੂਰਨ੩੨, y: ਪੂਰਨ੩੨, z: ਪੂਰਨ੩੨, at_ms: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਜੇ !ਸੈਂਸਰਠੀਕ(kind, x, y, z) { ਵਾਪਸ ਝੂਠ; }
-    ਜੇ at_ms < 0 { ਵਾਪਸ ਝੂਠ; }
-    ਜੇ ਸੈਂਸਰਵੇਖਿਆ[0] == 1 && at_ms < ਸੈਂਸਰਸਮਾਂ[0] { ਵਾਪਸ ਝੂਠ; }
-    ਜੇ !ਘਟਨਾਪਾਓ(6, kind, x, y) { ਵਾਪਸ ਝੂਠ; }
-    ਸੈਂਸਰਸਮਾਂ[0] = at_ms;
-    ਸੈਂਸਰਵੇਖਿਆ[0] = 1;
-    ਵਾਪਸ ਸੱਚ;
-}
-
-// Hardware key event: kind 5, a=Android keycode, b=action
-// (0 down, 1 up), c=0. Back is keycode 4 (see shell.nirmal).
-ਜਨਤਕ ਕੰਮ ਕੁੰਜੀਪਾਓ(code: ਪੂਰਨ੩੨, action: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਜੇ code <= 0 || action < 0 || action > 1 { ਵਾਪਸ ਝੂਠ; }
-    ਵਾਪਸ ਘਟਨਾਪਾਓ(5, code, action, 0);
+    ਵਾਪਸ ਘਟਨਾਪਾਓ(6, kind, x);
 }
 
 // Display metrics: positive pixels, density 120..640 dpi.
