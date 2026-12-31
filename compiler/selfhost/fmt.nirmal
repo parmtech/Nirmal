@@ -5,14 +5,11 @@
 // splitting, comment attachment at split boundaries and the
 // blank-line cap next to own-line comments. Reads one file,
 // writes formatted text to stdout; never writes in place.
-// Not yet wired into the pure driver as `fmt` (in-place write
-// and --check are driver work) -- see docs/STAGE0-RETIREMENT.md.
+// Used by the installed driver. Check mode compares bytes without writing.
 // Fail-safe mirrors stage0: unterminated comment/literal ->
 // newline conversion only; unbalanced delimiters or an
 // unrecognized character -> slice-1 whitespace normalization.
 // Caps (fail closed to slice 1): 65536 lines, 8192 tokens/line.
-// Empty and missing files both read as empty (ਫਾਈਲਪੜ੍ਹੋ limit).
-
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_lstart: [ਪੂਰਨ੩੨; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_lend: [ਪੂਰਨ੩੨; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_lstartblock: [ਪੂਰਨ੩੨; 65536];
@@ -170,13 +167,13 @@
 }
 
 ਕੰਮ fmt_out(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) {
-    ਜੇ len > 0 { ਲਿਖੋ(ਟੁਕੜਾ(s, start, len)); }
+    ਜੇ len > 0 { fmt_emit(s, ਟੁਕੜਾ(s, start, len)); }
 }
 
-ਕੰਮ fmt_blanks(count: ਪੂਰਨ੩੨) {
+ਕੰਮ fmt_blanks(s: ਲਿਖਤ, count: ਪੂਰਨ੩੨) {
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < count {
-        ਲਿਖੋ("\n");
+        fmt_emit(s, "\n");
         i = i + 1;
     }
 }
@@ -189,7 +186,7 @@
         ਰੱਖ b = ਬਾਈਟ(s, i);
         ਜੇ b == 13 {
             fmt_out(s, start, i - start);
-            ਲਿਖੋ("\n");
+            fmt_emit(s, "\n");
             ਜੇ fmt_byte(s, i + 1) == 10 { i = i + 1; }
             i = i + 1;
             start = i;
@@ -210,29 +207,29 @@
         ਰੱਖ te = fmt_trim_end(s, line);
         ਜੇ fmt_lstartblock[line] == 1 {
             ਜੇ pending > 2 { pending = 2; }
-            fmt_blanks(pending);
+            fmt_blanks(s, pending);
             pending = 0;
             fmt_out(s, ls, te - ls);
-            ਲਿਖੋ("\n");
+            fmt_emit(s, "\n");
             wrote = 1;
         } ਨਹੀਂਤਾਂ ਜੇ te <= ls {
             pending = pending + 1;
         } ਨਹੀਂਤਾਂ {
             ਜੇ pending > 2 { pending = 2; }
-            fmt_blanks(pending);
+            fmt_blanks(s, pending);
             pending = 0;
             ਬਦਲ j = ls;
             ਜਦਤੱਕ j < te && ਬਾਈਟ(s, j) == 9 {
-                ਲਿਖੋ("    ");
+                fmt_emit(s, "    ");
                 j = j + 1;
             }
             fmt_out(s, j, te - j);
-            ਲਿਖੋ("\n");
+            fmt_emit(s, "\n");
             wrote = 1;
         }
         line = line + 1;
     }
-    ਜੇ wrote == 0 { ਲਿਖੋ("\n"); }
+    ਜੇ wrote == 0 { fmt_emit(s, "\n"); }
 }
 
 ਕੰਮ fmt_tok_eq(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨, text: ਲਿਖਤ) -> ਤਰਕ {
@@ -864,7 +861,7 @@
                 ਬਦਲ cap = 2;
                 ਜੇ prev_comment == 1 || fmt_lcommentonly[line] == 1 { cap = 1; }
                 ਜੇ pending > cap { pending = cap; }
-                fmt_blanks(pending);
+                fmt_blanks(s, pending);
             }
             pending = 0;
             ਰੱਖ r = fmt_preserved(s, line);
@@ -880,7 +877,7 @@
             }
             fmt_ctxcount[0] = keep;
             fmt_out(s, ls, te - ls);
-            ਲਿਖੋ("\n");
+            fmt_emit(s, "\n");
             prev = 1;
             prev_comment = fmt_lcommentonly[line];
         } ਨਹੀਂਤਾਂ ਜੇ te <= ls {
@@ -890,7 +887,7 @@
                 ਬਦਲ cap = 2;
                 ਜੇ prev_comment == 1 || fmt_lcommentonly[line] == 1 { cap = 1; }
                 ਜੇ pending > cap { pending = cap; }
-                fmt_blanks(pending);
+                fmt_blanks(s, pending);
             }
             pending = 0;
             ਰੱਖ r = fmt_tokenize(s, line);
@@ -994,18 +991,18 @@
                 ਬਦਲ indent = fmt_segdepth[seg] - closes;
                 ਬਦਲ d = 0;
                 ਜਦਤੱਕ d < indent {
-                    ਲਿਖੋ("    ");
+                    fmt_emit(s, "    ");
                     d = d + 1;
                 }
                 fmt_segstart[0] = start;
                 fmt_classify(s, start, end);
                 ਬਦਲ j = start;
                 ਜਦਤੱਕ j < end {
-                    ਜੇ j > start && fmt_space_before(s, j) { ਲਿਖੋ(" "); }
+                    ਜੇ j > start && fmt_space_before(s, j) { fmt_emit(s, " "); }
                     fmt_out(s, fmt_tstart[j], fmt_tlen[j]);
                     j = j + 1;
                 }
-                ਲਿਖੋ("\n");
+                fmt_emit(s, "\n");
                 seg = seg + 1;
             }
             prev = 1;
@@ -1015,12 +1012,7 @@
     }
 }
 
-ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
-    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 2 {
-        ਲਿਖੋ("usage: nirmal-fmt INPUT\n");
-        ਵਾਪਸ 2;
-    }
-    ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(1));
+ਕੰਮ fmt_render_input(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਜੇ ਲੰਬਾਈ(s) == 0 { ਵਾਪਸ 0; }
     ਰੱਖ scan = fmt_prescan(s);
     ਜੇ scan == 0 {
@@ -1044,5 +1036,37 @@
         ਵਾਪਸ 0;
     }
     fmt_render(s);
+    ਵਾਪਸ 0;
+}
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_check: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_offset: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ fmt_emit(s: ਲਿਖਤ, part: ਲਿਖਤ) {
+    ਜੇ fmt_check[0] == 0 {
+        ਲਿਖੋ(part);
+    } ਨਹੀਂਤਾਂ ਜੇ fmt_offset[0] >= 0 {
+        ਰੱਖ at = fmt_offset[0];
+        ਜੇ ਲੰਬਾਈ(part) > ਲੰਬਾਈ(s) - at || ਟੁਕੜਾ(s, at, ਲੰਬਾਈ(part)) != part {
+            fmt_offset[0] = -1;
+        } ਨਹੀਂਤਾਂ {
+            fmt_offset[0] = at + ਲੰਬਾਈ(part);
+        }
+    }
+}
+
+ਕੰਮ fmt_command() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ arg = 2;
+    ਜੇ ਦਲੀਲ(2) == "--check" {
+        fmt_check[0] = 1;
+        arg = 3;
+    }
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != arg + 1 || ਲੰਬਾਈ(ਦਲੀਲ(arg)) == 0 { ਵਾਪਸ 2; }
+    ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(arg));
+    // The host returns empty on read failures too. Fail closed.
+    ਜੇ ਲੰਬਾਈ(s) == 0 { ਵਾਪਸ 3; }
+    ਰੱਖ status = fmt_render_input(s);
+    ਜੇ status != 0 { ਵਾਪਸ status; }
+    ਜੇ fmt_check[0] != 0 && fmt_offset[0] != ਲੰਬਾਈ(s) { ਵਾਪਸ 1; }
     ਵਾਪਸ 0;
 }
