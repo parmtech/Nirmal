@@ -140,6 +140,28 @@ jobs:
           cmp results/sample.apk results/repeat.apk
           if "$N" android-tool results/missing -o results/absent; then exit 1; fi
           test ! -e results/absent
+      - name: Verify parametric Nirmal APK builder against Python parity
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" build mobile/android_build_test.nirmal mobile/android/apk_build.nirmal mobile/android/apk_pack.nirmal --single-core -o results/android-build-test
+          rc=0
+          results/android-build-test || rc=$?
+          test "$rc" = 42
+          results/android-build-test apk | xxd -r -p > results/nirmal-built.apk
+          echo "53511d1a737dbfa73708f92b86cc85dcba468c4916649c0428ce5e16be1cc5c6  results/nirmal-built.apk" | sha256sum -c -
+          python3 -B - <<'PYEOF'
+          from mobile.android.apk_pack import build_manifest, verify_apk
+          import zipfile
+          ok, report = verify_apk("results/nirmal-built.apk")
+          print("\n".join(report))
+          assert ok, report
+          with zipfile.ZipFile("results/nirmal-built.apk") as zf:
+              manifest = zf.read("AndroidManifest.xml")
+          assert manifest == build_manifest(
+              "au.parmtech.nirmal.mobile", "Nirmal Muse",
+              "nirmal_shell", 2, "0.2.0", 26, 34)
+          PYEOF
       - name: Check entry selection and run library, sample, kernel and mobile tests
         run: |
           set -euo pipefail

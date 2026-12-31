@@ -22,6 +22,7 @@ core, so the eventual AArch64 backend has a target shape to land in.
 | `android/native_activity_test.c` | Host acceptance for the shim logic, exit 42. |
 | `android/apk_pack.py` | Stdlib-only APK packaging core: binary `AndroidManifest.xml` (AXML) encoder with fail-closed manifest/package/lib/sdk validation, deterministic zip, `lib/arm64-v8a/*.so` stored 16384-aligned (16 KiB pages, extra libs too), ELF AArch64/PT_LOAD validation, structural verify that reports corrupt inputs instead of raising. Signing is separate and never done here. |
 | `android/test_apk_pack.py` | Packaging acceptance tests (5). |
+| `android/apk_build.nirmal` | Parametric APK builder in Nirmal: byte-identical AXML manifest vs `apk_pack.build_manifest`, stored-ZIP unsigned APK assembly (16384-aligned libs, manifest stored not DEFLATEd); acceptance in `android_build_test.nirmal`. See `android/APK_PACK_NIRMAL.md`. |
 | `android/build_sample.sh` | Reproducible sample proof: host test → AArch64 `.so` → unsigned APK → verify. |
 | `ios/README.md` | iOS interface plan only. No iOS code. |
 

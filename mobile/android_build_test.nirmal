@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: Apache-2.0
+// Differential acceptance for mobile/android/apk_build.nirmal
+// against mobile/android/apk_pack.py on main 4f477f34.
+// Manifest expected lengths/FNV-1a-64 hashes were produced by
+// running Python build_manifest on the same inputs; the Nirmal
+// encoder must be byte-identical (FNV over every byte, plus
+// header/pool spot checks). APK layout/CRC expectations come
+// from Python build_apk with the same synthetic .so bytes,
+// except the manifest entry is STORED here (Python DEFLATEs
+// it; no Nirmal DEFLATE exists yet, so apk_pack.py stays).
+// Mutation cases: one label character, version_code, target
+// SDK and one .so byte must each change the output; invalid
+// inputs must fail closed with the documented error code.
+// Exit 42 only if exact. With one argument ("apk") it prints
+// the built APK as hex for external verify (CI), exit 0.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਏਪੀਕੇਬਿਲਡ;
+
+// Wrapping multiply by the FNV prime 1099511628211
+// (0x100000001b3) via 16-bit limbs: native arithmetic is
+// checked and traps on i64 overflow.
+ਕੰਮ fnv_mul(h: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਰੱਖ a0 = h & 65535;
+    ਰੱਖ a1 = (h >> 16) & 65535;
+    ਰੱਖ a2 = (h >> 32) & 65535;
+    ਰੱਖ a3 = (h >> 48) & 65535;
+    ਬਦਲ r0 = a0 * 435;
+    ਬਦਲ r1 = a1 * 435;
+    ਬਦਲ r2 = a2 * 435 + a0 * 256;
+    ਬਦਲ r3 = a3 * 435 + a1 * 256;
+    r1 = r1 + (r0 >> 16); r0 = r0 & 65535;
+    r2 = r2 + (r1 >> 16); r1 = r1 & 65535;
+    r3 = r3 + (r2 >> 16); r2 = r2 & 65535;
+    r3 = r3 & 65535;
+    ਵਾਪਸ (r3 << 48) | (r2 << 32) | (r1 << 16) | r0;
+}
+ਕੰਮ fnv_manifest() -> ਪੂਰਨ੬੪ {
+    ਬਦਲ h: ਪੂਰਨ੬੪ = -3750763034362895579;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਏਪੀਕੇਬਿਲਡ::manifest_len() {
+        h = h ^ ਜਾਂਚਬਦਲੀ(ਏਪੀਕੇਬਿਲਡ::manifest_byte(i));
+        h = fnv_mul(h);
+        i = i + 1;
+    }
+    ਵਾਪਸ h;
+}
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ want: [ਪੂਰਨ੬੪; 2];
+ਕੰਮ check_manifest(pkg: ਲਿਖਤ, label: ਲਿਖਤ, lib: ਲਿਖਤ,
+        vc: ਪੂਰਨ੩੨, vn: ਲਿਖਤ, min_sdk: ਪੂਰਨ੩੨,
+        target_sdk: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ want_len: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(want[0]);
+    ਰੱਖ want_fnv = want[1];
+    ਰੱਖ n = ਏਪੀਕੇਬਿਲਡ::build_manifest(pkg, label, lib, vc, vn,
+        min_sdk, target_sdk);
+    ਜੇ n != want_len { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::manifest_len() != want_len { ਵਾਪਸ ਝੂਠ; }
+    // AXML header: magic 0x0003, header size 8, size == length.
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::manifest_byte(0) != 3 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::manifest_byte(1) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::manifest_byte(2) != 8 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ size = ਏਪੀਕੇਬਿਲਡ::manifest_byte(4)
+        + ਏਪੀਕੇਬਿਲਡ::manifest_byte(5) * 256;
+    ਜੇ size != want_len { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::manifest_byte(want_len) != -1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::manifest_byte(-1) != -1 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ fnv_manifest() == want_fnv;
+}
+
+// Synthetic AArch64 .so identical to test_apk_pack.py
+// fake_aarch64_so() plus a marker byte at offset 200:
+// 281 bytes, one PT_LOAD, p_align 16384.
+ਕੰਮ fill_fake_so(slot: ਪੂਰਨ੩੨, marker: ਪੂਰਨ੩੨,
+        phoff_hi: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਏਪੀਕੇਬਿਲਡ::lib_clear(slot);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 281 {
+        ਬਦਲ b = 0;
+        ਜੇ i == 0 { b = 127; }
+        ਜੇ i == 1 { b = 69; }
+        ਜੇ i == 2 { b = 76; }
+        ਜੇ i == 3 { b = 70; }
+        ਜੇ i == 4 { b = 2; }
+        ਜੇ i == 5 { b = 1; }
+        ਜੇ i == 6 { b = 1; }
+        ਜੇ i == 16 { b = 3; }
+        ਜੇ i == 18 { b = 183; }
+        ਜੇ i == 32 { b = 64; }
+        ਜੇ i == 39 { b = phoff_hi; }
+        ਜੇ i == 54 { b = 56; }
+        ਜੇ i == 56 { b = 1; }
+        ਜੇ i == 64 { b = 1; }
+        ਜੇ i == 68 { b = 5; }
+        // p_filesz/p_memsz 256 at phdr+32/+40, p_align at +48.
+        ਜੇ i == 97 { b = 1; }
+        ਜੇ i == 105 { b = 1; }
+        ਜੇ i == 113 { b = 64; }
+        ਜੇ i == 200 { b = marker; }
+        ਜੇ i >= 256 {
+            ਰੱਖ name = "ANativeActivity_onCreate";
+            ਜੇ i < 280 { b = ਬਾਈਟ(name, i - 256); }
+        }
+        ਜੇ !ਏਪੀਕੇਬਿਲਡ::lib_put(slot, b) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਏਪੀਕੇਬਿਲਡ::lib_len(slot) == 281;
+}
+
+ਕੰਮ apk_u32(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(ਏਪੀਕੇਬਿਲਡ::apk_byte(at))
+        + ਜਾਂਚਬਦਲੀ(ਏਪੀਕੇਬਿਲਡ::apk_byte(at + 1)) * 256
+        + ਜਾਂਚਬਦਲੀ(ਏਪੀਕੇਬਿਲਡ::apk_byte(at + 2)) * 65536
+        + ਜਾਂਚਬਦਲੀ(ਏਪੀਕੇਬਿਲਡ::apk_byte(at + 3)) * 16777216;
+}
+
+ਕੰਮ build_sample_apk() -> ਪੂਰਨ੩੨ {
+    ਜੇ !fill_fake_so(0, 1, 0) { ਵਾਪਸ -100; }
+    ਜੇ !fill_fake_so(1, 2, 0) { ਵਾਪਸ -101; }
+    ਵਾਪਸ ਏਪੀਕੇਬਿਲਡ::build_apk("au.parmtech.nirmal.mobile",
+        "Nirmal Muse", "nirmal_shell", 2, "0.2.0", 26, 34,
+        "nirmal_mobile");
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    // Aggregate runners pass a temp-file argument; only the
+    // literal "apk" selects hex-emit mode.
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() == 2 && ਦਲੀਲ(1) == "apk" {
+        ਰੱਖ n = build_sample_apk();
+        ਜੇ n <= 0 { ਵਾਪਸ 1; }
+        ਰੱਖ hex = "0123456789abcdef";
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < n {
+            ਰੱਖ b = ਏਪੀਕੇਬਿਲਡ::apk_byte(i);
+            ਲਿਖੋ(ਟੁਕੜਾ(hex, b / 16, 1));
+            ਲਿਖੋ(ਟੁਕੜਾ(hex, b % 16, 1));
+            i = i + 1;
+        }
+        ਲਿਖੋ("\n");
+        ਵਾਪਸ 0;
+    }
+    // Byte-identical manifests vs Python build_manifest.
+    // FNV values are the unsigned hashes as signed i64.
+    want[0] = 1528; want[1] = 7995929633732484760;
+    ਜੇ !check_manifest("au.parmtech.nirmal.hello", "Nirmal Hello",
+            "nirmal_mobile", 1, "0.1.0", 26, 34) { ਵਾਪਸ 1; }
+    want[0] = 1524; want[1] = -9131387664377976670;
+    ਜੇ !check_manifest("au.parmtech.nirmal.mobile", "Nirmal Muse",
+            "nirmal_shell", 2, "0.2.0", 26, 34) { ਵਾਪਸ 2; }
+    want[0] = 1480; want[1] = -1684263426743662458;
+    ਜੇ !check_manifest("a.b", "L", "a", 1, "v", 26, 26) { ਵਾਪਸ 3; }
+    // Punjabi label: UTF-8 pool, char-count length prefix.
+    want[0] = 1528; want[1] = 2446989008371189869;
+    ਜੇ !check_manifest("com.example.app", "ਪੰਜਾਬੀ ਐਪ",
+            "my_lib9", 42, "1.2.3-beta", 21, 35) { ਵਾਪਸ 4; }
+    // Mutation: one label character changes bytes, same length.
+    want[0] = 1528; want[1] = 3441359793499172357;
+    ਜੇ !check_manifest("au.parmtech.nirmal.hello", "Nirmal Hellp",
+            "nirmal_mobile", 1, "0.1.0", 26, 34) { ਵਾਪਸ 5; }
+    // Pool dedup: label equal to a fixed pool string and to
+    // lib_name must not duplicate pool entries (Python add()).
+    ਰੱਖ dedup = ਏਪੀਕੇਬਿਲਡ::build_manifest("a.b", "activity",
+        "activity", 1, "v", 26, 34);
+    ਜੇ dedup != 1456 { ਵਾਪਸ 6; }
+    // Fail-closed validation, Python order, exact codes.
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_manifest("Bad Package", "L", "a", 1,
+            "v", 26, 34) != -1 { ਵਾਪਸ 7; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_manifest("a.b", "", "a", 1,
+            "v", 26, 34) != -2 { ਵਾਪਸ 8; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_manifest("a.b", "L", "liba.so", 1,
+            "v", 26, 34) != -3 { ਵਾਪਸ 9; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_manifest("a.b", "L", "a", 0,
+            "v", 26, 34) != -4 { ਵਾਪਸ 10; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_manifest("a.b", "L", "a", 1,
+            "", 26, 34) != -5 { ਵਾਪਸ 11; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_manifest("a.b", "L", "a", 1,
+            "v", 0, 34) != -6 { ਵਾਪਸ 12; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_manifest("a.b", "L", "a", 1,
+            "v", 35, 34) != -7 { ਵਾਪਸ 13; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::manifest_len() != 0 { ਵਾਪਸ 14; }
+    // APK assembly: Python build_apk layout, stored manifest.
+    // Locals at 0 / 16665 / 33049, lib data 16384-aligned,
+    // central directory at 34622, total 67228.
+    ਰੱਖ total = build_sample_apk();
+    ਜੇ total != 67228 { ਵਾਪਸ 15; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_len() != 67228 { ਵਾਪਸ 16; }
+    ਜੇ apk_u32(0) != 67324752 { ਵਾਪਸ 17; } // PK\x03\x04
+    // Deterministic 1980-01-01: time 0, date 33.
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_byte(10) != 0 { ਵਾਪਸ 46; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_byte(12) != 33 { ਵਾਪਸ 47; }
+    ਜੇ apk_u32(14) != 3197827723 { ਵਾਪਸ 18; } // shell CRC
+    ਜੇ apk_u32(16665) != 67324752 { ਵਾਪਸ 19; }
+    ਜੇ apk_u32(16665 + 14) != 148422430 { ਵਾਪਸ 20; } // payload CRC
+    ਜੇ apk_u32(33049) != 67324752 { ਵਾਪਸ 21; }
+    // Manifest entry stored: method 0, csize == usize == 1524.
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_byte(33049 + 8) != 0 { ਵਾਪਸ 22; }
+    ਜੇ apk_u32(33049 + 14) != 1857833927 { ਵਾਪਸ 23; }
+    ਜੇ apk_u32(33049 + 18) != 1524 { ਵਾਪਸ 24; }
+    ਜੇ apk_u32(34622) != 33639248 { ਵਾਪਸ 25; } // PK\x01\x02
+    ਜੇ apk_u32(67228 - 22) != 101010256 { ਵਾਪਸ 26; } // PK\x05\x06
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_byte(67228) != -1 { ਵਾਪਸ 27; }
+    // Mutation: one .so byte changes CRC and APK bytes.
+    ਜੇ !fill_fake_so(0, 9, 0) { ਵਾਪਸ 28; }
+    ਰੱਖ mutated = ਏਪੀਕੇਬਿਲਡ::build_apk("au.parmtech.nirmal.mobile",
+        "Nirmal Muse", "nirmal_shell", 2, "0.2.0", 26, 34,
+        "nirmal_mobile");
+    ਜੇ mutated != 67228 { ਵਾਪਸ 29; }
+    ਜੇ apk_u32(14) == 3197827723 { ਵਾਪਸ 30; }
+    // No extra lib: two entries, still aligned and valid.
+    ਜੇ !fill_fake_so(0, 1, 0) { ਵਾਪਸ 31; }
+    ਰੱਖ single = ਏਪੀਕੇਬਿਲਡ::build_apk("au.parmtech.nirmal.hello",
+        "Nirmal Hello", "nirmal_mobile", 1, "0.1.0", 26, 34, "");
+    ਜੇ single <= 0 { ਵਾਪਸ 32; }
+    // Fail closed: duplicate/invalid extra, bad ELF, empty lib.
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_apk("au.parmtech.nirmal.hello",
+            "Nirmal Hello", "nirmal_mobile", 1, "0.1.0", 26, 34,
+            "nirmal_mobile") != -9 { ਵਾਪਸ 33; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_apk("au.parmtech.nirmal.hello",
+            "Nirmal Hello", "nirmal_mobile", 1, "0.1.0", 26, 34,
+            "9bad") != -9 { ਵਾਪਸ 34; }
+    ਏਪੀਕੇਬਿਲਡ::lib_clear(0);
+    ਜੇ !ਏਪੀਕੇਬਿਲਡ::lib_put(0, 127) { ਵਾਪਸ 35; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_apk("au.parmtech.nirmal.hello",
+            "Nirmal Hello", "nirmal_mobile", 1, "0.1.0", 26, 34,
+            "") != -10 { ਵਾਪਸ 36; }
+    ਜੇ !fill_fake_so(0, 1, 0) { ਵਾਪਸ 37; }
+    ਏਪੀਕੇਬਿਲਡ::lib_clear(1);
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_apk("au.parmtech.nirmal.mobile",
+            "Nirmal Muse", "nirmal_shell", 2, "0.2.0", 26, 34,
+            "nirmal_mobile") != -11 { ਵਾਪਸ 38; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::apk_len() != 0 { ਵਾਪਸ 39; }
+    // Long package: valid regex, pool string >=128 -> -8.
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_manifest("a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.b", "L", "a", 1,
+            "v", 26, 34) != -8 { ਵਾਪਸ 43; }
+    // Crafted e_phoff high byte: rejected, never traps.
+    ਜੇ !fill_fake_so(0, 1, 255) { ਵਾਪਸ 44; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::build_apk("au.parmtech.nirmal.hello",
+            "Nirmal Hello", "nirmal_mobile", 1, "0.1.0", 26, 34,
+            "") != -10 { ਵਾਪਸ 45; }
+    // Bad slot / byte rejected, never stored.
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::lib_put(2, 65) { ਵਾਪਸ 40; }
+    ਜੇ ਏਪੀਕੇਬਿਲਡ::lib_put(0, 256) { ਵਾਪਸ 41; }
+    ਵਾਪਸ 42;
+}
