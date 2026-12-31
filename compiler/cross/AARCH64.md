@@ -89,3 +89,26 @@ nirmal build compiler/native/aarch64_test.nirmal \
     compiler/native/aarch64.nirmal --single-core -o /tmp/a64-test
 /tmp/a64-test   # exit 42
 ```
+
+## Native static Linux images (NIR-CODE-04)
+
+After emitting functions, call `static_elf(main_at, bss)` with a byte
+offset to a no-argument entry returning the exit code and the number of
+zero-initialized bytes. The caller must address text at 0x401000 and BSS
+at the next 4096-byte boundary after text including the 12-byte exit stub.
+The single-core writer snapshots up to 8189 instructions and returns a
+byte length or -1. Read the result with `elf_byte(i)`. A failed call
+invalidates the previous view. The sample checks header and payload
+bytes against the original Python reference for both BSS layouts.
+
+```sh
+"$N" build compiler/native/aarch64_elf_test.nirmal compiler/native/aarch64.nirmal --single-core -o ./elf-test
+./elf-test | xxd -r -p > probe
+chmod u+x probe
+qemu-aarch64 ./probe
+echo "$?"  # 42
+```
+
+The test uses hex for transport over text stdout. This covers static
+ET_EXEC only. Android shared library packaging, dynamic symbols, the full
+Nirmal front end to ARM64 pipeline and physical-board validation are separate.
