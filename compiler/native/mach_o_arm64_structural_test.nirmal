@@ -19,7 +19,6 @@
 ਵਰਤ ਮੈਕਓ;
 
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ chk_tamper_at: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ chk_expb: [ਪੂਰਨ੩੨; 32];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ chk_digest: [ਪੂਰਨ੩੨; 32];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ chk_sha_w: [ਪੂਰਨ੩੨; 64];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ chk_sha_h: [ਪੂਰਨ੩੨; 8];
@@ -51,54 +50,127 @@
     ਰੱਖ r: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(v);
     ਵਾਪਸ r;
 }
-// Exact match of chk_expb[0..len] at `at`; nul=1 also requires a NUL
-// terminator right after (C strings in load commands / ident).
-ਕੰਮ chk_exp_eq(at: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, nul: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < len {
-        ਜੇ chk_img_b(at + i) != chk_expb[i] { ਵਾਪਸ ਝੂਠ; }
-        i = i + 1;
-    }
-    ਜੇ nul == 1 && chk_img_b(at + len) != 0 { ਵਾਪਸ ਝੂਠ; }
+// Exact byte-string checks (segment names are 16-byte fields;
+// paths and the CodeDirectory ident are NUL-terminated).
+ਕੰਮ chk_is_pagezero(at: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ chk_img_b(at + 0) != 95 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 1) != 95 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 2) != 80 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 3) != 65 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 4) != 71 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 5) != 69 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 6) != 90 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 7) != 69 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 8) != 82 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 9) != 79 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 10) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 11) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 12) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 13) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 14) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 15) != 0 { ਵਾਪਸ ਝੂਠ; }
     ਵਾਪਸ ਸੱਚ;
 }
-ਕੰਮ chk_exp_pagezero() {
-    chk_expb[0] = 95; chk_expb[1] = 95; chk_expb[2] = 80; chk_expb[3] = 65;
-    chk_expb[4] = 71; chk_expb[5] = 69; chk_expb[6] = 90; chk_expb[7] = 69;
-    chk_expb[8] = 82; chk_expb[9] = 79; chk_expb[10] = 0; chk_expb[11] = 0;
-    chk_expb[12] = 0; chk_expb[13] = 0; chk_expb[14] = 0; chk_expb[15] = 0;
+ਕੰਮ chk_is_text(at: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ chk_img_b(at + 0) != 95 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 1) != 95 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 2) != 84 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 3) != 69 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 4) != 88 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 5) != 84 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 6) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 7) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 8) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 9) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 10) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 11) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 12) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 13) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 14) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 15) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
 }
-ਕੰਮ chk_exp_text() {
-    chk_expb[0] = 95; chk_expb[1] = 95; chk_expb[2] = 84; chk_expb[3] = 69;
-    chk_expb[4] = 88; chk_expb[5] = 84; chk_expb[6] = 0; chk_expb[7] = 0;
-    chk_expb[8] = 0; chk_expb[9] = 0; chk_expb[10] = 0; chk_expb[11] = 0;
-    chk_expb[12] = 0; chk_expb[13] = 0; chk_expb[14] = 0; chk_expb[15] = 0;
+ਕੰਮ chk_is_linkedit(at: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ chk_img_b(at + 0) != 95 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 1) != 95 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 2) != 76 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 3) != 73 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 4) != 78 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 5) != 75 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 6) != 73 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 7) != 68 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 8) != 73 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 9) != 84 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 10) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 11) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 12) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 13) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 14) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 15) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
 }
-ਕੰਮ chk_exp_linkedit() {
-    chk_expb[0] = 95; chk_expb[1] = 95; chk_expb[2] = 76; chk_expb[3] = 73;
-    chk_expb[4] = 78; chk_expb[5] = 75; chk_expb[6] = 73; chk_expb[7] = 68;
-    chk_expb[8] = 73; chk_expb[9] = 84; chk_expb[10] = 0; chk_expb[11] = 0;
-    chk_expb[12] = 0; chk_expb[13] = 0; chk_expb[14] = 0; chk_expb[15] = 0;
+ਕੰਮ chk_is_dyld(at: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ chk_img_b(at + 0) != 47 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 1) != 117 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 2) != 115 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 3) != 114 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 4) != 47 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 5) != 108 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 6) != 105 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 7) != 98 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 8) != 47 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 9) != 100 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 10) != 121 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 11) != 108 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 12) != 100 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 13) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
 }
-ਕੰਮ chk_exp_dyld() {
-    chk_expb[0] = 47; chk_expb[1] = 117; chk_expb[2] = 115; chk_expb[3] = 114;
-    chk_expb[4] = 47; chk_expb[5] = 108; chk_expb[6] = 105; chk_expb[7] = 98;
-    chk_expb[8] = 47; chk_expb[9] = 100; chk_expb[10] = 121; chk_expb[11] = 108;
-    chk_expb[12] = 100;
+ਕੰਮ chk_is_libsystem(at: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ chk_img_b(at + 0) != 47 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 1) != 117 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 2) != 115 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 3) != 114 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 4) != 47 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 5) != 108 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 6) != 105 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 7) != 98 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 8) != 47 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 9) != 108 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 10) != 105 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 11) != 98 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 12) != 83 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 13) != 121 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 14) != 115 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 15) != 116 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 16) != 101 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 17) != 109 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 18) != 46 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 19) != 66 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 20) != 46 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 21) != 100 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 22) != 121 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 23) != 108 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 24) != 105 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 25) != 98 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 26) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
 }
-ਕੰਮ chk_exp_libsystem() {
-    chk_expb[0] = 47; chk_expb[1] = 117; chk_expb[2] = 115; chk_expb[3] = 114;
-    chk_expb[4] = 47; chk_expb[5] = 108; chk_expb[6] = 105; chk_expb[7] = 98;
-    chk_expb[8] = 47; chk_expb[9] = 108; chk_expb[10] = 105; chk_expb[11] = 98;
-    chk_expb[12] = 83; chk_expb[13] = 121; chk_expb[14] = 115; chk_expb[15] = 116;
-    chk_expb[16] = 101; chk_expb[17] = 109; chk_expb[18] = 46; chk_expb[19] = 66;
-    chk_expb[20] = 46; chk_expb[21] = 100; chk_expb[22] = 121; chk_expb[23] = 108;
-    chk_expb[24] = 105; chk_expb[25] = 98;
-}
-ਕੰਮ chk_exp_ident() {
-    chk_expb[0] = 110; chk_expb[1] = 105; chk_expb[2] = 114; chk_expb[3] = 109;
-    chk_expb[4] = 97; chk_expb[5] = 108; chk_expb[6] = 45; chk_expb[7] = 97;
-    chk_expb[8] = 112; chk_expb[9] = 112; chk_expb[10] = 108; chk_expb[11] = 101;
+ਕੰਮ chk_is_ident(at: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ chk_img_b(at + 0) != 110 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 1) != 105 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 2) != 114 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 3) != 109 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 4) != 97 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 5) != 108 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 6) != 45 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 7) != 97 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 8) != 112 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 9) != 112 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 10) != 108 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 11) != 101 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ chk_img_b(at + 12) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
 }
 
 // ---------------------------------------------------------- SHA-256
@@ -334,15 +406,13 @@
             ਰੱਖ maxprot = chk_le32(off + 56);
             ਰੱਖ initprot = chk_le32(off + 60);
             ਰੱਖ nsects = chk_le32(off + 64);
-            chk_exp_pagezero();
-            ਜੇ chk_exp_eq(off + 8, 16, 0) {
+            ਜੇ chk_is_pagezero(off + 8) {
                 ਜੇ vmaddr != 0 || vmsize != 4294967296 {
                     ਵਾਪਸ 7;
                 }
                 seen_pagezero = 1;
             } ਨਹੀਂਤਾਂ {
-                chk_exp_text();
-                ਜੇ chk_exp_eq(off + 8, 16, 0) {
+                ਜੇ chk_is_text(off + 8) {
                     ਜੇ vmaddr != 4294967296 { ਵਾਪਸ 8; }
                     ਜੇ maxprot != 5 || initprot != 5
                             || nsects != 1 { ਵਾਪਸ 9; }
@@ -350,8 +420,7 @@
                     text_filesize = chk_small(filesize);
                     seen_text = 1;
                 } ਨਹੀਂਤਾਂ {
-                    chk_exp_linkedit();
-                    ਜੇ !chk_exp_eq(off + 8, 16, 0) { ਵਾਪਸ 10; }
+                    ਜੇ !chk_is_linkedit(off + 8) { ਵਾਪਸ 10; }
                     ਜੇ maxprot != 1 || initprot != 1
                             || nsects != 0 { ਵਾਪਸ 11; }
                     linkedit_fileoff = chk_small(fileoff);
@@ -376,14 +445,12 @@
         }
         ਜੇ cmd == 14 {                     // LC_LOAD_DYLINKER
             ਰੱਖ name_off = chk_small(chk_le32(off + 8));
-            chk_exp_dyld();
-            ਜੇ !chk_exp_eq(off + name_off, 13, 1) { ਵਾਪਸ 16; }
+            ਜੇ !chk_is_dyld(off + name_off) { ਵਾਪਸ 16; }
             seen_dyld = 1;
         }
         ਜੇ cmd == 12 {                     // LC_LOAD_DYLIB
             ਰੱਖ name_off = chk_small(chk_le32(off + 8));
-            chk_exp_libsystem();
-            ਜੇ !chk_exp_eq(off + name_off, 26, 1) { ਵਾਪਸ 17; }
+            ਜੇ !chk_is_libsystem(off + name_off) { ਵਾਪਸ 17; }
             seen_libsystem = 1;
         }
         ਜੇ cmd == 38 {                     // LC_FUNCTION_STARTS
@@ -442,8 +509,7 @@
     ਜੇ chk_img_b(cd + 36) != 32 { ਵਾਪਸ 42; }     // hashSize
     ਜੇ chk_img_b(cd + 37) != 2 { ਵਾਪਸ 43; }      // hashType SHA-256
     ਜੇ chk_img_b(cd + 39) != 14 { ਵਾਪਸ 44; }     // pageSize 2^14
-    chk_exp_ident();
-    ਜੇ !chk_exp_eq(cd + ident_off, 12, 1) { ਵਾਪਸ 45; }
+    ਜੇ !chk_is_ident(cd + ident_off) { ਵਾਪਸ 45; }
     ਜੇ n_code != (code_limit + 16383) / 16384 { ਵਾਪਸ 46; }
     ਬਦਲ page = 0;
     ਜਦਤੱਕ page < n_code {
