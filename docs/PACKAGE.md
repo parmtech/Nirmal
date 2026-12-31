@@ -211,3 +211,8 @@ mirror mode, and local fake-registry tamper/revocation/auth
 tests passing before any public rollout is even proposed
 for owner approval. Until then local path dependencies are
 the whole package system, deliberately.
+
+Library only: `ਸੰਸਕਰਣਲੋੜਮੰਨਦਾ(version, req)` in
+`lib/pkg/semver.nirmal` checks manifest requirement
+text (`^ ~ = >= > <= <` + strict version). The package
+tool still uses exact versions; no solver is claimed.
