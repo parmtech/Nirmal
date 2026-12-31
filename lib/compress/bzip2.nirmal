@@ -25,7 +25,9 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_state: [ਪੂਰਨ੩੨; 8];
 // state: 0 in_len 1 out_len 2 bit byte pos 3 bit count
 // 4 error flag 5 block_len 6 nalpha 7 ngroups
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_acc: [ਕੁਦਰਤੀ੬੪; 1];
+// u64 accumulator as 16-bit quarters (global u64
+// arrays are not supported by the checker).
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_acc16: [ਪੂਰਨ੩੨; 4];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_used: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_yy: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_sel: [ਪੂਰਨ੩੨; 1024];
@@ -34,6 +36,27 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_counts: [ਪੂਰਨ੩੨; 126];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_c256: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_mtf: [ਪੂਰਨ੩੨; 6];
+
+ਕੰਮ bz_acc_get(i: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ v: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ k = 3;
+    ਜਦਤੱਕ k >= 0 {
+        ਰੱਖ chunk: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(bz_acc16[i * 4 + k]);
+        v = (v << 16) | chunk;
+        k = k - 1;
+    }
+    ਵਾਪਸ v;
+}
+ਕੰਮ bz_acc_set(i: ਪੂਰਨ੩੨, v: ਕੁਦਰਤੀ੬੪) {
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < 4 {
+        ਰੱਖ chunk: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+            (v >> ਜਾਂਚਬਦਲੀ(k * 16)) & 65535);
+        bz_acc16[i * 4 + k] = chunk;
+        k = k + 1;
+    }
+}
+
 
 ਜਨਤਕ ਕੰਮ input_clear() { bz_state[0] = 0; bz_state[1] = 0; }
 ਜਨਤਕ ਕੰਮ input_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ bz_state[0]; }
@@ -56,20 +79,20 @@
             ਵਾਪਸ 0;
         }
         ਰੱਖ byte_u: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(bz_in[bz_state[2]]);
-        ਬਦਲ acc_v: ਕੁਦਰਤੀ੬੪ = bz_acc[0];
+        ਬਦਲ acc_v: ਕੁਦਰਤੀ੬੪ = bz_acc_get(0);
         acc_v = (acc_v << 8) | byte_u;
-        bz_acc[0] = acc_v;
+        bz_acc_set(0, acc_v);
         bz_state[2] = bz_state[2] + 1;
         bz_state[3] = bz_state[3] + 8;
     }
     bz_state[3] = bz_state[3] - n;
-    ਰੱਖ acc_final: ਕੁਦਰਤੀ੬੪ = bz_acc[0];
+    ਰੱਖ acc_final: ਕੁਦਰਤੀ੬੪ = bz_acc_get(0);
     ਰੱਖ v = (acc_final >> ਜਾਂਚਬਦਲੀ(bz_state[3]))
         & ((1 << ਜਾਂਚਬਦਲੀ(n)) - 1);
     ਜੇ bz_state[3] == 0 {
-        bz_acc[0] = 0;
+        bz_acc_set(0, 0);
     } ਨਹੀਂਤਾਂ {
-        bz_acc[0] = acc_final & ((1 << ਜਾਂਚਬਦਲੀ(bz_state[3])) - 1);
+        bz_acc_set(0, acc_final & ((1 << ਜਾਂਚਬਦਲੀ(bz_state[3])) - 1));
     }
     ਵਾਪਸ v;
 }
@@ -132,7 +155,7 @@
         || bz_in[3] < 49 || bz_in[3] > 57 { ਵਾਪਸ -2; }
     bz_state[2] = 4;
     bz_state[3] = 0;
-    bz_acc[0] = 0;
+    bz_acc_set(0, 0);
     ਬਦਲ combined: ਕੁਦਰਤੀ੬੪ = 0;
     ਬਦਲ done = 0;
     ਜਦਤੱਕ done == 0 {
@@ -145,7 +168,7 @@
                 bz_state[1] = 0;
                 ਵਾਪਸ -4;
             }
-            ਜੇ bz_state[2] != bz_state[0] || bz_acc[0] != 0 {
+            ਜੇ bz_state[2] != bz_state[0] || bz_acc_get(0) != 0 {
                 bz_state[1] = 0;
                 ਵਾਪਸ -5;
             }

@@ -39,7 +39,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_rlen: [ਪੂਰਨ੩੨; 2048];
 // Current row columns: type 0 null, 1 int, 2 text.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ctype: [ਪੂਰਨ੩੨; 12];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_cint: [ਕੁਦਰਤੀ੬੪; 12];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_cint16: [ਪੂਰਨ੩੨; 48];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_cint_signed: [ਪੂਰਨ੩੨; 12];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ctoff: [ਪੂਰਨ੩੨; 12];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ctlen: [ਪੂਰਨ੩੨; 12];
@@ -48,6 +48,27 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_leaf_max: [ਪੂਰਨ੩੨; 512];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_leaf_first: [ਪੂਰਨ੩੨; 512];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_leaf_count: [ਪੂਰਨ੩੨; 512];
+
+ਕੰਮ sq_cint_get(i: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ v: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ k = 3;
+    ਜਦਤੱਕ k >= 0 {
+        ਰੱਖ chunk: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(sq_cint16[i * 4 + k]);
+        v = (v << 16) | chunk;
+        k = k - 1;
+    }
+    ਵਾਪਸ v;
+}
+ਕੰਮ sq_cint_set(i: ਪੂਰਨ੩੨, v: ਕੁਦਰਤੀ੬੪) {
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < 4 {
+        ਰੱਖ chunk: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+            (v >> ਜਾਂਚਬਦਲੀ(k * 16)) & 65535);
+        sq_cint16[i * 4 + k] = chunk;
+        k = k + 1;
+    }
+}
+
 
 ਜਨਤਕ ਕੰਮ reset() {
     ਬਦਲ i = 0;
@@ -101,9 +122,9 @@
     sq_ctype[sq_state[5]] = 1;
     sq_cint_signed[sq_state[5]] = v;
     ਜੇ v >= 0 {
-        sq_cint[sq_state[5]] = ਜਾਂਚਬਦਲੀ(v);
+        sq_cint_get(sq_state[5)] = ਜਾਂਚਬਦਲੀ(v);
     } ਨਹੀਂਤਾਂ {
-        sq_cint[sq_state[5]] = 4294967296 - ਜਾਂਚਬਦਲੀ(-v);
+        sq_cint_get(sq_state[5)] = 4294967296 - ਜਾਂਚਬਦਲੀ(-v);
     }
     sq_state[5] = sq_state[5] + 1;
     ਵਾਪਸ ਸੱਚ;
@@ -207,7 +228,7 @@
             ਬਦਲ i = 0;
             ਜਦਤੱਕ i < n {
                 ਰੱਖ shift = (n - 1 - i) * 8;
-                ਰੱਖ cint_v: ਕੁਦਰਤੀ੬੪ = sq_cint[c];
+                ਰੱਖ cint_v: ਕੁਦਰਤੀ੬੪ = sq_cint_get(c);
                 ਰੱਖ byte_v: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
                     (cint_v >> ਜਾਂਚਬਦਲੀ(shift)) & 255);
                 pool_put(pool, p, byte_v);

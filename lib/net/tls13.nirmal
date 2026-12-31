@@ -36,17 +36,100 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hk_out: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hk_state: [ਪੂਰਨ੩੨; 2];
 // hk_state: 0 out_len 1 digest scratch flag
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ cc_state: [ਕੁਦਰਤੀ੬੪; 16];
+// u64 state as 16-bit quarters (global u64 arrays
+// are not supported by the checker).
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cc16: [ਪੂਰਨ੩੨; 64];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ cc_block: [ਪੂਰਨ੩੨; 64];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_h: [ਕੁਦਰਤੀ੬੪; 5];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_r: [ਕੁਦਰਤੀ੬੪; 5];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_h16: [ਪੂਰਨ੩੨; 20];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_r16: [ਪੂਰਨ੩੨; 20];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_s: [ਪੂਰਨ੩੨; 16];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_buf: [ਪੂਰਨ੩੨; 16];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_state: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_scratch: [ਪੂਰਨ੩੨; 64];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_scratch64: [ਕੁਦਰਤੀ੬੪; 5];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_scratch16: [ਪੂਰਨ੩੨; 20];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ hk_ctx: [ਪੂਰਨ੩੨; 64];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_ctype: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ cc_get(i: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ v: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ k = 3;
+    ਜਦਤੱਕ k >= 0 {
+        ਰੱਖ chunk: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(cc16[i * 4 + k]);
+        v = (v << 16) | chunk;
+        k = k - 1;
+    }
+    ਵਾਪਸ v;
+}
+ਕੰਮ cc_set(i: ਪੂਰਨ੩੨, v: ਕੁਦਰਤੀ੬੪) {
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < 4 {
+        ਰੱਖ chunk: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+            (v >> ਜਾਂਚਬਦਲੀ(k * 16)) & 65535);
+        cc16[i * 4 + k] = chunk;
+        k = k + 1;
+    }
+}
+
+ਕੰਮ poly_h_get(i: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ v: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ k = 3;
+    ਜਦਤੱਕ k >= 0 {
+        ਰੱਖ chunk: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(poly_h16[i * 4 + k]);
+        v = (v << 16) | chunk;
+        k = k - 1;
+    }
+    ਵਾਪਸ v;
+}
+ਕੰਮ poly_h_set(i: ਪੂਰਨ੩੨, v: ਕੁਦਰਤੀ੬੪) {
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < 4 {
+        ਰੱਖ chunk: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+            (v >> ਜਾਂਚਬਦਲੀ(k * 16)) & 65535);
+        poly_h16[i * 4 + k] = chunk;
+        k = k + 1;
+    }
+}
+
+ਕੰਮ poly_r_get(i: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ v: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ k = 3;
+    ਜਦਤੱਕ k >= 0 {
+        ਰੱਖ chunk: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(poly_r16[i * 4 + k]);
+        v = (v << 16) | chunk;
+        k = k - 1;
+    }
+    ਵਾਪਸ v;
+}
+ਕੰਮ poly_r_set(i: ਪੂਰਨ੩੨, v: ਕੁਦਰਤੀ੬੪) {
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < 4 {
+        ਰੱਖ chunk: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+            (v >> ਜਾਂਚਬਦਲੀ(k * 16)) & 65535);
+        poly_r16[i * 4 + k] = chunk;
+        k = k + 1;
+    }
+}
+
+ਕੰਮ tls_scratch64_get(i: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ v: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ k = 3;
+    ਜਦਤੱਕ k >= 0 {
+        ਰੱਖ chunk: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(tls_scratch16[i * 4 + k]);
+        v = (v << 16) | chunk;
+        k = k - 1;
+    }
+    ਵਾਪਸ v;
+}
+ਕੰਮ tls_scratch64_set(i: ਪੂਰਨ੩੨, v: ਕੁਦਰਤੀ੬੪) {
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < 4 {
+        ਰੱਖ chunk: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+            (v >> ਜਾਂਚਬਦਲੀ(k * 16)) & 65535);
+        tls_scratch16[i * 4 + k] = chunk;
+        k = k + 1;
+    }
+}
+
 
 ਜਨਤਕ ਕੰਮ reset() {
     ਬਦਲ i = 0;
@@ -99,14 +182,14 @@
     ਵਾਪਸ ((v << c) | (v >> (32 - c))) & 4294967295;
 }
 ਕੰਮ qr(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) {
-    cc_state[a] = (cc_state[a] + cc_state[b]) & 4294967295;
-    cc_state[d] = rotl(cc_state[d] ^ cc_state[a], 16);
-    cc_state[c] = (cc_state[c] + cc_state[d]) & 4294967295;
-    cc_state[b] = rotl(cc_state[b] ^ cc_state[c], 12);
-    cc_state[a] = (cc_state[a] + cc_state[b]) & 4294967295;
-    cc_state[d] = rotl(cc_state[d] ^ cc_state[a], 8);
-    cc_state[c] = (cc_state[c] + cc_state[d]) & 4294967295;
-    cc_state[b] = rotl(cc_state[b] ^ cc_state[c], 7);
+    cc_set(a, (cc_get(a) + cc_get(b)) & 4294967295);
+    cc_set(d, rotl(cc_get(d) ^ cc_get(a), 16));
+    cc_set(c, (cc_get(c) + cc_get(d)) & 4294967295);
+    cc_set(b, rotl(cc_get(b) ^ cc_get(c), 12));
+    cc_set(a, (cc_get(a) + cc_get(b)) & 4294967295);
+    cc_set(d, rotl(cc_get(d) ^ cc_get(a), 8));
+    cc_set(c, (cc_get(c) + cc_get(d)) & 4294967295);
+    cc_set(b, rotl(cc_get(b) ^ cc_get(c), 7));
 }
 ਕੰਮ load32(buf: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
     // buf 0 = key, 1 = nonce.
@@ -122,19 +205,19 @@
     ਵਾਪਸ v;
 }
 ਕੰਮ chacha_block(counter: ਪੂਰਨ੩੨) {
-    cc_state[0] = 1634760805;
-    cc_state[1] = 857760878;
-    cc_state[2] = 2036477234;
-    cc_state[3] = 1797285236;
+    cc_set(0, 1634760805);
+    cc_set(1, 857760878);
+    cc_set(2, 2036477234);
+    cc_set(3, 1797285236);
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 8 {
-        cc_state[4 + i] = load32(0, i * 4);
+        cc_set(4 + i, load32(0, i * 4));
         i = i + 1;
     }
-    cc_state[12] = ਜਾਂਚਬਦਲੀ(counter);
+    cc_set(12, ਜਾਂਚਬਦਲੀ(counter));
     i = 0;
     ਜਦਤੱਕ i < 3 {
-        cc_state[13 + i] = load32(1, i * 4);
+        cc_set(13 + i, load32(1, i * 4));
         i = i + 1;
     }
     // Save initial state in hk_out scratch is too small;
@@ -146,7 +229,7 @@
     ਜਦਤੱਕ i < 16 {
         ਬਦਲ j = 0;
         ਜਦਤੱਕ j < 4 {
-            ਰੱਖ word_v: ਕੁਦਰਤੀ੬੪ = cc_state[i];
+            ਰੱਖ word_v: ਕੁਦਰਤੀ੬੪ = cc_get(i);
             tls_hello[i * 4 + j] = ਜਾਂਚਬਦਲੀ(
                 (word_v >> ਜਾਂਚਬਦਲੀ(j * 8)) & 255);
             j = j + 1;
@@ -174,7 +257,7 @@
                 | ਜਾਂਚਬਦਲੀ(tls_hello[i * 4 + j]);
             j = j - 1;
         }
-        ਰੱਖ v = (cc_state[i] + init) & 4294967295;
+        ਰੱਖ v = (cc_get(i) + init) & 4294967295;
         j = 0;
         ਜਦਤੱਕ j < 4 {
             cc_block[i * 4 + j] = ਜਾਂਚਬਦਲੀ(
@@ -234,8 +317,8 @@
             v = (v << 8) | ਜਾਂਚਬਦਲੀ(b);
             j = j - 1;
         }
-        poly_r[i] = (v >> ਜਾਂਚਬਦਲੀ(shift)) & 67108863;
-        poly_h[i] = 0;
+        poly_r_set(i, (v >> ਜਾਂਚਬਦਲੀ(shift)) & 67108863);
+        poly_h_set(i, 0);
         i = i + 1;
     }
     poly_state[0] = 0;
@@ -256,7 +339,7 @@
             v = (v << 8) | ਜਾਂਚਬਦਲੀ(b);
             j = j - 1;
         }
-        poly_h[i] = poly_h[i]
+        poly_h_get(i) = poly_h_get(i)
             + ((v >> ਜਾਂਚਬਦਲੀ(shift)) & 67108863);
         i = i + 1;
     }
@@ -267,29 +350,29 @@
         ਬਦਲ j = 0;
         ਜਦਤੱਕ j < 5 {
             ਜੇ j <= i {
-                acc = acc + poly_h[j] * poly_r[i - j];
+                acc = acc + poly_h_get(j) * poly_r_get(i - j);
             } ਨਹੀਂਤਾਂ {
-                acc = acc + poly_h[j] * poly_r[i - j + 5] * 5;
+                acc = acc + poly_h_get(j) * poly_r_get(i - j + 5) * 5;
             }
             j = j + 1;
         }
-        tls_scratch64[i] = acc;
+        tls_scratch64_set(i, acc);
         i = i + 1;
     }
     i = 0;
-    ਜਦਤੱਕ i < 5 { poly_h[i] = tls_scratch64[i]; i = i + 1; }
+    ਜਦਤੱਕ i < 5 { poly_h_get(i) = tls_scratch64_get(i); i = i + 1; }
     // Carry chain, twice.
     ਬਦਲ pass = 0;
     ਜਦਤੱਕ pass < 2 {
         i = 0;
         ਜਦਤੱਕ i < 5 {
-            ਰੱਖ h_v: ਕੁਦਰਤੀ੬੪ = poly_h[i];
+            ਰੱਖ h_v: ਕੁਦਰਤੀ੬੪ = poly_h_get(i);
             ਰੱਖ carry = h_v >> 26;
-            poly_h[i] = poly_h[i] & 67108863;
+            poly_h_set(i, poly_h_get(i) & 67108863);
             ਜੇ i == 4 {
-                poly_h[0] = poly_h[0] + carry * 5;
+                poly_h_set(0, poly_h_get(0) + carry * 5);
             } ਨਹੀਂਤਾਂ {
-                poly_h[i + 1] = poly_h[i + 1] + carry;
+                poly_h_set(i + 1, poly_h_get(i + 1) + carry);
             }
             i = i + 1;
         }
@@ -306,20 +389,20 @@
     ਜੇ poly_state[0] > 0 { poly_block(poly_state[0]); }
     // Select h or h-p: g = h + 5 - 2^130 in limbs.
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 5 { tls_scratch64[i] = poly_h[i]; i = i + 1; }
-    tls_scratch64[0] = tls_scratch64[0] + 5;
+    ਜਦਤੱਕ i < 5 { tls_scratch64_get(i) = poly_h_get(i); i = i + 1; }
+    tls_scratch64_set(0, tls_scratch64_get(0) + 5);
     i = 0;
     ਜਦਤੱਕ i < 4 {
-        ਰੱਖ g_v: ਕੁਦਰਤੀ੬੪ = tls_scratch64[i];
+        ਰੱਖ g_v: ਕੁਦਰਤੀ੬੪ = tls_scratch64_get(i);
         ਰੱਖ carry = g_v >> 26;
-        tls_scratch64[i] = tls_scratch64[i] & 67108863;
-        tls_scratch64[i + 1] = tls_scratch64[i + 1] + carry;
+        tls_scratch64_set(i, tls_scratch64_get(i) & 67108863);
+        tls_scratch64_set(i + 1, tls_scratch64_get(i + 1) + carry);
         i = i + 1;
     }
-    ਜੇ tls_scratch64[4] >= 67108864 {
-        tls_scratch64[4] = tls_scratch64[4] - 67108864;
+    ਜੇ tls_scratch64_get(4) >= 67108864 {
+        tls_scratch64_set(4, tls_scratch64_get(4) - 67108864);
         i = 0;
-        ਜਦਤੱਕ i < 5 { poly_h[i] = tls_scratch64[i]; i = i + 1; }
+        ਜਦਤੱਕ i < 5 { poly_h_get(i) = tls_scratch64_get(i); i = i + 1; }
     }
     // Tag = (h + s) mod 2^128, little-endian.
     ਬਦਲ carry = 0;
@@ -328,10 +411,10 @@
         ਰੱਖ bitpos = i * 8;
         ਰੱਖ limb = bitpos / 26;
         ਰੱਖ shift = bitpos % 26;
-        ਰੱਖ h_v: ਕੁਦਰਤੀ੬੪ = poly_h[limb];
+        ਰੱਖ h_v: ਕੁਦਰਤੀ੬੪ = poly_h_get(limb);
         ਬਦਲ v = h_v >> ਜਾਂਚਬਦਲੀ(shift);
         ਜੇ limb + 1 < 5 && shift > 0 {
-            ਰੱਖ h_next: ਕੁਦਰਤੀ੬੪ = poly_h[limb + 1];
+            ਰੱਖ h_next: ਕੁਦਰਤੀ੬੪ = poly_h_get(limb + 1);
             v = v | (h_next << ਜਾਂਚਬਦਲੀ(26 - shift));
         }
         ਰੱਖ total = ਜਾਂਚਬਦਲੀ(v & 255) + poly_s[i] + carry;
