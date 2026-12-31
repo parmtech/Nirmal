@@ -5,13 +5,14 @@
 # update this file, the validator constants and the shell gate
 # together; never silently. Sorted, one entry per line.
 version=1
-library_expected=63
+library_expected=66
 extra_expected=21
 corpus_expected=67
 tool_expected=4
 library_test=lib/alloc/alloc_test.nirmal
 library_test=lib/async/async_executor_test.nirmal
 library_test=lib/cbor/cbor_test.nirmal
+library_test=lib/compress/bzip2_test.nirmal
 library_test=lib/compress/rle_lz_test.nirmal
 library_test=lib/concurrency/concurrency_test.nirmal
 library_test=lib/core/core_test.nirmal
@@ -60,6 +61,7 @@ library_test=lib/net/dns_parse_test.nirmal
 library_test=lib/net/ethernet_arp_test.nirmal
 library_test=lib/net/http_parse_test.nirmal
 library_test=lib/net/net_test.nirmal
+library_test=lib/net/tls13_test.nirmal
 library_test=lib/net/udp_datagram_test.nirmal
 library_test=lib/path/path_norm_test.nirmal
 library_test=lib/pkg/registry_test.nirmal
@@ -72,6 +74,7 @@ library_test=lib/storage/gpt_test.nirmal
 library_test=lib/storage/kv_test.nirmal
 library_test=lib/storage/mbr_test.nirmal
 library_test=lib/storage/page_test.nirmal
+library_test=lib/storage/sqlite_test.nirmal
 extra_test=kernel/block_persist_test.nirmal
 extra_test=kernel/files_store_test.nirmal
 extra_test=kernel/handle_table_test.nirmal

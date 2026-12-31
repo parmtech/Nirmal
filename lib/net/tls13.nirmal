@@ -86,11 +86,11 @@
 }
 ਜਨਤਕ ਕੰਮ tag_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ i < 0 || i >= 16 { ਵਾਪਸ -1; }
-    ਵਾਪਸ tls_tatls_scratch64[i];
+    ਵਾਪਸ tls_tag[i];
 }
 ਜਨਤਕ ਕੰਮ tag_put(i: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ i < 0 || i >= 16 || b < 0 || b > 255 { ਵਾਪਸ ਝੂਠ; }
-    tls_tatls_scratch64[i] = b;
+    tls_tag[i] = b;
     ਵਾਪਸ ਸੱਚ;
 }
 
@@ -331,7 +331,7 @@
                 << ਜਾਂਚਬਦਲੀ(26 - shift));
         }
         ਰੱਖ total = ਜਾਂਚਬਦਲੀ(v & 255) + poly_s[i] + carry;
-        tls_tatls_scratch64[i] = total & 255;
+        tls_tag[i] = total & 255;
         carry = total >> 8;
         i = i + 1;
     }
@@ -381,13 +381,13 @@
     ਜੇ tls_state[3] != 32 || tls_state[4] != 12 { ਵਾਪਸ -1; }
     // Save expected tag, compute, compare all bytes.
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 16 { tls_scratch[i] = tls_tatls_scratch64[i]; i = i + 1; }
+    ਜਦਤੱਕ i < 16 { tls_scratch[i] = tls_tag[i]; i = i + 1; }
     hk_state[1] = 1;
     aead_tag();
     ਬਦਲ diff = 0;
     i = 0;
     ਜਦਤੱਕ i < 16 {
-        diff = diff | (tls_tatls_scratch64[i] ^ tls_scratch[i]);
+        diff = diff | (tls_tag[i] ^ tls_scratch[i]);
         i = i + 1;
     }
     ਜੇ diff != 0 {
