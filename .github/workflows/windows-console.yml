@@ -1,0 +1,76 @@
+name: Nirmal Windows console
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/windows-console.yml'
+      - 'compiler/native/windows-pe.nirmal'
+      - 'compiler/native/windows_pe_image_test.nirmal'
+      - 'compiler/selfhost/seed-manifest.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-console:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Build the PE32+ fixture with the pinned kit
+        run: |
+          set -euo pipefail
+          manifest=compiler/selfhost/seed-manifest.txt
+          get() { sed -n "s/^$1=//p" "$manifest"; }
+          test "$(get status)" = PUBLISHED
+          seed_url=$(get asset_url)
+          case "$seed_url" in
+            https://github.com/parmtech/Nirmal/releases/download/*) ;;
+            *) exit 1 ;;
+          esac
+          curl --proto '=https' --tlsv1.2 -fsSL -o seed.tar.gz "$seed_url"
+          echo "$(get asset_sha256)  seed.tar.gz" | sha256sum -c -
+          mkdir seed
+          tar --no-same-owner --no-same-permissions -xzf seed.tar.gz -C seed
+          for tool in nirmal-self nirmal-emitter nirmal-native nirmal-link; do
+            echo "$(get "${tool}_sha256")  seed/$tool" | sha256sum -c -
+          done
+          seed/nirmal-self build compiler/native/windows_pe_image_test.nirmal compiler/native/windows-pe.nirmal --single-core -o pe-test
+          ./pe-test | xxd -r -p > hello.exe
+          echo 'dd94d094926d6f31674429c75b30cf3c3fb31fdfd650c4ca4c9de33c94c2d9f7  hello.exe' | sha256sum -c -
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: windows-console
+          path: hello.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  run-console:
+    needs: build-console
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows-console
+      - name: Verify output and exit code on Windows x64
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
+            throw 'Expected an x64 Windows runner'
+          }
+          $hash = (Get-FileHash -LiteralPath hello.exe -Algorithm SHA256).Hash
+          if ($hash -ne 'dd94d094926d6f31674429c75b30cf3c3fb31fdfd650c4ca4c9de33c94c2d9f7') {
+            throw "Unexpected console binary SHA-256: $hash"
+          }
+          $console = & .\hello.exe
+          $code = $LASTEXITCODE
+          Write-Host "Windows x64 exit: $code"
+          Write-Host "Windows x64 stdout: $console"
+          if ($code -ne 42 -or $console -cne 'Sat Sri Akal from Nirmal Windows PE') {
+            throw 'Unexpected Windows PE console behavior'
+          }
