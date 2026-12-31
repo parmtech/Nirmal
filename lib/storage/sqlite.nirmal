@@ -122,9 +122,9 @@
     sq_ctype[sq_state[5]] = 1;
     sq_cint_signed[sq_state[5]] = v;
     ਜੇ v >= 0 {
-        sq_cint_get(sq_state[5)] = ਜਾਂਚਬਦਲੀ(v);
+        sq_cint_set(sq_state[5], ਜਾਂਚਬਦਲੀ(v));
     } ਨਹੀਂਤਾਂ {
-        sq_cint_get(sq_state[5)] = 4294967296 - ਜਾਂਚਬਦਲੀ(-v);
+        sq_cint_set(sq_state[5], 4294967296 - ਜਾਂਚਬਦਲੀ(-v));
     }
     sq_state[5] = sq_state[5] + 1;
     ਵਾਪਸ ਸੱਚ;
