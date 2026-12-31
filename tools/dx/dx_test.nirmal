@@ -4,7 +4,8 @@
 // from a fresh empty work directory:
 //
 //   "$N" build compiler/selfhost/fmt.nirmal \
-//     tools/dx/dx.nirmal tools/dx/dx_test.nirmal \
+//     tools/dx/dx_host.nirmal tools/dx/dx.nirmal \
+//     tools/dx/dx_test.nirmal \
 //     --single-core --entry ਪਰਖ -o ./dx_test
 //   mkdir dx-test-work && cd dx-test-work
 //   ../dx_test "$N" "$REPO"
@@ -12,11 +13,12 @@
 // ਦਲੀਲ(1) is the pure-kit nirmal-self path and ਦਲੀਲ(2)
 // the repository root (both absolute). The test builds
 // ./nirmal-dx with the kit, then exercises fmt/lint/lsp/pkg
-// through the real binary: exit codes via ਹੁਕਮਚਲਾਓ੪ and
-// captured stdout via /bin/sh redirection (the language
-// has no subprocess capture or mkdir builtin yet, so
-// /bin/sh and /bin/mkdir are staging only, like the seed
-// rebuild scripts). Exit 0 only when every case passes;
+// through the real binary: subprocess capture, stdin
+// files, directory creation and timeouts via the DX
+// host facilities (dx_host.nirmal over ਹੁਕਮਫੜੋ੧੨ /
+// ਫੋਲਡਰਬਣਾਓ), with no shell anywhere. Fixture setup
+// failures count as failures. Exit 0 only when every
+// case passes;
 // the case list mirrors the retired Python test 1:1
 // (39 cases). See tools/dx/README.md.
 
@@ -97,12 +99,24 @@ end_marker: ਲਿਖਤ) -> ਤਰਕ {
 }
 
 ਕੰਮ dxt_write(path: ਲਿਖਤ, text: ਲਿਖਤ) {
-    ਰੱਖ wrote = ਫਾਈਲਲਿਖੋ(path, text);
-    ਜੇ wrote != ਲੰਬਾਈ(text) {
-        ਲਿਖੋ("setup write failed: ");
+    ਜੇ dxh_write_fixture(path, text) != 0 {
+        dxt_failed[0] = dxt_failed[0] + 1;
+        ਲਿਖੋ("FAIL setup write: ");
         ਲਿਖੋ(path);
         ਲਿਖੋ("\n");
     }
+}
+
+// Join dir + suffix through a scratch file (no text
+// concatenation); empty on setup failure.
+ਕੰਮ dxt_join(dir: ਲਿਖਤ, suffix: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਜੇ ਫਾਈਲਲਿਖੋ("dx-join.tmp", dir) != ਲੰਬਾਈ(dir) {
+        ਵਾਪਸ "";
+    }
+    ਜੇ ਫਾਈਲਜੋੜੋ("dx-join.tmp", suffix) != ਲੰਬਾਈ(suffix) {
+        ਵਾਪਸ "";
+    }
+    ਵਾਪਸ ਫਾਈਲਪੜ੍ਹੋ("dx-join.tmp");
 }
 
 // Replace the first occurrence of from with to, via a
@@ -121,12 +135,12 @@ end_marker: ਲਿਖਤ) -> ਤਰਕ {
     ਵਾਪਸ ਫਾਈਲਪੜ੍ਹੋ("dx-replace.tmp");
 }
 
-// Run ./nirmal-dx through /bin/sh so stdout lands in
-// dx-out.txt; returns the dx exit code. The script is a
-// fixed string per command shape, with $0 = ./nirmal-dx
-// and $1 = the one path argument.
-ਕੰਮ dxt_capture(script: ਲਿਖਤ, arg: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
-    ਵਾਪਸ ਹੁਕਮਚਲਾਓ੪("/bin/sh", "-c", script, "./nirmal-dx", arg);
+// Run ./nirmal-dx with stdout captured to dx-out.txt
+// and a 60s timeout; returns the dx exit code.
+ਕੰਮ dxt_capture(arg1: ਲਿਖਤ, arg2: ਲਿਖਤ, arg3: ਲਿਖਤ)
+        -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ dxh_run_capture("./nirmal-dx", arg1, arg2, arg3,
+        "", "", "", "", "", "", "dx-out.txt", "", "", 60000);
 }
 
 ਕੰਮ dxt_append_int(path: ਲਿਖਤ, n: ਪੂਰਨ੩੨) {
@@ -137,7 +151,10 @@ end_marker: ਲਿਖਤ) -> ਤਰਕ {
     ਜਦਤੱਕ divisor >= 1 {
         ਰੱਖ wrote = ਫਾਈਲਜੋੜੋ(path,
         ਟੁਕੜਾ(digits, n / divisor % 10, 1));
-        ਜੇ wrote < 0 { ਵਾਪਸ;
+        ਜੇ wrote < 0 {
+            dxt_failed[0] = dxt_failed[0] + 1;
+            ਲਿਖੋ("FAIL setup append int\n");
+            ਵਾਪਸ;
         }
         divisor = divisor / 10;
     }
@@ -148,17 +165,26 @@ end_marker: ਲਿਖਤ) -> ਤਰਕ {
 ਕੰਮ dxt_frame(path: ਲਿਖਤ, body: ਲਿਖਤ, first: ਪੂਰਨ੩੨) {
     ਜੇ first == 1 {
         ਰੱਖ wrote = ਫਾਈਲਲਿਖੋ(path, "Content-Length: ");
-        ਜੇ wrote < 0 { ਵਾਪਸ;
+        ਜੇ wrote < 0 {
+            dxt_failed[0] = dxt_failed[0] + 1;
+            ਲਿਖੋ("FAIL setup frame\n");
+            ਵਾਪਸ;
         }
     } ਨਹੀਂਤਾਂ {
         ਰੱਖ wrote = ਫਾਈਲਜੋੜੋ(path, "Content-Length: ");
-        ਜੇ wrote < 0 { ਵਾਪਸ;
+        ਜੇ wrote < 0 {
+            dxt_failed[0] = dxt_failed[0] + 1;
+            ਲਿਖੋ("FAIL setup frame\n");
+            ਵਾਪਸ;
         }
     }
     dxt_append_int(path, ਲੰਬਾਈ(body));
     ਰੱਖ a = ਫਾਈਲਜੋੜੋ(path, "\r\n\r\n");
     ਰੱਖ b = ਫਾਈਲਜੋੜੋ(path, body);
-    ਜੇ a < 0 || b < 0 { ਵਾਪਸ;
+    ਜੇ a < 0 || b < 0 {
+        dxt_failed[0] = dxt_failed[0] + 1;
+        ਲਿਖੋ("FAIL setup frame body\n");
+        ਵਾਪਸ;
     }
 }
 
@@ -172,7 +198,8 @@ deps: ਲਿਖਤ) {
     "\"\nentry = \"main.nirmal\"\n\n[dependencies]\n");
     ਰੱਖ e = ਫਾਈਲਜੋੜੋ(path, deps);
     ਜੇ a < 0 || b < 0 || c < 0 || d < 0 || e < 0 {
-        ਲਿਖੋ("setup manifest failed: ");
+        dxt_failed[0] = dxt_failed[0] + 1;
+        ਲਿਖੋ("FAIL setup manifest: ");
         ਲਿਖੋ(path);
         ਲਿਖੋ("\n");
     }
@@ -193,8 +220,7 @@ deps: ਲਿਖਤ) {
     // ---- fmt ----
     dxt_write("ugly.nirmal",
     "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਰੱਖ x=1; ਵਾਪਸ x; }\n");
-    ਬਦਲ code = dxt_capture(
-    "exec \"$0\" fmt --diff \"$1\" >dx-out.txt", "ugly.nirmal");
+    ਬਦਲ code = dxt_capture("fmt", "--diff", "ugly.nirmal");
     ਰੱਖ out = ਫਾਈਲਪੜ੍ਹੋ("dx-out.txt");
     dxt_check("fmt --diff exit 1 with unified diff",
     code == 1 && dxt_contains(out, "--- ") &&
@@ -214,8 +240,7 @@ deps: ਲਿਖਤ) {
     code = ਹੁਕਮਚਲਾਓ੪("./nirmal-dx", "fmt", "--check",
     "ugly.nirmal", "");
     dxt_check("fmt --check clean exit 0", code == 0);
-    code = dxt_capture(
-    "exec \"$0\" fmt --diff \"$1\" >dx-out.txt", "ugly.nirmal");
+    code = dxt_capture("fmt", "--diff", "ugly.nirmal");
     dxt_check("fmt --diff clean exit 0, no output",
     code == 0 && ਲੰਬਾਈ(ਫਾਈਲਪੜ੍ਹੋ("dx-out.txt")) == 0);
     code = ਹੁਕਮਚਲਾਓ੪("./nirmal-dx", "fmt", "--write",
@@ -232,14 +257,12 @@ deps: ਲਿਖਤ) {
     // ---- lint ----
     dxt_write("clean.nirmal",
     "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ x = 1;\n    ਵਾਪਸ x;\n}\n");
-    ਬਦਲ code = dxt_capture(
-    "exec \"$0\" lint \"$1\" >dx-out.txt", "clean.nirmal");
+    ਬਦਲ code = dxt_capture("lint", "clean.nirmal", "");
     dxt_check("lint clean",
     code == 0 && dxt_contains(ਫਾਈਲਪੜ੍ਹੋ("dx-out.txt"), "ਸਾਫ਼"));
     dxt_write("dirty.nirmal",
     "ਕੰਮ ਸਹਾਇਕ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1; }\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਰੱਖ ਬੇਕਾਰ = 1;\n    ਬਦਲ x = 2;\n    x = x;\n    ਜੇ x < x { ਵਾਪਸ 0; }\n    ਵਾਪਸ x;\n    ਰੱਖ y = 3;\n}\n");
-    code = dxt_capture(
-    "exec \"$0\" lint \"$1\" >dx-out.txt", "dirty.nirmal");
+    code = dxt_capture("lint", "dirty.nirmal", "");
     ਰੱਖ out = ਫਾਈਲਪੜ੍ਹੋ("dx-out.txt");
     dxt_check("lint W001", dxt_contains(out, "W001"));
     dxt_check("lint W002", dxt_contains(out, "W002"));
@@ -289,8 +312,9 @@ deps: ਲਿਖਤ) {
     "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"shutdown\"}", 0);
     dxt_frame("dx-lsp-in.txt",
     "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}", 0);
-    ਬਦਲ code = dxt_capture(
-    "exec \"$0\" lsp <dx-lsp-in.txt >dx-lsp-out.txt", "");
+    ਬਦਲ code = dxh_run_capture("./nirmal-dx", "lsp", "",
+        "", "", "", "", "", "", "dx-lsp-in.txt",
+        "dx-lsp-out.txt", "", "", 60000);
     ਰੱਖ out = ਫਾਈਲਪੜ੍ਹੋ("dx-lsp-out.txt");
     dxt_check("lsp exit 0 after shutdown", code == 0);
     dxt_check("lsp capabilities honest (no rename)",
@@ -324,23 +348,24 @@ deps: ਲਿਖਤ) {
     dxt_between(out, "\"id\":6", "-32601", "\"id\":7"));
     dxt_frame("dx-lsp-in.txt",
     "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}", 1);
-    code = dxt_capture(
-    "exec \"$0\" lsp <dx-lsp-in.txt >dx-lsp-out.txt", "");
+    code = dxh_run_capture("./nirmal-dx", "lsp", "", "",
+        "", "", "", "", "", "dx-lsp-in.txt",
+        "dx-lsp-out.txt", "", "", 60000);
     dxt_check("lsp exit without shutdown is 1", code == 1);
 
 }
 
 ਕੰਮ dxt_pkg_tests(main_text: ਲਿਖਤ) {
     // ---- pkg ----
-    ਰੱਖ mk1 = ਹੁਕਮਚਲਾਓ੪("/bin/mkdir", "-p", "pkg/app",
-    "pkg/liba", "pkg/libb");
-    ਰੱਖ mk2 = ਹੁਕਮਚਲਾਓ੪("/bin/mkdir", "-p", "cyc/a", "cyc/b",
-    "bad/app");
-    ਰੱਖ mk3 = ਹੁਕਮਚਲਾਓ੪("/bin/mkdir", "-p", "fresh-app", ".",
-    ".");
-    ਜੇ mk1 != 0 || mk2 != 0 || mk3 != 0 {
+    ਬਦਲ mk = dxh_fresh_dir("pkg/app");
+    mk = mk + dxh_fresh_dir("pkg/liba");
+    mk = mk + dxh_fresh_dir("pkg/libb");
+    mk = mk + dxh_fresh_dir("cyc/a");
+    mk = mk + dxh_fresh_dir("cyc/b");
+    mk = mk + dxh_fresh_dir("bad/app");
+    ਜੇ mk != 0 {
         dxt_failed[0] = dxt_failed[0] + 1;
-        ਲਿਖੋ("setup mkdir failed\n");
+        ਲਿਖੋ("FAIL setup mkdir\n");
     }
     dxt_manifest("pkg/libb/nirmal.toml", "libb", "0.2.0", "");
     dxt_write("pkg/libb/main.nirmal", main_text);
@@ -350,8 +375,7 @@ deps: ਲਿਖਤ) {
     dxt_manifest("pkg/app/nirmal.toml", "app", "1.0.0",
     "liba = { path = \"../liba\" }\nlibb = { path = \"../libb\" }\n");
     dxt_write("pkg/app/main.nirmal", main_text);
-    ਬਦਲ code = dxt_capture(
-    "exec \"$0\" pkg tree \"$1\" >dx-out.txt", "pkg/app");
+    ਬਦਲ code = dxt_capture("pkg", "tree", "pkg/app");
     ਰੱਖ out = ਫਾਈਲਪੜ੍ਹੋ("dx-out.txt");
     dxt_check("pkg tree diamond marked",
     code == 0 && dxt_contains(out, "libb 0.2.0 (*)"));
@@ -373,7 +397,9 @@ deps: ਲਿਖਤ) {
     dxt_write("pkg/libb/main.nirmal", main_text);
     ਰੱਖ changed = ਫਾਈਲਜੋੜੋ("pkg/libb/main.nirmal",
     "// changed\n");
-    ਜੇ changed < 0 { ਲਿਖੋ("setup append failed\n");
+    ਜੇ changed < 0 {
+        dxt_failed[0] = dxt_failed[0] + 1;
+        ਲਿਖੋ("FAIL setup append\n");
     }
     code = ਹੁਕਮਚਲਾਓ੪("./nirmal-dx", "pkg", "verify", "pkg/app",
     "");
@@ -391,8 +417,7 @@ deps: ਲਿਖਤ) {
     dxt_manifest("cyc/b/nirmal.toml", "b", "0.1.0",
     "a = { path = \"../a\" }\n");
     dxt_write("cyc/b/main.nirmal", main_text);
-    code = dxt_capture(
-    "exec \"$0\" pkg check \"$1\" >dx-out.txt", "cyc/a");
+    code = dxt_capture("pkg", "check", "cyc/a");
     dxt_check("pkg cycle rejected",
     code == 1 &&
     dxt_contains(ਫਾਈਲਪੜ੍ਹੋ("dx-out.txt"), "cycle"));
@@ -400,8 +425,7 @@ deps: ਲਿਖਤ) {
     dxt_manifest("bad/app/nirmal.toml", "app", "1.0.0",
     "libx = { git = \"https://example.invalid/libx\" }\n");
     dxt_write("bad/app/main.nirmal", main_text);
-    code = dxt_capture(
-    "exec \"$0\" pkg check \"$1\" >dx-out.txt", "bad/app");
+    code = dxt_capture("pkg", "check", "bad/app");
     dxt_check("pkg remote dependency rejected offline",
     code == 1 &&
     dxt_contains(ਫਾਈਲਪੜ੍ਹੋ("dx-out.txt"), "offline"));
@@ -438,9 +462,19 @@ deps: ਲਿਖਤ) {
     ਰੱਖ main_text = "ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 42; }\n";
 
     // ---- build ----
-    ਰੱਖ build = ਹੁਕਮਚਲਾਓ੪("/bin/sh", "-c",
-    "exec \"$0\" build \"$1/compiler/selfhost/fmt.nirmal\" \"$1/tools/dx/dx.nirmal\" --single-core -o ./nirmal-dx",
-    kit, repo);
+    ਰੱਖ fmt_src = dxt_join(repo, "/compiler/selfhost/fmt.nirmal");
+    ਰੱਖ host_src = dxt_join(repo, "/tools/dx/dx_host.nirmal");
+    ਰੱਖ dx_src = dxt_join(repo, "/tools/dx/dx.nirmal");
+    ਜੇ ਲੰਬਾਈ(fmt_src) == 0 || ਲੰਬਾਈ(host_src) == 0
+        || ਲੰਬਾਈ(dx_src) == 0 {
+        dxt_failed[0] = dxt_failed[0] + 1;
+        ਲਿਖੋ("FAIL setup source paths\n");
+        ਵਾਪਸ dxt_summary();
+    }
+    ਰੱਖ build = ਹੁਕਮਫੜੋ੧੨(kit, "build", fmt_src,
+        host_src, dx_src, "--single-core", "--entry",
+        "dx_main", "-o", "./nirmal-dx", "", "", "",
+        "", "build-out.txt", "build-err.txt", "", 300000);
     dxt_check("build dx with pure kit", build == 0);
     ਜੇ build != 0 { ਵਾਪਸ dxt_summary();
     }

@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: Apache-2.0
+// Host facilities for DX tests and shell replacement
+// (NIR-TOOL-01): directory creation, existence checks,
+// verified fixture writes and subprocess capture with
+// stdin/stdout/stderr files, working directory and a
+// timeout, over the hosted builtins ਫੋਲਡਰਬਣਾਓ, ਫਾਈਲਹੈ
+// and ਹੁਕਮਫੜੋ੧੨. Every failure is explicit: setup errors
+// return -1, never a silent pass. No shell is involved;
+// argv boundaries are preserved exactly.
+
+// Create every missing component of path (mkdir -p).
+// 0 when the directory exists afterwards, -1 on any
+// failure (empty path, a component is a file, no
+// permission). A trailing slash is accepted.
+ਕੰਮ dxh_mkdir_p(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ਲੰਬਾਈ(path);
+    ਜੇ n == 0 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < n {
+        ਜੇ ਬਾਈਟ(path, i) == 47 {
+            ਜੇ ਫੋਲਡਰਬਣਾਓ(ਟੁਕੜਾ(path, 0, i)) != 0 { ਵਾਪਸ -1; }
+        }
+        i = i + 1;
+    }
+    ਜੇ ਬਾਈਟ(path, n - 1) == 47 {
+        ਜੇ n == 1 { ਵਾਪਸ 0; }
+        ਵਾਪਸ ਫੋਲਡਰਬਣਾਓ(ਟੁਕੜਾ(path, 0, n - 1));
+    }
+    ਵਾਪਸ ਫੋਲਡਰਬਣਾਓ(path);
+}
+
+// Create a fixture directory that must not already
+// exist. -1 when it exists (file or directory) or
+// creation fails, so stale fixtures fail setup instead
+// of silently reusing old state.
+ਕੰਮ dxh_fresh_dir(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(path) == 0 { ਵਾਪਸ -1; }
+    ਜੇ ਫਾਈਲਹੈ(path) != 0 { ਵਾਪਸ -1; }
+    ਜੇ dxh_mkdir_p(path) != 0 { ਵਾਪਸ -1; }
+    ਜੇ ਫਾਈਲਹੈ(path) != 1 { ਵਾਪਸ -1; }
+    ਵਾਪਸ 0;
+}
+
+// Write a fixture file and read it back byte for byte.
+// 0 only when the exact text is on disk afterwards.
+ਕੰਮ dxh_write_fixture(path: ਲਿਖਤ, text: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(path) == 0 { ਵਾਪਸ -1; }
+    ਜੇ ਫਾਈਲਲਿਖੋ(path, text) != ਲੰਬਾਈ(text) { ਵਾਪਸ -1; }
+    ਜੇ ਫਾਈਲਪੜ੍ਹੋ(path) != text { ਵਾਪਸ -1; }
+    ਵਾਪਸ 0;
+}
+
+// Append text to a fixture file, verifying the result
+// grew by exactly the appended length. The caller
+// passes the expected total length after appending.
+ਕੰਮ dxh_append_fixture(path: ਲਿਖਤ, text: ਲਿਖਤ,
+        total: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(path) == 0 || total < ਲੰਬਾਈ(text) { ਵਾਪਸ -1; }
+    ਜੇ ਫਾਈਲਜੋੜੋ(path, text) != ਲੰਬਾਈ(text) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(ਫਾਈਲਪੜ੍ਹੋ(path)) != total { ਵਾਪਸ -1; }
+    ਵਾਪਸ 0;
+}
+
+// Run path with up to eight argv entries, no shell and
+// no PATH search. Empty stdin_file/stdout_file/
+// stderr_file/cwd inherit the caller's stream or
+// directory; a named stdout/stderr file is created or
+// truncated before the child starts, and setup failure
+// (missing stdin file, unwritable capture file, bad
+// cwd) returns -1 without running the child.
+// timeout_ms 0 waits forever; a positive timeout kills
+// the child and returns -3. Returns the exit code
+// 0..255, -1 spawn/exec/setup/invalid, -2 signalled,
+// -3 timeout. An empty arg before a non-empty one is a
+// gap and returns -1 with no spawn.
+ਕੰਮ dxh_run_capture(path: ਲਿਖਤ, arg1: ਲਿਖਤ, arg2: ਲਿਖਤ,
+        arg3: ਲਿਖਤ, arg4: ਲਿਖਤ, arg5: ਲਿਖਤ, arg6: ਲਿਖਤ,
+        arg7: ਲਿਖਤ, arg8: ਲਿਖਤ, stdin_file: ਲਿਖਤ,
+        stdout_file: ਲਿਖਤ, stderr_file: ਲਿਖਤ, cwd: ਲਿਖਤ,
+        timeout_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(path) == 0 || timeout_ms < 0
+        || timeout_ms > 3600000 { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg1) == 0 && (ਲੰਬਾਈ(arg2) > 0
+        || ਲੰਬਾਈ(arg3) > 0 || ਲੰਬਾਈ(arg4) > 0
+        || ਲੰਬਾਈ(arg5) > 0 || ਲੰਬਾਈ(arg6) > 0
+        || ਲੰਬਾਈ(arg7) > 0 || ਲੰਬਾਈ(arg8) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg2) == 0 && (ਲੰਬਾਈ(arg3) > 0
+        || ਲੰਬਾਈ(arg4) > 0 || ਲੰਬਾਈ(arg5) > 0
+        || ਲੰਬਾਈ(arg6) > 0 || ਲੰਬਾਈ(arg7) > 0
+        || ਲੰਬਾਈ(arg8) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg3) == 0 && (ਲੰਬਾਈ(arg4) > 0
+        || ਲੰਬਾਈ(arg5) > 0 || ਲੰਬਾਈ(arg6) > 0
+        || ਲੰਬਾਈ(arg7) > 0 || ਲੰਬਾਈ(arg8) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg4) == 0 && (ਲੰਬਾਈ(arg5) > 0
+        || ਲੰਬਾਈ(arg6) > 0 || ਲੰਬਾਈ(arg7) > 0
+        || ਲੰਬਾਈ(arg8) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg5) == 0 && (ਲੰਬਾਈ(arg6) > 0
+        || ਲੰਬਾਈ(arg7) > 0 || ਲੰਬਾਈ(arg8) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg6) == 0 && (ਲੰਬਾਈ(arg7) > 0
+        || ਲੰਬਾਈ(arg8) > 0) { ਵਾਪਸ -1; }
+    ਜੇ ਲੰਬਾਈ(arg7) == 0 && ਲੰਬਾਈ(arg8) > 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਹੁਕਮਫੜੋ੧੨(path, arg1, arg2, arg3, arg4, arg5,
+        arg6, arg7, arg8, "", "", "", "", stdin_file,
+        stdout_file, stderr_file, cwd, timeout_ms);
+}

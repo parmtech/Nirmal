@@ -171,6 +171,11 @@
     ਵਾਪਸ buffer;
 }
 
+ਜਨਤਕ ਕੰਮ nirmal_flush() -> ਪੂਰਨ੩੨ {
+    ਜੇ flush_output() { ਵਾਪਸ 0; }
+    ਵਾਪਸ -1;
+}
+
 ਕੰਮ initialize_host(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
     argument_count[0] = argc;
     argument_vector[0] = argv;

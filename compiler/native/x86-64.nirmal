@@ -122,12 +122,12 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ address_capture: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ address_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_count: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_kind: [ਪੂਰਨ੩੨; 9];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_offset: [ਪੂਰਨ੩੨; 9];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_kind: [ਪੂਰਨ੩੨; 24];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_offset: [ਪੂਰਨ੩੨; 24];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ outgoing_frame: [ਪੂਰਨ੩੨; 1];
 // Nine parameters of at most three words each (a text-capture
 // closure pair) bound the stack-argument patch sites.
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ incoming_site: [ਪੂਰਨ੩੨; 27];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ incoming_site: [ਪੂਰਨ੩੨; 64];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ incoming_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ return_kind: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ is_helper: [ਤਰਕ; 1];
@@ -658,8 +658,22 @@
     ਜੇ ਲੰਬਾਈ(name) < 3 || ਬਾਈਟ(name, 0) != 37 || ਬਾਈਟ(name, 1) != prefix {
         ਵਾਪਸ -1;
     }
+    ਜੇ prefix == 112 {
+        // ABI parameter ordinal is decimal (%p10 is the
+        // eleventh parameter), unlike base-36 SSA names.
+        ਜੇ ਲੰਬਾਈ(name) > 3 && ਬਾਈਟ(name, 2) == 48 { ਵਾਪਸ -1; }
+        ਬਦਲ ordinal = 0;
+        ਬਦਲ at = 2;
+        ਜਦਤੱਕ at < ਲੰਬਾਈ(name) {
+            ਰੱਖ digit = ਬਾਈਟ(name, at) - 48;
+            ਜੇ digit < 0 || digit > 9 { ਵਾਪਸ -1; }
+            ordinal = ordinal * 10 + digit;
+            ਜੇ ordinal > 1023 { ਵਾਪਸ -1; }
+            at = at + 1;
+        }
+        ਵਾਪਸ ordinal;
+    }
     ਬਦਲ index = base36_id(name, 2, ਲੰਬਾਈ(name));
-    ਜੇ prefix == 112 { ਵਾਪਸ index; } // ABI parameter ordinal
     // Inside an inlined body every callee SSA/address/label name is
     // shifted into a fresh index range for this expansion.
     ਜੇ inline_offset[0] != 0 && index >= 0 {
@@ -1560,7 +1574,7 @@
     ਬਦਲ words = 0;
     ਬਦਲ count = 0;
     ਜਦਤੱਕ at < closing {
-        ਜੇ count >= 12 { ਵਾਪਸ -1; }
+        ਜੇ count >= 40 { ਵਾਪਸ -1; }
         ਬਦਲ size = 1;
         ਬਦਲ value = at;
         ਜੇ ਟੁਕੜਾ(rhs, at, 3) == "%x " { size = 2; }
@@ -1700,6 +1714,11 @@
     ਜੇ name == "pthread_join" { ਵਾਪਸ 25; }
     ਜੇ name == "malloc" { ਵਾਪਸ 26; }
     ਜੇ name == "free" { ਵਾਪਸ 27; }
+    ਜੇ name == "nirmal_mkdir" { ਵਾਪਸ 28; }
+    ਜੇ name == "nirmal_path_exists" { ਵਾਪਸ 29; }
+    ਜੇ name == "nirmal_process_capture12" { ਵਾਪਸ 30; }
+    ਜੇ name == "nirmal_set_args" { ਵਾਪਸ 31; }
+    ਜੇ name == "nirmal_flush" { ਵਾਪਸ 32; }
     ਵਾਪਸ -1;
 }
 
@@ -1708,17 +1727,25 @@
     ਜੇ index == 1 || index == 3 || index == 4 || index == 7 ||
         index == 26 { ਵਾਪਸ 5; }
     ਜੇ index == 9 || index == 10 { ਵਾਪਸ 1; }
-    ਜੇ index == 27 { ਵਾਪਸ 3; }
+    ਜੇ index == 27 || index == 31 { ਵਾਪਸ 3; }
     ਵਾਪਸ 0;
 }
 
 // Expected argument kind, or -1 when the position does not exist.
 ਕੰਮ hosted_arg_kind(index: ਪੂਰਨ੩੨, position: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ index == 2 || index == 9 || index == 10 || index == 12 ||
-        index == 13 {
+        index == 13 || index == 32 {
         ਵਾਪਸ -1;
     }
-    ਜੇ index == 0 || index == 8 {
+    ਜੇ index == 30 {
+        ਜੇ position < 34 {
+            ਜੇ position % 2 == 0 { ਵਾਪਸ 5; }
+            ਵਾਪਸ 0;
+        }
+        ਜੇ position == 34 { ਵਾਪਸ 0; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ index == 0 || index == 8 || index == 28 || index == 29 {
         ਜੇ position == 0 { ਵਾਪਸ 5; }
         ਜੇ position == 1 { ਵਾਪਸ 0; }
         ਵਾਪਸ -1;
@@ -1780,6 +1807,11 @@
     }
     ਜੇ index == 27 {
         ਜੇ position == 0 { ਵਾਪਸ 5; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ index == 31 {
+        ਜੇ position == 0 { ਵਾਪਸ 0; }
+        ਜੇ position == 1 { ਵਾਪਸ 5; }
         ਵਾਪਸ -1;
     }
     ਵਾਪਸ -1;
@@ -2267,7 +2299,10 @@
     } ਨਹੀਂਤਾਂ { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ closing = length - 1;
     ਰੱਖ words = call_stack_words(rhs, opening + 1, closing);
-    ਜੇ words < 0 || (external && words != 0) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ words < 0 || (external && words != 0 &&
+        hosted_index(ਟੁਕੜਾ(rhs, start + 1, opening - start - 1)) < 0) {
+        ਵਾਪਸ ਝੂਠ;
+    }
     ਰੱਖ frame = ((words + 1) / 2) * 16;
     outgoing_frame[0] = 0;
     ਜੇ frame != 0 {
@@ -9784,7 +9819,7 @@
                 name = type_end + 1;
             }
         }
-        ਜੇ param_count[0] >= 9 || (!wide && !boolean && !string &&
+        ਜੇ param_count[0] >= 24 || (!wide && !boolean && !string &&
             !pointer && !integer && !pair && !text_pair && !dbl &&
             !aggregate && !byte_param) {
             ਵਾਪਸ -1;
@@ -9879,7 +9914,9 @@
         ਬਦਲ encoded = param_kind[param_count[0]];
         ਜੇ encoded == 8 { encoded = 7; }
         ਜੇ encoded == 9 { encoded = 0; }
-        types = types | (encoded << (param_count[0] * 3 + 4));
+        ਜੇ param_count[0] < 9 {
+            types = types | (encoded << (param_count[0] * 3 + 4));
+        }
         param_count[0] = param_count[0] + 1;
         ਜੇ end == closing { at = closing; }
         ਨਹੀਂਤਾਂ {
@@ -10014,7 +10051,9 @@
     ਜੇ name_at >= ਲੰਬਾਈ(line) { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ opening = find_byte(line, name_at, 40);
     ਜੇ opening >= ਲੰਬਾਈ(line) { ਵਾਪਸ ਝੂਠ; }
-    ਵਾਪਸ hosted_index(ਟੁਕੜਾ(line, name_at + 1, opening - name_at - 1)) >= 0;
+    ਰੱਖ name = ਟੁਕੜਾ(line, name_at + 1, opening - name_at - 1);
+    // The weak set_args tail is not part of the declare bundle.
+    ਵਾਪਸ name != "nirmal_set_args" && hosted_index(name) >= 0;
 }
 
 ਕੰਮ finish_text_builtins(ir: ਲਿਖਤ, start: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -10285,6 +10324,8 @@
     ਜੇ name == "pub31355315" { ਵਾਪਸ "nirmal_write"; }
     ਜੇ name == "pub26664926" { ਵਾਪਸ "nirmal_read_file"; }
     ਜੇ name == "pub7756057" { ਵਾਪਸ "nirmal_read"; }
+    ਜੇ name == "pub10992074" { ਵਾਪਸ "nirmal_flush"; }
+    ਜੇ name == "pub16848727" { ਵਾਪਸ "nirmal_set_args"; }
     ਵਾਪਸ name;
 }
 
@@ -10397,12 +10438,9 @@
     ਰੱਖ name = ਟੁਕੜਾ(ir, start, opening - start);
     ਜੇ !export_name_valid(name) || find_import(ir, name) >= 0 { ਵਾਪਸ ਝੂਠ; }
     // The emitter's hosted declarations omit noredzone and nounwind.
-    ਰੱਖ declaration = ਟੁਕੜਾ(ir, start, end - start);
-    ਜੇ (result == 0 && (declaration == "nirmal_write(ptr,i32)" || declaration == "nirmal_argc()")) ||
-        (result == 5 && (declaration == "nirmal_read_file(ptr,i32,ptr)" ||
-                         declaration == "nirmal_arg(i32,ptr)" || declaration == "nirmal_read(ptr)")) {
-        suffix = ")";
-    }
+    // In object mode they are imports satisfied by the hosted
+    // runtime object at link time.
+    ਜੇ hosted_index(name) >= 0 { suffix = ")"; }
     ਰੱਖ closing = end - ਲੰਬਾਈ(suffix);
     ਜੇ closing <= opening || ਟੁਕੜਾ(ir, closing, ਲੰਬਾਈ(suffix)) != suffix {
         ਵਾਪਸ ਝੂਠ;
@@ -10413,9 +10451,9 @@
     ਜਦਤੱਕ at < closing {
         ਰੱਖ wide = ਟੁਕੜਾ(ir, at, 3) == "i64";
         ਰੱਖ pointer = ਟੁਕੜਾ(ir, at, 3) == "ptr";
-        ਜੇ count >= 6 || (!wide && !pointer && ਟੁਕੜਾ(ir, at, 3) != "i32") { ਵਾਪਸ ਝੂਠ; }
-        ਜੇ wide { types = types | (1 << (count * 3 + 4)); }
-        ਜੇ pointer { types = types | (5 << (count * 3 + 4)); }
+        ਜੇ count >= 40 || (!wide && !pointer && ਟੁਕੜਾ(ir, at, 3) != "i32") { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ count < 9 && wide { types = types | (1 << (count * 3 + 4)); }
+        ਜੇ count < 9 && pointer { types = types | (5 << (count * 3 + 4)); }
         at = at + 3;
         count = count + 1;
         ਜੇ at != closing {
@@ -10710,6 +10748,12 @@
     ਵਾਪਸ name;
 }
 
+ਕੰਮ object_import_name(ir: ਲਿਖਤ, index: ਪੂਰਨ੩੨, emitter_runtime: ਤਰਕ) -> ਲਿਖਤ {
+    ਰੱਖ name = ਟੁਕੜਾ(ir, import_at[index], import_length[index]);
+    ਜੇ emitter_runtime { ਵਾਪਸ emitter_runtime_symbol(name); }
+    ਵਾਪਸ name;
+}
+
 ਕੰਮ write_section_relocations(source_ro: ਤਰਕ, text_symbol: ਪੂਰਨ੩੨, ro_symbol: ਪੂਰਨ੩੨) {
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < section_reloc_count[0] {
@@ -10763,7 +10807,7 @@
     ਜੇ entry_size[0] != 0 { strtab_size = strtab_size + ਲੰਬਾਈ(entry_name) + 1; }
     i = 0;
     ਜਦਤੱਕ i < import_count[0] {
-        ਜੇ import_used[i] { strtab_size = strtab_size + import_length[i] + 1; }
+        ਜੇ import_used[i] { strtab_size = strtab_size + ਲੰਬਾਈ(object_import_name(ir, i, emitter_runtime)) + 1; }
         i = i + 1;
     }
     ਰੱਖ shstrtab = strtab + strtab_size;
@@ -10876,7 +10920,7 @@
     ਜੇ entry_size[0] != 0 { elf_name(entry_name); }
     i = 0;
     ਜਦਤੱਕ i < import_count[0] {
-        ਜੇ import_used[i] { elf_name(ਟੁਕੜਾ(ir, import_at[i], import_length[i])); }
+        ਜੇ import_used[i] { elf_name(object_import_name(ir, i, emitter_runtime)); }
         i = i + 1;
     }
     elf_le(0, 1);
@@ -11211,6 +11255,133 @@
     ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
 }
 
+// Hosted runtime as a linkable object for the driver, whose
+// DX commands call hosted helpers. Symbols already provided
+// by the driver host object (argc/arg/write/read_file) are
+// not exported again. STATE lives in this object's .bss and
+// is initialized through nirmal_set_args.
+ਕੰਮ write_hosted_runtime() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ names = "nirmal_readnirmal_write_filenirmal_append_filenirmal_envnirmal_env_hasnirmal_time_unixnirmal_time_mono_nsnirmal_sleep_msnirmal_random_bytenirmal_pidnirmal_process_runnirmal_process_run4nirmal_net_listennirmal_net_portnirmal_net_acceptnirmal_net_connectnirmal_net_sendnirmal_net_recvnirmal_net_bytenirmal_net_closepthread_createpthread_joinmallocfreenirmal_mkdirnirmal_path_existsnirmal_process_capture12nirmal_set_args";
+    runtime_base[0] = 0;
+    storage_size[0] = 4329472;
+    ਜੇ !emit_hosted_runtime() { ਵਾਪਸ 2; }
+    export_at[0] = 0;
+    export_length[0] = 11;
+    export_offset[0] = hosted_runtime_offset(1);
+    export_size[0] = 16;
+    export_at[1] = 11;
+    export_length[1] = 17;
+    export_offset[1] = hosted_runtime_offset(5);
+    export_size[1] = 16;
+    export_at[2] = 28;
+    export_length[2] = 18;
+    export_offset[2] = hosted_runtime_offset(6);
+    export_size[2] = 16;
+    export_at[3] = 46;
+    export_length[3] = 10;
+    export_offset[3] = hosted_runtime_offset(7);
+    export_size[3] = 16;
+    export_at[4] = 56;
+    export_length[4] = 14;
+    export_offset[4] = hosted_runtime_offset(8);
+    export_size[4] = 16;
+    export_at[5] = 70;
+    export_length[5] = 16;
+    export_offset[5] = hosted_runtime_offset(9);
+    export_size[5] = 16;
+    export_at[6] = 86;
+    export_length[6] = 19;
+    export_offset[6] = hosted_runtime_offset(10);
+    export_size[6] = 16;
+    export_at[7] = 105;
+    export_length[7] = 15;
+    export_offset[7] = hosted_runtime_offset(11);
+    export_size[7] = 16;
+    export_at[8] = 120;
+    export_length[8] = 18;
+    export_offset[8] = hosted_runtime_offset(12);
+    export_size[8] = 16;
+    export_at[9] = 138;
+    export_length[9] = 10;
+    export_offset[9] = hosted_runtime_offset(13);
+    export_size[9] = 16;
+    export_at[10] = 148;
+    export_length[10] = 18;
+    export_offset[10] = hosted_runtime_offset(14);
+    export_size[10] = 16;
+    export_at[11] = 166;
+    export_length[11] = 19;
+    export_offset[11] = hosted_runtime_offset(15);
+    export_size[11] = 16;
+    export_at[12] = 185;
+    export_length[12] = 17;
+    export_offset[12] = hosted_runtime_offset(16);
+    export_size[12] = 16;
+    export_at[13] = 202;
+    export_length[13] = 15;
+    export_offset[13] = hosted_runtime_offset(17);
+    export_size[13] = 16;
+    export_at[14] = 217;
+    export_length[14] = 17;
+    export_offset[14] = hosted_runtime_offset(18);
+    export_size[14] = 16;
+    export_at[15] = 234;
+    export_length[15] = 18;
+    export_offset[15] = hosted_runtime_offset(19);
+    export_size[15] = 16;
+    export_at[16] = 252;
+    export_length[16] = 15;
+    export_offset[16] = hosted_runtime_offset(20);
+    export_size[16] = 16;
+    export_at[17] = 267;
+    export_length[17] = 15;
+    export_offset[17] = hosted_runtime_offset(21);
+    export_size[17] = 16;
+    export_at[18] = 282;
+    export_length[18] = 15;
+    export_offset[18] = hosted_runtime_offset(22);
+    export_size[18] = 16;
+    export_at[19] = 297;
+    export_length[19] = 16;
+    export_offset[19] = hosted_runtime_offset(23);
+    export_size[19] = 16;
+    export_at[20] = 313;
+    export_length[20] = 14;
+    export_offset[20] = hosted_runtime_offset(24);
+    export_size[20] = 16;
+    export_at[21] = 327;
+    export_length[21] = 12;
+    export_offset[21] = hosted_runtime_offset(25);
+    export_size[21] = 16;
+    export_at[22] = 339;
+    export_length[22] = 6;
+    export_offset[22] = hosted_runtime_offset(26);
+    export_size[22] = 16;
+    export_at[23] = 345;
+    export_length[23] = 4;
+    export_offset[23] = hosted_runtime_offset(27);
+    export_size[23] = 16;
+    export_at[24] = 349;
+    export_length[24] = 12;
+    export_offset[24] = hosted_runtime_offset(28);
+    export_size[24] = 16;
+    export_at[25] = 361;
+    export_length[25] = 18;
+    export_offset[25] = hosted_runtime_offset(29);
+    export_size[25] = 16;
+    export_at[26] = 379;
+    export_length[26] = 24;
+    export_offset[26] = hosted_runtime_offset(30);
+    export_size[26] = 16;
+    export_at[27] = 403;
+    export_length[27] = 15;
+    export_offset[27] = hosted_runtime_offset(31);
+    export_size[27] = 16;
+    export_count[0] = 28;
+    ਜੇ bad_output[0] { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
+}
+
 ਕੰਮ backend_mode(argc: ਪੂਰਨ੩੨, input: ਲਿਖਤ, flag: ਲਿਖਤ, extension: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਜੇ argc == 2 {
         ਜੇ input == "--write-link-runtime" { ਵਾਪਸ 3; }
@@ -11225,6 +11396,7 @@
         ਜੇ input == "--write-kernel-switch" { ਵਾਪਸ 16; }
         ਜੇ input == "--write-kernel-rings" { ਵਾਪਸ 17; }
         ਜੇ input == "--write-ap-trampoline" { ਵਾਪਸ 18; }
+        ਜੇ input == "--write-hosted-runtime" { ਵਾਪਸ 19; }
         ਵਾਪਸ 0;
     }
     ਜੇ flag == "--emit-object" {
@@ -11239,7 +11411,7 @@
 }
 
 ਕੰਮ backend_is_generator(mode: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਵਾਪਸ mode == 3 || mode == 4 || (mode >= 8 && mode <= 13) || (mode >= 15 && mode <= 18);
+    ਵਾਪਸ mode == 3 || mode == 4 || (mode >= 8 && mode <= 13) || (mode >= 15 && mode <= 19);
 }
 
 ਕੰਮ backend_run(mode: ਪੂਰਨ੩੨, ir: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
@@ -11258,6 +11430,7 @@
     ਜੇ mode == 16 { ਵਾਪਸ write_kernel_switch(); }
     ਜੇ mode == 17 { ਵਾਪਸ write_kernel_rings(); }
     ਜੇ mode == 18 { ਵਾਪਸ write_ap_trampoline(); }
+    ਜੇ mode == 19 { ਵਾਪਸ write_hosted_runtime(); }
     ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 || mode == 7 || mode == 14 {
         scan_inline_candidates(ir);
         ਜੇ !translate_object(ir, mode) { ਵਾਪਸ 2; }

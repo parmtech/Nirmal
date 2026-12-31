@@ -1,9 +1,11 @@
 # nirmal-dx — pure-Nirmal developer tools
 
-`dx.nirmal` is a standalone developer-experience tool written in
-Nirmal (NIR-TOOL-01/02/03 slice). It is **not** wired into the
-installed driver yet; the retired stage0 `lint`/`lsp`/`pkg`
-commands stay retired until the owner integrates this.
+`dx.nirmal` is the developer-experience tool written in
+Nirmal (NIR-TOOL-01/02/03). The installed driver
+(`nirmal-self`) exposes the same commands: `fmt --diff`,
+`fmt --write`, `lint`, `lsp` and `pkg`, alongside the
+existing `fmt` stdout / `fmt --check` modes. The standalone
+`nirmal-dx` build below remains supported for testing.
 
 ## Build
 
@@ -11,8 +13,8 @@ With a pure-kit `nirmal-self` (see the repository README for the
 seed rebuild), from the repository root:
 
 ```sh
-"$N" build compiler/selfhost/fmt.nirmal tools/dx/dx.nirmal \
-  --single-core -o ./nirmal-dx
+"$N" build compiler/selfhost/fmt.nirmal tools/dx/dx_host.nirmal \
+  tools/dx/dx.nirmal --single-core --entry dx_main -o ./nirmal-dx
 ```
 
 `--single-core` is required: the tool uses static buffers.
@@ -25,8 +27,9 @@ Exit codes everywhere: `0` ok, `1` findings/differences,
 
 ### `fmt [--check FILE... | --diff FILE | --write FILE | FILE]`
 
-Same formatter as the driver (`compiler/selfhost/fmt.nirmal`),
-plus the two modes the driver lacks:
+Same formatter as the driver (`compiler/selfhost/fmt.nirmal`).
+The driver routes `--diff`/`--write` here and keeps its
+original stdout/`--check` behaviour for other `fmt` forms:
 
 - `--diff` prints a unified diff (common prefix/suffix trimmed,
   three context lines; the changed middle block is shown as
@@ -95,9 +98,10 @@ sections/keys, duplicates and unquoted values are errors),
 transitive local dependencies, cycle/conflict/missing/
 exact-version errors, deterministic `nirmal.lock`.
 
-- `init DIR` — `DIR` must already exist (the language has no
-  mkdir builtin yet); writes `nirmal.toml` + `main.nirmal`,
-  never overwriting non-empty files.
+- `init DIR` — creates `DIR` with parents when missing
+  (via the `ਫੋਲਡਰਬਣਾਓ` builtin through `dx_host.nirmal`);
+  writes `nirmal.toml` + `main.nirmal`, never overwriting
+  non-empty files.
 - `check` — resolve and write `nirmal.lock` (packages sorted
   by name, dependencies sorted, no timestamps/host paths;
   checksum is FNV-1a-32 over manifest + entry — stale/tamper
@@ -126,17 +130,35 @@ fresh empty work directory with the pure-kit `nirmal-self`
 path and the repository root as arguments (both absolute):
 
 ```sh
-"$N" build compiler/selfhost/fmt.nirmal tools/dx/dx.nirmal \
-  tools/dx/dx_test.nirmal --single-core --entry ਪਰਖ -o ./dx_test
+"$N" build compiler/selfhost/fmt.nirmal tools/dx/dx_host.nirmal \
+  tools/dx/dx.nirmal tools/dx/dx_test.nirmal \
+  --single-core --entry ਪਰਖ -o ./dx_test
 mkdir dx-test-work && cd dx-test-work
 ../dx_test "$N" "$REPO"
 ```
 
 The test builds `./nirmal-dx` with the kit and exercises every
-command through the real binary (39 cases at this slice, the
-same cases the retired Python test covered). Exit codes come
-from `ਹੁਕਮਚਲਾਓ੪`; captured stdout uses `/bin/sh` redirection
-and fixture directories use `/bin/mkdir`, because the
-language has no subprocess-capture or mkdir builtin yet —
-staging only, all assertions are in Nirmal. Exit 0 only when
-every case passes.
+command through the real binary (39 cases, the same cases the
+retired Python test covered). No shell is involved: subprocess
+capture (stdin/stdout/stderr files, cwd, timeout), directory
+creation and verified fixture writes go through
+`tools/dx/dx_host.nirmal` over the hosted builtins
+`ਹੁਕਮਫੜੋ੧੨` / `ਫੋਲਡਰਬਣਾਓ` / `ਫਾਈਲਹੈ`, and fixture setup
+failures count as test failures. The host facilities have
+their own acceptance test (23 cases):
+
+```sh
+"$N" build tools/dx/dx_host.nirmal tools/dx/dx_host_test.nirmal \
+  --single-core -o ./dx_host_test
+"$N" build tools/dx/dx_host.nirmal tools/dx/dx_host_test.nirmal \
+  --single-core --entry ਸਹਾਇਕ -o ./dx_helper
+mkdir dx-host-work && cd dx-host-work
+../dx_host_test "$PWD/../dx_helper"
+```
+
+Case counts are pinned in
+`compiler/selfhost/pure-kit-gate-manifest.txt`
+(`dx_expected=39`, `dx_host_expected=23`) and cross-checked
+against the discovered `dxt_check("` / `dxht_check("` cases
+and the `tools/dx/*_test.nirmal` list by `pure-kit-ci.sh`.
+Exit 0 only when every case passes.

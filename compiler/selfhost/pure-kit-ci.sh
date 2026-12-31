@@ -58,7 +58,22 @@ if ! cmp -s "$work/manifest-corpus.txt" "$work/found-corpus.txt"; then
     diff "$work/manifest-corpus.txt" "$work/found-corpus.txt" >&2 || true
     exit 1
 fi
-echo "PASS gate manifest matches tree: library 56, corpus 67"
+sed -n 's/^dx_test=//p' "$manifest" | sort > "$work/manifest-dx.txt"
+find tools/dx -name '*_test.nirmal' | sort > "$work/found-dx.txt"
+if ! cmp -s "$work/manifest-dx.txt" "$work/found-dx.txt"; then
+    echo "FAIL: DX tests differ from gate manifest" >&2
+    diff "$work/manifest-dx.txt" "$work/found-dx.txt" >&2 || true
+    exit 1
+fi
+dx_expected=$(sed -n 's/^dx_expected=//p' "$manifest")
+dx_found=$(grep -c 'dxt_check("' tools/dx/dx_test.nirmal)
+test "$dx_found" = "$dx_expected" || {
+    echo "FAIL: DX cases $dx_found != manifest $dx_expected" >&2; exit 1; }
+dx_host_expected=$(sed -n 's/^dx_host_expected=//p' "$manifest")
+dx_host_found=$(grep -c 'dxht_check("' tools/dx/dx_host_test.nirmal)
+test "$dx_host_found" = "$dx_host_expected" || {
+    echo "FAIL: DX host cases $dx_host_found != manifest $dx_host_expected" >&2; exit 1; }
+echo "PASS gate manifest matches tree: library 56, corpus 67, dx 39, dx-host 23"
 
 # Poison every non-Nirmal toolchain entry point.
 mkdir "$work/poison"
