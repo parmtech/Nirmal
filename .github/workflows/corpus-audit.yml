@@ -1,29 +1,66 @@
 name: Nirmal Punjabi corpus audit
+# Editorial audit in Nirmal (tools/editorial/audit.nirmal over
+# compiler/selfhost/intent.nirmal), built with the pinned pure kit.
+# No Rust fallback: if the seed is unpublished or a digest
+# mismatches this fails closed, like pure-kit.yml.
 on:
   push:
-    paths: ['tools/editorial/**', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/corpus-audit.yml']
+    paths: ['tools/editorial/**', 'compiler/selfhost/intent.nirmal', 'compiler/selfhost/intent_test.nirmal', 'lib/std/std.nirmal', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/corpus-audit.yml']
   pull_request:
-    paths: ['tools/editorial/**', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/corpus-audit.yml']
+    paths: ['tools/editorial/**', 'compiler/selfhost/intent.nirmal', 'compiler/selfhost/intent_test.nirmal', 'lib/std/std.nirmal', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/corpus-audit.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   editorial-corpus:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    env:
-      RUSTUP_TOOLCHAIN: 1.88.0
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Audit all original and corrected utterances
+      - name: Download pinned seed and verify every digest
         run: |
           set -euo pipefail
-          mkdir -p results
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
-          rustc --edition=2021 --test tools/editorial/audit.rs -o results/editorial-audit
-          results/editorial-audit --nocapture 2>&1 | tee results/corpus-audit.log
+          manifest=compiler/selfhost/seed-manifest.txt
+          get() { sed -n "s/^$1=//p" "$manifest" | head -n1; }
+          test "$(get status)" = "PUBLISHED" || {
+            echo "::error::Seed unpublished; no Rust fallback is permitted."
+            exit 1; }
+          url="$(get asset_url)"
+          case "$url" in
+            https://github.com/parmtech/Nirmal/releases/download/*) ;;
+            *) echo "::error::asset_url must be a parmtech/Nirmal release asset: $url"; exit 1 ;;
+          esac
+          mkdir -p seed-download seed results
+          curl --proto '=https' --tlsv1.2 -fsSL \
+            -o seed-download/seed.tar.gz "$url"
+          echo "$(get asset_sha256)  seed-download/seed.tar.gz" \
+            | sha256sum -c -
+          tar --no-same-owner --no-same-permissions \
+            -xzf seed-download/seed.tar.gz -C seed
+          for tool in nirmal-self nirmal-emitter nirmal-native nirmal-link; do
+            test -x "seed/$tool"
+            echo "$(get "$tool"_sha256)  seed/$tool" | sha256sum -c -
+          done
+          test "$(find seed -type f | wc -l)" -eq 4
+      - name: Rebuild driver from source and audit all utterances
+        run: |
+          set -euo pipefail
+          sh compiler/selfhost/rebuild-native-driver.sh "$PWD/seed" "$PWD/kit"
+          N="$PWD/kit/nirmal-self"
+          "$N" build compiler/selfhost/intent_test.nirmal \
+            compiler/selfhost/intent.nirmal --single-core \
+            -o results/intent-test
+          rc=0
+          ./results/intent-test || rc=$?
+          test "$rc" = 42
+          "$N" build tools/editorial/audit.nirmal \
+            compiler/selfhost/intent.nirmal lib/std/std.nirmal \
+            --single-core -o results/editorial-audit
+          results/editorial-audit \
+            compiler/tests/fixtures/dialect-forms-2752.tsv \
+            2>&1 | tee results/corpus-audit.log
       - name: Publish editorial-only scores and candidate safety disagreements
         if: always()
         run: |
