@@ -82,6 +82,29 @@
     ਜੇ !ਨਹਿਰਠੀਕ(ch) { ਵਾਪਸ ਸੱਚ; }
     ਵਾਪਸ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਨਹਿਰਬੰਦਭੰਡਾਰ[ch], ਗ੍ਰਹਿਣ) != 0;
 }
+// Fixed capacity of a channel, or -1 when invalid.
+ਜਨਤਕ ਕੰਮ ਨਹਿਰਸਮਰੱਥਾ(ch: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਨਹਿਰਠੀਕ(ch) { ਵਾਪਸ -1; }
+    ਵਾਪਸ 8;
+}
+// Reopen a closed channel for reuse: 0 only when closed
+// AND fully drained, else -1 (open, queued values, or
+// invalid). Callers must quiesce producers/consumers
+// first; reopening does not cancel in-flight operations.
+ਜਨਤਕ ਕੰਮ ਨਹਿਰਮੁੜਖੋਲ੍ਹੋ(ch: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਨਹਿਰਠੀਕ(ch) { ਵਾਪਸ -1; }
+    ਤਾਲਾਬੰਦੋ(ਨਹਿਰਤਾਲਾ[ch]);
+    ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(ਨਹਿਰਬੰਦਭੰਡਾਰ[ch], ਗ੍ਰਹਿਣ) == 0
+        || ਪਰਮਾਣੂਪੜ੍ਹੋ(ਨਹਿਰਗਿਣਤੀਭੰਡਾਰ[ch], ਗ੍ਰਹਿਣ) != 0 {
+        ਤਾਲਾਖੋਲ੍ਹੋ(ਨਹਿਰਤਾਲਾ[ch]);
+        ਵਾਪਸ -1;
+    }
+    ਪਰਮਾਣੂਲਿਖੋ(ਨਹਿਰਸਿਰ[ch], 0, ਰਿਹਾਈ);
+    ਪਰਮਾਣੂਲਿਖੋ(ਨਹਿਰਪੂਛ[ch], 0, ਰਿਹਾਈ);
+    ਪਰਮਾਣੂਲਿਖੋ(ਨਹਿਰਬੰਦਭੰਡਾਰ[ch], 0, ਰਿਹਾਈ);
+    ਤਾਲਾਖੋਲ੍ਹੋ(ਨਹਿਰਤਾਲਾ[ch]);
+    ਵਾਪਸ 0;
+}
 
 // Mutexes: 8 spinlock cells. Invalid id fails closed.
 ਜਨਤਕ ਕੰਮ ਤਾਲਾਬੰਦੋਸਮਕਾਲੀ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
@@ -93,8 +116,15 @@
     ਜੇ id < 0 || id >= 8 { ਵਾਪਸ ਝੂਠ; }
     ਵਾਪਸ ਤਾਲਾਕੋਸ਼ਿਸ਼(ਤਾਲਾਭੰਡਾਰ[id]);
 }
+// Unlock: 0 when it was locked, -1 invalid id or double
+// unlock. No owner tracking exists, so unlocking another
+// holder's mutex is still caller misuse, not detected.
 ਜਨਤਕ ਕੰਮ ਤਾਲਾਖੋਲ੍ਹੋਸਮਕਾਲੀ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ id < 0 || id >= 8 { ਵਾਪਸ -1; }
+    ਜੇ ਤਾਲਾਕੋਸ਼ਿਸ਼(ਤਾਲਾਭੰਡਾਰ[id]) {
+        ਤਾਲਾਖੋਲ੍ਹੋ(ਤਾਲਾਭੰਡਾਰ[id]);
+        ਵਾਪਸ -1;
+    }
     ਤਾਲਾਖੋਲ੍ਹੋ(ਤਾਲਾਭੰਡਾਰ[id]);
     ਵਾਪਸ 0;
 }

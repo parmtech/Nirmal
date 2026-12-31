@@ -90,13 +90,15 @@
 }
 // Join dir + name into the owned buffer with exactly one
 // '/'. All-or-nothing: ਝੂਠ leaves the buffer unchanged.
-// Empty dir or empty name is rejected, never guessed.
+// Empty dir/name and an absolute name are rejected, never
+// guessed; repeated trailing '/' in dir collapse to one.
 ਜਨਤਕ ਕੰਮ ਰਸਤਾਜੋੜੋ(dir: ਲਿਖਤ, name: ਲਿਖਤ) -> ਤਰਕ {
-    ਰੱਖ dn = ਲੰਬਾਈ(dir);
+    ਬਦਲ dn = ਲੰਬਾਈ(dir);
     ਰੱਖ nn = ਲੰਬਾਈ(name);
-    ਜੇ dn == 0 || nn == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ dn == 0 || nn == 0 || ਬਾਈਟ(name, 0) == 47 { ਵਾਪਸ ਝੂਠ; }
+    ਜਦਤੱਕ dn > 1 && ਬਾਈਟ(dir, dn - 1) == 47 { dn = dn - 1; }
     ਬਦਲ sep = 1;
-    ਜੇ ਬਾਈਟ(dir, dn - 1) == 47 { sep = 0; }
+    ਜੇ dn == 1 && ਬਾਈਟ(dir, 0) == 47 { sep = 0; }
     ਜੇ dn + sep + nn > 4096 { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < dn {

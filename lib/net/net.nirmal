@@ -40,6 +40,24 @@
     ਜੇ fd < 0 || ਲੰਬਾਈ(s) < 1 || ਲੰਬਾਈ(s) > 65536 || timeout_ms < 0 || timeout_ms > 3600000 { ਵਾਪਸ -1; }
     ਵਾਪਸ ਜਾਲਭੇਜੋ(fd, s, timeout_ms);
 }
+// Send all of s in chunks of at most chunk bytes
+// (1..65536), so text longer than one ਭੇਜੋਜਾਲ call is
+// sendable; total bytes sent, 0 for empty s, -1 on
+// invalid input or failure (a prefix may already have
+// been sent). timeout_ms bounds each chunk, not the total.
+ਜਨਤਕ ਕੰਮ ਭੇਜੋਟੁਕੜਿਆਂਜਾਲ(fd: ਪੂਰਨ੩੨, s: ਲਿਖਤ, chunk: ਪੂਰਨ੩੨, timeout_ms: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ fd < 0 || chunk < 1 || chunk > 65536
+        || timeout_ms < 0 || timeout_ms > 3600000 { ਵਾਪਸ -1; }
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਬਦਲ pos = 0;
+    ਜਦਤੱਕ pos < n {
+        ਬਦਲ len = chunk;
+        ਜੇ len > n - pos { len = n - pos; }
+        ਜੇ ਭੇਜੋਜਾਲ(fd, ਟੁਕੜਾ(s, pos, len), timeout_ms) != len { ਵਾਪਸ -1; }
+        pos = pos + len;
+    }
+    ਵਾਪਸ n;
+}
 // One bounded receive (max 1..65536) within timeout_ms:
 // bytes received (may be fewer than max; read them with
 // ਬਾਈਟਜਾਲ), 0 on orderly EOF, -1 on timeout/error. The

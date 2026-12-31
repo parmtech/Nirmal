@@ -89,3 +89,25 @@
     ਵਾਪਸ ਸੰਸਕਰਣਹਿੱਸਾ(version, 0) == ਸੰਸਕਰਣਹਿੱਸਾ(req, 0)
         && ਸੰਸਕਰਣਹਿੱਸਾ(version, 1) == ਸੰਸਕਰਣਹਿੱਸਾ(req, 1);
 }
+// Manifest requirement text: one operator prefix
+// (^ ~ = >= > <= <) immediately followed by a strict
+// version, e.g. "^1.2.3". Bare versions, unknown
+// operators, spaces and invalid versions are ਝੂਠ.
+ਜਨਤਕ ਕੰਮ ਸੰਸਕਰਣਲੋੜਮੰਨਦਾ(version: ਲਿਖਤ, req: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(req);
+    ਜੇ n < 6 || !ਸੰਸਕਰਣਵੈਧ(version) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ c0 = ਬਾਈਟ(req, 0);
+    ਬਦਲ oplen = 1;
+    ਜੇ (c0 == 62 || c0 == 60) && ਬਾਈਟ(req, 1) == 61 { oplen = 2; }
+    ਰੱਖ target = ਟੁਕੜਾ(req, oplen, n - oplen);
+    ਜੇ !ਸੰਸਕਰਣਵੈਧ(target) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ c0 == 94 { ਵਾਪਸ ਕੈਰਟਮੰਨਦਾ(version, target); }
+    ਜੇ c0 == 126 { ਵਾਪਸ ਟਿਲਡਮੰਨਦਾ(version, target); }
+    ਰੱਖ cmp = ਸੰਸਕਰਣਤੁਲਨਾ(version, target);
+    ਜੇ c0 == 61 && oplen == 1 { ਵਾਪਸ cmp == 0; }
+    ਜੇ c0 == 62 && oplen == 2 { ਵਾਪਸ cmp >= 0; }
+    ਜੇ c0 == 62 { ਵਾਪਸ cmp > 0; }
+    ਜੇ c0 == 60 && oplen == 2 { ਵਾਪਸ cmp <= 0; }
+    ਜੇ c0 == 60 { ਵਾਪਸ cmp < 0; }
+    ਵਾਪਸ ਝੂਠ;
+}
