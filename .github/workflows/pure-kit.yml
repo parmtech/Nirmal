@@ -96,6 +96,30 @@ jobs:
         run: |
           set -euo pipefail
           sh compiler/selfhost/pure-kit-ci.sh "$PWD/seed" "$PWD/results"
+      - name: Check the Android sample without an SDK or toolchain on PATH
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          tool="$PWD/results/nirmal-android"
+          src="$PWD/mobile/android/native"
+          env -i PATH=/nonexistent "$N" android-tool "$src" -o "$tool"
+          env -i PATH=/nonexistent "$tool" apk > results/sample.apk
+          env -i PATH=/nonexistent "$tool" apk > results/repeat.apk
+          cmp results/sample.apk results/repeat.apk
+          echo "da7b0a2e5cddcbcbfa996424e75ec7d56a2ff8c54d4161559b0cccb55d6e574f  results/sample.apk" | sha256sum -c -
+          unzip -t results/sample.apk
+          unzip -p results/sample.apk lib/arm64-v8a/libnirmal_mobile.so > results/sample.so
+          readelf -dW results/sample.so > results/dynamic.txt
+          test "$(grep -c '(NEEDED)' results/dynamic.txt)" = 1
+          grep -F 'Shared library: [libandroid.so]' results/dynamic.txt
+          readelf -Ws results/sample.so | grep ANativeActivity_onCreate
+          if readelf -lW results/sample.so | grep -q 'RWE'; then exit 1; fi
+          if "$tool" unknown > results/bad; then exit 1; fi
+          test ! -s results/bad
+          if "$N" android-tool "$src" -o results/sample.apk; then exit 1; fi
+          cmp results/sample.apk results/repeat.apk
+          if "$N" android-tool results/missing -o results/absent; then exit 1; fi
+          test ! -e results/absent
       - name: Check entry selection and run library, sample, kernel and mobile tests
         run: |
           set -euo pipefail

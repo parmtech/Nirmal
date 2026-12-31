@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: Apache-2.0
+// ARM64 callbacks for Android's public NativeActivity system ABI.
+// Runtime register assignments: x16 scratch for OS calls, x19 queue or
+// window, x20 event or buffer. Keep x18 reserved. No heap, no worker.
+ਕੰਮ os_name(index: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ index == 0 { ਵਾਪਸ "ALooper_forThread"; }
+    ਜੇ index == 1 { ਵਾਪਸ "AInputQueue_attachLooper"; }
+    ਜੇ index == 2 { ਵਾਪਸ "AInputQueue_detachLooper"; }
+    ਜੇ index == 3 { ਵਾਪਸ "AInputQueue_getEvent"; }
+    ਜੇ index == 4 { ਵਾਪਸ "AInputQueue_preDispatchEvent"; }
+    ਜੇ index == 5 { ਵਾਪਸ "AInputQueue_finishEvent"; }
+    ਜੇ index == 6 { ਵਾਪਸ "AInputEvent_getType"; }
+    ਜੇ index == 7 { ਵਾਪਸ "AMotionEvent_getAction"; }
+    ਜੇ index == 8 { ਵਾਪਸ "ANativeWindow_setBuffersGeometry"; }
+    ਜੇ index == 9 { ਵਾਪਸ "ANativeWindow_lock"; }
+    ਵਾਪਸ "ANativeWindow_unlockAndPost";
+}
+ਕੰਮ call_os(index: ਪੂਰਨ੩੨) {
+    adr(16,20480 + index * 8);
+    ins(0x0210,0xf940); // ldr x16,[x16]
+    ins(0x0200,0xd63f); // blr x16
+}
+ਕੰਮ mov(rd: ਪੂਰਨ੩੨,rn: ਪੂਰਨ੩੨) { ins(992 + rd,0xaa00 + rn); }
+ਕੰਮ imm(rd: ਪੂਰਨ੩੨,n: ਪੂਰਨ੩੨) { ins(n * 32 + rd,0xd280); }
+ਕੰਮ branch(target: ਪੂਰਨ੩੨,cond: ਪੂਰਨ੩੨) {
+    ਰੱਖ delta = ((target - pos()) / 4 + 524288) % 524288;
+    word(0x54000000 + delta * 32 + cond);
+}
+ਕੰਮ frame() {
+    ins(0x7bfd,0xa9b6); // stp x29,x30,[sp,#-160]!
+    ins(0x53f3,0xa901); // stp x19,x20,[sp,#16]
+    ins(0x03fd,0x9100); // mov x29,sp
+}
+ਕੰਮ leave() {
+    ins(0x53f3,0xa941);
+    ins(0x7bfd,0xa8ca);
+    ret();
+}
+ਕੰਮ bind_callback(slot: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨) {
+    adr(2,target);
+    ins(34 + slot * 1024,0xf900);
+}
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ layout_error: [ਪੂਰਨ੩੨; 1];
+ਕੰਮ pad_to(target: ਪੂਰਨ੩੨) {
+    ਜੇ pos() > target { layout_error[0] = 1; }
+    ਜਦਤੱਕ pos() < target { ins(0x201f,0xd503); }
+}
+ਕੰਮ platform_code() {
+    // NativeWindow created or redraw. Request RGBA8888.
+    pad_to(2528);
+    frame(); mov(19,1); mov(0,1); imm(1,0); imm(2,0); imm(3,1);
+    call_os(8);
+    ins(0x001f,0x7100); // cmp w0,#0
+    branch(2612,1);
+    adr(9,20576); ins(0x0133,0xf900); // store window
+    ins((3040 - pos()) / 4,0x9400); // bl draw
+    pad_to(2612); leave();
+    pad_to(2640);
+    adr(9,20576); ins(0x012a,0xf940);
+    ins(0x015f,0xeb01); branch(2660,1);
+    ins(0x013f,0xf900); ret();
+    // Attach the UI-thread input queue to its existing looper.
+    pad_to(2688);
+    frame(); mov(19,1); call_os(0);
+    mov(1,0); mov(0,19); ins(2,0x9280); // x2 = -1 (callback)
+    adr(3,2784); mov(4,19); call_os(1); leave();
+    pad_to(2764); mov(0,1);
+    adr(16,20496); ins(0x0210,0xf940); ins(0x0200,0xd61f); // tail detach
+    // Drain until getEvent < 0. Predispatched events belong to Android.
+    pad_to(2784);
+    frame(); mov(19,2);
+    ਰੱਖ next = pos();
+    mov(0,19); ins(0x83e1,0x9100); // x1 = sp + 32
+    call_os(3); ins(0x001f,0x7100); branch(3016,11);
+    ins(0x13f4,0xf940); // ldr x20,[sp,#32]
+    mov(0,19); mov(1,20); call_os(4);
+    ins(0x001f,0x7100); branch(next,1);
+    mov(0,20); call_os(6);
+    ins(0x081f,0x7100); branch(2968,1); // type != MOTION
+    mov(0,20); call_os(7);
+    ins(0x1c1f,0x7200); branch(2956,1); // tst w0,#255
+    adr(9,20592); ins(0x012a,0xf940);
+    adr(9,2056); ins(0x015f,0xeb09); branch(2968,1); // only while resumed
+    adr(9,20584); ins(0x012a,0xb940);
+    ins(0x054a,0x1100); ins(0x012a,0xb900); // unsigned counter
+    ins((3040 - pos()) / 4,0x9400);
+    pad_to(2956); imm(2,1); branch(2972,14);
+    pad_to(2968); imm(2,0);
+    mov(0,19); mov(1,20); call_os(5);
+    branch(next,14);
+    pad_to(3016); imm(0,1); leave();
+    draw_code();
+}
+
+ਕੰਮ draw_code() {
+    pad_to(3040);
+    frame(); adr(9,20576); ins(0x0133,0xf940);
+    ins(0x027f,0xf100); branch(3316,0); // window == null
+    mov(0,19); ins(0x83f4,0x9100); mov(1,20); imm(2,0);
+    call_os(9); ins(0x001f,0x7100); branch(3316,1);
+    // Validate format, bits, stride, width and height before any stores.
+    ins(0x0e89,0xb940); ins(0x053f,0x7100); branch(3300,1);
+    ins(0x0a89,0xf940); ins(0x013f,0xf100); branch(3300,0);
+    ins(0x028a,0xb940); ins(0x068b,0xb940); ins(0x0a8c,0xb940);
+    ins(0x015f,0x7100); branch(3300,13);
+    ins(0x017f,0x7100); branch(3300,13);
+    ins(0x019f,0x6b0a); branch(3300,11);
+    // Once per frame, derive the colour and number of white columns.
+    // segment < taps % 17 iff x < ceil(width * (taps % 17) / 17).
+    adr(13,20584); ins(0x01ad,0xb940); // w13 = tap count
+    imm(7,192);
+    ins(0x09a8,0x9ac7); // udiv x8,x13,x7
+    ins(0xb508,0x9b07); // msub x8,x8,x7,x13
+    adr(14,3328);
+    ins(0x79ce,0xb868); // ldr w14,[x14,x8,lsl #2]
+    imm(7,17);
+    ins(0x09a8,0x9ac7);
+    ins(0xb508,0x9b07);
+    ins(0x7d04,0x9b0a); // mul x4,x8,x10
+    ins(0x4084,0x9100); // add x4,x4,#16
+    ins(0x0884,0x9ac7); // udiv x4,x4,x7
+    ins(0x7d65,0x5304); // lsr w5,w11,#4
+    ins(0x0006,0x1280); // mov w6,#-1
+    ਰੱਖ row = pos();
+    mov(15,9); mov(16,10);
+    ins(0x017f,0x6b05); // cmp w11,w5
+    branch(pos() + 32,8); // above band
+    ins(0x009f,0x7100); branch(pos() + 24,0);
+    mov(7,4);
+    ins(0x0150,0x4b04); // sub w16,w10,w4
+    ਰੱਖ white = pos();
+    ins(0x45e6,0xb800); ins(0x04e7,0x7100); branch(white,1);
+    ins(0x021f,0x7100); branch(pos() + 16,0);
+    ਰੱਖ pixel = pos();
+    ins(0x45ee,0xb800); // str w14,[x15],#4
+    ins(0x0610,0x7100); branch(pixel,1);
+    ins(0x0929,0x8b0c); // add x9,x9,x12,lsl #2
+    ins(0x056b,0x7100); branch(row,1);
+    pad_to(3300); mov(0,19); call_os(10);
+    pad_to(3316); leave();
+    pad_to(3328);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 192 {
+        octet((i * 37) % 192 + 32);
+        octet((i * 91) % 192 + 32);
+        octet((i * 53) % 192 + 32);
+        octet(255);
+        i = i + 1;
+    }
+}

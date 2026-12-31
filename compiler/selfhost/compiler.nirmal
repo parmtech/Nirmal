@@ -48,6 +48,7 @@
 }
 ਕੰਮ ਵਰਤੋਂ() {
     ਲਿਖੋ("nirmal-self 0.1 (experimental Nirmal driver)\n");
+    ਲਿਖੋ("android-tool ANDROID_NATIVE_DIR -o NEW_PACKER\n");
     ਲਿਖੋ("fmt INPUT (stdout only) | fmt --check INPUT...\n");
     ਜੇ nh_native() != 0 {
         ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--export NAME=ALIAS] [--extern-symbol NAME=SYMBOL] [--single-core] [-o NEW_FILE]\n");
@@ -94,6 +95,30 @@
     ਵਾਪਸ nh_publish(1);
 }
 
+// Compile the freestanding APK writer. Never execute code supplied by
+// a project while compiling it. Use the driver's create-only publication.
+ਕੰਮ android_tool() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 5 || ਦਲੀਲ(3) != "-o" || ਲੰਬਾਈ(ਦਲੀਲ(4)) == 0 { ਵਾਪਸ 2; }
+    ਰੱਖ dir = ਦਲੀਲ(2);
+    ਜੇ ਲੰਬਾਈ(dir) == 0 || ਬਾਈਟ(dir,0) == 45 { ਵਾਪਸ 2; }
+    ਜੇ nh_stage(4) != 0 { ਵਾਪਸ 1; }
+    ਜੇ !(ਸਾਥੀ("nirmal-emitter") && ਰਸਤਾ(dir,"/activity.nirmal") &&
+        ਰਸਤਾ(dir,"/platform.nirmal") && ਰਸਤਾ(dir,"/manifest.nirmal") && ਰਸਤਾ(dir,"/archive.nirmal") &&
+        ਰਸਤਾ(dir,"/package.nirmal") && ਦਲੀਲਪਾਓ("--driver-strict") &&
+        ਦਲੀਲਪਾਓ("--single-core") && ਦਲੀਲਪਾਓ("--driver-library") &&
+        ਬਾਹਰ("link_buffer=link_linux_buffer") && ਬਾਹਰ("link_arg_at=link_linux_arg") &&
+        ਬਾਹਰ("link_write=link_linux_write")) { ਵਾਪਸ 1; }
+    ਜੇ nh_run(0,0) != 42 { ਵਾਪਸ 1; }
+    ਜੇ !(ਸਾਥੀ("nirmal-native") && ਸਲਾਟ(0) && ਦਲੀਲਪਾਓ("--emit-object") &&
+        ਦਲੀਲਪਾਓ("--driver-library")) { ਵਾਪਸ 1; }
+    ਜੇ nh_run(2,2) != 0 || !ਏਲਫ(2,ਸੱਚ) { ਵਾਪਸ 1; }
+    ਜੇ !(ਸਾਥੀ("nirmal-native") && ਦਲੀਲਪਾਓ("--write-link-runtime")) { ਵਾਪਸ 1; }
+    ਜੇ nh_run(3,2) != 0 || !ਏਲਫ(3,ਸੱਚ) { ਵਾਪਸ 1; }
+    ਜੇ !(ਸਾਥੀ("nirmal-link") && ਸਲਾਟ(3) && ਸਲਾਟ(2)) { ਵਾਪਸ 1; }
+    ਜੇ nh_run(1,3) != 0 || !ਏਲਫ(1,ਝੂਠ) { ਵਾਪਸ 1; }
+    ਵਾਪਸ nh_publish(1);
+}
+
 ਕੰਮ ਚਾਲਕ() -> ਪੂਰਨ੩੨ {
     ਜੇ ਦਲੀਲਗਿਣਤੀ() == 2 {
         ਜੇ ਦਲੀਲ(1) == "--help" || ਦਲੀਲ(1) == "-h" { ਵਰਤੋਂ(); ਵਾਪਸ 0; }
@@ -101,6 +126,7 @@
     }
     ਜੇ ਦਲੀਲਗਿਣਤੀ() < 3 { ਵਾਪਸ 2; }
     ਰੱਖ action = ਦਲੀਲ(1);
+    ਜੇ action == "android-tool" { ਵਾਪਸ android_tool(); }
     ਜੇ action == "fmt" { ਵਾਪਸ fmt_command(); }
     ਜੇ action == "link" { ਵਾਪਸ ਜੋੜੋਵਸਤੂਆਂ(); }
     ਜੇ action == "rebuild" { ਵਾਪਸ ਮੁੜਬਣਾਉਣਾਚਾਲਕ(ਝੂਠ); }

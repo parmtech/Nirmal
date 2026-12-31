@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: Apache-2.0
+// Linux build host. The only host imports are implemented by the
+// Nirmal backend's --write-link-runtime (mapping, argv and stdout).
+ਬਾਹਰੀ ਕੰਮ link_buffer() -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਬਾਹਰੀ ਕੰਮ link_arg_at(argv: ਪੂਰਨ੬੪, index: ਪੂਰਨ੩੨) -> *ਬਦਲ ਕੁਦਰਤੀ੮;
+ਬਾਹਰੀ ਕੰਮ link_write(fd: ਪੂਰਨ੩੨, buffer: *ਬਦਲ ਕੁਦਰਤੀ੮, size: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
+
+// Keep the ZIP prefix and body compact. The 16 KiB page padding
+// lives only in the anonymous zero-filled host mapping. An out-of-range
+// layout traps on a checked index before publishing any bytes.
+ਕੰਮ image_index(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 128 { ਵਾਪਸ at; }
+    ਜੇ at < 16384 { ਵਾਪਸ -1; }
+    ਵਾਪਸ at - 16256;
+}
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ image: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cursor: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ origin: [ਪੂਰਨ੩੨; 1];
+ਕੰਮ pos() -> ਪੂਰਨ੩੨ { ਵਾਪਸ cursor[0] - origin[0]; }
+ਕੰਮ seek(offset: ਪੂਰਨ੩੨) { cursor[0] = origin[0] + offset; }
+ਕੰਮ octet(b: ਪੂਰਨ੩੨) {
+    image[image_index(cursor[0])] = b;
+    cursor[0] = cursor[0] + 1;
+}
+ਕੰਮ half(v: ਪੂਰਨ੩੨) {
+    octet(v & 255);
+    octet((v >> 8) & 255);
+}
+ਕੰਮ word(v: ਪੂਰਨ੩੨) {
+    half(v & 65535);
+    half((v >> 16) & 65535);
+}
+ਕੰਮ quad(v: ਪੂਰਨ੩੨) { word(v); word(0); }
+ਕੰਮ raw(s: ਲਿਖਤ) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) { octet(ਬਾਈਟ(s,i)); i = i + 1; }
+}
+ਕੰਮ cstr(s: ਲਿਖਤ) { raw(s); octet(0); }
+ਕੰਮ patch(at: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) {
+    ਰੱਖ saved = pos();
+    seek(at);
+    word(v);
+    seek(saved);
+}
+
+// ARM64 NativeActivity ABI. x0 points to the activity. callbacks is
+// its first member and instance is at byte 56. Store an opaque token
+// in instance, never a shared writable pointer or a process-global.
+ਕੰਮ ins(lo: ਪੂਰਨ੩੨, hi: ਪੂਰਨ੩੨) { half(lo); half(hi); }
+ਕੰਮ adr(rd: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨) {
+    // All targets are four-byte aligned in this image.
+    ਰੱਖ delta = ((target - pos()) / 4 + 524288) % 524288;
+    word(268435456 + delta * 32 + rd);
+}
+ਕੰਮ ret() { ins(0x03c0, 0xd65f); }
+ਕੰਮ state_slot(n: ਪੂਰਨ੩੨) {
+    adr(2, 2048 + n * 4);
+    ins(0x1c02, 0xf900); // str x2,[x0,#56]
+    adr(9,20592); ins(0x0122,0xf900); // input state on the UI thread
+}
+ਕੰਮ callback_slot(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ n < 3 { ਵਾਪਸ n - 1; }
+    ਵਾਪਸ n;
+}
+ਕੰਮ activity_code() {
+    seek(2048);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 6 { word(i); i = i + 1; }
+    seek(2080);
+    ins(0x0040, 0xb500); ret(); // cbnz x0,+8
+    state_slot(0);
+    ins(1, 0xf940); // ldr x1,[x0]
+    ins(0x0041, 0xb500); ret();
+    i = 1;
+    ਜਦਤੱਕ i <= 5 {
+        adr(2, 2216 + (i - 1) * 64);
+        ins(34 + callback_slot(i) * 1024, 0xf900);
+        i = i + 1;
+    }
+    bind_callback(7,2528); bind_callback(9,2528); bind_callback(10,2640);
+    bind_callback(11,2688); bind_callback(12,2764);
+    adr(9,20576); ins(0x013f,0xf900); ins(0x053f,0xf900);
+    ret();
+    // The allowed predecessor pairs match mobile/mobile.nirmal.
+    i = 1;
+    ਜਦਤੱਕ i <= 5 {
+        ਬਦਲ first = 0;
+        ਬਦਲ second = 4;
+        ਜੇ i == 2 { first = 1; second = 3; }
+        ਜੇ i == 3 { first = 2; second = 2; }
+        ਜੇ i == 4 { first = 1; second = 3; }
+        seek(2216 + (i - 1) * 64);
+        ins(0x0040, 0xb500); ret();
+        ins(0x1c01, 0xf940); // ldr x1,[x0,#56]
+        adr(2, 2048 + first * 4);
+        ins(0x003f, 0xeb02); // cmp x1,x2
+        ins(0x0080, 0x5400); // b.eq +16
+        adr(2, 2048 + second * 4);
+        ins(0x003f, 0xeb02);
+        ins(0x0061, 0x5400); // b.ne +12
+        state_slot(i);
+        ret();
+        i = i + 1;
+    }
+}
+ਕੰਮ elf_header(kind: ਪੂਰਨ੩੨, entry: ਪੂਰਨ੩੨, sections: ਪੂਰਨ੩੨, ph: ਪੂਰਨ੩੨) {
+    seek(0);
+    octet(127); raw("ELF"); word(65794); quad(0);
+    half(kind); half(183); word(1); quad(entry); quad(64);
+    quad(sections); word(0); half(64); half(56); half(ph);
+    half(64);
+    ਜੇ sections > 0 { half(9); half(8); } ਨਹੀਂਤਾਂ { word(0); }
+}
+ਕੰਮ segment(kind: ਪੂਰਨ੩੨, flags: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨, address: ਪੂਰਨ੩੨, size: ਪੂਰਨ੩੨, align: ਪੂਰਨ੩੨) {
+    word(kind); word(flags); quad(offset); quad(address); quad(address);
+    quad(size); quad(size); quad(align);
+}
+ਕੰਮ section(name: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨, flags: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨, size: ਪੂਰਨ੩੨, link: ਪੂਰਨ੩੨, align: ਪੂਰਨ੩੨, stride: ਪੂਰਨ੩੨) {
+    word(name); word(kind); quad(flags);
+    ਜੇ flags == 0 { quad(0); } ਨਹੀਂਤਾਂ { quad(offset); }
+    quad(offset); quad(size); word(link);
+    ਜੇ kind == 11 { word(1); } ਨਹੀਂਤਾਂ { word(0); }
+    quad(align); quad(stride);
+}
+
+// One RX mapping, one separate writable import/state page. Only the
+// Android operating system API is imported. No bundled dependencies.
+ਕੰਮ activity_library() {
+    elf_header(3,0,4224,3);
+    segment(1,5,0,0,4096,16384);
+    segment(1,6,4096,20480,128,16384);
+    segment(2,4,1408,1408,176,8);
+    seek(256); word(1); word(13); word(1);
+    word(0);
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < 12 { word(i + 1); i = i + 1; }
+    word(0);
+    seek(320 + 24);
+    word(1); octet(18); octet(0); half(5); quad(2080); quad(132);
+    seek(672);
+    octet(0); cstr("ANativeActivity_onCreate");
+    ਰੱਖ soname = pos() - 672;
+    cstr("libnirmal_mobile.so");
+    ਰੱਖ needed = pos() - 672;
+    cstr("libandroid.so");
+    i = 0;
+    ਜਦਤੱਕ i < 11 {
+        ਰੱਖ name = pos() - 672;
+        cstr(os_name(i));
+        ਰੱਖ saved = pos();
+        seek(368 + i * 24);
+        word(name); octet(18); octet(0); half(0); quad(0); quad(0);
+        seek(1088 + i * 24);
+        quad(20480 + i * 8); word(1025); word(i + 2); quad(0);
+        seek(saved);
+        i = i + 1;
+    }
+    ਰੱਖ strings = pos() - 672;
+    seek(1408);
+    quad(1); quad(needed); quad(4); quad(256);
+    quad(5); quad(672); quad(6); quad(320);
+    quad(10); quad(strings); quad(11); quad(24);
+    quad(14); quad(soname); quad(7); quad(1088);
+    quad(8); quad(264); quad(9); quad(24); quad(0); quad(0);
+    activity_code();
+    platform_code();
+    seek(4800);
+    octet(0); cstr(".hash"); cstr(".dynsym"); cstr(".dynstr");
+    cstr(".dynamic"); cstr(".text"); cstr(".rela.dyn"); cstr(".data"); cstr(".shstrtab");
+    ਰੱਖ end = pos();
+    seek(4288);
+    section(1,5,2,256,64,2,4,4);
+    section(7,11,2,320,312,3,8,24);
+    section(15,3,2,672,strings,0,1,0);
+    section(23,6,2,1408,176,3,8,16);
+    section(32,1,6,2048,2048,0,16,0);
+    section(38,4,2,1088,264,2,8,24);
+    section(48,1,3,4096,128,0,16,0);
+    patch(4224 + 7 * 64 + 16,20480);
+    section(54,3,0,4800,end - 4800,0,1,0);
+    seek(end);
+}
