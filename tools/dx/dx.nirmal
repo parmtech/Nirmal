@@ -1178,23 +1178,32 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
+// Strict MAJOR.MINOR.PATCH, matching lib/pkg semver:
+// digits only, no leading zero except the single digit
+// "0", each component 0..999999 (at most 6 digits).
 ਕੰਮ dx_valid_version(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ parts = 0;
     ਬਦਲ digits = 0;
+    ਬਦਲ first = -1;
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < len {
         ਰੱਖ b = ਬਾਈਟ(s, start + i);
         ਜੇ b == 46 {
             ਜੇ digits == 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ digits > 1 && first == 48 { ਵਾਪਸ ਝੂਠ; }
             parts = parts + 1;
             digits = 0;
+            first = -1;
         } ਨਹੀਂਤਾਂ ਜੇ b >= 48 && b <= 57 {
+            ਜੇ digits == 0 { first = b; }
             digits = digits + 1;
+            ਜੇ digits > 6 { ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ {
             ਵਾਪਸ ਝੂਠ;
         }
         i = i + 1;
     }
+    ਜੇ digits > 1 && first == 48 { ਵਾਪਸ ਝੂਠ; }
     ਵਾਪਸ parts == 2 && digits > 0;
 }
 

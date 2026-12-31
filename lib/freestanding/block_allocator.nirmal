@@ -40,7 +40,11 @@
 ਜਨਤਕ ਕੰਮ ਵੰਡਕਰੋ(cells: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ cells <= 0 || cells > 16382 { ਵਾਪਸ -1; }
     ਢੇਰਤਿਆਰ();
+    // Minimum block is 4 cells: a 1-cell request still takes
+    // a 4-cell block (capacity 2), never a 3-cell block that
+    // every later heap scan would reject as corrupt.
     ਬਦਲ need = cells + 2;
+    ਜੇ need < 4 { need = 4; }
     ਬਦਲ at = 0;
     ਜਦਤੱਕ at < 16384 {
         ਰੱਖ total = ਢੇਰਥਾਂ[at];
@@ -165,7 +169,8 @@
     ਰੱਖ at = ਜੀਵੰਤਬਲਾਕ(offset);
     ਜੇ at < 0 { ਵਾਪਸ -1; }
     ਰੱਖ total = ਢੇਰਥਾਂ[at];
-    ਰੱਖ need = cells + 2;
+    ਬਦਲ need = cells + 2;
+    ਜੇ need < 4 { need = 4; }
     ਜੇ need < total { ਛੋਟਾਕਰੋ(at, total, need); }
     ਜੇ need <= total { ਵਾਪਸ offset; }
     ਜੇ ਵੱਡਾਥਾਂਹੈ(at, total, need) {
