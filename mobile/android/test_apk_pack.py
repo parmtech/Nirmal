@@ -246,7 +246,8 @@ class ApkPackTest(unittest.TestCase):
                 self.assertEqual(info.compress_type,
                                  zipfile.ZIP_DEFLATED)
                 self.assertLess(info.compress_size, info.file_size)
-            data = open(path, "rb").read()
+            with open(path, "rb") as fh:
+                data = fh.read()
             eocd = data.rfind(b"PK\x05\x06")
             cd_at = struct.unpack_from("<I", data, eocd + 16)[0]
             block = b"\x00" * 16 + b"APK Sig Block 42"
@@ -254,7 +255,8 @@ class ApkPackTest(unittest.TestCase):
             struct.pack_into("<I", signed, eocd + len(block) + 16,
                              cd_at + len(block))
             spath = os.path.join(tmp, "v2.apk")
-            open(spath, "wb").write(signed)
+            with open(spath, "wb") as fh:
+                fh.write(signed)
             ok, lines = apk_pack.verify_apk(spath)
             self.assertTrue(ok, lines)
             self.assertTrue(any("signed=v2" in ln for ln in lines),

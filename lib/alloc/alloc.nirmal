@@ -78,7 +78,7 @@
     }
     ਵਾਪਸ ਝੂਠ;
 }
-// A heap cell is addressable only inside a live block:
+// Both the starting offset and the indexed cell must belong to the same live block:
 // past-the-block, unallocated and freed cells fail closed.
 // (Block-granular: a reused larger block keeps its size.)
 ਜਨਤਕ ਕੰਮ ਵੰਡਵੈਧ(offset: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਤਰਕ {
@@ -86,7 +86,7 @@
     ਰੱਖ cell = offset + i;
     ਬਦਲ b = 0;
     ਜਦਤੱਕ b < ਬਲਾਕਗਿਣਤੀ[0] {
-        ਜੇ ਬਲਾਕਵਰਤ[b] == 1 && cell >= ਬਲਾਕਥਾਂ[b]
+        ਜੇ ਬਲਾਕਵਰਤ[b] == 1 && offset >= ਬਲਾਕਥਾਂ[b]
             && cell < ਬਲਾਕਥਾਂ[b] + ਬਲਾਕਆਕਾਰ[b] { ਵਾਪਸ ਸੱਚ; }
         b = b + 1;
     }
