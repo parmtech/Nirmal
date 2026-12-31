@@ -100,6 +100,16 @@ jobs:
         run: |
           set -euo pipefail
           sh compiler/selfhost/pure-kit-ci.sh "$PWD/seed" "$PWD/results"
+      - name: Validate the gate manifest in Nirmal with the rebuilt kit
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" build compiler/selfhost/pure_kit_gate_main.nirmal compiler/selfhost/pure_kit_gate.nirmal --single-core -o results/pure-kit-gate
+          ./results/pure-kit-gate
+          "$N" build compiler/selfhost/pure_kit_gate_test.nirmal compiler/selfhost/pure_kit_gate.nirmal --single-core -o results/pure-kit-gate-test
+          rc=0
+          ./results/pure-kit-gate-test || rc=$?
+          test "$rc" = 42
       - name: Check the Android sample without an SDK or toolchain on PATH
         run: |
           set -euo pipefail
