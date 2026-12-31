@@ -5,7 +5,7 @@
 # verify the download against them.
 # Prepared 2026-12-31: package built + clean-room verified (58/58),
 # hashes pinned below. Owner publish flips status to PUBLISHED only.
-status=UNPUBLISHED
+status=PUBLISHED
 source_sha=48bd34b155fcd55ecf35e5dcb024cb0195d27977
 release_tag=seed-20261231-48bd34b
 asset_name=nirmal-seed-48bd34b-linux-x86_64.tar.gz
