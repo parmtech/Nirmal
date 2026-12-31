@@ -207,7 +207,7 @@
             ਬਦਲ i = 0;
             ਜਦਤੱਕ i < n {
                 ਰੱਖ shift = (n - 1 - i) * 8;
-                ਰੱਖ cint_v = sq_cint[c];
+                ਰੱਖ cint_v: ਕੁਦਰਤੀ੬੪ = sq_cint[c];
                 ਰੱਖ byte_v: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
                     (cint_v >> ਜਾਂਚਬਦਲੀ(shift)) & 255);
                 pool_put(pool, p, byte_v);

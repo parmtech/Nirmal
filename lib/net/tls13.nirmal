@@ -146,7 +146,7 @@
     ਜਦਤੱਕ i < 16 {
         ਬਦਲ j = 0;
         ਜਦਤੱਕ j < 4 {
-            ਰੱਖ word_v = cc_state[i];
+            ਰੱਖ word_v: ਕੁਦਰਤੀ੬੪ = cc_state[i];
             tls_hello[i * 4 + j] = ਜਾਂਚਬਦਲੀ(
                 (word_v >> ਜਾਂਚਬਦਲੀ(j * 8)) & 255);
             j = j + 1;
@@ -283,7 +283,7 @@
     ਜਦਤੱਕ pass < 2 {
         i = 0;
         ਜਦਤੱਕ i < 5 {
-            ਰੱਖ h_v = poly_h[i];
+            ਰੱਖ h_v: ਕੁਦਰਤੀ੬੪ = poly_h[i];
             ਰੱਖ carry = h_v >> 26;
             poly_h[i] = poly_h[i] & 67108863;
             ਜੇ i == 4 {
@@ -310,7 +310,7 @@
     tls_scratch64[0] = tls_scratch64[0] + 5;
     i = 0;
     ਜਦਤੱਕ i < 4 {
-        ਰੱਖ g_v = tls_scratch64[i];
+        ਰੱਖ g_v: ਕੁਦਰਤੀ੬੪ = tls_scratch64[i];
         ਰੱਖ carry = g_v >> 26;
         tls_scratch64[i] = tls_scratch64[i] & 67108863;
         tls_scratch64[i + 1] = tls_scratch64[i + 1] + carry;
@@ -328,10 +328,10 @@
         ਰੱਖ bitpos = i * 8;
         ਰੱਖ limb = bitpos / 26;
         ਰੱਖ shift = bitpos % 26;
-        ਰੱਖ h_v = poly_h[limb];
+        ਰੱਖ h_v: ਕੁਦਰਤੀ੬੪ = poly_h[limb];
         ਬਦਲ v = h_v >> ਜਾਂਚਬਦਲੀ(shift);
         ਜੇ limb + 1 < 5 && shift > 0 {
-            ਰੱਖ h_next = poly_h[limb + 1];
+            ਰੱਖ h_next: ਕੁਦਰਤੀ੬੪ = poly_h[limb + 1];
             v = v | (h_next << ਜਾਂਚਬਦਲੀ(26 - shift));
         }
         ਰੱਖ total = ਜਾਂਚਬਦਲੀ(v & 255) + poly_s[i] + carry;
