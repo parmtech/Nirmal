@@ -218,11 +218,11 @@ jobs:
           )
           "$N" build tools/dx/dx_host.nirmal tools/dx/dx_host_test.nirmal --single-core -o results/dx_host_test
           "$N" build tools/dx/dx_host.nirmal tools/dx/dx_host_test.nirmal --single-core --entry ਸਹਾਇਕ -o results/dx_helper
+          repo="$PWD"
           hostwork=$(mktemp -d "$RUNNER_TEMP/dx-host.XXXXXXXX")
-          (cd "$hostwork" && timeout 120 "$PWD/results/dx_host_test" "$PWD/results/dx_helper") | tee results/dx-host.log
+          (cd "$hostwork" && timeout 120 "$repo/results/dx_host_test" "$repo/results/dx_helper") | tee results/dx-host.log
           grep -Fx '23 passed, 0 failed' results/dx-host.log
           "$N" build compiler/selfhost/fmt.nirmal tools/dx/dx_host.nirmal tools/dx/dx.nirmal tools/dx/dx_test.nirmal --single-core --entry ਪਰਖ -o results/dx_test
-          repo="$PWD"
           work=$(mktemp -d "$RUNNER_TEMP/dx.XXXXXXXX")
           (cd "$work" && timeout 120 "$repo/results/dx_test" "$N" "$repo") | tee results/dx.log
           grep -Fx '39 passed, 0 failed' results/dx.log
