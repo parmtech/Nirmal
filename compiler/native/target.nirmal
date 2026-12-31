@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: Apache-2.0
+// Shared platform/target descriptor + explicit target selection
+// (NIR-CODE-03). This is the one place that names every target the
+// project talks about, what container/ABI it uses, and how far its
+// evidence actually goes. Anything not listed here, and any
+// arch/container combination that does not match the descriptor,
+// is rejected with an explicit reason code instead of being
+// silently treated as the Linux x86-64 baseline.
+//
+// Evidence levels (support()):
+//   0 native-verified: built and run on that OS/arch by us.
+//   1 cross-built: a writer in this repo emits the container and
+//     host-side structural checks pass; NOT run on the target OS,
+//     in an emulator, or on a device unless a progress entry for
+//     that target says so with numbers.
+//   2 descriptor-only: named and validated here, but no codegen
+//     or container writer yet; selecting it for codegen rejects.
+//   3 signing/device-gated: container may be emitted, but running
+//     needs owner-held signing/provisioning and a physical device;
+//     ad-hoc/structural output is never device evidence.
+//
+// Spellings PROPOSED. Module name is ASCII like aarch64.nirmal's
+// exported helpers, so driver code can call it without new
+// Punjabi spellings being invented in this slice.
+ਮੋਡੀਊਲ ਨਿਸ਼ਾਨਾ;
+
+// Target ids. Append only; never renumber (progress entries and
+// tests refer to these numbers).
+//  0 x86_64-linux-gnu        Linux baseline (native)
+//  1 aarch64-linux-gnu       ARM64 Linux / Armbian (glibc)
+//  2 aarch64-linux-musl      ARM64 Linux (musl, static-first)
+//  3 riscv64-linux-gnu       RISC-V RV64GC Linux
+//  4 x86_64-windows-gnu      Windows x64 PE32+
+//  5 aarch64-macos           macOS ARM64 Mach-O
+//  6 aarch64-ios             iOS device ARM64 Mach-O
+//  7 aarch64-ios-simulator   iOS simulator ARM64 Mach-O
+//  8 x86_64-ios-simulator    iOS simulator x86-64 Mach-O
+//  9 x86_64-macos            macOS x86-64 Mach-O (optional,
+//                            separate evidence per blueprint)
+ਜਨਤਕ ਕੰਮ target_count() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 10; }
+
+ਜਨਤਕ ਕੰਮ target_name(id: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ id == 0 { ਵਾਪਸ "x86_64-linux-gnu"; }
+    ਜੇ id == 1 { ਵਾਪਸ "aarch64-linux-gnu"; }
+    ਜੇ id == 2 { ਵਾਪਸ "aarch64-linux-musl"; }
+    ਜੇ id == 3 { ਵਾਪਸ "riscv64-linux-gnu"; }
+    ਜੇ id == 4 { ਵਾਪਸ "x86_64-windows-gnu"; }
+    ਜੇ id == 5 { ਵਾਪਸ "aarch64-macos"; }
+    ਜੇ id == 6 { ਵਾਪਸ "aarch64-ios"; }
+    ਜੇ id == 7 { ਵਾਪਸ "aarch64-ios-simulator"; }
+    ਜੇ id == 8 { ਵਾਪਸ "x86_64-ios-simulator"; }
+    ਜੇ id == 9 { ਵਾਪਸ "x86_64-macos"; }
+    ਵਾਪਸ "";
+}
+
+// Exact-match selection only. No prefix, case folding, alias or
+// guessing: an unknown spelling is -1, and the caller must reject
+// it out loud rather than fall back to the host target.
+ਜਨਤਕ ਕੰਮ target_parse(name: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ id = 0;
+    ਜਦਤੱਕ id < target_count() {
+        ਜੇ name == target_name(id) { ਵਾਪਸ id; }
+        id = id + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ valid(id: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ id >= 0 && id < target_count(); }
+
+// Arch: 0 x86-64, 1 AArch64, 2 RISC-V RV64. -1 unknown id.
+ਜਨਤਕ ਕੰਮ target_arch(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !valid(id) { ਵਾਪਸ -1; }
+    ਜੇ id == 0 || id == 4 || id == 8 || id == 9 { ਵਾਪਸ 0; }
+    ਜੇ id == 3 { ਵਾਪਸ 2; }
+    ਵਾਪਸ 1;
+}
+// OS: 0 Linux, 1 Windows, 2 macOS, 3 iOS device, 4 iOS simulator.
+ਜਨਤਕ ਕੰਮ target_os(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !valid(id) { ਵਾਪਸ -1; }
+    ਜੇ id <= 3 { ਵਾਪਸ 0; }
+    ਜੇ id == 4 { ਵਾਪਸ 1; }
+    ਜੇ id == 5 || id == 9 { ਵਾਪਸ 2; }
+    ਜੇ id == 6 { ਵਾਪਸ 3; }
+    ਵਾਪਸ 4;
+}
+// Container: 0 ELF64, 1 PE32+, 2 Mach-O 64.
+ਜਨਤਕ ਕੰਮ target_container(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !valid(id) { ਵਾਪਸ -1; }
+    ਜੇ id <= 3 { ਵਾਪਸ 0; }
+    ਜੇ id == 4 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 2;
+}
+// ABI: 0 SysV AMD64, 1 AAPCS64 (Linux), 2 Win64,
+// 3 Darwin AAPCS64 (variadic on stack, x18 reserved),
+// 4 RISC-V LP64D, 5 Darwin x86-64 SysV.
+ਜਨਤਕ ਕੰਮ target_abi(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !valid(id) { ਵਾਪਸ -1; }
+    ਜੇ id == 0 { ਵਾਪਸ 0; }
+    ਜੇ id == 1 || id == 2 { ਵਾਪਸ 1; }
+    ਜੇ id == 3 { ਵਾਪਸ 4; }
+    ਜੇ id == 4 { ਵਾਪਸ 2; }
+    ਜੇ id == 8 || id == 9 { ਵਾਪਸ 5; }
+    ਵਾਪਸ 3;
+}
+// ELF e_machine / PE Machine / Mach-O cputype low word, for
+// writers and validators. 0 when the container has no such field
+// value in this table (never happens for listed ids).
+ਜਨਤਕ ਕੰਮ target_machine(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !valid(id) { ਵਾਪਸ -1; }
+    ਜੇ target_arch(id) == 0 {
+        ਜੇ target_container(id) == 1 { ਵਾਪਸ 34404; } // 0x8664
+        ਜੇ target_container(id) == 2 { ਵਾਪਸ 7; } // CPU_TYPE_X86_64 low
+        ਵਾਪਸ 62; // EM_X86_64
+    }
+    ਜੇ target_arch(id) == 2 { ਵਾਪਸ 243; } // EM_RISCV
+    ਜੇ target_container(id) == 2 { ਵਾਪਸ 12; } // CPU_TYPE_ARM64 low
+    ਵਾਪਸ 183; // EM_AARCH64
+}
+// Page size the container layout must respect. ARM64 Darwin is
+// 16 KiB; everything else listed here is 4 KiB (Armbian kernels
+// may use 4 KiB or 16 KiB pages: 4 KiB layout runs on both,
+// the reverse does not, so the descriptor stays at 4096).
+ਜਨਤਕ ਕੰਮ target_page_size(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !valid(id) { ਵਾਪਸ -1; }
+    ਜੇ target_container(id) == 2 && target_arch(id) == 1 {
+        ਵਾਪਸ 16384;
+    }
+    ਵਾਪਸ 4096;
+}
+// Required stack alignment at a public function entry, bytes.
+// Win64 additionally needs 32 bytes of shadow space per call;
+// that is a call-site rule, recorded in target_shadow_space.
+ਜਨਤਕ ਕੰਮ target_stack_align(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !valid(id) { ਵਾਪਸ -1; }
+    ਵਾਪਸ 16;
+}
+ਜਨਤਕ ਕੰਮ target_shadow_space(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !valid(id) { ਵਾਪਸ -1; }
+    ਜੇ id == 4 { ਵਾਪਸ 32; }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ target_pointer_bits(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !valid(id) { ਵਾਪਸ -1; }
+    ਵਾਪਸ 64;
+}
+// 0 little-endian. No big-endian target is listed; adding one
+// must extend this table, not flip a writer flag silently.
+ਜਨਤਕ ਕੰਮ target_endian(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !valid(id) { ਵਾਪਸ -1; }
+    ਵਾਪਸ 0;
+}
+// Entry contract: 0 Linux _start (argc/argv on stack, exit via
+// syscall), 1 PE image entry (no args; GetCommandLineW),
+// 2 Mach-O LC_MAIN (argc/argv/envp/apple from dyld),
+// 3 hosted main(argc, argv) provided by the platform runtime.
+ਜਨਤਕ ਕੰਮ target_entry_kind(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !valid(id) { ਵਾਪਸ -1; }
+    ਜੇ id <= 3 { ਵਾਪਸ 0; }
+    ਜੇ id == 4 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 2;
+}
+// Console/file handle kind for lib/platform backends:
+// 0 POSIX fd, 1 Windows HANDLE (UTF-16 W APIs at the boundary).
+ਜਨਤਕ ਕੰਮ target_handle_kind(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !valid(id) { ਵਾਪਸ -1; }
+    ਜੇ id == 4 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+// Path separator byte the platform layer must emit.
+ਜਨਤਕ ਕੰਮ target_path_separator(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !valid(id) { ਵਾਪਸ -1; }
+    ਜੇ id == 4 { ਵਾਪਸ 92; } // backslash
+    ਵਾਪਸ 47; // slash
+}
+// 1 when the OS refuses to execute an unsigned image
+// (ARM64 Darwin: at least an ad-hoc signature is mandatory;
+// iOS device additionally needs provisioning, see support()).
+ਜਨਤਕ ਕੰਮ target_needs_signature(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !valid(id) { ਵਾਪਸ -1; }
+    ਜੇ target_container(id) == 2 && target_arch(id) == 1 {
+        ਵਾਪਸ 1;
+    }
+    ਵਾਪਸ 0;
+}
+// Evidence level, see the header. This function is the claim
+// boundary: raising a level needs a progress entry with the
+// run evidence (native host, emulator, or device named as such).
+ਜਨਤਕ ਕੰਮ target_support(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !valid(id) { ਵਾਪਸ -1; }
+    ਜੇ id == 0 { ਵਾਪਸ 0; } // Linux x86-64 baseline, native
+    ਜੇ id == 1 { ਵਾਪਸ 1; } // static AArch64 ELF writer exists;
+                            // emulator/board run still open
+    ਜੇ id == 6 { ਵਾਪਸ 3; } // iOS device: signing/provisioning
+    ਵਾਪਸ 2; // descriptor-only until its writer slice lands
+}
+// 1 only when a codegen+writer path exists in tree for this id.
+ਜਨਤਕ ਕੰਮ target_codegen_ready(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !valid(id) { ਵਾਪਸ -1; }
+    ਜੇ id == 0 || id == 1 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+// Explicit rejection, checked in this order so the reason is
+// stable: 1 unknown target id, 2 arch mismatch, 3 container
+// mismatch, 4 codegen not implemented for this target,
+// 5 signing/device gate (structural output only), 0 ok.
+// Pass arch/container -1 to skip that check.
+ਜਨਤਕ ਕੰਮ target_validate(id: ਪੂਰਨ੩੨, arch: ਪੂਰਨ੩੨,
+        container: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !valid(id) { ਵਾਪਸ 1; }
+    ਜੇ arch >= 0 && arch != target_arch(id) { ਵਾਪਸ 2; }
+    ਜੇ container >= 0 && container != target_container(id) {
+        ਵਾਪਸ 3;
+    }
+    ਜੇ target_codegen_ready(id) == 0 { ਵਾਪਸ 4; }
+    ਜੇ target_support(id) == 3 { ਵਾਪਸ 5; }
+    ਵਾਪਸ 0;
+}
+// Selection by name + requested shape, one call for drivers:
+// returns the target id when validate() passes, else the
+// negated reason code (-1 unknown name, -2 arch, -3 container,
+// -4 not implemented, -5 device gate).
+ਜਨਤਕ ਕੰਮ target_select(name: ਲਿਖਤ, arch: ਪੂਰਨ੩੨,
+        container: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ id = target_parse(name);
+    ਜੇ id < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ reason = target_validate(id, arch, container);
+    ਜੇ reason != 0 { ਵਾਪਸ 0 - reason; }
+    ਵਾਪਸ id;
+}

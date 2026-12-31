@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: Apache-2.0
+// lib/platform Linux backend (NIR-CODE-03): first real
+// implementation behind the draft interface in platform.nirmal,
+// over the hosted runtime builtins (same layer lib/std uses).
+// This file replaces platform.nirmal in a build; do not compile
+// both (the interface file is declarations only and the native
+// backend rejects its extern shapes today).
+//
+// Error contract (explicit, no exceptions):
+//   >= 0  success value (bytes written / handle)
+//   -1    platform operation failed
+//   -2    unsupported on this backend (named, never faked)
+//   -3    invalid argument (bad stream/mode/empty path)
+// Console: stream 1 = stdout. Stream 2 (stderr) has no hosted
+// builtin yet, so it returns -2 instead of silently writing to
+// stdout. is_terminal likewise returns -2 (unknown), never a
+// guessed 0/1. Files are whole-file read/write/append through
+// the hosted contract; handle-based streaming, seek, remove
+// and rename return -2 until the runtime grows those hooks.
+// Window returns -2: no window backend exists on any target
+// yet (Windows/macOS window layers are design-only).
+// Text is UTF-8 bytes at this boundary, paths use '/'.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਮੰਚਲੀਨਕਸ;
+
+ਜਨਤਕ ਕੰਮ platform_console_write(stream: ਪੂਰਨ੩੨,
+        text: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ stream == 2 { ਵਾਪਸ -2; }
+    ਜੇ stream != 1 { ਵਾਪਸ -3; }
+    ਵਾਪਸ ਲਿਖੋ(text);
+}
+ਜਨਤਕ ਕੰਮ platform_console_is_terminal(stream: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ stream != 1 && stream != 2 { ਵਾਪਸ -3; }
+    ਵਾਪਸ -2;
+}
+// Whole-file write (mode 1 truncate, mode 2 append). Mode 0
+// (open-for-read handle) is unsupported: use
+// platform_file_read_all. Returns bytes written or an error.
+ਜਨਤਕ ਕੰਮ platform_file_write_all(path: ਲਿਖਤ, mode: ਪੂਰਨ੩੨,
+        text: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(path) == 0 { ਵਾਪਸ -3; }
+    ਜੇ mode == 1 { ਵਾਪਸ ਫਾਈਲਲਿਖੋ(path, text); }
+    ਜੇ mode == 2 { ਵਾਪਸ ਫਾਈਲਜੋੜੋ(path, text); }
+    ਜੇ mode == 0 { ਵਾਪਸ -2; }
+    ਵਾਪਸ -3;
+}
+// Whole-file read; empty text on missing/invalid/oversize is
+// the hosted contract (explicit, never garbage). Callers that
+// must distinguish empty-file from missing need the future
+// handle API; that distinction is not faked here.
+ਜਨਤਕ ਕੰਮ platform_file_read_all(path: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਜੇ ਲੰਬਾਈ(path) == 0 { ਵਾਪਸ ""; }
+    ਵਾਪਸ ਫਾਈਲਪੜ੍ਹੋ(path);
+}
+ਜਨਤਕ ਕੰਮ platform_file_remove(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(path) == 0 { ਵਾਪਸ -3; }
+    ਵਾਪਸ -2;
+}
+ਜਨਤਕ ਕੰਮ platform_window_create(title: ਲਿਖਤ, width: ਪੂਰਨ੩੨,
+        height: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ width <= 0 || height <= 0 { ਵਾਪਸ -3; }
+    ਵਾਪਸ -2;
+}
