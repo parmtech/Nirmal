@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: Apache-2.0
+// Two stored ZIP members. The zero-filled local extra field aligns the
+// native library without wasting space in the central directory.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ crc_table: [ਪੂਰਨ੩੨; 256];
+ਕੰਮ crc_init() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 256 {
+        ਬਦਲ c: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < 8 {
+            ਜੇ (c & 1) == 1 { c = (c >> 1) ^ 3988292384; }
+            ਨਹੀਂਤਾਂ { c = c >> 1; }
+            j = j + 1;
+        }
+        crc_table[i] = ਜਾਂਚਬਦਲੀ(c - 2147483648);
+        i = i + 1;
+    }
+}
+ਕੰਮ crc(at: ਪੂਰਨ੩੨, size: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਬਦਲ c: ਪੂਰਨ੬੪ = 4294967295;
+    ਰੱਖ base = image_index(at);
+    ਬਦਲ i = base;
+    ਜਦਤੱਕ i < base + size {
+        ਰੱਖ low: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(c & 255);
+        ਰੱਖ item: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(crc_table[low ^ image[i]]);
+        c = (c >> 8) ^ (item + 2147483648);
+        i = i + 1;
+    }
+    ਵਾਪਸ c ^ 4294967295;
+}
+ਕੰਮ header(name: ਲਿਖਤ, at: ਪੂਰਨ੩੨, size: ਪੂਰਨ੩੨, checksum: ਪੂਰਨ੬੪, pad: ਪੂਰਨ੩੨, central: ਤਰਕ) {
+    ਜੇ central { word(0x02014b50); half(788); }
+    ਨਹੀਂਤਾਂ { word(0x04034b50); }
+    half(20); half(0); half(0); half(0); half(33);
+    half(ਜਾਂਚਬਦਲੀ(checksum & 65535)); half(ਜਾਂਚਬਦਲੀ(checksum >> 16));
+    word(size); word(size); half(ਲੰਬਾਈ(name)); half(pad);
+    ਜੇ central {
+        half(0); half(0); half(0); half(0); half(420); word(at);
+    }
+    raw(name);
+    ਜੇ pad >= 4 { half(65535); half(pad - 4); }
+}
+ਕੰਮ apk() {
+    ਰੱਖ so = "lib/arm64-v8a/libnirmal_mobile.so";
+    ਰੱਖ xml = "AndroidManifest.xml";
+    crc_init();
+    origin[0] = 16384;
+    activity_library();
+    ਰੱਖ lib_size = pos();
+    ਰੱਖ lib_crc = crc(16384,lib_size);
+    ਰੱਖ next = cursor[0];
+    ਰੱਖ padding = 4 + (4 - ((next + 30 + ਲੰਬਾਈ(xml)) % 4)) % 4;
+    origin[0] = next + 30 + ਲੰਬਾਈ(xml) + padding;
+    seek(0);
+    manifest();
+    ਰੱਖ xml_size = pos();
+    ਰੱਖ xml_crc = crc(origin[0],xml_size);
+    ਰੱਖ directory = cursor[0];
+    origin[0] = 0;
+    seek(0);
+    header(so,0,lib_size,lib_crc,16384 - 30 - ਲੰਬਾਈ(so),ਝੂਠ);
+    seek(next);
+    header(xml,next,xml_size,xml_crc,padding,ਝੂਠ);
+    seek(directory);
+    header(so,0,lib_size,lib_crc,0,ਸੱਚ);
+    header(xml,next,xml_size,xml_crc,0,ਸੱਚ);
+    ਰੱਖ length = pos() - directory;
+    word(0x06054b50); word(0); half(2); half(2); word(length); word(directory); half(0);
+}

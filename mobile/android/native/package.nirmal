@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: Apache-2.0
+ਕੰਮ option_matches(arg: *ਬਦਲ ਕੁਦਰਤੀ੮, name: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ arg == ਖਾਲੀਪਤਾ { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(name) {
+            ਰੱਖ byte: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(*(arg + i));
+            ਜੇ byte != ਬਾਈਟ(name, i) { ਵਾਪਸ ਝੂਠ; }
+            i = i + 1;
+        }
+        ਵਾਪਸ *(arg + i) == 0;
+    }
+}
+ਕੰਮ flush_output(buffer: *ਬਦਲ ਕੁਦਰਤੀ੮) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ sent = 0;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ sent < cursor[0] {
+            ਰੱਖ source = buffer + sent;
+            ਰੱਖ remaining: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(cursor[0] - sent);
+            ਰੱਖ count = link_write(1, source, remaining);
+            ਜੇ count == -4 { ਜਾਰੀ; } // EINTR
+            ਜੇ count <= 0 || count > remaining { ਵਾਪਸ 1; }
+            sent = sent + ਜਾਂਚਬਦਲੀ(count);
+        }
+    }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ link_main(argc: ਪੂਰਨ੩੨, argv: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ argc != 2 { ਵਾਪਸ 2; }
+    ਰੱਖ buffer = link_buffer();
+    ਜੇ buffer == ਖਾਲੀਪਤਾ { ਵਾਪਸ 1; }
+    ਰੱਖ option = link_arg_at(argv, 1);
+    ਜੇ !option_matches(option, "apk") { ਵਾਪਸ 2; }
+    apk();
+    ਜੇ layout_error[0] != 0 { ਵਾਪਸ 4; }
+    ਜੇ cursor[0] <= 16384 || cursor[0] > 24448 { ਵਾਪਸ 1; }
+    ਬਦਲ i = 0;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਜਦਤੱਕ i < cursor[0] {
+            ਜੇ i == 128 { i = 16384; }
+            ਰੱਖ dest = buffer + i;
+            *dest = ਜਾਂਚਬਦਲੀ(image[image_index(i)]);
+            i = i + 1;
+        }
+    }
+    ਵਾਪਸ flush_output(buffer);
+}

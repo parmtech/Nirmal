@@ -74,6 +74,7 @@ line input and output. The guest supplies its own I/O hooks.
 
 | Command | Result |
 | --- | --- |
+| `android-tool DIR -o NEW_PACKER` | Build the [Nirmal ARM64 Android sample packer](mobile/android/native/README.md). |
 | `fmt [--check] INPUT` | Print a formatted copy, or check one or more inputs. |
 | `check INPUT...` | Run the native driver checks. |
 | `emit-ir INPUT...` | Emit intermediate code. |
