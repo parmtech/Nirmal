@@ -20,15 +20,27 @@
 
 Nirmal is an experimental Gurmukhi-first compiler for x86-64 Linux. The old Rust stage0 driver, C seed/shims and Python compiler tools were deleted by owner order (draft PR, owner merges); the compiler is the pure Nirmal kit (compiler/selfhost/*.nirmal + compiler/native/*.nirmal), rebuilt from an existing kit with compiler/selfhost/rebuild-native-driver.sh (shell staging only, no Rust/C/Clang). A seed kit binary is NOT in this repo: keep one before merging. Remaining non-Nirmal code and breakage are listed in the NIR-CODE-02 progress entry for this change. Running the result requires no AI service, compiler, interpreter or network access. Hosted executables use the Linux system toolchain. The [kernel experiment](kernel/README.md) runs the Nirmal physical frame allocator, timer callback and [round-robin scheduler](kernel/SCHEDULER.md). Two independent [Nirmal run queues](kernel/queues.nirmal) also distribute preempted tasks between two logical CPUs. A separate [user-mode test](kernel/USERSPACE.md) runs two copies of a Nirmal executable and prints Gurmukhi text through a kernel call. C and assembly handle CPU state, the boot interface and syscall transitions.
 
-New here? [Getting started](docs/GETTING-STARTED.md) walks the verified [examples/](examples/README.md), packages and editor setup.
+Start with the [published seed](docs/SEED-RELEASE.md). The instructions below require a fresh output directory.
 
 ## Run the example
 
-Use x86-64 Linux with an existing pure Nirmal kit. From the repository root run the following in Bash.
+Use x86-64 Linux. From the repository root run the following in Bash.
 
 ```sh
-sh compiler/selfhost/rebuild-native-driver.sh /path/to/existing-kit /tmp/nirmal-kit
-N=/tmp/nirmal-kit/nirmal-self
+manifest=compiler/selfhost/seed-manifest.txt
+get() { sed -n "s/^$1=//p" "$manifest"; }
+(
+  set -eu
+  mkdir seed
+  curl --proto '=https' --proto-redir '=https' -fsSL "$(get asset_url)" -o seed/kit.tar.gz
+  echo "$(get asset_sha256)  seed/kit.tar.gz" | sha256sum -c -
+  tar -xzf seed/kit.tar.gz -C seed
+  for t in nirmal-self nirmal-emitter nirmal-native nirmal-link; do
+    echo "$(get "${t}_sha256")  seed/$t" | sha256sum -c -
+  done
+  sh compiler/selfhost/rebuild-native-driver.sh "$PWD/seed" "$PWD/kit"
+) || exit 1
+N=$PWD/kit/nirmal-self
 source_file=compiler/tests/fixtures/sum42.nirmal
 "$N" check "$source_file"
 "$N" build "$source_file" --entry ਪਰਖ -o ./sum42
@@ -44,7 +56,7 @@ echo "$status"
 [ਸਲਾਮ](kernel/greet.nirmal) ਪੰਜਾਬੀ ਵਿੱਚ ਨਾਂ ਪੁੱਛਦਾ ਹੈ। ਨਾਂ ਲਿਖ ਕੇ Enter ਦਬਾਓ। ਜੇ ਸਿਰਫ਼ Enter ਦਬਾਓਗੇ ਤਾਂ ਇਹ ਤੁਹਾਨੂੰ ‘ਦੋਸਤ’ ਆਖੇਗਾ।
 
 ~~~sh
-"$N" build kernel/greet.nirmal -O2 -o ./greet
+"$N" build kernel/greet.nirmal -o ./greet
 ./greet
 ~~~
 
@@ -62,21 +74,14 @@ line input and output. The guest supplies its own I/O hooks.
 
 | Command | Result |
 | --- | --- |
-| `check INPUT...` | Parse and type-check locally. No Clang required. |
-| `fmt [--check] INPUT...` | Format files or check formatting. |
-| `lsp` | Provide stdio diagnostics, hover, definitions, completion, document symbols and references. |
-| `new DIR`, `pkg tree`, `pkg check`, `pkg build`, `pkg run` | Create a package and work with offline local dependencies. |
-| `emit-ir INPUT... [--entry NAME] [--export NAME=ALIAS] [-o FILE]` | Write unoptimized LLVM IR to stdout or a file. |
-| `emit-obj INPUT... [--entry NAME] [--export NAME=ALIAS] [-O0\|-O2\|-O3] -o FILE` | Generate a relocatable ELF object with no hosted wrapper. |
-| `build INPUT... [--entry NAME] [-O0\|-O2\|-O3] [--linker NAME\|PATH] [--link-arg ARG]... -o FILE` | Link a Linux program. The default entry is `ਮੁੱਖ`. |
+| `check INPUT...` | Run the native driver checks. |
+| `emit-ir INPUT...` | Emit intermediate code. |
+| `emit-obj INPUT... -o FILE` | Generate an object. |
+| `build INPUT... -o FILE` | Link a Linux program. The default entry is `ਮੁੱਖ`. |
 
-A named entry must take zero arguments and return `ਪੂਰਨ੩੨`. The shell observes its low eight bits. Clang defaults to `clang` on PATH. Set `NIRMAL_CLANG` to a different executable if needed. `--linker` (or `NIRMAL_LINKER`) selects the linker, e.g. `lld`; repeat `--link-arg` for extra link-step arguments. `compiler/selfhost/bootstrap.sh` runs the stage1/stage2 byte-identical bootstrap proof in one command.
-
-## Dreamer
-
-Dreamer runs a finite, checked rule model from a `.dream` file. See the
-[Dreamer diagram, examples and build instructions](compiler/dreamer/README.md)
-for how this relates to the Nirmal compiler and its native executables.
+Outputs must be new files. Use `--entry NAME` to select another entry.
+The retired stage0 LSP, package, lint, formatting, Dreamer and Clang options
+are outside this driver. Full checker parity is still unverified.
 
 ## Kernel development
 
@@ -85,7 +90,7 @@ for how this relates to the Nirmal compiler and its native executables.
 ```sh
 "$N" check kernel/frames.nirmal --single-core
 "$N" emit-obj kernel/frames.nirmal --single-core --entry ਮੁੱਖ \
-  --export ਪੇਸ਼=offer --export ਛੱਡ=release --export ਗਿਣਤੀ=count -O2 -o frames.o
+  --export ਪੇਸ਼=offer --export ਛੱਡ=release --export ਗਿਣਤੀ=count -o frames.o
 nm -g frames.o
 ```
 
@@ -116,13 +121,15 @@ for persistent images, folder transfers, aliases and limits.
 ## Reproduce the tests
 
 ```sh
-cargo test --manifest-path compiler/Cargo.toml --offline --locked
-cargo test --manifest-path compiler/Cargo.toml --offline --locked --release
-# The boot tests additionally require Python 3, qemu-system-x86 and SeaBIOS.
-bash kernel/smoke.sh
+sh compiler/selfhost/pure-kit-ci.sh "$PWD/seed" "$PWD/results"
+python3 compiler/selfhost/pure_kit_library_test.py "$PWD/results/gen2" "$PWD"
+# Requires Python 3, C build tools, binutils, qemu-system-x86 and SeaBIOS
+bash kernel/smoke.sh --native-boot "$PWD/results/gen2" "$PWD/results/kernel-native"
 ```
 
-[GitHub Actions](https://github.com/parmtech/Nirmal/actions/workflows/compiler.yml) runs both Rust profiles, builds programs with and without optimization, checks exit codes and expected exceptions, and runs 48 QEMU boots including context switches, two-CPU job distribution, [live task migration](kernel/SCHEDULER.md#k31-live-task-migration), user-process isolation, the Punjabi shell and disk recovery. The workflow artifact includes logs, hashes, disassembly and the Linux compiler. After extracting the artifact, restore executable permissions with `chmod +x results/nirmal results/greet`. Run `./results/greet` to try the greeting directly on Linux.
+[Native CI](https://github.com/parmtech/Nirmal/actions/workflows/pure-kit.yml)
+compares bootstrap generations and checks the library and fixture corpus.
+Historical example expectations below do not establish full stage0 parity.
 
 ## Examples (ਮਿਸਾਲਾਂ)
 

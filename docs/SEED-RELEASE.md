@@ -1,20 +1,9 @@
 # Verified seed binary and release plan (pure kit)
 
-Status at main `48bd34b155fcd55ecf35e5dcb024cb0195d27977`:
-**no seed release exists** (`GET /repos/parmtech/Nirmal/releases` =
-empty), no kit binary is in the repository, and
-`compiler/selfhost/seed-manifest.txt` is `status=UNPUBLISHED`.
-Pure-kit CI therefore fails closed. That is the intended state:
-**the old Rust/C/Python compiler system must not be deleted
-(PR #488, currently draft, dirty/conflicting against current main)
-until this seed is published and pure-kit CI is green on the
-rebased deletion head.** No premature deletion.
-
-Seed ancestry is honest and documented in `docs/SEED-ANCESTRY.md`:
-the first seed was produced with Rust stage0 + Clang + C shims.
-Publishing a seed does not erase that ancestry; it freezes one
-auditable starting point from which every later build is pure
-Nirmal, and diverse double-compiling reduces trust in that point.
+The [seed for 48bd34b](https://github.com/parmtech/Nirmal/releases/tag/seed-20261231-48bd34b)
+is published. The [manifest](../compiler/selfhost/seed-manifest.txt) pins the
+archive and all four executables. See the [quick start](../README.md#run-the-example).
+The procedures below describe release maintenance.
 
 ## What the seed asset is
 

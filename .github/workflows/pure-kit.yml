@@ -14,6 +14,9 @@ on:
       - 'compiler/native/**'
       - 'compiler/tests/fixtures/**'
       - 'compiler/tests/pure_kit_test.nirmal'
+      - 'kernel/**'
+      - 'mobile/**'
+      - 'samples/**'
       - 'lib/**'
       - '.github/workflows/pure-kit.yml'
   push:
@@ -21,6 +24,9 @@ on:
     paths:
       - 'compiler/selfhost/**'
       - 'compiler/native/**'
+      - 'kernel/**'
+      - 'mobile/**'
+      - 'samples/**'
       - 'lib/**'
       - '.github/workflows/pure-kit.yml'
   workflow_dispatch:
@@ -90,6 +96,21 @@ jobs:
         run: |
           set -euo pipefail
           sh compiler/selfhost/pure-kit-ci.sh "$PWD/seed" "$PWD/results"
+      - name: Check entry selection and run library, sample, kernel and mobile tests
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" check compiler/tests/fixtures/sum42.nirmal
+          "$N" build compiler/tests/fixtures/sum42.nirmal --entry ਪਰਖ -o results/sum42
+          status=0
+          ./results/sum42 || status=$?
+          test "$status" = 42
+          python3 -u compiler/selfhost/pure_kit_library_test.py "$PWD/results/gen2" "$PWD"
+      - name: Boot native payloads with QEMU
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 seabios
+          bash kernel/smoke.sh --native-boot "$PWD/results/gen2" "$PWD/results/kernel-native"
       - name: Record hashes
         if: always()
         run: |
