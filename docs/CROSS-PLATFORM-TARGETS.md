@@ -145,8 +145,10 @@ and iOS (min 14.0/SDK 17.0, sha256
 `515e9073e09a8b861a4cf6299373109de3d08aa8f17662c8beaa8a9a232b5f6a`);
 rebuilds are byte-identical; `file` identifies both as
 "Mach-O 64-bit arm64 executable"; 3/3 structural tests
-(`compiler/cross/test_mach_o_arm64.py`, images supplied by
-`compiler/native/mach_o_arm64_test.nirmal`) verify headers, load
+(`compiler/native/mach_o_arm64_structural_test.nirmal`, pure
+Nirmal, replacing the former Python checker; images also
+hex-transported by `compiler/native/mach_o_arm64_test.nirmal`
+for the pinned hashes above) verify headers, load
 commands, segment permissions, entry offset, function-starts
 ULEB128, signature page hashes and tamper detection. The
 pure-kit CI workflow gains a step pinning both hashes.
