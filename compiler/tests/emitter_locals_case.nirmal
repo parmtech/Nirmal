@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: Apache-2.0
+// Generate a large function and exercise name reuse after a scope exits.
+ਕੰਮ local_name(n: ਪੂਰਨ੩੨) {
+    ਰੱਖ digits = "0123456789";
+    ਲਿਖੋ("v");
+    ਬਦਲ scale = 1000;
+    ਜਦਤੱਕ scale > 0 {
+        ਲਿਖੋ(ਟੁਕੜਾ(digits, (n / scale) % 10, 1));
+        scale = scale / 10;
+    }
+}
+
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 2 { ਵਾਪਸ 2; }
+    ਰੱਖ variant = ਦਲੀਲ(1);
+    ਬਦਲ count = 8000;
+    ਜੇ variant == "small" { count = 1000; }
+    ਨਹੀਂਤਾਂ ਜੇ variant != "large" && variant != "duplicate" { ਵਾਪਸ 2; }
+    ਲਿਖੋ("ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n");
+    ਲਿਖੋ("ਜੇ ਸੱਚ { ਰੱਖ v0000 = 1; }\n");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < count {
+        ਲਿਖੋ("ਰੱਖ ");
+        local_name(i);
+        ਲਿਖੋ(" = 1;\n");
+        i = i + 1;
+    }
+    ਲਿਖੋ("ਰੱਖ ਜ਼ = v0000 + ");
+    local_name(count - 1);
+    ਲਿਖੋ(";\n");
+    ਜੇ variant == "duplicate" { ਲਿਖੋ("ਰੱਖ ਜ਼ = 1;\n"); }
+    ਲਿਖੋ("ਵਾਪਸ ਜ਼ + 40;\n}\n");
+    ਵਾਪਸ 0;
+}

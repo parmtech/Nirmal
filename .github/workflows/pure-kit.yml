@@ -16,6 +16,7 @@ on:
       - 'tools/dx/**'
       - 'compiler/tests/fixtures/**'
       - 'compiler/tests/pure_kit_test.nirmal'
+      - 'compiler/tests/emitter_locals_case.nirmal'
       - 'compiler/tests/emitter_depth_case.nirmal'
       - 'compiler/tests/emitter_fuzz_cases.nirmal'
       - 'kernel/**'
@@ -30,6 +31,7 @@ on:
       - 'compiler/native/**'
       - 'compiler/cross/**'
       - 'tools/dx/**'
+      - 'compiler/tests/emitter_locals_case.nirmal'
       - 'compiler/tests/emitter_depth_case.nirmal'
       - 'compiler/tests/emitter_fuzz_cases.nirmal'
       - 'kernel/**'
@@ -305,6 +307,27 @@ jobs:
           path: ${{ runner.temp }}/Nirmal-Muse-unsigned.apk
           if-no-files-found: error
           retention-days: 1
+      - name: Check many locals, scope reuse and equivalent spellings
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" build compiler/tests/emitter_locals_case.nirmal --single-core -o results/emitter-locals-case
+          for variant in small large duplicate; do
+            results/emitter-locals-case "$variant" > "results/locals-$variant.nirmal"
+          done
+          for kit in seed results/gen2; do
+            for variant in small large; do
+              /usr/bin/time -f "$kit $variant: user %U s, max RSS %M KiB" timeout 30 "$kit/nirmal-self" check "results/locals-$variant.nirmal"
+            done
+          done
+          "$N" build results/locals-small.nirmal --single-core -o results/locals-small
+          rc=0
+          results/locals-small || rc=$?
+          test "$rc" = 42
+          rc=0
+          timeout 15 "$N" check results/locals-duplicate.nirmal 2> results/locals-duplicate.err || rc=$?
+          test "$rc" = 1
+          grep -F 'ਗ਼ਲਤੀ' results/locals-duplicate.err
       - name: Check the emitter expression depth boundary
         run: |
           set -euo pipefail
