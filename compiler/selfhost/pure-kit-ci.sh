@@ -194,6 +194,60 @@ echo "differential: corpus=$corpus_total both-run=$both_run both-reject=$both_re
 test "$mismatch" = 0 || { echo "FAIL: differential mismatch" >&2; exit 1; }
 test "$both_run" -gt 0 || { echo "FAIL: no fixture ran on both kits" >&2; exit 1; }
 
+# Verify the installed driver can bootstrap the same kit without shell staging.
+driver() {
+    env -i PATH="$clean_path" timeout 180 "$gen2/nirmal-self" "$@"
+}
+driver bootstrap "$gen2" "$PWD/compiler" "$work/native"
+for tool in nirmal-self nirmal-emitter nirmal-native nirmal-link; do
+    cmp "$gen2/$tool" "$work/native/$tool"
+done
+echo "PASS native bootstrap matches staged kit"
+
+# A formatting change must not mutate the input or change program output.
+printf 'ਕੰਮ ਮੁੱਖ()->ਪੂਰਨ੩੨{\r\nਵਾਪਸ 42;\r\n}\r\n' > "$work/input.nirmal"
+printf 'ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਵਾਪਸ 42;\n}\n' > "$work/expected"
+cp "$work/input.nirmal" "$work/original"
+expect_status() {
+    want=$1
+    shift
+    got=0
+    driver "$@" > "$work/status-output" || got=$?
+    test "$got" = "$want" || { echo "FAIL $* expected $want got $got"; exit 1; }
+}
+expect_status 1 fmt --check "$work/input.nirmal"
+test ! -s "$work/status-output"
+driver fmt "$work/input.nirmal" > "$work/formatted.nirmal"
+cmp "$work/original" "$work/input.nirmal"
+cmp "$work/formatted.nirmal" "$work/expected"
+expect_status 0 fmt --check "$work/formatted.nirmal"
+test ! -s "$work/status-output"
+driver fmt "$work/formatted.nirmal" > "$work/again"
+cmp "$work/again" "$work/expected"
+for src in input formatted; do
+    driver build "$work/$src.nirmal" -o "$work/$src.bin"
+    rc=0
+    timeout 10 "$work/$src.bin" || rc=$?
+    test "$rc" = 42
+done
+: > "$work/empty"
+printf '\377' > "$work/bad"
+for f in empty bad missing; do
+    expect_status 3 fmt --check "$work/$f"
+    expect_status 3 fmt "$work/$f"
+done
+expect_status 0 fmt --check "$work/formatted.nirmal" "$work/again"
+test ! -s "$work/status-output"
+expect_status 1 fmt --check "$work/formatted.nirmal" "$work/input.nirmal" "$work/again"
+printf '%s\n' "$work/input.nirmal" > "$work/changed-files"
+cmp "$work/changed-files" "$work/status-output"
+expect_status 3 fmt --check "$work/input.nirmal" "$work/missing"
+expect_status 2 fmt --check
+expect_status 2 fmt --check --check
+expect_status 2 fmt --unknown
+expect_status 2 fmt "$work/input.nirmal" "$work/formatted.nirmal"
+echo "PASS native formatter preview, check, idempotence, exits and invalid inputs"
+
 if test -e "$work/invoked"; then
     echo "FAIL: poisoned tool invoked: $(cat "$work/invoked")" >&2
     exit 1

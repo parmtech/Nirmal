@@ -8,7 +8,7 @@ blank cap, fail-safe fallbacks) and must match byte for byte.
 `--repo` reports the match count over every repo .nirmal file.
 
 Usage:
-  fmt_differential.py --stage0 PATH --fmt-bin PATH [--repo ROOT]
+  fmt_differential.py --stage0 PATH --fmt-bin PATH_TO_NIRMAL_SELF [--repo ROOT]
 """
 import argparse
 import pathlib
@@ -74,8 +74,11 @@ def stage0_fmt(stage0, data, tmp):
 def nirmal_fmt(fmt_bin, data, tmp):
     path = tmp / "case.nirmal"
     path.write_bytes(data)
-    out = subprocess.run([fmt_bin, str(path)], check=True,
-                         capture_output=True)
+    out = subprocess.run([fmt_bin, "fmt", str(path)], capture_output=True)
+    if not data and out.returncode == 3:
+        # The native host cannot distinguish empty from unreadable.
+        raise ValueError("empty file unsupported")
+    out.check_returncode()
     return out.stdout
 
 
@@ -90,6 +93,12 @@ def main():
         tmp = pathlib.Path(td)
         for name, text in sorted(CASES.items()):
             data = text.encode()
+            if not data:
+                try:
+                    nirmal_fmt(args.fmt_bin, data, tmp)
+                except ValueError:
+                    continue
+                raise AssertionError("empty input should be rejected")
             want = stage0_fmt(args.stage0, data, tmp)
             got = nirmal_fmt(args.fmt_bin, data, tmp)
             again = nirmal_fmt(args.fmt_bin, got, tmp)
@@ -100,7 +109,7 @@ def main():
                 print(f"  nirmal: {got!r}")
                 if again != got:
                     print(f"  not idempotent: {again!r}")
-        print(f"synthetic: {len(CASES) - failures}/{len(CASES)} match")
+        print(f"synthetic: {len(CASES) - failures - 1}/{len(CASES) - 1} match, empty rejected")
         if args.repo:
             root = pathlib.Path(args.repo)
             files = sorted(
@@ -113,7 +122,7 @@ def main():
                 try:
                     want = stage0_fmt(args.stage0, data, tmp)
                     got = nirmal_fmt(args.fmt_bin, data, tmp)
-                except subprocess.CalledProcessError:
+                except (subprocess.CalledProcessError, ValueError):
                     mismatched.append(str(p.relative_to(root)) + " (error)")
                     continue
                 if got == want:

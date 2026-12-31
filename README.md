@@ -74,13 +74,24 @@ line input and output. The guest supplies its own I/O hooks.
 
 | Command | Result |
 | --- | --- |
+| `fmt [--check] INPUT` | Print a formatted copy, or check one or more inputs. |
 | `check INPUT...` | Run the native driver checks. |
 | `emit-ir INPUT...` | Emit intermediate code. |
 | `emit-obj INPUT... -o FILE` | Generate an object. |
 | `build INPUT... -o FILE` | Link a Linux program. The default entry is `ਮੁੱਖ`. |
 
-Outputs must be new files. Use `--entry NAME` to select another entry.
-The retired stage0 LSP, package, lint, formatting, Dreamer and Clang options
+For `fmt --check`, exit 0 means unchanged, 1 means differences, 2 means
+invalid arguments and 3 means empty, unreadable, invalid UTF-8 or over-budget input.
+A single check is silent. Multiple checks print changed paths in argument order
+and accept up to 16 MiB of source in total. Prefix names starting with `-` with `./`.
+Review the preview before applying it. Never redirect stdout to the input path.
+The formatter has conservative fallbacks above 65,536 lines or 8,192 tokens per line.
+Use the staged rebuild above once with the published seed. Its old driver
+does not know the two source files for the new driver. The resulting kit can
+then run `"$N" bootstrap "$PWD/kit" "$PWD/compiler" "$PWD/next-kit"`.
+
+Build outputs must be new files. Use `--entry NAME` to select another entry.
+The retired stage0 LSP, package, lint, in-place formatting, Dreamer and Clang options
 are outside this driver. Full checker parity is still unverified.
 
 ## Kernel development
