@@ -332,7 +332,8 @@ stage_done:
     leaq stack_top(%rip), %rsp
     movl stage(%rip), %eax
     leaq stage_msgs(%rip), %rcx
-    movq (%rcx, %rax, 8), %rsi
+    movslq (%rcx, %rax, 4), %rsi
+    addq %rcx, %rsi
     call print
     incl stage(%rip)
     cmpl $8, stage(%rip)
@@ -431,7 +432,8 @@ msg_fallback:
     jmp 5b
 7:  movl action(%rip), %eax
     leaq action_msgs(%rip), %rcx
-    movq (%rcx, %rax, 8), %rsi
+    movslq (%rcx, %rax, 4), %rsi
+    addq %rcx, %rsi
     call print
     leaq msg_ok(%rip), %rsi
     call print
@@ -588,8 +590,10 @@ exit_qemu:
     jmp exit_qemu
 
 # Ring-3 stages. RDI = stage. Private VA = page 400.
-.section .text.user, "ax"
-.balign 4096
+# Pad to a page boundary without raising .text.boot section
+# alignment (the native linker requires entry at offset 16).
+.section .text.boot, "ax"
+.skip (4096 - ((. - _start + 16) % 4096)) % 4096
 user_code_page:
 user_entry:
     cmpl $1, %edi
@@ -641,7 +645,7 @@ uquit:
     movl $3, %eax
     int $0x80
     jmp uquit
-.balign 4096
+.skip 4096 - ((. - user_code_page) % 4096)
 
 .section .rodata
 msg_boot:  .asciz "ENFORCE_BOOT\n"
@@ -666,10 +670,14 @@ msg_a6:    .asciz "PERSIST_GEN3_FINAL\n"
 marker:    .ascii "NIRMAL-ENFORCE-DISPOSABLE-v1\n"
 .balign 8
 stage_msgs:
-    .quad 0, msg_s1, msg_s2, msg_s3, msg_s4
-    .quad msg_s5, msg_s6, msg_s7, msg_s8
+    .long 0, msg_s1-stage_msgs, msg_s2-stage_msgs
+    .long msg_s3-stage_msgs, msg_s4-stage_msgs
+    .long msg_s5-stage_msgs, msg_s6-stage_msgs
+    .long msg_s7-stage_msgs, msg_s8-stage_msgs
 action_msgs:
-    .quad 0, msg_a1, msg_a2, msg_a3, msg_a4, msg_a5, msg_a6
+    .long 0, msg_a1-action_msgs, msg_a2-action_msgs
+    .long msg_a3-action_msgs, msg_a4-action_msgs
+    .long msg_a5-action_msgs, msg_a6-action_msgs
 boot_gdt:
     .quad 0, 0x00af9b000000ffff, 0x00cf93000000ffff
 boot_gdtr:
