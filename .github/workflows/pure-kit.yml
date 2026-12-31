@@ -157,6 +157,19 @@ jobs:
             timeout 10 qemu-aarch64 "$probe" || rc=$?
             test "$rc" = 42
           done
+      - name: Verify Nirmal Windows PE/COFF images
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" build compiler/native/windows_pe_test.nirmal compiler/native/windows-pe.nirmal --single-core -o results/windows_pe_test
+          rc=0
+          timeout 10 results/windows_pe_test || rc=$?
+          test "$rc" = 42
+          "$N" build compiler/native/windows_pe_image_test.nirmal compiler/native/windows-pe.nirmal --single-core -o results/windows_pe_image_test
+          timeout 10 results/windows_pe_image_test | xxd -r -p > results/hello.exe
+          timeout 10 results/windows_pe_image_test coff | xxd -r -p > results/hello.obj
+          echo "dd94d094926d6f31674429c75b30cf3c3fb31fdfd650c4ca4c9de33c94c2d9f7  results/hello.exe" | sha256sum -c -
+          echo "594a71adccc52e9571e1562ea9923f0ff32c2a34f1b9ec197e7e586f2041e817  results/hello.obj" | sha256sum -c -
       - name: Record hashes
         if: always()
         run: |
