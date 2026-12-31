@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+// Compare hex representations of the freshly built binary payloads. The hosted
+// text reader accepts UTF-8 only. Missing and empty artifacts are errors even
+// when both builds omit them.
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ argc = ਦਲੀਲਗਿਣਤੀ();
+    ਜੇ argc != 9 { ਵਾਪਸ 2; }
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < argc {
+        ਰੱਖ path = ਦਲੀਲ(i);
+        ਰੱਖ expected_path = ਦਲੀਲ(i + 1);
+        ਰੱਖ actual = ਫਾਈਲਪੜ੍ਹੋ(path);
+        ਰੱਖ expected = ਫਾਈਲਪੜ੍ਹੋ(expected_path);
+        ਜੇ ਲੰਬਾਈ(actual) == 0 || actual != expected {
+            ਲਿਖੋ("ਗ਼ਲਤੀ: ਬਣੀ ਫਾਈਲ ਗੁੰਮ ਹੈ ਜਾਂ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ: ");
+            ਲਿਖੋ(path);
+            ਲਿਖੋ("\n");
+            ਵਾਪਸ 1;
+        }
+        i = i + 2;
+    }
+    ਵਾਪਸ 42;
+}
