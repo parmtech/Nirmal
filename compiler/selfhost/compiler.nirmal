@@ -48,7 +48,7 @@
 }
 ਕੰਮ ਵਰਤੋਂ() {
     ਲਿਖੋ("nirmal-self 0.1 (experimental Nirmal driver)\n");
-    ਲਿਖੋ("fmt [--check] INPUT (stdout only)\n");
+    ਲਿਖੋ("fmt INPUT (stdout only) | fmt --check INPUT...\n");
     ਜੇ nh_native() != 0 {
         ਲਿਖੋ("check|emit-ir|emit-obj|build INPUT... [--entry NAME] [--export NAME=ALIAS] [--extern-symbol NAME=SYMBOL] [--single-core] [-o NEW_FILE]\n");
     } ਨਹੀਂਤਾਂ {

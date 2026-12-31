@@ -236,7 +236,15 @@ for f in empty bad missing; do
     expect_status 3 fmt --check "$work/$f"
     expect_status 3 fmt "$work/$f"
 done
+expect_status 0 fmt --check "$work/formatted.nirmal" "$work/again"
+test ! -s "$work/status-output"
+expect_status 1 fmt --check "$work/formatted.nirmal" "$work/input.nirmal" "$work/again"
+printf '%s\n' "$work/input.nirmal" > "$work/changed-files"
+cmp "$work/changed-files" "$work/status-output"
+expect_status 3 fmt --check "$work/input.nirmal" "$work/missing"
 expect_status 2 fmt --check
+expect_status 2 fmt --check --check
+expect_status 2 fmt --unknown
 expect_status 2 fmt "$work/input.nirmal" "$work/formatted.nirmal"
 echo "PASS native formatter preview, check, idempotence, exits and invalid inputs"
 

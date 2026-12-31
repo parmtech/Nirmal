@@ -1056,17 +1056,36 @@
 }
 
 ਕੰਮ fmt_command() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ argc = ਦਲੀਲਗਿਣਤੀ();
     ਬਦਲ arg = 2;
     ਜੇ ਦਲੀਲ(2) == "--check" {
         fmt_check[0] = 1;
         arg = 3;
+    } ਨਹੀਂਤਾਂ ਜੇ argc != 3 { ਵਾਪਸ 2; }
+    ਜੇ arg >= argc { ਵਾਪਸ 2; }
+
+    // The host retains file views until exit. Bound the amount retained
+    // before starting another read. Single-file mode keeps the host limit.
+    ਬਦਲ budget = 16777216;
+    ਬਦਲ result = 0;
+    ਜਦਤੱਕ arg < argc {
+        ਰੱਖ path = ਦਲੀਲ(arg);
+        ਜੇ ਲੰਬਾਈ(path) == 0 || ਬਾਈਟ(path, 0) == 45 { ਵਾਪਸ 2; }
+        ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(path);
+        // The host returns empty on read failures too. Fail closed.
+        ਜੇ ਲੰਬਾਈ(s) == 0 { ਵਾਪਸ 3; }
+        ਜੇ argc > 4 {
+            ਜੇ ਲੰਬਾਈ(s) > budget { ਵਾਪਸ 3; }
+            budget = budget - ਲੰਬਾਈ(s);
+        }
+        fmt_offset[0] = 0;
+        ਰੱਖ status = fmt_render_input(s);
+        ਜੇ status != 0 { ਵਾਪਸ status; }
+        ਜੇ fmt_check[0] != 0 && fmt_offset[0] != ਲੰਬਾਈ(s) {
+            result = 1;
+            ਜੇ argc > 4 { ਲਿਖੋ(path); ਲਿਖੋ("\n"); }
+        }
+        arg = arg + 1;
     }
-    ਜੇ ਦਲੀਲਗਿਣਤੀ() != arg + 1 || ਲੰਬਾਈ(ਦਲੀਲ(arg)) == 0 { ਵਾਪਸ 2; }
-    ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(arg));
-    // The host returns empty on read failures too. Fail closed.
-    ਜੇ ਲੰਬਾਈ(s) == 0 { ਵਾਪਸ 3; }
-    ਰੱਖ status = fmt_render_input(s);
-    ਜੇ status != 0 { ਵਾਪਸ status; }
-    ਜੇ fmt_check[0] != 0 && fmt_offset[0] != ਲੰਬਾਈ(s) { ਵਾਪਸ 1; }
-    ਵਾਪਸ 0;
+    ਵਾਪਸ result;
 }
