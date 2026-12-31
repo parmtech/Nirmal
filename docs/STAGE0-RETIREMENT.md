@@ -76,10 +76,16 @@ the quirk.
 5. **Intent layer.** intent.rs (1,864) vs intent.nirmal (871):
    parity unmeasured; needs a differential corpus before either
    is called the replacement.
-6. **Diagnostics.** diagnostic.rs (303) + main.rs rendering
-   (Punjabi message, caret, stable codes). Pure driver errors are
-   short English lines with exit 2; exact error-class parity
-   (NIR-BOOT-01) is unmeasured.
+6. **Diagnostics.** diagnostic.rs (383 on main 48bd34b) is ported
+   to `compiler/selfhost/diagnostic.nirmal` (conversion C):
+   E-code/Punjabi-hint mapping in the same branch order,
+   did-you-mean, byte-position parsing, line/akhar location,
+   caret rendering and the exact error/warning format, proven
+   byte-identical to the Rust reference on 82 differential cases
+   (`diagnostic_differential.py`) plus exit-42 known answers.
+   Remaining: wire the pure driver to print through it (pure
+   driver errors are still short English lines with exit 2) and
+   main.rs rendering parity (NIR-BOOT-01).
 7. **Driver options.** `--target/--target-feature` diagnosis,
    `--linker/--link-arg` (table above).
 8. **Host shims.** compiler/src/host_io.c (796) is linked by the
