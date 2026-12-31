@@ -1178,8 +1178,10 @@ The kit contains `nirmal-self`, `nirmal-emitter`, `nirmal-native`, and
 building the driver. It uses ordinary shell utilities to assemble the
 kit.
 
-A seed kit whose driver includes the rebuild policy can do the same
-rebuild without shell, clang, Rust or coreutils:
+The published 48bd34b driver predates the formatter. Use the staged
+rebuild above once before invoking the new kit's own rebuild policy.
+A formatter-aware driver compiles both compiler.nirmal and fmt.nirmal
+and can rebuild without shell, clang, Rust or coreutils:
 
 ```sh
 /path/to/seed/nirmal-self rebuild /path/to/seed compiler /path/to/nirmal-kit
@@ -1196,14 +1198,10 @@ seed-emitter self-emit byte for byte), the native equivalent of
 `bootstrap.sh --from-emitter`. The output directory must not exist;
 publication is create-only and a failed run publishes nothing.
 Intermediates (`.ll`/`.o`) are kept in the output directory as
-evidence, as with the shell path. The shell scripts remain for seed
-creation: `bootstrap.sh` stage0 mode and `build-self-driver.sh`
-still need the Rust stage0/clang/host C shim to create the first kit,
-and `emit-cache.sh` has no driver equivalent yet. The four executables have no ELF interpreter or dynamic section.
+evidence, as with the shell path. The four executables have no ELF interpreter or dynamic section.
 `check` and `emit-ir` use the Nirmal frontend. `emit-obj`, `build`,
-and `link` use the supported native backend and linker surface. The
-existing hosted path remains available for the larger LLVM backend
-surface.
+and `link` use the supported native backend and linker surface.
+See [formatter and build commands](../README.md#what-works) for exit codes.
 
 The native driver opens a private staging directory with separate
 descriptors for it and the output parent. It creates artifacts
