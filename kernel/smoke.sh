@@ -158,6 +158,121 @@ isolation_image() {
     echo "isolation-native linked, all symbols resolved" | tee -a "$out/status.log"
 }
 
+# NIR-OS-02 + NIR-OS-06 enforcement payload: two CR3 roots
+# with private frames, ring-3 negative faults checked against
+# Nirmal policy, and a two-bank sector journal moved by ATA
+# PIO to a disposable IDE image across six boots (commit,
+# interrupted write, recovery, corruption, fallback, final).
+# The image is created fresh in $out with the disposable
+# marker in sector 0; the shim refuses any other image, so no
+# live disk is ever written.
+enforce_image() {
+    local base="$out/enforce-native" status=0
+    "$native_kit/nirmal-emitter" kernel/qemu_enforce.nirmal \
+        kernel/page_enforce.nirmal kernel/block_persist.nirmal \
+        kernel/volume_image.nirmal lib/freestanding/pagetable.nirmal \
+        --driver-strict --single-core --driver-library \
+        > "$base.ll" || status=$?
+    [[ "$status" == 42 ]]
+    "$native_kit/nirmal-native" "$base.ll" --emit-object --driver-library \
+        > "$base-raw.o"
+    nm -g --defined-only "$base-raw.o" > "$base.symbols"
+    local pair
+    for pair in \
+        pub17281062m1441979=nirmal_entry \
+        pub18808276m1441979=nirmal_export_boot_byte \
+        pub15233079m1441979=enf_gdt_build \
+        pub2361396m1441979=enf_idt_build \
+        pub4681395m1441979=enf_pages_set \
+        pub7915032m1441979=enf_priv_set \
+        pub5608827m1441979=enf_tables_set \
+        pub11166423m1441979=enf_pt_build \
+        pub6257593m1441979=enf_fault_expect \
+        pub30275527m1441979=enf_revoke \
+        pub25765095m1441979=enf_gdt_word \
+        pub18480807m1441979=enf_idt_word \
+        pub6786795m1441979=enf_pt_word \
+        pub4105479m1441979=enf_pt_nx \
+        pub32739777m1441979=enf_sector_set \
+        pub13415373m1441979=enf_sector_get \
+        pub24026335m1441979=enf_block_decide \
+        pub25356089m1441979=enf_block_prepare \
+        pub3745806m1441979=enf_block_order; do
+        grep -Eq " T ${pair%%=*}[[:space:]]*$" "$base.symbols"
+    done
+    objcopy \
+        --redefine-sym pub17281062m1441979=nirmal_entry \
+        --redefine-sym pub18808276m1441979=nirmal_export_boot_byte \
+        --redefine-sym pub15233079m1441979=enf_gdt_build \
+        --redefine-sym pub2361396m1441979=enf_idt_build \
+        --redefine-sym pub4681395m1441979=enf_pages_set \
+        --redefine-sym pub7915032m1441979=enf_priv_set \
+        --redefine-sym pub5608827m1441979=enf_tables_set \
+        --redefine-sym pub11166423m1441979=enf_pt_build \
+        --redefine-sym pub6257593m1441979=enf_fault_expect \
+        --redefine-sym pub30275527m1441979=enf_revoke \
+        --redefine-sym pub25765095m1441979=enf_gdt_word \
+        --redefine-sym pub18480807m1441979=enf_idt_word \
+        --redefine-sym pub6786795m1441979=enf_pt_word \
+        --redefine-sym pub4105479m1441979=enf_pt_nx \
+        --redefine-sym pub32739777m1441979=enf_sector_set \
+        --redefine-sym pub13415373m1441979=enf_sector_get \
+        --redefine-sym pub24026335m1441979=enf_block_decide \
+        --redefine-sym pub25356089m1441979=enf_block_prepare \
+        --redefine-sym pub3745806m1441979=enf_block_order \
+        "$base-raw.o" "$base.o"
+    as --64 kernel/qemu_enforce.s -o "$base-shim.o"
+    link_kernel "$base" "$base-shim.o" "$base.o"
+    echo "enforce-native linked, all symbols resolved" | tee -a "$out/status.log"
+}
+
+enforce_boots() {
+    local image="$out/enforce-disposable.img"
+    local common="$out/enforce-common.txt"
+    printf 'ENFORCE_BOOT\nPAGE_A_PRIVATE_OK\nPAGE_B_PRIVATE_OK\nPAGE_A_INTACT_OK\nPF_KERNEL_OK\nPF_RO_OK\nPF_NX_OK\nPF_GUARD_OK\nPF_REVOKE_OK\n' > "$common"
+    # Disposable 1 MiB image: marker sector 0, journal sectors
+    # 1..4 blank. Created fresh here, never a live disk.
+    python3 - "$image" <<'PYEOF'
+import pathlib, sys
+img = bytearray(1024 * 1024)
+marker = b"NIRMAL-ENFORCE-DISPOSABLE-v1\n"
+img[:len(marker)] = marker
+pathlib.Path(sys.argv[1]).write_bytes(img)
+PYEOF
+    local -a tails=(
+        'PERSIST_GEN1_COMMITTED'
+        'PERSIST_GEN2_INTERRUPTED'
+        'PERSIST_RECOVERED_GEN1\nPERSIST_GEN2_COMMITTED'
+        'PERSIST_GEN2_CORRUPTED'
+        'PERSIST_FALLBACK_GEN1\nPERSIST_GEN3_COMMITTED'
+        'PERSIST_GEN3_FINAL'
+    )
+    local i status serial
+    for i in 1 2 3 4 5 6; do
+        serial="$out/enforce-boot$i.serial"
+        : > "$serial"
+        status=0
+        timeout -k 2s 15s qemu-system-x86_64 \
+            -machine pc,accel=tcg -cpu qemu64 -m 64M -smp 1 \
+            -display none -monitor none -no-reboot -nic none \
+            -device isa-debug-exit,iobase=0xf4,iosize=0x04 \
+            -drive "file=$image,format=raw,if=ide,index=0" \
+            -serial "file:$serial" -kernel "$out/enforce-native.elf" \
+            2> "$out/enforce-boot$i.stderr" || status=$?
+        echo "enforce-boot$i QEMU status $status (expected 33)" | tee -a "$out/status.log"
+        if [[ "$status" != 33 ]]; then
+            cat "$out/enforce-boot$i.stderr" >&2
+            cat "$serial" >&2
+            return 1
+        fi
+        { cat "$common"; printf '%b\nENFORCE_OK\n' "${tails[i-1]}"; } \
+            > "$out/enforce-boot$i.expected"
+        cmp "$out/enforce-boot$i.expected" "$serial"
+    done
+    echo "enforce 6/6 disposable-image boots passed (page enforcement + journal recovery)" \
+        | tee -a "$out/status.log"
+}
+
 if [[ -n "$native_kit" ]]; then
     host_map
     # The C supervisors keep their O0 profile. Native Nirmal payloads
@@ -171,6 +286,7 @@ if [[ -n "$native_kit" ]]; then
     build_image boot native
     build_image trap native
     isolation_image
+    enforce_image
     python3 -B kernel/multiboot_test.py "$native_kit/nirmal-link" "$out" | tee -a "$out/status.log"
     memory_boots O0
     scheduler_boots O0
@@ -186,7 +302,8 @@ if [[ -n "$native_kit" ]]; then
     printf 'PROCESS_ISOLATION_OK\nSTORAGE_RECOVERY_OK\n' > "$out/expected-isolation.txt"
     boot_image isolation-native isolation-native 33
     cmp "$out/expected-isolation.txt" "$out/isolation-native.serial"
-    echo "24 native-payload boots passed (memory, scheduler, SMP, migration, ring 3, console, storage, serial, overflow, process isolation + storage recovery)" |
+    enforce_boots
+    echo "30 native-payload boots passed (memory, scheduler, SMP, migration, ring 3, console, storage, serial, overflow, process isolation + storage recovery, page enforcement + block persistence)" |
         tee -a "$out/status.log"
     exit 0
 fi
