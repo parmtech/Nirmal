@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: Apache-2.0
+// Windows x64 PE32+ console writer in pure Nirmal (NIR-CODE-06
+// first slice). Emits one common program shape -- write a message
+// to stdout, exit with a code -- as a deterministic PE32+ pe_image
+// importing GetStdHandle/WriteFile/ExitProcess from KERNEL32.dll
+// with the Win64 calling convention (RCX/RDX/R8/R9, 32-byte
+// shadow space, 5th argument on the stack, no red zone).
+//
+// This is a container/startup/ABI slice, not a Windows backend:
+// the x86-64 code is the fixed console startup sequence below,
+// not output of compiler/native/x86-64.nirmal retargeted to
+// Win64. No .reloc section is emitted, so DYNAMIC_BASE/ASLR is
+// deliberately not set and not claimed; no SEH .pdata/.xdata, no
+// TLS directory, no DLL export, no UTF-16 path handling yet.
+// Evidence level is cross-built/structural only (target.nirmal
+// support 1): no native Windows run has happened in this slice.
+//
+// API mirrors aarch64.nirmal static_elf: build into a static
+// buffer, read bytes back with pe_byte(). -1 = rejected input
+// (message over 512 bytes, exit code outside 0..255); a failed
+// build invalidates the previous pe_image. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਪੀਈ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pe_image: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ pe_image_length: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ pe_put8(at: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) { pe_image[at] = v & 255; }
+ਕੰਮ pe_put16(at: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) {
+    pe_put8(at, v);
+    pe_put8(at + 1, v >> 8);
+}
+ਕੰਮ pe_put32(at: ਪੂਰਨ੩੨, v: ਪੂਰਨ੩੨) {
+    pe_put16(at, v);
+    pe_put16(at + 2, v >> 16);
+}
+ਕੰਮ pe_put64(at: ਪੂਰਨ੩੨, hi: ਪੂਰਨ੩੨, lo: ਪੂਰਨ੩੨) {
+    pe_put32(at, lo);
+    pe_put32(at + 4, hi);
+}
+ਕੰਮ pe_put_text(at: ਪੂਰਨ੩੨, s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        pe_image[at + i] = ਬਾਈਟ(s, i);
+        i = i + 1;
+    }
+    ਵਾਪਸ at + ਲੰਬਾਈ(s);
+}
+ਕੰਮ pe_align_up(v: ਪੂਰਨ੩੨, boundary: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ((v + boundary - 1) / boundary) * boundary;
+}
+
+ਜਨਤਕ ਕੰਮ pe_byte(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 0 || at >= pe_image_length[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ pe_image[at];
+}
+ਜਨਤਕ ਕੰਮ pe_length() -> ਪੂਰਨ੩੨ { ਵਾਪਸ pe_image_length[0]; }
+
+// Fixed .text startup, 63 bytes. RIP-relative operands are
+// patched after layout: patch sites (disp32 offsets in .text)
+// 11 -> IAT GetStdHandle, 21 -> message, 47 -> IAT WriteFile,
+// 58 -> IAT ExitProcess. Message length at 27, exit code at 52.
+ਕੰਮ pe_emit_code(at: ਪੂਰਨ੩੨, msg_len: ਪੂਰਨ੩੨, exit_code: ਪੂਰਨ੩੨) {
+    ਬਦਲ p = at;
+    // sub rsp, 0x38 (shadow space + locals, call-aligned)
+    pe_put8(p, 72); pe_put8(p + 1, 131); pe_put8(p + 2, 236); pe_put8(p + 3, 56);
+    p = p + 4;
+    // mov ecx, -11 (STD_OUTPUT_HANDLE)
+    pe_put8(p, 185); pe_put32(p + 1, 0 - 11); p = p + 5;
+    // call [rip+disp32] GetStdHandle
+    pe_put8(p, 255); pe_put8(p + 1, 21); p = p + 6;
+    // mov rcx, rax
+    pe_put8(p, 72); pe_put8(p + 1, 137); pe_put8(p + 2, 193); p = p + 3;
+    // lea rdx, [rip+disp32] message
+    pe_put8(p, 72); pe_put8(p + 1, 141); pe_put8(p + 2, 21); p = p + 7;
+    // mov r8d, msg_len
+    pe_put8(p, 65); pe_put8(p + 1, 184); pe_put32(p + 2, msg_len); p = p + 6;
+    // lea r9, [rsp+0x28] (&written)
+    pe_put8(p, 76); pe_put8(p + 1, 141); pe_put8(p + 2, 76);
+    pe_put8(p + 3, 36); pe_put8(p + 4, 40); p = p + 5;
+    // mov qword [rsp+0x20], 0 (lpOverlapped)
+    pe_put8(p, 72); pe_put8(p + 1, 199); pe_put8(p + 2, 68); pe_put8(p + 3, 36);
+    pe_put8(p + 4, 32); pe_put32(p + 5, 0); p = p + 9;
+    // call [rip+disp32] WriteFile
+    pe_put8(p, 255); pe_put8(p + 1, 21); p = p + 6;
+    // mov ecx, exit_code
+    pe_put8(p, 185); pe_put32(p + 1, exit_code); p = p + 5;
+    // call [rip+disp32] ExitProcess
+    pe_put8(p, 255); pe_put8(p + 1, 21); p = p + 6;
+    // int3 (unreachable)
+    pe_put8(p, 204);
+}
+
+ਜਨਤਕ ਕੰਮ pe_build_console(msg: ਲਿਖਤ, exit_code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    pe_image_length[0] = 0;
+    ਰੱਖ msg_len = ਲੰਬਾਈ(msg);
+    ਜੇ msg_len > 512 { ਵਾਪਸ -1; }
+    ਜੇ exit_code < 0 || exit_code > 255 { ਵਾਪਸ -1; }
+    ਰੱਖ text_rva = 4096;
+    ਰੱਖ text_off = 512;
+    ਰੱਖ rdata_rva = 8192;
+    ਰੱਖ rdata_off = 1024;
+    ਰੱਖ code_len = 63;
+    // .rdata layout: descriptor(40) ILT(32) IAT(32) names dll msg
+    ਰੱਖ ilt_rva = rdata_rva + 40;
+    ਰੱਖ iat_rva = ilt_rva + 32;
+    ਬਦਲ cursor = iat_rva + 32;
+    ਰੱਖ name0 = cursor; cursor = pe_align_up(cursor + 2 + 12 + 1, 2);
+    ਰੱਖ name1 = cursor; cursor = pe_align_up(cursor + 2 + 9 + 1, 2);
+    ਰੱਖ name2 = cursor; cursor = pe_align_up(cursor + 2 + 11 + 1, 2);
+    ਰੱਖ dll_name = cursor; cursor = cursor + 12 + 1;
+    ਰੱਖ msg_rva = pe_align_up(cursor, 2);
+    ਰੱਖ rdata_size = msg_rva - rdata_rva + msg_len;
+    ਰੱਖ total = rdata_off + pe_align_up(rdata_size, 512);
+    ਜੇ total > 4096 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < total { pe_image[i] = 0; i = i + 1; }
+    // DOS header + PE signature at 0x80
+    pe_put8(0, 77); pe_put8(1, 90); // MZ
+    pe_put32(60, 128);
+    pe_put8(128, 80); pe_put8(129, 69); // PE\0\0
+    // COFF header
+    pe_put16(132, 34404); // Machine AMD64 0x8664
+    pe_put16(134, 2); // sections
+    // timestamp/symtab zero: reproducible bytes
+    pe_put16(148, 240); // SizeOfOptionalHeader
+    pe_put16(150, 34); // EXECUTABLE_IMAGE | LARGE_ADDRESS_AWARE
+    // Optional header PE32+
+    ਰੱਖ opt = 152;
+    pe_put16(opt, 523); // 0x20B
+    pe_put32(opt + 4, pe_align_up(code_len, 512));
+    pe_put32(opt + 8, pe_align_up(rdata_size, 512));
+    pe_put32(opt + 16, text_rva); // AddressOfEntryPoint
+    pe_put32(opt + 20, text_rva); // BaseOfCode
+    pe_put32(opt + 24, 0); // ImageBase low (0x140000000)
+    pe_put32(opt + 28, 320); // ImageBase high 0x140
+    pe_put32(opt + 32, 4096); // SectionAlignment
+    pe_put32(opt + 36, 512); // FileAlignment
+    pe_put16(opt + 40, 6); // OS version 6.0
+    pe_put16(opt + 48, 6); // subsystem version 6.0
+    pe_put32(opt + 56, 12288); // SizeOfImage 0x3000
+    pe_put32(opt + 60, text_off); // SizeOfHeaders
+    pe_put16(opt + 68, 3); // Subsystem console
+    pe_put16(opt + 70, 256); // NX_COMPAT only; no ASLR claim
+    pe_put32(opt + 72, 1048576); // stack reserve
+    pe_put32(opt + 80, 4096); // stack commit
+    pe_put32(opt + 88, 1048576); // heap reserve
+    pe_put32(opt + 96, 4096); // heap commit
+    pe_put32(opt + 108, 16); // NumberOfRvaAndSizes
+    pe_put32(opt + 120, rdata_rva); // import directory RVA
+    pe_put32(opt + 124, 40); // import directory size
+    // Section headers
+    ਰੱਖ sect = opt + 240;
+    ਬਦਲ end = pe_put_text(sect, ".text");
+    pe_put32(sect + 8, code_len);
+    pe_put32(sect + 12, text_rva);
+    pe_put32(sect + 16, pe_align_up(code_len, 512));
+    pe_put32(sect + 20, text_off);
+    pe_put32(sect + 36, 1610612768); // CODE|EXECUTE|READ 0x60000020
+    end = pe_put_text(sect + 40, ".rdata");
+    pe_put32(sect + 48, rdata_size);
+    pe_put32(sect + 52, rdata_rva);
+    pe_put32(sect + 56, pe_align_up(rdata_size, 512));
+    pe_put32(sect + 60, rdata_off);
+    pe_put32(sect + 76, 1073741888); // INIT_DATA|READ 0x40000040
+    // .text + RIP-relative patches
+    pe_emit_code(text_off, msg_len, exit_code);
+    pe_put32(text_off + 11, iat_rva - (text_rva + 11 + 4));
+    pe_put32(text_off + 21, msg_rva - (text_rva + 21 + 4));
+    pe_put32(text_off + 47, iat_rva + 8 - (text_rva + 47 + 4));
+    pe_put32(text_off + 58, iat_rva + 16 - (text_rva + 58 + 4));
+    // .rdata: import descriptor, ILT, IAT, hint/name, dll, msg
+    ਰੱਖ rd = rdata_off;
+    pe_put32(rd, ilt_rva);
+    pe_put32(rd + 12, dll_name);
+    pe_put32(rd + 16, iat_rva);
+    pe_put64(rd + 40, 0, name0);
+    pe_put64(rd + 48, 0, name1);
+    pe_put64(rd + 56, 0, name2);
+    pe_put64(rd + 72, 0, name0);
+    pe_put64(rd + 80, 0, name1);
+    pe_put64(rd + 88, 0, name2);
+    end = pe_put_text(rd + (name0 - rdata_rva) + 2, "GetStdHandle");
+    end = pe_put_text(rd + (name1 - rdata_rva) + 2, "WriteFile");
+    end = pe_put_text(rd + (name2 - rdata_rva) + 2, "ExitProcess");
+    end = pe_put_text(rd + (dll_name - rdata_rva), "KERNEL32.dll");
+    end = pe_put_text(rd + (msg_rva - rdata_rva), msg);
+    pe_image_length[0] = total;
+    ਵਾਪਸ total;
+}

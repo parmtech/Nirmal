@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: Apache-2.0
+// PE32+ / Mach-O writer acceptance (NIR-CODE-06/07): the same
+// common program (message + exit code, varied inputs) is built
+// for Windows x64 and every Darwin target id; headers, entry,
+// imports/platform ids, signature shape and determinism are
+// checked byte-exactly, unsupported inputs reject. Exit 42
+// only if exact. Structural/host evidence only: no Windows,
+// Mac, simulator or device run is claimed by this test.
+//   nirmal build compiler/native/containers_test.nirmal \
+//       compiler/native/pe.nirmal compiler/native/macho.nirmal \
+//       compiler/native/target.nirmal --single-core -o /tmp/cont
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਪੀਈ;
+ਵਰਤ ਮੈਕਓ;
+ਵਰਤ ਨਿਸ਼ਾਨਾ;
+
+ਕੰਮ pe16(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਪੀਈ::pe_byte(at) | (ਪੀਈ::pe_byte(at + 1) << 8);
+}
+ਕੰਮ pe32(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ pe16(at) | (pe16(at + 2) << 16);
+}
+ਕੰਮ mo32(at: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ v: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ i = 3;
+    ਜਦਤੱਕ i >= 0 {
+        v = (v << 8) | ਜਾਂਚਬਦਲੀ(ਮੈਕਓ::macho_byte(at + i));
+        i = i - 1;
+    }
+    ਵਾਪਸ v;
+}
+ਕੰਮ mo32be(at: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ v: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4 {
+        v = (v << 8) | ਜਾਂਚਬਦਲੀ(ਮੈਕਓ::macho_byte(at + i));
+        i = i + 1;
+    }
+    ਵਾਪਸ v;
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    // ---- Windows PE32+, varied message/exit
+    ਰੱਖ pe_len = ਪੀਈ::pe_build_console("Sat Sri Akal\n", 7);
+    ਜੇ pe_len != 1536 { ਵਾਪਸ 1; }
+    ਜੇ ਪੀਈ::pe_byte(0) != 77 || ਪੀਈ::pe_byte(1) != 90 { ਵਾਪਸ 2; }
+    ਜੇ pe32(60) != 128 { ਵਾਪਸ 3; }
+    ਜੇ pe16(132) != 34404 { ਵਾਪਸ 4; } // AMD64
+    ਜੇ pe16(152) != 523 { ਵਾਪਸ 5; } // PE32+
+    ਜੇ pe32(168) != 4096 { ਵਾਪਸ 6; } // entry RVA .text
+    ਜੇ pe16(220) != 3 { ਵਾਪਸ 7; } // console subsystem
+    ਜੇ pe16(222) != 256 { ਵਾਪਸ 8; } // NX only, no ASLR claim
+    ਜੇ pe32(272) != 8192 { ਵਾਪਸ 9; } // import dir RVA
+    // code: sub rsp,0x38; mov ecx,-11; exit imm at 512+52
+    ਜੇ ਪੀਈ::pe_byte(512) != 72 || ਪੀਈ::pe_byte(515) != 56 { ਵਾਪਸ 10; }
+    ਜੇ pe32(512 + 52) != 7 { ਵਾਪਸ 11; }
+    ਜੇ pe32(512 + 27) != 13 { ਵਾਪਸ 12; } // message length
+    // deterministic rebuild, then different inputs differ
+    ਬਦਲ fold1 = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < pe_len { fold1 = fold1 + ਪੀਈ::pe_byte(i) * (i + 1); i = i + 1; }
+    ਜੇ ਪੀਈ::pe_build_console("Sat Sri Akal\n", 7) != pe_len { ਵਾਪਸ 13; }
+    ਬਦਲ fold2 = 0;
+    i = 0;
+    ਜਦਤੱਕ i < pe_len { fold2 = fold2 + ਪੀਈ::pe_byte(i) * (i + 1); i = i + 1; }
+    ਜੇ fold1 != fold2 { ਵਾਪਸ 14; }
+    ਜੇ ਪੀਈ::pe_build_console("", 0) != 1536 { ਵਾਪਸ 15; }
+    ਜੇ pe32(512 + 52) != 0 { ਵਾਪਸ 16; }
+    ਜੇ ਪੀਈ::pe_build_console("x", 256) != -1 { ਵਾਪਸ 17; }
+    ਜੇ ਪੀਈ::pe_build_console("x", -1) != -1 { ਵਾਪਸ 18; }
+    ਜੇ ਪੀਈ::pe_byte(0) != -1 { ਵਾਪਸ 19; } // failed build invalidates
+
+    // ---- Mach-O for each Darwin target id
+    ਬਦਲ id = 5;
+    ਜਦਤੱਕ id <= 9 {
+        ਰੱਖ len = ਮੈਕਓ::macho_build_console(id, "Sat Sri Akal\n", 7);
+        ਜੇ len <= 0 { ਵਾਪਸ 20; }
+        ਜੇ mo32(0) != 4277009103 { ਵਾਪਸ 21; } // MH_MAGIC_64
+        ਜੇ mo32(12) != 2 { ਵਾਪਸ 22; } // MH_EXECUTE
+        ਜੇ mo32(16) != 9 { ਵਾਪਸ 23; } // ncmds
+        ਜੇ mo32(20) != 488 { ਵਾਪਸ 24; } // sizeofcmds
+        ਬਦਲ arm64 = id != 8 && id != 9;
+        ਜੇ arm64 && mo32(4) != 16777228 { ਵਾਪਸ 25; }
+        ਜੇ !arm64 && mo32(4) != 16777223 { ਵਾਪਸ 26; }
+        // signature superblob at page boundary
+        ਰੱਖ page = ਨਿਸ਼ਾਨਾ::target_page_size(id);
+        ਜੇ len != page + 109 { ਵਾਪਸ 27; }
+        ਜੇ mo32be(page) != 4208856256 { ਵਾਪਸ 28; }
+        ਜੇ mo32be(page + 20) != 4208856066 { ਵਾਪਸ 29; }
+        ਜੇ mo32be(page + 20 + 12) != 2 { ਵਾਪਸ 30; } // CS_ADHOC
+        ਜੇ mo32be(page + 20 + 32) != ਜਾਂਚਬਦਲੀ(page) { ਵਾਪਸ 31; }
+        ਜੇ ਮੈਕਓ::macho_byte(page + 20 + 36) != 32 { ਵਾਪਸ 32; }
+        ਜੇ ਮੈਕਓ::macho_byte(page + 20 + 37) != 2 { ਵਾਪਸ 33; }
+        id = id + 1;
+    }
+    // LC_BUILD_VERSION platform ids differ per target:
+    // commands end at 520; build_version cmd starts at 32+72+152
+    // +72+40+24 = 392, platform field at +8.
+    ਜੇ ਮੈਕਓ::macho_build_console(5, "a", 0) <= 0 { ਵਾਪਸ 34; }
+    ਜੇ mo32(400) != 1 { ਵਾਪਸ 35; } // macOS
+    ਜੇ ਮੈਕਓ::macho_build_console(6, "a", 0) <= 0 { ਵਾਪਸ 36; }
+    ਜੇ mo32(400) != 2 { ਵਾਪਸ 37; } // iOS device
+    ਜੇ ਮੈਕਓ::macho_build_console(7, "a", 0) <= 0 { ਵਾਪਸ 38; }
+    ਜੇ mo32(400) != 7 { ਵਾਪਸ 39; } // iOS simulator
+    ਜੇ ਮੈਕਓ::macho_build_console(8, "a", 0) <= 0 { ਵਾਪਸ 40; }
+    ਜੇ mo32(400) != 7 { ਵਾਪਸ 41; }
+    // unsupported ids / inputs reject explicitly
+    ਜੇ ਮੈਕਓ::macho_build_console(4, "a", 0) != -1 { ਵਾਪਸ 43; }
+    ਜੇ ਮੈਕਓ::macho_build_console(0, "a", 0) != -1 { ਵਾਪਸ 44; }
+    ਜੇ ਮੈਕਓ::macho_build_console(10, "a", 0) != -1 { ਵਾਪਸ 45; }
+    ਜੇ ਮੈਕਓ::macho_build_console(5, "a", 256) != -1 { ਵਾਪਸ 46; }
+    ਜੇ ਮੈਕਓ::macho_byte(0) != -1 { ਵਾਪਸ 47; }
+    ਵਾਪਸ 42;
+}
