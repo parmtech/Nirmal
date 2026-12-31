@@ -56,6 +56,13 @@
     ਜੇ ਸਮਕਾਲੀ::ਤਾਲਾਖੋਲ੍ਹੋਸਮਕਾਲੀ(0) != 0 { ਵਾਪਸ 23; }
     // Double unlock is explicit -1, not silent success.
     ਜੇ ਸਮਕਾਲੀ::ਤਾਲਾਖੋਲ੍ਹੋਸਮਕਾਲੀ(0) != -1 { ਵਾਪਸ 97; }
+    // Unlocking an unlocked mutex fails closed (regression:
+    // double unlock silently returned 0).
+    ਜੇ ਸਮਕਾਲੀ::ਤਾਲਾਖੋਲ੍ਹੋਸਮਕਾਲੀ(0) != -1 { ਵਾਪਸ 26; }
+    ਜੇ ਸਮਕਾਲੀ::ਤਾਲਾਖੋਲ੍ਹੋਸਮਕਾਲੀ(1) != -1 { ਵਾਪਸ 27; }
+    // The failed unlocks left both mutexes free to take.
+    ਜੇ !ਸਮਕਾਲੀ::ਤਾਲਾਕੋਸ਼ਿਸ਼ਸਮਕਾਲੀ(1) { ਵਾਪਸ 28; }
+    ਜੇ ਸਮਕਾਲੀ::ਤਾਲਾਖੋਲ੍ਹੋਸਮਕਾਲੀ(1) != 0 { ਵਾਪਸ 29; }
     ਰੱਖ t = ਧਾਗਾਚਲਾਓ(ਭੇਜਣਵਾਲਾ);
     ਬਦਲ ਜੋੜ = 0;
     ਬਦਲ ਮਿਲੇ = 0;

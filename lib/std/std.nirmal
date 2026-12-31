@@ -90,8 +90,10 @@
 }
 // Join dir + name into the owned buffer with exactly one
 // '/'. All-or-nothing: ਝੂਠ leaves the buffer unchanged.
-// Empty dir/name and an absolute name are rejected, never
-// guessed; repeated trailing '/' in dir collapse to one.
+// Empty dir/name and an absolute name are REJECTED, never
+// stripped or guessed (owner decision 2027-01-01, #549
+// semantics over #550 strip); repeated trailing '/' in
+// dir collapse to one, a lone root "/" stays intact.
 ਜਨਤਕ ਕੰਮ ਰਸਤਾਜੋੜੋ(dir: ਲਿਖਤ, name: ਲਿਖਤ) -> ਤਰਕ {
     ਬਦਲ dn = ਲੰਬਾਈ(dir);
     ਰੱਖ nn = ਲੰਬਾਈ(name);
