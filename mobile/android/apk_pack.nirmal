@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: Apache-2.0
+// Nirmal conversion slice of mobile/android/apk_pack.py
+// (NIR-CODE-04): the stateless validation and alignment core.
+// Mirrors _validate_manifest_inputs, validate_so and
+// _aligned_extra exactly for the inputs below; the Python file
+// remains the fallback for parametric AXML encoding, ZIP
+// writing (incl. DEFLATE), verify_apk reporting and the CLI,
+// none of which this module replaces yet. See
+// APK_PACK_NIRMAL.md for the remaining-dependency ledger.
+//
+// Error bits for so_ident_errors / so_ph_errors / load_errors /
+// so_finish_errors, one bit per Python error string:
+//   1 not an ELF file (len < 64 or bad magic; returned alone,
+//     as Python returns early)
+//   2 not ELF64 little-endian
+//   4 e_type != ET_DYN (3)
+//   8 e_machine != AArch64 (183)
+//  16 missing/truncated program headers (Python stops here:
+//     caller must not run load checks when this bit is set)
+//  32 no PT_LOAD segments (from so_finish_errors)
+//  64 PT_LOAD p_align < 16384
+// 128 PT_LOAD vaddr/offset not congruent modulo 16384
+// 256 PT_LOAD extends past end of file
+ਮੋਡੀਊਲ ਏਪੀਕੇਪੈਕ;
+
+ਕੰਮ lower(c: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ c >= 97 && c <= 122; }
+ਕੰਮ digit(c: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ c >= 48 && c <= 57; }
+
+// ^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$  (Python _PACKAGE_RE)
+ਜਨਤਕ ਕੰਮ package_valid(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ n < 3 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ dots = 0;
+    ਬਦਲ seg_start = ਸੱਚ;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ c = ਬਾਈਟ(s, i);
+        ਜੇ c == 46 {
+            ਜੇ seg_start { ਵਾਪਸ ਝੂਠ; }
+            dots = dots + 1;
+            seg_start = ਸੱਚ;
+        } ਨਹੀਂਤਾਂ ਜੇ seg_start {
+            ਜੇ !lower(c) { ਵਾਪਸ ਝੂਠ; }
+            seg_start = ਝੂਠ;
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ !lower(c) && !digit(c) && c != 95 { ਵਾਪਸ ਝੂਠ; }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ dots >= 1 && !seg_start;
+}
+
+// ^[A-Za-z][A-Za-z0-9_]*$  (Python _LIB_RE; also extra-lib stems)
+ਜਨਤਕ ਕੰਮ lib_valid(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ n < 1 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ c0 = ਬਾਈਟ(s, 0);
+    ਜੇ !lower(c0) && !(c0 >= 65 && c0 <= 90) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ c = ਬਾਈਟ(s, i);
+        ਜੇ !lower(c) && !(c >= 65 && c <= 90) && !digit(c) && c != 95 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Python: 1..127 characters. ਲੰਬਾਈ counts bytes, so a
+// non-ASCII label is rejected sooner here than in Python;
+// ASCII (the packaged labels) is identical. Ledger note.
+ਜਨਤਕ ਕੰਮ text_len_valid(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਵਾਪਸ n >= 1 && n < 128;
+}
+
+// Python _validate_manifest_inputs, same argument order.
+ਜਨਤਕ ਕੰਮ manifest_inputs_valid(package: ਲਿਖਤ, label: ਲਿਖਤ,
+        lib_name: ਲਿਖਤ, version_code: ਪੂਰਨ੩੨, version_name: ਲਿਖਤ,
+        min_sdk: ਪੂਰਨ੩੨, target_sdk: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !package_valid(package) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !text_len_valid(label) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !lib_valid(lib_name) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ version_code <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !text_len_valid(version_name) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ min_sdk < 1 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ target_sdk >= min_sdk;
+}
+
+// Length of Python _aligned_extra(name_len, offset): the zip
+// extra field padding so stored data starts 16384-aligned.
+// Local header is 30 bytes + name + extra at offset; pad is
+// at least 4 (room for the extra-field header itself).
+// Negative inputs return -1 (Python would emit nonsense).
+ਜਨਤਕ ਕੰਮ aligned_extra_len(name_len: ਪੂਰਨ੬੪, offset: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਜੇ name_len < 0 || offset < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ base = offset + 30 + name_len;
+    ਬਦਲ pad: ਪੂਰਨ੬੪ = (16384 - (base % 16384)) % 16384;
+    ਜੇ pad < 4 { pad = pad + 16384; }
+    ਵਾਪਸ pad;
+}
+
+// Python validate_so header part, split in two because the
+// native backend supports at most 8 parameters. Combine as:
+//   ident = so_ident_errors(...)
+//   errors = ident == 1 ? 1 : ident + so_ph_errors(...)
+// matching Python's early return on a non-ELF file.
+// b0..b3 are the first four bytes.
+ਜਨਤਕ ਕੰਮ so_ident_errors(file_len: ਪੂਰਨ੬੪, b0: ਪੂਰਨ੩੨, b1: ਪੂਰਨ੩੨,
+        b2: ਪੂਰਨ੩੨, b3: ਪੂਰਨ੩੨, elf_class: ਪੂਰਨ੩੨, elf_data: ਪੂਰਨ੩੨,
+        e_type: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ file_len < 64 || b0 != 127 || b1 != 69 || b2 != 76 || b3 != 70 {
+        ਵਾਪਸ 1;
+    }
+    ਬਦਲ errors = 0;
+    ਜੇ elf_class != 2 || elf_data != 1 { errors = errors + 2; }
+    ਜੇ e_type != 3 { errors = errors + 4; }
+    ਵਾਪਸ errors;
+}
+
+ਜਨਤਕ ਕੰਮ so_machine_errors(e_machine: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ e_machine != 183 { ਵਾਪਸ 8; }
+    ਵਾਪਸ 0;
+}
+
+// e_phoff is the raw u64 field (callers pass it as a signed
+// value, so a phoff past 2^63 arrives negative and is
+// treated as truncated, matching Python's range check).
+ਜਨਤਕ ਕੰਮ so_ph_errors(file_len: ਪੂਰਨ੬੪, e_phoff: ਪੂਰਨ੬੪,
+        e_phentsize: ਪੂਰਨ੩੨, e_phnum: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ ph_end = e_phoff + ਜਾਂਚਬਦਲੀ(e_phnum) * ਜਾਂਚਬਦਲੀ(e_phentsize);
+    ਜੇ e_phnum == 0 || e_phentsize < 56 || e_phoff < 0
+            || ph_end < e_phoff || ph_end > file_len {
+        ਵਾਪਸ 16;
+    }
+    ਵਾਪਸ 0;
+}
+
+ਜਨਤਕ ਕੰਮ is_load(p_type: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ p_type == 1; }
+
+// Python validate_so per-PT_LOAD part; non-loads return 0.
+ਜਨਤਕ ਕੰਮ load_errors(p_type: ਪੂਰਨ੩੨, p_offset: ਪੂਰਨ੬੪,
+        p_vaddr: ਪੂਰਨ੬੪, p_filesz: ਪੂਰਨ੬੪, p_align: ਪੂਰਨ੬੪,
+        file_len: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ p_type != 1 { ਵਾਪਸ 0; }
+    ਬਦਲ errors = 0;
+    ਜੇ p_align < 16384 { errors = errors + 64; }
+    ਜੇ p_vaddr % 16384 != p_offset % 16384 { errors = errors + 128; }
+    ਜੇ p_offset < 0 || p_filesz < 0 || p_offset + p_filesz < p_offset
+            || p_offset + p_filesz > file_len {
+        errors = errors + 256;
+    }
+    ਵਾਪਸ errors;
+}
+
+// Python: loads == 0 appends "no PT_LOAD segments".
+ਜਨਤਕ ਕੰਮ so_finish_errors(loads_seen: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ loads_seen == 0 { ਵਾਪਸ 32; }
+    ਵਾਪਸ 0;
+}
