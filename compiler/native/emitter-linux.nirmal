@@ -145,9 +145,17 @@
     ਅਸੁਰੱਖਿਅਤ { *out = 0; }
     ਰੱਖ fd = open_input(path, size);
     ਜੇ fd < 0 { ਵਾਪਸ ਖਾਲੀਪਤਾ; }
-    ਰੱਖ limit: ਪੂਰਨ੩੨ = 268435456;
+    // Low-resource ladder: prefer the full 256 MiB source limit, but on a
+    // small machine fall back to a smaller reservation instead of failing
+    // outright. read_input still rejects (never truncates) a source that
+    // fills the smaller buffer, so safety/semantics are unchanged.
+    ਬਦਲ limit: ਪੂਰਨ੩੨ = 268435456;
+    ਬਦਲ buffer = native_map(ਜਾਂਚਬਦਲੀ(limit));
+    ਜਦਤੱਕ buffer == ਖਾਲੀਪਤਾ && limit > 1048576 {
+        limit = limit / 4;
+        buffer = native_map(ਜਾਂਚਬਦਲੀ(limit));
+    }
     ਰੱਖ map_size: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(limit);
-    ਰੱਖ buffer = native_map(map_size);
     ਜੇ buffer == ਖਾਲੀਪਤਾ {
         ਰੱਖ status = native_close(fd);
         ਵਾਪਸ ਖਾਲੀਪਤਾ;
