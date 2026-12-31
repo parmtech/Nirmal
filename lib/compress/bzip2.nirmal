@@ -1,0 +1,440 @@
+// SPDX-License-Identifier: Apache-2.0
+// bzip2 decompressor in Nirmal (100% slice C): the dump
+// tool (dictionary/npud_wikidata_dump.py) reads a .bz2
+// lexeme dump through Python bz2; this is the own Nirmal
+// replacement for that decompression step. Full format:
+// stream header, per-block Huffman groups + selectors
+// (MTF), RUNA/RUNB run coding, inverse BWT, first-stage
+// RLE, block CRC-32 (bzip2 polynomial, init/final xor
+// all-ones) and the combined stream CRC, all verified.
+// Randomised blocks (pre-0.9.5) are rejected, never
+// silently mis-decoded. Bounded, fail closed: input
+// 8192 bytes, block/output 16384 bytes, selectors 1024.
+// A real Wikidata dump is far larger, so the streaming /
+// larger-buffer step is still owed before the Python
+// dump tool can be deleted; this module proves the
+// algorithm byte-exactly against Python bz2 vectors
+// (lib/compress/bzip2_test.nirmal, CI dictionary job).
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਬੀਜ਼ਿਪ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_in: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_out: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_block: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_nxt: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_state: [ਪੂਰਨ੩੨; 8];
+// state: 0 in_len 1 out_len 2 bit byte pos 3 bit count
+// 4 error flag 5 block_len 6 nalpha 7 ngroups
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_acc: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_used: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_yy: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_sel: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_lens: [ਪੂਰਨ੩੨; 1548];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_sorted: [ਪੂਰਨ੩੨; 1548];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_counts: [ਪੂਰਨ੩੨; 126];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_c256: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_mtf: [ਪੂਰਨ੩੨; 6];
+
+ਜਨਤਕ ਕੰਮ input_clear() { bz_state[0] = 0; bz_state[1] = 0; }
+ਜਨਤਕ ਕੰਮ input_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ bz_state[0]; }
+ਜਨਤਕ ਕੰਮ output_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ bz_state[1]; }
+ਜਨਤਕ ਕੰਮ input_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 || bz_state[0] >= 8192 { ਵਾਪਸ ਝੂਠ; }
+    bz_in[bz_state[0]] = b;
+    bz_state[0] = bz_state[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ output_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= bz_state[1] { ਵਾਪਸ -1; }
+    ਵਾਪਸ bz_out[i];
+}
+
+ਕੰਮ bits(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜਦਤੱਕ bz_state[3] < n {
+        ਜੇ bz_state[2] >= bz_state[0] {
+            bz_state[4] = 1;
+            ਵਾਪਸ 0;
+        }
+        bz_acc[0] = (bz_acc[0] << 8) | ਜਾਂਚਬਦਲੀ(bz_in[bz_state[2]]);
+        bz_state[2] = bz_state[2] + 1;
+        bz_state[3] = bz_state[3] + 8;
+    }
+    bz_state[3] = bz_state[3] - n;
+    ਰੱਖ v = (bz_acc[0] >> ਜਾਂਚਬਦਲੀ(bz_state[3]))
+        & ((1 << ਜਾਂਚਬਦਲੀ(n)) - 1);
+    ਜੇ bz_state[3] == 0 {
+        bz_acc[0] = 0;
+    } ਨਹੀਂਤਾਂ {
+        bz_acc[0] = bz_acc[0] & ((1 << ਜਾਂਚਬਦਲੀ(bz_state[3])) - 1);
+    }
+    ਵਾਪਸ v;
+}
+ਕੰਮ bits32(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(bits(n));
+}
+
+// Canonical Huffman decode for one group (puff style).
+ਕੰਮ huff_decode(group: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ code = bits32(1);
+    ਬਦਲ first = 0;
+    ਬਦਲ index = 0;
+    ਬਦਲ len = 1;
+    ਜਦਤੱਕ len <= 20 {
+        ਰੱਖ count = bz_counts[group * 21 + len];
+        ਜੇ code - first < count {
+            ਵਾਪਸ bz_sorted[group * 258 + index + code - first];
+        }
+        index = index + count;
+        first = (first + count) * 2;
+        len = len + 1;
+        ਜੇ len <= 20 {
+            code = code * 2 + bits32(1);
+            ਜੇ bz_state[4] != 0 { ਵਾਪਸ -1; }
+        }
+    }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ block_crc(start: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਬਦਲ crc: ਪੂਰਨ੬੪ = 4294967295;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        crc = crc ^ (ਜਾਂਚਬਦਲੀ(bz_out[start + i]) << 24);
+        ਬਦਲ k = 0;
+        ਜਦਤੱਕ k < 8 {
+            ਜੇ crc & 2147483648 != 0 {
+                crc = ((crc << 1) ^ 79764919) & 4294967295;
+            } ਨਹੀਂਤਾਂ {
+                crc = (crc << 1) & 4294967295;
+            }
+            k = k + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ crc ^ 4294967295;
+}
+
+// Decode the loaded stream; max_out is the caller's
+// decompression-bomb cap (1..16384). Returns output
+// length, or a negative error; output length reads 0
+// on error, never a partial success.
+ਜਨਤਕ ਕੰਮ decode(max_out: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    bz_state[1] = 0;
+    bz_state[4] = 0;
+    ਜੇ max_out < 0 || max_out > 16384 { ਵਾਪਸ -1; }
+    ਜੇ bz_state[0] < 4 { ਵਾਪਸ -2; }
+    ਜੇ bz_in[0] != 66 || bz_in[1] != 90 || bz_in[2] != 104
+        || bz_in[3] < 49 || bz_in[3] > 57 { ਵਾਪਸ -2; }
+    bz_state[2] = 4;
+    bz_state[3] = 0;
+    bz_acc[0] = 0;
+    ਬਦਲ combined: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ done = 0;
+    ਜਦਤੱਕ done == 0 {
+        ਰੱਖ magic = bits(48);
+        ਜੇ bz_state[4] != 0 { bz_state[1] = 0; ਵਾਪਸ -3; }
+        ਜੇ magic == 25779555029136 {
+            // 0x177245385090 end-of-stream magic.
+            ਰੱਖ want = bits(32);
+            ਜੇ bz_state[4] != 0 || want != combined {
+                bz_state[1] = 0;
+                ਵਾਪਸ -4;
+            }
+            ਜੇ bz_state[2] != bz_state[0] || bz_acc[0] != 0 {
+                bz_state[1] = 0;
+                ਵਾਪਸ -5;
+            }
+            done = 1;
+        } ਨਹੀਂਤਾਂ ਜੇ magic == 54156738319193 {
+            // 0x314159265359 block magic.
+            ਰੱਖ bcrc = bits(32);
+            ਰੱਖ randomised = bits32(1);
+            ਰੱਖ orig = bits32(24);
+            ਜੇ bz_state[4] != 0 || randomised != 0 {
+                bz_state[1] = 0;
+                ਵਾਪਸ -6;
+            }
+            ਬਦਲ nused = 0;
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < 16 {
+                ਰੱਖ group_used = bits32(1);
+                ਜੇ group_used != 0 {
+                    ਬਦਲ j = 0;
+                    ਜਦਤੱਕ j < 16 {
+                        ਜੇ bits32(1) != 0 {
+                            bz_used[nused] = i * 16 + j;
+                            nused = nused + 1;
+                        }
+                        j = j + 1;
+                    }
+                }
+                i = i + 1;
+            }
+            ਜੇ bz_state[4] != 0 || nused == 0 {
+                bz_state[1] = 0;
+                ਵਾਪਸ -7;
+            }
+            bz_state[6] = nused + 2;
+            bz_state[7] = bits32(3);
+            ਰੱਖ nsel = bits32(15);
+            ਜੇ bz_state[7] < 2 || bz_state[7] > 6
+                || nsel < 1 || nsel > 1024 {
+                bz_state[1] = 0;
+                ਵਾਪਸ -8;
+            }
+            // Selectors, move-to-front decoded.
+            i = 0;
+            ਜਦਤੱਕ i < 6 { bz_mtf[i] = i; i = i + 1; }
+            i = 0;
+            ਜਦਤੱਕ i < nsel {
+                ਬਦਲ k = 0;
+                ਜਦਤੱਕ bits32(1) != 0 {
+                    k = k + 1;
+                    ਜੇ k >= bz_state[7] {
+                        bz_state[1] = 0;
+                        ਵਾਪਸ -9;
+                    }
+                }
+                ਜੇ bz_state[4] != 0 { bz_state[1] = 0; ਵਾਪਸ -9; }
+                ਰੱਖ v = bz_mtf[k];
+                ਬਦਲ j = k;
+                ਜਦਤੱਕ j > 0 {
+                    bz_mtf[j] = bz_mtf[j - 1];
+                    j = j - 1;
+                }
+                bz_mtf[0] = v;
+                bz_sel[i] = v;
+                i = i + 1;
+            }
+            // Huffman code lengths per group.
+            ਬਦਲ g = 0;
+            ਜਦਤੱਕ g < bz_state[7] {
+                ਬਦਲ cur = bits32(5);
+                i = 0;
+                ਜਦਤੱਕ i < bz_state[6] {
+                    ਬਦਲ adjusting = 1;
+                    ਜਦਤੱਕ adjusting != 0 {
+                        ਜੇ bits32(1) == 0 {
+                            adjusting = 0;
+                        } ਨਹੀਂਤਾਂ {
+                            ਜੇ bits32(1) != 0 {
+                                cur = cur - 1;
+                            } ਨਹੀਂਤਾਂ {
+                                cur = cur + 1;
+                            }
+                            ਜੇ cur < 1 || cur > 20 {
+                                bz_state[1] = 0;
+                                ਵਾਪਸ -10;
+                            }
+                        }
+                    }
+                    bz_lens[g * 258 + i] = cur;
+                    i = i + 1;
+                }
+                // Counts + symbols sorted by (length, symbol);
+                // over-subscribed codes fail closed.
+                ਬਦਲ len = 0;
+                ਜਦਤੱਕ len <= 20 {
+                    bz_counts[g * 21 + len] = 0;
+                    len = len + 1;
+                }
+                i = 0;
+                ਜਦਤੱਕ i < bz_state[6] {
+                    ਰੱਖ l = bz_lens[g * 258 + i];
+                    bz_counts[g * 21 + l]
+                        = bz_counts[g * 21 + l] + 1;
+                    i = i + 1;
+                }
+                ਬਦਲ left = 1;
+                len = 1;
+                ਜਦਤੱਕ len <= 20 {
+                    left = left * 2 - bz_counts[g * 21 + len];
+                    ਜੇ left < 0 { bz_state[1] = 0; ਵਾਪਸ -11; }
+                    len = len + 1;
+                }
+                ਬਦਲ at = 0;
+                len = 1;
+                ਜਦਤੱਕ len <= 20 {
+                    i = 0;
+                    ਜਦਤੱਕ i < bz_state[6] {
+                        ਜੇ bz_lens[g * 258 + i] == len {
+                            bz_sorted[g * 258 + at] = i;
+                            at = at + 1;
+                        }
+                        i = i + 1;
+                    }
+                    len = len + 1;
+                }
+                g = g + 1;
+            }
+            ਜੇ bz_state[4] != 0 { bz_state[1] = 0; ਵਾਪਸ -10; }
+            // Symbol loop: RUNA/RUNB runs + MTF literals.
+            i = 0;
+            ਜਦਤੱਕ i < nused { bz_yy[i] = bz_used[i]; i = i + 1; }
+            bz_state[5] = 0;
+            ਬਦਲ run = 0;
+            ਬਦਲ run_mult = 1;
+            ਬਦਲ sel_idx = 0;
+            ਬਦਲ group_left = 0;
+            ਬਦਲ cur_group = 0;
+            ਬਦਲ eob = 0;
+            ਜਦਤੱਕ eob == 0 {
+                ਜੇ group_left == 0 {
+                    ਜੇ sel_idx >= nsel {
+                        bz_state[1] = 0;
+                        ਵਾਪਸ -12;
+                    }
+                    cur_group = bz_sel[sel_idx];
+                    sel_idx = sel_idx + 1;
+                    group_left = 50;
+                }
+                group_left = group_left - 1;
+                ਰੱਖ sym = huff_decode(cur_group);
+                ਜੇ sym < 0 || bz_state[4] != 0 {
+                    bz_state[1] = 0;
+                    ਵਾਪਸ -13;
+                }
+                ਜੇ sym == bz_state[6] - 1 {
+                    eob = 1;
+                } ਨਹੀਂਤਾਂ ਜੇ sym <= 1 {
+                    run = run + (sym + 1) * run_mult;
+                    run_mult = run_mult * 2;
+                    ਜੇ run > 16384 { bz_state[1] = 0; ਵਾਪਸ -14; }
+                } ਨਹੀਂਤਾਂ {
+                    ਜੇ run > 0 {
+                        ਜੇ bz_state[5] + run > 16384 {
+                            bz_state[1] = 0;
+                            ਵਾਪਸ -14;
+                        }
+                        ਬਦਲ j = 0;
+                        ਜਦਤੱਕ j < run {
+                            bz_block[bz_state[5]] = bz_yy[0];
+                            bz_state[5] = bz_state[5] + 1;
+                            j = j + 1;
+                        }
+                        run = 0;
+                        run_mult = 1;
+                    }
+                    ਰੱਖ idx = sym - 1;
+                    ਜੇ idx >= nused { bz_state[1] = 0; ਵਾਪਸ -15; }
+                    ਰੱਖ b = bz_yy[idx];
+                    ਬਦਲ j = idx;
+                    ਜਦਤੱਕ j > 0 {
+                        bz_yy[j] = bz_yy[j - 1];
+                        j = j - 1;
+                    }
+                    bz_yy[0] = b;
+                    ਜੇ bz_state[5] >= 16384 {
+                        bz_state[1] = 0;
+                        ਵਾਪਸ -14;
+                    }
+                    bz_block[bz_state[5]] = b;
+                    bz_state[5] = bz_state[5] + 1;
+                }
+            }
+            ਜੇ run > 0 {
+                ਜੇ bz_state[5] + run > 16384 {
+                    bz_state[1] = 0;
+                    ਵਾਪਸ -14;
+                }
+                ਬਦਲ j = 0;
+                ਜਦਤੱਕ j < run {
+                    bz_block[bz_state[5]] = bz_yy[0];
+                    bz_state[5] = bz_state[5] + 1;
+                    j = j + 1;
+                }
+            }
+            // Inverse BWT into bz_nxt order, then first-stage
+            // RLE expansion straight into the output buffer.
+            ਰੱਖ n = bz_state[5];
+            ਰੱਖ out_start = bz_state[1];
+            ਜੇ n > 0 {
+                ਜੇ orig < 0 || orig >= n {
+                    bz_state[1] = 0;
+                    ਵਾਪਸ -16;
+                }
+                i = 0;
+                ਜਦਤੱਕ i < 256 { bz_c256[i] = 0; i = i + 1; }
+                i = 0;
+                ਜਦਤੱਕ i < n {
+                    bz_c256[bz_block[i]] = bz_c256[bz_block[i]] + 1;
+                    i = i + 1;
+                }
+                ਬਦਲ sum = 0;
+                i = 0;
+                ਜਦਤੱਕ i < 256 {
+                    ਰੱਖ c = bz_c256[i];
+                    bz_c256[i] = sum;
+                    sum = sum + c;
+                    i = i + 1;
+                }
+                // bz_c256 now holds start offsets; reuse a
+                // second pass with seen counts in bz_used
+                // (used set no longer needed this block).
+                i = 0;
+                ਜਦਤੱਕ i < 256 { bz_used[i] = 0; i = i + 1; }
+                i = 0;
+                ਜਦਤੱਕ i < n {
+                    ਰੱਖ b = bz_block[i];
+                    bz_nxt[bz_c256[b] + bz_used[b]] = i;
+                    bz_used[b] = bz_used[b] + 1;
+                    i = i + 1;
+                }
+                // Walk the rotation, expanding RLE1: four
+                // equal bytes are followed by a repeat count.
+                ਬਦਲ idx = orig;
+                ਬਦਲ produced = 0;
+                ਬਦਲ last = -1;
+                ਬਦਲ same = 0;
+                ਬਦਲ pending = -1;
+                ਜਦਤੱਕ produced < n {
+                    idx = bz_nxt[idx];
+                    ਰੱਖ b = bz_block[idx];
+                    produced = produced + 1;
+                    ਜੇ pending >= 0 {
+                        // b is the extra-repeat count.
+                        ਜੇ bz_state[1] + b > max_out {
+                            bz_state[1] = 0;
+                            ਵਾਪਸ -17;
+                        }
+                        ਬਦਲ j = 0;
+                        ਜਦਤੱਕ j < b {
+                            bz_out[bz_state[1]] = pending;
+                            bz_state[1] = bz_state[1] + 1;
+                            j = j + 1;
+                        }
+                        pending = -1;
+                        last = -1;
+                        same = 0;
+                    } ਨਹੀਂਤਾਂ {
+                        ਜੇ bz_state[1] + 1 > max_out {
+                            bz_state[1] = 0;
+                            ਵਾਪਸ -17;
+                        }
+                        bz_out[bz_state[1]] = b;
+                        bz_state[1] = bz_state[1] + 1;
+                        ਜੇ b == last {
+                            same = same + 1;
+                        } ਨਹੀਂਤਾਂ {
+                            last = b;
+                            same = 1;
+                        }
+                        ਜੇ same == 4 { pending = b; }
+                    }
+                }
+                ਜੇ pending >= 0 { bz_state[1] = 0; ਵਾਪਸ -18; }
+            }
+            ਜੇ block_crc(out_start, bz_state[1] - out_start)
+                != bcrc {
+                bz_state[1] = 0;
+                ਵਾਪਸ -19;
+            }
+            combined = (((combined << 1)
+                | (combined >> 31)) & 4294967295) ^ bcrc;
+        } ਨਹੀਂਤਾਂ {
+            bz_state[1] = 0;
+            ਵਾਪਸ -20;
+        }
+    }
+    ਵਾਪਸ bz_state[1];
+}

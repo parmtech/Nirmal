@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+// ARM64 NativeActivity encoder/.so acceptance: encoder
+// goldens are the canonical AArch64 encodings (checked
+// against the words mobile/android/native/activity.nirmal
+// already emits), the built .so is ET_DYN/e_machine=183
+// with ANativeActivity_onCreate code at the text page.
+// No device/emulator claim. Exit 42 only if exact.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਆਰਮਸਰਗਰਮੀ;
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_ret() != 3596551104 { ਵਾਪਸ 1; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_nop() != 3573751839 { ਵਾਪਸ 2; }
+    // ldr x1,[x0] = f9400001; str x2,[x0,#56] = f9001c02.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_ldr(1, 0, 0) != 4181721089 { ਵਾਪਸ 3; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_str(2, 0, 56) != 4177533954 { ਵਾਪਸ 4; }
+    // movz w0,#42 = 52800540; add x0,x0,#1 = 91000400.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_movz_w(0, 42) != 1384121664 { ਵਾਪਸ 5; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_add_imm(0, 0, 1) != 2432697344 {
+        ਵਾਪਸ 6;
+    }
+    // adr x2,+64 = 10000202; bl +64 = 94000010.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_adr(2, 64) != 268435970 { ਵਾਪਸ 7; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_bl(64) != 2483027984 { ਵਾਪਸ 8; }
+    // cbz x0,+80 = b4000280.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_cbz(0, 80) != 3019899520 { ਵਾਪਸ 9; }
+    // Invalid encodings fail closed (0 is never emitted).
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_adr(2, 6) != 0 { ਵਾਪਸ 10; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_str(2, 1, 12) != 0 { ਵਾਪਸ 11; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_movz_w(0, 65536) != 0 { ਵਾਪਸ 12; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_bl(2) != 0 { ਵਾਪਸ 13; }
+    ਰੱਖ n = ਆਰਮਸਰਗਰਮੀ::build_so();
+    ਜੇ n <= 16384 { ਵਾਪਸ 14; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::code_words() != 39 { ਵਾਪਸ 15; }
+    // ELF magic, ET_DYN=3 at 16, e_machine=183 at 18.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(0) != 127 { ਵਾਪਸ 16; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(1) != 69 { ਵਾਪਸ 17; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16) != 3 { ਵਾਪਸ 18; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(18) != 183 { ਵਾਪਸ 19; }
+    // First code word at text page 16384: cbz x0,+80
+    // little-endian 80 02 00 b4.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16384) != 128 { ਵਾਪਸ 20; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16385) != 2 { ਵਾਪਸ 21; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16386) != 0 { ਵਾਪਸ 22; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16387) != 180 { ਵਾਪਸ 23; }
+    // Second word ldr x1,[x0]: 01 00 40 f9.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16388) != 1 { ਵਾਪਸ 24; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16391) != 249 { ਵਾਪਸ 25; }
+    ਲਿਖੋ("ARM64_ACTIVITY_OK\n");
+    ਵਾਪਸ 42;
+}

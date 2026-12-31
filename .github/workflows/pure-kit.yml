@@ -216,6 +216,13 @@ jobs:
           results/android-lifecycle-test > results/lifecycle.log || rc=$?
           test "$rc" = 42
           grep -Fx 'HOST_LIFECYCLE_NOT_EMULATOR' results/lifecycle.log
+          # ARM64 NativeActivity encoder + .so (100% slice C2):
+          # encoder goldens + ET_DYN/e_machine/code words.
+          # Host proof only, NOT an emulator/device run.
+          "$N" build mobile/android/arm64_activity_test.nirmal mobile/android/arm64_activity.nirmal compiler/native/aarch64_so.nirmal --single-core -o results/arm64-activity-test
+          rc=0
+          results/arm64-activity-test || rc=$?
+          test "$rc" = 42
       - name: Check entry selection and run library, sample, kernel and mobile tests
         run: |
           set -euo pipefail

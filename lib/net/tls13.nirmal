@@ -1,0 +1,845 @@
+// SPDX-License-Identifier: Apache-2.0
+// TLS 1.3 core in Nirmal (100% slice C): the Wikidata
+// tools fetch over HTTPS through Python urllib/ssl; this
+// is the own Nirmal replacement for the TLS record and
+// key-schedule layer. Implemented: HKDF-Extract/Expand
+// and HKDF-Expand-Label (RFC 8446 7.1) over HMAC-SHA256
+// (dictionary/sha256_stream.nirmal, shared until it moves
+// to lib/), ChaCha20-Poly1305 AEAD (RFC 8439, the
+// TLS_CHACHA20_POLY1305_SHA256 suite 0x1303), TLS record
+// protect/unprotect with sequence-number nonce, a
+// ClientHello builder (SNI, supported_versions 0304,
+// x25519 key_share placeholder bytes supplied by the
+// caller, signature_algorithms, psk modes) and a
+// fail-closed ServerHello parser. NOT yet: X25519 key
+// agreement, certificate chain / CertificateVerify
+// verification, handshake state machine, sockets. Those
+// are the named blockers before any Python wikidata
+// tool can be deleted; no unauthenticated "TLS" is
+// claimed. Bounded: AAD 512, record plaintext 4096.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਟੀਐਲਐਸ;
+ਵਰਤ ਸ਼ਾ੨੫੬;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_key: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_nonce: [ਪੂਰਨ੩੨; 12];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_aad: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_in: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_out: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_tag: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_state: [ਪੂਰਨ੩੨; 8];
+// state: 0 aad_len 1 in_len 2 out_len 3 key_len
+// 4 nonce_len 5 hello_len 6 hk_a_len 7 hk_b_len
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_hello: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hk_a: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hk_b: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hk_out: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hk_state: [ਪੂਰਨ੩੨; 2];
+// hk_state: 0 out_len 1 digest scratch flag
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cc_state: [ਪੂਰਨ੬੪; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cc_block: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_h: [ਪੂਰਨ੬੪; 5];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_r: [ਪੂਰਨ੬੪; 5];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_s: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_buf: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ poly_state: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_scratch: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_scratch64: [ਪੂਰਨ੬੪; 5];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ hk_ctx: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tls_ctype: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ reset() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 { tls_state[i] = 0; i = i + 1; }
+    hk_state[0] = 0;
+}
+ਜਨਤਕ ਕੰਮ key_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 || tls_state[3] >= 32 { ਵਾਪਸ ਝੂਠ; }
+    tls_key[tls_state[3]] = b;
+    tls_state[3] = tls_state[3] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ nonce_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 || tls_state[4] >= 12 { ਵਾਪਸ ਝੂਠ; }
+    tls_nonce[tls_state[4]] = b;
+    tls_state[4] = tls_state[4] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ aad_clear() { tls_state[0] = 0; }
+ਜਨਤਕ ਕੰਮ aad_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 || tls_state[0] >= 512 { ਵਾਪਸ ਝੂਠ; }
+    tls_aad[tls_state[0]] = b;
+    tls_state[0] = tls_state[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ input_clear() { tls_state[1] = 0; }
+ਜਨਤਕ ਕੰਮ input_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 || tls_state[1] >= 4096 { ਵਾਪਸ ਝੂਠ; }
+    tls_in[tls_state[1]] = b;
+    tls_state[1] = tls_state[1] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ output_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ tls_state[2]; }
+ਜਨਤਕ ਕੰਮ output_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= tls_state[2] { ਵਾਪਸ -1; }
+    ਵਾਪਸ tls_out[i];
+}
+ਜਨਤਕ ਕੰਮ tag_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= 16 { ਵਾਪਸ -1; }
+    ਵਾਪਸ tls_tatls_scratch64[i];
+}
+ਜਨਤਕ ਕੰਮ tag_put(i: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ i < 0 || i >= 16 || b < 0 || b > 255 { ਵਾਪਸ ਝੂਠ; }
+    tls_tatls_scratch64[i] = b;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// ---- ChaCha20 ----
+ਕੰਮ rotl(v: ਪੂਰਨ੬੪, c: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਵਾਪਸ ((v << c) | (v >> (32 - c))) & 4294967295;
+}
+ਕੰਮ qr(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨, c: ਪੂਰਨ੩੨, d: ਪੂਰਨ੩੨) {
+    cc_state[a] = (cc_state[a] + cc_state[b]) & 4294967295;
+    cc_state[d] = rotl(cc_state[d] ^ cc_state[a], 16);
+    cc_state[c] = (cc_state[c] + cc_state[d]) & 4294967295;
+    cc_state[b] = rotl(cc_state[b] ^ cc_state[c], 12);
+    cc_state[a] = (cc_state[a] + cc_state[b]) & 4294967295;
+    cc_state[d] = rotl(cc_state[d] ^ cc_state[a], 8);
+    cc_state[c] = (cc_state[c] + cc_state[d]) & 4294967295;
+    cc_state[b] = rotl(cc_state[b] ^ cc_state[c], 7);
+}
+ਕੰਮ load32(buf: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    // buf 0 = key, 1 = nonce.
+    ਬਦਲ v: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ i = 3;
+    ਜਦਤੱਕ i >= 0 {
+        ਬਦਲ b = 0;
+        ਜੇ buf == 0 { b = tls_key[at + i]; }
+        ਜੇ buf == 1 { b = tls_nonce[at + i]; }
+        v = (v << 8) | ਜਾਂਚਬਦਲੀ(b);
+        i = i - 1;
+    }
+    ਵਾਪਸ v;
+}
+ਕੰਮ chacha_block(counter: ਪੂਰਨ੩੨) {
+    cc_state[0] = 1634760805;
+    cc_state[1] = 857760878;
+    cc_state[2] = 2036477234;
+    cc_state[3] = 1797285236;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        cc_state[4 + i] = load32(0, i * 4);
+        i = i + 1;
+    }
+    cc_state[12] = ਜਾਂਚਬਦਲੀ(counter);
+    i = 0;
+    ਜਦਤੱਕ i < 3 {
+        cc_state[13 + i] = load32(1, i * 4);
+        i = i + 1;
+    }
+    // Save initial state in hk_out scratch is too small;
+    // recompute additions from constants/key/nonce below
+    // by running rounds on a copy kept in poly_h-sized
+    // arrays is not possible, so snapshot into tls_hello
+    // as 16 little-endian words (hello not in use here).
+    i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < 4 {
+            tls_hello[i * 4 + j] = ਜਾਂਚਬਦਲੀ(
+                (cc_state[i] >> ਜਾਂਚਬਦਲੀ(j * 8)) & 255);
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 10 {
+        qr(0, 4, 8, 12);
+        qr(1, 5, 9, 13);
+        qr(2, 6, 10, 14);
+        qr(3, 7, 11, 15);
+        qr(0, 5, 10, 15);
+        qr(1, 6, 11, 12);
+        qr(2, 7, 8, 13);
+        qr(3, 4, 9, 14);
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਬਦਲ init: ਪੂਰਨ੬੪ = 0;
+        ਬਦਲ j = 3;
+        ਜਦਤੱਕ j >= 0 {
+            init = (init << 8)
+                | ਜਾਂਚਬਦਲੀ(tls_hello[i * 4 + j]);
+            j = j - 1;
+        }
+        ਰੱਖ v = (cc_state[i] + init) & 4294967295;
+        j = 0;
+        ਜਦਤੱਕ j < 4 {
+            cc_block[i * 4 + j] = ਜਾਂਚਬਦਲੀ(
+                (v >> ਜਾਂਚਬਦਲੀ(j * 8)) & 255);
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+}
+ਕੰਮ chacha_xor(counter_start: ਪੂਰਨ੩੨) {
+    ਬਦਲ counter = counter_start;
+    ਬਦਲ off = 0;
+    ਜਦਤੱਕ off < tls_state[1] {
+        chacha_block(counter);
+        counter = counter + 1;
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < 64 && off + j < tls_state[1] {
+            tls_out[off + j]
+                = tls_in[off + j] ^ cc_block[j];
+            j = j + 1;
+        }
+        off = off + 64;
+    }
+    tls_state[2] = tls_state[1];
+}
+
+// ---- Poly1305 (26-bit limbs) ----
+ਕੰਮ poly_init() {
+    // One-time key = ChaCha block counter 0, first 32 B.
+    chacha_block(0);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 {
+        poly_s[i] = cc_block[16 + i];
+        i = i + 1;
+    }
+    // Clamp r.
+    i = 0;
+    ਜਦਤੱਕ i < 16 { tls_scratch[i] = cc_block[i]; i = i + 1; }
+    tls_scratch[3] = tls_scratch[3] & 15;
+    tls_scratch[7] = tls_scratch[7] & 15;
+    tls_scratch[11] = tls_scratch[11] & 15;
+    tls_scratch[15] = tls_scratch[15] & 15;
+    tls_scratch[4] = tls_scratch[4] & 252;
+    tls_scratch[8] = tls_scratch[8] & 252;
+    tls_scratch[12] = tls_scratch[12] & 252;
+    i = 0;
+    ਜਦਤੱਕ i < 5 {
+        // Limb i = bits [26i, 26i+26) of little-endian r.
+        ਰੱਖ bitpos = i * 26;
+        ਰੱਖ byte_at = bitpos / 8;
+        ਰੱਖ shift = bitpos % 8;
+        ਬਦਲ v: ਪੂਰਨ੬੪ = 0;
+        ਬਦਲ j = 4;
+        ਜਦਤੱਕ j >= 0 {
+            ਬਦਲ b = 0;
+            ਜੇ byte_at + j < 16 { b = tls_scratch[byte_at + j]; }
+            v = (v << 8) | ਜਾਂਚਬਦਲੀ(b);
+            j = j - 1;
+        }
+        poly_r[i] = (v >> ਜਾਂਚਬਦਲੀ(shift)) & 67108863;
+        poly_h[i] = 0;
+        i = i + 1;
+    }
+    poly_state[0] = 0;
+}
+ਕੰਮ poly_block(n: ਪੂਰਨ੩੨) {
+    // Add buffered n bytes plus the 1 bit at 8n.
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 5 {
+        ਰੱਖ bitpos = i * 26;
+        ਰੱਖ byte_at = bitpos / 8;
+        ਰੱਖ shift = bitpos % 8;
+        ਬਦਲ v: ਪੂਰਨ੬੪ = 0;
+        ਬਦਲ j = 4;
+        ਜਦਤੱਕ j >= 0 {
+            ਬਦਲ b = 0;
+            ਜੇ byte_at + j < n { b = poly_buf[byte_at + j]; }
+            ਜੇ byte_at + j == n { b = 1; }
+            v = (v << 8) | ਜਾਂਚਬਦਲੀ(b);
+            j = j - 1;
+        }
+        poly_h[i] = poly_h[i]
+            + ((v >> ਜਾਂਚਬਦਲੀ(shift)) & 67108863);
+        i = i + 1;
+    }
+    // h = h * r mod 2^130-5.
+    i = 0;
+    ਜਦਤੱਕ i < 5 {
+        ਬਦਲ acc: ਪੂਰਨ੬੪ = 0;
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < 5 {
+            ਜੇ j <= i {
+                acc = acc + poly_h[j] * poly_r[i - j];
+            } ਨਹੀਂਤਾਂ {
+                acc = acc + poly_h[j] * poly_r[i - j + 5] * 5;
+            }
+            j = j + 1;
+        }
+        tls_scratch64[i] = acc;
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 5 { poly_h[i] = tls_scratch64[i]; i = i + 1; }
+    // Carry chain, twice.
+    ਬਦਲ pass = 0;
+    ਜਦਤੱਕ pass < 2 {
+        i = 0;
+        ਜਦਤੱਕ i < 5 {
+            ਰੱਖ carry = poly_h[i] >> 26;
+            poly_h[i] = poly_h[i] & 67108863;
+            ਜੇ i == 4 {
+                poly_h[0] = poly_h[0] + carry * 5;
+            } ਨਹੀਂਤਾਂ {
+                poly_h[i + 1] = poly_h[i + 1] + carry;
+            }
+            i = i + 1;
+        }
+        pass = pass + 1;
+    }
+    poly_state[0] = 0;
+}
+ਕੰਮ poly_feed(b: ਪੂਰਨ੩੨) {
+    poly_buf[poly_state[0]] = b;
+    poly_state[0] = poly_state[0] + 1;
+    ਜੇ poly_state[0] == 16 { poly_block(16); }
+}
+ਕੰਮ poly_finish() {
+    ਜੇ poly_state[0] > 0 { poly_block(poly_state[0]); }
+    // Select h or h-p: g = h + 5 - 2^130 in limbs.
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 5 { tls_scratch64[i] = poly_h[i]; i = i + 1; }
+    tls_scratch64[0] = tls_scratch64[0] + 5;
+    i = 0;
+    ਜਦਤੱਕ i < 4 {
+        ਰੱਖ carry = tls_scratch64[i] >> 26;
+        tls_scratch64[i] = tls_scratch64[i] & 67108863;
+        tls_scratch64[i + 1] = tls_scratch64[i + 1] + carry;
+        i = i + 1;
+    }
+    tls_scratch64[4] = tls_scratch64[4] - 67108864;
+    ਜੇ tls_scratch64[4] >= 0 {
+        i = 0;
+        ਜਦਤੱਕ i < 5 { poly_h[i] = tls_scratch64[i]; i = i + 1; }
+    }
+    // Tag = (h + s) mod 2^128, little-endian.
+    ਬਦਲ carry = 0;
+    i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਰੱਖ bitpos = i * 8;
+        ਰੱਖ limb = bitpos / 26;
+        ਰੱਖ shift = bitpos % 26;
+        ਬਦਲ v = poly_h[limb] >> ਜਾਂਚਬਦਲੀ(shift);
+        ਜੇ limb + 1 < 5 && shift > 0 {
+            v = v | (poly_h[limb + 1]
+                << ਜਾਂਚਬਦਲੀ(26 - shift));
+        }
+        ਰੱਖ total = ਜਾਂਚਬਦਲੀ(v & 255) + poly_s[i] + carry;
+        tls_tatls_scratch64[i] = total & 255;
+        carry = total >> 8;
+        i = i + 1;
+    }
+}
+ਕੰਮ aead_tag() {
+    poly_init();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < tls_state[0] {
+        poly_feed(tls_aad[i]);
+        i = i + 1;
+    }
+    ਬਦਲ pad = (16 - tls_state[0] % 16) % 16;
+    i = 0;
+    ਜਦਤੱਕ i < pad { poly_feed(0); i = i + 1; }
+    // Ciphertext is in tls_out for encrypt, tls_in for
+    // decrypt; caller sets hk_state[1] = 0/1 selector.
+    i = 0;
+    ਜਦਤੱਕ i < tls_state[1] {
+        ਬਦਲ b = tls_out[i];
+        ਜੇ hk_state[1] == 1 { b = tls_in[i]; }
+        poly_feed(b);
+        i = i + 1;
+    }
+    pad = (16 - tls_state[1] % 16) % 16;
+    i = 0;
+    ਜਦਤੱਕ i < pad { poly_feed(0); i = i + 1; }
+    i = 0;
+    ਜਦਤੱਕ i < 8 {
+        poly_feed((tls_state[0] >> (i * 8)) & 255);
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 8 {
+        poly_feed((tls_state[1] >> (i * 8)) & 255);
+        i = i + 1;
+    }
+    poly_finish();
+}
+ਜਨਤਕ ਕੰਮ aead_encrypt() -> ਪੂਰਨ੩੨ {
+    ਜੇ tls_state[3] != 32 || tls_state[4] != 12 { ਵਾਪਸ -1; }
+    hk_state[1] = 0;
+    chacha_xor(1);
+    aead_tag();
+    ਵਾਪਸ tls_state[2];
+}
+ਜਨਤਕ ਕੰਮ aead_decrypt() -> ਪੂਰਨ੩੨ {
+    ਜੇ tls_state[3] != 32 || tls_state[4] != 12 { ਵਾਪਸ -1; }
+    // Save expected tag, compute, compare all bytes.
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 16 { tls_scratch[i] = tls_tatls_scratch64[i]; i = i + 1; }
+    hk_state[1] = 1;
+    aead_tag();
+    ਬਦਲ diff = 0;
+    i = 0;
+    ਜਦਤੱਕ i < 16 {
+        diff = diff | (tls_tatls_scratch64[i] ^ tls_scratch[i]);
+        i = i + 1;
+    }
+    ਜੇ diff != 0 {
+        tls_state[2] = 0;
+        ਵਾਪਸ -2;
+    }
+    chacha_xor(1);
+    ਵਾਪਸ tls_state[2];
+}
+
+// ---- HMAC-SHA256 / HKDF ----
+ਜਨਤਕ ਕੰਮ hk_a_clear() { tls_state[6] = 0; }
+ਜਨਤਕ ਕੰਮ hk_b_clear() { tls_state[7] = 0; }
+ਜਨਤਕ ਕੰਮ hk_a_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 || tls_state[6] >= 256 { ਵਾਪਸ ਝੂਠ; }
+    hk_a[tls_state[6]] = b;
+    tls_state[6] = tls_state[6] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ hk_b_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ b < 0 || b > 255 || tls_state[7] >= 256 { ਵਾਪਸ ਝੂਠ; }
+    hk_b[tls_state[7]] = b;
+    tls_state[7] = tls_state[7] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ hk_output_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ hk_state[0]; }
+ਜਨਤਕ ਕੰਮ hk_output_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= hk_state[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ hk_out[i];
+}
+// HMAC-SHA256: key = hk_a (<= 64 bytes, longer fails
+// closed), message = prefix tls_hello[0..prefix_len)
+// then hk_b then optional counter byte. Digest lands at
+// hk_out[out_at..out_at+32).
+ਕੰਮ hmac(out_at: ਪੂਰਨ੩੨, counter: ਪੂਰਨ੩੨,
+        prefix_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ tls_state[6] > 64 || out_at < -1 || out_at + 32 > 256 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਬਦਲ kb = 0;
+        ਜੇ i < tls_state[6] { kb = hk_a[i]; }
+        ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(kb ^ 54) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < prefix_len {
+        ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(tls_hello[i]) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < tls_state[7] {
+        ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(hk_b[i]) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਜੇ counter >= 0 {
+        ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(counter) { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਮੁਕੰਮਲ() { ਵਾਪਸ ਝੂਠ; }
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        tls_scratch[i] = ਸ਼ਾ੨੫੬::ਸ਼ਾਡਾਈਜੈਸਟਬਾਈਟ(i);
+        i = i + 1;
+    }
+    ਸ਼ਾ੨੫੬::ਸ਼ਾਸਾਫ਼();
+    i = 0;
+    ਜਦਤੱਕ i < 64 {
+        ਬਦਲ kb = 0;
+        ਜੇ i < tls_state[6] { kb = hk_a[i]; }
+        ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(kb ^ 92) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਬਾਈਟ(tls_scratch[i]) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਜੇ !ਸ਼ਾ੨੫੬::ਸ਼ਾਮੁਕੰਮਲ() { ਵਾਪਸ ਝੂਠ; }
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ out_at >= 0 {
+            hk_out[out_at + i] = ਸ਼ਾ੨੫੬::ਸ਼ਾਡਾਈਜੈਸਟਬਾਈਟ(i);
+        } ਨਹੀਂਤਾਂ {
+            tls_scratch[32 + i] = ਸ਼ਾ੨੫੬::ਸ਼ਾਡਾਈਜੈਸਟਬਾਈਟ(i);
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// HKDF-Extract: salt = hk_a, IKM = hk_b -> hk_out (32).
+ਜਨਤਕ ਕੰਮ hkdf_extract() -> ਪੂਰਨ੩੨ {
+    ਜੇ !hmac(0, -1, 0) { ਵਾਪਸ -1; }
+    hk_state[0] = 32;
+    ਵਾਪਸ 32;
+}
+// HKDF-Expand: PRK = hk_a, info = hk_b -> hk_out (len).
+ਜਨਤਕ ਕੰਮ hkdf_expand(len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ len < 1 || len > 255 { ਵਾਪਸ -1; }
+    ਬਦਲ produced = 0;
+    ਬਦਲ counter = 1;
+    ਜਦਤੱਕ produced < len {
+        ਬਦਲ prefix = 32;
+        ਜੇ produced == 0 { prefix = 0; }
+        ਜੇ !hmac(-1, counter, prefix) { ਵਾਪਸ -2; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < 32 {
+            tls_hello[i] = tls_scratch[32 + i];
+            ਜੇ produced + i < len {
+                hk_out[produced + i] = tls_scratch[32 + i];
+            }
+            i = i + 1;
+        }
+        produced = produced + 32;
+        counter = counter + 1;
+    }
+    hk_state[0] = len;
+    ਵਾਪਸ len;
+}
+// HKDF-Expand-Label (RFC 8446 7.1): secret = hk_a,
+// context = hk_b, label text without the "tls13 "
+// prefix (added here). Output hk_out (len).
+ਜਨਤਕ ਕੰਮ hkdf_expand_label(label: ਲਿਖਤ,
+        len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ len < 1 || len > 255 || ਲੰਬਾਈ(label) > 100 {
+        ਵਾਪਸ -1;
+    }
+    // Build HkdfLabel in tls_hello, then move it to hk_b
+    // is not possible (context lives there), so build
+    // info = label-struct || context in tls_hello and
+    // run expand manually with hk_b temporarily swapped
+    // through tls_scratch-sized chunks: context <= 64.
+    ਜੇ tls_state[7] > 64 { ਵਾਪਸ -2; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < tls_state[7] { hk_ctx[i] = hk_b[i]; i = i + 1; }
+    ਰੱਖ ctx_len = tls_state[7];
+    hk_b_clear();
+    ਜੇ !hk_b_put(len >> 8) { ਵਾਪਸ -3; }
+    ਜੇ !hk_b_put(len & 255) { ਵਾਪਸ -3; }
+    ਜੇ !hk_b_put(6 + ਲੰਬਾਈ(label)) { ਵਾਪਸ -3; }
+    ਰੱਖ prefix = "tls13 ";
+    i = 0;
+    ਜਦਤੱਕ i < 6 {
+        ਜੇ !hk_b_put(ਬਾਈਟ(prefix, i)) { ਵਾਪਸ -3; }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(label) {
+        ਜੇ !hk_b_put(ਬਾਈਟ(label, i)) { ਵਾਪਸ -3; }
+        i = i + 1;
+    }
+    ਜੇ !hk_b_put(ctx_len) { ਵਾਪਸ -3; }
+    i = 0;
+    ਜਦਤੱਕ i < ctx_len {
+        ਜੇ !hk_b_put(hk_ctx[i]) { ਵਾਪਸ -3; }
+        i = i + 1;
+    }
+    ਵਾਪਸ hkdf_expand(len);
+}
+
+// ---- Record layer + handshake hello ----
+// Protect tls_in plaintext as one TLS 1.3 application
+// record: AAD is the 5-byte header, nonce is the base
+// nonce XOR the 64-bit sequence number, inner plaintext
+// is data || content-type byte. Output record (header ||
+// ciphertext || tag) lands in tls_hello; returns its
+// length or negative.
+ਜਨਤਕ ਕੰਮ record_protect(seq: ਪੂਰਨ੬੪,
+        content_type: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ tls_state[3] != 32 || tls_state[4] != 12
+        || tls_state[1] + 1 > 4096 || seq < 0
+        || content_type < 20 || content_type > 23 {
+        ਵਾਪਸ -1;
+    }
+    ਰੱਖ total = tls_state[1] + 1 + 16;
+    aad_clear();
+    ਜੇ !aad_put(23) { ਵਾਪਸ -2; }
+    ਜੇ !aad_put(3) { ਵਾਪਸ -2; }
+    ਜੇ !aad_put(3) { ਵਾਪਸ -2; }
+    ਜੇ !aad_put(total >> 8) { ਵਾਪਸ -2; }
+    ਜੇ !aad_put(total & 255) { ਵਾਪਸ -2; }
+    // XOR sequence into nonce tail.
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        tls_nonce[11 - i] = tls_nonce[11 - i]
+            ^ ਜਾਂਚਬਦਲੀ((seq >> ਜਾਂਚਬਦਲੀ(i * 8)) & 255);
+        i = i + 1;
+    }
+    // Append inner content type to plaintext.
+    tls_in[tls_state[1]] = content_type;
+    tls_state[1] = tls_state[1] + 1;
+    ਰੱਖ n = aead_encrypt();
+    tls_state[1] = tls_state[1] - 1;
+    // Restore nonce.
+    i = 0;
+    ਜਦਤੱਕ i < 8 {
+        tls_nonce[11 - i] = tls_nonce[11 - i]
+            ^ ਜਾਂਚਬਦਲੀ((seq >> ਜਾਂਚਬਦਲੀ(i * 8)) & 255);
+        i = i + 1;
+    }
+    ਜੇ n < 0 { ਵਾਪਸ -3; }
+    tls_hello[0] = 23;
+    tls_hello[1] = 3;
+    tls_hello[2] = 3;
+    tls_hello[3] = total >> 8;
+    tls_hello[4] = total & 255;
+    i = 0;
+    ਜਦਤੱਕ i < n {
+        tls_hello[5 + i] = tls_out[i];
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 16 {
+        tls_hello[5 + n + i] = tls_tag[i];
+        i = i + 1;
+    }
+    tls_state[5] = 5 + total;
+    ਵਾਪਸ tls_state[5];
+}
+ਜਨਤਕ ਕੰਮ hello_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ tls_state[5]; }
+ਜਨਤਕ ਕੰਮ hello_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= tls_state[5] { ਵਾਪਸ -1; }
+    ਵਾਪਸ tls_hello[i];
+}
+// Unprotect one record loaded in tls_in (header ||
+// ciphertext || tag). Plaintext (without the inner
+// content-type byte) lands in tls_out; returns its
+// length, content type via record_content_type(), or
+// negative on any structural/tag failure.
+ਜਨਤਕ ਕੰਮ record_content_type() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ tls_ctype[0];
+}
+ਜਨਤਕ ਕੰਮ record_unprotect(seq: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ tls_state[1] < 5 + 17 || seq < 0 { ਵਾਪਸ -1; }
+    ਜੇ tls_in[0] != 23 || tls_in[1] != 3 || tls_in[2] != 3 {
+        ਵਾਪਸ -2;
+    }
+    ਰੱਖ total = tls_in[3] * 256 + tls_in[4];
+    ਜੇ total + 5 != tls_state[1] || total < 17 {
+        ਵਾਪਸ -3;
+    }
+    aad_clear();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 5 {
+        ਜੇ !aad_put(tls_in[i]) { ਵਾਪਸ -4; }
+        i = i + 1;
+    }
+    // Shift ciphertext to the front, tag aside.
+    ਰੱਖ ct_len = total - 16;
+    i = 0;
+    ਜਦਤੱਕ i < 16 {
+        tls_tag[i] = tls_in[5 + ct_len + i];
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < ct_len {
+        tls_in[i] = tls_in[5 + i];
+        i = i + 1;
+    }
+    tls_state[1] = ct_len;
+    i = 0;
+    ਜਦਤੱਕ i < 8 {
+        tls_nonce[11 - i] = tls_nonce[11 - i]
+            ^ ਜਾਂਚਬਦਲੀ((seq >> ਜਾਂਚਬਦਲੀ(i * 8)) & 255);
+        i = i + 1;
+    }
+    ਰੱਖ n = aead_decrypt();
+    i = 0;
+    ਜਦਤੱਕ i < 8 {
+        tls_nonce[11 - i] = tls_nonce[11 - i]
+            ^ ਜਾਂਚਬਦਲੀ((seq >> ਜਾਂਚਬਦਲੀ(i * 8)) & 255);
+        i = i + 1;
+    }
+    ਜੇ n < 1 { tls_state[2] = 0; ਵਾਪਸ -5; }
+    // Strip zero padding, then the content-type byte.
+    ਬਦਲ end = n;
+    ਜਦਤੱਕ end > 0 && tls_out[end - 1] == 0 {
+        end = end - 1;
+    }
+    ਜੇ end < 1 { tls_state[2] = 0; ਵਾਪਸ -6; }
+    tls_ctype[0] = tls_out[end - 1];
+    ਜੇ tls_ctype[0] < 20 || tls_ctype[0] > 23 {
+        tls_state[2] = 0;
+        ਵਾਪਸ -7;
+    }
+    tls_state[2] = end - 1;
+    ਵਾਪਸ tls_state[2];
+}
+
+// ClientHello record builder. Caller loads random (32)
+// into hk_a and the x25519 public key share (32) into
+// hk_b first (key agreement itself is still owed; the
+// bytes are opaque here). SNI host text is validated
+// (letters/digits/dot/hyphen). Record lands in
+// tls_hello; returns length or negative.
+ਕੰਮ hello_put(b: ਪੂਰਨ੩੨) {
+    tls_hello[tls_state[5]] = b & 255;
+    tls_state[5] = tls_state[5] + 1;
+}
+ਕੰਮ hello_be16(v: ਪੂਰਨ੩੨) {
+    hello_put(v >> 8);
+    hello_put(v);
+}
+ਜਨਤਕ ਕੰਮ client_hello(sni: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ tls_state[6] != 32 || tls_state[7] != 32
+        || ਲੰਬਾਈ(sni) < 1 || ਲੰਬਾਈ(sni) > 253 {
+        ਵਾਪਸ -1;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(sni) {
+        ਰੱਖ b = ਬਾਈਟ(sni, i);
+        ਬਦਲ ok = 0;
+        ਜੇ b >= 97 && b <= 122 { ok = 1; }
+        ਜੇ b >= 65 && b <= 90 { ok = 1; }
+        ਜੇ b >= 48 && b <= 57 { ok = 1; }
+        ਜੇ b == 46 || b == 45 { ok = 1; }
+        ਜੇ ok == 0 { ਵਾਪਸ -2; }
+        i = i + 1;
+    }
+    // Extensions length: SNI (9+len) + versions (7) +
+    // groups (8) + sigalgs (12) + key_share (42) +
+    // psk modes (6).
+    ਰੱਖ ext_len = 9 + ਲੰਬਾਈ(sni) + 7 + 8 + 12 + 42 + 6;
+    // Handshake body: 2 ver + 32 random + 1+32 session
+    // + 2+6 ciphers + 1+1 compression + 2 ext_len + ext.
+    ਰੱਖ body_len = 2 + 32 + 33 + 8 + 2 + 2 + ext_len;
+    tls_state[5] = 0;
+    hello_put(22);
+    hello_put(3);
+    hello_put(1);
+    hello_be16(body_len + 4);
+    hello_put(1);
+    hello_put(body_len >> 16);
+    hello_be16(body_len);
+    hello_put(3);
+    hello_put(3);
+    i = 0;
+    ਜਦਤੱਕ i < 32 { hello_put(hk_a[i]); i = i + 1; }
+    hello_put(32);
+    i = 0;
+    ਜਦਤੱਕ i < 32 { hello_put(hk_a[i]); i = i + 1; }
+    hello_be16(6);
+    hello_be16(4867);
+    hello_be16(4865);
+    hello_be16(4866);
+    hello_put(1);
+    hello_put(0);
+    hello_be16(ext_len);
+    // server_name
+    hello_be16(0);
+    hello_be16(5 + ਲੰਬਾਈ(sni));
+    hello_be16(3 + ਲੰਬਾਈ(sni));
+    hello_put(0);
+    hello_be16(ਲੰਬਾਈ(sni));
+    i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(sni) {
+        hello_put(ਬਾਈਟ(sni, i));
+        i = i + 1;
+    }
+    // supported_versions: TLS 1.3 only.
+    hello_be16(43);
+    hello_be16(3);
+    hello_put(2);
+    hello_be16(772);
+    // supported_groups: x25519.
+    hello_be16(10);
+    hello_be16(4);
+    hello_be16(2);
+    hello_be16(29);
+    // signature_algorithms: ecdsa_secp256r1_sha256,
+    // rsa_pss_rsae_sha256, rsa_pkcs1_sha256.
+    hello_be16(13);
+    hello_be16(8);
+    hello_be16(6);
+    hello_be16(1027);
+    hello_be16(2052);
+    hello_be16(1025);
+    // key_share: x25519 + caller-supplied public bytes.
+    hello_be16(51);
+    hello_be16(38);
+    hello_be16(36);
+    hello_be16(29);
+    hello_be16(32);
+    i = 0;
+    ਜਦਤੱਕ i < 32 { hello_put(hk_b[i]); i = i + 1; }
+    // psk_key_exchange_modes: psk_dhe_ke.
+    hello_be16(45);
+    hello_be16(2);
+    hello_put(1);
+    hello_put(1);
+    ਵਾਪਸ tls_state[5];
+}
+
+// ServerHello parser: record loaded in tls_in. On
+// success the server key share (32) lands in tls_out
+// and the cipher suite is returned (4867 for ChaCha);
+// anything else fails closed with a negative code.
+ਜਨਤਕ ਕੰਮ server_hello() -> ਪੂਰਨ੩੨ {
+    ਜੇ tls_state[1] < 5 + 4 + 2 + 32 + 1 + 2 + 1 + 2 {
+        ਵਾਪਸ -1;
+    }
+    ਜੇ tls_in[0] != 22 || tls_in[1] != 3 { ਵਾਪਸ -2; }
+    ਰੱਖ rec_len = tls_in[3] * 256 + tls_in[4];
+    ਜੇ rec_len + 5 != tls_state[1] { ਵਾਪਸ -3; }
+    ਜੇ tls_in[5] != 2 { ਵਾਪਸ -4; }
+    ਰੱਖ hs_len = tls_in[6] * 65536 + tls_in[7] * 256
+        + tls_in[8];
+    ਜੇ hs_len + 4 != rec_len { ਵਾਪਸ -5; }
+    ਬਦਲ at = 9;
+    ਜੇ tls_in[at] != 3 || tls_in[at + 1] != 3 { ਵਾਪਸ -6; }
+    at = at + 2 + 32;
+    ਰੱਖ session_len = tls_in[at];
+    at = at + 1 + session_len;
+    ਜੇ at + 2 + 1 + 2 > tls_state[1] { ਵਾਪਸ -7; }
+    ਰੱਖ cipher = tls_in[at] * 256 + tls_in[at + 1];
+    at = at + 2;
+    ਜੇ tls_in[at] != 0 { ਵਾਪਸ -8; }
+    at = at + 1;
+    ਰੱਖ ext_len = tls_in[at] * 256 + tls_in[at + 1];
+    at = at + 2;
+    ਜੇ at + ext_len != tls_state[1] { ਵਾਪਸ -9; }
+    ਬਦਲ saw_version = 0;
+    ਬਦਲ saw_share = 0;
+    ਜਦਤੱਕ at + 4 <= tls_state[1] {
+        ਰੱਖ ext_type = tls_in[at] * 256 + tls_in[at + 1];
+        ਰੱਖ ext_body = tls_in[at + 2] * 256 + tls_in[at + 3];
+        at = at + 4;
+        ਜੇ at + ext_body > tls_state[1] { ਵਾਪਸ -10; }
+        ਜੇ ext_type == 43 {
+            ਜੇ ext_body != 2 || tls_in[at] != 3
+                || tls_in[at + 1] != 4 { ਵਾਪਸ -11; }
+            saw_version = 1;
+        }
+        ਜੇ ext_type == 51 {
+            ਜੇ ext_body != 36 { ਵਾਪਸ -12; }
+            ਜੇ tls_in[at] * 256 + tls_in[at + 1] != 29 {
+                ਵਾਪਸ -13;
+            }
+            ਜੇ tls_in[at + 2] * 256 + tls_in[at + 3] != 32 {
+                ਵਾਪਸ -14;
+            }
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < 32 {
+                tls_out[i] = tls_in[at + 4 + i];
+                i = i + 1;
+            }
+            tls_state[2] = 32;
+            saw_share = 1;
+        }
+        at = at + ext_body;
+    }
+    ਜੇ saw_version == 0 || saw_share == 0 { ਵਾਪਸ -15; }
+    ਵਾਪਸ cipher;
+}
