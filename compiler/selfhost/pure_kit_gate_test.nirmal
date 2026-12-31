@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: Apache-2.0
+// Pure-kit gate validator acceptance. Run from repository
+// root. Exit 42 only if the real manifest and seed pass and
+// every negative case fails closed with its exact code.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ;
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ manifest = ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/pure-kit-gate-manifest.txt");
+    ਰੱਖ seed = ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/seed-manifest.txt");
+    ਜੇ ਲੰਬਾਈ(manifest) == 0 { ਵਾਪਸ 1; }
+    ਜੇ ਲੰਬਾਈ(seed) == 0 { ਵਾਪਸ 2; }
+    // Positive: the committed gate definition is exact.
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਮੈਨੀਫੈਸਟਜਾਂਚ(manifest, seed) != 0 {
+        ਵਾਪਸ 3;
+    }
+    // Empty inputs fail closed, never pass as zero counts.
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਮੈਨੀਫੈਸਟਜਾਂਚ("", seed) != 3 { ਵਾਪਸ 4; }
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਮੈਨੀਫੈਸਟਜਾਂਚ(manifest, "") != 3 { ਵਾਪਸ 5; }
+    // Wrong version / wrong expected count: header code.
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਮੈਨੀਫੈਸਟਜਾਂਚ("version=2\n", seed) != 4 {
+        ਵਾਪਸ 6;
+    }
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਮੈਨੀਫੈਸਟਜਾਂਚ("version=1\nversion=1\nsurprise=1\n", seed) != 4 {
+        ਵਾਪਸ 30;
+    }
+    ਰੱਖ badcount = "version=1\nlibrary_expected=51\n";
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਮੈਨੀਫੈਸਟਜਾਂਚ(badcount, seed) != 4 {
+        ਵਾਪਸ 7;
+    }
+    // Out-of-order and duplicate library tests: library code.
+    ਰੱਖ unordered = "library_test=lib/z/z_test.nirmal\nlibrary_test=lib/a/a_test.nirmal\n";
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਮੈਨੀਫੈਸਟਜਾਂਚ(unordered, seed) != 5 {
+        ਵਾਪਸ 8;
+    }
+    ਰੱਖ duplicate = "library_test=lib/a/a_test.nirmal\nlibrary_test=lib/a/a_test.nirmal\n";
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਮੈਨੀਫੈਸਟਜਾਂਚ(duplicate, seed) != 5 {
+        ਵਾਪਸ 9;
+    }
+    // Library path outside lib/ or without _test suffix.
+    ਰੱਖ outside = "library_test=kernel/x_test.nirmal\n";
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਮੈਨੀਫੈਸਟਜਾਂਚ(outside, seed) != 5 {
+        ਵਾਪਸ 10;
+    }
+    ਰੱਖ nottest = "library_test=lib/a/a.nirmal\n";
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਮੈਨੀਫੈਸਟਜਾਂਚ(nottest, seed) != 5 {
+        ਵਾਪਸ 11;
+    }
+    // Unknown manifest line is never ignored.
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਮੈਨੀਫੈਸਟਜਾਂਚ("surprise=1\n", seed) != 8 {
+        ਵਾਪਸ 12;
+    }
+    // Unpublished seed fails even with a perfect manifest.
+    ਰੱਖ unpublished = "status=UNPUBLISHED\n";
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਮੈਨੀਫੈਸਟਜਾਂਚ(manifest, unpublished) != 7 {
+        ਵਾਪਸ 13;
+    }
+    // Rebuild-script audit: whole words only.
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ("") != 3 { ਵਾਪਸ 14; }
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ("clang -o x\n") != 9 {
+        ਵਾਪਸ 15;
+    }
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ("python3 tool.py\n") != 9 {
+        ਵਾਪਸ 16;
+    }
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ("run ld now\n") != 9 {
+        ਵਾਪਸ 17;
+    }
+    ਰੱਖ clean = "declared ldflags and pythonic names\n";
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ(clean) != 0 { ਵਾਪਸ 18; }
+    // The real rebuild scripts are clean.
+    ਰੱਖ driver = ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/rebuild-native-driver.sh");
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ(driver) != 0 { ਵਾਪਸ 19; }
+    ਰੱਖ emitter = ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/rebuild-native-emitter.sh");
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ(emitter) != 0 { ਵਾਪਸ 20; }
+    ਰੱਖ tools = ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/rebuild-native-tools.sh");
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ(tools) != 0 { ਵਾਪਸ 21; }
+    ਰੱਖ ir = ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/native-tool-ir.sh");
+    ਜੇ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ::ਸਕ੍ਰਿਪਟਜਾਂਚ(ir) != 0 { ਵਾਪਸ 22; }
+    ਵਾਪਸ 42;
+}

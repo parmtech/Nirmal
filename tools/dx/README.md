@@ -120,9 +120,23 @@ slice.
 
 ## Tests
 
+The end-to-end test is itself Nirmal (`dx_test.nirmal`, entry
+`ਪਰਖ`). Build it with the tool sources, then run it from a
+fresh empty work directory with the pure-kit `nirmal-self`
+path and the repository root as arguments (both absolute):
+
 ```sh
-python3 tools/dx/test_dx.py "$PWD/kit/nirmal-self"
+"$N" build compiler/selfhost/fmt.nirmal tools/dx/dx.nirmal \
+  tools/dx/dx_test.nirmal --single-core --entry ਪਰਖ -o ./dx_test
+mkdir dx-test-work && cd dx-test-work
+../dx_test "$N" "$REPO"
 ```
 
-Builds the tool with the pure kit and exercises every command
-through the real binary (39 cases at this slice).
+The test builds `./nirmal-dx` with the kit and exercises every
+command through the real binary (39 cases at this slice, the
+same cases the retired Python test covered). Exit codes come
+from `ਹੁਕਮਚਲਾਓ੪`; captured stdout uses `/bin/sh` redirection
+and fixture directories use `/bin/mkdir`, because the
+language has no subprocess-capture or mkdir builtin yet —
+staging only, all assertions are in Nirmal. Exit 0 only when
+every case passes.

@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: Apache-2.0
+// Android packaging and payload-layout decisions in Nirmal:
+// 16 KiB stored-library alignment, ELF/PT_LOAD validation,
+// manifest input bounds, package/lib character rules, payload
+// page/relocation/callback-table layout validation. These are
+// the decision rules only, as pure i32 functions over values
+// the platform glue reads from files; producing ELF/APK bytes
+// still uses the pre-existing main tools (see README blocker:
+// no new C/Python/shell implementation is added by this port).
+ਮੋਡੀਊਲ ਮੋਬਾਈਲਪੈਕ;
+
+ਜਨਤਕ ਕੰਮ ਸੇਧ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 16384; }
+
+// Extra-field pad so a stored library's data starts aligned:
+// local header is 30 + name + extra at the given file offset;
+// pad is at least 4 (room for the extra-field header itself).
+// -1 on invalid input. Caller passes offset/name_len already
+// reduced modulo the alignment if they can exceed i32 range.
+ਜਨਤਕ ਕੰਮ ਪੈਡ(offset: ਪੂਰਨ੩੨, name_len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ offset < 0 || name_len <= 0 { ਵਾਪਸ -1; }
+    ਬਦਲ base = (offset % 16384 + 30 + name_len % 16384) % 16384;
+    ਬਦਲ pad = 16384 - base;
+    ਜੇ base == 0 { pad = 0; }
+    ਜੇ pad < 4 { pad = pad + 16384; }
+    ਵਾਪਸ pad;
+}
+ਜਨਤਕ ਕੰਮ ਸੇਧਿਆ(offset: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ offset >= 0 && offset % 16384 == 0;
+}
+
+// ELF header decision: class 2 (64-bit), data 1 (little
+// endian), type 3 (ET_DYN), machine 183 (AArch64), and the
+// program-header table must fit inside the file.
+ਜਨਤਕ ਕੰਮ ਐਲਫ਼ਠੀਕ(cls: ਪੂਰਨ੩੨, data: ਪੂਰਨ੩੨, etype: ਪੂਰਨ੩੨, machine: ਪੂਰਨ੩੨, phoff: ਪੂਰਨ੩੨, phentsize: ਪੂਰਨ੩੨, phnum: ਪੂਰਨ੩੨, file_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ cls != 2 || data != 1 || etype != 3 || machine != 183 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ phnum <= 0 || phentsize < 56 || phoff < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ file_len < 64 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ phoff <= file_len && phnum <= (file_len - phoff) / phentsize;
+}
+
+// One PT_LOAD decision: p_align at least 16384, vaddr/offset
+// congruent modulo 16384, file range inside the file. Values
+// are passed reduced modulo 16384 where only congruence
+// matters (vaddr_mod, offset_mod); sizes are exact.
+ਜਨਤਕ ਕੰਮ ਲੋਡਠੀਕ(align: ਪੂਰਨ੩੨, vaddr_mod: ਪੂਰਨ੩੨, offset_mod: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨, filesz: ਪੂਰਨ੩੨, file_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ align < 16384 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ vaddr_mod != offset_mod { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ offset < 0 || filesz < 0 || file_len < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ offset <= file_len && filesz <= file_len - offset;
+}
+
+// Manifest inputs: label/version_name 1..127 chars,
+// version_code positive, min_sdk at least 1, target >= min.
+ਜਨਤਕ ਕੰਮ ਮੈਨੀਫੈਸਟਠੀਕ(label_len: ਪੂਰਨ੩੨, version_code: ਪੂਰਨ੩੨, version_name_len: ਪੂਰਨ੩੨, min_sdk: ਪੂਰਨ੩੨, target_sdk: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ label_len < 1 || label_len >= 128 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ version_code <= 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ version_name_len < 1 || version_name_len >= 128 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ min_sdk >= 1 && target_sdk >= min_sdk;
+}
+
+// Character rules over ASCII codes. Package segments are
+// lowercase letters, digits and underscore, a segment starts
+// with a letter, segments are dot-separated with at least one
+// dot; the caller folds codes through ਪੈਕੇਜਕਦਮ state:
+// 0 start, 1 in segment, 2 just saw dot, 3 saw a dot and is
+// in a later segment. Accepting states are 1 (only if a dot
+// was seen, tracked by state 3) -- state 3 accepts, 0/2 reject,
+// state 1 rejects (no dot yet).
+ਜਨਤਕ ਕੰਮ ਛੋਟਾਅੱਖਰ(code: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ code >= 97 && code <= 122; }
+ਜਨਤਕ ਕੰਮ ਵੱਡਾਅੱਖਰ(code: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ code >= 65 && code <= 90; }
+ਜਨਤਕ ਕੰਮ ਅੰਕ(code: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ code >= 48 && code <= 57; }
+ਜਨਤਕ ਕੰਮ ਪੈਕੇਜਕਦਮ(state: ਪੂਰਨ੩੨, code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ state == 0 || state == 2 {
+        ਜੇ ਛੋਟਾਅੱਖਰ(code) {
+            ਜੇ state == 2 { ਵਾਪਸ 3; }
+            ਵਾਪਸ 1;
+        }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ state == 1 || state == 3 {
+        ਜੇ code == 46 { ਵਾਪਸ 2; }
+        ਜੇ ਛੋਟਾਅੱਖਰ(code) || ਅੰਕ(code) || code == 95 { ਵਾਪਸ state; }
+        ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਪੈਕੇਜਕਬੂਲ(state: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ state == 3; }
+
+// Library stem: starts with a letter, then letters, digits
+// or underscore (no lib prefix or .so suffix in the stem).
+ਜਨਤਕ ਕੰਮ ਲਿਬਕਦਮ(state: ਪੂਰਨ੩੨, code: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ state == 0 {
+        ਜੇ ਛੋਟਾਅੱਖਰ(code) || ਵੱਡਾਅੱਖਰ(code) { ਵਾਪਸ 1; }
+        ਵਾਪਸ -1;
+    }
+    ਜੇ state == 1 {
+        ਜੇ ਛੋਟਾਅੱਖਰ(code) || ਵੱਡਾਅੱਖਰ(code) || ਅੰਕ(code) || code == 95 { ਵਾਪਸ 1; }
+        ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ -1;
+}
+
+// Payload layout decisions. Page size is a power of two of at
+// least 4096 (16 KiB = 16384 for current Android).
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਠੀਕ(page_size: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ page_size < 4096 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ p = page_size;
+    ਜਦਤੱਕ p > 1 {
+        ਜੇ p % 2 != 0 { ਵਾਪਸ ਝੂਠ; }
+        p = p / 2;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Data segment must be page-aligned and not overlap code.
+// Addresses are passed as page counts where they can exceed
+// i32; here exact i32 addresses are validated.
+ਜਨਤਕ ਕੰਮ ਡਾਟਾਠੀਕ(page_size: ਪੂਰਨ੩੨, text_vaddr: ਪੂਰਨ੩੨, code_len: ਪੂਰਨ੩੨, data_vaddr: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਪੰਨਾਠੀਕ(page_size) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ text_vaddr < 0 || code_len < 0 || code_len % 4 != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ text_vaddr % page_size != 0 || data_vaddr % page_size != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ data_vaddr >= text_vaddr && data_vaddr - text_vaddr >= code_len;
+}
+// Export offset must land on an instruction inside the code.
+ਜਨਤਕ ਕੰਮ ਨਿਰਯਾਤਠੀਕ(offset: ਪੂਰਨ੩੨, code_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ offset >= 0 && offset % 4 == 0 && offset < code_len;
+}
+// Callback table: 11 populated slots in a 16-pointer table. A relocation is
+// valid only as R_AARCH64_RELATIVE (1027) at an 8-aligned
+// offset inside the table with its addend inside the code.
+ਜਨਤਕ ਕੰਮ ਕਾਲਬੈਕਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 11; }
+ਜਨਤਕ ਕੰਮ ਕਾਲਬੈਕਆਫਸੈੱਟ(index: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ index < 0 || index >= 11 { ਵਾਪਸ -1; }
+    // Slots 2 and 6 are empty. Slots 13..15 are unused.
+    ਜੇ index < 2 { ਵਾਪਸ index * 8; }
+    ਜੇ index < 5 { ਵਾਪਸ (index + 1) * 8; }
+    ਵਾਪਸ (index + 2) * 8;
+}
+ਜਨਤਕ ਕੰਮ ਰੀਲੋਕਠੀਕ(offset: ਪੂਰਨ੩੨, rtype: ਪੂਰਨ੩੨, addend: ਪੂਰਨ੩੨, text_vaddr: ਪੂਰਨ੩੨, code_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ rtype != 1027 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ offset < 0 || offset % 8 != 0 || offset > 96 || offset == 16 || offset == 48 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ text_vaddr < 0 || addend < text_vaddr || code_len <= 0 || code_len % 4 != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਨਿਰਯਾਤਠੀਕ(addend - text_vaddr, code_len);
+}

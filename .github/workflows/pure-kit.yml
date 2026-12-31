@@ -100,6 +100,16 @@ jobs:
         run: |
           set -euo pipefail
           sh compiler/selfhost/pure-kit-ci.sh "$PWD/seed" "$PWD/results"
+      - name: Validate the gate manifest in Nirmal with the rebuilt kit
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" build compiler/selfhost/pure_kit_gate_main.nirmal compiler/selfhost/pure_kit_gate.nirmal --single-core -o results/pure-kit-gate
+          ./results/pure-kit-gate
+          "$N" build compiler/selfhost/pure_kit_gate_test.nirmal compiler/selfhost/pure_kit_gate.nirmal --single-core -o results/pure-kit-gate-test
+          rc=0
+          ./results/pure-kit-gate-test || rc=$?
+          test "$rc" = 42
       - name: Check the Android sample without an SDK or toolchain on PATH
         run: |
           set -euo pipefail
@@ -133,7 +143,10 @@ jobs:
           status=0
           ./results/sum42 || status=$?
           test "$status" = 42
-          python3 -u compiler/selfhost/pure_kit_library_test.py "$PWD/results/gen2" "$PWD"
+          python3 -u compiler/selfhost/pure_kit_library_test.py "$PWD/results/gen2" "$PWD" | tee results/aggregate.log
+          sed -n 's/^extra_test=//p' compiler/selfhost/pure-kit-gate-manifest.txt > results/expected-extra
+          awk '$1 ~ /^(kernel|samples|mobile)\// && $2 == 42 {print $1}' results/aggregate.log > results/actual-extra
+          diff -u results/expected-extra results/actual-extra
       - name: Boot native payloads with QEMU
         run: |
           sudo apt-get update -qq
@@ -203,7 +216,11 @@ jobs:
             check_native rv64 riscv64_test.nirmal riscv64.nirmal
             check_native arm64_console aarch64_console_test.nirmal aarch64_console.nirmal aarch64.nirmal
           )
-          python3 -B tools/dx/test_dx.py "$N"
+          "$N" build compiler/selfhost/fmt.nirmal tools/dx/dx.nirmal tools/dx/dx_test.nirmal --single-core --entry ਪਰਖ -o results/dx_test
+          repo="$PWD"
+          work=$(mktemp -d "$RUNNER_TEMP/dx.XXXXXXXX")
+          (cd "$work" && timeout 120 "$repo/results/dx_test" "$N" "$repo") | tee results/dx.log
+          grep -Fx '39 passed, 0 failed' results/dx.log
           (cd compiler/cross && python3 -B -m unittest test_aarch64_codegen test_mobile_payload)
           (cd mobile/android && python3 -B -m unittest test_apk_pack)
       - name: Link the Android ARM64 payload and exercise both mobile suites
