@@ -1,0 +1,2562 @@
+// SPDX-License-Identifier: Apache-2.0
+// nirmal-dx: pure-Nirmal developer tools (NIR-TOOL-01/02/03
+// slice). Formatter --diff/--write on top of the selfhost
+// formatter capture parts, a fail-closed linter, a bounded
+// stdio LSP server, and an offline local-path package
+// manager. Build with compiler/selfhost/fmt.nirmal and
+// --single-core (static buffers). See tools/dx/README.md
+// for exact scope and limits; nothing here is wired into
+// the installed driver yet.
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_tok_start: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_tok_len: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_tok_line: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_tok_kind: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_tok_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_mode: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_doc: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_doc_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_warn_code: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_warn_tok: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_warn_count: [ਪੂਰਨ੩੨; 1];
+
+// ---- byte / text helpers ----
+// dx_mode 0: source is the ਲਿਖਤ argument. dx_mode 1: source
+// is the LSP document buffer (the argument is ignored).
+ਕੰਮ dx_len(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ dx_mode[0] == 1 { ਵਾਪਸ dx_doc_len[0]; }
+    ਵਾਪਸ ਲੰਬਾਈ(s);
+}
+
+ਕੰਮ dx_b(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= dx_len(s) { ਵਾਪਸ -1; }
+    ਜੇ dx_mode[0] == 1 { ਵਾਪਸ dx_doc[i]; }
+    ਵਾਪਸ ਬਾਈਟ(s, i);
+}
+
+ਕੰਮ dx_range_eq(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, lit: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ len != ਲੰਬਾਈ(lit) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ dx_b(s, start + i) != ਬਾਈਟ(lit, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ dx_tok_eq(s: ਲਿਖਤ, tok: ਪੂਰਨ੩੨, lit: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ tok < 0 || tok >= dx_tok_count[0] { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ dx_range_eq(s, dx_tok_start[tok], dx_tok_len[tok], lit);
+}
+
+ਕੰਮ dx_tok_same(s: ਲਿਖਤ, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ dx_tok_len[a] != dx_tok_len[b] { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < dx_tok_len[a] {
+        ਜੇ dx_b(s, dx_tok_start[a] + i) != dx_b(s, dx_tok_start[b] + i) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ dx_print_range(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) {
+    ਜੇ len <= 0 { ਵਾਪਸ; }
+    ਜੇ dx_mode[0] == 0 {
+        ਲਿਖੋ(ਟੁਕੜਾ(s, start, len));
+        ਵਾਪਸ;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        dx_print_ascii(dx_doc[start + i]);
+        i = i + 1;
+    }
+}
+
+// Print one ASCII byte (32..126, plus tab/newline). Bytes
+// outside that range print as '?'; callers that must emit
+// non-ASCII use JSON \u escapes instead.
+ਕੰਮ dx_print_ascii(b: ਪੂਰਨ੩੨) {
+    ਜੇ b == 10 { ਲਿਖੋ("\n"); ਵਾਪਸ; }
+    ਜੇ b == 9 { ਲਿਖੋ("\t"); ਵਾਪਸ; }
+    ਜੇ b < 32 || b > 126 { ਲਿਖੋ("?"); ਵਾਪਸ; }
+    ਰੱਖ table = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+    ਲਿਖੋ(ਟੁਕੜਾ(table, b - 32, 1));
+}
+
+ਕੰਮ dx_print_int(n: ਪੂਰਨ੩੨) {
+    ਜੇ n < 0 {
+        ਲਿਖੋ("-");
+        dx_print_int(0 - n);
+        ਵਾਪਸ;
+    }
+    ਜੇ n >= 10 { dx_print_int(n / 10); }
+    ਰੱਖ digits = "0123456789";
+    ਲਿਖੋ(ਟੁਕੜਾ(digits, n % 10, 1));
+}
+
+ਕੰਮ dx_is_ident_start(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ b >= 128 || (b >= 65 && b <= 90) ||
+        (b >= 97 && b <= 122) || b == 95;
+}
+
+ਕੰਮ dx_is_ident_byte(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ dx_is_ident_start(b) || (b >= 48 && b <= 57);
+}
+
+// Tokenize, skipping whitespace, comments and string/char
+// literal contents. Kinds: 1 identifier/keyword, 2 number,
+// 3 symbol. Returns token count, or -1 on cap overflow or
+// an unterminated comment/literal (fail closed).
+ਕੰਮ dx_tokenize(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = dx_len(s);
+    ਬਦਲ i = 0;
+    ਬਦਲ line = 0;
+    ਬਦਲ count = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ b = dx_b(s, i);
+        ਜੇ b == 10 {
+            line = line + 1;
+            i = i + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ b == 32 || b == 9 || b == 13 {
+            i = i + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ b == 47 && dx_b(s, i + 1) == 47 {
+            ਜਦਤੱਕ i < n && dx_b(s, i) != 10 { i = i + 1; }
+        } ਨਹੀਂਤਾਂ ਜੇ b == 47 && dx_b(s, i + 1) == 42 {
+            ਬਦਲ closed = 0;
+            i = i + 2;
+            ਜਦਤੱਕ i < n && closed == 0 {
+                ਜੇ dx_b(s, i) == 10 { line = line + 1; }
+                ਜੇ dx_b(s, i) == 42 && dx_b(s, i + 1) == 47 {
+                    closed = 1;
+                    i = i + 2;
+                } ਨਹੀਂਤਾਂ {
+                    i = i + 1;
+                }
+            }
+            ਜੇ closed == 0 { ਵਾਪਸ -1; }
+        } ਨਹੀਂਤਾਂ ਜੇ b == 34 || b == 39 {
+            ਬਦਲ closed = 0;
+            i = i + 1;
+            ਜਦਤੱਕ i < n && closed == 0 {
+                ਰੱਖ c = dx_b(s, i);
+                ਜੇ c == 10 { ਵਾਪਸ -1; }
+                ਜੇ c == 92 {
+                    i = i + 2;
+                } ਨਹੀਂਤਾਂ ਜੇ c == b {
+                    closed = 1;
+                    i = i + 1;
+                } ਨਹੀਂਤਾਂ {
+                    i = i + 1;
+                }
+            }
+            ਜੇ closed == 0 { ਵਾਪਸ -1; }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ count >= 32768 { ਵਾਪਸ -1; }
+            ਰੱਖ start = i;
+            ਬਦਲ kind = 3;
+            ਜੇ dx_is_ident_start(b) {
+                kind = 1;
+                ਜਦਤੱਕ i < n && dx_is_ident_byte(dx_b(s, i)) { i = i + 1; }
+            } ਨਹੀਂਤਾਂ ਜੇ b >= 48 && b <= 57 {
+                kind = 2;
+                ਜਦਤੱਕ i < n && ((dx_b(s, i) >= 48 && dx_b(s, i) <= 57) ||
+                    dx_b(s, i) == 46 || dx_b(s, i) == 95) { i = i + 1; }
+            } ਨਹੀਂਤਾਂ {
+                i = i + 1;
+                ਰੱਖ c = dx_b(s, i);
+                ਜੇ (b == 61 && (c == 61 || c == 62)) ||
+                    (b == 33 && c == 61) || (b == 60 && (c == 61 || c == 60)) ||
+                    (b == 62 && (c == 61 || c == 62)) ||
+                    (b == 38 && c == 38) || (b == 124 && c == 124) ||
+                    (b == 45 && c == 62) || (b == 58 && c == 58) ||
+                    (b == 43 && c == 61) || (b == 45 && c == 61) {
+                    i = i + 1;
+                }
+            }
+            dx_tok_start[count] = start;
+            dx_tok_len[count] = i - start;
+            dx_tok_line[count] = line;
+            dx_tok_kind[count] = kind;
+            count = count + 1;
+        }
+    }
+    dx_tok_count[0] = count;
+    ਵਾਪਸ count;
+}
+
+ਕੰਮ dx_is_keyword(s: ਲਿਖਤ, tok: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ dx_tok_eq(s, tok, "ਕੰਮ") || dx_tok_eq(s, tok, "ਰੱਖ") ||
+        dx_tok_eq(s, tok, "ਬਦਲ") || dx_tok_eq(s, tok, "ਜੇ") ||
+        dx_tok_eq(s, tok, "ਨਹੀਂਤਾਂ") || dx_tok_eq(s, tok, "ਜਦਤੱਕ") ||
+        dx_tok_eq(s, tok, "ਵਾਪਸ") || dx_tok_eq(s, tok, "ਜਨਤਕ") ||
+        dx_tok_eq(s, tok, "ਬਾਹਰੀ") || dx_tok_eq(s, tok, "ਮੋਡੀਊਲ") ||
+        dx_tok_eq(s, tok, "ਵਰਤ") || dx_tok_eq(s, tok, "ਬਣਤਰ") ||
+        dx_tok_eq(s, tok, "ਢਾਂਚਾ") || dx_tok_eq(s, tok, "ਚੋਣ") ||
+        dx_tok_eq(s, tok, "ਚੁਣਾਅ") || dx_tok_eq(s, tok, "ਮਿਲਾਨ") ||
+        dx_tok_eq(s, tok, "ਚੁਣੋ") || dx_tok_eq(s, tok, "ਅਸੁਰੱਖਿਅਤ") ||
+        dx_tok_eq(s, tok, "ਸੱਚ") || dx_tok_eq(s, tok, "ਝੂਠ") ||
+        dx_tok_eq(s, tok, "ਖਾਲੀਪਤਾ");
+}
+
+ਕੰਮ dx_warn(code: ਪੂਰਨ੩੨, tok: ਪੂਰਨ੩੨) {
+    ਜੇ dx_warn_count[0] >= 1024 { ਵਾਪਸ; }
+    dx_warn_code[dx_warn_count[0]] = code;
+    dx_warn_tok[dx_warn_count[0]] = tok;
+    dx_warn_count[0] = dx_warn_count[0] + 1;
+}
+
+ਕੰਮ dx_occurrences(s: ਲਿਖਤ, tok: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ found = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < dx_tok_count[0] {
+        ਜੇ dx_tok_kind[i] == 1 && dx_tok_same(s, i, tok) {
+            found = found + 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ found;
+}
+
+// Lint rules (all fail-closed: no certain fact, no warning):
+// W001 unused local, W002 self-comparison x<x / x>x,
+// W003 self-assignment x=x, W004 unused private function
+// (single file only, skipped for modules), W005 statement
+// after ਵਾਪਸ in the same block. Assumes dx_tokenize ran.
+ਕੰਮ dx_lint_collect(s: ਲਿਖਤ, include_w004: ਪੂਰਨ੩੨) {
+    dx_warn_count[0] = 0;
+    ਰੱਖ n = dx_tok_count[0];
+    ਬਦਲ has_module = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜੇ dx_tok_eq(s, i, "ਮੋਡੀਊਲ") { has_module = 1; }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < n {
+        // W001: ਰੱਖ/ਬਦਲ name (=|:) with a single occurrence.
+        ਜੇ (dx_tok_eq(s, i, "ਰੱਖ") || dx_tok_eq(s, i, "ਬਦਲ")) &&
+            i + 2 < n && dx_tok_kind[i + 1] == 1 &&
+            !dx_is_keyword(s, i + 1) &&
+            (dx_tok_eq(s, i + 2, "=") || dx_tok_eq(s, i + 2, ":")) &&
+            !dx_tok_eq(s, i - 1, "ਅਸੁਰੱਖਿਅਤ") &&
+            !dx_tok_eq(s, i - 1, "&") && !dx_tok_eq(s, i - 1, "*") {
+            ਜੇ dx_b(s, dx_tok_start[i + 1]) != 95 &&
+                dx_occurrences(s, i + 1) == 1 {
+                dx_warn(1, i + 1);
+            }
+        }
+        // W002 / W003: name (<|>|=) name, where the second
+        // name ends the expression (so i = i + 1 and
+        // x < x + 1 are never flagged).
+        ਜੇ dx_tok_kind[i] == 1 && i + 2 < n &&
+            dx_tok_kind[i + 2] == 1 && dx_tok_same(s, i, i + 2) &&
+            (i + 3 >= n || dx_tok_eq(s, i + 3, ";") ||
+             dx_tok_eq(s, i + 3, "}") || dx_tok_eq(s, i + 3, ")") ||
+             dx_tok_eq(s, i + 3, ",") || dx_tok_eq(s, i + 3, "&&") ||
+             dx_tok_eq(s, i + 3, "||") ||
+             dx_tok_eq(s, i + 3, "{")) {
+            ਜੇ dx_tok_eq(s, i + 1, "<") || dx_tok_eq(s, i + 1, ">") {
+                dx_warn(2, i);
+            }
+            ਜੇ dx_tok_eq(s, i + 1, "=") &&
+                !dx_tok_eq(s, i - 1, "ਰੱਖ") && !dx_tok_eq(s, i - 1, "ਬਦਲ") {
+                dx_warn(3, i);
+            }
+        }
+        // W004: private ਕੰਮ name occurring once.
+        ਜੇ include_w004 == 1 && has_module == 0 &&
+            dx_tok_eq(s, i, "ਕੰਮ") && i + 1 < n &&
+            dx_tok_kind[i + 1] == 1 && !dx_is_keyword(s, i + 1) &&
+            !dx_tok_eq(s, i - 1, "ਜਨਤਕ") && !dx_tok_eq(s, i - 1, "ਬਾਹਰੀ") &&
+            !dx_tok_eq(s, i + 1, "ਮੁੱਖ") {
+            ਜੇ dx_occurrences(s, i + 1) == 1 { dx_warn(4, i + 1); }
+        }
+        // W005: token after ਵਾਪਸ ... ; that is not a closer.
+        ਜੇ dx_tok_eq(s, i, "ਵਾਪਸ") {
+            ਬਦਲ j = i + 1;
+            ਬਦਲ depth = 0;
+            ਜਦਤੱਕ j < n && !(depth == 0 && dx_tok_eq(s, j, ";")) &&
+                !dx_tok_eq(s, j, "}") {
+                ਜੇ dx_tok_eq(s, j, "(") || dx_tok_eq(s, j, "[") ||
+                    dx_tok_eq(s, j, "{") {
+                    depth = depth + 1;
+                }
+                ਜੇ dx_tok_eq(s, j, ")") || dx_tok_eq(s, j, "]") ||
+                    dx_tok_eq(s, j, "}") {
+                    depth = depth - 1;
+                }
+                j = j + 1;
+            }
+            ਜੇ j < n && dx_tok_eq(s, j, ";") && j + 1 < n &&
+                !dx_tok_eq(s, j + 1, "}") {
+                dx_warn(5, j + 1);
+            }
+        }
+        i = i + 1;
+    }
+}
+
+ਕੰਮ dx_warn_message(code: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ code == 1 { ਵਾਪਸ "ਵਰਤਿਆ ਨਹੀਂ ਗਿਆ ਸਥਾਨਕ ਨਾਂ (unused local)"; }
+    ਜੇ code == 2 { ਵਾਪਸ "ਆਪਣੇ ਆਪ ਨਾਲ ਤੁਲਨਾ (self-comparison)"; }
+    ਜੇ code == 3 { ਵਾਪਸ "ਆਪਣੇ ਆਪ ਨੂੰ ਸੌਂਪਣਾ (self-assignment)"; }
+    ਜੇ code == 4 { ਵਾਪਸ "ਵਰਤਿਆ ਨਹੀਂ ਗਿਆ ਨਿੱਜੀ ਕੰਮ (unused private function)"; }
+    ਵਾਪਸ "ਵਾਪਸ ਤੋਂ ਬਾਅਦ ਪਹੁੰਚ ਤੋਂ ਬਾਹਰ ਕਥਨ (unreachable statement)";
+}
+
+ਕੰਮ dx_warn_hint(code: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ code == 1 { ਵਾਪਸ "ਨਾਂ ਵਰਤੋ, ਹਟਾਓ, ਜਾਂ _ ਨਾਲ ਸ਼ੁਰੂ ਕਰੋ"; }
+    ਜੇ code == 2 { ਵਾਪਸ "ਦੋਵੇਂ ਪਾਸੇ ਜਾਂਚੋ; x == x NaN ਜਾਂਚ ਹੋ ਸਕਦੀ ਹੈ, ਉਹ lint ਨਹੀਂ ਹੁੰਦੀ"; }
+    ਜੇ code == 3 { ਵਾਪਸ "ਇਹ ਕਥਨ ਹਟਾਓ ਜਾਂ ਸਹੀ ਮੁੱਲ ਸੌਂਪੋ"; }
+    ਜੇ code == 4 { ਵਾਪਸ "ਕੰਮ ਵਰਤੋ, ਹਟਾਓ, ਜਾਂ ਜਨਤਕ ਕਰੋ"; }
+    ਵਾਪਸ "ਇਹ ਕਥਨ ਕਦੇ ਨਹੀਂ ਚੱਲੇਗਾ; ਹਟਾਓ ਜਾਂ ਵਾਪਸ ਤੋਂ ਪਹਿਲਾਂ ਰੱਖੋ";
+}
+
+ਕੰਮ dx_lint_file(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(path);
+    ਜੇ ਲੰਬਾਈ(s) == 0 {
+        ਲਿਖੋ("lint: ਫਾਈਲ ਪੜ੍ਹੀ ਨਹੀਂ ਗਈ ਜਾਂ ਖਾਲੀ ਹੈ: ");
+        ਲਿਖੋ(path);
+        ਲਿਖੋ("\n");
+        ਵਾਪਸ 3;
+    }
+    dx_mode[0] = 0;
+    ਜੇ dx_tokenize(s) < 0 {
+        ਲਿਖੋ("lint: ਟੋਕਨ ਸੀਮਾ ਪਾਰ ਜਾਂ ਅਧੂਰਾ literal/comment: ");
+        ਲਿਖੋ(path);
+        ਲਿਖੋ("\n");
+        ਵਾਪਸ 3;
+    }
+    dx_lint_collect(s, 1);
+    ਬਦਲ w = 0;
+    ਜਦਤੱਕ w < dx_warn_count[0] {
+        ਰੱਖ tok = dx_warn_tok[w];
+        ਲਿਖੋ(path);
+        ਲਿਖੋ(":");
+        dx_print_int(dx_tok_line[tok] + 1);
+        ਲਿਖੋ(":");
+        // Byte column (1-based) within the line.
+        ਬਦਲ j = dx_tok_start[tok];
+        ਜਦਤੱਕ j > 0 && ਬਾਈਟ(s, j - 1) != 10 {
+            j = j - 1;
+        }
+        dx_print_int(dx_tok_start[tok] - j + 1);
+        ਲਿਖੋ(": ਚੇਤਾਵਨੀ[W00");
+        dx_print_int(dx_warn_code[w]);
+        ਲਿਖੋ("] ");
+        ਲਿਖੋ(dx_warn_message(dx_warn_code[w]));
+        ਲਿਖੋ(": ");
+        dx_print_range(s, dx_tok_start[tok], dx_tok_len[tok]);
+        ਲਿਖੋ("\n    ਸੁਝਾਅ: ");
+        ਲਿਖੋ(dx_warn_hint(dx_warn_code[w]));
+        ਲਿਖੋ("\n");
+        w = w + 1;
+    }
+    ਜੇ dx_warn_count[0] > 0 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+
+// ---- formatter --diff / --write (capture parts) ----
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_oline_start: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_oline_len: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_fline_part: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_fline_len: [ਪੂਰਨ੩੨; 4096];
+
+ਕੰਮ dx_part_len(part: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ fmt_cap_len[part];
+}
+
+ਕੰਮ dx_part_byte(s: ਲਿਖਤ, part: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ fmt_cap_kind[part] == 0 {
+        ਵਾਪਸ ਬਾਈਟ(s, fmt_cap_start[part] + at);
+    }
+    ਜੇ fmt_cap_kind[part] == 3 { ਵਾਪਸ 10; }
+    ਵਾਪਸ 32;
+}
+
+ਕੰਮ dx_part_text(s: ਲਿਖਤ, part: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ fmt_cap_kind[part] == 0 {
+        ਵਾਪਸ ਟੁਕੜਾ(s, fmt_cap_start[part], fmt_cap_len[part]);
+    }
+    ਜੇ fmt_cap_kind[part] == 1 { ਵਾਪਸ " "; }
+    ਜੇ fmt_cap_kind[part] == 2 { ਵਾਪਸ "    "; }
+    ਵਾਪਸ "\n";
+}
+
+// Run the formatter in capture mode. Returns 0, or 3 when
+// the input is empty/unreadable or capture overflows.
+ਕੰਮ dx_fmt_capture(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(s) == 0 { ਵਾਪਸ 3; }
+    fmt_check[0] = 2;
+    fmt_offset[0] = 0;
+    fmt_cap_count[0] = 0;
+    ਰੱਖ status = fmt_render_input(s);
+    fmt_check[0] = 0;
+    ਜੇ status != 0 || fmt_offset[0] < 0 { ਵਾਪਸ 3; }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ dx_fmt_unchanged(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ fmt_offset[0] != ਲੰਬਾਈ(s) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ at = 0;
+    ਬਦਲ part = 0;
+    ਜਦਤੱਕ part < fmt_cap_count[0] {
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < dx_part_len(part) {
+            ਜੇ dx_part_byte(s, part, j) != ਬਾਈਟ(s, at) { ਵਾਪਸ ਝੂਠ; }
+            at = at + 1;
+            j = j + 1;
+        }
+        part = part + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Write one coalesced run to the scratch file. The first
+// run truncates it; later runs append.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_write_started: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ dx_write_run(text: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ wrote = 0;
+    ਜੇ dx_write_started[0] == 0 {
+        wrote = ਫਾਈਲਲਿਖੋ(".nirmal-dx.tmp", text);
+        dx_write_started[0] = 1;
+    } ਨਹੀਂਤਾਂ {
+        wrote = ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp", text);
+    }
+    ਜੇ wrote != ਲੰਬਾਈ(text) { ਵਾਪਸ -1; }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ dx_fmt_write(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(path);
+    ਜੇ dx_fmt_capture(s) != 0 {
+        ਲਿਖੋ("fmt: ਫਾਈਲ ਪੜ੍ਹੀ ਨਹੀਂ ਗਈ, ਖਾਲੀ ਹੈ, ਜਾਂ capture ਸੀਮਾ ਪਾਰ: ");
+        ਲਿਖੋ(path);
+        ਲਿਖੋ("\n");
+        ਵਾਪਸ 3;
+    }
+    ਜੇ dx_fmt_unchanged(s) { ਵਾਪਸ 0; }
+    // Coalesce capture parts into runs that match a
+    // contiguous source span, write the runs to a scratch
+    // file, read the result back and publish it with one
+    // atomic replace. Appending part-by-part to the target
+    // would be quadratic in the hosted runtime and could
+    // leave a partial file; the target is only touched by
+    // the final verified write.
+    dx_write_started[0] = 0;
+    ਬਦਲ run_start = -1;
+    ਬਦਲ run_end = -1;
+    ਬਦਲ part = 0;
+    ਜਦਤੱਕ part < fmt_cap_count[0] {
+        ਬਦਲ extends = 0;
+        ਜੇ run_start >= 0 {
+            ਬਦਲ j = 0;
+            extends = 1;
+            ਜਦਤੱਕ j < dx_part_len(part) {
+                ਜੇ run_end + j >= ਲੰਬਾਈ(s) ||
+                    dx_part_byte(s, part, j) != ਬਾਈਟ(s, run_end + j) {
+                    extends = 0;
+                }
+                j = j + 1;
+            }
+        }
+        ਜੇ extends == 1 {
+            run_end = run_end + dx_part_len(part);
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ run_start >= 0 {
+                ਜੇ dx_write_run(ਟੁਕੜਾ(s, run_start,
+                    run_end - run_start)) != 0 {
+                    ਵਾਪਸ 3;
+                }
+                run_start = -1;
+            }
+            ਜੇ fmt_cap_kind[part] == 0 {
+                run_start = fmt_cap_start[part];
+                run_end = run_start + fmt_cap_len[part];
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ dx_write_run(dx_part_text(s, part)) != 0 {
+                    ਵਾਪਸ 3;
+                }
+            }
+        }
+        part = part + 1;
+    }
+    ਜੇ run_start >= 0 {
+        ਜੇ dx_write_run(ਟੁਕੜਾ(s, run_start, run_end - run_start)) != 0 {
+            ਵਾਪਸ 3;
+        }
+    }
+    ਰੱਖ formatted = ਫਾਈਲਪੜ੍ਹੋ(".nirmal-dx.tmp");
+    ਜੇ ਲੰਬਾਈ(formatted) != fmt_offset[0] {
+        ਲਿਖੋ("fmt: scratch verification failed; file untouched: ");
+        ਲਿਖੋ(path);
+        ਲਿਖੋ("\n");
+        ਵਾਪਸ 3;
+    }
+    ਜੇ ਫਾਈਲਲਿਖੋ(path, formatted) != ਲੰਬਾਈ(formatted) {
+        ਲਿਖੋ("fmt: ਲਿਖਣ ਵਿੱਚ ਗ਼ਲਤੀ: ");
+        ਲਿਖੋ(path);
+        ਲਿਖੋ("\n");
+        ਵਾਪਸ 3;
+    }
+    ਵਾਪਸ 0;
+}
+
+// Build original/formatted line tables. Returns packed
+// counts via dx_diff_counts, or -1 over the line cap.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_diff_counts: [ਪੂਰਨ੩੨; 2];
+
+ਕੰਮ dx_diff_tables(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ lines = 0;
+    ਬਦਲ start = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਜੇ ਬਾਈਟ(s, i) == 10 {
+            ਜੇ lines >= 4096 { ਵਾਪਸ -1; }
+            dx_oline_start[lines] = start;
+            dx_oline_len[lines] = i - start;
+            lines = lines + 1;
+            start = i + 1;
+        }
+        i = i + 1;
+    }
+    ਜੇ start < ਲੰਬਾਈ(s) {
+        ਜੇ lines >= 4096 { ਵਾਪਸ -1; }
+        dx_oline_start[lines] = start;
+        dx_oline_len[lines] = ਲੰਬਾਈ(s) - start;
+        lines = lines + 1;
+    }
+    dx_diff_counts[0] = lines;
+    ਬਦਲ flines = 0;
+    ਬਦਲ part = 0;
+    ਬਦਲ cur_len = 0;
+    ਬਦਲ cur_part = 0;
+    ਜਦਤੱਕ part < fmt_cap_count[0] {
+        ਜੇ fmt_cap_kind[part] == 3 {
+            ਜੇ flines >= 4096 { ਵਾਪਸ -1; }
+            dx_fline_part[flines] = cur_part;
+            dx_fline_len[flines] = cur_len;
+            flines = flines + 1;
+            cur_part = part + 1;
+            cur_len = 0;
+        } ਨਹੀਂਤਾਂ {
+            cur_len = cur_len + dx_part_len(part);
+        }
+        part = part + 1;
+    }
+    ਜੇ cur_len > 0 {
+        ਜੇ flines >= 4096 { ਵਾਪਸ -1; }
+        dx_fline_part[flines] = cur_part;
+        dx_fline_len[flines] = cur_len;
+        flines = flines + 1;
+    }
+    dx_diff_counts[1] = flines;
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ dx_fline_eq(s: ਲਿਖਤ, fline: ਪੂਰਨ੩੨, oline: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ dx_fline_len[fline] != dx_oline_len[oline] { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ at = 0;
+    ਬਦਲ part = dx_fline_part[fline];
+    ਜਦਤੱਕ part < fmt_cap_count[0] && fmt_cap_kind[part] != 3 {
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < dx_part_len(part) {
+            ਜੇ dx_part_byte(s, part, j) !=
+                ਬਾਈਟ(s, dx_oline_start[oline] + at) {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            at = at + 1;
+            j = j + 1;
+        }
+        part = part + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ dx_print_fline(s: ਲਿਖਤ, fline: ਪੂਰਨ੩੨) {
+    ਬਦਲ part = dx_fline_part[fline];
+    ਜਦਤੱਕ part < fmt_cap_count[0] && fmt_cap_kind[part] != 3 {
+        ਲਿਖੋ(dx_part_text(s, part));
+        part = part + 1;
+    }
+    ਲਿਖੋ("\n");
+}
+
+// Unified diff with common prefix/suffix trimmed and three
+// context lines. The middle block is shown as deletions
+// plus insertions (a valid patch, not a minimal LCS diff).
+ਕੰਮ dx_fmt_diff(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(path);
+    ਜੇ dx_fmt_capture(s) != 0 {
+        ਲਿਖੋ("fmt: ਫਾਈਲ ਪੜ੍ਹੀ ਨਹੀਂ ਗਈ, ਖਾਲੀ ਹੈ, ਜਾਂ capture ਸੀਮਾ ਪਾਰ: ");
+        ਲਿਖੋ(path);
+        ਲਿਖੋ("\n");
+        ਵਾਪਸ 3;
+    }
+    ਜੇ dx_fmt_unchanged(s) { ਵਾਪਸ 0; }
+    ਜੇ dx_diff_tables(s) != 0 {
+        ਲਿਖੋ("fmt: diff ਲਾਈਨ ਸੀਮਾ (4096) ਪਾਰ: ");
+        ਲਿਖੋ(path);
+        ਲਿਖੋ("\n");
+        ਵਾਪਸ 3;
+    }
+    ਰੱਖ olines = dx_diff_counts[0];
+    ਰੱਖ flines = dx_diff_counts[1];
+    ਬਦਲ pre = 0;
+    ਜਦਤੱਕ pre < olines && pre < flines && dx_fline_eq(s, pre, pre) {
+        pre = pre + 1;
+    }
+    ਬਦਲ suf = 0;
+    ਜਦਤੱਕ suf < olines - pre && suf < flines - pre &&
+        dx_fline_eq(s, flines - 1 - suf, olines - 1 - suf) {
+        suf = suf + 1;
+    }
+    ਬਦਲ ctx = pre;
+    ਜੇ ctx > 3 { ctx = 3; }
+    ਬਦਲ ctx_after = suf;
+    ਜੇ ctx_after > 3 { ctx_after = 3; }
+    ਲਿਖੋ("--- ");
+    ਲਿਖੋ(path);
+    ਲਿਖੋ("\n+++ ");
+    ਲਿਖੋ(path);
+    ਲਿਖੋ(" (formatted)\n@@ -");
+    dx_print_int(pre - ctx + 1);
+    ਲਿਖੋ(",");
+    dx_print_int(ctx + (olines - pre - suf) + ctx_after);
+    ਲਿਖੋ(" +");
+    dx_print_int(pre - ctx + 1);
+    ਲਿਖੋ(",");
+    dx_print_int(ctx + (flines - pre - suf) + ctx_after);
+    ਲਿਖੋ(" @@\n");
+    ਬਦਲ i = pre - ctx;
+    ਜਦਤੱਕ i < pre {
+        ਲਿਖੋ(" ");
+        ਲਿਖੋ(ਟੁਕੜਾ(s, dx_oline_start[i], dx_oline_len[i]));
+        ਲਿਖੋ("\n");
+        i = i + 1;
+    }
+    i = pre;
+    ਜਦਤੱਕ i < olines - suf {
+        ਲਿਖੋ("-");
+        ਲਿਖੋ(ਟੁਕੜਾ(s, dx_oline_start[i], dx_oline_len[i]));
+        ਲਿਖੋ("\n");
+        i = i + 1;
+    }
+    i = pre;
+    ਜਦਤੱਕ i < flines - suf {
+        ਲਿਖੋ("+");
+        dx_print_fline(s, i);
+        i = i + 1;
+    }
+    i = olines - suf;
+    ਜਦਤੱਕ i < olines - suf + ctx_after {
+        ਲਿਖੋ(" ");
+        ਲਿਖੋ(ਟੁਕੜਾ(s, dx_oline_start[i], dx_oline_len[i]));
+        ਲਿਖੋ("\n");
+        i = i + 1;
+    }
+    ਵਾਪਸ 1;
+}
+
+ਕੰਮ dx_fmt_command() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ argc = ਦਲੀਲਗਿਣਤੀ();
+    ਜੇ argc < 3 { ਵਾਪਸ 2; }
+    ਰੱਖ mode = ਦਲੀਲ(2);
+    ਜੇ mode == "--diff" {
+        ਜੇ argc != 4 { ਵਾਪਸ 2; }
+        ਵਾਪਸ dx_fmt_diff(ਦਲੀਲ(3));
+    }
+    ਜੇ mode == "--write" {
+        ਜੇ argc != 4 { ਵਾਪਸ 2; }
+        ਵਾਪਸ dx_fmt_write(ਦਲੀਲ(3));
+    }
+    ਜੇ mode == "--check" {
+        ਬਦਲ result = 0;
+        ਬਦਲ arg = 3;
+        ਜੇ arg >= argc { ਵਾਪਸ 2; }
+        ਜਦਤੱਕ arg < argc {
+            ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(ਦਲੀਲ(arg));
+            ਜੇ dx_fmt_capture(s) != 0 { ਵਾਪਸ 3; }
+            ਜੇ !dx_fmt_unchanged(s) {
+                result = 1;
+                ਜੇ argc > 4 {
+                    ਲਿਖੋ(ਦਲੀਲ(arg));
+                    ਲਿਖੋ("\n");
+                }
+            }
+            arg = arg + 1;
+        }
+        ਵਾਪਸ result;
+    }
+    ਜੇ argc != 3 { ਵਾਪਸ 2; }
+    ਰੱਖ s = ਫਾਈਲਪੜ੍ਹੋ(mode);
+    ਜੇ ਲੰਬਾਈ(s) == 0 { ਵਾਪਸ 3; }
+    fmt_check[0] = 0;
+    ਵਾਪਸ fmt_render_input(s);
+}
+
+// ---- LSP (stdio, Content-Length framing) ----
+// Bounded slice: one open document, full sync, diagnostics
+// from the linter, document symbols, hover, definition and
+// completion for top-level declarations. Hosted input
+// limits apply (line <= 4096 bytes, total <= 65536 bytes);
+// a client that closes stdin without exit ends the process
+// with the hosted runtime status 65.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_stream: [ਪੂਰਨ੩੨; 32768];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_stream_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_stream_pos: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_frame: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_frame_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_uri: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_uri_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_method: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_method_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_out: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_out_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_id_kind: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_id_num: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_id_start: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_id_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_shutdown: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ dx_out_byte(b: ਪੂਰਨ੩੨) {
+    ਜੇ dx_out_len[0] < 65536 {
+        dx_out[dx_out_len[0]] = b;
+        dx_out_len[0] = dx_out_len[0] + 1;
+    }
+}
+
+ਕੰਮ dx_out_lit(s: ਲਿਖਤ) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        dx_out_byte(ਬਾਈਟ(s, i));
+        i = i + 1;
+    }
+}
+
+ਕੰਮ dx_out_int(n: ਪੂਰਨ੩੨) {
+    ਜੇ n < 0 {
+        dx_out_byte(45);
+        dx_out_int(0 - n);
+        ਵਾਪਸ;
+    }
+    ਜੇ n >= 10 { dx_out_int(n / 10); }
+    dx_out_byte(48 + n % 10);
+}
+
+ਕੰਮ dx_out_hex4(v: ਪੂਰਨ੩੨) {
+    ਰੱਖ digits = "0123456789abcdef";
+    ਬਦਲ shift = 12;
+    ਜਦਤੱਕ shift >= 0 {
+        dx_out_byte(ਬਾਈਟ(digits, (v >> shift) & 15));
+        shift = shift - 4;
+    }
+}
+
+// Append a Unicode code point as a JSON string escape.
+ਕੰਮ dx_out_codepoint(cp: ਪੂਰਨ੩੨) {
+    ਜੇ cp < 32 || cp == 34 || cp == 92 {
+        ਜੇ cp == 10 { dx_out_lit("\\n"); ਵਾਪਸ; }
+        ਜੇ cp == 13 { dx_out_lit("\\r"); ਵਾਪਸ; }
+        ਜੇ cp == 9 { dx_out_lit("\\t"); ਵਾਪਸ; }
+        ਜੇ cp == 34 { dx_out_lit("\\\""); ਵਾਪਸ; }
+        ਜੇ cp == 92 { dx_out_lit("\\\\"); ਵਾਪਸ; }
+        dx_out_lit("\\u");
+        dx_out_hex4(cp);
+        ਵਾਪਸ;
+    }
+    ਜੇ cp < 128 {
+        dx_out_byte(cp);
+        ਵਾਪਸ;
+    }
+    ਜੇ cp > 65535 {
+        ਰੱਖ rest = cp - 65536;
+        dx_out_lit("\\u");
+        dx_out_hex4(55296 + rest / 1024);
+        dx_out_lit("\\u");
+        dx_out_hex4(56320 + rest % 1024);
+        ਵਾਪਸ;
+    }
+    dx_out_lit("\\u");
+    dx_out_hex4(cp);
+}
+
+// Decode one UTF-8 code point from a byte source selected
+// by src (0 = dx_doc, 1 = dx_frame, 2 = literal text).
+// Returns the code point; dx_cp_len holds its byte length,
+// or 0 for an invalid sequence.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_cp_len: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ dx_src_byte(src: ਪੂਰਨ੩੨, text: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ src == 0 {
+        ਜੇ i < 0 || i >= dx_doc_len[0] { ਵਾਪਸ -1; }
+        ਵਾਪਸ dx_doc[i];
+    }
+    ਜੇ src == 1 {
+        ਜੇ i < 0 || i >= dx_frame_len[0] { ਵਾਪਸ -1; }
+        ਵਾਪਸ dx_frame[i];
+    }
+    ਵਾਪਸ ਬਾਈਟ(text, i);
+}
+
+ਕੰਮ dx_decode(src: ਪੂਰਨ੩੨, text: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ b = dx_src_byte(src, text, i);
+    dx_cp_len[0] = 0;
+    ਜੇ b < 0 { ਵਾਪਸ -1; }
+    ਜੇ b < 128 {
+        dx_cp_len[0] = 1;
+        ਵਾਪਸ b;
+    }
+    ਬਦਲ need = 0;
+    ਬਦਲ cp = 0;
+    ਜੇ b >= 194 && b <= 223 {
+        need = 1;
+        cp = b & 31;
+    } ਨਹੀਂਤਾਂ ਜੇ b >= 224 && b <= 239 {
+        need = 2;
+        cp = b & 15;
+    } ਨਹੀਂਤਾਂ ਜੇ b >= 240 && b <= 244 {
+        need = 3;
+        cp = b & 7;
+    } ਨਹੀਂਤਾਂ {
+        ਵਾਪਸ -1;
+    }
+    ਬਦਲ j = 1;
+    ਜਦਤੱਕ j <= need {
+        ਰੱਖ c = dx_src_byte(src, text, i + j);
+        ਜੇ c < 128 || c > 191 { ਵਾਪਸ -1; }
+        cp = cp * 64 + (c & 63);
+        j = j + 1;
+    }
+    dx_cp_len[0] = need + 1;
+    ਵਾਪਸ cp;
+}
+
+ਕੰਮ dx_out_json_range(src: ਪੂਰਨ੩੨, text: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਰੱਖ cp = dx_decode(src, text, start + i);
+        ਜੇ cp < 0 || dx_cp_len[0] == 0 {
+            dx_out_codepoint(65533);
+            i = i + 1;
+        } ਨਹੀਂਤਾਂ {
+            dx_out_codepoint(cp);
+            i = i + dx_cp_len[0];
+        }
+    }
+}
+
+ਕੰਮ dx_out_json_lit(s: ਲਿਖਤ) {
+    dx_out_json_range(2, s, 0, ਲੰਬਾਈ(s));
+}
+
+ਕੰਮ dx_send() {
+    ਲਿਖੋ("Content-Length: ");
+    dx_print_int(dx_out_len[0]);
+    ਲਿਖੋ("\r\n\r\n");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < dx_out_len[0] {
+        dx_print_ascii(dx_out[i]);
+        i = i + 1;
+    }
+    dx_out_len[0] = 0;
+}
+
+ਕੰਮ dx_send_id() {
+    ਜੇ dx_id_kind[0] == 1 {
+        dx_out_int(dx_id_num[0]);
+    } ਨਹੀਂਤਾਂ ਜੇ dx_id_kind[0] == 2 {
+        dx_out_byte(34);
+        dx_out_json_range(1, "", dx_id_start[0], dx_id_len[0]);
+        dx_out_byte(34);
+    } ਨਹੀਂਤਾਂ {
+        dx_out_lit("null");
+    }
+}
+
+ਕੰਮ dx_reply_open() {
+    dx_out_len[0] = 0;
+    dx_out_lit("{\"jsonrpc\":\"2.0\",\"id\":");
+    dx_send_id();
+    dx_out_lit(",\"result\":");
+}
+
+ਕੰਮ dx_reply_close() {
+    dx_out_lit("}");
+    dx_send();
+}
+
+// ---- frame reader ----
+ਕੰਮ dx_stream_compact() {
+    ਜੇ dx_stream_pos[0] > 0 {
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ dx_stream_pos[0] + i < dx_stream_len[0] {
+            dx_stream[i] = dx_stream[dx_stream_pos[0] + i];
+            i = i + 1;
+        }
+        dx_stream_len[0] = i;
+        dx_stream_pos[0] = 0;
+    }
+}
+
+ਕੰਮ dx_stream_fill() -> ਪੂਰਨ੩੨ {
+    dx_stream_compact();
+    ਰੱਖ line = ਪੜ੍ਹੋ();
+    ਜੇ dx_stream_len[0] + ਲੰਬਾਈ(line) + 1 > 32768 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(line) {
+        dx_stream[dx_stream_len[0]] = ਬਾਈਟ(line, i);
+        dx_stream_len[0] = dx_stream_len[0] + 1;
+        i = i + 1;
+    }
+    dx_stream[dx_stream_len[0]] = 10;
+    dx_stream_len[0] = dx_stream_len[0] + 1;
+    ਵਾਪਸ 0;
+}
+
+// Read one frame body into dx_frame. Returns its length or
+// -1 on a malformed/oversize frame.
+ਕੰਮ dx_read_frame() -> ਪੂਰਨ੩੨ {
+    dx_stream_compact();
+    ਬਦਲ header_end = -1;
+    ਬਦਲ body_len = -1;
+    ਜਦਤੱਕ header_end < 0 {
+        ਬਦਲ i = dx_stream_pos[0];
+        ਜਦਤੱਕ i + 1 < dx_stream_len[0] && header_end < 0 {
+            ਜੇ dx_stream[i] == 10 && dx_stream[i + 1] == 10 {
+                header_end = i + 2;
+            }
+            i = i + 1;
+        }
+        ਜੇ header_end < 0 {
+            ਜੇ dx_stream_fill() != 0 { ਵਾਪਸ -1; }
+        }
+    }
+    // Parse Content-Length in the header block.
+    ਰੱਖ key = "Content-Length:";
+    ਬਦਲ i = dx_stream_pos[0];
+    ਜਦਤੱਕ i + ਲੰਬਾਈ(key) <= header_end && body_len < 0 {
+        ਬਦਲ match = 1;
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < ਲੰਬਾਈ(key) {
+            ਜੇ dx_stream[i + j] != ਬਾਈਟ(key, j) { match = 0; }
+            j = j + 1;
+        }
+        ਜੇ match == 1 {
+            ਬਦਲ at = i + ਲੰਬਾਈ(key);
+            ਜਦਤੱਕ at < header_end && dx_stream[at] == 32 { at = at + 1; }
+            ਬਦਲ value = 0;
+            ਬਦਲ digits = 0;
+            ਜਦਤੱਕ at < header_end && dx_stream[at] >= 48 &&
+                dx_stream[at] <= 57 {
+                value = value * 10 + dx_stream[at] - 48;
+                digits = digits + 1;
+                at = at + 1;
+            }
+            ਜੇ digits > 0 { body_len = value; }
+        }
+        i = i + 1;
+    }
+    ਜੇ body_len < 0 || body_len > 16384 { ਵਾਪਸ -1; }
+    ਜਦਤੱਕ dx_stream_len[0] - header_end < body_len {
+        // stream_pos is 0 here, so compaction is a no-op
+        // and header_end stays valid.
+        ਜੇ dx_stream_fill() != 0 { ਵਾਪਸ -1; }
+    }
+    ਬਦਲ k = 0;
+    ਜਦਤੱਕ k < body_len {
+        dx_frame[k] = dx_stream[header_end + k];
+        k = k + 1;
+    }
+    dx_frame_len[0] = body_len;
+    dx_stream_pos[0] = header_end + body_len;
+    ਵਾਪਸ body_len;
+}
+
+// ---- JSON reading over dx_frame ----
+ਕੰਮ dx_frame_eq(at: ਪੂਰਨ੩੨, lit: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ at < 0 || at + ਲੰਬਾਈ(lit) > dx_frame_len[0] { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(lit) {
+        ਜੇ dx_frame[at + i] != ਬਾਈਟ(lit, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Find "key" at or after `from`; return index just past
+// the following ':' and whitespace, or -1.
+ਕੰਮ dx_json_value(from: ਪੂਰਨ੩੨, key: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = from;
+    ਜਦਤੱਕ i < dx_frame_len[0] {
+        ਜੇ dx_frame[i] == 34 && dx_frame_eq(i + 1, key) &&
+            dx_frame[i + 1 + ਲੰਬਾਈ(key)] == 34 {
+            ਬਦਲ at = i + 2 + ਲੰਬਾਈ(key);
+            ਜਦਤੱਕ at < dx_frame_len[0] &&
+                (dx_frame[at] == 32 || dx_frame[at] == 9 ||
+                 dx_frame[at] == 10 || dx_frame[at] == 13) {
+                at = at + 1;
+            }
+            ਜੇ at < dx_frame_len[0] && dx_frame[at] == 58 {
+                at = at + 1;
+                ਜਦਤੱਕ at < dx_frame_len[0] &&
+                    (dx_frame[at] == 32 || dx_frame[at] == 9 ||
+                     dx_frame[at] == 10 || dx_frame[at] == 13) {
+                    at = at + 1;
+                }
+                ਵਾਪਸ at;
+            }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ dx_hex_val(b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ b >= 48 && b <= 57 { ਵਾਪਸ b - 48; }
+    ਜੇ b >= 97 && b <= 102 { ਵਾਪਸ b - 87; }
+    ਜੇ b >= 65 && b <= 70 { ਵਾਪਸ b - 55; }
+    ਵਾਪਸ -1;
+}
+
+// Parse a JSON string at `at` (opening quote), unescaping
+// into dest (0 = dx_doc, 1 = dx_uri, 2 = dx_method) as
+// UTF-8. Returns the byte length, or -1 on error/overflow.
+ਕੰਮ dx_json_string(at: ਪੂਰਨ੩੨, dest: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 0 || at >= dx_frame_len[0] || dx_frame[at] != 34 {
+        ਵਾਪਸ -1;
+    }
+    ਬਦਲ cap = 32768;
+    ਜੇ dest == 1 { cap = 2048; }
+    ਜੇ dest == 2 { cap = 128; }
+    ਬਦਲ out = 0;
+    ਬਦਲ i = at + 1;
+    ਜਦਤੱਕ i < dx_frame_len[0] {
+        ਰੱਖ b = dx_frame[i];
+        ਜੇ b == 34 {
+            ਜੇ dest == 0 { dx_doc_len[0] = out; }
+            ਜੇ dest == 1 { dx_uri_len[0] = out; }
+            ਜੇ dest == 2 { dx_method_len[0] = out; }
+            ਵਾਪਸ out;
+        }
+        ਬਦਲ cp = -1;
+        ਜੇ b == 92 {
+            ਰੱਖ e = dx_frame[i + 1];
+            ਜੇ e == 110 { cp = 10; }
+            ਜੇ e == 114 { cp = 13; }
+            ਜੇ e == 116 { cp = 9; }
+            ਜੇ e == 98 { cp = 8; }
+            ਜੇ e == 102 { cp = 12; }
+            ਜੇ e == 34 || e == 92 || e == 47 { cp = e; }
+            ਜੇ e == 117 {
+                ਬਦਲ v = 0;
+                ਬਦਲ j = 0;
+                ਜਦਤੱਕ j < 4 {
+                    ਰੱਖ h = dx_hex_val(dx_frame[i + 2 + j]);
+                    ਜੇ h < 0 { ਵਾਪਸ -1; }
+                    v = v * 16 + h;
+                    j = j + 1;
+                }
+                i = i + 4;
+                cp = v;
+                // Surrogate pair?
+                ਜੇ v >= 55296 && v <= 56319 &&
+                    dx_frame[i + 2] == 92 && dx_frame[i + 3] == 117 {
+                    ਬਦਲ v2 = 0;
+                    ਬਦਲ ok = 1;
+                    j = 0;
+                    ਜਦਤੱਕ j < 4 {
+                        ਰੱਖ h = dx_hex_val(dx_frame[i + 4 + j]);
+                        ਜੇ h < 0 { ok = 0; }
+                        ਜੇ ok == 1 { v2 = v2 * 16 + h; }
+                        j = j + 1;
+                    }
+                    ਜੇ ok == 1 && v2 >= 56320 && v2 <= 57343 {
+                        cp = 65536 + (v - 55296) * 1024 + v2 - 56320;
+                        i = i + 6;
+                    }
+                }
+            }
+            ਜੇ cp < 0 { ਵਾਪਸ -1; }
+            i = i + 2;
+        } ਨਹੀਂਤਾਂ {
+            cp = dx_decode(1, "", i);
+            ਜੇ cp < 0 || dx_cp_len[0] == 0 { ਵਾਪਸ -1; }
+            i = i + dx_cp_len[0];
+        }
+        // Encode cp as UTF-8 into dest.
+        ਬਦਲ need = 1;
+        ਜੇ cp >= 128 && cp < 2048 { need = 2; }
+        ਜੇ cp >= 2048 && cp < 65536 { need = 3; }
+        ਜੇ cp >= 65536 { need = 4; }
+        ਜੇ out + need > cap { ਵਾਪਸ -1; }
+        ਬਦਲ k = need - 1;
+        ਬਦਲ rest = cp;
+        ਜਦਤੱਕ k >= 1 {
+            ਬਦਲ byte = 128 + rest % 64;
+            rest = rest / 64;
+            ਜੇ dest == 0 { dx_doc[out + k] = byte; }
+            ਜੇ dest == 1 { dx_uri[out + k] = byte; }
+            ਜੇ dest == 2 { dx_method[out + k] = byte; }
+            k = k - 1;
+        }
+        ਬਦਲ first = rest;
+        ਜੇ need == 2 { first = 192 + rest; }
+        ਜੇ need == 3 { first = 224 + rest; }
+        ਜੇ need == 4 { first = 240 + rest; }
+        ਜੇ dest == 0 { dx_doc[out] = first; }
+        ਜੇ dest == 1 { dx_uri[out] = first; }
+        ਜੇ dest == 2 { dx_method[out] = first; }
+        out = out + need;
+    }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ dx_method_is(lit: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ dx_method_len[0] != ਲੰਬਾਈ(lit) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < dx_method_len[0] {
+        ਜੇ dx_method[i] != ਬਾਈਟ(lit, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ dx_json_int(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 0 || at >= dx_frame_len[0] { ਵਾਪਸ -1; }
+    ਬਦਲ sign = 1;
+    ਬਦਲ i = at;
+    ਜੇ dx_frame[i] == 45 {
+        sign = -1;
+        i = i + 1;
+    }
+    ਬਦਲ value = 0;
+    ਬਦਲ digits = 0;
+    ਜਦਤੱਕ i < dx_frame_len[0] && dx_frame[i] >= 48 &&
+        dx_frame[i] <= 57 {
+        value = value * 10 + dx_frame[i] - 48;
+        digits = digits + 1;
+        i = i + 1;
+    }
+    ਜੇ digits == 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ sign * value;
+}
+
+// Code-point column of a byte offset within its line.
+ਕੰਮ dx_cp_column(byte_at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ start = byte_at;
+    ਜਦਤੱਕ start > 0 && dx_doc[start - 1] != 10 { start = start - 1; }
+    ਬਦਲ col = 0;
+    ਬਦਲ i = start;
+    ਜਦਤੱਕ i < byte_at {
+        ਰੱਖ cp = dx_decode(0, "", i);
+        ਜੇ cp < 0 || dx_cp_len[0] == 0 {
+            i = i + 1;
+        } ਨਹੀਂਤਾਂ {
+            // UTF-16 units: astral code points count twice.
+            col = col + 1;
+            ਜੇ cp > 65535 { col = col + 1; }
+            i = i + dx_cp_len[0];
+        }
+    }
+    ਵਾਪਸ col;
+}
+
+ਕੰਮ dx_publish_diagnostics() {
+    dx_out_len[0] = 0;
+    dx_out_lit("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"");
+    // Emit URI from its buffer with JSON escaping.
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < dx_uri_len[0] {
+        ਬਦਲ b = dx_uri[at];
+        ਜੇ b < 128 {
+            dx_out_codepoint(b);
+            at = at + 1;
+        } ਨਹੀਂਤਾਂ {
+            // Decode manually from dx_uri bytes.
+            ਬਦਲ need = 1;
+            ਬਦਲ cp = b & 31;
+            ਜੇ b >= 224 && b <= 239 { need = 2; cp = b & 15; }
+            ਜੇ b >= 240 { need = 3; cp = b & 7; }
+            ਬਦਲ j = 1;
+            ਜਦਤੱਕ j <= need && at + j < dx_uri_len[0] {
+                cp = cp * 64 + (dx_uri[at + j] & 63);
+                j = j + 1;
+            }
+            dx_out_codepoint(cp);
+            at = at + need + 1;
+        }
+    }
+    dx_out_lit("\",\"diagnostics\":[");
+    dx_mode[0] = 1;
+    ਬਦਲ ok = dx_tokenize("");
+    ਜੇ ok >= 0 { dx_lint_collect("", 0); }
+    ਜੇ ok < 0 { dx_warn_count[0] = 0; }
+    ਬਦਲ w = 0;
+    ਜਦਤੱਕ w < dx_warn_count[0] {
+        ਜੇ w > 0 { dx_out_byte(44); }
+        ਰੱਖ tok = dx_warn_tok[w];
+        ਰੱਖ line = dx_tok_line[tok];
+        ਰੱਖ col = dx_cp_column(dx_tok_start[tok]);
+        dx_out_lit("{\"range\":{\"start\":{\"line\":");
+        dx_out_int(line);
+        dx_out_lit(",\"character\":");
+        dx_out_int(col);
+        dx_out_lit("},\"end\":{\"line\":");
+        dx_out_int(line);
+        dx_out_lit(",\"character\":");
+        dx_out_int(dx_cp_column(dx_tok_start[tok] + dx_tok_len[tok]));
+        dx_out_lit("}},\"severity\":2,\"code\":\"W00");
+        dx_out_int(dx_warn_code[w]);
+        dx_out_lit("\",\"source\":\"nirmal-dx\",\"message\":\"");
+        dx_out_json_lit(dx_warn_message(dx_warn_code[w]));
+        dx_out_lit(": ");
+        dx_out_json_range(0, "", dx_tok_start[tok], dx_tok_len[tok]);
+        dx_out_lit("\"}");
+        w = w + 1;
+    }
+    dx_out_lit("]}}");
+    dx_send();
+}
+
+// Top-level declarations in the open document. Fills
+// dx_decl_* with name token, kind (12 function, 23 struct,
+// 10 enum) and declaration keyword token. Returns count.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_decl_tok: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_decl_kind: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_decl_kw: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_decl_count: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ dx_collect_decls() -> ਪੂਰਨ੩੨ {
+    dx_mode[0] = 1;
+    dx_decl_count[0] = 0;
+    ਜੇ dx_tokenize("") < 0 { ਵਾਪਸ 0; }
+    ਬਦਲ depth = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < dx_tok_count[0] {
+        ਜੇ dx_tok_eq("", i, "{") { depth = depth + 1; }
+        ਜੇ dx_tok_eq("", i, "}") { depth = depth - 1; }
+        ਜੇ depth == 0 && i + 1 < dx_tok_count[0] &&
+            dx_tok_kind[i + 1] == 1 && !dx_is_keyword("", i + 1) {
+            ਬਦਲ kind = 0;
+            ਜੇ dx_tok_eq("", i, "ਕੰਮ") { kind = 12; }
+            ਜੇ dx_tok_eq("", i, "ਬਣਤਰ") || dx_tok_eq("", i, "ਢਾਂਚਾ") ||
+                dx_tok_eq("", i, "ਸੀਬਣਤਰ") || dx_tok_eq("", i, "ਸੀਢਾਂਚਾ") {
+                kind = 23;
+            }
+            ਜੇ dx_tok_eq("", i, "ਚੋਣ") || dx_tok_eq("", i, "ਚੁਣਾਅ") {
+                kind = 10;
+            }
+            ਜੇ kind != 0 && dx_decl_count[0] < 1024 {
+                dx_decl_tok[dx_decl_count[0]] = i + 1;
+                dx_decl_kind[dx_decl_count[0]] = kind;
+                dx_decl_kw[dx_decl_count[0]] = i;
+                dx_decl_count[0] = dx_decl_count[0] + 1;
+            }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ dx_decl_count[0];
+}
+
+ਕੰਮ dx_out_uri() {
+    ਬਦਲ at = 0;
+    ਜਦਤੱਕ at < dx_uri_len[0] {
+        ਬਦਲ b = dx_uri[at];
+        ਜੇ b < 128 {
+            dx_out_codepoint(b);
+            at = at + 1;
+        } ਨਹੀਂਤਾਂ {
+            ਬਦਲ need = 1;
+            ਬਦਲ cp = b & 31;
+            ਜੇ b >= 224 && b <= 239 { need = 2; cp = b & 15; }
+            ਜੇ b >= 240 { need = 3; cp = b & 7; }
+            ਬਦਲ j = 1;
+            ਜਦਤੱਕ j <= need && at + j < dx_uri_len[0] {
+                cp = cp * 64 + (dx_uri[at + j] & 63);
+                j = j + 1;
+            }
+            dx_out_codepoint(cp);
+            at = at + need + 1;
+        }
+    }
+}
+
+ਕੰਮ dx_out_range(line: ਪੂਰਨ੩੨, col: ਪੂਰਨ੩੨, end_col: ਪੂਰਨ੩੨) {
+    dx_out_lit("{\"start\":{\"line\":");
+    dx_out_int(line);
+    dx_out_lit(",\"character\":");
+    dx_out_int(col);
+    dx_out_lit("},\"end\":{\"line\":");
+    dx_out_int(line);
+    dx_out_lit(",\"character\":");
+    dx_out_int(end_col);
+    dx_out_lit("}}");
+}
+
+// Byte offset of an LSP position (line, UTF-16 character)
+// in the document, or -1 when out of range.
+ਕੰਮ dx_position_offset(line: ਪੂਰਨ੩੨, character: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ at = 0;
+    ਬਦਲ cur = 0;
+    ਜਦਤੱਕ cur < line {
+        ਜਦਤੱਕ at < dx_doc_len[0] && dx_doc[at] != 10 { at = at + 1; }
+        ਜੇ at >= dx_doc_len[0] { ਵਾਪਸ -1; }
+        at = at + 1;
+        cur = cur + 1;
+    }
+    ਬਦਲ units = 0;
+    ਜਦਤੱਕ units < character && at < dx_doc_len[0] && dx_doc[at] != 10 {
+        ਰੱਖ cp = dx_decode(0, "", at);
+        ਜੇ cp < 0 || dx_cp_len[0] == 0 { ਵਾਪਸ -1; }
+        units = units + 1;
+        ਜੇ cp > 65535 { units = units + 1; }
+        at = at + dx_cp_len[0];
+    }
+    ਜੇ units != character { ਵਾਪਸ -1; }
+    ਵਾਪਸ at;
+}
+
+// Declaration index for the word at the request position,
+// or -1. Also fills dx_word_tok with the word token.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_word_tok: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ dx_decl_at_position() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ pos = dx_json_value(0, "position");
+    ਜੇ pos < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ line = dx_json_int(dx_json_value(pos, "line"));
+    ਰੱਖ character = dx_json_int(dx_json_value(pos, "character"));
+    ਜੇ line < 0 || character < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ offset = dx_position_offset(line, character);
+    ਜੇ offset < 0 { ਵਾਪਸ -1; }
+    ਰੱਖ decls = dx_collect_decls();
+    dx_word_tok[0] = -1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < dx_tok_count[0] {
+        ਜੇ dx_tok_kind[i] == 1 && offset >= dx_tok_start[i] &&
+            offset <= dx_tok_start[i] + dx_tok_len[i] {
+            dx_word_tok[0] = i;
+        }
+        i = i + 1;
+    }
+    ਜੇ dx_word_tok[0] < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ d = 0;
+    ਜਦਤੱਕ d < decls {
+        ਜੇ dx_tok_same("", dx_decl_tok[d], dx_word_tok[0]) { ਵਾਪਸ d; }
+        d = d + 1;
+    }
+    ਵਾਪਸ -1;
+}
+
+ਕੰਮ dx_lsp_symbols() {
+    ਰੱਖ decls = dx_collect_decls();
+    dx_reply_open();
+    dx_out_byte(91);
+    ਬਦਲ d = 0;
+    ਜਦਤੱਕ d < decls {
+        ਜੇ d > 0 { dx_out_byte(44); }
+        ਰੱਖ tok = dx_decl_tok[d];
+        dx_out_lit("{\"name\":\"");
+        dx_out_json_range(0, "", dx_tok_start[tok], dx_tok_len[tok]);
+        dx_out_lit("\",\"kind\":");
+        dx_out_int(dx_decl_kind[d]);
+        dx_out_lit(",\"location\":{\"uri\":\"");
+        dx_out_uri();
+        dx_out_lit("\",\"range\":");
+        dx_out_range(dx_tok_line[tok], dx_cp_column(dx_tok_start[tok]),
+            dx_cp_column(dx_tok_start[tok] + dx_tok_len[tok]));
+        dx_out_lit("}}");
+        d = d + 1;
+    }
+    dx_out_byte(93);
+    dx_reply_close();
+}
+
+ਕੰਮ dx_lsp_hover() {
+    ਰੱਖ d = dx_decl_at_position();
+    dx_reply_open();
+    ਜੇ d < 0 {
+        dx_out_lit("null");
+        dx_reply_close();
+        ਵਾਪਸ;
+    }
+    // Signature: the declaration keyword's whole line, trimmed.
+    ਰੱਖ kw = dx_decl_kw[d];
+    ਬਦਲ start = dx_tok_start[kw];
+    ਜਦਤੱਕ start > 0 && dx_doc[start - 1] != 10 { start = start - 1; }
+    ਬਦਲ end = dx_tok_start[kw];
+    ਜਦਤੱਕ end < dx_doc_len[0] && dx_doc[end] != 10 { end = end + 1; }
+    ਜਦਤੱਕ start < end && (dx_doc[start] == 32 || dx_doc[start] == 9) {
+        start = start + 1;
+    }
+    ਜਦਤੱਕ end > start && (dx_doc[end - 1] == 32 || dx_doc[end - 1] == 13) {
+        end = end - 1;
+    }
+    dx_out_lit("{\"contents\":{\"kind\":\"markdown\",\"value\":\"```nirmal\\n");
+    dx_out_json_range(0, "", start, end - start);
+    dx_out_lit("\\n```\"}}");
+    dx_reply_close();
+}
+
+ਕੰਮ dx_lsp_definition() {
+    ਰੱਖ d = dx_decl_at_position();
+    dx_reply_open();
+    ਜੇ d < 0 {
+        dx_out_lit("null");
+        dx_reply_close();
+        ਵਾਪਸ;
+    }
+    ਰੱਖ tok = dx_decl_tok[d];
+    dx_out_lit("{\"uri\":\"");
+    dx_out_uri();
+    dx_out_lit("\",\"range\":");
+    dx_out_range(dx_tok_line[tok], dx_cp_column(dx_tok_start[tok]),
+        dx_cp_column(dx_tok_start[tok] + dx_tok_len[tok]));
+    dx_out_byte(125);
+    dx_reply_close();
+}
+
+ਕੰਮ dx_lsp_completion() {
+    ਰੱਖ decls = dx_collect_decls();
+    dx_reply_open();
+    dx_out_byte(91);
+    ਰੱਖ keywords = "ਕੰਮ|ਰੱਖ|ਬਦਲ|ਜੇ|ਨਹੀਂਤਾਂ|ਜਦਤੱਕ|ਵਾਪਸ|ਜਨਤਕ|ਬਾਹਰੀ|ਮੋਡੀਊਲ|ਵਰਤ|ਬਣਤਰ|ਚੋਣ|ਮਿਲਾਨ|ਅਸੁਰੱਖਿਅਤ|ਸੱਚ|ਝੂਠ|ਪੂਰਨ੩੨|ਪੂਰਨ੬੪|ਲਿਖਤ|ਤਰਕ|ਖਾਲੀ";
+    ਬਦਲ start = 0;
+    ਬਦਲ i = 0;
+    ਬਦਲ first = 1;
+    ਜਦਤੱਕ i <= ਲੰਬਾਈ(keywords) {
+        ਜੇ i == ਲੰਬਾਈ(keywords) || ਬਾਈਟ(keywords, i) == 124 {
+            ਜੇ first == 0 { dx_out_byte(44); }
+            first = 0;
+            dx_out_lit("{\"label\":\"");
+            dx_out_json_range(2, keywords, start, i - start);
+            dx_out_lit("\",\"kind\":14}");
+            start = i + 1;
+        }
+        i = i + 1;
+    }
+    ਬਦਲ d = 0;
+    ਜਦਤੱਕ d < decls {
+        dx_out_byte(44);
+        ਰੱਖ tok = dx_decl_tok[d];
+        dx_out_lit("{\"label\":\"");
+        dx_out_json_range(0, "", dx_tok_start[tok], dx_tok_len[tok]);
+        dx_out_lit("\",\"kind\":");
+        ਬਦਲ kind = 3;
+        ਜੇ dx_decl_kind[d] == 23 { kind = 22; }
+        ਜੇ dx_decl_kind[d] == 10 { kind = 13; }
+        dx_out_int(kind);
+        dx_out_byte(125);
+        d = d + 1;
+    }
+    dx_out_byte(93);
+    dx_reply_close();
+}
+
+ਕੰਮ dx_lsp() -> ਪੂਰਨ੩੨ {
+    dx_shutdown[0] = 0;
+    dx_doc_len[0] = 0;
+    dx_uri_len[0] = 0;
+    ਜਦਤੱਕ ਸੱਚ {
+        ਜੇ dx_read_frame() < 0 { ਵਾਪਸ 3; }
+        dx_id_kind[0] = 0;
+        ਰੱਖ id_at = dx_json_value(0, "id");
+        ਜੇ id_at >= 0 && dx_frame[id_at] == 34 {
+            // String id: record its raw content range.
+            ਬਦਲ i = id_at + 1;
+            ਜਦਤੱਕ i < dx_frame_len[0] && dx_frame[i] != 34 {
+                ਜੇ dx_frame[i] == 92 { i = i + 1; }
+                i = i + 1;
+            }
+            dx_id_kind[0] = 2;
+            dx_id_start[0] = id_at + 1;
+            dx_id_len[0] = i - id_at - 1;
+        } ਨਹੀਂਤਾਂ ਜੇ id_at >= 0 {
+            ਰੱਖ value = dx_json_int(id_at);
+            ਜੇ value >= 0 || (id_at < dx_frame_len[0] &&
+                dx_frame[id_at] == 45) {
+                dx_id_kind[0] = 1;
+                dx_id_num[0] = value;
+            }
+        }
+        ਰੱਖ method_at = dx_json_value(0, "method");
+        ਜੇ method_at < 0 || dx_json_string(method_at, 2) < 0 {
+            ਜੇ dx_id_kind[0] != 0 {
+                dx_out_len[0] = 0;
+                dx_out_lit("{\"jsonrpc\":\"2.0\",\"id\":");
+                dx_send_id();
+                dx_out_lit(",\"error\":{\"code\":-32600,\"message\":\"invalid request\"}}");
+                dx_send();
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ dx_method_is("exit") {
+            ਜੇ dx_shutdown[0] == 1 { ਵਾਪਸ 0; }
+            ਵਾਪਸ 1;
+        } ਨਹੀਂਤਾਂ ਜੇ dx_method_is("initialize") {
+            dx_reply_open();
+            dx_out_lit("{\"capabilities\":{\"textDocumentSync\":1,\"documentSymbolProvider\":true,\"hoverProvider\":true,\"definitionProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\",\":\"]}},\"serverInfo\":{\"name\":\"nirmal-dx\",\"version\":\"0.1\"}}");
+            dx_reply_close();
+        } ਨਹੀਂਤਾਂ ਜੇ dx_method_is("initialized") ||
+            dx_method_is("$/cancelRequest") {
+            // Notifications: no reply.
+        } ਨਹੀਂਤਾਂ ਜੇ dx_method_is("shutdown") {
+            dx_shutdown[0] = 1;
+            dx_reply_open();
+            dx_out_lit("null");
+            dx_reply_close();
+        } ਨਹੀਂਤਾਂ ਜੇ dx_method_is("textDocument/didOpen") ||
+            dx_method_is("textDocument/didChange") {
+            ਰੱਖ uri_at = dx_json_value(0, "uri");
+            ਜੇ uri_at >= 0 { ਰੱਖ u = dx_json_string(uri_at, 1); }
+            ਰੱਖ text_at = dx_json_value(0, "text");
+            ਜੇ text_at >= 0 && dx_json_string(text_at, 0) >= 0 {
+                dx_publish_diagnostics();
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ dx_method_is("textDocument/didClose") {
+            ਰੱਖ uri_at = dx_json_value(0, "uri");
+            ਜੇ uri_at >= 0 { ਰੱਖ u = dx_json_string(uri_at, 1); }
+            dx_doc_len[0] = 0;
+            dx_publish_diagnostics();
+        } ਨਹੀਂਤਾਂ ਜੇ dx_method_is("textDocument/documentSymbol") {
+            dx_lsp_symbols();
+        } ਨਹੀਂਤਾਂ ਜੇ dx_method_is("textDocument/hover") {
+            dx_lsp_hover();
+        } ਨਹੀਂਤਾਂ ਜੇ dx_method_is("textDocument/definition") {
+            dx_lsp_definition();
+        } ਨਹੀਂਤਾਂ ਜੇ dx_method_is("textDocument/completion") {
+            dx_lsp_completion();
+        } ਨਹੀਂਤਾਂ ਜੇ dx_id_kind[0] != 0 {
+            dx_out_len[0] = 0;
+            dx_out_lit("{\"jsonrpc\":\"2.0\",\"id\":");
+            dx_send_id();
+            dx_out_lit(",\"error\":{\"code\":-32601,\"message\":\"method not found: ");
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < dx_method_len[0] {
+                dx_out_codepoint(dx_method[i]);
+                i = i + 1;
+            }
+            dx_out_lit("\"}}");
+            dx_send();
+        }
+    }
+    ਵਾਪਸ 0;
+}
+
+// ---- package manager (offline, local path deps) ----
+// Manifest subset of docs/PACKAGE.md. Text has no
+// concatenation in Nirmal, so joined paths are built by
+// writing the parts to .nirmal-dx.tmp in the working
+// directory and reading the result back as one ਲਿਖਤ.
+// Package paths/names are ASCII in this slice. No network,
+// no registry: remote dependency forms are rejected.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_pool: [ਪੂਰਨ੩੨; 131072];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_pool_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_pkg_name_off: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_pkg_name_len: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_pkg_ver_off: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_pkg_ver_len: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_pkg_dir_off: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_pkg_dir_len: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_pkg_src_off: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_pkg_src_len: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_pkg_hash_hi: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_pkg_hash_lo: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_pkg_dep_count: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_pkg_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_dep_name_off: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_dep_name_len: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_dep_path_off: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_dep_path_len: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_dep_ver_off: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_dep_ver_len: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_stack_off: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_stack_len: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_pkg_mode: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_pkg_error: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ dx_pool_add(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ dx_pool_len[0] + len > 131072 { ਵਾਪਸ -1; }
+    ਰੱਖ off = dx_pool_len[0];
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        dx_pool[off + i] = ਬਾਈਟ(s, start + i);
+        i = i + 1;
+    }
+    dx_pool_len[0] = off + len;
+    ਵਾਪਸ off;
+}
+
+ਕੰਮ dx_pool_eq(off: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, off2: ਪੂਰਨ੩੨, len2: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ len != len2 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ dx_pool[off + i] != dx_pool[off2 + i] { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ dx_pool_cmp(off: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, off2: ਪੂਰਨ੩੨, len2: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len && i < len2 {
+        ਜੇ dx_pool[off + i] != dx_pool[off2 + i] {
+            ਵਾਪਸ dx_pool[off + i] - dx_pool[off2 + i];
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ len - len2;
+}
+
+ਕੰਮ dx_print_pool(off: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        dx_print_ascii(dx_pool[off + i]);
+        i = i + 1;
+    }
+}
+
+// Join two path texts via the scratch file; returns the
+// joined text (host-retained) or "" on failure.
+ਕੰਮ dx_join_path(dir: ਲਿਖਤ, rel: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਜੇ ਲੰਬਾਈ(dir) == 0 || ਲੰਬਾਈ(rel) == 0 { ਵਾਪਸ ""; }
+    ਜੇ ਫਾਈਲਲਿਖੋ(".nirmal-dx.tmp", dir) != ਲੰਬਾਈ(dir) { ਵਾਪਸ ""; }
+    ਜੇ ਬਾਈਟ(dir, ਲੰਬਾਈ(dir) - 1) != 47 {
+        ਜੇ ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp", "/") != 1 { ਵਾਪਸ ""; }
+    }
+    ਜੇ ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp", rel) != ਲੰਬਾਈ(rel) { ਵਾਪਸ ""; }
+    ਵਾਪਸ ਫਾਈਲਪੜ੍ਹੋ(".nirmal-dx.tmp");
+}
+
+// Normalize a path text into the pool: drop "." and empty
+// components, resolve ".." lexically where possible.
+// Returns pool offset; dx_norm_len holds the length, or
+// -1 on overflow. ASCII only (checked by callers).
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_norm_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_comp_off: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_comp_len: [ਪੂਰਨ੩੨; 64];
+
+ਕੰਮ dx_normalize(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ comps = 0;
+    ਬਦਲ leading = 0;
+    ਜੇ ਲੰਬਾਈ(s) > 0 && ਬਾਈਟ(s, 0) == 47 { leading = 1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i <= ਲੰਬਾਈ(s) {
+        ਬਦਲ start = i;
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(s) && ਬਾਈਟ(s, i) != 47 { i = i + 1; }
+        ਰੱਖ len = i - start;
+        ਜੇ len == 2 && ਬਾਈਟ(s, start) == 46 && ਬਾਈਟ(s, start + 1) == 46 {
+            ਜੇ comps > 0 && !(dx_comp_len[comps - 1] == 2 &&
+                dx_pool[dx_comp_off[comps - 1]] == 46 &&
+                dx_pool[dx_comp_off[comps - 1] + 1] == 46) {
+                comps = comps - 1;
+            } ਨਹੀਂਤਾਂ ਜੇ leading == 0 {
+                ਜੇ comps >= 64 { ਵਾਪਸ -1; }
+                ਰੱਖ off = dx_pool_add(s, start, len);
+                ਜੇ off < 0 { ਵਾਪਸ -1; }
+                dx_comp_off[comps] = off;
+                dx_comp_len[comps] = len;
+                comps = comps + 1;
+            }
+        } ਨਹੀਂਤਾਂ ਜੇ len > 0 && !(len == 1 && ਬਾਈਟ(s, start) == 46) {
+            ਜੇ comps >= 64 { ਵਾਪਸ -1; }
+            ਰੱਖ off = dx_pool_add(s, start, len);
+            ਜੇ off < 0 { ਵਾਪਸ -1; }
+            dx_comp_off[comps] = off;
+            dx_comp_len[comps] = len;
+            comps = comps + 1;
+        }
+        i = i + 1;
+    }
+    ਰੱਖ out = dx_pool_len[0];
+    ਬਦਲ out_len = 0;
+    ਜੇ leading == 1 {
+        ਜੇ dx_pool_add("/", 0, 1) < 0 { ਵਾਪਸ -1; }
+        out_len = 1;
+    }
+    ਬਦਲ c = 0;
+    ਜਦਤੱਕ c < comps {
+        ਜੇ c > 0 {
+            ਜੇ dx_pool_add("/", 0, 1) < 0 { ਵਾਪਸ -1; }
+            out_len = out_len + 1;
+        }
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < dx_comp_len[c] {
+            ਜੇ dx_pool_len[0] >= 131072 { ਵਾਪਸ -1; }
+            dx_pool[dx_pool_len[0]] = dx_pool[dx_comp_off[c] + j];
+            dx_pool_len[0] = dx_pool_len[0] + 1;
+            out_len = out_len + 1;
+            j = j + 1;
+        }
+        c = c + 1;
+    }
+    ਜੇ out_len == 0 {
+        ਜੇ dx_pool_add(".", 0, 1) < 0 { ਵਾਪਸ -1; }
+        out_len = 1;
+    }
+    dx_norm_len[0] = out_len;
+    ਵਾਪਸ out;
+}
+
+// Materialize a pooled ASCII path as text via scratch.
+ਕੰਮ dx_pool_text(off: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ ਫਾਈਲਲਿਖੋ(".nirmal-dx.tmp", "") < 0 { ਵਾਪਸ ""; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਰੱਖ b = dx_pool[off + i];
+        ਜੇ b < 32 || b > 126 { ਵਾਪਸ ""; }
+        ਰੱਖ table = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+        ਜੇ ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp", ਟੁਕੜਾ(table, b - 32, 1)) != 1 {
+            ਵਾਪਸ "";
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਫਾਈਲਪੜ੍ਹੋ(".nirmal-dx.tmp");
+}
+
+ਕੰਮ dx_is_ascii_path(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(s) == 0 || ਲੰਬਾਈ(s) > 1024 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ b < 33 || b > 126 || b == 34 { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ dx_valid_name(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ len == 0 || len > 64 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਰੱਖ b = ਬਾਈਟ(s, start + i);
+        ਜੇ !((b >= 65 && b <= 90) || (b >= 97 && b <= 122) ||
+            (b >= 48 && b <= 57) || b == 45 || b == 95) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਕੰਮ dx_valid_version(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ parts = 0;
+    ਬਦਲ digits = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਰੱਖ b = ਬਾਈਟ(s, start + i);
+        ਜੇ b == 46 {
+            ਜੇ digits == 0 { ਵਾਪਸ ਝੂਠ; }
+            parts = parts + 1;
+            digits = 0;
+        } ਨਹੀਂਤਾਂ ਜੇ b >= 48 && b <= 57 {
+            digits = digits + 1;
+        } ਨਹੀਂਤਾਂ {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ parts == 2 && digits > 0;
+}
+
+ਕੰਮ dx_fnv(s: ਲਿਖਤ, seed: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
+    ਬਦਲ h: ਪੂਰਨ੬੪ = seed;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        h = ((h ^ ਜਾਂਚਬਦਲੀ(ਬਾਈਟ(s, i))) * 16777619) & 4294967295;
+        i = i + 1;
+    }
+    ਵਾਪਸ h;
+}
+
+// Parsed manifest fields for the package being visited.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_m_name_off: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_m_name_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_m_ver_off: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_m_ver_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_m_entry_off: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_m_entry_len: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_m_dep_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_m_dep_name_off: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_m_dep_name_len: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_m_dep_path_off: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_m_dep_path_len: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_m_dep_ver_off: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_m_dep_ver_len: [ਪੂਰਨ੩੨; 16];
+
+ਕੰਮ dx_trim(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // Returns packed start in dx_trim_end's pair via globals.
+    ਬਦਲ a = start;
+    ਬਦਲ b = end;
+    ਜਦਤੱਕ a < b && (ਬਾਈਟ(s, a) == 32 || ਬਾਈਟ(s, a) == 9 ||
+        ਬਾਈਟ(s, a) == 13) {
+        a = a + 1;
+    }
+    ਜਦਤੱਕ b > a && (ਬਾਈਟ(s, b - 1) == 32 || ਬਾਈਟ(s, b - 1) == 9 ||
+        ਬਾਈਟ(s, b - 1) == 13) {
+        b = b - 1;
+    }
+    dx_trim_pair[0] = a;
+    dx_trim_pair[1] = b;
+    ਵਾਪਸ a;
+}
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_trim_pair: [ਪੂਰਨ੩੨; 2];
+
+ਕੰਮ dx_range_is(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨, lit: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ len != ਲੰਬਾਈ(lit) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਜੇ ਬਾਈਟ(s, start + i) != ਬਾਈਟ(lit, i) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Quoted value range -> pool offset, or -1. The range must
+// be exactly "..." with no escapes (paths/names subset).
+ਕੰਮ dx_quoted_to_pool(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ end - start < 2 || ਬਾਈਟ(s, start) != 34 ||
+        ਬਾਈਟ(s, end - 1) != 34 {
+        ਵਾਪਸ -1;
+    }
+    ਬਦਲ i = start + 1;
+    ਜਦਤੱਕ i < end - 1 {
+        ਜੇ ਬਾਈਟ(s, i) == 34 || ਬਾਈਟ(s, i) == 92 { ਵਾਪਸ -1; }
+        i = i + 1;
+    }
+    dx_quoted_len[0] = end - start - 2;
+    ਵਾਪਸ dx_pool_add(s, start + 1, end - start - 2);
+}
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_quoted_len: [ਪੂਰਨ੩੨; 1];
+
+ਕੰਮ dx_pkg_fail(message: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਲਿਖੋ("pkg: ");
+    ਲਿਖੋ(message);
+    ਲਿਖੋ("\n");
+    dx_pkg_error[0] = 1;
+    ਵਾਪਸ -1;
+}
+
+// Parse one dependency value: { path = "..." } with an
+// optional exact version = "...". Remote forms fail.
+ਕੰਮ dx_parse_dep(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, end: ਪੂਰਨ੩੨, slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ start >= end || ਬਾਈਟ(s, start) != 123 {
+        ਵਾਪਸ dx_pkg_fail("dependency must be a local path table; registry/remote dependencies are not supported (offline)");
+    }
+    ਜੇ ਬਾਈਟ(s, end - 1) != 125 {
+        ਵਾਪਸ dx_pkg_fail("malformed dependency table in nirmal.toml");
+    }
+    ਬਦਲ i = start + 1;
+    ਬਦਲ seen_path = 0;
+    ਜਦਤੱਕ i < end - 1 {
+        ਬਦਲ part_end = i;
+        ਜਦਤੱਕ part_end < end - 1 && ਬਾਈਟ(s, part_end) != 44 {
+            part_end = part_end + 1;
+        }
+        ਰੱਖ a = dx_trim(s, i, part_end);
+        ਰੱਖ b = dx_trim_pair[1];
+        ਜੇ b > a {
+            ਬਦਲ eq = a;
+            ਜਦਤੱਕ eq < b && ਬਾਈਟ(s, eq) != 61 { eq = eq + 1; }
+            ਜੇ eq >= b {
+                ਵਾਪਸ dx_pkg_fail("malformed dependency entry in nirmal.toml");
+            }
+            ਰੱਖ ka = dx_trim(s, a, eq);
+            ਰੱਖ kb = dx_trim_pair[1];
+            ਰੱਖ va = dx_trim(s, eq + 1, b);
+            ਰੱਖ vb = dx_trim_pair[1];
+            ਜੇ dx_range_is(s, ka, kb - ka, "git") ||
+                dx_range_is(s, ka, kb - ka, "url") ||
+                dx_range_is(s, ka, kb - ka, "registry") ||
+                dx_range_is(s, ka, kb - ka, "branch") ||
+                dx_range_is(s, ka, kb - ka, "tag") ||
+                dx_range_is(s, ka, kb - ka, "rev") {
+                ਵਾਪਸ dx_pkg_fail("remote dependencies are not supported (offline, local path only)");
+            }
+            ਜੇ dx_range_is(s, ka, kb - ka, "path") {
+                ਜੇ seen_path == 1 {
+                    ਵਾਪਸ dx_pkg_fail("duplicate path in dependency");
+                }
+                seen_path = 1;
+                ਰੱਖ off = dx_quoted_to_pool(s, va, vb);
+                ਜੇ off < 0 {
+                    ਵਾਪਸ dx_pkg_fail("dependency path must be a quoted string");
+                }
+                dx_m_dep_path_off[slot] = off;
+                dx_m_dep_path_len[slot] = dx_quoted_len[0];
+            } ਨਹੀਂਤਾਂ ਜੇ dx_range_is(s, ka, kb - ka, "version") {
+                ਰੱਖ off = dx_quoted_to_pool(s, va, vb);
+                ਜੇ off < 0 {
+                    ਵਾਪਸ dx_pkg_fail("dependency version must be a quoted string");
+                }
+                dx_m_dep_ver_off[slot] = off;
+                dx_m_dep_ver_len[slot] = dx_quoted_len[0];
+            } ਨਹੀਂਤਾਂ {
+                ਵਾਪਸ dx_pkg_fail("unknown dependency key in nirmal.toml");
+            }
+        }
+        i = part_end + 1;
+    }
+    ਜੇ seen_path == 0 {
+        ਵਾਪਸ dx_pkg_fail("dependency is missing a local path");
+    }
+    ਵਾਪਸ 0;
+}
+
+// Parse a manifest into dx_m_*. Returns 0 or -1 (message
+// already printed). Strict subset: unknown sections/keys,
+// duplicates and unquoted values are errors.
+ਕੰਮ dx_parse_manifest(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    dx_m_name_len[0] = 0;
+    dx_m_ver_len[0] = 0;
+    dx_m_entry_len[0] = 0;
+    dx_m_dep_count[0] = 0;
+    ਬਦਲ section = 0;
+    ਬਦਲ seen_package = 0;
+    ਬਦਲ seen_deps = 0;
+    ਬਦਲ line_start = 0;
+    ਜਦਤੱਕ line_start <= ਲੰਬਾਈ(s) {
+        ਬਦਲ line_end = line_start;
+        ਜਦਤੱਕ line_end < ਲੰਬਾਈ(s) && ਬਾਈਟ(s, line_end) != 10 {
+            line_end = line_end + 1;
+        }
+        ਰੱਖ a = dx_trim(s, line_start, line_end);
+        ਰੱਖ b = dx_trim_pair[1];
+        ਜੇ b > a && ਬਾਈਟ(s, a) != 35 {
+            ਜੇ ਬਾਈਟ(s, a) == 91 {
+                ਜੇ dx_range_is(s, a, b - a, "[package]") {
+                    ਜੇ seen_package == 1 {
+                        ਵਾਪਸ dx_pkg_fail("duplicate [package] section");
+                    }
+                    seen_package = 1;
+                    section = 1;
+                } ਨਹੀਂਤਾਂ ਜੇ dx_range_is(s, a, b - a, "[dependencies]") {
+                    ਜੇ seen_deps == 1 {
+                        ਵਾਪਸ dx_pkg_fail("duplicate [dependencies] section");
+                    }
+                    seen_deps = 1;
+                    section = 2;
+                } ਨਹੀਂਤਾਂ {
+                    ਵਾਪਸ dx_pkg_fail("unknown section in nirmal.toml");
+                }
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ section == 0 {
+                    ਵਾਪਸ dx_pkg_fail("key outside a section in nirmal.toml");
+                }
+                ਬਦਲ eq = a;
+                ਜਦਤੱਕ eq < b && ਬਾਈਟ(s, eq) != 61 { eq = eq + 1; }
+                ਜੇ eq >= b {
+                    ਵਾਪਸ dx_pkg_fail("malformed line in nirmal.toml (expected key = value)");
+                }
+                ਰੱਖ ka = dx_trim(s, a, eq);
+                ਰੱਖ kb = dx_trim_pair[1];
+                ਰੱਖ va = dx_trim(s, eq + 1, b);
+                ਰੱਖ vb = dx_trim_pair[1];
+                ਜੇ section == 1 {
+                    ਬਦਲ which = 0;
+                    ਜੇ dx_range_is(s, ka, kb - ka, "name") { which = 1; }
+                    ਜੇ dx_range_is(s, ka, kb - ka, "version") { which = 2; }
+                    ਜੇ dx_range_is(s, ka, kb - ka, "entry") { which = 3; }
+                    ਜੇ which == 0 {
+                        ਵਾਪਸ dx_pkg_fail("unknown [package] key in nirmal.toml");
+                    }
+                    ਰੱਖ off = dx_quoted_to_pool(s, va, vb);
+                    ਜੇ off < 0 {
+                        ਵਾਪਸ dx_pkg_fail("[package] values must be quoted strings");
+                    }
+                    ਜੇ which == 1 {
+                        ਜੇ dx_m_name_len[0] > 0 {
+                            ਵਾਪਸ dx_pkg_fail("duplicate package name");
+                        }
+                        dx_m_name_off[0] = off;
+                        dx_m_name_len[0] = dx_quoted_len[0];
+                    }
+                    ਜੇ which == 2 {
+                        ਜੇ dx_m_ver_len[0] > 0 {
+                            ਵਾਪਸ dx_pkg_fail("duplicate package version");
+                        }
+                        dx_m_ver_off[0] = off;
+                        dx_m_ver_len[0] = dx_quoted_len[0];
+                    }
+                    ਜੇ which == 3 {
+                        ਜੇ dx_m_entry_len[0] > 0 {
+                            ਵਾਪਸ dx_pkg_fail("duplicate package entry");
+                        }
+                        dx_m_entry_off[0] = off;
+                        dx_m_entry_len[0] = dx_quoted_len[0];
+                    }
+                } ਨਹੀਂਤਾਂ {
+                    ਜੇ dx_m_dep_count[0] >= 16 {
+                        ਵਾਪਸ dx_pkg_fail("too many dependencies (cap 16 per package)");
+                    }
+                    ਜੇ !dx_valid_name(s, ka, kb - ka) {
+                        ਵਾਪਸ dx_pkg_fail("invalid dependency name in nirmal.toml");
+                    }
+                    ਰੱਖ slot = dx_m_dep_count[0];
+                    ਰੱਖ off = dx_pool_add(s, ka, kb - ka);
+                    ਜੇ off < 0 { ਵਾਪਸ dx_pkg_fail("package pool overflow"); }
+                    dx_m_dep_name_off[slot] = off;
+                    dx_m_dep_name_len[slot] = kb - ka;
+                    dx_m_dep_ver_len[slot] = 0;
+                    ਜੇ dx_parse_dep(s, va, vb, slot) != 0 { ਵਾਪਸ -1; }
+                    dx_m_dep_count[0] = slot + 1;
+                }
+            }
+        }
+        ਜੇ line_end >= ਲੰਬਾਈ(s) { line_start = ਲੰਬਾਈ(s) + 1; }
+        ਜੇ line_end < ਲੰਬਾਈ(s) { line_start = line_end + 1; }
+    }
+    ਜੇ dx_m_name_len[0] == 0 || dx_m_ver_len[0] == 0 {
+        ਵਾਪਸ dx_pkg_fail("[package] requires name and version");
+    }
+    // Validate name/version from the pool copies.
+    ਰੱਖ name_text = dx_pool_text(dx_m_name_off[0], dx_m_name_len[0]);
+    ਜੇ !dx_valid_name(name_text, 0, ਲੰਬਾਈ(name_text)) {
+        ਵਾਪਸ dx_pkg_fail("invalid package name (letters, digits, -, _)");
+    }
+    ਰੱਖ ver_text = dx_pool_text(dx_m_ver_off[0], dx_m_ver_len[0]);
+    ਜੇ !dx_valid_version(ver_text, 0, ਲੰਬਾਈ(ver_text)) {
+        ਵਾਪਸ dx_pkg_fail("invalid package version (expected MAJOR.MINOR.PATCH)");
+    }
+    ਵਾਪਸ 0;
+}
+
+// Visit one package directory (normalized pooled dir plus
+// its text form), resolve dependencies depth-first.
+// Returns package index or -1.
+ਕੰਮ dx_pkg_visit(dir_off: ਪੂਰਨ੩੨, dir_len: ਪੂਰਨ੩੨, src_off: ਪੂਰਨ੩੨,
+                  src_len: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ depth > 32 { ਵਾਪਸ dx_pkg_fail("dependency depth cap (32) exceeded"); }
+    ਰੱਖ dir = dx_pool_text(dir_off, dir_len);
+    ਜੇ ਲੰਬਾਈ(dir) == 0 { ਵਾਪਸ dx_pkg_fail("invalid package path"); }
+    ਰੱਖ manifest_path = dx_join_path(dir, "nirmal.toml");
+    ਰੱਖ manifest = ਫਾਈਲਪੜ੍ਹੋ(manifest_path);
+    ਜੇ ਲੰਬਾਈ(manifest) == 0 {
+        ਲਿਖੋ("pkg: missing or empty manifest: ");
+        ਲਿਖੋ(manifest_path);
+        ਲਿਖੋ("\n");
+        dx_pkg_error[0] = 1;
+        ਵਾਪਸ -1;
+    }
+    ਜੇ dx_parse_manifest(manifest) != 0 { ਵਾਪਸ -1; }
+    // Cycle check against the visiting stack (by name).
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < depth {
+        ਜੇ dx_pool_eq(dx_stack_off[i], dx_stack_len[i],
+            dx_m_name_off[0], dx_m_name_len[0]) {
+            ਲਿਖੋ("pkg: dependency cycle: ");
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < depth {
+                dx_print_pool(dx_stack_off[j], dx_stack_len[j]);
+                ਲਿਖੋ(" -> ");
+                j = j + 1;
+            }
+            dx_print_pool(dx_m_name_off[0], dx_m_name_len[0]);
+            ਲਿਖੋ("\n");
+            dx_pkg_error[0] = 1;
+            ਵਾਪਸ -1;
+        }
+        i = i + 1;
+    }
+    // Already resolved?
+    i = 0;
+    ਜਦਤੱਕ i < dx_pkg_count[0] {
+        ਜੇ dx_pool_eq(dx_pkg_name_off[i], dx_pkg_name_len[i],
+            dx_m_name_off[0], dx_m_name_len[0]) {
+            ਜੇ dx_pool_eq(dx_pkg_dir_off[i], dx_pkg_dir_len[i],
+                dir_off, dir_len) &&
+                dx_pool_eq(dx_pkg_ver_off[i], dx_pkg_ver_len[i],
+                    dx_m_ver_off[0], dx_m_ver_len[0]) {
+                ਵਾਪਸ i;
+            }
+            ਲਿਖੋ("pkg: dependency conflict for ");
+            dx_print_pool(dx_m_name_off[0], dx_m_name_len[0]);
+            ਲਿਖੋ(" (two different local packages or versions)\n");
+            dx_pkg_error[0] = 1;
+            ਵਾਪਸ -1;
+        }
+        i = i + 1;
+    }
+    ਜੇ dx_pkg_count[0] >= 64 {
+        ਵਾਪਸ dx_pkg_fail("too many packages (cap 64)");
+    }
+    ਰੱਖ idx = dx_pkg_count[0];
+    dx_pkg_count[0] = idx + 1;
+    dx_pkg_name_off[idx] = dx_m_name_off[0];
+    dx_pkg_name_len[idx] = dx_m_name_len[0];
+    dx_pkg_ver_off[idx] = dx_m_ver_off[0];
+    dx_pkg_ver_len[idx] = dx_m_ver_len[0];
+    dx_pkg_dir_off[idx] = dir_off;
+    dx_pkg_dir_len[idx] = dir_len;
+    dx_pkg_src_off[idx] = src_off;
+    dx_pkg_src_len[idx] = src_len;
+    dx_pkg_dep_count[idx] = dx_m_dep_count[0];
+    // Copy dependencies into the record before recursing
+    // (dx_m_* is reused by nested visits), sorted by name.
+    ਬਦਲ d = 0;
+    ਜਦਤੱਕ d < dx_m_dep_count[0] {
+        ਰੱਖ slot = idx * 16 + d;
+        dx_dep_name_off[slot] = dx_m_dep_name_off[d];
+        dx_dep_name_len[slot] = dx_m_dep_name_len[d];
+        dx_dep_path_off[slot] = dx_m_dep_path_off[d];
+        dx_dep_path_len[slot] = dx_m_dep_path_len[d];
+        dx_dep_ver_off[slot] = dx_m_dep_ver_off[d];
+        dx_dep_ver_len[slot] = dx_m_dep_ver_len[d];
+        d = d + 1;
+    }
+    ਬਦਲ a = 0;
+    ਜਦਤੱਕ a < dx_pkg_dep_count[idx] {
+        ਬਦਲ b = a + 1;
+        ਜਦਤੱਕ b < dx_pkg_dep_count[idx] {
+            ਰੱਖ sa = idx * 16 + a;
+            ਰੱਖ sb = idx * 16 + b;
+            ਜੇ dx_pool_cmp(dx_dep_name_off[sa], dx_dep_name_len[sa],
+                dx_dep_name_off[sb], dx_dep_name_len[sb]) > 0 {
+                ਬਦਲ tmp = dx_dep_name_off[sa];
+                dx_dep_name_off[sa] = dx_dep_name_off[sb];
+                dx_dep_name_off[sb] = tmp;
+                tmp = dx_dep_name_len[sa];
+                dx_dep_name_len[sa] = dx_dep_name_len[sb];
+                dx_dep_name_len[sb] = tmp;
+                tmp = dx_dep_path_off[sa];
+                dx_dep_path_off[sa] = dx_dep_path_off[sb];
+                dx_dep_path_off[sb] = tmp;
+                tmp = dx_dep_path_len[sa];
+                dx_dep_path_len[sa] = dx_dep_path_len[sb];
+                dx_dep_path_len[sb] = tmp;
+                tmp = dx_dep_ver_off[sa];
+                dx_dep_ver_off[sa] = dx_dep_ver_off[sb];
+                dx_dep_ver_off[sb] = tmp;
+                tmp = dx_dep_ver_len[sa];
+                dx_dep_ver_len[sa] = dx_dep_ver_len[sb];
+                dx_dep_ver_len[sb] = tmp;
+            }
+            b = b + 1;
+        }
+        a = a + 1;
+    }
+    // Entry file must exist and be non-empty.
+    ਬਦਲ entry_text = "";
+    ਜੇ dx_m_entry_len[0] > 0 {
+        ਰੱਖ entry_rel = dx_pool_text(dx_m_entry_off[0], dx_m_entry_len[0]);
+        ਜੇ !dx_is_ascii_path(entry_rel) ||
+            dx_range_is(entry_rel, 0, 1, "/") {
+            ਵਾਪਸ dx_pkg_fail("entry must be a relative ASCII path inside the package");
+        }
+        entry_text = ਫਾਈਲਪੜ੍ਹੋ(dx_join_path(dir, entry_rel));
+        ਜੇ ਲੰਬਾਈ(entry_text) == 0 {
+            ਲਿਖੋ("pkg: entry file missing or empty: ");
+            ਲਿਖੋ(entry_rel);
+            ਲਿਖੋ("\n");
+            dx_pkg_error[0] = 1;
+            ਵਾਪਸ -1;
+        }
+    } ਨਹੀਂਤਾਂ {
+        entry_text = ਫਾਈਲਪੜ੍ਹੋ(dx_join_path(dir, "src/main.nirmal"));
+        ਜੇ ਲੰਬਾਈ(entry_text) == 0 {
+            entry_text = ਫਾਈਲਪੜ੍ਹੋ(dx_join_path(dir, "src/lib.nirmal"));
+        }
+        ਜੇ ਲੰਬਾਈ(entry_text) == 0 {
+            entry_text = ਫਾਈਲਪੜ੍ਹੋ(dx_join_path(dir, "main.nirmal"));
+        }
+        ਜੇ ਲੰਬਾਈ(entry_text) == 0 {
+            ਵਾਪਸ dx_pkg_fail("no entry file (expected src/main.nirmal, src/lib.nirmal or main.nirmal)");
+        }
+    }
+    ਬਦਲ hash: ਪੂਰਨ੬੪ = 2166136261;
+    hash = dx_fnv(manifest, hash);
+    hash = dx_fnv(entry_text, hash);
+    ਰੱਖ hi: ਪੂਰਨ੬੪ = hash / 65536;
+    ਰੱਖ lo: ਪੂਰਨ੬੪ = hash % 65536;
+    dx_pkg_hash_hi[idx] = ਜਾਂਚਬਦਲੀ(hi);
+    dx_pkg_hash_lo[idx] = ਜਾਂਚਬਦਲੀ(lo);
+    ਜੇ dx_pkg_mode[0] == 2 {
+        ਬਦਲ indent = 0;
+        ਜਦਤੱਕ indent < depth {
+            ਲਿਖੋ("  ");
+            indent = indent + 1;
+        }
+        dx_print_pool(dx_pkg_name_off[idx], dx_pkg_name_len[idx]);
+        ਲਿਖੋ(" ");
+        dx_print_pool(dx_pkg_ver_off[idx], dx_pkg_ver_len[idx]);
+        ਲਿਖੋ("\n");
+    }
+    dx_stack_off[depth] = dx_pkg_name_off[idx];
+    dx_stack_len[depth] = dx_pkg_name_len[idx];
+    d = 0;
+    ਜਦਤੱਕ d < dx_pkg_dep_count[idx] {
+        ਰੱਖ slot = idx * 16 + d;
+        ਰੱਖ dep_path = dx_pool_text(dx_dep_path_off[slot],
+            dx_dep_path_len[slot]);
+        ਜੇ !dx_is_ascii_path(dep_path) {
+            ਵਾਪਸ dx_pkg_fail("dependency path must be ASCII without spaces");
+        }
+        // Reject remote-looking paths explicitly.
+        ਬਦਲ p = 0;
+        ਜਦਤੱਕ p + 2 < ਲੰਬਾਈ(dep_path) {
+            ਜੇ ਬਾਈਟ(dep_path, p) == 58 && ਬਾਈਟ(dep_path, p + 1) == 47 &&
+                ਬਾਈਟ(dep_path, p + 2) == 47 {
+                ਵਾਪਸ dx_pkg_fail("remote dependencies are not supported (offline, local path only)");
+            }
+            p = p + 1;
+        }
+        // Cycle: the dependency is an ancestor in the
+        // current visiting stack (checked before the
+        // diamond shortcut, which would hide the cycle).
+        ਬਦਲ s = 0;
+        ਜਦਤੱਕ s <= depth {
+            ਜੇ dx_pool_eq(dx_stack_off[s], dx_stack_len[s],
+                dx_dep_name_off[slot], dx_dep_name_len[slot]) {
+                ਲਿਖੋ("pkg: dependency cycle: ");
+                ਬਦਲ j = 0;
+                ਜਦਤੱਕ j <= depth {
+                    dx_print_pool(dx_stack_off[j], dx_stack_len[j]);
+                    ਲਿਖੋ(" -> ");
+                    j = j + 1;
+                }
+                dx_print_pool(dx_dep_name_off[slot],
+                    dx_dep_name_len[slot]);
+                ਲਿਖੋ("\n");
+                dx_pkg_error[0] = 1;
+                ਵਾਪਸ -1;
+            }
+            s = s + 1;
+        }
+        ਰੱਖ joined = dx_join_path(dir, dep_path);
+        ਰੱਖ dep_dir_off = dx_normalize(joined);
+        ਜੇ dep_dir_off < 0 { ਵਾਪਸ dx_pkg_fail("package pool overflow"); }
+        ਰੱਖ dep_dir_len = dx_norm_len[0];
+        // Diamond repeat: already resolved from this dir.
+        ਬਦਲ resolved = -1;
+        ਬਦਲ k = 0;
+        ਜਦਤੱਕ k < dx_pkg_count[0] {
+            ਜੇ dx_pool_eq(dx_pkg_name_off[k], dx_pkg_name_len[k],
+                dx_dep_name_off[slot], dx_dep_name_len[slot]) {
+                resolved = k;
+            }
+            k = k + 1;
+        }
+        ਬਦਲ child = -1;
+        ਜੇ resolved >= 0 && dx_pool_eq(dx_pkg_dir_off[resolved],
+            dx_pkg_dir_len[resolved], dep_dir_off, dep_dir_len) {
+            child = resolved;
+            ਜੇ dx_pkg_mode[0] == 2 {
+                ਬਦਲ indent = 0;
+                ਜਦਤੱਕ indent < depth + 1 {
+                    ਲਿਖੋ("  ");
+                    indent = indent + 1;
+                }
+                dx_print_pool(dx_pkg_name_off[child],
+                    dx_pkg_name_len[child]);
+                ਲਿਖੋ(" ");
+                dx_print_pool(dx_pkg_ver_off[child],
+                    dx_pkg_ver_len[child]);
+                ਲਿਖੋ(" (*)\n");
+            }
+        } ਨਹੀਂਤਾਂ {
+            child = dx_pkg_visit(dep_dir_off, dep_dir_len,
+                dx_dep_path_off[slot], dx_dep_path_len[slot], depth + 1);
+            ਜੇ child < 0 { ਵਾਪਸ -1; }
+        }
+        // The dependency key must match the package name,
+        // and an exact version requirement must hold.
+        ਜੇ !dx_pool_eq(dx_pkg_name_off[child], dx_pkg_name_len[child],
+            dx_dep_name_off[slot], dx_dep_name_len[slot]) {
+            ਲਿਖੋ("pkg: dependency key ");
+            dx_print_pool(dx_dep_name_off[slot], dx_dep_name_len[slot]);
+            ਲਿਖੋ(" does not match package name ");
+            dx_print_pool(dx_pkg_name_off[child], dx_pkg_name_len[child]);
+            ਲਿਖੋ("\n");
+            dx_pkg_error[0] = 1;
+            ਵਾਪਸ -1;
+        }
+        ਜੇ dx_dep_ver_len[slot] > 0 &&
+            !dx_pool_eq(dx_pkg_ver_off[child], dx_pkg_ver_len[child],
+                dx_dep_ver_off[slot], dx_dep_ver_len[slot]) {
+            ਲਿਖੋ("pkg: version conflict for ");
+            dx_print_pool(dx_dep_name_off[slot], dx_dep_name_len[slot]);
+            ਲਿਖੋ(": required ");
+            dx_print_pool(dx_dep_ver_off[slot], dx_dep_ver_len[slot]);
+            ਲਿਖੋ(", found ");
+            dx_print_pool(dx_pkg_ver_off[child], dx_pkg_ver_len[child]);
+            ਲਿਖੋ("\n");
+            dx_pkg_error[0] = 1;
+            ਵਾਪਸ -1;
+        }
+        d = d + 1;
+    }
+    ਵਾਪਸ idx;
+}
+
+ਕੰਮ dx_file_append_pool(off: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਰੱਖ b = dx_pool[off + i];
+        ਜੇ b < 32 || b > 126 { ਵਾਪਸ -1; }
+        ਰੱਖ table = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+        ਜੇ ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp", ਟੁਕੜਾ(table, b - 32, 1)) != 1 {
+            ਵਾਪਸ -1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ dx_file_append_hex4(v: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ digits = "0123456789abcdef";
+    ਬਦਲ shift = 12;
+    ਜਦਤੱਕ shift >= 0 {
+        ਜੇ ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp",
+            ਟੁਕੜਾ(digits, (v >> shift) & 15, 1)) != 1 {
+            ਵਾਪਸ -1;
+        }
+        shift = shift - 4;
+    }
+    ਵਾਪਸ 0;
+}
+
+// Generate the deterministic lockfile into the scratch
+// file and return its text ("" on failure). Packages are
+// sorted by name; dependencies are already name-sorted.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ dx_lock_order: [ਪੂਰਨ੩੨; 64];
+
+ਕੰਮ dx_pkg_lock_text() -> ਲਿਖਤ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < dx_pkg_count[0] {
+        dx_lock_order[i] = i;
+        i = i + 1;
+    }
+    ਬਦਲ a = 0;
+    ਜਦਤੱਕ a < dx_pkg_count[0] {
+        ਬਦਲ b = a + 1;
+        ਜਦਤੱਕ b < dx_pkg_count[0] {
+            ਜੇ dx_pool_cmp(dx_pkg_name_off[dx_lock_order[a]],
+                dx_pkg_name_len[dx_lock_order[a]], dx_pkg_name_off[dx_lock_order[b]],
+                dx_pkg_name_len[dx_lock_order[b]]) > 0 {
+                ਬਦਲ tmp = dx_lock_order[a];
+                dx_lock_order[a] = dx_lock_order[b];
+                dx_lock_order[b] = tmp;
+            }
+            b = b + 1;
+        }
+        a = a + 1;
+    }
+    ਰੱਖ header = "# nirmal.lock - generated by nirmal-dx pkg; do not edit.\n# Local path dependencies only; no registry, no network.\nversion = 1\n";
+    ਜੇ ਫਾਈਲਲਿਖੋ(".nirmal-dx.tmp", header) != ਲੰਬਾਈ(header) { ਵਾਪਸ ""; }
+    i = 0;
+    ਜਦਤੱਕ i < dx_pkg_count[0] {
+        ਰੱਖ idx = dx_lock_order[i];
+        ਜੇ ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp", "\n[[package]]\nname = \"") < 0 {
+            ਵਾਪਸ "";
+        }
+        ਜੇ dx_file_append_pool(dx_pkg_name_off[idx],
+            dx_pkg_name_len[idx]) != 0 {
+            ਵਾਪਸ "";
+        }
+        ਜੇ ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp", "\"\nversion = \"") < 0 { ਵਾਪਸ ""; }
+        ਜੇ dx_file_append_pool(dx_pkg_ver_off[idx],
+            dx_pkg_ver_len[idx]) != 0 {
+            ਵਾਪਸ "";
+        }
+        ਜੇ ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp", "\"\nsource = \"path+") < 0 {
+            ਵਾਪਸ "";
+        }
+        ਜੇ dx_file_append_pool(dx_pkg_src_off[idx],
+            dx_pkg_src_len[idx]) != 0 {
+            ਵਾਪਸ "";
+        }
+        ਜੇ ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp",
+            "\"\nchecksum = \"fnv1a32:") < 0 {
+            ਵਾਪਸ "";
+        }
+        ਜੇ dx_file_append_hex4(dx_pkg_hash_hi[idx]) != 0 { ਵਾਪਸ ""; }
+        ਜੇ dx_file_append_hex4(dx_pkg_hash_lo[idx]) != 0 { ਵਾਪਸ ""; }
+        ਜੇ ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp", "\"\ndependencies = [") < 0 {
+            ਵਾਪਸ "";
+        }
+        ਬਦਲ d = 0;
+        ਜਦਤੱਕ d < dx_pkg_dep_count[idx] {
+            ਜੇ d > 0 {
+                ਜੇ ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp", ", ") < 0 { ਵਾਪਸ ""; }
+            }
+            ਜੇ ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp", "\"") < 0 { ਵਾਪਸ ""; }
+            ਰੱਖ slot = idx * 16 + d;
+            ਜੇ dx_file_append_pool(dx_dep_name_off[slot],
+                dx_dep_name_len[slot]) != 0 {
+                ਵਾਪਸ "";
+            }
+            ਜੇ ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp", "\"") < 0 { ਵਾਪਸ ""; }
+            d = d + 1;
+        }
+        ਜੇ ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp", "]\n") < 0 { ਵਾਪਸ ""; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਫਾਈਲਪੜ੍ਹੋ(".nirmal-dx.tmp");
+}
+
+// mode: 1 check (write lock), 2 tree, 3 verify lock.
+ਕੰਮ dx_pkg_command() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ argc = ਦਲੀਲਗਿਣਤੀ();
+    ਜੇ argc < 3 { ਵਾਪਸ 2; }
+    ਰੱਖ action = ਦਲੀਲ(2);
+    ਬਦਲ mode = 0;
+    ਜੇ action == "check" { mode = 1; }
+    ਜੇ action == "tree" { mode = 2; }
+    ਜੇ action == "verify" { mode = 3; }
+    ਜੇ action == "init" {
+        ਜੇ argc != 4 { ਵਾਪਸ 2; }
+        ਵਾਪਸ dx_pkg_init(ਦਲੀਲ(3));
+    }
+    ਜੇ mode == 0 || argc > 4 { ਵਾਪਸ 2; }
+    ਬਦਲ root = ".";
+    ਜੇ argc == 4 { root = ਦਲੀਲ(3); }
+    ਜੇ !dx_is_ascii_path(root) {
+        ਲਿਖੋ("pkg: package path must be ASCII without spaces\n");
+        ਵਾਪਸ 3;
+    }
+    dx_pool_len[0] = 0;
+    dx_pkg_count[0] = 0;
+    dx_pkg_mode[0] = mode;
+    dx_pkg_error[0] = 0;
+    ਰੱਖ root_off = dx_normalize(root);
+    ਜੇ root_off < 0 { ਵਾਪਸ 3; }
+    ਰੱਖ root_len = dx_norm_len[0];
+    ਰੱਖ dot_off = dx_pool_add(".", 0, 1);
+    ਰੱਖ root_idx = dx_pkg_visit(root_off, root_len, dot_off, 1, 0);
+    ਜੇ root_idx < 0 { ਵਾਪਸ 1; }
+    ਜੇ mode == 2 { ਵਾਪਸ 0; }
+    ਰੱਖ root_dir = dx_pool_text(root_off, root_len);
+    ਰੱਖ lock_path = dx_join_path(root_dir, "nirmal.lock");
+    ਜੇ mode == 3 {
+        ਰੱਖ existing = ਫਾਈਲਪੜ੍ਹੋ(lock_path);
+        ਜੇ ਲੰਬਾਈ(existing) == 0 {
+            ਲਿਖੋ("pkg: nirmal.lock missing; run pkg check first\n");
+            ਵਾਪਸ 1;
+        }
+        ਰੱਖ generated = dx_pkg_lock_text();
+        ਜੇ ਲੰਬਾਈ(generated) == 0 { ਵਾਪਸ 3; }
+        ਜੇ generated != existing {
+            ਲਿਖੋ("pkg: nirmal.lock is stale or tampered; run pkg check to re-lock\n");
+            ਵਾਪਸ 1;
+        }
+        ਲਿਖੋ("pkg: lock ok (");
+        dx_print_int(dx_pkg_count[0]);
+        ਲਿਖੋ(" packages)\n");
+        ਵਾਪਸ 0;
+    }
+    ਰੱਖ generated = dx_pkg_lock_text();
+    ਜੇ ਲੰਬਾਈ(generated) == 0 { ਵਾਪਸ 3; }
+    ਜੇ ਫਾਈਲਲਿਖੋ(lock_path, generated) != ਲੰਬਾਈ(generated) {
+        ਲਿਖੋ("pkg: could not write nirmal.lock\n");
+        ਵਾਪਸ 3;
+    }
+    ਲਿਖੋ("pkg: ok ");
+    dx_print_pool(dx_pkg_name_off[root_idx], dx_pkg_name_len[root_idx]);
+    ਲਿਖੋ(" ");
+    dx_print_pool(dx_pkg_ver_off[root_idx], dx_pkg_ver_len[root_idx]);
+    ਲਿਖੋ(" (");
+    dx_print_int(dx_pkg_count[0]);
+    ਲਿਖੋ(" packages, lock written)\n");
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ dx_pkg_init(dir: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ !dx_is_ascii_path(dir) {
+        ਲਿਖੋ("pkg: package path must be ASCII without spaces\n");
+        ਵਾਪਸ 3;
+    }
+    // Package name is the last path component. The
+    // directory must already exist (no mkdir builtin);
+    // existing non-empty files are never overwritten.
+    ਬਦਲ start = ਲੰਬਾਈ(dir);
+    ਜਦਤੱਕ start > 0 && ਬਾਈਟ(dir, start - 1) != 47 { start = start - 1; }
+    ਜੇ !dx_valid_name(dir, start, ਲੰਬਾਈ(dir) - start) {
+        ਲਿਖੋ("pkg: directory name is not a valid package name\n");
+        ਵਾਪਸ 3;
+    }
+    ਰੱਖ manifest_path = dx_join_path(dir, "nirmal.toml");
+    ਜੇ ਲੰਬਾਈ(ਫਾਈਲਪੜ੍ਹੋ(manifest_path)) > 0 {
+        ਲਿਖੋ("pkg: nirmal.toml already exists; not overwriting\n");
+        ਵਾਪਸ 1;
+    }
+    ਰੱਖ main_path = dx_join_path(dir, "main.nirmal");
+    ਜੇ ਲੰਬਾਈ(ਫਾਈਲਪੜ੍ਹੋ(main_path)) > 0 {
+        ਲਿਖੋ("pkg: main.nirmal already exists; not overwriting\n");
+        ਵਾਪਸ 1;
+    }
+    // Build the manifest in the scratch file, then publish.
+    ਜੇ ਫਾਈਲਲਿਖੋ(".nirmal-dx.tmp", "[package]\nname = \"") < 0 { ਵਾਪਸ 3; }
+    ਜੇ ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp",
+        ਟੁਕੜਾ(dir, start, ਲੰਬਾਈ(dir) - start)) < 0 {
+        ਵਾਪਸ 3;
+    }
+    ਰੱਖ tail = "\"\nversion = \"0.1.0\"\nentry = \"main.nirmal\"\n\n[dependencies]\n";
+    ਜੇ ਫਾਈਲਜੋੜੋ(".nirmal-dx.tmp", tail) < 0 { ਵਾਪਸ 3; }
+    ਰੱਖ manifest = ਫਾਈਲਪੜ੍ਹੋ(".nirmal-dx.tmp");
+    ਜੇ ਫਾਈਲਲਿਖੋ(manifest_path, manifest) != ਲੰਬਾਈ(manifest) {
+        ਲਿਖੋ("pkg: could not write nirmal.toml (does the directory exist?)\n");
+        ਵਾਪਸ 3;
+    }
+    ਰੱਖ main_text = "// SPDX-License-Identifier: Apache-2.0\nਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {\n    ਲਿਖੋ(\"ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ\\n\");\n    ਵਾਪਸ 42;\n}\n";
+    ਜੇ ਫਾਈਲਲਿਖੋ(main_path, main_text) != ਲੰਬਾਈ(main_text) {
+        ਲਿਖੋ("pkg: could not write main.nirmal\n");
+        ਵਾਪਸ 3;
+    }
+    ਲਿਖੋ("pkg: initialized ");
+    ਲਿਖੋ(ਟੁਕੜਾ(dir, start, ਲੰਬਾਈ(dir) - start));
+    ਲਿਖੋ(" in ");
+    ਲਿਖੋ(dir);
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ 0;
+}
+
+// ---- entry point ----
+ਕੰਮ dx_usage() {
+    ਲਿਖੋ("nirmal-dx 0.1 (pure Nirmal developer tools)\n");
+    ਲਿਖੋ("fmt [--check FILE... | --diff FILE | --write FILE | FILE]\n");
+    ਲਿਖੋ("lint FILE...\n");
+    ਲਿਖੋ("lsp\n");
+    ਲਿਖੋ("pkg init DIR | pkg check [DIR] | pkg tree [DIR] | pkg verify [DIR]\n");
+    ਲਿਖੋ("Exit codes: 0 ok, 1 findings/differences, 2 usage, 3 input/cap error.\n");
+}
+
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ argc = ਦਲੀਲਗਿਣਤੀ();
+    ਜੇ argc < 2 {
+        dx_usage();
+        ਵਾਪਸ 2;
+    }
+    ਰੱਖ action = ਦਲੀਲ(1);
+    ਜੇ action == "--help" || action == "-h" {
+        dx_usage();
+        ਵਾਪਸ 0;
+    }
+    ਜੇ action == "--version" {
+        ਲਿਖੋ("nirmal-dx 0.1\n");
+        ਵਾਪਸ 0;
+    }
+    ਜੇ action == "fmt" { ਵਾਪਸ dx_fmt_command(); }
+    ਜੇ action == "lint" {
+        ਜੇ argc < 3 { ਵਾਪਸ 2; }
+        ਬਦਲ result = 0;
+        ਬਦਲ arg = 2;
+        ਜਦਤੱਕ arg < argc {
+            ਰੱਖ status = dx_lint_file(ਦਲੀਲ(arg));
+            ਜੇ status == 3 { ਵਾਪਸ 3; }
+            ਜੇ status == 1 { result = 1; }
+            arg = arg + 1;
+        }
+        ਜੇ result == 0 { ਲਿਖੋ("lint: ਸਾਫ਼\n"); }
+        ਵਾਪਸ result;
+    }
+    ਜੇ action == "lsp" {
+        ਜੇ argc != 2 { ਵਾਪਸ 2; }
+        ਵਾਪਸ dx_lsp();
+    }
+    ਜੇ action == "pkg" { ਵਾਪਸ dx_pkg_command(); }
+    dx_usage();
+    ਵਾਪਸ 2;
+}

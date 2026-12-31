@@ -167,13 +167,52 @@
 }
 
 ਕੰਮ fmt_out(s: ਲਿਖਤ, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) {
-    ਜੇ len > 0 { fmt_emit(s, ਟੁਕੜਾ(s, start, len)); }
+    ਜੇ len <= 0 { ਵਾਪਸ; }
+    ਜੇ fmt_check[0] == 2 {
+        fmt_capture(0, start, len);
+    } ਨਹੀਂਤਾਂ {
+        fmt_emit(s, ਟੁਕੜਾ(s, start, len));
+    }
+}
+
+// Capture mode (fmt_check == 2, used by tools/dx for
+// --diff/--write): record the output as parts instead of
+// writing it. Kind 0 is a source range; 1/2/3 are the
+// literal space, four-space indent and newline. The
+// caller reconstructs the exact formatted bytes from the
+// parts. Overflow sets fmt_offset to -1 (fail closed).
+ਕੰਮ fmt_capture(kind: ਪੂਰਨ੩੨, start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨) {
+    ਜੇ fmt_offset[0] < 0 { ਵਾਪਸ; }
+    ਰੱਖ at = fmt_cap_count[0];
+    ਜੇ at >= 65536 {
+        fmt_offset[0] = -1;
+        ਵਾਪਸ;
+    }
+    fmt_cap_kind[at] = kind;
+    fmt_cap_start[at] = start;
+    fmt_cap_len[at] = len;
+    fmt_cap_count[0] = at + 1;
+    fmt_offset[0] = fmt_offset[0] + len;
+}
+
+ਕੰਮ fmt_emit_lit(s: ਲਿਖਤ, kind: ਪੂਰਨ੩੨) {
+    ਜੇ fmt_check[0] == 2 {
+        ਬਦਲ len = 1;
+        ਜੇ kind == 2 { len = 4; }
+        fmt_capture(kind, 0, len);
+    } ਨਹੀਂਤਾਂ ਜੇ kind == 1 {
+        fmt_emit(s, " ");
+    } ਨਹੀਂਤਾਂ ਜੇ kind == 2 {
+        fmt_emit(s, "    ");
+    } ਨਹੀਂਤਾਂ {
+        fmt_emit(s, "\n");
+    }
 }
 
 ਕੰਮ fmt_blanks(s: ਲਿਖਤ, count: ਪੂਰਨ੩੨) {
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < count {
-        fmt_emit(s, "\n");
+        fmt_emit_lit(s, 3);
         i = i + 1;
     }
 }
@@ -186,7 +225,7 @@
         ਰੱਖ b = ਬਾਈਟ(s, i);
         ਜੇ b == 13 {
             fmt_out(s, start, i - start);
-            fmt_emit(s, "\n");
+            fmt_emit_lit(s, 3);
             ਜੇ fmt_byte(s, i + 1) == 10 { i = i + 1; }
             i = i + 1;
             start = i;
@@ -210,7 +249,7 @@
             fmt_blanks(s, pending);
             pending = 0;
             fmt_out(s, ls, te - ls);
-            fmt_emit(s, "\n");
+            fmt_emit_lit(s, 3);
             wrote = 1;
         } ਨਹੀਂਤਾਂ ਜੇ te <= ls {
             pending = pending + 1;
@@ -220,16 +259,16 @@
             pending = 0;
             ਬਦਲ j = ls;
             ਜਦਤੱਕ j < te && ਬਾਈਟ(s, j) == 9 {
-                fmt_emit(s, "    ");
+                fmt_emit_lit(s, 2);
                 j = j + 1;
             }
             fmt_out(s, j, te - j);
-            fmt_emit(s, "\n");
+            fmt_emit_lit(s, 3);
             wrote = 1;
         }
         line = line + 1;
     }
-    ਜੇ wrote == 0 { fmt_emit(s, "\n"); }
+    ਜੇ wrote == 0 { fmt_emit_lit(s, 3); }
 }
 
 ਕੰਮ fmt_tok_eq(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨, text: ਲਿਖਤ) -> ਤਰਕ {
@@ -877,7 +916,7 @@
             }
             fmt_ctxcount[0] = keep;
             fmt_out(s, ls, te - ls);
-            fmt_emit(s, "\n");
+            fmt_emit_lit(s, 3);
             prev = 1;
             prev_comment = fmt_lcommentonly[line];
         } ਨਹੀਂਤਾਂ ਜੇ te <= ls {
@@ -991,18 +1030,18 @@
                 ਬਦਲ indent = fmt_segdepth[seg] - closes;
                 ਬਦਲ d = 0;
                 ਜਦਤੱਕ d < indent {
-                    fmt_emit(s, "    ");
+                    fmt_emit_lit(s, 2);
                     d = d + 1;
                 }
                 fmt_segstart[0] = start;
                 fmt_classify(s, start, end);
                 ਬਦਲ j = start;
                 ਜਦਤੱਕ j < end {
-                    ਜੇ j > start && fmt_space_before(s, j) { fmt_emit(s, " "); }
+                    ਜੇ j > start && fmt_space_before(s, j) { fmt_emit_lit(s, 1); }
                     fmt_out(s, fmt_tstart[j], fmt_tlen[j]);
                     j = j + 1;
                 }
-                fmt_emit(s, "\n");
+                fmt_emit_lit(s, 3);
                 seg = seg + 1;
             }
             prev = 1;
@@ -1041,6 +1080,10 @@
 
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_check: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_offset: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_cap_kind: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_cap_start: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_cap_len: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ fmt_cap_count: [ਪੂਰਨ੩੨; 1];
 
 ਕੰਮ fmt_emit(s: ਲਿਖਤ, part: ਲਿਖਤ) {
     ਜੇ fmt_check[0] == 0 {
