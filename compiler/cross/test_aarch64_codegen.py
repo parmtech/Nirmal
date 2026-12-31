@@ -84,12 +84,14 @@ class EncoderDifferential(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             s_path = os.path.join(td, "t.s")
             o_path = os.path.join(td, "t.o")
-            open(s_path, "w").write(".text\n.globl f\nf:\n" + src + "\n")
+            with open(s_path, "w") as asm:
+                asm.write(".text\n.globl f\nf:\n" + src + "\n")
             r = subprocess.run(
                 [clang, "--target=aarch64-linux-gnu", "-c", s_path,
                  "-o", o_path], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stderr)
-            blob = open(o_path, "rb").read()
+            with open(o_path, "rb") as obj:
+                blob = obj.read()
         text = _elf_section(blob, ".text")
         words = list(struct.unpack(f"<{len(text) // 4}I", text))
         expected = [w for _, w in ASM_CASES]

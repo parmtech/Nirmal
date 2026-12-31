@@ -217,3 +217,11 @@ tamper-rejection tests. The sample writes one line via
 execution (owner host gate), backend Win64 codegen, `.reloc`/SEH/TLS,
 DLL export, debugger metadata. The Python prototype above remains
 reference only; the Nirmal writer supersedes it for the PE target.
+
+### Writer selection for integration
+
+Use windows-pe.nirmal for PE/COFF and mach-o-arm64.nirmal for signed
+ARM64 images. The separate pe.nirmal and macho.nirmal modules exercise
+the shared target descriptor against console fixtures in containers_test.
+Keep these fixtures separate from production driver selection. Passing
+structure checks alone does not establish native OS support.

@@ -1,8 +1,8 @@
-name: Nirmal pure-kit CI (seed bootstrap, 52/52, differential)
+name: Nirmal pure-kit CI (seed bootstrap, 56/56, differential)
 # Replacement gate for the Rust/C/Python compiler workflows. It has
 # NO fallback: if the pinned seed release is unpublished, a digest
 # mismatches, bootstrap generations differ, library tests are not
-# 52/52, or the seed-vs-rebuilt differential mismatches, this fails.
+# 56/56, or the seed-vs-rebuilt differential mismatches, this fails.
 # That red state is deliberate until the owner publishes the seed
 # (docs/SEED-RELEASE.md) and is what blocks premature deletion of
 # the old compiler system (PR #488 must not merge before this is
@@ -12,6 +12,8 @@ on:
     paths:
       - 'compiler/selfhost/**'
       - 'compiler/native/**'
+      - 'compiler/cross/**'
+      - 'tools/dx/**'
       - 'compiler/tests/fixtures/**'
       - 'compiler/tests/pure_kit_test.nirmal'
       - 'kernel/**'
@@ -24,6 +26,8 @@ on:
     paths:
       - 'compiler/selfhost/**'
       - 'compiler/native/**'
+      - 'compiler/cross/**'
+      - 'tools/dx/**'
       - 'kernel/**'
       - 'mobile/**'
       - 'samples/**'
@@ -92,7 +96,7 @@ jobs:
           done
           # Exactly the four kit executables; nothing smuggled in.
           test "$(find seed -type f | wc -l)" -eq 4
-      - name: Bootstrap byte-identical + library 52/52 + differential
+      - name: Bootstrap byte-identical + library 56/56 + differential
         run: |
           set -euo pipefail
           sh compiler/selfhost/pure-kit-ci.sh "$PWD/seed" "$PWD/results"
@@ -157,7 +161,6 @@ jobs:
             timeout 10 qemu-aarch64 "$probe" || rc=$?
             test "$rc" = 42
           done
-<<<<<<< HEAD
       - name: Verify Nirmal ARM64 Mach-O images (macOS + iOS targets)
         run: |
           set -euo pipefail
@@ -168,7 +171,6 @@ jobs:
           echo "f71f5d9757c730580122612b3062c9b0072f453ab04be9ce20245a4d2e9d04af  results/macos-arm64" | sha256sum -c -
           echo "515e9073e09a8b861a4cf6299373109de3d08aa8f17662c8beaa8a9a232b5f6a  results/ios-arm64" | sha256sum -c -
           MACH_O_MACOS="$PWD/results/macos-arm64" MACH_O_IOS="$PWD/results/ios-arm64" python3 compiler/cross/test_mach_o_arm64.py -v
-=======
       - name: Verify Nirmal Windows PE/COFF images
         run: |
           set -euo pipefail
@@ -182,7 +184,28 @@ jobs:
           timeout 10 results/windows_pe_image_test coff | xxd -r -p > results/hello.obj
           echo "dd94d094926d6f31674429c75b30cf3c3fb31fdfd650c4ca4c9de33c94c2d9f7  results/hello.exe" | sha256sum -c -
           echo "594a71adccc52e9571e1562ea9923f0ff32c2a34f1b9ec197e7e586f2041e817  results/hello.obj" | sha256sum -c -
->>>>>>> 006f7ec
+      - name: Exercise target descriptors, console writers and DX
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          check_native() {
+            local bin="$PWD/results/$1" rc=0
+            shift
+            "$N" build "$@" --single-core -o "$bin"
+            timeout 30 "$bin" || rc=$?
+            test "$rc" = 42
+          }
+          (
+            cd compiler/native
+            mkdir -p results
+            check_native targets target_test.nirmal target.nirmal
+            check_native containers containers_test.nirmal pe.nirmal macho.nirmal target.nirmal
+            check_native rv64 riscv64_test.nirmal riscv64.nirmal
+            check_native arm64_console aarch64_console_test.nirmal aarch64_console.nirmal aarch64.nirmal
+          )
+          python3 -B tools/dx/test_dx.py "$N"
+          (cd compiler/cross && python3 -B -m unittest test_aarch64_codegen test_mobile_payload)
+          (cd mobile/android && python3 -B -m unittest test_apk_pack)
       - name: Record hashes
         if: always()
         run: |
