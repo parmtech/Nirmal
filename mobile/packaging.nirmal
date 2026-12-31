@@ -124,16 +124,20 @@
 ਜਨਤਕ ਕੰਮ ਨਿਰਯਾਤਠੀਕ(offset: ਪੂਰਨ੩੨, code_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਵਾਪਸ offset >= 0 && offset % 4 == 0 && offset < code_len;
 }
-// Callback table: 11 entries of 8 bytes. A relocation is
+// Callback table: 11 populated slots in a 16-pointer table. A relocation is
 // valid only as R_AARCH64_RELATIVE (1027) at an 8-aligned
 // offset inside the table with its addend inside the code.
 ਜਨਤਕ ਕੰਮ ਕਾਲਬੈਕਗਿਣਤੀ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 11; }
 ਜਨਤਕ ਕੰਮ ਕਾਲਬੈਕਆਫਸੈੱਟ(index: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ index < 0 || index >= 11 { ਵਾਪਸ -1; }
-    ਵਾਪਸ index * 8;
+    // Slots 2 and 6 are empty. Slots 13..15 are unused.
+    ਜੇ index < 2 { ਵਾਪਸ index * 8; }
+    ਜੇ index < 5 { ਵਾਪਸ (index + 1) * 8; }
+    ਵਾਪਸ (index + 2) * 8;
 }
 ਜਨਤਕ ਕੰਮ ਰੀਲੋਕਠੀਕ(offset: ਪੂਰਨ੩੨, rtype: ਪੂਰਨ੩੨, addend: ਪੂਰਨ੩੨, text_vaddr: ਪੂਰਨ੩੨, code_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ rtype != 1027 { ਵਾਪਸ ਝੂਠ; }
-    ਜੇ offset < 0 || offset % 8 != 0 || offset + 8 > 88 { ਵਾਪਸ ਝੂਠ; }
-    ਵਾਪਸ addend >= text_vaddr && addend - text_vaddr < code_len;
+    ਜੇ offset < 0 || offset % 8 != 0 || offset > 96 || offset == 16 || offset == 48 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ text_vaddr < 0 || addend < text_vaddr || code_len <= 0 || code_len % 4 != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਨਿਰਯਾਤਠੀਕ(addend - text_vaddr, code_len);
 }

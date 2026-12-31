@@ -12,7 +12,8 @@
 #      payload .so (DT_NEEDED libnirmal_mobile.so) + libandroid/liblog
 #   3. aapt2 link text AndroidManifest.xml -> unsigned APK
 #   4. add both lib/arm64-v8a/*.so stored (uncompressed)
-#   5. zipalign -p 4, apksigner debug-sign (throwaway key in $OUT,
+#   5. zipalign 16384 (16 KiB pages; -p alone only 4 KiB-aligns
+#      .so entries in build-tools 34), apksigner debug-sign (throwaway key in $OUT,
 #      never committed, never a release key), verify + badging
 #   6. separate gate report: qemu-aarch64 / emulator / device
 #      availability is printed, never silently assumed; a missing
@@ -37,7 +38,7 @@ ANDROID_JAR="$ANDROID_SDK_ROOT/platforms/android-34/android.jar"
 NDK_BIN="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin"
 mkdir -p "$OUT/lib/arm64-v8a"
 
-echo "== 1. compile mobile.nirmal -> libnirmal_mobile.so (AArch64)"
+echo "== 1. compile real mobile sources -> libnirmal_mobile.so (AArch64)"
 python3 "$REPO/compiler/cross/build_mobile_payload.py" "$OUT"
 cp "$OUT/libnirmal_mobile.so" "$OUT/lib/arm64-v8a/libnirmal_mobile.so"
 if command -v readelf >/dev/null 2>&1; then
@@ -53,7 +54,7 @@ fi
 echo "== 2. NDK shell glue aarch64-linux-android$API (links payload)"
 "$NDK_BIN/clang" --target="aarch64-linux-android$API" \
     -std=c11 -Wall -Wextra -Werror -O2 -fPIC -shared \
-    -Wl,-soname,libnirmal_shell.so \
+    -Wl,-soname,libnirmal_shell.so -Wl,-z,max-page-size=16384 \
     payload_shell.c -o "$OUT/lib/arm64-v8a/libnirmal_shell.so" \
     -L"$OUT/lib/arm64-v8a" -lnirmal_mobile -landroid -llog
 if command -v readelf >/dev/null 2>&1; then
@@ -74,9 +75,9 @@ echo "== 4. add native libraries (stored, page-aligned next)"
 unzip -l "$OUT/nirmal-mobile-unsigned.apk"
 
 echo "== 5. zipalign + debug-sign (throwaway test key in OUT)"
-"$BT/zipalign" -p -f 4 \
+"$BT/zipalign" -f 16384 \
     "$OUT/nirmal-mobile-unsigned.apk" "$OUT/nirmal-mobile-aligned.apk"
-"$BT/zipalign" -c -p 4 "$OUT/nirmal-mobile-aligned.apk"
+"$BT/zipalign" -c -v 16384 "$OUT/nirmal-mobile-aligned.apk"
 echo "zipalign check OK"
 if [ ! -f "$OUT/debug.keystore" ]; then
     keytool -genkeypair -keystore "$OUT/debug.keystore" \

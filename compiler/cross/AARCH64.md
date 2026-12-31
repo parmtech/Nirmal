@@ -23,7 +23,7 @@ and driver integration are ported.
 | `compiler/cross/aarch64_codegen.py` | Reference codegen (small typed integer IR → AArch64) + ELF64 writers: `ET_DYN` `.so` with no `DT_NEEDED` for `lib/arm64-v8a/`, and static `ET_EXEC` with raw `svc` exit for emulator runs. Test harness until ported to Nirmal. |
 | `compiler/cross/test_aarch64_codegen.py` | 14 tests: clang-assembler encoding differential, generated-code semantics interpreter, ELF/symbol/hash structure, determinism, APK packaging integration. |
 | `compiler/cross/nirmal_frontend.py` | Fail-closed Nirmal source frontend (i32/bool subset, fixed i32-array globals) lowering actual `.nirmal` files to the codegen IR; explicit ASCII export map. |
-| `compiler/cross/build_mobile_payload.py` + `test_mobile_payload.py` | Compiles `mobile/mobile.nirmal` into `libnirmal_mobile.so` (15 exports, RW BSS page, no `DT_NEEDED`) + static acceptance execs; 13 tests incl. interpreter execution of `mobile_test`/`hello_mobile` mains = 42. |
+| `compiler/cross/build_mobile_payload.py` + `test_mobile_payload.py` | Compiles the real mobile sources (`mobile.nirmal` + `hello.nirmal` + `shell.nirmal`) into `libnirmal_mobile.so` (53 exports + relocated callback table, 16 KiB pages, RW data/BSS page, no `DT_NEEDED`) + static acceptance execs; tests incl. interpreter execution of `mobile_test`/`hello_mobile`/`android_test` mains = 42 and source-mutation → APK-byte proof. |
 | `mobile/android/payload/` | NativeActivity shell glue (no app logic) linking the payload `.so`, manifest, signed-test APK build script, separate gate table. |
 
 ## Model
@@ -51,8 +51,11 @@ masking. Sample program: `square_add` (internal call),
   i32 sign extension, lifecycle gate, arithmetic ops, division-by-
   zero trap, large-frame (>512 B) path.
 - `.so` is ELF64 `ET_DYN`, `e_machine=183`, exports resolve through
-  the SysV hash, no `DT_NEEDED`, deterministic bytes, and packages
-  through `mobile/android/apk_pack.py` verify.
+  the SysV hash, no `DT_NEEDED`, 16 KiB `PT_LOAD` alignment,
+  `R_AARCH64_RELATIVE` relocations for the callback table,
+  deterministic bytes, and packages through
+  `mobile/android/apk_pack.py` verify (16384-aligned stored libs,
+  manifest/ELF/packaging errors explicit).
 
 ## Exact blockers / gaps (not hidden)
 

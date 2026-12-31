@@ -184,7 +184,7 @@ deps: ਲਿਖਤ) {
     ਲਿਖੋ(" passed, ");
     dx_print_int(dxt_failed[0]);
     ਲਿਖੋ(" failed\n");
-    ਜੇ dxt_failed[0] == 0 { ਵਾਪਸ 0;
+    ਜੇ dxt_failed[0] == 0 && dxt_passed[0] == 39 { ਵਾਪਸ 0;
     }
     ਵਾਪਸ 1;
 }
@@ -336,9 +336,10 @@ deps: ਲਿਖਤ) {
     "pkg/liba", "pkg/libb");
     ਰੱਖ mk2 = ਹੁਕਮਚਲਾਓ੪("/bin/mkdir", "-p", "cyc/a", "cyc/b",
     "bad/app");
-    ਰੱਖ mk3 = ਹੁਕਮਚਲਾਓ੪("/bin/mkdir", "-p", "fresh-app", "",
-    "");
+    ਰੱਖ mk3 = ਹੁਕਮਚਲਾਓ੪("/bin/mkdir", "-p", "fresh-app", ".",
+    ".");
     ਜੇ mk1 != 0 || mk2 != 0 || mk3 != 0 {
+        dxt_failed[0] = dxt_failed[0] + 1;
         ਲਿਖੋ("setup mkdir failed\n");
     }
     dxt_manifest("pkg/libb/nirmal.toml", "libb", "0.2.0", "");

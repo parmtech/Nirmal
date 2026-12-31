@@ -95,7 +95,7 @@
 // Negative inputs return -1 (Python would emit nonsense).
 ਜਨਤਕ ਕੰਮ aligned_extra_len(name_len: ਪੂਰਨ੬੪, offset: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
     ਜੇ name_len < 0 || offset < 0 { ਵਾਪਸ -1; }
-    ਰੱਖ base = offset + 30 + name_len;
+    ਰੱਖ base = offset % 16384 + 30 + name_len % 16384;
     ਬਦਲ pad: ਪੂਰਨ੬੪ = (16384 - (base % 16384)) % 16384;
     ਜੇ pad < 4 { pad = pad + 16384; }
     ਵਾਪਸ pad;
@@ -129,9 +129,9 @@
 // treated as truncated, matching Python's range check).
 ਜਨਤਕ ਕੰਮ so_ph_errors(file_len: ਪੂਰਨ੬੪, e_phoff: ਪੂਰਨ੬੪,
         e_phentsize: ਪੂਰਨ੩੨, e_phnum: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
-    ਰੱਖ ph_end = e_phoff + ਜਾਂਚਬਦਲੀ(e_phnum) * ਜਾਂਚਬਦਲੀ(e_phentsize);
-    ਜੇ e_phnum == 0 || e_phentsize < 56 || e_phoff < 0
-            || ph_end < e_phoff || ph_end > file_len {
+    ਜੇ e_phnum <= 0 || e_phentsize < 56 || e_phoff < 0 || e_phoff > file_len { ਵਾਪਸ 16; }
+    ਰੱਖ span: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(e_phnum) * ਜਾਂਚਬਦਲੀ(e_phentsize);
+    ਜੇ span > file_len - e_phoff {
         ਵਾਪਸ 16;
     }
     ਵਾਪਸ 0;
@@ -147,8 +147,9 @@
     ਬਦਲ errors = 0;
     ਜੇ p_align < 16384 { errors = errors + 64; }
     ਜੇ p_vaddr % 16384 != p_offset % 16384 { errors = errors + 128; }
-    ਜੇ p_offset < 0 || p_filesz < 0 || p_offset + p_filesz < p_offset
-            || p_offset + p_filesz > file_len {
+    ਜੇ p_offset < 0 || p_filesz < 0 || p_offset > file_len {
+        errors = errors + 256;
+    } ਨਹੀਂਤਾਂ ਜੇ p_filesz > file_len - p_offset {
         errors = errors + 256;
     }
     ਵਾਪਸ errors;
