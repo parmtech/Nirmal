@@ -11,7 +11,7 @@
  * compiler/cross/nirmal_frontend.py + aarch64_codegen.py
  * (NIR-CODE-04). This file only forwards Android callbacks into
  * the nirmal_mobile, nirmal_hello and nirmal_shell exports
- * (start/pause/stop/destroy/redraw callbacks point straight at
+ * (start/pause/stop/destroy/redraw callbacks adapt
  * the relocated nirmal_mobile_callback_table entries), renders
  * the payload's reported tap state, and logs every
  * transition with tag "NirmalPayload" for logcat proof:
@@ -67,7 +67,8 @@ int nirmal_shell_key(int code, int action);
 int nirmal_shell_cleanup_count(void);
 /* Relocated by the loader (R_AARCH64_RELATIVE): slot order is
  * ANativeActivityCallbacks; see CALLBACK_TABLE in the frontend. */
-extern void *nirmal_mobile_callback_table[];
+typedef int (*NirCallback)(int);
+extern NirCallback const nirmal_mobile_callback_table[];
 
 #define LOGI(...) \
     __android_log_print(ANDROID_LOG_INFO, "NirmalPayload", __VA_ARGS__)
@@ -128,6 +129,23 @@ static void nir_payload_lifecycle(int next, const char *name) {
     int applied = nirmal_shell_lifecycle_to(next);
     LOGI("lifecycle %s applied=%d state=%d events=%d", name, applied,
          nirmal_mobile_lifecycle_state(), nirmal_mobile_event_count());
+}
+
+/* Android owns pointers. The payload currently takes an unused i32
+ * and returns i32, so never install those entries as Android callbacks. */
+static void on_start(ANativeActivity *a) { (void)a; nirmal_mobile_callback_table[0](0); }
+static void on_pause(ANativeActivity *a) { (void)a; nirmal_mobile_callback_table[3](0); }
+static void on_stop(ANativeActivity *a) { (void)a; nirmal_mobile_callback_table[4](0); }
+static void on_destroy(ANativeActivity *a) {
+    (void)a;
+    nirmal_mobile_callback_table[5](0);
+    g_shell = (NirPayloadShell){0};
+}
+static void on_redraw(ANativeActivity *a, ANativeWindow *window) {
+    if (a == g_shell.activity && window == g_shell.window) {
+        nirmal_mobile_callback_table[9](0);
+        nir_payload_draw();
+    }
 }
 
 static void on_resume(ANativeActivity *activity) {
@@ -240,28 +258,20 @@ void ANativeActivity_onCreate(ANativeActivity *activity,
     g_shell.activity = activity;
     g_shell.window = NULL;
     g_shell.input = NULL;
-    /* Direct Nirmal callbacks from the relocated table (slots
-     * 0 start, 3 pause, 4 stop, 5 destroy, 8/9 resize/redraw);
-     * resume/window/input stay wrapped for platform work. */
-    *(void **)&activity->callbacks->onStart =
-        nirmal_mobile_callback_table[0];
+    activity->callbacks->onStart = on_start;
     activity->callbacks->onResume = on_resume;
-    *(void **)&activity->callbacks->onPause =
-        nirmal_mobile_callback_table[3];
-    *(void **)&activity->callbacks->onStop =
-        nirmal_mobile_callback_table[4];
-    *(void **)&activity->callbacks->onDestroy =
-        nirmal_mobile_callback_table[5];
+    activity->callbacks->onPause = on_pause;
+    activity->callbacks->onStop = on_stop;
+    activity->callbacks->onDestroy = on_destroy;
     activity->callbacks->onNativeWindowCreated = on_window_created;
-    *(void **)&activity->callbacks->onNativeWindowResized =
-        nirmal_mobile_callback_table[8];
-    *(void **)&activity->callbacks->onNativeWindowRedrawNeeded =
-        nirmal_mobile_callback_table[9];
+    activity->callbacks->onNativeWindowResized = on_redraw;
+    activity->callbacks->onNativeWindowRedrawNeeded = on_redraw;
     activity->callbacks->onNativeWindowDestroyed = on_window_destroyed;
     activity->callbacks->onInputQueueCreated = on_input_created;
     activity->callbacks->onInputQueueDestroyed = on_input_destroyed;
+    int created = nirmal_shell_on_create();
     LOGI("onCreate sdk=%d shell=%d capacity=%d state=%d events=%d",
-         activity->sdkVersion, nirmal_shell_on_create(),
+         activity->sdkVersion, created,
          nirmal_mobile_queue_capacity(),
          nirmal_mobile_lifecycle_state(),
          nirmal_mobile_event_count());

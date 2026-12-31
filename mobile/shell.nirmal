@@ -139,13 +139,9 @@
     ਵਾਪਸ 1;
 }
 
-// NativeActivity callback wrappers. The platform passes an
-// activity/window/queue pointer in x0; these wrappers ignore it
-// (the i32 frontend sees only its low half) and drive the state
-// above, so the relocated callback table in the payload .so can
-// point straight at Nirmal-compiled code. Window geometry is
-// reported separately by the glue through ਵਿੰਡੋਬਣੀ when known;
-// the wrapper form records presence and requests a redraw.
+// Platform adapters retain Android pointers and pass zero for the
+// unused activity argument. These i32 functions are payload callbacks,
+// not native Android function pointers.
 ਜਨਤਕ ਕੰਮ ਕਾਲਸ਼ੁਰੂ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤਬਦਲੋ(1); }
 ਜਨਤਕ ਕੰਮ ਕਾਲਜਾਰੀ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤਬਦਲੋ(2); }
 ਜਨਤਕ ਕੰਮ ਕਾਲਰੋਕ(activity: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਹਾਲਤਬਦਲੋ(3); }

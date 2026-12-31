@@ -206,6 +206,22 @@ jobs:
           python3 -B tools/dx/test_dx.py "$N"
           (cd compiler/cross && python3 -B -m unittest test_aarch64_codegen test_mobile_payload)
           (cd mobile/android && python3 -B -m unittest test_apk_pack)
+      - name: Link the Android ARM64 payload and exercise both mobile suites
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/mobile-check"
+          python3 -B compiler/cross/build_mobile_payload.py "$out"
+          for t in mobile_test_aarch64 android_test_aarch64; do
+            chmod +x "$out/$t"
+            rc=0
+            timeout 30 qemu-aarch64 "$out/$t" || rc=$?
+            test "$rc" = 42
+          done
+          ndk="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --target=aarch64-linux-android26 \
+            -std=c11 -Wall -Wextra -Werror -O2 -fPIC -shared -Wl,-z,defs \
+            -Wl,-z,max-page-size=16384 mobile/android/payload/payload_shell.c \
+            -o "$out/libnirmal_shell.so" -L"$out" -lnirmal_mobile -landroid -llog
       - name: Record hashes
         if: always()
         run: |

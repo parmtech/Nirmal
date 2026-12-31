@@ -3,7 +3,7 @@
 // write, whole-file write/append/read round-trip with varied
 // content, and explicit -2/-3 rejection for unsupported or
 // invalid requests. Exit 42 only if exact. Writes one temp
-// file under /tmp (hosted Linux run, native evidence for the
+// file supplied as argument 1 (hosted Linux run, native evidence for the
 // Linux baseline only).
 //   nirmal build lib/platform/platform_linux_test.nirmal \
 //       lib/platform/platform_linux.nirmal --single-core -o /tmp/plat
@@ -17,7 +17,8 @@
     ਜੇ ਮੰਚਲੀਨਕਸ::platform_console_write(9, "x") != -3 { ਵਾਪਸ 3; }
     ਜੇ ਮੰਚਲੀਨਕਸ::platform_console_is_terminal(1) != -2 { ਵਾਪਸ 4; }
     ਜੇ ਮੰਚਲੀਨਕਸ::platform_console_is_terminal(0) != -3 { ਵਾਪਸ 5; }
-    ਰੱਖ path = "/tmp/nirmal-platform-test.txt";
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() < 2 { ਵਾਪਸ 30; }
+    ਰੱਖ path = ਦਲੀਲ(1);
     ਜੇ ਮੰਚਲੀਨਕਸ::platform_file_write_all(path, 1, "abc") != 3 {
         ਵਾਪਸ 6;
     }
