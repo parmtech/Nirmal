@@ -11,7 +11,7 @@ Nirmal backend yet") only at the encoder/codegen level.
 
 Owner direction 2026-12-31: the whole repo, Android included, is to
 be 100% Nirmal. So the backend core is pure Nirmal; Python here is
-test harness/reference only, to be retired as the container writer
+used for the experimental Android payload build and tests, to be retired as the container writer
 and driver integration are ported.
 
 ## What is here

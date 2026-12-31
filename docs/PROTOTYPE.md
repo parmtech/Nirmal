@@ -1,6 +1,6 @@
 # Nirmal prototype reference
 
-This document describes the executable subset of the v0.8 roadmap. Earlier RFCs are design history. The [fixture manifest](../compiler/tests/fixtures/manifest.tsv) and [test driver](../compiler/tests/native.rs) are the runnable contract. Syntax is deliberate and deterministic. Free-form spoken input remains outside the compiler.
+This document describes the executable subset of the v0.8 roadmap. Earlier RFCs are design history. The [fixture manifest](../compiler/tests/fixtures/manifest.tsv) and [test driver](https://github.com/parmtech/Nirmal/blob/48bd34b155fcd55ecf35e5dcb024cb0195d27977/compiler/tests/native.rs) are the runnable contract. Syntax is deliberate and deterministic. Free-form spoken input remains outside the compiler.
 
 > **Reality note (2026-12-12):** implemented subset is file to wadda ho
 > gaya hai — integer widths, float, ਅੱਖਰ, borrow/raw pointer, struct,
@@ -44,7 +44,7 @@ This document describes the executable subset of the v0.8 roadmap. Earlier RFCs 
 
 - Source is UTF-8. Offsets are zero-based bytes in the unmodified input. Lexical and syntax errors include a byte offset. Semantic errors include the function or declaration name. Precise semantic spans remain open.
 - ASCII whitespace separates tokens. Line comments start with `//` and end at CR, LF or end of input. Block comments use `/* ... */` without nesting.
-- Names start with an underscore, ASCII letter or supported Gurmukhi letter. The exact letter and combining-mark ranges live in [the lexer](../compiler/src/lib.rs). Decimal digits of either script can continue names. Latin letters and Gurmukhi letters or marks cannot occur together in one name. Invisible formatting controls are rejected in code. Comments are skipped.
+- Names start with an underscore, ASCII letter or supported Gurmukhi letter. The exact letter and combining-mark ranges live in [the lexer](https://github.com/parmtech/Nirmal/blob/48bd34b155fcd55ecf35e5dcb024cb0195d27977/compiler/src/lib.rs). Decimal digits of either script can continue names. Latin letters and Gurmukhi letters or marks cannot occur together in one name. Invisible formatting controls are rejected in code. Comments are skipped.
 - Names are case-sensitive. The lexer applies canonical decomposition of the six composition-excluded Gurmukhi letters and orders nukta before virama in a combining run. For example `ਖ਼` and `ਖ਼` have the same identity. This rule covers the restricted alphabet. General Unicode identifiers, confusable detection and spelling correction remain open.
 - Decimal literals use either ASCII or Gurmukhi digits. Binary and hexadecimal use ASCII `0b` and `0x` prefixes with ASCII digits and hexadecimal letters where applicable. One underscore can separate adjacent digits. Signs are unary operators.
 - The [v0.1 expression and statement grammar](LANGUAGE-RULES.md#4-grammar-sketch-ebnf-initial-subset) applies with four types and boolean, integer and UTF-8 text literals. A file contains zero or more functions and optional module storage declarations in the single-core profile. Assignment is a statement. Braces delimit blocks. Simple statements end in a semicolon. Parentheses are required for calls. Comma lists omit trailing commas. Keywords and implemented type names are reserved.
@@ -98,14 +98,14 @@ calls to a function named `ਬਾਈਟ` continue to work.
 
 ### Input limits and linkage
 
-The hosted Linux [runtime](../compiler/src/host_io.c) accepts LF, CRLF
+The hosted Linux [runtime](https://github.com/parmtech/Nirmal/blob/48bd34b155fcd55ecf35e5dcb024cb0195d27977/compiler/src/host_io.c) accepts LF, CRLF
 or a nonempty final line ending at EOF. Embedded NUL is data. Reading
 past EOF, an I/O error, invalid UTF-8, more than 4,096 bytes in one
 line or more than 65,536 total payload bytes ends the program with
 a diagnostic and status 65. These limits exclude line endings. The
 single-threaded runtime retains all input bytes until the program exits.
 The [serial guest](../kernel/CONSOLE.md) has smaller limits and echoes
-input. Both runtimes validate UTF-8 with [the same code](../compiler/src/utf8.h).
+input. Both runtimes validate UTF-8 with [the same code](https://github.com/parmtech/Nirmal/blob/48bd34b155fcd55ecf35e5dcb024cb0195d27977/compiler/src/utf8.h).
 
 LLVM represents a view internally as `{ ptr, i32 }`. An empty view
 may have a null pointer. Pure text operations require no external I/O
@@ -120,7 +120,7 @@ const uint8_t *nirmal_read(int32_t *byte_len);
 A successful read must initialize the nonnegative length and keep
 the corresponding immutable bytes alive. A failed read must not return.
 The public entry and callback signatures remain integer-only.
-See the [hosted tests](../compiler/tests/text_values.rs), [literal byte
+See the [hosted tests](https://github.com/parmtech/Nirmal/blob/48bd34b155fcd55ecf35e5dcb024cb0195d27977/compiler/tests/text_values.rs), [literal byte
 fixture](../compiler/tests/fixtures/text.nirmal) and [dual-target
 example](../kernel/greet.nirmal).
 

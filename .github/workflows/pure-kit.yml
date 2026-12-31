@@ -222,6 +222,26 @@ jobs:
             -std=c11 -Wall -Wextra -Werror -O2 -fPIC -shared -Wl,-z,defs \
             -Wl,-z,max-page-size=16384 mobile/android/payload/payload_shell.c \
             -o "$out/libnirmal_shell.so" -L"$out" -lnirmal_mobile -landroid -llog
+          python3 -B - "$out" <<'PYAPK'
+          from pathlib import Path
+          import sys
+          from mobile.android.apk_pack import build_apk, verify_apk
+          out = Path(sys.argv[1])
+          apk = str(out / "Nirmal-Muse-unsigned.apk")
+          build_apk((out / "libnirmal_shell.so").read_bytes(), apk,
+                    package="au.parmtech.nirmal.mobile", label="Nirmal Muse",
+                    lib_name="nirmal_shell", version_code=2, version_name="0.2.0",
+                    extra_libs=[("nirmal_mobile", (out / "libnirmal_mobile.so").read_bytes())])
+          verify_apk(apk)
+          PYAPK
+          sha256sum "$out/Nirmal-Muse-unsigned.apk"
+      - name: Retain unsigned ARM64 sample for device checks
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: android-arm64-sample
+          path: ${{ runner.temp }}/mobile-check/Nirmal-Muse-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
       - name: Record hashes
         if: always()
         run: |

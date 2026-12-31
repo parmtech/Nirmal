@@ -195,7 +195,7 @@ comparison in CI. Shell artifacts are written under `kernel/build/`.
   It checks wraparound, rejection, all 81 combinations of queue sizes
   per CPU and 131,072 randomized steps per optimization level. Draining
   both queues must account for every worker exactly once.
-- [bench.c](bench.c) times an eight-runnable-task workload with weights
+- [bench.c](https://github.com/parmtech/Nirmal/blob/48bd34b155fcd55ecf35e5dcb024cb0195d27977/kernel/bench.c) times an eight-runnable-task workload with weights
   1, 2, 3, 4 repeated twice. Every batch has 200,000 tick decisions. Two
   warmups precede nine measured pairs with alternating order. Both
   versions use the same clock, trace buffer and flags for optimization.
