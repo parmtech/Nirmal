@@ -63,6 +63,15 @@
     // Server -> client reply.
     ਜੇ ਜਾਲ::ਭੇਜੋਜਾਲ(conn, "pong", 2000) != 4 { ਵਾਪਸ 23; }
     ਜੇ !ਲਓਸਾਰਾ(client, "pong") { ਵਾਪਸ 24; }
+    // Chunked send: boundaries are internal, bytes exact;
+    // empty is a 0 no-op, bad chunk/fd/timeout explicit -1.
+    ਜੇ ਜਾਲ::ਭੇਜੋਟੁਕੜਿਆਂਜਾਲ(client, "abcdef", 2, 2000) != 6 { ਵਾਪਸ 40; }
+    ਜੇ !ਲਓਸਾਰਾ(conn, "abcdef") { ਵਾਪਸ 41; }
+    ਜੇ ਜਾਲ::ਭੇਜੋਟੁਕੜਿਆਂਜਾਲ(client, "", 2, 2000) != 0 { ਵਾਪਸ 47; }
+    ਜੇ ਜਾਲ::ਭੇਜੋਟੁਕੜਿਆਂਜਾਲ(client, "x", 0, 2000) != -1 { ਵਾਪਸ 43; }
+    ਜੇ ਜਾਲ::ਭੇਜੋਟੁਕੜਿਆਂਜਾਲ(client, "x", 65537, 2000) != -1 { ਵਾਪਸ 44; }
+    ਜੇ ਜਾਲ::ਭੇਜੋਟੁਕੜਿਆਂਜਾਲ(-1, "x", 1, 2000) != -1 { ਵਾਪਸ 45; }
+    ਜੇ ਜਾਲ::ਭੇਜੋਟੁਕੜਿਆਂਜਾਲ(client, "x", 1, -1) != -1 { ਵਾਪਸ 46; }
     // Orderly EOF after the client closes.
     ਜੇ ਜਾਲ::ਬੰਦਜਾਲ(client) != 0 { ਵਾਪਸ 26; }
     ਜੇ ਜਾਲ::ਲਓਜਾਲ(conn, 64, 2000) != 0 { ਵਾਪਸ 27; }
