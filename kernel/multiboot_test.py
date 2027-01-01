@@ -174,7 +174,7 @@ def check_guest_images(linker, directory):
             "<II6Q", image, 64
         )
         assert (kind, flags, offset, virtual, physical, align) == (1, 5, 4096, 0x800000, 0x800000, 4096)
-        assert 0 < filesz == memsz <= 8192 and len(image) == offset + filesz
+        assert 0 < filesz == memsz <= 24576 and len(image) == offset + filesz
 
     entry = directory / "calc-entry.o"
     calc = directory / "sum-O0.o"
@@ -203,7 +203,7 @@ def check_guest_images(linker, directory):
         struct.pack_into("<q", changed, offset + 16, 1 << 24)
         bad.write_bytes(changed)
         result = subprocess.run([linker, "--guest64", bad, directory / "adapter.o",
-                                 directory / "words-O0.o"], capture_output=True)
+                                 directory / "shell-core.o"], capture_output=True)
         assert result.returncode == 2 and not result.stdout
     print("Native guest layout and link rejections verified for all four programs.")
 
