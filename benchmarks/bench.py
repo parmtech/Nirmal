@@ -189,6 +189,25 @@ def print_report(report):
 #             cannot fire inside it and per-iteration guard timing
 #             is preserved exactly; otherwise one C-form step runs.
 #             inc <= 70001220 and t <= 1e9, so t + inc cannot trap.
+#   branch E: mod-32 lookahead, frequency-ordered tree (s==5 -> >>4
+#             first, then (s&3)==3 odd >>1, 13/29 -> >>3, 21 -> >>5,
+#             else odd >>2; even (s&3)==2 -> >>1, 0 -> >>5,
+#             16 -> >>4, 8/24 -> >>3, else >>2). Inner iterations
+#             1.723M vs D 1.775M at bound 50000 (Python simulation,
+#             residue step verified against canonical steps for
+#             n < 200000), same step total/exit 94; checked 3n+1
+#             trap point unchanged. (s&1)/(s&3) forms, no srem.
+#   divmod E: 65-wide counters with 13-wide fallback, then single
+#             C-form steps. Over 65 steps r returns to itself,
+#             q += 35, summed inc = 65q + 5r + 65m + 3270 minus
+#             97(m-31) when m > 31; the 13-wide fallback is D's
+#             block. A block runs only when t + inc <= 1e9, so
+#             guard timing is preserved exactly. At bound
+#             10000000: 140443 blocks of 65 + 52479 of 13 + 188978
+#             singles (Python simulation, formulas verified for
+#             every r/m against step simulation), exit 154.
+#             inc65 <= 350012270 and t <= 1e9, so t + inc cannot
+#             trap at this bound.
 #   call   B: inlined add + incremental remainder counter, no call/mod
 # Every variant must produce the same exit code (asserted from the
 # oracle); a variant is kept only where it measurably wins, per the
@@ -461,6 +480,97 @@ pub fn main() u8 { var it = std.process.args(); _ = it.next();
         else if (s == 8) { n >>= 3; t += 3; }
         else if ((s & 3) == 0) { n >>= 2; t += 2; }
         else { n >>= 1; t += 1; } }
+      if (t > 1_000_000_000) t = @mod(t, 1_000_003); } }
+  return @intCast(@mod(t, 251)); }
+""",
+        },
+        "E": {
+            "nirmal": _NIRMAL_PARSE + """
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ ਸੀਮਾ = ਸੰਖਿਆਪੜ੍ਹੋ(ਦਲੀਲ(1));
+    ਬਦਲ ਗਿਣਤੀ: ਪੂਰਨ੩੨ = 1;
+    ਬਦਲ ਕੁੱਲ: ਪੂਰਨ੩੨ = 0;
+    ਜਦਤੱਕ ਗਿਣਤੀ <= ਸੀਮਾ {
+        ਬਦਲ ਅ: ਪੂਰਨ੩੨ = ਗਿਣਤੀ;
+        ਜਦਤੱਕ ਅ > 1 {
+            ਬਦਲ s: ਪੂਰਨ੩੨ = ਅ & 31;
+            ਜੇ s == 5 { ਅ = (ਅ * 3 + 1) >> 4; ਕੁੱਲ = ਕੁੱਲ + 5; }
+            ਨਹੀਂਤਾਂ ਜੇ (s & 3) == 3 { ਅ = (ਅ * 3 + 1) >> 1; ਕੁੱਲ = ਕੁੱਲ + 2; }
+            ਨਹੀਂਤਾਂ ਜੇ (s & 15) == 13 { ਅ = (ਅ * 3 + 1) >> 3; ਕੁੱਲ = ਕੁੱਲ + 4; }
+            ਨਹੀਂਤਾਂ ਜੇ s == 21 { ਅ = (ਅ * 3 + 1) >> 5; ਕੁੱਲ = ਕੁੱਲ + 6; }
+            ਨਹੀਂਤਾਂ ਜੇ (s & 1) != 0 { ਅ = (ਅ * 3 + 1) >> 2; ਕੁੱਲ = ਕੁੱਲ + 3; }
+            ਨਹੀਂਤਾਂ {
+                ਜੇ (s & 3) == 2 { ਅ = ਅ >> 1; ਕੁੱਲ = ਕੁੱਲ + 1; }
+                ਨਹੀਂਤਾਂ ਜੇ s == 0 { ਅ = ਅ >> 5; ਕੁੱਲ = ਕੁੱਲ + 5; }
+                ਨਹੀਂਤਾਂ ਜੇ s == 16 { ਅ = ਅ >> 4; ਕੁੱਲ = ਕੁੱਲ + 4; }
+                ਨਹੀਂਤਾਂ ਜੇ (s & 15) == 8 { ਅ = ਅ >> 3; ਕੁੱਲ = ਕੁੱਲ + 3; }
+                ਨਹੀਂਤਾਂ { ਅ = ਅ >> 2; ਕੁੱਲ = ਕੁੱਲ + 2; }
+            }
+            ਜੇ ਕੁੱਲ > 1000000000 { ਕੁੱਲ = ਕੁੱਲ % 1000003; }
+        }
+        ਗਿਣਤੀ = ਗਿਣਤੀ + 1;
+    }
+    ਵਾਪਸ ਕੁੱਲ % 251;
+}
+""",
+            "c": """
+#include <stdint.h>
+#include <stdlib.h>
+int main(int argc, char **argv) { int32_t lim = atoi(argv[1]); int32_t t = 0;
+  for (int32_t i = 1; i <= lim; i++) { int32_t n = i;
+    while (n > 1) { int32_t s = n & 31;
+      if (s == 5) { n = (n * 3 + 1) >> 4; t += 5; }
+      else if ((s & 3) == 3) { n = (n * 3 + 1) >> 1; t += 2; }
+      else if ((s & 15) == 13) { n = (n * 3 + 1) >> 3; t += 4; }
+      else if (s == 21) { n = (n * 3 + 1) >> 5; t += 6; }
+      else if ((s & 1) != 0) { n = (n * 3 + 1) >> 2; t += 3; }
+      else {
+        if ((s & 3) == 2) { n >>= 1; t += 1; }
+        else if (s == 0) { n >>= 5; t += 5; }
+        else if (s == 16) { n >>= 4; t += 4; }
+        else if ((s & 15) == 8) { n >>= 3; t += 3; }
+        else { n >>= 2; t += 2; } }
+      if (t > 1000000000) t %= 1000003; } }
+  return t % 251; }
+""",
+            "rs": """
+fn main() { let lim: i32 = std::env::args().nth(1).unwrap().parse().unwrap();
+  let mut t: i32 = 0; let mut i: i32 = 1;
+  while i <= lim { let mut n = i;
+    while n > 1 { let s = n & 31;
+      if s == 5 { n = (n * 3 + 1) >> 4; t += 5; }
+      else if (s & 3) == 3 { n = (n * 3 + 1) >> 1; t += 2; }
+      else if (s & 15) == 13 { n = (n * 3 + 1) >> 3; t += 4; }
+      else if s == 21 { n = (n * 3 + 1) >> 5; t += 6; }
+      else if (s & 1) != 0 { n = (n * 3 + 1) >> 2; t += 3; }
+      else {
+        if (s & 3) == 2 { n >>= 1; t += 1; }
+        else if s == 0 { n >>= 5; t += 5; }
+        else if s == 16 { n >>= 4; t += 4; }
+        else if (s & 15) == 8 { n >>= 3; t += 3; }
+        else { n >>= 2; t += 2; } }
+      if t > 1_000_000_000 { t %= 1_000_003; } }
+    i += 1; }
+  std::process::exit(t % 251); }
+""",
+            "zig": """
+const std = @import("std");
+pub fn main() u8 { var it = std.process.args(); _ = it.next();
+  const lim = std.fmt.parseInt(i32, it.next() orelse return 2, 10) catch return 2;
+  var t: i32 = 0; var i: i32 = 1;
+  while (i <= lim) : (i += 1) { var n = i;
+    while (n > 1) { const s = n & 31;
+      if (s == 5) { n = (n * 3 + 1) >> 4; t += 5; }
+      else if ((s & 3) == 3) { n = (n * 3 + 1) >> 1; t += 2; }
+      else if ((s & 15) == 13) { n = (n * 3 + 1) >> 3; t += 4; }
+      else if (s == 21) { n = (n * 3 + 1) >> 5; t += 6; }
+      else if ((s & 1) != 0) { n = (n * 3 + 1) >> 2; t += 3; }
+      else {
+        if ((s & 3) == 2) { n >>= 1; t += 1; }
+        else if (s == 0) { n >>= 5; t += 5; }
+        else if (s == 16) { n >>= 4; t += 4; }
+        else if ((s & 15) == 8) { n >>= 3; t += 3; }
+        else { n >>= 2; t += 2; } }
       if (t > 1_000_000_000) t = @mod(t, 1_000_003); } }
   return @intCast(@mod(t, 251)); }
 """,
@@ -840,6 +950,148 @@ pub fn main() u8 { var it = std.process.args(); _ = it.next();
       if (m > 83) inc -= 97 * (m - 83);
       if (t + inc <= 1_000_000_000) { t += inc; q += 7; m += 13;
         if (m >= 97) m -= 97; i += 13; }
+      else { r += 7; if (r >= 13) { r -= 13; q += 1; }
+        m += 1; if (m == 97) m = 0;
+        t += q + m; if (t > 1_000_000_000) t = @mod(t, 1_000_003); i += 1; } }
+    else { r += 7; if (r >= 13) { r -= 13; q += 1; }
+      m += 1; if (m == 97) m = 0;
+      t += q + m; if (t > 1_000_000_000) t = @mod(t, 1_000_003); i += 1; } }
+  return @intCast(@mod(t, 251)); }
+""",
+        },
+        "E": {
+            "nirmal": _NIRMAL_PARSE + """
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ ਸੀਮਾ = ਸੰਖਿਆਪੜ੍ਹੋ(ਦਲੀਲ(1));
+    ਬਦਲ ਗਿਣਤੀ: ਪੂਰਨ੩੨ = 1;
+    ਬਦਲ ਕੁੱਲ: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ q: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ r: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ m: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ inc: ਪੂਰਨ੩੨ = 0;
+    ਜਦਤੱਕ ਗਿਣਤੀ <= ਸੀਮਾ {
+        ਜੇ ਗਿਣਤੀ + 64 <= ਸੀਮਾ {
+            inc = 65 * q + 5 * r + 65 * m + 3270;
+            ਜੇ m > 31 { inc = inc - 97 * (m - 31); }
+            ਜੇ ਕੁੱਲ + inc <= 1000000000 {
+                ਕੁੱਲ = ਕੁੱਲ + inc;
+                q = q + 35;
+                m = m + 65;
+                ਜੇ m >= 97 { m = m - 97; }
+                ਗਿਣਤੀ = ਗਿਣਤੀ + 65;
+            } ਨਹੀਂਤਾਂ ਜੇ ਗਿਣਤੀ + 12 <= ਸੀਮਾ {
+                inc = 13 * q + 43 + r + 13 * m + 91;
+                ਜੇ m > 83 { inc = inc - 97 * (m - 83); }
+                ਜੇ ਕੁੱਲ + inc <= 1000000000 {
+                    ਕੁੱਲ = ਕੁੱਲ + inc;
+                    q = q + 7;
+                    m = m + 13;
+                    ਜੇ m >= 97 { m = m - 97; }
+                    ਗਿਣਤੀ = ਗਿਣਤੀ + 13;
+                } ਨਹੀਂਤਾਂ {
+                    r = r + 7;
+                    ਜੇ r >= 13 { r = r - 13; q = q + 1; }
+                    m = m + 1;
+                    ਜੇ m == 97 { m = 0; }
+                    ਕੁੱਲ = ਕੁੱਲ + q + m;
+                    ਜੇ ਕੁੱਲ > 1000000000 { ਕੁੱਲ = ਕੁੱਲ % 1000003; }
+                    ਗਿਣਤੀ = ਗਿਣਤੀ + 1;
+                }
+            } ਨਹੀਂਤਾਂ {
+                r = r + 7;
+                ਜੇ r >= 13 { r = r - 13; q = q + 1; }
+                m = m + 1;
+                ਜੇ m == 97 { m = 0; }
+                ਕੁੱਲ = ਕੁੱਲ + q + m;
+                ਜੇ ਕੁੱਲ > 1000000000 { ਕੁੱਲ = ਕੁੱਲ % 1000003; }
+                ਗਿਣਤੀ = ਗਿਣਤੀ + 1;
+            }
+        } ਨਹੀਂਤਾਂ {
+            r = r + 7;
+            ਜੇ r >= 13 { r = r - 13; q = q + 1; }
+            m = m + 1;
+            ਜੇ m == 97 { m = 0; }
+            ਕੁੱਲ = ਕੁੱਲ + q + m;
+            ਜੇ ਕੁੱਲ > 1000000000 { ਕੁੱਲ = ਕੁੱਲ % 1000003; }
+            ਗਿਣਤੀ = ਗਿਣਤੀ + 1;
+        }
+    }
+    ਵਾਪਸ ਕੁੱਲ % 251;
+}
+""",
+            "c": """
+#include <stdint.h>
+#include <stdlib.h>
+int main(int argc, char **argv) { int32_t lim = atoi(argv[1]); int32_t t = 0;
+  int32_t q = 0, r = 0, m = 0, inc = 0;
+  for (int32_t i = 1; i <= lim; ) {
+    if (i + 64 <= lim) {
+      inc = 65 * q + 5 * r + 65 * m + 3270;
+      if (m > 31) inc -= 97 * (m - 31);
+      if (t + inc <= 1000000000) { t += inc; q += 35; m += 65;
+        if (m >= 97) m -= 97; i += 65; }
+      else if (i + 12 <= lim) {
+        inc = 13 * q + 43 + r + 13 * m + 91;
+        if (m > 83) inc -= 97 * (m - 83);
+        if (t + inc <= 1000000000) { t += inc; q += 7; m += 13;
+          if (m >= 97) m -= 97; i += 13; }
+        else { r += 7; if (r >= 13) { r -= 13; q++; }
+          if (++m == 97) m = 0;
+          t += q + m; if (t > 1000000000) t %= 1000003; i++; } }
+      else { r += 7; if (r >= 13) { r -= 13; q++; }
+        if (++m == 97) m = 0;
+        t += q + m; if (t > 1000000000) t %= 1000003; i++; } }
+    else { r += 7; if (r >= 13) { r -= 13; q++; }
+      if (++m == 97) m = 0;
+      t += q + m; if (t > 1000000000) t %= 1000003; i++; } }
+  return t % 251; }
+""",
+            "rs": """
+fn main() { let lim: i32 = std::env::args().nth(1).unwrap().parse().unwrap();
+  let mut t: i32 = 0; let mut i: i32 = 1;
+  let (mut q, mut r, mut m, mut inc): (i32, i32, i32, i32) = (0, 0, 0, 0);
+  while i <= lim {
+    if i + 64 <= lim {
+      inc = 65 * q + 5 * r + 65 * m + 3270;
+      if m > 31 { inc -= 97 * (m - 31); }
+      if t + inc <= 1_000_000_000 { t += inc; q += 35; m += 65;
+        if m >= 97 { m -= 97; } i += 65; }
+      else if i + 12 <= lim {
+        inc = 13 * q + 43 + r + 13 * m + 91;
+        if m > 83 { inc -= 97 * (m - 83); }
+        if t + inc <= 1_000_000_000 { t += inc; q += 7; m += 13;
+          if m >= 97 { m -= 97; } i += 13; }
+        else { r += 7; if r >= 13 { r -= 13; q += 1; }
+          m += 1; if m == 97 { m = 0; }
+          t += q + m; if t > 1_000_000_000 { t %= 1_000_003; } i += 1; } }
+      else { r += 7; if r >= 13 { r -= 13; q += 1; }
+        m += 1; if m == 97 { m = 0; }
+        t += q + m; if t > 1_000_000_000 { t %= 1_000_003; } i += 1; } }
+    else { r += 7; if r >= 13 { r -= 13; q += 1; }
+      m += 1; if m == 97 { m = 0; }
+      t += q + m; if t > 1_000_000_000 { t %= 1_000_003; } i += 1; } }
+  std::process::exit(t % 251); }
+""",
+            "zig": """
+const std = @import("std");
+pub fn main() u8 { var it = std.process.args(); _ = it.next();
+  const lim = std.fmt.parseInt(i32, it.next() orelse return 2, 10) catch return 2;
+  var t: i32 = 0; var i: i32 = 1;
+  var q: i32 = 0; var r: i32 = 0; var m: i32 = 0; var inc: i32 = 0;
+  while (i <= lim) {
+    if (i + 64 <= lim) {
+      inc = 65 * q + 5 * r + 65 * m + 3270;
+      if (m > 31) inc -= 97 * (m - 31);
+      if (t + inc <= 1_000_000_000) { t += inc; q += 35; m += 65;
+        if (m >= 97) m -= 97; i += 65; }
+      else if (i + 12 <= lim) {
+        inc = 13 * q + 43 + r + 13 * m + 91;
+        if (m > 83) inc -= 97 * (m - 83);
+        if (t + inc <= 1_000_000_000) { t += inc; q += 7; m += 13;
+          if (m >= 97) m -= 97; i += 13; }
+        else { r += 7; if (r >= 13) { r -= 13; q += 1; }
+          m += 1; if (m == 97) m = 0;
+          t += q + m; if (t > 1_000_000_000) t = @mod(t, 1_000_003); i += 1; } }
       else { r += 7; if (r >= 13) { r -= 13; q += 1; }
         m += 1; if (m == 97) m = 0;
         t += q + m; if (t > 1_000_000_000) t = @mod(t, 1_000_003); i += 1; } }
