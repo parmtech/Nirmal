@@ -434,14 +434,16 @@
         }
         ਜੇ pending >= 0 { bz_state[1] = 0; ਵਾਪਸ -18; }
     }
-    ਜੇ block_crc(out_start, bz_state[1] - out_start)
-        != bcrc {
+    ਰੱਖ got_crc: ਕੁਦਰਤੀ੬੪ = block_crc(
+        out_start, bz_state[1] - out_start);
+    ਜੇ got_crc != bcrc {
         bz_state[1] = 0;
         ਵਾਪਸ -19;
     }
     ਰੱਖ combined: ਕੁਦਰਤੀ੬੪ = bz_comb_get(0);
-    bz_comb_set(0, (((combined << 1)
-        | (combined >> 31)) & 4294967295) ^ bcrc);
+    ਰੱਖ rotated: ਕੁਦਰਤੀ੬੪ = ((combined << 1)
+        | (combined >> 31)) & 4294967295;
+    bz_comb_set(0, rotated ^ bcrc);
     ਵਾਪਸ 0;
 }
 // Decode the loaded stream; max_out is the caller's
