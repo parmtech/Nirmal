@@ -220,18 +220,19 @@ jobs:
         run: |
           set -euo pipefail
           N="$PWD/results/gen2/nirmal-self"
+          echo "::notice title=arm64 stage::start"
           # ARM64 NativeActivity encoder + .so (100% slice C2+C3):
           # encoder goldens + ET_DYN + DT_NEEDED/PLT parse.
           # Host proof only, NOT an emulator/device run.
           if ! "$N" build mobile/android/arm64_activity_test.nirmal mobile/android/arm64_activity.nirmal compiler/native/aarch64_so.nirmal --single-core -o results/arm64-activity-test > results/arm64-build.log 2>&1; then
-            echo "::error title=arm64 build::$(tail -c 1500 results/arm64-build.log | tr '\n' ' ')"
+            echo "::notice title=arm64 build fail::$(tail -c 1500 results/arm64-build.log | tr '\n' ' ')"
             exit 1
           fi
           rc=0
           results/arm64-activity-test > results/arm64.out 2>&1 || rc=$?
           echo "arm64 rc=$rc out=$(head -c 100 results/arm64.out)"
           if [ "$rc" != 42 ]; then
-            echo "::error title=arm64 run rc=$rc::$(head -c 500 results/arm64.out | tr '\n' ' ')"
+            echo "::notice title=arm64 run fail rc=$rc::$(head -c 500 results/arm64.out | tr '\n' ' ')"
             exit 1
           fi
           echo "::notice title=arm64 stage::run ok"
