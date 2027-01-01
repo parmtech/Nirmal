@@ -494,13 +494,13 @@
     }
     ਰੱਖ path = ਬਾਈਨਰੀ::ਪਾਠਬਾਈਨਰੀ();
     // Bounded maxlag retry: HTTP 200 error body when
-    // replicas lag; wait 8 s, up to 6 attempts.
+    // replicas lag; wait 8 s, up to 12 attempts.
     ਬਦਲ attempt = 0;
     ਬਦਲ fetched = 0;
     ਬਦਲ last_status = 0;
     ਬਦਲ body_len = 0;
     ਬਦਲ lastrevid = 0;
-    ਜਦਤੱਕ attempt < 6 && fetched == 0 {
+    ਜਦਤੱਕ attempt < 12 && fetched == 0 {
         ਰੱਖ status = ਐਚਟੀਟੀਪੀਐਸ::get(
             "www.wikidata.org", path, anchor,
             unix_time, wo_state[8], wo_state[9],
@@ -553,7 +553,7 @@
             }
         }
         attempt = attempt + 1;
-        ਜੇ fetched == 0 && attempt < 6 {
+        ਜੇ fetched == 0 && attempt < 12 {
             ਰੱਖ slept = ਸੌਂਵੋ(8000);
             ਜੇ slept < 0 { ਵਾਪਸ 1; }
         }
