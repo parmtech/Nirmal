@@ -402,7 +402,8 @@
     ਰੱਖ combined: ਕੁਦਰਤੀ੬੪ = bz_comb_get(0);
     ਰੱਖ rotated: ਕੁਦਰਤੀ੬੪ = ((combined << 1)
         | (combined >> 31)) & 4294967295;
-    bz_comb_set(0, rotated ^ bcrc);
+    ਰੱਖ new_combined: ਕੁਦਰਤੀ੬੪ = rotated ^ bcrc;
+    bz_comb_set(0, new_combined);
     ਵਾਪਸ 0;
 }
 ਕੰਮ read_header() -> ਪੂਰਨ੩੨ {
