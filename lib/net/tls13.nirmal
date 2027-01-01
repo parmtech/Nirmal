@@ -477,13 +477,13 @@
     ਜੇ tls_state[3] != 32 || tls_state[4] != 12 { ਵਾਪਸ -1; }
     // Save expected tag, compute, compare all bytes.
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 16 { tls_scratch[i] = tls_tag[i]; i = i + 1; }
+    ਜਦਤੱਕ i < 16 { hk_out[i] = tls_tag[i]; i = i + 1; }
     hk_state[1] = 1;
     aead_tag();
     ਬਦਲ diff = 0;
     i = 0;
     ਜਦਤੱਕ i < 16 {
-        diff = diff | (tls_tag[i] ^ tls_scratch[i]);
+        diff = diff | (tls_tag[i] ^ hk_out[i]);
         i = i + 1;
     }
     ਜੇ diff != 0 {
