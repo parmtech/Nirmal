@@ -29,8 +29,11 @@ console_images() {
     echo "shell adapter emitter status $shell_status" | tee -a "$out/status.log"
     tail -n 5 "$out/adapter.ll" | tee -a "$out/status.log"
     [[ "$shell_status" == 42 ]]
+    local native_status=0
     "$native_kit/nirmal-native" "$out/adapter.ll" \
-        --emit-object --emitter-runtime > "$out/adapter-nirmal.o"
+        --emit-object --emitter-runtime > "$out/adapter-nirmal.o" 2>>"$out/status.log" || native_status=$?
+    echo "shell adapter native status $native_status" | tee -a "$out/status.log"
+    [[ "$native_status" == 0 ]]
     nm -g --defined-only "$out/adapter-nirmal.o" > "$out/adapter.symbols"
     cat "$out/adapter.symbols" | tee -a "$out/status.log"
     grep -Eq ' T pub10670792m32792579$' "$out/adapter.symbols"
@@ -38,7 +41,9 @@ console_images() {
         --redefine-sym pub10670792m32792579=shell_main \
         "$out/adapter-nirmal.o" "$out/adapter.o"
     "$native_kit/nirmal-native" --write-shell-start > "$out/shell-entry.o"
+    echo "shell adapter linked symbols ok" | tee -a "$out/status.log"
     "$native_kit/nirmal-link" --guest64 "$out/shell-entry.o" "$out/adapter.o" "${app_io[@]}" > "$out/shell-$opt.elf64"
+    echo "shell guest linked" | tee -a "$out/status.log"
     "$native_kit/nirmal-link" --guest64 "$out/calc-entry.o" "$out/sum-$opt.o" > "$out/calc-$opt.elf64"
     "$native_kit/nirmal-link" --guest64 "$out/calc-entry.o" "$out/greeting-$opt.o" "${app_io[@]}" > "$out/greet-$opt.elf64"
     objdump -dr "$out/shell-entry.o" "$out/adapter.o" > "$out/shell-$opt.disasm"
