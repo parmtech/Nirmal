@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: Apache-2.0
+// Decision parity for kernel/volume.c: IDE transfer
+// acceptance, bank sectors, header tag/fields, CRC-32
+// byte step, IDENTIFY eligibility inputs and mount
+// bank choice. Pure decisions only: port I/O, polling
+// and the files.c snapshot stay with their C callers,
+// so no C file is deleted by this module. Fail closed.
+// Commands: IDENTIFY 236, READ 32, WRITE 48, FLUSH 231.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕਰਨਲਡਿਸਕ;
+
+// transfer(): interrupts masked, lba <= 18, sector 0
+// never written. Unknown commands reject here where C
+// would still issue them; callers only pass these four.
+ਜਨਤਕ ਕੰਮ ਤਬਾਦਲਾਠੀਕ(cmd: ਪੂਰਨ੩੨, lba: ਪੂਰਨ੩੨,
+                      iflag: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ iflag { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ lba < 0 || lba > 18 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ cmd == 48 && lba == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ cmd == 236 || cmd == 32 || cmd == 48 || cmd == 231;
+}
+// Sector-count register value: 1 for READ/WRITE else 0.
+ਜਨਤਕ ਕੰਮ ਗਿਣਤੀਰਜਿਸਟਰ(cmd: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ cmd == 32 || cmd == 48 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+// Banks at sectors 1..9 and 10..18; data follows header.
+ਜਨਤਕ ਕੰਮ ਬੈਂਕਸੈਕਟਰ(bank: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ bank == 0 { ਵਾਪਸ 1; }
+    ਜੇ bank == 1 { ਵਾਪਸ 10; }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਡਾਟਾਸੈਕਟਰ(bank: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ bank < 0 || bank > 1 || i < 0 || i > 7 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਬੈਂਕਸੈਕਟਰ(bank) + 1 + i;
+}
+// Header byte: tag NK5BANK1, bank at 8, digest at 12,
+// generation at 16, CRC field at 508 supplied by caller
+// (crc of first 508 bytes), zero elsewhere.
+ਜਨਤਕ ਕੰਮ ਸਿਰਲੇਖਬਾਈਟ(at: ਪੂਰਨ੩੨, bank: ਪੂਰਨ੩੨,
+                      digest: ਕੁਦਰਤੀ੬੪, generation: ਕੁਦਰਤੀ੬੪,
+                      crc: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 0 || at >= 512 { ਵਾਪਸ -1; }
+    ਜੇ bank < 0 || bank > 1 { ਵਾਪਸ -1; }
+    ਜੇ at == 0 { ਵਾਪਸ 78; }
+    ਜੇ at == 1 { ਵਾਪਸ 75; }
+    ਜੇ at == 2 { ਵਾਪਸ 53; }
+    ਜੇ at == 3 { ਵਾਪਸ 66; }
+    ਜੇ at == 4 { ਵਾਪਸ 65; }
+    ਜੇ at == 5 { ਵਾਪਸ 78; }
+    ਜੇ at == 6 { ਵਾਪਸ 75; }
+    ਜੇ at == 7 { ਵਾਪਸ 49; }
+    ਜੇ at >= 8 && at < 12 {
+        ਰੱਖ b: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(bank);
+        ਵਾਪਸ ਜਾਂਚਬਦਲੀ((b >> ((at - 8) * 8)) & 255);
+    }
+    ਜੇ at >= 12 && at < 16 {
+        ਵਾਪਸ ਜਾਂਚਬਦਲੀ((digest >> ((at - 12) * 8)) & 255);
+    }
+    ਜੇ at >= 16 && at < 24 {
+        ਵਾਪਸ ਜਾਂਚਬਦਲੀ((generation >> ((at - 16) * 8)) & 255);
+    }
+    ਜੇ at >= 508 {
+        ਵਾਪਸ ਜਾਂਚਬਦਲੀ((crc >> ((at - 508) * 8)) & 255);
+    }
+    ਵਾਪਸ 0;
+}
+// CRC-32 (IEEE, reflected) one byte: start 4294967295,
+// finish by xor with 4294967295, as volume.c crc().
+ਕੰਮ ਬਿੱਟਕਦਮ(v: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ (v & 1) != 0 { ਵਾਪਸ (v >> 1) ^ 3988292384; }
+    ਵਾਪਸ v >> 1;
+}
+ਜਨਤਕ ਕੰਮ ਸੀਆਰਸੀਬਾਈਟ(state: ਕੁਦਰਤੀ੬੪, byte: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ byte < 0 || byte > 255 { ਵਾਪਸ state; }
+    ਰੱਖ b: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(byte);
+    ਬਦਲ v = (state & 4294967295) ^ b;
+    v = ਬਿੱਟਕਦਮ(v);
+    v = ਬਿੱਟਕਦਮ(v);
+    v = ਬਿੱਟਕਦਮ(v);
+    v = ਬਿੱਟਕਦਮ(v);
+    v = ਬਿੱਟਕਦਮ(v);
+    v = ਬਿੱਟਕਦਮ(v);
+    v = ਬਿੱਟਕਦਮ(v);
+    v = ਬਿੱਟਕਦਮ(v);
+    ਵਾਪਸ v & 4294967295;
+}
+ਜਨਤਕ ਕੰਮ ਸੀਆਰਸੀਅੰਤ(state: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ (state & 4294967295) ^ 4294967295;
+}
+// eligible() inputs: IDENTIFY ok, byte1 removable bit
+// clear, byte99 LBA bit set, both sector counts 2048,
+// model and marker already compared by the caller.
+ਜਨਤਕ ਕੰਮ ਯੋਗ(idok: ਤਰਕ, byte1: ਪੂਰਨ੩੨, byte99: ਪੂਰਨ੩੨,
+               sectors1: ਕੁਦਰਤੀ੬੪, sectors2: ਕੁਦਰਤੀ੬੪,
+               modelok: ਤਰਕ, markerok: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ !idok || !modelok || !markerok { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ (byte1 & 128) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ (byte99 & 2) == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ sectors1 == 2048 && sectors2 == 2048;
+}
+// read_bank torn-bank rule: generation zero or parity
+// (generation&1)==bank means no usable version.
+ਜਨਤਕ ਕੰਮ ਬੈਂਕਵਰਤਣਯੋਗ(bank: ਪੂਰਨ੩੨,
+                         generation: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ {
+    ਜੇ bank < 0 || bank > 1 || generation == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ b: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(bank);
+    ਵਾਪਸ (generation & 1) != b;
+}
+// Mount order: newer generation first, ties bank 0.
+ਜਨਤਕ ਕੰਮ ਪਹਿਲਾਬੈਂਕ(gen0: ਕੁਦਰਤੀ੬੪, gen1: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ gen1 > gen0 { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+// Commit target is the other bank; generation +1 must
+// not wrap (C rejects UINT64_MAX active generation).
+ਜਨਤਕ ਕੰਮ ਅਗਲੀਪੀੜ੍ਹੀ(generation: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ generation + 1 == 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ generation + 1;
+}

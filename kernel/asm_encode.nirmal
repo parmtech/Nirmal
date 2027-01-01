@@ -9,6 +9,8 @@
 // before its .s file can be deleted; the remaining 10
 // (start/window/switch/ap/rings/timer/user/qemu_*) are
 // not yet encoded and stay named in KERNEL-100-BOUNDARY.
+// rings.s trap stubs + kernel_fault encoded below;
+// user_enter/from_user bodies still not encoded.
 // Spellings PROPOSED.
 ਮੋਡੀਊਲ ਅਸੈਂਬਲੀਬਣਾਓ;
 
@@ -63,4 +65,51 @@
     ਸੀਐਲਡੀ();
     ਕਾਲ(ਸਾਈਟ, ਨਿਸ਼ਾਨਾ);
     ਯੂਡੀ੨();
+}
+
+// kernel/rings.s trap stubs, exact encodings:
+// pushq imm8 = 6A ib; pushq 128 = 68 80 00 00 00
+// (imm32 sign-extended, imm8 cannot hold 128);
+// jmp rel32 = E9; kernel_fault = mov eax,0x20;
+// out 0xf4,eax; cli; hlt; jmp rel8 back to start.
+ਜਨਤਕ ਕੰਮ ਧੱਕੋਛੋਟਾ(v: ਪੂਰਨ੩੨) {
+    ਪਾਓ(106);
+    ਪਾਓ(v);
+}
+ਜਨਤਕ ਕੰਮ ਧੱਕੋਵੱਡਾ(v: ਪੂਰਨ੩੨) {
+    ਪਾਓ(104);
+    ਪਾਓ੩੨(v);
+}
+ਜਨਤਕ ਕੰਮ ਛਾਲ(ਸਾਈਟ: ਪੂਰਨ੩੨, ਨਿਸ਼ਾਨਾ: ਪੂਰਨ੩੨) {
+    ਪਾਓ(233);
+    ਪਾਓ੩੨(ਨਿਸ਼ਾਨਾ - (ਸਾਈਟ + ਲੰਬਾਈ() + 4));
+}
+// rings_ud: push 0; push 6; jmp from_user.
+ਜਨਤਕ ਕੰਮ ਰਿੰਗਯੂਡੀ(ਸਾਈਟ: ਪੂਰਨ੩੨, ਨਿਸ਼ਾਨਾ: ਪੂਰਨ੩੨) {
+    ਸਾਫ਼ਕਰੋ();
+    ਧੱਕੋਛੋਟਾ(0);
+    ਧੱਕੋਛੋਟਾ(6);
+    ਛਾਲ(ਸਾਈਟ, ਨਿਸ਼ਾਨਾ);
+}
+// rings_gp / rings_pf: push vector; jmp from_user.
+ਜਨਤਕ ਕੰਮ ਰਿੰਗਫਾਲਟ(ਸਾਈਟ: ਪੂਰਨ੩੨, ਨਿਸ਼ਾਨਾ: ਪੂਰਨ੩੨,
+                     vector: ਪੂਰਨ੩੨) {
+    ਸਾਫ਼ਕਰੋ();
+    ਧੱਕੋਛੋਟਾ(vector);
+    ਛਾਲ(ਸਾਈਟ, ਨਿਸ਼ਾਨਾ);
+}
+// rings_call: push 0; push 128; falls into from_user.
+ਜਨਤਕ ਕੰਮ ਰਿੰਗਕਾਲ() {
+    ਸਾਫ਼ਕਰੋ();
+    ਧੱਕੋਛੋਟਾ(0);
+    ਧੱਕੋਵੱਡਾ(128);
+}
+// kernel_fault: B8 20 00 00 00 E7 F4 FA F4 EB F2.
+ਜਨਤਕ ਕੰਮ ਕਰਨਲਫਾਲਟ() {
+    ਸਾਫ਼ਕਰੋ();
+    ਪਾਓ(184); ਪਾਓ੩੨(32);
+    ਪਾਓ(231); ਪਾਓ(244);
+    ਪਾਓ(250);
+    ਪਾਓ(244);
+    ਪਾਓ(235); ਪਾਓ(242);
 }

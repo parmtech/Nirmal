@@ -1,0 +1,148 @@
+// SPDX-License-Identifier: Apache-2.0
+// Decision parity for kernel/guest.c, kernel/process.c
+// and kernel/rings.c: page slots and PTE flags, trap
+// frame acceptance, user-buffer/print bounds, private
+// address and cookie, fault/syscall tables, GDT/TSS/gate
+// descriptor encoding and the initial user frame values.
+// Pure decisions only: CR3/MSR/port I/O, frame clearing,
+// PTE writes and lgdt/lidt/ltr stay with the C/boot
+// surface, so no C file is deleted by this module.
+// Fail closed on every out-of-range input. PROPOSED.
+ਮੋਡੀਊਲ ਕਰਨਲਮਹਿਮਾਨ;
+
+// guest.c slot(): slots {0,1,2,5,7+pid}, pid 1 or 2.
+ਜਨਤਕ ਕੰਮ ਖਾਨਾ(pid: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ pid != 1 && pid != 2 { ਵਾਪਸ -1; }
+    ਜੇ i == 0 { ਵਾਪਸ 0; }
+    ਜੇ i == 1 { ਵਾਪਸ 1; }
+    ਜੇ i == 2 { ਵਾਪਸ 2; }
+    ਜੇ i == 3 { ਵਾਪਸ 5; }
+    ਜੇ i == 4 { ਵਾਪਸ 7 + pid; }
+    ਵਾਪਸ -1;
+}
+// guest_prepare page PTE: frame|USER|PRESENT for the two
+// code slots, plus NX|RW from slot index 2 on. 0 misuse.
+ਜਨਤਕ ਕੰਮ ਪੰਨਾਪੀਟੀਈ(frame: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ frame < 512 || frame >= 32768 { ਵਾਪਸ 0; }
+    ਜੇ i < 0 || i > 4 { ਵਾਪਸ 0; }
+    ਰੱਖ ਵੱਡਾ: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(frame);
+    ਜੇ i <= 1 { ਵਾਪਸ (ਵੱਡਾ << 12) | 5; }
+    ਵਾਪਸ (ਵੱਡਾ << 12) | 9223372036854775808 | 7;
+}
+// root/pdpt/directory-table PTE: addr|USER|RW|PRESENT,
+// page aligned only. Supervisor large page: 131.
+ਜਨਤਕ ਕੰਮ ਮੇਜ਼ਪੀਟੀਈ(addr: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ addr == 0 || (addr & 4095) != 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ addr | 7;
+}
+ਜਨਤਕ ਕੰਮ ਵੱਡਾਪੰਨਾ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 131; }
+// guest_trap acceptance: cs/ss selectors, no forbidden
+// RFLAGS (TF/IF/DF/IOPL/NT/VM = 161536), rip in the two
+// code pages [0x800000,0x802000), rsp in (0x805000,
+// 0x806000] as C checks rsp>=STACK and rsp<=STACK+4096.
+ਜਨਤਕ ਕੰਮ ਫਾਹੀਠੀਕ(cs: ਪੂਰਨ੩੨, ss: ਪੂਰਨ੩੨, flags: ਕੁਦਰਤੀ੬੪,
+                   rip: ਕੁਦਰਤੀ੬੪, rsp: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ {
+    ਜੇ cs != 27 || ss != 35 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ (flags & 161536) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ rip < 8388608 || rip >= 8396800 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ rsp >= 8409088 && rsp <= 8413184;
+}
+// guest_buffer decision given the checked PTE and the
+// frame that owns this index: one page, non-empty,
+// required USER|PRESENT (+RW writable), frame match
+// ignoring NX. user_range itself stays caller-checked.
+ਜਨਤਕ ਕੰਮ ਬਫਰਠੀਕ(pid: ਪੂਰਨ੩੨, addr: ਕੁਦਰਤੀ੬੪, len: ਕੁਦਰਤੀ੬੪,
+                   writable: ਤਰਕ, pte: ਕੁਦਰਤੀ੬੪,
+                   owner: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ pid != 1 && pid != 2 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ len == 0 || len > 4096 - (addr & 4095) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ addr < 8388608 || addr >= 8425472 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ required: ਕੁਦਰਤੀ੬੪ = 5;
+    ਜੇ writable { required = 7; }
+    ਜੇ (pte & required) != required { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ frame: ਕੁਦਰਤੀ੬੪ = (pte & 9223372036854775807) >> 12;
+    ਰੱਖ want: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(owner);
+    ਵਾਪਸ frame == want;
+}
+// guest_print bound and shell.h print_chunk.
+ਜਨਤਕ ਕੰਮ ਛਾਪਠੀਕ(len: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ {
+    ਵਾਪਸ len <= 128;
+}
+ਜਨਤਕ ਕੰਮ ਛਾਪਟੁਕੜਾ(addr: ਕੁਦਰਤੀ੬੪, remaining: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ remaining < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ n = remaining;
+    ਜੇ n > 128 { n = 128; }
+    ਰੱਖ left: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(4096 - (addr & 4095));
+    ਜੇ n < left { ਵਾਪਸ n; }
+    ਵਾਪਸ left;
+}
+// process.c private page and cookie.
+ਜਨਤਕ ਕੰਮ ਨਿੱਜੀਪਤਾ(pid: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ pid != 1 && pid != 2 { ਵਾਪਸ 0; }
+    ਰੱਖ p: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(pid);
+    ਵਾਪਸ 8388608 + (7 + p) * 4096;
+}
+ਜਨਤਕ ਕੰਮ ਕੂਕੀ(pid: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ pid != 1 && pid != 2 { ਵਾਪਸ 0; }
+    ਰੱਖ p: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(pid);
+    ਵਾਪਸ 5641130500019716096 | p;
+}
+// process.c fault table: vector/error for fault n, and
+// syscall class WRITE=1 YIELD=2 EXIT=3, else 0 unknown.
+ਜਨਤਕ ਕੰਮ ਫਾਲਟਵੈਕਟਰ(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ n == 0 { ਵਾਪਸ 13; }
+    ਜੇ n >= 1 && n <= 4 { ਵਾਪਸ 14; }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਫਾਲਟਗਲਤੀ(n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ n == 0 || n == 1 { ਵਾਪਸ 0; }
+    ਜੇ n == 2 { ਵਾਪਸ 5; }
+    ਜੇ n == 3 { ਵਾਪਸ 7; }
+    ਜੇ n == 4 { ਵਾਪਸ 21; }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਸਿਸਕਾਲਵਰਗ(rax: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ rax == 1 { ਵਾਪਸ 1; }
+    ਜੇ rax == 2 { ਵਾਪਸ 2; }
+    ਜੇ rax == 3 { ਵਾਪਸ 3; }
+    ਵਾਪਸ 0;
+}
+// rings.c GDT fixed entries 0..4 and TSS descriptor
+// slots 5 (low) and 6 (base high) for a TSS base.
+ਜਨਤਕ ਕੰਮ ਜੀਡੀਟੀ(i: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ i == 0 { ਵਾਪਸ 0; }
+    ਜੇ i == 1 { ਵਾਪਸ 49427445715107839; }
+    ਜੇ i == 2 { ਵਾਪਸ 58425848876826623; }
+    ਜੇ i == 3 { ਵਾਪਸ 49532998831374335; }
+    ਜੇ i == 4 { ਵਾਪਸ 58531401993093119; }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ ਟੀਐਸਐਸਹੇਠ(base: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ (base & 15) != 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ 103 | ((base & 16777215) << 16) |
+        150633093005312 | ((base & 4278190080) << 32);
+}
+ਜਨਤਕ ਕੰਮ ਟੀਐਸਐਸਉੱਤੇ(base: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ base >> 32;
+}
+// rings.c gate(): fields of a 16-byte interrupt gate,
+// and the attribute per vector (128 user-callable).
+ਜਨਤਕ ਕੰਮ ਗੇਟਖੇਤਰ(entry: ਕੁਦਰਤੀ੬੪, part: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ part == 0 { ਵਾਪਸ ਜਾਂਚਬਦਲੀ(entry & 65535); }
+    ਜੇ part == 1 { ਵਾਪਸ 8; }
+    ਜੇ part == 2 { ਵਾਪਸ ਜਾਂਚਬਦਲੀ((entry >> 16) & 65535); }
+    ਜੇ part == 3 { ਵਾਪਸ ਜਾਂਚਬਦਲੀ((entry >> 32) & 4294967295); }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਗੇਟਵਿਸ਼ੇਸ਼ਤਾ(vector: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ vector == 6 || vector == 13 || vector == 14 {
+        ਵਾਪਸ 36352;
+    }
+    ਜੇ vector == 128 { ਵਾਪਸ 60928; }
+    ਵਾਪਸ -1;
+}
+// rings.c user_init initial frame values.
+ਜਨਤਕ ਕੰਮ ਸ਼ੁਰੂਰਿਪ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 8388608; }
+ਜਨਤਕ ਕੰਮ ਸ਼ੁਰੂਰਸਪ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 8413184; }
+ਜਨਤਕ ਕੰਮ ਫਰੇਮਆਕਾਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 688; }
+ਜਨਤਕ ਕੰਮ ਟੀਐਸਐਸਆਕਾਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 104; }

@@ -253,3 +253,51 @@ Shell (8), Python (4) and linker (3) replacements and
 the C drivers (ap/console/files/guest/memory/migrate/
 process/rings/smp/tasks/volume + fuzz) remain named
 above with their routes; this slice does not claim them.
+
+## Slice B continued: C driver decisions, rings stubs
+
+Gate extra tests 30 -> 33 (driver_guest, driver_volume,
+driver_system; asm_encode goldens extended in place).
+Kernel code 129 -> 135 files, 622,549 -> 658,545 B;
+Nirmal 54 -> 60 files, 294,600 -> 330,596 B = 50.20%
+(was 47.32%). Foreign kernel files still 75, deleted 0:
+every C driver still owns its CPU/port/MMIO surface and
+its callers, so the deletion gate (parity + caller
+search clean + QEMU boot-image replacement) is not met
+for any file yet. This slice is decision parity, named
+as such, not driver retirement.
+
+- `kernel/driver_guest.nirmal`: guest.c slots/PTEs,
+  trap-frame acceptance, buffer/print bounds;
+  process.c private address, cookie, fault and syscall
+  tables; rings.c GDT entries, TSS descriptor, gate
+  fields/attributes, user frame values. CR3/MSR/PTE
+  write/lgdt/lidt/ltr and frame clearing stay C/boot.
+- `kernel/driver_volume.nirmal`: volume.c transfer
+  acceptance, bank/data sectors, header bytes, CRC-32
+  byte step (123456789 check value golden), IDENTIFY
+  eligibility inputs, torn-bank and mount choice.
+  Port I/O and polling stay C (volume_poll twin exists).
+- `kernel/driver_system.nirmal`: tasks.c weights/order,
+  migrate.c budget/tag/state claims, smp.c job
+  batching, ap.c LAPIC offsets/xAPIC/IPI values,
+  console.c line byte classes, shell/files operation
+  numbers, memory.c window slots. Context switch,
+  LAPIC MMIO, PIT waits stay C/boot.
+- `kernel/asm_encode.nirmal`: rings.s trap stubs
+  (rings_ud/gp/pf/call) and kernel_fault exact bytes,
+  including pushq 128 as imm32. user_enter/from_user
+  bodies and the other 9 .s files (start, window,
+  switch, ap, timer, user, qemu_enforce,
+  qemu_pt_syscall, qemu_wire) not yet encoded; no .s
+  deleted until encoder bytes replace it in the boot
+  image and QEMU boot parity passes. calc/shell stubs
+  remain encoded 2 of the original 12, rings partial.
+
+Remaining named groups unchanged: physical deref/PTE
+write/device touch surface, shell (8), Python (4) and
+linker (3) replacements, C tests, and full driver/boot
+replacement behind the decision twins above. QEMU
+proof for this slice is pure-kit CI on the exact PR
+head (`kernel/smoke.sh --native-boot` step); no local
+repo execution, read/push via Parmtech GitHub Remote.
