@@ -93,12 +93,15 @@ jobs:
             "Nirmal Muse" nirmal_shell 3 0.3.0 26 34 \
             nirmal_mobile "$out/shell.hex" "$out/mobile.hex" \
             | xxd -r -p > results/nirmal-unsigned.apk
-          python3 -B - <<'PYEOF'
-          from mobile.android.apk_pack import verify_apk
-          ok, report = verify_apk("results/nirmal-unsigned.apk")
-          print("\n".join(report))
-          assert ok, report
-          PYEOF
+          seed/nirmal-self build mobile/android/apk_pack_cli.nirmal \
+            mobile/android/apk_build.nirmal \
+            mobile/android/apk_verify.nirmal \
+            mobile/android/apk_pack.nirmal \
+            mobile/android/deflate.nirmal \
+            dictionary/sha256_stream.nirmal \
+            lib/io/binary_io.nirmal \
+            --single-core -o results/apk-pack-cli
+          results/apk-pack-cli verify --apk results/nirmal-unsigned.apk
           bt="$ANDROID_SDK_ROOT/build-tools/34.0.0"
           "$bt/zipalign" -c -p 4 results/nirmal-unsigned.apk
           keytool -genkeypair -keystore results/debug.keystore \

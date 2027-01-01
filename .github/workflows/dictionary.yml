@@ -1,9 +1,9 @@
 name: Nirmal offline Punjabi dictionary
 on:
   push:
-    paths: ['dictionary/**', 'lib/compress/bzip2*.nirmal', 'lib/storage/sqlite*.nirmal', 'lib/net/tls13*.nirmal', 'lib/net/x25519*.nirmal', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/dictionary.yml']
+    paths: ['dictionary/**', 'lib/compress/bzip2*.nirmal', 'lib/storage/sqlite*.nirmal', 'lib/net/tls13*.nirmal', 'lib/net/x25519*.nirmal', 'lib/io/binary_io.nirmal', 'lib/net/https_client.nirmal', 'compiler/selfhost/emitter.nirmal', 'compiler/native/x86-64.nirmal', 'compiler/native/hosted-runtime.*', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/dictionary.yml']
   pull_request:
-    paths: ['dictionary/**', 'lib/compress/bzip2*.nirmal', 'lib/storage/sqlite*.nirmal', 'lib/net/tls13*.nirmal', 'lib/net/x25519*.nirmal', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/dictionary.yml']
+    paths: ['dictionary/**', 'lib/compress/bzip2*.nirmal', 'lib/storage/sqlite*.nirmal', 'lib/net/tls13*.nirmal', 'lib/net/x25519*.nirmal', 'lib/io/binary_io.nirmal', 'lib/net/https_client.nirmal', 'compiler/selfhost/emitter.nirmal', 'compiler/native/x86-64.nirmal', 'compiler/native/hosted-runtime.*', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/dictionary.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -434,6 +434,34 @@ jobs:
           (out / "dump-trunc.bz2").write_bytes(comp[:len(comp) // 2])
           run([WD, "dump-bz2", "results/dump-trunc.bz2"], ok=False)
           print("dump differential ok", expect)
+
+          # Chunked dump IO past the old whole-file caps:
+          # dump-verify on a >16 MiB file, sha1 command on
+          # the same, dump-bz2 on a 3000-entity dump whose
+          # decompressed stream crosses many 64 KiB chunks.
+          big = bytes((i * 31 + 7) % 251 for i in range(20000000))
+          (out / "big.bin").write_bytes(big)
+          big_sha1 = hashlib.sha1(big).hexdigest()
+          r = run([WD, "dump-verify", "results/big.bin",
+                   str(len(big)), big_sha1])
+          assert r.stdout.strip() == \
+              f"dump_verify=ok bytes={len(big)} sha1={big_sha1}", r.stdout
+          run([WD, "dump-verify", "results/big.bin",
+               str(len(big) - 1), big_sha1], ok=False)
+          r = run([WD, "sha1", "results/big.bin"])
+          assert r.stdout.strip() == big_sha1, r.stdout
+          many = [clone(f"L{1000 + i}", 200 + i) for i in range(3000)]
+          mdump = ("[\n" + ",\n".join(
+              json.dumps(e, ensure_ascii=False) for e in many)
+              + "\n]\n").encode()
+          mcomp = bz2.compress(mdump)
+          (out / "dump-many.json.bz2").write_bytes(mcomp)
+          r = run([WD, "dump-bz2", "results/dump-many.json.bz2"])
+          mexpect = (f"scanned=3000 target=3000 accepted=3000 "
+                     f"quarantined=0 compressed_bytes={len(mcomp)} "
+                     f"sha1={hashlib.sha1(mcomp).hexdigest()}")
+          assert r.stdout.strip() == mexpect, (r.stdout, mexpect)
+          print("chunked dump differential ok", len(big), len(mdump), len(mcomp))
 
           # Lexical metrics parity on richer staging DB.
           e = entity()

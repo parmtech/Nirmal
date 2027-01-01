@@ -2,44 +2,54 @@ name: Nirmal Wikidata cumulative lexical catalog
 on:
   push:
     branches: ['codex/npud-wikidata-catalog-20261213']
-    paths: ['dictionary/npud_wikidata_catalog.py', '.github/workflows/wikidata-catalog.yml']
+    paths: ['dictionary/npud_wikidata_offline.nirmal', 'lib/net/https_client.nirmal', '.github/workflows/wikidata-catalog.yml']
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
 jobs:
   source-catalog:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
-      - name: Retrieve previously verified source artifact
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: parmtech/Nirmal
+      - name: Live catalog at full 10001 limit in Nirmal
         run: |
           set -euo pipefail
-          gh run download 49097012701 -n wikidata-cc0-batch-83040c35089940915f6a9c07dfc09e501fe3ac60 -D "$RUNNER_TEMP/npud-previous"
-      - name: Reconcile previous source and acquire new distinct lexemes
-        run: |
-          set -euo pipefail
-          python3 dictionary/npud_wikidata_catalog.py "$RUNNER_TEMP/npud-catalog" --previous "$RUNNER_TEMP/npud-previous" --new-limit 400
+          manifest=compiler/selfhost/seed-manifest.txt
+          get() { sed -n "s/^$1=//p" "$manifest"; }
+          mkdir -p seed results
+          curl --proto '=https' --proto-redir '=https' -fsSL "$(get asset_url)" -o seed/kit.tar.gz
+          echo "$(get asset_sha256)  seed/kit.tar.gz" | sha256sum -c -
+          tar -xzf seed/kit.tar.gz -C seed
+          sh compiler/selfhost/rebuild-native-driver.sh "$PWD/seed" "$PWD/kit"
+          kit/nirmal-self build dictionary/npud_wikidata_offline.nirmal dictionary/json_dom.nirmal dictionary/npud_wikidata_project.nirmal dictionary/text_norm.nirmal lib/io/binary_io.nirmal dictionary/sha1_stream.nirmal dictionary/sha256_stream.nirmal lib/net/https_client.nirmal lib/net/net.nirmal lib/net/dns_resolve.nirmal lib/net/dns_parse.nirmal lib/net/tls_handshake.nirmal lib/net/tls13.nirmal lib/net/x25519.nirmal lib/net/cert_verify.nirmal lib/compress/bzip2.nirmal --single-core -o results/wd-nirmal
+          openssl x509 -in /etc/ssl/certs/ISRG_Root_X1.pem -outform DER -out results/isrg-x1.der
+          resolver=$(awk '/^nameserver/{print $2; exit}' /etc/resolv.conf)
+          rc=0
+          results/wd-nirmal fetch-catalog results/isrg-x1.der "$(date +%s)" "$resolver" results/catalog.json 10001 > results/catalog.receipt.json || rc=$?
+          echo "::notice title=nirmal fetch-catalog 10001::rc=$rc $(cat results/catalog.receipt.json)"
+          test "$rc" = 0
+          results/wd-nirmal catalog results/catalog.json > results/catalog.ids.txt
           python3 - <<'PY'
-          import json,os
+          import hashlib, json
           from pathlib import Path
-          p=Path(os.environ["RUNNER_TEMP"])/"npud-catalog"
-          d=json.loads((p/"catalog-report.json").read_text())
-          print("::notice title=Verified cumulative Wikidata catalog::"+json.dumps({k:v for k,v in d.items() if k not in {"sense_records_by_gloss_language","indexed_form_records_by_script"}},sort_keys=True))
-          print("::notice title=Cumulative source breakdown::"+json.dumps({k:d[k] for k in ("sense_records_by_gloss_language","indexed_form_records_by_script")},sort_keys=True))
-          for q in json.loads((p/"quarantine.json").read_text())[:20]:
-              print("::notice title=Quarantined source record::"+json.dumps(q,ensure_ascii=True).replace("%","%25"))
+          raw=Path("results/catalog.json").read_bytes()
+          cat=json.loads(Path("results/catalog.receipt.json").read_text())
+          assert cat["limit"]==10001 and 1001<cat["catalog"]<=10001, cat
+          assert cat["capped"] is (cat["catalog"]==10001), cat
+          assert cat["response_bytes"]==len(raw), cat
+          assert cat["response_sha256"]==hashlib.sha256(raw).hexdigest(), cat
+          lines=Path("results/catalog.ids.txt").read_text().splitlines()
+          assert len(lines)==cat["catalog"]+1, len(lines)
+          assert lines[1:]==sorted(lines[1:],key=lambda x:int(x[1:]))
+          print("::notice title=nirmal live catalog 10001 verified::"+json.dumps(cat,sort_keys=True))
           PY
-      - name: Preserve cumulative structured CC0 research snapshot
+      - name: Preserve catalog snapshot
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: wikidata-cc0-catalog-${{ github.sha }}
-          path: ${{ runner.temp }}/npud-catalog/
+          path: results/catalog.*
           retention-days: 90
           if-no-files-found: error

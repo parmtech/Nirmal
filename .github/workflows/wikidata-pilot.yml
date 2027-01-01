@@ -2,7 +2,7 @@ name: Nirmal Wikidata CC0 source pilot
 on:
   push:
     branches: ['codex/npud-wikidata-pilot-20261213']
-    paths: ['dictionary/npud_wikidata.py', 'dictionary/npud_import.py', '.github/workflows/wikidata-pilot.yml']
+    paths: ['dictionary/npud_wikidata_offline.nirmal', 'lib/net/https_client.nirmal', '.github/workflows/wikidata-pilot.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -37,16 +37,16 @@ jobs:
             sleep 1
           done
           # Bounded live batch (6 pilot IDs, one wbgetentities
-          # call) + bounded live catalog (SPARQL, limit 1001;
-          # full 10001 catalog is fixture-proven in
-          # dictionary.yml). Receipts verified below.
+          # call) + live catalog at the full 10001 limit
+          # (SPARQL; HTTPS body bound 2097152). Receipts
+          # verified below.
           rc=0
           results/wd-nirmal fetch-batch results/isrg-x1.der "$(date +%s)" "$resolver" results/batch.json L8370 L45436 L680110 L740318 L750580 L907713 > results/batch.receipt.json || rc=$?
           echo "::notice title=nirmal fetch-batch::rc=$rc $(cat results/batch.receipt.json)"
           test "$rc" = 0
           results/wd-nirmal decode-batch results/batch.json L8370 L45436 L680110 L740318 L750580 L907713 > results/batch.decode.json
           rc=0
-          results/wd-nirmal fetch-catalog results/isrg-x1.der "$(date +%s)" "$resolver" results/catalog.json 1001 > results/catalog.receipt.json || rc=$?
+          results/wd-nirmal fetch-catalog results/isrg-x1.der "$(date +%s)" "$resolver" results/catalog.json 10001 > results/catalog.receipt.json || rc=$?
           echo "::notice title=nirmal fetch-catalog::rc=$rc $(cat results/catalog.receipt.json)"
           test "$rc" = 0
           results/wd-nirmal catalog results/catalog.json > results/catalog.ids.txt
@@ -80,12 +80,12 @@ jobs:
               print('::notice title=nirmal fetch-batch verified::' + json.dumps(batch, sort_keys=True))
               cat_raw = Path("results/catalog.json").read_bytes()
               cat = json.loads(Path("results/catalog.receipt.json").read_text())
-              assert cat["limit"] == 1001 and 0 < cat["catalog"] <= 1001, cat
-              assert cat["capped"] is False, cat
+              assert cat["limit"] == 10001 and 1001 < cat["catalog"] <= 10001, cat
+              assert cat["capped"] is (cat["catalog"] == 10001), cat
               assert cat["response_bytes"] == len(cat_raw), cat
               assert cat["response_sha256"] == hashlib.sha256(cat_raw).hexdigest(), cat
               lines = Path("results/catalog.ids.txt").read_text().splitlines()
-              assert lines[0] == f"catalog={cat['catalog']} capped=false", lines[:1]
+              assert lines[0] == f"catalog={cat['catalog']} capped={str(cat['capped']).lower()}", lines[:1]
               assert len(lines) == cat["catalog"] + 1, len(lines)
               assert lines[1:] == sorted(lines[1:], key=lambda x: int(x[1:])), "catalog not sorted"
               print("nirmal live fetch-catalog ok", cat["catalog"], len(cat_raw))
@@ -95,23 +95,10 @@ jobs:
               print('::error title=nirmal verify::' + traceback.format_exc().replace(chr(10),' | '))
               sys.exit(1)
           PY
-      - name: Fetch six public structured Punjabi lexemes and validate actual import
-        run: |
-          set -euo pipefail
-          python3 dictionary/npud_wikidata.py "$RUNNER_TEMP/npud-wikidata-pilot"
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          p=Path(os.environ["RUNNER_TEMP"])/"npud-wikidata-pilot"/"pilot-report.json"
-          d=json.loads(p.read_text())
-          print("::notice title=Real Wikidata CC0 pilot::" + json.dumps({k:v for k,v in d.items() if k!="source_receipts"},sort_keys=True))
-          for r in d["source_receipts"]:
-              print("::notice title=Source receipt::" + json.dumps(r,sort_keys=True))
-          PY
       - name: Retain only successful CC0 structured source pilot evidence
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: wikidata-cc0-lexeme-pilot-${{ github.sha }}
-          path: ${{ runner.temp }}/npud-wikidata-pilot/
+          path: results/
           retention-days: 14
           if-no-files-found: error

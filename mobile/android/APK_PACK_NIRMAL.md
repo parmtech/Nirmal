@@ -218,3 +218,17 @@ shell from Nirmal; `payload/payload_shell.c` is deleted.
 `apk_pack.py` + test stay as verify oracle/CLI. Emulator
 evidence is the manual workflow run on this head; real-phone
 proof remains the owner gate, not claimed.
+
+## Update (PR #574 cont. 2): apk_pack.py deleted
+
+All tracked callers retired: pure-kit/emulator verify and
+build through `apk_pack_cli.nirmal` (binary-file CLI),
+manifest bytes pinned by golden sha256, compiler/cross
+tests use structural zip checks. `apk_pack.py`,
+`test_apk_pack.py`, `native_activity.c`,
+`native_activity_test.c` and `build_sample.sh` deleted.
+Remaining Android foreign 5: `payload/build_payload_apk.sh`,
+`sample/build_signed_test.sh`, `sample/hello_core.h`,
+`sample/hello_core_test.c`, `sample/hello_native.c`
+(NDK-header layout proof + SDK signing glue; real-phone
+proof still the owner gate).

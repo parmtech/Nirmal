@@ -9,7 +9,10 @@
 // process-wide buffer (not thread-safe by design for
 // CLI tools): clear, stage bytes, write/append, or
 // take staged bytes as text for socket send.
-// Spellings PROPOSED.
+// Chunked read: ਪੜ੍ਹੋਟੁਕੜਾ(path, offset, cap)
+// returns at most cap (1..1048576) bytes at offset;
+// length 0 = EOF, length -1 = error. For files past
+// the whole-file cap. Spellings PROPOSED.
 ਮੋਡੀਊਲ ਬਾਈਨਰੀ;
 ਜਨਤਕ ਕੰਮ ਪੜ੍ਹੋਬਾਈਨਰੀ(path: ਲਿਖਤ) -> ਲਿਖਤ {
     ਵਾਪਸ ਬਾਈਨਰੀਫਾਈਲਪੜ੍ਹੋ(path);
@@ -32,4 +35,8 @@
 }
 ਜਨਤਕ ਕੰਮ ਜੋੜਫਾਈਲਬਾਈਨਰੀ(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਵਾਪਸ ਬਾਈਨਰੀਫਾਈਲਲਿਖੋ(path, 1);
+}
+ਜਨਤਕ ਕੰਮ ਪੜ੍ਹੋਟੁਕੜਾ(path: ਲਿਖਤ, offset: ਪੂਰਨ੩੨,
+        cap: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਵਾਪਸ ਬਾਈਨਰੀਫਾਈਲਟੁਕੜਾ(path, offset, cap);
 }

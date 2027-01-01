@@ -158,9 +158,10 @@
 }
 // ---- Bounded batch/catalog/dump acquire (C4 cont.) ----
 // Bounds: batch 20 ids, catalog 10001 ids, HTTPS body
-// 1048576, dump-bz2 compressed 8388608 / line 262144,
-// dump-verify file 16777216. Full 498 MB dump needs
-// chunked file IO (not claimed here).
+// 2097152, dump line 262144. Dump verify/bz2 stream the
+// file in 65536-byte chunks (ਬਾਈਨਰੀ::ਪੜ੍ਹੋਟੁਕੜਾ), total
+// <= 1073741824, so the full 498895044-byte dump is in
+// range without a whole-file read.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_req: [ਪੂਰਨ੩੨; 20];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_rev_len: [ਪੂਰਨ੩੨; 20];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_rev_digits: [ਪੂਰਨ੩੨; 400];
@@ -383,13 +384,22 @@
 }
 ਕੰਮ cmd_sha1(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਜੇ ਬਾਈਨਰੀ::ਹੈਬਾਈਨਰੀ(path) == 0 { ਵਾਪਸ 1; }
-    ਰੱਖ raw = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(path);
     ਸ਼ਾ੧::reset();
-    ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < ਲੰਬਾਈ(raw) {
-        ਰੱਖ ok = ਸ਼ਾ੧::update_byte(ਬਾਈਟ(raw, i));
-        ਜੇ ok == ਝੂਠ { ਵਾਪਸ 1; }
-        i = i + 1;
+    ਬਦਲ offset = 0;
+    ਬਦਲ done = 0;
+    ਜਦਤੱਕ done == 0 {
+        ਰੱਖ chunk = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਟੁਕੜਾ(path, offset,
+            65536);
+        ਜੇ ਲੰਬਾਈ(chunk) < 0 { ਵਾਪਸ 1; }
+        ਜੇ ਲੰਬਾਈ(chunk) == 0 { done = 1; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(chunk) {
+            ਰੱਖ ok = ਸ਼ਾ੧::update_byte(ਬਾਈਟ(chunk, i));
+            ਜੇ ok == ਝੂਠ { ਵਾਪਸ 1; }
+            i = i + 1;
+        }
+        offset = offset + ਲੰਬਾਈ(chunk);
+        ਜੇ offset > 1073741824 { ਵਾਪਸ 1; }
     }
     ਰੱਖ fin = ਸ਼ਾ੧::finish();
     ਜੇ fin == ਝੂਠ { ਵਾਪਸ 1; }
@@ -1138,26 +1148,34 @@
     ਲਿਖੋ("\"}\n");
     ਵਾਪਸ 0;
 }
-ਕੰਮ sha1_of_raw(raw: ਲਿਖਤ) -> ਤਰਕ {
-    ਸ਼ਾ੧::reset();
-    ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < ਲੰਬਾਈ(raw) {
-        ਜੇ !ਸ਼ਾ੧::update_byte(ਬਾਈਟ(raw, i)) {
-            ਵਾਪਸ ਝੂਠ;
-        }
-        i = i + 1;
-    }
-    ਵਾਪਸ ਸ਼ਾ੧::finish();
-}
 ਕੰਮ cmd_dump_verify(path: ਲਿਖਤ, size_text: ਲਿਖਤ,
         sha1_text: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
-    ਰੱਖ want = parse_int(size_text);
-    ਜੇ want <= 0 || want > 16777216 { ਵਾਪਸ 2; }
+    ਰੱਖ want = parse_int64(size_text);
+    ਜੇ want <= 0 || want > 1073741824 { ਵਾਪਸ 2; }
     ਜੇ ਲੰਬਾਈ(sha1_text) != 40 { ਵਾਪਸ 2; }
     ਜੇ ਬਾਈਨਰੀ::ਹੈਬਾਈਨਰੀ(path) == 0 { ਵਾਪਸ 1; }
-    ਰੱਖ raw = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(path);
-    ਜੇ ਲੰਬਾਈ(raw) != want { ਵਾਪਸ 1; }
-    ਜੇ !sha1_of_raw(raw) { ਵਾਪਸ 1; }
+    ਸ਼ਾ੧::reset();
+    ਬਦਲ total: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ offset = 0;
+    ਬਦਲ done = 0;
+    ਜਦਤੱਕ done == 0 {
+        ਰੱਖ chunk = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਟੁਕੜਾ(path, offset,
+            65536);
+        ਜੇ ਲੰਬਾਈ(chunk) < 0 { ਵਾਪਸ 1; }
+        ਜੇ ਲੰਬਾਈ(chunk) == 0 { done = 1; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(chunk) {
+            ਜੇ !ਸ਼ਾ੧::update_byte(ਬਾਈਟ(chunk, i)) {
+                ਵਾਪਸ 1;
+            }
+            i = i + 1;
+        }
+        total = total + ਜਾਂਚਬਦਲੀ(ਲੰਬਾਈ(chunk));
+        offset = offset + ਲੰਬਾਈ(chunk);
+        ਜੇ total > want { ਵਾਪਸ 1; }
+    }
+    ਜੇ total != want { ਵਾਪਸ 1; }
+    ਜੇ !ਸ਼ਾ੧::finish() { ਵਾਪਸ 1; }
     ਬਦਲ d = 0;
     ਜਦਤੱਕ d < 40 {
         ਰੱਖ h = ਸ਼ਾ੧::hex_digit(d);
@@ -1168,7 +1186,7 @@
         d = d + 1;
     }
     ਲਿਖੋ("dump_verify=ok bytes=");
-    print_int(ਲੰਬਾਈ(raw));
+    print_int64(total);
     ਲਿਖੋ(" sha1=");
     ਲਿਖੋ(sha1_text);
     ਲਿਖੋ("\n");
@@ -1271,11 +1289,6 @@
 }
 ਕੰਮ cmd_dump_bz2(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਜੇ ਬਾਈਨਰੀ::ਹੈਬਾਈਨਰੀ(path) == 0 { ਵਾਪਸ 1; }
-    ਰੱਖ raw = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(path);
-    ਜੇ ਲੰਬਾਈ(raw) == 0 || ਲੰਬਾਈ(raw) > 8388608 {
-        ਵਾਪਸ 1;
-    }
-    ਜੇ !sha1_of_raw(raw) { ਵਾਪਸ 1; }
     ਬਦਲ d = 0;
     ਜਦਤੱਕ d < 8 {
         wo_state2[d] = 0;
@@ -1286,24 +1299,42 @@
     wo_state2[10] = 0;
     wo_state2[11] = 0;
     wo_state2[12] = 0;
+    ਸ਼ਾ੧::reset();
     ਬੀਜ਼ਿਪ::stream_begin();
-    ਬਦਲ i = 0;
+    ਬਦਲ total: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ offset = 0;
     ਬਦਲ done = 0;
-    ਜਦਤੱਕ i < ਲੰਬਾਈ(raw) && done == 0 {
-        ਜੇ !ਬੀਜ਼ਿਪ::stream_feed(ਬਾਈਟ(raw, i)) {
-            ਵਾਪਸ 1;
+    ਬਦਲ eof = 0;
+    ਜਦਤੱਕ eof == 0 {
+        ਰੱਖ chunk = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਟੁਕੜਾ(path, offset,
+            65536);
+        ਜੇ ਲੰਬਾਈ(chunk) < 0 { ਵਾਪਸ 1; }
+        ਜੇ ਲੰਬਾਈ(chunk) == 0 { eof = 1; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(chunk) {
+            ਰੱਖ byte = ਬਾਈਟ(chunk, i);
+            ਜੇ !ਸ਼ਾ੧::update_byte(byte) { ਵਾਪਸ 1; }
+            ਜੇ done == 0 {
+                ਜੇ !ਬੀਜ਼ਿਪ::stream_feed(byte) {
+                    ਵਾਪਸ 1;
+                }
+                ਜੇ ਬੀਜ਼ਿਪ::stream_buffered() >= 700000 {
+                    ਰੱਖ r = bz2_drain();
+                    ਜੇ r < 0 { ਵਾਪਸ 1; }
+                    ਜੇ r == 1 { done = 1; }
+                }
+            }
+            i = i + 1;
         }
-        i = i + 1;
-        ਜੇ ਬੀਜ਼ਿਪ::stream_buffered() >= 700000 {
-            ਰੱਖ r = bz2_drain();
-            ਜੇ r < 0 { ਵਾਪਸ 1; }
-            ਜੇ r == 1 { done = 1; }
-        }
+        total = total + ਜਾਂਚਬਦਲੀ(ਲੰਬਾਈ(chunk));
+        offset = offset + ਲੰਬਾਈ(chunk);
+        ਜੇ total > 1073741824 { ਵਾਪਸ 1; }
     }
+    ਜੇ total == 0 { ਵਾਪਸ 1; }
     ਜੇ done == 0 {
         ਬੀਜ਼ਿਪ::stream_eof();
         ਬਦਲ guard = 0;
-        ਜਦਤੱਕ done == 0 && guard < 10000 {
+        ਜਦਤੱਕ done == 0 && guard < 100000 {
             guard = guard + 1;
             ਰੱਖ r2 = bz2_drain();
             ਜੇ r2 < 0 { ਵਾਪਸ 1; }
@@ -1330,6 +1361,7 @@
     ਜੇ wo_state2[8] == 0 || wo_state2[9] == 0 {
         ਵਾਪਸ 1;
     }
+    ਜੇ !ਸ਼ਾ੧::finish() { ਵਾਪਸ 1; }
     ਲਿਖੋ("scanned=");
     print_int(wo_state2[5]);
     ਲਿਖੋ(" target=");
@@ -1339,7 +1371,7 @@
     ਲਿਖੋ(" quarantined=");
     print_int(wo_state2[7]);
     ਲਿਖੋ(" compressed_bytes=");
-    print_int(ਲੰਬਾਈ(raw));
+    print_int64(total);
     ਲਿਖੋ(" sha1=");
     d = 0;
     ਜਦਤੱਕ d < 40 {

@@ -50,6 +50,7 @@
     .globl nirmal_process_run8
     .globl nirmal_bin_text
     .globl nirmal_bin_exists
+    .globl nirmal_bin_chunk
 
 # spinlock at STATE+edi
 lock_state:
@@ -2705,5 +2706,86 @@ nirmal_bin_exists:
     pop rbx
     ret
 8:  xor eax, eax
+    pop rbx
+    ret
+
+# bin_chunk(path,len,offset,cap,out_len) -> ptr to at most
+# cap bytes at offset (cap 1..1048576, offset >= 0);
+# *out_len = bytes read (0 at EOF), -1 on error. Chunked
+# file IO for files past the whole-file read cap.
+nirmal_bin_chunk:
+    mov dword ptr [r8], -1
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov rbx, r8
+    mov r13d, ecx
+    mov r15d, edx
+    test edx, edx
+    js 90f
+    cmp ecx, 1
+    jl 90f
+    cmp ecx, 1048576
+    ja 90f
+    lea rdx, [rip + STATE + 1024]
+    call copy_path
+    test eax, eax
+    je 90f
+    lea rdi, [rip + STATE + 1024]
+    xor esi, esi
+    xor edx, edx
+    mov eax, 2
+    syscall
+    test rax, rax
+    js 90f
+    mov r12, rax
+    mov rdi, r12
+    mov esi, r15d
+    xor edx, edx
+    mov eax, 8
+    syscall
+    cmp rax, r15
+    jne 91f
+    mov rdi, r13
+    call mmap_anon
+    test rax, rax
+    je 91f
+    mov r14, rax
+    xor r15d, r15d
+1:  cmp r15, r13
+    jae 3f
+    mov rdi, r12
+    lea rsi, [r14 + r15]
+    mov rdx, r13
+    sub rdx, r15
+    xor eax, eax
+    syscall
+    cmp rax, -4
+    je 1b
+    test rax, rax
+    je 3f
+    jl 92f
+    add r15, rax
+    jmp 1b
+3:  mov rdi, r12
+    mov eax, 3
+    syscall
+    mov [rbx], r15d
+    mov rax, r14
+    jmp 99f
+92: mov rdi, r14
+    mov rsi, r13
+    mov eax, 11
+    syscall
+91: mov rdi, r12
+    mov eax, 3
+    syscall
+90: call empty_text
+99: pop r15
+    pop r14
+    pop r13
+    pop r12
     pop rbx
     ret
