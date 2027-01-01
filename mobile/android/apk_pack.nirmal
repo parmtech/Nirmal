@@ -1,13 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// Nirmal conversion slice of mobile/android/apk_pack.py
-// (NIR-CODE-04): the stateless validation and alignment core.
-// Mirrors _validate_manifest_inputs, validate_so and
-// _aligned_extra exactly for the inputs below; the Python file
-// remains the fallback for parametric AXML encoding, ZIP
-// writing (incl. DEFLATE), verify_apk reporting and the CLI,
-// none of which this module replaces yet. See
-// APK_PACK_NIRMAL.md for the remaining-dependency ledger.
-//
+// Shared validation, alignment and ZIP checksum helpers (NIR-CODE-04).
+// The APK builder and verifier use single-threaded module storage.
 // Error bits for so_ident_errors / so_ph_errors / load_errors /
 // so_finish_errors, one bit per Python error string:
 //   1 not an ELF file (len < 64 or bad magic; returned alone,
@@ -22,6 +15,31 @@
 // 128 PT_LOAD vaddr/offset not congruent modulo 16384
 // 256 PT_LOAD extends past end of file
 ਮੋਡੀਊਲ ਏਪੀਕੇਪੈਕ;
+
+// ZIP CRC-32. These single-threaded APK modules already reuse global
+// buffers. Initialize once. Entry 1 is nonzero after construction.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ zip_crc4: [ਪੂਰਨ੬੪; 16];
+ਜਨਤਕ ਕੰਮ zip_crc_byte(crc: ਪੂਰਨ੬੪, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
+    ਜੇ zip_crc4[1] == 0 {
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < 16 {
+            ਬਦਲ t: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < 4 {
+                ਜੇ (t & 1) == 1 { t = (t >> 1) ^ 3988292384; }
+                ਨਹੀਂਤਾਂ { t = t >> 1; }
+                j = j + 1;
+            }
+            zip_crc4[i] = t;
+            i = i + 1;
+        }
+    }
+    ਰੱਖ c = crc ^ ਜਾਂਚਬਦਲੀ(b);
+    ਰੱਖ lo: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(c & 15);
+    ਰੱਖ d = (c >> 4) ^ zip_crc4[lo];
+    ਰੱਖ hi: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(d & 15);
+    ਵਾਪਸ (d >> 4) ^ zip_crc4[hi];
+}
 
 ਕੰਮ lower(c: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ c >= 97 && c <= 122; }
 ਕੰਮ digit(c: ਪੂਰਨ੩੨) -> ਤਰਕ { ਵਾਪਸ c >= 48 && c <= 57; }

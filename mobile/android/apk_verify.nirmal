@@ -15,7 +15,7 @@
 // v_pool strings. Unsigned is reported (verify_signed),
 // never hidden and never a failure, exactly as Python.
 //
-// Stated divergences (apk_pack.py stays the fallback):
+// Scope of this verifier:
 // an entry with a compression method other than stored
 // (0) or DEFLATE (8) returns bit 1024 unsupported; a
 // DEFLATEd library is bit 16 (libs must be stored) and
@@ -126,20 +126,10 @@
     ਵਾਪਸ ਜਾਂਚਬਦਲੀ(v_rd16(at)) + ਜਾਂਚਬਦਲੀ(v_rd16(at + 2)) * 65536;
 }
 
-ਕੰਮ v_crc_update(crc: ਪੂਰਨ੬੪, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
-    ਬਦਲ c = crc ^ ਜਾਂਚਬਦਲੀ(b);
-    ਬਦਲ j = 0;
-    ਜਦਤੱਕ j < 8 {
-        ਜੇ (c & 1) == 1 { c = (c >> 1) ^ 3988292384; }
-        ਨਹੀਂਤਾਂ { c = c >> 1; }
-        j = j + 1;
-    }
-    ਵਾਪਸ c;
-}
 ਕੰਮ crc_range(at: ਪੂਰਨ੩੨, n: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
     ਬਦਲ c: ਪੂਰਨ੬੪ = 4294967295;
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < n { c = v_crc_update(c, v_buf[at + i]); i = i + 1; }
+    ਜਦਤੱਕ i < n { c = ਏਪੀਕੇਪੈਕ::zip_crc_byte(c, v_buf[at + i]); i = i + 1; }
     ਵਾਪਸ c ^ 4294967295;
 }
 
@@ -510,7 +500,7 @@
     ਬਦਲ c: ਪੂਰਨ੬੪ = 4294967295;
     i = 0;
     ਜਦਤੱਕ i < v_e_usize[e] {
-        c = v_crc_update(c, ਡੀਫਲੇਟ::output_byte(i));
+        c = ਏਪੀਕੇਪੈਕ::zip_crc_byte(c, ਡੀਫਲੇਟ::output_byte(i));
         i = i + 1;
     }
     ਰੱਖ want_crc = v_e_crc[e];

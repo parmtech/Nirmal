@@ -301,25 +301,25 @@ jobs:
           "$N" build mobile/android/apk_pack_cli.nirmal mobile/android/apk_build.nirmal mobile/android/apk_verify.nirmal mobile/android/apk_pack.nirmal mobile/android/deflate.nirmal dictionary/sha256_stream.nirmal lib/io/binary_io.nirmal --single-core -o results/apk-pack-cli
           results/apk-pack-cli verify --apk results/nirmal-built.apk > results/cli-verify.txt
           diff -u results/nirmal-verify.txt results/cli-verify.txt
-          python3 -B - <<'PYEOF'
-          import zipfile
-          with zipfile.ZipFile("results/nirmal-built.apk") as zf:
-              open("results/shell-lib.so","wb").write(
-                  zf.read("lib/arm64-v8a/libnirmal_shell.so"))
-          PYEOF
+          results/android-build-test fixture-shell | xxd -r -p > results/shell-lib.so
+          test "$(wc -c < results/shell-lib.so)" -eq 281
+          cmp -n 281 -i 16384:0 results/nirmal-built.apk results/shell-lib.so
           results/apk-pack-cli build --so results/shell-lib.so --out results/cli-built.apk --package au.parmtech.nirmal.hello --label 'Nirmal Hello' --lib-name nirmal_mobile > results/cli-build.txt
           grep -Fx 'built unsigned APK: results/cli-built.apk' results/cli-build.txt
           grep -Fx 'VERIFY_OK' results/cli-build.txt
           results/apk-pack-cli verify --apk results/cli-built.apk > results/cli-built-verify.txt
           grep -Fx 'VERIFY_OK' results/cli-built-verify.txt
           # Mutated lib byte: both verifiers must fail.
-          python3 -B - <<'PYEOF'
-          import pathlib
-          data = bytearray(pathlib.Path("results/nirmal-built.apk").read_bytes())
-          data[16484] ^= 0xFF
-          pathlib.Path("results/mutated.apk").write_bytes(data)
-          pathlib.Path("results/mutated.apk.hex").write_text(data.hex())
-          PYEOF
+          results/android-build-test fixture-mutated > results/mutated.apk.hex
+          xxd -r -p results/mutated.apk.hex > results/mutated.apk
+          # Exactly one changed byte, at offset 16484 (cmp uses one-based positions).
+          rc=0
+          cmp -l results/nirmal-built.apk results/mutated.apk > results/mutation.diff || rc=$?
+          test "$rc" = 1
+          read -r pos old new < results/mutation.diff
+          test "$(wc -l < results/mutation.diff)" -eq 1
+          test "$pos" = 16485
+          test "$((8#$old ^ 8#$new))" -eq 255
           rc=0
           results/apk-verify-driver results/mutated.apk.hex > results/nirmal-verify-mut.txt || rc=$?
           test "$rc" = 1

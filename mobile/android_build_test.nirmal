@@ -124,15 +124,23 @@
 }
 
 ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
-    // Aggregate runners pass a temp-file argument; only the
-    // literal "apk" selects hex-emit mode.
-    ਜੇ ਦਲੀਲਗਿਣਤੀ() == 2 && ਦਲੀਲ(1) == "apk" {
-        ਰੱਖ n = build_sample_apk();
-        ਜੇ n <= 0 { ਵਾਪਸ 1; }
+    // Other single arguments are temporary paths from aggregate runners.
+    ਬਦਲ mode = "";
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() == 2 { mode = ਦਲੀਲ(1); }
+    ਜੇ mode == "apk" || mode == "fixture-shell" || mode == "fixture-mutated" {
+        ਬਦਲ n = build_sample_apk();
+        ਜੇ n != 66389 { ਵਾਪਸ 1; }
         ਰੱਖ hex = "0123456789abcdef";
         ਬਦਲ i = 0;
+        // Only this pinned fixture has a 281-byte stored first entry here.
+        ਜੇ mode == "fixture-shell" {
+            ਜੇ apk_u32(18) != 281 || apk_u32(22) != 281 { ਵਾਪਸ 1; }
+            i = 16384;
+            n = i + 281;
+        }
         ਜਦਤੱਕ i < n {
-            ਰੱਖ b = ਏਪੀਕੇਬਿਲਡ::apk_byte(i);
+            ਬਦਲ b = ਏਪੀਕੇਬਿਲਡ::apk_byte(i);
+            ਜੇ mode == "fixture-mutated" && i == 16484 { b = b ^ 255; }
             ਲਿਖੋ(ਟੁਕੜਾ(hex, b / 16, 1));
             ਲਿਖੋ(ਟੁਕੜਾ(hex, b % 16, 1));
             i = i + 1;

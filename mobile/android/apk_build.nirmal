@@ -14,8 +14,8 @@
 // differ from zlib's (fixed-Huffman here, dynamic there);
 // both inflate to the identical manifest. A stored
 // manifest remains available via set_deflate_manifest
-// for regression coverage. apk_pack.py is NOT deleted:
-// the CLI and hosted file IO around it remain Python.
+// for regression coverage. The CLI uses apk_pack_cli.nirmal
+// and lib/io/binary_io.nirmal.
 // Signing is
 // separate (SDK apksigner + owner keystore) and never done
 // here; the output is an unsigned APK.
@@ -346,21 +346,11 @@
 
 // ---- stored-ZIP APK assembly ----
 
-ਕੰਮ crc_update(crc: ਪੂਰਨ੬੪, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
-    ਬਦਲ c = crc ^ ਜਾਂਚਬਦਲੀ(b);
-    ਬਦਲ j = 0;
-    ਜਦਤੱਕ j < 8 {
-        ਜੇ (c & 1) == 1 { c = (c >> 1) ^ 3988292384; }
-        ਨਹੀਂਤਾਂ { c = c >> 1; }
-        j = j + 1;
-    }
-    ਵਾਪਸ c;
-}
 ਕੰਮ crc_lib(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੬੪ {
     ਬਦਲ c: ਪੂਰਨ੬੪ = 4294967295;
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < lib_n[slot] {
-        c = crc_update(c, lib_byte(slot, i));
+        c = ਏਪੀਕੇਪੈਕ::zip_crc_byte(c, lib_byte(slot, i));
         i = i + 1;
     }
     ਵਾਪਸ c ^ 4294967295;
@@ -368,7 +358,7 @@
 ਕੰਮ crc_manifest() -> ਪੂਰਨ੬੪ {
     ਬਦਲ c: ਪੂਰਨ੬੪ = 4294967295;
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < man_state[0] { c = crc_update(c, man[i]); i = i + 1; }
+    ਜਦਤੱਕ i < man_state[0] { c = ਏਪੀਕੇਪੈਕ::zip_crc_byte(c, man[i]); i = i + 1; }
     ਵਾਪਸ c ^ 4294967295;
 }
 
@@ -469,8 +459,11 @@
     ਜੇ e_extra[e] >= 4 {
         a_half(65535);
         a_half(e_extra[e] - 4);
-        ਬਦਲ i = 4;
-        ਜਦਤੱਕ i < e_extra[e] { a_put(0); i = i + 1; }
+        // Layout was capacity checked. Clear reused padding on every build.
+        ਬਦਲ i = apk_state[1];
+        ਰੱਖ end_at = i + (e_extra[e] - 4);
+        ਜਦਤੱਕ i < end_at { apk[i] = 0; i = i + 1; }
+        apk_state[1] = end_at;
     }
 }
 ਕੰਮ a_local(e: ਪੂਰਨ੩੨) {
@@ -603,13 +596,17 @@
                 ਜਦਤੱਕ i < man_len { a_put(man[i]); i = i + 1; }
             }
         } ਨਹੀਂਤਾਂ {
-            ਬਦਲ slot = 0;
-            ਜੇ e == 1 { slot = 1; }
+            // lib_put checked byte range and e_size came from lib_n.
+            // Choose the source once and publish the cursor after copying.
+            ਰੱਖ start_at = apk_state[1];
+            ਰੱਖ size = e_size[e];
             ਬਦਲ i = 0;
-            ਜਦਤੱਕ i < e_size[e] {
-                a_put(lib_byte(slot, i));
-                i = i + 1;
+            ਜੇ e == 0 {
+                ਜਦਤੱਕ i < size { apk[start_at + i] = lib0[i]; i = i + 1; }
+            } ਨਹੀਂਤਾਂ {
+                ਜਦਤੱਕ i < size { apk[start_at + i] = lib1[i]; i = i + 1; }
             }
+            apk_state[1] = start_at + size;
         }
         e = e + 1;
     }
