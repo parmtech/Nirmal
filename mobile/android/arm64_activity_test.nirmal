@@ -1,12 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 // ARM64 NativeActivity encoder/.so acceptance: encoder
-// goldens are the canonical AArch64 encodings (checked
-// against the words mobile/android/native/activity.nirmal
-// already emits), the built .so is ET_DYN/e_machine=183
-// with ANativeActivity_onCreate code at the text page.
-// No device/emulator claim. Exit 42 only if exact.
+// goldens are the canonical AArch64 encodings, the
+// built .so is ET_DYN/e_machine=183 with
+// ANativeActivity_onCreate at the text page, DT_NEEDED
+// libandroid.so and ANativeWindow_lock/unlockAndPost
+// imports (string scan here, ELF dynamic/JMPREL parse
+// in CI from the emitted hex). No device/emulator
+// claim. Exit 42 only if exact.
 ਮੋਡੀਊਲ ਪਰਖ;
 ਵਰਤ ਆਰਮਸਰਗਰਮੀ;
+
+ਕੰਮ contains(n: ਪੂਰਨ੩੨, needle: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i + ਲੰਬਾਈ(needle) <= n {
+        ਬਦਲ ok = 1;
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < ਲੰਬਾਈ(needle) {
+            ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(i + j)
+                != ਬਾਈਟ(needle, j) {
+                ok = 0;
+            }
+            j = j + 1;
+        }
+        ਜੇ ok == 1 { ਵਾਪਸ ਸੱਚ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
 
 ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
     ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_ret() != 3596551104 { ਵਾਪਸ 1; }
@@ -29,9 +49,22 @@
     ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_str(2, 1, 12) != 0 { ਵਾਪਸ 11; }
     ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_movz_w(0, 65536) != 0 { ਵਾਪਸ 12; }
     ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_bl(2) != 0 { ਵਾਪਸ 13; }
+    // adrp x16,+4 pages = 90000030; br x17 = d61f0220;
+    // sub sp,sp,#16 = d10043ff; mov x19,x1 = aa0103f3.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_adrp(16, 4) != 2415919152 {
+        ਵਾਪਸ 30;
+    }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_br(17) != 3592356384 { ਵਾਪਸ 31; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_sub_imm(31, 31, 16)
+        != 3506455551 {
+        ਵਾਪਸ 32;
+    }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_mov(19, 1) != 2852193267 {
+        ਵਾਪਸ 33;
+    }
     ਰੱਖ n = ਆਰਮਸਰਗਰਮੀ::build_so();
     ਜੇ n <= 16384 { ਵਾਪਸ 14; }
-    ਜੇ ਆਰਮਸਰਗਰਮੀ::code_words() != 39 { ਵਾਪਸ 15; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::code_words() != 57 { ਵਾਪਸ 15; }
     // ELF magic, ET_DYN=3 at 16, e_machine=183 at 18.
     ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(0) != 127 { ਵਾਪਸ 16; }
     ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(1) != 69 { ਵਾਪਸ 17; }
@@ -46,6 +79,21 @@
     // Second word ldr x1,[x0]: 01 00 40 f9.
     ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16388) != 1 { ਵਾਪਸ 24; }
     ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16391) != 249 { ਵਾਪਸ 25; }
+    ਜੇ !contains(n, "libandroid.so") { ਵਾਪਸ 34; }
+    ਜੇ !contains(n, "ANativeWindow_lock") { ਵਾਪਸ 35; }
+    ਜੇ !contains(n, "ANativeWindow_unlockAndPost") {
+        ਵਾਪਸ 36;
+    }
     ਲਿਖੋ("ARM64_ACTIVITY_OK\n");
+    // Emit .so hex for the CI ELF dynamic parse.
+    ਰੱਖ digits = "0123456789abcdef";
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ b = ਆਰਮਸਰਗਰਮੀ::so_byte(i);
+        ਲਿਖੋ(ਟੁਕੜਾ(digits, b / 16, 1));
+        ਲਿਖੋ(ਟੁਕੜਾ(digits, b % 16, 1));
+        i = i + 1;
+    }
+    ਲਿਖੋ("\n");
     ਵਾਪਸ 42;
 }

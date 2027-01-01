@@ -14,20 +14,25 @@
 // 0,1,3,4,5,7,8,9,10 of ANativeActivityCallbacks), each
 // callback a stub that records its slot index in a data
 // word and returns, packaged as an ET_DYN AArch64 .so
-// by compiler/native/aarch64_so.nirmal (byte-identical
-// ELF builder). What this does NOT yet replace: the
-// window/input/logging behaviour inside the callbacks
-// (ANativeWindow/AInputQueue/libandroid imports need
-// DT_NEEDED + PLT relocations in the .so builder, still
-// owed), and no device/emulator run is claimed. The C
-// files therefore stay until those gates pass.
+// by compiler/native/aarch64_so.nirmal. Slice C3 adds
+// DT_NEEDED libandroid.so with PLT/GOT imports
+// ANativeWindow_lock + ANativeWindow_unlockAndPost:
+// onNativeWindowCreated locks and unlock-posts the
+// window through PLT stubs (adrp/ldr/add/br via GOT
+// slots relocated by R_AARCH64_JUMP_SLOT). What this
+// does NOT yet replace: input-queue behaviour,
+// logging (__android_log_print), drawing into the
+// locked buffer, and no device/emulator run is
+// claimed. The C files therefore stay until those
+// gates pass.
 // Spellings PROPOSED.
 ਮੋਡੀਊਲ ਆਰਮਸਰਗਰਮੀ;
 ਵਰਤ ਆਰਮ੬੪ਸਾਂਝਾ;
 
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ aa_state: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ aa_state: [ਪੂਰਨ੩੨; 16];
 // state: 0 code words emitted 1 oncreate offset
-// 2 callback base offset 3 data vaddr
+// 2 callback base offset 3 data vaddr 4..12 stub
+// offsets 13 plt base offset
 
 ਜਨਤਕ ਕੰਮ enc_ret() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 3596551104; }
 ਜਨਤਕ ਕੰਮ enc_nop() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 3573751839; }
@@ -100,6 +105,48 @@
         | ਜਾਂਚਬਦਲੀ(rt);
 }
 
+// adrp xd, pc_page + pages*4096.
+ਜਨਤਕ ਕੰਮ enc_adrp(rd: ਪੂਰਨ੩੨, pages: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || pages < -1048576
+        || pages > 1048575 {
+        ਵਾਪਸ 0;
+    }
+    ਬਦਲ imm = pages;
+    ਜੇ imm < 0 { imm = imm + 2097152; }
+    ਰੱਖ lo: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(imm & 3);
+    ਰੱਖ hi: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ((imm >> 2) & 524287);
+    ਵਾਪਸ 2415919104 | (lo << 29) | (hi << 5)
+        | ਜਾਂਚਬਦਲੀ(rd);
+}
+// br xn.
+ਜਨਤਕ ਕੰਮ enc_br(rn: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rn < 0 || rn > 31 { ਵਾਪਸ 0; }
+    ਵਾਪਸ 3592355840 | (ਜਾਂਚਬਦਲੀ(rn) << 5);
+}
+// sub xd, xn, #imm12.
+ਜਨਤਕ ਕੰਮ enc_sub_imm(rd: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        imm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || rn < 0 || rn > 31
+        || imm < 0 || imm > 4095 { ਵਾਪਸ 0; }
+    ਵਾਪਸ 3506438144 | (ਜਾਂਚਬਦਲੀ(imm) << 10)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rd);
+}
+// mov xd, xm (orr xd, xzr, xm).
+ਜਨਤਕ ਕੰਮ enc_mov(rd: ਪੂਰਨ੩੨, rm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || rm < 0 || rm > 31 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 2852127712 | (ਜਾਂਚਬਦਲੀ(rm) << 16)
+        | ਜਾਂਚਬਦਲੀ(rd);
+}
+// movz xd, #imm16.
+ਜਨਤਕ ਕੰਮ enc_movz_x(rd: ਪੂਰਨ੩੨, imm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || imm < 0 || imm > 65535 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 3531603968 | (ਜਾਂਚਬਦਲੀ(imm) << 5)
+        | ਜਾਂਚਬਦਲੀ(rd);
+}
 ਕੰਮ emit(word: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ {
     ਜੇ word == 0 { ਵਾਪਸ ਝੂਠ; }
     ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਕੋਡਸ਼ਬਦਪਾਓ(word) { ਵਾਪਸ ਝੂਠ; }
@@ -118,30 +165,69 @@
     ਜੇ i == 7 { ਵਾਪਸ 9; }
     ਵਾਪਸ 10;
 }
+ਕੰਮ emit_window_stub() -> ਤਰਕ {
+        // Window stub: x0=activity, x1=window.
+        ਰੱਖ plt0 = aa_state[13];
+        ਰੱਖ plt1 = aa_state[13] + 16;
+        ਜੇ !emit(enc_sub_imm(31, 31, 16)) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !emit(enc_str(30, 31, 0)) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !emit(enc_mov(19, 1)) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !emit(enc_mov(0, 19)) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !emit(enc_movz_x(1, 0)) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !emit(enc_movz_x(2, 0)) { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ at = aa_state[0] * 4;
+        ਜੇ !emit(enc_bl(plt0 - at)) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !emit(enc_mov(0, 19)) { ਵਾਪਸ ਝੂਠ; }
+        at = aa_state[0] * 4;
+        ਜੇ !emit(enc_bl(plt1 - at)) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !emit(enc_ldr(30, 31, 0)) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !emit(enc_add_imm(31, 31, 16)) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !emit(enc_ret()) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
 // Build libnirmal_hello.so: ANativeActivity_onCreate at
-// code offset 0 installs nine callback stubs; each stub
-// is movz w0,#slot; ret (lifecycle recording stub, the
-// window/input behaviour is still owed, see header).
-// Returns .so byte length or negative. Page 16384,
-// data segment at 32768 holding one state word.
+// code offset 0 installs nine callback stubs. The
+// onNativeWindowCreated stub (index 5, slot 7) saves
+// x30, keeps the window in x19, and calls
+// ANativeWindow_lock(window, 0, 0) then
+// ANativeWindow_unlockAndPost(window) through PLT
+// stubs; other stubs record their slot and return.
+// Data segment at 32768: state word (8), GOT slots
+// for the two libandroid imports (16). Page 16384.
+// Returns .so byte length or negative.
 ਜਨਤਕ ਕੰਮ build_so() -> ਪੂਰਨ੩੨ {
     ਆਰਮ੬੪ਸਾਂਝਾ::ਸਾਫ਼ਕਰੋ();
     aa_state[0] = 0;
-    // Layout: onCreate = cbz + ldr + 9*(adr+str) + ret
-    // = 21 words; stubs follow at word 21, 2 words each.
+    // Layout: onCreate 21 words; stubs follow, window
+    // stub 12 words, others 2; then two PLT stubs of
+    // 4 words each.
     ਰੱਖ stub_base = 21 * 4;
     aa_state[1] = 0;
     aa_state[2] = stub_base;
     aa_state[3] = 32768;
+    ਬਦਲ off = stub_base;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 9 {
+        aa_state[4 + i] = off;
+        ਜੇ i == 5 { off = off + 48; }
+        ਜੇ i != 5 { off = off + 8; }
+        i = i + 1;
+    }
+    aa_state[13] = off;
     // cbz x0, +80 (null activity: return at word 20).
     ਜੇ !emit(enc_cbz(0, 80)) { ਵਾਪਸ -1; }
     // ldr x1, [x0]  ; x1 = activity->callbacks
     ਜੇ !emit(enc_ldr(1, 0, 0)) { ਵਾਪਸ -2; }
-    ਬਦਲ i = 0;
+    i = 0;
     ਜਦਤੱਕ i < 9 {
         ਰੱਖ at = aa_state[0] * 4;
-        ਰੱਖ target = stub_base + i * 8;
-        ਜੇ !emit(enc_adr(2, target - at)) { ਵਾਪਸ -3; }
+        ਜੇ !emit(enc_adr(2, aa_state[4 + i] - at)) {
+            ਵਾਪਸ -3;
+        }
         ਜੇ !emit(enc_str(2, 1, callback_slot(i) * 8)) {
             ਵਾਪਸ -4;
         }
@@ -150,25 +236,52 @@
     ਜੇ !emit(enc_ret()) { ਵਾਪਸ -5; }
     i = 0;
     ਜਦਤੱਕ i < 9 {
-        ਜੇ !emit(enc_movz_w(0, callback_slot(i))) {
-            ਵਾਪਸ -6;
+        ਜੇ i == 5 {
+            ਜੇ !emit_window_stub() { ਵਾਪਸ -6; }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ !emit(enc_movz_w(0, callback_slot(i))) {
+                ਵਾਪਸ -7;
+            }
+            ਜੇ !emit(enc_ret()) { ਵਾਪਸ -7; }
         }
-        ਜੇ !emit(enc_ret()) { ਵਾਪਸ -7; }
         i = i + 1;
     }
-    ਜੇ aa_state[0] != 39 { ਵਾਪਸ -8; }
-    // One zeroed state word in the data segment.
+    // PLT stubs: adrp x16, GOT page (32768, four pages
+    // above the text page 16384); ldr x17, [x16, #off];
+    // add x16, x16, #off; br x17. GOT at 32776 + i*8.
+    i = 0;
+    ਜਦਤੱਕ i < 2 {
+        ਰੱਖ got_off = 8 + i * 8;
+        ਜੇ !emit(enc_adrp(16, 4)) { ਵਾਪਸ -8; }
+        ਜੇ !emit(enc_ldr(17, 16, got_off)) { ਵਾਪਸ -8; }
+        ਜੇ !emit(enc_add_imm(16, 16, got_off)) {
+            ਵਾਪਸ -8;
+        }
+        ਜੇ !emit(enc_br(17)) { ਵਾਪਸ -8; }
+        i = i + 1;
+    }
+    ਜੇ aa_state[0] != 57 { ਵਾਪਸ -9; }
+    // State word + two zeroed GOT slots.
     ਬਦਲ j = 0;
-    ਜਦਤੱਕ j < 8 {
-        ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਡਾਟਾਬਾਈਟਪਾਓ(0) { ਵਾਪਸ -9; }
+    ਜਦਤੱਕ j < 24 {
+        ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਡਾਟਾਬਾਈਟਪਾਓ(0) { ਵਾਪਸ -10; }
         j = j + 1;
     }
     ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਨਿਰਯਾਤਪਾਓ("ANativeActivity_onCreate", 0) {
-        ਵਾਪਸ -10;
+        ਵਾਪਸ -11;
     }
     ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਡਾਟਾਚਿੰਨ੍ਹਪਾਓ("nirmal_hello_state",
-        32768, 8) { ਵਾਪਸ -11; }
+        32768, 8) { ਵਾਪਸ -12; }
     ਆਰਮ੬੪ਸਾਂਝਾ::ਸੋਨਾਮਰੱਖੋ("libnirmal_hello.so");
+    ਆਰਮ੬੪ਸਾਂਝਾ::ਲੋੜਰੱਖੋ("libandroid.so");
+    ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਆਯਾਤਪਾਓ("ANativeWindow_lock") {
+        ਵਾਪਸ -13;
+    }
+    ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਆਯਾਤਪਾਓ(
+            "ANativeWindow_unlockAndPost") {
+        ਵਾਪਸ -13;
+    }
+    ਆਰਮ੬੪ਸਾਂਝਾ::ਗੋਟਰੱਖੋ(32776);
     ਵਾਪਸ ਆਰਮ੬੪ਸਾਂਝਾ::ਬਣਾਓ(0, 32768, 16384, -1);
 }
 ਜਨਤਕ ਕੰਮ so_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {

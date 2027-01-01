@@ -216,20 +216,71 @@ jobs:
           results/android-lifecycle-test > results/lifecycle.log || rc=$?
           test "$rc" = 42
           grep -Fx 'HOST_LIFECYCLE_NOT_EMULATOR' results/lifecycle.log
-          # ARM64 NativeActivity encoder + .so (100% slice C2):
-          # encoder goldens + ET_DYN/e_machine/code words.
+      - name: Verify ARM64 NativeActivity DT_NEEDED PLT
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          echo "::notice title=arm64 stage::start"
+          # ARM64 NativeActivity encoder + .so (100% slice C2+C3):
+          # encoder goldens + ET_DYN + DT_NEEDED/PLT parse.
           # Host proof only, NOT an emulator/device run.
           if ! "$N" build mobile/android/arm64_activity_test.nirmal mobile/android/arm64_activity.nirmal compiler/native/aarch64_so.nirmal --single-core -o results/arm64-activity-test > results/arm64-build.log 2>&1; then
-            echo "::error title=arm64 build::$(tail -c 1500 results/arm64-build.log | tr '\n' ' ')"
+            echo "::notice title=arm64 build fail::$(tail -c 1500 results/arm64-build.log | tr '\n' ' ')"
             exit 1
           fi
           rc=0
           results/arm64-activity-test > results/arm64.out 2>&1 || rc=$?
-          echo "arm64 rc=$rc out=$(cat results/arm64.out)"
+          echo "arm64 rc=$rc out=$(head -c 100 results/arm64.out)"
           if [ "$rc" != 42 ]; then
-            echo "::error title=arm64 run rc=$rc::$(head -c 500 results/arm64.out | tr '\n' ' ')"
+            echo "::notice title=arm64 run fail::rc=$rc out=$(head -c 500 results/arm64.out | tr '\n' ' ')"
             exit 1
           fi
+          echo "::notice title=arm64 stage::run ok"
+          grep -Fx 'ARM64_ACTIVITY_OK' results/arm64.out
+          echo "::notice title=arm64 stage::grep ok"
+          tail -n 1 results/arm64.out | xxd -r -p > results/libnirmal_hello.so
+          python3 -B - <<'PY'
+          try:
+              import struct
+              data = open("results/libnirmal_hello.so", "rb").read()
+              assert data[:4] == b"\x7fELF" and struct.unpack_from("<H", data, 18)[0] == 183
+              phoff = struct.unpack_from("<Q", data, 32)[0]
+              phnum = struct.unpack_from("<H", data, 56)[0]
+              dyn = None
+              for i in range(phnum):
+                  p_type, _flags, p_off, _va, _pa, p_filesz = struct.unpack_from("<IIQQQQ", data, phoff + i * 56)
+                  if p_type == 2:
+                      dyn = (p_off, p_filesz)
+              assert dyn, "no PT_DYNAMIC"
+              tags = {}
+              for off in range(dyn[0], dyn[0] + dyn[1], 16):
+                  tag, val = struct.unpack_from("<qQ", data, off)
+                  tags.setdefault(tag, []).append(val)
+                  if tag == 0:
+                      break
+              strtab = tags[5][0]
+              def dynstr(off):
+                  end = data.index(b"\0", strtab + off)
+                  return data[strtab + off:end].decode()
+              assert dynstr(tags[1][0]) == "libandroid.so", tags.get(1)
+              assert tags[3][0] == 32776, tags.get(3)
+              assert tags[20][0] == 7 and tags[2][0] == 48
+              jmprel = tags[23][0]
+              symtab = tags[6][0]
+              names = []
+              for i in range(2):
+                  r_off, r_info, _add = struct.unpack_from("<QQq", data, jmprel + i * 24)
+                  assert r_off == 32776 + i * 8, r_off
+                  assert r_info & 0xFFFFFFFF == 1026, r_info
+                  sym = r_info >> 32
+                  st_name = struct.unpack_from("<I", data, symtab + sym * 24)[0]
+                  names.append(dynstr(st_name))
+              assert names == ["ANativeWindow_lock", "ANativeWindow_unlockAndPost"], names
+              print("arm64 .so: DT_NEEDED libandroid.so, PLTGOT/JMPREL jump slots exact")
+          except Exception as exc:
+              print(f"::notice title=arm64 ELF parse fail::{exc!r} tags={tags if 'tags' in dir() else None}")
+              raise
+          PY
       - name: Check entry selection and run library, sample, kernel and mobile tests
         run: |
           set -euo pipefail

@@ -2,10 +2,17 @@
 // Nirmal conversion of the ELF64 shared-object half of
 // compiler/cross/aarch64_codegen.py: build_shared_object,
 // _sysv_hash and start_wrapper. Byte-identical output for
-// identical inputs: ET_DYN, e_machine=183, no DT_NEEDED,
-// metadata in page 0, code at text_vaddr, separate R+W
-// PT_LOAD for data+bss (W^X), SysV hash table, dynsym,
-// R_AARCH64_RELATIVE relocations, DT_SONAME, section headers.
+// identical inputs: ET_DYN, e_machine=183, metadata in
+// page 0, code at text_vaddr, separate R+W PT_LOAD for
+// data+bss (W^X), SysV hash table, dynsym,
+// R_AARCH64_RELATIVE relocations, DT_SONAME, section
+// headers. Slice C3 adds imports: DT_NEEDED library,
+// undefined FUNC dynsym entries, DT_PLTGOT / DT_JMPREL
+// / DT_PLTRELSZ / DT_PLTREL with R_AARCH64_JUMP_SLOT
+// (1026) relocations into caller-reserved GOT slots in
+// the data segment (PLT stubs are caller-emitted code
+// branching through the GOT). With no imports/needed
+// the output is byte-identical to before.
 // Error codes mirror the Python ValueError categories:
 // -1 page_size, -2 text_vaddr alignment, -4 export offset,
 // -5 data needs data_vaddr, -6 data_vaddr alignment,
@@ -23,9 +30,10 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ code_bytes: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ data_bytes: [ਪੂਰਨ੩੨; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ outbuf: [ਪੂਰਨ੩੨; 98304];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ counts: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ counts: [ਪੂਰਨ੩੨; 12];
 // counts: 0 code_len, 1 data_len, 2 exports, 3 data_syms,
-// 4 relocs, 5 soname_len, 6 out_len
+// 4 relocs, 5 soname_len, 6 out_len, 7 imports,
+// 8 needed_len, 9 got_vaddr
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ exp_names: [ਪੂਰਨ੩੨; 8192];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ exp_len: [ਪੂਰਨ੩੨; 64];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ exp_off: [ਪੂਰਨ੩੨; 64];
@@ -37,14 +45,17 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ rel_type: [ਪੂਰਨ੩੨; 64];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ rel_add: [ਪੂਰਨ੩੨; 64];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ soname_bytes: [ਪੂਰਨ੩੨; 128];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ order: [ਪੂਰਨ੩੨; 80];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ name_off: [ਪੂਰਨ੩੨; 80];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ imp_names: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ imp_len: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ needed_bytes: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ order: [ਪੂਰਨ੩੨; 96];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ name_off: [ਪੂਰਨ੩੨; 96];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ buckets: [ਪੂਰਨ੩੨; 16];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ chains: [ਪੂਰਨ੩੨; 80];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ chains: [ਪੂਰਨ੩੨; 96];
 
 ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() {
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 8 {
+    ਜਦਤੱਕ i < 12 {
         counts[i] = 0;
         i = i + 1;
     }
@@ -71,12 +82,14 @@
     ਬਦਲ len = 0;
     ਜੇ pool == 0 { len = exp_len[index]; }
     ਜੇ pool == 1 { len = sym_len[index]; }
+    ਜੇ pool == 2 { len = imp_len[index]; }
     ਜੇ len != ਲੰਬਾਈ(s) { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < len {
         ਬਦਲ b = 0;
         ਜੇ pool == 0 { b = exp_names[index * 128 + i]; }
         ਜੇ pool == 1 { b = sym_names[index * 128 + i]; }
+        ਜੇ pool == 2 { b = imp_names[index * 128 + i]; }
         ਜੇ b != ਬਾਈਟ(s, i) { ਵਾਪਸ ਝੂਠ; }
         i = i + 1;
     }
@@ -147,6 +160,40 @@
         i = i + 1;
     }
 }
+// DT_NEEDED library name (e.g. libandroid.so).
+ਜਨਤਕ ਕੰਮ ਲੋੜਰੱਖੋ(name: ਲਿਖਤ) {
+    counts[8] = ਲੰਬਾਈ(name);
+    ਜੇ counts[8] > 128 { counts[8] = 129; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(name) && i < 128 {
+        needed_bytes[i] = ਬਾਈਟ(name, i);
+        i = i + 1;
+    }
+}
+// Imported function symbol; GOT slot order is the
+// order imports are added. Caller reserves 8 bytes
+// per import at the GOT vaddr in the data segment.
+ਜਨਤਕ ਕੰਮ ਆਯਾਤਪਾਓ(name: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(name) < 1 || ਲੰਬਾਈ(name) > 128 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < counts[7] {
+        ਜੇ name_eq(2, i, name) { ਵਾਪਸ ਸੱਚ; }
+        i = i + 1;
+    }
+    ਜੇ counts[7] >= 16 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ at = counts[7];
+    imp_len[at] = ਲੰਬਾਈ(name);
+    i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(name) {
+        imp_names[at * 128 + i] = ਬਾਈਟ(name, i);
+        i = i + 1;
+    }
+    counts[7] = at + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਗੋਟਰੱਖੋ(vaddr: ਪੂਰਨ੩੨) { counts[9] = vaddr; }
 ਜਨਤਕ ਕੰਮ ਬਾਹਰਬਾਈਟ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ i < 0 || i >= counts[6] { ਵਾਪਸ -1; }
     ਵਾਪਸ outbuf[i];
@@ -169,11 +216,13 @@
     ਬਦਲ len = 0;
     ਜੇ pool == 0 { len = exp_len[index]; }
     ਜੇ pool == 1 { len = sym_len[index]; }
+    ਜੇ pool == 2 { len = imp_len[index]; }
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < len {
         ਬਦਲ b = 0;
         ਜੇ pool == 0 { b = exp_names[index * 128 + i]; }
         ਜੇ pool == 1 { b = sym_names[index * 128 + i]; }
+        ਜੇ pool == 2 { b = imp_names[index * 128 + i]; }
         ਰੱਖ c: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(b);
         h = ((h << 4) + c) & 4294967295;
         ਰੱਖ g: ਕੁਦਰਤੀ੬੪ = h & 4026531840;
@@ -220,6 +269,7 @@
     ਬਦਲ lb = 0;
     ਜੇ pool == 0 { la = exp_len[a]; lb = exp_len[b]; }
     ਜੇ pool == 1 { la = sym_len[a]; lb = sym_len[b]; }
+    ਜੇ pool == 2 { la = imp_len[a]; lb = imp_len[b]; }
     ਬਦਲ n = la;
     ਜੇ lb < n { n = lb; }
     ਬਦਲ i = 0;
@@ -233,6 +283,10 @@
         ਜੇ pool == 1 {
             ba = sym_names[a * 128 + i];
             bb = sym_names[b * 128 + i];
+        }
+        ਜੇ pool == 2 {
+            ba = imp_names[a * 128 + i];
+            bb = imp_names[b * 128 + i];
         }
         ਜੇ ba < bb { ਵਾਪਸ -1; }
         ਜੇ ba > bb { ਵਾਪਸ 1; }
@@ -268,27 +322,27 @@
 ਕੰਮ pool_name_byte(pool: ਪੂਰਨ੩੨, index: ਪੂਰਨ੩੨,
         i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ pool == 0 { ਵਾਪਸ exp_names[index * 128 + i]; }
-    ਵਾਪਸ sym_names[index * 128 + i];
+    ਜੇ pool == 1 { ਵਾਪਸ sym_names[index * 128 + i]; }
+    ਵਾਪਸ imp_names[index * 128 + i];
 }
 ਕੰਮ pool_name_len(pool: ਪੂਰਨ੩੨, index: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ pool == 0 { ਵਾਪਸ exp_len[index]; }
-    ਵਾਪਸ sym_len[index];
+    ਜੇ pool == 1 { ਵਾਪਸ sym_len[index]; }
+    ਵਾਪਸ imp_len[index];
+}
+ਕੰਮ slot_pool(slot: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ slot < counts[2] { ਵਾਪਸ 0; }
+    ਜੇ slot < counts[2] + counts[3] { ਵਾਪਸ 1; }
+    ਵਾਪਸ 2;
 }
 // Python dict name_off: a later duplicate name overwrites.
 ਕੰਮ final_name_off(slot: ਪੂਰਨ੩੨, total: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਬਦਲ result = name_off[slot];
-    ਬਦਲ pool = 0;
-    ਬਦਲ index = 0;
-    ਜੇ slot < counts[2] {
-        index = order[slot];
-    } ਨਹੀਂਤਾਂ {
-        pool = 1;
-        index = order[slot];
-    }
+    ਰੱਖ pool = slot_pool(slot);
+    ਰੱਖ index = order[slot];
     ਬਦਲ s = slot + 1;
     ਜਦਤੱਕ s < total {
-        ਬਦਲ p2 = 0;
-        ਜੇ s >= counts[2] { p2 = 1; }
+        ਰੱਖ p2 = slot_pool(s);
         ਰੱਖ idx2 = order[s];
         ਜੇ pool_name_len(pool, index) == pool_name_len(p2, idx2) {
             ਬਦਲ same = 1;
@@ -310,7 +364,7 @@
 ਜਨਤਕ ਕੰਮ ਬਣਾਓ(bss_size: ਪੂਰਨ੩੨, data_vaddr: ਪੂਰਨ੩੨,
         page_size: ਪੂਰਨ੩੨, text_vaddr_in: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     counts[6] = 0;
-    ਜੇ counts[5] > 128 { ਵਾਪਸ -13; }
+    ਜੇ counts[5] > 128 || counts[8] > 128 { ਵਾਪਸ -13; }
     ਬਦਲ page_ok = 1;
     ਜੇ page_size < 4096 { page_ok = 0; }
     ਜੇ page_size & (page_size - 1) != 0 { page_ok = 0; }
@@ -330,7 +384,8 @@
         i = i + 1;
     }
     ਜੇ (bss_size != 0 || counts[1] > 0 || counts[4] > 0
-        || counts[3] > 0) && data_vaddr < 0 {
+        || counts[3] > 0 || counts[7] > 0)
+        && data_vaddr < 0 {
         ਵਾਪਸ -5;
     }
     ਜੇ data_vaddr >= 0 {
@@ -350,15 +405,28 @@
         }
         i = i + 1;
     }
+    // GOT slots must sit inside the data segment.
+    ਜੇ counts[7] > 0 {
+        ਜੇ counts[9] < data_vaddr
+            || counts[9] % 8 != 0
+            || counts[9] + counts[7] * 8
+                > data_vaddr + counts[1] {
+            ਵਾਪਸ -14;
+        }
+    }
     sort_pool(0, 0, counts[2]);
     sort_pool(1, counts[2], counts[3]);
-    ਰੱਖ total_names = counts[2] + counts[3];
+    i = 0;
+    ਜਦਤੱਕ i < counts[7] {
+        order[counts[2] + counts[3] + i] = i;
+        i = i + 1;
+    }
+    ਰੱਖ total_names = counts[2] + counts[3] + counts[7];
     // dynstr length and per-slot offsets (sorted order).
     ਬਦਲ dynstr_len = 1;
     i = 0;
     ਜਦਤੱਕ i < total_names {
-        ਬਦਲ pool = 0;
-        ਜੇ i >= counts[2] { pool = 1; }
+        ਰੱਖ pool = slot_pool(i);
         name_off[i] = dynstr_len;
         dynstr_len = dynstr_len
             + pool_name_len(pool, order[i]) + 1;
@@ -368,6 +436,11 @@
     ਜੇ counts[5] > 0 {
         soname_off = dynstr_len;
         dynstr_len = dynstr_len + counts[5] + 1;
+    }
+    ਬਦਲ needed_off = -1;
+    ਜੇ counts[8] > 0 {
+        needed_off = dynstr_len;
+        dynstr_len = dynstr_len + counts[8] + 1;
     }
     ਬਦਲ has_data = 0;
     ਜੇ bss_size != 0 || counts[1] > 0 { has_data = 1; }
@@ -391,10 +464,15 @@
     ਰੱਖ dynstr_off = dynsym_off + dynsym_len;
     ਰੱਖ rela_off = align_up(dynstr_off + dynstr_len, 8);
     ਰੱਖ rela_len = counts[4] * 24;
-    ਰੱਖ dynamic_off = align_up(rela_off + rela_len, 8);
+    ਰੱਖ jmprel_off = rela_off + rela_len;
+    ਰੱਖ jmprel_len = counts[7] * 24;
+    ਰੱਖ dynamic_off
+        = align_up(jmprel_off + jmprel_len, 8);
     ਬਦਲ dyn_count = 6;
     ਜੇ counts[4] > 0 { dyn_count = dyn_count + 4; }
     ਜੇ counts[5] > 0 { dyn_count = dyn_count + 1; }
+    ਜੇ counts[8] > 0 { dyn_count = dyn_count + 1; }
+    ਜੇ counts[7] > 0 { dyn_count = dyn_count + 4; }
     ਰੱਖ dynamic_len = dyn_count * 16;
     ਜੇ dynamic_off + dynamic_len > text_vaddr { ਵਾਪਸ -12; }
     ਰੱਖ total = text_vaddr + code_len;
@@ -467,8 +545,7 @@
     }
     i = 0;
     ਜਦਤੱਕ i < total_names {
-        ਬਦਲ pool = 0;
-        ਜੇ i >= counts[2] { pool = 1; }
+        ਰੱਖ pool = slot_pool(i);
         ਰੱਖ h = hash_pool(pool, order[i]);
         ਰੱਖ bkt: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(h % 16);
         chains[i + 1] = buckets[bkt];
@@ -509,11 +586,20 @@
         put32(at + 16, sym_size[order[counts[2] + i]]);
         i = i + 1;
     }
+    // Imports: FUNC GLOBAL, SHN_UNDEF, value/size 0.
+    i = 0;
+    ਜਦਤੱਕ i < counts[7] {
+        ਰੱਖ at = dynsym_off
+            + (counts[2] + counts[3] + i + 1) * 24;
+        put32(at, final_name_off(
+            counts[2] + counts[3] + i, total_names));
+        outbuf[at + 4] = 18;
+        i = i + 1;
+    }
     // Dynstr.
     i = 0;
     ਜਦਤੱਕ i < total_names {
-        ਬਦਲ pool = 0;
-        ਜੇ i >= counts[2] { pool = 1; }
+        ਰੱਖ pool = slot_pool(i);
         ਰੱਖ len = pool_name_len(pool, order[i]);
         ਬਦਲ k = 0;
         ਜਦਤੱਕ k < len {
@@ -530,6 +616,14 @@
             i = i + 1;
         }
     }
+    ਜੇ counts[8] > 0 {
+        i = 0;
+        ਜਦਤੱਕ i < counts[8] {
+            outbuf[dynstr_off + needed_off + i]
+                = needed_bytes[i];
+            i = i + 1;
+        }
+    }
     // Rela entries.
     i = 0;
     ਜਦਤੱਕ i < counts[4] {
@@ -537,6 +631,16 @@
         put32(at, data_vaddr + rel_off[i]);
         put32(at + 8, 1027);
         put32(at + 16, rel_add[i]);
+        i = i + 1;
+    }
+    // JMPREL entries: R_AARCH64_JUMP_SLOT (1026) into
+    // GOT slot i for import symbol index below.
+    i = 0;
+    ਜਦਤੱਕ i < counts[7] {
+        ਰੱਖ at = jmprel_off + i * 24;
+        put32(at, counts[9] + i * 8);
+        put32(at + 8, 1026);
+        put32(at + 12, 1 + counts[2] + counts[3] + i);
         i = i + 1;
     }
     // Dynamic entries.
@@ -573,6 +677,25 @@
     ਜੇ counts[5] > 0 {
         put32(dynamic_off + d * 16, 14);
         put32(dynamic_off + d * 16 + 8, soname_off);
+        d = d + 1;
+    }
+    ਜੇ counts[8] > 0 {
+        put32(dynamic_off + d * 16, 1);
+        put32(dynamic_off + d * 16 + 8, needed_off);
+        d = d + 1;
+    }
+    ਜੇ counts[7] > 0 {
+        put32(dynamic_off + d * 16, 3);
+        put32(dynamic_off + d * 16 + 8, counts[9]);
+        d = d + 1;
+        put32(dynamic_off + d * 16, 2);
+        put32(dynamic_off + d * 16 + 8, jmprel_len);
+        d = d + 1;
+        put32(dynamic_off + d * 16, 20);
+        put32(dynamic_off + d * 16 + 8, 7);
+        d = d + 1;
+        put32(dynamic_off + d * 16, 23);
+        put32(dynamic_off + d * 16 + 8, jmprel_off);
         d = d + 1;
     }
     // Code and data.

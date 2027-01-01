@@ -1,9 +1,9 @@
 name: Nirmal offline Punjabi dictionary
 on:
   push:
-    paths: ['dictionary/**', 'lib/compress/bzip2*.nirmal', 'lib/storage/sqlite*.nirmal', 'lib/net/tls13*.nirmal', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/dictionary.yml']
+    paths: ['dictionary/**', 'lib/compress/bzip2*.nirmal', 'lib/storage/sqlite*.nirmal', 'lib/net/tls13*.nirmal', 'lib/net/x25519*.nirmal', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/dictionary.yml']
   pull_request:
-    paths: ['dictionary/**', 'lib/compress/bzip2*.nirmal', 'lib/storage/sqlite*.nirmal', 'lib/net/tls13*.nirmal', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/dictionary.yml']
+    paths: ['dictionary/**', 'lib/compress/bzip2*.nirmal', 'lib/storage/sqlite*.nirmal', 'lib/net/tls13*.nirmal', 'lib/net/x25519*.nirmal', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/dictionary.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -79,7 +79,7 @@ jobs:
           results/npud-nirmal results/seed-mutated.tsv dictionary/seed_pa_glosses.tsv dictionary/sources.json summary > results/mutated.out || rc=$?
           test "$rc" = 1
           test ! -s results/mutated.out
-      - name: Nirmal bzip2/SQLite/TLS parity (100% slice C2)
+      - name: Nirmal bzip2/SQLite/TLS/X25519 parity (100% slice C2+C3)
         run: |
           set -euo pipefail
           manifest=compiler/selfhost/seed-manifest.txt
@@ -109,8 +109,9 @@ jobs:
           fail=0
           run_case bzip2 lib/compress/bzip2_test.nirmal lib/compress/bzip2.nirmal || fail=1
           run_case tls13 lib/net/tls13_test.nirmal lib/net/tls13.nirmal dictionary/sha256_stream.nirmal || fail=1
+          run_case x25519 lib/net/x25519_test.nirmal lib/net/x25519.nirmal || fail=1
           run_case sqlite lib/storage/sqlite_test.nirmal lib/storage/sqlite.nirmal || fail=1
-          cp results/sqlite.out results/sqlite.hex
+          grep -E '^[0-9a-f]+$' results/sqlite.out > results/sqlite.hex
           test "$fail" = 0
           xxd -r -p results/sqlite.hex > results/nirmal.sqlite3
           python3 -B - <<'PY'
@@ -121,7 +122,15 @@ jobs:
           assert db.execute("select count(*), sum(n) from senses").fetchall() == [(300, 283950)]
           assert db.execute("select id, n, gloss from senses where rowid=300").fetchall() == [("ਸੈਂਸ", 1993, "gloss")]
           assert db.execute("select gloss from senses where rowid=1").fetchall() == [(None,)]
-          print("nirmal sqlite image: sqlite3 integrity ok, exact rows")
+          assert db.execute("select count(*) from big").fetchall() == [(121,)]
+          assert db.execute("select length(id), length(body) from big order by length(id) desc limit 1").fetchall() == [(121, 10000)]
+          assert db.execute("select substr(body, 9991) from big where length(id)=121").fetchall() == [("abcdefghij",)]
+          assert db.execute("select name from pragma_index_list('big')").fetchall() == [("sqlite_autoindex_big_1",)]
+          key = "a" * 121
+          assert db.execute("select rowid from big where id=?", (key,)).fetchall() == [(121,)]
+          plan = db.execute("explain query plan select rowid from big where id=?", (key,)).fetchall()
+          assert any("sqlite_autoindex_big_1" in str(row) for row in plan), plan
+          print("nirmal sqlite image: sqlite3 integrity ok, exact rows, overflow+autoindex ok")
           PY
       - name: Preserve dictionary and lexical gap evidence
         if: always()
