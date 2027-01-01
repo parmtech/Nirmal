@@ -15,6 +15,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  pull-requests: write
 concurrency:
   group: perf-ab-${{ github.ref }}
   cancel-in-progress: true
@@ -78,6 +79,15 @@ jobs:
           if python3 -m ziglang version >/dev/null 2>&1; then
             export ZIG="python3 -m ziglang"
           fi
-          python3 benchmarks/bench.py --ab --ab-rounds 15 | tee perf-ab.txt
-          python3 benchmarks/bench.py --ab --ab-rounds 5 --json > perf-ab.json
-          cat perf-ab.json
+          rc=0
+          python3 benchmarks/bench.py --ab --ab-rounds 15 > perf-ab.txt 2>&1 || rc=$?
+          cat perf-ab.txt
+          { echo 'perf-ab CI evidence, head ${{ github.sha }}, exit '"$rc"
+            echo '```'; head -c 55000 perf-ab.txt; echo '```'; } > perf-ab-comment.md
+          if [ -n "${{ github.event.pull_request.number }}" ]; then
+            GH_TOKEN="${{ github.token }}" gh pr comment \
+              "${{ github.event.pull_request.number }}" \
+              --repo "${{ github.repository }}" \
+              --body-file perf-ab-comment.md || true
+          fi
+          exit "$rc"
