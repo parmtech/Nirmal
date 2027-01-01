@@ -36,18 +36,24 @@ jobs:
             test "$rc" = 0
             sleep 1
           done
+          ls -l results/
           python3 - <<'PY'
-          import hashlib, json
+          import hashlib, json, traceback, sys
           from pathlib import Path
-          for lid in ("L8370","L45436","L680110","L740318","L750580","L907713"):
-              raw = Path(f"results/{lid}.json").read_bytes()
-              receipt = json.loads(Path(f"results/{lid}.receipt.json").read_text())
-              entity = json.loads(raw)["entities"][lid]
-              assert receipt["id"] == lid == entity["id"], receipt
-              assert receipt["lastrevid"] == entity["lastrevid"], receipt
-              assert receipt["response_bytes"] == len(raw), receipt
-              assert receipt["response_sha256"] == hashlib.sha256(raw).hexdigest(), receipt
-              print("nirmal live fetch ok", lid, receipt["lastrevid"], len(raw))
+          try:
+              for lid in ("L8370","L45436","L680110","L740318","L750580","L907713"):
+                  raw = Path(f"results/{lid}.json").read_bytes()
+                  receipt = json.loads(Path(f"results/{lid}.receipt.json").read_text())
+                  entity = json.loads(raw)["entities"][lid]
+                  assert receipt["id"] == lid == entity["id"], receipt
+                  assert receipt["lastrevid"] == entity["lastrevid"], receipt
+                  assert receipt["response_bytes"] == len(raw), receipt
+                  assert receipt["response_sha256"] == hashlib.sha256(raw).hexdigest(), receipt
+                  print("nirmal live fetch ok", lid, receipt["lastrevid"], len(raw))
+          except Exception:
+              traceback.print_exc()
+              print('::error title=nirmal verify::' + traceback.format_exc().replace(chr(10),' | '))
+              sys.exit(1)
           PY
       - name: Fetch six public structured Punjabi lexemes and validate actual import
         run: |
