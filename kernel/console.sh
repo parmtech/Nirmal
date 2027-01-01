@@ -29,6 +29,7 @@ console_images() {
         --extern-symbol console_input_error=console_input_error \
         > "$out/adapter.ll" 2>>"$out/status.log" || shell_status=$?
     echo "shell adapter emitter status $shell_status" | tee -a "$out/status.log"
+    tail -n 5 "$out/adapter.ll" | tee -a "$out/status.log"
     [[ "$shell_status" == 42 ]]
     "$native_kit/nirmal-native" "$out/adapter.ll" \
         --emit-object --emitter-runtime > "$out/adapter-nirmal.o"
