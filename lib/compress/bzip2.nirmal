@@ -78,7 +78,8 @@
             bz_state[4] = 1;
             ਵਾਪਸ 0;
         }
-        ਰੱਖ byte_u: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(bz_in[bz_state[2]]);
+        ਰੱਖ raw_byte = bz_in[bz_state[2]];
+        ਰੱਖ byte_u: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(raw_byte);
         ਬਦਲ acc_v: ਕੁਦਰਤੀ੬੪ = bz_acc_get(0);
         acc_v = (acc_v << 8) | byte_u;
         bz_acc_set(0, acc_v);
