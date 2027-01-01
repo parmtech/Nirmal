@@ -1,29 +1,115 @@
 name: Nirmal Punjabi corpus audit
+# Editorial audit in Nirmal (tools/editorial/audit.nirmal over
+# compiler/selfhost/intent.nirmal), built with the pinned pure kit.
+# No Rust fallback: if the seed is unpublished or a digest
+# mismatches this fails closed, like pure-kit.yml.
 on:
   push:
-    paths: ['tools/editorial/**', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/corpus-audit.yml']
+    paths: ['tools/editorial/**', 'compiler/selfhost/intent.nirmal', 'compiler/selfhost/intent_test.nirmal', 'lib/std/std.nirmal', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/corpus-audit.yml']
   pull_request:
-    paths: ['tools/editorial/**', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/corpus-audit.yml']
+    paths: ['tools/editorial/**', 'compiler/selfhost/intent.nirmal', 'compiler/selfhost/intent_test.nirmal', 'lib/std/std.nirmal', 'compiler/tests/fixtures/dialect-forms-2752.tsv', '.github/workflows/corpus-audit.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   editorial-corpus:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    env:
-      RUSTUP_TOOLCHAIN: 1.88.0
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Audit all original and corrected utterances
+      - name: Download pinned seed and verify every digest
         run: |
           set -euo pipefail
-          mkdir -p results
-          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
-          rustc --edition=2021 --test tools/editorial/audit.rs -o results/editorial-audit
-          results/editorial-audit --nocapture 2>&1 | tee results/corpus-audit.log
+          manifest=compiler/selfhost/seed-manifest.txt
+          get() { sed -n "s/^$1=//p" "$manifest" | head -n1; }
+          test "$(get status)" = "PUBLISHED" || {
+            echo "::error::Seed unpublished; no Rust fallback is permitted."
+            exit 1; }
+          url="$(get asset_url)"
+          case "$url" in
+            https://github.com/parmtech/Nirmal/releases/download/*) ;;
+            *) echo "::error::asset_url must be a parmtech/Nirmal release asset: $url"; exit 1 ;;
+          esac
+          mkdir -p seed-download seed results
+          curl --proto '=https' --tlsv1.2 -fsSL \
+            -o seed-download/seed.tar.gz "$url"
+          echo "$(get asset_sha256)  seed-download/seed.tar.gz" \
+            | sha256sum -c -
+          tar --no-same-owner --no-same-permissions \
+            -xzf seed-download/seed.tar.gz -C seed
+          for tool in nirmal-self nirmal-emitter nirmal-native nirmal-link; do
+            test -x "seed/$tool"
+            echo "$(get "$tool"_sha256)  seed/$tool" | sha256sum -c -
+          done
+          test "$(find seed -type f | wc -l)" -eq 4
+      - name: Rebuild driver from source and audit all utterances
+        run: |
+          set -euo pipefail
+          # Integration: rebuild-native-driver.sh deleted (#569);
+          # inline gen1 recipe (same as pure-kit.yml) builds kit/.
+          seed="$PWD/seed"
+          out="$PWD/kit"
+          repo="$PWD"
+          test ! -e "$out"
+          mkdir -p "$out/work"
+          w="$out/work"
+          emit() {
+            status=0
+            "$@" || status=$?
+            test "$status" = 42
+          }
+          # emitter (seed emitter + seed backend/linker)
+          emit "$seed/nirmal-emitter" "$repo/compiler/selfhost/emitter.nirmal" > "$w/emitter.ll"
+          emit "$seed/nirmal-emitter" "$repo/compiler/native/utf8-memory.nirmal" "$repo/compiler/native/emitter-linux.nirmal" "$repo/compiler/native/emitter-main-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol emitter_entry=native_hosted_entry --extern-symbol linux_arg=link_linux_arg --extern-symbol native_open=link_linux_open --extern-symbol native_read=link_linux_read --extern-symbol native_write=link_linux_write --extern-symbol native_close=link_linux_close --extern-symbol native_unmap=emitter_unmap --extern-symbol native_block_sigpipe=emitter_block_sigpipe --extern-symbol native_map=native_map --extern-symbol native_address=native_address --extern-symbol native_pointer=native_pointer --extern-symbol copy_bytes=memcpy > "$w/emitter-linux.ll"
+          "$seed/nirmal-native" "$w/emitter.ll" --emit-object --hosted-entry > "$w/emitter.o"
+          "$seed/nirmal-native" "$w/emitter-linux.ll" --emit-object --emitter-runtime > "$w/emitter-linux.o"
+          "$seed/nirmal-native" --write-native-runtime > "$w/emitter-start.o"
+          "$seed/nirmal-native" --write-emitter-system > "$w/emitter-system.o"
+          "$seed/nirmal-link" "$w/emitter-start.o" "$w/emitter-system.o" "$w/emitter-linux.o" "$w/emitter.o" > "$out/nirmal-emitter"
+          chmod u+x "$out/nirmal-emitter"
+          # tools (rebuilt emitter, seed backend/linker)
+          emit "$out/nirmal-emitter" "$repo/compiler/native/guest-elf.nirmal" "$repo/compiler/native/link-x86-64.nirmal" --driver-strict --single-core --driver-library --extern-symbol link_buffer=link_linux_buffer --extern-symbol link_arg_at=link_linux_arg --extern-symbol link_open=link_linux_open --extern-symbol link_read=link_linux_read --extern-symbol link_write=link_linux_write --extern-symbol link_close=link_linux_close > "$w/native-link.ll"
+          emit "$out/nirmal-emitter" "$repo/compiler/native/decimal-float.nirmal" "$repo/compiler/native/x86-64.nirmal" "$repo/compiler/native/kernel-shims-x86-64.nirmal" "$repo/compiler/native/hosted-runtime.nirmal" "$repo/compiler/native/backend-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol native_arg=link_linux_arg --extern-symbol native_open=link_linux_open --extern-symbol native_read=link_linux_read --extern-symbol native_write=link_linux_write --extern-symbol native_close=link_linux_close --extern-symbol native_map=native_map --extern-symbol native_text=native_text --extern-symbol native_address=native_address --extern-symbol native_pointer=native_pointer > "$w/native.ll"
+          "$seed/nirmal-native" --write-link-runtime > "$w/native-link-runtime.o"
+          "$seed/nirmal-native" --write-native-runtime > "$w/native-runtime.o"
+          "$seed/nirmal-native" "$w/native-link.ll" --emit-object --driver-library > "$w/native-link.o"
+          "$seed/nirmal-native" "$w/native.ll" --emit-object --driver-library > "$w/native.o"
+          "$seed/nirmal-link" "$w/native-link-runtime.o" "$w/native-link.o" > "$out/nirmal-link"
+          "$seed/nirmal-link" "$w/native-runtime.o" "$w/native.o" > "$out/nirmal-native"
+          chmod u+x "$out/nirmal-link" "$out/nirmal-native"
+          # driver (rebuilt emitter/backend/linker)
+          emit "$out/nirmal-emitter" "$repo/compiler/selfhost/compiler.nirmal" "$repo/compiler/selfhost/fmt.nirmal" "$repo/tools/dx/dx_readonly.nirmal" --driver-strict --single-core > "$w/driver.ll"
+          emit "$out/nirmal-emitter" "$repo/compiler/native/utf8-memory.nirmal" "$repo/compiler/native/emitter-linux.nirmal" "$repo/compiler/native/driver-main-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol driver_entry=native_hosted_entry --extern-symbol linux_arg=link_linux_arg --extern-symbol native_open=link_linux_open --extern-symbol native_read=link_linux_read --extern-symbol native_write=link_linux_write --extern-symbol native_close=link_linux_close --extern-symbol native_unmap=emitter_unmap --extern-symbol native_block_sigpipe=emitter_block_sigpipe --extern-symbol native_map=native_map --extern-symbol native_address=native_address --extern-symbol native_pointer=native_pointer --extern-symbol copy_bytes=memcpy > "$w/driver-host.ll"
+          emit "$out/nirmal-emitter" "$repo/compiler/native/driver-arguments-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol arguments_map=native_map --extern-symbol arguments_unmap=emitter_unmap --extern-symbol arguments_address=native_address --extern-symbol arguments_pointer=native_pointer --extern-symbol driver_store_pointer=driver_store_pointer --extern-symbol driver_self_exe=driver_self_exe > "$w/driver-arguments.ll"
+          emit "$out/nirmal-emitter" "$repo/compiler/native/driver-process-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol driver_fcntl=driver_fcntl --extern-symbol driver_pipe2=driver_pipe2 --extern-symbol driver_fork=driver_fork --extern-symbol driver_dup2=driver_dup2 --extern-symbol driver_execve=driver_execve --extern-symbol driver_exit=driver_exit --extern-symbol driver_wait4=driver_wait4 --extern-symbol driver_kill=driver_kill --extern-symbol driver_nanosleep=driver_nanosleep --extern-symbol driver_clock=driver_clock --extern-symbol driver_poll=driver_poll --extern-symbol process_map=native_map --extern-symbol process_unmap=emitter_unmap --extern-symbol process_close=link_linux_close --extern-symbol process_read=link_linux_read --extern-symbol process_write=link_linux_write > "$w/driver-process.ll"
+          emit "$out/nirmal-emitter" "$repo/compiler/native/driver-files-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol driver_fcntl=driver_fcntl --extern-symbol file_openat=file_openat --extern-symbol file_mkdirat=file_mkdirat --extern-symbol file_unlinkat=file_unlinkat --extern-symbol file_linkat=file_linkat --extern-symbol file_fstat=file_fstat --extern-symbol file_statat=file_statat --extern-symbol file_pread=file_pread --extern-symbol file_random=file_random --extern-symbol file_euid=file_euid --extern-symbol file_getdents=file_getdents --extern-symbol file_ftruncate=file_ftruncate --extern-symbol file_fsync=file_fsync --extern-symbol driver_fork=driver_fork --extern-symbol driver_execve=driver_execve --extern-symbol driver_dup2=driver_dup2 --extern-symbol driver_pipe2=driver_pipe2 --extern-symbol driver_wait4=driver_wait4 --extern-symbol driver_exit=driver_exit --extern-symbol driver_kill=driver_kill --extern-symbol driver_nanosleep=driver_nanosleep --extern-symbol driver_clock=driver_clock --extern-symbol driver_poll=driver_poll --extern-symbol driver_store_pointer=driver_store_pointer --extern-symbol file_map=native_map --extern-symbol file_address=native_address --extern-symbol file_pointer=native_pointer --extern-symbol file_argv_at=link_linux_arg --extern-symbol file_env_at=driver_argv_offset --extern-symbol file_close=link_linux_close --extern-symbol file_read=link_linux_read --extern-symbol file_write=link_linux_write > "$w/driver-files.ll"
+          "$out/nirmal-native" "$w/driver.ll" --emit-object --hosted-entry > "$w/driver.o"
+          "$out/nirmal-native" "$w/driver-host.ll" --emit-object --emitter-runtime > "$w/driver-host.o"
+          for part in arguments process files; do
+            "$out/nirmal-native" "$w/driver-$part.ll" --emit-object --driver-library > "$w/driver-$part.o"
+          done
+          "$out/nirmal-native" --write-native-runtime > "$w/driver-start.o"
+          "$out/nirmal-native" --write-emitter-system > "$w/driver-host-system.o"
+          "$out/nirmal-native" --write-driver-process-system > "$w/driver-process-system.o"
+          "$out/nirmal-native" --write-driver-file-system > "$w/driver-file-system.o"
+          "$out/nirmal-link" "$w/driver-start.o" "$w/driver-host-system.o" "$w/driver-process-system.o" "$w/driver-file-system.o" "$w/driver-host.o" "$w/driver.o" "$w/driver-arguments.o" "$w/driver-process.o" "$w/driver-files.o" > "$out/nirmal-self"
+          chmod u+x "$out/nirmal-self"
+          rm -rf "$w"
+          N="$PWD/kit/nirmal-self"
+          "$N" build compiler/selfhost/intent_test.nirmal \
+            compiler/selfhost/intent.nirmal --single-core \
+            -o results/intent-test
+          rc=0
+          ./results/intent-test || rc=$?
+          test "$rc" = 42
+          "$N" build tools/editorial/audit.nirmal \
+            compiler/selfhost/intent.nirmal lib/std/std.nirmal \
+            --single-core -o results/editorial-audit
+          results/editorial-audit \
+            compiler/tests/fixtures/dialect-forms-2752.tsv \
+            2>&1 | tee results/corpus-audit.log
       - name: Publish editorial-only scores and candidate safety disagreements
         if: always()
         run: |

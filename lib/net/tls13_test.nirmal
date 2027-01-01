@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: Apache-2.0
+// TLS 1.3 core acceptance: RFC 8439 ChaCha20-Poly1305
+// AEAD vector, RFC 5869 HKDF case 1, RFC 8446/8448
+// early-secret + derived label, record protect /
+// unprotect round-trip with tamper failure, ClientHello
+// structure, ServerHello parse + mutations. Exit 42
+// only if exact. This does not claim a live handshake:
+// X25519, certificates and sockets are still owed.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਟੀਐਲਐਸ;
+
+ਕੰਮ hex_val(b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ b >= 48 && b <= 57 { ਵਾਪਸ b - 48; }
+    ਜੇ b >= 97 && b <= 102 { ਵਾਪਸ b - 87; }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ byte_at(s: ਲਿਖਤ, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ hex_val(ਬਾਈਟ(s, i * 2)) * 16
+        + hex_val(ਬਾਈਟ(s, i * 2 + 1));
+}
+ਕੰਮ load_key(hex: ਲਿਖਤ) -> ਤਰਕ {
+    ਟੀਐਲਐਸ::reset();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ !ਟੀਐਲਐਸ::key_put(byte_at(hex, i)) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ out_eq(hex: ਲਿਖਤ, n: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਟੀਐਲਐਸ::output_len() != n { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜੇ ਟੀਐਲਐਸ::output_byte(i) != byte_at(hex, i) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ hk_eq(hex: ਲਿਖਤ, n: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਟੀਐਲਐਸ::hk_output_len() != n { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਜੇ ਟੀਐਲਐਸ::hk_output_byte(i) != byte_at(hex, i) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    // RFC 8439 AEAD.
+    ਜੇ !load_key("808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f") {
+        ਵਾਪਸ 1;
+    }
+    ਰੱਖ nonce = "070000004041424344454647";
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 12 {
+        ਜੇ !ਟੀਐਲਐਸ::nonce_put(byte_at(nonce, i)) { ਵਾਪਸ 2; }
+        i = i + 1;
+    }
+    ਟੀਐਲਐਸ::aad_clear();
+    ਰੱਖ aad = "50515253c0c1c2c3c4c5c6c7";
+    i = 0;
+    ਜਦਤੱਕ i < 12 {
+        ਜੇ !ਟੀਐਲਐਸ::aad_put(byte_at(aad, i)) { ਵਾਪਸ 3; }
+        i = i + 1;
+    }
+    ਟੀਐਲਐਸ::input_clear();
+    ਰੱਖ pt = "Ladies and Gentlemen of the class of '99: If I could offer you only one tip for the future, sunscreen would be it.";
+    i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(pt) {
+        ਜੇ !ਟੀਐਲਐਸ::input_put(ਬਾਈਟ(pt, i)) { ਵਾਪਸ 4; }
+        i = i + 1;
+    }
+    ਜੇ ਟੀਐਲਐਸ::aead_encrypt() != 114 { ਵਾਪਸ 5; }
+    ਜੇ !out_eq("d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d63dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b3692ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc3ff4def08e4b7a9de576d26586cec64b6116", 114) {
+        ਵਾਪਸ 6;
+    }
+    ਰੱਖ tag = "1ae10b594f09e26a7e902ecbd0600691";
+    i = 0;
+    ਜਦਤੱਕ i < 16 {
+        ਜੇ ਟੀਐਲਐਸ::tag_byte(i) != byte_at(tag, i) { ਵਾਪਸ 7; }
+        i = i + 1;
+    }
+    // Decrypt back; then a flipped tag byte must fail.
+    ਟੀਐਲਐਸ::input_clear();
+    ਰੱਖ ct = "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d63dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b3692ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc3ff4def08e4b7a9de576d26586cec64b6116";
+    i = 0;
+    ਜਦਤੱਕ i < 114 {
+        ਜੇ !ਟੀਐਲਐਸ::input_put(byte_at(ct, i)) { ਵਾਪਸ 8; }
+        i = i + 1;
+    }
+    ਜੇ ਟੀਐਲਐਸ::aead_decrypt() != 114 { ਵਾਪਸ 9; }
+    i = 0;
+    ਜਦਤੱਕ i < 114 {
+        ਜੇ ਟੀਐਲਐਸ::output_byte(i) != ਬਾਈਟ(pt, i) { ਵਾਪਸ 10; }
+        i = i + 1;
+    }
+    ਜੇ !ਟੀਐਲਐਸ::tag_put(0, 0) { ਵਾਪਸ 11; }
+    ਜੇ ਟੀਐਲਐਸ::aead_decrypt() >= 0 { ਵਾਪਸ 12; }
+    // RFC 5869 HKDF case 1: extract then expand 42.
+    ਟੀਐਲਐਸ::hk_a_clear();
+    ਟੀਐਲਐਸ::hk_b_clear();
+    i = 0;
+    ਜਦਤੱਕ i < 13 {
+        ਜੇ !ਟੀਐਲਐਸ::hk_a_put(i) { ਵਾਪਸ 13; }
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 22 {
+        ਜੇ !ਟੀਐਲਐਸ::hk_b_put(11) { ਵਾਪਸ 14; }
+        i = i + 1;
+    }
+    ਜੇ ਟੀਐਲਐਸ::hkdf_extract() != 32 { ਵਾਪਸ 15; }
+    ਜੇ !hk_eq("077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5", 32) {
+        ਵਾਪਸ 16;
+    }
+    // PRK -> hk_a, info f0..f9 -> hk_b.
+    ਟੀਐਲਐਸ::hk_a_clear();
+    ਰੱਖ prk = "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5";
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ !ਟੀਐਲਐਸ::hk_a_put(byte_at(prk, i)) { ਵਾਪਸ 17; }
+        i = i + 1;
+    }
+    ਟੀਐਲਐਸ::hk_b_clear();
+    i = 0;
+    ਜਦਤੱਕ i < 10 {
+        ਜੇ !ਟੀਐਲਐਸ::hk_b_put(240 + i) { ਵਾਪਸ 18; }
+        i = i + 1;
+    }
+    ਜੇ ਟੀਐਲਐਸ::hkdf_expand(42) != 42 { ਵਾਪਸ 19; }
+    ਜੇ !hk_eq("3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865", 42) {
+        ਵਾਪਸ 20;
+    }
+    // TLS 1.3 early secret + derived label (RFC 8448).
+    ਟੀਐਲਐਸ::hk_a_clear();
+    ਟੀਐਲਐਸ::hk_b_clear();
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ !ਟੀਐਲਐਸ::hk_a_put(0) { ਵਾਪਸ 21; }
+        ਜੇ !ਟੀਐਲਐਸ::hk_b_put(0) { ਵਾਪਸ 22; }
+        i = i + 1;
+    }
+    ਜੇ ਟੀਐਲਐਸ::hkdf_extract() != 32 { ਵਾਪਸ 23; }
+    ਜੇ !hk_eq("33ad0a1c607ec03b09e6cd9893680ce210adf300aa1f2660e1b22e10f170f92a", 32) {
+        ਵਾਪਸ 24;
+    }
+    ਟੀਐਲਐਸ::hk_a_clear();
+    ਰੱਖ early = "33ad0a1c607ec03b09e6cd9893680ce210adf300aa1f2660e1b22e10f170f92a";
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ !ਟੀਐਲਐਸ::hk_a_put(byte_at(early, i)) { ਵਾਪਸ 25; }
+        i = i + 1;
+    }
+    ਟੀਐਲਐਸ::hk_b_clear();
+    ਰੱਖ empty_hash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ !ਟੀਐਲਐਸ::hk_b_put(byte_at(empty_hash, i)) {
+            ਵਾਪਸ 26;
+        }
+        i = i + 1;
+    }
+    ਜੇ ਟੀਐਲਐਸ::hkdf_expand_label("derived", 32) != 32 {
+        ਵਾਪਸ 27;
+    }
+    ਜੇ !hk_eq("6f2615a108c702c5678f54fc9dbab69716c076189c48250cebeac3576c3611ba", 32) {
+        ਵਾਪਸ 28;
+    }
+    // Record protect/unprotect round-trip + tamper.
+    ਜੇ !load_key("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f") {
+        ਵਾਪਸ 29;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 12 {
+        ਜੇ !ਟੀਐਲਐਸ::nonce_put(i) { ਵਾਪਸ 30; }
+        i = i + 1;
+    }
+    ਟੀਐਲਐਸ::input_clear();
+    ਰੱਖ msg = "GET /w/api.php HTTP/1.1";
+    i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(msg) {
+        ਜੇ !ਟੀਐਲਐਸ::input_put(ਬਾਈਟ(msg, i)) { ਵਾਪਸ 31; }
+        i = i + 1;
+    }
+    ਰੱਖ rec_len = ਟੀਐਲਐਸ::record_protect(7, 23);
+    ਜੇ rec_len != 5 + 23 + 1 + 16 { ਵਾਪਸ 32; }
+    ਜੇ ਟੀਐਲਐਸ::hello_byte(0) != 23 { ਵਾਪਸ 33; }
+    ਟੀਐਲਐਸ::input_clear();
+    i = 0;
+    ਜਦਤੱਕ i < rec_len {
+        ਜੇ !ਟੀਐਲਐਸ::input_put(ਟੀਐਲਐਸ::hello_byte(i)) {
+            ਵਾਪਸ 34;
+        }
+        i = i + 1;
+    }
+    ਜੇ ਟੀਐਲਐਸ::record_unprotect(7) != 23 { ਵਾਪਸ 35; }
+    ਜੇ ਟੀਐਲਐਸ::record_content_type() != 23 { ਵਾਪਸ 36; }
+    i = 0;
+    ਜਦਤੱਕ i < 23 {
+        ਜੇ ਟੀਐਲਐਸ::output_byte(i) != ਬਾਈਟ(msg, i) { ਵਾਪਸ 37; }
+        i = i + 1;
+    }
+    // Wrong sequence number must fail the tag.
+    ਟੀਐਲਐਸ::input_clear();
+    i = 0;
+    ਜਦਤੱਕ i < rec_len {
+        ਜੇ !ਟੀਐਲਐਸ::input_put(ਟੀਐਲਐਸ::hello_byte(i)) {
+            ਵਾਪਸ 38;
+        }
+        i = i + 1;
+    }
+    ਜੇ ਟੀਐਲਐਸ::record_unprotect(8) >= 0 { ਵਾਪਸ 39; }
+    // ClientHello structure for www.wikidata.org.
+    ਟੀਐਲਐਸ::hk_a_clear();
+    ਟੀਐਲਐਸ::hk_b_clear();
+    i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ !ਟੀਐਲਐਸ::hk_a_put(i) { ਵਾਪਸ 40; }
+        ਜੇ !ਟੀਐਲਐਸ::hk_b_put(64 + i) { ਵਾਪਸ 41; }
+        i = i + 1;
+    }
+    ਜੇ ਟੀਐਲਐਸ::client_hello("www.wikidata.org") != 184 {
+        ਵਾਪਸ 51;
+    }
+    ਜੇ ਟੀਐਲਐਸ::hello_byte(0) != 22 { ਵਾਪਸ 43; }
+    ਜੇ ਟੀਐਲਐਸ::hello_byte(5) != 1 { ਵਾਪਸ 44; }
+    ਜੇ ਟੀਐਲਐਸ::client_hello("bad host!") >= 0 { ਵਾਪਸ 45; }
+    // ServerHello parse + key share extraction.
+    ਟੀਐਲਐਸ::input_clear();
+    ਰੱਖ sh = "160303007a020000760303000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f200707070707070707070707070707070707070707070707070707070707070707130300002e002b0002030400330024001d00200909090909090909090909090909090909090909090909090909090909090909";
+    i = 0;
+    ਜਦਤੱਕ i < 127 {
+        ਜੇ !ਟੀਐਲਐਸ::input_put(byte_at(sh, i)) { ਵਾਪਸ 46; }
+        i = i + 1;
+    }
+    ਜੇ ਟੀਐਲਐਸ::server_hello() != 4867 { ਵਾਪਸ 47; }
+    ਜੇ ਟੀਐਲਐਸ::output_len() != 32 { ਵਾਪਸ 48; }
+    ਜੇ ਟੀਐਲਐਸ::output_byte(0) != 9 { ਵਾਪਸ 49; }
+    ਜੇ ਟੀਐਲਐਸ::output_byte(31) != 9 { ਵਾਪਸ 50; }
+    ਲਿਖੋ("TLS13_OK\n");
+    ਵਾਪਸ 42;
+}

@@ -10,9 +10,10 @@ that work builds on; it removes PR #470's blocker 3 ("no AArch64
 Nirmal backend yet") only at the encoder/codegen level.
 
 Owner direction 2026-12-31: the whole repo, Android included, is to
-be 100% Nirmal. So the backend core is pure Nirmal; Python here is
-used for the experimental Android payload build and tests, to be retired as the container writer
-and driver integration are ported.
+be 100% Nirmal. The backend core, frontend, ELF writers and payload
+driver are pure Nirmal; the Python reference harness was retired
+after byte-identical parity proof (payload sha256 goldens pinned
+in CI).
 
 ## What is here
 
@@ -20,10 +21,10 @@ and driver integration are ported.
 |---|---|
 | `compiler/native/aarch64.nirmal` | **Pure-Nirmal backend core**: instruction encoders (fail-closed, 0 = invalid), emit buffer with branch patching, shortest `movz/movn+movk` constant loading, AAPCS64 prologue/epilogue + frame-slot helpers, sample program builder. |
 | `compiler/native/aarch64_test.nirmal` | Acceptance, exit 42 only if exact: encodings, rejects, sample word fold identical to the reference. |
-| `compiler/cross/aarch64_codegen.py` | Reference codegen (small typed integer IR → AArch64) + ELF64 writers: `ET_DYN` `.so` with no `DT_NEEDED` for `lib/arm64-v8a/`, and static `ET_EXEC` with raw `svc` exit for emulator runs. Test harness until ported to Nirmal. |
-| `compiler/cross/test_aarch64_codegen.py` | 14 tests: clang-assembler encoding differential, generated-code semantics interpreter, ELF/symbol/hash structure, determinism, APK packaging integration. |
-| `compiler/cross/nirmal_frontend.py` | Fail-closed Nirmal source frontend (i32/bool subset, fixed i32-array globals) lowering actual `.nirmal` files to the codegen IR; explicit ASCII export map. |
-| `compiler/cross/build_mobile_payload.py` + `test_mobile_payload.py` | Compiles the real mobile sources (`mobile.nirmal` + `hello.nirmal` + `shell.nirmal`) into `libnirmal_mobile.so` (53 exports + relocated callback table, 16 KiB pages, RW data/BSS page, no `DT_NEEDED`) + static acceptance execs; tests incl. interpreter execution of `mobile_test`/`hello_mobile`/`android_test` mains = 42 and source-mutation → APK-byte proof. |
+| `compiler/native/aarch64_so.nirmal` | Pure-Nirmal ELF64 `ET_DYN` writer: no `DT_NEEDED` for `lib/arm64-v8a/`, SysV hash, relocations, `DT_SONAME`. |
+| `compiler/cross/frontend_aarch64.nirmal` | Fail-closed Nirmal source frontend (i32/bool subset, fixed i32-array globals) + IR codegen; explicit ASCII export map. |
+| `compiler/cross/frontend_aarch64_test.nirmal` | Golden word-count/fold tests captured from the retired Python reference on identical sources + fail-closed error cases; exit 42 only if exact. |
+| `compiler/cross/payload_driver.nirmal` | Compiles the real mobile sources (`mobile.nirmal` + `hello.nirmal` + `shell.nirmal`) into `libnirmal_mobile.so` (53 exports + relocated callback table, 16 KiB pages, RW data/BSS page, no `DT_NEEDED`) + static acceptance execs, hex on stdout. Byte-identical to the retired Python builder (sha256 goldens in CI). |
 | `mobile/android/payload/` | NativeActivity shell glue (no app logic) linking the payload `.so`, manifest, signed-test APK build script, separate gate table. |
 
 ## Model
@@ -70,14 +71,12 @@ masking. Sample program: `square_add` (internal call),
    float/SIMD, no stack arguments (>8 params rejected), no
    text/pointer/closure kinds, signed-division overflow
    (`INT64_MIN / -1`) not yet trapped.
-3. **Frontend is a prototype, not driver/emitter wiring**:
-   `mobile.nirmal` now compiles into the payload `.so` through
-   `nirmal_frontend.py` (fail-closed subset), so the C logic mirror
-   is retired; but the backend does not yet consume emitter IR
-   like `x86-64.nirmal` does, the ELF writer and frontend are
-   still Python reference code, and the NativeActivity shell is
-   still C glue (needs external-symbol support to port). Porting
-   all three to pure Nirmal is the next slice.
+3. **Frontend is a subset, not driver/emitter wiring**:
+   `mobile.nirmal` compiles into the payload `.so` through
+   `frontend_aarch64.nirmal` (fail-closed subset), so the C logic
+   mirror is retired; but the backend does not yet consume emitter
+   IR like `x86-64.nirmal` does, and the NativeActivity shell is
+   still C glue (needs external-symbol support to port).
 4. **No release signing/install**: debug-signed test APK only;
    release signing needs the owner-held keystore; no store
    publishing in this slice.
@@ -85,12 +84,20 @@ masking. Sample program: `square_add` (internal call),
 ## Run
 
 ```sh
-python3 compiler/cross/aarch64_codegen.py /tmp/nirmal-aarch64-out
-python3 -m unittest discover -s compiler/cross -p 'test_*.py' -v
 # pure-Nirmal acceptance (pure kit or repo driver):
 nirmal build compiler/native/aarch64_test.nirmal \
     compiler/native/aarch64.nirmal --single-core -o /tmp/a64-test
 /tmp/a64-test   # exit 42
+nirmal build compiler/cross/frontend_aarch64_test.nirmal \
+    compiler/cross/frontend_aarch64.nirmal \
+    compiler/native/aarch64.nirmal --single-core -o /tmp/fe-test
+/tmp/fe-test   # exit 42
+# mobile payload (run from repo root; hex on stdout):
+nirmal build compiler/cross/payload_driver.nirmal \
+    compiler/native/aarch64_so.nirmal \
+    compiler/cross/frontend_aarch64.nirmal \
+    compiler/native/aarch64.nirmal --single-core -o /tmp/payload-driver
+/tmp/payload-driver so | xxd -r -p > libnirmal_mobile.so
 ```
 
 ## Native static Linux images (NIR-CODE-04)
@@ -102,7 +109,7 @@ at the next 4096-byte boundary after text including the 12-byte exit stub.
 The single-core writer snapshots up to 8189 instructions and returns a
 byte length or -1. Read the result with `elf_byte(i)`. A failed call
 invalidates the previous view. The sample checks header and payload
-bytes against the original Python reference for both BSS layouts.
+bytes against the retired Python reference goldens for both BSS layouts.
 
 ```sh
 "$N" build compiler/native/aarch64_elf_test.nirmal compiler/native/aarch64.nirmal --single-core -o ./elf-test

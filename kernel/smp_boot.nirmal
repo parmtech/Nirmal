@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: Apache-2.0
+// smp.c replacement for the native boot image: two-CPU
+// job batching with atomic claim/owner cells, IPI/TLB
+// shootdown measurement, behind the driver_system twin.
+// AP launch/IPI/percpu stay ap_boot, the job stays
+// job.nirmal. C stays non-native; deleted 0. PROPOSED.
+ਮੋਡੀਊਲ ਕਰਨਲਐਸਐਮਪੀਸ਼ੁਰੂ;
+ਵਰਤ ਕਰਨਲਪ੍ਰਬੰਧ;
+ਵਰਤ ਕਰਨਲਸੀਪੀਯੂ;
+
+ਬਾਹਰੀ ਕੰਮ launch_ap() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ ipi_install();
+ਬਾਹਰੀ ਕੰਮ tlb_shootdown(address: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ ipi_acks() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ ap_enable_ipi();
+ਬਾਹਰੀ ਕੰਮ percpu_init(cpu: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ percpu_ipi(cpu: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ job_run(job: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ next_ticket: [ਪੂਰਨ੩੨; 32];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ready: [ਪੂਰਨ੩੨; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ owner: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ finished: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ error: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ result: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ completed: [ਪੂਰਨ੩੨; 2];
+
+ਕੰਮ ਸੀਪੀਯੂਪਛਾਣ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ b = ਕਰਨਲਸੀਪੀਯੂ::ਸੀਪੀਯੂਪਛਾਣ(1, 0, 1);
+    ਵਾਪਸ (b >> 24) & 255;
+}
+ਕੰਮ ਗਲਤੀਲਾਓ() {
+    ਰੱਖ z = 0;
+    ਪਰਮਾਣੂਲਿਖੋ(error[z], 1, ਢਿੱਲਾ);
+}
+ਕੰਮ ਉਡੀਕੋ(which: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // which: 0 ready[0], 1 ready[1], 2 finished.
+    ਬਦਲ n = 0;
+    ਜਦਤੱਕ n < 5000000 {
+        ਰੱਖ z = 0;
+        ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(error[z], ਗ੍ਰਹਿਣ) != 0 { ਵਾਪਸ 0; }
+        ਬਦਲ value = 0;
+        ਜੇ which == 2 {
+            value = ਪਰਮਾਣੂਪੜ੍ਹੋ(finished[z], ਗ੍ਰਹਿਣ);
+        } ਨਹੀਂਤਾਂ {
+            value = ਪਰਮਾਣੂਪੜ੍ਹੋ(ready[which], ਗ੍ਰਹਿਣ);
+        }
+        ਜੇ value >= target { ਵਾਪਸ 1; }
+        ਕਰਨਲਸੀਪੀਯੂ::ਠਹਿਰੋ();
+        n = n + 1;
+    }
+    ਗਲਤੀਲਾਓ();
+    ਵਾਪਸ 0;
+}
+ਕੰਮ ਚਲਾਓ(cpu: ਪੂਰਨ੩੨) {
+    ਜੇ ਸੀਪੀਯੂਪਛਾਣ() != cpu {
+        ਗਲਤੀਲਾਓ();
+        ਵਾਪਸ;
+    }
+    ਬਦਲ round = 0;
+    ਜਦਤੱਕ round < 32 {
+        ਰੱਖ ticket = ਪਰਮਾਣੂਵਧਾਓ(
+            next_ticket[round], 1, ਢਿੱਲਾ);
+        ਪਰਮਾਣੂਲਿਖੋ(ready[cpu], round + 1, ਰਿਹਾਈ);
+        ਜੇ ਉਡੀਕੋ(cpu ^ 1, round + 1) == 0 { ਵਾਪਸ; }
+        ਬਦਲ current_ticket = ticket;
+        ਜਦਤੱਕ current_ticket < 128 {
+            ਰੱਖ job = round * 128 + current_ticket;
+            ਰੱਖ previous = ਪਰਮਾਣੂਬਦਲੋ(
+                owner[job], cpu + 1, ਢਿੱਲਾ);
+            ਜੇ previous != 0 {
+                ਗਲਤੀਲਾਓ();
+                ਵਾਪਸ;
+            }
+            result[job] = job_run(job);
+            completed[cpu] = completed[cpu] + 1;
+            current_ticket = ਪਰਮਾਣੂਵਧਾਓ(
+                next_ticket[round], 1, ਢਿੱਲਾ);
+        }
+        round = round + 1;
+    }
+}
+ਜਨਤਕ ਕੰਮ ap_worker() {
+    ਜੇ percpu_init(1) == 0 {
+        ਗਲਤੀਲਾਓ();
+        ਰੱਖ z = 0;
+        ਪਰਮਾਣੂਲਿਖੋ(finished[z], 1, ਰਿਹਾਈ);
+        ਵਾਪਸ;
+    }
+    ap_enable_ipi();
+    ਚਲਾਓ(1);
+    ਰੱਖ z = 0;
+    ਪਰਮਾਣੂਲਿਖੋ(finished[z], 1, ਰਿਹਾਈ);
+}
+ਜਨਤਕ ਕੰਮ smp_probe() -> ਪੂਰਨ੩੨ {
+    ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("K3_AP_START\n");
+    ipi_install();
+    ਜੇ percpu_init(0) == 0 { ਵਾਪਸ 1; }
+    ਜੇ ਸੀਪੀਯੂਪਛਾਣ() != 0 || launch_ap() == 0 {
+        ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("K3_AP_OFFLINE\n");
+        ਵਾਪਸ 1;
+    }
+    ਰੱਖ begin = ਕਰਨਲਸੀਪੀਯੂ::ਘੜੀਚੱਕਰ();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਜੇ tlb_shootdown(4202496) == 0 {
+            ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("K3_IPI_FAIL\n");
+            ਵਾਪਸ 1;
+        }
+        i = i + 1;
+    }
+    ਰੱਖ cycles = (ਕਰਨਲਸੀਪੀਯੂ::ਘੜੀਚੱਕਰ() - begin) / 32;
+    ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("K3_IPI_CYCLES_PER_SHOOTDOWN=");
+    ਕਰਨਲਸੀਪੀਯੂ::ਵੱਡੀਗਿਣਤੀ(cycles);
+    ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("\n");
+    ਜੇ ipi_acks() != 32 || percpu_ipi(1) != 32 ||
+        percpu_ipi(0) != 0 {
+        ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("K3_IPI_FAIL\n");
+        ਵਾਪਸ 1;
+    }
+    ਚਲਾਓ(0);
+    ਰੱਖ z = 0;
+    ਜੇ ਉਡੀਕੋ(2, 1) == 0 ||
+        ਪਰਮਾਣੂਪੜ੍ਹੋ(error[z], ਗ੍ਰਹਿਣ) != 0 {
+        ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("K3_SMP_SYNC_FAIL\n");
+        ਵਾਪਸ 1;
+    }
+    ਜੇ completed[0] < 32 || completed[1] < 32 ||
+        completed[0] + completed[1] != 4096 { ਵਾਪਸ 1; }
+    ਬਦਲ totals0 = 0;
+    ਬਦਲ totals1 = 0;
+    ਬਦਲ job = 0;
+    ਜਦਤੱਕ job < 4096 {
+        ਰੱਖ who = ਪਰਮਾਣੂਪੜ੍ਹੋ(owner[job], ਢਿੱਲਾ);
+        ਜੇ who < 1 || who > 2 { ਵਾਪਸ 1; }
+        ਜੇ who == 1 { totals0 = totals0 + 1; }
+        ਜੇ who == 2 { totals1 = totals1 + 1; }
+        ਰੱਖ job_wide: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(job);
+        ਬਦਲ x: ਕੁਦਰਤੀ੬੪ = job_wide + 1;
+        ਬਦਲ k = 0;
+        ਜਦਤੱਕ k < 16 {
+            ਰੱਖ k_wide: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(k);
+            x = (x * 73 + job_wide + k_wide) % 65521;
+            k = k + 1;
+        }
+        ਰੱਖ expected: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(x);
+        ਜੇ result[job] != expected {
+            ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("K3_SMP_RESULT_FAIL\n");
+            ਵਾਪਸ 1;
+        }
+        job = job + 1;
+    }
+    ਜੇ completed[0] != totals0 || completed[1] != totals1 {
+        ਵਾਪਸ 1;
+    }
+    ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ(
+        "NIRMAL_SMP_OK cpus=2 jobs=4096 rounds=32 duplicates=0 ipi=32\n");
+    ਵਾਪਸ 0;
+}

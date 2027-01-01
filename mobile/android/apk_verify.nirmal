@@ -23,8 +23,9 @@
 // APK 262144 bytes, 16 entries, 128-byte names, 256
 // v_pool strings, inflated entry 16384 bytes. Signing is
 // reported for META-INF (v1) and the APK Signature Scheme
-// v2 block, never verified cryptographically here. No
-// sha256 report line (Python only).
+// v2 block, never verified cryptographically here. The
+// sha256 report line is emitted by apk_verify_driver.nirmal
+// over dictionary/sha256_stream.nirmal.
 //
 // Error bits from verify(), 0 = VERIFY_OK:
 //    1 not a zip / no end-of-central-directory
@@ -69,7 +70,43 @@
 ਜਨਤਕ ਕੰਮ input_clear() { v_state[0] = 0; v_state[1] = 0; v_state[2] = 0; }
 ਜਨਤਕ ਕੰਮ input_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ v_state[0]; }
 ਜਨਤਕ ਕੰਮ entry_count() -> ਪੂਰਨ੩੨ { ਵਾਪਸ v_state[2]; }
-ਜਨਤਕ ਕੰਮ verify_signed() -> ਤਰਕ { ਵਾਪਸ v_state[1] == 1; }
+ਜਨਤਕ ਕੰਮ verify_signed() -> ਤਰਕ { ਵਾਪਸ v_state[1] != 0; }
+// 0 unsigned, 1 v1 (META-INF), 2 v2 signing block present.
+ਜਨਤਕ ਕੰਮ verify_signed_kind() -> ਪੂਰਨ੩੨ { ਵਾਪਸ v_state[1]; }
+// Entry table getters for the verify driver report.
+ਜਨਤਕ ਕੰਮ entry_name_len(e: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ e < 0 || e >= v_state[2] { ਵਾਪਸ -1; }
+    ਵਾਪਸ v_e_nlen[e];
+}
+ਜਨਤਕ ਕੰਮ entry_name_byte(e: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ e < 0 || e >= v_state[2] || i < 0 || i >= v_e_nlen[e] {
+        ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ v_e_name[e * 128 + i];
+}
+ਜਨਤਕ ਕੰਮ entry_kind(e: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ e < 0 || e >= v_state[2] { ਵਾਪਸ -1; }
+    ਵਾਪਸ v_e_kind[e];
+}
+ਜਨਤਕ ਕੰਮ entry_method(e: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ e < 0 || e >= v_state[2] { ਵਾਪਸ -1; }
+    ਵਾਪਸ v_e_method[e];
+}
+ਜਨਤਕ ਕੰਮ entry_data_offset(e: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ e < 0 || e >= v_state[2] { ਵਾਪਸ -1; }
+    ਵਾਪਸ v_e_doff[e];
+}
+ਜਨਤਕ ਕੰਮ entry_usize(e: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ e < 0 || e >= v_state[2] { ਵਾਪਸ -1; }
+    ਵਾਪਸ v_e_usize[e];
+}
+ਜਨਤਕ ਕੰਮ manifest_entry() -> ਪੂਰਨ੩੨ { ਵਾਪਸ v_state[3]; }
+// ELF e_machine of a stored lib entry, -1 if unavailable.
+ਜਨਤਕ ਕੰਮ entry_so_machine(e: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ e < 0 || e >= v_state[2] || v_e_method[e] != 0 ||
+        v_e_usize[e] < 20 { ਵਾਪਸ -1; }
+    ਵਾਪਸ v_rd16(v_e_doff[e] + 18);
+}
 ਜਨਤਕ ਕੰਮ input_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਜੇ b < 0 || b > 255 || v_state[0] >= 262144 { ਵਾਪਸ ਝੂਠ; }
     v_buf[v_state[0]] = b;
@@ -574,7 +611,7 @@
             }
             mi = mi + 1;
         }
-        ਜੇ same == 1 { v_state[1] = 1; }
+        ਜੇ same == 1 { v_state[1] = 2; }
     }
     ਬਦਲ bits = 0;
     // Parse the central directory.
@@ -658,7 +695,7 @@
         }
         ਜੇ name_prefix(e, "META-INF/") {
             v_e_kind[e] = 3;
-            v_state[1] = 1;
+            ਜੇ v_state[1] == 0 { v_state[1] = 1; }
         }
         pos = pos + 46 + nlen + elen + clen;
         e = e + 1;

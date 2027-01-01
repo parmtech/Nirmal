@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Pure-kit gate definition, validated in Nirmal (NIR-TOOL-03).
 //
-// First conversion slice of compiler/selfhost/pure-kit-ci.sh:
-// the gate *definition* (exact 63 library tests, 21 extra
+// Gate definition for the driver ci command:
+// the gate *definition* (exact 69 library tests, 51 extra
 // sample/mobile/kernel tests, 67 differential corpus files,
 // 4 kit tools, forbidden toolchain words, rebuild scripts and
 // the pinned seed manifest shape) lives in
 // pure-kit-gate-manifest.txt and is checked here, fail closed.
-// pure-kit-ci.sh cross-checks the manifest lists against the
-// tree and still owns process orchestration (poisoned PATH,
-// timeouts, environment, output capture) because hosted
-// Nirmal has no directory listing, no exec with captured
-// output / controlled environment / timeout, and at most
-// four exec arguments. No count may drift silently: changing
-// 63/21/67/4 requires changing this file, the manifest and
-// the shell gate together in review.
+// The driver ci command cross-checks the manifest lists
+// against the tree (directory listing), owns process
+// orchestration (captured exec, controlled environment,
+// timeouts) and audits compiler/ for foreign code. No count
+// may drift silently: changing 69/51/67/4 requires changing
+// this file, the manifest and the driver gate together.
 //
 // Exit codes: 0 ok, 2 usage, 3 unreadable/empty input,
 // 4 header/count field, 5 library list, 6 other list,
 // 7 seed manifest, 8 unknown manifest line,
-// 9 forbidden toolchain word in a rebuild script.
+// 9 reserved.
 ਮੋਡੀਊਲ ਸ਼ੁੱਧਦਰਵਾਜ਼ਾ;
 
 ਕੰਮ ਸ਼ੁਰੂਹੈ(line: ਲਿਖਤ, prefix: ਲਿਖਤ) -> ਤਰਕ {
@@ -182,7 +180,7 @@
     ਬਦਲ corpus = 0;
     ਬਦਲ tools = 0;
     ਬਦਲ forbidden = 0;
-    ਬਦਲ scripts = 0;
+    ਬਦਲ commands = 0;
     ਬਦਲ seedpath = 0;
     ਬਦਲ prev_at = -1;
     ਬਦਲ prev_len = 0;
@@ -201,11 +199,11 @@
             headers = headers + 1;
         } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "library_expected=") {
             ਰੱਖ v = ਅੰਕਮੁੱਲ(ਮੁੱਲ(line, "library_expected="));
-            ਜੇ stage != 0 || headers != 1 || v != 63 { ਵਾਪਸ 4; }
+            ਜੇ stage != 0 || headers != 1 || v != 69 { ਵਾਪਸ 4; }
             headers = headers + 1;
         } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "extra_expected=") {
             ਰੱਖ v = ਅੰਕਮੁੱਲ(ਮੁੱਲ(line, "extra_expected="));
-            ਜੇ stage != 0 || headers != 2 || v != 21 { ਵਾਪਸ 4; }
+            ਜੇ stage != 0 || headers != 2 || v != 51 { ਵਾਪਸ 4; }
             headers = headers + 1;
         } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "corpus_expected=") {
             ਰੱਖ v = ਅੰਕਮੁੱਲ(ਮੁੱਲ(line, "corpus_expected="));
@@ -287,17 +285,16 @@
             ਜੇ forbidden == 7 && name != "ld" { ਵਾਪਸ 6; }
             ਜੇ forbidden > 7 { ਵਾਪਸ 6; }
             forbidden = forbidden + 1;
-        } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "rebuild_script=") {
+        } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "driver_command=") {
             ਜੇ stage > 6 { ਵਾਪਸ 6; }
             stage = 6;
-            ਰੱਖ path = ਮੁੱਲ(line, "rebuild_script=");
-            ਰੱਖ base = "compiler/selfhost/";
-            ਜੇ scripts == 0 && path != "compiler/selfhost/rebuild-native-driver.sh" { ਵਾਪਸ 6; }
-            ਜੇ scripts == 1 && path != "compiler/selfhost/rebuild-native-emitter.sh" { ਵਾਪਸ 6; }
-            ਜੇ scripts == 2 && path != "compiler/selfhost/rebuild-native-tools.sh" { ਵਾਪਸ 6; }
-            ਜੇ scripts == 3 && path != "compiler/selfhost/native-tool-ir.sh" { ਵਾਪਸ 6; }
-            ਜੇ scripts > 3 || !ਸ਼ੁਰੂਹੈ(path, base) { ਵਾਪਸ 6; }
-            scripts = scripts + 1;
+            ਰੱਖ name = ਮੁੱਲ(line, "driver_command=");
+            ਜੇ commands == 0 && name != "ci" { ਵਾਪਸ 6; }
+            ਜੇ commands == 1 && name != "library-test" { ਵਾਪਸ 6; }
+            ਜੇ commands == 2 && name != "trap-test" { ਵਾਪਸ 6; }
+            ਜੇ commands == 3 && name != "rebuild-test" { ਵਾਪਸ 6; }
+            ਜੇ commands > 3 { ਵਾਪਸ 6; }
+            commands = commands + 1;
         } ਨਹੀਂਤਾਂ ਜੇ ਸ਼ੁਰੂਹੈ(line, "seed_manifest=") {
             ਜੇ stage > 7 { ਵਾਪਸ 6; }
             stage = 7;
@@ -311,28 +308,14 @@
         }
     }
     ਜੇ headers != 5 { ਵਾਪਸ 4; }
-    ਜੇ library != 63 { ਵਾਪਸ 5; }
-    ਜੇ extra != 21 || corpus != 67 { ਵਾਪਸ 6; }
+    ਜੇ library != 69 { ਵਾਪਸ 5; }
+    ਜੇ extra != 51 || corpus != 67 { ਵਾਪਸ 6; }
     ਜੇ tools != 4 || forbidden != 8 { ਵਾਪਸ 6; }
-    ਜੇ scripts != 4 || seedpath != 1 { ਵਾਪਸ 6; }
+    ਜੇ commands != 4 || seedpath != 1 { ਵਾਪਸ 6; }
     ਵਾਪਸ ਬੀਜਜਾਂਚ(seed);
 }
 
-// A rebuild script must not even name a non-Nirmal toolchain.
-ਜਨਤਕ ਕੰਮ ਸਕ੍ਰਿਪਟਜਾਂਚ(script: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
-    ਜੇ ਲੰਬਾਈ(script) == 0 { ਵਾਪਸ 3; }
-    ਜੇ ਸ਼ਬਦਹੈ(script, "clang") { ਵਾਪਸ 9; }
-    ਜੇ ਸ਼ਬਦਹੈ(script, "cc") { ਵਾਪਸ 9; }
-    ਜੇ ਸ਼ਬਦਹੈ(script, "gcc") { ਵਾਪਸ 9; }
-    ਜੇ ਸ਼ਬਦਹੈ(script, "cargo") { ਵਾਪਸ 9; }
-    ਜੇ ਸ਼ਬਦਹੈ(script, "rustc") { ਵਾਪਸ 9; }
-    ਜੇ ਸ਼ਬਦਹੈ(script, "python") { ਵਾਪਸ 9; }
-    ਜੇ ਸ਼ਬਦਹੈ(script, "python3") { ਵਾਪਸ 9; }
-    ਜੇ ਸ਼ਬਦਹੈ(script, "ld") { ਵਾਪਸ 9; }
-    ਵਾਪਸ 0;
-}
-
-// Run from the repository root, like pure-kit-ci.sh.
+// Run from the repository root, like the driver ci command.
 ਜਨਤਕ ਕੰਮ ਚਲਾਓ() -> ਪੂਰਨ੩੨ {
     ਜੇ ਦਲੀਲਗਿਣਤੀ() != 1 {
         ਲਿਖੋ("usage: pure-kit-gate (run from repository root)\n");
@@ -345,14 +328,6 @@
         ਲਿਖੋ("FAIL pure-kit gate manifest (see pure_kit_gate.nirmal codes)\n");
         ਵਾਪਸ result;
     }
-    result = ਸਕ੍ਰਿਪਟਜਾਂਚ(ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/rebuild-native-driver.sh"));
-    ਜੇ result != 0 { ਵਾਪਸ result; }
-    result = ਸਕ੍ਰਿਪਟਜਾਂਚ(ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/rebuild-native-emitter.sh"));
-    ਜੇ result != 0 { ਵਾਪਸ result; }
-    result = ਸਕ੍ਰਿਪਟਜਾਂਚ(ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/rebuild-native-tools.sh"));
-    ਜੇ result != 0 { ਵਾਪਸ result; }
-    result = ਸਕ੍ਰਿਪਟਜਾਂਚ(ਫਾਈਲਪੜ੍ਹੋ("compiler/selfhost/native-tool-ir.sh"));
-    ਜੇ result != 0 { ਵਾਪਸ result; }
-    ਲਿਖੋ("PASS pure-kit gate manifest: library 63/63, extra 21, corpus 67, tools 4, seed pinned, rebuild scripts clean\n");
+    ਲਿਖੋ("PASS pure-kit gate manifest: library 69/69, extra 51, corpus 67, tools 4, seed pinned, driver commands exact\n");
     ਵਾਪਸ 0;
 }

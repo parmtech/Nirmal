@@ -1,0 +1,278 @@
+// SPDX-License-Identifier: Apache-2.0
+// Canonical JSON serialization of a json_dom value
+// (100% slice C4): compact sorted-key form matching
+// Python json.dumps(ensure_ascii=False, sort_keys=
+// True, separators=(",",":")) and pretty indent-2
+// sorted form matching npud.emit_json. Numbers keep
+// their raw source slice (Python float normalization
+// of exotic literals is a documented divergence).
+// Output pool 262144 bytes; read with byte_at.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਜੇਸਨਸੰਖੇਪ;
+ਵਰਤ ਜੇਸਨਡੋਮ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jc_out: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jc_state: [ਪੂਰਨ੩੨; 4];
+// state: 0 out len 1 pretty flag
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ jc_kids: [ਪੂਰਨ੩੨; 4096];
+
+ਕੰਮ put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ jc_state[0] >= 262144 { ਵਾਪਸ ਝੂਠ; }
+    jc_out[jc_state[0]] = b;
+    jc_state[0] = jc_state[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ put_text(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਬਦਲ ok = put(ਬਾਈਟ(s, i));
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ put_pool_string(start: ਪੂਰਨ੩੨, len: ਪੂਰਨ੩੨)
+        -> ਤਰਕ {
+    ਬਦਲ ok = put(34);
+    ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਰੱਖ b = ਜੇਸਨਡੋਮ::pool_byte(start + i);
+        ਜੇ b == 34 || b == 92 {
+            ok = put(92);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            ok = put(b);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        }
+        ਜੇ b == 8 { ok = put_text("\\b"); }
+        ਜੇ b == 9 { ok = put_text("\\t"); }
+        ਜੇ b == 10 { ok = put_text("\\n"); }
+        ਜੇ b == 12 { ok = put_text("\\f"); }
+        ਜੇ b == 13 { ok = put_text("\\r"); }
+        ਜੇ b < 32 && b != 8 && b != 9 && b != 10 &&
+            b != 12 && b != 13 {
+            ok = put_text("\\u00");
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ hex = "0123456789abcdef";
+            ok = put(ਬਾਈਟ(hex, b / 16));
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            ok = put(ਬਾਈਟ(hex, b % 16));
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        }
+        ਜੇ b >= 32 && b != 34 && b != 92 {
+            ok = put(b);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ put(34);
+}
+ਕੰਮ key_cmp(a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ n = ਜੇਸਨਡੋਮ::key_len(a);
+    ਜੇ ਜੇਸਨਡੋਮ::key_len(b) < n {
+        n = ਜੇਸਨਡੋਮ::key_len(b);
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ x = ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::key_start(a) + i);
+        ਰੱਖ y = ਜੇਸਨਡੋਮ::pool_byte(
+            ਜੇਸਨਡੋਮ::key_start(b) + i);
+        ਜੇ x < y { ਵਾਪਸ -1; }
+        ਜੇ x > y { ਵਾਪਸ 1; }
+        i = i + 1;
+    }
+    ਜੇ ਜੇਸਨਡੋਮ::key_len(a) < ਜੇਸਨਡੋਮ::key_len(b) {
+        ਵਾਪਸ -1;
+    }
+    ਜੇ ਜੇਸਨਡੋਮ::key_len(a) > ਜੇਸਨਡੋਮ::key_len(b) {
+        ਵਾਪਸ 1;
+    }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ spaces(n: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ ok = put(32);
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ sorted_kid(node: ਪੂਰਨ੩੨, idx: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ c = ਜੇਸਨਡੋਮ::child(node);
+    ਬਦਲ n = 0;
+    ਜਦਤੱਕ c >= 0 {
+        ਜੇ n >= 4096 { ਵਾਪਸ -1; }
+        jc_kids[n] = c;
+        n = n + 1;
+        c = ਜੇਸਨਡੋਮ::next(c);
+    }
+    ਜੇ idx < 0 || idx >= n { ਵਾਪਸ -1; }
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < n {
+        ਬਦਲ j = i;
+        ਜਦਤੱਕ j > 0 &&
+            key_cmp(jc_kids[j - 1], jc_kids[j]) > 0 {
+            ਰੱਖ tmp = jc_kids[j - 1];
+            jc_kids[j - 1] = jc_kids[j];
+            jc_kids[j] = tmp;
+            j = j - 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ jc_kids[idx];
+}
+ਕੰਮ write_value(source: ਲਿਖਤ, node: ਪੂਰਨ੩੨,
+        indent: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ kind = ਜੇਸਨਡੋਮ::node_type(node);
+    ਜੇ kind == 0 { ਵਾਪਸ put_text("null"); }
+    ਜੇ kind == 1 { ਵਾਪਸ put_text("false"); }
+    ਜੇ kind == 2 { ਵਾਪਸ put_text("true"); }
+    ਜੇ kind == 3 {
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ਜੇਸਨਡੋਮ::str_len(node) {
+            ਬਦਲ ok = put(ਬਾਈਟ(source,
+                ਜੇਸਨਡੋਮ::str_start(node) + i));
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            i = i + 1;
+        }
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ kind == 4 {
+        ਵਾਪਸ put_pool_string(ਜੇਸਨਡੋਮ::str_start(node),
+            ਜੇਸਨਡੋਮ::str_len(node));
+    }
+    ਜੇ kind == 5 {
+        ਰੱਖ count = ਜੇਸਨਡੋਮ::child_count(node);
+        ਜੇ count == 0 { ਵਾਪਸ put_text("[]"); }
+        ਬਦਲ ok = put(91);
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ c = ਜੇਸਨਡੋਮ::child(node);
+        ਬਦਲ first = 1;
+        ਜਦਤੱਕ c >= 0 {
+            ਜੇ first == 0 {
+                ok = put(44);
+                ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            }
+            ਜੇ jc_state[1] == 1 {
+                ok = put(10);
+                ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+                ok = spaces(indent + 2);
+                ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            }
+            ok = write_value(source, c, indent + 2);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            first = 0;
+            c = ਜੇਸਨਡੋਮ::next(c);
+        }
+        ਜੇ jc_state[1] == 1 {
+            ok = put(10);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            ok = spaces(indent);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        }
+        ਵਾਪਸ put(93);
+    }
+    ਜੇ kind == 6 {
+        ਰੱਖ count = ਜੇਸਨਡੋਮ::child_count(node);
+        ਜੇ count == 0 { ਵਾਪਸ put_text("{}"); }
+        ਜੇ count > 4096 { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ c = ਜੇਸਨਡੋਮ::child(node);
+        ਬਦਲ n = 0;
+        ਜਦਤੱਕ c >= 0 {
+            jc_kids[n] = c;
+            n = n + 1;
+            c = ਜੇਸਨਡੋਮ::next(c);
+        }
+        // Insertion sort by key bytes. NOTE: nested
+        // objects reuse jc_kids, so copy sorted kids to
+        // a stack-local snapshot via recursion guard:
+        // serialize from a private copy in jc_state
+        // scratch is unsafe; instead sort then write
+        // keys first pass is also unsafe. Caller depth
+        // is bounded and kids are re-collected after
+        // each nested write below.
+        ਬਦਲ i = 1;
+        ਜਦਤੱਕ i < n {
+            ਬਦਲ j = i;
+            ਜਦਤੱਕ j > 0 &&
+                key_cmp(jc_kids[j - 1], jc_kids[j]) > 0 {
+                ਰੱਖ tmp = jc_kids[j - 1];
+                jc_kids[j - 1] = jc_kids[j];
+                jc_kids[j] = tmp;
+                j = j - 1;
+            }
+            i = i + 1;
+        }
+        ਬਦਲ ok = put(123);
+        ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        ਬਦਲ idx = 0;
+        ਜਦਤੱਕ idx < n {
+            // Re-collect + re-sort kids: nested writes
+            // may have overwritten jc_kids.
+            ਰੱਖ kid = sorted_kid(node, idx);
+            ਜੇ kid < 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ idx > 0 {
+                ok = put(44);
+                ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            }
+            ਜੇ jc_state[1] == 1 {
+                ok = put(10);
+                ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+                ok = spaces(indent + 2);
+                ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            }
+            ok = put_pool_string(
+                ਜੇਸਨਡੋਮ::key_start(kid),
+                ਜੇਸਨਡੋਮ::key_len(kid));
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            ok = put(58);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ jc_state[1] == 1 {
+                ok = put(32);
+                ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            }
+            ok = write_value(source, kid, indent + 2);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            idx = idx + 1;
+        }
+        ਜੇ jc_state[1] == 1 {
+            ok = put(10);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+            ok = spaces(indent);
+            ਜੇ !ok { ਵਾਪਸ ਝੂਠ; }
+        }
+        ਵਾਪਸ put(125);
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+ਜਨਤਕ ਕੰਮ compact(source: ਲਿਖਤ, node: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੩੨ {
+    jc_state[0] = 0;
+    jc_state[1] = 0;
+    ਬਦਲ ok = write_value(source, node, 0);
+    ਜੇ !ok { ਵਾਪਸ -1; }
+    ਵਾਪਸ jc_state[0];
+}
+ਜਨਤਕ ਕੰਮ pretty(source: ਲਿਖਤ, node: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੩੨ {
+    jc_state[0] = 0;
+    jc_state[1] = 1;
+    ਬਦਲ ok = write_value(source, node, 0);
+    ਜੇ !ok { ਵਾਪਸ -1; }
+    ਵਾਪਸ jc_state[0];
+}
+ਜਨਤਕ ਕੰਮ pretty_indent(source: ਲਿਖਤ,
+        node: ਪੂਰਨ੩੨, indent: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    jc_state[0] = 0;
+    jc_state[1] = 1;
+    ਬਦਲ ok = write_value(source, node, indent);
+    ਜੇ !ok { ਵਾਪਸ -1; }
+    ਵਾਪਸ jc_state[0];
+}
+ਜਨਤਕ ਕੰਮ byte_at(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 0 || i >= jc_state[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ jc_out[i];
+}
+ਜਨਤਕ ਕੰਮ out_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ jc_state[0]; }

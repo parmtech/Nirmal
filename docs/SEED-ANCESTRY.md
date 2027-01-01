@@ -70,7 +70,7 @@ be deleted rather than merely bypassed.
 
 ## Proof that the kit rebuilds without C/Rust
 
-`compiler/selfhost/verify-pure-rebuild.sh SEED_KIT OUTPUT_DIR`
+`nirmal-self ci SEED_KIT OUTPUT_DIR`
 (fail-closed): poisons clang/clang-19/cc/gcc/cargo/rustc/ld on
 `PATH` (shims record the attempt and exit 99), rebuilds gen1 from
 the seed and gen2 from gen1 under an otherwise empty environment,
@@ -87,7 +87,7 @@ NIR-BOOT-03 progress entry that accompanies this document.
 1. **Freeze and hash the seed.** Publish the seed kit with SHA-256
    per executable and the exact source SHA + toolchain versions that
    produced it. From then on, normal builds use
-   `rebuild-native-driver.sh` from that seed; `bootstrap.sh` /
+   the driver `rebuild`/`ci` commands from that seed; `bootstrap.sh` /
    `build-self-driver.sh` become documented bootstrap-from-scratch
    only, not the default path.
 2. **Diverse double-compiling (trust reduction).** Independently

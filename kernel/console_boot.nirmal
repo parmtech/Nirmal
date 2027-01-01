@@ -1,0 +1,474 @@
+// SPDX-License-Identifier: Apache-2.0
+// console.c replacement for the native boot image: K5
+// serial console, ACPI discovery through the acpi twin
+// copy buffer + mmio twin capability, line editing,
+// file requests through files_boot, child launch_count and
+// shell syscall dispatch behind driver_system decisions.
+// Guest spaces stay guest_boot, disk stays volume_boot,
+// embedded ELF addresses are the --write-embed-apps
+// shim boundary. console_probe_ram/disk replace the
+// DISK compile-time variants. C stays non-native;
+// deleted 0. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ;
+ਵਰਤ ਕਰਨਲਪ੍ਰਬੰਧ;
+ਵਰਤ ਫਰਮਵੇਅਰਟੇਬਲ;
+ਵਰਤ ਡਿਵਾਈਸਖਿੜਕੀ;
+ਵਰਤ ਭੌਤਿਕਯਾਦ;
+ਵਰਤ ਕਰਨਲਸੀਪੀਯੂ;
+ਵਰਤ ਕਰਨਲਸ਼ੁਰੂ;
+
+ਬਾਹਰੀ ਕੰਮ guest_start();
+ਬਾਹਰੀ ਕੰਮ guest_prepare(p: ਕੁਦਰਤੀ੬੪, pid: ਪੂਰਨ੩੨,
+                         start: ਕੁਦਰਤੀ੬੪, end: ਕੁਦਰਤੀ੬੪);
+ਬਾਹਰੀ ਕੰਮ guest_destroy(p: ਕੁਦਰਤੀ੬੪);
+ਬਾਹਰੀ ਕੰਮ guest_activate(p: ਕੁਦਰਤੀ੬੪);
+ਬਾਹਰੀ ਕੰਮ guest_leave();
+ਬਾਹਰੀ ਕੰਮ guest_trap(p: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ guest_print(p: ਕੁਦਰਤੀ੬੪, address: ਕੁਦਰਤੀ੬੪,
+                       length: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ guest_buffer(p: ਕੁਦਰਤੀ੬੪, address: ਕੁਦਰਤੀ੬੪,
+                        length: ਕੁਦਰਤੀ੬੪,
+                        writable: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ guest_failure(line: ਪੂਰਨ੩੨);
+ਬਾਹਰੀ ਕੰਮ files_apply_stage(pid: ਪੂਰਨ੩੨,
+                             stage: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ volume_mount() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ volume_commit() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ volume_error_value() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ volume_command_value() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ volume_sector_value() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ volume_status_value() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ embed_shell_start() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ embed_shell_end() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ embed_calc_start() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ embed_calc_end() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ embed_greet_start() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ embed_greet_end() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ frames_count(zero: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ line_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ change_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ launch_count: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ last_cr: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ acpi_cpus: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ line_bytes: [ਪੂਰਨ੩੨; 255];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ request_bytes: [ਪੂਰਨ੩੨; 196];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ result_bytes: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ table_ptrs: [ਕੁਦਰਤੀ੬੪; 64];
+
+ਕੰਮ ਡਿਸਕਮੋਡ() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੩੨(
+        ਕਰਨਲਸੀਪੀਯੂ::ਭੰਡਾਰ(2) + 20000);
+}
+ਕੰਮ ਜਾਂਚੋ(ok: ਤਰਕ, line: ਪੂਰਨ੩੨) {
+    ਜੇ !ok { guest_failure(line); }
+}
+ਕੰਮ ਸ਼ੈੱਲ() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ ਕਰਨਲਸੀਪੀਯੂ::ਭੰਡਾਰ(0); }
+ਕੰਮ ਬੱਚਾ() -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ ਕਰਨਲਸੀਪੀਯੂ::ਭੰਡਾਰ(0) + 20480;
+}
+ਕੰਮ ਖੇਤਰ(p: ਕੁਦਰਤੀ੬੪, field: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ offset: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(
+        ਕਰਨਲਸ਼ੁਰੂ::ਪ੍ਰਕਿਰਿਆਖੇਤਰ(field));
+    ਵਾਪਸ ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੩੨(p + offset);
+}
+ਕੰਮ ਫਰੇਮ(p: ਕੁਦਰਤੀ੬੪, field: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ offset: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(
+        ਕਰਨਲਸ਼ੁਰੂ::ਫਰੇਮਖੇਤਰ(field));
+    ਵਾਪਸ ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੬੪(p + 16384 + offset);
+}
+ਕੰਮ ਫਰੇਮਰੱਖੋ(p: ਕੁਦਰਤੀ੬੪, field: ਪੂਰਨ੩੨, value: ਕੁਦਰਤੀ੬੪) {
+    ਰੱਖ offset: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(
+        ਕਰਨਲਸ਼ੁਰੂ::ਫਰੇਮਖੇਤਰ(field));
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(p + 16384 + offset, value);
+}
+// ACPI: copy each table page through slot 400 with the
+// mmio twin capability into storage slot 2 + the acpi
+// twin buffer, exactly as console.c acpi_table does.
+ਕੰਮ ਏਸੀਪੀਆਈਬਫਰ() -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ ਕਰਨਲਸੀਪੀਯੂ::ਭੰਡਾਰ(2);
+}
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ table_length: [ਪੂਰਨ੩੨; 1];
+ਕੰਮ ਏਸੀਪੀਆਈਮੇਜ਼(phys: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ phys == 0 || phys > 4294967295 { ਵਾਪਸ 0; }
+    ਬਦਲ page = 0;
+    ਜਦਤੱਕ page < 2 {
+        ਰੱਖ page_wide: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(page);
+        ਰੱਖ mask4095: ਕੁਦਰਤੀ੬੪ = 4095;
+        ਰੱਖ at = (phys & ~mask4095) +
+            page_wide * 4096;
+        ਰੱਖ flags: ਕੁਦਰਤੀ੬੪ = 1;
+        ਰੱਖ pte = ਡਿਵਾਈਸਖਿੜਕੀ::ਪੀਟੀਈ(400, at, flags);
+        ਜੇ pte == 0 { ਵਾਪਸ 0; }
+        ਜੇ ਕਰਨਲਸੀਪੀਯੂ::ਖਿੜਕੀਪੀਟੀਈ(400) != 0 { ਵਾਪਸ 0; }
+        ਕਰਨਲਸੀਪੀਯੂ::ਪੰਨਾਬਦਲੋ(400, pte);
+        ਰੱਖ src = ਕਰਨਲਸ਼ੁਰੂ::ਖਿੜਕੀਪਤਾ(400);
+        ਬਦਲ off = 0;
+        ਜੇ page == 0 {
+            ਰੱਖ within: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(phys & 4095);
+            off = within;
+        }
+        ਬਦਲ want = 4096 - off;
+        ਬਦਲ room = 4096;
+        ਜੇ page == 1 {
+            ਰੱਖ within: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(phys & 4095);
+            room = within;
+            want = 4096;
+        }
+        ਜੇ want > room { want = room; }
+        ਬਦਲ dst_at = 0;
+        ਜੇ page == 1 {
+            ਰੱਖ within: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(phys & 4095);
+            dst_at = 4096 - within;
+        }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < want {
+            ਰੱਖ src_at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(off + i);
+            ਰੱਖ dst_offset: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(dst_at + i);
+            ਰੱਖ byte: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+                ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(src + src_at));
+            ਰੱਖ byte8: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(byte);
+            ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੮(
+                ਏਸੀਪੀਆਈਬਫਰ() + dst_offset, byte8);
+            ਰੱਖ stored = ਫਰਮਵੇਅਰਟੇਬਲ::ਬਾਈਟਰੱਖੋ(dst_at + i, byte);
+            ਜੇ !stored { ਵਾਪਸ 0; }
+            i = i + 1;
+        }
+        ਕਰਨਲਸੀਪੀਯੂ::ਪੰਨਾਬਦਲੋ(400, 0);
+        ਜੇ page == 0 {
+            ਰੱਖ length = ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੩੨(
+                ਏਸੀਪੀਆਈਬਫਰ() + 4);
+            ਜੇ length < 36 || length > 4096 { ਵਾਪਸ 0; }
+            table_length[0] = length;
+            ਰੱਖ length_wide: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(length);
+            ਜੇ (phys & 4095) + length_wide <= 4096 {
+                ਵਾਪਸ 1;
+            }
+        }
+        page = page + 1;
+    }
+    ਵਾਪਸ 1;
+}
+ਕੰਮ ਏਸੀਪੀਆਈਲੱਭੋ() {
+    // RSDP scan 0xe0000..0x100000 step 16 through the
+    // acpi twin validator on a 36-byte copy.
+    ਬਦਲ at: ਕੁਦਰਤੀ੬੪ = 917504;
+    ਬਦਲ found: ਕੁਦਰਤੀ੬੪ = 0;
+    ਜਦਤੱਕ at + 36 <= 1048576 && found == 0 {
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < 36 {
+            ਰੱਖ offset: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+            ਰੱਖ byte: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+                ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(at + offset));
+            ਰੱਖ stored = ਫਰਮਵੇਅਰਟੇਬਲ::ਬਾਈਟਰੱਖੋ(i, byte);
+            ਜੇ !stored { ਵਾਪਸ; }
+            i = i + 1;
+        }
+        ਜੇ ਫਰਮਵੇਅਰਟੇਬਲ::ਆਰਐਸਡੀਪੀਠੀਕ(0) { found = at; }
+        at = at + 16;
+    }
+    ਜੇ found == 0 { ਵਾਪਸ; }
+    ਬਦਲ rsdt_phys: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੩੨(found + 16) & 2147483647);
+    ਰੱਖ rsdt_high: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(found + 19));
+    ਜੇ rsdt_high >= 128 {
+        ਰੱਖ high_bit: ਕੁਦਰਤੀ੬੪ = 2147483648;
+        rsdt_phys = rsdt_phys + high_bit;
+    }
+    ਜੇ ਏਸੀਪੀਆਈਮੇਜ਼(rsdt_phys) == 0 { ਵਾਪਸ; }
+    ਜੇ !ਫਰਮਵੇਅਰਟੇਬਲ::ਸਾਰਣੀਠੀਕ(0, 82, 83, 68, 84) {
+        ਵਾਪਸ;
+    }
+    ਬਦਲ entries = (table_length[0] - 36) / 4;
+    ਜੇ entries > 64 { entries = 64; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < entries {
+        ਰੱਖ at_offset: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(36 + i * 4);
+        ਬਦਲ value: ਕੁਦਰਤੀ੬੪ = 0;
+        ਬਦਲ k = 0;
+        ਜਦਤੱਕ k < 4 {
+            ਰੱਖ k_wide: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(k);
+            ਰੱਖ byte: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(
+                ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(
+                    ਏਸੀਪੀਆਈਬਫਰ() + at_offset + k_wide));
+            ਰੱਖ shift: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(k * 8);
+            value = value | (byte << shift);
+            k = k + 1;
+        }
+        table_ptrs[i] = value;
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < entries {
+        ਰੱਖ table_phys = table_ptrs[i];
+        ਜੇ ਏਸੀਪੀਆਈਮੇਜ਼(table_phys) != 0 {
+            ਰੱਖ count = ਫਰਮਵੇਅਰਟੇਬਲ::ਮੈਡਟਸੀਪੀਯੂ(0);
+            ਜੇ count > 0 {
+                acpi_cpus[0] = count;
+                ਵਾਪਸ;
+            }
+        }
+        i = i + 1;
+    }
+}
+// console.c get_line: drain malformed/oversized line_count.
+ਕੰਮ ਲਾਈਨਲਓ(caller: ਕੁਦਰਤੀ੬੪, address: ਕੁਦਰਤੀ੬੪,
+            length: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ length != 255 { ਵਾਪਸ -14; }
+    ਜੇ guest_buffer(caller, address, length, 1) == 0 {
+        ਵਾਪਸ -14;
+    }
+    ਬਦਲ n = 0;
+    ਬਦਲ bad = 0;
+    ਬਦਲ done = 0;
+    ਜਦਤੱਕ done == 0 {
+        ਬਦਲ state = ਕਰਨਲਸੀਪੀਯੂ::ਪੋਰਟਪੜ੍ਹੋ(1021);
+        ਜਦਤੱਕ (state & 1) == 0 {
+            state = ਕਰਨਲਸੀਪੀਯੂ::ਪੋਰਟਪੜ੍ਹੋ(1021);
+        }
+        ਰੱਖ c = ਕਰਨਲਸੀਪੀਯੂ::ਪੋਰਟਪੜ੍ਹੋ(1016);
+        ਜੇ ਕਰਨਲਪ੍ਰਬੰਧ::ਲਾਈਨਖ਼ਰਾਬ(state) { bad = 1; }
+        ਜੇ last_cr[0] != 0 && c == 10 {
+            last_cr[0] = 0;
+        } ਨਹੀਂਤਾਂ {
+            last_cr[0] = 0;
+            ਜੇ c == 13 { last_cr[0] = 1; }
+            ਰੱਖ class = ਕਰਨਲਪ੍ਰਬੰਧ::ਲਾਈਨਵਰਗ(c);
+            ਜੇ class == 0 {
+                done = 1;
+            } ਨਹੀਂਤਾਂ ਜੇ bad == 0 {
+                ਜੇ class == 1 {
+                    ਜੇ n > 0 {
+                        n = n - 1;
+                        ਜਦਤੱਕ n > 0 &&
+                            (line_bytes[n] & 192) == 128 {
+                            n = n - 1;
+                        }
+                        ਜੇ caller == ਸ਼ੈੱਲ() {
+                            ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("\r");
+                            ਕਰਨਲਸੀਪੀਯੂ::ਸੀਰੀਅਲਬਾਈਟ(27);
+                            ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("[Kਨਿਰਮਲ> ");
+                        } ਨਹੀਂਤਾਂ {
+                            ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("\r");
+                            ਕਰਨਲਸੀਪੀਯੂ::ਸੀਰੀਅਲਬਾਈਟ(27);
+                            ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("[K");
+                        }
+                        ਬਦਲ i = 0;
+                        ਜਦਤੱਕ i < n {
+                            ਕਰਨਲਸੀਪੀਯੂ::ਸੀਰੀਅਲਬਾਈਟ(
+                                line_bytes[i]);
+                            i = i + 1;
+                        }
+                    }
+                } ਨਹੀਂਤਾਂ ਜੇ class == 2 || n == 255 {
+                    bad = 1;
+                } ਨਹੀਂਤਾਂ {
+                    line_bytes[n] = c;
+                    n = n + 1;
+                    ਕਰਨਲਸੀਪੀਯੂ::ਸੀਰੀਅਲਬਾਈਟ(c);
+                }
+            }
+        }
+    }
+    ਕਰਨਲਸੀਪੀਯੂ::ਸੀਰੀਅਲਬਾਈਟ(10);
+    line_count[0] = line_count[0] + 1;
+    ਜੇ bad != 0 { ਵਾਪਸ -22; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਰੱਖ byte: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(line_bytes[i]);
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੮(address + at, byte);
+        i = i + 1;
+    }
+    ਵਾਪਸ n;
+}
+ਕੰਮ ਫਾਈਲਬੇਨਤੀ(address: ਕੁਦਰਤੀ੬੪, length: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ length != 196 { ਵਾਪਸ -14; }
+    ਜੇ guest_buffer(ਸ਼ੈੱਲ(), address, length, 1) == 0 {
+        ਵਾਪਸ -14;
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 196 {
+        ਰੱਖ at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਰੱਖ byte: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+            ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(address + at));
+        request_bytes[i] = byte;
+        i = i + 1;
+    }
+    // Request/result staging in storage slot 2 tail so
+    // files_apply sees stable kernel buffers.
+    ਰੱਖ stage = ਕਰਨਲਸੀਪੀਯੂ::ਭੰਡਾਰ(2) + 16384;
+    i = 0;
+    ਜਦਤੱਕ i < 196 {
+        ਰੱਖ at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਰੱਖ byte: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(request_bytes[i]);
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੮(stage + at, byte);
+        i = i + 1;
+    }
+    ਰੱਖ rc = files_apply_stage(ਖੇਤਰ(ਸ਼ੈੱਲ(), 5), stage);
+    ਜੇ rc < 0 { ਵਾਪਸ rc; }
+    ਜਾਂਚੋ(rc <= 128, 501);
+    ਜੇ request_bytes[0] == 4 || request_bytes[0] == 1 {
+        i = 0;
+        ਜਦਤੱਕ i < rc {
+            ਰੱਖ at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+            ਰੱਖ byte = ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(
+                stage + 196 + at);
+            ਰੱਖ byte8: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(byte);
+            ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੮(address + 68 + at, byte8);
+            i = i + 1;
+        }
+    } ਨਹੀਂਤਾਂ {
+        ਜੇ ਡਿਸਕਮੋਡ() != 0 && volume_commit() == 0 {
+            ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("VOLUME_FAIL line=");
+            ਕਰਨਲਸੀਪੀਯੂ::ਗਿਣਤੀ(volume_error_value());
+            ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ(" operation=");
+            ਕਰਨਲਸੀਪੀਯੂ::ਗਿਣਤੀ(volume_command_value());
+            ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ(" sector=");
+            ਕਰਨਲਸੀਪੀਯੂ::ਗਿਣਤੀ(volume_sector_value());
+            ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ(" status=");
+            ਕਰਨਲਸੀਪੀਯੂ::ਗਿਣਤੀ(volume_status_value());
+            ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("\n");
+            ਜਾਂਚੋ(ਝੂਠ, 502);
+        }
+        change_count[0] = change_count[0] + 1;
+    }
+    ਵਾਪਸ rc;
+}
+ਕੰਮ ਸ਼ੁਰੂਕਰੋ(greeting: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    guest_leave();
+    ਰੱਖ before = frames_count(0);
+    ਜੇ greeting != 0 {
+        guest_prepare(ਬੱਚਾ(), 2, embed_greet_start(),
+                      embed_greet_end());
+    } ਨਹੀਂਤਾਂ {
+        guest_prepare(ਬੱਚਾ(), 2, embed_calc_start(),
+                      embed_calc_end());
+    }
+    ਜਾਂਚੋ(frames_count(0) == before - 9, 511);
+    guest_activate(ਬੱਚਾ());
+    ਬਦਲ done = 0;
+    ਜਦਤੱਕ done == 0 {
+        guest_trap(ਬੱਚਾ());
+        ਜਾਂਚੋ(ਫਰੇਮ(ਬੱਚਾ(), 6) == 128 &&
+              ਫਰੇਮ(ਬੱਚਾ(), 7) == 0, 512);
+        ਜੇ ਫਰੇਮ(ਬੱਚਾ(), 5) == 3 {
+            done = 1;
+        } ਨਹੀਂਤਾਂ {
+            ਬਦਲ rc = -38;
+            ਜੇ greeting != 0 && ਫਰੇਮ(ਬੱਚਾ(), 5) == 1 {
+                rc = guest_print(ਬੱਚਾ(), ਫਰੇਮ(ਬੱਚਾ(), 0),
+                                 ਫਰੇਮ(ਬੱਚਾ(), 1));
+            }
+            ਜੇ greeting != 0 && ਫਰੇਮ(ਬੱਚਾ(), 5) == 4 {
+                rc = ਲਾਈਨਲਓ(ਬੱਚਾ(), ਫਰੇਮ(ਬੱਚਾ(), 0),
+                             ਫਰੇਮ(ਬੱਚਾ(), 1));
+            }
+            ਬਦਲ wide: ਕੁਦਰਤੀ੬੪ = 0;
+            ਜੇ rc < 0 {
+                ਰੱਖ neg: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(-rc);
+                wide = ~neg + 1; // wrapping sign extension
+            } ਨਹੀਂਤਾਂ {
+                wide = ਜਾਂਚਬਦਲੀ(rc);
+            }
+            ਫਰੇਮਰੱਖੋ(ਬੱਚਾ(), 5, wide);
+        }
+    }
+    ਜਾਂਚੋ(ਫਰੇਮ(ਬੱਚਾ(), 0) <= 2147483647, 513);
+    ਰੱਖ result: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(ਫਰੇਮ(ਬੱਚਾ(), 0));
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੩੨(ਬੱਚਾ() + 17096, 1);
+    guest_leave();
+    guest_destroy(ਬੱਚਾ());
+    ਜਾਂਚੋ(frames_count(0) == before, 514);
+    launch_count[0] = launch_count[0] + 1;
+    guest_activate(ਸ਼ੈੱਲ());
+    ਵਾਪਸ result;
+}
+ਕੰਮ ਵੰਡੋ() {
+    ਬਦਲ result = -38;
+    ਰੱਖ call = ਫਰੇਮ(ਸ਼ੈੱਲ(), 5);
+    ਜੇ call == 1 {
+        result = guest_print(ਸ਼ੈੱਲ(), ਫਰੇਮ(ਸ਼ੈੱਲ(), 0),
+                             ਫਰੇਮ(ਸ਼ੈੱਲ(), 1));
+    } ਨਹੀਂਤਾਂ ਜੇ call == 4 {
+        result = ਲਾਈਨਲਓ(ਸ਼ੈੱਲ(), ਫਰੇਮ(ਸ਼ੈੱਲ(), 0),
+                         ਫਰੇਮ(ਸ਼ੈੱਲ(), 1));
+    } ਨਹੀਂਤਾਂ ਜੇ call == 5 {
+        result = ਫਾਈਲਬੇਨਤੀ(ਫਰੇਮ(ਸ਼ੈੱਲ(), 0),
+                           ਫਰੇਮ(ਸ਼ੈੱਲ(), 1));
+    } ਨਹੀਂਤਾਂ ਜੇ call == 6 {
+        result = ਸ਼ੁਰੂਕਰੋ(0);
+    } ਨਹੀਂਤਾਂ ਜੇ call == 8 {
+        result = ਸ਼ੁਰੂਕਰੋ(1);
+    } ਨਹੀਂਤਾਂ ਜੇ call == 7 {
+        ਜੇ ਡਿਸਕਮੋਡ() != 0 {
+            ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ(
+                "Nirmal K5.1 | x86_64 | ring 3 | IDE | 16 | abi=1 | acpi=");
+        } ਨਹੀਂਤਾਂ {
+            ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ(
+                "Nirmal K5.1 | x86_64 | ring 3 | RAM | 16 | abi=1 | acpi=");
+        }
+        ਬਦਲ acpi_flag = 0;
+        ਜੇ acpi_cpus[0] != 0 { acpi_flag = 1; }
+        ਕਰਨਲਸੀਪੀਯੂ::ਗਿਣਤੀ(acpi_flag);
+        ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ(" | cpus=");
+        ਕਰਨਲਸੀਪੀਯੂ::ਗਿਣਤੀ(acpi_cpus[0]);
+        ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("\n");
+        result = 0;
+    } ਨਹੀਂਤਾਂ ਜੇ call == 9 {
+        result = 1;
+    } ਨਹੀਂਤਾਂ ਜੇ call == 3 {
+        ਜਾਂਚੋ(ਫਰੇਮ(ਸ਼ੈੱਲ(), 0) == 0, 521);
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੩੨(ਸ਼ੈੱਲ() + 17096, 1);
+        ਵਾਪਸ;
+    }
+    ਬਦਲ wide: ਕੁਦਰਤੀ੬੪ = 0;
+    ਜੇ result < 0 {
+        ਰੱਖ neg: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(-result);
+        wide = ~neg + 1; // wrapping sign extension
+    } ਨਹੀਂਤਾਂ {
+        wide = ਜਾਂਚਬਦਲੀ(result);
+    }
+    ਫਰੇਮਰੱਖੋ(ਸ਼ੈੱਲ(), 5, wide);
+}
+ਕੰਮ ਕੰਸੋਲਜਾਂਚ(disk: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੩੨(
+        ਕਰਨਲਸੀਪੀਯੂ::ਭੰਡਾਰ(2) + 20000, disk);
+    ਰੱਖ before = frames_count(0);
+    ਜਾਂਚੋ(before >= 8, 531);
+    ਏਸੀਪੀਆਈਲੱਭੋ();
+    guest_start();
+    ਜੇ disk != 0 && volume_mount() == 0 {
+        ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("NIRMAL_VOLUME_REJECTED\n");
+        ਵਾਪਸ 1;
+    }
+    guest_prepare(ਸ਼ੈੱਲ(), 1, embed_shell_start(),
+                  embed_shell_end());
+    ਜਾਂਚੋ(frames_count(0) == before - 9, 532);
+    guest_activate(ਸ਼ੈੱਲ());
+    ਜਦਤੱਕ ਖੇਤਰ(ਸ਼ੈੱਲ(), 11) == 0 {
+        guest_trap(ਸ਼ੈੱਲ());
+        ਜਾਂਚੋ(ਫਰੇਮ(ਸ਼ੈੱਲ(), 6) == 128 &&
+              ਫਰੇਮ(ਸ਼ੈੱਲ(), 7) == 0, 533);
+        ਵੰਡੋ();
+    }
+    guest_leave();
+    guest_destroy(ਸ਼ੈੱਲ());
+    ਜਾਂਚੋ(frames_count(0) == before, 534);
+    ਜਾਂਚੋ(ਕਰਨਲਸੀਪੀਯੂ::ਖਿੜਕੀਪੀਟੀਈ(128) == 0, 535);
+    ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("NIRMAL_SHELL_OK lines=");
+    ਕਰਨਲਸੀਪੀਯੂ::ਗਿਣਤੀ(line_count[0]);
+    ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ(" changes=");
+    ਕਰਨਲਸੀਪੀਯੂ::ਗਿਣਤੀ(change_count[0]);
+    ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ(" apps=");
+    ਕਰਨਲਸੀਪੀਯੂ::ਗਿਣਤੀ(launch_count[0]);
+    ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ(" frames_restored=1\n");
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ console_probe_ram() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਕੰਸੋਲਜਾਂਚ(0);
+}
+ਜਨਤਕ ਕੰਮ console_probe_disk() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਕੰਸੋਲਜਾਂਚ(1);
+}

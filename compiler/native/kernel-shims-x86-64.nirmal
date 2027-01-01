@@ -219,7 +219,7 @@
 ਕੰਮ record_section_relocation(source_ro: ਤਰਕ, at: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨,
                              kind: ਪੂਰਨ੩੨, addend: ਪੂਰਨ੩੨) {
     ਰੱਖ slot = section_reloc_count[0];
-    ਜੇ slot >= 32 { bad_output[0] = ਸੱਚ; ਵਾਪਸ; }
+    ਜੇ slot >= 128 { bad_output[0] = ਸੱਚ; ਵਾਪਸ; }
     section_reloc_source_ro[slot] = source_ro;
     section_reloc_at[slot] = at;
     section_reloc_to[slot] = target;
@@ -369,4 +369,2027 @@
     }
     ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
     ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 1, 4096);
+}
+// Ring-3 user entry, byte-identical to kernel/user.s
+// (917 B, probes at fixed 0x300..0x390 offsets, one
+// PLT32 call to nirmal_export_user_byte). Native boot
+// images use this object; the .s stays for the
+// non-native path until that path retires.
+ਕੰਮ write_user_start() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ names = "_startnirmal_export_user_byte";
+    emit(252, 1); // cld
+    emit(141424699670856, 7); // cmp    $0x80a000,%rsp
+    emit(27231503, 6); // jne    1ad <fail>
+    emit(283935560, 4); // sub    $0x10,%rsp
+    emit(16550217, 3); // mov    %rdi,%r12
+    emit(552977087809, 6); // mov    $0x80c000,%r13d
+    emit(553245523521, 6); // mov    $0x80d000,%r14d
+    emit(33325897, 4); // cmp    $0x1,%r12
+    emit(3444, 2); // je     34 <pages_ready>
+    emit(50103113, 4); // cmp    $0x2,%r12
+    emit(24937743, 6); // jne    1ad <fail>
+    emit(15632205, 3); // xchg   %r13,%r14
+    emit(5930468078990180169, 8); // movabs $0x4e49524d414c0000,%r15
+    emit(20041, 2);
+    emit(15141197, 3); // or     %r12,%r15
+    emit(36135450271582540, 8); // mov    %r15,0x806100
+    emit(34971879756, 5); // mov    %r15,0x8(%rsp)
+    emit(8227149, 4); // mov    %r15,0x0(%r13)
+    emit(36134350756300646, 8); // movw   $0xb0f,0x806000
+    emit(2831, 2);
+    emit(172009, 5); // jmp    300 <probe_cli>
+    emit(440, 5); // mov    $0x1,%eax
+    emit(17592199137096, 7); // mov    $0x100000,%rdi
+    emit(446, 5); // mov    $0x1,%esi
+    emit(32973, 2); // int    $0x80
+    emit(4076372808, 4); // cmp    $0xfffffffffffffff2,%rax
+    emit(19891471, 6); // jne    1ad <fail>
+    emit(440, 5); // mov    $0x1,%eax
+    emit(141218521007944, 7); // mov    $0x806fff,%rdi
+    emit(702, 5); // mov    $0x2,%esi
+    emit(32973, 2); // int    $0x80
+    emit(4076372808, 4); // cmp    $0xfffffffffffffff2,%rax
+    emit(17990927, 6); // jne    1ad <fail>
+    emit(440, 5); // mov    $0x1,%eax
+    emit(72057594017466184, 7); // mov    $0xfffffffffffffffe,%rdi
+    emit(2238, 5); // mov    $0x8,%esi
+    emit(32973, 2); // int    $0x80
+    emit(4076372808, 4); // cmp    $0xfffffffffffffff2,%rax
+    emit(16090383, 6); // jne    1ad <fail>
+    emit(440, 5); // mov    $0x1,%eax
+    emit(16222540, 3); // mov    %r14,%rdi
+    emit(446, 5); // mov    $0x1,%esi
+    emit(32973, 2); // int    $0x80
+    emit(4076372808, 4); // cmp    $0xfffffffffffffff2,%rax
+    emit(14451983, 6); // jne    1ad <fail>
+    emit(440, 5); // mov    $0x1,%eax
+    emit(141149818308424, 7); // mov    $0x806000,%rdi
+    emit(33214, 5); // mov    $0x81,%esi
+    emit(32973, 2); // int    $0x80
+    emit(4076372808, 4); // cmp    $0xfffffffffffffff2,%rax
+    emit(12551439, 6); // jne    1ad <fail>
+    emit(255928, 5); // mov    $0x3e7,%eax
+    emit(32973, 2); // int    $0x80
+    emit(3673719624, 4); // cmp    $0xffffffffffffffda,%rax
+    emit(11437327, 6); // jne    1ad <fail>
+    emit(56113, 2); // xor    %ebx,%ebx
+    emit(1694264129, 4); // imul   $0x64,%r12d,%edi
+    emit(57089, 2); // add    %ebx,%edi
+    emit(232, 1); // call nirmal_export_user_byte
+    call_site[0] = code_length[0];
+    emit(0, 4);
+    emit(16775299, 3); // cmp    $0xffffffff,%eax
+    emit(7796, 2); // je     12f <complete>
+    emit(65341, 5); // cmp    $0xff,%eax
+    emit(9537295, 6); // ja     1ad <fail>
+    emit(1375107, 3); // cmp    $0x14,%ebx
+    emit(8946447, 6); // jae    1ad <fail>
+    emit(551366460296, 6); // mov    %al,0x806000(%rbx)
+    emit(50175, 2); // inc    %ebx
+    emit(53995, 2); // jmp    101 <next_byte>
+    emit(2153775295, 5); // mov    $0x806000,%edi
+    emit(56969, 2); // mov    %ebx,%esi
+    emit(16419149, 3); // mov    %r15,%r10
+    emit(856544987494, 5); // movq   %r15,%xmm0
+    emit(8936, 5); // call   165 <verify>
+    emit(696, 5); // mov    $0x2,%eax
+    emit(32973, 2); // int    $0x80
+    emit(12617032, 3); // test   %rax,%rax
+    emit(24181, 2); // jne    1ad <fail>
+    emit(4584, 5); // call   165 <verify>
+    emit(440, 5); // mov    $0x1,%eax
+    emit(32973, 2); // int    $0x80
+    emit(351830856, 4); // cmp    $0x14,%rax
+    emit(19573, 2); // jne    1ad <fail>
+    emit(65329, 2); // xor    %edi,%edi
+    emit(19947, 2); // jmp    1b2 <exit>
+    emit(141149821960520, 7); // cmp    $0x806000,%rdi
+    emit(16245, 2); // jne    1ad <fail>
+    emit(352224072, 4); // cmp    $0x14,%rsi
+    emit(14709, 2); // jne    1ad <fail>
+    emit(5930468078990178376, 8); // movabs $0x4e49524d414c0000,%rax
+    emit(20041, 2);
+    emit(14682444, 3); // or     %r12,%rax
+    emit(13056329, 3); // cmp    %rax,%r15
+    emit(10101, 2); // jne    1ad <fail>
+    emit(36135450267892040, 8); // cmp    %rax,0x806100
+    emit(7541, 2); // jne    1ad <fail>
+    emit(69327927624, 5); // cmp    %rax,0x10(%rsp)
+    emit(5749, 2); // jne    1ad <fail>
+    emit(4536649, 4); // cmp    %rax,0x0(%r13)
+    emit(4213, 2); // jne    1ad <fail>
+    emit(12728649, 3); // cmp    %rax,%r10
+    emit(2933, 2); // jne    1ad <fail>
+    emit(831043618918, 5); // movq   %xmm0,%rcx
+    emit(12663112, 3); // cmp    %rax,%rcx
+    emit(373, 2); // jne    1ad <fail>
+    emit(195, 1); // ret
+    emit(447, 5); // mov    $0x1,%edi
+    emit(952, 5); // mov    $0x3,%eax
+    emit(32973, 2); // int    $0x80
+    emit(2831, 2); // ud2
+    ਜਦਤੱਕ code_length[0] < 768 { emit(144, 1); } // .org nop pad
+    emit(250, 1); // cli
+    emit(1099511539689, 5); // jmp    1ad <fail>
+    ਜਦਤੱਕ code_length[0] < 784 { emit(144, 1); } // .org nop pad
+    emit(3819, 2); // jmp    320 <probe_kernel>
+    ਜਦਤੱਕ code_length[0] < 800 { emit(144, 1); } // .org nop pad
+    emit(17592188470410, 7); // mov    0x100000,%al
+    emit(40691825832264169, 7); // jmp    1ad <fail>
+    emit(37008, 2);
+    emit(3819, 2); // jmp    340 <probe_text>
+    ਜਦਤੱਕ code_length[0] < 832 { emit(144, 1); } // .org nop pad
+    emit(140737490781382, 8); // movb   $0x0,0x800000
+    emit(40691825832255721, 7); // jmp    1ad <fail>
+    emit(144, 1);
+    emit(3819, 2); // jmp    360 <probe_peer>
+    ਜਦਤੱਕ code_length[0] < 864 { emit(144, 1); } // .org nop pad
+    emit(428609, 3); // mov    (%r14),%al
+    emit(1099511514601, 5); // jmp    1ad <fail>
+    ਜਦਤੱਕ code_length[0] < 880 { emit(144, 1); } // .org nop pad
+    emit(2153775289, 5); // mov    $0x806000,%ecx
+    emit(2539, 2); // jmp    380 <probe_nx>
+    ਜਦਤੱਕ code_length[0] < 896 { emit(144, 1); } // .org nop pad
+    emit(57855, 2); // jmp    *%rcx
+    emit(2831, 2); // ud2
+    ਜਦਤੱਕ code_length[0] < 912 { emit(144, 1); } // .org nop pad
+    emit(1099511418089, 5); // jmp    61 <after_faults>
+    ਜੇ code_length[0] != 917 || bad_output[0] { ਵਾਪਸ 2; }
+    ਜੇ !runtime_export(names, "_start", 0) { ਵਾਪਸ 2; }
+    import_at[0] = ਲੰਬਾਈ("_start");
+    import_length[0] = ਲੰਬਾਈ("nirmal_export_user_byte");
+    import_used[0] = ਸੱਚ;
+    import_count[0] = 1;
+    call_external[0] = ਸੱਚ;
+    call_target[0] = 0;
+    call_count[0] = 1;
+    relocation_count[0] = 1;
+    ਜੇ !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
+}
+
+// rings.c table boundary: GDT/IDT/TSS storage (gdt at
+// 0, idt at 64, tss at 4160, 4264 bytes, 16-aligned),
+// entry-stub addresses, pushfq, and the lgdt/lidt/
+// ltr/str sequence. Everything else in rings_init and
+// user_init is Nirmal (kernel/rings_boot.nirmal) writing
+// through the physmem surface.
+ਕੰਮ write_rings_tables() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ exports = "rings_table_addressrings_entry_addressrings_flagsrings_load_tables";
+    ਰੱਖ names = "rings_table_addressrings_entry_addressrings_flagsrings_load_tablesrings_udrings_gprings_pfrings_callrings_stack_top";
+    storage_size[0] = 4264;
+    // rings_table_address(which): 0 gdt, 1 idt, 2 tss.
+    emit(1946222467, 5); // cmp edi,0; je gdt
+    ਰੱਖ to_gdt = code_length[0] - 1;
+    emit(1946288003, 5); // cmp edi,1; je idt
+    ਰੱਖ to_idt = code_length[0] - 1;
+    emit(1946353539, 5); // cmp edi,2; je tss
+    ਰੱਖ to_tss = code_length[0] - 1;
+    emit(12828721, 3); // xor eax,eax; ret
+    patch_short_branch(to_gdt, code_length[0]);
+    emit(363848, 3); // lea rax,[rip+gdt]
+    ਜੇ !emit_storage_displacement(0, ਝੂਠ) { ਵਾਪਸ 2; }
+    emit(195, 1); // ret
+    patch_short_branch(to_idt, code_length[0]);
+    emit(363848, 3); // lea rax,[rip+idt]
+    ਜੇ !emit_storage_displacement(64, ਝੂਠ) { ਵਾਪਸ 2; }
+    emit(195, 1); // ret
+    patch_short_branch(to_tss, code_length[0]);
+    emit(363848, 3); // lea rax,[rip+tss]
+    ਜੇ !emit_storage_displacement(4160, ਝੂਠ) { ਵਾਪਸ 2; }
+    emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "rings_table_address", 0) { ਵਾਪਸ 2; }
+
+    // rings_entry_address(which): 0 ud, 1 gp, 2 pf,
+    // 3 call, 4 stack_top (imports in that order).
+    ਰੱਖ entry_start = code_length[0];
+    ਬਦਲ which = 0;
+    ਬਦਲ branch_at: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ branch_one: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ branch_two: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ branch_three: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ branch_four: ਪੂਰਨ੩੨ = 0;
+    ਜਦਤੱਕ which < 5 {
+        ਰੱਖ wide: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(which);
+        emit(1946222467 + wide * 65536, 5); // cmp edi,which; je case
+        ਜੇ which == 0 { branch_at = code_length[0] - 1; }
+        ਜੇ which == 1 { branch_one = code_length[0] - 1; }
+        ਜੇ which == 2 { branch_two = code_length[0] - 1; }
+        ਜੇ which == 3 { branch_three = code_length[0] - 1; }
+        ਜੇ which == 4 { branch_four = code_length[0] - 1; }
+        which = which + 1;
+    }
+    emit(12828721, 3); // xor eax,eax; ret
+    which = 0;
+    ਜਦਤੱਕ which < 5 {
+        ਜੇ which == 0 { patch_short_branch(branch_at, code_length[0]); }
+        ਜੇ which == 1 { patch_short_branch(branch_one, code_length[0]); }
+        ਜੇ which == 2 { patch_short_branch(branch_two, code_length[0]); }
+        ਜੇ which == 3 { patch_short_branch(branch_three, code_length[0]); }
+        ਜੇ which == 4 { patch_short_branch(branch_four, code_length[0]); }
+        emit(363848, 3); // lea rax,[rip+import]
+        record_section_relocation(ਝੂਠ, code_length[0], 2 + which, 2, -4);
+        emit(0, 4);
+        emit(195, 1); // ret
+        which = which + 1;
+    }
+    ਜੇ !runtime_export(names, "rings_entry_address", entry_start) {
+        ਵਾਪਸ 2;
+    }
+
+    ਰੱਖ flags_start = code_length[0];
+    emit(12802204, 3); // pushfq; pop rax; ret
+    ਜੇ !runtime_export(names, "rings_flags", flags_start) { ਵਾਪਸ 2; }
+
+    // rings_load_tables(gdt, gdt_limit, idt, idt_limit):
+    // packed 10-byte descriptors on the stack, load
+    // both tables, ltr 0x28, return str.
+    ਰੱਖ load_start = code_length[0];
+    emit(552371016, 4); // sub rsp,32
+    emit(9202075976, 5); // mov [rsp+2],rdi
+    emit(607422822, 4); // mov [rsp],si
+    emit(77918931272, 5); // mov [rsp+18],rdx
+    emit(69328472422, 5); // mov [rsp+16],cx
+    emit(605290767, 4); // lgdt [rsp]
+    emit(69329486095, 5); // lidt [rsp+16]
+    emit(2668646, 4); // mov ax,0x28
+    emit(14155791, 3); // ltr ax
+    emit(13107215, 3); // str ax
+    emit(12629775, 3); // movzx eax,ax
+    emit(549749576, 4); // add rsp,32
+    emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "rings_load_tables", load_start) {
+        ਵਾਪਸ 2;
+    }
+
+    import_count[0] = 5;
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("rings_ud");
+    import_length[1] = ਲੰਬਾਈ("rings_gp");
+    import_length[2] = ਲੰਬਾਈ("rings_pf");
+    import_length[3] = ਲੰਬਾਈ("rings_call");
+    import_length[4] = ਲੰਬਾਈ("rings_stack_top");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ;
+        i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 16);
+}
+
+ਕੰਮ write_memory_surface() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ exports = "memory_serial_putmemory_invlpgmemory_window_pt";
+    ਰੱਖ names = "memory_serial_putmemory_invlpgmemory_window_ptwindow_pt";
+    storage_size[0] = 8; // Layout twin of rings tables object.
+    // memory_serial_put(code): wait for COM1 THR empty
+    // (0x3fd bit 0x20), then outb the byte to 0x3f8.
+    emit(4388298656083, 7); // push rbx; mov ebx,edi; mov edx,0x3fd..
+    emit(38833050433940480, 7); // ..; in al,dx; test al,0x20; je wait
+    emit(66991044523768536, 7); // mov eax,ebx; mov edx,0x3f8; out dx,al
+    emit(50011, 2); // pop rbx; ret
+    ਜੇ !runtime_export(names, "memory_serial_put", 0) {
+        ਵਾਪਸ 2;
+    }
+    ਰੱਖ invlpg_start = code_length[0];
+    emit(3275686159, 4); // invlpg [rdi]; ret
+    ਜੇ !runtime_export(names, "memory_invlpg", invlpg_start) {
+        ਵਾਪਸ 2;
+    }
+    ਰੱਖ pt_start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+window_pt]
+    record_section_relocation(ਝੂਠ, code_length[0], 2, 2, -4);
+    emit(0, 4);
+    emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "memory_window_pt", pt_start) {
+        ਵਾਪਸ 2;
+    }
+    import_count[0] = 1;
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("window_pt");
+    import_used[0] = ਸੱਚ;
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
+}
+
+// Generic CPU/port/storage surface for the Nirmal kernel
+// drivers (ap/console/files/guest/migrate/process/smp/
+// tasks/volume behind their twins): port I/O, flags,
+// int 48, IDT load/store, CR2/CR3, CPUID, MSR, fxsave,
+// invlpg, pause, rdtsc, GS percpu words, QEMU exit, and
+// four 64 KiB storage slots (process structs, task/SMP
+// state, volume/ACPI buffers, percpu) at cpu_storage(n).
+// This shim is the exact CPU boundary; every decision
+// and state machine above it is Nirmal.
+ਕੰਮ write_cpu_surface() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ exports = "cpu_in8cpu_out8cpu_in16cpu_out16cpu_flagscpu_clicpu_sti_hlt_clicpu_int48cpu_sidt_basecpu_sidt_limitcpu_lidtcpu_cr2cpu_cr3cpu_set_cr3cpu_cpuid_acpu_cpuid_bcpu_cpuid_ccpu_cpuid_dcpu_rdmsrcpu_wrmsrcpu_fxsavecpu_invlpgcpu_pausecpu_rdtsccpu_gs_inc16cpu_gs_read0cpu_exitcpu_hlt_loopcpu_storagecpu_window_ptcpu_gate65cpu_lidt_window_sti";
+    ਰੱਖ names = "cpu_in8cpu_out8cpu_in16cpu_out16cpu_flagscpu_clicpu_sti_hlt_clicpu_int48cpu_sidt_basecpu_sidt_limitcpu_lidtcpu_cr2cpu_cr3cpu_set_cr3cpu_cpuid_acpu_cpuid_bcpu_cpuid_ccpu_cpuid_dcpu_rdmsrcpu_wrmsrcpu_fxsavecpu_invlpgcpu_pausecpu_rdtsccpu_gs_inc16cpu_gs_read0cpu_exitcpu_hlt_loopcpu_storagecpu_window_ptcpu_gate65cpu_lidt_window_stiwindow_ptgate65window_idtr";
+    storage_size[0] = 262144;
+    emit(54243372292700809, 7);
+    emit(195, 1);
+    ਜੇ !runtime_export(names, "cpu_in8", 0) { ਵਾਪਸ 2; }
+    ਬਦਲ start = code_length[0];
+    emit(215431005207177, 6);
+    ਜੇ !runtime_export(names, "cpu_out8", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(51526726633061001, 7);
+    emit(50112, 2);
+    ਜੇ !runtime_export(names, "cpu_in16", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(55150845859854985, 7);
+    ਜੇ !runtime_export(names, "cpu_out16", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(12802204, 3);
+    ਜੇ !runtime_export(names, "cpu_flags", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(50170, 2);
+    ਜੇ !runtime_export(names, "cpu_cli", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(3288003835, 4);
+    ਜੇ !runtime_export(names, "cpu_sti_hlt_cli", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(838337427593, 5);
+    ਜੇ !runtime_export(names, "cpu_int48", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(3378863940600648, 7);
+    emit(20268553115224100, 7);
+    emit(3272656003, 4);
+    ਜੇ !runtime_export(names, "cpu_sidt_base", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(3378863940600648, 7);
+    emit(20305800992868388, 7);
+    emit(3272656003, 4);
+    ਜੇ !runtime_export(names, "cpu_sidt_limit", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(35053839726707528, 7);
+    emit(4261932712722980, 7);
+    emit(4719667757456385, 7);
+    emit(195, 1);
+    ਜੇ !runtime_export(names, "cpu_lidt", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(3285196815, 4);
+    ਜੇ !runtime_export(names, "cpu_cr2", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(3285721103, 4);
+    ਜੇ !runtime_export(names, "cpu_cr3", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(3286180367, 4);
+    ਜੇ !runtime_export(names, "cpu_set_cr3", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(45616476303427923, 7);
+    emit(50011, 2);
+    ਜੇ !runtime_export(names, "cpu_cpuid_a", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(45616476303427923, 7);
+    emit(3277576329, 4);
+    ਜੇ !runtime_export(names, "cpu_cpuid_b", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(45616476303427923, 7);
+    emit(3277572233, 4);
+    ਜੇ !runtime_export(names, "cpu_cpuid_c", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(45616476303427923, 7);
+    emit(3277574281, 4);
+    ਜੇ !runtime_export(names, "cpu_cpuid_d", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(63825860558322057, 7);
+    emit(55116358752438560, 7);
+    ਜੇ !runtime_export(names, "cpu_rdmsr", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(68267890730203529, 7);
+    emit(54940461993476424, 7);
+    ਜੇ !runtime_export(names, "cpu_wrmsr", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(837647470408, 5);
+    ਜੇ !runtime_export(names, "cpu_fxsave", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(3275686159, 4);
+    ਜੇ !runtime_export(names, "cpu_invlpg", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(12816627, 3);
+    ਜੇ !runtime_export(names, "cpu_pause", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(38598230086791439, 7);
+    emit(841008892096, 5);
+    ਜੇ !runtime_export(names, "cpu_rdtsc", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(17751183673445, 7);
+    emit(12779520, 3);
+    ਜੇ !runtime_export(names, "cpu_gs_inc16", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(158990026853, 7);
+    emit(12779520, 3);
+    ਜੇ !runtime_export(names, "cpu_gs_read0", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(66415978214848649, 7);
+    emit(253, 1);
+    ਜੇ !runtime_export(names, "cpu_exit", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(4260099322, 4);
+    ਜੇ !runtime_export(names, "cpu_hlt_loop", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+storage]
+    ਜੇ !emit_storage_displacement(0, ਝੂਠ) { ਵਾਪਸ 2; }
+    emit(20284785889443721, 7);
+    emit(12843009, 3);
+    ਜੇ !runtime_export(names, "cpu_storage", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 2, 2, -4);
+    emit(0, 4);
+    emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "cpu_window_pt", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 3, 2, -4);
+    emit(0, 4);
+    emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "cpu_gate65", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(1900815, 3); // lidt [rip+window_idtr]
+    record_section_relocation(ਝੂਠ, code_length[0], 4, 2, -4);
+    emit(0, 4);
+    emit(50171, 2); // sti; ret
+    ਜੇ !runtime_export(names, "cpu_lidt_window_sti", start) { ਵਾਪਸ 2; }
+    import_count[0] = 3;
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("window_pt");
+    import_length[1] = ਲੰਬਾਈ("gate65");
+    import_length[2] = ਲੰਬਾਈ("window_idtr");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ;
+        i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 4096);
+}
+
+// Embedded user ELF address boundary (process image).
+ਕੰਮ write_embed_user() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ exports = "embed_user_startembed_user_end";
+    ਰੱਖ names = "embed_user_startembed_user_enduser_elfuser_elf_end";
+    storage_size[0] = 8;
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 2, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "embed_user_start", 0) { ਵਾਪਸ 2; }
+    ਬਦਲ start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 3, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "embed_user_end", start) { ਵਾਪਸ 2; }
+    import_count[0] = 2;
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("user_elf");
+    import_length[1] = ਲੰਬਾਈ("user_elf_end");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ; i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
+}
+
+// Embedded shell/calc/greet ELF addresses (console image).
+ਕੰਮ write_embed_apps() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ exports = "embed_shell_startembed_shell_endembed_calc_startembed_calc_endembed_greet_startembed_greet_end";
+    ਰੱਖ names = "embed_shell_startembed_shell_endembed_calc_startembed_calc_endembed_greet_startembed_greet_endshell_elfshell_endcalc_elfcalc_endgreet_elfgreet_end";
+    storage_size[0] = 8;
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 2, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "embed_shell_start", 0) { ਵਾਪਸ 2; }
+    ਬਦਲ start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 3, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "embed_shell_end", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 4, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "embed_calc_start", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 5, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "embed_calc_end", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 6, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "embed_greet_start", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 7, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "embed_greet_end", start) { ਵਾਪਸ 2; }
+    import_count[0] = 6;
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("shell_elf");
+    import_length[1] = ਲੰਬਾਈ("shell_end");
+    import_length[2] = ਲੰਬਾਈ("calc_elf");
+    import_length[3] = ਲੰਬਾਈ("calc_end");
+    import_length[4] = ਲੰਬਾਈ("greet_elf");
+    import_length[5] = ਲੰਬਾਈ("greet_end");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ; i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
+}
+
+// Task worker + switch entry addresses (tasks/migrate).
+ਕੰਮ write_task_surface() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ exports = "cpu_worker_addresscpu_k3_irq_addresscpu_k3_request_addresscpu_k3_spurious_addresscpu_k3_loop_start_addresscpu_k3_loop_end_address";
+    ਰੱਖ names = "cpu_worker_addresscpu_k3_irq_addresscpu_k3_request_addresscpu_k3_spurious_addresscpu_k3_loop_start_addresscpu_k3_loop_end_addresscpu_workerk3_irqk3_requestk3_spuriousk3_loop_startk3_loop_end";
+    storage_size[0] = 8;
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 2, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "cpu_worker_address", 0) { ਵਾਪਸ 2; }
+    ਬਦਲ start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 3, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "cpu_k3_irq_address", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 4, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "cpu_k3_request_address", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 5, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "cpu_k3_spurious_address", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 6, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "cpu_k3_loop_start_address", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 7, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "cpu_k3_loop_end_address", start) { ਵਾਪਸ 2; }
+    import_count[0] = 6;
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("cpu_worker");
+    import_length[1] = ਲੰਬਾਈ("k3_irq");
+    import_length[2] = ਲੰਬਾਈ("k3_request");
+    import_length[3] = ਲੰਬਾਈ("k3_spurious");
+    import_length[4] = ਲੰਬਾਈ("k3_loop_start");
+    import_length[5] = ਲੰਬਾਈ("k3_loop_end");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ; i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
+}
+
+// AP trampoline stub addresses (smp/migrate).
+// AP symbol getters plus the ap_online BSS cell the
+// trampoline publishes with xchg; ap_boot polls it
+// through ap_online_address.
+ਕੰਮ write_ap_symbols() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ exports = "ap_stub_startap_stub_end_addressipi_entry_addressap_online_addressap_online";
+    ਰੱਖ names = "ap_stub_startap_stub_end_addressipi_entry_addressap_online_addressap_onlineap_stubap_stub_endipi_entry";
+    storage_size[0] = 32; // ap_online cell (export size spans text length)
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 2, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "ap_stub_start", 0) { ਵਾਪਸ 2; }
+    ਬਦਲ start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 3, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "ap_stub_end_address", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 4, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "ipi_entry_address", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+ap_online]
+    ਜੇ !emit_storage_displacement(0, ਝੂਠ) { ਵਾਪਸ 2; }
+    emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "ap_online_address", start) { ਵਾਪਸ 2; }
+    ਜੇ !runtime_export(names, "ap_online", 0) { ਵਾਪਸ 2; }
+    storage_export[0] = export_count[0];
+    export_offset[storage_export[0] - 1] = 0;
+    import_count[0] = 3;
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("ap_stub");
+    import_length[1] = ਲੰਬਾਈ("ap_stub_end");
+    import_length[2] = ਲੰਬਾਈ("ipi_entry");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ; i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
+}
+
+// Kernel-start shim (start.s + window.s + timer.s retired):
+// Multiboot v1 entry, BSS poison/clear, W^X identity map,
+// long-mode transition, serial init, then per variant:
+// plain boot-byte loop, VERIFY_TRAP #UD check, or K2 window
+// (page-fault gate, memory probe, optional second probe,
+// try_read/try_write, PIT timer probe). Variant: 0 plain,
+// 1 trap, 2 memory, 3 badmap, 4 sched, 5 smp, 6 user,
+// 7 console. BSS/rodata layout matches the retired asm
+// objects; code bytes match modulo relocation fields.
+// Patch sites for jne-failed / jmp-exit reuse address_site /
+// guard_sites (translate-mode tables, unused in shim mode).
+ਕੰਮ ks_reloc(target: ਪੂਰਨ੩੨, kind: ਪੂਰਨ੩੨, addend: ਪੂਰਨ੩੨) {
+    record_section_relocation(ਝੂਠ, code_length[0], target, kind, addend);
+    emit(0, 4);
+}
+ਕੰਮ ks_jne_failed() {
+    emit(34063, 2); // jne failed (rel32, patched at label)
+    address_site[address_count[0]] = code_length[0];
+    address_count[0] = address_count[0] + 1;
+    emit(0, 4);
+}
+ਕੰਮ ks_jmp_exit() {
+    emit(233, 1); // jmp exit_qemu (rel32, patched at label)
+    guard_sites[guard_count[0]] = code_length[0];
+    guard_count[0] = guard_count[0] + 1;
+    emit(0, 4);
+}
+ਕੰਮ ks_short(opcode: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    emit(opcode, 1);
+    ਰੱਖ at = code_length[0];
+    emit(0, 1);
+    ਵਾਪਸ at;
+}
+// Install an interrupt gate at BSS offset gate for a handler
+// defined later; returns the lea displacement site to patch.
+ਕੰਮ ks_gate(gate: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    emit(363848, 3); // lea rax,[rip+handler]
+    ਰੱਖ site = code_length[0];
+    emit(0, 4);
+    emit(362854, 3); // mov [rip+gate],ax
+    ks_reloc(-1, 2, gate - 4);
+    emit(378726, 3); // movw $8,[rip+gate+2]
+    ks_reloc(-1, 2, gate - 4);
+    emit(8, 2);
+    emit(378726, 3); // movw $0x8e00,[rip+gate+4]
+    ks_reloc(-1, 2, gate - 2);
+    emit(36352, 2);
+    emit(283689288, 4); // shr rax,16
+    emit(362854, 3); // mov [rip+gate+6],ax
+    ks_reloc(-1, 2, gate + 2);
+    ਵਾਪਸ site;
+}
+
+ਕੰਮ write_kernel_start(variant: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ k2 = variant >= 2;
+    ਬਦਲ pml4 = 0;
+    ਬਦਲ stack_guard = 16384;
+    ਬਦਲ stack_top = 53248;
+    ਬਦਲ gdtr = 24;
+    ਜੇ variant == 1 { stack_guard = 20480; stack_top = 57344; }
+    ਜੇ k2 { pml4 = 12288; stack_guard = 28672; stack_top = 65536; gdtr = 40; }
+    ਰੱਖ pdpt = pml4 + 4096;
+    ਰੱਖ pd = pml4 + 8192;
+    ਰੱਖ kernel_pt = pml4 + 12288;
+    ਬਦਲ try_write_at = 0;
+    ਬਦਲ try_read_at = 0;
+    ਬਦਲ timer_probe_at = 0;
+    ਬਦਲ timer_end = 0;
+    storage_size[0] = stack_top;
+    object_ro_alignment[0] = 8;
+    text_section_symbol[0] = ਸੱਚ;
+    weak_import[0] = 3; // ap_stack_guard, third import
+
+    ਬਦਲ names = "_startbss_startbss_endap_stack_guardwx_data_startnirmal_entrynirmal_export_boot_byte";
+    ਬਦਲ exports = "_start";
+    ਜੇ variant == 1 {
+        names = "_startbss_startbss_endap_stack_guardwx_data_startnirmal_entrynirmal_startnirmal_end";
+    }
+    ਜੇ variant == 2 {
+        exports = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4";
+        names = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4bss_startbss_endap_stack_guardwx_data_startmemory_probenirmal_export_tick";
+    }
+    ਜੇ variant == 3 {
+        exports = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4";
+        names = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4bss_startbss_endap_stack_guardwx_data_startbad_map_probenirmal_export_tick";
+    }
+    ਜੇ variant == 4 {
+        exports = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4";
+        names = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4bss_startbss_endap_stack_guardwx_data_startmemory_probetasks_probenirmal_export_tick";
+    }
+    ਜੇ variant == 5 {
+        exports = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4";
+        names = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4bss_startbss_endap_stack_guardwx_data_startmemory_probesmp_probenirmal_export_tick";
+    }
+    ਜੇ variant == 6 {
+        exports = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4";
+        names = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4bss_startbss_endap_stack_guardwx_data_startmemory_probeprocess_probenirmal_export_tick";
+    }
+    ਜੇ variant == 7 {
+        exports = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4";
+        names = "_starttry_writetry_readtimer_probewindow_idtrwindow_ptgate65pml4bss_startbss_endap_stack_guardwx_data_startmemory_probeconsole_probenirmal_export_tick";
+    }
+
+    emit(64762, 2); // cli; cld
+    emit(187597587005, 5); // cmp $0x2badb002,eax
+    ks_jne_failed();
+    ਜੇ k2 {
+    emit(56713, 2); // mov ebp,ebx (save multiboot info)
+    emit(191, 1); // mov edi,bss_start
+    ks_reloc(2, 10, 0);
+    emit(185, 1); // mov ecx,bss_end
+    ks_reloc(3, 10, 0);
+    emit(187963433613609, 6); // sub ecx,edi; mov al,0xa5; rep stosb (poison)
+    }
+    emit(191, 1); // mov edi,bss_start
+    ks_reloc(2, 10, 0);
+    emit(185, 1); // mov ecx,bss_end
+    ks_reloc(3, 10, 0);
+    emit(187963878275369, 6); // sub ecx,edi; xor eax,eax; rep stosb (clear)
+    emit(1479, 2); // movl $pdpt+3,pml4
+    ks_reloc(-1, 10, pml4);
+    ks_reloc(-1, 10, pdpt + 3);
+    emit(1479, 2); // movl $pd+3,pdpt
+    ks_reloc(-1, 10, pdpt);
+    ks_reloc(-1, 10, pd + 3);
+    emit(1479, 2); // movl $kernel_pt+3,pd
+    ks_reloc(-1, 10, pd);
+    ks_reloc(-1, 10, kernel_pt + 3);
+    emit(51505, 2); // xor ecx,ecx
+    ਰੱਖ loop_start = code_length[0];
+    emit(55310403721, 5); // mov eax,ecx; shl eax,12
+    emit(61, 1); // cmp eax,stack_guard
+    ks_reloc(-1, 10, stack_guard);
+    ਰੱਖ je_guard1 = ks_short(116); // je guard_page
+    emit(186, 1); // mov edx,ap_stack_guard (weak)
+    ks_reloc(4, 10, 0);
+    emit(228943306478213, 6); // test edx,edx; je 6f; cmp eax,edx
+    ਰੱਖ je_guard2 = ks_short(116); // je guard_page
+    emit(61, 1); // cmp eax,wx_data_start
+    ks_reloc(5, 10, 0);
+    emit(1907, 2); // jae writable
+    emit(6600368569974845, 7); // cmp eax,0x100000; jae executable
+    emit(247939, 3); // or eax,3
+    emit(13436041, 3); // mov kernel_pt(,rcx,8),eax
+    ks_reloc(-1, 10, kernel_pt);
+    emit(13436103, 3); // movl $0x80000000,kernel_pt+4(,rcx,8)
+    ks_reloc(-1, 10, kernel_pt + 4);
+    emit(2147483648, 4);
+    ਰੱਖ jmp_next1 = ks_short(235);
+    emit(116867, 3); // or eax,1 (executable)
+    emit(13436041, 3); // mov kernel_pt(,rcx,8),eax
+    ks_reloc(-1, 10, kernel_pt);
+    emit(13436103, 3); // movl $0,kernel_pt+4(,rcx,8)
+    ks_reloc(-1, 10, kernel_pt + 4);
+    emit(0, 4);
+    ਰੱਖ jmp_next2 = ks_short(235);
+    patch_short_branch(je_guard1, code_length[0]);
+    patch_short_branch(je_guard2, code_length[0]);
+    emit(13436103, 3); // movl $0,kernel_pt(,rcx,8) (guard)
+    ks_reloc(-1, 10, kernel_pt);
+    emit(0, 4);
+    emit(13436103, 3); // movl $0,kernel_pt+4(,rcx,8)
+    ks_reloc(-1, 10, kernel_pt + 4);
+    emit(0, 4);
+    patch_short_branch(jmp_next1, code_length[0]);
+    patch_short_branch(jmp_next2, code_length[0]);
+    emit(8606286145, 7); // incl ecx; cmp ecx,512
+    ਰੱਖ jb_loop = ks_short(114);
+    patch_short_branch(jb_loop, loop_start);
+    ਜੇ k2 {
+    emit(1479, 2); // movl $0x81,pd+8 (ro alias)
+    ks_reloc(-1, 10, pd + 8);
+    emit(129, 4);
+    emit(1479, 2); // movl $window_pt+3,pd+16
+    ks_reloc(-1, 10, pd + 16);
+    ks_reloc(-1, 10, 4096 + 3);
+    }
+    emit(6734741512207, 7); emit(3760328448, 4); // mov eax,cr4; or eax,0x620; mov cr4,eax
+    emit(184, 1); // mov eax,pml4
+    ks_reloc(-1, 10, pml4);
+    emit(552873763343, 7); emit(3280832, 3); // mov cr3,eax; mov ecx,EFER; rdmsr
+    emit(13527291557117965, 7); // or eax,0x900; wrmsr
+    emit(1376527, 3); // lgdt gdtr
+    ks_reloc(1, 10, gdtr);
+    emit(3927320305868815, 7); emit(54080645495848963, 7); // mov eax,cr0; and eax,~0xc; or eax,0x80010003; mov cr0,eax
+    emit(234, 1); // ljmp $0x08,long_mode
+    ਰੱਖ long_jump = code_length[0];
+    ks_reloc(0, 10, 0); // addend patched to long_mode below
+    emit(8, 2);
+    ਰੱਖ long_mode = code_length[0];
+    section_reloc_addend[section_reloc_count[0] - 1] = long_mode;
+    emit(40198754997942374, 7); emit(12619480, 3); // mov ax,0x10; mov ss/ds/es,ax
+    emit(2461000, 3); // lea rsp,[rip+stack_top]
+    ks_reloc(-1, 2, stack_top - 4);
+    ਜੇ variant == 1 {
+    ਰੱਖ trap_gate_site = ks_gate(16480); // idt_ud
+    emit(1900815, 3); // lidt idtr
+    ks_reloc(1, 2, 26); // idtr-4
+    ap_call(4); // nirmal_entry
+    ਰੱਖ jmp_failed_short = ks_short(235);
+    ਰੱਖ invalid_opcode = code_length[0];
+    patch_i32(trap_gate_site, invalid_opcode - trap_gate_site - 4);
+    emit(604277576, 4); // mov rax,[rsp]
+    emit(15688, 2); // cmp rax,nirmal_start
+    ks_reloc(7, 11, 0);
+    ਰੱਖ jb_failed = ks_short(114);
+    emit(15688, 2); // cmp rax,nirmal_end-2
+    ks_reloc(8, 11, -2);
+    ਰੱਖ ja_failed = ks_short(119);
+    emit(47500001638, 5); // cmpw $0x0b0f,[rax]
+    ਰੱਖ jne_failed_short = ks_short(117);
+    emit(4536, 5); // mov eax,0x11
+    ਰੱਖ jmp_exit_short = ks_short(235);
+    patch_short_branch(jmp_failed_short, code_length[0]);
+    patch_short_branch(jb_failed, code_length[0]);
+    patch_short_branch(ja_failed, code_length[0]);
+    patch_short_branch(jne_failed_short, code_length[0]);
+    guard_sites[guard_count[0]] = -jmp_exit_short - 1; guard_count[0] = guard_count[0] + 1;
+    } ਨਹੀਂਤਾਂ {
+    emit(67202361209764454, 7); // COM1: ier=0
+    emit(67132537926564454, 7); // lcr=0x80
+    emit(66992899949640294, 7); // divisor low=1
+    emit(262509235994470, 6); // divisor high=0
+    emit(66995098973092454, 7); // lcr=3 (8N1)
+    ਜੇ !k2 {
+    ap_call(4); // nirmal_entry
+    emit(129155, 3); // cmp eax,1
+    ਰੱਖ jl_failed = ks_short(124);
+    emit(65597, 5); // cmp eax,256
+    ਰੱਖ jg_failed = ks_short(127);
+    emit(941432801601, 5); // mov r12d,eax; xor ebx,ebx
+    ਰੱਖ next_byte = code_length[0];
+    emit(57225, 2); // mov edi,ebx
+    ap_call(5); // nirmal_export_boot_byte
+    emit(65341, 5); // cmp eax,255
+    ਰੱਖ ja_failed2 = ks_short(119);
+    emit(4388288905608, 6); // mov cl,al; mov dx,0x3fd
+    ਰੱਖ wait_ready = code_length[0];
+    emit(2140396, 3); // in al,dx; test al,0x20
+    ਰੱਖ je_wait = ks_short(116);
+    patch_short_branch(je_wait, wait_ready);
+    emit(67211530964875878, 7); // mov dx,0x3f8; mov al,cl; out dx,al
+    emit(975918384127, 5); // inc ebx; cmp ebx,r12d
+    ਰੱਖ jb_next = ks_short(114);
+    patch_short_branch(jb_next, next_byte);
+    emit(4280, 5); // mov eax,0x10
+    ਰੱਖ jmp_exit_short2 = ks_short(235);
+    patch_short_branch(jl_failed, code_length[0]);
+    patch_short_branch(jg_failed, code_length[0]);
+    patch_short_branch(ja_failed2, code_length[0]);
+    guard_sites[guard_count[0]] = -jmp_exit_short2 - 1; guard_count[0] = guard_count[0] + 1;
+    } ਨਹੀਂਤਾਂ {
+    ਰੱਖ pf_gate_site = ks_gate(8416); // gate14
+    emit(1900815, 3); // lidt window_idtr
+    ks_reloc(1, 2, -4);
+    emit(61321, 2); // mov edi,ebp
+    ਜੇ variant == 3 {
+    emit(536867007, 5); // mov edi,0x1ffff0 (bad map)
+    }
+    ap_call(4); // memory_probe / bad_map_probe
+    emit(49285, 2); // test eax,eax
+    ks_jne_failed();
+    ਜੇ variant >= 4 {
+    ap_call(5); // console/process/smp/tasks probe
+    emit(49285, 2); // test eax,eax
+    ks_jne_failed();
+    }
+    ਬਦਲ exit_value = 18;
+    ਜੇ variant == 4 { exit_value = 19; }
+    ਜੇ variant == 5 { exit_value = 20; }
+    ਜੇ variant == 6 { exit_value = 21; }
+    ਜੇ variant == 7 { exit_value = 22; }
+    emit(184, 1); emit(ਜਾਂਚਬਦਲੀ(exit_value), 4); // mov eax,exit_value
+    ks_jmp_exit();
+    try_write_at = code_length[0];
+    emit(509768, 7); emit(12828721, 3); // try_write: movq $0,[rdi]; xor eax,eax; ret
+    try_read_at = code_length[0];
+    emit(215230223715144, 6); // try_read: mov rax,[rdi]; xor eax,eax; ret
+    ਰੱਖ fault_observed = code_length[0];
+    emit(214404767416760, 6); // fault_observed: mov eax,1; ret
+    ਰੱਖ page_fault = code_length[0];
+    patch_i32(pf_gate_site, page_fault - pf_gate_site - 4);
+    emit(69868779116433232, 7); // push rax; mov rax,cr2; cmp rax,rdi
+    ks_jne_failed();
+    emit(274877922632, 6); // cmp rax,0x400000
+    ks_jne_failed();
+    emit(69327948616, 5); // mov rax,[rsp+16]
+    emit(15688, 2); // cmp rax,try_write
+    ks_reloc(0, 11, try_write_at);
+    ਰੱਖ jne_check_read = ks_short(117);
+    emit(3333506761544, 6); // cmpq $3,[rsp+8]
+    ks_jne_failed();
+    ਰੱਖ jmp_resume = ks_short(235);
+    patch_short_branch(jne_check_read, code_length[0]);
+    emit(15688, 2); // cmp rax,try_read
+    ks_reloc(0, 11, try_read_at);
+    ks_jne_failed();
+    emit(34971878216, 6); // cmpq $0,[rsp+8]
+    ks_jne_failed();
+    patch_short_branch(jmp_resume, code_length[0]);
+    emit(69327963976, 5); // movq $fault_observed,[rsp+16]
+    ks_reloc(0, 11, fault_observed);
+    emit(58344522672982104, 7); // pop rax; add rsp,8; iretq
+    timer_probe_at = code_length[0];
+    emit(250, 1); // cli
+    ਰੱਖ irq_gate_site = ks_gate(8704); // gate32
+    emit(283689288, 4); // shr rax,16
+    emit(1417, 2); // mov [rip+gate32+8],eax
+    ks_reloc(-1, 2, 8708);
+    emit(176910254870960, 6); // PIC icw1
+    emit(64783981591535792, 7); emit(161, 1); // vectors 32/40
+    emit(64742200149673136, 7); emit(161, 1); // cascade
+    emit(178009783271856, 6); // 8086 mode
+    emit(178009783336880, 6); // mask all
+    emit(1139160240, 4); // PIT ch0 rate
+    emit(71357368678502, 6); // 11932 low
+    emit(1088872584, 4); // 11932 high
+    emit(977260901937, 5); // xor esi; mov r11,rsp
+    ਰੱਖ timer_wait = code_length[0];
+    emit(99045231999553, 6); // mov r10d,0x5a14c3de
+    emit(835070148966, 5); // movd xmm0,r10d
+    emit(269359442755248, 6); // unmask IRQ0; sti; hlt
+    ਰੱਖ timer_woke = code_length[0];
+    emit(3694742778, 4); // cli; cmp rsp,r11
+    ks_jne_failed();
+    emit(25355579396096321, 7); // cmp r10d,sentinel
+    ks_jne_failed();
+    emit(58609762605862758, 7); // movd eax,xmm0; cmp eax,r10d
+    ks_jne_failed();
+    emit(50943, 2); // inc esi
+    emit(13625, 2); // cmp [rip+timer_ticks],esi
+    ks_reloc(-1, 2, -4);
+    ks_jne_failed();
+    emit(392835, 3); // cmp esi,5
+    ਰੱਖ jb_wait = ks_short(114);
+    patch_short_branch(jb_wait, timer_wait);
+    emit(214404767416760, 6); // mov eax,1; ret
+    timer_end = code_length[0];
+    ਰੱਖ timer_irq = code_length[0];
+    patch_i32(irq_gate_site, timer_irq - irq_gate_site - 4);
+    emit(607945032, 4); // cmpq $timer_woke,[rsp]
+    ks_reloc(0, 11, timer_woke);
+    ks_jne_failed();
+    emit(563019281397576, 7); emit(0, 2); // testq $0x200,[rsp+16]
+    emit(33807, 2); // je failed
+    address_site[address_count[0]] = code_length[0]; address_count[0] = address_count[0] + 1; emit(0, 4);
+    emit(24021401280271184, 7); emit(18386313975779393, 7); emit(24278682421182803, 7); emit(22337, 2); // push rax..r15
+    emit(64320643801893116, 7); emit(2202991151344, 7); emit(0, 1); // cld; mov rbp,rsp; and rsp,-16; sub rsp,512
+    emit(154697338696, 5); // fxsave64 [rsp]
+    emit(54306044957045061, 7); // xor r10d; pxor xmm0
+    emit(16924662779218864, 7); emit(1, 1); // PIC ISR read; cmp al,1
+    ਰੱਖ jne_failed3 = ks_short(117);
+    emit(568786864, 4); // mask all
+    emit(15755, 2); // mov edi,[rip+timer_ticks]
+    ks_reloc(-1, 2, -4);
+    ਬਦਲ tick_import = 5;
+    ਜੇ variant >= 4 { tick_import = 6; }
+    ap_call(tick_import); // nirmal_export_tick
+    emit(3467, 2); // mov ecx,[rip+timer_ticks]
+    ks_reloc(-1, 2, -4);
+    emit(3359228415, 4); // inc ecx; cmp eax,ecx
+    ਰੱਖ jne_failed4 = ks_short(117);
+    emit(1417, 2); // mov [rip+timer_ticks],eax
+    ks_reloc(-1, 2, -4);
+    emit(551952560, 4); // EOI
+    emit(38641391478116168, 7); emit(236, 1); // fxrstor64 [rsp]; mov rsp,rbp
+    emit(18398408821792577, 7); emit(25123128826610012, 7); emit(25150634300627009, 7); emit(22619, 2); // pop r15..rax
+    emit(53064, 2); // iretq
+    patch_short_branch(jne_failed3, code_length[0]);
+    patch_short_branch(jne_failed4, code_length[0]);
+    }
+    }
+    ਰੱਖ failed_at = code_length[0];
+    ਬਦਲ pi = 0;
+    ਜਦਤੱਕ pi < address_count[0] {
+        patch_i32(address_site[pi], failed_at - address_site[pi] - 4);
+        pi = pi + 1;
+    }
+    emit(8376, 5); // failed: mov eax,0x20
+    ਰੱਖ exit_at = code_length[0];
+    pi = 0;
+    ਜਦਤੱਕ pi < guard_count[0] {
+        ਜੇ guard_sites[pi] < 0 {
+            patch_short_branch(-guard_sites[pi] - 1, exit_at);
+        } ਨਹੀਂਤਾਂ {
+            patch_i32(guard_sites[pi], exit_at - guard_sites[pi] - 4);
+        }
+        pi = pi + 1;
+    }
+    emit(1081995490535, 5); // exit_qemu: out 0xf4,eax; hlt; jmp exit_qemu
+    ਜੇ k2 {
+        emit_ap_literal(1055, 2); // window_idtr limit 66*16-1
+        record_section_relocation(ਸੱਚ, literal_size[0], -1, 1, 8192);
+        emit_ap_literal(0, 8); // window_idt address
+        emit_ap_literal(0, 6); // pad to GDT at 16
+    }
+    emit_ap_literal(0, 8); // GDT null
+    emit_ap_literal(49428545226735615, 8); // 0x08 code
+    emit_ap_literal(58426948388454399, 8); // 0x10 data
+    emit_ap_literal(23, 2); // gdtr limit
+    record_section_relocation(ਸੱਚ, literal_size[0], 1, 10, gdtr - 24);
+    emit_ap_literal(0, 4); // gdt address
+    ਜੇ variant == 1 {
+        emit_ap_literal(111, 2); // idtr limit 7*16-1
+        record_section_relocation(ਸੱਚ, literal_size[0], -1, 1, 16384);
+        emit_ap_literal(0, 8); // idt address
+    }
+
+    ਜੇ !runtime_export(names, "_start", 0) { ਵਾਪਸ 2; }
+    ਜੇ k2 {
+        ਜੇ !runtime_export(names, "try_write", try_write_at) ||
+            !runtime_export(names, "try_read", try_read_at) ||
+            !runtime_export(names, "timer_probe", timer_probe_at) { ਵਾਪਸ 2; }
+        export_size[1] = 10; // try_write
+        export_size[2] = 6; // try_read
+        export_size[3] = timer_end - timer_probe_at;
+        readonly_export[0] = export_count[0] + 1;
+        ਜੇ !runtime_export(names, "window_idtr", 0) { ਵਾਪਸ 2; }
+        readonly_export[1] = readonly_export[0];
+        export_offset[readonly_export[0] - 1] = 0;
+        export_size[readonly_export[0] - 1] = 10;
+        storage_export[0] = export_count[0] + 1;
+        ਜੇ !runtime_export(names, "window_pt", 0) ||
+            !runtime_export(names, "gate65", 0) ||
+            !runtime_export(names, "pml4", 0) { ਵਾਪਸ 2; }
+        storage_export[1] = export_count[0];
+        export_offset[storage_export[0] - 1] = 4096;
+        export_offset[storage_export[0]] = 9232;
+        export_offset[storage_export[0] + 1] = pml4;
+        export_size[storage_export[0] - 1] = 4096;
+        export_size[storage_export[0]] = 16;
+        export_size[storage_export[0] + 1] = 4096;
+    }
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("bss_start");
+    import_length[1] = ਲੰਬਾਈ("bss_end");
+    import_length[2] = ਲੰਬਾਈ("ap_stack_guard");
+    import_length[3] = ਲੰਬਾਈ("wx_data_start");
+    ਜੇ variant == 0 {
+        import_count[0] = 6;
+        import_length[4] = ਲੰਬਾਈ("nirmal_entry");
+        import_length[5] = ਲੰਬਾਈ("nirmal_export_boot_byte");
+    }
+    ਜੇ variant == 1 {
+        import_count[0] = 7;
+        import_length[4] = ਲੰਬਾਈ("nirmal_entry");
+        import_length[5] = ਲੰਬਾਈ("nirmal_start");
+        import_length[6] = ਲੰਬਾਈ("nirmal_end");
+    }
+    ਜੇ variant == 2 {
+        import_count[0] = 6;
+        import_length[4] = ਲੰਬਾਈ("memory_probe");
+        import_length[5] = ਲੰਬਾਈ("nirmal_export_tick");
+    }
+    ਜੇ variant == 3 {
+        import_count[0] = 6;
+        import_length[4] = ਲੰਬਾਈ("bad_map_probe");
+        import_length[5] = ਲੰਬਾਈ("nirmal_export_tick");
+    }
+    ਜੇ variant == 4 {
+        import_count[0] = 7;
+        import_length[4] = ਲੰਬਾਈ("memory_probe");
+        import_length[5] = ਲੰਬਾਈ("tasks_probe");
+        import_length[6] = ਲੰਬਾਈ("nirmal_export_tick");
+    }
+    ਜੇ variant == 5 {
+        import_count[0] = 7;
+        import_length[4] = ਲੰਬਾਈ("memory_probe");
+        import_length[5] = ਲੰਬਾਈ("smp_probe");
+        import_length[6] = ਲੰਬਾਈ("nirmal_export_tick");
+    }
+    ਜੇ variant == 6 {
+        import_count[0] = 7;
+        import_length[4] = ਲੰਬਾਈ("memory_probe");
+        import_length[5] = ਲੰਬਾਈ("process_probe");
+        import_length[6] = ਲੰਬਾਈ("nirmal_export_tick");
+    }
+    ਜੇ variant == 7 {
+        import_count[0] = 7;
+        import_length[4] = ਲੰਬਾਈ("memory_probe");
+        import_length[5] = ਲੰਬਾਈ("console_probe");
+        import_length[6] = ਲੰਬਾਈ("nirmal_export_tick");
+    }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ;
+        i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_kernel_start_object(names);
+}
+
+// Enforce shim (mode 35): byte-identical .text.boot/.rodata/.bss layout,
+// exports, imports and relocations to the retired GNU asm object
+// (kernel/qemu_enforce.s, deleted on this proof; QEMU boots in kernel-smoke).
+ਕੰਮ write_enforce_shim() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ names = "_startmemsetbss_startbss_endwx_data_startnirmal_entryenf_gdt_buildenf_idt_buildenf_gdt_wordenf_idt_wordenf_pages_setenf_priv_setenf_tables_setenf_pt_buildenf_pt_wordenf_pt_nxenf_revokeenf_fault_expectenf_sector_setenf_block_decideenf_block_prepareenf_block_orderenf_sector_get";
+    storage_size[0] = 114688;
+    text_section_symbol[0] = ਸੱਚ;
+    emit(1093158306030943482, 8); emit(210006720959621, 8); emit(2954361355567169536, 8); emit(1626911931380217, 8);
+    emit(-4107282860161892352, 8); emit(5, 8); emit(378624, 8); emit(-4483181931843813376, 8);
+    emit(8358680908403641568, 8); emit(536772780587236668, 8); emit(-9000598886171017155, 8); emit(880544383944, 8);
+    emit(3439642368, 8); emit(-3998301554686820352, 8); emit(3439626497, 8); emit(13436103, 8);
+    emit(-3673592494781628416, 8); emit(0, 8); emit(13436103, 8); emit(144389521612472320, 8);
+    emit(999834368647233536, 8); emit(-5125058928127769056, 8); emit(-5055253133903527936, 8); emit(3714217924362368, 8);
+    emit(1513507648857702409, 8); emit(-8953120810415947776, 8); emit(1116893807150756832, 8); emit(576460752318808098, 8);
+    emit(-799670408832829440, 8); emit(-8214547336136299532, 8); emit(2705898942987013840, 8); emit(286464998564167680, 8);
+    emit(-5763486320094691279, 8); emit(121601556753084032, 8); emit(7417076956283234030, 8); emit(-8266095416433181766, 8);
+    emit(456244548968906805, 8); emit(-8863084066649931776, 8); emit(5188146798170279872, 8); emit(65302194596887949, 8);
+    emit(5730003420438331392, 8); emit(188374436427071494, 8); emit(766589608132608, 8); emit(-4574249846524811264, 8);
+    emit(-2652338705440406257, 8); emit(5188146770746072969, 8); emit(-8554587492190253683, 8); emit(8216812588508371204, 8);
+    emit(-706783666519490585, 8); emit(398929206836199656, 8); emit(16213501542400, 8); emit(65302194596986368, 8);
+    emit(6087176617984, 8); emit(3530822110018469888, 8); emit(-8554587492190197514, 8); emit(36238803739869189, 8);
+    emit(-1729382256881041408, 8); emit(1558317214203904, 8); emit(6104356487168, 8); emit(23778033664, 8);
+    emit(96953856, 8); emit(24820187240, 8); emit(6104356501248, 8); emit(23778033664, 8);
+    emit(352390912, 8); emit(3322380028010, 8); emit(4706351264059392, 8); emit(-5159224603355197298, 8);
+    emit(416414568455012392, 8); emit(-8266339528147468288, 8); emit(398929206836199429, 8); emit(8163938260746240, 8);
+    emit(7499415552, 8); emit(5188146770734320968, 8); emit(-8266357116038539891, 8); emit(13202935626334221, 8);
+    emit(5188146770776883200, 8); emit(-8266357116038531699, 8); emit(976515859046465557, 8); emit(17489106829312, 8);
+    emit(72057594038306560, 8); emit(918737125376, 8); emit(4708022294886498643, 8); emit(-8554037146724628137, 8);
+    emit(823803857365, 8); emit(816260825344, 8); emit(-4473612320111673088, 8); emit(-4539628424377332502, 8);
+    emit(-4683743612450108183, 8); emit(-4470234620608118384, 8); emit(-4539628424377266962, 8); emit(5260204364783946986, 8);
+    emit(5260204433490623629, 8); emit(5260204502210098317, 8); emit(-1729382050749442931, 8); emit(65547974100385792, 8);
+    emit(-8105054634843832320, 8); emit(-2652058118468403196, 8); emit(256042495609156, 8); emit(-33419902731091968, 8);
+    emit(-8863084066649874807, 8); emit(791482823872, 8); emit(-4176726365304782848, 8); emit(-2251245070258697908, 8);
+    emit(-2795458505941628916, 8); emit(2203242841087, 8); emit(-35112044852035982, 8); emit(4710274137656095236, 8);
+    emit(2705898955008131421, 8); emit(6094558593024, 8); emit(-1717431626498899968, 8); emit(-8858650264551292928, 8);
+    emit(1626486935127062, 8); emit(5188146770730811392, 8); emit(2454180321940211085, 8); emit(76279826062817496, 8);
+    emit(-9007199254740628680, 8); emit(1562715587085048, 8); emit(-8266119475246399488, 8); emit(5193190230567419909, 8);
+    emit(2454180321940211085, 8); emit(93145304, 8); emit(5195863153708114794, 8); emit(-8408220504098208371, 8);
+    emit(2573919337228271677, 8); emit(-8948853942694408704, 8); emit(3996551939064, 8); emit(-8858861942014460613, 8);
+    emit(1081989273604850582, 8); emit(38255308065443207, 8); emit(264330805248, 8); emit(250092780339036928, 8);
+    emit(3897556992, 8); emit(960445146020185, 8); emit(14894143377152, 8); emit(-9000034815608422400, 8);
+    emit(8360644099857188345, 8); emit(-467475561896639703, 8); emit(3585915581448, 8); emit(4000620336662970429, 8);
+    emit(67297490239491, 8); emit(3481155862528, 8); emit(1080863910572926955, 8); emit(4403089970940812677, 8);
+    emit(220822681212157952, 8); emit(1801440113174708224, 8); emit(-1513209461852532992, 8); emit(630016000, 8);
+    emit(-8266357116038543989, 8); emit(3774940077503807501, 8); emit(780553632696449, 8); emit(-9007199254740599040, 8);
+    emit(-8786795551883526083, 8); emit(-8266356102426263911, 8); emit(-2872717119634538491, 8); emit(230003638065, 8);
+    emit(-8266357116006897664, 8); emit(4435280372867006517, 8); emit(32680406155264, 8); emit(-7528594678400775680, 8);
+    emit(-51572595987841022, 8); emit(488099239559111, 8); emit(15073517893124096, 8); emit(1824958447616, 8);
+    emit(-1834859646294937275, 8); emit(5332261958807031112, 8); emit(996970640911, 8); emit(661377983218944, 8);
+    emit(71073813609005312, 8); emit(-8952030337781727230, 8); emit(999627818235, 8); emit(160020787740836608, 8);
+    emit(3424722564252106752, 8); emit(23773315074, 8); emit(-539579335490108672, 8); emit(3858819736176456709, 8);
+    emit(551851757928448, 8); emit(58880915467008, 8); emit(-8430738494251859968, 8); emit(255086697644093, 8);
+    emit(-1185556105061531648, 8); emit(-2003743653083742207, 8); emit(17323310150596929, 8); emit(65555671822630912, 8);
+    emit(-9075032557266927616, 8); emit(1082263052000166350, 8); emit(-4212764508172466809, 8); emit(-8555450019250556603, 8);
+    emit(-539587530354267914, 8); emit(4395513243486654208, 8); emit(117242088805892351, 8); emit(58204880896, 8);
+    emit(-4107492656353361408, 8); emit(8214565728930398529, 8); emit(15073518161577162, 8); emit(965964988416, 8);
+    emit(-4251608054958582808, 8); emit(93030123, 8); emit(5188146770731699528, 8); emit(4316926747741336675, 8);
+    emit(58880914620417, 8); emit(-5188146765632110592, 8); emit(372635657568272, 8); emit(-5015321003958421248, 8);
+    emit(3423878936246616567, 8); emit(2847418453302706177, 8); emit(-6336998430228873215, 8); emit(2594073390122077985, 8);
+    emit(8487595388826565833, 8); emit(6035667925624220117, 8); emit(7418705437031748673, 8); emit(-5015059439720073542, 8);
+    emit(-22543360444071434, 8); emit(121599331960029183, 8); emit(-1236087456236149010, 8); emit(7417076953044531814, 8);
+    emit(-4369797575197198918, 8); emit(-4834345329504272045, 8); emit(-5764053668093493249, 8); emit(-5116089174664352224, 8);
+    emit(139816535697916160, 8); emit(5270342451484618086, 8); emit(-1661417277095754621, 8); emit(-4369797574895337635, 8);
+    emit(-8869570595628236461, 8); emit(-5764053668093493249, 8); emit(-5116089175603876304, 8); emit(139816535697916160, 8);
+    emit(5327589189083677030, 8); emit(-1661417277095754621, 8); emit(-4369797574895337691, 8); emit(7416868591329786470, 8);
+    emit(1074371159920867002, 8); emit(-5764053668093493249, 8); emit(-5044031586901037337, 8); emit(141786860536890496, 8);
+    emit(8440211930953591020, 8); emit(8487595375954798641, 8); emit(-8515874474776073237, 8); emit(1047864648909674480, 8);
+    emit(287590898830985604, 8); emit(-523993176464119572, 8); emit(-1457196740698929149, 8); emit(230003622885, 8);
+    emit(2357915879902603264, 8); emit(-293872017977901056, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(216035504020389763, 8); emit(-8981457471339808396, 8);
+    emit(8360369223057540351, 8); emit(-35064026987789464, 8); emit(8391341899212878855, 8); emit(40702453513451, 8);
+    emit(-8986933056410550247, 8); emit(8461982332226643260, 8); emit(10481108691512165, 8); emit(-4086919402304300800, 8);
+    emit(62487552203957508, 8); emit(40941797244928, 8); emit(4500503402641227801, 8); emit(40941830816235, 8);
+    emit(-5173251474285723623, 8); emit(-1512927149416251392, 8); emit(55732045388757029, 8); emit(3088837377, 8);
+    emit(5188146770742927615, 8); emit(2667410020847255691, 8); emit(6538946193284202496, 8); emit(15971909632, 8);
+    emit(4159406285, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8);
+    ਜੇ !runtime_export(names, "_start", 0) { ਵਾਪਸ 2; }
+    ਜੇ !runtime_export(names, "memset", 1908) { ਵਾਪਸ 2; }
+    emit_ap_literal(6864967227792576069, 8); emit_ap_literal(5639914152715571010, 8); emit_ap_literal(4703551611921911622, 8); emit_ap_literal(5712339235626437705, 8);
+    emit_ap_literal(2897554039980882, 8); emit_ap_literal(6869206906042467664, 8); emit_ap_literal(4995131173706614098, 8); emit_ap_literal(2868962006622020, 8);
+    emit_ap_literal(6869206906042467664, 8); emit_ap_literal(5423250129287921990, 8); emit_ap_literal(5764618729917073247, 8); emit_ap_literal(5931345443622831937, 8);
+    emit_ap_literal(5426660827375687241, 8); emit_ap_literal(4782617501631512586, 8); emit_ap_literal(4995689725513846879, 8); emit_ap_literal(5134473011282005855, 8);
+    emit_ap_literal(4707473587546709829, 8); emit_ap_literal(5764618841604707395, 8); emit_ap_literal(5495885035532410694, 8); emit_ap_literal(6865262643075829599, 8);
+    emit_ap_literal(5764618841604706130, 8); emit_ap_literal(741773834554597190, 8); emit_ap_literal(5927112349625765888, 8); emit_ap_literal(5066549625004973892, 8);
+    emit_ap_literal(6864976011118072415, 8); emit_ap_literal(6003937463138667343, 8); emit_ap_literal(3552853328886256457, 8); emit_ap_literal(6076562393587991391, 8);
+    emit_ap_literal(6003937463138665541, 8); emit_ap_literal(3624910922924184393, 8); emit_ap_literal(6148066899034786143, 8); emit_ap_literal(4994492030848947280, 8);
+    emit_ap_literal(4992063527742690130, 8); emit_ap_literal(5281962940803527246, 8); emit_ap_literal(4994492030848947284, 8); emit_ap_literal(4992063527742690130, 8);
+    emit_ap_literal(6148066941700354638, 8); emit_ap_literal(4994492030848947280, 8); emit_ap_literal(4992063527742690130, 8); emit_ap_literal(5281962940803527502, 8);
+    emit_ap_literal(4994492030848947284, 8); emit_ap_literal(4992063527742690130, 8); emit_ap_literal(5494759096988939086, 8); emit_ap_literal(5494758036181221386, 8);
+    emit_ap_literal(4990923312492070189, 8); emit_ap_literal(4707193241945588781, 8); emit_ap_literal(2869133402524738, 8); emit_ap_literal(-1241245548544, 8);
+    emit_ap_literal(-1073741824270, 8); emit_ap_literal(-936302870761, 8); emit_ap_literal(-850403524817, 8); emit_ap_literal(4294967110, 8);
+    emit_ap_literal(-785979015376, 8); emit_ap_literal(-571230650526, 8); emit_ap_literal(-365072220270, 8); emit_ap_literal(0, 8);
+    emit_ap_literal(49428545226735615, 8); emit_ap_literal(58426948388454399, 8); emit_ap_literal(23, 6);
+    record_section_relocation(ਝੂਠ, 14, 2, 10, 0);
+    record_section_relocation(ਝੂਠ, 19, 3, 10, 0);
+    record_section_relocation(ਝੂਠ, 31, -1, 10, 0);
+    record_section_relocation(ਝੂਠ, 35, -1, 10, 4099);
+    record_section_relocation(ਝੂਠ, 41, -1, 10, 4096);
+    record_section_relocation(ਝੂਠ, 45, -1, 10, 8195);
+    record_section_relocation(ਝੂਠ, 51, -1, 10, 8192);
+    record_section_relocation(ਝੂਠ, 55, -1, 10, 12291);
+    record_section_relocation(ਝੂਠ, 67, -1, 10, 77824);
+    record_section_relocation(ਝੂਠ, 74, 4, 10, 0);
+    record_section_relocation(ਝੂਠ, 93, -1, 10, 12288);
+    record_section_relocation(ਝੂਠ, 100, -1, 10, 12292);
+    record_section_relocation(ਝੂਠ, 116, -1, 10, 12288);
+    record_section_relocation(ਝੂਠ, 123, -1, 10, 12292);
+    record_section_relocation(ਝੂਠ, 136, -1, 10, 12288);
+    record_section_relocation(ਝੂਠ, 147, -1, 10, 12292);
+    record_section_relocation(ਝੂਠ, 176, -1, 10, 0);
+    record_section_relocation(ਝੂਠ, 200, 1, 10, 464);
+    record_section_relocation(ਝੂਠ, 219, 0, 10, 235);
+    record_section_relocation(ਝੂਠ, 248, -1, 2, 114684);
+    record_section_relocation(ਝੂਠ, 289, 1, 2, -4);
+    record_section_relocation(ਝੂਠ, 299, 5, 4, -4);
+    record_section_relocation(ਝੂਠ, 314, -1, 2, 53320);
+    record_section_relocation(ਝੂਠ, 319, 6, 4, -4);
+    record_section_relocation(ਝੂਠ, 346, 7, 4, -4);
+    record_section_relocation(ਝੂਠ, 363, 8, 4, -4);
+    record_section_relocation(ਝੂਠ, 370, -1, 2, 49148);
+    record_section_relocation(ਝੂਠ, 393, 9, 4, -4);
+    record_section_relocation(ਝੂਠ, 400, -1, 2, 49428);
+    record_section_relocation(ਝੂਠ, 415, 9, 4, -4);
+    record_section_relocation(ਝੂਠ, 422, -1, 2, 49436);
+    record_section_relocation(ਝੂਠ, 434, 9, 4, -4);
+    record_section_relocation(ਝੂਠ, 441, -1, 2, 51252);
+    record_section_relocation(ਝੂਠ, 456, 9, 4, -4);
+    record_section_relocation(ਝੂਠ, 463, -1, 2, 51260);
+    record_section_relocation(ਝੂਠ, 470, -1, 2, 114684);
+    record_section_relocation(ਝੂਠ, 477, -1, 2, 53324);
+    record_section_relocation(ਝੂਠ, 484, -1, 2, 53420);
+    record_section_relocation(ਝੂਠ, 493, -1, 2, 53298);
+    record_section_relocation(ਝੂਠ, 502, -1, 2, 49148);
+    record_section_relocation(ਝੂਠ, 509, -1, 2, 53302);
+    record_section_relocation(ਝੂਠ, 516, -1, 2, 53300);
+    record_section_relocation(ਝੂਠ, 552, -1, 2, 53308);
+    record_section_relocation(ਝੂਠ, 561, -1, 2, 49204);
+    record_section_relocation(ਝੂਠ, 568, -1, 2, 53312);
+    record_section_relocation(ਝੂਠ, 575, -1, 2, 53310);
+    record_section_relocation(ਝੂਠ, 587, -1, 2, 16380);
+    record_section_relocation(ਝੂਠ, 594, -1, 2, 69628);
+    record_section_relocation(ਝੂਠ, 601, -1, 2, 61436);
+    record_section_relocation(ਝੂਠ, 618, -1, 2, 32764);
+    record_section_relocation(ਝੂਠ, 625, -1, 2, 73724);
+    record_section_relocation(ਝੂਠ, 632, -1, 2, 65532);
+    record_section_relocation(ਝੂਠ, 643, -1, 2, 53420);
+    record_section_relocation(ਝੂਠ, 677, 4, 10, 0);
+    record_section_relocation(ਝੂਠ, 685, 0, 10, 4080);
+    record_section_relocation(ਝੂਠ, 699, -1, 10, 57344);
+    record_section_relocation(ਝੂਠ, 707, 10, 4, -4);
+    record_section_relocation(ਝੂਠ, 723, -1, 10, 77824);
+    record_section_relocation(ਝੂਠ, 731, 11, 4, -4);
+    record_section_relocation(ਝੂਠ, 760, 12, 4, -4);
+    record_section_relocation(ਝੂਠ, 767, 13, 4, -4);
+    record_section_relocation(ਝੂਠ, 790, 14, 4, -4);
+    record_section_relocation(ਝੂਠ, 803, 15, 4, -4);
+    record_section_relocation(ਝੂਠ, 872, -1, 2, 114684);
+    record_section_relocation(ਝੂਠ, 878, -1, 2, 53424);
+    record_section_relocation(ਝੂਠ, 888, 16, 4, -4);
+    record_section_relocation(ਝੂਠ, 903, -1, 2, 31864);
+    record_section_relocation(ਝੂਠ, 914, -1, 2, 16380);
+    record_section_relocation(ਝੂਠ, 931, -1, 2, 53424);
+    record_section_relocation(ਝੂਠ, 943, -1, 2, 16380);
+    record_section_relocation(ਝੂਠ, 953, -1, 2, 73724);
+    record_section_relocation(ਝੂਠ, 962, -1, 2, 32764);
+    record_section_relocation(ਝੂਠ, 972, -1, 2, 77820);
+    record_section_relocation(ਝੂਠ, 993, -1, 2, 53424);
+    record_section_relocation(ਝੂਠ, 1018, -1, 2, 53424);
+    record_section_relocation(ਝੂਠ, 1045, -1, 2, 53424);
+    record_section_relocation(ਝੂਠ, 1060, 17, 4, -4);
+    record_section_relocation(ਝੂਠ, 1078, -1, 2, 53424);
+    record_section_relocation(ਝੂਠ, 1113, 4, 10, 0);
+    record_section_relocation(ਝੂਠ, 1126, -1, 10, 57344);
+    record_section_relocation(ਝੂਠ, 1139, -1, 10, 69632);
+    record_section_relocation(ਝੂਠ, 1152, -1, 10, 77824);
+    record_section_relocation(ਝੂਠ, 1180, -1, 2, 114684);
+    record_section_relocation(ਝੂਠ, 1186, -1, 2, 53424);
+    record_section_relocation(ਝੂਠ, 1193, 1, 2, 372);
+    record_section_relocation(ਝੂਠ, 1211, -1, 2, 53424);
+    record_section_relocation(ਝੂਠ, 1217, -1, 2, 53423);
+    record_section_relocation(ਝੂਠ, 1233, -1, 2, 16380);
+    record_section_relocation(ਝੂਠ, 1245, -1, 2, 53432);
+    record_section_relocation(ਝੂਠ, 1257, 1, 2, 342);
+    record_section_relocation(ਝੂਠ, 1264, -1, 2, 53432);
+    record_section_relocation(ਝੂਠ, 1303, -1, 2, 53432);
+    record_section_relocation(ਝੂਠ, 1323, -1, 2, 53432);
+    record_section_relocation(ਝੂਠ, 1333, 18, 4, -4);
+    record_section_relocation(ਝੂਠ, 1365, 19, 4, -4);
+    record_section_relocation(ਝੂਠ, 1389, -1, 2, 53428);
+    record_section_relocation(ਝੂਠ, 1408, 1, 2, 36);
+    record_section_relocation(ਝੂਠ, 1422, 1, 2, 60);
+    record_section_relocation(ਝੂਠ, 1433, -1, 2, 53428);
+    record_section_relocation(ਝੂਠ, 1438, 20, 4, -4);
+    record_section_relocation(ਝੂਠ, 1463, -1, 2, 53428);
+    record_section_relocation(ਝੂਠ, 1471, 21, 4, -4);
+    record_section_relocation(ਝੂਠ, 1506, 22, 4, -4);
+    record_section_relocation(ਝੂਠ, 1533, -1, 2, 53432);
+    record_section_relocation(ਝੂਠ, 1559, -1, 2, 53432);
+    record_section_relocation(ਝੂਠ, 1580, -1, 2, 53428);
+    record_section_relocation(ਝੂਠ, 1587, 1, 2, 408);
+    record_section_relocation(ਝੂਠ, 1606, 1, 2, 24);
+    record_section_relocation(ਝੂਠ, 1949, 1, 2, 10);
+    record_section_relocation(ਝੂਠ, 4200, 4, 10, 0);
+    record_section_relocation(ਝੂਠ, 4210, -1, 10, 57344);
+    record_section_relocation(ਝੂਠ, 4220, -1, 10, 69632);
+    record_section_relocation(ਝੂਠ, 4227, -1, 10, 77824);
+    record_section_relocation(ਸੱਚ, 466, 1, 10, 440);
+    import_at[0] = 12;
+    import_length[0] = ਲੰਬਾਈ("bss_start");
+    import_length[1] = ਲੰਬਾਈ("bss_end");
+    import_length[2] = ਲੰਬਾਈ("wx_data_start");
+    import_length[3] = ਲੰਬਾਈ("nirmal_entry");
+    import_length[4] = ਲੰਬਾਈ("enf_gdt_build");
+    import_length[5] = ਲੰਬਾਈ("enf_idt_build");
+    import_length[6] = ਲੰਬਾਈ("enf_gdt_word");
+    import_length[7] = ਲੰਬਾਈ("enf_idt_word");
+    import_length[8] = ਲੰਬਾਈ("enf_pages_set");
+    import_length[9] = ਲੰਬਾਈ("enf_priv_set");
+    import_length[10] = ਲੰਬਾਈ("enf_tables_set");
+    import_length[11] = ਲੰਬਾਈ("enf_pt_build");
+    import_length[12] = ਲੰਬਾਈ("enf_pt_word");
+    import_length[13] = ਲੰਬਾਈ("enf_pt_nx");
+    import_length[14] = ਲੰਬਾਈ("enf_revoke");
+    import_length[15] = ਲੰਬਾਈ("enf_fault_expect");
+    import_length[16] = ਲੰਬਾਈ("enf_sector_set");
+    import_length[17] = ਲੰਬਾਈ("enf_block_decide");
+    import_length[18] = ਲੰਬਾਈ("enf_block_prepare");
+    import_length[19] = ਲੰਬਾਈ("enf_block_order");
+    import_length[20] = ਲੰਬਾਈ("enf_sector_get");
+    import_count[0] = 21;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ;
+        i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_kernel_start_object(names);
+}
+
+// QEMU wire shim (mode 36): byte-identical .text.boot/.rodata/.bss layout,
+// exports, imports and relocations to the retired GNU asm object
+// (kernel/qemu_wire.s, deleted on this proof; QEMU boots in kernel-smoke).
+ਕੰਮ write_wire_shim() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ names = "_startbss_startbss_endwx_data_startnirmal_entrynirmal_export_idt_buildnirmal_export_handle_ipcnirmal_export_gdt_wordnirmal_export_idt_word";
+    storage_size[0] = 61440;
+    text_section_symbol[0] = ਸੱਚ;
+    emit(1093158306030943482, 8); emit(210006721063301, 8); emit(2954361355567169536, 8); emit(1626911931380217, 8);
+    emit(-4107282860161892352, 8); emit(5, 8); emit(378624, 8); emit(-4483181931843813376, 8);
+    emit(8358680908403641568, 8); emit(536772780587236668, 8); emit(-9000598886171017155, 8); emit(880544383944, 8);
+    emit(3439642368, 8); emit(-3998301554686820352, 8); emit(3439626497, 8); emit(13436103, 8);
+    emit(-3673592494781628416, 8); emit(0, 8); emit(13436103, 8); emit(144389521612472320, 8);
+    emit(999834368647233536, 8); emit(-5125058928127769056, 8); emit(-5055253133903527936, 8); emit(3714217924362368, 8);
+    emit(1513507648857702409, 8); emit(-8953120810415947776, 8); emit(1116893807150756832, 8); emit(576460752318808098, 8);
+    emit(-8155862794236303872, 8); emit(41288741195480, 8); emit(-4597889373459578880, 8); emit(-1260814364509051154, 8);
+    emit(7416867491818289766, 8); emit(-307820448908721409, 8); emit(15073518136045571, 8); emit(1352512045056, 8);
+    emit(1135053341143859432, 8); emit(4435280372867090821, 8); emit(996432412957, 8); emit(340320587908352, 8);
+    emit(-4574249846524811264, 8); emit(-8266357116019112689, 8); emit(72312680735572021, 8); emit(65547977777807360, 8);
+    emit(14900449509376, 8); emit(-4323498503746093056, 8); emit(1055425701477251, 8); emit(1000562819072, 8);
+    emit(92882944, 8); emit(490382185989055, 8); emit(5188146770746015744, 8); emit(4809562927054980489, 8);
+    emit(256144081682432, 8); emit(23778033664, 8); emit(125537839617326848, 8); emit(3892314112, 8);
+    emit(7349874591869012296, 8); emit(10977524091717063, 8); emit(5188146770731175240, 8); emit(76279718688589193, 8);
+    emit(5190515118777040917, 8); emit(5210664768867861901, 8); emit(-8155862794236303669, 8); emit(6353980526296, 8);
+    emit(1562715529084928, 8); emit(6087176617984, 8); emit(124571811840, 8); emit(898451456, 8);
+    emit(4813727877101008360, 8); emit(144115188079887176, 8); emit(230003590261, 8); emit(-8266357116036651008, 8);
+    emit(4758686325014581, 8); emit(-1513209474515992576, 8); emit(100616234, 8); emit(1546082141111766856, 8);
+    emit(8367873839287089766, 8); emit(-1240592146701326597, 8); emit(2357849797199069000, 8); emit(-293872017977901056, 8);
+    ਜੇ !runtime_export(names, "_start", 0) { ਵਾਪਸ 2; }
+    emit_ap_literal(5863489083213498702, 8); emit_ap_literal(4995135576317709637, 8); emit_ap_literal(5188158127954936415, 8); emit_ap_literal(5785259947571039809, 8);
+    emit_ap_literal(4919901162138722115, 8); emit_ap_literal(5426660891532287828, 8); emit_ap_literal(5426660891700035594, 8); emit_ap_literal(5494758036181221386, 8);
+    emit_ap_literal(6146645282224557919, 8); emit_ap_literal(172707679, 8); emit_ap_literal(0, 8); emit_ap_literal(49428545226735615, 8);
+    emit_ap_literal(58426948388454399, 8); emit_ap_literal(23, 6);
+    record_section_relocation(ਝੂਠ, 14, 2, 10, 0);
+    record_section_relocation(ਝੂਠ, 19, 3, 10, 0);
+    record_section_relocation(ਝੂਠ, 31, -1, 10, 0);
+    record_section_relocation(ਝੂਠ, 35, -1, 10, 4099);
+    record_section_relocation(ਝੂਠ, 41, -1, 10, 4096);
+    record_section_relocation(ਝੂਠ, 45, -1, 10, 8195);
+    record_section_relocation(ਝੂਠ, 51, -1, 10, 8192);
+    record_section_relocation(ਝੂਠ, 55, -1, 10, 12291);
+    record_section_relocation(ਝੂਠ, 67, -1, 10, 24576);
+    record_section_relocation(ਝੂਠ, 74, 4, 10, 0);
+    record_section_relocation(ਝੂਠ, 93, -1, 10, 12288);
+    record_section_relocation(ਝੂਠ, 100, -1, 10, 12292);
+    record_section_relocation(ਝੂਠ, 116, -1, 10, 12288);
+    record_section_relocation(ਝੂਠ, 123, -1, 10, 12292);
+    record_section_relocation(ਝੂਠ, 136, -1, 10, 12288);
+    record_section_relocation(ਝੂਠ, 147, -1, 10, 12292);
+    record_section_relocation(ਝੂਠ, 176, -1, 10, 0);
+    record_section_relocation(ਝੂਠ, 200, 1, 10, 104);
+    record_section_relocation(ਝੂਠ, 219, 0, 10, 225);
+    record_section_relocation(ਝੂਠ, 238, -1, 2, 61436);
+    record_section_relocation(ਝੂਠ, 279, 1, 2, -4);
+    record_section_relocation(ਝੂਠ, 289, 5, 4, -4);
+    record_section_relocation(ਝੂਠ, 309, 6, 4, -4);
+    record_section_relocation(ਝੂਠ, 322, 7, 4, -4);
+    record_section_relocation(ਝੂਠ, 337, 1, 2, 19);
+    record_section_relocation(ਝੂਠ, 351, 8, 4, -4);
+    record_section_relocation(ਝੂਠ, 358, -1, 2, 16380);
+    record_section_relocation(ਝੂਠ, 381, 9, 4, -4);
+    record_section_relocation(ਝੂਠ, 388, -1, 2, 16468);
+    record_section_relocation(ਝੂਠ, 403, 9, 4, -4);
+    record_section_relocation(ਝੂਠ, 410, -1, 2, 16476);
+    record_section_relocation(ਝੂਠ, 422, 9, 4, -4);
+    record_section_relocation(ਝੂਠ, 429, -1, 2, 17476);
+    record_section_relocation(ਝੂਠ, 444, 9, 4, -4);
+    record_section_relocation(ਝੂਠ, 451, -1, 2, 17484);
+    record_section_relocation(ਝੂਠ, 458, -1, 2, 20514);
+    record_section_relocation(ਝੂਠ, 467, -1, 2, 16380);
+    record_section_relocation(ਝੂਠ, 474, -1, 2, 20518);
+    record_section_relocation(ਝੂਠ, 481, -1, 2, 20516);
+    record_section_relocation(ਝੂਠ, 510, -1, 2, 20524);
+    record_section_relocation(ਝੂਠ, 519, -1, 2, 16420);
+    record_section_relocation(ਝੂਠ, 526, -1, 2, 20528);
+    record_section_relocation(ਝੂਠ, 533, -1, 2, 20526);
+    record_section_relocation(ਝੂਠ, 540, 1, 2, 34);
+    record_section_relocation(ਝੂਠ, 555, -1, 2, 20535);
+    record_section_relocation(ਝੂਠ, 565, 1, 2, 46);
+    record_section_relocation(ਝੂਠ, 577, 1, 2, 54);
+    record_section_relocation(ਝੂਠ, 596, -1, 2, 20536);
+    record_section_relocation(ਸੱਚ, 106, 1, 10, 80);
+    import_at[0] = 6;
+    import_length[0] = ਲੰਬਾਈ("bss_start");
+    import_length[1] = ਲੰਬਾਈ("bss_end");
+    import_length[2] = ਲੰਬਾਈ("wx_data_start");
+    import_length[3] = ਲੰਬਾਈ("nirmal_entry");
+    import_length[4] = ਲੰਬਾਈ("nirmal_export_idt_build");
+    import_length[5] = ਲੰਬਾਈ("nirmal_export_handle_ipc");
+    import_length[6] = ਲੰਬਾਈ("nirmal_export_gdt_word");
+    import_length[7] = ਲੰਬਾਈ("nirmal_export_idt_word");
+    import_count[0] = 8;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ;
+        i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_kernel_start_object(names);
+}
+
+// QEMU page-table/syscall shim (mode 37); .text.user merged at boot offset 4080 so the user page stays 4096-aligned (boot section links at 1 MiB + 16): byte-identical .text.boot/.rodata/.bss layout,
+// exports, imports and relocations to the retired GNU asm object
+// (kernel/qemu_pt_syscall.s, deleted on this proof; QEMU boots in kernel-smoke).
+ਕੰਮ write_pt_shim() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ names = "_startmemsetbss_startbss_endwx_data_startnirmal_entrynirmal_export_gdt_buildnirmal_export_idt_buildnirmal_export_pt_buildnirmal_export_gdt_wordnirmal_export_idt_wordnirmal_export_pt_wordnirmal_export_pt_nxnirmal_export_syscall_decide";
+    storage_size[0] = 81920;
+    text_section_symbol[0] = ਸੱਚ;
+    emit(1093158306030943482, 8); emit(210006721200261, 8); emit(2954361355567169536, 8); emit(1626911931380217, 8);
+    emit(-4107282860161892352, 8); emit(5, 8); emit(378624, 8); emit(-4483181931843813376, 8);
+    emit(8358680908403641568, 8); emit(536772780587236668, 8); emit(-9000598886171017155, 8); emit(880544383944, 8);
+    emit(3439642368, 8); emit(-3998301554686820352, 8); emit(3439626497, 8); emit(13436103, 8);
+    emit(-3673592494781628416, 8); emit(0, 8); emit(13436103, 8); emit(144389521612472320, 8);
+    emit(999834368647233536, 8); emit(-5125058928127769056, 8); emit(-5055253133903527936, 8); emit(3714217924362368, 8);
+    emit(1513507648857702409, 8); emit(-8953120810415947776, 8); emit(1116893807150756832, 8); emit(576460752318808098, 8);
+    emit(-8155862794236303872, 8); emit(41288741195480, 8); emit(-4597889373459578880, 8); emit(-1260814364509051154, 8);
+    emit(7416867491818289766, 8); emit(-307820448908721409, 8); emit(15073518136045571, 8); emit(3650319548416, 8);
+    emit(1135053341143859432, 8); emit(4435280372867227781, 8); emit(996432412672, 8); emit(928559308768512, 8);
+    emit(1998192461824, 8); emit(-1729382246051902136, 8); emit(-8858650264551292928, 8); emit(17325313956512561, 8);
+    emit(58880914620416, 8); emit(92564619264, 8); emit(-1602999992367138560, 8); emit(4683743612477391116, 8);
+    emit(795660314817, 8); emit(202365600874752, 8); emit(65390210971664384, 8); emit(-8860616198723731456, 8);
+    emit(3530822120315883456, 8); emit(3906963931, 8); emit(5188146770731699528, 8); emit(575198255254144137, 8);
+    emit(3530822108105926514, 8); emit(-8554587492190197514, 8); emit(4150656394854405, 8); emit(-1729382256881041408, 8);
+    emit(1558317214203904, 8); emit(552960262144, 8); emit(5188146770746078769, 8); emit(-9169610316303039095, 8);
+    emit(7482638336, 8); emit(398929206836199656, 8); emit(1562715260715008, 8); emit(6087176617984, 8);
+    emit(24820187136, 8); emit(6353967933440, 8); emit(1562715264319488, 8); emit(6087176617984, 8);
+    emit(90212073472, 8); emit(850529287170560, 8); emit(1204825923599204352, 8); emit(7404074848157208064, 8);
+    emit(-4078334917774137160, 8); emit(5192649270846554117, 8); emit(-8554587492190255731, 8); emit(2089968194751037445, 8);
+    emit(15073514142826496, 8); emit(2069771583488, 8); emit(4962836927557786417, 8); emit(5260204364784002697, 8);
+    emit(-1664492083365689975, 8); emit(969611497254682624, 8); emit(47176, 8); emit(976516705310834688, 8);
+    emit(-2251280255786418176, 8); emit(-2221249544861956084, 8); emit(144392820160266049, 8); emit(-323199245145210880, 8);
+    emit(6104367985156, 8); emit(3858820548847927296, 8); emit(414412804456448, 8); emit(6104358808064, 8);
+    emit(5195863153708105728, 8); emit(7372392590005503373, 8); emit(5242347027005711288, 8); emit(5782999424780293071, 8);
+    emit(6071225312690131265, 8); emit(-8554030549658531512, 8); emit(-2411396125413425165, 8); emit(-5169611713656223412, 8);
+    emit(930205807969042432, 8); emit(-4521332550903219903, 8); emit(65393734614846697, 8); emit(5213551378823118848, 8);
+    emit(5190534909986596925, 8); emit(5282016476440880957, 8); emit(3491699265846690953, 8); emit(-2987773128190425784, 8);
+    emit(2338715680802179404, 8); emit(-5015108343722604918, 8); emit(7420652494644839421, 8); emit(6439847062229219514, 8);
+    emit(-2599762261601484984, 8); emit(4709429699844016460, 8); emit(6511746943882445146, 8); emit(281542359635221337, 8);
+    emit(848340910080, 8); emit(-1729382256906760888, 8); emit(5212968155533541533, 8); emit(189687482808451, 8);
+    emit(265484766976, 8); emit(5188146773390331648, 8); emit(-8266357116038535795, 8); emit(31498809112526901, 8);
+    emit(15073514158227456, 8); emit(420504141824, 8); emit(-1729382256909907128, 8); emit(15073514142826537, 8);
+    emit(317424926720, 8); emit(-1729382256906760888, 8); emit(18382460026941, 8); emit(-1114129045243041024, 8);
+    emit(-8266265017567218857, 8); emit(1062128232431645, 8); emit(5247310391909812921, 8); emit(-3747196990690102793, 8);
+    emit(5255267284918211464, 8); emit(6557241057500257929, 8); emit(7355913975232367299, 8); emit(-327600963004924486, 8);
+    emit(5255358301695687270, 8); emit(9210350770308863, 8); emit(70909656467701760, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(0, 8); emit(0, 8);
+    emit(0, 8); emit(0, 8); emit(3602652102989449656, 8); emit(-8858859775144702474, 8);
+    emit(1889785610370, 8); emit(585148221440, 8); emit(4431767433216265918, 8); emit(196021435511078926, 8);
+    emit(-3605639479554998272, 8); emit(123946252960826240, 8); emit(3204448256, 8); emit(-8970945057838332738, 8);
+    emit(-4519308284456998152, 8); emit(-4356871106158124830, 8); emit(2735584932466873, 8); emit(-9165398972033859584, 8);
+    emit(-4519308281520993793, 8); emit(-2870683229125861150, 8); emit(-5188146770730448568, 8); emit(-4683461287085080576, 8);
+    emit(6538951690840703067, 8); emit(15971909632, 8); emit(-870460480727941495, 8); emit(5283373683191403349, 8);
+    emit(-1616780947655535538, 8); emit(1093924347770310468, 8); emit(7349874591868683295, 8); emit(567456771686, 8);
+    emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8);
+    emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8);
+    emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8);
+    emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8);
+    emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8);
+    emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8);
+    emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8);
+    emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8);
+    emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8);
+    emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8);
+    emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8);
+    emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8);
+    emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8);
+    emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8);
+    emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8);
+    emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8);
+    emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8);
+    emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8);
+    emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8);
+    emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8);
+    emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8);
+    emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8);
+    emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8);
+    emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8);
+    emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8);
+    emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8);
+    emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8);
+    emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8);
+    emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8);
+    emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8);
+    emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8);
+    emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8);
+    emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8);
+    emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8);
+    emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8);
+    emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8);
+    emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8);
+    emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8);
+    emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8);
+    emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8);
+    emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8);
+    emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8);
+    emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8);
+    emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8);
+    emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8);
+    emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8);
+    emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8);
+    emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8);
+    emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8);
+    emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8);
+    emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8);
+    emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8);
+    emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8);
+    emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8);
+    emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8);
+    emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8);
+    emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8);
+    emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8);
+    emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8);
+    emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8);
+    emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8);
+    emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8);
+    emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8);
+    emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8);
+    emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8);
+    emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8);
+    emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8);
+    emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8);
+    emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8);
+    emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8);
+    emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8);
+    emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8);
+    emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8);
+    emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8);
+    emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8);
+    emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8);
+    emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8);
+    emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8);
+    emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8);
+    emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8);
+    emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8);
+    emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8);
+    emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8);
+    emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8);
+    emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8);
+    emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8);
+    emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8);
+    emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8);
+    emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8);
+    emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8);
+    emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8);
+    emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8);
+    emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8);
+    emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8);
+    emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8);
+    emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8);
+    emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8);
+    emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8);
+    emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8);
+    emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8);
+    emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8);
+    emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8);
+    emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8);
+    emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8);
+    emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8);
+    emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8);
+    emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8);
+    emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8);
+    emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8);
+    emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8);
+    emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8);
+    emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8);
+    emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8);
+    emit(3343471923555205120, 8); emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8);
+    emit(7378585039493136516, 8); emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8);
+    emit(7349874591868683295, 8); emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8);
+    emit(8658703, 8); emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8);
+    emit(2216628014, 8); emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8);
+    emit(567456771686, 8); emit(-8926399244464160768, 8); emit(3343471923555205120, 8); emit(8658703, 8);
+    emit(145268933551718, 8); emit(2238058557159243776, 8); emit(7378585039493136516, 8); emit(2216628014, 8);
+    emit(37188846989239808, 8); emit(1093924347770306560, 8); emit(7349874591868683295, 8); emit(567456771686, 8);
+    emit(-8926399244464160768, 8); emit(8742216952446976, 8);
+    ਜੇ !runtime_export(names, "_start", 0) { ਵਾਪਸ 2; }
+    ਜੇ !runtime_export(names, "memset", 1083) { ਵਾਪਸ 2; }
+    emit_ap_literal(5791431489175570766, 8); emit_ap_literal(5494747045628698452, 8); emit_ap_literal(2907449376005964, 8); emit_ap_literal(6869190413569508423, 8);
+    emit_ap_literal(2897554040902484, 8); emit_ap_literal(5495026325540782416, 8); emit_ap_literal(5426660750032854853, 8); emit_ap_literal(5287034945260552202, 8);
+    emit_ap_literal(5642809484340121427, 8); emit_ap_literal(2897554040049759, 8); emit_ap_literal(5284219207633163093, 8); emit_ap_literal(6436488336655736660, 8);
+    emit_ap_literal(3472661568980861779, 8); emit_ap_literal(5495334116216811568, 8); emit_ap_literal(5282159455905862469, 8); emit_ap_literal(6869203701878312274, 8);
+    emit_ap_literal(6866947375019284819, 8); emit_ap_literal(674639, 8); emit_ap_literal(0, 8); emit_ap_literal(49428545226735615, 8);
+    emit_ap_literal(58426948388454399, 8); emit_ap_literal(23, 6);
+    record_section_relocation(ਝੂਠ, 14, 2, 10, 0);
+    record_section_relocation(ਝੂਠ, 19, 3, 10, 0);
+    record_section_relocation(ਝੂਠ, 31, -1, 10, 0);
+    record_section_relocation(ਝੂਠ, 35, -1, 10, 4099);
+    record_section_relocation(ਝੂਠ, 41, -1, 10, 4096);
+    record_section_relocation(ਝੂਠ, 45, -1, 10, 8195);
+    record_section_relocation(ਝੂਠ, 51, -1, 10, 8192);
+    record_section_relocation(ਝੂਠ, 55, -1, 10, 12291);
+    record_section_relocation(ਝੂਠ, 67, -1, 10, 45056);
+    record_section_relocation(ਝੂਠ, 74, 4, 10, 0);
+    record_section_relocation(ਝੂਠ, 93, -1, 10, 12288);
+    record_section_relocation(ਝੂਠ, 100, -1, 10, 12292);
+    record_section_relocation(ਝੂਠ, 116, -1, 10, 12288);
+    record_section_relocation(ਝੂਠ, 123, -1, 10, 12292);
+    record_section_relocation(ਝੂਠ, 136, -1, 10, 12288);
+    record_section_relocation(ਝੂਠ, 147, -1, 10, 12292);
+    record_section_relocation(ਝੂਠ, 176, -1, 10, 0);
+    record_section_relocation(ਝੂਠ, 200, 1, 10, 168);
+    record_section_relocation(ਝੂਠ, 219, 0, 10, 225);
+    record_section_relocation(ਝੂਠ, 238, -1, 2, 81916);
+    record_section_relocation(ਝੂਠ, 279, 1, 2, -4);
+    record_section_relocation(ਝੂਠ, 289, 5, 4, -4);
+    record_section_relocation(ਝੂਠ, 304, -1, 2, 36936);
+    record_section_relocation(ਝੂਠ, 309, 6, 4, -4);
+    record_section_relocation(ਝੂਠ, 336, 7, 4, -4);
+    record_section_relocation(ਝੂਠ, 351, -1, 2, 20476);
+    record_section_relocation(ਝੂਠ, 358, -1, 2, 24572);
+    record_section_relocation(ਝੂਠ, 365, -1, 2, 28668);
+    record_section_relocation(ਝੂਠ, 370, 4, 10, 0);
+    record_section_relocation(ਝੂਠ, 379, 0, 10, 4080);
+    record_section_relocation(ਝੂਠ, 389, -1, 10, 40960);
+    record_section_relocation(ਝੂਠ, 398, -1, 10, 45056);
+    record_section_relocation(ਝੂਠ, 407, 8, 4, -4);
+    record_section_relocation(ਝੂਠ, 428, 9, 4, -4);
+    record_section_relocation(ਝੂਠ, 435, -1, 2, 32764);
+    record_section_relocation(ਝੂਠ, 458, 10, 4, -4);
+    record_section_relocation(ਝੂਠ, 465, -1, 2, 33044);
+    record_section_relocation(ਝੂਠ, 480, 10, 4, -4);
+    record_section_relocation(ਝੂਠ, 487, -1, 2, 33052);
+    record_section_relocation(ਝੂਠ, 499, 10, 4, -4);
+    record_section_relocation(ਝੂਠ, 506, -1, 2, 34868);
+    record_section_relocation(ਝੂਠ, 521, 10, 4, -4);
+    record_section_relocation(ਝੂਠ, 528, -1, 2, 34876);
+    record_section_relocation(ਝੂਠ, 535, -1, 2, 81916);
+    record_section_relocation(ਝੂਠ, 542, -1, 2, 36940);
+    record_section_relocation(ਝੂਠ, 549, -1, 2, 37036);
+    record_section_relocation(ਝੂਠ, 558, -1, 2, 36914);
+    record_section_relocation(ਝੂਠ, 567, -1, 2, 32764);
+    record_section_relocation(ਝੂਠ, 574, -1, 2, 36918);
+    record_section_relocation(ਝੂਠ, 581, -1, 2, 36916);
+    record_section_relocation(ਝੂਠ, 617, -1, 2, 36924);
+    record_section_relocation(ਝੂਠ, 626, -1, 2, 32820);
+    record_section_relocation(ਝੂਠ, 633, -1, 2, 36928);
+    record_section_relocation(ਝੂਠ, 640, -1, 2, 36926);
+    record_section_relocation(ਝੂਠ, 647, 1, 2, 20);
+    record_section_relocation(ਝੂਠ, 667, 11, 4, -4);
+    record_section_relocation(ਝੂਠ, 680, 12, 4, -4);
+    record_section_relocation(ਝੂਠ, 704, -1, 2, 16380);
+    record_section_relocation(ਝੂਠ, 742, -1, 2, 16380);
+    record_section_relocation(ਝੂਠ, 752, 1, 2, 36);
+    record_section_relocation(ਝੂਠ, 766, -1, 2, 45052);
+    record_section_relocation(ਝੂਠ, 778, 0, 2, 4076);
+    record_section_relocation(ਝੂਠ, 832, 0, 10, 4080);
+    record_section_relocation(ਝੂਠ, 842, -1, 10, 40960);
+    record_section_relocation(ਝੂਠ, 855, 13, 4, -4);
+    record_section_relocation(ਝੂਠ, 971, 1, 2, 76);
+    record_section_relocation(ਝੂਠ, 997, 4, 10, 0);
+    record_section_relocation(ਝੂਠ, 1010, -1, 2, 81916);
+    record_section_relocation(ਝੂਠ, 1017, 1, 2, 54);
+    record_section_relocation(ਝੂਠ, 1031, 1, 2, 90);
+    record_section_relocation(ਝੂਠ, 1043, -1, 2, 45036);
+    record_section_relocation(ਝੂਠ, 1055, 1, 2, 112);
+    record_section_relocation(ਝੂਠ, 1067, 1, 2, 114);
+    record_section_relocation(ਝੂਠ, 1097, -1, 2, 37072);
+    record_section_relocation(ਝੂਠ, 4148, 4, 10, 0);
+    record_section_relocation(ਝੂਠ, 4211, -1, 2, 45036);
+    record_section_relocation(ਝੂਠ, 4216, 4, 10, 0);
+    record_section_relocation(ਸੱਚ, 170, 1, 10, 144);
+    import_at[0] = 12;
+    import_length[0] = ਲੰਬਾਈ("bss_start");
+    import_length[1] = ਲੰਬਾਈ("bss_end");
+    import_length[2] = ਲੰਬਾਈ("wx_data_start");
+    import_length[3] = ਲੰਬਾਈ("nirmal_entry");
+    import_length[4] = ਲੰਬਾਈ("nirmal_export_gdt_build");
+    import_length[5] = ਲੰਬਾਈ("nirmal_export_idt_build");
+    import_length[6] = ਲੰਬਾਈ("nirmal_export_pt_build");
+    import_length[7] = ਲੰਬਾਈ("nirmal_export_gdt_word");
+    import_length[8] = ਲੰਬਾਈ("nirmal_export_idt_word");
+    import_length[9] = ਲੰਬਾਈ("nirmal_export_pt_word");
+    import_length[10] = ਲੰਬਾਈ("nirmal_export_pt_nx");
+    import_length[11] = ਲੰਬਾਈ("nirmal_export_syscall_decide");
+    import_count[0] = 12;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ;
+        i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_kernel_start_object(names);
 }

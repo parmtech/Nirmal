@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: Apache-2.0
+// memory.c driver decisions behind the driver_system
+// twin: window slot bounds, window PTE words, mapping
+// ownership, drain bitset words and the exact serial
+// result fields. Pure decisions only; the touch itself
+// is kernel/memory_boot.nirmal through physmem, and
+// serial/invlpg/window_pt address are the exact CPU
+// boundary in --write-memory-surface. PROPOSED.
+ਮੋਡੀਊਲ ਕਰਨਲਯਾਦ;
+ਵਰਤ ਕਰਨਲਪ੍ਰਬੰਧ;
+
+// Two window slots at 0x400000, one frame each.
+ਜਨਤਕ ਕੰਮ ਸਲਾਟਠੀਕ(slot: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਵਾਪਸ slot >= 0 && slot < 2;
+}
+ਜਨਤਕ ਕੰਮ ਖਿੜਕੀਪਤਾ(slot: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ !ਸਲਾਟਠੀਕ(slot) { ਵਾਪਸ 0; }
+    ਵਾਪਸ ਕਰਨਲਪ੍ਰਬੰਧ::ਖਿੜਕੀਪਤਾ(slot);
+}
+
+// Window PTE for an allocatable frame: frame | PRESENT
+// | RW, exactly as memory.c update() stores it (no NX:
+// the window is the supervisor data alias). 0 on misuse.
+ਜਨਤਕ ਕੰਮ ਖਿੜਕੀਪੀਟੀਈ(frame: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ frame < 512 || frame >= 32768 { ਵਾਪਸ 0; }
+    ਰੱਖ f: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(frame);
+    ਵਾਪਸ f * 4096 | 3;
+}
+// Protect drops RW only; release stores 0.
+ਜਨਤਕ ਕੰਮ ਸੁਰੱਖਿਅਤਪੀਟੀਈ(pte: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ (pte & 1) == 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ pte & 18446744073709551613;
+}
+
+// Ownership: generation live, current for the slot, PTE
+// present and still naming the same frame. A stale
+// generation never owns the replacement mapping.
+ਜਨਤਕ ਕੰਮ ਮਾਲਕਹੈ(slot: ਪੂਰਨ੩੨, generation: ਕੁਦਰਤੀ੬੪,
+                   current: ਕੁਦਰਤੀ੬੪, pte: ਕੁਦਰਤੀ੬੪,
+                   frame: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਸਲਾਟਠੀਕ(slot) || generation == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ current != generation { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ (pte & 1) == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ named: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(pte >> 12);
+    ਵਾਪਸ named == frame;
+}
+
+// Drain bitset: byte index and mask for a frame, the
+// uniqueness proof memory.c drain() runs over every
+// seeded frame. -1/0 outside the frame limit.
+ਜਨਤਕ ਕੰਮ ਵੇਖਿਆਬਾਈਟ(frame: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ frame < 0 || frame >= 32768 { ਵਾਪਸ -1; }
+    ਵਾਪਸ frame / 8;
+}
+ਜਨਤਕ ਕੰਮ ਵੇਖਿਆਮਾਸਕ(frame: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ frame < 0 || frame >= 32768 { ਵਾਪਸ 0; }
+    ਬਦਲ mask = 1;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < frame % 8 {
+        mask = mask * 2;
+        i = i + 1;
+    }
+    ਵਾਪਸ mask;
+}
+
+// Acquire refusal, as C: bad slot, slot already mapped,
+// generation exhausted, or frame outside [512, 32768).
+ਜਨਤਕ ਕੰਮ ਲੈਸਕਦਾ(slot: ਪੂਰਨ੩੨, pte: ਕੁਦਰਤੀ੬੪,
+                   generation: ਕੁਦਰਤੀ੬੪,
+                   frame: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਸਲਾਟਠੀਕ(slot) || pte != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ generation == 18446744073709551615 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਖਿੜਕੀਪੀਟੀਈ(frame) != 0;
+}
+
+ਜਨਤਕ ਕੰਮ ਪੀੜ੍ਹੀਠੀਕ(generation: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ {
+    ਵਾਪਸ generation != 18446744073709551615;
+}

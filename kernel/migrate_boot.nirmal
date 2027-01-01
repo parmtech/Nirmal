@@ -1,0 +1,460 @@
+// SPDX-License-Identifier: Apache-2.0
+// migrate.c replacement for the native boot image: two
+// single-writer run queues with live task transfers
+// behind the driver_system twin. Queues stay queues
+// .nirmal instances, LAPIC/AP stay ap_boot, context
+// switch stays the --write-kernel-switch shim, worker
+// and entry addresses the --write-task-surface shim.
+// smp_probe0/1 replace FIRST_CPU variants; k3_dispatch
+// and cpu_worker keep the switch ABI. C stays
+// non-native; deleted 0. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ;
+ਵਰਤ ਕਰਨਲਪ੍ਰਬੰਧ;
+ਵਰਤ ਭੌਤਿਕਯਾਦ;
+ਵਰਤ ਕਰਨਲਸੀਪੀਯੂ;
+ਵਰਤ ਕਰਨਲਸ਼ੁਰੂ;
+
+ਬਾਹਰੀ ਕੰਮ launch_ap() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ lapic_cpu() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ lapic_init(cpu: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ lapic_arm();
+ਬਾਹਰੀ ਕੰਮ lapic_ack() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ lapic_stop();
+ਬਾਹਰੀ ਕੰਮ frames_take() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ frames_count(zero: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ frames_release(frame: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ k3_busy(tag: ਪੂਰਨ੩੨, stop: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ cpu_worker_address() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ cpu_k3_irq_address() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ cpu_k3_request_address() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ cpu_k3_spurious_address() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ cpu_k3_loop_start_address() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ cpu_k3_loop_end_address() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ queue_push0(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ queue_pop0(zero: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ queue_count0(zero: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ queue_share0(peer: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ queue_push1(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ queue_pop1(zero: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ queue_count1(zero: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ queue_share1(peer: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ task_owner: [ਪੂਰਨ੩੨; 7];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ task_frame: [ਕੁਦਰਤੀ੬੪; 7];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ task_top: [ਕੁਦਰਤੀ੬੪; 7];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ task_progress: [ਕੁਦਰਤੀ੬੪; 7];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ task_ticks: [ਪੂਰਨ੩੨; 7];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ task_path: [ਪੂਰਨ੩੨; 7];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ task_migrations: [ਪੂਰਨ੩੨; 7];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cpu_idle: [ਕੁਦਰਤੀ੬੪; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cpu_active: [ਪੂਰਨ੩੨; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cpu_ticks: [ਪੂਰਨ੩੨; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ cpu_exits: [ਪੂਰਨ੩੨; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ started: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ finished: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ unmapped: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ flushed: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ failed: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ first_cpu: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ mail_size_ready: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ mail_batch_ready: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ mail_size: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ mail_sent: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ mail_ids: [ਪੂਰਨ੩੨; 24];
+
+ਕੰਮ ਅਸਫਲ(line: ਪੂਰਨ੩੨) {
+    ਕਰਨਲਸੀਪੀਯੂ::ਵਿਘਨਬੰਦ();
+    ਰੱਖ z = 0;
+    ਰੱਖ previous = ਪਰਮਾਣੂਬਦਲੋ(failed[z], 1, ਢਿੱਲਾ);
+    ਜੇ previous == 0 {
+        ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("K31_FAIL line=");
+        ਕਰਨਲਸੀਪੀਯੂ::ਗਿਣਤੀ(line);
+        ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("\n");
+        ਕਰਨਲਸੀਪੀਯੂ::ਬਾਹਰਜਾਓ(32);
+    }
+    ਕਰਨਲਸੀਪੀਯੂ::ਰੁਕੋ();
+}
+ਕੰਮ ਜਾਂਚੋ(ok: ਤਰਕ, line: ਪੂਰਨ੩੨) {
+    ਜੇ !ok { ਅਸਫਲ(line); }
+}
+ਕੰਮ ਸੰਦਰਭ(ctx: ਕੁਦਰਤੀ੬੪, field: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ offset: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(
+        ਕਰਨਲਸ਼ੁਰੂ::ਸੰਦਰਭਖੇਤਰ(field));
+    ਵਾਪਸ ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੬੪(ctx + offset);
+}
+ਕੰਮ ਸੰਕੇਤ(which: ਪੂਰਨ੩੨) {
+    ਰੱਖ z = 0;
+    ਜੇ which == 0 { ਪਰਮਾਣੂਲਿਖੋ(started[z], 1, ਰਿਹਾਈ); }
+    ਜੇ which == 1 { ਪਰਮਾਣੂਲਿਖੋ(finished[z], 1, ਰਿਹਾਈ); }
+    ਜੇ which == 2 { ਪਰਮਾਣੂਲਿਖੋ(unmapped[z], 1, ਰਿਹਾਈ); }
+    ਜੇ which == 3 { ਪਰਮਾਣੂਲਿਖੋ(flushed[z], 1, ਰਿਹਾਈ); }
+}
+ਕੰਮ ਉਡੀਕੋ(which: ਪੂਰਨ੩੨) {
+    ਰੱਖ z = 0;
+    ਬਦਲ done = 0;
+    ਜਦਤੱਕ done == 0 {
+        ਜੇ which == 0 &&
+            ਪਰਮਾਣੂਪੜ੍ਹੋ(started[z], ਗ੍ਰਹਿਣ) != 0 { done = 1; }
+        ਜੇ which == 1 &&
+            ਪਰਮਾਣੂਪੜ੍ਹੋ(finished[z], ਗ੍ਰਹਿਣ) != 0 { done = 1; }
+        ਜੇ which == 2 &&
+            ਪਰਮਾਣੂਪੜ੍ਹੋ(unmapped[z], ਗ੍ਰਹਿਣ) != 0 { done = 1; }
+        ਜੇ which == 3 &&
+            ਪਰਮਾਣੂਪੜ੍ਹੋ(flushed[z], ਗ੍ਰਹਿਣ) != 0 { done = 1; }
+        ਜੇ done == 0 { ਕਰਨਲਸੀਪੀਯੂ::ਠਹਿਰੋ(); }
+    }
+}
+ਕੰਮ ਦਾਅਵਾ(id: ਪੂਰਨ੩੨, from: ਪੂਰਨ੩੨, to: ਪੂਰਨ੩੨) {
+    ਜਾਂਚੋ(id >= 1 && id <= 6, 801);
+    ਰੱਖ previous = ਪਰਮਾਣੂਤੁਲਨਾਬਦਲੋ(
+        task_owner[id], from, to, ਗ੍ਰਹਿਣਛੱਡ);
+    ਜਾਂਚੋ(previous == from, 802);
+}
+ਕੰਮ ਰੁਕਣਖਾਨਾ(id: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ i: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(id);
+    ਵਾਪਸ ਕਰਨਲਸੀਪੀਯੂ::ਭੰਡਾਰ(1) + 8192 + i * 8;
+}
+ਕੰਮ ਰੁਕਿਆ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੩੨(ਰੁਕਣਖਾਨਾ(id));
+}
+ਕੰਮ ਕਤਾਰਧੱਕੋ(cpu: ਪੂਰਨ੩੨, id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ cpu == 0 { ਵਾਪਸ queue_push0(id); }
+    ਵਾਪਸ queue_push1(id);
+}
+ਕੰਮ ਕਤਾਰਕੱਢੋ(cpu: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ cpu == 0 { ਵਾਪਸ queue_pop0(0); }
+    ਵਾਪਸ queue_pop1(0);
+}
+ਕੰਮ ਕਤਾਰਗਿਣੋ(cpu: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ cpu == 0 { ਵਾਪਸ queue_count0(0); }
+    ਵਾਪਸ queue_count1(0);
+}
+ਕੰਮ ਕਤਾਰਵੰਡੋ(cpu: ਪੂਰਨ੩੨, peer: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ cpu == 0 { ਵਾਪਸ queue_share0(peer); }
+    ਵਾਪਸ queue_share1(peer);
+}
+
+ਜਨਤਕ ਕੰਮ cpu_worker(id: ਪੂਰਨ੩੨) {
+    ਰੱਖ id_wide: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(id);
+    ਬਦਲ cookie: ਕੁਦਰਤੀ੬੪ = 1311862288428302336 + id_wide;
+    ਜਾਂਚੋ(id >= 1 && id <= 6, 811);
+    ਜਾਂਚੋ(lapic_cpu() == first_cpu[0], 812);
+    ਜਾਂਚੋ(task_ticks[id] == 0 && task_progress[id] == 0,
+          813);
+    ਜਾਂਚੋ(ਰੁਕਿਆ(id) == 0, 814);
+    ਰੱਖ tag: ਕੁਦਰਤੀ੬੪ = ਕਰਨਲਪ੍ਰਬੰਧ::ਟੈਗ(id);
+    ਰੱਖ tag32: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(tag);
+    ਰੱਖ count = k3_busy(tag32, ਰੁਕਣਖਾਨਾ(id));
+    ਰੱਖ here = lapic_cpu();
+    ਜਾਂਚੋ(here < 2 && cpu_active[here] == id, 815);
+    ਜਾਂਚੋ((ਕਰਨਲਸੀਪੀਯੂ::ਝੰਡੇ() & 512) == 0, 816);
+    ਜਾਂਚੋ(ਰੁਕਿਆ(id) != 0, 817);
+    ਜਾਂਚੋ(task_ticks[id] == ਕਰਨਲਪ੍ਰਬੰਧ::ਬਜਟ(id), 818);
+    ਜਾਂਚੋ(count >= task_progress[id] && count > 0, 819);
+    ਜਾਂਚੋ((task_path[id] & 1) == here, 820);
+    ਜਾਂਚੋ(cookie == 1311862288428302336 + id_wide, 821);
+    ਕਰਨਲਸੀਪੀਯੂ::ਬੇਨਤੀ(0);
+    ਅਸਫਲ(822);
+}
+
+ਜਨਤਕ ਕੰਮ k3_dispatch(ctx: ਕੁਦਰਤੀ੬੪,
+                       hardware: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ here = lapic_cpu();
+    ਜਾਂਚੋ(here < 2, 831);
+    ਜਾਂਚੋ((ਕਰਨਲਸੀਪੀਯੂ::ਝੰਡੇ() & 512) == 0, 832);
+    ਜਾਂਚੋ((ctx & 15) == 0, 833);
+    ਜਾਂਚੋ(ਸੰਦਰਭ(ctx, 1) == 8 && ਸੰਦਰਭ(ctx, 4) == 16, 834);
+    ਰੱਖ id = cpu_active[here];
+    ਜਾਂਚੋ(id >= 1 && id <= 6, 835);
+    ਰੱਖ owner = ਪਰਮਾਣੂਪੜ੍ਹੋ(task_owner[id], ਢਿੱਲਾ);
+    ਜਾਂਚੋ(owner == 4 + here, 836);
+    ਜੇ cpu_idle[here] == 0 {
+        ਜਾਂਚੋ(hardware == 0, 841);
+        ਜਾਂਚੋ((ਸੰਦਰਭ(ctx, 2) & 512) == 0, 842);
+        ਜਾਂਚੋ(task_frame[id] != 0, 843);
+        cpu_idle[here] = ctx;
+        ਜੇ task_ticks[id] == ਕਰਨਲਪ੍ਰਬੰਧ::ਬਜਟ(id) {
+            ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੩੨(ਰੁਕਣਖਾਨਾ(id), 1);
+        } ਨਹੀਂਤਾਂ {
+            lapic_arm();
+        }
+        ਵਾਪਸ task_frame[id];
+    }
+    ਜਾਂਚੋ(ctx >= task_top[id] - 12288, 851);
+    ਜਾਂਚੋ(ਸੰਦਰਭ(ctx, 3) <= task_top[id], 852);
+    ਜਾਂਚੋ(ਸੰਦਰਭ(ctx, 3) >= ctx + 672, 853);
+    ਜੇ hardware != 0 {
+        ਜਾਂਚੋ(lapic_ack() != 0, 861);
+        ਜਾਂਚੋ((ਸੰਦਰਭ(ctx, 2) & 512) != 0, 862);
+        ਜਾਂਚੋ(ਰੁਕਿਆ(id) == 0, 863);
+        ਜਾਂਚੋ(ਸੰਦਰਭ(ctx, 0) >=
+              cpu_k3_loop_start_address(), 864);
+        ਜਾਂਚੋ(ਸੰਦਰਭ(ctx, 0) <=
+              cpu_k3_loop_end_address(), 865);
+        ਰੱਖ tag = ਕਰਨਲਪ੍ਰਬੰਧ::ਟੈਗ(id);
+        ਜਾਂਚੋ(ਸੰਦਰਭ(ctx, 9) == tag, 866);
+        ਜਾਂਚੋ(ਸੰਦਰਭ(ctx, 6) == tag, 867);
+        ਰੱਖ xmm: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(
+            ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੩੨(ctx + 160));
+        ਜਾਂਚੋ(xmm == tag, 868);
+        ਜਾਂਚੋ(ਸੰਦਰਭ(ctx, 7) == ਰੁਕਣਖਾਨਾ(id), 869);
+        ਜਾਂਚੋ(ਸੰਦਰਭ(ctx, 8) >= task_progress[id], 870);
+        ਜਾਂਚੋ(task_ticks[id] < ਕਰਨਲਪ੍ਰਬੰਧ::ਬਜਟ(id), 871);
+        ਜੇ task_ticks[id] != 0 &&
+            (task_path[id] & 1) != here {
+            task_migrations[id] = task_migrations[id] + 1;
+        }
+        task_path[id] = (task_path[id] << 1) | here;
+        task_progress[id] = ਸੰਦਰਭ(ctx, 8);
+        task_ticks[id] = task_ticks[id] + 1;
+        cpu_ticks[here] = cpu_ticks[here] + 1;
+        task_frame[id] = ctx;
+    } ਨਹੀਂਤਾਂ {
+        ਜਾਂਚੋ(ਰੁਕਿਆ(id) != 0, 881);
+        ਜਾਂਚੋ(task_ticks[id] == ਕਰਨਲਪ੍ਰਬੰਧ::ਬਜਟ(id), 882);
+        ਜਾਂਚੋ((ਸੰਦਰਭ(ctx, 2) & 512) == 0, 883);
+        cpu_exits[here] = cpu_exits[here] + 1;
+        ਰੱਖ zero: ਕੁਦਰਤੀ੬੪ = 0;
+        task_frame[id] = zero;
+    }
+    ਰੱਖ idle = cpu_idle[here];
+    ਰੱਖ zero2: ਕੁਦਰਤੀ੬੪ = 0;
+    cpu_idle[here] = zero2;
+    ਵਾਪਸ idle;
+}
+ਕੰਮ ਇੱਕਚਲਾਓ(here: ਪੂਰਨ੩੨) {
+    ਰੱਖ id = ਕਤਾਰਕੱਢੋ(here);
+    ਦਾਅਵਾ(id, 2 + here, 4 + here);
+    ਜਾਂਚੋ(cpu_idle[here] == 0 && cpu_active[here] == 0, 891);
+    ਜਾਂਚੋ(ਰੁਕਿਆ(id) == 0, 892);
+    ਜਾਂਚੋ((ਕਰਨਲਸੀਪੀਯੂ::ਝੰਡੇ() & 512) == 0, 893);
+    cpu_active[here] = id;
+    ਕਰਨਲਸੀਪੀਯੂ::ਬੇਨਤੀ(0);
+    ਜਾਂਚੋ(cpu_idle[here] == 0 && cpu_active[here] == id, 894);
+    ਜਾਂਚੋ((ਕਰਨਲਸੀਪੀਯੂ::ਝੰਡੇ() & 512) == 0, 895);
+    cpu_active[here] = 0;
+    ਜੇ task_frame[id] != 0 {
+        ਦਾਅਵਾ(id, 4 + here, 2 + here);
+        ਜਾਂਚੋ(ਕਤਾਰਧੱਕੋ(here, id) == 1, 896);
+    } ਨਹੀਂਤਾਂ {
+        ਦਾਅਵਾ(id, 4 + here, 8);
+    }
+}
+ਕੰਮ ਸੰਤੁਲਨ(here: ਪੂਰਨ੩੨, round: ਪੂਰਨ੩੨) {
+    ਜਾਂਚੋ(cpu_active[here] == 0, 901);
+    ਜਾਂਚੋ((ਕਰਨਲਸੀਪੀਯੂ::ਝੰਡੇ() & 512) == 0, 902);
+    ਰੱਖ outbox = round * 2 + here;
+    ਰੱਖ peer_box = round * 2 + (here ^ 1);
+    mail_size[outbox] = ਕਤਾਰਗਿਣੋ(here);
+    ਪਰਮਾਣੂਲਿਖੋ(mail_size_ready[outbox], 1, ਰਿਹਾਈ);
+    ਬਦਲ done = 0;
+    ਜਦਤੱਕ done == 0 {
+        ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(mail_size_ready[peer_box],
+                ਗ੍ਰਹਿਣ) != 0 { done = 1; }
+        ਜੇ done == 0 { ਕਰਨਲਸੀਪੀਯੂ::ਠਹਿਰੋ(); }
+    }
+    ਰੱਖ n = ਕਤਾਰਵੰਡੋ(here, mail_size[peer_box]);
+    ਜਾਂਚੋ(n >= 0 && n <= 6, 903);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ id = ਕਤਾਰਕੱਢੋ(here);
+        ਦਾਅਵਾ(id, 2 + here, 6 + here);
+        ਜਾਂਚੋ(task_ticks[id] > 0, 904);
+        ਜਾਂਚੋ(task_ticks[id] < ਕਰਨਲਪ੍ਰਬੰਧ::ਬਜਟ(id), 905);
+        ਜਾਂਚੋ(task_frame[id] != 0, 906);
+        mail_ids[outbox * 6 + i] = id;
+        i = i + 1;
+    }
+    mail_sent[outbox] = n;
+    ਪਰਮਾਣੂਲਿਖੋ(mail_batch_ready[outbox], 1, ਰਿਹਾਈ);
+    done = 0;
+    ਜਦਤੱਕ done == 0 {
+        ਜੇ ਪਰਮਾਣੂਪੜ੍ਹੋ(mail_batch_ready[peer_box],
+                ਗ੍ਰਹਿਣ) != 0 { done = 1; }
+        ਜੇ done == 0 { ਕਰਨਲਸੀਪੀਯੂ::ਠਹਿਰੋ(); }
+    }
+    ਜਾਂਚੋ(mail_sent[peer_box] >= 0 &&
+          mail_sent[peer_box] <= 6, 907);
+    i = 0;
+    ਜਦਤੱਕ i < mail_sent[peer_box] {
+        ਰੱਖ id = mail_ids[peer_box * 6 + i];
+        ਦਾਅਵਾ(id, 6 + (here ^ 1), 2 + here);
+        ਜਾਂਚੋ(ਕਤਾਰਧੱਕੋ(here, id) == 1, 908);
+        i = i + 1;
+    }
+}
+ਕੰਮ ਚਲਾਓ(here: ਪੂਰਨ੩੨) {
+    ਰੱਖ idt = ਕਰਨਲਸੀਪੀਯੂ::ਭੰਡਾਰ(1);
+    ਕਰਨਲਸੀਪੀਯੂ::ਆਈਡੀਟੀਲਾਓ(idt, 256 * 16 - 1);
+    ਜਾਂਚੋ(lapic_init(here) != 0, 911);
+    ਜਾਂਚੋ(ਕਤਾਰਗਿਣੋ(here) == 0, 912);
+    ਜੇ here == first_cpu[0] {
+        ਬਦਲ id = 1;
+        ਜਦਤੱਕ id <= 6 {
+            ਦਾਅਵਾ(id, 0, 2 + here);
+            ਜਾਂਚੋ(ਕਤਾਰਧੱਕੋ(here, id) == 1, 913);
+            id = id + 1;
+        }
+    }
+    ਬਦਲ lap = 0;
+    ਜਦਤੱਕ lap < 3 {
+        ਰੱਖ size = ਕਤਾਰਗਿਣੋ(here);
+        ਜਾਂਚੋ(size >= 0 && size <= 6, 914);
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < size { ਇੱਕਚਲਾਓ(here); i = i + 1; }
+        ਜੇ lap == 0 || lap == 2 { ਸੰਤੁਲਨ(here, lap / 2); }
+        lap = lap + 1;
+    }
+    ਜਦਤੱਕ ਕਤਾਰਗਿਣੋ(here) > 0 { ਇੱਕਚਲਾਓ(here); }
+    ਜਾਂਚੋ(ਕਤਾਰਗਿਣੋ(here) == 0 && ਕਤਾਰਕੱਢੋ(here) == 0, 915);
+    ਜਾਂਚੋ(cpu_active[here] == 0, 916);
+    lapic_stop();
+}
+ਜਨਤਕ ਕੰਮ ap_worker() {
+    ਉਡੀਕੋ(0);
+    ਚਲਾਓ(1);
+    ਸੰਕੇਤ(1);
+    ਉਡੀਕੋ(2);
+    ਬਦਲ id = 1;
+    ਜਦਤੱਕ id <= 6 {
+        ਬਦਲ i = 1;
+        ਜਦਤੱਕ i <= 4 {
+            ਰੱਖ va = ਕਰਨਲਸ਼ੁਰੂ::ਖਿੜਕੀਪਤਾ(
+                ਕਰਨਲਸ਼ੁਰੂ::ਰਾਖਵਾਂਖਾਨਾ(id) + i);
+            ਕਰਨਲਸੀਪੀਯੂ::ਪੰਨਾਖਾਲੀ(va);
+            i = i + 1;
+        }
+        id = id + 1;
+    }
+    ਸੰਕੇਤ(3);
+}
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ reclaim_frames: [ਪੂਰਨ੩੨; 24];
+ਕੰਮ ਵਾਪਸਲਓ() {
+    ਬਦਲ count = 0;
+    ਬਦਲ id = 1;
+    ਜਦਤੱਕ id <= 6 {
+        ਰੱਖ guard = ਕਰਨਲਸ਼ੁਰੂ::ਰਾਖਵਾਂਖਾਨਾ(id);
+        ਜਾਂਚੋ(ਕਰਨਲਸੀਪੀਯੂ::ਖਿੜਕੀਪੀਟੀਈ(guard) == 0, 921);
+        ਜਾਂਚੋ(ਕਰਨਲਸੀਪੀਯੂ::ਖਿੜਕੀਪੀਟੀਈ(guard + 5) == 0, 922);
+        ਬਦਲ i = 1;
+        ਜਦਤੱਕ i <= 4 {
+            ਰੱਖ slot = guard + i;
+            ਜਾਂਚੋ((ਕਰਨਲਸੀਪੀਯੂ::ਖਿੜਕੀਪੀਟੀਈ(slot) & 1) != 0,
+                  923);
+            reclaim_frames[count] = ਜਾਂਚਬਦਲੀ(
+                ਕਰਨਲਸੀਪੀਯੂ::ਖਿੜਕੀਪੀਟੀਈ(slot) >> 12);
+            count = count + 1;
+            ਕਰਨਲਸੀਪੀਯੂ::ਪੰਨਾਬਦਲੋ(slot, 0);
+            i = i + 1;
+        }
+        id = id + 1;
+    }
+    ਸੰਕੇਤ(2);
+    ਉਡੀਕੋ(3);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < count {
+        ਜਾਂਚੋ(frames_release(reclaim_frames[i]) == 1, 924);
+        i = i + 1;
+    }
+}
+ਕੰਮ ਜਾਂਚਸ਼ੁਰੂ(first: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    first_cpu[0] = first;
+    ਰੱਖ before = frames_count(0);
+    ਜਾਂਚੋ((ਕਰਨਲਸੀਪੀਯੂ::ਝੰਡੇ() & 512) == 0, 931);
+    ਜਾਂਚੋ(ਕਰਨਲਸੀਪੀਯੂ::ਪੋਰਟਪੜ੍ਹੋ(33) == 255, 932);
+    ਜਾਂਚੋ(ਕਰਨਲਸੀਪੀਯੂ::ਪੋਰਟਪੜ੍ਹੋ(161) == 255, 933);
+    ਬਦਲ id = 1;
+    ਜਦਤੱਕ id <= 6 {
+        ਰੱਖ top_cell = ਕਰਨਲਸੀਪੀਯੂ::ਭੰਡਾਰ(1) + 16384;
+        ਰੱਖ id_wide: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(id);
+        ਰੱਖ frame_cells = ਕਰਨਲਸੀਪੀਯੂ::ਭੰਡਾਰ(1) + 24576;
+        ਬਦਲ fi = 0;
+        ਜਦਤੱਕ fi < 4 {
+            ਰੱਖ fat: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(fi);
+            ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੩੨(frame_cells + fat * 4,
+                                  frames_take());
+            fi = fi + 1;
+        }
+        task_frame[id] = ਕਰਨਲਸੀਪੀਯੂ::ਨਵਾਂਸਟੈਕ(id,
+            cpu_worker_address(), top_cell + id_wide * 8,
+            frame_cells);
+        ਜਾਂਚੋ(task_frame[id] != 0, 934);
+        task_top[id] = ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੬੪(
+            top_cell + id_wide * 8);
+        id = id + 1;
+    }
+    ਜਾਂਚੋ(frames_count(0) == before - 24, 935);
+    ਰੱਖ previous_base = ਕਰਨਲਸੀਪੀਯੂ::ਆਈਡੀਟੀਅਧਾਰ();
+    ਰੱਖ previous_limit = ਕਰਨਲਸੀਪੀਯੂ::ਆਈਡੀਟੀਹੱਦ();
+    ਜਾਂਚੋ(previous_limit >= 239, 936);
+    ਰੱਖ idt = ਕਰਨਲਸੀਪੀਯੂ::ਭੰਡਾਰ(1);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 256 * 2 {
+        ਰੱਖ at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(idt + at * 8, 0);
+        i = i + 1;
+    }
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(idt + 14 * 16,
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੬੪(previous_base + 14 * 16));
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(idt + 14 * 16 + 8,
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੬੪(previous_base + 14 * 16 + 8));
+    ਕਰਨਲਸੀਪੀਯੂ::ਗੇਟਲਾਓ(idt, 48, cpu_k3_request_address());
+    ਕਰਨਲਸੀਪੀਯੂ::ਗੇਟਲਾਓ(idt, 64, cpu_k3_irq_address());
+    ਕਰਨਲਸੀਪੀਯੂ::ਗੇਟਲਾਓ(idt, 255,
+        cpu_k3_spurious_address());
+    ਜਾਂਚੋ(launch_ap() != 0, 937);
+    ਸੰਕੇਤ(0);
+    ਚਲਾਓ(0);
+    ਉਡੀਕੋ(1);
+    ਜਾਂਚੋ(cpu_ticks[first] == 11, 941);
+    ਜਾਂਚੋ(cpu_ticks[first ^ 1] == 10, 942);
+    ਜਾਂਚੋ(cpu_exits[first] == 4, 943);
+    ਜਾਂਚੋ(cpu_exits[first ^ 1] == 2, 944);
+    ਜਾਂਚੋ(mail_sent[first] == 3, 945);
+    ਜਾਂਚੋ(mail_sent[2 + (first ^ 1)] == 1, 946);
+    ਜਾਂਚੋ(mail_sent[first ^ 1] == 0, 947);
+    ਜਾਂਚੋ(mail_sent[2 + first] == 0, 948);
+    ਬਦਲ moves = 0;
+    id = 1;
+    ਜਦਤੱਕ id <= 6 {
+        ਰੱਖ owner = ਪਰਮਾਣੂਪੜ੍ਹੋ(task_owner[id], ਢਿੱਲਾ);
+        ਜਾਂਚੋ(owner == 8 && task_frame[id] == 0, 951);
+        ਜਾਂਚੋ(ਰੁਕਿਆ(id) != 0, 952);
+        ਬਦਲ expected = 0;
+        ਜੇ id == 1 { expected = 12; }
+        ਜੇ id == 2 || id == 3 { expected = 15; }
+        ਜੇ first != 0 {
+            expected = expected ^
+                ((1 << ਕਰਨਲਪ੍ਰਬੰਧ::ਬਜਟ(id)) - 1);
+        }
+        ਜਾਂਚੋ(task_ticks[id] == ਕਰਨਲਪ੍ਰਬੰਧ::ਬਜਟ(id), 953);
+        ਜਾਂਚੋ(task_path[id] == expected, 954);
+        ਜਾਂਚੋ(task_progress[id] > 0, 955);
+        moves = moves + task_migrations[id];
+        id = id + 1;
+    }
+    ਜਾਂਚੋ(moves == 4, 956);
+    ਵਾਪਸਲਓ();
+    ਜਾਂਚੋ(frames_count(0) == before, 957);
+    ਕਰਨਲਸੀਪੀਯੂ::ਆਈਡੀਟੀਲਾਓ(previous_base, previous_limit);
+    ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ("NIRMAL_MIGRATE_OK first=");
+    ਕਰਨਲਸੀਪੀਯੂ::ਗਿਣਤੀ(first);
+    ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ(" ticks=");
+    ਕਰਨਲਸੀਪੀਯੂ::ਗਿਣਤੀ(cpu_ticks[0]);
+    ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ(",");
+    ਕਰਨਲਸੀਪੀਯੂ::ਗਿਣਤੀ(cpu_ticks[1]);
+    ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ(" task1=");
+    ਬਦਲ place = task_ticks[1];
+    ਜਦਤੱਕ place > 0 {
+        place = place - 1;
+        ਕਰਨਲਸੀਪੀਯੂ::ਗਿਣਤੀ((task_path[1] >> place) & 1);
+    }
+    ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ(" moves=");
+    ਕਰਨਲਸੀਪੀਯੂ::ਗਿਣਤੀ(moves);
+    ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ(" exits=");
+    ਕਰਨਲਸੀਪੀਯੂ::ਗਿਣਤੀ(cpu_exits[0] + cpu_exits[1]);
+    ਕਰਨਲਸੀਪੀਯੂ::ਕਹੋ(" reclaimed=24\n");
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ smp_probe0() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜਾਂਚਸ਼ੁਰੂ(0); }
+ਜਨਤਕ ਕੰਮ smp_probe1() -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਜਾਂਚਸ਼ੁਰੂ(1); }

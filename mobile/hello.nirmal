@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Reusable hello-app logic ported from android/sample/hello_core.h
-// (the C mirror). Same numeric lifecycle contract as mobile.nirmal:
+// Reusable hello-app logic (C mirror deleted cont. 3). Same numeric lifecycle contract as mobile.nirmal:
 // 0 created, 1 started, 2 resumed, 3 paused, 4 stopped, 5 destroyed.
 // A tap counts only while RESUMED; taps elsewhere are counted as
 // rejected, never applied. Colour/bars are the deterministic

@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+// SQLite reader acceptance: args DB_PATH TABLE
+// EXPECTED_ROWS. Exit 42 only if image loads, table
+// exists with exact row count, first row decodes.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਐਸਕਿਊਲਪੜ੍ਹੋ;
+ਵਰਤ ਬਾਈਨਰੀ;
+
+ਕੰਮ parse_int(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ value = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ b < 48 || b > 57 { ਵਾਪਸ -1; }
+        value = value * 10 + (b - 48);
+        i = i + 1;
+    }
+    ਵਾਪਸ value;
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() < 4 { ਵਾਪਸ 2; }
+    ਰੱਖ image = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(ਦਲੀਲ(1));
+    ਜੇ ਲੰਬਾਈ(image) < 4096 { ਵਾਪਸ 3; }
+    ਰੱਖ tables = ਐਸਕਿਊਲਪੜ੍ਹੋ::load(image);
+    ਜੇ tables < 1 { ਵਾਪਸ 4; }
+    ਰੱਖ t = ਐਸਕਿਊਲਪੜ੍ਹੋ::find_table(ਦਲੀਲ(2));
+    ਜੇ t < 0 { ਵਾਪਸ 5; }
+    ਰੱਖ expected = parse_int(ਦਲੀਲ(3));
+    ਜੇ ਐਸਕਿਊਲਪੜ੍ਹੋ::row_count(t) != expected {
+        ਵਾਪਸ 6;
+    }
+    ਜੇ expected > 0 &&
+        ਐਸਕਿਊਲਪੜ੍ਹੋ::col_count(t, 0) < 1 { ਵਾਪਸ 7; }
+    ਲਿਖੋ("SQLITE_READER_OK\n");
+    ਵਾਪਸ 42;
+}

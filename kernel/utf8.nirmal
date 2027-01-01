@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: Apache-2.0
+// Nirmal conversion of kernel/utf8.h (nirmal_utf8): bounded,
+// freestanding validation of Unicode scalar sequences. Byte
+// zero is data. Ranges on the first continuation exclude
+// overlong encodings, surrogates and scalars above U+10FFFF.
+// Decision logic is identical to the C header on every input
+// that fits the buffer; goldens in kernel/utf8_test.nirmal.
+//
+// Honest boundary: the C header validates a caller-owned
+// pointer of any length. This module is one fixed 1024-byte
+// instance the caller fills byte by byte, because a raw
+// caller pointer/length pair is not yet a safe freestanding
+// Nirmal surface. Lengths outside 0..1024 fail closed
+// (ਝੂਠ) instead of reading past the buffer. kernel/utf8.h
+// stays until its C callers (kernel/app_io.c, kernel/files.c)
+// are converted; deletion gate not met. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕਰਨਲਅੱਖਰਜਾਂਚ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਾਈਟ: [ਪੂਰਨ੩੨; 1024];
+
+ਜਨਤਕ ਕੰਮ ਸਮਰੱਥਾ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 1024; }
+
+ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 1024 {
+        ਬਾਈਟ[i] = 0;
+        i = i + 1;
+    }
+}
+
+// Store one byte (0..255) at 0..1023. Anything else is
+// refused, never truncated into a different byte.
+ਜਨਤਕ ਕੰਮ ਬਾਈਟਰੱਖੋ(ਥਾਂ: ਪੂਰਨ੩੨, ਮੁੱਲ: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਥਾਂ < 0 || ਥਾਂ >= 1024 || ਮੁੱਲ < 0 || ਮੁੱਲ > 255 { ਵਾਪਸ ਝੂਠ; }
+    ਬਾਈਟ[ਥਾਂ] = ਮੁੱਲ;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+ਜਨਤਕ ਕੰਮ ਬਾਈਟਪੜ੍ਹੋ(ਥਾਂ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਥਾਂ < 0 || ਥਾਂ >= 1024 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਬਾਈਟ[ਥਾਂ];
+}
+
+// ਸੱਚ exactly when the first ਲੰਬਾਈ bytes are a valid scalar
+// sequence, mirroring nirmal_utf8 branch for branch.
+ਜਨਤਕ ਕੰਮ ਜਾਂਚੋ(ਲੰਬਾਈ: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ < 0 || ਲੰਬਾਈ > 1024 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ {
+        ਰੱਖ ਮੁੱਖ = ਬਾਈਟ[i];
+        i = i + 1;
+        // ASCII, including byte zero as data, needs no more.
+        ਜੇ ਮੁੱਖ >= 128 {
+            ਜੇ ਮੁੱਖ < 194 || ਮੁੱਖ > 244 { ਵਾਪਸ ਝੂਠ; }
+            ਬਦਲ ਹੋਰ = 3;
+            ਜੇ ਮੁੱਖ < 224 { ਹੋਰ = 1; }
+            ਜੇ ਮੁੱਖ >= 224 && ਮੁੱਖ < 240 { ਹੋਰ = 2; }
+            ਜੇ ਲੰਬਾਈ - i < ਹੋਰ { ਵਾਪਸ ਝੂਠ; }
+            ਰੱਖ ਦੂਜਾ = ਬਾਈਟ[i];
+            ਜੇ ਮੁੱਖ == 224 && ਦੂਜਾ < 160 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ ਮੁੱਖ == 237 && ਦੂਜਾ >= 160 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ ਮੁੱਖ == 240 && ਦੂਜਾ < 144 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ ਮੁੱਖ == 244 && ਦੂਜਾ >= 144 { ਵਾਪਸ ਝੂਠ; }
+            ਜਦਤੱਕ ਹੋਰ > 0 {
+                ਜੇ (ਬਾਈਟ[i] & 192) != 128 { ਵਾਪਸ ਝੂਠ; }
+                i = i + 1;
+                ਹੋਰ = ਹੋਰ - 1;
+            }
+        }
+    }
+    ਵਾਪਸ ਸੱਚ;
+}

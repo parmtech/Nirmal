@@ -31,7 +31,7 @@ and never to be pinned as the current seed:
    be pinned (first: `48bd34b…` above, or a newer main the owner
    names) and record `git rev-parse HEAD`.
 2. From the existing trusted kit, run the fail-closed proof:
-   `sh compiler/selfhost/verify-pure-rebuild.sh <trusted-kit> <gen2>`
+   `nirmal-self ci <trusted-kit> <results>` (gen2 kit in `<results>/gen2`)
    — consecutive generations byte-identical (fixed point
    within 4 generations), poisoned
    clang/cc/gcc/cargo/rustc/ld never invoked, no `PT_INTERP`,
@@ -41,7 +41,7 @@ and never to be pinned as the current seed:
    byte-identical file for file (`diff -rq`, matching SHA-256).
    Any mismatch stops the release; investigate, do not publish.
 4. Run the full gate locally against the candidate seed:
-   `sh compiler/selfhost/pure-kit-ci.sh <gen2> <results>` —
+   `nirmal-self ci <gen2> <results>` —
    bootstrap byte-identical, library **56/56** exit 42,
    seed-vs-gen2 differential mismatch = 0, gen2 output
    deterministic, no Rust/C/Python/Clang invoked. If library is
@@ -55,7 +55,7 @@ and never to be pinned as the current seed:
    record only the public-key fingerprint in `provenance.txt`).
 7. `provenance.txt` records: source SHA, release tag, builder host
    OS/arch, trusted-kit origin and its four SHA-256s, gen1/gen2
-   SHA-256s, second-host gen2 SHA-256s, verify + pure-kit-ci logs'
+   SHA-256s, second-host gen2 SHA-256s, ci logs'
    PASS lines, library pass count with denominator, differential
    corpus/both-run/both-reject/mismatch counts, tarball SHA-256,
    and the seed-ancestry statement. No claim beyond these numbers.
@@ -93,9 +93,8 @@ double-compiling before publishing a replacement.
 
 Pinned checkout, `contents: read`, no persisted credentials.
 Manifest gate → HTTPS download → tarball + per-file SHA-256 →
-exactly-four-files check → `compiler/selfhost/pure-kit-ci.sh`:
-poisoned clang/cc/gcc/cargo/rustc/python/python3/ld, static audit
-of rebuild scripts, fixed-point byte-identical bootstrap, library
+exactly-four-files check → driver `ci` command:
+PATH=/nonexistent for every subprocess, compiler/ foreign-code audit, fixed-point byte-identical bootstrap, library
 exactly 56 tests all exit 42, seed-vs-gen2 differential over
 `compiler/tests/fixtures/*.nirmal` + `pure_kit_test.nirmal`
 (both-reject = match, exit/stdout compared, gen2 determinism

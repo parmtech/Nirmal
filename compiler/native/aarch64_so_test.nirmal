@@ -5,10 +5,9 @@
 // and weighted byte sums below were computed by running the
 // Python original on the same inputs; sha256 goldens are in
 // the progress entry. Exit 42 only if exact.
-// Logic parity only: build_mobile_payload.py still calls the
-// Python builder until the frontend/IR compiler also lands in
-// Nirmal; old Python kept. Bounded buffers fail closed (-13)
-// where Python is unbounded.
+// The Python original was retired after byte-identical parity
+// proof. Bounded buffers fail closed (-13) where Python was
+// unbounded.
 ਮੋਡੀਊਲ ਪਰਖ;
 ਵਰਤ ਆਰਮ੬੪ਸਾਂਝਾ;
 

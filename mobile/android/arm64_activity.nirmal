@@ -1,0 +1,1036 @@
+// SPDX-License-Identifier: Apache-2.0
+// Android ARM64 NativeActivity payload shell in
+// Nirmal (100% slice C4 cont.): own AArch64 encoder
+// + builder emitting ANativeActivity_onCreate with
+// the eleven callbacks payload_shell.c installs,
+// forwarding every decision to libnirmal_mobile.so
+// (nirmal_shell_*/nirmal_hello_*/nirmal_mobile_*
+// imports, DT_NEEDED libandroid.so + liblog.so +
+// libnirmal_mobile.so): lifecycle, window/input
+// create/destroy, frame_valid/posted, motion phases
+// with float coords, key Back finish, redraw-needed,
+// tap colour/bars from the payload, NirmalPayload
+// logcat. This replaces payload_shell.c in the
+// emulator APK; real-phone proof still owed.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਆਰਮਸਰਗਰਮੀ;
+ਵਰਤ ਆਰਮ੬੪ਸਾਂਝਾ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ aa_state: [ਪੂਰਨ੩੨; 24];
+// 0 code words 1 oncreate 2 callback base 3 data vaddr
+// 4..12 stub offsets 13 plt base 14 patch count
+// 15 draw offset 16 input-ready offset 17 data len
+// 18 emit error flag 19 fwd patch count
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ aa_patch_site: [ਪੂਰਨ੩੨; 160];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ aa_patch_kind: [ਪੂਰਨ੩੨; 160];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ aa_patch_arg: [ਪੂਰਨ੩੨; 160];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ aa_fwd_site: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ aa_fwd_kind: [ਪੂਰਨ੩੨; 64];
+// fwd kind: 0..13 b.cond cond, 14 b, 100+reg cbz
+
+ਜਨਤਕ ਕੰਮ enc_ret() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 3596551104; }
+ਜਨਤਕ ਕੰਮ enc_nop() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 3573751839; }
+ਜਨਤਕ ਕੰਮ enc_adr(rd: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || offset % 4 != 0
+        || offset < -1048576 || offset > 1048572 {
+        ਵਾਪਸ 0;
+    }
+    ਬਦਲ imm = offset;
+    ਜੇ imm < 0 { imm = imm + 2097152; }
+    ਰੱਖ lo: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(imm & 3);
+    ਰੱਖ hi: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ((imm >> 2) & 524287);
+    ਵਾਪਸ 268435456 | (lo << 29) | (hi << 5)
+        | ਜਾਂਚਬਦਲੀ(rd);
+}
+ਜਨਤਕ ਕੰਮ enc_ldr(rt: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        offset: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rt < 0 || rt > 31 || rn < 0 || rn > 31
+        || offset < 0 || offset > 32760 || offset % 8 != 0 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 4181721088 | (ਜਾਂਚਬਦਲੀ(offset / 8) << 10)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rt);
+}
+ਜਨਤਕ ਕੰਮ enc_str(rt: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        offset: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rt < 0 || rt > 31 || rn < 0 || rn > 31
+        || offset < 0 || offset > 32760 || offset % 8 != 0 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 4177526784 | (ਜਾਂਚਬਦਲੀ(offset / 8) << 10)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rt);
+}
+ਜਨਤਕ ਕੰਮ enc_ldr_w(rt: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        offset: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rt < 0 || rt > 31 || rn < 0 || rn > 31
+        || offset < 0 || offset > 16380 || offset % 4 != 0 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 3107979264 | (ਜਾਂਚਬਦਲੀ(offset / 4) << 10)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rt);
+}
+ਜਨਤਕ ਕੰਮ enc_str_w(rt: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        offset: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rt < 0 || rt > 31 || rn < 0 || rn > 31
+        || offset < 0 || offset > 16380 || offset % 4 != 0 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 3103784960 | (ਜਾਂਚਬਦਲੀ(offset / 4) << 10)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rt);
+}
+// str wt, [xn, wm, uxtw #2]
+ਜਨਤਕ ਕੰਮ enc_str_w_reg(rt: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        rm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rt < 0 || rt > 31 || rn < 0 || rn > 31
+        || rm < 0 || rm > 31 { ਵਾਪਸ 0; }
+    ਵਾਪਸ 3089135616 | (ਜਾਂਚਬਦਲੀ(rm) << 16)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rt);
+}
+ਜਨਤਕ ਕੰਮ enc_movz_w(rd: ਪੂਰਨ੩੨, imm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || imm < 0 || imm > 65535 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 1384120320 | (ਜਾਂਚਬਦਲੀ(imm) << 5)
+        | ਜਾਂਚਬਦਲੀ(rd);
+}
+// movk wd, #imm16, lsl #16
+ਜਨਤਕ ਕੰਮ enc_movk_w16(rd: ਪੂਰਨ੩੨, imm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || imm < 0 || imm > 65535 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 1923088384 | (ਜਾਂਚਬਦਲੀ(imm) << 5)
+        | ਜਾਂਚਬਦਲੀ(rd);
+}
+ਜਨਤਕ ਕੰਮ enc_add_imm(rd: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        imm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || rn < 0 || rn > 31
+        || imm < 0 || imm > 4095 { ਵਾਪਸ 0; }
+    ਵਾਪਸ 2432696320 | (ਜਾਂਚਬਦਲੀ(imm) << 10)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rd);
+}
+ਜਨਤਕ ਕੰਮ enc_add_w_imm(rd: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        imm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || rn < 0 || rn > 31
+        || imm < 0 || imm > 4095 { ਵਾਪਸ 0; }
+    ਵਾਪਸ 285212672 | (ਜਾਂਚਬਦਲੀ(imm) << 10)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rd);
+}
+ਜਨਤਕ ਕੰਮ enc_sub_imm(rd: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        imm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || rn < 0 || rn > 31
+        || imm < 0 || imm > 4095 { ਵਾਪਸ 0; }
+    ਵਾਪਸ 3506438144 | (ਜਾਂਚਬਦਲੀ(imm) << 10)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rd);
+}
+ਜਨਤਕ ਕੰਮ enc_bl(offset: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ offset % 4 != 0 || offset < -134217728
+        || offset > 134217724 { ਵਾਪਸ 0; }
+    ਬਦਲ imm = offset / 4;
+    ਜੇ imm < 0 { imm = imm + 67108864; }
+    ਵਾਪਸ 2483027968 | ਜਾਂਚਬਦਲੀ(imm);
+}
+ਜਨਤਕ ਕੰਮ enc_b(offset: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ offset % 4 != 0 || offset < -134217728
+        || offset > 134217724 { ਵਾਪਸ 0; }
+    ਬਦਲ imm = offset / 4;
+    ਜੇ imm < 0 { imm = imm + 67108864; }
+    ਵਾਪਸ 335544320 | ਜਾਂਚਬਦਲੀ(imm);
+}
+// b.cond: eq0 ne1 ge10 lt11 gt12 le13
+ਜਨਤਕ ਕੰਮ enc_bcond(cond: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ cond < 0 || cond > 15 || offset % 4 != 0
+        || offset < -1048576 || offset > 1048572 {
+        ਵਾਪਸ 0;
+    }
+    ਬਦਲ imm = offset / 4;
+    ਜੇ imm < 0 { imm = imm + 524288; }
+    ਵਾਪਸ 1409286144 | (ਜਾਂਚਬਦਲੀ(imm) << 5)
+        | ਜਾਂਚਬਦਲੀ(cond);
+}
+ਜਨਤਕ ਕੰਮ enc_cbz(rt: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rt < 0 || rt > 31 || offset % 4 != 0
+        || offset < -1048576 || offset > 1048572 {
+        ਵਾਪਸ 0;
+    }
+    ਬਦਲ imm = offset / 4;
+    ਜੇ imm < 0 { imm = imm + 524288; }
+    ਵਾਪਸ 3019898880 | (ਜਾਂਚਬਦਲੀ(imm) << 5)
+        | ਜਾਂਚਬਦਲੀ(rt);
+}
+ਜਨਤਕ ਕੰਮ enc_adrp(rd: ਪੂਰਨ੩੨, pages: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || pages < -1048576
+        || pages > 1048575 {
+        ਵਾਪਸ 0;
+    }
+    ਬਦਲ imm = pages;
+    ਜੇ imm < 0 { imm = imm + 2097152; }
+    ਰੱਖ lo: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(imm & 3);
+    ਰੱਖ hi: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ((imm >> 2) & 524287);
+    ਵਾਪਸ 2415919104 | (lo << 29) | (hi << 5)
+        | ਜਾਂਚਬਦਲੀ(rd);
+}
+ਜਨਤਕ ਕੰਮ enc_br(rn: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rn < 0 || rn > 31 { ਵਾਪਸ 0; }
+    ਵਾਪਸ 3592355840 | (ਜਾਂਚਬਦਲੀ(rn) << 5);
+}
+ਜਨਤਕ ਕੰਮ enc_mov(rd: ਪੂਰਨ੩੨, rm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || rm < 0 || rm > 31 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 2852127712 | (ਜਾਂਚਬਦਲੀ(rm) << 16)
+        | ਜਾਂਚਬਦਲੀ(rd);
+}
+ਜਨਤਕ ਕੰਮ enc_mov_w(rd: ਪੂਰਨ੩੨, rm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || rm < 0 || rm > 31 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 704644064 | (ਜਾਂਚਬਦਲੀ(rm) << 16)
+        | ਜਾਂਚਬਦਲੀ(rd);
+}
+ਜਨਤਕ ਕੰਮ enc_movz_x(rd: ਪੂਰਨ੩੨, imm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || imm < 0 || imm > 65535 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 3531603968 | (ਜਾਂਚਬਦਲੀ(imm) << 5)
+        | ਜਾਂਚਬਦਲੀ(rd);
+}
+ਜਨਤਕ ਕੰਮ enc_cmp_w_imm(rn: ਪੂਰਨ੩੨, imm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rn < 0 || rn > 31 || imm < 0 || imm > 4095 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 1895825408 | (ਜਾਂਚਬਦਲੀ(imm) << 10)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | 31;
+}
+ਜਨਤਕ ਕੰਮ enc_cmp_w_reg(rn: ਪੂਰਨ੩੨, rm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rn < 0 || rn > 31 || rm < 0 || rm > 31 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 1795162112 | (ਜਾਂਚਬਦਲੀ(rm) << 16)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | 31;
+}
+ਜਨਤਕ ਕੰਮ enc_add_reg(rd: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        rm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ 2332033024 | (ਜਾਂਚਬਦਲੀ(rm) << 16)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rd);
+}
+ਜਨਤਕ ਕੰਮ enc_add_w_reg(rd: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        rm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ 184549376 | (ਜਾਂਚਬਦਲੀ(rm) << 16)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rd);
+}
+ਜਨਤਕ ਕੰਮ enc_sub_w_reg(rd: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        rm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ 1258291200 | (ਜਾਂਚਬਦਲੀ(rm) << 16)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rd);
+}
+ਜਨਤਕ ਕੰਮ enc_and_w_reg(rd: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        rm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ 167772160 | (ਜਾਂਚਬਦਲੀ(rm) << 16)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rd);
+}
+ਜਨਤਕ ਕੰਮ enc_mul_w(rd: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        rm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ 453016576 | (ਜਾਂਚਬਦਲੀ(rm) << 16)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rd);
+}
+ਜਨਤਕ ਕੰਮ enc_udiv_w(rd: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        rm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ 448792576 | (ਜਾਂਚਬਦਲੀ(rm) << 16)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rd);
+}
+// msub wd, wn, wm, wa = wa - wn * wm
+ਜਨਤਕ ਕੰਮ enc_msub_w(rd: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        rm: ਪੂਰਨ੩੨, ra: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ 453017600 | (ਜਾਂਚਬਦਲੀ(rm) << 16)
+        | (ਜਾਂਚਬਦਲੀ(ra) << 10)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rd);
+}
+// lsr wd, wn, #shift (ubfm)
+ਜਨਤਕ ਕੰਮ enc_lsr_w(rd: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        shift: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ shift < 0 || shift > 31 { ਵਾਪਸ 0; }
+    ਵਾਪਸ 1392508928 | (ਜਾਂਚਬਦਲੀ(shift) << 16)
+        | (31 << 10) | (ਜਾਂਚਬਦਲੀ(rn) << 5)
+        | ਜਾਂਚਬਦਲੀ(rd);
+}
+// lsl wd, wn, #shift (ubfm)
+ਜਨਤਕ ਕੰਮ enc_lsl_w(rd: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        shift: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ shift < 0 || shift > 31 { ਵਾਪਸ 0; }
+    ਵਾਪਸ 1392508928
+        | (ਜਾਂਚਬਦਲੀ(32 - shift) << 16)
+        | (ਜਾਂਚਬਦਲੀ(31 - shift) << 10)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rd);
+}
+// lsl xd, xn, #shift (ubfm)
+ਜਨਤਕ ਕੰਮ enc_lsl_x(rd: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        shift: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ shift < 0 || shift > 63 { ਵਾਪਸ 0; }
+    ਵਾਪਸ 3544186880
+        | (ਜਾਂਚਬਦਲੀ(64 - shift) << 16)
+        | (ਜਾਂਚਬਦਲੀ(63 - shift) << 10)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rd);
+}
+
+// fcvtzs wd, sn (float motion coords to int)
+ਜਨਤਕ ਕੰਮ enc_fcvtzs_w_s(rd: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨)
+        -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || rn < 0 || rn > 31 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 507510784 | (ਜਾਂਚਬਦਲੀ(rn) << 5)
+        | ਜਾਂਚਬਦਲੀ(rd);
+}
+ਕੰਮ emit(word: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ {
+    ਜੇ word == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਕੋਡਸ਼ਬਦਪਾਓ(word) { ਵਾਪਸ ਝੂਠ; }
+    aa_state[0] = aa_state[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ emit_or_flag(word: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ {
+    ਰੱਖ ok = emit(word);
+    ਜੇ !ok { aa_state[18] = 1; }
+    ਵਾਪਸ ok;
+}
+ਕੰਮ cur_off() -> ਪੂਰਨ੩੨ { ਵਾਪਸ aa_state[0] * 4; }
+ਕੰਮ add_patch(kind: ਪੂਰਨ੩੨, arg: ਪੂਰਨ੩੨) {
+    ਰੱਖ at = aa_state[14];
+    ਜੇ at >= 160 { aa_state[18] = 1; ਵਾਪਸ; }
+    aa_patch_site[at] = cur_off();
+    aa_patch_kind[at] = kind;
+    aa_patch_arg[at] = arg;
+    aa_state[14] = at + 1;
+    emit_or_flag(enc_nop());
+}
+ਕੰਮ e_bl_plt(import_index: ਪੂਰਨ੩੨) {
+    add_patch(0, import_index);
+}
+ਕੰਮ e_bl_draw() { add_patch(1, 0); }
+ਕੰਮ e_bl_input() { add_patch(2, 0); }
+ਕੰਮ e_adr_input() { add_patch(3, 3); }
+ਕੰਮ e_fwd(kind: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ at = aa_state[19];
+    ਜੇ at >= 64 { aa_state[18] = 1; ਵਾਪਸ -1; }
+    aa_fwd_site[at] = cur_off();
+    aa_fwd_kind[at] = kind;
+    aa_state[19] = at + 1;
+    emit_or_flag(enc_nop());
+    ਵਾਪਸ at;
+}
+ਕੰਮ fix_fwd(at: ਪੂਰਨ੩੨, target: ਪੂਰਨ੩੨) {
+    ਜੇ at < 0 { aa_state[18] = 1; ਵਾਪਸ; }
+    ਰੱਖ site = aa_fwd_site[at];
+    ਰੱਖ kind = aa_fwd_kind[at];
+    ਬਦਲ word: ਕੁਦਰਤੀ੬੪ = 0;
+    ਜੇ kind == 14 { word = enc_b(target - site); }
+    ਜੇ kind < 14 {
+        word = enc_bcond(kind, target - site);
+    }
+    ਜੇ kind >= 100 {
+        word = enc_cbz(kind - 100, target - site);
+    }
+    ਰੱਖ patched = ਆਰਮ੬੪ਸਾਂਝਾ::ਕੋਡਸ਼ਬਦਬਦਲੋ(site / 4, word);
+    ਜੇ !patched { aa_state[18] = 1; }
+}
+// ANativeActivityCallbacks slot indices: onStart 0,
+// onResume 1, onSaveInstanceState 2, onPause 3,
+// onStop 4, onDestroy 5, onWindowFocusChanged 6,
+// onNativeWindowCreated 7, onNativeWindowResized 8,
+// onNativeWindowRedrawNeeded 9,
+// onNativeWindowDestroyed 10, onInputQueueCreated 11,
+// onInputQueueDestroyed 12, onConfigurationChanged 13,
+// onLowMemory 14. Stub order i: start, resume, pause,
+// stop, destroy, windowCreated, windowDestroyed,
+// inputCreated, inputDestroyed, resized, redraw.
+ਕੰਮ callback_slot(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i == 0 { ਵਾਪਸ 0; }
+    ਜੇ i == 1 { ਵਾਪਸ 1; }
+    ਜੇ i == 2 { ਵਾਪਸ 3; }
+    ਜੇ i == 3 { ਵਾਪਸ 4; }
+    ਜੇ i == 4 { ਵਾਪਸ 5; }
+    ਜੇ i == 5 { ਵਾਪਸ 7; }
+    ਜੇ i == 6 { ਵਾਪਸ 10; }
+    ਜੇ i == 7 { ਵਾਪਸ 11; }
+    ਜੇ i == 8 { ਵਾਪਸ 12; }
+    ਜੇ i == 9 { ਵਾਪਸ 8; }
+    ਵਾਪਸ 9;
+}
+ਕੰਮ stub_kind(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ i < 9 { ਵਾਪਸ 4 + i; }
+    ਜੇ i == 9 { ਵਾਪਸ 20; }
+    ਵਾਪਸ 21;
+}
+// Data segment at 32768, text page 16384: adrp +4
+// pages reaches the data page from any text offset.
+ਕੰਮ e_data_addr(rd: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨) {
+    emit_or_flag(enc_adrp(rd, 4));
+    emit_or_flag(enc_add_imm(rd, rd, offset));
+}
+ਕੰਮ e_prologue(size: ਪੂਰਨ੩੨) {
+    emit_or_flag(enc_sub_imm(31, 31, size));
+    emit_or_flag(enc_str(30, 31, 0));
+}
+ਕੰਮ e_epilogue(size: ਪੂਰਨ੩੨) {
+    emit_or_flag(enc_ldr(30, 31, 0));
+    emit_or_flag(enc_add_imm(31, 31, size));
+    emit_or_flag(enc_ret());
+}
+// __android_log_print(4, "NirmalPayload", msg, ...)
+ਕੰਮ e_log(msg_offset: ਪੂਰਨ੩੨) {
+    emit_or_flag(enc_movz_w(0, 4));
+    e_data_addr(1, 408);
+    e_data_addr(2, msg_offset);
+    e_bl_plt(3);
+}
+ਕੰਮ emit_draw() {
+    aa_state[15] = cur_off();
+    emit_or_flag(enc_sub_imm(31, 31, 96));
+    emit_or_flag(enc_str(30, 31, 0));
+    ਬਦਲ r = 19;
+    ਜਦਤੱਕ r <= 28 {
+        emit_or_flag(enc_str(r, 31, (r - 18) * 8));
+        r = r + 1;
+    }
+    e_data_addr(9, 0);
+    emit_or_flag(enc_ldr(19, 9, 0));
+    ਰੱਖ p_null = e_fwd(119);
+    emit_or_flag(enc_mov(0, 19));
+    e_data_addr(1, 32);
+    emit_or_flag(enc_movz_x(2, 0));
+    e_bl_plt(0);
+    emit_or_flag(enc_cmp_w_imm(0, 0));
+    ਰੱਖ p_lock = e_fwd(1);
+    e_data_addr(9, 32);
+    emit_or_flag(enc_ldr_w(20, 9, 0));
+    emit_or_flag(enc_ldr_w(21, 9, 4));
+    emit_or_flag(enc_ldr_w(22, 9, 8));
+    emit_or_flag(enc_ldr_w(24, 9, 12));
+    emit_or_flag(enc_ldr(23, 9, 16));
+    // nirmal_shell_frame_valid(format,bits,w,h,stride)
+    emit_or_flag(enc_mov_w(0, 24));
+    emit_or_flag(enc_movz_w(1, 0));
+    ਰੱਖ p_bits = e_fwd(123);
+    emit_or_flag(enc_movz_w(1, 1));
+    fix_fwd(p_bits, cur_off());
+    emit_or_flag(enc_mov_w(2, 20));
+    emit_or_flag(enc_mov_w(3, 21));
+    emit_or_flag(enc_mov_w(4, 22));
+    e_bl_plt(25);
+    emit_or_flag(enc_cmp_w_imm(0, 0));
+    ਰੱਖ p_frame = e_fwd(1);
+    e_bl_plt(30);
+    emit_or_flag(enc_mov_w(24, 0));
+    emit_or_flag(enc_mov_w(0, 24));
+    e_bl_plt(31);
+    emit_or_flag(enc_mov_w(25, 0));
+    emit_or_flag(enc_mov_w(0, 24));
+    e_bl_plt(32);
+    emit_or_flag(enc_mov_w(26, 0));
+    // white_limit = ceil(bars*width/17)
+    emit_or_flag(enc_mul_w(14, 25, 20));
+    emit_or_flag(enc_add_w_imm(14, 14, 16));
+    emit_or_flag(enc_movz_w(11, 17));
+    emit_or_flag(enc_udiv_w(28, 14, 11));
+    emit_or_flag(enc_lsr_w(15, 21, 4));
+    emit_or_flag(enc_sub_w_reg(15, 21, 15));
+    emit_or_flag(enc_movz_w(17, 0));
+    emit_or_flag(enc_mov(27, 23));
+    ਰੱਖ outer = cur_off();
+    emit_or_flag(enc_cmp_w_reg(17, 21));
+    ਰੱਖ p_done = e_fwd(10);
+    emit_or_flag(enc_movz_w(16, 0));
+    ਰੱਖ inner = cur_off();
+    emit_or_flag(enc_cmp_w_reg(16, 20));
+    ਰੱਖ p_row = e_fwd(10);
+    emit_or_flag(enc_cmp_w_reg(17, 15));
+    ਰੱਖ p_band = e_fwd(11);
+    emit_or_flag(enc_cmp_w_reg(16, 28));
+    ਰੱਖ p_white = e_fwd(10);
+    emit_or_flag(enc_movz_w(10, 65535));
+    emit_or_flag(enc_movk_w16(10, 65535));
+    ਰੱਖ p_store = e_fwd(14);
+    fix_fwd(p_band, cur_off());
+    fix_fwd(p_white, cur_off());
+    emit_or_flag(enc_mov_w(10, 26));
+    fix_fwd(p_store, cur_off());
+    emit_or_flag(enc_str_w_reg(10, 27, 16));
+    emit_or_flag(enc_add_w_imm(16, 16, 1));
+    emit_or_flag(enc_b(inner - cur_off()));
+    fix_fwd(p_row, cur_off());
+    emit_or_flag(enc_add_w_imm(17, 17, 1));
+    emit_or_flag(enc_lsl_x(9, 22, 2));
+    emit_or_flag(enc_add_reg(27, 27, 9));
+    emit_or_flag(enc_b(outer - cur_off()));
+    fix_fwd(p_done, cur_off());
+    emit_or_flag(enc_mov(0, 19));
+    e_bl_plt(1);
+    e_bl_plt(26);
+    e_bl_plt(33);
+    emit_or_flag(enc_mov_w(5, 0));
+    emit_or_flag(enc_movz_w(0, 4));
+    e_data_addr(1, 408);
+    e_data_addr(2, 760);
+    emit_or_flag(enc_mov_w(3, 24));
+    emit_or_flag(enc_mov_w(4, 25));
+    e_bl_plt(3);
+    ਰੱਖ p_epi = e_fwd(14);
+    fix_fwd(p_frame, cur_off());
+    emit_or_flag(enc_mov(0, 19));
+    e_bl_plt(1);
+    emit_or_flag(enc_movz_w(0, 4));
+    e_data_addr(1, 408);
+    e_data_addr(2, 828);
+    e_data_addr(9, 32);
+    emit_or_flag(enc_ldr_w(3, 9, 12));
+    emit_or_flag(enc_ldr_w(4, 9, 0));
+    emit_or_flag(enc_ldr_w(5, 9, 4));
+    emit_or_flag(enc_ldr_w(6, 9, 8));
+    e_bl_plt(3);
+    ਰੱਖ epi = cur_off();
+    fix_fwd(p_epi, epi);
+    fix_fwd(p_null, epi);
+    fix_fwd(p_lock, epi + 52);
+    r = 19;
+    ਜਦਤੱਕ r <= 28 {
+        emit_or_flag(enc_ldr(r, 31, (r - 18) * 8));
+        r = r + 1;
+    }
+    e_epilogue(96);
+    // Lock-failed stub (epi+52): log + restore + ret.
+    e_log(872);
+    r = 19;
+    ਜਦਤੱਕ r <= 28 {
+        emit_or_flag(enc_ldr(r, 31, (r - 18) * 8));
+        r = r + 1;
+    }
+    e_epilogue(96);
+}
+ਕੰਮ emit_input_ready() {
+    aa_state[16] = cur_off();
+    emit_or_flag(enc_sub_imm(31, 31, 64));
+    emit_or_flag(enc_str(30, 31, 0));
+    ਬਦਲ r = 19;
+    ਜਦਤੱਕ r <= 25 {
+        emit_or_flag(enc_str(r, 31, (r - 18) * 8));
+        r = r + 1;
+    }
+    e_data_addr(9, 0);
+    emit_or_flag(enc_ldr(19, 9, 8));
+    ਰੱਖ p_null = e_fwd(119);
+    ਰੱਖ loop = cur_off();
+    emit_or_flag(enc_mov(0, 19));
+    e_data_addr(1, 80);
+    e_bl_plt(7);
+    emit_or_flag(enc_cmp_w_imm(0, 0));
+    ਰੱਖ p_done = e_fwd(11);
+    e_data_addr(9, 80);
+    emit_or_flag(enc_ldr(20, 9, 0));
+    emit_or_flag(enc_mov(0, 19));
+    emit_or_flag(enc_mov(1, 20));
+    e_bl_plt(8);
+    emit_or_flag(enc_cmp_w_imm(0, 0));
+    emit_or_flag(enc_bcond(1, loop - cur_off()));
+    emit_or_flag(enc_movz_w(21, 0));
+    emit_or_flag(enc_mov(0, 20));
+    e_bl_plt(10);
+    emit_or_flag(enc_cmp_w_imm(0, 2));
+    ਰੱਖ p_motion = e_fwd(0);
+    emit_or_flag(enc_cmp_w_imm(0, 1));
+    ਰੱਖ p_key = e_fwd(0);
+    ਰੱਖ p_finish = e_fwd(14);
+    // Motion: action&255 -> phase 2/3/4.
+    fix_fwd(p_motion, cur_off());
+    emit_or_flag(enc_mov(0, 20));
+    e_bl_plt(11);
+    emit_or_flag(enc_movz_w(10, 255));
+    emit_or_flag(enc_and_w_reg(10, 0, 10));
+    emit_or_flag(enc_movz_w(22, 0));
+    emit_or_flag(enc_cmp_w_imm(10, 0));
+    ਰੱਖ p_down = e_fwd(0);
+    emit_or_flag(enc_cmp_w_imm(10, 2));
+    ਰੱਖ p_move = e_fwd(0);
+    emit_or_flag(enc_cmp_w_imm(10, 1));
+    ਰੱਖ p_up = e_fwd(0);
+    ਰੱਖ p_phase_done = e_fwd(14);
+    fix_fwd(p_down, cur_off());
+    emit_or_flag(enc_movz_w(22, 2));
+    ਰੱਖ p_pd1 = e_fwd(14);
+    fix_fwd(p_move, cur_off());
+    emit_or_flag(enc_movz_w(22, 3));
+    ਰੱਖ p_pd2 = e_fwd(14);
+    fix_fwd(p_up, cur_off());
+    emit_or_flag(enc_movz_w(22, 4));
+    fix_fwd(p_phase_done, cur_off());
+    fix_fwd(p_pd1, cur_off());
+    fix_fwd(p_pd2, cur_off());
+    emit_or_flag(enc_cmp_w_imm(22, 0));
+    ਰੱਖ p_finish2 = e_fwd(0);
+    emit_or_flag(enc_mov(0, 20));
+    emit_or_flag(enc_movz_w(1, 0));
+    e_bl_plt(14);
+    emit_or_flag(enc_fcvtzs_w_s(23, 0));
+    emit_or_flag(enc_mov(0, 20));
+    emit_or_flag(enc_movz_w(1, 0));
+    e_bl_plt(15);
+    emit_or_flag(enc_fcvtzs_w_s(24, 0));
+    emit_or_flag(enc_mov_w(0, 22));
+    emit_or_flag(enc_mov_w(1, 23));
+    emit_or_flag(enc_mov_w(2, 24));
+    e_bl_plt(27);
+    emit_or_flag(enc_mov_w(25, 0));
+    e_bl_plt(30);
+    emit_or_flag(enc_mov_w(7, 0));
+    emit_or_flag(enc_movz_w(0, 4));
+    e_data_addr(1, 408);
+    e_data_addr(2, 552);
+    emit_or_flag(enc_mov_w(3, 22));
+    emit_or_flag(enc_mov_w(4, 23));
+    emit_or_flag(enc_mov_w(5, 24));
+    emit_or_flag(enc_mov_w(6, 25));
+    e_bl_plt(3);
+    emit_or_flag(enc_cmp_w_imm(25, 0));
+    ਰੱਖ p_handled = e_fwd(0);
+    emit_or_flag(enc_movz_w(21, 1));
+    fix_fwd(p_handled, cur_off());
+    emit_or_flag(enc_cmp_w_imm(25, 2));
+    ਰੱਖ p_nodraw = e_fwd(1);
+    e_bl_draw();
+    fix_fwd(p_nodraw, cur_off());
+    ਰੱਖ p_finish3 = e_fwd(14);
+    // Key: code/action -> shell_key, Back finish.
+    fix_fwd(p_key, cur_off());
+    emit_or_flag(enc_mov(0, 20));
+    e_bl_plt(16);
+    emit_or_flag(enc_mov_w(22, 0));
+    emit_or_flag(enc_mov(0, 20));
+    e_bl_plt(17);
+    emit_or_flag(enc_mov_w(23, 0));
+    emit_or_flag(enc_mov_w(0, 22));
+    emit_or_flag(enc_mov_w(1, 23));
+    e_bl_plt(28);
+    emit_or_flag(enc_mov_w(24, 0));
+    emit_or_flag(enc_movz_w(0, 4));
+    e_data_addr(1, 408);
+    e_data_addr(2, 792);
+    emit_or_flag(enc_mov_w(3, 22));
+    emit_or_flag(enc_mov_w(4, 23));
+    emit_or_flag(enc_mov_w(5, 24));
+    e_bl_plt(3);
+    emit_or_flag(enc_cmp_w_imm(24, 0));
+    ਰੱਖ p_khandled = e_fwd(0);
+    emit_or_flag(enc_movz_w(21, 1));
+    fix_fwd(p_khandled, cur_off());
+    emit_or_flag(enc_cmp_w_imm(24, 3));
+    ਰੱਖ p_nofinish = e_fwd(1);
+    e_data_addr(9, 0);
+    emit_or_flag(enc_ldr(0, 9, 16));
+    ਰੱਖ p_noact = e_fwd(100);
+    e_bl_plt(18);
+    fix_fwd(p_noact, cur_off());
+    fix_fwd(p_nofinish, cur_off());
+    fix_fwd(p_finish, cur_off());
+    fix_fwd(p_finish2, cur_off());
+    fix_fwd(p_finish3, cur_off());
+    emit_or_flag(enc_mov(0, 19));
+    emit_or_flag(enc_mov(1, 20));
+    emit_or_flag(enc_mov_w(2, 21));
+    e_bl_plt(9);
+    emit_or_flag(enc_b(loop - cur_off()));
+    ਰੱਖ done = cur_off();
+    fix_fwd(p_null, done);
+    fix_fwd(p_done, done);
+    emit_or_flag(enc_movz_w(0, 1));
+    r = 19;
+    ਜਦਤੱਕ r <= 25 {
+        emit_or_flag(enc_ldr(r, 31, (r - 18) * 8));
+        r = r + 1;
+    }
+    e_epilogue(64);
+}
+ਕੰਮ emit_lifecycle_stub(lifecycle: ਪੂਰਨ੩੨,
+        draw_after: ਪੂਰਨ੩੨) {
+    emit_or_flag(enc_sub_imm(31, 31, 32));
+    emit_or_flag(enc_str(30, 31, 0));
+    emit_or_flag(enc_str(19, 31, 8));
+    emit_or_flag(enc_str(20, 31, 16));
+    emit_or_flag(enc_movz_w(0, lifecycle));
+    e_bl_plt(20);
+    emit_or_flag(enc_mov_w(19, 0));
+    e_bl_plt(34);
+    emit_or_flag(enc_mov_w(20, 0));
+    e_bl_plt(33);
+    emit_or_flag(enc_mov_w(6, 0));
+    emit_or_flag(enc_movz_w(0, 4));
+    e_data_addr(1, 408);
+    e_data_addr(2, 684);
+    emit_or_flag(enc_movz_w(3, lifecycle));
+    emit_or_flag(enc_mov_w(4, 19));
+    emit_or_flag(enc_mov_w(5, 20));
+    e_bl_plt(3);
+    ਜੇ draw_after == 1 { e_bl_draw(); }
+    emit_or_flag(enc_ldr(19, 31, 8));
+    emit_or_flag(enc_ldr(20, 31, 16));
+    e_epilogue(32);
+}
+ਕੰਮ emit_destroy_stub() {
+    emit_or_flag(enc_sub_imm(31, 31, 16));
+    emit_or_flag(enc_str(30, 31, 0));
+    emit_or_flag(enc_movz_w(0, 5));
+    e_bl_plt(20);
+    e_data_addr(9, 0);
+    emit_or_flag(enc_movz_x(10, 0));
+    emit_or_flag(enc_str(10, 9, 0));
+    emit_or_flag(enc_str(10, 9, 8));
+    emit_or_flag(enc_str(10, 9, 16));
+    e_epilogue(16);
+}
+ਕੰਮ emit_window_created() {
+    emit_or_flag(enc_sub_imm(31, 31, 48));
+    emit_or_flag(enc_str(30, 31, 0));
+    ਬਦਲ r = 19;
+    ਜਦਤੱਕ r <= 22 {
+        emit_or_flag(enc_str(r, 31, (r - 18) * 8));
+        r = r + 1;
+    }
+    emit_or_flag(enc_mov(19, 1));
+    e_data_addr(9, 0);
+    emit_or_flag(enc_str(19, 9, 0));
+    emit_or_flag(enc_mov(0, 19));
+    emit_or_flag(enc_movz_w(1, 0));
+    emit_or_flag(enc_movz_w(2, 0));
+    emit_or_flag(enc_movz_w(3, 1));
+    e_bl_plt(2);
+    emit_or_flag(enc_mov(0, 19));
+    e_bl_plt(12);
+    emit_or_flag(enc_mov_w(20, 0));
+    emit_or_flag(enc_mov(0, 19));
+    e_bl_plt(13);
+    emit_or_flag(enc_mov_w(21, 0));
+    emit_or_flag(enc_movz_w(0, 0));
+    emit_or_flag(enc_movz_w(1, 0));
+    emit_or_flag(enc_mov_w(2, 20));
+    emit_or_flag(enc_mov_w(3, 21));
+    emit_or_flag(enc_mov_w(4, 20));
+    emit_or_flag(enc_mov_w(5, 21));
+    e_bl_plt(36);
+    emit_or_flag(enc_mov_w(22, 0));
+    emit_or_flag(enc_mov_w(0, 20));
+    emit_or_flag(enc_mov_w(1, 21));
+    e_bl_plt(21);
+    emit_or_flag(enc_mov_w(6, 0));
+    emit_or_flag(enc_movz_w(0, 4));
+    e_data_addr(1, 408);
+    e_data_addr(2, 472);
+    emit_or_flag(enc_mov_w(3, 20));
+    emit_or_flag(enc_mov_w(4, 21));
+    emit_or_flag(enc_mov_w(5, 22));
+    e_bl_plt(3);
+    e_bl_draw();
+    r = 19;
+    ਜਦਤੱਕ r <= 22 {
+        emit_or_flag(enc_ldr(r, 31, (r - 18) * 8));
+        r = r + 1;
+    }
+    e_epilogue(48);
+}
+ਕੰਮ emit_window_destroyed() {
+    emit_or_flag(enc_sub_imm(31, 31, 32));
+    emit_or_flag(enc_str(30, 31, 0));
+    emit_or_flag(enc_str(19, 31, 8));
+    e_data_addr(9, 0);
+    emit_or_flag(enc_movz_x(10, 0));
+    emit_or_flag(enc_str(10, 9, 0));
+    e_bl_plt(22);
+    emit_or_flag(enc_mov_w(19, 0));
+    e_bl_plt(29);
+    emit_or_flag(enc_mov_w(4, 0));
+    emit_or_flag(enc_movz_w(0, 4));
+    e_data_addr(1, 408);
+    e_data_addr(2, 600);
+    emit_or_flag(enc_mov_w(3, 19));
+    e_bl_plt(3);
+    emit_or_flag(enc_ldr(19, 31, 8));
+    e_epilogue(32);
+}
+ਕੰਮ emit_input_created() {
+    emit_or_flag(enc_sub_imm(31, 31, 32));
+    emit_or_flag(enc_str(30, 31, 0));
+    emit_or_flag(enc_str(19, 31, 8));
+    emit_or_flag(enc_str(20, 31, 16));
+    emit_or_flag(enc_mov(19, 1));
+    e_data_addr(9, 0);
+    emit_or_flag(enc_str(19, 9, 8));
+    emit_or_flag(enc_movz_w(0, 1));
+    e_bl_plt(6);
+    emit_or_flag(enc_mov(1, 0));
+    emit_or_flag(enc_mov(0, 19));
+    emit_or_flag(enc_movz_w(2, 65534));
+    emit_or_flag(enc_movk_w16(2, 65535));
+    e_adr_input();
+    emit_or_flag(enc_movz_x(4, 0));
+    e_bl_plt(4);
+    e_bl_plt(23);
+    emit_or_flag(enc_mov_w(3, 0));
+    emit_or_flag(enc_movz_w(0, 4));
+    e_data_addr(1, 408);
+    e_data_addr(2, 520);
+    e_bl_plt(3);
+    emit_or_flag(enc_ldr(19, 31, 8));
+    emit_or_flag(enc_ldr(20, 31, 16));
+    e_epilogue(32);
+}
+ਕੰਮ emit_window_redraw(msg_offset: ਪੂਰਨ੩੨) {
+    e_prologue(16);
+    emit_or_flag(enc_movz_w(0, 0));
+    e_bl_plt(39);
+    e_log(msg_offset);
+    e_bl_draw();
+    e_epilogue(16);
+}
+ਕੰਮ emit_input_destroyed() {
+    emit_or_flag(enc_sub_imm(31, 31, 32));
+    emit_or_flag(enc_str(30, 31, 0));
+    emit_or_flag(enc_str(19, 31, 8));
+    emit_or_flag(enc_mov(0, 1));
+    e_bl_plt(5);
+    e_data_addr(9, 0);
+    emit_or_flag(enc_movz_x(10, 0));
+    emit_or_flag(enc_str(10, 9, 8));
+    e_bl_plt(24);
+    emit_or_flag(enc_mov_w(19, 0));
+    e_bl_plt(29);
+    emit_or_flag(enc_mov_w(4, 0));
+    emit_or_flag(enc_movz_w(0, 4));
+    e_data_addr(1, 408);
+    e_data_addr(2, 640);
+    emit_or_flag(enc_mov_w(3, 19));
+    e_bl_plt(3);
+    emit_or_flag(enc_ldr(19, 31, 8));
+    e_epilogue(32);
+}
+ਕੰਮ emit_data_pad_to(offset: ਪੂਰਨ੩੨) {
+    ਜਦਤੱਕ aa_state[17] < offset {
+        ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਡਾਟਾਬਾਈਟਪਾਓ(0) {
+            aa_state[18] = 1;
+        }
+        aa_state[17] = aa_state[17] + 1;
+    }
+}
+ਕੰਮ emit_data_text(s: ਲਿਖਤ) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਡਾਟਾਬਾਈਟਪਾਓ(ਬਾਈਟ(s, i)) {
+            aa_state[18] = 1;
+        }
+        aa_state[17] = aa_state[17] + 1;
+        i = i + 1;
+    }
+    ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਡਾਟਾਬਾਈਟਪਾਓ(0) {
+        aa_state[18] = 1;
+    }
+    aa_state[17] = aa_state[17] + 1;
+}
+ਕੰਮ add_import(name: ਲਿਖਤ) {
+    ਰੱਖ ok = ਆਰਮ੬੪ਸਾਂਝਾ::ਆਯਾਤਪਾਓ(name);
+    ਜੇ !ok { aa_state[18] = 1; }
+}
+// Build libnirmal_shell.so. Data at 32768: window 0,
+// input 8, activity 16, buffer 32 (48 bytes),
+// event ptr 80, GOT 88 (40 imports), strings 408.
+// Page 16384. Returns .so length or negative.
+ਜਨਤਕ ਕੰਮ build_so() -> ਪੂਰਨ੩੨ {
+    ਆਰਮ੬੪ਸਾਂਝਾ::ਸਾਫ਼ਕਰੋ();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 24 {
+        aa_state[i] = 0;
+        i = i + 1;
+    }
+    aa_state[3] = 32768;
+    // onCreate: cbz null -> ret; install eleven slots;
+    // log; ret.
+    ਰੱਖ p_null = e_fwd(100);
+    emit_or_flag(enc_sub_imm(31, 31, 32));
+    emit_or_flag(enc_str(30, 31, 0));
+    emit_or_flag(enc_str(19, 31, 8));
+    emit_or_flag(enc_str(20, 31, 16));
+    emit_or_flag(enc_mov(20, 0));
+    e_data_addr(9, 0);
+    emit_or_flag(enc_str(20, 9, 16));
+    emit_or_flag(enc_movz_x(10, 0));
+    emit_or_flag(enc_str(10, 9, 0));
+    emit_or_flag(enc_str(10, 9, 8));
+    emit_or_flag(enc_ldr(1, 20, 0));
+    // Stub offsets are patched in after emission via
+    // adr placeholders recorded as patches kind 4+i.
+    i = 0;
+    ਜਦਤੱਕ i < 11 {
+        add_patch(stub_kind(i), 2);
+        emit_or_flag(enc_str(2, 1, callback_slot(i) * 8));
+        i = i + 1;
+    }
+    e_bl_plt(19);
+    emit_or_flag(enc_mov_w(19, 0));
+    e_bl_plt(35);
+    emit_or_flag(enc_mov_w(5, 0));
+    e_bl_plt(34);
+    emit_or_flag(enc_mov_w(6, 0));
+    emit_or_flag(enc_movz_w(0, 4));
+    e_data_addr(1, 408);
+    e_data_addr(2, 424);
+    emit_or_flag(enc_ldr_w(3, 20, 48));
+    emit_or_flag(enc_mov_w(4, 19));
+    e_bl_plt(3);
+    emit_or_flag(enc_ldr(19, 31, 8));
+    emit_or_flag(enc_ldr(20, 31, 16));
+    e_epilogue(32);
+    fix_fwd(p_null, cur_off() - 4);
+    aa_state[2] = cur_off();
+    // Eleven callbacks in payload_shell.c order.
+    aa_state[4] = cur_off();
+    emit_lifecycle_stub(1, 0);
+    aa_state[5] = cur_off();
+    emit_lifecycle_stub(2, 1);
+    aa_state[6] = cur_off();
+    emit_lifecycle_stub(3, 0);
+    aa_state[7] = cur_off();
+    emit_lifecycle_stub(4, 0);
+    aa_state[8] = cur_off();
+    emit_destroy_stub();
+    aa_state[9] = cur_off();
+    emit_window_created();
+    aa_state[10] = cur_off();
+    emit_window_destroyed();
+    aa_state[11] = cur_off();
+    emit_input_created();
+    aa_state[12] = cur_off();
+    emit_input_destroyed();
+    aa_state[20] = cur_off();
+    emit_window_redraw(728);
+    aa_state[21] = cur_off();
+    emit_window_redraw(744);
+    emit_draw();
+    emit_input_ready();
+    aa_state[13] = cur_off();
+    i = 0;
+    ਜਦਤੱਕ i < 40 {
+        ਰੱਖ got_off = 88 + i * 8;
+        emit_or_flag(enc_adrp(16, 4));
+        emit_or_flag(enc_ldr(17, 16, got_off));
+        emit_or_flag(enc_add_imm(16, 16, got_off));
+        emit_or_flag(enc_br(17));
+        i = i + 1;
+    }
+    // Resolve bl/adr patches.
+    i = 0;
+    ਜਦਤੱਕ i < aa_state[14] {
+        ਰੱਖ site = aa_patch_site[i];
+        ਰੱਖ kind = aa_patch_kind[i];
+        ਬਦਲ target = 0;
+        ਜੇ kind == 0 {
+            target = aa_state[13] + aa_patch_arg[i] * 16;
+        }
+        ਜੇ kind == 1 { target = aa_state[15]; }
+        ਜੇ kind == 2 { target = aa_state[16]; }
+        ਜੇ kind == 3 { target = aa_state[16]; }
+        ਜੇ kind >= 4 { target = aa_state[kind]; }
+        ਬਦਲ word: ਕੁਦਰਤੀ੬੪ = 0;
+        ਜੇ kind == 3 || kind >= 4 {
+            word = enc_adr(aa_patch_arg[i],
+                target - site);
+        } ਨਹੀਂਤਾਂ {
+            word = enc_bl(target - site);
+        }
+        ਰੱਖ patched = ਆਰਮ੬੪ਸਾਂਝਾ::ਕੋਡਸ਼ਬਦਬਦਲੋ(
+            site / 4, word);
+        ਜੇ !patched { aa_state[18] = 1; }
+        i = i + 1;
+    }
+    ਜੇ aa_state[18] != 0 { ਵਾਪਸ -9; }
+    // Data segment.
+    emit_data_pad_to(408);
+    emit_data_text("NirmalPayload");
+    emit_data_pad_to(424);
+    emit_data_text("onCreate sdk=%d shell=%d capacity=%d state=%d");
+    emit_data_pad_to(472);
+    emit_data_text("window created %dx%d bounds_valid=%d shell=%d");
+    emit_data_pad_to(520);
+    emit_data_text("input queue created shell=%d");
+    emit_data_pad_to(552);
+    emit_data_text("touch phase=%d x=%d y=%d decision=%d taps=%d");
+    emit_data_pad_to(600);
+    emit_data_text("window destroyed shell=%d cleanup=%d");
+    emit_data_pad_to(640);
+    emit_data_text("input queue destroyed shell=%d cleanup=%d");
+    emit_data_pad_to(684);
+    emit_data_text("lifecycle=%d applied=%d state=%d events=%d");
+    emit_data_pad_to(728);
+    emit_data_text("window resized");
+    emit_data_pad_to(744);
+    emit_data_text("redraw needed");
+    emit_data_pad_to(760);
+    emit_data_text("drew taps=%d bars=%d events=%d");
+    emit_data_pad_to(792);
+    emit_data_text("key code=%d action=%d decision=%d");
+    emit_data_pad_to(828);
+    emit_data_text("frame rejected format=%d %dx%d stride=%d");
+    emit_data_pad_to(872);
+    emit_data_text("window lock failed");
+    ਜੇ aa_state[18] != 0 { ਵਾਪਸ -10; }
+    ਰੱਖ exp_ok = ਆਰਮ੬੪ਸਾਂਝਾ::ਨਿਰਯਾਤਪਾਓ(
+        "ANativeActivity_onCreate", 0);
+    ਜੇ !exp_ok { ਵਾਪਸ -11; }
+    ਰੱਖ sym_ok = ਆਰਮ੬੪ਸਾਂਝਾ::ਡਾਟਾਚਿੰਨ੍ਹਪਾਓ(
+        "nirmal_shell_state", 32768, 408);
+    ਜੇ !sym_ok { ਵਾਪਸ -12; }
+    ਆਰਮ੬੪ਸਾਂਝਾ::ਸੋਨਾਮਰੱਖੋ("libnirmal_shell.so");
+    ਆਰਮ੬੪ਸਾਂਝਾ::ਲੋੜਰੱਖੋ("libandroid.so");
+    ਆਰਮ੬੪ਸਾਂਝਾ::ਲੋੜ੨ਰੱਖੋ("liblog.so");
+    ਆਰਮ੬੪ਸਾਂਝਾ::ਲੋੜ੩ਰੱਖੋ("libnirmal_mobile.so");
+    add_import("ANativeWindow_lock");
+    add_import("ANativeWindow_unlockAndPost");
+    add_import("ANativeWindow_setBuffersGeometry");
+    add_import("__android_log_print");
+    add_import("AInputQueue_attachLooper");
+    add_import("AInputQueue_detachLooper");
+    add_import("ALooper_prepare");
+    add_import("AInputQueue_getEvent");
+    add_import("AInputQueue_preDispatchEvent");
+    add_import("AInputQueue_finishEvent");
+    add_import("AInputEvent_getType");
+    add_import("AMotionEvent_getAction");
+    add_import("ANativeWindow_getWidth");
+    add_import("ANativeWindow_getHeight");
+    add_import("AMotionEvent_getX");
+    add_import("AMotionEvent_getY");
+    add_import("AKeyEvent_getKeyCode");
+    add_import("AKeyEvent_getAction");
+    add_import("ANativeActivity_finish");
+    add_import("nirmal_shell_on_create");
+    add_import("nirmal_shell_lifecycle_to");
+    add_import("nirmal_shell_window_created");
+    add_import("nirmal_shell_window_destroyed");
+    add_import("nirmal_shell_input_created");
+    add_import("nirmal_shell_input_destroyed");
+    add_import("nirmal_shell_frame_valid");
+    add_import("nirmal_shell_frame_posted");
+    add_import("nirmal_shell_motion");
+    add_import("nirmal_shell_key");
+    add_import("nirmal_shell_cleanup_count");
+    add_import("nirmal_hello_taps");
+    add_import("nirmal_hello_bars");
+    add_import("nirmal_hello_color_rgba");
+    add_import("nirmal_mobile_event_count");
+    add_import("nirmal_mobile_lifecycle_state");
+    add_import("nirmal_mobile_queue_capacity");
+    add_import("nirmal_mobile_bounds_valid");
+    add_import("nirmal_hello_rejected_taps");
+    add_import("nirmal_mobile_dropped_count");
+    add_import("nirmal_shell_redraw_needed");
+    ਜੇ aa_state[18] != 0 { ਵਾਪਸ -13; }
+    ਆਰਮ੬੪ਸਾਂਝਾ::ਗੋਟਰੱਖੋ(32768 + 88);
+    ਵਾਪਸ ਆਰਮ੬੪ਸਾਂਝਾ::ਬਣਾਓ(0, 32768, 16384, -1);
+}
+ਜਨਤਕ ਕੰਮ so_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਆਰਮ੬੪ਸਾਂਝਾ::ਬਾਹਰਬਾਈਟ(i);
+}
+ਜਨਤਕ ਕੰਮ code_words() -> ਪੂਰਨ੩੨ { ਵਾਪਸ aa_state[0]; }

@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: Apache-2.0
+// files.c replacement for the native boot image: the
+// C ABI (files_apply/files_save/files_load) over the
+// files_store twin, copying request/snapshot bytes
+// through physmem. No CPU surface here, so the hosted
+// files_test/shell_test oracles link this same object.
+// C stays non-native; deleted 0. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕਰਨਲਫਾਈਲਸ਼ੁਰੂ;
+ਵਰਤ ਫਾਇਲਭੰਡਾਰ;
+ਵਰਤ ਭੌਤਿਕਯਾਦ;
+
+ਜਨਤਕ ਕੰਮ files_apply(pid: ਪੂਰਨ੩੨, op: ਪੂਰਨ੩੨,
+                       path: ਕੁਦਰਤੀ੬੪, plen: ਪੂਰਨ੩੨,
+                       text: ਕੁਦਰਤੀ੬੪, tlen: ਪੂਰਨ੩੨,
+                       ordinal: ਪੂਰਨ੩੨,
+                       out: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    // files.c: LIST needs empty path/text and an out
+    // buffer; READ needs out. Null pointers fail closed
+    // before any touch, as the C checks do.
+    ਜੇ op == 1 && out == 0 { ਵਾਪਸ -22; }
+    ਜੇ op == 4 && out == 0 { ਵਾਪਸ -22; }
+    ਜੇ plen > 0 && path == 0 { ਵਾਪਸ -22; }
+    ਜੇ tlen > 0 && text == 0 && op != 1 { ਵਾਪਸ -22; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < plen && i < 256 {
+        ਰੱਖ at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਰੱਖ byte: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+            ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(path + at));
+        ਫਾਇਲਭੰਡਾਰ::ਰਾਹਬਾਈਟਰੱਖੋ(i, byte);
+        i = i + 1;
+    }
+    ਫਾਇਲਭੰਡਾਰ::ਰਾਹਲੰਬਾਈਰੱਖੋ(plen);
+    i = 0;
+    ਜਦਤੱਕ i < tlen && i < 512 {
+        ਰੱਖ at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਰੱਖ byte: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+            ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(text + at));
+        ਫਾਇਲਭੰਡਾਰ::ਲਿਖਤਬਾਈਟਰੱਖੋ(i, byte);
+        i = i + 1;
+    }
+    ਫਾਇਲਭੰਡਾਰ::ਲਿਖਤਲੰਬਾਈਰੱਖੋ(tlen);
+    ਰੱਖ rc = ਫਾਇਲਭੰਡਾਰ::ਲਾਗੂਕਰੋ(pid, op, ordinal);
+    ਜੇ rc > 0 && out != 0 {
+        i = 0;
+        ਜਦਤੱਕ i < rc && i < 128 {
+            ਰੱਖ at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+            ਰੱਖ byte: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(
+                ਫਾਇਲਭੰਡਾਰ::ਬਾਹਰਬਾਈਟ(i));
+            ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੮(out + at, byte);
+            i = i + 1;
+        }
+    }
+    ਵਾਪਸ rc;
+}
+ਜਨਤਕ ਕੰਮ files_save(dst: ਕੁਦਰਤੀ੬੪) {
+    ਜੇ dst == 0 { ਵਾਪਸ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4096 {
+        ਰੱਖ at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਰੱਖ byte: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(
+            ਫਾਇਲਭੰਡਾਰ::ਸੰਭਾਲਬਾਈਟ(i));
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੮(dst + at, byte);
+        i = i + 1;
+    }
+}
+ਜਨਤਕ ਕੰਮ files_load(src: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ src == 0 { ਵਾਪਸ 0; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4096 {
+        ਰੱਖ at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਰੱਖ byte: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+            ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(src + at));
+        ਫਾਇਲਭੰਡਾਰ::ਤਸਵੀਰਬਾਈਟਰੱਖੋ(i, byte);
+        i = i + 1;
+    }
+    ਵਾਪਸ ਫਾਇਲਭੰਡਾਰ::ਲੋਡਕਰੋ();
+}
+// Console staging form: request bytes at stage (op,
+// plen, tlen, ordinal, path+4, text+68), result at
+// stage+196. Two arguments because the native backend
+// rejects an eight-argument extern declaration.
+ਜਨਤਕ ਕੰਮ files_apply_stage(pid: ਪੂਰਨ੩੨,
+                             stage: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਜੇ stage == 0 { ਵਾਪਸ -22; }
+    ਰੱਖ op: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(stage));
+    ਰੱਖ plen: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(stage + 1));
+    ਰੱਖ tlen: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(stage + 2));
+    ਰੱਖ ordinal: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(stage + 3));
+    ਵਾਪਸ files_apply(pid, op, stage + 4, plen,
+                      stage + 68, tlen, ordinal,
+                      stage + 196);
+}

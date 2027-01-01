@@ -1,0 +1,104 @@
+[
+  {
+    "entry": {
+      "domain": "time",
+      "executable": false,
+      "forms": [
+        {
+          "kind": "headword",
+          "script": "Guru",
+          "text": "ਕੱਲ੍ਹ"
+        },
+        {
+          "kind": "editorial_candidate",
+          "script": "Latn",
+          "text": "kal"
+        },
+        {
+          "kind": "editorial_candidate",
+          "script": "Latn",
+          "text": "kall"
+        },
+        {
+          "kind": "editorial_candidate",
+          "script": "Latn",
+          "text": "kallh"
+        },
+        {
+          "kind": "editorial_candidate",
+          "script": "Arab",
+          "text": "کل"
+        }
+      ],
+      "gloss_en": "tomorrow in future context",
+      "gloss_pa": "ਅੱਜ ਤੋਂ ਅਗਲਾ ਦਿਨ, ਜਦੋਂ ਗੱਲ ਭਵਿੱਖ ਦੀ ਹੋਵੇ।",
+      "headword": "ਕੱਲ੍ਹ",
+      "id": "npud-32b6ffdf18fc90a80ec54341",
+      "language_code": "pa",
+      "lemma": "ਕੱਲ੍ਹ",
+      "locator": "seed:166",
+      "pos": "adverb",
+      "regional_labels": [],
+      "review_status": "editorial_draft",
+      "source_id": "npud_seed"
+    },
+    "matched_forms": [
+      {
+        "kind": "headword",
+        "script": "Guru",
+        "text": "ਕੱਲ੍ਹ"
+      }
+    ]
+  },
+  {
+    "entry": {
+      "domain": "time",
+      "executable": false,
+      "forms": [
+        {
+          "kind": "headword",
+          "script": "Guru",
+          "text": "ਕੱਲ੍ਹ"
+        },
+        {
+          "kind": "editorial_candidate",
+          "script": "Latn",
+          "text": "kal"
+        },
+        {
+          "kind": "editorial_candidate",
+          "script": "Latn",
+          "text": "kall"
+        },
+        {
+          "kind": "editorial_candidate",
+          "script": "Latn",
+          "text": "kallh"
+        },
+        {
+          "kind": "editorial_candidate",
+          "script": "Arab",
+          "text": "کل"
+        }
+      ],
+      "gloss_en": "yesterday in past context",
+      "gloss_pa": "ਅੱਜ ਤੋਂ ਪਿਛਲਾ ਦਿਨ, ਜਦੋਂ ਗੱਲ ਬੀਤੇ ਸਮੇਂ ਦੀ ਹੋਵੇ।",
+      "headword": "ਕੱਲ੍ਹ",
+      "id": "npud-210dd7d9ab3547679c4c1bbc",
+      "language_code": "pa",
+      "lemma": "ਕੱਲ੍ਹ",
+      "locator": "seed:167",
+      "pos": "adverb",
+      "regional_labels": [],
+      "review_status": "editorial_draft",
+      "source_id": "npud_seed"
+    },
+    "matched_forms": [
+      {
+        "kind": "headword",
+        "script": "Guru",
+        "text": "ਕੱਲ੍ਹ"
+      }
+    ]
+  }
+]

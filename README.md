@@ -18,7 +18,7 @@
 }
 ```
 
-Nirmal is an experimental Gurmukhi-first compiler for x86-64 Linux. The old Rust stage0 driver, C seed/shims and Python compiler tools were deleted by owner order (draft PR, owner merges); the compiler is the pure Nirmal kit (compiler/selfhost/*.nirmal + compiler/native/*.nirmal), rebuilt from an existing kit with compiler/selfhost/rebuild-native-driver.sh (shell staging only, no Rust/C/Clang). A seed kit binary is NOT in this repo: keep one before merging. Remaining non-Nirmal code and breakage are listed in the NIR-CODE-02 progress entry for this change. Running the result requires no AI service, compiler, interpreter or network access. Hosted executables use the Linux system toolchain. The [kernel experiment](kernel/README.md) runs the Nirmal physical frame allocator, timer callback and [round-robin scheduler](kernel/SCHEDULER.md). Two independent [Nirmal run queues](kernel/queues.nirmal) also distribute preempted tasks between two logical CPUs. A separate [user-mode test](kernel/USERSPACE.md) runs two copies of a Nirmal executable and prints Gurmukhi text through a kernel call. C and assembly handle CPU state, the boot interface and syscall transitions.
+Nirmal is an experimental Gurmukhi-first compiler for x86-64 Linux. The old Rust stage0 driver, C seed/shims and Python compiler tools were deleted by owner order (draft PR, owner merges); the compiler is the pure Nirmal kit (compiler/selfhost/*.nirmal + compiler/native/*.nirmal), rebuilt from an existing kit with the driver `rebuild`/`bootstrap` commands, and gated by the driver `ci` command (no shell, Python, Rust or Clang in compiler/). A seed kit binary is NOT in this repo: keep one before merging. Remaining non-Nirmal code and breakage are listed in the NIR-CODE-02 progress entry for this change. Running the result requires no AI service, compiler, interpreter or network access. Hosted executables use the Linux system toolchain. The [kernel experiment](kernel/README.md) runs the Nirmal physical frame allocator, timer callback and [round-robin scheduler](kernel/SCHEDULER.md). Two independent [Nirmal run queues](kernel/queues.nirmal) also distribute preempted tasks between two logical CPUs. A separate [user-mode test](kernel/USERSPACE.md) runs two copies of a Nirmal executable and prints Gurmukhi text through a kernel call. C and assembly handle CPU state, the boot interface and syscall transitions.
 
 Start with the [published seed](docs/SEED-RELEASE.md). The instructions below require a fresh output directory.
 
@@ -38,9 +38,13 @@ get() { sed -n "s/^$1=//p" "$manifest"; }
   for t in nirmal-self nirmal-emitter nirmal-native nirmal-link; do
     echo "$(get "${t}_sha256")  seed/$t" | sha256sum -c -
   done
-  sh compiler/selfhost/rebuild-native-driver.sh "$PWD/seed" "$PWD/kit"
+  # The pinned seed predates the ci command: build a current
+  # gen1 kit with the seed tools exactly as the pure-kit CI
+  # workflow bootstrap step does, then run the gate.
+  echo "build gen1 per .github/workflows/pure-kit.yml, then:"
+  echo "bootstrap/nirmal-self ci \"$PWD/seed\" \"$PWD/results\""
 ) || exit 1
-N=$PWD/kit/nirmal-self
+N=$PWD/results/gen2/nirmal-self
 source_file=compiler/tests/fixtures/sum42.nirmal
 "$N" check "$source_file"
 "$N" build "$source_file" --entry ਪਰਖ -o ./sum42
@@ -110,8 +114,10 @@ nm -g frames.o
 
 ## Try the Punjabi console
 
-From a complete CI artifact on Linux with Python 3 and QEMU installed,
-run `python3 -B kernel/terminal.py`. For a source build, first use the
+From a complete CI artifact on Linux with QEMU installed,
+run `results/gen2/nirmal-self kernel-terminal` after the kernel smoke
+build below (default build directory `kernel/build`; pass the smoke
+output directory if you built elsewhere). For a source build, first use the
 [build instructions](kernel/README.md#run-the-probes). Try a RAM session
 with the following commands.
 
@@ -133,10 +139,12 @@ for persistent images, folder transfers, aliases and limits.
 ## Reproduce the tests
 
 ```sh
-sh compiler/selfhost/pure-kit-ci.sh "$PWD/seed" "$PWD/results"
-python3 compiler/selfhost/pure_kit_library_test.py "$PWD/results/gen2" "$PWD"
-# Requires Python 3, C build tools, binutils, qemu-system-x86 and SeaBIOS
-bash kernel/smoke.sh --native-boot "$PWD/results/gen2" "$PWD/results/kernel-native"
+bootstrap/nirmal-self ci "$PWD/seed" "$PWD/results"
+results/gen2/nirmal-self library-test "$PWD/results/gen2"
+results/gen2/nirmal-self trap-test "$PWD/results/gen2"
+# Requires qemu-system-x86 and SeaBIOS; the driver builds and boots
+# all 32 kernel payloads itself (no shell/Python/binutils kernel path)
+"$PWD/results/gen2/nirmal-self" kernel-smoke "$PWD/results/gen2" "$PWD/results/kernel-native"
 ```
 
 [Native CI](https://github.com/parmtech/Nirmal/actions/workflows/pure-kit.yml)

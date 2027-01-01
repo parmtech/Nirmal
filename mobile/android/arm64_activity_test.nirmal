@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: Apache-2.0
+// ARM64 payload-shell encoder/.so acceptance: encoder
+// goldens are the canonical AArch64 encodings, the
+// built libnirmal_shell.so is ET_DYN/e_machine=183
+// with ANativeActivity_onCreate at the text page,
+// DT_NEEDED libandroid/liblog/libnirmal_mobile and
+// payload forwarding imports (string scan here, ELF
+// dynamic/JMPREL parse in CI from the emitted hex).
+// Exit 42 only if exact.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਆਰਮਸਰਗਰਮੀ;
+
+ਕੰਮ contains(n: ਪੂਰਨ੩੨, needle: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i + ਲੰਬਾਈ(needle) <= n {
+        ਬਦਲ ok = 1;
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < ਲੰਬਾਈ(needle) {
+            ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(i + j)
+                != ਬਾਈਟ(needle, j) {
+                ok = 0;
+            }
+            j = j + 1;
+        }
+        ਜੇ ok == 1 { ਵਾਪਸ ਸੱਚ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_ret() != 3596551104 { ਵਾਪਸ 1; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_nop() != 3573751839 { ਵਾਪਸ 2; }
+    // ldr x1,[x0] = f9400001; str x2,[x0,#56] = f9001c02.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_ldr(1, 0, 0) != 4181721089 { ਵਾਪਸ 3; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_str(2, 0, 56) != 4177533954 { ਵਾਪਸ 4; }
+    // movz w0,#42 = 52800540; add x0,x0,#1 = 91000400.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_movz_w(0, 42) != 1384121664 { ਵਾਪਸ 5; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_add_imm(0, 0, 1) != 2432697344 {
+        ਵਾਪਸ 6;
+    }
+    // adr x2,+64 = 10000202; bl +64 = 94000010.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_adr(2, 64) != 268435970 { ਵਾਪਸ 7; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_bl(64) != 2483027984 { ਵਾਪਸ 8; }
+    // cbz x0,+80 = b4000280.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_cbz(0, 80) != 3019899520 { ਵਾਪਸ 9; }
+    // Invalid encodings fail closed (0 is never emitted).
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_adr(2, 6) != 0 { ਵਾਪਸ 10; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_str(2, 1, 12) != 0 { ਵਾਪਸ 11; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_movz_w(0, 65536) != 0 { ਵਾਪਸ 12; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_bl(2) != 0 { ਵਾਪਸ 13; }
+    // adrp x16,+4 pages = 90000030; br x17 = d61f0220;
+    // sub sp,sp,#16 = d10043ff; mov x19,x1 = aa0103f3.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_adrp(16, 4) != 2415919152 {
+        ਵਾਪਸ 30;
+    }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_br(17) != 3592356384 { ਵਾਪਸ 31; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_sub_imm(31, 31, 16)
+        != 3506455551 {
+        ਵਾਪਸ 32;
+    }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_mov(19, 1) != 2852193267 {
+        ਵਾਪਸ 33;
+    }
+    ਰੱਖ n = ਆਰਮਸਰਗਰਮੀ::build_so();
+    ਜੇ n <= 16384 { ਵਾਪਸ 14; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::code_words() < 300 { ਵਾਪਸ 15; }
+    // ELF magic, ET_DYN=3 at 16, e_machine=183 at 18.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(0) != 127 { ਵਾਪਸ 16; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(1) != 69 { ਵਾਪਸ 17; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16) != 3 { ਵਾਪਸ 18; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(18) != 183 { ਵਾਪਸ 19; }
+    // First code word at text page 16384: cbz x0,+80
+    // little-endian 80 02 00 b4.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16386) != 0 { ਵਾਪਸ 22; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16387) != 180 { ਵਾਪਸ 23; }
+    // Second word sub sp,sp,#32: ff 83 00 d1.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16388) != 255 { ਵਾਪਸ 24; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16389) != 131 { ਵਾਪਸ 25; }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16391) != 209 { ਵਾਪਸ 26; }
+    // fcvtzs w23,s0 = 1e380017.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_fcvtzs_w_s(23, 0) != 507510807 {
+        ਵਾਪਸ 27;
+    }
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_fcvtzs_w_s(32, 0) != 0 {
+        ਵਾਪਸ 28;
+    }
+    ਜੇ !contains(n, "libandroid.so") { ਵਾਪਸ 34; }
+    ਜੇ !contains(n, "ANativeWindow_lock") { ਵਾਪਸ 35; }
+    ਜੇ !contains(n, "ANativeWindow_unlockAndPost") {
+        ਵਾਪਸ 36;
+    }
+    ਜੇ !contains(n, "liblog.so") { ਵਾਪਸ 37; }
+    ਜੇ !contains(n, "__android_log_print") {
+        ਵਾਪਸ 38;
+    }
+    ਜੇ !contains(n, "AInputQueue_getEvent") {
+        ਵਾਪਸ 39;
+    }
+    ਜੇ !contains(n, "AInputQueue_finishEvent") {
+        ਵਾਪਸ 40;
+    }
+    ਜੇ !contains(n, "AInputQueue_attachLooper") {
+        ਵਾਪਸ 41;
+    }
+    ਜੇ !contains(n, "AMotionEvent_getAction") {
+        ਵਾਪਸ 43;
+    }
+    ਜੇ !contains(n, "ANativeWindow_setBuffersGeometry") {
+        ਵਾਪਸ 44;
+    }
+    ਜੇ !contains(n, "NirmalPayload") { ਵਾਪਸ 45; }
+    ਜੇ !contains(n, "window resized") { ਵਾਪਸ 46; }
+    ਜੇ !contains(n, "redraw needed") { ਵਾਪਸ 47; }
+    // Callback stores in onCreate (text page + 14..34
+    // words, str x2,[x1,#slot*8] low byte = slot*8):
+    // slots 0,1,3,4,5,7,10,11,12,8,9 =
+    // start,resume,pause,stop,destroy,windowCreated,
+    // windowDestroyed,inputCreated,inputDestroyed,
+    // resized,redraw (payload_shell.c set).
+    ਬਦਲ slot_i = 0;
+    ਜਦਤੱਕ slot_i < 11 {
+        ਬਦਲ want = 0;
+        ਜੇ slot_i == 1 { want = 8; }
+        ਜੇ slot_i == 2 { want = 24; }
+        ਜੇ slot_i == 3 { want = 32; }
+        ਜੇ slot_i == 4 { want = 40; }
+        ਜੇ slot_i == 5 { want = 56; }
+        ਜੇ slot_i == 6 { want = 80; }
+        ਜੇ slot_i == 7 { want = 88; }
+        ਜੇ slot_i == 8 { want = 96; }
+        ਜੇ slot_i == 9 { want = 64; }
+        ਜੇ slot_i == 10 { want = 72; }
+        ਰੱਖ store_at = 16384 + (14 + slot_i * 2) * 4;
+        ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(store_at) != 34 {
+            ਵਾਪਸ 48;
+        }
+        // imm12 field: byte1 = (slot*8)/2.
+        ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(store_at + 1)
+            != want / 2 {
+            ਵਾਪਸ 49;
+        }
+        slot_i = slot_i + 1;
+    }
+    ਜੇ !contains(n, "libnirmal_mobile.so") {
+        ਵਾਪਸ 50;
+    }
+    ਜੇ !contains(n, "libnirmal_shell.so") {
+        ਵਾਪਸ 51;
+    }
+    ਜੇ !contains(n, "nirmal_shell_on_create") {
+        ਵਾਪਸ 52;
+    }
+    ਜੇ !contains(n, "nirmal_shell_motion") {
+        ਵਾਪਸ 53;
+    }
+    ਜੇ !contains(n, "nirmal_shell_key") { ਵਾਪਸ 54; }
+    ਜੇ !contains(n, "nirmal_hello_color_rgba") {
+        ਵਾਪਸ 55;
+    }
+    ਜੇ !contains(n, "ANativeActivity_finish") {
+        ਵਾਪਸ 56;
+    }
+    ਜੇ !contains(n, "AMotionEvent_getX") {
+        ਵਾਪਸ 57;
+    }
+    ਜੇ !contains(n, "AKeyEvent_getKeyCode") {
+        ਵਾਪਸ 58;
+    }
+    ਜੇ !contains(n, "nirmal_shell_frame_valid") {
+        ਵਾਪਸ 59;
+    }
+    ਲਿਖੋ("ARM64_ACTIVITY_OK\n");
+    // Emit .so hex for the CI ELF dynamic parse.
+    ਰੱਖ digits = "0123456789abcdef";
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ b = ਆਰਮਸਰਗਰਮੀ::so_byte(i);
+        ਲਿਖੋ(ਟੁਕੜਾ(digits, b / 16, 1));
+        ਲਿਖੋ(ਟੁਕੜਾ(digits, b % 16, 1));
+        i = i + 1;
+    }
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ 42;
+}

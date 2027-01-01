@@ -7,9 +7,9 @@
 // while resumed; rejected taps are counted, not applied),
 // deterministic RGBA8888 background colour and bar count for
 // a tap count. Single instance, plain cells, no platform IO.
-// The C header and hello_native.c stay in use until the
-// AArch64 payload path can carry this module on device;
-// nothing is deleted on the strength of this equivalent.
+// The C header and hello_native.c were deleted in
+// PR #574 cont. 3 after this twin + arm64_activity shell
+// + emulator gates passed; real-phone proof still owed.
 // One deliberate divergence: colour of a negative tap count
 // is 0 (fail closed) where the C formula yields a wrapped
 // channel; a real tap count is never negative. Spellings

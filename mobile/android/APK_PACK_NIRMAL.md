@@ -188,3 +188,63 @@ library depends on the image's ARM translation, reported
 as-is if absent. Real-phone install/launch/tap remains
 the owner gate; host lifecycle and CI emulator evidence
 are not phone evidence.
+
+## Update (100% slice C, base 6e4d6da): verify driver + sha256
+
+`mobile/android/apk_verify_driver.nirmal` is the hosted
+verify command over `apk_verify.nirmal`, now including the
+sha256 report line (own streaming SHA-256 in
+`dictionary/sha256_stream.nirmal`, FIPS vectors + 1M-byte
+stream acceptance exit 42). Its report is byte-identical to
+`apk_pack.py verify` on the Nirmal-built sample APK;
+mutated lib byte and truncation fail in both verifiers
+(exit 1). `apk_verify.nirmal` distinguishes v1 (META-INF)
+from v2 signing-block presence. Full remaining-impurity
+ledger: `dictionary/NIRMAL_CONVERSION.md`. `apk_pack.py`
+still stays: binary-file CLI awaits hosted binary IO;
+signing remains SDK apksigner + owner keystore, exact
+boundary, never done or hidden here.
+
+## Update (PR #574 cont.): Nirmal payload shell, C shell deleted
+
+`arm64_activity.nirmal` emits `libnirmal_shell.so` with
+payload parity (11 callbacks, lifecycle/window/input/frame/
+motion/key forwarding to `libnirmal_mobile.so`, Back finish,
+tap colour/bars, `NirmalPayload` logcat; 40 PLT imports,
+DT_NEEDED libandroid.so + liblog.so + libnirmal_mobile.so,
+SONAME `libnirmal_shell.so`). `android-emulator.yml`,
+`pure-kit.yml` and `payload/build_payload_apk.sh` build the
+shell from Nirmal; `payload/payload_shell.c` is deleted.
+`apk_pack.py` + test stay as verify oracle/CLI. Emulator
+evidence is the manual workflow run on this head; real-phone
+proof remains the owner gate, not claimed.
+
+## Update (PR #574 cont. 2): apk_pack.py deleted
+
+All tracked callers retired: pure-kit/emulator verify and
+build through `apk_pack_cli.nirmal` (binary-file CLI),
+manifest bytes pinned by golden sha256, compiler/cross
+tests use structural zip checks. `apk_pack.py`,
+`test_apk_pack.py`, `native_activity.c`,
+`native_activity_test.c` and `build_sample.sh` deleted.
+Remaining Android foreign 5: `payload/build_payload_apk.sh`,
+`sample/build_signed_test.sh`, `sample/hello_core.h`,
+`sample/hello_core_test.c`, `sample/hello_native.c`
+(NDK-header layout proof + SDK signing glue; real-phone
+proof still the owner gate).
+
+## Update (PR #574 cont. 3): Android foreign 5 deleted
+
+`payload/build_payload_apk.sh`, `sample/build_signed_test.sh`,
+`sample/hello_core.h`, `sample/hello_core_test.c` and
+`sample/hello_native.c` deleted. Delete gates: hello logic
+twin `mobile/hello_core.nirmal` + test exit 42 (pure-kit
+extra_test manifest), Nirmal shell .so from
+`arm64_activity.nirmal` (DT_NEEDED/PLT exact in pure-kit,
+emulator success on `1129251`), `build_driver.nirmal`
+plan/check-env/run-tool gated in pure-kit (check-env
+fail-closed rc 3 without SDK/NDK env), signed debug APK
+route in `android-emulator.yml`. No tracked executable
+caller remained. Android foreign in `mobile/`: 0.
+Real-phone proof remains the owner gate, not claimed;
+release signing remains SDK apksigner + owner keystore.

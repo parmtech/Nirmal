@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: Apache-2.0
+// Nirmal x86-64 encoder for the kernel entry stubs:
+// emits the exact machine-code bytes kernel/calc.s and
+// kernel/shell.s assemble to, with the call rel32
+// computed from target/site addresses. Byte-identical
+// proof is kernel/asm_encode_test.nirmal goldens. This
+// is the encoder route for the 12 .s files: each stub
+// moves here with recorded provenance and byte proof
+// before its .s file can be deleted; the remaining 10
+// (start/window/switch/ap/rings/timer/user/qemu_*) are
+// not yet encoded and stay named in KERNEL-100-BOUNDARY.
+// rings.s trap stubs + kernel_fault encoded below;
+// user_enter/from_user bodies still not encoded.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਅਸੈਂਬਲੀਬਣਾਓ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਬਾਈਟਾਂ: [ਪੂਰਨ੩੨; 64];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੰਬਾਈਸੈੱਲ: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() {
+    ਰੱਖ z = 0;
+    ਲੰਬਾਈਸੈੱਲ[z] = 0;
+}
+ਜਨਤਕ ਕੰਮ ਲੰਬਾਈ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ z = 0;
+    ਵਾਪਸ ਲੰਬਾਈਸੈੱਲ[z];
+}
+ਜਨਤਕ ਕੰਮ ਬਾਈਟ(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 0 || at >= ਲੰਬਾਈ() { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਬਾਈਟਾਂ[at];
+}
+ਕੰਮ ਪਾਓ(v: ਪੂਰਨ੩੨) {
+    ਰੱਖ z = 0;
+    ਰੱਖ at = ਲੰਬਾਈਸੈੱਲ[z];
+    ਜੇ at >= 64 { ਵਾਪਸ; }
+    ਬਾਈਟਾਂ[at] = v & 255;
+    ਲੰਬਾਈਸੈੱਲ[z] = at + 1;
+}
+ਕੰਮ ਪਾਓ੩੨(v: ਪੂਰਨ੩੨) {
+    ਪਾਓ(v);
+    ਪਾਓ(v >> 8);
+    ਪਾਓ(v >> 16);
+    ਪਾਓ(v >> 24);
+}
+// call rel32: E8, displacement from end of instruction.
+ਜਨਤਕ ਕੰਮ ਕਾਲ(ਸਾਈਟ: ਪੂਰਨ੩੨, ਨਿਸ਼ਾਨਾ: ਪੂਰਨ੩੨) {
+    ਪਾਓ(232);
+    ਪਾਓ੩੨(ਨਿਸ਼ਾਨਾ - (ਸਾਈਟ + ਲੰਬਾਈ() + 4));
+}
+ਜਨਤਕ ਕੰਮ ਸੀਐਲਡੀ() { ਪਾਓ(252); } // cld
+ਜਨਤਕ ਕੰਮ ਯੂਡੀ੨() { ਪਾਓ(15); ਪਾਓ(11); } // ud2
+// kernel/calc.s _start: call nirmal_entry; mov edi,eax;
+// mov eax,3; int 0x80; ud2. ਸਾਈਟ = address of _start.
+ਜਨਤਕ ਕੰਮ ਕੈਲਕਐਂਟਰੀ(ਸਾਈਟ: ਪੂਰਨ੩੨, ਨਿਸ਼ਾਨਾ: ਪੂਰਨ੩੨) {
+    ਸਾਫ਼ਕਰੋ();
+    ਕਾਲ(ਸਾਈਟ, ਨਿਸ਼ਾਨਾ);
+    ਪਾਓ(137); ਪਾਓ(199); // mov edi,eax
+    ਪਾਓ(184); ਪਾਓ੩੨(3); // mov eax,3
+    ਪਾਓ(205); ਪਾਓ(128); // int 0x80
+    ਯੂਡੀ੨();
+}
+// kernel/shell.s _start: cld; call shell_main; ud2.
+ਜਨਤਕ ਕੰਮ ਸ਼ੈੱਲਐਂਟਰੀ(ਸਾਈਟ: ਪੂਰਨ੩੨, ਨਿਸ਼ਾਨਾ: ਪੂਰਨ੩੨) {
+    ਸਾਫ਼ਕਰੋ();
+    ਸੀਐਲਡੀ();
+    ਕਾਲ(ਸਾਈਟ, ਨਿਸ਼ਾਨਾ);
+    ਯੂਡੀ੨();
+}
+
+// kernel/rings.s trap stubs, exact encodings:
+// pushq imm8 = 6A ib; pushq 128 = 68 80 00 00 00
+// (imm32 sign-extended, imm8 cannot hold 128);
+// jmp rel32 = E9; kernel_fault = mov eax,0x20;
+// out 0xf4,eax; cli; hlt; jmp rel8 back to start.
+ਜਨਤਕ ਕੰਮ ਧੱਕੋਛੋਟਾ(v: ਪੂਰਨ੩੨) {
+    ਪਾਓ(106);
+    ਪਾਓ(v);
+}
+ਜਨਤਕ ਕੰਮ ਧੱਕੋਵੱਡਾ(v: ਪੂਰਨ੩੨) {
+    ਪਾਓ(104);
+    ਪਾਓ੩੨(v);
+}
+ਜਨਤਕ ਕੰਮ ਛਾਲ(ਸਾਈਟ: ਪੂਰਨ੩੨, ਨਿਸ਼ਾਨਾ: ਪੂਰਨ੩੨) {
+    ਪਾਓ(233);
+    ਪਾਓ੩੨(ਨਿਸ਼ਾਨਾ - (ਸਾਈਟ + ਲੰਬਾਈ() + 4));
+}
+// rings_ud: push 0; push 6; jmp from_user.
+ਜਨਤਕ ਕੰਮ ਰਿੰਗਯੂਡੀ(ਸਾਈਟ: ਪੂਰਨ੩੨, ਨਿਸ਼ਾਨਾ: ਪੂਰਨ੩੨) {
+    ਸਾਫ਼ਕਰੋ();
+    ਧੱਕੋਛੋਟਾ(0);
+    ਧੱਕੋਛੋਟਾ(6);
+    ਛਾਲ(ਸਾਈਟ, ਨਿਸ਼ਾਨਾ);
+}
+// rings_gp / rings_pf: push vector; jmp from_user.
+ਜਨਤਕ ਕੰਮ ਰਿੰਗਫਾਲਟ(ਸਾਈਟ: ਪੂਰਨ੩੨, ਨਿਸ਼ਾਨਾ: ਪੂਰਨ੩੨,
+                     vector: ਪੂਰਨ੩੨) {
+    ਸਾਫ਼ਕਰੋ();
+    ਧੱਕੋਛੋਟਾ(vector);
+    ਛਾਲ(ਸਾਈਟ, ਨਿਸ਼ਾਨਾ);
+}
+// rings_call: push 0; push 128; falls into from_user.
+ਜਨਤਕ ਕੰਮ ਰਿੰਗਕਾਲ() {
+    ਸਾਫ਼ਕਰੋ();
+    ਧੱਕੋਛੋਟਾ(0);
+    ਧੱਕੋਵੱਡਾ(128);
+}
+// kernel_fault: B8 20 00 00 00 E7 F4 FA F4 EB F2.
+ਜਨਤਕ ਕੰਮ ਕਰਨਲਫਾਲਟ() {
+    ਸਾਫ਼ਕਰੋ();
+    ਪਾਓ(184); ਪਾਓ੩੨(32);
+    ਪਾਓ(231); ਪਾਓ(244);
+    ਪਾਓ(250);
+    ਪਾਓ(244);
+    ਪਾਓ(235); ਪਾਓ(242);
+}
+
+// kernel/user.s fault probes at fixed offsets
+// 0x300/0x320/0x340/0x360/0x380, each resuming 16 B
+// after its start. The native boot object is emitted
+// by --write-user-start (byte-identical 917 B); these
+// encoders are the golden-proven pieces. kind:
+// 0 cli, 1 mov al,[0x100000], 2 movb $0,0x800000,
+// 3 mov al,[r14], 4 jmp rcx; ud2. Kinds 0..3 end
+// with jmp rel32 to fail (site = probe address).
+ਜਨਤਕ ਕੰਮ ਯੂਜ਼ਰਪ੍ਰੋਬ(kind: ਪੂਰਨ੩੨, ਸਾਈਟ: ਪੂਰਨ੩੨,
+                     fail: ਪੂਰਨ੩੨) {
+    ਸਾਫ਼ਕਰੋ();
+    ਜੇ kind == 0 {
+        ਪਾਓ(250); // cli
+    } ਨਹੀਂਤਾਂ ਜੇ kind == 1 {
+        ਪਾਓ(138); ਪਾਓ(4); ਪਾਓ(37);
+        ਪਾਓ੩੨(1048576); // mov al,[0x100000]
+    } ਨਹੀਂਤਾਂ ਜੇ kind == 2 {
+        ਪਾਓ(198); ਪਾਓ(4); ਪਾਓ(37);
+        ਪਾਓ੩੨(8388608); ਪਾਓ(0); // movb $0,0x800000
+    } ਨਹੀਂਤਾਂ ਜੇ kind == 3 {
+        ਪਾਓ(65); ਪਾਓ(138); ਪਾਓ(6); // mov al,[r14]
+    } ਨਹੀਂਤਾਂ {
+        ਪਾਓ(255); ਪਾਓ(225); // jmp rcx
+        ਯੂਡੀ੨();
+        ਵਾਪਸ;
+    }
+    ਛਾਲ(ਸਾਈਟ, fail);
+}

@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: Apache-2.0
+// Frames empty mode, mirroring kernel/frames_test.c
+// empty: invalid offers/releases reject, allocation
+// from an empty allocator returns -1, and offers after
+// the first take stay closed. Exit 42 exact.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਕਰਨਲਫਰੇਮ;
+ਕੰਮ bad_check(bad: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ ਕਰਨਲਫਰੇਮ::ਪੇਸ਼(bad) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਕਰਨਲਫਰੇਮ::ਛੱਡ(bad) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਕਰਨਲਫਰੇਮ::ਗਿਣਤੀ(0) == 0;
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਕਰਨਲਫਰੇਮ::ਗਿਣਤੀ(0) != 0 { ਵਾਪਸ 1; }
+    ਜੇ !bad_check(-2147483647 - 1) { ਵਾਪਸ 2; }
+    ਜੇ !bad_check(-1) { ਵਾਪਸ 3; }
+    ਜੇ !bad_check(0) { ਵਾਪਸ 4; }
+    ਜੇ !bad_check(1) { ਵਾਪਸ 5; }
+    ਜੇ !bad_check(511) { ਵਾਪਸ 6; }
+    ਜੇ !bad_check(32768) { ਵਾਪਸ 7; }
+    ਜੇ !bad_check(2147483647) { ਵਾਪਸ 8; }
+    ਜੇ ਕਰਨਲਫਰੇਮ::take_frame() != -1 { ਵਾਪਸ 9; }
+    ਜੇ ਕਰਨਲਫਰੇਮ::ਪੇਸ਼(512) != 0 { ਵਾਪਸ 10; }
+    ਜੇ ਕਰਨਲਫਰੇਮ::take_frame() != -1 { ਵਾਪਸ 11; }
+    ਜੇ ਕਰਨਲਫਰੇਮ::ਗਿਣਤੀ(0) != 0 { ਵਾਪਸ 12; }
+    ਵਾਪਸ 42;
+}

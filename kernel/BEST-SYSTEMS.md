@@ -14,4 +14,5 @@
 Implemented: `kernel/handle.h` — Zircon-style handle table:
 64 handles, each {object, rights, generation}; rights checked
 on every use, generation kills stale handles, close revokes.
-Hosted misuse tests wired into scheduler.sh.
+Hosted misuse tests run in the pure-kit aggregate gate.
+Kernel code is 100% Nirmal (foreign 0); see KERNEL-100-BOUNDARY.md.

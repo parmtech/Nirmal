@@ -256,6 +256,17 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੂਪਸਾਰਕੁੱਲ: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੂਪਸਾਰਗਿਣਕ: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੂਪਸਾਰਹੈ: [ਪੂਰਨ੩੨; 1];
+// Guarded runtime-bound remainder summary: divisor > 0 marks a
+// loop whose closed form is emitted behind a runtime guard (the
+// total and final counter must fit i32), falling back to the
+// original loop, traps included, when the guard fails.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ summary_guard_divisor: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ summary_guard_acc_init: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ summary_guard_counter_init: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ summary_guard_op: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ summary_guard_inc_first: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ summary_guard_bound_token: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ summary_guard_cond_op: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੂਪਗਿਣਤੀ: [ਪੂਰਨ੩੨; 1];
 // Counted-loop bounds proof: counter token, exclusive bound and the
 // increment position for loops whose body index is proven in range.
@@ -266,6 +277,12 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੂਪਸੀਮਾਬਾਊਂਡ: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੂਪਸੀਮਾਵਾਧਾ: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਲੂਪਸ਼ਰਤਦੂਜਾ: [ਪੂਰਨ੩੨; 256];
+// Step and initializer of a bounds-proven counted loop, so an
+// index of the form counter+constant can be proven from the
+// largest counter value the body can see. Init is -1 when the
+// initializer is not a known non-negative constant.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ loop_bound_step: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ loop_bound_init: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਉਮੀਦਵਾਰਵਰ: [ਪੂਰਨ੩੨; 512];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਉਮੀਦਵਾਰਸਥਿਤੀ: [ਪੂਰਨ੩੨; 512];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਉਮੀਦਵਾਰਕਾਰਵਾਈ: [ਪੂਰਨ੩੨; 512];
@@ -1072,12 +1089,16 @@
     ਲਿਖੋ("\n");
     ਵਾਪਸ ਜੋੜ;
 }
-// True when the index expression at the cursor is exactly a counted
-// loop counter whose loop condition and single increment prove
-// 0 <= counter < exclusive bound <= array size, and the index site
-// sits in the loop body before the increment. The counter is not
-// address-taken or captured and has no other assignment, so the
-// value loaded for the index is in range.
+// True when the index expression at the cursor is a counted loop
+// counter, optionally plus a non-negative constant, whose loop
+// condition, initializer and single increment prove the index in
+// range, and the index site sits in the loop body before the
+// increment. The counter is not address-taken or captured and has
+// no other assignment, so the value loaded for the index is in
+// range. For counter+constant the largest counter value in the
+// body (init plus whole steps below the exclusive bound) plus the
+// constant must still be inside the array; that also proves the
+// index addition itself cannot overflow.
 ਕੰਮ ਸੂਚਕਪ੍ਰਮਾਣ(s: ਲਿਖਤ, ਆਕਾਰ: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਬਦਲ pos = ਥਾਂਅੱਗੇ(ਕਰਸਰ[0]);
     ਬਦਲ end = pos;
@@ -1090,16 +1111,58 @@
     } ਨਹੀਂਤਾਂ { ਚੱਲਦਾ = ਝੂਠ; }
     }
     ਜੇ end == pos { ਵਾਪਸ ਝੂਠ; }
-    ਜੇ ਸਰੋਤਬਾਈਟ(ਥਾਂਅੱਗੇ(end)) != 93 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ offset: ਪੂਰਨ੬੪ = 0;
+    ਬਦਲ after = ਥਾਂਅੱਗੇ(end);
+    ਜੇ ਸਰੋਤਬਾਈਟ(after) == 43 {
+        ਬਦਲ digit_at = ਥਾਂਅੱਗੇ(after + 1);
+        ਜੇ ਸਰੋਤਬਾਈਟ(digit_at) < 48 || ਸਰੋਤਬਾਈਟ(digit_at) > 57 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜਦਤੱਕ ਸਰੋਤਬਾਈਟ(digit_at) >= 48
+            && ਸਰੋਤਬਾਈਟ(digit_at) <= 57 {
+            offset = offset * 10 + ਜਾਂਚਬਦਲੀ(ਸਰੋਤਬਾਈਟ(digit_at) - 48);
+            ਜੇ offset > 2147483647 { ਵਾਪਸ ਝੂਠ; }
+            digit_at = ਥਾਂਅੱਗੇ(digit_at + 1);
+            // Digits must be contiguous; a space ends the number
+            // and the bracket check below then decides.
+            ਜੇ ਸਰੋਤਬਾਈਟ(digit_at) == 32
+                || ਸਰੋਤਬਾਈਟ(digit_at) == 9 {
+                digit_at = ਥਾਂਅੱਗੇ(digit_at);
+                ਜੇ ਸਰੋਤਬਾਈਟ(digit_at) >= 48
+                    && ਸਰੋਤਬਾਈਟ(digit_at) <= 57 { ਵਾਪਸ ਝੂਠ; }
+            }
+        }
+        after = digit_at;
+    }
+    ਜੇ ਸਰੋਤਬਾਈਟ(after) != 93 { ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < ਲੂਪਗਿਣਤੀ[0] {
-    ਜੇ ਲੂਪਸੀਮਾਹੈ[i] == 1 && ਲੂਪਸੀਮਾਬਾਊਂਡ[i] <= ਆਕਾਰ
+    ਜੇ ਲੂਪਸੀਮਾਹੈ[i] == 1
         && pos < ਲੂਪਸੀਮਾਵਾਧਾ[i]
         && pos > ਟੋਕਨਸ਼ੁਰੂ[ਲੂਪਸਰੀਰਸ਼ੁਰੂ[i]]
         && pos < ਟੋਕਨਸ਼ੁਰੂ[ਲੂਪਸਰੀਰਅੰਤ[i]]
         && ਨਾਂਬਰਾਬਰ(s, pos, end - pos,
             ਟੋਕਨਸ਼ੁਰੂ[ਲੂਪਸੀਮਾਗਿਣਕ[i]], ਟੋਕਨਲੰਬ[ਲੂਪਸੀਮਾਗਿਣਕ[i]]) {
-        ਵਾਪਸ ਸੱਚ;
+        ਜੇ offset == 0 && ਲੂਪਸੀਮਾਬਾਊਂਡ[i] <= ਆਕਾਰ {
+            ਵਾਪਸ ਸੱਚ;
+        }
+        ਜੇ offset > 0 && loop_bound_init[i] >= 0
+            && loop_bound_step[i] >= 1
+            && ਲੂਪਸੀਮਾਬਾਊਂਡ[i] > loop_bound_init[i] {
+            ਬਦਲ init64: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(loop_bound_init[i]);
+            ਬਦਲ bound64: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਲੂਪਸੀਮਾਬਾਊਂਡ[i]);
+            ਬਦਲ step64: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(loop_bound_step[i]);
+            ਬਦਲ largest = init64
+                + ((bound64 - 1 - init64) / step64) * step64;
+            ਜੇ largest + offset < ਜਾਂਚਬਦਲੀ(ਆਕਾਰ) {
+                // The index addition itself is proven: the next
+                // arithmetic operation is exactly counter+offset,
+                // so it emits as a proof-indented add nsw and the
+                // backend can fold it into the gep displacement.
+                ਸਬੂਤਅਗਲਾ[0] = 1;
+                ਵਾਪਸ ਸੱਚ;
+            }
+        }
     }
     i = i + 1;
     }
@@ -5438,6 +5501,429 @@
         ਆਖਰੀਕਿਸਮ[0] = 0;
         ਵਾਪਸ t;
     }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਜਾਲਜੁੜੋਆਈਪੀ") {
+        ਜੇ ਗਿਣਤੀ != 4 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 0 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 1] != 0 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 2] != 0 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 3] != 0 { ਵਾਪਸ -1; }
+        ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
+        ਕਾਲਮੁੱਖਛਾਪੋ(t, ਛੱਡਣਾ);
+        ਵਰਤੋਂਝੰਡੇ[17] = 1;
+        ਲਿਖੋ("call i32 @nirmal_net_connect_ip(i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 1]);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 2]);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 3]);
+        ਲਿਖੋ(")\n");
+        ਆਖਰੀਕਿਸਮ[0] = 0;
+        ਵਾਪਸ t;
+    }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਜਾਲਡਾਟਾਗਰਾਮਬੰਨ੍ਹੋ") {
+        ਜੇ ਗਿਣਤੀ != 1 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 0 { ਵਾਪਸ -1; }
+        ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
+        ਕਾਲਮੁੱਖਛਾਪੋ(t, ਛੱਡਣਾ);
+        ਵਰਤੋਂਝੰਡੇ[17] = 1;
+        ਲਿਖੋ("call i32 @nirmal_net_udp_bind(i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+        ਲਿਖੋ(")\n");
+        ਆਖਰੀਕਿਸਮ[0] = 0;
+        ਵਾਪਸ t;
+    }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਜਾਲਡਾਟਾਗਰਾਮਲਓ") {
+        ਜੇ ਗਿਣਤੀ != 3 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 0 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 1] != 0 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 2] != 0 { ਵਾਪਸ -1; }
+        ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
+        ਕਾਲਮੁੱਖਛਾਪੋ(t, ਛੱਡਣਾ);
+        ਵਰਤੋਂਝੰਡੇ[17] = 1;
+        ਲਿਖੋ("call i32 @nirmal_net_udp_recv(i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 1]);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 2]);
+        ਲਿਖੋ(")\n");
+        ਆਖਰੀਕਿਸਮ[0] = 0;
+        ਵਾਪਸ t;
+    }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਜਾਲਡਾਟਾਗਰਾਮਭੇਜਣਵਾਲਾ") {
+        ਜੇ ਗਿਣਤੀ != 1 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 0 { ਵਾਪਸ -1; }
+        ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
+        ਕਾਲਮੁੱਖਛਾਪੋ(t, ਛੱਡਣਾ);
+        ਵਰਤੋਂਝੰਡੇ[17] = 1;
+        ਲਿਖੋ("call i32 @nirmal_net_udp_sender(i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+        ਲਿਖੋ(")\n");
+        ਆਖਰੀਕਿਸਮ[0] = 0;
+        ਵਾਪਸ t;
+    }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਬਾਈਨਰੀਬਾਈਟਜੋੜੋ") {
+        ਜੇ ਗਿਣਤੀ != 1 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 0 { ਵਾਪਸ -1; }
+        ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
+        ਕਾਲਮੁੱਖਛਾਪੋ(t, ਛੱਡਣਾ);
+        ਵਰਤੋਂਝੰਡੇ[19] = 1;
+        ਲਿਖੋ("call i32 @nirmal_bin_stage(i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+        ਲਿਖੋ(")\n");
+        ਆਖਰੀਕਿਸਮ[0] = 0;
+        ਵਾਪਸ t;
+    }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਜਾਲਡਾਟਾਗਰਾਮਭੇਜੋ") {
+        ਜੇ ਗਿਣਤੀ != 6 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 0
+            || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 1] != 0
+            || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 2] != 0
+            || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 3] != 0
+            || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 4] != 2
+            || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 5] != 0 { ਵਾਪਸ -1; }
+        ਬਦਲ tptr = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(tptr);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 4]);
+        ਲਿਖੋ(",0\n");
+        ਬਦਲ tlen = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(tlen);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 4]);
+        ਲਿਖੋ(",1\n");
+        ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
+        ਕਾਲਮੁੱਖਛਾਪੋ(t, ਛੱਡਣਾ);
+        ਵਰਤੋਂਝੰਡੇ[17] = 1;
+        ਲਿਖੋ("call i32 @nirmal_net_udp_send(i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 1]);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 2]);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 3]);
+        ਲਿਖੋ(",ptr ");
+        ਅਸਥਾਈਛਾਪੋ(tptr);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(tlen);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 5]);
+        ਲਿਖੋ(")\n");
+        ਆਖਰੀਕਿਸਮ[0] = 0;
+        ਵਾਪਸ t;
+    }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਬਾਈਨਰੀਫਾਈਲਪੜ੍ਹੋ") {
+        ਜੇ ਗਿਣਤੀ != 1 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 2 { ਵਾਪਸ -1; }
+        ਬਦਲ pptr = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(pptr);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+        ਲਿਖੋ(",0\n");
+        ਬਦਲ plen = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(plen);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+        ਲਿਖੋ(",1\n");
+        ਬਦਲ slot = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(slot);
+        ਲਿਖੋ("=alloca i32\n");
+        ਬਦਲ ptr = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(ptr);
+        ਵਰਤੋਂਝੰਡੇ[19] = 1;
+        ਲਿਖੋ("=call ptr @nirmal_bin_read(ptr ");
+        ਅਸਥਾਈਛਾਪੋ(pptr);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(plen);
+        ਲਿਖੋ(",ptr ");
+        ਅਸਥਾਈਛਾਪੋ(slot);
+        ਲਿਖੋ(")\n");
+        ਬਦਲ len = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(len);
+        ਲਿਖੋ("=load i32,ptr ");
+        ਅਸਥਾਈਛਾਪੋ(slot);
+        ਲਿਖੋ("\n");
+        ਬਦਲ t1 = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(t1);
+        ਲਿਖੋ("=insertvalue %x undef,ptr ");
+        ਅਸਥਾਈਛਾਪੋ(ptr);
+        ਲਿਖੋ(",0\n");
+        ਬਦਲ t2 = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(t2);
+        ਲਿਖੋ("=insertvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(t1);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(len);
+        ਲਿਖੋ(",1\n");
+        ਆਖਰੀਕਿਸਮ[0] = 2;
+        ਵਾਪਸ t2;
+    }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਬਾਈਨਰੀਫਾਈਲਲਿਖੋ") {
+        ਜੇ ਗਿਣਤੀ != 2 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 2
+            || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 1] != 0 { ਵਾਪਸ -1; }
+        ਬਦਲ pptr = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(pptr);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+        ਲਿਖੋ(",0\n");
+        ਬਦਲ plen = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(plen);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+        ਲਿਖੋ(",1\n");
+        ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
+        ਕਾਲਮੁੱਖਛਾਪੋ(t, ਛੱਡਣਾ);
+        ਵਰਤੋਂਝੰਡੇ[19] = 1;
+        ਲਿਖੋ("call i32 @nirmal_bin_write(ptr ");
+        ਅਸਥਾਈਛਾਪੋ(pptr);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(plen);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 1]);
+        ਲਿਖੋ(")\n");
+        ਆਖਰੀਕਿਸਮ[0] = 0;
+        ਵਾਪਸ t;
+    }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਬਾਈਨਰੀਖਾਲੀ") {
+        ਜੇ ਗਿਣਤੀ != 0 { ਵਾਪਸ -1; }
+        ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
+        ਕਾਲਮੁੱਖਛਾਪੋ(t, ਛੱਡਣਾ);
+        ਵਰਤੋਂਝੰਡੇ[19] = 1;
+        ਲਿਖੋ("call i32 @nirmal_bin_clear()\n");
+        ਆਖਰੀਕਿਸਮ[0] = 0;
+        ਵਾਪਸ t;
+    }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਹੁਕਮਚਲਾਓ੮") {
+        ਜੇ ਗਿਣਤੀ != 9 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 2 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 1] != 2 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 2] != 2 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 3] != 2 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 4] != 2 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 5] != 2 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 6] != 2 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 7] != 2 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 8] != 2 { ਵਾਪਸ -1; }
+        ਬਦਲ p0ptr = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p0ptr);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+        ਲਿਖੋ(",0\n");
+        ਬਦਲ p0len = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p0len);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+        ਲਿਖੋ(",1\n");
+        ਬਦਲ p1ptr = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p1ptr);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 1]);
+        ਲਿਖੋ(",0\n");
+        ਬਦਲ p1len = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p1len);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 1]);
+        ਲਿਖੋ(",1\n");
+        ਬਦਲ p2ptr = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p2ptr);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 2]);
+        ਲਿਖੋ(",0\n");
+        ਬਦਲ p2len = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p2len);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 2]);
+        ਲਿਖੋ(",1\n");
+        ਬਦਲ p3ptr = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p3ptr);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 3]);
+        ਲਿਖੋ(",0\n");
+        ਬਦਲ p3len = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p3len);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 3]);
+        ਲਿਖੋ(",1\n");
+        ਬਦਲ p4ptr = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p4ptr);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 4]);
+        ਲਿਖੋ(",0\n");
+        ਬਦਲ p4len = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p4len);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 4]);
+        ਲਿਖੋ(",1\n");
+        ਬਦਲ p5ptr = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p5ptr);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 5]);
+        ਲਿਖੋ(",0\n");
+        ਬਦਲ p5len = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p5len);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 5]);
+        ਲਿਖੋ(",1\n");
+        ਬਦਲ p6ptr = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p6ptr);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 6]);
+        ਲਿਖੋ(",0\n");
+        ਬਦਲ p6len = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p6len);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 6]);
+        ਲਿਖੋ(",1\n");
+        ਬਦਲ p7ptr = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p7ptr);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 7]);
+        ਲਿਖੋ(",0\n");
+        ਬਦਲ p7len = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p7len);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 7]);
+        ਲਿਖੋ(",1\n");
+        ਬਦਲ p8ptr = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p8ptr);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 8]);
+        ਲਿਖੋ(",0\n");
+        ਬਦਲ p8len = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(p8len);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 8]);
+        ਲਿਖੋ(",1\n");
+        ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
+        ਕਾਲਮੁੱਖਛਾਪੋ(t, ਛੱਡਣਾ);
+        ਵਰਤੋਂਝੰਡੇ[16] = 1;
+        ਲਿਖੋ("call i32 @nirmal_process_run8(ptr ");
+        ਅਸਥਾਈਛਾਪੋ(p0ptr);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(p0len);
+        ਲਿਖੋ(",ptr ");
+        ਅਸਥਾਈਛਾਪੋ(p1ptr);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(p1len);
+        ਲਿਖੋ(",ptr ");
+        ਅਸਥਾਈਛਾਪੋ(p2ptr);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(p2len);
+        ਲਿਖੋ(",ptr ");
+        ਅਸਥਾਈਛਾਪੋ(p3ptr);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(p3len);
+        ਲਿਖੋ(",ptr ");
+        ਅਸਥਾਈਛਾਪੋ(p4ptr);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(p4len);
+        ਲਿਖੋ(",ptr ");
+        ਅਸਥਾਈਛਾਪੋ(p5ptr);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(p5len);
+        ਲਿਖੋ(",ptr ");
+        ਅਸਥਾਈਛਾਪੋ(p6ptr);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(p6len);
+        ਲਿਖੋ(",ptr ");
+        ਅਸਥਾਈਛਾਪੋ(p7ptr);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(p7len);
+        ਲਿਖੋ(",ptr ");
+        ਅਸਥਾਈਛਾਪੋ(p8ptr);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(p8len);
+        ਲਿਖੋ(")\n");
+        ਆਖਰੀਕਿਸਮ[0] = 0;
+        ਵਾਪਸ t;
+    }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਬਾਈਨਰੀਪਾਠ") {
+        ਜੇ ਗਿਣਤੀ != 0 { ਵਾਪਸ -1; }
+        ਬਦਲ slot = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(slot);
+        ਲਿਖੋ("=alloca i32\n");
+        ਬਦਲ ptr = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(ptr);
+        ਵਰਤੋਂਝੰਡੇ[19] = 1;
+        ਲਿਖੋ("=call ptr @nirmal_bin_text(ptr ");
+        ਅਸਥਾਈਛਾਪੋ(slot);
+        ਲਿਖੋ(")\n");
+        ਬਦਲ len = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(len);
+        ਲਿਖੋ("=load i32,ptr ");
+        ਅਸਥਾਈਛਾਪੋ(slot);
+        ਲਿਖੋ("\n");
+        ਬਦਲ t1 = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(t1);
+        ਲਿਖੋ("=insertvalue %x undef,ptr ");
+        ਅਸਥਾਈਛਾਪੋ(ptr);
+        ਲਿਖੋ(",0\n");
+        ਬਦਲ t2 = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(t2);
+        ਲਿਖੋ("=insertvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(t1);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(len);
+        ਲਿਖੋ(",1\n");
+        ਆਖਰੀਕਿਸਮ[0] = 2;
+        ਵਾਪਸ t2;
+    }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਬਾਈਨਰੀਫਾਈਲਹੈ") {
+        ਜੇ ਗਿਣਤੀ != 1 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 2 { ਵਾਪਸ -1; }
+        ਬਦਲ pptr = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(pptr);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+        ਲਿਖੋ(",0\n");
+        ਬਦਲ plen = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(plen);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+        ਲਿਖੋ(",1\n");
+        ਬਦਲ t = ਨਵਾਂਅਸਥਾਈ();
+        ਕਾਲਮੁੱਖਛਾਪੋ(t, ਛੱਡਣਾ);
+        ਵਰਤੋਂਝੰਡੇ[19] = 1;
+        ਲਿਖੋ("call i32 @nirmal_bin_exists(ptr ");
+        ਅਸਥਾਈਛਾਪੋ(pptr);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(plen);
+        ਲਿਖੋ(")\n");
+        ਆਖਰੀਕਿਸਮ[0] = 0;
+        ਵਾਪਸ t;
+    }
+    ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਬਾਈਨਰੀਫਾਈਲਟੁਕੜਾ") {
+        ਜੇ ਗਿਣਤੀ != 3 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 2
+            || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 1] != 0
+            || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ + 2] != 0 { ਵਾਪਸ -1; }
+        ਬਦਲ pptr = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(pptr);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+        ਲਿਖੋ(",0\n");
+        ਬਦਲ plen = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(plen);
+        ਲਿਖੋ("=extractvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ]);
+        ਲਿਖੋ(",1\n");
+        ਬਦਲ slot = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(slot);
+        ਲਿਖੋ("=alloca i32\n");
+        ਬਦਲ ptr = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(ptr);
+        ਵਰਤੋਂਝੰਡੇ[19] = 1;
+        ਲਿਖੋ("=call ptr @nirmal_bin_chunk(ptr ");
+        ਅਸਥਾਈਛਾਪੋ(pptr);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(plen);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 1]);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(ਦਲੀਲਅਸਥਾਈ[ਅਧਾਰ + 2]);
+        ਲਿਖੋ(",ptr ");
+        ਅਸਥਾਈਛਾਪੋ(slot);
+        ਲਿਖੋ(")\n");
+        ਬਦਲ len = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(len);
+        ਲਿਖੋ("=load i32,ptr ");
+        ਅਸਥਾਈਛਾਪੋ(slot);
+        ਲਿਖੋ("\n");
+        ਬਦਲ t1 = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(t1);
+        ਲਿਖੋ("=insertvalue %x undef,ptr ");
+        ਅਸਥਾਈਛਾਪੋ(ptr);
+        ਲਿਖੋ(",0\n");
+        ਬਦਲ t2 = ਨਵਾਂਅਸਥਾਈ();
+        ਅਸਥਾਈਛਾਪੋ(t2);
+        ਲਿਖੋ("=insertvalue %x ");
+        ਅਸਥਾਈਛਾਪੋ(t1);
+        ਲਿਖੋ(",i32 ");
+        ਅਸਥਾਈਛਾਪੋ(len);
+        ਲਿਖੋ(",1\n");
+        ਆਖਰੀਕਿਸਮ[0] = 2;
+        ਵਾਪਸ t2;
+    }
     ਜੇ ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਅੱਖਰਗਿਣਤੀ")
         || ਸ਼ਬਦਬਰਾਬਰ(s, ਸ਼ੁਰੂ, ਲੰਬ, "ਅੱਖਰਾਂਦੀਗਿਣਤੀ") {
         ਜੇ ਗਿਣਤੀ != 1 || ਦਲੀਲਕਿਸਮ[ਅਧਾਰ] != 2 { ਵਾਪਸ -1; }
@@ -5989,6 +6475,27 @@
     ਜੇ ਸਬੂਤਅੰਕ(j) < 0 || ਟੋਕਨਚਿੰਨ੍ਹ(j + 1, 59) == ਝੂਠ { ਵਾਪਸ -1; }
     ਵਾਪਸ j + 2;
 }
+// True when the counter and accumulator are declared with
+// constant initializers in either order immediately before the
+// loop token, wherever in the function that sequence sits. The
+// declarations and the loop are in the same block sequence, so
+// they execute before the loop on every path that reaches it.
+ਕੰਮ summary_locals_adjacent(s: ਲਿਖਤ, loop: ਪੂਰਨ੩੨,
+                            counter: ਪੂਰਨ੩੨, acc: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < loop {
+    ਬਦਲ next = ਸਾਰਸਥਾਨਕ(s, i, counter);
+    ਜੇ next >= 0 && ਸਾਰਸਥਾਨਕ(s, next, acc) == loop {
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਬਦਲ next2 = ਸਾਰਸਥਾਨਕ(s, i, acc);
+    ਜੇ next2 >= 0 && ਸਾਰਸਥਾਨਕ(s, next2, counter) == loop {
+        ਵਾਪਸ ਸੱਚ;
+    }
+    i = i + 1;
+    }
+    ਵਾਪਸ ਝੂਠ;
+}
 ਕੰਮ ਬਾਕੀਅਗੇਜੋੜ(n: ਪੂਰਨ੬੪, d: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪ {
     ਰੱਖ ਪੂਰੇ = n / d;
     ਰੱਖ ਬਾਕੀ = n % d;
@@ -6028,13 +6535,9 @@
     && ((ਜੋੜ == body && ਵਾਧਾ == body + 11)
         || (ਵਾਧਾ == body && ਜੋੜ == body + 6)) { ਠੀਕਰੂਪ = 1; }
     ਜੇ ਠੀਕਰੂਪ == 0 { ਵਾਪਸ; }
-    ਬਦਲ next = ਸਾਰਸਥਾਨਕ(s, 0, ਗਿਣਕ);
-    ਜੇ next >= 0 { next = ਸਾਰਸਥਾਨਕ(s, next, ਜੋੜ); }
-    ਨਹੀਂਤਾਂ {
-    next = ਸਾਰਸਥਾਨਕ(s, 0, ਜੋੜ);
-    ਜੇ next >= 0 { next = ਸਾਰਸਥਾਨਕ(s, next, ਗਿਣਕ); }
+    ਜੇ summary_locals_adjacent(s, loop, ਗਿਣਕ, ਜੋੜ) == ਝੂਠ {
+        ਵਾਪਸ;
     }
-    ਜੇ next != loop { ਵਾਪਸ; }
     ਬਦਲ start: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(ਪਹਿਲਾ);
     ਜੇ ਵਾਧਾ < ਜੋੜ { start = start + 1; }
     ਰੱਖ steps: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(n);
@@ -6047,6 +6550,221 @@
     ਲੂਪਸਾਰਗਿਣਕ[L] = ਪਹਿਲਾ + n;
     ਲੂਪਸਾਰਜੋੜ[L] = ਜੋੜ + 1;
     ਲੂਪਸਾਰਹੈ[0] = 1;
+}
+ਕੰਮ summary_print_i64(value: ਪੂਰਨ੬੪) {
+    ਜੇ value < 0 {
+        ਲਿਖੋ("-");
+        summary_print_i64(0 - value);
+        ਵਾਪਸ;
+    }
+    ਜੇ value >= 10 { summary_print_i64(value / 10); }
+    ਅੰਕਛਾਪੋ(ਜਾਂਚਬਦਲੀ(value % 10));
+}
+ਕੰਮ summary_i64_op(op: ਲਿਖਤ, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ t = ਨਵਾਂਅਸਥਾਈ();
+    ਅਸਥਾਈਛਾਪੋ(t);
+    ਲਿਖੋ("=");
+    ਲਿਖੋ(op);
+    ਲਿਖੋ(" i64 ");
+    ਅਸਥਾਈਛਾਪੋ(a);
+    ਲਿਖੋ(",");
+    ਅਸਥਾਈਛਾਪੋ(b);
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ t;
+}
+ਕੰਮ summary_i64_op_const(op: ਲਿਖਤ, a: ਪੂਰਨ੩੨,
+                         value: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ t = ਨਵਾਂਅਸਥਾਈ();
+    ਅਸਥਾਈਛਾਪੋ(t);
+    ਲਿਖੋ("=");
+    ਲਿਖੋ(op);
+    ਲਿਖੋ(" i64 ");
+    ਅਸਥਾਈਛਾਪੋ(a);
+    ਲਿਖੋ(",");
+    summary_print_i64(value);
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ t;
+}
+ਕੰਮ summary_icmp_const(pred: ਲਿਖਤ, a: ਪੂਰਨ੩੨,
+                       value: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ t = ਨਵਾਂਅਸਥਾਈ();
+    ਅਸਥਾਈਛਾਪੋ(t);
+    ਲਿਖੋ("=icmp ");
+    ਲਿਖੋ(pred);
+    ਲਿਖੋ(" i64 ");
+    ਅਸਥਾਈਛਾਪੋ(a);
+    ਲਿਖੋ(",");
+    summary_print_i64(value);
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ t;
+}
+// Record a guarded summary for a remainder loop with a runtime
+// bound. Shape checks mirror ਬਾਕੀਲੂਪਸਾਰ exactly: the body is
+// only the accumulator update and the unit increment, and the
+// counter/accumulator are adjacent constant-initialized locals
+// declared just before the loop.
+ਕੰਮ guarded_summary_record(s: ਲਿਖਤ, L: ਪੂਰਨ੩੨, u: ਪੂਰਨ੩੨,
+                           increment_token: ਪੂਰਨ੩੨,
+                           counter_init: ਪੂਰਨ੩੨, acc_init: ਪੂਰਨ੩੨,
+                           cond_op: ਪੂਰਨ੩੨, bound_token: ਪੂਰਨ੩੨) {
+    ਜੇ ਸਖ਼ਤਚਾਲਕ[0] != 1 { ਵਾਪਸ; }
+    ਰੱਖ divisor = ਉਮੀਦਵਾਰਮੁੱਲ[u] + 1;
+    ਜੇ divisor < 2 || divisor > 1000000 { ਵਾਪਸ; }
+    ਰੱਖ loop = ਲੂਪਟੋਕਨ[L];
+    ਰੱਖ counter = loop + 1;
+    ਰੱਖ acc = ਉਮੀਦਵਾਰਟੋਕਨ[u];
+    ਰੱਖ body = ਲੂਪਸਰੀਰਸ਼ੁਰੂ[L] + 1;
+    ਬਦਲ shape_ok = 0;
+    ਜੇ ਲੂਪਸਰੀਰਅੰਤ[L] == body + 14
+    && ((acc == body && increment_token == body + 8)
+        || (increment_token == body && acc == body + 6)) {
+        shape_ok = 1;
+    }
+    ਜੇ ਲੂਪਸਰੀਰਅੰਤ[L] == body + 17
+    && ((acc == body && increment_token == body + 11)
+        || (increment_token == body && acc == body + 6)) {
+        shape_ok = 1;
+    }
+    ਜੇ shape_ok == 0 { ਵਾਪਸ; }
+    ਜੇ summary_locals_adjacent(s, loop, counter, acc) == ਝੂਠ {
+        ਵਾਪਸ;
+    }
+    summary_guard_divisor[L] = divisor;
+    summary_guard_acc_init[L] = acc_init;
+    summary_guard_counter_init[L] = counter_init;
+    summary_guard_op[L] = ਉਮੀਦਵਾਰਕਾਰਵਾਈ[u];
+    summary_guard_inc_first[L] = 0;
+    ਜੇ increment_token < acc { summary_guard_inc_first[L] = 1; }
+    summary_guard_bound_token[L] = bound_token;
+    summary_guard_cond_op[L] = cond_op;
+    ਲੂਪਸਾਰਜੋੜ[L] = acc + 1;
+    ਲੂਪਸਾਰਹੈ[0] = 1;
+}
+// Emit the guarded closed form before the loop: compute the
+// iteration count, residue sum, total and final counter in i64.
+// When both fit i32, select them into the accumulator/counter
+// locals; the final counter then fails the loop condition, so
+// the loop body never runs. When they do not fit, select the
+// initializer values back (the locals still hold them) and the
+// original loop runs, traps included. Residues are non-negative
+// (counter starts non-negative), so partial accumulator values
+// move monotonically from the initializer to the total; a fitting
+// total therefore proves no intermediate checked add/sub can
+// trap, and a fitting final counter proves the last increment
+// cannot trap either. No extra control flow is emitted.
+ਕੰਮ emit_guarded_summary(sar: ਪੂਰਨ੩੨, bound_slot: ਪੂਰਨ੩੨,
+                         counter_slot: ਪੂਰਨ੩੨, acc_slot: ਪੂਰਨ੩੨) {
+    ਰੱਖ divisor: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(summary_guard_divisor[sar]);
+    ਰੱਖ counter_init: ਪੂਰਨ੬੪ =
+        ਜਾਂਚਬਦਲੀ(summary_guard_counter_init[sar]);
+    ਰੱਖ bound32 = ਨਵਾਂਅਸਥਾਈ();
+    ਅਸਥਾਈਛਾਪੋ(bound32);
+    ਲਿਖੋ("=load i32,ptr ");
+    ਸਥਾਨਕਛਾਪੋ(bound_slot);
+    ਲਿਖੋ("\n");
+    ਰੱਖ bound64 = ਨਵਾਂਅਸਥਾਈ();
+    ਅਸਥਾਈਛਾਪੋ(bound64);
+    ਲਿਖੋ("=sext i32 ");
+    ਅਸਥਾਈਛਾਪੋ(bound32);
+    ਲਿਖੋ(" to i64\n");
+    ਬਦਲ count_offset = 0 - counter_init;
+    ਜੇ summary_guard_cond_op[sar] == 1 {
+        count_offset = count_offset + 1;
+    }
+    ਰੱਖ raw_count = summary_i64_op_const("add", bound64,
+                                         count_offset);
+    ਰੱਖ positive = summary_icmp_const("sgt", raw_count, 0);
+    ਰੱਖ count = ਨਵਾਂਅਸਥਾਈ();
+    ਅਸਥਾਈਛਾਪੋ(count);
+    ਲਿਖੋ("=select i1 ");
+    ਅਸਥਾਈਛਾਪੋ(positive);
+    ਲਿਖੋ(",i64 ");
+    ਅਸਥਾਈਛਾਪੋ(raw_count);
+    ਲਿਖੋ(",i64 0\n");
+    ਬਦਲ start = counter_init;
+    ਜੇ summary_guard_inc_first[sar] == 1 { start = start + 1; }
+    ਰੱਖ end_value = summary_i64_op_const("add", count, start);
+    ਰੱਖ cycles = summary_i64_op_const("sdiv", end_value, divisor);
+    ਰੱਖ rem = summary_i64_op_const("srem", end_value, divisor);
+    ਰੱਖ cycle_sum = divisor * (divisor - 1) / 2;
+    ਰੱਖ cycle_part = summary_i64_op_const("mul", cycles, cycle_sum);
+    ਰੱਖ rem_minus = summary_i64_op_const("sub", rem, 1);
+    ਰੱਖ rem_product = summary_i64_op("mul", rem, rem_minus);
+    ਰੱਖ rem_part = summary_i64_op_const("sdiv", rem_product, 2);
+    ਰੱਖ prefix_end = summary_i64_op("add", cycle_part, rem_part);
+    ਰੱਖ residues = summary_i64_op_const(
+        "sub", prefix_end, ਬਾਕੀਅਗੇਜੋੜ(start, divisor));
+    ਬਦਲ total_op = "add";
+    ਜੇ summary_guard_op[sar] == 1 { total_op = "sub"; }
+    ਰੱਖ total = summary_i64_op_const(
+        total_op, residues,
+        ਜਾਂਚਬਦਲੀ(summary_guard_acc_init[sar]));
+    // The sub form above computes residues - acc_init; negate it
+    // to get acc_init - residues.
+    ਬਦਲ total_value = total;
+    ਜੇ summary_guard_op[sar] == 1 {
+        total_value = summary_i64_op_const("mul", total, -1);
+    }
+    ਰੱਖ final_counter = summary_i64_op_const("add", count,
+                                             counter_init);
+    ਰੱਖ fits_high = summary_icmp_const("sle", total_value,
+                                       2147483647);
+    ਰੱਖ fits_low = summary_icmp_const("sge", total_value,
+                                      -2147483647 - 1);
+    ਰੱਖ counter_fits = summary_icmp_const("sle", final_counter,
+                                          2147483647);
+    ਰੱਖ fits = ਨਵਾਂਅਸਥਾਈ();
+    ਅਸਥਾਈਛਾਪੋ(fits);
+    ਲਿਖੋ("=and i1 ");
+    ਅਸਥਾਈਛਾਪੋ(fits_high);
+    ਲਿਖੋ(",");
+    ਅਸਥਾਈਛਾਪੋ(fits_low);
+    ਲਿਖੋ("\n");
+    ਰੱਖ ok = ਨਵਾਂਅਸਥਾਈ();
+    ਅਸਥਾਈਛਾਪੋ(ok);
+    ਲਿਖੋ("=and i1 ");
+    ਅਸਥਾਈਛਾਪੋ(fits);
+    ਲਿਖੋ(",");
+    ਅਸਥਾਈਛਾਪੋ(counter_fits);
+    ਲਿਖੋ("\n");
+    ਰੱਖ total32 = ਨਵਾਂਅਸਥਾਈ();
+    ਅਸਥਾਈਛਾਪੋ(total32);
+    ਲਿਖੋ("=trunc i64 ");
+    ਅਸਥਾਈਛਾਪੋ(total_value);
+    ਲਿਖੋ(" to i32\n");
+    ਰੱਖ acc_value = ਨਵਾਂਅਸਥਾਈ();
+    ਅਸਥਾਈਛਾਪੋ(acc_value);
+    ਲਿਖੋ("=select i1 ");
+    ਅਸਥਾਈਛਾਪੋ(ok);
+    ਲਿਖੋ(",i32 ");
+    ਅਸਥਾਈਛਾਪੋ(total32);
+    ਲਿਖੋ(",i32 ");
+    summary_print_i64(ਜਾਂਚਬਦਲੀ(summary_guard_acc_init[sar]));
+    ਲਿਖੋ("\n");
+    ਲਿਖੋ("store i32 ");
+    ਅਸਥਾਈਛਾਪੋ(acc_value);
+    ਲਿਖੋ(",ptr ");
+    ਸਥਾਨਕਛਾਪੋ(acc_slot);
+    ਲਿਖੋ("\n");
+    ਰੱਖ counter32 = ਨਵਾਂਅਸਥਾਈ();
+    ਅਸਥਾਈਛਾਪੋ(counter32);
+    ਲਿਖੋ("=trunc i64 ");
+    ਅਸਥਾਈਛਾਪੋ(final_counter);
+    ਲਿਖੋ(" to i32\n");
+    ਰੱਖ counter_value = ਨਵਾਂਅਸਥਾਈ();
+    ਅਸਥਾਈਛਾਪੋ(counter_value);
+    ਲਿਖੋ("=select i1 ");
+    ਅਸਥਾਈਛਾਪੋ(ok);
+    ਲਿਖੋ(",i32 ");
+    ਅਸਥਾਈਛਾਪੋ(counter32);
+    ਲਿਖੋ(",i32 ");
+    summary_print_i64(ਜਾਂਚਬਦਲੀ(summary_guard_counter_init[sar]));
+    ਲਿਖੋ("\n");
+    ਲਿਖੋ("store i32 ");
+    ਅਸਥਾਈਛਾਪੋ(counter_value);
+    ਲਿਖੋ(",ptr ");
+    ਸਥਾਨਕਛਾਪੋ(counter_slot);
+    ਲਿਖੋ("\n");
 }
 ਕੰਮ ਲੂਪਸਬੂਤ(s: ਲਿਖਤ, L: ਪੂਰਨ੩੨) {
     ਬਦਲ ਸਰੀਰਸ਼ੁਰੂ = ਲੂਪਸਰੀਰਸ਼ੁਰੂ[L];
@@ -6082,12 +6800,32 @@
     ਬਾਊਂਡਟੋਕਨ = ਬਾਊਂਡਟੋਕਨ + 1;
     }
     ਜੇ ਬਾਊਂਡਟੋਕਨ + 1 != ਸਰੀਰਸ਼ੁਰੂ { ਵਾਪਸ; }
-    ਜੇ ਟੋਕਨਕਿਸਮ[ਬਾਊਂਡਟੋਕਨ] != 1 || ਟੋਕਨਮੁੱਲ[ਬਾਊਂਡਟੋਕਨ] < 0 { ਵਾਪਸ; }
-    ਬਦਲ ਬਾਊਂਡ = ਟੋਕਨਮੁੱਲ[ਬਾਊਂਡਟੋਕਨ];
-    ਜੇ ਬਾਊਂਡਨਕਾਰ == 1 { ਬਾਊਂਡ = 0 - ਬਾਊਂਡ; }
+    // A runtime bound (a plain local) is only usable by the
+    // guarded summary; every constant-bound proof below is
+    // skipped for it.
+    ਬਦਲ runtime_bound = 0;
+    ਬਦਲ bound_var = -1;
+    ਜੇ ਟੋਕਨਕਿਸਮ[ਬਾਊਂਡਟੋਕਨ] == 0 && ਬਾਊਂਡਨਕਾਰ == 0 {
+        runtime_bound = 1;
+    } ਨਹੀਂਤਾਂ ਜੇ ਟੋਕਨਕਿਸਮ[ਬਾਊਂਡਟੋਕਨ] != 1
+        || ਟੋਕਨਮੁੱਲ[ਬਾਊਂਡਟੋਕਨ] < 0 { ਵਾਪਸ; }
+    ਬਦਲ ਬਾਊਂਡ = 0;
+    ਜੇ runtime_bound == 0 {
+        ਬਾਊਂਡ = ਟੋਕਨਮੁੱਲ[ਬਾਊਂਡਟੋਕਨ];
+        ਜੇ ਬਾਊਂਡਨਕਾਰ == 1 { ਬਾਊਂਡ = 0 - ਬਾਊਂਡ; }
+    }
     ਬਦਲ cv = ਵਰਲੱਭੋ(s, ਟੋਕਨਸ਼ੁਰੂ[c0], ਟੋਕਨਲੰਬ[c0]);
     ਜੇ cv < 0 { ਵਾਪਸ; }
+    ਜੇ runtime_bound == 1 {
+        bound_var = ਵਰਲੱਭੋ(s, ਟੋਕਨਸ਼ੁਰੂ[ਬਾਊਂਡਟੋਕਨ],
+                            ਟੋਕਨਲੰਬ[ਬਾਊਂਡਟੋਕਨ]);
+        ਜੇ bound_var < 0 || bound_var == cv
+            || ਵਰਮਾੜਾ[bound_var] != 0 || ਵਰਬੰਧਨ[bound_var] != 1
+            || ਵਰਨਿਯੁਕਤ[bound_var] != 0
+            || ਵਰਕਿਸਮ[bound_var] > 1 { ਵਾਪਸ; }
+    }
     ਉਮੀਦਵਾਰਗਿਣਤੀ[0] = 0;
+    ਬਦਲ ਵਾਧਾਕਦਮ = 1;
     ਬਦਲ ਵਾਧਾਟੋਕਨ = -1;
     ਬਦਲ ਘਟਾਟੋਕਨ = -1;
     ਬਦਲ ਡੂੰਘਾਈ = 0;
@@ -6124,9 +6862,11 @@
         ਜੇ ਕਾਰਵਾਈ >= 0 {
             ਬਦਲ v = ਵਰਲੱਭੋ(s, ਟੋਕਨਸ਼ੁਰੂ[i], ਟੋਕਨਲੰਬ[i]);
             ਜੇ v >= 0 && v == cv && ਕਾਰਵਾਈ == 0
-                && ਟੋਕਨਕਿਸਮ[i + 4] == 1 && ਟੋਕਨਮੁੱਲ[i + 4] == 1
+                && ਟੋਕਨਕਿਸਮ[i + 4] == 1 && ਟੋਕਨਮੁੱਲ[i + 4] >= 1
+                && ਟੋਕਨਮੁੱਲ[i + 4] <= 1024
                 && ਟੋਕਨਚਿੰਨ੍ਹ(i + 5, 59) {
                 ਵਾਧਾਟੋਕਨ = i;
+                ਵਾਧਾਕਦਮ = ਟੋਕਨਮੁੱਲ[i + 4];
             }
             ਜੇ v >= 0 && v == cv && ਕਾਰਵਾਈ == 1
                 && ਟੋਕਨਕਿਸਮ[i + 4] == 1 && ਟੋਕਨਮੁੱਲ[i + 4] == 1
@@ -6175,7 +6915,10 @@
     }
     ਜੇ ਵਰਮਾੜਾ[cv] == 0 && ਵਰਨਿਯੁਕਤ[cv] == 1
     && (ਵਰਬੰਧਨ[cv] == 1 || ਵਰਕਿਸਮ[cv] == 4) {
-    ਜੇ (ਸ਼ਰਤਕਾਰਵਾਈ == 0 || ਸ਼ਰਤਕਾਰਵਾਈ == 1) && ਵਾਧਾਟੋਕਨ >= 0 {
+    ਜੇ runtime_bound == 0
+        && (ਸ਼ਰਤਕਾਰਵਾਈ == 0 || ਸ਼ਰਤਕਾਰਵਾਈ == 1) && ਵਾਧਾਟੋਕਨ >= 0
+        && (ਵਾਧਾਕਦਮ == 1
+            || ਬਾਊਂਡ <= 2147483647 - ਵਾਧਾਕਦਮ) {
         ਸਬੂਤਜੋੜੋ(ਟੋਕਨਸ਼ੁਰੂ[ਵਾਧਾਟੋਕਨ], 0);
     }
     ਜੇ (ਸ਼ਰਤਕਾਰਵਾਈ == 2 || ਸ਼ਰਤਕਾਰਵਾਈ == 3) && ਘਟਾਟੋਕਨ >= 0 {
@@ -6188,7 +6931,7 @@
     // with the increment as the only assignment.
     ਬਦਲ ਬਾਊਂਡਐਕਸ2 = ਬਾਊਂਡ;
     ਜੇ ਸ਼ਰਤਕਾਰਵਾਈ == 1 { ਬਾਊਂਡਐਕਸ2 = ਬਾਊਂਡ + 1; }
-    ਜੇ ਬੰਦਹੈ == 0 && ਵਾਧਾਟੋਕਨ >= 0
+    ਜੇ runtime_bound == 0 && ਬੰਦਹੈ == 0 && ਵਾਧਾਟੋਕਨ >= 0
         && (ਸ਼ਰਤਕਾਰਵਾਈ == 0 || ਸ਼ਰਤਕਾਰਵਾਈ == 1) && ਬਾਊਂਡਐਕਸ2 > 0
         && ਵਰਮਾੜਾ[cv] == 0 && ਵਰਨਿਯੁਕਤ[cv] == 1
         && (ਵਰਬੰਧਨ[cv] == 1 || ਵਰਕਿਸਮ[cv] == 4)
@@ -6198,6 +6941,12 @@
         ਲੂਪਸੀਮਾਗਿਣਕ[L] = ਗਿਣਕਟੋਕਨ;
         ਲੂਪਸੀਮਾਬਾਊਂਡ[L] = ਬਾਊਂਡਐਕਸ2;
         ਲੂਪਸੀਮਾਵਾਧਾ[L] = ਟੋਕਨਸ਼ੁਰੂ[ਵਾਧਾਟੋਕਨ];
+        loop_bound_step[L] = ਵਾਧਾਕਦਮ;
+        loop_bound_init[L] = -1;
+        ਜੇ ਵਰਬੰਧਨ[cv] == 1 && ਵਰਸ਼ੁਰੂਆਤਹੈ[cv] == 1
+            && ਵਰਸ਼ੁਰੂਆਤ[cv] >= 0 {
+            loop_bound_init[L] = ਵਰਸ਼ੁਰੂਆਤ[cv];
+        }
         // With a non-negative initializer the 0 <= counter half
         // is always true, so only the upper comparison is emitted.
         ਜੇ ਅਤੇਰੂਪ == 1 && ਵਰਬੰਧਨ[cv] == 1
@@ -6206,6 +6955,8 @@
         }
     }
     ਜੇ ਅਤੇਰੂਪ == 1 { ਵਾਪਸ; }
+    // The loop-summary arithmetic below counts unit steps.
+    ਜੇ ਵਾਧਾਕਦਮ != 1 { ਵਾਪਸ; }
     ਜੇ ਸ਼ਰਤਕਾਰਵਾਈ > 1 || ਵਾਧਾਟੋਕਨ < 0 { ਵਾਪਸ; }
     ਬਦਲ nested = 0;
     ਬਦਲ m = 0;
@@ -6221,6 +6972,24 @@
     || ਵਰਸ਼ੁਰੂਆਤਹੈ[cv] == 0 || ਵਰਸ਼ੁਰੂਆਤ[cv] < 0
     || (ਵਰਕਿਸਮ[cv] != 0 && ਵਰਕਿਸਮ[cv] != 1) {
     ਵਾਪਸ;
+    }
+    ਜੇ runtime_bound == 1 {
+        ਜੇ ਵਰਕਿਸਮ[cv] <= 1 {
+            ਬਦਲ u3 = 0;
+            ਜਦਤੱਕ u3 < ਉਮੀਦਵਾਰਗਿਣਤੀ[0] {
+            ਬਦਲ av3 = ਉਮੀਦਵਾਰਵਰ[u3];
+            ਜੇ ਉਮੀਦਵਾਰਕਿਸਮ[u3] == 2 && av3 != bound_var
+                && ਵਰਮਾੜਾ[av3] == 0 && ਵਰਬੰਧਨ[av3] == 1
+                && ਵਰਨਿਯੁਕਤ[av3] == 1 && ਵਰਸ਼ੁਰੂਆਤਹੈ[av3] == 1
+                && ਵਰਕਿਸਮ[av3] <= 1 {
+                guarded_summary_record(s, L, u3, ਵਾਧਾਟੋਕਨ,
+                    ਵਰਸ਼ੁਰੂਆਤ[cv], ਵਰਸ਼ੁਰੂਆਤ[av3], ਸ਼ਰਤਕਾਰਵਾਈ,
+                    ਬਾਊਂਡਟੋਕਨ);
+            }
+            u3 = u3 + 1;
+            }
+        }
+        ਵਾਪਸ;
     }
     ਬਦਲ ਬਾਊਂਡਐਕਸ = ਬਾਊਂਡ;
     ਜੇ ਸ਼ਰਤਕਾਰਵਾਈ == 1 { ਬਾਊਂਡਐਕਸ = ਬਾਊਂਡ + 1; }
@@ -6537,8 +7306,11 @@
                 ਲੂਪਸਰੀਰਸ਼ੁਰੂ[L] = ਸਰੀਰਸ਼ੁਰੂ2;
                 ਲੂਪਸਰੀਰਅੰਤ[L] = ਸਰੀਰਅੰਤ2;
                 ਲੂਪਸਾਰਜੋੜ[L] = 0;
+                summary_guard_divisor[L] = 0;
                 ਲੂਪਸੀਮਾਹੈ[L] = 0;
                 ਲੂਪਸ਼ਰਤਦੂਜਾ[L] = -1;
+                loop_bound_step[L] = 1;
+                loop_bound_init[L] = -1;
                 ਲੂਪਗਿਣਤੀ[0] = L + 1;
             }
         }
@@ -6629,6 +7401,10 @@
     ਕਰਸਰ[0] = ਬਚਾਓ; ਵਾਪਸ;
     }
     ਬਦਲ vk = ਸਥਾਨਕਕਿਸਮ[slot];
+    // The fused x*a+b range guard stays for i32 too: one guard
+    // covers both operations, which if-conversion turns into a
+    // single conditional trap; two checked intrinsics would each
+    // need their own SETO guard there and measured slower.
     ਜੇ vk != 0 && vk != 5 && vk != 7 && vk != 8 && vk != 9 {
     ਕਰਸਰ[0] = ਬਚਾਓ; ਵਾਪਸ;
     }
@@ -6757,7 +7533,12 @@
     }
     ਜੇ ਠੀਕ && ਸਥਿਰਫਿੱਟ(vk, ਮੁੱਲ) { ਵਾਪਸ ਸਥਿਰਛਾਪੋ(vk, ਮੁੱਲ); }
     }
-    ਜੇ vk == 0 || vk == 5 || vk == 7 || vk == 8 || vk == 9 {
+    // i32 constant add/sub/mul falls through to the checked
+    // intrinsic below: the backend folds the constant into
+    // add/sub/imul imm and traps on the overflow flag (JO), so the
+    // guard icmp + branch this block emits for narrow kinds is
+    // pure overhead for i32. Trap semantics are identical.
+    ਜੇ vk == 5 || vk == 7 || vk == 8 || vk == 9 {
     ਬਦਲ c120 = 0;
     ਬਦਲ x120 = v;
     ਬਦਲ ਹੈ120 = ਝੂਠ;
@@ -8335,6 +9116,18 @@
             ਸਾਰ = -1;
         }
     }
+    ਬਦਲ guarded = 0;
+    ਬਦਲ bound_slot = -1;
+    ਜੇ ਸਾਰ >= 0 && summary_guard_divisor[ਸਾਰ] > 0 {
+        ਰੱਖ bound_token = summary_guard_bound_token[ਸਾਰ];
+        bound_slot = ਸਥਾਨਕਲੱਭੋ(s, ਟੋਕਨਸ਼ੁਰੂ[bound_token],
+                                ਟੋਕਨਲੰਬ[bound_token]);
+        ਜੇ bound_slot < 0 || bound_slot == ਗਿਣਕਥਾਂ
+            || bound_slot == ਜੋੜਥਾਂ
+            || ਸਥਾਨਕਕਿਸਮ[bound_slot] != 0 {
+            ਸਾਰ = -1;
+        } ਨਹੀਂਤਾਂ { guarded = 1; }
+    }
     ਬਦਲ ਸ਼ਰਤਲੇਬਲ = ਨਵਾਂਲੇਬਲ();
     ਬਦਲ ਸਰੀਰਲੇਬਲ = ਨਵਾਂਲੇਬਲ();
     ਬਦਲ ਅੰਤਲੇਬਲ = ਨਵਾਂਲੇਬਲ();
@@ -8347,12 +9140,15 @@
         ਵਰਤਿਆਸੰਕੇਤ = 1;
     }
     ਅੰਤਸੰਕੇਤ[0] = -1;
-    ਸ਼ਾਖਾ(ਸ਼ਰਤਲੇਬਲ);
+    ਜੇ guarded == 1 {
+        emit_guarded_summary(ਸਾਰ, bound_slot, ਗਿਣਕਥਾਂ, ਜੋੜਥਾਂ);
+        ਸ਼ਾਖਾ(ਸ਼ਰਤਲੇਬਲ);
+    } ਨਹੀਂਤਾਂ { ਸ਼ਾਖਾ(ਸ਼ਰਤਲੇਬਲ); }
     ਲੇਬਲਪਰਿਭਾਸ਼ਾ(ਸ਼ਰਤਲੇਬਲ);
     ਉਮੀਦਕਿਸਮ[0] = -1;
     ਬਦਲ ਸ਼ = ਸ਼ਰਤਸਰਲ(s, ਸ਼ੁਰੂ);
     ਜੇ ਸ਼ < 0 || ਆਖਰੀਕਿਸਮ[0] != 1 { ਵਾਪਸ -1; }
-    ਜੇ ਸਾਰ >= 0 { ਲਿਖੋ("br i1 false"); }
+    ਜੇ ਸਾਰ >= 0 && guarded == 0 { ਲਿਖੋ("br i1 false"); }
     ਨਹੀਂਤਾਂ { ਸ਼ਰਤਸ਼ਾਖਾਛਾਪੋ(ਸ਼); }
     ਕੌਮਾਲੇਬਲਛਾਪੋ(ਸਰੀਰਲੇਬਲ);
     ਕੌਮਾਲੇਬਲਛਾਪੋ(ਅੰਤਲੇਬਲ);
@@ -8373,7 +9169,7 @@
         ਸ਼ਾਖਾ(ਸ਼ਰਤਲੇਬਲ);
     }
     ਜੇ ਵਰਤਿਆਸੰਕੇਤ == 0 { ਲੇਬਲਪਰਿਭਾਸ਼ਾ(ਅੰਤਲੇਬਲ); }
-    ਜੇ ਸਾਰ >= 0 {
+    ਜੇ ਸਾਰ >= 0 && guarded == 0 {
         ਸਾਰਮੁੱਲਛਾਪੋ(ਗਿਣਕਥਾਂ, ਲੂਪਸਾਰਗਿਣਕ[ਸਾਰ]);
         ਸਾਰਮੁੱਲਛਾਪੋ(ਜੋੜਥਾਂ, ਲੂਪਸਾਰਕੁੱਲ[ਸਾਰ]);
     }
@@ -9069,10 +9865,13 @@
     ਲਿਖੋ("define internal noundef i32 @h5(%x noundef %a,%x noundef %b) noredzone nounwind {\nentry:\n%ap=extractvalue %x %a,0\n%an=extractvalue %x %a,1\n%bp=extractvalue %x %b,0\n%bn=extractvalue %x %b,1\n%short=icmp ult i32 %an,%bn\n%min=select i1 %short,i32 %an,i32 %bn\n%min64=zext i32 %min to i64\nbr label %test\ntest:\n%j=phi i64 [ 0,%entry ],[ %next,%advance ]\n%full=icmp eq i64 %j,%min64\nbr i1 %full,label %len,label %compare\ncompare:\n%ax=getelementptr i8,ptr %ap,i64 %j\n%bx=getelementptr i8,ptr %bp,i64 %j\n%av=load i8,ptr %ax\n%bv=load i8,ptr %bx\n%lt=icmp ult i8 %av,%bv\nbr i1 %lt,label %less,label %gtcheck\ngtcheck:\n%gt=icmp ugt i8 %av,%bv\nbr i1 %gt,label %greater,label %advance\nadvance:\n%next=add nuw i64 %j,1\nbr label %test\nlen:\n%llt=icmp ult i32 %an,%bn\nbr i1 %llt,label %less,label %lgtcheck\nlgtcheck:\n%lgt=icmp ugt i32 %an,%bn\nbr i1 %lgt,label %greater,label %equal\nless:\nret i32 -1\ngreater:\nret i32 1\nequal:\nret i32 0\n}\n");
     }
     ਜੇ ਵਰਤੋਂਝੰਡੇ[16] == 1 {
-    ਲਿਖੋ("declare ptr @nirmal_env(ptr,i32,ptr)\ndeclare i32 @nirmal_env_has(ptr,i32)\ndeclare i64 @nirmal_time_unix()\ndeclare i64 @nirmal_time_mono_ns()\ndeclare i32 @nirmal_sleep_ms(i32)\ndeclare i32 @nirmal_random_byte()\ndeclare i32 @nirmal_pid()\ndeclare i32 @nirmal_process_run(ptr,i32,ptr,i32)\ndeclare i32 @nirmal_process_run4(ptr,i32,ptr,i32,ptr,i32,ptr,i32,ptr,i32)\n");
+    ਲਿਖੋ("declare ptr @nirmal_env(ptr,i32,ptr)\ndeclare i32 @nirmal_env_has(ptr,i32)\ndeclare i64 @nirmal_time_unix()\ndeclare i64 @nirmal_time_mono_ns()\ndeclare i32 @nirmal_sleep_ms(i32)\ndeclare i32 @nirmal_random_byte()\ndeclare i32 @nirmal_pid()\ndeclare i32 @nirmal_process_run(ptr,i32,ptr,i32)\ndeclare i32 @nirmal_process_run4(ptr,i32,ptr,i32,ptr,i32,ptr,i32,ptr,i32)\ndeclare i32 @nirmal_process_run8(ptr,i32,ptr,i32,ptr,i32,ptr,i32,ptr,i32,ptr,i32,ptr,i32,ptr,i32,ptr,i32)\n");
+    }
+    ਜੇ ਵਰਤੋਂਝੰਡੇ[19] == 1 {
+    ਲਿਖੋ("declare ptr @nirmal_bin_read(ptr,i32,ptr)\ndeclare i32 @nirmal_bin_stage(i32)\ndeclare i32 @nirmal_bin_write(ptr,i32,i32)\ndeclare i32 @nirmal_bin_clear()\ndeclare ptr @nirmal_bin_text(ptr)\ndeclare i32 @nirmal_bin_exists(ptr,i32)\ndeclare ptr @nirmal_bin_chunk(ptr,i32,i32,i32,ptr)\n");
     }
     ਜੇ ਵਰਤੋਂਝੰਡੇ[17] == 1 {
-    ਲਿਖੋ("declare i32 @nirmal_net_listen(i32)\ndeclare i32 @nirmal_net_port(i32)\ndeclare i32 @nirmal_net_accept(i32,i32)\ndeclare i32 @nirmal_net_connect(i32,i32)\ndeclare i32 @nirmal_net_send(i32,ptr,i32,i32)\ndeclare i32 @nirmal_net_recv(i32,i32,i32)\ndeclare i32 @nirmal_net_byte(i32)\ndeclare i32 @nirmal_net_close(i32)\n");
+    ਲਿਖੋ("declare i32 @nirmal_net_listen(i32)\ndeclare i32 @nirmal_net_port(i32)\ndeclare i32 @nirmal_net_accept(i32,i32)\ndeclare i32 @nirmal_net_connect(i32,i32)\ndeclare i32 @nirmal_net_send(i32,ptr,i32,i32)\ndeclare i32 @nirmal_net_recv(i32,i32,i32)\ndeclare i32 @nirmal_net_byte(i32)\ndeclare i32 @nirmal_net_close(i32)\ndeclare i32 @nirmal_net_connect_ip(i32,i32,i32,i32)\ndeclare i32 @nirmal_net_udp_bind(i32)\ndeclare i32 @nirmal_net_udp_send(i32,i32,i32,i32,ptr,i32,i32)\ndeclare i32 @nirmal_net_udp_recv(i32,i32,i32)\ndeclare i32 @nirmal_net_udp_sender(i32)\n");
     }
     ਲਿਖੋ("declare extern_weak void @nirmal_set_args(i32,ptr)\n");
 }

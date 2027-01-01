@@ -8,6 +8,8 @@
 // 1 confirm, 2 clarify, 3 blocked, 4 abstain; intent 0 open,
 // 1 show, 2 delete, 3 remove (no executable route). Per-boli native verification hale pending —
 // fixture-proven subset hai, coverage da daava nahi.
+ਮੋਡੀਊਲ ਇਰਾਦਾ;
+
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸ਼ਬਦਸ਼ੁਰੂ: [ਪੂਰਨ੩੨; 64];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸ਼ਬਦਲੰਬ: [ਪੂਰਨ੩੨; 64];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸ਼ਬਦਧਾਰਾ: [ਪੂਰਨ੩੨; 64];
@@ -126,11 +128,15 @@
             i = i + 1;
         } ਨਹੀਂਤਾਂ {
             ਬਦਲ ws = i;
-            ਜਦਤੱਕ i < n {
+            ਬਦਲ done = ਝੂਠ;
+            ਜਦਤੱਕ i < n && done == ਝੂਠ {
                 ਬਦਲ c = ਬਾਈਟ(s, i);
                 ਜੇ c == 32 || c == 9 || c == 10 || c == 13
-                    || c == 44 || c == 59 { ਰੋਕ; }
-                i = i + 1;
+                    || c == 44 || c == 59 {
+                    done = ਸੱਚ;
+                } ਨਹੀਂਤਾਂ {
+                    i = i + 1;
+                }
             }
             ਬਦਲ we = i;
             ਜਦਤੱਕ ws < we && ਵਿਰਾਮਚਿੰਨ੍ਹ(ਬਾਈਟ(s, ws)) { ws = ws + 1; }
@@ -209,7 +215,7 @@
     ਵਾਪਸ 3;
 }
 
-ਕੰਮ ਹੱਲ(text: ਲਿਖਤ, refs: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+ਜਨਤਕ ਕੰਮ ਹੱਲ(text: ਲਿਖਤ, refs: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਬਦਲ count = ਸ਼ਬਦਵੰਡੋ(text);
     ਬਦਲ refcount = ਹਵਾਲਾਵੰਡੋ(refs);
     ਜੇ count < 0 || refcount < 0 { ਵਾਪਸ 4000; }
@@ -239,11 +245,12 @@
         ਵਾਪਸ 4000;
     }
     ਬਦਲ last = ਲੰਬਾਈ(text);
-    ਜਦਤੱਕ last > 0 {
+    ਬਦਲ trimming = ਸੱਚ;
+    ਜਦਤੱਕ last > 0 && trimming == ਸੱਚ {
         ਬਦਲ b = ਬਾਈਟ(text, last - 1);
         ਜੇ b == 32 || b == 9 || b == 10 || b == 13 {
             last = last - 1;
-        } ਨਹੀਂਤਾਂ { ਰੋਕ; }
+        } ਨਹੀਂਤਾਂ { trimming = ਝੂਠ; }
     }
     ਜੇ last > 0 && ਬਾਈਟ(text, last - 1) == 63 { ਵਾਪਸ 4000; }
     // Shahmukhi question mark U+061F (UTF-8 D8 9F).
@@ -327,12 +334,16 @@
             ਬਦਲ ws = i;
             ਬਦਲ pathlike = ਝੂਠ;
             ਬਦਲ boundary = ਝੂਠ;
-            ਜਦਤੱਕ i < ਲੰਬਾਈ(text) {
+            ਬਦਲ scanning = ਸੱਚ;
+            ਜਦਤੱਕ i < ਲੰਬਾਈ(text) && scanning == ਸੱਚ {
                 ਬਦਲ c = ਬਾਈਟ(text, i);
-                ਜੇ c == 32 || c == 9 || c == 10 || c == 13 { ਰੋਕ; }
-                ਜੇ c == 46 || c == 47 || c == 92 { pathlike = ਸੱਚ; }
-                ਜੇ c == 44 || c == 59 { boundary = ਸੱਚ; }
-                i = i + 1;
+                ਜੇ c == 32 || c == 9 || c == 10 || c == 13 {
+                    scanning = ਝੂਠ;
+                } ਨਹੀਂਤਾਂ {
+                    ਜੇ c == 46 || c == 47 || c == 92 { pathlike = ਸੱਚ; }
+                    ਜੇ c == 44 || c == 59 { boundary = ਸੱਚ; }
+                    i = i + 1;
+                }
             }
             ਜੇ pathlike || ਹਵਾਲਾਹੈ(text, ws, i - ws, refs, refcount) {
                 ਜੇ ਹਵਾਲਾਹੈ(text, ws, i - ws, refs, refcount) == ਝੂਠ
@@ -388,7 +399,7 @@
 }
 
 // Clarification script: 2 Shahmukhi, 1 Roman, 0 Gurmukhi.
-ਕੰਮ ਸਕਰਿਪਟ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+ਜਨਤਕ ਕੰਮ ਸਕਰਿਪਟ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਬਦਲ roman = ਝੂਠ;
     ਬਦਲ gurmukhi = ਝੂਠ;
     ਬਦਲ i = 0;
@@ -412,7 +423,7 @@
 
 // Number preservation: dialect word ja Gurmukhi/ASCII/Shahmukhi
 // digits ikko canonical value; unknown -1, guess nahi.
-ਕੰਮ ਸੰਖਿਆ(token: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+ਜਨਤਕ ਕੰਮ ਸੰਖਿਆ(token: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
     ਬਦਲ table = "ਇੱਕ=1 ਇਕ=1 ik=1 one=1 ایک=1 ਦੋ=2 do=2 two=2 دو=2 ਤਿੰਨ=3 tin=3 three=3 تین=3 ਚਾਰ=4 char=4 four=4 چار=4 ਪੰਜ=5 panj=5 five=5 پنج=5";
     ਬਦਲ i = 0;
     ਬਦਲ n = ਲੰਬਾਈ(table);
@@ -454,418 +465,4 @@
     }
     ਜੇ any == ਝੂਠ { ਵਾਪਸ -1; }
     ਵਾਪਸ value;
-}
-
-ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
-    ਬਦਲ fail = 0;
-    // Variants ikko canonical intent.
-    ਜੇ ਹੱਲ("ਖੋਲ੍ਹ report.txt", "report.txt") != 1 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("kholo report.txt", "report.txt") != 1 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("کھولو report.txt", "report.txt") != 1 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("खोलो report.txt", "report.txt") != 1 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਵਿਖਾ report.txt", "report.txt") != 101 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("dikha report.txt", "report.txt") != 101 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਦਿਖਾਓ report.txt", "report.txt") != 101 { fail = fail + 1; }
-    // Destructive hamesha confirm.
-    ਜੇ ਹੱਲ("ਮਿਟਾ report.txt", "report.txt") != 1201 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("delete report.txt", "report.txt") != 1201 { fail = fail + 1; }
-    // Negation block: alag, joined, hyphen, orphan.
-    ਜੇ ਹੱਲ("ਨਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("na kholo report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਾਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("na-khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਾ ਕਰੀਂ, ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    // Negation corpus E94: karin/karo/mat/post/shahmukhi/devanagari.
-    ਜੇ ਹੱਲ("ਨਾ ਖੋਲ੍ਹੀਂ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਾ ਖੋਲ੍ਹੋ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਮਤ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਹੀਂ ਖੋਲ੍ਹਣਾ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਖੋਲ੍ਹ ਨਾ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("mat khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("نہ کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("मत खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("नहीं खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਹੀਂ ਵਿਖਾਉਣਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਹੀਂ ਮਿਟਾਉਣਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("nahi dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("نہیں مٹانا report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਾ ਵਿਖਾਈਂ report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਾ ਮਿਟਾਈਂ report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    // E126 hargiz/naa/honorific-roman: Blocked, act kadey nahi.
-    ਜੇ ਹੱਲ("ਹਰਗਿਜ਼ ਨਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("hargiz na khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("हरगिज़ मत खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ہرگز نہ کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("naa khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("na kholiyo report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("na vikhaiyo report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("na mitaiyo report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    // E131 naanh/manha prohibition: Blocked, act kadey nahi.
-    ਜੇ ਹੱਲ("ਨਾਂਹ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਮਨ੍ਹਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("naah khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("manha khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ناہ کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("منع کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("नाह खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("मना खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਾਂਹ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("manha mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਾਂਹ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("naah dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    // E134 varjia/pabandi prohibition: Blocked, act kadey nahi.
-    ਜੇ ਹੱਲ("ਵਰਜਿਆ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਪਾਬੰਦੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("varjia khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("pabandi khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ورجیا کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("پابندی کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("वर्जित खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("पाबंदी खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਵਰਜਿਆ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("pabandi mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਪਾਬੰਦੀ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("varjia dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    // E135 manahi/nikhedhi prohibition: Blocked, act kadey nahi.
-    ਜੇ ਹੱਲ("ਮਨਾਹੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਿਖੇਧੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("manahi khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("nikhedhi khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("مناہی کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("نکھیدی کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("मनाही खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("निषेध खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਮਨਾਹੀ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("nikhedhi mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਿਖੇਧੀ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("manahi dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    // E136 inkaar/asvikaar refusal: Blocked, act kadey nahi.
-    ਜੇ ਹੱਲ("ਇਨਕਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਅਸਵੀਕਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("inkaar khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("asvikaar khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("انکار کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("اسویکار کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("इनकार खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("अस्वीकार खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਇਨਕਾਰ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("asvikaar mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਅਸਵੀਕਾਰ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("inkaar dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    // E137 radd/nakaar refusal: Blocked, act kadey nahi.
-    ਜੇ ਹੱਲ("ਰੱਦ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਾਕਾਰ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("radd khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("nakaar dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    // E138 rok/thahir stop: Blocked, act kadey nahi.
-    ਜੇ ਹੱਲ("ਰੋਕ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਠਹਿਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("rok khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("thahir khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("روک کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ٹھہر کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("रोक खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ठहर खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਰੋਕ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("thahir mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਠਹਿਰ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("rok dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    // E139 ruk/band stop: Blocked, act kadey nahi.
-    ਜੇ ਹੱਲ("ਰੁਕ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਬੰਦ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ruk khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("band khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("رک کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("بند کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("रुक खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("बंद खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਰੁਕ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("band mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਬੰਦ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ruk dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    // E141 hatt/hatto stop: Blocked, act kadey nahi.
-    ਜੇ ਹੱਲ("ਹਟੋ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਹਟ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("hatto khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("hatt khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ہٹو کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ہٹ کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("हटो खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("हट खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਹਟੋ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("hatt mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਹਟ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("hatto dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    // E142 rehndo/chhaddo leave-it: Blocked, act kadey nahi.
-    ਜੇ ਹੱਲ("ਰਹਿਣਦੋ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਛੱਡੋ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("rehndo khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("chhaddo khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("رہندو کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("چھڈو کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("रहनेदो खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("छोड़ो खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਰਹਿਣਦੋ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("chhaddo mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਛੱਡੋ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("rehndo dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    // E143 baskaro/baskar enough-stop: Blocked, act kadey nahi.
-    ਜੇ ਹੱਲ("ਬਸਕਰੋ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਬਸਕਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("baskaro khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("baskar khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("بسکرو کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("بسکر کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("बसकरो खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("बसकर खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਬਸਕਰੋ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("baskar mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਬਸਕਰ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("baskaro dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    // E144 bandkaro/bandkar stop-do: Blocked, act kadey nahi.
-    ਜੇ ਹੱਲ("ਬੰਦਕਰੋ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਬੰਦਕਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("bandkaro khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("bandkar khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("بندکرو کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("بندکر کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("बंदकरो खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("बंदकर खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਬੰਦਕਰੋ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("bandkar mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਬੰਦਕਰ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("bandkaro dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    // E145 thammo/thamm halt: Blocked, act kadey nahi.
-    ਜੇ ਹੱਲ("ਥੰਮੋ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਥੰਮ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("thammo khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("thamm khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("تھمو کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("تھم کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("थम्मो खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("थम्म खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਥੰਮੋ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("thamm mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਥੰਮ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("thammo dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    // E146 sambhalo/sambhal hold-on: Blocked, act kadey nahi.
-    ਜੇ ਹੱਲ("ਸੰਭਲੋ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਸੰਭਲ ਖੋਲ੍ਹ report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("sambhalo khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("sambhal khol report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("سنبھلو کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("سنبھل کھول report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("संभलो खोलो report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("संभल खोलना report.txt", "report.txt") != 3000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਸੰਭਲੋ ਮਿਟਾ report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("sambhal mitana report.txt", "report.txt") != 3200 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਸੰਭਲ ਵਿਖਾ report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("sambhalo dikhana report.txt", "report.txt") != 3100 { fail = fail + 1; }
-    // Clause scope: dooji clause da positive chalda hai.
-    ਜੇ ਹੱਲ("ਨਾ ਖੋਲ੍ਹ, ਵਿਖਾ report.txt", "report.txt") != 101 { fail = fail + 1; }
-    // Ambiguity clarify, unknown abstain, guess nahi.
-    ਜੇ ਹੱਲ("ਖੋਲ੍ਹ ਵਿਖਾ report.txt", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਾ ਖੋਲ੍ਹ ਵਿਖਾ report.txt", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਕੁਝ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਖੋਲ੍ਹ", "a.txt b.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਖੋਲ੍ਹ b.txt", "a.txt b.txt") != 2 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਇਹਨੂੰ ਖੋਲ੍ਹ", "report.txt") != 1 { fail = fail + 1; }
-    // Corpus non-direct speech guards: shared acceptance policy.
-    ਜੇ ਹੱਲ("جے ہووے تاں فائل کھول دے", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("جے report.txt مٹا دے", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("report.txt کلھ وکھا دے", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("کلھ report.txt مٹا دے", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("اوس آکھیا report.txt کھول دے", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("اوس آکھیا report.txt مٹا دے", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਇਹਨੂੰ ਖੋਲ੍ਹ ਰਿਹਾ", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਇਹਨੂੰ ਖੋਲ ਪਿਆ", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ehnu khol pya", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ایہنوں کھول پیّا", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਇਸਨੂੰ ਖੋਲ੍ਹ ਕਰੇਸਾਂ", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ایہنوں کھول کریساں", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਅਸਾਂ ਇਹਨੂੰ ਵਖਾ ਛੱਡ", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("اساں ایہنوں وکھا ڈے", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਹੈਗਾ ਇਹਨੂੰ ਵਿਖਾ ਦੇ", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("haiga ehnu vikha de", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਤੁਸੀਂ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦਿਓ", "report.txt") != 1 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ایہنوں کھول دے", "report.txt") != 1 { fail = fail + 1; }
-    // Remove is not delete; no generic remove service exists.
-    ਜੇ ਹੱਲ("ਹਟਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਹਟਾਓ report.txt", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ehnu hata de", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ہٹا دے", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("हटा दो", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("remove report.txt", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਾ ਹਟਾ", "report.txt") != 3300 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਾ ਹਟਾਉਣਾ", "report.txt") != 3300 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("na hata", "report.txt") != 3300 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਾਹਟਾ", "report.txt") != 3300 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("نہ ہٹا", "report.txt") != 3300 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("मत हटाना", "report.txt") != 3300 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("do not remove report.txt", "report.txt") != 3300 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਹਟਾ ਦੇ, ਮਿਟਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਾ ਮਿਟਾ, ਹਟਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਮਿਟਾ ਦੇ", "report.txt") != 1201 { fail = fail + 1; }
-    // Unknown plain names, unsupported history/location, and unclear actors.
-    ਜੇ ਹੱਲ("open invoices", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("show missing", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("delete invoices", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਖਾਤਾ ਖੋਲ੍ਹ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਫਲਾਣਾ ਵਿਖਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਹਿਸਾਬ ਮਿਟਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ehnu khol account", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("کھاتا کھول دے", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("खाता खोलो", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਏਥੇ ਵਾਲੀ ਫਾਈਲ ਖੋਲ੍ਹ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਓਥੇ ਵਾਲੀ ਵਿਖਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਪਿਛਲੀ ਵਾਲੀ ਦਿਖਾ", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("open invoices actually show", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਤੁਸਾਂ ਇਹਨੂੰ ਵਖਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਤੁਸੀ ਇਹਨੂੰ ਦਿਖਾ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("open invoices", "invoices report.txt") != 1 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("open report!", "report report!") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("open notes,", "notes,") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਕਿਰਪਾ ਕਰਕੇ ਇਹਨੂੰ ਖੋਲ੍ਹ ਦੇ", "report.txt") != 1 { fail = fail + 1; }
-    ਜੇ ਸਕਰਿਪਟ("ਖੋਲ੍ਹ report.txt") != 0 { fail = fail + 1; }
-    // P0: explicit unknown/altered filename cannot select a different file.
-    ਜੇ ਹੱਲ("open missing.txt", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("missing.txt ਖੋਲ੍ਹ ਦੇ", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਵਿਖਾ Report.txt", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("open report.txt missing.txt", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("open ../missing.txt", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("open .hidden", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("open report.txt.", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("delete missing.txt", "report.txt") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("open .hidden", ".hidden hidden") != 2000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("کھولو report.txt؟", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("“open report.txt”", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("open report.txt”", "report.txt") != 4000 { fail = fail + 1; }
-    // Byte-exact referent: na-report.txt negation nahi.
-    ਜੇ ਹੱਲ("ਖੋਲ੍ਹ na-report.txt", "na-report.txt") != 1 { fail = fail + 1; }
-    // Correction, reported, sawaal, shart, taali.
-    ਜੇ ਹੱਲ("ਖੋਲ੍ਹ ਸਗੋਂ ਵਿਖਾ report.txt", "report.txt") != 101 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਉਸਨੇ ਕਿਹਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਕੀ ਖੋਲ੍ਹ report.txt?", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਜੇ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਕੱਲ੍ਹ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਉਡੀਕੋ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("udeek khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਫੇਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("pher khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਅਜੇ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("aje khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਅਗਲੇ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("agle khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਸ਼ਾਮ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("shaam khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਸਵੇਰੇ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("savere khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਰਾਤ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("raat khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਦੋਪਹਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("dophar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਸੋਮਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("somvaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਮੰਗਲਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("mangalvaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਬੁੱਧਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("budhvaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਵੀਰਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("veervaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਸ਼ੁੱਕਰਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("shukkarvaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਸ਼ਨੀਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("shanivaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਐਤਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("aetvaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਇਤਵਾਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("itvaar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਜਨਵਰੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("janvari khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਫਰਵਰੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("farvari khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਮਾਰਚ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("maarch khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਅਪ੍ਰੈਲ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("aprail khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਮਈ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("mayi khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਜੂਨ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("joon khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਜੁਲਾਈ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("julaai khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਅਗਸਤ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("agast khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਸਤੰਬਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("sitambar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਅਕਤੂਬਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("aktubar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਨਵੰਬਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("navambar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਦਸੰਬਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("dasambar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਸਰਦੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("sardi khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਗਰਮੀ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("garmi khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਬਰਸਾਤ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("barsaat khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਪਤਝੜ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("patjhar khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਬਸੰਤ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("basant khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਹੁਨਾਲ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("hunaal khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਹਫ਼ਤਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("hafta khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਮਹੀਨਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("mahina khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਸਾਲ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("saal khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਵਰ੍ਹਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("varha khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਘੰਟਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ghanta khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਮਿੰਟ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("mint khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਸਕਿੰਟ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("sakint khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਪਲ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("pal khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਦਿਨ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("din khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਪਹਿਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("paher khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਚਿਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("chir khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਦੇਰ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("der khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਪਹਿਲਾਂ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("pehlan khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਮਗਰੋਂ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("magron khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਪਿਛਲੇ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("pichhle khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਪਿਛਲਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("pichhla khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਆਉਂਦੇ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("aunde khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਆਉਂਦਾ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("aunda khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਅੱਜਕੱਲ੍ਹ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ajjkalh khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ਅੱਜਕਲ ਖੋਲ੍ਹ report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    ਜੇ ਹੱਲ("ajjkal khol report.txt", "report.txt") != 4000 { fail = fail + 1; }
-    // Number + script.
-    ਜੇ ਸੰਖਿਆ("ਪੰਜ") != 5 { fail = fail + 1; }
-    ਜੇ ਸੰਖਿਆ("੪੨") != 42 { fail = fail + 1; }
-    ਜੇ ਸੰਖਿਆ("42") != 42 { fail = fail + 1; }
-    ਜੇ ਸੰਖਿਆ("۴۲") != 42 { fail = fail + 1; }
-    ਜੇ ਸੰਖਿਆ("xyz") != -1 { fail = fail + 1; }
-    ਜੇ ਸਕਰਿਪਟ("kholo") != 1 { fail = fail + 1; }
-    ਜੇ ਸਕਰਿਪਟ("ਖੋਲ੍ਹ") != 0 { fail = fail + 1; }
-    ਜੇ ਸਕਰਿਪਟ("کھولو") != 2 { fail = fail + 1; }
-    ਜੇ fail != 0 { ਵਾਪਸ 1; }
-    ਲਿਖੋ("ਤੁਹਾਡਾ ਮਤਲਬ ਇਹ ਸੀ?\n");
-    ਵਾਪਸ 42;
 }

@@ -1,0 +1,419 @@
+// SPDX-License-Identifier: Apache-2.0
+// SQLite table reader in Nirmal (100% slice C4):
+// parse a complete database image (page size 4096),
+// schema table names/root pages, traverse table
+// B-trees (leaf/interior, overflow chains), decode
+// records (NULL/int/TEXT/BLOB). Read-only; no WAL,
+// no index queries, no SQL. Bounded: image 2097152,
+// tables 16, rows 4096 total, columns 12, decoded
+// payload pool 1048576. Fail closed on malformed
+// images. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਐਸਕਿਊਲਪੜ੍ਹੋ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_img: [ਪੂਰਨ੩੨; 2097152];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_pool: [ਪੂਰਨ੩੨; 1048576];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_state: [ਪੂਰਨ੩੨; 16];
+// state: 0 img len 1 tables 2 rows 3 pool len
+// 4 varint len 5 cur table
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_tname: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_tname_off: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_tname_len: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_troot: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_tfirst: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_trows: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_tistable: [ਪੂਰਨ੩੨; 16];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_rid: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_rcols: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_ctype: [ਪੂਰਨ੩੨; 49152];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_coff: [ਪੂਰਨ੩੨; 49152];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_clen: [ਪੂਰਨ੩੨; 49152];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_cint: [ਪੂਰਨ੩੨; 49152];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_stack: [ਪੂਰਨ੩੨; 256];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sr_payload: [ਪੂਰਨ੩੨; 65536];
+
+ਕੰਮ img_get(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ at < 0 || at >= sr_state[0] { ਵਾਪਸ -1; }
+    ਵਾਪਸ sr_img[at];
+}
+ਕੰਮ be16(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ a = img_get(at);
+    ਰੱਖ b = img_get(at + 1);
+    ਜੇ a < 0 || b < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ a * 256 + b;
+}
+ਕੰਮ be32(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ a = be16(at);
+    ਰੱਖ b = be16(at + 2);
+    ਜੇ a < 0 || b < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ a * 65536 + b;
+}
+ਕੰਮ varint(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ v = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 5 {
+        ਰੱਖ b = img_get(at + i);
+        ਜੇ b < 0 { sr_state[4] = 0; ਵਾਪਸ -1; }
+        v = v * 128 + (b & 127);
+        i = i + 1;
+        ਜੇ b < 128 {
+            sr_state[4] = i;
+            ਵਾਪਸ v;
+        }
+    }
+    sr_state[4] = 0;
+    ਵਾਪਸ -1;
+}
+ਕੰਮ local_payload(payload: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ payload <= 4061 { ਵਾਪਸ payload; }
+    ਬਦਲ local = 489 + (payload - 489) % 4092;
+    ਜੇ local > 4061 { local = 489; }
+    ਵਾਪਸ local;
+}
+// Copy cell payload (with overflow) into sr_payload.
+// Returns payload length or negative.
+ਕੰਮ cell_payload(base: ਪੂਰਨ੩੨, ptr: ਪੂਰਨ੩੨,
+        want_rowid: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ payload = varint(base + ptr);
+    ਜੇ payload < 0 || payload > 65536 { ਵਾਪਸ -1; }
+    ਬਦਲ at = ptr + sr_state[4];
+    ਜੇ want_rowid == 1 {
+        ਰੱਖ rid = varint(base + at);
+        ਜੇ rid < 0 { ਵਾਪਸ -2; }
+        sr_state[6] = rid;
+        at = at + sr_state[4];
+    }
+    ਰੱਖ local = local_payload(payload);
+    ਜੇ at + local > 4096 { ਵਾਪਸ -3; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < local {
+        sr_payload[i] = img_get(base + at + i);
+        i = i + 1;
+    }
+    ਜੇ local < payload {
+        ਬਦਲ page_no = be32(base + at + local);
+        ਬਦਲ done = local;
+        ਬਦਲ guard = 0;
+        ਜਦਤੱਕ done < payload {
+            ਜੇ page_no < 2 || page_no * 4096 > sr_state[0]
+                || guard > 64 { ਵਾਪਸ -4; }
+            ਰੱਖ obase = (page_no - 1) * 4096;
+            ਬਦਲ chunk = payload - done;
+            ਜੇ chunk > 4092 { chunk = 4092; }
+            i = 0;
+            ਜਦਤੱਕ i < chunk {
+                sr_payload[done + i] =
+                    img_get(obase + 4 + i);
+                i = i + 1;
+            }
+            done = done + chunk;
+            page_no = be32(obase);
+            guard = guard + 1;
+        }
+    }
+    ਵਾਪਸ payload;
+}
+ਕੰਮ payload_varint(at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ v = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 5 {
+        ਜੇ at + i >= 65536 { sr_state[4] = 0; ਵਾਪਸ -1; }
+        ਰੱਖ b = sr_payload[at + i];
+        v = v * 128 + (b & 127);
+        i = i + 1;
+        ਜੇ b < 128 {
+            sr_state[4] = i;
+            ਵਾਪਸ v;
+        }
+    }
+    sr_state[4] = 0;
+    ਵਾਪਸ -1;
+}
+// Decode sr_payload record into row slot. Returns cols.
+ਕੰਮ decode_record(payload: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੩੨ {
+    ਰੱਖ hdr_len = payload_varint(0);
+    ਜੇ hdr_len < 1 || hdr_len > payload { ਵਾਪਸ -1; }
+    ਬਦਲ h = sr_state[4];
+    ਬਦਲ body = hdr_len;
+    ਬਦਲ col = 0;
+    ਜਦਤੱਕ h < hdr_len {
+        ਜੇ col >= 12 { ਵਾਪਸ -2; }
+        ਰੱਖ serial = payload_varint(h);
+        ਜੇ serial < 0 { ਵਾਪਸ -3; }
+        h = h + sr_state[4];
+        ਬਦਲ len = 0;
+        ਬਦਲ ctype = 0;
+        ਬਦਲ cint = 0;
+        ਜੇ serial == 0 { ctype = 0; len = 0; }
+        ਜੇ serial >= 1 && serial <= 6 {
+            ctype = 1;
+            ਜੇ serial == 1 { len = 1; }
+            ਜੇ serial == 2 { len = 2; }
+            ਜੇ serial == 3 { len = 3; }
+            ਜੇ serial == 4 { len = 4; }
+            ਜੇ serial == 5 { len = 6; }
+            ਜੇ serial == 6 { len = 8; }
+        }
+        ਜੇ serial == 7 { ctype = 4; len = 8; }
+        ਜੇ serial == 8 { ctype = 1; cint = 0; len = 0; }
+        ਜੇ serial == 9 { ctype = 1; cint = 1; len = 0; }
+        ਜੇ serial >= 12 && serial % 2 == 0 {
+            ctype = 3;
+            len = (serial - 12) / 2;
+        }
+        ਜੇ serial >= 13 && serial % 2 == 1 {
+            ctype = 2;
+            len = (serial - 13) / 2;
+        }
+        ਜੇ serial == 10 || serial == 11 { ਵਾਪਸ -4; }
+        ਜੇ body + len > payload { ਵਾਪਸ -5; }
+        ਜੇ ctype == 1 && len > 0 {
+            ਜੇ len > 4 { ਵਾਪਸ -6; }
+            cint = 0;
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < len {
+                cint = cint * 256 + sr_payload[body + j];
+                j = j + 1;
+            }
+            // Sign extend for len < 4.
+            ਜੇ len == 1 && cint >= 128 {
+                cint = cint - 256;
+            }
+            ਜੇ len == 2 && cint >= 32768 {
+                cint = cint - 65536;
+            }
+            ਜੇ len == 3 && cint >= 8388608 {
+                cint = cint - 16777216;
+            }
+        }
+        ਰੱਖ slot = row * 12 + col;
+        sr_ctype[slot] = ctype;
+        sr_cint[slot] = cint;
+        sr_clen[slot] = len;
+        ਜੇ ctype == 2 || ctype == 3 {
+            ਜੇ sr_state[3] + len > 1048576 { ਵਾਪਸ -7; }
+            sr_coff[slot] = sr_state[3];
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < len {
+                sr_pool[sr_state[3] + j] =
+                    sr_payload[body + j];
+                j = j + 1;
+            }
+            sr_state[3] = sr_state[3] + len;
+        }
+        ਜੇ ctype != 2 && ctype != 3 {
+            sr_coff[slot] = 0;
+        }
+        body = body + len;
+        col = col + 1;
+    }
+    ਜੇ body != payload { ਵਾਪਸ -8; }
+    ਵਾਪਸ col;
+}
+// Traverse table B-tree rooted at root, appending rows.
+// Returns row count added or negative.
+ਕੰਮ collect_table(root: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ stack_len = 1;
+    sr_stack[0] = root;
+    ਬਦਲ added = 0;
+    ਬਦਲ guard = 0;
+    ਜਦਤੱਕ stack_len > 0 {
+        guard = guard + 1;
+        ਜੇ guard > 1024 { ਵਾਪਸ -1; }
+        stack_len = stack_len - 1;
+        ਰੱਖ page_no = sr_stack[stack_len];
+        ਜੇ page_no < 1 || page_no * 4096 > sr_state[0] {
+            ਵਾਪਸ -2;
+        }
+        ਰੱਖ base = (page_no - 1) * 4096;
+        ਬਦਲ hdr = 0;
+        ਜੇ page_no == 1 { hdr = 100; }
+        ਰੱਖ kind = img_get(base + hdr);
+        ਰੱਖ cells = be16(base + hdr + 3);
+        ਜੇ cells < 0 || cells > 1000 { ਵਾਪਸ -3; }
+        ਜੇ kind == 13 {
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < cells {
+                ਰੱਖ ptr = be16(base + hdr + 8 + i * 2);
+                ਜੇ ptr < hdr + 8 + cells * 2
+                    || ptr >= 4096 { ਵਾਪਸ -4; }
+                ਜੇ sr_state[2] >= 4096 { ਵਾਪਸ -5; }
+                ਰੱਖ payload = cell_payload(base, ptr, 1);
+                ਜੇ payload < 0 { ਵਾਪਸ -6; }
+                ਰੱਖ row = sr_state[2];
+                sr_rid[row] = sr_state[6];
+                ਰੱਖ cols = decode_record(payload, row);
+                ਜੇ cols < 0 { ਵਾਪਸ -7; }
+                sr_rcols[row] = cols;
+                sr_state[2] = sr_state[2] + 1;
+                added = added + 1;
+                i = i + 1;
+            }
+        }
+        ਜੇ kind == 5 {
+            // Push right child then children reversed so
+            // rows collect in B-tree order.
+            ਜੇ stack_len + cells + 1 > 256 { ਵਾਪਸ -8; }
+            sr_stack[stack_len] = be32(base + hdr + 8);
+            stack_len = stack_len + 1;
+            ਬਦਲ i = cells - 1;
+            ਜਦਤੱਕ i >= 0 {
+                ਰੱਖ ptr = be16(base + hdr + 12 + i * 2);
+                ਜੇ ptr < hdr + 12 + cells * 2
+                    || ptr >= 4096 { ਵਾਪਸ -9; }
+                sr_stack[stack_len] = be32(base + ptr);
+                stack_len = stack_len + 1;
+                i = i - 1;
+            }
+        }
+        ਜੇ kind != 13 && kind != 5 { ਵਾਪਸ -10; }
+    }
+    ਵਾਪਸ added;
+}
+ਜਨਤਕ ਕੰਮ load(image: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ ਲੰਬਾਈ(image) < 4096 || ਲੰਬਾਈ(image) > 2097152
+        || ਲੰਬਾਈ(image) % 4096 != 0 { ਵਾਪਸ -1; }
+    sr_state[0] = ਲੰਬਾਈ(image);
+    sr_state[1] = 0;
+    sr_state[2] = 0;
+    sr_state[3] = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(image) {
+        sr_img[i] = ਬਾਈਟ(image, i);
+        i = i + 1;
+    }
+    ਰੱਖ magic = "SQLite format 3";
+    i = 0;
+    ਜਦਤੱਕ i < 15 {
+        ਜੇ img_get(i) != ਬਾਈਟ(magic, i) { ਵਾਪਸ -2; }
+        i = i + 1;
+    }
+    ਜੇ img_get(15) != 0 || be16(16) != 4096 { ਵਾਪਸ -3; }
+    ਜੇ be32(28) * 4096 != sr_state[0] { ਵਾਪਸ -4; }
+    // Schema rows first (root page 1) into row slots,
+    // then extract table names/roots, then reset rows
+    // and collect each table.
+    ਰੱਖ schema_rows = collect_table(1);
+    ਜੇ schema_rows < 0 || schema_rows > 16 { ਵਾਪਸ -5; }
+    ਬਦਲ name_pool = 0;
+    ਬਦਲ t = 0;
+    ਜਦਤੱਕ t < schema_rows {
+        // cols: type,name,tbl_name,rootpage,sql
+        ਜੇ sr_rcols[t] != 5 { ਵਾਪਸ -6; }
+        ਰੱਖ name_slot = t * 12 + 1;
+        ਰੱਖ root_slot = t * 12 + 3;
+        ਜੇ sr_ctype[name_slot] != 2 { ਵਾਪਸ -7; }
+        ਜੇ sr_ctype[root_slot] != 1 { ਵਾਪਸ -8; }
+        ਰੱਖ nlen = sr_clen[name_slot];
+        ਜੇ name_pool + nlen > 4096 { ਵਾਪਸ -9; }
+        sr_tname_off[t] = name_pool;
+        sr_tname_len[t] = nlen;
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < nlen {
+            sr_tname[name_pool + j] =
+                sr_pool[sr_coff[name_slot] + j];
+            j = j + 1;
+        }
+        name_pool = name_pool + nlen;
+        sr_troot[t] = sr_cint[root_slot];
+        // Only table B-trees are collected; index
+        // schema rows are named but not traversed.
+        sr_tistable[t] = 0;
+        ਰੱਖ type_slot = t * 12 + 0;
+        ਜੇ sr_ctype[type_slot] == 2 &&
+            sr_clen[type_slot] == 5 &&
+            sr_pool[sr_coff[type_slot]] == 116 {
+            sr_tistable[t] = 1;
+        }
+        t = t + 1;
+    }
+    sr_state[1] = schema_rows;
+    sr_state[2] = 0;
+    sr_state[3] = 0;
+    t = 0;
+    ਜਦਤੱਕ t < schema_rows {
+        sr_tfirst[t] = sr_state[2];
+        ਜੇ sr_troot[t] < 2 || sr_tistable[t] == 0 {
+            sr_trows[t] = 0;
+        }
+        ਜੇ sr_troot[t] >= 2 && sr_tistable[t] == 1 {
+            ਰੱਖ n = collect_table(sr_troot[t]);
+            ਜੇ n < 0 { ਵਾਪਸ -10; }
+            sr_trows[t] = n;
+        }
+        t = t + 1;
+    }
+    ਵਾਪਸ schema_rows;
+}
+ਜਨਤਕ ਕੰਮ table_count() -> ਪੂਰਨ੩੨ { ਵਾਪਸ sr_state[1]; }
+ਜਨਤਕ ਕੰਮ row_total() -> ਪੂਰਨ੩੨ { ਵਾਪਸ sr_state[2]; }
+ਜਨਤਕ ਕੰਮ find_table(name: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ t = 0;
+    ਜਦਤੱਕ t < sr_state[1] {
+        ਜੇ sr_tname_len[t] == ਲੰਬਾਈ(name) {
+            ਬਦਲ matched = 1;
+            ਬਦਲ j = 0;
+            ਜਦਤੱਕ j < ਲੰਬਾਈ(name) {
+                ਜੇ sr_tname[sr_tname_off[t] + j]
+                    != ਬਾਈਟ(name, j) { matched = 0; }
+                j = j + 1;
+            }
+            ਜੇ matched == 1 { ਵਾਪਸ t; }
+        }
+        t = t + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ table_root(t: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ t < 0 || t >= sr_state[1] { ਵਾਪਸ -1; }
+    ਵਾਪਸ sr_troot[t];
+}
+ਜਨਤਕ ਕੰਮ row_count(t: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ t < 0 || t >= sr_state[1] { ਵਾਪਸ -1; }
+    ਵਾਪਸ sr_trows[t];
+}
+ਕੰਮ row_slot(t: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨,
+        col: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ t < 0 || t >= sr_state[1] { ਵਾਪਸ -1; }
+    ਜੇ row < 0 || row >= sr_trows[t] { ਵਾਪਸ -1; }
+    ਰੱਖ abs_row = sr_tfirst[t] + row;
+    ਜੇ col < 0 || col >= sr_rcols[abs_row] { ਵਾਪਸ -1; }
+    ਵਾਪਸ abs_row * 12 + col;
+}
+ਜਨਤਕ ਕੰਮ col_count(t: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨)
+        -> ਪੂਰਨ੩੨ {
+    ਜੇ t < 0 || t >= sr_state[1] { ਵਾਪਸ -1; }
+    ਜੇ row < 0 || row >= sr_trows[t] { ਵਾਪਸ -1; }
+    ਵਾਪਸ sr_rcols[sr_tfirst[t] + row];
+}
+ਜਨਤਕ ਕੰਮ rowid(t: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ t < 0 || t >= sr_state[1] { ਵਾਪਸ -1; }
+    ਜੇ row < 0 || row >= sr_trows[t] { ਵਾਪਸ -1; }
+    ਵਾਪਸ sr_rid[sr_tfirst[t] + row];
+}
+ਜਨਤਕ ਕੰਮ col_type(t: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨,
+        col: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ slot = row_slot(t, row, col);
+    ਜੇ slot < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ sr_ctype[slot];
+}
+ਜਨਤਕ ਕੰਮ col_int(t: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨,
+        col: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ slot = row_slot(t, row, col);
+    ਜੇ slot < 0 { ਵਾਪਸ 0; }
+    ਵਾਪਸ sr_cint[slot];
+}
+ਜਨਤਕ ਕੰਮ col_len(t: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨,
+        col: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ slot = row_slot(t, row, col);
+    ਜੇ slot < 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ sr_clen[slot];
+}
+ਜਨਤਕ ਕੰਮ col_byte(t: ਪੂਰਨ੩੨, row: ਪੂਰਨ੩੨,
+        col: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ slot = row_slot(t, row, col);
+    ਜੇ slot < 0 || i < 0 || i >= sr_clen[slot] {
+        ਵਾਪਸ -1;
+    }
+    ਵਾਪਸ sr_pool[sr_coff[slot] + i];
+}

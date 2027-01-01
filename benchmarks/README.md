@@ -1,5 +1,14 @@
 # Nirmal benchmarks — speed / memory / size vs C, Rust, Zig
 
+> **100% Nirmal conversion (slice D, 2027-01-01):** the C/Rust/Zig/
+> Python competitor files and Python runners were removed from this
+> repo by owner order; exact bytes are pinned in
+> [PROOF-MANIFEST.md](PROOF-MANIFEST.md) at commit `6e4d6da`, with a
+> separate-benchmark-repo proposal flagged for the owner. The
+> commands and numbers below are historical and only run on a
+> restored checkout of that commit. Nirmal benchmark programs
+> (`*.nirmal`) remain here.
+
 Owner rule: **bina number de koi speed claim nahi.** Eh file number dindi hai,
 claim nahi kardi. Ik chhota workload hai; wadda suite baad vich.
 

@@ -90,7 +90,7 @@ Proposed first release, only after owner approval of exact tag/artifacts:
 2. **Artifacts (GitHub Release assets, draft first):**
    - source tarball of the tagged commit;
    - pure-Nirmal native driver binary for x86-64 Linux (built via
-     `compiler/selfhost/rebuild-native-driver.sh`), with the exact build
+     driver `rebuild` command), with the exact build
      command and commit recorded;
    - stage0 Rust driver binary, clearly labelled bootstrap/seed;
    - VS Code extension `.vsix` built from `editors/vscode/` (release

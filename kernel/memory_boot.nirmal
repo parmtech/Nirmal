@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: Apache-2.0
+// memory.c replacement for the native boot image: the
+// K2 memory probe (seed, drain uniqueness, window
+// acquire/protect/release with generations, stale
+// rejection, timer) behind the memory_driver decisions,
+// touching window_pt and the window pages through the
+// physmem volatile surface. Exact CPU boundary is the
+// --write-memory-surface shim (serial port I/O, invlpg,
+// window_pt address); try_read/try_write/timer_probe
+// stay the start.s/timer.s entry surface, seed/frames
+// stay the map/frames Nirmal objects. The C file stays
+// for the non-native path; no file is deleted yet.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕਰਨਲਯਾਦਸ਼ੁਰੂ;
+ਵਰਤ ਕਰਨਲਯਾਦ;
+ਵਰਤ ਭੌਤਿਕਯਾਦ;
+ਵਰਤ ਕਰਨਲਪ੍ਰਬੰਧ;
+
+ਬਾਹਰੀ ਕੰਮ memory_serial_put(code: ਪੂਰਨ੩੨);
+ਬਾਹਰੀ ਕੰਮ memory_invlpg(address: ਕੁਦਰਤੀ੬੪);
+ਬਾਹਰੀ ਕੰਮ memory_window_pt() -> ਕੁਦਰਤੀ੬੪;
+ਬਾਹਰੀ ਕੰਮ seed_memory(low: *ਬਦਲ ਕੁਦਰਤੀ੮,
+                        info: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ map_frame(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ frames_take() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ frames_release(fr: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ frames_count(zero: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ frames_offer(fr: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ timer_probe() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ try_read(address: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ try_write(address: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੌਜੂਦਾ: [ਕੁਦਰਤੀ੬੪; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪੀੜ੍ਹੀ: [ਕੁਦਰਤੀ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਵੇਖਿਆ: [ਕੁਦਰਤੀ੮; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਆਖਰੀ_ਫਰੇਮ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਅੰਕ: [ਪੂਰਨ੩੨; 10];
+
+ਕੰਮ ਸੁਨੇਹਾ(s: ਲਿਖਤ) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        memory_serial_put(ਬਾਈਟ(s, i));
+        i = i + 1;
+    }
+}
+ਕੰਮ ਗਿਣਤੀਸੁਨੇਹਾ(n: ਪੂਰਨ੩੨) {
+    ਬਦਲ ਬਾਕੀ = n;
+    ਬਦਲ i = 0;
+    ਬਦਲ ਚੱਲਦਾ = ਸੱਚ;
+    ਜਦਤੱਕ ਚੱਲਦਾ {
+        ਅੰਕ[i] = 48 + ਬਾਕੀ % 10;
+        i = i + 1;
+        ਬਾਕੀ = ਬਾਕੀ / 10;
+        ਜੇ ਬਾਕੀ == 0 { ਚੱਲਦਾ = ਝੂਠ; }
+    }
+    ਜਦਤੱਕ i > 0 {
+        i = i - 1;
+        memory_serial_put(ਅੰਕ[i]);
+    }
+}
+ਕੰਮ ਫੇਲ੍ਹ(line: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਸੁਨੇਹਾ("K2_FAIL line=");
+    ਗਿਣਤੀਸੁਨੇਹਾ(line);
+    memory_serial_put(10);
+    ਵਾਪਸ 1;
+}
+
+ਕੰਮ ਪੀਟੀਈਪੜ੍ਹੋ(sl: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ s: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(sl);
+    ਵਾਪਸ ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੬੪(memory_window_pt() + s * 8);
+}
+ਕੰਮ ਅੱਪਡੇਟ(sl: ਪੂਰਨ੩੨, pte: ਕੁਦਰਤੀ੬੪) {
+    ਰੱਖ s: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(sl);
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(memory_window_pt() + s * 8, pte);
+    memory_invlpg(ਕਰਨਲਯਾਦ::ਖਿੜਕੀਪਤਾ(sl));
+}
+
+// Acquire returns the new generation (0 = refused, as
+// the C none mapping) and records the fr.
+ਕੰਮ acquire_frame(sl: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ !ਕਰਨਲਯਾਦ::ਸਲਾਟਠੀਕ(sl) { ਵਾਪਸ 0; }
+    ਜੇ ਪੀਟੀਈਪੜ੍ਹੋ(sl) != 0 { ਵਾਪਸ 0; }
+    ਰੱਖ gen_now = ਪੀੜ੍ਹੀ[0];
+    ਜੇ !ਕਰਨਲਯਾਦ::ਪੀੜ੍ਹੀਠੀਕ(gen_now) { ਵਾਪਸ 0; }
+    ਰੱਖ fr = frames_take();
+    ਜੇ ਕਰਨਲਯਾਦ::ਖਿੜਕੀਪੀਟੀਈ(fr) == 0 { ਵਾਪਸ 0; }
+    ਅੱਪਡੇਟ(sl, ਕਰਨਲਯਾਦ::ਖਿੜਕੀਪੀਟੀਈ(fr));
+    ਰੱਖ pg = ਕਰਨਲਯਾਦ::ਖਿੜਕੀਪਤਾ(sl);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 512 {
+        ਰੱਖ at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(pg + at * 8, 0);
+        i = i + 1;
+    }
+    ਰੱਖ new_gen = gen_now + 1;
+    ਪੀੜ੍ਹੀ[0] = new_gen;
+    ਮੌਜੂਦਾ[sl] = new_gen;
+    ਆਖਰੀ_ਫਰੇਮ[0] = fr;
+    ਵਾਪਸ new_gen;
+}
+ਕੰਮ ਮਾਲਕ(gen: ਕੁਦਰਤੀ੬੪, sl: ਪੂਰਨ੩੨,
+          fr: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ਕਰਨਲਯਾਦ::ਸਲਾਟਠੀਕ(sl) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਕਰਨਲਯਾਦ::ਮਾਲਕਹੈ(sl, gen, ਮੌਜੂਦਾ[sl],
+                            ਪੀਟੀਈਪੜ੍ਹੋ(sl), fr);
+}
+ਕੰਮ ਸੁਰੱਖਿਆ(gen: ਕੁਦਰਤੀ੬੪, sl: ਪੂਰਨ੩੨,
+             fr: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਮਾਲਕ(gen, sl, fr) { ਵਾਪਸ 0; }
+    ਅੱਪਡੇਟ(sl, ਕਰਨਲਯਾਦ::ਸੁਰੱਖਿਅਤਪੀਟੀਈ(ਪੀਟੀਈਪੜ੍ਹੋ(sl)));
+    ਵਾਪਸ 1;
+}
+ਕੰਮ release_frame(gen: ਕੁਦਰਤੀ੬੪, sl: ਪੂਰਨ੩੨,
+          fr: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ !ਮਾਲਕ(gen, sl, fr) { ਵਾਪਸ 0; }
+    ਅੱਪਡੇਟ(sl, 0);
+    ਮੌਜੂਦਾ[sl] = 0;
+    ਵਾਪਸ frames_release(fr);
+}
+
+ਜਨਤਕ ਕੰਮ bad_map_probe(info: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ low: *ਬਦਲ ਕੁਦਰਤੀ੮ = ਖਾਲੀਪਤਾ;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਰੱਖ ਆਕਾਰ: ਕੁਦਰਤੀਆਕਾਰ = 2097152;
+        low = ਜਾਂਚਬਦਲੀ(ਆਕਾਰ);
+    }
+    ਜੇ seed_memory(low, info) != -1 { ਵਾਪਸ ਫੇਲ੍ਹ(101); }
+    ਜੇ frames_count(0) != 0 { ਵਾਪਸ ਫੇਲ੍ਹ(102); }
+    ਜੇ frames_take() != -1 { ਵਾਪਸ ਫੇਲ੍ਹ(103); }
+    ਸੁਨੇਹਾ("NIRMAL_BAD_MAP_REJECTED\n");
+    ਵਾਪਸ 0;
+}
+
+ਕੰਮ ਖਾਲੀਕਰੋ(count: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < count {
+        ਰੱਖ f = frames_take();
+        ਜੇ f < 512 || f >= 32768 { ਵਾਪਸ ਫੇਲ੍ਹ(111); }
+        ਰੱਖ byte = ਕਰਨਲਯਾਦ::ਵੇਖਿਆਬਾਈਟ(f);
+        ਰੱਖ mask: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(
+            ਕਰਨਲਯਾਦ::ਵੇਖਿਆਮਾਸਕ(f));
+        ਜੇ (ਵੇਖਿਆ[byte] & mask) != 0 { ਵਾਪਸ ਫੇਲ੍ਹ(112); }
+        ਵੇਖਿਆ[byte] = ਵੇਖਿਆ[byte] | mask;
+        i = i + 1;
+    }
+    ਜੇ frames_take() != -1 { ਵਾਪਸ ਫੇਲ੍ਹ(113); }
+    ਜੇ frames_count(0) != 0 { ਵਾਪਸ ਫੇਲ੍ਹ(114); }
+    ਬਦਲ f = 0;
+    ਜਦਤੱਕ f < 32768 {
+        ਰੱਖ byte = ਕਰਨਲਯਾਦ::ਵੇਖਿਆਬਾਈਟ(f);
+        ਰੱਖ mask: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(
+            ਕਰਨਲਯਾਦ::ਵੇਖਿਆਮਾਸਕ(f));
+        ਜੇ (ਵੇਖਿਆ[byte] & mask) != 0 {
+            ਜੇ frames_release(f) == 0 {
+                ਵਾਪਸ ਫੇਲ੍ਹ(115);
+            }
+        }
+        f = f + 1;
+    }
+    ਜੇ frames_count(0) != count { ਵਾਪਸ ਫੇਲ੍ਹ(116); }
+    ਵਾਪਸ 0;
+}
+
+ਜਨਤਕ ਕੰਮ memory_probe(info: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ frames_count(0) != 0 { ਵਾਪਸ ਫੇਲ੍ਹ(121); }
+    ਬਦਲ low: *ਬਦਲ ਕੁਦਰਤੀ੮ = ਖਾਲੀਪਤਾ;
+    ਅਸੁਰੱਖਿਅਤ {
+        ਰੱਖ ਆਕਾਰ: ਕੁਦਰਤੀਆਕਾਰ = 2097152;
+        low = ਜਾਂਚਬਦਲੀ(ਆਕਾਰ);
+    }
+    ਰੱਖ count = seed_memory(low, info);
+    ਜੇ count < 2 {
+        ਸੁਨੇਹਾ("K2_MAP_ERROR code=");
+        ਬਦਲ code = 0;
+        ਜੇ count < 0 { code = -count; }
+        ਗਿਣਤੀਸੁਨੇਹਾ(code);
+        memory_serial_put(10);
+        ਵਾਪਸ 1;
+    }
+    ਬਦਲ offer_i = 0;
+    ਜਦਤੱਕ offer_i < count {
+        ਜੇ frames_offer(map_frame(offer_i)) != 1 {
+            ਵਾਪਸ ਫੇਲ੍ਹ(122);
+        }
+        offer_i = offer_i + 1;
+    }
+    ਜੇ frames_count(0) != count { ਵਾਪਸ ਫੇਲ੍ਹ(122); }
+    ਜੇ frames_release(0) != 0 { ਵਾਪਸ ਫੇਲ੍ਹ(123); }
+    ਜੇ frames_release(511) != 0 { ਵਾਪਸ ਫੇਲ੍ਹ(124); }
+    ਜੇ ਖਾਲੀਕਰੋ(count) != 0 { ਵਾਪਸ 1; }
+    ਰੱਖ a_gen = acquire_frame(0);
+    ਰੱਖ a_frame = ਆਖਰੀ_ਫਰੇਮ[0];
+    ਰੱਖ b_gen = acquire_frame(1);
+    ਰੱਖ b_frame = ਆਖਰੀ_ਫਰੇਮ[0];
+    ਜੇ !ਮਾਲਕ(a_gen, 0, a_frame) { ਵਾਪਸ ਫੇਲ੍ਹ(125); }
+    ਜੇ !ਮਾਲਕ(b_gen, 1, b_frame) { ਵਾਪਸ ਫੇਲ੍ਹ(126); }
+    ਜੇ a_frame == b_frame { ਵਾਪਸ ਫੇਲ੍ਹ(127); }
+    ਜੇ acquire_frame(0) != 0 { ਵਾਪਸ ਫੇਲ੍ਹ(128); }
+    ਜੇ acquire_frame(2) != 0 { ਵਾਪਸ ਫੇਲ੍ਹ(129); }
+    ਜੇ frames_count(0) != count - 2 {
+        ਵਾਪਸ ਫੇਲ੍ਹ(130);
+    }
+    ਜੇ frames_offer(a_frame) != 0 {
+        ਵਾਪਸ ਫੇਲ੍ਹ(131);
+    }
+    ਰੱਖ p = ਕਰਨਲਯਾਦ::ਖਿੜਕੀਪਤਾ(0);
+    ਰੱਖ q = ਕਰਨਲਯਾਦ::ਖਿੜਕੀਪਤਾ(1);
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(p, 1234605616436508552);
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(p + 4088, 2881288446);
+    ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੬੪(q, 3737844653);
+    ਜੇ ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੬੪(p) != 1234605616436508552 {
+        ਵਾਪਸ ਫੇਲ੍ਹ(132);
+    }
+    ਜੇ ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੬੪(p + 4088) != 2881288446 {
+        ਵਾਪਸ ਫੇਲ੍ਹ(133);
+    }
+    ਜੇ ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੬੪(q) != 3737844653 {
+        ਵਾਪਸ ਫੇਲ੍ਹ(134);
+    }
+    ਜੇ ਸੁਰੱਖਿਆ(a_gen, 0, a_frame) != 1 { ਵਾਪਸ ਫੇਲ੍ਹ(135); }
+    ਜੇ try_write(p) != 1 { ਵਾਪਸ ਫੇਲ੍ਹ(136); }
+    ਜੇ ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੬੪(p) != 1234605616436508552 {
+        ਵਾਪਸ ਫੇਲ੍ਹ(137);
+    }
+    ਜੇ release_frame(a_gen, 0, a_frame) == 0 { ਵਾਪਸ ਫੇਲ੍ਹ(138); }
+    ਜੇ release_frame(a_gen, 0, a_frame) != 0 { ਵਾਪਸ ਫੇਲ੍ਹ(139); }
+    ਜੇ frames_release(a_frame) != 0 {
+        ਵਾਪਸ ਫੇਲ੍ਹ(140);
+    }
+    ਜੇ try_read(p) != 1 { ਵਾਪਸ ਫੇਲ੍ਹ(141); }
+    ਜੇ ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੬੪(q) != 3737844653 {
+        ਵਾਪਸ ਫੇਲ੍ਹ(142);
+    }
+    ਰੱਖ r_gen = acquire_frame(0);
+    ਰੱਖ r_frame = ਆਖਰੀ_ਫਰੇਮ[0];
+    ਜੇ !ਮਾਲਕ(r_gen, 0, r_frame) { ਵਾਪਸ ਫੇਲ੍ਹ(143); }
+    ਜੇ r_frame != a_frame { ਵਾਪਸ ਫੇਲ੍ਹ(144); }
+    ਜੇ release_frame(a_gen, 0, a_frame) != 0 { ਵਾਪਸ ਫੇਲ੍ਹ(145); }
+    ਜੇ ਸੁਰੱਖਿਆ(a_gen, 0, a_frame) != 0 {
+        ਵਾਪਸ ਫੇਲ੍ਹ(146);
+    }
+    ਜੇ !ਮਾਲਕ(r_gen, 0, r_frame) { ਵਾਪਸ ਫੇਲ੍ਹ(147); }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 512 {
+        ਰੱਖ at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਜੇ ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੬੪(p + at * 8) != 0 {
+            ਵਾਪਸ ਫੇਲ੍ਹ(148);
+        }
+        i = i + 1;
+    }
+    ਜੇ release_frame(r_gen, 0, r_frame) == 0 { ਵਾਪਸ ਫੇਲ੍ਹ(149); }
+    ਜੇ release_frame(b_gen, 1, b_frame) == 0 { ਵਾਪਸ ਫੇਲ੍ਹ(150); }
+    ਜੇ frames_count(0) != count { ਵਾਪਸ ਫੇਲ੍ਹ(151); }
+    ਜੇ timer_probe() != 1 { ਵਾਪਸ ਫੇਲ੍ਹ(152); }
+    ਜੇ frames_count(0) != count { ਵਾਪਸ ਫੇਲ੍ਹ(153); }
+    ਸੁਨੇਹਾ("NIRMAL_MEMORY_OK frames=");
+    ਗਿਣਤੀਸੁਨੇਹਾ(count);
+    ਸੁਨੇਹਾ(" readonly=1 unmapped=1 recycled=1 stale_rejected=1 ticks=5\n");
+    ਵਾਪਸ 0;
+}

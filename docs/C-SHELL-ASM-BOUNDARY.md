@@ -79,11 +79,12 @@ are an unavoidable boundary, not laziness.
    `cld; call shell_main; ud2`), `kernel/calc.s` (entry + `int 0x80`
    exit). Small and mechanical; `shell.s`/`calc.s` are the cheapest
    first slice for backend-emitted entry stubs.
-3. **Hosted runtime + QEMU harness:** `compiler/native/hosted-runtime.S`
-   (35,096 B, largest asm file; a `hosted-runtime.nirmal` exists
-   beside it — parity must be proven before deletion),
-   `kernel/qemu_wire.s`, `kernel/qemu_pt_syscall.s` (test harness
-   with `.nirmal` mirrors already present).
+3. **QEMU harness:** `kernel/qemu_wire.s`,
+   `kernel/qemu_pt_syscall.s` (test harness with `.nirmal` mirrors
+   already present). The hosted runtime assembly
+   (`compiler/native/hosted-runtime.S`, 35,096 B) was retired
+   after byte-identical parity proof against
+   `hosted-runtime.nirmal` (6,306 B, 45 relocations, 28 offsets).
 
 ## C production: 22 files, four groups
 
@@ -102,14 +103,13 @@ are an unavoidable boundary, not laziness.
    is the host-testable prototype. Retirement is NIR-OS-12's slice:
    per-module differential parity, then delete C+header together.
    `kernel/fuzz_validators.c` is test support.
-3. **Android ABI boundary:** `mobile/android/native_activity.c`,
-   `mobile/android/payload/payload_shell.c`,
-   `mobile/android/sample/{hello_native.c,hello_core.h}`. This is
-   the Android NDK/JNI `ANativeActivity` C ABI; there is no AArch64
-   Nirmal backend in production yet (`compiler/native/aarch64.nirmal`
-   + test exist). Conversion blocked on AArch64 backend + NDK ABI
-   shim emitted from Nirmal; deleting now breaks the only Android
-   payload path.
+3. **Android ABI boundary:** converted and deleted
+   (PR #574 cont. 2-3): `native_activity.c`,
+   `payload_shell.c`, `sample/{hello_native.c,hello_core.h,
+   hello_core_test.c}` gone; `arm64_activity.nirmal` emits
+   `libnirmal_shell.so` forwarding to `libnirmal_mobile.so`,
+   hello logic twin + build_driver gated in pure-kit,
+   emulator run proven, real-phone proof still owed.
 4. **Dreamer experiment:** `compiler/dreamer/linux-host.c` +
    `linux-primitives.ll.in`. Experiment, not production path;
    retire-or-port is an owner decision (PR #488 deletes it).
@@ -138,10 +138,12 @@ are an unavoidable boundary, not laziness.
   assert scripts around QEMU. Convertible to a Nirmal test driver
   once process-spawn + file IO parity lands; they are harness, not
   shipped product.
-- **Android packaging:** `mobile/android/build_sample.sh`,
-  `payload/build_payload_apk.sh`, `sample/build_signed_test.sh` —
-  wrap NDK/aapt/apksigner; boundary is the Android toolchain, same
-  blocker as the Android C group.
+- **Android packaging:** `build_sample.sh`,
+  `payload/build_payload_apk.sh`, `sample/build_signed_test.sh`
+  deleted (PR #574 cont. 2-3); `build_driver.nirmal`
+  plan/check-env/run-tool + `android-emulator.yml`
+  zipalign/apksigner glue remain, SDK signing boundary
+  unchanged (apksigner + owner keystore).
 - `compiler/dreamer/build.sh` — experiment, see above.
 
 ## Ordered conversion queue (each: tested draft PR, owner merges)

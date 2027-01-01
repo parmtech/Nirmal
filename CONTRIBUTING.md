@@ -15,8 +15,9 @@
 2. README wala sum42 example chalao (jawab 42), phir
    [ਸਲਾਮ](kernel/greet.nirmal) chalao.
 3. `cargo test --manifest-path compiler/Cargo.toml --offline --locked`
-   chalao. Kernel kam hai taan `bash kernel/smoke.sh` (QEMU chahida hai,
-   48 boot tests).
+   chalao. Kernel kam hai taan pure-kit build ton baad
+   `results/gen2/nirmal-self kernel-smoke results/gen2 results/kernel-native`
+   (QEMU chahida hai, 32 boot tests).
 4. Ik chhota issue/kam chuno. Wadda badlav pehla chhote hisseyaan vich todo.
 
 ## Rules jo nahi todne

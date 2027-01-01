@@ -5,15 +5,16 @@
 // value u64), power-of-two masking, monotonic head/tail,
 // push refused when full, pop refused when empty, FIFO order
 // across index wrap. Single instance, plain cells.
-// Honest boundary: the C header is an atomic SPSC
-// shared-memory ring (release store on tail, acquire load
-// on pop, cache-line-separated head/tail). This module is
-// the same decision logic on plain cells only -- it is not
-// safe for concurrent producer/consumer or shared memory,
-// and kernel/ring.h stays until atomic shared cells exist
-// in Nirmal. Head/tail are 64-bit monotonic counters here
-// where C wraps u32; queue behaviour is identical, the
-// counter values diverge only after 2^32 operations.
+// Atomic slice: head/tail are now i32 atomic cells with
+// the C ordering (producer release-stores tail after the
+// entry, consumer acquire-loads tail and release-stores
+// head), so single-producer/single-consumer use has the
+// same synchronisation as kernel/ring.h. Descriptors are
+// plain cells published by that ordering, as in C. The
+// header stays until its C callers convert and shared-
+// memory placement (cache-line separation) is proven in
+// QEMU; deletion gate not met. Counters wrap as i32
+// where C wraps u32; queue behaviour is identical.
 // Storage follows the pure-kit limits documented in
 // lib/freestanding/random.nirmal: no u64 global array
 // element (value is hi/lo i64 cells, op/arg are i64 cells
@@ -26,17 +27,29 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਦਲੀਲਸਟੋਰ: [ਪੂਰਨ੬੪; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੁੱਲਉੱਪਰ: [ਪੂਰਨ੬੪; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਮੁੱਲਹੇਠਾਂ: [ਪੂਰਨ੬੪; 256];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਿਰਸਟੋਰ: [ਪੂਰਨ੬੪; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪੂਛਸਟੋਰ: [ਪੂਰਨ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਸਿਰਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਪੂਛਸਟੋਰ: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਆਖਰੀਕੰਮਸਟੋਰ: [ਪੂਰਨ੬੪; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਆਖਰੀਦਲੀਲਸਟੋਰ: [ਪੂਰਨ੬੪; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਆਖਰੀਮੁੱਲਉੱਪਰ: [ਪੂਰਨ੬੪; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਆਖਰੀਮੁੱਲਹੇਠਾਂ: [ਪੂਰਨ੬੪; 1];
 
-ਕੰਮ ਸਿਰਰੱਖੋ(v: ਪੂਰਨ੬੪) { ਰੱਖ z = 0; ਸਿਰਸਟੋਰ[z] = v; }
-ਕੰਮ ਪੂਛਰੱਖੋ(v: ਪੂਰਨ੬੪) { ਰੱਖ z = 0; ਪੂਛਸਟੋਰ[z] = v; }
-ਕੰਮ ਸਿਰਪੜ੍ਹੋ() -> ਪੂਰਨ੬੪ { ਰੱਖ z = 0; ਵਾਪਸ ਸਿਰਸਟੋਰ[z]; }
-ਕੰਮ ਪੂਛਪੜ੍ਹੋ() -> ਪੂਰਨ੬੪ { ਰੱਖ z = 0; ਵਾਪਸ ਪੂਛਸਟੋਰ[z]; }
+ਕੰਮ ਸਿਰਰੱਖੋ(v: ਪੂਰਨ੬੪) {
+    ਰੱਖ z = 0;
+    ਪਰਮਾਣੂਲਿਖੋ(ਸਿਰਸਟੋਰ[z], ਜਾਂਚਬਦਲੀ(v), ਰਿਹਾਈ);
+}
+ਕੰਮ ਪੂਛਰੱਖੋ(v: ਪੂਰਨ੬੪) {
+    ਰੱਖ z = 0;
+    ਪਰਮਾਣੂਲਿਖੋ(ਪੂਛਸਟੋਰ[z], ਜਾਂਚਬਦਲੀ(v), ਰਿਹਾਈ);
+}
+ਕੰਮ ਸਿਰਪੜ੍ਹੋ() -> ਪੂਰਨ੬੪ {
+    ਰੱਖ z = 0;
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(ਪਰਮਾਣੂਪੜ੍ਹੋ(ਸਿਰਸਟੋਰ[z], ਗ੍ਰਹਿਣ));
+}
+ਕੰਮ ਪੂਛਪੜ੍ਹੋ() -> ਪੂਰਨ੬੪ {
+    ਰੱਖ z = 0;
+    ਵਾਪਸ ਜਾਂਚਬਦਲੀ(ਪਰਮਾਣੂਪੜ੍ਹੋ(ਪੂਛਸਟੋਰ[z], ਗ੍ਰਹਿਣ));
+}
 
 ਜਨਤਕ ਕੰਮ ਸਾਫ਼ਕਰੋ() {
     ਸਿਰਰੱਖੋ(0);
