@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: Apache-2.0
+// Independent reader for the fixed ARM64 shell fixture, not a general ELF loader.
+// Its file offsets equal virtual addresses. Refuse unsupported widths and bounds.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਬਾਈਨਰੀ;
+
+ਕੰਮ u32(s: ਲਿਖਤ, p: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ p < 0 || p > ਲੰਬਾਈ(s) - 4 || ਬਾਈਟ(s,p+3) > 127 { ਵਾਪਸ -1; }
+    ਵਾਪਸ ਬਾਈਟ(s,p) + ਬਾਈਟ(s,p+1)*256 + ਬਾਈਟ(s,p+2)*65536 + ਬਾਈਟ(s,p+3)*16777216;
+}
+ਕੰਮ word(s: ਲਿਖਤ, p: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ u32(s,p+4) != 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ u32(s,p);
+}
+ਕੰਮ name_at(s: ਲਿਖਤ, base: ਪੂਰਨ੩੨, rel: ਪੂਰਨ੩੨, want: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ rel < 0 || rel >= ਲੰਬਾਈ(s) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ p = base + rel;
+    ਜੇ p + ਲੰਬਾਈ(want) >= ਲੰਬਾਈ(s) || ਬਾਈਟ(s,p+ਲੰਬਾਈ(want)) != 0 { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਟੁਕੜਾ(s,p,ਲੰਬਾਈ(want)) == want;
+}
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ tags: [ਪੂਰਨ੩੨; 24];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ needed: [ਪੂਰਨ੩੨; 3];
+ਕੰਮ symbol(i: ਪੂਰਨ੩੨) -> ਲਿਖਤ {
+    ਜੇ i == 0 { ਵਾਪਸ "ANativeWindow_lock"; }
+    ਜੇ i == 1 { ਵਾਪਸ "ANativeWindow_unlockAndPost"; }
+    ਜੇ i == 2 { ਵਾਪਸ "ANativeWindow_setBuffersGeometry"; }
+    ਜੇ i == 3 { ਵਾਪਸ "__android_log_print"; }
+    ਜੇ i == 4 { ਵਾਪਸ "AInputQueue_attachLooper"; }
+    ਜੇ i == 5 { ਵਾਪਸ "AInputQueue_detachLooper"; }
+    ਜੇ i == 6 { ਵਾਪਸ "ALooper_prepare"; }
+    ਜੇ i == 7 { ਵਾਪਸ "AInputQueue_getEvent"; }
+    ਜੇ i == 8 { ਵਾਪਸ "AInputQueue_preDispatchEvent"; }
+    ਜੇ i == 9 { ਵਾਪਸ "AInputQueue_finishEvent"; }
+    ਜੇ i == 10 { ਵਾਪਸ "AInputEvent_getType"; }
+    ਜੇ i == 11 { ਵਾਪਸ "AMotionEvent_getAction"; }
+    ਜੇ i == 12 { ਵਾਪਸ "ANativeWindow_getWidth"; }
+    ਜੇ i == 13 { ਵਾਪਸ "ANativeWindow_getHeight"; }
+    ਜੇ i == 14 { ਵਾਪਸ "AMotionEvent_getX"; }
+    ਜੇ i == 15 { ਵਾਪਸ "AMotionEvent_getY"; }
+    ਜੇ i == 16 { ਵਾਪਸ "AKeyEvent_getKeyCode"; }
+    ਜੇ i == 17 { ਵਾਪਸ "AKeyEvent_getAction"; }
+    ਜੇ i == 18 { ਵਾਪਸ "ANativeActivity_finish"; }
+    ਜੇ i == 19 { ਵਾਪਸ "nirmal_shell_on_create"; }
+    ਜੇ i == 20 { ਵਾਪਸ "nirmal_shell_lifecycle_to"; }
+    ਜੇ i == 21 { ਵਾਪਸ "nirmal_shell_window_created"; }
+    ਜੇ i == 22 { ਵਾਪਸ "nirmal_shell_window_destroyed"; }
+    ਜੇ i == 23 { ਵਾਪਸ "nirmal_shell_input_created"; }
+    ਜੇ i == 24 { ਵਾਪਸ "nirmal_shell_input_destroyed"; }
+    ਜੇ i == 25 { ਵਾਪਸ "nirmal_shell_frame_valid"; }
+    ਜੇ i == 26 { ਵਾਪਸ "nirmal_shell_frame_posted"; }
+    ਜੇ i == 27 { ਵਾਪਸ "nirmal_shell_motion"; }
+    ਜੇ i == 28 { ਵਾਪਸ "nirmal_shell_key"; }
+    ਜੇ i == 29 { ਵਾਪਸ "nirmal_shell_cleanup_count"; }
+    ਜੇ i == 30 { ਵਾਪਸ "nirmal_hello_taps"; }
+    ਜੇ i == 31 { ਵਾਪਸ "nirmal_hello_bars"; }
+    ਜੇ i == 32 { ਵਾਪਸ "nirmal_hello_color_rgba"; }
+    ਜੇ i == 33 { ਵਾਪਸ "nirmal_mobile_event_count"; }
+    ਜੇ i == 34 { ਵਾਪਸ "nirmal_mobile_lifecycle_state"; }
+    ਜੇ i == 35 { ਵਾਪਸ "nirmal_mobile_queue_capacity"; }
+    ਜੇ i == 36 { ਵਾਪਸ "nirmal_mobile_bounds_valid"; }
+    ਜੇ i == 37 { ਵਾਪਸ "nirmal_hello_rejected_taps"; }
+    ਜੇ i == 38 { ਵਾਪਸ "nirmal_mobile_dropped_count"; }
+    ਜੇ i == 39 { ਵਾਪਸ "nirmal_shell_redraw_needed"; }
+    ਵਾਪਸ "";
+}
+ਕੰਮ elf(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ n = ਲੰਬਾਈ(s);
+    ਜੇ n < 64 || ਬਾਈਟ(s,0) != 127 || ਟੁਕੜਾ(s,1,3) != "ELF" ||
+        ਬਾਈਟ(s,4) != 2 || ਬਾਈਟ(s,5) != 1 || u32(s,16) != 11993091 { ਵਾਪਸ 3; }
+    ਰੱਖ off = word(s,32);
+    ਰੱਖ count = ਬਾਈਟ(s,56) + 256*ਬਾਈਟ(s,57);
+    ਜੇ off < 64 || off > n - count*56 || ਬਾਈਟ(s,54) != 56 || ਬਾਈਟ(s,55) != 0 { ਵਾਪਸ 4; }
+    ਬਦਲ i = 0;
+    ਬਦਲ p = -1;
+    ਬਦਲ size = 0;
+    ਜਦਤੱਕ i < count {
+        ਰੱਖ h = off + i*56;
+        ਜੇ u32(s,h) == 2 {
+            ਜੇ p != -1 { ਵਾਪਸ 5; }
+            p = word(s,h+8);
+            size = word(s,h+32);
+        }
+        i = i + 1;
+    }
+    ਜੇ p < 0 || size < 16 || size % 16 != 0 || p > n - size { ਵਾਪਸ 6; }
+    ਰੱਖ end = p + size;
+    ਬਦਲ libs = 0;
+    ਜਦਤੱਕ p < end && word(s,p) != 0 {
+        ਰੱਖ tag = word(s,p);
+        ਰੱਖ value = word(s,p+8);
+        ਜੇ tag == 1 {
+            ਜੇ libs >= 3 { ਵਾਪਸ 7; }
+            needed[libs] = value;
+            libs = libs + 1;
+        } ਨਹੀਂਤਾਂ ਜੇ tag > 1 && tag < 24 {
+            tags[tag] = value;
+        }
+        p = p + 16;
+    }
+    ਰੱਖ st = tags[5];
+    ਰੱਖ sym = tags[6];
+    ਰੱਖ rel = tags[23];
+    ਜੇ p == end || libs != 3 || st <= 0 || st >= n || sym <= 0 || sym >= n ||
+        rel <= 0 || rel > n - 960 || tags[2] != 960 || tags[3] != 32856 || tags[20] != 7 { ਵਾਪਸ 8; }
+    ਜੇ !name_at(s,st,needed[0],"libandroid.so") || !name_at(s,st,needed[1],"liblog.so") ||
+        !name_at(s,st,needed[2],"libnirmal_mobile.so") || !name_at(s,st,tags[14],"libnirmal_shell.so") { ਵਾਪਸ 9; }
+    i = 0;
+    ਜਦਤੱਕ i < 40 {
+        ਰੱਖ slot = rel + i*24;
+        ਰੱਖ idx = u32(s,slot+12);
+        ਜੇ word(s,slot) != 32856 + i*8 || u32(s,slot+8) != 1026 ||
+            idx < 1 || idx > (n - sym)/24 { ਵਾਪਸ 10; }
+        ਜੇ !name_at(s,st,u32(s,sym+idx*24),symbol(i)) { ਵਾਪਸ 11; }
+        i = i + 1;
+    }
+    ਵਾਪਸ 0;
+}
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() < 3 { ਵਾਪਸ 2; }
+    ਰੱਖ mode = ਦਲੀਲ(1);
+    ਰੱਖ s = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਬਾਈਨਰੀ(ਦਲੀਲ(2));
+    ਜੇ mode == "elf" { ਵਾਪਸ elf(s); }
+    ਜੇ mode == "manifest" {
+        ਜੇ ਦਲੀਲਗਿਣਤੀ() != 4 { ਵਾਪਸ 2; }
+        // The independently unzipped manifest is hashed by the workflow.
+        ਜੇ ਲੰਬਾਈ(s) != 1524 || u32(s,4) != 1524 { ਵਾਪਸ 12; }
+        ਰੱਖ header = ਬਾਈਨਰੀ::ਪੜ੍ਹੋਟੁਕੜਾ(ਦਲੀਲ(3),33049,30);
+        ਜੇ ਲੰਬਾਈ(header) != 30 || u32(header,0) != 67324752 ||
+            ਬਾਈਟ(header,8) != 8 || ਬਾਈਟ(header,9) != 0 ||
+            u32(header,18) <= 0 || u32(header,18) >= 1524 || u32(header,22) != 1524 { ਵਾਪਸ 13; }
+        ਵਾਪਸ 0;
+    }
+    ਜੇ mode == "inflate" {
+        ਰੱਖ want = "The quick brown fox jumps over the lazy dog. ";
+        ਜੇ ਲੰਬਾਈ(s) != 40*ਲੰਬਾਈ(want) { ਵਾਪਸ 14; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+            ਜੇ ਬਾਈਟ(s,i) != ਬਾਈਟ(want,i%ਲੰਬਾਈ(want)) { ਵਾਪਸ 15; }
+            i = i + 1;
+        }
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 2;
+}
