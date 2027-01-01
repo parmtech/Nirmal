@@ -13861,17 +13861,18 @@
     ਰੱਖ type_prefix = "%x=type{ptr,i32}\n";
     ਰੱਖ export_prefix = "\ndefine i32 @nirmal_export_";
     ਰੱਖ entry = entry_ir_head();
-    ਜੇ !begins(ir, type_prefix) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !begins(ir, type_prefix) { fail_code[0] = 21; ਵਾਪਸ ਝੂਠ; }
     ਬਦਲ at = ਲੰਬਾਈ(type_prefix);
     ਜਦਤੱਕ ਟੁਕੜਾ(ir, at, 2) == "@g" {
         at = read_storage(ir, at);
-        ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ at < 0 { fail_code[0] = 22; ਵਾਪਸ ਝੂਠ; }
     }
     ਜਦਤੱਕ ਟੁਕੜਾ(ir, at, 2) == "@s" {
         at = read_literal(ir, at);
-        ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ at < 0 { fail_code[0] = 23; ਵਾਪਸ ਝੂਠ; }
     }
-    ਜੇ !read_imports(ir, at) || !prescan_public(ir, at) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !read_imports(ir, at) { fail_code[0] = 24; ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !prescan_public(ir, at) { fail_code[0] = 25; ਵਾਪਸ ਝੂਠ; }
     ਜੇ (with_entry || driver_library) && find_import(ir, object_entry_name(mode)) >= 0 {
         ਵਾਪਸ ਝੂਠ;
     }
@@ -13887,11 +13888,13 @@
         // calls across modules defines them beside the entry.
         ਜੇ kind < 0 { public_kind = public_define_kind(ir, at); }
         ਜੇ kind >= 0 {
+            fail_at[0] = at;
             at = compile_helper(ir, helper_name_at(ir, at, kind), kind);
-            ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ at < 0 { fail_code[0] = 26; ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ ਜੇ public_kind >= 0 {
+            fail_at[0] = at;
             at = read_public_function(ir, at, public_kind, mode == 7);
-            ਜੇ at < 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ at < 0 { fail_code[0] = 27; ਵਾਪਸ ਝੂਠ; }
         } ਨਹੀਂਤਾਂ ਜੇ import_result_kind(ir, at) >= 0 {
             at = find_byte(ir, at, 10) + 1;
         } ਨਹੀਂਤਾਂ ਜੇ with_entry && !entry_seen && ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(entry)) == entry {
@@ -13901,8 +13904,11 @@
         } ਨਹੀਂਤਾਂ { declarations = ਝੂਠ; }
     }
     ਜੇ driver_library {
-        ਵਾਪਸ export_count[0] > 0 && finish_text_builtins(ir, at) &&
-            number_imports(ir) && patch_calls();
+        ਜੇ export_count[0] == 0 { fail_code[0] = 28; ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !finish_text_builtins(ir, at) { fail_code[0] = 29; ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !number_imports(ir) { fail_code[0] = 30; ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !patch_calls() { fail_code[0] = 31; ਵਾਪਸ ਝੂਠ; }
+        ਵਾਪਸ ਸੱਚ;
     }
     ਜਦਤੱਕ ਟੁਕੜਾ(ir, at, ਲੰਬਾਈ(export_prefix)) == export_prefix {
         at = read_export(ir, at);
@@ -14826,7 +14832,7 @@
     ਜੇ mode == 37 { ਵਾਪਸ write_pt_shim(); }
     ਜੇ mode == 1 || mode == 2 || mode == 5 || mode == 6 || mode == 7 || mode == 14 {
         scan_inline_candidates(ir);
-        ਜੇ !translate_object(ir, mode) { ਵਾਪਸ 2; }
+        ਜੇ !translate_object(ir, mode) { ਜੇ fail_code[0] != 0 { ਵਾਪਸ fail_code[0]; } ਵਾਪਸ 2; }
         ਵਾਪਸ write_object(ir, object_entry_name(mode), mode == 7, 16, 8);
     }
     ਜੇ mode != 0 { ਵਾਪਸ 2; }
