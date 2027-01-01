@@ -32,8 +32,8 @@ spend or flash. Blueprint frozen; append-only.
 
 ## Counts and proof
 
-Kernel code 139 files / 695,622 B, Nirmal 64 /
-365,960 B = 52.61% (was 51.25%), foreign 75,
+Kernel code 139 files / 696,548 B, Nirmal 64 /
+365,960 B = 52.54% (was 51.25%), foreign 75,
 deleted 0, gate extra 35, aggregate 98.
 Proof route is pure-kit CI on the exact PR head
 (bootstrap fixed point, library 63/63, aggregate,

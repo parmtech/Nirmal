@@ -364,8 +364,8 @@ boot-image replacement) is not met for any file yet.
 
 Gate extra tests 33 -> 35 (rings_driver, queues),
 aggregate 96 -> 98. Kernel code 135 -> 139 files,
-673,241 -> 695,622 B; Nirmal 60 -> 64 files,
-345,039 -> 365,960 B = 52.61% (was 51.25%). Foreign
+673,241 -> 696,548 B; Nirmal 60 -> 64 files,
+345,039 -> 365,960 B = 52.54% (was 51.25%). Foreign
 kernel files still 75, deleted 0: `kernel/rings.c`
 keeps the non-native smoke path as caller and
 `kernel/queues_test.c` keeps the two-instance host

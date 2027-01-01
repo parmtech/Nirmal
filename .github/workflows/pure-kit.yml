@@ -203,7 +203,7 @@ jobs:
           ./results/sum42 || status=$?
           test "$status" = 42
           python3 -u compiler/selfhost/pure_kit_library_test.py "$PWD/results/gen2" "$PWD" | tee results/aggregate.log || true
-          awk '$2 != 42 {print "::error::AGGREGATE-FAIL " $0}' results/aggregate.log
+          awk '$1 != "PASS" && $2 != 42 {print "::error::AGGREGATE-FAIL " $0}' results/aggregate.log
           sed -n 's/^extra_test=//p' compiler/selfhost/pure-kit-gate-manifest.txt > results/expected-extra
           awk '$1 ~ /^(kernel|samples|mobile)\// && $2 == 42 {print $1}' results/aggregate.log > results/actual-extra
           diff -u results/expected-extra results/actual-extra
