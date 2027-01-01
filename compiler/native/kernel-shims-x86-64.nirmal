@@ -570,7 +570,8 @@
     ਬਦਲ branch_three: ਪੂਰਨ੩੨ = 0;
     ਬਦਲ branch_four: ਪੂਰਨ੩੨ = 0;
     ਜਦਤੱਕ which < 5 {
-        emit(1946222467 + which * 65536, 5); // cmp edi,which; je case
+        ਰੱਖ wide: ਪੂਰਨ੬੪ = ਜਾਂਚਬਦਲੀ(which);
+        emit(1946222467 + wide * 65536, 5); // cmp edi,which; je case
         ਜੇ which == 0 { branch_at = code_length[0] - 1; }
         ਜੇ which == 1 { branch_one = code_length[0] - 1; }
         ਜੇ which == 2 { branch_two = code_length[0] - 1; }
