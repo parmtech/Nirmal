@@ -11,14 +11,24 @@ console_images() {
     local status=0
     "$native_kit/nirmal-emitter" compiler/native/utf8-memory.nirmal kernel/app_io.nirmal \
         --driver-strict --single-core --driver-library \
-        --extern-symbol console_request=console_request --extern-symbol console_address=console_address \
-        --extern-symbol console_lines=console_lines --extern-symbol console_input_error=console_input_error \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_request=console_request --extern-symbol console_address=console_address \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_lines=console_lines --extern-symbol console_input_error=console_input_error \
         > "$out/app-io.ll" || status=$?
     [[ "$status" == 42 ]]
     "$native_kit/nirmal-native" "$out/app-io.ll" --emit-object --emitter-runtime > "$out/app-io.o"
     "$native_kit/nirmal-native" --write-guest-console > "$out/app-io-shim.o"
     "$native_kit/nirmal-native" --write-guest-start > "$out/calc-entry.o"
     app_io+=("$out/app-io-shim.o")
+    printf 'ਮੋਡੀਊਲ ਪਰਖਚਾਲਕ;\nਜਨਤਕ ਕੰਮ shell_main() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }\n' > "$out/probe1.nirmal"
+    printf 'ਮੋਡੀਊਲ ਪਰਖਚਾਲਕ;\nਬਾਹਰੀ ਕੰਮ console_lines() -> *ਬਦਲ ਕੁਦਰਤੀ੮;\nਜਨਤਕ ਕੰਮ shell_main() -> ਪੂਰਨ੩੨ { ਰੱਖ p = console_lines(); ਵਾਪਸ 0; }\n' > "$out/probe2.nirmal"
+    printf 'ਮੋਡੀਊਲ ਪਰਖਚਾਲਕ;\nਕੰਮ ਰੱਖਬਾਈਟ(base: *ਬਦਲ ਕੁਦਰਤੀ੮, off: ਪੂਰਨ੩੨, b: ਕੁਦਰਤੀ੮) { ਅਸੁਰੱਖਿਅਤ { ਰੱਖ q = base + off; *q = b; } }\nਜਨਤਕ ਕੰਮ shell_main() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 0; }\n' > "$out/probe3.nirmal"
+    for probe in 1 2 3; do
+        probe_status=0
+        "$native_kit/nirmal-emitter" "$out/probe$probe.nirmal" --driver-strict --single-core --driver-library --extern-symbol ਪਰਖਚਾਲਕ::console_lines=console_lines > "$out/probe.ll" 2>/dev/null || probe_status=$?
+        probe_native=0
+        "$native_kit/nirmal-native" "$out/probe.ll" --emit-object --emitter-runtime > "$out/probe.o" 2>/dev/null || probe_native=$?
+        echo "shell minimal probe $probe emitter $probe_status native $probe_native" | tee -a "$out/status.log"
+    done
     local shell_status=0
     "$native_kit/nirmal-emitter" kernel/shell_core.nirmal \
         kernel/shell.nirmal \
@@ -33,8 +43,8 @@ console_images() {
     "$native_kit/nirmal-emitter" kernel/shell_adapter.nirmal \
         kernel/shell_core_extern.nirmal \
         --driver-strict --single-core --driver-library \
-        --extern-symbol console_request=console_request \
-        --extern-symbol console_lines=console_lines \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_request=console_request \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_lines=console_lines \
         --extern-symbol ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਸਾਫ਼=pub8553359m563257 \
         --extern-symbol ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਲਾਈਨਰੱਖੋ=pub6730522m563257 \
         --extern-symbol ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਲਾਈਨਲੰਬਾਈਰੱਖੋ=pub28578436m563257 \
@@ -66,9 +76,9 @@ console_images() {
     [[ "$native_status" == 0 ]]
     nm -g --defined-only "$out/adapter-nirmal.o" > "$out/adapter.symbols"
     cat "$out/adapter.symbols" | tee -a "$out/status.log"
-    grep -Eq ' T pub10670792$' "$out/adapter.symbols"
+    grep -Eq ' T pub10670792m32792579$' "$out/adapter.symbols"
     objcopy --keep-global-symbol=shell_main \
-        --redefine-sym pub10670792=shell_main \
+        --redefine-sym pub10670792m32792579=shell_main \
         "$out/adapter-nirmal.o" "$out/adapter.o"
     "$native_kit/nirmal-native" --write-shell-start > "$out/shell-entry.o"
     echo "shell adapter linked symbols ok" | tee -a "$out/status.log"
