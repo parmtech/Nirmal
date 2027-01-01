@@ -31,13 +31,31 @@ scheduler_images() {
     else
         as --64 kernel/switch.s -o "$out/switch.o"
     fi
+    local -a driver_objects=()
+    if [[ -n "$native_kit" ]]; then
+        "$native_kit/nirmal-native" --write-task-surface \
+            > "$out/task-surface-$opt.o"
+        driver_objects=("$out/cpu-surface-$opt.o" "$out/task-surface-$opt.o")
+    fi
     for variant in rr weighted; do
         base="$out/$variant-$opt"
-        if [[ "$variant" == weighted ]]; then mode=(-DWEIGHTED); fi
-        cc "${flags[@]}" "${kernel_c_flags[@]}" "${mode[@]}" "-$opt" -c kernel/tasks.c -o "$base.o"
+        if [[ -n "$native_kit" ]]; then
+            # tasks.c behind the driver_system twin;
+            # probe wrapper selects rr vs weighted.
+            local probe_pub=pub6939915m14424298
+            if [[ "$variant" == weighted ]]; then probe_pub=pub892519m14424298; fi
+            build_driver "$variant" "$opt" \
+                "kernel/tasks_boot.nirmal kernel/driver_system.nirmal kernel/physmem.nirmal kernel/cpu_surface.nirmal kernel/driver_boot.nirmal" \
+                "$cpu_bindings ਕਰਨਲਕੰਮਸ਼ੁਰੂ::sched_add=nirmal_export_add ਕਰਨਲਕੰਮਸ਼ੁਰੂ::sched_step=nirmal_export_step ਕਰਨਲਕੰਮਸ਼ੁਰੂ::sched_clock=nirmal_export_clock ਕਰਨਲਕੰਮਸ਼ੁਰੂ::sched_state=nirmal_export_state ਕਰਨਲਕੰਮਸ਼ੁਰੂ::sched_current=nirmal_export_current ਕਰਨਲਕੰਮਸ਼ੁਰੂ::sched_ticks=nirmal_export_ticks ਕਰਨਲਕੰਮਸ਼ੁਰੂ::sched_wake=nirmal_export_wake ਕਰਨਲਕੰਮਸ਼ੁਰੂ::frames_take=frames_take ਕਰਨਲਕੰਮਸ਼ੁਰੂ::frames_count=nirmal_export_count ਕਰਨਲਕੰਮਸ਼ੁਰੂ::frames_release=nirmal_export_release ਕਰਨਲਕੰਮਸ਼ੁਰੂ::k3_busy=k3_busy ਕਰਨਲਕੰਮਸ਼ੁਰੂ::cpu_worker_address=cpu_worker_address ਕਰਨਲਕੰਮਸ਼ੁਰੂ::cpu_k3_irq_address=cpu_k3_irq_address ਕਰਨਲਕੰਮਸ਼ੁਰੂ::cpu_k3_request_address=cpu_k3_request_address ਕਰਨਲਕੰਮਸ਼ੁਰੂ::cpu_k3_loop_start_address=cpu_k3_loop_start_address ਕਰਨਲਕੰਮਸ਼ੁਰੂ::cpu_k3_loop_end_address=cpu_k3_loop_end_address" \
+                "pub32872889m14424298=k3_dispatch pub24838257m14424298=cpu_worker $probe_pub=tasks_probe" \
+                "frames_take=nirmal_entry"
+        else
+            if [[ "$variant" == weighted ]]; then mode=(-DWEIGHTED); fi
+            cc "${flags[@]}" "${kernel_c_flags[@]}" "${mode[@]}" "-$opt" -c kernel/tasks.c -o "$base.o"
+        fi
         link_kernel "$base" "$out/tasks-start.o" "$out/switch.o" "$base.o" \
             "$out/scheduler-$opt.o" "$out/frames-$opt.o" "$out/map-$opt.o" \
-            "${memory_objects[@]}" "$out/timer-$opt.o"
+            "${memory_objects[@]}" "$out/timer-$opt.o" "${driver_objects[@]}"
         if [[ -z "$native_kit" ]]; then
             for unit in "$base.elf64" "$base.elf"; do
                 nm -u "$unit" > "$unit.undefined"
@@ -88,9 +106,28 @@ smp_image() {
     kernel_payload "$opt" kernel/job.nirmal "$out/job-$opt.o" --export ਨਤੀਜਾ=job
     nm -u "$out/job-$opt.o" > "$out/job-$opt.undefined"
     test ! -s "$out/job-$opt.undefined"
-    for unit in ap smp; do
-        cc "${flags[@]}" "-$opt" -c "kernel/$unit.c" -o "$out/$unit-$opt.o"
-    done
+    local -a driver_objects=()
+    if [[ -n "$native_kit" ]]; then
+        # ap.c/smp.c behind driver_system/mmio twins;
+        # ap-symbols shim owns ap_online + stub getters.
+        build_driver ap "$opt" \
+            "kernel/ap_boot.nirmal kernel/driver_system.nirmal kernel/mmio.nirmal kernel/physmem.nirmal kernel/cpu_surface.nirmal kernel/driver_boot.nirmal" \
+            "$cpu_bindings ਕਰਨਲਏਪੀਸ਼ੁਰੂ::ap_stub_start=ap_stub_start ਕਰਨਲਏਪੀਸ਼ੁਰੂ::ap_stub_end_address=ap_stub_end_address ਕਰਨਲਏਪੀਸ਼ੁਰੂ::ap_online_address=ap_online_address ਕਰਨਲਏਪੀਸ਼ੁਰੂ::ipi_entry_address=ipi_entry_address" \
+            "pub18339933m6865450=lapic_cpu pub11795269m6865450=lapic_stop pub11429171m6865450=lapic_init pub18337813m6865450=lapic_arm pub18337316m6865450=lapic_ack pub5655322m6865450=launch_ap pub991659m6865450=ipi_install pub14103447m6865450=ap_enable_ipi pub9281120m6865450=ipi_handle pub19698508m6865450=ipi_acks pub14456618m6865450=tlb_shootdown pub881249m6865450=percpu_init pub17026818m6865450=percpu_ipi" \
+            ""
+        build_driver smp "$opt" \
+            "kernel/smp_boot.nirmal kernel/driver_system.nirmal kernel/cpu_surface.nirmal kernel/physmem.nirmal kernel/driver_boot.nirmal" \
+            "$cpu_bindings ਕਰਨਲਐਸਐਮਪੀਸ਼ੁਰੂ::launch_ap=launch_ap ਕਰਨਲਐਸਐਮਪੀਸ਼ੁਰੂ::ipi_install=ipi_install ਕਰਨਲਐਸਐਮਪੀਸ਼ੁਰੂ::tlb_shootdown=tlb_shootdown ਕਰਨਲਐਸਐਮਪੀਸ਼ੁਰੂ::ipi_acks=ipi_acks ਕਰਨਲਐਸਐਮਪੀਸ਼ੁਰੂ::ap_enable_ipi=ap_enable_ipi ਕਰਨਲਐਸਐਮਪੀਸ਼ੁਰੂ::percpu_init=percpu_init ਕਰਨਲਐਸਐਮਪੀਸ਼ੁਰੂ::percpu_ipi=percpu_ipi ਕਰਨਲਐਸਐਮਪੀਸ਼ੁਰੂ::job_run=nirmal_export_job" \
+            "pub26603889m3521527=ap_worker pub31674194m3521527=smp_probe" \
+            ""
+        "$native_kit/nirmal-native" --write-ap-symbols \
+            > "$out/ap-symbols-$opt.o"
+        driver_objects=("$out/cpu-surface-$opt.o" "$out/ap-symbols-$opt.o")
+    else
+        for unit in ap smp; do
+            cc "${flags[@]}" "-$opt" -c "kernel/$unit.c" -o "$out/$unit-$opt.o"
+        done
+    fi
     as --64 --defsym K2_MEMORY=1 --defsym K3_SMP=1 kernel/start.s -o "$base-start.o"
     if [[ -n "$native_kit" ]]; then
         "$native_kit/nirmal-native" --write-ap-trampoline > "$base-trampoline.o"
@@ -99,7 +136,8 @@ smp_image() {
     fi
     link_kernel "$base" "$base-start.o" "$base-trampoline.o" "$base.o" \
         "$out/ap-$opt.o" "$out/job-$opt.o" "$out/frames-$opt.o" \
-        "$out/map-$opt.o" "${memory_objects[@]}" "$out/timer-$opt.o"
+        "$out/map-$opt.o" "${memory_objects[@]}" "$out/timer-$opt.o" \
+        "${driver_objects[@]}"
     if [[ -z "$native_kit" ]]; then
         for unit in "$base.elf64" "$base.elf"; do
             nm -u "$unit" > "$unit.undefined"

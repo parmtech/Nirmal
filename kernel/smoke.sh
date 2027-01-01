@@ -72,6 +72,60 @@ link_kernel() {
     boot_elf "$base"
 }
 
+# Shared CPU-surface extern bindings for the Nirmal
+# driver objects (guest/process/files/volume/console/
+# tasks/ap/smp/migrate behind their twins, physmem for
+# memory, --write-cpu-surface shim for CPU instructions).
+cpu_bindings=""
+for _cpu_name in cpu_in8 cpu_out8 cpu_in16 cpu_out16 cpu_flags \
+    cpu_cli cpu_sti_hlt_cli cpu_int48 cpu_sidt_base \
+    cpu_sidt_limit cpu_lidt cpu_cr2 cpu_cr3 cpu_set_cr3 \
+    cpu_cpuid_a cpu_cpuid_b cpu_cpuid_c cpu_cpuid_d \
+    cpu_rdmsr cpu_wrmsr cpu_fxsave cpu_invlpg cpu_pause \
+    cpu_rdtsc cpu_gs_inc16 cpu_gs_read0 cpu_exit \
+    cpu_hlt_loop cpu_storage cpu_window_pt cpu_gate65 \
+    cpu_lidt_window_sti; do
+    cpu_bindings="$cpu_bindings ਕਰਨਲਸੀਪੀਯੂ::$_cpu_name=$_cpu_name"
+done
+
+# build_driver NAME OPT FILES BINDINGS RENAMES UNDEF_RENAMES
+# Emitter + native object for one driver module set,
+# fail-closed pub symbol check, objcopy keeps only the
+# renamed C ABI symbols global (the rest localize, so
+# twin/cpu-surface copies link together per image).
+build_driver() {
+    local name=$1 opt=$2 files=$3 bindings=$4 renames=$5
+    local undef_renames=$6 status=0 pair
+    local -a binding_args=() objcopy_args=()
+    for pair in $bindings; do
+        binding_args+=(--extern-symbol "$pair")
+    done
+    for pair in $renames; do
+        objcopy_args+=(--keep-global-symbol="${pair#*=}"
+                       --redefine-sym "$pair")
+    done
+    for pair in $undef_renames; do
+        objcopy_args+=(--redefine-sym "$pair")
+    done
+    # shellcheck disable=SC2086
+    "$native_kit/nirmal-emitter" $files \
+        --driver-strict --single-core --driver-library \
+        "${binding_args[@]}" > "$out/$name-$opt.ll" || status=$?
+    echo "$name emitter status $status" | tee -a "$out/status.log"
+    [[ "$status" == 42 ]]
+    "$native_kit/nirmal-native" "$out/$name-$opt.ll" \
+        --emit-object --driver-library > "$out/$name-nirmal-$opt.o"
+    nm -g --defined-only "$out/$name-nirmal-$opt.o" \
+        > "$out/$name-$opt.symbols"
+    for pair in $renames; do
+        grep -Eq " T ${pair%%=*}[[:space:]]*$" \
+            "$out/$name-$opt.symbols"
+    done
+    objcopy "${objcopy_args[@]}" \
+        "$out/$name-nirmal-$opt.o" "$out/$name-$opt.o"
+    echo "$name driver object built" | tee -a "$out/status.log"
+}
+
 build_image() {
     local name=$1 opt=$2
     local base="$out/$name-$opt"

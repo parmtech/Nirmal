@@ -94,13 +94,38 @@ ASM
     else
         cc "${flags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/rings.c -o "$out/rings-$opt.o"
     fi
-    cc "${flags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/guest.c -o "$out/guest-$opt.o"
+    local -a driver_objects=()
+    if [[ -n "$native_kit" ]]; then
+        # guest.c/process.c behind the driver_guest twin:
+        # physmem page tables, CPU surface CR3/MSR/ports,
+        # embed-user shim for the user ELF bounds.
+        build_driver guest "$opt" \
+            "kernel/guest_boot.nirmal kernel/driver_guest.nirmal kernel/physmem.nirmal kernel/cpu_surface.nirmal kernel/driver_boot.nirmal" \
+            "$cpu_bindings ਕਰਨਲਮਹਿਮਾਨਸ਼ੁਰੂ::rings_init=rings_init ਕਰਨਲਮਹਿਮਾਨਸ਼ੁਰੂ::user_init=user_init ਕਰਨਲਮਹਿਮਾਨਸ਼ੁਰੂ::user_enter=user_enter ਕਰਨਲਮਹਿਮਾਨਸ਼ੁਰੂ::load_user=load_user ਕਰਨਲਮਹਿਮਾਨਸ਼ੁਰੂ::user_range=user_range ਕਰਨਲਮਹਿਮਾਨਸ਼ੁਰੂ::frames_take=frames_take ਕਰਨਲਮਹਿਮਾਨਸ਼ੁਰੂ::frames_release=nirmal_export_release" \
+            "pub17075357m28539190=guest_failure pub29394323m28539190=guest_prepare pub11831578m28539190=guest_destroy pub13531172m28539190=guest_start pub31786064m28539190=guest_activate pub4690787m28539190=guest_leave pub2443795m28539190=guest_trap pub13579845m28539190=guest_buffer pub9910115m28539190=guest_print" \
+            "frames_take=nirmal_entry"
+        "$native_kit/nirmal-native" --write-embed-user \
+            > "$out/embed-user-$opt.o"
+        driver_objects=("$out/cpu-surface-$opt.o" "$out/embed-user-$opt.o")
+    else
+        cc "${flags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/guest.c -o "$out/guest-$opt.o"
+    fi
     for first in 1 2; do
         base="$out/process$first-$opt"
-        cc "${flags[@]}" "${kernel_c_flags[@]}" "-DFIRST_PID=$first" "-$opt" -c kernel/process.c -o "$base.o"
+        if [[ -n "$native_kit" ]]; then
+            local probe_pub=pub28518319m16119310
+            if [[ $first == 2 ]]; then probe_pub=pub28518320m16119310; fi
+            build_driver "process$first" "$opt" \
+                "kernel/process_boot.nirmal kernel/driver_guest.nirmal kernel/physmem.nirmal kernel/cpu_surface.nirmal kernel/driver_boot.nirmal" \
+                "$cpu_bindings ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::guest_start=guest_start ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::guest_prepare=guest_prepare ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::guest_destroy=guest_destroy ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::guest_activate=guest_activate ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::guest_leave=guest_leave ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::guest_trap=guest_trap ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::guest_print=guest_print ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::guest_failure=guest_failure ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::embed_user_start=embed_user_start ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::embed_user_end=embed_user_end ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::frames_count=nirmal_export_count" \
+                "$probe_pub=process_probe" \
+                ""
+        else
+            cc "${flags[@]}" "${kernel_c_flags[@]}" "-DFIRST_PID=$first" "-$opt" -c kernel/process.c -o "$base.o"
+        fi
         link_kernel "$base" "$user-start.o" "${user_image[@]}" "$out/rings-asm.o" \
             "${rings_objects[@]}" "$out/guest-$opt.o" "$base.o" "${loader_objects[@]}" "$out/frames-$opt.o" \
-            "$out/map-$opt.o" "${memory_objects[@]}" "$out/timer-$opt.o"
+            "$out/map-$opt.o" "${memory_objects[@]}" "$out/timer-$opt.o" "${driver_objects[@]}"
         if [[ -z "$native_kit" ]]; then
             for unit in "$base.elf64" "$base.elf"; do
                 nm -u "$unit" > "$unit.undefined"

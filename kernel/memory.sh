@@ -78,6 +78,8 @@ memory_images() {
             "$out/memory-nirmal-$opt.o" "$out/memory-$opt.o"
         "$native_kit/nirmal-native" --write-memory-surface \
             > "$out/memory-surface-$opt.o"
+        "$native_kit/nirmal-native" --write-cpu-surface \
+            > "$out/cpu-surface-$opt.o"
         echo "memory driver object built" | tee -a "$out/status.log"
         memory_objects+=("$out/memory-surface-$opt.o")
     else

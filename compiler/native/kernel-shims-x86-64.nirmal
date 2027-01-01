@@ -672,3 +672,330 @@
     ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
     ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
 }
+
+// Generic CPU/port/storage surface for the Nirmal kernel
+// drivers (ap/console/files/guest/migrate/process/smp/
+// tasks/volume behind their twins): port I/O, flags,
+// int 48, IDT load/store, CR2/CR3, CPUID, MSR, fxsave,
+// invlpg, pause, rdtsc, GS percpu words, QEMU exit, and
+// four 64 KiB storage slots (process structs, task/SMP
+// state, volume/ACPI buffers, percpu) at cpu_storage(n).
+// This shim is the exact CPU boundary; every decision
+// and state machine above it is Nirmal.
+ਕੰਮ write_cpu_surface() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ exports = "cpu_in8cpu_out8cpu_in16cpu_out16cpu_flagscpu_clicpu_sti_hlt_clicpu_int48cpu_sidt_basecpu_sidt_limitcpu_lidtcpu_cr2cpu_cr3cpu_set_cr3cpu_cpuid_acpu_cpuid_bcpu_cpuid_ccpu_cpuid_dcpu_rdmsrcpu_wrmsrcpu_fxsavecpu_invlpgcpu_pausecpu_rdtsccpu_gs_inc16cpu_gs_read0cpu_exitcpu_hlt_loopcpu_storagecpu_window_ptcpu_gate65cpu_lidt_window_sti";
+    ਰੱਖ names = "cpu_in8cpu_out8cpu_in16cpu_out16cpu_flagscpu_clicpu_sti_hlt_clicpu_int48cpu_sidt_basecpu_sidt_limitcpu_lidtcpu_cr2cpu_cr3cpu_set_cr3cpu_cpuid_acpu_cpuid_bcpu_cpuid_ccpu_cpuid_dcpu_rdmsrcpu_wrmsrcpu_fxsavecpu_invlpgcpu_pausecpu_rdtsccpu_gs_inc16cpu_gs_read0cpu_exitcpu_hlt_loopcpu_storagecpu_window_ptcpu_gate65cpu_lidt_window_stiwindow_ptgate65window_idtr";
+    storage_size[0] = 262144;
+    emit(54243372292700809, 7);
+    emit(195, 1);
+    ਜੇ !runtime_export(names, "cpu_in8", 0) { ਵਾਪਸ 2; }
+    ਬਦਲ start = code_length[0];
+    emit(215431005207177, 6);
+    ਜੇ !runtime_export(names, "cpu_out8", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(51526726633061001, 7);
+    emit(50112, 2);
+    ਜੇ !runtime_export(names, "cpu_in16", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(55150845859854985, 7);
+    ਜੇ !runtime_export(names, "cpu_out16", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(12802204, 3);
+    ਜੇ !runtime_export(names, "cpu_flags", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(50170, 2);
+    ਜੇ !runtime_export(names, "cpu_cli", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(3288003835, 4);
+    ਜੇ !runtime_export(names, "cpu_sti_hlt_cli", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(838337427593, 5);
+    ਜੇ !runtime_export(names, "cpu_int48", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(3378863940600648, 7);
+    emit(20268553115224100, 7);
+    emit(3272656003, 4);
+    ਜੇ !runtime_export(names, "cpu_sidt_base", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(3378863940600648, 7);
+    emit(20305800992868388, 7);
+    emit(3272656003, 4);
+    ਜੇ !runtime_export(names, "cpu_sidt_limit", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(35053839726707528, 7);
+    emit(4261932712722980, 7);
+    emit(4719667757456385, 7);
+    emit(195, 1);
+    ਜੇ !runtime_export(names, "cpu_lidt", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(3285196815, 4);
+    ਜੇ !runtime_export(names, "cpu_cr2", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(3285721103, 4);
+    ਜੇ !runtime_export(names, "cpu_cr3", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(3286180367, 4);
+    ਜੇ !runtime_export(names, "cpu_set_cr3", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(45616476303427923, 7);
+    emit(50011, 2);
+    ਜੇ !runtime_export(names, "cpu_cpuid_a", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(45616476303427923, 7);
+    emit(3277576329, 4);
+    ਜੇ !runtime_export(names, "cpu_cpuid_b", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(45616476303427923, 7);
+    emit(3277572233, 4);
+    ਜੇ !runtime_export(names, "cpu_cpuid_c", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(45616476303427923, 7);
+    emit(3277574281, 4);
+    ਜੇ !runtime_export(names, "cpu_cpuid_d", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(63825860558322057, 7);
+    emit(55116358752438560, 7);
+    ਜੇ !runtime_export(names, "cpu_rdmsr", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(68267890730203529, 7);
+    emit(54940461993476424, 7);
+    ਜੇ !runtime_export(names, "cpu_wrmsr", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(837647470408, 5);
+    ਜੇ !runtime_export(names, "cpu_fxsave", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(3275686159, 4);
+    ਜੇ !runtime_export(names, "cpu_invlpg", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(12816627, 3);
+    ਜੇ !runtime_export(names, "cpu_pause", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(38598230086791439, 7);
+    emit(841008892096, 5);
+    ਜੇ !runtime_export(names, "cpu_rdtsc", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(17751183673445, 7);
+    emit(12779520, 3);
+    ਜੇ !runtime_export(names, "cpu_gs_inc16", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(158990026853, 7);
+    emit(12779520, 3);
+    ਜੇ !runtime_export(names, "cpu_gs_read0", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(66415978214848649, 7);
+    emit(253, 1);
+    ਜੇ !runtime_export(names, "cpu_exit", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(4260099322, 4);
+    ਜੇ !runtime_export(names, "cpu_hlt_loop", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+storage]
+    ਜੇ !emit_storage_displacement(0, ਝੂਠ) { ਵਾਪਸ 2; }
+    emit(20284785889443721, 7);
+    emit(12843009, 3);
+    ਜੇ !runtime_export(names, "cpu_storage", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 2, 2, -4);
+    emit(0, 4);
+    emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "cpu_window_pt", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 3, 2, -4);
+    emit(0, 4);
+    emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "cpu_gate65", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(1900815, 3); // lidt [rip+window_idtr]
+    record_section_relocation(ਝੂਠ, code_length[0], 4, 2, -4);
+    emit(0, 4);
+    emit(50171, 2); // sti; ret
+    ਜੇ !runtime_export(names, "cpu_lidt_window_sti", start) { ਵਾਪਸ 2; }
+    import_count[0] = 3;
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("window_pt");
+    import_length[1] = ਲੰਬਾਈ("gate65");
+    import_length[2] = ਲੰਬਾਈ("window_idtr");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ;
+        i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 4096);
+}
+
+// Embedded user ELF address boundary (process image).
+ਕੰਮ write_embed_user() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ exports = "embed_user_startembed_user_end";
+    ਰੱਖ names = "embed_user_startembed_user_enduser_elfuser_elf_end";
+    storage_size[0] = 8;
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 2, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "embed_user_start", 0) { ਵਾਪਸ 2; }
+    ਬਦਲ start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 3, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "embed_user_end", start) { ਵਾਪਸ 2; }
+    import_count[0] = 2;
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("user_elf");
+    import_length[1] = ਲੰਬਾਈ("user_elf_end");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ; i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
+}
+
+// Embedded shell/calc/greet ELF addresses (console image).
+ਕੰਮ write_embed_apps() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ exports = "embed_shell_startembed_shell_endembed_calc_startembed_calc_endembed_greet_startembed_greet_end";
+    ਰੱਖ names = "embed_shell_startembed_shell_endembed_calc_startembed_calc_endembed_greet_startembed_greet_endshell_elfshell_endcalc_elfcalc_endgreet_elfgreet_end";
+    storage_size[0] = 8;
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 2, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "embed_shell_start", 0) { ਵਾਪਸ 2; }
+    ਬਦਲ start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 3, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "embed_shell_end", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 4, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "embed_calc_start", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 5, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "embed_calc_end", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 6, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "embed_greet_start", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 7, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "embed_greet_end", start) { ਵਾਪਸ 2; }
+    import_count[0] = 6;
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("shell_elf");
+    import_length[1] = ਲੰਬਾਈ("shell_end");
+    import_length[2] = ਲੰਬਾਈ("calc_elf");
+    import_length[3] = ਲੰਬਾਈ("calc_end");
+    import_length[4] = ਲੰਬਾਈ("greet_elf");
+    import_length[5] = ਲੰਬਾਈ("greet_end");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ; i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
+}
+
+// Task worker + switch entry addresses (tasks/migrate).
+ਕੰਮ write_task_surface() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ exports = "cpu_worker_addresscpu_k3_irq_addresscpu_k3_request_addresscpu_k3_spurious_addresscpu_k3_loop_start_addresscpu_k3_loop_end_address";
+    ਰੱਖ names = "cpu_worker_addresscpu_k3_irq_addresscpu_k3_request_addresscpu_k3_spurious_addresscpu_k3_loop_start_addresscpu_k3_loop_end_addresscpu_workerk3_irqk3_requestk3_spuriousk3_loop_startk3_loop_end";
+    storage_size[0] = 8;
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 2, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "cpu_worker_address", 0) { ਵਾਪਸ 2; }
+    ਬਦਲ start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 3, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "cpu_k3_irq_address", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 4, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "cpu_k3_request_address", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 5, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "cpu_k3_spurious_address", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 6, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "cpu_k3_loop_start_address", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 7, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "cpu_k3_loop_end_address", start) { ਵਾਪਸ 2; }
+    import_count[0] = 6;
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("cpu_worker");
+    import_length[1] = ਲੰਬਾਈ("k3_irq");
+    import_length[2] = ਲੰਬਾਈ("k3_request");
+    import_length[3] = ਲੰਬਾਈ("k3_spurious");
+    import_length[4] = ਲੰਬਾਈ("k3_loop_start");
+    import_length[5] = ਲੰਬਾਈ("k3_loop_end");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ; i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
+}
+
+// AP trampoline stub addresses (smp/migrate).
+// AP symbol getters plus the ap_online BSS cell the
+// trampoline publishes with xchg; ap_boot polls it
+// through ap_online_address.
+ਕੰਮ write_ap_symbols() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ exports = "ap_stub_startap_stub_end_addressipi_entry_addressap_online_addressap_online";
+    ਰੱਖ names = "ap_stub_startap_stub_end_addressipi_entry_addressap_online_addressap_onlineap_stubap_stub_endipi_entry";
+    storage_size[0] = 32; // ap_online cell (export size spans text length)
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 2, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "ap_stub_start", 0) { ਵਾਪਸ 2; }
+    ਬਦਲ start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 3, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "ap_stub_end_address", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+import]
+    record_section_relocation(ਝੂਠ, code_length[0], 4, 2, -4);
+    emit(0, 4); emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "ipi_entry_address", start) { ਵਾਪਸ 2; }
+    start = code_length[0];
+    emit(363848, 3); // lea rax,[rip+ap_online]
+    ਜੇ !emit_storage_displacement(0, ਝੂਠ) { ਵਾਪਸ 2; }
+    emit(195, 1); // ret
+    ਜੇ !runtime_export(names, "ap_online_address", start) { ਵਾਪਸ 2; }
+    ਜੇ !runtime_export(names, "ap_online", 0) { ਵਾਪਸ 2; }
+    storage_export[0] = export_count[0];
+    export_offset[storage_export[0] - 1] = 0;
+    import_count[0] = 3;
+    import_at[0] = ਲੰਬਾਈ(exports);
+    import_length[0] = ਲੰਬਾਈ("ap_stub");
+    import_length[1] = ਲੰਬਾਈ("ap_stub_end");
+    import_length[2] = ਲੰਬਾਈ("ipi_entry");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < import_count[0] {
+        ਜੇ i > 0 { import_at[i] = import_at[i - 1] + import_length[i - 1]; }
+        import_used[i] = ਸੱਚ; i = i + 1;
+    }
+    ਜੇ bad_output[0] || !number_imports(names) { ਵਾਪਸ 2; }
+    ਵਾਪਸ write_object(names, "_start", ਝੂਠ, 16, 8);
+}

@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: Apache-2.0
+// Pure layout/encoding decisions shared by the Nirmal
+// kernel drivers behind their twins (ap/console/files/
+// guest/migrate/process/smp/tasks/volume): process and
+// context frame offsets (guest.h/context.h/rings.h),
+// IDT gate words, decimal digits, storage slot layout
+// for the cpu-surface shim, and stack guard slots.
+// No externs here: hosted goldens import this module,
+// the boot modules import it plus the CPU surface.
+// Fail closed on bad selectors. Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕਰਨਲਸ਼ੁਰੂ;
+
+// struct process (guest.h): root/pdpt/directory/pages
+// 4 KiB tables, regs frame, counters, frames[5].
+ਜਨਤਕ ਕੰਮ ਪ੍ਰਕਿਰਿਆਆਕਾਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 20480; }
+ਜਨਤਕ ਕੰਮ ਪ੍ਰਕਿਰਿਆਖੇਤਰ(field: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ field == 0 { ਵਾਪਸ 0; }        // root
+    ਜੇ field == 1 { ਵਾਪਸ 4096; }     // pdpt
+    ਜੇ field == 2 { ਵਾਪਸ 8192; }     // directory
+    ਜੇ field == 3 { ਵਾਪਸ 12288; }    // pages
+    ਜੇ field == 4 { ਵਾਪਸ 16384; }    // regs
+    ਜੇ field == 5 { ਵਾਪਸ 17072; }    // pid
+    ਜੇ field == 6 { ਵਾਪਸ 17076; }    // faults
+    ਜੇ field == 7 { ਵਾਪਸ 17080; }    // rejected
+    ਜੇ field == 8 { ਵਾਪਸ 17084; }    // unknown
+    ਜੇ field == 9 { ਵਾਪਸ 17088; }    // yields
+    ਜੇ field == 10 { ਵਾਪਸ 17092; }   // writes
+    ਜੇ field == 11 { ਵਾਪਸ 17096; }   // exited
+    ਜੇ field == 12 { ਵਾਪਸ 17100; }   // frames[5]
+    ਵਾਪਸ -1;
+}
+// struct user_frame (rings.h) word offsets: fx 0..512,
+// r15..rax 512..632, vector/error/rip/cs/flags/rsp/ss.
+ਜਨਤਕ ਕੰਮ ਫਰੇਮਖੇਤਰ(field: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ field == 0 { ਵਾਪਸ 584; }      // rdi
+    ਜੇ field == 1 { ਵਾਪਸ 592; }      // rsi
+    ਜੇ field == 2 { ਵਾਪਸ 600; }      // rdx
+    ਜੇ field == 3 { ਵਾਪਸ 608; }      // rcx
+    ਜੇ field == 4 { ਵਾਪਸ 616; }      // rbx
+    ਜੇ field == 5 { ਵਾਪਸ 624; }      // rax
+    ਜੇ field == 6 { ਵਾਪਸ 632; }      // vector
+    ਜੇ field == 7 { ਵਾਪਸ 640; }      // error
+    ਜੇ field == 8 { ਵਾਪਸ 648; }      // rip
+    ਜੇ field == 9 { ਵਾਪਸ 656; }      // cs
+    ਜੇ field == 10 { ਵਾਪਸ 664; }     // flags
+    ਜੇ field == 11 { ਵਾਪਸ 672; }     // rsp
+    ਜੇ field == 12 { ਵਾਪਸ 680; }     // ss
+    ਜੇ field == 13 { ਵਾਪਸ 544; }     // r11
+    ਜੇ field == 14 { ਵਾਪਸ 552; }     // r10
+    ਵਾਪਸ -1;
+}
+// struct context (context.h): fx, r15..rax, then
+// rip/cs/flags/rsp/ss at 632..672, size 672.
+ਜਨਤਕ ਕੰਮ ਸੰਦਰਭਖੇਤਰ(field: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ field == 0 { ਵਾਪਸ 632; }      // rip
+    ਜੇ field == 1 { ਵਾਪਸ 640; }      // cs
+    ਜੇ field == 2 { ਵਾਪਸ 648; }      // flags
+    ਜੇ field == 3 { ਵਾਪਸ 656; }      // rsp
+    ਜੇ field == 4 { ਵਾਪਸ 664; }      // ss
+    ਜੇ field == 5 { ਵਾਪਸ 624; }      // rax
+    ਜੇ field == 6 { ਵਾਪਸ 584; }      // rdi
+    ਜੇ field == 7 { ਵਾਪਸ 592; }      // rsi
+    ਜੇ field == 8 { ਵਾਪਸ 544; }      // r11
+    ਜੇ field == 9 { ਵਾਪਸ 552; }      // r10
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਸੰਦਰਭਆਕਾਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 672; }
+// IDT interrupt gate (context.h install): low word
+// entry[0:16] | cs 8 << 16 | attr 0x8e00 << 32 |
+// entry[16:32] << 48; high word entry >> 32.
+ਜਨਤਕ ਕੰਮ ਗੇਟਹੇਠ(entry: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ (entry & 65535) | 524288 | 156130651144192 |
+        ((entry & 4294901760) << 32);
+}
+ਜਨਤਕ ਕੰਮ ਗੇਟਉੱਤੇ(entry: ਕੁਦਰਤੀ੬੪) -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ entry >> 32;
+}
+// Decimal digit byte at place (0 = ones), -1 misuse;
+// digit count of a u64 (0 has one digit).
+ਜਨਤਕ ਕੰਮ ਅੰਕਬਾਈਟ(n: ਕੁਦਰਤੀ੬੪, place: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ place < 0 || place > 19 { ਵਾਪਸ -1; }
+    ਬਦਲ v = n;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < place { v = v / 10; i = i + 1; }
+    ਰੱਖ d: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(v % 10);
+    ਵਾਪਸ 48 + d;
+}
+ਜਨਤਕ ਕੰਮ ਅੰਕਗਿਣਤੀ(n: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ v = n;
+    ਬਦਲ count = 1;
+    ਜਦਤੱਕ v >= 10 { v = v / 10; count = count + 1; }
+    ਵਾਪਸ count;
+}
+// cpu-surface storage: four 64 KiB slots. 0 process
+// structs, 1 task/SMP/migrate state + IDT, 2 volume +
+// ACPI buffers, 3 percpu. Offset inside a slot, or -1.
+ਜਨਤਕ ਕੰਮ ਭੰਡਾਰਖਾਨਾ(kind: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ kind >= 0 && kind <= 3 { ਵਾਪਸ kind; }
+    ਵਾਪਸ -1;
+}
+ਜਨਤਕ ਕੰਮ ਭੰਡਾਰਆਕਾਰ() -> ਪੂਰਨ੩੨ { ਵਾਪਸ 65536; }
+// context.h guard(id): FIRST_GUARD 16, PAGES 4.
+ਜਨਤਕ ਕੰਮ ਰਾਖਵਾਂਖਾਨਾ(id: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ id < 1 || id > 6 { ਵਾਪਸ -1; }
+    ਵਾਪਸ 16 + (id - 1) * 5;
+}
+// Window page address for a slot (0x400000 base).
+ਜਨਤਕ ਕੰਮ ਖਿੜਕੀਪਤਾ(slot: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ slot < 0 || slot >= 512 { ਵਾਪਸ 0; }
+    ਰੱਖ s: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(slot);
+    ਵਾਪਸ 4194304 + s * 4096;
+}

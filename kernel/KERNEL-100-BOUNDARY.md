@@ -479,3 +479,66 @@ gen2=gen3, library 63/63, differential 0),
 aggregate 101/101, native smoke images all link;
 QEMU proof is pure-kit CI on the exact PR head
 (`kernel/smoke.sh --native-boot`, 30 boots).
+
+## Slice B continued: nine drivers behind twins
+
+Gate extra tests 38 -> 39 (driver_boot), aggregate
+101 -> 102. Kernel code 144 -> 156 files,
+731,590 -> 902,869 B; Nirmal 69 -> 81 files,
+397,692 -> 552,728 B = 61.22% (was 54.36%).
+Foreign kernel files still 75 (31 C, 17 headers,
+12 asm, 8 shell, 4 Python, 3 linker), deleted 0.
+
+- All nine named C drivers converted in the native
+  path behind their twins using physmem:
+  ap/console/files/guest/migrate/process/smp/tasks/
+  volume (`kernel/*_boot.nirmal`), sharing
+  `kernel/cpu_surface.nirmal` (ports/flags/IDT/CR/
+  CPUID/MSR/fxsave/invlpg/pause/rdtsc/GS/exit, four
+  64 KiB storage slots, serial, window PTE, gate
+  install, task stacks) and pure layout module
+  `kernel/driver_boot.nirmal` (hosted golden).
+  Exact CPU boundary is five new shim objects:
+  `--write-cpu-surface` (mode 22, 32 exports),
+  `--write-embed-user` (23), `--write-embed-apps`
+  (24), `--write-task-surface` (25),
+  `--write-ap-symbols` (26, owns the `ap_online`
+  BSS cell). Native shell paths link Nirmal driver
+  objects (pub symbols renamed to the C ABI, rest
+  localized) instead of compiling the C drivers;
+  variant wrappers replace compile-time variants.
+  files_test/shell_test host oracles link the native
+  files object; volume_test stays the C oracle.
+- Twin corrections proven by the oracles:
+  driver_guest fault errors 5/7/4 (was shifted),
+  files_store unsigned ordinal/length rejection,
+  acpi twin buffer 1024 -> 4096. Wrapping sign
+  extension is `~neg + 1` (checked u64 subtraction
+  traps); native atomics are 32-bit, so the IPI
+  shootdown cell carries the page number.
+- Local exact-tree proof: pure-kit CI PASS
+  (bootstrap byte-identical, library 63/63,
+  differential 0), gate validator PASS (extra 39),
+  aggregate 102/102, native smoke 30/30 QEMU boots
+  (scheduler rr/weighted, SMP IPI, migration x4,
+  process first=1/2, console RAM + disk
+  save/reload/recover/verify/tree/refuse, enforce
+  6/6). Exact-head CI recorded on the PR.
+
+Delete gates (parity + caller-clean + QEMU): deleted
+0, honestly. The nine C drivers (+ rings/memory)
+have native parity and QEMU proof but the
+non-native smoke path still compiles them, so they
+are not caller-clean. start/window/timer and
+qemu_enforce remain the native GNU `as` remainder
+(a kernel-start shim needs multiboot-section and
+weak-symbol support in the shim writer/linker);
+qemu_wire/qemu_pt_syscall and guest asm remain
+standalone boundaries. Shell 8 still drives the
+harness, Python 4 still drives QEMU serial/image
+checks/fixture writing (volume_image twin makes the
+bytes; hosted binary write owed), linker 3 still
+serves the non-native path and guest ELF links.
+Next: retire the non-native path (owner decision),
+kernel-start shim, harness route, then delete per
+file only on parity + caller-clean + QEMU proof.

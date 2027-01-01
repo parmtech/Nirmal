@@ -1,0 +1,358 @@
+// SPDX-License-Identifier: Apache-2.0
+// volume.c replacement for the native boot image: IDE
+// PIO transfer, IDENTIFY eligibility, two-bank mount/
+// commit behind the driver_volume twin, sector buffers
+// in cpu-surface storage slot 2, files snapshot through
+// files_boot. Host volume_test.c keeps the C oracle
+// with scripted I/O. C stays non-native; deleted 0.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਕਰਨਲਡਿਸਕਸ਼ੁਰੂ;
+ਵਰਤ ਕਰਨਲਡਿਸਕ;
+ਵਰਤ ਭੌਤਿਕਯਾਦ;
+ਵਰਤ ਕਰਨਲਸੀਪੀਯੂ;
+
+ਬਾਹਰੀ ਕੰਮ files_save(dst: ਕੁਦਰਤੀ੬੪);
+ਬਾਹਰੀ ਕੰਮ files_load(src: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ volume_error: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ volume_command: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ volume_sector: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ volume_status: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ mounted_generation: [ਕੁਦਰਤੀ੬੪; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ mounted_digest: [ਕੁਦਰਤੀ੬੪; 2];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ active_bank: [ਪੂਰਨ੩੨; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ enabled: [ਪੂਰਨ੩੨; 1];
+
+ਜਨਤਕ ਕੰਮ volume_error_value() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ volume_error[0];
+}
+ਜਨਤਕ ਕੰਮ volume_command_value() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ volume_command[0];
+}
+ਜਨਤਕ ਕੰਮ volume_sector_value() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ volume_sector[0];
+}
+ਜਨਤਕ ਕੰਮ volume_status_value() -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ volume_status[0];
+}
+// Storage slot 2 layout: ACPI buffer 0..4096 (console),
+// bank data 4096..12288, sector scratch 12288..13824.
+ਕੰਮ ਡਾਟਾਅਧਾਰ(bank: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ b: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(bank);
+    ਵਾਪਸ ਕਰਨਲਸੀਪੀਯੂ::ਭੰਡਾਰ(2) + 4096 + b * 4096;
+}
+ਕੰਮ ਖੁਰਚਣ() -> ਕੁਦਰਤੀ੬੪ {
+    ਵਾਪਸ ਕਰਨਲਸੀਪੀਯੂ::ਭੰਡਾਰ(2) + 12288;
+}
+ਕੰਮ ਅਸਫਲ(line: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    volume_error[0] = line;
+    ਵਾਪਸ 0;
+}
+// volume_poll.h wait_status with get8 = cpu port read.
+ਕੰਮ ਹਾਲਤਉਡੀਕ(data: ਪੂਰਨ੩੨, limit: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4 {
+        ਕਰਨਲਸੀਪੀਯੂ::ਪੋਰਟਪੜ੍ਹੋ(1014);
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < limit {
+        ਰੱਖ status = ਕਰਨਲਸੀਪੀਯੂ::ਪੋਰਟਪੜ੍ਹੋ(503);
+        volume_status[0] = status;
+        ਜੇ status == 0 || status == 255 {
+            ਵਾਪਸ ਅਸਫਲ(301);
+        }
+        ਜੇ (status & 128) == 0 {
+            ਜੇ (status & 33) != 0 { ਵਾਪਸ ਅਸਫਲ(302); }
+            ਜੇ (status & (64 | data)) == (64 | data) {
+                ਵਾਪਸ 1;
+            }
+        }
+        ਜੇ (i & 15) == 15 { ਕਰਨਲਸੀਪੀਯੂ::ਠਹਿਰੋ(); }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਅਸਫਲ(303);
+}
+// volume.c transfer(): one sector, interrupts masked.
+ਕੰਮ ਤਬਾਦਲਾ(command: ਪੂਰਨ੩੨, lba: ਪੂਰਨ੩੨,
+            bytes: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
+    volume_command[0] = command;
+    volume_sector[0] = lba;
+    ਬਦਲ iflag = 0;
+    ਜੇ (ਕਰਨਲਸੀਪੀਯੂ::ਝੰਡੇ() & 512) != 0 { iflag = 1; }
+    ਜੇ !ਕਰਨਲਡਿਸਕ::ਤਬਾਦਲਾਠੀਕ(command, lba, iflag != 0) {
+        ਵਾਪਸ ਅਸਫਲ(311);
+    }
+    ਕਰਨਲਸੀਪੀਯੂ::ਪੋਰਟਲਿਖੋ(1014, 2);
+    ਕਰਨਲਸੀਪੀਯੂ::ਪੋਰਟਲਿਖੋ(502, 224);
+    ਜੇ ਹਾਲਤਉਡੀਕ(0, 2000000) == 0 { ਵਾਪਸ 0; }
+    ਕਰਨਲਸੀਪੀਯੂ::ਪੋਰਟਲਿਖੋ(498,
+        ਕਰਨਲਡਿਸਕ::ਗਿਣਤੀਰਜਿਸਟਰ(command));
+    ਕਰਨਲਸੀਪੀਯੂ::ਪੋਰਟਲਿਖੋ(499, lba);
+    ਕਰਨਲਸੀਪੀਯੂ::ਪੋਰਟਲਿਖੋ(500, 0);
+    ਕਰਨਲਸੀਪੀਯੂ::ਪੋਰਟਲਿਖੋ(501, 0);
+    ਕਰਨਲਸੀਪੀਯੂ::ਪੋਰਟਲਿਖੋ(503, command);
+    ਜੇ command == 231 {
+        ਵਾਪਸ ਹਾਲਤਉਡੀਕ(0, 8000000);
+    }
+    ਜੇ ਹਾਲਤਉਡੀਕ(8, 2000000) == 0 { ਵਾਪਸ 0; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 512 {
+        ਰੱਖ at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਜੇ command == 48 {
+            ਰੱਖ low: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+                ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(bytes + at));
+            ਰੱਖ high: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+                ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(bytes + at + 1));
+            ਕਰਨਲਸੀਪੀਯੂ::ਪੋਰਟਲਿਖੋ੧੬(496, low | (high << 8));
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ word = ਕਰਨਲਸੀਪੀਯੂ::ਪੋਰਟਪੜ੍ਹੋ੧੬(496);
+            ਰੱਖ low: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(word & 255);
+            ਰੱਖ high: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ((word >> 8) & 255);
+            ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੮(bytes + at, low);
+            ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੮(bytes + at + 1, high);
+        }
+        i = i + 2;
+    }
+    ਵਾਪਸ ਹਾਲਤਉਡੀਕ(0, 2000000);
+}
+ਕੰਮ ਛੋਟਾਪੜ੍ਹੋ(at: ਕੁਦਰਤੀ੬੪, n: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ value: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ offset: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਰੱਖ byte: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(
+            ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(at + offset));
+        ਰੱਖ shift: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i * 8);
+        value = value | (byte << shift);
+        i = i + 1;
+    }
+    ਵਾਪਸ value;
+}
+ਕੰਮ ਸੀਆਰਸੀ(at: ਕੁਦਰਤੀ੬੪, n: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਬਦਲ state: ਕੁਦਰਤੀ੬੪ = 4294967295;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ offset: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਰੱਖ byte: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+            ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(at + offset));
+        state = ਕਰਨਲਡਿਸਕ::ਸੀਆਰਸੀਬਾਈਟ(state, byte);
+        i = i + 1;
+    }
+    ਵਾਪਸ ਕਰਨਲਡਿਸਕ::ਸੀਆਰਸੀਅੰਤ(state);
+}
+ਕੰਮ ਬਰਾਬਰ(a: ਕੁਦਰਤੀ੬੪, b: ਕੁਦਰਤੀ੬੪, n: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਜੇ ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(a + at) !=
+            ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(b + at) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// volume.c eligible(): IDENTIFY + marker sector exact.
+ਕੰਮ ਯੋਗਜਾਂਚ() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ id = ਖੁਰਚਣ();
+    ਜੇ ਤਬਾਦਲਾ(236, 0, id) == 0 { ਵਾਪਸ 0; }
+    ਰੱਖ byte1: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(id + 1));
+    ਰੱਖ byte99: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(id + 99));
+    ਰੱਖ sectors1 = ਛੋਟਾਪੜ੍ਹੋ(id + 120, 4);
+    ਰੱਖ sectors2 = ਛੋਟਾਪੜ੍ਹੋ(id + 200, 8);
+    ਬਦਲ model_ok = ਸੱਚ;
+    ਰੱਖ model = "QEMU HARDDISK";
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 40 {
+        ਰੱਖ at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(54 + (i ^ 1));
+        ਬਦਲ expected = 32;
+        ਜੇ i < 13 { expected = ਬਾਈਟ(model, i); }
+        ਰੱਖ got: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+            ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(id + at));
+        ਜੇ got != expected {
+            model_ok = ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਜੇ ਤਬਾਦਲਾ(32, 0, id) == 0 { ਵਾਪਸ 0; }
+    ਰੱਖ marker = "NIRMAL-K5-PRIVATE-QEMU-IDE-v1:2048x512\n";
+    ਬਦਲ marker_ok = ਸੱਚ;
+    i = 0;
+    ਜਦਤੱਕ i < 512 {
+        ਬਦਲ expected = 0;
+        ਜੇ i < ਲੰਬਾਈ(marker) { expected = ਬਾਈਟ(marker, i); }
+        ਰੱਖ at: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਰੱਖ got: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(
+            ਭੌਤਿਕਯਾਦ::ਕੱਚਾਪੜ੍ਹੋ੮(id + at));
+        ਜੇ got != expected {
+            marker_ok = ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਜੇ ਕਰਨਲਡਿਸਕ::ਯੋਗ(ਸੱਚ, byte1, byte99, sectors1,
+            sectors2, model_ok, marker_ok) { ਵਾਪਸ 1; }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ ਸਿਰਲੇਖਬਣਾਓ(at: ਕੁਦਰਤੀ੬੪, bank: ਪੂਰਨ੩੨,
+                 digest: ਕੁਦਰਤੀ੬੪, generation: ਕੁਦਰਤੀ੬੪) {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 512 {
+        ਰੱਖ offset: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਰੱਖ byte: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(
+            ਕਰਨਲਡਿਸਕ::ਸਿਰਲੇਖਬਾਈਟ(i, bank, digest,
+                generation, 0));
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੮(at + offset, byte);
+        i = i + 1;
+    }
+    ਰੱਖ crc = ਸੀਆਰਸੀ(at, 508);
+    i = 508;
+    ਜਦਤੱਕ i < 512 {
+        ਰੱਖ offset: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i);
+        ਰੱਖ byte: ਕੁਦਰਤੀ੮ = ਜਾਂਚਬਦਲੀ(
+            ਕਰਨਲਡਿਸਕ::ਸਿਰਲੇਖਬਾਈਟ(i, bank, digest,
+                generation, crc));
+        ਭੌਤਿਕਯਾਦ::ਕੱਚਾਲਿਖੋ੮(at + offset, byte);
+        i = i + 1;
+    }
+}
+// read_bank: returns 1 with generation/digest cells set
+// (0/0 torn), 0 on device failure. Cells are the two
+// mounted arrays indexed by bank, or scratch cells 2/3
+// via the check arrays below.
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ check_generation: [ਕੁਦਰਤੀ੬੪; 1];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ check_digest: [ਕੁਦਰਤੀ੬੪; 1];
+ਕੰਮ ਪੀੜ੍ਹੀ(bank: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ value = mounted_generation[bank];
+    ਵਾਪਸ value;
+}
+ਕੰਮ ਸਾਰ(bank: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ value = mounted_digest[bank];
+    ਵਾਪਸ value;
+}
+ਕੰਮ ਜਾਂਚਪੀੜ੍ਹੀ() -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ value = check_generation[0];
+    ਵਾਪਸ value;
+}
+ਕੰਮ ਜਾਂਚਸਾਰ() -> ਕੁਦਰਤੀ੬੪ {
+    ਰੱਖ value = check_digest[0];
+    ਵਾਪਸ value;
+}
+ਕੰਮ ਬੈਂਕਪੜ੍ਹੋ(bank: ਪੂਰਨ੩੨, dst: ਕੁਦਰਤੀ੬੪,
+              into_mounted: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ h = ਖੁਰਚਣ() + 512;
+    ਰੱਖ expected = ਖੁਰਚਣ() + 1024;
+    ਬਦਲ generation: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ digest: ਕੁਦਰਤੀ੬੪ = 0;
+    ਜੇ ਤਬਾਦਲਾ(32, ਕਰਨਲਡਿਸਕ::ਬੈਂਕਸੈਕਟਰ(bank), h) == 0 {
+        ਵਾਪਸ 0;
+    }
+    ਰੱਖ candidate_generation = ਛੋਟਾਪੜ੍ਹੋ(h + 16, 8);
+    ਰੱਖ candidate_digest = ਛੋਟਾਪੜ੍ਹੋ(h + 12, 4);
+    ਜੇ ਕਰਨਲਡਿਸਕ::ਬੈਂਕਵਰਤਣਯੋਗ(bank, candidate_generation) {
+        ਸਿਰਲੇਖਬਣਾਓ(expected, bank, candidate_digest,
+                    candidate_generation);
+        ਜੇ ਬਰਾਬਰ(h, expected, 512) {
+            ਬਦਲ i = 0;
+            ਬਦਲ ok = 1;
+            ਜਦਤੱਕ i < 8 {
+                ਰੱਖ offset: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i * 512);
+                ਜੇ ਤਬਾਦਲਾ(32,
+                        ਕਰਨਲਡਿਸਕ::ਡਾਟਾਸੈਕਟਰ(bank, i),
+                        dst + offset) == 0 { ok = 0; }
+                i = i + 1;
+            }
+            ਜੇ ok == 0 { ਵਾਪਸ 0; }
+            ਜੇ ਸੀਆਰਸੀ(dst, 4096) == candidate_digest {
+                generation = candidate_generation;
+                digest = candidate_digest;
+            }
+        }
+    }
+    ਜੇ into_mounted != 0 {
+        mounted_generation[bank] = generation;
+        mounted_digest[bank] = digest;
+    } ਨਹੀਂਤਾਂ {
+        check_generation[0] = generation;
+        check_digest[0] = digest;
+    }
+    ਵਾਪਸ 1;
+}
+ਜਨਤਕ ਕੰਮ volume_mount() -> ਪੂਰਨ੩੨ {
+    enabled[0] = 0;
+    ਜੇ ਯੋਗਜਾਂਚ() == 0 { ਵਾਪਸ 0; }
+    ਬਦਲ bank = 0;
+    ਜਦਤੱਕ bank < 2 {
+        ਜੇ ਬੈਂਕਪੜ੍ਹੋ(bank, ਡਾਟਾਅਧਾਰ(bank), 1) == 0 {
+            ਵਾਪਸ 0;
+        }
+        bank = bank + 1;
+    }
+    ਰੱਖ newer = ਕਰਨਲਡਿਸਕ::ਪਹਿਲਾਬੈਂਕ(
+        ਪੀੜ੍ਹੀ(0), ਪੀੜ੍ਹੀ(1));
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 2 {
+        ਰੱਖ b = newer ^ i;
+        ਜੇ ਪੀੜ੍ਹੀ(b) != 0 &&
+            files_load(ਡਾਟਾਅਧਾਰ(b)) != 0 {
+            active_bank[0] = b;
+            enabled[0] = 1;
+            ਵਾਪਸ 1;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ 0;
+}
+ਜਨਤਕ ਕੰਮ volume_commit() -> ਪੂਰਨ੩੨ {
+    volume_error[0] = 0;
+    ਜੇ enabled[0] == 0 { ਵਾਪਸ ਅਸਫਲ(401); }
+    enabled[0] = 0;
+    ਰੱਖ next_generation = ਕਰਨਲਡਿਸਕ::ਅਗਲੀਪੀੜ੍ਹੀ(
+        ਪੀੜ੍ਹੀ(active_bank[0]));
+    ਜੇ next_generation == 0 { ਵਾਪਸ ਅਸਫਲ(402); }
+    ਜੇ ਯੋਗਜਾਂਚ() == 0 {
+        ਜੇ volume_error[0] == 0 { volume_error[0] = 403; }
+        ਵਾਪਸ 0;
+    }
+    ਬਦਲ bank = 0;
+    ਜਦਤੱਕ bank < 2 {
+        ਜੇ ਬੈਂਕਪੜ੍ਹੋ(bank, ਡਾਟਾਅਧਾਰ(bank), 0) == 0 {
+            ਵਾਪਸ 0;
+        }
+        ਜੇ ਜਾਂਚਪੀੜ੍ਹੀ() != ਪੀੜ੍ਹੀ(bank) ||
+            ਜਾਂਚਸਾਰ() != ਸਾਰ(bank) {
+            ਵਾਪਸ ਅਸਫਲ(404);
+        }
+        bank = bank + 1;
+    }
+    ਰੱਖ b = active_bank[0] ^ 1;
+    files_save(ਡਾਟਾਅਧਾਰ(b));
+    ਰੱਖ digest = ਸੀਆਰਸੀ(ਡਾਟਾਅਧਾਰ(b), 4096);
+    ਰੱਖ h = ਖੁਰਚਣ() + 512;
+    ਸਿਰਲੇਖਬਣਾਓ(h, b, digest, next_generation);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 8 {
+        ਰੱਖ offset: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(i * 512);
+        ਜੇ ਤਬਾਦਲਾ(48, ਕਰਨਲਡਿਸਕ::ਡਾਟਾਸੈਕਟਰ(b, i),
+                ਡਾਟਾਅਧਾਰ(b) + offset) == 0 { ਵਾਪਸ 0; }
+        i = i + 1;
+    }
+    ਜੇ ਤਬਾਦਲਾ(231, 0, 0) == 0 { ਵਾਪਸ 0; }
+    ਜੇ ਤਬਾਦਲਾ(48, ਕਰਨਲਡਿਸਕ::ਬੈਂਕਸੈਕਟਰ(b), h) == 0 {
+        ਵਾਪਸ 0;
+    }
+    ਜੇ ਤਬਾਦਲਾ(231, 0, 0) == 0 { ਵਾਪਸ 0; }
+    ਜੇ ਬੈਂਕਪੜ੍ਹੋ(b, ਡਾਟਾਅਧਾਰ(active_bank[0]), 0) == 0 {
+        ਵਾਪਸ 0;
+    }
+    ਜੇ ਜਾਂਚਪੀੜ੍ਹੀ() != next_generation ||
+        ਜਾਂਚਸਾਰ() != digest { ਵਾਪਸ ਅਸਫਲ(405); }
+    ਜੇ !ਬਰਾਬਰ(ਡਾਟਾਅਧਾਰ(b), ਡਾਟਾਅਧਾਰ(active_bank[0]), 4096) {
+        ਵਾਪਸ ਅਸਫਲ(406);
+    }
+    mounted_generation[b] = next_generation;
+    mounted_digest[b] = digest;
+    active_bank[0] = b;
+    enabled[0] = 1;
+    ਵਾਪਸ 1;
+}

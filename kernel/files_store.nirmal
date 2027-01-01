@@ -51,6 +51,19 @@
     ਜੇ lens[1] < 512 { textbuf[lens[1]] = b; }
     lens[1] = lens[1] + 1;
 }
+// Byte-exact setters for the kernel driver adapter
+// (files_boot): path/text bytes plus declared lengths,
+// so a request copied from a guest page needs no text
+// view. Lengths may exceed the buffers; ਲਾਗੂਕਰੋ then
+// rejects exactly as files.c rejects plen/tlen.
+ਜਨਤਕ ਕੰਮ ਰਾਹਬਾਈਟਰੱਖੋ(i: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {
+    ਜੇ i >= 0 && i < 256 { pathbuf[i] = b & 255; }
+}
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਬਾਈਟਰੱਖੋ(i: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {
+    ਜੇ i >= 0 && i < 512 { textbuf[i] = b & 255; }
+}
+ਜਨਤਕ ਕੰਮ ਰਾਹਲੰਬਾਈਰੱਖੋ(n: ਪੂਰਨ੩੨) { lens[0] = n; }
+ਜਨਤਕ ਕੰਮ ਲਿਖਤਲੰਬਾਈਰੱਖੋ(n: ਪੂਰਨ੩੨) { lens[1] = n; }
 ਜਨਤਕ ਕੰਮ ਬਾਹਰਬਾਈਟ(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ i < 0 || i >= 128 { ਵਾਪਸ -1; }
     ਵਾਪਸ outbuf[i];
@@ -267,6 +280,9 @@
     ਵਾਪਸ 0;
 }
 ਕੰਮ list_op(pid: ਪੂਰਨ੩੨, ordinal: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // C ordinal is unsigned: a negative i32 is a huge
+    // ordinal past the last entry, never the first.
+    ਜੇ ordinal < 0 { ਵਾਪਸ 0; }
     ਬਦਲ ord = ordinal;
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 4096 {
@@ -298,6 +314,8 @@
         ordinal: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਰੱਖ plen = lens[0];
     ਰੱਖ tlen = lens[1];
+    // C lengths are unsigned; negative i32 is huge.
+    ਜੇ plen < 0 || tlen < 0 { ਵਾਪਸ -22; }
     ਬਦਲ two = 0;
     ਜੇ op == 10 || op == 11 { two = 1; }
     ਜੇ pid != 1 && pid != 2 { ਵਾਪਸ -22; }

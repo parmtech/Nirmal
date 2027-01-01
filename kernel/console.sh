@@ -74,9 +74,29 @@ greet_end:
 .section .note.GNU-stack,"",@progbits
 ASM
     fi
-    for unit in files volume; do
-        cc "${ccflags[@]}" "${kernel_c_flags[@]}" "-$opt" -c "kernel/$unit.c" -o "$out/$unit-$opt.o"
-    done
+    if [[ -n "$native_kit" ]]; then
+        # files.c behind the files_store twin (hosted
+        # files/shell oracles link this same object);
+        # volume.c behind the driver_volume twin, IDE PIO
+        # through the CPU surface. Host volume_test.c
+        # keeps the C oracle with scripted I/O.
+        build_driver files "$opt" \
+            "kernel/files_boot.nirmal kernel/files_store.nirmal kernel/physmem.nirmal" \
+            "" \
+            "pub12418153m10592965=files_apply pub2007029m10592965=files_save pub1770022m10592965=files_load pub31354688m10592965=files_apply_stage" \
+            ""
+        build_driver volume "$opt" \
+            "kernel/volume_boot.nirmal kernel/driver_volume.nirmal kernel/physmem.nirmal kernel/cpu_surface.nirmal kernel/driver_boot.nirmal" \
+            "$cpu_bindings ਕਰਨਲਡਿਸਕਸ਼ੁਰੂ::files_save=files_save ਕਰਨਲਡਿਸਕਸ਼ੁਰੂ::files_load=files_load" \
+            "pub23004599m11367937=volume_error_value pub9873503m11367937=volume_command_value pub20920352m11367937=volume_sector_value pub9058469m11367937=volume_status_value pub22263599m11367937=volume_mount pub13055015m11367937=volume_commit" \
+            ""
+        "$native_kit/nirmal-native" --write-embed-apps \
+            > "$out/embed-apps-$opt.o"
+    else
+        for unit in files volume; do
+            cc "${ccflags[@]}" "${kernel_c_flags[@]}" "-$opt" -c "kernel/$unit.c" -o "$out/$unit-$opt.o"
+        done
+    fi
     cc "${ccflags[@]}" -O2 -no-pie kernel/files_test.c "$out/files-$opt.o" -o "$out/files-$opt-test"
     "$out/files-$opt-test" | tee -a "$out/status.log"
     cc "${ccflags[@]}" -O2 -no-pie -DHOST_SHELL kernel/shell_test.c kernel/shell.c \
@@ -93,8 +113,24 @@ ASM
     as --64 --defsym K2_MEMORY=1 --defsym K5_CONSOLE=1 kernel/start.s -o "$out/console-start.o"
     for mode in ram disk; do
         base="$out/console-$mode-$opt"
-        if [[ $mode == disk ]]; then defs=(-DDISK); disk=("$out/volume-$opt.o"); fi
-        cc "${ccflags[@]}" "${kernel_c_flags[@]}" "${defs[@]}" "-$opt" -c kernel/console.c -o "$base.o"
+        local -a driver_objects=()
+        if [[ -n "$native_kit" ]]; then
+            # console.c behind driver_system/acpi/mmio
+            # twins; volume object links in both modes,
+            # the probe wrapper selects RAM vs disk.
+            local probe_pub=pub23225245m9056881
+            if [[ $mode == disk ]]; then probe_pub=pub6936707m9056881; fi
+            build_driver "console-$mode" "$opt" \
+                "kernel/console_boot.nirmal kernel/driver_system.nirmal kernel/acpi.nirmal kernel/mmio.nirmal kernel/physmem.nirmal kernel/cpu_surface.nirmal kernel/driver_boot.nirmal" \
+                "$cpu_bindings ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_start=guest_start ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_prepare=guest_prepare ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_destroy=guest_destroy ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_activate=guest_activate ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_leave=guest_leave ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_trap=guest_trap ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_print=guest_print ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_buffer=guest_buffer ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_failure=guest_failure ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::files_apply_stage=files_apply_stage ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_mount=volume_mount ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_commit=volume_commit ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_error_value=volume_error_value ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_command_value=volume_command_value ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_sector_value=volume_sector_value ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_status_value=volume_status_value ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_shell_start=embed_shell_start ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_shell_end=embed_shell_end ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_calc_start=embed_calc_start ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_calc_end=embed_calc_end ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_greet_start=embed_greet_start ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_greet_end=embed_greet_end ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::frames_count=nirmal_export_count" \
+                "$probe_pub=console_probe" \
+                ""
+            disk=("$out/volume-$opt.o")
+            driver_objects=("$out/cpu-surface-$opt.o" "$out/embed-apps-$opt.o")
+        else
+            if [[ $mode == disk ]]; then defs=(-DDISK); disk=("$out/volume-$opt.o"); fi
+            cc "${ccflags[@]}" "${kernel_c_flags[@]}" "${defs[@]}" "-$opt" -c kernel/console.c -o "$base.o"
+        fi
         local -a rings_objects=("$out/rings-$opt.o")
         if [[ -n "$native_kit" ]]; then
             rings_objects+=("$out/rings-tables-$opt.o")
@@ -102,7 +138,8 @@ ASM
         link_kernel "$base" "$out/console-start.o" \
             "${apps[@]}" "$out/rings-asm.o" "${rings_objects[@]}" "$out/guest-$opt.o" \
             "$base.o" "$out/files-$opt.o" "${disk[@]}" "${loader_objects[@]}" \
-            "$out/frames-$opt.o" "$out/map-$opt.o" "${memory_objects[@]}" "$out/timer-$opt.o"
+            "$out/frames-$opt.o" "$out/map-$opt.o" "${memory_objects[@]}" "$out/timer-$opt.o" \
+            "${driver_objects[@]}"
         if [[ -z "$native_kit" ]]; then
             for image in "$base.elf64" "$base.elf"; do
                 nm -u "$image" > "$image.undefined"
