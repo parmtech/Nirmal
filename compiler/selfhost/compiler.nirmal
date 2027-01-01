@@ -3489,17 +3489,10 @@
     ਵਾਪਸ ਸੱਚ;
 }
 
-// New-capability differential fixtures (from #566 pure-kit-ci.sh):
-// pinned seed backend has no atomicrmw/variable-CAS or
-// volatile/fence lowering, rebuilt kit does. Seed-reject +
-// rebuilt-exit-42 is exact expected transition for these seven.
+// Only these two fixtures changed from seed rejection to successful
+// execution. Never treat other atomic test changes as expected.
 ਕੰਮ ci_new_capability(path: ਲਿਖਤ) -> ਤਰਕ {
-    ਵਾਪਸ path == "compiler/tests/fixtures/atomic-cas.nirmal" ||
-        path == "compiler/tests/fixtures/atomic-minmax.nirmal" ||
-        path == "compiler/tests/fixtures/atomic-nand.nirmal" ||
-        path == "compiler/tests/fixtures/atomic-rmw.nirmal" ||
-        path == "compiler/tests/fixtures/atomic-weak-cas.nirmal" ||
-        path == "compiler/tests/fixtures/hardware.nirmal" ||
+    ਵਾਪਸ path == "compiler/tests/fixtures/hardware.nirmal" ||
         path == "compiler/tests/fixtures/mmio-mock.nirmal";
 }
 
@@ -3660,6 +3653,7 @@
     ਲਿਖੋ("== differential seed vs gen2 ==\n");
     ਬਦਲ both_run = 0;
     ਬਦਲ both_reject = 0;
+    ਬਦਲ new_only = 0;
     ਬਦਲ mismatch = 0;
     at = 0;
     ਜਦਤੱਕ at < 67 {
@@ -3674,12 +3668,22 @@
             !ਦਲੀਲਪਾਓ(path) || !ਦਲੀਲਪਾਓ("--single-core") ||
             !ਦਲੀਲਪਾਓ("-o") || !ci_arg_work("/bin2") { ਵਾਪਸ 1; }
         ਰੱਖ gen_build = ci_run(1, 120, 0);
+        // nh_exec returns negative errors/timeouts and 256+signal.
+        // Neither counts as a compiler diagnostic, even if both fail.
+        ਜੇ seed_build < 0 || seed_build > 255 || gen_build < 0 || gen_build > 255 {
+            ਲਿਖੋ(path);
+            ਵਾਪਸ ci_fail("abnormal differential build");
+        }
+        ਜੇ ci_new_capability(path) && gen_build != 0 {
+            ਲਿਖੋ(path);
+            ਵਾਪਸ ci_fail("lost hardware capability");
+        }
         ਜੇ seed_build != 0 && gen_build == 0 &&
             ci_new_capability(path) {
             ਜੇ !ci_arg_work("/bin2") { ਵਾਪਸ 1; }
             ਰੱਖ gen_rc = ci_run(1, 10, 0);
             ਜੇ gen_rc == 42 {
-                both_run = both_run + 1;
+                new_only = new_only + 1;
                 ਲਿਖੋ("NEW-CAPABILITY seed-reject gen2-exit42 ");
                 ਲਿਖੋ(path);
                 ਲਿਖੋ("\n");
@@ -3721,7 +3725,7 @@
                 ਰੱਖ seed_rc = ci_run(0, 10, 0);
                 ਜੇ !ci_arg_work("/bin2") { ਵਾਪਸ 1; }
                 ਰੱਖ gen_rc = ci_run(1, 10, 0);
-                ਜੇ seed_rc != gen_rc || !ci_path_work("/capture0") ||
+                ਜੇ seed_rc < 0 || gen_rc < 0 || seed_rc != gen_rc || !ci_path_work("/capture0") ||
                     !ci_path2_work("/capture1") ||
                     nh_same_path() != 0 {
                     mismatch = mismatch + 1;
@@ -3743,10 +3747,12 @@
     ci_num(both_run);
     ਲਿਖੋ(" both-reject=");
     ci_num(both_reject);
+    ਲਿਖੋ(" rebuilt-only=");
+    ci_num(new_only);
     ਲਿਖੋ(" mismatch=");
     ci_num(mismatch);
     ਲਿਖੋ("\n");
-    ਜੇ mismatch != 0 || both_run == 0 {
+    ਜੇ mismatch != 0 || both_run < 15 || both_run + both_reject + new_only != 67 {
         ਵਾਪਸ ci_fail("differential mismatch");
     }
 

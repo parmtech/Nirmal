@@ -78,8 +78,10 @@
     ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16388) != 255 { ਵਾਪਸ 24; }
     ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16389) != 131 { ਵਾਪਸ 25; }
     ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(16391) != 209 { ਵਾਪਸ 26; }
+    // Reference words from the AArch64 assembler, checked independently.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_fcvtzs_w_s(24, 0) != 506986520 { ਵਾਪਸ 60; }
     // fcvtzs w23,s0 = 1e380017.
-    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_fcvtzs_w_s(23, 0) != 507510807 {
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_fcvtzs_w_s(23, 0) != 506986519 {
         ਵਾਪਸ 27;
     }
     ਜੇ ਆਰਮਸਰਗਰਮੀ::enc_fcvtzs_w_s(32, 0) != 0 {
@@ -169,6 +171,22 @@
     }
     ਜੇ !contains(n, "nirmal_shell_frame_valid") {
         ਵਾਪਸ 59;
+    }
+    // Emitted code, independently checked against the AArch64 assembler.
+    // B.EQ rejects a zero return from frame_valid. B.NE blanks valid frames.
+    ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(17828) != 96 ||
+        ਆਰਮਸਰਗਰਮੀ::so_byte(17829) != 6 ||
+        ਆਰਮਸਰਗਰਮੀ::so_byte(17830) != 0 ||
+        ਆਰਮਸਰਗਰਮੀ::so_byte(17831) != 84 { ਵਾਪਸ 61; }
+    // FCVTZS on both touch coordinates. An invalid opcode traps at first tap.
+    ਬਦਲ coord = 0;
+    ਜਦਤੱਕ coord < 2 {
+        ਰੱਖ off = 18444 + coord * 16;
+        ਜੇ ਆਰਮਸਰਗਰਮੀ::so_byte(off) != 23 + coord ||
+            ਆਰਮਸਰਗਰਮੀ::so_byte(off + 1) != 0 ||
+            ਆਰਮਸਰਗਰਮੀ::so_byte(off + 2) != 56 ||
+            ਆਰਮਸਰਗਰਮੀ::so_byte(off + 3) != 30 { ਵਾਪਸ 62; }
+        coord = coord + 1;
     }
     ਲਿਖੋ("ARM64_ACTIVITY_OK\n");
     // Emit .so hex for the CI ELF dynamic parse.

@@ -278,7 +278,7 @@
     ਜੇ rd < 0 || rd > 31 || rn < 0 || rn > 31 {
         ਵਾਪਸ 0;
     }
-    ਵਾਪਸ 507510784 | (ਜਾਂਚਬਦਲੀ(rn) << 5)
+    ਵਾਪਸ 506986496 | (ਜਾਂਚਬਦਲੀ(rn) << 5)
         | ਜਾਂਚਬਦਲੀ(rd);
 }
 ਕੰਮ emit(word: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ {
@@ -417,7 +417,8 @@
     emit_or_flag(enc_mov_w(4, 22));
     e_bl_plt(25);
     emit_or_flag(enc_cmp_w_imm(0, 0));
-    ਰੱਖ p_frame = e_fwd(1);
+    // frame_valid returns nonzero on success. Reject only zero (B.EQ).
+    ਰੱਖ p_frame = e_fwd(0);
     e_bl_plt(30);
     emit_or_flag(enc_mov_w(24, 0));
     emit_or_flag(enc_mov_w(0, 24));

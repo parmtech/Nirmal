@@ -262,15 +262,20 @@ jobs:
           test "$("$adb" shell getprop sys.boot_completed \
             | tr -d '\r')" = "1"
           "$adb" shell getprop ro.product.cpu.abilist
+          "$adb" logcat -c
           "$adb" install -r results/nirmal-debug.apk
           "$adb" shell am start -n \
             au.parmtech.nirmal.mobile/android.app.NativeActivity
           sleep 5
           "$adb" shell pidof au.parmtech.nirmal.mobile
-          for i in 1 2 3 4 5; do
-            "$adb" shell input tap 540 1200
-            sleep 1
-          done
+          "$adb" shell dumpsys window > results/focus.txt
+          grep -E 'mCurrentFocus=.*au[.]parmtech[.]nirmal[.]mobile' results/focus.txt
+          "$adb" shell 'for i in $(seq 1 64); do input tap 430 720; sleep 0.15; done'
+          sleep 2
+          "$adb" logcat -d -s NirmalPayload > results/taps.txt
+          test "$(grep -c 'touch phase=2 ' results/taps.txt)" = 64
+          grep -F 'drew taps=64 ' results/taps.txt
+          if grep -E 'frame rejected|window lock failed' results/taps.txt; then exit 1; fi
           "$adb" shell input keyevent HOME
           sleep 2
           "$adb" shell am start -n \
@@ -282,7 +287,14 @@ jobs:
           sleep 2
           "$adb" shell dumpsys activity activities \
             > results/activity.txt || true
-          "$adb" logcat -d > results/logcat.txt || true
+          "$adb" shell am force-stop au.parmtech.nirmal.mobile
+          if "$adb" shell pidof au.parmtech.nirmal.mobile; then exit 1; fi
+          "$adb" shell am start -W -n au.parmtech.nirmal.mobile/android.app.NativeActivity
+          sleep 3
+          "$adb" shell pidof au.parmtech.nirmal.mobile
+          "$adb" logcat -b crash -d > results/crash.txt
+          if grep -F au.parmtech.nirmal.mobile results/crash.txt; then exit 1; fi
+          "$adb" logcat -d > results/logcat.txt
           "$adb" emu kill || true
       - name: Upload emulator evidence
         if: always()
@@ -292,6 +304,8 @@ jobs:
           path: |
             results/nirmal-debug.apk
             results/screen.png
+            results/taps.txt
+            results/crash.txt
             results/logcat.txt
             results/activity.txt
             results/emulator.log
