@@ -34,9 +34,9 @@ console_images() {
         --emit-object --emitter-runtime > "$out/adapter-nirmal.o"
     nm -g --defined-only "$out/adapter-nirmal.o" > "$out/adapter.symbols"
     cat "$out/adapter.symbols" | tee -a "$out/status.log"
-    grep -Eq ' T pub10670792$' "$out/adapter.symbols"
+    grep -Eq ' T pub10670792m32792579$' "$out/adapter.symbols"
     objcopy --keep-global-symbol=shell_main \
-        --redefine-sym pub10670792=shell_main \
+        --redefine-sym pub10670792m32792579=shell_main \
         "$out/adapter-nirmal.o" "$out/adapter.o"
     "$native_kit/nirmal-native" --write-shell-start > "$out/shell-entry.o"
     "$native_kit/nirmal-link" --guest64 "$out/shell-entry.o" "$out/adapter.o" "${app_io[@]}" > "$out/shell-$opt.elf64"
