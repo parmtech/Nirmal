@@ -107,3 +107,40 @@ smallest next step. This is INCOMPLETE for 100%, honestly.
 - `test_apk_pack.py`: 15 ran, OK.
 - Android Nirmal tests in pure-kit gate: build/deflate/
   lifecycle/pack/test/verify + hello_core, exit 42 each.
+
+## Slice C2 (stacked on #567): own bzip2/SQLite/TLS/ARM64
+
+Created, each with differential parity tests wired in CI
+(dictionary.yml / pure-kit.yml), deleted 0 of 27:
+
+- `lib/compress/bzip2.nirmal` — full bzip2 decompressor
+  (Huffman groups/selectors, MTF, RUNA/RUNB, inverse
+  BWT, RLE1, block + combined CRC) vs Python bz2 vectors
+  (empty/1B/text/4200B/all-bytes/runs), mutated/truncated/
+  trailing/cap fail closed. Bounded input 8192 / output
+  16384: a real lexeme dump needs streaming + larger
+  buffers before `npud_wikidata_dump.py` can go.
+- `lib/storage/sqlite.nirmal` — SQLite file writer +
+  structural reader (header, schema B-tree, table
+  leaf/interior B-trees, varint/record, NULL/int/TEXT).
+  CI oracle: real sqlite3 opens the emitted image,
+  integrity_check ok, exact 2+300 rows. No overflow
+  pages, no index B-trees (PRIMARY KEY autoindex still
+  owed), so `npud_complete.py`/`npud_import.py` stay.
+- `lib/net/tls13.nirmal` — TLS 1.3 record protect/
+  unprotect, ChaCha20-Poly1305 (RFC 8439 vector),
+  HKDF/HKDF-Expand-Label (RFC 5869 + 8448 vectors),
+  ClientHello builder, ServerHello parser. X25519,
+  certificate verification, handshake machine and
+  sockets still owed; no live HTTPS claimed, wikidata
+  Python stays.
+- `mobile/android/arm64_activity.nirmal` — AArch64
+  encoder + ANativeActivity_onCreate installing the
+  nine callback slots hello_native.c installs, packaged
+  via `aarch64_so.nirmal`. Callback window/input/logging
+  behaviour (libandroid DT_NEEDED/PLT) still owed; C
+  shell stays, no device run claimed.
+
+Foreign count in mobile+dictionary remains 27 files;
+deletion gate (parity + no tracked caller + clean route)
+passes for none of the 27 yet. Overall INCOMPLETE.

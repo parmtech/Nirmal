@@ -25,7 +25,9 @@ def main():
         sys.exit("expected repository root")
     modfile = {}
     for pattern in ("lib/**/*.nirmal", "samples/**/*.nirmal",
-                    "mobile/**/*.nirmal", "kernel/*.nirmal"):
+                    "mobile/**/*.nirmal", "kernel/*.nirmal",
+                    "dictionary/*.nirmal",
+                    "compiler/native/*.nirmal"):
         for path in glob.glob(pattern, recursive=True):
             if "_test" in path or "_bench" in path:
                 continue

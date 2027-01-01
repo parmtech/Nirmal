@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: Apache-2.0
+// Android ARM64 NativeActivity shell in Nirmal (100%
+// slice C): mobile/android/sample/hello_native.c and
+// native_activity.c are C because the .so code was
+// compiled by NDK clang. This module is the own Nirmal
+// replacement for that code generation step: an AArch64
+// instruction encoder (adr, ldr/str unsigned-offset,
+// movz, add-imm, bl, cbz, ret, nop) plus a builder that
+// emits ANativeActivity_onCreate installing the same
+// nine callback slots hello_native.c installs
+// (onStart, onResume, onPause, onStop, onDestroy,
+// onNativeWindowCreated, onNativeWindowDestroyed,
+// onInputQueueCreated, onInputQueueDestroyed = slots
+// 0,1,3,4,5,7,8,9,10 of ANativeActivityCallbacks), each
+// callback a stub that records its slot index in a data
+// word and returns, packaged as an ET_DYN AArch64 .so
+// by compiler/native/aarch64_so.nirmal (byte-identical
+// ELF builder). What this does NOT yet replace: the
+// window/input/logging behaviour inside the callbacks
+// (ANativeWindow/AInputQueue/libandroid imports need
+// DT_NEEDED + PLT relocations in the .so builder, still
+// owed), and no device/emulator run is claimed. The C
+// files therefore stay until those gates pass.
+// Spellings PROPOSED.
+ਮੋਡੀਊਲ ਆਰਮਸਰਗਰਮੀ;
+ਵਰਤ ਆਰਮ੬੪ਸਾਂਝਾ;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ aa_state: [ਪੂਰਨ੩੨; 4];
+// state: 0 code words emitted 1 oncreate offset
+// 2 callback base offset 3 data vaddr
+
+ਜਨਤਕ ਕੰਮ enc_ret() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 3596551104; }
+ਜਨਤਕ ਕੰਮ enc_nop() -> ਕੁਦਰਤੀ੬੪ { ਵਾਪਸ 3573751839; }
+// adr rd, pc+offset (offset multiple of 4, +-1 MiB).
+ਜਨਤਕ ਕੰਮ enc_adr(rd: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || offset % 4 != 0
+        || offset < -1048576 || offset > 1048572 {
+        ਵਾਪਸ 0;
+    }
+    ਬਦਲ imm = offset;
+    ਜੇ imm < 0 { imm = imm + 2097152; }
+    ਰੱਖ lo: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ(imm & 3);
+    ਰੱਖ hi: ਕੁਦਰਤੀ੬੪ = ਜਾਂਚਬਦਲੀ((imm >> 2) & 524287);
+    ਵਾਪਸ 268435456 | (lo << 29) | (hi << 5)
+        | ਜਾਂਚਬਦਲੀ(rd);
+}
+// ldr xt, [xn, #offset] unsigned offset, offset % 8 == 0.
+ਜਨਤਕ ਕੰਮ enc_ldr(rt: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        offset: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rt < 0 || rt > 31 || rn < 0 || rn > 31
+        || offset < 0 || offset > 32760 || offset % 8 != 0 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 4181721088 | (ਜਾਂਚਬਦਲੀ(offset / 8) << 10)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rt);
+}
+// str xt, [xn, #offset] unsigned offset.
+ਜਨਤਕ ਕੰਮ enc_str(rt: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        offset: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rt < 0 || rt > 31 || rn < 0 || rn > 31
+        || offset < 0 || offset > 32760 || offset % 8 != 0 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 4177526784 | (ਜਾਂਚਬਦਲੀ(offset / 8) << 10)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rt);
+}
+// movz wd, #imm16.
+ਜਨਤਕ ਕੰਮ enc_movz_w(rd: ਪੂਰਨ੩੨, imm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || imm < 0 || imm > 65535 {
+        ਵਾਪਸ 0;
+    }
+    ਵਾਪਸ 1384120320 | (ਜਾਂਚਬਦਲੀ(imm) << 5)
+        | ਜਾਂਚਬਦਲੀ(rd);
+}
+// add xd, xn, #imm12.
+ਜਨਤਕ ਕੰਮ enc_add_imm(rd: ਪੂਰਨ੩੨, rn: ਪੂਰਨ੩੨,
+        imm: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rd < 0 || rd > 31 || rn < 0 || rn > 31
+        || imm < 0 || imm > 4095 { ਵਾਪਸ 0; }
+    ਵਾਪਸ 2432696320 | (ਜਾਂਚਬਦਲੀ(imm) << 10)
+        | (ਜਾਂਚਬਦਲੀ(rn) << 5) | ਜਾਂਚਬਦਲੀ(rd);
+}
+// bl pc+offset.
+ਜਨਤਕ ਕੰਮ enc_bl(offset: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ offset % 4 != 0 || offset < -134217728
+        || offset > 134217724 { ਵਾਪਸ 0; }
+    ਬਦਲ imm = offset / 4;
+    ਜੇ imm < 0 { imm = imm + 67108864; }
+    ਵਾਪਸ 2483027968 | ਜਾਂਚਬਦਲੀ(imm);
+}
+// cbz xt, pc+offset.
+ਜਨਤਕ ਕੰਮ enc_cbz(rt: ਪੂਰਨ੩੨, offset: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
+    ਜੇ rt < 0 || rt > 31 || offset % 4 != 0
+        || offset < -1048576 || offset > 1048572 {
+        ਵਾਪਸ 0;
+    }
+    ਬਦਲ imm = offset / 4;
+    ਜੇ imm < 0 { imm = imm + 524288; }
+    ਵਾਪਸ 3019898880 | (ਜਾਂਚਬਦਲੀ(imm) << 5)
+        | ਜਾਂਚਬਦਲੀ(rt);
+}
+
+ਕੰਮ emit(word: ਕੁਦਰਤੀ੬੪) -> ਤਰਕ {
+    ਜੇ word == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਕੋਡਸ਼ਬਦਪਾਓ(word) { ਵਾਪਸ ਝੂਠ; }
+    aa_state[0] = aa_state[0] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ callback_slot(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // The nine slots hello_native.c installs.
+    ਜੇ i == 0 { ਵਾਪਸ 0; }
+    ਜੇ i == 1 { ਵਾਪਸ 1; }
+    ਜੇ i == 2 { ਵਾਪਸ 3; }
+    ਜੇ i == 3 { ਵਾਪਸ 4; }
+    ਜੇ i == 4 { ਵਾਪਸ 5; }
+    ਜੇ i == 5 { ਵਾਪਸ 7; }
+    ਜੇ i == 6 { ਵਾਪਸ 8; }
+    ਜੇ i == 7 { ਵਾਪਸ 9; }
+    ਵਾਪਸ 10;
+}
+// Build libnirmal_hello.so: ANativeActivity_onCreate at
+// code offset 0 installs nine callback stubs; each stub
+// is movz w0,#slot; ret (lifecycle recording stub, the
+// window/input behaviour is still owed, see header).
+// Returns .so byte length or negative. Page 16384,
+// data segment at 32768 holding one state word.
+ਜਨਤਕ ਕੰਮ build_so() -> ਪੂਰਨ੩੨ {
+    ਆਰਮ੬੪ਸਾਂਝਾ::ਸਾਫ਼ਕਰੋ();
+    aa_state[0] = 0;
+    // Layout: onCreate = cbz + ldr + 9*(adr+str) + ret
+    // = 21 words; stubs follow at word 21, 2 words each.
+    ਰੱਖ stub_base = 21 * 4;
+    aa_state[1] = 0;
+    aa_state[2] = stub_base;
+    aa_state[3] = 32768;
+    // cbz x0, +80 (null activity: return at word 20).
+    ਜੇ !emit(enc_cbz(0, 80)) { ਵਾਪਸ -1; }
+    // ldr x1, [x0]  ; x1 = activity->callbacks
+    ਜੇ !emit(enc_ldr(1, 0, 0)) { ਵਾਪਸ -2; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 9 {
+        ਰੱਖ at = aa_state[0] * 4;
+        ਰੱਖ target = stub_base + i * 8;
+        ਜੇ !emit(enc_adr(2, target - at)) { ਵਾਪਸ -3; }
+        ਜੇ !emit(enc_str(2, 1, callback_slot(i) * 8)) {
+            ਵਾਪਸ -4;
+        }
+        i = i + 1;
+    }
+    ਜੇ !emit(enc_ret()) { ਵਾਪਸ -5; }
+    i = 0;
+    ਜਦਤੱਕ i < 9 {
+        ਜੇ !emit(enc_movz_w(0, callback_slot(i))) {
+            ਵਾਪਸ -6;
+        }
+        ਜੇ !emit(enc_ret()) { ਵਾਪਸ -7; }
+        i = i + 1;
+    }
+    ਜੇ aa_state[0] != 39 { ਵਾਪਸ -8; }
+    // One zeroed state word in the data segment.
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < 8 {
+        ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਡਾਟਾਬਾਈਟਪਾਓ(0) { ਵਾਪਸ -9; }
+        j = j + 1;
+    }
+    ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਨਿਰਯਾਤਪਾਓ("ANativeActivity_onCreate", 0) {
+        ਵਾਪਸ -10;
+    }
+    ਜੇ !ਆਰਮ੬੪ਸਾਂਝਾ::ਡਾਟਾਚਿੰਨ੍ਹਪਾਓ("nirmal_hello_state",
+        32768, 8) { ਵਾਪਸ -11; }
+    ਆਰਮ੬੪ਸਾਂਝਾ::ਸੋਨਾਮਰੱਖੋ("libnirmal_hello.so");
+    ਵਾਪਸ ਆਰਮ੬੪ਸਾਂਝਾ::ਬਣਾਓ(0, 32768, 16384, -1);
+}
+ਜਨਤਕ ਕੰਮ so_byte(i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਵਾਪਸ ਆਰਮ੬੪ਸਾਂਝਾ::ਬਾਹਰਬਾਈਟ(i);
+}
+ਜਨਤਕ ਕੰਮ code_words() -> ਪੂਰਨ੩੨ { ਵਾਪਸ aa_state[0]; }

@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: Apache-2.0
+// bzip2 acceptance: vectors produced by Python bz2
+// (compresslevel 9) over inputs regenerated here; decode
+// must reproduce them byte-exactly. Mutated CRC, truncated
+// and trailing-garbage streams fail closed; the output
+// cap is honoured. Exit 42 only if exact.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਬੀਜ਼ਿਪ;
+
+ਕੰਮ hex_val(b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ b >= 48 && b <= 57 { ਵਾਪਸ b - 48; }
+    ਜੇ b >= 97 && b <= 102 { ਵਾਪਸ b - 87; }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ load_hex(s: ਲਿਖਤ) -> ਤਰਕ {
+    ਬੀਜ਼ਿਪ::input_clear();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i + 1 < ਲੰਬਾਈ(s) {
+        ਰੱਖ hi = hex_val(ਬਾਈਟ(s, i));
+        ਰੱਖ lo = hex_val(ਬਾਈਟ(s, i + 1));
+        ਜੇ hi < 0 || lo < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਬੀਜ਼ਿਪ::input_put(hi * 16 + lo) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 2;
+    }
+    ਵਾਪਸ ਲੰਬਾਈ(s) % 2 == 0;
+}
+// Expected byte at position i for each case kind.
+ਕੰਮ want_byte(kind: ਪੂਰਨ੩੨, i: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ kind == 1 { ਵਾਪਸ 97; }
+    ਜੇ kind == 2 {
+        ਰੱਖ s = "hello world hello world";
+        ਵਾਪਸ ਬਾਈਟ(s, i);
+    }
+    ਜੇ kind == 3 {
+        ਰੱਖ s2 = "The quick brown fox. ";
+        ਵਾਪਸ ਬਾਈਟ(s2, i % 21);
+    }
+    ਜੇ kind == 4 { ਵਾਪਸ i % 256; }
+    ਜੇ kind == 5 {
+        ਰੱਖ r = i % 15;
+        ਜੇ r < 5 { ਵਾਪਸ 97; }
+        ਜੇ r < 10 { ਵਾਪਸ 98; }
+        ਵਾਪਸ 99;
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ check(kind: ਪੂਰਨ੩੨, hex: ਲਿਖਤ, want_len: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !load_hex(hex) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ਬੀਜ਼ਿਪ::decode(16384) != want_len { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < want_len {
+        ਜੇ ਬੀਜ਼ਿਪ::output_byte(i) != want_byte(kind, i) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਜੇ !check(0, "425a683917724538509000000000", 0) { ਵਾਪਸ 1; }
+    ਜੇ !check(1, "425a683931415926535919939b6b00000001002000200021184682ee48a70a120332736d60", 1) { ਵਾਪਸ 2; }
+    ਜੇ !check(2, "425a683931415926535976668c420000039180400006449080200020aa869e810c08ec4457ed686311a2ee48a70a120eccd18840", 23) { ਵਾਪਸ 3; }
+    ਜੇ !check(3, "425a6839314159265359e751b87b0002579380400104001b69b2c02000902869a6000295420d1ea34fd536117a117b117911608bb845a116845b88b9117e116845822c117422f022e845822c08bf8bb9229c284873a8dc3d80", 4200) { ਵਾਪਸ 4; }
+    ਜੇ !check(4, "425a6839314159265359e5a3c1ec000001ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc0021c000126000980009800000000000000000000000000000000000000000000000000000000930004c0004c000000000000000000000000000000000000000000000000000000004980026000260000000000000000000000000000000000000000000000000000000005555404c04c000000000000000000000000000000000000000000000000000000000000fe90120440c821053fe20c41c8410921442c861ff90d21c43c8811122444c8a11522c45c8c11923446c8e11d23c47c9012124448c9212524c49c941292544ac9612d25c4bc981312644cc9a13526c4dc9c1392744ec9e13d27c4fca014128450ca214528c51ca414929452ca614d29c53ca81512a454caa1552ac55cac1592b456cae15d2bc57cb01612c458cb21652cc59cb41692d45acb616d2dc5bcb81712e45ccba1752ec5dcbc1792f45ecbe17d2fc5fcc018130460cc218530c61cc418931462cc618d31c63cc819132464cca19532c65ccc19933466cce19d33c67cd01a134468cd21a534c69cd41a93546acd61ad35c6bcd81b13646ccda1b536c6dcdc1b93746ecde1bd37c6fce01c138470ce21c538c71ce41c939472ce61cd39c73ce81d13a474cea1d53ac75cec1d93b476cee1dd3bc77cf01e13c478cf21e53cc79cf41e93d47acf61ed3dc7bcf81f13e47ccfa1f53ec7dcfc1f93f47ecfe1fd3fc2ee48a70a121cb4783d80", 1024) { ਵਾਪਸ 5; }
+    ਜੇ !check(5, "425a683931415926535991a7ede200015dc10020003800200050669a05293d4c45e22c45c5231178a47116291c45f17724538509091a7ede20", 1500) { ਵਾਪਸ 6; }
+    // Fail closed: bad magic, truncated, mutated byte
+    // (CRC), trailing garbage, cap below output size.
+    ਜੇ !load_hex("425a68380000000000000000") { ਵਾਪਸ 10; }
+    ਜੇ ਬੀਜ਼ਿਪ::decode(16384) >= 0 { ਵਾਪਸ 11; }
+    ਜੇ !load_hex("425a683931415926535976668c42000003918040") { ਵਾਪਸ 12; }
+    ਜੇ ਬੀਜ਼ਿਪ::decode(16384) >= 0 { ਵਾਪਸ 13; }
+    ਜੇ !load_hex("425a683931415926535976668c42000003918040ff06449080200020aa869e810c08ec4457ed686311a2ee48a70a120eccd18840") { ਵਾਪਸ 14; }
+    ਜੇ ਬੀਜ਼ਿਪ::decode(16384) >= 0 { ਵਾਪਸ 15; }
+    ਜੇ ਬੀਜ਼ਿਪ::output_len() != 0 { ਵਾਪਸ 16; }
+    ਜੇ !load_hex("425a683931415926535976668c420000039180400006449080200020aa869e810c08ec4457ed686311a2ee48a70a120eccd1884000") { ਵਾਪਸ 17; }
+    ਜੇ ਬੀਜ਼ਿਪ::decode(16384) >= 0 { ਵਾਪਸ 18; }
+    ਜੇ !load_hex("425a683931415926535976668c420000039180400006449080200020aa869e810c08ec4457ed686311a2ee48a70a120eccd18840") { ਵਾਪਸ 19; }
+    ਜੇ ਬੀਜ਼ਿਪ::decode(10) >= 0 { ਵਾਪਸ 20; }
+    ਜੇ ਬੀਜ਼ਿਪ::input_put(256) { ਵਾਪਸ 21; }
+    ਜੇ ਬੀਜ਼ਿਪ::output_byte(-1) != -1 { ਵਾਪਸ 22; }
+    ਲਿਖੋ("BZIP2_OK\n");
+    ਵਾਪਸ 42;
+}

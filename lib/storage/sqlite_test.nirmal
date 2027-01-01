@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: Apache-2.0
+// SQLite writer/reader acceptance: builds metadata (2
+// rows) + senses (300 rows, interior B-tree) exactly as
+// the dictionary snapshot shape, validates the image
+// with the Nirmal reader, prints the image as hex for
+// CI, where real sqlite3 must open it, integrity_check
+// ok, and return the exact rows. Exit 42 only if exact.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਐਸਕਿਊਲਾਈਟ;
+
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਐਸਕਿਊਲਾਈਟ::reset();
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_table("metadata",
+        "CREATE TABLE metadata(key TEXT, value TEXT NOT NULL)") {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_table("senses",
+        "CREATE TABLE senses(id TEXT, n INTEGER, gloss TEXT)") {
+        ਵਾਪਸ 2;
+    }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_begin(0, 1) { ਵਾਪਸ 3; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("version") { ਵਾਪਸ 4; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("0.4") { ਵਾਪਸ 5; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_end() { ਵਾਪਸ 6; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_begin(0, 2) { ਵਾਪਸ 7; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("senses") { ਵਾਪਸ 8; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("279") { ਵਾਪਸ 9; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_end() { ਵਾਪਸ 10; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 300 {
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_begin(1, i + 1) { ਵਾਪਸ 11; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("ਸੈਂਸ") { ਵਾਪਸ 12; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_int(i * 7 - 100) {
+            ਵਾਪਸ 13;
+        }
+        ਜੇ i % 3 == 0 {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_null() { ਵਾਪਸ 14; }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("gloss") { ਵਾਪਸ 15; }
+        }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_end() { ਵਾਪਸ 16; }
+        i = i + 1;
+    }
+    // Rowid order and unknown table fail closed.
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::row_begin(1, 300) { ਵਾਪਸ 17; }
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::row_begin(9, 1) { ਵਾਪਸ 18; }
+    ਰੱਖ n = ਐਸਕਿਊਲਾਈਟ::build();
+    ਜੇ n < 20480 || n % 4096 != 0 { ਵਾਪਸ 19; }
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::table_root(0) != 2 { ਵਾਪਸ 20; }
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::table_root(1) != 3 { ਵਾਪਸ 21; }
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::validate() != 2 { ਵਾਪਸ 22; }
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::row_count(0) != 2 { ਵਾਪਸ 23; }
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::row_count(1) != 300 { ਵਾਪਸ 24; }
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::output_byte(0) != 83 { ਵਾਪਸ 25; }
+    // Emit hex for the sqlite3 oracle in CI.
+    ਰੱਖ digits = "0123456789abcdef";
+    i = 0;
+    ਜਦਤੱਕ i < n {
+        ਰੱਖ b = ਐਸਕਿਊਲਾਈਟ::output_byte(i);
+        ਲਿਖੋ(ਟੁਕੜਾ(digits, b / 16, 1));
+        ਲਿਖੋ(ਟੁਕੜਾ(digits, b % 16, 1));
+        i = i + 1;
+    }
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ 42;
+}
