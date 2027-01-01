@@ -149,13 +149,650 @@ def print_report(report):
         if "version" in r:
             print(f"- {name}: {r['version']}")
 
+
+# ---------------------------------------------------------------------------
+# Runtime-bound A/B algorithms (--ab): branch/array/divmod/call.
+#
+# Why runtime-bound: the constant fixtures in src/ let a compiler replace
+# the whole loop with a closed form / loop summary (Nirmal call summary,
+# GCC/Clang/Rust/Zig vectorized closed forms), so constant-fixture times
+# measure process startup, not the loop. Here the bound arrives via argv,
+# identical for every arm, so every arm runs the loop. Exit codes are
+# computed by an independent Python oracle and checked on every sample.
+#
+# A = canonical algorithm (same as src/). B = algorithm variant, written
+# identically in all four languages:
+#   branch B: odd step fused with the forced halving ((3n+1)/2, count += 2)
+#   array  B: 4 accumulators, unroll by 4, guard once per pass
+#   divmod B: incremental quotient/remainder counters, no div/mod in loop
+#   call   B: inlined add + incremental remainder counter, no call/mod
+# A and B must produce the same exit code (asserted from the oracle);
+# B is kept only where it measurably wins, per the verdict lines.
+#
+# Safety arms are labelled, never mixed silently: Nirmal always traps on
+# i32 overflow; gcc-trapv / rust-checked / zig-safe are the safety-matched
+# peers; gcc/clang/rust/zig-fast run with overflow checks off (C overflow
+# is UB there). Missing toolchains are reported missing, never guessed.
+AB_BOUNDS = {"branch": 50000, "array": 10000, "divmod": 10000000,
+             "call": 20000000}
+AB_SAFETY_ARMS = {"nirmal", "gcc-trapv", "rust-checked", "zig-safe"}
+
+_NIRMAL_PARSE = """
+ਕੰਮ ਸੰਖਿਆਪੜ੍ਹੋ(s: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ v = 0;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+        ਰੱਖ b = ਬਾਈਟ(s, i);
+        ਜੇ b < 48 || b > 57 { ਵਾਪਸ -1; }
+        v = v * 10 + (b - 48);
+        i = i + 1;
+    }
+    ਵਾਪਸ v;
+}
+"""
+
+AB_SOURCES = {
+    "branch": {
+        "A": {
+            "nirmal": _NIRMAL_PARSE + """
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ ਸੀਮਾ = ਸੰਖਿਆਪੜ੍ਹੋ(ਦਲੀਲ(1));
+    ਬਦਲ ਗਿਣਤੀ: ਪੂਰਨ੩੨ = 1;
+    ਬਦਲ ਕੁੱਲ: ਪੂਰਨ੩੨ = 0;
+    ਜਦਤੱਕ ਗਿਣਤੀ <= ਸੀਮਾ {
+        ਬਦਲ ਅ: ਪੂਰਨ੩੨ = ਗਿਣਤੀ;
+        ਜਦਤੱਕ ਅ > 1 {
+            ਜੇ ਅ % 2 == 0 { ਅ = ਅ / 2; } ਨਹੀਂਤਾਂ { ਅ = ਅ * 3 + 1; }
+            ਕੁੱਲ = ਕੁੱਲ + 1;
+            ਜੇ ਕੁੱਲ > 1000000000 { ਕੁੱਲ = ਕੁੱਲ % 1000003; }
+        }
+        ਗਿਣਤੀ = ਗਿਣਤੀ + 1;
+    }
+    ਵਾਪਸ ਕੁੱਲ % 251;
+}
+""",
+            "c": """
+#include <stdint.h>
+#include <stdlib.h>
+int main(int argc, char **argv) { int32_t lim = atoi(argv[1]); int32_t t = 0;
+  for (int32_t i = 1; i <= lim; i++) { int32_t n = i;
+    while (n > 1) { n = (n % 2 == 0) ? n / 2 : n * 3 + 1; t++;
+      if (t > 1000000000) t %= 1000003; } }
+  return t % 251; }
+""",
+            "rs": """
+fn main() { let lim: i32 = std::env::args().nth(1).unwrap().parse().unwrap();
+  let mut t: i32 = 0; let mut i: i32 = 1;
+  while i <= lim { let mut n = i;
+    while n > 1 { n = if n % 2 == 0 { n / 2 } else { n * 3 + 1 }; t += 1;
+      if t > 1_000_000_000 { t %= 1_000_003; } }
+    i += 1; }
+  std::process::exit(t % 251); }
+""",
+            "zig": """
+const std = @import("std");
+pub fn main() u8 { var it = std.process.args(); _ = it.next();
+  const lim = std.fmt.parseInt(i32, it.next() orelse return 2, 10) catch return 2;
+  var t: i32 = 0; var i: i32 = 1;
+  while (i <= lim) : (i += 1) { var n = i;
+    while (n > 1) { n = if (@mod(n, 2) == 0) @divTrunc(n, 2) else n * 3 + 1; t += 1;
+      if (t > 1_000_000_000) t = @mod(t, 1_000_003); } }
+  return @intCast(@mod(t, 251)); }
+""",
+        },
+        "B": {
+            "nirmal": _NIRMAL_PARSE + """
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ ਸੀਮਾ = ਸੰਖਿਆਪੜ੍ਹੋ(ਦਲੀਲ(1));
+    ਬਦਲ ਗਿਣਤੀ: ਪੂਰਨ੩੨ = 1;
+    ਬਦਲ ਕੁੱਲ: ਪੂਰਨ੩੨ = 0;
+    ਜਦਤੱਕ ਗਿਣਤੀ <= ਸੀਮਾ {
+        ਬਦਲ ਅ: ਪੂਰਨ੩੨ = ਗਿਣਤੀ;
+        ਜਦਤੱਕ ਅ > 1 {
+            ਜੇ ਅ % 2 == 0 { ਅ = ਅ / 2; ਕੁੱਲ = ਕੁੱਲ + 1; }
+            ਨਹੀਂਤਾਂ { ਅ = (ਅ * 3 + 1) / 2; ਕੁੱਲ = ਕੁੱਲ + 2; }
+            ਜੇ ਕੁੱਲ > 1000000000 { ਕੁੱਲ = ਕੁੱਲ % 1000003; }
+        }
+        ਗਿਣਤੀ = ਗਿਣਤੀ + 1;
+    }
+    ਵਾਪਸ ਕੁੱਲ % 251;
+}
+""",
+            "c": """
+#include <stdint.h>
+#include <stdlib.h>
+int main(int argc, char **argv) { int32_t lim = atoi(argv[1]); int32_t t = 0;
+  for (int32_t i = 1; i <= lim; i++) { int32_t n = i;
+    while (n > 1) { if (n % 2 == 0) { n /= 2; t += 1; }
+      else { n = (n * 3 + 1) / 2; t += 2; }
+      if (t > 1000000000) t %= 1000003; } }
+  return t % 251; }
+""",
+            "rs": """
+fn main() { let lim: i32 = std::env::args().nth(1).unwrap().parse().unwrap();
+  let mut t: i32 = 0; let mut i: i32 = 1;
+  while i <= lim { let mut n = i;
+    while n > 1 { if n % 2 == 0 { n /= 2; t += 1; }
+      else { n = (n * 3 + 1) / 2; t += 2; }
+      if t > 1_000_000_000 { t %= 1_000_003; } }
+    i += 1; }
+  std::process::exit(t % 251); }
+""",
+            "zig": """
+const std = @import("std");
+pub fn main() u8 { var it = std.process.args(); _ = it.next();
+  const lim = std.fmt.parseInt(i32, it.next() orelse return 2, 10) catch return 2;
+  var t: i32 = 0; var i: i32 = 1;
+  while (i <= lim) : (i += 1) { var n = i;
+    while (n > 1) { if (@mod(n, 2) == 0) { n = @divTrunc(n, 2); t += 1; }
+      else { n = @divTrunc(n * 3 + 1, 2); t += 2; }
+      if (t > 1_000_000_000) t = @mod(t, 1_000_003); } }
+  return @intCast(@mod(t, 251)); }
+""",
+        },
+    },
+    "array": {
+        "A": {
+            "nirmal": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਨੇ: [ਪੂਰਨ੩੨; 1024];\n" + _NIRMAL_PARSE + """
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ ਪਾਸਸੀਮਾ = ਸੰਖਿਆਪੜ੍ਹੋ(ਦਲੀਲ(1));
+    ਬਦਲ i: ਪੂਰਨ੩੨ = 0;
+    ਜਦਤੱਕ 0 <= i && i < 1024 { ਖਾਨੇ[i] = i % 97; i = i + 1; }
+    ਬਦਲ ਕੁੱਲ: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ ਪਾਸ: ਪੂਰਨ੩੨ = 0;
+    ਜਦਤੱਕ ਪਾਸ < ਪਾਸਸੀਮਾ {
+        ਬਦਲ j: ਪੂਰਨ੩੨ = 0;
+        ਜਦਤੱਕ 0 <= j && j < 1024 {
+            ਕੁੱਲ = ਕੁੱਲ + ਖਾਨੇ[j];
+            ਜੇ ਕੁੱਲ > 1000000000 { ਕੁੱਲ = ਕੁੱਲ % 1000003; }
+            j = j + 1;
+        }
+        ਪਾਸ = ਪਾਸ + 1;
+    }
+    ਵਾਪਸ ਕੁੱਲ % 251;
+}
+""",
+            "c": """
+#include <stdint.h>
+#include <stdlib.h>
+static int32_t cells[1024];
+int main(int argc, char **argv) { int32_t passes = atoi(argv[1]);
+  for (int32_t i = 0; i < 1024; i++) cells[i] = i % 97;
+  int32_t total = 0;
+  for (int32_t pass = 0; pass < passes; pass++)
+    for (int32_t j = 0; j < 1024; j++) { total += cells[j];
+      if (total > 1000000000) total %= 1000003; }
+  return total % 251; }
+""",
+            "rs": """
+static mut CELLS: [i32; 1024] = [0; 1024];
+fn main() { let passes: i32 = std::env::args().nth(1).unwrap().parse().unwrap();
+  unsafe { for i in 0..1024 { CELLS[i] = (i % 97) as i32; }
+    let mut total: i32 = 0;
+    for _ in 0..passes { for j in 0..1024 { total += CELLS[j];
+      if total > 1_000_000_000 { total %= 1_000_003; } } }
+    std::process::exit(total % 251); } }
+""",
+            "zig": """
+const std = @import("std");
+var cells: [1024]i32 = undefined;
+pub fn main() u8 { var it = std.process.args(); _ = it.next();
+  const passes = std.fmt.parseInt(i32, it.next() orelse return 2, 10) catch return 2;
+  for (0..1024) |i| cells[i] = @intCast(i % 97);
+  var total: i32 = 0; var pass: i32 = 0;
+  while (pass < passes) : (pass += 1) { var j: usize = 0;
+    while (j < 1024) : (j += 1) { total += cells[j];
+      if (total > 1000000000) total = @mod(total, 1000003); } }
+  return @intCast(@mod(total, 251)); }
+""",
+        },
+        "B": {
+            "nirmal": "ਅਸੁਰੱਖਿਅਤ ਬਦਲ ਖਾਨੇ: [ਪੂਰਨ੩੨; 1024];\n" + _NIRMAL_PARSE + """
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ ਪਾਸਸੀਮਾ = ਸੰਖਿਆਪੜ੍ਹੋ(ਦਲੀਲ(1));
+    ਬਦਲ i: ਪੂਰਨ੩੨ = 0;
+    ਜਦਤੱਕ 0 <= i && i < 1024 { ਖਾਨੇ[i] = i % 97; i = i + 1; }
+    ਬਦਲ t0: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ t1: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ t2: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ t3: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ ਪਾਸ: ਪੂਰਨ੩੨ = 0;
+    ਜਦਤੱਕ ਪਾਸ < ਪਾਸਸੀਮਾ {
+        ਬਦਲ j: ਪੂਰਨ੩੨ = 0;
+        ਜਦਤੱਕ 0 <= j && j < 1024 {
+            t0 = t0 + ਖਾਨੇ[j];
+            t1 = t1 + ਖਾਨੇ[j + 1];
+            t2 = t2 + ਖਾਨੇ[j + 2];
+            t3 = t3 + ਖਾਨੇ[j + 3];
+            j = j + 4;
+        }
+        ਜੇ t0 > 1000000000 { t0 = t0 % 1000003; }
+        ਜੇ t1 > 1000000000 { t1 = t1 % 1000003; }
+        ਜੇ t2 > 1000000000 { t2 = t2 % 1000003; }
+        ਜੇ t3 > 1000000000 { t3 = t3 % 1000003; }
+        ਪਾਸ = ਪਾਸ + 1;
+    }
+    ਵਾਪਸ (t0 + t1 + t2 + t3) % 251;
+}
+""",
+            "c": """
+#include <stdint.h>
+#include <stdlib.h>
+static int32_t cells[1024];
+int main(int argc, char **argv) { int32_t passes = atoi(argv[1]);
+  for (int32_t i = 0; i < 1024; i++) cells[i] = i % 97;
+  int32_t t0 = 0, t1 = 0, t2 = 0, t3 = 0;
+  for (int32_t pass = 0; pass < passes; pass++) {
+    for (int32_t j = 0; j < 1024; j += 4) {
+      t0 += cells[j]; t1 += cells[j + 1]; t2 += cells[j + 2]; t3 += cells[j + 3]; }
+    if (t0 > 1000000000) t0 %= 1000003;
+    if (t1 > 1000000000) t1 %= 1000003;
+    if (t2 > 1000000000) t2 %= 1000003;
+    if (t3 > 1000000000) t3 %= 1000003; }
+  return (t0 + t1 + t2 + t3) % 251; }
+""",
+            "rs": """
+static mut CELLS: [i32; 1024] = [0; 1024];
+fn main() { let passes: i32 = std::env::args().nth(1).unwrap().parse().unwrap();
+  unsafe { for i in 0..1024 { CELLS[i] = (i % 97) as i32; }
+    let (mut t0, mut t1, mut t2, mut t3): (i32, i32, i32, i32) = (0, 0, 0, 0);
+    for _ in 0..passes { let mut j = 0;
+      while j < 1024 { t0 += CELLS[j]; t1 += CELLS[j + 1];
+        t2 += CELLS[j + 2]; t3 += CELLS[j + 3]; j += 4; }
+      if t0 > 1_000_000_000 { t0 %= 1_000_003; }
+      if t1 > 1_000_000_000 { t1 %= 1_000_003; }
+      if t2 > 1_000_000_000 { t2 %= 1_000_003; }
+      if t3 > 1_000_000_000 { t3 %= 1_000_003; } }
+    std::process::exit((t0 + t1 + t2 + t3) % 251); } }
+""",
+            "zig": """
+const std = @import("std");
+var cells: [1024]i32 = undefined;
+pub fn main() u8 { var it = std.process.args(); _ = it.next();
+  const passes = std.fmt.parseInt(i32, it.next() orelse return 2, 10) catch return 2;
+  for (0..1024) |i| cells[i] = @intCast(i % 97);
+  var t0: i32 = 0; var t1: i32 = 0; var t2: i32 = 0; var t3: i32 = 0;
+  var pass: i32 = 0;
+  while (pass < passes) : (pass += 1) { var j: usize = 0;
+    while (j < 1024) : (j += 4) { t0 += cells[j]; t1 += cells[j + 1];
+      t2 += cells[j + 2]; t3 += cells[j + 3]; }
+    if (t0 > 1000000000) t0 = @mod(t0, 1000003);
+    if (t1 > 1000000000) t1 = @mod(t1, 1000003);
+    if (t2 > 1000000000) t2 = @mod(t2, 1000003);
+    if (t3 > 1000000000) t3 = @mod(t3, 1000003); }
+  return @intCast(@mod(t0 + t1 + t2 + t3, 251)); }
+""",
+        },
+    },
+    "divmod": {
+        "A": {
+            "nirmal": _NIRMAL_PARSE + """
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ ਸੀਮਾ = ਸੰਖਿਆਪੜ੍ਹੋ(ਦਲੀਲ(1));
+    ਬਦਲ ਗਿਣਤੀ: ਪੂਰਨ੩੨ = 1;
+    ਬਦਲ ਕੁੱਲ: ਪੂਰਨ੩੨ = 0;
+    ਜਦਤੱਕ ਗਿਣਤੀ <= ਸੀਮਾ {
+        ਕੁੱਲ = ਕੁੱਲ + (ਗਿਣਤੀ * 7) / 13 + ਗਿਣਤੀ % 97;
+        ਜੇ ਕੁੱਲ > 1000000000 { ਕੁੱਲ = ਕੁੱਲ % 1000003; }
+        ਗਿਣਤੀ = ਗਿਣਤੀ + 1;
+    }
+    ਵਾਪਸ ਕੁੱਲ % 251;
+}
+""",
+            "c": """
+#include <stdint.h>
+#include <stdlib.h>
+int main(int argc, char **argv) { int32_t lim = atoi(argv[1]); int32_t t = 0;
+  for (int32_t i = 1; i <= lim; i++) { t += (i * 7) / 13 + i % 97;
+    if (t > 1000000000) t %= 1000003; }
+  return t % 251; }
+""",
+            "rs": """
+fn main() { let lim: i32 = std::env::args().nth(1).unwrap().parse().unwrap();
+  let mut t: i32 = 0; let mut i: i32 = 1;
+  while i <= lim { t += (i * 7) / 13 + i % 97;
+    if t > 1_000_000_000 { t %= 1_000_003; } i += 1; }
+  std::process::exit(t % 251); }
+""",
+            "zig": """
+const std = @import("std");
+pub fn main() u8 { var it = std.process.args(); _ = it.next();
+  const lim = std.fmt.parseInt(i32, it.next() orelse return 2, 10) catch return 2;
+  var t: i32 = 0; var i: i32 = 1;
+  while (i <= lim) : (i += 1) { t += @divTrunc(i * 7, 13) + @mod(i, 97);
+    if (t > 1_000_000_000) t = @mod(t, 1_000_003); }
+  return @intCast(@mod(t, 251)); }
+""",
+        },
+        "B": {
+            "nirmal": _NIRMAL_PARSE + """
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ ਸੀਮਾ = ਸੰਖਿਆਪੜ੍ਹੋ(ਦਲੀਲ(1));
+    ਬਦਲ ਗਿਣਤੀ: ਪੂਰਨ੩੨ = 1;
+    ਬਦਲ ਕੁੱਲ: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ q: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ r: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ m: ਪੂਰਨ੩੨ = 0;
+    ਜਦਤੱਕ ਗਿਣਤੀ <= ਸੀਮਾ {
+        r = r + 7;
+        ਜਦਤੱਕ r >= 13 { r = r - 13; q = q + 1; }
+        m = m + 1;
+        ਜੇ m == 97 { m = 0; }
+        ਕੁੱਲ = ਕੁੱਲ + q + m;
+        ਜੇ ਕੁੱਲ > 1000000000 { ਕੁੱਲ = ਕੁੱਲ % 1000003; }
+        ਗਿਣਤੀ = ਗਿਣਤੀ + 1;
+    }
+    ਵਾਪਸ ਕੁੱਲ % 251;
+}
+""",
+            "c": """
+#include <stdint.h>
+#include <stdlib.h>
+int main(int argc, char **argv) { int32_t lim = atoi(argv[1]); int32_t t = 0;
+  int32_t q = 0, r = 0, m = 0;
+  for (int32_t i = 1; i <= lim; i++) { r += 7;
+    while (r >= 13) { r -= 13; q++; }
+    if (++m == 97) m = 0;
+    t += q + m; if (t > 1000000000) t %= 1000003; }
+  return t % 251; }
+""",
+            "rs": """
+fn main() { let lim: i32 = std::env::args().nth(1).unwrap().parse().unwrap();
+  let mut t: i32 = 0; let mut i: i32 = 1;
+  let (mut q, mut r, mut m): (i32, i32, i32) = (0, 0, 0);
+  while i <= lim { r += 7;
+    while r >= 13 { r -= 13; q += 1; }
+    m += 1; if m == 97 { m = 0; }
+    t += q + m; if t > 1_000_000_000 { t %= 1_000_003; } i += 1; }
+  std::process::exit(t % 251); }
+""",
+            "zig": """
+const std = @import("std");
+pub fn main() u8 { var it = std.process.args(); _ = it.next();
+  const lim = std.fmt.parseInt(i32, it.next() orelse return 2, 10) catch return 2;
+  var t: i32 = 0; var i: i32 = 1;
+  var q: i32 = 0; var r: i32 = 0; var m: i32 = 0;
+  while (i <= lim) : (i += 1) { r += 7;
+    while (r >= 13) { r -= 13; q += 1; }
+    m += 1; if (m == 97) m = 0;
+    t += q + m; if (t > 1_000_000_000) t = @mod(t, 1_000_003); }
+  return @intCast(@mod(t, 251)); }
+""",
+        },
+    },
+    "call": {
+        "A": {
+            "nirmal": _NIRMAL_PARSE + """
+ਕੰਮ ਜੋੜ(ਅ: ਪੂਰਨ੩੨, ਬ: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ { ਵਾਪਸ ਅ + ਬ; }
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ ਸੀਮਾ = ਸੰਖਿਆਪੜ੍ਹੋ(ਦਲੀਲ(1));
+    ਬਦਲ ਗਿਣਤੀ: ਪੂਰਨ੩੨ = 1;
+    ਬਦਲ ਕੁੱਲ: ਪੂਰਨ੩੨ = 0;
+    ਜਦਤੱਕ ਗਿਣਤੀ <= ਸੀਮਾ {
+        ਕੁੱਲ = ਜੋੜ(ਕੁੱਲ, ਗਿਣਤੀ % 89);
+        ਗਿਣਤੀ = ਗਿਣਤੀ + 1;
+    }
+    ਵਾਪਸ ਕੁੱਲ % 251;
+}
+""",
+            "c": """
+#include <stdint.h>
+#include <stdlib.h>
+static int32_t add(int32_t a, int32_t b) { return a + b; }
+int main(int argc, char **argv) { int32_t lim = atoi(argv[1]); int32_t t = 0;
+  for (int32_t i = 1; i <= lim; i++) t = add(t, i % 89);
+  return t % 251; }
+""",
+            "rs": """
+fn add(a: i32, b: i32) -> i32 { a + b }
+fn main() { let lim: i32 = std::env::args().nth(1).unwrap().parse().unwrap();
+  let mut t: i32 = 0; let mut i: i32 = 1;
+  while i <= lim { t = add(t, i % 89); i += 1; }
+  std::process::exit(t % 251); }
+""",
+            "zig": """
+const std = @import("std");
+fn add(a: i32, b: i32) i32 { return a + b; }
+pub fn main() u8 { var it = std.process.args(); _ = it.next();
+  const lim = std.fmt.parseInt(i32, it.next() orelse return 2, 10) catch return 2;
+  var t: i32 = 0; var i: i32 = 1;
+  while (i <= lim) : (i += 1) { t = add(t, @mod(i, 89)); }
+  return @intCast(@mod(t, 251)); }
+""",
+        },
+        "B": {
+            "nirmal": _NIRMAL_PARSE + """
+ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ ਸੀਮਾ = ਸੰਖਿਆਪੜ੍ਹੋ(ਦਲੀਲ(1));
+    ਬਦਲ ਗਿਣਤੀ: ਪੂਰਨ੩੨ = 1;
+    ਬਦਲ ਕੁੱਲ: ਪੂਰਨ੩੨ = 0;
+    ਬਦਲ m: ਪੂਰਨ੩੨ = 0;
+    ਜਦਤੱਕ ਗਿਣਤੀ <= ਸੀਮਾ {
+        m = m + 1;
+        ਜੇ m == 89 { m = 0; }
+        ਕੁੱਲ = ਕੁੱਲ + m;
+        ਗਿਣਤੀ = ਗਿਣਤੀ + 1;
+    }
+    ਵਾਪਸ ਕੁੱਲ % 251;
+}
+""",
+            "c": """
+#include <stdint.h>
+#include <stdlib.h>
+int main(int argc, char **argv) { int32_t lim = atoi(argv[1]); int32_t t = 0;
+  int32_t m = 0;
+  for (int32_t i = 1; i <= lim; i++) { if (++m == 89) m = 0; t += m; }
+  return t % 251; }
+""",
+            "rs": """
+fn main() { let lim: i32 = std::env::args().nth(1).unwrap().parse().unwrap();
+  let mut t: i32 = 0; let mut i: i32 = 1; let mut m: i32 = 0;
+  while i <= lim { m += 1; if m == 89 { m = 0; } t += m; i += 1; }
+  std::process::exit(t % 251); }
+""",
+            "zig": """
+const std = @import("std");
+pub fn main() u8 { var it = std.process.args(); _ = it.next();
+  const lim = std.fmt.parseInt(i32, it.next() orelse return 2, 10) catch return 2;
+  var t: i32 = 0; var i: i32 = 1; var m: i32 = 0;
+  while (i <= lim) : (i += 1) { m += 1; if (m == 89) m = 0; t += m; }
+  return @intCast(@mod(t, 251)); }
+""",
+        },
+    },
+}
+
+def ab_oracle(workload, bound):
+    """Independent expected exit for both variants (they must agree)."""
+    if workload == "branch":
+        t = 0
+        for i in range(1, bound + 1):
+            n = i
+            while n > 1:
+                n = n // 2 if n % 2 == 0 else n * 3 + 1
+                t += 1
+                if t > 1000000000:
+                    t %= 1000003
+        return t % 251
+    if workload == "array":
+        cells = [i % 97 for i in range(1024)]
+        total = 0
+        for _ in range(bound):
+            for c in cells:
+                total += c
+                if total > 1000000000:
+                    total %= 1000003
+        return total % 251
+    if workload == "divmod":
+        t = 0
+        for i in range(1, bound + 1):
+            t += (i * 7) // 13 + i % 97
+            if t > 1000000000:
+                t %= 1000003
+        return t % 251
+    if workload == "call":
+        return sum(i % 89 for i in range(1, bound + 1)) % 251
+    raise ValueError(workload)
+
+def ab_arms(workload):
+    """arm -> (probe argv, build lambda src,out, language)"""
+    nirmal = os.environ.get("NIRMAL_BIN") or str(
+        ROOT.parent / "compiler/target/release/nirmal")
+    if not Path(nirmal).exists():
+        nirmal = shutil.which("nirmal") or nirmal
+    gcc = os.environ.get("GCC", "gcc")
+    clang = os.environ.get("CLANG", "clang")
+    rustc = os.environ.get("RUSTC", "rustc")
+    zig = os.environ.get("ZIG", "zig").split()
+    extra = ["--single-core"] if workload == "array" else []
+    return {
+        "nirmal": ([nirmal], lambda s, o: [nirmal, "build", str(s), "-O2",
+                                           "-o", str(o)] + extra, "nirmal"),
+        "gcc": ([gcc], lambda s, o: [gcc, "-O2", "-march=native",
+                                      str(s), "-o", str(o)], "c"),
+        "gcc-trapv": ([gcc], lambda s, o: [gcc, "-O2", "-march=native",
+                                            "-ftrapv", str(s), "-o", str(o)], "c"),
+        "clang": ([clang], lambda s, o: [clang, "-O2", "-march=native",
+                                          str(s), "-o", str(o)], "c"),
+        "rust": ([rustc], lambda s, o: [rustc, "-O", "-C", "target-cpu=native",
+                                        str(s), "-o", str(o)], "rs"),
+        "rust-checked": ([rustc], lambda s, o: [rustc, "-O", "-C",
+                                                "target-cpu=native", "-C",
+                                                "overflow-checks=on",
+                                                str(s), "-o", str(o)], "rs"),
+        "zig-fast": (zig, lambda s, o: [*zig, "build-exe", "-O", "ReleaseFast",
+                                        "-mcpu=native", str(s),
+                                        f"-femit-bin={o}"], "zig"),
+        "zig-safe": (zig, lambda s, o: [*zig, "build-exe", "-O", "ReleaseSafe",
+                                        "-mcpu=native", str(s),
+                                        f"-femit-bin={o}"], "zig"),
+    }
+
+def run_ab(rounds, as_json):
+    report = {"bounds": AB_BOUNDS, "rounds": rounds, "workloads": {}}
+    failures = 0
+    with tempfile.TemporaryDirectory(dir=Path.home()) as td:
+        td = Path(td)
+        for workload, bound in AB_BOUNDS.items():
+            expected = ab_oracle(workload, bound)
+            arms = ab_arms(workload)
+            built = {}   # (variant, arm) -> dict
+            for variant in ("A", "B"):
+                for arm, (probe, build, lang) in arms.items():
+                    exe = probe[0]
+                    if not (Path(exe).exists() or shutil.which(exe)):
+                        built[(variant, arm)] = {"missing": exe}
+                        continue
+                    src = td / f"{workload}-{variant}.{lang}"
+                    src.write_text(AB_SOURCES[workload][variant][lang],
+                                   encoding="utf-8")
+                    out = td / f"{workload}-{variant}-{arm}"
+                    start = time.perf_counter()
+                    r = subprocess.run(build(src, out), capture_output=True,
+                                       text=True)
+                    compile_ms = (time.perf_counter() - start) * 1000
+                    if r.returncode != 0 or not out.is_file():
+                        built[(variant, arm)] = {
+                            "error": f"compile rc={r.returncode}: "
+                                     f"{(r.stderr or r.stdout)[-400:]}"}
+                        if arm == "nirmal":
+                            failures += 1
+                        continue
+                    built[(variant, arm)] = {
+                        "path": str(out), "compile_ms": round(compile_ms, 2),
+                        "size_bytes": out.stat().st_size, "samples_ms": []}
+            # Warmup (exit-checked, untimed), then interleaved rotated
+            # rounds so machine drift hits every arm alike.
+            keys = [k for k, v in built.items() if "path" in v]
+            for key in keys:
+                for _ in range(2):
+                    r = subprocess.run([built[key]["path"], str(bound)],
+                                       capture_output=True)
+                    if r.returncode != expected:
+                        built[key] = {"error": f"warmup exit {r.returncode}, "
+                                               f"oracle {expected}"}
+                        failures += 1
+                        break
+            keys = [k for k, v in built.items() if "path" in v]
+            for rnd in range(rounds):
+                order = keys[rnd % len(keys):] + keys[:rnd % len(keys)] if keys else []
+                for key in order:
+                    start = time.perf_counter()
+                    r = subprocess.run([built[key]["path"], str(bound)],
+                                       capture_output=True)
+                    built[key]["samples_ms"].append(
+                        (time.perf_counter() - start) * 1000)
+                    if r.returncode != expected:
+                        built[key]["error"] = (f"exit {r.returncode}, "
+                                               f"oracle {expected}")
+                        failures += 1
+            rows = {}
+            for (variant, arm), v in sorted(built.items()):
+                if "samples_ms" in v and v["samples_ms"]:
+                    s = sorted(v["samples_ms"])
+                    rows[f"{variant}/{arm}"] = {
+                        "median_ms": round(statistics.median(s), 3),
+                        "min_ms": round(s[0], 3),
+                        "p95_ms": round(s[min(len(s) - 1,
+                                              int(len(s) * 0.95))], 3),
+                        "compile_ms": v["compile_ms"],
+                        "size_bytes": v["size_bytes"], "exit": expected}
+                else:
+                    rows[f"{variant}/{arm}"] = {
+                        k: v[k] for k in ("missing", "error") if k in v}
+            report["workloads"][workload] = {"bound": bound,
+                                             "expected_exit": expected,
+                                             "rows": rows}
+            if not as_json:
+                print(f"\n## AB {workload} bound={bound} exit={expected} "
+                      f"rounds={rounds} interleaved-rotated")
+                print("| variant/arm | median ms | min ms | p95 ms | "
+                      "compile ms | size B |")
+                print("|---|---:|---:|---:|---:|---:|")
+                for name, row in rows.items():
+                    if "median_ms" in row:
+                        print(f"| {name} | {row['median_ms']} | {row['min_ms']} "
+                              f"| {row['p95_ms']} | {row['compile_ms']} "
+                              f"| {row['size_bytes']} |")
+                    else:
+                        print(f"| {name} | {row} | | | | |")
+                # Verdicts: best overall, best safety-matched, A vs B.
+                ok = {n: r["median_ms"] for n, r in rows.items()
+                      if "median_ms" in r}
+                if ok:
+                    best = min(ok, key=ok.get)
+                    print(f"verdict {workload}: best overall {best} "
+                          f"{ok[best]} ms")
+                    safe = {n: m for n, m in ok.items()
+                            if n.split("/")[1] in AB_SAFETY_ARMS}
+                    if safe:
+                        bs = min(safe, key=safe.get)
+                        print(f"verdict {workload}: best safety-matched {bs} "
+                              f"{safe[bs]} ms")
+                    for arm in arms:
+                        a, b = ok.get(f"A/{arm}"), ok.get(f"B/{arm}")
+                        if a and b:
+                            keep = "B" if b < a else "A"
+                            print(f"verdict {workload} {arm}: A {a} ms vs "
+                                  f"B {b} ms -> keep {keep} "
+                                  f"({(a - b) / a * 100:+.1f}% B vs A)")
+    if as_json:
+        print(json.dumps(report, indent=2))
+    return 1 if failures else 0
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", type=int, default=7)
     ap.add_argument("--compile-runs", type=int, default=3)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--workload", default="workload", choices=[*EXPECTED_EXIT, "all"])
+    ap.add_argument("--ab", action="store_true", help="runtime-bound A/B algorithms branch/array/divmod/call vs C/Rust/Zig")
+    ap.add_argument("--ab-rounds", type=int, default=15)
     args = ap.parse_args()
+    if args.ab:
+        if args.ab_rounds < 1:
+            ap.error("--ab-rounds must be positive")
+        return run_ab(args.ab_rounds, args.json)
     if args.runs < 1 or args.compile_runs < 1:
         ap.error("sample counts must be positive")
     workloads = list(EXPECTED_EXIT) if args.workload == "all" else [args.workload]
