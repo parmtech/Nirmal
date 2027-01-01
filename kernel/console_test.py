@@ -58,7 +58,7 @@ def boot(opt, label, disk, commands, changes, apps):
                         while not data.endswith(prompt.encode()) and receive():
                             pass
                         tail = expected[-120:].decode(errors="replace")
-                        raise ValueError(f"{name} before command {i+1}, expected {tail!r}")
+                        raise ValueError(f"{name} before command {i+1}, expected {tail!r} actual {bytes(data[-200:])!r}")
                     wire = line.encode() if isinstance(line, str) else line
                     proc.stdin.write(wire + b"\n")
                     proc.stdin.flush()
