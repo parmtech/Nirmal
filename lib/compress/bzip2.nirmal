@@ -392,8 +392,20 @@
     }
     ਵਾਪਸ 0;
 }
-ਕੰਮ decode_block(max_out: ਪੂਰਨ੩੨, bcrc: ਕੁਦਰਤੀ੬੪,
-    orig: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+ਕੰਮ finish_block(bcrc: ਕੁਦਰਤੀ੬੪, out_start: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ got_crc: ਕੁਦਰਤੀ੬੪ = block_crc(
+        out_start, bz_state[1] - out_start);
+    ਜੇ got_crc != bcrc {
+        bz_state[1] = 0;
+        ਵਾਪਸ -19;
+    }
+    ਰੱਖ combined: ਕੁਦਰਤੀ੬੪ = bz_comb_get(0);
+    ਰੱਖ rotated: ਕੁਦਰਤੀ੬੪ = ((combined << 1)
+        | (combined >> 31)) & 4294967295;
+    bz_comb_set(0, rotated ^ bcrc);
+    ਵਾਪਸ 0;
+}
+ਕੰਮ read_header() -> ਪੂਰਨ੩੨ {
     ਬਦਲ nused = 0;
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 16 {
@@ -416,7 +428,7 @@
     }
     bz_state[6] = nused + 2;
     bz_state[7] = bits32(3);
-    ਰੱਖ nsel = bits32(15);
+    ਬਦਲ nsel = bits32(15);
     ਜੇ bz_state[7] < 2 || bz_state[7] > 6
         || nsel < 1 || nsel > 1024 {
         bz_state[1] = 0;
@@ -446,6 +458,16 @@
         bz_sel[i] = v;
         i = i + 1;
     }
+    bz_state[8] = nused;
+    bz_state[9] = nsel;
+    ਵਾਪਸ 0;
+}
+ਕੰਮ decode_block(max_out: ਪੂਰਨ੩੨, bcrc: ਕੁਦਰਤੀ੬੪,
+    orig: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ header_status = read_header();
+    ਜੇ header_status != 0 { ਵਾਪਸ header_status; }
+    ਰੱਖ nused = bz_state[8];
+    ਰੱਖ nsel = bz_state[9];
     ਰੱਖ lengths_status = read_lengths();
     ਜੇ lengths_status != 0 { ਵਾਪਸ lengths_status; }
     ਰੱਖ symbols_status = decode_symbols(nused, nsel);
@@ -453,17 +475,7 @@
     ਰੱਖ out_start = bz_state[1];
     ਰੱਖ expand_status = expand_block(orig, max_out);
     ਜੇ expand_status != 0 { ਵਾਪਸ expand_status; }
-    ਰੱਖ got_crc: ਕੁਦਰਤੀ੬੪ = block_crc(
-        out_start, bz_state[1] - out_start);
-    ਜੇ got_crc != bcrc {
-        bz_state[1] = 0;
-        ਵਾਪਸ -19;
-    }
-    ਰੱਖ combined: ਕੁਦਰਤੀ੬੪ = bz_comb_get(0);
-    ਰੱਖ rotated: ਕੁਦਰਤੀ੬੪ = ((combined << 1)
-        | (combined >> 31)) & 4294967295;
-    bz_comb_set(0, rotated ^ bcrc);
-    ਵਾਪਸ 0;
+    ਵਾਪਸ finish_block(bcrc, out_start);
 }
 // Decode the loaded stream; max_out is the caller's
 // decompression-bomb cap (1..16384). Returns output
