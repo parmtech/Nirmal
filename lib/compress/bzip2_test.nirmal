@@ -32,8 +32,8 @@
         ਵਾਪਸ ਬਾਈਟ(s, i);
     }
     ਜੇ kind == 3 {
-        ਰੱਖ s = "The quick brown fox. ";
-        ਵਾਪਸ ਬਾਈਟ(s, i % 21);
+        ਰੱਖ s2 = "The quick brown fox. ";
+        ਵਾਪਸ ਬਾਈਟ(s2, i % 21);
     }
     ਜੇ kind == 4 { ਵਾਪਸ i % 256; }
     ਜੇ kind == 5 {

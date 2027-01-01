@@ -209,16 +209,16 @@
         ਬਦਲ pending = -1;
         ਜਦਤੱਕ produced < n {
             idx = bz_nxt[idx];
-            ਰੱਖ b = bz_block[idx];
+            ਰੱਖ b2 = bz_block[idx];
             produced = produced + 1;
             ਜੇ pending >= 0 {
-                // b is the extra-repeat count.
-                ਜੇ bz_state[1] + b > max_out {
+                // b2 is the extra-repeat count.
+                ਜੇ bz_state[1] + b2 > max_out {
                     bz_state[1] = 0;
                     ਵਾਪਸ -17;
                 }
                 ਬਦਲ j = 0;
-                ਜਦਤੱਕ j < b {
+                ਜਦਤੱਕ j < b2 {
                     bz_out[bz_state[1]] = pending;
                     bz_state[1] = bz_state[1] + 1;
                     j = j + 1;
@@ -231,15 +231,15 @@
                     bz_state[1] = 0;
                     ਵਾਪਸ -17;
                 }
-                bz_out[bz_state[1]] = b;
+                bz_out[bz_state[1]] = b2;
                 bz_state[1] = bz_state[1] + 1;
-                ਜੇ b == last {
+                ਜੇ b2 == last {
                     same = same + 1;
                 } ਨਹੀਂਤਾਂ {
-                    last = b;
+                    last = b2;
                     same = 1;
                 }
-                ਜੇ same == 4 { pending = b; }
+                ਜੇ same == 4 { pending = b2; }
             }
         }
         ਜੇ pending >= 0 { bz_state[1] = 0; ਵਾਪਸ -18; }
@@ -364,10 +364,10 @@
             ਰੱਖ idx = sym - 1;
             ਜੇ idx >= nused { bz_state[1] = 0; ਵਾਪਸ -15; }
             ਰੱਖ b = bz_yy[idx];
-            ਬਦਲ j = idx;
-            ਜਦਤੱਕ j > 0 {
-                bz_yy[j] = bz_yy[j - 1];
-                j = j - 1;
+            ਬਦਲ j2 = idx;
+            ਜਦਤੱਕ j2 > 0 {
+                bz_yy[j2] = bz_yy[j2 - 1];
+                j2 = j2 - 1;
             }
             bz_yy[0] = b;
             ਜੇ bz_state[5] >= 16384 {
@@ -383,11 +383,11 @@
             bz_state[1] = 0;
             ਵਾਪਸ -14;
         }
-        ਬਦਲ j = 0;
-        ਜਦਤੱਕ j < run {
+        ਬਦਲ j3 = 0;
+        ਜਦਤੱਕ j3 < run {
             bz_block[bz_state[5]] = bz_yy[0];
             bz_state[5] = bz_state[5] + 1;
-            j = j + 1;
+            j3 = j3 + 1;
         }
     }
     ਵਾਪਸ 0;
@@ -450,10 +450,10 @@
         }
         ਜੇ bz_state[4] != 0 { bz_state[1] = 0; ਵਾਪਸ -9; }
         ਰੱਖ v = bz_mtf[k];
-        ਬਦਲ j = k;
-        ਜਦਤੱਕ j > 0 {
-            bz_mtf[j] = bz_mtf[j - 1];
-            j = j - 1;
+        ਬਦਲ j2 = k;
+        ਜਦਤੱਕ j2 > 0 {
+            bz_mtf[j2] = bz_mtf[j2 - 1];
+            j2 = j2 - 1;
         }
         bz_mtf[0] = v;
         bz_sel[i] = v;

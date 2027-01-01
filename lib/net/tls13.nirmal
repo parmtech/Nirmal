@@ -394,9 +394,9 @@
     i = 0;
     ਜਦਤੱਕ i < 4 {
         ਰੱਖ g_v: ਕੁਦਰਤੀ੬੪ = tls_scratch64_get(i);
-        ਰੱਖ carry = g_v >> 26;
+        ਰੱਖ carry2 = g_v >> 26;
         tls_scratch64_set(i, tls_scratch64_get(i) & 67108863);
-        tls_scratch64_set(i + 1, tls_scratch64_get(i + 1) + carry);
+        tls_scratch64_set(i + 1, tls_scratch64_get(i + 1) + carry2);
         i = i + 1;
     }
     ਜੇ tls_scratch64_get(4) >= 67108864 {
@@ -405,7 +405,7 @@
         ਜਦਤੱਕ i < 5 { poly_h_set(i, tls_scratch64_get(i)); i = i + 1; }
     }
     // Tag = (h + s) mod 2^128, little-endian.
-    ਬਦਲ carry = 0;
+    ਬਦਲ tag_carry = 0;
     i = 0;
     ਜਦਤੱਕ i < 16 {
         ਰੱਖ bitpos = i * 8;
@@ -418,9 +418,9 @@
             v = v | (h_next << ਜਾਂਚਬਦਲੀ(26 - shift));
         }
         ਰੱਖ low: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(v & 255);
-        ਰੱਖ total = low + poly_s[i] + carry;
+        ਰੱਖ total = low + poly_s[i] + tag_carry;
         tls_tag[i] = total & 255;
-        carry = total >> 8;
+        tag_carry = total >> 8;
         i = i + 1;
     }
 }
