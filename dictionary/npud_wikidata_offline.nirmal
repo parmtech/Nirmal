@@ -38,6 +38,23 @@
         i = i - 1;
     }
 }
+ਕੰਮ print_int64(v: ਪੂਰਨ੬੪) {
+    ਜੇ v == 0 { ਲਿਖੋ("0"); ਵਾਪਸ; }
+    ਬਦਲ x = v;
+    ਜੇ x < 0 { ਲਿਖੋ("-"); x = 0 - x; }
+    ਬਦਲ n = 0;
+    ਜਦਤੱਕ x > 0 {
+        wo_digits[n] = ਜਾਂਚਬਦਲੀ(x % 10);
+        n = n + 1;
+        x = x / 10;
+    }
+    ਬਦਲ i = n - 1;
+    ਰੱਖ hex = "0123456789";
+    ਜਦਤੱਕ i >= 0 {
+        ਲਿਖੋ(ਟੁਕੜਾ(hex, wo_digits[i], 1));
+        i = i - 1;
+    }
+}
 ਕੰਮ print_lid(v: ਪੂਰਨ੩੨) {
     ਲਿਖੋ("L");
     print_int(v);
@@ -499,7 +516,7 @@
     ਬਦਲ fetched = 0;
     ਬਦਲ last_status = 0;
     ਬਦਲ body_len = 0;
-    ਬਦਲ lastrevid = 0;
+    ਬਦਲ lastrevid: ਪੂਰਨ੬੪ = 0;
     ਜਦਤੱਕ attempt < 12 && fetched == 0 {
         ਰੱਖ status = ਐਚਟੀਟੀਪੀਐਸ::get(
             "www.wikidata.org", path, anchor,
@@ -540,7 +557,7 @@
                             ਜੇ str_eq_pool(id0, lid) {
                                 ਜੇ rev0 >= 0 {
                                     lastrevid =
-                                        ਜੇਸਨਡੋਮ::int_value(
+                                        ਜੇਸਨਡੋਮ::int64_value(
                                             raw0, rev0);
                                     ਜੇ lastrevid > 0 {
                                         fetched = 1;
@@ -602,7 +619,7 @@
     ਲਿਖੋ("{\"id\": \"");
     ਲਿਖੋ(lid);
     ਲਿਖੋ("\", \"lastrevid\": ");
-    print_int(lastrevid);
+    print_int64(lastrevid);
     ਲਿਖੋ(", \"request_url\": \"https://www.wikidata.org/w/api.php?action=wbgetentities&ids=");
     ਲਿਖੋ(lid);
     ਲਿਖੋ("&format=json&maxlag=5\", \"response_bytes\": ");
