@@ -480,7 +480,22 @@
             + hs_msg[at + 3];
         at = at + 4;
         ਜੇ at + ext_body > hs_state[2] { ਵਾਪਸ -3; }
-        ਜੇ ext_type != 0 && ext_type != 16 {
+        // Structural allow-list (RFC 8446 EE legal):
+        // server_name 0, max_fragment_length 1,
+        // supported_groups 10, ec_point_formats 11,
+        // use_srtp 14, heartbeat 15, ALPN 16,
+        // client/server_certificate_type 19/20.
+        ਬਦਲ ext_ok = 0;
+        ਜੇ ext_type == 0 { ext_ok = 1; }
+        ਜੇ ext_type == 1 { ext_ok = 1; }
+        ਜੇ ext_type == 10 { ext_ok = 1; }
+        ਜੇ ext_type == 11 { ext_ok = 1; }
+        ਜੇ ext_type == 14 { ext_ok = 1; }
+        ਜੇ ext_type == 15 { ext_ok = 1; }
+        ਜੇ ext_type == 16 { ext_ok = 1; }
+        ਜੇ ext_type == 19 { ext_ok = 1; }
+        ਜੇ ext_type == 20 { ext_ok = 1; }
+        ਜੇ ext_ok == 0 {
             ਵਾਪਸ -4;
         }
         ਜੇ ext_type == 0 && ext_body != 0 { ਵਾਪਸ -4; }

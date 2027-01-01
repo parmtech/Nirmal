@@ -114,15 +114,21 @@ jobs:
           yes | "$sdkmanager" --licenses > /dev/null || true
           "$sdkmanager" "platform-tools" "emulator" \
             "system-images;android-34;google_apis;x86_64"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo "no" | "$sdk/cmdline-tools/latest/bin/avdmanager" \
             create avd -n nirmal34 \
             -k "system-images;android-34;google_apis;x86_64" \
             --force
+          ls -la "$ANDROID_AVD_HOME"
+          "$sdk/emulator/emulator" -list-avds
       - name: Boot emulator, install, launch, tap, Home, Back
         run: |
           set -euo pipefail
           sdk="$ANDROID_SDK_ROOT"
           adb="$sdk/platform-tools/adb"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          "$sdk/emulator/emulator" -list-avds
           "$sdk/emulator/emulator" -avd nirmal34 -no-window \
             -no-audio -gpu swiftshader_indirect -accel on \
             -no-snapshot -no-boot-anim -no-metrics \
