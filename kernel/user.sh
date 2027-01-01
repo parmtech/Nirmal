@@ -78,6 +78,7 @@ ASM
             --extern-symbol rings_flags=rings_flags \
             --extern-symbol rings_load_tables=rings_load_tables \
             > "$out/rings-$opt.ll" || rings_status=$?
+        echo "rings emitter status $rings_status" | tee -a "$out/status.log"
         [[ "$rings_status" == 42 ]]
         "$native_kit/nirmal-native" "$out/rings-$opt.ll" \
             --emit-object --driver-library > "$out/rings-nirmal-$opt.o"
@@ -86,6 +87,7 @@ ASM
             "$out/rings-nirmal-$opt.o" "$out/rings-$opt.o"
         "$native_kit/nirmal-native" --write-rings-tables \
             > "$out/rings-tables-$opt.o"
+        echo "rings driver object built" | tee -a "$out/status.log"
         rings_objects+=("$out/rings-tables-$opt.o")
     else
         cc "${flags[@]}" "${kernel_c_flags[@]}" "-$opt" -c kernel/rings.c -o "$out/rings-$opt.o"
