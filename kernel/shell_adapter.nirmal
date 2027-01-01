@@ -7,7 +7,6 @@
 // (op/plen/tlen/ordinal/path64/text128), CALCULATE/
 // INFO/GREET/QUIT actions from shell_core. Exact
 // banner/prompt/bye/error text lives in the core.
-ਮੋਡੀਊਲ ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ;
 ਵਰਤ ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ;
 ਬਾਹਰੀ ਕੰਮ console_request(service: ਪੂਰਨ੬੪,
     data: *ਬਦਲ ਕੁਦਰਤੀ੮, length: ਪੂਰਨ੬੪) -> ਪੂਰਨ੬੪;
