@@ -110,12 +110,9 @@ console_images() {
     # golden (transcript + confirmation) in gate extra set;
     # QEMU console boots run the guest shell.
     # volume_poll C oracle retired: exact Nirmal golden in gate extra set.
-    cc "${ccflags[@]}" "-$opt" -DVOLUME_TEST kernel/volume.c kernel/volume_test.c -o "$out/volume-$opt-test"
-    volume=$(mktemp -d)
-    python3 kernel/volume_init.py "$volume/test.img"
-    "$out/volume-$opt-test" "$volume/test.img" | tee -a "$out/status.log"
-    rm "$volume/test.img"
-    rmdir "$volume"
+    # volume C oracle retired: volume_test.nirmal golden
+    # (scripted torn/flush/readback) in gate extra set;
+    # QEMU console disk boots run volume_boot.
     "$native_kit/nirmal-native" --write-kernel-start-console > "$out/console-start.o"
     for mode in ram disk; do
         base="$out/console-$mode-$opt"
