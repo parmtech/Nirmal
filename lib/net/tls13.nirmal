@@ -448,12 +448,20 @@
     ਜਦਤੱਕ i < pad { poly_feed(0); i = i + 1; }
     i = 0;
     ਜਦਤੱਕ i < 8 {
-        poly_feed((tls_state[0] >> (i * 8)) & 255);
+        ਬਦਲ len_byte = 0;
+        ਜੇ i < 4 {
+            len_byte = (tls_state[0] >> (i * 8)) & 255;
+        }
+        poly_feed(len_byte);
         i = i + 1;
     }
     i = 0;
     ਜਦਤੱਕ i < 8 {
-        poly_feed((tls_state[1] >> (i * 8)) & 255);
+        ਬਦਲ len_byte2 = 0;
+        ਜੇ i < 4 {
+            len_byte2 = (tls_state[1] >> (i * 8)) & 255;
+        }
+        poly_feed(len_byte2);
         i = i + 1;
     }
     poly_finish();
