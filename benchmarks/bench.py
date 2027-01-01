@@ -169,6 +169,7 @@ def print_report(report):
 # A and B must produce the same exit code (asserted from the oracle);
 # B is kept only where it measurably wins, per the verdict lines.
 #
+# Nirmal pure driver takes no -O2 flag (its backend is the optimizer).
 # Safety arms are labelled, never mixed silently: Nirmal always traps on
 # i32 overflow; gcc-trapv / rust-checked / zig-safe are the safety-matched
 # peers; gcc/clang/rust/zig-fast run with overflow checks off (C overflow
@@ -646,7 +647,7 @@ def ab_arms(workload):
     zig = os.environ.get("ZIG", "zig").split()
     extra = ["--single-core"] if workload == "array" else []
     return {
-        "nirmal": ([nirmal], lambda s, o: [nirmal, "build", str(s), "-O2",
+        "nirmal": ([nirmal], lambda s, o: [nirmal, "build", str(s),
                                            "-o", str(o)] + extra, "nirmal"),
         "gcc": ([gcc], lambda s, o: [gcc, "-O2", "-march=native",
                                       str(s), "-o", str(o)], "c"),
