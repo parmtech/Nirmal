@@ -157,12 +157,14 @@
     bz_acc_set(0, 0);
     ਬਦਲ combined: ਕੁਦਰਤੀ੬੪ = 0;
     ਬਦਲ done = 0;
+    ਬਦਲ want: ਕੁਦਰਤੀ੬੪ = 0;
+    ਬਦਲ bcrc: ਕੁਦਰਤੀ੬੪ = 0;
     ਜਦਤੱਕ done == 0 {
         ਰੱਖ magic: ਕੁਦਰਤੀ੬੪ = bits(48);
         ਜੇ bz_state[4] != 0 { bz_state[1] = 0; ਵਾਪਸ -3; }
         ਜੇ magic == 25779555029136 {
             // 0x177245385090 end-of-stream magic.
-            ਰੱਖ want: ਕੁਦਰਤੀ੬੪ = bits(32);
+            want = bits(32);
             ਜੇ bz_state[4] != 0 || want != combined {
                 bz_state[1] = 0;
                 ਵਾਪਸ -4;
@@ -174,7 +176,7 @@
             done = 1;
         } ਨਹੀਂਤਾਂ ਜੇ magic == 54156738319193 {
             // 0x314159265359 block magic.
-            ਰੱਖ bcrc = bits(32);
+            bcrc = bits(32);
             ਰੱਖ randomised = bits32(1);
             ਰੱਖ orig = bits32(24);
             ਜੇ bz_state[4] != 0 || randomised != 0 {

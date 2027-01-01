@@ -417,7 +417,8 @@
             ਰੱਖ h_next: ਕੁਦਰਤੀ੬੪ = poly_h_get(limb + 1);
             v = v | (h_next << ਜਾਂਚਬਦਲੀ(26 - shift));
         }
-        ਰੱਖ total = ਜਾਂਚਬਦਲੀ(v & 255) + poly_s[i] + carry;
+        ਰੱਖ low: ਪੂਰਨ੩੨ = ਜਾਂਚਬਦਲੀ(v & 255);
+        ਰੱਖ total = low + poly_s[i] + carry;
         tls_tag[i] = total & 255;
         carry = total >> 8;
         i = i + 1;
