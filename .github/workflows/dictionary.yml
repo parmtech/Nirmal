@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Validate golden fixtures (Python oracle deleted, cont. 3)
+      - name: Stage dictionary goldens for native validation
         run: |
           set -euo pipefail
           mkdir -p results
@@ -347,6 +347,7 @@ jobs:
           done
           results/fixtures big
           sha=$(sha1sum results/big.bin | cut -d' ' -f1)
+          test "$sha" = 142cccea83dbc1f432cec9a4cec8aa1fb274d8d8
           test "$("$WD" dump-verify results/big.bin 20000000 "$sha")" = "dump_verify=ok bytes=20000000 sha1=$sha"
           reject_wd dump-verify results/big.bin 19999999 "$sha"
           test "$("$WD" sha1 results/big.bin)" = "$sha"
