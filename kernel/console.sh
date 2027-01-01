@@ -27,7 +27,7 @@ console_images() {
     echo "shell core emitter status $shell_status" | tee -a "$out/status.log"
     [[ "$shell_status" == 42 ]]
     "$native_kit/nirmal-native" "$out/shell-core.ll" \
-        --emit-object > "$out/shell-core.o"
+        --emit-object --driver-library > "$out/shell-core.o"
     echo "shell core native ok" | tee -a "$out/status.log"
     shell_status=0
     "$native_kit/nirmal-emitter" kernel/shell_adapter.nirmal \
@@ -72,8 +72,6 @@ console_images() {
         "$out/adapter-nirmal.o" "$out/adapter.o"
     "$native_kit/nirmal-native" --write-shell-start > "$out/shell-entry.o"
     echo "shell adapter linked symbols ok" | tee -a "$out/status.log"
-    nm "$out/shell-core.o" | tee -a "$out/status.log"
-    nm -u "$out/adapter.o" | tee -a "$out/status.log"
     "$native_kit/nirmal-link" --guest64 "$out/shell-entry.o" "$out/adapter.o" "$out/shell-core.o" "${app_io[@]}" > "$out/shell-$opt.elf64"
     echo "shell guest linked" | tee -a "$out/status.log"
     "$native_kit/nirmal-link" --guest64 "$out/calc-entry.o" "$out/sum-$opt.o" > "$out/calc-$opt.elf64"
