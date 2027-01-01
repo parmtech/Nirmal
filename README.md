@@ -18,38 +18,39 @@
 }
 ```
 
-Nirmal is an experimental Gurmukhi-first compiler for x86-64 Linux. The old Rust stage0 driver, C seed/shims and Python compiler tools were deleted by owner order (draft PR, owner merges); the compiler is the pure Nirmal kit (compiler/selfhost/*.nirmal + compiler/native/*.nirmal), rebuilt from an existing kit with the driver `rebuild`/`bootstrap` commands, and gated by the driver `ci` command (no shell, Python, Rust or Clang in compiler/). A seed kit binary is NOT in this repo: keep one before merging. Remaining non-Nirmal code and breakage are listed in the NIR-CODE-02 progress entry for this change. Running the result requires no AI service, compiler, interpreter or network access. Hosted executables use the Linux system toolchain. The [kernel experiment](kernel/README.md) runs the Nirmal physical frame allocator, timer callback and [round-robin scheduler](kernel/SCHEDULER.md). Two independent [Nirmal run queues](kernel/queues.nirmal) also distribute preempted tasks between two logical CPUs. A separate [user-mode test](kernel/USERSPACE.md) runs two copies of a Nirmal executable and prints Gurmukhi text through a kernel call. C and assembly handle CPU state, the boot interface and syscall transitions.
+Nirmal is an experimental Gurmukhi-first compiler for x86-64 Linux. The compiler, native backend, linker and driver sources are written in Nirmal. A published binary seed starts the build. The initial build uses a Bash recipe in the workflow. The rebuilt driver handles subsequent bootstrap checks. CI also uses external tools for independent checks, including Python, QEMU and Android SDK tools. Source file counts alone do not describe these dependencies.
 
 Start with the [published seed](docs/SEED-RELEASE.md). The instructions below require a fresh output directory.
 
 ## Run the example
 
-Use x86-64 Linux. From the repository root run the following in Bash.
+Use a clean, trusted checkout on x86-64 Linux. Review the [bootstrap commands](.github/workflows/pure-kit.yml) before running them. Run from the repository root in Bash with curl, tar, sed and GNU coreutils installed. Start with no seed, bootstrap or results directory.
 
 ```sh
+set -euo pipefail
 manifest=compiler/selfhost/seed-manifest.txt
 get() { sed -n "s/^$1=//p" "$manifest"; }
-(
-  set -eu
-  mkdir seed
-  curl --proto '=https' --proto-redir '=https' -fsSL "$(get asset_url)" -o seed/kit.tar.gz
-  echo "$(get asset_sha256)  seed/kit.tar.gz" | sha256sum -c -
-  tar -xzf seed/kit.tar.gz -C seed
-  for t in nirmal-self nirmal-emitter nirmal-native nirmal-link; do
-    echo "$(get "${t}_sha256")  seed/$t" | sha256sum -c -
-  done
-  # The pinned seed predates the ci command: build a current
-  # gen1 kit with the seed tools exactly as the pure-kit CI
-  # workflow bootstrap step does, then run the gate.
-  echo "build gen1 per .github/workflows/pure-kit.yml, then:"
-  echo "bootstrap/nirmal-self ci \"$PWD/seed\" \"$PWD/results\""
-) || exit 1
+test "$(get status)" = PUBLISHED
+test ! -e bootstrap && test ! -e results || exit 1
+mkdir seed
+curl --proto '=https' --proto-redir '=https' -fsSL "$(get asset_url)" -o seed/kit.tar.gz
+echo "$(get asset_sha256)  seed/kit.tar.gz" | sha256sum -c -
+tar -xzf seed/kit.tar.gz -C seed
+for t in nirmal-self nirmal-emitter nirmal-native nirmal-link; do
+  echo "$(get "${t}_sha256")  seed/$t" | sha256sum -c -
+done
+# Use the same intermediate and full backend stages as CI.
+recipe=$(sed -n '/^          stage=gen1-init$/,/^          stage=driver-ci$/p' .github/workflows/pure-kit.yml)
+test "$(printf '%s\n' "$recipe" | tail -1)" = '          stage=driver-ci'
+bash -euo pipefail -c "$recipe"
+bootstrap/nirmal-self ci "$PWD/seed" "$PWD/results"
 N=$PWD/results/gen2/nirmal-self
 source_file=compiler/tests/fixtures/sum42.nirmal
 "$N" check "$source_file"
 "$N" build "$source_file" --entry ਪਰਖ -o ./sum42
 status=0
 ./sum42 || status=$?
+test "$status" = 42
 echo "$status"
 ```
 
@@ -91,9 +92,9 @@ A single check is silent. Multiple checks print changed paths in argument order
 and accept up to 16 MiB of source in total. Prefix names starting with `-` with `./`.
 Review the preview before applying it. Never redirect stdout to the input path.
 The formatter has conservative fallbacks above 65,536 lines or 8,192 tokens per line.
-Use the staged rebuild above once with the published seed. Its old driver
-does not know the two source files for the new driver. The resulting kit can
-then run `"$N" bootstrap "$PWD/kit" "$PWD/compiler" "$PWD/next-kit"`.
+The published seed predates the current driver. After the staged build, run
+`"$N" bootstrap "$PWD/results/gen2" "$PWD/compiler" "$PWD/next-kit"`
+with a fresh output directory.
 
 Build outputs must be new files. Use `--entry NAME` to select another entry.
 The retired stage0 LSP, package, lint, in-place formatting, Dreamer and Clang options
@@ -138,8 +139,9 @@ for persistent images, folder transfers, aliases and limits.
 
 ## Reproduce the tests
 
+The example above already runs the driver CI gate. Use its output for the following commands.
+
 ```sh
-bootstrap/nirmal-self ci "$PWD/seed" "$PWD/results"
 results/gen2/nirmal-self library-test "$PWD/results/gen2"
 results/gen2/nirmal-self trap-test "$PWD/results/gen2"
 # Requires qemu-system-x86 and SeaBIOS; the driver builds and boots

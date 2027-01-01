@@ -14,6 +14,8 @@ on:
       - 'compiler/native/**'
       - 'compiler/cross/**'
       - 'tools/dx/**'
+      - 'dictionary/**/*.nirmal'
+      - 'benchmarks/**/*.nirmal'
       - 'compiler/tests/fixtures/**'
       - 'compiler/tests/pure_kit_test.nirmal'
       - 'compiler/tests/emitter_locals_case.nirmal'
@@ -31,6 +33,10 @@ on:
       - 'compiler/native/**'
       - 'compiler/cross/**'
       - 'tools/dx/**'
+      - 'dictionary/**/*.nirmal'
+      - 'benchmarks/**/*.nirmal'
+      - 'compiler/tests/fixtures/**'
+      - 'compiler/tests/pure_kit_test.nirmal'
       - 'compiler/tests/emitter_locals_case.nirmal'
       - 'compiler/tests/emitter_depth_case.nirmal'
       - 'compiler/tests/emitter_fuzz_cases.nirmal'
@@ -715,6 +721,22 @@ jobs:
           test "$rc" = 42
           timeout 30 results/diagnostic_cases > results/diagnostic.out
           echo "f3ad03f1cb89754c51f90642518ee1f13d3c4e623615d2a5c91d1c50d684039b  results/diagnostic.out" | sha256sum -c -
+      - name: Check six optimized workloads with the Nirmal runner
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" build benchmarks/bench_runner.nirmal --single-core -o results/bench-runner
+          for spec in workload:226 call:175 branch:94 divmod:154 array:8 float:107; do
+            name="${spec%:*}"
+            program="$PWD/results/bench-$name"
+            "$N" build "benchmarks/src/$name.nirmal" --single-core -o "$program"
+            echo "workload=$name bytes=$(wc -c < "$program")"
+            timeout 30 results/bench-runner "$program" 5 "${spec#*:}"
+          done
+          rc=0
+          timeout 10 results/bench-runner "$PWD/results/bench-call" 2 0 || rc=$?
+          test "$rc" = 2
+          timeout 10 results/bench-runner "$PWD/results/bench-call" 2 175
       - name: Record hashes
         if: always()
         run: |

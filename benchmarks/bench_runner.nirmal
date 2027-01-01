@@ -1,22 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-// Nirmal conversion of the run loop shared by
-// alloc_bench.py and core_bench.py (conversion A): run a
-// built workload N times, require the exact exit code every
-// run, print median/min wall time. The Python originals
-// also build the workload into a temp directory first;
-// that step stays Python for now because the hosted
-// process hook takes at most 4 argv entries and
-// `nirmal build <src> <lib> --single-core -O2 -o <prog>`
-// needs 6, and there is no temp-directory builtin yet
-// (see docs/PYTHON-TO-NIRMAL.md).
+// Run an already built executable repeatedly, verify each exit code,
+// and report process wall time. Compilation is measured separately.
 //
 // Usage: bench_runner <prog-path> <runs> <expected-exit>
-//   runs: 1..1024. prog-path is exec'd directly (no shell,
-//   no PATH search), stdio inherited like subprocess.run.
-// Output: runs=<n> median_ns=<ns> min_ns=<ns>
-// Median matches statistics.median (mean of the two middle
-// values for even counts). Exit: 0 ok, 1 usage,
-// 2 child exit mismatch or spawn failure, 3 clock failure.
+// runs 1..1024, expected exit 0..255. No shell or PATH search.
+// Even medians round down to whole nanoseconds. Exit 1 for usage,
+// 2 for a failed launch or wrong result, 3 for clock or output error.
 ਮੋਡੀਊਲ ਬੈਂਚਚਾਲਕ;
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ times: [ਪੂਰਨ੬੪; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ digits: [ਪੂਰਨ੩੨; 20];
@@ -99,7 +88,8 @@
     }
     ਬਦਲ median = times[runs / 2];
     ਜੇ runs % 2 == 0 {
-        median = (times[runs / 2 - 1] + times[runs / 2]) / 2;
+        ਰੱਖ lower = times[runs / 2 - 1];
+        median = lower + (median - lower) / 2;
     }
     ਜੇ ਲਿਖੋ("runs=") < 0 || ਛਾਪਸੰਖਿਆ(ਜਾਂਚਬਦਲੀ(runs)) < 0 { ਵਾਪਸ 3; }
     ਜੇ ਲਿਖੋ(" median_ns=") < 0 || ਛਾਪਸੰਖਿਆ(median) < 0 { ਵਾਪਸ 3; }
