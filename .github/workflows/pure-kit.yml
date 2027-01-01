@@ -204,7 +204,12 @@ jobs:
           chmod u+x "$out/nirmal-self"
           rm -rf "$w"
           stage=driver-ci
-          "$out/nirmal-self" ci "$seed" "$PWD/results"
+          echo "::notice::driver-ci start"
+          status=0
+          "$out/nirmal-self" ci "$seed" "$PWD/results" > "$PWD/ci.log" 2>&1 || status=$?
+          echo "::notice::driver-ci status=$status"
+          tail -n 60 "$PWD/ci.log" | while IFS= read -r line; do echo "::notice::ci: $line"; done
+          test "$status" = 0
       - name: Validate the gate manifest in Nirmal with the rebuilt kit
         run: |
           set -euo pipefail
