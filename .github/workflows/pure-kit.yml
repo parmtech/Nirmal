@@ -153,10 +153,15 @@ jobs:
           stage=gen1-cmd10
           # two-stage backend: seed storage limit is 1024 globals;
           # intermediate (stub shims, raised capacity) compiles full unit
+          stage=gen1-sub-emit
           emit "$out/nirmal-emitter" "$repo/compiler/native/decimal-float.nirmal" "$repo/compiler/native/x86-64.nirmal" "$repo/compiler/native/kernel-shims-stub.nirmal" "$repo/compiler/native/hosted-runtime.nirmal" "$repo/compiler/native/backend-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol native_arg=link_linux_arg --extern-symbol native_open=link_linux_open --extern-symbol native_read=link_linux_read --extern-symbol native_write=link_linux_write --extern-symbol native_close=link_linux_close --extern-symbol native_map=native_map --extern-symbol native_text=native_text --extern-symbol native_address=native_address --extern-symbol native_pointer=native_pointer > "$w/native-sub.ll"
+          stage=gen1-sub-native
           "$seed/nirmal-native" "$w/native-sub.ll" --emit-object --driver-library > "$w/native-sub.o"
+          stage=gen1-sub-link
           "$seed/nirmal-link" "$w/native-runtime.o" "$w/native-sub.o" > "$w/intermediate-native"
           chmod u+x "$w/intermediate-native"
+          stage=gen1-full-native
+          echo "::notice::sub globals=$(grep -c '^@' "$w/native-sub.ll" || true) full globals=$(grep -c '^@' "$w/native.ll" || true)"
           "$w/intermediate-native" "$w/native.ll" --emit-object --driver-library > "$w/native.o"
           stage=gen1-cmd11
           "$seed/nirmal-link" "$w/native-link-runtime.o" "$w/native-link.o" > "$out/nirmal-link"
