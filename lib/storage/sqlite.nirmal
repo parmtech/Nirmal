@@ -852,6 +852,164 @@
     sq_state[5] = sq_state[5] + 1;
 }
 
+ਕੰਮ build_indexes() -> ਪੂਰਨ੩੨ {
+// Index B-trees: group entries into leaf-sized
+// groups, then each later group's first entry
+// becomes the interior divider (held only there).
+ਬਦਲ idx = 0;
+ਜਦਤੱਕ idx < sq_state[11] {
+    ਬਦਲ groups = 0;
+    ਬਦਲ used = 8;
+    ਬਦਲ in_group = 0;
+    ਬਦਲ seen = 0;
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < sq_state[12] {
+        ਜੇ sq_iidx[r] == idx {
+            ਰੱਖ on_page = local_cell_len(sq_ilen[r],
+                sq_ipayload[r], 1);
+            ਜੇ on_page + 10 > 4096 { ਵਾਪਸ -5; }
+            ਜੇ in_group > 0
+                && used + 2 + on_page > 4096 {
+                sq_leaf_count[groups] = in_group;
+                groups = groups + 1;
+                used = 8;
+                in_group = 0;
+            }
+            ਜੇ in_group == 0 {
+                sq_leaf_first[groups] = seen;
+            }
+            used = used + 2 + on_page;
+            in_group = in_group + 1;
+            seen = seen + 1;
+        }
+        r = r + 1;
+    }
+    sq_leaf_count[groups] = in_group;
+    groups = groups + 1;
+    ਜੇ seen == 0 { groups = 1; }
+    ਜੇ groups > 512 { ਵਾਪਸ -5; }
+    ਜੇ groups == 1 {
+        sq_iroot[idx] = sq_state[10];
+        sq_state[10] = sq_state[10] + 1;
+        ਜੇ sq_state[10] > 65 { ਵਾਪਸ -3; }
+        ਜੇ !write_index_leaf(sq_iroot[idx], idx, 0,
+                seen) {
+            ਵਾਪਸ -3;
+        }
+    } ਨਹੀਂਤਾਂ {
+        // Last group of one entry: divider is the
+        // previous group's last entry instead.
+        ਬਦਲ adjusted = 0;
+        ਜੇ sq_leaf_count[groups - 1] == 1
+            && sq_leaf_count[groups - 2] >= 2 {
+            sq_leaf_count[groups - 2]
+                = sq_leaf_count[groups - 2] - 1;
+            sq_idiv[groups - 2]
+                = sq_leaf_first[groups - 1] - 1;
+            adjusted = 1;
+        }
+        ਬਦਲ g = 1;
+        ਜਦਤੱਕ g < groups {
+            ਜੇ adjusted == 0 || g < groups - 1 {
+                sq_idiv[g - 1] = sq_leaf_first[g];
+            }
+            g = g + 1;
+        }
+        // Interior must fit one page (two levels).
+        ਬਦਲ int_used = 12;
+        g = 0;
+        ਜਦਤੱਕ g + 1 < groups {
+            ਬਦਲ seen2 = 0;
+            ਬਦਲ r2 = 0;
+            ਬਦਲ div_len = 0;
+            ਜਦਤੱਕ r2 < sq_state[12] {
+                ਜੇ sq_iidx[r2] == idx {
+                    ਜੇ seen2 == sq_idiv[g] {
+                        div_len = local_cell_len(
+                            sq_ilen[r2],
+                            sq_ipayload[r2], 1);
+                    }
+                    seen2 = seen2 + 1;
+                }
+                r2 = r2 + 1;
+            }
+            int_used = int_used + 2 + 4 + div_len;
+            g = g + 1;
+        }
+        ਜੇ int_used > 4096 { ਵਾਪਸ -6; }
+        sq_iroot[idx] = sq_state[10];
+        sq_state[10] = sq_state[10] + 1;
+        g = 0;
+        ਜਦਤੱਕ g < groups {
+            sq_leaf_page[g] = sq_state[10];
+            sq_state[10] = sq_state[10] + 1;
+            ਜੇ sq_state[10] > 65 { ਵਾਪਸ -3; }
+            ਬਦਲ first = sq_leaf_first[g];
+            ਬਦਲ count = sq_leaf_count[g];
+            ਜੇ g > 0 {
+                // Divider entry is not in the leaf,
+                // except the adjusted last group.
+                ਜੇ sq_idiv[g - 1] == first {
+                    first = first + 1;
+                    count = count - 1;
+                }
+            }
+            ਜੇ count < 1 { ਵਾਪਸ -6; }
+            ਜੇ !write_index_leaf(sq_leaf_page[g], idx,
+                    first, count) {
+                ਵਾਪਸ -3;
+            }
+            g = g + 1;
+        }
+        ਜੇ !write_index_interior(sq_iroot[idx], idx,
+                groups) {
+            ਵਾਪਸ -3;
+        }
+    }
+    idx = idx + 1;
+}
+    ਵਾਪਸ 0;
+}
+ਕੰਮ build_schema() -> ਪੂਰਨ੩੨ {
+// Schema cells: tables then indexes, each
+// (type, name, tbl_name, rootpage, sql-or-null).
+sq_state[7] = 0;
+ਰੱਖ schema_total = sq_state[0] + sq_state[11];
+ਬਦਲ e = 0;
+ਜਦਤੱਕ e < schema_total {
+    sq_state[4] = 0;
+    sq_state[13] = 0;
+    sq_state[5] = 0;
+    sq_state[6] = 0;
+    ਜੇ e < sq_state[0] {
+        ਜੇ !col_text("table") { ਵਾਪਸ -4; }
+        schema_text_col(0, e);
+        schema_text_col(0, e);
+        ਜੇ !col_int(sq_troot[e]) { ਵਾਪਸ -4; }
+        schema_text_col(3, e);
+    } ਨਹੀਂਤਾਂ {
+        ਰੱਖ it = e - sq_state[0];
+        ਜੇ !col_text("index") { ਵਾਪਸ -4; }
+        schema_text_col(1, it);
+        schema_text_col(2, it);
+        ਜੇ !col_int(sq_iroot[it]) { ਵਾਪਸ -4; }
+        ਜੇ sq_isql_len[it] == 0 {
+            ਜੇ !col_null() { ਵਾਪਸ -4; }
+        } ਨਹੀਂਤਾਂ {
+            schema_text_col(4, it);
+        }
+    }
+    sq_leaf_first[e] = sq_state[7];
+    ਰੱਖ n = encode_cell(1, sq_state[7], e + 1);
+    ਜੇ n < 0 { ਵਾਪਸ -4; }
+    sq_leaf_count[e] = n;
+    sq_state[7] = sq_state[7] + n;
+    sq_state[4] = -1;
+    e = e + 1;
+}
+ਜੇ !write_leaf(1, -1, 0, schema_total) { ਵਾਪਸ -4; }
+    ਵਾਪਸ 0;
+}
 // Build the complete image; returns byte length or
 // negative. Tables/indexes added before rows/entries.
 ਜਨਤਕ ਕੰਮ build() -> ਪੂਰਨ੩੨ {
@@ -914,158 +1072,10 @@
         }
         t = t + 1;
     }
-    // Index B-trees: group entries into leaf-sized
-    // groups, then each later group's first entry
-    // becomes the interior divider (held only there).
-    ਬਦਲ idx = 0;
-    ਜਦਤੱਕ idx < sq_state[11] {
-        ਬਦਲ groups = 0;
-        ਬਦਲ used = 8;
-        ਬਦਲ in_group = 0;
-        ਬਦਲ seen = 0;
-        ਬਦਲ r = 0;
-        ਜਦਤੱਕ r < sq_state[12] {
-            ਜੇ sq_iidx[r] == idx {
-                ਰੱਖ on_page = local_cell_len(sq_ilen[r],
-                    sq_ipayload[r], 1);
-                ਜੇ on_page + 10 > 4096 { ਵਾਪਸ -5; }
-                ਜੇ in_group > 0
-                    && used + 2 + on_page > 4096 {
-                    sq_leaf_count[groups] = in_group;
-                    groups = groups + 1;
-                    used = 8;
-                    in_group = 0;
-                }
-                ਜੇ in_group == 0 {
-                    sq_leaf_first[groups] = seen;
-                }
-                used = used + 2 + on_page;
-                in_group = in_group + 1;
-                seen = seen + 1;
-            }
-            r = r + 1;
-        }
-        sq_leaf_count[groups] = in_group;
-        groups = groups + 1;
-        ਜੇ seen == 0 { groups = 1; }
-        ਜੇ groups > 512 { ਵਾਪਸ -5; }
-        ਜੇ groups == 1 {
-            sq_iroot[idx] = sq_state[10];
-            sq_state[10] = sq_state[10] + 1;
-            ਜੇ sq_state[10] > 65 { ਵਾਪਸ -3; }
-            ਜੇ !write_index_leaf(sq_iroot[idx], idx, 0,
-                    seen) {
-                ਵਾਪਸ -3;
-            }
-        } ਨਹੀਂਤਾਂ {
-            // Last group of one entry: divider is the
-            // previous group's last entry instead.
-            ਬਦਲ adjusted = 0;
-            ਜੇ sq_leaf_count[groups - 1] == 1
-                && sq_leaf_count[groups - 2] >= 2 {
-                sq_leaf_count[groups - 2]
-                    = sq_leaf_count[groups - 2] - 1;
-                sq_idiv[groups - 2]
-                    = sq_leaf_first[groups - 1] - 1;
-                adjusted = 1;
-            }
-            ਬਦਲ g = 1;
-            ਜਦਤੱਕ g < groups {
-                ਜੇ adjusted == 0 || g < groups - 1 {
-                    sq_idiv[g - 1] = sq_leaf_first[g];
-                }
-                g = g + 1;
-            }
-            // Interior must fit one page (two levels).
-            ਬਦਲ int_used = 12;
-            g = 0;
-            ਜਦਤੱਕ g + 1 < groups {
-                ਬਦਲ seen2 = 0;
-                ਬਦਲ r2 = 0;
-                ਬਦਲ div_len = 0;
-                ਜਦਤੱਕ r2 < sq_state[12] {
-                    ਜੇ sq_iidx[r2] == idx {
-                        ਜੇ seen2 == sq_idiv[g] {
-                            div_len = local_cell_len(
-                                sq_ilen[r2],
-                                sq_ipayload[r2], 1);
-                        }
-                        seen2 = seen2 + 1;
-                    }
-                    r2 = r2 + 1;
-                }
-                int_used = int_used + 2 + 4 + div_len;
-                g = g + 1;
-            }
-            ਜੇ int_used > 4096 { ਵਾਪਸ -6; }
-            sq_iroot[idx] = sq_state[10];
-            sq_state[10] = sq_state[10] + 1;
-            g = 0;
-            ਜਦਤੱਕ g < groups {
-                sq_leaf_page[g] = sq_state[10];
-                sq_state[10] = sq_state[10] + 1;
-                ਜੇ sq_state[10] > 65 { ਵਾਪਸ -3; }
-                ਬਦਲ first = sq_leaf_first[g];
-                ਬਦਲ count = sq_leaf_count[g];
-                ਜੇ g > 0 {
-                    // Divider entry is not in the leaf,
-                    // except the adjusted last group.
-                    ਜੇ sq_idiv[g - 1] == first {
-                        first = first + 1;
-                        count = count - 1;
-                    }
-                }
-                ਜੇ count < 1 { ਵਾਪਸ -6; }
-                ਜੇ !write_index_leaf(sq_leaf_page[g], idx,
-                        first, count) {
-                    ਵਾਪਸ -3;
-                }
-                g = g + 1;
-            }
-            ਜੇ !write_index_interior(sq_iroot[idx], idx,
-                    groups) {
-                ਵਾਪਸ -3;
-            }
-        }
-        idx = idx + 1;
-    }
-    // Schema cells: tables then indexes, each
-    // (type, name, tbl_name, rootpage, sql-or-null).
-    sq_state[7] = 0;
-    ਰੱਖ schema_total = sq_state[0] + sq_state[11];
-    ਬਦਲ e = 0;
-    ਜਦਤੱਕ e < schema_total {
-        sq_state[4] = 0;
-        sq_state[13] = 0;
-        sq_state[5] = 0;
-        sq_state[6] = 0;
-        ਜੇ e < sq_state[0] {
-            ਜੇ !col_text("table") { ਵਾਪਸ -4; }
-            schema_text_col(0, e);
-            schema_text_col(0, e);
-            ਜੇ !col_int(sq_troot[e]) { ਵਾਪਸ -4; }
-            schema_text_col(3, e);
-        } ਨਹੀਂਤਾਂ {
-            ਰੱਖ it = e - sq_state[0];
-            ਜੇ !col_text("index") { ਵਾਪਸ -4; }
-            schema_text_col(1, it);
-            schema_text_col(2, it);
-            ਜੇ !col_int(sq_iroot[it]) { ਵਾਪਸ -4; }
-            ਜੇ sq_isql_len[it] == 0 {
-                ਜੇ !col_null() { ਵਾਪਸ -4; }
-            } ਨਹੀਂਤਾਂ {
-                schema_text_col(4, it);
-            }
-        }
-        sq_leaf_first[e] = sq_state[7];
-        ਰੱਖ n = encode_cell(1, sq_state[7], e + 1);
-        ਜੇ n < 0 { ਵਾਪਸ -4; }
-        sq_leaf_count[e] = n;
-        sq_state[7] = sq_state[7] + n;
-        sq_state[4] = -1;
-        e = e + 1;
-    }
-    ਜੇ !write_leaf(1, -1, 0, schema_total) { ਵਾਪਸ -4; }
+    ਰੱਖ idx_status = build_indexes();
+    ਜੇ idx_status != 0 { ਵਾਪਸ idx_status; }
+    ਰੱਖ schema_status = build_schema();
+    ਜੇ schema_status != 0 { ਵਾਪਸ schema_status; }
     // 100-byte database header.
     ਰੱਖ magic = "SQLite format 3";
     ਬਦਲ i = 0;

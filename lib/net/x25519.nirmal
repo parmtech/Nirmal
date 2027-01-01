@@ -139,14 +139,13 @@
     fe_carry(dst);
 }
 ਕੰਮ fe_cswap(swap: ਪੂਰਨ੩੨, a: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {
-    // swap is 0 or 1; mask selects without a branch on
-    // the value path (limbs are non-negative, < 2^17).
-    ਰੱਖ mask = 0 - swap;
+    // swap is 0 or 1; arithmetic select, no branch.
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 16 {
-        ਰੱਖ d = mask & (fe[a * 16 + i] ^ fe[b * 16 + i]);
-        fe[a * 16 + i] = fe[a * 16 + i] ^ d;
-        fe[b * 16 + i] = fe[b * 16 + i] ^ d;
+        ਰੱਖ av = fe[a * 16 + i];
+        ਰੱਖ bv = fe[b * 16 + i];
+        fe[a * 16 + i] = av * (1 - swap) + bv * swap;
+        fe[b * 16 + i] = bv * (1 - swap) + av * swap;
         i = i + 1;
     }
 }
