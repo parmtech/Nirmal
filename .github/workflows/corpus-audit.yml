@@ -90,11 +90,13 @@ jobs:
           stage=gen1-cmd9
           "$seed/nirmal-native" "$w/native-link.ll" --emit-object --driver-library > "$w/native-link.o"
           stage=gen1-cmd10
-          echo "::notice::native.ll bytes=$(wc -c < "$w/native.ll") defines=$(grep -c '^define' "$w/native.ll" || true) globals=$(grep -c '^@' "$w/native.ll" || true) emitter.ll bytes=$(wc -c < "$w/emitter.ll") lines=$(wc -l < "$w/native.ll") atomic=$(grep -c atomicrmw "$w/native.ll" || true) cmpxchg=$(grep -c cmpxchg "$w/native.ll" || true) fence=$(grep -c fence "$w/native.ll" || true) volatile=$(grep -c volatile "$w/native.ll" || true) vec4=$(grep -c "<4 x" "$w/native.ll" || true) vec2=$(grep -c "<2 x" "$w/native.ll" || true) shuffle=$(grep -c shufflevector "$w/native.ll" || true)"
-          status=0
-          "$seed/nirmal-native" "$w/native.ll" --emit-object --driver-library > "$w/native.o" 2> "$w/native.err" || status=$?
-          echo "::notice::seed native native.ll status=$status err=$(tail -c 800 "$w/native.err" | tr '\n' ' ')"
-          test "$status" = 0
+          # two-stage backend: seed storage limit is 1024 globals;
+          # intermediate (stub shims, raised capacity) compiles full unit
+          emit "$out/nirmal-emitter" "$repo/compiler/native/decimal-float.nirmal" "$repo/compiler/native/x86-64.nirmal" "$repo/compiler/native/kernel-shims-stub.nirmal" "$repo/compiler/native/hosted-runtime.nirmal" "$repo/compiler/native/backend-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol native_arg=link_linux_arg --extern-symbol native_open=link_linux_open --extern-symbol native_read=link_linux_read --extern-symbol native_write=link_linux_write --extern-symbol native_close=link_linux_close --extern-symbol native_map=native_map --extern-symbol native_text=native_text --extern-symbol native_address=native_address --extern-symbol native_pointer=native_pointer > "$w/native-sub.ll"
+          "$seed/nirmal-native" "$w/native-sub.ll" --emit-object --driver-library > "$w/native-sub.o"
+          "$seed/nirmal-link" "$w/native-runtime.o" "$w/native-sub.o" > "$w/intermediate-native"
+          chmod u+x "$w/intermediate-native"
+          "$w/intermediate-native" "$w/native.ll" --emit-object --driver-library > "$w/native.o"
           stage=gen1-cmd11
           "$seed/nirmal-link" "$w/native-link-runtime.o" "$w/native-link.o" > "$out/nirmal-link"
           stage=gen1-cmd12

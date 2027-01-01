@@ -32,9 +32,9 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_store_count: [ਕੁਦਰਤੀ੮; 18432];
 // Private module storage lives in one zero-filled ELF section.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_size: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_length: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_offset: [ਪੂਰਨ੩੨; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_type: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_length: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_offset: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_type: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_site: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_offset: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_count: [ਪੂਰਨ੩੨; 1];
@@ -5786,7 +5786,7 @@
 
 ਕੰਮ storage_id(name: ਲਿਖਤ, width: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ !begins(name, "@g") { ਵਾਪਸ -1; }
-    ਰੱਖ id = storage_decimal(name, 2, ਲੰਬਾਈ(name), 1023);
+    ਰੱਖ id = storage_decimal(name, 2, ਲੰਬਾਈ(name), 4095);
     ਜੇ id < 0 || storage_length[id] == 0 || storage_type[id] != width { ਵਾਪਸ -1; }
     ਵਾਪਸ id;
 }
@@ -5796,7 +5796,7 @@
     ਰੱਖ equal = find_byte(ir, at + 2, 61);
     ਰੱਖ prefix = "=internal global [";
     ਜੇ equal >= end || ਟੁਕੜਾ(ir, equal, ਲੰਬਾਈ(prefix)) != prefix { ਵਾਪਸ -1; }
-    ਰੱਖ id = storage_decimal(ir, at + 2, equal, 1023);
+    ਰੱਖ id = storage_decimal(ir, at + 2, equal, 4095);
     ਜੇ id < 0 || storage_length[id] != 0 { ਵਾਪਸ -1; }
     ਰੱਖ start = equal + ਲੰਬਾਈ(prefix);
     ਰੱਖ split = find_byte(ir, start, 32);
@@ -9462,7 +9462,7 @@
         ਵਾਪਸ base36_id(address, 2, ਲੰਬਾਈ(address)) >= 0;
     }
     ਜੇ begins(address, "@g") {
-        ਵਾਪਸ storage_decimal(address, 2, ਲੰਬਾਈ(address), 1023) >= 0;
+        ਵਾਪਸ storage_decimal(address, 2, ਲੰਬਾਈ(address), 4095) >= 0;
     }
     ਵਾਪਸ ਝੂਠ;
 }
