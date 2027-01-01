@@ -165,6 +165,53 @@
     ਜੇ i == 7 { ਵਾਪਸ 9; }
     ਵਾਪਸ 10;
 }
+ਕੰਮ emit_window_stub() -> ਤਰਕ {
+    ਜੇ i != 5 { off = off + 8; }
+    i = i + 1;
+}
+aa_state[13] = off;
+// cbz x0, +80 (null activity: return at word 20).
+ਜੇ !emit(enc_cbz(0, 80)) { ਵਾਪਸ -1; }
+// ldr x1, [x0]  ; x1 = activity->callbacks
+ਜੇ !emit(enc_ldr(1, 0, 0)) { ਵਾਪਸ -2; }
+i = 0;
+ਜਦਤੱਕ i < 9 {
+    ਰੱਖ at = aa_state[0] * 4;
+    ਜੇ !emit(enc_adr(2, aa_state[4 + i] - at)) {
+        ਵਾਪਸ -3;
+    }
+    ਜੇ !emit(enc_str(2, 1, callback_slot(i) * 8)) {
+        ਵਾਪਸ -4;
+    }
+    i = i + 1;
+}
+ਜੇ !emit(enc_ret()) { ਵਾਪਸ -5; }
+i = 0;
+ਜਦਤੱਕ i < 9 {
+    ਜੇ i == 5 {
+        // Window stub: x0=activity, x1=window.
+        ਰੱਖ plt0 = aa_state[13];
+        ਰੱਖ plt1 = aa_state[13] + 16;
+        ਜੇ !emit(enc_sub_imm(31, 31, 16)) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !emit(enc_str(30, 31, 0)) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !emit(enc_mov(19, 1)) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !emit(enc_mov(0, 19)) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !emit(enc_movz_x(1, 0)) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !emit(enc_movz_x(2, 0)) { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ at = aa_state[0] * 4;
+        ਜੇ !emit(enc_bl(plt0 - at)) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !emit(enc_mov(0, 19)) { ਵਾਪਸ ਝੂਠ; }
+        at = aa_state[0] * 4;
+        ਜੇ !emit(enc_bl(plt1 - at)) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !emit(enc_ldr(30, 31, 0)) { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !emit(enc_add_imm(31, 31, 16)) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਜੇ !emit(enc_ret()) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
 // Build libnirmal_hello.so: ANativeActivity_onCreate at
 // code offset 0 installs nine callback stubs. The
 // onNativeWindowCreated stub (index 5, slot 7) saves
@@ -189,51 +236,8 @@
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < 9 {
         aa_state[4 + i] = off;
-        ਜੇ i == 5 { off = off + 48; }
-        ਜੇ i != 5 { off = off + 8; }
-        i = i + 1;
-    }
-    aa_state[13] = off;
-    // cbz x0, +80 (null activity: return at word 20).
-    ਜੇ !emit(enc_cbz(0, 80)) { ਵਾਪਸ -1; }
-    // ldr x1, [x0]  ; x1 = activity->callbacks
-    ਜੇ !emit(enc_ldr(1, 0, 0)) { ਵਾਪਸ -2; }
-    i = 0;
-    ਜਦਤੱਕ i < 9 {
-        ਰੱਖ at = aa_state[0] * 4;
-        ਜੇ !emit(enc_adr(2, aa_state[4 + i] - at)) {
-            ਵਾਪਸ -3;
-        }
-        ਜੇ !emit(enc_str(2, 1, callback_slot(i) * 8)) {
-            ਵਾਪਸ -4;
-        }
-        i = i + 1;
-    }
-    ਜੇ !emit(enc_ret()) { ਵਾਪਸ -5; }
-    i = 0;
-    ਜਦਤੱਕ i < 9 {
         ਜੇ i == 5 {
-            // Window stub: x0=activity, x1=window.
-            ਰੱਖ plt0 = aa_state[13];
-            ਰੱਖ plt1 = aa_state[13] + 16;
-            ਜੇ !emit(enc_sub_imm(31, 31, 16)) {
-                ਵਾਪਸ -6;
-            }
-            ਜੇ !emit(enc_str(30, 31, 0)) { ਵਾਪਸ -6; }
-            ਜੇ !emit(enc_mov(19, 1)) { ਵਾਪਸ -6; }
-            ਜੇ !emit(enc_mov(0, 19)) { ਵਾਪਸ -6; }
-            ਜੇ !emit(enc_movz_x(1, 0)) { ਵਾਪਸ -6; }
-            ਜੇ !emit(enc_movz_x(2, 0)) { ਵਾਪਸ -6; }
-            ਰੱਖ at = aa_state[0] * 4;
-            ਜੇ !emit(enc_bl(plt0 - at)) { ਵਾਪਸ -6; }
-            ਜੇ !emit(enc_mov(0, 19)) { ਵਾਪਸ -6; }
-            at = aa_state[0] * 4;
-            ਜੇ !emit(enc_bl(plt1 - at)) { ਵਾਪਸ -6; }
-            ਜੇ !emit(enc_ldr(30, 31, 0)) { ਵਾਪਸ -6; }
-            ਜੇ !emit(enc_add_imm(31, 31, 16)) {
-                ਵਾਪਸ -6;
-            }
-            ਜੇ !emit(enc_ret()) { ਵਾਪਸ -6; }
+            ਜੇ !emit_window_stub() { ਵਾਪਸ -6; }
         } ਨਹੀਂਤਾਂ {
             ਜੇ !emit(enc_movz_w(0, callback_slot(i))) {
                 ਵਾਪਸ -7;
