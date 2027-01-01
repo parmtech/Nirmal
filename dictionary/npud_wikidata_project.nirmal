@@ -8,12 +8,12 @@
 // then text, form/sense ID shapes and uniqueness.
 // Projected fields land in a byte pool for the import
 // staging builder. Bounded: senses 256, forms 512,
-// pool 262144. Spellings PROPOSED.
+// pool 1048576 (real dump lines exceed 262144). Spellings PROPOSED.
 ਮੋਡੀਊਲ ਵਿੱਕੀਡਾਟਾ;
 ਵਰਤ ਜੇਸਨਡੋਮ;
 ਵਰਤ ਪਾਠਨਾਰਮ;
 
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ wd_pool: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wd_pool: [ਪੂਰਨ੩੨; 1048576];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ wd_state: [ਪੂਰਨ੩੨; 16];
 // state: 0 pool len 1 senses 2 forms
 // 3 record off 4 record len 5 head off 6 head len
@@ -29,7 +29,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ wd_seen: [ਪੂਰਨ੩੨; 512];
 
 ਕੰਮ pool_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਜੇ wd_state[0] >= 262144 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ wd_state[0] >= 1048576 { ਵਾਪਸ ਝੂਠ; }
     wd_pool[wd_state[0]] = b;
     wd_state[0] = wd_state[0] + 1;
     ਵਾਪਸ ਸੱਚ;

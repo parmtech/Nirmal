@@ -7,7 +7,8 @@
 // supplies DER trust anchor, unix time, resolver).
 // Offline commands work on saved bytes so fixture
 // parity is testable without network.
-// Bounds: ids 10001, line 262144 (DOM pool bound).
+// Bounds: ids 10001, line 1048576 (DOM pool bound;
+// real dump lexeme lines exceed 262144).
 ਮੋਡੀਊਲ ਵਿਕੀਆਫਲਾਈਨ;
 ਵਰਤ ਜੇਸਨਡੋਮ;
 ਵਰਤ ਵਿੱਕੀਡਾਟਾ;
@@ -158,7 +159,7 @@
 }
 // ---- Bounded batch/catalog/dump acquire (C4 cont.) ----
 // Bounds: batch 20 ids, catalog 10001 ids, HTTPS body
-// 2097152, dump line 262144. Dump verify/bz2 stream the
+// 2097152, dump line 1048576. Dump verify/bz2 stream the
 // file in 65536-byte chunks (ਬਾਈਨਰੀ::ਪੜ੍ਹੋਟੁਕੜਾ), total
 // <= 1073741824, so the full 498895044-byte dump is in
 // range without a whole-file read.
@@ -169,7 +170,7 @@
 // wo_state2: 0 accepted 1 rejected 2 attempts
 // 3 body_len 4 status 5 scanned 6 target 7 quar
 // 8 opened 9 closed 10 previous 11 comma 12 line_len
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_line: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ wo_line: [ਪੂਰਨ੩੨; 1048576];
 
 ਕੰਮ find_sub(raw: ਲਿਖਤ, start: ਪੂਰਨ੩੨,
         end: ਪੂਰਨ੩੨, needle: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
@@ -1282,7 +1283,7 @@
                     ਲਿਖੋ("\n");
                 }
             } ਨਹੀਂਤਾਂ {
-                ਜੇ wo_state2[12] >= 262144 {
+                ਜੇ wo_state2[12] >= 1048576 {
                     ਵਾਪਸ -15;
                 }
                 wo_line[wo_state2[12]] = b;
