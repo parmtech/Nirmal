@@ -2339,8 +2339,8 @@
     key("candidate_ids", pretty, indent + 2, ਸੱਚ);
     ਰੱਖ tstart = rev_start[r * 5 + 2];
     ਰੱਖ tlen = rev_len[r * 5 + 2];
-    ਜੇ pretty { ਲਿਖੋ("[\n"); }
-    ਜੇ !pretty { ਲਿਖੋ("["); }
+    ਜੇ pretty && tlen > 0 { ਲਿਖੋ("[\n"); }
+    ਜੇ !pretty || tlen == 0 { ਲਿਖੋ("["); }
     ਬਦਲ shown = 0;
     ਜੇ tlen > 0 {
         ਬਦਲ pos = 0;
@@ -2377,8 +2377,8 @@
     }
     ਲਿਖੋ("]");
     key("candidate_locators", pretty, indent + 2, ਝੂਠ);
-    ਜੇ pretty { ਲਿਖੋ("[\n"); }
-    ਜੇ !pretty { ਲਿਖੋ("["); }
+    ਜੇ pretty && tlen > 0 { ਲਿਖੋ("[\n"); }
+    ਜੇ !pretty || tlen == 0 { ਲਿਖੋ("["); }
     shown = 0;
     ਜੇ tlen > 0 {
         ਬਦਲ pos = 0;
