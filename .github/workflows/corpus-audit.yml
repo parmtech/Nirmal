@@ -49,6 +49,8 @@ jobs:
           set -euo pipefail
           # Integration: rebuild-native-driver.sh deleted (#569);
           # inline gen1 recipe (same as pure-kit.yml) builds kit/.
+          stage=gen1-init
+          trap 'echo "::error::bootstrap stage=$stage rc=$?"' ERR
           seed="$PWD/seed"
           out="$PWD/kit"
           repo="$PWD"
@@ -58,8 +60,10 @@ jobs:
           emit() {
             status=0
             "$@" || status=$?
+            if test "$status" != 42; then echo "::error::emit stage=$stage status=$status cmd=$*"; fi
             test "$status" = 42
           }
+          stage=gen1-emitter
           # emitter (seed emitter + seed backend/linker)
           emit "$seed/nirmal-emitter" "$repo/compiler/selfhost/emitter.nirmal" > "$w/emitter.ll"
           emit "$seed/nirmal-emitter" "$repo/compiler/native/utf8-memory.nirmal" "$repo/compiler/native/emitter-linux.nirmal" "$repo/compiler/native/emitter-main-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol emitter_entry=native_hosted_entry --extern-symbol linux_arg=link_linux_arg --extern-symbol native_open=link_linux_open --extern-symbol native_read=link_linux_read --extern-symbol native_write=link_linux_write --extern-symbol native_close=link_linux_close --extern-symbol native_unmap=emitter_unmap --extern-symbol native_block_sigpipe=emitter_block_sigpipe --extern-symbol native_map=native_map --extern-symbol native_address=native_address --extern-symbol native_pointer=native_pointer --extern-symbol copy_bytes=memcpy > "$w/emitter-linux.ll"
@@ -69,6 +73,7 @@ jobs:
           "$seed/nirmal-native" --write-emitter-system > "$w/emitter-system.o"
           "$seed/nirmal-link" "$w/emitter-start.o" "$w/emitter-system.o" "$w/emitter-linux.o" "$w/emitter.o" > "$out/nirmal-emitter"
           chmod u+x "$out/nirmal-emitter"
+          stage=gen1-tools
           # tools (rebuilt emitter, seed backend/linker)
           emit "$out/nirmal-emitter" "$repo/compiler/native/guest-elf.nirmal" "$repo/compiler/native/link-x86-64.nirmal" --driver-strict --single-core --driver-library --extern-symbol link_buffer=link_linux_buffer --extern-symbol link_arg_at=link_linux_arg --extern-symbol link_open=link_linux_open --extern-symbol link_read=link_linux_read --extern-symbol link_write=link_linux_write --extern-symbol link_close=link_linux_close > "$w/native-link.ll"
           emit "$out/nirmal-emitter" "$repo/compiler/native/decimal-float.nirmal" "$repo/compiler/native/x86-64.nirmal" "$repo/compiler/native/kernel-shims-x86-64.nirmal" "$repo/compiler/native/hosted-runtime.nirmal" "$repo/compiler/native/backend-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol native_arg=link_linux_arg --extern-symbol native_open=link_linux_open --extern-symbol native_read=link_linux_read --extern-symbol native_write=link_linux_write --extern-symbol native_close=link_linux_close --extern-symbol native_map=native_map --extern-symbol native_text=native_text --extern-symbol native_address=native_address --extern-symbol native_pointer=native_pointer > "$w/native.ll"
@@ -79,6 +84,7 @@ jobs:
           "$seed/nirmal-link" "$w/native-link-runtime.o" "$w/native-link.o" > "$out/nirmal-link"
           "$seed/nirmal-link" "$w/native-runtime.o" "$w/native.o" > "$out/nirmal-native"
           chmod u+x "$out/nirmal-link" "$out/nirmal-native"
+          stage=gen1-driver
           # driver (rebuilt emitter/backend/linker)
           emit "$out/nirmal-emitter" "$repo/compiler/selfhost/compiler.nirmal" "$repo/compiler/selfhost/fmt.nirmal" "$repo/tools/dx/dx_readonly.nirmal" --driver-strict --single-core > "$w/driver.ll"
           emit "$out/nirmal-emitter" "$repo/compiler/native/utf8-memory.nirmal" "$repo/compiler/native/emitter-linux.nirmal" "$repo/compiler/native/driver-main-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol driver_entry=native_hosted_entry --extern-symbol linux_arg=link_linux_arg --extern-symbol native_open=link_linux_open --extern-symbol native_read=link_linux_read --extern-symbol native_write=link_linux_write --extern-symbol native_close=link_linux_close --extern-symbol native_unmap=emitter_unmap --extern-symbol native_block_sigpipe=emitter_block_sigpipe --extern-symbol native_map=native_map --extern-symbol native_address=native_address --extern-symbol native_pointer=native_pointer --extern-symbol copy_bytes=memcpy > "$w/driver-host.ll"
