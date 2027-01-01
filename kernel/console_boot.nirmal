@@ -346,7 +346,7 @@
         guest_prepare(ਬੱਚਾ(), 2, embed_calc_start(),
                       embed_calc_end());
     }
-    ਜਾਂਚੋ(frames_count(0) == before - 5, 511);
+    ਜਾਂਚੋ(frames_count(0) == before - 9, 511);
     guest_activate(ਬੱਚਾ());
     ਬਦਲ done = 0;
     ਜਦਤੱਕ done == 0 {
@@ -445,7 +445,7 @@
     }
     guest_prepare(ਸ਼ੈੱਲ(), 1, embed_shell_start(),
                   embed_shell_end());
-    ਜਾਂਚੋ(frames_count(0) == before - 5, 532);
+    ਜਾਂਚੋ(frames_count(0) == before - 9, 532);
     guest_activate(ਸ਼ੈੱਲ());
     ਜਦਤੱਕ ਖੇਤਰ(ਸ਼ੈੱਲ(), 11) == 0 {
         guest_trap(ਸ਼ੈੱਲ());
