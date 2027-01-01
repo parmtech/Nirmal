@@ -95,22 +95,35 @@ jobs:
           # emitter (seed emitter + seed backend/linker)
           emit "$seed/nirmal-emitter" "$repo/compiler/selfhost/emitter.nirmal" > "$w/emitter.ll"
           emit "$seed/nirmal-emitter" "$repo/compiler/native/utf8-memory.nirmal" "$repo/compiler/native/emitter-linux.nirmal" "$repo/compiler/native/emitter-main-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol emitter_entry=native_hosted_entry --extern-symbol linux_arg=link_linux_arg --extern-symbol native_open=link_linux_open --extern-symbol native_read=link_linux_read --extern-symbol native_write=link_linux_write --extern-symbol native_close=link_linux_close --extern-symbol native_unmap=emitter_unmap --extern-symbol native_block_sigpipe=emitter_block_sigpipe --extern-symbol native_map=native_map --extern-symbol native_address=native_address --extern-symbol native_pointer=native_pointer --extern-symbol copy_bytes=memcpy > "$w/emitter-linux.ll"
+          stage=gen1-cmd1-"$seed/nirmal-native"_"$w/emitter.ll"_--
           "$seed/nirmal-native" "$w/emitter.ll" --emit-object --hosted-entry > "$w/emitter.o"
+          stage=gen1-cmd2-"$seed/nirmal-native"_"$w/emitter-linux.
           "$seed/nirmal-native" "$w/emitter-linux.ll" --emit-object --emitter-runtime > "$w/emitter-linux.o"
+          stage=gen1-cmd3-"$seed/nirmal-native"_--write-native-run
           "$seed/nirmal-native" --write-native-runtime > "$w/emitter-start.o"
+          stage=gen1-cmd4-"$seed/nirmal-native"_--write-emitter-sy
           "$seed/nirmal-native" --write-emitter-system > "$w/emitter-system.o"
+          stage=gen1-cmd5-"$seed/nirmal-link"_"$w/emitter-start.o"
           "$seed/nirmal-link" "$w/emitter-start.o" "$w/emitter-system.o" "$w/emitter-linux.o" "$w/emitter.o" > "$out/nirmal-emitter"
+          stage=gen1-cmd6-chmod_u+x_"$out/nirmal-emitter"
           chmod u+x "$out/nirmal-emitter"
           stage=gen1-tools
           # tools (rebuilt emitter, seed backend/linker)
           emit "$out/nirmal-emitter" "$repo/compiler/native/guest-elf.nirmal" "$repo/compiler/native/link-x86-64.nirmal" --driver-strict --single-core --driver-library --extern-symbol link_buffer=link_linux_buffer --extern-symbol link_arg_at=link_linux_arg --extern-symbol link_open=link_linux_open --extern-symbol link_read=link_linux_read --extern-symbol link_write=link_linux_write --extern-symbol link_close=link_linux_close > "$w/native-link.ll"
           emit "$out/nirmal-emitter" "$repo/compiler/native/decimal-float.nirmal" "$repo/compiler/native/x86-64.nirmal" "$repo/compiler/native/kernel-shims-x86-64.nirmal" "$repo/compiler/native/hosted-runtime.nirmal" "$repo/compiler/native/backend-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol native_arg=link_linux_arg --extern-symbol native_open=link_linux_open --extern-symbol native_read=link_linux_read --extern-symbol native_write=link_linux_write --extern-symbol native_close=link_linux_close --extern-symbol native_map=native_map --extern-symbol native_text=native_text --extern-symbol native_address=native_address --extern-symbol native_pointer=native_pointer > "$w/native.ll"
+          stage=gen1-cmd7-"$seed/nirmal-native"_--write-link-runti
           "$seed/nirmal-native" --write-link-runtime > "$w/native-link-runtime.o"
+          stage=gen1-cmd8-"$seed/nirmal-native"_--write-native-run
           "$seed/nirmal-native" --write-native-runtime > "$w/native-runtime.o"
+          stage=gen1-cmd9-"$seed/nirmal-native"_"$w/native-link.ll
           "$seed/nirmal-native" "$w/native-link.ll" --emit-object --driver-library > "$w/native-link.o"
+          stage=gen1-cmd10-"$seed/nirmal-native"_"$w/native.ll"_--e
           "$seed/nirmal-native" "$w/native.ll" --emit-object --driver-library > "$w/native.o"
+          stage=gen1-cmd11-"$seed/nirmal-link"_"$w/native-link-runt
           "$seed/nirmal-link" "$w/native-link-runtime.o" "$w/native-link.o" > "$out/nirmal-link"
+          stage=gen1-cmd12-"$seed/nirmal-link"_"$w/native-runtime.o
           "$seed/nirmal-link" "$w/native-runtime.o" "$w/native.o" > "$out/nirmal-native"
+          stage=gen1-cmd13-chmod_u+x_"$out/nirmal-link"_"$out/nirma
           chmod u+x "$out/nirmal-link" "$out/nirmal-native"
           stage=gen1-driver
           # driver (rebuilt emitter/backend/linker)
@@ -119,16 +132,25 @@ jobs:
           emit "$out/nirmal-emitter" "$repo/compiler/native/driver-arguments-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol arguments_map=native_map --extern-symbol arguments_unmap=emitter_unmap --extern-symbol arguments_address=native_address --extern-symbol arguments_pointer=native_pointer --extern-symbol driver_store_pointer=driver_store_pointer --extern-symbol driver_self_exe=driver_self_exe > "$w/driver-arguments.ll"
           emit "$out/nirmal-emitter" "$repo/compiler/native/driver-process-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol driver_fcntl=driver_fcntl --extern-symbol driver_pipe2=driver_pipe2 --extern-symbol driver_fork=driver_fork --extern-symbol driver_dup2=driver_dup2 --extern-symbol driver_execve=driver_execve --extern-symbol driver_exit=driver_exit --extern-symbol driver_wait4=driver_wait4 --extern-symbol driver_kill=driver_kill --extern-symbol driver_nanosleep=driver_nanosleep --extern-symbol driver_clock=driver_clock --extern-symbol driver_poll=driver_poll --extern-symbol process_map=native_map --extern-symbol process_unmap=emitter_unmap --extern-symbol process_close=link_linux_close --extern-symbol process_read=link_linux_read --extern-symbol process_write=link_linux_write > "$w/driver-process.ll"
           emit "$out/nirmal-emitter" "$repo/compiler/native/driver-files-linux.nirmal" --driver-strict --single-core --driver-library --extern-symbol driver_fcntl=driver_fcntl --extern-symbol file_openat=file_openat --extern-symbol file_mkdirat=file_mkdirat --extern-symbol file_unlinkat=file_unlinkat --extern-symbol file_linkat=file_linkat --extern-symbol file_fstat=file_fstat --extern-symbol file_statat=file_statat --extern-symbol file_pread=file_pread --extern-symbol file_random=file_random --extern-symbol file_euid=file_euid --extern-symbol file_getdents=file_getdents --extern-symbol file_ftruncate=file_ftruncate --extern-symbol file_fsync=file_fsync --extern-symbol driver_fork=driver_fork --extern-symbol driver_execve=driver_execve --extern-symbol driver_dup2=driver_dup2 --extern-symbol driver_pipe2=driver_pipe2 --extern-symbol driver_wait4=driver_wait4 --extern-symbol driver_exit=driver_exit --extern-symbol driver_kill=driver_kill --extern-symbol driver_nanosleep=driver_nanosleep --extern-symbol driver_clock=driver_clock --extern-symbol driver_poll=driver_poll --extern-symbol driver_store_pointer=driver_store_pointer --extern-symbol file_map=native_map --extern-symbol file_address=native_address --extern-symbol file_pointer=native_pointer --extern-symbol file_argv_at=link_linux_arg --extern-symbol file_env_at=driver_argv_offset --extern-symbol file_close=link_linux_close --extern-symbol file_read=link_linux_read --extern-symbol file_write=link_linux_write > "$w/driver-files.ll"
+          stage=gen1-cmd14-"$out/nirmal-native"_"$w/driver.ll"_--em
           "$out/nirmal-native" "$w/driver.ll" --emit-object --hosted-entry > "$w/driver.o"
+          stage=gen1-cmd15-"$out/nirmal-native"_"$w/driver-host.ll"
           "$out/nirmal-native" "$w/driver-host.ll" --emit-object --emitter-runtime > "$w/driver-host.o"
           for part in arguments process files; do
+          stage=gen1-cmd16-"$out/nirmal-native"_"$w/driver-$part.ll
             "$out/nirmal-native" "$w/driver-$part.ll" --emit-object --driver-library > "$w/driver-$part.o"
           done
+          stage=gen1-cmd17-"$out/nirmal-native"_--write-native-runt
           "$out/nirmal-native" --write-native-runtime > "$w/driver-start.o"
+          stage=gen1-cmd18-"$out/nirmal-native"_--write-emitter-sys
           "$out/nirmal-native" --write-emitter-system > "$w/driver-host-system.o"
+          stage=gen1-cmd19-"$out/nirmal-native"_--write-driver-proc
           "$out/nirmal-native" --write-driver-process-system > "$w/driver-process-system.o"
+          stage=gen1-cmd20-"$out/nirmal-native"_--write-driver-file
           "$out/nirmal-native" --write-driver-file-system > "$w/driver-file-system.o"
+          stage=gen1-cmd21-"$out/nirmal-link"_"$w/driver-start.o"_"
           "$out/nirmal-link" "$w/driver-start.o" "$w/driver-host-system.o" "$w/driver-process-system.o" "$w/driver-file-system.o" "$w/driver-host.o" "$w/driver.o" "$w/driver-arguments.o" "$w/driver-process.o" "$w/driver-files.o" > "$out/nirmal-self"
+          stage=gen1-cmd22-chmod_u+x_"$out/nirmal-self"
           chmod u+x "$out/nirmal-self"
           rm -rf "$w"
           kit/nirmal-self build \
