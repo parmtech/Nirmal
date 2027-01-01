@@ -35,10 +35,10 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_length: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_offset: [ਪੂਰਨ੩੨; 4096];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_type: [ਪੂਰਨ੩੨; 4096];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_site: [ਪੂਰਨ੩੨; 16384];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_offset: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_site: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_offset: [ਪੂਰਨ੩੨; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_count: [ਪੂਰਨ੩੨; 1];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_readonly: [ਤਰਕ; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ storage_relocation_readonly: [ਤਰਕ; 65536];
 // Literal ids are first-occurrence indices in the source, so the
 // table must cover occurrence count, not unique strings: the
 // self-hosted emitter alone passed 2048 occurrences with v0.12-39.
@@ -96,14 +96,14 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ public_params: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ public_result: [ਪੂਰਨ੩੨; 1024];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ public_defined: [ਤਰਕ; 1024];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_site: [ਪੂਰਨ੩੨; 16384];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_target: [ਪੂਰਨ੩੨; 16384];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_params: [ਪੂਰਨ੩੨; 16384];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_result: [ਪੂਰਨ੩੨; 16384];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_text_builtin: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_site: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_target: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_params: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_result: [ਪੂਰਨ੩੨; 65536];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_text_builtin: [ਪੂਰਨ੩੨; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_builtin_defined: [ਤਰਕ; 3];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ text_builtin_offset: [ਪੂਰਨ੩੨; 3];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_external: [ਤਰਕ; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_external: [ਤਰਕ; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ call_count: [ਪੂਰਨ੩੨; 1];
 // Hosted runtime (executable mode): call targets 2048+index resolve
 // to machine-code helpers emitted from hosted-runtime.nirmal; their state
@@ -117,9 +117,9 @@
 // every function is defined, exactly like a direct call site. The
 // capture kind (0 = i32, 4 = text) is recorded so patching can reject
 // a worker whose first parameter is not the capture type.
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ address_site: [ਪੂਰਨ੩੨; 4096];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ address_target: [ਪੂਰਨ੩੨; 4096];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ address_capture: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ address_site: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ address_target: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ address_capture: [ਪੂਰਨ੩੨; 16384];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ address_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ param_kind: [ਪੂਰਨ੩੨; 9];
@@ -235,7 +235,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ next_line_end: [ਪੂਰਨ੩੨; 1];
 // Never-taken constant branches emit a NOP sled whose displacement
 // patch must be ignored; the sled sites are recorded here.
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ nop_sites: [ਪੂਰਨ੩੨; 8192];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ nop_sites: [ਪੂਰਨ੩੨; 32768];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ nop_count: [ਪੂਰਨ੩੨; 1];
 // Per-function temp use counts and dead-definition marks, indexed by
 // the base36 temp number, for fusion (exactly one use) and for
@@ -327,7 +327,7 @@
 // plus uses), scanned lazily on its first float temp. Count 2 means a
 // single use, so its store may be deferred as above.
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ float_use_count: [ਕੁਦਰਤੀ੮; 18432];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ float_use_touched: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ float_use_touched: [ਪੂਰਨ੩੨; 65536];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ float_use_touched_count: [ਪੂਰਨ੩੨; 1];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ float_uses_scanned: [ਤਰਕ; 1];
 // Deduplicated f64 constants in the read-only literal pool. A memory
@@ -2473,7 +2473,7 @@
     ਰੱਖ length = ਲੰਬਾਈ(rhs);
     ਰੱਖ opening = find_byte(rhs, start, 40);
     ਜੇ opening >= length || ਬਾਈਟ(rhs, length - 1) != 41 ||
-        call_count[0] >= 16384 { ਵਾਪਸ ਝੂਠ; }
+        call_count[0] >= 65536 { ਵਾਪਸ ਝੂਠ; }
     // The callee is either a direct @name or, for a closure pair
     // (v0.12-44), an extracted code pointer %tN of slot kind 53.
     // Any other callee shape (a general pointer, a capture, a
@@ -2631,7 +2631,7 @@
                 // function defined in this IR, patched later.
                 ਰੱਖ index = find_public(ir,
                     ਟੁਕੜਾ(operand, 1, ਲੰਬਾਈ(operand) - 1));
-                ਜੇ index < 0 || address_count[0] >= 4096 { ਵਾਪਸ ਝੂਠ; }
+                ਜੇ index < 0 || address_count[0] >= 16384 { ਵਾਪਸ ਝੂਠ; }
                 emit(363848, 3); // lea rax,[rip+disp32]
                 address_site[address_count[0]] = code_length[0];
                 emit(0, 4);
@@ -3486,7 +3486,7 @@
     ਜੇ condition == 256 {
         emit(1142886246, 6); // 66 0f 1f 44 00 00: six-byte nop
         ਰੱਖ site = code_length[0] - 4;
-        ਜੇ nop_count[0] >= 8192 { bad_output[0] = ਸੱਚ; ਵਾਪਸ site; }
+        ਜੇ nop_count[0] >= 32768 { bad_output[0] = ਸੱਚ; ਵਾਪਸ site; }
         nop_sites[nop_count[0]] = site;
         nop_count[0] = nop_count[0] + 1;
         ਵਾਪਸ site;
@@ -6067,7 +6067,7 @@
         ਰੱਖ comma = find_byte(rhs, start, 44);
         ਜੇ ਟੁਕੜਾ(rhs, comma, length - comma) != ",0" ||
             ਬਾਈਟ(rhs, start) != 102 ||
-            address_count[0] >= 4096 { ਵਾਪਸ ਝੂਠ; }
+            address_count[0] >= 16384 { ਵਾਪਸ ਝੂਠ; }
         ਰੱਖ target = storage_decimal(rhs, start + 1, comma, 1023);
         ਜੇ target < 0 || !reserve_slot(result, partial) { ਵਾਪਸ ਝੂਠ; }
         emit(363848, 3); // lea rax,[rip+disp32]
@@ -6142,7 +6142,7 @@
 
 ਕੰਮ emit_storage_displacement(offset: ਪੂਰਨ੩੨, readonly: ਤਰਕ) -> ਤਰਕ {
     ਰੱਖ relocation = storage_relocation_count[0];
-    ਜੇ relocation >= 16384 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ relocation >= 65536 { ਵਾਪਸ ਝੂਠ; }
     storage_relocation_site[relocation] = code_length[0];
     storage_relocation_offset[relocation] = offset;
     storage_relocation_readonly[relocation] = readonly;
@@ -6754,7 +6754,7 @@
 // checked first so a later emit_storage_displacement cannot fail
 // after an opcode has been emitted.
 ਕੰਮ float_pool_intern(bits: ਪੂਰਨ੬੪) -> ਪੂਰਨ੩੨ {
-    ਜੇ storage_relocation_count[0] >= 16384 { ਵਾਪਸ -1; }
+    ਜੇ storage_relocation_count[0] >= 65536 { ਵਾਪਸ -1; }
     ਬਦਲ i = 0;
     ਜਦਤੱਕ i < float_pool_count[0] {
         ਜੇ float_pool_bits[i] == bits { ਵਾਪਸ float_pool_offset[i]; }
