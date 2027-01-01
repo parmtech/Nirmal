@@ -86,4 +86,28 @@ console_images() {
     rm "$volume/test.img"
     rmdir "$volume"
     "$native_kit/nirmal-native" --write-kernel-start-console > "$out/console-start.o"
+    for mode in ram disk; do
+        base="$out/console-$mode-$opt"
+        local -a driver_objects=()
+        # console.c behind driver_system/acpi/mmio
+        # twins; volume object links in both modes,
+        # the probe wrapper selects RAM vs disk.
+        local probe_pub=pub23225245m9056881
+        if [[ $mode == disk ]]; then probe_pub=pub6936707m9056881; fi
+        build_driver "console-$mode" "$opt" \
+            "kernel/console_boot.nirmal kernel/driver_system.nirmal kernel/acpi.nirmal kernel/mmio.nirmal kernel/physmem.nirmal kernel/cpu_surface.nirmal kernel/driver_boot.nirmal" \
+            "$cpu_bindings ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_start=guest_start ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_prepare=guest_prepare ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_destroy=guest_destroy ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_activate=guest_activate ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_leave=guest_leave ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_trap=guest_trap ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_print=guest_print ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_buffer=guest_buffer ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_failure=guest_failure ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::files_apply_stage=files_apply_stage ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_mount=volume_mount ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_commit=volume_commit ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_error_value=volume_error_value ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_command_value=volume_command_value ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_sector_value=volume_sector_value ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_status_value=volume_status_value ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_shell_start=embed_shell_start ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_shell_end=embed_shell_end ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_calc_start=embed_calc_start ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_calc_end=embed_calc_end ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_greet_start=embed_greet_start ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_greet_end=embed_greet_end ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::frames_count=nirmal_export_count" \
+            "$probe_pub=console_probe" \
+            ""
+        disk=("$out/volume-$opt.o")
+        driver_objects=("$out/cpu-surface-$opt.o" "$out/embed-apps-$opt.o")
+        local -a rings_objects=("$out/rings-$opt.o")
+        rings_objects+=("$out/rings-tables-$opt.o")
+        link_kernel "$base" "$out/console-start.o" \
+            "${apps[@]}" "$out/rings-asm.o" "${rings_objects[@]}" "$out/guest-$opt.o" \
+            "$base.o" "$out/files-$opt.o" "${disk[@]}" "${loader_objects[@]}" \
+            "$out/frames-$opt.o" "$out/map-$opt.o" "${memory_objects[@]}" "$out/timer-$opt.o" \
+            "${driver_objects[@]}"
+        echo "console-$mode-$opt linked, all symbols resolved" | tee -a "$out/status.log"
+    done
 }
