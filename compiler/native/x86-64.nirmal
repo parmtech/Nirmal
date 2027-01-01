@@ -14846,6 +14846,10 @@
             ਜੇ bad_output[0] { elf_le(1, 4); } ਨਹੀਂਤਾਂ { elf_le(0, 4); }
             elf_le(ਜਾਂਚਬਦਲੀ(return_count[0]), 4);
             elf_le(ਜਾਂਚਬਦਲੀ(nop_count[0]), 4);
+            elf_le(ਜਾਂਚਬਦਲੀ(inline_expansions[0]), 4);
+            elf_le(ਜਾਂਚਬਦਲੀ(inline_offset[0]), 4);
+            elf_le(ਜਾਂਚਬਦਲੀ(export_count[0]), 4);
+            elf_le(ਜਾਂਚਬਦਲੀ(public_count[0]), 4);
             ਰੱਖ flushed = backend_flush();
             ਜੇ fail_code[0] != 0 { ਵਾਪਸ fail_code[0]; }
             ਵਾਪਸ 2;
