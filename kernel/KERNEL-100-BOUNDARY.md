@@ -641,3 +641,42 @@ cases. Gate extra 49->50. Deleted: `shell.c`,
 `shell_test.c`, `shell_confirmation_test.c`, `shell.h`;
 shell-confirmation workflow retired (aggregate golden
 is the proof). Foreign 25->21.
+
+## Final: foreign 16 -> 0 (kernel 100% Nirmal code)
+
+The last 16 foreign kernel code files are deleted on this proof:
+assembly 3 (`qemu_enforce.s`, `qemu_wire.s`, `qemu_pt_syscall.s`),
+shell 8 (`console.sh`, `memory.sh`, `migrate.sh`,
+`qemu_pt_syscall.sh`, `qemu_wire.sh`, `scheduler.sh`, `smoke.sh`,
+`user.sh`), Python 4 (`console_test.py`, `multiboot_test.py`,
+`terminal.py`, `volume_init.py`), linker 1 (`layout.ld`).
+Kernel code files: 97 Nirmal / 97 total (44 `.md` docs excluded);
+foreign 0. Gate extra stays 51 (no new gate test files; shim and
+layout checks run inside `kernel-smoke`).
+
+Replacements, all Nirmal:
+
+- Shim writers in `compiler/native/kernel-shims-x86-64.nirmal`
+  (native modes 35/36/37) emit the enforce/wire/pt boot objects
+  byte-for-byte (code, rodata, bss size, exports, imports,
+  relocations); the enforce ELF64 and Multiboot32 images are
+  byte-identical to the GNU-assembled baseline.
+- Driver commands in the installed `nirmal-self`:
+  `kernel-smoke KIT OUT` (builds all images, Multiboot/layout/
+  guest/link/embed/shim checks, 32 QEMU boots: the previous 30
+  plus wire and page-table syscall), `kernel-wire`/`kernel-pt`
+  (timed repeats, median), `kernel-terminal` (RAM/`--new`/`--disk`
+  console), `kernel-volume-init` (exclusive 1 MiB volume).
+  Host primitives live in `compiler/native/driver-files-linux.nirmal`;
+  kernel policy in `compiler/selfhost/compiler.nirmal`. The native
+  backend now accepts text arguments to external functions
+  (descriptor ABI), which the driver policy uses.
+- `layout.ld` is replaced by the native kernel linker
+  (`--kernel64`/`--multiboot32`), already the CI path; layout
+  equivalence is checked for all 17 images in `kernel-smoke`.
+
+Pure-kit CI now runs `nirmal-self kernel-smoke` instead of
+`bash kernel/smoke.sh --native-boot`. No check was weakened:
+console 8/8, enforce 6/6, wire/pt exact serial, Multiboot
+rejections, guest layout, link reproducibility/rejections and
+embedded-guest RX checks all run in the driver command.

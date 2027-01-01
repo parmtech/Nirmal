@@ -61,6 +61,8 @@
     ਲਿਖੋ("emit-obj/build require -o. Check has no output.\n");
     ਲਿਖੋ("build also accepts repeated --link-object FILE.o; explicit object paths only.\n");
     ਲਿਖੋ("rebuild|bootstrap SEED_KIT_DIR COMPILER_DIR OUT_DIR rebuilds the native kit without shell/clang; OUT_DIR must not exist. bootstrap also verifies the emitter IR fixed point.\n");
+    ਲਿਖੋ("kernel-smoke KIT OUT builds and QEMU-boots all kernel images (32 boots). kernel-wire|kernel-pt KIT OUT [RUNS] repeat the wire/syscall proofs.\n");
+    ਲਿਖੋ("kernel-terminal [--new IMG|--disk IMG] [--opt O0|O2] [BUILD_DIR] runs the console; kernel-volume-init IMG creates a fresh 1 MiB volume.\n");
     ਜੇ nh_native() == 0 { ਲਿਖੋ("Float flags: --fma-contract --float-reassoc. Experimental checked leaf lowering: --compact-x86.\n"); }
 }
 ਕੰਮ ਏਲਫ(slot: ਪੂਰਨ੩੨, object: ਤਰਕ) -> ਤਰਕ {
@@ -124,6 +126,10 @@
     ਜੇ ਦਲੀਲਗਿਣਤੀ() == 2 {
         ਜੇ ਦਲੀਲ(1) == "--help" || ਦਲੀਲ(1) == "-h" { ਵਰਤੋਂ(); ਵਾਪਸ 0; }
         ਜੇ ਦਲੀਲ(1) == "--version" { ਲਿਖੋ("nirmal-self 0.1\n"); ਵਾਪਸ 0; }
+    }
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() >= 2 {
+        ਰੱਖ kernel_status = ks_command(ਦਲੀਲ(1));
+        ਜੇ kernel_status >= 0 { ਵਾਪਸ kernel_status; }
     }
     ਜੇ ਦਲੀਲਗਿਣਤੀ() < 3 { ਵਾਪਸ 2; }
     ਰੱਖ action = ਦਲੀਲ(1);
@@ -364,7 +370,7 @@
     ਜੇ !(ਸਲਾਟ(8) && ਰਸਤਾ(src, "/native/driver-process-linux.nirmal") && ਦਲੀਲਪਾਓ("--driver-strict") && ਦਲੀਲਪਾਓ("--single-core") && ਦਲੀਲਪਾਓ("--driver-library") && ਬਾਹਰ("driver_fcntl=driver_fcntl") && ਬਾਹਰ("driver_pipe2=driver_pipe2") && ਬਾਹਰ("driver_fork=driver_fork") && ਬਾਹਰ("driver_dup2=driver_dup2") && ਬਾਹਰ("driver_execve=driver_execve") && ਬਾਹਰ("driver_exit=driver_exit") && ਬਾਹਰ("driver_wait4=driver_wait4") && ਬਾਹਰ("process_map=native_map") && ਬਾਹਰ("process_unmap=emitter_unmap") && ਬਾਹਰ("process_close=link_linux_close") && ਬਾਹਰ("process_read=link_linux_read") && ਬਾਹਰ("process_write=link_linux_write")) { ਵਾਪਸ ਝੂਠ; }
     ਜੇ nh_run(20, 0) != 42 { ਵਾਪਸ ਝੂਠ; }
     // driver files IR
-    ਜੇ !(ਸਲਾਟ(8) && ਰਸਤਾ(src, "/native/driver-files-linux.nirmal") && ਦਲੀਲਪਾਓ("--driver-strict") && ਦਲੀਲਪਾਓ("--single-core") && ਦਲੀਲਪਾਓ("--driver-library") && ਬਾਹਰ("driver_fcntl=driver_fcntl") && ਬਾਹਰ("file_openat=file_openat") && ਬਾਹਰ("file_mkdirat=file_mkdirat") && ਬਾਹਰ("file_unlinkat=file_unlinkat") && ਬਾਹਰ("file_linkat=file_linkat") && ਬਾਹਰ("file_fstat=file_fstat") && ਬਾਹਰ("file_statat=file_statat") && ਬਾਹਰ("file_pread=file_pread") && ਬਾਹਰ("file_random=file_random") && ਬਾਹਰ("file_euid=file_euid") && ਬਾਹਰ("file_map=native_map") && ਬਾਹਰ("file_address=native_address") && ਬਾਹਰ("file_pointer=native_pointer") && ਬਾਹਰ("file_argv_at=link_linux_arg") && ਬਾਹਰ("file_env_at=driver_argv_offset") && ਬਾਹਰ("file_close=link_linux_close") && ਬਾਹਰ("file_read=link_linux_read") && ਬਾਹਰ("file_write=link_linux_write")) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !(ਸਲਾਟ(8) && ਰਸਤਾ(src, "/native/driver-files-linux.nirmal") && ਦਲੀਲਪਾਓ("--driver-strict") && ਦਲੀਲਪਾਓ("--single-core") && ਦਲੀਲਪਾਓ("--driver-library") && ਬਾਹਰ("driver_fcntl=driver_fcntl") && ਬਾਹਰ("file_openat=file_openat") && ਬਾਹਰ("file_mkdirat=file_mkdirat") && ਬਾਹਰ("file_unlinkat=file_unlinkat") && ਬਾਹਰ("file_linkat=file_linkat") && ਬਾਹਰ("file_fstat=file_fstat") && ਬਾਹਰ("file_statat=file_statat") && ਬਾਹਰ("file_pread=file_pread") && ਬਾਹਰ("file_random=file_random") && ਬਾਹਰ("file_euid=file_euid") && ਬਾਹਰ("file_map=native_map") && ਬਾਹਰ("file_address=native_address") && ਬਾਹਰ("file_pointer=native_pointer") && ਬਾਹਰ("file_argv_at=link_linux_arg") && ਬਾਹਰ("file_env_at=driver_argv_offset") && ਬਾਹਰ("file_close=link_linux_close") && ਬਾਹਰ("file_read=link_linux_read") && ਬਾਹਰ("file_write=link_linux_write") && ਬਾਹਰ("driver_fork=driver_fork") && ਬਾਹਰ("driver_execve=driver_execve") && ਬਾਹਰ("driver_dup2=driver_dup2") && ਬਾਹਰ("driver_pipe2=driver_pipe2") && ਬਾਹਰ("driver_wait4=driver_wait4") && ਬਾਹਰ("driver_exit=driver_exit") && ਬਾਹਰ("driver_kill=driver_kill") && ਬਾਹਰ("driver_nanosleep=driver_nanosleep") && ਬਾਹਰ("driver_clock=driver_clock") && ਬਾਹਰ("driver_poll=driver_poll") && ਬਾਹਰ("file_ftruncate=file_ftruncate") && ਬਾਹਰ("file_fsync=file_fsync")) { ਵਾਪਸ ਝੂਠ; }
     ਜੇ nh_run(21, 0) != 42 { ਵਾਪਸ ਝੂਠ; }
     // driver object
     ਜੇ !(ਸਲਾਟ(16) && ਸਲਾਟ(17) && ਦਲੀਲਪਾਓ("--emit-object") && ਦਲੀਲਪਾਓ("--hosted-entry")) { ਵਾਪਸ ਝੂਠ; }
@@ -479,6 +485,1990 @@
     }
     ਜੇ found != 12 { ਵਾਪਸ 1; }
     ਵਾਪਸ 0;
+}
+
+
+// ---- kernel-smoke policy (owner 100% order) ----
+// Replaces kernel/smoke.sh + memory/scheduler/migrate/user/console
+// shell, console_test.py, multiboot_test.py, terminal.py,
+// volume_init.py, qemu_wire.sh, qemu_pt_syscall.sh and layout.ld.
+// Host primitives live in driver-files-linux.nirmal (nh_*);
+// every image, binding, rename, serial marker and rejection case
+// below mirrors the retired harness exactly, plus wire/pt boots.
+ਬਾਹਰੀ ਕੰਮ nh_now_ms() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_kernel_paths(kit: ਲਿਖਤ, out: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_mkdir_out() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_arg_kit(name: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_arg_out(name: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_arg_append_out(name: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_truncate(name: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_write_text(name: ਲਿਖਤ, text: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_append_text(name: ਲਿਖਤ, text: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_append_int(name: ਲਿਖਤ, value: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_append_byte(name: ਲਿਖਤ, byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_log(text: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_log_int(value: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_append_file(dst: ਲਿਖਤ, src: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_log_file(name: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_size(name: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_byte_at(name: ਲਿਖਤ, offset: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_word_at(name: ਲਿਖਤ, offset: ਪੂਰਨ੩੨, width: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_same_file(first: ਲਿਖਤ, second: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_range_same(first: ਲਿਖਤ, first_at: ਪੂਰਨ੩੨, second: ਲਿਖਤ,
+                         second_at: ਪੂਰਨ੩੨, size: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_find_text(name: ਲਿਖਤ, needle: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_contains_text(name: ਲਿਖਤ, needle: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_contains_file(big: ਲਿਖਤ, small: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_find_file(big: ਲਿਖਤ, small: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_copy(src: ਲਿਖਤ, dst: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_flip(name: ਲਿਖਤ, offset: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_poke(name: ਲਿਖਤ, offset: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨,
+                   width: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_truncate_to(name: ਲਿਖਤ, size: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_image(name: ਲਿਖਤ, kind: ਪੂਰਨ੩੨, exclusive: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_image_abs(path: ਲਿਖਤ, kind: ਪੂਰਨ੩੨, exclusive: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_kind_abs(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_size_abs(path: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_obj_defined(name: ਲਿਖਤ, spec: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_obj_no_undef(name: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_obj_edit(input: ਲਿਖਤ, output: ਲਿਖਤ, keep: ਲਿਖਤ,
+                       undef: ਲਿਖਤ, local: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_shim_check(name: ਲਿਖਤ, exports: ਲਿਖਤ, bss_size: ਪੂਰਨ੩੨,
+                         multiboot: ਪੂਰਨ੩੨, weak_guard: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_exec(out_name: ਲਿਖਤ, err_name: ਲਿਖਤ, timeout: ਪੂਰਨ੩੨,
+                   append_err: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_exec_full() -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_spawn(err_name: ਲਿਖਤ, timeout: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_send_text(text: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_send_byte(byte: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_send_repeat(byte: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_expect(expected: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+ਬਾਹਰੀ ਕੰਮ nh_finish(serial: ਲਿਖਤ, expected: ਲਿਖਤ) -> ਪੂਰਨ੩੨;
+
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ks_times: [ਪੂਰਨ੩੨; 128];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ ks_cycles: [ਪੂਰਨ੩੨; 128];
+
+ਕੰਮ ks_fail(what: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ logged = nh_log("FAIL ");
+    ਰੱਖ logged2 = nh_log(what);
+    ਰੱਖ logged3 = nh_log("\n");
+    ਲਿਖੋ("FAIL ");
+    ਲਿਖੋ(what);
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ ਝੂਠ;
+}
+ਕੰਮ ks_note(what: ਲਿਖਤ) -> ਤਰਕ {
+    ਰੱਖ logged = nh_log(what);
+    ਰੱਖ logged2 = nh_log("\n");
+    ਲਿਖੋ(what);
+    ਲਿਖੋ("\n");
+    ਵਾਪਸ ਸੱਚ;
+}
+// Queue space-separated spec tokens as separate argv entries.
+ਕੰਮ ks_args(spec: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(spec) {
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(spec) && ਬਾਈਟ(spec, i) == 32 { i = i + 1; }
+        ਜੇ i >= ਲੰਬਾਈ(spec) { ਵਾਪਸ ਸੱਚ; }
+        ਰੱਖ start = i;
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(spec) && ਬਾਈਟ(spec, i) != 32 { i = i + 1; }
+        ਜੇ !ਦਲੀਲਪਾਓ(ਟੁਕੜਾ(spec, start, i - start)) { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Queue each spec token preceded by --extern-symbol.
+ਕੰਮ ks_bindings(spec: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(spec) {
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(spec) && ਬਾਈਟ(spec, i) == 32 { i = i + 1; }
+        ਜੇ i >= ਲੰਬਾਈ(spec) { ਵਾਪਸ ਸੱਚ; }
+        ਰੱਖ start = i;
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(spec) && ਬਾਈਟ(spec, i) != 32 { i = i + 1; }
+        ਜੇ !ਦਲੀਲਪਾਓ("--extern-symbol") ||
+            !ਦਲੀਲਪਾਓ(ਟੁਕੜਾ(spec, start, i - start)) { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_cpu_bindings() -> ਤਰਕ {
+    ਵਾਪਸ ks_bindings("ਕਰਨਲਸੀਪੀਯੂ::cpu_in8=cpu_in8 ਕਰਨਲਸੀਪੀਯੂ::cpu_out8=cpu_out8 ਕਰਨਲਸੀਪੀਯੂ::cpu_in16=cpu_in16 ਕਰਨਲਸੀਪੀਯੂ::cpu_out16=cpu_out16 ਕਰਨਲਸੀਪੀਯੂ::cpu_flags=cpu_flags ਕਰਨਲਸੀਪੀਯੂ::cpu_cli=cpu_cli ਕਰਨਲਸੀਪੀਯੂ::cpu_sti_hlt_cli=cpu_sti_hlt_cli ਕਰਨਲਸੀਪੀਯੂ::cpu_int48=cpu_int48 ਕਰਨਲਸੀਪੀਯੂ::cpu_sidt_base=cpu_sidt_base ਕਰਨਲਸੀਪੀਯੂ::cpu_sidt_limit=cpu_sidt_limit ਕਰਨਲਸੀਪੀਯੂ::cpu_lidt=cpu_lidt ਕਰਨਲਸੀਪੀਯੂ::cpu_cr2=cpu_cr2 ਕਰਨਲਸੀਪੀਯੂ::cpu_cr3=cpu_cr3 ਕਰਨਲਸੀਪੀਯੂ::cpu_set_cr3=cpu_set_cr3 ਕਰਨਲਸੀਪੀਯੂ::cpu_cpuid_a=cpu_cpuid_a ਕਰਨਲਸੀਪੀਯੂ::cpu_cpuid_b=cpu_cpuid_b ਕਰਨਲਸੀਪੀਯੂ::cpu_cpuid_c=cpu_cpuid_c ਕਰਨਲਸੀਪੀਯੂ::cpu_cpuid_d=cpu_cpuid_d ਕਰਨਲਸੀਪੀਯੂ::cpu_rdmsr=cpu_rdmsr ਕਰਨਲਸੀਪੀਯੂ::cpu_wrmsr=cpu_wrmsr ਕਰਨਲਸੀਪੀਯੂ::cpu_fxsave=cpu_fxsave ਕਰਨਲਸੀਪੀਯੂ::cpu_invlpg=cpu_invlpg ਕਰਨਲਸੀਪੀਯੂ::cpu_pause=cpu_pause ਕਰਨਲਸੀਪੀਯੂ::cpu_rdtsc=cpu_rdtsc ਕਰਨਲਸੀਪੀਯੂ::cpu_gs_inc16=cpu_gs_inc16 ਕਰਨਲਸੀਪੀਯੂ::cpu_gs_read0=cpu_gs_read0 ਕਰਨਲਸੀਪੀਯੂ::cpu_exit=cpu_exit ਕਰਨਲਸੀਪੀਯੂ::cpu_hlt_loop=cpu_hlt_loop ਕਰਨਲਸੀਪੀਯੂ::cpu_storage=cpu_storage ਕਰਨਲਸੀਪੀਯੂ::cpu_window_pt=cpu_window_pt ਕਰਨਲਸੀਪੀਯੂ::cpu_gate65=cpu_gate65 ਕਰਨਲਸੀਪੀਯੂ::cpu_lidt_window_sti=cpu_lidt_window_sti");
+}
+// Emitter driver-library build: files + bindings -> IR (status 42),
+// native object, pub-symbol check, objcopy-equivalent edit.
+ਕੰਮ ks_driver(name: ਲਿਖਤ, ll: ਲਿਖਤ, raw: ਲਿਖਤ, object: ਲਿਖਤ,
+              files: ਲਿਖਤ, cpu: ਤਰਕ, bindings: ਲਿਖਤ,
+              renames: ਲਿਖਤ, undef: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ nh_arg_kit("nirmal-emitter") != 0 || !ks_args(files) ||
+        !ਦਲੀਲਪਾਓ("--driver-strict") || !ਦਲੀਲਪਾਓ("--single-core") ||
+        !ਦਲੀਲਪਾਓ("--driver-library") { ਵਾਪਸ ks_fail(name); }
+    ਜੇ cpu && !ks_cpu_bindings() { ਵਾਪਸ ks_fail(name); }
+    ਜੇ !ks_bindings(bindings) { ਵਾਪਸ ks_fail(name); }
+    ਰੱਖ status = nh_exec(ll, "status.log", 0, 1);
+    ਰੱਖ logged = nh_log(name);
+    ਰੱਖ logged2 = nh_log(" emitter status ");
+    ਰੱਖ logged3 = nh_log_int(status);
+    ਰੱਖ logged4 = nh_log("\n");
+    ਜੇ status != 42 { ਵਾਪਸ ks_fail(name); }
+    ਜੇ nh_arg_kit("nirmal-native") != 0 || nh_arg_out(ll) != 0 ||
+        !ਦਲੀਲਪਾਓ("--emit-object") || !ਦਲੀਲਪਾਓ("--driver-library") {
+        ਵਾਪਸ ks_fail(name);
+    }
+    ਜੇ nh_exec(raw, "", 0, 0) != 0 { ਵਾਪਸ ks_fail(name); }
+    ਜੇ nh_obj_defined(raw, renames) != 0 { ਵਾਪਸ ks_fail(name); }
+    ਜੇ nh_obj_edit(raw, object, renames, undef, "") != 0 {
+        ਵਾਪਸ ks_fail(name);
+    }
+    ਰੱਖ noted = nh_log(name);
+    ਰੱਖ noted2 = nh_log(" driver object built\n");
+    ਵਾਪਸ ਸੱਚ;
+}
+// Driver-library payload without objcopy edit (isolation/enforce/
+// wire/pt/map/loader/rings/shell): renames applied when non-empty,
+// local spec applied when non-empty, no-undef check when asked.
+ਕੰਮ ks_library(name: ਲਿਖਤ, ll: ਲਿਖਤ, raw: ਲਿਖਤ, object: ਲਿਖਤ,
+               files: ਲਿਖਤ, bindings: ਲਿਖਤ, renames: ਲਿਖਤ,
+               local: ਲਿਖਤ, native_mode: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ nh_arg_kit("nirmal-emitter") != 0 || !ks_args(files) ||
+        !ਦਲੀਲਪਾਓ("--driver-strict") || !ਦਲੀਲਪਾਓ("--single-core") ||
+        !ਦਲੀਲਪਾਓ("--driver-library") || !ks_bindings(bindings) {
+        ਵਾਪਸ ks_fail(name);
+    }
+    ਰੱਖ status = nh_exec(ll, "status.log", 0, 1);
+    ਜੇ status != 42 { ਵਾਪਸ ks_fail(name); }
+    ਜੇ nh_arg_kit("nirmal-native") != 0 || nh_arg_out(ll) != 0 ||
+        !ਦਲੀਲਪਾਓ("--emit-object") || !ਦਲੀਲਪਾਓ(native_mode) {
+        ਵਾਪਸ ks_fail(name);
+    }
+    ਜੇ nh_exec(raw, "", 0, 0) != 0 { ਵਾਪਸ ks_fail(name); }
+    ਜੇ ਲੰਬਾਈ(renames) != 0 && nh_obj_defined(raw, renames) != 0 {
+        ਵਾਪਸ ks_fail(name);
+    }
+    ਜੇ ਲੰਬਾਈ(renames) == 0 && ਲੰਬਾਈ(local) == 0 {
+        ਜੇ nh_copy(raw, object) != 0 { ਵਾਪਸ ks_fail(name); }
+        ਵਾਪਸ ਸੱਚ;
+    }
+    ਜੇ nh_obj_edit(raw, object, renames, "", local) != 0 {
+        ਵਾਪਸ ks_fail(name);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// kernel_payload: emitter (42) + native emit-object.
+ਕੰਮ ks_payload(name: ਲਿਖਤ, source: ਲਿਖਤ, ll: ਲਿਖਤ, object: ਲਿਖਤ,
+               args: ਲਿਖਤ, kernel_entry: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ nh_arg_kit("nirmal-emitter") != 0 || !ਦਲੀਲਪਾਓ(source) ||
+        !ਦਲੀਲਪਾਓ("--driver-strict") || !ks_args(args) {
+        ਵਾਪਸ ks_fail(name);
+    }
+    ਜੇ nh_exec(ll, "", 0, 0) != 42 { ਵਾਪਸ ks_fail(name); }
+    ਜੇ nh_arg_kit("nirmal-native") != 0 || nh_arg_out(ll) != 0 ||
+        !ਦਲੀਲਪਾਓ("--emit-object") { ਵਾਪਸ ks_fail(name); }
+    ਜੇ kernel_entry && !ਦਲੀਲਪਾਓ("--kernel-entry") {
+        ਵਾਪਸ ks_fail(name);
+    }
+    ਜੇ nh_exec(object, "", 0, 0) != 0 { ਵਾਪਸ ks_fail(name); }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_shim(mode: ਲਿਖਤ, object: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ nh_arg_kit("nirmal-native") != 0 || !ਦਲੀਲਪਾਓ(mode) {
+        ਵਾਪਸ ks_fail(mode);
+    }
+    ਜੇ nh_exec(object, "", 0, 0) != 0 { ਵਾਪਸ ks_fail(mode); }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Queue link tokens: --flags as-is, other tokens as OUT paths.
+ਕੰਮ ks_link_args(spec: ਲਿਖਤ) -> ਤਰਕ {
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(spec) {
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(spec) && ਬਾਈਟ(spec, i) == 32 { i = i + 1; }
+        ਜੇ i >= ਲੰਬਾਈ(spec) { ਵਾਪਸ ਸੱਚ; }
+        ਰੱਖ start = i;
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(spec) && ਬਾਈਟ(spec, i) != 32 { i = i + 1; }
+        ਰੱਖ token = ਟੁਕੜਾ(spec, start, i - start);
+        ਜੇ ਲੰਬਾਈ(token) > 1 && ਬਾਈਟ(token, 0) == 45 &&
+            ਬਾਈਟ(token, 1) == 45 {
+            ਜੇ !ਦਲੀਲਪਾਓ(token) { ਵਾਪਸ ਝੂਠ; }
+        } ਨਹੀਂਤਾਂ ਜੇ nh_arg_out(token) != 0 { ਵਾਪਸ ਝੂਠ; }
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_link(name: ਲਿਖਤ, elf64: ਲਿਖਤ, elf: ਲਿਖਤ, spec: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ nh_arg_kit("nirmal-link") != 0 || !ਦਲੀਲਪਾਓ("--kernel64") ||
+        !ks_link_args(spec) { ਵਾਪਸ ks_fail(name); }
+    ਰੱਖ status = nh_exec(elf64, "", 0, 0);
+    ਜੇ status != 0 {
+        ਰੱਖ logged = nh_log("Native kernel link failed for ");
+        ਰੱਖ logged2 = nh_log(name);
+        ਰੱਖ logged3 = nh_log(" (status ");
+        ਰੱਖ logged4 = nh_log_int(status);
+        ਰੱਖ logged5 = nh_log(")\n");
+        ਵਾਪਸ ks_fail(name);
+    }
+    ਜੇ nh_arg_kit("nirmal-link") != 0 || !ਦਲੀਲਪਾਓ("--multiboot32") ||
+        nh_arg_out(elf64) != 0 { ਵਾਪਸ ks_fail(name); }
+    ਜੇ nh_exec(elf, "", 0, 0) != 0 { ਵਾਪਸ ks_fail(name); }
+    ਰੱਖ noted = nh_log(name);
+    ਰੱਖ noted2 = nh_log(" linked, all symbols resolved\n");
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_guest_link(name: ਲਿਖਤ, elf64: ਲਿਖਤ, spec: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ nh_arg_kit("nirmal-link") != 0 || !ਦਲੀਲਪਾਓ("--guest64") ||
+        !ks_link_args(spec) { ਵਾਪਸ ks_fail(name); }
+    ਜੇ nh_exec(elf64, "", 0, 0) != 0 { ਵਾਪਸ ks_fail(name); }
+    ਵਾਪਸ ਸੱਚ;
+}
+// boot_image: exact QEMU argv, status and log line.
+ਕੰਮ ks_boot(image: ਲਿਖਤ, run: ਲਿਖਤ, serial: ਲਿਖਤ, stderr: ਲਿਖਤ,
+            expected: ਪੂਰਨ੩੨, mib: ਲਿਖਤ, cpus: ਲਿਖਤ,
+            drive: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ nh_truncate(serial) != 0 { ਵਾਪਸ ks_fail(run); }
+    ਜੇ !ਦਲੀਲਪਾਓ("qemu-system-x86_64") || !ਦਲੀਲਪਾਓ("-machine") ||
+        !ਦਲੀਲਪਾਓ("pc,accel=tcg") || !ਦਲੀਲਪਾਓ("-cpu") ||
+        !ਦਲੀਲਪਾਓ("qemu64") || !ਦਲੀਲਪਾਓ("-m") || !ਦਲੀਲਪਾਓ(mib) ||
+        !ਦਲੀਲਪਾਓ("-smp") || !ਦਲੀਲਪਾਓ(cpus) ||
+        !ਦਲੀਲਪਾਓ("-display") || !ਦਲੀਲਪਾਓ("none") ||
+        !ਦਲੀਲਪਾਓ("-monitor") || !ਦਲੀਲਪਾਓ("none") ||
+        !ਦਲੀਲਪਾਓ("-no-reboot") || !ਦਲੀਲਪਾਓ("-nic") ||
+        !ਦਲੀਲਪਾਓ("none") || !ਦਲੀਲਪਾਓ("-device") ||
+        !ਦਲੀਲਪਾਓ("isa-debug-exit,iobase=0xf4,iosize=0x04") {
+        ਵਾਪਸ ks_fail(run);
+    }
+    ਜੇ ਲੰਬਾਈ(drive) != 0 {
+        ਜੇ !ਦਲੀਲਪਾਓ("-drive") || !ਦਲੀਲਪਾਓ("file=") ||
+            nh_arg_append_out(drive) != 0 ||
+            !ਜੋੜੋ(",format=raw,if=ide,index=0") { ਵਾਪਸ ks_fail(run); }
+    }
+    ਜੇ !ਦਲੀਲਪਾਓ("-serial") || !ਦਲੀਲਪਾਓ("file:") ||
+        nh_arg_append_out(serial) != 0 || !ਦਲੀਲਪਾਓ("-kernel") ||
+        nh_arg_out(image) != 0 { ਵਾਪਸ ks_fail(run); }
+    ਰੱਖ status = nh_exec("", stderr, 15, 0);
+    ਰੱਖ logged = nh_log(run);
+    ਰੱਖ logged2 = nh_log(" QEMU status ");
+    ਰੱਖ logged3 = nh_log_int(status);
+    ਰੱਖ logged4 = nh_log(" (expected ");
+    ਰੱਖ logged5 = nh_log_int(expected);
+    ਰੱਖ logged6 = nh_log(")\n");
+    ਜੇ status != expected {
+        ਰੱਖ dumped = nh_log_file(stderr);
+        ਰੱਖ dumped2 = nh_log_file(serial);
+        ਵਾਪਸ ks_fail(run);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Expected serial = memory-96 prefix + suffix, exact compare.
+ਕੰਮ ks_expect_memory(serial: ਲਿਖਤ, suffix: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ nh_copy("memory-O0-96.serial", "expected.txt") != 0 ||
+        nh_append_text("expected.txt", suffix) != 0 {
+        ਵਾਪਸ ks_fail(serial);
+    }
+    ਜੇ nh_same_file("expected.txt", serial) != 0 {
+        ਰੱਖ dumped = nh_log_file(serial);
+        ਵਾਪਸ ks_fail(serial);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_expect_text(serial: ਲਿਖਤ, text: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ nh_write_text("expected.txt", text) != 0 ||
+        nh_same_file("expected.txt", serial) != 0 {
+        ਰੱਖ dumped = nh_log_file(serial);
+        ਵਾਪਸ ks_fail(serial);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Parse unsigned decimal at offset; -1 when no digits.
+ਕੰਮ ks_parse_uint(name: ਲਿਖਤ, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ value = 0;
+    ਬਦਲ digits = 0;
+    ਬਦਲ i = at;
+    ਬਦਲ byte = nh_byte_at(name, i);
+    ਜਦਤੱਕ byte >= 48 && byte <= 57 {
+        value = value * 10 + byte - 48;
+        digits = digits + 1;
+        i = i + 1;
+        byte = nh_byte_at(name, i);
+    }
+    ਜੇ digits == 0 { ਵਾਪਸ -1; }
+    ਵਾਪਸ value;
+}
+ਕੰਮ ks_median(values: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // values: 0 = ks_times, 1 = ks_cycles. Insertion sort copy.
+    ਬਦਲ i = 1;
+    ਜਦਤੱਕ i < count {
+        ਬਦਲ value = ks_times[i];
+        ਜੇ values == 1 { value = ks_cycles[i]; }
+        ਬਦਲ j = i - 1;
+        ਬਦਲ moving = ਸੱਚ;
+        ਜਦਤੱਕ j >= 0 && moving {
+            ਬਦਲ other = ks_times[j];
+            ਜੇ values == 1 { other = ks_cycles[j]; }
+            ਜੇ other <= value {
+                moving = ਝੂਠ;
+            } ਨਹੀਂਤਾਂ {
+                ਜੇ values == 1 { ks_cycles[j + 1] = other; }
+                ਨਹੀਂਤਾਂ { ks_times[j + 1] = other; }
+                j = j - 1;
+            }
+        }
+        ਜੇ values == 1 { ks_cycles[j + 1] = value; }
+        ਨਹੀਂਤਾਂ { ks_times[j + 1] = value; }
+        i = i + 1;
+    }
+    ਜੇ count % 2 == 1 {
+        ਜੇ values == 1 { ਵਾਪਸ ks_cycles[count / 2]; }
+        ਵਾਪਸ ks_times[count / 2];
+    }
+    ਬਦਲ low = ks_times[count / 2 - 1];
+    ਬਦਲ high = ks_times[count / 2];
+    ਜੇ values == 1 {
+        low = ks_cycles[count / 2 - 1];
+        high = ks_cycles[count / 2];
+    }
+    ਵਾਪਸ (low + high) / 2;
+}
+
+// ---- image builds (memory/scheduler/migrate/user/console) ----
+ਕੰਮ ks_memory_images() -> ਤਰਕ {
+    ਜੇ !ks_payload("frames", "kernel/frames.nirmal", "frames-O0.ll",
+                   "frames-O0.o",
+                   "--single-core --entry take_frame --export ਕਰਨਲਫਰੇਮ::ਪੇਸ਼=offer --export ਕਰਨਲਫਰੇਮ::ਛੱਡ=release --export ਕਰਨਲਫਰੇਮ::ਗਿਣਤੀ=count",
+                   ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_obj_no_undef("frames-O0.o") != 0 ||
+        nh_obj_defined("frames-O0.o",
+            "nirmal_entry nirmal_export_offer nirmal_export_release nirmal_export_count") != 0 {
+        ਵਾਪਸ ks_fail("frames symbols");
+    }
+    ਜੇ !ks_payload("timer", "kernel/timer.nirmal", "timer-O0.ll",
+                   "timer-O0.o", "--single-core --export ਧੜਕਣ=tick",
+                   ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_obj_no_undef("timer-O0.o") != 0 { ਵਾਪਸ ks_fail("timer undef"); }
+    // memory driver behind its twin (physmem window PTEs).
+    ਜੇ !ks_library("memory", "memory-O0.ll", "memory-nirmal-O0.o",
+                   "memory-O0.o",
+                   "kernel/memory_boot.nirmal kernel/memory_driver.nirmal kernel/driver_system.nirmal kernel/physmem.nirmal",
+                   "ਕਰਨਲਯਾਦਸ਼ੁਰੂ::memory_serial_put=memory_serial_put ਕਰਨਲਯਾਦਸ਼ੁਰੂ::memory_invlpg=memory_invlpg ਕਰਨਲਯਾਦਸ਼ੁਰੂ::memory_window_pt=memory_window_pt ਕਰਨਲਯਾਦਸ਼ੁਰੂ::seed_memory=seed_memory ਕਰਨਲਯਾਦਸ਼ੁਰੂ::map_frame=map_frame ਕਰਨਲਯਾਦਸ਼ੁਰੂ::frames_take=frames_take ਕਰਨਲਯਾਦਸ਼ੁਰੂ::frames_release=frames_release ਕਰਨਲਯਾਦਸ਼ੁਰੂ::frames_count=frames_count ਕਰਨਲਯਾਦਸ਼ੁਰੂ::frames_offer=frames_offer ਕਰਨਲਯਾਦਸ਼ੁਰੂ::timer_probe=timer_probe ਕਰਨਲਯਾਦਸ਼ੁਰੂ::try_read=try_read ਕਰਨਲਯਾਦਸ਼ੁਰੂ::try_write=try_write",
+                   "pub25381325m23660767=memory_probe pub6394742m23660767=bad_map_probe",
+                   "", "--driver-library") { ਵਾਪਸ ਝੂਠ; }
+    // frames_* undef renames (objcopy --redefine-sym on undefined).
+    ਜੇ nh_obj_edit("memory-O0.o", "memory-edit-O0.o",
+                   "memory_probe bad_map_probe",
+                   "frames_take=nirmal_entry frames_release=nirmal_export_release frames_count=nirmal_export_count frames_offer=nirmal_export_offer",
+                   "") != 0 ||
+        nh_copy("memory-edit-O0.o", "memory-O0.o") != 0 {
+        ਵਾਪਸ ks_fail("memory undef renames");
+    }
+    ਰੱਖ noted = nh_log("memory driver object built\n");
+    ਜੇ !ks_shim("--write-memory-surface", "memory-surface-O0.o") ||
+        !ks_shim("--write-cpu-surface", "cpu-surface-O0.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_library("map", "map-O0.ll", "map-nirmal-O0.o", "map-O0.o",
+                   "kernel/map.nirmal", "",
+                   "pub10921702m21968356=seed_memory pub9576906m21968356=map_frame",
+                   "", "--driver-library") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_shim("--write-kernel-start-memory", "memory-O0-start.o") ||
+        !ks_link("memory-O0", "memory-O0.elf64", "memory-O0.elf",
+                 "memory-O0-start.o frames-O0.o map-O0.o memory-O0.o memory-surface-O0.o timer-O0.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_shim("--write-kernel-start-badmap", "badmap-O0-start.o") ||
+        !ks_link("badmap-O0", "badmap-O0.elf64", "badmap-O0.elf",
+                 "badmap-O0-start.o frames-O0.o map-O0.o memory-O0.o memory-surface-O0.o timer-O0.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_scheduler_images() -> ਤਰਕ {
+    ਜੇ !ks_payload("scheduler", "kernel/scheduler.nirmal",
+                   "scheduler-O0.ll", "scheduler-O0.o",
+                   "--single-core --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਜੋੜ=add --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਕਦਮ=step --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਧੜਕਣ=sched_tick --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਜਗਾਓ=wake --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਹਾਲਤ=state --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਗਿਣਤੀ=ticks --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਘੜੀ=clock --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਮੌਜੂਦਾ=current --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਅੰਦਾਜ਼ਾ=predict --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਸਿੱਖ=learn --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਹੱਦ_ਲਾਓ=quota_set --export ਕਰਨਲਸਮਾਂਸਾਰਣੀ::ਹੱਦ_ਪਾਰ=quota_over",
+                   ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_obj_no_undef("scheduler-O0.o") != 0 {
+        ਵਾਪਸ ks_fail("scheduler undef");
+    }
+    ਜੇ !ks_shim("--write-kernel-start-sched", "tasks-start.o") ||
+        !ks_shim("--write-kernel-switch", "switch.o") ||
+        !ks_shim("--write-task-surface", "task-surface-O0.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ files = "kernel/tasks_boot.nirmal kernel/driver_system.nirmal kernel/physmem.nirmal kernel/cpu_surface.nirmal kernel/driver_boot.nirmal";
+    ਰੱਖ bindings = "ਕਰਨਲਕੰਮਸ਼ੁਰੂ::sched_add=nirmal_export_add ਕਰਨਲਕੰਮਸ਼ੁਰੂ::sched_step=nirmal_export_step ਕਰਨਲਕੰਮਸ਼ੁਰੂ::sched_clock=nirmal_export_clock ਕਰਨਲਕੰਮਸ਼ੁਰੂ::sched_state=nirmal_export_state ਕਰਨਲਕੰਮਸ਼ੁਰੂ::sched_current=nirmal_export_current ਕਰਨਲਕੰਮਸ਼ੁਰੂ::sched_ticks=nirmal_export_ticks ਕਰਨਲਕੰਮਸ਼ੁਰੂ::sched_wake=nirmal_export_wake ਕਰਨਲਕੰਮਸ਼ੁਰੂ::frames_take=frames_take ਕਰਨਲਕੰਮਸ਼ੁਰੂ::frames_count=nirmal_export_count ਕਰਨਲਕੰਮਸ਼ੁਰੂ::frames_release=nirmal_export_release ਕਰਨਲਕੰਮਸ਼ੁਰੂ::k3_busy=k3_busy ਕਰਨਲਕੰਮਸ਼ੁਰੂ::cpu_worker_address=cpu_worker_address ਕਰਨਲਕੰਮਸ਼ੁਰੂ::cpu_k3_irq_address=cpu_k3_irq_address ਕਰਨਲਕੰਮਸ਼ੁਰੂ::cpu_k3_request_address=cpu_k3_request_address ਕਰਨਲਕੰਮਸ਼ੁਰੂ::cpu_k3_loop_start_address=cpu_k3_loop_start_address ਕਰਨਲਕੰਮਸ਼ੁਰੂ::cpu_k3_loop_end_address=cpu_k3_loop_end_address";
+    ਜੇ !ks_driver("rr", "rr-O0.ll", "rr-nirmal-O0.o", "rr-O0.o",
+                  files, ਸੱਚ, bindings,
+                  "pub32872889m14424298=k3_dispatch pub24838257m14424298=cpu_worker pub6939915m14424298=tasks_probe",
+                  "frames_take=nirmal_entry") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_link("rr-O0", "rr-O0.elf64", "rr-O0.elf",
+                "tasks-start.o switch.o rr-O0.o scheduler-O0.o frames-O0.o map-O0.o memory-O0.o memory-surface-O0.o timer-O0.o cpu-surface-O0.o task-surface-O0.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_driver("weighted", "weighted-O0.ll", "weighted-nirmal-O0.o",
+                  "weighted-O0.o", files, ਸੱਚ, bindings,
+                  "pub32872889m14424298=k3_dispatch pub24838257m14424298=cpu_worker pub892519m14424298=tasks_probe",
+                  "frames_take=nirmal_entry") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_link("weighted-O0", "weighted-O0.elf64", "weighted-O0.elf",
+                "tasks-start.o switch.o weighted-O0.o scheduler-O0.o frames-O0.o map-O0.o memory-O0.o memory-surface-O0.o timer-O0.o cpu-surface-O0.o task-surface-O0.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_smp_image() -> ਤਰਕ {
+    ਜੇ !ks_payload("job", "kernel/job.nirmal", "job-O0.ll", "job-O0.o",
+                   "--export ਨਤੀਜਾ=job", ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_obj_no_undef("job-O0.o") != 0 { ਵਾਪਸ ks_fail("job undef"); }
+    ਜੇ !ks_driver("ap", "ap-O0.ll", "ap-nirmal-O0.o", "ap-O0.o",
+                  "kernel/ap_boot.nirmal kernel/driver_system.nirmal kernel/mmio.nirmal kernel/physmem.nirmal kernel/cpu_surface.nirmal kernel/driver_boot.nirmal",
+                  ਸੱਚ,
+                  "ਕਰਨਲਏਪੀਸ਼ੁਰੂ::ap_stub_start=ap_stub_start ਕਰਨਲਏਪੀਸ਼ੁਰੂ::ap_stub_end_address=ap_stub_end_address ਕਰਨਲਏਪੀਸ਼ੁਰੂ::ap_online_address=ap_online_address ਕਰਨਲਏਪੀਸ਼ੁਰੂ::ipi_entry_address=ipi_entry_address",
+                  "pub18339933m6865450=lapic_cpu pub11795269m6865450=lapic_stop pub11429171m6865450=lapic_init pub18337813m6865450=lapic_arm pub18337316m6865450=lapic_ack pub5655322m6865450=launch_ap pub991659m6865450=ipi_install pub14103447m6865450=ap_enable_ipi pub9281120m6865450=ipi_handle pub19698508m6865450=ipi_acks pub14456618m6865450=tlb_shootdown pub881249m6865450=percpu_init pub17026818m6865450=percpu_ipi",
+                  "") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_driver("smp", "smp-O0.ll", "smp-nirmal-O0.o", "smp-O0.o",
+                  "kernel/smp_boot.nirmal kernel/driver_system.nirmal kernel/cpu_surface.nirmal kernel/physmem.nirmal kernel/driver_boot.nirmal",
+                  ਸੱਚ,
+                  "ਕਰਨਲਐਸਐਮਪੀਸ਼ੁਰੂ::launch_ap=launch_ap ਕਰਨਲਐਸਐਮਪੀਸ਼ੁਰੂ::ipi_install=ipi_install ਕਰਨਲਐਸਐਮਪੀਸ਼ੁਰੂ::tlb_shootdown=tlb_shootdown ਕਰਨਲਐਸਐਮਪੀਸ਼ੁਰੂ::ipi_acks=ipi_acks ਕਰਨਲਐਸਐਮਪੀਸ਼ੁਰੂ::ap_enable_ipi=ap_enable_ipi ਕਰਨਲਐਸਐਮਪੀਸ਼ੁਰੂ::percpu_init=percpu_init ਕਰਨਲਐਸਐਮਪੀਸ਼ੁਰੂ::percpu_ipi=percpu_ipi ਕਰਨਲਐਸਐਮਪੀਸ਼ੁਰੂ::job_run=nirmal_export_job",
+                  "pub26603889m3521527=ap_worker pub31674194m3521527=smp_probe",
+                  "") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_shim("--write-ap-symbols", "ap-symbols-O0.o") ||
+        !ks_shim("--write-kernel-start-smp", "smp-O0-start.o") ||
+        !ks_shim("--write-ap-trampoline", "smp-O0-trampoline.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ ks_link("smp-O0", "smp-O0.elf64", "smp-O0.elf",
+                 "smp-O0-start.o smp-O0-trampoline.o smp-O0.o ap-O0.o job-O0.o frames-O0.o map-O0.o memory-O0.o memory-surface-O0.o timer-O0.o cpu-surface-O0.o ap-symbols-O0.o");
+}
+ਕੰਮ ks_migration_images() -> ਤਰਕ {
+    ਰੱਖ local_spec = "pub20396424m31853228 pub32634763m31853228 pub7188661m31853228 pub20508055m31853228";
+    ਜੇ !ks_payload("queue0", "kernel/queues.nirmal", "queue0-O0.ll",
+                   "queue0-raw-O0.o",
+                   "--single-core --export ਕਰਨਲਕਤਾਰ::ਪਾਓ=push0 --export ਕਰਨਲਕਤਾਰ::ਕੱਢੋ=pop0 --export ਕਰਨਲਕਤਾਰ::ਗਿਣੋ=count0 --export ਕਰਨਲਕਤਾਰ::ਵੰਡੋ=share0",
+                   ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_obj_no_undef("queue0-raw-O0.o") != 0 ||
+        nh_obj_edit("queue0-raw-O0.o", "queue0-O0.o",
+                    "nirmal_export_push0 nirmal_export_pop0 nirmal_export_count0 nirmal_export_share0",
+                    "", local_spec) != 0 {
+        ਵਾਪਸ ks_fail("queue0 edit");
+    }
+    ਜੇ !ks_payload("queue1", "kernel/queues.nirmal", "queue1-O0.ll",
+                   "queue1-raw-O0.o",
+                   "--single-core --export ਕਰਨਲਕਤਾਰ::ਪਾਓ=push1 --export ਕਰਨਲਕਤਾਰ::ਕੱਢੋ=pop1 --export ਕਰਨਲਕਤਾਰ::ਗਿਣੋ=count1 --export ਕਰਨਲਕਤਾਰ::ਵੰਡੋ=share1",
+                   ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_obj_no_undef("queue1-raw-O0.o") != 0 ||
+        nh_obj_edit("queue1-raw-O0.o", "queue1-O0.o",
+                    "nirmal_export_push1 nirmal_export_pop1 nirmal_export_count1 nirmal_export_share1",
+                    "", local_spec) != 0 {
+        ਵਾਪਸ ks_fail("queue1 edit");
+    }
+    ਰੱਖ files = "kernel/migrate_boot.nirmal kernel/driver_system.nirmal kernel/physmem.nirmal kernel/cpu_surface.nirmal kernel/driver_boot.nirmal";
+    ਰੱਖ bindings = "ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::launch_ap=launch_ap ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::lapic_cpu=lapic_cpu ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::lapic_init=lapic_init ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::lapic_arm=lapic_arm ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::lapic_ack=lapic_ack ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::lapic_stop=lapic_stop ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::frames_take=frames_take ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::frames_count=nirmal_export_count ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::frames_release=nirmal_export_release ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::k3_busy=k3_busy ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::cpu_worker_address=cpu_worker_address ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::cpu_k3_irq_address=cpu_k3_irq_address ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::cpu_k3_request_address=cpu_k3_request_address ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::cpu_k3_spurious_address=cpu_k3_spurious_address ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::cpu_k3_loop_start_address=cpu_k3_loop_start_address ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::cpu_k3_loop_end_address=cpu_k3_loop_end_address ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::queue_push0=nirmal_export_push0 ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::queue_pop0=nirmal_export_pop0 ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::queue_count0=nirmal_export_count0 ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::queue_share0=nirmal_export_share0 ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::queue_push1=nirmal_export_push1 ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::queue_pop1=nirmal_export_pop1 ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::queue_count1=nirmal_export_count1 ਕਰਨਲਬਦਲੀਸ਼ੁਰੂ::queue_share1=nirmal_export_share1";
+    ਜੇ !ks_driver("migrate0", "migrate0-O0.ll", "migrate0-nirmal-O0.o",
+                  "migrate0-O0.o", files, ਸੱਚ, bindings,
+                  "pub24838257m8107933=cpu_worker pub32872889m8107933=k3_dispatch pub26603889m8107933=ap_worker pub22245381m8107933=smp_probe",
+                  "frames_take=nirmal_entry") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_link("migrate0-O0", "migrate0-O0.elf64", "migrate0-O0.elf",
+                "smp-O0-start.o smp-O0-trampoline.o switch.o migrate0-O0.o queue0-O0.o queue1-O0.o ap-O0.o frames-O0.o map-O0.o memory-O0.o memory-surface-O0.o timer-O0.o cpu-surface-O0.o task-surface-O0.o ap-symbols-O0.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_driver("migrate1", "migrate1-O0.ll", "migrate1-nirmal-O0.o",
+                  "migrate1-O0.o", files, ਸੱਚ, bindings,
+                  "pub24838257m8107933=cpu_worker pub32872889m8107933=k3_dispatch pub26603889m8107933=ap_worker pub22245382m8107933=smp_probe",
+                  "frames_take=nirmal_entry") { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ks_link("migrate1-O0", "migrate1-O0.elf64", "migrate1-O0.elf",
+                 "smp-O0-start.o smp-O0-trampoline.o switch.o migrate1-O0.o queue0-O0.o queue1-O0.o ap-O0.o frames-O0.o map-O0.o memory-O0.o memory-surface-O0.o timer-O0.o cpu-surface-O0.o task-surface-O0.o ap-symbols-O0.o");
+}
+ਕੰਮ ks_user_images() -> ਤਰਕ {
+    ਜੇ !ks_payload("user", "kernel/user.nirmal", "user-O0.ll",
+                   "user-O0.o", "--export ਅੱਖਰ=user_byte", ਝੂਠ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_shim("--write-user-start", "user-O0-entry.o") ||
+        !ks_guest_link("user-O0", "user-O0.elf64",
+                       "user-O0-entry.o user-O0.o") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_library("loader", "loader-O0.ll", "loader-nirmal-O0.o",
+                   "loader-O0.o", "kernel/loader.nirmal", "",
+                   "pub32177886m19393385=load_user pub21537221m19393385=user_range",
+                   "", "--driver-library") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_shim("--write-kernel-start-user", "user-O0-start.o") ||
+        !ks_shim("--write-kernel-rings", "rings-asm.o") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_library("rings", "rings-O0.ll", "rings-nirmal-O0.o",
+                   "rings-O0.o",
+                   "kernel/rings_boot.nirmal kernel/rings_driver.nirmal kernel/driver_guest.nirmal kernel/physmem.nirmal",
+                   "ਕਰਨਲਘੇਰਾਸ਼ੁਰੂ::rings_table_address=rings_table_address ਕਰਨਲਘੇਰਾਸ਼ੁਰੂ::rings_entry_address=rings_entry_address ਕਰਨਲਘੇਰਾਸ਼ੁਰੂ::rings_flags=rings_flags ਕਰਨਲਘੇਰਾਸ਼ੁਰੂ::rings_load_tables=rings_load_tables",
+                   "pub1234844m5320093=rings_init pub26343290m5320093=user_init",
+                   "", "--driver-library") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ noted = nh_log("rings driver object built\n");
+    ਜੇ !ks_shim("--write-rings-tables", "rings-tables-O0.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_driver("guest", "guest-O0.ll", "guest-nirmal-O0.o",
+                  "guest-O0.o",
+                  "kernel/guest_boot.nirmal kernel/driver_guest.nirmal kernel/physmem.nirmal kernel/cpu_surface.nirmal kernel/driver_boot.nirmal",
+                  ਸੱਚ,
+                  "ਕਰਨਲਮਹਿਮਾਨਸ਼ੁਰੂ::rings_init=rings_init ਕਰਨਲਮਹਿਮਾਨਸ਼ੁਰੂ::user_init=user_init ਕਰਨਲਮਹਿਮਾਨਸ਼ੁਰੂ::user_enter=user_enter ਕਰਨਲਮਹਿਮਾਨਸ਼ੁਰੂ::load_user=load_user ਕਰਨਲਮਹਿਮਾਨਸ਼ੁਰੂ::user_range=user_range ਕਰਨਲਮਹਿਮਾਨਸ਼ੁਰੂ::frames_take=frames_take ਕਰਨਲਮਹਿਮਾਨਸ਼ੁਰੂ::frames_release=nirmal_export_release",
+                  "pub17075357m28539190=guest_failure pub29394323m28539190=guest_prepare pub11831578m28539190=guest_destroy pub13531172m28539190=guest_start pub31786064m28539190=guest_activate pub4690787m28539190=guest_leave pub2443795m28539190=guest_trap pub13579845m28539190=guest_buffer pub9910115m28539190=guest_print",
+                  "frames_take=nirmal_entry") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_shim("--write-embed-user", "embed-user-O0.o") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ files = "kernel/process_boot.nirmal kernel/driver_guest.nirmal kernel/physmem.nirmal kernel/cpu_surface.nirmal kernel/driver_boot.nirmal";
+    ਰੱਖ bindings = "ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::guest_start=guest_start ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::guest_prepare=guest_prepare ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::guest_destroy=guest_destroy ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::guest_activate=guest_activate ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::guest_leave=guest_leave ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::guest_trap=guest_trap ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::guest_print=guest_print ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::guest_failure=guest_failure ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::embed_user_start=embed_user_start ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::embed_user_end=embed_user_end ਕਰਨਲਪ੍ਰਕਿਰਿਆਸ਼ੁਰੂ::frames_count=nirmal_export_count";
+    ਜੇ !ks_driver("process1", "process1-O0.ll", "process1-nirmal-O0.o",
+                  "process1-O0.o", files, ਸੱਚ, bindings,
+                  "pub28518319m16119310=process_probe", "") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_link("process1-O0", "process1-O0.elf64", "process1-O0.elf",
+                "user-O0-start.o --embed-user user-O0.elf64 rings-asm.o rings-O0.o rings-tables-O0.o guest-O0.o process1-O0.o loader-O0.o frames-O0.o map-O0.o memory-O0.o memory-surface-O0.o timer-O0.o cpu-surface-O0.o embed-user-O0.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_driver("process2", "process2-O0.ll", "process2-nirmal-O0.o",
+                  "process2-O0.o", files, ਸੱਚ, bindings,
+                  "pub28518320m16119310=process_probe", "") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ ks_link("process2-O0", "process2-O0.elf64", "process2-O0.elf",
+                 "user-O0-start.o --embed-user user-O0.elf64 rings-asm.o rings-O0.o rings-tables-O0.o guest-O0.o process2-O0.o loader-O0.o frames-O0.o map-O0.o memory-O0.o memory-surface-O0.o timer-O0.o cpu-surface-O0.o embed-user-O0.o");
+}
+
+ਕੰਮ ks_console_images() -> ਤਰਕ {
+    ਜੇ !ks_payload("sum", "kernel/calc.nirmal", "sum-O0.ll", "sum-O0.o",
+                   "--entry ਮੁੱਖ", ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_payload("greeting", "kernel/greet.nirmal", "greeting-O0.ll",
+                   "greeting-O0.o", "--entry ਮੁੱਖ", ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_library("app-io", "app-io.ll", "app-io.o", "app-io.o",
+                   "compiler/native/utf8-memory.nirmal kernel/app_io.nirmal",
+                   "console_request=console_request console_address=console_address console_lines=console_lines console_input_error=console_input_error",
+                   "", "", "--emitter-runtime") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_shim("--write-guest-console", "app-io-shim.o") ||
+        !ks_shim("--write-guest-start", "calc-entry.o") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_library("shell-core", "shell-core.ll", "shell-core.o",
+                   "shell-core.o",
+                   "kernel/shell_core.nirmal kernel/shell.nirmal",
+                   "", "", "", "--driver-library") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ noted = nh_log("shell core native ok\n");
+    ਜੇ !ks_library("adapter", "adapter.ll", "adapter-nirmal.o",
+                   "adapter.o",
+                   "kernel/shell_adapter.nirmal kernel/shell_core_extern.nirmal",
+                   "ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_request=console_request ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_lines=console_lines ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਸਾਫ਼=pub8553359m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਲਾਈਨਰੱਖੋ=pub6730522m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਲਾਈਨਲੰਬਾਈਰੱਖੋ=pub28578436m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਆਉਟਲੰਬਾਈ=pub29597770m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਆਉਟਬਾਈਟ=pub29763387m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਆਉਟਸਾਫ਼=pub24036200m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਨਤੀਜਾ=pub1016128m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਮੰਗਓਪ=pub26314469m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਮੰਗਰਾਹਲੰਬਾਈ=pub25157488m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਮੰਗਲਿਖਤਲੰਬਾਈ=pub24090103m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਮੰਗਕ੍ਰਮ=pub21470502m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਮੰਗਰਾਹਬਾਈਟ=pub9243459m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਮੰਗਲਿਖਤਬਾਈਟ=pub5146080m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਜਵਾਬਰੱਖੋ=pub19648273m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਬੈਨਰ=pub20684576m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਪ੍ਰਾਂਪਟ=pub18173490m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਅਲਵਿਦਾ=pub2444269m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਗਲਤੀਸੁਨੇਹਾ=pub9241642m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਲਾਈਨਗਲਤੀ=pub30184733m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਚਲਾਓ=pub22629501m563257 ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ::ਨਤੀਜਾਦਿਓ=pub7681524m563257",
+                   "pub10670792m32792579=shell_main", "",
+                   "--emitter-runtime") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ noted2 = nh_log("shell adapter linked symbols ok\n");
+    ਜੇ !ks_shim("--write-shell-start", "shell-entry.o") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_guest_link("shell-O0", "shell-O0.elf64",
+                      "shell-entry.o adapter.o shell-core.o app-io-shim.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ noted3 = nh_log("shell guest linked\n");
+    ਜੇ !ks_guest_link("calc-O0", "calc-O0.elf64",
+                      "calc-entry.o sum-O0.o") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_guest_link("greet-O0", "greet-O0.elf64",
+                      "calc-entry.o greeting-O0.o app-io.o app-io-shim.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_driver("files", "files-O0.ll", "files-nirmal-O0.o",
+                  "files-O0.o",
+                  "kernel/files_boot.nirmal kernel/files_store.nirmal kernel/physmem.nirmal",
+                  ਝੂਠ, "",
+                  "pub12418153m10592965=files_apply pub2007029m10592965=files_save pub1770022m10592965=files_load pub31354688m10592965=files_apply_stage",
+                  "") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_driver("volume", "volume-O0.ll", "volume-nirmal-O0.o",
+                  "volume-O0.o",
+                  "kernel/volume_boot.nirmal kernel/driver_volume.nirmal kernel/physmem.nirmal kernel/cpu_surface.nirmal kernel/driver_boot.nirmal",
+                  ਸੱਚ,
+                  "ਕਰਨਲਡਿਸਕਸ਼ੁਰੂ::files_save=files_save ਕਰਨਲਡਿਸਕਸ਼ੁਰੂ::files_load=files_load",
+                  "pub23004599m11367937=volume_error_value pub9873503m11367937=volume_command_value pub20920352m11367937=volume_sector_value pub9058469m11367937=volume_status_value pub22263599m11367937=volume_mount pub13055015m11367937=volume_commit",
+                  "") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_shim("--write-embed-apps", "embed-apps-O0.o") ||
+        !ks_shim("--write-kernel-start-console", "console-start.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ files = "kernel/console_boot.nirmal kernel/driver_system.nirmal kernel/acpi.nirmal kernel/mmio.nirmal kernel/physmem.nirmal kernel/cpu_surface.nirmal kernel/driver_boot.nirmal";
+    ਰੱਖ bindings = "ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_start=guest_start ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_prepare=guest_prepare ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_destroy=guest_destroy ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_activate=guest_activate ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_leave=guest_leave ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_trap=guest_trap ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_print=guest_print ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_buffer=guest_buffer ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::guest_failure=guest_failure ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::files_apply_stage=files_apply_stage ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_mount=volume_mount ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_commit=volume_commit ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_error_value=volume_error_value ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_command_value=volume_command_value ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_sector_value=volume_sector_value ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::volume_status_value=volume_status_value ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_shell_start=embed_shell_start ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_shell_end=embed_shell_end ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_calc_start=embed_calc_start ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_calc_end=embed_calc_end ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_greet_start=embed_greet_start ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::embed_greet_end=embed_greet_end ਕਰਨਲਕੰਸੋਲਸ਼ੁਰੂ::frames_count=nirmal_export_count";
+    ਜੇ !ks_driver("console-ram", "console-ram-O0.ll",
+                  "console-ram-nirmal-O0.o", "console-ram-O0.o",
+                  files, ਸੱਚ, bindings,
+                  "pub23225245m9056881=console_probe", "") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_link("console-ram-O0", "console-ram-O0.elf64",
+                "console-ram-O0.elf",
+                "console-start.o --embed-shell shell-O0.elf64 --embed-calc calc-O0.elf64 --embed-greet greet-O0.elf64 rings-asm.o rings-O0.o rings-tables-O0.o guest-O0.o console-ram-O0.o files-O0.o volume-O0.o loader-O0.o frames-O0.o map-O0.o memory-O0.o memory-surface-O0.o timer-O0.o cpu-surface-O0.o embed-apps-O0.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_driver("console-disk", "console-disk-O0.ll",
+                  "console-disk-nirmal-O0.o", "console-disk-O0.o",
+                  files, ਸੱਚ, bindings,
+                  "pub6936707m9056881=console_probe", "") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ ks_link("console-disk-O0", "console-disk-O0.elf64",
+                 "console-disk-O0.elf",
+                 "console-start.o --embed-shell shell-O0.elf64 --embed-calc calc-O0.elf64 --embed-greet greet-O0.elf64 rings-asm.o rings-O0.o rings-tables-O0.o guest-O0.o console-disk-O0.o files-O0.o volume-O0.o loader-O0.o frames-O0.o map-O0.o memory-O0.o memory-surface-O0.o timer-O0.o cpu-surface-O0.o embed-apps-O0.o");
+}
+ਕੰਮ ks_boot_image() -> ਤਰਕ {
+    ਜੇ !ks_payload("boot", "kernel/boot.nirmal", "boot-native.ll",
+                   "boot-native.o",
+                   "--entry ਮੁੱਖ --export ਸੁਨੇਹਾ=boot_byte", ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ nh_obj_no_undef("boot-native.o") != 0 ||
+        nh_obj_defined("boot-native.o",
+                       "nirmal_entry nirmal_export_boot_byte") != 0 {
+        ਵਾਪਸ ks_fail("boot symbols");
+    }
+    ਜੇ !ks_shim("--write-kernel-start", "boot-native-start.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ ks_link("boot-native", "boot-native.elf64", "boot-native.elf",
+                 "boot-native-start.o boot-native.o");
+}
+ਕੰਮ ks_trap_image() -> ਤਰਕ {
+    ਜੇ !ks_payload("trap", "kernel/trap.nirmal", "trap-native.ll",
+                   "trap-native.o", "--entry ਮੁੱਖ", ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_obj_no_undef("trap-native.o") != 0 ||
+        nh_obj_defined("trap-native.o", "nirmal_entry") != 0 {
+        ਵਾਪਸ ks_fail("trap symbols");
+    }
+    ਜੇ !ks_shim("--write-kernel-start-trap", "trap-native-start.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ ks_link("trap-native", "trap-native.elf64", "trap-native.elf",
+                 "trap-native-start.o trap-native.o");
+}
+ਕੰਮ ks_isolation_image() -> ਤਰਕ {
+    ਜੇ !ks_library("isolation", "isolation-native.ll",
+                   "isolation-native-raw.o", "isolation-native.o",
+                   "kernel/qemu_isolation.nirmal kernel/process_isolation.nirmal kernel/storage_recovery.nirmal kernel/handle_table.nirmal lib/storage/page.nirmal kernel/volume_image.nirmal",
+                   "",
+                   "pub17281062m13392731=nirmal_entry pub18808276m13392731=nirmal_export_boot_byte",
+                   "", "--driver-library") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_shim("--write-kernel-start", "isolation-native-start.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ ks_link("isolation-native", "isolation-native.elf64",
+                 "isolation-native.elf",
+                 "isolation-native-start.o isolation-native.o");
+}
+ਕੰਮ ks_enforce_image() -> ਤਰਕ {
+    ਜੇ !ks_library("enforce", "enforce-native.ll",
+                   "enforce-native-raw.o", "enforce-native.o",
+                   "kernel/qemu_enforce.nirmal kernel/page_enforce.nirmal kernel/block_persist.nirmal kernel/volume_image.nirmal lib/freestanding/pagetable.nirmal",
+                   "",
+                   "pub17281062m1441979=nirmal_entry pub18808276m1441979=nirmal_export_boot_byte pub15233079m1441979=enf_gdt_build pub2361396m1441979=enf_idt_build pub4681395m1441979=enf_pages_set pub7915032m1441979=enf_priv_set pub5608827m1441979=enf_tables_set pub11166423m1441979=enf_pt_build pub6257593m1441979=enf_fault_expect pub30275527m1441979=enf_revoke pub25765095m1441979=enf_gdt_word pub18480807m1441979=enf_idt_word pub6786795m1441979=enf_pt_word pub4105479m1441979=enf_pt_nx pub32739777m1441979=enf_sector_set pub13415373m1441979=enf_sector_get pub24026335m1441979=enf_block_decide pub25356089m1441979=enf_block_prepare pub3745806m1441979=enf_block_order",
+                   "", "--driver-library") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_shim("--write-enforce-shim", "enforce-native-shim.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ ks_link("enforce-native", "enforce-native.elf64",
+                 "enforce-native.elf",
+                 "enforce-native-shim.o enforce-native.o");
+}
+ਕੰਮ ks_wire_image() -> ਤਰਕ {
+    ਜੇ !ks_library("wire", "wire-native.ll", "wire-native-raw.o",
+                   "wire-native.o",
+                   "kernel/qemu_wire.nirmal lib/freestanding/gdt.nirmal lib/freestanding/idt_gate.nirmal kernel/handle_table.nirmal kernel/ipc_endpoint.nirmal",
+                   "",
+                   "pub17281062m4801610=nirmal_entry pub2361396m4801610=nirmal_export_idt_build pub23579343m4801610=nirmal_export_handle_ipc pub25765095m4801610=nirmal_export_gdt_word pub18480807m4801610=nirmal_export_idt_word",
+                   "", "--driver-library") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_obj_no_undef("wire-native.o") != 0 {
+        ਵਾਪਸ ks_fail("wire undef");
+    }
+    ਜੇ !ks_shim("--write-wire-shim", "wire-native-shim.o") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ ks_link("wire-native", "wire-native.elf64", "wire-native.elf",
+                 "wire-native-shim.o wire-native.o");
+}
+ਕੰਮ ks_pt_image() -> ਤਰਕ {
+    ਜੇ !ks_library("pt", "pt-native.ll", "pt-native-raw.o",
+                   "pt-native.o",
+                   "kernel/qemu_pt_syscall.nirmal lib/freestanding/gdt.nirmal lib/freestanding/idt_gate.nirmal lib/freestanding/pagetable.nirmal lib/freestanding/syscall_abi.nirmal",
+                   "",
+                   "pub17281062m29925898=nirmal_entry pub15233079m29925898=nirmal_export_gdt_build pub2361396m29925898=nirmal_export_idt_build pub11166423m29925898=nirmal_export_pt_build pub4707805m29925898=nirmal_export_syscall_decide pub25765095m29925898=nirmal_export_gdt_word pub18480807m29925898=nirmal_export_idt_word pub6786795m29925898=nirmal_export_pt_word pub4105479m29925898=nirmal_export_pt_nx",
+                   "", "--driver-library") { ਵਾਪਸ ਝੂਠ; }
+    // memset is provided by the shim; anything else undefined fails.
+    ਜੇ nh_obj_defined("pt-native.o", "nirmal_entry") != 0 {
+        ਵਾਪਸ ks_fail("pt symbols");
+    }
+    ਜੇ !ks_shim("--write-pt-shim", "pt-native-shim.o") { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ks_link("pt-native", "pt-native.elf64", "pt-native.elf",
+                 "pt-native-shim.o pt-native.o");
+}
+
+// ---- boots ----
+ਕੰਮ ks_memory_boot(run: ਲਿਖਤ, serial: ਲਿਖਤ, stderr: ਲਿਖਤ,
+                   mib: ਲਿਖਤ, mib_value: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ks_boot("memory-O0.elf", run, serial, stderr, 37, mib, "1", "") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ dumped = nh_log_file(serial);
+    // ^NIRMAL_MEMORY_OK frames=N readonly=1 unmapped=1 recycled=1
+    //  stale_rejected=1 ticks=5$ with frame ceiling checks.
+    ਰੱਖ prefix = "NIRMAL_MEMORY_OK frames=";
+    ਜੇ nh_find_text(serial, prefix) != 0 { ਵਾਪਸ ks_fail(run); }
+    ਰੱਖ frames = ks_parse_uint(serial, ਲੰਬਾਈ(prefix));
+    ਜੇ frames <= 0 || frames > 99999 { ਵਾਪਸ ks_fail(run); }
+    ਜੇ nh_write_text("expected.txt", prefix) != 0 ||
+        nh_append_int("expected.txt", frames) != 0 ||
+        nh_append_text("expected.txt",
+            " readonly=1 unmapped=1 recycled=1 stale_rejected=1 ticks=5\n") != 0 ||
+        nh_same_file("expected.txt", serial) != 0 {
+        ਵਾਪਸ ks_fail(run);
+    }
+    ਰੱਖ limit = (mib_value - 2) * 256;
+    ਜੇ mib_value > 128 {
+        ਜੇ frames != 32256 { ਵਾਪਸ ks_fail(run); }
+    } ਨਹੀਂਤਾਂ ਜੇ frames > limit || frames <= limit - 256 {
+        ਵਾਪਸ ks_fail(run);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_memory_boots() -> ਤਰਕ {
+    ਜੇ !ks_memory_boot("memory-O0-32", "memory-O0-32.serial",
+                       "memory-O0-32.stderr", "32M", 32) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_memory_boot("memory-O0-96", "memory-O0-96.serial",
+                       "memory-O0-96.stderr", "96M", 96) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_memory_boot("memory-O0-192", "memory-O0-192.serial",
+                       "memory-O0-192.stderr", "192M", 192) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_boot("badmap-O0.elf", "badmap-O0", "badmap-O0.serial",
+                "badmap-O0.stderr", 37, "64M", "1", "") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_expect_text("badmap-O0.serial", "NIRMAL_BAD_MAP_REJECTED\n") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਵਾਪਸ ks_note("badmap-O0 PASS invalid header rejected with zero frames");
+}
+ਕੰਮ ks_scheduler_boots() -> ਤਰਕ {
+    ਜੇ !ks_boot("rr-O0.elf", "rr-O0", "rr-O0.serial", "rr-O0.stderr",
+                39, "96M", "1", "") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ dumped = nh_log_file("rr-O0.serial");
+    ਜੇ !ks_expect_memory("rr-O0.serial",
+            "NIRMAL_SCHED_OK ticks=20 shares=6,6,6 idle=2 switches=28 resumed=3 reclaimed=12\n") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_boot("weighted-O0.elf", "weighted-O0", "weighted-O0.serial",
+                "weighted-O0.stderr", 39, "96M", "1", "") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ dumped2 = nh_log_file("weighted-O0.serial");
+    ਵਾਪਸ ks_expect_memory("weighted-O0.serial",
+        "NIRMAL_SCHED_OK ticks=38 shares=6,12,18 idle=2 switches=28 resumed=3 reclaimed=12\n");
+}
+ਕੰਮ ks_smp_boot() -> ਤਰਕ {
+    ਜੇ !ks_boot("smp-O0.elf", "smp-O0", "smp-O0.serial", "smp-O0.stderr",
+                41, "96M", "2", "") { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ dumped = nh_log_file("smp-O0.serial");
+    ਰੱਖ marker = "K3_IPI_CYCLES_PER_SHOOTDOWN=";
+    ਰੱਖ at = nh_find_text("smp-O0.serial", marker);
+    ਜੇ at < 0 { ਵਾਪਸ ks_fail("smp cycles missing"); }
+    ਰੱਖ cycles = ks_parse_uint("smp-O0.serial", at + ਲੰਬਾਈ(marker));
+    ਜੇ cycles <= 0 { ਵਾਪਸ ks_fail("smp cycles"); }
+    // Expected = memory prefix + K3_AP_START + SMP line; the cycle
+    // line may sit anywhere, so compare prefix and suffix ranges.
+    ਜੇ nh_copy("memory-O0-96.serial", "expected.txt") != 0 ||
+        nh_append_text("expected.txt", "K3_AP_START\n") != 0 ||
+        nh_append_text("expected.txt",
+            "NIRMAL_SMP_OK cpus=2 jobs=4096 rounds=32 duplicates=0 ipi=32\n") != 0 {
+        ਵਾਪਸ ks_fail("smp expected");
+    }
+    ਰੱਖ want = nh_size("expected.txt");
+    ਰੱਖ got = nh_size("smp-O0.serial");
+    ਬਦਲ line_end = at + ਲੰਬਾਈ(marker);
+    ਬਦਲ byte = nh_byte_at("smp-O0.serial", line_end);
+    ਜਦਤੱਕ byte >= 48 && byte <= 57 {
+        line_end = line_end + 1;
+        byte = nh_byte_at("smp-O0.serial", line_end);
+    }
+    ਜੇ byte != 10 { ਵਾਪਸ ks_fail("smp cycle line"); }
+    line_end = line_end + 1;
+    ਜੇ got - (line_end - at) != want ||
+        nh_range_same("expected.txt", 0, "smp-O0.serial", 0, at) != 0 ||
+        nh_range_same("expected.txt", at, "smp-O0.serial", line_end,
+                      want - at) != 0 {
+        ਵਾਪਸ ks_fail("smp serial");
+    }
+    ਰੱਖ logged = nh_log("ipi cycles/shootdown (QEMU TCG rdtsc): ");
+    ਰੱਖ logged2 = nh_log_int(cycles);
+    ਰੱਖ logged3 = nh_log("\n");
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_migrate_boot(image: ਲਿਖਤ, run: ਲਿਖਤ, serial: ਲਿਖਤ,
+                    stderr: ਲਿਖਤ, suffix: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !ks_boot(image, run, serial, stderr, 41, "96M", "2", "") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ dumped = nh_log_file(serial);
+    ਵਾਪਸ ks_expect_memory(serial, suffix);
+}
+ਕੰਮ ks_migration_boots() -> ਤਰਕ {
+    ਰੱਖ suffix0 = "NIRMAL_MIGRATE_OK first=0 ticks=11,10 task1=01100 moves=4 exits=6 reclaimed=24\n";
+    ਰੱਖ suffix1 = "NIRMAL_MIGRATE_OK first=1 ticks=10,11 task1=10011 moves=4 exits=6 reclaimed=24\n";
+    ਜੇ !ks_migrate_boot("migrate0-O0.elf", "migrate0-O0-1",
+                        "migrate0-O0-1.serial", "migrate0-O0-1.stderr",
+                        suffix0) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_migrate_boot("migrate0-O0.elf", "migrate0-O0-2",
+                        "migrate0-O0-2.serial", "migrate0-O0-2.stderr",
+                        suffix0) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_same_file("migrate0-O0-1.serial", "migrate0-O0-2.serial") != 0 {
+        ਵਾਪਸ ks_fail("migrate0 repeat");
+    }
+    ਜੇ !ks_migrate_boot("migrate1-O0.elf", "migrate1-O0-1",
+                        "migrate1-O0-1.serial", "migrate1-O0-1.stderr",
+                        suffix1) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_migrate_boot("migrate1-O0.elf", "migrate1-O0-2",
+                        "migrate1-O0-2.serial", "migrate1-O0-2.stderr",
+                        suffix1) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_same_file("migrate1-O0-1.serial", "migrate1-O0-2.serial") != 0 {
+        ਵਾਪਸ ks_fail("migrate1 repeat");
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_user_boots() -> ਤਰਕ {
+    ਜੇ !ks_boot("process1-O0.elf", "process1-O0", "process1-O0.serial",
+                "process1-O0.stderr", 43, "96M", "1", "") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ dumped = nh_log_file("process1-O0.serial");
+    ਜੇ !ks_expect_memory("process1-O0.serial",
+            "ਨਿਰਮਲ ੧\nਨਿਰਮਲ ੨\nNIRMAL_USER_OK first=1 ring=3 processes=2 faults=10 rejected=10 unknown=2 yields=2 writes=2 reclaimed=18\n") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_boot("process2-O0.elf", "process2-O0", "process2-O0.serial",
+                "process2-O0.stderr", 43, "96M", "1", "") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ dumped2 = nh_log_file("process2-O0.serial");
+    ਵਾਪਸ ks_expect_memory("process2-O0.serial",
+        "ਨਿਰਮਲ ੨\nਨਿਰਮਲ ੧\nNIRMAL_USER_OK first=2 ring=3 processes=2 faults=10 rejected=10 unknown=2 yields=2 writes=2 reclaimed=18\n");
+}
+ਕੰਮ ks_enforce_boot(run: ਲਿਖਤ, serial: ਲਿਖਤ, stderr: ਲਿਖਤ,
+                    tail: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !ks_boot("enforce-native.elf", run, serial, stderr, 33, "64M",
+                "1", "enforce-disposable.img") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_write_text("expected.txt",
+            "ENFORCE_BOOT\nPAGE_A_PRIVATE_OK\nPAGE_B_PRIVATE_OK\nPAGE_A_INTACT_OK\nPF_KERNEL_OK\nPF_RO_OK\nPF_NX_OK\nPF_GUARD_OK\nPF_REVOKE_OK\n") != 0 ||
+        nh_append_text("expected.txt", tail) != 0 ||
+        nh_append_text("expected.txt", "ENFORCE_OK\n") != 0 ||
+        nh_same_file("expected.txt", serial) != 0 {
+        ਰੱਖ dumped = nh_log_file(serial);
+        ਵਾਪਸ ks_fail(run);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_enforce_boots() -> ਤਰਕ {
+    // Disposable 1 MiB image, marker sector 0; shim refuses others.
+    ਜੇ nh_image("enforce-disposable.img", 1, 0) != 0 {
+        ਵਾਪਸ ks_fail("enforce image");
+    }
+    ਜੇ !ks_enforce_boot("enforce-boot1", "enforce-boot1.serial",
+                        "enforce-boot1.stderr",
+                        "PERSIST_GEN1_COMMITTED\n") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_enforce_boot("enforce-boot2", "enforce-boot2.serial",
+                        "enforce-boot2.stderr",
+                        "PERSIST_GEN2_INTERRUPTED\n") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_enforce_boot("enforce-boot3", "enforce-boot3.serial",
+                        "enforce-boot3.stderr",
+                        "PERSIST_RECOVERED_GEN1\nPERSIST_GEN2_COMMITTED\n") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_enforce_boot("enforce-boot4", "enforce-boot4.serial",
+                        "enforce-boot4.stderr",
+                        "PERSIST_GEN2_CORRUPTED\n") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_enforce_boot("enforce-boot5", "enforce-boot5.serial",
+                        "enforce-boot5.stderr",
+                        "PERSIST_FALLBACK_GEN1\nPERSIST_GEN3_COMMITTED\n") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_enforce_boot("enforce-boot6", "enforce-boot6.serial",
+                        "enforce-boot6.stderr",
+                        "PERSIST_GEN3_FINAL\n") { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ks_note("enforce 6/6 disposable-image boots passed (page enforcement + journal recovery)");
+}
+ਕੰਮ ks_wire_serial() -> ਲਿਖਤ {
+    ਵਾਪਸ "NIRMAL_QEMU_WIRE_BOOT\nHANDLE_IPC_OK\nGDT_IDT_OK\nINT_OK\nNIRMAL_OS_QEMU_OK\n";
+}
+ਕੰਮ ks_wire_boot(run: ਲਿਖਤ, serial: ਲਿਖਤ, stderr: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !ks_boot("wire-native.elf", run, serial, stderr, 33, "64M", "1",
+                "") { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ks_expect_text(serial, ks_wire_serial());
+}
+// PT serial pattern; returns cycles or -1.
+ਕੰਮ ks_pt_check(serial: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ head = "NIRMAL_PT_SYSCALL_BOOT\nGDT_IDT_TSS_OK\nPAGETABLE_CR3_OK\nUSER_PRINT_OK\nUSER_ISOLATION_PF_OK\nSYSCALL_10000_CYCLES=";
+    ਰੱਖ tail = "\nNIRMAL_PT_SYSCALL_OK\n";
+    ਜੇ nh_find_text(serial, head) != 0 { ਵਾਪਸ -1; }
+    ਰੱਖ cycles = ks_parse_uint(serial, ਲੰਬਾਈ(head));
+    ਜੇ cycles <= 0 { ਵਾਪਸ -1; }
+    ਬਦਲ at = ਲੰਬਾਈ(head);
+    ਬਦਲ byte = nh_byte_at(serial, at);
+    ਜਦਤੱਕ byte >= 48 && byte <= 57 {
+        at = at + 1;
+        byte = nh_byte_at(serial, at);
+    }
+    ਜੇ nh_size(serial) != at + ਲੰਬਾਈ(tail) { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(tail) {
+        ਜੇ nh_byte_at(serial, at + i) != ਬਾਈਟ(tail, i) { ਵਾਪਸ -1; }
+        i = i + 1;
+    }
+    ਵਾਪਸ cycles;
+}
+ਕੰਮ ks_pt_boot(run: ਲਿਖਤ, serial: ਲਿਖਤ, stderr: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !ks_boot("pt-native.elf", run, serial, stderr, 33, "64M", "1",
+                "") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ ks_pt_check(serial) <= 0 {
+        ਰੱਖ dumped = nh_log_file(serial);
+        ਵਾਪਸ ks_fail(run);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// ---- interactive console boots (console_test.py) ----
+ਕੰਮ ks_prompt() -> ਲਿਖਤ { ਵਾਪਸ "ਨਿਰਮਲ> "; }
+ਕੰਮ ks_ask() -> ਲਿਖਤ { ਵਾਪਸ "ਤੁਹਾਡਾ ਨਾਂ? "; }
+ਕੰਮ ks_ok() -> ਲਿਖਤ { ਵਾਪਸ "ਠੀਕ\n"; }
+ਕੰਮ ks_bye() -> ਲਿਖਤ { ਵਾਪਸ "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ\n"; }
+ਕੰਮ ks_confirm() -> ਲਿਖਤ {
+    ਵਾਪਸ "ਪੱਕਾ ਮਿਟਾਵਾਂ? ਉਹੀ ਹੁਕਮ ਫਿਰ ਲਿਖੋ\n";
+}
+ਕੰਮ ks_console_spawn(image: ਲਿਖਤ, drive: ਲਿਖਤ, stderr: ਲਿਖਤ,
+                     expected: ਲਿਖਤ, refuse: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ nh_copy("memory-O0-96.serial", expected) != 0 {
+        ਵਾਪਸ ks_fail(image);
+    }
+    ਜੇ refuse {
+        ਜੇ nh_append_text(expected, "NIRMAL_VOLUME_REJECTED\n") != 0 {
+            ਵਾਪਸ ks_fail(image);
+        }
+    } ਨਹੀਂਤਾਂ ਜੇ nh_append_text(expected,
+            "ਨਿਰਮਲ K5.1 | ਮਦਦ | help\n") != 0 ||
+        nh_append_text(expected, ks_prompt()) != 0 {
+        ਵਾਪਸ ks_fail(image);
+    }
+    ਜੇ !ਦਲੀਲਪਾਓ("qemu-system-x86_64") || !ਦਲੀਲਪਾਓ("-machine") ||
+        !ਦਲੀਲਪਾਓ("pc,accel=tcg") || !ਦਲੀਲਪਾਓ("-cpu") ||
+        !ਦਲੀਲਪਾਓ("qemu64") || !ਦਲੀਲਪਾਓ("-m") || !ਦਲੀਲਪਾਓ("96M") ||
+        !ਦਲੀਲਪਾਓ("-smp") || !ਦਲੀਲਪਾਓ("1") ||
+        !ਦਲੀਲਪਾਓ("-display") || !ਦਲੀਲਪਾਓ("none") ||
+        !ਦਲੀਲਪਾਓ("-monitor") || !ਦਲੀਲਪਾਓ("none") ||
+        !ਦਲੀਲਪਾਓ("-no-reboot") || !ਦਲੀਲਪਾਓ("-nic") ||
+        !ਦਲੀਲਪਾਓ("none") || !ਦਲੀਲਪਾਓ("-serial") ||
+        !ਦਲੀਲਪਾਓ("stdio") || !ਦਲੀਲਪਾਓ("-device") ||
+        !ਦਲੀਲਪਾਓ("isa-debug-exit,iobase=0xf4,iosize=0x04") ||
+        !ਦਲੀਲਪਾਓ("-kernel") || nh_arg_out(image) != 0 {
+        ਵਾਪਸ ks_fail(image);
+    }
+    ਜੇ ਲੰਬਾਈ(drive) != 0 {
+        ਜੇ !ਦਲੀਲਪਾਓ("-drive") || !ਦਲੀਲਪਾਓ("file=") ||
+            nh_arg_append_out(drive) != 0 ||
+            !ਜੋੜੋ(",format=raw,if=ide,index=0") { ਵਾਪਸ ks_fail(image); }
+    }
+    ਜੇ nh_spawn(stderr, 15) != 0 { ਵਾਪਸ ks_fail(image); }
+    ਜੇ nh_expect(expected) != 0 { ਵਾਪਸ ks_fail(image); }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_cmd(expected: ਲਿਖਤ, line: ਲਿਖਤ, reply: ਲਿਖਤ,
+           prompt_after: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ nh_send_text(line) != 0 || nh_send_text("\n") != 0 {
+        ਵਾਪਸ ks_fail(line);
+    }
+    ਜੇ nh_append_text(expected, line) != 0 ||
+        nh_append_text(expected, "\n") != 0 ||
+        nh_append_text(expected, reply) != 0 { ਵਾਪਸ ks_fail(line); }
+    ਜੇ prompt_after &&
+        nh_append_text(expected, ks_prompt()) != 0 {
+        ਵਾਪਸ ks_fail(line);
+    }
+    ਜੇ nh_expect(expected) != 0 { ਵਾਪਸ ks_fail(line); }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_console_finish(serial: ਲਿਖਤ, expected: ਲਿਖਤ,
+                      status: ਪੂਰਨ੩੨, summary: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ ਲੰਬਾਈ(summary) != 0 {
+        ਜੇ nh_append_text(expected, summary) != 0 ||
+            nh_append_text(expected, "\n") != 0 {
+            ਵਾਪਸ ks_fail(serial);
+        }
+    }
+    ਰੱਖ got = nh_finish(serial, expected);
+    ਜੇ got != status {
+        ਰੱਖ dumped = nh_log_file(serial);
+        ਵਾਪਸ ks_fail(serial);
+    }
+    ਰੱਖ logged = nh_log(serial);
+    ਰੱਖ logged2 = nh_log(" PASS exit=");
+    ਰੱਖ logged3 = nh_log_int(status);
+    ਰੱਖ logged4 = nh_log(" ");
+    ਜੇ ਲੰਬਾਈ(summary) != 0 {
+        ਰੱਖ logged5 = nh_log(summary);
+    } ਨਹੀਂਤਾਂ {
+        ਰੱਖ logged5 = nh_log("unmarked disk refused");
+    }
+    ਰੱਖ logged6 = nh_log("\n");
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_console_ram() -> ਤਰਕ {
+    ਰੱਖ expected = "shell-ram-O0.expected";
+    ਜੇ !ks_console_spawn("console-ram-O0.elf", "", "shell-ram-O0.stderr",
+                         expected, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ empty = "ਖਾਲੀ\n";
+    ਰੱਖ bad = "ਗਲਤ ਹੁਕਮ | ਮਦਦ\n";
+    ਰੱਖ invalid = "ਨਾਂ ਪੜ੍ਹਿਆ ਨਹੀਂ ਗਿਆ | UTF-8, 255 bytes\n";
+    ਜੇ !ks_cmd(expected, "ਜਾਣਕਾਰੀ",
+            "Nirmal K5.1 | x86_64 | ring 3 | RAM | 16 | abi=1 | acpi=1 | cpus=1\n",
+            ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਫਾਈਲਾਂ ਵਿਖਾਓ", empty, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਫਾਈਲ ਬਣਾਓ \"ਮੇਰਾ ਕੰਮ\"", ks_ok(), ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਫ਼ਾਈਲ ਬਣਾਓ \"ਮੇਰਾ ਕੰਮ\"", "ਪਹਿਲਾਂ ਹੀ ਹੈ\n",
+               ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਲਿਖੋ \"ਮੇਰਾ ਕੰਮ\" \"ਪੰਜਾਬੀ ੧੨੩\"",
+               ks_ok(), ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਫਾਈਲ ਖੋਲ੍ਹੋ \"ਮੇਰਾ ਕੰਮ\"", "ਪੰਜਾਬੀ ੧੨੩\n",
+               ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    // NUL byte: rest of line discarded.
+    ਜੇ nh_send_text("rm \"ਮੇਰਾ ਕੰਮ\"") != 0 || nh_send_byte(0) != 0 ||
+        nh_send_text("ignored\n") != 0 ||
+        nh_append_text(expected, "rm \"ਮੇਰਾ ਕੰਮ\"\n") != 0 ||
+        nh_append_text(expected, bad) != 0 ||
+        nh_append_text(expected, ks_prompt()) != 0 ||
+        nh_expect(expected) != 0 { ਵਾਪਸ ks_fail("console NUL"); }
+    // 256 spaces: echo truncated to 255 bytes.
+    ਜੇ nh_send_text("rm \"ਮੇਰਾ ਕੰਮ\"") != 0 ||
+        nh_send_repeat(32, 256) != 0 || nh_send_text("\n") != 0 ||
+        nh_append_text(expected, "rm \"ਮੇਰਾ ਕੰਮ\"") != 0 {
+        ਵਾਪਸ ks_fail("console overflow");
+    }
+    ਬਦਲ spaces = 255 - ਲੰਬਾਈ("rm \"ਮੇਰਾ ਕੰਮ\"");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < spaces {
+        ਜੇ nh_append_text(expected, " ") != 0 {
+            ਵਾਪਸ ks_fail("console overflow");
+        }
+        i = i + 1;
+    }
+    ਜੇ nh_append_text(expected, "\n") != 0 ||
+        nh_append_text(expected, bad) != 0 ||
+        nh_append_text(expected, ks_prompt()) != 0 ||
+        nh_expect(expected) != 0 { ਵਾਪਸ ks_fail("console overflow"); }
+    ਜੇ !ks_cmd(expected, "ਪੜ੍ਹੋ \"ਮੇਰਾ ਕੰਮ\"", "ਪੰਜਾਬੀ ੧੨੩\n", ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਪ੍ਰੋਗਰਾਮ ਚਲਾਓ \"ਹਿਸਾਬ\"", "5050\n", ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "run \"calc\"", "5050\n", ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਚਲਾਓ \"ਸਲਾਮ\"", ks_ask(), ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਟੋਂਗ", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ਟੋਂਗ!\n", ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "run \"greet\"", ks_ask(), ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ਦੋਸਤ!\n", ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "run \"greet\"", ks_ask(), ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    // Long name: 85 x ਕ = 255 bytes, spans two PRINT calls.
+    ਜੇ nh_append_text(expected, "") != 0 { ਵਾਪਸ ks_fail("long name"); }
+    i = 0;
+    ਜਦਤੱਕ i < 85 {
+        ਜੇ nh_send_text("ਕ") != 0 ||
+            nh_append_text(expected, "ਕ") != 0 {
+            ਵਾਪਸ ks_fail("long name");
+        }
+        i = i + 1;
+    }
+    ਜੇ nh_send_text("\n") != 0 ||
+        nh_append_text(expected, "\nਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ") != 0 {
+        ਵਾਪਸ ks_fail("long name");
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 85 {
+        ਜੇ nh_append_text(expected, "ਕ") != 0 {
+            ਵਾਪਸ ks_fail("long name");
+        }
+        i = i + 1;
+    }
+    ਜੇ nh_append_text(expected, "!\n") != 0 ||
+        nh_append_text(expected, ks_prompt()) != 0 ||
+        nh_expect(expected) != 0 { ਵਾਪਸ ks_fail("long name"); }
+    ਜੇ !ks_cmd(expected, "run \"greet\"", ks_ask(), ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_send_byte(255) != 0 || nh_send_text("\n") != 0 ||
+        nh_append_byte(expected, 255) != 0 ||
+        nh_append_text(expected, "\n") != 0 ||
+        nh_append_text(expected, invalid) != 0 ||
+        nh_append_text(expected, ks_prompt()) != 0 ||
+        nh_expect(expected) != 0 { ਵਾਪਸ ks_fail("console 0xff"); }
+    ਜੇ !ks_cmd(expected, "run \"greet\"", ks_ask(), ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_send_repeat(120, 256) != 0 || nh_send_text("\n") != 0 {
+        ਵਾਪਸ ks_fail("console x256");
+    }
+    i = 0;
+    ਜਦਤੱਕ i < 255 {
+        ਜੇ nh_append_text(expected, "x") != 0 {
+            ਵਾਪਸ ks_fail("console x256");
+        }
+        i = i + 1;
+    }
+    ਜੇ nh_append_text(expected, "\n") != 0 ||
+        nh_append_text(expected, invalid) != 0 ||
+        nh_append_text(expected, ks_prompt()) != 0 ||
+        nh_expect(expected) != 0 { ਵਾਪਸ ks_fail("console x256"); }
+    ਜੇ !ks_cmd(expected, "ਪੜ੍ਹੋ \"ਮੇਰਾ ਕੰਮ\"", "ਪੰਜਾਬੀ ੧੨੩\n", ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਮਿਟਾਓ \"ਮੇਰਾ ਕੰਮ\"", ks_confirm(), ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਮਿਟਾਓ \"ਮੇਰਾ ਕੰਮ\"", ks_ok(), ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ls", empty, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਬੰਦ ਕਰੋ", ks_bye(), ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ks_console_finish("shell-ram-O0.serial", expected, 45,
+        "NIRMAL_SHELL_OK lines=26 changes=3 apps=7 frames_restored=1");
+}
+ਕੰਮ ks_console_disk_boots() -> ਤਰਕ {
+    ਰੱਖ disk = "console-test.img";
+    ਰੱਖ empty = "ਖਾਲੀ\n";
+    ਜੇ nh_image(disk, 0, 0) != 0 { ਵਾਪਸ ks_fail("console image"); }
+    // save
+    ਬਦਲ expected = "shell-save-O0.expected";
+    ਜੇ !ks_console_spawn("console-disk-O0.elf", disk,
+                         "shell-save-O0.stderr", expected, ਝੂਠ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "info",
+            "Nirmal K5.1 | x86_64 | ring 3 | IDE | 16 | abi=1 | acpi=1 | cpus=1\n",
+            ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਫੋਲਡਰ ਬਣਾਓ \"ਕੰਮ\"", ks_ok(), ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਫ਼ਾਈਲ ਬਣਾਓ \"ਕੰਮ/ਮੇਰਾ ਨਾਂ\"", ks_ok(), ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਲਿਖੋ \"ਕੰਮ/ਮੇਰਾ ਨਾਂ\" \"ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ\"",
+               ks_ok(), ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਲਿਖੋ \"ਕੰਮ/ਮੇਰਾ ਨਾਂ\" \"ਪੰਜਾਬੀ ੧੨੩\"",
+               ks_ok(), ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਬਾਹਰ", ks_bye(), ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_console_finish("shell-save-O0.serial", expected, 45,
+            "NIRMAL_SHELL_OK lines=6 changes=4 apps=0 frames_restored=1") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ nh_copy(disk, "console-snapshot.img") != 0 ||
+        nh_contains_text(disk, "ਪੰਜਾਬੀ ੧੨੩") != 0 ||
+        nh_contains_text(disk, "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ") != 0 {
+        ਵਾਪਸ ks_fail("missing committed bank payload");
+    }
+    // reload (read-only session must not modify disk)
+    expected = "shell-reload-O0.expected";
+    ਜੇ !ks_console_spawn("console-disk-O0.elf", disk,
+                         "shell-reload-O0.stderr", expected, ਝੂਠ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਫਾਈਲਾਂ ਦਿਖਾਓ", "ਕੰਮ/\nਕੰਮ/ਮੇਰਾ ਨਾਂ\n", ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਖੋਲ੍ਹੋ \"ਕੰਮ/ਮੇਰਾ ਨਾਂ\"", "ਪੰਜਾਬੀ ੧੨੩\n",
+               ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਮਿਟਾਓ \"ਕੰਮ\"", ks_confirm(), ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਮਿਟਾਓ \"ਕੰਮ\"", "ਫੋਲਡਰ ਖਾਲੀ ਨਹੀਂ\n", ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਚਲਾਓ \"ਹਿਸਾਬ\"", "5050\n", ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "exit", ks_bye(), ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_console_finish("shell-reload-O0.serial", expected, 45,
+            "NIRMAL_SHELL_OK lines=6 changes=0 apps=1 frames_restored=1") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ nh_same_file(disk, "console-snapshot.img") != 0 {
+        ਵਾਪਸ ks_fail("read-only session modified the disk");
+    }
+    // Corrupt only the latest version in this disposable image.
+    ਰੱਖ at = nh_find_text(disk, "ਪੰਜਾਬੀ ੧੨੩");
+    ਜੇ at < 0 || nh_flip(disk, at) != 0 ||
+        nh_copy(disk, "console-broken.img") != 0 {
+        ਵਾਪਸ ks_fail("corrupt bank");
+    }
+    // recover
+    expected = "shell-recover-O0.expected";
+    ਜੇ !ks_console_spawn("console-disk-O0.elf", disk,
+                         "shell-recover-O0.stderr", expected, ਝੂਠ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਪੜ੍ਹੋ \"ਕੰਮ/ਮੇਰਾ ਨਾਂ\"", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ\n",
+               ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਮਿਟਾਓ \"ਕੰਮ/ਮੇਰਾ ਨਾਂ\"", ks_confirm(), ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਮਿਟਾਓ \"ਕੰਮ/ਮੇਰਾ ਨਾਂ\"", ks_ok(), ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "rm \"ਕੰਮ\"", ks_confirm(), ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "rm \"ਕੰਮ\"", ks_ok(), ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ls", empty, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "exit", ks_bye(), ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_console_finish("shell-recover-O0.serial", expected, 45,
+            "NIRMAL_SHELL_OK lines=7 changes=2 apps=0 frames_restored=1") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ nh_same_file(disk, "console-broken.img") == 0 {
+        ਵਾਪਸ ks_fail("recovery did not commit the changes");
+    }
+    // verify (12 write cycles)
+    expected = "shell-verify-O0.expected";
+    ਜੇ !ks_console_spawn("console-disk-O0.elf", disk,
+                         "shell-verify-O0.stderr", expected, ਝੂਠ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ls", empty, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਪੜ੍ਹੋ \"ਕੰਮ/ਮੇਰਾ ਨਾਂ\"", "ਨਹੀਂ ਮਿਲਿਆ\n",
+               ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "new \"cycle\"", ks_ok(), ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ cycle = 0;
+    ਜਦਤੱਕ cycle < 12 {
+        ਜੇ nh_send_text("write \"cycle\" \"") != 0 ||
+            nh_send_text(ਟੁਕੜਾ("012345678911", cycle, 1)) != 0 {
+            ਵਾਪਸ ks_fail("write cycle");
+        }
+        ਜੇ cycle >= 10 && nh_send_text(ਟੁਕੜਾ("01", cycle - 10, 1)) != 0 {
+            ਵਾਪਸ ks_fail("write cycle");
+        }
+        ਜੇ nh_send_text("\"\n") != 0 ||
+            nh_append_text(expected, "write \"cycle\" \"") != 0 ||
+            nh_append_int(expected, cycle) != 0 ||
+            nh_append_text(expected, "\"\n") != 0 ||
+            nh_append_text(expected, ks_ok()) != 0 ||
+            nh_append_text(expected, ks_prompt()) != 0 ||
+            nh_expect(expected) != 0 { ਵਾਪਸ ks_fail("write cycle"); }
+        cycle = cycle + 1;
+    }
+    ਜੇ !ks_cmd(expected, "cat \"cycle\"", "11\n", ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "rm \"cycle\"", ks_confirm(), ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "rm \"cycle\"", ks_ok(), ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "exit", ks_bye(), ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_console_finish("shell-verify-O0.serial", expected, 45,
+            "NIRMAL_SHELL_OK lines=19 changes=14 apps=0 frames_restored=1") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    // tree-save
+    expected = "shell-tree-save-O0.expected";
+    ਜੇ !ks_console_spawn("console-disk-O0.elf", disk,
+                         "shell-tree-save-O0.stderr", expected, ਝੂਠ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਫੋਲਡਰ ਬਣਾਓ \"ਕੰਮ\"", ks_ok(), ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਫੋਲਡਰ ਬਣਾਓ \"ਕੰਮ/a\"", ks_ok(), ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਬਣਾਓ \"x\"", ks_ok(), ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਲਿਖੋ \"x\" \"ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ\"", ks_ok(),
+               ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਨਾਂ ਬਦਲੋ \"x\" \"ਨੋਟ\"", ks_ok(), ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਲਿਜਾਓ \"ਨੋਟ\" \"ਕੰਮ/a/ਨੋਟ\"", ks_ok(),
+               ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਕਾਪੀ ਕਰੋ \"ਕੰਮ\" \"ਨਕਲ\"", ks_ok(), ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਲਿਖੋ \"ਕੰਮ/a/ਨੋਟ\" \"ਪੰਜਾਬੀ ੧੨੩\"",
+               ks_ok(), ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "mv \"ਕੰਮ\" \"ਨਕਲ\"", "ਪਹਿਲਾਂ ਹੀ ਹੈ\n",
+               ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "cp \"ਕੰਮ\" \"ਕੰਮ/b\"",
+               "ਗਲਤ ਹੁਕਮ | ਮਦਦ\n", ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "cat \"ਨਕਲ/a/ਨੋਟ\"", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ\n",
+               ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "exit", ks_bye(), ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_console_finish("shell-tree-save-O0.serial", expected, 45,
+            "NIRMAL_SHELL_OK lines=12 changes=8 apps=0 frames_restored=1") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    // tree-reload
+    expected = "shell-tree-reload-O0.expected";
+    ਜੇ !ks_console_spawn("console-disk-O0.elf", disk,
+                         "shell-tree-reload-O0.stderr", expected, ਝੂਠ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਪੜ੍ਹੋ \"ਨਕਲ/a/ਨੋਟ\"", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ\n",
+               ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਪੜ੍ਹੋ \"ਕੰਮ/a/ਨੋਟ\"", "ਪੰਜਾਬੀ ੧੨੩\n",
+               ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "cat \"ਨੋਟ\"", "ਨਹੀਂ ਮਿਲਿਆ\n", ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "mv \"ਕੰਮ\" \"d\"", ks_ok(), ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "cp \"d/a/ਨੋਟ\" \"file\"", ks_ok(), ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "cat \"file\"", "ਪੰਜਾਬੀ ੧੨੩\n", ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "cat \"ਕੰਮ/a/ਨੋਟ\"", "ਨਹੀਂ ਮਿਲਿਆ\n", ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਨਕਲ ਕਰੋ \"ਨਕਲ\" \"d/a\"", "ਪਹਿਲਾਂ ਹੀ ਹੈ\n",
+               ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਚਲਾਓ \"ਸਲਾਮ\"", ks_ask(), ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_cmd(expected, "ਟੋਂਗ", "ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ, ਟੋਂਗ!\n", ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_cmd(expected, "ਬੰਦ ਕਰੋ", ks_bye(), ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_console_finish("shell-tree-reload-O0.serial", expected, 45,
+            "NIRMAL_SHELL_OK lines=11 changes=2 apps=1 frames_restored=1") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    // refuse unmarked disk, unchanged
+    ਜੇ nh_image(disk, 2, 0) != 0 ||
+        nh_copy(disk, "console-unmarked.img") != 0 {
+        ਵਾਪਸ ks_fail("unmarked image");
+    }
+    expected = "shell-refuse-O0.expected";
+    ਜੇ !ks_console_spawn("console-disk-O0.elf", disk,
+                         "shell-refuse-O0.stderr", expected, ਸੱਚ) {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_console_finish("shell-refuse-O0.serial", expected, 65, "") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ nh_same_file(disk, "console-unmarked.img") != 0 {
+        ਵਾਪਸ ks_fail("unmarked image was modified");
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// ---- multiboot/layout checks (multiboot_test.py) ----
+ਕੰਮ ks_layout(elf64: ਲਿਖਤ, elf: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ nh_byte_at(elf64, 0) != 127 || nh_byte_at(elf64, 1) != 69 ||
+        nh_byte_at(elf64, 2) != 76 || nh_byte_at(elf64, 3) != 70 ||
+        nh_byte_at(elf64, 4) != 2 || nh_byte_at(elf64, 5) != 1 ||
+        nh_byte_at(elf64, 6) != 1 { ਵਾਪਸ ks_fail(elf64); }
+    ਜੇ nh_byte_at(elf, 0) != 127 || nh_byte_at(elf, 1) != 69 ||
+        nh_byte_at(elf, 2) != 76 || nh_byte_at(elf, 3) != 70 ||
+        nh_byte_at(elf, 4) != 1 || nh_byte_at(elf, 5) != 1 ||
+        nh_byte_at(elf, 6) != 1 { ਵਾਪਸ ks_fail(elf); }
+    ਜੇ nh_word_at(elf, 16, 2) != 2 || nh_word_at(elf, 18, 2) != 3 ||
+        nh_word_at(elf, 20, 4) != 1 { ਵਾਪਸ ks_fail(elf); }
+    ਜੇ nh_word_at(elf64, 24, 4) != nh_word_at(elf, 24, 4) ||
+        nh_word_at(elf, 28, 4) != 52 || nh_word_at(elf, 32, 4) != 0 ||
+        nh_word_at(elf, 40, 2) != 52 || nh_word_at(elf, 42, 2) != 32 ||
+        nh_word_at(elf, 44, 2) != 2 || nh_word_at(elf, 46, 2) != 0 ||
+        nh_word_at(elf, 48, 2) != 0 || nh_word_at(elf, 50, 2) != 0 {
+        ਵਾਪਸ ks_fail(elf);
+    }
+    ਬਦਲ segment = 0;
+    ਬਦਲ last_end = 0;
+    ਜਦਤੱਕ segment < 2 {
+        ਰੱਖ a = 64 + segment * 56;
+        ਰੱਖ b = 52 + segment * 32;
+        ਜੇ nh_word_at(elf64, a, 4) != nh_word_at(elf, b, 4) ||
+            nh_word_at(elf64, a + 8, 4) != nh_word_at(elf, b + 4, 4) ||
+            nh_word_at(elf64, a + 16, 4) != nh_word_at(elf, b + 8, 4) ||
+            nh_word_at(elf64, a + 24, 4) != nh_word_at(elf, b + 12, 4) ||
+            nh_word_at(elf64, a + 32, 4) != nh_word_at(elf, b + 16, 4) ||
+            nh_word_at(elf64, a + 40, 4) != nh_word_at(elf, b + 20, 4) ||
+            nh_word_at(elf64, a + 4, 4) != nh_word_at(elf, b + 24, 4) ||
+            nh_word_at(elf64, a + 48, 4) != nh_word_at(elf, b + 28, 4) {
+            ਵਾਪਸ ks_fail(elf);
+        }
+        ਰੱਖ offset = nh_word_at(elf64, a + 8, 4);
+        ਰੱਖ size = nh_word_at(elf64, a + 32, 4);
+        ਜੇ offset < 0 || size < 0 || nh_size(elf) < offset + size ||
+            nh_range_same(elf64, offset, elf, offset, size) != 0 {
+            ਵਾਪਸ ks_fail(elf);
+        }
+        last_end = offset + size;
+        segment = segment + 1;
+    }
+    ਜੇ nh_size(elf) != last_end { ਵਾਪਸ ks_fail(elf); }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Run linker mode with spec; require status and empty/nonempty stdout.
+ਕੰਮ ks_link_run(mode: ਲਿਖਤ, spec: ਲਿਖਤ, want: ਪੂਰਨ੩੨,
+                empty: ਤਰਕ) -> ਤਰਕ {
+    ਜੇ nh_arg_kit("nirmal-link") != 0 || !ਦਲੀਲਪਾਓ(mode) ||
+        !ks_link_args(spec) { ਵਾਪਸ ks_fail(mode); }
+    ਰੱਖ status = nh_exec("reject.txt", "", 0, 0);
+    ਜੇ status != want { ਵਾਪਸ ks_fail(mode); }
+    ਜੇ empty && nh_size("reject.txt") != 0 { ਵਾਪਸ ks_fail(mode); }
+    ਜੇ !empty && nh_size("reject.txt") <= 0 { ਵਾਪਸ ks_fail(mode); }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_mutate(src: ਲਿਖਤ, dst: ਲਿਖਤ, offset: ਪੂਰਨ੩੨,
+              value: ਪੂਰਨ੩੨, width: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ nh_copy(src, dst) != 0 || nh_poke(dst, offset, value, width) != 0 {
+        ਵਾਪਸ ks_fail(dst);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_truncate_reject(size: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ nh_copy("boot-native.elf64", "invalid.elf64") != 0 ||
+        nh_truncate_to("invalid.elf64", size) != 0 {
+        ਵਾਪਸ ks_fail("multiboot truncate");
+    }
+    ਵਾਪਸ ks_link_run("--multiboot32", "invalid.elf64", 2, ਸੱਚ);
+}
+ਕੰਮ ks_field_reject(offset: ਪੂਰਨ੩੨, value: ਪੂਰਨ੩੨,
+                    width: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ !ks_mutate("boot-native.elf64", "invalid.elf64", offset, value,
+                  width) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ks_link_run("--multiboot32", "invalid.elf64", 2, ਸੱਚ);
+}
+ਕੰਮ ks_multiboot_rejections() -> ਤਰਕ {
+    ਜੇ !ks_truncate_reject(0) || !ks_truncate_reject(63) ||
+        !ks_truncate_reject(175) || !ks_truncate_reject(4095) ||
+        !ks_truncate_reject(4107) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_field_reject(4, 1, 1) || !ks_field_reject(24, 2097152, 8) ||
+        !ks_field_reject(32, 1024, 8) || !ks_field_reject(56, 3, 2) ||
+        !ks_field_reject(68, 7, 4) || !ks_field_reject(80, 1048577, 8) ||
+        !ks_field_reject(88, 1056768, 8) || !ks_field_reject(104, 1, 8) ||
+        !ks_field_reject(152, nh_size("boot-native.elf64"), 8) ||
+        !ks_field_reject(160, 2097152, 8) ||
+        !ks_field_reject(4104, 0, 4) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_arg_kit("nirmal-link") != 0 || !ਦਲੀਲਪਾਓ("--multiboot32") ||
+        nh_arg_out("boot-native.elf64") != 0 { ਵਾਪਸ ks_fail("/dev/full"); }
+    ਜੇ nh_exec_full() != 1 { ਵਾਪਸ ks_fail("/dev/full"); }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Section header offset by name, or -1.
+ਕੰਮ ks_section_header(file: ਲਿਖਤ, name: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ shoff = nh_word_at(file, 40, 4);
+    ਰੱਖ shnum = nh_word_at(file, 60, 2);
+    ਰੱਖ shstrndx = nh_word_at(file, 62, 2);
+    ਜੇ shoff < 0 || shnum <= 0 || shstrndx < 0 || shstrndx >= shnum {
+        ਵਾਪਸ -1;
+    }
+    ਰੱਖ strings = nh_word_at(file, shoff + shstrndx * 64 + 24, 4);
+    ਜੇ strings < 0 { ਵਾਪਸ -1; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < shnum {
+        ਰੱਖ header = shoff + i * 64;
+        ਰੱਖ at = strings + nh_word_at(file, header, 4);
+        ਬਦਲ j = 0;
+        ਬਦਲ same = ਸੱਚ;
+        ਜਦਤੱਕ j < ਲੰਬਾਈ(name) && same {
+            ਜੇ nh_byte_at(file, at + j) != ਬਾਈਟ(name, j) { same = ਝੂਠ; }
+            j = j + 1;
+        }
+        ਜੇ same && nh_byte_at(file, at + j) == 0 { ਵਾਪਸ header; }
+        i = i + 1;
+    }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ ks_guest_layout(image: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ nh_word_at(image, 24, 4) != 8388608 ||
+        nh_word_at(image, 32, 4) != 64 ||
+        nh_word_at(image, 40, 4) != 0 ||
+        nh_word_at(image, 54, 2) != 56 ||
+        nh_word_at(image, 56, 2) != 1 { ਵਾਪਸ ks_fail(image); }
+    ਜੇ nh_word_at(image, 64, 4) != 1 ||
+        nh_word_at(image, 68, 4) != 5 ||
+        nh_word_at(image, 72, 4) != 4096 ||
+        nh_word_at(image, 80, 4) != 8388608 ||
+        nh_word_at(image, 88, 4) != 8388608 ||
+        nh_word_at(image, 112, 4) != 4096 { ਵਾਪਸ ks_fail(image); }
+    ਰੱਖ filesz = nh_word_at(image, 96, 4);
+    ਰੱਖ memsz = nh_word_at(image, 104, 4);
+    ਜੇ filesz <= 0 || filesz != memsz || filesz > 24576 ||
+        nh_size(image) != 4096 + filesz { ਵਾਪਸ ks_fail(image); }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_guest_checks() -> ਤਰਕ {
+    ਜੇ !ks_guest_layout("user-O0.elf64") ||
+        !ks_guest_layout("shell-O0.elf64") ||
+        !ks_guest_layout("calc-O0.elf64") ||
+        !ks_guest_layout("greet-O0.elf64") { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_link_run("--guest64", "calc-entry.o", 2, ਸੱਚ) ||
+        !ks_link_run("--guest64", "sum-O0.o calc-entry.o", 2, ਸੱਚ) ||
+        !ks_link_run("--guest64", "calc-entry.o sum-O0.o sum-O0.o", 2,
+                     ਸੱਚ) ||
+        !ks_link_run("--guest64", "calc-entry.o greeting-O0.o app-io.o",
+                     2, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ bss = ks_section_header("app-io-shim.o", ".bss");
+    ਜੇ bss < 0 { ਵਾਪਸ ks_fail("app-io-shim .bss"); }
+    ਜੇ !ks_mutate("app-io-shim.o", "bad-guest.o", bss + 4, 1, 4) ||
+        !ks_link_run("--guest64",
+                     "calc-entry.o greeting-O0.o app-io.o bad-guest.o",
+                     2, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_mutate("app-io-shim.o", "bad-guest.o", bss + 32, 4097, 8) ||
+        !ks_link_run("--guest64",
+                     "calc-entry.o greeting-O0.o app-io.o bad-guest.o",
+                     2, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ rela_header = ks_section_header("shell-entry.o", ".rela.text");
+    ਜੇ rela_header < 0 { ਵਾਪਸ ks_fail("shell-entry rela"); }
+    ਰੱਖ rela = nh_word_at("shell-entry.o", rela_header + 24, 4);
+    ਜੇ rela < 0 || nh_copy("shell-entry.o", "bad-guest.o") != 0 ||
+        nh_poke("bad-guest.o", rela + 8, 10, 4) != 0 ||
+        nh_poke("bad-guest.o", rela + 16, 16777216, 8) != 0 {
+        ਵਾਪਸ ks_fail("shell-entry rela mutate");
+    }
+    ਜੇ !ks_link_run("--guest64", "bad-guest.o adapter.o shell-core.o",
+                    2, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ks_note("Native guest layout and link rejections verified for all four programs.");
+}
+ਕੰਮ ks_kernel_link_checks() -> ਤਰਕ {
+    ਜੇ nh_arg_kit("nirmal-link") != 0 || !ਦਲੀਲਪਾਓ("--kernel64") ||
+        !ks_link_args("boot-native-start.o boot-native.o") ||
+        nh_exec("reject.txt", "", 0, 0) != 0 ||
+        nh_same_file("reject.txt", "boot-native.elf64") != 0 {
+        ਵਾਪਸ ks_fail("kernel link reproducible");
+    }
+    ਜੇ !ks_link_run("--kernel64", "boot-native-start.o", 2, ਸੱਚ) ||
+        !ks_link_run("--kernel64", "boot-native.o boot-native-start.o",
+                     2, ਸੱਚ) ||
+        !ks_link_run("--kernel64",
+                     "boot-native-start.o boot-native-start.o boot-native.o",
+                     2, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ mb_header = ks_section_header("boot-native-start.o", ".multiboot");
+    ਰੱਖ rela_header = ks_section_header("boot-native-start.o",
+                                        ".rela.text.boot");
+    ਰੱਖ bss_header = ks_section_header("boot-native-start.o", ".bss");
+    ਜੇ mb_header < 0 || rela_header < 0 || bss_header < 0 {
+        ਵਾਪਸ ks_fail("boot start sections");
+    }
+    ਰੱਖ multiboot = nh_word_at("boot-native-start.o", mb_header + 24, 4);
+    ਰੱਖ rela = nh_word_at("boot-native-start.o", rela_header + 24, 4);
+    ਰੱਖ first_target = nh_word_at("boot-native-start.o", rela, 4);
+    ਜੇ multiboot < 0 || rela < 0 { ਵਾਪਸ ks_fail("boot start offsets"); }
+    ਬਦਲ step = 0;
+    ਜਦਤੱਕ step < 6 {
+        ਬਦਲ offset = 0;
+        ਬਦਲ value = 0;
+        ਬਦਲ width = 8;
+        ਜੇ step == 0 { offset = multiboot + 8; value = 0; width = 4; }
+        ਜੇ step == 1 { offset = rela; value = 65535; }
+        ਜੇ step == 2 { offset = rela + 8; value = 42; width = 4; }
+        ਜੇ step == 3 { offset = rela + 16; value = 0 - 2147483647 - 1; }
+        ਜੇ step == 4 { offset = rela + 24; value = first_target + 1; }
+        ਜੇ step == 5 { offset = bss_header + 32; value = 2097152; }
+        ਜੇ !ks_mutate("boot-native-start.o", "invalid-start.o", offset,
+                      value, width) ||
+            !ks_link_run("--kernel64", "invalid-start.o boot-native.o",
+                         2, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+        step = step + 1;
+    }
+    ਵਾਪਸ ks_note("Native kernel link is reproducible and rejects malformed or unrepresentable inputs.");
+}
+ਕੰਮ ks_embedded_in_rx(kernel: ਲਿਖਤ, guests: ਲਿਖਤ) -> ਤਰਕ {
+    // guests: concatenated guest bytes file built by caller.
+    ਜੇ nh_word_at(kernel, 64, 4) != 1 ||
+        nh_word_at(kernel, 68, 4) != 5 { ਵਾਪਸ ks_fail(kernel); }
+    ਰੱਖ offset = nh_word_at(kernel, 72, 4);
+    ਰੱਖ size = nh_word_at(kernel, 96, 4);
+    ਰੱਖ at = nh_find_file(kernel, guests);
+    ਜੇ at < offset || at + nh_size(guests) > offset + size {
+        ਵਾਪਸ ks_fail(kernel);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_embedded_checks() -> ਤਰਕ {
+    ਜੇ !ks_embedded_in_rx("process1-O0.elf64", "user-O0.elf64") ||
+        !ks_embedded_in_rx("process2-O0.elf64", "user-O0.elf64") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ nh_copy("shell-O0.elf64", "expected-embed.bin") != 0 ||
+        nh_append_file("expected-embed.bin", "calc-O0.elf64") != 0 ||
+        nh_append_file("expected-embed.bin", "greet-O0.elf64") != 0 {
+        ਵਾਪਸ ks_fail("embed concat");
+    }
+    ਜੇ !ks_embedded_in_rx("console-ram-O0.elf64", "expected-embed.bin") ||
+        !ks_embedded_in_rx("console-disk-O0.elf64", "expected-embed.bin") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ base = "boot-native-start.o boot-native.o --embed-user";
+    ਜੇ !ks_link_run("--kernel64", base, 2, ਸੱਚ) ||
+        !ks_link_run("--kernel64",
+                     "boot-native-start.o boot-native.o --embed-user boot-native.o",
+                     2, ਸੱਚ) ||
+        !ks_link_run("--kernel64",
+                     "boot-native-start.o boot-native.o --embed-user user-O0.elf64 --embed-user user-O0.elf64",
+                     2, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ nh_copy("user-O0.elf64", "malformed.elf64") != 0 ||
+        nh_truncate_to("malformed.elf64", 4096) != 0 ||
+        !ks_link_run("--kernel64",
+                     "boot-native-start.o boot-native.o --embed-user malformed.elf64",
+                     2, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_mutate("user-O0.elf64", "malformed.elf64", 68, 7, 1) ||
+        !ks_link_run("--kernel64",
+                     "boot-native-start.o boot-native.o --embed-user malformed.elf64",
+                     2, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_link_run("--kernel64",
+                    "boot-native-start.o boot-native.o --embed-user user-O0.elf64 user-O0.o",
+                    0, ਝੂਠ) { ਵਾਪਸ ਝੂਠ; }
+    // Conflicting symbol: rename nirmal_export_user_byte to user_elf.
+    ਰੱਖ at = nh_find_text("user-O0.o", "nirmal_export_user_byte");
+    ਜੇ at <= 0 || nh_byte_at("user-O0.o", at - 1) != 0 ||
+        nh_byte_at("user-O0.o", at + 23) != 0 ||
+        nh_copy("user-O0.o", "conflicting-symbol.o") != 0 {
+        ਵਾਪਸ ks_fail("conflicting symbol setup");
+    }
+    ਰੱਖ replacement = "user_elf";
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 23 {
+        ਬਦਲ byte = 0;
+        ਜੇ i < ਲੰਬਾਈ(replacement) { byte = ਬਾਈਟ(replacement, i); }
+        ਜੇ nh_poke("conflicting-symbol.o", at + i, byte, 1) != 0 {
+            ਵਾਪਸ ks_fail("conflicting symbol poke");
+        }
+        i = i + 1;
+    }
+    ਜੇ !ks_link_run("--kernel64",
+                    "boot-native-start.o boot-native.o --embed-user user-O0.elf64 conflicting-symbol.o",
+                    2, ਸੱਚ) { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ks_note("Embedded guest bytes stay in RX segments. Malformed images and duplicate bindings are rejected.");
+}
+ਕੰਮ ks_shim_checks() -> ਤਰਕ {
+    ਜੇ nh_shim_check("switch.o",
+            "k3_irq k3_request k3_busy k3_loop_start k3_loop_end k3_spurious",
+            0, 0, 0) != 0 { ਵਾਪਸ ks_fail("switch.o"); }
+    ਜੇ nh_shim_check("rings-asm.o",
+            "user_enter rings_ud rings_gp rings_pf rings_call rings_stack_top",
+            16400, 0, 0) != 0 { ਵਾਪਸ ks_fail("rings-asm.o"); }
+    ਜੇ nh_shim_check("smp-O0-trampoline.o",
+            "ipi_entry ap_stub ap_stub_end ap_stack_guard",
+            36864, 0, 0) != 0 { ਵਾਪਸ ks_fail("smp-O0-trampoline.o"); }
+    ਰੱਖ k2 = "_start try_write try_read timer_probe window_idtr window_pt gate65 pml4";
+    ਜੇ nh_shim_check("boot-native-start.o", "_start", 53248, 1, 1) != 0 ||
+        nh_shim_check("trap-native-start.o", "_start", 57344, 1, 1) != 0 ||
+        nh_shim_check("memory-O0-start.o", k2, 65536, 1, 1) != 0 ||
+        nh_shim_check("badmap-O0-start.o", k2, 65536, 1, 1) != 0 ||
+        nh_shim_check("tasks-start.o", k2, 65536, 1, 1) != 0 ||
+        nh_shim_check("smp-O0-start.o", k2, 65536, 1, 1) != 0 ||
+        nh_shim_check("user-O0-start.o", k2, 65536, 1, 1) != 0 ||
+        nh_shim_check("console-start.o", k2, 65536, 1, 1) != 0 {
+        ਵਾਪਸ ks_fail("kernel-start shim");
+    }
+    // New native shims replacing qemu_enforce.s/qemu_wire.s/
+    // qemu_pt_syscall.s + layout.ld.
+    ਜੇ nh_shim_check("enforce-native-shim.o", "_start memset",
+                     114688, 1, 0) != 0 {
+        ਵਾਪਸ ks_fail("enforce shim");
+    }
+    ਜੇ nh_shim_check("wire-native-shim.o", "_start", 61440, 1, 0) != 0 {
+        ਵਾਪਸ ks_fail("wire shim");
+    }
+    ਜੇ nh_shim_check("pt-native-shim.o", "_start memset", 81920, 1,
+                     0) != 0 { ਵਾਪਸ ks_fail("pt shim"); }
+    ਵਾਪਸ ks_note("Context and kernel-start shims match recorded layout, Multiboot and weak-guard contract.");
+}
+ਕੰਮ ks_multiboot_checks() -> ਤਰਕ {
+    ਜੇ !ks_layout("memory-O0.elf64", "memory-O0.elf") ||
+        !ks_layout("badmap-O0.elf64", "badmap-O0.elf") ||
+        !ks_layout("rr-O0.elf64", "rr-O0.elf") ||
+        !ks_layout("weighted-O0.elf64", "weighted-O0.elf") ||
+        !ks_layout("smp-O0.elf64", "smp-O0.elf") ||
+        !ks_layout("migrate0-O0.elf64", "migrate0-O0.elf") ||
+        !ks_layout("migrate1-O0.elf64", "migrate1-O0.elf") ||
+        !ks_layout("process1-O0.elf64", "process1-O0.elf") ||
+        !ks_layout("process2-O0.elf64", "process2-O0.elf") ||
+        !ks_layout("console-ram-O0.elf64", "console-ram-O0.elf") ||
+        !ks_layout("console-disk-O0.elf64", "console-disk-O0.elf") ||
+        !ks_layout("boot-native.elf64", "boot-native.elf") ||
+        !ks_layout("trap-native.elf64", "trap-native.elf") ||
+        !ks_layout("isolation-native.elf64", "isolation-native.elf") ||
+        !ks_layout("enforce-native.elf64", "enforce-native.elf") ||
+        !ks_layout("wire-native.elf64", "wire-native.elf") ||
+        !ks_layout("pt-native.elf64", "pt-native.elf") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_multiboot_rejections() { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ks_note("Native Multiboot metadata and segments match for 17 images. Rejections passed.") {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਜੇ !ks_guest_checks() || !ks_kernel_link_checks() ||
+        !ks_embedded_checks() || !ks_shim_checks() { ਵਾਪਸ ਝੂਠ; }
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// ---- commands ----
+ਕੰਮ ks_say_int(value: ਪੂਰਨ੩੨) {
+    ਬਦਲ rest = value;
+    ਜੇ rest < 0 { ਲਿਖੋ("-"); rest = 0 - rest; }
+    ਬਦਲ divisor = 1;
+    ਜਦਤੱਕ rest / divisor >= 10 { divisor = divisor * 10; }
+    ਜਦਤੱਕ divisor > 0 {
+        ਰੱਖ digit = (rest / divisor) % 10;
+        ਲਿਖੋ(ਟੁਕੜਾ("0123456789", digit, 1));
+        divisor = divisor / 10;
+    }
+}
+ਕੰਮ ks_setup(kit: ਲਿਖਤ, out: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ nh_kernel_paths(kit, out) != 0 || nh_mkdir_out() != 0 ||
+        nh_truncate("status.log") != 0 { ਵਾਪਸ ks_fail("kernel setup"); }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ ks_kernel_smoke() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 4 { ਵਾਪਸ 2; }
+    ਜੇ !ks_setup(ਦਲੀਲ(2), ਦਲੀਲ(3)) { ਵਾਪਸ 1; }
+    ਜੇ !ks_memory_images() || !ks_scheduler_images() ||
+        !ks_smp_image() || !ks_migration_images() ||
+        !ks_user_images() || !ks_console_images() ||
+        !ks_boot_image() || !ks_trap_image() ||
+        !ks_isolation_image() || !ks_enforce_image() ||
+        !ks_wire_image() || !ks_pt_image() { ਵਾਪਸ 1; }
+    ਜੇ !ks_multiboot_checks() { ਵਾਪਸ 1; }
+    ਜੇ !ks_memory_boots() || !ks_scheduler_boots() || !ks_smp_boot() ||
+        !ks_migration_boots() || !ks_user_boots() { ਵਾਪਸ 1; }
+    ਜੇ !ks_console_ram() || !ks_console_disk_boots() { ਵਾਪਸ 1; }
+    ਜੇ !ks_boot("boot-native.elf", "boot-native", "boot-native.serial",
+                "boot-native.stderr", 33, "64M", "1", "") ||
+        !ks_expect_text("boot-native.serial", "NIRMAL_BOOT_OK\n") {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !ks_boot("trap-native.elf", "trap-native", "trap-native.serial",
+                "trap-native.stderr", 35, "64M", "1", "") { ਵਾਪਸ 1; }
+    ਜੇ nh_size("trap-native.serial") != 0 {
+        ਰੱਖ failed = ks_fail("trap serial not empty");
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !ks_boot("isolation-native.elf", "isolation-native",
+                "isolation-native.serial", "isolation-native.stderr",
+                33, "64M", "1", "") ||
+        !ks_expect_text("isolation-native.serial",
+                        "PROCESS_ISOLATION_OK\nSTORAGE_RECOVERY_OK\n") {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ !ks_enforce_boots() { ਵਾਪਸ 1; }
+    ਜੇ !ks_wire_boot("wire-native", "wire-native.serial",
+                     "wire-native.stderr") { ਵਾਪਸ 1; }
+    ਜੇ !ks_pt_boot("pt-native", "pt-native.serial",
+                   "pt-native.stderr") { ਵਾਪਸ 1; }
+    ਰੱਖ noted = ks_note("32 native-payload boots passed (memory, scheduler, SMP, migration, ring 3, console, storage, serial, overflow, process isolation + storage recovery, page enforcement + block persistence, QEMU wire, page-table syscall)");
+    ਵਾਪਸ 0;
+}
+ਕੰਮ ks_parse_runs() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() == 4 { ਵਾਪਸ 9; }
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 5 { ਵਾਪਸ -1; }
+    ਰੱਖ text = ਦਲੀਲ(4);
+    ਬਦਲ value = 0;
+    ਬਦਲ i = 0;
+    ਜੇ ਲੰਬਾਈ(text) == 0 { ਵਾਪਸ -1; }
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(text) {
+        ਰੱਖ byte = ਬਾਈਟ(text, i);
+        ਜੇ byte < 48 || byte > 57 { ਵਾਪਸ -1; }
+        value = value * 10 + byte - 48;
+        i = i + 1;
+    }
+    ਜੇ value < 1 || value > 128 { ਵਾਪਸ -1; }
+    ਵਾਪਸ value;
+}
+ਕੰਮ ks_kernel_wire() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ runs = ks_parse_runs();
+    ਜੇ runs < 0 { ਵਾਪਸ 2; }
+    ਜੇ !ks_setup(ਦਲੀਲ(2), ਦਲੀਲ(3)) { ਵਾਪਸ 1; }
+    ਜੇ !ks_wire_image() { ਵਾਪਸ 1; }
+    ਲਿਖੋ("built wire-native.elf (");
+    ks_say_int(nh_size("wire-native.elf"));
+    ਲਿਖੋ(" bytes)\n");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < runs {
+        ਰੱਖ start = nh_now_ms();
+        ਜੇ !ks_wire_boot("wire-run", "wire-run.serial",
+                         "wire-run.stderr") { ਵਾਪਸ 1; }
+        ਰੱਖ elapsed = nh_now_ms() - start;
+        ks_times[i] = elapsed;
+        ਲਿਖੋ("run ");
+        ks_say_int(i + 1);
+        ਲਿਖੋ(": ");
+        ks_say_int(elapsed);
+        ਲਿਖੋ(" ms status=33 serial=exact\n");
+        i = i + 1;
+    }
+    ਬਦਲ low = ks_times[0];
+    ਬਦਲ high = ks_times[0];
+    i = 1;
+    ਜਦਤੱਕ i < runs {
+        ਜੇ ks_times[i] < low { low = ks_times[i]; }
+        ਜੇ ks_times[i] > high { high = ks_times[i]; }
+        i = i + 1;
+    }
+    ਲਿਖੋ("boot-to-exit median of ");
+    ks_say_int(runs);
+    ਲਿਖੋ(": ");
+    ks_say_int(ks_median(0, runs));
+    ਲਿਖੋ(" ms (min ");
+    ks_say_int(low);
+    ਲਿਖੋ(", max ");
+    ks_say_int(high);
+    ਲਿਖੋ(")\nQEMU_WIRE_PASS\n");
+    ਵਾਪਸ 0;
+}
+ਕੰਮ ks_kernel_pt() -> ਪੂਰਨ੩੨ {
+    ਰੱਖ runs = ks_parse_runs();
+    ਜੇ runs < 0 { ਵਾਪਸ 2; }
+    ਜੇ !ks_setup(ਦਲੀਲ(2), ਦਲੀਲ(3)) { ਵਾਪਸ 1; }
+    ਜੇ !ks_pt_image() { ਵਾਪਸ 1; }
+    ਲਿਖੋ("built pt-native.elf (");
+    ks_say_int(nh_size("pt-native.elf"));
+    ਲਿਖੋ(" bytes)\n");
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < runs {
+        ਰੱਖ start = nh_now_ms();
+        ਜੇ !ks_boot("pt-native.elf", "pt-run", "pt-run.serial",
+                    "pt-run.stderr", 33, "64M", "1", "") { ਵਾਪਸ 1; }
+        ਰੱਖ elapsed = nh_now_ms() - start;
+        ਰੱਖ cycles = ks_pt_check("pt-run.serial");
+        ਜੇ cycles <= 0 {
+            ਰੱਖ failed = ks_fail("pt-run serial");
+            ਵਾਪਸ 1;
+        }
+        ks_times[i] = elapsed;
+        ks_cycles[i] = cycles;
+        ਲਿਖੋ("run ");
+        ks_say_int(i + 1);
+        ਲਿਖੋ(": ");
+        ks_say_int(elapsed);
+        ਲਿਖੋ(" ms status=33 serial=exact cycles=");
+        ks_say_int(cycles);
+        ਲਿਖੋ("\n");
+        i = i + 1;
+    }
+    ਬਦਲ low = ks_times[0];
+    ਬਦਲ high = ks_times[0];
+    ਬਦਲ low_cycles = ks_cycles[0];
+    ਬਦਲ high_cycles = ks_cycles[0];
+    i = 1;
+    ਜਦਤੱਕ i < runs {
+        ਜੇ ks_times[i] < low { low = ks_times[i]; }
+        ਜੇ ks_times[i] > high { high = ks_times[i]; }
+        ਜੇ ks_cycles[i] < low_cycles { low_cycles = ks_cycles[i]; }
+        ਜੇ ks_cycles[i] > high_cycles { high_cycles = ks_cycles[i]; }
+        i = i + 1;
+    }
+    ਲਿਖੋ("boot-to-exit median of ");
+    ks_say_int(runs);
+    ਲਿਖੋ(": ");
+    ks_say_int(ks_median(0, runs));
+    ਲਿਖੋ(" ms (min ");
+    ks_say_int(low);
+    ਲਿਖੋ(", max ");
+    ks_say_int(high);
+    ਲਿਖੋ(")\nint80 cycles/call median of ");
+    ks_say_int(runs);
+    ਲਿਖੋ(": ");
+    ks_say_int(ks_median(1, runs) / 10000);
+    ਲਿਖੋ(" (min ");
+    ks_say_int(low_cycles / 10000);
+    ਲਿਖੋ(", max ");
+    ks_say_int(high_cycles / 10000);
+    ਲਿਖੋ("; TCG virtual rdtsc, not host ns)\nQEMU_PT_SYSCALL_PASS\n");
+    ਵਾਪਸ 0;
+}
+ਕੰਮ ks_kernel_volume_init() -> ਪੂਰਨ੩੨ {
+    ਜੇ ਦਲੀਲਗਿਣਤੀ() != 3 { ਵਾਪਸ 2; }
+    ਜੇ nh_image_abs(ਦਲੀਲ(2), 0, 1) != 0 {
+        ਲਿਖੋ("kernel-volume-init: cannot create new 1 MiB volume (must not already exist)\n");
+        ਵਾਪਸ 2;
+    }
+    ਵਾਪਸ 0;
+}
+ਕੰਮ ks_terminal_image(disk: ਤਰਕ, opt: ਲਿਖਤ) -> ਲਿਖਤ {
+    ਜੇ disk && opt == "O0" { ਵਾਪਸ "console-disk-O0.elf"; }
+    ਜੇ disk { ਵਾਪਸ "console-disk-O2.elf"; }
+    ਜੇ opt == "O0" { ਵਾਪਸ "console-ram-O0.elf"; }
+    ਵਾਪਸ "console-ram-O2.elf";
+}
+ਕੰਮ ks_kernel_terminal() -> ਪੂਰਨ੩੨ {
+    ਬਦਲ new_disk = -1;
+    ਬਦਲ disk = -1;
+    ਬਦਲ opt = "O2";
+    ਬਦਲ build = "kernel/build";
+    ਬਦਲ build_seen = ਝੂਠ;
+    ਬਦਲ i = 2;
+    ਜਦਤੱਕ i < ਦਲੀਲਗਿਣਤੀ() {
+        ਰੱਖ value = ਦਲੀਲ(i);
+        ਜੇ value == "--new" || value == "--disk" {
+            ਜੇ i + 1 >= ਦਲੀਲਗਿਣਤੀ() || new_disk >= 0 || disk >= 0 {
+                ਵਾਪਸ 2;
+            }
+            ਜੇ value == "--new" { new_disk = i + 1; }
+            ਨਹੀਂਤਾਂ { disk = i + 1; }
+            i = i + 2;
+        } ਨਹੀਂਤਾਂ ਜੇ value == "--opt" {
+            ਜੇ i + 1 >= ਦਲੀਲਗਿਣਤੀ() { ਵਾਪਸ 2; }
+            opt = ਦਲੀਲ(i + 1);
+            ਜੇ opt != "O0" && opt != "O2" { ਵਾਪਸ 2; }
+            i = i + 2;
+        } ਨਹੀਂਤਾਂ ਜੇ ਲੰਬਾਈ(value) > 0 && ਬਾਈਟ(value, 0) != 45 &&
+            !build_seen {
+            build = value;
+            build_seen = ਸੱਚ;
+            i = i + 1;
+        } ਨਹੀਂਤਾਂ { ਵਾਪਸ 2; }
+    }
+    ਬਦਲ disk_index = disk;
+    ਜੇ new_disk >= 0 { disk_index = new_disk; }
+    ਰੱਖ image = ks_terminal_image(disk_index >= 0, opt);
+    ਜੇ nh_kernel_paths(".", build) != 0 { ਵਾਪਸ 1; }
+    ਜੇ nh_size(image) < 0 {
+        ਲਿਖੋ("Missing console image in build directory. Run kernel-smoke first.\n");
+        ਵਾਪਸ 2;
+    }
+    ਜੇ new_disk >= 0 {
+        // Check the disk image exists before creating the volume,
+        // as terminal.py did.
+        ਜੇ nh_size(ks_terminal_image(ਸੱਚ, opt)) < 0 {
+            ਲਿਖੋ("Missing console image in build directory. Run kernel-smoke first.\n");
+            ਵਾਪਸ 2;
+        }
+        ਜੇ nh_image_abs(ਦਲੀਲ(new_disk), 0, 1) != 0 {
+            ਲਿਖੋ("kernel-terminal: cannot create new 1 MiB volume\n");
+            ਵਾਪਸ 2;
+        }
+    }
+    ਜੇ disk_index >= 0 {
+        ਰੱਖ path = ਦਲੀਲ(disk_index);
+        ਜੇ nh_kind_abs(path) != 1 || nh_size_abs(path) != 1048576 {
+            ਲਿਖੋ("Expected a 1 MiB regular image file.\n");
+            ਵਾਪਸ 2;
+        }
+    }
+    ਜੇ !ਦਲੀਲਪਾਓ("qemu-system-x86_64") || !ਦਲੀਲਪਾਓ("-machine") ||
+        !ਦਲੀਲਪਾਓ("pc,accel=tcg") || !ਦਲੀਲਪਾਓ("-cpu") ||
+        !ਦਲੀਲਪਾਓ("qemu64") || !ਦਲੀਲਪਾਓ("-m") || !ਦਲੀਲਪਾਓ("96M") ||
+        !ਦਲੀਲਪਾਓ("-smp") || !ਦਲੀਲਪਾਓ("1") ||
+        !ਦਲੀਲਪਾਓ("-display") || !ਦਲੀਲਪਾਓ("none") ||
+        !ਦਲੀਲਪਾਓ("-monitor") || !ਦਲੀਲਪਾਓ("none") ||
+        !ਦਲੀਲਪਾਓ("-no-reboot") || !ਦਲੀਲਪਾਓ("-nic") ||
+        !ਦਲੀਲਪਾਓ("none") || !ਦਲੀਲਪਾਓ("-serial") ||
+        !ਦਲੀਲਪਾਓ("stdio") || !ਦਲੀਲਪਾਓ("-device") ||
+        !ਦਲੀਲਪਾਓ("isa-debug-exit,iobase=0xf4,iosize=0x04") ||
+        !ਦਲੀਲਪਾਓ("-kernel") || nh_arg_out(image) != 0 {
+        ਵਾਪਸ 1;
+    }
+    ਜੇ disk_index >= 0 {
+        ਰੱਖ path = ਦਲੀਲ(disk_index);
+        ਜੇ !ਦਲੀਲਪਾਓ("-drive") || !ਦਲੀਲਪਾਓ("file=") { ਵਾਪਸ 1; }
+        ਬਦਲ j = 0;
+        ਜਦਤੱਕ j < ਲੰਬਾਈ(path) {
+            ਰੱਖ byte = ਬਾਈਟ(path, j);
+            ਜੇ nh_byte(byte) != 0 { ਵਾਪਸ 1; }
+            ਜੇ byte == 44 && nh_byte(44) != 0 { ਵਾਪਸ 1; }
+            j = j + 1;
+        }
+        ਜੇ !ਜੋੜੋ(",format=raw,if=ide,index=0") { ਵਾਪਸ 1; }
+    }
+    ਰੱਖ status = nh_exec("", "", 0, 0);
+    ਜੇ status == 45 { ਵਾਪਸ 0; }
+    ਵਾਪਸ 1;
+}
+ਕੰਮ ks_command(action: ਲਿਖਤ) -> ਪੂਰਨ੩੨ {
+    ਜੇ action == "kernel-smoke" { ਵਾਪਸ ks_kernel_smoke(); }
+    ਜੇ action == "kernel-wire" { ਵਾਪਸ ks_kernel_wire(); }
+    ਜੇ action == "kernel-pt" { ਵਾਪਸ ks_kernel_pt(); }
+    ਜੇ action == "kernel-terminal" { ਵਾਪਸ ks_kernel_terminal(); }
+    ਜੇ action == "kernel-volume-init" {
+        ਵਾਪਸ ks_kernel_volume_init();
+    }
+    ਵਾਪਸ -1;
 }
 
 ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {

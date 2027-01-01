@@ -18,8 +18,8 @@ this is the wiring proof those slices stand on, not an OS.
 | `kernel/handle_table.nirmal` | draft PR #450, unchanged |
 | `kernel/ipc_endpoint.nirmal` | draft PR #456, storage renamed `ਪੀੜ੍ਹੀ` → `ਪੀੜ੍ਹੀਸੈੱਲ` (duplicate-storage clash) |
 | `kernel/qemu_wire.nirmal` | new: composes the four, stage-coded checks |
-| `kernel/qemu_wire.s` | new shim, adapted from `kernel/start.s` (Multiboot, W^X identity map, bootstrap GDT, COM1) |
-| `kernel/qemu_wire.sh` | build + boot + timing proof script |
+| `compiler/native/kernel-shims-x86-64.nirmal` | wire shim writer (mode 36, Multiboot, W^X identity map, bootstrap GDT, COM1); replaced `qemu_wire.s` |
+| `nirmal-self kernel-wire` | build + boot + timing proof command; replaced `qemu_wire.sh` |
 
 The builders keep their tables in private storage, so the shim
 copies the built descriptor words (via exported accessors) into
@@ -43,7 +43,7 @@ serial stopping at the last good marker.
 ## Verify
 
 ```sh
-NIRMALC=/path/to/nirmal bash kernel/qemu_wire.sh 9
+/path/to/kit/nirmal-self kernel-wire /path/to/kit /path/to/out 9
 ```
 
 Requires exact serial on every run and QEMU status 33:

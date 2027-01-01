@@ -110,8 +110,10 @@ nm -g frames.o
 
 ## Try the Punjabi console
 
-From a complete CI artifact on Linux with Python 3 and QEMU installed,
-run `python3 -B kernel/terminal.py`. For a source build, first use the
+From a complete CI artifact on Linux with QEMU installed,
+run `results/gen2/nirmal-self kernel-terminal` after the kernel smoke
+build below (default build directory `kernel/build`; pass the smoke
+output directory if you built elsewhere). For a source build, first use the
 [build instructions](kernel/README.md#run-the-probes). Try a RAM session
 with the following commands.
 
@@ -135,8 +137,9 @@ for persistent images, folder transfers, aliases and limits.
 ```sh
 sh compiler/selfhost/pure-kit-ci.sh "$PWD/seed" "$PWD/results"
 python3 compiler/selfhost/pure_kit_library_test.py "$PWD/results/gen2" "$PWD"
-# Requires Python 3, C build tools, binutils, qemu-system-x86 and SeaBIOS
-bash kernel/smoke.sh --native-boot "$PWD/results/gen2" "$PWD/results/kernel-native"
+# Requires qemu-system-x86 and SeaBIOS; the driver builds and boots
+# all 32 kernel payloads itself (no shell/Python/binutils kernel path)
+"$PWD/results/gen2/nirmal-self" kernel-smoke "$PWD/results/gen2" "$PWD/results/kernel-native"
 ```
 
 [Native CI](https://github.com/parmtech/Nirmal/actions/workflows/pure-kit.yml)

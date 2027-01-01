@@ -7,7 +7,7 @@
 
 ## Try it
 
-Use an x86-64 Linux host with Python 3, `qemu-system-x86_64` and SeaBIOS.
+Use an x86-64 Linux host with `qemu-system-x86_64` and SeaBIOS.
 Use a UTF-8 terminal with Gurmukhi input or paste the commands. The host
 keyboard is connected through the virtual serial port. The guest does not
 have a physical keyboard driver or a graphical desktop.
@@ -15,10 +15,11 @@ have a physical keyboard driver or a graphical desktop.
 Extract the complete GitHub Actions artifact and run from the folder
 containing `kernel/`. The launcher uses the optimized guest image by
 default. For a source checkout, first follow the [build steps](README.md#run-the-probes)
-with `bash kernel/smoke.sh --build-only`.
+with `nirmal-self kernel-smoke <kit> <out>` (the console images
+land in `<out>`; pass that directory to `kernel-terminal`).
 
 ~~~sh
-python3 -B kernel/terminal.py
+nirmal-self kernel-terminal [build-dir]
 ~~~
 
 This default session runs in RAM. Try these lines in order. When `ਸਲਾਮ` asks
@@ -42,14 +43,14 @@ For persistence, start a separate session with a new image. The launcher
 refuses to overwrite an existing file.
 
 ~~~sh
-python3 -B kernel/terminal.py --new nirmal.img
+nirmal-self kernel-terminal --new nirmal.img [build-dir]
 ~~~
 
 Enter the same example, including the final exit command. Then reopen
 that image using the following command.
 
 ~~~sh
-python3 -B kernel/terminal.py --disk nirmal.img
+nirmal-self kernel-terminal --disk nirmal.img [build-dir]
 ~~~
 
 ~~~text
@@ -167,7 +168,7 @@ access before dereferencing it. All user mappings stay fixed during a copy.
 
 ## Disk layout and recovery tests
 
-[volume_init.py](volume_init.py) creates an exclusive 1 MiB image.
+`nirmal-self kernel-volume-init <image>` creates an exclusive 1 MiB image.
 [volume.c](volume.c) accepts a QEMU IDE master of the expected size
 only after checking the sector-zero marker. The two snapshots occupy
 sectors 1–9 and 10–18. Each contains a header and eight payload sectors.
@@ -180,8 +181,8 @@ and flushes it before committing the new header, flushing again and reading
 back the result. On failure it stops the session. Reopen to determine
 which complete generation is available. It never reformats on mount.
 
-[console_test.py](console_test.py) launches eight fresh QEMU guests per
-optimization level. It compares exact serial bytes and exit codes. The
+The console section of `nirmal-self kernel-smoke` launches eight fresh
+QEMU guests. It compares exact serial bytes and exit codes. The
 sessions cover interactive input and output in RAM, persistent saves,
 a read-only restart, a damaged newest copy, repeated writes after deletion,
 nested directory transfers, a restart with distinct original and copied

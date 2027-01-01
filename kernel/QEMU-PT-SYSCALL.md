@@ -20,8 +20,8 @@ one user process. This is the wiring proof, not an OS.
 | `lib/freestanding/idt_gate.nirmal` | IDT gate builder |
 | `lib/freestanding/syscall_abi.nirmal` | SYSCALL-ABI.md v1 grant/shape decision |
 | `kernel/qemu_pt_syscall.nirmal` | new: composes the four, stage-coded checks |
-| `kernel/qemu_pt_syscall.s` | new shim, adapted from `kernel/qemu_wire.s` |
-| `kernel/qemu_pt_syscall.sh` | build + boot + timing proof script |
+| `compiler/native/kernel-shims-x86-64.nirmal` | pt shim writer (mode 37); replaced `qemu_pt_syscall.s` |
+| `nirmal-self kernel-pt` | build + boot + timing proof command; replaced `qemu_pt_syscall.sh` |
 
 The builders keep tables in private storage, so the shim copies
 the built words into its own tables (ORing the separate NX flag
@@ -82,7 +82,7 @@ in this image and fail closed with -38.
 ## Verify
 
 ```sh
-NIRMALC=/path/to/nirmal bash kernel/qemu_pt_syscall.sh 9
+/path/to/kit/nirmal-self kernel-pt /path/to/kit /path/to/out 9
 ```
 
 Measured 2026-12-31 (stage0 compiler, QEMU 8.2.2 TCG,

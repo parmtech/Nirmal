@@ -15,30 +15,19 @@ The file store supports nested moves and copies in RAM or on a dedicated QEMU im
 
 ## Run the probes
 
-Use a Linux x86-64 shell from the repository root with Rust, Clang 18, GCC,
-GNU binutils, GNU coreutils, Python 3, QEMU system x86 and SeaBIOS.
+Use a Linux x86-64 shell from the repository root with the
+[freestanding Nirmal kit](../docs/NIRMAL-INSTALLED-COMPILER.md),
+QEMU system x86 and SeaBIOS. The kernel tree is 100% Nirmal code:
+no shell, Python, assembly or linker-script files remain. The
+installed driver builds every payload, writes the boot shims,
+links the Multiboot images and boots them:
 
 ```sh
-export NIRMAL_CLANG=clang-18
-cargo build --release --offline --locked --manifest-path compiler/Cargo.toml
-bash kernel/smoke.sh
-(cd kernel/build && sha256sum -c SHA256SUMS)
+/path/to/nirmal-kit/nirmal-self kernel-smoke /path/to/nirmal-kit /path/to/boot-results
 ```
 
-Use the `--build-only` option when the emulator is unavailable. This runs
-the hosted models, builds the images and explicitly reports the skipped boots.
-The full command fails on a missing emulator, timeout or unexpected guest exit.
-
-### Native backend boot probes
-
-With the [freestanding Nirmal kit](../docs/NIRMAL-INSTALLED-COMPILER.md),
-run the kernel probes with Nirmal-generated payload objects:
-
-```sh
-bash kernel/smoke.sh --native-boot /path/to/nirmal-kit /path/to/boot-results
-```
-
-The 23 boots check memory and IRQ handling, invalid boot-map rejection,
+The command fails on a missing emulator, timeout or unexpected
+guest exit. The 32 boots check memory and IRQ handling, invalid boot-map rejection,
 task switching and weights, work sharing across two CPUs, live migration,
 ring-3 process isolation, Punjabi console and disk persistence, the exact
 `NIRMAL_BOOT_OK` marker, and a guest `#UD` at the generated checked-add

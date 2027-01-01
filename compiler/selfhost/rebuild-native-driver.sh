@@ -50,6 +50,12 @@ emit_ir "$compiler/native/driver-files-linux.nirmal" --driver-strict --single-co
     --extern-symbol file_pointer=native_pointer --extern-symbol file_argv_at=link_linux_arg \
     --extern-symbol file_env_at=driver_argv_offset --extern-symbol file_close=link_linux_close \
     --extern-symbol file_read=link_linux_read --extern-symbol file_write=link_linux_write \
+    --extern-symbol driver_fork=driver_fork --extern-symbol driver_execve=driver_execve \
+    --extern-symbol driver_dup2=driver_dup2 --extern-symbol driver_pipe2=driver_pipe2 \
+    --extern-symbol driver_wait4=driver_wait4 --extern-symbol driver_exit=driver_exit \
+    --extern-symbol driver_kill=driver_kill --extern-symbol driver_nanosleep=driver_nanosleep \
+    --extern-symbol driver_clock=driver_clock --extern-symbol driver_poll=driver_poll \
+    --extern-symbol file_ftruncate=file_ftruncate --extern-symbol file_fsync=file_fsync \
     > "$stage/driver-files.ll"
 
 "$backend" "$stage/driver.ll" --emit-object --hosted-entry > "$stage/driver.o"
