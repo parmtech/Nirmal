@@ -23,8 +23,8 @@ console_images() {
     "$native_kit/nirmal-emitter" kernel/shell_adapter.nirmal \
         kernel/shell_core.nirmal kernel/shell.nirmal \
         --driver-strict --single-core --driver-library \
-        --extern-symbol console_request=console_request \
-        --extern-symbol console_lines=console_lines \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_request=console_request \
+        --extern-symbol ਕਰਨਲਸ਼ੈੱਲਚਾਲਕ::console_lines=console_lines \
         > "$out/adapter.ll" 2>>"$out/status.log" || shell_status=$?
     echo "shell adapter emitter status $shell_status" | tee -a "$out/status.log"
     tail -n 5 "$out/adapter.ll" | tee -a "$out/status.log"
