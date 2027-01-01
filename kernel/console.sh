@@ -27,9 +27,9 @@ console_images() {
         "$native_kit/nirmal-emitter" "$out/probe$probe.nirmal" --driver-strict --single-core --driver-library --extern-symbol ਪਰਖਚਾਲਕ::console_lines=console_lines > "$out/probe.ll" 2>/dev/null || probe_status=$?
         probe_native=0
         "$native_kit/nirmal-native" "$out/probe.ll" --emit-object --emitter-runtime > "$out/probe.o" 2>/dev/null || probe_native=$?
-        echo "shell minimal probe $probe emitter $probe_status native $probe_native" | tee -a "$out/status.log"
+        probe_results="$probe_results $probe:$probe_status/$probe_native"
     done
-    local shell_status=0
+    local shell_status=0 probe_results=""
     "$native_kit/nirmal-emitter" kernel/shell_core.nirmal \
         kernel/shell.nirmal \
         --driver-strict --single-core --driver-library \
@@ -72,7 +72,7 @@ console_images() {
     local native_status=0
     "$native_kit/nirmal-native" "$out/adapter.ll" \
         --emit-object --emitter-runtime > "$out/adapter-nirmal.o" 2>>"$out/status.log" || native_status=$?
-    echo "shell adapter native status $native_status" | tee -a "$out/status.log"
+    echo "shell adapter native status $native_status probes$probe_results" | tee -a "$out/status.log"
     [[ "$native_status" == 0 ]]
     nm -g --defined-only "$out/adapter-nirmal.o" > "$out/adapter.symbols"
     cat "$out/adapter.symbols" | tee -a "$out/status.log"
