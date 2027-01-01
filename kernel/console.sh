@@ -61,7 +61,7 @@ console_images() {
     [[ "$shell_status" == 42 ]]
     local native_status=0
     "$native_kit/nirmal-native" "$out/adapter.ll" \
-        --emit-object > "$out/adapter-nirmal.o" 2>>"$out/status.log" || native_status=$?
+        --emit-object --emitter-runtime > "$out/adapter-nirmal.o" 2>>"$out/status.log" || native_status=$?
     echo "shell adapter native status $native_status" | tee -a "$out/status.log"
     [[ "$native_status" == 0 ]]
     nm -g --defined-only "$out/adapter-nirmal.o" > "$out/adapter.symbols"
