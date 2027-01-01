@@ -9,19 +9,22 @@
 // all-ones) and the combined stream CRC, all verified.
 // Randomised blocks (pre-0.9.5) are rejected, never
 // silently mis-decoded. Bounded, fail closed: input
-// 8192 bytes, block/output 16384 bytes, selectors 1024.
-// A real Wikidata dump is far larger, so the streaming /
-// larger-buffer step is still owed before the Python
-// dump tool can be deleted; this module proves the
-// algorithm byte-exactly against Python bz2 vectors
-// (lib/compress/bzip2_test.nirmal, CI dictionary job).
+// 262144 bytes fed byte-wise (streaming input API),
+// block/output 262144 bytes, selectors 18432, multi-
+// block streams with combined CRC. A full Wikidata
+// lexeme dump is still far larger than one bounded
+// buffer, so chunked block-at-a-time output draining
+// is still owed before the Python dump tool can be
+// deleted; this module proves the algorithm byte-
+// exactly against Python bz2 vectors including a
+// 200000-byte two-block stream (bzip2_test.nirmal).
 // Spellings PROPOSED.
 ਮੋਡੀਊਲ ਬੀਜ਼ਿਪ;
 
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_in: [ਪੂਰਨ੩੨; 8192];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_out: [ਪੂਰਨ੩੨; 16384];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_block: [ਪੂਰਨ੩੨; 16384];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_nxt: [ਪੂਰਨ੩੨; 16384];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_in: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_out: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_block: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_nxt: [ਪੂਰਨ੩੨; 262144];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_state: [ਪੂਰਨ੩੨; 16];
 // state: 0 in_len 1 out_len 2 bit byte pos 3 bit count
 // 4 error flag 5 block_len 6 nalpha 7 ngroups
@@ -31,7 +34,7 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_comb16: [ਪੂਰਨ੩੨; 4];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_used: [ਪੂਰਨ੩੨; 256];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_yy: [ਪੂਰਨ੩੨; 256];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_sel: [ਪੂਰਨ੩੨; 1024];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_sel: [ਪੂਰਨ੩੨; 18432];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_lens: [ਪੂਰਨ੩੨; 1548];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_sorted: [ਪੂਰਨ੩੨; 1548];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ bz_counts: [ਪੂਰਨ੩੨; 126];
@@ -83,7 +86,7 @@
 ਜਨਤਕ ਕੰਮ input_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ bz_state[0]; }
 ਜਨਤਕ ਕੰਮ output_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ bz_state[1]; }
 ਜਨਤਕ ਕੰਮ input_put(b: ਪੂਰਨ੩੨) -> ਤਰਕ {
-    ਜੇ b < 0 || b > 255 || bz_state[0] >= 8192 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ b < 0 || b > 255 || bz_state[0] >= 262144 { ਵਾਪਸ ਝੂਠ; }
     bz_in[bz_state[0]] = b;
     bz_state[0] = bz_state[0] + 1;
     ਵਾਪਸ ਸੱਚ;
@@ -345,10 +348,10 @@
         } ਨਹੀਂਤਾਂ ਜੇ sym <= 1 {
             run = run + (sym + 1) * run_mult;
             run_mult = run_mult * 2;
-            ਜੇ run > 16384 { bz_state[1] = 0; ਵਾਪਸ -14; }
+            ਜੇ run > 262144 { bz_state[1] = 0; ਵਾਪਸ -14; }
         } ਨਹੀਂਤਾਂ {
             ਜੇ run > 0 {
-                ਜੇ bz_state[5] + run > 16384 {
+                ਜੇ bz_state[5] + run > 262144 {
                     bz_state[1] = 0;
                     ਵਾਪਸ -14;
                 }
@@ -370,7 +373,7 @@
                 j2 = j2 - 1;
             }
             bz_yy[0] = b;
-            ਜੇ bz_state[5] >= 16384 {
+            ਜੇ bz_state[5] >= 262144 {
                 bz_state[1] = 0;
                 ਵਾਪਸ -14;
             }
@@ -379,7 +382,7 @@
         }
     }
     ਜੇ run > 0 {
-        ਜੇ bz_state[5] + run > 16384 {
+        ਜੇ bz_state[5] + run > 262144 {
             bz_state[1] = 0;
             ਵਾਪਸ -14;
         }
@@ -433,7 +436,7 @@
     bz_state[7] = bits32(3);
     ਬਦਲ nsel = bits32(15);
     ਜੇ bz_state[7] < 2 || bz_state[7] > 6
-        || nsel < 1 || nsel > 1024 {
+        || nsel < 1 || nsel > 18432 {
         bz_state[1] = 0;
         ਵਾਪਸ -8;
     }
@@ -481,13 +484,13 @@
     ਵਾਪਸ finish_block(bcrc, out_start);
 }
 // Decode the loaded stream; max_out is the caller's
-// decompression-bomb cap (1..16384). Returns output
+// decompression-bomb cap (1..262144). Returns output
 // length, or a negative error; output length reads 0
 // on error, never a partial success.
 ਜਨਤਕ ਕੰਮ decode(max_out: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     bz_state[1] = 0;
     bz_state[4] = 0;
-    ਜੇ max_out < 0 || max_out > 16384 { ਵਾਪਸ -1; }
+    ਜੇ max_out < 0 || max_out > 262144 { ਵਾਪਸ -1; }
     ਜੇ bz_state[0] < 4 { ਵਾਪਸ -2; }
     ਜੇ bz_in[0] != 66 || bz_in[1] != 90 || bz_in[2] != 104
         || bz_in[3] < 49 || bz_in[3] > 57 { ਵਾਪਸ -2; }

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SQLite writer/reader acceptance: builds metadata (2
-// rows) + senses (300 rows, interior B-tree) exactly as
-// the dictionary snapshot shape, validates the image
-// with the Nirmal reader, prints the image as hex for
-// CI, where real sqlite3 must open it, integrity_check
-// ok, and return the exact rows. Exit 42 only if exact.
+// rows) + senses (300 rows, interior B-tree) + big
+// (121 rows, TEXT PRIMARY KEY autoindex B-tree with
+// interior dividers, one 10000-byte body on overflow
+// pages), validates the image with the Nirmal reader,
+// prints the image as hex for CI, where real sqlite3
+// must open it, integrity_check ok, and return the
+// exact rows. Exit 42 only if exact.
 ਮੋਡੀਊਲ ਪਰਖ;
 ਵਰਤ ਐਸਕਿਊਲਾਈਟ;
 
@@ -41,6 +43,44 @@
         ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_end() { ਵਾਪਸ 16; }
         i = i + 1;
     }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_table("big",
+        "CREATE TABLE big(id TEXT PRIMARY KEY, body TEXT)") {
+        ਵਾਪਸ 30;
+    }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::add_index("sqlite_autoindex_big_1",
+        "big", "") {
+        ਵਾਪਸ 31;
+    }
+    // Keys are "a", "aa", ... (lexicographic order);
+    // the last row body is 10000 bytes (overflow chain).
+    i = 0;
+    ਜਦਤੱਕ i < 121 {
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_begin(2, i + 1) { ਵਾਪਸ 32; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_repeat("a", i + 1) {
+            ਵਾਪਸ 33;
+        }
+        ਜੇ i == 120 {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_repeat("abcdefghij",
+                    1000) {
+                ਵਾਪਸ 34;
+            }
+        } ਨਹੀਂਤਾਂ {
+            ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("small") { ਵਾਪਸ 35; }
+        }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::row_end() { ਵਾਪਸ 36; }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::index_entry_begin(0, i + 1) {
+            ਵਾਪਸ 37;
+        }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text_repeat("a", i + 1) {
+            ਵਾਪਸ 38;
+        }
+        ਜੇ !ਐਸਕਿਊਲਾਈਟ::index_entry_end() { ਵਾਪਸ 39; }
+        i = i + 1;
+    }
+    // Out-of-order index key fails closed.
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::index_entry_begin(0, 999) { ਵਾਪਸ 40; }
+    ਜੇ !ਐਸਕਿਊਲਾਈਟ::col_text("a") { ਵਾਪਸ 41; }
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::index_entry_end() { ਵਾਪਸ 43; }
     // Rowid order and unknown table fail closed.
     ਜੇ ਐਸਕਿਊਲਾਈਟ::row_begin(1, 300) { ਵਾਪਸ 17; }
     ਜੇ ਐਸਕਿਊਲਾਈਟ::row_begin(9, 1) { ਵਾਪਸ 18; }
@@ -48,9 +88,12 @@
     ਜੇ n < 20480 || n % 4096 != 0 { ਵਾਪਸ 19; }
     ਜੇ ਐਸਕਿਊਲਾਈਟ::table_root(0) != 2 { ਵਾਪਸ 20; }
     ਜੇ ਐਸਕਿਊਲਾਈਟ::table_root(1) != 3 { ਵਾਪਸ 21; }
-    ਜੇ ਐਸਕਿਊਲਾਈਟ::validate() != 2 { ਵਾਪਸ 22; }
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::validate() != 4 { ਵਾਪਸ 22; }
     ਜੇ ਐਸਕਿਊਲਾਈਟ::row_count(0) != 2 { ਵਾਪਸ 23; }
     ਜੇ ਐਸਕਿਊਲਾਈਟ::row_count(1) != 300 { ਵਾਪਸ 24; }
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::row_count(2) != 121 { ਵਾਪਸ 44; }
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::row_count(3) != 121 { ਵਾਪਸ 45; }
+    ਜੇ ਐਸਕਿਊਲਾਈਟ::index_root(0) <= 3 { ਵਾਪਸ 46; }
     ਜੇ ਐਸਕਿਊਲਾਈਟ::output_byte(0) != 83 { ਵਾਪਸ 25; }
     // Emit hex for the sqlite3 oracle in CI.
     ਰੱਖ digits = "0123456789abcdef";

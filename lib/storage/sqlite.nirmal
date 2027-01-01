@@ -8,12 +8,18 @@
 // page size 4096, schema (sqlite_master) table B-tree on
 // page 1, table leaf/interior B-trees (two levels),
 // varints, records with NULL / integer (1/2/4/8-byte) /
-// TEXT serial types. No overflow pages (a cell over
-// 4000 bytes fails closed), no indexes (a PRIMARY KEY /
-// UNIQUE schema needs its autoindex B-tree, still owed),
-// no WAL/journal (single complete image, change counter
-// 1). Bounded: 4 tables, 2048 rows, image 262144 bytes
-// (64 pages). Parity oracle is real sqlite3 in CI: it
+// TEXT serial types, overflow pages for large cells
+// (table and index local-payload formulas, overflow
+// chains), and index B-trees (leaf type 10, interior
+// type 2, divider entries held in the interior, schema
+// rows type=index with NULL sql for PRIMARY KEY
+// autoindexes). No WAL/journal (single complete image,
+// change counter 1). Bounded: 4 tables, 4 indexes,
+// 2048 rows, 2048 index entries, image 262144 bytes
+// (64 pages), two B-tree levels. Index entries must be
+// added grouped by index in non-decreasing key order
+// (checked, fail closed). Parity oracle is real
+// sqlite3 in CI: it
 // opens the emitted image, integrity_check must say ok
 // and queries must return the exact rows
 // (lib/storage/sqlite_test.nirmal). Spellings PROPOSED.
@@ -22,16 +28,18 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_out: [ਪੂਰਨ੩੨; 262144];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_cells: [ਪੂਰਨ੩੨; 262144];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_schema: [ਪੂਰਨ੩੨; 8192];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_state: [ਪੂਰਨ੩੨; 10];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_state: [ਪੂਰਨ੩੨; 16];
 // state: 0 tables 1 rows 2 cells_len 3 out_len
-// 4 cur_table 5 cur_cols 6 cur_text_len 7 schema_len
-// 8 cur_rowid 9 building flag
+// 4 cur_table/index 5 cur_cols 6 cur_text_len
+// 7 schema_len 8 cur_rowid 9 reader varint len
+// 10 next_page 11 indexes 12 index_entries
+// 13 cur_is_index 14 icells_len 15 last_payload
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tname: [ਪੂਰਨ੩੨; 512];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tname_len: [ਪੂਰਨ੩੨; 4];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tsql: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tsql_len: [ਪੂਰਨ੩੨; 4];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_troot: [ਪੂਰਨ੩੨; 4];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_trows: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_troot: [ਪੂਰਨ੩੨; 8];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_trows: [ਪੂਰਨ੩੨; 8];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_tlast: [ਪੂਰਨ੩੨; 4];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_rid: [ਪੂਰਨ੩੨; 2048];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_rtable: [ਪੂਰਨ੩੨; 2048];
@@ -43,11 +51,29 @@
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_cint_signed: [ਪੂਰਨ੩੨; 12];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ctoff: [ਪੂਰਨ੩੨; 12];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ctlen: [ਪੂਰਨ੩੨; 12];
-ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ctext: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ctext: [ਪੂਰਨ੩੨; 32768];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_leaf_page: [ਪੂਰਨ੩੨; 512];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_leaf_max: [ਪੂਰਨ੩੨; 512];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_leaf_first: [ਪੂਰਨ੩੨; 512];
 ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_leaf_count: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_rpayload: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_icells: [ਪੂਰਨ੩੨; 262144];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ioff: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ilen: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iidx: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ipayload: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iname: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iname_len: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_itbl: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_itbl_len: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_isql: [ਪੂਰਨ੩੨; 2048];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_isql_len: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_iroot: [ਪੂਰਨ੩੨; 4];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_idiv: [ਪੂਰਨ੩੨; 512];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ikey: [ਪੂਰਨ੩੨; 4096];
+ਅਸੁਰੱਖਿਅਤ ਬਦਲ sq_ikey_state: [ਪੂਰਨ੩੨; 4];
+// ikey_state: 0 last index 1 key type 2 key len/int
+// 3 last rowid
 
 ਕੰਮ sq_cint_get(i: ਪੂਰਨ੩੨) -> ਕੁਦਰਤੀ੬੪ {
     ਬਦਲ v: ਕੁਦਰਤੀ੬੪ = 0;
@@ -72,15 +98,18 @@
 
 ਜਨਤਕ ਕੰਮ reset() {
     ਬਦਲ i = 0;
-    ਜਦਤੱਕ i < 10 { sq_state[i] = 0; i = i + 1; }
+    ਜਦਤੱਕ i < 16 { sq_state[i] = 0; i = i + 1; }
     sq_state[4] = -1;
+    sq_ikey_state[0] = -1;
     i = 0;
-    ਜਦਤੱਕ i < 4 {
+    ਜਦਤੱਕ i < 8 {
         sq_trows[i] = 0;
         sq_tlast[i] = 0;
         sq_troot[i] = 0;
         i = i + 1;
     }
+    i = 0;
+    ਜਦਤੱਕ i < 4 { sq_iroot[i] = 0; i = i + 1; }
 }
 ਜਨਤਕ ਕੰਮ add_table(name: ਲਿਖਤ, sql: ਲਿਖਤ) -> ਤਰਕ {
     ਜੇ sq_state[0] >= 4 || ਲੰਬਾਈ(name) < 1 || ਲੰਬਾਈ(name) > 128
@@ -108,6 +137,7 @@
     sq_state[5] = 0;
     sq_state[6] = 0;
     sq_state[8] = rowid;
+    sq_state[13] = 0;
     ਵਾਪਸ ਸੱਚ;
 }
 ਜਨਤਕ ਕੰਮ col_null() -> ਤਰਕ {
@@ -131,7 +161,7 @@
 }
 ਜਨਤਕ ਕੰਮ col_text(s: ਲਿਖਤ) -> ਤਰਕ {
     ਜੇ sq_state[4] < 0 || sq_state[5] >= 12
-        || sq_state[6] + ਲੰਬਾਈ(s) > 4096 { ਵਾਪਸ ਝੂਠ; }
+        || sq_state[6] + ਲੰਬਾਈ(s) > 32768 { ਵਾਪਸ ਝੂਠ; }
     sq_ctype[sq_state[5]] = 2;
     sq_ctoff[sq_state[5]] = sq_state[6];
     sq_ctlen[sq_state[5]] = ਲੰਬਾਈ(s);
@@ -141,6 +171,32 @@
         i = i + 1;
     }
     sq_state[6] = sq_state[6] + ਲੰਬਾਈ(s);
+    sq_state[5] = sq_state[5] + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+
+// Text column made of count repeats of s (large TEXT
+// values for overflow-page snapshots without building
+// a giant literal). Total length bounded by the pool.
+ਜਨਤਕ ਕੰਮ col_text_repeat(s: ਲਿਖਤ, count: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ sq_state[4] < 0 || sq_state[5] >= 12
+        || ਲੰਬਾਈ(s) < 1 || count < 0
+        || sq_state[6] + ਲੰਬਾਈ(s) * count > 32768 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    sq_ctype[sq_state[5]] = 2;
+    sq_ctoff[sq_state[5]] = sq_state[6];
+    sq_ctlen[sq_state[5]] = ਲੰਬਾਈ(s) * count;
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < count {
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < ਲੰਬਾਈ(s) {
+            sq_ctext[sq_state[6]] = ਬਾਈਟ(s, i);
+            sq_state[6] = sq_state[6] + 1;
+            i = i + 1;
+        }
+        r = r + 1;
+    }
     sq_state[5] = sq_state[5] + 1;
     ਵਾਪਸ ਸੱਚ;
 }
@@ -156,10 +212,12 @@
 ਕੰਮ pool_put(pool: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨) {
     ਜੇ pool == 0 { sq_cells[at] = b; }
     ਜੇ pool == 1 { sq_schema[at] = b; }
+    ਜੇ pool == 2 { sq_icells[at] = b; }
 }
 ਕੰਮ pool_byte(pool: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ pool == 0 { ਵਾਪਸ sq_cells[at]; }
-    ਵਾਪਸ sq_schema[at];
+    ਜੇ pool == 1 { ਵਾਪਸ sq_schema[at]; }
+    ਵਾਪਸ sq_icells[at];
 }
 ਕੰਮ put_varint(pool: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨, v: ਕੁਦਰਤੀ੬੪) -> ਪੂਰਨ੩੨ {
     ਰੱਖ n = varint_len(v);
@@ -191,10 +249,13 @@
     ਜੇ t == 6 { ਵਾਪਸ 8; }
     ਵਾਪਸ sq_ctlen[c];
 }
-// Encode current columns as a table-leaf cell at pool/at;
-// returns cell length or -1 (overflow unsupported).
-ਕੰਮ encode_cell(pool: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨,
-        rowid: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+// Encode current columns as a record payload at pool/at
+// (plus a trailing rowid column when extra_rowid >= 0,
+// the index-cell shape); returns payload length.
+ਕੰਮ encode_record(pool: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨,
+        extra_rowid: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ cols = sq_state[5];
+    ਜੇ extra_rowid >= 0 { cols = cols + 1; }
     ਬਦਲ hdr = 0;
     ਬਦਲ body = 0;
     ਬਦਲ c = 0;
@@ -203,23 +264,41 @@
         body = body + serial_len(c);
         c = c + 1;
     }
+    ਜੇ extra_rowid >= 0 {
+        // Rowid serial type: smallest int width.
+        ਬਦਲ rt = 6;
+        ਜੇ extra_rowid <= 127 { rt = 1; }
+        ਜੇ extra_rowid > 127 && extra_rowid <= 32767 {
+            rt = 2;
+        }
+        ਜੇ extra_rowid > 32767
+            && extra_rowid <= 8388607 { rt = 3; }
+        ਜੇ extra_rowid > 8388607
+            && extra_rowid <= 2147483647 { rt = 4; }
+        hdr = hdr + varint_len(ਜਾਂਚਬਦਲੀ(rt));
+        ਬਦਲ rl = 8;
+        ਜੇ rt == 1 { rl = 1; }
+        ਜੇ rt == 2 { rl = 2; }
+        ਜੇ rt == 3 { rl = 3; }
+        ਜੇ rt == 4 { rl = 4; }
+        body = body + rl;
+        sq_state[15] = rt;
+    }
     ਬਦਲ hdr_total = hdr + 1;
     ਜਦਤੱਕ varint_len(ਜਾਂਚਬਦਲੀ(hdr_total)) != hdr_total - hdr {
         hdr_total = hdr + varint_len(ਜਾਂਚਬਦਲੀ(hdr_total));
     }
-    ਰੱਖ payload = hdr_total + body;
-    ਰੱਖ cell_len = varint_len(ਜਾਂਚਬਦਲੀ(payload))
-        + varint_len(ਜਾਂਚਬਦਲੀ(rowid)) + payload;
-    ਜੇ cell_len > 4000 { ਵਾਪਸ -1; }
     ਬਦਲ p = at;
-    p = p + put_varint(pool, p, ਜਾਂਚਬਦਲੀ(payload));
-    p = p + put_varint(pool, p, ਜਾਂਚਬਦਲੀ(rowid));
     p = p + put_varint(pool, p, ਜਾਂਚਬਦਲੀ(hdr_total));
     c = 0;
     ਜਦਤੱਕ c < sq_state[5] {
         p = p + put_varint(pool, p,
             ਜਾਂਚਬਦਲੀ(serial_type(c)));
         c = c + 1;
+    }
+    ਜੇ extra_rowid >= 0 {
+        p = p + put_varint(pool, p,
+            ਜਾਂਚਬਦਲੀ(sq_state[15]));
     }
     c = 0;
     ਜਦਤੱਕ c < sq_state[5] {
@@ -247,14 +326,107 @@
         }
         c = c + 1;
     }
-    ਵਾਪਸ p - at;
+    ਜੇ extra_rowid >= 0 {
+        ਬਦਲ rl = 8;
+        ਜੇ sq_state[15] == 1 { rl = 1; }
+        ਜੇ sq_state[15] == 2 { rl = 2; }
+        ਜੇ sq_state[15] == 3 { rl = 3; }
+        ਜੇ sq_state[15] == 4 { rl = 4; }
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < rl {
+            ਰੱਖ shift = (rl - 1 - i) * 8;
+            pool_put(pool, p, (extra_rowid >> shift) & 255);
+            p = p + 1;
+            i = i + 1;
+        }
+    }
+    ਵਾਪਸ hdr_total + body;
+}
+// Local payload bytes kept on the B-tree page for a
+// payload of the given size (SQLite file format:
+// usable 4096, table X=4061, index X=1002, M=489).
+ਕੰਮ local_payload(payload: ਪੂਰਨ੩੨,
+        is_index: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ x = 4061;
+    ਜੇ is_index == 1 { x = 1002; }
+    ਜੇ payload <= x { ਵਾਪਸ payload; }
+    ਰੱਖ k = 489 + (payload - 489) % 4092;
+    ਜੇ k <= x { ਵਾਪਸ k; }
+    ਵਾਪਸ 489;
+}
+// Encode current columns as a table-leaf cell at pool/at;
+// returns cell length (full payload; overflow splitting
+// happens at page write) and sets sq_state[15]=payload.
+ਕੰਮ encode_cell(pool: ਪੂਰਨ੩੨, at: ਪੂਰਨ੩੨,
+        rowid: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // Payload length first (record written after the
+    // two header varints, whose lengths depend on it).
+    ਬਦਲ hdr = 0;
+    ਬਦਲ body = 0;
+    ਬਦਲ c = 0;
+    ਜਦਤੱਕ c < sq_state[5] {
+        hdr = hdr + varint_len(ਜਾਂਚਬਦਲੀ(serial_type(c)));
+        body = body + serial_len(c);
+        c = c + 1;
+    }
+    ਬਦਲ hdr_total = hdr + 1;
+    ਜਦਤੱਕ varint_len(ਜਾਂਚਬਦਲੀ(hdr_total)) != hdr_total - hdr {
+        hdr_total = hdr + varint_len(ਜਾਂਚਬਦਲੀ(hdr_total));
+    }
+    ਰੱਖ payload = hdr_total + body;
+    sq_state[15] = payload;
+    ਬਦਲ p = at;
+    p = p + put_varint(pool, p, ਜਾਂਚਬਦਲੀ(payload));
+    p = p + put_varint(pool, p, ਜਾਂਚਬਦਲੀ(rowid));
+    ਰੱਖ written = encode_record(pool, p, -1);
+    ਜੇ written != payload { ਵਾਪਸ -1; }
+    ਵਾਪਸ p - at + payload;
+}
+// Index-leaf cell: payload varint + record(key.., rowid).
+ਕੰਮ encode_index_cell(at: ਪੂਰਨ੩੨,
+        rowid: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    // Payload length via a dry record-size computation:
+    // encode_record writes it; measure with header math
+    // mirrored from encode_record's extra-rowid branch.
+    ਬਦਲ hdr = 0;
+    ਬਦਲ body = 0;
+    ਬਦਲ c = 0;
+    ਜਦਤੱਕ c < sq_state[5] {
+        hdr = hdr + varint_len(ਜਾਂਚਬਦਲੀ(serial_type(c)));
+        body = body + serial_len(c);
+        c = c + 1;
+    }
+    ਬਦਲ rt = 6;
+    ਜੇ rowid <= 127 { rt = 1; }
+    ਜੇ rowid > 127 && rowid <= 32767 { rt = 2; }
+    ਜੇ rowid > 32767 && rowid <= 8388607 { rt = 3; }
+    ਜੇ rowid > 8388607 && rowid <= 2147483647 { rt = 4; }
+    hdr = hdr + varint_len(ਜਾਂਚਬਦਲੀ(rt));
+    ਬਦਲ rl = 8;
+    ਜੇ rt == 1 { rl = 1; }
+    ਜੇ rt == 2 { rl = 2; }
+    ਜੇ rt == 3 { rl = 3; }
+    ਜੇ rt == 4 { rl = 4; }
+    body = body + rl;
+    ਬਦਲ hdr_total = hdr + 1;
+    ਜਦਤੱਕ varint_len(ਜਾਂਚਬਦਲੀ(hdr_total)) != hdr_total - hdr {
+        hdr_total = hdr + varint_len(ਜਾਂਚਬਦਲੀ(hdr_total));
+    }
+    ਰੱਖ payload = hdr_total + body;
+    ਬਦਲ p = at;
+    p = p + put_varint(2, p, ਜਾਂਚਬਦਲੀ(payload));
+    ਰੱਖ written = encode_record(2, p, rowid);
+    ਜੇ written != payload { ਵਾਪਸ -1; }
+    sq_state[15] = payload;
+    ਵਾਪਸ p - at + payload;
 }
 ਜਨਤਕ ਕੰਮ row_end() -> ਤਰਕ {
-    ਜੇ sq_state[4] < 0 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ sq_state[4] < 0 || sq_state[13] != 0 { ਵਾਪਸ ਝੂਠ; }
     ਰੱਖ at = sq_state[2];
     ਰੱਖ n = encode_cell(0, at, sq_state[8]);
     ਜੇ n < 0 || at + n > 262144 {
         sq_state[4] = -1;
+        sq_state[13] = 0;
         ਵਾਪਸ ਝੂਠ;
     }
     ਰੱਖ r = sq_state[1];
@@ -262,12 +434,155 @@
     sq_rtable[r] = sq_state[4];
     sq_roff[r] = at;
     sq_rlen[r] = n;
+    sq_rpayload[r] = sq_state[15];
     sq_state[2] = at + n;
     sq_state[1] = r + 1;
     sq_trows[sq_state[4]] = sq_trows[sq_state[4]] + 1;
     sq_tlast[sq_state[4]] = sq_state[8];
     sq_state[4] = -1;
     ਵਾਪਸ ਸੱਚ;
+}
+
+// Register an index B-tree. Empty sql means NULL in
+// the schema (PRIMARY KEY autoindex shape); a named
+// CREATE INDEX passes its sql text.
+ਜਨਤਕ ਕੰਮ add_index(name: ਲਿਖਤ, tbl_name: ਲਿਖਤ,
+        sql: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ sq_state[11] >= 4 || ਲੰਬਾਈ(name) < 1
+        || ਲੰਬਾਈ(name) > 128 || ਲੰਬਾਈ(tbl_name) < 1
+        || ਲੰਬਾਈ(tbl_name) > 128 || ਲੰਬਾਈ(sql) > 512 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ t = sq_state[11];
+    sq_iname_len[t] = ਲੰਬਾਈ(name);
+    sq_itbl_len[t] = ਲੰਬਾਈ(tbl_name);
+    sq_isql_len[t] = ਲੰਬਾਈ(sql);
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(name) {
+        sq_iname[t * 128 + i] = ਬਾਈਟ(name, i);
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(tbl_name) {
+        sq_itbl[t * 128 + i] = ਬਾਈਟ(tbl_name, i);
+        i = i + 1;
+    }
+    i = 0;
+    ਜਦਤੱਕ i < ਲੰਬਾਈ(sql) {
+        sq_isql[t * 512 + i] = ਬਾਈਟ(sql, i);
+        i = i + 1;
+    }
+    sq_state[11] = t + 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ index_entry_begin(idx: ਪੂਰਨ੩੨,
+        rowid: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ idx < 0 || idx >= sq_state[11] || rowid < 1
+        || sq_state[12] >= 2048 || sq_state[4] >= 0 {
+        ਵਾਪਸ ਝੂਠ;
+    }
+    sq_state[4] = idx;
+    sq_state[5] = 0;
+    sq_state[6] = 0;
+    sq_state[8] = rowid;
+    sq_state[13] = 1;
+    ਵਾਪਸ ਸੱਚ;
+}
+// Key order check on the first column: entries for one
+// index must arrive grouped and non-decreasing (text
+// byte order or integer order), equal keys by rowid.
+ਕੰਮ index_key_ok(idx: ਪੂਰਨ੩੨, rowid: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਜੇ sq_state[5] < 1 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ sq_ikey_state[0] != idx {
+        sq_ikey_state[0] = idx;
+        sq_ikey_state[1] = -1;
+    }
+    ਜੇ sq_ikey_state[1] >= 0 {
+        ਜੇ sq_ctype[0] != sq_ikey_state[1] { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ sq_ctype[0] == 1 {
+            ਜੇ sq_cint_signed[0] < sq_ikey_state[2] {
+                ਵਾਪਸ ਝੂਠ;
+            }
+            ਜੇ sq_cint_signed[0] == sq_ikey_state[2]
+                && rowid <= sq_ikey_state[3] {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        }
+        ਜੇ sq_ctype[0] == 2 {
+            ਬਦਲ cmp = 0;
+            ਬਦਲ n = sq_ctlen[0];
+            ਜੇ sq_ikey_state[2] < n { n = sq_ikey_state[2]; }
+            ਬਦਲ i = 0;
+            ਜਦਤੱਕ i < n && cmp == 0 {
+                ਰੱਖ a = sq_ctext[sq_ctoff[0] + i];
+                ਰੱਖ b = sq_ikey[i];
+                ਜੇ a < b { cmp = -1; }
+                ਜੇ a > b { cmp = 1; }
+                i = i + 1;
+            }
+            ਜੇ cmp == 0 {
+                ਜੇ sq_ctlen[0] < sq_ikey_state[2] {
+                    cmp = -1;
+                }
+                ਜੇ sq_ctlen[0] > sq_ikey_state[2] {
+                    cmp = 1;
+                }
+            }
+            ਜੇ cmp < 0 { ਵਾਪਸ ਝੂਠ; }
+            ਜੇ cmp == 0 && rowid <= sq_ikey_state[3] {
+                ਵਾਪਸ ਝੂਠ;
+            }
+        }
+        ਜੇ sq_ctype[0] == 0
+            && rowid <= sq_ikey_state[3] {
+            ਵਾਪਸ ਝੂਠ;
+        }
+    }
+    sq_ikey_state[1] = sq_ctype[0];
+    sq_ikey_state[3] = rowid;
+    ਜੇ sq_ctype[0] == 1 {
+        sq_ikey_state[2] = sq_cint_signed[0];
+    }
+    ਜੇ sq_ctype[0] == 2 {
+        ਜੇ sq_ctlen[0] > 4096 { ਵਾਪਸ ਝੂਠ; }
+        sq_ikey_state[2] = sq_ctlen[0];
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < sq_ctlen[0] {
+            sq_ikey[i] = sq_ctext[sq_ctoff[0] + i];
+            i = i + 1;
+        }
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ index_entry_end() -> ਤਰਕ {
+    ਜੇ sq_state[4] < 0 || sq_state[13] != 1 { ਵਾਪਸ ਝੂਠ; }
+    ਰੱਖ idx = sq_state[4];
+    ਜੇ !index_key_ok(idx, sq_state[8]) {
+        sq_state[4] = -1;
+        sq_state[13] = 0;
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ at = sq_state[14];
+    ਰੱਖ n = encode_index_cell(at, sq_state[8]);
+    ਜੇ n < 0 || at + n > 262144 {
+        sq_state[4] = -1;
+        sq_state[13] = 0;
+        ਵਾਪਸ ਝੂਠ;
+    }
+    ਰੱਖ r = sq_state[12];
+    sq_iidx[r] = idx;
+    sq_ioff[r] = at;
+    sq_ilen[r] = n;
+    sq_ipayload[r] = sq_state[15];
+    sq_state[14] = at + n;
+    sq_state[12] = r + 1;
+    sq_state[4] = -1;
+    sq_state[13] = 0;
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ index_root(t: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ t < 0 || t >= sq_state[11] { ਵਾਪਸ -1; }
+    ਵਾਪਸ sq_iroot[t];
 }
 
 // Image byte helpers (big-endian fields).
@@ -293,11 +608,74 @@
     ਵਾਪਸ img_be16_get(at) * 65536 + img_be16_get(at + 2);
 }
 
-// Write one leaf page (page_no 1-based) holding rows
-// first..first+count-1 of the row list filtered by table
-// when table >= 0, or schema cells when table == -1.
+// Allocate and write an overflow chain holding the
+// remaining payload bytes from pool/src; returns the
+// first overflow page or -1 (image page cap).
+ਕੰਮ write_overflow(pool: ਪੂਰਨ੩੨, src: ਪੂਰਨ੩੨,
+        remaining_in: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਬਦਲ remaining = remaining_in;
+    ਬਦਲ at = src;
+    ਬਦਲ first_page = -1;
+    ਬਦਲ prev_page = -1;
+    ਜਦਤੱਕ remaining > 0 {
+        ਜੇ sq_state[10] > 64 { ਵਾਪਸ -1; }
+        ਰੱਖ page_no = sq_state[10];
+        sq_state[10] = page_no + 1;
+        ਜੇ first_page < 0 { first_page = page_no; }
+        ਜੇ prev_page > 0 {
+            img_be32((prev_page - 1) * 4096, page_no);
+        }
+        ਰੱਖ base = (page_no - 1) * 4096;
+        ਬਦਲ i = 0;
+        ਜਦਤੱਕ i < 4096 { sq_out[base + i] = 0; i = i + 1; }
+        ਬਦਲ chunk = remaining;
+        ਜੇ chunk > 4092 { chunk = 4092; }
+        i = 0;
+        ਜਦਤੱਕ i < chunk {
+            sq_out[base + 4 + i] = pool_byte(pool, at + i);
+            i = i + 1;
+        }
+        at = at + chunk;
+        remaining = remaining - chunk;
+        prev_page = page_no;
+    }
+    ਵਾਪਸ first_page;
+}
+// Write one cell (header varints + local payload +
+// optional overflow pointer) at base+pos; returns the
+// on-page cell length or -1.
+ਕੰਮ write_cell_local(base: ਪੂਰਨ੩੨, pos: ਪੂਰਨ੩੨,
+        pool: ਪੂਰਨ੩੨, off: ਪੂਰਨ੩੨, cell_len: ਪੂਰਨ੩੨,
+        payload: ਪੂਰਨ੩੨, is_index: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ hdr_len = cell_len - payload;
+    ਰੱਖ local = local_payload(payload, is_index);
+    ਬਦਲ j = 0;
+    ਜਦਤੱਕ j < hdr_len + local {
+        sq_out[base + pos + j] = pool_byte(pool, off + j);
+        j = j + 1;
+    }
+    ਜੇ local < payload {
+        ਰੱਖ ovf = write_overflow(pool,
+            off + hdr_len + local, payload - local);
+        ਜੇ ovf < 0 { ਵਾਪਸ -1; }
+        img_be32(base + pos + hdr_len + local, ovf);
+        ਵਾਪਸ hdr_len + local + 4;
+    }
+    ਵਾਪਸ cell_len;
+}
+ਕੰਮ local_cell_len(cell_len: ਪੂਰਨ੩੨, payload: ਪੂਰਨ੩੨,
+        is_index: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਰੱਖ local = local_payload(payload, is_index);
+    ਬਦਲ n = cell_len - payload + local;
+    ਜੇ local < payload { n = n + 4; }
+    ਵਾਪਸ n;
+}
+
+// Write one table leaf page (page_no 1-based) holding
+// rows first..first+count-1 filtered by table, or
+// schema cells when table == -1.
 ਕੰਮ write_leaf(page_no: ਪੂਰਨ੩੨, table: ਪੂਰਨ੩੨,
-        first: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) {
+        first: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) -> ਤਰਕ {
     ਰੱਖ base = (page_no - 1) * 4096;
     ਬਦਲ hdr = 0;
     ਜੇ page_no == 1 { hdr = 100; }
@@ -308,36 +686,35 @@
     ਬਦਲ content = 4096;
     ਬਦਲ seen = 0;
     ਬਦਲ r = 0;
-    ਜਦਤੱਕ r < sq_state[1] || (table < 0 && r < sq_state[0]) {
+    ਜਦਤੱਕ r < sq_state[1] || (table < 0 && r < count) {
         ਬਦਲ take = 0;
         ਬਦਲ off = 0;
         ਬਦਲ len = 0;
+        ਬਦਲ payload = 0;
         ਜੇ table >= 0 && r < sq_state[1]
             && sq_rtable[r] == table {
             ਜੇ seen >= first && seen < first + count {
                 take = 1;
                 off = sq_roff[r];
                 len = sq_rlen[r];
+                payload = sq_rpayload[r];
             }
             seen = seen + 1;
         }
         ਜੇ table < 0 {
-            // Schema cell offsets are recomputed by the
-            // caller into sq_leaf_first/sq_leaf_count.
             take = 1;
             off = sq_leaf_first[r];
             len = sq_leaf_count[r];
+            payload = len;
         }
         ਜੇ take != 0 {
-            content = content - len;
-            ਬਦਲ j = 0;
-            ਜਦਤੱਕ j < len {
-                ਬਦਲ b = 0;
-                ਜੇ table >= 0 { b = sq_cells[off + j]; }
-                ਜੇ table < 0 { b = sq_schema[off + j]; }
-                sq_out[base + content + j] = b;
-                j = j + 1;
-            }
+            ਰੱਖ on_page = local_cell_len(len, payload, 0);
+            content = content - on_page;
+            ਬਦਲ pool = 0;
+            ਜੇ table < 0 { pool = 1; }
+            ਰੱਖ written = write_cell_local(base, content,
+                pool, off, len, payload, 0);
+            ਜੇ written != on_page { ਵਾਪਸ ਝੂਠ; }
             ਬਦਲ slot = 0;
             ਜੇ table >= 0 { slot = seen - 1 - first; }
             ਜੇ table < 0 { slot = r; }
@@ -346,6 +723,7 @@
         r = r + 1;
     }
     img_be16(base + hdr + 5, content);
+    ਵਾਪਸ ਸੱਚ;
 }
 ਕੰਮ write_interior(page_no: ਪੂਰਨ੩੨, leaves: ਪੂਰਨ੩੨) {
     ਰੱਖ base = (page_no - 1) * 4096;
@@ -357,13 +735,11 @@
     ਬਦਲ content = 4096;
     i = 0;
     ਜਦਤੱਕ i + 1 < leaves {
-        // Cell: child page (4) + divider rowid varint.
         ਰੱਖ cell_len = 4
             + varint_len(ਜਾਂਚਬਦਲੀ(sq_leaf_max[i]));
         content = content - cell_len;
         img_be32(base + content, sq_leaf_page[i]);
         ਬਦਲ tmp_at = content + 4;
-        // Inline varint into the image.
         ਰੱਖ n = varint_len(ਜਾਂਚਬਦਲੀ(sq_leaf_max[i]));
         ਬਦਲ j = 0;
         ਜਦਤੱਕ j < n {
@@ -378,15 +754,113 @@
     }
     img_be16(base + 5, content);
 }
+// Index leaf page (type 10): entries first..first+
+// count-1 of index idx, in added (key) order.
+ਕੰਮ write_index_leaf(page_no: ਪੂਰਨ੩੨, idx: ਪੂਰਨ੩੨,
+        first: ਪੂਰਨ੩੨, count: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ base = (page_no - 1) * 4096;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4096 { sq_out[base + i] = 0; i = i + 1; }
+    img_put(base, 10);
+    img_be16(base + 3, count);
+    ਬਦਲ content = 4096;
+    ਬਦਲ seen = 0;
+    ਬਦਲ r = 0;
+    ਜਦਤੱਕ r < sq_state[12] {
+        ਜੇ sq_iidx[r] == idx {
+            ਜੇ seen >= first && seen < first + count {
+                ਰੱਖ on_page = local_cell_len(sq_ilen[r],
+                    sq_ipayload[r], 1);
+                content = content - on_page;
+                ਰੱਖ written = write_cell_local(base,
+                    content, 2, sq_ioff[r], sq_ilen[r],
+                    sq_ipayload[r], 1);
+                ਜੇ written != on_page { ਵਾਪਸ ਝੂਠ; }
+                img_be16(base + 8 + (seen - first) * 2,
+                    content);
+            }
+            seen = seen + 1;
+        }
+        r = r + 1;
+    }
+    img_be16(base + 5, content);
+    ਵਾਪਸ ਸੱਚ;
+}
+// Index interior page (type 2): cell i holds child
+// leaf i plus divider entry sq_idiv[i] (seen-order
+// index within idx); rightmost child is the last leaf.
+ਕੰਮ write_index_interior(page_no: ਪੂਰਨ੩੨,
+        idx: ਪੂਰਨ੩੨, leaves: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ base = (page_no - 1) * 4096;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 4096 { sq_out[base + i] = 0; i = i + 1; }
+    img_put(base, 2);
+    img_be16(base + 3, leaves - 1);
+    img_be32(base + 8, sq_leaf_page[leaves - 1]);
+    ਬਦਲ content = 4096;
+    i = 0;
+    ਜਦਤੱਕ i + 1 < leaves {
+        // Find divider entry global index by seen order.
+        ਬਦਲ seen = 0;
+        ਬਦਲ r = 0;
+        ਬਦਲ div_r = -1;
+        ਜਦਤੱਕ r < sq_state[12] {
+            ਜੇ sq_iidx[r] == idx {
+                ਜੇ seen == sq_idiv[i] { div_r = r; }
+                seen = seen + 1;
+            }
+            r = r + 1;
+        }
+        ਜੇ div_r < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ on_page = local_cell_len(sq_ilen[div_r],
+            sq_ipayload[div_r], 1);
+        content = content - 4 - on_page;
+        img_be32(base + content, sq_leaf_page[i]);
+        ਰੱਖ written = write_cell_local(base, content + 4,
+            2, sq_ioff[div_r], sq_ilen[div_r],
+            sq_ipayload[div_r], 1);
+        ਜੇ written != on_page { ਵਾਪਸ ਝੂਠ; }
+        img_be16(base + 12 + i * 2, content);
+        i = i + 1;
+    }
+    img_be16(base + 5, content);
+    ਵਾਪਸ ਸੱਚ;
+}
+// One schema text column copied from a stored name/sql
+// pool. kind: 0 table name, 1 index name, 2 index tbl,
+// 3 table sql, 4 index sql.
+ਕੰਮ schema_text_col(kind: ਪੂਰਨ੩੨, t: ਪੂਰਨ੩੨) {
+    ਬਦਲ len = 0;
+    ਜੇ kind == 0 { len = sq_tname_len[t]; }
+    ਜੇ kind == 1 { len = sq_iname_len[t]; }
+    ਜੇ kind == 2 { len = sq_itbl_len[t]; }
+    ਜੇ kind == 3 { len = sq_tsql_len[t]; }
+    ਜੇ kind == 4 { len = sq_isql_len[t]; }
+    sq_ctype[sq_state[5]] = 2;
+    sq_ctoff[sq_state[5]] = sq_state[6];
+    sq_ctlen[sq_state[5]] = len;
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < len {
+        ਬਦਲ b = 0;
+        ਜੇ kind == 0 { b = sq_tname[t * 128 + i]; }
+        ਜੇ kind == 1 { b = sq_iname[t * 128 + i]; }
+        ਜੇ kind == 2 { b = sq_itbl[t * 128 + i]; }
+        ਜੇ kind == 3 { b = sq_tsql[t * 512 + i]; }
+        ਜੇ kind == 4 { b = sq_isql[t * 512 + i]; }
+        sq_ctext[sq_state[6] + i] = b;
+        i = i + 1;
+    }
+    sq_state[6] = sq_state[6] + len;
+    sq_state[5] = sq_state[5] + 1;
+}
 
 // Build the complete image; returns byte length or
-// negative. Tables must have been added before rows.
+// negative. Tables/indexes added before rows/entries.
 ਜਨਤਕ ਕੰਮ build() -> ਪੂਰਨ੩੨ {
     ਜੇ sq_state[0] < 1 || sq_state[4] >= 0 { ਵਾਪਸ -1; }
-    ਬਦਲ next_page = 2;
+    sq_state[10] = 2;
     ਬਦਲ t = 0;
     ਜਦਤੱਕ t < sq_state[0] {
-        // Pack this table's rows into leaves.
         ਬਦਲ leaves = 0;
         ਬਦਲ used = 8;
         ਬਦਲ in_leaf = 0;
@@ -394,7 +868,10 @@
         ਬਦਲ r = 0;
         ਜਦਤੱਕ r < sq_state[1] {
             ਜੇ sq_rtable[r] == t {
-                ਜੇ in_leaf > 0 && used + 2 + sq_rlen[r] > 4096 {
+                ਰੱਖ on_page = local_cell_len(sq_rlen[r],
+                    sq_rpayload[r], 0);
+                ਜੇ on_page + 10 > 4096 { ਵਾਪਸ -2; }
+                ਜੇ in_leaf > 0 && used + 2 + on_page > 4096 {
                     sq_leaf_count[leaves] = in_leaf;
                     leaves = leaves + 1;
                     used = 8;
@@ -404,7 +881,7 @@
                     sq_leaf_first[leaves] = seen;
                 }
                 sq_leaf_max[leaves] = sq_rid[r];
-                used = used + 2 + sq_rlen[r];
+                used = used + 2 + on_page;
                 in_leaf = in_leaf + 1;
                 seen = seen + 1;
             }
@@ -414,72 +891,183 @@
         leaves = leaves + 1;
         ਜੇ leaves > 512 { ਵਾਪਸ -2; }
         ਜੇ leaves == 1 {
-            sq_troot[t] = next_page;
-            next_page = next_page + 1;
-            ਜੇ next_page > 65 { ਵਾਪਸ -3; }
-            write_leaf(sq_troot[t], t, 0, in_leaf);
+            sq_troot[t] = sq_state[10];
+            sq_state[10] = sq_state[10] + 1;
+            ਜੇ sq_state[10] > 65 { ਵਾਪਸ -3; }
+            ਜੇ !write_leaf(sq_troot[t], t, 0, in_leaf) {
+                ਵਾਪਸ -3;
+            }
         } ਨਹੀਂਤਾਂ {
-            sq_troot[t] = next_page;
-            next_page = next_page + 1;
+            sq_troot[t] = sq_state[10];
+            sq_state[10] = sq_state[10] + 1;
             ਬਦਲ l = 0;
             ਜਦਤੱਕ l < leaves {
-                sq_leaf_page[l] = next_page;
-                next_page = next_page + 1;
-                ਜੇ next_page > 65 { ਵਾਪਸ -3; }
-                write_leaf(sq_leaf_page[l], t,
-                    sq_leaf_first[l], sq_leaf_count[l]);
+                sq_leaf_page[l] = sq_state[10];
+                sq_state[10] = sq_state[10] + 1;
+                ਜੇ sq_state[10] > 65 { ਵਾਪਸ -3; }
+                ਜੇ !write_leaf(sq_leaf_page[l], t,
+                        sq_leaf_first[l],
+                        sq_leaf_count[l]) {
+                    ਵਾਪਸ -3;
+                }
                 l = l + 1;
             }
             write_interior(sq_troot[t], leaves);
         }
         t = t + 1;
     }
-    // Schema cells: ("table", name, name, root, sql).
+    // Index B-trees: group entries into leaf-sized
+    // groups, then each later group's first entry
+    // becomes the interior divider (held only there).
+    ਬਦਲ idx = 0;
+    ਜਦਤੱਕ idx < sq_state[11] {
+        ਬਦਲ groups = 0;
+        ਬਦਲ used = 8;
+        ਬਦਲ in_group = 0;
+        ਬਦਲ seen = 0;
+        ਬਦਲ r = 0;
+        ਜਦਤੱਕ r < sq_state[12] {
+            ਜੇ sq_iidx[r] == idx {
+                ਰੱਖ on_page = local_cell_len(sq_ilen[r],
+                    sq_ipayload[r], 1);
+                ਜੇ on_page + 10 > 4096 { ਵਾਪਸ -5; }
+                ਜੇ in_group > 0
+                    && used + 2 + on_page > 4096 {
+                    sq_leaf_count[groups] = in_group;
+                    groups = groups + 1;
+                    used = 8;
+                    in_group = 0;
+                }
+                ਜੇ in_group == 0 {
+                    sq_leaf_first[groups] = seen;
+                }
+                used = used + 2 + on_page;
+                in_group = in_group + 1;
+                seen = seen + 1;
+            }
+            r = r + 1;
+        }
+        sq_leaf_count[groups] = in_group;
+        groups = groups + 1;
+        ਜੇ seen == 0 { groups = 1; }
+        ਜੇ groups > 512 { ਵਾਪਸ -5; }
+        ਜੇ groups == 1 {
+            sq_iroot[idx] = sq_state[10];
+            sq_state[10] = sq_state[10] + 1;
+            ਜੇ sq_state[10] > 65 { ਵਾਪਸ -3; }
+            ਜੇ !write_index_leaf(sq_iroot[idx], idx, 0,
+                    seen) {
+                ਵਾਪਸ -3;
+            }
+        } ਨਹੀਂਤਾਂ {
+            // Last group of one entry: divider is the
+            // previous group's last entry instead.
+            ਬਦਲ adjusted = 0;
+            ਜੇ sq_leaf_count[groups - 1] == 1
+                && sq_leaf_count[groups - 2] >= 2 {
+                sq_leaf_count[groups - 2]
+                    = sq_leaf_count[groups - 2] - 1;
+                sq_idiv[groups - 2]
+                    = sq_leaf_first[groups - 1] - 1;
+                adjusted = 1;
+            }
+            ਬਦਲ g = 1;
+            ਜਦਤੱਕ g < groups {
+                ਜੇ adjusted == 0 || g < groups - 1 {
+                    sq_idiv[g - 1] = sq_leaf_first[g];
+                }
+                g = g + 1;
+            }
+            // Interior must fit one page (two levels).
+            ਬਦਲ int_used = 12;
+            g = 0;
+            ਜਦਤੱਕ g + 1 < groups {
+                ਬਦਲ seen2 = 0;
+                ਬਦਲ r2 = 0;
+                ਬਦਲ div_len = 0;
+                ਜਦਤੱਕ r2 < sq_state[12] {
+                    ਜੇ sq_iidx[r2] == idx {
+                        ਜੇ seen2 == sq_idiv[g] {
+                            div_len = local_cell_len(
+                                sq_ilen[r2],
+                                sq_ipayload[r2], 1);
+                        }
+                        seen2 = seen2 + 1;
+                    }
+                    r2 = r2 + 1;
+                }
+                int_used = int_used + 2 + 4 + div_len;
+                g = g + 1;
+            }
+            ਜੇ int_used > 4096 { ਵਾਪਸ -6; }
+            sq_iroot[idx] = sq_state[10];
+            sq_state[10] = sq_state[10] + 1;
+            g = 0;
+            ਜਦਤੱਕ g < groups {
+                sq_leaf_page[g] = sq_state[10];
+                sq_state[10] = sq_state[10] + 1;
+                ਜੇ sq_state[10] > 65 { ਵਾਪਸ -3; }
+                ਬਦਲ first = sq_leaf_first[g];
+                ਬਦਲ count = sq_leaf_count[g];
+                ਜੇ g > 0 {
+                    // Divider entry is not in the leaf,
+                    // except the adjusted last group.
+                    ਜੇ sq_idiv[g - 1] == first {
+                        first = first + 1;
+                        count = count - 1;
+                    }
+                }
+                ਜੇ count < 1 { ਵਾਪਸ -6; }
+                ਜੇ !write_index_leaf(sq_leaf_page[g], idx,
+                        first, count) {
+                    ਵਾਪਸ -3;
+                }
+                g = g + 1;
+            }
+            ਜੇ !write_index_interior(sq_iroot[idx], idx,
+                    groups) {
+                ਵਾਪਸ -3;
+            }
+        }
+        idx = idx + 1;
+    }
+    // Schema cells: tables then indexes, each
+    // (type, name, tbl_name, rootpage, sql-or-null).
     sq_state[7] = 0;
-    t = 0;
-    ਜਦਤੱਕ t < sq_state[0] {
-        sq_state[4] = t;
+    ਰੱਖ schema_total = sq_state[0] + sq_state[11];
+    ਬਦਲ e = 0;
+    ਜਦਤੱਕ e < schema_total {
+        sq_state[4] = 0;
+        sq_state[13] = 0;
         sq_state[5] = 0;
         sq_state[6] = 0;
-        ਜੇ !col_text("table") { ਵਾਪਸ -4; }
-        // Name/sql enter the column text pool byte-wise
-        // through col_text on slices is not possible, so
-        // copy them directly into the pool.
-        ਬਦਲ c = 1;
-        ਜਦਤੱਕ c <= 2 {
-            sq_ctype[sq_state[5]] = 2;
-            sq_ctoff[sq_state[5]] = sq_state[6];
-            sq_ctlen[sq_state[5]] = sq_tname_len[t];
-            ਬਦਲ i = 0;
-            ਜਦਤੱਕ i < sq_tname_len[t] {
-                sq_ctext[sq_state[6] + i]
-                    = sq_tname[t * 128 + i];
-                i = i + 1;
+        ਜੇ e < sq_state[0] {
+            ਜੇ !col_text("table") { ਵਾਪਸ -4; }
+            schema_text_col(0, e);
+            schema_text_col(0, e);
+            ਜੇ !col_int(sq_troot[e]) { ਵਾਪਸ -4; }
+            schema_text_col(3, e);
+        } ਨਹੀਂਤਾਂ {
+            ਰੱਖ it = e - sq_state[0];
+            ਜੇ !col_text("index") { ਵਾਪਸ -4; }
+            schema_text_col(1, it);
+            schema_text_col(2, it);
+            ਜੇ !col_int(sq_iroot[it]) { ਵਾਪਸ -4; }
+            ਜੇ sq_isql_len[it] == 0 {
+                ਜੇ !col_null() { ਵਾਪਸ -4; }
+            } ਨਹੀਂਤਾਂ {
+                schema_text_col(4, it);
             }
-            sq_state[6] = sq_state[6] + sq_tname_len[t];
-            sq_state[5] = sq_state[5] + 1;
-            c = c + 1;
         }
-        ਜੇ !col_int(sq_troot[t]) { ਵਾਪਸ -4; }
-        sq_ctype[sq_state[5]] = 2;
-        sq_ctoff[sq_state[5]] = sq_state[6];
-        sq_ctlen[sq_state[5]] = sq_tsql_len[t];
-        ਬਦਲ i = 0;
-        ਜਦਤੱਕ i < sq_tsql_len[t] {
-            sq_ctext[sq_state[6] + i] = sq_tsql[t * 512 + i];
-            i = i + 1;
-        }
-        sq_state[6] = sq_state[6] + sq_tsql_len[t];
-        sq_state[5] = sq_state[5] + 1;
-        sq_leaf_first[t] = sq_state[7];
-        ਰੱਖ n = encode_cell(1, sq_state[7], t + 1);
+        sq_leaf_first[e] = sq_state[7];
+        ਰੱਖ n = encode_cell(1, sq_state[7], e + 1);
         ਜੇ n < 0 { ਵਾਪਸ -4; }
-        sq_leaf_count[t] = n;
+        sq_leaf_count[e] = n;
         sq_state[7] = sq_state[7] + n;
         sq_state[4] = -1;
-        t = t + 1;
+        e = e + 1;
     }
-    write_leaf(1, -1, 0, sq_state[0]);
+    ਜੇ !write_leaf(1, -1, 0, schema_total) { ਵਾਪਸ -4; }
     // 100-byte database header.
     ਰੱਖ magic = "SQLite format 3";
     ਬਦਲ i = 0;
@@ -493,13 +1081,13 @@
     img_put(22, 32);
     img_put(23, 32);
     img_be32(24, 1);
-    img_be32(28, next_page - 1);
+    img_be32(28, sq_state[10] - 1);
     img_be32(40, 1);
     img_be32(44, 4);
     img_be32(56, 1);
     img_be32(92, 1);
     img_be32(96, 3046001);
-    sq_state[3] = (next_page - 1) * 4096;
+    sq_state[3] = (sq_state[10] - 1) * 4096;
     ਵਾਪਸ sq_state[3];
 }
 ਜਨਤਕ ਕੰਮ output_len() -> ਪੂਰਨ੩੨ { ਵਾਪਸ sq_state[3]; }
@@ -539,6 +1127,51 @@
     sq_state[9] = 0;
     ਵਾਪਸ -1;
 }
+// Validate an overflow chain: remaining payload bytes
+// across pages of 4092, last page next-pointer 0.
+ਕੰਮ check_overflow(first_page: ਪੂਰਨ੩੨,
+        remaining_in: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਬਦਲ remaining = remaining_in;
+    ਬਦਲ page_no = first_page;
+    ਬਦਲ guard = 0;
+    ਜਦਤੱਕ remaining > 0 {
+        ਜੇ page_no < 2 || page_no * 4096 > sq_state[3]
+            || guard > 64 {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        ਰੱਖ next_page = img_be32_get((page_no - 1) * 4096);
+        ਬਦਲ chunk = remaining;
+        ਜੇ chunk > 4092 { chunk = 4092; }
+        remaining = remaining - chunk;
+        ਜੇ remaining > 0 && next_page == 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ remaining == 0 && next_page != 0 { ਵਾਪਸ ਝੂਠ; }
+        page_no = next_page;
+        guard = guard + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+// Check one cell at base+ptr: table leaf (rowid varint
+// present) or index cell; payload must fit locally or
+// spill to a valid overflow chain.
+ਕੰਮ check_cell(base: ਪੂਰਨ੩੨, ptr: ਪੂਰਨ੩੨,
+        is_index: ਪੂਰਨ੩੨) -> ਤਰਕ {
+    ਰੱਖ payload = read_varint(base + ptr);
+    ਜੇ payload < 0 || sq_state[9] == 0 { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ at = ptr + sq_state[9];
+    ਜੇ is_index == 0 {
+        ਰੱਖ rowid = read_varint(base + at);
+        ਜੇ rowid < 0 || sq_state[9] == 0 { ਵਾਪਸ ਝੂਠ; }
+        at = at + sq_state[9];
+    }
+    ਰੱਖ local = local_payload(payload, is_index);
+    ਜੇ at + local > 4096 { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ local < payload {
+        ਜੇ at + local + 4 > 4096 { ਵਾਪਸ ਝੂਠ; }
+        ਰੱਖ ovf = img_be32_get(base + at + local);
+        ਵਾਪਸ check_overflow(ovf, payload - local);
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
 ਕੰਮ count_page(page_no: ਪੂਰਨ੩੨, depth: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
     ਜੇ depth > 2 || page_no < 1
         || page_no * 4096 > sq_state[3] { ਵਾਪਸ -1; }
@@ -548,26 +1181,23 @@
     ਰੱਖ kind = img_get(base + hdr);
     ਰੱਖ cells = img_be16_get(base + hdr + 3);
     ਜੇ cells < 0 || cells > 1000 { ਵਾਪਸ -1; }
-    ਜੇ kind == 13 {
-        // Verify each cell header parses inside the page.
+    ਜੇ kind == 13 || kind == 10 {
+        ਬਦਲ is_index = 0;
+        ਜੇ kind == 10 { is_index = 1; }
         ਬਦਲ i = 0;
         ਜਦਤੱਕ i < cells {
             ਰੱਖ ptr = img_be16_get(base + hdr + 8 + i * 2);
             ਜੇ ptr < hdr + 8 + cells * 2 || ptr >= 4096 {
                 ਵਾਪਸ -1;
             }
-            ਰੱਖ payload = read_varint(base + ptr);
-            ਜੇ payload < 0 || sq_state[9] == 0 { ਵਾਪਸ -1; }
-            ਬਦਲ at = ptr + sq_state[9];
-            ਰੱਖ rowid = read_varint(base + at);
-            ਜੇ rowid < 0 || sq_state[9] == 0 { ਵਾਪਸ -1; }
-            at = at + sq_state[9];
-            ਜੇ at + payload > 4096 { ਵਾਪਸ -1; }
+            ਜੇ !check_cell(base, ptr, is_index) {
+                ਵਾਪਸ -1;
+            }
             i = i + 1;
         }
         ਵਾਪਸ cells;
     }
-    ਜੇ kind == 5 {
+    ਜੇ kind == 5 || kind == 2 {
         ਬਦਲ total = 0;
         ਬਦਲ i = 0;
         ਜਦਤੱਕ i < cells {
@@ -579,6 +1209,13 @@
             ਰੱਖ n = count_page(child, depth + 1);
             ਜੇ n < 0 { ਵਾਪਸ -1; }
             total = total + n;
+            ਜੇ kind == 2 {
+                // Divider entry itself counts once.
+                ਜੇ !check_cell(base, ptr + 4, 1) {
+                    ਵਾਪਸ -1;
+                }
+                total = total + 1;
+            }
             i = i + 1;
         }
         ਰੱਖ right = img_be32_get(base + 8);
@@ -605,7 +1242,7 @@
     }
     ਜੇ img_be32_get(28) * 4096 != sq_state[3] { ਵਾਪਸ -4; }
     ਰੱਖ schema_rows = count_page(1, 0);
-    ਜੇ schema_rows < 0 || schema_rows > 4 { ਵਾਪਸ -5; }
+    ਜੇ schema_rows < 0 || schema_rows > 8 { ਵਾਪਸ -5; }
     // Parse schema records for root pages: cell payload
     // record columns type,name,tbl_name,rootpage,sql.
     ਬਦਲ c = 0;

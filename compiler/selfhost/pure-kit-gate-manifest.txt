@@ -5,7 +5,7 @@
 # update this file, the validator constants and the shell gate
 # together; never silently. Sorted, one entry per line.
 version=1
-library_expected=66
+library_expected=67
 extra_expected=21
 corpus_expected=67
 tool_expected=4
@@ -63,6 +63,7 @@ library_test=lib/net/http_parse_test.nirmal
 library_test=lib/net/net_test.nirmal
 library_test=lib/net/tls13_test.nirmal
 library_test=lib/net/udp_datagram_test.nirmal
+library_test=lib/net/x25519_test.nirmal
 library_test=lib/path/path_norm_test.nirmal
 library_test=lib/pkg/registry_test.nirmal
 library_test=lib/pkg/semver_test.nirmal

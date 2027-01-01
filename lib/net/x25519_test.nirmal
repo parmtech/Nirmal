@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: Apache-2.0
+// X25519 acceptance: RFC 7748 test vectors (single,
+// Alice keypair, Alice/Bob shared secret, one iterated
+// round) plus fail-closed small-order / bad-length.
+// Exit 42 only if exact.
+ਮੋਡੀਊਲ ਪਰਖ;
+ਵਰਤ ਐਕਸ੨੫੫੧੯;
+
+ਕੰਮ hex_val(b: ਪੂਰਨ੩੨) -> ਪੂਰਨ੩੨ {
+    ਜੇ b >= 48 && b <= 57 { ਵਾਪਸ b - 48; }
+    ਜੇ b >= 97 && b <= 102 { ਵਾਪਸ b - 87; }
+    ਵਾਪਸ -1;
+}
+ਕੰਮ load(scalar_hex: ਲਿਖਤ, u_hex: ਲਿਖਤ) -> ਤਰਕ {
+    ਐਕਸ੨੫੫੧੯::reset();
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i + 1 < ਲੰਬਾਈ(scalar_hex) {
+        ਰੱਖ hi = hex_val(ਬਾਈਟ(scalar_hex, i));
+        ਰੱਖ lo = hex_val(ਬਾਈਟ(scalar_hex, i + 1));
+        ਜੇ hi < 0 || lo < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਕਸ੨੫੫੧੯::scalar_put(hi * 16 + lo) {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 2;
+    }
+    i = 0;
+    ਜਦਤੱਕ i + 1 < ਲੰਬਾਈ(u_hex) {
+        ਰੱਖ hi = hex_val(ਬਾਈਟ(u_hex, i));
+        ਰੱਖ lo = hex_val(ਬਾਈਟ(u_hex, i + 1));
+        ਜੇ hi < 0 || lo < 0 { ਵਾਪਸ ਝੂਠ; }
+        ਜੇ !ਐਕਸ੨੫੫੧੯::u_put(hi * 16 + lo) { ਵਾਪਸ ਝੂਠ; }
+        i = i + 2;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਕੰਮ check(scalar_hex: ਲਿਖਤ, u_hex: ਲਿਖਤ,
+        want_hex: ਲਿਖਤ) -> ਤਰਕ {
+    ਜੇ !load(scalar_hex, u_hex) { ਵਾਪਸ ਝੂਠ; }
+    ਜੇ !ਐਕਸ੨੫੫੧੯::compute() { ਵਾਪਸ ਝੂਠ; }
+    ਬਦਲ i = 0;
+    ਜਦਤੱਕ i < 32 {
+        ਰੱਖ hi = hex_val(ਬਾਈਟ(want_hex, i * 2));
+        ਰੱਖ lo = hex_val(ਬਾਈਟ(want_hex, i * 2 + 1));
+        ਜੇ ਐਕਸ੨੫੫੧੯::out_byte(i) != hi * 16 + lo {
+            ਵਾਪਸ ਝੂਠ;
+        }
+        i = i + 1;
+    }
+    ਵਾਪਸ ਸੱਚ;
+}
+ਜਨਤਕ ਕੰਮ ਮੁੱਖ() -> ਪੂਰਨ੩੨ {
+    // RFC 7748 section 5.2 first vector.
+    ਜੇ !check(
+        "a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4",
+        "e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c",
+        "c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552") {
+        ਵਾਪਸ 1;
+    }
+    // Alice private + base point 9 = Alice public.
+    ਜੇ !check(
+        "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+        "0900000000000000000000000000000000000000000000000000000000000000",
+        "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a") {
+        ਵਾਪਸ 2;
+    }
+    // Alice private + Bob public = shared secret.
+    ਜੇ !check(
+        "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+        "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+        "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742") {
+        ਵਾਪਸ 3;
+    }
+    // Iterated vector, one round (k = u = 0900...).
+    ਜੇ !check(
+        "0900000000000000000000000000000000000000000000000000000000000000",
+        "0900000000000000000000000000000000000000000000000000000000000000",
+        "422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079") {
+        ਵਾਪਸ 4;
+    }
+    // Small-order u = 0: all-zero secret, fail closed.
+    ਜੇ !load(
+        "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+        "0000000000000000000000000000000000000000000000000000000000000000") {
+        ਵਾਪਸ 5;
+    }
+    ਜੇ ਐਕਸ੨੫੫੧੯::compute() { ਵਾਪਸ 6; }
+    // Short scalar fails closed; out-of-range byte too.
+    ਐਕਸ੨੫੫੧੯::reset();
+    ਜੇ !ਐਕਸ੨੫੫੧੯::scalar_put(7) { ਵਾਪਸ 7; }
+    ਜੇ ਐਕਸ੨੫੫੧੯::compute() { ਵਾਪਸ 8; }
+    ਜੇ ਐਕਸ੨੫੫੧੯::scalar_put(256) { ਵਾਪਸ 9; }
+    ਜੇ ਐਕਸ੨੫੫੧੯::out_byte(32) != -1 { ਵਾਪਸ 10; }
+    ਲਿਖੋ("X25519_OK\n");
+    ਵਾਪਸ 42;
+}

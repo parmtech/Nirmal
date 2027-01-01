@@ -144,3 +144,45 @@ Created, each with differential parity tests wired in CI
 Foreign count in mobile+dictionary remains 27 files;
 deletion gate (parity + no tracked caller + clean route)
 passes for none of the 27 yet. Overall INCOMPLETE.
+
+## Slice C3 (stacked on #570): X25519, large bzip2,
+## SQLite overflow/index, Android DT_NEEDED/PLT
+
+Created/extended, each with differential parity tests
+wired in CI (dictionary.yml / pure-kit.yml), deleted
+0 of 27:
+
+- `lib/net/x25519.nirmal` — X25519 Montgomery ladder
+  (radix-2^16 limbs, clamping, small-order rejection)
+  vs RFC 7748 vectors. Certificate verification,
+  handshake machine and sockets still owed: hosted
+  net hooks are loopback-only (no DNS/non-loopback),
+  so no live HTTPS is claimed; wikidata Python stays.
+- `lib/compress/bzip2.nirmal` — caps raised: input /
+  block / output 262144, selectors 18432, multi-block
+  200000-byte level-1 stream byte-exact in test.
+  Chunked block-at-a-time output draining for a full
+  dump still owed; dump Python stays.
+- `lib/storage/sqlite.nirmal` — overflow pages (table
+  + index local-payload formulas, chains) and index
+  B-trees (leaf 10 / interior 2, divider entries,
+  autoindex schema NULL sql). CI oracle: real sqlite3
+  integrity_check ok, 121-row PRIMARY KEY table,
+  10000-byte overflow body exact, index used in plan.
+  Dictionary snapshot logic itself (expansion/
+  complete/import tool behaviour) still Python.
+- `compiler/native/aarch64_so.nirmal` +
+  `mobile/android/arm64_activity.nirmal` — DT_NEEDED
+  libandroid.so, undefined imports, DT_PLTGOT/JMPREL
+  R_AARCH64_JUMP_SLOT, PLT stubs; window-created
+  callback locks/unlock-posts via PLT. CI parses the
+  emitted .so ELF dynamic/JMPREL exactly. Input
+  queue, logging, drawing, device run still owed;
+  C/shell stays.
+
+Foreign count in mobile+dictionary remains 27 files;
+deletion gate passes for none yet: dictionary tool
+logic (audit/expansion/complete/import/wikidata
+x4 + tests), apk_pack binary-file CLI (hosted IO is
+UTF-8 text), Android C/shell behaviour above.
+Overall INCOMPLETE.
