@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Extern surface of shell_core for separate guest object.
-ਮੋਡੀਊਲ ਕਰਨਲਸ਼ੈੱਲ;
+ਮੋਡੀਊਲ ਕਰਨਲਸ਼ੈੱਲਬਾਹਰ;
 ਬਾਹਰੀ ਕੰਮ ਸਾਫ਼();
 ਬਾਹਰੀ ਕੰਮ ਲਾਈਨਰੱਖੋ(i: ਪੂਰਨ੩੨, b: ਪੂਰਨ੩੨);
 ਬਾਹਰੀ ਕੰਮ ਲਾਈਨਲੰਬਾਈਰੱਖੋ(n: ਪੂਰਨ੩੨);
