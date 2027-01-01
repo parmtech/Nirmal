@@ -232,3 +232,19 @@ Remaining Android foreign 5: `payload/build_payload_apk.sh`,
 `sample/hello_core_test.c`, `sample/hello_native.c`
 (NDK-header layout proof + SDK signing glue; real-phone
 proof still the owner gate).
+
+## Update (PR #574 cont. 3): Android foreign 5 deleted
+
+`payload/build_payload_apk.sh`, `sample/build_signed_test.sh`,
+`sample/hello_core.h`, `sample/hello_core_test.c` and
+`sample/hello_native.c` deleted. Delete gates: hello logic
+twin `mobile/hello_core.nirmal` + test exit 42 (pure-kit
+extra_test manifest), Nirmal shell .so from
+`arm64_activity.nirmal` (DT_NEEDED/PLT exact in pure-kit,
+emulator success on `1129251`), `build_driver.nirmal`
+plan/check-env/run-tool gated in pure-kit (check-env
+fail-closed rc 3 without SDK/NDK env), signed debug APK
+route in `android-emulator.yml`. No tracked executable
+caller remained. Android foreign in `mobile/`: 0.
+Real-phone proof remains the owner gate, not claimed;
+release signing remains SDK apksigner + owner keystore.

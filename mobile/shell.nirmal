@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Reusable NativeActivity shell decisions ported from
-// android/sample/hello_native.c and the former C payload shell
+// the deleted android/sample/hello_native.c + C payload shell
 // and android/native/platform.nirmal. The platform glue forwards
 // callbacks and performs the returned action; every decision
 // (lifecycle legality, input acceptance, redraw, Back, cleanup,

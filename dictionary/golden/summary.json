@@ -1,0 +1,16 @@
+{
+  "alias_links": 705,
+  "alias_scripts": {
+    "Arab": 273,
+    "Latn": 432
+  },
+  "ambiguous_lookup_keys": 26,
+  "approved_entries": 0,
+  "executable_entries": 0,
+  "external_records": 0,
+  "headwords": 274,
+  "normalized_lookup_keys": 958,
+  "punjabi_glosses": 78,
+  "schema_version": 1,
+  "senses": 279
+}

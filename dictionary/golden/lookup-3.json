@@ -1,0 +1,84 @@
+[
+  {
+    "entry": {
+      "domain": "grammar",
+      "executable": false,
+      "forms": [
+        {
+          "kind": "headword",
+          "script": "Guru",
+          "text": "ਦੇ"
+        },
+        {
+          "kind": "editorial_candidate",
+          "script": "Latn",
+          "text": "de"
+        },
+        {
+          "kind": "editorial_candidate",
+          "script": "Arab",
+          "text": "دے"
+        }
+      ],
+      "gloss_en": "genitive masculine plural or oblique",
+      "gloss_pa": null,
+      "headword": "ਦੇ",
+      "id": "npud-200de5a100322ee299f2410b",
+      "language_code": "pa",
+      "lemma": "ਦੇ",
+      "locator": "seed:229",
+      "pos": "postposition",
+      "regional_labels": [],
+      "review_status": "editorial_draft",
+      "source_id": "npud_seed"
+    },
+    "matched_forms": [
+      {
+        "kind": "headword",
+        "script": "Guru",
+        "text": "ਦੇ"
+      }
+    ]
+  },
+  {
+    "entry": {
+      "domain": "action",
+      "executable": false,
+      "forms": [
+        {
+          "kind": "headword",
+          "script": "Guru",
+          "text": "ਦੇ"
+        },
+        {
+          "kind": "editorial_candidate",
+          "script": "Latn",
+          "text": "de"
+        },
+        {
+          "kind": "editorial_candidate",
+          "script": "Arab",
+          "text": "دے"
+        }
+      ],
+      "gloss_en": "give (imperative form)",
+      "gloss_pa": null,
+      "headword": "ਦੇ",
+      "id": "npud-e4e6834ab2faff15ce9014cf",
+      "language_code": "pa",
+      "lemma": "ਦੇ",
+      "locator": "seed:230",
+      "pos": "verb",
+      "regional_labels": [],
+      "review_status": "editorial_draft",
+      "source_id": "npud_seed"
+    },
+    "matched_forms": [
+      {
+        "kind": "headword",
+        "script": "Guru",
+        "text": "ਦੇ"
+      }
+    ]
+  }
+]

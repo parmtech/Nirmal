@@ -1,0 +1,19 @@
+{
+  "execution_authority": false,
+  "form_review": {
+    "candidate_ids": [],
+    "candidate_locators": [],
+    "corpus_sha256": "504807e1f16ba2475abd7a5f7d9c0919e85ed93c2681e51dbfd0aacfbb181507",
+    "decision": "needs_review",
+    "executable": false,
+    "form_kind": "ambiguous_particle",
+    "normalized": "bai",
+    "note": "Address/discourse use depends on local register; review needed.",
+    "regional_labels": [],
+    "review_status": "needs_linguistic_review",
+    "source_id": "npud_corpus_form_review_v03",
+    "surface": "bai"
+  },
+  "matches": [],
+  "query": "bai"
+}

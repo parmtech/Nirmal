@@ -1,0 +1,26 @@
+{
+  "added_punjabi_glosses": 201,
+  "alias_links": 926,
+  "alias_scripts": {
+    "Arab": 353,
+    "Guru": 31,
+    "Latn": 542
+  },
+  "ambiguous_lookup_keys": 41,
+  "approved_entries": 0,
+  "bilingual_senses": 341,
+  "candidate_link_keys": 82,
+  "executable_entries": 0,
+  "external_records": 0,
+  "headwords": 333,
+  "held_form_keys": 14,
+  "new_senses": 62,
+  "normalized_lookup_keys": 1226,
+  "production_approved": false,
+  "punjabi_glosses": 341,
+  "reviewed_form_keys": 96,
+  "revision": "0.4.0",
+  "schema_version": 1,
+  "seed_senses": 279,
+  "senses": 341
+}

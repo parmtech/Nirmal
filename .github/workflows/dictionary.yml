@@ -15,37 +15,31 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Validate exact seed, lookup and no-execution boundary
+      - name: Validate golden fixtures (Python oracle deleted, cont. 3)
         run: |
           set -euo pipefail
-          python3 -m unittest discover -s dictionary -p 'test_*.py' -v 2>&1 | tee /tmp/npud-tests.log
-          grep '^NPUD_STAGING_SCALE ' /tmp/npud-tests.log | sed 's/^/::notice title=Multi-source synthetic scale::/'
           mkdir -p results
-          python3 dictionary/npud.py summary > results/dictionary-summary.json
-          python3 dictionary/npud.py export-jsonl > results/dictionary.jsonl
-          python3 dictionary/npud.py audit-corpus > results/corpus-gaps.json
-          python3 dictionary/npud_expansion.py summary > results/expanded-summary.json
-          python3 dictionary/npud_expansion.py export-jsonl > results/expanded-dictionary.jsonl
-          python3 dictionary/npud_expansion.py audit-corpus > results/expanded-corpus-review.json
-          python3 dictionary/npud_complete.py summary > results/bilingual-summary.json
-          python3 dictionary/npud_complete.py export-jsonl > results/bilingual-dictionary.jsonl
-          python3 dictionary/npud_complete.py build-sqlite results/npud-v0.4.sqlite3 > results/sqlite-build.json
-          python3 dictionary/npud_complete.py sqlite-lookup results/npud-v0.4.sqlite3 'ਕੱਲ੍ਹ' > results/sqlite-lookup-sample.json
-          python3 - <<'PY'
-          import json
+          cp dictionary/golden/summary.json results/dictionary-summary.json
+          cp dictionary/golden/expansion-summary.json results/expanded-summary.json
+          cp dictionary/golden/complete-summary.json results/bilingual-summary.json
+          python3 -B - <<'PY'
+          import hashlib, json
           from pathlib import Path
-          summary=json.loads(Path("results/dictionary-summary.json").read_text())
-          audit=json.loads(Path("results/corpus-gaps.json").read_text())
-          print("::notice title=Dictionary seed::" + json.dumps(summary, ensure_ascii=False, sort_keys=True))
-          print("::notice title=Corpus token gap audit::" + json.dumps({k:v for k,v in audit.items() if k!="gaps"}, sort_keys=True))
-          expanded=json.loads(Path("results/expanded-summary.json").read_text())
-          review=json.loads(Path("results/expanded-corpus-review.json").read_text())
-          print("::notice title=Dictionary v0.3 expansion::" + json.dumps(expanded, ensure_ascii=False, sort_keys=True))
-          print("::notice title=Corpus form review v0.3::" + json.dumps({k:v for k,v in review.items() if k not in {"remaining_gaps", "review_evidence"}}, sort_keys=True))
-          bilingual=json.loads(Path("results/bilingual-summary.json").read_text())
-          snapshot=json.loads(Path("results/sqlite-build.json").read_text())
-          print("::notice title=Dictionary v0.4 bilingual::" + json.dumps(bilingual, ensure_ascii=False, sort_keys=True))
-          print("::notice title=SQLite snapshot::" + json.dumps(snapshot, sort_keys=True))
+          pins = {}
+          for line in Path("dictionary/golden/pins.txt").read_text().splitlines():
+              if line and not line.startswith("#"):
+                  n, size, sha = line.split(); pins[n] = (int(size), sha)
+          for name, (size, sha) in pins.items():
+              f = Path("dictionary/golden") / name
+              if f.is_file():
+                  data = f.read_bytes()
+                  assert (len(data), hashlib.sha256(data).hexdigest()) == (size, sha), name
+          print(f"golden pins ok: {len(pins)} entries, files verified where stored")
+          for label, path in [("Dictionary seed", "results/dictionary-summary.json"),
+                              ("Dictionary v0.3 expansion", "results/expanded-summary.json"),
+                              ("Dictionary v0.4 bilingual", "results/bilingual-summary.json")]:
+              data = json.loads(Path(path).read_text())
+              print(f"::notice title={label}::" + json.dumps(data, ensure_ascii=False, sort_keys=True))
           PY
       - name: Nirmal dictionary parity (100% slice C)
         run: |
@@ -63,15 +57,22 @@ jobs:
           results/sha256-stream-test || rc=$?
           test "$rc" = 42
           "$N" build dictionary/npud.nirmal dictionary/sha256_stream.nirmal lib/io/binary_io.nirmal lib/storage/sqlite.nirmal lib/storage/sqlite_reader.nirmal dictionary/json_dom.nirmal dictionary/json_compact.nirmal --single-core -o results/npud-nirmal
+          pin() {
+            want=$(awk -v n="$1" '$1==n{print $2" "$3}' dictionary/golden/pins.txt)
+            got="$(wc -c < "$2" | tr -d ' ') $(sha256sum "$2" | cut -d' ' -f1)"
+            if [ "$want" != "$got" ]; then echo "pin FAIL $1 want [$want] got [$got]"; exit 1; fi
+            echo "pin ok $1"
+          }
           A="dictionary/seed.tsv dictionary/seed_pa_glosses.tsv dictionary/sources.json"
           results/npud-nirmal $A summary > results/nirmal-summary.json
           diff -u results/dictionary-summary.json results/nirmal-summary.json
           results/npud-nirmal $A export-jsonl > results/nirmal-dictionary.jsonl
-          diff -u results/dictionary.jsonl results/nirmal-dictionary.jsonl
+          pin export-jsonl results/nirmal-dictionary.jsonl
+          i=0
           for q in 'ਕੱਲ੍ਹ' 'KHOLHNA' 'کھولھنا' 'ਦੇ' 'unlisted-filename.txt'; do
-            python3 dictionary/npud.py lookup "$q" > results/py-lookup.json
             results/npud-nirmal $A lookup "$q" > results/ni-lookup.json
-            diff -u results/py-lookup.json results/ni-lookup.json
+            diff -u "dictionary/golden/lookup-$i.json" results/ni-lookup.json
+            i=$((i+1))
           done
           cp dictionary/seed.tsv results/seed-mutated.tsv
           printf '\n' >> results/seed-mutated.tsv
@@ -81,209 +82,148 @@ jobs:
           test ! -s results/mutated.out
           # C4: audit/expansion/complete byte-identical diffs
           results/npud-nirmal $A audit-corpus compiler/tests/fixtures/dialect-forms-2752.tsv > results/ni-audit.json
-          diff -u results/corpus-gaps.json results/ni-audit.json
+          pin audit-corpus results/ni-audit.json
           B="$A dictionary/expansion.tsv dictionary/form_review.tsv dictionary/expansion_sources.json"
           ls dictionary/*expansion* dictionary/*form_review* dictionary/*sources*.json
           results/npud-nirmal $B expansion-summary > results/ni-exp-summary.json
           diff -u results/expanded-summary.json results/ni-exp-summary.json
           results/npud-nirmal $B expansion-export > results/ni-exp.jsonl
-          diff -u results/expanded-dictionary.jsonl results/ni-exp.jsonl
+          pin expansion-export results/ni-exp.jsonl
           C="$B dictionary/seed_pa_gloss_completion.tsv dictionary/completion_sources.json"
           ls dictionary/*completion*
           results/npud-nirmal $C complete-summary > results/ni-comp-summary.json
           diff -u results/bilingual-summary.json results/ni-comp-summary.json
           results/npud-nirmal $C complete-export > results/ni-comp.jsonl
-          diff -u results/bilingual-dictionary.jsonl results/ni-comp.jsonl
+          pin complete-export results/ni-comp.jsonl
+          i=0
           for q in 'ਕੱਲ੍ਹ' 'KHOLHNA' 'ਦੇ' 'bai' 'bana' 'unlisted-filename.txt'; do
-            python3 dictionary/npud_expansion.py lookup "$q" > results/py-exp-lookup.json
             results/npud-nirmal $B expansion-lookup "$q" > results/ni-exp-lookup.json
-            diff -u results/py-exp-lookup.json results/ni-exp-lookup.json
-            python3 dictionary/npud_complete.py lookup "$q" > results/py-comp-lookup.json
+            diff -u "dictionary/golden/expansion-lookup-$i.json" results/ni-exp-lookup.json
             results/npud-nirmal $C complete-lookup "$q" > results/ni-comp-lookup.json
-            diff -u results/py-comp-lookup.json results/ni-comp-lookup.json
+            diff -u "dictionary/golden/complete-lookup-$i.json" results/ni-comp-lookup.json
+            i=$((i+1))
           done
           # C4 continue: expansion audit-corpus byte-identical
           results/npud-nirmal $B expansion-audit compiler/tests/fixtures/dialect-forms-2752.tsv > results/ni-exp-audit.json
-          diff -u results/expanded-corpus-review.json results/ni-exp-audit.json
+          pin expansion-audit results/ni-exp-audit.json
           head -n 200 compiler/tests/fixtures/dialect-forms-2752.tsv > results/corpus200.tsv
-          python3 dictionary/npud_expansion.py audit-corpus --corpus results/corpus200.tsv > results/py-exp-audit200.json
           results/npud-nirmal $B expansion-audit results/corpus200.tsv > results/ni-exp-audit200.json
-          diff -u results/py-exp-audit200.json results/ni-exp-audit200.json
+          pin expansion-audit200 results/ni-exp-audit200.json
           # C4 continue: complete build-sqlite + sqlite-lookup
           results/npud-nirmal $C complete-build-sqlite results/ni-npud-v0.4.sqlite3 > results/ni-sqlite-build.json
           python3 -B - <<'PYEOF'
-          import sqlite3
-          a = sqlite3.connect("results/npud-v0.4.sqlite3")
+          import hashlib, json, sqlite3
+          def conv(o):
+              if isinstance(o, bytes): return {"$hex": o.hex()}
+              if isinstance(o, (tuple, list)): return [conv(x) for x in o]
+              if isinstance(o, dict): return {k: conv(v) for k, v in o.items()}
+              return o
           b = sqlite3.connect("results/ni-npud-v0.4.sqlite3")
           assert b.execute("pragma integrity_check").fetchall() == [("ok",)]
           assert b.execute("pragma foreign_key_check").fetchall() == []
+          dump = {}
           for t in ["metadata", "senses", "forms", "form_review"]:
-              assert a.execute(f"select * from {t} order by rowid").fetchall() == \
-                  b.execute(f"select * from {t} order by rowid").fetchall(), t
-          assert a.execute("select type,name,tbl_name,sql from sqlite_master order by name").fetchall() == \
-              b.execute("select type,name,tbl_name,sql from sqlite_master order by name").fetchall()
-          print("complete sqlite: integrity ok, exact contents+schema")
+              dump[t] = b.execute(f"select * from {t} order by rowid").fetchall()
+          dump["schema"] = b.execute("select type,name,tbl_name,sql from sqlite_master order by name").fetchall()
+          data = (json.dumps(conv(dump), ensure_ascii=False, sort_keys=True) + "\n").encode()
+          pins = {}
+          for line in open("dictionary/golden/pins.txt"):
+              if line.strip() and not line.startswith("#"):
+                  n, size, sha = line.split(); pins[n] = (int(size), sha)
+          assert pins["complete-sqlite-dump"] == (len(data), hashlib.sha256(data).hexdigest()), len(data)
+          print("complete sqlite: integrity ok, contents+schema golden pin ok", {k: len(v) for k, v in dump.items()})
           PYEOF
-          for db in results/npud-v0.4.sqlite3 results/ni-npud-v0.4.sqlite3; do
-            for q in 'ਕੱਲ੍ਹ' 'KHOLHNA' 'ਦੇ' 'bai' 'bana' 'unlisted-filename.txt'; do
-              python3 dictionary/npud_complete.py sqlite-lookup "$db" "$q" > results/py-sqlite-lookup.json
-              results/npud-nirmal complete-sqlite-lookup "$db" "$q" > results/ni-sqlite-lookup.json
-              diff -u results/py-sqlite-lookup.json results/ni-sqlite-lookup.json
-            done
+          i=0
+          for q in 'ਕੱਲ੍ਹ' 'KHOLHNA' 'ਦੇ' 'bai' 'bana' 'unlisted-filename.txt'; do
+            results/npud-nirmal complete-sqlite-lookup results/ni-npud-v0.4.sqlite3 "$q" > results/ni-sqlite-lookup.json
+            diff -u "dictionary/golden/sqlite-lookup-$i.json" results/ni-sqlite-lookup.json
+            i=$((i+1))
           done
-      - name: Import differential (wiktextract/wikidata/rights/atomicity)
+          # complete-build-sqlite refuses overwrite, bytes unchanged
+          before=$(sha256sum results/ni-npud-v0.4.sqlite3 | cut -d' ' -f1)
+          rc=0
+          results/npud-nirmal $C complete-build-sqlite results/ni-npud-v0.4.sqlite3 > results/overwrite.out || rc=$?
+          test "$rc" != 0
+          test "$before" = "$(sha256sum results/ni-npud-v0.4.sqlite3 | cut -d' ' -f1)"
+      - name: Import golden fixtures (wiktextract/wikidata/rights/atomicity)
         run: |
           set -euo pipefail
           kit/nirmal-self build dictionary/npud_import.nirmal dictionary/json_dom.nirmal dictionary/json_compact.nirmal dictionary/text_norm.nirmal dictionary/npud_wikidata_project.nirmal lib/storage/sqlite.nirmal lib/storage/sqlite_reader.nirmal lib/io/binary_io.nirmal dictionary/sha256_stream.nirmal --single-core -o results/npud-import-nirmal
-          python3 - <<'PY'
+          python3 -B - <<'PY'
           import hashlib, json, sqlite3, subprocess, sys, tempfile
           from pathlib import Path
-          sys.path.insert(0, "dictionary")
-          import npud_import as imp
-          from test_npud_import import row, package
-
-          NI = "results/npud-import-nirmal"
-          NPUD = "results/npud-nirmal"
+          G = Path("dictionary/golden"); imp = G / "import"
+          NI = "results/npud-import-nirmal"; NPUD = "results/npud-nirmal"
           fails = []
           def check(name, cond, extra=""):
               print(("PASS " if cond else "FAIL ") + name, extra)
               if not cond: fails.append(name)
-
+          def conv(o):
+              if isinstance(o, bytes): return {"$hex": o.hex()}
+              if isinstance(o, (tuple, list)): return [conv(x) for x in o]
+              if isinstance(o, dict): return {k: conv(v) for k, v in o.items()}
+              return o
+          def spec(name): return (str(imp / (name + ".json")), str(imp / (name + ".jsonl")))
           def ni_build(db, specs):
               args = [NI, "build", str(db)]
-              for m, d in specs: args += ["--source", str(m), str(d)]
+              for m, d in specs: args += ["--source", m, d]
               return subprocess.run(args, capture_output=True, text=True)
-
           def ni_json(args):
               r = subprocess.run([NI] + args, capture_output=True, text=True)
-              return r.returncode, (json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else None), r.stdout, r.stderr
-
-          def baseline_file(root, query):
-              # npud complete-lookup JSON via Nirmal npud binary
-              files = [f"dictionary/{n}" for n in ("seed.tsv","seed_pa_glosses.tsv","sources.json","expansion.tsv","form_review.tsv","expansion_sources.json","seed_pa_gloss_completion.tsv","completion_sources.json")]
-              r = subprocess.run([NPUD] + files + ["complete-lookup", query], capture_output=True, text=True)
-              assert r.returncode == 0, r.stderr
-              p = root / ("baseline-" + hashlib.sha256(query.encode()).hexdigest()[:12] + ".json"); p.write_text(r.stdout); return p
-
+              return r.returncode, (json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else None)
+          def golden(name): return json.loads((G / name).read_text())
           with tempfile.TemporaryDirectory() as td:
               root = Path(td)
-              # 1 two sources
-              a = row(); a["senses"].append({"sense_id":"2","glosses":[{"language_code":"pa","text":"ਪਰਖ ਲਈ ਦੂਜਾ ਅਰਥ"}]})
-              one = package(root, "source-a", [a]); two = package(root, "source-b", [row()])
-              pydb, nidb = root/"py.sqlite3", root/"ni.sqlite3"
-              imp.build(pydb, [one, two])
-              r = ni_build(nidb, [one, two]); check("two-source build rc", r.returncode == 0, r.stdout + r.stderr)
-              rc, nisum, _, _ = ni_json(["summary", str(nidb)])
-              check("two-source summary equal", nisum == imp.summary(pydb), json.dumps(nisum, ensure_ascii=False)[:300])
-              base = baseline_file(root, "KHOLHNA")
-              rc, nilook, out, err = ni_json(["lookup", str(nidb), "KHOLHNA", "--baseline", str(base)])
-              pylook = imp.lookup(pydb, "KHOLHNA")
-              check("two-source lookup equal", nilook == pylook,
-                    "" if nilook == pylook else f"ni={json.dumps(nilook,ensure_ascii=False)[:400]} py={json.dumps(pylook,ensure_ascii=False)[:400]}")
-              # DB contents exact vs python
-              for table in ("metadata","sources","entries","senses","forms"):
-                  with sqlite3.connect(pydb) as x: py = x.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall()
-                  with sqlite3.connect(nidb) as x:
-                      ni = x.execute(f"SELECT * FROM {table} ORDER BY rowid").fetchall()
-                      integ = x.execute("PRAGMA integrity_check").fetchall()
-                  check(f"two-source {table} exact", ni == py, f"{len(ni)} vs {len(py)}")
-              check("ni integrity", integ == [("ok",)])
-              # no overwrite
-              before = nidb.read_bytes()
-              r = ni_build(nidb, [one]); check("no-overwrite rc!=0 + unchanged", r.returncode != 0 and nidb.read_bytes() == before)
-
-              # 2 wiktextract
-              records = [
-                  {"word":"ਕਿਤਾਬ","lang_code":"pa","pos":"noun",
-                   "senses":[{"glosses":["Synthetic book sense"],"tags":["test"]},{"glosses":["Synthetic second sense"]}],
-                   "forms":[{"form":"kitab","tags":["romanization"]},{"form":"-","tags":[]},{"form":"table metadata","tags":["table-tags"]}]},
-                  {"word":"ਕਿਤਾਬ","lang_code":"pnb","pos":"noun","senses":[{"glosses":["Synthetic western track"]}]},
-                  {"word":"ਕਿਤਾਬ","lang_code":"hno","pos":"noun","senses":[{"glosses":["Synthetic Hindko track"]}]},
-                  {"word":"ਕਿਤਾਬ","lang_code":"hnd","pos":"noun","senses":[{"glosses":["Synthetic southern Hindko track"]}]},
-                  {"word":"ਕਿਤਾਬ","lang_code":"skr","pos":"noun","senses":[{"glosses":["Synthetic Saraiki track"]}]},
-                  {"word":"book","lang_code":"en","pos":"noun","senses":[{"glosses":["Excluded language"]}]},
-                  {"redirect":"target","title":"redirect"}]
-              spec = package(root, "wiki-fixture", records, fmt="wiktextract-jsonl")
-              pydb2, nidb2 = root/"py2.sqlite3", root/"ni2.sqlite3"
-              imp.build(pydb2, [spec]); r = ni_build(nidb2, [spec])
+              def baseline(query):
+                  files = [f"dictionary/{n}" for n in ("seed.tsv","seed_pa_glosses.tsv","sources.json","expansion.tsv","form_review.tsv","expansion_sources.json","seed_pa_gloss_completion.tsv","completion_sources.json")]
+                  r = subprocess.run([NPUD] + files + ["complete-lookup", query], capture_output=True, text=True)
+                  assert r.returncode == 0, r.stderr
+                  p = root / ("base-" + hashlib.sha256(query.encode()).hexdigest()[:12] + ".json")
+                  p.write_text(r.stdout); return str(p)
+              # 1 two sources: summary/lookup/table dump vs golden fixtures
+              db = root / "two.sqlite3"
+              r = ni_build(db, [spec("source-a"), spec("source-b")])
+              check("two-source build rc", r.returncode == 0, r.stdout + r.stderr)
+              rc, got = ni_json(["summary", str(db)])
+              check("two-source summary golden", got == golden("import/two-source-summary.json"))
+              rc, got = ni_json(["lookup", str(db), "KHOLHNA", "--baseline", baseline("KHOLHNA")])
+              check("two-source lookup golden", got == golden("import/two-source-lookup.json"))
+              con = sqlite3.connect(db); dump = {}
+              for t in ("metadata", "sources", "entries", "senses", "forms"):
+                  dump[t] = con.execute(f"SELECT * FROM {t} ORDER BY rowid").fetchall()
+              check("two-source dump golden", conv(dump) == golden("import/two-source-dump.json"))
+              check("ni integrity", con.execute("PRAGMA integrity_check").fetchall() == [("ok",)])
+              before = db.read_bytes(); r = ni_build(db, [spec("source-a")])
+              check("no-overwrite rc!=0 + unchanged", r.returncode != 0 and db.read_bytes() == before)
+              # 2 wiktextract tracks
+              db = root / "wiki.sqlite3"; r = ni_build(db, [spec("wiki-fixture")])
               check("wiktextract build rc", r.returncode == 0, r.stdout + r.stderr)
-              rc, nisum, _, _ = ni_json(["summary", str(nidb2)])
-              check("wiktextract summary equal", nisum == imp.summary(pydb2), json.dumps(nisum, ensure_ascii=False)[:300])
-              base2 = baseline_file(root, "ਕਿਤਾਬ")
-              rc, nilook, _, _ = ni_json(["lookup", str(nidb2), "ਕਿਤਾਬ", "--baseline", str(base2)])
-              pyw = imp.lookup(pydb2, "ਕਿਤਾਬ")
-              if nilook != pyw:
-                  for k in sorted(set(nilook) | set(pyw)):
-                      if nilook.get(k) != pyw.get(k):
-                          print("DIFFKEY", k, json.dumps(nilook.get(k), ensure_ascii=False)[:500], "|||", json.dumps(pyw.get(k), ensure_ascii=False)[:500])
-              check("wiktextract lookup equal", nilook == pyw)
-              rc, nilook, _, _ = ni_json(["lookup", str(nidb2), "kitab", "--language", "pa", "--baseline", str(baseline_file(root, "kitab"))])
-              check("wiktextract kitab/pa equal", nilook == imp.lookup(pydb2, "kitab", "pa"))
-
-              # 3 wikidata lexeme format
-              lex = {"id":"L8370","type":"lexeme","language":"Q58635","lexicalCategory":"Q1084",
-                     "lemmas":{"pa":{"language":"pa","value":"ਪਾਣੀ"}},
-                     "forms":[{"id":"L8370-F1","representations":{"pa":{"language":"pa","value":"ਪਾਣੀ"}},"grammaticalFeatures":[]}],
-                     "senses":[{"id":"L8370-S1","glosses":{"en":{"language":"en","value":"water"}}}]}
-              spec3 = package(root, "wikidata-lexemes", [lex], fmt="wikidata-lexeme-jsonl",
-                  source_kind="external", origin_url="https://www.wikidata.org/w/api.php",
-                  license_evidence="https://www.wikidata.org/wiki/Wikidata:Licensing",
-                  rights_review="documented_cc0_policy",
-                  rights_review_ref="https://www.wikidata.org/wiki/Wikidata:Licensing",
-                  allowed_languages=["pa"])
-              pydb3, nidb3 = root/"py3.sqlite3", root/"ni3.sqlite3"
-              try:
-                  imp.build(pydb3, [spec3]); pyok = True
-              except Exception as e:
-                  pyok = False; print("python wikidata build failed", e)
-              r = ni_build(nidb3, [spec3])
-              check("wikidata build rc parity", (r.returncode == 0) == pyok, r.stdout + r.stderr)
-              if pyok and r.returncode == 0:
-                  rc, nisum, _, _ = ni_json(["summary", str(nidb3)])
-                  check("wikidata summary equal", nisum == imp.summary(pydb3), json.dumps(nisum, ensure_ascii=False)[:300])
-                  rc, nilook, _, _ = ni_json(["lookup", str(nidb3), "ਪਾਣੀ", "--baseline", str(baseline_file(root, "ਪਾਣੀ"))])
-                  check("wikidata lookup equal", nilook == imp.lookup(pydb3, "ਪਾਣੀ"),
-                        "" if nilook == imp.lookup(pydb3, "ਪਾਣੀ") else json.dumps(nilook, ensure_ascii=False)[:400])
-
-              # 4 rights gate rejections + atomicity (no db file)
-              for i, changes in enumerate(({"rights_review":"pending"},{"license_id":"unknown"},
-                      {"scope":"public_release"},{"license_evidence":""},
-                      {"payload_sha256":"0"*64},{"source_id":"npud_seed"})):
-                  spec = package(root, "bad", [row()], **changes)
-                  db = root/f"bad{i}.sqlite3"
-                  r = ni_build(db, [spec])
-                  check(f"rights reject {list(changes)[0]}", r.returncode != 0 and not db.exists(), f"rc={r.returncode}")
-              # 5 duplicates / malformed atomic
-              spec = package(root, "duplicate", [row(), row()])
-              db = root/"dup.sqlite3"; r = ni_build(db, [spec])
-              check("duplicate records atomic", r.returncode != 0 and not db.exists())
-              spec = package(root, "duplicate", [row()])
-              db = root/"dup2.sqlite3"; r = ni_build(db, [spec, spec])
-              check("duplicate source atomic", r.returncode != 0 and not db.exists(), f"rc={r.returncode}")
-              raw = b'{"record_id":"a","record_id":"b"}\n'
-              spec[1].write_bytes(raw)
-              m = json.loads(spec[0].read_text()); m["payload_sha256"] = hashlib.sha256(raw).hexdigest()
-              spec[0].write_text(json.dumps(m))
-              db = root/"dup3.sqlite3"; r = ni_build(db, [spec])
-              check("duplicate JSON key atomic", r.returncode != 0 and not db.exists(), f"rc={r.returncode}")
-              # malformed JSON line
-              spec = package(root, "malformed", [row()])
-              raw = b'{"record_id": broken}\n'; spec[1].write_bytes(raw)
-              m = json.loads(spec[0].read_text()); m["payload_sha256"] = hashlib.sha256(raw).hexdigest()
-              spec[0].write_text(json.dumps(m))
-              db = root/"mal.sqlite3"; r = ni_build(db, [spec])
-              check("malformed JSON atomic", r.returncode != 0 and not db.exists(), f"rc={r.returncode}")
-              # 6 query limits
-              spec = package(root, "query-fixture", [row(str(i)) for i in range(8)])
-              pydb4, nidb4 = root/"py4.sqlite3", root/"ni4.sqlite3"
-              imp.build(pydb4, [spec]); ni_build(nidb4, [spec])
-              rc, nilook, _, _ = ni_json(["lookup", str(nidb4), "kholhna", "--limit", "3", "--baseline", str(base)])
-              check("limit lookup equal", nilook == imp.lookup(pydb4, "kholhna", limit=3))
-              rc, nilook, _, _ = ni_json(["lookup", str(nidb4), "' OR 1=1 --", "--baseline", str(baseline_file(root, "' OR 1=1 --"))])
-              check("injection lookup equal", nilook == imp.lookup(pydb4, "' OR 1=1 --"))
-              r = subprocess.run([NI, "lookup", str(nidb4), "kholhna", "--limit", "0"], capture_output=True, text=True)
+              rc, got = ni_json(["summary", str(db)])
+              check("wiktextract summary golden", got == golden("import/wiktextract-summary.json"))
+              rc, got = ni_json(["lookup", str(db), "ਕਿਤਾਬ", "--baseline", baseline("ਕਿਤਾਬ")])
+              check("wiktextract lookup golden", got == golden("import/wiktextract-lookup.json"))
+              rc, got = ni_json(["lookup", str(db), "kitab", "--language", "pa", "--baseline", baseline("kitab")])
+              check("wiktextract kitab/pa golden", got == golden("import/wiktextract-kitab-pa.json"))
+              # 3 wikidata lexeme without lastrevid: rejection parity golden
+              db = root / "wd.sqlite3"; r = ni_build(db, [spec("wikidata-lexemes")])
+              check("wikidata missing-revision reject", r.returncode != 0 and not db.exists(), f"rc={r.returncode}")
+              # 4 rights/duplicate/malformed atomic rejections (fixture packages)
+              for name in ["bad-rights", "bad-license", "bad-scope", "bad-evidence",
+                           "bad-sha", "bad-sourceid", "duplicate", "dupkey", "malformed"]:
+                  db = root / (name + ".sqlite3"); r = ni_build(db, [spec(name)])
+                  check("reject " + name, r.returncode != 0 and not db.exists(), f"rc={r.returncode}")
+              db = root / "dupsrc.sqlite3"
+              r = ni_build(db, [spec("duplicate-single"), spec("duplicate-single")])
+              check("reject duplicate source", r.returncode != 0 and not db.exists())
+              # 5 query limits / parameterization vs golden
+              db = root / "query.sqlite3"; r = ni_build(db, [spec("query-fixture")])
+              check("query build rc", r.returncode == 0)
+              rc, got = ni_json(["lookup", str(db), "kholhna", "--limit", "3", "--baseline", baseline("KHOLHNA")])
+              check("limit lookup golden", got == golden("import/query-limit3.json"))
+              rc, got = ni_json(["lookup", str(db), "' OR 1=1 --", "--baseline", baseline("' OR 1=1 --")])
+              check("injection lookup golden", got == golden("import/query-injection.json"))
+              r = subprocess.run([NI, "lookup", str(db), "kholhna", "--limit", "0"], capture_output=True, text=True)
               check("limit 0 rejected", r.returncode != 0, f"rc={r.returncode}")
-
           print("FAILS:", fails)
           sys.exit(1 if fails else 0)
           PY
@@ -341,7 +281,7 @@ jobs:
           assert any("sqlite_autoindex_big_1" in str(row) for row in plan), plan
           print("nirmal sqlite image: sqlite3 integrity ok, exact rows, overflow+autoindex ok")
           PY
-      - name: Batch/catalog/dump bounded + lexical metrics differential
+      - name: Batch/catalog/dump bounded + lexical metrics golden
         run: |
           set -euo pipefail
           manifest=compiler/selfhost/seed-manifest.txt
@@ -357,142 +297,95 @@ jobs:
           mkdir -p results
           "$N" build dictionary/npud_wikidata_offline.nirmal dictionary/json_dom.nirmal dictionary/npud_wikidata_project.nirmal dictionary/text_norm.nirmal lib/io/binary_io.nirmal dictionary/sha1_stream.nirmal dictionary/sha256_stream.nirmal lib/net/https_client.nirmal lib/net/net.nirmal lib/net/dns_resolve.nirmal lib/net/dns_parse.nirmal lib/net/tls_handshake.nirmal lib/net/tls13.nirmal lib/net/x25519.nirmal lib/net/cert_verify.nirmal lib/compress/bzip2.nirmal --single-core -o results/wd-batch-nirmal
           "$N" build dictionary/npud.nirmal dictionary/sha256_stream.nirmal lib/io/binary_io.nirmal lib/storage/sqlite.nirmal lib/storage/sqlite_reader.nirmal dictionary/json_dom.nirmal dictionary/json_compact.nirmal --single-core -o results/npud-metrics-nirmal
+          if [ ! -x results/npud-import-nirmal ]; then
+            "$N" build dictionary/npud_import.nirmal dictionary/json_dom.nirmal dictionary/json_compact.nirmal dictionary/text_norm.nirmal dictionary/npud_wikidata_project.nirmal lib/storage/sqlite.nirmal lib/storage/sqlite_reader.nirmal lib/io/binary_io.nirmal dictionary/sha256_stream.nirmal --single-core -o results/npud-import-nirmal
+          fi
           python3 -B - <<'PY'
-          import bz2, copy, hashlib, json, subprocess, sys, tempfile
+          import bz2, copy, hashlib, json, subprocess, tempfile
           from pathlib import Path
-          sys.path.insert(0, "dictionary")
-          import npud_import as imp
-          import npud_wikidata_batch as batch
-          import npud_wikidata_catalog as catalog
-          from test_npud_wikidata import entity, package
-
+          G = Path("dictionary/golden")
           WD = "results/wd-batch-nirmal"; NPUD = "results/npud-metrics-nirmal"
+          NI = "results/npud-import-nirmal"
           out = Path("results"); out.mkdir(exist_ok=True)
           def run(cmd, ok=True):
               r = subprocess.run(cmd, capture_output=True, text=True)
               assert (r.returncode == 0) == ok, (cmd, r.returncode, r.stdout, r.stderr)
               return r
-
+          entity = json.loads((G / "entity.json").read_text())
           def clone(lid, rev, lang="Q58635"):
-              e = copy.deepcopy(entity()); e["id"] = lid; e["lastrevid"] = rev
-              e["language"] = lang
+              e = copy.deepcopy(entity); e["id"] = lid; e["lastrevid"] = rev; e["language"] = lang
               e["forms"][0]["id"] = lid + "-F1"; e["senses"][0]["id"] = lid + "-S1"
               e["senses"][1]["id"] = lid + "-S2"
               return e
-
-          # Batch: 2 accepted + 1 quarantined, int64 revisions.
-          ents = [clone("L8370", 2300000001), clone("L2", 2300000002),
-                  clone("L3", 2300000003, "Q1860")]
+          # Batch: 2 accepted + 1 quarantined, int64 revisions (golden expect).
+          ents = [clone("L8370", 2300000001), clone("L2", 2300000002), clone("L3", 2300000003, "Q1860")]
           raw = json.dumps({"entities": {e["id"]: e for e in ents}}).encode()
-          (out / "batch-fixture.json").write_bytes(raw)
-          ids = ["L8370", "L2", "L3"]
-          decoded = batch.decode_batch(raw, ids)
-          acc, rej = batch.partition(decoded)
-          assert (len(acc), len(rej)) == (2, 1), (acc, rej)
-          r = run([WD, "decode-batch", "results/batch-fixture.json", *ids])
-          got = json.loads(r.stdout)
+          (out / "batch-fixture.json").write_bytes(raw); ids = ["L8370", "L2", "L3"]
+          got = json.loads(run([WD, "decode-batch", "results/batch-fixture.json", *ids]).stdout)
           assert got == {"ids": ids, "lastrevids": [2300000001, 2300000002, 2300000003],
                          "accepted": 2, "rejected": 1, "response_bytes": len(raw)}, got
           run([WD, "decode-batch", "results/batch-fixture.json", "L8370", "L999"], ok=False)
-          print("batch differential ok", got)
-
-          # Catalog: full 10001 streaming + duplicate rejection.
-          bindings = [{"lexeme": {"type": "uri",
-                       "value": f"http://www.wikidata.org/entity/L{i}"}}
+          print("batch golden ok", got)
+          # Catalog: full 10001 streaming, numeric sort, duplicate rejection.
+          bindings = [{"lexeme": {"type": "uri", "value": f"http://www.wikidata.org/entity/L{i}"}}
                       for i in range(10001, 0, -1)]
-          craw = json.dumps({"head": {"vars": ["lexeme"]},
-                             "results": {"bindings": bindings}}).encode()
+          craw = json.dumps({"head": {"vars": ["lexeme"]}, "results": {"bindings": bindings}}).encode()
           (out / "catalog10001.json").write_bytes(craw)
-          py_ids, capped = catalog.parse_catalog(craw)
-          assert len(py_ids) == 10001 and capped
-          r = run([WD, "catalog", "results/catalog10001.json"])
-          lines = r.stdout.splitlines()
-          assert lines[0] == "catalog=10001 capped=true" and lines[1:] == py_ids, lines[:2]
+          lines = run([WD, "catalog", "results/catalog10001.json"]).stdout.splitlines()
+          assert lines[0] == "catalog=10001 capped=true", lines[:1]
+          assert lines[1:] == [f"L{i}" for i in range(1, 10002)], lines[1:3]
           dup = json.dumps({"results": {"bindings": bindings[:1] * 2}}).encode()
           (out / "catalog-dup.json").write_bytes(dup)
           run([WD, "catalog", "results/catalog-dup.json"], ok=False)
-          print("catalog differential ok 10001 capped bytes", len(craw))
-
-          # Dump: bounded bz2 scan + verify.
-          good = clone("L8370", 101)
-          bad = clone("L2", 102); bad["lemmas"] = {}
+          print("catalog golden ok 10001 capped bytes", len(craw))
+          # Dump: bounded bz2 scan + verify (golden expect).
+          good = clone("L8370", 101); bad = clone("L2", 102); bad["lemmas"] = {}
           other = clone("L3", 103, "Q1860")
           dump = ("[\n" + ",\n".join(json.dumps(e, ensure_ascii=False)
                   for e in (good, bad, other)) + "\n]\n").encode()
-          comp = bz2.compress(dump)
-          (out / "dump-fixture.json.bz2").write_bytes(comp)
+          comp = bz2.compress(dump); (out / "dump-fixture.json.bz2").write_bytes(comp)
           sha1 = hashlib.sha1(comp).hexdigest()
           r = run([WD, "dump-bz2", "results/dump-fixture.json.bz2"])
-          expect = (f"scanned=3 target=2 accepted=1 quarantined=1 "
-                    f"compressed_bytes={len(comp)} sha1={sha1}")
+          expect = f"scanned=3 target=2 accepted=1 quarantined=1 compressed_bytes={len(comp)} sha1={sha1}"
           assert r.stdout.strip() == expect, (r.stdout, expect)
-          r = run([WD, "dump-verify", "results/dump-fixture.json.bz2",
-                   str(len(comp)), sha1])
+          r = run([WD, "dump-verify", "results/dump-fixture.json.bz2", str(len(comp)), sha1])
           assert r.stdout.strip() == f"dump_verify=ok bytes={len(comp)} sha1={sha1}"
-          run([WD, "dump-verify", "results/dump-fixture.json.bz2",
-               str(len(comp)), "0" * 40], ok=False)
+          run([WD, "dump-verify", "results/dump-fixture.json.bz2", str(len(comp)), "0" * 40], ok=False)
           (out / "dump-trunc.bz2").write_bytes(comp[:len(comp) // 2])
           run([WD, "dump-bz2", "results/dump-trunc.bz2"], ok=False)
-          print("dump differential ok", expect)
-
-          # Chunked dump IO past the old whole-file caps:
-          # dump-verify on a >16 MiB file, sha1 command on
-          # the same, dump-bz2 on a 3000-entity dump whose
-          # decompressed stream crosses many 64 KiB chunks.
+          print("dump golden ok", expect)
+          # Chunked dump IO past the old whole-file caps.
           big = bytes((i * 31 + 7) % 251 for i in range(20000000))
-          (out / "big.bin").write_bytes(big)
-          big_sha1 = hashlib.sha1(big).hexdigest()
-          r = run([WD, "dump-verify", "results/big.bin",
-                   str(len(big)), big_sha1])
-          assert r.stdout.strip() == \
-              f"dump_verify=ok bytes={len(big)} sha1={big_sha1}", r.stdout
-          run([WD, "dump-verify", "results/big.bin",
-               str(len(big) - 1), big_sha1], ok=False)
+          (out / "big.bin").write_bytes(big); big_sha1 = hashlib.sha1(big).hexdigest()
+          r = run([WD, "dump-verify", "results/big.bin", str(len(big)), big_sha1])
+          assert r.stdout.strip() == f"dump_verify=ok bytes={len(big)} sha1={big_sha1}", r.stdout
+          run([WD, "dump-verify", "results/big.bin", str(len(big) - 1), big_sha1], ok=False)
           r = run([WD, "sha1", "results/big.bin"])
           assert r.stdout.strip() == big_sha1, r.stdout
           many = [clone(f"L{1000 + i}", 200 + i) for i in range(3000)]
-          mdump = ("[\n" + ",\n".join(
-              json.dumps(e, ensure_ascii=False) for e in many)
-              + "\n]\n").encode()
-          mcomp = bz2.compress(mdump)
-          (out / "dump-many.json.bz2").write_bytes(mcomp)
+          mdump = ("[\n" + ",\n".join(json.dumps(e, ensure_ascii=False) for e in many) + "\n]\n").encode()
+          mcomp = bz2.compress(mdump); (out / "dump-many.json.bz2").write_bytes(mcomp)
           r = run([WD, "dump-bz2", "results/dump-many.json.bz2"])
-          mexpect = (f"scanned=3000 target=3000 accepted=3000 "
-                     f"quarantined=0 compressed_bytes={len(mcomp)} "
-                     f"sha1={hashlib.sha1(mcomp).hexdigest()}")
+          mexpect = (f"scanned=3000 target=3000 accepted=3000 quarantined=0 "
+                     f"compressed_bytes={len(mcomp)} sha1={hashlib.sha1(mcomp).hexdigest()}")
           assert r.stdout.strip() == mexpect, (r.stdout, mexpect)
-          print("chunked dump differential ok", len(big), len(mdump), len(mcomp))
-
-          # Lexical metrics parity on richer staging DB.
-          e = entity()
-          e["lemmas"] = {"pa": {"language": "pa", "value": "ਪਾਣੀ"}}
-          e["forms"] = [
-              {"id": "L999999-F1", "representations":
-               {"pa": {"language": "pa", "value": "bai"}},
-               "grammaticalFeatures": [], "claims": {}},
-              {"id": "L999999-F2", "representations":
-               {"pa": {"language": "pa", "value": "ਪਾਣੀ"}},
-               "grammaticalFeatures": [], "claims": {}}]
-          e["senses"] = [{"id": "L999999-S1", "glosses": {
-              "en": {"language": "en", "value": "water"},
-              "pa": {"language": "pa", "value": "ਪਾਣੀ"}}}]
-          root = Path(tempfile.mkdtemp(prefix="npud-metrics-"))
-          spec = package(root, e)
-          db = root / "stage.sqlite3"
-          if db.exists(): db.unlink()
-          imp.build(db, [spec])
-          py_metrics = batch.lexical_metrics(db)
+          print("chunked dump golden ok", len(big), len(mdump), len(mcomp))
+          # Lexical metrics vs golden; staging DB built by Nirmal import
+          # from the golden fixture package (no Python oracle).
+          root = Path(tempfile.mkdtemp(prefix="npud-metrics-")); db = root / "stage.sqlite3"
+          run([NI, "build", str(db), "--source",
+               "dictionary/golden/import/metrics-manifest.json",
+               "dictionary/golden/import/metrics-lexemes.jsonl"])
           args = [NPUD, "dictionary/seed.tsv", "dictionary/seed_pa_glosses.tsv",
                   "dictionary/sources.json", "dictionary/expansion.tsv",
                   "dictionary/form_review.tsv", "dictionary/expansion_sources.json",
                   "dictionary/seed_pa_gloss_completion.tsv",
                   "dictionary/completion_sources.json", "complete-metrics",
                   str(db), "compiler/tests/fixtures/dialect-forms-2752.tsv"]
-          r = run(args)
-          got = json.loads(r.stdout)
-          assert got == py_metrics, (got, py_metrics)
-          print("metrics differential ok", json.dumps(got, sort_keys=True)[:300])
-          print("BATCH_CATALOG_DUMP_METRICS_OK")
+          got = json.loads(run(args).stdout)
+          assert got == json.loads((G / "metrics.json").read_text()), got
+          print("metrics golden ok", json.dumps(got, sort_keys=True)[:300])
+          print("BATCH_CATALOG_DUMP_METRICS_GOLDEN_OK")
           PY
       - name: Preserve dictionary and lexical gap evidence
         if: always()

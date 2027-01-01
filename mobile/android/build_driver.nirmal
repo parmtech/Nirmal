@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Android build orchestration in Nirmal (100% slice
 // C4), replacing the shell-script orchestration shape
-// of build_sample.sh, sample/build_signed_test.sh and
-// payload/build_payload_apk.sh:
+// of the deleted build_sample.sh, build_signed_test.sh
+// and build_payload_apk.sh (PR #574 cont. 2-3):
 //   build_driver plan sample|signed-test|payload
 //   build_driver check-env
 //   build_driver run-tool PATH [ARG ... up to 8]

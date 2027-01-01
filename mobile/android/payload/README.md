@@ -7,7 +7,7 @@ emulator or device, nothing store-published, NIR-CODE-04 not
 complete.** The logic in the APK is machine code compiled from
 the real mobile sources — `mobile.nirmal` (four-field 32-slot
 FIFO, lifecycle, monotonic bounded sensors), `hello.nirmal`
-(tap/colour/bars ported from `hello_core.h`) and `shell.nirmal`
+(tap/colour/bars; C original deleted cont. 3) and `shell.nirmal`
 (window/input/redraw/Back/cleanup decisions ported from the C
 shells) — not the fixed `android/native/` generator, which
 remains a separate small sample.
@@ -32,9 +32,11 @@ is the next payload step after #483 lands.
 ## Build
 
 ```sh
-export ANDROID_SDK_ROOT=...   # build-tools/34.0.0 + platforms/android-34
-export ANDROID_NDK_ROOT=...   # r26d used for the recorded proof
-sh mobile/android/payload/build_payload_apk.sh
+# Signed debug APK route: android-emulator.yml workflow
+# (Nirmal shell .so + apk driver + zipalign/apksigner).
+# Local orchestration plan/env check: build_driver.nirmal
+# plan payload / check-env / run-tool (pure-kit gated).
+# build_payload_apk.sh deleted in PR #574 cont. 3.
 # payload only, no SDK needed:
 python3 compiler/cross/build_mobile_payload.py /tmp/nirmal-mobile-payload
 python3 -m unittest discover -s compiler/cross -p 'test_*.py' -v

@@ -10,11 +10,14 @@ debug-signed with the real SDK tools. The one thing still missing
 is a run on hardware — exact blocker below, not hidden.
 
 Owner direction note: the repo is to become 100% Nirmal including
-Android. This sample's logic (`hello_core.h`) mirrors
-`mobile/examples/hello_mobile.nirmal`; the C shell is the interim
-proof harness that the Nirmal-compiled AArch64 object
-(NIR-CODE-04) replaces. Nothing here deletes or rewrites existing
-work; that migration is owner-reviewed separately.
+Android. Update (PR #574 cont. 3): the C sample
+(`hello_core.h`, `hello_core_test.c`, `hello_native.c`) and
+`build_signed_test.sh` are deleted; the Nirmal twins
+(`mobile/hello_core.nirmal` + test exit 42,
+`mobile/android/arm64_activity.nirmal` shell .so,
+`mobile/android/build_driver.nirmal` plan/check-env/run-tool)
+and the `android-emulator.yml` signed-APK route replace
+them. The text below is the historical sample record.
 
 ## Files
 
@@ -38,7 +41,7 @@ needs auth that `sdkmanager` cannot present).
 ```sh
 export ANDROID_SDK_ROOT=/path/to/sdk
 export ANDROID_NDK_ROOT=/path/to/android-ndk-r26d
-sh mobile/android/sample/build_signed_test.sh
+# historical: sh mobile/android/sample/build_signed_test.sh (deleted cont. 3; use android-emulator.yml)
 # -> /tmp/nirmal-android-sample/nirmal-hello-debug.apk
 ```
 

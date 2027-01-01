@@ -294,6 +294,28 @@ jobs:
               print(f"::notice title=arm64 ELF parse fail::{exc!r} tags={tags if 'tags' in dir() else None}")
               raise
           PY
+      - name: Verify Android build_driver gate (shell scripts deleted, cont. 3)
+        run: |
+          set -euo pipefail
+          N="$PWD/results/gen2/nirmal-self"
+          "$N" build mobile/android/build_driver.nirmal lib/io/binary_io.nirmal --single-core -o results/build-driver
+          results/build-driver plan payload > results/plan-payload.txt
+          grep -Fx '2 shell .so from Nirmal arm64_activity' results/plan-payload.txt
+          grep -Fx 'BLOCKER: signing needs SDK apksigner + owner approval; not performed' results/plan-payload.txt
+          results/build-driver plan signed-test > results/plan-signed.txt
+          grep -Fx '1 host core logic test (exit 42 required)' results/plan-signed.txt
+          results/build-driver plan sample > results/plan-sample.txt
+          grep -Fx '3 apk_pack_cli build unsigned APK + verify' results/plan-sample.txt
+          rc=0
+          env -u ANDROID_SDK_ROOT -u ANDROID_NDK_ROOT results/build-driver check-env > results/check-env.txt || rc=$?
+          test "$rc" = 3
+          grep -Fx 'ANDROID_SDK_ROOT: MISSING' results/check-env.txt
+          grep -Fx 'ANDROID_NDK_ROOT: MISSING' results/check-env.txt
+          results/build-driver run-tool /bin/true
+          rc=0
+          results/build-driver run-tool relative/path || rc=$?
+          test "$rc" = 2
+          echo "build_driver plan/check-env/run-tool gate ok (hello_core_test exit 42 via extra_test manifest)"
       - name: Check entry selection and run library, sample, kernel and mobile tests
         run: |
           set -euo pipefail

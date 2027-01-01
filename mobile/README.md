@@ -13,7 +13,7 @@ core, so the eventual AArch64 backend has a target shape to land in.
 | File | What it is |
 |---|---|
 | `mobile.nirmal` | Platform-neutral abstraction in Nirmal: lifecycle state machine, bounded four-field (kind/a/b/c) touch/key/sensor event queue (32-slot FIFO, wraparound, drop-counted, never overwrites), timed sensor entry (milli-unit bounds, monotonic timestamp recorded only on enqueue), display metrics + dp conversion, UI bounds check. Allocation-free fixed storage, invalid input is explicit `ਝੂਠ`. |
-| `hello.nirmal` | Hello-app logic ported from `android/sample/hello_core.h`: lifecycle, RESUMED-only taps with rejected count, deterministic RGBA colour + 0..16 bars. |
+| `hello.nirmal` | Hello-app logic (formerly `android/sample/hello_core.h`, deleted cont. 3): lifecycle, RESUMED-only taps with rejected count, deterministic RGBA colour + 0..16 bars. |
 | `shell.nirmal` | Reusable NativeActivity shell decisions ported from the C shells + `android/native/platform.nirmal`: create-once, lifecycle, window/input presence, redraw pending/posted, frame validity (RGBA8888/stride/bits), motion/key handling, Back (keycode 4) finish, cleanup counting, callback wrappers for the relocated table. |
 | `android_test.nirmal` | Acceptance for the three modules above (FIFO wrap, sensor monotonic/bounds, hello, shell Back/cleanup/redraw), exit 42 only if exact. |
 | `mobile_test.nirmal` | Acceptance test, exit 42 only if exact (repo style). |
